@@ -14,10 +14,15 @@
 // (lib/sfl/photos-privees.ts). En privé, je garde ma grille ; les autres ne
 // voient plus une photo dès qu'un des joueurs qu'on y voit l'a mise en privé,
 // sauf s'ils sont dessus.
+//
+// Supprimer une photo (Bola, 29/11) : dans la visionneuse, sur une photo où
+// l'on me voit, « … » puis « Supprimer la photo ». Elle disparaît de Bola
+// pour tout le monde (lib/sfl/photos-retirees.ts) ; on n'ajoute rien soi-même,
+// les photos viennent de Bola.
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { ChevronLeft, ChevronRight, Lock, X } from "lucide-react";
+import { ChevronLeft, ChevronRight, Lock, MoreHorizontal, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { useIdentites } from "@/hooks/use-identites";
@@ -31,6 +36,7 @@ import { useCardViewer } from "@/components/sfl/card-viewer";
 import { PlayerCard } from "@/components/sfl/player-card";
 import { useSeason } from "@/components/sfl/season-provider";
 import { choisirPhotosPrivees, usePhotosPrivees, usePhotosVisibles } from "@/lib/sfl/photos-privees";
+import { retirerPhoto } from "@/lib/sfl/photos-retirees";
 
 export function PhotosDuJoueur({ nom, className }: { nom: string; className?: string }) {
   const { me } = useMyPlayer();
@@ -154,6 +160,9 @@ export function Visionneuse({ photos, depart, nom, onFermer }: { photos: PhotoJo
   }, [aller, index, onFermer, photos.length]);
 
   const autres = p.joueurs.filter((j) => j !== nom);
+  const { me } = useMyPlayer();
+  const surLaPhoto = !!me && p.joueurs.includes(me);
+  const [suppression, setSuppression] = useState(false);
   // Comme sur un réseau social (28/11) : j'aime, commentaires, partage (photos/actions-photo.tsx).
   const s = usePhotoSociale(p);
   const [commentaires, setCommentaires] = useState(false);
@@ -202,8 +211,20 @@ export function Visionneuse({ photos, depart, nom, onFermer }: { photos: PhotoJo
         <span className="font-mono text-petit text-white/80">
           J{p.journee} · {dateCourte(p.date)}
         </span>
-        <span className="flex size-11 items-center justify-center font-mono text-petit text-white/60">
-          {index + 1}/{photos.length}
+        <span className="flex items-center">
+          <span className={cn("flex h-11 items-center justify-center font-mono text-petit text-white/60", surLaPhoto ? "pr-1" : "w-11")}>
+            {index + 1}/{photos.length}
+          </span>
+          {surLaPhoto && (
+            <button
+              type="button"
+              onClick={() => setSuppression(true)}
+              aria-label="Plus"
+              className="pointer-events-auto flex size-11 items-center justify-center rounded-full bg-white/10 backdrop-blur-xl"
+            >
+              <MoreHorizontal className="size-5" strokeWidth={2.2} />
+            </button>
+          )}
         </span>
       </div>
 
@@ -238,6 +259,7 @@ export function Visionneuse({ photos, depart, nom, onFermer }: { photos: PhotoJo
       />
       {commentaires && <Commentaires echos={s.echos} onFermer={() => setCommentaires(false)} />}
       {partage && <PartagePhoto p={p} onFermer={() => setPartage(false)} />}
+      {suppression && <SupprimerPhoto p={p} onAnnuler={() => setSuppression(false)} onSupprimee={onFermer} />}
 
       {autres.length > 0 && (
         <div
@@ -251,6 +273,54 @@ export function Visionneuse({ photos, depart, nom, onFermer }: { photos: PhotoJo
       )}
     </div>,
     document.body
+  );
+}
+
+/** « Supprimer la photo » : elle sort de Bola pour tout le monde, sans retour possible de mon côté. */
+function SupprimerPhoto({ p, onAnnuler, onSupprimee }: { p: PhotoJournee; onAnnuler: () => void; onSupprimee: () => void }) {
+  const [enCours, setEnCours] = useState(false);
+  const supprimer = async () => {
+    setEnCours(true);
+    const erreur = await retirerPhoto(p);
+    if (erreur) {
+      setEnCours(false);
+      toast.error(erreur);
+      return;
+    }
+    toast("Photo supprimée.");
+    onSupprimee();
+  };
+  return (
+    <div className="fixed inset-0 z-[70] flex flex-col justify-end bg-black/60 backdrop-blur-sm" onClick={onAnnuler}>
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label="Supprimer la photo"
+        className="mx-auto flex w-full max-w-[560px] flex-col gap-2 px-3 lg:mb-8"
+        style={{ paddingBottom: "calc(env(safe-area-inset-bottom, 0px) + 12px)" }}
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="overflow-hidden rounded-[20px] bg-[#1c1d20] ring-1 ring-white/10">
+          <p className="px-5 pt-4 pb-3 text-center text-[13.5px] text-white/55">Elle disparaîtra de Bola pour tout le monde.</p>
+          <button
+            type="button"
+            disabled={enCours}
+            onClick={() => void supprimer()}
+            className="flex w-full items-center justify-center gap-2 border-t border-white/10 py-4 text-[16px] font-semibold text-[#ff453a] active:bg-white/5 disabled:opacity-50"
+          >
+            <Trash2 className="size-[18px]" strokeWidth={2.2} />
+            Supprimer la photo
+          </button>
+        </div>
+        <button
+          type="button"
+          onClick={onAnnuler}
+          className="w-full rounded-[20px] bg-[#1c1d20] py-4 text-[16px] font-semibold text-white ring-1 ring-white/10 active:bg-white/5"
+        >
+          Annuler
+        </button>
+      </div>
+    </div>
   );
 }
 

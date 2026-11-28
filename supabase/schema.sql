@@ -10477,3 +10477,70 @@ do $$ begin
   alter publication supabase_realtime add table public.photo_reactions, public.photo_commentaires;
 exception when duplicate_object or undefined_object then null;
 end $$;
+
+-- ─────────────── Supprimer une photo où l'on me voit (29/11/2026) ───────────────
+-- Bola, 29/11 : « ils puissent supprimer une des photos. S'ils aiment pas ou
+-- qu'ils veulent pas que ça apparaisse […] Mais ils pourront pas en ajouter
+-- […] Ça sera géré uniquement par les services de com de Bola. »
+-- Un joueur qu'on voit sur une photo la supprime pour tout le monde
+-- (lib/sfl/photos-retirees.ts). Il ne peut pas la remettre : l'admin seul, en
+-- effaçant la ligne. Les photos et leurs tags vivent dans l'app
+-- (photos-journees.ts) : photo_retirer reçoit les noms qu'on y voit et refuse
+-- un joueur qui n'en est pas.
+
+create table if not exists public.photo_retraits (
+  photo   text primary key check (photo ~ '^j[0-9]{1,2}-[a-z0-9]{1,30}$'),
+  joueur  uuid references public.profiles(id) on delete set null,
+  le      timestamptz not null default now()
+);
+
+alter table public.photo_retraits enable row level security;
+
+drop policy if exists "photo_retraits: l'admin lit" on public.photo_retraits;
+create policy "photo_retraits: l'admin lit"
+  on public.photo_retraits for select to authenticated
+  using ((select public.is_league_admin()));
+
+drop policy if exists "photo_retraits: l'admin remet" on public.photo_retraits;
+create policy "photo_retraits: l'admin remet"
+  on public.photo_retraits for delete to authenticated
+  using ((select public.is_league_admin()));
+
+revoke all on public.photo_retraits from anon, authenticated;
+grant select, delete on public.photo_retraits to authenticated;
+
+-- Je supprime une photo où l'on me voit.
+create or replace function public.photo_retirer(p text, noms text[])
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  if not public.est_membre() then
+    raise exception 'pas membre' using errcode = '42501';
+  end if;
+  if not exists (
+    select 1 from public.profiles pr where pr.id = (select auth.uid()) and pr.name = any(coalesce(noms, '{}'))
+  ) then
+    raise exception 'pas sur la photo' using errcode = '42501';
+  end if;
+  insert into public.photo_retraits (photo, joueur) values (lower(p), (select auth.uid()))
+  on conflict (photo) do nothing;
+end;
+$$;
+
+-- Les photos supprimées, pour tout le monde (l'app, le lien public).
+create or replace function public.photos_retirees()
+returns setof text
+language sql
+security definer
+set search_path = ''
+stable
+as $$
+  select photo from public.photo_retraits;
+$$;
+
+revoke all on function public.photo_retirer(text, text[]), public.photos_retirees() from public, anon;
+grant execute on function public.photo_retirer(text, text[]) to authenticated;
+grant execute on function public.photos_retirees() to anon, authenticated;

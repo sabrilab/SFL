@@ -30,6 +30,7 @@ import { supabase } from "@/lib/supabase";
 import { accordConnu, accordDonne, erreurSansTable } from "@/lib/sfl/consentement";
 import { getSession } from "@/lib/sfl/auth/session";
 import { monCode, normaliserCode, codeValide } from "@/lib/sfl/parrainage";
+import { rafraichirPhotosRetirees } from "@/lib/sfl/photos-retirees";
 
 export const DEMO_VIDEOS = process.env.NEXT_PUBLIC_BOLA_ENV !== "production";
 
@@ -124,7 +125,30 @@ export async function lireVideos(combien = 5): Promise<Video[]> {
     if (DEMO_VIDEOS && erreurSansTable(error.code)) return [VIDEO_FACTICE];
     throw error;
   }
-  return (data ?? []) as unknown as Video[];
+  return sansPhotosRetirees((data ?? []) as unknown as Video[]);
+}
+
+/**
+ * Une photo de journée qu'un joueur a supprimée (photos-retirees.ts) sort
+ * aussi des publications en photos (le carrousel « J7, en images. ») ; une
+ * publication qui n'en garde aucune ne se montre plus.
+ */
+async function sansPhotosRetirees(videos: Video[]): Promise<Video[]> {
+  if (!videos.some(estEnPhotos)) return videos;
+  const retirees = await rafraichirPhotosRetirees();
+  if (retirees.size === 0) return videos;
+  const cleDuChemin = (chemin: string) => {
+    const m = /\/photos-journees\/j(\d{1,2})\/([a-z0-9]+)\.[a-z]+$/i.exec(chemin);
+    return m ? `j${m[1]}-${m[2]}`.toLowerCase() : null;
+  };
+  return videos.flatMap((v) => {
+    if (!estEnPhotos(v)) return [v];
+    const photos = v.photos!.filter((c) => {
+      const cle = cleDuChemin(c);
+      return !cle || !retirees.has(cle);
+    });
+    return photos.length ? [{ ...v, photos }] : [];
+  });
 }
 
 /** Une vidéo, publiée (ou brouillon pour l'admin) ; null : inconnue ou pas pour moi. */
