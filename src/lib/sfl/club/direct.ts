@@ -12,6 +12,15 @@
 //   · la fin : le score, les buts et les passes de chacun et l'appel (qui a
 //     joué) posés sur la séance, comme la saisie des stats ; les cartes
 //     bougent avec.
+//   · la vidéo (28/11, Bola : « relier une vidéo ou un téléphone au fil du
+//     direct pour que chaque but ou chaque note devienne un repère ») : chaque
+//     action garde son heure exacte (`heure`, en ms), le coup d'envoi de
+//     chaque mi-temps aussi (`coups`) ; caler la vidéo, c'est dire à quelle
+//     seconde de la vidéo tombe le coup d'envoi (`video.calage`) : chaque
+//     action a alors sa seconde dans la vidéo (instantVideo). La vidéo reste
+//     sur le téléphone : rien n'est envoyé ;
+//   · le partage : l'entraîneur ouvre son direct à un adjoint du staff, qui
+//     regarde seulement, ou note aussi (l'adversaire, les actions à revoir).
 // Les fonctions prennent l'heure (`maintenant`) en paramètre : pures et
 // vérifiables (tools/club-planning-check.ts).
 
@@ -27,7 +36,13 @@ const refus = (r: string): Resultat => ({ ok: false, refus: r });
 export interface EvenementDirect {
   id: string;
   minute: number;
-  type: "but" | "butContre" | "changement" | "carton";
+  type: "but" | "butContre" | "changement" | "carton" | "repere";
+  /** L'heure exacte (ms) : la seconde de l'action dans la vidéo. */
+  heure?: number;
+  /** Un repère « À revoir » : ce qu'on veut revoir (facultatif). */
+  texte?: string;
+  /** Qui l'a noté, quand ce n'est pas l'entraîneur (un adjoint). */
+  par?: string;
   joueur?: string;
   passeur?: string | null;
   /** Un changement : qui sort, qui entre. */
@@ -40,6 +55,23 @@ export interface NoteAdversaire {
   id: string;
   minute: number;
   texte: string;
+  heure?: number;
+  par?: string;
+}
+
+/** Un adjoint à qui l'entraîneur ouvre son direct : il regarde, ou il note aussi. */
+export interface PartageDirect {
+  staff: string;
+  droit: "voir" | "noter";
+}
+
+/** Le calage de la vidéo : la seconde de la vidéo où tombe le coup d'envoi de chaque mi-temps. */
+export interface CalageVideo {
+  calage: number;
+  /** La seconde mi-temps, si la vidéo a été coupée à la pause (sinon, la première suffit). */
+  calage2?: number;
+  /** Le nom du fichier, pour le reconnaître. */
+  nom?: string;
 }
 
 export interface Direct {
@@ -57,6 +89,10 @@ export interface Direct {
   evenements: EvenementDirect[];
   notes: NoteAdversaire[];
   fini: boolean;
+  /** L'heure (ms) du coup d'envoi de chaque mi-temps. */
+  coups?: [number | null, number | null];
+  video?: CalageVideo;
+  partages?: PartageDirect[];
 }
 
 /* ---------------------------------- Format --------------------------------- */
@@ -142,18 +178,29 @@ export function tempsDeJeu(d: Direct, maintenant: number): Record<string, number
 
 /* -------------------------------- Mutations -------------------------------- */
 
-function leMatch(club: Club, moi: Moi, seance: string): { s: Seance } | { refus: string } {
+/** Ce que `moi` peut faire du direct d'un match : le tenir (son staff), y noter (un adjoint qui note), le regarder, ou rien. */
+export function accesDirect(club: Club, moi: Moi, s: Seance): "tenir" | "noter" | "voir" | null {
+  if (droits(club, moi).gere(s.categorie)) return "tenir";
+  if (moi.role !== "admin" && moi.role !== "entraineur") return null;
+  return s.direct?.partages?.find((p) => p.staff === moi.id)?.droit ?? null;
+}
+
+/** Une note d'adjoint porte son nom ; celle de l'entraîneur, rien. */
+const parDe = (club: Club, moi: Moi, s: Seance) => (accesDirect(club, moi, s) === "tenir" ? {} : { par: moi.id });
+
+function leMatch(club: Club, moi: Moi, seance: string, adjoint = false): { s: Seance } | { refus: string } {
   const s = club.seances.find((x) => x.id === seance);
   if (!s) return { refus: "Match introuvable." };
   if (s.genre !== "match") return { refus: "Le direct est celui d'un match." };
-  if (!droits(club, moi).gere(s.categorie)) return { refus: "Ce n'est pas ton équipe." };
+  const acces = accesDirect(club, moi, s);
+  if (acces !== "tenir" && !(adjoint && acces === "noter")) return { refus: "Ce n'est pas ton équipe." };
   return { s };
 }
 
 const avec = (club: Club, s: Seance, direct: Direct): Club => ({ ...club, seances: club.seances.map((x) => (x.id === s.id ? { ...s, direct } : x)) });
 
-function enCours(club: Club, moi: Moi, seance: string): { s: Seance; d: Direct } | { refus: string } {
-  const m = leMatch(club, moi, seance);
+function enCours(club: Club, moi: Moi, seance: string, adjoint = false): { s: Seance; d: Direct } | { refus: string } {
+  const m = leMatch(club, moi, seance, adjoint);
   if ("refus" in m) return m;
   if (!m.s.direct) return { refus: "Le direct n'est pas lancé." };
   if (m.s.direct.fini) return { refus: "Le match est terminé." };
@@ -203,7 +250,13 @@ export function chrono(club: Club, moi: Moi, seance: string, action: "demarrer" 
   const e = enCours(club, moi, seance);
   if ("refus" in e) return refus(e.refus);
   const { s, d } = e;
-  if (action === "demarrer") return d.repris !== null ? ok(club) : ok(avec(club, s, { ...d, repris: maintenant }));
+  if (action === "demarrer") {
+    if (d.repris !== null) return ok(club);
+    // Le premier coup de sifflet de la mi-temps : son heure, pour la vidéo.
+    const coups: [number | null, number | null] = [...(d.coups ?? [null, null])] as [number | null, number | null];
+    if (d.ecoule === 0 && coups[d.periode - 1] === null) coups[d.periode - 1] = maintenant;
+    return ok(avec(club, s, { ...d, repris: maintenant, coups }));
+  }
   if (action === "pause") return d.repris === null ? ok(club) : ok(avec(club, s, { ...d, ecoule: ecouleDe(d, maintenant), repris: null }));
   if (d.periode === 2) return refus("C'est déjà la seconde mi-temps.");
   return ok(avec(club, s, { ...d, periode: 2, ecoule: 0, repris: null }));
@@ -252,7 +305,7 @@ export function remplacer(club: Club, moi: Moi, seance: string, sort: string, en
   const terrain = [...d.terrain];
   terrain[i] = entre;
   const banc = [...d.banc.filter((id) => id !== entre), sort];
-  const ev: EvenementDirect = { id: nouvelId(d, "ev"), minute: minuteDe(d, maintenant), type: "changement", sort, entre };
+  const ev: EvenementDirect = { id: nouvelId(d, "ev"), minute: minuteDe(d, maintenant), heure: maintenant, type: "changement", sort, entre };
   return ok(avec(club, s, { ...d, terrain, banc, evenements: [...d.evenements, ev] }));
 }
 
@@ -263,7 +316,7 @@ export function butPour(club: Club, moi: Moi, seance: string, buteur: string | n
   const { s, d } = e;
   if (buteur && !d.terrain.includes(buteur)) return refus("Le buteur est sur le terrain.");
   if (passeur && (!d.terrain.includes(passeur) || passeur === buteur)) return refus("Le passeur est un autre joueur du terrain.");
-  const ev: EvenementDirect = { id: nouvelId(d, "ev"), minute: minuteDe(d, maintenant), type: "but", ...(buteur ? { joueur: buteur } : {}), passeur: passeur ?? null };
+  const ev: EvenementDirect = { id: nouvelId(d, "ev"), minute: minuteDe(d, maintenant), heure: maintenant, type: "but", ...(buteur ? { joueur: buteur } : {}), passeur: passeur ?? null };
   return ok(avec(club, s, { ...d, evenements: [...d.evenements, ev] }));
 }
 
@@ -271,7 +324,7 @@ export function butContre(club: Club, moi: Moi, seance: string, maintenant: numb
   const e = enCours(club, moi, seance);
   if ("refus" in e) return refus(e.refus);
   const { s, d } = e;
-  const ev: EvenementDirect = { id: nouvelId(d, "ev"), minute: minuteDe(d, maintenant), type: "butContre" };
+  const ev: EvenementDirect = { id: nouvelId(d, "ev"), minute: minuteDe(d, maintenant), heure: maintenant, type: "butContre" };
   return ok(avec(club, s, { ...d, evenements: [...d.evenements, ev] }));
 }
 
@@ -283,8 +336,8 @@ export function carton(club: Club, moi: Moi, seance: string, joueur: string, cou
   if (!d.terrain.includes(joueur)) return refus("Il n'est pas sur le terrain.");
   const minute = minuteDe(d, maintenant);
   const second = couleur === "jaune" && d.evenements.some((x) => x.type === "carton" && x.carton === "jaune" && x.joueur === joueur);
-  const evs: EvenementDirect[] = [{ id: nouvelId(d, "ev"), minute, type: "carton", joueur, carton: couleur }];
-  if (second) evs.push({ id: nouvelId({ ...d, evenements: [...d.evenements, ...evs] }, "ev"), minute, type: "carton", joueur, carton: "rouge" });
+  const evs: EvenementDirect[] = [{ id: nouvelId(d, "ev"), minute, heure: maintenant, type: "carton", joueur, carton: couleur }];
+  if (second) evs.push({ id: nouvelId({ ...d, evenements: [...d.evenements, ...evs] }, "ev"), minute, heure: maintenant, type: "carton", joueur, carton: "rouge" });
   const exclu = couleur === "rouge" || second;
   const terrain = exclu ? d.terrain.map((id) => (id === joueur ? null : id)) : d.terrain;
   return ok(avec(club, s, { ...d, terrain, evenements: [...d.evenements, ...evs] }));
@@ -302,13 +355,68 @@ export function annulerEvenement(club: Club, moi: Moi, seance: string, id: strin
 }
 
 export function noterAdversaire(club: Club, moi: Moi, seance: string, texte: string, maintenant: number): Resultat {
-  const e = enCours(club, moi, seance);
+  const e = enCours(club, moi, seance, true);
   if ("refus" in e) return refus(e.refus);
   const { s, d } = e;
   const t = texte.trim().slice(0, 200);
   if (!t) return refus("Une note vide.");
-  const n: NoteAdversaire = { id: nouvelId(d, "no"), minute: minuteDe(d, maintenant), texte: t };
+  const n: NoteAdversaire = { id: nouvelId(d, "no"), minute: minuteDe(d, maintenant), heure: maintenant, texte: t, ...parDe(club, moi, s) };
   return ok(avec(club, s, { ...d, notes: [...d.notes, n] }));
+}
+
+/** Un repère « À revoir » : un moment à retrouver dans la vidéo, avec un mot si on veut. */
+export function reperer(club: Club, moi: Moi, seance: string, texte: string, maintenant: number): Resultat {
+  const e = enCours(club, moi, seance, true);
+  if ("refus" in e) return refus(e.refus);
+  const { s, d } = e;
+  const t = texte.trim().slice(0, 120);
+  const ev: EvenementDirect = { id: nouvelId(d, "ev"), minute: minuteDe(d, maintenant), heure: maintenant, type: "repere", ...(t ? { texte: t } : {}), ...parDe(club, moi, s) };
+  return ok(avec(club, s, { ...d, evenements: [...d.evenements, ev] }));
+}
+
+/** Ouvrir son direct à un adjoint du staff (ou changer son droit) ; `droit` nul le retire. */
+export function partagerDirect(club: Club, moi: Moi, seance: string, staff: string, droit: PartageDirect["droit"] | null): Resultat {
+  const m = leMatch(club, moi, seance);
+  if ("refus" in m) return refus(m.refus);
+  const { s } = m;
+  if (!s.direct) return refus("Le direct n'est pas lancé.");
+  if (staff === moi.id) return refus("C'est toi.");
+  if (!club.staff.some((x) => x.id === staff)) return refus("Il n'est pas du staff.");
+  const autres = (s.direct.partages ?? []).filter((p) => p.staff !== staff);
+  return ok(avec(club, s, { ...s.direct, partages: droit ? [...autres, { staff, droit }] : autres }));
+}
+
+/** Caler la vidéo : la seconde de la vidéo où tombe le coup d'envoi de la mi-temps `periode`. Le direct peut être fini. */
+export function calerVideo(club: Club, moi: Moi, seance: string, periode: 1 | 2, seconde: number, nom?: string): Resultat {
+  const m = leMatch(club, moi, seance);
+  if ("refus" in m) return refus(m.refus);
+  const { s } = m;
+  const d = s.direct;
+  if (!d) return refus("Le direct n'est pas lancé.");
+  if (!d.coups?.[periode - 1] && d.coups?.[periode - 1] !== 0) return refus(periode === 1 ? "Le coup d'envoi n'a pas été donné dans le direct." : "La seconde mi-temps n'a pas commencé.");
+  if (!(seconde >= 0)) return refus("Une seconde de la vidéo.");
+  const avant = d.video ?? { calage: seconde };
+  const video: CalageVideo = periode === 1 ? { ...avant, calage: seconde } : { ...avant, calage2: seconde };
+  if (nom) video.nom = nom.slice(0, 120);
+  return ok(avec(club, s, { ...d, video }));
+}
+
+/** La seconde de la vidéo d'une action notée à l'heure `heure` ; null tant que la vidéo n'est pas calée. */
+export function instantVideo(d: Pick<Direct, "coups" | "video">, heure: number | undefined): number | null {
+  if (heure === undefined || !d.video || d.coups?.[0] == null) return null;
+  const [k1, k2] = d.coups;
+  // Après le coup d'envoi de la seconde, une vidéo recalée à la reprise part de là ; sinon tout se compte depuis le premier.
+  if (k2 != null && heure >= k2 && d.video.calage2 !== undefined) return d.video.calage2 + (heure - k2) / 1000;
+  return d.video.calage + (heure - k1) / 1000;
+}
+
+/** « 9:14 », « 1:02:30 » : une seconde de vidéo. */
+export function tempsVideo(sec: number): string {
+  const s = Math.max(0, Math.floor(sec));
+  const h = Math.floor(s / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  const r = String(s % 60).padStart(2, "0");
+  return h ? `${h}:${String(m).padStart(2, "0")}:${r}` : `${m}:${r}`;
 }
 
 /** Fin du match : le score, les buts et les passes de chacun, et l'appel (qui a joué) posés sur la séance. */
@@ -334,30 +442,40 @@ export function terminerDirect(club: Club, moi: Moi, seance: string, maintenant:
 /**
  * Le direct de la démo, sur le prochain match des U17 : lancé, mis en pause à
  * la 35e minute de la première mi-temps, 1-1. Un but avec passe, un but
- * adverse, un jaune, un changement, trois notes sur l'adversaire.
+ * adverse, un jaune, un changement, trois notes sur l'adversaire ; ouvert à un
+ * adjoint qui note (un repère « À revoir ») ; la vidéo calée, coup d'envoi à
+ * 1:14 de la vidéo.
  */
 export function avecDirectDemo(club: Club, seance = "u17-m9"): Club {
-  const moi: Moi = { role: "entraineur", id: club.categories.find((c) => c.id === club.seances.find((s) => s.id === seance)?.categorie)?.entraineurs[0] ?? "" };
+  const s0 = club.seances.find((s) => s.id === seance);
+  const moi: Moi = { role: "entraineur", id: club.categories.find((c) => c.id === s0?.categorie)?.entraineurs[0] ?? "" };
+  const adjoint = club.staff.find((x) => x.role === "entraineur" && x.id !== moi.id);
   let c = club;
   const fait = (r: Resultat) => {
     if (r.ok) c = r.club;
   };
-  const min = (m: number) => m * 60_000 - 30_000;
+  // Le coup d'envoi, le jour du match à son heure (sans hasard, sans horloge).
+  const [h, mn] = (s0?.heure ?? "15h00").split("h").map(Number);
+  const T0 = Date.parse(`${s0?.jour ?? "2026-11-14"}T${String(h).padStart(2, "0")}:${String(mn || 0).padStart(2, "0")}:00+01:00`);
+  const min = (m: number, sec = 30) => T0 + (m - 1) * 60_000 + sec * 1000;
   fait(lancerDirect(c, moi, seance));
   const d = () => c.seances.find((s) => s.id === seance)?.direct;
   const depart = d();
   if (!depart) return club;
   const t = depart.terrain as string[];
   const avant = t[t.length - 2] ?? t[t.length - 1];
-  fait(chrono(c, moi, seance, "demarrer", 0));
-  fait(butPour(c, moi, seance, avant, t[Math.floor(t.length / 2) + 1] ?? null, min(9)));
+  fait(chrono(c, moi, seance, "demarrer", T0));
+  if (adjoint) fait(partagerDirect(c, moi, seance, adjoint.id, "noter"));
+  fait(butPour(c, moi, seance, avant, t[Math.floor(t.length / 2) + 1] ?? null, min(9, 14)));
   fait(noterAdversaire(c, moi, seance, "Leur 9 très rapide, il prend la profondeur dans le dos des centraux", min(14)));
-  fait(butContre(c, moi, seance, min(21)));
+  if (adjoint) fait(reperer(c, { role: "entraineur", id: adjoint.id }, seance, "Notre pressing sur leur relance", min(17, 40)));
+  fait(butContre(c, moi, seance, min(21, 5)));
   fait(noterAdversaire(c, moi, seance, "Le gardien relance long à chaque fois, sur le 9", min(23)));
-  fait(carton(c, moi, seance, t[2], "jaune", min(26)));
+  fait(carton(c, moi, seance, t[2], "jaune", min(26, 48)));
   const entrant = depart.banc.find((id) => membreDe(club, id)?.poste !== "G");
-  if (entrant) fait(remplacer(c, moi, seance, t[t.length - 1], entrant, min(29)));
+  if (entrant) fait(remplacer(c, moi, seance, t[t.length - 1], entrant, min(29, 10)));
   fait(noterAdversaire(c, moi, seance, "Leur latéral gauche monte et ne revient pas : attaquer de ce côté", min(31)));
-  fait(chrono(c, moi, seance, "pause", 34 * 60_000 + 12_000));
+  fait(chrono(c, moi, seance, "pause", T0 + 34 * 60_000 + 12_000));
+  fait(calerVideo(c, moi, seance, 1, 74, "Match U17.mp4"));
   return c;
 }

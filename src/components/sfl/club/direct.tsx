@@ -21,11 +21,12 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import { ArrowLeftRight, Pause, Play, Plus, RectangleVertical, Repeat, Trash2 } from "lucide-react";
+import { ArrowLeftRight, Bookmark, Clapperboard, Link2, Pause, Play, Plus, RectangleVertical, Repeat, Trash2, UserPlus } from "lucide-react";
 import { toast } from "sonner";
 import { useClub } from "@/hooks/use-club";
 import { categorieDe, membreDe } from "@/lib/sfl/club/regles";
 import {
+  accesDirect,
   annulerEvenement,
   butContre,
   butPour,
@@ -37,7 +38,9 @@ import {
   lancerDirect,
   minuteDe,
   noterAdversaire,
+  partagerDirect,
   placesDe,
+  reperer,
   remplacer,
   scoreDe,
   SYSTEMES,
@@ -165,15 +168,19 @@ function Pelouse({
 
 /* ----------------------------------- Fil ----------------------------------- */
 
-function ditEvenement(club: Club, e: EvenementDirect): { titre: string; detail?: string; ton: "accent" | "rouge" | "attente" | "neutre" } {
+/** Le prénom d'un membre du staff (l'adjoint qui a noté). */
+export const prenomStaff = (club: Club, id?: string) => (id ? (club.staff.find((x) => x.id === id)?.prenom ?? "") : "");
+
+export function ditEvenement(club: Club, e: EvenementDirect): { titre: string; detail?: string; ton: "accent" | "rouge" | "attente" | "neutre" | "repere" } {
   const nom = (id?: string | null) => court(id ? membreDe(club, id) : null);
+  if (e.type === "repere") return { titre: e.texte || "À revoir", detail: e.par ? `Noté par ${prenomStaff(club, e.par)}` : "À revoir", ton: "repere" };
   if (e.type === "but") return { titre: e.joueur ? `But de ${nom(e.joueur)}` : "But", detail: e.passeur ? `Passe de ${nom(e.passeur)}` : undefined, ton: "accent" };
   if (e.type === "butContre") return { titre: "But adverse", ton: "rouge" };
   if (e.type === "changement") return { titre: `${nom(e.entre)} entre`, detail: `${nom(e.sort)} sort`, ton: "neutre" };
   return e.carton === "rouge" ? { titre: `Rouge pour ${nom(e.joueur)}`, ton: "rouge" } : { titre: `Jaune pour ${nom(e.joueur)}`, ton: "attente" };
 }
 
-function Fil({ club, s, d }: { club: Club; s: Seance; d: Direct }) {
+function Fil({ club, s, d, retirer = true }: { club: Club; s: Seance; d: Direct; retirer?: boolean }) {
   const { agir } = useClub();
   const evs = [...d.evenements].sort((a, b) => b.minute - a.minute);
   if (!evs.length) return <p className="px-1 text-corps text-encre-3">Rien encore.</p>;
@@ -181,16 +188,20 @@ function Fil({ club, s, d }: { club: Club; s: Seance; d: Direct }) {
     <ol className={cn(FICHE, "flex flex-col px-4 py-1")}>
       {evs.map((e) => {
         const t = ditEvenement(club, e);
-        const retirable = !d.fini && e.type !== "changement" && !(e.type === "carton" && e.carton === "rouge");
+        const retirable = retirer && !d.fini && e.type !== "changement" && !(e.type === "carton" && e.carton === "rouge");
         return (
           <li key={e.id} className="flex items-center gap-3 border-b border-contraste/[0.07] py-3 last:border-b-0">
             <span style={{ ...NOMBRE, fontSize: 22 }} className="w-9 shrink-0 text-right tabular-nums text-encre-2">{`${e.minute}'`}</span>
-            <span
-              className={cn(
-                "size-2.5 shrink-0 rounded-full",
-                t.ton === "accent" ? "bg-[var(--club-accent)]" : t.ton === "rouge" ? "bg-[var(--non)]" : t.ton === "attente" ? "bg-[var(--attente)]" : "bg-contraste/30",
-              )}
-            />
+            {t.ton === "repere" ? (
+              <Bookmark className="size-3.5 shrink-0 fill-current text-encre-2" />
+            ) : (
+              <span
+                className={cn(
+                  "size-2.5 shrink-0 rounded-full",
+                  t.ton === "accent" ? "bg-[var(--club-accent)]" : t.ton === "rouge" ? "bg-[var(--non)]" : t.ton === "attente" ? "bg-[var(--attente)]" : "bg-contraste/30",
+                )}
+              />
+            )}
             <span className="min-w-0 flex-1">
               <span className={cn("block text-lecture leading-snug font-semibold", t.ton === "rouge" && "text-[var(--non)]")}>{t.titre}</span>
               {t.detail && <span className="block text-corps text-encre-3">{t.detail}</span>}
@@ -215,7 +226,7 @@ function Fil({ club, s, d }: { club: Club; s: Seance; d: Direct }) {
 /* -------------------------------- Adversaire -------------------------------- */
 
 function Adversaire({ s, d }: { s: Seance; d: Direct }) {
-  const { agir } = useClub();
+  const { club, agir } = useClub();
   const [texte, setTexte] = useState("");
   const noter = (t: string) => {
     if (!agir((cl, moi) => noterAdversaire(cl, moi, s.id, t, horloge()))) return;
@@ -254,7 +265,10 @@ function Adversaire({ s, d }: { s: Seance; d: Direct }) {
           {[...d.notes].reverse().map((n) => (
             <li key={n.id} className="flex gap-3 border-b border-contraste/[0.07] py-3 last:border-b-0">
               <span style={{ ...NOMBRE, fontSize: 22 }} className="w-9 shrink-0 text-right tabular-nums text-encre-2">{`${n.minute}'`}</span>
-              <span className="min-w-0 flex-1 text-lecture leading-snug">{n.texte}</span>
+              <span className="min-w-0 flex-1">
+                <span className="block text-lecture leading-snug">{n.texte}</span>
+                {n.par && <span className="block text-corps text-encre-3">{`Noté par ${prenomStaff(club, n.par)}`}</span>}
+              </span>
             </li>
           ))}
         </ol>
@@ -412,10 +426,167 @@ function FeuilleJoueur({
   );
 }
 
+/** Le score et le chrono ; avec les contrôles du chrono pour celui qui tient le direct. */
+function Tableau({ club, s, d, t, controles = false, onFin }: { club: Club; s: Seance; d: Direct; t: number; controles?: boolean; onFin?: () => void }) {
+  const { agir } = useClub();
+  const tourne = d.repris !== null && !d.fini;
+  const etat = d.fini ? "Terminé" : tourne ? "Direct" : d.ecoule === 0 && d.periode === 1 ? "Avant le match" : d.ecoule === 0 ? "Mi-temps" : "Pause";
+  const score = scoreDe(d);
+  return (
+  <div className={cn(FICHE, "flex flex-col gap-4 p-4")}>
+    <div className="flex items-center justify-between">
+      <span
+        className={cn(
+          "flex items-center gap-1.5 rounded-full px-2.5 py-1 text-petit font-bold tracking-wide uppercase",
+          tourne ? "bg-[var(--non)] text-white" : "bg-contraste/10 text-encre-2",
+        )}
+      >
+        {tourne && <span className="size-1.5 animate-pulse rounded-full bg-white motion-reduce:animate-none" />}
+        {etat}
+      </span>
+      <span className="mono-label text-encre-3">{d.fini ? "Fin" : d.periode === 1 ? "1re mi-temps" : "2e mi-temps"}</span>
+    </div>
+    <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-3">
+      <span className="truncate text-right text-lecture font-semibold">{club.nom}</span>
+      <span style={{ ...NOMBRE, fontSize: 64 }} className="tabular-nums">
+        {score.nous}
+        <span className="px-2 text-encre-4">–</span>
+        <span className={cn(score.eux > score.nous && "text-[var(--non)]")}>{score.eux}</span>
+      </span>
+      <span className="truncate text-lecture font-semibold">{s.adversaire ?? "Adversaire"}</span>
+    </div>
+    <div className="flex items-center gap-3">
+      <span style={{ ...NOMBRE, fontSize: 40 }} className="flex-1 tabular-nums">
+        {chronoDit(d, t)}
+      </span>
+      {controles && !d.fini && (
+        <>
+          <button
+            type="button"
+            aria-label={tourne ? "Pause" : "Reprendre"}
+            onClick={() => agir((cl, moi) => chrono(cl, moi, s.id, tourne ? "pause" : "demarrer", horloge())) && navigator.vibrate?.(10)}
+            className={cn(tourne ? "bouton-secondaire" : "bouton-principal", "flex h-11 items-center gap-1.5 px-4 text-corps font-semibold whitespace-nowrap")}
+          >
+            {tourne ? <Pause className="size-4" /> : <Play className="size-4" />}
+            {tourne ? "Pause" : d.ecoule === 0 ? "Coup d'envoi" : "Reprendre"}
+          </button>
+          {d.periode === 1 ? (
+            <button
+              type="button"
+              disabled={d.ecoule === 0 && !tourne}
+              onClick={() => agir((cl, moi) => chrono(cl, moi, s.id, "mitemps", horloge())) && toast("Mi-temps")}
+              className="bouton-secondaire h-11 px-4 text-corps font-semibold whitespace-nowrap"
+            >
+              Mi-temps
+            </button>
+          ) : (
+            <button type="button" onClick={onFin} className="bouton-secondaire h-11 px-4 text-corps font-semibold whitespace-nowrap">
+              Fin
+            </button>
+          )}
+        </>
+      )}
+    </div>
+  </div>
+  );
+}
+
+/** « À revoir » : un repère pour la vidéo, d'un toucher, à la seconde près. */
+function BoutonRevoir({ s, className }: { s: Seance; className?: string }) {
+  const { agir } = useClub();
+  return (
+    <button
+      type="button"
+      onClick={() => agir((cl, moi) => reperer(cl, moi, s.id, "", horloge())) && (navigator.vibrate?.(10), toast("Repère posé pour la vidéo"))}
+      className={cn("bouton-secondaire flex h-12 items-center justify-center gap-2 text-lecture font-semibold", className)}
+    >
+      <Bookmark className="size-4" />
+      À revoir
+    </button>
+  );
+}
+
+/** Ouvrir son direct à un adjoint : il regarde, ou il note aussi. */
+function FeuillePartage({ club, s, d, open, onOpenChange }: { club: Club; s: Seance; d: Direct; open: boolean; onOpenChange: (o: boolean) => void }) {
+  const { moi, agir } = useClub();
+  const staff = club.staff.filter((x) => x.id !== moi.id);
+  const lien = `/club/seance/${encodeURIComponent(s.id)}/direct`;
+  const copier = () => {
+    const url = `${window.location.origin}${lien}`;
+    if (navigator.share) navigator.share({ title: titreSeance(club, s), url }).catch(() => {});
+    else navigator.clipboard?.writeText(url).then(() => toast("Lien copié"));
+  };
+  return (
+    <Feuille titre="Partager le direct" open={open} onOpenChange={onOpenChange}>
+      <ul className="flex flex-col gap-2">
+        {staff.map((x) => {
+          const p = d.partages?.find((y) => y.staff === x.id);
+          const role = club.categories.filter((c) => c.entraineurs.includes(x.id)).map((c) => c.nom).join(", ") || (x.role === "admin" ? "Bureau" : "Staff");
+          return (
+            <li key={x.id} className={cn(FICHE, "flex flex-col gap-3 p-3")}>
+              <div className="flex items-center gap-3">
+                <span className="grid size-10 shrink-0 place-items-center rounded-full bg-contraste/10 text-corps font-bold">{`${x.prenom[0]}${x.nom[0]}`}</span>
+                <span className="min-w-0 flex-1">
+                  <span className="block text-lecture font-semibold">{`${x.prenom} ${x.nom}`}</span>
+                  <span className="block text-corps text-encre-3">{role}</span>
+                </span>
+              </div>
+              <Segment
+                nom={`Ce que voit ${x.prenom}`}
+                choix={[
+                  { id: "rien", label: "Rien" },
+                  { id: "voir", label: "Regarde" },
+                  { id: "noter", label: "Note aussi" },
+                ]}
+                actif={p?.droit ?? "rien"}
+                onChange={(v) => agir((cl, m) => partagerDirect(cl, m, s.id, x.id, v === "rien" ? null : v)) && navigator.vibrate?.(8)}
+              />
+            </li>
+          );
+        })}
+      </ul>
+      <button type="button" onClick={copier} className="bouton-secondaire flex h-11 items-center justify-center gap-2 text-corps font-semibold">
+        <Link2 className="size-4" />
+        Envoyer le lien
+      </button>
+      <Link href={`/club/seance/${encodeURIComponent(s.id)}/adjoint`} className="text-center text-corps font-semibold text-encre-2 underline underline-offset-4">
+        Voir ce que voit l&apos;adjoint
+      </Link>
+    </Feuille>
+  );
+}
+
+/**
+ * Le direct vu par l'adjoint : le score et le chrono qui tournent, le fil, et
+ * s'il note, « À revoir » et les notes sur l'adversaire. Ni chrono, ni compo,
+ * ni score à toucher : c'est l'entraîneur qui tient le match.
+ */
+function DirectAdjoint({ club, s, d, t, noter, apercu }: { club: Club; s: Seance; d: Direct; t: number; noter: boolean; apercu: boolean }) {
+  const [vue, setVue] = useState<"fil" | "adversaire">("fil");
+  const coach = club.staff.find((x) => club.categories.find((c) => c.id === s.categorie)?.entraineurs[0] === x.id);
+  return (
+    <PageEnfant sur={`${categorieDe(club, s.categorie)?.nom ?? ""} · Adjoint`} titre={titreSeance(club, s)}>
+      {apercu && <span className="mono-label -mt-2 text-encre-3">{`Ce que voit l'adjoint du direct de ${coach?.prenom ?? "l'entraîneur"}`}</span>}
+      <Tableau club={club} s={s} d={d} t={t} />
+      {noter && !d.fini && <BoutonRevoir s={s} />}
+      <Segment
+        nom="Vue"
+        choix={[
+          { id: "fil", label: `Fil${d.evenements.length ? ` · ${d.evenements.length}` : ""}` },
+          { id: "adversaire", label: `Adversaire${d.notes.length ? ` · ${d.notes.length}` : ""}` },
+        ]}
+        actif={vue}
+        onChange={setVue}
+      />
+      {vue === "fil" ? <Fil club={club} s={s} d={d} retirer={false} /> : noter ? <Adversaire s={s} d={d} /> : <Adversaire s={s} d={{ ...d, fini: true }} />}
+    </PageEnfant>
+  );
+}
+
 /* ---------------------------------- Page ----------------------------------- */
 
-export function DirectDuMatch({ id }: { id: string }) {
-  const { club, droits, agir } = useClub();
+export function DirectDuMatch({ id, apercuAdjoint = false }: { id: string; /** Voir le direct comme l'adjoint le voit. */ apercuAdjoint?: boolean }) {
+  const { club, moi, agir } = useClub();
   const router = useRouter();
   const s = club.seances.find((x) => x.id === id);
   const d = s?.direct;
@@ -424,8 +595,11 @@ export function DirectDuMatch({ id }: { id: string }) {
   const [action, setAction] = useState<{ type: Exclude<Action, null>; joueur: string | null; cle: number } | null>(null);
   const [choisi, setChoisi] = useState<string | null>(null);
   const [fin, setFin] = useState(false);
+  const [partage, setPartage] = useState(false);
 
-  if (!s || s.genre !== "match" || !droits.gere(s.categorie)) return <PageEnfant titre="Direct">{null}</PageEnfant>;
+  const acces = s && s.genre === "match" ? accesDirect(club, moi, s) : null;
+  if (!s || !acces) return <PageEnfant titre="Direct">{null}</PageEnfant>;
+  if (d && (acces !== "tenir" || apercuAdjoint)) return <DirectAdjoint club={club} s={s} d={d} t={maintenant} noter={acces !== "voir"} apercu={apercuAdjoint} />;
   const titre = titreSeance(club, s);
   const sur = categorieDe(club, s.categorie)?.nom;
 
@@ -447,72 +621,27 @@ export function DirectDuMatch({ id }: { id: string }) {
 
   const t = maintenant || 0;
   const score = scoreDe(d);
-  const tourne = d.repris !== null && !d.fini;
   const minute = minuteDe(d, t);
   const ouvrir = (type: Exclude<Action, null>, joueur: string | null = null) => {
     setChoisi(null);
     setAction({ type, joueur, cle: horloge() });
   };
   const format = d.terrain.length as 5 | 8 | 11;
-  const etat = d.fini ? "Terminé" : tourne ? "Direct" : d.ecoule === 0 && d.periode === 1 ? "Avant le match" : d.ecoule === 0 ? "Mi-temps" : "Pause";
 
   return (
     <PageEnfant sur={sur} titre={titre}>
-      {/* Le score et le chrono. */}
-      <div className={cn(FICHE, "flex flex-col gap-4 p-4")}>
-        <div className="flex items-center justify-between">
-          <span
-            className={cn(
-              "flex items-center gap-1.5 rounded-full px-2.5 py-1 text-petit font-bold tracking-wide uppercase",
-              tourne ? "bg-[var(--non)] text-white" : "bg-contraste/10 text-encre-2",
-            )}
-          >
-            {tourne && <span className="size-1.5 animate-pulse rounded-full bg-white motion-reduce:animate-none" />}
-            {etat}
-          </span>
-          <span className="mono-label text-encre-3">{d.fini ? "Fin" : d.periode === 1 ? "1re mi-temps" : "2e mi-temps"}</span>
-        </div>
-        <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-3">
-          <span className="truncate text-right text-lecture font-semibold">{club.nom}</span>
-          <span style={{ ...NOMBRE, fontSize: 64 }} className="tabular-nums">
-            {score.nous}
-            <span className="px-2 text-encre-4">–</span>
-            <span className={cn(score.eux > score.nous && "text-[var(--non)]")}>{score.eux}</span>
-          </span>
-          <span className="truncate text-lecture font-semibold">{s.adversaire ?? "Adversaire"}</span>
-        </div>
-        <div className="flex items-center gap-3">
-          <span style={{ ...NOMBRE, fontSize: 40 }} className="flex-1 tabular-nums">
-            {chronoDit(d, t)}
-          </span>
-          {!d.fini && (
-            <>
-              <button
-                type="button"
-                aria-label={tourne ? "Pause" : "Reprendre"}
-                onClick={() => agir((cl, moi) => chrono(cl, moi, s.id, tourne ? "pause" : "demarrer", horloge())) && navigator.vibrate?.(10)}
-                className={cn(tourne ? "bouton-secondaire" : "bouton-principal", "flex h-11 items-center gap-1.5 px-4 text-corps font-semibold whitespace-nowrap")}
-              >
-                {tourne ? <Pause className="size-4" /> : <Play className="size-4" />}
-                {tourne ? "Pause" : d.ecoule === 0 ? "Coup d'envoi" : "Reprendre"}
-              </button>
-              {d.periode === 1 ? (
-                <button
-                  type="button"
-                  disabled={d.ecoule === 0 && !tourne}
-                  onClick={() => agir((cl, moi) => chrono(cl, moi, s.id, "mitemps", horloge())) && toast("Mi-temps")}
-                  className="bouton-secondaire h-11 px-4 text-corps font-semibold whitespace-nowrap"
-                >
-                  Mi-temps
-                </button>
-              ) : (
-                <button type="button" onClick={() => setFin(true)} className="bouton-secondaire h-11 px-4 text-corps font-semibold whitespace-nowrap">
-                  Fin
-                </button>
-              )}
-            </>
-          )}
-        </div>
+      <Tableau club={club} s={s} d={d} t={t} controles onFin={() => setFin(true)} />
+
+      {/* Partager avec l'adjoint, la vidéo du match. */}
+      <div className="grid grid-cols-2 gap-2">
+        <button type="button" onClick={() => setPartage(true)} className="bouton-secondaire flex h-11 items-center justify-center gap-2 text-corps font-semibold">
+          <UserPlus className="size-4" />
+          {d.partages?.length ? `Partagé · ${d.partages.length}` : "Partager"}
+        </button>
+        <Link href={`/club/seance/${encodeURIComponent(s.id)}/video`} className="bouton-secondaire flex h-11 items-center justify-center gap-2 text-corps font-semibold">
+          <Clapperboard className="size-4" />
+          Vidéo
+        </Link>
       </div>
 
       {/* Les quatre gestes du bord du terrain. */}
@@ -536,6 +665,7 @@ export function DirectDuMatch({ id }: { id: string }) {
             <RectangleVertical className="size-4" />
             Carton
           </button>
+          <BoutonRevoir s={s} className="col-span-2" />
         </div>
       )}
 
@@ -603,6 +733,8 @@ export function DirectDuMatch({ id }: { id: string }) {
       {action?.type === "changement" && <FeuilleChangement key={action.cle} club={club} s={s} d={d} open onClose={() => setAction(null)} sortDe={action.joueur} />}
       {action?.type === "carton" && <FeuilleCarton key={action.cle} club={club} s={s} d={d} open onClose={() => setAction(null)} joueurDe={action.joueur} />}
       <FeuilleJoueur club={club} s={s} d={d} id={choisi} onClose={() => setChoisi(null)} onAction={(a, j) => ouvrir(a, j)} />
+
+      <FeuillePartage club={club} s={s} d={d} open={partage} onOpenChange={setPartage} />
 
       <Feuille titre="Fin du match" open={fin} onOpenChange={setFin}>
         <span style={{ ...NOMBRE, fontSize: 56 }} className="text-center tabular-nums">{`${score.nous} – ${score.eux}`}</span>

@@ -70,8 +70,14 @@ import {
   imc,
 } from "../src/lib/sfl/club/suivi";
 import {
+  accesDirect,
   annulerEvenement,
   butContre,
+  calerVideo,
+  instantVideo,
+  partagerDirect,
+  reperer,
+  tempsVideo,
   butPour,
   carton,
   changerSysteme,
@@ -618,7 +624,7 @@ eq(formeDuClub(ancien), false);
   eq(scoreDe(d0()), { nous: 1, eux: 0 });
   c = ok(noterAdversaire(c, coach, sid, "  Jeu long  ", a(26)));
   non(noterAdversaire(c, coach, sid, "   ", a(26)));
-  eq(d0().notes[0], { id: d0().notes[0].id, minute: 26, texte: "Jeu long" });
+  eq(d0().notes[0], { id: d0().notes[0].id, minute: 26, heure: a(26), texte: "Jeu long" });
   c = ok(chrono(c, coach, sid, "pause", t0 + 30 * 60_000));
   eq(chronoDit(d0(), t0 + 99 * 60_000), "30:00", "en pause, le chrono ne bouge pas");
   c = ok(chrono(c, coach, sid, "mitemps", t0 + 30 * 60_000));
@@ -641,6 +647,56 @@ eq(formeDuClub(ancien), false);
   non(butContre(c, coach, sid, t1));
   eq(ok(lancerDirect(c, coach, sid)).seances.find((x) => x.id === sid)!.direct!.fini, true, "relancer ne rouvre pas un match fini");
   eq(formeDuClub(JSON.parse(JSON.stringify(c))), true, "un club avec un direct se relit");
+  // La vidéo : le coup d'envoi de chaque mi-temps gardé, chaque action à sa seconde.
+  const df = c.seances.find((x) => x.id === sid)!.direct!;
+  eq(df.coups, [t0, t1]);
+  eq(instantVideo(df, a(5)), null, "rien tant que la vidéo n'est pas calée");
+  c = ok(calerVideo(c, coach, sid, 1, 90, "match.mp4"));
+  non(calerVideo(c, joueur, sid, 1, 90));
+  non(calerVideo(c, coach, sid, 1, -1));
+  const dv = () => c.seances.find((x) => x.id === sid)!.direct!;
+  eq(instantVideo(dv(), a(5)), 90 + 4 * 60 + 59, "le but de la 5e, à 6:29 de la vidéo");
+  eq(tempsVideo(instantVideo(dv(), a(5))!), "6:29");
+  eq(instantVideo(dv(), t1 + 60_000), 90 + 41 * 60, "une vidéo continue : la seconde mi-temps suit");
+  c = ok(calerVideo(c, coach, sid, 2, 2000));
+  eq(instantVideo(dv(), t1 + 60_000), 2060, "recalée à la reprise");
+  eq(instantVideo(dv(), a(5)), 90 + 4 * 60 + 59, "la première ne bouge pas");
+  eq(tempsVideo(3725), "1:02:05");
+}
+
+// 14 · le direct partagé avec un adjoint
+{
+  const sid = "u13-m9";
+  const vierge: Club = { ...club, seances: club.seances.map((x) => (x.id === sid ? { ...x, direct: undefined } : x)) };
+  const adj: Moi = { role: "entraineur", id: "s-e2" };
+  let c = ok(lancerDirect(vierge, coach, sid));
+  c = ok(chrono(c, coach, sid, "demarrer", 1000));
+  non(noterAdversaire(c, adj, sid, "Bloc bas", 2000));
+  non(partagerDirect(c, adj, sid, "s-e3", "voir"));
+  non(partagerDirect(c, coach, sid, coach.id, "voir"));
+  non(partagerDirect(c, coach, sid, "u13-01", "voir"));
+  c = ok(partagerDirect(c, coach, sid, "s-e2", "voir"));
+  const s = () => c.seances.find((x) => x.id === sid)!;
+  eq(accesDirect(c, adj, s()), "voir");
+  eq(accesDirect(c, joueur, s()), null);
+  non(noterAdversaire(c, adj, sid, "Bloc bas", 2000));
+  c = ok(partagerDirect(c, coach, sid, "s-e2", "noter"));
+  eq(s().direct!.partages!.length, 1, "un seul partage par adjoint");
+  c = ok(noterAdversaire(c, adj, sid, "Bloc bas", 2000));
+  eq(s().direct!.notes[0].par, "s-e2", "la note de l'adjoint porte son nom");
+  c = ok(reperer(c, adj, sid, "", 3000));
+  eq(s().direct!.evenements[0].type, "repere");
+  non(butContre(c, adj, sid, 3000));
+  non(remplacer(c, adj, sid, "a", "b", 3000));
+  c = ok(reperer(c, coach, sid, "Notre bloc", 4000));
+  eq(s().direct!.evenements[1].par, undefined, "le repère de l'entraîneur ne porte rien");
+  c = ok(partagerDirect(c, coach, sid, "s-e2", null));
+  eq(accesDirect(c, adj, s()), null);
+  // La démo : un adjoint qui note, un repère, la vidéo calée.
+  const demo = club.seances.find((x) => x.id === "u17-m9")!.direct!;
+  eq(demo.partages?.[0]?.droit, "noter");
+  eq(demo.evenements.some((e) => e.type === "repere" && !!e.par), true);
+  eq(tempsVideo(instantVideo(demo, demo.evenements.find((e) => e.type === "but")!.heure)!), "9:28", "le but de la démo à 9:28 de la vidéo");
 }
 
 console.log(`club-planning: ok (${n} vérifications)`);
