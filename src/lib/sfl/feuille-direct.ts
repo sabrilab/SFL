@@ -93,6 +93,7 @@ export type RefusFeuille =
   | "sans-feuille"
   | "sans-saison"
   | "sans-compte"
+  | "reserve-admin"
   | "hors-ligne";
 
 /** Ce que dit l'écran d'un refus, en quelques mots (sans phrase d'aide). */
@@ -111,6 +112,7 @@ export const MOTS_DU_REFUS: Record<RefusFeuille, string> = {
   "sans-feuille": "Pas de feuille",
   "sans-saison": "Saison introuvable",
   "sans-compte": "Pas encore de compte",
+  "reserve-admin": "Réservé aux admins",
   "hors-ligne": "Hors ligne",
 };
 
