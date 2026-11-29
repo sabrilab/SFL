@@ -39,7 +39,8 @@ import {
   JOUEURS_CLUB,
   COACH_CLUB,
   MANIFESTE_CLUB,
-  ORDINATEUR_CLUB,
+  ECOSYSTEME_CLUB,
+  RESEAUX_CLUB,
   type JoueurClub,
   FORMULAIRE_CLUB,
   HAUT_CLUB,
@@ -54,6 +55,9 @@ import {
   type DemandeClub,
 } from "@/lib/sfl/page-club";
 import { cn } from "@/lib/utils";
+import { Ecosysteme } from "./ecosysteme";
+import { Reseaux } from "./reseaux";
+import { MapVivante } from "./map-vivante";
 import "./page-club.css";
 
 const BARRE = 56;
@@ -66,6 +70,8 @@ const SAISIE =
 
 /** Une capture de l'app, dans un téléphone noir. */
 function Telephone({ capture, className, vite }: { capture: CaptureClub; className?: string; vite?: boolean }) {
+  // La Map se dessine en vrai (map-vivante.tsx) : les rues, pas un aplat.
+  const vivante = capture.src.endsWith("/map.webp");
   return (
     <div
       className={cn(
@@ -73,42 +79,22 @@ function Telephone({ capture, className, vite }: { capture: CaptureClub; classNa
         className
       )}
     >
-      {/* Une image déjà à sa taille (WebP, 2 px par px affiché) : l'optimiseur de Next n'y ajouterait rien. */}
-      {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img
-        src={capture.src}
-        alt={capture.lue}
-        width={capture.largeur}
-        height={capture.hauteur}
-        loading={vite ? "eager" : "lazy"}
-        decoding="async"
-        draggable={false}
-        className="block h-auto w-full rounded-[33px] select-none"
-      />
-    </div>
-  );
-}
-
-/** Une capture de l'app sur ordinateur, dans un portable : l'écran noir, puis le socle. */
-function Portable({ capture }: { capture: CaptureClub }) {
-  return (
-    <div className="mx-auto w-full max-w-[1000px] px-[4%]">
-      <div className="rounded-t-[16px] bg-[#16171a] p-[8px] pb-[12px] shadow-[0_0_0_1px_rgba(255,255,255,0.08)] min-[960px]:rounded-t-[24px] min-[960px]:p-[14px] min-[960px]:pb-[20px]">
-        {/* eslint-disable-next-line @next/next/no-img-element */}
+      {vivante ? (
+        <MapVivante lue={capture.lue} className="rounded-[33px]" />
+      ) : (
+        // Une image déjà à sa taille (WebP, 2 px par px affiché) : l'optimiseur de Next n'y ajouterait rien.
+        // eslint-disable-next-line @next/next/no-img-element
         <img
           src={capture.src}
           alt={capture.lue}
           width={capture.largeur}
           height={capture.hauteur}
-          loading="lazy"
+          loading={vite ? "eager" : "lazy"}
           decoding="async"
           draggable={false}
-          className="block h-auto w-full rounded-[4px] select-none min-[960px]:rounded-[8px]"
+          className="block h-auto w-full rounded-[33px] select-none"
         />
-      </div>
-      <div className="relative mx-[-4%] h-[10px] rounded-b-[14px] bg-gradient-to-b from-[#3a3b3f] to-[#161719] min-[960px]:h-[16px]">
-        <div className="absolute top-0 left-1/2 h-[4px] w-[16%] -translate-x-1/2 rounded-b-[6px] bg-[#0e0f11]" />
-      </div>
+      )}
     </div>
   );
 }
@@ -631,13 +617,27 @@ export function PageClub({ police }: { police?: string }) {
         </ul>
       </section>
 
-      {/* 6 · Le bureau du club, sur ordinateur. */}
-      <section data-apparait className={cn(COLONNE, APPARAIT, "mt-32 text-center min-[960px]:mt-44")}>
-        <p className="text-[11px] font-bold tracking-[0.22em] text-white/50 uppercase">{ORDINATEUR_CLUB.etiquette}</p>
-        <h2 className="club-titre mt-4 text-[clamp(30px,7.6vw,54px)] leading-[1.02] text-balance">{ORDINATEUR_CLUB.titre}</h2>
-        <p className="mx-auto mt-5 max-w-[32ch] text-[clamp(16px,4.4vw,20px)] leading-snug font-semibold text-white/60">{ORDINATEUR_CLUB.phrase}</p>
+      {/* 6 · Partout dans le club : chaque support sur son socle (ecosysteme.tsx). */}
+      <section data-apparait className={cn(COLONNE, APPARAIT, "mt-32 min-[960px]:mt-44")}>
+        <div className="text-center">
+          <p className="text-[11px] font-bold tracking-[0.22em] text-white/50 uppercase">{ECOSYSTEME_CLUB.etiquette}</p>
+          <h2 className="club-titre mt-4 text-[clamp(30px,7.6vw,54px)] leading-[1.02] text-balance">{ECOSYSTEME_CLUB.titre}</h2>
+          <p className="mx-auto mt-5 max-w-[34ch] text-[clamp(16px,4.4vw,20px)] leading-snug font-semibold text-white/60">{ECOSYSTEME_CLUB.phrase}</p>
+        </div>
         <div className="mt-14">
-          <Portable capture={ORDINATEUR_CLUB.capture} />
+          <Ecosysteme />
+        </div>
+      </section>
+
+      {/* 6 bis · Les réseaux du club : les visuels faits tout seuls (reseaux.tsx). */}
+      <section data-apparait className={cn(COLONNE, APPARAIT, "mt-32 min-[960px]:mt-44")}>
+        <div className="text-center">
+          <p className="text-[11px] font-bold tracking-[0.22em] text-white/50 uppercase">{RESEAUX_CLUB.etiquette}</p>
+          <h2 className="club-titre mt-4 text-[clamp(30px,7.6vw,54px)] leading-[1.02] text-balance">{RESEAUX_CLUB.titre}</h2>
+          <p className="mx-auto mt-5 max-w-[36ch] text-[clamp(16px,4.4vw,20px)] leading-snug font-semibold text-white/60">{RESEAUX_CLUB.phrase}</p>
+        </div>
+        <div className="mt-14">
+          <Reseaux />
         </div>
       </section>
 

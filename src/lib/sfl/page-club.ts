@@ -167,6 +167,46 @@ export const ORDINATEUR_CLUB = {
   capture: { src: "/club/app/ordinateur-planning.webp", lue: "Le planning de tout le club sur ordinateur", largeur: 1400, hauteur: 1078 },
 } as const;
 
+/**
+ * Partout dans le club (Bola, 29/11 : « plusieurs supports… des socles, des
+ * petites scènes, minimaliste ») : le même club sur l'écran du club-house, la
+ * borne de l'entrée, la tablette du banc, l'ordinateur du bureau et le
+ * téléphone de chacun. Chaque support est une petite scène sur son socle.
+ */
+export const ECOSYSTEME_CLUB = {
+  etiquette: "Un club, tous les écrans",
+  titre: "Partout dans le club.",
+  phrase: "Du téléphone de chacun à l’écran du club-house, le même club, à la bonne taille.",
+  scenes: {
+    clubHouse: { lieu: "Au club-house", phrase: "Les scores du week-end, les matchs à venir, le joueur du mois." },
+    entree: { lieu: "À l’entrée", phrase: "La Map du club, en grand." },
+    banc: { lieu: "Sur le banc", phrase: "La compo, les entrées, le temps de jeu." },
+    bureau: { lieu: "Au bureau", phrase: "Le planning de toutes les équipes." },
+    poche: { lieu: "Dans la poche", phrase: "Sa carte, sa convocation, ses matchs." },
+  },
+} as const;
+
+/**
+ * Les réseaux du club (Bola, 29/11 : « générer des templates… que le club
+ * pourra publier sur les réseaux sociaux : victoires, défaites, enfin toutes
+ * les choses que les grands clubs font ») : chaque visuel naît d'un fait de
+ * l'app (une feuille de match close, un mois fini, un week-end planifié),
+ * aux couleurs et au blason du club, au bon format.
+ */
+export const RESEAUX_CLUB = {
+  etiquette: "Les réseaux du club",
+  titre: "Le visuel est prêt avant la douche.",
+  phrase: "Victoires, défaites, joueur du mois, affiches : à chaque coup de sifflet, le visuel aux couleurs du club, au bon format.",
+  visuels: {
+    victoire: { quand: "Au coup de sifflet final", format: "Post · 4:5" },
+    joueurDuMois: { quand: "Le 1er du mois", format: "Post · 4:5" },
+    defaite: { quand: "Au coup de sifflet final", format: "Post · 4:5" },
+    jourDeMatch: { quand: "Le matin du match", format: "Story · 9:16" },
+    weekEnd: { quand: "Le vendredi, 18 h", format: "Post · 1:1" },
+    resultats: { quand: "Le dimanche, 20 h", format: "Post · 1:1" },
+  },
+} as const;
+
 /** Une vue : le rôle, ce qu'il y fait, et sa carte. */
 export interface RoleClub {
   id: string;
