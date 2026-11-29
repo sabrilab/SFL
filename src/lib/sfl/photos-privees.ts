@@ -19,7 +19,8 @@
 
 import { useCallback, useEffect, useSyncExternalStore } from "react";
 import { supabase } from "@/lib/supabase";
-import type { PhotoJournee } from "@/lib/sfl/photos-journees";
+import { cleDePhoto, type PhotoJournee } from "@/lib/sfl/photos-journees";
+import { usePhotosRetirees } from "@/lib/sfl/photos-retirees";
 
 const CLE = "bola-photos-privees";
 
@@ -91,11 +92,16 @@ export function usePhotosPrivees(): ReadonlySet<string> {
 /**
  * Le filtre à appeler partout où l'on montre des photos de journée (Ma
  * carte, le profil d'un joueur, les Actus, le partage) : `moi`, le joueur
- * connecté (null : personne).
+ * connecté (null : personne). Une photo supprimée par un joueur qu'on y voit
+ * (photos-retirees.ts) ne se montre plus à personne.
  */
-export function usePhotosVisibles(moi: string | null): (photo: Pick<PhotoJournee, "joueurs">) => boolean {
+export function usePhotosVisibles(moi: string | null): (photo: PhotoJournee) => boolean {
   const enPrive = usePhotosPrivees();
-  return useCallback((photo) => photoVisible(photo, moi, enPrive), [moi, enPrive]);
+  const retirees = usePhotosRetirees();
+  return useCallback(
+    (photo) => !retirees.has(cleDePhoto(photo)) && photoVisible(photo, moi, enPrive),
+    [moi, enPrive, retirees]
+  );
 }
 
 /** Passe mes photos en privé (true) ou en public ; null si c'est fait, sinon le message à montrer. */

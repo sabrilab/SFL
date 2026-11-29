@@ -14,17 +14,29 @@
 // (lib/sfl/photos-privees.ts). En privé, je garde ma grille ; les autres ne
 // voient plus une photo dès qu'un des joueurs qu'on y voit l'a mise en privé,
 // sauf s'ils sont dessus.
+//
+// Supprimer une photo (Bola, 29/11) : dans la visionneuse, sur une photo où
+// l'on me voit, « … » puis « Supprimer la photo ». Elle disparaît de Bola
+// pour tout le monde (lib/sfl/photos-retirees.ts) ; on n'ajoute rien soi-même,
+// les photos viennent de Bola.
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { ChevronLeft, ChevronRight, Lock, X } from "lucide-react";
+import { ChevronLeft, ChevronRight, Lock, MoreHorizontal, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { useIdentites } from "@/hooks/use-identites";
 import { usePlayerPhoto } from "@/hooks/use-player-photo";
 import { useMyPlayer } from "@/components/sfl/player-provider";
 import { dateCourte, photosDuJoueur, type PhotoJournee } from "@/lib/sfl/photos-journees";
+import { Commentaires } from "@/components/sfl/actus/video";
+import { CoeurEclos, RailPhoto, useDoubleToucher, usePhotoSociale } from "@/components/sfl/photos/actions-photo";
+import { PartagePhoto } from "@/components/sfl/photos/partage-photo";
+import { useCardViewer } from "@/components/sfl/card-viewer";
+import { PlayerCard } from "@/components/sfl/player-card";
+import { useSeason } from "@/components/sfl/season-provider";
 import { choisirPhotosPrivees, usePhotosPrivees, usePhotosVisibles } from "@/lib/sfl/photos-privees";
+import { retirerPhoto } from "@/lib/sfl/photos-retirees";
 
 export function PhotosDuJoueur({ nom, className }: { nom: string; className?: string }) {
   const { me } = useMyPlayer();
@@ -115,7 +127,7 @@ function PublicPrive({ nom, prive }: { nom: string; prive: boolean }) {
   );
 }
 
-function Visionneuse({ photos, depart, nom, onFermer }: { photos: PhotoJournee[]; depart: number; nom: string; onFermer: () => void }) {
+export function Visionneuse({ photos, depart, nom, onFermer }: { photos: PhotoJournee[]; depart: number; nom: string; onFermer: () => void }) {
   const rang = useRef<HTMLDivElement>(null);
   const [index, setIndex] = useState(depart);
   const p = photos[index];
@@ -148,6 +160,18 @@ function Visionneuse({ photos, depart, nom, onFermer }: { photos: PhotoJournee[]
   }, [aller, index, onFermer, photos.length]);
 
   const autres = p.joueurs.filter((j) => j !== nom);
+  const { me } = useMyPlayer();
+  const surLaPhoto = !!me && p.joueurs.includes(me);
+  const [suppression, setSuppression] = useState(false);
+  // Comme sur un réseau social (28/11) : j'aime, commentaires, partage (photos/actions-photo.tsx).
+  const s = usePhotoSociale(p);
+  const [commentaires, setCommentaires] = useState(false);
+  const [partage, setPartage] = useState(false);
+  const [eclos, setEclos] = useState(0);
+  const doubleToucher = useDoubleToucher(() => {
+    s.aimer();
+    setEclos((n) => n + 1);
+  });
 
   return createPortal(
     <div role="dialog" aria-modal="true" aria-label={`J${p.journee}, photo ${index + 1} sur ${photos.length}`} className="dark fixed inset-0 z-[60] bg-black text-white">
@@ -158,6 +182,7 @@ function Visionneuse({ photos, depart, nom, onFermer }: { photos: PhotoJournee[]
           const el = e.currentTarget;
           setIndex(Math.round(el.scrollLeft / Math.max(1, el.clientWidth)));
         }}
+        onPointerUp={doubleToucher}
       >
         {photos.map((ph, i) => (
           <div key={ph.id} className="flex h-full w-full shrink-0 snap-center items-center justify-center">
@@ -168,6 +193,8 @@ function Visionneuse({ photos, depart, nom, onFermer }: { photos: PhotoJournee[]
           </div>
         ))}
       </div>
+
+      <CoeurEclos signal={eclos} />
 
       <div
         className="pointer-events-none absolute inset-x-0 top-0 flex items-center justify-between bg-gradient-to-b from-black/60 to-transparent px-3 pb-8"
@@ -184,8 +211,20 @@ function Visionneuse({ photos, depart, nom, onFermer }: { photos: PhotoJournee[]
         <span className="font-mono text-petit text-white/80">
           J{p.journee} · {dateCourte(p.date)}
         </span>
-        <span className="flex size-11 items-center justify-center font-mono text-petit text-white/60">
-          {index + 1}/{photos.length}
+        <span className="flex items-center">
+          <span className={cn("flex h-11 items-center justify-center font-mono text-petit text-white/60", surLaPhoto ? "pr-1" : "w-11")}>
+            {index + 1}/{photos.length}
+          </span>
+          {surLaPhoto && (
+            <button
+              type="button"
+              onClick={() => setSuppression(true)}
+              aria-label="Plus"
+              className="pointer-events-auto flex size-11 items-center justify-center rounded-full bg-white/10 backdrop-blur-xl"
+            >
+              <MoreHorizontal className="size-5" strokeWidth={2.2} />
+            </button>
+          )}
         </span>
       </div>
 
@@ -212,13 +251,23 @@ function Visionneuse({ photos, depart, nom, onFermer }: { photos: PhotoJournee[]
         </>
       )}
 
+      <RailPhoto
+        s={s}
+        onCommentaires={() => setCommentaires(true)}
+        onPartager={() => setPartage(true)}
+        className="absolute right-3 bottom-[calc(env(safe-area-inset-bottom,0px)+96px)] z-[5] lg:right-24 lg:bottom-1/2 lg:translate-y-1/2"
+      />
+      {commentaires && <Commentaires echos={s.echos} onFermer={() => setCommentaires(false)} />}
+      {partage && <PartagePhoto p={p} onFermer={() => setPartage(false)} />}
+      {suppression && <SupprimerPhoto p={p} onAnnuler={() => setSuppression(false)} onSupprimee={onFermer} />}
+
       {autres.length > 0 && (
         <div
           className="pointer-events-none absolute inset-x-0 bottom-0 flex flex-wrap justify-center gap-2 bg-gradient-to-t from-black/70 to-transparent px-4 pt-10"
           style={{ paddingBottom: "calc(env(safe-area-inset-bottom, 0px) + 18px)" }}
         >
           {autres.map((j) => (
-            <Pastille key={j} nom={j} />
+            <Pastille key={j} nom={j} onOuvrir={onFermer} />
           ))}
         </div>
       )}
@@ -227,12 +276,86 @@ function Visionneuse({ photos, depart, nom, onFermer }: { photos: PhotoJournee[]
   );
 }
 
-function Pastille({ nom }: { nom: string }) {
+/** « Supprimer la photo » : elle sort de Bola pour tout le monde, sans retour possible de mon côté. */
+function SupprimerPhoto({ p, onAnnuler, onSupprimee }: { p: PhotoJournee; onAnnuler: () => void; onSupprimee: () => void }) {
+  const [enCours, setEnCours] = useState(false);
+  const supprimer = async () => {
+    setEnCours(true);
+    const erreur = await retirerPhoto(p);
+    if (erreur) {
+      setEnCours(false);
+      toast.error(erreur);
+      return;
+    }
+    toast("Photo supprimée.");
+    onSupprimee();
+  };
+  return (
+    <div className="fixed inset-0 z-[70] flex flex-col justify-end bg-black/60 backdrop-blur-sm" onClick={onAnnuler}>
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label="Supprimer la photo"
+        className="mx-auto flex w-full max-w-[560px] flex-col gap-2 px-3 lg:mb-8"
+        style={{ paddingBottom: "calc(env(safe-area-inset-bottom, 0px) + 12px)" }}
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="overflow-hidden rounded-[20px] bg-[#1c1d20] ring-1 ring-white/10">
+          <p className="px-5 pt-4 pb-3 text-center text-[13.5px] text-white/55">Elle disparaîtra de Bola pour tout le monde.</p>
+          <button
+            type="button"
+            disabled={enCours}
+            onClick={() => void supprimer()}
+            className="flex w-full items-center justify-center gap-2 border-t border-white/10 py-4 text-[16px] font-semibold text-[#ff453a] active:bg-white/5 disabled:opacity-50"
+          >
+            <Trash2 className="size-[18px]" strokeWidth={2.2} />
+            Supprimer la photo
+          </button>
+        </div>
+        <button
+          type="button"
+          onClick={onAnnuler}
+          className="w-full rounded-[20px] bg-[#1c1d20] py-4 text-[16px] font-semibold text-white ring-1 ring-white/10 active:bg-white/5"
+        >
+          Annuler
+        </button>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * Un joueur de la photo (Bola, 28/11 : « en cliquant sur leur identification,
+ * tomber sur leur compte Bola ») : la visionneuse se ferme et sa carte s'ouvre,
+ * avec Suivre et son profil (card-viewer.tsx). Un nom hors de la saison reste
+ * une simple étiquette.
+ */
+function Pastille({ nom, onOuvrir }: { nom: string; onOuvrir: () => void }) {
   const src = usePlayerPhoto(nom);
   const identite = useIdentites();
   const [casse, setCasse] = useState(false);
+  const { allPlayers } = useSeason();
+  const { open } = useCardViewer();
+  const player = allPlayers.find((p) => p.name === nom);
+  const ouvrir = () => {
+    if (!player) return;
+    onOuvrir();
+    open({
+      cacheKey: `mini-${player.name}`,
+      mode: "simple",
+      title: player.name,
+      joueur: player.name,
+      render: (t) => <PlayerCard player={player} size={t} />,
+    });
+  };
   return (
-    <span className="flex items-center gap-2 rounded-full bg-white/12 py-1 pr-3.5 pl-1 text-[14px] font-semibold backdrop-blur-xl">
+    <button
+      type="button"
+      onClick={ouvrir}
+      disabled={!player}
+      aria-label={player ? `Voir le compte de ${identite.nom(nom)}` : undefined}
+      className="pointer-events-auto flex items-center gap-2 rounded-full bg-white/12 py-1 pr-3.5 pl-1 text-[14px] font-semibold backdrop-blur-xl transition-transform active:scale-95 disabled:pointer-events-none"
+    >
       <span className="flex size-7 items-center justify-center overflow-hidden rounded-full bg-white/15 text-[12px]">
         {casse ? (
           nom[0]
@@ -242,6 +365,6 @@ function Pastille({ nom }: { nom: string }) {
         )}
       </span>
       {identite.nom(nom)}
-    </span>
+    </button>
   );
 }
