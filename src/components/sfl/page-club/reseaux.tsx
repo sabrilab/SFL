@@ -21,10 +21,10 @@
 // Textes dans lib/sfl/page-club.ts (RESEAUX_CLUB).
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { Ecusson } from "@/components/sfl/equipe/ecusson";
+import { CLUBS, EcussonClub } from "./ecussons";
 import { RESEAUX_CLUB } from "@/lib/sfl/page-club";
 import { cn } from "@/lib/utils";
-import { ADV, BLASON, Ecran } from "./ecosysteme";
+import { Ecran } from "./ecosysteme";
 
 const PELOUSE = "#3fcb74";
 const ROUGE = "#ff5a5f";
@@ -50,7 +50,7 @@ function Entete({ droite }: { droite: string }) {
   return (
     <div className="relative flex items-center justify-between">
       <div className="flex items-center gap-4">
-        <Ecusson initiales="FCD" fond="noir" blason={BLASON} taille={76} />
+        <EcussonClub club={CLUBS.FCD} taille={76} />
         <span className="text-[30px] font-bold tracking-[0.18em] uppercase">FC Démo</span>
       </div>
       <span className="text-[26px] font-bold tracking-[0.16em] text-white/75 uppercase">{droite}</span>
@@ -63,14 +63,14 @@ function Score({ nous, eux, sigle, adversaire, taille = 230 }: { nous: number; e
   return (
     <div className="flex items-center justify-between">
       <div className="flex w-[220px] flex-col items-center gap-3">
-        <Ecusson initiales="FCD" fond="noir" blason={BLASON} taille={130} />
+        <EcussonClub club={CLUBS.FCD} taille={130} />
         <span className="text-[26px] font-bold">FC Démo</span>
       </div>
       <span className="font-display leading-none tabular-nums" style={{ fontSize: taille }}>
         {nous}–{eux}
       </span>
       <div className="flex w-[220px] flex-col items-center gap-3">
-        <Ecusson initiales={sigle} fond="blanc" blason={ADV[sigle]} taille={130} />
+        <EcussonClub club={CLUBS[sigle]} taille={130} />
         <span className="text-center text-[26px] font-bold text-white/80">{adversaire}</span>
       </div>
     </div>
@@ -170,9 +170,9 @@ function JourDeMatch() {
       </p>
       <div className="relative mt-auto">
         <div className="flex items-center justify-center gap-14">
-          <Ecusson initiales="FCD" fond="noir" blason={BLASON} taille={240} />
+          <EcussonClub club={CLUBS.FCD} taille={240} />
           <span className="club-titre text-[90px] text-white/70">vs</span>
-          <Ecusson initiales="AE" fond="blanc" blason={ADV.AE} taille={240} />
+          <EcussonClub club={CLUBS.AE} taille={240} />
         </div>
         <p className="mt-12 text-center font-display text-[150px] leading-none">14 h</p>
         <p className="mt-5 text-center text-[38px] font-semibold text-white/80">Samedi · Stade municipal, terrain 2</p>
@@ -202,7 +202,7 @@ function WeekEnd() {
           <div key={m.cat} className="flex items-center gap-6 py-[18px]">
             <span className="w-[200px] shrink-0 text-[30px] font-bold text-white/65">{m.jour}</span>
             <span className="w-[190px] shrink-0 text-[32px] font-bold">{m.cat}</span>
-            <Ecusson initiales={m.sigle} fond="blanc" blason={ADV[m.sigle]} taille={52} />
+            <EcussonClub club={CLUBS[m.sigle]} taille={52} />
             <span className="min-w-0 flex-1 truncate text-[30px] font-semibold text-white/85">{m.adv}</span>
             <span className={cn("rounded-full px-4 py-1.5 text-[22px] font-bold", m.maison ? "bg-white text-[#0a0b0d]" : "bg-white/12 text-white/75")}>{m.maison ? "maison" : "extérieur"}</span>
           </div>
@@ -242,7 +242,7 @@ function Resultats() {
               </span>
               <span className="ml-auto flex items-center gap-4 text-[28px] font-semibold text-white/75">
                 {r.adv}
-                {ADV[r.sigle] && <Ecusson initiales={r.sigle} fond="blanc" blason={ADV[r.sigle]} taille={48} />}
+                {CLUBS[r.sigle] && <EcussonClub club={CLUBS[r.sigle]} taille={48} />}
               </span>
             </div>
           );
