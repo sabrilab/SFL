@@ -675,7 +675,7 @@ export function PageClub({ police }: { police?: string }) {
         </ul>
       </section>
 
-      {/* 7 ter · Le prix : trois formules, provisoires. */}
+      {/* 7 ter · Le prix : trois formules par palier de licenciés, et l'équipe seule gratuite. */}
       <section data-apparait className={cn(COLONNE, APPARAIT, "mt-32 min-[960px]:mt-44")}>
         <div className="text-center">
           <p className="text-[11px] font-bold tracking-[0.22em] text-white/50 uppercase">{PRIX_CLUB.etiquette}</p>
@@ -688,23 +688,25 @@ export function PageClub({ police }: { police?: string }) {
               key={f.nom}
               className={cn(
                 "flex flex-col rounded-[28px] p-7 min-[960px]:p-9",
-                f.mis ? "bg-[#f3f3ef] text-[#0b0b0b]" : "bg-white/[0.05] ring-1 ring-white/[0.08]"
+                !!f.badge ? "bg-[#f3f3ef] text-[#0b0b0b]" : "bg-white/[0.05] ring-1 ring-white/[0.08]"
               )}
             >
-              <div className="flex items-center justify-between">
-                <p className="club-titre text-[30px] leading-none">{f.nom}</p>
-                {f.mis && <span className="rounded-full bg-[#0b0b0b] px-3 py-1 text-[12px] font-bold text-white">Avec l’entraîneur</span>}
+              {/* La pastille a sa place réservée sur ordinateur : les trois noms restent alignés. */}
+              <div className={cn("mb-4 h-[26px]", !f.badge && "hidden min-[960px]:block")}>
+                {f.badge && <span className="inline-block rounded-full bg-[#0b0b0b] px-3 py-1 text-[12px] font-bold text-white">{f.badge}</span>}
               </div>
-              <p className={cn("mt-3 text-[14px] font-semibold", f.mis ? "text-black/55" : "text-white/55")}>{f.licencies}</p>
-              <div className="mt-8 flex items-baseline gap-2">
+              <p className="club-titre text-[30px] leading-none">{f.nom}</p>
+              <p className={cn("mt-3 text-[14px] font-semibold", !!f.badge ? "text-black/55" : "text-white/55")}>{f.licencies}</p>
+              <p className={cn("mt-8 h-[18px] text-[14px] font-semibold", !!f.badge ? "text-black/55" : "text-white/55")}>{f.avant}</p>
+              <div className="mt-1 flex items-baseline gap-2 whitespace-nowrap">
                 <span className="font-display text-[clamp(48px,12vw,64px)] leading-none">{f.prix}</span>
-                {f.unite && <span className={cn("text-[14px] font-semibold", f.mis ? "text-black/55" : "text-white/55")}>{f.unite}</span>}
+                {f.unite && <span className={cn("text-[14px] font-semibold", !!f.badge ? "text-black/55" : "text-white/55")}>{f.unite}</span>}
               </div>
-              <p className={cn("mt-2 text-[14px] font-semibold", f.mis ? "text-black/55" : "text-white/55")}>{f.annee}</p>
-              <ul className={cn("mt-8 mb-9 flex flex-col gap-3 border-t pt-7", f.mis ? "border-black/10" : "border-white/10")}>
+              <p className={cn("mt-2 text-[14px] font-semibold", !!f.badge ? "text-black/55" : "text-white/55")}>{f.annee}</p>
+              <ul className={cn("mt-8 mb-9 flex flex-col gap-3 border-t pt-7", !!f.badge ? "border-black/10" : "border-white/10")}>
                 {f.points.map((pt) => (
                   <li key={pt} className="flex gap-3 text-[15px] leading-snug font-semibold">
-                    <span aria-hidden className={cn("mt-[7px] size-1.5 shrink-0 rounded-full", f.mis ? "bg-[#1f9a52]" : "bg-[#3fcb74]")} />
+                    <span aria-hidden className={cn("mt-[7px] size-1.5 shrink-0 rounded-full", !!f.badge ? "bg-[#1f9a52]" : "bg-[#3fcb74]")} />
                     {pt}
                   </li>
                 ))}
@@ -713,7 +715,7 @@ export function PageClub({ police }: { police?: string }) {
                 href={`#${ANCRE_DEMANDE}`}
                 className={cn(
                   "mt-auto flex h-12 items-center justify-center rounded-full text-[15px] font-bold transition-opacity active:opacity-70",
-                  f.mis ? "bg-[#0b0b0b] text-white" : "bg-white text-[#0b0b0b]"
+                  !!f.badge ? "bg-[#0b0b0b] text-white" : "bg-white text-[#0b0b0b]"
                 )}
               >
                 {HAUT_CLUB.bouton}
@@ -721,7 +723,13 @@ export function PageClub({ police }: { police?: string }) {
             </li>
           ))}
         </ul>
-        <p className="mt-6 text-center text-[14px] font-semibold text-white/50">{PRIX_CLUB.materiel}</p>
+        <p className="mt-6 text-center text-[15px] font-semibold text-white/70">
+          {PRIX_CLUB.equipe.texte}{" "}
+          <a href={`#${ANCRE_DEMANDE}`} className="font-bold text-white underline decoration-white/30 underline-offset-4">
+            {PRIX_CLUB.equipe.lien}
+          </a>
+        </p>
+        <p className="mt-2 text-center text-[14px] font-semibold text-white/50">{PRIX_CLUB.materiel}</p>
       </section>
 
       {/* 8 · La demande de démo : la photo des seniors à gauche sur ordinateur. */}
