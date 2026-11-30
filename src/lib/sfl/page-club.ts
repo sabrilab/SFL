@@ -233,12 +233,14 @@ export const ENTRAINEUR_CLUB = {
 export const PRIX_CLUB = {
   etiquette: "Le prix",
   titre: "Un prix par club, pas par licencié.",
-  phrase: "Sans engagement. L’année vaut dix mois et peut commencer en septembre.",
+  phrase: "Sans engagement au mois. À l’année, calée sur la saison, deux mois offerts.",
   formules: [
-    { nom: "Club", prix: "49 €", unite: "HT par mois", annee: "490 € HT à l’année", licencies: "Jusqu’à 200 licenciés", points: ["Les quatre vues : joueur, parent, entraîneur, présidence", "La Map du club et les cartes de chacun", "Convocations, planning, résultats", "Les visuels réseaux et les écrans du club"], mis: false },
-    { nom: "Club +", prix: "99 €", unite: "HT par mois", annee: "990 € HT à l’année", licencies: "Jusqu’à 500 licenciés", points: ["Tout Club", "L’espace entraîneur complet : séances, exercices dessinés, direct, vidéo", "Le suivi : présence, effort, retour de blessure", "La mise en route faite avec vous"], mis: true },
-    { nom: "Académie", prix: "Sur devis", unite: "", annee: "Plusieurs sites, plus de 500 licenciés", licencies: "Un interlocuteur dédié", points: ["Tout Club +", "Plusieurs sites et plusieurs écoles de foot", "Les partenaires du club sur les écrans"], mis: false },
+    { nom: "Club", avant: null, prix: "129 €", unite: "HT par mois", annee: "1 290 € HT à l’année", licencies: "Jusqu’à 250 licenciés", points: ["Les quatre vues : joueur, parent, entraîneur, présidence", "L’espace entraîneur pour toutes les équipes", "La Map du club et les cartes de chacun", "Convocations, planning, résultats, visuels réseaux"], badge: null },
+    { nom: "Grand club", avant: null, prix: "249 €", unite: "HT par mois", annee: "2 490 € HT à l’année", licencies: "Jusqu’à 600 licenciés", points: ["Tout Club", "L’import de vos licenciés et de vos équipes", "La formation des entraîneurs, sur place", "Les écrans du club et les gabarits partenaires"], badge: "Mise en route sur place" },
+    { nom: "Académie", avant: "À partir de", prix: "6 000 €", unite: "HT par an", annee: "Plusieurs sites, sur devis", licencies: "Plus de 600 licenciés", points: ["Tout Grand club", "Plusieurs sites et plusieurs écoles de foot", "Un interlocuteur dédié"], badge: null },
   ],
+  /** La porte d'entrée gratuite : une seule équipe. */
+  equipe: { texte: "Une seule équipe ? C’est gratuit jusqu’à 30 joueurs.", lien: "Nous écrire" },
   materiel: "Tablette du banc, écran du club-house, borne d’entrée : en option, à la location.",
 } as const;
 
