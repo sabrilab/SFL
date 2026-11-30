@@ -15,7 +15,7 @@ import Image from "next/image";
 import { motion, useReducedMotion } from "motion/react";
 import { Bell, Check, Loader2, UserPlus } from "lucide-react";
 import { toast } from "sonner";
-import { mettreEnPause } from "@/components/sfl/invitation-carte";
+import { mettreEnPause } from "@/lib/sfl/invitations";
 import { CarteDe, FORMAT_CARTE } from "@/components/sfl/mini-carte";
 import { useIdentites } from "@/hooks/use-identites";
 import { activerNotifications, noterNotifs } from "@/lib/sfl/notifications";

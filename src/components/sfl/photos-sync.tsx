@@ -53,8 +53,16 @@ export function PhotosSync() {
     void rafraichirFelicitations();
     void rafraichirArbitres();
     void rafraichirNonJoueurs();
+    // Au retour sur l'app : neuf lectures d'un coup (dont la liste des
+    // photos, ~110 ms côté base). Un aller-retour de quelques secondes vers
+    // une autre app ne les relance plus : il faut 30 s d'absence.
+    let parti = 0;
     const auRetour = () => {
-      if (document.visibilityState !== "visible") return;
+      if (document.visibilityState !== "visible") {
+        parti = Date.now();
+        return;
+      }
+      if (Date.now() - parti < 30_000) return;
       void rafraichirPhotos();
       void rafraichirBadges();
       void rafraichirHabillages();

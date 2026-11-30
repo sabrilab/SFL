@@ -66,7 +66,7 @@ import { carteNeutre } from "@/components/sfl/qui-vient";
 import { useSeason } from "@/components/sfl/season-provider";
 import { FeuilleBola } from "@/components/sfl/matchs/feuille-bola";
 import { BilanResultat } from "@/components/sfl/matchs/bilan-resultat";
-import { ouvrirResultat } from "@/components/sfl/invitation-carte";
+import { ouvrirResultat } from "@/lib/sfl/invitations";
 import { libelleEtat } from "@/lib/sfl/confirmation-resultat";
 import { Nom } from "@/components/sfl/nom";
 import { PucesTitres } from "@/components/sfl/puces-titres";

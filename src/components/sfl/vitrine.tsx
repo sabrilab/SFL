@@ -39,7 +39,7 @@ import { Check, Crown } from "lucide-react";
 import { EMBLEMES, EMBLEMES_SAISON } from "@/components/sfl/emblemes";
 import { Objet3D, Objet3DVivant, OBJET_PALIER, OBJET_SAISON, PastilleRang, TROPHEE_SAISON, useImageBadge } from "@/components/sfl/badge-3d";
 import { RosaceBola } from "@/components/sfl/motif-carte";
-import { COTE_GRAND } from "@/lib/sfl/badges-3d/rendu";
+import { COTE_GRAND } from "@/lib/sfl/badges-3d/images";
 import type { Objet } from "@/lib/sfl/badges-3d/objets";
 import { toast } from "sonner";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
