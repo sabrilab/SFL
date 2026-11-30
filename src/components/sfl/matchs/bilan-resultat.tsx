@@ -18,7 +18,7 @@
 // Rien pour un match saisi avant le 28/10 : il compte tel quel.
 
 import { useEffect, useState } from "react";
-import { ouvrirResultat } from "@/components/sfl/invitation-carte";
+import { ouvrirResultat } from "@/lib/sfl/invitations";
 import { Nom } from "@/components/sfl/nom";
 import { ReponseScellee } from "@/components/sfl/reponse-scellee";
 import {

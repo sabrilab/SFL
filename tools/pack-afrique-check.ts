@@ -15,6 +15,8 @@ import { readdirSync, readFileSync } from "node:fs";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { MotifAfriqueSvg } from "../src/components/sfl/afrique/motifs-afrique";
+import { poserDessinsAfrique } from "../src/components/sfl/afrique/dessins";
+import * as DESSINS_AFRIQUE from "../src/components/sfl/afrique/registre-dessins";
 import { SKINS_AFRIQUE } from "../src/components/sfl/afrique/registre";
 import { TotemPortrait } from "../src/components/sfl/afrique/totem";
 import { TOTEMS } from "../src/components/sfl/afrique/totems";
@@ -33,6 +35,9 @@ import {
   type NationPack,
 } from "../src/lib/sfl/pack-afrique";
 import { XP_S } from "../src/lib/sfl/xp-s";
+
+// Les dessins, chargés à la demande dans l'app (dessins.ts), posés ici tout de suite.
+poserDessinsAfrique(DESSINS_AFRIQUE);
 
 // La liste, lue comme n'importe quelle liste future (une nation peut être à dessiner, dessinée ou validée).
 const NATIONS: readonly NationPack[] = LISTE;

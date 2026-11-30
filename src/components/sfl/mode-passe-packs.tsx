@@ -40,6 +40,7 @@ import { Lock, X } from "lucide-react";
 import { ANTON } from "@/components/sfl/actus/ecran";
 import { ApercuNation, habillageNation } from "@/components/sfl/afrique/apercu";
 import { SKINS_AFRIQUE } from "@/components/sfl/afrique/registre";
+import { useDessinsAfrique } from "@/components/sfl/afrique/dessins";
 import { Card3D, REMPLISSAGE_3D } from "@/components/sfl/card-3d";
 import { DosCarte } from "@/components/sfl/dos-carte";
 import { matiereDe, MATIERES, type Finition, type HabillageCarte } from "@/components/sfl/finitions-carte";
@@ -80,11 +81,12 @@ const ECLAT = { x: 30, y: 30, c: 380 } as const;
 function Tesselle({ nation, className }: { nation: CodeNation; className?: string }) {
   const skin = SKINS_AFRIQUE[nation];
   const id = `tesselle${nation}${useId().replace(/[^a-zA-Z0-9]/g, "")}`;
-  const { Motif } = skin;
+  // Le motif arrive à la demande (afrique/dessins.ts) ; le papier, tout de suite.
+  const Motif = useDessinsAfrique()?.MOTIFS[nation];
   return (
     <span aria-hidden className={cn("pk-tesselle", className)} style={{ background: skin.matiere.papier }}>
       <svg viewBox={`${ECLAT.x} ${ECLAT.y} ${ECLAT.c} ${ECLAT.c}`} preserveAspectRatio="xMidYMid slice">
-        <Motif cote="dos" m={skin.matiere.motif} graine={7} id={id} />
+        {Motif && <Motif cote="dos" m={skin.matiere.motif} graine={7} id={id} />}
       </svg>
     </span>
   );

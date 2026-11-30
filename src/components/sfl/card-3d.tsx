@@ -29,7 +29,6 @@
 
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import dynamic from "next/dynamic";
-import { toPng } from "html-to-image";
 import { ChargementBola } from "@/components/sfl/chargement-bola";
 import { DosCarte } from "@/components/sfl/dos-carte";
 import { matiereDuNom, type HabillageCarte, type Matiere } from "@/components/sfl/finitions-carte";
@@ -38,7 +37,7 @@ import { useBadgeRevision } from "@/hooks/use-badge-carte";
 import { useHabillageRevision } from "@/hooks/use-habillage";
 import { useIdentitesRevision } from "@/hooks/use-identites";
 import { usePhotoRevision } from "@/hooks/use-player-photo";
-import { IMAGE_EVENT } from "@/lib/sfl/badges-3d/rendu";
+import { IMAGE_EVENT } from "@/lib/sfl/badges-3d/images";
 
 const chargerCanvas = () => import("./card-3d-canvas");
 
@@ -235,6 +234,9 @@ async function captureLayer(
   fontEmbedCSS: string | undefined,
   pixelRatio = 3
 ): Promise<string> {
+  // html-to-image ne sert qu'à la capture : chargé à la première, avant de
+  // toucher au nœud, plutôt qu'avec chaque page.
+  const { toPng } = await import("html-to-image");
   const transparentEls: HTMLElement[] = [];
   let isolateEl: HTMLElement | null = null;
 

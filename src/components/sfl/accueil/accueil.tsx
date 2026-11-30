@@ -48,7 +48,7 @@ import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { Loader2 } from "lucide-react";
 import { SPLASH_FINI } from "@/components/sfl/app-splash";
 import { ConsentementObligatoire } from "@/components/sfl/confidentialite/consentement";
-import { aSuivre, enPause } from "@/components/sfl/invitation-carte";
+import { aSuivre, enPause } from "@/lib/sfl/invitations";
 import { useJoueurBola, useMyPlayer } from "@/components/sfl/player-provider";
 import { useHorsSfl } from "@/hooks/use-hors-sfl";
 import { useSeason } from "@/components/sfl/season-provider";

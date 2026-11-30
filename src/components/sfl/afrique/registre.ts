@@ -7,35 +7,13 @@
 
 import type { Matiere } from "@/components/sfl/finitions-carte";
 import { NATIONS, type CodeNation } from "@/lib/sfl/pack-afrique";
-import type { FinitionAfrique, MotifAfrique, SkinNation } from "./types";
-import afriqueDuSud from "./afrique-du-sud";
-import algerie from "./algerie";
-import cameroun from "./cameroun";
-import coteDIvoire from "./cote-d-ivoire";
-import egypte from "./egypte";
-import kenya from "./kenya";
-import mali from "./mali";
-import maroc from "./maroc";
-import nigeria from "./nigeria";
-import ouganda from "./ouganda";
-import senegal from "./senegal";
-import tanzanie from "./tanzanie";
-import { TOTEMS } from "./totems";
+import type { FinitionAfrique, MotifAfrique, SkinDonnees } from "./types";
+import { SKINS_DONNEES, TOTEMS_DONNEES } from "./donnees";
 
-export const SKINS_AFRIQUE: Record<CodeNation, SkinNation> = {
-  ke: kenya,
-  ug: ouganda,
-  tz: tanzanie,
-  ma: maroc,
-  sn: senegal,
-  ci: coteDIvoire,
-  ng: nigeria,
-  eg: egypte,
-  dz: algerie,
-  cm: cameroun,
-  ml: mali,
-  za: afriqueDuSud,
-};
+// Les données de chaque nation (matière, nom, phrase, sources), sans son
+// motif : donnees.ts, régénéré depuis les fichiers de nation. Les dessins se
+// chargent à la demande (dessins.ts, registre-dessins.ts).
+export const SKINS_AFRIQUE: Record<CodeNation, SkinDonnees> = SKINS_DONNEES;
 
 export function estMotifAfrique(m: { type: string }): m is MotifAfrique {
   return m.type === "afrique";
@@ -44,7 +22,7 @@ export function estMotifAfrique(m: { type: string }): m is MotifAfrique {
 export const MATIERES_AFRIQUE = Object.fromEntries(
   NATIONS.map(({ id }) => {
     const s = SKINS_AFRIQUE[id];
-    const t = TOTEMS[id];
+    const t = TOTEMS_DONNEES[id];
     const devant = t.dessine && !!t.pose.dos.devant;
     const matiere: Matiere = {
       ...s.matiere,

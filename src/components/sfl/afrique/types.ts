@@ -167,3 +167,11 @@ export interface TotemNation {
   /** Le dessin, dans le repère de la boîte, selon la couche demandée ; null : rien sur cette couche. */
   Dessin: (p: PropsTotem) => ReactNode;
 }
+
+/**
+ * Une nation sans ses dessins (donnees.ts) : ce que l'app lit tout de suite
+ * (la matière, le nom, la pose du totem). Les dessins (Motif, Dessin) se
+ * chargent à part, au premier motif de nation affiché (dessins.ts).
+ */
+export type SkinDonnees = Omit<SkinNation, "Motif">;
+export type TotemDonnees = Pick<TotemNation, "nation" | "dessine" | "boite" | "pose">;

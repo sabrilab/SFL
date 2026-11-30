@@ -11,7 +11,7 @@
 // renvoyait 404, ce 404 était mis en cache — et l'appareil restait bloqué sur
 // « Quelque chose a cassé » à chaque visite, indéfiniment.
 
-const CACHE_NAME = "sfl-cache-v8";
+const CACHE_NAME = "sfl-cache-v9";
 const OFFLINE_URL = "/offline";
 
 /** Une réponse digne d'être gardée : la nôtre, complète, et sans erreur. */
@@ -104,6 +104,10 @@ self.addEventListener("fetch", (event) => {
   event.respondWith(
     caches.open(CACHE_NAME).then((cache) =>
       cache.match(request).then((cached) => {
+        // Immuable et déjà là : rien à redemander (avant le 30/11, chaque
+        // fichier de build repartait aussi sur le réseau à chaque ouverture,
+        // pour rien : son contenu ne change jamais).
+        if (immuable && cached) return cached;
         const reseau = fetch(request)
           .then((response) => {
             if (cachable(response)) cache.put(request, response.clone());

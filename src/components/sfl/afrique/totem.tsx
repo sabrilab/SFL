@@ -6,7 +6,8 @@
 // existe, sinon l'animal national : jamais écrit sur la carte.
 //
 // Ce fichier pose le totem ; le dessin est dans totems/<nation>.tsx
-// (TotemNation, types.ts). Trois places :
+// (TotemNation, types.ts), chargé à la demande (dessins.ts) ; la pose est lue
+// dans donnees.ts (tools/afrique-donnees.ts). Trois places :
 //   · le dos : le héros, grand, avec la rosace et la lune (cx 512, cy 738).
 //     TotemDos est rendu dans le motif (motifs-afrique.tsx), donc SOUS le
 //     logo que dos-carte.tsx dessine ensuite : couche « dos ». Avec
@@ -47,9 +48,10 @@ import { LOGO_BOLA } from "@/components/sfl/finitions-carte";
 import { RosaceBola } from "@/components/sfl/motif-carte";
 import type { CodeNation } from "@/lib/sfl/pack-afrique";
 import { SKINS_AFRIQUE } from "./registre";
-import { TOTEMS } from "./totems";
+import { TOTEMS_DONNEES } from "./donnees";
+import { useDessinsAfrique } from "./dessins";
 import { BANDE, PORTRAIT } from "./outils";
-import type { CoucheTotem, PoseTotem, TonsTotem, TotemNation } from "./types";
+import type { CoucheTotem, PoseTotem, TonsTotem, TotemDonnees } from "./types";
 
 // Le logo du dos, recopié de dos-carte.tsx (ROSACE, LUNE, LOGOTYPE, BOITE_*) :
 // changer l'original et cette copie ensemble.
@@ -109,7 +111,7 @@ const croise = (a: Rect, b: Rect) => a.x < b.x + b.w && b.x < a.x + a.w && a.y <
  * petit que sa boîte peut passer quand même ; le dire, puis vérifier sur la
  * capture). Vide : rien à redire.
  */
-export function controlerPose(t: TotemNation): string[] {
+export function controlerPose(t: TotemDonnees): string[] {
   const dit: string[] = [];
   const portrait = t.pose.face?.portrait;
   if (portrait) {
@@ -130,15 +132,18 @@ export function tonsDe(nation: CodeNation, dos: boolean): TonsTotem {
   return { encre: d?.encre ?? m.encre, sombre: d?.sombre ?? m.sombre, clair: m.motif.clair, fonce: m.motif.fonce };
 }
 
-function Pose({ totem, pose, couche, tons, graine, photo, id }: { totem: TotemNation; pose: PoseTotem; couche: CoucheTotem; tons: TonsTotem; graine: number; photo: boolean; id: string }) {
-  const { Dessin } = totem;
+function Pose({ totem, pose, couche, tons, graine, photo, id }: { totem: TotemDonnees; pose: PoseTotem; couche: CoucheTotem; tons: TonsTotem; graine: number; photo: boolean; id: string }) {
+  // Le dessin arrive à la demande (dessins.ts) : en attendant, rien, marqué
+  // pour que la carte 3D l'attende avant de se photographier.
+  const Dessin = useDessinsAfrique()?.DESSINS[totem.nation];
+  if (!Dessin) return <g data-attente-3d="" />;
   const dessin: ReactNode = Dessin({ couche, tons, graine, photo, id: `${id}${couche.replace("-", "")}` });
   if (dessin == null || dessin === false) return null;
   return <g transform={transformDePose(pose, totem.boite)}>{dessin}</g>;
 }
 
-const totemDessine = (nation: CodeNation): TotemNation | null => {
-  const t = TOTEMS[nation];
+const totemDessine = (nation: CodeNation): TotemDonnees | null => {
+  const t = TOTEMS_DONNEES[nation];
   return t?.dessine ? t : null;
 };
 

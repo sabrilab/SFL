@@ -31,8 +31,9 @@
 import * as THREE from "three";
 import { piecesDe, POSE, type Objet, type Role } from "./objets";
 import type { Metal } from "@/lib/sfl/trophees";
+import { COTE, IMAGE_EVENT, type Matiere } from "./images";
 
-export type Matiere = Metal | "fantome";
+export type { Matiere };
 
 
 const CORPS: Record<Metal, string> = {
@@ -248,15 +249,9 @@ export function eclat(): THREE.DirectionalLight {
 
 /* -------------------------------- Les images ------------------------------- */
 
-/**
- * Le côté des images, en pixels : net jusqu'à ~100 px à l'écran sur un
- * iPhone. Le trophée vedette de la vitrine en demande une plus grande
- * (COTE_GRAND), qui reste nette à ~260 px.
- */
-const COTE = 384;
-export const COTE_GRAND = 768;
-
-const IMAGE_EVENT = "sfl-badge-3d";
+// Les côtés des images (COTE, COTE_GRAND) et IMAGE_EVENT vivent dans
+// images.ts, le lien sans three.js qui charge ce moteur au premier badge.
+export { COTE_GRAND } from "./images";
 export { IMAGE_EVENT };
 
 const images = new Map<string, string>();

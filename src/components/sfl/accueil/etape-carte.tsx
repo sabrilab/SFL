@@ -21,7 +21,7 @@ import { Loader2, Sparkles } from "lucide-react";
 import { toast } from "sonner";
 import { Card3D, REMPLISSAGE_3D } from "@/components/sfl/card-3d";
 import { FluxCarteOfficielle } from "@/components/sfl/carte-officielle";
-import { mettreEnPause } from "@/components/sfl/invitation-carte";
+import { mettreEnPause } from "@/lib/sfl/invitations";
 import { PlayerCard } from "@/components/sfl/player-card";
 import { usePhotoPerso } from "@/hooks/use-player-photo";
 import { sonRevelation } from "@/lib/sfl/son";
