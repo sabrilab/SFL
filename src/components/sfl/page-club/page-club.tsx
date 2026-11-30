@@ -40,6 +40,8 @@ import {
   COACH_CLUB,
   MANIFESTE_CLUB,
   ECOSYSTEME_CLUB,
+  ENTRAINEUR_CLUB,
+  PRIX_CLUB,
   RESEAUX_CLUB,
   type JoueurClub,
   FORMULAIRE_CLUB,
@@ -652,6 +654,74 @@ export function PageClub({ police }: { police?: string }) {
           <Photo src={COACH_CLUB.photo} lue={COACH_CLUB.lue} className="absolute inset-0 size-full object-cover object-[50%_35%]" repli={null} />
           <div aria-hidden className="absolute inset-x-0 bottom-0 h-1/3 bg-gradient-to-t from-black/60 to-transparent" />
         </div>
+      </section>
+
+      {/* 7 bis · L'entraîneur : de vraies captures de son espace, en mots de terrain. */}
+      <section data-apparait className={cn(COLONNE, APPARAIT, "mt-32 min-[960px]:mt-44")}>
+        <div className="text-center">
+          <p className="text-[11px] font-bold tracking-[0.22em] text-white/50 uppercase">{ENTRAINEUR_CLUB.etiquette}</p>
+          <h2 className="club-titre mt-4 text-[clamp(30px,7.6vw,54px)] leading-[1.02] text-balance">{ENTRAINEUR_CLUB.titre}</h2>
+          <p className="mx-auto mt-5 max-w-[36ch] text-[clamp(16px,4.4vw,20px)] leading-snug font-semibold text-white/60">{ENTRAINEUR_CLUB.phrase}</p>
+        </div>
+        <ul className="-mx-5 mt-14 flex snap-x snap-mandatory gap-5 overflow-x-auto px-5 pb-2 [scrollbar-width:none] min-[960px]:mx-0 min-[960px]:grid min-[960px]:grid-cols-4 min-[960px]:gap-6 min-[960px]:overflow-visible min-[960px]:px-0">
+          {ENTRAINEUR_CLUB.ecrans.map((e, i) => (
+            <li key={e.titre} className="w-[66vw] max-w-[280px] shrink-0 snap-center min-[960px]:w-auto min-[960px]:max-w-none">
+              <Telephone capture={e.capture} className={cn("w-full", i % 2 === 1 && "min-[960px]:mt-12")} />
+              <p className="mt-5 text-[11px] font-bold tracking-[0.2em] text-white/45 uppercase tabular-nums">0{i + 1}</p>
+              <p className="club-titre mt-1.5 text-[24px] leading-none">{e.titre}</p>
+              <p className="mt-2 text-[15px] leading-snug font-semibold text-white/60">{e.detail}</p>
+            </li>
+          ))}
+        </ul>
+      </section>
+
+      {/* 7 ter · Le prix : trois formules, provisoires. */}
+      <section data-apparait className={cn(COLONNE, APPARAIT, "mt-32 min-[960px]:mt-44")}>
+        <div className="text-center">
+          <p className="text-[11px] font-bold tracking-[0.22em] text-white/50 uppercase">{PRIX_CLUB.etiquette}</p>
+          <h2 className="club-titre mt-4 text-[clamp(30px,7.6vw,54px)] leading-[1.02] text-balance">{PRIX_CLUB.titre}</h2>
+          <p className="mx-auto mt-5 max-w-[36ch] text-[clamp(16px,4.4vw,20px)] leading-snug font-semibold text-white/60">{PRIX_CLUB.phrase}</p>
+        </div>
+        <ul className="mt-14 grid gap-4 min-[960px]:grid-cols-3 min-[960px]:gap-5">
+          {PRIX_CLUB.formules.map((f) => (
+            <li
+              key={f.nom}
+              className={cn(
+                "flex flex-col rounded-[28px] p-7 min-[960px]:p-9",
+                f.mis ? "bg-[#f3f3ef] text-[#0b0b0b]" : "bg-white/[0.05] ring-1 ring-white/[0.08]"
+              )}
+            >
+              <div className="flex items-center justify-between">
+                <p className="club-titre text-[30px] leading-none">{f.nom}</p>
+                {f.mis && <span className="rounded-full bg-[#0b0b0b] px-3 py-1 text-[12px] font-bold text-white">Avec l’entraîneur</span>}
+              </div>
+              <p className={cn("mt-3 text-[14px] font-semibold", f.mis ? "text-black/55" : "text-white/55")}>{f.licencies}</p>
+              <div className="mt-8 flex items-baseline gap-2">
+                <span className="font-display text-[clamp(48px,12vw,64px)] leading-none">{f.prix}</span>
+                {f.unite && <span className={cn("text-[14px] font-semibold", f.mis ? "text-black/55" : "text-white/55")}>{f.unite}</span>}
+              </div>
+              <p className={cn("mt-2 text-[14px] font-semibold", f.mis ? "text-black/55" : "text-white/55")}>{f.annee}</p>
+              <ul className={cn("mt-8 mb-9 flex flex-col gap-3 border-t pt-7", f.mis ? "border-black/10" : "border-white/10")}>
+                {f.points.map((pt) => (
+                  <li key={pt} className="flex gap-3 text-[15px] leading-snug font-semibold">
+                    <span aria-hidden className={cn("mt-[7px] size-1.5 shrink-0 rounded-full", f.mis ? "bg-[#1f9a52]" : "bg-[#3fcb74]")} />
+                    {pt}
+                  </li>
+                ))}
+              </ul>
+              <a
+                href={`#${ANCRE_DEMANDE}`}
+                className={cn(
+                  "mt-auto flex h-12 items-center justify-center rounded-full text-[15px] font-bold transition-opacity active:opacity-70",
+                  f.mis ? "bg-[#0b0b0b] text-white" : "bg-white text-[#0b0b0b]"
+                )}
+              >
+                {HAUT_CLUB.bouton}
+              </a>
+            </li>
+          ))}
+        </ul>
+        <p className="mt-6 text-center text-[14px] font-semibold text-white/50">{PRIX_CLUB.materiel}</p>
       </section>
 
       {/* 8 · La demande de démo : la photo des seniors à gauche sur ordinateur. */}

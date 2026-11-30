@@ -174,15 +174,15 @@ export const ORDINATEUR_CLUB = {
  * téléphone de chacun. Chaque support est une petite scène sur son socle.
  */
 export const ECOSYSTEME_CLUB = {
-  etiquette: "Un club, tous les écrans",
+  etiquette: "Le matériel",
   titre: "Partout dans le club.",
   phrase: "Du téléphone de chacun à l’écran du club-house, le même club, à la bonne taille.",
   scenes: {
-    clubHouse: { lieu: "Au club-house", phrase: "Les scores du week-end, les matchs à venir, le joueur du mois." },
-    entree: { lieu: "À l’entrée", phrase: "La Map du club, en grand." },
-    banc: { lieu: "Sur le banc", phrase: "La compo, les entrées, le temps de jeu." },
-    bureau: { lieu: "Au bureau", phrase: "Le planning de toutes les équipes." },
-    poche: { lieu: "Dans la poche", phrase: "Sa carte, sa convocation, ses matchs." },
+    clubHouse: { lieu: "L’écran du club-house", phrase: "Les scores du week-end, les matchs à venir, le joueur du mois, les partenaires du club.", specs: ["Télé 55 pouces", "Mode écran, sans clavier", "Votre télé suffit"] },
+    banc: { lieu: "La tablette du banc", phrase: "La séance, l’exercice dessiné, le match en direct, en grand au bord du terrain.", specs: ["11 pouces", "Coque étanche", "Support banc ou trépied"] },
+    entree: { lieu: "La borne d’entrée", phrase: "La Map du club, les terrains et les vestiaires du jour.", specs: ["43 pouces tactile", "Sur pied ou au mur"] },
+    poche: { lieu: "Dans la poche", phrase: "Sa carte, sa convocation, ses matchs.", specs: ["iPhone et Android"] },
+    bureau: { lieu: "Au bureau", phrase: "Le planning de toutes les équipes.", specs: ["Dans le navigateur"] },
   },
 } as const;
 
@@ -205,6 +205,41 @@ export const RESEAUX_CLUB = {
     weekEnd: { quand: "Le vendredi, 18 h", format: "Post · 1:1" },
     resultats: { quand: "Le dimanche, 20 h", format: "Post · 1:1" },
   },
+} as const;
+
+/**
+ * L'entraîneur (Bola, 30/11 : « montrer les entraînements, et le point de
+ * vue de l'utilisateur entraîneur… le côté technique doit être présent ») :
+ * de vraies captures de l'espace entraîneur de l'app (palette Pelouse),
+ * chacune avec ce qu'elle fait, en mots de terrain.
+ */
+export const ENTRAINEUR_CLUB = {
+  etiquette: "Le côté terrain",
+  titre: "Pensé pour l’entraîneur.",
+  phrase: "La séance, les exercices, le match. Tout ce qui se passe au bord du terrain, dans la même app.",
+  ecrans: [
+    { titre: "La séance", detail: "58 min en cinq blocs : échauffement, technique, jeu réduit, finition, récupération.", capture: { src: "/club/entraineur/programme.webp", lue: "Le programme d’un entraînement U13 en cinq exercices", largeur: 780, hauteur: 1688 } },
+    { titre: "L’exercice dessiné", detail: "Rondo 4 contre 1, carré de 8 × 8 m : le terrain, les plots, les courses, les passes.", capture: { src: "/club/entraineur/exercice.webp", lue: "La fiche d’un exercice avec son terrain dessiné", largeur: 780, hauteur: 1688 } },
+    { titre: "Le match en direct", detail: "Buts, changements, cartons, temps de jeu de chacun, partagés au staff.", capture: { src: "/club/entraineur/direct.webp", lue: "Le match en direct, à la pause, 1–1", largeur: 780, hauteur: 1688 } },
+    { titre: "Le bilan", detail: "L’appel, l’effort ressenti, la charge de la semaine : la suivante s’ajuste.", capture: { src: "/club/entraineur/bilan.webp", lue: "Le bilan d’un entraînement passé", largeur: 780, hauteur: 1688 } },
+  ],
+} as const;
+
+/**
+ * Le prix (Bola, 30/11 : « comment pricer… une section pricing »).
+ * Provisoire : les montants de la réflexion « Bola Club : le matériel,
+ * l'offre et le prix », à confirmer par Bola.
+ */
+export const PRIX_CLUB = {
+  etiquette: "Le prix",
+  titre: "Un prix par club, pas par licencié.",
+  phrase: "Sans engagement. L’année vaut dix mois et peut commencer en septembre.",
+  formules: [
+    { nom: "Club", prix: "49 €", unite: "HT par mois", annee: "490 € HT à l’année", licencies: "Jusqu’à 200 licenciés", points: ["Les quatre vues : joueur, parent, entraîneur, présidence", "La Map du club et les cartes de chacun", "Convocations, planning, résultats", "Les visuels réseaux et les écrans du club"], mis: false },
+    { nom: "Club +", prix: "99 €", unite: "HT par mois", annee: "990 € HT à l’année", licencies: "Jusqu’à 500 licenciés", points: ["Tout Club", "L’espace entraîneur complet : séances, exercices dessinés, direct, vidéo", "Le suivi : présence, effort, retour de blessure", "La mise en route faite avec vous"], mis: true },
+    { nom: "Académie", prix: "Sur devis", unite: "", annee: "Plusieurs sites, plus de 500 licenciés", licencies: "Un interlocuteur dédié", points: ["Tout Club +", "Plusieurs sites et plusieurs écoles de foot", "Les partenaires du club sur les écrans"], mis: false },
+  ],
+  materiel: "Tablette du banc, écran du club-house, borne d’entrée : en option, à la location.",
 } as const;
 
 /** Une vue : le rôle, ce qu'il y fait, et sa carte. */

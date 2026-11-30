@@ -23,33 +23,16 @@ import { createPortal } from "react-dom";
 import type { Map as CarteMap, Marker } from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
 import { MapPin } from "lucide-react";
-import { Ecusson } from "@/components/sfl/equipe/ecusson";
+import { CLUBS, EcussonClub, clubParNom } from "./ecussons";
 import { ActusIcon, CarteIcon, MapIcon } from "@/components/layout/nav-icons";
 import { styleSnap } from "@/components/sfl/map/style-snap";
 import { stickerHtml, type StickerPlan } from "@/components/sfl/map/stade";
-import type { Blason } from "@/lib/sfl/blason";
 import { cn } from "@/lib/utils";
 
 const LARGEUR = 390;
 const HAUTEUR = 844;
 
-const BLASON: Blason = { forme: "ecu", motif: "parti", couleurs: ["#0E4D32", "#F4F3EF", "#A7ADB4"], embleme: "initiales" };
 const CLUB = { nom: "FC Démo", initiales: "FCD", lat: 50.6712, lng: 3.0968 };
-
-const ADVERSES: Record<string, Blason> = {
-  "AS Exemple": { forme: "rond", motif: "rayures", couleurs: ["#1B2A4A", "#E9E6DE", "#B9A46A"], embleme: "initiales" },
-  "US Modèle": { forme: "blason", motif: "coupe", couleurs: ["#7A1F24", "#F2EFE8", "#C9CCD1"], embleme: "initiales" },
-  "Olympique Témoin": { forme: "pointe", motif: "bande", couleurs: ["#F2F0EA", "#1A1B1E", "#8F949A"], embleme: "initiales" },
-  "Étoile Factice": { forme: "ecu", motif: "chevron", couleurs: ["#0F3B5C", "#F4F3EF", "#D4B25C"], embleme: "initiales" },
-  "Racing Essai": { forme: "ovale", motif: "uni", couleurs: ["#16161A", "#F4F3EF", "#B0B4BA"], embleme: "initiales" },
-};
-const sigle = (nom: string) =>
-  nom
-    .split(/\s+/)
-    .map((m) => m[0])
-    .join("")
-    .toUpperCase()
-    .slice(0, 3);
 
 interface MatchClub {
   id: string;
@@ -72,7 +55,7 @@ const MATCHS: MatchClub[] = [
   { id: "u17", cat: "U17", adv: "US Modèle", jour: "Samedi 28", jourCourt: "sam", heure: "16h30", maison: false, ville: "Tourcoing", lat: 50.7385, lng: 3.1795, convoques: 14, texte: "14 convoqués" },
   { id: "fem", cat: "Féminines", adv: "Étoile Factice", jour: "Dimanche 29", jourCourt: "dim", heure: "11h00", maison: false, ville: "Lambersart", lat: 50.6488, lng: 3.0218, convoques: 12, texte: "12 convoquées" },
   { id: "sen", cat: "Seniors", adv: "Olympique Témoin", jour: "Dimanche 29", jourCourt: "dim", heure: "15h00", maison: true, ville: "terrain d'honneur", lat: CLUB.lat + 0.0012, lng: CLUB.lng + 0.0052, convoques: 16, texte: "16 convoqués" },
-  { id: "u13b", cat: "U13", adv: "Racing Essai", jour: "Mercredi 2", jourCourt: "mer", heure: "15h00", maison: false, ville: "Villeneuve-d'Ascq", lat: 50.6195, lng: 3.1405, convoques: 14, texte: "14 convoqués" },
+  { id: "u13b", cat: "U13", adv: "Racing Exemple", jour: "Mercredi 2", jourCourt: "mer", heure: "15h00", maison: false, ville: "Villeneuve-d'Ascq", lat: 50.6195, lng: 3.1405, convoques: 14, texte: "14 convoqués" },
 ];
 const MIEN = "u13";
 
@@ -150,7 +133,7 @@ function Plan() {
           <div className="flex flex-col items-center" style={{ filter: "drop-shadow(0 6px 14px rgba(20,12,4,0.28))" }}>
             <div className="flex flex-col gap-1.5 rounded-[22px] bg-white p-1.5 pr-2">
               <div className="flex items-center gap-2 pr-2">
-                <Ecusson initiales={CLUB.initiales} fond="noir" blason={BLASON} taille={44} />
+                <EcussonClub club={CLUBS.FCD} taille={44} />
                 <span className="flex flex-col leading-tight">
                   <span className="text-[19px] leading-none font-bold tracking-tight text-[#0a0b0d]">{CLUB.nom}</span>
                   <span className="text-[11.5px] font-medium text-[#0a0b0d]/55">la maison</span>
@@ -189,9 +172,9 @@ function Tuile({ m }: { m: MatchClub }) {
         <span>{m.cat}</span>
       </div>
       <div className="flex items-center gap-2.5">
-        <Ecusson initiales={CLUB.initiales} fond="noir" blason={BLASON} taille={34} />
+        <EcussonClub club={CLUBS.FCD} taille={34} />
         <span className="text-[13px] font-semibold text-[#0a0b0d]/40">{m.maison ? "reçoit" : "chez"}</span>
-        <Ecusson initiales={sigle(m.adv)} fond="blanc" blason={ADVERSES[m.adv]} taille={34} />
+        <EcussonClub club={clubParNom(m.adv)} taille={34} />
         <span className="min-w-0 truncate text-[15px] font-bold tracking-tight">{m.adv}</span>
       </div>
       <div className="flex items-center gap-1.5 text-[12.5px] text-[#0a0b0d]/60">
@@ -279,7 +262,7 @@ export function MapVivante({ lue, className }: { lue: string; className?: string
           <div className="pointer-events-none absolute inset-x-0 top-0 z-10 h-28 bg-gradient-to-b from-white/70 to-transparent" />
           <div className="absolute inset-x-4 top-[14px] z-20 flex items-center justify-between">
             <div className="flex items-center gap-2.5 rounded-full bg-white/90 py-1.5 pr-4 pl-1.5 shadow-[0_4px_16px_rgba(20,12,4,0.1)]">
-              <Ecusson initiales={CLUB.initiales} fond="noir" blason={BLASON} taille={32} />
+              <EcussonClub club={CLUBS.FCD} taille={32} />
               <span className="flex flex-col leading-tight text-[#0a0b0d]">
                 <span className="text-[17px] leading-tight font-bold tracking-tight">Cette semaine</span>
                 <span className="text-[11.5px] font-medium text-[#0a0b0d]/55">5 matchs · 2 à la maison</span>
