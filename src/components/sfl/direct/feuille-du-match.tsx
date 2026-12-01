@@ -54,6 +54,7 @@ import {
 import { haptique } from "@/lib/sfl/haptique";
 import type { Saison } from "@/lib/sfl/saisie/types";
 import { cn } from "@/lib/utils";
+import { isAdmin } from "@/lib/sfl/admin";
 
 const prenom = (n: string) => n.split(" ")[0];
 
@@ -457,7 +458,7 @@ export function FeuilleDuMatch({
       <Feuille open={passer} onOpenChange={setPasser} titre="Passer la main">
         <div className="grid grid-cols-2 gap-2">
           {[...noirs, ...blancs]
-            .filter((n) => n !== feuille?.preneur_nom)
+            .filter((n) => n !== feuille?.preneur_nom && isAdmin(n))
             .map((nom) => (
               <button
                 key={nom}
