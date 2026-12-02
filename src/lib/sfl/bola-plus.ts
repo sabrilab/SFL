@@ -394,7 +394,7 @@ export const AVANTAGES: readonly Avantage[] = [
 export const JAQUETTE = {
   fond: "bola27-fond",
   joueurs: "bola27-joueurs",
-  alt: "Image générée : la jaquette de Bola 27, trois joueurs de la SFL en tenue noire, l'arbitre derrière eux, dans un stade la nuit",
+  alt: "Image générée : la jaquette de Bola 27, en 3D, deux joueurs de la SFL, l'un en noir avec le ballon BOLA, l'autre en blanc, et l'arbitre en violet entre eux, devant une colonnade de marbre",
   rapport: 1604 / 1200,
   mises: ["derriere", "haut", "bas"] as const,
 } as const;
