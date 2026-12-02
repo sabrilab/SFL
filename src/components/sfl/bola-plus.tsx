@@ -70,6 +70,7 @@ import { useSession } from "@/hooks/use-session";
 import { ovr } from "@/lib/sfl/engine";
 import {
   AFFICHE,
+  JOUEURS_OUVERTURE,
   BUNDLE,
   CADEAU_ANNUEL,
   STUDIO_VISIBLE,
@@ -393,6 +394,16 @@ function DiapoOuverture({ plus, choix, onChoix }: { plus: BolaPlus; choix: Formu
         decoding="async"
         draggable={false}
         className="bp-photo"
+      />
+      {/* eslint-disable-next-line @next/next/no-img-element -- détourés, déjà à leurs trois tailles */}
+      <img
+        src={`/bola-plus/${JOUEURS_OUVERTURE.image}-${JOUEURS_OUVERTURE.largeurs[1]}.webp`}
+        srcSet={JOUEURS_OUVERTURE.largeurs.map((l) => `/bola-plus/${JOUEURS_OUVERTURE.image}-${l}.webp ${l}w`).join(", ")}
+        sizes="(min-width: 640px) 300px, 70vw"
+        alt={JOUEURS_OUVERTURE.alt}
+        decoding="async"
+        draggable={false}
+        className="bp-ouverture__joueurs"
       />
       <div className="bp-ouverture__marque">
         <Titre niveau={1} className="bp-ouverture__logo">
