@@ -72,6 +72,7 @@ import {
   AFFICHE,
   BUNDLE,
   CADEAU_ANNUEL,
+  STUDIO_VISIBLE,
   CARTE_TOI,
   FONCTIONS_BOLA_PLUS,
   FORMULES,
@@ -316,7 +317,7 @@ export function OffreBolaPlus({
               </span>
               <span className="bp-formule__mois tabular-nums">{p.facture}</span>
               <span className="bp-formule__sous tabular-nums">{p.sous}</span>
-              <span className="bp-formule__ballons tabular-nums">{BALLONS_FORMULE[f]}</span>
+              {STUDIO_VISIBLE && <span className="bp-formule__ballons tabular-nums">{BALLONS_FORMULE[f]}</span>}
               {f === "annuel" && <CadeauAnnuel />}
             </div>
           );
@@ -476,7 +477,7 @@ function VisuelBolaPlus() {
           );
         })}
       </ul>
-      {studio && (
+      {STUDIO_VISIBLE && studio && (
         // « Ton studio » : sa photo dans la tuile large, plus de fenêtre (Bola, 02/12 : « pas des modales […] les images dans les cards »).
         <div className="bp-studio-large bp-studio-large--image">
           <span className="bp-studio-large__images" aria-hidden>
@@ -511,7 +512,7 @@ function CadeauAnnuel() {
         sizes="96px"
         width={480}
         height={Math.round(480 * c.rapport)}
-        alt="Le maillot collector : noir, liserés et symbole en or"
+        alt="Le maillot collector : blanc, col polo noir, BOLA sur la poitrine"
         loading="lazy"
         decoding="async"
         draggable={false}
@@ -519,8 +520,20 @@ function CadeauAnnuel() {
       />
       <span className="bp-cadeau__texte">
         <span className="bp-cadeau__titre">{c.titre}</span>
-        <span className="bp-cadeau__sous">{c.sous}</span>
       </span>
+      {/* eslint-disable-next-line @next/next/no-img-element -- déjà à ses deux tailles (public/bola-plus) */}
+      <img
+        src={`/bola-plus/${c.porte}-480.webp`}
+        srcSet={c.largeurs.map((l) => `/bola-plus/${c.porte}-${l}.webp ${l}w`).join(", ")}
+        sizes="72px"
+        width={480}
+        height={Math.round(480 * c.rapportPorte)}
+        alt={c.altPorte}
+        loading="lazy"
+        decoding="async"
+        draggable={false}
+        className="bp-cadeau__porte"
+      />
     </span>
   );
 }
@@ -528,13 +541,16 @@ function CadeauAnnuel() {
 /** « Ton studio » dans sa tuile : trois de ses vignettes (public/bola-plus/studio), côte à côte. */
 const VIGNETTES_STUDIO = ["01-ma-carte-en-vrai", "04-l-affiche-du-match", "05-la-celebration"] as const;
 
+/** Le « + » de Bola Plus, à côté du logo. */
+const SIGNE_PLUS = "+";
+
 /** Une photo de la page, posée dans une carte (pas de fenêtre : elle se voit là où elle est). */
 function ImageCarte({ image, className }: { image: string; className?: string }) {
   // eslint-disable-next-line @next/next/no-img-element -- déjà à ses trois tailles (public/bola-plus)
   return <img src={fichierVisuel(image, 480)} alt="" loading="lazy" decoding="async" draggable={false} aria-hidden className={className} />;
 }
 
-/** Les lignes de la SFL qui ont une photo (VISUELS_SFL) ; « Cadeaux et cérémonies » montre la cérémonie. */
+/** Les lignes de la SFL qui ont une photo (VISUELS_SFL) ; « Cérémonies » montre la cérémonie. */
 const PHOTO_LIGNE: Partial<Record<LigneSfl, string>> = {
   maillots: VISUELS_SFL.maillots.image,
   "matchs-filmes": VISUELS_SFL["matchs-filmes"].image,
@@ -578,14 +594,7 @@ function VisuelSfl() {
               <span className="bp-fonctions__icone" aria-hidden>
                 <Icone className="size-[17px]" strokeWidth={2.2} />
               </span>
-              {"sous" in l ? (
-                <span className="bp-fonctions__double">
-                  <span>{l.nom}</span>
-                  <span className="bp-fonctions__sous">{l.sous}</span>
-                </span>
-              ) : (
-                l.nom
-              )}
+              {l.nom}
             </>
           );
           // Sa photo dans la ligne, quand elle en a une (Bola, 02/12 : plus de fiche qui s'ouvre).
@@ -700,10 +709,13 @@ function DiapoComposant({ avantage, composant }: { avantage: Avantage; composant
             <span role="img" aria-label={avantage.titre} className="bp-titre-sfl__sigle" />
           </Titre>
         ) : composant === "bola-plus" ? (
-          // Le vrai logo BOLA (Bola, 02/12 : « met le vrai logo bola »), puis « Plus » dans la police des titres.
+          // Le vrai logo BOLA (Bola, 02/12 : « met le vrai logo bola »), puis un « + ».
           <Titre className="bp-texte__titre bp-titre-plus">
             <span role="img" aria-label="Bola" className="bp-titre-plus__logo" />
-            <span className="bp-titre-plus__mot">{avantage.titre.replace(/^Bola\s*/i, "")}</span>
+            {/* « Le plus de Bola Plus, écrit en +, en plus petit » (Bola, 02/12 19:38). */}
+            <span role="img" aria-label="Plus" className="bp-titre-plus__signe">
+              {SIGNE_PLUS}
+            </span>
           </Titre>
         ) : (
           <Titre className="bp-texte__titre">{avantage.titre}</Titre>

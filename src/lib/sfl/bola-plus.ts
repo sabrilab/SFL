@@ -267,10 +267,14 @@ export const FONCTIONS_BOLA_PLUS = [
 
 /**
  * Le cadeau de l'annuel (Bola, 02/12 : « pour ceux qui prennent l'année direct on leur offre un maillot
- * spécial […] un maillot collector hyper précieux ») : le maillot « Phases » de la boutique Trapstitch
- * (bola-boutique, a-plat-rt0057), ses blancs passés à l'or, sur fond transparent (public/bola-plus).
+ * spécial […] un maillot collector hyper précieux ») : le maillot qu'il a choisi (19:40, blanc, col polo noir,
+ * BOLA sur la poitrine), seul et détouré, dans une carte noire pour que le blanc se voie (19:41), et porté
+ * par un joueur (image générée par Seedream 5.5 à partir du vrai maillot, personne réelle : aucune).
  */
-export const CADEAU_ANNUEL = { titre: "Maillot collector offert", sous: "Le « Phases », édition or", image: "maillot-collector", largeurs: [480, 780], rapport: 451 / 480 } as const;
+export const CADEAU_ANNUEL = { titre: "Maillot collector offert", image: "maillot-collector", largeurs: [480, 780], rapport: 474 / 480, porte: "maillot-porte", altPorte: "Image générée : un joueur porte le maillot collector, la nuit, sur un terrain de five", rapportPorte: 641 / 480 } as const;
+
+/** Bola Studio sur la page (Bola, 02/12 19:38 : « rends pas visible pour le moment le studio ») : sa tuile et ses ballons. */
+export const STUDIO_VISIBLE = false;
 
 /** Les trois offres, pour mémoire (la page ne montre que Bola Plus et la SFL). */
 export const OFFRES = {
@@ -420,15 +424,17 @@ export const CARTE_STUDIO: Avantage = { id: "studio", part: "plus", titre: "Ton 
 /**
  * Les lignes de la carte SFL (27/11), dans l'ordre de Sabri ; chacune ouvre sa fiche quand elle en a une.
  * La salle de futsal (Bola, 02/12 : « on va avoir une salle de futsal », « accès le week-end, samedi et
- * dimanche ») : à venir, d'où son « Bientôt » ; ni lieu ni date tant qu'ils ne sont pas arrêtés.
+ * dimanche ») ; le 02/12 à 19:38, il retire « Bientôt » et les jours : le nom seul.
  */
 export const LIGNES_SFL = [
-  { id: "futsal", nom: "Une salle de futsal", sous: "Bientôt · samedi et dimanche" },
+  // Bola, 02/12 19:38 : « une salle de futsal, c'est cool, mais enlève bientôt, samedi, dimanche ».
+  { id: "futsal", nom: "Une salle de futsal" },
   { id: "maillots", nom: "Tes maillots" },
   { id: "carte", nom: "Ta carte" },
   { id: "matchs-filmes", nom: "Tes matchs filmés" },
   // Bola, 02/12 : « alléger la page », les cadeaux et les cérémonies en une ligne ; « Ramène 5 abonnés » sort de la carte.
-  { id: "ceremonies", nom: "Cadeaux et cérémonies" },
+  // Puis (02/12 19:38) : « tu mets juste cérémonie ».
+  { id: "ceremonies", nom: "Cérémonies" },
 ] as const satisfies readonly { id: string; nom: string; sous?: string }[];
 export type LigneSfl = (typeof LIGNES_SFL)[number]["id"];
 

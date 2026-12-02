@@ -646,7 +646,7 @@ async function banc() {
         ["maillots", "Tes maillots"],
         ["carte", "Ta carte"],
         ["matchs-filmes", "Tes matchs filmés"],
-        ["ceremonies", "Cadeaux et cérémonies"],
+        ["ceremonies", "Cérémonies"],
       ],
       "la carte SFL : ses cinq lignes, dans l'ordre (02/12 : allégée)"
     );
@@ -772,7 +772,7 @@ async function banc() {
   const dossier = [...dossierPublic].sort();
   assert.deepEqual(
     dossier,
-    [...IMAGES.flatMap((i) => LARGEURS.map((l) => `${i}-${l}.webp`)), ...CADEAU_ANNUEL.largeurs.map((l) => `${CADEAU_ANNUEL.image}-${l}.webp`), ...(dossierPublic.includes(DEPOSE) ? [DEPOSE] : []), STUDIO].sort(),
+    [...IMAGES.flatMap((i) => LARGEURS.map((l) => `${i}-${l}.webp`)), ...[CADEAU_ANNUEL.image, CADEAU_ANNUEL.porte].flatMap((i) => CADEAU_ANNUEL.largeurs.map((l) => `${i}-${l}.webp`)), ...(dossierPublic.includes(DEPOSE) ? [DEPOSE] : []), STUDIO].sort(),
     "public/bola-plus : les vingt et un visuels (et le fichier local des maillots portés), le dossier des vignettes de Bola Studio, rien d'autre"
   );
   assert.ok(dossier.every((f) => (f === STUDIO ? statSync(join(PUBLIC, "bola-plus", f)).isDirectory() : statSync(join(PUBLIC, "bola-plus", f)).isFile())));
@@ -847,7 +847,7 @@ async function banc() {
     // Rien de barré (Sabri, 23/11 : « des trucs que tu me donnes, pas des trucs que tu me barres »).
     assert.ok(!/<s[\s>]|<del[\s>]|line-through/.test(sansCommentaire) && !/line-through/.test(css), "aucun prix barré sur la page");
     // Et ses ballons de Bola Studio (studio.ts), juste sous la ligne du dessous.
-    assert.ok(/<span className="bp-formule__ballons tabular-nums">\{BALLONS_FORMULE\[f\]\}<\/span>/.test(offre) && offre.indexOf("{BALLONS_FORMULE[f]}") > offre.indexOf("{p.sous}"), "chaque formule porte ses ballons, sous sa ligne");
+    assert.ok(/\{STUDIO_VISIBLE && <span className="bp-formule__ballons tabular-nums">\{BALLONS_FORMULE\[f\]\}<\/span>\}/.test(offre) && offre.indexOf("{BALLONS_FORMULE[f]}") > offre.indexOf("{p.sous}"), "chaque formule porte ses ballons, sous sa ligne");
     assert.ok(/import \{ BALLONS_FORMULE \} from "@\/lib\/sfl\/studio";/.test(tsx), "les ballons des formules viennent de studio.ts");
     const CACHE = /(^|[\s:"])(hidden|sr-only|invisible|opacity-0)(?=[\s"])/;
     assert.ok(!CACHE.test(offre) && !CACHE.test(ouverture), "les prix se voient");
@@ -951,9 +951,9 @@ async function banc() {
   refuse("un prix barré", () => ecranJuste(mute("barré", ecran, '<span className="bp-formule__par">/ mois</span>\n', '<span className="bp-formule__par">/ mois</span>\n<s>{p.facture}</s>\n'), style));
   refuse("les 4 fois en dur", () => ecranJuste(mute("4 fois", ecran, "{p.sous}</span>", "4 × 42,23 € sans frais</span>"), style));
   refuse("les prix cachés sur petit écran", () => ecranJuste(mute("caché", ecran, 'className="bp-formule__sous tabular-nums"', 'className="bp-formule__sous tabular-nums max-[359px]:hidden"'), style));
-  refuse("les ballons des formules retirés", () => ecranJuste(mute("ballons retirés", ecran, '              <span className="bp-formule__ballons tabular-nums">{BALLONS_FORMULE[f]}</span>\n', ""), style));
+  refuse("les ballons des formules retirés", () => ecranJuste(mute("ballons retirés", ecran, '              {STUDIO_VISIBLE && <span className="bp-formule__ballons tabular-nums">{BALLONS_FORMULE[f]}</span>}\n', ""), style));
   refuse("les ballons des formules cachés", () => ecranJuste(mute("ballons cachés", ecran, 'className="bp-formule__ballons tabular-nums"', 'className="bp-formule__ballons tabular-nums hidden"'), style));
-  refuse("les ballons des formules au-dessus des 4 fois", () => ecranJuste(mute("ballons avant", ecran, '              <span className="bp-formule__sous tabular-nums">{p.sous}</span>\n              <span className="bp-formule__ballons tabular-nums">{BALLONS_FORMULE[f]}</span>', '              <span className="bp-formule__ballons tabular-nums">{BALLONS_FORMULE[f]}</span>\n              <span className="bp-formule__sous tabular-nums">{p.sous}</span>'), style));
+  refuse("les ballons des formules au-dessus des 4 fois", () => ecranJuste(mute("ballons avant", ecran, '              <span className="bp-formule__sous tabular-nums">{p.sous}</span>\n              {STUDIO_VISIBLE && <span className="bp-formule__ballons tabular-nums">{BALLONS_FORMULE[f]}</span>}', '              {STUDIO_VISIBLE && <span className="bp-formule__ballons tabular-nums">{BALLONS_FORMULE[f]}</span>}\n              <span className="bp-formule__sous tabular-nums">{p.sous}</span>'), style));
   refuse("« Ton studio » sans ses ballons du mois", () => ecranJuste(mute("pied", ecran, "          {Pied && <Pied />}\n", ""), style));
   refuse("« Ton studio » dessiné par un autre visuel", () => ecranJuste(mute("visuel studio", ecran, "  studio: VisuelStudio,\n", "  studio: VisuelCarte,\n"), style));
   refuse("« Ton studio » remis dans le carrousel", () => avantagesJustes([...AVANTAGES.slice(0, 2), CARTE_STUDIO, ...AVANTAGES.slice(2)]));

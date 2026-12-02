@@ -469,8 +469,11 @@
   gap: 1cqw;
 }
 .bp-jaquette[data-mise="derriere"] .bp-jaquette__annee {
-  font-size: 76cqw;
-  padding-right: 4cqw;
+  /* Le 27 refait (02/12 19:38) : l'italique d'Anton déborde de sa boîte ; la marge de chaque côté le laisse
+     entier sous le dégradé (background-clip coupe tout ce qui sort de la boîte), centré. */
+  font-size: 70cqw;
+  padding: 0 10cqw;
+  margin: 0 -10cqw;
   background: linear-gradient(to bottom, #fff 30%, rgb(255 255 255 / 0.35));
   -webkit-background-clip: text;
   background-clip: text;
@@ -1223,25 +1226,32 @@ html[data-clavier] .bp-barre {
   transition: opacity 0.2s ease;
 }
 /* Le cadeau de l'annuel (02/12) : le maillot collector et son nom, sous le prix. */
-.bp-cadeau {
+.bp-cadeau,
+:root:not(.dark) .bp-cadeau {
   display: flex;
   align-items: center;
   gap: 12px;
   margin-top: 4px;
-  padding: 8px 12px 8px 8px;
+  padding: 10px 14px 10px 10px;
   border-radius: 16px;
-  background: rgb(255 255 255 / 0.07);
-  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.12);
-}
-:root:not(.dark) .bp-cadeau {
-  background: rgb(10 11 13 / 0.04);
-  box-shadow: inset 0 0 0 1px rgb(10 11 13 / 0.08);
+  color: #fff;
+  background: rgb(10 11 13);
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.1);
 }
 .bp-cadeau__image {
-  width: 76px;
+  width: 72px;
   height: auto;
   flex: none;
   filter: drop-shadow(0 6px 12px rgb(0 0 0 / 0.35));
+}
+.bp-cadeau__porte {
+  width: 68px;
+  height: 90px;
+  margin-left: auto;
+  flex: none;
+  object-fit: cover;
+  object-position: center 30%;
+  border-radius: 12px;
 }
 .bp-cadeau__texte {
   display: flex;
@@ -1388,11 +1398,15 @@ button.bp-studio-large:active {
   box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.12);
   pointer-events: none;
 }
-/* Le titre de la carte Bola Plus : le vrai logo BOLA (le dessin officiel, en masque) puis « Plus ». */
+/* Le titre de la carte Bola Plus : le vrai logo BOLA (le dessin officiel, en masque) puis un petit « + ». */
 .bp-titre-plus {
   display: flex;
   align-items: center;
-  gap: 0.22em;
+  gap: 0.12em;
+}
+.bp-titre-plus__signe {
+  font-size: 0.8em;
+  line-height: 1;
 }
 .bp-titre-plus__logo {
   display: block;
