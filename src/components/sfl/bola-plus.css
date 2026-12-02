@@ -474,6 +474,9 @@
   font-size: 70cqw;
   padding: 0 10cqw;
   margin: 0 -10cqw;
+  /* « Le 27 plus centré » (Bola, 02/12 19:49) : l'encre de l'italique penche à droite de sa boîte (6 % de la
+     largeur, mesuré sur la capture) ; on la ramène au centre optique de la carte. */
+  translate: -6cqw 0;
   background: linear-gradient(to bottom, #fff 30%, rgb(255 255 255 / 0.35));
   -webkit-background-clip: text;
   background-clip: text;
