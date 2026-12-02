@@ -534,6 +534,18 @@ button.bp-fonctions__ligne:active {
   font-size: 16px;
   white-space: nowrap;
 }
+/* Une ligne à deux étages (02/12) : la salle de futsal, à venir, et ses jours. */
+.bp-fonctions__double {
+  display: flex;
+  flex-direction: column;
+  padding: 5px 0;
+  line-height: 1.15;
+}
+.bp-fonctions__sous {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: rgb(255 255 255 / 0.7);
+}
 .bp-fonctions--sfl .bp-fonctions__icone {
   flex-shrink: 0;
   width: 32px;

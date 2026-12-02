@@ -639,6 +639,7 @@ async function banc() {
     assert.deepEqual(
       lignes.map((l) => [l.id, l.nom]),
       [
+        ["futsal", "Une salle de futsal"],
         ["maillots", "Tes maillots"],
         ["carte", "Ta carte"],
         ["matchs-filmes", "Tes matchs filmés"],
@@ -646,7 +647,7 @@ async function banc() {
         ["ceremonies", "Les cérémonies officielles"],
         ["parrainage", "Ramène 5 abonnés"],
       ],
-      "la carte SFL : ses six lignes, dans l'ordre"
+      "la carte SFL : ses sept lignes, dans l'ordre"
     );
   lignesJustes(LIGNES_SFL);
   assert.equal(SAISON_SFL.titre, "18 journées", "la saison SFL : 18 journées");

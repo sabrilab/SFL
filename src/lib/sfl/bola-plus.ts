@@ -393,15 +393,20 @@ export const SAISON_SFL = { titre: "18 journées", ligne: "Chaque dimanche · Su
  */
 export const CARTE_STUDIO: Avantage = { id: "studio", part: "plus", titre: "Ton studio", visuel: { genre: "composant", composant: "studio" } };
 
-/** Les lignes de la carte SFL (27/11), dans l'ordre de Sabri ; chacune ouvre sa fiche quand elle en a une. */
+/**
+ * Les lignes de la carte SFL (27/11), dans l'ordre de Sabri ; chacune ouvre sa fiche quand elle en a une.
+ * La salle de futsal (Bola, 02/12 : « on va avoir une salle de futsal », « accès le week-end, samedi et
+ * dimanche ») : à venir, d'où son « Bientôt » ; ni lieu ni date tant qu'ils ne sont pas arrêtés.
+ */
 export const LIGNES_SFL = [
+  { id: "futsal", nom: "Une salle de futsal", sous: "Bientôt · samedi et dimanche" },
   { id: "maillots", nom: "Tes maillots" },
   { id: "carte", nom: "Ta carte" },
   { id: "matchs-filmes", nom: "Tes matchs filmés" },
   { id: "cadeaux", nom: "Des cadeaux" },
   { id: "ceremonies", nom: "Les cérémonies officielles" },
   { id: "parrainage", nom: "Ramène 5 abonnés" },
-] as const;
+] as const satisfies readonly { id: string; nom: string; sous?: string }[];
 export type LigneSfl = (typeof LIGNES_SFL)[number]["id"];
 
 /**

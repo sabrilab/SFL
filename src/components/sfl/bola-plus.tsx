@@ -55,7 +55,7 @@
 import Link from "next/link";
 import { createContext, useContext, useEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type KeyboardEvent, type ReactNode, type RefObject } from "react";
 import { createPortal } from "react-dom";
-import { Camera, Check, ChevronLeft, ChevronRight, Gift, IdCard, MessageCircle, Shirt, Sparkles, Target, Trophy, UserPlus, Users, Video } from "lucide-react";
+import { Camera, Check, Warehouse, ChevronLeft, ChevronRight, Gift, IdCard, MessageCircle, Shirt, Sparkles, Target, Trophy, UserPlus, Users, Video } from "lucide-react";
 import { ANTON } from "@/components/sfl/actus/ecran";
 import { noterArrivee, noterCarte, noterFiche, noterTemps, partirDe } from "@/lib/sfl/bola-plus-parcours-store";
 import { FicheBolaPlus, PastilleFiche, aUneFiche, useFiche } from "@/components/sfl/bola-plus-fiches";
@@ -497,7 +497,7 @@ function VisuelBolaPlus() {
 /** Ouvre la fiche d'une ligne ou d'un encadré dans une carte (la page la fournit). */
 const OuvrirFiche = createContext<(id: string) => void>(() => {});
 
-const ICONES_SFL: Record<LigneSfl, typeof Users> = { maillots: Shirt, carte: IdCard, "matchs-filmes": Video, cadeaux: Gift, ceremonies: Trophy, parrainage: UserPlus };
+const ICONES_SFL: Record<LigneSfl, typeof Users> = { futsal: Warehouse, maillots: Shirt, carte: IdCard, "matchs-filmes": Video, cadeaux: Gift, ceremonies: Trophy, parrainage: UserPlus };
 
 /** La rosace guillochée et, au centre, le sigle SFL (27/11 : « le même, mais pour la carte SFL »). */
 function EmblemeSfl({ className }: { className?: string }) {
@@ -535,7 +535,14 @@ function VisuelSfl() {
               <span className="bp-fonctions__icone" aria-hidden>
                 <Icone className="size-[17px]" strokeWidth={2.2} />
               </span>
-              {l.nom}
+              {"sous" in l ? (
+                <span className="bp-fonctions__double">
+                  <span>{l.nom}</span>
+                  <span className="bp-fonctions__sous">{l.sous}</span>
+                </span>
+              ) : (
+                l.nom
+              )}
             </>
           );
           return (
