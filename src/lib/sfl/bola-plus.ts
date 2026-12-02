@@ -265,6 +265,13 @@ export const FONCTIONS_BOLA_PLUS = [
   { id: "studio", nom: "Ton studio" },
 ] as const;
 
+/**
+ * Le cadeau de l'annuel (Bola, 02/12 : « pour ceux qui prennent l'année direct on leur offre un maillot
+ * spécial […] un maillot collector hyper précieux ») : le maillot « Phases » de la boutique Trapstitch
+ * (bola-boutique, a-plat-rt0057), ses blancs passés à l'or, sur fond transparent (public/bola-plus).
+ */
+export const CADEAU_ANNUEL = { titre: "Maillot collector offert", sous: "Le « Phases », édition or", image: "maillot-collector", largeurs: [480, 780], rapport: 451 / 480 } as const;
+
 /** Les trois offres, pour mémoire (la page ne montre que Bola Plus et la SFL). */
 export const OFFRES = {
   gratuit: { prixCentimes: 0, contenu: ["Créer un match par jour", "Rejoindre des matchs"] },

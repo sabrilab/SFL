@@ -85,6 +85,7 @@ import {
   SAISON_SFL,
   JAQUETTE,
   VISUELS_SFL,
+  CADEAU_ANNUEL,
   PRIX_FORMULE,
   REMISE,
   REMISE_GRILLE,
@@ -771,7 +772,7 @@ async function banc() {
   const dossier = [...dossierPublic].sort();
   assert.deepEqual(
     dossier,
-    [...IMAGES.flatMap((i) => LARGEURS.map((l) => `${i}-${l}.webp`)), ...(dossierPublic.includes(DEPOSE) ? [DEPOSE] : []), STUDIO].sort(),
+    [...IMAGES.flatMap((i) => LARGEURS.map((l) => `${i}-${l}.webp`)), ...CADEAU_ANNUEL.largeurs.map((l) => `${CADEAU_ANNUEL.image}-${l}.webp`), ...(dossierPublic.includes(DEPOSE) ? [DEPOSE] : []), STUDIO].sort(),
     "public/bola-plus : les vingt et un visuels (et le fichier local des maillots portés), le dossier des vignettes de Bola Studio, rien d'autre"
   );
   assert.ok(dossier.every((f) => (f === STUDIO ? statSync(join(PUBLIC, "bola-plus", f)).isDirectory() : statSync(join(PUBLIC, "bola-plus", f)).isFile())));
@@ -820,12 +821,11 @@ async function banc() {
     // Bola Studio : son éventail dans COMPOSANTS, ses ballons du mois sous le titre (PIEDS), lus dans studio-bola.tsx.
     assert.ok(/\n  studio: VisuelStudio,\n  "bola-27": VisuelBola27,\n\};/.test(tsx) && /const PIEDS: Partial<Record<ComposantAvantage, \(\) => ReactNode>> = \{ studio: MentionStudio \};/.test(tsx), "« Ton studio » : l'éventail et ses ballons du mois, sans les matchs filmés (28/11)");
     const lignesPlus = bloc("VisuelBolaPlus");
-    assert.ok(/e\.stopPropagation\(\);\s*ouvrir\("studio"\);/.test(lignesPlus), "la ligne « Ton studio » de Bola Plus ouvre sa carte");
-    const feuille = bloc("FeuilleStudio");
-    assert.ok(/<DiapoComposant avantage=\{CARTE_STUDIO\} composant="studio" \/>/.test(feuille) && /<SheetTitle /.test(feuille), "la carte « Ton studio » dans sa feuille, avec son nom");
-    assert.ok(/id === CARTE_STUDIO\.id \? setStudio\(true\)/.test(page) && /<FeuilleStudio ouverte=\{studio\}/.test(page), "la page ouvre la carte « Ton studio »");
+    // Plus de fenêtre qui s'ouvre (Bola, 02/12 : « pas des modales […] plutôt les images dans les cards »).
+    assert.ok(/VIGNETTES_STUDIO\.map/.test(lignesPlus) && !/onClick/.test(lignesPlus), "« Ton studio » : sa photo dans la tuile, rien ne s'ouvre");
+    assert.ok(!/fiche\.ouvrir|<FicheBolaPlus|<PastilleFiche|<Sheet/.test(tsx), "aucune fiche ni feuille ne s'ouvre sur la page");
     const sfl = bloc("VisuelSfl");
-    assert.ok(/LIGNES_SFL\.map/.test(sfl) && /aUneFiche\(l\.id\)/.test(sfl) && /e\.stopPropagation\(\);\s*ouvrir\(l\.id\);/.test(sfl) && /<EmblemeSfl /.test(sfl), "la carte SFL : ses lignes, qui ouvrent leur fiche, et sa rosace");
+    assert.ok(/LIGNES_SFL\.map/.test(sfl) && /<ImageCarte image=\{photo\} /.test(sfl) && !/onClick/.test(sfl) && /<EmblemeSfl /.test(sfl), "la carte SFL : ses lignes avec leur photo, et sa rosace");
     assert.ok(/SAISON_SFL\.titre/.test(sfl) && sfl.indexOf("bp-saison-sfl") < sfl.indexOf("LIGNES_SFL.map"), "la carte SFL : « 18 journées » en tête, avant les lignes");
     const composant = bloc("DiapoComposant");
     assert.ok(/const Pied = PIEDS\[composant\];/.test(composant) && composant.indexOf("{Pied && <Pied />}") > composant.indexOf("{avantage.sous &&"), "les ballons du mois sous le titre de « Ton studio »");
@@ -921,8 +921,8 @@ async function banc() {
   refuse("« Ramène 5 abonnés » remis dans la carte SFL", () => lignesJustes([...LIGNES_SFL, { id: "parrainage", nom: "Ramène 5 abonnés" }]));
   refuse("les lignes SFL dans le désordre", () => lignesJustes([LIGNES_SFL[1], LIGNES_SFL[0], ...LIGNES_SFL.slice(2)]));
   refuse("un visuel généré qui ne le dit pas", () => visuelsSflJustes({ ...VISUELS_SFL, cadeaux: { ...VISUELS_SFL.cadeaux, alt: "Des crampons verts" } }));
-  refuse("la ligne « Ton studio » qui n'ouvre rien", () => ecranJuste(mute("ligne studio", ecran, '            ouvrir("studio");', '            ouvrir("bola-plus");'), style));
-  refuse("une ligne SFL qui fait aussi tourner la carte", () => ecranJuste(mute("ligne", ecran, "                    e.stopPropagation();\n                    ouvrir(l.id);", "                    ouvrir(l.id);"), style));
+  refuse("« Ton studio » sans ses vignettes", () => ecranJuste(mute("studio", ecran, "{VIGNETTES_STUDIO.map(", "{[].map("), style));
+  refuse("une ligne SFL sans sa photo", () => ecranJuste(mute("ligne", ecran, "<ImageCarte image={photo} ", "<span "), style));
   refuse("une image retirée", () => visuelsLa([...IMAGES, "absente"]));
   // La palette.
   refuse("l'or des MVP", () => paletteJuste({ ...PALETTE, prix: "#D4A537" }));

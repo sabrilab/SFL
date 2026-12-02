@@ -53,12 +53,11 @@
 // dessinées à l'encre de la page.
 
 import Link from "next/link";
-import { createContext, useContext, useEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type KeyboardEvent, type ReactNode, type RefObject } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type KeyboardEvent, type ReactNode, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import { Camera, Check, ChevronLeft, ChevronRight, IdCard, MessageCircle, Shirt, Sparkles, Target, Trophy, Users, Video, Warehouse } from "lucide-react";
 import { ANTON } from "@/components/sfl/actus/ecran";
-import { noterArrivee, noterCarte, noterFiche, noterTemps, partirDe } from "@/lib/sfl/bola-plus-parcours-store";
-import { FicheBolaPlus, PastilleFiche, aUneFiche, useFiche } from "@/components/sfl/bola-plus-fiches";
+import { noterArrivee, noterCarte, noterTemps, partirDe } from "@/lib/sfl/bola-plus-parcours-store";
 import { BolaCard } from "@/components/sfl/bola-card";
 import { PlayerCard } from "@/components/sfl/player-card";
 import { useMyPlayer } from "@/components/sfl/player-provider";
@@ -66,13 +65,13 @@ import { SigleLigue } from "@/components/sfl/choix-ligue";
 import { LOGO_BOLA } from "@/components/sfl/finitions-carte";
 import { RosaceBola } from "@/components/sfl/motif-carte";
 import { BoutonRetour } from "@/components/layout/bouton-retour";
-import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { useBolaPlus, type BolaPlus } from "@/hooks/use-bola-plus";
 import { useSession } from "@/hooks/use-session";
 import { ovr } from "@/lib/sfl/engine";
 import {
   AFFICHE,
   BUNDLE,
+  CADEAU_ANNUEL,
   CARTE_TOI,
   FONCTIONS_BOLA_PLUS,
   FORMULES,
@@ -83,13 +82,12 @@ import {
   SAISON_SFL,
   NOM_PART,
   PALETTE,
-  CARTE_STUDIO,
   JAQUETTE,
   type MiseJaquette,
   PRIX_FORMULE,
   VARIABLES_PLUS,
   diapos,
-  partDeFiche,
+  VISUELS_SFL,
   voitBolaPlus,
   fichierVisuel,
   sourcesVisuel,
@@ -319,6 +317,7 @@ export function OffreBolaPlus({
               <span className="bp-formule__mois tabular-nums">{p.facture}</span>
               <span className="bp-formule__sous tabular-nums">{p.sous}</span>
               <span className="bp-formule__ballons tabular-nums">{BALLONS_FORMULE[f]}</span>
+              {f === "annuel" && <CadeauAnnuel />}
             </div>
           );
         })}
@@ -457,7 +456,6 @@ const ICONES: Record<(typeof FONCTIONS_BOLA_PLUS)[number]["id"], typeof Users> =
  * fonctions en tuiles, deux par deux, puis « Ton studio » en large, qui ouvre sa carte ; « Offert » dessous.
  */
 function VisuelBolaPlus() {
-  const ouvrir = useContext(OuvrirFiche);
   const tuiles = FONCTIONS_BOLA_PLUS.filter((f) => f.id !== "studio");
   const studio = FONCTIONS_BOLA_PLUS.find((f) => f.id === "studio");
   return (
@@ -479,21 +477,19 @@ function VisuelBolaPlus() {
         })}
       </ul>
       {studio && (
-        // « Ton studio » (28/11) : la tuile large ouvre sa carte.
-        <button
-          type="button"
-          className="bp-studio-large"
-          onClick={(e) => {
-            e.stopPropagation();
-            ouvrir("studio");
-          }}
-        >
+        // « Ton studio » : sa photo dans la tuile large, plus de fenêtre (Bola, 02/12 : « pas des modales […] les images dans les cards »).
+        <div className="bp-studio-large bp-studio-large--image">
+          <span className="bp-studio-large__images" aria-hidden>
+            {VIGNETTES_STUDIO.map((v) => (
+              // eslint-disable-next-line @next/next/no-img-element -- les vignettes de Bola Studio, déjà à leur taille
+              <img key={v} src={`/bola-plus/studio/${v}-660.webp`} alt="" loading="lazy" decoding="async" draggable={false} />
+            ))}
+          </span>
           <span className="bp-tuile__icone" aria-hidden>
             <Camera className="size-[20px]" strokeWidth={2.2} />
           </span>
           <span className="bp-studio-large__nom">{studio.nom}</span>
-          <ChevronRight className="bp-studio-large__fleche size-5" strokeWidth={2.4} aria-hidden />
-        </button>
+        </div>
       )}
       <EmblemeBolaPlus className="bp-visuel-plus__embleme" trait={0.8} fond={0.6} />
       <p className="bp-offert">
@@ -503,8 +499,47 @@ function VisuelBolaPlus() {
   );
 }
 
-/** Ouvre la fiche d'une ligne ou d'un encadré dans une carte (la page la fournit). */
-const OuvrirFiche = createContext<(id: string) => void>(() => {});
+/** Le cadeau de l'annuel : le maillot collector, sous le prix (Bola, 02/12). */
+function CadeauAnnuel() {
+  const c = CADEAU_ANNUEL;
+  return (
+    <span className="bp-cadeau">
+      {/* eslint-disable-next-line @next/next/no-img-element -- déjà à ses deux tailles (public/bola-plus) */}
+      <img
+        src={`/bola-plus/${c.image}-480.webp`}
+        srcSet={c.largeurs.map((l) => `/bola-plus/${c.image}-${l}.webp ${l}w`).join(", ")}
+        sizes="96px"
+        width={480}
+        height={Math.round(480 * c.rapport)}
+        alt="Le maillot collector : noir, liserés et symbole en or"
+        loading="lazy"
+        decoding="async"
+        draggable={false}
+        className="bp-cadeau__image"
+      />
+      <span className="bp-cadeau__texte">
+        <span className="bp-cadeau__titre">{c.titre}</span>
+        <span className="bp-cadeau__sous">{c.sous}</span>
+      </span>
+    </span>
+  );
+}
+
+/** « Ton studio » dans sa tuile : trois de ses vignettes (public/bola-plus/studio), côte à côte. */
+const VIGNETTES_STUDIO = ["01-ma-carte-en-vrai", "04-l-affiche-du-match", "05-la-celebration"] as const;
+
+/** Une photo de la page, posée dans une carte (pas de fenêtre : elle se voit là où elle est). */
+function ImageCarte({ image, className }: { image: string; className?: string }) {
+  // eslint-disable-next-line @next/next/no-img-element -- déjà à ses trois tailles (public/bola-plus)
+  return <img src={fichierVisuel(image, 480)} alt="" loading="lazy" decoding="async" draggable={false} aria-hidden className={className} />;
+}
+
+/** Les lignes de la SFL qui ont une photo (VISUELS_SFL) ; « Cadeaux et cérémonies » montre la cérémonie. */
+const PHOTO_LIGNE: Partial<Record<LigneSfl, string>> = {
+  maillots: VISUELS_SFL.maillots.image,
+  "matchs-filmes": VISUELS_SFL["matchs-filmes"].image,
+  ceremonies: VISUELS_SFL.ceremonies.image,
+};
 
 const ICONES_SFL: Record<LigneSfl, typeof Users> = { futsal: Warehouse, maillots: Shirt, carte: IdCard, "matchs-filmes": Video, ceremonies: Trophy };
 
@@ -526,7 +561,6 @@ function EmblemeSfl({ className }: { className?: string }) {
  * fiche quand elle en a une.
  */
 function VisuelSfl() {
-  const ouvrir = useContext(OuvrirFiche);
   return (
     <div className="bp-visuel-plus bp-visuel-sfl">
       <div className="bp-saison-sfl">
@@ -554,22 +588,14 @@ function VisuelSfl() {
               )}
             </>
           );
+          // Sa photo dans la ligne, quand elle en a une (Bola, 02/12 : plus de fiche qui s'ouvre).
+          const photo = PHOTO_LIGNE[l.id];
           return (
             <li key={l.id}>
-              {aUneFiche(l.id) ? (
-                <button
-                  type="button"
-                  className="bp-fonctions__ligne"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    ouvrir(l.id);
-                  }}
-                >
-                  {contenu}
-                </button>
-              ) : (
-                <span className="bp-fonctions__ligne">{contenu}</span>
-              )}
+              <span className="bp-fonctions__ligne">
+                {contenu}
+                {photo && <ImageCarte image={photo} className="bp-fonctions__photo" />}
+              </span>
             </li>
           );
         })}
@@ -587,13 +613,11 @@ function LogoBola({ className }: { className?: string }) {
 
 /** La mise en page de la jaquette, essayée dans l'aperçu par ?jaquette=derriere|haut|bas (02/12). */
 function useMiseJaquette(): MiseJaquette {
-  const [mise, setMise] = useState<MiseJaquette>("derriere");
-  useEffect(() => {
-    const demandee = new URLSearchParams(window.location.search).get("jaquette");
-    const trouvee = JAQUETTE.mises.find((m) => m === demandee);
-    if (trouvee) setMise(trouvee);
-  }, []);
-  return mise;
+  return useSyncExternalStore(sansAbonnement, miseDemandee, () => "derriere");
+}
+function miseDemandee(): MiseJaquette {
+  const demandee = new URLSearchParams(window.location.search).get("jaquette");
+  return JAQUETTE.mises.find((m) => m === demandee) ?? "derriere";
 }
 
 /** Le titre de la jaquette : le logo BOLA officiel et un 27 en Anton, posés par le code (jamais dans l'image). */
@@ -650,23 +674,6 @@ const COMPOSANTS: Record<ComposantAvantage, () => ReactNode> = {
 /** Ce qu'un visuel dessiné ajoute sous son titre : les ballons du mois de « Ton studio ». */
 const PIEDS: Partial<Record<ComposantAvantage, () => ReactNode>> = { studio: MentionStudio };
 
-/**
- * La carte « Ton studio » dans une feuille (Sabri, 28/11) : on la touche dans les lignes de Bola Plus et
- * elle s'ouvre telle qu'elle était dans le carrousel, sans les matchs filmés (une ligne de la SFL).
- */
-function FeuilleStudio({ ouverte, onFermer }: { ouverte: boolean; onFermer: () => void }) {
-  return (
-    <Sheet open={ouverte} onOpenChange={(o) => !o && onFermer()}>
-      <SheetContent side="bottom" className="bp-feuille-studio" style={COULEURS}>
-        <SheetTitle className="sr-only">{CARTE_STUDIO.titre}</SheetTitle>
-        <div className="bp-feuille-studio__carte">
-          <DiapoComposant avantage={CARTE_STUDIO} composant="studio" />
-        </div>
-      </SheetContent>
-    </Sheet>
-  );
-}
-
 /** Un avantage dessiné par le code : son étiquette, son visuel, son titre et sa ligne. */
 function DiapoComposant({ avantage, composant }: { avantage: Avantage; composant: ComposantAvantage }) {
   const Dessin = COMPOSANTS[composant];
@@ -691,6 +698,12 @@ function DiapoComposant({ avantage, composant }: { avantage: Avantage; composant
         (composant === "sfl" ? (
           <Titre className="bp-texte__titre bp-titre-sfl">
             <span role="img" aria-label={avantage.titre} className="bp-titre-sfl__sigle" />
+          </Titre>
+        ) : composant === "bola-plus" ? (
+          // Le vrai logo BOLA (Bola, 02/12 : « met le vrai logo bola »), puis « Plus » dans la police des titres.
+          <Titre className="bp-texte__titre bp-titre-plus">
+            <span role="img" aria-label="Bola" className="bp-titre-plus__logo" />
+            <span className="bp-titre-plus__mot">{avantage.titre.replace(/^Bola\s*/i, "")}</span>
           </Titre>
         ) : (
           <Titre className="bp-texte__titre">{avantage.titre}</Titre>
@@ -837,8 +850,6 @@ export function PageBolaPlus() {
   // La barre n'arrive qu'une fois la page en marche (elle est portée dans <body>).
   const pret = useSyncExternalStore(sansAbonnement, () => true, () => false);
   const police = useSyncExternalStore(sansAbonnement, policeDemandee, () => POLICE_TITRES);
-  // La fiche d'une carte (bola-plus-fiches.tsx, Sabri 16/11 19:33) : touchée, la carte s'ouvre en détail.
-  const fiche = useFiche();
   // Le parcours avant l'achat (bola-plus-parcours.ts) : l'arrivée, puis le temps passé, par quarts de minute visibles.
   useEffect(() => {
     noterArrivee();
@@ -847,10 +858,6 @@ export function PageBolaPlus() {
     }, 15_000);
     return () => window.clearInterval(id);
   }, []);
-  const idFiche = (d: Diapo) => ("avantage" in d ? d.avantage.id : d.id);
-  const partFiche = fiche.ouverte ? partDeFiche(fiche.ouverte) : "plus";
-  const [studio, setStudio] = useState(false);
-  const ouvrirFiche = (id: string) => (noterFiche(id), id === CARTE_STUDIO.id ? setStudio(true) : fiche.ouvrir(id));
 
   // La carte active : celle qui occupe le rail aux trois cinquièmes au moins.
   useEffect(() => {
@@ -901,7 +908,6 @@ export function PageBolaPlus() {
   }
 
   return (
-    <OuvrirFiche value={ouvrirFiche}>
     <section className="bp" style={COULEURS} aria-roledescription="carrousel" aria-label="Bola Plus" data-police={police}>
       <div className="bp-tete">
         <BoutonRetour />
@@ -910,9 +916,8 @@ export function PageBolaPlus() {
         {/* Le rail (role group des diapositives : le motif « carrousel » de l'APG) ; il prend le focus, avec son nom. */}
         <div ref={railRef} className="bp-rail" tabIndex={0} aria-label="Cartes" onKeyDown={clavier} onPointerDown={() => (vise.current = null)}>
           {liste.map((d, i) => (
-            <div key={d.id} role="group" data-index={i} data-part={partDe(d)} className="bp-diapo" aria-roledescription="diapositive" onClick={() => (noterFiche(idFiche(d)), fiche.ouvrir(idFiche(d)))} aria-label={`${i + 1} sur ${n} : ${d.nom}`}>
+            <div key={d.id} role="group" data-index={i} data-part={partDe(d)} className="bp-diapo" aria-roledescription="diapositive" aria-label={`${i + 1} sur ${n} : ${d.nom}`}>
               {rendu(d)}
-              {aUneFiche(idFiche(d)) && <PastilleFiche nom={d.nom} onOuvrir={() => (noterFiche(idFiche(d)), fiche.ouvrir(idFiche(d)))} />}
             </div>
           ))}
         </div>
@@ -939,8 +944,6 @@ export function PageBolaPlus() {
         ))}
       </div>
       <div className="bp-pied" aria-hidden />
-      {pret && <FeuilleStudio ouverte={studio} onFermer={() => setStudio(false)} />}
-      {pret && fiche.ouverte && <FicheBolaPlus id={fiche.ouverte} part={partFiche} couleurs={COULEURS} onFermer={fiche.fermer} />}
       {pret && (
         <BarreInteret
           note={!!plus.interet}
@@ -955,6 +958,5 @@ export function PageBolaPlus() {
         />
       )}
     </section>
-    </OuvrirFiche>
   );
 }

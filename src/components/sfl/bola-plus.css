@@ -418,8 +418,7 @@
   mix-blend-mode: color;
   background: linear-gradient(to bottom, color-mix(in srgb, var(--bp-sfl-vif) 26%, transparent), color-mix(in srgb, var(--bp-sfl-vif) 42%, transparent));
 }
-/* La jaquette de Bola 27 (02/12) : la scène en couches, entière en largeur, ancrée en bas de la carte ;
-   au-dessus, la nuit de la scène continue dans la teinte de la carte. */
+/* La jaquette de Bola 27 (02/12) : la scène en couches, qui couvre toute la carte, ancrée en bas. */
 .bp-jaquette {
   position: absolute;
   inset: 0;
@@ -428,13 +427,14 @@
   container-type: inline-size;
 }
 .bp-jaquette__couche {
+  /* Bord à bord (Bola, 02/12 : « l'image elle va pas jusqu'au bout ») : la scène couvre toute la carte,
+     ancrée en bas ; les joueurs détourés, au même cadre, restent calés sur elle. */
   position: absolute;
-  right: 0;
-  bottom: 0;
-  left: 0;
+  inset: 0;
   width: 100%;
-  height: auto;
-  aspect-ratio: 1200 / 1604;
+  height: 100%;
+  object-fit: cover;
+  object-position: center bottom;
   user-select: none;
   -webkit-user-drag: none;
 }
@@ -469,7 +469,8 @@
   gap: 1cqw;
 }
 .bp-jaquette[data-mise="derriere"] .bp-jaquette__annee {
-  font-size: 92cqw;
+  font-size: 76cqw;
+  padding-right: 4cqw;
   background: linear-gradient(to bottom, #fff 30%, rgb(255 255 255 / 0.35));
   -webkit-background-clip: text;
   background-clip: text;
@@ -1221,6 +1222,42 @@ html[data-clavier] .bp-barre {
   gap: 8px;
   transition: opacity 0.2s ease;
 }
+/* Le cadeau de l'annuel (02/12) : le maillot collector et son nom, sous le prix. */
+.bp-cadeau {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 4px;
+  padding: 8px 12px 8px 8px;
+  border-radius: 16px;
+  background: rgb(255 255 255 / 0.07);
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.12);
+}
+:root:not(.dark) .bp-cadeau {
+  background: rgb(10 11 13 / 0.04);
+  box-shadow: inset 0 0 0 1px rgb(10 11 13 / 0.08);
+}
+.bp-cadeau__image {
+  width: 76px;
+  height: auto;
+  flex: none;
+  filter: drop-shadow(0 6px 12px rgb(0 0 0 / 0.35));
+}
+.bp-cadeau__texte {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  line-height: 1.2;
+}
+.bp-cadeau__titre {
+  font-size: 15px;
+  font-weight: 800;
+}
+.bp-cadeau__sous {
+  font-size: 13px;
+  font-weight: 600;
+  opacity: 0.7;
+}
 .bp-offre__face[data-off] {
   visibility: hidden;
   opacity: 0;
@@ -1299,6 +1336,71 @@ html[data-clavier] .bp-barre {
 }
 button.bp-studio-large:active {
   filter: brightness(1.15);
+}
+/* « Ton studio » avec sa photo (02/12) : l'image couvre la tuile, un voile à gauche porte le nom en blanc. */
+.bp-studio-large--image,
+:root:not(.dark) .bp-studio-large--image {
+  overflow: hidden;
+  min-height: 104px;
+  align-items: flex-end;
+  padding: 0 14px 12px 12px;
+  color: #fff;
+  background: rgb(0 0 0 / 0.6);
+}
+.bp-studio-large__images {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 2px;
+  pointer-events: none;
+}
+.bp-studio-large__images > img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center 30%;
+}
+.bp-studio-large--image::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(to top, rgb(0 0 0 / 0.72), rgb(0 0 0 / 0.08) 70%);
+  pointer-events: none;
+}
+.bp-studio-large--image > :not(.bp-studio-large__images) {
+  position: relative;
+  z-index: 1;
+}
+.bp-fonctions--sfl .bp-fonctions__ligne:has(.bp-fonctions__photo) {
+  padding-right: 5px;
+  white-space: normal;
+  line-height: 1.15;
+}
+/* Une ligne de la SFL et sa photo, à droite (02/12 : les images dans les cartes, plus de fiche). */
+.bp-fonctions__photo {
+  width: 46px;
+  height: 30px;
+  margin-left: auto;
+  flex: none;
+  object-fit: cover;
+  border-radius: 9px;
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.12);
+  pointer-events: none;
+}
+/* Le titre de la carte Bola Plus : le vrai logo BOLA (le dessin officiel, en masque) puis « Plus ». */
+.bp-titre-plus {
+  display: flex;
+  align-items: center;
+  gap: 0.22em;
+}
+.bp-titre-plus__logo {
+  display: block;
+  height: 0.86em;
+  aspect-ratio: 1000 / 237;
+  background: currentColor;
+  mask: url(/bola/logo-noir.svg) left center / contain no-repeat;
+  -webkit-mask: url(/bola/logo-noir.svg) left center / contain no-repeat;
 }
 :root:not(.dark) .bp-tuile {
   background: rgb(255 255 255 / 0.72);
