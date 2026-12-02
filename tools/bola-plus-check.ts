@@ -86,7 +86,6 @@ import {
   JAQUETTE,
   VISUELS_SFL,
   CADEAU_ANNUEL,
-  JOUEURS_OUVERTURE,
   PRIX_FORMULE,
   REMISE,
   REMISE_GRILLE,
@@ -773,7 +772,7 @@ async function banc() {
   const dossier = [...dossierPublic].sort();
   assert.deepEqual(
     dossier,
-    [...IMAGES.flatMap((i) => LARGEURS.map((l) => `${i}-${l}.webp`)), ...[CADEAU_ANNUEL.image, CADEAU_ANNUEL.porte].flatMap((i) => CADEAU_ANNUEL.largeurs.map((l) => `${i}-${l}.webp`)), ...JOUEURS_OUVERTURE.largeurs.map((l) => `${JOUEURS_OUVERTURE.image}-${l}.webp`), ...(dossierPublic.includes(DEPOSE) ? [DEPOSE] : []), STUDIO].sort(),
+    [...IMAGES.flatMap((i) => LARGEURS.map((l) => `${i}-${l}.webp`)), ...[CADEAU_ANNUEL.image, CADEAU_ANNUEL.porte].flatMap((i) => CADEAU_ANNUEL.largeurs.map((l) => `${i}-${l}.webp`)), ...(dossierPublic.includes(DEPOSE) ? [DEPOSE] : []), STUDIO].sort(),
     "public/bola-plus : les vingt et un visuels (et le fichier local des maillots portés), le dossier des vignettes de Bola Studio, rien d'autre"
   );
   assert.ok(dossier.every((f) => (f === STUDIO ? statSync(join(PUBLIC, "bola-plus", f)).isDirectory() : statSync(join(PUBLIC, "bola-plus", f)).isFile())));

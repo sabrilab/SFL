@@ -210,28 +210,6 @@
   position: relative;
   z-index: 2;
 }
-/* Les joueurs (02/12) : hauts de 1/φ de la carte, posés en bas, les têtes sur la ligne d'or (38,2 %), au-dessus
-   de la nuit de l'image ; leurs jambes se fondent dans le noir sous le prix. */
-.bp-ouverture > .bp-ouverture__joueurs {
-  position: absolute;
-  z-index: 2;
-  bottom: 0;
-  left: 50%;
-  height: 61.8%;
-  width: auto;
-  aspect-ratio: 975 / 1400;
-  translate: -50% 0;
-  pointer-events: none;
-  user-select: none;
-  -webkit-user-drag: none;
-  filter: drop-shadow(0 0 24px rgb(0 0 0 / 0.35));
-  mask-image: linear-gradient(to bottom, black 38%, rgb(0 0 0 / 0.5) 54%, transparent 74%);
-  -webkit-mask-image: linear-gradient(to bottom, black 38%, rgb(0 0 0 / 0.5) 54%, transparent 74%);
-}
-.bp-ouverture > .bp-ouverture__bas,
-.bp-ouverture > .bp-ouverture__marque {
-  z-index: 3;
-}
 .bp-ouverture__marque {
   display: flex;
   flex: 1;

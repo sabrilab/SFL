@@ -373,18 +373,6 @@ export interface Avantage {
 
 /** L'ouverture : le stade de Bola, teint par la feuille de style. */
 export const AFFICHE: Visuel = { image: "affiche", alt: "", teinte: "#2a2440", rapport: RAPPORT_VISUEL };
-/**
- * Les joueurs de l'ouverture (Bola, 02/12 19:59 : « des joueurs de la SFL […] très réaliste avec Seedream […]
- * en alpha […] comme s'ils prenaient la pose […] avec le nombre d'or ») : Kais, Nessime (en blanc, au centre) et
- * Ibrahim (consentement hors app donné), générés par Seedream 5.5 sur un fond presque noir pour que leurs cheveux se
- * fondent dans la nuit de la carte, puis détourés. Posés sur le stade
- * de l'ouverture, hauts de 1/φ de la carte : leurs têtes sur la ligne d'or (38,2 %), sous le sigle SFL.
- */
-export const JOUEURS_OUVERTURE = {
-  image: "sfl-joueurs",
-  largeurs: [480, 780, 975],
-  alt: "Image générée : trois joueurs de la SFL, bras croisés, deux en noir et un en blanc",
-} as const;
 
 // Depuis le 28/11, cinq cartes : « Ton studio » passe en ligne de Bola Plus (CARTE_STUDIO).
 // Le carrousel en six cartes (Sabri, 27/11 : « ça va tenir en 4 pages […] normalement, on a 5 ou 6
