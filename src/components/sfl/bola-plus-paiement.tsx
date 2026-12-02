@@ -1,6 +1,6 @@
 "use client";
 
-// « S'abonner » à Bola Plus : la page de paiement Stripe
+// « Rejoindre la SFL » (02/12, Bola : un clic mène à la page de paiement) : la page de paiement Stripe
 // (/api/bola-plus/paiement, lib/server/stripe.server.ts). Le bouton ne
 // remplace « Je suis intéressé » (sfl/bola-plus.tsx) que lorsque
 // NEXT_PUBLIC_BOLA_PLUS_PAIEMENT vaut 1 dans Vercel. Le nom du prestataire
@@ -15,7 +15,7 @@ import { metadataIci } from "@/lib/sfl/bola-plus-parcours-store";
 /** Le paiement Stripe est ouvert (NEXT_PUBLIC_BOLA_PLUS_PAIEMENT=1, posé dans Vercel quand les clés y sont). */
 export const PAIEMENT_ACTIF = process.env.NEXT_PUBLIC_BOLA_PLUS_PAIEMENT === "1";
 
-/** « S'abonner » : la page de paiement Stripe (/api/bola-plus/paiement), puis retour sur la page. */
+/** « Rejoindre la SFL » : la page de paiement Stripe (/api/bola-plus/paiement), puis retour sur la page. */
 export function BoutonSAbonner({ formule }: { formule: Formule }) {
   const [enCours, setEnCours] = useState(false);
   async function payer() {
@@ -40,7 +40,7 @@ export function BoutonSAbonner({ formule }: { formule: Formule }) {
   }
   return (
     <button type="button" onClick={payer} aria-disabled={enCours || undefined} className="bouton-principal h-[52px] w-full text-lecture font-bold aria-disabled:opacity-40">
-      S&apos;abonner
+      Rejoindre la SFL
     </button>
   );
 }

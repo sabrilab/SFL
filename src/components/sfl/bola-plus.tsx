@@ -773,18 +773,25 @@ function DiapoPrix({ plus, choix, onChoix, actionRef }: { plus: BolaPlus; choix:
  * cartes sauf « Ton prix » ; une fois noté, « C'est noté », qui mène à
  * « Ton prix ». Dans <body> (voir l'en-tête).
  */
-function BarreInteret({ note, occupe, cachee, onNoter, onVoirOffre }: { note: boolean; occupe: boolean; cachee: boolean; onNoter: () => void; onVoirOffre: () => void }) {
+function BarreInteret({ note, occupe, cachee, formule, onNoter, onVoirOffre }: { note: boolean; occupe: boolean; cachee: boolean; formule: Formule; onNoter: () => void; onVoirOffre: () => void }) {
   return createPortal(
     <div className="bp-barre" data-cachee={cachee ? "" : undefined} inert={cachee}>
-      {/* Un seul bouton, dont le contenu change : jamais désactivé (aria-disabled), il garde le focus quand « Je suis intéressé » devient « C'est noté ». */}
-      <button
-        type="button"
-        aria-disabled={!note && occupe ? true : undefined}
-        onClick={() => (note ? onVoirOffre() : !occupe && onNoter())}
-        className={note ? "bp-barre__note text-lecture font-bold" : "bouton-principal h-[52px] w-full text-lecture font-bold aria-disabled:opacity-40"}
-      >
-        {note ? <CestNote /> : "Je suis intéressé"}
-      </button>
+      {/* Paiement branché : « Rejoindre la SFL » sur toutes les cartes, un clic et on est sur la page de paiement (02/12, Bola). */}
+      {PAIEMENT_ACTIF ? (
+        <BoutonSAbonner formule={formule} />
+      ) : (
+        <>
+          {/* Un seul bouton, dont le contenu change : jamais désactivé (aria-disabled), il garde le focus quand « Je suis intéressé » devient « C'est noté ». */}
+          <button
+            type="button"
+            aria-disabled={!note && occupe ? true : undefined}
+            onClick={() => (note ? onVoirOffre() : !occupe && onNoter())}
+            className={note ? "bp-barre__note text-lecture font-bold" : "bouton-principal h-[52px] w-full text-lecture font-bold aria-disabled:opacity-40"}
+          >
+            {note ? <CestNote /> : "Je suis intéressé"}
+          </button>
+        </>
+      )}
     </div>,
     document.body
   );
@@ -939,6 +946,7 @@ export function PageBolaPlus() {
           note={!!plus.interet}
           occupe={plus.occupe}
           cachee={actif === iPrix}
+          formule={choix ?? "annuel"}
           onNoter={() => plus.noter(choix)}
           onVoirOffre={() => {
             aller(iPrix);
