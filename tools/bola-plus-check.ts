@@ -83,7 +83,9 @@ import {
   LIGNES_SFL,
   CARTE_STUDIO,
   SAISON_SFL,
+  JAQUETTE,
   VISUELS_SFL,
+  CADEAU_ANNUEL,
   PRIX_FORMULE,
   REMISE,
   REMISE_GRILLE,
@@ -622,9 +624,10 @@ async function banc() {
     assert.deepEqual(liste.find((a) => a.id === "sfl")?.visuel, { genre: "composant", composant: "sfl" }, "« La SFL » : sa liste, pas une image");
     // « Ton studio » (28/11) : une ligne de Bola Plus, plus une carte du carrousel.
     assert.ok(!liste.some((a) => a.id === "studio"), "« Ton studio » n'est plus une carte du carrousel");
-    // Bola 27, discret : son logo dessiné par le code, en dernier.
+    // Bola 27 (02/12) : sa jaquette, qui porte déjà son titre, générée et dite telle, en dernier.
     const jeu = liste.find((a) => a.id === "bola-27");
-    assert.deepEqual(jeu?.visuel, { genre: "composant", composant: "bola-27" }, "« Bola 27 » : son logo, pas une image");
+    assert.deepEqual(jeu?.visuel, { genre: "composant", composant: "bola-27" }, "« Bola 27 » : sa jaquette, en couches, dessinée par le code");
+    assert.ok(JAQUETTE.alt.startsWith("Image générée : ") && JAQUETTE.mises.length === 3, "la jaquette : dite générée, trois mises en page");
     assert.equal(liste[liste.length - 1].id, "bola-27", "« Bola 27 » arrive en dernier");
     for (const a of liste) {
       assert.ok(a.part === "plus" || a.part === "sfl", `« ${a.titre} » : une part connue`);
@@ -639,14 +642,13 @@ async function banc() {
     assert.deepEqual(
       lignes.map((l) => [l.id, l.nom]),
       [
+        ["futsal", "Une salle de futsal"],
         ["maillots", "Tes maillots"],
         ["carte", "Ta carte"],
         ["matchs-filmes", "Tes matchs filmés"],
-        ["cadeaux", "Des cadeaux"],
-        ["ceremonies", "Les cérémonies officielles"],
-        ["parrainage", "Ramène 5 abonnés"],
+        ["ceremonies", "Cérémonies"],
       ],
-      "la carte SFL : ses six lignes, dans l'ordre"
+      "la carte SFL : ses cinq lignes, dans l'ordre (02/12 : allégée)"
     );
   lignesJustes(LIGNES_SFL);
   assert.equal(SAISON_SFL.titre, "18 journées", "la saison SFL : 18 journées");
@@ -668,7 +670,7 @@ async function banc() {
   assert.equal(FONCTIONS_BOLA_PLUS[FONCTIONS_BOLA_PLUS.length - 1].id, CARTE_STUDIO.id, "« Ton studio » : la dernière ligne de Bola Plus");
   assert.equal(diapos([...AVANTAGES, { id: "autre", part: "plus", titre: "Un autre", visuel: { genre: "composant", composant: "carte" } }]).length, ordre.length + 1, "un avantage de plus fait une carte de plus, sans rien d'autre");
   assert.equal(ordre.indexOf("sfl"), 1, "la SFL juste après l'ouverture");
-  assert.equal(partDeFiche("cadeaux"), "sfl", "la fiche d'une ligne SFL a les couleurs de la SFL");
+  assert.equal(partDeFiche("ceremonies"), "sfl", "la fiche d'une ligne SFL a les couleurs de la SFL");
   assert.equal(partDeFiche("bola-27"), "plus");
   assert.equal(AFFICHE.alt, "", "l'ouverture : le stade est un décor");
   assert.deepEqual([...LARGEURS], [480, 780, 1170]);
@@ -741,8 +743,10 @@ async function banc() {
     }
     return total;
   };
-  const IMAGES = [AFFICHE.image, ...Object.values(VISUELS_SFL).map((v) => v.image)];
-  assert.equal(new Set(IMAGES).size, 5, "cinq visuels distincts");
+  // Les images des cartes (02/12 : la jaquette de Bola 27).
+  const imagesCartes = [JAQUETTE.fond, JAQUETTE.joueurs].map((image) => ({ image, rapport: JAQUETTE.rapport }));
+  const IMAGES = [AFFICHE.image, ...Object.values(VISUELS_SFL).map((v) => v.image), ...imagesCartes.map((v) => v.image)];
+  assert.equal(new Set(IMAGES).size, 7, "sept visuels distincts");
   const total = visuelsLa(IMAGES);
   assert.ok(total <= 2_000_000, `les visuels pèsent ${total} octets, au plus 2 Mo`);
   // La taille d'un WebP, lue dans son en-tête (VP8X, VP8 ou VP8L).
@@ -757,7 +761,7 @@ async function banc() {
     throw new Error(`WebP inconnu : ${bloc}`);
   };
   // Le rapport de chaque visuel : celui qu'il déclare.
-  for (const v of Object.values(VISUELS_SFL)) {
+  for (const v of [...Object.values(VISUELS_SFL), ...imagesCartes]) {
     const { largeur, hauteur } = tailleWebp(readFileSync(join(PUBLIC, fichierVisuel(v.image, 780))));
     assert.ok(Math.abs(hauteur - largeur * v.rapport) <= 2, `${v.image} : ${largeur} × ${hauteur}, rapport ${v.rapport}`);
   }
@@ -768,8 +772,8 @@ async function banc() {
   const dossier = [...dossierPublic].sort();
   assert.deepEqual(
     dossier,
-    [...IMAGES.flatMap((i) => LARGEURS.map((l) => `${i}-${l}.webp`)), ...(dossierPublic.includes(DEPOSE) ? [DEPOSE] : []), STUDIO].sort(),
-    "public/bola-plus : les quinze visuels (et le fichier local des maillots portés), le dossier des vignettes de Bola Studio, rien d'autre"
+    [...IMAGES.flatMap((i) => LARGEURS.map((l) => `${i}-${l}.webp`)), ...[CADEAU_ANNUEL.image, CADEAU_ANNUEL.porte].flatMap((i) => CADEAU_ANNUEL.largeurs.map((l) => `${i}-${l}.webp`)), ...(dossierPublic.includes(DEPOSE) ? [DEPOSE] : []), STUDIO].sort(),
+    "public/bola-plus : les vingt et un visuels (et le fichier local des maillots portés), le dossier des vignettes de Bola Studio, rien d'autre"
   );
   assert.ok(dossier.every((f) => (f === STUDIO ? statSync(join(PUBLIC, "bola-plus", f)).isDirectory() : statSync(join(PUBLIC, "bola-plus", f)).isFile())));
 
@@ -815,14 +819,13 @@ async function banc() {
     assert.ok(/diapos\(\)/.test(page), "le carrousel lit la liste des cartes de la source");
     assert.ok(/const COMPOSANTS: Record<ComposantAvantage, \(\) => ReactNode> = \{/.test(tsx), "les visuels dessinés passent par COMPOSANTS");
     // Bola Studio : son éventail dans COMPOSANTS, ses ballons du mois sous le titre (PIEDS), lus dans studio-bola.tsx.
-    assert.ok(/\n  studio: VisuelStudio,\n\};/.test(tsx) && /const PIEDS: Partial<Record<ComposantAvantage, \(\) => ReactNode>> = \{ studio: MentionStudio \};/.test(tsx), "« Ton studio » : l'éventail et ses ballons du mois, sans les matchs filmés (28/11)");
+    assert.ok(/\n  studio: VisuelStudio,\n  "bola-27": VisuelBola27,\n\};/.test(tsx) && /const PIEDS: Partial<Record<ComposantAvantage, \(\) => ReactNode>> = \{ studio: MentionStudio \};/.test(tsx), "« Ton studio » : l'éventail et ses ballons du mois, sans les matchs filmés (28/11)");
     const lignesPlus = bloc("VisuelBolaPlus");
-    assert.ok(/e\.stopPropagation\(\);\s*ouvrir\("studio"\);/.test(lignesPlus), "la ligne « Ton studio » de Bola Plus ouvre sa carte");
-    const feuille = bloc("FeuilleStudio");
-    assert.ok(/<DiapoComposant avantage=\{CARTE_STUDIO\} composant="studio" \/>/.test(feuille) && /<SheetTitle /.test(feuille), "la carte « Ton studio » dans sa feuille, avec son nom");
-    assert.ok(/id === CARTE_STUDIO\.id \? setStudio\(true\)/.test(page) && /<FeuilleStudio ouverte=\{studio\}/.test(page), "la page ouvre la carte « Ton studio »");
+    // Plus de fenêtre qui s'ouvre (Bola, 02/12 : « pas des modales […] plutôt les images dans les cards »).
+    assert.ok(/VIGNETTES_STUDIO\.map/.test(lignesPlus) && !/onClick/.test(lignesPlus), "« Ton studio » : sa photo dans la tuile, rien ne s'ouvre");
+    assert.ok(!/fiche\.ouvrir|<FicheBolaPlus|<PastilleFiche|<Sheet/.test(tsx), "aucune fiche ni feuille ne s'ouvre sur la page");
     const sfl = bloc("VisuelSfl");
-    assert.ok(/LIGNES_SFL\.map/.test(sfl) && /aUneFiche\(l\.id\)/.test(sfl) && /e\.stopPropagation\(\);\s*ouvrir\(l\.id\);/.test(sfl) && /<EmblemeSfl /.test(sfl), "la carte SFL : ses lignes, qui ouvrent leur fiche, et sa rosace");
+    assert.ok(/LIGNES_SFL\.map/.test(sfl) && /<ImageCarte image=\{photo\} /.test(sfl) && !/onClick/.test(sfl) && /<EmblemeSfl /.test(sfl), "la carte SFL : ses lignes avec leur photo, et sa rosace");
     assert.ok(/SAISON_SFL\.titre/.test(sfl) && sfl.indexOf("bp-saison-sfl") < sfl.indexOf("LIGNES_SFL.map"), "la carte SFL : « 18 journées » en tête, avant les lignes");
     const composant = bloc("DiapoComposant");
     assert.ok(/const Pied = PIEDS\[composant\];/.test(composant) && composant.indexOf("{Pied && <Pied />}") > composant.indexOf("{avantage.sous &&"), "les ballons du mois sous le titre de « Ton studio »");
@@ -844,7 +847,7 @@ async function banc() {
     // Rien de barré (Sabri, 23/11 : « des trucs que tu me donnes, pas des trucs que tu me barres »).
     assert.ok(!/<s[\s>]|<del[\s>]|line-through/.test(sansCommentaire) && !/line-through/.test(css), "aucun prix barré sur la page");
     // Et ses ballons de Bola Studio (studio.ts), juste sous la ligne du dessous.
-    assert.ok(/<span className="bp-formule__ballons tabular-nums">\{BALLONS_FORMULE\[f\]\}<\/span>/.test(offre) && offre.indexOf("{BALLONS_FORMULE[f]}") > offre.indexOf("{p.sous}"), "chaque formule porte ses ballons, sous sa ligne");
+    assert.ok(/\{STUDIO_VISIBLE && <span className="bp-formule__ballons tabular-nums">\{BALLONS_FORMULE\[f\]\}<\/span>\}/.test(offre) && offre.indexOf("{BALLONS_FORMULE[f]}") > offre.indexOf("{p.sous}"), "chaque formule porte ses ballons, sous sa ligne");
     assert.ok(/import \{ BALLONS_FORMULE \} from "@\/lib\/sfl\/studio";/.test(tsx), "les ballons des formules viennent de studio.ts");
     const CACHE = /(^|[\s:"])(hidden|sr-only|invisible|opacity-0)(?=[\s"])/;
     assert.ok(!CACHE.test(offre) && !CACHE.test(ouverture), "les prix se voient");
@@ -914,11 +917,12 @@ async function banc() {
   // Une promesse chiffrée dans la ligne du dessous, que le titre exact ne garde pas : seul le garde « ni chiffre » la refuse.
   refuse("une promesse chiffrée sous le titre", () => avantagesJustes(AVANTAGES.map((a) => (a.id === "sfl" ? { ...a, sous: "3 cadeaux par saison" } : a))));
   refuse("une description ajoutée", () => avantagesJustes(AVANTAGES.map((a) => ({ ...a, description: "Chaque saison." }) as Avantage)));
-  refuse("une ligne SFL retirée", () => lignesJustes(LIGNES_SFL.filter((l) => l.id !== "cadeaux")));
+  refuse("une ligne SFL retirée", () => lignesJustes(LIGNES_SFL.filter((l) => l.id !== "ceremonies")));
+  refuse("« Ramène 5 abonnés » remis dans la carte SFL", () => lignesJustes([...LIGNES_SFL, { id: "parrainage", nom: "Ramène 5 abonnés" }]));
   refuse("les lignes SFL dans le désordre", () => lignesJustes([LIGNES_SFL[1], LIGNES_SFL[0], ...LIGNES_SFL.slice(2)]));
   refuse("un visuel généré qui ne le dit pas", () => visuelsSflJustes({ ...VISUELS_SFL, cadeaux: { ...VISUELS_SFL.cadeaux, alt: "Des crampons verts" } }));
-  refuse("la ligne « Ton studio » qui n'ouvre rien", () => ecranJuste(mute("ligne studio", ecran, '                  ouvrir("studio");', '                  ouvrir("bola-plus");'), style));
-  refuse("une ligne SFL qui fait aussi tourner la carte", () => ecranJuste(mute("ligne", ecran, "                    e.stopPropagation();\n                    ouvrir(l.id);", "                    ouvrir(l.id);"), style));
+  refuse("« Ton studio » sans ses vignettes", () => ecranJuste(mute("studio", ecran, "{VIGNETTES_STUDIO.map(", "{[].map("), style));
+  refuse("une ligne SFL sans sa photo", () => ecranJuste(mute("ligne", ecran, "<ImageCarte image={photo} ", "<span "), style));
   refuse("une image retirée", () => visuelsLa([...IMAGES, "absente"]));
   // La palette.
   refuse("l'or des MVP", () => paletteJuste({ ...PALETTE, prix: "#D4A537" }));
@@ -947,9 +951,9 @@ async function banc() {
   refuse("un prix barré", () => ecranJuste(mute("barré", ecran, '<span className="bp-formule__par">/ mois</span>\n', '<span className="bp-formule__par">/ mois</span>\n<s>{p.facture}</s>\n'), style));
   refuse("les 4 fois en dur", () => ecranJuste(mute("4 fois", ecran, "{p.sous}</span>", "4 × 42,23 € sans frais</span>"), style));
   refuse("les prix cachés sur petit écran", () => ecranJuste(mute("caché", ecran, 'className="bp-formule__sous tabular-nums"', 'className="bp-formule__sous tabular-nums max-[359px]:hidden"'), style));
-  refuse("les ballons des formules retirés", () => ecranJuste(mute("ballons retirés", ecran, '              <span className="bp-formule__ballons tabular-nums">{BALLONS_FORMULE[f]}</span>\n', ""), style));
+  refuse("les ballons des formules retirés", () => ecranJuste(mute("ballons retirés", ecran, '              {STUDIO_VISIBLE && <span className="bp-formule__ballons tabular-nums">{BALLONS_FORMULE[f]}</span>}\n', ""), style));
   refuse("les ballons des formules cachés", () => ecranJuste(mute("ballons cachés", ecran, 'className="bp-formule__ballons tabular-nums"', 'className="bp-formule__ballons tabular-nums hidden"'), style));
-  refuse("les ballons des formules au-dessus des 4 fois", () => ecranJuste(mute("ballons avant", ecran, '              <span className="bp-formule__sous tabular-nums">{p.sous}</span>\n              <span className="bp-formule__ballons tabular-nums">{BALLONS_FORMULE[f]}</span>', '              <span className="bp-formule__ballons tabular-nums">{BALLONS_FORMULE[f]}</span>\n              <span className="bp-formule__sous tabular-nums">{p.sous}</span>'), style));
+  refuse("les ballons des formules au-dessus des 4 fois", () => ecranJuste(mute("ballons avant", ecran, '              <span className="bp-formule__sous tabular-nums">{p.sous}</span>\n              {STUDIO_VISIBLE && <span className="bp-formule__ballons tabular-nums">{BALLONS_FORMULE[f]}</span>}', '              {STUDIO_VISIBLE && <span className="bp-formule__ballons tabular-nums">{BALLONS_FORMULE[f]}</span>}\n              <span className="bp-formule__sous tabular-nums">{p.sous}</span>'), style));
   refuse("« Ton studio » sans ses ballons du mois", () => ecranJuste(mute("pied", ecran, "          {Pied && <Pied />}\n", ""), style));
   refuse("« Ton studio » dessiné par un autre visuel", () => ecranJuste(mute("visuel studio", ecran, "  studio: VisuelStudio,\n", "  studio: VisuelCarte,\n"), style));
   refuse("« Ton studio » remis dans le carrousel", () => avantagesJustes([...AVANTAGES.slice(0, 2), CARTE_STUDIO, ...AVANTAGES.slice(2)]));

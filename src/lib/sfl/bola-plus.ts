@@ -265,6 +265,17 @@ export const FONCTIONS_BOLA_PLUS = [
   { id: "studio", nom: "Ton studio" },
 ] as const;
 
+/**
+ * Le cadeau de l'annuel (Bola, 02/12 : « pour ceux qui prennent l'année direct on leur offre un maillot
+ * spécial […] un maillot collector hyper précieux ») : le maillot qu'il a choisi (19:40, blanc, col polo noir,
+ * BOLA sur la poitrine), seul et détouré, dans une carte noire pour que le blanc se voie (19:41), et porté
+ * par un joueur (image générée par Seedream 5.5 à partir du vrai maillot, personne réelle : aucune).
+ */
+export const CADEAU_ANNUEL = { titre: "Maillot collector offert", image: "maillot-collector", largeurs: [480, 780], rapport: 474 / 480, porte: "maillot-porte", altPorte: "Image générée : un joueur porte le maillot collector, la nuit, sur un terrain de five", rapportPorte: 641 / 480 } as const;
+
+/** Bola Studio sur la page (Bola, 02/12 19:38 : « rends pas visible pour le moment le studio ») : sa tuile et ses ballons. */
+export const STUDIO_VISIBLE = false;
+
 /** Les trois offres, pour mémoire (la page ne montre que Bola Plus et la SFL). */
 export const OFFRES = {
   gratuit: { prixCentimes: 0, contenu: ["Créer un match par jour", "Rejoindre des matchs"] },
@@ -373,8 +384,11 @@ export const AVANTAGES: readonly Avantage[] = [
   { id: "sfl", part: "sfl", titre: "La SFL", visuel: { genre: "composant", composant: "sfl" } },
   { id: "bola-plus", part: "plus", titre: "Bola Plus", visuel: { genre: "composant", composant: "bola-plus" } },
   {
-    // Le jeu (Sabri, 17/11 11:36) : l'accès anticipé. Depuis le 23/11, discret : son logo seul (BOLA et un 27),
-    // les images dans sa fiche, au toucher.
+    // Le jeu (Sabri, 17/11 11:36) : l'accès anticipé. Depuis le 02/12 (Bola : « une sorte de cover, un peu
+    // comme les vrais jeux de foot ») : une jaquette. La scène est une image générée SANS texte (Seedream 5.5 :
+    // trois joueurs en tenue SFL, Azzedine en arbitre ; des joueurs qui ont accepté que leur carte sorte de
+    // l'app), et ses joueurs détourés ; le logo BOLA et le 27 sont posés par le code (JAQUETTE), pour pouvoir
+    // les changer sans régénérer l'image.
     id: "bola-27",
     part: "plus",
     titre: "Bola 27",
@@ -382,6 +396,20 @@ export const AVANTAGES: readonly Avantage[] = [
     visuel: { genre: "composant", composant: "bola-27" },
   },
 ];
+
+/**
+ * La jaquette de Bola 27 (02/12) : le fond (la scène entière), les joueurs détourés (le même cadre, avec
+ * transparence) et trois mises en page du titre à essayer (« derriere » : le 27 géant derrière les joueurs ;
+ * « haut » : BOLA 27 en haut, comme une jaquette ; « bas » : le titre en bandeau en bas). 1200 × 1604.
+ */
+export const JAQUETTE = {
+  fond: "bola27-fond",
+  joueurs: "bola27-joueurs",
+  alt: "Image générée : la jaquette de Bola 27, en 3D, deux joueurs de la SFL, l'un en noir avec le ballon BOLA, l'autre en blanc, et l'arbitre en violet entre eux, devant une colonnade de marbre",
+  rapport: 1604 / 1200,
+  mises: ["derriere", "haut", "bas"] as const,
+} as const;
+export type MiseJaquette = (typeof JAQUETTE.mises)[number];
 
 /** La ligne de tête de la carte SFL, à part des autres (Sabri, 28/11 : « en premier 18 journées, chaque dimanche, Sunday Five League », pour aller au Pépite d'Or). */
 export const SAISON_SFL = { titre: "18 journées", ligne: "Chaque dimanche · Sunday Five League", but: "Jusqu'au Pépite d'Or." } as const;
@@ -393,15 +421,21 @@ export const SAISON_SFL = { titre: "18 journées", ligne: "Chaque dimanche · Su
  */
 export const CARTE_STUDIO: Avantage = { id: "studio", part: "plus", titre: "Ton studio", visuel: { genre: "composant", composant: "studio" } };
 
-/** Les lignes de la carte SFL (27/11), dans l'ordre de Sabri ; chacune ouvre sa fiche quand elle en a une. */
+/**
+ * Les lignes de la carte SFL (27/11), dans l'ordre de Sabri ; chacune ouvre sa fiche quand elle en a une.
+ * La salle de futsal (Bola, 02/12 : « on va avoir une salle de futsal », « accès le week-end, samedi et
+ * dimanche ») ; le 02/12 à 19:38, il retire « Bientôt » et les jours : le nom seul.
+ */
 export const LIGNES_SFL = [
+  // Bola, 02/12 19:38 : « une salle de futsal, c'est cool, mais enlève bientôt, samedi, dimanche ».
+  { id: "futsal", nom: "Une salle de futsal" },
   { id: "maillots", nom: "Tes maillots" },
   { id: "carte", nom: "Ta carte" },
   { id: "matchs-filmes", nom: "Tes matchs filmés" },
-  { id: "cadeaux", nom: "Des cadeaux" },
-  { id: "ceremonies", nom: "Les cérémonies officielles" },
-  { id: "parrainage", nom: "Ramène 5 abonnés" },
-] as const;
+  // Bola, 02/12 : « alléger la page », les cadeaux et les cérémonies en une ligne ; « Ramène 5 abonnés » sort de la carte.
+  // Puis (02/12 19:38) : « tu mets juste cérémonie ».
+  { id: "ceremonies", nom: "Cérémonies" },
+] as const satisfies readonly { id: string; nom: string; sous?: string }[];
 export type LigneSfl = (typeof LIGNES_SFL)[number]["id"];
 
 /**
