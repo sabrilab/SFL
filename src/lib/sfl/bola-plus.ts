@@ -375,8 +375,9 @@ export interface Avantage {
 export const AFFICHE: Visuel = { image: "affiche", alt: "", teinte: "#2a2440", rapport: RAPPORT_VISUEL };
 /**
  * Les joueurs de l'ouverture (Bola, 02/12 19:59 : « des joueurs de la SFL […] très réaliste avec Seedream […]
- * en alpha […] comme s'ils prenaient la pose […] avec le nombre d'or ») : les trois joueurs des « Portés »
- * (kit-trio, consentement hors app donné), régénérés en pied par Seedream 5.5 et détourés. Posés sur le stade
+ * en alpha […] comme s'ils prenaient la pose […] avec le nombre d'or ») : Kais, Nessime (en blanc, au centre) et
+ * Ibrahim (consentement hors app donné), générés par Seedream 5.5 sur un fond presque noir pour que leurs cheveux se
+ * fondent dans la nuit de la carte, puis détourés. Posés sur le stade
  * de l'ouverture, hauts de 1/φ de la carte : leurs têtes sur la ligne d'or (38,2 %), sous le sigle SFL.
  */
 export const JOUEURS_OUVERTURE = {
