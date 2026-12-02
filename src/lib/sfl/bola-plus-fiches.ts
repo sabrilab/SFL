@@ -125,10 +125,12 @@ export const FICHES: Record<string, Fiche> = {
   },
   ceremonies: {
     id: "ceremonies",
-    titre: "Les cérémonies",
-    phrase: "Cinq trophées à chaque fin de saison.",
+    // Bola, 02/12 : les cadeaux et les cérémonies en une fiche (les pépites d'abord, puis les trophées).
+    titre: "Cadeaux et cérémonies",
+    phrase: "De l'or et cinq trophées, à chaque fin de saison.",
     cartes: [
-      { image: "trophees", alt: "Image générée : cinq trophées sur un podium de marbre, dans le stade de piliers", largeur: 1024, hauteur: 688, entiere: true, nom: "Le podium", texte: "Les cinq remis sur scène, en fin de saison." },
+      { image: "pepites", alt: "Image générée : trois pépites d'or de tailles différentes, chacune dans son écrin noir", ...CARRE, nom: "Le podium", detail: "3 g · 2 g · 1 g", texte: "Une pépite d'or pour les trois premiers de la Pépite d'Or.", mention: "1er · 2e · 3e" },
+      { image: "trophees", alt: "Image générée : cinq trophées sur un podium de marbre, dans le stade de piliers", largeur: 1024, hauteur: 688, entiere: true, nom: "Les trophées", texte: "Les cinq remis sur scène, en fin de saison." },
       trophee("trophee-pepite", "Image générée : le trophée de la Pépite d'Or, une pépite d'or sur un socle de marbre noir", "La Pépite d'Or", "Le premier du classement."),
       trophee("trophee-buteur", "Image générée : le trophée du meilleur buteur, un crampon chromé qui frappe le ballon", "Meilleur buteur", "Le plus de buts de la saison."),
       trophee("trophee-passeur", "Image générée : le trophée du meilleur passeur, un arc chromé qui suit le ballon", "Meilleur passeur", "Le plus de passes décisives."),

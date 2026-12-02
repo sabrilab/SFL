@@ -622,9 +622,9 @@ async function banc() {
     assert.deepEqual(liste.find((a) => a.id === "sfl")?.visuel, { genre: "composant", composant: "sfl" }, "« La SFL » : sa liste, pas une image");
     // « Ton studio » (28/11) : une ligne de Bola Plus, plus une carte du carrousel.
     assert.ok(!liste.some((a) => a.id === "studio"), "« Ton studio » n'est plus une carte du carrousel");
-    // Bola 27, discret : son logo dessiné par le code, en dernier.
+    // Bola 27 (02/12) : sa jaquette, qui porte déjà son titre, générée et dite telle, en dernier.
     const jeu = liste.find((a) => a.id === "bola-27");
-    assert.deepEqual(jeu?.visuel, { genre: "composant", composant: "bola-27" }, "« Bola 27 » : son logo, pas une image");
+    assert.ok(jeu?.visuel.genre === "image" && jeu.visuel.image === "bola27-cover" && jeu.visuel.titreDansImage === true && jeu.visuel.alt.startsWith("Image générée : "), "« Bola 27 » : sa jaquette");
     assert.equal(liste[liste.length - 1].id, "bola-27", "« Bola 27 » arrive en dernier");
     for (const a of liste) {
       assert.ok(a.part === "plus" || a.part === "sfl", `« ${a.titre} » : une part connue`);
@@ -643,11 +643,9 @@ async function banc() {
         ["maillots", "Tes maillots"],
         ["carte", "Ta carte"],
         ["matchs-filmes", "Tes matchs filmés"],
-        ["cadeaux", "Des cadeaux"],
-        ["ceremonies", "Les cérémonies officielles"],
-        ["parrainage", "Ramène 5 abonnés"],
+        ["ceremonies", "Cadeaux et cérémonies"],
       ],
-      "la carte SFL : ses sept lignes, dans l'ordre"
+      "la carte SFL : ses cinq lignes, dans l'ordre (02/12 : allégée)"
     );
   lignesJustes(LIGNES_SFL);
   assert.equal(SAISON_SFL.titre, "18 journées", "la saison SFL : 18 journées");
@@ -669,7 +667,7 @@ async function banc() {
   assert.equal(FONCTIONS_BOLA_PLUS[FONCTIONS_BOLA_PLUS.length - 1].id, CARTE_STUDIO.id, "« Ton studio » : la dernière ligne de Bola Plus");
   assert.equal(diapos([...AVANTAGES, { id: "autre", part: "plus", titre: "Un autre", visuel: { genre: "composant", composant: "carte" } }]).length, ordre.length + 1, "un avantage de plus fait une carte de plus, sans rien d'autre");
   assert.equal(ordre.indexOf("sfl"), 1, "la SFL juste après l'ouverture");
-  assert.equal(partDeFiche("cadeaux"), "sfl", "la fiche d'une ligne SFL a les couleurs de la SFL");
+  assert.equal(partDeFiche("ceremonies"), "sfl", "la fiche d'une ligne SFL a les couleurs de la SFL");
   assert.equal(partDeFiche("bola-27"), "plus");
   assert.equal(AFFICHE.alt, "", "l'ouverture : le stade est un décor");
   assert.deepEqual([...LARGEURS], [480, 780, 1170]);
@@ -742,8 +740,10 @@ async function banc() {
     }
     return total;
   };
-  const IMAGES = [AFFICHE.image, ...Object.values(VISUELS_SFL).map((v) => v.image)];
-  assert.equal(new Set(IMAGES).size, 5, "cinq visuels distincts");
+  // Les images des cartes (02/12 : la jaquette de Bola 27).
+  const imagesCartes = AVANTAGES.flatMap((a) => (a.visuel.genre === "image" ? [a.visuel] : []));
+  const IMAGES = [AFFICHE.image, ...Object.values(VISUELS_SFL).map((v) => v.image), ...imagesCartes.map((v) => v.image)];
+  assert.equal(new Set(IMAGES).size, 6, "six visuels distincts");
   const total = visuelsLa(IMAGES);
   assert.ok(total <= 2_000_000, `les visuels pèsent ${total} octets, au plus 2 Mo`);
   // La taille d'un WebP, lue dans son en-tête (VP8X, VP8 ou VP8L).
@@ -758,7 +758,7 @@ async function banc() {
     throw new Error(`WebP inconnu : ${bloc}`);
   };
   // Le rapport de chaque visuel : celui qu'il déclare.
-  for (const v of Object.values(VISUELS_SFL)) {
+  for (const v of [...Object.values(VISUELS_SFL), ...imagesCartes]) {
     const { largeur, hauteur } = tailleWebp(readFileSync(join(PUBLIC, fichierVisuel(v.image, 780))));
     assert.ok(Math.abs(hauteur - largeur * v.rapport) <= 2, `${v.image} : ${largeur} × ${hauteur}, rapport ${v.rapport}`);
   }
@@ -770,7 +770,7 @@ async function banc() {
   assert.deepEqual(
     dossier,
     [...IMAGES.flatMap((i) => LARGEURS.map((l) => `${i}-${l}.webp`)), ...(dossierPublic.includes(DEPOSE) ? [DEPOSE] : []), STUDIO].sort(),
-    "public/bola-plus : les quinze visuels (et le fichier local des maillots portés), le dossier des vignettes de Bola Studio, rien d'autre"
+    "public/bola-plus : les dix-huit visuels (et le fichier local des maillots portés), le dossier des vignettes de Bola Studio, rien d'autre"
   );
   assert.ok(dossier.every((f) => (f === STUDIO ? statSync(join(PUBLIC, "bola-plus", f)).isDirectory() : statSync(join(PUBLIC, "bola-plus", f)).isFile())));
 
@@ -915,10 +915,11 @@ async function banc() {
   // Une promesse chiffrée dans la ligne du dessous, que le titre exact ne garde pas : seul le garde « ni chiffre » la refuse.
   refuse("une promesse chiffrée sous le titre", () => avantagesJustes(AVANTAGES.map((a) => (a.id === "sfl" ? { ...a, sous: "3 cadeaux par saison" } : a))));
   refuse("une description ajoutée", () => avantagesJustes(AVANTAGES.map((a) => ({ ...a, description: "Chaque saison." }) as Avantage)));
-  refuse("une ligne SFL retirée", () => lignesJustes(LIGNES_SFL.filter((l) => l.id !== "cadeaux")));
+  refuse("une ligne SFL retirée", () => lignesJustes(LIGNES_SFL.filter((l) => l.id !== "ceremonies")));
+  refuse("« Ramène 5 abonnés » remis dans la carte SFL", () => lignesJustes([...LIGNES_SFL, { id: "parrainage", nom: "Ramène 5 abonnés" }]));
   refuse("les lignes SFL dans le désordre", () => lignesJustes([LIGNES_SFL[1], LIGNES_SFL[0], ...LIGNES_SFL.slice(2)]));
   refuse("un visuel généré qui ne le dit pas", () => visuelsSflJustes({ ...VISUELS_SFL, cadeaux: { ...VISUELS_SFL.cadeaux, alt: "Des crampons verts" } }));
-  refuse("la ligne « Ton studio » qui n'ouvre rien", () => ecranJuste(mute("ligne studio", ecran, '                  ouvrir("studio");', '                  ouvrir("bola-plus");'), style));
+  refuse("la ligne « Ton studio » qui n'ouvre rien", () => ecranJuste(mute("ligne studio", ecran, '            ouvrir("studio");', '            ouvrir("bola-plus");'), style));
   refuse("une ligne SFL qui fait aussi tourner la carte", () => ecranJuste(mute("ligne", ecran, "                    e.stopPropagation();\n                    ouvrir(l.id);", "                    ouvrir(l.id);"), style));
   refuse("une image retirée", () => visuelsLa([...IMAGES, "absente"]));
   // La palette.

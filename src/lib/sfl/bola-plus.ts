@@ -333,6 +333,8 @@ export interface Visuel {
   teindre?: boolean;
   /** Un voile bas plus court : le bas de l'image (le podium des cérémonies) reste lisible sous le titre. */
   voileCourt?: boolean;
+  /** Le titre est déjà dans l'image (la cover de Bola 27) : la carte n'en écrit pas un second. */
+  titreDansImage?: boolean;
 }
 
 /** La part d'un avantage : Bola Plus (l'app) ou la SFL (la ligue). */
@@ -346,7 +348,7 @@ export const NOM_PART: Record<Part, string> = { plus: "Bola Plus", sfl: "SFL" };
  * templates et ses ballons dans lib/sfl/studio.ts) et, dessous, les matchs
  * filmés (27/11). Le carrousel, ses segments et sa palette suivent seuls.
  */
-export type ComposantAvantage = "carte" | "sfl" | "bola-plus" | "studio" | "bola-27";
+export type ComposantAvantage = "carte" | "sfl" | "bola-plus" | "studio";
 
 /** Le visuel d'un avantage : une image de public/bola-plus/, ou un composant de l'app. */
 export type VisuelAvantage = ({ genre: "image" } & Visuel) | { genre: "composant"; composant: ComposantAvantage };
@@ -373,13 +375,22 @@ export const AVANTAGES: readonly Avantage[] = [
   { id: "sfl", part: "sfl", titre: "La SFL", visuel: { genre: "composant", composant: "sfl" } },
   { id: "bola-plus", part: "plus", titre: "Bola Plus", visuel: { genre: "composant", composant: "bola-plus" } },
   {
-    // Le jeu (Sabri, 17/11 11:36) : l'accès anticipé. Depuis le 23/11, discret : son logo seul (BOLA et un 27),
-    // les images dans sa fiche, au toucher.
+    // Le jeu (Sabri, 17/11 11:36) : l'accès anticipé. Depuis le 02/12 (Bola : « une sorte de cover, un peu
+    // comme les vrais jeux de foot »), une jaquette : Ilyes et Azzedine en arbitre (deux joueurs qui ont
+    // accepté que leur carte sorte de l'app), générée (Seedream 5.5) ; les images du jeu dans sa fiche.
     id: "bola-27",
     part: "plus",
     titre: "Bola 27",
     sous: "Accès anticipé au jeu.",
-    visuel: { genre: "composant", composant: "bola-27" },
+    visuel: {
+      genre: "image",
+      image: "bola27-cover",
+      alt: "Image générée : la jaquette de Bola 27, Ilyes ballon au pied et Azzedine en arbitre, carton jaune levé, dans un stade la nuit",
+      teinte: "#0a0f18",
+      // La jaquette entière (3:4, 1200 × 1604), posée en haut de la carte : son titre n'est jamais rogné.
+      rapport: 1604 / 1200,
+      titreDansImage: true,
+    },
   },
 ];
 
@@ -403,9 +414,8 @@ export const LIGNES_SFL = [
   { id: "maillots", nom: "Tes maillots" },
   { id: "carte", nom: "Ta carte" },
   { id: "matchs-filmes", nom: "Tes matchs filmés" },
-  { id: "cadeaux", nom: "Des cadeaux" },
-  { id: "ceremonies", nom: "Les cérémonies officielles" },
-  { id: "parrainage", nom: "Ramène 5 abonnés" },
+  // Bola, 02/12 : « alléger la page », les cadeaux et les cérémonies en une ligne ; « Ramène 5 abonnés » sort de la carte.
+  { id: "ceremonies", nom: "Cadeaux et cérémonies" },
 ] as const satisfies readonly { id: string; nom: string; sous?: string }[];
 export type LigneSfl = (typeof LIGNES_SFL)[number]["id"];
 
