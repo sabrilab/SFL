@@ -83,6 +83,7 @@ import {
   LIGNES_SFL,
   CARTE_STUDIO,
   SAISON_SFL,
+  JAQUETTE,
   VISUELS_SFL,
   PRIX_FORMULE,
   REMISE,
@@ -624,7 +625,8 @@ async function banc() {
     assert.ok(!liste.some((a) => a.id === "studio"), "« Ton studio » n'est plus une carte du carrousel");
     // Bola 27 (02/12) : sa jaquette, qui porte déjà son titre, générée et dite telle, en dernier.
     const jeu = liste.find((a) => a.id === "bola-27");
-    assert.ok(jeu?.visuel.genre === "image" && jeu.visuel.image === "bola27-cover" && jeu.visuel.titreDansImage === true && jeu.visuel.alt.startsWith("Image générée : "), "« Bola 27 » : sa jaquette");
+    assert.deepEqual(jeu?.visuel, { genre: "composant", composant: "bola-27" }, "« Bola 27 » : sa jaquette, en couches, dessinée par le code");
+    assert.ok(JAQUETTE.alt.startsWith("Image générée : ") && JAQUETTE.mises.length === 3, "la jaquette : dite générée, trois mises en page");
     assert.equal(liste[liste.length - 1].id, "bola-27", "« Bola 27 » arrive en dernier");
     for (const a of liste) {
       assert.ok(a.part === "plus" || a.part === "sfl", `« ${a.titre} » : une part connue`);
@@ -741,9 +743,9 @@ async function banc() {
     return total;
   };
   // Les images des cartes (02/12 : la jaquette de Bola 27).
-  const imagesCartes = AVANTAGES.flatMap((a) => (a.visuel.genre === "image" ? [a.visuel] : []));
+  const imagesCartes = [JAQUETTE.fond, JAQUETTE.joueurs].map((image) => ({ image, rapport: JAQUETTE.rapport }));
   const IMAGES = [AFFICHE.image, ...Object.values(VISUELS_SFL).map((v) => v.image), ...imagesCartes.map((v) => v.image)];
-  assert.equal(new Set(IMAGES).size, 6, "six visuels distincts");
+  assert.equal(new Set(IMAGES).size, 7, "sept visuels distincts");
   const total = visuelsLa(IMAGES);
   assert.ok(total <= 2_000_000, `les visuels pèsent ${total} octets, au plus 2 Mo`);
   // La taille d'un WebP, lue dans son en-tête (VP8X, VP8 ou VP8L).
@@ -770,7 +772,7 @@ async function banc() {
   assert.deepEqual(
     dossier,
     [...IMAGES.flatMap((i) => LARGEURS.map((l) => `${i}-${l}.webp`)), ...(dossierPublic.includes(DEPOSE) ? [DEPOSE] : []), STUDIO].sort(),
-    "public/bola-plus : les dix-huit visuels (et le fichier local des maillots portés), le dossier des vignettes de Bola Studio, rien d'autre"
+    "public/bola-plus : les vingt et un visuels (et le fichier local des maillots portés), le dossier des vignettes de Bola Studio, rien d'autre"
   );
   assert.ok(dossier.every((f) => (f === STUDIO ? statSync(join(PUBLIC, "bola-plus", f)).isDirectory() : statSync(join(PUBLIC, "bola-plus", f)).isFile())));
 
@@ -816,7 +818,7 @@ async function banc() {
     assert.ok(/diapos\(\)/.test(page), "le carrousel lit la liste des cartes de la source");
     assert.ok(/const COMPOSANTS: Record<ComposantAvantage, \(\) => ReactNode> = \{/.test(tsx), "les visuels dessinés passent par COMPOSANTS");
     // Bola Studio : son éventail dans COMPOSANTS, ses ballons du mois sous le titre (PIEDS), lus dans studio-bola.tsx.
-    assert.ok(/\n  studio: VisuelStudio,\n\};/.test(tsx) && /const PIEDS: Partial<Record<ComposantAvantage, \(\) => ReactNode>> = \{ studio: MentionStudio \};/.test(tsx), "« Ton studio » : l'éventail et ses ballons du mois, sans les matchs filmés (28/11)");
+    assert.ok(/\n  studio: VisuelStudio,\n  "bola-27": VisuelBola27,\n\};/.test(tsx) && /const PIEDS: Partial<Record<ComposantAvantage, \(\) => ReactNode>> = \{ studio: MentionStudio \};/.test(tsx), "« Ton studio » : l'éventail et ses ballons du mois, sans les matchs filmés (28/11)");
     const lignesPlus = bloc("VisuelBolaPlus");
     assert.ok(/e\.stopPropagation\(\);\s*ouvrir\("studio"\);/.test(lignesPlus), "la ligne « Ton studio » de Bola Plus ouvre sa carte");
     const feuille = bloc("FeuilleStudio");

@@ -418,17 +418,110 @@
   mix-blend-mode: color;
   background: linear-gradient(to bottom, color-mix(in srgb, var(--bp-sfl-vif) 26%, transparent), color-mix(in srgb, var(--bp-sfl-vif) 42%, transparent));
 }
-/* La jaquette de Bola 27 (02/12) : entière, en haut, sous l'étiquette ; elle se fond dans la nuit en bas. */
-.bp-photo-carte[data-titre-image] .bp-photo {
-  inset: 58px 0 auto;
+/* La jaquette de Bola 27 (02/12) : la scène en couches, entière en largeur, ancrée en bas de la carte ;
+   au-dessus, la nuit de la scène continue dans la teinte de la carte. */
+.bp-jaquette {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  border-radius: inherit;
+  container-type: inline-size;
+}
+.bp-jaquette__couche {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  width: 100%;
   height: auto;
   aspect-ratio: 1200 / 1604;
-  -webkit-mask-image: linear-gradient(to bottom, black 78%, transparent);
-  mask-image: linear-gradient(to bottom, black 78%, transparent);
+  user-select: none;
+  -webkit-user-drag: none;
 }
-.bp-photo-carte[data-titre-image]::after {
-  background: linear-gradient(to top, var(--teinte) 0%, transparent 22%);
+.bp-jaquette__joueurs {
+  z-index: 1;
 }
+.bp-jaquette__titre {
+  position: absolute;
+  z-index: 0;
+  left: 0;
+  right: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  line-height: 0;
+  color: #fff;
+  pointer-events: none;
+}
+.bp-jaquette__logo {
+  width: 46cqw;
+  height: auto;
+  filter: drop-shadow(0 4px 18px rgb(0 0 0 / 0.5));
+}
+.bp-jaquette__annee {
+  font-style: italic;
+  letter-spacing: -0.02em;
+  line-height: 0.82;
+}
+/* « derriere » : BOLA en haut, et un 27 géant, en creux lumineux, que les joueurs détourés recouvrent. */
+.bp-jaquette[data-mise="derriere"] .bp-jaquette__titre {
+  top: 13%;
+  gap: 1cqw;
+}
+.bp-jaquette[data-mise="derriere"] .bp-jaquette__annee {
+  font-size: 92cqw;
+  background: linear-gradient(to bottom, #fff 30%, rgb(255 255 255 / 0.35));
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  filter: drop-shadow(0 0 30px rgb(255 255 255 / 0.25));
+}
+/* « haut » : le titre d'une jaquette, BOLA et le 27 côte à côte, au-dessus de la scène. */
+.bp-jaquette[data-mise="haut"] .bp-jaquette__titre {
+  top: 15%;
+  z-index: 2;
+  flex-direction: row;
+  align-items: flex-end;
+  justify-content: center;
+  gap: 3cqw;
+}
+.bp-jaquette[data-mise="haut"] .bp-jaquette__logo {
+  width: 52cqw;
+}
+.bp-jaquette[data-mise="haut"] .bp-jaquette__annee {
+  font-size: 30cqw;
+  line-height: 0.74;
+  text-shadow: 0 4px 24px rgb(0 0 0 / 0.5);
+}
+/* « bas » : un bandeau en bas, la scène libre au-dessus. */
+.bp-jaquette[data-mise="bas"] .bp-jaquette__titre {
+  bottom: 21%;
+  z-index: 2;
+  flex-direction: row;
+  align-items: flex-end;
+  justify-content: center;
+  gap: 3cqw;
+}
+.bp-jaquette[data-mise="bas"] .bp-jaquette__logo {
+  width: 44cqw;
+}
+.bp-jaquette[data-mise="bas"] .bp-jaquette__annee {
+  font-size: 26cqw;
+  line-height: 0.74;
+  color: var(--bp-prix);
+}
+.bp-jaquette[data-mise="bas"]::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 0;
+  z-index: 1;
+  height: 48%;
+  background: linear-gradient(to top, var(--teinte) 30%, transparent);
+}
+.bp-photo-carte--jaquette::after {
+  background: linear-gradient(to top, var(--teinte) 0%, transparent 16%);
+}
+
 .bp-photo-carte__part {
   position: absolute;
   z-index: 2;

@@ -84,6 +84,8 @@ import {
   NOM_PART,
   PALETTE,
   CARTE_STUDIO,
+  JAQUETTE,
+  type MiseJaquette,
   PRIX_FORMULE,
   VARIABLES_PLUS,
   diapos,
@@ -583,12 +585,66 @@ function LogoBola({ className }: { className?: string }) {
   return <img src="/bola/logo-blanc.svg" alt="Bola" width={1000} height={237} draggable={false} className={className} />;
 }
 
+/** La mise en page de la jaquette, essayée dans l'aperçu par ?jaquette=derriere|haut|bas (02/12). */
+function useMiseJaquette(): MiseJaquette {
+  const [mise, setMise] = useState<MiseJaquette>("derriere");
+  useEffect(() => {
+    const demandee = new URLSearchParams(window.location.search).get("jaquette");
+    const trouvee = JAQUETTE.mises.find((m) => m === demandee);
+    if (trouvee) setMise(trouvee);
+  }, []);
+  return mise;
+}
+
+/** Le titre de la jaquette : le logo BOLA officiel et un 27 en Anton, posés par le code (jamais dans l'image). */
+function TitreJaquette() {
+  return (
+    <span className="bp-jaquette__titre" aria-hidden>
+      <LogoBola className="bp-jaquette__logo" />
+      <span className="bp-jaquette__annee" style={{ fontFamily: ANTON }}>
+        27
+      </span>
+    </span>
+  );
+}
+
+/**
+ * « Bola 27 » (02/12) : la jaquette. Trois couches : la scène, le titre, puis les joueurs détourés, au même
+ * cadre, par-dessus : en « derriere », le 27 géant passe derrière eux.
+ */
+function VisuelBola27() {
+  const mise = useMiseJaquette();
+  const image = (nom: string, alt: string, className: string) => (
+    // eslint-disable-next-line @next/next/no-img-element -- déjà à ses trois tailles (public/bola-plus)
+    <img
+      src={fichierVisuel(nom, LARGEUR)}
+      srcSet={sourcesVisuel(nom)}
+      sizes={TAILLES}
+      width={LARGEUR}
+      height={Math.round(LARGEUR * JAQUETTE.rapport)}
+      alt={alt}
+      loading="lazy"
+      decoding="async"
+      draggable={false}
+      className={className}
+    />
+  );
+  return (
+    <div className="bp-jaquette" data-mise={mise}>
+      {image(JAQUETTE.fond, JAQUETTE.alt, "bp-jaquette__couche")}
+      <TitreJaquette />
+      {mise === "derriere" && image(JAQUETTE.joueurs, "", "bp-jaquette__couche bp-jaquette__joueurs")}
+    </div>
+  );
+}
+
 /** Les visuels dessinés par le code. */
 const COMPOSANTS: Record<ComposantAvantage, () => ReactNode> = {
   carte: VisuelCarte,
   sfl: VisuelSfl,
   "bola-plus": VisuelBolaPlus,
   studio: VisuelStudio,
+  "bola-27": VisuelBola27,
 };
 
 /** Ce qu'un visuel dessiné ajoute sous son titre : les ballons du mois de « Ton studio ». */
@@ -616,6 +672,18 @@ function DiapoComposant({ avantage, composant }: { avantage: Avantage; composant
   const Dessin = COMPOSANTS[composant];
   const Pied = PIEDS[composant];
   const titreEnHaut = composant === "bola-plus" || composant === "sfl";
+  // Bola 27 : la jaquette porte son titre ; la carte garde son nom pour les lecteurs d'écran, et sa ligne.
+  if (composant === "bola-27")
+    return (
+      <div className="bp-photo-carte bp-photo-carte--jaquette dark" style={{ ["--teinte" as string]: "var(--bp-nuit)" }}>
+        <Dessin />
+        <EtiquettePart part={avantage.part} className="bp-photo-carte__part" />
+        <div className="bp-photo-carte__bas">
+          <Titre className="sr-only">{avantage.titre}</Titre>
+          {avantage.sous && <p className="bp-photo-carte__sous">{avantage.sous}</p>}
+        </div>
+      </div>
+    );
   return (
     <div className={cn("bp-texte", `bp-texte--${avantage.part}`, `bp-texte--${composant}`)}>
       <EtiquettePart part={avantage.part} className="self-start" />
@@ -646,7 +714,6 @@ function DiapoPhoto({ avantage, visuel }: { avantage: Avantage; visuel: Visuel }
       className={cn("bp-photo-carte dark", `bp-photo-carte--${avantage.part}`)}
       data-teindre={visuel.teindre ? "" : undefined}
       data-voile-court={visuel.voileCourt ? "" : undefined}
-      data-titre-image={visuel.titreDansImage ? "" : undefined}
       style={{ ["--teinte" as string]: visuel.teinte }}
     >
       {/* eslint-disable-next-line @next/next/no-img-element -- déjà à ses trois tailles (public/bola-plus) */}
@@ -664,8 +731,7 @@ function DiapoPhoto({ avantage, visuel }: { avantage: Avantage; visuel: Visuel }
       />
       <EtiquettePart part={avantage.part} className="bp-photo-carte__part" />
       <div className="bp-photo-carte__bas">
-        {/* La cover de Bola 27 porte déjà son titre : la carte garde son nom pour les lecteurs d'écran. */}
-        <Titre className={cn("bp-photo-carte__titre", visuel.titreDansImage && "sr-only")}>{avantage.titre}</Titre>
+        <Titre className="bp-photo-carte__titre">{avantage.titre}</Titre>
         {avantage.sous && <p className="bp-photo-carte__sous">{avantage.sous}</p>}
       </div>
     </div>
