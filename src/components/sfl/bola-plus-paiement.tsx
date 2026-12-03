@@ -15,8 +15,8 @@ import { metadataIci } from "@/lib/sfl/bola-plus-parcours-store";
 /** Le paiement Stripe est ouvert (NEXT_PUBLIC_BOLA_PLUS_PAIEMENT=1, posé dans Vercel quand les clés y sont). */
 export const PAIEMENT_ACTIF = process.env.NEXT_PUBLIC_BOLA_PLUS_PAIEMENT === "1";
 
-/** « Rejoindre la SFL » : la page de paiement Stripe (/api/bola-plus/paiement), puis retour sur la page. */
-export function BoutonSAbonner({ formule }: { formule: Formule }) {
+/** « Rejoindre la SFL » : la page de paiement Stripe (/api/bola-plus/paiement), puis retour sur la page ; le libellé donné (LIBELLE_REJOINDRE de bola-plus.ts : le gain de l'annuel, 03/12). */
+export function BoutonSAbonner({ formule, libelle = "Rejoindre la SFL" }: { formule: Formule; libelle?: string }) {
   const [enCours, setEnCours] = useState(false);
   async function payer() {
     if (enCours) return;
@@ -40,7 +40,7 @@ export function BoutonSAbonner({ formule }: { formule: Formule }) {
   }
   return (
     <button type="button" onClick={payer} aria-disabled={enCours || undefined} className="bouton-principal h-[52px] w-full text-lecture font-bold aria-disabled:opacity-40">
-      Rejoindre la SFL
+      {libelle}
     </button>
   );
 }

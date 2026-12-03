@@ -107,11 +107,11 @@ import {
   type Visuel,
   type LigneInteret,
 } from "../src/lib/sfl/bola-plus";
-import { voitBolaPlus } from "../src/lib/sfl/bola-plus";
+import { voitBolaPlus, COLLECTOR_TOTAL, STATUTS_COLLECTOR, collectorRestants, flocage, libelleCollector, libelleCollectorCourt, libelleFlocage } from "../src/lib/sfl/bola-plus";
 import { createHmac } from "node:crypto";
 import { signatureValide } from "../src/lib/server/stripe.server";
 import { FIN_PREMIERS_JOUEURS, casesDe, resteAvant, resteCourt } from "../src/lib/sfl/compte-a-rebours";
-import { abonnementRequis } from "../src/lib/sfl/sfl-payant";
+import { abonnementRequis, apresJourneeGratuite } from "../src/lib/sfl/sfl-payant";
 
 // 1 · L'offre.
 const NBSP = "\u00a0";
@@ -258,12 +258,12 @@ async function banc() {
     assert.ok(!signatureValide(corps, `t=${t},v1=${sig}`, secret, maintenant + 600_000), "une vieille non");
     assert.ok(!signatureValide(corps, null, secret, maintenant), "sans en-tête non");
   }
-  // 0 ter · La ligue payante (Sabri 16/11) : dimanche 22/11 se joue gratuit,
-  // la journée suivante demande Bola Plus. Jamais un admin (sauf aperçu),
+  // 0 ter · La ligue payante (Sabri 16/11 ; repoussée le 03/12) : le dimanche 13/12 (J10) se joue gratuit,
+  // la journée suivante (J11, 20/12) demande l'adhésion. Jamais un admin (sauf aperçu),
   // jamais sans paiement ouvert, jamais sur un Stripe muet (abonne null).
   {
-    const dimancheSoir = Date.parse("2026-11-22T21:00:00+01:00");
-    const lundiApres = Date.parse("2026-11-23T08:00:00+01:00");
+    const dimancheSoir = Date.parse("2026-12-13T21:00:00+01:00");
+    const lundiApres = Date.parse("2026-12-14T08:00:00+01:00");
     const base = { nom: "Sabri", maintenant: lundiApres, paiementActif: true, abonne: false as boolean | null };
     assert.ok(!abonnementRequis(base), "un admin n'est jamais bloqué");
     assert.ok(abonnementRequis({ ...base, apercu: true }), "l'aperçu admin montre le verrou");
@@ -272,19 +272,28 @@ async function banc() {
     assert.ok(!abonnementRequis({ ...base, apercu: true, abonne: true }), "un abonné joue");
     assert.ok(!abonnementRequis({ ...base, apercu: true, abonne: null }), "Stripe muet : on joue");
     assert.ok(!abonnementRequis({ ...base, maintenant: dimancheSoir, paiementActif: true }) , "dimanche soir : encore gratuit");
+    assert.ok(!apresJourneeGratuite(Date.parse("2026-12-06T21:00:00+01:00")), "la J9 du 6/12 : gratuite, le paywall seulement montré");
   }
-  // 0 bis · Le compte à rebours (16/11) : dimanche 22/11 23:59:59 à Paris, soit 22:59:59 UTC.
-  assert.equal(new Date(FIN_PREMIERS_JOUEURS).toISOString(), "2026-11-22T22:59:59.000Z");
-  const lundi = Date.parse("2026-11-16T17:30:00+01:00");
+  // 0 bis · Le compte à rebours (03/12) : dimanche 13/12 23:59:59 à Paris, soit 22:59:59 UTC.
+  assert.equal(new Date(FIN_PREMIERS_JOUEURS).toISOString(), "2026-12-13T22:59:59.000Z");
+  const lundi = Date.parse("2026-12-07T17:30:00+01:00");
   const r = resteAvant(FIN_PREMIERS_JOUEURS, lundi);
   assert.deepEqual([r.jours, r.heures, r.minutes, r.secondes, r.fini, r.dernierJour], [6, 6, 29, 59, false, false]);
   assert.equal(resteCourt(r), "6 j 06 h");
   assert.deepEqual(casesDe(r).map((c) => c.valeur), ["06", "06", "29", "59"]);
-  const dimanche = resteAvant(FIN_PREMIERS_JOUEURS, Date.parse("2026-11-22T21:00:00+01:00"));
+  const dimanche = resteAvant(FIN_PREMIERS_JOUEURS, Date.parse("2026-12-13T21:00:00+01:00"));
   assert.ok(dimanche.dernierJour && resteCourt(dimanche) === "02 h 59 min");
   assert.equal(resteCourt(resteAvant(FIN_PREMIERS_JOUEURS, FIN_PREMIERS_JOUEURS - 65_500)), "01 min 05 s", "arrondi vers le bas");
   const apres = resteAvant(FIN_PREMIERS_JOUEURS, FIN_PREMIERS_JOUEURS + 1);
   assert.ok(apres.fini && !apres.dernierJour && apres.jours === 0 && apres.secondes === 0, "après la fin : terminé, jamais négatif");
+  // 0 quater · Les maillots collector (03/12) : 100, jamais sous 0 ni au-dessus ; le flocage du nom.
+  assert.equal(COLLECTOR_TOTAL, 100);
+  assert.deepEqual([0, 37, 99, 100, 140, -3, 2.7].map(collectorRestants), [100, 63, 1, 0, 0, 100, 98]);
+  assert.equal(libelleCollector(63), "63\u00a0sur\u00a0100");
+  assert.deepEqual([libelleCollectorCourt(63), libelleCollectorCourt(1)], ["63\u00a0maillots", "1\u00a0maillot"]);
+  assert.deepEqual(STATUTS_COLLECTOR, ["active", "past_due", "canceled"], "un maillot par annuel payé, même résilié depuis");
+  assert.deepEqual(["Sabri", "Gaïl", "Jean-Éric", "  Zakary  ", "Abdelkader Benali", "123", "", null].map(flocage), ["SABRI", "GAIL", "JEAN-ERIC", "ZAKARY", "ABDELKADER B", null, null, null]);
+  assert.equal(libelleFlocage("SABRI"), "Floqué SABRI");
   // 0 · Qui voit Bola Plus en ligne (16/11) : Ilyes et Sabri, personne d'autre.
   assert.ok(voitBolaPlus("Ilyes") && voitBolaPlus("Sabri"), "les deux admins voient Bola Plus");
   for (const nom of ["Léo", "sabri", "Sidali", "", null, undefined]) assert.equal(voitBolaPlus(nom), false, `${String(nom)} ne voit pas Bola Plus`);
@@ -856,6 +865,15 @@ async function banc() {
     assert.ok(/<BolaCard name=\{CARTE_TOI\.name\} /.test(carte) && CARTE_TOI.name === "Toi" && !/photo=/.test(carte), "sans joueur à soi : la carte « Toi », sans photo");
     assert.ok(/alt=\{visuel\.alt\}/.test(photo) && /alt=\{AFFICHE\.alt\}/.test(ouverture), "chaque visuel a son texte de remplacement");
     assert.ok(/srcSet=\{sourcesVisuel\(/.test(photo) && /sizes=\{TAILLES\}/.test(photo) && /loading="lazy"/.test(photo), "les visuels : trois tailles, chargés quand on y arrive");
+    // La priorité 1 de la stratégie (03/12) : le prix roule sur l'ouverture et dans l'offre ; le maillot
+    // collector floqué au nom du compte ; le compteur des 100 seulement quand le vrai nombre est connu ;
+    // le statut Fondateur sur l'annuel seulement ; le gain de l'annuel écrit dans le bouton de paiement.
+    const cadeau = bloc("CadeauAnnuel");
+    assert.ok(/<PrixRoulant texte=\{p\.mois\} /.test(ouverture) && /<PrixRoulant texte=\{PRIX_FORMULE\[affichee\]\.mois\} /.test(offre), "le prix roule, sur l'ouverture et dans l'offre");
+    assert.ok(/flocage\(session\?\.name\)/.test(cadeau) && /\{restants !== null && \(/.test(cadeau) && /useCollector\(\)/.test(cadeau), "le maillot à ton nom, et le compteur seulement s'il est connu");
+    assert.ok(/f === "annuel" && fondateur && <span className="bp-formule__fondateur">\{STATUT_FONDATEUR\}<\/span>/.test(offre), "le statut Fondateur : sur l'annuel seulement");
+    assert.ok(/libelle=\{LIBELLE_REJOINDRE\[/.test(offre) && /libelle=\{LIBELLE_REJOINDRE\[formule\]\}/.test(tsx), "le gain de l'annuel dans le bouton de paiement");
+    assert.ok(/<VisuelCarte min=\{0\.25\} max=\{0\.6\} className="bp-ouverture__carte" \/>/.test(ouverture), "ta carte en tête de l'ouverture");
     // Les mots de l'écran : une liste fermée. Ni sous-titre, ni texte d'aide.
     const mots = [...new Set([...sansCommentaire.replace(/&apos;/g, "'").matchAll(/>\s*([^<>{}\n;()=]*[A-Za-zÀ-ÿ][^<>{}\n;()=]*?)\s*</g)].map((m) => m[1].trim()))].sort();
     assert.deepEqual(mots, ["/ mois", "Annuler", "Bola Plus", "C'est noté", "Je suis intéressé", "Offert", "Prix premiers joueurs"], "les mots de l'écran : une liste fermée");
@@ -931,7 +949,7 @@ async function banc() {
   refuse("la braise", () => paletteJuste({ ...PALETTE, prix: "#FF8A4C" }));
   refuse("un vert illisible sur blanc", () => paletteJuste({ ...PALETTE, sfl: { ...PALETTE.sfl, encre: "#34D399" } }));
   // L'écran.
-  refuse("un prix en dur", () => ecranJuste(mute("prix", ecran, "{p.mois}&nbsp;€\n          </span>\n          <span className=\"bp-ouverture__par\">", "13,90&nbsp;€\n          </span>\n          <span className=\"bp-ouverture__par\">"), style));
+  refuse("un prix en dur", () => ecranJuste(mute("prix", ecran, "<PrixRoulant texte={p.mois} ", "<PrixRoulant texte=\"13,90\" "), style));
   refuse("une teinte dans l'écran", () => ecranJuste(mute("teinte", ecran, '"--bp-prix": PALETTE.prix,', '"--bp-prix": "#D9FF3F",'), style));
   refuse("une couleur dans la feuille", () => ecranJuste(ecran, mute("couleur", style, "background: var(--bp-prix);\n  color: var(--bp-nuit);", "background: #d9ff3f;\n  color: var(--bp-nuit);")));
   refuse("une couleur nommée", () => ecranJuste(ecran, mute("nommée", style, "color: var(--bp-prix);\n}", "color: lime;\n}")));

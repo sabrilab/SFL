@@ -8,8 +8,12 @@
 //
 // Pur : ni React ni horloge (tools/bola-plus-check.ts).
 
-/** La fin du prix premiers joueurs : dimanche 22/11/2026, 23:59:59 à Paris. */
-export const FIN_PREMIERS_JOUEURS = Date.parse("2026-11-22T23:59:59+01:00");
+/**
+ * La fin du prix premiers joueurs : dimanche 13/12/2026, 23:59:59 à Paris. Repoussée le 03/12 (Bola, « ok »
+ * sur la stratégie : le paywall montré le dimanche 6/12 encore gratuit, la J10 du 13/12 dernier dimanche
+ * gratuit, l'adhésion demandée pour « Je viens » à partir de la J11 du 20/12). Avant : le 22/11.
+ */
+export const FIN_PREMIERS_JOUEURS = Date.parse("2026-12-13T23:59:59+01:00");
 
 export interface Reste {
   jours: number;

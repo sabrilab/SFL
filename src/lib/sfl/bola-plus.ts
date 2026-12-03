@@ -246,6 +246,15 @@ export const PRIX_FORMULE: Record<Formule, { euros: string; par: string; mois: s
   },
 };
 
+/**
+ * Le bouton de paiement (stratégie du 03/12, « le gain s'écrit dans le bouton ») : sur l'annuel, ce qu'il
+ * fait économiser, en positif (jamais un prix barré) ; sur le mensuel, le nom seul.
+ */
+export const LIBELLE_REJOINDRE: Record<Formule, string> = {
+  mensuel: "Rejoindre la SFL",
+  annuel: `Rejoindre la SFL · ${prix(ECONOMIE_GRILLE.annuel)}\u00a0€ économisés`,
+};
+
 /** Le prix de Bola Plus seul : « 9,90 » (plus affiché depuis le 23/11 : la carte dit « Offert »). */
 export const BOLA_PLUS_SEUL = prix(BOLA_PLUS_SEUL_CENTIMES);
 
@@ -272,6 +281,46 @@ export const FONCTIONS_BOLA_PLUS = [
  * par un joueur (image générée par Seedream 5.5 à partir du vrai maillot, personne réelle : aucune).
  */
 export const CADEAU_ANNUEL = { titre: "Maillot collector offert", image: "maillot-collector", largeurs: [480, 780], rapport: 474 / 480, porte: "maillot-porte", altPorte: "Image générée : un joueur porte le maillot collector, la nuit, sur un terrain de five", rapportPorte: 641 / 480 } as const;
+
+/**
+ * Les maillots collector (Bola, 02/12 : « limité à 100 ») : le compteur de « Ton prix » et de la tuile
+ * (stratégie de conversion validée le 03/12 : « le vrai compteur, jamais un chiffre inventé »). Un maillot
+ * part avec chaque annuel qui a été payé, même résilié depuis : actif, en retard de paiement ou annulé.
+ * Un abonnement jamais payé (incomplete, incomplete_expired) n'en prend aucun.
+ */
+export const COLLECTOR_TOTAL = 100;
+export const STATUTS_COLLECTOR = ["active", "past_due", "canceled"] as const;
+/** Les maillots qui restent : jamais sous 0, jamais au-dessus de 100. */
+export const collectorRestants = (annuelsPayes: number) => Math.max(0, Math.min(COLLECTOR_TOTAL, COLLECTOR_TOTAL - Math.max(0, Math.floor(annuelsPayes))));
+/** « 62 sur 100 » : sous le maillot. */
+export const libelleCollector = (restants: number) => `${restants}\u00a0sur\u00a0${COLLECTOR_TOTAL}`;
+/** « 62 maillots » : la pastille de la tuile. */
+export const libelleCollectorCourt = (restants: number) => `${restants}\u00a0maillot${restants > 1 ? "s" : ""}`;
+
+/**
+ * Le flocage du maillot collector (stratégie du 03/12, « ton maillot, à ton nom ») : le nom du joueur en
+ * capitales, lettres seulement, 12 au plus (ce qui tient dans le dos). Rien si le nom n'en garde aucune.
+ */
+export function flocage(nom: string | null | undefined): string | null {
+  const propre = (nom ?? "")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[^A-Za-z -]/g, "")
+    .trim()
+    .toUpperCase()
+    .slice(0, 12)
+    .trim();
+  return propre || null;
+}
+/** « Floqué SABRI ». */
+export const libelleFlocage = (nom: string) => `Floqué ${nom}`;
+
+/**
+ * Le statut Fondateur (Bola, 02/12 20:32 : « statut fondateur je le réserve à ceux qui payent à l'année ») :
+ * l'annuel pris avant la fin du prix premiers joueurs (compte-a-rebours.ts) garde son prix tant qu'il reste
+ * abonné, et le maillot collector. Montré sur la face Annuel seulement.
+ */
+export const STATUT_FONDATEUR = "Fondateur";
 
 /** Bola Studio sur la page (Bola, 02/12 19:38 : « rends pas visible pour le moment le studio ») : sa tuile et ses ballons. */
 export const STUDIO_VISIBLE = false;
