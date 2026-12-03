@@ -73,6 +73,13 @@ import {
   BUNDLE,
   CADEAU_ANNUEL,
   STUDIO_VISIBLE,
+  STATUT_FONDATEUR,
+  LIBELLE_REJOINDRE,
+  flocage,
+  libelleCollector,
+  libelleCollectorCourt,
+  libelleFlocage,
+  COLLECTOR_TOTAL,
   CARTE_TOI,
   FONCTIONS_BOLA_PLUS,
   FORMULES,
@@ -105,6 +112,8 @@ import { cn } from "@/lib/utils";
 import { MentionStudio, VisuelStudio } from "@/components/sfl/studio-bola";
 import { CompteAReboursBolaPlus } from "@/components/sfl/bola-plus-rappels";
 import { BoutonSAbonner, PAIEMENT_ACTIF } from "@/components/sfl/bola-plus-paiement";
+import { useCollector } from "@/hooks/use-collector";
+import { useCompteARebours } from "@/hooks/use-compte-a-rebours";
 import "@/components/sfl/ma-carte/rubriques.css";
 import "./bola-plus.css";
 
@@ -167,9 +176,16 @@ export function TuileBolaPlus() {
         {/* Le compte à rebours du prix premiers joueurs (bola-plus-rappels.tsx) */}
         <CompteAReboursBolaPlus variante="ligne" className="tuile__rebours" />
       </span>
-      {interet && <CestNote className="mono-label tuile__note" />}
+      {interet ? <CestNote className="mono-label tuile__note" /> : <PastilleCollector />}
     </Link>
   );
+}
+
+/** La pastille de la tuile (03/12) : les maillots collector qui restent, lus côté serveur (/api/bola-plus/collector) ; rien sans le vrai nombre. */
+function PastilleCollector() {
+  const restants = useCollector();
+  if (restants === null) return null;
+  return <span className="tuile__collector tabular-nums">{libelleCollectorCourt(restants)}</span>;
 }
 
 /* --------------------------- Les petites pièces --------------------------- */
@@ -208,6 +224,37 @@ function Titre({ niveau = 2, children, className }: { niveau?: 1 | 2; children: 
   const Balise = niveau === 1 ? "h1" : "h2";
   return <Balise className={cn("bp-titre", className)}>{children}</Balise>;
 }
+
+/**
+ * Un prix qui roule (stratégie du 03/12, « les chiffres qui roulent ») : chaque chiffre est une colonne de
+ * chiffres qui glisse jusqu’au sien quand on bascule Mensuel / Annuel. Le texte entier est
+ * donné aux lecteurs d'écran ; « Réduire les animations » le pose sans glisser (bola-plus.css).
+ */
+function PrixRoulant({ texte, className, style }: { texte: string; className?: string; style?: CSSProperties }) {
+  return (
+    <span className={cn("bp-roule", className)} style={style} role="img" aria-label={`${texte} €`}>
+      {[...texte].map((c, i) =>
+        /\d/.test(c) ? (
+          <span key={i} className="bp-roule__case" aria-hidden>
+            {/* Le chiffre affiché, invisible : il donne sa largeur à la case (un 1 ne prend pas la place d'un 0). */}
+            <span className="bp-roule__fantome">{c}</span>
+            <span className="bp-roule__pile" style={{ transform: `translateY(${-Number(c)}em)` }}>
+              {CHIFFRES.map((d) => (
+                <span key={d}>{d}</span>
+              ))}
+            </span>
+          </span>
+        ) : (
+          <span key={i} aria-hidden>
+            {c}
+          </span>
+        )
+      )}
+      <span aria-hidden>&nbsp;€</span>
+    </span>
+  );
+}
+const CHIFFRES = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9] as const;
 
 /* ------------------------------ L'offre ------------------------------ */
 
@@ -272,6 +319,9 @@ export function OffreBolaPlus({
   // Le bouton touché ici vient de laisser sa place : le focus va à ce qui le remplace.
   const suivre = useRef(false);
   const note = !!interet;
+  // Le statut Fondateur se montre tant que court le prix premiers joueurs (compte-a-rebours.ts).
+  const reste = useCompteARebours();
+  const fondateur = !!reste && !reste.fini;
 
   useEffect(() => {
     if (!suivre.current) return;
@@ -308,11 +358,14 @@ export function OffreBolaPlus({
           const off = affichee !== f;
           return (
             <div key={f} className="bp-offre__face" data-off={off ? "" : undefined} aria-hidden={off || undefined}>
-              <span className="bp-formule__economie tabular-nums">{p.economie}</span>
+              <span className="flex flex-wrap items-center gap-1.5">
+                <span className="bp-formule__economie tabular-nums">{p.economie}</span>
+                {/* Le statut Fondateur (Bola, 02/12 20:32) : l'annuel seulement, tant que court le prix premiers joueurs. */}
+                {f === "annuel" && fondateur && <span className="bp-formule__fondateur">{STATUT_FONDATEUR}</span>}
+              </span>
               <span className="flex items-baseline gap-2 whitespace-nowrap">
-                <span className="bp-formule__prix tabular-nums" style={{ fontFamily: ANTON }}>
-                  {p.mois}&nbsp;€
-                </span>
+                {/* Le prix de la formule affichée, sur les deux faces : il roule quand on bascule (03/12). */}
+                <PrixRoulant texte={PRIX_FORMULE[affichee].mois} className="bp-formule__prix tabular-nums" style={{ fontFamily: ANTON }} />
                 <span className="bp-formule__par">/ mois</span>
               </span>
               <span className="bp-formule__mois tabular-nums">{p.facture}</span>
@@ -339,7 +392,7 @@ export function OffreBolaPlus({
           </div>
         ) : PAIEMENT_ACTIF ? (
           // Le paiement branché (bola-plus-paiement.tsx) : on s'abonne pour de bon, la formule choisie ou l'annuel.
-          <BoutonSAbonner formule={choix ?? "annuel"} />
+          <BoutonSAbonner formule={choix ?? "annuel"} libelle={LIBELLE_REJOINDRE[choix ?? "annuel"]} />
         ) : (
           <button type="button" onClick={interesser} disabled={occupe} className="bouton-principal h-[52px] w-full text-lecture font-bold disabled:opacity-40">
             Je suis intéressé
@@ -400,6 +453,8 @@ function DiapoOuverture({ plus, choix, onChoix }: { plus: BolaPlus; choix: Formu
         </Titre>
         {/* Sabri, 23/11 : BOLA plus petit, la SFL en grand dessous. */}
         <span role="img" aria-label={NOM_PART.sfl} className="bp-ouverture__sfl" />
+        {/* Ta carte en tête (stratégie du 03/12) : la carte du compte ouvert, dans le stade, sous la SFL. */}
+        <VisuelCarte min={0.25} max={0.6} className="bp-ouverture__carte" />
       </div>
       <div className="bp-ouverture__bas">
         <div role="group" className="flex items-center gap-2" aria-label={`${NOM_PART.plus} et ${NOM_PART.sfl}`}>
@@ -412,9 +467,7 @@ function DiapoOuverture({ plus, choix, onChoix }: { plus: BolaPlus; choix: Formu
         <span className="bp-etiquette-prix">Prix premiers joueurs</span>
         <BasculeFormule affichee={affichee} occupe={plus.occupe} onChoisir={choisir} />
         <p className="flex items-baseline gap-2 whitespace-nowrap">
-          <span className="bp-ouverture__prix tabular-nums" style={{ fontFamily: ANTON }}>
-            {p.mois}&nbsp;€
-          </span>
+          <PrixRoulant texte={p.mois} className="bp-ouverture__prix tabular-nums" style={{ fontFamily: ANTON }} />
           <span className="bp-ouverture__par">/ mois</span>
         </p>
         <p className="bp-ouverture__facture tabular-nums">{p.facture}</p>
@@ -434,13 +487,13 @@ const HAUTEUR_CARTE = 254 * (1656 / 1024);
  * que ce soit plus perso »). Sans joueur à soi (compte hors de la saison),
  * la carte « Toi » anonyme.
  */
-function VisuelCarte() {
+function VisuelCarte({ min = 0.5, max = 0.92, className }: { min?: number; max?: number; className?: string } = {}) {
   const ref = useRef<HTMLDivElement>(null);
   const h = useHauteur(ref);
   const { me, player } = useMyPlayer();
-  const taille = h > 0 ? Math.max(0.5, Math.min(0.92, (h - 8) / HAUTEUR_CARTE)) : 0.8;
+  const taille = h > 0 ? Math.max(min, Math.min(max, (h - 8) / HAUTEUR_CARTE)) : Math.min(0.8, max);
   return (
-    <div ref={ref} className="bp-visuel-carte" aria-hidden>
+    <div ref={ref} className={cn("bp-visuel-carte", className)} aria-hidden>
       {player && player.name === me ? (
         <PlayerCard player={player} size={taille} />
       ) : (
@@ -500,24 +553,38 @@ function VisuelBolaPlus() {
   );
 }
 
-/** Le cadeau de l'annuel : le maillot collector, sous le prix (Bola, 02/12). */
+/**
+ * Le cadeau de l'annuel : le maillot collector, sous le prix (Bola, 02/12). Depuis le 03/12 (stratégie de
+ * conversion) : floqué au nom du joueur connecté, sur l'image et en toutes lettres, et le vrai compteur des
+ * 100 maillots (useCollector, lu côté serveur ; rien tant qu'on ne le sait pas).
+ */
 function CadeauAnnuel() {
   const c = CADEAU_ANNUEL;
+  const session = useSession();
+  const nom = flocage(session?.name);
+  const restants = useCollector();
   return (
     <span className="bp-cadeau">
-      {/* eslint-disable-next-line @next/next/no-img-element -- déjà à ses deux tailles (public/bola-plus) */}
-      <img
-        src={`/bola-plus/${c.image}-480.webp`}
-        srcSet={c.largeurs.map((l) => `/bola-plus/${c.image}-${l}.webp ${l}w`).join(", ")}
-        sizes="96px"
-        width={480}
-        height={Math.round(480 * c.rapport)}
-        alt="Le maillot collector : blanc, col polo noir, BOLA sur la poitrine"
-        loading="lazy"
-        decoding="async"
-        draggable={false}
-        className="bp-cadeau__image"
-      />
+      <span className="bp-cadeau__maillot">
+        {/* eslint-disable-next-line @next/next/no-img-element -- déjà à ses deux tailles (public/bola-plus) */}
+        <img
+          src={`/bola-plus/${c.image}-480.webp`}
+          srcSet={c.largeurs.map((l) => `/bola-plus/${c.image}-${l}.webp ${l}w`).join(", ")}
+          sizes="96px"
+          width={480}
+          height={Math.round(480 * c.rapport)}
+          alt="Le maillot collector : blanc, col polo noir, BOLA sur la poitrine"
+          loading="lazy"
+          decoding="async"
+          draggable={false}
+          className="bp-cadeau__image"
+        />
+        {nom && (
+          <span className="bp-cadeau__flocage" aria-hidden>
+            {nom}
+          </span>
+        )}
+      </span>
       <span className="bp-cadeau__texte">
         <span className="bp-cadeau__titre">{c.titre}</span>
       </span>
@@ -534,6 +601,20 @@ function CadeauAnnuel() {
         draggable={false}
         className="bp-cadeau__porte"
       />
+      {/* Dessous, sur toute la largeur : le flocage en toutes lettres, puis ce qui reste des 100. */}
+      {(nom || restants !== null) && (
+        <span className="bp-cadeau__pied tabular-nums">
+          {nom && <span className="bp-cadeau__sous">{libelleFlocage(nom)}</span>}
+          {restants !== null && (
+            <span className="bp-cadeau__compteur">
+              <span className="bp-cadeau__jauge" aria-hidden>
+                <span style={{ width: `${(restants / COLLECTOR_TOTAL) * 100}%` }} />
+              </span>
+              {libelleCollector(restants)}
+            </span>
+          )}
+        </span>
+      )}
     </span>
   );
 }
@@ -803,7 +884,7 @@ function BarreInteret({ note, occupe, cachee, formule, onNoter, onVoirOffre }: {
     <div className="bp-barre" data-cachee={cachee ? "" : undefined} inert={cachee}>
       {/* Paiement branché : « Rejoindre la SFL » sur toutes les cartes, un clic et on est sur la page de paiement (02/12, Bola). */}
       {PAIEMENT_ACTIF ? (
-        <BoutonSAbonner formule={formule} />
+        <BoutonSAbonner formule={formule} libelle={LIBELLE_REJOINDRE[formule]} />
       ) : (
         <>
           {/* Un seul bouton, dont le contenu change : jamais désactivé (aria-disabled), il garde le focus quand « Je suis intéressé » devient « C'est noté ». */}

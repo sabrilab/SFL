@@ -20,7 +20,7 @@
 // affiche ; les deux doivent dire la même chose.
 
 import { createHmac, timingSafeEqual } from "node:crypto";
-import type { Formule } from "@/lib/sfl/bola-plus";
+import { STATUTS_COLLECTOR, type Formule } from "@/lib/sfl/bola-plus";
 
 const API = "https://api.stripe.com/v1";
 
@@ -140,4 +140,25 @@ export async function ventesBolaPlus(): Promise<import("@/lib/sfl/bola-plus-parc
     apres = r.data[r.data.length - 1].id;
   }
   return ventes.sort((a, b) => b.le - a.le);
+}
+
+/**
+ * Les annuels payés, pour le compteur des 100 maillots collector (03/12) : les abonnements Stripe de la
+ * formule annuelle qui portent un joueur et qui ont été payés (STATUTS_COLLECTOR : actifs, en retard ou
+ * annulés depuis). Par la recherche de Stripe (quelques secondes de retard sur un paiement tout frais).
+ */
+export async function annuelsPayes(): Promise<number> {
+  type Sub = { status: string; metadata?: Record<string, string> };
+  const payes: readonly string[] = STATUTS_COLLECTOR;
+  let n = 0;
+  let suite: string | null = null;
+  for (let page = 0; page < 10; page++) {
+    const q = new URLSearchParams({ query: "metadata['formule']:'annuel'", limit: "100" });
+    if (suite) q.set("page", suite);
+    const r = await appel<{ data: Sub[]; has_more: boolean; next_page?: string | null }>(`/subscriptions/search?${q}`);
+    n += r.data.filter((s) => payes.includes(s.status) && !!s.metadata?.joueur).length;
+    if (!r.has_more || !r.next_page) break;
+    suite = r.next_page;
+  }
+  return n;
 }

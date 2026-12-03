@@ -217,7 +217,13 @@
   align-items: center;
   justify-content: center;
   gap: 16px;
-  padding-bottom: 8%;
+  min-height: 0;
+  padding: 28px 0 8px;
+}
+/* Ta carte en tête (03/12) : la carte du compte, dans la place qui reste sous la SFL. */
+.bp-ouverture__carte {
+  width: 100%;
+  overflow: hidden;
 }
 /* BOLA petit au-dessus (30 %), la SFL en grand (64 %) : 23/11. */
 .bp-ouverture__logo {
@@ -1232,6 +1238,7 @@ html[data-clavier] .bp-barre {
 .bp-cadeau,
 :root:not(.dark) .bp-cadeau {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 12px;
   margin-top: 4px;
@@ -1258,6 +1265,8 @@ html[data-clavier] .bp-barre {
 }
 .bp-cadeau__texte {
   display: flex;
+  flex: 1;
+  min-width: 0;
   flex-direction: column;
   gap: 2px;
   line-height: 1.2;
@@ -1271,13 +1280,109 @@ html[data-clavier] .bp-barre {
   font-weight: 600;
   opacity: 0.7;
 }
+/* Le maillot floqué au nom du joueur (03/12) : le nom sous BOLA, à l'encre du maillot. */
+.bp-cadeau__maillot {
+  position: relative;
+  flex: none;
+  line-height: 0;
+}
+.bp-cadeau__flocage {
+  position: absolute;
+  top: 47%;
+  left: 0;
+  right: 0;
+  overflow: hidden;
+  font-size: 6.5px;
+  font-weight: 900;
+  line-height: 1;
+  letter-spacing: 0.04em;
+  text-align: center;
+  white-space: nowrap;
+  color: rgb(10 11 13);
+}
+/* Sous le maillot, sur toute la largeur (03/12) : « Floqué SABRI », puis le vrai compteur des 100 maillots. */
+.bp-cadeau__pied {
+  display: flex;
+  flex-basis: 100%;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 2px 0 0 4px;
+  white-space: nowrap;
+}
+.bp-cadeau__compteur {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+  font-size: 12px;
+  font-weight: 700;
+}
+.bp-cadeau__jauge {
+  position: relative;
+  width: 54px;
+  height: 5px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: rgb(255 255 255 / 0.16);
+}
+.bp-cadeau__jauge > span {
+  position: absolute;
+  inset: 0 auto 0 0;
+  border-radius: inherit;
+  background: var(--bp-prix);
+}
+/* Le statut Fondateur (02/12) : sur la face Annuel, à côté de ce qu'elle fait économiser. */
+.bp-formule__fondateur {
+  display: inline-flex;
+  align-items: center;
+  height: 20px;
+  padding: 0 7px;
+  border-radius: 6px;
+  font-size: 12px;
+  font-weight: 800;
+  color: #fff;
+  background: var(--bp-plus-vif);
+}
+/* Un prix qui roule (03/12) : chaque chiffre glisse dans sa colonne. */
+.bp-roule {
+  display: inline-flex;
+  align-items: baseline;
+  white-space: nowrap;
+}
+.bp-roule__case {
+  position: relative;
+  display: inline-block;
+  height: 1em;
+  overflow: hidden;
+  line-height: 1;
+  vertical-align: bottom;
+}
+.bp-roule__fantome {
+  visibility: hidden;
+}
+.bp-roule__pile {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  translate: -50% 0;
+  transition: transform 0.6s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.bp-roule__pile > span {
+  height: 1em;
+  line-height: 1;
+}
 .bp-offre__face[data-off] {
   visibility: hidden;
   opacity: 0;
 }
 @media (prefers-reduced-motion: reduce) {
   .bp-bascule__choix,
-  .bp-offre__face {
+  .bp-offre__face,
+  .bp-roule__pile {
     transition: none;
   }
 }
