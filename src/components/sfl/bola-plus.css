@@ -46,12 +46,13 @@
   gap: 10px;
   height: 100%;
   margin: 0;
-  padding: 0 20px;
+  /* 40 px de chaque côté (03/12, iPhone 14) : la première et la dernière carte se posent au centre, comme les autres. */
+  padding: 0 40px;
   list-style: none;
   overflow-x: auto;
   overflow-y: hidden;
   scroll-snap-type: x mandatory;
-  scroll-padding-inline: 20px;
+  scroll-padding-inline: 40px;
   overscroll-behavior-x: contain;
   scrollbar-width: none;
   outline: none;
@@ -66,10 +67,12 @@
 }
 .bp-diapo {
   position: relative;
-  flex: 0 0 calc(100% - 40px);
+  flex: 0 0 100%;
   max-width: 390px;
   height: 100%;
   min-height: 0;
+  /* Sa hauteur décide de ce qui tient dedans (requêtes @container plus bas). */
+  container: diapo / size;
   scroll-snap-align: center;
   scroll-snap-stop: always;
   border-radius: var(--bp-r);
@@ -220,10 +223,16 @@
   min-height: 0;
   padding: 28px 0 8px;
 }
-/* Ta carte en tête (03/12) : la carte du compte, dans la place qui reste sous la SFL. */
+/* Ta vraie carte en tête (03/12) : entière, seulement quand elle tient sous la SFL (Bola : la vraie carte, ou rien). */
+.bp-ouverture__carte:empty {
+  display: none;
+}
 .bp-ouverture__carte {
+  display: flex;
+  flex: none;
   width: 100%;
-  overflow: hidden;
+  justify-content: center;
+  align-items: center;
 }
 /* BOLA petit au-dessus (30 %), la SFL en grand (64 %) : 23/11. */
 .bp-ouverture__logo {
@@ -753,6 +762,8 @@ button.bp-fonctions__ligne:active {
      (8, 13, 21) et les tailles de l'offre 13 / 21 / 34. */
   display: grid;
   grid-template-rows: minmax(0, 1fr) minmax(min-content, 1.618fr);
+  /* Une colonne qui ne dépasse jamais la carte (03/12, iPhone 14 : l'offre sortait à droite). */
+  grid-template-columns: minmax(0, 1fr);
   gap: 13px;
   padding: 21px 21px 21px;
   background:
@@ -782,7 +793,9 @@ button.bp-fonctions__ligne:active {
 .bp-prix__bas {
   display: flex;
   flex-direction: column;
-  justify-content: flex-end;
+  /* « safe » : si un jour rien ne tient, le haut reste dans la carte (le bas déborde, pas l'étiquette). */
+  justify-content: safe flex-end;
+  min-width: 0;
   gap: 13px;
 }
 /* Le bundle : ce que tu reçois, une pièce après l'autre. */
@@ -1584,4 +1597,124 @@ button.bp-fonctions__ligne--plus:active {
 /* « text-wrap: balance » des titres remet le retour à la ligne : le titre de la feuille tient sur une ligne. */
 :root:root .bp-feuille-studio__carte .bp-titre.bp-texte__titre {
   text-wrap: nowrap;
+}
+
+/* Selon la hauteur de la carte (03/12, iPhone 14 dans Safari : 426 px de carte ;
+   dans l'app posée sur l'écran d'accueil : 520 px environ). Rien ne sort plus de
+   la carte : sur « Ton prix », le bundle s'efface quand il ne tient plus au-dessus,
+   puis l'offre se resserre ; la SFL resserre sa liste. */
+@container diapo (max-height: 639px) {
+  .bp-prix {
+    grid-template-rows: minmax(0, 1fr);
+  }
+  .bp-prix__haut {
+    display: none;
+  }
+  .bp-prix__bas {
+    justify-content: safe center;
+  }
+}
+@container diapo (max-height: 559px) {
+  .bp-prix__bas,
+  .bp-prix__bas > .gap-3 {
+    gap: 8px;
+  }
+  .bp-offre {
+    padding: 10px 16px;
+  }
+  .bp-offre__face {
+    gap: 5px;
+  }
+  .bp-cadeau,
+  :root:not(.dark) .bp-cadeau {
+    gap: 8px;
+    margin-top: 2px;
+    padding: 8px 12px 8px 8px;
+  }
+  .bp-cadeau__image {
+    width: 56px;
+  }
+  .bp-cadeau__flocage {
+    font-size: 5px;
+  }
+  .bp-cadeau__porte {
+    width: 48px;
+    height: 60px;
+  }
+}
+/* Carte étroite (310 px sur un iPhone de 390) : l'étiquette et le compte à rebours tiennent sur une ligne. */
+@container diapo (max-width: 330px) {
+  .bp-prix {
+    padding-inline: 14px;
+  }
+  .bp-prix .bp-etiquette-prix {
+    flex: none;
+    padding: 0 7px;
+    letter-spacing: 0.04em;
+    white-space: nowrap;
+  }
+}
+@container diapo (max-height: 479px) {
+  .bp-formule__sous {
+    display: none;
+  }
+  .bp-cadeau__porte {
+    display: none;
+  }
+  .bp-bascule__choix {
+    height: 34px;
+  }
+  .bp-prix .bouton-principal {
+    height: 46px;
+  }
+  /* Le cadeau sur deux colonnes : le maillot à gauche, le titre, le flocage et le compteur à droite. */
+  .bp-cadeau,
+  :root:not(.dark) .bp-cadeau {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    column-gap: 10px;
+    row-gap: 4px;
+  }
+  .bp-cadeau__maillot {
+    grid-area: 1 / 1 / 3 / 2;
+    align-self: center;
+  }
+  .bp-cadeau__texte {
+    grid-area: 1 / 2;
+    align-self: end;
+  }
+  .bp-cadeau__pied {
+    grid-area: 2 / 2;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 4px;
+    padding: 0;
+  }
+  .bp-cadeau__compteur {
+    margin-left: 0;
+  }
+  .bp-saison-sfl {
+    margin-bottom: 4px;
+  }
+  .bp-fonctions--sfl .bp-fonctions__ligne {
+    min-height: 34px;
+  }
+}
+/* Le plus court (iPhone SE dans Safari) : le flocage se lit déjà sur le maillot ; la liste SFL au plus serré. */
+@container diapo (max-height: 399px) {
+  .bp-offre__face {
+    gap: 3px;
+  }
+  .bp-cadeau__pied .bp-cadeau__sous {
+    display: none;
+  }
+  .bp-saison-sfl {
+    padding: 8px 12px 9px;
+  }
+  .bp-fonctions--sfl {
+    gap: 4px;
+  }
+  .bp-fonctions--sfl .bp-fonctions__ligne {
+    min-height: 30px;
+  }
 }
