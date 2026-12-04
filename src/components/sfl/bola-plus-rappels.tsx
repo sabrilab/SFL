@@ -27,7 +27,8 @@ import { X } from "lucide-react";
 import { useSession } from "@/hooks/use-session";
 import { useCompteARebours } from "@/hooks/use-compte-a-rebours";
 import { casesDe, resteCourt, type Reste } from "@/lib/sfl/compte-a-rebours";
-import { PALETTE, PRIX_FORMULE, VARIABLES_PLUS, voitBolaPlus } from "@/lib/sfl/bola-plus";
+import { AFFICHE, CADEAU_ANNUEL, COLLECTOR_TOTAL, PALETTE, PRIX_FORMULE, VARIABLES_PLUS, fichierVisuel, flocage, libelleCollector, voitBolaPlus } from "@/lib/sfl/bola-plus";
+import { useCollector } from "@/hooks/use-collector";
 import { tic } from "@/lib/sfl/haptique";
 import { partirDe } from "@/lib/sfl/bola-plus-parcours-store";
 import { ANTON } from "@/components/sfl/actus/ecran";
@@ -120,11 +121,16 @@ export function BandeauBolaPlus() {
   const cle = `bola-plus-bandeau-${nom}`;
   const range = useRangeAujourdhui(cle);
   if (!nom || !voitBolaPlus(nom) || !reste || reste.fini || horsRappel(pathname) || range) return null;
+  const f = flocage(nom);
   return (
     <div className="bpr-bandeau" style={COULEURS}>
+      {/* 04/12 (Bola : « le visuel est pas ouf ») : ton maillot floqué, ce qu'il t'apporte, le temps qui reste ; plus de texte coupé. */}
       <Link href="/profil/bola-plus" className="bpr-bandeau__lien" onClick={() => (tic(), partirDe("bandeau"))}>
-        <span className="bpr-bandeau__nom">Bola Plus</span>
-        <span className="bpr-bandeau__offre">Prix premiers joueurs</span>
+        <MaillotFloque nom={f} className="bpr-bandeau__maillot" />
+        <span className="bpr-bandeau__texte">
+          <span className="bpr-bandeau__nom">Prix premiers joueurs</span>
+          {f && <span className="bpr-bandeau__offre">Maillot floqué {f} offert</span>}
+        </span>
         <CompteARebours reste={reste} variante="ligne" className="bpr-bandeau__temps" />
       </Link>
       <button
@@ -136,6 +142,17 @@ export function BandeauBolaPlus() {
         <X className="size-4" aria-hidden />
       </button>
     </div>
+  );
+}
+
+/** Le maillot collector, floqué au nom du joueur (comme sur « Ton prix »). */
+export function MaillotFloque({ nom, className }: { nom: string | null; className?: string }) {
+  return (
+    <span className={`bpr-maillot ${className ?? ""}`} aria-hidden>
+      {/* eslint-disable-next-line @next/next/no-img-element -- déjà à sa taille (public/bola-plus) */}
+      <img src={fichierVisuel(CADEAU_ANNUEL.image, 480)} alt="" decoding="async" draggable={false} className="bpr-maillot__image" />
+      {nom && <span className="bpr-maillot__nom">{nom}</span>}
+    </span>
   );
 }
 
@@ -164,39 +181,69 @@ export function OuvertureBolaPlus() {
   }
 
   if (!ouvert || !reste || reste.fini) return null;
-  const p = PRIX_FORMULE.mensuel;
+  // L'annuel, comme la page (Sabri, 23/11 : « par défaut, il est en mode annuel ») : son prix au mois, ce qu'il fait économiser.
+  const p = PRIX_FORMULE.annuel;
+  const f = flocage(nom);
   return (
     <div className="bpr-ouverture dark" style={COULEURS} role="dialog" aria-modal="true" aria-labelledby="bpr-ouverture-titre">
-      <div className="bpr-ouverture__fond" aria-hidden onClick={fermer} />
+      {/* 04/12 (Bola : « le visuel est pas ouf ») : plein écran, le stade de la page, les deux logos, ton maillot floqué, le prix annuel. */}
+      {/* eslint-disable-next-line @next/next/no-img-element -- déjà à ses tailles (public/bola-plus) */}
+      <img src={fichierVisuel(AFFICHE.image, 780)} alt="" decoding="async" draggable={false} className="bpr-ouverture__photo" aria-hidden />
       <div className="bpr-ouverture__fiche">
-        <span className="bpr-ouverture__etiquette">Bola Plus + SFL</span>
-        <h2 id="bpr-ouverture-titre" className="bpr-ouverture__titre">
-          Prix premiers joueurs
-        </h2>
-        <p className="bpr-ouverture__prix">
-          <span className="tabular-nums" style={{ fontFamily: ANTON }}>
-            {p.euros}&nbsp;€
-          </span>
-          <span className="bpr-ouverture__par">/ {p.par}</span>
-        </p>
-        <CompteARebours reste={reste} variante="grand" className="bpr-ouverture__temps" />
-        <button
-          type="button"
-          className="bpr-ouverture__voir"
-          onClick={() => {
-            tic();
-            fermer();
-            partirDe("ecran-du-jour");
-            router.push("/profil/bola-plus");
-          }}
-        >
-          Voir l&apos;offre
-        </button>
-        <button type="button" className="bpr-ouverture__tard" onClick={fermer}>
-          Plus tard
-        </button>
+        <div className="bpr-ouverture__logos" aria-hidden>
+          {/* eslint-disable-next-line @next/next/no-img-element -- le logo officiel, en SVG */}
+          <img src="/bola/logo-blanc.svg" alt="" width={1000} height={237} draggable={false} className="bpr-ouverture__bola" />
+          <span className="bpr-ouverture__sfl" />
+        </div>
+        <div className="bpr-ouverture__cadeau">
+          <MaillotFloque nom={f} className="bpr-ouverture__maillot" />
+          <span className="bpr-ouverture__cadeau-titre">{CADEAU_ANNUEL.titre}</span>
+          <Collector />
+        </div>
+        <div className="bpr-ouverture__bas">
+          <h2 id="bpr-ouverture-titre" className="bpr-ouverture__titre">
+            Prix premiers joueurs
+          </h2>
+          <p className="bpr-ouverture__prix">
+            <span className="tabular-nums" style={{ fontFamily: ANTON }}>
+              {p.mois}&nbsp;€
+            </span>
+            <span className="bpr-ouverture__par">/ mois</span>
+          </p>
+          <p className="bpr-ouverture__facture tabular-nums">{p.facture}</p>
+          <CompteARebours reste={reste} variante="grand" className="bpr-ouverture__temps" />
+          <button
+            type="button"
+            className="bpr-ouverture__voir"
+            onClick={() => {
+              tic();
+              fermer();
+              partirDe("ecran-du-jour");
+              router.push("/profil/bola-plus");
+            }}
+          >
+            Voir l&apos;offre
+          </button>
+          <button type="button" className="bpr-ouverture__tard" onClick={fermer}>
+            Plus tard
+          </button>
+        </div>
       </div>
     </div>
+  );
+}
+
+/** Ce qui reste des 100 maillots, lu côté serveur ; rien sans le vrai nombre. */
+function Collector() {
+  const restants = useCollector();
+  if (restants === null) return null;
+  return (
+    <span className="bpr-collector tabular-nums">
+      <span className="bpr-collector__jauge" aria-hidden>
+        <span style={{ width: `${(restants / COLLECTOR_TOTAL) * 100}%` }} />
+      </span>
+      {libelleCollector(restants)}
+    </span>
   );
 }
 

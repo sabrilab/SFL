@@ -186,15 +186,31 @@
   pointer-events: none;
   color: var(--foreground);
 }
+/* Le maillot collector floqué, à droite, penché, qui déborde un peu de la tuile. */
+.tuile .tuile__maillot {
+  position: absolute;
+  z-index: -1;
+  top: 50%;
+  right: 14px;
+  translate: 0 -50%;
+  rotate: 8deg;
+  pointer-events: none;
+}
+.tuile__maillot .bpr-maillot__image {
+  width: 68px;
+}
+.tuile__maillot .bpr-maillot__nom {
+  font-size: 5.5px;
+}
 /* « C'est noté », à gauche de l'emblème, sans le toucher. */
 .tuile__note {
   flex-shrink: 0;
-  margin-right: 96px;
+  margin-right: 90px;
 }
 /* Les maillots collector qui restent (03/12), à la place de « C'est noté » : noir et blanc, comme Ma carte. */
 .tuile__collector {
   flex-shrink: 0;
-  margin-right: 96px;
+  margin-right: 90px;
   padding: 3px 8px;
   border-radius: 999px;
   font-size: 12px;
@@ -207,6 +223,9 @@
 @media (max-width: 350px) {
   .tuile__collector {
     margin-right: 62px;
+  }
+  .tuile__maillot .bpr-maillot__image {
+    width: 72px;
   }
   .tuile__embleme {
     right: -30px;
