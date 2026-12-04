@@ -110,7 +110,7 @@ import {
 import { BALLONS_FORMULE } from "@/lib/sfl/studio";
 import { cn } from "@/lib/utils";
 import { MentionStudio, VisuelStudio } from "@/components/sfl/studio-bola";
-import { CompteAReboursBolaPlus } from "@/components/sfl/bola-plus-rappels";
+import { CompteAReboursBolaPlus, MaillotFloque } from "@/components/sfl/bola-plus-rappels";
 import { BoutonSAbonner, PAIEMENT_ACTIF } from "@/components/sfl/bola-plus-paiement";
 import { useCollector } from "@/hooks/use-collector";
 import { useCompteARebours } from "@/hooks/use-compte-a-rebours";
@@ -168,9 +168,8 @@ export function TuileBolaPlus() {
       aria-label={interet ? "Bola Plus, c'est noté" : "Bola Plus"}
       className="tuile tuile--plus col-span-2 flex min-h-[76px] items-center justify-between gap-3 px-4"
     >
-      <span className="tuile__embleme" aria-hidden>
-        <EmblemeBolaPlus className="size-full" trait={0.9} fond={0.28} />
-      </span>
+      {/* Le cadeau lui-même : le maillot collector floqué à son nom (blanc, col noir : la tuile reste en noir et blanc). */}
+      <MaillotFloque nom={flocage(session?.name)} className="tuile__maillot" />
       <span className="flex flex-col items-start gap-1">
         <span className="text-[16px] leading-[1.15] font-bold tracking-[-0.2px] whitespace-nowrap">Bola Plus</span>
         {/* Le compte à rebours du prix premiers joueurs (bola-plus-rappels.tsx) */}
