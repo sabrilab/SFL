@@ -454,7 +454,7 @@ function DiapoOuverture({ plus, choix, onChoix }: { plus: BolaPlus; choix: Formu
         {/* Sabri, 23/11 : BOLA plus petit, la SFL en grand dessous. */}
         <span role="img" aria-label={NOM_PART.sfl} className="bp-ouverture__sfl" />
         {/* Ta carte en tête (stratégie du 03/12) : la carte du compte ouvert, dans le stade, sous la SFL. */}
-        <VisuelCarte min={0.25} max={0.6} className="bp-ouverture__carte" />
+        <CarteOuverture />
       </div>
       <div className="bp-ouverture__bas">
         <div role="group" className="flex items-center gap-2" aria-label={`${NOM_PART.plus} et ${NOM_PART.sfl}`}>
@@ -501,6 +501,48 @@ function VisuelCarte({ min = 0.5, max = 0.92, className }: { min?: number; max?:
       )}
     </div>
   );
+}
+
+/** En dessous, la carte n'est plus lisible : rien plutôt qu'une carte écrasée. */
+const TAILLE_MIN_OUVERTURE = 0.45;
+
+/**
+ * Ta carte sous la SFL, sur l'ouverture (03/12) : ta vraie carte, entière, ou rien
+ * (Bola, 03/12 : « soit on met la vraie carte »). Ni carte « Toi » de remplacement,
+ * ni carte rognée : sans joueur à soi, ou sans la place, la SFL reste seule.
+ */
+function CarteOuverture() {
+  const ref = useRef<HTMLDivElement>(null);
+  const place = usePlaceLibre(ref);
+  const { me, player } = useMyPlayer();
+  const taille = Math.min(0.6, (place - 8) / HAUTEUR_CARTE);
+  return (
+    <div ref={ref} className="bp-ouverture__carte" aria-hidden>
+      {player && player.name === me && taille >= TAILLE_MIN_OUVERTURE && <PlayerCard player={player} size={taille} />}
+    </div>
+  );
+}
+
+/** La hauteur que laisse le parent à cet élément : la sienne, moins ses marges, ses écarts et ses autres enfants (la carte ne compte pas sa propre taille). */
+function usePlaceLibre(ref: RefObject<HTMLElement | null>) {
+  const [place, setPlace] = useState(0);
+  useEffect(() => {
+    const el = ref.current;
+    const parent = el?.parentElement;
+    if (!el || !parent) return;
+    const mesurer = () => {
+      const st = getComputedStyle(parent);
+      const freres = [...parent.children].filter((c) => c !== el);
+      const pris = freres.reduce((t, c) => t + (c as HTMLElement).offsetHeight, 0);
+      const ecarts = (parseFloat(st.rowGap) || 0) * freres.length;
+      setPlace(parent.clientHeight - parseFloat(st.paddingTop) - parseFloat(st.paddingBottom) - pris - ecarts);
+    };
+    const o = new ResizeObserver(mesurer);
+    o.observe(parent);
+    for (const c of parent.children) if (c !== el) o.observe(c);
+    return () => o.disconnect();
+  }, [ref]);
+  return place;
 }
 
 const ICONES: Record<(typeof FONCTIONS_BOLA_PLUS)[number]["id"], typeof Users> = { equipe: Users, "trash-talk": MessageCircle, skins: Sparkles, quetes: Target, studio: Camera };

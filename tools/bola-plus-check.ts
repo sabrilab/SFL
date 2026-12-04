@@ -873,7 +873,10 @@ async function banc() {
     assert.ok(/flocage\(session\?\.name\)/.test(cadeau) && /\{restants !== null && \(/.test(cadeau) && /useCollector\(\)/.test(cadeau), "le maillot à ton nom, et le compteur seulement s'il est connu");
     assert.ok(/f === "annuel" && fondateur && <span className="bp-formule__fondateur">\{STATUT_FONDATEUR\}<\/span>/.test(offre), "le statut Fondateur : sur l'annuel seulement");
     assert.ok(/libelle=\{LIBELLE_REJOINDRE\[/.test(offre) && /libelle=\{LIBELLE_REJOINDRE\[formule\]\}/.test(tsx), "le gain de l'annuel dans le bouton de paiement");
-    assert.ok(/<VisuelCarte min=\{0\.25\} max=\{0\.6\} className="bp-ouverture__carte" \/>/.test(ouverture), "ta carte en tête de l'ouverture");
+    assert.ok(/<CarteOuverture \/>/.test(ouverture), "ta carte en tête de l'ouverture");
+    const carteOuv = bloc("CarteOuverture");
+    assert.ok(/player && player\.name === me/.test(carteOuv) && !/CARTE_TOI|BolaCard/.test(carteOuv), "l'ouverture : la vraie carte du joueur, jamais une carte de remplacement");
+    assert.ok(/taille >= TAILLE_MIN_OUVERTURE/.test(carteOuv), "l'ouverture : pas de carte écrasée");
     // Les mots de l'écran : une liste fermée. Ni sous-titre, ni texte d'aide.
     const mots = [...new Set([...sansCommentaire.replace(/&apos;/g, "'").matchAll(/>\s*([^<>{}\n;()=]*[A-Za-zÀ-ÿ][^<>{}\n;()=]*?)\s*</g)].map((m) => m[1].trim()))].sort();
     assert.deepEqual(mots, ["/ mois", "Annuler", "Bola Plus", "C'est noté", "Je suis intéressé", "Offert", "Prix premiers joueurs"], "les mots de l'écran : une liste fermée");
