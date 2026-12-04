@@ -834,7 +834,8 @@ async function banc() {
     assert.ok(/VIGNETTES_STUDIO\.map/.test(lignesPlus) && !/onClick/.test(lignesPlus), "« Ton studio » : sa photo dans la tuile, rien ne s'ouvre");
     assert.ok(!/fiche\.ouvrir|<FicheBolaPlus|<PastilleFiche|<Sheet/.test(tsx), "aucune fiche ni feuille ne s'ouvre sur la page");
     const sfl = bloc("VisuelSfl");
-    assert.ok(/LIGNES_SFL\.map/.test(sfl) && /<ImageCarte image=\{photo\} /.test(sfl) && !/onClick/.test(sfl) && /<EmblemeSfl /.test(sfl), "la carte SFL : ses lignes avec leur photo, et sa rosace");
+    assert.ok(/LIGNES_SFL\.map/.test(sfl) && /<ImageCarte image=\{photo\} /.test(sfl) && !/onClick/.test(sfl) && sfl.indexOf("bp-sfl-photos") > sfl.indexOf("LIGNES_SFL.map"), "la carte SFL : ses lignes, puis ses photos en petit carrousel dessous");
+    assert.ok(!/bp-fonctions__ligne">[\s\S]*?ImageCarte[\s\S]*?<\/li>/.test(sfl.slice(0, sfl.indexOf("bp-sfl-photos"))), "la carte SFL : plus de photo au bout des lignes (04/12)");
     assert.ok(/SAISON_SFL\.titre/.test(sfl) && sfl.indexOf("bp-saison-sfl") < sfl.indexOf("LIGNES_SFL.map"), "la carte SFL : « 18 journées » en tête, avant les lignes");
     const composant = bloc("DiapoComposant");
     assert.ok(/const Pied = PIEDS\[composant\];/.test(composant) && composant.indexOf("{Pied && <Pied />}") > composant.indexOf("{avantage.sous &&"), "les ballons du mois sous le titre de « Ton studio »");
@@ -882,7 +883,7 @@ async function banc() {
     assert.deepEqual(mots, ["/ mois", "Annuler", "Bola Plus", "C'est noté", "Je suis intéressé", "Offert", "Prix premiers joueurs"], "les mots de l'écran : une liste fermée");
     // La feuille : aimantée, sans teinte écrite (seulement les variables de la page), le mouvement réduit traité.
     const sansNotes = css.replace(/\/\*[\s\S]*?\*\//g, "");
-    assert.ok(/scroll-snap-type: x mandatory;/.test(sansNotes) && /scroll-snap-align: center;/.test(sansNotes) && /scroll-snap-stop: always;/.test(sansNotes), "le rail est aimanté, carte par carte");
+    assert.ok(/\.bp-rail \{[^}]*scroll-snap-type: x mandatory;/.test(sansNotes) && /\.bp-diapo \{[^}]*scroll-snap-align: start;/.test(sansNotes) && /\.bp-diapo \{[^}]*scroll-snap-stop: always;/.test(sansNotes), "le rail est aimanté, carte par carte");
     assert.ok(/overscroll-behavior-x: contain;/.test(sansNotes), "le rail ne fait pas reculer la page");
     assert.ok(!/#[0-9a-f]{3,8}\b/i.test(sansNotes.replace(/#fff\b/g, "")), "pas d'autre teinte écrite que le blanc dans la feuille");
     assert.ok(!/\b(hsla?|hwb|lab|lch|oklab|oklch)\(/.test(sansNotes), "aucune teinte écrite dans la feuille");

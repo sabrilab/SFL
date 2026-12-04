@@ -682,18 +682,6 @@ const PHOTO_LIGNE: Partial<Record<LigneSfl, string>> = {
 
 const ICONES_SFL: Record<LigneSfl, typeof Users> = { futsal: Warehouse, maillots: Shirt, carte: IdCard, "matchs-filmes": Video, ceremonies: Trophy };
 
-/** La rosace guillochée et, au centre, le sigle SFL (27/11 : « le même, mais pour la carte SFL »). */
-function EmblemeSfl({ className }: { className?: string }) {
-  return (
-    <span aria-hidden className={cn("bp-embleme-sfl", className)}>
-      <svg viewBox="-158 -158 316 316" className="bp-embleme-sfl__rosace">
-        <RosaceBola cx={0} cy={0} r1={ROSACE.r1} r2={ROSACE.r2} couleur="currentColor" epaisseur={0.8} />
-      </svg>
-      <span className="bp-embleme-sfl__sigle" />
-    </span>
-  );
-}
-
 /**
  * La carte SFL (Sabri, 27/11) : le même dessin que « Bola Plus », en noir et
  * chrome ; ses lignes sont les anciennes cartes de la SFL, chacune ouvre sa
@@ -712,27 +700,30 @@ function VisuelSfl() {
       <ul className="bp-fonctions bp-fonctions--sfl">
         {LIGNES_SFL.map((l) => {
           const Icone = ICONES_SFL[l.id];
-          const contenu = (
-            <>
-              <span className="bp-fonctions__icone" aria-hidden>
-                <Icone className="size-[17px]" strokeWidth={2.2} />
-              </span>
-              {l.nom}
-            </>
-          );
-          // Sa photo dans la ligne, quand elle en a une (Bola, 02/12 : plus de fiche qui s'ouvre).
-          const photo = PHOTO_LIGNE[l.id];
           return (
             <li key={l.id}>
               <span className="bp-fonctions__ligne">
-                {contenu}
-                {photo && <ImageCarte image={photo} className="bp-fonctions__photo" />}
+                <span className="bp-fonctions__icone" aria-hidden>
+                  <Icone className="size-[17px]" strokeWidth={2.2} />
+                </span>
+                {l.nom}
               </span>
             </li>
           );
         })}
       </ul>
-      <EmblemeSfl className="bp-visuel-plus__embleme" />
+      {/* En bas, dans la carte (Bola, 04/12) : un petit carrousel qui montre en images ce que la SFL donne ; la liste reste sans photo. */}
+      <ul className="bp-sfl-photos" aria-label="En images">
+        {LIGNES_SFL.filter((l) => PHOTO_LIGNE[l.id]).map((l) => {
+          const photo = PHOTO_LIGNE[l.id] as string;
+          return (
+            <li key={l.id} className="bp-sfl-photos__item">
+              <ImageCarte image={photo} className="bp-sfl-photos__image" />
+              <span className="bp-sfl-photos__nom">{l.nom}</span>
+            </li>
+          );
+        })}
+      </ul>
     </div>
   );
 }
@@ -1021,7 +1012,7 @@ export function PageBolaPlus() {
     if (!rail || !li) return;
     vise.current = j;
     const doux = !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    rail.scrollTo({ left: li.offsetLeft - (rail.clientWidth - li.offsetWidth) / 2, behavior: doux ? "smooth" : "auto" });
+    rail.scrollTo({ left: li.offsetLeft - parseFloat(getComputedStyle(rail).scrollPaddingLeft || "0"), behavior: doux ? "smooth" : "auto" });
   }
 
   /** D'où partent ← et → : la carte visée par un saut en cours, sinon celle à l'écran. */
