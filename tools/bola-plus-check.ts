@@ -834,8 +834,8 @@ async function banc() {
     assert.ok(/VIGNETTES_STUDIO\.map/.test(lignesPlus) && !/onClick/.test(lignesPlus), "« Ton studio » : sa photo dans la tuile, rien ne s'ouvre");
     assert.ok(!/fiche\.ouvrir|<FicheBolaPlus|<PastilleFiche|<Sheet/.test(tsx), "aucune fiche ni feuille ne s'ouvre sur la page");
     const sfl = bloc("VisuelSfl");
-    assert.ok(/LIGNES_SFL\.map/.test(sfl) && /<ImageCarte image=\{photo\} /.test(sfl) && !/onClick/.test(sfl) && sfl.indexOf("bp-sfl-photos") > sfl.indexOf("LIGNES_SFL.map"), "la carte SFL : ses lignes, puis ses photos en petit carrousel dessous");
-    assert.ok(!/bp-fonctions__ligne">[\s\S]*?ImageCarte[\s\S]*?<\/li>/.test(sfl.slice(0, sfl.indexOf("bp-sfl-photos"))), "la carte SFL : plus de photo au bout des lignes (04/12)");
+    assert.ok(/LIGNES_SFL\.map/.test(sfl) && /PHOTOS_SFL\.map/.test(sfl) && !/onClick/.test(sfl) && sfl.indexOf("bp-sfl-photos") > sfl.indexOf("LIGNES_SFL.map"), "la carte SFL : ses lignes, puis ses photos en petit carrousel dessous");
+    assert.ok(!/bp-fonctions__ligne">[\s\S]*?(ImageCarte|<img)[\s\S]*?<\/li>/.test(sfl.slice(0, sfl.indexOf("bp-sfl-photos"))), "la carte SFL : plus de photo au bout des lignes (04/12)");
     assert.ok(/SAISON_SFL\.titre/.test(sfl) && sfl.indexOf("bp-saison-sfl") < sfl.indexOf("LIGNES_SFL.map"), "la carte SFL : « 18 journées » en tête, avant les lignes");
     const composant = bloc("DiapoComposant");
     assert.ok(/const Pied = PIEDS\[composant\];/.test(composant) && composant.indexOf("{Pied && <Pied />}") > composant.indexOf("{avantage.sous &&"), "les ballons du mois sous le titre de « Ton studio »");
@@ -944,7 +944,7 @@ async function banc() {
   refuse("les lignes SFL dans le désordre", () => lignesJustes([LIGNES_SFL[1], LIGNES_SFL[0], ...LIGNES_SFL.slice(2)]));
   refuse("un visuel généré qui ne le dit pas", () => visuelsSflJustes({ ...VISUELS_SFL, cadeaux: { ...VISUELS_SFL.cadeaux, alt: "Des crampons verts" } }));
   refuse("« Ton studio » sans ses vignettes", () => ecranJuste(mute("studio", ecran, "{VIGNETTES_STUDIO.map(", "{[].map("), style));
-  refuse("une ligne SFL sans sa photo", () => ecranJuste(mute("ligne", ecran, "<ImageCarte image={photo} ", "<span "), style));
+  refuse("le carrousel SFL sans ses photos", () => ecranJuste(mute("photos sfl", ecran, "{PHOTOS_SFL.map(", "{[].map("), style));
   refuse("une image retirée", () => visuelsLa([...IMAGES, "absente"]));
   // La palette.
   refuse("l'or des MVP", () => paletteJuste({ ...PALETTE, prix: "#D4A537" }));

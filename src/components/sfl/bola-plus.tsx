@@ -667,18 +667,16 @@ const VIGNETTES_STUDIO = ["01-ma-carte-en-vrai", "04-l-affiche-du-match", "05-la
 /** Le « + » de Bola Plus, à côté du logo. */
 const SIGNE_PLUS = "+";
 
-/** Une photo de la page, posée dans une carte (pas de fenêtre : elle se voit là où elle est). */
-function ImageCarte({ image, className }: { image: string; className?: string }) {
-  // eslint-disable-next-line @next/next/no-img-element -- déjà à ses trois tailles (public/bola-plus)
-  return <img src={fichierVisuel(image, 480)} alt="" loading="lazy" decoding="async" draggable={false} aria-hidden className={className} />;
-}
-
-/** Les lignes de la SFL qui ont une photo (VISUELS_SFL) ; « Cérémonies » montre la cérémonie. */
-const PHOTO_LIGNE: Partial<Record<LigneSfl, string>> = {
-  maillots: VISUELS_SFL.maillots.image,
-  "matchs-filmes": VISUELS_SFL["matchs-filmes"].image,
-  ceremonies: VISUELS_SFL.ceremonies.image,
-};
+/**
+ * Le petit carrousel de la carte SFL (04/12) : les maillots choisis par Bola (« la 6 et la 4 » :
+ * le gros plan du blanc, puis le noir et le blanc sur cintres), puis les matchs filmés et les cérémonies.
+ */
+const PHOTOS_SFL: readonly { src: string; ligne?: LigneSfl }[] = [
+  { src: "/bola-plus-fiches/kit-gros-plan-600.webp", ligne: "maillots" },
+  { src: "/bola-plus-fiches/kit-duo-600.webp" },
+  { src: fichierVisuel(VISUELS_SFL["matchs-filmes"].image, 480), ligne: "matchs-filmes" },
+  { src: fichierVisuel(VISUELS_SFL.ceremonies.image, 480), ligne: "ceremonies" },
+];
 
 const ICONES_SFL: Record<LigneSfl, typeof Users> = { futsal: Warehouse, maillots: Shirt, carte: IdCard, "matchs-filmes": Video, ceremonies: Trophy };
 
@@ -714,15 +712,13 @@ function VisuelSfl() {
       </ul>
       {/* En bas, dans la carte (Bola, 04/12) : un petit carrousel qui montre en images ce que la SFL donne ; la liste reste sans photo. */}
       <ul className="bp-sfl-photos" aria-label="En images">
-        {LIGNES_SFL.filter((l) => PHOTO_LIGNE[l.id]).map((l) => {
-          const photo = PHOTO_LIGNE[l.id] as string;
-          return (
-            <li key={l.id} className="bp-sfl-photos__item">
-              <ImageCarte image={photo} className="bp-sfl-photos__image" />
-              <span className="bp-sfl-photos__nom">{l.nom}</span>
-            </li>
-          );
-        })}
+        {PHOTOS_SFL.map((ph) => (
+          <li key={ph.src} className="bp-sfl-photos__item">
+            {/* eslint-disable-next-line @next/next/no-img-element -- déjà à leur taille (public/bola-plus, public/bola-plus-fiches) */}
+            <img src={ph.src} alt="" loading="lazy" decoding="async" draggable={false} aria-hidden className="bp-sfl-photos__image" />
+            {ph.ligne && <span className="bp-sfl-photos__nom">{LIGNES_SFL.find((l) => l.id === ph.ligne)?.nom}</span>}
+          </li>
+        ))}
       </ul>
     </div>
   );
