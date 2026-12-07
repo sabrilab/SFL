@@ -75,10 +75,8 @@ import {
   STUDIO_VISIBLE,
   STATUT_FONDATEUR,
   LIBELLE_REJOINDRE,
-  flocage,
   libelleCollector,
   libelleCollectorCourt,
-  libelleFlocage,
   COLLECTOR_TOTAL,
   CARTE_TOI,
   FONCTIONS_BOLA_PLUS,
@@ -110,7 +108,7 @@ import {
 import { BALLONS_FORMULE } from "@/lib/sfl/studio";
 import { cn } from "@/lib/utils";
 import { MentionStudio, VisuelStudio } from "@/components/sfl/studio-bola";
-import { CompteAReboursBolaPlus } from "@/components/sfl/bola-plus-rappels";
+import { CompteAReboursBolaPlus, MaillotCollector } from "@/components/sfl/bola-plus-rappels";
 import { BoutonSAbonner, PAIEMENT_ACTIF } from "@/components/sfl/bola-plus-paiement";
 import { useCollector } from "@/hooks/use-collector";
 import { useCompteARebours } from "@/hooks/use-compte-a-rebours";
@@ -168,9 +166,8 @@ export function TuileBolaPlus() {
       aria-label={interet ? "Bola Plus, c'est noté" : "Bola Plus"}
       className="tuile tuile--plus col-span-2 flex min-h-[76px] items-center justify-between gap-3 px-4"
     >
-      <span className="tuile__embleme" aria-hidden>
-        <EmblemeBolaPlus className="size-full" trait={0.9} fond={0.28} />
-      </span>
+      {/* Le cadeau lui-même : le maillot collector, sans nom (blanc, col noir : la tuile reste en noir et blanc). */}
+      <MaillotCollector className="tuile__maillot" />
       <span className="flex flex-col items-start gap-1">
         <span className="text-[16px] leading-[1.15] font-bold tracking-[-0.2px] whitespace-nowrap">Bola Plus</span>
         {/* Le compte à rebours du prix premiers joueurs (bola-plus-rappels.tsx) */}
@@ -596,14 +593,12 @@ function VisuelBolaPlus() {
 }
 
 /**
- * Le cadeau de l'annuel : le maillot collector, sous le prix (Bola, 02/12). Depuis le 03/12 (stratégie de
- * conversion) : floqué au nom du joueur connecté, sur l'image et en toutes lettres, et le vrai compteur des
- * 100 maillots (useCollector, lu côté serveur ; rien tant qu'on ne le sait pas).
+ * Le cadeau de l'annuel : le maillot collector, sous le prix (Bola, 02/12), et le vrai compteur des
+ * 100 maillots (useCollector, lu côté serveur ; rien tant qu'on ne le sait pas). Sans nom : Bola, 07/12,
+ * « je ne veux pas floquer leur nom : il ne sera pas personnalisé ».
  */
 function CadeauAnnuel() {
   const c = CADEAU_ANNUEL;
-  const session = useSession();
-  const nom = flocage(session?.name);
   const restants = useCollector();
   return (
     <span className="bp-cadeau">
@@ -621,11 +616,6 @@ function CadeauAnnuel() {
           draggable={false}
           className="bp-cadeau__image"
         />
-        {nom && (
-          <span className="bp-cadeau__flocage" aria-hidden>
-            {nom}
-          </span>
-        )}
       </span>
       <span className="bp-cadeau__texte">
         <span className="bp-cadeau__titre">{c.titre}</span>
@@ -643,11 +633,10 @@ function CadeauAnnuel() {
         draggable={false}
         className="bp-cadeau__porte"
       />
-      {/* Dessous, sur toute la largeur : le flocage en toutes lettres, puis ce qui reste des 100. */}
-      {(nom || restants !== null) && (
+      {/* Dessous, sur toute la largeur : ce qui reste des 100. */}
+      {restants !== null && (
         <span className="bp-cadeau__pied tabular-nums">
-          {nom && <span className="bp-cadeau__sous">{libelleFlocage(nom)}</span>}
-          {restants !== null && (
+          {(
             <span className="bp-cadeau__compteur">
               <span className="bp-cadeau__jauge" aria-hidden>
                 <span style={{ width: `${(restants / COLLECTOR_TOTAL) * 100}%` }} />
@@ -667,32 +656,18 @@ const VIGNETTES_STUDIO = ["01-ma-carte-en-vrai", "04-l-affiche-du-match", "05-la
 /** Le « + » de Bola Plus, à côté du logo. */
 const SIGNE_PLUS = "+";
 
-/** Une photo de la page, posée dans une carte (pas de fenêtre : elle se voit là où elle est). */
-function ImageCarte({ image, className }: { image: string; className?: string }) {
-  // eslint-disable-next-line @next/next/no-img-element -- déjà à ses trois tailles (public/bola-plus)
-  return <img src={fichierVisuel(image, 480)} alt="" loading="lazy" decoding="async" draggable={false} aria-hidden className={className} />;
-}
-
-/** Les lignes de la SFL qui ont une photo (VISUELS_SFL) ; « Cérémonies » montre la cérémonie. */
-const PHOTO_LIGNE: Partial<Record<LigneSfl, string>> = {
-  maillots: VISUELS_SFL.maillots.image,
-  "matchs-filmes": VISUELS_SFL["matchs-filmes"].image,
-  ceremonies: VISUELS_SFL.ceremonies.image,
-};
+/**
+ * Le petit carrousel de la carte SFL (04/12) : les maillots choisis par Bola (« la 6 et la 4 » :
+ * le gros plan du blanc, puis le noir et le blanc sur cintres), puis les matchs filmés et les cérémonies.
+ */
+const PHOTOS_SFL: readonly { src: string; ligne?: LigneSfl }[] = [
+  { src: "/bola-plus-fiches/kit-gros-plan-600.webp", ligne: "maillots" },
+  { src: "/bola-plus-fiches/kit-duo-600.webp" },
+  { src: fichierVisuel(VISUELS_SFL["matchs-filmes"].image, 480), ligne: "matchs-filmes" },
+  { src: fichierVisuel(VISUELS_SFL.ceremonies.image, 480), ligne: "ceremonies" },
+];
 
 const ICONES_SFL: Record<LigneSfl, typeof Users> = { futsal: Warehouse, maillots: Shirt, carte: IdCard, "matchs-filmes": Video, ceremonies: Trophy };
-
-/** La rosace guillochée et, au centre, le sigle SFL (27/11 : « le même, mais pour la carte SFL »). */
-function EmblemeSfl({ className }: { className?: string }) {
-  return (
-    <span aria-hidden className={cn("bp-embleme-sfl", className)}>
-      <svg viewBox="-158 -158 316 316" className="bp-embleme-sfl__rosace">
-        <RosaceBola cx={0} cy={0} r1={ROSACE.r1} r2={ROSACE.r2} couleur="currentColor" epaisseur={0.8} />
-      </svg>
-      <span className="bp-embleme-sfl__sigle" />
-    </span>
-  );
-}
 
 /**
  * La carte SFL (Sabri, 27/11) : le même dessin que « Bola Plus », en noir et
@@ -712,27 +687,28 @@ function VisuelSfl() {
       <ul className="bp-fonctions bp-fonctions--sfl">
         {LIGNES_SFL.map((l) => {
           const Icone = ICONES_SFL[l.id];
-          const contenu = (
-            <>
-              <span className="bp-fonctions__icone" aria-hidden>
-                <Icone className="size-[17px]" strokeWidth={2.2} />
-              </span>
-              {l.nom}
-            </>
-          );
-          // Sa photo dans la ligne, quand elle en a une (Bola, 02/12 : plus de fiche qui s'ouvre).
-          const photo = PHOTO_LIGNE[l.id];
           return (
             <li key={l.id}>
               <span className="bp-fonctions__ligne">
-                {contenu}
-                {photo && <ImageCarte image={photo} className="bp-fonctions__photo" />}
+                <span className="bp-fonctions__icone" aria-hidden>
+                  <Icone className="size-[17px]" strokeWidth={2.2} />
+                </span>
+                {l.nom}
               </span>
             </li>
           );
         })}
       </ul>
-      <EmblemeSfl className="bp-visuel-plus__embleme" />
+      {/* En bas, dans la carte (Bola, 04/12) : un petit carrousel qui montre en images ce que la SFL donne ; la liste reste sans photo. */}
+      <ul className="bp-sfl-photos" aria-label="En images">
+        {PHOTOS_SFL.map((ph) => (
+          <li key={ph.src} className="bp-sfl-photos__item">
+            {/* eslint-disable-next-line @next/next/no-img-element -- déjà à leur taille (public/bola-plus, public/bola-plus-fiches) */}
+            <img src={ph.src} alt="" loading="lazy" decoding="async" draggable={false} aria-hidden className="bp-sfl-photos__image" />
+            {ph.ligne && <span className="bp-sfl-photos__nom">{LIGNES_SFL.find((l) => l.id === ph.ligne)?.nom}</span>}
+          </li>
+        ))}
+      </ul>
     </div>
   );
 }
@@ -1021,7 +997,7 @@ export function PageBolaPlus() {
     if (!rail || !li) return;
     vise.current = j;
     const doux = !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    rail.scrollTo({ left: li.offsetLeft - (rail.clientWidth - li.offsetWidth) / 2, behavior: doux ? "smooth" : "auto" });
+    rail.scrollTo({ left: li.offsetLeft - parseFloat(getComputedStyle(rail).scrollPaddingLeft || "0"), behavior: doux ? "smooth" : "auto" });
   }
 
   /** D'où partent ← et → : la carte visée par un saut en cours, sinon celle à l'écran. */

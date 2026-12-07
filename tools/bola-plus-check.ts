@@ -107,7 +107,7 @@ import {
   type Visuel,
   type LigneInteret,
 } from "../src/lib/sfl/bola-plus";
-import { voitBolaPlus, COLLECTOR_TOTAL, STATUTS_COLLECTOR, collectorRestants, flocage, libelleCollector, libelleCollectorCourt, libelleFlocage } from "../src/lib/sfl/bola-plus";
+import { voitBolaPlus, COLLECTOR_TOTAL, STATUTS_COLLECTOR, collectorRestants, libelleCollector, libelleCollectorCourt } from "../src/lib/sfl/bola-plus";
 import { createHmac } from "node:crypto";
 import { signatureValide } from "../src/lib/server/stripe.server";
 import { FIN_PREMIERS_JOUEURS, casesDe, resteAvant, resteCourt } from "../src/lib/sfl/compte-a-rebours";
@@ -286,14 +286,12 @@ async function banc() {
   assert.equal(resteCourt(resteAvant(FIN_PREMIERS_JOUEURS, FIN_PREMIERS_JOUEURS - 65_500)), "01 min 05 s", "arrondi vers le bas");
   const apres = resteAvant(FIN_PREMIERS_JOUEURS, FIN_PREMIERS_JOUEURS + 1);
   assert.ok(apres.fini && !apres.dernierJour && apres.jours === 0 && apres.secondes === 0, "après la fin : terminé, jamais négatif");
-  // 0 quater · Les maillots collector (03/12) : 100, jamais sous 0 ni au-dessus ; le flocage du nom.
+  // 0 quater · Les maillots collector (03/12) : 100, jamais sous 0 ni au-dessus (sans nom depuis le 07/12).
   assert.equal(COLLECTOR_TOTAL, 100);
   assert.deepEqual([0, 37, 99, 100, 140, -3, 2.7].map(collectorRestants), [100, 63, 1, 0, 0, 100, 98]);
   assert.equal(libelleCollector(63), "63\u00a0sur\u00a0100");
   assert.deepEqual([libelleCollectorCourt(63), libelleCollectorCourt(1)], ["63\u00a0maillots", "1\u00a0maillot"]);
   assert.deepEqual(STATUTS_COLLECTOR, ["active", "past_due", "canceled"], "un maillot par annuel payé, même résilié depuis");
-  assert.deepEqual(["Sabri", "Gaïl", "Jean-Éric", "  Zakary  ", "Abdelkader Benali", "123", "", null].map(flocage), ["SABRI", "GAIL", "JEAN-ERIC", "ZAKARY", "ABDELKADER B", null, null, null]);
-  assert.equal(libelleFlocage("SABRI"), "Floqué SABRI");
   // 0 · Qui voit Bola Plus en ligne (16/11) : Ilyes et Sabri, personne d'autre.
   assert.ok(voitBolaPlus("Ilyes") && voitBolaPlus("Sabri"), "les deux admins voient Bola Plus");
   for (const nom of ["Léo", "sabri", "Sidali", "", null, undefined]) assert.equal(voitBolaPlus(nom), false, `${String(nom)} ne voit pas Bola Plus`);
@@ -834,7 +832,8 @@ async function banc() {
     assert.ok(/VIGNETTES_STUDIO\.map/.test(lignesPlus) && !/onClick/.test(lignesPlus), "« Ton studio » : sa photo dans la tuile, rien ne s'ouvre");
     assert.ok(!/fiche\.ouvrir|<FicheBolaPlus|<PastilleFiche|<Sheet/.test(tsx), "aucune fiche ni feuille ne s'ouvre sur la page");
     const sfl = bloc("VisuelSfl");
-    assert.ok(/LIGNES_SFL\.map/.test(sfl) && /<ImageCarte image=\{photo\} /.test(sfl) && !/onClick/.test(sfl) && /<EmblemeSfl /.test(sfl), "la carte SFL : ses lignes avec leur photo, et sa rosace");
+    assert.ok(/LIGNES_SFL\.map/.test(sfl) && /PHOTOS_SFL\.map/.test(sfl) && !/onClick/.test(sfl) && sfl.indexOf("bp-sfl-photos") > sfl.indexOf("LIGNES_SFL.map"), "la carte SFL : ses lignes, puis ses photos en petit carrousel dessous");
+    assert.ok(!/bp-fonctions__ligne">[\s\S]*?(ImageCarte|<img)[\s\S]*?<\/li>/.test(sfl.slice(0, sfl.indexOf("bp-sfl-photos"))), "la carte SFL : plus de photo au bout des lignes (04/12)");
     assert.ok(/SAISON_SFL\.titre/.test(sfl) && sfl.indexOf("bp-saison-sfl") < sfl.indexOf("LIGNES_SFL.map"), "la carte SFL : « 18 journées » en tête, avant les lignes");
     const composant = bloc("DiapoComposant");
     assert.ok(/const Pied = PIEDS\[composant\];/.test(composant) && composant.indexOf("{Pied && <Pied />}") > composant.indexOf("{avantage.sous &&"), "les ballons du mois sous le titre de « Ton studio »");
@@ -866,11 +865,11 @@ async function banc() {
     assert.ok(/alt=\{visuel\.alt\}/.test(photo) && /alt=\{AFFICHE\.alt\}/.test(ouverture), "chaque visuel a son texte de remplacement");
     assert.ok(/srcSet=\{sourcesVisuel\(/.test(photo) && /sizes=\{TAILLES\}/.test(photo) && /loading="lazy"/.test(photo), "les visuels : trois tailles, chargés quand on y arrive");
     // La priorité 1 de la stratégie (03/12) : le prix roule sur l'ouverture et dans l'offre ; le maillot
-    // collector floqué au nom du compte ; le compteur des 100 seulement quand le vrai nombre est connu ;
+    // collector, jamais floqué (Bola, 07/12 : « il ne sera pas personnalisé ») ; le compteur des 100 seulement quand le vrai nombre est connu ;
     // le statut Fondateur sur l'annuel seulement ; le gain de l'annuel écrit dans le bouton de paiement.
     const cadeau = bloc("CadeauAnnuel");
     assert.ok(/<PrixRoulant texte=\{p\.mois\} /.test(ouverture) && /<PrixRoulant texte=\{PRIX_FORMULE\[affichee\]\.mois\} /.test(offre), "le prix roule, sur l'ouverture et dans l'offre");
-    assert.ok(/flocage\(session\?\.name\)/.test(cadeau) && /\{restants !== null && \(/.test(cadeau) && /useCollector\(\)/.test(cadeau), "le maillot à ton nom, et le compteur seulement s'il est connu");
+    assert.ok(!/flocage|session/.test(cadeau) && /\{restants !== null && \(/.test(cadeau) && /useCollector\(\)/.test(cadeau), "le maillot collector sans nom, et le compteur seulement s'il est connu");
     assert.ok(/f === "annuel" && fondateur && <span className="bp-formule__fondateur">\{STATUT_FONDATEUR\}<\/span>/.test(offre), "le statut Fondateur : sur l'annuel seulement");
     assert.ok(/libelle=\{LIBELLE_REJOINDRE\[/.test(offre) && /libelle=\{LIBELLE_REJOINDRE\[formule\]\}/.test(tsx), "le gain de l'annuel dans le bouton de paiement");
     assert.ok(/<CarteOuverture \/>/.test(ouverture), "ta carte en tête de l'ouverture");
@@ -882,7 +881,7 @@ async function banc() {
     assert.deepEqual(mots, ["/ mois", "Annuler", "Bola Plus", "C'est noté", "Je suis intéressé", "Offert", "Prix premiers joueurs"], "les mots de l'écran : une liste fermée");
     // La feuille : aimantée, sans teinte écrite (seulement les variables de la page), le mouvement réduit traité.
     const sansNotes = css.replace(/\/\*[\s\S]*?\*\//g, "");
-    assert.ok(/scroll-snap-type: x mandatory;/.test(sansNotes) && /scroll-snap-align: center;/.test(sansNotes) && /scroll-snap-stop: always;/.test(sansNotes), "le rail est aimanté, carte par carte");
+    assert.ok(/\.bp-rail \{[^}]*scroll-snap-type: x mandatory;/.test(sansNotes) && /\.bp-diapo \{[^}]*scroll-snap-align: start;/.test(sansNotes) && /\.bp-diapo \{[^}]*scroll-snap-stop: always;/.test(sansNotes), "le rail est aimanté, carte par carte");
     assert.ok(/overscroll-behavior-x: contain;/.test(sansNotes), "le rail ne fait pas reculer la page");
     assert.ok(!/#[0-9a-f]{3,8}\b/i.test(sansNotes.replace(/#fff\b/g, "")), "pas d'autre teinte écrite que le blanc dans la feuille");
     assert.ok(!/\b(hsla?|hwb|lab|lch|oklab|oklch)\(/.test(sansNotes), "aucune teinte écrite dans la feuille");
@@ -943,7 +942,7 @@ async function banc() {
   refuse("les lignes SFL dans le désordre", () => lignesJustes([LIGNES_SFL[1], LIGNES_SFL[0], ...LIGNES_SFL.slice(2)]));
   refuse("un visuel généré qui ne le dit pas", () => visuelsSflJustes({ ...VISUELS_SFL, cadeaux: { ...VISUELS_SFL.cadeaux, alt: "Des crampons verts" } }));
   refuse("« Ton studio » sans ses vignettes", () => ecranJuste(mute("studio", ecran, "{VIGNETTES_STUDIO.map(", "{[].map("), style));
-  refuse("une ligne SFL sans sa photo", () => ecranJuste(mute("ligne", ecran, "<ImageCarte image={photo} ", "<span "), style));
+  refuse("le carrousel SFL sans ses photos", () => ecranJuste(mute("photos sfl", ecran, "{PHOTOS_SFL.map(", "{[].map("), style));
   refuse("une image retirée", () => visuelsLa([...IMAGES, "absente"]));
   // La palette.
   refuse("l'or des MVP", () => paletteJuste({ ...PALETTE, prix: "#D4A537" }));

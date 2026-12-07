@@ -46,13 +46,13 @@
   gap: 10px;
   height: 100%;
   margin: 0;
-  /* 40 px de chaque côté (03/12, iPhone 14) : la première et la dernière carte se posent au centre, comme les autres. */
-  padding: 0 40px;
+  /* 16 px à gauche (04/12, Bola : « qu'on comprenne que les autres cartes sont à droite ») : chaque carte se pose à gauche, la suivante dépasse à droite. */
+  padding: 0 16px;
   list-style: none;
   overflow-x: auto;
   overflow-y: hidden;
   scroll-snap-type: x mandatory;
-  scroll-padding-inline: 40px;
+  scroll-padding-inline: 16px;
   overscroll-behavior-x: contain;
   scrollbar-width: none;
   outline: none;
@@ -67,13 +67,13 @@
 }
 .bp-diapo {
   position: relative;
-  flex: 0 0 100%;
+  flex: 0 0 calc(100% - 46px);
   max-width: 390px;
   height: 100%;
   min-height: 0;
   /* Sa hauteur décide de ce qui tient dedans (requêtes @container plus bas). */
   container: diapo / size;
-  scroll-snap-align: center;
+  scroll-snap-align: start;
   scroll-snap-stop: always;
   border-radius: var(--bp-r);
   overflow: hidden;
@@ -681,38 +681,6 @@ button.bp-fonctions__ligne:active {
   background: var(--chrome);
   box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.5);
 }
-/* La rosace, et au centre le sigle SFL en chrome. */
-.bp-embleme-sfl {
-  position: relative;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  aspect-ratio: 1;
-}
-.bp-visuel-sfl .bp-visuel-plus__embleme,
-:root:not(.dark) .bp-visuel-sfl .bp-visuel-plus__embleme {
-  width: auto;
-  height: 100%;
-  max-height: 150px;
-  color: rgb(255 255 255 / 0.7);
-  opacity: 1;
-}
-.bp-embleme-sfl__rosace {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  opacity: 0.45;
-}
-.bp-embleme-sfl__sigle {
-  position: relative;
-  width: 44%;
-  aspect-ratio: 735 / 237;
-  background: var(--chrome);
-  mask: url(/bola/sfl.svg) center / contain no-repeat;
-  -webkit-mask: url(/bola/sfl.svg) center / contain no-repeat;
-}
-
 /* ── 4 · Ton studio et, dessous, tes matchs filmés (27/11). ── */
 .bp-texte--studio > div:last-child {
   display: flex;
@@ -1293,27 +1261,13 @@ html[data-clavier] .bp-barre {
   font-weight: 600;
   opacity: 0.7;
 }
-/* Le maillot floqué au nom du joueur (03/12) : le nom sous BOLA, à l'encre du maillot. */
+/* Le maillot collector, sans nom (Bola, 07/12). */
 .bp-cadeau__maillot {
   position: relative;
   flex: none;
   line-height: 0;
 }
-.bp-cadeau__flocage {
-  position: absolute;
-  top: 47%;
-  left: 0;
-  right: 0;
-  overflow: hidden;
-  font-size: 6.5px;
-  font-weight: 900;
-  line-height: 1;
-  letter-spacing: 0.04em;
-  text-align: center;
-  white-space: nowrap;
-  color: rgb(10 11 13);
-}
-/* Sous le maillot, sur toute la largeur (03/12) : « Floqué SABRI », puis le vrai compteur des 100 maillots. */
+/* Sous le maillot, sur toute la largeur : le vrai compteur des 100 maillots. */
 .bp-cadeau__pied {
   display: flex;
   flex-basis: 100%;
@@ -1503,21 +1457,48 @@ button.bp-studio-large:active {
   position: relative;
   z-index: 1;
 }
-.bp-fonctions--sfl .bp-fonctions__ligne:has(.bp-fonctions__photo) {
-  padding-right: 5px;
-  white-space: normal;
-  line-height: 1.15;
+/* Le petit carrousel de la carte SFL (04/12) : ses photos, côte à côte, glissées du doigt dans la carte. */
+.bp-sfl-photos {
+  display: flex;
+  flex: 1;
+  gap: 8px;
+  min-height: 96px;
+  max-height: 190px;
+  margin: 0 -22px;
+  padding: 0 22px;
+  list-style: none;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scroll-snap-type: x mandatory;
+  scroll-padding-inline: 22px;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
 }
-/* Une ligne de la SFL et sa photo, à droite (02/12 : les images dans les cartes, plus de fiche). */
-.bp-fonctions__photo {
-  width: 46px;
-  height: 30px;
-  margin-left: auto;
-  flex: none;
-  object-fit: cover;
-  border-radius: 9px;
+.bp-sfl-photos::-webkit-scrollbar {
+  display: none;
+}
+.bp-sfl-photos__item {
+  position: relative;
+  flex: 0 0 74%;
+  overflow: hidden;
+  border-radius: 16px;
+  scroll-snap-align: start;
   box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.12);
+}
+.bp-sfl-photos__image {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
   pointer-events: none;
+}
+.bp-sfl-photos__nom {
+  position: absolute;
+  inset: auto 0 0 0;
+  padding: 18px 12px 10px;
+  font-size: 14px;
+  font-weight: 800;
+  color: #fff;
+  background: linear-gradient(to top, rgb(0 0 0 / 0.7), transparent);
 }
 /* Le titre de la carte Bola Plus : le vrai logo BOLA (le dessin officiel, en masque) puis un petit « + ». */
 .bp-titre-plus {
@@ -1634,9 +1615,6 @@ button.bp-fonctions__ligne--plus:active {
   .bp-cadeau__image {
     width: 56px;
   }
-  .bp-cadeau__flocage {
-    font-size: 5px;
-  }
   .bp-cadeau__porte {
     width: 48px;
     height: 60px;
@@ -1667,7 +1645,7 @@ button.bp-fonctions__ligne--plus:active {
   .bp-prix .bouton-principal {
     height: 46px;
   }
-  /* Le cadeau sur deux colonnes : le maillot à gauche, le titre, le flocage et le compteur à droite. */
+  /* Le cadeau sur deux colonnes : le maillot à gauche, le titre et le compteur à droite. */
   .bp-cadeau,
   :root:not(.dark) .bp-cadeau {
     display: grid;
@@ -1700,13 +1678,10 @@ button.bp-fonctions__ligne--plus:active {
     min-height: 34px;
   }
 }
-/* Le plus court (iPhone SE dans Safari) : le flocage se lit déjà sur le maillot ; la liste SFL au plus serré. */
+/* Le plus court (iPhone SE dans Safari) : la liste SFL au plus serré. */
 @container diapo (max-height: 399px) {
   .bp-offre__face {
     gap: 3px;
-  }
-  .bp-cadeau__pied .bp-cadeau__sous {
-    display: none;
   }
   .bp-saison-sfl {
     padding: 8px 12px 9px;
@@ -1716,5 +1691,49 @@ button.bp-fonctions__ligne--plus:active {
   }
   .bp-fonctions--sfl .bp-fonctions__ligne {
     min-height: 30px;
+  }
+}
+/* Carte SFL sur un écran court (04/12) : la liste passe sur deux colonnes pour laisser la place au carrousel de photos. */
+@container diapo (max-height: 559px) {
+  .bp-saison-sfl__ligne {
+    display: none;
+  }
+  .bp-saison-sfl {
+    margin-bottom: 2px;
+    padding: 8px 12px;
+  }
+  .bp-fonctions--sfl {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 6px;
+  }
+  .bp-fonctions--sfl .bp-fonctions__ligne,
+  .bp-fonctions--sfl .bp-fonctions__ligne {
+    gap: 8px;
+    min-height: 36px;
+    padding-right: 8px;
+    font-size: 13px;
+    line-height: 1.1;
+    white-space: normal;
+  }
+  .bp-visuel-sfl {
+    gap: 10px;
+  }
+  .bp-sfl-photos {
+    min-height: 64px;
+  }
+}
+/* Le plus court (iPhone SE dans Safari) : « 18 journées » s'efface, les photos gardent leur place. */
+@container diapo (max-height: 399px) {
+  .bp-saison-sfl {
+    display: none;
+  }
+}
+/* Écran court : la carte a 18 px de marge (plus haut) ; les photos vont jusqu'au bord, pas au-delà. */
+@media (max-height: 700px) {
+  .bp-sfl-photos {
+    margin-inline: -18px;
+    padding-inline: 18px;
+    scroll-padding-inline: 18px;
   }
 }
