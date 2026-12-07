@@ -39,6 +39,7 @@
 // Tout vit en base (supabase/schema.sql, « Mode Team ») ; chaque écriture
 // passe par une fonction de la base qui en vérifie les règles.
 
+import { formatDeDate } from "@/lib/format-date";
 import { SUPABASE_URL, supabase } from "@/lib/supabase";
 import { finInvitation } from "@/lib/sfl/equipes-temps";
 import { lireBlason, type Blason } from "@/lib/sfl/blason";
@@ -761,8 +762,8 @@ export const acceptationEntraineur = (equipe: string) =>
 /** « Règlement Team v2 signé le 04/02/2027 à 21:17 (heure de Paris). Bienvenue chez … ! » */
 export function confirmationSignature(nom: string): string {
   const d = new Date();
-  const jour = new Intl.DateTimeFormat("fr-FR", { timeZone: "Europe/Paris", day: "2-digit", month: "2-digit", year: "numeric" }).format(d);
-  const heure = new Intl.DateTimeFormat("fr-FR", { timeZone: "Europe/Paris", hour: "2-digit", minute: "2-digit" }).format(d);
+  const jour = formatDeDate("fr-FR", { timeZone: "Europe/Paris", day: "2-digit", month: "2-digit", year: "numeric" }).format(d);
+  const heure = formatDeDate("fr-FR", { timeZone: "Europe/Paris", hour: "2-digit", minute: "2-digit" }).format(d);
   return `Règlement Team ${VERSION_REGLEMENT} signé le ${jour} à ${heure} (heure de Paris). Bienvenue chez ${nom} !`;
 }
 

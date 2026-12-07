@@ -3,6 +3,7 @@
 // Les lignes sont identifiées par leur index dans `entries` — l'UI passe cet
 // index. Le store persiste le résultat.
 
+import { formatDeDate } from "@/lib/format-date";
 import { computeJournees } from "./engine";
 import { labelDateFr, prochainDimanche } from "../convocation-temps";
 import { equipesDuMatch, equipesDuMatchSuivant } from "./equipes";
@@ -160,7 +161,7 @@ export function ligneNeuve(saison: Pick<Saison, "journees">, j: number, player: 
  * et rouvrait la J5).
  */
 export function dimancheDeJournee(maintenant = new Date(), saison?: Pick<Saison, "journees">): string {
-  const jour = new Intl.DateTimeFormat("en-US", { timeZone: "Europe/Paris", weekday: "short" }).format(maintenant);
+  const jour = formatDeDate("en-US", { timeZone: "Europe/Paris", weekday: "short" }).format(maintenant);
   const ceDimanche = libelleCourt(labelDateFr(jour === "Sun" ? maintenant : prochainDimanche(maintenant)));
   if (jour !== "Sun" || !saison || !journeeDeLaDate(saison, ceDimanche)) return ceDimanche;
   return libelleCourt(labelDateFr(prochainDimanche(maintenant)));

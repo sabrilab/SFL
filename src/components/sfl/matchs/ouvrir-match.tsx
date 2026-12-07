@@ -36,6 +36,7 @@
 // choisi. Touché sur la Map, un terrain du Nord ouvre la feuille déjà posée
 // sur lui (lieuInitial).
 
+import { formatDeDate } from "@/lib/format-date";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { CalendarDays, Globe, Lock, MapPinned, Minus, Plus, type LucideIcon } from "lucide-react";
@@ -72,10 +73,10 @@ const HEURES = Array.from({ length: 32 }, (_, i) => `${String(8 + Math.floor(i /
 const dateDe = (iso: string) => new Date(`${iso}T12:00:00Z`);
 /** « jeu. 23 oct. » */
 const enClair = (iso: string) =>
-  new Intl.DateTimeFormat("fr-FR", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" }).format(dateDe(iso));
+  formatDeDate("fr-FR", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" }).format(dateDe(iso));
 /** L'heure qu'il est à Paris, « 21:37 ». */
 const maintenant = () =>
-  new Intl.DateTimeFormat("fr-FR", { timeZone: "Europe/Paris", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(new Date());
+  formatDeDate("fr-FR", { timeZone: "Europe/Paris", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(new Date());
 
 /** Deux choix côte à côte, à parts égales (public ou privé). */
 function Choix<T extends string>({

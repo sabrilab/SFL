@@ -21,6 +21,7 @@
 // (VisionneuseDiapos). La vidéo, le carrousel ou une image partent au
 // Vestiaire (PieceActu, ActuVue pour la dessiner là-bas).
 
+import { formatDeDate } from "@/lib/format-date";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
@@ -192,7 +193,7 @@ export function journeeDeLaVideo(v: Pick<Video, "id" | "titre" | "publiee_le">, 
   const nomme = `${v.titre} ${v.id}`.match(/(?:^|[^a-z0-9])j(?:ourn[ée]e\s*)?(\d{1,3})(?![0-9])/i);
   if (nomme) return Number(nomme[1]);
   if (!v.publiee_le) return null;
-  const jour = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Paris" }).format(new Date(v.publiee_le));
+  const jour = formatDeDate("en-CA", { timeZone: "Europe/Paris" }).format(new Date(v.publiee_le));
   let proche: { j: number; ecart: number } | null = null;
   for (const m of journees) {
     const iso = dateIsoDuLibelle(m.date, jour);

@@ -89,6 +89,7 @@
 // déposée », equipe_feuilles_deposees). Une invitation reçue d'une équipe à
 // 7 joueurs (un entraîneur) montre cinq cartes et « +2 », sans rien couper.
 
+import { formatDeDate } from "@/lib/format-date";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { ChevronRight, MessageCircle, Pencil, UserPlus, X } from "lucide-react";
@@ -1297,7 +1298,7 @@ function FicheJoueur({
   const gereInvitation = droitDe(moi, coach ? "direction" : "inviter");
   const dirige = droitDe(moi, "direction");
   const date = (iso: string, avecHeure = false) =>
-    new Intl.DateTimeFormat("fr-FR", {
+    formatDeDate("fr-FR", {
       timeZone: "Europe/Paris",
       ...(avecHeure ? { weekday: "long", hour: "2-digit", minute: "2-digit" } : { day: "numeric", month: "long" }),
     }).format(new Date(iso));

@@ -16,6 +16,7 @@
 // phase « a-rattraper », sans verdict ; ses missions attendent le rattrapage
 // (« ‖ À rattraper »), comme celles des joueurs.
 
+import { formatDeDate } from "@/lib/format-date";
 import { useState } from "react";
 import { toast } from "sonner";
 import { ANTON } from "@/components/sfl/actus/ecran";
@@ -37,7 +38,7 @@ const ARATTRAPER = `${SIGNE_SUSPENS} ${capitale(A_RATTRAPER)}`;
 
 /** « Dim. 13h00 » : le jour du coup d'envoi, à l'heure de Paris. */
 function limite(d: Date, heure: string): string {
-  const jour = new Intl.DateTimeFormat("fr-FR", { timeZone: "Europe/Paris", weekday: "short" }).format(d);
+  const jour = formatDeDate("fr-FR", { timeZone: "Europe/Paris", weekday: "short" }).format(d);
   return `${jour.charAt(0).toUpperCase()}${jour.slice(1)} ${heure}`;
 }
 

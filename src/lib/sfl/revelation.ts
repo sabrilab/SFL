@@ -87,6 +87,7 @@
 // Pur et isomorphe : l'instant est toujours donné par l'appelant. Heure de
 // Paris partout, changement d'heure compris.
 
+import { formatDeDate } from "@/lib/format-date";
 import { estLeJour, estLeJourOuSaNuit, heureDuJour, minuitDuSoir, NUIT_MS } from "./convocation-temps";
 import { journeeJouee, journeeTerminee } from "./saisie/engine";
 import { estBrouillon } from "./saisie/brouillon";
@@ -628,14 +629,14 @@ export function avecMainsDeLaBase(s: Saison, mains: Record<string, MainSurLeVote
 
 /** « 19:00 », « 00:00 », à Paris : la valeur d'un champ d'heure. */
 export function heureDeChamp(d: Date): string {
-  const parts = new Intl.DateTimeFormat("fr-FR", { timeZone: "Europe/Paris", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).formatToParts(d);
+  const parts = formatDeDate("fr-FR", { timeZone: "Europe/Paris", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).formatToParts(d);
   const de = (type: string) => (parts.find((p) => p.type === type)?.value ?? "00").padStart(2, "0");
   return `${de("hour")}:${de("minute")}`;
 }
 
 /** « 18 h », « 18 h 40 », « minuit », à Paris. */
 export function heureLisible(d: Date): string {
-  const parts = new Intl.DateTimeFormat("fr-FR", { timeZone: "Europe/Paris", hour: "numeric", minute: "numeric", hourCycle: "h23" }).formatToParts(d);
+  const parts = formatDeDate("fr-FR", { timeZone: "Europe/Paris", hour: "numeric", minute: "numeric", hourCycle: "h23" }).formatToParts(d);
   const h = Number(parts.find((p) => p.type === "hour")?.value);
   const m = Number(parts.find((p) => p.type === "minute")?.value);
   if (h === 0 && m === 0) return "minuit";

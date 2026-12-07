@@ -212,6 +212,53 @@ function dosDe(node: HTMLElement): Dos | null {
     : null;
 }
 
+// Les calques déjà photographiés, gardés pour la session (07/12).
+//
+// Chaque montage d'une carte 3D refaisait ses quatre photographies (six sur
+// iPhone) : html-to-image recopie le style de chaque nœud, et l'écran se
+// figeait plusieurs dixièmes de seconde à chaque retour sur Ma carte. La
+// carte qu'on a déjà photographiée ressort ici, à l'identique.
+//
+// La clé est la carte elle-même : son HTML complet (textes, images, styles,
+// badges prêts ou non), la définition demandée et le mode clair ou sombre de
+// la page. Le moindre changement visible donne une autre clé, donc une
+// nouvelle photographie ; rien de périmé ne peut ressortir.
+const CALQUES_GARDES = 12;
+const calquesGardes = new Map<string, CapturedLayers>();
+
+//
+// Seuls les identifiants internes (les dégradés des dessins : React en donne
+// de nouveaux à chaque montage) sont remplacés par leur rang, pour que la
+// même carte se reconnaisse d'un montage à l'autre.
+function signature(node: HTMLElement, dosNode: HTMLElement | null, definition: number, echelle: number): string {
+  let html = `${node.outerHTML}|${dosNode?.outerHTML ?? ""}`;
+  // Rangés par ordre d'apparition (le nom, lui, change à chaque montage).
+  const rangs = new Map<string, number>();
+  for (const m of html.matchAll(/\sid="([^"]+)"/g)) if (!rangs.has(m[1])) rangs.set(m[1], rangs.size);
+  // Remplacés du plus long au plus court : « a-r1 » ne doit pas entamer « a-r12 ».
+  for (const id of [...rangs.keys()].sort((x, y) => y.length - x.length)) html = html.split(id).join(`§${rangs.get(id)}§`);
+  return `${definition}|${echelle}|${document.documentElement.className}|${html}`;
+}
+
+function calquesDe(cle: string): CapturedLayers | null {
+  const c = calquesGardes.get(cle);
+  if (!c) return null;
+  // La plus récemment vue en dernier : c'est la plus ancienne qui sort.
+  calquesGardes.delete(cle);
+  calquesGardes.set(cle, c);
+  return c;
+}
+
+function garderCalques(cle: string, calques: CapturedLayers) {
+  calquesGardes.delete(cle);
+  calquesGardes.set(cle, calques);
+  while (calquesGardes.size > CALQUES_GARDES) {
+    const ancienne = calquesGardes.keys().next().value;
+    if (ancienne === undefined) break;
+    calquesGardes.delete(ancienne);
+  }
+}
+
 /** Attend qu'un nœud soit monté, quelques images au plus. */
 function attendreNoeud<T>(lire: () => T | null, images = 30): Promise<T | null> {
   return new Promise((fin) => {
@@ -422,6 +469,14 @@ function Card3DInner({
       const node = captureRef.current;
       if (!node) return;
       try {
+        // Déjà photographiée telle quelle dans cette session : rien à refaire.
+        const dejaLa = dosDe(node) ? await attendreNoeud(() => dosRef.current) : null;
+        if (cancelled) return;
+        const gardes = calquesDe(signature(node, dejaLa, definition, echelle));
+        if (gardes) {
+          setCaptured(gardes);
+          return;
+        }
         await document.fonts.ready;
         // offsetWidth/offsetHeight (boîte de mise en page) plutôt que
         // getBoundingClientRect() : un ancêtre animé (ex. l'entrée d'une
@@ -435,6 +490,15 @@ function Card3DInner({
         // même arbre se marcheraient dessus.
         const prets = await attendreBadges(node, 600);
         if (cancelled) return;
+        // La carte s'est posée depuis (un badge, un habillage arrivés) : on regarde encore.
+        const dosPose = dosDe(node) ? await attendreNoeud(() => dosRef.current) : null;
+        if (cancelled) return;
+        const cle = signature(node, dosPose, definition, echelle);
+        const poses = calquesDe(cle);
+        if (poses) {
+          setCaptured(poses);
+          return;
+        }
         const polices = await policesEnLigne(node);
         const background = await captureLayer(node, { excludeParts: ["player", "stats", "lumiere"] }, polices, definition / echelle);
         if (cancelled) return;
@@ -467,7 +531,10 @@ function Card3DInner({
           }
           if (cancelled) return;
         }
-        setCaptured({ background, playerLayer, stats, dos: dosUrl, matiere: dosDe(node)?.matiere ?? null, width, height });
+        const calques: CapturedLayers = { background, playerLayer, stats, dos: dosUrl, matiere: dosDe(node)?.matiere ?? null, width, height };
+        // Gardée seulement si elle est complète et n'a pas bougé pendant les photos.
+        if (prets && (!dosNode || dosUrl) && signature(node, dosNode, definition, echelle) === cle) garderCalques(cle, calques);
+        setCaptured(calques);
         if (!prets) void attendreBadges(node, Infinity).then(() => !cancelled && setEssai((n) => n + 1));
       } catch {
         // rasterisation indisponible — la carte plate ci-dessous reste

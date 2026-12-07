@@ -46,6 +46,7 @@
 // prévoient des divisions que pour les équipes du mode Team, avec montées et
 // descentes en fin de saison. La ligue du dimanche suit la règle de Sabri.
 
+import { formatDeDate } from "@/lib/format-date";
 import { rankPlayers, type RankedPlayer } from "./engine";
 import { isHidden } from "./hidden";
 import { estLeJour, jourMoisDuLibelle, ordreDuCalendrier } from "./convocation-temps";
@@ -294,7 +295,7 @@ export function phraseBilan(etat: EtatDivisions, bilan: BilanDivisions, nom: str
 
 /** Le jour, l'heure (en minutes) et l'année qu'il est à Paris. */
 export function aParis(d: Date): { annee: number; mois: number; jour: number; minutes: number } {
-  const parts = new Intl.DateTimeFormat("en-CA", {
+  const parts = formatDeDate("en-CA", {
     timeZone: "Europe/Paris",
     year: "numeric",
     month: "numeric",

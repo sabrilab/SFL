@@ -61,6 +61,7 @@
 // s'effacent le temps du filtre. Toucher une cible ouvre les affiches des
 // contrats sur elle (map/contrats-sur.tsx).
 
+import { formatDeDate } from "@/lib/format-date";
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -302,7 +303,7 @@ function teinte(nom: string): string {
 
 /** Aujourd'hui à Paris, « 2026-10-10 » (une chaîne : stable pour React). */
 function aujourdhuiParis(): string {
-  const parts = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Paris", year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(new Date());
+  const parts = formatDeDate("en-CA", { timeZone: "Europe/Paris", year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(new Date());
   const v = (t: string) => parts.find((x) => x.type === t)?.value ?? "";
   return `${v("year")}-${v("month")}-${v("day")}`;
 }
@@ -312,7 +313,7 @@ function aujourdhuiParis(): string {
 const rienAEcouter = () => () => {};
 const useAujourdhui = () => useSyncExternalStore(rienAEcouter, aujourdhuiParis, () => "");
 /** L'heure qu'il est à Paris (0–23), -1 côté serveur. */
-const heureParis = () => Number(new Intl.DateTimeFormat("fr-FR", { timeZone: "Europe/Paris", hour: "numeric", hour12: false }).format(new Date())) % 24;
+const heureParis = () => Number(formatDeDate("fr-FR", { timeZone: "Europe/Paris", hour: "numeric", hour12: false }).format(new Date())) % 24;
 const useHeure = () => useSyncExternalStore(rienAEcouter, heureParis, () => -1);
 const useEstIos = () =>
   useSyncExternalStore(rienAEcouter, () => /iPhone|iPad|iPod|Macintosh/.test(navigator.userAgent), () => false);
@@ -2672,7 +2673,7 @@ function CarteProposee({
 /** Le vert des terrains hors zone (map/stade.ts, teinte « vert » de nuit) : lisible sur la photo. */
 const VERT_ZONE = "#84D68C";
 
-const DATE_COURTE = new Intl.DateTimeFormat("fr-FR", { day: "numeric", month: "short", timeZone: "Europe/Paris" });
+const DATE_COURTE = formatDeDate("fr-FR", { day: "numeric", month: "short", timeZone: "Europe/Paris" });
 
 /**
  * Le récit d'une zone (30/10) : son numéro, ce qu'elle compte, et comment

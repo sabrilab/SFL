@@ -1,7 +1,9 @@
 /** « 2026-10-23 » → « jeudi 23 octobre » : les notifications et l'invitation d'un match. */
+import { formatDeDate } from "@/lib/format-date";
+
 export function jourLong(iso: string): string {
   const [a, m, d] = iso.split("-").map(Number);
-  return new Intl.DateTimeFormat("fr-FR", { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" }).format(
+  return formatDeDate("fr-FR", { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" }).format(
     new Date(Date.UTC(a, m - 1, d))
   );
 }
@@ -14,5 +16,5 @@ export function jourCourt(iso: string, aujourdhui: string): string {
   const ecart = Math.round((date.getTime() - Date.UTC(a0, m0 - 1, d0)) / 86_400_000);
   if (ecart === 0) return "Aujourd'hui";
   if (ecart === 1) return "Demain";
-  return new Intl.DateTimeFormat("fr-FR", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" }).format(date);
+  return formatDeDate("fr-FR", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" }).format(date);
 }

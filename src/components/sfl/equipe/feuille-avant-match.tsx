@@ -16,6 +16,7 @@
 // feuille telle qu'elle est, sans bouton. L'entraîneur n'y est jamais : il
 // ne joue pas. Rien ne l'explique à l'écran ; les chiffres suffisent.
 
+import { formatDeDate } from "@/lib/format-date";
 import { useMemo, useState } from "react";
 import { Check } from "lucide-react";
 import { toast } from "sonner";
@@ -42,7 +43,7 @@ const prenom = (nom: string) => nom.split(" ")[0];
 /** « Feuille de Lucien · lun. 14:02 » : qui l'a déposée, et quand (heure de Paris). */
 export function auteurFeuille(equipe: Equipe, f: FeuilleTeam): string {
   const par = equipe.membres.find((m) => m.id === f.par);
-  const quand = new Intl.DateTimeFormat("fr-FR", { weekday: "short", hour: "2-digit", minute: "2-digit", timeZone: "Europe/Paris" }).format(new Date(f.le));
+  const quand = formatDeDate("fr-FR", { weekday: "short", hour: "2-digit", minute: "2-digit", timeZone: "Europe/Paris" }).format(new Date(f.le));
   return [par ? `Feuille de ${prenom(par.name)}` : "Feuille", quand].join(" · ");
 }
 

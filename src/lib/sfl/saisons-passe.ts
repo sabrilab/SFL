@@ -21,6 +21,7 @@
 //
 // Pur : ni React ni réseau.
 
+import { formatDeDate } from "@/lib/format-date";
 import { jourMoisDuLibelle } from "./convocation-temps";
 import type { LigneXp } from "./missions";
 import { PASSE_GIVRE, PASSE_SAISON_1, type PalierPasse } from "./passe";
@@ -52,7 +53,7 @@ export const SAISONS_PASSE: readonly SaisonPasse[] = [
 
 /** L'heure qu'il est à Paris, en « AAAA-MM-JJ ». */
 export function jourParis(t: Date): string {
-  return new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Paris", year: "numeric", month: "2-digit", day: "2-digit" }).format(t);
+  return formatDeDate("en-CA", { timeZone: "Europe/Paris", year: "numeric", month: "2-digit", day: "2-digit" }).format(t);
 }
 
 /** La saison du Passe d'un jour « AAAA-MM-JJ » : celle qui le contient, sinon la dernière commencée. */

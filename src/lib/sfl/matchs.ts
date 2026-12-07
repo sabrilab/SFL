@@ -18,6 +18,7 @@
 // Chaque match a sa discussion, entre ceux qui en sont
 // (lib/sfl/discussion-match.ts) : y entrer l'y annonce.
 
+import { formatDeDate } from "@/lib/format-date";
 import { supabase } from "@/lib/supabase";
 import type { MatchBola } from "@/lib/sfl/ligue-vierge";
 import {
@@ -88,7 +89,7 @@ export function placesLibres(p: Partie): number {
 
 /** Aujourd'hui à Paris, en ISO. */
 export function aujourdhuiIso(): string {
-  return new Intl.DateTimeFormat("fr-CA", { timeZone: "Europe/Paris" }).format(new Date());
+  return formatDeDate("fr-CA", { timeZone: "Europe/Paris" }).format(new Date());
 }
 
 /** « 2026-10-20 » → « 20 oct. », le libellé des journées sur la Map. */

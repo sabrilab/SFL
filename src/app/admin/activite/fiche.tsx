@@ -5,6 +5,7 @@
 // par lib/sfl/suivi-joueur.ts. Demandée par Sabri le 22/10 pour Afid, un
 // nouveau venu très engagé qu'il ne connaissait pas.
 
+import { formatDeDate } from "@/lib/format-date";
 import { useMemo } from "react";
 import { ChevronLeft, Mail } from "lucide-react";
 import { DAY, duree, jjmm, type Evenement } from "@/lib/sfl/retention";
@@ -14,8 +15,8 @@ import { cn } from "@/lib/utils";
 import { Barres } from "./graphiques";
 import type { PhotoStudio } from "./vue";
 
-const JOUR = new Intl.DateTimeFormat("fr-FR", { weekday: "short", day: "2-digit", month: "2-digit" });
-const HEURE = new Intl.DateTimeFormat("fr-FR", { hour: "2-digit", minute: "2-digit" });
+const JOUR = formatDeDate("fr-FR", { weekday: "short", day: "2-digit", month: "2-digit" });
+const HEURE = formatDeDate("fr-FR", { hour: "2-digit", minute: "2-digit" });
 const FILTRE_FR: Record<string, [string, string]> = {
   studio: ["photo de studio", "photos de studio"],
   drapeau: ["drapeau", "drapeaux"],
