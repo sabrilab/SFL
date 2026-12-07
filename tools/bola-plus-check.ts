@@ -267,8 +267,9 @@ async function banc() {
     const base = { nom: "Sabri", maintenant: lundiApres, paiementActif: true, abonne: false as boolean | null };
     assert.ok(!abonnementRequis(base), "un admin n'est jamais bloqué");
     assert.ok(abonnementRequis({ ...base, apercu: true }), "l'aperçu admin montre le verrou");
-    assert.ok(!abonnementRequis({ ...base, nom: "Abdel" }), "Bola Plus fermé aux joueurs : personne n'est bloqué");
-    assert.ok(!abonnementRequis({ ...base, nom: "Abdel", apercu: true }), "l'aperçu est réservé aux admins");
+    assert.ok(abonnementRequis({ ...base, nom: "Abdel" }), "ouvert à tous (07/12) : un joueur non abonné qui a déjà joué est bloqué");
+    assert.ok(!abonnementRequis({ ...base, nom: "Abdel", journeesJouees: 0 }), "sauf un nouveau joueur");
+    assert.ok(!abonnementRequis({ ...base, nom: "Abdel", maintenant: dimancheSoir }), "pas avant la fin du 13/12");
     assert.ok(!abonnementRequis({ ...base, apercu: true, abonne: true }), "un abonné joue");
     assert.ok(!abonnementRequis({ ...base, apercu: true, abonne: null }), "Stripe muet : on joue");
     assert.ok(!abonnementRequis({ ...base, maintenant: dimancheSoir, paiementActif: true }) , "dimanche soir : encore gratuit");
@@ -305,8 +306,9 @@ async function banc() {
   assert.deepEqual([libelleCollectorCourt(63), libelleCollectorCourt(1)], ["63\u00a0maillots", "1\u00a0maillot"]);
   assert.deepEqual(STATUTS_COLLECTOR, ["active", "past_due", "canceled"], "un maillot par annuel payé, même résilié depuis");
   // 0 · Qui voit Bola Plus en ligne (16/11) : Ilyes et Sabri, personne d'autre.
-  assert.ok(voitBolaPlus("Ilyes") && voitBolaPlus("Sabri"), "les deux admins voient Bola Plus");
-  for (const nom of ["Léo", "sabri", "Sidali", "", null, undefined]) assert.equal(voitBolaPlus(nom), false, `${String(nom)} ne voit pas Bola Plus`);
+  // Bola, 07/12 : « activer le paywall pour tout le monde ».
+  for (const nom of ["Ilyes", "Sabri", "Léo", "Sidali"]) assert.ok(voitBolaPlus(nom), `${nom} voit Bola Plus`);
+  for (const nom of ["", "  ", null, undefined]) assert.equal(voitBolaPlus(nom), false, "sans compte, rien");
 
   // 4 · Dans un aperçu.
   for (const env of [undefined, "preview", "development"]) {
