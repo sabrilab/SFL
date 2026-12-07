@@ -1261,27 +1261,13 @@ html[data-clavier] .bp-barre {
   font-weight: 600;
   opacity: 0.7;
 }
-/* Le maillot floqué au nom du joueur (03/12) : le nom sous BOLA, à l'encre du maillot. */
+/* Le maillot collector, sans nom (Bola, 07/12). */
 .bp-cadeau__maillot {
   position: relative;
   flex: none;
   line-height: 0;
 }
-.bp-cadeau__flocage {
-  position: absolute;
-  top: 47%;
-  left: 0;
-  right: 0;
-  overflow: hidden;
-  font-size: 6.5px;
-  font-weight: 900;
-  line-height: 1;
-  letter-spacing: 0.04em;
-  text-align: center;
-  white-space: nowrap;
-  color: rgb(10 11 13);
-}
-/* Sous le maillot, sur toute la largeur (03/12) : « Floqué SABRI », puis le vrai compteur des 100 maillots. */
+/* Sous le maillot, sur toute la largeur : le vrai compteur des 100 maillots. */
 .bp-cadeau__pied {
   display: flex;
   flex-basis: 100%;
@@ -1629,9 +1615,6 @@ button.bp-fonctions__ligne--plus:active {
   .bp-cadeau__image {
     width: 56px;
   }
-  .bp-cadeau__flocage {
-    font-size: 5px;
-  }
   .bp-cadeau__porte {
     width: 48px;
     height: 60px;
@@ -1662,7 +1645,7 @@ button.bp-fonctions__ligne--plus:active {
   .bp-prix .bouton-principal {
     height: 46px;
   }
-  /* Le cadeau sur deux colonnes : le maillot à gauche, le titre, le flocage et le compteur à droite. */
+  /* Le cadeau sur deux colonnes : le maillot à gauche, le titre et le compteur à droite. */
   .bp-cadeau,
   :root:not(.dark) .bp-cadeau {
     display: grid;
@@ -1695,13 +1678,10 @@ button.bp-fonctions__ligne--plus:active {
     min-height: 34px;
   }
 }
-/* Le plus court (iPhone SE dans Safari) : le flocage se lit déjà sur le maillot ; la liste SFL au plus serré. */
+/* Le plus court (iPhone SE dans Safari) : la liste SFL au plus serré. */
 @container diapo (max-height: 399px) {
   .bp-offre__face {
     gap: 3px;
-  }
-  .bp-cadeau__pied .bp-cadeau__sous {
-    display: none;
   }
   .bp-saison-sfl {
     padding: 8px 12px 9px;

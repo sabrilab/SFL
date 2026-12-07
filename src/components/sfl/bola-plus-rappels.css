@@ -55,27 +55,28 @@
   color: rgb(255 255 255 / 0.6);
 }
 
-/* Le bandeau (04/12) : une pilule de nuit au-dessus de la barre d'onglets, ton maillot floqué à gauche,
-   ce qu'il t'apporte, le temps qui reste en lime. */
+
+/* La capsule (07/12, direction « Feuille ») : petite, centrée, en verre sombre au-dessus de la barre
+   d'onglets ; la lune, « Bola Plus », le temps qui reste. */
 .bpr-bandeau {
   position: fixed;
   left: 50%;
   z-index: 39;
   bottom: calc(max(calc(env(safe-area-inset-bottom) - 4px), 14px) + 76px);
-  width: min(calc(100% - 32px), 430px);
-  transform: translateX(-50%);
   display: flex;
   align-items: center;
-  gap: 2px;
-  padding: 5px 4px 5px 5px;
+  max-width: calc(100% - 32px);
+  padding: 4px 4px 4px 14px;
   border-radius: 999px;
-  background:
-    radial-gradient(60% 140% at 0% 50%, color-mix(in srgb, var(--bp-plus-vif) 45%, transparent), transparent 70%),
-    var(--bp-nuit);
+  transform: translateX(-50%);
+  background: rgb(10 10 18 / 0.72);
+  -webkit-backdrop-filter: blur(16px) saturate(1.4);
+  backdrop-filter: blur(16px) saturate(1.4);
   color: #fff;
+  font-size: 14px;
   box-shadow:
-    0 10px 30px rgb(0 0 0 / 0.35),
-    inset 0 0 0 1px rgb(255 255 255 / 0.12);
+    0 8px 24px rgb(0 0 0 / 0.25),
+    inset 0 0 0 1px rgb(255 255 255 / 0.1);
   animation: bpr-arrive 420ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
 }
 html[data-clavier] .bpr-bandeau {
@@ -90,70 +91,133 @@ html[data-clavier] .bpr-bandeau {
 .bpr-bandeau__lien {
   display: flex;
   min-width: 0;
-  flex: 1;
   align-items: center;
-  gap: 10px;
-  min-height: 42px;
-}
-.bpr-bandeau__maillot {
-  width: 42px;
-  height: 42px;
-  border-radius: 999px;
-  background: rgb(255 255 255 / 0.1);
-}
-.bpr-bandeau__maillot .bpr-maillot__image {
-  width: 34px;
-}
-.bpr-bandeau__maillot .bpr-maillot__nom {
-  font-size: 3.4px;
-}
-.bpr-bandeau__texte {
-  display: flex;
-  min-width: 0;
-  flex: 1;
-  flex-direction: column;
-  line-height: 1.15;
+  gap: 8px;
+  min-height: 32px;
 }
 .bpr-bandeau__nom {
-  overflow: hidden;
-  font-size: 14px;
-  font-weight: 800;
-  text-overflow: ellipsis;
+  font-weight: 700;
   white-space: nowrap;
-}
-.bpr-bandeau__offre {
-  overflow: hidden;
-  font-size: 12px;
-  font-weight: 600;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  color: rgb(255 255 255 / 0.66);
 }
 .bpr-bandeau__temps {
-  flex-shrink: 0;
-  padding: 5px 10px;
-  border-radius: 999px;
-  background: var(--bp-prix);
-  color: var(--bp-nuit);
-  font-size: 13px;
-}
-.bpr-bandeau__temps .bpr-point {
-  background: var(--bp-nuit);
-  box-shadow: none;
-  animation: none;
-}
-.bpr-bandeau__fermer {
-  display: flex;
-  width: 34px;
-  height: 34px;
-  flex-shrink: 0;
-  align-items: center;
-  justify-content: center;
-  border-radius: 999px;
+  white-space: nowrap;
   color: rgb(255 255 255 / 0.6);
 }
+.bpr-bandeau__chevron {
+  flex: none;
+  opacity: 0.5;
+}
+.bpr-bandeau__fermer {
+  display: grid;
+  flex: none;
+  width: 32px;
+  height: 32px;
+  place-items: center;
+  border-radius: 999px;
+  opacity: 0.6;
+}
 
-/* Le maillot collector, floqué au nom du joueur : le nom sous BOLA, à l'encre du maillot. */
+/* La feuille du jour (07/12, direction « Feuille ») : elle monte du bas, l'app reste visible derrière. */
+.bpr-feuille {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  color: #fff;
+}
+.bpr-feuille__voile {
+  position: absolute;
+  inset: 0;
+  background: rgb(0 0 0 / 0.45);
+  animation: bpr-fondu 260ms ease both;
+}
+@keyframes bpr-fondu {
+  from {
+    opacity: 0;
+  }
+}
+.bpr-feuille__corps {
+  position: relative;
+  width: min(100%, 480px);
+  padding: 18px 22px calc(max(env(safe-area-inset-bottom), 16px) + 12px);
+  border-radius: 28px 28px 0 0;
+  background: var(--bp-nuit);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.08);
+  animation: bpr-feuille-monte 380ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+@keyframes bpr-feuille-monte {
+  from {
+    transform: translateY(100%);
+  }
+}
+.bpr-feuille__tete {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 22px;
+}
+.bpr-feuille__marque {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 15px;
+  font-weight: 700;
+}
+.bpr-feuille__fermer {
+  display: grid;
+  width: 30px;
+  height: 30px;
+  place-items: center;
+  border-radius: 999px;
+  background: rgb(255 255 255 / 0.1);
+  color: rgb(255 255 255 / 0.8);
+}
+.bpr-feuille__titre {
+  font-size: 15px;
+  font-weight: 600;
+  color: rgb(255 255 255 / 0.6);
+}
+.bpr-feuille__prix {
+  margin-top: 4px;
+  font-size: 44px;
+  font-weight: 800;
+  letter-spacing: -1.4px;
+  line-height: 1.05;
+}
+.bpr-feuille__prix span {
+  font-size: 17px;
+  font-weight: 600;
+  letter-spacing: 0;
+  color: rgb(255 255 255 / 0.6);
+}
+.bpr-feuille__sous {
+  margin-top: 4px;
+  font-size: 14px;
+  color: rgb(255 255 255 / 0.5);
+}
+.bpr-feuille__temps {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 20px 0 22px;
+  padding-top: 16px;
+  border-top: 1px solid rgb(255 255 255 / 0.1);
+  font-size: 15px;
+  font-weight: 600;
+}
+.bpr-feuille__voir {
+  width: 100%;
+  height: 52px;
+  border-radius: 999px;
+  background: #fff;
+  color: #000;
+  font-size: 17px;
+  font-weight: 700;
+}
+
+/* Le maillot collector, sans nom (la tuile de Ma carte). */
 .bpr-maillot {
   position: relative;
   display: inline-flex;
@@ -165,207 +229,6 @@ html[data-clavier] .bpr-bandeau {
 .bpr-maillot__image {
   height: auto;
   filter: drop-shadow(0 6px 12px rgb(0 0 0 / 0.35));
-}
-.bpr-maillot__nom {
-  position: absolute;
-  top: 47%;
-  left: 0;
-  right: 0;
-  overflow: hidden;
-  font-weight: 900;
-  line-height: 1;
-  letter-spacing: 0.04em;
-  text-align: center;
-  white-space: nowrap;
-  color: rgb(10 11 13);
-}
-
-/* L'écran du jour (04/12) : plein écran, comme l'ouverture de la page Bola Plus : le stade teint, BOLA et
-   la SFL, ton maillot floqué au centre, le prix annuel en lime, le compte à rebours. */
-.bpr-ouverture {
-  position: fixed;
-  inset: 0;
-  z-index: 60;
-  display: flex;
-  justify-content: center;
-  overflow: hidden;
-  background: var(--bp-nuit);
-  color: #fff;
-  animation: bpr-fondu 300ms ease both;
-}
-@keyframes bpr-fondu {
-  from {
-    opacity: 0;
-  }
-}
-.bpr-ouverture__photo {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  object-position: center 30%;
-  opacity: 0.55;
-}
-.bpr-ouverture::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  background:
-    linear-gradient(to bottom, color-mix(in srgb, var(--bp-plus-vif) 35%, transparent), transparent 35%),
-    linear-gradient(to top, var(--bp-nuit) 0%, color-mix(in srgb, var(--bp-nuit) 85%, transparent) 42%, transparent 75%);
-}
-.bpr-ouverture__fiche {
-  position: relative;
-  z-index: 1;
-  display: flex;
-  width: min(100%, 480px);
-  flex-direction: column;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: calc(24px + env(safe-area-inset-top)) 22px calc(14px + env(safe-area-inset-bottom));
-  text-align: center;
-  animation: bpr-monte 420ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
-}
-@keyframes bpr-monte {
-  from {
-    transform: translateY(24px);
-    opacity: 0;
-  }
-}
-.bpr-ouverture__logos {
-  display: flex;
-  width: 100%;
-  flex-direction: column;
-  align-items: center;
-  gap: 10px;
-}
-.bpr-ouverture__bola {
-  width: 26%;
-  height: auto;
-  filter: drop-shadow(0 6px 24px rgb(0 0 0 / 0.45));
-}
-.bpr-ouverture__sfl {
-  display: block;
-  width: 52%;
-  aspect-ratio: 735 / 237;
-  background: #fff;
-  mask: url(/bola/sfl.svg) center / contain no-repeat;
-  -webkit-mask: url(/bola/sfl.svg) center / contain no-repeat;
-  filter: drop-shadow(0 6px 24px rgb(0 0 0 / 0.45));
-}
-.bpr-ouverture__cadeau {
-  display: flex;
-  min-height: 0;
-  flex: 1;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-}
-.bpr-ouverture__maillot .bpr-maillot__image {
-  width: min(46vw, 190px);
-  filter: drop-shadow(0 18px 30px rgb(0 0 0 / 0.55));
-}
-.bpr-ouverture__maillot .bpr-maillot__nom {
-  font-size: min(3.6vw, 15px);
-}
-.bpr-ouverture__cadeau-titre {
-  font-size: 17px;
-  font-weight: 800;
-}
-.bpr-collector {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 13px;
-  font-weight: 700;
-  color: rgb(255 255 255 / 0.8);
-}
-.bpr-collector__jauge {
-  position: relative;
-  width: 64px;
-  height: 5px;
-  overflow: hidden;
-  border-radius: 999px;
-  background: rgb(255 255 255 / 0.18);
-}
-.bpr-collector__jauge > span {
-  position: absolute;
-  inset: 0 auto 0 0;
-  border-radius: inherit;
-  background: var(--bp-prix);
-}
-.bpr-ouverture__bas {
-  display: flex;
-  width: 100%;
-  flex-direction: column;
-  align-items: center;
-  gap: 8px;
-}
-.bpr-ouverture__titre {
-  padding: 3px 10px;
-  border-radius: 6px;
-  background: var(--bp-prix);
-  color: var(--bp-nuit);
-  font-size: 12px;
-  font-weight: 800;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-}
-.bpr-ouverture__prix {
-  display: flex;
-  align-items: baseline;
-  gap: 8px;
-  font-size: 52px;
-  line-height: 0.95;
-}
-.bpr-ouverture__par {
-  font-size: 16px;
-  font-weight: 600;
-  color: rgb(255 255 255 / 0.78);
-}
-.bpr-ouverture__facture {
-  margin-top: -4px;
-  font-size: 13px;
-  font-weight: 600;
-  color: rgb(255 255 255 / 0.66);
-}
-.bpr-ouverture__temps {
-  margin: 2px 0 6px;
-}
-.bpr-ouverture__voir {
-  width: 100%;
-  height: 52px;
-  border-radius: 999px;
-  background: var(--bp-prix);
-  color: var(--bp-nuit);
-  font-size: 17px;
-  font-weight: 800;
-}
-.bpr-ouverture__tard {
-  height: 40px;
-  font-size: 15px;
-  font-weight: 600;
-  color: rgb(255 255 255 / 0.7);
-}
-/* Écran court (iPhone SE) : le maillot et le compte à rebours se resserrent. */
-@media (max-height: 700px) {
-  .bpr-ouverture__maillot .bpr-maillot__image {
-    width: min(34vw, 130px);
-  }
-  .bpr-ouverture__prix {
-    font-size: 44px;
-  }
-  .bpr-ouverture .bpr-case {
-    min-width: 52px;
-    padding: 6px 5px 5px;
-  }
-  .bpr-ouverture .bpr-chiffre {
-    font-size: 24px;
-  }
 }
 
 /* Sur la page et la tuile : le compte à rebours suit la couleur de son support */
@@ -383,8 +246,8 @@ html[data-clavier] .bpr-bandeau {
 @media (prefers-reduced-motion: reduce) {
   .bpr-point,
   .bpr-bandeau,
-  .bpr-ouverture,
-  .bpr-ouverture__fiche {
+  .bpr-feuille__voile,
+  .bpr-feuille__corps {
     animation: none;
   }
 }
@@ -438,3 +301,4 @@ html[data-clavier] .bpr-bandeau {
   padding: 6px 12px;
   font-size: 13px;
 }
+

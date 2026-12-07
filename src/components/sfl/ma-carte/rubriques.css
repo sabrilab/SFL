@@ -186,7 +186,7 @@
   pointer-events: none;
   color: var(--foreground);
 }
-/* Le maillot collector floqué, à droite, penché, qui déborde un peu de la tuile. */
+/* Le maillot collector (sans nom), à droite, penché, qui déborde un peu de la tuile. */
 .tuile .tuile__maillot {
   position: absolute;
   z-index: -1;
@@ -198,9 +198,6 @@
 }
 .tuile__maillot .bpr-maillot__image {
   width: 68px;
-}
-.tuile__maillot .bpr-maillot__nom {
-  font-size: 5.5px;
 }
 /* « C'est noté », à gauche de l'emblème, sans le toucher. */
 .tuile__note {

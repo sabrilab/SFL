@@ -75,10 +75,8 @@ import {
   STUDIO_VISIBLE,
   STATUT_FONDATEUR,
   LIBELLE_REJOINDRE,
-  flocage,
   libelleCollector,
   libelleCollectorCourt,
-  libelleFlocage,
   COLLECTOR_TOTAL,
   CARTE_TOI,
   FONCTIONS_BOLA_PLUS,
@@ -110,7 +108,7 @@ import {
 import { BALLONS_FORMULE } from "@/lib/sfl/studio";
 import { cn } from "@/lib/utils";
 import { MentionStudio, VisuelStudio } from "@/components/sfl/studio-bola";
-import { CompteAReboursBolaPlus, MaillotFloque } from "@/components/sfl/bola-plus-rappels";
+import { CompteAReboursBolaPlus, MaillotCollector } from "@/components/sfl/bola-plus-rappels";
 import { BoutonSAbonner, PAIEMENT_ACTIF } from "@/components/sfl/bola-plus-paiement";
 import { useCollector } from "@/hooks/use-collector";
 import { useCompteARebours } from "@/hooks/use-compte-a-rebours";
@@ -168,8 +166,8 @@ export function TuileBolaPlus() {
       aria-label={interet ? "Bola Plus, c'est noté" : "Bola Plus"}
       className="tuile tuile--plus col-span-2 flex min-h-[76px] items-center justify-between gap-3 px-4"
     >
-      {/* Le cadeau lui-même : le maillot collector floqué à son nom (blanc, col noir : la tuile reste en noir et blanc). */}
-      <MaillotFloque nom={flocage(session?.name)} className="tuile__maillot" />
+      {/* Le cadeau lui-même : le maillot collector, sans nom (blanc, col noir : la tuile reste en noir et blanc). */}
+      <MaillotCollector className="tuile__maillot" />
       <span className="flex flex-col items-start gap-1">
         <span className="text-[16px] leading-[1.15] font-bold tracking-[-0.2px] whitespace-nowrap">Bola Plus</span>
         {/* Le compte à rebours du prix premiers joueurs (bola-plus-rappels.tsx) */}
@@ -595,14 +593,12 @@ function VisuelBolaPlus() {
 }
 
 /**
- * Le cadeau de l'annuel : le maillot collector, sous le prix (Bola, 02/12). Depuis le 03/12 (stratégie de
- * conversion) : floqué au nom du joueur connecté, sur l'image et en toutes lettres, et le vrai compteur des
- * 100 maillots (useCollector, lu côté serveur ; rien tant qu'on ne le sait pas).
+ * Le cadeau de l'annuel : le maillot collector, sous le prix (Bola, 02/12), et le vrai compteur des
+ * 100 maillots (useCollector, lu côté serveur ; rien tant qu'on ne le sait pas). Sans nom : Bola, 07/12,
+ * « je ne veux pas floquer leur nom : il ne sera pas personnalisé ».
  */
 function CadeauAnnuel() {
   const c = CADEAU_ANNUEL;
-  const session = useSession();
-  const nom = flocage(session?.name);
   const restants = useCollector();
   return (
     <span className="bp-cadeau">
@@ -620,11 +616,6 @@ function CadeauAnnuel() {
           draggable={false}
           className="bp-cadeau__image"
         />
-        {nom && (
-          <span className="bp-cadeau__flocage" aria-hidden>
-            {nom}
-          </span>
-        )}
       </span>
       <span className="bp-cadeau__texte">
         <span className="bp-cadeau__titre">{c.titre}</span>
@@ -642,11 +633,10 @@ function CadeauAnnuel() {
         draggable={false}
         className="bp-cadeau__porte"
       />
-      {/* Dessous, sur toute la largeur : le flocage en toutes lettres, puis ce qui reste des 100. */}
-      {(nom || restants !== null) && (
+      {/* Dessous, sur toute la largeur : ce qui reste des 100. */}
+      {restants !== null && (
         <span className="bp-cadeau__pied tabular-nums">
-          {nom && <span className="bp-cadeau__sous">{libelleFlocage(nom)}</span>}
-          {restants !== null && (
+          {(
             <span className="bp-cadeau__compteur">
               <span className="bp-cadeau__jauge" aria-hidden>
                 <span style={{ width: `${(restants / COLLECTOR_TOTAL) * 100}%` }} />

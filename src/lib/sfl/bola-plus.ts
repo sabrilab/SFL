@@ -298,24 +298,6 @@ export const libelleCollector = (restants: number) => `${restants}\u00a0sur\u00a
 export const libelleCollectorCourt = (restants: number) => `${restants}\u00a0maillot${restants > 1 ? "s" : ""}`;
 
 /**
- * Le flocage du maillot collector (stratégie du 03/12, « ton maillot, à ton nom ») : le nom du joueur en
- * capitales, lettres seulement, 12 au plus (ce qui tient dans le dos). Rien si le nom n'en garde aucune.
- */
-export function flocage(nom: string | null | undefined): string | null {
-  const propre = (nom ?? "")
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .replace(/[^A-Za-z -]/g, "")
-    .trim()
-    .toUpperCase()
-    .slice(0, 12)
-    .trim();
-  return propre || null;
-}
-/** « Floqué SABRI ». */
-export const libelleFlocage = (nom: string) => `Floqué ${nom}`;
-
-/**
  * Le statut Fondateur (Bola, 02/12 20:32 : « statut fondateur je le réserve à ceux qui payent à l'année ») :
  * l'annuel pris avant la fin du prix premiers joueurs (compte-a-rebours.ts) garde son prix tant qu'il reste
  * abonné, et le maillot collector. Montré sur la face Annuel seulement.

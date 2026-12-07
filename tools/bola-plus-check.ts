@@ -107,7 +107,7 @@ import {
   type Visuel,
   type LigneInteret,
 } from "../src/lib/sfl/bola-plus";
-import { voitBolaPlus, COLLECTOR_TOTAL, STATUTS_COLLECTOR, collectorRestants, flocage, libelleCollector, libelleCollectorCourt, libelleFlocage } from "../src/lib/sfl/bola-plus";
+import { voitBolaPlus, COLLECTOR_TOTAL, STATUTS_COLLECTOR, collectorRestants, libelleCollector, libelleCollectorCourt } from "../src/lib/sfl/bola-plus";
 import { createHmac } from "node:crypto";
 import { signatureValide } from "../src/lib/server/stripe.server";
 import { FIN_PREMIERS_JOUEURS, casesDe, resteAvant, resteCourt } from "../src/lib/sfl/compte-a-rebours";
@@ -286,14 +286,12 @@ async function banc() {
   assert.equal(resteCourt(resteAvant(FIN_PREMIERS_JOUEURS, FIN_PREMIERS_JOUEURS - 65_500)), "01 min 05 s", "arrondi vers le bas");
   const apres = resteAvant(FIN_PREMIERS_JOUEURS, FIN_PREMIERS_JOUEURS + 1);
   assert.ok(apres.fini && !apres.dernierJour && apres.jours === 0 && apres.secondes === 0, "après la fin : terminé, jamais négatif");
-  // 0 quater · Les maillots collector (03/12) : 100, jamais sous 0 ni au-dessus ; le flocage du nom.
+  // 0 quater · Les maillots collector (03/12) : 100, jamais sous 0 ni au-dessus (sans nom depuis le 07/12).
   assert.equal(COLLECTOR_TOTAL, 100);
   assert.deepEqual([0, 37, 99, 100, 140, -3, 2.7].map(collectorRestants), [100, 63, 1, 0, 0, 100, 98]);
   assert.equal(libelleCollector(63), "63\u00a0sur\u00a0100");
   assert.deepEqual([libelleCollectorCourt(63), libelleCollectorCourt(1)], ["63\u00a0maillots", "1\u00a0maillot"]);
   assert.deepEqual(STATUTS_COLLECTOR, ["active", "past_due", "canceled"], "un maillot par annuel payé, même résilié depuis");
-  assert.deepEqual(["Sabri", "Gaïl", "Jean-Éric", "  Zakary  ", "Abdelkader Benali", "123", "", null].map(flocage), ["SABRI", "GAIL", "JEAN-ERIC", "ZAKARY", "ABDELKADER B", null, null, null]);
-  assert.equal(libelleFlocage("SABRI"), "Floqué SABRI");
   // 0 · Qui voit Bola Plus en ligne (16/11) : Ilyes et Sabri, personne d'autre.
   assert.ok(voitBolaPlus("Ilyes") && voitBolaPlus("Sabri"), "les deux admins voient Bola Plus");
   for (const nom of ["Léo", "sabri", "Sidali", "", null, undefined]) assert.equal(voitBolaPlus(nom), false, `${String(nom)} ne voit pas Bola Plus`);
@@ -867,11 +865,11 @@ async function banc() {
     assert.ok(/alt=\{visuel\.alt\}/.test(photo) && /alt=\{AFFICHE\.alt\}/.test(ouverture), "chaque visuel a son texte de remplacement");
     assert.ok(/srcSet=\{sourcesVisuel\(/.test(photo) && /sizes=\{TAILLES\}/.test(photo) && /loading="lazy"/.test(photo), "les visuels : trois tailles, chargés quand on y arrive");
     // La priorité 1 de la stratégie (03/12) : le prix roule sur l'ouverture et dans l'offre ; le maillot
-    // collector floqué au nom du compte ; le compteur des 100 seulement quand le vrai nombre est connu ;
+    // collector, jamais floqué (Bola, 07/12 : « il ne sera pas personnalisé ») ; le compteur des 100 seulement quand le vrai nombre est connu ;
     // le statut Fondateur sur l'annuel seulement ; le gain de l'annuel écrit dans le bouton de paiement.
     const cadeau = bloc("CadeauAnnuel");
     assert.ok(/<PrixRoulant texte=\{p\.mois\} /.test(ouverture) && /<PrixRoulant texte=\{PRIX_FORMULE\[affichee\]\.mois\} /.test(offre), "le prix roule, sur l'ouverture et dans l'offre");
-    assert.ok(/flocage\(session\?\.name\)/.test(cadeau) && /\{restants !== null && \(/.test(cadeau) && /useCollector\(\)/.test(cadeau), "le maillot à ton nom, et le compteur seulement s'il est connu");
+    assert.ok(!/flocage|session/.test(cadeau) && /\{restants !== null && \(/.test(cadeau) && /useCollector\(\)/.test(cadeau), "le maillot collector sans nom, et le compteur seulement s'il est connu");
     assert.ok(/f === "annuel" && fondateur && <span className="bp-formule__fondateur">\{STATUT_FONDATEUR\}<\/span>/.test(offre), "le statut Fondateur : sur l'annuel seulement");
     assert.ok(/libelle=\{LIBELLE_REJOINDRE\[/.test(offre) && /libelle=\{LIBELLE_REJOINDRE\[formule\]\}/.test(tsx), "le gain de l'annuel dans le bouton de paiement");
     assert.ok(/<CarteOuverture \/>/.test(ouverture), "ta carte en tête de l'ouverture");
