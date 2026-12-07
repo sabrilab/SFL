@@ -1,11 +1,11 @@
 // « S'abonner » à Bola Plus : la page de paiement Stripe (Checkout), pour le
-// compte qui appelle (lib/server/stripe.server.ts). Tant que Bola Plus n'est
-// pas ouvert à tous (voitBolaPlus), seuls les admins y arrivent ; sans les
-// variables Stripe, la route répond 503 et l'app garde « Je suis intéressé ».
+// compte qui appelle (lib/server/stripe.server.ts). Ouvert à tout compte
+// connecté depuis le 07/12 (Bola : « activer le paywall pour tout le monde ») ;
+// sans les variables Stripe, la route répond 503 et l'app garde « Je suis intéressé ».
 
 import { NextRequest, NextResponse } from "next/server";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
-import { appelant, estAdmin, serveur } from "@/lib/sfl/serveur-ligue.server";
+import { appelant, serveur } from "@/lib/sfl/serveur-ligue.server";
 import { sessionPaiement, stripeBranche } from "@/lib/server/stripe.server";
 import { FORMULES, type Formule } from "@/lib/sfl/bola-plus";
 import { nettoyer } from "@/lib/sfl/bola-plus-parcours";
@@ -19,8 +19,7 @@ const CLE_PUBLIQUE =
 /**
  * Sans la clé serveur (les aperçus Vercel ne l'ont pas, 02/12) : un client qui
  * agit au nom de l'appelant, avec la clé publique et son jeton. Le jeton est
- * vérifié par Supabase (getUser), l'admin lu par is_league_admin() en base
- * (la même règle qu'estAdmin), le nom par sa propre fiche (RLS).
+ * vérifié par Supabase (getUser), le nom lu par sa propre fiche (RLS).
  */
 function auNomDe(req: NextRequest): SupabaseClient | null {
   const jeton = req.headers.get("authorization")?.replace(/^Bearer\s+/i, "");
@@ -38,9 +37,6 @@ export async function POST(req: NextRequest) {
   if (!sb) return NextResponse.json({ error: "Session requise." }, { status: 401 });
   const moi = await appelant(sb, req);
   if (!moi) return NextResponse.json({ error: "Session requise." }, { status: 401 });
-  // Pour l'instant, Bola Plus n'est visible que des admins (voitBolaPlus) : la route suit.
-  const admin = cle ? await estAdmin(cle, moi.id) : (await sb.rpc("is_league_admin")).data === true;
-  if (!admin) return NextResponse.json({ error: "Pas encore ouvert." }, { status: 403 });
   const corps = (await req.json().catch(() => null)) as { formule?: string; parcours?: unknown } | null;
   const formule = FORMULES.find((f) => f === corps?.formule) as Formule | undefined;
   if (!formule) return NextResponse.json({ error: "Formule inconnue." }, { status: 400 });

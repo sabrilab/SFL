@@ -64,6 +64,8 @@ export async function sessionPaiement(o: { formule: Formule; joueur: string; ema
     "subscription_data[metadata][formule]": o.formule,
     locale: "fr",
     allow_promotion_codes: "true",
+    // Avec un code à 100 % (Bola, 07/12 : « ne rien débourser »), aucune carte n'est demandée.
+    payment_method_collection: "if_required",
     billing_address_collection: "auto",
     success_url: `${o.origine}/profil/bola-plus?paiement=ok`,
     cancel_url: `${o.origine}/profil/bola-plus?paiement=annule`,
