@@ -442,8 +442,8 @@ export const JAQUETTE = {
 } as const;
 export type MiseJaquette = (typeof JAQUETTE.mises)[number];
 
-/** La ligne de tête de la carte SFL, à part des autres (Sabri, 28/11 : « en premier 18 journées, chaque dimanche, Sunday Five League », pour aller au Pépite d'Or). */
-export const SAISON_SFL = { titre: "18 journées", ligne: "Chaque dimanche · Sunday Five League", but: "Jusqu'au Pépite d'Or." } as const;
+/** La ligne de tête de la carte SFL, à part des autres (Sabri, 28/11 : « en premier 18 journées, chaque dimanche, Sunday Five League », pour aller au Pépite d'Or ; Bola, 07/12 : « 32 journées sur l'année »). */
+export const SAISON_SFL = { titre: "32 journées sur l'année", ligne: "Chaque dimanche · Sunday Five League", but: "Jusqu'au Pépite d'Or." } as const;
 
 /**
  * « Ton studio » (Sabri, 28/11) : plus une carte du carrousel, une ligne de Bola Plus ; au toucher, sa carte
