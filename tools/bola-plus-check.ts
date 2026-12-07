@@ -34,7 +34,7 @@
 //       < 12 × 35 €, 4 échéances qui couvrent le prix, remises 43 % et 32 %
 //       calculées, jamais affichées) ; le bundle complet ; les avantages (une
 //       part et un identifiant chacun ; depuis le 28/11, cinq cartes : la
-//       SFL, « 18 journées » et ses six lignes, Bola Plus et ses lignes dont
+//       SFL, « 32 journées sur l'année » et ses six lignes, Bola Plus et ses lignes dont
 //       « Ton studio », Bola 27 en dernier) ; les visuels (trois largeurs, WebP,
 //       légers, « Image générée : » pour ceux qui le sont) ; la palette loin
 //       de l'or, du rouge et du cobalt des cartes, sans la braise, et ses
@@ -658,7 +658,7 @@ async function banc() {
       "la carte SFL : ses cinq lignes, dans l'ordre (02/12 : allégée)"
     );
   lignesJustes(LIGNES_SFL);
-  assert.equal(SAISON_SFL.titre, "18 journées", "la saison SFL : 18 journées");
+  assert.equal(SAISON_SFL.titre, "32 journées sur l'année", "la saison SFL : 32 journées sur l'année");
   assert.ok(SAISON_SFL.ligne.includes("Sunday Five League"), "la saison SFL : chaque dimanche, Sunday Five League");
   // Les photos de la SFL : décrites, et les images générées le disent.
   const visuelsSflJustes = (visuels: Record<string, Visuel>) => {
@@ -834,7 +834,7 @@ async function banc() {
     const sfl = bloc("VisuelSfl");
     assert.ok(/LIGNES_SFL\.map/.test(sfl) && /PHOTOS_SFL\.map/.test(sfl) && !/onClick/.test(sfl) && sfl.indexOf("bp-sfl-photos") > sfl.indexOf("LIGNES_SFL.map"), "la carte SFL : ses lignes, puis ses photos en petit carrousel dessous");
     assert.ok(!/bp-fonctions__ligne">[\s\S]*?(ImageCarte|<img)[\s\S]*?<\/li>/.test(sfl.slice(0, sfl.indexOf("bp-sfl-photos"))), "la carte SFL : plus de photo au bout des lignes (04/12)");
-    assert.ok(/SAISON_SFL\.titre/.test(sfl) && sfl.indexOf("bp-saison-sfl") < sfl.indexOf("LIGNES_SFL.map"), "la carte SFL : « 18 journées » en tête, avant les lignes");
+    assert.ok(/SAISON_SFL\.titre/.test(sfl) && sfl.indexOf("bp-saison-sfl") < sfl.indexOf("LIGNES_SFL.map"), "la carte SFL : « 32 journées » en tête, avant les lignes");
     const composant = bloc("DiapoComposant");
     assert.ok(/const Pied = PIEDS\[composant\];/.test(composant) && composant.indexOf("{Pied && <Pied />}") > composant.indexOf("{avantage.sous &&"), "les ballons du mois sous le titre de « Ton studio »");
     // Une seule barre « Je suis intéressé », effacée sur « Ton prix » où le bouton est dans la carte.
