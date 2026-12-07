@@ -6,7 +6,7 @@
 // quelque chose : après la journée gratuite, ou en aperçu admin. Un nouveau
 // joueur, sans aucune journée jouée, a sa première journée offerte (Bola, 07/12).
 
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { supabase } from "@/lib/supabase";
 import { useSession } from "@/hooks/use-session";
 import { PAIEMENT_ACTIF } from "@/components/sfl/bola-plus-paiement";
@@ -24,7 +24,9 @@ async function lireAbonnement(): Promise<boolean | null> {
     if (!jeton) return null;
     const r = await fetch("/api/bola-plus/statut", { headers: { Authorization: `Bearer ${jeton}` } });
     if (!r.ok) return null;
-    const json = (await r.json()) as { abonne?: boolean };
+    const json = (await r.json()) as { abonne?: boolean; branche?: boolean };
+    // Stripe pas branché : on ne sait pas, donc personne n'est bloqué.
+    if (json.branche === false) return null;
     return json.abonne === true;
   } catch {
     return null;
@@ -45,7 +47,11 @@ export function useAbonnementRequis(): boolean {
   const session = useSession();
   const nom = session?.name ?? null;
   const { saison } = useSeason();
-  const jouees = journeesJoueesPar(saison.entries, nom);
+  // Toutes saisons comprises : la journée offerte est pour qui n'a jamais joué.
+  const jouees = useMemo(
+    () => journeesJoueesPar(saison.entries, nom) + (saison.archives ?? []).reduce((n, a) => n + journeesJoueesPar(a.entries, nom), 0),
+    [saison.entries, saison.archives, nom],
+  );
   const apercu = useSyncExternalStore(rien, lireApercu, () => false);
   const [maintenant, setMaintenant] = useState<number | null>(null);
   const [abonne, setAbonne] = useState<boolean | null>(null);
@@ -68,7 +74,10 @@ export function useAbonnementRequis(): boolean {
     lu ??= lireAbonnement();
     lu.then((a) => {
       if (!fini) setAbonne(a);
-      if (a == null) lu = null;
+      // Seul « abonné » se garde : un « non » se relit à la prochaine page, pour
+      // qu'un joueur qui vient de payer (Stripe met parfois une minute à le
+      // retrouver) ne reste pas bloqué jusqu'au rechargement.
+      if (a !== true) lu = null;
     });
     return () => {
       fini = true;

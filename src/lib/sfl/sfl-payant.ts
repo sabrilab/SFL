@@ -16,8 +16,8 @@
 // Un Stripe injoignable ne bloque personne : dans le doute, on joue.
 //
 // Bola, 07/12 : « pour un nouveau joueur n'ayant fait aucun match, il a une
-// journée offerte de la SFL ». Tant qu'un joueur n'a aucune journée jouée
-// dans la saison (journeesJouees === 0), il peut dire « Je viens » sans
+// journée offerte de la SFL ». Tant qu'un joueur n'a aucune journée jouée,
+// saisons archivées comprises (journeesJouees === 0), il peut dire « Je viens » sans
 // abonnement ; dès sa première journée comptée, la suivante demande Bola Plus.
 
 import { isAdmin } from "./admin";
