@@ -68,6 +68,7 @@
 // cours ; une saison close garde les élus écrits dans son archive le jour de
 // sa clôture (cloturerSaison).
 
+import { formatDeDate } from "@/lib/format-date";
 import { findPlayerMatch, type Journee, type JourneeMatch, type MatchTeam } from "./engine";
 import type { Saison } from "./saisie/types";
 import { jourMoisDuLibelle } from "./convocation-temps";
@@ -167,7 +168,7 @@ export function votesCharges(): boolean {
 
 /** Aujourd'hui à Paris, « 2026-10-18 » — la base n'accepte que ce jour-là. */
 function aujourdhuiParis(): string {
-  return new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Paris" }).format(new Date());
+  return formatDeDate("en-CA", { timeZone: "Europe/Paris" }).format(new Date());
 }
 
 /** Pose (ou remplace) mon vote. Lève une erreur lisible si la base refuse. */

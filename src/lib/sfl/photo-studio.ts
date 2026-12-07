@@ -13,6 +13,8 @@
 // retiré le 27/10/2026 (Sabri : « Tu peux enlever le skin manga ») : les
 // lignes « manga » de la table photo_studio restent pour l'historique.
 
+import { formatDeDate } from "@/lib/format-date";
+
 export const FILTRES = [
   { id: "studio", label: "Neutre" },
   { id: "drapeau", label: "Drapeau" },
@@ -39,7 +41,7 @@ export const SELFIES_MAX = 3;
  */
 export const LIMITE_JOUR = 3;
 
-const HEURE_DE_PARIS = new Intl.DateTimeFormat("en-GB", {
+const HEURE_DE_PARIS = formatDeDate("en-GB", {
   timeZone: "Europe/Paris",
   year: "numeric",
   month: "numeric",

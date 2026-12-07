@@ -23,6 +23,7 @@
 //
 // Pur : aucune lecture de base ni d'écran.
 
+import { formatDeDate } from "@/lib/format-date";
 import { anneeProche, dateDeParis } from "./convocation-temps";
 import { isHidden } from "./hidden";
 import { heuresDeJournee, type SaisonLue } from "./missions";
@@ -68,7 +69,7 @@ function lireHeure(h: string): [number, number] | null {
 
 /** L'heure de Paris d'un instant, comme l'app l'écrit : « 11h00 ». */
 export function heureDeParis(d: Date): string {
-  const [h, m] = new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Paris", hour: "2-digit", minute: "2-digit", hourCycle: "h23" })
+  const [h, m] = formatDeDate("en-GB", { timeZone: "Europe/Paris", hour: "2-digit", minute: "2-digit", hourCycle: "h23" })
     .format(d)
     .split(":");
   return `${Number(h)}h${m}`;

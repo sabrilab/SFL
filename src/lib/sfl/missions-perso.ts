@@ -22,6 +22,7 @@
 //
 // Pur : ni React ni réseau.
 
+import { formatDeDate } from "@/lib/format-date";
 import { placeDe } from "./recrues";
 import { rangDe, XP_DIMANCHE, type LigneXp, type Rang, type TitreCouvert } from "./missions";
 import type { MatchValide } from "./carte-bola";
@@ -103,7 +104,7 @@ export function semaineDe(jour: string): string {
 
 /** Le jour d'aujourd'hui à Paris, en ISO. */
 export function aujourdhuiParis(maintenant: Date): string {
-  return new Intl.DateTimeFormat("fr-CA", {
+  return formatDeDate("fr-CA", {
     timeZone: "Europe/Paris",
     year: "numeric",
     month: "2-digit",
@@ -207,7 +208,7 @@ export function missionsPerso(
 
 /** L'écart de Paris à UTC à cet instant, en ms (+1 h l'hiver, +2 h l'été). */
 function decalageParis(t: number): number {
-  const parts = new Intl.DateTimeFormat("en-US", {
+  const parts = formatDeDate("en-US", {
     timeZone: "Europe/Paris",
     year: "numeric",
     month: "numeric",

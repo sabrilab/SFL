@@ -47,6 +47,7 @@
 // match validé, la fiche écrit donc sous le score le MVP de la ligue, celui
 // de la puce (mvpsDeLaFiche), et ses cartes y portent la puce aussi.
 
+import { formatDeDate } from "@/lib/format-date";
 import type { BoostType } from "./engine";
 import { jourMoisDuLibelle } from "./convocation-temps";
 import type { MatchEntry } from "./saisie/types";
@@ -119,7 +120,7 @@ export function titresDuJour(
 export function leJourMeme(libelle: string, t: Date): boolean {
   const jm = jourMoisDuLibelle(libelle);
   if (!jm) return false;
-  const parts = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Paris", day: "numeric", month: "numeric" }).formatToParts(t);
+  const parts = formatDeDate("en-CA", { timeZone: "Europe/Paris", day: "numeric", month: "numeric" }).formatToParts(t);
   const v = (type: string) => Number(parts.find((p) => p.type === type)?.value);
   return v("day") === jm.jour && v("month") === jm.mois;
 }

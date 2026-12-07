@@ -3,6 +3,8 @@
 // l'app dit jusqu'à quand, à l'heure de Paris. Sans « use client » : la
 // route des notifications (/api/equipes/notifier) le partage avec l'app.
 
+import { formatDeDate } from "@/lib/format-date";
+
 export const VALIDITE_INVITATION_H = 72;
 
 /** Quand tombe une invitation envoyée à `depuis`. */
@@ -12,7 +14,7 @@ export function finInvitation(depuis: string | number | Date): Date {
 
 const jourParis = (d: Date) => d.toLocaleDateString("sv-SE", { timeZone: "Europe/Paris" });
 const heureParis = (d: Date) =>
-  new Intl.DateTimeFormat("fr-FR", { timeZone: "Europe/Paris", hour: "2-digit", minute: "2-digit" }).format(d);
+  formatDeDate("fr-FR", { timeZone: "Europe/Paris", hour: "2-digit", minute: "2-digit" }).format(d);
 
 /** « 23:40 » (aujourd'hui), « demain 01:15 », sinon « samedi 01:15 » : heure de Paris. */
 export function quandTombe(d: Date, maintenant = new Date()): string {
@@ -22,7 +24,7 @@ export function quandTombe(d: Date, maintenant = new Date()): string {
   const heure = heureParis(d);
   if (ecart <= 0) return heure;
   if (ecart === 1) return `demain ${heure}`;
-  const jour = new Intl.DateTimeFormat("fr-FR", { timeZone: "Europe/Paris", weekday: "long" }).format(d);
+  const jour = formatDeDate("fr-FR", { timeZone: "Europe/Paris", weekday: "long" }).format(d);
   return `${jour} ${heure}`;
 }
 

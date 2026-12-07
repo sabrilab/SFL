@@ -10,6 +10,7 @@
 // existe déjà ce dimanche-là : il devient « Ouvrir la J5 » (une seule
 // journée par dimanche). Elle naît en brouillon : seule l'organisation la voit.
 
+import { formatDeDate } from "@/lib/format-date";
 import { useMemo, useState } from "react";
 import { TERRAINS_MAX } from "@/lib/sfl/equipes-division";
 import { labelDateFr, prochainDimanche } from "@/lib/sfl/convocation-temps";
@@ -25,7 +26,7 @@ const HEURES = ["10h00", "11h00", "12h30", "13h00", "14h00", "15h00"];
 export function dimanchesAVenir(n = 4, maintenant = new Date()): string[] {
   const out: string[] = [];
   let d = maintenant;
-  const jour = new Intl.DateTimeFormat("en-US", { timeZone: "Europe/Paris", weekday: "short" }).format(d);
+  const jour = formatDeDate("en-US", { timeZone: "Europe/Paris", weekday: "short" }).format(d);
   if (jour === "Sun") out.push(libelleCourt(labelDateFr(d)));
   while (out.length < n) {
     d = prochainDimanche(d);

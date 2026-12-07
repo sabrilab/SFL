@@ -21,6 +21,7 @@
 //
 // Pur.
 
+import { formatDeDate } from "@/lib/format-date";
 import { journeeJouee, journeeTerminee } from "./engine";
 import { etatRevelation, libelleRevelation, nouveauRegime } from "../revelation";
 import { coupDEnvoi, dateDeJournee, estBrouillon } from "./brouillon";
@@ -52,7 +53,7 @@ function jourDe(date: string, maintenant: Date): number | null {
 }
 
 function aujourdhui(maintenant: Date): number {
-  const p = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Paris", year: "numeric", month: "2-digit", day: "2-digit" }).format(maintenant);
+  const p = formatDeDate("en-CA", { timeZone: "Europe/Paris", year: "numeric", month: "2-digit", day: "2-digit" }).format(maintenant);
   const [y, m, d] = p.split("-").map(Number);
   return Date.UTC(y, m - 1, d);
 }

@@ -20,6 +20,7 @@
 // Noir et blanc, comme Ma note : les chiffres en Anton, les étiquettes en
 // Inter capitales.
 
+import { formatDeDate } from "@/lib/format-date";
 import { ANTON } from "@/components/sfl/actus/ecran";
 import { Card3DEnGrand } from "@/components/sfl/carte-en-grand";
 import { CarteEntraineur } from "@/components/sfl/carte-entraineur";
@@ -43,7 +44,7 @@ import { cn } from "@/lib/utils";
 
 const NOMBRE = { fontFamily: ANTON, lineHeight: 0.9 } as const;
 const jourCourt = (iso: string) =>
-  new Intl.DateTimeFormat("fr-FR", { timeZone: "UTC", day: "numeric", month: "short" }).format(new Date(`${iso.slice(0, 10)}T12:00:00Z`));
+  formatDeDate("fr-FR", { timeZone: "UTC", day: "numeric", month: "short" }).format(new Date(`${iso.slice(0, 10)}T12:00:00Z`));
 const gains = (g: Partial<StatsEntraineur>) =>
   CLES_ENTRAINEUR.filter((k) => g[k])
     .map((k) => `${LIBELLES_ENTRAINEUR[k]} +${g[k]}`)

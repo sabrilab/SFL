@@ -44,6 +44,7 @@
 // joueur Bola garde son droit). Même refus que sans session, avant tout
 // envoi, écriture ou appel payant.
 
+import { formatDeDate } from "@/lib/format-date";
 import { NextRequest, NextResponse } from "next/server";
 import { cleVapid } from "@/lib/server/web-push";
 import { prevenir, type Envoi } from "@/lib/server/push-envoi";
@@ -312,7 +313,7 @@ async function feuille(sb: NonNullable<ReturnType<typeof serveur>>, moi: string,
   const nom = (id: number) => ((noms ?? []) as { id: number; nom: string }[]).find((x) => x.id === id)?.nom ?? "";
   const qui = ((profil?.nom_affiche as string | null) ?? (profil?.name as string | undefined) ?? "Ton entraîneur").split(" ")[0];
   const coup = coupDEnvoiTeam({ jour: defi.jour, heure: String(defi.heure).slice(0, 5) });
-  const jour = new Intl.DateTimeFormat("fr-FR", { weekday: "short", timeZone: "Europe/Paris" }).format(coup);
+  const jour = formatDeDate("fr-FR", { weekday: "short", timeZone: "Europe/Paris" }).format(coup);
   const envois = new Map<string, Envoi>();
   for (const j of nouveaux)
     if (j !== moi)

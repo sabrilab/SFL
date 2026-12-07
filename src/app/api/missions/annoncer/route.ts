@@ -35,6 +35,7 @@
 // compte verrouillé reçoit le refus d'un compte non validé, avant tout envoi,
 // écriture ou appel payant.
 
+import { formatDeDate } from "@/lib/format-date";
 import { NextRequest, NextResponse } from "next/server";
 import { prevenir, type Envoi } from "@/lib/server/push-envoi";
 import { cleVapid } from "@/lib/server/web-push";
@@ -51,7 +52,7 @@ const JOUR = [9, 22] as const;
 
 /** L'heure qu'il est à Paris (0 à 23). */
 const heureParis = (d: Date) =>
-  Number(new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Paris", hour: "2-digit", hourCycle: "h23" }).format(d));
+  Number(formatDeDate("en-GB", { timeZone: "Europe/Paris", hour: "2-digit", hourCycle: "h23" }).format(d));
 
 const couper = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
 
@@ -63,9 +64,9 @@ function annonce(contrat: Mission, nom: (n: string) => string): string {
 
 /** « dimanche 13h00 », ou « 13h00 » le jour même — à l'heure de Paris. */
 function limite(coupEnvoi: Date, heure: string, maintenant: Date): string {
-  const jour = (d: Date) => new Intl.DateTimeFormat("fr-FR", { timeZone: "Europe/Paris", dateStyle: "short" }).format(d);
+  const jour = (d: Date) => formatDeDate("fr-FR", { timeZone: "Europe/Paris", dateStyle: "short" }).format(d);
   if (jour(coupEnvoi) === jour(maintenant)) return heure;
-  const nom = new Intl.DateTimeFormat("fr-FR", { timeZone: "Europe/Paris", weekday: "long" }).format(coupEnvoi);
+  const nom = formatDeDate("fr-FR", { timeZone: "Europe/Paris", weekday: "long" }).format(coupEnvoi);
   return `${nom} ${heure}`;
 }
 

@@ -31,6 +31,7 @@
 // jeu, contrats-en-jeu.tsx) : dès que quelqu'un signe un contrat contre toi,
 // ta fiche le dit, « Abdel a signé contre toi », que tu aies signé ou non.
 
+import { formatDeDate } from "@/lib/format-date";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { CarteDe, FORMAT_CARTE, MiniCarte } from "@/components/sfl/mini-carte";
@@ -76,7 +77,7 @@ const signe = (n: number) => (n < 0 ? `−${-n}` : `+${n}`);
 
 /** « Dim. 13h00 » : le jour du coup d'envoi, à l'heure de Paris. */
 function limite(coupEnvoi: Date, heure: string): string {
-  const jour = new Intl.DateTimeFormat("fr-FR", { timeZone: "Europe/Paris", weekday: "short" }).format(coupEnvoi);
+  const jour = formatDeDate("fr-FR", { timeZone: "Europe/Paris", weekday: "short" }).format(coupEnvoi);
   return `${jour.charAt(0).toUpperCase()}${jour.slice(1)} ${heure}`;
 }
 

@@ -38,6 +38,7 @@
 // Module pur, sans React ni base : la page (app/ligue-vierge) lui passe les
 // matchs lus par la fonction `ligue_vierge()` (supabase/schema.sql).
 
+import { formatDeDate } from "@/lib/format-date";
 import type { EtatResultat } from "@/lib/sfl/confirmation-resultat";
 
 export type Equipe = "clairs" | "fonces";
@@ -203,7 +204,7 @@ export function heureMin(h: string): number {
 
 /** Le coup d'envoi est-il passé (heure de Paris) ? La feuille s'ouvre alors. */
 export function coupDEnvoiPasse(jour: string, heure: string, maintenant = new Date()): boolean {
-  const parts = new Intl.DateTimeFormat("fr-CA", {
+  const parts = formatDeDate("fr-CA", {
     timeZone: "Europe/Paris",
     year: "numeric",
     month: "2-digit",

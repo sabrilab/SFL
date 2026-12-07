@@ -312,6 +312,14 @@ function photographier(cle: string) {
 /** Photographie les objets demandés, quelques-uns à la fois, sans bloquer l'écran. */
 function travailler() {
   planifie = false;
+  // Le moteur d'abord, seul dans sa tranche (07/12) : le monter (WebGL, studio
+  // de lumière) puis photographier le premier badge d'un seul tenant figeait
+  // l'écran à la première ouverture de Ma carte ou des Actus.
+  if (!moteur && !impossible && aFaire.size) {
+    lancerMoteur();
+    planifier();
+    return;
+  }
   const debut = performance.now();
   for (const cle of aFaire) {
     aFaire.delete(cle);

@@ -22,6 +22,7 @@
 // revelation.ts, c'est la ligne `attribue` ci-dessous qu'on remplace par
 // `titresTombes(saison, j, maintenant)` (ou etatRevelation(...) === "revelee").
 
+import { formatDeDate } from "@/lib/format-date";
 import { useCallback, useMemo, useSyncExternalStore } from "react";
 import { useSaisonClose, useSeason } from "@/components/sfl/season-provider";
 import type { BoostType } from "@/lib/sfl/engine";
@@ -32,7 +33,7 @@ const AUCUN: BoostType[] = [];
 /* ------------------- L'horloge du jour, une pour toute l'app ------------------- */
 
 const cleDuJour = (t: Date) =>
-  new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Paris", year: "numeric", month: "numeric", day: "numeric" }).format(t);
+  formatDeDate("en-CA", { timeZone: "Europe/Paris", year: "numeric", month: "numeric", day: "numeric" }).format(t);
 
 let jour = "";
 const abonnes = new Set<() => void>();

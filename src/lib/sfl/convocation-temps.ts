@@ -18,6 +18,8 @@
 // par numéro : une journée en suspens rattrapée plus tard (12/11/2026) se
 // joue après de plus grands numéros.
 
+import { formatDeDate } from "@/lib/format-date";
+
 export interface InstantParis {
   /** Jour ISO : 1 = lundi … 7 = dimanche. */
   jourIso: number;
@@ -37,7 +39,7 @@ const JOURS: Record<string, number> = {
 
 /** Décompose un instant en (jour de semaine, heure, minute), heure de Paris. */
 export function instantParis(date: Date): InstantParis {
-  const parts = new Intl.DateTimeFormat("fr-FR", {
+  const parts = formatDeDate("fr-FR", {
     timeZone: "Europe/Paris",
     weekday: "short",
     hour: "numeric",
@@ -86,7 +88,7 @@ export function prochainDimanche(date: Date): Date {
 
 /** « 2026-08-23 » — clé stable d'un dimanche (heure de Paris), pour stocker. */
 export function cleDimanche(date: Date): string {
-  return new Intl.DateTimeFormat("en-CA", {
+  return formatDeDate("en-CA", {
     timeZone: "Europe/Paris",
     year: "numeric",
     month: "2-digit",
@@ -96,7 +98,7 @@ export function cleDimanche(date: Date): string {
 
 /** « 23 août » — le format des convocations, en français, heure de Paris. */
 export function labelDateFr(date: Date): string {
-  return new Intl.DateTimeFormat("fr-FR", {
+  return formatDeDate("fr-FR", {
     timeZone: "Europe/Paris",
     day: "numeric",
     month: "long",
@@ -153,7 +155,7 @@ export function ordreDuCalendrier(s: { journees: readonly { j: number; date?: st
 export function estLeJour(libelleJournee: string, maintenant: Date): boolean {
   const jm = jourMoisDuLibelle(libelleJournee);
   if (!jm) return false;
-  const parts = new Intl.DateTimeFormat("en-CA", {
+  const parts = formatDeDate("en-CA", {
     timeZone: "Europe/Paris",
     day: "numeric",
     month: "numeric",
@@ -179,7 +181,7 @@ export function estLeJourOuSaNuit(libelleJournee: string, maintenant: Date): boo
 
 /** De combien Paris est en avance sur l'heure universelle à cet instant, en ms. */
 function avanceParis(utc: number): number {
-  const parts = new Intl.DateTimeFormat("en-US", {
+  const parts = formatDeDate("en-US", {
     timeZone: "Europe/Paris",
     hourCycle: "h23",
     year: "numeric",
@@ -203,7 +205,7 @@ export function dateDeParis(annee: number, mois: number, jour: number, heure = 0
 
 /** L'année d'un « 25 oct. » : la plus proche de la date de référence. */
 export function anneeProche(jour: number, mois: number, reference: Date): number {
-  const a = Number(new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Paris", year: "numeric" }).format(reference));
+  const a = Number(formatDeDate("en-CA", { timeZone: "Europe/Paris", year: "numeric" }).format(reference));
   return [a - 1, a, a + 1].reduce((best, y) =>
     Math.abs(dateDeParis(y, mois, jour, 12).getTime() - reference.getTime()) <
     Math.abs(dateDeParis(best, mois, jour, 12).getTime() - reference.getTime())

@@ -13,6 +13,7 @@
 //
 // SERVEUR UNIQUEMENT : il lit les messages de tout le monde (clé secrète).
 
+import { formatDeDate } from "@/lib/format-date";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { idsSfl } from "./parrainage.server";
 
@@ -49,7 +50,7 @@ export async function nonLus(sb: SupabaseClient, uids: string[], maintenant = Da
 
   // Les matchs à venir où il joue : ce que les autres y ont écrit depuis sa
   // dernière lecture (tout le fil, s'il ne l'a jamais ouvert).
-  const aujourdhui = new Intl.DateTimeFormat("fr-CA", { timeZone: "Europe/Paris" }).format(new Date(maintenant));
+  const aujourdhui = formatDeDate("fr-CA", { timeZone: "Europe/Paris" }).format(new Date(maintenant));
   const { data: places, error } = await sb
     .from("match_joueurs")
     .select("match_id, player_id, matchs!inner(jour)")

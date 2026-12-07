@@ -74,6 +74,7 @@
 // classes md: / xl: : sous 768 px, le téléphone garde son fil tel quel (sur
 // téléphone, l'ordre des blocs de la semaine vient des classes order-*).
 
+import { formatDeDate } from "@/lib/format-date";
 import { useRouter } from "next/navigation";
 import dynamic from "next/dynamic";
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -641,7 +642,7 @@ function Convocation({ p, className }: { p: ReturnType<typeof usePresence>; clas
   const etat = useMemo(() => divisionsDeLaJournee(saison, p.journee, divisions), [saison, p.journee, divisions]);
   const division = etat && !isHidden(me) ? (etat.actuelle.get(me) ?? 3) : null;
   // La météo de mon match : son lieu (celui de la ligue qui porte ce nom, sinon le terrain habituel).
-  const [aujourdhui] = useState(() => new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Paris" }).format(new Date()));
+  const [aujourdhui] = useState(() => formatDeDate("en-CA", { timeZone: "Europe/Paris" }).format(new Date()));
   const terrains = saison.terrains ?? [];
   const lieu = terrains.find((t) => t.nom === p.rendezVous.lieu) ?? terrains.find((t) => t.defaut) ?? terrains[0] ?? null;
   if (bola) return null;
@@ -946,7 +947,7 @@ function RailJournees({ etapes, deplier }: { etapes: Etape[]; deplier?: (id: str
 
 /** Vendredi ou samedi, heure de Paris : les deux jours avant le match. */
 function veilleDuMatch(d: Date): boolean {
-  const jour = new Intl.DateTimeFormat("en-US", { timeZone: "Europe/Paris", weekday: "short" }).format(d);
+  const jour = formatDeDate("en-US", { timeZone: "Europe/Paris", weekday: "short" }).format(d);
   return jour === "Fri" || jour === "Sat";
 }
 
@@ -1044,7 +1045,7 @@ function EpoqueEnCours({ epoques, vue, onVue, classement, exploit }: PropsEpoque
   // Le dimanche soir et jusqu'au mercredi, le dernier dimanche passe devant : on vient voir ce qui
   // s'est passé (le journal d'activité : trois quarts du temps passé dans l'app, du lundi au
   // mercredi). Du jeudi au dimanche du match, la semaine qui se prépare passe devant.
-  const [aujourdhui] = useState(() => new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Paris" }).format(new Date()));
+  const [aujourdhui] = useState(() => formatDeDate("en-CA", { timeZone: "Europe/Paris" }).format(new Date()));
   const isoDernier = une?.journee?.date ? dateIsoDuLibelle(une.journee.date, aujourdhui) : null;
   const ecart = isoDernier ? joursJusquA(isoDernier, aujourdhui) : null;
   const recapDabord = ecart != null && ecart <= 0 && ecart >= -3;

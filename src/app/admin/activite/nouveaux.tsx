@@ -19,6 +19,7 @@
 // étape par étape (./parcours.ts) : franchie en encre pleine, à venir en
 // creux. En tête de l'onglet, combien en sont à chaque étape.
 
+import { formatDeDate } from "@/lib/format-date";
 import { useMemo, useState } from "react";
 import { ChevronRight } from "lucide-react";
 import { DAY, duree, KIND_FR, type Evenement, type Profil } from "@/lib/sfl/retention";
@@ -61,7 +62,7 @@ function Etapes({ p }: { p: Parcours }) {
 export const FENETRE_NOUVEAUX = 30 * DAY;
 const FENETRE = FENETRE_NOUVEAUX;
 
-const QUAND = new Intl.DateTimeFormat("fr-FR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
+const QUAND = formatDeDate("fr-FR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
 
 function depuis(ts: number, now: number): string {
   const d = now - ts;

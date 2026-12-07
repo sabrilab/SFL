@@ -19,6 +19,7 @@
 // Une erreur de la base ne sort pas telle quelle (audit de sécurité du
 // 03/11/2026, T13) : un message générique à l'appelant, le détail au journal.
 
+import { formatDeDate } from "@/lib/format-date";
 import { NextRequest, NextResponse } from "next/server";
 import { cleVapid } from "@/lib/server/web-push";
 import { prevenir, type Envoi } from "@/lib/server/push-envoi";
@@ -32,7 +33,7 @@ const SOIR = [16, 22] as const;
 
 /** La date (« 2026-10-27 ») et l'heure qu'il est à Paris. */
 function aParis(d: Date): { jour: string; heure: number } {
-  const parts = new Intl.DateTimeFormat("en-CA", {
+  const parts = formatDeDate("en-CA", {
     timeZone: "Europe/Paris",
     year: "numeric",
     month: "2-digit",

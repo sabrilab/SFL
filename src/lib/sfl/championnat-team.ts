@@ -46,6 +46,8 @@
 // divisions d'une saison se déduisent du classement final de la
 // précédente. Module pur, sans React ni base.
 
+import { formatDeDate } from "@/lib/format-date";
+
 export const CHAMPIONNAT = {
   points: { V: 2, N: 1, D: 0 },
   /** La première saison commence le 1er novembre 2026. */
@@ -311,7 +313,7 @@ export function saisonDuJour(jour: string): number {
 
 /** Le jour de Paris d'un instant, « 2026-11-14 ». */
 export function jourParis(d: Date): string {
-  return new Intl.DateTimeFormat("fr-CA", { timeZone: "Europe/Paris", year: "numeric", month: "2-digit", day: "2-digit" }).format(d);
+  return formatDeDate("fr-CA", { timeZone: "Europe/Paris", year: "numeric", month: "2-digit", day: "2-digit" }).format(d);
 }
 
 /** La saison en cours (la première tant qu'elle n'a pas commencé). */
