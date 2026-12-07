@@ -14,6 +14,11 @@
 //     aujourd'hui, tout le monde le jour de l'annonce) ;
 //   - les admins, qui organisent, ne sont jamais bloqués (sauf en aperçu).
 // Un Stripe injoignable ne bloque personne : dans le doute, on joue.
+//
+// Bola, 07/12 : « pour un nouveau joueur n'ayant fait aucun match, il a une
+// journée offerte de la SFL ». Tant qu'un joueur n'a aucune journée jouée
+// dans la saison (journeesJouees === 0), il peut dire « Je viens » sans
+// abonnement ; dès sa première journée comptée, la suivante demande Bola Plus.
 
 import { isAdmin } from "./admin";
 import { voitBolaPlus } from "./bola-plus";
@@ -29,6 +34,14 @@ export interface EtatPayant {
   abonne: boolean | null;
   /** Aperçu admin : faire comme si la journée gratuite était passée. */
   apercu?: boolean;
+  /** Journées jouées dans la saison ; 0 = nouveau joueur, sa journée est offerte. Inconnu = undefined. */
+  journeesJouees?: number;
+}
+
+/** Combien de journées le joueur a jouées (présent, extra time compris) dans la saison. */
+export function journeesJoueesPar(entries: readonly { j: number; player: string; statut: string }[], nom: string | null | undefined): number {
+  if (!nom) return 0;
+  return new Set(entries.filter((e) => e.player === nom && e.statut === "Présent").map((e) => e.j)).size;
 }
 
 /** La journée gratuite est passée (dimanche 22/11, 23:59, heure de Paris). */
@@ -37,6 +50,7 @@ export const apresJourneeGratuite = (maintenant: number, fin: number = FIN_PREMI
 /** Le joueur doit-il s'abonner pour répondre à la convocation ? */
 export function abonnementRequis(e: EtatPayant): boolean {
   if (e.abonne !== false) return false;
+  if (e.journeesJouees === 0) return false;
   if (e.apercu && isAdmin(e.nom)) return true;
   if (!e.paiementActif || !voitBolaPlus(e.nom) || isAdmin(e.nom)) return false;
   return apresJourneeGratuite(e.maintenant);

@@ -111,7 +111,7 @@ import { voitBolaPlus, COLLECTOR_TOTAL, STATUTS_COLLECTOR, collectorRestants, li
 import { createHmac } from "node:crypto";
 import { signatureValide } from "../src/lib/server/stripe.server";
 import { FIN_PREMIERS_JOUEURS, casesDe, resteAvant, resteCourt } from "../src/lib/sfl/compte-a-rebours";
-import { abonnementRequis, apresJourneeGratuite } from "../src/lib/sfl/sfl-payant";
+import { abonnementRequis, apresJourneeGratuite, journeesJoueesPar } from "../src/lib/sfl/sfl-payant";
 
 // 1 · L'offre.
 const NBSP = "\u00a0";
@@ -273,6 +273,18 @@ async function banc() {
     assert.ok(!abonnementRequis({ ...base, apercu: true, abonne: null }), "Stripe muet : on joue");
     assert.ok(!abonnementRequis({ ...base, maintenant: dimancheSoir, paiementActif: true }) , "dimanche soir : encore gratuit");
     assert.ok(!apresJourneeGratuite(Date.parse("2026-12-06T21:00:00+01:00")), "la J9 du 6/12 : gratuite, le paywall seulement montré");
+    // Bola, 07/12 : un nouveau joueur, sans aucune journée jouée, a sa première journée offerte.
+    assert.ok(!abonnementRequis({ ...base, apercu: true, journeesJouees: 0 }), "nouveau joueur : sa journée est offerte");
+    assert.ok(abonnementRequis({ ...base, apercu: true, journeesJouees: 1 }), "après sa première journée : l'adhésion");
+    const lignes = [
+      { j: 9, player: "Nouveau", statut: "Absent" },
+      { j: 9, player: "Abdel", statut: "Présent" },
+      { j: 10, player: "Abdel", statut: "Présent" },
+      { j: 10, player: "Abdel", statut: "Présent" },
+    ];
+    assert.equal(journeesJoueesPar(lignes, "Nouveau"), 0, "une absence ne compte pas");
+    assert.equal(journeesJoueesPar(lignes, "Abdel"), 2, "une journée compte une fois");
+    assert.equal(journeesJoueesPar(lignes, null), 0);
   }
   // 0 bis · Le compte à rebours (03/12) : dimanche 13/12 23:59:59 à Paris, soit 22:59:59 UTC.
   assert.equal(new Date(FIN_PREMIERS_JOUEURS).toISOString(), "2026-12-13T22:59:59.000Z");
