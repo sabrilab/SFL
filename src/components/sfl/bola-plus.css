@@ -34,6 +34,23 @@
   height: 56px;
   padding: 0 16px;
 }
+/* Les stats du paywall, pour les deux admins seulement : une petite pastille discrète à droite. */
+.bp-stats {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 12px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  -webkit-tap-highlight-color: transparent;
+}
+.bp-stats:active {
+  transform: scale(0.96);
+}
 
 /* ── Le rail. ── */
 .bp-scene {

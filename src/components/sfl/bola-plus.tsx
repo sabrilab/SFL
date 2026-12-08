@@ -55,9 +55,11 @@
 import Link from "next/link";
 import { useEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type KeyboardEvent, type ReactNode, type RefObject } from "react";
 import { createPortal } from "react-dom";
-import { Camera, Check, ChevronLeft, ChevronRight, IdCard, MessageCircle, Shirt, Sparkles, Target, Trophy, Users, Video, Warehouse } from "lucide-react";
+import { Camera, ChartNoAxesColumn, Check, ChevronLeft, ChevronRight, IdCard, MessageCircle, Shirt, Sparkles, Target, Trophy, Users, Video, Warehouse } from "lucide-react";
 import { ANTON } from "@/components/sfl/actus/ecran";
 import { noterArrivee, noterCarte, noterTemps, partirDe } from "@/lib/sfl/bola-plus-parcours-store";
+import { noterVue } from "@/lib/sfl/bola-plus-vues";
+import { isAdmin } from "@/lib/sfl/admin";
 import { BolaCard } from "@/components/sfl/bola-card";
 import { PlayerCard } from "@/components/sfl/player-card";
 import { useMyPlayer } from "@/components/sfl/player-provider";
@@ -937,12 +939,26 @@ export function PageBolaPlus() {
   const n = liste.length;
   const iPrix = liste.findIndex((d) => d.id === "prix");
   const [actif, setActif] = useState(0);
+  // « Ton prix » atteint, une fois par visite (stats des admins).
+  const prixVu = useRef(false);
+  useEffect(() => {
+    if (actif !== iPrix || prixVu.current) return;
+    prixVu.current = true;
+    noterVue("prix");
+  }, [actif, iPrix]);
+  const admin = isAdmin(useSession()?.name);
   // La barre n'arrive qu'une fois la page en marche (elle est portée dans <body>).
   const pret = useSyncExternalStore(sansAbonnement, () => true, () => false);
   const police = useSyncExternalStore(sansAbonnement, policeDemandee, () => POLICE_TITRES);
   // Le parcours avant l'achat (bola-plus-parcours.ts) : l'arrivée, puis le temps passé, par quarts de minute visibles.
   useEffect(() => {
-    noterArrivee();
+    // Pour les stats des admins (bola-plus-vues.ts) : la page ouverte et d'où, le retour du paiement.
+    noterVue("page", { source: noterArrivee() });
+    try {
+      const retour = new URLSearchParams(window.location.search).get("paiement");
+      if (retour === "ok") noterVue("retour-ok");
+      else if (retour === "annule") noterVue("retour-annule");
+    } catch {}
     const id = window.setInterval(() => {
       if (document.visibilityState === "visible") noterTemps(15);
     }, 15_000);
@@ -1001,6 +1017,13 @@ export function PageBolaPlus() {
     <section className="bp" style={COULEURS} aria-roledescription="carrousel" aria-label="Bola Plus" data-police={police}>
       <div className="bp-tete">
         <BoutonRetour />
+        {/* Les stats du paywall : Sabri et Ilyes seulement (Bola, 08/12). */}
+        {admin && (
+          <Link href="/profil/bola-plus/stats" className="bp-stats glass-soft text-encre-2" aria-label="Stats du paywall">
+            <ChartNoAxesColumn className="size-4" strokeWidth={2.4} aria-hidden />
+            Stats
+          </Link>
+        )}
       </div>
       <div className="bp-scene">
         {/* Le rail (role group des diapositives : le motif « carrousel » de l'APG) ; il prend le focus, avec son nom. */}

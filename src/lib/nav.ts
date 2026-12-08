@@ -79,6 +79,7 @@ const PARENTS: [string, Parent][] = [
   ["/profil/flair", MA_CARTE],
   ["/profil/entraineur", MA_CARTE],
   // Bola Plus, la précommande (sfl/bola-plus.tsx).
+  ["/profil/bola-plus/stats", { href: "/profil/bola-plus", titre: "Bola Plus" }],
   ["/profil/bola-plus", MA_CARTE],
   ["/reglages", MA_CARTE],
   ["/collection", MA_CARTE],
@@ -126,6 +127,7 @@ const TITRES: [string, string][] = [
   ["/profil/cartes", "Mes cartes"],
   ["/profil/flair", "Le Flair"],
   ["/profil/entraineur", "Entraîneur"],
+  ["/profil/bola-plus/stats", "Stats du paywall"],
   ["/profil/bola-plus", "Bola Plus"],
   ["/profil", "Ma carte"],
   ["/reglages", "Réglages"],

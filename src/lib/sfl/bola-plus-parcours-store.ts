@@ -29,8 +29,8 @@ export function partirDe(s: Source) {
   } catch {}
 }
 
-/** À l'arrivée sur la page : une visite, et d'où. */
-export function noterArrivee() {
+/** À l'arrivée sur la page : une visite, et d'où (rendu aussi pour les stats, bola-plus-vues.ts). */
+export function noterArrivee(): Source {
   let s: Source = "direct";
   try {
     const lu = sessionStorage.getItem(CLE_SOURCE) as Source | null;
@@ -38,6 +38,7 @@ export function noterArrivee() {
     sessionStorage.removeItem(CLE_SOURCE);
   } catch {}
   changer((p) => avecEntree(p, s));
+  return s;
 }
 
 export const noterFiche = (id: string) => changer((p) => avecFiche(p, id));

@@ -926,7 +926,7 @@ async function banc() {
     const paiementSrc = readFileSync(new URL("../src/components/sfl/bola-plus-paiement.tsx", import.meta.url), "utf8");
     assert.equal((rappelsSrc.match(/estMembre\(abo\)/g) ?? []).length, 2, "un membre ne voit ni la feuille ni la capsule");
     assert.ok(/if \(estMembre\(abo\)\)/.test(paiementSrc) && /membre \? <span className="mono-label tuile__rebours">Membre<\/span>/.test(tsx), "un membre : « Membre SFL » à la place du bouton, « Membre » sur la tuile");
-    assert.deepEqual(mots, ["/ mois", "Annuler", "Bola Plus", "C'est noté", "Je suis intéressé", "Membre", "Offert", "Prix premiers joueurs"], "les mots de l'écran : une liste fermée");
+    assert.deepEqual(mots, ["/ mois", "Annuler", "Bola Plus", "C'est noté", "Je suis intéressé", "Membre", "Offert", "Prix premiers joueurs", "Stats"], "les mots de l'écran : une liste fermée (« Stats » : la pastille des deux admins, 08/12)");
     // La feuille : aimantée, sans teinte écrite (seulement les variables de la page), le mouvement réduit traité.
     const sansNotes = css.replace(/\/\*[\s\S]*?\*\//g, "");
     assert.ok(/\.bp-rail \{[^}]*scroll-snap-type: x mandatory;/.test(sansNotes) && /\.bp-diapo \{[^}]*scroll-snap-align: start;/.test(sansNotes) && /\.bp-diapo \{[^}]*scroll-snap-stop: always;/.test(sansNotes), "le rail est aimanté, carte par carte");
