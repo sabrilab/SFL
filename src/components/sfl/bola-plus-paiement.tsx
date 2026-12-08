@@ -12,6 +12,7 @@ import { toast } from "sonner";
 import { supabase } from "@/lib/supabase";
 import type { Formule } from "@/lib/sfl/bola-plus";
 import { metadataIci } from "@/lib/sfl/bola-plus-parcours-store";
+import { noterVue } from "@/lib/sfl/bola-plus-vues";
 
 /** Le paiement Stripe est ouvert (NEXT_PUBLIC_BOLA_PLUS_PAIEMENT=1, posé dans Vercel quand les clés y sont). */
 export const PAIEMENT_ACTIF = process.env.NEXT_PUBLIC_BOLA_PLUS_PAIEMENT === "1";
@@ -23,6 +24,7 @@ export function BoutonSAbonner({ formule, libelle = "Rejoindre la SFL" }: { form
   async function payer() {
     if (enCours) return;
     setEnCours(true);
+    noterVue("clic", { formule });
     try {
       const { data } = await supabase().auth.getSession();
       const jeton = data.session?.access_token;

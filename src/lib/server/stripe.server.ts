@@ -200,3 +200,47 @@ export async function annuelsPayes(): Promise<number> {
   }
   return n;
 }
+
+/**
+ * Pour les stats du paywall (lib/sfl/bola-plus-stats.ts, 08/12) : les pages de paiement ouvertes par
+ * « Rejoindre la SFL » (elles portent metadata.joueur), payées, abandonnées ou encore ouvertes, avec
+ * ce qui a été réellement payé (0 avec le code à 100 %). Depuis `depuis` (secondes), 1 000 au plus.
+ */
+export async function passagesBolaPlus(depuis: number): Promise<import("@/lib/sfl/bola-plus-stats").Passage[]> {
+  type S = { id: string; status: string | null; created: number; amount_total: number | null; metadata?: Record<string, string> };
+  const passages: import("@/lib/sfl/bola-plus-stats").Passage[] = [];
+  let apres: string | null = null;
+  for (let page = 0; page < 10; page++) {
+    const q = new URLSearchParams({ limit: "100", "created[gte]": String(Math.floor(depuis)) });
+    if (apres) q.set("starting_after", apres);
+    const r = await appel<{ data: S[]; has_more: boolean }>(`/checkout/sessions?${q}`);
+    for (const s of r.data) {
+      const m = s.metadata ?? {};
+      if (!m.joueur) continue;
+      passages.push({ joueur: m.joueur, nom: m.nom || "?", formule: m.formule || "", statut: s.status ?? "", centimes: s.amount_total ?? 0, le: s.created * 1000 });
+    }
+    if (!r.has_more || r.data.length === 0) break;
+    apres = r.data[r.data.length - 1].id;
+  }
+  return passages;
+}
+
+/** Pour les stats du paywall : chaque abonnement Stripe qui porte un joueur, avec d'où il est arrivé (bp_source). */
+export async function abosBolaPlus(): Promise<import("@/lib/sfl/bola-plus-stats").Abo[]> {
+  type Sub = { id: string; status: string; created: number; metadata?: Record<string, string>; items?: { data?: { price?: { unit_amount?: number | null } }[] } };
+  const abos: import("@/lib/sfl/bola-plus-stats").Abo[] = [];
+  let apres: string | null = null;
+  for (let page = 0; page < 10; page++) {
+    const q = new URLSearchParams({ status: "all", limit: "100" });
+    if (apres) q.set("starting_after", apres);
+    const r = await appel<{ data: Sub[]; has_more: boolean }>(`/subscriptions?${q}`);
+    for (const s of r.data) {
+      const m = s.metadata ?? {};
+      if (!m.joueur) continue;
+      abos.push({ joueur: m.joueur, nom: m.nom || "?", formule: m.formule || "", statut: s.status, centimes: s.items?.data?.[0]?.price?.unit_amount ?? 0, source: m.bp_source || "direct", le: s.created * 1000 });
+    }
+    if (!r.has_more || r.data.length === 0) break;
+    apres = r.data[r.data.length - 1].id;
+  }
+  return abos;
+}

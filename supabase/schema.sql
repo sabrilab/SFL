@@ -10576,3 +10576,72 @@ $$;
 revoke all on function public.photo_retirer(text, text[]), public.photos_retirees() from public, anon;
 grant execute on function public.photo_retirer(text, text[]) to authenticated;
 grant execute on function public.photos_retirees() to anon, authenticated;
+
+-- ─────────────── Les stats du paywall Bola Plus (08/12/2026) ───────────────
+-- Bola : « qu'on puisse voir les stats du paywall : combien de personnes le
+-- voient, combien ont cliqué sur le lien pour acheter […] le taux de
+-- conversion ». Ce que l'app voit d'elle-même, rien de plus : la feuille du
+-- jour montrée, touchée ou rangée ; la capsule montrée, touchée, rangée ; la
+-- carte « Bola Plus · J » à la place de « Je viens » ; la page ouverte (et
+-- d'où) ; la carte « Ton prix » atteinte ; « Rejoindre la SFL » touché (et la
+-- formule) ; le retour de Stripe, payé ou annulé. Les paiements eux-mêmes se
+-- lisent chez Stripe (/api/bola-plus/stats).
+-- Une ligne par compte, geste, source et jour (heure de Paris), avec le
+-- nombre de fois : la table reste petite. Écrite par la seule fonction
+-- bola_plus_vu() au nom de l'appelant, lue par l'admin seul
+-- (Bola Plus → Stats), gardée 13 mois. Additif et rejouable.
+create table if not exists public.bola_plus_vues (
+  joueur     uuid not null references auth.users (id) on delete cascade,
+  evenement  text not null check (evenement in (
+               'feuille', 'feuille-ouverte', 'feuille-plus-tard',
+               'capsule', 'capsule-touchee', 'capsule-rangee',
+               'requis', 'requis-touche',
+               'page', 'prix', 'clic', 'retour-ok', 'retour-annule')),
+  source     text not null default '' check (source ~ '^[a-z-]{0,20}$'),
+  formule    text check (formule is null or formule in ('mensuel', 'annuel')),
+  jour       date not null default ((now() at time zone 'Europe/Paris')::date),
+  fois       int not null default 1 check (fois > 0),
+  premier_at timestamptz not null default now(),
+  dernier_at timestamptz not null default now(),
+  constraint bola_plus_vues_un_par_jour primary key (joueur, evenement, source, jour)
+);
+create index if not exists bola_plus_vues_jour on public.bola_plus_vues (jour);
+delete from public.bola_plus_vues where jour < (now() - interval '13 months')::date;
+
+alter table public.bola_plus_vues enable row level security;
+drop policy if exists "bola_plus_vues: l'admin" on public.bola_plus_vues;
+create policy "bola_plus_vues: l'admin" on public.bola_plus_vues for select to authenticated
+  using ((select public.is_league_admin()));
+revoke all on public.bola_plus_vues from anon, authenticated;
+grant select on public.bola_plus_vues to authenticated;
+
+create or replace function public.bola_plus_vu(evenement text, source text default '', formule text default null)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  moi uuid := (select auth.uid());
+  s   text := lower(btrim(coalesce(bola_plus_vu.source, '')));
+  f   text := case when bola_plus_vu.formule in ('mensuel', 'annuel') then bola_plus_vu.formule end;
+begin
+  if moi is null then
+    return;
+  end if;
+  if s !~ '^[a-z-]{0,20}$' then
+    s := '';
+  end if;
+  insert into public.bola_plus_vues as v (joueur, evenement, source, formule)
+  values (moi, bola_plus_vu.evenement, s, f)
+  on conflict on constraint bola_plus_vues_un_par_jour do update
+    set fois = least(v.fois + 1, 100000),
+        formule = coalesce(excluded.formule, v.formule),
+        dernier_at = now();
+exception when check_violation then
+  -- Un geste inconnu (une app plus ancienne ou plus récente que la base) : oublié, sans erreur.
+  return;
+end;
+$$;
+revoke execute on function public.bola_plus_vu(text, text, text) from public, anon;
+grant execute on function public.bola_plus_vu(text, text, text) to authenticated;

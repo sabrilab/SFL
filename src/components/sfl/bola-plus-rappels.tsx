@@ -43,6 +43,7 @@ import { estMembre, useAbonne } from "@/hooks/use-abonne";
 import { CADEAU_ANNUEL, PALETTE, PRIX_FORMULE, VARIABLES_PLUS, fichierVisuel, voitBolaPlus } from "@/lib/sfl/bola-plus";
 import { tic } from "@/lib/sfl/haptique";
 import { partirDe } from "@/lib/sfl/bola-plus-parcours-store";
+import { noterVue } from "@/lib/sfl/bola-plus-vues";
 import { ANTON } from "@/components/sfl/actus/ecran";
 import "./bola-plus-rappels.css";
 
@@ -151,9 +152,11 @@ function CapsuleCloture({ cle }: { cle: string }) {
 }
 
 function Capsule({ temps, cle, label }: { temps: Reste; cle: string; label?: string }) {
+  // Pour les stats des admins (bola-plus-vues.ts) : montrée une fois par jour, touchée, rangée.
+  useEffect(() => noterVue("capsule"), []);
   return (
     <div className="bpr-bandeau" style={COULEURS}>
-      <Link href="/profil/bola-plus" className="bpr-bandeau__lien" onClick={() => (tic(), partirDe("bandeau"))}>
+      <Link href="/profil/bola-plus" className="bpr-bandeau__lien" onClick={() => (tic(), partirDe("bandeau"), noterVue("capsule-touchee"))}>
         {/* eslint-disable-next-line @next/next/no-img-element -- le symbole officiel, en SVG */}
         <img src={LUNE} alt="" width={18} height={18} draggable={false} />
         <span className="bpr-bandeau__nom">Bola Plus</span>
@@ -162,7 +165,7 @@ function Capsule({ temps, cle, label }: { temps: Reste; cle: string; label?: str
         </span>
         <ChevronRight className="size-4 bpr-bandeau__chevron" aria-hidden />
       </Link>
-      <button type="button" aria-label="Ranger jusqu'à demain" className="bpr-bandeau__fermer" onClick={() => ecrit(cle, aujourdhui())}>
+      <button type="button" aria-label="Ranger jusqu'à demain" className="bpr-bandeau__fermer" onClick={() => (noterVue("capsule-rangee"), ecrit(cle, aujourdhui()))}>
         <X className="size-4" aria-hidden />
       </button>
     </div>
@@ -194,10 +197,15 @@ export function OuvertureBolaPlus() {
   const abo = useAbonne(!!nom && voitBolaPlus(nom));
   const ouvert = !!nom && voitBolaPlus(nom) && !!reste && !reste.fini && !horsRappel(pathname) && !vu && abo !== "chargement" && !estMembre(abo);
 
+  // Pour les stats des admins (bola-plus-vues.ts) : la feuille montrée.
+  useEffect(() => {
+    if (ouvert) noterVue("feuille");
+  }, [ouvert]);
+
   useEffect(() => {
     if (!ouvert) return;
     const touche = (e: KeyboardEvent) => {
-      if (e.key === "Escape") fermer();
+      if (e.key === "Escape") plusTard();
     };
     window.addEventListener("keydown", touche);
     return () => window.removeEventListener("keydown", touche);
@@ -206,13 +214,17 @@ export function OuvertureBolaPlus() {
   function fermer() {
     ecrit(cle, aujourdhui());
   }
+  function plusTard() {
+    noterVue("feuille-plus-tard");
+    fermer();
+  }
 
   if (!ouvert || !reste || reste.fini) return null;
   // L'annuel, comme la page (Sabri, 23/11 : « par défaut, il est en mode annuel »).
   const p = PRIX_FORMULE.annuel;
   return (
     <div className="bpr-feuille" style={COULEURS} role="dialog" aria-modal="true" aria-labelledby="bpr-feuille-titre">
-      <button type="button" className="bpr-feuille__voile" aria-label="Plus tard" onClick={fermer} />
+      <button type="button" className="bpr-feuille__voile" aria-label="Plus tard" onClick={plusTard} />
       <div className="bpr-feuille__corps">
         <div className="bpr-feuille__tete">
           <span className="bpr-feuille__marque">
@@ -220,7 +232,7 @@ export function OuvertureBolaPlus() {
             <img src={LUNE} alt="" width={20} height={20} draggable={false} />
             Bola Plus
           </span>
-          <button type="button" className="bpr-feuille__fermer" aria-label="Plus tard" onClick={fermer}>
+          <button type="button" className="bpr-feuille__fermer" aria-label="Plus tard" onClick={plusTard}>
             <X className="size-4" aria-hidden />
           </button>
         </div>
@@ -241,6 +253,7 @@ export function OuvertureBolaPlus() {
           className="bpr-feuille__voir"
           onClick={() => {
             tic();
+            noterVue("feuille-ouverte");
             fermer();
             partirDe("ecran-du-jour");
             router.push("/profil/bola-plus");
@@ -262,10 +275,12 @@ export function AbonnementRequis({ j, taille = "md", className }: { j: number; t
   // Le temps qui reste pour répondre, vendredi minuit (Bola, 08/12) ; rien quand les réponses sont closes.
   const cloture = useClotureDesReponses();
   const temps = cloture && !cloture.fini ? resteCourt(cloture) : null;
+  // Pour les stats des admins (bola-plus-vues.ts) : la carte montrée à la place de « Je viens », touchée.
+  useEffect(() => noterVue("requis"), []);
   return (
     <Link
       href="/profil/bola-plus"
-      onClick={() => (tic(), partirDe("convocation"))}
+      onClick={() => (tic(), partirDe("convocation"), noterVue("requis-touche"))}
       style={COULEURS}
       className={["bpr-requis", taille === "sm" ? "bpr-requis--sm" : "", className].filter(Boolean).join(" ")}
     >
