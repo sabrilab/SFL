@@ -34,6 +34,7 @@ import { ChevronRight, X } from "lucide-react";
 import { useSession } from "@/hooks/use-session";
 import { useCompteARebours } from "@/hooks/use-compte-a-rebours";
 import { casesDe, resteCourt, type Reste } from "@/lib/sfl/compte-a-rebours";
+import { estMembre, useAbonne } from "@/hooks/use-abonne";
 import { CADEAU_ANNUEL, PALETTE, PRIX_FORMULE, VARIABLES_PLUS, fichierVisuel, voitBolaPlus } from "@/lib/sfl/bola-plus";
 import { tic } from "@/lib/sfl/haptique";
 import { partirDe } from "@/lib/sfl/bola-plus-parcours-store";
@@ -126,7 +127,9 @@ export function BandeauBolaPlus() {
   const reste = useCompteARebours();
   const cle = `bola-plus-bandeau-${nom}`;
   const range = useRangeAujourdhui(cle);
-  if (!nom || !voitBolaPlus(nom) || !reste || reste.fini || horsRappel(pathname) || range) return null;
+  // Abonné : plus de capsule (Bola, 08/12) ; rien non plus tant que Stripe n'a pas répondu.
+  const abo = useAbonne(!!nom && voitBolaPlus(nom));
+  if (!nom || !voitBolaPlus(nom) || !reste || reste.fini || horsRappel(pathname) || range || abo === "chargement" || estMembre(abo)) return null;
   return (
     <div className="bpr-bandeau" style={COULEURS}>
       <Link href="/profil/bola-plus" className="bpr-bandeau__lien" onClick={() => (tic(), partirDe("bandeau"))}>
@@ -164,7 +167,9 @@ export function OuvertureBolaPlus() {
   const reste = useCompteARebours();
   const cle = `bola-plus-ouverture-${nom}`;
   const vu = useRangeAujourdhui(cle);
-  const ouvert = !!nom && voitBolaPlus(nom) && !!reste && !reste.fini && !horsRappel(pathname) && !vu;
+  // Abonné : plus de feuille (Bola, 08/12) ; elle attend la réponse de Stripe pour ne pas s'ouvrir à un membre.
+  const abo = useAbonne(!!nom && voitBolaPlus(nom));
+  const ouvert = !!nom && voitBolaPlus(nom) && !!reste && !reste.fini && !horsRappel(pathname) && !vu && abo !== "chargement" && !estMembre(abo);
 
   useEffect(() => {
     if (!ouvert) return;

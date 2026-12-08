@@ -67,7 +67,7 @@ export async function sessionPaiement(o: { formule: Formule; joueur: string; ema
     // Avec un code à 100 % (Bola, 07/12 : « ne rien débourser »), aucune carte n'est demandée.
     payment_method_collection: "if_required",
     billing_address_collection: "auto",
-    success_url: `${o.origine}/profil/bola-plus?paiement=ok`,
+    success_url: `${o.origine}/profil/bola-plus?paiement=ok&session_id={CHECKOUT_SESSION_ID}`,
     cancel_url: `${o.origine}/profil/bola-plus?paiement=annule`,
   });
   if (o.email) corps.set("customer_email", o.email);
@@ -96,6 +96,23 @@ export async function abonnementDe(joueur: string): Promise<Abonnement | null> {
   const vivant = r.data.filter((s) => s.status === "active" || s.status === "trialing" || s.status === "past_due").sort((a, b) => b.created - a.created)[0];
   if (!vivant) return null;
   return { statut: vivant.status, formule: vivant.metadata?.formule ?? null, fin: vivant.current_period_end ?? null };
+}
+
+/**
+ * Au retour de Stripe (?session_id=…) : l'abonnement lu sur la session de paiement elle-même,
+ * sans attendre que la recherche Stripe le retrouve (jusqu'à une minute). La session doit être
+ * celle du joueur qui demande (client_reference_id), payée ou gratuite (status complete).
+ */
+export async function abonnementParSession(sessionId: string, joueur: string): Promise<Abonnement | null> {
+  if (!/^cs_[A-Za-z0-9_]+$/.test(sessionId)) return null;
+  type Sub = { status: string; metadata?: Record<string, string>; current_period_end?: number };
+  const s = await appel<{ client_reference_id?: string | null; status?: string; subscription?: Sub | string | null }>(
+    `/checkout/sessions/${sessionId}?expand[]=subscription`,
+  );
+  if (s.client_reference_id !== joueur || s.status !== "complete" || !s.subscription || typeof s.subscription === "string") return null;
+  const sub = s.subscription;
+  if (!["active", "trialing", "past_due"].includes(sub.status)) return null;
+  return { statut: sub.status, formule: sub.metadata?.formule ?? null, fin: sub.current_period_end ?? null };
 }
 
 /** Le webhook vient bien de Stripe ? En-tête « Stripe-Signature: t=…,v1=… », tolérance de 5 minutes. */

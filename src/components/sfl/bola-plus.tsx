@@ -110,6 +110,7 @@ import { cn } from "@/lib/utils";
 import { MentionStudio, VisuelStudio } from "@/components/sfl/studio-bola";
 import { CompteAReboursBolaPlus, MaillotCollector } from "@/components/sfl/bola-plus-rappels";
 import { BoutonSAbonner, PAIEMENT_ACTIF } from "@/components/sfl/bola-plus-paiement";
+import { estMembre, useAbonne } from "@/hooks/use-abonne";
 import { useCollector } from "@/hooks/use-collector";
 import { useCompteARebours } from "@/hooks/use-compte-a-rebours";
 import "@/components/sfl/ma-carte/rubriques.css";
@@ -157,7 +158,9 @@ function CestNote({ className }: { className?: string }) {
 export function TuileBolaPlus() {
   const { interet } = useBolaPlus();
   const session = useSession();
-  // Les deux admins seulement, tant que Bola Plus n'est pas annoncé (voitBolaPlus, lib/sfl/bola-plus.ts).
+  // Tout compte connecté depuis le 07/12 (voitBolaPlus, lib/sfl/bola-plus.ts).
+  const abo = useAbonne(voitBolaPlus(session?.name));
+  const membre = estMembre(abo);
   if (!voitBolaPlus(session?.name)) return null;
   return (
     <Link
@@ -171,9 +174,10 @@ export function TuileBolaPlus() {
       <span className="flex flex-col items-start gap-1">
         <span className="text-[16px] leading-[1.15] font-bold tracking-[-0.2px] whitespace-nowrap">Bola Plus</span>
         {/* Le compte à rebours du prix premiers joueurs (bola-plus-rappels.tsx) */}
-        <CompteAReboursBolaPlus variante="ligne" className="tuile__rebours" />
+        {/* Membre : plus de compte à rebours ni de pastille, l'offre est prise (Bola, 08/12). */}
+        {membre ? <span className="mono-label tuile__rebours">Membre</span> : <CompteAReboursBolaPlus variante="ligne" className="tuile__rebours" />}
       </span>
-      {interet ? <CestNote className="mono-label tuile__note" /> : <PastilleCollector />}
+      {membre ? null : interet ? <CestNote className="mono-label tuile__note" /> : <PastilleCollector />}
     </Link>
   );
 }
