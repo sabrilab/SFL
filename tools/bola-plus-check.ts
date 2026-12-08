@@ -1071,3 +1071,17 @@ banc().then(
     process.exit(1);
   }
 );
+
+// Se désabonner (Bola, 08/12 : « c'est une souscription sans engagement ») : à côté de « Membre SFL »,
+// « Se désabonner » ouvre Mon adhésion ; l'abonnement s'arrête à la fin de la période (cancel_at_period_end).
+{
+  const pai = readFileSync("src/components/sfl/bola-plus-paiement.tsx", "utf8");
+  const mon = readFileSync("src/components/sfl/mon-adhesion.tsx", "utf8");
+  const srv = readFileSync("src/lib/server/stripe.server.ts", "utf8");
+  const route = readFileSync("src/app/api/bola-plus/resiliation/route.ts", "utf8");
+  assert.ok(/Se désabonner/.test(pai) && /<MonAdhesion /.test(pai), "« Se désabonner » à côté de « Membre SFL »");
+  assert.ok(/Me désabonner/.test(mon) && /Rester membre/.test(mon) && /\/api\/bola-plus\/resiliation/.test(mon), "la feuille : se désabonner, ou rester membre");
+  assert.ok(/cancel_at_period_end: resilier \? "true" : "false"/.test(srv) && /metadata\?\.joueur !== joueur/.test(srv), "fin de période, et seulement l'abonnement du joueur");
+  assert.ok(/appelant\(sb, req\)/.test(route) && /changerResiliation\(moi\.id/.test(route), "la route agit pour le compte qui appelle");
+  console.log("bola-plus désabonnement : ok");
+}
