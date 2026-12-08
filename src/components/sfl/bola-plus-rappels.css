@@ -56,8 +56,9 @@
 }
 
 
-/* La capsule (07/12, direction « Feuille ») : petite, centrée, en verre sombre au-dessus de la barre
-   d'onglets ; la lune, « Bola Plus », le temps qui reste. */
+/* La capsule (07/12, direction « Feuille ») : petite, centrée au-dessus de la barre d'onglets ; la lune,
+   « Bola Plus », le temps qui reste. Le violet de Bola Plus revient le 08/12 (Bola : « remettre la
+   couleur violette qu'on avait, c'était plus flash pour l'offre »). */
 .bpr-bandeau {
   position: fixed;
   left: 50%;
@@ -69,14 +70,12 @@
   padding: 4px 4px 4px 14px;
   border-radius: 999px;
   transform: translateX(-50%);
-  background: rgb(10 10 18 / 0.72);
-  -webkit-backdrop-filter: blur(16px) saturate(1.4);
-  backdrop-filter: blur(16px) saturate(1.4);
+  background: linear-gradient(100deg, var(--bp-plus-fond), var(--bp-plus-haut));
   color: #fff;
   font-size: 14px;
   box-shadow:
-    0 8px 24px rgb(0 0 0 / 0.25),
-    inset 0 0 0 1px rgb(255 255 255 / 0.1);
+    0 10px 30px rgb(36 16 79 / 0.35),
+    inset 0 0 0 1px rgb(255 255 255 / 0.12);
   animation: bpr-arrive 420ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
 }
 html[data-clavier] .bpr-bandeau {
@@ -117,7 +116,8 @@ html[data-clavier] .bpr-bandeau {
   opacity: 0.6;
 }
 
-/* La feuille du jour (07/12, direction « Feuille ») : elle monte du bas, l'app reste visible derrière. */
+/* La feuille du jour (07/12, direction « Feuille ») : elle monte du bas, l'app reste visible derrière ;
+   sur le violet de Bola Plus depuis le 08/12. */
 .bpr-feuille {
   position: fixed;
   inset: 0;
@@ -143,8 +143,10 @@ html[data-clavier] .bpr-bandeau {
   width: min(100%, 480px);
   padding: 18px 22px calc(max(env(safe-area-inset-bottom), 16px) + 12px);
   border-radius: 28px 28px 0 0;
-  background: var(--bp-nuit);
-  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.08);
+  background:
+    radial-gradient(120% 70% at 50% 0%, var(--bp-plus-haut), transparent 70%),
+    var(--bp-plus-fond);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.12);
   animation: bpr-feuille-monte 380ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
 }
 @keyframes bpr-feuille-monte {
