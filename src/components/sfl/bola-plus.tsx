@@ -75,9 +75,6 @@ import {
   STUDIO_VISIBLE,
   STATUT_FONDATEUR,
   LIBELLE_REJOINDRE,
-  libelleCollector,
-  libelleCollectorCourt,
-  COLLECTOR_TOTAL,
   CARTE_TOI,
   FONCTIONS_BOLA_PLUS,
   FORMULES,
@@ -111,7 +108,6 @@ import { MentionStudio, VisuelStudio } from "@/components/sfl/studio-bola";
 import { CompteAReboursBolaPlus, MaillotCollector } from "@/components/sfl/bola-plus-rappels";
 import { BoutonSAbonner, PAIEMENT_ACTIF } from "@/components/sfl/bola-plus-paiement";
 import { estMembre, useAbonne } from "@/hooks/use-abonne";
-import { useCollector } from "@/hooks/use-collector";
 import { useCompteARebours } from "@/hooks/use-compte-a-rebours";
 import "@/components/sfl/ma-carte/rubriques.css";
 import "./bola-plus.css";
@@ -177,16 +173,9 @@ export function TuileBolaPlus() {
         {/* Membre : plus de compte à rebours ni de pastille, l'offre est prise (Bola, 08/12). */}
         {membre ? <span className="mono-label tuile__rebours">Membre</span> : <CompteAReboursBolaPlus variante="ligne" className="tuile__rebours" />}
       </span>
-      {membre ? null : interet ? <CestNote className="mono-label tuile__note" /> : <PastilleCollector />}
+      {membre || !interet ? null : <CestNote className="mono-label tuile__note" />}
     </Link>
   );
-}
-
-/** La pastille de la tuile (03/12) : les maillots collector qui restent, lus côté serveur (/api/bola-plus/collector) ; rien sans le vrai nombre. */
-function PastilleCollector() {
-  const restants = useCollector();
-  if (restants === null) return null;
-  return <span className="tuile__collector tabular-nums">{libelleCollectorCourt(restants)}</span>;
 }
 
 /* --------------------------- Les petites pièces --------------------------- */
@@ -597,13 +586,12 @@ function VisuelBolaPlus() {
 }
 
 /**
- * Le cadeau de l'annuel : le maillot collector, sous le prix (Bola, 02/12), et le vrai compteur des
- * 100 maillots (useCollector, lu côté serveur ; rien tant qu'on ne le sait pas). Sans nom : Bola, 07/12,
- * « je ne veux pas floquer leur nom : il ne sera pas personnalisé ».
+ * Le cadeau de l'annuel : le maillot collector, sous le prix (Bola, 02/12). Sans nom : Bola, 07/12,
+ * « je ne veux pas floquer leur nom : il ne sera pas personnalisé ». Sans compteur des 100 maillots :
+ * Bola, 08/12, « Enlève le compteur de maillots » (ni sous le maillot, ni sur la tuile de Ma carte).
  */
 function CadeauAnnuel() {
   const c = CADEAU_ANNUEL;
-  const restants = useCollector();
   return (
     <span className="bp-cadeau">
       <span className="bp-cadeau__maillot">
@@ -637,19 +625,6 @@ function CadeauAnnuel() {
         draggable={false}
         className="bp-cadeau__porte"
       />
-      {/* Dessous, sur toute la largeur : ce qui reste des 100. */}
-      {restants !== null && (
-        <span className="bp-cadeau__pied tabular-nums">
-          {(
-            <span className="bp-cadeau__compteur">
-              <span className="bp-cadeau__jauge" aria-hidden>
-                <span style={{ width: `${(restants / COLLECTOR_TOTAL) * 100}%` }} />
-              </span>
-              {libelleCollector(restants)}
-            </span>
-          )}
-        </span>
-      )}
     </span>
   );
 }

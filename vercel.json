@@ -23,6 +23,14 @@
     {
       "path": "/api/journees/vendredi",
       "schedule": "0 18 * * 5"
+    },
+    {
+      "path": "/api/bola-plus/relance?soir=1",
+      "schedule": "0 17 * * *"
+    },
+    {
+      "path": "/api/bola-plus/relance?soir=2",
+      "schedule": "0 20 * * *"
     }
   ]
 }

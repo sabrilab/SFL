@@ -98,6 +98,9 @@ export const MOTIFS_NOTIF = {
   // Une nouvelle vidéo dans les Actus, lancée par l'admin (lib/sfl/videos.ts).
   video: { famille: "ligue", label: "Une nouvelle vidéo", effet: "a regardé la vidéo" },
 
+  // Bola Plus avant la fin du prix premiers joueurs, aux joueurs pas encore abonnés (08/12, lib/sfl/relance-bola-plus.ts).
+  "bola-plus-relance": { famille: "ligue", label: "La relance Bola Plus", effet: null },
+
   annonce: { famille: "annonce", label: "Annonce à toute la ligue", effet: null },
 } as const satisfies Record<string, DefMotif>;
 

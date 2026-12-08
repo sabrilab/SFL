@@ -2,6 +2,8 @@
 
 // Envoyer une notification — l'admin écrit un titre, un texte, choisit la
 // page qui s'ouvre au toucher, et voit combien de téléphones la recevront.
+// Deux cibles : toute la ligue, ou ceux qui viennent dimanche sans être
+// abonnés à Bola Plus (Bola, 08/12 ; /api/push/envoyer, cible « presents »).
 // « M'envoyer un essai » ne vise que ses propres téléphones ; l'envoi à toute
 // la ligue demande une confirmation, car il ne se rattrape pas.
 //
@@ -24,11 +26,28 @@ const PAGES = [
   { url: "/profil", label: "Ma carte" },
   { url: "/map", label: "Map" },
   { url: "/ligue", label: "Actus" },
+  { url: "/profil/bola-plus", label: "Bola Plus" },
 ] as const;
+
+/** Pour ceux qui viennent dimanche sans être abonnés (Bola, 08/12) : un brouillon que l'admin réécrit. */
+const BROUILLON_PRESENTS: Notif = {
+  titre: "Tu viens dimanche",
+  texte:
+    "Pense à ton adhésion SFL : prix premiers joueurs et statut Fondateur jusqu'à dimanche minuit.",
+  url: "/profil/bola-plus",
+};
+
+type Cible = "ligue" | "presents";
+type Presents = {
+  joignables: string[];
+  sansNotif: string[];
+  telephones: number;
+};
 
 const BROUILLON: Notif = {
   titre: "Ta carte officielle t'attend",
-  texte: "Ton visage, le maillot Bola : crée ta carte officielle en une minute.",
+  texte:
+    "Ton visage, le maillot Bola : crée ta carte officielle en une minute.",
   url: "/profil",
 };
 
@@ -40,10 +59,17 @@ async function jeton(): Promise<string | null> {
 export default function NotificationsAdmin() {
   const session = useSession();
   const [notif, setNotif] = useState<Notif>(BROUILLON);
-  const [abonnes, setAbonnes] = useState<{ telephones: number; joueurs: number } | null>(null);
+  const [abonnes, setAbonnes] = useState<{
+    telephones: number;
+    joueurs: number;
+  } | null>(null);
   const [busy, setBusy] = useState<"essai" | "tous" | null>(null);
   const [confirmer, setConfirmer] = useState(false);
   const [branchees, setBranchees] = useState<boolean | null>(null);
+  const [cible, setCible] = useState<Cible>("ligue");
+  const [presents, setPresents] = useState<
+    Presents | { erreur: string } | null
+  >(null);
 
   useEffect(() => {
     void notificationsBranchees().then(setBranchees);
@@ -54,13 +80,54 @@ export default function NotificationsAdmin() {
 
   useEffect(() => {
     if (!session?.server || !session.admin) return;
-    void Promise.resolve(supabase().from("push_abonnements").select("user_id")).then(({ data }) => {
-      if (data) setAbonnes({ telephones: data.length, joueurs: new Set(data.map((r) => r.user_id)).size });
+    void Promise.resolve(
+      supabase().from("push_abonnements").select("user_id"),
+    ).then(({ data }) => {
+      if (data)
+        setAbonnes({
+          telephones: data.length,
+          joueurs: new Set(data.map((r) => r.user_id)).size,
+        });
     });
   }, [session?.server, session?.admin, tour]);
 
+  // Ceux qui viennent dimanche, pas encore abonnés : lus par la route (Stripe), sans rien envoyer.
+  useEffect(() => {
+    if (cible !== "presents" || !session?.admin) return;
+    let fini = false;
+    void (async () => {
+      const accessToken = await jeton();
+      if (!accessToken) return;
+      const r = await fetch("/api/push/envoyer", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ accessToken, cible: "presents", compter: true }),
+      });
+      const j = (await r.json().catch(() => ({}))) as Partial<Presents> & {
+        error?: string;
+      };
+      if (fini) return;
+      setPresents(
+        r.ok
+          ? {
+              joignables: j.joignables ?? [],
+              sansNotif: j.sansNotif ?? [],
+              telephones: j.telephones ?? 0,
+            }
+          : { erreur: j.error ?? "Liste illisible." },
+      );
+    })();
+    return () => {
+      fini = true;
+    };
+  }, [cible, session?.admin, tour]);
+
   if (!session?.admin) {
-    return <p className="px-5 py-10 text-center text-encre-3">Réservé à l&apos;admin.</p>;
+    return (
+      <p className="px-5 py-10 text-center text-encre-3">
+        Réservé à l&apos;admin.
+      </p>
+    );
   }
 
   const valide = notif.titre.trim().length > 0 && notif.texte.trim().length > 0;
@@ -76,14 +143,26 @@ export default function NotificationsAdmin() {
       const r = await fetch("/api/push/envoyer", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ accessToken, notif, essai }),
+        body: JSON.stringify({
+          accessToken,
+          notif,
+          essai,
+          ...(cible === "presents" && !essai ? { cible } : {}),
+        }),
       });
-      const j = (await r.json().catch(() => ({}))) as { envoyes?: number; echecs?: number; error?: string };
+      const j = (await r.json().catch(() => ({}))) as {
+        envoyes?: number;
+        echecs?: number;
+        error?: string;
+      };
       if (!r.ok) throw new Error(j.error ?? "Envoi impossible.");
       const n = j.envoyes ?? 0;
-      toast.success(n === 1 ? "Envoyée à 1 téléphone" : `Envoyée à ${n} téléphones`, {
-        description: j.echecs ? `${j.echecs} n'ont pas répondu.` : undefined,
-      });
+      toast.success(
+        n === 1 ? "Envoyée à 1 téléphone" : `Envoyée à ${n} téléphones`,
+        {
+          description: j.echecs ? `${j.echecs} n'ont pas répondu.` : undefined,
+        },
+      );
       setConfirmer(false);
       compter();
     } catch (e) {
@@ -102,13 +181,41 @@ export default function NotificationsAdmin() {
         </span>
         <div>
           <p className="text-corps font-medium text-encre-3">Admin</p>
-          <h1 className="text-titre-l font-bold tracking-tight">Notification</h1>
+          <h1 className="text-titre-l font-bold tracking-tight">
+            Notification
+          </h1>
         </div>
       </div>
 
       {branchees === false && <CreerCle />}
 
       <ReglageNotifications />
+
+      <div className="glass flex rounded-2xl p-1">
+        {(
+          [
+            ["ligue", "Toute la ligue"],
+            ["presents", "Viennent dimanche, pas abonnés"],
+          ] as const
+        ).map(([c, label]) => (
+          <button
+            key={c}
+            type="button"
+            onClick={() => {
+              setCible(c);
+              setConfirmer(false);
+              setPresents(null);
+              setNotif(c === "presents" ? BROUILLON_PRESENTS : BROUILLON);
+            }}
+            className={cn(
+              "flex-1 rounded-xl py-2.5 text-corps font-semibold",
+              cible === c ? "bouton-principal" : "bouton-discret text-encre-3",
+            )}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
 
       <section className="flex flex-col gap-2.5">
         <input
@@ -134,7 +241,9 @@ export default function NotificationsAdmin() {
               onClick={() => setNotif({ ...notif, url: p.url })}
               className={cn(
                 "flex-1 rounded-xl py-2.5 text-corps font-semibold",
-                notif.url === p.url ? "bouton-principal" : "bouton-discret text-encre-3"
+                notif.url === p.url
+                  ? "bouton-principal"
+                  : "bouton-discret text-encre-3",
               )}
             >
               {p.label}
@@ -149,20 +258,44 @@ export default function NotificationsAdmin() {
         <img src="/icon-192.png" alt="" className="size-[38px] rounded-[9px]" />
         <div className="min-w-0 flex-1">
           <div className="flex items-baseline justify-between gap-2">
-            <span className="truncate text-ligne font-semibold">{notif.titre || "Titre"}</span>
+            <span className="truncate text-ligne font-semibold">
+              {notif.titre || "Titre"}
+            </span>
             <span className="shrink-0 text-petit text-encre-3">maintenant</span>
           </div>
-          <p className="text-ligne leading-snug text-encre-2">{notif.texte || "Texte"}</p>
+          <p className="text-ligne leading-snug text-encre-2">
+            {notif.texte || "Texte"}
+          </p>
         </div>
       </div>
 
-      <p className="px-1 text-corps text-encre-3">
-        {abonnes === null
-          ? " "
-          : abonnes.joueurs === 0
-            ? "Aucun joueur n'a encore activé les notifications."
-            : `${abonnes.joueurs} joueur${abonnes.joueurs > 1 ? "s" : ""} · ${abonnes.telephones} téléphone${abonnes.telephones > 1 ? "s" : ""}`}
-      </p>
+      {cible === "presents" ? (
+        <p className="px-1 text-corps text-encre-3">
+          {presents === null
+            ? " "
+            : "erreur" in presents
+              ? presents.erreur
+              : presents.joignables.length === 0
+                ? "Personne à prévenir."
+                : `${presents.joignables.join(", ")} · ${presents.telephones} téléphone${presents.telephones > 1 ? "s" : ""}`}
+          {presents &&
+            !("erreur" in presents) &&
+            presents.sansNotif.length > 0 && (
+              <>
+                <br />
+                Sans notifications : {presents.sansNotif.join(", ")}
+              </>
+            )}
+        </p>
+      ) : (
+        <p className="px-1 text-corps text-encre-3">
+          {abonnes === null
+            ? " "
+            : abonnes.joueurs === 0
+              ? "Aucun joueur n'a encore activé les notifications."
+              : `${abonnes.joueurs} joueur${abonnes.joueurs > 1 ? "s" : ""} · ${abonnes.telephones} téléphone${abonnes.telephones > 1 ? "s" : ""}`}
+        </p>
+      )}
 
       <div className="flex flex-col gap-2.5">
         <button
@@ -177,11 +310,20 @@ export default function NotificationsAdmin() {
         {!confirmer ? (
           <button
             type="button"
-            disabled={!valide || busy !== null || !branchees || !abonnes?.telephones}
+            disabled={
+              !valide ||
+              busy !== null ||
+              !branchees ||
+              !(cible === "presents"
+                ? presents && !("erreur" in presents) && presents.telephones
+                : abonnes?.telephones)
+            }
             onClick={() => setConfirmer(true)}
             className="bouton-principal bouton--mauve py-[15px] text-lecture font-bold disabled:opacity-40"
           >
-            Envoyer à toute la ligue
+            {cible === "presents"
+              ? "Envoyer à ceux qui viennent"
+              : "Envoyer à toute la ligue"}
           </button>
         ) : (
           <button
@@ -191,7 +333,15 @@ export default function NotificationsAdmin() {
             className="bouton-principal bouton--braise flex items-center justify-center gap-2 py-[15px] text-lecture font-bold disabled:opacity-40"
           >
             {busy === "tous" && <Loader2 className="size-4 animate-spin" />}
-            Confirmer l&apos;envoi à {abonnes?.telephones} téléphone{(abonnes?.telephones ?? 0) > 1 ? "s" : ""}
+            {(() => {
+              const n =
+                cible === "presents"
+                  ? presents && !("erreur" in presents)
+                    ? presents.telephones
+                    : 0
+                  : (abonnes?.telephones ?? 0);
+              return `Confirmer l'envoi à ${n} téléphone${n > 1 ? "s" : ""}`;
+            })()}
           </button>
         )}
       </div>

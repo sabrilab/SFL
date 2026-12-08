@@ -115,6 +115,25 @@ export async function abonnementParSession(sessionId: string, joueur: string): P
   return { statut: sub.status, formule: sub.metadata?.formule ?? null, fin: sub.current_period_end ?? null };
 }
 
+/**
+ * Les joueurs abonnés (actif, en essai ou en retard de paiement), pour ne relancer que les autres
+ * (relance-bola-plus.ts). Lève une erreur si Stripe ne répond pas : dans le doute, on ne relance personne.
+ */
+export async function joueursAbonnes(): Promise<Set<string>> {
+  type Sub = { id: string; status: string; metadata?: Record<string, string> };
+  const ids = new Set<string>();
+  let apres: string | null = null;
+  for (let page = 0; page < 20; page++) {
+    const q = new URLSearchParams({ status: "all", limit: "100" });
+    if (apres) q.set("starting_after", apres);
+    const r = await appel<{ data: Sub[]; has_more: boolean }>(`/subscriptions?${q}`);
+    for (const s of r.data) if (s.metadata?.joueur && ["active", "trialing", "past_due"].includes(s.status)) ids.add(s.metadata.joueur);
+    if (!r.has_more || r.data.length === 0) return ids;
+    apres = r.data[r.data.length - 1].id;
+  }
+  throw new Error("Trop d'abonnements à lire.");
+}
+
 /** Le webhook vient bien de Stripe ? En-tête « Stripe-Signature: t=…,v1=… », tolérance de 5 minutes. */
 export function signatureValide(corps: string, entete: string | null, secret: string, maintenant = Date.now()): boolean {
   if (!entete) return false;
