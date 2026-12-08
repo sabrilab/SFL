@@ -7,6 +7,7 @@
 // n'apparaît jamais à l'écran : seulement sur sa propre page de paiement.
 
 import { useState } from "react";
+import { estMembre, useAbonne } from "@/hooks/use-abonne";
 import { toast } from "sonner";
 import { supabase } from "@/lib/supabase";
 import type { Formule } from "@/lib/sfl/bola-plus";
@@ -18,6 +19,7 @@ export const PAIEMENT_ACTIF = process.env.NEXT_PUBLIC_BOLA_PLUS_PAIEMENT === "1"
 /** « Rejoindre la SFL » : la page de paiement Stripe (/api/bola-plus/paiement), puis retour sur la page ; le libellé donné (LIBELLE_REJOINDRE de bola-plus.ts : le gain de l'annuel, 03/12). */
 export function BoutonSAbonner({ formule, libelle = "Rejoindre la SFL" }: { formule: Formule; libelle?: string }) {
   const [enCours, setEnCours] = useState(false);
+  const abo = useAbonne();
   async function payer() {
     if (enCours) return;
     setEnCours(true);
@@ -37,6 +39,14 @@ export function BoutonSAbonner({ formule, libelle = "Rejoindre la SFL" }: { form
       toast.error(e instanceof Error ? e.message : "Le paiement n'a pas pu s'ouvrir.");
       setEnCours(false);
     }
+  }
+  // Déjà membre (Bola, 08/12 : plus de paywall une fois payé) : à la place du bouton, la carte de membre.
+  if (estMembre(abo)) {
+    return (
+      <div role="status" className="bouton-principal pointer-events-none flex h-[52px] w-full items-center justify-center text-lecture font-bold">
+        Membre SFL
+      </div>
+    );
   }
   return (
     <button type="button" onClick={payer} aria-disabled={enCours || undefined} className="bouton-principal h-[52px] w-full text-lecture font-bold aria-disabled:opacity-40">
