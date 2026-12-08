@@ -110,6 +110,7 @@ import { MentionStudio, VisuelStudio } from "@/components/sfl/studio-bola";
 import { CompteAReboursBolaPlus, MaillotCollector } from "@/components/sfl/bola-plus-rappels";
 import { BoutonSAbonner, PAIEMENT_ACTIF } from "@/components/sfl/bola-plus-paiement";
 import { estMembre, useAbonne } from "@/hooks/use-abonne";
+import { TenueAuRetour } from "@/components/sfl/ma-tenue";
 import { useCompteARebours } from "@/hooks/use-compte-a-rebours";
 import "@/components/sfl/ma-carte/rubriques.css";
 import "./bola-plus.css";
@@ -929,6 +930,8 @@ const COULEURS = {
 /** La page Bola Plus : le carrousel, ses segments, et le bouton toujours sous le pouce. */
 export function PageBolaPlus() {
   const plus = useBolaPlus();
+  // Membre : sa tenue de match s'ouvre seule tant qu'il n'a pas de numéro (ma-tenue.tsx, Bola 08/12).
+  const membre = estMembre(useAbonne(PAIEMENT_ACTIF));
   // L'annuel est choisi au départ (Sabri, 23/11 : « par défaut, il est en mode annuel »).
   const [choix, setChoix] = useState<Formule | null>("annuel");
   const actionRef = useRef<HTMLDivElement | null>(null);
@@ -1057,6 +1060,7 @@ export function PageBolaPlus() {
         ))}
       </div>
       <div className="bp-pied" aria-hidden />
+      <TenueAuRetour membre={membre} />
       {pret && (
         <BarreInteret
           note={!!plus.interet}

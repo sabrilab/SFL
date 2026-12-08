@@ -1085,3 +1085,15 @@ banc().then(
   assert.ok(/appelant\(sb, req\)/.test(route) && /changerResiliation\(moi\.id/.test(route), "la route agit pour le compte qui appelle");
   console.log("bola-plus désabonnement : ok");
 }
+
+// Tenue de match (Bola, 08/12) : taille, nom au dos, numéro ; premier arrivé, l'annuel passe devant.
+{
+  const t = readFileSync("src/lib/sfl/tenue.ts", "utf8");
+  const sql = readFileSync("supabase/schema.sql", "utf8");
+  const route = readFileSync("src/app/api/tenue/route.ts", "utf8");
+  assert.ok(/numero   smallint unique/.test(sql) && /if tient\.annuel or not p_annuel then\s+return 'pris';/.test(sql), "numéro unique ; l'annuel prend celui d'un mensuel, jamais l'inverse");
+  assert.ok(/grant execute on function public\.poser_tenue\(uuid, text, text, int, boolean\) to service_role;/.test(sql) && /from public, anon, authenticated;/.test(sql), "poser_tenue : le serveur seul");
+  assert.ok(/abonnementDe\(moi\.id\)/.test(route) && /a\?\.formule === "annuel"/.test(route), "la route lit l'adhésion et la formule chez Stripe");
+  assert.ok(/return !p \|\| \(annuel && !p\.annuel\);/.test(t), "numeroOuvert");
+  console.log("bola-plus tenue : ok");
+}
