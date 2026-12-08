@@ -304,3 +304,19 @@ export function AbonnementRequis({ j, taille = "md", className }: { j: number; t
     </Link>
   );
 }
+
+/**
+ * La porte de la SFL pour qui n'a pas adhéré (Bola, 08/12 : « renforcer le côté privilégié d'être adhérent
+ * SFL » ; use-vue-bola.ts) : en tête des Actus Bola, ce qu'il retrouve en adhérant, et la page Bola Plus.
+ */
+export function AdhesionSfl({ className }: { className?: string }) {
+  return (
+    <Link href="/profil/bola-plus" onClick={() => tic()} style={COULEURS} className={["bpr-requis", className].filter(Boolean).join(" ")}>
+      <span className="bpr-requis__texte">
+        <span className="bpr-requis__nom">La SFL · adhérents</span>
+        <span className="mono-label bpr-requis__sous">Classement, missions, Ma saison</span>
+      </span>
+      <span className="bpr-requis__action">Adhérer</span>
+    </Link>
+  );
+}

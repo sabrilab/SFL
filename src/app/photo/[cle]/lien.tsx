@@ -10,7 +10,7 @@ import { useEffect } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useSession } from "@/hooks/use-session";
-import { useHorsSflEtat } from "@/hooks/use-hors-sfl";
+import { useVueBolaEtat } from "@/hooks/use-vue-bola";
 import { codeValide, garderCode, normaliserCode } from "@/lib/sfl/parrainage";
 import { dateLongue } from "@/lib/sfl/photo-export";
 import { SigleLigue } from "@/components/sfl/choix-ligue";
@@ -29,7 +29,7 @@ export function LienPhoto({ cle, photo, de: brut }: { cle: string; photo: InfoPh
   const router = useRouter();
   const de = brut && codeValide(normaliserCode(brut)) ? normaliserCode(brut) : null;
   const connecte = !!session?.server && !session.enAttente;
-  const horsSfl = useHorsSflEtat();
+  const horsSfl = useVueBolaEtat();
   const fil = photo ? `/ligue#j${photo.journee}` : "/ligue";
   const vers = connecte && photo && horsSfl !== null ? (horsSfl ? "/" : fil) : null;
 

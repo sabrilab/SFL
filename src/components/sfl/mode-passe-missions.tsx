@@ -36,7 +36,7 @@ import { PRIME_DEFI } from "@/lib/sfl/defis";
 import { MISSIONS_PERSO, XP_MATCH_BOLA } from "@/lib/sfl/missions-perso";
 import { useJoueurBola } from "@/components/sfl/player-provider";
 import { useSeason } from "@/components/sfl/season-provider";
-import { useHorsSfl } from "@/hooks/use-hors-sfl";
+import { useVueBola } from "@/hooks/use-vue-bola";
 import { useMissions, useXpS } from "@/hooks/use-missions";
 import { MontantXpS } from "@/components/sfl/xp-s";
 import { cumulsDuJournal, rattachementXp, sourcesParLigne, xpSParLigne } from "@/lib/sfl/xp-s";
@@ -100,7 +100,7 @@ const primesPerso = MISSIONS_PERSO.map((m) => m.xp);
 /** Le joueur connecté joue en Bola, hors de la SFL (la saison ou la base le disent). */
 export function useHorsDeLaSfl(): boolean {
   const bola = useJoueurBola();
-  const hors = useHorsSfl();
+  const hors = useVueBola();
   return bola || hors;
 }
 

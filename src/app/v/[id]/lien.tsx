@@ -14,7 +14,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Play } from "lucide-react";
 import { useSession } from "@/hooks/use-session";
-import { useHorsSflEtat } from "@/hooks/use-hors-sfl";
+import { useVueBolaEtat } from "@/hooks/use-vue-bola";
 import { codeValide, garderCode, normaliserCode } from "@/lib/sfl/parrainage";
 import { DEMO_VIDEOS, VIDEO_FACTICE, noterLien } from "@/lib/sfl/videos";
 import { SigleLigue } from "@/components/sfl/choix-ligue";
@@ -42,7 +42,7 @@ export function LienVideo({ id, de: brut, initial }: { id: string; de: string | 
       fini = true;
     };
   }, [id, initial]);
-  const horsSfl = useHorsSflEtat();
+  const horsSfl = useVueBolaEtat();
   const lecteur = `/ligue?video=${encodeURIComponent(id)}`;
   // Connecté : le lecteur, sauf pour un joueur Bola (la Map) ; on attend de savoir lequel.
   const vers = connecte && v && horsSfl !== null ? (horsSfl ? "/" : lecteur) : null;

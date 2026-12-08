@@ -24,7 +24,7 @@
 import { useMemo } from "react";
 import { ANTON } from "@/components/sfl/actus/ecran";
 import { useJoueurBola, useMyPlayer } from "@/components/sfl/player-provider";
-import { useHorsSfl } from "@/hooks/use-hors-sfl";
+import { useVueBola } from "@/hooks/use-vue-bola";
 import { useSeason } from "@/components/sfl/season-provider";
 import { ovr, STAT_KEYS, type StatKey, type Stats } from "@/lib/sfl/engine";
 import { CRANS, JOURNEES_PAR_MAJ, SERIE, VOIX_MIN, type EvolutionJoueur } from "@/lib/sfl/saisie/evolution";
@@ -88,7 +88,7 @@ export function MaNote() {
   const { player } = useMyPlayer();
   const { evolution, bolaCarte } = useSeason();
   const joueurBola = useJoueurBola();
-  const horsSfl = useHorsSfl();
+  const horsSfl = useVueBola();
   const ev = joueurBola ? (bolaCarte?.ev ?? undefined) : evolution.actif ? evolution.joueurs.get(player.name) : undefined;
   const cal = evolution.calendrier;
   // Un gardien de la ligue lit ses stats de gardien (lib/sfl/gardien.ts).

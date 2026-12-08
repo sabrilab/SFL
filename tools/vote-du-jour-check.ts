@@ -409,7 +409,7 @@ const OU: OuPoser[] = ["tous", "a-moi", "ouverts", "en-attente"];
   // Trois poses dans l'onglet, pas une de plus : le fil (deux, qui se complètent) et la vue Classement.
   assert.equal(course.split("<VoteDuJour ").length - 1, 3);
   // Ma carte : seulement quand j'ai une voix à donner, rangé une fois les deux données, jamais pour un joueur Bola.
-  place(lire("app/profil/page.tsx"), '{!bola && <VoteDuJour me={player.name} lesquels="a-moi" repliable', "Ma carte");
+  place(lire("app/profil/page.tsx"), '{ligue && <VoteDuJour me={player.name} lesquels="a-moi" repliable', "Ma carte");
   // La Map : l'étiquette dans le bloc du lettrage, avant la colonne des boutons, jamais pour un joueur Bola ; plus rien dans la pile du bas.
   const map = lire("app/map/page.tsx");
   const etiquette = place(map, "{!sansSfl && me && <VoteDuJourMap me={me} />}", "la Map");

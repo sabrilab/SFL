@@ -22,7 +22,7 @@ import { useEffect, useRef, useState } from "react";
 import { ChevronDown } from "lucide-react";
 import { BoutonRecherche } from "@/components/layout/bouton-recherche";
 import { cn } from "@/lib/utils";
-import { useHorsSfl } from "@/hooks/use-hors-sfl";
+import { useVueBola } from "@/hooks/use-vue-bola";
 
 type Actif = "/ligue" | "/ligue-vierge" | "/bola-team";
 
@@ -73,7 +73,7 @@ export function EnteteLigue({ actif, className, children }: { actif: Actif; clas
   const ici = actif === "/ligue" ? liens[0] : liens[1];
   // Un joueur Bola, hors de la SFL (hooks/use-hors-sfl.ts) : le seul sigle
   // de Bola, sans l'autre ligue à dérouler.
-  const horsSfl = useHorsSfl();
+  const horsSfl = useVueBola();
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!ouvert) return;
