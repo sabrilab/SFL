@@ -294,10 +294,12 @@ async function banc() {
     assert.equal(a("2026-12-09T18:00:00+01:00"), null, "rien le mercredi");
     assert.equal(a("2026-12-09T21:00:00+01:00"), null, "rien le mercredi soir");
     assert.equal(a("2026-12-10T18:00:00+01:00"), "j-3");
-    assert.equal(a("2026-12-10T21:00:00+01:00"), "j-3", "le second passage est écarté par push_envois");
+    assert.equal(a("2026-12-10T21:00:00+01:00"), null, "un seul passage par palier");
     assert.equal(a("2026-12-11T18:00:00+01:00"), null, "rien le vendredi");
     assert.equal(a("2026-12-11T21:00:00+01:00"), null);
     assert.equal(a("2026-12-12T18:00:00+01:00"), "j-1");
+    assert.equal(a("2026-12-12T21:00:00+01:00"), null, "un seul passage par palier");
+    assert.equal(a("2026-12-10T18:10:00+01:00"), "j-3", "un cron en retard de 10 min passe encore");
     assert.equal(a("2026-12-13T18:00:00+01:00"), null, "le dimanche à 18 h, trop tôt");
     assert.equal(a("2026-12-13T21:00:00+01:00"), "h-3");
     assert.equal(a("2026-12-14T18:00:00+01:00"), null, "plus rien après la fin");

@@ -9,7 +9,8 @@
 // ref) sont écartés.
 //
 // Jamais de relance à un joueur qui a payé : si Stripe ne répond pas, personne
-// n'est prévenu. Les admins, qui organisent, ne sont pas relancés.
+// n'est prévenu. Les admins, qui organisent, les membres qui ne jouent pas et
+// les arbitres ne sont pas relancés.
 
 import { NextRequest, NextResponse } from "next/server";
 import { cleVapid } from "@/lib/server/web-push";
@@ -44,13 +45,16 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ status: "stripe muet" }, { status: 502 });
   }
 
-  const { data: profils, error } = await sb.from("profiles").select("id, name, valide").eq("valide", true);
+  const { data: profils, error } = await sb.from("profiles").select("id, name, joue, arbitre").eq("valide", true);
   if (error) {
     console.error("[bola-plus/relance] profils :", error.code, error.message);
     return NextResponse.json({ status: "error", message: "La relance n'a pas pu partir." }, { status: 500 });
   }
   const ref = refDeRelance(palier);
-  const candidats = ((profils ?? []) as { id: string; name: string | null }[]).filter((p) => !!p.name?.trim() && !isAdmin(p.name) && !abonnes.has(p.id)).map((p) => p.id);
+  // Ni un membre qui ne joue pas (profiles.joue = false), ni un arbitre : ils ne répondent pas à la convocation.
+  const candidats = ((profils ?? []) as { id: string; name: string | null; joue: boolean | null; arbitre: boolean | null }[])
+    .filter((p) => !!p.name?.trim() && !isAdmin(p.name) && p.joue !== false && !p.arbitre && !abonnes.has(p.id))
+    .map((p) => p.id);
   if (candidats.length === 0) return NextResponse.json({ status: "ok", palier, envoyes: 0 });
 
   // Déjà prévenus pour ce palier : écartés (le second passage du soir, un cron rejoué).

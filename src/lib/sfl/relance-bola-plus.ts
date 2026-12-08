@@ -26,11 +26,15 @@ export type PalierRelance = "j-3" | "j-1" | "h-3";
 
 const HEURE = 3_600_000;
 
-/** Les fenêtres de chaque palier : le temps qui reste avant la fin, en heures, borne basse exclue. */
+/**
+ * Les fenêtres de chaque palier : le temps qui reste avant la fin, en heures, borne basse exclue. Assez
+ * étroites pour qu'un seul passage du cron tombe dedans (jeu. 18 h, sam. 18 h, dim. 21 h) : même si la
+ * trace d'un envoi n'a pas pu être posée, le passage suivant ne renvoie pas le même palier.
+ */
 const FENETRES: { palier: PalierRelance; de: number; a: number }[] = [
-  { palier: "j-3", de: 72, a: 96 },
-  { palier: "j-1", de: 24, a: 48 },
-  { palier: "h-3", de: 0, a: 4 },
+  { palier: "j-3", de: 76, a: 79 },
+  { palier: "j-1", de: 28, a: 31 },
+  { palier: "h-3", de: 1, a: 4 },
 ];
 
 /** Le palier à envoyer maintenant ; null entre deux paliers et après la fin. */

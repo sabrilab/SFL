@@ -37,6 +37,7 @@ import { ChevronRight, X } from "lucide-react";
 import { useSession } from "@/hooks/use-session";
 import { useClotureDesReponses, useCompteARebours } from "@/hooks/use-compte-a-rebours";
 import { useAbonnementRequis } from "@/hooks/use-abonnement-requis";
+import { usePresence } from "@/hooks/use-presence";
 import { casesDe, resteCourt, type Reste } from "@/lib/sfl/compte-a-rebours";
 import { estMembre, useAbonne } from "@/hooks/use-abonne";
 import { CADEAU_ANNUEL, PALETTE, PRIX_FORMULE, VARIABLES_PLUS, fichierVisuel, voitBolaPlus } from "@/lib/sfl/bola-plus";
@@ -134,18 +135,29 @@ export function BandeauBolaPlus() {
   // Abonné : plus de capsule (Bola, 08/12) ; rien non plus tant que Stripe n'a pas répondu.
   const abo = useAbonne(!!nom && voitBolaPlus(nom));
   // Après le prix premiers joueurs (Bola, 08/12, « afficher des chronos ») : pour qui « Je viens » demande
-  // l'adhésion, la capsule compte jusqu'à la clôture des réponses, vendredi minuit.
+  // l'adhésion, la capsule compte jusqu'à la clôture des réponses, vendredi minuit (CapsuleCloture).
   const requis = useAbonnementRequis();
-  const cloture = useClotureDesReponses(requis && !!reste?.fini);
-  const temps = reste && !reste.fini ? reste : cloture && !cloture.fini ? cloture : null;
-  if (!nom || !voitBolaPlus(nom) || !temps || horsRappel(pathname) || range || abo === "chargement" || estMembre(abo)) return null;
+  if (!nom || !voitBolaPlus(nom) || !reste || horsRappel(pathname) || range || abo === "chargement" || estMembre(abo)) return null;
+  if (!reste.fini) return <Capsule temps={reste} cle={cle} />;
+  return requis ? <CapsuleCloture cle={cle} /> : null;
+}
+
+/** La capsule après le 13/12 : seulement tant que le joueur n'a pas répondu (sa réponse est scellée). */
+function CapsuleCloture({ cle }: { cle: string }) {
+  const { mine } = usePresence();
+  const cloture = useClotureDesReponses(!mine);
+  if (mine || !cloture || cloture.fini) return null;
+  return <Capsule temps={cloture} cle={cle} label={`Réponses à la convocation : encore ${resteCourt(cloture)}`} />;
+}
+
+function Capsule({ temps, cle, label }: { temps: Reste; cle: string; label?: string }) {
   return (
     <div className="bpr-bandeau" style={COULEURS}>
       <Link href="/profil/bola-plus" className="bpr-bandeau__lien" onClick={() => (tic(), partirDe("bandeau"))}>
         {/* eslint-disable-next-line @next/next/no-img-element -- le symbole officiel, en SVG */}
         <img src={LUNE} alt="" width={18} height={18} draggable={false} />
         <span className="bpr-bandeau__nom">Bola Plus</span>
-        <span className="bpr-bandeau__temps tabular-nums" aria-label={temps === cloture ? `Réponses à la convocation : encore ${resteCourt(temps)}` : undefined}>
+        <span className="bpr-bandeau__temps tabular-nums" aria-label={label}>
           {resteCourt(temps)}
         </span>
         <ChevronRight className="size-4 bpr-bandeau__chevron" aria-hidden />
