@@ -40,7 +40,7 @@ import { useAbonnementRequis } from "@/hooks/use-abonnement-requis";
 import { usePresence } from "@/hooks/use-presence";
 import { casesDe, resteCourt, type Reste } from "@/lib/sfl/compte-a-rebours";
 import { estMembre, useAbonne } from "@/hooks/use-abonne";
-import { CADEAU_ANNUEL, PALETTE, PRIX_FORMULE, VARIABLES_PLUS, fichierVisuel, voitBolaPlus } from "@/lib/sfl/bola-plus";
+import { CADEAU_ANNUEL, PALETTE, PRIX_FORMULE, STATUT_FONDATEUR, VARIABLES_PLUS, fichierVisuel, voitBolaPlus } from "@/lib/sfl/bola-plus";
 import { tic } from "@/lib/sfl/haptique";
 import { partirDe } from "@/lib/sfl/bola-plus-parcours-store";
 import { noterVue } from "@/lib/sfl/bola-plus-vues";
@@ -244,6 +244,10 @@ export function OuvertureBolaPlus() {
           {p.mois}&nbsp;€ <span>/ mois</span>
         </p>
         <p className="bpr-feuille__sous tabular-nums">{p.facture}</p>
+        {/* Ce qui compte, en jaune (Bola, 08/12 : « quelques infos au jaune pour montrer l'offre ») : ce que la page dit déjà. */}
+        <p className="bpr-feuille__atouts">
+          Avec l&apos;annuel : <b>statut {STATUT_FONDATEUR}</b> et <b>maillot collector</b>
+        </p>
         <p className="bpr-feuille__temps tabular-nums">
           <span aria-hidden className="bpr-point" />
           Encore {resteCourt(reste)}
