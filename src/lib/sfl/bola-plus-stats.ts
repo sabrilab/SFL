@@ -337,9 +337,9 @@ export function pourCent(x: number | null): string {
 }
 
 export const NOM_SOURCE_STATS: Record<string, string> = {
-  "ecran-du-jour": "Feuille du jour",
+  "ecran-du-jour": "Feuille",
   bandeau: "Capsule",
-  convocation: "Convocation (Je viens)",
+  convocation: "Je viens",
   tuile: "Ma carte",
   direct: "Direct",
 };

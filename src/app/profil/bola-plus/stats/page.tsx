@@ -26,7 +26,7 @@ import { cn } from "@/lib/utils";
 
 type Lu = Brut & { sansTable: boolean; lecture: boolean };
 
-const euros = (c: number) => `${(c / 100).toLocaleString("fr-FR", { minimumFractionDigits: 0, maximumFractionDigits: 2 })} €`;
+const euros = (c: number) => `${(c / 100).toLocaleString("fr-FR", { minimumFractionDigits: c % 100 ? 2 : 0, maximumFractionDigits: 2 })} €`;
 const quand = (ms: number) => {
   if (!ms) return "";
   const d = new Date(ms);
@@ -163,14 +163,14 @@ export default function PageStatsBolaPlus() {
             <Tuile label="Abandons" valeur={String(s.abandons.personnes)} note={`ont cliqué sans payer · ${s.abandons.pagesExpirees} page${s.abandons.pagesExpirees > 1 ? "s" : ""} expirée${s.abandons.pagesExpirees > 1 ? "s" : ""}`} />
           </div>
 
-          <Section titre="Le tunnel" sous="En joueurs distincts sur la période.">
-            <Entonnoir marches={s.tunnel.map((m) => ({ label: m.nom, n: m.personnes, note: m.taux !== null ? `${pourCent(m.taux)} de l'étape d'avant` : undefined }))} />
+          <Section titre="Le tunnel" sous="En joueurs distincts sur la période. À droite, la part de ceux qui l'ont vu.">
+            <Entonnoir marches={s.tunnel.map((m) => ({ label: m.nom, n: m.personnes }))} />
           </Section>
 
           <Section titre="Ce qui le montre" sous="Vus une fois par jour et par téléphone.">
             <LigneGeste nom="Feuille du jour" g={s.feuille} touche="Voir l'offre" range="Plus tard" />
             <LigneGeste nom="Capsule" g={s.capsule} touche="Touchée" range="Rangée" />
-            <LigneGeste nom="Carte « Bola Plus · J » (Je viens)" g={s.requis} touche="S'abonner" />
+            <LigneGeste nom="Carte « Je viens »" g={s.requis} touche="S'abonner" />
           </Section>
 
           <Section titre="D'où ils arrivent sur la page">
