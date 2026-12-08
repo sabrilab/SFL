@@ -26,6 +26,11 @@ export interface MatchEntry {
   passes: number;
   cleanSheet: boolean;
   mvp: boolean;
+  /**
+   * La main de l'admin sur le MVP d'une journée au MVP calculé (saisie/mvp.ts,
+   * Bola 08/12) : true le pose, false l'ôte, absent = la note de match décide.
+   */
+  mvpMain?: boolean;
   impact: boolean;
   def: boolean;
   retard: boolean; // retard non prévenu

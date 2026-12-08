@@ -235,7 +235,8 @@ function noteDeMatch(e: MatchEntry): number {
  *     joueur du camp qui en profite (teamScoreBonus) ;
  *   · le résultat sur chaque présent des deux camps (finDuMatch) ;
  *   · le MVP, sur une journée au MVP calculé : la meilleure note, ex æquo
- *     compris, personne à zéro (saisie/mvp.ts).
+ *     compris, personne à zéro (saisie/mvp.ts) ; un MVP coché ou décoché à
+ *     la main (mvpMain) reste tel quel.
  */
 export function appliquerFeuille(saison: Saison, j: number, equipes: Equipes, c: Compteurs): Saison {
   const lignes = lignesDuMatch(saison, j, equipes);
@@ -266,7 +267,8 @@ export function appliquerFeuille(saison: Saison, j: number, equipes: Equipes, c:
   if (auto) {
     const notes = new Map([...neuves].map(([i, e]) => [i, noteDeMatch(e)]));
     const max = Math.max(0, ...notes.values());
-    for (const [i, e] of neuves) neuves.set(i, { ...e, mvp: max > 0 && notes.get(i) === max });
+    // La main de l'admin (mvpMain, saisie/mvp.ts) l'emporte sur la note.
+    for (const [i, e] of neuves) neuves.set(i, { ...e, mvp: typeof e.mvpMain === "boolean" ? e.mvpMain : max > 0 && notes.get(i) === max });
   }
   return { ...saison, entries: saison.entries.map((e, i) => neuves.get(i) ?? e) };
 }

@@ -517,23 +517,21 @@ export function voteSousLeMatch(saison: Pick<Saison, "entries">, journee: Journe
 /* ------------------------------ Les élus -------------------------------- */
 
 /**
- * Pose les élus des votes tombés (titresTombes) sur les lignes de la saison (Impact,
- * Défensive), journée par journée, match par match et équipe par équipe —
- * comme appliquerMvpAuto pour le MVP. Dès qu'une équipe a au moins une voix
- * valable pour un titre, les votes décident pour ses joueurs ; une équipe
- * sans AUCUNE voix valable pour ce titre garde ce que l'admin a coché à la
- * main sur leurs lignes, compté en entier comme aux J1 et J2 (ni faible, ni
- * effacé). Ilyes, 03/11/2026 : « Garder » (la J4, au Match 4, Noirs 4 contre
- * Blancs 5 : aucune voix, l'Impact de Yanis Bouzenita et la Défensive
- * d'Ayman cochés par l'admin). Le MVP ne change pas. Même référence
- * renvoyée si rien ne change.
+ * Journée → titre → équipe → ses élus : seulement les votes tombés, et
+ * seulement les équipes qui ont reçu au moins une voix valable pour ce titre.
+ * C'est ce qu'appliquerVotes pose sur les lignes ; la grille de l'admin le lit
+ * aussi pour cocher Impact et Défensive (Bola, 08/12 : la grille ne montrait
+ * que les cases cochées à la main, et ses PP avec).
  */
-export function appliquerVotes(saison: Saison, journees: Journee[], votes: VoteFigure[], maintenant: Date): Saison {
-  if (!votes.length) return saison;
-  const numero = saison.numero ?? 0;
-  // j → titre → équipe → ses élus : seulement les votes tombés, et seulement
-  // les équipes qui ont reçu au moins une voix valable pour ce titre.
+export function titresDecides(
+  saison: Saison,
+  journees: Journee[],
+  votes: VoteFigure[],
+  maintenant: Date
+): Map<number, Map<CategorieVote, Map<string, Set<string>>>> {
   const decidees = new Map<number, Map<CategorieVote, Map<string, Set<string>>>>();
+  if (!votes.length) return decidees;
+  const numero = saison.numero ?? 0;
   for (const jn of journees) {
     if (!journeeAvecVote(jn) || !titresTombes(saison, jn.j, maintenant)) continue;
     const valables = votesDuJour(votes, jn.date, jn.j);
@@ -550,6 +548,23 @@ export function appliquerVotes(saison: Saison, journees: Journee[], votes: VoteF
       decidees.get(jn.j)!.set(cat, parEquipe);
     }
   }
+  return decidees;
+}
+
+/**
+ * Pose les élus des votes tombés (titresTombes) sur les lignes de la saison (Impact,
+ * Défensive), journée par journée, match par match et équipe par équipe —
+ * comme appliquerMvpAuto pour le MVP. Dès qu'une équipe a au moins une voix
+ * valable pour un titre, les votes décident pour ses joueurs ; une équipe
+ * sans AUCUNE voix valable pour ce titre garde ce que l'admin a coché à la
+ * main sur leurs lignes, compté en entier comme aux J1 et J2 (ni faible, ni
+ * effacé). Ilyes, 03/11/2026 : « Garder » (la J4, au Match 4, Noirs 4 contre
+ * Blancs 5 : aucune voix, l'Impact de Yanis Bouzenita et la Défensive
+ * d'Ayman cochés par l'admin). Le MVP ne change pas. Même référence
+ * renvoyée si rien ne change.
+ */
+export function appliquerVotes(saison: Saison, journees: Journee[], votes: VoteFigure[], maintenant: Date): Saison {
+  const decidees = titresDecides(saison, journees, votes, maintenant);
   if (!decidees.size) return saison;
 
   let change = false;
