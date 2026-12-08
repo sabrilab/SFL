@@ -10645,3 +10645,61 @@ end;
 $$;
 revoke execute on function public.bola_plus_vu(text, text, text) from public, anon;
 grant execute on function public.bola_plus_vu(text, text, text) to authenticated;
+
+-- ─────────────────── Tenue de match SFL : taille, nom au dos, numéro (08/12/2026) ───────────────────
+-- Bola, 08/12 : « quand les utilisateurs règlent leur souscription, il faudrait qu'ils puissent confirmer
+-- les infos qu'on a déjà en termes de taille, ou bien les modifier […] confirmer le nom qu'ils veulent
+-- faire apparaître derrière leur maillot et le numéro qu'ils choisissent » ; « premiers arrivés premiers
+-- servis, et les gens qui prennent un annuel ont prépondérance ». C'est la tenue de MATCH : le maillot
+-- collector de l'annuel reste sans nom (07/12).
+-- Un numéro par joueur, unique. Un annuel peut prendre le numéro d'un mensuel : le mensuel le perd
+-- (numero vide, perdu = l'ancien) et en choisit un autre. Écrite par la seule fonction poser_tenue(),
+-- appelée par le serveur (/api/tenue) après avoir lu l'adhésion chez Stripe. Additif et rejouable.
+create table if not exists public.tenues_match (
+  joueur   uuid primary key references auth.users (id) on delete cascade,
+  taille   text not null check (taille in ('XS', 'S', 'M', 'L', 'XL', 'XXL')),
+  nom_dos  text not null check (char_length(nom_dos) between 1 and 12 and nom_dos ~ '^[A-ZÀ-ÖØ-Þ][A-ZÀ-ÖØ-Þ .''-]*$'),
+  numero   smallint unique check (numero between 1 and 99),
+  annuel   boolean not null default false,
+  perdu    smallint,
+  pose_le  timestamptz not null default now(),
+  maj_le   timestamptz not null default now()
+);
+alter table public.tenues_match enable row level security;
+drop policy if exists "tenues_match: la mienne ou l'admin" on public.tenues_match;
+create policy "tenues_match: la mienne ou l'admin" on public.tenues_match for select to authenticated
+  using (joueur = (select auth.uid()) or (select public.is_league_admin()));
+revoke all on public.tenues_match from anon, authenticated;
+grant select on public.tenues_match to authenticated;
+
+create or replace function public.poser_tenue(p_joueur uuid, p_taille text, p_nom text, p_numero int, p_annuel boolean)
+returns text
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  tient record;
+begin
+  -- Le numéro voulu, verrouillé le temps de décider (deux joueurs qui le prennent ensemble : un seul l'a).
+  select t.joueur, t.annuel into tient from public.tenues_match t
+    where t.numero = p_numero and t.joueur <> p_joueur for update;
+  if found then
+    if tient.annuel or not p_annuel then
+      return 'pris';
+    end if;
+    -- Un annuel passe devant un mensuel : le mensuel garde sa tenue, sans numéro.
+    update public.tenues_match set numero = null, perdu = p_numero, maj_le = now() where joueur = tient.joueur;
+  end if;
+  insert into public.tenues_match as t (joueur, taille, nom_dos, numero, annuel)
+  values (p_joueur, p_taille, p_nom, p_numero, p_annuel)
+  on conflict (joueur) do update
+    set taille = excluded.taille, nom_dos = excluded.nom_dos, numero = excluded.numero,
+        annuel = excluded.annuel, perdu = null, maj_le = now();
+  -- La taille va aussi sur la fiche, là où l'accueil l'avait demandée.
+  update public.fiches set maillot = p_taille, updated_at = now() where player_id = p_joueur;
+  return 'ok';
+end;
+$$;
+revoke execute on function public.poser_tenue(uuid, text, text, int, boolean) from public, anon, authenticated;
+grant execute on function public.poser_tenue(uuid, text, text, int, boolean) to service_role;

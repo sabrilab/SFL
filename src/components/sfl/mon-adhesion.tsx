@@ -13,6 +13,8 @@ import { toast } from "sonner";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { supabase } from "@/lib/supabase";
 import { NOM_FORMULE, type Formule } from "@/lib/sfl/bola-plus";
+import { MaTenue, lireTenue } from "@/components/sfl/ma-tenue";
+import type { EtatTenue } from "@/lib/sfl/tenue";
 
 type Etat = { formule: string | null; fin: number | null; resilie: boolean };
 
@@ -27,6 +29,8 @@ const date = (s: number) => new Date(s * 1000).toLocaleDateString("fr-FR", { day
 export function MonAdhesion({ ouverte, onFermer }: { ouverte: boolean; onFermer: () => void }) {
   const [etat, setEtat] = useState<Etat | null | "erreur">(null);
   const [occupe, setOccupe] = useState(false);
+  const [tenue, setTenue] = useState<EtatTenue | null>(null);
+  const [tenueOuverte, setTenueOuverte] = useState(false);
 
   useEffect(() => {
     if (!ouverte) return;
@@ -45,6 +49,17 @@ export function MonAdhesion({ ouverte, onFermer }: { ouverte: boolean; onFermer:
       fini = true;
     };
   }, [ouverte]);
+
+  // La tenue de match (ma-tenue.tsx) : relue à chaque ouverture, et quand sa feuille se referme.
+  useEffect(() => {
+    if (!ouverte || tenueOuverte) return;
+    let fini = false;
+    lireTenue().then((e) => !fini && setTenue(e === "erreur" ? null : e));
+    return () => {
+      fini = true;
+    };
+  }, [ouverte, tenueOuverte]);
+  const t = tenue?.tenue;
 
   async function changer(resilier: boolean) {
     if (occupe) return;
@@ -99,6 +114,13 @@ export function MonAdhesion({ ouverte, onFermer }: { ouverte: boolean; onFermer:
                   </div>
                 )}
               </dl>
+              <button type="button" onClick={() => setTenueOuverte(true)} className="glass-soft flex items-center justify-between gap-3 rounded-[18px] px-4 py-3 text-left">
+                <span className="flex flex-col">
+                  <span className="mono-label text-encre-2">Tenue de match</span>
+                  <span className="text-lecture font-semibold">{t ? `${t.taille} · ${t.nom} · ${t.numero ?? "numéro à choisir"}` : "Taille, nom au dos, numéro"}</span>
+                </span>
+                <span className="text-corps font-semibold text-encre-2">{t ? "Modifier" : "Choisir"}</span>
+              </button>
               {ok.resilie ? (
                 <>
                   <p role="status" className="text-corps leading-snug">
@@ -121,6 +143,7 @@ export function MonAdhesion({ ouverte, onFermer }: { ouverte: boolean; onFermer:
             </>
           )}
         </div>
+        <MaTenue ouverte={tenueOuverte} onFermer={() => setTenueOuverte(false)} />
       </SheetContent>
     </Sheet>
   );

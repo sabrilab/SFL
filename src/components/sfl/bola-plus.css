@@ -1712,3 +1712,27 @@ button.bp-fonctions__ligne--plus:active {
     scroll-padding-inline: 18px;
   }
 }
+
+/* « Ta tenue de match » (ma-tenue.tsx, 08/12) : le dos du maillot tel qu'il sera floqué, nom au-dessus du numéro. */
+.tenue-dos {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 18px 16px 14px;
+  border-radius: 22px;
+  background: var(--foreground);
+  color: var(--background);
+}
+.tenue-dos__nom {
+  font-weight: 800;
+  font-size: 17px;
+  letter-spacing: 0.14em;
+  min-height: 1.2em;
+}
+.tenue-dos__numero {
+  font-family: var(--font-titres, inherit);
+  font-weight: 900;
+  font-size: 76px;
+  line-height: 0.95;
+}
