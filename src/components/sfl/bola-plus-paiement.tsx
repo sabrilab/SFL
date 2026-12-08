@@ -6,13 +6,14 @@
 // NEXT_PUBLIC_BOLA_PLUS_PAIEMENT vaut 1 dans Vercel. Le nom du prestataire
 // n'apparaît jamais à l'écran : seulement sur sa propre page de paiement.
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { estMembre, useAbonne } from "@/hooks/use-abonne";
 import { toast } from "sonner";
 import { supabase } from "@/lib/supabase";
 import type { Formule } from "@/lib/sfl/bola-plus";
 import { metadataIci } from "@/lib/sfl/bola-plus-parcours-store";
 import { noterVue } from "@/lib/sfl/bola-plus-vues";
+import { MonAdhesion } from "@/components/sfl/mon-adhesion";
 
 /** Le paiement Stripe est ouvert (NEXT_PUBLIC_BOLA_PLUS_PAIEMENT=1, posé dans Vercel quand les clés y sont). */
 export const PAIEMENT_ACTIF = process.env.NEXT_PUBLIC_BOLA_PLUS_PAIEMENT === "1";
@@ -20,7 +21,25 @@ export const PAIEMENT_ACTIF = process.env.NEXT_PUBLIC_BOLA_PLUS_PAIEMENT === "1"
 /** « Rejoindre la SFL » : la page de paiement Stripe (/api/bola-plus/paiement), puis retour sur la page ; le libellé donné (LIBELLE_REJOINDRE de bola-plus.ts : le gain de l'annuel, 03/12). */
 export function BoutonSAbonner({ formule, libelle = "Rejoindre la SFL" }: { formule: Formule; libelle?: string }) {
   const [enCours, setEnCours] = useState(false);
+  const [adhesion, setAdhesion] = useState(false);
   const abo = useAbonne();
+  // Retour en arrière depuis la page de paiement (Bola, 08/12 : « le bouton n'est plus effectif ») : le
+  // navigateur rend la page telle qu'il l'avait gardée (bfcache), bouton encore « en cours » ; il redevient
+  // touchable. Et s'il revient sans que la page ait été gardée, rien n'est en cours.
+  useEffect(() => {
+    const retour = (e: PageTransitionEvent) => {
+      if (e.persisted) setEnCours(false);
+    };
+    const visible = () => {
+      if (document.visibilityState === "visible") setEnCours(false);
+    };
+    window.addEventListener("pageshow", retour);
+    document.addEventListener("visibilitychange", visible);
+    return () => {
+      window.removeEventListener("pageshow", retour);
+      document.removeEventListener("visibilitychange", visible);
+    };
+  }, []);
   async function payer() {
     if (enCours) return;
     setEnCours(true);
@@ -42,11 +61,18 @@ export function BoutonSAbonner({ formule, libelle = "Rejoindre la SFL" }: { form
       setEnCours(false);
     }
   }
-  // Déjà membre (Bola, 08/12 : plus de paywall une fois payé) : à la place du bouton, la carte de membre.
+  // Déjà membre (Bola, 08/12 : plus de paywall une fois payé) : à la place du bouton, la carte de membre,
+  // et à côté « Se désabonner » (Bola, 08/12 : sans engagement, « faut que ce soit très clair »), mon-adhesion.tsx.
   if (estMembre(abo)) {
     return (
-      <div role="status" className="bouton-principal pointer-events-none flex h-[52px] w-full items-center justify-center text-lecture font-bold">
-        Membre SFL
+      <div className="flex w-full items-center gap-2">
+        <div role="status" className="bouton-principal pointer-events-none flex h-[52px] min-w-0 flex-1 items-center justify-center text-lecture font-bold">
+          Membre SFL
+        </div>
+        <button type="button" onClick={() => setAdhesion(true)} className="bouton-secondaire h-[52px] shrink-0 px-4 text-corps font-semibold">
+          Se désabonner
+        </button>
+        <MonAdhesion ouverte={adhesion} onFermer={() => setAdhesion(false)} />
       </div>
     );
   }

@@ -15,7 +15,7 @@ export async function GET(req: NextRequest) {
     // Au retour de Stripe, la session de paiement fait foi tout de suite (la recherche Stripe peut retarder d'une minute).
     const session = req.nextUrl.searchParams.get("session");
     const a = (session ? await abonnementParSession(session, moi.id).catch(() => null) : null) ?? (await abonnementDe(moi.id));
-    return NextResponse.json({ abonne: !!a, branche: true, formule: a?.formule ?? null, fin: a?.fin ?? null, statut: a?.statut ?? null });
+    return NextResponse.json({ abonne: !!a, branche: true, formule: a?.formule ?? null, fin: a?.fin ?? null, statut: a?.statut ?? null, resilie: !!a?.resilie });
   } catch (e) {
     console.error("[stripe] statut", e instanceof Error ? e.message : e);
     return NextResponse.json({ error: "Stripe injoignable." }, { status: 502 });

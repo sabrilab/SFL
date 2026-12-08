@@ -1047,7 +1047,7 @@ async function banc() {
     const profil = src("app/profil/page.tsx");
     const rub = src("components/sfl/ma-carte/rubriques.tsx");
     assert.equal((vue.match(/useEtatAdhesion\(true(, false)?\)/g) ?? []).length, 3, "la vue Bola : dès maintenant");
-    assert.ok(/export function useAbonnementRequis\(\): boolean \{\s*return useEtatAdhesion\(\);/.test(requisSrc), "le verrou de « Je viens » attend la fin du prix premiers joueurs");
+    assert.ok(/export function useAbonnementRequis\(\): boolean \{\s*return useEtatAdhesion\(true, false\);/.test(requisSrc), "le verrou de « Je viens » dès maintenant (Bola, 08/12 : la J10 payante), sur la réponse de Stripe");
     assert.ok(/desMaintenant && avecIndice && nonGarde\(nom\)/.test(requisSrc), "le « non » gardé ne vaut que pour la vue Bola, jamais pour le verrou");
     assert.ok(/membreGarde\(nom\) \? true/.test(requisSrc), "un membre gardé : jamais la vue Bola en attendant Stripe");
     assert.ok(/horsSfl === false && vueBolaSure === true \? adherents/.test(porte), "la porte des adhérents ne renvoie que sur la réponse de Stripe");
@@ -1071,3 +1071,17 @@ banc().then(
     process.exit(1);
   }
 );
+
+// Se désabonner (Bola, 08/12 : « c'est une souscription sans engagement ») : à côté de « Membre SFL »,
+// « Se désabonner » ouvre Mon adhésion ; l'abonnement s'arrête à la fin de la période (cancel_at_period_end).
+{
+  const pai = readFileSync("src/components/sfl/bola-plus-paiement.tsx", "utf8");
+  const mon = readFileSync("src/components/sfl/mon-adhesion.tsx", "utf8");
+  const srv = readFileSync("src/lib/server/stripe.server.ts", "utf8");
+  const route = readFileSync("src/app/api/bola-plus/resiliation/route.ts", "utf8");
+  assert.ok(/Se désabonner/.test(pai) && /<MonAdhesion /.test(pai), "« Se désabonner » à côté de « Membre SFL »");
+  assert.ok(/Me désabonner/.test(mon) && /Rester membre/.test(mon) && /\/api\/bola-plus\/resiliation/.test(mon), "la feuille : se désabonner, ou rester membre");
+  assert.ok(/cancel_at_period_end: resilier \? "true" : "false"/.test(srv) && /metadata\?\.joueur !== joueur/.test(srv), "fin de période, et seulement l'abonnement du joueur");
+  assert.ok(/appelant\(sb, req\)/.test(route) && /changerResiliation\(moi\.id/.test(route), "la route agit pour le compte qui appelle");
+  console.log("bola-plus désabonnement : ok");
+}

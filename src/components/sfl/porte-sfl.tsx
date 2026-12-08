@@ -37,7 +37,7 @@ const PAGES_SFL: [racine: string, vers: string][] = [
 /**
  * Celles que le joueur de la SFL qui n'a pas adhéré ne voit plus (Bola, 08/12 : les Actus et ce qui, dans Ma
  * carte, est la ligue du dimanche). La convocation (Map, Discussions) et le Vestiaire lui restent : il doit
- * pouvoir dire « Je viens », dont le verrou attend la fin du prix premiers joueurs (sfl-payant.ts).
+ * voir sa convocation et le verrou de « Je viens » qui l'invite à adhérer (use-abonnement-requis.ts).
  */
 const PAGES_ADHERENTS: [racine: string, vers: string][] = [
   ["/ligue", "/ligue-vierge"],

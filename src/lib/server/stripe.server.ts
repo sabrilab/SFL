@@ -85,6 +85,10 @@ export interface Abonnement {
   statut: string;
   formule: string | null;
   fin: number | null;
+  /** L'id Stripe de l'abonnement (sub_…), pour le désabonnement. */
+  id?: string;
+  /** Désabonné : l'adhésion s'arrête à `fin`, plus rien n'est prélevé (cancel_at_period_end). */
+  resilie?: boolean;
 }
 
 /** L'abonnement en cours d'un joueur, lu chez Stripe (le plus récent qui est actif ou en essai). */
@@ -92,10 +96,30 @@ export async function abonnementDe(joueur: string): Promise<Abonnement | null> {
   // L'id du compte est un uuid : il ne contient pas d'apostrophe, la requête reste sûre.
   if (!/^[0-9a-f-]{36}$/i.test(joueur)) return null;
   const q = new URLSearchParams({ query: `metadata['joueur']:'${joueur}'`, limit: "10" });
-  const r = await appel<{ data: { status: string; metadata?: Record<string, string>; current_period_end?: number; created: number }[] }>(`/subscriptions/search?${q}`);
+  const r = await appel<{ data: SubVivant[] }>(`/subscriptions/search?${q}`);
   const vivant = r.data.filter((s) => s.status === "active" || s.status === "trialing" || s.status === "past_due").sort((a, b) => b.created - a.created)[0];
-  if (!vivant) return null;
-  return { statut: vivant.status, formule: vivant.metadata?.formule ?? null, fin: vivant.current_period_end ?? null };
+  return vivant ? versAbonnement(vivant) : null;
+}
+
+type SubVivant = { id: string; status: string; metadata?: Record<string, string>; current_period_end?: number; cancel_at_period_end?: boolean; cancel_at?: number | null; created: number };
+
+function versAbonnement(s: SubVivant): Abonnement {
+  return { id: s.id, statut: s.status, formule: s.metadata?.formule ?? null, fin: s.cancel_at ?? s.current_period_end ?? null, resilie: !!s.cancel_at_period_end || !!s.cancel_at };
+}
+
+/**
+ * Se désabonner, ou revenir sur sa décision (Bola, 08/12 : « c'est une souscription sans engagement ») :
+ * l'abonnement du joueur s'arrête à la fin de la période déjà payée (cancel_at_period_end), il reste
+ * membre jusque-là et rien n'est plus prélevé. `resilier` à false : l'adhésion continue comme avant.
+ * Seul l'abonnement qui porte ce joueur (metadata.joueur) est touché.
+ */
+export async function changerResiliation(joueur: string, resilier: boolean): Promise<Abonnement | null> {
+  const a = await abonnementDe(joueur);
+  if (!a?.id) return null;
+  const corps = new URLSearchParams({ cancel_at_period_end: resilier ? "true" : "false" });
+  const s = await appel<SubVivant & { metadata?: Record<string, string> }>(`/subscriptions/${a.id}`, { methode: "POST", corps });
+  if (s.metadata?.joueur !== joueur) throw new Error("Abonnement d'un autre joueur.");
+  return versAbonnement(s);
 }
 
 /**
@@ -105,14 +129,13 @@ export async function abonnementDe(joueur: string): Promise<Abonnement | null> {
  */
 export async function abonnementParSession(sessionId: string, joueur: string): Promise<Abonnement | null> {
   if (!/^cs_[A-Za-z0-9_]+$/.test(sessionId)) return null;
-  type Sub = { status: string; metadata?: Record<string, string>; current_period_end?: number };
-  const s = await appel<{ client_reference_id?: string | null; status?: string; subscription?: Sub | string | null }>(
+  const s = await appel<{ client_reference_id?: string | null; status?: string; subscription?: SubVivant | string | null }>(
     `/checkout/sessions/${sessionId}?expand[]=subscription`,
   );
   if (s.client_reference_id !== joueur || s.status !== "complete" || !s.subscription || typeof s.subscription === "string") return null;
   const sub = s.subscription;
   if (!["active", "trialing", "past_due"].includes(sub.status)) return null;
-  return { statut: sub.status, formule: sub.metadata?.formule ?? null, fin: sub.current_period_end ?? null };
+  return versAbonnement(sub);
 }
 
 /**
