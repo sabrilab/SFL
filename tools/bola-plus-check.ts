@@ -1047,7 +1047,7 @@ async function banc() {
     const profil = src("app/profil/page.tsx");
     const rub = src("components/sfl/ma-carte/rubriques.tsx");
     assert.equal((vue.match(/useEtatAdhesion\(true(, false)?\)/g) ?? []).length, 3, "la vue Bola : dès maintenant");
-    assert.ok(/export function useAbonnementRequis\(\): boolean \{\s*return useEtatAdhesion\(\);/.test(requisSrc), "le verrou de « Je viens » attend la fin du prix premiers joueurs");
+    assert.ok(/export function useAbonnementRequis\(\): boolean \{\s*return useEtatAdhesion\(true, false\);/.test(requisSrc), "le verrou de « Je viens » dès maintenant (Bola, 08/12 : la J10 payante), sur la réponse de Stripe");
     assert.ok(/desMaintenant && avecIndice && nonGarde\(nom\)/.test(requisSrc), "le « non » gardé ne vaut que pour la vue Bola, jamais pour le verrou");
     assert.ok(/membreGarde\(nom\) \? true/.test(requisSrc), "un membre gardé : jamais la vue Bola en attendant Stripe");
     assert.ok(/horsSfl === false && vueBolaSure === true \? adherents/.test(porte), "la porte des adhérents ne renvoie que sur la réponse de Stripe");

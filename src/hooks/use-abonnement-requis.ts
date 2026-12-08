@@ -66,7 +66,11 @@ export function useEtatAdhesion(desMaintenant = false, avecIndice = true): boole
   return abonnementRequis({ nom, maintenant: desMaintenant ? Infinity : maintenant, paiementActif: PAIEMENT_ACTIF, abonne, apercu, journeesJouees: jouees });
 }
 
-/** Le verrou de « Je viens » : seulement quand c'est sûr. */
+/**
+ * Le verrou de « Je viens », dès maintenant (Bola, 08/12 19 h 36 : « le dimanche qui vient doit être payant ») :
+ * plus d'attente de la fin du prix premiers joueurs ; la journée offerte au nouveau joueur reste. Sur la seule
+ * réponse de Stripe (pas le « non » gardé sur le téléphone) : un joueur qui vient de payer n'est jamais bloqué.
+ */
 export function useAbonnementRequis(): boolean {
-  return useEtatAdhesion();
+  return useEtatAdhesion(true, false);
 }

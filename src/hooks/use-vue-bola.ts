@@ -11,7 +11,7 @@
 //     pas le nouveau joueur et sa journée offerte, ni un admin, ni Stripe muet ou pas branché (personne n'est
 //     privé de la SFL faute de réponse).
 // Sa carte reste sa carte de la SFL ; ce qui change : les Actus (porte-sfl.tsx, PAGES_ADHERENTS) et, dans Ma
-// carte, ce qui est la ligue du dimanche. La convocation lui reste (« Je viens » est gratuit jusqu'au 13/12).
+// carte, ce qui est la ligue du dimanche. La convocation lui reste : « Je viens » y montre le verrou de l'adhésion (use-abonnement-requis.ts).
 //
 // null : la base n'a pas encore dit s'il est un joueur Bola (use-hors-sfl.ts). Stripe pas encore là : le
 // « non » gardé sur le téléphone, sinon la SFL (un membre ne voit jamais la vue Bola faute de réponse).

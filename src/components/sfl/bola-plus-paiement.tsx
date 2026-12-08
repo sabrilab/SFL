@@ -6,7 +6,7 @@
 // NEXT_PUBLIC_BOLA_PLUS_PAIEMENT vaut 1 dans Vercel. Le nom du prestataire
 // n'apparaît jamais à l'écran : seulement sur sa propre page de paiement.
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { estMembre, useAbonne } from "@/hooks/use-abonne";
 import { toast } from "sonner";
 import { supabase } from "@/lib/supabase";
@@ -21,6 +21,23 @@ export const PAIEMENT_ACTIF = process.env.NEXT_PUBLIC_BOLA_PLUS_PAIEMENT === "1"
 export function BoutonSAbonner({ formule, libelle = "Rejoindre la SFL" }: { formule: Formule; libelle?: string }) {
   const [enCours, setEnCours] = useState(false);
   const abo = useAbonne();
+  // Retour en arrière depuis la page de paiement (Bola, 08/12 : « le bouton n'est plus effectif ») : le
+  // navigateur rend la page telle qu'il l'avait gardée (bfcache), bouton encore « en cours » ; il redevient
+  // touchable. Et s'il revient sans que la page ait été gardée, rien n'est en cours.
+  useEffect(() => {
+    const retour = (e: PageTransitionEvent) => {
+      if (e.persisted) setEnCours(false);
+    };
+    const visible = () => {
+      if (document.visibilityState === "visible") setEnCours(false);
+    };
+    window.addEventListener("pageshow", retour);
+    document.addEventListener("visibilitychange", visible);
+    return () => {
+      window.removeEventListener("pageshow", retour);
+      document.removeEventListener("visibilitychange", visible);
+    };
+  }, []);
   async function payer() {
     if (enCours) return;
     setEnCours(true);
