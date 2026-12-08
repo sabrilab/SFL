@@ -13,8 +13,8 @@
 // Sa carte reste sa carte de la SFL ; ce qui change : les Actus (porte-sfl.tsx, PAGES_ADHERENTS) et, dans Ma
 // carte, ce qui est la ligue du dimanche. La convocation lui reste (« Je viens » est gratuit jusqu'au 13/12).
 //
-// null : on ne sait pas encore (la base ou Stripe n'ont pas répondu, rien de gardé sur le téléphone) ; ce qui
-// montre la SFL attend, comme pour un joueur Bola (porte-sfl.tsx).
+// null : la base n'a pas encore dit s'il est un joueur Bola (use-hors-sfl.ts). Stripe pas encore là : le
+// « non » gardé sur le téléphone, sinon la SFL (un membre ne voit jamais la vue Bola faute de réponse).
 
 import { useEtatAdhesion } from "@/hooks/use-abonnement-requis";
 import { useHorsSflEtat } from "@/hooks/use-hors-sfl";
@@ -22,6 +22,15 @@ import { useHorsSflEtat } from "@/hooks/use-hors-sfl";
 export function useVueBolaEtat(): boolean | null {
   const hors = useHorsSflEtat();
   const requis = useEtatAdhesion(true);
+  if (hors === true) return true;
+  if (hors === null) return null;
+  return requis;
+}
+
+/** La même, mais sur la seule réponse de Stripe (pas le « non » gardé) : ce qui renvoie ailleurs (porte-sfl.tsx). */
+export function useVueBolaConfirmee(): boolean | null {
+  const hors = useHorsSflEtat();
+  const requis = useEtatAdhesion(true, false);
   if (hors === true) return true;
   if (hors === null) return null;
   return requis;
@@ -35,5 +44,5 @@ export function useVueBola(): boolean {
 export function useNonAdherent(): boolean {
   const hors = useHorsSflEtat();
   const requis = useEtatAdhesion(true);
-  return hors === false && requis === true;
+  return hors === false && requis;
 }

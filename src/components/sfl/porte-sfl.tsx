@@ -19,7 +19,7 @@
 import { useEffect } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { useHorsSflEtat } from "@/hooks/use-hors-sfl";
-import { useVueBolaEtat } from "@/hooks/use-vue-bola";
+import { useVueBolaConfirmee, useVueBolaEtat } from "@/hooks/use-vue-bola";
 
 /** Les pages de la SFL, et où elles mènent un joueur Bola. */
 const PAGES_SFL: [racine: string, vers: string][] = [
@@ -46,6 +46,8 @@ const PAGES_ADHERENTS: [racine: string, vers: string][] = [
   ["/stats", "/ligue-vierge"],
   ["/profil/saison", "/profil"],
   ["/profil/flair", "/profil"],
+  // Son Évolution au Pépite d'Or ; un joueur Bola garde la sienne (sa note, match après match).
+  ["/profil/evolution", "/profil"],
 ];
 
 const vers = (pages: [string, string][], pathname: string): string | null => {
@@ -64,15 +66,18 @@ export function destinationNonAdherent(pathname: string): string | null {
 export function PorteSfl() {
   const horsSfl = useHorsSflEtat();
   const vueBola = useVueBolaEtat();
+  // Le renvoi attend la réponse de Stripe : un « non » gardé sur le téléphone ne fait que couvrir la page.
+  const vueBolaSure = useVueBolaConfirmee();
   const pathname = usePathname();
   const router = useRouter();
   const sfl = pathname ? destinationHorsSfl(pathname) : null;
   const adherents = pathname ? destinationNonAdherent(pathname) : null;
-  const cible = horsSfl === true ? sfl : vueBola === true ? adherents : null;
+  // PAGES_ADHERENTS ne vaut que pour un joueur de la SFL (un joueur Bola a son Évolution).
+  const cible = horsSfl === true ? sfl : horsSfl === false && vueBolaSure === true ? adherents : null;
   useEffect(() => {
     if (cible) router.replace(cible);
   }, [cible, router]);
   // En attendant la réponse (ou le renvoi), la page de la SFL reste couverte.
-  if ((sfl && horsSfl !== false) || (adherents && vueBola !== false)) return <div aria-hidden className="fixed inset-0 z-30 bg-background" />;
+  if ((sfl && horsSfl !== false) || (adherents && horsSfl === false && (vueBola !== false || vueBolaSure !== false))) return <div aria-hidden className="fixed inset-0 z-30 bg-background" />;
   return null;
 }

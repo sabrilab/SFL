@@ -5,12 +5,10 @@
 // seulement quand la réponse peut changer quelque chose : après la journée gratuite, ou en aperçu admin. Un nouveau
 // joueur, sans aucune journée jouée, a sa première journée offerte (Bola, 07/12).
 //
-// useEtatAdhesion dit aussi « on ne sait pas encore » (null) : Stripe n'a pas répondu et le téléphone n'a rien
-// gardé. C'est ce que lit la vue Bola des non-adhérents (use-vue-bola.ts) ; le verrou de « Je viens » n'y voit
-// qu'un « non requis ».
+// useEtatAdhesion sert aussi la vue Bola des non-adhérents (use-vue-bola.ts), dès maintenant.
 
 import { useMemo, useSyncExternalStore } from "react";
-import { nonGarde, useAbonne } from "@/hooks/use-abonne";
+import { membreGarde, nonGarde, useAbonne } from "@/hooks/use-abonne";
 import { useSession } from "@/hooks/use-session";
 import { PAIEMENT_ACTIF } from "@/components/sfl/bola-plus-paiement";
 import { isAdmin } from "@/lib/sfl/admin";
@@ -36,11 +34,13 @@ function chaqueMinute(f: () => void) {
 }
 
 /**
- * L'adhésion est-elle requise ? true, false, ou null : on attend Stripe (rien de gardé sur le téléphone).
+ * L'adhésion est-elle requise ? Tant que Stripe n'a pas répondu : ce que le téléphone a gardé (membre : non ;
+ * « non » : oui, pour la vue Bola seulement, et seulement avec `avecIndice`), sinon non : un membre ne voit
+ * jamais la vue Bola faute de réponse.
  * `desMaintenant` : sans attendre la fin du prix premiers joueurs (la vue Bola des non-adhérents, Bola 08/12 :
  * « tout de suite ») ; le verrou de « Je viens », lui, l'attend.
  */
-export function useEtatAdhesion(desMaintenant = false): boolean | null {
+export function useEtatAdhesion(desMaintenant = false, avecIndice = true): boolean {
   const session = useSession();
   const nom = session?.name ?? null;
   const { saison } = useSeason();
@@ -61,13 +61,12 @@ export function useEtatAdhesion(desMaintenant = false): boolean | null {
 
   if (!utile || maintenant == null) return false;
   // Stripe pas encore là : ce que le téléphone a gardé, sinon « on ne sait pas ».
-  const abonne = lu === "chargement" ? (nonGarde(nom) ? false : undefined) : lu === null ? null : lu.abonne;
-  if (abonne === undefined) return null;
+  const abonne = lu === "chargement" ? (membreGarde(nom) ? true : desMaintenant && avecIndice && nonGarde(nom) ? false : null) : lu === null ? null : lu.abonne;
   // Dès maintenant : comme si le prix premiers joueurs était fini (le reste de la règle ne change pas).
   return abonnementRequis({ nom, maintenant: desMaintenant ? Infinity : maintenant, paiementActif: PAIEMENT_ACTIF, abonne, apercu, journeesJouees: jouees });
 }
 
 /** Le verrou de « Je viens » : seulement quand c'est sûr. */
 export function useAbonnementRequis(): boolean {
-  return useEtatAdhesion() === true;
+  return useEtatAdhesion();
 }

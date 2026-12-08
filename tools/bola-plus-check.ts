@@ -1046,11 +1046,14 @@ async function banc() {
     const porte = src("components/sfl/porte-sfl.tsx");
     const profil = src("app/profil/page.tsx");
     const rub = src("components/sfl/ma-carte/rubriques.tsx");
-    assert.equal((vue.match(/useEtatAdhesion\(true\)/g) ?? []).length, 2, "la vue Bola : dès maintenant");
-    assert.ok(/export function useAbonnementRequis\(\): boolean \{\s*return useEtatAdhesion\(\) === true;/.test(requisSrc), "le verrou de « Je viens » attend la fin du prix premiers joueurs");
+    assert.equal((vue.match(/useEtatAdhesion\(true(, false)?\)/g) ?? []).length, 3, "la vue Bola : dès maintenant");
+    assert.ok(/export function useAbonnementRequis\(\): boolean \{\s*return useEtatAdhesion\(\);/.test(requisSrc), "le verrou de « Je viens » attend la fin du prix premiers joueurs");
+    assert.ok(/desMaintenant && avecIndice && nonGarde\(nom\)/.test(requisSrc), "le « non » gardé ne vaut que pour la vue Bola, jamais pour le verrou");
+    assert.ok(/membreGarde\(nom\) \? true/.test(requisSrc), "un membre gardé : jamais la vue Bola en attendant Stripe");
+    assert.ok(/horsSfl === false && vueBolaSure === true \? adherents/.test(porte), "la porte des adhérents ne renvoie que sur la réponse de Stripe");
     assert.ok(/desMaintenant \|\| apresJourneeGratuite\(maintenant\)/.test(requisSrc) && /if \(!utile \|\| maintenant == null\) return false;/.test(requisSrc), "pas de Stripe utile (admin, journée offerte, paiement coupé) : pas de vue Bola");
     const adh = /const PAGES_ADHERENTS[\s\S]*?\];/.exec(porte)?.[0] ?? "";
-    for (const r of ["/ligue", "/saisons", "/palmares", "/stats", "/profil/saison", "/profil/flair"]) assert.ok(adh.includes(`["${r}"`), `porte des adhérents : ${r}`);
+    for (const r of ["/ligue", "/saisons", "/palmares", "/stats", "/profil/saison", "/profil/flair", "/profil/evolution"]) assert.ok(adh.includes(`["${r}"`), `porte des adhérents : ${r}`);
     for (const r of ["/discussions", "/vestiaire"]) assert.ok(!adh.includes(`["${r}"`), `la convocation reste au non-adhérent : ${r}`);
     for (const t of ["VoteDuJour", "MesCartons", "BoutonBlessure", "PhotosDuJoueur", "journees.valeur"]) assert.ok(new RegExp(`\\{ligue && [^\\n]*${t}`).test(profil), `Ma carte : ${t} pour les adhérents`);
     assert.ok(/sfl=\{ligue\}/.test(profil), "Ma carte : le badge SFL pour les adhérents");
