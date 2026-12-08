@@ -9144,7 +9144,8 @@ revoke execute on function public.droit_feuille(jsonb, int, text, text, text, ti
 --   · le résultat (Victoire, Nul, Défaite) sur chaque présent des deux
 --     camps, comme « Fin du match » dans l'admin (finDuMatch) ;
 --   · le MVP, sur une journée au MVP calculé : la meilleure note de match
---     (saisie/mvp.ts, noteDeMatch), tous les ex æquo, personne à zéro.
+--     (saisie/mvp.ts, noteDeMatch), tous les ex æquo, personne à zéro ; un
+--     MVP coché ou décoché à la main par l'admin (mvpMain) reste tel quel.
 create or replace function public.appliquer_feuille(p_data jsonb, p_j int, p_noirs text, p_blancs text, p_compteurs jsonb)
 returns jsonb
 language plpgsql
@@ -9239,7 +9240,10 @@ begin
       note_max := greatest(note_max, note);
     end loop;
     for k, ligne in select * from jsonb_each(neuves) loop
-      neuves := neuves || jsonb_build_object(k, ligne || jsonb_build_object('mvp', note_max > 0 and (notes ->> k)::int = note_max));
+      -- La main de l'admin (mvpMain, saisie/mvp.ts, 08/12) l'emporte sur la note.
+      neuves := neuves || jsonb_build_object(k, ligne || jsonb_build_object('mvp',
+        case when jsonb_typeof(ligne -> 'mvpMain') = 'boolean' then (ligne ->> 'mvpMain')::boolean
+             else note_max > 0 and (notes ->> k)::int = note_max end));
     end loop;
   end if;
 

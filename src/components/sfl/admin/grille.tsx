@@ -28,6 +28,17 @@
 // Le sélecteur marque le brouillon (○) et la journée en suspens (‖ · à
 // rattraper, saisie/suspens.ts), qui se saisit comme les autres sans compter.
 //
+// Depuis le 08/12 (Bola) :
+//   · Impact et Défensive se cochent tout seuls d'après les votes, pour
+//     chaque équipe qui a reçu des voix : c'est ce que compte déjà le
+//     classement (votes.ts, titresDecides). Ces cases-là ne se touchent pas
+//     (elles ne changeraient rien) ; une équipe sans voix garde la main de
+//     l'admin. La colonne PP compte ces titres, comme le classement ;
+//   · le MVP calculé se décoche et se recoche à la main (mvpMain,
+//     saisie/mvp.ts) ; une case cochée à la main porte un point ;
+//   · les lignes sont rangées match par match : une équipe, puis son
+//     adversaire, sous un bandeau « Match N » qui dit son MVP.
+//
 // Le composant ne stocke rien : il reçoit la saison et remonte chaque
 // modification par `commit`, qui empile l'historique côté tableau de bord.
 
@@ -53,6 +64,10 @@ import { ChoisirJoueurs } from "@/components/sfl/admin/choisir-joueurs";
 import { PointMaillot } from "@/components/sfl/point-maillot";
 import type { MatchEntry, Saison } from "@/lib/sfl/saisie/types";
 import { suspendusPour } from "@/lib/sfl/cartons";
+import { titresDecides, type CategorieVote, type VoteFigure } from "@/lib/sfl/votes";
+import { basculerMvp, mvpCalcules } from "@/lib/sfl/saisie/mvp";
+import { maintenant as heureDeLaLigue } from "@/lib/sfl/horloge";
+import { useVotes } from "@/hooks/use-votes";
 
 /* ------------------------------- colonnes -------------------------------- */
 
@@ -156,26 +171,38 @@ const cellBase =
 function Bool({
   on,
   onToggle,
+  verrou,
+  main,
   ...nav
-}: { on: boolean; onToggle: () => void } & Record<string, unknown>) {
+}: {
+  on: boolean;
+  onToggle: () => void;
+  /** Décidée ailleurs (les votes) : affichée, jamais basculée. */
+  verrou?: string;
+  /** Posée à la main contre le calcul de l'app. */
+  main?: string;
+} & Record<string, unknown>) {
   return (
     <button
       {...nav}
-      onClick={onToggle}
+      title={verrou ?? main}
+      onClick={verrou ? undefined : onToggle}
       onKeyDown={(e) => {
         // Espace coche, comme dans une liste — Entrée reste la descente de ligne.
         if (e.key === " ") {
           e.preventDefault();
-          onToggle();
+          if (!verrou) onToggle();
         }
       }}
       className={cn(
         cellBase,
-        "flex items-center justify-center font-bold",
-        on ? "text-primary" : "text-foreground/18"
+        "relative flex items-center justify-center font-bold",
+        on ? "text-primary" : "text-foreground/18",
+        verrou && "cursor-default"
       )}
     >
       {on ? "✓" : "·"}
+      {main && <span aria-hidden className="absolute right-1 top-1 size-1 rounded-full bg-current" />}
     </button>
   );
 }
@@ -243,9 +270,11 @@ interface Props {
   commit: (next: Saison, label: string) => void;
   /** Supprime une ligne en gardant de quoi l'annuler (bandeau « Annuler », corbeille). */
   supprimerLigne?: (index: number, ligne: MatchEntry) => void;
+  /** Les votes des figures ; par défaut ceux que suit le SeasonProvider (useVotes). */
+  votes?: VoteFigure[];
 }
 
-export function GrilleSaisie({ saison, commit, supprimerLigne }: Props) {
+export function GrilleSaisie({ saison, commit, supprimerLigne, votes: votesDonnes }: Props) {
   const grid = useRef<HTMLDivElement>(null);
   const journees = useMemo(() => [...saison.journees].sort((a, b) => b.j - a.j), [saison.journees]);
   // La prochaine journée à jouer (ou celle du jour) ; à défaut, la dernière.
@@ -263,13 +292,57 @@ export function GrilleSaisie({ saison, commit, supprimerLigne }: Props) {
 
   // On garde l'INDEX réel dans saison.entries : c'est lui que les mutations
   // attendent. Filtrer ne doit jamais faire perdre la trace de la ligne.
+  // Les matchs de la journée, comme le moteur les voit (Match 1, Match 2…).
+  const journee = useMemo(() => computeJournees(saison).find((x) => x.j === j), [saison, j]);
+  const matchs = useMemo(() => journee?.matches ?? [], [journee]);
+
+  // Les élus des votes tombés (Impact, Défensive), équipe par équipe : ce
+  // que le classement compte déjà. Recalculé à chaque saison ou vote reçu.
+  const votesSuivis = useVotes();
+  const votes = votesDonnes ?? votesSuivis;
+  const decides = useMemo(
+    () => titresDecides(saison, computeJournees(saison), votes, heureDeLaLigue()).get(j),
+    [saison, votes, j]
+  );
+  /** La case que les votes ont décidée pour cette ligne, ou undefined. */
+  const parVote = (e: MatchEntry, cat: CategorieVote): boolean | undefined => {
+    if (e.extraTime || !e.team) return undefined;
+    const elus = decides?.get(cat)?.get(e.team);
+    return elus ? elus.has(e.player) : undefined;
+  };
+  /** La ligne telle que le classement la compte : les élus des votes posés. */
+  const vue = (e: MatchEntry): MatchEntry => {
+    const imp = parVote(e, "impact");
+    const def = parVote(e, "def");
+    if ((imp === undefined || imp === e.impact) && (def === undefined || def === e.def)) return e;
+    return { ...e, impact: imp ?? e.impact, def: def ?? e.def };
+  };
+  const auto = !!saison.journees.find((m) => m.j === j)?.mvpAuto;
+  const calcules = useMemo(() => (auto ? mvpCalcules(saison, j) : null), [auto, saison, j]);
+
+  // Rangées match par match : une équipe, puis son adversaire ; ensuite les
+  // équipes hors des matchs, puis les lignes sans équipe. Dans une équipe,
+  // l'ordre de la feuille.
   const rows = useMemo(() => {
     const needle = q.trim().toLowerCase();
+    const rang = new Map<string, number>();
+    matchs.forEach((m, k) => {
+      rang.set(m.teamA.name, 2 * k);
+      rang.set(m.teamB.name, 2 * k + 1);
+    });
+    const hors = [...new Set(saison.entries.filter((e) => e.j === j && e.team && !rang.has(e.team)).map((e) => e.team as string))];
+    hors.forEach((t, k) => rang.set(t, 2 * matchs.length + k));
+    const place = (e: MatchEntry) => (e.team ? (rang.get(e.team) ?? Infinity) : Infinity);
     return saison.entries
       .map((e, index) => ({ e, index }))
       .filter((x) => x.e.j === j)
-      .filter((x) => !needle || x.e.player.toLowerCase().includes(needle));
-  }, [saison.entries, j, q]);
+      .filter((x) => !needle || x.e.player.toLowerCase().includes(needle))
+      .sort((x, y) => place(x.e) - place(y.e) || x.index - y.index);
+  }, [saison.entries, j, q, matchs]);
+
+  /** Le match d'une équipe (son index dans `matchs`), ou -1. */
+  const matchDe = (team: string | null) =>
+    team ? matchs.findIndex((m) => m.teamA.name === team || m.teamB.name === team) : -1;
 
   // Les équipes qu'une ligne peut prendre : celles des matchs qui existent
   // dans la journée, match par match (y compris un match encore vide).
@@ -299,7 +372,7 @@ export function GrilleSaisie({ saison, commit, supprimerLigne }: Props) {
       .map((t) => ({ ...t, ...map.get(t.nom)! }));
   }, [rows, choix]);
 
-  const ppTotal = rows.reduce((s, x) => s + entryPP(x.e), 0);
+  const ppTotal = rows.reduce((s, x) => s + entryPP(vue(x.e)), 0);
 
   function patch(index: number, p: Partial<MatchEntry>, label: string) {
     commit(updateEntryAt(saison, index, p), label);
@@ -442,8 +515,37 @@ export function GrilleSaisie({ saison, commit, supprimerLigne }: Props) {
             {/* Lignes */}
             {rows.map((row, r) => {
               const e = row.e;
-              const pp = entryPP(e);
-              return (
+              const pp = entryPP(vue(e));
+              const k = matchDe(e.team);
+              const avant = r > 0 ? matchDe(rows[r - 1].e.team) : -2;
+              const m = k >= 0 ? matchs[k] : null;
+              // Le bandeau du match, au-dessus de sa première ligne.
+              const bandeau =
+                m && k !== avant ? (
+                  <div
+                    key={`m${k}`}
+                    className="flex items-center gap-2 border-b border-contraste/8 bg-contraste/[0.03] py-1.5 pr-1.5"
+                  >
+                    <span
+                      className={cn(FIGE, "mono-label shrink-0 bg-transparent pl-[38px] text-encre-2 dark:bg-transparent")}
+                      style={GAUCHE_NUM}
+                    >
+                      {m.label} · {m.teamA.name} {m.teamA.score} – {m.teamB.score} {m.teamB.name}
+                      {(() => {
+                        const lignes = rows.filter((x) => matchDe(x.e.team) === k);
+                        const mvps = lignes.filter((x) => x.e.mvp).map((x) => x.e.player);
+                        if (!auto || !lignes.some((x) => x.e.result)) return null;
+                        return mvps.length ? (
+                          <span className="text-encre-3"> · MVP {mvps.join(", ")}</span>
+                        ) : (
+                          <span className="text-[#c8352b] dark:text-[#FF6B5E]"> · pas de MVP</span>
+                        );
+                      })()}
+                    </span>
+                  </div>
+                ) : null;
+              return [
+                bandeau,
                 <div
                   key={row.index}
                   className={cn(
@@ -545,16 +647,24 @@ export function GrilleSaisie({ saison, commit, supprimerLigne }: Props) {
                       );
                     }
 
-                    const on = !!e[c.id as keyof MatchEntry];
+                    const vote = c.id === "impact" || c.id === "def" ? parVote(e, c.id) : undefined;
+                    const on = vote ?? !!e[c.id as keyof MatchEntry];
+                    // Le MVP calculé se reprend à la main (mvpMain) ; le reste se coche.
+                    const mvpAuto = c.id === "mvp" && calcules != null;
+                    const main = mvpAuto && typeof e.mvpMain === "boolean" ? (e.mvpMain ? "MVP coché à la main" : "MVP décoché à la main") : undefined;
                     return (
                       <span key={c.id} style={w} className="shrink-0 px-0.5">
                         <Bool
                           {...nav}
                           on={on}
+                          verrou={vote !== undefined ? `${c.title ?? c.label} : décidé par les votes` : undefined}
+                          main={main}
                           onToggle={() =>
                             patch(
                               row.index,
-                              { [c.id]: !on } as Partial<MatchEntry>,
+                              mvpAuto
+                                ? basculerMvp(e, calcules.has(row.index))
+                                : ({ [c.id]: !on } as Partial<MatchEntry>),
                               `${c.label} — ${e.player}`
                             )
                           }
@@ -580,8 +690,8 @@ export function GrilleSaisie({ saison, commit, supprimerLigne }: Props) {
                       <Trash2 className="size-3" />
                     </button>
                   </span>
-                </div>
-              );
+                </div>,
+              ];
             })}
 
             {rows.length === 0 && (
