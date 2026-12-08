@@ -1037,6 +1037,27 @@ async function banc() {
 
   assert.deepEqual(sansEffet, [], "des mutants sans effet");
 
+  // La vue Bola des non-adhérents (Bola, 08/12 : « tout de suite ») : la règle de « Je viens » sans la date,
+  // les Actus et la ligue de Ma carte derrière la porte, la convocation gardée.
+  {
+    const src = (f: string) => readFileSync(new URL(`../src/${f}`, import.meta.url), "utf8");
+    const vue = src("hooks/use-vue-bola.ts");
+    const requisSrc = src("hooks/use-abonnement-requis.ts");
+    const porte = src("components/sfl/porte-sfl.tsx");
+    const profil = src("app/profil/page.tsx");
+    const rub = src("components/sfl/ma-carte/rubriques.tsx");
+    assert.equal((vue.match(/useEtatAdhesion\(true\)/g) ?? []).length, 2, "la vue Bola : dès maintenant");
+    assert.ok(/export function useAbonnementRequis\(\): boolean \{\s*return useEtatAdhesion\(\) === true;/.test(requisSrc), "le verrou de « Je viens » attend la fin du prix premiers joueurs");
+    assert.ok(/desMaintenant \|\| apresJourneeGratuite\(maintenant\)/.test(requisSrc) && /if \(!utile \|\| maintenant == null\) return false;/.test(requisSrc), "pas de Stripe utile (admin, journée offerte, paiement coupé) : pas de vue Bola");
+    const adh = /const PAGES_ADHERENTS[\s\S]*?\];/.exec(porte)?.[0] ?? "";
+    for (const r of ["/ligue", "/saisons", "/palmares", "/stats", "/profil/saison", "/profil/flair"]) assert.ok(adh.includes(`["${r}"`), `porte des adhérents : ${r}`);
+    for (const r of ["/discussions", "/vestiaire"]) assert.ok(!adh.includes(`["${r}"`), `la convocation reste au non-adhérent : ${r}`);
+    for (const t of ["VoteDuJour", "MesCartons", "BoutonBlessure", "PhotosDuJoueur", "journees.valeur"]) assert.ok(new RegExp(`\\{ligue && [^\\n]*${t}`).test(profil), `Ma carte : ${t} pour les adhérents`);
+    assert.ok(/sfl=\{ligue\}/.test(profil), "Ma carte : le badge SFL pour les adhérents");
+    assert.ok(/if \(ligue && dernier\)/.test(rub) && /if \(ligue && lus\.length >= 2\)/.test(rub) && /if \(ligue && flair/.test(rub), "rubriques : Ma saison, Évolution, Flair pour les adhérents");
+    assert.ok(/if \(adhesionRequise\) return void window\.location\.assign\("\/profil\/bola-plus"\)/.test(src("app/map/page.tsx")), "la Map ne contourne pas le verrou de « Je viens »");
+  }
+
   console.log("bola-plus : ok");
 }
 

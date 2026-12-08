@@ -49,10 +49,29 @@ function membreGarde(nom: string | null): boolean {
   }
 }
 
+// « non » se garde aussi (Bola, 08/12 : un non-adhérent voit l'app comme un joueur Bola, use-vue-bola.ts) :
+// seulement pour l'attente de Stripe, jamais pour bloquer. La réponse de Stripe passe toujours devant.
+const cleNon = (nom: string) => `bola-plus-non-${nom}`;
+
+/** Stripe a déjà dit « non » à ce téléphone (à défaut de mieux, le temps qu'il réponde). */
+export function nonGarde(nom: string | null): boolean {
+  if (!nom) return false;
+  try {
+    return localStorage.getItem(cleNon(nom)) === "1";
+  } catch {
+    return false;
+  }
+}
+
 function garder(nom: string, oui: boolean) {
   try {
-    if (oui) localStorage.setItem(cleMembre(nom), "1");
-    else localStorage.removeItem(cleMembre(nom));
+    if (oui) {
+      localStorage.setItem(cleMembre(nom), "1");
+      localStorage.removeItem(cleNon(nom));
+    } else {
+      localStorage.removeItem(cleMembre(nom));
+      localStorage.setItem(cleNon(nom), "1");
+    }
   } catch {}
 }
 
@@ -76,6 +95,10 @@ export function useAbonne(actif = true): Abonnement | "chargement" {
       if (q.get("paiement") === "ok") {
         lu = null;
         session = q.get("session_id");
+        // Il revient de payer : pas de « non » gardé pendant qu'on relit.
+        try {
+          localStorage.removeItem(cleNon(nom));
+        } catch {}
       }
     } catch {}
     lu ??= lire(session);

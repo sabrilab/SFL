@@ -22,6 +22,7 @@
 // Les chiffres en Anton, les étiquettes en Inter capitales ; aucun rouge ni
 // bleu (cartes Impact et Défensive), l'or reste aux badges.
 
+import { useVueBolaEtat } from "@/hooks/use-vue-bola";
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
@@ -208,6 +209,10 @@ export function RubriquesMaCarte() {
   const { player, saison, dimanches, joues, courbe, mesCartes, rangs } = useMaCarte();
   const { evolution, bolaCarte, bola } = useSeason();
   const bolaJoueur = bola !== null;
+  // Ce qui est la ligue du dimanche (Ma saison, l'évolution au Pépite d'Or, le Flair) : pour un adhérent
+  // seulement (Bola, 08/12 ; use-vue-bola.ts). Le joueur qui n'a pas adhéré voit Ma carte comme un joueur Bola.
+  const vueBola = useVueBolaEtat();
+  const ligue = !bolaJoueur && vueBola === false;
   const b = useXp(player.name);
   const r = useRangXp(player.name);
   const aSigner = useMissionsASigner();
@@ -232,7 +237,7 @@ export function RubriquesMaCarte() {
 
   // 1. Ma saison, en large : mon dernier dimanche en une phrase, ce qu'il m'a rapporté.
   const dernier = dimanches[0];
-  if (dernier) {
+  if (ligue && dernier) {
     const rang = rangs.get(dernier.j);
     const phrase = dernier.horsMatch ?? majuscule([resultatDuJour(dernier), actionsDuJour(dernier.buts, dernier.passes)].filter(Boolean).join(", ") || "présent");
     tuiles.push(
@@ -355,7 +360,7 @@ export function RubriquesMaCarte() {
   const enAttente = ev ? Object.values(ev.enAttente).reduce((n, g) => n + (g ?? 0), 0) : 0;
   const mode = joues > 0 ? "rang" : "note";
   const lus = (mode === "rang" ? courbe.filter((p) => p.saison === numero && p.rang != null) : courbe);
-  if (lus.length >= 2) {
+  if (ligue && lus.length >= 2) {
     const premier = lus[0];
     const fin = lus[lus.length - 1];
     const ecart = mode === "rang" ? premier.rang! - fin.rang! : fin.note - premier.note;
@@ -484,7 +489,7 @@ export function RubriquesMaCarte() {
   // sinon la journée ouverte, pour aller choisir sur sa feuille de match.
   const ouverte = flair?.enCours?.phase === "ouvert" ? flair.enCours : null;
   const derniere = flair?.journees.find((f) => f.phase !== "ouvert");
-  if (flair && (derniere || ouverte)) {
+  if (ligue && flair && (derniere || ouverte)) {
     tuiles.push(
       <Tuile
         key="flair"
@@ -553,7 +558,7 @@ export function RubriquesMaCarte() {
 
   // Blessé, le Flair est son dimanche (Sabri, 31/10 : « son gameplay […] soit
   // davantage sur le flair ») : sa tuile passe en tête tant qu'une journée est ouverte.
-  if (blesse && ouverte) {
+  if (ligue && blesse && ouverte) {
     const i = tuiles.findIndex((t) => (t as React.ReactElement | null)?.key === "flair");
     if (i > 0) tuiles.unshift(...tuiles.splice(i, 1));
   }

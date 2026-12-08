@@ -61,12 +61,13 @@ function CarteEntraineurDuJoueur({ nom }: { nom: string }) {
 }
 
 /** L'équipe Bola Team, la carte d'entraîneur et le badge SFL, côte à côte sous le nom du joueur. */
-export function AppartenancesJoueur({ nom, className, entraineur = true }: { nom: string; className?: string; entraineur?: boolean }) {
+/** `sfl` à false : sans le badge de la SFL (Ma carte d'un joueur qui n'a pas adhéré, Bola 08/12). */
+export function AppartenancesJoueur({ nom, className, entraineur = true, sfl = true }: { nom: string; className?: string; entraineur?: boolean; sfl?: boolean }) {
   return (
     <div className={cn("flex max-w-full flex-wrap items-center justify-center gap-[var(--fib-8)] empty:hidden", className)}>
       <EquipeDuJoueur nom={nom} className="min-w-0" />
       {entraineur && <CarteEntraineurDuJoueur nom={nom} />}
-      <BadgeSfl nom={nom} />
+      {sfl && <BadgeSfl nom={nom} />}
     </div>
   );
 }

@@ -72,6 +72,7 @@ import { PremiersPas } from "@/components/sfl/ma-carte/premiers-pas";
 import { CarteOfficielle } from "@/components/sfl/carte-officielle";
 import { classesTuile, ObjetDeTuile, RubriquesMaCarte, useMaCarte } from "@/components/sfl/ma-carte/rubriques";
 import { useJoueurBola, useMyPlayer } from "@/components/sfl/player-provider";
+import { useVueBolaEtat } from "@/hooks/use-vue-bola";
 import { ProfilArbitre } from "@/components/sfl/profil-arbitre";
 import { useArbitres } from "@/hooks/use-arbitres";
 import { useSeason } from "@/components/sfl/season-provider";
@@ -138,6 +139,10 @@ function ProfilJoueurPage() {
   // synthèse de saison, ni blessure, qui sont ceux du dimanche de la SFL
   // (28/10/2026).
   const bola = useJoueurBola();
+  // Un joueur de la SFL qui n'a pas adhéré voit Ma carte comme un joueur Bola (Bola, 08/12 ; use-vue-bola.ts) :
+  // sa carte reste la sienne, mais rien de la ligue du dimanche. Tant qu'on ne sait pas (null), rien non plus.
+  const vueBola = useVueBolaEtat();
+  const ligue = !bola && vueBola === false;
   // Mon rang : celui du classement de la Ligue (rangs.ts : sans les joueurs
   // masqués, journées jouées seulement), où je figure toujours, même masqué.
   // `arbitres` : la liste des masqués peut arriver après le premier calcul.
@@ -184,7 +189,7 @@ function ProfilJoueurPage() {
           l'app, il part de ce que ce téléphone a retenu de mes voix. Au-dessus
           du cadre de la 3D, dont les bords vides passent dessous. Jamais pour
           un joueur Bola. */}
-      {!bola && <VoteDuJour me={player.name} lesquels="a-moi" repliable className="relative z-10 mb-[var(--fib-21)]" />}
+      {ligue && <VoteDuJour me={player.name} lesquels="a-moi" repliable className="relative z-10 mb-[var(--fib-21)]" />}
       {/* Deux colonnes dès qu'il y a la place, dans le rapport 1 : φ
           (grille-or, globals.css) : moi à gauche, ma saison et le reste à
           droite. */}
@@ -222,16 +227,16 @@ function ProfilJoueurPage() {
               </span>
             </button>
             {/* Ma carte d'entraîneur a sa tuile, plus bas (ma-carte/rubriques.tsx). */}
-            <AppartenancesJoueur nom={player.name} entraineur={false} />
+            <AppartenancesJoueur nom={player.name} entraineur={false} sfl={ligue} />
             <ReseauJoueur nom={player.name} />
           </div>
           <div className="flex w-full items-stretch divide-x divide-foreground/10 border-y border-foreground/10 py-[var(--fib-13)]">
-            {!bola && (
+            {ligue && (
               <Chiffre valeur={myRank != null && (joues > 0 || player.pp !== 0) ? ordinal(myRank) : "–"} quoi="Pépite d'Or" />
             )}
-            {division && <Chiffre valeur={nomDivision(division)} quoi="Division" />}
+            {ligue && division && <Chiffre valeur={nomDivision(division)} quoi="Division" />}
             <Chiffre valeur={ovr(player.stats)} quoi="Général" />
-            {!bola && <Chiffre valeur={journees.valeur} quoi={journees.quoi} />}
+            {ligue && <Chiffre valeur={journees.valeur} quoi={journees.quoi} />}
             {/* Joueur Bola : ses matchs validés, ceux qui font sa carte (lib/sfl/carte-bola.ts). */}
             {bola && <Chiffre valeur={player.matchs} quoi={player.matchs > 1 ? "Matchs" : "Match"} />}
           </div>
@@ -239,12 +244,12 @@ function ProfilJoueurPage() {
               ma-carte/premiers-pas.tsx), juste sous mes chiffres */}
           <PremiersPas nom={player.name} aJoue={player.matchs > 0 || joues > 0} onPhoto={() => setPhotoOuverte(true)} />
           {/* Mes cartons de la SFL, s'il y en a (lib/sfl/cartons.ts, 01/11) */}
-          {!bola && <MesCartons nom={player.name} />}
-          {!bola && <p className="w-full text-titre-fort leading-[1.25] font-bold tracking-[-0.4px]">{fiche.synthese}</p>}
+          {ligue && <MesCartons nom={player.name} />}
+          {ligue && <p className="w-full text-titre-fort leading-[1.25] font-bold tracking-[-0.4px]">{fiche.synthese}</p>}
           {/* Mes photos, juste sous ma phrase sur téléphone, comme la grille
               sous la bio d'Instagram ; sur ordinateur, en tête de la grande
               colonne, à côté de ma carte. */}
-          <PhotosDuJoueur nom={player.name} className="lg:hidden" />
+          {ligue && <PhotosDuJoueur nom={player.name} className="lg:hidden" />}
           {/* Ma photo, ma carte officielle (photo au maillot Bola) tant
               qu'elle n'est pas faite, le badge de ma carte. Sans elle, les
               deux ronds se centrent. */}
@@ -274,7 +279,7 @@ function ProfilJoueurPage() {
             <TuileBolaPlus />
           </div>
           {/* Je suis blessé, ou remis : mes journées manquées se lisent sur mon profil (blessure.tsx) */}
-          {!bola && <BoutonBlessure nom={player.name} />}
+          {ligue && <BoutonBlessure nom={player.name} />}
         </div>
 
         <div className="flex min-w-0 flex-col gap-[var(--fib-21)]">
@@ -283,7 +288,7 @@ function ProfilJoueurPage() {
               ma-carte/rubriques.tsx) */}
           {/* Mes photos des journées, comme la grille d'un compte Instagram
               (photos-du-joueur.tsx, Bola, 26/11) : ici sur ordinateur */}
-          <PhotosDuJoueur nom={player.name} className="hidden lg:block" />
+          {ligue && <PhotosDuJoueur nom={player.name} className="hidden lg:block" />}
           <RubriquesMaCarte />
 
           {/* 6. Se déconnecter */}

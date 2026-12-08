@@ -72,6 +72,8 @@ import { Nom } from "@/components/sfl/nom";
 import { PucesTitres } from "@/components/sfl/puces-titres";
 import { titresBola } from "@/lib/sfl/puces-titres";
 import { EnteteLigue } from "@/components/sfl/choix-ligue";
+import { AdhesionSfl } from "@/components/sfl/bola-plus-rappels";
+import { useNonAdherent } from "@/hooks/use-vue-bola";
 import { useSession } from "@/hooks/use-session";
 import { useCollant } from "@/hooks/use-collant";
 import { useFormatCarte } from "@/hooks/use-format-carte";
@@ -462,6 +464,7 @@ export default function LigueViergePage() {
   const visiblesTableau = tout ? lignesTableau : lignesTableau.slice(0, 20);
   const mesDerniers = derniers.filter((m) => m.joueurs.some((j) => j.id === moi || (apercu && j.name === player.name)));
 
+  const nonAdherent = useNonAdherent();
   const vide = (texte: string) => <div className="rounded-[22px] bg-card px-5 py-8 text-center text-ligne text-muted-foreground">{texte}</div>;
 
   return (
@@ -471,6 +474,8 @@ export default function LigueViergePage() {
       {/* Le même haut que Bola Team (Sabri, 26/10 : « le même design que
           l'équipe ») : l'en-tête, puis Ma carte / Classement comme Mon
           équipe / Championnat. */}
+      {/* Un joueur de la SFL qui n'a pas adhéré est ici, chez Bola (Bola, 08/12) : la porte de la SFL en tête. */}
+      {nonAdherent && <AdhesionSfl />}
       <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
         <EnteteLigue actif="/ligue-vierge" className="md:flex-1" />
         <div className="glass flex gap-1 rounded-full p-1 md:w-[340px]" role="tablist" aria-label="Vue">

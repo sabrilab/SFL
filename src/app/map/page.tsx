@@ -118,6 +118,7 @@ import { DISPOS_AFFICHEES, inscrits, libelleJour, listerDispos, momentDeLHeure, 
 import { cleMoment, meilleurMoment, terrainPropose, type MomentPropose } from "@/lib/sfl/proposition";
 import { useMyPlayer } from "@/components/sfl/player-provider";
 import { useHorsSflEtat } from "@/hooks/use-hors-sfl";
+import { useAbonnementRequis } from "@/hooks/use-abonnement-requis";
 import { SAISIE_EVENT, useSeason } from "@/components/sfl/season-provider";
 import { usePresence } from "@/hooks/use-presence";
 import { joueursDeLaFeuille } from "@/lib/sfl/presence-feuille";
@@ -1278,6 +1279,7 @@ export default function MapPage() {
   };
   // Le match du dimanche, convocation ouverte : on y répond depuis la Map.
   // Un suspendu (carton rouge, lib/sfl/cartons.ts) ne répond pas « Je viens » : sa convocation le dit.
+  const adhesionRequise = useAbonnementRequis();
   const repondreIci = !!choisi && !choisi.vitrine && !choisi.joue && !choisi.partie && !choisi.team && (!!choisi.convoquee || choisi.cle === "convocation") && p.reponsesOuvertes && !p.suspendu;
 
   // Les joueurs, ville par ville, du mieux noté au moins bien noté : ceux de
@@ -1908,6 +1910,8 @@ export default function MapPage() {
                         onClick={() => {
                           navigator.vibrate?.(10);
                           geste("je-viens");
+                          // Après le prix premiers joueurs, « Je viens » demande l'adhésion, ici comme dans la convocation (sfl-payant.ts).
+                          if (adhesionRequise) return void window.location.assign("/profil/bola-plus");
                           void p.answer("present");
                         }}
                         className="bouton-encre flex h-[30px] shrink-0 items-center gap-[5px] px-3.5 text-[12.5px] font-semibold"
@@ -2136,6 +2140,8 @@ export default function MapPage() {
                   onClick={() => {
                     navigator.vibrate?.(10);
                     geste("je-viens", { depuis: "lieu" });
+                    // Après le prix premiers joueurs, « Je viens » demande l'adhésion, ici comme dans la convocation (sfl-payant.ts).
+                    if (adhesionRequise) return void window.location.assign("/profil/bola-plus");
                     void p.answer("present");
                   }}
                   className="bouton-encre pointer-events-auto flex h-12 items-center gap-2 px-6 text-[15px] font-semibold"
