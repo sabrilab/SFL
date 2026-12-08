@@ -29,7 +29,7 @@ const date = (s: number) => new Date(s * 1000).toLocaleDateString("fr-FR", { day
 export function MonAdhesion({ ouverte, onFermer }: { ouverte: boolean; onFermer: () => void }) {
   const [etat, setEtat] = useState<Etat | null | "erreur">(null);
   const [occupe, setOccupe] = useState(false);
-  const [tenue, setTenue] = useState<EtatTenue | null>(null);
+  const [tenue, setTenue] = useState<EtatTenue | null | "absente">(null);
   const [tenueOuverte, setTenueOuverte] = useState(false);
 
   useEffect(() => {
@@ -59,7 +59,8 @@ export function MonAdhesion({ ouverte, onFermer }: { ouverte: boolean; onFermer:
       fini = true;
     };
   }, [ouverte, tenueOuverte]);
-  const t = tenue?.tenue;
+  // Table pas encore en base : la ligne « Tenue de match » n'apparaît pas.
+  const t = tenue && tenue !== "absente" ? tenue.tenue : null;
 
   async function changer(resilier: boolean) {
     if (occupe) return;
@@ -114,13 +115,15 @@ export function MonAdhesion({ ouverte, onFermer }: { ouverte: boolean; onFermer:
                   </div>
                 )}
               </dl>
-              <button type="button" onClick={() => setTenueOuverte(true)} className="glass-soft flex items-center justify-between gap-3 rounded-[18px] px-4 py-3 text-left">
+              {tenue !== "absente" && (
+                <button type="button" onClick={() => setTenueOuverte(true)} className="glass-soft flex items-center justify-between gap-3 rounded-[18px] px-4 py-3 text-left">
                 <span className="flex flex-col">
                   <span className="mono-label text-encre-2">Tenue de match</span>
                   <span className="text-lecture font-semibold">{t ? `${t.taille} · ${t.nom} · ${t.numero ?? "numéro à choisir"}` : "Taille, nom au dos, numéro"}</span>
                 </span>
                 <span className="text-corps font-semibold text-encre-2">{t ? "Modifier" : "Choisir"}</span>
-              </button>
+                </button>
+              )}
               {ok.resilie ? (
                 <>
                   <p role="status" className="text-corps leading-snug">

@@ -20,11 +20,17 @@ async function droit(sb: SupabaseClient, moi: User): Promise<{ annuel: boolean; 
   return { annuel: a?.formule === "annuel", admin };
 }
 
+/** La table n'est pas encore en base (Supabase : 42P01 en SQL, PGRST205 par l'API) : la tenue reste cachée. */
+class TableAbsente extends Error {}
+const absente = (code?: string) => code === "42P01" || code === "PGRST205";
+
 async function etat(sb: SupabaseClient, moi: string, annuel: boolean): Promise<EtatTenue> {
-  const [{ data: lignes }, { data: fiche }] = await Promise.all([
+  const [{ data: lignes, error }, { data: fiche }] = await Promise.all([
     sb.from("tenues_match").select("joueur, taille, nom_dos, numero, annuel, perdu, pose_le"),
     sb.from("fiches").select("nom, maillot").eq("player_id", moi).maybeSingle(),
   ]);
+  if (absente(error?.code)) throw new TableAbsente();
+  if (error) throw new Error(error.message);
   const toutes = (lignes ?? []) as Ligne[];
   const mienne = toutes.find((l) => l.joueur === moi);
   const f = fiche as { nom?: string | null; maillot?: string | null } | null;
@@ -54,6 +60,7 @@ export async function GET(req: NextRequest) {
     if (!d) return NextResponse.json({ error: "Réservé aux membres SFL." }, { status: 403 });
     return NextResponse.json(await etat(sb, moi.id, d.annuel));
   } catch (e) {
+    if (e instanceof TableAbsente) return NextResponse.json({ absente: true }, { status: 503 });
     console.error("[tenue] lecture", e instanceof Error ? e.message : e);
     return NextResponse.json({ error: "Ta tenue n'a pas pu être lue." }, { status: 502 });
   }

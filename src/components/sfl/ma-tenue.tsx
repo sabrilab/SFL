@@ -23,10 +23,14 @@ async function entetes(): Promise<Record<string, string>> {
   return j ? { Authorization: `Bearer ${j}` } : {};
 }
 
-/** La tenue lue au serveur ; null tant qu'elle n'est pas lue, "erreur" si elle ne peut pas l'être. */
-export async function lireTenue(): Promise<EtatTenue | "erreur"> {
+/**
+ * La tenue lue au serveur ; "erreur" si elle ne peut pas l'être ; "absente" tant que la table n'est pas
+ * en base (la tenue reste alors cachée partout : aucune feuille, aucune ligne dans « Mon adhésion »).
+ */
+export async function lireTenue(): Promise<EtatTenue | "erreur" | "absente"> {
   try {
     const r = await fetch("/api/tenue", { headers: await entetes(), signal: AbortSignal.timeout(8000) });
+    if (r.status === 503 && ((await r.json().catch(() => ({}))) as { absente?: boolean }).absente) return "absente";
     if (!r.ok) return "erreur";
     return (await r.json()) as EtatTenue;
   } catch {
@@ -69,8 +73,9 @@ export function MaTenue({ ouverte, onFermer, depart }: { ouverte: boolean; onFer
     }
     lireTenue().then((e) => {
       if (fini) return;
-      setEtat(e);
-      if (e !== "erreur") remplir(e);
+      const lu = e === "absente" ? "erreur" : e;
+      setEtat(lu);
+      if (lu !== "erreur") remplir(lu);
     });
     return () => {
       fini = true;
@@ -206,7 +211,7 @@ export function TenueAuRetour({ membre }: { membre: boolean }) {
     if (!membre || proposee) return;
     let fini = false;
     lireTenue().then((e) => {
-      if (fini || e === "erreur" || e.tenue?.numero != null || proposee) return;
+      if (fini || e === "erreur" || e === "absente" || e.tenue?.numero != null || proposee) return;
       proposee = true;
       setDepart(e);
     });
