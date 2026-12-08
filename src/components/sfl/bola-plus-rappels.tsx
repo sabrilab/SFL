@@ -23,16 +23,20 @@
 // le seul point du temps. Le maillot collector n'est jamais floqué au nom du
 // joueur (« il ne sera pas personnalisé »).
 //
-// Le temps écoulé, plus rien ne s'affiche. Aucune notification, aucun appel
-// réseau, aucun paiement : ce qui est rangé (la croix, « Plus tard ») reste
-// sur le téléphone.
+// Le temps écoulé, la feuille ne vient plus ; la capsule, elle, compte alors
+// jusqu'à la clôture des réponses (vendredi minuit) pour ceux à qui « Je
+// viens » demande l'adhésion (Bola, 08/12 ; lib/sfl/relance-bola-plus.ts),
+// comme la carte « Bola Plus · J… » de la convocation. Les notifications de
+// relance partent du serveur (/api/bola-plus/relance). Ce qui est rangé (la
+// croix, « Plus tard ») reste sur le téléphone.
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useSyncExternalStore, type CSSProperties } from "react";
 import { ChevronRight, X } from "lucide-react";
 import { useSession } from "@/hooks/use-session";
-import { useCompteARebours } from "@/hooks/use-compte-a-rebours";
+import { useClotureDesReponses, useCompteARebours } from "@/hooks/use-compte-a-rebours";
+import { useAbonnementRequis } from "@/hooks/use-abonnement-requis";
 import { casesDe, resteCourt, type Reste } from "@/lib/sfl/compte-a-rebours";
 import { estMembre, useAbonne } from "@/hooks/use-abonne";
 import { CADEAU_ANNUEL, PALETTE, PRIX_FORMULE, VARIABLES_PLUS, fichierVisuel, voitBolaPlus } from "@/lib/sfl/bola-plus";
@@ -129,14 +133,21 @@ export function BandeauBolaPlus() {
   const range = useRangeAujourdhui(cle);
   // Abonné : plus de capsule (Bola, 08/12) ; rien non plus tant que Stripe n'a pas répondu.
   const abo = useAbonne(!!nom && voitBolaPlus(nom));
-  if (!nom || !voitBolaPlus(nom) || !reste || reste.fini || horsRappel(pathname) || range || abo === "chargement" || estMembre(abo)) return null;
+  // Après le prix premiers joueurs (Bola, 08/12, « afficher des chronos ») : pour qui « Je viens » demande
+  // l'adhésion, la capsule compte jusqu'à la clôture des réponses, vendredi minuit.
+  const requis = useAbonnementRequis();
+  const cloture = useClotureDesReponses(requis && !!reste?.fini);
+  const temps = reste && !reste.fini ? reste : cloture && !cloture.fini ? cloture : null;
+  if (!nom || !voitBolaPlus(nom) || !temps || horsRappel(pathname) || range || abo === "chargement" || estMembre(abo)) return null;
   return (
     <div className="bpr-bandeau" style={COULEURS}>
       <Link href="/profil/bola-plus" className="bpr-bandeau__lien" onClick={() => (tic(), partirDe("bandeau"))}>
         {/* eslint-disable-next-line @next/next/no-img-element -- le symbole officiel, en SVG */}
         <img src={LUNE} alt="" width={18} height={18} draggable={false} />
         <span className="bpr-bandeau__nom">Bola Plus</span>
-        <span className="bpr-bandeau__temps tabular-nums">{resteCourt(reste)}</span>
+        <span className="bpr-bandeau__temps tabular-nums" aria-label={temps === cloture ? `Réponses à la convocation : encore ${resteCourt(temps)}` : undefined}>
+          {resteCourt(temps)}
+        </span>
         <ChevronRight className="size-4 bpr-bandeau__chevron" aria-hidden />
       </Link>
       <button type="button" aria-label="Ranger jusqu'à demain" className="bpr-bandeau__fermer" onClick={() => ecrit(cle, aujourdhui())}>
@@ -236,6 +247,9 @@ export function OuvertureBolaPlus() {
  * « S'abonner » qui ouvre la page. Même place, même forme que « Suspendu ».
  */
 export function AbonnementRequis({ j, taille = "md", className }: { j: number; taille?: "md" | "sm"; className?: string }) {
+  // Le temps qui reste pour répondre, vendredi minuit (Bola, 08/12) ; rien quand les réponses sont closes.
+  const cloture = useClotureDesReponses();
+  const temps = cloture && !cloture.fini ? resteCourt(cloture) : null;
   return (
     <Link
       href="/profil/bola-plus"
@@ -245,7 +259,15 @@ export function AbonnementRequis({ j, taille = "md", className }: { j: number; t
     >
       <span className="bpr-requis__texte">
         <span className="bpr-requis__nom">Bola Plus · J{j}</span>
-        <span className="mono-label bpr-requis__sous">Pour jouer</span>
+        <span className="mono-label bpr-requis__sous">
+          Pour jouer
+          {temps && (
+            <span className="tabular-nums" aria-label={`Réponses encore ${temps}`}>
+              {" · "}
+              {temps}
+            </span>
+          )}
+        </span>
       </span>
       <span className="bpr-requis__action">S&apos;abonner</span>
     </Link>

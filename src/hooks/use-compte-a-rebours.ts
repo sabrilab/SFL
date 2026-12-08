@@ -6,6 +6,7 @@
 
 import { useEffect, useState } from "react";
 import { FIN_PREMIERS_JOUEURS, resteAvant, type Reste } from "@/lib/sfl/compte-a-rebours";
+import { clotureDesReponses } from "@/lib/sfl/relance-bola-plus";
 
 export function useCompteARebours(fin: number = FIN_PREMIERS_JOUEURS): Reste | null {
   const [reste, setReste] = useState<Reste | null>(null);
@@ -16,4 +17,28 @@ export function useCompteARebours(fin: number = FIN_PREMIERS_JOUEURS): Reste | n
     return () => window.clearInterval(id);
   }, [fin]);
   return reste;
+}
+
+/**
+ * Après le prix premiers joueurs : le temps qui reste avant la clôture des réponses à la convocation
+ * (vendredi minuit, lib/sfl/relance-bola-plus.ts), relu chaque seconde ; null quand elles sont closes
+ * ou que `actif` est faux.
+ */
+export function useClotureDesReponses(actif = true): Reste | null {
+  const [reste, setReste] = useState<Reste | null>(null);
+  useEffect(() => {
+    if (!actif) return;
+    const lire = () => {
+      const maintenant = Date.now();
+      const fin = clotureDesReponses(maintenant);
+      setReste(fin == null ? null : resteAvant(fin, maintenant));
+    };
+    lire();
+    const id = window.setInterval(lire, 1000);
+    return () => {
+      window.clearInterval(id);
+      setReste(null);
+    };
+  }, [actif]);
+  return actif ? reste : null;
 }

@@ -112,6 +112,7 @@ import { createHmac } from "node:crypto";
 import { signatureValide } from "../src/lib/server/stripe.server";
 import { FIN_PREMIERS_JOUEURS, casesDe, resteAvant, resteCourt } from "../src/lib/sfl/compte-a-rebours";
 import { abonnementRequis, apresJourneeGratuite, journeesJoueesPar } from "../src/lib/sfl/sfl-payant";
+import { clotureDesReponses, palierDeRelance, TEXTES_RELANCE } from "../src/lib/sfl/relance-bola-plus";
 
 // 1 · L'offre.
 const NBSP = "\u00a0";
@@ -286,6 +287,31 @@ async function banc() {
     assert.equal(journeesJoueesPar(lignes, "Nouveau"), 0, "une absence ne compte pas");
     assert.equal(journeesJoueesPar(lignes, "Abdel"), 2, "une journée compte une fois");
     assert.equal(journeesJoueesPar(lignes, null), 0);
+  }
+  // 0 ter · Les relances (Bola, 08/12) : un palier par passage du cron (18 h et 21 h à Paris), aucun après la fin.
+  {
+    const a = (iso: string) => palierDeRelance(Date.parse(iso));
+    assert.equal(a("2026-12-09T18:00:00+01:00"), null, "rien le mercredi");
+    assert.equal(a("2026-12-09T21:00:00+01:00"), null, "rien le mercredi soir");
+    assert.equal(a("2026-12-10T18:00:00+01:00"), "j-3");
+    assert.equal(a("2026-12-10T21:00:00+01:00"), "j-3", "le second passage est écarté par push_envois");
+    assert.equal(a("2026-12-11T18:00:00+01:00"), null, "rien le vendredi");
+    assert.equal(a("2026-12-11T21:00:00+01:00"), null);
+    assert.equal(a("2026-12-12T18:00:00+01:00"), "j-1");
+    assert.equal(a("2026-12-13T18:00:00+01:00"), null, "le dimanche à 18 h, trop tôt");
+    assert.equal(a("2026-12-13T21:00:00+01:00"), "h-3");
+    assert.equal(a("2026-12-14T18:00:00+01:00"), null, "plus rien après la fin");
+    for (const t of Object.values(TEXTES_RELANCE)) assert.ok(!/€|\d+[,.]\d{2}/.test(t.titre + t.texte), "aucun montant dans une relance");
+    // La clôture des réponses : vendredi minuit, Paris ; rien le samedi ni le dimanche avant 16 h.
+    const c = (iso: string) => {
+      const t = clotureDesReponses(Date.parse(iso));
+      return t == null ? null : new Date(t).toISOString();
+    };
+    assert.equal(c("2026-12-14T10:00:00+01:00"), "2026-12-18T23:00:00.000Z", "lundi → vendredi minuit");
+    assert.equal(c("2026-12-18T23:30:00+01:00"), "2026-12-18T23:00:00.000Z", "vendredi 23 h 30 → dans 30 min");
+    assert.equal(c("2026-12-19T10:00:00+01:00"), null, "samedi : clos");
+    assert.equal(c("2026-12-20T12:00:00+01:00"), null, "dimanche midi : clos");
+    assert.equal(c("2026-12-20T17:00:00+01:00"), "2026-12-25T23:00:00.000Z", "dimanche après le match → vendredi suivant");
   }
   // 0 bis · Le compte à rebours (03/12) : dimanche 13/12 23:59:59 à Paris, soit 22:59:59 UTC.
   assert.equal(new Date(FIN_PREMIERS_JOUEURS).toISOString(), "2026-12-13T22:59:59.000Z");
@@ -879,11 +905,12 @@ async function banc() {
     assert.ok(/alt=\{visuel\.alt\}/.test(photo) && /alt=\{AFFICHE\.alt\}/.test(ouverture), "chaque visuel a son texte de remplacement");
     assert.ok(/srcSet=\{sourcesVisuel\(/.test(photo) && /sizes=\{TAILLES\}/.test(photo) && /loading="lazy"/.test(photo), "les visuels : trois tailles, chargés quand on y arrive");
     // La priorité 1 de la stratégie (03/12) : le prix roule sur l'ouverture et dans l'offre ; le maillot
-    // collector, jamais floqué (Bola, 07/12 : « il ne sera pas personnalisé ») ; le compteur des 100 seulement quand le vrai nombre est connu ;
+    // collector, jamais floqué (Bola, 07/12 : « il ne sera pas personnalisé ») ; plus aucun compteur des 100 (Bola, 08/12 : « Enlève le compteur de maillots ») ;
     // le statut Fondateur sur l'annuel seulement ; le gain de l'annuel écrit dans le bouton de paiement.
     const cadeau = bloc("CadeauAnnuel");
     assert.ok(/<PrixRoulant texte=\{p\.mois\} /.test(ouverture) && /<PrixRoulant texte=\{PRIX_FORMULE\[affichee\]\.mois\} /.test(offre), "le prix roule, sur l'ouverture et dans l'offre");
-    assert.ok(!/flocage|session/.test(cadeau) && /\{restants !== null && \(/.test(cadeau) && /useCollector\(\)/.test(cadeau), "le maillot collector sans nom, et le compteur seulement s'il est connu");
+    assert.ok(!/flocage|session/.test(cadeau), "le maillot collector sans nom");
+    assert.ok(!/useCollector|libelleCollector|COLLECTOR_TOTAL|sur\s+100/.test(tsx), "aucun compteur de maillots, ni sous le maillot ni sur la tuile");
     assert.ok(/f === "annuel" && fondateur && <span className="bp-formule__fondateur">\{STATUT_FONDATEUR\}<\/span>/.test(offre), "le statut Fondateur : sur l'annuel seulement");
     assert.ok(/libelle=\{LIBELLE_REJOINDRE\[/.test(offre) && /libelle=\{LIBELLE_REJOINDRE\[formule\]\}/.test(tsx), "le gain de l'annuel dans le bouton de paiement");
     assert.ok(/<CarteOuverture \/>/.test(ouverture), "ta carte en tête de l'ouverture");

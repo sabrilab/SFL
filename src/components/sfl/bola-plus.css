@@ -1267,38 +1267,6 @@ html[data-clavier] .bp-barre {
   flex: none;
   line-height: 0;
 }
-/* Sous le maillot, sur toute la largeur : le vrai compteur des 100 maillots. */
-.bp-cadeau__pied {
-  display: flex;
-  flex-basis: 100%;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  padding: 2px 0 0 4px;
-  white-space: nowrap;
-}
-.bp-cadeau__compteur {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin-left: auto;
-  font-size: 12px;
-  font-weight: 700;
-}
-.bp-cadeau__jauge {
-  position: relative;
-  width: 54px;
-  height: 5px;
-  overflow: hidden;
-  border-radius: 999px;
-  background: rgb(255 255 255 / 0.16);
-}
-.bp-cadeau__jauge > span {
-  position: absolute;
-  inset: 0 auto 0 0;
-  border-radius: inherit;
-  background: var(--bp-prix);
-}
 /* Le statut Fondateur (02/12) : sur la face Annuel, à côté de ce qu'elle fait économiser. */
 .bp-formule__fondateur {
   display: inline-flex;
@@ -1660,16 +1628,6 @@ button.bp-fonctions__ligne--plus:active {
   .bp-cadeau__texte {
     grid-area: 1 / 2;
     align-self: end;
-  }
-  .bp-cadeau__pied {
-    grid-area: 2 / 2;
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 4px;
-    padding: 0;
-  }
-  .bp-cadeau__compteur {
-    margin-left: 0;
   }
   .bp-saison-sfl {
     margin-bottom: 4px;
