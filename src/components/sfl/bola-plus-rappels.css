@@ -58,7 +58,8 @@
 
 /* La capsule (07/12, direction « Feuille ») : petite, centrée au-dessus de la barre d'onglets ; la lune,
    « Bola Plus », le temps qui reste. Le violet de Bola Plus revient le 08/12 (Bola : « remettre la
-   couleur violette qu'on avait, c'était plus flash pour l'offre »). */
+   couleur violette qu'on avait, c'était plus flash pour l'offre »), avec le temps en jaune (« quelques
+   infos au jaune pour montrer l'offre et insister sur des trucs importants »). */
 .bpr-bandeau {
   position: fixed;
   left: 50%;
@@ -100,7 +101,8 @@ html[data-clavier] .bpr-bandeau {
 }
 .bpr-bandeau__temps {
   white-space: nowrap;
-  color: rgb(255 255 255 / 0.6);
+  font-weight: 700;
+  color: var(--bp-prix);
 }
 .bpr-bandeau__chevron {
   flex: none;
@@ -178,8 +180,8 @@ html[data-clavier] .bpr-bandeau {
 }
 .bpr-feuille__titre {
   font-size: 15px;
-  font-weight: 600;
-  color: rgb(255 255 255 / 0.6);
+  font-weight: 700;
+  color: var(--bp-prix);
 }
 .bpr-feuille__prix {
   margin-top: 4px;
@@ -199,6 +201,16 @@ html[data-clavier] .bpr-bandeau {
   font-size: 14px;
   color: rgb(255 255 255 / 0.5);
 }
+.bpr-feuille__atouts {
+  margin-top: 14px;
+  font-size: 15px;
+  line-height: 1.35;
+  color: rgb(255 255 255 / 0.75);
+}
+.bpr-feuille__atouts b {
+  font-weight: 700;
+  color: var(--bp-prix);
+}
 .bpr-feuille__temps {
   display: flex;
   align-items: center;
@@ -207,7 +219,8 @@ html[data-clavier] .bpr-bandeau {
   padding-top: 16px;
   border-top: 1px solid rgb(255 255 255 / 0.1);
   font-size: 15px;
-  font-weight: 600;
+  font-weight: 700;
+  color: var(--bp-prix);
 }
 .bpr-feuille__voir {
   width: 100%;
