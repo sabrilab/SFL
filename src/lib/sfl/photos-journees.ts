@@ -38,6 +38,15 @@ const j7 = (id: string, f: typeof L, joueurs: string[] = []): PhotoJournee => ({
   joueurs,
 });
 
+const j9 = (id: string, f: typeof L, joueurs: string[] = []): PhotoJournee => ({
+  id,
+  journee: 9,
+  date: "2026-12-06",
+  src: `/photos-journees/j9/${id}.jpg`,
+  ...f,
+  joueurs,
+});
+
 export const PHOTOS_JOURNEES: PhotoJournee[] = [
   j7("365", L, ["Jouneid", "Zakary"]),
   j7("366", L, ["Jouneid", "Zakary"]),
@@ -58,6 +67,31 @@ export const PHOTOS_JOURNEES: PhotoJournee[] = [
   j7("483", H, ["Gaïl"]),
   j7("484", H, ["Kais"]),
   j7("485", H, ["Yacine"]),
+  // J9 : photos refaites en tenue SFL (Seedream 5.5), tags dictés par Bola
+  // le 08/12 (numérotation 1-22 de la planche J9). Mohand n'a pas encore de
+  // compte : ses photos apparaîtront quand un compte « Mohand » existera.
+  j9("496", H, ["Miken"]),
+  j9("498", H, ["Miken", "Youss"]),
+  j9("502", H, ["Ibrahim", "Ryad"]),
+  j9("503", H, ["Selim laouadi", "Abdel", "Yamin"]),
+  j9("505", H, ["Abdel", "Selim laouadi", "Yamin", "Adel"]),
+  j9("507", H, ["Zakary"]),
+  j9("508", H, ["Abdel", "Selim laouadi", "Adel", "Aïssa B"]),
+  j9("509", H, ["Moh Pims"]),
+  j9("510", H, ["Aïssa B"]),
+  j9("511", H, ["Adel"]),
+  j9("512", L, ["Amîn"]),
+  j9("513", L, ["Zakary", "Yamin"]),
+  j9("517", L, ["Massi Sidali", "Yassine Ouz", "Moh Pims"]),
+  j9("518", L, ["Sidali", "Mohand", "Jawad", "Gyro"]),
+  j9("532", H, ["Brahim"]),
+  j9("538", H, ["Gyro"]),
+  j9("540", H, ["Sidali"]),
+  j9("541", H, ["Kamil"]),
+  j9("543", H, ["Gaïl"]),
+  j9("545", H, ["Mohand", "Gyro"]),
+  j9("546", H, ["Mohand", "Gaïl"]),
+  j9("547", H, ["Mohand"]),
 ];
 
 /** Les photos d'un joueur, groupées par journée, la plus récente d'abord. */
