@@ -18,11 +18,15 @@
 // depuis ce changement. Les journées déjà jouées gardent leurs MVP, et donc
 // les classements de la saison ne bougent pas d'un point.
 //
-// Un « match », c'est ce que le moteur affiche : les équipes de la journée
-// prises deux à deux dans leur ordre d'apparition (Terrain 1, Terrain 2…).
+// Un « match », c'est ce que le moteur affiche : les matchs écrits par
+// l'admin, puis Noirs N contre Blancs N (engine.ts, apparierEquipes).
 // Une journée sans équipes est un seul match.
+//
+// La main de l'admin (08/12, Bola) : MatchEntry.mvpMain coche ou décoche le
+// MVP d'une ligne malgré la note (mvpRetenu, basculerMvp ; la grille).
 
-import type { MatchEntry, Saison } from "./types";
+import type { MatchDuJour, MatchEntry, Saison } from "./types";
+import { apparierEquipes } from "./engine";
 import { isPlaceExtraTime } from "../hidden";
 
 export function noteDeMatch(e: MatchEntry): number {
@@ -39,10 +43,18 @@ export function noteDeMatch(e: MatchEntry): number {
 }
 
 /**
- * Les matchs d'une journée, en indices de lignes : les équipes deux à deux,
- * comme `computeJournees`. Les lignes sans équipe forment un seul groupe.
+ * Les matchs d'une journée, en indices de lignes : les équipes appariées
+ * comme `computeJournees` (apparierEquipes : les matchs écrits par l'admin,
+ * puis Noirs N contre Blancs N). Avant le 08/12, les équipes étaient prises
+ * deux à deux dans l'ordre des lignes : à la J9, Blancs 1 tombait avec
+ * Blancs 3, et le Match 1 n'avait pas de MVP. Une équipe sans adversaire
+ * reste seule ; les lignes sans équipe forment un seul groupe.
  */
-export function matchsDeLaJournee(entries: MatchEntry[], indices: number[]): number[][] {
+export function matchsDeLaJournee(
+  entries: MatchEntry[],
+  indices: number[],
+  matchsDuJour?: readonly MatchDuJour[]
+): number[][] {
   const order: string[] = [];
   const parEquipe = new Map<string, number[]>();
   const sansEquipe: number[] = [];
@@ -59,9 +71,13 @@ export function matchsDeLaJournee(entries: MatchEntry[], indices: number[]): num
     parEquipe.get(t)!.push(i);
   }
   const matchs: number[][] = [];
-  for (let k = 0; k < order.length; k += 2) {
-    matchs.push([...parEquipe.get(order[k])!, ...(parEquipe.get(order[k + 1]) ?? [])]);
+  const prises = new Set<string>();
+  for (const { a, b } of apparierEquipes(order, matchsDuJour)) {
+    prises.add(a);
+    prises.add(b);
+    matchs.push([...parEquipe.get(a)!, ...parEquipe.get(b)!]);
   }
+  for (const t of order) if (!prises.has(t)) matchs.push(parEquipe.get(t)!);
   if (sansEquipe.length) matchs.push(sansEquipe);
   return matchs;
 }
@@ -91,8 +107,9 @@ export function appliquerMvpAuto(saison: Saison): Saison {
   });
 
   const mvp = new Set<number>();
-  for (const indices of parJ.values()) {
-    for (const match of matchsDeLaJournee(saison.entries, indices)) {
+  for (const [j, indices] of parJ) {
+    const declares = saison.journees.find((m) => m.j === j)?.matchsDuJour;
+    for (const match of matchsDeLaJournee(saison.entries, indices, declares)) {
       const lignes = match.map((i) => saison.entries[i]);
       const elus = new Set(mvpsDuMatch(lignes));
       for (const i of match) if (elus.has(saison.entries[i].player)) mvp.add(i);
@@ -102,12 +119,46 @@ export function appliquerMvpAuto(saison: Saison): Saison {
   let change = false;
   const entries = saison.entries.map((e, i) => {
     if (!auto.has(e.j)) return e;
-    const doit = mvp.has(i);
+    const doit = mvpRetenu(e, mvp.has(i));
     if (e.mvp === doit) return e;
     change = true;
     return { ...e, mvp: doit };
   });
   return change ? { ...saison, entries } : saison;
+}
+
+/**
+ * Le MVP d'une ligne : la main de l'admin (mvpMain) l'emporte sur la note de
+ * match. Bola, 08/12 : « laisse-moi quand même pouvoir décocher et recocher
+ * le MVP ». La feuille en direct (feuille-direct.ts) et public.appliquer_feuille
+ * la respectent aussi.
+ */
+export function mvpRetenu(e: Pick<MatchEntry, "mvpMain">, calcule: boolean): boolean {
+  return typeof e.mvpMain === "boolean" ? e.mvpMain : calcule;
+}
+
+/**
+ * Cocher ou décocher le MVP d'une ligne à la main. `calcule` : ce que la note
+ * de match donnerait. Revenir à ce que l'app calcule efface la main.
+ */
+export function basculerMvp(e: MatchEntry, calcule: boolean): Partial<MatchEntry> {
+  const voulu = !e.mvp;
+  return { mvp: voulu, mvpMain: voulu === calcule ? undefined : voulu };
+}
+
+/** Ce que la note de match donne à chaque ligne d'une journée (sans la main de l'admin). */
+export function mvpCalcules(saison: Saison, j: number): Set<number> {
+  const indices: number[] = [];
+  saison.entries.forEach((e, i) => {
+    if (e.j === j) indices.push(i);
+  });
+  const declares = saison.journees.find((m) => m.j === j)?.matchsDuJour;
+  const out = new Set<number>();
+  for (const match of matchsDeLaJournee(saison.entries, indices, declares)) {
+    const elus = new Set(mvpsDuMatch(match.map((i) => saison.entries[i])));
+    for (const i of match) if (elus.has(saison.entries[i].player)) out.add(i);
+  }
+  return out;
 }
 
 /** Une journée dont le MVP est choisi par l'app (aucun vote MVP pour elle). */

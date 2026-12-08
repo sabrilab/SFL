@@ -280,6 +280,54 @@ function buildTeam(j: number, mi: number, name: string, members: MatchEntry[]): 
   };
 }
 
+/**
+ * Les matchs d'une journée, en paires d'équipes, à partir de ses équipes dans
+ * leur ordre d'apparition. Les matchs écrits par l'admin passent d'abord, dans
+ * leur ordre, avec leur heure, leur lieu et leur terrain
+ * (JourneeMeta.matchsDuJour) ; un match dont une équipe n'a plus personne
+ * tombe. Puis les équipes d'avant le 23/10 (Orange, Bleu…), deux à deux dans
+ * leur ordre d'apparition ; puis les Noirs et les Blancs d'un même match
+ * (« Noirs 2 » contre « Blancs 2 », saisie/equipes.ts), par numéro.
+ * Partagé par computeJournees et le MVP calculé (saisie/mvp.ts) : le 06/12,
+ * le MVP appariait encore les équipes dans l'ordre des lignes, et le Match 1
+ * de la J9 (Noirs 1 contre Blancs 1) n'avait pas de MVP.
+ */
+export function apparierEquipes(
+  order: readonly string[],
+  matchsDuJour: readonly MatchDuJour[] | undefined
+): { a: string; b: string; reglage?: MatchDuJour }[] {
+  const groups = new Set(order);
+  const paires: { a: string; b: string; reglage?: MatchDuJour }[] = [];
+  const prises = new Set<string>();
+  const prendre = (a: string, b: string, reglage?: MatchDuJour) => {
+    prises.add(a);
+    prises.add(b);
+    paires.push({ a, b, reglage });
+  };
+  for (const m of matchsDuJour ?? []) {
+    const [a, b] = m.equipes;
+    if (a === b || !groups.has(a) || !groups.has(b) || prises.has(a) || prises.has(b)) continue;
+    prendre(a, b, m);
+  }
+  const numerotes: { noirs: string; blancs: string; n: number }[] = [];
+  for (const t of order) {
+    const lu = lireEquipe(t);
+    if (lu?.camp !== "Noirs" || prises.has(t)) continue;
+    const [, blancs] = equipesDuMatch(lu.n);
+    if (groups.has(blancs) && !prises.has(blancs)) numerotes.push({ noirs: t, blancs, n: lu.n });
+  }
+  numerotes.sort((x, y) => x.n - y.n);
+  const appariees = new Set(numerotes.flatMap((x) => [x.noirs, x.blancs]));
+  // L'appariement par ordre d'arrivée ne sert qu'aux journées d'avant
+  // les matchs écrits (23/10) : sinon une équipe hors des matchs déclarés
+  // devenait un « Match 5 » inventé (la J3, 28/10). Elle reste à part,
+  // et l'admin la voit comme un défaut (integrite.ts, I3).
+  const reste = matchsDuJour?.length ? [] : order.filter((t) => !prises.has(t) && !appariees.has(t));
+  for (let i = 0; i + 1 < reste.length; i += 2) prendre(reste[i], reste[i + 1]);
+  for (const x of numerotes) prendre(x.noirs, x.blancs);
+  return paires;
+}
+
 export function computeJournees(saison: Saison): Journee[] {
   const byJ = new Map<number, MatchEntry[]>();
   for (const e of saison.entries) {
@@ -317,40 +365,7 @@ export function computeJournees(saison: Saison): Journee[] {
           }
           groups.get(t)!.push(e);
         }
-        // Les matchs écrits par l'admin passent d'abord, dans leur ordre, avec
-        // leur heure, leur lieu et leur terrain (JourneeMeta.matchsDuJour) ;
-        // un match dont une équipe n'a plus personne tombe. Puis les équipes
-        // d'avant le 23/10 (Orange, Bleu…), deux à deux dans leur ordre
-        // d'apparition ; puis les Noirs et les Blancs d'un même match
-        // (« Noirs 2 » contre « Blancs 2 », saisie/equipes.ts), par numéro.
-        const paires: { a: string; b: string; reglage?: MatchDuJour }[] = [];
-        const prises = new Set<string>();
-        const prendre = (a: string, b: string, reglage?: MatchDuJour) => {
-          prises.add(a);
-          prises.add(b);
-          paires.push({ a, b, reglage });
-        };
-        for (const m of meta.matchsDuJour ?? []) {
-          const [a, b] = m.equipes;
-          if (a === b || !groups.has(a) || !groups.has(b) || prises.has(a) || prises.has(b)) continue;
-          prendre(a, b, m);
-        }
-        const numerotes: { noirs: string; blancs: string; n: number }[] = [];
-        for (const t of order) {
-          const lu = lireEquipe(t);
-          if (lu?.camp !== "Noirs" || prises.has(t)) continue;
-          const [, blancs] = equipesDuMatch(lu.n);
-          if (groups.has(blancs) && !prises.has(blancs)) numerotes.push({ noirs: t, blancs, n: lu.n });
-        }
-        numerotes.sort((x, y) => x.n - y.n);
-        const appariees = new Set(numerotes.flatMap((x) => [x.noirs, x.blancs]));
-        // L'appariement par ordre d'arrivée ne sert qu'aux journées d'avant
-        // les matchs écrits (23/10) : sinon une équipe hors des matchs déclarés
-        // devenait un « Match 5 » inventé (la J3, 28/10). Elle reste à part,
-        // et l'admin la voit comme un défaut (integrite.ts, I3).
-        const reste = meta.matchsDuJour?.length ? [] : order.filter((t) => !prises.has(t) && !appariees.has(t));
-        for (let i = 0; i + 1 < reste.length; i += 2) prendre(reste[i], reste[i + 1]);
-        for (const x of numerotes) prendre(x.noirs, x.blancs);
+        const paires = apparierEquipes(order, meta.matchsDuJour);
 
         const matches: JourneeMatch[] = [];
         // Plusieurs matchs le même jour : « Match 1 », « Match 2 »… C'est ce
