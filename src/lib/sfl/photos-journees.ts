@@ -67,17 +67,16 @@ export const PHOTOS_JOURNEES: PhotoJournee[] = [
   j7("483", H, ["Gaïl"]),
   j7("484", H, ["Kais"]),
   j7("485", H, ["Yacine"]),
-  // J9 : photos refaites en tenue SFL (Seedream 5.5), tags dictés par Bola
-  // le 08/12 (numérotation 1-22 de la planche J9). Mohand n'a pas encore de
-  // compte : ses photos apparaîtront quand un compte « Mohand » existera.
+  // J9 : photos refaites en survêtement SFL blanc ou noir (modèles choisis par
+  // Bola le 08/12, Seedream 5.5), tags dictés par Bola (numérotation 1-22 de
+  // la planche J9). La 509 est écartée (mal faite). 508, 540-547 arrivent
+  // quand elles seront refaites. Mohand n'a pas encore de compte.
   j9("496", H, ["Miken"]),
   j9("498", H, ["Miken", "Youss"]),
   j9("502", H, ["Ibrahim", "Ryad"]),
   j9("503", H, ["Selim laouadi", "Abdel", "Yamin"]),
   j9("505", H, ["Abdel", "Selim laouadi", "Yamin", "Adel"]),
   j9("507", H, ["Zakary"]),
-  j9("508", H, ["Abdel", "Selim laouadi", "Adel", "Aïssa B"]),
-  j9("509", H, ["Moh Pims"]),
   j9("510", H, ["Aïssa B"]),
   j9("511", H, ["Adel"]),
   j9("512", L, ["Amîn"]),
@@ -86,12 +85,6 @@ export const PHOTOS_JOURNEES: PhotoJournee[] = [
   j9("518", L, ["Sidali", "Mohand", "Jawad", "Gyro"]),
   j9("532", H, ["Brahim"]),
   j9("538", H, ["Gyro"]),
-  j9("540", H, ["Sidali"]),
-  j9("541", H, ["Kamil"]),
-  j9("543", H, ["Gaïl"]),
-  j9("545", H, ["Mohand", "Gyro"]),
-  j9("546", H, ["Mohand", "Gaïl"]),
-  j9("547", H, ["Mohand"]),
 ];
 
 /** Les photos d'un joueur, groupées par journée, la plus récente d'abord. */
