@@ -11,6 +11,13 @@
 // retour ramène à la tête. Les emails collectés sont devenus la feuille
 // Mails de la tête.
 //
+// Depuis le 09/12/2026 (Bola : « des informations claires, nettes,
+// précises […] des graphiques […] des matrices » ; piste A « tout sur un
+// tableau » choisie sur maquette), la tête est le tableau (./tableau.tsx,
+// lib/sfl/analytics-tableau.ts) : tuiles, actifs par jour, fidélité,
+// cohortes, chaleur, entonnoirs, rubriques, sans phrases. « Le reste »
+// garde les parties détaillées, et la ligne Mails.
+//
 // Rangée selon le funnel AARRR (Sabri, 03/11/2026 : « fais une refonte
 // globale de l'onglet analytics, pour mieux s'y retrouver, c'est un peu le
 // foutoir, et range selon le funnel AARRR, pour qu'on puisse check les
@@ -90,7 +97,9 @@ import { BoutonRetour } from "@/components/layout/bouton-retour";
 import { Entete, Ligne, Liste, SegmenteClair } from "@/components/sfl/admin/ui-admin";
 import { useMediaQuery } from "@/hooks/use-media-query";
 import { teteAnalytics } from "@/lib/sfl/analytics-tete";
-import { CarteAujourdhui, CarteChiffres, CarteSemaine, FeuilleMails, type Fenetre } from "./tete";
+import { FeuilleMails, type Fenetre } from "./tete";
+import { TableauAnalytics } from "./tableau";
+import { tableau as calculerTableau } from "@/lib/sfl/analytics-tableau";
 import { Acquisition, chiffresAcquisition, type Canal, type SiteVisite } from "./acquisition";
 import { ActivationEntonnoir, analyserActivation } from "./activation";
 import { Section } from "./cadre";
@@ -339,10 +348,27 @@ export function ActiviteVue({
     else router.replace(pathname);
     depuisLaTete.current = false;
   }
-  const [fenetre, setFenetre] = useState<Fenetre>(7);
+  const [fenetre] = useState<Fenetre>(7);
+  /** La fenêtre du tableau (actifs par jour, chaleur, entonnoirs), en jours. */
+  const [fenetreT, setFenetreT] = useState<"7" | "30" | "56">("56");
   const [mails, setMails] = useState(false);
   const large = useMediaQuery("(min-width: 1024px)");
   const tete = useMemo(() => (data ? teteAnalytics(data.evenements, data.profiles, data.now, fenetre) : null), [data, fenetre]);
+
+  const leTableau = useMemo(
+    () =>
+      data
+        ? calculerTableau({
+            evenements: data.evenements,
+            profiles: data.profiles,
+            journees: reperesJournees(saison, data.now).map((r) => ({ at: r.at, nom: r.titre.split(" · ")[0] })),
+            site: data.site,
+            now: data.now,
+            fenetre: Number(fenetreT),
+          })
+        : null,
+    [data, saison, fenetreT]
+  );
 
   const jours = PERIODES.find((p) => p.id === periode)?.days ?? null;
   // Le journal et les comptes du public choisi, et la part des admins dans
@@ -613,20 +639,33 @@ export function ActiviteVue({
           {actualiser}
         </header>
       ) : (
-        <Entete titre="Analytics" droite={actualiser} />
+        <Entete
+          titre="Analytics"
+          droite={
+            <span className="flex items-center gap-2">
+              <SegmenteClair
+                label="Fenêtre"
+                options={[
+                  { id: "7", libelle: "7 j" },
+                  { id: "30", libelle: "30 j" },
+                  { id: "56", libelle: "8 sem." },
+                ]}
+                valeur={fenetreT}
+                onChange={setFenetreT}
+                className="w-[196px] lg:w-[240px]"
+              />
+              {actualiser}
+            </span>
+          }
+        />
       )}
 
-      {/* La tête : toujours les joueurs seuls (analytics-tete.ts). */}
+      {/* La tête : le tableau, toujours les joueurs seuls (analytics-tableau.ts). */}
       {!partie && tete && data && (
         <>
-          <div className="flex flex-col gap-3 lg:grid lg:grid-cols-[1fr_1.3fr] lg:grid-rows-[auto_1fr] lg:gap-4">
-            <CarteAujourdhui tete={tete} now={data.now} />
-            <div className="lg:col-start-2 lg:row-span-2 lg:row-start-1">
-              <CarteSemaine tete={tete} fenetre={fenetre} onFenetre={setFenetre} haute={large ? 300 : 104} />
-            </div>
-            <CarteChiffres tete={tete} onMails={() => setMails(true)} onInscrits={() => ouvrir("activation")} />
-          </div>
+          {leTableau && <TableauAnalytics t={leTableau} fenetre={Number(fenetreT)} large={large} />}
           <Liste titre="Le reste" className="pt-2 pb-2">
+            <Ligne titre="Mails" droite={tete.mails.length} onClick={() => setMails(true)} />
             {PARTIES.map((p) => (
               <Ligne key={p.id} titre={p.label} droite={p.id === "joueurs" && a ? a.joueurs.length : undefined} onClick={() => ouvrir(p.id)} />
             ))}

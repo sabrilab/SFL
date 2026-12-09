@@ -12,31 +12,9 @@
 
 import { useMemo } from "react";
 import type { Evenement } from "@/lib/sfl/retention";
-
-/** Les rubriques, de la plus précise à la plus large : la première qui colle l'emporte. */
-const RUBRIQUES: { nom: string; colle: (chemin: string) => boolean }[] = [
-  { nom: "Photos et vidéos d'Actus", colle: (c) => c.startsWith("/ligue/videos") },
-  { nom: "Récap d'une journée", colle: (c) => c.startsWith("/ligue/journee") },
-  { nom: "Actus", colle: (c) => c === "/ligue" || c.startsWith("/saisons") || c === "/palmares" },
-  { nom: "Bola Plus", colle: (c) => c.startsWith("/profil/bola-plus") },
-  { nom: "Badges", colle: (c) => c.startsWith("/profil/badges") },
-  { nom: "Ma saison", colle: (c) => c.startsWith("/profil/saison") },
-  { nom: "Ma carte", colle: (c) => c === "/profil" || c.startsWith("/profil/") },
-  { nom: "Map", colle: (c) => c === "/" || c.startsWith("/map") },
-  { nom: "Vestiaire", colle: (c) => c.startsWith("/vestiaire") },
-  { nom: "Messages", colle: (c) => c.startsWith("/messages") },
-  { nom: "Bola Team", colle: (c) => c.startsWith("/bola-team") },
-  { nom: "Bola Agent", colle: (c) => c.startsWith("/agent") },
-  { nom: "Recherche", colle: (c) => c.startsWith("/recherche") },
-];
+import { RUBRIQUES, rubriqueDe } from "@/lib/sfl/analytics-tableau";
 
 const JOUR = 86_400_000;
-
-function rubriqueDe(path: string | null): string | null {
-  if (!path) return null;
-  const c = path.split(/[?#]/)[0] || "/";
-  return RUBRIQUES.find((r) => r.colle(c))?.nom ?? null;
-}
 
 export function Rubriques({ evenements, effectif, now }: { evenements: Evenement[]; effectif: number; now: number }) {
   const lignes = useMemo(() => {
