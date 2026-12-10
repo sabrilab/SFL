@@ -19,10 +19,15 @@
 // journée offerte de la SFL ». Tant qu'un joueur n'a aucune journée jouée,
 // saisons archivées comprises (journeesJouees === 0), il peut dire « Je viens » sans
 // abonnement ; dès sa première journée comptée, la suivante demande Bola Plus.
+//
+// Bola, 10/12 : la saison en cours s'arrête à la J12 (27/12) et le paiement ne
+// change rien aux dimanches qui restent : il réserve la place pour la Saison
+// officielle 1 (fin janvier, début février). « Je viens » reste gratuit
+// jusqu'au 27/12 23:59 (apresJourneeGratuite, FIN_SAISON_EN_COURS).
 
 import { isAdmin } from "./admin";
 import { voitBolaPlus } from "./bola-plus";
-import { FIN_PREMIERS_JOUEURS } from "./compte-a-rebours";
+import { FIN_SAISON_EN_COURS } from "./compte-a-rebours";
 
 export interface EtatPayant {
   nom: string | null | undefined;
@@ -44,8 +49,12 @@ export function journeesJoueesPar(entries: readonly { j: number; player: string;
   return new Set(entries.filter((e) => e.player === nom && e.statut === "Présent").map((e) => e.j)).size;
 }
 
-/** La journée gratuite est passée (dimanche 22/11, 23:59, heure de Paris). */
-export const apresJourneeGratuite = (maintenant: number, fin: number = FIN_PREMIERS_JOUEURS) => maintenant > fin;
+/**
+ * Les journées gratuites sont passées : la fin de la saison en cours, dimanche 27/12 23:59 à Paris (Bola, 10/12 :
+ * J10, J11 et J12 gratuites, compte-a-rebours.ts, FIN_SAISON_EN_COURS). Avant : le 13/12 (03/12), puis dès la J10
+ * (08/12), puis jusqu'à la J12 (10/12).
+ */
+export const apresJourneeGratuite = (maintenant: number, fin: number = FIN_SAISON_EN_COURS) => maintenant > fin;
 
 /** Le joueur doit-il s'abonner pour répondre à la convocation ? */
 export function abonnementRequis(e: EtatPayant): boolean {

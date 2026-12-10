@@ -15,6 +15,15 @@
  */
 export const FIN_PREMIERS_JOUEURS = Date.parse("2026-12-13T23:59:59+01:00");
 
+/**
+ * La fin de la saison en cours de la SFL : dimanche 27/12/2026, 23:59:59 à Paris, le soir de la J12 (Bola, 10/12 :
+ * « on s'arrêtera à la J12 […] le paiement n'influe pas sur les matchs qui restent à jouer », il réserve la place
+ * pour la Saison officielle 1, fin janvier ou début février). Jusque-là, « Je viens » reste gratuit (J10 du 13/12,
+ * J11 du 20/12, J12 du 27/12) et le non-adhérent garde l'app de la SFL (Actus, ligue de Ma carte) : sfl-payant.ts.
+ * Le prix premiers joueurs, lui, finit toujours le 13/12 (FIN_PREMIERS_JOUEURS).
+ */
+export const FIN_SAISON_EN_COURS = Date.parse("2026-12-27T23:59:59+01:00");
+
 export interface Reste {
   jours: number;
   heures: number;

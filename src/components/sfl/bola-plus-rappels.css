@@ -211,6 +211,12 @@ html[data-clavier] .bpr-bandeau {
   font-weight: 700;
   color: var(--bp-prix);
 }
+.bpr-feuille__saison {
+  margin-top: 6px;
+  font-size: 15px;
+  line-height: 1.35;
+  color: rgb(255 255 255 / 0.75);
+}
 .bpr-feuille__temps {
   display: flex;
   align-items: center;
