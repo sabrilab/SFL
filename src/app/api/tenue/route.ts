@@ -2,7 +2,8 @@
 // et les numéros pris ; POST { taille, nom, numero } la pose (poser_tenue en base, supabase/schema.sql).
 // Réservé aux membres : l'adhésion est lue chez Stripe, et la formule (annuel ou non) aussi, puisque
 // l'annuel passe devant pour les numéros (Bola, 08/12). Les admins y ont accès sans adhésion.
-// GET ?tous=1, admins seuls : toutes les tenues avec le prénom, pour la commande.
+// GET ?tous=1, admins seuls : toutes les tenues avec le prénom (et l'id du joueur), pour la commande
+// et pour les numéros des stats du paywall (app/profil/bola-plus/stats).
 
 import { NextRequest, NextResponse } from "next/server";
 import { appelant, estAdmin, serveur } from "@/lib/sfl/serveur-ligue.server";
@@ -54,7 +55,7 @@ export async function GET(req: NextRequest) {
       const lignes = (data ?? []) as Ligne[];
       const { data: profils } = await sb.from("profiles").select("id, name").in("id", lignes.map((l) => l.joueur));
       const noms = new Map(((profils ?? []) as { id: string; name: string }[]).map((p) => [p.id, p.name]));
-      return NextResponse.json({ tenues: lignes.map((l) => ({ joueur: noms.get(l.joueur) ?? "?", taille: l.taille, nom: l.nom_dos, numero: l.numero, annuel: l.annuel, perdu: l.perdu, le: l.pose_le })) });
+      return NextResponse.json({ tenues: lignes.map((l) => ({ id: l.joueur, joueur: noms.get(l.joueur) ?? "?", taille: l.taille, nom: l.nom_dos, numero: l.numero, annuel: l.annuel, perdu: l.perdu, le: l.pose_le })) });
     }
     const d = await droit(sb, moi);
     if (!d) return NextResponse.json({ error: "Réservé aux membres SFL." }, { status: 403 });

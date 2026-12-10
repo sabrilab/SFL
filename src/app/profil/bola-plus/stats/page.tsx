@@ -12,6 +12,14 @@
 // ce qui montre le paywall (la feuille du jour, la capsule, la carte
 // « Bola Plus · J »), d'où l'on arrive sur la page, la formule, les jours, et
 // les joueurs un par un. Les admins ne comptent pas.
+//
+// Les numéros pris (Bola, 10/12/2026 : « affiche dans le statut du paywall
+// les numéros que les joueurs prennent pour qu'on sache ») : la tenue de
+// match posée après le paiement (lib/sfl/tenue.ts), lue sur /api/tenue?tous=1
+// avec les stats. Toutes les tenues, sans période : numéro, prénom, nom au
+// dos, taille, formule ; le compte des tailles sert à la commande. Le numéro
+// de chacun s'affiche aussi dans « Les joueurs ». Placé juste sous les quatre
+// tuiles, pour le voir en ouvrant.
 
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
@@ -23,8 +31,10 @@ import { BoutonRetour } from "@/components/layout/bouton-retour";
 import { Entonnoir, Section } from "@/app/admin/activite/cadre";
 import { NOM_ETAPE, NOM_SOURCE_STATS, PERIODES, calculer, pourCent, type Brut, type Etape, type Geste, type Periode } from "@/lib/sfl/bola-plus-stats";
 import { cn } from "@/lib/utils";
+import { TAILLES } from "@/lib/sfl/tenue";
 
 type Lu = Brut & { sansTable: boolean; lecture: boolean };
+type TenueLue = { id: string; joueur: string; taille: string; nom: string; numero: number | null; annuel: boolean; perdu: number | null; le: string };
 
 const euros = (c: number) => `${(c / 100).toLocaleString("fr-FR", { minimumFractionDigits: c % 100 ? 2 : 0, maximumFractionDigits: 2 })} €`;
 const quand = (ms: number) => {
@@ -83,6 +93,7 @@ export default function PageStatsBolaPlus() {
   const [lu, setLu] = useState<Lu | "erreur" | null>(null);
   const [periode, setPeriode] = useState<Periode>("ouverture");
   const [tous, setTous] = useState(false);
+  const [tenues, setTenues] = useState<TenueLue[] | null>(null);
 
   useEffect(() => {
     if (!isAdmin(getSession()?.name)) router.replace("/profil/bola-plus");
@@ -95,7 +106,12 @@ export default function PageStatsBolaPlus() {
       try {
         const { data } = await supabase().auth.getSession();
         const jeton = data.session?.access_token;
-        const r = await fetch("/api/bola-plus/stats", { headers: jeton ? { Authorization: `Bearer ${jeton}` } : {}, cache: "no-store" });
+        const entetes: HeadersInit = jeton ? { Authorization: `Bearer ${jeton}` } : {};
+        void fetch("/api/tenue?tous=1", { headers: entetes, cache: "no-store" })
+          .then((t) => (t.ok ? (t.json() as Promise<{ tenues: TenueLue[] }>) : null))
+          .then((j) => !fini && j && setTenues(j.tenues))
+          .catch(() => {});
+        const r = await fetch("/api/bola-plus/stats", { headers: entetes, cache: "no-store" });
         if (!r.ok) throw new Error(String(r.status));
         const json = (await r.json()) as Lu;
         if (!fini) setLu(json);
@@ -118,6 +134,9 @@ export default function PageStatsBolaPlus() {
   const vus = s?.tunnel[0].personnes ?? 0;
   const maxJour = Math.max(1, ...(s?.jours.map((j) => j.vu) ?? [1]));
   const personnes = s ? (tous ? s.personnes : s.personnes.slice(0, 12)) : [];
+  const numeros = (tenues ?? []).filter((t) => t.numero != null).sort((a, b) => a.numero! - b.numero!);
+  const numeroDe = new Map(numeros.map((t) => [t.id, t.numero!]));
+  const tailles = TAILLES.map((t) => [t, (tenues ?? []).filter((x) => x.taille === t).length] as const).filter(([, n]) => n > 0);
 
   return (
     <div className="mx-auto flex w-full max-w-xl flex-col gap-[var(--fib-21)] px-5 py-4 sm:py-8 lg:max-w-2xl">
@@ -162,6 +181,40 @@ export default function PageStatsBolaPlus() {
             <Tuile label="Encaissé" valeur={euros(s.ventes.centimes)} note={`${s.ventes.payees} ${s.ventes.payees > 1 ? "ventes" : "vente"}${s.ventes.offertes ? ` · ${s.ventes.offertes} offert${s.ventes.offertes > 1 ? "s" : ""} (code)` : ""}`} />
             <Tuile label="Abandons" valeur={String(s.abandons.personnes)} note={`ont cliqué sans payer · ${s.abandons.pagesExpirees} page${s.abandons.pagesExpirees > 1 ? "s" : ""} expirée${s.abandons.pagesExpirees > 1 ? "s" : ""}`} />
           </div>
+
+          {tenues && tenues.length > 0 && (
+            <Section titre="Les numéros" sous={`${numeros.length} pris · ${tailles.map(([t, n]) => `${n} ${t}`).join(" · ")}`}>
+              <div className="flex flex-col">
+                {numeros.map((t) => (
+                  <div key={t.id} className="flex items-center gap-3 border-t border-foreground/8 py-2.5 first:border-t-0">
+                    <span className="w-[44px] shrink-0 text-titre-g leading-none font-extrabold tabular-nums">{t.numero}</span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-ligne font-semibold">{t.joueur}</span>
+                      <span className="block truncate text-legende text-encre-3">
+                        {t.nom} · {t.taille}
+                      </span>
+                    </span>
+                    <span className="text-legende text-encre-3">{t.annuel ? "Annuel" : "Mensuel"}</span>
+                    <span className="w-[44px] shrink-0 text-right text-legende text-encre-3 tabular-nums">{quand(new Date(t.le).getTime())}</span>
+                  </div>
+                ))}
+                {tenues
+                  .filter((t) => t.numero == null)
+                  .map((t) => (
+                    <div key={t.id} className="flex items-center gap-3 border-t border-foreground/8 py-2.5">
+                      <span className="w-[44px] shrink-0 text-titre-g leading-none font-extrabold text-encre-3">–</span>
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate text-ligne font-semibold">{t.joueur}</span>
+                        <span className="block truncate text-legende text-encre-3">
+                          {t.perdu != null ? `Son ${t.perdu} pris par un annuel` : "Sans numéro"} · {t.nom} · {t.taille}
+                        </span>
+                      </span>
+                      <span className="text-legende text-encre-3">{t.annuel ? "Annuel" : "Mensuel"}</span>
+                    </div>
+                  ))}
+              </div>
+            </Section>
+          )}
 
           <Section titre="Le tunnel" sous="En joueurs distincts sur la période. À droite, la part de ceux qui l'ont vu.">
             <Entonnoir marches={s.tunnel.map((m) => ({ label: m.nom, n: m.personnes }))} />
@@ -246,6 +299,7 @@ export default function PageStatsBolaPlus() {
                 {personnes.map((p) => (
                   <div key={p.joueur} className="flex items-center gap-3 border-t border-foreground/8 py-2.5 first:border-t-0">
                     <span className="min-w-0 flex-1 truncate text-ligne font-semibold">{p.nom}</span>
+                    {numeroDe.has(p.joueur) && <span className="text-legende font-semibold tabular-nums">n° {numeroDe.get(p.joueur)}</span>}
                     {p.formule && <span className="text-legende text-encre-3">{p.formule === "annuel" ? "Annuel" : "Mensuel"}</span>}
                     <span className={cn("rounded-full px-2.5 py-1 text-legende font-semibold whitespace-nowrap", PASTILLE[p.etape])}>
                       {p.offert ? "Offert" : NOM_ETAPE[p.etape]}
