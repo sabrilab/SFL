@@ -112,7 +112,7 @@ import { createHmac } from "node:crypto";
 import { signatureValide } from "../src/lib/server/stripe.server";
 import { FIN_PREMIERS_JOUEURS, FIN_SAISON_EN_COURS, casesDe, resteAvant, resteCourt } from "../src/lib/sfl/compte-a-rebours";
 import { abonnementRequis, apresJourneeGratuite, journeesJoueesPar } from "../src/lib/sfl/sfl-payant";
-import { clotureDesReponses, palierDeRelance, TEXTES_RELANCE } from "../src/lib/sfl/relance-bola-plus";
+import { clotureDesReponses, palierDeRelance, refDeRelance, TEXTES_RELANCE } from "../src/lib/sfl/relance-bola-plus";
 
 // 1 · L'offre.
 const NBSP = "\u00a0";
@@ -293,7 +293,9 @@ async function banc() {
   }
   // 0 ter · Les relances (Bola, 08/12) : un palier par passage du cron (18 h et 21 h à Paris), aucun après la fin.
   {
-    const a = (iso: string) => palierDeRelance(Date.parse(iso));
+    // La mécanique, sur l'ancienne fin (13/12) ; la vraie fin (1er janvier) plus bas.
+    const F13 = Date.parse("2026-12-13T23:59:59+01:00");
+    const a = (iso: string) => palierDeRelance(Date.parse(iso), F13);
     assert.equal(a("2026-12-09T18:00:00+01:00"), null, "rien le mercredi");
     assert.equal(a("2026-12-09T21:00:00+01:00"), null, "rien le mercredi soir");
     assert.equal(a("2026-12-10T18:00:00+01:00"), "j-3");
@@ -306,6 +308,16 @@ async function banc() {
     assert.equal(a("2026-12-13T18:00:00+01:00"), null, "le dimanche à 18 h, trop tôt");
     assert.equal(a("2026-12-13T21:00:00+01:00"), "h-3");
     assert.equal(a("2026-12-14T18:00:00+01:00"), null, "plus rien après la fin");
+    // Bola, 10/12 : prix premiers joueurs jusqu'au 1er janvier ; les paliers suivent, avec une trace à part.
+    const b = (iso: string) => palierDeRelance(Date.parse(iso));
+    assert.equal(b("2026-12-10T21:00:00+01:00"), null, "plus de relance le 10/12 au soir");
+    assert.equal(b("2026-12-13T21:00:00+01:00"), null, "ni le 13/12");
+    assert.equal(b("2026-12-29T18:00:00+01:00"), "j-3");
+    assert.equal(b("2026-12-31T18:00:00+01:00"), "j-1");
+    assert.equal(b("2027-01-01T21:00:00+01:00"), "h-3");
+    assert.equal(b("2027-01-02T18:00:00+01:00"), null);
+    assert.equal(refDeRelance("j-3", F13), "bola-plus:j-3", "l'ancienne trace ne change pas");
+    assert.equal(refDeRelance("j-3"), "bola-plus:2027-01-01:j-3", "la nouvelle fin a ses propres traces");
     for (const t of Object.values(TEXTES_RELANCE)) assert.ok(!/€|\d+[,.]\d{2}/.test(t.titre + t.texte), "aucun montant dans une relance");
     // La clôture des réponses : vendredi minuit, Paris ; rien le samedi ni le dimanche avant 16 h.
     const c = (iso: string) => {
@@ -318,17 +330,18 @@ async function banc() {
     assert.equal(c("2026-12-20T12:00:00+01:00"), null, "dimanche midi : clos");
     assert.equal(c("2026-12-20T17:00:00+01:00"), "2026-12-25T23:00:00.000Z", "dimanche après le match → vendredi suivant");
   }
-  // 0 bis · Le compte à rebours (03/12) : dimanche 13/12 23:59:59 à Paris, soit 22:59:59 UTC.
-  assert.equal(new Date(FIN_PREMIERS_JOUEURS).toISOString(), "2026-12-13T22:59:59.000Z");
+  // 0 bis · Le compte à rebours (03/12 ; repoussé le 10/12 au 1er janvier 2027 23:59:59 à Paris, 22:59:59 UTC).
+  assert.equal(new Date(FIN_PREMIERS_JOUEURS).toISOString(), "2027-01-01T22:59:59.000Z");
+  const FIN13 = Date.parse("2026-12-13T23:59:59+01:00");
   const lundi = Date.parse("2026-12-07T17:30:00+01:00");
-  const r = resteAvant(FIN_PREMIERS_JOUEURS, lundi);
+  const r = resteAvant(FIN13, lundi);
   assert.deepEqual([r.jours, r.heures, r.minutes, r.secondes, r.fini, r.dernierJour], [6, 6, 29, 59, false, false]);
   assert.equal(resteCourt(r), "6 j 06 h");
   assert.deepEqual(casesDe(r).map((c) => c.valeur), ["06", "06", "29", "59"]);
-  const dimanche = resteAvant(FIN_PREMIERS_JOUEURS, Date.parse("2026-12-13T21:00:00+01:00"));
+  const dimanche = resteAvant(FIN13, Date.parse("2026-12-13T21:00:00+01:00"));
   assert.ok(dimanche.dernierJour && resteCourt(dimanche) === "02 h 59 min");
-  assert.equal(resteCourt(resteAvant(FIN_PREMIERS_JOUEURS, FIN_PREMIERS_JOUEURS - 65_500)), "01 min 05 s", "arrondi vers le bas");
-  const apres = resteAvant(FIN_PREMIERS_JOUEURS, FIN_PREMIERS_JOUEURS + 1);
+  assert.equal(resteCourt(resteAvant(FIN13, FIN13 - 65_500)), "01 min 05 s", "arrondi vers le bas");
+  const apres = resteAvant(FIN13, FIN13 + 1);
   assert.ok(apres.fini && !apres.dernierJour && apres.jours === 0 && apres.secondes === 0, "après la fin : terminé, jamais négatif");
   // 0 quater · Les maillots collector (03/12) : 100, jamais sous 0 ni au-dessus (sans nom depuis le 07/12).
   assert.equal(COLLECTOR_TOTAL, 100);
