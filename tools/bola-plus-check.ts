@@ -110,9 +110,9 @@ import {
 import { voitBolaPlus, COLLECTOR_TOTAL, STATUTS_COLLECTOR, collectorRestants, libelleCollector, libelleCollectorCourt } from "../src/lib/sfl/bola-plus";
 import { createHmac } from "node:crypto";
 import { signatureValide } from "../src/lib/server/stripe.server";
-import { FIN_PREMIERS_JOUEURS, casesDe, resteAvant, resteCourt } from "../src/lib/sfl/compte-a-rebours";
+import { FIN_PREMIERS_JOUEURS, FIN_SAISON_EN_COURS, casesDe, resteAvant, resteCourt } from "../src/lib/sfl/compte-a-rebours";
 import { abonnementRequis, apresJourneeGratuite, journeesJoueesPar } from "../src/lib/sfl/sfl-payant";
-import { clotureDesReponses, palierDeRelance, TEXTES_RELANCE } from "../src/lib/sfl/relance-bola-plus";
+import { clotureDesReponses, palierDeRelance, refDeRelance, TEXTES_RELANCE } from "../src/lib/sfl/relance-bola-plus";
 
 // 1 · L'offre.
 const NBSP = "\u00a0";
@@ -259,22 +259,25 @@ async function banc() {
     assert.ok(!signatureValide(corps, `t=${t},v1=${sig}`, secret, maintenant + 600_000), "une vieille non");
     assert.ok(!signatureValide(corps, null, secret, maintenant), "sans en-tête non");
   }
-  // 0 ter · La ligue payante (Sabri 16/11 ; repoussée le 03/12) : le dimanche 13/12 (J10) se joue gratuit,
-  // la journée suivante (J11, 20/12) demande l'adhésion. Jamais un admin (sauf aperçu),
+  // 0 ter · La ligue payante (Sabri 16/11 ; repoussée le 03/12, puis le 10/12) : la saison en cours s'arrête à
+  // la J12 et ses dimanches (J10 13/12, J11 20/12, J12 27/12) se jouent gratuits ; la suite demande l'adhésion. Jamais un admin (sauf aperçu),
   // jamais sans paiement ouvert, jamais sur un Stripe muet (abonne null).
   {
-    const dimancheSoir = Date.parse("2026-12-13T21:00:00+01:00");
-    const lundiApres = Date.parse("2026-12-14T08:00:00+01:00");
+    const dimancheSoir = Date.parse("2026-12-27T21:00:00+01:00");
+    const lundiApres = Date.parse("2026-12-28T08:00:00+01:00");
     const base = { nom: "Sabri", maintenant: lundiApres, paiementActif: true, abonne: false as boolean | null };
     assert.ok(!abonnementRequis(base), "un admin n'est jamais bloqué");
     assert.ok(abonnementRequis({ ...base, apercu: true }), "l'aperçu admin montre le verrou");
     assert.ok(abonnementRequis({ ...base, nom: "Abdel" }), "ouvert à tous (07/12) : un joueur non abonné qui a déjà joué est bloqué");
     assert.ok(!abonnementRequis({ ...base, nom: "Abdel", journeesJouees: 0 }), "sauf un nouveau joueur");
-    assert.ok(!abonnementRequis({ ...base, nom: "Abdel", maintenant: dimancheSoir }), "pas avant la fin du 13/12");
+    assert.ok(!abonnementRequis({ ...base, nom: "Abdel", maintenant: dimancheSoir }), "pas avant la fin du 27/12");
     assert.ok(!abonnementRequis({ ...base, apercu: true, abonne: true }), "un abonné joue");
     assert.ok(!abonnementRequis({ ...base, apercu: true, abonne: null }), "Stripe muet : on joue");
     assert.ok(!abonnementRequis({ ...base, maintenant: dimancheSoir, paiementActif: true }) , "dimanche soir : encore gratuit");
     assert.ok(!apresJourneeGratuite(Date.parse("2026-12-06T21:00:00+01:00")), "la J9 du 6/12 : gratuite, le paywall seulement montré");
+    for (const [j, d] of [["J10", "2026-12-13T14:00:00+01:00"], ["J11", "2026-12-20T14:00:00+01:00"], ["J12", "2026-12-27T14:00:00+01:00"], ["convocation J11", "2026-12-18T19:00:00+01:00"]] as const)
+      assert.ok(!abonnementRequis({ ...base, nom: "Abdel", maintenant: Date.parse(d) }), `Bola, 10/12 : la ${j} reste gratuite`);
+    assert.equal(new Date(FIN_SAISON_EN_COURS).toISOString(), "2026-12-27T22:59:59.000Z", "fin de la saison en cours : 27/12 23:59 à Paris");
     // Bola, 07/12 : un nouveau joueur, sans aucune journée jouée, a sa première journée offerte.
     assert.ok(!abonnementRequis({ ...base, apercu: true, journeesJouees: 0 }), "nouveau joueur : sa journée est offerte");
     assert.ok(abonnementRequis({ ...base, apercu: true, journeesJouees: 1 }), "après sa première journée : l'adhésion");
@@ -290,7 +293,9 @@ async function banc() {
   }
   // 0 ter · Les relances (Bola, 08/12) : un palier par passage du cron (18 h et 21 h à Paris), aucun après la fin.
   {
-    const a = (iso: string) => palierDeRelance(Date.parse(iso));
+    // La mécanique, sur l'ancienne fin (13/12) ; la vraie fin (1er janvier) plus bas.
+    const F13 = Date.parse("2026-12-13T23:59:59+01:00");
+    const a = (iso: string) => palierDeRelance(Date.parse(iso), F13);
     assert.equal(a("2026-12-09T18:00:00+01:00"), null, "rien le mercredi");
     assert.equal(a("2026-12-09T21:00:00+01:00"), null, "rien le mercredi soir");
     assert.equal(a("2026-12-10T18:00:00+01:00"), "j-3");
@@ -303,6 +308,16 @@ async function banc() {
     assert.equal(a("2026-12-13T18:00:00+01:00"), null, "le dimanche à 18 h, trop tôt");
     assert.equal(a("2026-12-13T21:00:00+01:00"), "h-3");
     assert.equal(a("2026-12-14T18:00:00+01:00"), null, "plus rien après la fin");
+    // Bola, 10/12 : prix premiers joueurs jusqu'au 1er janvier ; les paliers suivent, avec une trace à part.
+    const b = (iso: string) => palierDeRelance(Date.parse(iso));
+    assert.equal(b("2026-12-10T21:00:00+01:00"), null, "plus de relance le 10/12 au soir");
+    assert.equal(b("2026-12-13T21:00:00+01:00"), null, "ni le 13/12");
+    assert.equal(b("2026-12-29T18:00:00+01:00"), "j-3");
+    assert.equal(b("2026-12-31T18:00:00+01:00"), "j-1");
+    assert.equal(b("2027-01-01T21:00:00+01:00"), "h-3");
+    assert.equal(b("2027-01-02T18:00:00+01:00"), null);
+    assert.equal(refDeRelance("j-3", F13), "bola-plus:j-3", "l'ancienne trace ne change pas");
+    assert.equal(refDeRelance("j-3"), "bola-plus:2027-01-01:j-3", "la nouvelle fin a ses propres traces");
     for (const t of Object.values(TEXTES_RELANCE)) assert.ok(!/€|\d+[,.]\d{2}/.test(t.titre + t.texte), "aucun montant dans une relance");
     // La clôture des réponses : vendredi minuit, Paris ; rien le samedi ni le dimanche avant 16 h.
     const c = (iso: string) => {
@@ -315,17 +330,18 @@ async function banc() {
     assert.equal(c("2026-12-20T12:00:00+01:00"), null, "dimanche midi : clos");
     assert.equal(c("2026-12-20T17:00:00+01:00"), "2026-12-25T23:00:00.000Z", "dimanche après le match → vendredi suivant");
   }
-  // 0 bis · Le compte à rebours (03/12) : dimanche 13/12 23:59:59 à Paris, soit 22:59:59 UTC.
-  assert.equal(new Date(FIN_PREMIERS_JOUEURS).toISOString(), "2026-12-13T22:59:59.000Z");
+  // 0 bis · Le compte à rebours (03/12 ; repoussé le 10/12 au 1er janvier 2027 23:59:59 à Paris, 22:59:59 UTC).
+  assert.equal(new Date(FIN_PREMIERS_JOUEURS).toISOString(), "2027-01-01T22:59:59.000Z");
+  const FIN13 = Date.parse("2026-12-13T23:59:59+01:00");
   const lundi = Date.parse("2026-12-07T17:30:00+01:00");
-  const r = resteAvant(FIN_PREMIERS_JOUEURS, lundi);
+  const r = resteAvant(FIN13, lundi);
   assert.deepEqual([r.jours, r.heures, r.minutes, r.secondes, r.fini, r.dernierJour], [6, 6, 29, 59, false, false]);
   assert.equal(resteCourt(r), "6 j 06 h");
   assert.deepEqual(casesDe(r).map((c) => c.valeur), ["06", "06", "29", "59"]);
-  const dimanche = resteAvant(FIN_PREMIERS_JOUEURS, Date.parse("2026-12-13T21:00:00+01:00"));
+  const dimanche = resteAvant(FIN13, Date.parse("2026-12-13T21:00:00+01:00"));
   assert.ok(dimanche.dernierJour && resteCourt(dimanche) === "02 h 59 min");
-  assert.equal(resteCourt(resteAvant(FIN_PREMIERS_JOUEURS, FIN_PREMIERS_JOUEURS - 65_500)), "01 min 05 s", "arrondi vers le bas");
-  const apres = resteAvant(FIN_PREMIERS_JOUEURS, FIN_PREMIERS_JOUEURS + 1);
+  assert.equal(resteCourt(resteAvant(FIN13, FIN13 - 65_500)), "01 min 05 s", "arrondi vers le bas");
+  const apres = resteAvant(FIN13, FIN13 + 1);
   assert.ok(apres.fini && !apres.dernierJour && apres.jours === 0 && apres.secondes === 0, "après la fin : terminé, jamais négatif");
   // 0 quater · Les maillots collector (03/12) : 100, jamais sous 0 ni au-dessus (sans nom depuis le 07/12).
   assert.equal(COLLECTOR_TOTAL, 100);
@@ -1037,7 +1053,7 @@ async function banc() {
 
   assert.deepEqual(sansEffet, [], "des mutants sans effet");
 
-  // La vue Bola des non-adhérents (Bola, 08/12 : « tout de suite ») : la règle de « Je viens » sans la date,
+  // La vue Bola des non-adhérents (Bola, 08/12 ; après la saison en cours depuis le 10/12) : la règle de « Je viens »,
   // les Actus et la ligue de Ma carte derrière la porte, la convocation gardée.
   {
     const src = (f: string) => readFileSync(new URL(`../src/${f}`, import.meta.url), "utf8");
@@ -1046,12 +1062,13 @@ async function banc() {
     const porte = src("components/sfl/porte-sfl.tsx");
     const profil = src("app/profil/page.tsx");
     const rub = src("components/sfl/ma-carte/rubriques.tsx");
-    assert.equal((vue.match(/useEtatAdhesion\(true(, false)?\)/g) ?? []).length, 3, "la vue Bola : dès maintenant");
-    assert.ok(/export function useAbonnementRequis\(\): boolean \{\s*return useEtatAdhesion\(true, false\);/.test(requisSrc), "le verrou de « Je viens » dès maintenant (Bola, 08/12 : la J10 payante), sur la réponse de Stripe");
-    assert.ok(/desMaintenant && avecIndice && nonGarde\(nom\)/.test(requisSrc), "le « non » gardé ne vaut que pour la vue Bola, jamais pour le verrou");
+    assert.equal((vue.match(/useEtatAdhesion\((false)?\)/g) ?? []).length, 3, "la vue Bola : la même règle que le verrou");
+    assert.ok(/export function useAbonnementRequis\(\): boolean \{\s*return useEtatAdhesion\(false\);/.test(requisSrc), "le verrou de « Je viens », sur la seule réponse de Stripe");
+    assert.ok(!/desMaintenant/.test(requisSrc) && !/Infinity/.test(requisSrc), "Bola, 10/12 : ni la vue Bola ni le verrou avant la fin de la J12");
+    assert.ok(/avecIndice && nonGarde\(nom\)/.test(requisSrc), "le « non » gardé ne vaut que pour la vue Bola, jamais pour le verrou");
     assert.ok(/membreGarde\(nom\) \? true/.test(requisSrc), "un membre gardé : jamais la vue Bola en attendant Stripe");
     assert.ok(/horsSfl === false && vueBolaSure === true \? adherents/.test(porte), "la porte des adhérents ne renvoie que sur la réponse de Stripe");
-    assert.ok(/desMaintenant \|\| apresJourneeGratuite\(maintenant\)/.test(requisSrc) && /if \(!utile \|\| maintenant == null\) return false;/.test(requisSrc), "pas de Stripe utile (admin, journée offerte, paiement coupé) : pas de vue Bola");
+    assert.ok(/&& apresJourneeGratuite\(maintenant\)\)\)/.test(requisSrc) && /if \(!utile \|\| maintenant == null\) return false;/.test(requisSrc), "pas de Stripe utile (admin, journée offerte, paiement coupé) : pas de vue Bola");
     const adh = /const PAGES_ADHERENTS[\s\S]*?\];/.exec(porte)?.[0] ?? "";
     for (const r of ["/ligue", "/saisons", "/palmares", "/stats", "/profil/saison", "/profil/flair", "/profil/evolution"]) assert.ok(adh.includes(`["${r}"`), `porte des adhérents : ${r}`);
     for (const r of ["/discussions", "/vestiaire"]) assert.ok(!adh.includes(`["${r}"`), `la convocation reste au non-adhérent : ${r}`);

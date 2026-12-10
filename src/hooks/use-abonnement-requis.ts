@@ -5,7 +5,8 @@
 // seulement quand la réponse peut changer quelque chose : après la journée gratuite, ou en aperçu admin. Un nouveau
 // joueur, sans aucune journée jouée, a sa première journée offerte (Bola, 07/12).
 //
-// useEtatAdhesion sert aussi la vue Bola des non-adhérents (use-vue-bola.ts), dès maintenant.
+// useEtatAdhesion sert aussi la vue Bola des non-adhérents (use-vue-bola.ts). L'un et l'autre attendent la fin de
+// la saison en cours, le soir de la J12 (Bola, 10/12 : J10, J11 et J12 gratuites ; sfl-payant.ts).
 
 import { useMemo, useSyncExternalStore } from "react";
 import { membreGarde, nonGarde, useAbonne } from "@/hooks/use-abonne";
@@ -37,10 +38,11 @@ function chaqueMinute(f: () => void) {
  * L'adhésion est-elle requise ? Tant que Stripe n'a pas répondu : ce que le téléphone a gardé (membre : non ;
  * « non » : oui, pour la vue Bola seulement, et seulement avec `avecIndice`), sinon non : un membre ne voit
  * jamais la vue Bola faute de réponse.
- * `desMaintenant` : sans attendre la fin du prix premiers joueurs (la vue Bola des non-adhérents, Bola 08/12 :
- * « tout de suite ») ; le verrou de « Je viens », lui, l'attend.
+ * Rien avant la fin de la saison en cours (dimanche 27/12, 23:59 : apresJourneeGratuite) : Bola, 10/12, le paiement
+ * ne change rien aux J10, J11 et J12, il réserve la place pour la Saison officielle 1. Avant, le 08/12, la vue Bola
+ * et le verrou venaient « tout de suite ».
  */
-export function useEtatAdhesion(desMaintenant = false, avecIndice = true): boolean {
+export function useEtatAdhesion(avecIndice = true): boolean {
   const session = useSession();
   const nom = session?.name ?? null;
   const { saison } = useSeason();
@@ -55,22 +57,21 @@ export function useEtatAdhesion(desMaintenant = false, avecIndice = true): boole
   const utile =
     maintenant != null &&
     jouees > 0 &&
-    ((apercu && isAdmin(nom)) || (PAIEMENT_ACTIF && voitBolaPlus(nom) && !isAdmin(nom) && (desMaintenant || apresJourneeGratuite(maintenant))));
+    ((apercu && isAdmin(nom)) || (PAIEMENT_ACTIF && voitBolaPlus(nom) && !isAdmin(nom) && apresJourneeGratuite(maintenant)));
 
   const lu = useAbonne(utile);
 
   if (!utile || maintenant == null) return false;
   // Stripe pas encore là : ce que le téléphone a gardé, sinon « on ne sait pas ».
-  const abonne = lu === "chargement" ? (membreGarde(nom) ? true : desMaintenant && avecIndice && nonGarde(nom) ? false : null) : lu === null ? null : lu.abonne;
-  // Dès maintenant : comme si le prix premiers joueurs était fini (le reste de la règle ne change pas).
-  return abonnementRequis({ nom, maintenant: desMaintenant ? Infinity : maintenant, paiementActif: PAIEMENT_ACTIF, abonne, apercu, journeesJouees: jouees });
+  const abonne = lu === "chargement" ? (membreGarde(nom) ? true : avecIndice && nonGarde(nom) ? false : null) : lu === null ? null : lu.abonne;
+  return abonnementRequis({ nom, maintenant, paiementActif: PAIEMENT_ACTIF, abonne, apercu, journeesJouees: jouees });
 }
 
 /**
- * Le verrou de « Je viens », dès maintenant (Bola, 08/12 19 h 36 : « le dimanche qui vient doit être payant ») :
- * plus d'attente de la fin du prix premiers joueurs ; la journée offerte au nouveau joueur reste. Sur la seule
- * réponse de Stripe (pas le « non » gardé sur le téléphone) : un joueur qui vient de payer n'est jamais bloqué.
+ * Le verrou de « Je viens », après la saison en cours seulement (Bola, 10/12 : J10, J11 et J12 gratuites ; le
+ * 08/12, il venait dès la J10). La journée offerte au nouveau joueur reste. Sur la seule réponse de Stripe (pas
+ * le « non » gardé sur le téléphone) : un joueur qui vient de payer n'est jamais bloqué.
  */
 export function useAbonnementRequis(): boolean {
-  return useEtatAdhesion(true, false);
+  return useEtatAdhesion(false);
 }

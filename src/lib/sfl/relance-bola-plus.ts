@@ -3,8 +3,8 @@
 // n'ont pas encore réglé, dont leur afficher des chronos » ; son « Oui » à
 // la proposition en deux temps).
 //
-//   1. Avant la fin du prix premiers joueurs (FIN_PREMIERS_JOUEURS, dimanche
-//      13/12 23:59 à Paris), trois notifications aux joueurs qui ne sont pas
+//   1. Avant la fin du prix premiers joueurs (FIN_PREMIERS_JOUEURS, vendredi
+//      1er janvier 23:59 à Paris ; le 13/12 jusqu'au 10/12), trois notifications aux joueurs qui ne sont pas
 //      abonnés : à trois jours, la veille, puis trois heures avant
 //      (palierDeRelance ; la route /api/bola-plus/relance, deux passages du
 //      cron chaque soir, 18 h et 21 h à Paris l'hiver). Une seule fois par
@@ -43,17 +43,22 @@ export function palierDeRelance(maintenant: number, fin: number = FIN_PREMIERS_J
   return FENETRES.find((f) => reste > f.de && reste <= f.a)?.palier ?? null;
 }
 
-/** Ce qui rattache l'envoi à son palier, dans push_envois (une fois par palier et par joueur). */
-export const refDeRelance = (palier: PalierRelance) => `bola-plus:${palier}`;
+/**
+ * Ce qui rattache l'envoi à son palier, dans push_envois (une fois par palier et par joueur). La date de fin y est
+ * depuis qu'elle a été repoussée (10/12) : le « plus que 3 jours » parti le 10/12 pour le 13/12 ne retient pas
+ * celui du 29/12 pour le 1er janvier.
+ */
+export const refDeRelance = (palier: PalierRelance, fin: number = FIN_PREMIERS_JOUEURS) =>
+  fin === Date.parse("2026-12-13T23:59:59+01:00") ? `bola-plus:${palier}` : `bola-plus:${new Date(fin).toISOString().slice(0, 10)}:${palier}`;
 
 export const TEXTES_RELANCE: Record<PalierRelance, { titre: string; texte: string }> = {
   "j-3": {
     titre: "Bola Plus · plus que 3 jours",
-    texte: "Le prix premiers joueurs s'arrête dimanche à minuit. Avec l'annuel : le statut Fondateur et le maillot collector.",
+    texte: "Le prix premiers joueurs s'arrête le 1er janvier à minuit. Avec l'annuel : le statut Fondateur et le maillot collector.",
   },
   "j-1": {
     titre: "Bola Plus · dernier jour demain",
-    texte: "Prix premiers joueurs et statut Fondateur jusqu'à demain, dimanche minuit.",
+    texte: "Prix premiers joueurs et statut Fondateur jusqu'à demain, 1er janvier, minuit.",
   },
   "h-3": {
     titre: "Bola Plus · encore 3 h",

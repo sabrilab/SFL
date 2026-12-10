@@ -85,6 +85,7 @@ import {
   NOM_FORMULE,
   LIGNES_SFL,
   SAISON_SFL,
+  RESERVATION_SAISON,
   NOM_PART,
   PALETTE,
   JAQUETTE,
@@ -385,7 +386,11 @@ export function OffreBolaPlus({
           </div>
         ) : PAIEMENT_ACTIF ? (
           // Le paiement branché (bola-plus-paiement.tsx) : on s'abonne pour de bon, la formule choisie ou l'annuel.
-          <BoutonSAbonner formule={choix ?? "annuel"} libelle={LIBELLE_REJOINDRE[choix ?? "annuel"]} />
+          <>
+            <BoutonSAbonner formule={choix ?? "annuel"} libelle={LIBELLE_REJOINDRE[choix ?? "annuel"]} />
+            {/* Bola, 10/12 : le paiement réserve la Saison officielle 1 ; les J11 et J12 restent gratuites. */}
+            <p className="bp-formule__sous mt-2 text-center">{RESERVATION_SAISON}</p>
+          </>
         ) : (
           <button type="button" onClick={interesser} disabled={occupe} className="bouton-principal h-[52px] w-full text-lecture font-bold disabled:opacity-40">
             Je suis intéressé
