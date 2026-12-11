@@ -9278,6 +9278,11 @@ begin
   if nom is null then
     raise exception 'Réservé aux joueurs de la ligue.' using errcode = '42501';
   end if;
+  -- 29/11/2026 (J8, Bola : « Gaïl, il peut pas prendre de feuilles, c'est un
+  -- joueur ») : seuls les admins prennent une feuille ; la ligue la suit.
+  if not public.is_league_admin() then
+    return jsonb_build_object('ok', false, 'refus', 'reserve-admin');
+  end if;
   -- La saison, verrouillée en partage : une publication de l'admin en cours
   -- (publier_saison la tient « for update ») passe d'abord, et la prise lit
   -- ce qu'elle a écrit — la fin du match qu'il vient de poser refuse la
@@ -9465,6 +9470,10 @@ begin
    limit 1;
   if qui.id is null then
     return jsonb_build_object('ok', false, 'refus', 'sans-compte', 'feuille', to_jsonb(f));
+  end if;
+  -- 29/11/2026 : la main ne passe qu'à un admin (voir prendre_feuille).
+  if not qui.is_admin then
+    return jsonb_build_object('ok', false, 'refus', 'reserve-admin', 'feuille', to_jsonb(f));
   end if;
   update public.feuilles_direct x
      set preneur = qui.id, preneur_nom = qui.name, pris_le = now(), maj_le = now()
