@@ -90,7 +90,11 @@
 // Le prénom, le nom, le pseudo et l'email passent avant tout (identite.tsx) :
 // rien ne s'ouvre ici tant que le joueur ne les a pas confirmés.
 //
-// « Plus tard » fait taire chaque invitation deux jours, sur cet appareil.
+// « Plus tard » fait taire chaque invitation deux jours (la charte et celle
+// de l'équipe, une semaine), sur TOUS les appareils du joueur depuis le
+// 12/12 (Bola : « je reçois tout le temps les mêmes notifications » sur la
+// tablette, le téléphone, l'ordinateur) : rapatrierRangements relit la base
+// avant toute décision (lib/sfl/rangements.ts).
 // À chaque ouverture, un téléphone déjà abonné redonne son abonnement.
 
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -133,6 +137,7 @@ import { dimancheAAnnoncer, peutEtreLaVeille } from "@/lib/sfl/outsiders";
 import { photoPerso, rafraichirPhotos } from "@/lib/sfl/photos";
 import { carteEnManga } from "@/lib/sfl/photo-studio";
 import { rafraichirAccord } from "@/lib/sfl/consentement";
+import { rapatrierRangements } from "@/lib/sfl/rangements";
 import { CartonRecu } from "@/components/sfl/cartons/carton-recu";
 import { cartonsDe, type Carton } from "@/lib/sfl/cartons";
 import { cartonsAMontrerA, noterCartonVu } from "@/lib/sfl/cartons-vus";
@@ -252,6 +257,8 @@ export function InvitationCarte() {
   useEffect(() => {
     if (!nom) return;
     void rafraichirAbonnement().catch(() => {});
+    // Ce que ses autres appareils ont déjà rangé, avant de rien proposer (12/12).
+    const rapatries = forcee ? Promise.resolve() : rapatrierRangements(nom);
     let annule = false;
     const timer = setTimeout(async () => {
       const maintenant = new Date();
@@ -270,6 +277,8 @@ export function InvitationCarte() {
         setVisible(forcee);
         return;
       }
+      await rapatries;
+      if (annule) return;
       if (fenetreNotification(ligue.current.saison, maintenant)) void annoncerDivisions();
       if (dimancheAAnnoncer(ligue.current.saison) !== null && peutEtreLaVeille(maintenant)) void annoncerOutsider();
       // La convocation du lundi, les résultats du dimanche : le serveur juge.
@@ -505,7 +514,19 @@ export function InvitationCarte() {
             onFini={() => setVisible(null)}
           />
         )}
-        {visible === "equipe" && equipe && <ReponseEquipe key="equipe" a={equipe} onFini={() => setVisible(null)} onPlusTard={plusTard} />}
+        {visible === "equipe" && equipe && (
+          <ReponseEquipe
+            key="equipe"
+            a={equipe}
+            onFini={() => {
+              // La Charte de l'équipe, ouverte pour la signer : elle ne revient
+              // pas à l'ouverture suivante (sa page la garde à portée).
+              if (equipe.quoi === "charte" && !forcee) mettreEnPause("equipe", nom);
+              setVisible(null);
+            }}
+            onPlusTard={plusTard}
+          />
+        )}
         {visible === "charte" && (
           <InvitationCharte key="charte" player={player} nom={nom} onFini={() => setVisible(null)} onPlusTard={plusTard} />
         )}

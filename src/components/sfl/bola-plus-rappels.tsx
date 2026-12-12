@@ -28,7 +28,8 @@
 // viens » demande l'adhésion (Bola, 08/12 ; lib/sfl/relance-bola-plus.ts),
 // comme la carte « Bola Plus · J… » de la convocation. Les notifications de
 // relance partent du serveur (/api/bola-plus/relance). Ce qui est rangé (la
-// croix, « Plus tard ») reste sur le téléphone.
+// croix, « Plus tard ») l'est sur tous les appareils du compte depuis le
+// 12/12 (lib/sfl/rangements.ts).
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
@@ -45,6 +46,7 @@ import { tic } from "@/lib/sfl/haptique";
 import { partirDe } from "@/lib/sfl/bola-plus-parcours-store";
 import { noterVue } from "@/lib/sfl/bola-plus-vues";
 import { ANTON } from "@/components/sfl/actus/ecran";
+import { ranger } from "@/lib/sfl/rangements";
 import "./bola-plus-rappels.css";
 
 const COULEURS = { ...VARIABLES_PLUS, "--bp-prix": PALETTE.prix, "--bp-nuit": PALETTE.nuit } as CSSProperties;
@@ -63,12 +65,9 @@ function lu(cle: string): string | null {
   }
 }
 const EVENEMENT = "bola-plus-rappels";
+/** Rangé sur ce téléphone et sur les autres appareils du compte (rangements.ts, 12/12). */
 function ecrit(cle: string, valeur: string) {
-  try {
-    localStorage.setItem(cle, valeur);
-  } catch {
-    /* stockage interdit : le rappel revient à la prochaine ouverture */
-  }
+  ranger(cle, valeur);
   window.dispatchEvent(new Event(EVENEMENT));
 }
 function abonner(onChange: () => void) {
