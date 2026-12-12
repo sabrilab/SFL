@@ -12,6 +12,7 @@
 
 import { supabase } from "@/lib/supabase";
 import type { EditionAnnonce } from "./divisions";
+import { ranger } from "./rangements";
 
 const VUE = (edition: EditionAnnonce, nom: string) => `sfl-annonce-divisions-${edition}-${nom}`;
 
@@ -25,11 +26,8 @@ export function annonceVue(edition: EditionAnnonce, nom: string): boolean {
 }
 
 export function noterAnnonceVue(edition: EditionAnnonce, nom: string): void {
-  try {
-    localStorage.setItem(VUE(edition, nom), String(Date.now()));
-  } catch {
-    /* stockage interdit : rien à retenir */
-  }
+  // Sur ce téléphone et dans la base : vue ici, vue partout (rangements.ts).
+  ranger(VUE(edition, nom), String(Date.now()));
 }
 
 const CLE_SONNE = "sfl-divisions-annonce";

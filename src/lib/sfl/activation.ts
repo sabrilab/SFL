@@ -24,6 +24,7 @@
 
 import { supabase } from "@/lib/supabase";
 import { logActivity } from "@/lib/sfl/activity";
+import { ranger } from "@/lib/sfl/rangements";
 
 export type GesteActivation = "vu" | "position-oui" | "position-non" | "terrain" | "inviter" | "plus-tard";
 
@@ -45,10 +46,9 @@ export function premierMatchVuAujourdhui(nom: string): boolean {
   }
 }
 
+/** Vu aujourd'hui, sur tous ses appareils (rangements.ts, 12/12). */
 export function noterPremierMatchVu(nom: string) {
-  try {
-    localStorage.setItem(VU(nom), jour());
-  } catch {}
+  ranger(VU(nom), jour());
 }
 
 /* ─────────────────────────── La position, ici seulement ─────────────────────────── */

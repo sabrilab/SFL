@@ -4,7 +4,7 @@
 // l'envoyer à Fabio, la notification »). Fabio n'avait activé les
 // notifications sur aucun téléphone : la nouvelle l'attend dans l'app.
 //
-// Une fois par arbitre et par appareil (annonceArbitreVue), la première des
+// Une fois par arbitre, tous appareils confondus depuis le 12/12 (annonceArbitreVue), la première des
 // invitations de l'ouverture après l'équipe (invitation-carte.tsx) : sa carte
 // d'arbitre, jaune fluo, arrive, et un bouton active ses notifications quand
 // ce téléphone peut en recevoir, ou ouvre sa carte sinon.
@@ -15,6 +15,7 @@ import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { CarteArbitre } from "@/components/sfl/carte-arbitre";
 import { activerNotifications, type EtatNotifications } from "@/lib/sfl/notifications";
+import { ranger } from "@/lib/sfl/rangements";
 
 const VUE = (nom: string) => `sfl-annonce-arbitre-${nom}`;
 
@@ -26,10 +27,9 @@ export function annonceArbitreVue(nom: string): boolean {
   }
 }
 
+/** Vue ici, vue sur tous ses appareils (rangements.ts, 12/12). */
 function noterVue(nom: string) {
-  try {
-    localStorage.setItem(VUE(nom), String(Date.now()));
-  } catch {}
+  ranger(VUE(nom), String(Date.now()));
 }
 
 export function AnnonceArbitre({ nom, etat, onFermer }: { nom: string; etat: EtatNotifications; onFermer: () => void }) {

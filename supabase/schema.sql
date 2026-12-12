@@ -10703,3 +10703,56 @@ end;
 $$;
 revoke execute on function public.poser_tenue(uuid, text, text, int, boolean) from public, anon, authenticated;
 grant execute on function public.poser_tenue(uuid, text, text, int, boolean) to service_role;
+
+-- ───────────────── Les écrans de l'ouverture déjà rangés (12/12/2026) ─────────────────
+-- Bola, 12/12 : « quand j'ouvre l'application sur n'importe quel support […]
+-- je reçois tout le temps les mêmes notifications. Les gens […] qui doivent
+-- signer la charte déontologique pour rentrer en Bola Team, à chaque
+-- connexion […] ça leur envoie la même notif. Il faut que tu arrêtes ça. »
+-- Le « Plus tard » des invitations de l'ouverture, les annonces déjà vues
+-- (divisions, arbitre), « Ton premier match » et les rappels Bola Plus du jour
+-- ne vivaient que dans le téléphone (localStorage) : chaque appareil, chaque
+-- navigateur, chaque reconnexion les remontrait. Ils vivent désormais aussi
+-- ici, par compte (lib/sfl/rangements.ts) : rangés sur un appareil, rangés
+-- partout. data : la clé du téléphone → sa valeur (un instant ou un jour).
+-- Le joueur seul lit ses lignes ; il n'écrit que par ranger(), qui fusionne.
+create table if not exists public.rangements (
+  user_id  uuid primary key references auth.users(id) on delete cascade,
+  data     jsonb not null default '{}'::jsonb,
+  maj_le   timestamptz not null default now()
+);
+
+alter table public.rangements enable row level security;
+revoke all on public.rangements from anon, authenticated;
+grant select on public.rangements to authenticated;
+
+drop policy if exists "rangements: je lis les miens" on public.rangements;
+create policy "rangements: je lis les miens"
+  on public.rangements for select to authenticated
+  using (user_id = (select auth.uid()));
+
+-- Fusionne p (un objet clé → texte, petit) dans les rangements de l'appelant.
+-- Au-delà de 32 ko, on repart de p : ce ne sont que des « déjà vu ».
+create or replace function public.ranger(p jsonb)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  moi uuid := (select auth.uid());
+begin
+  if moi is null then
+    raise exception 'Connexion requise.' using errcode = '42501';
+  end if;
+  if p is null or jsonb_typeof(p) <> 'object' or pg_column_size(p) > 4000 then
+    raise exception 'Rangement refusé.' using errcode = '22023';
+  end if;
+  insert into public.rangements as r (user_id, data) values (moi, p)
+  on conflict (user_id) do update
+    set data = case when pg_column_size(r.data) > 32000 then excluded.data else r.data || excluded.data end,
+        maj_le = now();
+end;
+$$;
+revoke execute on function public.ranger(jsonb) from public, anon;
+grant execute on function public.ranger(jsonb) to authenticated;

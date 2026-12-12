@@ -9,6 +9,7 @@ import { rankPlayers } from "@/lib/sfl/engine";
 import { isHidden } from "@/lib/sfl/hidden";
 import { partenaires } from "@/lib/sfl/partenaires";
 import type { Saison } from "@/lib/sfl/saisie/types";
+import { ranger } from "@/lib/sfl/rangements";
 
 export type Invitation =
   | "carton"
@@ -35,16 +36,21 @@ const PLUS_TARD = (quoi: Invitation, nom: string) => `sfl-invitation-${quoi}-${n
 const PROPOSES = 6;
 /** Silence après « Plus tard ». */
 const PAUSE_MS = 2 * 24 * 3600 * 1000;
-/** La charte se tait plus longtemps : une invitation à signer, pas une relance. */
-const PAUSES: Partial<Record<Invitation, number>> = { charte: 7 * 24 * 3600 * 1000 };
-/** « Plus tard » : l'invitation se tait deux jours sur cet appareil (l'accueil s'en sert aussi). */
+/**
+ * Les chartes se taisent plus longtemps : une invitation à signer, pas une
+ * relance. Celle de l'équipe (la Charte de déontologie de Bola Team) aussi,
+ * depuis le 12/12 : elle revenait tous les deux jours, et sur chaque appareil.
+ */
+const PAUSES: Partial<Record<Invitation, number>> = { charte: 7 * 24 * 3600 * 1000, equipe: 7 * 24 * 3600 * 1000 };
+/**
+ * « Plus tard » : l'invitation se tait deux jours (l'accueil s'en sert aussi),
+ * sur tous les appareils du joueur depuis le 12/12 (rangements.ts).
+ */
 export function mettreEnPause(quoi: Invitation, nom: string) {
-  try {
-    localStorage.setItem(PLUS_TARD(quoi, nom), String(Date.now()));
-  } catch {}
+  ranger(PLUS_TARD(quoi, nom), String(Date.now()));
 }
 
-/** Remise à plus tard il y a moins de deux jours, sur cet appareil (l'accueil s'en sert aussi). */
+/** Remise à plus tard il y a moins de deux jours, sur cet appareil ou un autre (rapatrierRangements). */
 export function enPause(quoi: Invitation, nom: string): boolean {
   try {
     const t = Number(localStorage.getItem(PLUS_TARD(quoi, nom)) ?? 0);
