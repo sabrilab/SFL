@@ -47,6 +47,7 @@
 // qu'à « Il manque N ».
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import Link from "next/link";
 import { Ellipsis, Lock, Redo2, Undo2 } from "lucide-react";
 import { CarteJournee } from "@/components/sfl/carte-journee";
 import { useMyPlayer } from "@/components/sfl/player-provider";
@@ -624,6 +625,9 @@ export function PageJournee() {
                 <button type="button" onClick={() => toucherOutil(setEnDirect)} className="bouton-secondaire h-9 px-4 text-corps font-semibold">
                   Saisie
                 </button>
+                <Link href={`/admin/rotation?j=${j}`} className="bouton-secondaire flex h-9 items-center px-4 text-corps font-semibold">
+                  Rotation
+                </Link>
                 <button
                   type="button"
                   onClick={() => toucherOutil(setOutils)}
@@ -661,6 +665,7 @@ export function PageJournee() {
             <>
               <Ligne titre="Feuille" droite={ecarts.length ? `${ecarts.length} !` : undefined} onClick={() => toucherOutil(setConsulter)} />
               <Ligne titre="Saisie" onClick={() => toucherOutil(setEnDirect)} />
+              <Ligne titre="Rotation à 3 équipes" href={`/admin/rotation?j=${j}`} />
             </>
           )}
           <Ligne titre="Votes" onClick={() => toucherOutil(setVotes)} />

@@ -187,6 +187,7 @@ const sous = (pathname: string, r: string) => pathname === r || pathname.startsW
 export function ongletAdmin(pathname: string): OngletAdmin | null {
   if (!sous(pathname, "/admin")) return null;
   if (pathname === "/admin") return "journee";
+  if (sous(pathname, "/admin/rotation")) return "journee";
   if (["/admin/joueurs", "/admin/comptes", "/admin/ligue/effectif"].some((r) => sous(pathname, r))) return "joueurs";
   if (sous(pathname, "/admin/activite")) return "analytics";
   return "plus";

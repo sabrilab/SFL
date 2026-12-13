@@ -10756,3 +10756,77 @@ end;
 $$;
 revoke execute on function public.ranger(jsonb) from public, anon;
 grant execute on function public.ranger(jsonb) to authenticated;
+
+-- ─────────────── La rotation à trois équipes (13/12/2026) ───────────────
+-- Sabri, 13/12 : à 15, un seul terrain, trois équipes qui tournent (manche de
+-- 5 minutes ou 2 buts, lib/sfl/rotation.ts). L'outil vit dans l'admin
+-- (/admin/rotation) ; son document, une ligne par journée, garde les manches,
+-- les buts et les buteurs : la journée compte comme une journée spéciale pour
+-- les points Pépite, leur répartition reste à trancher. Lecture et écriture :
+-- l'admin seul ; le dernier envoi gagne (un seul appareil tient la rotation).
+create table if not exists public.rotations_direct (
+  saison  int   not null,
+  j       int   not null,
+  data    jsonb not null,
+  par     uuid references public.profiles(id) on delete set null,
+  par_nom text,
+  maj_le  timestamptz not null default now(),
+  primary key (saison, j)
+);
+create index if not exists rotations_direct_par on public.rotations_direct (par);
+
+alter table public.rotations_direct enable row level security;
+drop policy if exists "rotations_direct: lecture admin" on public.rotations_direct;
+create policy "rotations_direct: lecture admin"
+  on public.rotations_direct for select
+  to authenticated
+  using ((select public.is_league_admin()));
+revoke insert, update, delete, truncate on public.rotations_direct from anon, authenticated;
+grant select on public.rotations_direct to authenticated;
+
+create or replace function public.rotation_direct(p_j int, p_data jsonb)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  moi uuid := auth.uid();
+  nom text;
+  n   int;
+begin
+  if not public.is_league_admin() then
+    raise exception 'Réservé à l''admin.' using errcode = '42501';
+  end if;
+  if p_data is null or jsonb_typeof(p_data) <> 'object' or octet_length(p_data::text) > 200000 then
+    return jsonb_build_object('ok', false, 'refus', 'document');
+  end if;
+  select p.name into nom from public.profiles p where p.id = moi;
+  select coalesce(public.entier_sur(s.data ->> 'numero'), 0) into n from public.saison s where s.id = 1;
+  n := coalesce(n, 0);
+  insert into public.rotations_direct (saison, j, data, par, par_nom)
+  values (n, p_j, p_data, moi, nom)
+  on conflict (saison, j) do update
+    set data = excluded.data, par = moi, par_nom = nom, maj_le = now();
+  return jsonb_build_object('ok', true, 'maj_le', now());
+end;
+$$;
+revoke execute on function public.rotation_direct(int, jsonb) from public, anon;
+grant execute on function public.rotation_direct(int, jsonb) to authenticated;
+
+create or replace function public.rotation_du_jour(p_j int)
+returns jsonb
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select case when not public.is_league_admin() then null else (
+    select r.data
+      from public.rotations_direct r
+     where r.j = p_j
+       and r.saison = coalesce((select public.entier_sur(s.data ->> 'numero') from public.saison s where s.id = 1), 0)
+  ) end;
+$$;
+revoke execute on function public.rotation_du_jour(int) from public, anon;
+grant execute on function public.rotation_du_jour(int) to authenticated;
