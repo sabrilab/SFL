@@ -44,6 +44,9 @@ begin;
 
 -- ═══ Données ═══ (comptes de test, saison 1 avec la J4 du jour)
 \ir feuille-direct-donnees.sql
+-- Depuis le 13/12/2026, seuls les admins tiennent une feuille : Théo et
+-- Kader jouent ici des admins qui jouent leur match.
+update public.profiles set is_admin = true where name in ('Théo', 'Kader') and id::text like 'd0000000-%';
 
 create function pg_temp.en(qui text, appel text) returns jsonb language plpgsql as $$
 declare r jsonb; h text; uid uuid;

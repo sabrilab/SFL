@@ -2,8 +2,9 @@
 
 // La feuille en direct d'un match, sous son terrain (la page du lieu, Map) :
 //   · personne ne la tient encore, et c'est MON match, aujourd'hui, d'une
-//     journée publiée : « Prendre la feuille » — le premier qui touche la
-//     tient (la base départage deux téléphones) ;
+//     journée publiée, et je suis admin (13/12/2026) : « Prendre la
+//     feuille » — le premier qui touche la tient (la base départage deux
+//     téléphones) ;
 //   · quelqu'un la tient : le score et la minute en direct, « Feuille ·
 //     Ilyes », et la feuille s'ouvre en lecture pour toute la ligue ; la
 //     mienne s'ouvre pour compter ;
@@ -31,6 +32,7 @@ import { journeeAvecVote, voteSousLeMatch } from "@/lib/sfl/votes";
 import { haptique } from "@/lib/sfl/haptique";
 import { SIGNE_SUSPENS } from "@/lib/sfl/saisie/suspens";
 import { cn } from "@/lib/utils";
+import { isAdmin } from "@/lib/sfl/admin";
 import { FeuilleDuMatch, PastilleDirect, TableauDAffichage } from "./feuille-du-match";
 
 export function DirectDuMatch({
@@ -56,7 +58,8 @@ export function DirectDuMatch({
   const droit = droitDePrendre(saisonLue, j, equipes, me, heureDeLaLigue());
   // Libre et à moi de la prendre (une feuille rouverte puis libérée aussi) ;
   // une feuille libérée se suit encore en lecture par toute la ligue.
-  const prenable = peutPrendre(feuille, droit);
+  // Les admins seuls prennent la feuille (13/12/2026) : les joueurs suivent.
+  const prenable = isAdmin(me) && peutPrendre(feuille, droit);
 
   if (!direct.pret) return null;
 

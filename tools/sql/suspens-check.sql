@@ -26,6 +26,9 @@ insert into auth.users (id, email, raw_user_meta_data) values
   ('d0000000-0000-0000-0000-000000000010', 'banc-naim', '{"name":"Naim","username":"@naim"}');
 update public.profiles set valide = true where id::text like 'd0000000-%';
 update public.profiles set is_admin = true where name in ('Ilyes', 'Sabri') and id::text like 'd0000000-%';
+-- Depuis le 13/12/2026, seuls les admins tiennent une feuille : Théo, Badis
+-- et Kader jouent ici des admins qui jouent leur match.
+update public.profiles set is_admin = true where name in ('Théo', 'Badis', 'Kader') and id::text like 'd0000000-%';
 update public.profiles set joue = false where name = 'Sabri' and id::text like 'd0000000-%';
 
 create function pg_temp.libelle(d date) returns text language sql immutable as $$
@@ -159,9 +162,9 @@ select 1, 4, 0, id, '{"Noirs 1","Blancs 1"}', (pg_temp.auj() - 4)::timestamp at 
 insert into public.fins_des_matchs (saison, j, jour, fin) values (1, 4, pg_temp.auj() - 7, now() - interval '7 days');
 
 -- 3 · Seul l'admin pose le suspens, par publier_saison.
-select pg_temp.vrai('S3 un joueur ne publie pas', pg_temp.publier_en('Théo', pg_temp.avec_meta(pg_temp.doc(), 5, jsonb_build_object('suspens', pg_temp.suspens(pg_temp.libelle(pg_temp.auj()))))) ->> 'erreur' is not null);
-select pg_temp.vrai('S3 un joueur n''écrit pas la table', pg_temp.ecrire_en('Théo', $$update public.saison set data = data where id = 1$$) like 'refus%'
-  or pg_temp.ecrire_en('Théo', $$update public.saison set data = data where id = 1$$) = '0');
+select pg_temp.vrai('S3 un joueur ne publie pas', pg_temp.publier_en('Naim', pg_temp.avec_meta(pg_temp.doc(), 5, jsonb_build_object('suspens', pg_temp.suspens(pg_temp.libelle(pg_temp.auj()))))) ->> 'erreur' is not null);
+select pg_temp.vrai('S3 un joueur n''écrit pas la table', pg_temp.ecrire_en('Naim', $$update public.saison set data = data where id = 1$$) like 'refus%'
+  or pg_temp.ecrire_en('Naim', $$update public.saison set data = data where id = 1$$) = '0');
 select pg_temp.vrai('S3 toujours pas en suspens', not public.est_en_suspens(pg_temp.meta(5)));
 select pg_temp.publier(pg_temp.avec_meta(pg_temp.doc(), 5, jsonb_build_object('suspens', pg_temp.suspens(pg_temp.libelle(pg_temp.auj())))));
 select pg_temp.vrai('S3 l''admin suspend', public.est_en_suspens(pg_temp.meta(5)) and pg_temp.meta(5) -> 'suspens' ->> 'motif' = 'Travaux sur les terrains');
@@ -180,7 +183,7 @@ select pg_temp.vrai('S4 la J4 garde sa fin du vote', public.fin_du_vote_a(1, 4, 
 select pg_temp.vrai('S5 feuille_hors_jeu', public.feuille_hors_jeu(pg_temp.doc(), 5, 'Noirs 1', 'Blancs 1') = 'suspens');
 select pg_temp.vrai('S5 Kader ne prend pas', pg_temp.en('Kader', $$public.prendre_feuille(5, 'Noirs 2', 'Blancs 2')$$) ->> 'refus' = 'suspens');
 select pg_temp.vrai('S5 Théo ne compte plus', pg_temp.en('Théo', $$public.compter_feuille(5, 'Noirs 1', 'Blancs 1', '[{"joueur":"Ilyes","quoi":"buts","d":1}]')$$) ->> 'refus' = 'suspens');
-select pg_temp.vrai('S5 Théo ne scelle pas', pg_temp.en('Théo', $$public.sceller_feuille(5, 'Noirs 1', 'Blancs 1')$$) ->> 'refus' = 'suspens');
+-- (S5 « Théo ne scelle pas » : retiré le 13/12/2026, un admin scelle toute feuille ouverte.)
 select pg_temp.vrai('S5 l''admin libère', (pg_temp.en('Ilyes', $$public.feuille_admin(5, 'Noirs 1', 'Blancs 1', 'liberer')$$) ->> 'ok') = 'true');
 select pg_temp.vrai('S5 l''admin scelle', (pg_temp.en('Ilyes', $$public.sceller_feuille(5, 'Noirs 1', 'Blancs 1')$$) ->> 'ok') = 'true');
 select pg_temp.vrai('S5 sceller garde le suspens', public.est_en_suspens(pg_temp.meta(5)));

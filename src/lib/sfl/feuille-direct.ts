@@ -23,6 +23,12 @@
 //     (votes.ts, feuilleRemplie), jusqu'à la fin du vote ; le classement,
 //     lui, bouge à la révélation (revelation.ts).
 //
+// Depuis le 13/12/2026 (Bola), seuls les admins (Ilyes, Sabri) prennent,
+// comptent, scellent et reçoivent la feuille : un joueur avait pris celle du
+// match 2 de la J10 à 1 h du matin et l'avait scellée vide. Les joueurs la
+// suivent en lecture. La base le dit (refus « admin ») ; l'app ne montre
+// plus « Prendre la feuille » qu'aux admins.
+//
 // Ce module, pur, dit la même chose côté app : qui peut prendre la feuille
 // (droitDePrendre, le miroir de public.droit_feuille), le score en direct,
 // le journal des gestes, et appliquerFeuille, le miroir exact de
@@ -93,7 +99,8 @@ export type RefusFeuille =
   | "sans-feuille"
   | "sans-saison"
   | "sans-compte"
-  | "hors-ligne";
+  | "hors-ligne"
+  | "admin";
 
 /** Ce que dit l'écran d'un refus, en quelques mots (sans phrase d'aide). */
 export const MOTS_DU_REFUS: Record<RefusFeuille, string> = {
@@ -112,6 +119,7 @@ export const MOTS_DU_REFUS: Record<RefusFeuille, string> = {
   "sans-saison": "Saison introuvable",
   "sans-compte": "Pas encore de compte",
   "hors-ligne": "Hors ligne",
+  admin: "Réservé à l'admin",
 };
 
 export const cleFeuille = (j: number, e: Equipes) => `${j}|${e[0]}|${e[1]}`;

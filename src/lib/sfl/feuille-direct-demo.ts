@@ -15,6 +15,7 @@
 import { appliquerFeuille, avecGestes, droitDePrendre, joueursDuMatch, type Equipes, type FeuilleDirect, type Geste, type RefusFeuille } from "./feuille-direct";
 import { localStorageStore, saisieStore } from "./saisie/store";
 import { numeroSaison } from "./saisie/types";
+import { isAdmin } from "./admin";
 
 const CLE = "sfl-feuilles-direct-demo";
 export const DEMO_EVENT = "sfl-feuilles-direct";
@@ -69,6 +70,7 @@ export function prendreDemo(j: number, e: Equipes, moi: string, maintenant = new
   const n = numeroSaison(s);
   const deja = lire().find((f) => meme(f, n, j, e));
   if (deja && deja.preneur === idDemo(moi) && !deja.fin) return { ok: true, feuille: deja };
+  if (!isAdmin(moi)) return { ok: false, refus: "admin", feuille: deja };
   const refus = droitDePrendre(s, j, e, moi, maintenant);
   if (refus && !(deja && !deja.fin && refus === "terminee")) return { ok: false, refus, feuille: deja };
   if (deja) {
