@@ -9278,6 +9278,13 @@ begin
   if nom is null then
     raise exception 'Réservé aux joueurs de la ligue.' using errcode = '42501';
   end if;
+  -- La feuille aux admins seuls (Bola, 13/12/2026 : un joueur avait pris la
+  -- feuille du match 2 de la J10 à 1 h du matin et l'avait scellée vide).
+  -- « Il n'y a plus que Ilyes et Sabri avec leur compte admin qui peuvent
+  -- prendre les stats des matchs. »
+  if not public.is_league_admin() then
+    return jsonb_build_object('ok', false, 'refus', 'admin');
+  end if;
   -- La saison, verrouillée en partage : une publication de l'admin en cours
   -- (publier_saison la tient « for update ») passe d'abord, et la prise lit
   -- ce qu'elle a écrit — la fin du match qu'il vient de poser refuse la
@@ -9373,6 +9380,11 @@ begin
   if f.preneur is distinct from moi then
     return jsonb_build_object('ok', false, 'refus', 'pas-preneur', 'feuille', to_jsonb(f));
   end if;
+  -- Les admins seuls comptent (13/12/2026) : une feuille restée aux mains
+  -- d'un joueur d'avant la règle ne compte plus.
+  if not public.is_league_admin() then
+    return jsonb_build_object('ok', false, 'refus', 'admin', 'feuille', to_jsonb(f));
+  end if;
   refus := public.feuille_hors_jeu(doc, p_j, p_noirs, p_blancs);
   if refus is null and not public.joue_le_match(doc, p_j, p_noirs, p_blancs, nom) and not public.is_league_admin() then
     refus := 'pas-ton-match';
@@ -9457,14 +9469,17 @@ begin
   if refus is not null then
     return jsonb_build_object('ok', false, 'refus', refus, 'feuille', to_jsonb(f));
   end if;
-  if not public.joue_le_match(doc, p_j, p_noirs, p_blancs, p_a) then
-    return jsonb_build_object('ok', false, 'refus', 'pas-ton-match', 'feuille', to_jsonb(f));
-  end if;
+  -- Depuis le 13/12/2026, la main ne passe qu'à un admin (plus bas), qu'il
+  -- joue le match ou non : plus de « pas-ton-match » ici.
   select p.* into qui from public.profiles p
    where lower(btrim(p.name)) = lower(btrim(p_a)) and p.valide
    limit 1;
   if qui.id is null then
     return jsonb_build_object('ok', false, 'refus', 'sans-compte', 'feuille', to_jsonb(f));
+  end if;
+  -- La main ne passe qu'à un admin (13/12/2026).
+  if not qui.is_admin then
+    return jsonb_build_object('ok', false, 'refus', 'admin', 'feuille', to_jsonb(f));
   end if;
   update public.feuilles_direct x
      set preneur = qui.id, preneur_nom = qui.name, pris_le = now(), maj_le = now()
@@ -9592,6 +9607,12 @@ begin
   end if;
   if f.preneur is distinct from moi and not admin then
     return jsonb_build_object('ok', false, 'refus', 'pas-preneur', 'feuille', to_jsonb(f));
+  end if;
+  -- Les admins seuls scellent (13/12/2026) : la feuille du match 2 de la J10,
+  -- prise et scellée vide par un joueur à 1 h du matin, avait posé un faux
+  -- « Nul 0-0 » dans la saison.
+  if not admin then
+    return jsonb_build_object('ok', false, 'refus', 'admin', 'feuille', to_jsonb(f));
   end if;
   if not admin then
     refus := public.feuille_hors_jeu(doc, p_j, p_noirs, p_blancs);

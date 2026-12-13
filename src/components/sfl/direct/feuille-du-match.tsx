@@ -54,6 +54,7 @@ import {
 import { haptique } from "@/lib/sfl/haptique";
 import type { Saison } from "@/lib/sfl/saisie/types";
 import { cn } from "@/lib/utils";
+import { ADMIN_PLAYERS } from "@/lib/sfl/admin";
 
 const prenom = (n: string) => n.split(" ")[0];
 
@@ -453,10 +454,11 @@ export function FeuilleDuMatch({
         </div>
       </Feuille>
 
-      {/* Passer la main à un joueur du match. */}
+      {/* Passer la main à un admin. */}
       <Feuille open={passer} onOpenChange={setPasser} titre="Passer la main">
         <div className="grid grid-cols-2 gap-2">
-          {[...noirs, ...blancs]
+          {/* À un admin seulement (13/12/2026) : public.passer_feuille refuse les autres. */}
+          {[...ADMIN_PLAYERS]
             .filter((n) => n !== feuille?.preneur_nom)
             .map((nom) => (
               <button

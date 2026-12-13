@@ -72,8 +72,14 @@ create function pg_temp.ligne(j int, joueur text, equipe text) returns jsonb lan
 $$;
 
 -- ═══ Essais ═══
+-- Depuis le 13/12/2026 (Bola), seuls les admins prennent, comptent, scellent
+-- et reçoivent la feuille. Théo, Badis et Sami jouent ici des admins qui
+-- jouent le match (comme Ilyes) ; Kader et Naim restent de simples joueurs.
+update public.profiles set is_admin = true where name in ('Théo', 'Badis', 'Sami') and id::text like 'd0000000-%';
+
 -- 1 · Seulement un joueur de CE match, d'une journée publiée, le jour même.
-select pg_temp.vrai('T1 un joueur d''un autre match', pg_temp.en('Kader', $$public.prendre_feuille(4, 'Noirs 1', 'Blancs 1')$$) ->> 'refus' = 'pas-ton-match');
+select pg_temp.vrai('T1 un joueur d''un autre match', pg_temp.en('Kader', $$public.prendre_feuille(4, 'Noirs 1', 'Blancs 1')$$) ->> 'refus' = 'admin');
+select pg_temp.vrai('T1 un admin d''un autre match', pg_temp.en('Badis', $$public.prendre_feuille(4, 'Noirs 2', 'Blancs 2')$$) ->> 'refus' = 'pas-ton-match');
 select pg_temp.vrai('T1 l''admin qui ne joue pas', pg_temp.en('Sabri', $$public.prendre_feuille(4, 'Noirs 1', 'Blancs 1')$$) ->> 'refus' = 'pas-ton-match');
 select pg_temp.vrai('T1 une journée en brouillon', pg_temp.en('Théo', $$public.prendre_feuille(5, 'Noirs 1', 'Blancs 1')$$) ->> 'refus' = 'brouillon');
 select pg_temp.vrai('T1 une journée d''un autre jour', pg_temp.en('Ilyes', $$public.prendre_feuille(3, 'Noirs 1', 'Blancs 1')$$) ->> 'refus' = 'pas-du-jour');
@@ -81,6 +87,21 @@ select pg_temp.vrai('T1 deux camps qui ne jouent pas ensemble', pg_temp.en('Thé
 select pg_temp.vrai('T1 personne n''écrit la table', not has_table_privilege('authenticated', 'public.feuilles_direct', 'insert')
   and not has_table_privilege('authenticated', 'public.feuilles_direct', 'update')
   and not has_table_privilege('authenticated', 'public.feuilles_direct', 'delete'));
+
+-- 0 · Les admins seuls (13/12/2026) : un joueur du match ne prend pas la
+-- feuille ; une feuille restée aux mains d'un joueur (d'avant la règle) ne
+-- compte ni ne se scelle plus ; la main ne passe qu'à un admin.
+select pg_temp.vrai('T0 un joueur du match ne prend pas', (select r ->> 'refus' = 'admin' and not r ? 'feuille'
+  from (select pg_temp.en('Kader', $$public.prendre_feuille(4, 'Noirs 2', 'Blancs 2')$$) as r) x));
+select pg_temp.vrai('T0 rien de créé', not exists (select 1 from public.feuilles_direct where j = 4 and noirs = 'Noirs 2'));
+insert into public.feuilles_direct (saison, j, noirs, blancs, preneur, preneur_nom, pris_le, compteurs)
+select 1, 4, 'Noirs 2', 'Blancs 2', id, name, now(), '{}'::jsonb from public.profiles where name = 'Kader' and id::text like 'd0000000-%';
+select pg_temp.vrai('T0 la feuille d''avant ne compte plus', pg_temp.en('Kader', $$public.compter_feuille(4, 'Noirs 2', 'Blancs 2', '[{"joueur":"Kader","quoi":"buts","d":1}]')$$) ->> 'refus' = 'admin');
+select pg_temp.vrai('T0 ni ne se scelle', pg_temp.en('Kader', $$public.sceller_feuille(4, 'Noirs 2', 'Blancs 2')$$) ->> 'refus' = 'admin');
+select pg_temp.vrai('T0 ni ne passe à un joueur', pg_temp.en('Kader', $$public.passer_feuille(4, 'Noirs 2', 'Blancs 2', 'Naim')$$) ->> 'refus' = 'admin');
+select pg_temp.vrai('T0 elle passe à un admin qui ne joue pas', (pg_temp.en('Kader', $$public.passer_feuille(4, 'Noirs 2', 'Blancs 2', 'Sabri')$$) -> 'feuille' ->> 'preneur_nom') = 'Sabri');
+select pg_temp.vrai('T0 le document n''a pas bougé', (pg_temp.ligne(4, 'Kader', 'Noirs 2') ->> 'result') is null);
+delete from public.feuilles_direct where j = 4 and noirs = 'Noirs 2';
 
 -- 2 · Théo prend la feuille du match 1 ; elle part du but qu'Ilyes a déjà.
 select pg_temp.vrai('T2 Théo prend', (pg_temp.en('Théo', $$public.prendre_feuille(4, 'Noirs 1', 'Blancs 1')$$) -> 'feuille' ->> 'preneur_nom') = 'Théo');
@@ -113,12 +134,12 @@ select pg_temp.vrai('T5 un remplaçant ajouté au match 1, à zéro', (select pg
 
 -- 6 · Théo passe la main à Badis, puis l'admin libère et Sami la reprend :
 -- les compteurs suivent.
-select pg_temp.vrai('T6 passer à un joueur d''un autre match', pg_temp.en('Théo', $$public.passer_feuille(4, 'Noirs 1', 'Blancs 1', 'Kader')$$) ->> 'refus' = 'pas-ton-match');
+select pg_temp.vrai('T6 passer à un joueur qui n''est pas admin', pg_temp.en('Théo', $$public.passer_feuille(4, 'Noirs 1', 'Blancs 1', 'Kader')$$) ->> 'refus' = 'admin');
 select pg_temp.vrai('T6 passer à un joueur sans compte', pg_temp.en('Théo', $$public.passer_feuille(4, 'Noirs 1', 'Blancs 1', 'Anis')$$) ->> 'refus' = 'sans-compte');
 select pg_temp.vrai('T6 passer à Badis', (pg_temp.en('Théo', $$public.passer_feuille(4, 'Noirs 1', 'Blancs 1', 'Badis')$$) -> 'feuille' ->> 'preneur_nom') = 'Badis');
 select pg_temp.vrai('T6 Théo ne compte plus', pg_temp.en('Théo', $$public.compter_feuille(4, 'Noirs 1', 'Blancs 1', '[{"joueur":"Ilyes","quoi":"buts","d":1}]')$$) ->> 'refus' = 'pas-preneur');
 select pg_temp.vrai('T6 Badis marque contre son camp', (pg_temp.en('Badis', $$public.compter_feuille(4, 'Noirs 1', 'Blancs 1', '[{"joueur":"Badis","quoi":"csc","d":1}]')$$) ->> 'ok') = 'true');
-select pg_temp.vrai('T6 un joueur ne libère pas', pg_temp.en('Badis', $$public.feuille_admin(4, 'Noirs 1', 'Blancs 1', 'liberer')$$) ->> 'erreur' is not null);
+select pg_temp.vrai('T6 un joueur ne libère pas', pg_temp.en('Kader', $$public.feuille_admin(4, 'Noirs 1', 'Blancs 1', 'liberer')$$) ->> 'erreur' is not null);
 select pg_temp.vrai('T6 l''admin libère', (pg_temp.en('Ilyes', $$public.feuille_admin(4, 'Noirs 1', 'Blancs 1', 'liberer')$$) -> 'feuille' ->> 'preneur') is null);
 select pg_temp.vrai('T6 Sami la reprend', (pg_temp.en('Sami', $$public.prendre_feuille(4, 'Noirs 1', 'Blancs 1')$$) -> 'feuille' ->> 'preneur_nom') = 'Sami');
 select pg_temp.vrai('T6 un but de Sami', (pg_temp.en('Sami', $$public.compter_feuille(4, 'Noirs 1', 'Blancs 1', '[{"joueur":"Sami","quoi":"buts","d":1}]')$$) -> 'feuille' -> 'compteurs' -> 'Sami' ->> 'buts') = '1');
@@ -127,7 +148,7 @@ select pg_temp.vrai('T6 un but de Sami', (pg_temp.en('Sami', $$public.compter_fe
 -- entrent dans la saison, sur les seules lignes du match 1.
 create temp table avant as select data, version from public.saison where id = 1;
 create temp table histo_avant as select count(*) as n from public.saison_historique;
-select pg_temp.vrai('T7 un autre joueur ne scelle pas', pg_temp.en('Théo', $$public.sceller_feuille(4, 'Noirs 1', 'Blancs 1')$$) ->> 'refus' = 'pas-preneur');
+select pg_temp.vrai('T7 un autre joueur ne scelle pas', pg_temp.en('Kader', $$public.sceller_feuille(4, 'Noirs 1', 'Blancs 1')$$) ->> 'refus' = 'pas-preneur');
 select pg_temp.vrai('T7 Sami scelle', (pg_temp.en('Sami', $$public.sceller_feuille(4, 'Noirs 1', 'Blancs 1')$$) ->> 'ok') = 'true');
 -- Noirs 1 : Ilyes 2 buts + le but contre son camp de Badis = 3 ; Blancs 1 : Sami 1.
 select pg_temp.vrai('T7 Ilyes', (select (e ->> 'buts') = '2' and e ->> 'result' = 'Victoire' and (e ->> 'mvp')::boolean from (select pg_temp.ligne(4, 'Ilyes', 'Noirs 1') e) x));
@@ -163,10 +184,10 @@ select pg_temp.vrai('T9 le sceau tient', (pg_temp.ligne(4, 'Ilyes', 'Noirs 1') -
 select pg_temp.vrai('T9 à jour, l''admin corrige', (select pg_temp.publier(jsonb_set(s.data, '{entries,6,passes}', '1'), s.version) ->> 'ok' = 'true' from public.saison s));
 select pg_temp.vrai('T9 sa correction reste', (pg_temp.ligne(4, 'Sami', 'Blancs 1') ->> 'passes') = '1');
 
--- 10 · Le match 2 : Kader prend, Naim marque contre son camp ; Sami y est en
+-- 10 · Le match 2 : Sami (admin, en Xtratime) prend, Naim marque contre son camp ; Sami y est en
 -- Xtratime et marque. Pas de MVP pour une ligne Xtratime.
-select pg_temp.vrai('T10 Kader prend', (pg_temp.en('Kader', $$public.prendre_feuille(4, 'Noirs 2', 'Blancs 2')$$) ->> 'ok') = 'true');
-select pg_temp.vrai('T10 un csc et un but en Xtratime', (pg_temp.en('Kader', $$public.compter_feuille(4, 'Noirs 2', 'Blancs 2', '[{"joueur":"Naim","quoi":"csc","d":1},{"joueur":"Sami","quoi":"buts","d":1}]')$$) ->> 'ok') = 'true');
+select pg_temp.vrai('T10 Sami prend', (pg_temp.en('Sami', $$public.prendre_feuille(4, 'Noirs 2', 'Blancs 2')$$) ->> 'ok') = 'true');
+select pg_temp.vrai('T10 un csc et un but en Xtratime', (pg_temp.en('Sami', $$public.compter_feuille(4, 'Noirs 2', 'Blancs 2', '[{"joueur":"Naim","quoi":"csc","d":1},{"joueur":"Sami","quoi":"buts","d":1}]')$$) ->> 'ok') = 'true');
 select pg_temp.vrai('T10 l''admin scelle à la place du preneur', (pg_temp.en('Ilyes', $$public.sceller_feuille(4, 'Noirs 2', 'Blancs 2')$$) ->> 'ok') = 'true');
 -- 1 – 2 en tenant compte du but de l'admin (T5) : Kader 1 + csc 1 = 2 ; Blancs 2 : Sami (Xtratime) 1.
 select pg_temp.vrai('T10 Noirs 2', (select e ->> 'result' = 'Victoire' and (e ->> 'teamScoreBonus') = '1' and (e ->> 'mvp')::boolean from (select pg_temp.ligne(4, 'Kader', 'Noirs 2') e) x));
@@ -201,18 +222,18 @@ select pg_temp.vrai('T13 sceller', (select r ? 'erreur' and not r ? 'feuille'
 -- 14 · La feuille rouverte (T11) puis libérée : ni un joueur d'un autre
 -- match, ni l'admin qui ne joue pas ne la prennent ; un joueur du match, oui.
 select pg_temp.vrai('T14 l''admin libère la feuille rouverte', (pg_temp.en('Ilyes', $$public.feuille_admin(4, 'Noirs 1', 'Blancs 1', 'liberer')$$) ->> 'ok') = 'true');
-select pg_temp.vrai('T14 un joueur d''un autre match', pg_temp.en('Kader', $$public.prendre_feuille(4, 'Noirs 1', 'Blancs 1')$$) ->> 'refus' = 'pas-ton-match');
+select pg_temp.vrai('T14 un joueur d''un autre match', pg_temp.en('Kader', $$public.prendre_feuille(4, 'Noirs 1', 'Blancs 1')$$) ->> 'refus' = 'admin');
 select pg_temp.vrai('T14 l''admin qui ne joue pas', pg_temp.en('Sabri', $$public.prendre_feuille(4, 'Noirs 1', 'Blancs 1')$$) ->> 'refus' = 'pas-ton-match');
 select pg_temp.vrai('T14 personne ne la tient', (select preneur is null from public.feuilles_direct where j = 4 and noirs = 'Noirs 1'));
 select pg_temp.vrai('T14 Badis, du match, la reprend', (pg_temp.en('Badis', $$public.prendre_feuille(4, 'Noirs 1', 'Blancs 1')$$) -> 'feuille' ->> 'preneur_nom') = 'Badis');
 
--- 15 · L'admin sort Badis du match 1 (sa ligne passe aux Noirs 2) : il ne
--- compte ni ne scelle plus la feuille qu'il tient ; il la passe à Théo.
+-- 15 · L'admin sort Badis du match 1 (sa ligne passe aux Noirs 2) ; il la
+-- passe à Théo. (Avant le 13/12, un joueur sorti du match ne comptait ni ne
+-- scellait plus : Badis est admin ici, et un joueur ne tient plus de
+-- feuille, T0.)
 update public.saison s set data = jsonb_set(s.data, '{entries}', (
   select jsonb_agg(case when e ->> 'j' = '4' and e ->> 'player' = 'Badis' then e || '{"team":"Noirs 2"}'::jsonb else e end order by i)
     from jsonb_array_elements(s.data -> 'entries') with ordinality t(e, i))) where s.id = 1;
-select pg_temp.vrai('T15 Badis ne compte plus', pg_temp.en('Badis', $$public.compter_feuille(4, 'Noirs 1', 'Blancs 1', '[{"joueur":"Ilyes","quoi":"buts","d":1}]')$$) ->> 'refus' = 'pas-ton-match');
-select pg_temp.vrai('T15 ni ne scelle', pg_temp.en('Badis', $$public.sceller_feuille(4, 'Noirs 1', 'Blancs 1')$$) ->> 'refus' = 'pas-ton-match');
 select pg_temp.vrai('T15 il passe la main à Théo', (pg_temp.en('Badis', $$public.passer_feuille(4, 'Noirs 1', 'Blancs 1', 'Théo')$$) -> 'feuille' ->> 'preneur_nom') = 'Théo');
 
 -- 16 · La J4 remise en brouillon, Zinedine placé dans la composition qui se
@@ -224,7 +245,6 @@ update public.saison s set data = jsonb_set(s.data, '{journees,1,brouillon}', '{
 select pg_temp.vrai('T16 compter Zinedine', pg_temp.en('Théo', $$public.compter_feuille(4, 'Noirs 1', 'Blancs 1', '[{"joueur":"Zinedine","quoi":"buts","d":1}]')$$) ->> 'refus' = 'brouillon');
 select pg_temp.vrai('T16 le même refus pour un inconnu', pg_temp.en('Théo', $$public.compter_feuille(4, 'Noirs 1', 'Blancs 1', '[{"joueur":"Personne","quoi":"buts","d":1}]')$$) ->> 'refus' = 'brouillon');
 select pg_temp.vrai('T16 passer', pg_temp.en('Théo', $$public.passer_feuille(4, 'Noirs 1', 'Blancs 1', 'Zinedine')$$) ->> 'refus' = 'brouillon');
-select pg_temp.vrai('T16 sceller', pg_temp.en('Théo', $$public.sceller_feuille(4, 'Noirs 1', 'Blancs 1')$$) ->> 'refus' = 'brouillon');
 select pg_temp.vrai('T16 l''admin ne la reprend pas', pg_temp.en('Ilyes', $$public.feuille_admin(4, 'Noirs 1', 'Blancs 1', 'reprendre')$$) ->> 'refus' = 'brouillon');
 select pg_temp.vrai('T16 ni ne rouvre le match 2', pg_temp.en('Ilyes', $$public.feuille_admin(4, 'Noirs 2', 'Blancs 2', 'rouvrir')$$) ->> 'refus' = 'brouillon');
 select pg_temp.vrai('T16 la ligue n''y lit pas Zinedine', (select position('Zinedine' in f::text) = 0 from public.feuilles_direct f where f.j = 4 and f.noirs = 'Noirs 1'));

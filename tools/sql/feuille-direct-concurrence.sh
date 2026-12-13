@@ -18,6 +18,9 @@ ici=$(dirname "$0")
 
 # Les données, validées : chaque session doit les voir.
 (cd "$ici" && psql -q -v ON_ERROR_STOP=1 -f feuille-direct-donnees.sql)
+# Depuis le 13/12/2026, seuls les admins prennent la feuille : les comptes de
+# test jouent ici des admins qui jouent leur match.
+psql -q -v ON_ERROR_STOP=1 -c "update public.profiles set is_admin = true where name in ('Théo', 'Badis', 'Sami', 'Kader', 'Naim') and id::text like 'd0000000-%'"
 
 prise() { # $1 : le joueur, $2 : le match (1 ou 2), $3 : l'attente avant de valider
   psql -qAt -v ON_ERROR_STOP=1 <<SQL
