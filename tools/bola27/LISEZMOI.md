@@ -178,3 +178,16 @@ touches, et en bas quelques mots ».
 - Événements : `hors` (sifflet), `touche`, `corner`, `sortieBut`. Statistiques : `touches`, `corners`, `sortiesBut`.
 - Essai : `npx tsx tools/bola27/essais/sorties.ts` (six matchs IA contre IA, chaque sortie rend la balle en jeu en moins de 8 s).
 - Empreinte graine 7 (banc des manettes) : `71e39cba`.
+
+## Qualité d'affichage adaptée à la machine (14/12/2026, nuit)
+
+- Quatre modes, choisis dans la pause (Auto, Léger, Normal, Élevé) et gardés sur l'appareil (`localStorage bola27.qualite`) ;
+  `?qualite=leger|tel|plein|ultra` force un réglage. `match.js` (début de `creerMatch`, `poserMode`, `adapter`).
+- Auto : le réglage de départ suit la machine (2 cœurs ou 2 Go au plus → réglage `jeu`, le plus simple ; téléphone →
+  `jeuTel` ; ordinateur → `jeuPlein` ; 8 cœurs, souris, grand écran → `jeuUltra`), puis la fluidité mesurée fait descendre
+  ou remonter : définition (jusqu'à 0,7, puis 0,5), halo, gazon épais et flashs, sièges, anticrénelage, enfin une image
+  dessinée sur deux. La simulation ne ralentit jamais. Ce que la machine a tenu est gardé (`bola27.qualite.tenu`) : le
+  match suivant démarre directement là.
+- Mesuré en rendu logiciel (aucune carte graphique, 1280 × 720) : 3 images par seconde au départ, 12 après 20 s d'adaptation.
+- Le mode choisi dans la pause agit tout de suite sur ce qui peut changer en cours de match ; le plateau lui-même (gazon,
+  ombres, sièges) change au chargement suivant.

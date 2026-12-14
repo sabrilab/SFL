@@ -63,6 +63,7 @@ type Etat = {
   elan: [number, number];
   fiche: null | { possession: [number, number]; frappes: [number, number]; reprises: [number, number]; arrets: [number, number] };
   demo: boolean;
+  qualite: "auto" | "leger" | "normal" | "eleve";
   tactique: { n: number; lignes: { e: number; plan: string; nom: string; style: string }[] } | null;
   panneau: InfoJeu[];
 };
@@ -73,6 +74,7 @@ type Match = {
   detruire: () => void;
   salon: (ouvert: boolean) => void;
   reprendre: () => void;
+  qualite: (mode: "auto" | "leger" | "normal" | "eleve") => void;
   passer: () => void;
   demo: () => void;
   reprendreMain: () => void;
@@ -368,6 +370,25 @@ export default function JouerPage() {
           <div className="flex gap-3">
             <span className="h-14 w-4 rounded-sm bg-white" />
             <span className="h-14 w-4 rounded-sm bg-white" />
+          </div>
+          {/* (14/12 nuit) la qualité de l'image : elle suit la machine (Auto), ou on la fixe */}
+          <div
+            className="absolute inset-x-0 mx-auto flex w-full max-w-[320px] rounded-full border border-white/25 bg-black/40 p-1"
+            style={{ bottom: "calc(env(safe-area-inset-bottom) + 84px)" }}
+            onPointerDown={(e) => e.stopPropagation()}
+          >
+            {([["auto", "Auto"], ["leger", "Léger"], ["normal", "Normal"], ["eleve", "Élevé"]] as const).map(([cle, nom]) => (
+              <button
+                key={cle}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  match.current?.qualite(cle);
+                }}
+                className={`h-9 flex-1 rounded-full text-[13px] font-medium ${etat.qualite === cle ? "bg-white text-black" : "text-white/75"}`}
+              >
+                {nom}
+              </button>
+            ))}
           </div>
           {/* (lot B) l'IA prend les deux équipes, ou on reprend la main */}
           <button

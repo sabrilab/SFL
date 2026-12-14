@@ -132,13 +132,30 @@ export async function creerMatch(conteneur, { apparences = null, photo = null, s
   // le téléphone (jeuTel), l'ordinateur (jeuPlein), et l'ordinateur puissant (jeuUltra : souris, 8 cœurs au moins, grand
   // écran), en définition pleine (× 2 au plus). La définition adaptative reste là si les images ralentissent.
   // ?qualite=tel | plein | ultra force un réglage (pour comparer).
+  // (14/12 nuit, Sabri : « une optimisation drastique […] tu t'optimises par rapport à sa config […] et on peut aussi
+  // régler ») quatre modes, gardés sur l'appareil (localStorage bola27.qualite) : auto (le réglage suit la machine et la
+  // fluidité mesurée, et se souvient d'un match à l'autre de ce que la machine a tenu), leger (le plateau du téléphone
+  // sans sièges ni gazon épais, définition réduite), normal, eleve (tout, sans adaptation).
   const voulue = new URLSearchParams(location.search).get('qualite');
+  const lireMem = (c) => { try { return localStorage.getItem(c); } catch { return null; } };
+  const ecrireMem = (c, v) => { try { localStorage.setItem(c, v); } catch { /* navigation privée */ } };
+  const MODES = ['auto', 'leger', 'normal', 'eleve'];
+  let mode = voulue === 'leger' ? 'leger' : voulue ? 'eleve' : MODES.includes(lireMem('bola27.qualite')) ? lireMem('bola27.qualite') : 'auto';
+  // ce que la machine a tenu au dernier match en mode auto : { niveau, echelle }
+  let tenu = null; try { tenu = JSON.parse(lireMem('bola27.qualite.tenu') || 'null'); } catch { tenu = null; }
   const [cw0, ch0] = [conteneur.clientWidth || 1, conteneur.clientHeight || 1];
   const souris = typeof matchMedia === 'function' && matchMedia('(pointer: fine)').matches && !matchMedia('(pointer: coarse)').matches;
+  const petit = Math.min(cw0, ch0) < 600, coeurs = navigator.hardwareConcurrency || 4, memoire = navigator.deviceMemory || 4;
+  const faible = coeurs <= 2 || memoire <= 2 || (tenu && tenu.niveau >= 4);
+  const puissant = souris && Math.min(cw0, ch0) >= 700 && coeurs >= 8 && !(tenu && (tenu.niveau > 0 || tenu.echelle < 1));
   const qualite = voulue === 'tel' ? 'jeuTel' : voulue === 'plein' ? 'jeuPlein' : voulue === 'ultra' ? 'jeuUltra'
-    : Math.min(cw0, ch0) < 600 ? 'jeuTel' : souris && Math.min(cw0, ch0) >= 700 && (navigator.hardwareConcurrency || 4) >= 8 ? 'jeuUltra' : 'jeuPlein';
-  const pr = Math.min(window.devicePixelRatio || 1, qualite === 'jeuUltra' ? 2 : 1.5);
+    : mode === 'leger' ? 'jeu'
+    : mode === 'eleve' ? (petit ? 'jeuTel' : coeurs >= 8 ? 'jeuUltra' : 'jeuPlein')
+    : mode === 'normal' ? (petit ? 'jeuTel' : 'jeuPlein')
+    : faible ? 'jeu' : petit ? 'jeuTel' : puissant ? 'jeuUltra' : 'jeuPlein';
+  const pr = Math.min(window.devicePixelRatio || 1, qualite === 'jeuUltra' || (mode === 'eleve' && petit) ? 2 : qualite === 'jeu' ? 1 : 1.5);
   let echelle = 1; // la définition adaptative
+  let sauter = false; // (cran 5 de la qualité adaptative) cette image n'est pas dessinée
   const dims = () => {
     const w = conteneur.clientWidth || 1, h = conteneur.clientHeight || 1;
     return [w, h, Math.max(1, Math.round(w * pr * echelle)), Math.max(1, Math.round(h * pr * echelle))];
@@ -235,7 +252,7 @@ export async function creerMatch(conteneur, { apparences = null, photo = null, s
     // (les têtes 3D des joueurs viendront après, avec leur accord)
     const perso = await creerPersonnage({
       modele: 'footballeur', tenue: e === 0 ? 'noirs' : 'blancs', tete: null, peau: null,
-      apparence: apparencesMatch[e * ROLES.length + ROLES.indexOf(role)], teteFine: qualite !== 'jeuTel',
+      apparence: apparencesMatch[e * ROLES.length + ROLES.indexOf(role)], teteFine: qualite !== 'jeuTel' && qualite !== 'jeu',
       // (bola-app#26 : player2, keeper2, celeb2, les clips de tools/jeu-anims.mjs)
       // (bola-app#32, lot A2 : le gardien prend aussi les cycles de course du joueur, pour marcher et courir quand il sort
       // ou revient sur sa ligne ; le paquet est déjà chargé pour les joueurs de champ ; player3 : le saut par-dessus un tacle)
@@ -383,7 +400,7 @@ export async function creerMatch(conteneur, { apparences = null, photo = null, s
   // (lot C) panneau : ce que montre le panneau des touches, une entrée par équipe humaine : { e, appareil ('xbox' |
   // 'playstation' | 'clavier' | 'pouce'), phase ('attaque' | 'libre' | 'defense'), mod ('L1' | 'R1' | 'R2' | 'L2' | null),
   // numero (la manette, quand deux humains jouent) }
-  const etat = { phase: 'attente', noirs: 0, blancs: 0, reste: duree, message: null, buteur: null, pause: false, manettes: false, ralenti: false, demo: false, tactique: null, panneau: [], elan: [0, 0], fiche: null };
+  const etat = { phase: 'attente', noirs: 0, blancs: 0, reste: duree, message: null, buteur: null, pause: false, manettes: false, ralenti: false, demo: false, qualite: mode, tactique: null, panneau: [], elan: [0, 0], fiche: null };
   let demo = false, demoDepuis = 0, demoDepuisS = null, demoClavier = 0, demoFin = 0, numTactique = 0, tBoucle = 0;
   // la fiche de fin : ce que chaque équipe a fait, compté par la vue sur les événements (la simulation n'en sait rien)
   const fait = { balle: [0, 0], frappes: [0, 0], reprises: [0, 0], arrets: [0, 0] };
@@ -879,29 +896,60 @@ export async function creerMatch(conteneur, { apparences = null, photo = null, s
   // puis les fibres du gazon et les flashs, puis les sièges vides ; tout revient quand les images redeviennent rapides ──
   const fibres = pl.scene.getObjectByName('gazon_fibres'), sieges = pl.scene.getObjectByName('sieges');
   const couches0 = fibres?.count ?? 0;
-  let niveau = 0;
+  // (14/12 nuit) deux crans de plus pour les machines lentes : 4 = plus d'anticrénelage et la définition peut descendre à
+  // la moitié ; 5 = une image dessinée sur deux (la simulation, elle, ne ralentit jamais). Le mode borne les crans :
+  // leger part du cran 4 et n'en remonte pas, eleve reste au cran 0 en pleine définition.
+  const NIVEAU_MAX = 5;
+  let niveau = 0, noter = 0;
+  const plancher = () => (mode === 'leger' ? 4 : 0);
+  const echelleMin = () => (niveau >= 4 ? 0.5 : 0.7);
   function poserNiveau(n) {
-    niveau = clamp(n, 0, 3);
+    niveau = clamp(n, 0, NIVEAU_MAX);
     if (pl.bloom) pl.bloom.enabled = niveau < 1;
     if (fibres) fibres.count = niveau >= 2 ? Math.min(3, couches0) : couches0;
     if (pl.flashs) pl.flashs.visible = niveau < 2;
     if (sieges) sieges.visible = niveau < 3;
+    if (pl.fxaa) pl.fxaa.enabled = niveau < 4;
   }
+  /** Le mode d'affichage : auto, leger, normal, eleve. Appliqué tout de suite pour ce qui peut l'être ; le plateau lui-même (gazon, ombres) change au prochain chargement. */
+  function poserMode(v) {
+    if (!MODES.includes(v)) return;
+    mode = v; ecrireMem('bola27.qualite', v); etat.qualite = v;
+    if (v === 'eleve') { poserNiveau(0); if (echelle !== 1) { echelle = 1; taille(); } }
+    else if (v === 'leger') { poserNiveau(Math.max(niveau, 4)); if (echelle > 0.75) { echelle = 0.75; taille(); } }
+    else if (niveau > 3) poserNiveau(0);
+    compte = 0; signaler();
+  }
+
+  // le départ : léger d'emblée en mode leger ; en auto, là où la machine en était restée au dernier match
+  if (mode === 'leger') { poserNiveau(4); echelle = 0.75; taille(); }
+  else if (mode === 'auto' && tenu && qualite !== 'jeu' && Number.isFinite(tenu.niveau) && Number.isFinite(tenu.echelle)) { poserNiveau(tenu.niveau); echelle = clamp(tenu.echelle, 0.5, 1); taille(); }
 
   // ── la boucle ──
   const horloge = new THREE.Timer();
-  let raf = 0, moyenne = 16.7, compte = 0, avantMs = 0;
+  let raf = 0, moyenne = 16.7, compte = 0, avantMs = 0, imageN = 0, duree0 = 0;
   function adapter(ms) {
     const d = ms - avantMs; avantMs = ms;
-    if (d <= 0 || d > 200) return;
-    moyenne = moyenne * 0.92 + d * 0.08;
-    if (++compte < 45) return;
+    // (une image de plus d'une seconde : l'onglet revenait de l'arrière-plan ; avant le 14/12, toute image de plus de
+    // 200 ms était écartée, et une machine à 4 images par seconde ne s'adaptait jamais)
+    if (d <= 0 || d > 1000) return;
+    moyenne = moyenne * 0.92 + d * 0.08; duree0 += d;
+    if (mode === 'eleve' || renderer.xr.isPresenting) return;
+    // (une décision toutes les 45 images, ou toutes les 1,2 s quand les images sont lentes)
+    if (++compte < 45 && duree0 < 1200) return;
+    if (compte < 6) return;
+    duree0 = 0;
+    const avant = niveau * 10 + echelle;
     let e = echelle;
-    if (moyenne > 24 && e > 0.7) e = Math.max(0.7, e - 0.1);
-    else if (moyenne > 24 && niveau < 3) { poserNiveau(niveau + 1); compte = 0; return; }
-    else if (moyenne < 15 && niveau > 0 && compte >= 90) { poserNiveau(niveau - 1); compte = 0; return; }
-    else if (moyenne < 15 && niveau === 0 && e < 1) e = Math.min(1, e + 0.05);
+    // (très lent : sous 22 images par seconde, la définition descend deux fois plus vite)
+    if (moyenne > 24 && e > echelleMin()) e = Math.max(echelleMin(), e - (moyenne > 45 ? 0.2 : 0.1));
+    else if (moyenne > 24 && niveau < NIVEAU_MAX) { poserNiveau(niveau + 1); compte = 0; }
+    else if (moyenne < 15 && niveau > plancher() && compte >= 90) { poserNiveau(niveau - 1); compte = 0; }
+    else if (compte >= 90) compte = 45;
+    else if (moyenne < 15 && niveau === plancher() && e < (mode === 'leger' ? 0.75 : 1)) e = Math.min(1, e + 0.05);
     if (e !== echelle) { echelle = e; compte = 0; taille(); }
+    // (ce que la machine tient, pour le prochain match : en mode auto seulement)
+    if (mode === 'auto' && avant !== niveau * 10 + echelle) { noter = ms; ecrireMem('bola27.qualite.tenu', JSON.stringify({ niveau, echelle: +echelle.toFixed(2) })); }
   }
 
   let gele = false; // le banc fait avancer la simulation lui-même (avancer(n)) : la boucle ne fait que rendre
@@ -910,6 +958,7 @@ export async function creerMatch(conteneur, { apparences = null, photo = null, s
     // (gelée par le banc : c'est avancer(n) qui fait les pas et le rendu)
     if (gele) return;
     adapter(ms);
+    sauter = niveau >= 5 && (imageN++ & 1) === 1;
     horloge.update(ms);
     const dtReel = Math.min(0.25, horloge.getDelta());
     // les manettes : une lecture par image, avant les pas ; puis qui joue quelle équipe
@@ -940,7 +989,7 @@ export async function creerMatch(conteneur, { apparences = null, photo = null, s
     poserTout(dtJeu);
     peindreEcran(`${etat.noirs}-${etat.blancs}-${horlogeTexte(etat.reste)}`, etat.noirs, etat.blancs, horlogeTexte(etat.reste));
     majCamera(Math.max(dtJeu, 1 / 120));
-    if (banc.rendu) dessiner(performance.now() / 1000);
+    if (banc.rendu && !sauter) dessiner(performance.now() / 1000);
   }
 
   function taille() {
@@ -1006,6 +1055,8 @@ export async function creerMatch(conteneur, { apparences = null, photo = null, s
     },
     /** (lot B) reprendre la main pendant « IA contre IA » (le bouton de la pause) */
     reprendreMain() { quitterDemo(); poserPause(false); },
+    /** (14/12 nuit) le mode d'affichage : 'auto' | 'leger' | 'normal' | 'eleve' */
+    qualite(v) { poserMode(v); },
     /** Le match : avec les manettes rangées dans l'écran Manettes (s'il y en a), sinon au pouce. */
     demarrer() {
       if (m().phase !== 'attente') nouveauMonde(graine + 1);
@@ -1063,13 +1114,13 @@ export async function creerMatch(conteneur, { apparences = null, photo = null, s
       /** le coup d'envoi tout de suite, sans l'intro ; avec une graine (et l'IA des deux côtés si banc.auto) */
       lancer: (g = graine) => { nouveauMonde(g); demarrerMonde(m(), { intro: false }); etat.message = null; derniereSeconde = -1; majEtat(); signaler(); },
       /** n pas exacts de simulation, puis un rendu ; la boucle n'avance plus seule tant que geler(true) */
-      avancer: (n = 1) => { avancerPas(boucleSim, n, lireEntrees); evenements(); majEtat(); rendre(n * PAS); return m().pas; },
+      avancer: (n = 1) => { sauter = false; avancerPas(boucleSim, n, lireEntrees); evenements(); majEtat(); rendre(n * PAS); return m().pas; },
       geler: (v = true) => { gele = v; },
       empreinte: () => empreinte(m()),
       /** (lot 4) le ralenti du but, la qualité adaptative, les effets */
       get ralenti() { const P = RL.liste?.[RL.plan]; return { etat: RL.etat, plan: RL.plan, nom: P?.nom ?? null, u: P ? RL.tPlan / P.ecran : 0, images: tampon.n, de: tampon.n ? tampon.t[tampon.debut] : null }; },
       passer: () => passerRalenti(RL),
-      qualite: (n) => { if (n != null) poserNiveau(n); return { niveau, echelle }; },
+      qualite: (n) => { if (n != null) poserNiveau(n); return { niveau, echelle, mode, reglage: qualite, moyenne }; },
       ombres, marques, filet, son, plateau: pl, camera,
       /** un scénario de sim/scenarios.js : placements et intentions scriptées, rejouables au pas près */
       scenario: (nom, g) => {
