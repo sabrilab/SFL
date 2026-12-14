@@ -267,13 +267,15 @@ export function creerImpacts(parent) {
 // ─────────────────────────── le filet du but (bola-app#32, lot C) ───────────────────────────
 // (14/12, Sabri : « des vrais filets qui réagissent au ballon ») le filet a plus de mou, s'enfonce plus loin sous la balle
 // et met plus longtemps à revenir : la vague se voit depuis la caméra du match ; le fil est un peu plus épais.
+// (14/12 au soir, Sabri : « des filets noirs, un plus gros maillage, qu'on voie bien le filet s'animer ») fil noir et
+// épais, maille de 21 cm, la balle pousse une poche plus large et le filet se balance plus lentement avant de revenir.
 export const TOILE = {
   pas: 1 / 120,             // s : le pas de la toile (celui de la simulation)
   ecart: 0.15,              // m : l'écart des nœuds (la maille dessinée, plus fine, est dans le shader)
-  maille: 0.12, fil: 0.014,  // m : le losange du filet et l'épaisseur du fil
+  maille: 0.21, fil: 0.024,  // m : le losange du filet et l'épaisseur du fil
   sac: 0.04, sacCote: 0.028, // m : le mou du filet au repos (la poche), au toit et au fond / sur les côtés
-  memoire: 0.022,           // part du chemin vers la forme de repos reprise à chaque pas (le filet revient)
-  amorti: 0.03,             // part de la vitesse perdue à chaque pas
+  memoire: 0.02,            // part du chemin vers la forme de repos reprise à chaque pas (le filet revient)
+  amorti: 0.04,             // part de la vitesse perdue à chaque pas
   mou: 1.03,                // un fil ne s'allonge pas au-delà de 1,03 fois sa longueur au repos
   iterations: 3,            // passes sur les fils, à chaque pas
   rayon: BALLON.R + 0.012,  // m : la balle tient les nœuds à cette distance de son centre
@@ -447,7 +449,7 @@ export function creerFilet(parent, scene) {
   normales(0); normales(1);
   geo.computeBoundingSphere();
   const T0 = TOILE;
-  const mat = new THREE.MeshBasicMaterial({ color: 0xe2e2df, transparent: true, opacity: 0.9, depthWrite: false, side: THREE.DoubleSide });
+  const mat = new THREE.MeshBasicMaterial({ color: 0x0b0b0c, transparent: true, opacity: 0.96, depthWrite: false, side: THREE.DoubleSide });
   mat.onBeforeCompile = (sh) => {
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 aMaille; varying vec2 vMaille; varying vec3 vNw;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvMaille = aMaille; vNw = normalize(mat3(modelMatrix) * normal);');
@@ -471,7 +473,7 @@ export function creerFilet(parent, scene) {
           if (diffuseColor.a < 0.004) discard;
         }`);
   };
-  mat.customProgramCacheKey = () => 'bola-jeu-filet-v4';
+  mat.customProgramCacheKey = () => 'bola-jeu-filet-v5';
   const o = new THREE.Mesh(geo, mat);
   o.name = 'filets_buts'; o.frustumCulled = false; o.renderOrder = 1;
   parent.add(o);

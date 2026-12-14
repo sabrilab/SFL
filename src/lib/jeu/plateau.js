@@ -74,12 +74,14 @@ const NIVEAUX_JEU = { places: 1.1, LM_tribunes: 0.6 };
 const QUALITES = {
   telephone: { glb: "telephone", ombres: true, tailleOmbre: 1024, couches: 5, foule: 0.42, fouleFine: false, bloom: 0.5, msaa: 0, pr: 1, trainees: false, sieges: false, fxaa: true, flashs: 260 },
   film: { glb: "film", ombres: true, tailleOmbre: 2048, couches: 14, foule: 1, fouleFine: true, bloom: 1, msaa: 4, pr: 1, trainees: true, sieges: true, fxaa: false, flashs: 700 },
+  // (14/12 au soir, Sabri : « pour l'instant, mets pas de public, vide tout ») foule: 0 dans les trois réglages du jeu :
+  // les gradins gardent leurs sièges, sans spectateurs ni flashs. Pour les remettre : 1, 0.95 et 0.3.
   // le jeu (SFL /jouer) sur ordinateur : le plateau entier (sièges, foule fine, gazon épais), sans le MSAA
-  jeuPlein: { glb: "film", ombres: true, tailleOmbre: 2048, couches: 10, foule: 1, fouleFine: true, bloom: 0.8, msaa: 0, pr: 1, trainees: false, sieges: true, fxaa: true, flashs: 520, niveaux: NIVEAUX_JEU },
+  jeuPlein: { glb: "film", ombres: true, tailleOmbre: 2048, couches: 10, foule: 0, fouleFine: true, bloom: 0.8, msaa: 0, pr: 1, trainees: false, sieges: true, fxaa: true, flashs: 520, niveaux: NIVEAUX_JEU },
   // le jeu sur téléphone : le plateau du téléphone, avec ses sièges et un gazon plus épais
-  jeuTel: { glb: "telephone", ombres: true, tailleOmbre: 1024, couches: 7, foule: 0.95, fouleFine: false, bloom: 0.6, msaa: 0, pr: 1, trainees: false, sieges: true, fxaa: true, flashs: 300, niveaux: NIVEAUX_JEU },
+  jeuTel: { glb: "telephone", ombres: true, tailleOmbre: 1024, couches: 7, foule: 0, fouleFine: false, bloom: 0.6, msaa: 0, pr: 1, trainees: false, sieges: true, fxaa: true, flashs: 300, niveaux: NIVEAUX_JEU },
   // l'ancien réglage du jeu, gardé pour les appareils faibles
-  jeu: { glb: "telephone", ombres: true, tailleOmbre: 1024, couches: 3, foule: 0.3, fouleFine: false, bloom: 0.5, msaa: 0, pr: 1, trainees: false, sieges: false, fxaa: true, flashs: 140 },
+  jeu: { glb: "telephone", ombres: true, tailleOmbre: 1024, couches: 3, foule: 0, fouleFine: false, bloom: 0.5, msaa: 0, pr: 1, trainees: false, sieges: false, fxaa: true, flashs: 140 },
 };
 // Réglages de l'éclairage cuit, faits en comparant les six plans aux captures du jet 7 (voir le compte rendu) :
 // un facteur par atlas (ou par maillage, quand il porte son nom : st_ouest) et par lot de sommets, sans toucher aux fichiers cuits.

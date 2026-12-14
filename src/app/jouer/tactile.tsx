@@ -32,9 +32,10 @@ const A = 0, B = 1, X = 2, Y = 3, LB = 4, RB = 5, RT = 7;
 const ATTENTE = 60;    // ms : le temps laissé à un glissé pour se déclarer avant que la touche parte
 const GLISSE = 16;     // px : au-delà, c'est un glissé
 const BREF = 190;      // ms : en dessous, un toucher
+// (14/12 au soir, Sabri : « réduire les boutons, ça gâche l'interface ») le petit bouton passe de 17 à 13.
 // Les boutons au nombre d'or (en centièmes de la hauteur de l'écran) : le petit bouton P, le moyen P × √φ, le gros P × φ ;
 // les trois boutons sont posés sur un arc autour du gros, à un gros bouton + un demi-petit de son centre.
-const P = 17, M = +(P * Math.sqrt(PHI)).toFixed(1), G = +(P * PHI).toFixed(1);
+const P = 13, M = +(P * Math.sqrt(PHI)).toFixed(1), G = +(P * PHI).toFixed(1);
 const u = (n: number) => `calc(env(safe-area-inset-right) + ${n.toFixed(2)}vh)`;
 const bas = (n: number) => `calc(env(safe-area-inset-bottom) + ${n.toFixed(2)}vh)`;
 const CX = 4 + G / 2, CY = 10 + G / 2, ARC = G + P / 6;
@@ -186,6 +187,8 @@ function Bouton({
     el.current?.removeAttribute("data-tenu");
     onHaut(performance.now() - R.t, R.glisse);
   };
+  // (14/12 au soir, Sabri : « fais pareil à droite, plus minimaliste ») le bouton reprend le stick : un disque sombre sans
+  // bord au repos, la tête blanche bombée sous le doigt.
   return (
     <div className="absolute flex flex-col items-center" style={{ ...style, width: taille }}>
       <div
@@ -195,12 +198,12 @@ function Bouton({
         onPointerUp={haut}
         onPointerCancel={haut}
         onLostPointerCapture={haut}
-        className="jeu-bouton pointer-events-auto relative flex aspect-square w-full touch-none items-center justify-center rounded-full border border-white/55 bg-black/50 text-white transition-transform duration-75 data-[tenu]:scale-[.93] data-[tenu]:border-white data-[tenu]:bg-white data-[tenu]:text-black"
+        className="jeu-bouton pointer-events-auto relative flex aspect-square w-full touch-none items-center justify-center rounded-full text-white transition-transform duration-75 [background:radial-gradient(circle,rgba(0,0,0,.44)_0%,rgba(0,0,0,.36)_62%,rgba(0,0,0,.24)_100%)] data-[tenu]:scale-[.93] data-[tenu]:text-black data-[tenu]:[background:radial-gradient(circle_at_38%_30%,#ffffff_0%,#f1f1ee_46%,#d6d6d2_100%)] data-[tenu]:[box-shadow:0_5px_14px_rgba(0,0,0,.45),inset_0_-3px_5px_rgba(0,0,0,.14),inset_0_2px_3px_rgba(255,255,255,.9)]"
       >
         {anneau && <span ref={anneau} className="pointer-events-none absolute -inset-[3px] rounded-full" />}
         <Icone nom={nom} />
       </div>
-      <span className="mt-[0.9vh] whitespace-nowrap text-[clamp(10px,3vh,13px)] font-semibold leading-none tracking-[0.01em] text-white [text-shadow:0_1px_3px_rgba(0,0,0,.8)]">
+      <span className="mt-[0.9vh] whitespace-nowrap text-[clamp(9px,2.6vh,12px)] font-medium leading-none tracking-[0.01em] text-white/80 [text-shadow:0_1px_3px_rgba(0,0,0,.8)]">
         {mot}
       </span>
     </div>
@@ -342,7 +345,7 @@ export function CommandesTactiles({ match, phase }: { match: MatchTactile; phase
             bombée (le socle ÷ φ) qui porte le symbole BOLA en creux, et un arc qui montre où tu pousses */}
         <div
           ref={socle}
-          className="pointer-events-none absolute h-[31vh] max-h-[150px] min-h-[92px] w-[31vh] min-w-[92px] max-w-[150px] -translate-x-1/2 -translate-y-1/2 rounded-full opacity-55 transition-opacity duration-150"
+          className="pointer-events-none absolute h-[25vh] max-h-[124px] min-h-[80px] w-[25vh] min-w-[80px] max-w-[124px] -translate-x-1/2 -translate-y-1/2 rounded-full opacity-55 transition-opacity duration-150"
           style={{ ...REPOS, background: "radial-gradient(circle, rgba(0,0,0,.42) 0%, rgba(0,0,0,.34) 62%, rgba(0,0,0,.22) 100%)" }}
         >
           <svg ref={arc} viewBox="0 0 100 100" className="absolute -inset-[30%] opacity-0 transition-opacity duration-100" aria-hidden>
