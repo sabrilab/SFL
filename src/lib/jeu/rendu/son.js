@@ -134,7 +134,15 @@ export function creerSon({ reduit = false } = {}) {
         for (const [f, d, v] of [[523, 1.1, 0.5], [1347, 0.7, 0.32], [2310, 0.42, 0.2], [3410, 0.25, 0.14]]) osc('sine', f, f * 0.998, t, d, v * g, out);
         souffle(t, 0.02, 0.4 * g, 'highpass', 3000, 0.7, out);
         break;
-      case 'filet': souffle(t, 0.38, 0.5 * g, 'highpass', 2600, 0.6, out, 0.03); break;
+      case 'filet':
+        // (14/12, Sabri : le bruit du filet) la balle qui s'écrase dans la maille (un coup sourd), le filet qui se tend
+        // (un souffle qui claque, puis qui retombe plus grave), le fil qui siffle, et le cadre qui vibre un peu
+        osc('sine', 125, 52, t, 0.15, 0.75 * g, out);
+        souffle(t, 0.32, 0.95 * g, 'bandpass', 1900, 0.7, out, 0.012);
+        souffle(t + 0.07, 0.55, 0.55 * g, 'bandpass', 850, 0.6, out, 0.05);
+        souffle(t, 0.11, 0.4 * g, 'highpass', 4200, 0.6, out, 0.004);
+        osc('triangle', 318, 306, t + 0.02, 0.3, 0.09 * g, out);
+        break;
       case 'tacle': souffle(t, 0.22, 0.45 * g, 'lowpass', 520, 0.8, out, 0.01); break;
       case 'chute': souffle(t, 0.18, 0.5 * g, 'lowpass', 300, 0.8, out, 0.005); osc('sine', 80, 50, t, 0.12, 0.4 * g, out); break;
       case 'sifflet': {

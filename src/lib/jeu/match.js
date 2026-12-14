@@ -1020,7 +1020,7 @@ export async function creerMatch(conteneur, { photo = null, surEtat = () => {}, 
       get ralenti() { const P = RL.liste?.[RL.plan]; return { etat: RL.etat, plan: RL.plan, nom: P?.nom ?? null, u: P ? RL.tPlan / P.ecran : 0, images: tampon.n, de: tampon.n ? tampon.t[tampon.debut] : null }; },
       passer: () => passerRalenti(RL),
       qualite: (n) => { if (n != null) poserNiveau(n); return { niveau, echelle }; },
-      ombres, marques, filet, son,
+      ombres, marques, filet, son, plateau: pl, camera,
       /** un scénario de sim/scenarios.js : placements et intentions scriptées, rejouables au pas près */
       scenario: (nom, g) => {
         const S = SCENARIOS[nom];

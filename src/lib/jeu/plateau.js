@@ -77,7 +77,7 @@ const QUALITES = {
   // le jeu (SFL /jouer) sur ordinateur : le plateau entier (sièges, foule fine, gazon épais), sans le MSAA
   jeuPlein: { glb: "film", ombres: true, tailleOmbre: 2048, couches: 10, foule: 1, fouleFine: true, bloom: 0.8, msaa: 0, pr: 1, trainees: false, sieges: true, fxaa: true, flashs: 520, niveaux: NIVEAUX_JEU },
   // le jeu sur téléphone : le plateau du téléphone, avec ses sièges et un gazon plus épais
-  jeuTel: { glb: "telephone", ombres: true, tailleOmbre: 1024, couches: 7, foule: 0.75, fouleFine: false, bloom: 0.6, msaa: 0, pr: 1, trainees: false, sieges: true, fxaa: true, flashs: 300, niveaux: NIVEAUX_JEU },
+  jeuTel: { glb: "telephone", ombres: true, tailleOmbre: 1024, couches: 7, foule: 0.95, fouleFine: false, bloom: 0.6, msaa: 0, pr: 1, trainees: false, sieges: true, fxaa: true, flashs: 300, niveaux: NIVEAUX_JEU },
   // l'ancien réglage du jeu, gardé pour les appareils faibles
   jeu: { glb: "telephone", ombres: true, tailleOmbre: 1024, couches: 3, foule: 0.3, fouleFine: false, bloom: 0.5, msaa: 0, pr: 1, trainees: false, sieges: false, fxaa: true, flashs: 140 },
 };
@@ -345,9 +345,13 @@ async function monter(renderer, gltf, Q, { base = "./", largeur = 1080, hauteur 
         .replace("#include <clipping_planes_fragment>", `#include <clipping_planes_fragment>
         { vec2 p = vMonde * 260.0; vec2 ip = floor(p), fp = fract(p) - 0.5; float hb = 0.55 + 0.45 * hh(ip); vec2 o = vec2(hh(ip + 3.1), hh(ip + 7.7)) - 0.5;
           float rr = length(fp - o * 0.5) / (0.5 * (1.0 - vCouche * 0.85));
-          if (vCouche > hb || rr > 1.0) discard; }`).replace("reflectedLight.indirectDiffuse *= diffuseColor.rgb;", VOILE);
+          // (14/12, Sabri : « un pattern rayé qui revient » sur la pelouse) vus de la caméra du match, les brins sont plus
+          // fins qu'un pixel : leur grille battait avec celle de l'écran (un moiré). Dès qu'un brin passe sous le pixel,
+          // la couche devient un aplat à la hauteur moyenne des brins : plus aucun motif, la même teinte.
+          vec2 dp = fwidth(p); float loin = smoothstep(0.3, 0.75, max(dp.x, dp.y));
+          if (vCouche > mix(hb, 0.66, loin) || rr * (1.0 - loin) > 1.0) discard; }`).replace("reflectedLight.indirectDiffuse *= diffuseColor.rgb;", VOILE);
     };
-    fibres.customProgramCacheKey = () => "bola-plateau-fibres-v2";
+    fibres.customProgramCacheKey = () => "bola-plateau-fibres-v3";
     const im = new THREE.InstancedMesh(geo, fibres, Q.couches); const M = new THREE.Matrix4(), rangs = new Float32Array(Q.couches), col = new THREE.Color();
     for (let i = 1; i <= Q.couches; i++) { const u = i / Q.couches; im.setMatrixAt(i - 1, M.makeTranslation(0, u * hauteurFibre, 0)); rangs[i - 1] = u; im.setColorAt(i - 1, col.setScalar(0.42 + 0.42 * u)); }
     geo.setAttribute("aCouche", new THREE.InstancedBufferAttribute(rangs, 1)); im.name = "gazon_fibres"; im.frustumCulled = false; im.renderOrder = -1; scene.add(im);
@@ -394,11 +398,27 @@ async function monter(renderer, gltf, Q, { base = "./", largeur = 1080, hauteur 
       flashsObj = new THREE.Points(geo, mat); flashsObj.frustumCulled = false; flashsObj.name = "flashs"; if (n) scene.add(flashsObj); }
     // sièges et spectateurs ne sont plus éclairés au pixel : la lumière cuite de leur place les teinte, et un modelé
     // simple (le dessus et la face tournée vers le terrain plus clairs) leur garde du volume
-    const modele = (m, cle, sursaut) => { m.onBeforeCompile = (s) => { s.uniforms.uTemps = temps;
-      s.vertexShader = s.vertexShader.replace("#include <common>", "#include <common>\nvarying float vModele;" + (sursaut ? "\nattribute float aPhase; uniform float uTemps;" : ""))
+    // (14/12, Sabri : « ça fait des bonhommes », mieux montrer le public même dans la pénombre) chaque spectateur a son
+    // haut (noir, blanc, gris, quelques couleurs sourdes), sa peau et ses cheveux, peints par hauteur sur le gabarit
+    // (yTete : où commence la tête ; le visage est du côté du terrain) ; un liseré de lumière sur le dessus de la tête et
+    // des épaules le détache du noir, et une part de lumière qui ne s'éteint jamais le garde lisible au fond des tribunes.
+    const modele = (m, cle, sursaut, yTete = null) => { m.onBeforeCompile = (s) => { s.uniforms.uTemps = temps;
+      s.vertexShader = s.vertexShader.replace("#include <common>", "#include <common>\nvarying float vModele;" + (sursaut ? "\nattribute float aPhase; uniform float uTemps; varying float vQui; varying vec3 vCorps;" : ""))
         .replace("#include <begin_vertex>", "#include <begin_vertex>\nvModele = 0.62 + 0.4 * normal.y + 0.3 * max(0.0, normal.z);"
-          + (sursaut ? "\ntransformed.y += max(0.0, sin(uTemps * (1.1 + fract(aPhase * 7.0)) + aPhase * 6.28)) * 0.035 * smoothstep(0.3, 0.9, position.y);" : ""));
-      s.fragmentShader = s.fragmentShader.replace("#include <common>", "#include <common>\nvarying float vModele;").replace("#include <color_fragment>", "#include <color_fragment>\ndiffuseColor.rgb *= vModele;"); };
+          + (sursaut ? "\nvQui = aPhase; vCorps = vec3(position.y, normal.z, normal.y);\ntransformed.y += max(0.0, sin(uTemps * (1.1 + fract(aPhase * 7.0)) + aPhase * 6.28)) * 0.035 * smoothstep(0.3, 0.9, position.y);" : ""));
+      s.fragmentShader = s.fragmentShader.replace("#include <common>", "#include <common>\nvarying float vModele;" + (yTete != null ? `
+        varying float vQui; varying vec3 vCorps;
+        float hq(float n) { return fract(sin(n * 91.345) * 47453.5453); }` : ""))
+        .replace("#include <color_fragment>", "#include <color_fragment>\ndiffuseColor.rgb *= vModele;" + (yTete != null ? `
+        { float a = hq(vQui + 0.13), b = hq(vQui + 0.71), c = hq(vQui + 0.37);
+          vec3 haut = a < 0.34 ? vec3(0.07) : a < 0.62 ? vec3(0.92, 0.91, 0.88) : a < 0.8 ? vec3(0.36, 0.37, 0.4) : a < 0.9 ? vec3(0.5, 0.16, 0.13) : vec3(0.16, 0.24, 0.42);
+          vec3 peau = mix(vec3(0.33, 0.21, 0.15), vec3(0.95, 0.74, 0.6), b);
+          vec3 cheveux = c < 0.7 ? vec3(0.05, 0.04, 0.04) : c < 0.88 ? vec3(0.3, 0.2, 0.12) : vec3(0.62, 0.6, 0.57);
+          float tete = smoothstep(${yTete.toFixed(3)} - 0.015, ${yTete.toFixed(3)} + 0.015, vCorps.x);
+          float visage = smoothstep(-0.05, 0.25, vCorps.y) * (1.0 - smoothstep(0.55, 0.8, vCorps.z));
+          vec3 teinte = mix(haut, mix(cheveux, peau, visage), tete);
+          float lisere = smoothstep(0.35, 0.95, vCorps.z) * (0.35 + 0.65 * tete);
+          diffuseColor.rgb = diffuseColor.rgb * (teinte * 2.1 + 0.1) + (teinte * 0.05 + 0.012) + vec3(0.07, 0.068, 0.062) * lisere; }` : "")); };
       m.customProgramCacheKey = () => cle; return m; };
     if (Q.sieges && gabarits.gab_siege && sieges.length) {
       const g = gabarits.gab_siege, c0 = g.material.color;
@@ -409,7 +429,8 @@ async function monter(renderer, gltf, Q, { base = "./", largeur = 1080, hauteur 
     const gab = (Q.fouleFine ? gabarits.gab_spectateur_fin : gabarits.gab_spectateur) || gabarits.gab_spectateur;
     if (gab && personnes.length) {
       const c0 = gab.material.color, geo = gab.geometry.clone(), n = personnes.length, phases = new Float32Array(n), qy = new THREE.Quaternion(), axe = new THREE.Vector3(0, 1, 0), e = new THREE.Vector3();
-      const im = new THREE.InstancedMesh(geo, modele(new THREE.MeshBasicMaterial({ color: 0xffffff }), "bola-plateau-foule-v1", true), n);
+      geo.computeBoundingBox(); const bb = geo.boundingBox, yTete = bb.min.y + (bb.max.y - bb.min.y) * 0.8;
+      const im = new THREE.InstancedMesh(geo, modele(new THREE.MeshBasicMaterial({ color: 0xffffff }), "bola-plateau-foule-v2", true, yTete), n);
       personnes.forEach((p, i) => { v.set(p.x, p.y, p.z).applyMatrix4(p.mw); q.copy(p.qt).multiply(qy.setFromAxisAngle(axe, (r() - 0.5) * 0.5));
         M.compose(v, q, e.set(p.s * (0.9 + r() * 0.2), p.s, p.s)); im.setMatrixAt(i, M); phases[i] = r(); const t = r() < 0.25 ? 1.8 + r() * 1.5 : 0.5 + r() * 0.7;
         im.setColorAt(i, col.setRGB(c0.r * p.lum[0] * t, c0.g * p.lum[1] * t, c0.b * p.lum[2] * t)); });

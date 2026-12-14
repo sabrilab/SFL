@@ -265,13 +265,15 @@ export function creerImpacts(parent) {
 }
 
 // ─────────────────────────── le filet du but (bola-app#32, lot C) ───────────────────────────
+// (14/12, Sabri : « des vrais filets qui réagissent au ballon ») le filet a plus de mou, s'enfonce plus loin sous la balle
+// et met plus longtemps à revenir : la vague se voit depuis la caméra du match ; le fil est un peu plus épais.
 export const TOILE = {
   pas: 1 / 120,             // s : le pas de la toile (celui de la simulation)
   ecart: 0.15,              // m : l'écart des nœuds (la maille dessinée, plus fine, est dans le shader)
-  maille: 0.12, fil: 0.01,  // m : le losange du filet et l'épaisseur du fil
-  sac: 0.035, sacCote: 0.02, // m : le mou du filet au repos (la poche), au toit et au fond / sur les côtés
-  memoire: 0.035,           // part du chemin vers la forme de repos reprise à chaque pas (le filet revient)
-  amorti: 0.045,            // part de la vitesse perdue à chaque pas
+  maille: 0.12, fil: 0.014,  // m : le losange du filet et l'épaisseur du fil
+  sac: 0.04, sacCote: 0.028, // m : le mou du filet au repos (la poche), au toit et au fond / sur les côtés
+  memoire: 0.022,           // part du chemin vers la forme de repos reprise à chaque pas (le filet revient)
+  amorti: 0.03,             // part de la vitesse perdue à chaque pas
   mou: 1.03,                // un fil ne s'allonge pas au-delà de 1,03 fois sa longueur au repos
   iterations: 3,            // passes sur les fils, à chaque pas
   rayon: BALLON.R + 0.012,  // m : la balle tient les nœuds à cette distance de son centre

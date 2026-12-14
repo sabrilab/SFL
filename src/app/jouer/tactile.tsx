@@ -26,78 +26,97 @@ export type MatchTactile = {
   pause: () => void;
 };
 
+const PHI = 1.618; // le nombre d'or
 // les boutons de la manette (entrees/commande.js, BOUTONS)
 const A = 0, B = 1, X = 2, Y = 3, LB = 4, RB = 5, RT = 7;
 const ATTENTE = 60;    // ms : le temps laissé à un glissé pour se déclarer avant que la touche parte
 const GLISSE = 16;     // px : au-delà, c'est un glissé
 const BREF = 190;      // ms : en dessous, un toucher
+// Les boutons au nombre d'or (en centièmes de la hauteur de l'écran) : le petit bouton P, le moyen P × √φ, le gros P × φ ;
+// les trois boutons sont posés sur un arc autour du gros, à un gros bouton + un demi-petit de son centre.
+const P = 17, M = +(P * Math.sqrt(PHI)).toFixed(1), G = +(P * PHI).toFixed(1);
+const u = (n: number) => `calc(env(safe-area-inset-right) + ${n.toFixed(2)}vh)`;
+const bas = (n: number) => `calc(env(safe-area-inset-bottom) + ${n.toFixed(2)}vh)`;
+const CX = 4 + G / 2, CY = 10 + G / 2, ARC = G + P / 6;
+const surArc = (deg: number, d: number, r = ARC) => ({ right: u(CX - Math.cos((deg * Math.PI) / 180) * r - d / 2), bottom: bas(CY + Math.sin((deg * Math.PI) / 180) * r - d / 2) });
+const PLACE = { gauche: surArc(180, P), biais: surArc(135, P), haut: surArc(90, M, ARC + P / 3) };
 // le socle du stick au repos (son centre)
 const REPOS = { left: "calc(env(safe-area-inset-left) + 22vh)", top: "70%" };
 const DOUBLE = 340;    // ms : deux touchers font la roulette
 
-// ── les icônes (traits blancs, 24 × 24) ──
-const trait = { fill: "none", stroke: "currentColor", strokeWidth: 1.9, strokeLinecap: "round" as const, strokeLinejoin: "round" as const };
+// ── les icônes (14/12, Sabri : « plus belles, utilise le nombre d'or ») ──
+// Une grille de 34 unités, dont toutes les mesures sont des nombres de Fibonacci (3, 5, 8, 13, 21, 34 : chaque mesure
+// est la précédente × φ) : le ballon a un rayon de 3, les têtes de 3 et de 5, les flèches portent sur 13 et 21, la marge
+// est de 5. Le glyphe occupe le bouton ÷ φ ; le trait est plein et rond, les ballons sont pleins : la même main partout.
+const trait = { fill: "none", stroke: "currentColor", strokeWidth: 2.6, strokeLinecap: "round" as const, strokeLinejoin: "round" as const };
+const plein = { fill: "currentColor" };
 function Icone({ nom }: { nom: string }) {
   const corps: Record<string, ReactNode> = {
-    // un ballon et sa course droite vers un pied
+    // le ballon part du pied, tout droit vers un coéquipier
     passe: (
       <>
-        <circle cx="5.5" cy="16.5" r="2.6" {...trait} />
-        <path d="M10 13.5 19.5 6.5M14.5 6h5.2v5.2" {...trait} />
+        <circle cx="8" cy="26" r="3" {...plein} />
+        <path d="M13 21 26 8" {...trait} />
+        <path d="M18 8h8v8" {...trait} />
       </>
     ),
-    // la passe qui traverse la ligne des défenseurs
+    // la passe qui file entre deux défenseurs, dans la course
     profondeur: (
       <>
-        <path d="M3.5 18.5 8 15.2M10.6 13.3l3-2.2M16.2 9.2l4.3-3.2" {...trait} />
-        <path d="M15.3 5.5h5.2v5.2" {...trait} />
-        <path d="M5 6.5l5 5M10 6.5l-5 5" {...trait} strokeWidth={1.5} />
+        <circle cx="5" cy="29" r="3" {...plein} />
+        <path d="M10 24l3-3M16.5 17.500l3-3" {...trait} />
+        <path d="M23 11l3-3M21 8h5v5" {...trait} />
+        <circle cx="10" cy="10" r="3" {...trait} strokeWidth={2.1} />
+        <circle cx="24" cy="24" r="3" {...trait} strokeWidth={2.1} />
       </>
     ),
-    // le but et le ballon qui y entre
+    // le but, et le ballon au fond
     tir: (
       <>
-        <path d="M3 18.5V6.2h18v12.3" {...trait} />
-        <path d="M7.5 6.2v3.3M12 6.2v3.3M16.5 6.2v3.3M3 9.5h18" {...trait} strokeWidth={1.1} opacity={0.6} />
-        <circle cx="12" cy="15.3" r="3" {...trait} />
+        <path d="M5 29V8h24v21" {...trait} />
+        <path d="M13 8v5M21 8v5M5 13h24" {...trait} strokeWidth={1.3} opacity={0.55} />
+        <circle cx="17" cy="23" r="4" {...plein} />
       </>
     ),
     // deux chevrons : il accélère
-    sprint: <path d="M4.5 6l6 6-6 6M12.5 6l6 6-6 6" {...trait} strokeWidth={2.3} />,
-    // deux flèches qui tournent autour d'un joueur
+    sprint: <path d="M8 8l9 9-9 9M18 8l9 9-9 9" {...trait} strokeWidth={3.4} />,
+    // deux flèches qui tournent autour du joueur
     changer: (
       <>
-        <path d="M5 10.2A7.2 7.2 0 0 1 18.3 8M19 13.8A7.2 7.2 0 0 1 5.7 16" {...trait} />
-        <path d="M18.8 4.3v3.9h-3.9M5.2 19.7v-3.9h3.9" {...trait} />
-        <circle cx="12" cy="12" r="1.9" fill="currentColor" />
+        <path d="M6.5 13A11 11 0 0 1 26.5 11M27.5 21A11 11 0 0 1 7.5 23" {...trait} />
+        <path d="M27 5v6.500h-6.500M7 29v-6.500h6.5" {...trait} />
+        <circle cx="17" cy="17" r="3" {...plein} />
       </>
     ),
-    // un coéquipier qui vient aider
+    // un coéquipier vient à côté de toi
     renfort: (
       <>
-        <circle cx="8" cy="7.4" r="2.5" {...trait} />
-        <path d="M3.5 18.5c0-3.4 2-5.6 4.5-5.6s4.5 2.2 4.5 5.6" {...trait} />
-        <circle cx="16.8" cy="9" r="2" {...trait} opacity={0.75} />
-        <path d="M14.6 18.5c.1-2.7 1-4.8 2.6-4.8 1.9 0 3.2 2 3.3 4.8" {...trait} opacity={0.75} />
+        <circle cx="12" cy="10" r="4" {...plein} />
+        <path d="M4 28c0-6 3.5-9.5 8-9.5s8 3.5 8 9.5z" {...plein} />
+        <circle cx="24" cy="12" r="3" {...trait} strokeWidth={2.1} />
+        <path d="M24 19.5c3.5.3 5.7 3.2 6 8.5" {...trait} strokeWidth={2.1} />
       </>
     ),
     // le joueur couché, la jambe tendue vers le ballon
     glisser: (
       <>
-        <circle cx="5.6" cy="8.2" r="2.2" {...trait} />
-        <path d="M7.4 10.4l5 4.3h6.3M12.4 14.7l-3.2 3.6" {...trait} />
-        <circle cx="20.3" cy="17.2" r="1.5" fill="currentColor" />
-        <path d="M3 20.5h4M9.5 20.5h9" {...trait} strokeWidth={1.3} opacity={0.6} />
+        <circle cx="8" cy="10" r="3" {...plein} />
+        <path d="M10.5 14.5 18 22h9M18 22l-5 4.5" {...trait} />
+        <circle cx="29" cy="26.5" r="2.5" {...plein} />
+        <path d="M4 31h5M13 31h13" {...trait} strokeWidth={1.5} opacity={0.55} />
       </>
     ),
-    pause: <path d="M8.5 5.5v13M15.5 5.5v13" {...trait} strokeWidth={2.6} />,
+    pause: <path d="M12 9v16M22 9v16" {...trait} strokeWidth={3.4} />,
   };
   return (
-    <svg viewBox="0 0 24 24" className="h-[46%] w-[46%]" aria-hidden>
+    <svg viewBox="0 0 34 34" style={{ width: `${100 / PHI}%`, height: `${100 / PHI}%` }} aria-hidden>
       {corps[nom]}
     </svg>
   );
 }
+
+// le symbole BOLA (public/jeu/plateau/symbole-blanc.svg), en creux sur la tête du stick
+const SYMBOLE = "M451.133,255.531c0-108.009-87.559-195.567-195.567-195.567S60,147.522,60,255.531s87.558,195.566,195.566,195.566c8.771,0,17.407-.577,25.872-1.696-57.091-9.652-100.572-59.334-100.572-119.17,0-66.753,54.113-120.867,120.866-120.867s120.867,54.114,120.867,120.867c0,12.206-1.81,23.99-5.175,35.098,21.275-31.301,33.707-69.097,33.707-109.797Z";
 
 type Glisse = "haut" | "cote" | null;
 
@@ -181,7 +200,7 @@ function Bouton({
         {anneau && <span ref={anneau} className="pointer-events-none absolute -inset-[3px] rounded-full" />}
         <Icone nom={nom} />
       </div>
-      <span className="mt-[0.9vh] whitespace-nowrap text-[clamp(9px,2.5vh,13px)] font-semibold leading-none tracking-[0.02em] text-white [text-shadow:0_1px_3px_rgba(0,0,0,.8)]">
+      <span className="mt-[0.9vh] whitespace-nowrap text-[clamp(10px,3vh,13px)] font-semibold leading-none tracking-[0.01em] text-white [text-shadow:0_1px_3px_rgba(0,0,0,.8)]">
         {mot}
       </span>
     </div>
@@ -194,6 +213,7 @@ export function CommandesTactiles({ match, phase }: { match: MatchTactile; phase
   const zone = useRef<HTMLDivElement>(null);
   const socle = useRef<HTMLDivElement>(null);
   const tete = useRef<HTMLDivElement>(null);
+  const arc = useRef<SVGSVGElement>(null);
   const carte = useRef<HTMLCanvasElement>(null);
   const anneauTir = useRef<HTMLSpanElement>(null);
   const anneauPasse = useRef<HTMLSpanElement>(null);
@@ -219,7 +239,13 @@ export function CommandesTactiles({ match, phase }: { match: MatchTactile; phase
       socle.current.style.left = tenu ? `${st.current.x0}px` : REPOS.left;
       socle.current.style.top = tenu ? `${st.current.y0}px` : REPOS.top;
     }
+    // (la tête va jusqu'au bord du socle : sa course est le rayon du socle moins le sien)
     if (tete.current) tete.current.style.transform = `translate(${x * st.current.R}px, ${y * st.current.R}px)`;
+    if (arc.current) {
+      const l = Math.hypot(x, y);
+      arc.current.style.opacity = tenu && l > 0.25 ? "1" : "0";
+      if (l > 0.25) arc.current.style.transform = `rotate(${(Math.atan2(y, x) * 180) / Math.PI}deg)`;
+    }
   };
   const stickBas = (e: EvenementPointeur<HTMLDivElement>) => {
     e.stopPropagation();
@@ -227,7 +253,7 @@ export function CommandesTactiles({ match, phase }: { match: MatchTactile; phase
     if (S.id !== -1) return;
     zone.current?.setPointerCapture(e.pointerId);
     const b = zone.current!.getBoundingClientRect();
-    S.R = Math.max(40, Math.min(66, window.innerHeight * 0.13));
+    S.R = (socle.current?.offsetWidth ?? 120) * 0.5 * (1 - 1 / PHI) * 1.9;
     S.id = e.pointerId;
     // (le socle reste dans l'écran : le pouce posé au bord garde toute sa course)
     S.x0 = Math.max(b.left + S.R + 6, e.clientX); S.y0 = Math.min(b.bottom - S.R - 6, Math.max(b.top + S.R + 6, e.clientY));
@@ -266,6 +292,7 @@ export function CommandesTactiles({ match, phase }: { match: MatchTactile; phase
       const c = carte.current;
       if (!c) return;
       const dpr = Math.min(3, window.devicePixelRatio || 1), W = c.clientWidth, H = c.clientHeight;
+      if (W < 40 || H < 20) return;
       if (c.width !== Math.round(W * dpr)) { c.width = Math.round(W * dpr); c.height = Math.round(H * dpr); }
       const g = c.getContext("2d");
       if (!g) return;
@@ -297,8 +324,6 @@ export function CommandesTactiles({ match, phase }: { match: MatchTactile; phase
   }, [match]);
 
   // ── les boutons ──
-  const u = (n: number) => `calc(env(safe-area-inset-right) + ${n}vh)`;
-  const bas = (n: number) => `calc(env(safe-area-inset-bottom) + ${n}vh)`;
   // une touche chargée : la jauge autour du bouton tant qu'il est tenu
   const charger = (q: "tir" | "passe" | "prof", ks: number[]) => {
     charge.current = q;
@@ -313,12 +338,33 @@ export function CommandesTactiles({ match, phase }: { match: MatchTactile; phase
     <div className="absolute inset-0 touch-none" onPointerDown={(e) => e.stopPropagation()}>
       {/* le stick */}
       <div ref={zone} className="pointer-events-auto absolute inset-y-0 left-0 w-[46%] touch-none" onPointerDown={stickBas} onPointerMove={stickBouge} onPointerUp={stickHaut} onPointerCancel={stickHaut} onLostPointerCapture={stickHaut}>
+        {/* (14/12, Sabri : « l'analogue, sur l'exemple il était mieux fait ») un socle sombre sans bord, une tête blanche
+            bombée (le socle ÷ φ) qui porte le symbole BOLA en creux, et un arc qui montre où tu pousses */}
         <div
           ref={socle}
-          className="pointer-events-none absolute h-[26vh] max-h-[132px] min-h-[80px] w-[26vh] min-w-[80px] max-w-[132px] -translate-x-1/2 -translate-y-1/2 rounded-full border border-white/40 bg-black/30 opacity-55"
-          style={REPOS}
+          className="pointer-events-none absolute h-[31vh] max-h-[150px] min-h-[92px] w-[31vh] min-w-[92px] max-w-[150px] -translate-x-1/2 -translate-y-1/2 rounded-full opacity-55 transition-opacity duration-150"
+          style={{ ...REPOS, background: "radial-gradient(circle, rgba(0,0,0,.42) 0%, rgba(0,0,0,.34) 62%, rgba(0,0,0,.22) 100%)" }}
         >
-          <div ref={tete} className="absolute left-1/2 top-1/2 -ml-[24%] -mt-[24%] h-[48%] w-[48%] rounded-full bg-white shadow-[0_2px_10px_rgba(0,0,0,.45)]" />
+          <svg ref={arc} viewBox="0 0 100 100" className="absolute -inset-[30%] opacity-0 transition-opacity duration-100" aria-hidden>
+            <path d="M 82.5 17.5 A 46 46 0 0 1 82.5 82.5" fill="none" stroke="#fff" strokeWidth="1.7" strokeLinecap="round" />
+            <path d="M100 50l-4.6-3.4v6.8z" fill="#fff" />
+          </svg>
+          <div
+            ref={tete}
+            className="absolute left-1/2 top-1/2 flex items-center justify-center rounded-full"
+            style={{
+              width: `${100 / PHI}%`, height: `${100 / PHI}%`, marginLeft: `${-50 / PHI}%`, marginTop: `${-50 / PHI}%`,
+              background: "radial-gradient(circle at 38% 30%, #ffffff 0%, #f1f1ee 46%, #d6d6d2 100%)",
+              boxShadow: "0 5px 14px rgba(0,0,0,.45), inset 0 -3px 5px rgba(0,0,0,.14), inset 0 2px 3px rgba(255,255,255,.9)",
+            }}
+          >
+            {/* (le creux : le symbole trois fois, un reflet clair dessous, une ombre dessus, sans filtre) */}
+            <svg viewBox="0 0 512 512" style={{ width: `${100 / PHI}%`, height: `${100 / PHI}%` }} aria-hidden>
+              <path d={SYMBOLE} fill="#ffffff" fillRule="evenodd" transform="translate(0 9)" />
+              <path d={SYMBOLE} fill="#b9b9b5" fillRule="evenodd" transform="translate(0 -7)" />
+              <path d={SYMBOLE} fill="#d5d5d1" fillRule="evenodd" />
+            </svg>
+          </div>
         </div>
       </div>
 
@@ -327,7 +373,7 @@ export function CommandesTactiles({ match, phase }: { match: MatchTactile; phase
 
       {/* la pause */}
       <div
-        className="pointer-events-auto absolute flex h-[11vh] max-h-[46px] min-h-[34px] w-[11vh] min-w-[34px] max-w-[46px] items-center justify-center rounded-full border border-white/40 bg-black/40 text-white"
+        className="pointer-events-auto absolute flex h-[10.5vh] max-h-[46px] min-h-[34px] w-[10.5vh] min-w-[34px] max-w-[46px] items-center justify-center rounded-full border border-white/40 bg-black/45 text-white"
         style={{ top: "calc(env(safe-area-inset-top) + 2.5vh)", right: u(3) }}
         onPointerDown={(e) => {
           e.stopPropagation();
@@ -342,8 +388,8 @@ export function CommandesTactiles({ match, phase }: { match: MatchTactile; phase
       <Bouton
         nom="sprint"
         mot={attaque ? "Sprint · dribble" : "Sprint · tacle"}
-        taille="26vh"
-        style={{ right: u(5), bottom: bas(9) }}
+        taille={`${G}vh`}
+        style={{ right: u(4), bottom: bas(10) }}
         onBas={() => {
           tenir(T, RT, true);
           if (!enAttaque.current) tenir(T, A, true);
@@ -363,29 +409,29 @@ export function CommandesTactiles({ match, phase }: { match: MatchTactile; phase
       {attaque ? (
         <>
           <Bouton
-            key="passe" nom="passe" mot="Passe" taille="19vh" attendre anneau={anneauPasse}
-            style={{ right: u(37), bottom: bas(7) }}
+            key="passe" nom="passe" mot="Passe" taille={`${P}vh`} attendre anneau={anneauPasse}
+            style={PLACE.gauche}
             onBas={(g) => charger("passe", g === "haut" ? [X] : [A])}
             onHaut={() => lacher([A, X])}
           />
           <Bouton
-            key="prof" nom="profondeur" mot="Profondeur" taille="19vh" attendre anneau={anneauProf}
-            style={{ right: u(29), bottom: bas(33) }}
+            key="prof" nom="profondeur" mot="Profondeur" taille={`${P}vh`} attendre anneau={anneauProf}
+            style={PLACE.biais}
             onBas={(g) => charger("prof", g === "haut" ? [LB, Y] : [Y])}
             onHaut={() => lacher([Y, LB])}
           />
           <Bouton
-            key="tir" nom="tir" mot="Tir" taille="21vh" attendre anneau={anneauTir}
-            style={{ right: u(6), bottom: bas(45) }}
+            key="tir" nom="tir" mot="Tir" taille={`${M}vh`} attendre anneau={anneauTir}
+            style={PLACE.haut}
             onBas={(g) => charger("tir", g === "haut" ? [LB, B] : g === "cote" ? [RB, B] : [B])}
             onHaut={() => lacher([B, LB, RB])}
           />
         </>
       ) : (
         <>
-          <Bouton key="changer" nom="changer" mot="Changer" taille="19vh" style={{ right: u(37), bottom: bas(7) }} onBas={() => frapperBoutons(T, [LB])} onHaut={() => {}} />
-          <Bouton key="renfort" nom="renfort" mot="Renfort" taille="19vh" style={{ right: u(29), bottom: bas(33) }} onBas={() => tenir(T, RB, true)} onHaut={() => tenir(T, RB, false)} />
-          <Bouton key="glisser" nom="glisser" mot="Glisser" taille="21vh" style={{ right: u(6), bottom: bas(45) }} onBas={() => frapperBoutons(T, [X])} onHaut={() => {}} />
+          <Bouton key="changer" nom="changer" mot="Changer" taille={`${P}vh`} style={PLACE.gauche} onBas={() => frapperBoutons(T, [LB])} onHaut={() => {}} />
+          <Bouton key="renfort" nom="renfort" mot="Renfort" taille={`${P}vh`} style={PLACE.biais} onBas={() => tenir(T, RB, true)} onHaut={() => tenir(T, RB, false)} />
+          <Bouton key="glisser" nom="glisser" mot="Glisser" taille={`${M}vh`} style={PLACE.haut} onBas={() => frapperBoutons(T, [X])} onHaut={() => {}} />
         </>
       )}
     </div>
