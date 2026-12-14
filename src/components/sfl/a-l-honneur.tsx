@@ -36,6 +36,7 @@
 // de « Ils montent », sur un téléphone) rapetisse toutes ses cartes d'autant
 // plutôt que d'en couper une au bord (Sabri, 23/10).
 
+import { PresentePar } from "@/components/sfl/presente-par";
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from "react";
 import { AuVestiaireRond } from "@/components/sfl/au-vestiaire";
 import { Badge3D, Objet3D, OBJET_PALIER } from "@/components/sfl/badge-3d";
@@ -505,6 +506,7 @@ function HommeDuDimanche({ j, m, p, moi }: { j: number; m: Mvp; p: Player; moi: 
           {m.nom}
         </span>
       </Scene>
+      <PresentePar className="mt-2 justify-center" />
     </section>
   );
 }
@@ -540,6 +542,7 @@ function HommesDuDimanche({ j, mvp, moi }: { j: number; mvp: (Mvp & { p: Player 
           ))}
         </div>
       </Scene>
+      <PresentePar className="mt-2 justify-center" />
     </section>
   );
 }

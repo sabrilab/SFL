@@ -23,6 +23,7 @@
 // pour le MVP, rouge pour l'Impact, bleue pour la Défensive, une fois le
 // titre attribué (puces-titres.tsx, hooks/use-titres-du-jour.ts).
 
+import { PresentePar } from "@/components/sfl/presente-par";
 import { useState } from "react";
 import { CarteDe, MiniCarte } from "@/components/sfl/mini-carte";
 import { useSeason } from "@/components/sfl/season-provider";
@@ -216,6 +217,7 @@ export function CarteJournee({
           <p className="mt-1 text-[19px] leading-none font-extrabold tracking-tight">
             {journee.date}
           </p>
+          <PresentePar className="mt-2" feminin />
         </div>
         <div className="shrink-0 text-right">
           <div className="text-[13px] font-bold tabular-nums text-foreground/70">
