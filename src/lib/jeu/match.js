@@ -85,6 +85,7 @@ import { creerCameraTele, majCameraTele, poserFoyer, duelPresDuBut } from './ren
 import { creerTampon, enregistrer, lireTampon, creerRalenti, armerRalenti, suivreRalenti, lancerRalenti, simGelee, passerRalenti, avancerRalenti, cameraPlan, viderTampon } from './rendu/ralenti.js';
 import { creerOmbres, creerMarques, creerFilet, creerImpacts } from './rendu/effets.js';
 import { creerSon, planSons, niveauFoule } from './rendu/son.js';
+import { hasard, normaliserApparence, tirerApparence } from './tete-pate.js';
 import { POLICE_SCORE, POLICES } from './police.js';
 import { PLANS, STYLES } from './sim/tactique.js';
 
@@ -119,8 +120,9 @@ function creerBallon() {
  *   surSalon : une manette demande l'écran Manettes (A / ✕ ou Menu avant le match) ; surDemarrer : Menu / Options
  *   dans l'écran Manettes ; surPanneau : Vue / Share en match (bola-app#32, lot C : masquer ou montrer le panneau des touches).
  */
+const specsApparences = (donnees, sans, r) => Array.from({ length: 10 }, (_, k) => (sans ? null : donnees?.[k] ? normaliserApparence(donnees[k]) : tirerApparence(r)));
 // eslint-disable-next-line @typescript-eslint/no-unused-vars
-export async function creerMatch(conteneur, { photo = null, surEtat = () => {}, reduit = false, duree = 150, surProgres = () => {}, surSalon = () => {}, surDemarrer = () => {}, surTouches = () => {}, surPanneau = () => {} } = {}) {
+export async function creerMatch(conteneur, { apparences = null, photo = null, surEtat = () => {}, reduit = false, duree = 150, surProgres = () => {}, surSalon = () => {}, surDemarrer = () => {}, surTouches = () => {}, surPanneau = () => {} } = {}) {
   // (14/12, Sabri : « un très beau réalisme quand la machine le permet, sans rogner sur l'optimisation ») trois réglages :
   // le téléphone (jeuTel), l'ordinateur (jeuPlein), et l'ordinateur puissant (jeuUltra : souris, 8 cœurs au moins, grand
   // écran), en définition pleine (× 2 au plus). La définition adaptative reste là si les images ralentissent.
@@ -212,6 +214,12 @@ export async function creerMatch(conteneur, { photo = null, surEtat = () => {}, 
 
   // ── les joueurs (l'état de jeu est dans la simulation ; ici, leur corps à l'écran) ──
   const ROLES = ['G', 'D', 'L', 'R', 'A'];
+  // (14/12, Sabri : « des joueurs différents […] générés aléatoirement », puis une API choisira selon la photo du joueur)
+  // l'apparence de chaque joueur (tete-pate.js) : celles données à creerMatch (dix, dans l'ordre Noirs G D L R A puis
+  // Blancs), sinon tirées au hasard à chaque match ; ?tetes=0 garde le footballeur d'origine
+  const sansTetes = new URLSearchParams(location.search).get('tetes') === '0';
+  const tirage = hasard((Math.random() * 2 ** 32) >>> 0);
+  const apparencesMatch = specsApparences(apparences, sansTetes, tirage);
   const specs = [];
   for (const e of [0, 1]) for (const role of ROLES) specs.push({ e, role });
   let charges = 0;
@@ -220,6 +228,7 @@ export async function creerMatch(conteneur, { photo = null, surEtat = () => {}, 
     // (les têtes 3D des joueurs viendront après, avec leur accord)
     const perso = await creerPersonnage({
       modele: 'footballeur', tenue: e === 0 ? 'noirs' : 'blancs', tete: null, peau: null,
+      apparence: apparencesMatch[e * ROLES.length + ROLES.indexOf(role)], teteFine: qualite !== 'jeuTel',
       // (bola-app#26 : player2, keeper2, celeb2, les clips de tools/jeu-anims.mjs)
       // (bola-app#32, lot A2 : le gardien prend aussi les cycles de course du joueur, pour marcher et courir quand il sort
       // ou revient sur sa ligne ; le paquet est déjà chargé pour les joueurs de champ ; player3 : le saut par-dessus un tacle)

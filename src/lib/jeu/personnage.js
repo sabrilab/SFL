@@ -7,6 +7,7 @@
 // (la couleur mesurée sur sa photo). La vraie tête du corps est repliée (os de la tête à l'échelle 0) : la grosse
 // tête suit le cou et reprend chaque image la rotation de l'os de la tête.
 import * as THREE from 'three';
+import { creerTetePate, corpsDe } from './tete-pate.js';
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { loadPak } from './pak.js';
@@ -14,6 +15,7 @@ import { makeRig, clipsFor, boneKey } from './library.js';
 import { matiere } from './rendu/materiaux.js';
 
 const HAUTEUR = 1.8; // taille d'un joueur (m)
+const RAYON_TETE_PATE = 0.132; // m : le rayon du crâne de la tête « pâte à modeler » (un peu plus grosse que nature)
 
 // Corps lisses « Universal Base Characters » de Quaternius (licence CC0, repris de sabrilab/mixamo-library, viewer/char-m
 // et char-f) : homme et femme, sans texture. Leur squelette (pelvis, thigh_l…) est renommé à la Mixamo au chargement,
@@ -201,16 +203,21 @@ const TEINTE = {
   obsidienne: { maillot: 0x1e1e21, short: 0x1e1e21, chaussettes: 0x1e1e21 },
 };
 const materiauxEquipe = new Map();
-function habiller(o, tenue) {
+// (14/12, têtes « pâte à modeler ») la peau du corps prend la teinte de la tête : la texture du footballeur (peau claire,
+// PEAU_BASE mesurée sur ses bras) est multipliée par teinte / PEAU_BASE ; une matière par teinte, partagée
+const PEAU_BASE = new THREE.Color('#a08275');
+function habiller(o, tenue, peau = null) {
   o.castShadow = true; o.receiveShadow = false; o.frustumCulled = false;
   const nom = o.name.toLowerCase();
   const piece = /shirt/.test(nom) ? 'maillot' : /short/.test(nom) ? 'short' : /sock/.test(nom) ? 'chaussettes' : null;
   const genre = piece ? 'tissu' : /hair|eyelash/.test(nom) ? 'cheveux' : /shoe/.test(nom) ? 'crampons' : 'peau';
   // (les crampons partagent l'atlas du corps : une matière à eux quand même, d'où le genre dans la clé)
-  const cle = `${tenue}:${o.material.name}:${piece ?? 'peau'}:${genre}`;
+  const teinte = peau && genre === 'peau' ? peau.getHexString() : '';
+  const cle = `${tenue}:${o.material.name}:${piece ?? 'peau'}:${genre}:${teinte}`;
   if (!materiauxEquipe.has(cle)) {
     const m = o.material.clone();
     if (piece) m.color.set((TEINTE[tenue] ?? TEINTE.noirs)[piece]);
+    if (teinte) m.color.setRGB(Math.min(2.2, peau.r / PEAU_BASE.r), Math.min(2.2, peau.g / PEAU_BASE.g), Math.min(2.2, peau.b / PEAU_BASE.b));
     m.metalness = 0; m.roughness = piece ? 0.9 : 0.7;
     if (m.transparent) { m.alphaTest = 0.4; m.transparent = false; m.depthWrite = true; } // cheveux : pas de tri par image
     // (bola-app#26, lot 4) la matière de chaque pièce : tissu, peau, cheveux, crampons (rendu/materiaux.js)
@@ -220,7 +227,11 @@ function habiller(o, tenue) {
   o.material = materiauxEquipe.get(cle);
 }
 
-export async function creerPersonnage({ modele = 'homme', tenue = 'noirs', tete = null, peau = null, packs = ['player'], echelleTete = 1.55 }) {
+/**
+ * apparence (tete-pate.js, footballeur seulement) : la tête du modèle est repliée et remplacée par une tête « pâte à
+ * modeler », la peau du corps prend sa teinte, le corps sa taille et sa carrure ; teteFine : false sur téléphone.
+ */
+export async function creerPersonnage({ modele = 'homme', tenue = 'noirs', tete = null, peau = null, packs = ['player'], echelleTete = 1.55, apparence = null, teteFine = true }) {
   const gltf = await chargerCorps(modele);
   const corps = cloneSkinned(gltf.scene);
   const t = TENUES[tenue] ?? TENUES.noirs;
@@ -230,9 +241,10 @@ export async function creerPersonnage({ modele = 'homme', tenue = 'noirs', tete 
     peau: t.peau ?? (peau ? `#${peau.getHexString()}` : 0xb98a6a),
   };
   const footballeur = modele === 'footballeur';
+  const morph = footballeur && apparence ? corpsDe(apparence) : null;
   corps.traverse((o) => {
     if (!o.isSkinnedMesh) return;
-    if (footballeur) { habiller(o, tenue); return; }
+    if (footballeur) { habiller(o, tenue, morph?.peau ?? null); return; }
     o.castShadow = true;
     o.receiveShadow = false;
     o.frustumCulled = false;
@@ -254,7 +266,7 @@ export async function creerPersonnage({ modele = 'homme', tenue = 'noirs', tete 
     top = Math.max(top, w.y);
     if (/toe|foot/i.test(o.name)) bottom = Math.min(bottom, w.y);
   });
-  const scale = HAUTEUR / (top - bottom);
+  const scale = (HAUTEUR * (morph?.taille ?? 1)) / (top - bottom);
   corps.scale.setScalar(scale);
   corps.position.y = -bottom * scale;
 
@@ -281,6 +293,30 @@ export async function creerPersonnage({ modele = 'homme', tenue = 'noirs', tete 
     pivot.add(tete);
     osTete.scale.setScalar(0.0001);
   }
+
+  // (14/12) la tête « pâte à modeler » du footballeur : posée à la base du crâne, la vraie tête (et ses cheveux) repliée
+  if (osTete && cou && footballeur && apparence) {
+    tete = creerTetePate(apparence, { fin: teteFine });
+    pivot = new THREE.Group();
+    pivot.position.copy(osTete.position);
+    cou.add(pivot);
+    racine.updateMatrixWorld(true);
+    const sw = cou.getWorldScale(new THREE.Vector3()).x || 1;
+    tete.scale.setScalar(RAYON_TETE_PATE / sw);
+    // l'os de la tête n'a pas les axes du monde : au repos (le corps debout, face à +z), la tête est remise droite
+    pivot.quaternion.copy(osTete.quaternion);
+    pivot.add(tete);
+    racine.updateMatrixWorld(true);
+    tete.quaternion.copy(pivot.getWorldQuaternion(new THREE.Quaternion()).invert());
+    osTete.scale.setScalar(0.0001);
+  }
+  // la carrure : le buste plus large et plus épais (les bras suivent), les cuisses plus épaisses ; reposée à chaque image
+  const carrure = morph && (morph.largeur !== 1 || morph.epaisseur !== 1) ? () => {
+    os.spine?.scale.set(morph.largeur, 1, morph.epaisseur);
+    os.leftupleg?.scale.set(morph.epaisseur, 1, morph.epaisseur); os.rightupleg?.scale.set(morph.epaisseur, 1, morph.epaisseur);
+    if (pivot) pivot.scale.set(1 / morph.largeur, 1, 1 / morph.epaisseur);
+  } : null;
+  carrure?.();
 
   const mixer = new THREE.AnimationMixer(corps);
   const actions = {};
@@ -361,6 +397,7 @@ export async function creerPersonnage({ modele = 'homme', tenue = 'noirs', tete 
     pencher(roulis, tangage) { corps.rotation.z = roulis; corps.rotation.x = tangage; },
     update(dt) {
       mixer.update(dt);
+      carrure?.();
       if (osTete && pivot) {
         pivot.quaternion.copy(osTete.quaternion);
         osTete.scale.setScalar(0.0001);

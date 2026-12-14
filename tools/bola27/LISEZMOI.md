@@ -158,3 +158,12 @@ touches, et en bas quelques mots ».
 - Essai à la souris sur ordinateur : `?tactile`. Banc : `_test.lireTactile(t)` puis `_test.avancer(n)`.
 - Branche `claude/project-thread-15n25z` : elle réunit aussi la production (élan, habillage, `project-thread-uupsug`) et la
   passe « intelligence et vitesse » (#32, `fervent-cerf-tk42pq-jeu-intelligence`), qui n'avait jamais été mise en ligne.
+
+## Passe du 14/12/2026 au soir (retours vocaux de Sabri)
+
+- **Commandes tactiles** : boutons et stick plus petits (`P = 13` dans `src/app/jouer/tactile.tsx`), boutons de droite dans le style du stick.
+- **Filets** noirs à grosse maille (`TOILE` dans `rendu/effets.js`) ; **gradins vides** (`foule: 0` dans les réglages du jeu de `plateau.js`, à remettre à 1 / 0,95 / 0,3).
+- **Ce qui gênait la main** : un joueur automatique joue des matchs entiers par les commandes tactiles (`tools/bola27/essais/joueur-au-doigt.mjs`, à lancer avec `node tools/bola27/servir.mjs` en route). Corrigé : passe vers le coéquipier visé (`partenaireVise`), balle libre prise en courant dessus, main rendue quand le joueur tenu tombe, appui gardé pendant un coup franc.
+- **Image** : étalonnage du jeu réglé dans `match.js` (uniformes `uContraste`, `uPied`, `uSat`, `uCourbe` du passage `ETALON`) ; réglage `jeuUltra` pour les ordinateurs puissants ; `?qualite=tel|plein|ultra` pour comparer.
+- **Joueurs « pâte à modeler »** : `src/lib/jeu/tete-pate.js`. Chaque joueur a une *apparence* (peau, coiffure, barbe, forme du visage, taille, carrure) ; la tête du footballeur est repliée et remplacée, la peau du corps teintée, le corps mis à sa taille et à sa carrure (`personnage.js`). Tirées au hasard à chaque match ; `?tetes=0` garde le footballeur d'origine.
+  - **Pour la suite (une API qui lit la photo d'un joueur)** : faire renvoyer au modèle de vision un JSON conforme à `SCHEMA_APPARENCE`, le passer par `normaliserApparence`, puis donner les dix apparences à `creerMatch(conteneur, { apparences })` (ordre : Noirs G D L R A, puis Blancs). Rien d'autre à changer. La clé d'API se configure côté Vercel par Sabri ; rien n'est branché pour l'instant.
