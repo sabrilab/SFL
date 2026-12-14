@@ -91,7 +91,7 @@ import { creerOmbres, creerMarques, creerFilet, creerImpacts } from './rendu/eff
 import { creerSon, planSons, niveauFoule } from './rendu/son.js';
 import { hasard, normaliserApparence, tirerApparence } from './tete-pate.js';
 import { POLICE_SCORE, POLICES } from './police.js';
-import { creerAR } from './rendu/ar.js';
+import { creerAR, estNatif } from './rendu/ar.js';
 import { PLANS, STYLES } from './sim/tactique.js';
 
 const R = BALLON.R;
@@ -144,7 +144,8 @@ export async function creerMatch(conteneur, { apparences = null, photo = null, s
     return [w, h, Math.max(1, Math.round(w * pr * echelle)), Math.max(1, Math.round(h * pr * echelle))];
   };
   let [cw, ch, W, H] = dims();
-  const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' });
+  // (14/12) dans l'app iPhone (ARKit), la caméra est derrière la page : un rendu qui sait être transparent
+  const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance', alpha: estNatif() });
   renderer.setPixelRatio(1);
   renderer.setSize(W, H, false);
   Object.assign(renderer.domElement.style, { display: 'block', position: 'absolute', inset: '0', width: '100%', height: '100%', touchAction: 'none' });

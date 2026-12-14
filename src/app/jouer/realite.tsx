@@ -4,12 +4,13 @@
 // mêmes touches »). Le moteur est dans src/lib/jeu/rendu/ar.js ; ici, les boutons :
 //   - « Sur la table », sous « Jouer » avant et après le match, si le navigateur sait ouvrir la caméra ;
 //   - pendant la réalité augmentée, en haut à gauche : fermer, replacer, plus petit, plus grand ;
-//   - avec WebXR (Android), tant que la maquette n'est pas posée : une mire au centre, puis « Poser ».
+//   - avec WebXR (Android) ou dans l'app iPhone (ARKit), tant que la maquette n'est pas posée : une mire au centre, puis
+//     « Poser ». Dans l'app iPhone, la réalité augmentée s'ouvre d'elle-même dès que le jeu est chargé.
 // Les commandes du match (stick, boutons, manettes, clavier) ne changent pas. Noir et blanc, comme le reste du jeu.
 
 import { useEffect, useState, type RefObject } from "react";
 
-export type ModeAR = "webxr" | "camera";
+export type ModeAR = "natif" | "webxr" | "camera";
 export type EtatAR = { actif: boolean; mode: ModeAR | null; place: "cherche" | "vise" | "pose"; erreur: string | null };
 export type MatchAR = {
   ar: {
@@ -34,6 +35,10 @@ export function useRealite(match: MatchAR | null) {
     let fini = false;
     match.ar.possible().then((m) => !fini && setMode(m));
     const stop = match.ar.abonner((e) => setEtat(e));
+    // dans l'app iPhone, on est là pour ça : la caméra s'ouvre tout de suite
+    match.ar.possible().then((m) => {
+      if (!fini && m === "natif") void match.ar.entrer(null, "natif");
+    });
     return () => {
       fini = true;
       stop();
@@ -93,7 +98,7 @@ function Rond({ onClick, children, titre }: { onClick: () => void; children: Rea
 /** les boutons de la réalité augmentée, par-dessus le jeu */
 export function BarreRealite({ match, etat }: { match: MatchAR; etat: EtatAR }) {
   if (!etat.actif) return null;
-  const xr = etat.mode === "webxr";
+  const xr = etat.mode === "webxr" || etat.mode === "natif";
   return (
     <>
       <div

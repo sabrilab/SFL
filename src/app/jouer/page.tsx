@@ -403,7 +403,7 @@ export default function JouerPage() {
       {jeuAR && <BarreRealite match={jeuAR} etat={realite.etat} />}
 
       {/* avant, et après (avec WebXR, une fois la maquette posée) */}
-      {!salon && (phase === "attente" || phase === "fin") && !(realite.etat.mode === "webxr" && realite.etat.place !== "pose") && (
+      {!salon && (phase === "attente" || phase === "fin") && !((realite.etat.mode === "webxr" || realite.etat.mode === "natif") && realite.etat.place !== "pose") && (
         <div
           className="absolute inset-x-0 bottom-0 flex flex-col items-center gap-4 px-6"
           style={{ paddingBottom: "calc(env(safe-area-inset-bottom) + 28px)" }}
