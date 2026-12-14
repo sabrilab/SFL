@@ -32,6 +32,7 @@
 // utiles de l'appareil qui joue, selon la phase ; Vue / Share, H au clavier ou un toucher sur le panneau le masquent
 // (affiché par défaut, le choix gardé dans le navigateur) ; masqué, l'écran est propre (le mode d'un stream). En
 // paysage, le score et le temps sont plus grands (lisibles pour un spectateur en 16:9).
+// (14/12) « Sur la table » (./realite.tsx) : la réalité augmentée, le match en maquette sur la table, mêmes commandes.
 
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
@@ -45,6 +46,7 @@ import { EcranManettes, ManettesVues, type MagasinManettes } from "./manettes";
 import { SchemaTouches, type Appareil } from "./touches";
 import { PanneauTouches, TOUCHE_PANNEAU, type InfoPanneau } from "./panneau-touches";
 import { CommandesTactiles, type MatchTactile } from "./tactile";
+import { BarreRealite, BoutonRealite, useRealite, type MatchAR } from "./realite";
 // la police du score et de « BUT » : un mot à changer dans lib/jeu/police.js pour passer à Inter 800 (décision 1 de #25)
 import { CLASSE_SCORE } from "@/lib/jeu/police.js";
 
@@ -75,7 +77,8 @@ type Match = {
   demo: () => void;
   reprendreMain: () => void;
   manettes: MagasinManettes & { reconnues: () => number };
-} & MatchTactile;
+} & MatchTactile &
+  MatchAR;
 
 const chrono = (s: number) => {
   const t = Math.max(0, Math.ceil(s));
@@ -118,6 +121,10 @@ export default function JouerPage() {
   const lancer = useRef<() => void>(() => {});
   const [magasin, setMagasin] = useState<MagasinManettes | null>(null);
   const [jeuTactile, setJeuTactile] = useState<MatchTactile | null>(null);
+  // (14/12) la réalité augmentée : le match en maquette sur la table (./realite.tsx, lib/jeu/rendu/ar.js)
+  const [jeuAR, setJeuAR] = useState<MatchAR | null>(null);
+  const realite = useRealite(jeuAR);
+  const racine = useRef<HTMLDivElement>(null);
   // (lot C) le panneau des touches : affiché par défaut, masqué d'une touche (Vue / Share, H) ou d'un toucher
   const [panneauCache, setPanneauCache] = useState(lirePanneauCache);
   const basculerPanneau = () => setPanneauCache((c) => !c);
@@ -199,6 +206,7 @@ export default function JouerPage() {
         match.current = m;
         setMagasin(m.manettes);
         setJeuTactile(m);
+        setJeuAR(m);
         // banc de captures (?banc) : le match piloté depuis la console
         if (new URLSearchParams(window.location.search).has("banc")) (window as unknown as { __bolaJeu: Match }).__bolaJeu = m;
         setPret(true);
@@ -219,7 +227,8 @@ export default function JouerPage() {
 
   const page = (
     <div
-      className="fixed inset-0 z-[60] select-none overflow-hidden bg-[#05070a] text-white"
+      ref={racine}
+      className={cn("fixed inset-0 z-[60] select-none overflow-hidden text-white", realite.etat.actif ? "bg-transparent" : "bg-[#05070a]")}
       onPointerDown={() => setTouche(true)}
       style={{ WebkitUserSelect: "none", WebkitTouchCallout: "none" }}
     >
@@ -230,7 +239,7 @@ export default function JouerPage() {
         className="pointer-events-none absolute inset-x-0 top-0 flex items-start justify-between px-4"
         style={{ paddingTop: "calc(env(safe-area-inset-top) + 10px)" }}
       >
-        <div className={cn("pointer-events-auto transition-opacity", enJeu && "opacity-0")}>
+        <div className={cn("pointer-events-auto transition-opacity", (enJeu || realite.etat.actif) && "pointer-events-none opacity-0")}>
           <BoutonRetour parent="/" titre="Map" />
         </div>
         {etat && enJeu && !etat.ralenti && (
@@ -390,8 +399,11 @@ export default function JouerPage() {
       )}
       {salon && touches && (phase === "attente" || phase === "fin") && <SchemaTouches depart={touches} onFermer={() => setTouches(null)} />}
 
-      {/* avant, et après */}
-      {!salon && (phase === "attente" || phase === "fin") && (
+      {/* (14/12) la réalité augmentée : fermer, replacer, la taille ; avec WebXR, la mire et « Poser » */}
+      {jeuAR && <BarreRealite match={jeuAR} etat={realite.etat} />}
+
+      {/* avant, et après (avec WebXR, une fois la maquette posée) */}
+      {!salon && (phase === "attente" || phase === "fin") && !(realite.etat.mode === "webxr" && realite.etat.place !== "pose") && (
         <div
           className="absolute inset-x-0 bottom-0 flex flex-col items-center gap-4 px-6"
           style={{ paddingBottom: "calc(env(safe-area-inset-bottom) + 28px)" }}
@@ -473,6 +485,9 @@ export default function JouerPage() {
               IA contre IA
             </button>
           )}
+          {/* (14/12) le match en maquette sur la table, vu par la caméra */}
+          {pret && !erreur && jeuAR && realite.mode && !realite.etat.actif && <BoutonRealite match={jeuAR} mode={realite.mode} racine={racine} />}
+          {realite.etat.erreur && !realite.etat.actif && <p className="text-center text-[13px] text-white/70">{realite.etat.erreur}</p>}
           {isAdmin(me) && phase === "attente" && (
             <Link href="/jouer/studio" className="text-[13px] font-semibold uppercase tracking-[0.18em] text-white/50">
               Studio
