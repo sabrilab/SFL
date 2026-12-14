@@ -153,8 +153,14 @@ export default function JouerPage() {
   useEffect(() => {
     const force = new URLSearchParams(window.location.search).has("tactile");
     const voir = () => {
-      setPaysageTactile(force || (estTactile() && window.innerWidth > window.innerHeight));
-      setDebout(!force && estTactile() && window.innerWidth <= window.innerHeight);
+      // (15/12, l'app posée sur l'écran d'accueil d'un iPhone : la fenêtre garde parfois ses dimensions de portrait après
+      // la rotation) le sens de l'écran d'abord, les dimensions de la fenêtre seulement à défaut
+      const sens = window.screen?.orientation?.type ?? null;
+      const angle = typeof window.orientation === "number" ? window.orientation : null;
+      const enLargeur = sens ? sens.startsWith("landscape") : angle != null ? Math.abs(angle) === 90 : window.innerWidth > window.innerHeight;
+      const large = enLargeur || window.innerWidth > window.innerHeight;
+      setPaysageTactile(force || (estTactile() && large));
+      setDebout(!force && estTactile() && !large);
     };
     voir();
     // (une app posée sur l'écran d'accueil ne prévient pas toujours du changement de taille : on regarde encore un peu
