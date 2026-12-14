@@ -39,6 +39,7 @@
 // dit sa journée (JourneeRubrique), chaque carte y lit ses titres. Les
 // rubriques de ce qui vient (enjeux, rival, besoin) n'en portent pas.
 
+import { PresentePar } from "@/components/sfl/presente-par";
 import { createContext, useContext, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { MessageCircle } from "lucide-react";
 import { useRouter } from "next/navigation";
@@ -373,8 +374,11 @@ export function Scene({
   action,
   exploits,
   className,
+  presentePar = false,
   children,
 }: {
+  /** « présenté par » et le logo du partenaire sous le titre (presente-par.tsx). */
+  presentePar?: boolean;
   /** La petite ligne au-dessus du titre (« J2 · l'homme du dimanche »). */
   sur: ReactNode;
   titre: ReactNode;
@@ -482,6 +486,7 @@ export function Scene({
         <h3 className="pel-titre titre-lettrage text-[24px] leading-[0.95]" style={{ ["--d" as string]: 0.06 }}>
           {titre}
         </h3>
+        {presentePar && <PresentePar className="pel-titre mt-1" sombre={!!couverture} />}
       </header>
       {/* La place de la photo, entre le titre et le terrain. */}
       {couverture && <div className="h-[52vw] max-h-64 shrink-0 md:h-56" />}
@@ -755,6 +760,7 @@ function RubriqueDuDimanche({ a }: { a: Actu }) {
         <Scene
           {...bravo}
           sur={sur("l'homme du dimanche")}
+          presentePar
           titre={id.nom(m.nom)}
           places={[{ nom: m.nom, ...A_COTE_DU_BUT, taille: T.vedette, d: 0.15 }]}
           jusqua={225}
@@ -964,6 +970,7 @@ function RubriqueTitres({ a, bravo }: { a: Extract<Actu, { type: "titres" }>; br
         jusqua={200}
         texte={texte}
         partage={partage}
+        presentePar
       >
         <Bulle u={212} v={104} w={34} d={0.32}>
           <Pastille clair n={NOM_TITRE[x.types[0]]} quoi={x.types[0] === "mvp" ? "homme du match" : "élu par ses adversaires"} />
@@ -995,7 +1002,7 @@ function RubriqueTitres({ a, bravo }: { a: Extract<Actu, { type: "titres" }>; br
     })),
   ];
   return (
-    <Scene {...bravo} sur={sur} titre={titre} places={places} jusqua={devant.length ? 235 : 130} texte={texte} partage={partage} />
+    <Scene {...bravo} sur={sur} titre={titre} places={places} jusqua={devant.length ? 235 : 130} texte={texte} partage={partage} presentePar />
   );
 }
 
