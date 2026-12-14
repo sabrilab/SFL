@@ -20,6 +20,13 @@
 //     imaginée 45 cm sous le téléphone, là où il vise ; tourner le téléphone la laisse en place. Mais Safari ne donne pas
 //     la position du téléphone dans la pièce : si on marche autour de la table, la maquette suit le téléphone. « Replacer »
 //     la repose là où l'on vise ; − et + la rapprochent ou l'éloignent.
+//   - « natif » (14/12, l'app iPhone Bola27AR de sabrilab/bola-app, après son essai : « il faut vraiment que ce soit bien
+//     traqué sur la surface qu'on veut, soit sur le sol, soit sur une table ») : la page tourne dans l'app, par-dessus la
+//     caméra d'ARKit, sur un fond transparent. À chaque image, l'app appelle window.__bolaAR(camera, projection, visee,
+//     ancre) : la pose du téléphone et sa projection (matrices 4 × 4 d'ARKit, en colonnes, mètres réels), le point du sol
+//     ou de la table visé au centre de l'écran (null s'il n'y en a pas), et l'ancre ARKit de la maquette une fois posée
+//     (ARKit la recale quand il comprend mieux la pièce). La page parle à l'app par webkit.messageHandlers.bolaAR :
+//     entrer, poser (avec la matrice de l'ancre), replacer, sortir. Le reste est le chemin WebXR : la mire, « Poser ».
 //
 // Ce qui est caché sur la table : le toit et la charpente de la salle, ses murs et ses verrières (vus de dehors, ils
 // couvriraient le terrain), et les projecteurs suspendus au toit. Le fond noir et la brume s'effacent : derrière les
@@ -47,9 +54,16 @@ const OUVERTURE_CAMERA = 70;
 /** le côté de la télé dans le plateau (sa tribune, le nord : z < 0) : c'est de là qu'on regarde la maquette posée */
 const COTE_TELE = new THREE.Vector3(0, 0, -1);
 
-/** Ce que ce navigateur sait faire : 'webxr', 'camera' ou null. */
+/** le pont vers l'app iPhone (ARKit), s'il y en a un */
+const pont = () => /** @type {any} */ (globalThis).webkit?.messageHandlers?.bolaAR ?? null;
+/** la page tourne dans l'app iPhone Bola27AR : le rendu doit être transparent (le match le lit à la création du rendu) */
+export const estNatif = () => typeof window !== 'undefined' && !!pont();
+
+/** Ce que ce navigateur sait faire : 'natif', 'webxr', 'camera' ou null. */
 export async function arPossible() {
-  if (typeof window === 'undefined' || !window.isSecureContext) return null;
+  if (typeof window === 'undefined') return null;
+  if (pont()) return 'natif';
+  if (!window.isSecureContext) return null;
   try {
     if (navigator.xr && (await navigator.xr.isSessionSupported('immersive-ar'))) return 'webxr';
   } catch { /* pas de WebXR */ }
@@ -242,8 +256,49 @@ export function creerAR({ renderer, plateau, conteneur, surXR }) {
     a.compose(pa, qa, un);
   }
 
+  // ══ le mode natif (l'app iPhone, ARKit) ══
+  const natif = { cam: new THREE.Matrix4(), proj: new THREE.Matrix4(), visee: new THREE.Matrix4(), aVisee: false, ancre: new THREE.Matrix4(), aAncre: false, recu: false, perdu: 0 };
+  /** appelé par l'app à chaque image d'ARKit */
+  function recevoir(c, pr, vi, an) {
+    if (!c || !pr) return;
+    natif.cam.fromArray(c); natif.proj.fromArray(pr); natif.recu = true;
+    natif.aVisee = !!vi; if (vi) natif.visee.fromArray(vi);
+    natif.aAncre = !!an; if (an) natif.ancre.fromArray(an);
+  }
+  function entrerNatif() {
+    /** @type {any} */ (globalThis).__bolaAR = recevoir;
+    habiller();
+    renderer.setClearColor(0x000000, 0);
+    // (une page en color-scheme sombre garde un fond sombre derrière un fond transparent)
+    for (const el of [document.documentElement, document.body]) { el.style.background = 'transparent'; el.style.colorScheme = 'light'; }
+    etat.actif = true; etat.mode = 'natif'; etat.place = 'cherche';
+    pont()?.postMessage({ type: 'entrer' });
+    return Promise.resolve();
+  }
+  /** la table visée (ARKit) : comme le hit-test de WebXR ; une fois posée, l'ancre d'ARKit */
+  function majNatif() {
+    if (!natif.recu) return;
+    if (etat.place === 'pose') { if (natif.aAncre) ancre.copy(natif.ancre); return; }
+    if (!natif.aVisee) {
+      // (quelques images sans table avant de dire qu'on l'a perdue : pas de clignotement)
+      if (etat.place === 'vise' && ++natif.perdu > 20) { etat.place = 'cherche'; signaler(); }
+      return;
+    }
+    natif.perdu = 0;
+    p.setFromMatrixPosition(natif.visee); oeil.setFromMatrixPosition(natif.cam);
+    ancrerFace(ancreVisee, p, oeil);
+    const t = performance.now(), dt = Math.min(0.1, (t - (dernierT || t)) / 1000); dernierT = t;
+    if (etat.place === 'cherche') { ancre.copy(ancreVisee); etat.place = 'vise'; signaler(); return; }
+    lisser(ancre, ancreVisee, 1 - Math.exp(-dt / 0.12));
+  }
+
   // ── commun ──
   function fermer() {
+    if (etat.mode === 'natif') {
+      pont()?.postMessage({ type: 'sortir' });
+      for (const el of [document.documentElement, document.body]) { el.style.background = ''; el.style.colorScheme = ''; }
+      natif.recu = false;
+    }
     if (flux) for (const t of flux.getTracks()) t.stop();
     flux = null;
     if (video) { video.srcObject = null; video = null; }
@@ -258,11 +313,13 @@ export function creerAR({ renderer, plateau, conteneur, surXR }) {
   return {
     get actif() { return etat.actif; },
     get enXR() { return etat.mode === 'webxr'; },
+    get natif() { return etat.mode === 'natif'; },
     /** à chaque image d'une session WebXR, avant la boucle du jeu */
     image,
     /** le rendu de la maquette, à la place de plateau.rendre(t) */
     rendre(t) {
       const cw = conteneur.clientWidth || 1, ch = conteneur.clientHeight || 1;
+      if (etat.mode === 'natif') majNatif();
       majPose();
       // (la qualité adaptative du match rallume les sièges ou les flashs quand les images redeviennent rapides)
       for (const o of caches) o.visible = false;
@@ -275,6 +332,11 @@ export function creerAR({ renderer, plateau, conteneur, surXR }) {
         else if (performance.now() - orientationVue > 1000) qVue.setFromEuler(euler.set(-0.6, 0, 0, 'YXZ'));
         cam.near = PRES; cam.far = LOIN; cam.updateProjectionMatrix();
         cam.matrixWorld.compose(tp.set(0, 0, 0), qVue, un);
+        versJeu(cam);
+      } else if (etat.mode === 'natif') {
+        // la pose et la projection d'ARKit (mètres réels), ramenées sur le plateau
+        cam.matrixWorld.copy(natif.cam);
+        cam.projectionMatrix.copy(natif.proj);
         versJeu(cam);
       } else if (renderer.xr.isPresenting) {
         // la pose du téléphone donnée par la session (mètres réels), puis ramenée sur le plateau : la caméra d'ensemble
@@ -299,7 +361,7 @@ export function creerAR({ renderer, plateau, conteneur, surXR }) {
         const DOE = /** @type {any} */ (globalThis.DeviceOrientationEvent);
         const permissionGyro = mode === 'camera' && typeof DOE?.requestPermission === 'function' ? DOE.requestPermission().catch(() => 'denied') : Promise.resolve('granted');
         etat.erreur = null;
-        return (mode === 'webxr' ? entrerXR(racine) : entrerCamera(permissionGyro)).then(signaler, (e) => {
+        return (mode === 'natif' ? entrerNatif() : mode === 'webxr' ? entrerXR(racine) : entrerCamera(permissionGyro)).then(signaler, (e) => {
           if (session) session.end().catch(() => {}); else fermer();
           etat.erreur = e?.name === 'NotAllowedError' ? 'La caméra est refusée : autorise-la dans les réglages du navigateur.' : 'La réalité augmentée n’a pas pu s’ouvrir.';
           signaler();
@@ -311,11 +373,14 @@ export function creerAR({ renderer, plateau, conteneur, surXR }) {
         if (etat.mode === 'camera') { poserDevant(); return; }
         if (etat.place !== 'vise') return;
         ancre.copy(ancreVisee); etat.place = 'pose'; signaler();
+        // (l'app en fait une ancre d'ARKit, qu'elle renvoie à chaque image)
+        if (etat.mode === 'natif') { natif.aAncre = false; pont()?.postMessage({ type: 'poser', ancre: ancre.toArray() }); }
       },
       /** la décrocher de la table (WebXR) ou la reposer devant (caméra) */
       replacer() {
         if (etat.mode === 'camera') { poserDevant(); return; }
-        etat.place = 'cherche'; viseeVue = false; signaler();
+        etat.place = 'cherche'; viseeVue = false; natif.aAncre = false; signaler();
+        if (etat.mode === 'natif') pont()?.postMessage({ type: 'replacer' });
       },
       /** plus grande (f > 1) ou plus petite, entre 0,5 et 3 fois */
       zoom(f) { zoom = THREE.MathUtils.clamp(zoom * f, 0.5, 3); },
