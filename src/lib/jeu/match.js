@@ -900,7 +900,7 @@ export async function creerMatch(conteneur, { apparences = null, photo = null, s
   // la moitié ; 5 = une image dessinée sur deux (la simulation, elle, ne ralentit jamais). Le mode borne les crans :
   // leger part du cran 4 et n'en remonte pas, eleve reste au cran 0 en pleine définition.
   const NIVEAU_MAX = 5;
-  let niveau = 0, noter = 0;
+  let niveau = 0;
   const plancher = () => (mode === 'leger' ? 4 : 0);
   const echelleMin = () => (niveau >= 4 ? 0.5 : 0.7);
   function poserNiveau(n) {
@@ -949,7 +949,7 @@ export async function creerMatch(conteneur, { apparences = null, photo = null, s
     else if (moyenne < 15 && niveau === plancher() && e < (mode === 'leger' ? 0.75 : 1)) e = Math.min(1, e + 0.05);
     if (e !== echelle) { echelle = e; compte = 0; taille(); }
     // (ce que la machine tient, pour le prochain match : en mode auto seulement)
-    if (mode === 'auto' && avant !== niveau * 10 + echelle) { noter = ms; ecrireMem('bola27.qualite.tenu', JSON.stringify({ niveau, echelle: +echelle.toFixed(2) })); }
+    if (mode === 'auto' && avant !== niveau * 10 + echelle) { ecrireMem('bola27.qualite.tenu', JSON.stringify({ niveau, echelle: +echelle.toFixed(2) })); }
   }
 
   let gele = false; // le banc fait avancer la simulation lui-même (avancer(n)) : la boucle ne fait que rendre
