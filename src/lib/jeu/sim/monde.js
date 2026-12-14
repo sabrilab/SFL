@@ -854,7 +854,7 @@ function remise(m, H) {
   for (const j of m.joueurs) { j.demande = null; j.file = null; if (j.tireCible != null) { j.tireCible = null; j.tireT = 0; } }
   poserBalle(b, H.x, H.z);
   b.garde = null; b.tir = null; b.recepteur = null; b.possesseur = tireur.i; b.dernier = tireur.i; b.dernierT = m.t;
-  m.arret = { t: JEU.coupFranc.pause, age: 0, x: H.x, z: H.z, e: H.e, tireur: tireur.i, genre: H.genre };
+  m.arret = { t: JEU.coupFranc.pause, age: 0, x: H.x, z: H.z, e: H.e, tireur: tireur.i, genre: H.genre, file: H.file };
   if (H.genre === 'corner') m.stats.corners++; else m.stats.touches++;
   m.ev(H.genre, { e: H.e, j: tireur.i, x: H.x, z: H.z });
 }
@@ -1046,7 +1046,12 @@ export function pas(m, entrees = null) {
     if (src?.tactique) choisirPlan(m, e, src.tactique);
   }
   // (14/12) la balle est sortie : elle finit sa course, puis la remise en jeu
-  if (m.hors) { pasHors(m); return; }
+  if (m.hors) {
+    // (comme au coup franc : la passe ou la frappe demandée pendant le temps mort part à la remise en jeu)
+    const eH = m.hors.e, aH = m.humains[eH] ? entrees?.[eH]?.action : null;
+    if (aH && enFile(aH) && !GESTES.has(aH.type)) m.hors.file = aH;
+    pasHors(m); return;
+  }
   // (bola-app#26, lot 2) un coup franc : la balle posée, chacun se place, puis le jeu reprend
   if (m.arret) {
     // (14/12, parties jouées au doigt : une passe ou une frappe demandée pendant la mise en place d'un coup franc était

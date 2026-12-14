@@ -167,3 +167,14 @@ touches, et en bas quelques mots ».
 - **Image** : étalonnage du jeu réglé dans `match.js` (uniformes `uContraste`, `uPied`, `uSat`, `uCourbe` du passage `ETALON`) ; réglage `jeuUltra` pour les ordinateurs puissants ; `?qualite=tel|plein|ultra` pour comparer.
 - **Joueurs « pâte à modeler »** : `src/lib/jeu/tete-pate.js`. Chaque joueur a une *apparence* (peau, type de visage ovale, rond, carré, long, cœur ou losange, joues, mâchoire, menton, nez, coiffure, barbe, taille, carrure) ; la tête est une vraie forme sculptée tranche par tranche (`formeDe`), cheveux et barbe épousent sa surface ; la tête du footballeur est repliée et remplacée, la peau du corps teintée, le corps mis à sa taille et à sa carrure (`personnage.js`). Tirées au hasard à chaque match ; `?tetes=0` garde le footballeur d'origine.
   - **Pour la suite (une API qui lit la photo d'un joueur)** : faire renvoyer au modèle de vision un JSON conforme à `SCHEMA_APPARENCE`, le passer par `normaliserApparence`, puis donner les dix apparences à `creerMatch(conteneur, { apparences })` (ordre : Noirs G D L R A, puis Blancs). Rien d'autre à changer. La clé d'API se configure côté Vercel par Sabri ; rien n'est branché pour l'instant.
+
+## Sorties de terrain (14/12/2026, nuit)
+
+- Le ballon qui franchit tout entier une ligne de l'aire de jeu (touche à ±9 m, but à ±15 m) arrête le jeu : `sim/monde.js`
+  `horsJeu` (détection), `pasHors` (le ballon finit sa course, 0,4 à 0,7 s), puis `remise` (touche au pied ou corner, par
+  le mécanisme du coup franc : `m.arret` avec `genre`) ou `donnerAuGardien` (sortie de but, `sim/gardien.js`).
+- Balle au pied, la sortie ne compte que si le porteur a lui-même franchi la ligne.
+- L'appui du joueur (passe, frappe) pendant le temps mort est gardé et part à la remise en jeu.
+- Événements : `hors` (sifflet), `touche`, `corner`, `sortieBut`. Statistiques : `touches`, `corners`, `sortiesBut`.
+- Essai : `npx tsx tools/bola27/essais/sorties.ts` (six matchs IA contre IA, chaque sortie rend la balle en jeu en moins de 8 s).
+- Empreinte graine 7 (banc des manettes) : `71e39cba`.
