@@ -10,7 +10,7 @@
 
 import { useEffect, useState, type RefObject } from "react";
 
-export type ModeAR = "natif" | "webxr" | "camera";
+export type ModeAR = "natif" | "webxr" | "slam" | "camera";
 export type EtatAR = { actif: boolean; mode: ModeAR | null; place: "cherche" | "vise" | "pose"; erreur: string | null };
 export type MatchAR = {
   ar: {
@@ -98,7 +98,7 @@ function Rond({ onClick, children, titre }: { onClick: () => void; children: Rea
 /** les boutons de la réalité augmentée, par-dessus le jeu */
 export function BarreRealite({ match, etat }: { match: MatchAR; etat: EtatAR }) {
   if (!etat.actif) return null;
-  const xr = etat.mode === "webxr" || etat.mode === "natif";
+  const xr = etat.mode === "webxr" || etat.mode === "natif" || etat.mode === "slam";
   return (
     <>
       <div
