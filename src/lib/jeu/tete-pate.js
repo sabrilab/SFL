@@ -188,7 +188,6 @@ export function creerTetePate(apparence, { fin = true } = {}) {
   const dansBarbe = (x, y, a) => { const s = s_(a); return s > 0.22 && y < hautBarbe(a) + 0.02 ? Math.min(1, (hautBarbe(a) + 0.02 - y) / 0.08) * Math.min(1, (s - 0.22) / 0.1) : 0; };
   const moust = (x, y) => g2(x, y, 0, -0.44, 0.2, 0.045);
   // la peau : toute la tête, avec les lèvres teintées, l'ombre de barbe et le crâne rasé peints dedans
-  const tmp = new THREE.Color();
   pieces.push(piece(nappe(surface, { a0: 0, a1: TAU, na, nt, haut: () => 1, bas: () => -1, couleur: (x, y, a, c) => {
     c.copy(peau);
     const l = s_(a) > 0 ? g2(x, y, 0, -0.545, 0.19, 0.045) : 0; if (l > 0.05) c.lerp(levre, Math.min(1, l * 1.3));
