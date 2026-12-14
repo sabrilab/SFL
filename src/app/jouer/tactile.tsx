@@ -175,7 +175,8 @@ function Bouton({
         onPointerMove={bouge}
         onPointerUp={haut}
         onPointerCancel={haut}
-        className="jeu-bouton pointer-events-auto relative flex aspect-square w-full touch-none items-center justify-center rounded-full border border-white/55 bg-black/45 text-white backdrop-blur-[3px] data-[tenu]:scale-[.93] data-[tenu]:border-white data-[tenu]:bg-white data-[tenu]:text-black"
+        onLostPointerCapture={haut}
+        className="jeu-bouton pointer-events-auto relative flex aspect-square w-full touch-none items-center justify-center rounded-full border border-white/55 bg-black/50 text-white transition-transform duration-75 data-[tenu]:scale-[.93] data-[tenu]:border-white data-[tenu]:bg-white data-[tenu]:text-black"
       >
         {anneau && <span ref={anneau} className="pointer-events-none absolute -inset-[3px] rounded-full" />}
         <Icone nom={nom} />
@@ -311,7 +312,7 @@ export function CommandesTactiles({ match, phase }: { match: MatchTactile; phase
   return (
     <div className="absolute inset-0 touch-none" onPointerDown={(e) => e.stopPropagation()}>
       {/* le stick */}
-      <div ref={zone} className="pointer-events-auto absolute inset-y-0 left-0 w-[46%] touch-none" onPointerDown={stickBas} onPointerMove={stickBouge} onPointerUp={stickHaut} onPointerCancel={stickHaut}>
+      <div ref={zone} className="pointer-events-auto absolute inset-y-0 left-0 w-[46%] touch-none" onPointerDown={stickBas} onPointerMove={stickBouge} onPointerUp={stickHaut} onPointerCancel={stickHaut} onLostPointerCapture={stickHaut}>
         <div
           ref={socle}
           className="pointer-events-none absolute h-[26vh] max-h-[132px] min-h-[80px] w-[26vh] min-w-[80px] max-w-[132px] -translate-x-1/2 -translate-y-1/2 rounded-full border border-white/40 bg-black/30 opacity-55"

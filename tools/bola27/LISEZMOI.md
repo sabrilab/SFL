@@ -143,3 +143,18 @@ SABRI** ; tout se règle dans `src/lib/jeu/sim/constantes.js` (`ELAN`, et `ELAN.
 - **Fiche de fin** : sous le score final, possession, frappes, balles reprises, arrêts, Noirs à gauche et Blancs à droite.
   La vue les compte sur les événements du match (`match.js`, `fait`, `etat.fiche`) : la simulation n'est pas touchée.
 - Pas de mi-temps dans Bola 27 (une seule période de 150 s) : rien à y habiller.
+
+## Commandes tactiles en paysage (14/12/2026)
+
+Demande de Sabri (capture d'un jeu de foot de téléphone) : « les commandes, la manière dont le gameplay est fait, je veux
+le même », avec nos joueurs, notre stade, en 5 contre 5 ; puis : « mettre des icônes qui montrent à quoi servent les
+touches, et en bas quelques mots ».
+
+- Téléphone tenu en largeur : `src/app/jouer/tactile.tsx` (le stick, les boutons, la mini-carte, la pause) écrit une
+  manette à l'écran, `src/lib/jeu/entrees/tactile.js`, lue par la même commande que les manettes et le clavier.
+- Avec la balle : Passe (✕), Profondeur (△), Tir (○), Sprint · dribble (R2 ; glissé : un geste ; deux touchers : roulette).
+  Sans la balle : Changer (L1), Renfort (R1), Glisser (□), Sprint · tacle (R2 + ✕ tenus ; touché : ○).
+- Téléphone tenu droit : l'ancien jeu au pouce reste, avec « Tourne ton téléphone » sur l'écran de départ.
+- Essai à la souris sur ordinateur : `?tactile`. Banc : `_test.lireTactile(t)` puis `_test.avancer(n)`.
+- Branche `claude/project-thread-15n25z` : elle réunit aussi la production (élan, habillage, `project-thread-uupsug`) et la
+  passe « intelligence et vitesse » (#32, `fervent-cerf-tk42pq-jeu-intelligence`), qui n'avait jamais été mise en ligne.
