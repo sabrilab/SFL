@@ -414,6 +414,14 @@ function capter(m, k, nom) {
   m.ev('capte', { j: k.i, tir });
 }
 
+/** (14/12) Sortie de but : la balle revient dans les mains du gardien, qui relance. */
+export function donnerAuGardien(m, k) {
+  const b = m.balle;
+  b.garde = k.i; b.v.x = b.v.y = b.v.z = 0; b.w.x = b.w.y = b.w.z = 0;
+  b.possesseur = null; b.tir = null; b.recepteur = null; b.dernier = k.i; b.dernierT = m.t;
+  k.attente = m.rng.gardiens.entre(0.9, 1.6);
+}
+
 /** Tenue de balle : la balle suit les mains du gardien. */
 export function tenirBalle(m) {
   const b = m.balle;
