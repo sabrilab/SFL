@@ -20,6 +20,15 @@
 //     imaginée 45 cm sous le téléphone, là où il vise ; tourner le téléphone la laisse en place. Mais Safari ne donne pas
 //     la position du téléphone dans la pièce : si on marche autour de la table, la maquette suit le téléphone. « Replacer »
 //     la repose là où l'on vise ; − et + la rapprochent ou l'éloignent.
+//   - « slam » (14/12, Safari sur iPhone, son choix après l'essai du gyroscope : « un truc qui permet à partir de
+//     simplement le flux caméra […] de scanner l'environnement ») : le moteur de suivi de 8th Wall (Niantic Spatial),
+//     gratuit, sans compte, chargé à la demande depuis jsDelivr (paquet npm @8thwall/engine-binary 1.0.0 : xr.js 1 Mo,
+//     puis son module SLAM 5,5 Mo ; licence « binaire seul » qui permet de le servir tel quel, la mention de copyright
+//     est dans le fichier). Il ouvre lui-même la caméra (dessinée sur une toile derrière celle du jeu, qui devient
+//     transparente), suit la pièce à partir de l'image et des capteurs, à l'échelle réelle (scale 'absolute' : il faut
+//     bouger un peu le téléphone au début). La table visée vient de son hitTest au centre de l'écran (points de la
+//     table d'abord, sinon le sol estimé) ; « Poser » l'accroche, la maquette reste à sa place quand on tourne autour.
+//     S'il ne se charge pas ou refuse l'appareil, on retombe sur le gyroscope.
 //   - « natif » (14/12, l'app iPhone Bola27AR de sabrilab/bola-app, après son essai : « il faut vraiment que ce soit bien
 //     traqué sur la surface qu'on veut, soit sur le sol, soit sur une table ») : la page tourne dans l'app, par-dessus la
 //     caméra d'ARKit, sur un fond transparent. À chaque image, l'app appelle window.__bolaAR(camera, projection, visee,
@@ -59,7 +68,28 @@ const pont = () => /** @type {any} */ (globalThis).webkit?.messageHandlers?.bola
 /** la page tourne dans l'app iPhone Bola27AR : le rendu doit être transparent (le match le lit à la création du rendu) */
 export const estNatif = () => typeof window !== 'undefined' && !!pont();
 
-/** Ce que ce navigateur sait faire : 'natif', 'webxr', 'camera' ou null. */
+/** le moteur de suivi de 8th Wall (mode « slam ») */
+const XR8_URL = 'https://cdn.jsdelivr.net/npm/@8thwall/engine-binary@1.0.0/dist/xr.js';
+/** un téléphone ou une tablette (8th Wall ne suit la pièce que là) */
+const mobile = () => /iPhone|iPad|iPod|Android/i.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && /Macintosh/.test(navigator.userAgent));
+let chargementXR8 = null;
+function chargerXR8() {
+  const w = /** @type {any} */ (window);
+  if (w.XR8) return Promise.resolve(w.XR8);
+  chargementXR8 ??= new Promise((ok, ko) => {
+    const s = document.createElement('script');
+    s.src = XR8_URL; s.async = true; s.crossOrigin = 'anonymous';
+    s.setAttribute('data-preload-chunks', 'slam');
+    const pret = () => (w.XR8 ? ok(w.XR8) : ko(new Error('XR8 absent')));
+    addEventListener('xrloaded', pret, { once: true });
+    s.onerror = () => { chargementXR8 = null; ko(new Error('XR8 non chargé')); };
+    setTimeout(() => ko(new Error('XR8 trop long')), 30000);
+    document.head.appendChild(s);
+  });
+  return chargementXR8;
+}
+
+/** Ce que ce navigateur sait faire : 'natif', 'webxr', 'slam', 'camera' ou null. */
 export async function arPossible() {
   if (typeof window === 'undefined') return null;
   if (pont()) return 'natif';
@@ -67,7 +97,7 @@ export async function arPossible() {
   try {
     if (navigator.xr && (await navigator.xr.isSessionSupported('immersive-ar'))) return 'webxr';
   } catch { /* pas de WebXR */ }
-  if (navigator.mediaDevices?.getUserMedia) return 'camera';
+  if (navigator.mediaDevices?.getUserMedia) return mobile() ? 'slam' : 'camera';
   return null;
 }
 
@@ -292,8 +322,62 @@ export function creerAR({ renderer, plateau, conteneur, surXR }) {
     lisser(ancre, ancreVisee, 1 - Math.exp(-dt / 0.12));
   }
 
+  // ══ le mode slam (Safari sur iPhone : 8th Wall) ══
+  // Il remplit le même relevé que l'app iPhone (natif) : la pose, la projection, la table visée.
+  let toileCamera = null, XR8 = null, image8 = 0;
+  async function entrerSlam(permissions) {
+    XR8 = await chargerXR8();
+    await permissions;
+    toileCamera = document.createElement('canvas');
+    Object.assign(toileCamera.style, { position: 'absolute', inset: '0', width: '100%', height: '100%', display: 'block' });
+    const dpr = Math.min(devicePixelRatio || 1, 2);
+    toileCamera.width = Math.round((conteneur.clientWidth || 1) * dpr); toileCamera.height = Math.round((conteneur.clientHeight || 1) * dpr);
+    conteneur.insertBefore(toileCamera, conteneur.firstChild);
+    const projection = (l, h) => XR8.XrController.updateCameraProjectionMatrix({
+      cam: { pixelRectWidth: l, pixelRectHeight: h, nearClipPlane: PRES, farClipPlane: LOIN },
+      origin: { x: 0, y: 1.4, z: 0 }, facing: { w: 1, x: 0, y: 0, z: 0 },
+    });
+    XR8.XrController.configure({ scale: 'absolute', disableWorldTracking: false });
+    await new Promise((ok, ko) => {
+      XR8.addCameraPipelineModules([
+        XR8.GlTextureRenderer.pipelineModule(),
+        XR8.XrController.pipelineModule(),
+        {
+          name: 'bola27',
+          onStart: ({ canvasWidth, canvasHeight }) => { projection(canvasWidth, canvasHeight); ok(); },
+          onCanvasSizeChange: ({ canvasWidth, canvasHeight }) => projection(canvasWidth, canvasHeight),
+          onCameraStatusChange: ({ status }) => { if (status === 'failed') ko(new Error('caméra refusée')); },
+          onException: (e) => ko(e instanceof Error ? e : new Error(typeof e === 'object' ? JSON.stringify(e) : String(e))),
+          onUpdate: ({ processCpuResult }) => {
+            const r = processCpuResult?.reality;
+            if (!r || !r.intrinsics) return;
+            natif.cam.compose(tp.set(r.position.x, r.position.y, r.position.z), tq.set(r.rotation.x, r.rotation.y, r.rotation.z, r.rotation.w), un);
+            natif.proj.fromArray(r.intrinsics);
+            natif.recu = true;
+            // la table visée, une image sur trois (le hitTest a un coût) et seulement tant qu'elle n'est pas posée
+            if (etat.place === 'pose' || ++image8 % 3) return;
+            const res = XR8.XrController.hitTest(0.5, 0.5, ['FEATURE_POINT', 'ESTIMATED_SURFACE', 'DETECTED_SURFACE']) || [];
+            const h = res.find((x) => x.type === 'FEATURE_POINT' || x.type === 'DETECTED_SURFACE') ?? res.find((x) => x.type === 'ESTIMATED_SURFACE');
+            // (un point plus haut que le téléphone n'est pas une table)
+            natif.aVisee = !!h && h.position.y < r.position.y - 0.1;
+            if (natif.aVisee) natif.visee.makeTranslation(h.position.x, h.position.y, h.position.z);
+          },
+        },
+      ]);
+      XR8.run({ canvas: toileCamera, allowedDevices: XR8.XrConfig.device().MOBILE });
+    });
+    habiller();
+    renderer.setClearColor(0x000000, 0);
+    etat.actif = true; etat.mode = 'slam'; etat.place = 'cherche';
+  }
+  function arreterSlam() {
+    try { XR8?.stop(); XR8?.clearCameraPipelineModules(); } catch { /* déjà arrêté */ }
+    toileCamera?.remove(); toileCamera = null; natif.recu = false; natif.aVisee = false;
+  }
+
   // ── commun ──
   function fermer() {
+    if (etat.mode === 'slam' || toileCamera) arreterSlam();
     if (etat.mode === 'natif') {
       pont()?.postMessage({ type: 'sortir' });
       for (const el of [document.documentElement, document.body]) { el.style.background = ''; el.style.colorScheme = ''; }
@@ -319,7 +403,7 @@ export function creerAR({ renderer, plateau, conteneur, surXR }) {
     /** le rendu de la maquette, à la place de plateau.rendre(t) */
     rendre(t) {
       const cw = conteneur.clientWidth || 1, ch = conteneur.clientHeight || 1;
-      if (etat.mode === 'natif') majNatif();
+      if (etat.mode === 'natif' || etat.mode === 'slam') majNatif();
       majPose();
       // (la qualité adaptative du match rallume les sièges ou les flashs quand les images redeviennent rapides)
       for (const o of caches) o.visible = false;
@@ -333,8 +417,8 @@ export function creerAR({ renderer, plateau, conteneur, surXR }) {
         cam.near = PRES; cam.far = LOIN; cam.updateProjectionMatrix();
         cam.matrixWorld.compose(tp.set(0, 0, 0), qVue, un);
         versJeu(cam);
-      } else if (etat.mode === 'natif') {
-        // la pose et la projection d'ARKit (mètres réels), ramenées sur le plateau
+      } else if (etat.mode === 'natif' || etat.mode === 'slam') {
+        // la pose et la projection d'ARKit ou de 8th Wall (mètres réels), ramenées sur le plateau
         cam.matrixWorld.copy(natif.cam);
         cam.projectionMatrix.copy(natif.proj);
         versJeu(cam);
@@ -359,16 +443,29 @@ export function creerAR({ renderer, plateau, conteneur, surXR }) {
         if (etat.actif) return Promise.resolve();
         // (iOS : requestPermission doit partir avant tout await, dans le toucher même)
         const DOE = /** @type {any} */ (globalThis.DeviceOrientationEvent);
-        const permissionGyro = mode === 'camera' && typeof DOE?.requestPermission === 'function' ? DOE.requestPermission().catch(() => 'denied') : Promise.resolve('granted');
+        const DME = /** @type {any} */ (globalThis.DeviceMotionEvent);
+        const gyro = mode === 'camera' || mode === 'slam';
+        const permissionGyro = gyro && typeof DOE?.requestPermission === 'function' ? DOE.requestPermission().catch(() => 'denied') : Promise.resolve('granted');
+        // (8th Wall lit aussi l'accéléromètre)
+        const permissionMouvement = mode === 'slam' && typeof DME?.requestPermission === 'function' ? DME.requestPermission().catch(() => 'denied') : Promise.resolve('granted');
         etat.erreur = null;
-        return (mode === 'natif' ? entrerNatif() : mode === 'webxr' ? entrerXR(racine) : entrerCamera(permissionGyro)).then(signaler, (e) => {
+        // le moteur de suivi qui ne se charge pas, ou qui refuse l'appareil : le gyroscope, comme avant
+        const slam = () => entrerSlam(Promise.all([permissionGyro, permissionMouvement])).catch((e) => {
+          console.warn('[Bola 27] réalité augmentée : 8th Wall indisponible, retour au gyroscope :', e);
+          arreterSlam();
+          if (e?.name === 'NotAllowedError') throw e;
+          return entrerCamera(permissionGyro);
+        });
+        // (le moteur de 8th Wall met quelques secondes à venir : la mire tourne déjà)
+        if (mode === 'slam') { etat.actif = true; etat.mode = 'slam'; etat.place = 'cherche'; signaler(); }
+        return (mode === 'natif' ? entrerNatif() : mode === 'webxr' ? entrerXR(racine) : mode === 'slam' ? slam() : entrerCamera(permissionGyro)).then(signaler, (e) => {
           if (session) session.end().catch(() => {}); else fermer();
           etat.erreur = e?.name === 'NotAllowedError' ? 'La caméra est refusée : autorise-la dans les réglages du navigateur.' : 'La réalité augmentée n’a pas pu s’ouvrir.';
           signaler();
         });
       },
       sortir() { if (session) session.end().catch(() => finXR()); else if (etat.actif) fermer(); },
-      /** WebXR : fixer la maquette sur la table visée ; caméra : la reposer là où l'on vise */
+      /** WebXR, slam, natif : fixer la maquette sur la table visée ; caméra : la reposer là où l'on vise */
       poser() {
         if (etat.mode === 'camera') { poserDevant(); return; }
         if (etat.place !== 'vise') return;
