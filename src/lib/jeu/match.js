@@ -121,7 +121,16 @@ function creerBallon() {
  */
 // eslint-disable-next-line @typescript-eslint/no-unused-vars
 export async function creerMatch(conteneur, { photo = null, surEtat = () => {}, reduit = false, duree = 150, surProgres = () => {}, surSalon = () => {}, surDemarrer = () => {}, surTouches = () => {}, surPanneau = () => {} } = {}) {
-  const pr = Math.min(window.devicePixelRatio || 1, 1.5);
+  // (14/12, Sabri : « un très beau réalisme quand la machine le permet, sans rogner sur l'optimisation ») trois réglages :
+  // le téléphone (jeuTel), l'ordinateur (jeuPlein), et l'ordinateur puissant (jeuUltra : souris, 8 cœurs au moins, grand
+  // écran), en définition pleine (× 2 au plus). La définition adaptative reste là si les images ralentissent.
+  // ?qualite=tel | plein | ultra force un réglage (pour comparer).
+  const voulue = new URLSearchParams(location.search).get('qualite');
+  const [cw0, ch0] = [conteneur.clientWidth || 1, conteneur.clientHeight || 1];
+  const souris = typeof matchMedia === 'function' && matchMedia('(pointer: fine)').matches && !matchMedia('(pointer: coarse)').matches;
+  const qualite = voulue === 'tel' ? 'jeuTel' : voulue === 'plein' ? 'jeuPlein' : voulue === 'ultra' ? 'jeuUltra'
+    : Math.min(cw0, ch0) < 600 ? 'jeuTel' : souris && Math.min(cw0, ch0) >= 700 && (navigator.hardwareConcurrency || 4) >= 8 ? 'jeuUltra' : 'jeuPlein';
+  const pr = Math.min(window.devicePixelRatio || 1, qualite === 'jeuUltra' ? 2 : 1.5);
   let echelle = 1; // la définition adaptative
   const dims = () => {
     const w = conteneur.clientWidth || 1, h = conteneur.clientHeight || 1;
@@ -136,13 +145,21 @@ export async function creerMatch(conteneur, { photo = null, surEtat = () => {}, 
 
   // les mesures des clips (sim/clips.js, mesures.pak) : avant le monde et les animateurs, en même temps que le plateau
   const mesures = chargerMesuresUrl();
-  const pl = await creerPlateau(renderer, { qualite: Math.min(cw, ch) >= 600 ? 'jeuPlein' : 'jeuTel', base: '/jeu/plateau/', largeur: W, hauteur: H });
+  const pl = await creerPlateau(renderer, { qualite, base: '/jeu/plateau/', largeur: W, hauteur: H });
   await mesures;
   surProgres(0.4);
   if (pl.lyres && reduit) pl.lyres.visible = false;
   // le halo seulement sur les vraies sources (projecteurs, LED) : pas sur un col blanc ou le ballon sous les projecteurs
   // (lot 4) un halo discret, serré, sur les projecteurs et les LED seulement
   if (pl.bloom) { pl.bloom.threshold = 2.4; pl.bloom.strength = 0.32; pl.bloom.radius = 0.32; }
+  // (14/12, Sabri : « une meilleure colorimétrie avec de meilleurs contrastes, plus réaliste ») l'étalonnage du jeu, dans
+  // le passage qui existait déjà (aucun coût de plus) : des noirs plus profonds, une courbe en S douce, un vert plus
+  // franc, un peu plus de vignette ; l'exposition un rien plus basse garde les maillots blancs sous le blanc pur
+  if (pl.etalon?.uniforms?.uContraste) {
+    const u = pl.etalon.uniforms;
+    u.uContraste.value = 1.04; u.uPied.value = 0.01; u.uSat.value = 1.05; u.uCourbe.value = 0.45; u.uVignette.value = 0.16; u.uChaud.value = 0.3;
+  }
+  renderer.toneMappingExposure *= 0.97;
   const expoBase = renderer.toneMappingExposure;
   const camera = pl.camera;
   // le grillage du côté de la caméra (le côté nord du plateau) masquerait le bas du terrain : on n'en garde que les

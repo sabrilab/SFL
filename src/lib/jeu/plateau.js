@@ -78,6 +78,9 @@ const QUALITES = {
   // les gradins gardent leurs sièges, sans spectateurs ni flashs. Pour les remettre : 1, 0.95 et 0.3.
   // le jeu (SFL /jouer) sur ordinateur : le plateau entier (sièges, foule fine, gazon épais), sans le MSAA
   jeuPlein: { glb: "film", ombres: true, tailleOmbre: 2048, couches: 10, foule: 0, fouleFine: true, bloom: 0.8, msaa: 0, pr: 1, trainees: false, sieges: true, fxaa: true, flashs: 520, niveaux: NIVEAUX_JEU },
+  // (14/12, Sabri : « un très beau réalisme quand la machine le permet ») le jeu sur un ordinateur puissant : le plateau
+  // entier, l'anticrénelage vrai (MSAA × 4), le gazon le plus épais et des ombres deux fois plus fines
+  jeuUltra: { glb: "film", ombres: true, tailleOmbre: 4096, couches: 14, foule: 0, fouleFine: true, bloom: 1, msaa: 4, pr: 1, trainees: false, sieges: true, fxaa: false, flashs: 520, niveaux: NIVEAUX_JEU },
   // le jeu sur téléphone : le plateau du téléphone, avec ses sièges et un gazon plus épais
   jeuTel: { glb: "telephone", ombres: true, tailleOmbre: 1024, couches: 7, foule: 0, fouleFine: false, bloom: 0.6, msaa: 0, pr: 1, trainees: false, sieges: true, fxaa: true, flashs: 300, niveaux: NIVEAUX_JEU },
   // l'ancien réglage du jeu, gardé pour les appareils faibles
@@ -141,9 +144,12 @@ const F_CONE = `uniform vec3 uCouleur; varying vec3 vN; varying vec3 vV; varying
   void main() { float bord = pow(abs(dot(normalize(vN), normalize(vV))), 2.2); float a = bord * pow(1.0 - clamp(vH, 0.0, 1.0), 1.6) * vF * smoothstep(2.0, 9.0, length(vV)); gl_FragColor = vec4(uCouleur * a, 1.0); }`;
 // le dernier passage : étalonnage chaud, vignette, aberration légère, grain de pellicule
 const ETALON = {
-  uniforms: { tDiffuse: { value: null }, uTemps: { value: 0 }, uGrain: { value: 0.018 }, uVignette: { value: 0.045 }, uAberr: { value: 0.00015 }, uChaud: { value: 0.45 } },
+  uniforms: { tDiffuse: { value: null }, uTemps: { value: 0 }, uGrain: { value: 0.018 }, uVignette: { value: 0.045 }, uAberr: { value: 0.00015 }, uChaud: { value: 0.45 },
+    // (14/12) le contraste, le pied des noirs et la saturation se règlent : les valeurs par défaut sont celles des vidéos
+    // (image de télé, noirs débouchés) ; le jeu pose les siennes (match.js)
+    uContraste: { value: 0.9 }, uPied: { value: 0.03 }, uSat: { value: 0.97 }, uCourbe: { value: 0 } },
   vertexShader: `varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
-  fragmentShader: `uniform sampler2D tDiffuse; uniform float uTemps; uniform float uGrain; uniform float uVignette; uniform float uAberr; uniform float uChaud; varying vec2 vUv;
+  fragmentShader: `uniform sampler2D tDiffuse; uniform float uTemps; uniform float uGrain; uniform float uVignette; uniform float uAberr; uniform float uChaud; uniform float uContraste; uniform float uPied; uniform float uSat; uniform float uCourbe; varying vec2 vUv;
     float h(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
     void main() {
       vec2 d = vUv - 0.5; float r2 = dot(d, d);
@@ -151,9 +157,11 @@ const ETALON = {
       float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
       vec3 ombres = vec3(0.92, 0.97, 1.04), hautes = vec3(1.05, 1.0, 0.92);
       c *= mix(vec3(1.0), mix(ombres, hautes, smoothstep(0.1, 0.7, l)), uChaud);
-      c = mix(vec3(l), c, 0.97);
-      c = (c - 0.5) * 0.9 + 0.5;
-      c = c * 0.93 + vec3(0.032, 0.03, 0.028); // des noirs débouchés, comme une image de télé (Sabri 02/11 : trop contrasté)
+      c = mix(vec3(l), c, uSat);
+      c = (c - 0.5) * uContraste + 0.5;
+      // (uCourbe : une courbe en S douce, qui creuse les ombres et tient les hautes lumières sans les brûler)
+      c = mix(c, c * c * (3.0 - 2.0 * c), uCourbe * step(0.0, min(c.r, min(c.g, c.b))));
+      c = c * (1.0 - uPied * 2.3) + vec3(1.067, 1.0, 0.933) * uPied; // le pied des noirs (0,03 : débouchés, comme une image de télé, Sabri 02/11)
       c *= 1.0 - uVignette * smoothstep(0.08, 0.6, r2 * 1.6);
       c += (h(vUv * 1013.0 + fract(uTemps * 7.13)) - 0.5) * uGrain;
       gl_FragColor = vec4(clamp(c, 0.0, 1.0), 1.0);
