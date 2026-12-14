@@ -837,7 +837,8 @@ function viser(m, j, spec, provisoire) {
   const t = clamp(d0 / Math.max(5, v0 * 0.85), 0.2, 2);
   out.x = o.p.x + o.v.x * t; out.z = o.p.z + o.v.z * t;
   if (spec.type === 'profondeur') { const fwd = 4 + 6 * (spec.p ?? 0); out.z += sens(o.e) * fwd * 0.8; out.x += (o.v.x / (hypot(o.v.x, o.v.z) || 1)) * fwd * 0.2; }
-  out.x = clamp(out.x, -BX + 0.8, BX - 0.8); out.z = clamp(out.z, -BZ + 0.8, BZ - 0.8);
+  // (14/12, sorties de terrain) la passe vise dans l'aire de jeu, à 80 cm des lignes au moins
+  out.x = clamp(out.x, -BX + 1.8, BX - 1.8); out.z = clamp(out.z, -LB + 0.8, LB - 0.8);
   out.y = 0; out.t = t;
   return out;
 }

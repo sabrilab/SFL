@@ -32,7 +32,10 @@
 //     utilise les commandes de la table (piqué, enroulée, ras de terre, passe puissante, profondeur lobée, centre lobé,
 //     centre tendu) ; la variété vient d'un bruit borné à graine ;
 //   · le tacle à bon escient (point 15) : pas en série, la récupération au pied de face, le glissé de côté (tacleIA).
-import { PAS, CORPS as C, LB, BX, BZ, BUT_DL, JEU, butDe, sens, ELAN } from './constantes.js';
+import { PAS, CORPS as C, LB, BUT_DL, JEU, butDe, sens, ELAN, TERRAIN } from './constantes.js';
+// (14/12, sorties de terrain) pour l'IA, le fond est la ligne de but (à 30 cm près), plus le panneau 1 m derrière ; sur
+// les côtés, ses repères étaient déjà à l'intérieur des lignes de touche (BX = le panneau)
+const BX = TERRAIN.l / 2 + 1, BZ = LB - 0.3;
 import { av, zDe, planDe, styleDe, phaseDe, cibleAttaque, chanceBut } from './tactique.js';
 import { clamp, libre } from './corps.js';
 import { porteur, adversaireProche, aimantee } from './gestes.js';

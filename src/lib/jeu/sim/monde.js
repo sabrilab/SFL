@@ -46,7 +46,7 @@ import { creerCorps, pasCorps, libre, lancerGeste, finirGeste, clamp, impactDe, 
 import { creerBalle, pasBalle, antiBlocage, poserBalle } from './ballon.js';
 import { pasConduite, pasControle, demanderFrappe, pasDemande, pasFrappe, porteur, pasAnticipation, estFrappe, gestePrise, prendreBalle } from './gestes.js';
 import { pasCorpsACorps, demanderTacle, pasTacle, desequilibrer, demeler, balleCorps } from './contacts.js';
-import { pasGardien, pasCorpsGardien, contactGardien, tenirBalle } from './gardien.js';
+import { pasGardien, pasCorpsGardien, contactGardien, tenirBalle, donnerAuGardien } from './gardien.js';
 import { pasIA, intentionVide, conduire, aller, contourner, auDevant } from './ia.js';
 import { acos, atan2, cos, hypot, sin } from './maths.js';
 import { exigerMesures, CLIPS } from './clips.js';
@@ -79,8 +79,9 @@ export function creerMonde({ graine = 1, duree = JEU.duree, humains = [true, fal
     evts: [], journal,
     stats: { passes: 0, tirs: 0, tacles: 0, vols: 0, arrets: 0, buts: 0, epaules: 0, plongeons: 0, chutes: 0, antiBlocages: 0, demandes: 0, impacts: [],
       // (bola-app#26, lot 2)
-      fautes: 0, avantages: 0, coupsFrancs: 0, tirages: 0, contresTacle: 0, uneDeux: 0, aeriens: 0, appels: 0 },
+      fautes: 0, avantages: 0, coupsFrancs: 0, touches: 0, corners: 0, sortiesBut: 0, tirages: 0, contresTacle: 0, uneDeux: 0, aeriens: 0, appels: 0 },
     avantage: null,           // une faute notée : l'arbitre regarde l'avantage (pasAvantage)
+    hors: null,               // (14/12) la balle sortie de l'aire de jeu : un court temps mort, puis touche, corner ou sortie de but
     arret: null,              // un coup franc : la balle posée, les adversaires à 3 m (pasArret)
     passes: [],               // les deux dernières passes { de, a, t } (une-deux)
     elan: [0, 0],             // la jauge d'élan de chaque équipe, de 0 à 1 (constantes.js, ELAN)
@@ -197,7 +198,7 @@ export function engagement(m, e) {
     m.controle[eq] = eq === e ? porteurE.i : m.joueurs.find((j) => j.e === eq && j.role === 'A').i;
   }
   m.buteur = null;
-  m.avantage = null; m.arret = null; m.ecart = null; m.passes.length = 0;
+  m.avantage = null; m.arret = null; m.ecart = null; m.hors = null; m.passes.length = 0;
   // (bola-app#32, lot B) l'engagement : l'équipe qui engage a la balle, sans transition en cours
   m.possession = { e, t: m.t, perte: [-9, -9], recup: [-9, -9], pertePos: [null, null] };
 }
@@ -788,6 +789,77 @@ function coupFranc(m, A) {
 }
 
 /**
+ * (14/12, Sabri : « prends en compte les sorties de terrain ») La balle a franchi tout entière une ligne de l'aire de
+ * jeu (les lignes de touche à ±9 m, les lignes de but à ±15 m ; les panneaux sont 1 m plus loin) : le jeu s'arrête.
+ * Ligne de touche : touche au pied pour l'équipe qui ne l'a pas touchée en dernier. Ligne de but : corner si c'est un
+ * défenseur (ou son gardien) qui l'a touchée en dernier, sinon sortie de but, la balle dans les mains du gardien.
+ * La balle finit d'abord sa course (m.hors, pasHors) : une frappe à côté va jusqu'au panneau avant la remise en jeu.
+ */
+function horsJeu(m) {
+  const b = m.balle, p = b.p;
+  if (m.phase !== 'jeu' || b.garde != null || b.filet != null) return;
+  const R = BALLON.R, lx = TERRAIN.l / 2, coteX = Math.abs(p.x) > lx + R, coteZ = Math.abs(p.z) > LB + R;
+  if (!coteX && !coteZ) return;
+  // balle conduite : elle roule 40 cm devant le pied ; elle n'est sortie que si son porteur a lui-même franchi la ligne
+  // (longer la touche balle au pied ne doit pas être un piège pour la main)
+  const por = b.possesseur != null ? m.joueurs[b.possesseur] : null;
+  if (por && Math.abs(por.p.x) <= lx && Math.abs(por.p.z) <= LB) return;
+  const d = b.dernier != null ? m.joueurs[b.dernier] : null, eD = d ? d.e : 0;
+  let H;
+  if (coteZ) {
+    const s = Math.sign(p.z), def = butDe(0) * s > 0 ? 0 : 1;
+    if (eD === def) H = { genre: 'corner', e: 1 - def, x: (Math.sign(p.x) || 1) * (lx - 0.15), z: s * (LB - 0.15), t: 0.55 };
+    else H = { genre: 'sortieBut', e: def, x: 0, z: s * (LB - 1), t: 0.7 };
+  } else {
+    H = { genre: 'touche', e: 1 - eD, x: Math.sign(p.x) * (lx - 0.1), z: clamp(p.z, -LB + 1, LB - 1), t: 0.4 };
+  }
+  // une faute en attente d'avantage : le coup franc d'abord
+  if (m.avantage) { coupFranc(m, m.avantage); return; }
+  m.hors = H; m.ecart = null;
+  // (b.tir reste jusqu'à la remise en jeu : la frappe qui sort garde son vol)
+  b.possesseur = null; b.recepteur = null;
+  for (const j of m.joueurs) { j.demande = null; j.file = null; if (j.tireCible != null) { j.tireCible = null; j.tireT = 0; } }
+  m.ev('hors', { genre: H.genre, e: H.e, x: p.x, z: p.z });
+}
+
+/** Le temps mort après une sortie : chacun s'arrête, la balle finit sa course ; puis la remise en jeu. */
+function pasHors(m) {
+  const H = m.hors, b = m.balle;
+  H.t -= PAS;
+  for (const j of m.joueurs) { if (j.absent) continue; intentionVide(j.int); j.int.regard = b.p; pasCorps(j, PAS, false); }
+  demeler(m);
+  for (const j of m.joueurs) borner(j);
+  pasBalle(b, (type, f) => chocBalle(m, type, f));
+  balleCorps(m);
+  if (H.t > 0) return;
+  m.hors = null;
+  if (H.genre === 'sortieBut') {
+    const k = m.joueurs.find((j) => j.gardien && j.e === H.e && !j.absent);
+    if (k) { donnerAuGardien(m, k); m.stats.sortiesBut++; m.ev('sortieBut', { e: H.e, j: k.i }); return; }
+  }
+  remise(m, H);
+}
+
+/** Touche au pied ou corner : la balle posée sur la ligne, au joueur de champ debout le plus proche ; la suite est celle du coup franc. */
+function remise(m, H) {
+  m.avantage = null;
+  const b = m.balle;
+  const debout = (j) => !j.absent && !j.gardien && j.e === H.e && j.mode !== 'sol' && j.mode !== 'releve';
+  let tireur = null, bd = Infinity;
+  for (const pass of [debout, (j) => !j.absent && !j.gardien && j.e === H.e]) {
+    if (tireur) break;
+    for (const j of m.joueurs) if (pass(j)) { const d = hypot(j.p.x - H.x, j.p.z - H.z); if (d < bd) { bd = d; tireur = j; } }
+  }
+  if (!tireur) tireur = m.joueurs.find((j) => j.e === H.e && !j.absent);
+  for (const j of m.joueurs) { j.demande = null; j.file = null; if (j.tireCible != null) { j.tireCible = null; j.tireT = 0; } }
+  poserBalle(b, H.x, H.z);
+  b.garde = null; b.tir = null; b.recepteur = null; b.possesseur = tireur.i; b.dernier = tireur.i; b.dernierT = m.t;
+  m.arret = { t: JEU.coupFranc.pause, age: 0, x: H.x, z: H.z, e: H.e, tireur: tireur.i, genre: H.genre };
+  if (H.genre === 'corner') m.stats.corners++; else m.stats.touches++;
+  m.ev(H.genre, { e: H.e, j: tireur.i, x: H.x, z: H.z });
+}
+
+/**
  * Pendant le coup franc : la balle reste posée ; le tireur vient derrière elle, les adversaires reculent à 3 m, les
  * coéquipiers se placent (IA), les gardiens restent dans leur but. Fin : la pause passée, le tireur à la balle et les adversaires à 3 m (4,5 s au
  * plus, 6 s si un adversaire n'est pas encore à 2,4 m) ; ensuite les adversaires restent à 3 m (tenirEcart) tant qu'elle n'est pas jouée.
@@ -973,6 +1045,8 @@ export function pas(m, entrees = null) {
     // (bola-app#32, lot B) la croix de la manette (1 2 3 au clavier) : le plan de l'équipe
     if (src?.tactique) choisirPlan(m, e, src.tactique);
   }
+  // (14/12) la balle est sortie : elle finit sa course, puis la remise en jeu
+  if (m.hors) { pasHors(m); return; }
   // (bola-app#26, lot 2) un coup franc : la balle posée, chacun se place, puis le jeu reprend
   if (m.arret) {
     // (14/12, parties jouées au doigt : une passe ou une frappe demandée pendant la mise en place d'un coup franc était
@@ -1104,6 +1178,7 @@ export function pas(m, entrees = null) {
     if (antiBlocage(b)) { m.stats.antiBlocages++; m.ev('relanceCoin', {}); }
     melee(m);
     if (marque >= 0) but(m, marque);
+    else horsJeu(m);
   }
   if (m.phase === 'jeu') pasAvantage(m);
 
