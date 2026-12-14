@@ -13,6 +13,14 @@
 // écran rangé sur la tablette ne revient donc ni sur le téléphone, ni sur
 // l'ordinateur, ni après une reconnexion qui a vidé le navigateur.
 //
+// Depuis le 14/12 (Bola : « des notifications que le joueur voit […] elles
+// sont persistantes […] quand le joueur l'a vu, il faut les enlever », par
+// exemple « quand on est en division 1 ») : la révélation des divisions du
+// dimanche (« Tu restes en D1 ») et chaque nouvelle carte révélée
+// (nouvelle-carte.tsx) se rangent ici aussi. Vues sur un appareil, elles ne
+// reviennent plus sur les autres. Le paywall, lui, reste visible : il n'est
+// pas une annonce et n'a pas de clé ici.
+//
 // Les valeurs sont des instants (Date.now()), des jours (« 2026-12-12 ») ou
 // des dates ISO : la plus récente gagne. Sans base (aperçu, hors ligne), rien
 // ne change : le téléphone se souvient seul, comme avant.
@@ -27,6 +35,9 @@ const PREFIXES = [
   "bola-premier-match-vu-",
   "bola-plus-bandeau-",
   "bola-plus-ouverture-",
+  "sfl-bilan-divisions-",
+  "sfl-carte-vue-",
+  "sfl-badge-vu-",
 ];
 
 const partagee = (cle: string) => PREFIXES.some((p) => cle.startsWith(p));
@@ -50,15 +61,19 @@ function lire(cle: string): string | null {
 }
 
 async function envoyer(p: Record<string, string>): Promise<void> {
-  if (!Object.keys(p).length) return;
+  const tout = Object.entries(p);
+  if (!tout.length) return;
   try {
     const { data } = await supabase().auth.getSession();
     if (!data.session) return;
-    await supabase().rpc("ranger", { p });
+    // ranger() refuse un envoi de plus de 4 ko : par paquets.
+    for (let i = 0; i < tout.length; i += PAQUET) await supabase().rpc("ranger", { p: Object.fromEntries(tout.slice(i, i + PAQUET)) });
   } catch {
     /* hors ligne, ou base pas encore migrée : le téléphone se souvient seul */
   }
 }
+
+const PAQUET = 30;
 
 /** Écrit sur ce téléphone, et dans la base pour les autres appareils du joueur. */
 export function ranger(cle: string, valeur: string): void {
@@ -70,12 +85,36 @@ export function ranger(cle: string, valeur: string): void {
   if (partagee(cle)) void envoyer({ [cle]: valeur });
 }
 
+/** Plusieurs d'un coup (les badges vus) : un seul envoi par paquet. */
+export function rangerTout(p: Record<string, string>): void {
+  const partagees: Record<string, string> = {};
+  for (const [cle, valeur] of Object.entries(p)) {
+    try {
+      localStorage.setItem(cle, valeur);
+    } catch {}
+    if (partagee(cle)) partagees[cle] = valeur;
+  }
+  void envoyer(partagees);
+}
+
 /**
  * À l'ouverture : ce que les autres appareils ont rangé arrive sur celui-ci,
  * et ce que celui-ci avait rangé seul (avant le 12/12, ou hors ligne) part
  * dans la base. Ne lève jamais.
  */
-export async function rapatrierRangements(nom: string): Promise<void> {
+export function rapatrierRangements(nom: string): Promise<void> {
+  // Plusieurs écrans de l'ouverture le demandent au même instant (les
+  // invitations, la cérémonie des cartes) : une seule lecture de la base.
+  const t = Date.now();
+  if (dernier && dernier.nom === nom && t - dernier.t < 10_000) return dernier.p;
+  const p = rapatrier(nom);
+  dernier = { nom, t, p };
+  return p;
+}
+
+let dernier: { nom: string; t: number; p: Promise<void> } | null = null;
+
+async function rapatrier(nom: string): Promise<void> {
   try {
     const { data: auth } = await supabase().auth.getSession();
     const uid = auth.session?.user.id;

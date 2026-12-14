@@ -25,6 +25,12 @@
 // jour où la suivante se joue (le 8, celui de la J4 n'a plus de sens). Un
 // toucher n'importe où la referme. Pendant la cérémonie, les autres
 // annonces attendent (ceremonie.ts : les badges).
+//
+// Vu une fois, vu partout (Bola, 14/12 : « quand le joueur l'a vu, il faut
+// les enlever ») : la division vue et chaque carte révélée se rangent aussi
+// dans la base (lib/sfl/rangements.ts), et l'ouverture relit la base avant
+// de rien décider. Rien ne revient sur la tablette, l'ordinateur, l'app
+// installée à côté de Safari, ni après une reconnexion.
 
 import { useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
@@ -44,6 +50,7 @@ import { estLeJour } from "@/lib/sfl/convocation-temps";
 import { maintenant } from "@/lib/sfl/horloge";
 import { ouvrirCeremonie } from "@/lib/sfl/ceremonie";
 import type { Saison } from "@/lib/sfl/saisie/types";
+import { rapatrierRangements, ranger } from "@/lib/sfl/rangements";
 
 const GLOW: Record<string, string> = {
   def: "rgba(127,212,255,.75)",
@@ -68,10 +75,17 @@ function bilanVu(cle: string): boolean {
   }
 }
 function noterBilanVu(cle: string) {
+  // Sur ce téléphone et dans la base : vue ici, vue partout.
+  ranger(cle, String(Date.now()));
+}
+
+/** Une carte révélée, partagée entre les appareils du joueur (son titre et sa date). */
+const carteVueKey = (titre: string, me: string) => `sfl-carte-vue-${titre}-${me}`;
+function carteVueAilleurs(titre: string, me: string): boolean {
   try {
-    localStorage.setItem(cle, String(Date.now()));
+    return localStorage.getItem(carteVueKey(titre, me)) !== null;
   } catch {
-    /* stockage interdit : rien à retenir */
+    return false;
   }
 }
 
@@ -145,46 +159,64 @@ export function NouvellesCartes() {
     const cle = `${moment}|${me}`;
     if (moment === 0 || cle === traite.current) return;
     traite.current = cle;
-    const division = bilanAMontrer(ligue.current.divisions, ligue.current.comptees, ligue.current.numero, me, ligue.current.journees, maintenant());
-    const mine = cartes.current.filter((c) => c.player === me);
-    const keys = mine.map(carteKey);
-    const raw = localStorage.getItem(vuKey(me));
-
-    // Première visite de ce joueur : tout l'historique est « vu », en silence.
-    let fresh: BoostCardData[] = [];
-    if (raw === null) {
-      localStorage.setItem(vuKey(me), JSON.stringify(keys));
-    } else {
-      let seen: string[];
-      try {
-        const parsed: unknown = JSON.parse(raw);
-        // Un stockage abîmé ne doit pas faire tomber l'écran : sans tableau,
-        // on repart d'une liste vide plutôt que de laisser `new Set` échouer.
-        seen = Array.isArray(parsed) ? parsed : [];
-      } catch {
-        seen = [];
-      }
-      const seenSet = new Set(seen.map(titreDate));
-      fresh = mine.filter((c) => !seenSet.has(titreDate(carteKey(c))));
-    }
-    if (fresh.length === 0 && !division) return;
-
-    finCeremonie.current?.();
-    const fin = ouvrirCeremonie();
-    finCeremonie.current = fin;
+    let annule = false;
+    let fin: (() => void) | null = null;
     let ouverte = false;
-    // Un temps de respiration après le splash d'ouverture, puis la cérémonie.
-    const timer = setTimeout(() => {
-      ouverte = true;
-      setBilan(division);
-      setArrivee(false);
-      setQueue(fresh.length ? fresh : null);
-      setIndex(0);
-      setRevealed(false);
-    }, 1400);
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    // Ce que ses autres appareils ont déjà vu arrive d'abord (rangements.ts).
+    void rapatrierRangements(me).then(() => {
+      if (annule) return;
+      const division = bilanAMontrer(ligue.current.divisions, ligue.current.comptees, ligue.current.numero, me, ligue.current.journees, maintenant());
+      const mine = cartes.current.filter((c) => c.player === me);
+      const keys = mine.map(carteKey);
+      let raw: string | null = null;
+      try {
+        raw = localStorage.getItem(vuKey(me));
+      } catch {
+        raw = "[]";
+      }
+
+      // Première visite de ce joueur : tout l'historique est « vu », en silence.
+      let fresh: BoostCardData[] = [];
+      if (raw === null) {
+        try {
+          localStorage.setItem(vuKey(me), JSON.stringify(keys));
+        } catch {}
+      } else {
+        let seen: string[];
+        try {
+          const parsed: unknown = JSON.parse(raw);
+          // Un stockage abîmé ne doit pas faire tomber l'écran : sans tableau,
+          // on repart d'une liste vide plutôt que de laisser `new Set` échouer.
+          seen = Array.isArray(parsed) ? parsed : [];
+        } catch {
+          seen = [];
+        }
+        const seenSet = new Set(seen.map(titreDate));
+        fresh = mine.filter((c) => {
+          const t = titreDate(carteKey(c));
+          return !seenSet.has(t) && !carteVueAilleurs(t, me);
+        });
+      }
+      if (fresh.length === 0 && !division) return;
+
+      finCeremonie.current?.();
+      fin = ouvrirCeremonie();
+      finCeremonie.current = fin;
+      // Un temps de respiration après le splash d'ouverture, puis la cérémonie.
+      timer = setTimeout(() => {
+        ouverte = true;
+        setBilan(division);
+        setArrivee(false);
+        setQueue(fresh.length ? fresh : null);
+        setIndex(0);
+        setRevealed(false);
+      }, 1400);
+    });
     return () => {
+      annule = true;
       clearTimeout(timer);
-      if (!ouverte) fin();
+      if (fin && !ouverte) fin();
     };
   }, [connecte, me, moment]);
 
@@ -285,7 +317,12 @@ export function NouvellesCartes() {
     } catch {
       seen = [];
     }
-    localStorage.setItem(vuKey(me), JSON.stringify([...new Set([...seen, ...montrees])]));
+    try {
+      localStorage.setItem(vuKey(me), JSON.stringify([...new Set([...seen, ...montrees])]));
+    } catch {}
+    // Révélée ici, elle ne revient sur aucun autre appareil.
+    const t = Date.now();
+    for (const k of montrees) ranger(carteVueKey(titreDate(k), me), String(t));
     setQueue(null);
   }
 

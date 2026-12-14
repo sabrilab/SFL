@@ -80,6 +80,7 @@ import { cn } from "@/lib/utils";
 import { Nom } from "@/components/sfl/nom";
 import { saisonsBolaDe } from "@/lib/sfl/carte-bola";
 import { apresLaCeremonie } from "@/lib/sfl/ceremonie";
+import { rangerTout, rapatrierRangements } from "@/lib/sfl/rangements";
 
 /** Les métaux : le dégradé, l'encre gravée dessus, le listel du bord. */
 const METAL: Record<Metal, { stops: [string, string, string]; encre: string; listel: string; trait: string }> = {
@@ -1050,6 +1051,8 @@ function AussiSaison({ id, moi }: { id: ClassementId; moi: string }) {
 /* ----------------------------- Nouveaux badges ---------------------------- */
 
 const vuKey = (nom: string) => `sfl-badges-vus-${nom}`;
+/** Un badge annoncé, partagé entre les appareils du joueur (lib/sfl/rangements.ts). */
+const badgeVuKey = (c: string, nom: string) => `sfl-badge-vu-${c}-${nom}`;
 
 /** Annonce les paliers gagnés depuis la dernière visite. */
 export function NouveauxBadges() {
@@ -1071,43 +1074,66 @@ export function NouveauxBadges() {
     const cle = `${moment}|${me}`;
     if (moment === 0 || cle === traite.current) return;
     traite.current = cle;
-    const etats = vitrine(saisonLue.current, me, new Date());
-    const cles = clesGagnees(etats);
-    let vus: string[] | null = null;
-    try {
-      const brut = localStorage.getItem(vuKey(me));
-      if (brut) vus = JSON.parse(brut) as string[];
-    } catch {}
-    try {
-      localStorage.setItem(vuKey(me), JSON.stringify(cles));
-    } catch {}
-
-    const nouveaux = vus ? cles.filter((c) => !vus!.includes(c)) : cles;
-    if (!nouveaux.length) return;
-    // Jamais par-dessus une cérémonie (ta division, tes cartes) : après elle
-    // (ceremonie.ts). Une fois promises, elles sortent, même si l'on quitte
-    // l'app entre-temps : elles sont déjà notées vues.
-    const timer = setTimeout(() => apresLaCeremonie(annoncer), 2500);
-    function annoncer() {
-      if (!vus) {
-        toast(`Tu as ${nouveaux.length} badge${nouveaux.length > 1 ? "s" : ""}`, {
-          description: "Ils t'attendent dans Ma carte.",
-          action: { label: "Voir", onClick: () => (window.location.href = "/profil/badges") },
-        });
-        return;
+    let annule = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    // Vu une fois, vu partout (Bola, 14/12) : ce que ses autres appareils ont
+    // déjà annoncé arrive d'abord (lib/sfl/rangements.ts).
+    void rapatrierRangements(me).then(() => {
+      if (annule) return;
+      const etats = vitrine(saisonLue.current, me, new Date());
+      const cles = clesGagnees(etats);
+      let vus: string[] | null = null;
+      try {
+        const brut = localStorage.getItem(vuKey(me));
+        if (brut) vus = JSON.parse(brut) as string[];
+      } catch {}
+      try {
+        localStorage.setItem(vuKey(me), JSON.stringify(cles));
+      } catch {}
+      const ailleurs = (c: string) => {
+        try {
+          return localStorage.getItem(badgeVuKey(c, me)) !== null;
+        } catch {
+          return false;
+        }
+      };
+      const nouveaux = cles.filter((c) => !vus?.includes(c) && !ailleurs(c));
+      // Annoncés ici ou déjà connus : rangés pour tous ses appareils.
+      const t = String(Date.now());
+      const aRanger: Record<string, string> = {};
+      for (const c of cles) if (!ailleurs(c)) aRanger[badgeVuKey(c, me)] = t;
+      rangerTout(aRanger);
+      if (!nouveaux.length) return;
+      // Le tout premier passage (aucun badge connu nulle part) : un seul message.
+      const premiere = !vus && nouveaux.length === cles.length;
+      // Jamais par-dessus une cérémonie (ta division, tes cartes) : après elle
+      // (ceremonie.ts). Une fois promises, elles sortent, même si l'on quitte
+      // l'app entre-temps : elles sont déjà notées vues.
+      timer = setTimeout(() => apresLaCeremonie(annoncer), 2500);
+      function annoncer() {
+        if (premiere) {
+          toast(`Tu as ${nouveaux.length} badge${nouveaux.length > 1 ? "s" : ""}`, {
+            description: "Ils t'attendent dans Ma carte.",
+            action: { label: "Voir", onClick: () => (window.location.href = "/profil/badges") },
+          });
+          return;
+        }
+        for (const c of nouveaux.slice(0, 3)) {
+          const [id, palier] = c.split(":");
+          const def = TROPHEES.find((t) => t.id === id);
+          const m = metal(Number(palier));
+          if (!def || !m) continue;
+          toast.success(`Nouveau badge · ${def.nom} ${NOM_METAL[m]}`, {
+            description: def.inscription,
+            action: { label: "Voir", onClick: () => (window.location.href = "/profil/badges") },
+          });
+        }
       }
-      for (const c of nouveaux.slice(0, 3)) {
-        const [id, palier] = c.split(":");
-        const def = TROPHEES.find((t) => t.id === id);
-        const m = metal(Number(palier));
-        if (!def || !m) continue;
-        toast.success(`Nouveau badge · ${def.nom} ${NOM_METAL[m]}`, {
-          description: def.inscription,
-          action: { label: "Voir", onClick: () => (window.location.href = "/profil/badges") },
-        });
-      }
-    }
-    return () => clearTimeout(timer);
+    });
+    return () => {
+      annule = true;
+      clearTimeout(timer);
+    };
   }, [actif, me, moment]);
 
   return null;
