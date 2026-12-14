@@ -191,3 +191,16 @@ touches, et en bas quelques mots ».
 - Mesuré en rendu logiciel (aucune carte graphique, 1280 × 720) : 3 images par seconde au départ, 12 après 20 s d'adaptation.
 - Le mode choisi dans la pause agit tout de suite sur ce qui peut changer en cours de match ; le plateau lui-même (gazon,
   ombres, sièges) change au chargement suivant.
+
+## Créateur de têtes à composants (14/12/2026, nuit, deuxième passe)
+
+- Référence confirmée par Sabri : la jaquette Bola 27 du paywall (v6 violet, `version-g.jpg`) : 3D stylisée, visages nets,
+  barbes courtes au bord franc, sourcils marqués, corps sportifs et élancés.
+- `src/lib/jeu/tete-pate.js` : composants choisis par l'apparence : forme du visage (6), yeux (6 couleurs), nez, lèvres,
+  sourcils, oreilles, coupe (8 : rasé, court, dégradé, mèche, bouclé, afro, long, locks), barbe (5). La peau est peinte
+  aux sommets (rose des joues, ombre des creux, lèvres) ; le maillage se resserre sur le visage ; les cheveux et la
+  barbe sont la surface de la tête décalée, bosselée par un relief en 3D (`bosses3`).
+- Corps (`personnage.js`, `FIN`) : taille et cuisses affinées, épaules gardées par le haut du buste ; tête un peu plus grosse.
+- Planche de contrôle : `_test.tetePate` expose le créateur (têtes posées dans la scène, caméra à 2 m).
+- Suite voulue par Sabri : déduire l'apparence de la photo de la carte du joueur par un système interne à l'app (ni API
+  ni IA générative) ; `SCHEMA_APPARENCE` reste le contrat (remplace l'idée d'une API Haiku).

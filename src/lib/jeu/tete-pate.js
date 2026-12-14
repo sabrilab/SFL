@@ -16,7 +16,8 @@ import { matiere } from './rendu/materiaux.js';
 
 export const PEAUX = ['#e8c3a6', '#dcae8a', '#c98f67', '#a8704a', '#7d4e30', '#55331f'];
 export const TEINTES_CHEVEUX = ['#0d0b0a', '#1e1611', '#3a2616', '#6b4423', '#b8925a', '#8d8d8a'];
-export const COIFFURES = ['rase', 'court', 'degrade', 'boucle', 'afro', 'long'];
+export const COIFFURES = ['rase', 'court', 'degrade', 'meche', 'boucle', 'afro', 'long', 'locks'];
+export const YEUX = ['#2a1a10', '#4a2c14', '#6b4a1e', '#5c6b3a', '#4f7186', '#7d8791'];
 export const BARBES = ['aucune', 'ombre', 'courte', 'pleine', 'bouc'];
 // (14/12, Sabri : « pas une sphère, une vraie forme de tête […] comme les planches "si vous avez un visage ovale…" :
 // un visage long avec les joues creusées, ou un visage plutôt rond ») les types de visage : chacun règle la longueur
@@ -43,8 +44,10 @@ export const SCHEMA_APPARENCE = {
   menton: { type: 'nombre', min: -1, max: 1, sens: 'menton : −1 court et fuyant, 1 fort et avancé' },
   nez: { type: 'nombre', min: -1, max: 1, sens: 'nez : −1 petit et fin, 1 fort et large' },
   sourcils: { type: 'nombre', min: -1, max: 1, sens: 'sourcils : −1 fins, 1 épais' },
+  levres: { type: 'nombre', min: -1, max: 1, sens: 'lèvres : −1 fines, 1 pleines' },
+  yeux: { type: 'index', de: YEUX, sens: 'couleur des yeux : brun très foncé, brun, noisette, vert, bleu, gris' },
   oreilles: { type: 'nombre', min: -1, max: 1, sens: 'oreilles : −1 petites et collées, 1 grandes et décollées' },
-  cheveux: { type: 'choix', de: COIFFURES, sens: 'coiffure : rasé, court, dégradé (court sur les côtés, plus haut dessus), bouclé, afro, long bouclé' },
+  cheveux: { type: 'choix', de: COIFFURES, sens: 'coiffure : rasé, court, dégradé (court sur les côtés, plus haut dessus), mèche relevée sur le devant, bouclé, afro, long bouclé jusqu’à la nuque, locks courtes' },
   teinteCheveux: { type: 'index', de: TEINTES_CHEVEUX, sens: 'noir, brun foncé, châtain, châtain clair, blond, gris' },
   barbe: { type: 'choix', de: BARBES, sens: 'aucune, ombre de barbe, barbe courte, barbe pleine, bouc et moustache' },
   taille: { type: 'nombre', min: -1, max: 1, sens: 'taille du joueur : −1 petit (1,71 m), 0 moyen (1,80 m), 1 grand (1,91 m)' },
@@ -58,7 +61,7 @@ export function normaliserApparence(a = {}) {
   return {
     peau: choix(a.peau, PEAUX, 2), forme: FORMES[choix(a.forme, FORMES, 0)],
     joues: borne(a.joues, -1, 1), machoire: borne(a.machoire, -1, 1), menton: borne(a.menton, -1, 1),
-    nez: borne(a.nez, -1, 1), sourcils: borne(a.sourcils, -1, 1), oreilles: borne(a.oreilles, -1, 1),
+    nez: borne(a.nez, -1, 1), sourcils: borne(a.sourcils, -1, 1), oreilles: borne(a.oreilles, -1, 1), levres: borne(a.levres, -1, 1), yeux: choix(a.yeux, YEUX, 0),
     cheveux: COIFFURES[choix(a.cheveux, COIFFURES, 1)], teinteCheveux: choix(a.teinteCheveux, TEINTES_CHEVEUX, 0), barbe: BARBES[choix(a.barbe, BARBES, 0)],
     taille: borne(a.taille, -1, 1), carrure: borne(a.carrure, -1, 1),
   };
@@ -76,9 +79,13 @@ export function tirerApparence(r = Math.random) {
   const peau = Math.floor(r() * PEAUX.length);
   // des cheveux foncés le plus souvent ; les teintes claires surtout sur les peaux claires
   const t = r(), teinteCheveux = t < 0.5 ? 0 : t < 0.78 ? 1 : t < 0.9 ? 2 : peau <= 2 ? (t < 0.96 ? 3 : 4) : 1;
-  const c = r(), cheveux = COIFFURES[c < 0.14 ? 0 : c < 0.4 ? 1 : c < 0.62 ? 2 : c < 0.82 ? 3 : c < 0.92 ? 4 : 5];
+  const frise = peau >= 3; // les cheveux crépus plus souvent sur les peaux foncées
+  const c = r(), cheveux = frise
+    ? (c < 0.14 ? 'rase' : c < 0.26 ? 'court' : c < 0.48 ? 'degrade' : c < 0.66 ? 'boucle' : c < 0.82 ? 'afro' : c < 0.95 ? 'locks' : 'long')
+    : (c < 0.1 ? 'rase' : c < 0.32 ? 'court' : c < 0.52 ? 'degrade' : c < 0.72 ? 'meche' : c < 0.9 ? 'boucle' : 'long');
+  const y = r(), yeux = peau >= 3 ? (y < 0.75 ? 0 : 1) : y < 0.35 ? 1 : y < 0.6 ? 2 : y < 0.75 ? 3 : y < 0.9 ? 4 : 5;
   const b = r(), barbe = BARBES[b < 0.28 ? 0 : b < 0.48 ? 1 : b < 0.72 ? 2 : b < 0.9 ? 3 : 4];
-  return normaliserApparence({ peau, forme: FORMES[Math.floor(r() * FORMES.length)], joues: doux(), machoire: doux(), menton: doux(), nez: r() * 2 - 1, sourcils: r() * 2 - 1,
+  return normaliserApparence({ peau, forme: FORMES[Math.floor(r() * FORMES.length)], joues: doux(), machoire: doux(), menton: doux(), nez: r() * 2 - 1, sourcils: r() * 2 - 1, levres: peau >= 3 ? 0.2 + 0.8 * r() : doux(), yeux,
     oreilles: doux(), cheveux, teinteCheveux, barbe, taille: doux(), carrure: doux() });
 }
 
@@ -106,8 +113,8 @@ function formeDe(A) {
     [-0.55, 0.62 * mach], [-0.8, 0.4 * menton * (0.45 + 0.55 * mach)], [-0.95, 0.2 * menton], [-1, 0]];
   const F = [[1, 0], [0.93, 0.42], [0.72, 0.8], [0.45, 0.92], [0.2, 0.93], [-0.1, 0.9], [-0.5, 0.9], [-0.82, 0.8 + 0.04 * A.menton], [-0.96, 0.5], [-1, 0.2]];
   const B = [[1, 0], [0.93, 0.5], [0.65, 0.98], [0.25, 1.1], [-0.15, 0.98], [-0.45, 0.66], [-0.75, 0.42], [-1, 0.2]];
-  const N = [[1, 2], [0.4, 2.05], [0, 2.15], [-0.55, T.n + 0.25 * Math.max(0, A.machoire)], [-0.85, T.n * 0.92], [-1, 2]];
-  const nez = 0.19 + 0.06 * A.nez, nezL = 0.115 + 0.035 * A.nez;
+  const N = [[1, 2], [0.4, 2.05], [0, 2.15], [-0.55, T.n + 0.12 + 0.25 * Math.max(0, A.machoire)], [-0.85, T.n * 1.05], [-1, 2]];
+  const nez = 0.24 + 0.07 * A.nez, nezL = 0.1 + 0.035 * A.nez;
   /** Le point de la tête à la hauteur y (1 → −1) et à l'angle a (0 : à droite, π/2 : le visage, −π/2 : la nuque). */
   return function surface(y, a, out) {
     const w = Math.max(0, cle(W, y)), f = Math.max(0, cle(F, y)), b = Math.max(0, cle(B, y)), e = 2 / cle(N, y);
@@ -116,16 +123,24 @@ function formeDe(A) {
     if (s > 0) {
       const m = Math.min(1, s * 1.6), ax = Math.abs(x);
       let d = 0;
-      d += 0.045 * g2(ax, y, 0.3, 0.3, 0.3, 0.07);                              // les arcades
-      d -= 0.055 * g2(ax, y, 0.33, 0.12, 0.15, 0.085);                          // les orbites
-      const k = Math.max(0, Math.min(1, (0.2 - y) / 0.45));                     // le long du nez, de la racine au bout
-      if (y < 0.24 && y > -0.42) d += (0.04 + nez * k * k) * Math.exp(-((x / (0.06 + nezL * k)) ** 2)) * (y > -0.27 ? 1 : Math.max(0, 1 - (-0.27 - y) / 0.09));
-      d += 0.035 * pom * g2(ax, y, 0.47, -0.02, 0.2, 0.12);                     // les pommettes
+      d += 0.07 * g2(ax, y, 0.3, 0.31, 0.3, 0.075);                             // les arcades
+      d -= 0.06 * g2(ax, y, 0.32, 0.07, 0.17, 0.1);                              // les orbites
+      const k = Math.max(0, Math.min(1, (0.22 - y) / 0.46));                    // le long du nez, de la racine au bout
+      if (y < 0.26 && y > -0.42) d += (0.035 + nez * k * k) * Math.exp(-((x / (0.055 + nezL * k)) ** 2)) * (y > -0.24 ? 1 : lisse(y, -0.52, -0.24));
+      d += (0.03 + 0.015 * A.nez) * g2(x, y, 0, -0.25, 0.085, 0.085);            // le bout du nez, rond
+      d += (0.03 + 0.015 * A.nez) * g2(ax, y, 0.105 + 0.02 * A.nez, -0.28, 0.05, 0.06); // les ailes du nez
+      d -= 0.02 * g2(ax, y, 0.19, -0.2, 0.05, 0.1);                             // le pli entre le nez et la joue
+      d += 0.04 * pom * g2(ax, y, 0.47, -0.04, 0.2, 0.12);                      // les pommettes
       d -= 0.07 * creux * g2(ax, y, 0.5, -0.4, 0.2, 0.17);                      // le creux (ou le plein) des joues
-      d += 0.05 * g2(x, y, 0, -0.54, 0.27, 0.11);                               // la bouche
-      d -= 0.02 * g2(x, y, 0, -0.545, 0.2, 0.018);                              // la fente des lèvres
-      d -= 0.025 * g2(x, y, 0, -0.68, 0.2, 0.05);                               // le pli sous la lèvre
-      d += (0.05 + 0.04 * A.menton) * g2(x, y, 0, -0.85, 0.2, 0.1);             // le menton
+      // la bouche : un bourrelet, deux lèvres, la fente qui remonte aux coins (un léger sourire)
+      const yb = -0.54 + 0.5 * x * x, lv = 1 + 0.45 * A.levres;
+      d += 0.045 * g2(x, y, 0, -0.54, 0.28, 0.12);
+      d += 0.022 * lv * g2(x, y, 0, yb + 0.045, 0.17, 0.03) * (1 - 0.5 * g2(x, y, 0, -0.47, 0.03, 0.05)); // la lèvre du haut et son arc
+      d += 0.03 * lv * g2(x, y, 0, yb - 0.05, 0.14, 0.035);                     // la lèvre du bas, plus pleine
+      d -= 0.03 * Math.exp(-(((y - yb) / 0.014) ** 2)) * Math.max(0, 1 - (ax / 0.21) ** 4); // la fente
+      d -= 0.012 * g2(x, y, 0, -0.42, 0.03, 0.05);                              // le sillon sous le nez
+      d -= 0.028 * g2(x, y, 0, -0.69, 0.2, 0.045);                              // le pli sous la lèvre
+      d += (0.08 + 0.04 * A.menton) * g2(x, y, 0, -0.85, 0.22, 0.1);            // le menton
       z += d * m;
       x -= Math.sign(x) * 0.05 * creux * g2(ax, y, 0.55, -0.4, 0.25, 0.17) * (1 - m * 0.5);
     }
@@ -137,15 +152,16 @@ function formeDe(A) {
 
 const CENTRE = new THREE.Vector3(0, 0.1, -0.03);
 /** Une nappe de la surface : colonnes d'angle a0 → a1, lignes de haut(a) à bas(a), décalée de ep(t, a) vers l'extérieur. */
-function nappe(surface, { a0, a1, na, nt, haut, bas, ep = null, couleur }) {
+const parMorceaux = (K, u) => { let i = 0; while (i < K.length - 2 && u > K[i + 1][0]) i++; const [u0, v0] = K[i], [u1, v1] = K[i + 1]; return v0 + ((v1 - v0) * (u - u0)) / (u1 - u0 || 1); };
+function nappe(surface, { a0, a1, na, nt, haut, bas, ep = null, couleur, angles = null, rangs = null }) {
   const pos = new Float32Array((na + 1) * (nt + 1) * 3), col = new Float32Array((na + 1) * (nt + 1) * 3), idx = [];
   const v = new THREE.Vector3(), d = new THREE.Vector3(), c = new THREE.Color();
   for (let i = 0; i <= na; i++) {
-    const a = a0 + ((a1 - a0) * i) / na, yh = haut(a), yb = bas(a);
+    const a = angles ? parMorceaux(angles, i / na) : a0 + ((a1 - a0) * i) / na, yh = haut(a), yb = bas(a);
     for (let j = 0; j <= nt; j++) {
       const t = j / nt;
       // (en haut du crâne, les lignes se resserrent comme sur une sphère : y = cos)
-      const y = yh >= 0.999 ? yh + (yb - yh) * (1 - Math.cos((t * Math.PI) / 2 * (yb <= -0.999 ? 2 : 1))) / (yb <= -0.999 ? 2 : 1) : yh + (yb - yh) * t;
+      const y = rangs ? parMorceaux(rangs, t) : yh >= 0.999 ? yh + (yb - yh) * (1 - Math.cos((t * Math.PI) / 2 * (yb <= -0.999 ? 2 : 1))) / (yb <= -0.999 ? 2 : 1) : yh + (yb - yh) * t;
       surface(y, a, v);
       if (ep) { const h = ep(t, a, y); d.copy(v).sub(CENTRE).normalize(); v.addScaledVector(d, h); }
       const o = (i * (nt + 1) + j) * 3;
@@ -167,90 +183,153 @@ const piece = (g, c) => {
 };
 const boule = (r, x, y, z, sx = 1, sy = 1, sz = 1, fin = 10) => { const g = new THREE.SphereGeometry(r, fin, Math.max(4, Math.round(fin * 0.7))); g.scale(sx, sy, sz); g.translate(x, y, z); return g; };
 
+// (passe du 14/12, nuit) le relief des cheveux : des bosses rondes (boucles, mèches), entre 0 et 1, régulières sans être
+// alignées ; fa et fy : combien de bosses autour de la tête et de haut en bas
+const bosses3 = (p, f, g = 0) => {
+  const u = 0.5 + 0.5 * Math.sin(f * p.x + 1.7 * Math.sin(f * 0.61 * p.y + g)), w = 0.5 + 0.5 * Math.sin(f * p.y + 1.7 * Math.sin(f * 0.61 * p.z + g * 1.3)),
+    q = 0.5 + 0.5 * Math.sin(f * p.z + 1.7 * Math.sin(f * 0.61 * p.x + g * 0.7));
+  return Math.cbrt(u * w * q);
+};
+const lisse = (v, a, b) => { const t = Math.max(0, Math.min(1, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
+
 /**
- * La tête d'une apparence : un THREE.Mesh haut de 2 (du menton au sommet ; l'appelant le met à l'échelle), le visage
- * vers +z, l'origine à la base du crâne (là où il se pose sur le cou). fin : false sur téléphone (environ 3 000
- * triangles au lieu de 8 000).
+ * Les COMPOSANTS d'une tête (le créateur d'avatars) : chaque apparence choisit une forme de visage, une coupe, une barbe,
+ * des yeux, et règle le nez, les lèvres, les sourcils, les oreilles. Tout est construit ici, sans texture ni fichier.
+ * Le rendu : un THREE.Mesh haut de 2 (du menton au sommet ; l'appelant le met à l'échelle), le visage vers +z,
+ * l'origine à la base du crâne. fin : false sur téléphone (deux fois moins de triangles).
  */
 export function creerTetePate(apparence, { fin = true } = {}) {
   const A = normaliserApparence(apparence);
   const surface = formeDe(A), T = TYPES[A.forme] ?? TYPES.ovale;
   const peau = new THREE.Color(PEAUX[A.peau]), poil = new THREE.Color(TEINTES_CHEVEUX[A.teinteCheveux]);
-  const ombre = peau.clone().lerp(poil, 0.45);       // l'ombre de barbe, le crâne rasé
-  const levre = peau.clone().multiply(new THREE.Color(0.84, 0.6, 0.58));
-  const na = fin ? 56 : 34, nt = fin ? 44 : 28, TAU = Math.PI * 2;
+  const ombre = peau.clone().lerp(poil, 0.5);        // l'ombre de barbe, le crâne rasé
+  const rose = peau.clone().multiply(new THREE.Color(1.06, 0.8, 0.78));   // le sang sous la peau : joues, nez, oreilles
+  const creuxC = peau.clone().multiply(new THREE.Color(0.74, 0.66, 0.64)); // les creux : orbites, sous le nez, sous la lèvre
+  const levre = peau.clone().multiply(new THREE.Color(0.86, 0.58, 0.56));
+  const TAU = Math.PI * 2, DEMI = Math.PI / 2;
   const pieces = [], v = new THREE.Vector3();
-  // la ligne des cheveux : haute sur le front, elle descend devant l'oreille puis jusqu'à la nuque
   const s_ = (a) => Math.sin(a);
-  const ligne = (a) => { const s = s_(a); return s > 0 ? 0.08 + 0.6 * s ** 0.75 : 0.08 + (A.cheveux === 'long' ? 0.85 : 0.62) * s; };
-  // la barbe : sous la bouche au milieu, elle remonte en patte devant l'oreille
-  const hautBarbe = (a) => -0.66 + 0.6 * (1 - s_(a)) ** 1.25;
-  const dansBarbe = (x, y, a) => { const s = s_(a); return s > 0.22 && y < hautBarbe(a) + 0.02 ? Math.min(1, (hautBarbe(a) + 0.02 - y) / 0.08) * Math.min(1, (s - 0.22) / 0.1) : 0; };
-  const moust = (x, y) => g2(x, y, 0, -0.44, 0.2, 0.045);
-  // la peau : toute la tête, avec les lèvres teintées, l'ombre de barbe et le crâne rasé peints dedans
-  pieces.push(piece(nappe(surface, { a0: 0, a1: TAU, na, nt, haut: () => 1, bas: () => -1, couleur: (x, y, a, c) => {
-    c.copy(peau);
-    const l = s_(a) > 0 ? g2(x, y, 0, -0.545, 0.19, 0.045) : 0; if (l > 0.05) c.lerp(levre, Math.min(1, l * 1.3));
-    if (A.barbe === 'ombre') { const k = Math.max(dansBarbe(x, y, a), s_(a) > 0 ? moust(x, y) : 0); if (k > 0) c.lerp(ombre, 0.85 * k); }
-    if (A.cheveux === 'rase' || A.cheveux === 'degrade') { const k = Math.max(0, Math.min(1, (y - ligne(a)) / 0.05)); if (k > 0) c.lerp(ombre, 0.9 * k); }
-    return c;
-  } })));
-  // le cou
-  { const g = new THREE.CylinderGeometry(0.4, 0.46, 1.3, fin ? 18 : 10, 1, true); g.translate(0, -1.2 * T.L, -0.2); pieces.push(piece(g, peau)); }
-  // les oreilles : posées sur le côté de la tête, à la hauteur des yeux et du nez
-  for (const s of [-1, 1]) {
-    surface(-0.02, s > 0 ? -0.12 : Math.PI + 0.12, v);
-    const t = 0.17 + 0.04 * A.oreilles, g = new THREE.SphereGeometry(t, fin ? 12 : 8, fin ? 10 : 6);
-    g.scale(0.38, 1.3, 0.85); g.rotateY(s * (0.35 + 0.3 * Math.max(0, A.oreilles))); g.translate(v.x + s * (0.03 + 0.03 * Math.max(0, A.oreilles)), v.y * 1 + 0.02, v.z - 0.03);
-    pieces.push(piece(g, peau.clone().multiplyScalar(0.93)));
-  }
-  // les yeux, au fond des orbites : le blanc, l'iris sombre, un reflet ; la paupière du haut en peau
-  for (const s of [-1, 1]) {
-    surface(0.12, Math.PI / 2 - s * 0.36, v);
-    const ex = s * 0.33, ez = v.z - 0.07;
-    pieces.push(piece(boule(0.135, ex, 0.115, ez, 1.2, 0.85, 0.8, fin ? 12 : 8), new THREE.Color(0.94, 0.93, 0.91)));
-    pieces.push(piece(boule(0.075, ex * 0.98, 0.105, ez + 0.072, 1, 1, 0.55, fin ? 10 : 7), new THREE.Color(0.1, 0.065, 0.045)));
-    if (fin) pieces.push(piece(boule(0.022, ex * 0.98 + 0.03, 0.14, ez + 0.108, 1, 1, 0.5, 6), new THREE.Color(1, 1, 1)));
-    { const g = new THREE.SphereGeometry(0.135, fin ? 12 : 8, fin ? 6 : 4, 0, TAU, 0, 0.8); g.scale(1.24, 0.9, 0.86); g.rotateX(0.35); g.translate(ex, 0.12, ez); pieces.push(piece(g, peau.clone().multiplyScalar(0.92))); }
-    // le sourcil : posé sur l'arcade, il descend vers le nez
-    const sg = new THREE.CapsuleGeometry(0.03 + 0.016 * (A.sourcils + 1), 0.27, 3, fin ? 8 : 5);
-    sg.rotateZ(Math.PI / 2 + s * 0.07); sg.rotateY(s * 0.3); sg.scale(1, 1, 0.7);
-    surface(0.3, Math.PI / 2 - s * 0.36, v); sg.translate(s * 0.33, 0.31, v.z + 0.005);
-    pieces.push(piece(sg, poil.clone().lerp(peau, 0.08)));
-  }
-
-  // les cheveux : la surface de la tête, décalée (plus épaisse sur le dessus, fine au bord), et les boucles posées dessus
-  const cheveux = (ep, c) => pieces.push(piece(nappe(surface, { a0: 0, a1: TAU, na, nt: Math.round(nt * 0.6), haut: () => 1, bas: ligne, ep: (t, a, y) => ep(y, a) * (0.25 + 0.75 * Math.min(1, (1 - t) * 3.5)), couleur: c })));
-  const boucles = (n, r0, loin, c) => {
-    const rr = hasard(1000 + A.peau * 97 + COIFFURES.indexOf(A.cheveux) * 31 + FORMES.indexOf(A.forme) * 7), d = new THREE.Vector3();
-    for (let i = 0; i < n; i++) {
-      const a = rr() * TAU, yb = ligne(a) + 0.04, y = yb + (1 - yb) * (1 - rr() ** 1.6);
-      surface(Math.min(0.97, y), a, v); d.copy(v).sub(CENTRE).normalize(); v.addScaledVector(d, loin * (0.5 + 0.5 * Math.min(1, (y - yb) * 3)));
-      pieces.push(piece(boule(r0 * (0.8 + 0.45 * rr()), v.x, v.y, v.z, 1, 1, 1, fin ? 8 : 6), c.clone().multiplyScalar(0.85 + 0.3 * rr())));
-    }
+  const tmp = new THREE.Vector3();
+  const bosses = (a, y, f) => bosses3(surface(Math.min(0.999, y), a, tmp), f, g0);
+  const g0 = A.peau * 1.7 + FORMES.indexOf(A.forme) * 0.9 + A.teinteCheveux * 0.6; // la « graine » du relief des cheveux
+  // la ligne des cheveux : sur le front (plus haute aux tempes pour les coupes nettes), devant l'oreille, puis la nuque
+  const longs = A.cheveux === 'long';
+  const ligne = (a) => {
+    const s = s_(a);
+    if (s > 0) return 0.1 + 0.6 * s ** 0.7 - 0.05 * g2(Math.cos(a), 0, 0.55, 0, 0.18, 1);
+    return 0.1 + (longs ? 0.95 : 0.62) * s;
   };
-  if (A.cheveux === 'court') cheveux(() => 0.07, poil);
-  else if (A.cheveux === 'degrade') cheveux((y) => 0.012 + 0.13 * Math.max(0, Math.min(1, (y - 0.42) / 0.3)), (x, y, a, c) => c.copy(ombre).lerp(poil, Math.max(0, Math.min(1, (y - 0.3) / 0.25))));
-  else if (A.cheveux === 'boucle') { cheveux(() => 0.06, poil); boucles(fin ? 60 : 32, 0.15, 0.1, poil); }
-  else if (A.cheveux === 'afro') { cheveux(() => 0.1, poil); boucles(fin ? 90 : 44, 0.24, 0.3, poil); }
-  else if (A.cheveux === 'long') { cheveux(() => 0.08, poil); boucles(fin ? 84 : 42, 0.19, 0.17, poil); }
+  // la barbe : son bord haut passe sous la pommette, net, de la patte à la moustache
+  const hautBarbe = (a) => -0.6 + 0.62 * (1 - s_(a)) ** 1.15;
+  const dansBarbe = (y, a) => { const s = s_(a); return s > 0.2 && y < hautBarbe(a) ? lisse(hautBarbe(a) - y, 0, 0.035) * lisse(s, 0.2, 0.3) : 0; };
+  const moust = (x, y) => { const yb = -0.54 + 0.5 * x * x; return Math.max(0, 1 - ((y - (yb + 0.085)) / 0.05) ** 2) * Math.max(0, 1 - (Math.abs(x) / 0.25) ** 4); };
 
-  // la barbe : la surface du bas du visage, décalée ; la moustache au-dessus de la lèvre
-  const barbe = (ep, c) => pieces.push(piece(nappe(surface, { a0: 0.24, a1: Math.PI - 0.24, na: Math.round(na * 0.5), nt: Math.round(nt * 0.4), haut: hautBarbe, bas: () => -1,
-    ep: (t, a) => ep * (0.2 + 0.8 * Math.min(1, t * 4)) * Math.min(1, (s_(a) - 0.2) * 5), couleur: c })));
-  const moustache = (ep, c) => pieces.push(piece(nappe(surface, { a0: Math.PI / 2 - 0.3, a1: Math.PI / 2 + 0.3, na: 10, nt: 4, haut: () => -0.385, bas: () => -0.5, ep: (t) => ep * Math.sin(Math.PI * Math.min(1, t + 0.15)), couleur: c })));
-  if (A.barbe === 'courte') { const c = poil.clone().lerp(peau, 0.14); barbe(0.035, c); moustache(0.035, c); }
-  else if (A.barbe === 'pleine') { barbe(0.11, poil); moustache(0.06, poil); }
+  // ── la peau : toute la tête, peinte (le rose des joues, l'ombre des creux, les lèvres, l'ombre de barbe, le rasé) ──
+  const teinteVisage = (x, y, a, c) => {
+    c.copy(peau);
+    const ax = Math.abs(x);
+    if (s_(a) > 0) {
+      c.lerp(rose, 0.26 * g2(ax, y, 0.46, -0.16, 0.2, 0.16) + 0.22 * g2(x, y, 0, -0.24, 0.12, 0.1));
+      c.lerp(creuxC, Math.min(0.75, 0.6 * g2(ax, y, 0.33, 0.08, 0.16, 0.085) + 0.3 * g2(ax, y, 0.065, -0.35, 0.026, 0.016) + 0.3 * g2(x, y, 0, -0.69, 0.16, 0.035) + 0.25 * g2(ax, y, 0.2, -0.2, 0.04, 0.1)));
+      const yb = -0.54 + 0.5 * x * x, lv = 1 + 0.45 * A.levres;
+      const l = Math.max(0, 1 - ((y - yb) / (0.085 * lv)) ** 2) * Math.max(0, 1 - (ax / 0.2) ** 4);
+      if (l > 0) c.lerp(levre, Math.min(1, l * 1.6));
+      if (Math.abs(y - yb) < 0.011 && ax < 0.2) c.multiplyScalar(0.5);
+      if (A.barbe === 'ombre') { const k = Math.max(dansBarbe(y, a), moust(x, y)); if (k > 0) c.lerp(ombre, 0.5 * k); }
+    }
+    if (y < -0.9) c.multiplyScalar(0.85 + 0.15 * lisse(y, -1, -0.9));
+    if (A.cheveux === 'rase' || A.cheveux === 'degrade') { const k = lisse(y - ligne(a), 0, 0.03); if (k > 0) c.lerp(ombre, 0.92 * k); }
+    return c;
+  };
+  // (le maillage se resserre sur le visage : près de la moitié des colonnes devant, les deux tiers des rangs du front
+  // au menton ; la fente de la bouche, l'arc des lèvres et les ailes du nez restent nets)
+  pieces.push(piece(nappe(surface, { a0: 0, a1: TAU, na: fin ? 92 : 48, nt: fin ? 84 : 44, haut: () => 1, bas: () => -1, couleur: teinteVisage,
+    angles: [[0, 0], [0.11, DEMI - 0.62], [0.56, DEMI + 0.62], [1, TAU]], rangs: [[0, 1], [0.05, 0.93], [0.2, 0.42], [0.42, 0], [0.56, -0.2], [0.86, -0.72], [1, -1]] })));
+  // le cou, un peu plus sombre sous la mâchoire
+  { const g = new THREE.CylinderGeometry(0.41, 0.47, 1.3, fin ? 20 : 10, 1, true); g.translate(0, -1.2 * T.L, -0.2); pieces.push(piece(g, peau.clone().multiplyScalar(0.9))); }
+  // les oreilles : le pavillon, et la conque, plus sombre
+  for (const s of [-1, 1]) {
+    surface(-0.03, s > 0 ? -0.14 : Math.PI + 0.14, v);
+    const t = 0.175 + 0.04 * A.oreilles, ecart = 0.03 + 0.035 * Math.max(0, A.oreilles), tourne = s * (0.4 + 0.3 * Math.max(0, A.oreilles));
+    const g = new THREE.SphereGeometry(t, fin ? 14 : 8, fin ? 12 : 6);
+    g.scale(0.36, 1.32, 0.88); g.rotateY(tourne); g.translate(v.x + s * ecart, v.y + 0.02, v.z - 0.03);
+    pieces.push(piece(g, peau.clone().lerp(rose, 0.5).multiplyScalar(0.96)));
+    const h = new THREE.SphereGeometry(t * 0.62, fin ? 10 : 6, fin ? 8 : 5);
+    h.scale(0.3, 1.15, 0.7); h.rotateY(tourne); h.translate(v.x + s * (ecart + 0.045), v.y + 0.01, v.z + 0.005);
+    pieces.push(piece(h, creuxC.clone().multiplyScalar(0.9)));
+  }
+  // ── les yeux : grands et ouverts (l'iris de couleur, cerclé de sombre, la pupille, un reflet), les deux paupières ──
+  const iris = new THREE.Color(YEUX[A.yeux]);
+  for (const s of [-1, 1]) {
+    surface(0.07, DEMI - s * 0.34, v);
+    const ex = s * 0.31, ey = 0.07, ez = v.z - 0.075, R = 0.135, f = fin ? 14 : 8;
+    pieces.push(piece(boule(R, ex, ey, ez, 1.16, 0.98, 0.82, f), new THREE.Color(0.74, 0.73, 0.71)));
+    const ix = ex * 0.95, iz = ez + R * 0.82 - 0.03;
+    pieces.push(piece(boule(0.092, ix, ey - 0.008, iz, 1, 1, 0.42, fin ? 12 : 7), iris.clone().multiplyScalar(0.45)));
+    pieces.push(piece(boule(0.074, ix, ey - 0.008, iz + 0.012, 1, 1, 0.4, fin ? 12 : 7), iris));
+    pieces.push(piece(boule(0.038, ix, ey - 0.008, iz + 0.024, 1, 1, 0.4, fin ? 10 : 6), new THREE.Color(0.02, 0.02, 0.02)));
+    if (fin) pieces.push(piece(boule(0.02, ix + 0.028, ey + 0.03, iz + 0.036, 1, 1, 0.5, 6), new THREE.Color(0.85, 0.85, 0.85)));
+    // la paupière du haut (un bandeau fin, bordé de cils sombres) et celle du bas
+    { const g = new THREE.SphereGeometry(R * 1.035, f, fin ? 6 : 4, 0, TAU, 0, 0.92); g.scale(1.17, 1, 0.85); g.rotateX(-0.08); g.translate(ex, ey, ez); pieces.push(piece(g, peau.clone().lerp(creuxC, 0.35))); }
+    { const g = new THREE.SphereGeometry(R * 1.05, f, 3, 0, TAU, 0.84, 0.12); g.scale(1.17, 1, 0.86); g.rotateX(-0.08); g.translate(ex, ey, ez); pieces.push(piece(g, new THREE.Color(0.07, 0.05, 0.04))); }
+    { const g = new THREE.SphereGeometry(R * 1.03, f, fin ? 5 : 3, 0, TAU, Math.PI - 0.62, 0.62); g.scale(1.17, 1, 0.85); g.rotateX(0.06); g.translate(ex, ey, ez); pieces.push(piece(g, peau.clone().lerp(creuxC, 0.2))); }
+    // le sourcil : épais vers le nez, il s'affine et retombe à peine vers la tempe (un regard franc, pas fâché)
+    const ep = 0.026 + 0.014 * (A.sourcils + 1), n = fin ? 7 : 4;
+    for (let q = 0; q < n; q++) {
+      const u = q / (n - 1), bx = s * (0.12 + 0.36 * u), by = 0.3 + 0.035 * Math.sin(u * Math.PI * 0.75) - 0.045 * u * u;
+      surface(by, DEMI - Math.asin(Math.max(-1, Math.min(1, bx / 0.82))) * 0.98, v);
+      pieces.push(piece(boule(ep * (1.15 - 0.55 * u), bx, by, v.z + 0.004, 2.3, 0.9, 0.6, fin ? 8 : 5), poil.clone().lerp(peau, 0.06)));
+    }
+  }
+
+  // ── les cheveux : la surface de la tête décalée, épaisse et bosselée selon la coupe, le bord arrondi ──
+  const naC = fin ? 112 : 56, ntC = fin ? 46 : 24;
+  const bordC = A.cheveux === 'court' || A.cheveux === 'degrade' || A.cheveux === 'meche' ? 0.4 : 0.16;
+  const cheveux = (ep, teinte = null) => pieces.push(piece(nappe(surface, { a0: 0, a1: TAU, na: naC, nt: ntC, haut: () => 1, bas: ligne,
+    ep: (t, a, y) => ep(y, a) * Math.min(1, Math.sqrt(Math.max(0, 1 - t) / bordC)),
+    couleur: teinte ?? ((x, y, a, c) => c.copy(poil)) })));
+  const teinteBosses = (f, bas = 0.62, haut = 1.25) => (x, y, a, c) => c.copy(poil).multiplyScalar(bas + (haut - bas) * bosses(a, y, f));
+  const dessus = (y) => lisse(y, 0.45, 0.8);                               // 0 sur les côtés, 1 sur le dessus
+  const devant = (a, y) => Math.max(0, Math.min(1, surface(Math.min(0.999, y), a, tmp).z / 0.8)); // 0 au sommet et derrière, 1 au-dessus du front
+  if (A.cheveux === 'court') cheveux((y, a) => 0.035 + 0.03 * bosses(a, y, 26) + 0.035 * dessus(y), teinteBosses(26, 0.72, 1.2));
+  else if (A.cheveux === 'degrade') cheveux((y, a) => 0.01 + dessus(y) * (0.1 + 0.05 * bosses(a, y, 22) + 0.05 * devant(a, y)),
+    (x, y, a, c) => c.copy(ombre).lerp(poil, lisse(y, 0.36, 0.56)).multiplyScalar(0.78 + 0.42 * bosses(a, y, 22) * dessus(y) + 0.22 * (1 - dessus(y))));
+  else if (A.cheveux === 'meche') cheveux((y, a) => 0.04 + dessus(y) * (0.08 + 0.22 * devant(a, y) ** 1.5 + 0.035 * bosses(a, y, 13)), teinteBosses(13, 0.72, 1.2));
+  else if (A.cheveux === 'boucle') cheveux((y, a) => 0.05 + 0.05 * dessus(y) + 0.1 * bosses(a, y, 17), teinteBosses(17));
+  else if (A.cheveux === 'afro') cheveux((y, a) => 0.24 + 0.1 * lisse(y, 0.2, 0.75) + 0.055 * bosses(a, y, 24), teinteBosses(24, 0.68, 1.2));
+  else if (A.cheveux === 'long') cheveux((y, a) => 0.07 + 0.05 * dessus(y) + 0.11 * bosses(a, y, 13) + (s_(a) < 0 ? 0.08 * lisse(-y, -0.2, 0.6) : 0), teinteBosses(13));
+  else if (A.cheveux === 'locks') {
+    cheveux(() => 0.05, (x, y, a, c) => c.copy(poil).multiplyScalar(0.8));
+    const rr = hasard(977 + Math.round(g0 * 100)), d = new THREE.Vector3(), q = new THREE.Quaternion(), HAUT = new THREE.Vector3(0, 1, 0), n = fin ? 54 : 28;
+    for (let k = 0; k < n; k++) {
+      const a = ((k + rr() * 0.6) / n) * TAU * 3.0, y = 0.98 - 0.72 * ((k + 0.5) / n) ** 0.8;
+      if (y < ligne(a) + 0.06) continue;
+      surface(y, a, v); d.copy(v).sub(CENTRE).normalize();
+      d.multiplyScalar(0.45 + 0.4 * lisse(y, 0.7, 1)); d.y -= 0.8; d.normalize();
+      const L = 0.24 + 0.14 * rr(), g = new THREE.CapsuleGeometry(0.06, L, 2, fin ? 7 : 5);
+      g.translate(0, L / 2, 0); g.applyQuaternion(q.setFromUnitVectors(HAUT, d)); g.translate(v.x, v.y, v.z);
+      pieces.push(piece(g, poil.clone().multiplyScalar(0.8 + 0.45 * rr())));
+    }
+  }
+
+  // ── la barbe : le bas du visage décalé, au bord net ; la moustache rejoint la barbe aux coins de la bouche ──
+  const barbe = (ep, c) => pieces.push(piece(nappe(surface, { a0: 0.2, a1: Math.PI - 0.2, na: Math.round(naC * 0.5), nt: Math.round(ntC * 0.6), haut: hautBarbe, bas: () => -1,
+    ep: (t, a, y) => ep * (1 + 0.25 * bosses(a, y, 30)) * Math.min(1, Math.sqrt(t / 0.1)) * lisse(s_(a), 0.2, 0.32) * (1 - 0.92 * Math.max(0, 1 - ((y + 0.56) / 0.11) ** 2) * Math.max(0, 1 - (Math.cos(a) / 0.3) ** 4)),
+    couleur: (x, y, a, cc) => cc.copy(c).multiplyScalar(0.8 + 0.35 * bosses(a, y, 30)) })));
+  const moustache = (ep, c) => pieces.push(piece(nappe(surface, { a0: DEMI - 0.36, a1: DEMI + 0.36, na: fin ? 20 : 10, nt: fin ? 6 : 4, haut: (a) => -0.385 - 0.5 * Math.cos(a) ** 2, bas: (a) => -0.5 - 0.9 * Math.cos(a) ** 2,
+    ep: (t) => ep * Math.sin(Math.PI * Math.min(1, t * 0.9 + 0.12)), couleur: c })));
+  if (A.barbe === 'courte') { const c = poil.clone().lerp(peau, 0.1); barbe(0.03, c); moustache(0.032, c); }
+  else if (A.barbe === 'pleine') { barbe(0.1, poil); moustache(0.06, poil); }
   else if (A.barbe === 'bouc') {
-    moustache(0.05, poil);
-    pieces.push(piece(nappe(surface, { a0: Math.PI / 2 - 0.42, a1: Math.PI / 2 + 0.42, na: 12, nt: 8, haut: () => -0.64, bas: () => -1, ep: (t, a) => 0.07 * Math.sin(Math.PI * Math.min(1, t * 1.2 + 0.1)) * Math.cos((a - Math.PI / 2) * 3.4), couleur: poil })));
+    moustache(0.045, poil);
+    pieces.push(piece(nappe(surface, { a0: DEMI - 0.4, a1: DEMI + 0.4, na: 14, nt: 10, haut: () => -0.64, bas: () => -1, ep: (t, a) => 0.065 * Math.sin(Math.PI * Math.min(1, t * 1.2 + 0.1)) * Math.cos((a - DEMI) * 3.6), couleur: poil })));
   }
 
   const geo = mergeGeometries(pieces, false);
   for (const p of pieces) p.dispose();
   geo.translate(0, 0.82 * T.L, 0.08); // l'origine à la base du crâne
   const mat = matiere(new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0 }), 'peau');
-  mat.roughness = 0.72; // de la pâte : mate, sans éclat de vernis
+  mat.roughness = 0.66; // de la pâte : mate, à peine satinée
   const tete = new THREE.Mesh(geo, mat);
   tete.name = 'tete_pate'; tete.castShadow = false; tete.frustumCulled = false;
   tete.userData.apparence = A;

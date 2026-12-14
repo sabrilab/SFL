@@ -90,6 +90,7 @@ import { creerTampon, enregistrer, lireTampon, creerRalenti, armerRalenti, suivr
 import { creerOmbres, creerMarques, creerFilet, creerImpacts } from './rendu/effets.js';
 import { creerSon, planSons, niveauFoule } from './rendu/son.js';
 import { hasard, normaliserApparence, tirerApparence } from './tete-pate.js';
+import * as TetePate from './tete-pate.js';
 import { POLICE_SCORE, POLICES } from './police.js';
 import { creerAR } from './rendu/ar.js';
 import { PLANS, STYLES } from './sim/tactique.js';
@@ -1122,6 +1123,8 @@ export async function creerMatch(conteneur, { apparences = null, photo = null, s
       passer: () => passerRalenti(RL),
       qualite: (n) => { if (n != null) poserNiveau(n); return { niveau, echelle, mode, reglage: qualite, moyenne }; },
       ombres, marques, filet, son, plateau: pl, camera,
+      /** (14/12 nuit) le créateur de têtes, pour les planches de contrôle */
+      tetePate: TetePate,
       /** un scénario de sim/scenarios.js : placements et intentions scriptées, rejouables au pas près */
       scenario: (nom, g) => {
         const S = SCENARIOS[nom];

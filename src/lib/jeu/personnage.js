@@ -15,7 +15,7 @@ import { makeRig, clipsFor, boneKey } from './library.js';
 import { matiere } from './rendu/materiaux.js';
 
 const HAUTEUR = 1.8; // taille d'un joueur (m)
-const RAYON_TETE_PATE = 0.128; // m : le rayon du crâne de la tête « pâte à modeler » (un peu plus grosse que nature)
+const RAYON_TETE_PATE = 0.136; // m : le rayon du crâne de la tête « pâte à modeler » (un peu plus grosse que nature)
 
 // Corps lisses « Universal Base Characters » de Quaternius (licence CC0, repris de sabrilab/mixamo-library, viewer/char-m
 // et char-f) : homme et femme, sans texture. Leur squelette (pelvis, thigh_l…) est renommé à la Mixamo au chargement,
@@ -310,11 +310,17 @@ export async function creerPersonnage({ modele = 'homme', tenue = 'noirs', tete 
     tete.quaternion.copy(pivot.getWorldQuaternion(new THREE.Quaternion()).invert());
     osTete.scale.setScalar(0.0001);
   }
-  // la carrure : le buste plus large et plus épais (les bras suivent), les cuisses plus épaisses ; reposée à chaque image
-  const carrure = morph && (morph.largeur !== 1 || morph.epaisseur !== 1) ? () => {
-    os.spine?.scale.set(morph.largeur, 1, morph.epaisseur);
-    os.leftupleg?.scale.set(morph.epaisseur, 1, morph.epaisseur); os.rightupleg?.scale.set(morph.epaisseur, 1, morph.epaisseur);
-    if (pivot) pivot.scale.set(1 / morph.largeur, 1, 1 / morph.epaisseur);
+  // la carrure : le buste plus large et plus épais (les bras suivent), les cuisses plus épaisses ; reposée à chaque image.
+  // (14/12 nuit, Sabri : « des corps sportifs, un peu simplifiés et plus élancés », comme sur la jaquette Bola 27) la
+  // silhouette de base s'affine : la taille et les cuisses plus minces, les épaules gardées par le haut du buste (un V)
+  const FIN = { taille: 0.92, ventre: 0.88, epaules: 1.1, poitrine: 1.07, cuisse: 0.9 };
+  const carrure = morph ? () => {
+    const lx = morph.largeur * FIN.taille, lz = morph.epaisseur * FIN.ventre, haut = os.spine2 ? 1 : 0;
+    os.spine?.scale.set(lx, 1, lz);
+    if (haut) os.spine2.scale.set(FIN.epaules, 1, FIN.poitrine);
+    const c = morph.epaisseur * FIN.cuisse;
+    os.leftupleg?.scale.set(c, 1, c); os.rightupleg?.scale.set(c, 1, c);
+    if (pivot) pivot.scale.set(1 / (lx * (haut ? FIN.epaules : 1)), 1, 1 / (lz * (haut ? FIN.poitrine : 1)));
   } : null;
   carrure?.();
 
