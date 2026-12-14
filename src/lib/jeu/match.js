@@ -112,15 +112,15 @@ function creerBallon() {
 }
 
 
+const specsApparences = (donnees, sans, r) => Array.from({ length: 10 }, (_, k) => (sans ? null : donnees?.[k] ? normaliserApparence(donnees[k]) : tirerApparence(r)));
 /**
  * Lance le jeu dans conteneur. Renvoie { demarrer(), detruire(), _test }.
  * @param {HTMLElement} conteneur
- * @param {{ photo?: string | null, surEtat?: (etat: any) => void, reduit?: boolean, duree?: number, surProgres?: (p: number) => void, surSalon?: () => void, surDemarrer?: () => void, surTouches?: (marque: string) => void, surPanneau?: () => void }} [options]
+ * @param {{ apparences?: any[] | null, photo?: string | null, surEtat?: (etat: any) => void, reduit?: boolean, duree?: number, surProgres?: (p: number) => void, surSalon?: () => void, surDemarrer?: () => void, surTouches?: (marque: string) => void, surPanneau?: () => void }} [options]
  *   photo : ta photo du studio ; surEtat : le tableau (HUD) ; reduit : « Réduire les animations » ; duree : en secondes ;
  *   surSalon : une manette demande l'écran Manettes (A / ✕ ou Menu avant le match) ; surDemarrer : Menu / Options
  *   dans l'écran Manettes ; surPanneau : Vue / Share en match (bola-app#32, lot C : masquer ou montrer le panneau des touches).
  */
-const specsApparences = (donnees, sans, r) => Array.from({ length: 10 }, (_, k) => (sans ? null : donnees?.[k] ? normaliserApparence(donnees[k]) : tirerApparence(r)));
 // eslint-disable-next-line @typescript-eslint/no-unused-vars
 export async function creerMatch(conteneur, { apparences = null, photo = null, surEtat = () => {}, reduit = false, duree = 150, surProgres = () => {}, surSalon = () => {}, surDemarrer = () => {}, surTouches = () => {}, surPanneau = () => {} } = {}) {
   // (14/12, Sabri : « un très beau réalisme quand la machine le permet, sans rogner sur l'optimisation ») trois réglages :
