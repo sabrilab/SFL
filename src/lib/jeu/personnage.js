@@ -15,7 +15,7 @@ import { makeRig, clipsFor, boneKey } from './library.js';
 import { matiere } from './rendu/materiaux.js';
 
 const HAUTEUR = 1.8; // taille d'un joueur (m)
-const RAYON_TETE_PATE = 0.132; // m : le rayon du crâne de la tête « pâte à modeler » (un peu plus grosse que nature)
+const RAYON_TETE_PATE = 0.128; // m : le rayon du crâne de la tête « pâte à modeler » (un peu plus grosse que nature)
 
 // Corps lisses « Universal Base Characters » de Quaternius (licence CC0, repris de sabrilab/mixamo-library, viewer/char-m
 // et char-f) : homme et femme, sans texture. Leur squelette (pelvis, thigh_l…) est renommé à la Mixamo au chargement,
