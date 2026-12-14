@@ -619,7 +619,7 @@ export async function creerMatch(conteneur, { apparences = null, photo = null, s
   // panneau). Le modificateur (L1, puis R1, puis L2 ; R2 seul ; au clavier par la table du clavier) s'affiche tout de
   // suite ; en balle libre au sol, R2 n'est que le sprint (○ prend la balle) : pas de variante. La page n'est prévenue
   // que d'un changement (comparé champ par champ, sans rien allouer à chaque image).
-  const ecranTactile = typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches;
+  const ecranTactile = typeof matchMedia !== 'undefined' && (matchMedia('(pointer: coarse)').matches || matchMedia('(any-pointer: coarse)').matches || (navigator.maxTouchPoints ?? 0) > 0);
   const phasesPanneau = [{ ph: null, cand: null, depuis: 0 }, { ph: null, cand: null, depuis: 0 }];
   const etatPanneau = creerEtatClavier();
   const vuPanneau = [{ on: false, appareil: null, phase: null, mod: null, numero: null }, { on: false, appareil: null, phase: null, mod: null, numero: null }];

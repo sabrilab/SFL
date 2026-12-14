@@ -96,9 +96,11 @@ const lirePanneauCache = () => {
     return false;
   }
 };
+// (15/12 : « je vois le jeu, mais j'ai pas les commandes ») un écran tactile, même quand le pointeur principal est fin :
+// un iPad avec clavier ou trackpad, un ordinateur à écran tactile, une app posée sur l'écran d'accueil
 const estTactile = () => {
   try {
-    return window.matchMedia("(pointer: coarse)").matches;
+    return window.matchMedia("(pointer: coarse)").matches || window.matchMedia("(any-pointer: coarse)").matches || (navigator.maxTouchPoints ?? 0) > 0;
   } catch {
     return false;
   }
@@ -155,11 +157,28 @@ export default function JouerPage() {
       setDebout(!force && estTactile() && window.innerWidth <= window.innerHeight);
     };
     voir();
+    // (une app posée sur l'écran d'accueil ne prévient pas toujours du changement de taille : on regarde encore un peu
+    // après la rotation, quand la fenêtre a pris ses nouvelles dimensions, et au premier doigt posé)
+    const minuteries: number[] = [];
+    const revoir = () => {
+      voir();
+      for (const d of [150, 500, 1200]) minuteries.push(window.setTimeout(voir, d));
+    };
+    const paysage = window.matchMedia?.("(orientation: landscape)");
     addEventListener("resize", voir);
-    addEventListener("orientationchange", voir);
+    addEventListener("orientationchange", revoir);
+    addEventListener("pageshow", revoir);
+    addEventListener("touchstart", voir, { passive: true });
+    paysage?.addEventListener?.("change", revoir);
+    window.visualViewport?.addEventListener("resize", voir);
     return () => {
+      for (const t of minuteries) clearTimeout(t);
       removeEventListener("resize", voir);
-      removeEventListener("orientationchange", voir);
+      removeEventListener("orientationchange", revoir);
+      removeEventListener("pageshow", revoir);
+      removeEventListener("touchstart", voir);
+      paysage?.removeEventListener?.("change", revoir);
+      window.visualViewport?.removeEventListener("resize", voir);
     };
   }, []);
   useEffect(() => {
