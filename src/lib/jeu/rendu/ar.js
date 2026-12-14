@@ -130,7 +130,10 @@ export function creerAR({ renderer, plateau, conteneur, surXR }) {
   function surOrientation(e) {
     if (e.alpha == null && e.beta == null) return;
     const d = THREE.MathUtils.DEG2RAD;
-    const ecran = (screen.orientation?.angle ?? /** @type {any} */ (window).orientation ?? 0) * d;
+    // l'angle de l'écran : window.orientation d'abord (Safari sur iPhone ; essai de Sabri le 14/12, le stade à l'envers
+    // en paysage : l'angle de screen.orientation n'y a pas le sens qu'attend la formule), screen.orientation sinon
+    const wo = /** @type {any} */ (window).orientation;
+    const ecran = (typeof wo === 'number' ? wo : screen.orientation?.angle ?? 0) * d;
     euler.set((e.beta || 0) * d, (e.alpha || 0) * d, -(e.gamma || 0) * d, 'YXZ');
     qCible.setFromEuler(euler).multiply(qMonde).multiply(qEcran.setFromAxisAngle(Z, -ecran));
     if (!orientee) { qVue.copy(qCible); orientee = true; }
