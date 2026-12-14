@@ -413,6 +413,21 @@ export function choisirPartenaire(m, j, dx, dz, cone = Math.PI) {
   return best;
 }
 
+/** Le coéquipier sur lequel le stick est posé (à moins de 12°, à 22 m au plus) : le plus aligné ; sinon null. */
+export function partenaireVise(m, j, dx, dz, cone = (12 * Math.PI) / 180) {
+  const L = hypot(dx, dz);
+  if (L < 1e-6) return null;
+  let best = null, ba = cone;
+  for (const o of m.joueurs) {
+    if (o.absent || o.e !== j.e || o === j || o.gardien) continue;
+    const ox = o.p.x - j.p.x, oz = o.p.z - j.p.z, d = hypot(ox, oz);
+    if (d < 1 || d > 22) continue;
+    const an = acos(clamp((ox * dx + oz * dz) / (d * L), -1, 1));
+    if (an < ba) { ba = an; best = o; }
+  }
+  return best;
+}
+
 /**
  * Demande un geste de balle au joueur j. spec : { type: 'passe' | 'lob' | 'profondeur' | 'frappe' | 'finesse' |
  * 'lobFrappe', p (0..1), dx, dz (la direction visée, stick), cible (index d'un partenaire, facultatif) }.
@@ -809,7 +824,11 @@ function viser(m, j, spec, provisoire) {
   let o = spec.cible != null ? m.joueurs[spec.cible] : null;
   if (!o) {
     const cone = j.aide >= 1 ? JEU.coneAide.pouce : j.aide > 0 ? JEU.coneAide.manette : Math.PI / 3;
-    o = choisirPartenaire(m, j, spec.dx ?? sin(j.cap), spec.dz ?? cos(j.cap), cone) ?? choisirPartenaire(m, j, spec.dx ?? 0, spec.dz ?? sens(j.e));
+    // (14/12, parties jouées au doigt : une passe visée à moins de 3° d'un coéquipier partait une fois sur dix vers un
+    // autre, mieux noté, à 30 ou 40° de là) un humain qui pousse le stick sur un coéquipier (à 12° près) l'a choisi :
+    // le plus aligné l'emporte, la note ne départage que les autres cas
+    if (j.aide > 0 && spec.dx != null && spec.dz != null) o = partenaireVise(m, j, spec.dx, spec.dz);
+    o = o ?? choisirPartenaire(m, j, spec.dx ?? sin(j.cap), spec.dz ?? cos(j.cap), cone) ?? choisirPartenaire(m, j, spec.dx ?? 0, spec.dz ?? sens(j.e));
     if (o && !provisoire) spec.cible = o.i;
   }
   if (!o) { out.x = b.p.x + (spec.dx ?? 0) * 10; out.z = b.p.z + (spec.dz ?? sens(j.e)) * 10; out.y = 0; return out; }
