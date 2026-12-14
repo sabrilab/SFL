@@ -44,6 +44,7 @@ import { cn } from "@/lib/utils";
 import { EcranManettes, ManettesVues, type MagasinManettes } from "./manettes";
 import { SchemaTouches, type Appareil } from "./touches";
 import { PanneauTouches, TOUCHE_PANNEAU, type InfoPanneau } from "./panneau-touches";
+import { CommandesTactiles, type MatchTactile } from "./tactile";
 // la police du score et de « BUT » : un mot à changer dans lib/jeu/police.js pour passer à Inter 800 (décision 1 de #25)
 import { CLASSE_SCORE } from "@/lib/jeu/police.js";
 
@@ -61,8 +62,10 @@ type Etat = {
   fiche: null | { possession: [number, number]; frappes: [number, number]; reprises: [number, number]; arrets: [number, number] };
   demo: boolean;
   tactique: { n: number; lignes: { e: number; plan: string; nom: string; style: string }[] } | null;
-  panneau: InfoPanneau[];
+  panneau: InfoJeu[];
 };
+// (14/12) le match dit aussi « tactile » : les commandes tactiles portent leurs noms elles-mêmes, sans le panneau
+type InfoJeu = Omit<InfoPanneau, "appareil"> & { appareil: InfoPanneau["appareil"] | "tactile" };
 type Match = {
   demarrer: () => void;
   detruire: () => void;
@@ -72,7 +75,7 @@ type Match = {
   demo: () => void;
   reprendreMain: () => void;
   manettes: MagasinManettes & { reconnues: () => number };
-};
+} & MatchTactile;
 
 const chrono = (s: number) => {
   const t = Math.max(0, Math.ceil(s));
@@ -114,6 +117,7 @@ export default function JouerPage() {
   const ouvrirSalon = useRef<() => void>(() => {});
   const lancer = useRef<() => void>(() => {});
   const [magasin, setMagasin] = useState<MagasinManettes | null>(null);
+  const [jeuTactile, setJeuTactile] = useState<MatchTactile | null>(null);
   // (lot C) le panneau des touches : affiché par défaut, masqué d'une touche (Vue / Share, H) ou d'un toucher
   const [panneauCache, setPanneauCache] = useState(lirePanneauCache);
   const basculerPanneau = () => setPanneauCache((c) => !c);
@@ -132,6 +136,26 @@ export default function JouerPage() {
     addEventListener("keydown", touche);
     return () => removeEventListener("keydown", touche);
   }, []);
+  // (14/12) les commandes tactiles : un écran tactile tenu en paysage (ou ?tactile, pour les essais à la souris)
+  const [paysageTactile, setPaysageTactile] = useState(false);
+  const [debout, setDebout] = useState(false); // un téléphone tenu droit : on lui montre de le tourner
+  useEffect(() => {
+    const force = new URLSearchParams(window.location.search).has("tactile");
+    const voir = () => {
+      setPaysageTactile(force || (estTactile() && window.innerWidth > window.innerHeight));
+      setDebout(!force && estTactile() && window.innerWidth <= window.innerHeight);
+    };
+    voir();
+    addEventListener("resize", voir);
+    addEventListener("orientationchange", voir);
+    return () => {
+      removeEventListener("resize", voir);
+      removeEventListener("orientationchange", voir);
+    };
+  }, []);
+  useEffect(() => {
+    if (match.current && jeuTactile) match.current.tactile.actif = paysageTactile;
+  }, [paysageTactile, jeuTactile]);
   const phaseVue = etat?.phase ?? "attente";
   useEffect(() => {
     ouvrirSalon.current = () => {
@@ -174,6 +198,7 @@ export default function JouerPage() {
         }
         match.current = m;
         setMagasin(m.manettes);
+        setJeuTactile(m);
         // banc de captures (?banc) : le match piloté depuis la console
         if (new URLSearchParams(window.location.search).has("banc")) (window as unknown as { __bolaJeu: Match }).__bolaJeu = m;
         setPret(true);
@@ -304,13 +329,18 @@ export default function JouerPage() {
       {/* (lot C) le panneau des touches, sur un côté (au-dessus de la zone du pouce) ; sous le voile de la pause */}
       {etat && (phase === "jeu" || phase === "engagement") && !etat.ralenti && !etat.demo && (
         <div className="pointer-events-none absolute inset-0">
-          <PanneauTouches infos={etat.panneau ?? []} cache={panneauCache} tactile={estTactile()} onBasculer={basculerPanneau} />
+          <PanneauTouches infos={(etat.panneau ?? []).filter((i) => i.appareil !== "tactile") as InfoPanneau[]} cache={panneauCache} tactile={estTactile()} onBasculer={basculerPanneau} />
         </div>
+      )}
+
+      {/* (14/12) les commandes tactiles en paysage : le stick, les boutons, la mini-carte */}
+      {etat && jeuTactile && paysageTactile && (phase === "jeu" || phase === "engagement") && !etat.ralenti && !etat.demo && !etat.pause && etat.panneau?.some((i) => i.e === 0 && i.appareil === "tactile") && (
+        <CommandesTactiles match={jeuTactile} phase={etat.panneau.find((i) => i.e === 0)?.phase ?? null} />
       )}
 
       {/* le pouce fantôme : le geste, tant qu'on n'a pas touché */}
       {/* (lot C : pas quand on joue au clavier ou à la manette, le panneau dit alors les touches : un écran propre) */}
-      {phase === "jeu" && !touche && !etat?.manettes && !etat?.pause && !etat?.demo && !etat?.panneau?.some((i) => i.appareil !== "pouce") && (
+      {phase === "jeu" && !touche && !etat?.manettes && !etat?.pause && !etat?.demo && !paysageTactile && !etat?.panneau?.some((i) => i.appareil !== "pouce") && (
         <div className="pointer-events-none absolute bottom-[14%] left-[38%] -translate-x-1/2">
           <div className="jeu-fantome h-10 w-10 rounded-full bg-white/80 shadow-[0_2px_14px_rgba(0,0,0,.4)]" />
         </div>
@@ -402,6 +432,17 @@ export default function JouerPage() {
             </div>
           )}
           {magasin && pret && !erreur && <ManettesVues magasin={magasin} />}
+          {/* (14/12) les commandes à deux pouces sont en paysage : un téléphone tenu droit, on montre de le tourner */}
+          {debout && pret && !erreur && (
+            <div className="flex items-center gap-2.5 text-[13px] font-semibold text-white/75">
+              <svg viewBox="0 0 32 24" className="h-6 w-8" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+                <rect x="2.5" y="3" width="9" height="17" rx="2" opacity=".45" />
+                <rect x="13" y="11.5" width="17" height="9" rx="2" />
+                <path d="M15 3.5c4 0 7 1.8 8.200 5M23.500 4.800l-.3 3.700-3.600-.8" />
+              </svg>
+              Tourne ton téléphone
+            </div>
+          )}
           {erreur ? (
             <p className="text-center text-[15px] text-white/70">{erreur}</p>
           ) : (

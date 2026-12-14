@@ -79,6 +79,7 @@ import { changerHumains } from './sim/monde.js';
 import { creerManettes, EFFETS } from './entrees/manettes.js';
 import { creerCommande, lireManette, intentionDe, oublier, enAttaque, modificateur, modificateursDe, phaseDe, libreSol } from './entrees/commande.js';
 import { creerClavier, creerEtatClavier, etatDepuisTouches } from './entrees/clavier.js';
+import { creerTactile, etatTactile, relacher } from './entrees/tactile.js';
 import { creerLecteur, oublierLecteur, lireGesteStick } from './entrees/geste-stick.js';
 import { creerCameraTele, majCameraTele, poserFoyer, duelPresDuBut } from './rendu/camera.js';
 import { creerTampon, enregistrer, lireTampon, creerRalenti, armerRalenti, suivreRalenti, lancerRalenti, simGelee, passerRalenti, avancerRalenti, cameraPlan, viderTampon } from './rendu/ralenti.js';
@@ -303,6 +304,9 @@ export async function creerMatch(conteneur, { photo = null, surEtat = () => {}, 
   const clavier = creerClavier();
   const cmdClavier = creerCommande(), etatClavier = creerEtatClavier();
   const lecteurPouce = creerLecteur();
+  // (14/12) les commandes tactiles en paysage (entrees/tactile.js) : une manette de boutons à l'écran, pour les Noirs ;
+  // la page les monte (tactile.actif) et elles remplacent alors le pouce
+  const tactile = creerTactile(), cmdTactile = creerCommande();
   manettes.surSalon = () => surSalon();
   manettes.surDemarrer = () => surDemarrer();
   manettes.surTouches = (marque) => surTouches(marque);
@@ -391,11 +395,19 @@ export async function creerMatch(conteneur, { photo = null, surEtat = () => {}, 
     etatDepuisTouches(clavier.tenues, t, etatClavier, enAttaque(m(), 0) ? (jc?.cap ?? null) : null, jeuVersEcran);
     lireManette(cmdClavier, etatClavier, t, m(), 0, ecranVersJeu);
   }
+  /** Les commandes tactiles : une lecture par image, comme une manette. */
+  const tactileJoue = () => tactile.actif && !manettes.equipes()[0] && !clavierJoue();
+  function lireTactile(t) {
+    if (m().phase !== 'jeu' || !tactileJoue() || pause) { if (cmdTactile.vu) oublier(cmdTactile); if (!tactile.actif || pause) relacher(tactile); return; }
+    const jc = m().controle[0] != null ? m().joueurs[m().controle[0]] : null;
+    etatTactile(tactile, t, jc?.cap ?? null, jeuVersEcran);
+    lireManette(cmdTactile, tactile, t, m(), 0, ecranVersJeu);
+  }
   function lireEntrees() {
     if (scene) return scene.entrees(m());
     if (banc.auto || demo || m().phase !== 'jeu') { entrees[0] = null; entrees[1] = null; return entrees; }
     const eq = manettes.equipes();
-    entrees[0] = eq[0] ? manettes.intention(0) : clavierJoue() ? intentionDe(cmdClavier) : pouceJoue() ? lireEntree() : null;
+    entrees[0] = eq[0] ? manettes.intention(0) : clavierJoue() ? intentionDe(cmdClavier) : tactileJoue() ? intentionDe(cmdTactile) : pouceJoue() ? lireEntree() : null;
     entrees[1] = eq[1] ? manettes.intention(1) : null;
     return entrees;
   }
@@ -406,7 +418,7 @@ export async function creerMatch(conteneur, { photo = null, surEtat = () => {}, 
     if (banc.auto || scene) return;
     if (demo) { if (M.humains[0] || M.humains[1]) changerHumains(M, [false, false], [0, 0]); return; }
     const eq = manettes.equipes();
-    humainsVoulus[0] = !!eq[0] || clavierJoue() || pouceJoue(); humainsVoulus[1] = !!eq[1];
+    humainsVoulus[0] = !!eq[0] || clavierJoue() || tactileJoue() || pouceJoue(); humainsVoulus[1] = !!eq[1];
     aidesVoulues[0] = eq[0] ? 0.5 : 1; aidesVoulues[1] = eq[1] ? 0.5 : 0;
     if (M.humains[0] !== humainsVoulus[0] || M.humains[1] !== humainsVoulus[1] || M.aides[0] !== aidesVoulues[0] || M.aides[1] !== aidesVoulues[1]) changerHumains(M, humainsVoulus, aidesVoulues);
   }
@@ -543,7 +555,7 @@ export async function creerMatch(conteneur, { photo = null, surEtat = () => {}, 
   // panneau). Le modificateur (L1, puis R1, puis L2 ; R2 seul ; au clavier par la table du clavier) s'affiche tout de
   // suite ; en balle libre au sol, R2 n'est que le sprint (○ prend la balle) : pas de variante. La page n'est prévenue
   // que d'un changement (comparé champ par champ, sans rien allouer à chaque image).
-  const tactile = typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches;
+  const ecranTactile = typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches;
   const phasesPanneau = [{ ph: null, cand: null, depuis: 0 }, { ph: null, cand: null, depuis: 0 }];
   const etatPanneau = creerEtatClavier();
   const vuPanneau = [{ on: false, appareil: null, phase: null, mod: null, numero: null }, { on: false, appareil: null, phase: null, mod: null, numero: null }];
@@ -560,7 +572,7 @@ export async function creerMatch(conteneur, { photo = null, surEtat = () => {}, 
         const pad = eq[e];
         appareil = pad ? (pad.marque === 'playstation' ? 'playstation' : 'xbox')
           : e !== 0 ? null
-          : clavierJoue() ? 'clavier' : pouce.utilise && pouce.vu >= clavier.vu ? 'pouce' : tactile ? 'pouce' : 'clavier';
+          : clavierJoue() ? 'clavier' : tactileJoue() ? 'tactile' : pouce.utilise && pouce.vu >= clavier.vu ? 'pouce' : ecranTactile ? 'pouce' : 'clavier';
         if (appareil) {
           on = true;
           let b = null;
@@ -666,7 +678,7 @@ export async function creerMatch(conteneur, { photo = null, surEtat = () => {}, 
       const R = reperes[e], q = M.controle[e];
       const voit = visibleJeu && M.humains[e] && q != null;
       R.chevron.visible = voit;
-      const f = e === 0 && !eq[0] && clavierJoue() ? cmdClavier.p : manettes.jauge(e);
+      const f = e === 0 && !eq[0] && clavierJoue() ? cmdClavier.p : e === 0 && !eq[0] && tactileJoue() ? cmdTactile.p : manettes.jauge(e);
       const jauge = voit && f > 0.02;
       R.piste.visible = jauge; R.rempli.visible = jauge;
       const nm = voit && deux && eq[e] ? eq[e].index + 1 : 0;
@@ -858,6 +870,7 @@ export async function creerMatch(conteneur, { photo = null, surEtat = () => {}, 
     manettes.lire(ms / 1000, m());
     surveillerDemo(ms / 1000);
     lireClavier(ms / 1000);
+    lireTactile(ms / 1000);
     majHumains();
     // plus aucune manette d'équipe branchée (batterie, câble) : la pause qu'elle avait mise se lève d'elle-même
     if (pause && pauseManette && manettes.rangees() === 0) poserPause(false);
@@ -966,12 +979,25 @@ export async function creerMatch(conteneur, { photo = null, surEtat = () => {}, 
     salon(ouvert) { manettes.mode(ouvert ? 'salon' : 'repos'); },
     /** Lever la pause (le voile de pause est touchable : au doigt, à la souris) */
     reprendre() { poserPause(false); },
+    /** (14/12) Mettre en pause (le bouton des commandes tactiles) */
+    pause() { poserPause(true); },
     /** Passer le ralenti du but (un toucher sur l'écran pendant le ralenti) */
     passer() { passerRalenti(RL); },
     manettes: { abonner: manettes.abonner, instantane: manettes.instantane, reconnues: manettes.reconnues },
+    /** (14/12) les commandes tactiles : l'état qu'écrit la page (entrees/tactile.js) */
+    tactile,
+    /** (14/12) la mini-carte : remplit o (x, z de chaque joueur dans le repère du jeu, son équipe, le joueur tenu, la balle) */
+    carte(o) {
+      const M = m(); o.n = 0;
+      for (const j of M.joueurs) { if (j.absent) continue; const k = o.n++; o.x[k] = j.p.x; o.z[k] = j.p.z; o.e[k] = j.e; o.g[k] = j.gardien ? 1 : 0; o.moi[k] = M.humains[j.e] && M.controle[j.e] === j.i ? 1 : 0; }
+      o.bx = M.balle.p.x; o.bz = M.balle.p.z;
+      return o;
+    },
+    /** (14/12) la jauge de la touche chargée au tactile, de 0 à 1 */
+    jaugeTactile: () => (tactileJoue() ? cmdTactile.p : 0),
     // banc d'essai (?banc) : l'état, la graine, des pas exacts, l'empreinte, les scénarios de capture
     _test: {
-      etat, banc, reperes, fleches, pouce, manettes, clavier, cmdClavier,
+      etat, banc, reperes, fleches, pouce, manettes, clavier, cmdClavier, tactile, cmdTactile,
       get pause() { return pause; },
       get demo() { return demo; },
       get monde() { return m(); },
@@ -980,6 +1006,8 @@ export async function creerMatch(conteneur, { photo = null, surEtat = () => {}, 
       get humain() { return m().controle[0]; },
       get graine() { return graine; },
       get vus() { return vus; },
+      /** (14/12) une lecture des commandes tactiles à l'heure t (s), comme le fait la boucle à chaque image */
+      lireTactile: (t) => lireTactile(t),
       frapper: (dx, dy, f) => pouce.surLancer(dx, dy, f),
       toucher: () => pouce.surTouche(),
       /** le coup d'envoi tout de suite, sans l'intro ; avec une graine (et l'IA des deux côtés si banc.auto) */
