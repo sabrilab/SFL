@@ -576,12 +576,16 @@ async function monter(renderer, gltf, Q, { base = "./", largeur = 1080, hauteur 
     camera.fov = largeur > hauteur ? f * 0.62 : f; camera.updateProjectionMatrix(); // en 16:9, on garde la largeur utile
   }
 
-  const pc = new THREE.Vector3();
-  function rendre(t) {
+  const pc = new THREE.Vector3(), pc2 = new THREE.Vector3();
+  // (14/12, la réalité augmentée : rendu/ar.js) vue : une autre caméra, rendue sans la post-production (la scène seule,
+  // sur la vidéo de la caméra ou dans une session WebXR) ; les cônes des projecteurs lisent alors sa place
+  function rendre(t, vue = null) {
     temps.value = t; etalon.uniforms.uTemps.value = t; for (const f of majTemps) f(t);
-    for (const c of cones) { pc.copy(camera.position).applyMatrix4(c.inv); const u = THREE.MathUtils.clamp((c.h / 2 - pc.y) / c.h, 0, 1), rr = c.r0 + (c.r1 - c.r0) * u;
+    const oeil = vue ? pc2.setFromMatrixPosition(vue.matrixWorld) : camera.position;
+    for (const c of cones) { pc.copy(oeil).applyMatrix4(c.inv); const u = THREE.MathUtils.clamp((c.h / 2 - pc.y) / c.h, 0, 1), rr = c.r0 + (c.r1 - c.r0) * u;
       const dedans = Math.abs(pc.y) < c.h / 2 + 1 ? THREE.MathUtils.smoothstep(Math.hypot(pc.x, pc.z), rr * 0.9, rr * 2.2) : 1; const f = c.f * dedans;
       if (c.lot.forces[c.i] !== f) { c.lot.forces[c.i] = f; c.lot.aF.needsUpdate = true; } }
+    if (vue) { renderer.setRenderTarget(null); renderer.render(scene, vue); return; }
     composer.render();
   }
   marque("pret");

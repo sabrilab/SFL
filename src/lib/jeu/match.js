@@ -60,6 +60,10 @@
 // le jeu, lui, compte en (x = largeur, z = longueur) : tout le match vit dans un groupe tourné d'un quart de tour
 // (monde), si bien que le but attaqué par les Noirs (z = -15) est le but ouest du plateau, côté mur BOLA.
 //
+// (14/12) La réalité augmentée (rendu/ar.js, bouton « Sur la table » de la page) : le même match, les mêmes commandes,
+// mais le terrain posé en maquette sur la table et vu par la caméra du téléphone. Seul le rendu change (dessiner) ;
+// dans une session WebXR (Android), c'est la session qui cadence la boucle.
+//
 // Les joueurs : les dix sont le footballeur Mixamo choisi par Sabri (03/11), en tenue noire ou blanche, avec son
 // propre visage. Les animations sont celles de la bibliothèque Mixamo de Sabri (.pak, personnage.js). Rien n'est
 // enregistré.
@@ -86,6 +90,7 @@ import { creerTampon, enregistrer, lireTampon, creerRalenti, armerRalenti, suivr
 import { creerOmbres, creerMarques, creerFilet, creerImpacts } from './rendu/effets.js';
 import { creerSon, planSons, niveauFoule } from './rendu/son.js';
 import { POLICE_SCORE, POLICES } from './police.js';
+import { creerAR } from './rendu/ar.js';
 import { PLANS, STYLES } from './sim/tactique.js';
 
 const R = BALLON.R;
@@ -229,6 +234,19 @@ export async function creerMatch(conteneur, { photo = null, surEtat = () => {}, 
   const sons = [];
   // (leurs programmes liés au chargement, pas à la première image du match)
   try { await renderer.compileAsync(pl.scene, camera); } catch { /* le premier rendu compilera */ }
+
+  // (14/12) la réalité augmentée (rendu/ar.js) : le même match en maquette sur la table, vu par la caméra du téléphone.
+  // Dans une session WebXR, c'est la session qui donne les images : la boucle passe par renderer.setAnimationLoop.
+  let enXR = false, detruit = false;
+  const ar = creerAR({
+    renderer, plateau: pl, conteneur,
+    surXR(on) {
+      enXR = on;
+      if (on) { cancelAnimationFrame(raf); renderer.setAnimationLoop((t, frame) => { ar.image(frame); boucle(t); }); }
+      else { renderer.setAnimationLoop(null); if (!detruit) { cancelAnimationFrame(raf); raf = requestAnimationFrame(boucle); taille(); } }
+    },
+  });
+  const dessiner = (t) => (ar.actif ? ar.rendre(t) : pl.rendre(t));
 
   // ── (bola-app#32, lot C) les repères, une seule famille, noir et blanc (Sabri, 18/11 21:09 : « un curseur au-dessus
   // de la tête […] plus joli » à la place du rond au sol) : un chevron au-dessus de la tête du joueur tenu ; un plus
@@ -822,7 +840,7 @@ export async function creerMatch(conteneur, { photo = null, surEtat = () => {}, 
     ombres.maj(vus, balle.position, true);
     filet?.suivre(balle.position, o.t);
     peindreEcran(`${etat.noirs}-${etat.blancs}-${horlogeTexte(etat.reste)}`, etat.noirs, etat.blancs, horlogeTexte(etat.reste));
-    if (banc.rendu) pl.rendre(performance.now() / 1000);
+    if (banc.rendu) dessiner(performance.now() / 1000);
   }
   // passer le ralenti : un toucher (la page), A / ✕ (manettes.js), Entrée, Espace, D ou Échap
   const clavierRalenti = (e) => { if (simGelee(RL) && !e.repeat && ['Enter', ' ', 'd', 'D', 'Escape'].includes(e.key)) passerRalenti(RL); };
@@ -860,7 +878,7 @@ export async function creerMatch(conteneur, { photo = null, surEtat = () => {}, 
 
   let gele = false; // le banc fait avancer la simulation lui-même (avancer(n)) : la boucle ne fait que rendre
   function boucle(ms) {
-    raf = requestAnimationFrame(boucle);
+    if (!enXR) raf = requestAnimationFrame(boucle);
     // (gelée par le banc : c'est avancer(n) qui fait les pas et le rendu)
     if (gele) return;
     adapter(ms);
@@ -894,10 +912,12 @@ export async function creerMatch(conteneur, { photo = null, surEtat = () => {}, 
     poserTout(dtJeu);
     peindreEcran(`${etat.noirs}-${etat.blancs}-${horlogeTexte(etat.reste)}`, etat.noirs, etat.blancs, horlogeTexte(etat.reste));
     majCamera(Math.max(dtJeu, 1 / 120));
-    if (banc.rendu) pl.rendre(performance.now() / 1000);
+    if (banc.rendu) dessiner(performance.now() / 1000);
   }
 
   function taille() {
+    // (une session WebXR fixe elle-même la taille de ses images)
+    if (renderer.xr.isPresenting) return;
     [cw, ch, W, H] = dims();
     renderer.setSize(W, H, false);
     pl.composer.setSize(W, H);
@@ -986,6 +1006,8 @@ export async function creerMatch(conteneur, { photo = null, surEtat = () => {}, 
     manettes: { abonner: manettes.abonner, instantane: manettes.instantane, reconnues: manettes.reconnues },
     /** (14/12) les commandes tactiles : l'état qu'écrit la page (entrees/tactile.js) */
     tactile,
+    /** (14/12) la réalité augmentée : possible(), entrer(racine, mode), sortir(), poser(), replacer(), zoom(f), abonner(f) */
+    ar: ar.api,
     /** (14/12) la mini-carte : remplit o (x, z de chaque joueur dans le repère du jeu, son équipe, le joueur tenu, la balle) */
     carte(o) {
       const M = m(); o.n = 0;
@@ -1039,6 +1061,9 @@ export async function creerMatch(conteneur, { photo = null, surEtat = () => {}, 
       projeter: (x, y, z) => { const v = versMonde({ x, y, z }, new THREE.Vector3()).project(camera); return { x: ((v.x + 1) / 2) * cw, y: ((1 - v.y) / 2) * ch, devant: v.z < 1 }; },
     },
     detruire() {
+      detruit = true;
+      ar.detruire();
+      renderer.setAnimationLoop(null);
       cancelAnimationFrame(raf);
       removeEventListener('keydown', clavierPause);
       removeEventListener('keydown', clavierRalenti);
