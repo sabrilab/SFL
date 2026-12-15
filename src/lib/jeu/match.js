@@ -141,6 +141,17 @@ function etirerBalle(balle, vx, vy, vz) {
 
 
 const specsApparences = (donnees, sans, r) => Array.from({ length: 10 }, (_, k) => (sans ? null : donnees?.[k] ? normaliserApparence(donnees[k]) : tirerApparence(r)));
+// (15/12) des profils de remplacement, tant que l'app ne donne pas ceux des joueurs : un nom d'utilisateur, un niveau,
+// un grade (les mêmes pour une même graine)
+const NOMS_TIRES = ['nox_10', 'lefennec', 'petitpont', 'lucarne90', 'el_cinq', 'samba59', 'ryu7', 'zinou', 'la_foudre', 'maestro5', 'tikitaka', 'le_mur', 'coup2tete', 'rabona', 'vista_', 'sombrero8'];
+const GRADES_TIRES = ['Bronze', 'Argent', 'Or', 'Platine', 'Élite'];
+export function profilTire(n) {
+  let x = (Math.imul(n | 0, 2654435761) ^ 0x9e3779b9) >>> 0;
+  const u = () => { x = (Math.imul(x ^ (x >>> 15), 2246822519) + 0x6d2b79f5) >>> 0; return x / 4294967296; };
+  const nom = NOMS_TIRES[Math.floor(u() * NOMS_TIRES.length)], niveau = 3 + Math.floor(u() * 45);
+  return { nom, niveau, grade: GRADES_TIRES[Math.min(4, Math.floor(niveau / 10))], note: 49 + niveau };
+}
+
 /**
  * Lance le jeu dans conteneur. Renvoie { demarrer(), detruire(), _test }.
  * @param {HTMLElement} conteneur
@@ -150,7 +161,7 @@ const specsApparences = (donnees, sans, r) => Array.from({ length: 10 }, (_, k) 
  *   dans l'écran Manettes ; surPanneau : Vue / Share en match (bola-app#32, lot C : masquer ou montrer le panneau des touches).
  */
 // eslint-disable-next-line @typescript-eslint/no-unused-vars
-export async function creerMatch(conteneur, { apparences = null, photo = null, surEtat = () => {}, reduit = false, duree = 150, surProgres = () => {}, surSalon = () => {}, surDemarrer = () => {}, surTouches = () => {}, surPanneau = () => {}, terrain = 'salle' } = {}) {
+export async function creerMatch(conteneur, { profils: profilsDonnes = null, apparences = null, photo = null, surEtat = () => {}, reduit = false, duree = 150, surProgres = () => {}, surSalon = () => {}, surDemarrer = () => {}, surTouches = () => {}, surPanneau = () => {}, terrain = 'salle' } = {}) {
   // (15/12, Sabri : « tu le fais à l'hippodrome de Marcq […] le terrain city ») deux décors : le plateau BOLA (salle) et le
   // city de l'hippodrome de Marcq (plateau-hippodrome.js : le même terrain, des barrières basses, la balle sort par-dessus)
   const hippodrome = terrain === 'hippodrome';
@@ -428,6 +439,8 @@ export async function creerMatch(conteneur, { apparences = null, photo = null, s
   // (bola-app#32, lot B) chaque équipe de l'IA a son plan et son style, tirés de la graine (sim/tactique.js) ; le banc
   // d'essai (?banc) garde le plan par défaut, pour que la même graine donne la même empreinte qu'au banc node
   const tactiquesTirees = params?.has('banc') ? null : 'graine';
+  // (15/12) les profils des deux camps, pour les cinématiques : ceux de l'app s'ils sont donnés, sinon tirés de la graine
+  const profils = [0, 1].map((e) => ({ ...profilTire(graine * 2 + e), ...(profilsDonnes?.[e] ?? {}) }));
   let monde0 = creerMonde({ graine, duree, humains: [true, false], aides: [1, 0], tactiques: tactiquesTirees, terrain });
   let boucleSim = creerBoucle(monde0);
   const m = () => boucleSim.m;
@@ -608,7 +621,7 @@ export async function creerMatch(conteneur, { apparences = null, photo = null, s
           cam.buteur = e.j;
           if (!reduit) { ralenti = 0.3; ralentiFin = 1.1; }
           // (lot 4) le ralenti du but en plusieurs angles, joué quand la célébration a été vue (rendu/ralenti.js)
-          if (!banc.auto || banc.ralenti) { const B = M.joueurs[e.j]; armerRalenti(RL, M.t, { zBut: butDe(1 - e.e), xBut: M.balle.p.x, buteur: { x: B.p.x, z: B.p.z } }); }
+          if (!banc.auto || banc.ralenti) { const B = M.joueurs[e.j]; armerRalenti(RL, M.t, { zBut: butDe(1 - e.e), xBut: M.balle.p.x, buteur: { x: B.p.x, z: B.p.z }, j: e.j, cible: { x: B.p.x, z: B.p.z, fx: 0, fz: 0 } }); }
           secouer(e.e, EFFETS.but(), [30, 40, 60]);
           break;
         case 'engagement': etat.message = null; etat.buteur = null; break;
@@ -994,6 +1007,13 @@ export async function creerMatch(conteneur, { apparences = null, photo = null, s
     lireTampon(tampon, o.t, imageR);
     poserImage(imageR);
     const premier = o.plan !== planR; planR = o.plan;
+    // (15/12) le gros plan de la célébration : où est le buteur à cette image, et vers où il regarde (repère du jeu)
+    const RB = RL.info.j != null ? vus[RL.info.j]?.perso.racine : null;
+    if (RB && RL.info.cible) {
+      // (la racine d'un joueur est posée dans le repère du jeu, comme le ballon : rotation.y est son cap)
+      const C = RL.info.cible, ry = RB.rotation.y;
+      C.x = RB.position.x; C.z = RB.position.z; C.fx = Math.sin(ry); C.fz = Math.cos(ry);
+    }
     cameraPlan(camR, o.plan, RL.info, balle.position, dtReel, premier);
     const f = cw > ch ? camR.fov * 0.62 : camR.fov;
     if (camera.fov !== f) { camera.fov = f; camera.updateProjectionMatrix(); }
@@ -1280,6 +1300,25 @@ export async function creerMatch(conteneur, { apparences = null, photo = null, s
     tactile,
     /** (14/12) la réalité augmentée : possible(), entrer(racine, mode), sortir(), poser(), replacer(), zoom(f), abonner(f) */
     ar: ar.api,
+    /**
+     * (15/12, Sabri : « quand on filme le mec, mettre son nom au-dessus […] avec leur niveau », dans les cinématiques
+     * seulement) Les profils des deux camps (nom d'utilisateur, niveau, grade : tirés de la graine tant que l'app ne
+     * les donne pas) et, à chaque image, l'étiquette du buteur : remplit o { on, x, y (fractions de l'écran, au-dessus
+     * de sa tête), e (son équipe) } pendant la célébration et le ralenti du but ; on = false le reste du temps.
+     */
+    profils,
+    etiquette(o) {
+      const M = m(), j = etat.ralenti ? RL.info?.j : M.phase === 'but' ? cam.buteur : null;
+      const R0 = j != null ? vus[j]?.perso.racine : null;
+      o.on = false;
+      if (!R0 || !R0.visible || ar.actif) return o;
+      const tete = vus[j].perso.os?.head;
+      if (tete) { tete.getWorldPosition(w); w.y += 0.36; } else { R0.getWorldPosition(w); w.y += 2.05; }
+      w.project(camera);
+      if (w.z > 1 || Math.abs(w.x) > 1.05 || Math.abs(w.y) > 1.05) return o;
+      o.on = true; o.x = (w.x + 1) / 2; o.y = (1 - w.y) / 2; o.e = M.joueurs[j].e;
+      return o;
+    },
     /** (14/12) la mini-carte : remplit o (x, z de chaque joueur dans le repère du jeu, son équipe, le joueur tenu, la balle) */
     carte(o) {
       const M = m(); o.n = 0;

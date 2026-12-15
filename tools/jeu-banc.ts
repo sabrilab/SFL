@@ -1312,24 +1312,26 @@ const balleA = (m: Any, x: number, z: number, vx = 0, vz = 0, pos: number | null
     // une seconde graine, plus riche en buts : mêmes exigences
     const A2 = jouer2(true), B2 = jouer2(false);
     const L = [...A.lectures, ...A2.lectures];
-    const plansOk = L.length > 0 && L.every((l: Any) => l.plans.join(',') === PLANS_RALENTI.map((p: Any) => p.nom).join(','));
+    // (15/12 : les plans varient d'un but à l'autre, chaque ralenti suit une des listes de VARIANTES_RALENTI)
+    const listes = (Ral as Any).VARIANTES_RALENTI.map((v: Any) => v.map((p: Any) => p.nom).join(','));
+    const plansOk = L.length > 0 && L.every((l: Any) => listes.includes(l.plans.join(',')));
     const geles = L.every((l: Any) => l.pasPendant === 0 && l.empApres === l.emp && l.pasApres === l.pas);
     const durees = L.map((l: Any) => l.duree);
     verifier('Ralenti : la simulation n\'avance jamais pendant la lecture', L.length === A.buts + A2.buts && geles && A.emp === B.emp && A.pas === B.pas && A2.emp === B2.emp && A2.pas === B2.pas,
       `graines ${G} et 7 : ${A.buts + A2.buts} buts, ${L.length} ralentis ; pas faits pendant les lectures : ${L.reduce((s: number, l: Any) => s + l.pasPendant, 0)} ; empreinte avant/après chaque lecture identique : ${geles ? 'oui' : 'NON'} ; fin des matchs avec ralentis ${A.emp}, ${A2.emp} = sans ${B.emp}, ${B2.emp}`);
-    verifier('Ralenti : trois plans, durée', plansOk && durees.every((d: number) => d > 6 && d < 13), `plans ${L[0]?.plans.join(' → ') ?? '—'} ; durées à l'écran ${durees.map((d: number) => d.toFixed(1)).join(', ')} s (6 à 13 s)`);
+    verifier('Ralenti : trois plans, durée', plansOk && durees.every((d: number) => d > 6 && d < 13), `plans ${[...new Set(L.map((l: Any) => l.plans.join(' → ')))].join(' | ') || '—'} ; durées à l'écran ${durees.map((d: number) => d.toFixed(1)).join(', ')} s (6 à 13 s)`);
     // mouvement réduit : jamais de ralenti, et passer arrête tout de suite
     const R2: Any = creerRalenti({ reduit: false }), T3: Any = creerTampon(1, Uint8Array.from([0]));
     for (let i = 0; i < 200; i++) enregistrer(T3, i / 30, (D: Float32Array, o: number) => { D[o] = i; });
-    armerRalenti(R2, 5, { zBut: 15, xBut: 0, buteur: { x: 0, z: 10 } }); suivreRalenti(R2, T3, 6); lancerRalenti(R2, T3);
+    armerRalenti(R2, 5, { zBut: 15, xBut: 0, buteur: { x: 0, z: 10 } }); suivreRalenti(R2, T3, 6.5) /* (15/12 : 6,5 et non 6, on garde 1,4 s après le but pour la célébration) */; lancerRalenti(R2, T3);
     const avant = simGelee(R2); passerRalenti(R2); const o = avancerRalenti(R2, T3, dt, {});
     verifier('Ralenti : mouvement réduit, passer', C.lectures.length === 0 && C.buts > 0 && avant && o.fini && !simGelee(R2) && !T3.fige,
       `mouvement réduit : ${C.lectures.length} ralenti pour ${C.buts} buts ; passer : lecture ${avant ? 'en cours' : 'ABSENTE'} → ${o.fini ? 'finie à l\'image suivante' : 'CONTINUE'}`);
     verifier('Filet : chaque but secoue le filet', A.buts + A2.buts > 1 && A.butsAvecFilet + A2.butsAvecFilet >= Math.ceil((A.buts + A2.buts) * 0.7), `${A.butsAvecFilet + A2.butsAvecFilet}/${A.buts + A2.buts} buts suivis d'un choc dans le filet en moins de 0,6 s (${A.filets + A2.filets} chocs de filet dans les deux matchs)`);
     // les caméras des plans : finies, au-dessus du gazon, et qui regardent vers la balle
     let okCam = true;
-    for (const p of PLANS_RALENTI) { const c: Any = {}; for (let i = 0; i < 30; i++) cameraPlan(c, p, { zBut: -15, xBut: 0.5, buteur: { x: 2, z: -9 } }, { x: 0.5, y: 0.3, z: -13 + i * 0.01 }, dt, i === 0); const d = Math.hypot(c.pos.x - c.regard.x, c.pos.y - c.regard.y, c.pos.z - c.regard.z); if (!(c.pos.y > 0.3 && d > 1 && d < 15 && Number.isFinite(c.fov))) okCam = false; }
-    verifier('Ralenti : caméras des plans', okCam, 'derrière le but, au ras du gazon, du cube : au-dessus du gazon, entre 1 et 15 m de ce qu\'elles regardent');
+    for (const p of [...PLANS_RALENTI, (Ral as Any).PLAN_CELEBRATION, (Ral as Any).PLAN_AERIEN]) { const c: Any = {}; for (let i = 0; i < 30; i++) cameraPlan(c, p, { zBut: -15, xBut: 0.5, buteur: { x: 2, z: -9 }, cible: { x: 1, z: -8, fx: 0, fz: 1 } }, { x: 0.5, y: 0.3, z: -13 + i * 0.01 }, dt, i === 0); const d = Math.hypot(c.pos.x - c.regard.x, c.pos.y - c.regard.y, c.pos.z - c.regard.z); if (!(c.pos.y > 0.3 && d > 1 && d < (p.nom === 'aerien' ? 45 : 15) && Number.isFinite(c.fov))) okCam = false; }
+    verifier('Ralenti : caméras des plans', okCam, 'derrière le but, au ras du gazon, du cube, célébration, aérien : au-dessus du gazon, entre 1 et 15 m de ce qu\'elles regardent (45 m pour le plan aérien)');
   }
 
   // ── effets : le filet, les ombres, l'herbe ──
@@ -1426,7 +1428,7 @@ const balleA = (m: Any, x: number, z: number, vx = 0, vz = 0, pos: number | null
     const match = fs.readFileSync(path.join(RACINE, 'src/lib/jeu/match.js'), 'utf8');
     const { POLICE_SCORE, POLICES, CLASSE_SCORE }: Any = Pol;
     const restes = (page.match(/var\(--font-anton\)/g) ?? []).length;
-    verifier('Police du score en un seul endroit', POLICE_SCORE === 'anton' && CLASSE_SCORE === POLICES.anton.classe && (page.match(/CLASSE_SCORE\)/g) ?? []).length === 10 /* (15/12 : 5 + les 5 de l'arrivée de l'hippodrome) */ && restes === 0 && /POLICES\[POLICE_SCORE\]/.test(match) && !!POLICES.inter,
+    verifier('Police du score en un seul endroit', POLICE_SCORE === 'anton' && CLASSE_SCORE === POLICES.anton.classe && (page.match(/CLASSE_SCORE\)/g) ?? []).length === 11 /* (15/12 : 5 + les 5 de l'arrivée de l'hippodrome + la carte de duel des cinématiques) */ && restes === 0 && /POLICES\[POLICE_SCORE\]/.test(match) && !!POLICES.inter,
       `police.js : « ${POLICE_SCORE} » (Inter 800 prête : « inter ») ; page.tsx : 5 usages de CLASSE_SCORE, ${restes} font-anton en dur ; le cube lit POLICES[POLICE_SCORE]`);
   }
 }
