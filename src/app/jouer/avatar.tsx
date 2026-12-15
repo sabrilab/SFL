@@ -64,6 +64,8 @@ const MOTS: Record<string, string> = {
   rase: "Rasé", court: "Court", degrade: "Dégradé", meche: "Mèche", boucle: "Bouclé", afro: "Afro", locks: "Locks",
   aucune: "Aucune", ombre: "Ombre", courte: "Courte", pleine: "Pleine", bouc: "Bouc",
 };
+// les coupes du schéma que le kit montre comme une autre (tete-kit.js, COUPE) : quelle puce allumer
+const GROUPE_KIT: Record<string, string> = { degrade: "court", afro: "court", boucle: "meche", locks: "long" };
 const mot = (v: string) => MOTS[v] ?? (v.charAt(0).toUpperCase() + v.slice(1)).replace(/[-_]/g, " ");
 
 type Etape = "accueil" | "camera" | "cadrage" | "analyse" | "editeur";
@@ -76,6 +78,9 @@ export default function EditeurAvatar({ onFermer, onValider }: { onFermer: () =>
   const [onglet, setOnglet] = useState("visage");
   const [vignette, setVignette] = useState<string | null>(null);
   const [erreur, setErreur] = useState<string | null>(null);
+  // (15/12) les têtes du kit (tete-kit.js) ne montrent que quelques coupes vraiment différentes : l'éditeur ne propose
+  // qu'elles une fois le kit chargé (sinon les huit coupes de la tête « pâte à modeler »)
+  const [coupesKit, setCoupesKit] = useState<string[] | null>(null);
   const boiteApercu = useRef<HTMLDivElement>(null);
   const apercu = useRef<Apercu | null>(null);
   const apparenceRef = useRef<Apparence | null>(null);
@@ -91,6 +96,9 @@ export default function EditeurAvatar({ onFermer, onValider }: { onFermer: () =>
       const garde = lireAvatar();
       setApparence(T.normaliserApparence(garde ?? {}));
     });
+    import("@/lib/jeu/tete-kit.js")
+      .then((k) => k.chargerKit().then(() => !fini && setCoupesKit(Object.keys(k.COUPES_KIT))))
+      .catch(() => {});
     return () => {
       fini = true;
     };
@@ -290,13 +298,15 @@ export default function EditeurAvatar({ onFermer, onValider }: { onFermer: () =>
           </div>
         </div>
       );
-    if (S.type === "choix" || S.type === "index")
+    if (S.type === "choix" || S.type === "index") {
+      const kit = cle === "cheveux" && coupesKit ? coupesKit.filter((c) => S.de?.includes(c)) : null;
+      const vu = kit ? (kit.includes(String(v)) ? String(v) : (GROUPE_KIT[String(v)] ?? kit[0])) : v;
       return (
         <div key={cle}>
           {titre}
           <div className="flex flex-wrap gap-2">
-            {(S.de ?? []).map((nom, i) => {
-              const actif = S.type === "choix" ? v === nom : v === i;
+            {(kit ?? S.de ?? []).map((nom, i) => {
+              const actif = S.type === "choix" ? vu === nom : v === i;
               return (
                 <button
                   key={nom}
@@ -310,6 +320,7 @@ export default function EditeurAvatar({ onFermer, onValider }: { onFermer: () =>
           </div>
         </div>
       );
+    }
     return (
       <label key={cle} className="block">
         {titre}
