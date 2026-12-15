@@ -11,7 +11,7 @@
 //   sans la balle   Changer (L1)   Renfort (R1 tenu)   Glisser (□)   Sprint (R2 + ✕ tenus : il presse ; touché : ○)
 
 import { useEffect, useRef, type PointerEvent as EvenementPointeur, type ReactNode } from "react";
-import { tenir, frapperBoutons, gesteVers, roulette, pousser, relacher } from "@/lib/jeu/entrees/tactile.js";
+import { tenir, frapperBoutons, gesteVers, roulette, pousser, relacher, viserTir } from "@/lib/jeu/entrees/tactile.js";
 import { BX, BZ } from "@/lib/jeu/sim/constantes.js";
 
 export type EtatTactile = {
@@ -103,14 +103,27 @@ type Glisse = "haut" | "cote" | null;
  * millisecondes (ou null) ; onGlisse un glissé plus tardif, une fois ; onHaut la durée de l'appui et s'il a glissé.
  */
 function Bouton({
-  nom, mot, taille, style, attendre = false, anneau, onBas, onGlisse, onHaut,
+  nom, mot, taille, style, attendre = false, anneau, onBas, onGlisse, onHaut, onVise,
 }: {
   nom: string; mot: string; taille: string; style: React.CSSProperties; attendre?: boolean;
   anneau?: React.RefObject<HTMLSpanElement | null>;
   onBas: (g: Glisse) => void; onGlisse?: (dx: number, dy: number) => void; onHaut: (ms: number, glisse: boolean) => void;
+  /** (15/12) le doigt glissé pendant que le bouton est tenu : la visée (x vers la droite, y vers le bas, de −1 à 1) */
+  onVise?: (x: number, y: number, on: boolean) => void;
 }) {
   const r = useRef({ id: -1, x: 0, y: 0, t: 0, parti: false, glisse: false, minuteur: 0 as unknown as ReturnType<typeof setTimeout> });
   const el = useRef<HTMLDivElement>(null);
+  const fleche = useRef<SVGSVGElement>(null);
+  const icone = useRef<HTMLSpanElement>(null);
+  // la visée : la flèche tourne autour du bouton, la forme suit le doigt (un petit joystick)
+  const montrerVisee = (x: number, y: number, on: boolean) => {
+    const l = Math.hypot(x, y);
+    if (fleche.current) {
+      fleche.current.style.opacity = on && l > 0.2 ? "1" : "0";
+      if (l > 0.2) fleche.current.style.transform = `rotate(${(Math.atan2(y, x) * 180) / Math.PI}deg)`;
+    }
+    if (icone.current) icone.current.style.transform = on ? `translate(${x * 26}%, ${y * 26}%)` : "";
+  };
   const fin = useRef(onHaut);
   useEffect(() => {
     fin.current = onHaut;
@@ -144,8 +157,15 @@ function Bouton({
   };
   const bouge = (e: EvenementPointeur<HTMLDivElement>) => {
     const R = r.current;
-    if (e.pointerId !== R.id || R.glisse) return;
+    if (e.pointerId !== R.id || (R.glisse && !onVise)) return;
     const dx = e.clientX - R.x, dy = e.clientY - R.y;
+    if (onVise && R.parti) {
+      // la course : le diamètre du bouton ; au-delà, la visée est à fond (le poteau)
+      const c = el.current?.offsetWidth ?? 60, l = Math.hypot(dx, dy), k = Math.min(1, l / c) / (l || 1);
+      if (l > GLISSE * 0.5) R.glisse = true;
+      onVise(dx * k, dy * k, true); montrerVisee(dx * k, dy * k, true);
+      return;
+    }
     if (Math.hypot(dx, dy) < GLISSE) return;
     if (!R.parti) {
       clearTimeout(R.minuteur);
@@ -163,6 +183,7 @@ function Bouton({
     R.id = -1;
     el.current?.removeAttribute("data-tenu");
     onHaut(performance.now() - R.t, R.glisse);
+    if (onVise) { montrerVisee(0, 0, false); setTimeout(() => { if (r.current.id === -1) onVise(0, 0, false); }, 90); }
   };
   // (14/12 au soir, Sabri : « fais pareil à droite, plus minimaliste ») le bouton reprend le stick : un disque sombre sans
   // bord au repos, la tête blanche bombée sous le doigt.
@@ -179,7 +200,13 @@ function Bouton({
         className="jeu-bouton pointer-events-auto relative flex aspect-square w-full touch-none items-center justify-center rounded-full text-[var(--c)] transition-[transform,background-color,box-shadow] duration-100 [border:1.5px_solid_color-mix(in_srgb,var(--c)_58%,transparent)] [background:radial-gradient(circle_at_50%_38%,rgba(0,0,0,.10)_0%,rgba(0,0,0,.30)_100%)] [box-shadow:inset_0_1px_0_rgba(255,255,255,.10)] before:absolute before:-inset-[1.4vh] before:rounded-full before:content-[''] data-[tenu]:scale-[.92] data-[tenu]:text-black data-[tenu]:[background:radial-gradient(circle_at_40%_30%,color-mix(in_srgb,var(--c)_70%,#fff)_0%,var(--c)_60%,color-mix(in_srgb,var(--c)_78%,#000)_100%)] data-[tenu]:[box-shadow:0_0_3.2vh_color-mix(in_srgb,var(--c)_55%,transparent),inset_0_2px_3px_rgba(255,255,255,.55)]"
       >
         {anneau && <span ref={anneau} className="pointer-events-none absolute -inset-[3px] rounded-full" />}
-        <Icone nom={nom} />
+        {onVise && (
+          <svg ref={fleche} viewBox="-50 -50 100 100" className="pointer-events-none absolute -inset-[42%] opacity-0 transition-opacity duration-100 [filter:drop-shadow(0_1px_2px_rgba(0,0,0,.7))]" aria-hidden>
+            <path d="M 37 -17 A 41 41 0 0 1 37 17" fill="none" stroke="#fff" strokeWidth={2.2} strokeLinecap="round" opacity={0.55} />
+            <path d="M 42 -6.5 L 49.5 0 L 42 6.5 Z" fill="#fff" />
+          </svg>
+        )}
+        <span ref={icone} className="flex items-center justify-center transition-transform duration-75"><Icone nom={nom} /></span>
       </div>
       <span className="mt-[0.7vh] whitespace-nowrap text-[clamp(8px,2.3vh,11px)] font-medium leading-none tracking-[0.02em] text-white/70 [text-shadow:0_1px_3px_rgba(0,0,0,.8)]">
         {mot}
@@ -402,9 +429,12 @@ export function CommandesTactiles({ match, phase }: { match: MatchTactile; phase
             onHaut={() => lacher([Y, LB])}
           />
           <Bouton
-            key="tir" nom="tir" mot="Tir" taille={`${M}vh`} attendre anneau={anneauTir}
+            key="tir" nom="tir" mot="Tir" taille={`${M}vh`} anneau={anneauTir}
             style={PLACE.haut}
-            onBas={(g) => charger("tir", g === "haut" ? [LB, B] : g === "cote" ? [RB, B] : [B])}
+            // (15/12, Sabri : « au niveau du bouton, on voit les directions ») tenu, le doigt glissé vise : la flèche
+            // autour du bouton montre où part la frappe, le jeu choisit le geste (enroulée, à ras de terre, en force)
+            onBas={() => charger("tir", [B])}
+            onVise={(x, y, on) => viserTir(T, x, y, on)}
             onHaut={() => lacher([B, LB, RB])}
           />
         </>

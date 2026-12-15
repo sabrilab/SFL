@@ -305,6 +305,7 @@ function copierIntention(j, src) {
   it.tenir = !!src.tenir; it.bref = !!src.bref;
   it.puissance = Number.isFinite(src.puissance) ? clamp(src.puissance, 0, 1) : null;
   it.viseX = Number.isFinite(src.viseX) ? clamp(src.viseX, -2, 2) : null;
+  it.viseAuto = !!src.viseAuto;
   it.action = src.action ?? null;
 }
 

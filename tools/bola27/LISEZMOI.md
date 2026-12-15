@@ -261,3 +261,18 @@ d'un demi-tour chez l'invité : `poserMiroir`, `versMondeJeu`, `match.js`).
   mêmes empreintes, 0 désaccord). Essai à deux navigateurs (iPhone 14 et iPad Mini émulés) : connectés, même match.
 - Pas encore essayé sur deux vrais appareils. « Réduire les animations » n'abrège pas l'intro en ligne (le monde doit
   être le même des deux côtés). Les manettes marchent si elles sont rangées dans l'équipe de l'appareil.
+
+## La visée du tir au doigt (15/12)
+
+Sabri : « quand on clique sur le tir, on peut choisir, au niveau du bouton, les directions » ; « selon l'angle […] il faut
+que le jeu comprenne qu'on a envie de faire une enroulée ».
+
+- `tactile.tsx` : le bouton Tir tenu, le doigt glissé vise (`onVise` → `viserTir`, `entrees/tactile.js` `T.vise`) ; une
+  flèche blanche tourne autour du bouton, la forme suit le doigt. Un appui sans glisser frappe comme avant. Les anciens
+  glissés du bouton Tir (haut : piqué, côté : finesse) n'existent plus au doigt ; les combinaisons de la manette restent.
+- `entrees/commande.js` : la direction du doigt (repère du jeu) donne le côté du but, sa course l'écart au centre
+  (`it.viseX`, `it.viseAuto`).
+- `sim/gestes.js` `frappeAuto` (réglages `JEU.viseeTir`) : de biais vers le poteau opposé, de 4,5 à 14 m : l'enroulée,
+  avec plus d'effet et de portance (`b.cl`, `sim/ballon.js`) pour que la courbe se voie (45 cm de flèche sur 10 m) ; de
+  près : forte à ras de terre ; sinon la frappe en force. L'IA et la manette ne passent pas par là (empreinte inchangée).
+- Essai : la scène se rejoue en posant le joueur de biais, le bouton Tir tenu par CDP et le doigt glissé.

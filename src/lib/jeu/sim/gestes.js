@@ -992,6 +992,7 @@ function viser(m, j, spec, provisoire) {
 /** Le départ de la balle. */
 function lancer(m, j, spec, cible, effleure, pied = 1, nom = '') {
   const b = m.balle, rng = m.rng.frappes;
+  clBrosse = 0;
   // (lot A) un appui bref d'un humain : pas de puissance, la puissance juste de la commande
   const p = clamp(spec.p ?? puissanceJuste(spec), 0, 1);
   const s = hypot(j.v.x, j.v.z);
@@ -1077,6 +1078,9 @@ function lancer(m, j, spec, cible, effleure, pied = 1, nom = '') {
       // vers la droite ; la visée est ensuite corrigée pour que la courbe finisse sur la cible
       const sc = (finesse ? 1 : -1) * (pied === 0 ? -1 : 1);
       wy = sc * (finesse ? 45 + 25 * p : 34 + 18 * p);
+      // (15/12) l'enroulée visée au doigt : l'effet est plus marqué (on voit la courbe) et il ramène toujours la balle
+      // vers le poteau visé depuis l'extérieur du but, quel que soit le pied
+      if (spec.auto && finesse) { wy = Math.sign(j.p.x || 1) * sens(j.e) * Math.abs(wy) * JEU.viseeTir.effet; clBrosse = JEU.viseeTir.portance; }
     }
     const yv = spec.type === 'lobFrappe' ? 2.2 : (spec.y ?? clamp(0.25 + ((1.6 - 0.25) * (p - 0.3)) / 0.6, 0.15, 2.6) + (p > 0.88 ? (p - 0.88) * 22 : 0));
     // (lot A : trop chargée, au-delà de 88 % de la jauge, elle monte au-dessus de la barre ; avant : au-delà de 95 %)
@@ -1119,6 +1123,7 @@ function lancer(m, j, spec, cible, effleure, pied = 1, nom = '') {
   if (n > BALLON.vMax) { vx *= BALLON.vMax / n; vy *= BALLON.vMax / n; vz *= BALLON.vMax / n; }
   b.v.x = vx; b.v.y = vy; b.v.z = vz;
   if (w) { b.w.x = w.x; b.w.y = w.y; b.w.z = w.z; } else rouler(b);
+  b.cl = clBrosse;
   b.dernier = j.i; b.dernierT = m.t; b.possesseur = null;
   b.recepteur = !frappe && spec.cible != null ? spec.cible : null;
   // (les deux dernières passes, pour le une-deux)
@@ -1129,10 +1134,12 @@ function lancer(m, j, spec, cible, effleure, pied = 1, nom = '') {
 }
 
 const essaiB = { p: { x: 0, y: 0, z: 0 }, v: { x: 0, y: 0, z: 0 }, w: { x: 0, y: 0, z: 0 }, garde: null, sol: false };
+let clBrosse = 0; // la portance de la frappe en cours de réglage (0 : le plafond ordinaire de la balle)
 function essai(b, vx, vy, vz, w) {
   essaiB.p.x = b.p.x; essaiB.p.y = Math.max(R + 0.005, b.p.y); essaiB.p.z = b.p.z;
   essaiB.v.x = vx; essaiB.v.y = vy; essaiB.v.z = vz;
   essaiB.w.x = w.x; essaiB.w.y = w.y; essaiB.w.z = w.z;
+  essaiB.cl = clBrosse;
   return essaiB;
 }
 
@@ -1186,11 +1193,31 @@ function syncCharge(j, spec) {
   // (correctifs #32, D8 du contrôle du jeu) le stick ne vise que pendant que la touche est tenue : relâchée, la direction
   // lue à l'appui (ou au relâché) reste, même si la passe part plus tard (en file derrière un geste) ; avant, la passe
   // partait vers le stick du moment, à 55° de celui de l'appui
-  if (spec.tenu && it && (it.allure ?? 0) > 0.3 && (it.dx || it.dz)) {
+  if (spec.tenu && it?.viseAuto && it.viseX != null && estFrappe(spec.type)) {
+    // (15/12) la visée au doigt depuis le bouton Tir : le côté du but, et la frappe que la situation appelle
+    spec.x = it.viseX; frappeAuto(j, spec);
+  } else if (spec.tenu && it && (it.allure ?? 0) > 0.3 && (it.dx || it.dz)) {
     if (estFrappe(spec.type)) { if (it.viseX != null) spec.x = it.viseX; }
     else { spec.dx = it.dx; spec.dz = it.dz; }
   }
   if (!spec.tenu) spec.lache = true;
+}
+/**
+ * (15/12, Sabri : « selon l'angle dans lequel on est et qu'on a envie de tirer, il faut que le jeu comprenne qu'on a
+ * envie de faire une enroulée ») La frappe visée au doigt choisit son geste : de biais, vers le poteau opposé, de 4,5 à
+ * 14 m : l'enroulée (finesse, l'effet ramène la balle vers le poteau) ; de près : forte à ras de terre ; sinon la frappe
+ * en force. Seule la frappe simple change (pas le piqué, l'extérieur ni la volée demandés par une combinaison).
+ */
+function frappeAuto(j, spec) {
+  if (!spec.auto && spec.type !== 'frappe') return;
+  if (spec.r2 || spec.acro) return;
+  spec.auto = true;
+  const zb = butDe(1 - j.e), lat = j.p.x, D = hypot(lat - spec.x, zb - j.p.z);
+  const A = JEU.viseeTir;
+  const oppose = Math.abs(lat) > A.biais && spec.x * lat < 0 && Math.abs(spec.x) > A.poteau * BUT_DL;
+  if (oppose && D > A.enroule[0] && D < A.enroule[1]) { spec.type = 'finesse'; spec.ras = false; spec.y = undefined; spec.commande = 'finesse'; }
+  else if (D < A.ras) { spec.type = 'frappe'; spec.ras = true; spec.y = 0.15; spec.commande = 'ras'; }
+  else { spec.type = 'frappe'; spec.ras = false; spec.y = undefined; spec.commande = 'frappe'; }
 }
 /** R2 + ○ : forte à ras de terre si la balle est au sol, acrobatique si elle est en l'air (décidé une fois). */
 function resoudreR2(b, spec) {
