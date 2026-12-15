@@ -238,3 +238,8 @@ Réglages `JEU.regul` (`sim/constantes.js`), code dans `sim/monde.js` :
 - `longerLigne` : balle au pied, le porteur (humain aidé ou IA) longe la ligne au lieu de la franchir ;
 - `lisiere` : une balle libre et lente qui roule vers une ligne s'arrête 15 cm avant (jamais une frappe, jamais devant le but).
 Mesure sur 8 matchs IA (`/tmp/outils/hors.ts`, non versionné) : 8,1 sorties par match avant, 4,4 après.
+
+### 15/12 nuit : les têtes du kit Quaternius, les commandes en formes de manette
+
+- Têtes : kit « Universal Base Characters » de Quaternius (CC0, version Standard gratuite), pour la tête seulement. `tools/bola27/tetes-kit.py` extrait du kit décompressé la tête, les yeux, les sourcils, les coupes et la barbe vers `public/jeu/tetes/` (0,5 Mo) ; `src/lib/jeu/tete-kit.js` les charge et les règle par la même apparence (`SCHEMA_APPARENCE`). Sans ces fichiers, le jeu garde les têtes « pâte à modeler ». La version gratuite n'a que quatre coupes utilisables (rasé, très court, mèche, long) ; les vingt coupes sont dans la version Source payante.
+- Commandes tactiles (`src/app/jouer/tactile.tsx`) : petit bouton 10,5 vh, anneaux fins au repos, remplis de leur couleur sous le doigt ; croix = passe, triangle = profondeur, rond = tir, carré = glisser. Formes et couleurs dessinées ici.

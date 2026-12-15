@@ -8,6 +8,7 @@
 // tête suit le cou et reprend chaque image la rotation de l'os de la tête.
 import * as THREE from 'three';
 import { creerTetePate, corpsDe } from './tete-pate.js';
+import { chargerKit, creerTeteKit } from './tete-kit.js';
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { loadPak } from './pak.js';
@@ -15,6 +16,7 @@ import { makeRig, clipsFor, boneKey } from './library.js';
 import { matiere } from './rendu/materiaux.js';
 
 const HAUTEUR = 1.8; // taille d'un joueur (m)
+const RAYON_TETE_KIT = 0.138; // m : la demi-hauteur (menton → sommet) de la tête du kit : 27,6 cm, 15 % de plus que nature (le style de la jaquette)
 const RAYON_TETE_PATE = 0.136; // m : le rayon du crâne de la tête « pâte à modeler » (un peu plus grosse que nature)
 
 // Corps lisses « Universal Base Characters » de Quaternius (licence CC0, repris de sabrilab/mixamo-library, viewer/char-m
@@ -296,13 +298,15 @@ export async function creerPersonnage({ modele = 'homme', tenue = 'noirs', tete 
 
   // (14/12) la tête « pâte à modeler » du footballeur : posée à la base du crâne, la vraie tête (et ses cheveux) repliée
   if (osTete && cou && footballeur && apparence) {
-    tete = creerTetePate(apparence, { fin: teteFine });
+    // (15/12) la tête du kit Quaternius (tete-kit.js) ; s'il manque, la tête « pâte à modeler »
+    await chargerKit();
+    tete = creerTeteKit(apparence) ?? creerTetePate(apparence, { fin: teteFine });
     pivot = new THREE.Group();
     pivot.position.copy(osTete.position);
     cou.add(pivot);
     racine.updateMatrixWorld(true);
     const sw = cou.getWorldScale(new THREE.Vector3()).x || 1;
-    tete.scale.setScalar(RAYON_TETE_PATE / sw);
+    tete.scale.setScalar((tete.userData.kit ? RAYON_TETE_KIT : RAYON_TETE_PATE) / sw);
     // l'os de la tête n'a pas les axes du monde : au repos (le corps debout, face à +z), la tête est remise droite
     pivot.quaternion.copy(osTete.quaternion);
     pivot.add(tete);
