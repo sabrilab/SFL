@@ -251,6 +251,14 @@ export default function JouerPage() {
         if (fini || !boite.current) return;
         // ton avatar (./avatar.tsx) sur l'attaquant des Noirs ; les neuf autres sont tirés au hasard
         const tonAvatar = lireAvatar();
+        // (15/12) ta tête 3D de Tripo, gardée sur l'appareil : préparée avant le match (sinon la tête à composants)
+        if (typeof tonAvatar?.tete3d === "string") {
+          try {
+            const T = await import("@/lib/jeu/tete-tripo.js");
+            const octets = await T.lireGlb(tonAvatar.tete3d);
+            if (octets) T.enregistrerTete3d(tonAvatar.tete3d, await T.creerTeteTripo(octets, tonAvatar));
+          } catch {}
+        }
         const m = (await creerMatch(boite.current, {
           photo,
           apparences: tonAvatar ? [null, null, null, null, tonAvatar] : null,

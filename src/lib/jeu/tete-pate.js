@@ -64,6 +64,8 @@ export function normaliserApparence(a = {}) {
     nez: borne(a.nez, -1, 1), sourcils: borne(a.sourcils, -1, 1), oreilles: borne(a.oreilles, -1, 1), levres: borne(a.levres, -1, 1), yeux: choix(a.yeux, YEUX, 0),
     cheveux: COIFFURES[choix(a.cheveux, COIFFURES, 1)], teinteCheveux: choix(a.teinteCheveux, TEINTES_CHEVEUX, 0), barbe: BARBES[choix(a.barbe, BARBES, 0)],
     taille: borne(a.taille, -1, 1), carrure: borne(a.carrure, -1, 1),
+    // (15/12) la tête 3D de Tripo du joueur (tete-tripo.js), par son identifiant sur l'appareil : gardée telle quelle
+    ...(typeof a.tete3d === 'string' && a.tete3d ? { tete3d: a.tete3d } : {}),
   };
 }
 

@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { creerTetePate } from './tete-pate.js';
 import { chargerKit, creerTeteKit } from './tete-kit.js';
+import { teteTripoPour } from './tete-tripo.js';
 
 /** Monte l'aperçu dans conteneur. Renvoie { montrer(apparence), detruire() }. */
 export function creerApercu(conteneur, { reduit = false } = {}) {
@@ -37,7 +38,8 @@ export function creerApercu(conteneur, { reduit = false } = {}) {
     if (tete) { pivot.remove(tete); tete.userData.dispose?.(); }
     // (15/12) la même tête qu'en match : celle du kit (tete-kit.js) dès qu'il est chargé, sinon la tête « pâte à modeler »
     derniere = apparence;
-    tete = creerTeteKit(apparence) ?? creerTetePate(apparence, { fin: true });
+    // (15/12) la tête 3D de Tripo (tete-tripo.js) si le joueur en a une
+    tete = teteTripoPour(apparence?.tete3d) ?? creerTeteKit(apparence) ?? creerTetePate(apparence, { fin: true });
     // le cadre : la tête (du sommet au menton), pas le cou ; le centre de la boîte en x et z, le milieu de la tête en y
     const boite = new THREE.Box3().setFromObject(tete), centre = boite.getCenter(new THREE.Vector3()), l = boite.max.x - boite.min.x;
     centre.y = boite.max.y - 0.7 * l;
