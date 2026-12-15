@@ -100,21 +100,73 @@ const PX = DIM.Tl / 2 - R;
 const clamp = THREE.MathUtils.clamp;
 const vibrer = (m) => { try { if (document.visibilityState === 'visible') navigator.vibrate?.(m); } catch {} };
 
-function creerBallon() {
+/**
+ * (15/12, le chantier du ballon) Un vrai ballon à 32 panneaux, dessiné par le code : 12 pentagones noirs (les sommets
+ * d'un icosaèdre), 20 hexagones blancs (ses faces), les coutures entre eux. Noir et blanc : on lit sa rotation à chaque
+ * touche. Le ballon est un groupe (position et rotation de la simulation) ; dedans, deux étages servent à l'étirer le
+ * long de sa course sur les frappes (etirerBalle) sans toucher à sa rotation.
+ */
+function creerBallon(fin = true) {
+  const W = fin ? 1024 : 512, H = W / 2;
   const c = document.createElement('canvas');
-  c.width = 256; c.height = 128;
-  const g = c.getContext('2d');
-  g.fillStyle = '#f2f2ef'; g.fillRect(0, 0, 256, 128);
-  g.fillStyle = '#121212';
-  for (let k = 0; k < 2; k++) {
-    g.beginPath();
-    for (let x = 0; x <= 256; x += 4) { const y = 64 + Math.sin((x / 256) * Math.PI * 4 + k * Math.PI) * 26; if (x === 0) g.moveTo(x, y - 9); else g.lineTo(x, y - 9); }
-    for (let x = 256; x >= 0; x -= 4) g.lineTo(x, 64 + Math.sin((x / 256) * Math.PI * 4 + k * Math.PI) * 26 + 9);
-    g.fill();
+  c.width = W; c.height = H;
+  const g = c.getContext('2d'), img = g.createImageData(W, H), D = img.data;
+  // les 32 centres : 12 sommets de l'icosaèdre (pentagones), 20 centres de faces (hexagones)
+  const f = (1 + Math.sqrt(5)) / 2, S = [];
+  for (const a of [-1, 1]) for (const b of [-f, f]) S.push([0, a, b], [a, b, 0], [b, 0, a]);
+  const unite = (v) => { const l = Math.hypot(v[0], v[1], v[2]); return [v[0] / l, v[1] / l, v[2] / l]; };
+  const P = S.map(unite), C = P.map((v) => [v[0], v[1], v[2], 0.289]);
+  const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+  for (let a = 0; a < 12; a++) for (let b = a + 1; b < 12; b++) for (let d = b + 1; d < 12; d++) {
+    if (dot(P[a], P[b]) > 0.4 && dot(P[b], P[d]) > 0.4 && dot(P[a], P[d]) > 0.4) { const u = unite([P[a][0] + P[b][0] + P[d][0], P[a][1] + P[b][1] + P[d][1], P[a][2] + P[b][2] + P[d][2]]); C.push([u[0], u[1], u[2], 0.365]); }
   }
+  // (le rayon de chaque panneau, en radians : 16,5° pour un pentagone, 20,9° pour un hexagone ; la couture est là où
+  // deux panneaux sont à la même distance, mesurée en rayons)
+  const lisse = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+  const fin1 = 0.035, fin2 = fin ? 0.075 : 0.1;
+  for (let y = 0; y < H; y++) {
+    const th = ((y + 0.5) / H) * Math.PI, st = Math.sin(th), ct = Math.cos(th);
+    for (let x = 0; x < W; x++) {
+      const ph = ((x + 0.5) / W) * Math.PI * 2, d = [st * Math.cos(ph), ct, st * Math.sin(ph)];
+      let m1 = 9, m2 = 9, k1 = 0;
+      for (let k = 0; k < 32; k++) { const q = Math.acos(Math.min(1, dot(d, C[k]))) / C[k][3]; if (q < m1) { m2 = m1; m1 = q; k1 = k; } else if (q < m2) m2 = q; }
+      const noir = k1 < 12, couture = 1 - lisse(fin1, fin2, m2 - m1);
+      // un pentagone presque noir, un hexagone blanc cassé qui s'assombrit un peu vers sa couture ; la couture est grise
+      const bord = lisse(0.45, 1, m1) * 0.06;
+      let v = noir ? 0.065 : 0.9 - bord;
+      v += ((noir ? 0.2 : 0.42) - v) * couture;
+      const o = (y * W + x) * 4, n = Math.round(v * 255);
+      D[o] = n; D[o + 1] = n; D[o + 2] = Math.round(n * (noir ? 1 : 0.985)); D[o + 3] = 255;
+    }
+  }
+  g.putImageData(img, 0, 0);
   const t = new THREE.CanvasTexture(c);
-  t.colorSpace = THREE.SRGBColorSpace;
-  return new THREE.Mesh(new THREE.SphereGeometry(R, 32, 20), new THREE.MeshStandardMaterial({ map: t, roughness: 0.45 }));
+  t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
+  const peau = new THREE.Mesh(new THREE.SphereGeometry(R, fin ? 40 : 28, fin ? 28 : 18), new THREE.MeshStandardMaterial({ map: t, roughness: 0.6, metalness: 0 }));
+  const etire = new THREE.Group(), balle = new THREE.Group();
+  etire.add(peau); balle.add(etire);
+  balle.userData.etire = etire; balle.userData.peau = peau; balle.userData.k = 0;
+  return balle;
+}
+const qAxe = new THREE.Quaternion(), qInv = new THREE.Quaternion(), axeZ = new THREE.Vector3(0, 0, 1), dirB = new THREE.Vector3();
+/**
+ * L'étirement du ballon le long de sa course, sur les frappes seulement (au-delà de 13 m/s, 20 % au plus, le volume
+ * gardé) : l'œil suit mieux une balle rapide. (vx, vy, vz) dans le repère du ballon (celui du jeu) ; 0 le remet rond.
+ */
+function etirerBalle(balle, vx, vy, vz) {
+  const s = Math.hypot(vx, vy, vz), k = s > 13 ? Math.min(0.2, (s - 13) * 0.016) : 0;
+  const E = balle.userData.etire, P = balle.userData.peau;
+  if (k < 0.004) {
+    if (balle.userData.k) { E.quaternion.identity(); E.scale.set(1, 1, 1); P.quaternion.identity(); balle.userData.k = 0; }
+    return;
+  }
+  // monde = R_axe · S · R_axe⁻¹ · R_rotation : l'étage « etire » défait la rotation, s'aligne et s'étire ; la peau la refait
+  dirB.set(vx / s, vy / s, vz / s); qAxe.setFromUnitVectors(axeZ, dirB);
+  qInv.copy(balle.quaternion).invert();
+  E.quaternion.copy(qInv).multiply(qAxe);
+  E.scale.set(1 - k * 0.42, 1 - k * 0.42, 1 + k);
+  P.quaternion.copy(qAxe).invert().multiply(balle.quaternion);
+  balle.userData.k = k;
 }
 
 
@@ -268,7 +320,7 @@ export async function creerMatch(conteneur, { apparences = null, photo = null, s
   // les ombres du décor, une fois pour toutes, avant que les joueurs ne bougent
   pl.majOmbres();
 
-  const balle = creerBallon();
+  const balle = creerBallon(qualite !== 'jeu');
   monde.add(balle);
   // (lot 4) les ombres de contact (un seul maillage instancié), l'herbe qui marque, le filet qui bouge, le son
   const ombres = creerOmbres(monde, vus.length);
@@ -715,6 +767,7 @@ export async function creerMatch(conteneur, { apparences = null, photo = null, s
     // la rotation affichée est celle de la simulation (ω), dans le repère du jeu (le parent du ballon)
     const wv = M.balle.w, wn = Math.hypot(wv.x, wv.y, wv.z);
     if (wn > 1e-4 && dt > 0) { axeB.set(wv.x / wn, wv.y / wn, wv.z / wn); qBalle.setFromAxisAngle(axeB, wn * dt * ralenti); balle.quaternion.premultiply(qBalle); }
+    { const bv = M.balle.v; if (reduit || M.balle.garde != null) etirerBalle(balle, 0, 0, 0); else etirerBalle(balle, bv.x, bv.y, bv.z); }
     ombres.maj(vus, bInterp);
     // l'herbe qui marque : les corps qui glissent, et les crampons d'un appui fort (un nouvel appui de la sim)
     appuis.length = 0;
@@ -850,6 +903,7 @@ export async function creerMatch(conteneur, { apparences = null, photo = null, s
       for (const b of osDe[k]) { b.position.set(D[o], D[o + 1], D[o + 2]); b.quaternion.set(D[o + 3], D[o + 4], D[o + 5], D[o + 6]); o += 7; }
     }
     balle.position.set(D[o], D[o + 1], D[o + 2]); balle.quaternion.set(D[o + 3], D[o + 4], D[o + 5], D[o + 6]);
+    etirerBalle(balle, 0, 0, 0); // (le ralenti montre le ballon rond)
   }
   /** après la pose d'une image du direct : dans le tampon (pas pendant la lecture, ni hors du jeu) */
   function enregistrerImage(M) {

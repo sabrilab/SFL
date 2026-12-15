@@ -38,6 +38,27 @@ export const SCENARIOS = {
       };
     },
   },
+  // (15/12, le chantier du ballon) la conduite seule, pour la filmer de près : trot, sprint, deux virages, demi-tour, arrêt.
+  conduite: {
+    graine: 151, presents: [4],
+    creer(M) {
+      M.humains = [true, false]; M.controleFixe = [4, null];
+      poser(M.joueurs[4], 2, 12, Math.PI, 0, 0);
+      balleA(M, 2, 11.55, 0, 0, 4);
+      const t0 = M.t, D = Math.PI / 180;
+      return {
+        entrees(m) {
+          const t = m.t - t0;
+          if (t < 1.4) return [intention(0, -1, 0.6, 0), null];              // trot
+          if (t < 3.0) return [intention(0, -1, 1, 1), null];                // sprint
+          if (t < 3.9) return [intention(-sin(65 * D), -cos(65 * D), 1, 0), null]; // virage vers le haut de l'écran
+          if (t < 4.8) return [intention(sin(55 * D), -cos(55 * D), 1, 0), null];  // et retour
+          if (t < 6.3) return [intention(0, 1, 1, 0), null];                 // demi-tour
+          return [intention(0, 0, 0, 0), null];                              // arrêt
+        },
+      };
+    },
+  },
   // 02 : duel épaule contre épaule le long du panneau du bas de l'écran (+x).
   epaule: {
     graine: 102, presents: [0, 4, 5, 6],
@@ -67,8 +88,10 @@ export const SCENARIOS = {
       let fait = false;
       return {
         entrees(m) {
-          const t = m.joueurs[2], b = m.balle;
-          const dx = b.p.x - t.p.x, dz = b.p.z - t.p.z, d = hypot(dx, dz) || 1;
+          // (15/12, conduite par touches : la balle va et vient devant le porteur ; le tacleur vise le point où elle
+          // était, 0,9 m devant lui, pour que la scène reste un tacle dans les jambes)
+          const t = m.joueurs[2], v = m.joueurs[9];
+          const dx = v.p.x - t.p.x, dz = v.p.z + 0.9 - t.p.z, d = hypot(dx, dz) || 1;
           const act = !fait && d < 2.1 ? { type: 'tacle', glisse: true } : null;
           if (act) fait = true;
           return [intention(dx / d, dz / d, 1, 0.6, { action: act }), intention(0, 1, 1, 0.1)];

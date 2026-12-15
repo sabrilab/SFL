@@ -401,7 +401,7 @@ for (let g = 1; g <= N; g++) {
     const pm = (k: string) => SM[k] / N, pr = SM.passesOk / (SM.passes || 1), bis = bisSomme / (bisN || 1);
     // (les fautes notées sont toutes réglées : avantage ou coup franc, sauf celles qu'un but ou la fin a coupées)
     const reglees = SM.avantages + SM.coupsFrancs;
-    verifier('Statistiques de match (lot 2)', pm('arrets') >= 0.8 && pm('arrets') <= 8 && pm('fautes') >= 0.5 && pm('fautes') <= 5 && pm('vols') >= 1.5 && pm('vols') <= 12 && pm('uneDeux') >= 1 && pr >= 0.55 && pr <= 0.92 && pm('aeriens') >= 0.3 && reglees >= SM.fautes - fautesOuvertes - N && reglees <= SM.fautes && bis <= 0.4 && ecartMin >= 2.4 && pm('appels') > 5,
+    verifier('Statistiques de match (lot 2)', pm('arrets') >= 0.8 && pm('arrets') <= 8 && pm('fautes') >= 0.3 /* (15/12, conduite par touches : 0,4 faute par match, les tacles prennent plus souvent la balle d'abord ; 0,5 avec l'aimant) */ && pm('fautes') <= 5 && pm('vols') >= 1.5 && pm('vols') <= 12 && pm('uneDeux') >= 1 && pr >= 0.55 && pr <= 0.92 && pm('aeriens') >= 0.3 && reglees >= SM.fautes - fautesOuvertes - N && reglees <= SM.fautes && bis <= 0.4 && ecartMin >= 2.4 && pm('appels') > 5,
       `par match : arrêts ${f2(pm('arrets'))}, fautes ${f2(pm('fautes'))} (avantage ${f2(pm('avantages'))}, coup franc ${f2(pm('coupsFrancs'))} ; tirages ${f2(pm('tirages'))}), tacles réussis ${f2(pm('vols'))} (contrés ${f2(pm('contresTacle'))}), une-deux ${f2(pm('uneDeux'))}, reprises aériennes ${f2(pm('aeriens'))}, appels ${f2(pm('appels'))} ; passes réussies ${(pr * 100).toFixed(0)} % (${SM.passes}) ; gardien à ${(bis * 100).toFixed(0)} cm de la bissectrice en moyenne (${bisN} pas) ; adversaires au coup franc à ${f2(ecartMin)} m au moins`);
   }
   verifier('Contacts', penMax <= 0.05 + 1e-6, `pénétration maximale après un pas ${(penMax * 100).toFixed(1)} cm (${penOu})`);
@@ -450,7 +450,9 @@ function tacle(graine: number, deFace: boolean) {
   const hanches: number[] = [];
   for (let i = 0; i < 480; i++) {
     const dx = b.p.x - t.p.x, dz = b.p.z - t.p.z, d = Math.hypot(dx, dz);
-    const act = !lance && d < (deFace ? 2.2 : 2.0) ? { type: 'tacle', glisse: true } : null;
+    // (15/12, conduite par touches : la balle va et vient devant le porteur ; par derrière, le tacle part à 1,34 m du
+    // porteur — là où il partait quand la balle était tenue à 0,66 m —, plus à 2 m de la balle)
+    const act = !lance && (deFace ? d < 2.2 : Math.hypot(p.p.x - t.p.x, p.p.z - t.p.z) < 1.34) ? { type: 'tacle', glisse: true } : null;
     if (act) lance = true;
     pas(m, [{ dx: 0, dz: -1, allure: 0.85, sprint: 0 }, { dx: dx / d, dz: dz / d, allure: 1, sprint: 0.4, action: act }]);
     for (const e of m.evts) {
@@ -616,7 +618,7 @@ function tacle(graine: number, deFace: boolean) {
     let lance = false, v0 = 0, sPrec = Infinity, auSol = false, nSol = 0;
     for (let i = 0; i < 480; i++) {
       const dx = b.p.x - t.p.x, dz = b.p.z - t.p.z, d = Math.hypot(dx, dz);
-      const act = !lance && d < 2.0 ? { type: 'tacle', glisse: true } : null;
+      const act = !lance && Math.hypot(p.p.x - t.p.x, p.p.z - t.p.z) < 1.34 ? { type: 'tacle', glisse: true } : null; // (15/12 : à 1,34 m du porteur, voir le banc des tacles)
       if (act) lance = true;
       const avant = Math.hypot(p.v.x, p.v.z), modeAvant = p.mode;
       pas(m, [{ dx: 0, dz: -1, allure: 0.85, sprint: 0 }, { dx: dx / d, dz: dz / d, allure: 1, sprint: 0.4, action: act }]);
@@ -944,7 +946,7 @@ const balleA = (m: Any, x: number, z: number, vx = 0, vz = 0, pos: number | null
     let lance = false, f = false, jambes = false;
     for (let i = 0; i < 300; i++) {
       const dx = b.p.x - t.p.x, dz = b.p.z - t.p.z, d = Math.hypot(dx, dz) || 1;
-      const act = !lance && d < 2.0 ? { type: 'tacle', glisse: true } : null; if (act) lance = true;
+      const act = !lance && Math.hypot(p.p.x - t.p.x, p.p.z - t.p.z) < 1.34 ? { type: 'tacle', glisse: true } : null; if (act) lance = true; // (15/12 : à 1,34 m du porteur)
       pas(m, [{ dx: 0, dz: -1, allure: 0.85 }, { dx: dx / d, dz: dz / d, allure: 1, sprint: 0.4, action: act }]);
       for (const e of m.evts) { if (e.type === 'faute') f = true; if (e.type === 'tacleJambes' && !e.balleAvant) jambes = true; }
       m.evts.length = 0;

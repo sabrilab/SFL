@@ -36,6 +36,8 @@ export function planSons(evts, M, out = []) {
     switch (e.type) {
       case 'frappe': out.push({ s: 'frappe', g: clamp(0.45 + (e.p ?? 0.5) * 0.55, 0, 1), pan: panDe(bz) }); break;
       case 'passe': case 'centre': out.push({ s: 'passe', g: clamp(0.35 + (e.p ?? 0.4) * 0.4, 0, 0.8), pan: panDe(bz) }); break;
+      // (15/12) une touche de conduite : un petit coup sourd, plus net quand elle pousse fort
+      case 'pousse': if ((e.v ?? 0) > 0.6) out.push({ s: 'pousse', g: clamp(0.1 + (e.v ?? 1) * 0.07, 0.12, 0.4), pan: panDe(bz) }); break;
       case 'controle': out.push({ s: 'controle', g: clamp(0.2 + (e.vin ?? 5) / 30, 0.2, 0.6), pan: panDe(bz) }); break;
       case 'balleChoc':
         if (e.genre === 'rebond') { if (e.f > 2.5) out.push({ s: 'rebond', g: clamp(e.f / 14, 0.1, 0.8), pan: panDe(e.z) }); }
@@ -124,6 +126,7 @@ export function creerSon({ reduit = false } = {}) {
         souffle(t, 0.06, 0.55 * g, 'bandpass', 900 + 1600 * g, 1.1, out);
         break;
       case 'passe': osc('sine', 170, 70, t, 0.09, 0.6 * g, out); souffle(t, 0.035, 0.25 * g, 'bandpass', 1100, 1.4, out); break;
+      case 'pousse': osc('sine', 150, 85, t, 0.05, 0.55 * g, out); souffle(t, 0.02, 0.12 * g, 'lowpass', 1200, 0.7, out); break;
       case 'controle': osc('sine', 130, 80, t, 0.07, 0.5 * g, out); souffle(t, 0.03, 0.15 * g, 'lowpass', 900, 0.7, out); break;
       case 'rebond': osc('sine', 105, 60, t, 0.08, 0.6 * g, out); break;
       case 'panneau':

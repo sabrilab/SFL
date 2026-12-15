@@ -122,6 +122,15 @@ export const JEU = {
   // chercher jusqu'à 2,5 m, pendant 1 s : prendreT), à la portée du pied par l'IA (priseIA, correctifs #32 : avant 1,2 m,
   // la balle semblait aspirée)
   aimant: { pres: 0.36, loin: 0.06, rotation: 14, raideur: 16, ecart: 5, rayon: 1.4, prise: 1.2, priseIA: 0.65, prendre: 2.5, prendreT: 1.0, garde: 1.0 },
+  // (15/12, Sabri : « le ballon, il avance pas de manière télécommandée devant le joueur […] il y a un pied qui fait
+  // partir le ballon, peut-être un autre qui le reprend ») la conduite par touches (gestes.js, conduireParTouches) : entre
+  // deux touches la balle est libre (elle glisse puis roule, ballon.js). touches: false rend l'aimant de #32.
+  //   portee  m : le pied atteint la balle jusque-là (allonge m de plus pour une balle qui s'en va) ; pres + presV × v : où le joueur la reprend, devant lui ;
+  //   min     s entre deux touches, elan : s, le temps que met le pied à venir (la touche se décide, puis a lieu) ; rot : part de rotation de roulement donnée par le pied (0 = elle glisse d'abord,
+  //   freine vite et le joueur la rattrape ; 1 = elle roule tout de suite) ; lat : m, de part et d'autre de l'axe (un
+  //   pied puis l'autre au trot) ; zoneLat, loin : m, la zone devant lui hors de laquelle il la corrige tout de suite ;
+  //   tau     s : le temps que met le joueur à prendre la vitesse voulue, pour prévoir où il sera à la touche suivante
+  conduite: { touches: true, portee: 0.98, allonge: 0.25, pres: 0.33, presV: 0.03, min: 0.08, elan: 0.07, rot: 0.2, lat: 0.11, zoneLat: 0.27, loin: 0.55, tau: 0.7 },
   aide: { pouce: 1, manette: 0.5, ia: 0 },
   coneAide: { pouce: (45 * Math.PI) / 180, manette: (30 * Math.PI) / 180 },
   duree: 150,                       // s : un match
