@@ -33,6 +33,7 @@
 // (affiché par défaut, le choix gardé dans le navigateur) ; masqué, l'écran est propre (le mode d'un stream). En
 // paysage, le score et le temps sont plus grands (lisibles pour un spectateur en 16:9).
 // (14/12) « Sur la table » (./realite.tsx) : la réalité augmentée, le match en maquette sur la table, mêmes commandes.
+// (15/12) « À deux » (./en-ligne.tsx) : un match contre un pote, chacun sur son appareil (un code, un lien).
 // (15/12) « Ton avatar » (./avatar.tsx) : ta tête, de zéro ou d'après une photo, gardée sur l'appareil ; elle va à
 // l'attaquant des Noirs (ton équipe). Valider relance le chargement du match avec elle.
 
@@ -50,6 +51,7 @@ import { PanneauTouches, TOUCHE_PANNEAU, type InfoPanneau } from "./panneau-touc
 import { CommandesTactiles, type MatchTactile } from "./tactile";
 import { BarreRealite, BoutonRealite, useRealite, type MatchAR } from "./realite";
 import EditeurAvatar, { lireAvatar } from "./avatar";
+import { useEnLigne, PanneauDeux, BandeauLigne, type MatchLigne } from "./en-ligne";
 // la police du score et de « BUT » : un mot à changer dans lib/jeu/police.js pour passer à Inter 800 (décision 1 de #25)
 import { CLASSE_SCORE } from "@/lib/jeu/police.js";
 
@@ -84,7 +86,8 @@ type Match = {
   reprendreMain: () => void;
   manettes: MagasinManettes & { reconnues: () => number };
 } & MatchTactile &
-  MatchAR;
+  MatchAR &
+  MatchLigne;
 
 const chrono = (s: number) => {
   const t = Math.max(0, Math.ceil(s));
@@ -224,6 +227,12 @@ export default function JouerPage() {
     if (match.current && jeuTactile) match.current.tactile.actif = paysageTactile;
   }, [paysageTactile, jeuTactile]);
   const phaseVue = etat?.phase ?? "attente";
+  // (15/12) à deux en ligne : le salon, le panneau, le lancement des deux côtés
+  const deux = useEnLigne({ match, terrain, choisirTerrain, phase: phaseVue });
+  const deuxPret = useRef(deux.surPret);
+  useEffect(() => {
+    deuxPret.current = deux.surPret;
+  });
   useEffect(() => {
     ouvrirSalon.current = () => {
       if (!match.current || (phaseVue !== "attente" && phaseVue !== "fin")) return;
@@ -249,11 +258,13 @@ export default function JouerPage() {
         setReduit(reduit);
         const { creerMatch } = await import("@/lib/jeu/match.js");
         if (fini || !boite.current) return;
-        // ton avatar (./avatar.tsx) sur l'attaquant des Noirs ; les neuf autres sont tirés au hasard
+        // ton avatar (./avatar.tsx) sur l'attaquant des Noirs (des Blancs, pour celui qui rejoint un match à deux par
+        // un lien) ; les neuf autres sont tirés au hasard
         const tonAvatar = lireAvatar();
+        const invite = new URLSearchParams(window.location.search).has("salon");
         const m = (await creerMatch(boite.current, {
           photo,
-          apparences: tonAvatar ? [null, null, null, null, tonAvatar] : null,
+          apparences: tonAvatar ? (invite ? [null, null, null, null, null, null, null, null, null, tonAvatar] : [null, null, null, null, tonAvatar]) : null,
           reduit,
           surEtat: (e: Etat) => setEtat(e),
           surProgres: (p: number) => setProgres(p),
@@ -274,6 +285,8 @@ export default function JouerPage() {
         // banc de captures (?banc) : le match piloté depuis la console
         if (new URLSearchParams(window.location.search).has("banc")) (window as unknown as { __bolaJeu: Match }).__bolaJeu = m;
         setPret(true);
+        // (15/12) un match à deux attendait que le jeu soit chargé (l'invité, après un changement de terrain)
+        deuxPret.current();
       } catch (e) {
         setErreur(e instanceof Error ? e.message : "Le jeu n'a pas pu se charger.");
       }
@@ -485,6 +498,8 @@ export default function JouerPage() {
 
       {/* (14/12) la réalité augmentée : fermer, replacer, la taille ; avec WebXR, la mire et « Poser » */}
       {jeuAR && <BarreRealite match={jeuAR} etat={realite.etat} />}
+      {deux.visible && (phase === "attente" || phase === "fin") && <PanneauDeux L={deux} onFermer={deux.cacher} />}
+      <BandeauLigne L={deux} />
 
       {/* avant, et après (avec WebXR, une fois la maquette posée) */}
       {!salon && (phase === "attente" || phase === "fin") && !((realite.etat.mode === "webxr" || realite.etat.mode === "natif" || realite.etat.mode === "slam") && realite.etat.place !== "pose") && (
@@ -570,6 +585,20 @@ export default function JouerPage() {
               className="h-14 w-full max-w-[320px] rounded-full bg-white text-[17px] font-bold text-black transition-opacity disabled:opacity-40"
             >
               {!pret ? `${Math.round(progres * 100)} %` : phase === "fin" ? "Rejouer" : "Jouer"}
+            </button>
+          )}
+          {/* (15/12) à deux, chacun sur son appareil : un code, un lien */}
+          {pret && !erreur && (
+            <button
+              onClick={(e) => {
+                e.stopPropagation();
+                setSalon(false);
+                setTouches(null);
+                deux.setOuvert(true);
+              }}
+              className="h-11 w-full max-w-[320px] rounded-full border border-white/60 text-[15px] font-semibold text-white"
+            >
+              {deux.etat?.etat === "connecte" ? `À deux · ${deux.etat.code}` : "À deux"}
             </button>
           )}
           {/* (bola-app#32, lot B) l'IA joue les deux équipes : pour montrer le jeu, et le regarder jouer */}
