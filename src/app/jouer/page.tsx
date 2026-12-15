@@ -58,6 +58,7 @@ import { CLASSE_SCORE } from "@/lib/jeu/police.js";
 type Etat = {
   terrain?: "salle" | "hippodrome";
   plus?: { x: number; y: number; sol: number } | null;
+  enLigne?: { equipe: number } | null;
   phase: "attente" | "intro" | "engagement" | "jeu" | "but" | "fin";
   noirs: number;
   blancs: number;
@@ -322,6 +323,8 @@ export default function JouerPage() {
 
   if (!monte) return null;
   const phase = etat?.phase ?? "attente";
+ // (15/12, en ligne) l'équipe que jouent les commandes de cet appareil : les Blancs pour celui qui a rejoint
+  const monCamp = etat?.enLigne?.equipe ?? 0;
   const enJeu = phase === "intro" || phase === "engagement" || phase === "jeu" || phase === "but";
 
   const page = (
@@ -443,8 +446,8 @@ export default function JouerPage() {
       )}
 
       {/* (14/12) les commandes tactiles en paysage : le stick, les boutons, la mini-carte */}
-      {etat && jeuTactile && paysageTactile && (phase === "jeu" || phase === "engagement") && !etat.ralenti && !etat.demo && !etat.pause && etat.panneau?.some((i) => i.e === 0 && i.appareil === "tactile") && (
-        <CommandesTactiles match={jeuTactile} phase={etat.panneau.find((i) => i.e === 0)?.phase ?? null} />
+      {etat && jeuTactile && paysageTactile && (phase === "jeu" || phase === "engagement") && !etat.ralenti && !etat.demo && !etat.pause && etat.panneau?.some((i) => i.e === monCamp && i.appareil === "tactile") && (
+        <CommandesTactiles match={jeuTactile} phase={etat.panneau.find((i) => i.e === monCamp)?.phase ?? null} />
       )}
 
       {/* le pouce fantôme : le geste, tant qu'on n'a pas touché */}

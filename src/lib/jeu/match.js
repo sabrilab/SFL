@@ -1202,7 +1202,9 @@ export async function creerMatch(conteneur, { apparences = null, photo = null, s
    */
   function lancerEnLigne({ graine: g, equipe, retard, envoyer }) {
     sortirLigne();
-    moi = equipe === 1 ? 1 : 0; MOI = moi === 0 ? 4 : 9; poserMiroir(moi === 1);
+    // (15/12, Sabri après l'essai sur iPhone et iPad : « ça inverse les côtés pour les deux joueurs […] faut qu'on ait
+    // limite le même écran ») plus de miroir : les deux appareils voient le même terrain, de la même tribune
+    moi = equipe === 1 ? 1 : 0; MOI = moi === 0 ? 4 : 9; poserMiroir(false);
     demo = false; etat.demo = false; demoFin = 0;
     nouveauMonde(g);
     changerHumains(m(), [true, true], [1, 1]);
