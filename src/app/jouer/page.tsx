@@ -33,6 +33,8 @@
 // (affiché par défaut, le choix gardé dans le navigateur) ; masqué, l'écran est propre (le mode d'un stream). En
 // paysage, le score et le temps sont plus grands (lisibles pour un spectateur en 16:9).
 // (14/12) « Sur la table » (./realite.tsx) : la réalité augmentée, le match en maquette sur la table, mêmes commandes.
+// (15/12) « Ton avatar » (./avatar.tsx) : ta tête, de zéro ou d'après une photo, gardée sur l'appareil ; elle va à
+// l'attaquant des Noirs (ton équipe). Valider relance le chargement du match avec elle.
 
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
@@ -47,6 +49,7 @@ import { SchemaTouches, type Appareil } from "./touches";
 import { PanneauTouches, TOUCHE_PANNEAU, type InfoPanneau } from "./panneau-touches";
 import { CommandesTactiles, type MatchTactile } from "./tactile";
 import { BarreRealite, BoutonRealite, useRealite, type MatchAR } from "./realite";
+import EditeurAvatar, { lireAvatar } from "./avatar";
 // la police du score et de « BUT » : un mot à changer dans lib/jeu/police.js pour passer à Inter 800 (décision 1 de #25)
 import { CLASSE_SCORE } from "@/lib/jeu/police.js";
 
@@ -111,6 +114,8 @@ export default function JouerPage() {
   const monte = useSyncExternalStore(rien, () => true, () => false);
   const [etat, setEtat] = useState<Etat | null>(null);
   const [pret, setPret] = useState(false);
+  const [avatarOuvert, setAvatarOuvert] = useState(false);
+  const [versionAvatar, setVersionAvatar] = useState(0);
   const [progres, setProgres] = useState(0);
   const [erreur, setErreur] = useState<string | null>(null);
   const [touche, setTouche] = useState(false);
@@ -216,8 +221,11 @@ export default function JouerPage() {
         setReduit(reduit);
         const { creerMatch } = await import("@/lib/jeu/match.js");
         if (fini || !boite.current) return;
+        // ton avatar (./avatar.tsx) sur l'attaquant des Noirs ; les neuf autres sont tirés au hasard
+        const tonAvatar = lireAvatar();
         const m = (await creerMatch(boite.current, {
           photo,
+          apparences: tonAvatar ? [null, null, null, null, tonAvatar] : null,
           reduit,
           surEtat: (e: Etat) => setEtat(e),
           surProgres: (p: number) => setProgres(p),
@@ -246,7 +254,7 @@ export default function JouerPage() {
       match.current?.detruire();
       match.current = null;
     };
-  }, [monte, me]);
+  }, [monte, me, versionAvatar]);
 
   if (!monte) return null;
   const phase = etat?.phase ?? "attente";
@@ -531,6 +539,17 @@ export default function JouerPage() {
               IA contre IA
             </button>
           )}
+          {pret && !erreur && (
+            <button
+              onClick={(e) => {
+                e.stopPropagation();
+                setAvatarOuvert(true);
+              }}
+              className="text-[13px] font-semibold uppercase tracking-[0.18em] text-white/60"
+            >
+              Ton avatar
+            </button>
+          )}
           {/* (14/12) le match en maquette sur la table, vu par la caméra */}
           {pret && !erreur && jeuAR && realite.mode && !realite.etat.actif && <BoutonRealite match={jeuAR} mode={realite.mode} racine={racine} />}
           {realite.etat.erreur && !realite.etat.actif && <p className="text-center text-[13px] text-white/70">{realite.etat.erreur}</p>}
@@ -569,5 +588,22 @@ export default function JouerPage() {
       `}</style>
     </div>
   );
-  return createPortal(page, document.body);
+  return createPortal(
+    <>
+      {page}
+      {avatarOuvert && (
+        <EditeurAvatar
+          onFermer={() => setAvatarOuvert(false)}
+          onValider={() => {
+            setAvatarOuvert(false);
+            // le match se recharge avec ta tête
+            setPret(false);
+            setProgres(0);
+            setVersionAvatar((v) => v + 1);
+          }}
+        />
+      )}
+    </>,
+    document.body,
+  );
 }
