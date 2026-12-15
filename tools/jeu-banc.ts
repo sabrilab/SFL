@@ -1401,7 +1401,7 @@ const balleA = (m: Any, x: number, z: number, vx = 0, vz = 0, pos: number | null
     const match = fs.readFileSync(path.join(RACINE, 'src/lib/jeu/match.js'), 'utf8');
     const { POLICE_SCORE, POLICES, CLASSE_SCORE }: Any = Pol;
     const restes = (page.match(/var\(--font-anton\)/g) ?? []).length;
-    verifier('Police du score en un seul endroit', POLICE_SCORE === 'anton' && CLASSE_SCORE === POLICES.anton.classe && (page.match(/CLASSE_SCORE\)/g) ?? []).length === 5 && restes === 0 && /POLICES\[POLICE_SCORE\]/.test(match) && !!POLICES.inter,
+    verifier('Police du score en un seul endroit', POLICE_SCORE === 'anton' && CLASSE_SCORE === POLICES.anton.classe && (page.match(/CLASSE_SCORE\)/g) ?? []).length === 10 /* (15/12 : 5 + les 5 de l'arrivée de l'hippodrome) */ && restes === 0 && /POLICES\[POLICE_SCORE\]/.test(match) && !!POLICES.inter,
       `police.js : « ${POLICE_SCORE} » (Inter 800 prête : « inter ») ; page.tsx : 5 usages de CLASSE_SCORE, ${restes} font-anton en dur ; le cube lit POLICES[POLICE_SCORE]`);
   }
 }

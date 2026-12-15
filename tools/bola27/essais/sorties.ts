@@ -8,7 +8,7 @@ import * as C from '../../../src/lib/jeu/sim/clips.js';
 const graines = (process.argv[2] ?? '7,11,23,31,5,42').split(',').map(Number);
 let rouge = 0;
 for (const g of graines) {
-  const m: any = creerMonde({ graine: g, humains: [false, false], terrain: process.env.TERRAIN ?? null });
+  const m: any = creerMonde({ graine: g, humains: [false, false], terrain: (process.env.TERRAIN ?? null) as any });
   let attente: any = null, pire = 0, dehors = 0, pardessus = 0, loin = 0;
   const e0 = m.ev;
   m.ev = (t: string, d: any) => {
