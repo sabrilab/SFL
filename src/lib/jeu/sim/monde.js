@@ -39,7 +39,7 @@
 // contacts entre corps → balle (conduite, contrôle, intégration, corps qui la bloquent, gardiens, but) → horloge.
 // Pendant le but et la fin, les corps se démêlent aussi. Une intention NaN ou infinie est remise à zéro à l'entrée. Le monde publie la liste des événements du pas (ev) pour le rendu, le son et
 // les vibrations ; la simulation n'en dépend pas.
-import { PAS, JEU, ROLES, ENGAGEMENT, BX, BZ, LB, butDe, sens, BALLON, TERRAIN, ELAN } from './constantes.js';
+import { PAS, JEU, ROLES, ENGAGEMENT, BX, BZ, LB, BUT_DL, butDe, sens, BALLON, TERRAIN, ELAN } from './constantes.js';
 import { creerHasard, creerFlux } from './hasard.js';
 import { creerTactique, tactiqueTiree, majTactiques, choisirPlan } from './tactique.js';
 import { creerCorps, pasCorps, libre, lancerGeste, finirGeste, clamp, impactDe, duree } from './corps.js';
@@ -822,6 +822,45 @@ function horsJeu(m) {
   m.ev('hors', { genre: H.genre, e: H.e, x: p.x, z: p.z });
 }
 
+/**
+ * (15/12, « trop de sorties de terrain ») Balle au pied, le porteur longe la ligne au lieu de la franchir : à moins de
+ * JEU.regul.ligne m d'une ligne, la part de son intention qui sort du terrain s'efface (le porteur humain qui a les
+ * aides, et l'IA). Devant le but, rien : on entre dans le but balle au pied.
+ */
+function longerLigne(j) {
+  const it = j.int;
+  if (!((it.allure ?? 0) > 0.05)) return;
+  const L = JEU.regul.ligne, mx = TERRAIN.l / 2 - Math.abs(j.p.x), mz = LB - Math.abs(j.p.z);
+  let ix = it.dx ?? 0, iz = it.dz ?? 0, change = false;
+  if (mx < L && ix * Math.sign(j.p.x) > 0) { ix *= clamp((mx - 0.2) / (L - 0.2), 0, 1); change = true; }
+  if (mz < L && iz * Math.sign(j.p.z) > 0 && Math.abs(j.p.x) > BUT_DL) { iz *= clamp((mz - 0.2) / (L - 0.2), 0, 1); change = true; }
+  if (!change) return;
+  const n = hypot(ix, iz);
+  if (n > 0.05) { it.dx = ix / n; it.dz = iz / n; it.allure *= Math.max(0.35, n); } else it.allure = 0;
+}
+
+/**
+ * (15/12, Sabri : « trop de sorties de terrain […] un système qui contrôle bien le gameplay ») La lisière : une balle
+ * libre qui roule doucement vers une ligne (un contre, un contrôle manqué, une passe trop longue) y meurt au lieu de
+ * sortir. À moins de JEU.regul.bande m de la ligne, si elle va dehors à moins de vBande m/s, elle est freinée juste
+ * ce qu'il faut pour s'arrêter 15 cm avant, tant que ce frein reste sous aBande m/s² ; au-delà, elle sort comme avant.
+ * Jamais sur une frappe (b.tir), une balle en l'air, ni devant le but (une balle qui roule vers le but y entre).
+ */
+function lisiere(m) {
+  const b = m.balle, C = JEU.regul;
+  if (!C.bande || b.possesseur != null || b.tir || b.garde != null || b.filet != null || b.p.y > 0.5 || Math.abs(b.v.y) > 2.5) return;
+  const lx = TERRAIN.l / 2;
+  let f = 1;
+  const freiner = (dist, vout) => {
+    if (dist > C.bande || dist < 0.02 || vout < 0.3 || vout > C.vBande) return;
+    const a = (vout * vout) / (2 * Math.max(0.05, dist - 0.15));
+    if (a <= C.aBande) f = Math.min(f, Math.max(0, 1 - (a * PAS) / vout));
+  };
+  freiner(lx - Math.abs(b.p.x), b.v.x * Math.sign(b.p.x));
+  if (Math.abs(b.p.x) > BUT_DL + 0.4) freiner(LB - Math.abs(b.p.z), b.v.z * Math.sign(b.p.z));
+  if (f < 1) { b.v.x *= f; b.v.z *= f; b.w.x *= f; b.w.z *= f; }
+}
+
 /** Le temps mort après une sortie : chacun s'arrête, la balle finit sa course ; puis la remise en jeu. */
 function pasHors(m) {
   const H = m.hors, b = m.balle;
@@ -1071,6 +1110,7 @@ export function pas(m, entrees = null) {
       copierIntention(j, entrees[e]);
       const p = porteur(m);
       if (entrees[e].presse && (!p || p.e !== e)) presser(m, j);
+      if (p === j && m.aides[e] >= 1) longerLigne(j);
       if (p === j && !j.int.protege) conduire(m, j, j.int);
       // (bola-app#32, lot A) ○ sur une balle libre : il va la chercher (elle vient au pied à 1,2 m, plus bas) ; (lot A2) il
       // ralentit en arrivant, pour l'amorti du pied (gestes.js gestePrise)
@@ -1083,12 +1123,26 @@ export function pas(m, entrees = null) {
       }
       // (lot A) le receveur d'une passe de son équipe vient au-devant de la balle, comme sur console, tant que le stick
       // est au repos (le joueur reprend la main en le poussant)
-      if (!p && b.recepteur === j.i && (entrees[e].allure ?? 0) < 0.25) {
+      // (15/12, Sabri : « des fois je vais lui faire une passe […] il va pas pouvoir la récupérer », « un peu plus
+      // d'automatisation du joueur ») avec les aides, il y vient aussi stick poussé : au doigt, le stick est presque
+      // toujours tenu quand la main passe au receveur, et celui-ci partait dans la direction du passeur, loin de la
+      // passe. Il reprend la main en poussant franchement à l'opposé de la balle pendant JEU.regul.reprendre s.
+      if (!p && b.recepteur === j.i) {
+        const itE = entrees[e], repos = (itE.allure ?? 0) < 0.25;
         const r = auDevant(m, j);
-        if (r) { aller(j, j.int, r.x, r.z, 7); j.int.regard = b.p; j.int.vaBalle = true; }
+        if (r) {
+          const dx = r.x - j.p.x, dz = r.z - j.p.z, d = hypot(dx, dz);
+          const contre = !repos && (d < 1e-6 || ((itE.dx ?? 0) * dx + (itE.dz ?? 0) * dz) / d < -0.35 || m.aides[e] < 1);
+          if (!contre) j.recuT = m.t;
+          if (repos || m.t - (j.recuT ?? -9) < JEU.regul.reprendre) {
+            const sp = itE.sprint ?? 0;
+            aller(j, j.int, r.x, r.z, 7); j.int.regard = b.p; j.int.vaBalle = true;
+            if (!repos) j.int.sprint = Math.max(j.int.sprint ?? 0, sp);
+          }
+        }
       }
       j.aide = m.aides[e];
-    } else { pasIA(m, j); j.aide = 0; perceeIA(m, j); }
+    } else { pasIA(m, j); j.aide = 0; perceeIA(m, j); if (m.balle.possesseur === j.i) longerLigne(j); }
   }
   if (ELAN.actif) for (const e of [0, 1]) m.elan[e] = Math.min(1, m.elan[e] + ELAN.parSeconde * PAS);
   for (const j of m.joueurs) j.elan = ELAN.actif ? m.elan[j.e] : 0;
@@ -1186,6 +1240,7 @@ export function pas(m, entrees = null) {
     }
     const p0 = m._p0; p0.x = b.p.x; p0.y = b.p.y; p0.z = b.p.z;
     const marque = pasBalle(b, (type, f) => { if (type === 'poteau') m.ev('poteau', { force: f }); else if (type === 'panneau' && f > 6) m.ev('panneau', { force: f }); chocBalle(m, type, f); });
+    lisiere(m);
     // personne n'est traversé : jambes, buste, corps au sol (contacts.js)
     balleCorps(m);
     for (const k of m.joueurs) if (k.gardien && !k.absent && contactGardien(m, k, p0)) break;

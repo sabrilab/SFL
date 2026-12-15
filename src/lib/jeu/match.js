@@ -94,6 +94,7 @@ import * as TetePate from './tete-pate.js';
 import { POLICE_SCORE, POLICES } from './police.js';
 import { creerAR } from './rendu/ar.js';
 import { PLANS, STYLES } from './sim/tactique.js';
+import { toileBallonBola } from './rendu/ballon-bola.js';
 
 const R = BALLON.R;
 const PX = DIM.Tl / 2 - R;
@@ -101,48 +102,15 @@ const clamp = THREE.MathUtils.clamp;
 const vibrer = (m) => { try { if (document.visibilityState === 'visible') navigator.vibrate?.(m); } catch {} };
 
 /**
- * (15/12, le chantier du ballon) Un vrai ballon à 32 panneaux, dessiné par le code : 12 pentagones noirs (les sommets
- * d'un icosaèdre), 20 hexagones blancs (ses faces), les coutures entre eux. Noir et blanc : on lit sa rotation à chaque
- * touche. Le ballon est un groupe (position et rotation de la simulation) ; dedans, deux étages servent à l'étirer le
- * long de sa course sur les frappes (etirerBalle) sans toucher à sa rotation.
+ * (15/12) Le ballon BOLA, celui du site : douze panneaux en pétale, le logo sur une face, le symbole au dos
+ * (rendu/ballon-bola.js). Le ballon est un groupe (position et rotation de la simulation) ; dedans, deux étages servent
+ * à l'étirer le long de sa course sur les frappes (etirerBalle) sans toucher à sa rotation.
  */
-function creerBallon(fin = true) {
-  const W = fin ? 1024 : 512, H = W / 2;
-  const c = document.createElement('canvas');
-  c.width = W; c.height = H;
-  const g = c.getContext('2d'), img = g.createImageData(W, H), D = img.data;
-  // les 32 centres : 12 sommets de l'icosaèdre (pentagones), 20 centres de faces (hexagones)
-  const f = (1 + Math.sqrt(5)) / 2, S = [];
-  for (const a of [-1, 1]) for (const b of [-f, f]) S.push([0, a, b], [a, b, 0], [b, 0, a]);
-  const unite = (v) => { const l = Math.hypot(v[0], v[1], v[2]); return [v[0] / l, v[1] / l, v[2] / l]; };
-  const P = S.map(unite), C = P.map((v) => [v[0], v[1], v[2], 0.289]);
-  const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
-  for (let a = 0; a < 12; a++) for (let b = a + 1; b < 12; b++) for (let d = b + 1; d < 12; d++) {
-    if (dot(P[a], P[b]) > 0.4 && dot(P[b], P[d]) > 0.4 && dot(P[a], P[d]) > 0.4) { const u = unite([P[a][0] + P[b][0] + P[d][0], P[a][1] + P[b][1] + P[d][1], P[a][2] + P[b][2] + P[d][2]]); C.push([u[0], u[1], u[2], 0.365]); }
-  }
-  // (le rayon de chaque panneau, en radians : 16,5° pour un pentagone, 20,9° pour un hexagone ; la couture est là où
-  // deux panneaux sont à la même distance, mesurée en rayons)
-  const lisse = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
-  const fin1 = 0.035, fin2 = fin ? 0.075 : 0.1;
-  for (let y = 0; y < H; y++) {
-    const th = ((y + 0.5) / H) * Math.PI, st = Math.sin(th), ct = Math.cos(th);
-    for (let x = 0; x < W; x++) {
-      const ph = ((x + 0.5) / W) * Math.PI * 2, d = [st * Math.cos(ph), ct, st * Math.sin(ph)];
-      let m1 = 9, m2 = 9, k1 = 0;
-      for (let k = 0; k < 32; k++) { const q = Math.acos(Math.min(1, dot(d, C[k]))) / C[k][3]; if (q < m1) { m2 = m1; m1 = q; k1 = k; } else if (q < m2) m2 = q; }
-      const noir = k1 < 12, couture = 1 - lisse(fin1, fin2, m2 - m1);
-      // un pentagone presque noir, un hexagone blanc cassé qui s'assombrit un peu vers sa couture ; la couture est grise
-      const bord = lisse(0.45, 1, m1) * 0.06;
-      let v = noir ? 0.065 : 0.9 - bord;
-      v += ((noir ? 0.2 : 0.42) - v) * couture;
-      const o = (y * W + x) * 4, n = Math.round(v * 255);
-      D[o] = n; D[o + 1] = n; D[o + 2] = Math.round(n * (noir ? 1 : 0.985)); D[o + 3] = 255;
-    }
-  }
-  g.putImageData(img, 0, 0);
+function creerBallon(fin = true, logos = null) {
+  const c = toileBallonBola(fin ? 1024 : 512, logos);
   const t = new THREE.CanvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
-  const peau = new THREE.Mesh(new THREE.SphereGeometry(R, fin ? 40 : 28, fin ? 28 : 18), new THREE.MeshStandardMaterial({ map: t, roughness: 0.6, metalness: 0 }));
+  const peau = new THREE.Mesh(new THREE.SphereGeometry(R, fin ? 40 : 28, fin ? 28 : 18), new THREE.MeshStandardMaterial({ map: t, roughness: 0.55, metalness: 0 }));
   const etire = new THREE.Group(), balle = new THREE.Group();
   etire.add(peau); balle.add(etire);
   balle.userData.etire = etire; balle.userData.peau = peau; balle.userData.k = 0;
@@ -320,7 +288,10 @@ export async function creerMatch(conteneur, { apparences = null, photo = null, s
   // les ombres du décor, une fois pour toutes, avant que les joueurs ne bougent
   pl.majOmbres();
 
-  const balle = creerBallon(qualite !== 'jeu');
+  const balle = creerBallon(qualite !== 'jeu', pl.logos);
+  // (15/12, Sabri : « au-dessus de la pelouse, pas croppé ») le ballon repose sur la pointe des fibres du gazon, pas
+  // sur le sol qu'elles recouvrent : sans cela, ses trois centimètres du bas disparaissent dans l'herbe
+  const LEVE = pl.scene.getObjectByName('gazon_fibres') ? 0.03 : 0;
   monde.add(balle);
   // (lot 4) les ombres de contact (un seul maillage instancié), l'herbe qui marque, le filet qui bouge, le son
   const ombres = creerOmbres(monde, vus.length);
@@ -763,7 +734,7 @@ export async function creerMatch(conteneur, { apparences = null, photo = null, s
       v.anim.maj(etatAnim(M, j, I, p, bInterp, v.cache), dt);
     }
     balleInterpolee(bc, bInterp);
-    balle.position.set(bInterp.x, bInterp.y, bInterp.z);
+    balle.position.set(bInterp.x, bInterp.y + LEVE, bInterp.z);
     // la rotation affichée est celle de la simulation (ω), dans le repère du jeu (le parent du ballon)
     const wv = M.balle.w, wn = Math.hypot(wv.x, wv.y, wv.z);
     if (wn > 1e-4 && dt > 0) { axeB.set(wv.x / wn, wv.y / wn, wv.z / wn); qBalle.setFromAxisAngle(axeB, wn * dt * ralenti); balle.quaternion.premultiply(qBalle); }

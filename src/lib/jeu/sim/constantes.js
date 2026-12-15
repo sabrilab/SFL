@@ -122,6 +122,12 @@ export const JEU = {
   // chercher jusqu'à 2,5 m, pendant 1 s : prendreT), à la portée du pied par l'IA (priseIA, correctifs #32 : avant 1,2 m,
   // la balle semblait aspirée)
   aimant: { pres: 0.36, loin: 0.06, rotation: 14, raideur: 16, ecart: 5, rayon: 1.4, prise: 1.2, priseIA: 0.65, prendre: 2.5, prendreT: 1.0, garde: 1.0 },
+  // (15/12 nuit, Sabri : « un système qui contrôle bien le gameplay », passes plus faciles à recevoir, moins de sorties)
+  // la régulation, pour l'équipe qui a les aides (le receveur, la ligne) et pour toute balle libre (la lisière) :
+  //   reprendre s : le receveur humain vient au ballon même stick poussé ; il reprend la main en poussant à l'opposé ce temps-là ;
+  //   ligne     m : balle au pied, le stick ne le fait plus sortir à moins de cette distance d'une ligne (il la longe) ;
+  //   bande m, vBande m/s, aBande m/s² : la lisière (monde.js) ; bande: 0 la coupe.
+  regul: { reprendre: 0.3, ligne: 0.9, bande: 3.5, vBande: 9, aBande: 12 },
   // (15/12, Sabri : « le ballon, il avance pas de manière télécommandée devant le joueur […] il y a un pied qui fait
   // partir le ballon, peut-être un autre qui le reprend ») la conduite par touches (gestes.js, conduireParTouches) : entre
   // deux touches la balle est libre (elle glisse puis roule, ballon.js). touches: false rend l'aimant de #32.
@@ -130,7 +136,10 @@ export const JEU = {
   //   freine vite et le joueur la rattrape ; 1 = elle roule tout de suite) ; lat : m, de part et d'autre de l'axe (un
   //   pied puis l'autre au trot) ; zoneLat, loin : m, la zone devant lui hors de laquelle il la corrige tout de suite ;
   //   tau     s : le temps que met le joueur à prendre la vitesse voulue, pour prévoir où il sera à la touche suivante
-  conduite: { touches: true, portee: 0.98, pres: 0.33, presV: 0.03, min: 0.08, elan: 0.07, rot: 0.2, lat: 0.11, zoneLat: 0.27, loin: 0.55, tau: 0.7 },
+  //   (15/12 nuit, Sabri : « il colle encore un peu ») en ligne droite : une touche toutes les pasTrot foulées (pasSprint en
+  //   sprint), tMax s au plus, sans rotation donnée (rotDroit), et dvDroit m/s de plus que le joueur au plus : la balle
+  //   va de ~0,45 à ~0,85 m devant lui au trot (0,55 à 1 m en sprint), au lieu de rester à 0,5 m à 10 cm près
+  conduite: { touches: true, portee: 1.3, pres: 0.33, presV: 0.03, min: 0.08, elan: 0.07, rot: 0.2, rotDroit: 0, pasTrot: 2, pasSprint: 3.5, tMax: 0.9, dvDroit: 2.5, lat: 0.11, zoneLat: 0.27, loin: 0.78, tau: 0.7 },
   aide: { pouce: 1, manette: 0.5, ia: 0 },
   coneAide: { pouce: (45 * Math.PI) / 180, manette: (30 * Math.PI) / 180 },
   duree: 150,                       // s : un match

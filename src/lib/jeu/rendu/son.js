@@ -4,7 +4,7 @@
 //   - planSons (pur, lu par le banc) : les événements de la simulation → des sons { s, g, pan } ; et niveauFoule, la
 //     rumeur de la salle qui monte avec le danger (balle près d'un but, frappe en l'air) ;
 //   - creerSon (navigateur) : le moteur. L'AudioContext n'est créé qu'au premier geste (toucher, clic, touche) — la règle
-//     des navigateurs ; s'il reste bloqué, le jeu est muet, sans rien demander. « Réduire les animations » : aucun son
+//     des navigateurs ; s'il reste bloqué, le jeu est muet, sans rien demander. iPhone : voir voieMedia (15/12). « Réduire les animations » : aucun son
 //     (le moteur n'est jamais créé). M au clavier coupe et rend le son. Volume général bas, compresseur en sortie (rien
 //     ne sature quand tout arrive ensemble), 14 voix au plus, deux sons du même genre à moins de 45 ms : un seul.
 //
@@ -71,9 +71,38 @@ export function creerSon({ reduit = false } = {}) {
   let ctx = null, sortie = null, bruit = null, rose = null, foule = null, fouleG = null, muet = false, voix = 0;
   const derniers = {};
 
+  // (15/12, Sabri : « il y a pas de son dans l'application », iPhone) Trois causes sur iOS, traitées ici :
+  //  1. le bouton silencieux de l'iPhone coupe le Web Audio (il le range avec les sonneries) : on déclare une session
+  //     « playback » (navigator.audioSession, iOS 17+), sinon un <audio> muet en boucle fait passer le son du jeu sur la
+  //     voie des médias, celle qui joue même en silencieux ;
+  //  2. iOS n'ouvre le son que sur un geste fini (touchend, click), pas sur le doigt qui se pose : on écoute les deux ;
+  //  3. au retour d'un appel, du verrouillage ou d'une autre app, le contexte reste « interrupted » : on le relance au
+  //     retour sur la page et à chaque geste.
+  let media = null;
+  function voieMedia() {
+    try { if (navigator.audioSession) { navigator.audioSession.type = 'playback'; return; } } catch {}
+    if (!/iP(hone|ad|od)/.test(navigator.userAgent) && !(navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)) return;
+    if (!media) {
+      // 0,25 s de silence en WAV (8 kHz, 8 bits), fabriqué ici : aucun fichier à charger
+      const n = 2000, o = new Uint8Array(44 + n), v = new DataView(o.buffer), txt = (p, t) => { for (let i = 0; i < t.length; i++) o[p + i] = t.charCodeAt(i); };
+      txt(0, 'RIFF'); v.setUint32(4, 36 + n, true); txt(8, 'WAVEfmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+      v.setUint32(24, 8000, true); v.setUint32(28, 8000, true); v.setUint16(32, 1, true); v.setUint16(34, 8, true); txt(36, 'data'); v.setUint32(40, n, true); o.fill(128, 44);
+      media = new Audio(URL.createObjectURL(new Blob([o], { type: 'audio/wav' })));
+      media.loop = true; media.setAttribute('playsinline', ''); media.preload = 'auto';
+    }
+    if (media.paused) media.play().catch(() => {});
+  }
+  function relancer() {
+    if (!ctx || ctx.state === 'running' || ctx.state === 'closed') return;
+    ctx.resume().catch(() => {});
+  }
   function ouvrir() {
-    if (ctx) { if (ctx.state === 'suspended') ctx.resume().catch(() => {}); return; }
+    voieMedia();
+    if (ctx) { relancer(); return; }
     try { ctx = new AC({ latencyHint: 'interactive' }); } catch { ctx = null; return; }
+    relancer();
+    // (un son vide joué dans le geste : c'est lui qui ouvre vraiment la sortie sur les vieux iOS)
+    try { const v0 = ctx.createBufferSource(); v0.buffer = ctx.createBuffer(1, 1, 22050); v0.connect(ctx.destination); v0.start(0); } catch {}
     const comp = ctx.createDynamicsCompressor();
     comp.threshold.value = -16; comp.knee.value = 12; comp.ratio.value = 5; comp.attack.value = 0.003; comp.release.value = 0.2;
     sortie = ctx.createGain(); sortie.gain.value = muet ? 0 : 0.55;
@@ -95,7 +124,11 @@ export function creerSon({ reduit = false } = {}) {
   }
   const geste = () => ouvrir();
   const touche = (e) => { if (e.key === 'm' || e.key === 'M') { if (!e.repeat) basculer(); } else ouvrir(); };
-  addEventListener('pointerdown', geste, { passive: true }); addEventListener('keydown', touche);
+  const GESTES = ['pointerdown', 'pointerup', 'touchend', 'click'];
+  for (const g of GESTES) addEventListener(g, geste, { passive: true, capture: true });
+  addEventListener('keydown', touche);
+  const retour = () => { if (document.visibilityState === 'visible') { relancer(); if (media?.paused && ctx) media.play().catch(() => {}); } else media?.pause(); };
+  document.addEventListener('visibilitychange', retour); addEventListener('pageshow', retour);
   function basculer() { muet = !muet; if (sortie) sortie.gain.setTargetAtTime(muet ? 0 : 0.55, ctx.currentTime, 0.03); }
 
   const pret = () => ctx && ctx.state === 'running' && !muet;
@@ -191,7 +224,9 @@ export function creerSon({ reduit = false } = {}) {
     get actif() { return !!ctx && ctx.state === 'running'; },
     get muet() { return muet || !ctx || ctx.state !== 'running'; },
     detruire() {
-      removeEventListener('pointerdown', geste); removeEventListener('keydown', touche);
+      for (const g of GESTES) removeEventListener(g, geste, { capture: true });
+      removeEventListener('keydown', touche); document.removeEventListener('visibilitychange', retour); removeEventListener('pageshow', retour);
+      try { media?.pause(); } catch {}
       try { foule?.stop(); } catch {}
       ctx?.close().catch(() => {});
     },
