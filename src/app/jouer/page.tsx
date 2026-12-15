@@ -50,13 +50,14 @@ import { SchemaTouches, type Appareil } from "./touches";
 import { PanneauTouches, TOUCHE_PANNEAU, type InfoPanneau } from "./panneau-touches";
 import { CommandesTactiles, type MatchTactile } from "./tactile";
 import { BarreRealite, BoutonRealite, useRealite, type MatchAR } from "./realite";
-import EditeurAvatar, { lireAvatar } from "./avatar";
+import EditeurAvatar, { lireAvatar, type Apparence } from "./avatar";
 import { useEnLigne, PanneauDeux, BandeauLigne, type MatchLigne } from "./en-ligne";
 // la police du score et de « BUT » : un mot à changer dans lib/jeu/police.js pour passer à Inter 800 (décision 1 de #25)
 import { CLASSE_SCORE } from "@/lib/jeu/police.js";
 
 type Etat = {
   terrain?: "salle" | "hippodrome";
+  plus?: { x: number; y: number; sol: number } | null;
   phase: "attente" | "intro" | "engagement" | "jeu" | "but" | "fin";
   noirs: number;
   blancs: number;
@@ -78,6 +79,7 @@ type InfoJeu = Omit<InfoPanneau, "appareil"> & { appareil: InfoPanneau["appareil
 type Match = {
   demarrer: () => void;
   detruire: () => void;
+  vitrine: (o: { equipe: number; pote: boolean } | null) => void;
   salon: (ouvert: boolean) => void;
   reprendre: () => void;
   qualite: (mode: "auto" | "leger" | "normal" | "eleve") => void;
@@ -126,6 +128,18 @@ const lireTerrain = (): Terrain => {
     return "hippodrome";
   }
 };
+
+/**
+ * (15/12) Les dix apparences du match (Noirs G D L R A, puis Blancs) : la tienne sur les cinq de ton camp, celle de ton
+ * pote sur les cinq autres, chacun un peu plus grand, plus petit, plus costaud ou plus fin, pour qu'on les distingue.
+ */
+const ECARTS: [number, number][] = [[0.25, 0.3], [-0.35, -0.15], [0.1, 0.35], [-0.15, -0.3], [0, 0]];
+const borne1 = (v: number) => Math.max(-1, Math.min(1, v));
+function apparencesEquipes(moi: Apparence | null, pote: Apparence | null, monCamp: number) {
+  if (!moi && !pote) return null;
+  const cinq = (a: Apparence | null) => ECARTS.map(([t, c]) => (a ? { ...a, taille: borne1(Number(a.taille ?? 0) + t), carrure: borne1(Number(a.carrure ?? 0) + c) } : null));
+  return monCamp === 0 ? [...cinq(moi), ...cinq(pote)] : [...cinq(pote), ...cinq(moi)];
+}
 
 export default function JouerPage() {
   const { me } = useMyPlayer();
@@ -229,6 +243,14 @@ export default function JouerPage() {
   const phaseVue = etat?.phase ?? "attente";
   // (15/12) à deux en ligne : le salon, le panneau, le lancement des deux côtés
   const deux = useEnLigne({ match, terrain, choisirTerrain, phase: phaseVue });
+  // l'avatar de ton pote (reçu à la connexion) et ton camp : le match se recharge avec leurs têtes
+  const avatarPote = deux.avatarPote;
+  const roleDeux = deux.etat?.role ?? (typeof window !== "undefined" && new URLSearchParams(window.location.search).has("salon") ? "invite" : "hote");
+  // (15/12) l'accueil en salon : ton joueur au milieu, ton pote à côté quand il est là
+  const poteLa = deux.etat?.etat === "connecte" || deux.etat?.etat === "perdu";
+  useEffect(() => {
+    match.current?.vitrine({ equipe: roleDeux === "invite" ? 1 : 0, pote: poteLa });
+  }, [pret, roleDeux, poteLa]);
   const deuxPret = useRef(deux.surPret);
   useEffect(() => {
     deuxPret.current = deux.surPret;
@@ -258,13 +280,13 @@ export default function JouerPage() {
         setReduit(reduit);
         const { creerMatch } = await import("@/lib/jeu/match.js");
         if (fini || !boite.current) return;
-        // ton avatar (./avatar.tsx) sur l'attaquant des Noirs (des Blancs, pour celui qui rejoint un match à deux par
-        // un lien) ; les neuf autres sont tirés au hasard
-        const tonAvatar = lireAvatar();
-        const invite = new URLSearchParams(window.location.search).has("salon");
+        // (15/12, Sabri : « mes 5 joueurs de mon équipe, ils ont ma tête et lui, ses 5 joueurs de son équipe, ils ont sa
+        // tête ») ton avatar (./avatar.tsx) sur les cinq joueurs de ton équipe (les Noirs ; les Blancs pour celui qui
+        // rejoint un match à deux), celui de ton pote sur les cinq autres ; contre l'IA, les autres sont tirés au hasard
+        const invite = roleDeux === "invite";
         const m = (await creerMatch(boite.current, {
           photo,
-          apparences: tonAvatar ? (invite ? [null, null, null, null, null, null, null, null, null, tonAvatar] : [null, null, null, null, tonAvatar]) : null,
+          apparences: apparencesEquipes(lireAvatar(), avatarPote, invite ? 1 : 0),
           reduit,
           surEtat: (e: Etat) => setEtat(e),
           surProgres: (p: number) => setProgres(p),
@@ -296,7 +318,7 @@ export default function JouerPage() {
       match.current?.detruire();
       match.current = null;
     };
-  }, [monte, me, terrain, versionAvatar]);
+  }, [monte, me, terrain, versionAvatar, avatarPote, roleDeux]);
 
   if (!monte) return null;
   const phase = etat?.phase ?? "attente";
@@ -501,10 +523,36 @@ export default function JouerPage() {
       {deux.visible && (phase === "attente" || phase === "fin") && <PanneauDeux L={deux} onFermer={deux.cacher} />}
       <BandeauLigne L={deux} />
 
+      {/* (15/12) l'accueil en salon : la place de ton pote, un « + » qui l'invite ; arrivé, son nom sous ses pieds */}
+      {pret && !erreur && !salon && !deux.visible && etat?.plus && (phase === "attente" || phase === "fin") && !realite.etat.actif && (
+        poteLa ? (
+          <div className="pointer-events-none absolute -translate-x-1/2 text-[11px] font-semibold uppercase tracking-[0.2em] text-white/80" style={{ left: etat.plus.x, top: etat.plus.sol + 6 }}>
+            Ton pote
+          </div>
+        ) : (
+          <button
+            aria-label="Ajouter un ami"
+            onClick={(e) => {
+              e.stopPropagation();
+              if (!deux.etat) deux.ouvrir("hote");
+              deux.setOuvert(true);
+            }}
+            className="absolute flex h-16 w-16 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border-2 border-dashed border-white/70 bg-black/30 text-[34px] font-light leading-none text-white backdrop-blur-sm active:scale-95"
+            style={{ left: etat.plus.x, top: etat.plus.y }}
+          >
+            +
+          </button>
+        )
+      )}
+
       {/* avant, et après (avec WebXR, une fois la maquette posée) */}
       {!salon && (phase === "attente" || phase === "fin") && !((realite.etat.mode === "webxr" || realite.etat.mode === "natif" || realite.etat.mode === "slam") && realite.etat.place !== "pose") && (
         <div
-          className="absolute inset-x-0 bottom-0 flex flex-col items-center gap-4 px-6"
+          className={cn(
+            "absolute inset-x-0 bottom-0 flex flex-col items-center gap-4 px-6",
+            // (15/12, le salon) en largeur, les boutons à droite : ton joueur reste au milieu de ce qui reste
+            phase === "attente" && "landscape:left-auto landscape:w-[min(42vw,360px)] landscape:gap-3 landscape:pl-0 landscape:pr-[max(24px,env(safe-area-inset-right))]",
+          )}
           style={{ paddingBottom: "calc(env(safe-area-inset-bottom) + 28px)" }}
         >
           {phase === "fin" && etat && (
