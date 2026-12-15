@@ -39,7 +39,7 @@
 // contacts entre corps → balle (conduite, contrôle, intégration, corps qui la bloquent, gardiens, but) → horloge.
 // Pendant le but et la fin, les corps se démêlent aussi. Une intention NaN ou infinie est remise à zéro à l'entrée. Le monde publie la liste des événements du pas (ev) pour le rendu, le son et
 // les vibrations ; la simulation n'en dépend pas.
-import { PAS, JEU, ROLES, ENGAGEMENT, BX, BZ, LB, BUT_DL, butDe, sens, BALLON, TERRAIN, ELAN } from './constantes.js';
+import { PAS, JEU, ROLES, ENGAGEMENT, BX, BZ, LB, BUT_DL, butDe, sens, BALLON, TERRAIN, ELAN, BARRIERE } from './constantes.js';
 import { creerHasard, creerFlux } from './hasard.js';
 import { creerTactique, tactiqueTiree, majTactiques, choisirPlan } from './tactique.js';
 import { creerCorps, pasCorps, libre, lancerGeste, finirGeste, clamp, impactDe, duree } from './corps.js';
@@ -55,7 +55,7 @@ import { exigerMesures, CLIPS } from './clips.js';
  * Crée un match. humains : [bool, bool] (une équipe jouée par un humain) ; aides : [aide0, aide1] (1 = pouce,
  * 0,5 = manette, 0 = IA) ; journal : une fonction (type, ...valeurs) pour le banc.
  */
-export function creerMonde({ graine = 1, duree = JEU.duree, humains = [true, false], aides = [1, 0], journal = null, presents = null, tactiques = null } = {}) {
+export function creerMonde({ graine = 1, duree = JEU.duree, humains = [true, false], aides = [1, 0], journal = null, presents = null, tactiques = null, terrain = null } = {}) {
   // (les mesures des clips, public/jeu/anims/mesures.pak, doivent être chargées : sim/clips.js)
   exigerMesures();
   const joueurs = [];
@@ -99,6 +99,9 @@ export function creerMonde({ graine = 1, duree = JEU.duree, humains = [true, fal
   };
   // (banc et scènes : les joueurs absents ne jouent pas, ne touchent rien et ne gênent personne)
   if (presents) for (const j of joueurs) j.absent = !presents.includes(j.i);
+  // (15/12) le city de l'hippodrome de Marcq : des barrières basses, sans filet au-dessus (ballon.js, barriere)
+  m.terrain = terrain === 'hippodrome' ? 'hippodrome' : 'salle';
+  if (m.terrain === 'hippodrome') m.balle.ouvert = BARRIERE.h;
   m.ev = (type, donnees) => { m.evts.push({ type, t: m.t, ...donnees }); if (type === 'chute') m.stats.chutes++; if (ELAN.actif) gainElan(m, type, donnees); journal?.(type, donnees); };
   engagement(m, 0);
   return m;
@@ -204,12 +207,13 @@ export function engagement(m, e) {
 }
 
 /** Démarre le match (après l'écran d'attente) ; sans intro : le coup d'envoi tout de suite. */
-export function demarrer(m, { intro = true, reduit = false } = {}) {
+export function demarrer(m, { intro = true, reduit = false, dureeIntro = JEU.intro } = {}) {
   m.score[0] = 0; m.score[1] = 0; m.reste = m.duree; m.buteur = null;
   m.elan[0] = 0; m.elan[1] = 0;
   engagement(m, 0);
   m.phase = intro ? 'intro' : 'jeu';
-  m.phaseT = intro ? (reduit ? 0.3 : JEU.intro) : 0;
+  // (15/12) dureeIntro : l'arrivée au city de l'hippodrome dure plus longtemps que les volets du plateau
+  m.phaseT = intro ? (reduit ? 0.3 : dureeIntro) : 0;
 }
 
 /** Change le nombre d'humains en cours de partie (manette branchée, débranchée). */

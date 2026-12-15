@@ -104,7 +104,7 @@ const marque = (nom) => { try { performance.mark("plateau:" + nom); } catch { /*
 // ---------------------------------------------------------------- textures peintes (les écrans par défaut : seulement BOLA et SFL, en noir ou en blanc)
 function toile(w, h) { const c = document.createElement("canvas"); c.width = w; c.height = h; return [c, c.getContext("2d")]; }
 function texDe(c) { const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; t.wrapS = t.wrapT = THREE.RepeatWrapping; return t; }
-async function svgImage(url, blanc = true, couleur = "#fff") {
+export async function svgImage(url, blanc = true, couleur = "#fff") {
   const txt = await (await fetch(url)).text();
   const img = new Image(); img.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(txt); await img.decode();
   if (!blanc) return img;
@@ -143,7 +143,7 @@ const V_CONE = `attribute float aLong; attribute float aForce; varying vec3 vN; 
 const F_CONE = `uniform vec3 uCouleur; varying vec3 vN; varying vec3 vV; varying float vH; varying float vF;
   void main() { float bord = pow(abs(dot(normalize(vN), normalize(vV))), 2.2); float a = bord * pow(1.0 - clamp(vH, 0.0, 1.0), 1.6) * vF * smoothstep(2.0, 9.0, length(vV)); gl_FragColor = vec4(uCouleur * a, 1.0); }`;
 // le dernier passage : étalonnage chaud, vignette, aberration légère, grain de pellicule
-const ETALON = {
+export const ETALON = {
   uniforms: { tDiffuse: { value: null }, uTemps: { value: 0 }, uGrain: { value: 0.018 }, uVignette: { value: 0.045 }, uAberr: { value: 0.00015 }, uChaud: { value: 0.45 },
     // (14/12) le contraste, le pied des noirs et la saturation se règlent : les valeurs par défaut sont celles des vidéos
     // (image de télé, noirs débouchés) ; le jeu pose les siennes (match.js)

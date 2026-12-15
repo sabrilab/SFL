@@ -29,6 +29,11 @@ export const BUT_P = TERRAIN.but[2];
 // coin jusqu'au sol, à 0,9 m derrière la ligne
 export const BUT_COIN = [TERRAIN.but[2] * 0.6, TERRAIN.but[1] * 0.8];
 export const HAUT_FILET = TERRAIN.panneau + TERRAIN.filet; // 6,15 m
+// (15/12, Sabri : le city de l'hippodrome de Marcq, « tu mets les barricades, c'est tout. Et la balle, elle sort ») le
+// terrain en plein air : les mêmes lignes, des barrières basses à la place des panneaux et des filets (au même endroit,
+// ±10 m et ±16 m, h m de haut) ; une balle qui passe au-dessus est dehors pour de bon, et roule dans l'herbe jusqu'à
+// loin m derrière la barrière au plus (la haie, le talus). Monde créé avec terrain: 'hippodrome' (monde.js).
+export const BARRIERE = { h: 1.0, loin: 12 };
 
 // ── les corps ──
 export const CORPS = {

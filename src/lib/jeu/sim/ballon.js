@@ -20,7 +20,7 @@
 //
 // Rien ici ne dépend de three ni du DOM : le même code tourne dans la page, dans le banc node et dans la prédiction du
 // gardien (predire), qui rejoue l'intégrateur sur une copie.
-import { PAS, G, BALLON as B, BX, BZ, LB, BUT_DL, BUT_H, BUT_P, BUT_COIN, HAUT_FILET, TERRAIN } from './constantes.js';
+import { PAS, G, BALLON as B, BX, BZ, LB, BUT_DL, BUT_H, BUT_P, BUT_COIN, HAUT_FILET, TERRAIN, BARRIERE } from './constantes.js';
 import { exp, hypot } from './maths.js';
 
 const R = B.R;
@@ -38,6 +38,8 @@ export function creerBalle() {
     filet: null,          // (bola-app#32, lot C) le but où elle est entrée (−1 ou 1 : le côté), dans la poche de son filet
     coinT: 0,             // temps passé arrêtée dans un coin
     sol: true,            // au sol (roule ou glisse)
+    ouvert: 0,            // (15/12) en plein air (le city de l'hippodrome) : la hauteur des barrières, sans filet au-dessus ; 0 en salle
+    dehors: false,        // (15/12) passée par-dessus une barrière : elle est dans l'herbe, hors du terrain
   };
 }
 
@@ -57,14 +59,14 @@ export function sortirBalle(b, cx, cy, cz, nx, ny, nz, d) {
 export function poserBalle(b, x, z) {
   b.p.x = x; b.p.y = R; b.p.z = z;
   b.v.x = 0; b.v.y = 0; b.v.z = 0; b.w.x = 0; b.w.y = 0; b.w.z = 0;
-  b.sol = true; b.coinT = 0; b.filet = null;
+  b.sol = true; b.coinT = 0; b.filet = null; b.dehors = false;
 }
 
 export function copierBalle(b, o = creerBalle()) {
   o.p.x = b.p.x; o.p.y = b.p.y; o.p.z = b.p.z;
   o.v.x = b.v.x; o.v.y = b.v.y; o.v.z = b.v.z;
   o.w.x = b.w.x; o.w.y = b.w.y; o.w.z = b.w.z;
-  o.garde = b.garde; o.sol = b.sol; o.filet = b.filet ?? null;
+  o.garde = b.garde; o.sol = b.sol; o.filet = b.filet ?? null; o.ouvert = b.ouvert || 0; o.dehors = !!b.dehors;
   return o;
 }
 
@@ -139,7 +141,7 @@ function mur(b, axe, lim, ev) {
   if (Math.abs(q) <= lim) return;
   const s = Math.sign(q);
   if (axe === 'x') p.x = s * lim; else p.z = s * lim;
-  const panneau = p.y < TERRAIN.panneau;
+  const panneau = p.y < (b.ouvert || TERRAIN.panneau);
   const vn = Math.abs(axe === 'x' ? b.v.x : b.v.z);
   const e = panneau ? Math.max(B.panneauMin, B.panneauE - B.panneauPente * vn) : B.filetE;
   if (axe === 'x') choc(b, -s, 0, 0, e, panneau ? B.panneauT : 0); else choc(b, 0, 0, -s, e, panneau ? B.panneauT : 0);
@@ -212,14 +214,49 @@ function majFilet(b) {
   }
 }
 
+/**
+ * (15/12) En plein air, une barrière de b.ouvert m de haut, à la place d'un panneau : une balle plus haute passe
+ * par-dessus et devient dehors ; plus basse, elle rebondit comme sur un panneau.
+ */
+function barriere(b, axe, lim, ev) {
+  const q = axe === 'x' ? b.p.x : b.p.z;
+  if (Math.abs(q) <= lim) return;
+  if (b.p.y >= b.ouvert) { b.dehors = true; return; }
+  mur(b, axe, lim, ev);
+}
+
+/**
+ * (15/12) La balle dehors, dans l'herbe autour du city : la barrière, vue de l'extérieur (elle ne rentre que par-dessus),
+ * puis la limite du décor, BARRIERE.loin m plus loin, où elle meurt. Revenue au-dessus du terrain : elle n'est plus dehors.
+ */
+function pasDehors(b, ev) {
+  const p = b.p, v = b.v, ax = Math.abs(p.x), az = Math.abs(p.z);
+  if (ax < BX - R && az < BZ - R) { b.dehors = false; return; }
+  if (p.y < b.ouvert) {
+    const ex = ax - (BX + R), ez = az - (BZ + R);
+    if (ex < 0 && ez < 0) {
+      // dans l'épaisseur de la barrière : repoussée par la face la plus proche, vers l'extérieur
+      if (ex > ez) { const s = Math.sign(p.x) || 1; p.x = s * (BX + R); if (v.x * s < 0) { const vn = -v.x * s; choc(b, s, 0, 0, Math.max(B.panneauMin, B.panneauE - B.panneauPente * vn), B.panneauT); if (vn > 1) ev?.('panneau', vn); } }
+      else { const s = Math.sign(p.z) || 1; p.z = s * (BZ + R); if (v.z * s < 0) { const vn = -v.z * s; choc(b, 0, 0, s, Math.max(B.panneauMin, B.panneauE - B.panneauPente * vn), B.panneauT); if (vn > 1) ev?.('panneau', vn); } }
+    }
+  }
+  const LX = BX + BARRIERE.loin, LZ = BZ + BARRIERE.loin;
+  if (ax > LX) { const s = Math.sign(p.x); p.x = s * LX; if (v.x * s > 0) v.x *= -0.15; v.z *= 0.5; }
+  if (az > LZ) { const s = Math.sign(p.z); p.z = s * LZ; if (v.z * s > 0) v.z *= -0.15; v.x *= 0.5; }
+}
+
 /** Les murs et les buts, après un sous-pas (de h s). ev(type, force) signale les chocs (panneau, filet, poteau). */
 function bords(b, ev, h = PAS) {
   const p = b.p;
   majFilet(b);
   // panneaux de côté et du fond (au-dessus : le filet, puis le toit) ; (lot C) dans la poche d'un but, c'est le filet
   // qui la tient, bien avant le panneau du fond
-  mur(b, 'x', BX - R, ev);
-  if (b.filet == null) mur(b, 'z', BZ - R, ev);
+  if (b.dehors) pasDehors(b, ev);
+  else if (b.ouvert) { barriere(b, 'x', BX - R, ev); if (b.filet == null) barriere(b, 'z', BZ - R, ev); }
+  else {
+    mur(b, 'x', BX - R, ev);
+    if (b.filet == null) mur(b, 'z', BZ - R, ev);
+  }
   if (p.y > HAUT_FILET + 8) { p.y = HAUT_FILET + 8; if (b.v.y > 0) b.v.y = -b.v.y * 0.2; }
   // les deux buts
   for (const s of COTES) {
@@ -327,7 +364,7 @@ export function antiBlocage(b, dt = PAS) {
   // (ou posé sur le toit d'un but : il roule vers le terrain et retombe devant la barre)
   // (lot C : pas une balle dans la poche d'un but, sous le toit du filet)
   const toit = b.filet == null && Math.abs(b.p.z) > LB && Math.abs(b.p.x) < BUT_DL + 0.3 && b.p.y > BUT_H - 0.05;
-  if (b.garde == null && (coin || toit) && s < 0.3) b.coinT += dt; else b.coinT = 0;
+  if (b.garde == null && !b.dehors && (coin || toit) && s < 0.3) b.coinT += dt; else b.coinT = 0;
   if (b.coinT > 1.5) {
     b.coinT = 0;
     if (toit) { b.v.x = Math.sign(b.p.x || 1) * 2.2; b.v.z = -Math.sign(b.p.z) * 0.4; return true; } // (correctifs #26 : elle roule sur le côté du toit ; poussée vers le terrain, elle butait sur la barre et revenait)

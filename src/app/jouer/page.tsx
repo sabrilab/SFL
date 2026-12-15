@@ -54,6 +54,7 @@ import EditeurAvatar, { lireAvatar } from "./avatar";
 import { CLASSE_SCORE } from "@/lib/jeu/police.js";
 
 type Etat = {
+  terrain?: "salle" | "hippodrome";
   phase: "attente" | "intro" | "engagement" | "jeu" | "but" | "fin";
   noirs: number;
   blancs: number;
@@ -109,6 +110,20 @@ const estTactile = () => {
   }
 };
 
+// (15/12, Sabri : « tu le fais à l'hippodrome de Marcq […] le terrain city ») le décor : le city de l'hippodrome de
+// Marcq (par défaut) ou le plateau BOLA (la salle) ; gardé dans le navigateur, ?terrain=salle|hippodrome l'impose
+type Terrain = "salle" | "hippodrome";
+const CLE_TERRAIN = "bola27.terrain";
+const lireTerrain = (): Terrain => {
+  try {
+    const u = new URLSearchParams(window.location.search).get("terrain");
+    if (u === "salle" || u === "hippodrome") return u;
+    return localStorage.getItem(CLE_TERRAIN) === "salle" ? "salle" : "hippodrome";
+  } catch {
+    return "hippodrome";
+  }
+};
+
 export default function JouerPage() {
   const { me } = useMyPlayer();
   const monte = useSyncExternalStore(rien, () => true, () => false);
@@ -125,6 +140,19 @@ export default function JouerPage() {
   // le schéma des touches (bola-app#26, lot 3), ouvert depuis l'écran Manettes : l'appareil montré d'abord
   const [touches, setTouches] = useState<Appareil | null>(null);
   const [reduit, setReduit] = useState(false);
+  const [terrain, setTerrain] = useState<Terrain | null>(() => (typeof window === "undefined" ? null : lireTerrain()));
+  const choisirTerrain = (t: Terrain) => {
+    if (t === terrain) return;
+    try {
+      localStorage.setItem(CLE_TERRAIN, t);
+    } catch {
+      /* stockage refusé : le choix vaut pour la partie */
+    }
+    setPret(false);
+    setProgres(0);
+    setEtat(null);
+    setTerrain(t);
+  };
   // (les manettes appellent ces deux-là depuis la boucle du jeu : on passe par des références)
   const ouvrirSalon = useRef<() => void>(() => {});
   const lancer = useRef<() => void>(() => {});
@@ -211,7 +239,7 @@ export default function JouerPage() {
   }, [phaseVue]);
 
   useEffect(() => {
-    if (!monte || !boite.current) return;
+    if (!monte || !boite.current || !terrain) return;
     let fini = false;
     (async () => {
       try {
@@ -233,6 +261,7 @@ export default function JouerPage() {
           surDemarrer: () => lancer.current(),
           surTouches: (marque: string) => setTouches((t) => (t ? null : marque === "playstation" ? "playstation" : "xbox")),
           surPanneau: () => setPanneauCache((c) => !c),
+          terrain,
         })) as unknown as Match;
         if (fini) {
           m.detruire();
@@ -254,7 +283,7 @@ export default function JouerPage() {
       match.current?.detruire();
       match.current = null;
     };
-  }, [monte, me, versionAvatar]);
+  }, [monte, me, terrain, versionAvatar]);
 
   if (!monte) return null;
   const phase = etat?.phase ?? "attente";
@@ -349,7 +378,8 @@ export default function JouerPage() {
       )}
 
       {/* l'avant-match : les deux équipes face à face, deux volets (noir, blanc) qui s'ouvrent sur le terrain */}
-      {phase === "intro" && !reduit && (
+      {phase === "intro" && !reduit && etat?.terrain === "hippodrome" && <ArriveeCity />}
+      {phase === "intro" && !reduit && etat?.terrain !== "hippodrome" && (
         <div className="pointer-events-none absolute inset-0 overflow-hidden">
           <div className={cn("jeu-volet-g absolute inset-y-0 left-0 flex w-1/2 items-center justify-end bg-black pr-[7%] text-[clamp(40px,9vw,96px)] leading-none tracking-tight text-white", CLASSE_SCORE)}>NOIRS</div>
           <div className={cn("jeu-volet-d absolute inset-y-0 right-0 flex w-1/2 items-center justify-start bg-white pl-[7%] text-[clamp(40px,9vw,96px)] leading-none tracking-tight text-black", CLASSE_SCORE)}>BLANCS</div>
@@ -509,6 +539,23 @@ export default function JouerPage() {
               Tourne ton téléphone
             </div>
           )}
+          {/* (15/12) le décor : le city de l'hippodrome de Marcq, ou le plateau BOLA */}
+          {phase === "attente" && !erreur && (
+            <div className="flex w-full max-w-[320px] rounded-full border border-white/25 bg-black/40 p-1">
+              {([["hippodrome", "Hippodrome de Marcq"], ["salle", "Stade BOLA"]] as const).map(([cle, nom]) => (
+                <button
+                  key={cle}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    choisirTerrain(cle);
+                  }}
+                  className={cn("h-9 flex-1 rounded-full text-[13px] font-semibold", terrain === cle ? "bg-white text-black" : "text-white/75")}
+                >
+                  {nom}
+                </button>
+              ))}
+            </div>
+          )}
           {erreur ? (
             <p className="text-center text-[15px] text-white/70">{erreur}</p>
           ) : (
@@ -605,5 +652,47 @@ export default function JouerPage() {
       )}
     </>,
     document.body,
+  );
+}
+
+/**
+ * (15/12, Sabri : « le début, avec le coup d'envoi […] un truc qui ressemble bien à FC Mobile dans l'interface, mais sans
+ * gaver ») L'arrivée au city de l'hippodrome, pendant que la caméra vient du parking (match.js, 7,5 s) : le lieu en
+ * bas à gauche, puis les deux équipes face à face, puis « Coup d'envoi » au coup de sifflet. Des bandeaux penchés, noir
+ * et blanc, la police du score ; rien d'autre.
+ */
+function ArriveeCity() {
+  return (
+    <div className="pointer-events-none absolute inset-0 overflow-hidden">
+      <div className="arr-lieu absolute left-[4%] bottom-[12%] landscape:bottom-[14%]">
+        <div className="arr-penche bg-white px-3 py-[3px] text-[11px] font-bold uppercase tracking-[0.22em] text-black">Dimanche · SFL</div>
+        <div className={cn("arr-penche mt-1 bg-black/85 px-4 py-1.5 text-[clamp(26px,5.2vw,52px)] leading-none tracking-tight text-white", CLASSE_SCORE)}>HIPPODROME DE MARCQ</div>
+        <div className="arr-penche mt-1 inline-block bg-black/70 px-3 py-1 text-[12px] font-semibold uppercase tracking-[0.16em] text-white/85">Terrain 1 · city</div>
+      </div>
+      <div className="arr-face absolute inset-x-0 top-[40%] flex items-center justify-center gap-3">
+        <div className={cn("arr-penche flex items-center gap-2 bg-black px-5 py-2 text-[clamp(28px,5vw,48px)] leading-none text-white", CLASSE_SCORE)}>
+          <span className="h-3 w-3 rounded-full border border-white/80 bg-black" />
+          NOIRS
+        </div>
+        <div className={cn("text-[clamp(18px,3vw,28px)] leading-none text-white/90", CLASSE_SCORE)}>VS</div>
+        <div className={cn("arr-penche flex items-center gap-2 bg-white px-5 py-2 text-[clamp(28px,5vw,48px)] leading-none text-black", CLASSE_SCORE)}>
+          BLANCS
+          <span className="h-3 w-3 rounded-full bg-black" />
+        </div>
+      </div>
+      <div className="arr-envoi absolute inset-x-0 top-[38%] text-center">
+        <span className={cn("arr-penche inline-block bg-white px-6 py-2 text-[clamp(34px,7vw,72px)] leading-none tracking-tight text-black", CLASSE_SCORE)}>COUP D&apos;ENVOI</span>
+      </div>
+      <div className="arr-lieu absolute bottom-[3%] right-[3%] text-[9px] text-white/45">Plan © OpenStreetMap · IGN</div>
+      <style>{`
+        .arr-penche { transform: skewX(-12deg); }
+        .arr-lieu { animation: arr-lieu 7.5s cubic-bezier(.2,.8,.2,1) both; }
+        .arr-face { animation: arr-face 7.5s cubic-bezier(.2,.8,.2,1) both; }
+        .arr-envoi { animation: arr-envoi 7.5s cubic-bezier(.2,.9,.3,1.2) both; }
+        @keyframes arr-lieu { 0%, 4% { opacity: 0; transform: translateX(-24px) } 10%, 52% { opacity: 1; transform: none } 58%, 100% { opacity: 0; transform: translateX(-12px) } }
+        @keyframes arr-face { 0%, 56% { opacity: 0; transform: scale(.92) } 61%, 76% { opacity: 1; transform: none } 80%, 100% { opacity: 0; transform: scale(1.04) } }
+        @keyframes arr-envoi { 0%, 80% { opacity: 0; transform: scale(.7) } 85%, 96% { opacity: 1; transform: none } 100% { opacity: 0 } }
+      `}</style>
+    </div>
   );
 }
