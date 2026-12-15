@@ -74,7 +74,8 @@ import { creerPouce } from './pouce.js';
 import { creerAnimateur } from './rendu/animateur.js';
 import { etatAnim } from './rendu/etat.js';
 import { creerMonde, demarrer as demarrerMonde, empreinte } from './sim/monde.js';
-import { creerBoucle, avancer, avancerPas, joueurInterpole, balleInterpolee } from './sim/boucle.js';
+import { creerBoucle, avancer, avancerPas, pasSuivant, joueurInterpole, balleInterpolee } from './sim/boucle.js';
+import { creerSynchro, sansAction, PAS_PAR_TOUR } from './reseau/synchro.js';
 import { PAS, BALLON, JEU, butDe } from './sim/constantes.js';
 import { porteur } from './sim/gestes.js';
 import { SCENARIOS } from './sim/scenarios.js';
@@ -223,8 +224,15 @@ export async function creerMatch(conteneur, { apparences = null, photo = null, s
   if (coteCamera) for (const o of coteCamera.children) if (o.position.y > DIM.panneau) o.visible = false;
   const monde = new THREE.Group();
   monde.rotation.y = Math.PI / 2; // jeu (x, z) → plateau (z, -x)
+  // (15/12, à deux en ligne) l'invité joue les Blancs et les voit attaquer vers la droite de SON écran, comme l'hôte ses
+  // Noirs : le match est tourné d'un demi-tour de plus dans le décor (miroir), et la caméra de la télé, elle, reste dans
+  // la même tribune (elle est calculée dans le repère « vu », celui du jeu retourné, puis posée par versMonde)
   pl.scene.add(monde);
   const versMonde = (v, out) => out.set(v.z, v.y, -v.x);
+  let miroir = false;
+  /** un point du jeu (pas du repère « vu ») vers le plateau : avec le miroir, le demi-tour de plus */
+  const versMondeJeu = (v, out) => (miroir ? out.set(-v.z, v.y, v.x) : out.set(v.z, v.y, -v.x));
+  const poserMiroir = (v) => { miroir = !!v; monde.rotation.y = Math.PI / 2 + (miroir ? Math.PI : 0); };
 
   // le tableau d'affichage sur les quatre faces du cube suspendu
   const ecran = document.createElement('canvas'); ecran.width = 1024; ecran.height = 576;
@@ -392,8 +400,8 @@ export async function creerMatch(conteneur, { apparences = null, photo = null, s
   });
   const pouce = creerPouce(renderer.domElement);
   // l'écran vu de la tribune : la droite de l'écran = vers le but attaqué par les Noirs (-z), le haut = vers -x
-  const ecranVersJeu = (sx, sy) => ({ x: -sy, z: -sx });
-  const jeuVersEcran = (gx, gz) => ({ sx: -gz, sy: -gx });
+  const ecranVersJeu = (sx, sy) => (miroir ? { x: sy, z: sx } : { x: -sy, z: -sx });
+  const jeuVersEcran = (gx, gz) => (miroir ? { sx: gz, sy: gx } : { sx: -gz, sy: -gx });
   const manettes = creerManettes({ versJeu: ecranVersJeu });
   // le clavier : une manette de touches, pour les Noirs ; le second doigt du pouce : le stick droit
   const clavier = creerClavier();
@@ -407,7 +415,7 @@ export async function creerMatch(conteneur, { apparences = null, photo = null, s
   manettes.surTouches = (marque) => surTouches(marque);
   manettes.surPanneau = () => surPanneau();
   let pause = false, pauseManette = false;
-  const poserPause = (v, parManette = false) => { if (v === pause) return; if (v && !(m().phase === 'jeu' || m().phase === 'engagement')) return; pause = v; pauseManette = v && parManette; etat.pause = pause; signaler(); };
+  const poserPause = (v, parManette = false, distant = false) => { if (v === pause) return; if (v && !(m().phase === 'jeu' || m().phase === 'engagement')) return; pause = v; pauseManette = v && parManette; etat.pause = pause; signaler(); if (ligne && !distant) ligne.envoyer({ t: 'pause', v }); };
   manettes.surPause = () => poserPause(!pause, true);
   // au clavier : Échap ou P met en pause et reprend (sans manette, rien d'autre ne le pourrait)
   const clavierPause = (e) => { if (e.repeat) return; if (e.key === 'Escape' || e.key === 'p' || e.key === 'P') poserPause(!pause); };
@@ -432,13 +440,17 @@ export async function creerMatch(conteneur, { apparences = null, photo = null, s
   // (lot C) panneau : ce que montre le panneau des touches, une entrée par équipe humaine : { e, appareil ('xbox' |
   // 'playstation' | 'clavier' | 'pouce'), phase ('attaque' | 'libre' | 'defense'), mod ('L1' | 'R1' | 'R2' | 'L2' | null),
   // numero (la manette, quand deux humains jouent) }
-  const etat = { terrain: hippodrome ? 'hippodrome' : 'salle', phase: 'attente', noirs: 0, blancs: 0, reste: duree, message: null, buteur: null, pause: false, manettes: false, ralenti: false, demo: false, qualite: mode, tactique: null, panneau: [], elan: [0, 0], fiche: null };
+  const etat = { terrain: hippodrome ? 'hippodrome' : 'salle', phase: 'attente', noirs: 0, blancs: 0, reste: duree, message: null, buteur: null, pause: false, manettes: false, ralenti: false, demo: false, qualite: mode, tactique: null, panneau: [], elan: [0, 0], fiche: null, enLigne: null };
   let demo = false, demoDepuis = 0, demoDepuisS = null, demoClavier = 0, demoFin = 0, numTactique = 0, tBoucle = 0;
   // la fiche de fin : ce que chaque équipe a fait, compté par la vue sur les événements (la simulation n'en sait rien)
   const fait = { balle: [0, 0], frappes: [0, 0], reprises: [0, 0], arrets: [0, 0] };
   let faitPas = null;
   const viderCompte = () => { for (const k in fait) { fait[k][0] = 0; fait[k][1] = 0; } etat.fiche = null; };
-  const MOI = 4; // l'attaquant des Noirs
+  let MOI = 4; // l'attaquant des Noirs (des Blancs, 9, pour l'invité d'un match en ligne)
+  // (15/12) l'équipe que jouent les commandes de cet appareil : les Noirs, sauf pour l'invité d'un match en ligne
+  let moi = 0;
+  // le match en ligne en cours (reseau/synchro.js), ou null
+  let ligne = null;
   const signaler = () => surEtat({ ...etat });
   let ralenti = 1, ralentiFin = 0;
   const cam = { pos: new THREE.Vector3(0, 8.5, 12), regard: new THREE.Vector3(0, 0, 0), buteur: null, recul: 0 };
@@ -463,7 +475,7 @@ export async function creerMatch(conteneur, { apparences = null, photo = null, s
     entree.sprint = amp > 0.85 ? (amp - 0.85) / 0.15 : 0;
     entree.regard = m().balle.p;
     // le second doigt : le stick droit des gestes (le même lecteur que la manette)
-    const M = m(), jc = M.joueurs[M.controle[0] ?? MOI];
+    const M = m(), jc = M.joueurs[M.controle[moi] ?? MOI];
     if (pouce.geste.actif || lecteurPouce.actif) {
       const a = lireGesteStick(lecteurPouce, pouce.geste.x, pouce.geste.y, performance.now() / 1000, M, jc, ecranVersJeu);
       if (a && porteur(M) === jc && !actionPouce) actionPouce = a;
@@ -484,20 +496,26 @@ export async function creerMatch(conteneur, { apparences = null, photo = null, s
   const clavierJoue = () => clavier.utilise && clavier.vu >= pouce.vu && (!avecManettes || clavierTenu() || performance.now() - clavier.vu < 2000);
   /** Le clavier : une lecture par image, comme une manette (seulement pendant le jeu, sans manette chez les Noirs). */
   function lireClavier(t) {
-    if (m().phase !== 'jeu' || manettes.equipes()[0] || !clavier.utilise || pause) { if (cmdClavier.vu) oublier(cmdClavier); return; }
-    const jc = m().controle[0] != null ? m().joueurs[m().controle[0]] : null;
+    if (m().phase !== 'jeu' || manettes.equipes()[moi] || !clavier.utilise || pause) { if (cmdClavier.vu) oublier(cmdClavier); return; }
+    const jc = m().controle[moi] != null ? m().joueurs[m().controle[moi]] : null;
     // (correctifs #26 : I J K L relatives au joueur pour les gestes, en attaque ; en défense, relatives à l'écran comme
     // le stick droit d'une manette : I prend le coéquipier du haut de l'écran)
-    etatDepuisTouches(clavier.tenues, t, etatClavier, enAttaque(m(), 0) ? (jc?.cap ?? null) : null, jeuVersEcran);
-    lireManette(cmdClavier, etatClavier, t, m(), 0, ecranVersJeu);
+    etatDepuisTouches(clavier.tenues, t, etatClavier, enAttaque(m(), moi) ? (jc?.cap ?? null) : null, jeuVersEcran);
+    lireManette(cmdClavier, etatClavier, t, m(), moi, ecranVersJeu);
   }
   /** Les commandes tactiles : une lecture par image, comme une manette. */
-  const tactileJoue = () => tactile.actif && !manettes.equipes()[0] && !clavierJoue();
+  const tactileJoue = () => tactile.actif && !manettes.equipes()[moi] && !clavierJoue();
   function lireTactile(t) {
     if (m().phase !== 'jeu' || !tactileJoue() || pause) { if (cmdTactile.vu) oublier(cmdTactile); if (!tactile.actif || pause) relacher(tactile); return; }
-    const jc = m().controle[0] != null ? m().joueurs[m().controle[0]] : null;
+    const jc = m().controle[moi] != null ? m().joueurs[m().controle[moi]] : null;
     etatTactile(tactile, t, jc?.cap ?? null, jeuVersEcran);
-    lireManette(cmdTactile, tactile, t, m(), 0, ecranVersJeu);
+    lireManette(cmdTactile, tactile, t, m(), moi, ecranVersJeu);
+  }
+  /** (15/12, en ligne) l'intention de l'équipe de cet appareil seulement, lue une fois par tour (reseau/synchro.js) */
+  function lireMienne() {
+    if (m().phase !== 'jeu' || pause) return null;
+    const eq = manettes.equipes();
+    return eq[moi] ? manettes.intention(moi) : clavierJoue() ? intentionDe(cmdClavier) : tactileJoue() ? intentionDe(cmdTactile) : pouceJoue() ? lireEntree() : null;
   }
   function lireEntrees() {
     if (scene) return scene.entrees(m());
@@ -512,6 +530,9 @@ export async function creerMatch(conteneur, { apparences = null, photo = null, s
   function majHumains() {
     const M = m();
     if (banc.auto || scene) return;
+    // (15/12, en ligne) les deux équipes sont humaines, avec les mêmes aides, des deux côtés (le monde ne doit pas
+    // dépendre de l'appareil qui joue)
+    if (ligne) { if (!M.humains[0] || !M.humains[1] || M.aides[0] !== 1 || M.aides[1] !== 1) changerHumains(M, [true, true], [1, 1]); return; }
     if (demo) { if (M.humains[0] || M.humains[1]) changerHumains(M, [false, false], [0, 0]); return; }
     const eq = manettes.equipes();
     humainsVoulus[0] = !!eq[0] || clavierJoue() || tactileJoue() || pouceJoue(); humainsVoulus[1] = !!eq[1];
@@ -520,7 +541,7 @@ export async function creerMatch(conteneur, { apparences = null, photo = null, s
   }
   pouce.surTouche = () => {
     if (m().phase !== 'jeu') return;
-    const j = m().joueurs[m().controle[0] ?? MOI];
+    const j = m().joueurs[m().controle[moi] ?? MOI];
     const p = porteur(m());
     if (p === j) {
       // (bola-app#32 : la passe dosée sur le receveur, comme l'appui bref de la manette)
@@ -536,15 +557,16 @@ export async function creerMatch(conteneur, { apparences = null, photo = null, s
   // le second doigt touché sans bouger : la semelle (R3)
   pouce.surSemelle = () => {
     if (m().phase !== 'jeu') return;
-    const j = m().joueurs[m().controle[0] ?? MOI];
+    const j = m().joueurs[m().controle[moi] ?? MOI];
     if (porteur(m()) === j) actionPouce = { type: 'semelle' };
   };
   pouce.surLancer = (dx, dy, force) => {
     if (m().phase !== 'jeu') return;
-    const j = m().joueurs[m().controle[0] ?? MOI];
+    const j = m().joueurs[m().controle[moi] ?? MOI];
     const len = Math.hypot(dx, dy) || 1;
     const g = ecranVersJeu(dx / len, dy / len);
-    const ux = g.x, uz = -g.z; // uz > 0 = vers le but attaqué (la droite de l'écran), ux = en travers
+    // uz > 0 = vers le but attaqué (la droite de l'écran : z = -15 pour les Noirs, +15 pour les Blancs de l'invité)
+    const ux = g.x, uz = moi === 0 ? -g.z : g.z;
     const p = porteur(m());
     if (p !== j) {
       if (p && p.e !== j.e && Math.hypot(p.p.x - j.p.x, p.p.z - j.p.z) < 3) actionPouce = { type: 'tacle', glisse: true, commande: 'tacle' };
@@ -565,7 +587,7 @@ export async function creerMatch(conteneur, { apparences = null, photo = null, s
     const M = m();
     const eq = banc.auto || scene || demo ? [null, null] : manettes.equipes();
     // une vibration pour l'équipe e : sa manette, ou le téléphone si c'est le pouce qui joue les Noirs
-    const secouer = (e, ef, ms) => { if (banc.auto || e == null) return; if (eq[e]) manettes.vibrer(e, ef); else if (e === 0 && M.humains[0]) vibrer(ms); };
+    const secouer = (e, ef, ms) => { if (banc.auto || e == null) return; if (eq[e]) manettes.vibrer(e, ef); else if (e === moi && M.humains[moi]) vibrer(ms); };
     const eqDe = (i) => (i != null ? M.joueurs[i]?.e : null);
     const joue = (i) => i != null && M.controle[M.joueurs[i]?.e] === i;
     for (const e of M.evts) {
@@ -576,7 +598,7 @@ export async function creerMatch(conteneur, { apparences = null, photo = null, s
         case 'tacleBalle': case 'tacleJambes': if (e.type === 'tacleBalle' && eqDe(e.j) != null) fait.reprises[eqDe(e.j)]++; secouer(eqDe(e.j), EFFETS.tacle(), 14); break;
         case 'chute': if (joue(e.j)) secouer(eqDe(e.j), EFFETS.chute(), 22); break;
         case 'epaule': for (const i of [e.a, e.b]) if (joue(i) && eq[eqDe(i)]) manettes.vibrer(eqDe(i), EFFETS.epaule()); break;
-        case 'poteau': if (!banc.auto) { for (const k of [0, 1]) if (eq[k]) manettes.vibrer(k, EFFETS.poteau()); if (!eq[0] && M.humains[0]) vibrer(12); } grosseAction(e.force > 7); break;
+        case 'poteau': if (!banc.auto) { for (const k of [0, 1]) if (eq[k]) manettes.vibrer(k, EFFETS.poteau()); if (!eq[moi] && M.humains[moi]) vibrer(12); } grosseAction(e.force > 7); break;
         // (bola-app#32, lot C) une parade du gardien : un ralenti bref pour le spectateur (IA contre IA)
         case 'parade': grosseAction(true); break;
         case 'but':
@@ -670,7 +692,7 @@ export async function creerMatch(conteneur, { apparences = null, photo = null, s
       if (actif && M.humains[e]) {
         const pad = eq[e];
         appareil = pad ? (pad.marque === 'playstation' ? 'playstation' : 'xbox')
-          : e !== 0 ? null
+          : e !== moi ? null
           : clavierJoue() ? 'clavier' : tactileJoue() ? 'tactile' : pouce.utilise && pouce.vu >= clavier.vu ? 'pouce' : ecranTactile ? 'pouce' : 'clavier';
         if (appareil) {
           on = true;
@@ -778,7 +800,7 @@ export async function creerMatch(conteneur, { apparences = null, photo = null, s
       const R = reperes[e], q = M.controle[e];
       const voit = visibleJeu && M.humains[e] && q != null;
       R.chevron.visible = voit;
-      const f = e === 0 && !eq[0] && clavierJoue() ? cmdClavier.p : e === 0 && !eq[0] && tactileJoue() ? cmdTactile.p : manettes.jauge(e);
+      const f = e === moi && !eq[moi] && clavierJoue() ? cmdClavier.p : e === moi && !eq[moi] && tactileJoue() ? cmdTactile.p : manettes.jauge(e);
       const jauge = voit && f > 0.02;
       R.piste.visible = jauge; R.rempli.visible = jauge;
       const nm = voit && deux && eq[e] ? eq[e].index + 1 : 0;
@@ -822,7 +844,8 @@ export async function creerMatch(conteneur, { apparences = null, photo = null, s
     }
   }
 
-  function versMondeDir(v, out) { return out.set(v.z, v.y, -v.x); }
+  function versMondeDir(v, out) { return miroir ? out.set(-v.z, v.y, v.x) : out.set(v.z, v.y, -v.x); }
+  const celebreVu = { x: 0, z: 0, cap: 0 };
 
   const horlogeTexte = (s) => { const t = Math.max(0, Math.ceil(s)); return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`; };
 
@@ -845,6 +868,12 @@ export async function creerMatch(conteneur, { apparences = null, photo = null, s
     E.celebre = face ? vus[ph === 'but' && cam.buteur != null ? cam.buteur : MOI].interp : null;
     E.balle.x = bInterp.x; E.balle.y = bInterp.y; E.balle.z = bInterp.z; E.balle.vx = b.v.x; E.balle.vz = b.v.z;
     E.zBut = b.tir ? butDe(1 - b.tir.e) : ph === 'but' && M.butEquipe != null ? butDe(1 - M.butEquipe) : null;
+    // (15/12, en ligne) l'invité : la caméra est calculée dans le repère « vu » (le jeu retourné), voir poserMiroir
+    if (miroir) {
+      if (E.celebre) { const I = E.celebre; celebreVu.x = -I.x; celebreVu.z = -I.z; celebreVu.cap = I.cap + Math.PI; E.celebre = celebreVu; }
+      E.balle.x = -E.balle.x; E.balle.z = -E.balle.z; E.balle.vx = -E.balle.vx; E.balle.vz = -E.balle.vz;
+      if (E.zBut != null) E.zBut = -E.zBut;
+    }
     E.duel = ph === 'jeu' && duelPresDuBut(M, porteur(M));
     majCameraTele(tele, E, dt);
     cam.pos.set(tele.pos.x, tele.pos.y, tele.pos.z); cam.regard.set(tele.regard.x, tele.regard.y, tele.regard.z);
@@ -931,8 +960,8 @@ export async function creerMatch(conteneur, { apparences = null, photo = null, s
     cameraPlan(camR, o.plan, RL.info, balle.position, dtReel, premier);
     const f = cw > ch ? camR.fov * 0.62 : camR.fov;
     if (camera.fov !== f) { camera.fov = f; camera.updateProjectionMatrix(); }
-    versMonde(camR.pos, camera.position);
-    camera.lookAt(versMonde(camR.regard, w));
+    versMondeJeu(camR.pos, camera.position);
+    camera.lookAt(versMondeJeu(camR.regard, w));
     renderer.toneMappingExposure = expoBase * (1 - o.noir);
     ombres.maj(vus, balle.position, true);
     filet?.suivre(balle.position, o.t);
@@ -940,9 +969,11 @@ export async function creerMatch(conteneur, { apparences = null, photo = null, s
     if (banc.rendu) dessiner(performance.now() / 1000);
   }
   // passer le ralenti : un toucher (la page), A / ✕ (manettes.js), Entrée, Espace, D ou Échap
-  const clavierRalenti = (e) => { if (simGelee(RL) && !e.repeat && ['Enter', ' ', 'd', 'D', 'Escape'].includes(e.key)) passerRalenti(RL); };
+  const clavierRalenti = (e) => { if (simGelee(RL) && !e.repeat && ['Enter', ' ', 'd', 'D', 'Escape'].includes(e.key)) passer(); };
+  // (15/12, en ligne) passer le ralenti le passe aussi chez l'autre : personne n'attend l'autre devant une image figée
+  function passer(distant = false) { if (!simGelee(RL)) return; passerRalenti(RL); if (ligne && !distant) ligne.envoyer({ t: 'passer' }); }
   addEventListener('keydown', clavierRalenti);
-  manettes.surPasser = () => passerRalenti(RL);
+  manettes.surPasser = () => passer();
 
   // ── la qualité adaptative : d'abord la définition (0,7 au plus bas), puis, si les images restent lentes, le halo,
   // puis les fibres du gazon et les flashs, puis les sièges vides ; tout revient quand les images redeviennent rapides ──
@@ -1030,6 +1061,7 @@ export async function creerMatch(conteneur, { apparences = null, photo = null, s
     let dtJeu = dtReel * ralenti;
     if (!gele) {
       if (banc.pas > 0) { avancerPas(boucleSim, Math.max(1, Math.round(banc.pas / PAS)), lireEntrees); dtJeu = banc.pas; }
+      else if (ligne) avancerEnLigne(dtReel * ralenti);
       else avancer(boucleSim, dtReel, lireEntrees, ralenti);
     }
     evenements();
@@ -1037,6 +1069,28 @@ export async function creerMatch(conteneur, { apparences = null, photo = null, s
     rendre(dtJeu);
     // (15/12) au city, pas de tribune : la rumeur de la foule devient celle d'un parc, presque rien
     son.foule(niveauFoule(m()) * (hippodrome ? 0.15 : 1));
+  }
+  /**
+   * (15/12) Un match à deux en ligne (reseau/synchro.js) : des tours de deux pas ; un tour n'est joué que quand les
+   * intentions des deux appareils sont là, sinon l'image attend (la caméra et l'affichage continuent). Un appareil en
+   * retard sur l'autre rattrape un tour de plus par image.
+   */
+  function avancerEnLigne(dt) {
+    const L = ligne, S = L.S, T = PAS_PAR_TOUR * PAS;
+    L.acc += Math.min(0.25, dt);
+    if (S.avance() > S.retard + 3) L.acc += T;
+    let n = 0;
+    while (L.acc >= T && n < 8) {
+      if (!S.pret()) { L.attente += 1; L.acc = Math.min(L.acc, 2 * T); break; }
+      S.annoncer(lireMienne(), m());
+      const [a, b] = S.intentions(m());
+      avancerPas(boucleSim, 1, [a, b]);
+      for (let k = 1; k < PAS_PAR_TOUR; k++) pasSuivant(boucleSim, [sansAction(a), sansAction(b)]);
+      S.fini(() => empreinte(m()));
+      L.acc -= T; n++;
+    }
+    S.vider();
+    boucleSim.alpha = clamp(L.acc / T, 0, 1);
   }
   function rendre(dtJeu) {
     poserTout(dtJeu);
@@ -1085,6 +1139,7 @@ export async function creerMatch(conteneur, { apparences = null, photo = null, s
 
   /** (lot B) « IA contre IA » depuis l'écran d'attente ou la fin : un nouveau match où l'IA joue les deux équipes. */
   function lancerDemo() {
+    sortirLigne();
     nouveauMonde(graine + 1, { auto: true });
     manettes.mode('match');
     avecManettes = !!(manettes.equipes()[0] || manettes.equipes()[1]);
@@ -1098,7 +1153,50 @@ export async function creerMatch(conteneur, { apparences = null, photo = null, s
     majEtat(); signaler();
   }
 
+  // ── (15/12) à deux en ligne ──
+  /** Quitte le mode en ligne : cet appareil rejoue les Noirs, sans miroir. */
+  function sortirLigne() {
+    if (!ligne && moi === 0 && !miroir) return;
+    ligne = null; moi = 0; MOI = 4; poserMiroir(false); etat.enLigne = null;
+  }
+  /**
+   * Lance un match en ligne : la même graine et le même terrain des deux côtés ; equipe 0 (l'hôte, les Noirs) ou 1
+   * (l'invité, les Blancs) ; retard en tours de 1/60 s ; envoyer(o) vers l'autre appareil.
+   */
+  function lancerEnLigne({ graine: g, equipe, retard, envoyer }) {
+    sortirLigne();
+    moi = equipe === 1 ? 1 : 0; MOI = moi === 0 ? 4 : 9; poserMiroir(moi === 1);
+    demo = false; etat.demo = false; demoFin = 0;
+    nouveauMonde(g);
+    changerHumains(m(), [true, true], [1, 1]);
+    ligne = { S: creerSynchro({ moi, retard, envoyer: (o) => envoyer(o) }), acc: 0, attente: 0, envoyer };
+    manettes.mode('match');
+    avecManettes = !!manettes.equipes()[moi];
+    etat.manettes = avecManettes;
+    pouce.utilise = false; pause = false; etat.pause = false;
+    clavier.utilise = false; oublier(cmdClavier); oublier(cmdTactile); oublierLecteur(lecteurPouce);
+    // (la durée de l'intro est la même des deux côtés : « Réduire les animations » ne l'abrège pas en ligne)
+    demarrerMonde(m(), { intro: true, reduit: false, dureeIntro: hippodrome ? DUREE_ARRIVEE : undefined });
+    etat.message = null; etat.buteur = null; derniereSeconde = -1; etat.tactique = null;
+    etat.enLigne = { equipe: moi };
+    // la caméra se pose tout de suite de ce côté du terrain
+    poserFoyer(tele, 0, 0);
+    majEtat(); signaler();
+  }
+
   return {
+    /** (15/12) à deux en ligne : lancer, recevoir ce que l'autre appareil envoie, quitter, l'état de la synchro */
+    enLigne: {
+      lancer: (o) => lancerEnLigne(o),
+      recevoir(o) {
+        if (!o) return;
+        if (o.t === 'pause') poserPause(!!o.v, false, true);
+        else if (o.t === 'passer') passer(true);
+        else ligne?.S.recevoir(o);
+      },
+      quitter() { const avait = !!ligne; sortirLigne(); if (avait) { nouveauMonde(graine + 1); pause = false; etat.pause = false; ralenti = 1; majEtat(); signaler(); } },
+      get etat() { return ligne ? { tour: ligne.S.tour, retard: ligne.S.retard, attente: ligne.attente, desaccords: ligne.S.desaccords } : null; },
+    },
     /** (bola-app#32, lot B) « IA contre IA » : depuis l'attente ou la fin, un nouveau match ; en pause, l'IA prend les deux
      *  équipes du match en cours (et la pause se lève). Une manette, une touche ou un toucher reprend la main. */
     demo() {
@@ -1112,6 +1210,7 @@ export async function creerMatch(conteneur, { apparences = null, photo = null, s
     qualite(v) { poserMode(v); },
     /** Le match : avec les manettes rangées dans l'écran Manettes (s'il y en a), sinon au pouce. */
     demarrer() {
+      sortirLigne();
       if (m().phase !== 'attente') nouveauMonde(graine + 1);
       demo = false; etat.demo = false; demoFin = 0;
       manettes.mode('match');
@@ -1134,7 +1233,7 @@ export async function creerMatch(conteneur, { apparences = null, photo = null, s
     /** (14/12) Mettre en pause (le bouton des commandes tactiles) */
     pause() { poserPause(true); },
     /** Passer le ralenti du but (un toucher sur l'écran pendant le ralenti) */
-    passer() { passerRalenti(RL); },
+    passer() { passer(); },
     manettes: { abonner: manettes.abonner, instantane: manettes.instantane, reconnues: manettes.reconnues },
     /** (14/12) les commandes tactiles : l'état qu'écrit la page (entrees/tactile.js) */
     tactile,
@@ -1145,6 +1244,8 @@ export async function creerMatch(conteneur, { apparences = null, photo = null, s
       const M = m(); o.n = 0;
       for (const j of M.joueurs) { if (j.absent) continue; const k = o.n++; o.x[k] = j.p.x; o.z[k] = j.p.z; o.e[k] = j.e; o.g[k] = j.gardien ? 1 : 0; o.moi[k] = M.humains[j.e] && M.controle[j.e] === j.i ? 1 : 0; }
       o.bx = M.balle.p.x; o.bz = M.balle.p.z;
+      // (15/12, en ligne) l'invité voit le terrain retourné : la mini-carte aussi
+      if (miroir) { for (let k = 0; k < o.n; k++) { o.x[k] = -o.x[k]; o.z[k] = -o.z[k]; } o.bx = -o.bx; o.bz = -o.bz; }
       return o;
     },
     /** (14/12) la jauge de la touche chargée au tactile, de 0 à 1 */
@@ -1192,7 +1293,7 @@ export async function creerMatch(conteneur, { apparences = null, photo = null, s
       /** un plan fixe (repère du jeu) pour les captures ; camera(null) rend la caméra de la télé */
       camera: (pos, regard) => { cam.fixe = pos ? { pos, regard } : null; },
       /** (bola-app#32, lot B) un point du jeu (x, y, z) à l'écran (px CSS du conteneur), pour annoter les captures */
-      projeter: (x, y, z) => { const v = versMonde({ x, y, z }, new THREE.Vector3()).project(camera); return { x: ((v.x + 1) / 2) * cw, y: ((1 - v.y) / 2) * ch, devant: v.z < 1 }; },
+      projeter: (x, y, z) => { const v = versMondeJeu({ x, y, z }, new THREE.Vector3()).project(camera); return { x: ((v.x + 1) / 2) * cw, y: ((1 - v.y) / 2) * ch, devant: v.z < 1 }; },
     },
     detruire() {
       detruit = true;

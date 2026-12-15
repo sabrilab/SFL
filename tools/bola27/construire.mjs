@@ -246,6 +246,7 @@ function parcourir(dossier, liste = []) {
 }
 
 // --- 6. les contrôles de sortie
+const RELAIS_PERMIS = "wss://tpfusliksgxcvfrodchk.supabase.co/realtime/v1/websocket";
 function controler() {
   const textes = parcourir(SORTIE).filter((f) => /\.(js|css|html|json)$/.test(f) && !f.includes(`${sep}jeu${sep}`));
   const motifs = [
@@ -256,7 +257,9 @@ function controler() {
   ];
   const fautes = [];
   for (const f of textes) {
-    const t = readFileSync(f, "utf8");
+    // (15/12, jouer à deux en ligne) la seule adresse de Supabase permise : le relais de src/lib/jeu/reseau/relais.js
+    // (un canal Realtime de messages éphémères, sans table ni compte) ; toute autre trace reste refusée
+    const t = readFileSync(f, "utf8").split(RELAIS_PERMIS).join("");
     for (const [m, quoi] of motifs) if (m.test(t)) fautes.push(`${rel(f)} : ${quoi}`);
   }
   if (fautes.length) echouer(`Le site produit contient :\n  ${fautes.join("\n  ")}\nLe dossier de sortie a été effacé.`);

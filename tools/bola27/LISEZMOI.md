@@ -243,3 +243,36 @@ Mesure sur 8 matchs IA (`/tmp/outils/hors.ts`, non versionné) : 8,1 sorties par
 
 - Têtes : kit « Universal Base Characters » de Quaternius (CC0, version Standard gratuite), pour la tête seulement. `tools/bola27/tetes-kit.py` extrait du kit décompressé la tête, les yeux, les sourcils, les coupes et la barbe vers `public/jeu/tetes/` (0,5 Mo) ; `src/lib/jeu/tete-kit.js` les charge et les règle par la même apparence (`SCHEMA_APPARENCE`). Sans ces fichiers, le jeu garde les têtes « pâte à modeler ». La version gratuite n'a que quatre coupes utilisables (rasé, très court, mèche, long) ; les vingt coupes sont dans la version Source payante.
 - Commandes tactiles (`src/app/jouer/tactile.tsx`) : petit bouton 10,5 vh, anneaux fins au repos, remplis de leur couleur sous le doigt ; croix = passe, triangle = profondeur, rond = tir, carré = glisser. Formes et couleurs dessinées ici.
+
+### 15/12 nuit : jouer à deux en ligne (« À deux »)
+
+Demande de Sabri (vocal) : jouer contre son pote, lui sur l'iPhone, son pote sur l'iPad. « À deux » sur l'écran d'avant-match :
+l'un crée le match (un code de quatre caractères et un lien `?salon=CODE`), l'autre ouvre le lien ou tape le code.
+L'hôte joue les Noirs, l'invité les Blancs ; chacun voit son équipe attaquer vers la droite (le match est retourné
+d'un demi-tour chez l'invité : `poserMiroir`, `versMondeJeu`, `match.js`).
+
+- Le réseau (`src/lib/jeu/reseau/`) : `relais.js` (un canal broadcast de Supabase Realtime, WebSocket nu, aucune table,
+  aucun compte : la seule trace de Supabase permise dans le site seul, `RELAIS_PERMIS` dans `construire.mjs`), `salon.js`
+  (le code, la poignée de main, puis une liaison directe WebRTC quand elle passe ; sinon tout reste sur le relais),
+  `synchro.js` (lockstep : les deux appareils jouent la même simulation, seules les intentions voyagent, par tours de
+  2 pas, annoncées `retard` tours à l'avance ; une empreinte du monde est comparée tous les 120 tours).
+- Les relais publics essayés d'abord (serveur PeerJS public, courtiers MQTT) ne passaient pas à l'essai du 15/12.
+- Essai sans navigateur : `npx tsx tools/bola27/essais/en-ligne.ts 7,11` (deux mondes reliés par un faux réseau :
+  mêmes empreintes, 0 désaccord). Essai à deux navigateurs (iPhone 14 et iPad Mini émulés) : connectés, même match.
+- Pas encore essayé sur deux vrais appareils. « Réduire les animations » n'abrège pas l'intro en ligne (le monde doit
+  être le même des deux côtés). Les manettes marchent si elles sont rangées dans l'équipe de l'appareil.
+
+## La visée du tir au doigt (15/12)
+
+Sabri : « quand on clique sur le tir, on peut choisir, au niveau du bouton, les directions » ; « selon l'angle […] il faut
+que le jeu comprenne qu'on a envie de faire une enroulée ».
+
+- `tactile.tsx` : le bouton Tir tenu, le doigt glissé vise (`onVise` → `viserTir`, `entrees/tactile.js` `T.vise`) ; une
+  flèche blanche tourne autour du bouton, la forme suit le doigt. Un appui sans glisser frappe comme avant. Les anciens
+  glissés du bouton Tir (haut : piqué, côté : finesse) n'existent plus au doigt ; les combinaisons de la manette restent.
+- `entrees/commande.js` : la direction du doigt (repère du jeu) donne le côté du but, sa course l'écart au centre
+  (`it.viseX`, `it.viseAuto`).
+- `sim/gestes.js` `frappeAuto` (réglages `JEU.viseeTir`) : de biais vers le poteau opposé, de 4,5 à 14 m : l'enroulée,
+  avec plus d'effet et de portance (`b.cl`, `sim/ballon.js`) pour que la courbe se voie (45 cm de flèche sur 10 m) ; de
+  près : forte à ras de terre ; sinon la frappe en force. L'IA et la manette ne passent pas par là (empreinte inchangée).
+- Essai : la scène se rejoue en posant le joueur de biais, le bouton Tir tenu par CDP et le doigt glissé.

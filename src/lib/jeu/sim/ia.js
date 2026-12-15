@@ -50,7 +50,7 @@ export function intentionVide(it = {}) {
   it.tire = false;
   // (correctifs #32, D6 du contrôle du code) la charge d'un humain : sans cela, un joueur repris par l'IA pendant qu'on
   // chargeait (manette débranchée, « IA contre IA » depuis la pause) gardait la touche « tenue » et l'élan armé 1,25 s
-  it.tenir = false; it.bref = false; it.puissance = null; it.viseX = null; it.stickHumain = 0;
+  it.tenir = false; it.bref = false; it.puissance = null; it.viseX = null; it.viseAuto = false; it.stickHumain = 0;
   return it;
 }
 

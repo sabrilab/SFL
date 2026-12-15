@@ -33,6 +33,7 @@ export function creerTactile() {
     coups: new Float64Array(17),   // l'heure (s) jusqu'à laquelle un bouton est tenu par un coup ; −1 : aucun
     geste: { x: 0, y: 0, fin: -1 },        // un coup sec du stick droit (écran), jusqu'à fin (s)
     roulette: { debut: -1, sens: 1 },      // un demi-cercle du stick droit, commencé à debut (s)
+    vise: { x: 0, y: 0, on: false },       // (15/12) la visée du tir : le doigt glissé depuis le bouton Tir (écran, y vers le bas, de −1 à 1)
     b: new Float64Array(17), ax: new Float64Array(4),
   };
 }
@@ -47,10 +48,12 @@ export function frapperBoutons(T, ks) { for (const k of ks) T.coups[k] = -2; T.u
 export function gesteVers(T, x, y) { const l = Math.hypot(x, y) || 1; T.geste.x = x / l; T.geste.y = y / l; T.geste.fin = -2; T.utilise = true; T.vu = maintenant(); }
 /** La page : la roulette (un demi-cercle du stick droit). */
 export function roulette(T) { T.roulette.debut = -2; T.roulette.sens = -T.roulette.sens; T.utilise = true; T.vu = maintenant(); }
+/** (15/12) La page : le doigt glissé depuis le bouton Tir tenu (écran : x vers la droite, y vers le bas, de −1 à 1) ; on = false : plus de visée. */
+export function viserTir(T, x, y, on) { T.vise.x = on ? x : 0; T.vise.y = on ? y : 0; T.vise.on = !!on; }
 /** La page : le stick gauche. */
 export function pousser(T, x, y) { T.stick.x = x; T.stick.y = y; if (Math.hypot(x, y) > 0.3) { T.utilise = true; T.vu = maintenant(); } }
 /** Tout lâcher (la pause, la fin, l'écran qui tourne). */
-export function relacher(T) { T.tenus.fill(0); T.coups.fill(-1); T.stick.x = 0; T.stick.y = 0; T.geste.fin = -1; T.roulette.debut = -1; }
+export function relacher(T) { T.tenus.fill(0); T.coups.fill(-1); T.stick.x = 0; T.stick.y = 0; T.geste.fin = -1; T.roulette.debut = -1; T.vise.on = false; T.vise.x = 0; T.vise.y = 0; }
 
 /**
  * L'état de manette à l'heure t (s) : b et ax, lus par lireManette. cap : celui du joueur tenu, versEcran(gx, gz) : le

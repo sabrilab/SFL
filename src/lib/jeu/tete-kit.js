@@ -46,7 +46,7 @@ export const kitPret = () => !!KIT;
 
 // les repères du visage, en mètres depuis l'os de la tête (mesurés sur le modèle du kit)
 const Y_YEUX = 0.098, Y_MENTON = -0.028, Y_HAUT = 0.212;
-const LEVER = 0.02;
+const LEVER = 0.024;
 const UNITE = 2 / (Y_HAUT - Y_MENTON); // → hauteur 2 du menton au sommet
 const TYPES = {
   ovale: { L: 1.0, mach: 1.0, menton: 1.0, joues: 0 }, rond: { L: 0.94, mach: 1.07, menton: 1.08, joues: 0.5 }, carre: { L: 0.97, mach: 1.1, menton: 1.12, joues: 0.1 },
@@ -74,8 +74,13 @@ function deformer(A) {
     // le bout de cou du kit est plus large que le cou de nos corps : il s'affine vers le bas, surtout derrière, pour
     // rentrer dans le col au lieu de dépasser sur la nuque
     if (y < 0.01) {
-      const f = 1 - 0.34 * lisse(0.01 - y, 0, 0.07) * (1 - 0.6 * lisse(z, -0.02, 0.05));
-      x *= f; z = -0.012 + (z + 0.012) * f;
+      // (15/12, Sabri : « le cou est trop gros par rapport au corps ») le cou d'un sportif mince : il s'affine dès la
+      // mâchoire, de tous les côtés (un peu moins devant, la gorge), jusqu'à la largeur du cou de nos corps
+      const f = 1 - 0.46 * lisse(0.01 - y, 0, 0.06) * (1 - 0.3 * lisse(z, -0.02, 0.05));
+      x *= f; z = -0.004 + (z + 0.004) * f;
+      // … et il est court : sous la mâchoire, il ne descend que de 5 cm (le col et le cou du corps prennent la suite),
+      // sinon la nuque ressort du col dès que la tête se penche
+      if (y < -0.03) y = -0.03 - 0.05 * (1 - Math.exp(-(-0.03 - y) / 0.05));
     }
     p[o] = x; p[o + 1] = y; p[o + 2] = z;
   };

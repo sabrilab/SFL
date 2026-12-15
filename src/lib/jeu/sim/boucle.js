@@ -78,3 +78,7 @@ export function balleInterpolee(b, out) {
   if (hypot(q.x - P[k], q.z - P[k + 2]) > 1) { out.x = q.x; out.y = q.y; out.z = q.z; }
   return out;
 }
+
+/** (15/12, en ligne) Un pas de plus sans toucher à l'état précédent : le second pas d'un tour (reseau/synchro.js), pour
+ *  que l'affichage interpole sur le tour entier. */
+export function pasSuivant(b, entrees = null) { pas(b.m, entrees); }
