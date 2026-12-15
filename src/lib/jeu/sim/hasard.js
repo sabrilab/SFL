@@ -63,5 +63,7 @@ export function creerHasard(graine) {
     collectif: creerFlux(graine, 'collectif'),
     // l'élan (percées de l'IA) : un flux à part
     elan: creerFlux(graine, 'elan'),
+    // (15/12) les combinaisons (sim/phases.js) : un flux à part
+    phases: creerFlux(graine, 'phases'),
   };
 }

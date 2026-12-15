@@ -440,7 +440,7 @@ export async function creerMatch(conteneur, { apparences = null, photo = null, s
   // (lot C) panneau : ce que montre le panneau des touches, une entrée par équipe humaine : { e, appareil ('xbox' |
   // 'playstation' | 'clavier' | 'pouce'), phase ('attaque' | 'libre' | 'defense'), mod ('L1' | 'R1' | 'R2' | 'L2' | null),
   // numero (la manette, quand deux humains jouent) }
-  const etat = { terrain: hippodrome ? 'hippodrome' : 'salle', phase: 'attente', noirs: 0, blancs: 0, reste: duree, message: null, buteur: null, pause: false, manettes: false, ralenti: false, demo: false, qualite: mode, tactique: null, panneau: [], elan: [0, 0], fiche: null, enLigne: null };
+  const etat = { terrain: hippodrome ? 'hippodrome' : 'salle', phase: 'attente', noirs: 0, blancs: 0, reste: duree, message: null, buteur: null, pause: false, manettes: false, ralenti: false, demo: false, qualite: mode, tactique: null, panneau: [], elan: [0, 0], fiche: null, enLigne: null, plus: null };
   let demo = false, demoDepuis = 0, demoDepuisS = null, demoClavier = 0, demoFin = 0, numTactique = 0, tBoucle = 0;
   // la fiche de fin : ce que chaque équipe a fait, compté par la vue sur les événements (la simulation n'en sait rien)
   const fait = { balle: [0, 0], frappes: [0, 0], reprises: [0, 0], arrets: [0, 0] };
@@ -773,6 +773,8 @@ export async function creerMatch(conteneur, { apparences = null, photo = null, s
     const wv = M.balle.w, wn = Math.hypot(wv.x, wv.y, wv.z);
     if (wn > 1e-4 && dt > 0) { axeB.set(wv.x / wn, wv.y / wn, wv.z / wn); qBalle.setFromAxisAngle(axeB, wn * dt * ralenti); balle.quaternion.premultiply(qBalle); }
     { const bv = M.balle.v; if (reduit || M.balle.garde != null) etirerBalle(balle, 0, 0, 0); else etirerBalle(balle, bv.x, bv.y, bv.z); }
+    balle.visible = true;
+    if (vitrineActive()) poserVitrine();
     ombres.maj(vus, bInterp);
     // l'herbe qui marque : les corps qui glissent, et les crampons d'un appui fort (un nouvel appui de la sim)
     appuis.length = 0;
@@ -786,6 +788,40 @@ export async function creerMatch(conteneur, { apparences = null, photo = null, s
     impacts.maj(M.t, bInterp);
     if (dt > 0) enregistrerImage(M);
     majReperes(M);
+  }
+
+  // ── (15/12, Sabri : « à l'accueil, il y a le joueur qui est au milieu […] comme sur Fortnite […] ajouter un ami »)
+  // L'accueil en salon : avant le match (et après), ton joueur seul au milieu du terrain, de face, la caméra à hauteur
+  // d'homme ; à sa droite, la place de ton pote (la page y pose le « + ») ; ton pote arrivé, son joueur s'y tient. Les
+  // huit autres et le ballon sont cachés. Rien ne touche la simulation : seul l'affichage est déplacé.
+  let vitrine = null; // { equipe: 0 | 1, pote: boolean }
+  const vitrineActive = () => !!vitrine && (m().phase === 'attente' || m().phase === 'fin') && !demo && !scene && !banc.auto && !simGelee(RL) && !cam.fixe && !renderer.xr.isPresenting && !ar.actif;
+  const ECART_V = 0.62, PLACE_V = 0.95; // l'écart des deux joueurs ; seul, la place du « + » à ta droite
+  function poserVitrine() {
+    const a = vitrine.equipe === 1 ? 9 : 4, b = vitrine.equipe === 1 ? 4 : 9;
+    for (let i = 0; i < vus.length; i++) {
+      const r = vus[i].perso.racine;
+      if (i === a) { r.visible = true; r.position.set(vitrine.pote ? -ECART_V : 0, 0, 0); r.rotation.y = vitrine.pote ? 0.18 : 0; }
+      else if (i === b && vitrine.pote) { r.visible = true; r.position.set(ECART_V, 0, 0); r.rotation.y = -0.18; }
+      else r.visible = false;
+    }
+    balle.visible = false;
+  }
+  /** La caméra du salon (repère du jeu, posée par versMondeJeu) ; la place du « + » à l'écran, pour la page. */
+  function cameraVitrine() {
+    const t = Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2), asp = camera.aspect;
+    // la moitié de ce qu'on veut voir : 1,5 m de large (les deux joueurs, ou toi et la place du « + »), 1,2 m de haut
+    const d = Math.max(1.2 / t, 1.55 / (t * asp)) + 0.2;
+    // en largeur, les joueurs un peu à gauche (les boutons sont à droite) ; en hauteur, la caméra regarde plus bas pour
+    // que les joueurs montent dans l'image (les boutons sont en bas)
+    const ox = asp > 1.3 ? 0.22 * d * t * asp : 0, oy = asp < 0.9 ? -0.55 * d * t : 0;
+    camera.position.copy(versMondeJeu({ x: ox, y: 1.15, z: d }, w));
+    camera.lookAt(versMondeJeu({ x: ox, y: 0.98 + oy, z: 0 }, w));
+    const px = vitrine.pote ? ECART_V : PLACE_V;
+    const v = versMondeJeu({ x: px, y: 0.95, z: 0 }, new THREE.Vector3()).project(camera);
+    const s = versMondeJeu({ x: px, y: 0, z: 0 }, new THREE.Vector3()).project(camera);
+    const x = Math.round(((v.x + 1) / 2) * cw), y = Math.round(((1 - v.y) / 2) * ch), sol = Math.round(((1 - s.y) / 2) * ch);
+    if (!etat.plus || Math.abs(etat.plus.x - x) > 2 || Math.abs(etat.plus.y - y) > 2 || Math.abs(etat.plus.sol - sol) > 2) { etat.plus = { x, y, sol }; signaler(); }
   }
 
   /** (lot C) Les repères : le chevron du joueur tenu de chaque équipe humaine, le receveur d'une passe, la jauge, le
@@ -851,6 +887,7 @@ export async function creerMatch(conteneur, { apparences = null, photo = null, s
 
   function majCamera(dt) {
     const M = m();
+    if (vitrineActive()) { cameraVitrine(); return; }
     // le banc peut poser la caméra (plan serré, immobile pendant la pose : aucun tremblement)
     if (cam.fixe) {
       cam.pos.set(...cam.fixe.pos); cam.regard.set(...cam.fixe.regard);
@@ -1165,7 +1202,9 @@ export async function creerMatch(conteneur, { apparences = null, photo = null, s
    */
   function lancerEnLigne({ graine: g, equipe, retard, envoyer }) {
     sortirLigne();
-    moi = equipe === 1 ? 1 : 0; MOI = moi === 0 ? 4 : 9; poserMiroir(moi === 1);
+    // (15/12, Sabri après l'essai sur iPhone et iPad : « ça inverse les côtés pour les deux joueurs […] faut qu'on ait
+    // limite le même écran ») plus de miroir : les deux appareils voient le même terrain, de la même tribune
+    moi = equipe === 1 ? 1 : 0; MOI = moi === 0 ? 4 : 9; poserMiroir(false);
     demo = false; etat.demo = false; demoFin = 0;
     nouveauMonde(g);
     changerHumains(m(), [true, true], [1, 1]);
@@ -1197,6 +1236,8 @@ export async function creerMatch(conteneur, { apparences = null, photo = null, s
       quitter() { const avait = !!ligne; sortirLigne(); if (avait) { nouveauMonde(graine + 1); pause = false; etat.pause = false; ralenti = 1; majEtat(); signaler(); } },
       get etat() { return ligne ? { tour: ligne.S.tour, retard: ligne.S.retard, attente: ligne.attente, desaccords: ligne.S.desaccords } : null; },
     },
+    /** (15/12) l'accueil en salon : { equipe, pote } (ton camp, ton pote est-il là), ou null pour l'ancien accueil */
+    vitrine(o) { vitrine = o ? { equipe: o.equipe === 1 ? 1 : 0, pote: !!o.pote } : null; if (!vitrine && etat.plus) { etat.plus = null; signaler(); } },
     /** (bola-app#32, lot B) « IA contre IA » : depuis l'attente ou la fin, un nouveau match ; en pause, l'IA prend les deux
      *  équipes du match en cours (et la pause se lève). Une manette, une touche ou un toucher reprend la main. */
     demo() {

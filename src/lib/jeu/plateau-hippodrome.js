@@ -12,7 +12,11 @@
 //     (foot et rugby en herbe, rugby synthétique, leurs mâts d'éclairage et leurs poteaux), le second city au fond,
 //     les allées, le parking, la tribune de l'hippodrome, les maisons de briques de Marcq et les arbres
 //     (hippodrome-donnees.js, tiré d'OpenStreetMap par tools/bola27/hippodrome/donnees.py) ;
-//   - un dimanche de décembre vers 14 h : soleil bas du sud-sud-ouest, derrière la caméra de la télé, ciel pâle.
+//   - un dimanche de décembre vers 14 h : soleil bas du sud-sud-ouest, derrière la caméra de la télé, stratocumulus.
+// Deuxième passe (15/12, Sabri : « améliore drastiquement la map de Marcq ») : sols vivants (plaques sèches de
+// décembre, solVivant), arbres en trois silhouettes (feuillus de fin d'automne, peupliers, conifères) et leurs ombres
+// longues peintes au sol, maisons à deux pans et fenêtres dessinées par le shader, la tribune (gradins, auvent),
+// l'horizon de la métropole (deux bandes peintes), bancs et poubelles derrière la barrière.
 // Le repère est celui du plateau : x le long du terrain (buts à ±15 m), z en travers, la caméra de la télé du côté z < 0
 // (le côté de la piste et du passage, d'où l'on arrive).
 //
@@ -103,6 +107,97 @@ function peindreBache(im, w = 1024, h = 256) {
   return c;
 }
 
+/** Une tache douce (blanc, alpha en cloche) : les ombres portées peintes au sol. */
+function peindreTache() {
+  const n = 64; const [c, g] = toile(n, n); const gr = g.createRadialGradient(n / 2, n / 2, 0, n / 2, n / 2, n / 2);
+  gr.addColorStop(0, "rgba(255,255,255,1)"); gr.addColorStop(0.55, "rgba(255,255,255,0.75)"); gr.addColorStop(1, "rgba(255,255,255,0)");
+  g.fillStyle = gr; g.fillRect(0, 0, n, n); return c;
+}
+/** Une bande d'horizon (la métropole lilloise derrière les arbres de Marcq) : des houppiers, des toits, quelques
+ *  immeubles, un clocher, un château d'eau ; une silhouette déjà voilée par la distance (ton), lue en alphaTest. */
+function peindreHorizon(graine, ton, w = 2048, h = 256, densite = 1) {
+  const [c, g] = toile(w, h); const r = alea(graine); g.clearRect(0, 0, w, h);
+  const base = h - 2, col = (k) => { const t = new THREE.Color(ton).offsetHSL(0, 0, (k - 0.5) * 0.08); return `#${t.getHexString()}`; };
+  // les bâtiments d'abord (derrière les arbres)
+  for (let x = 0; x < w;) {
+    const bw = 14 + r() * 40, bh = 10 + r() * 26 * densite; g.fillStyle = col(r());
+    if (r() < 0.55) { g.fillRect(x, base - bh, bw, bh); g.beginPath(); g.moveTo(x - 2, base - bh); g.lineTo(x + bw / 2, base - bh - bw * 0.35); g.lineTo(x + bw + 2, base - bh); g.fill(); }
+    if (r() < 0.06 * densite) { const tw = 18 + r() * 26, th = 50 + r() * 70; g.fillRect(x, base - th, tw, th); }
+    if (r() < 0.012) { g.fillRect(x + 4, base - 120, 8, 120); g.beginPath(); g.moveTo(x + 2, base - 118); g.lineTo(x + 8, base - 160); g.lineTo(x + 14, base - 118); g.fill(); }
+    if (r() < 0.01) { g.fillRect(x + 6, base - 80, 5, 80); g.beginPath(); g.ellipse(x + 8, base - 88, 16, 12, 0, 0, Math.PI * 2); g.fill(); }
+    x += bw + r() * 10;
+  }
+  // les houppiers : des grappes de disques, plus hauts par endroits (les parcs)
+  for (let x = -20; x < w + 20; x += 5 + r() * 7) {
+    const parc = 0.5 + 0.5 * Math.sin(x / w * Math.PI * 2 * 5 + graine) * Math.sin(x / w * Math.PI * 2 * 3.3);
+    const hh = (18 + parc * 40 + r() * 16) * densite, rr = 8 + r() * 14;
+    g.fillStyle = col(0.2 + r() * 0.5);
+    for (let k = 0; k < 3; k++) { g.beginPath(); g.arc(x + (r() - 0.5) * rr, base - hh + r() * hh * 0.5, rr * (0.6 + r() * 0.5), 0, Math.PI * 2); g.fill(); }
+    g.fillRect(x - rr, base - hh * 0.6, rr * 2, hh * 0.6 + 2);
+  }
+  return c;
+}
+/** Le sol vivant : sur la toile qui se répète, deux bruits à l'échelle du monde (plaques sèches de décembre, herbe plus
+ *  ou moins dense) ; plus de répétition visible, pas une texture de plus. */
+function solVivant(m, { sec = 0xa89c5e, fort = 0.5, contraste = 0.4, cle = "sol" } = {}) {
+  m.onBeforeCompile = (s) => {
+    s.uniforms.uSec = { value: new THREE.Color(sec) }; s.uniforms.uFort = { value: fort }; s.uniforms.uContraste = { value: contraste };
+    s.vertexShader = s.vertexShader.replace("#include <common>", "#include <common>\nvarying vec3 vSolM;")
+      .replace("#include <project_vertex>", "#include <project_vertex>\nvSolM = (modelMatrix * vec4(transformed, 1.0)).xyz;");
+    s.fragmentShader = s.fragmentShader.replace("#include <common>", `#include <common>
+      varying vec3 vSolM; uniform vec3 uSec; uniform float uFort; uniform float uContraste;
+      float hS(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+      float nS(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(hS(i), hS(i + vec2(1, 0)), f.x), mix(hS(i + vec2(0, 1)), hS(i + vec2(1, 1)), f.x), f.y); }
+      float fS(vec2 p) { return nS(p) * 0.5 + nS(p * 2.03 + 7.1) * 0.3 + nS(p * 4.1 + 3.3) * 0.2; }`)
+      .replace("#include <map_fragment>", `#include <map_fragment>
+      { vec2 p = vSolM.xz; float a = fS(p / 46.0), b = fS(p / 8.0 + 17.0), c = nS(p / 1.4);
+        float sec = smoothstep(0.46, 0.7, a * 0.65 + b * 0.35) * uFort;
+        vec3 col = diffuseColor.rgb * (1.0 - uContraste * 0.5 + uContraste * b) * (0.95 + 0.1 * c);
+        diffuseColor.rgb = mix(col, uSec * (0.82 + 0.3 * c), sec); }`);
+  };
+  m.customProgramCacheKey = () => `bola-hippodrome-${cle}-v1`;
+  return m;
+}
+/** Un houppier : des lobes (icosaèdres bosselés) fusionnés, assombris vers le bas et au cœur (l'occlusion, peinte). */
+function houppier(lobes, graine) {
+  const r = alea(graine); const geos = [];
+  for (const [x, y, z, s] of lobes) {
+    const g = new THREE.IcosahedronGeometry(1, 1); const p = g.attributes.position;
+    for (let i = 0; i < p.count; i++) { const k = 1 + (Math.sin(p.getX(i) * 4.1 + graine) * Math.sin(p.getZ(i) * 3.7 + p.getY(i) * 2.9)) * 0.13 + (r() - 0.5) * 0.06; p.setXYZ(i, p.getX(i) * k, p.getY(i) * k, p.getZ(i) * k); }
+    g.scale(s, s, s); g.translate(x, y, z); g.deleteAttribute("uv"); geos.push(g.toNonIndexed());
+  }
+  const g = mergeGeometries(geos); g.computeVertexNormals();
+  g.computeBoundingBox(); const b = g.boundingBox, p = g.attributes.position, n = g.attributes.normal, col = new Float32Array(p.count * 3);
+  for (let i = 0; i < p.count; i++) {
+    const v = (p.getY(i) - b.min.y) / (b.max.y - b.min.y), cote = Math.max(0, n.getY(i)) * 0.15;
+    const k = 0.5 + 0.5 * Math.pow(v, 0.8) + cote + (r() - 0.5) * 0.08; col[3 * i] = col[3 * i + 1] = col[3 * i + 2] = Math.min(1.15, k);
+  }
+  g.setAttribute("color", new THREE.BufferAttribute(col, 3)); return g;
+}
+/** Un toit à deux pans sur un rectangle R (repère de rectangle()), à la hauteur y, faîtage le long du grand côté. */
+function toitDeuxPans(R, y, hf, debord = 0.35) {
+  const L = R.L / 2 + debord, l = R.l / 2 + debord; const P = (s, t, h) => { const q = auPoint(R, s, t); return [q[0], h, q[1]]; };
+  const a = P(-L, -l, y), b = P(L, -l, y), c = P(L, l, y), d = P(-L, l, y), e = P(-L, 0, y + hf), f = P(L, 0, y + hf);
+  const tri = [a, b, f, a, f, e, c, d, e, c, e, f, a, e, d, b, c, f];
+  const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(tri.flat(), 3)); g.computeVertexNormals();
+  // (les faces doivent regarder dehors : on retourne celles qui regardent vers le faîtage)
+  const p = g.attributes.position, n = g.attributes.normal, cx = (a[0] + c[0]) / 2, cz = (a[2] + c[2]) / 2;
+  for (let i = 0; i < p.count; i += 3) {
+    const mx = (p.getX(i) + p.getX(i + 1) + p.getX(i + 2)) / 3 - cx, mz = (p.getZ(i) + p.getZ(i + 1) + p.getZ(i + 2)) / 3 - cz, my = (p.getY(i) + p.getY(i + 1) + p.getY(i + 2)) / 3 - y;
+    if (n.getX(i) * mx + n.getY(i) * my * 0.2 + n.getZ(i) * mz < 0) { const t = [p.getX(i + 1), p.getY(i + 1), p.getZ(i + 1)]; p.setXYZ(i + 1, p.getX(i + 2), p.getY(i + 2), p.getZ(i + 2)); p.setXYZ(i + 2, ...t); }
+  }
+  g.computeVertexNormals(); return g;
+}
+/** La boîte orientée d'un polygone (x, z) : le repère de rectangle(), le long de son plus long côté. */
+function boiteOrientee(pts) {
+  let best = 0, u = [1, 0];
+  for (let i = 0; i < pts.length; i++) { const a = pts[i], b = pts[(i + 1) % pts.length], l = Math.hypot(b[0] - a[0], b[1] - a[1]); if (l > best) { best = l; u = [(b[0] - a[0]) / l, (b[1] - a[1]) / l]; } }
+  const v = [-u[1], u[0]]; let s0 = Infinity, s1 = -Infinity, t0 = Infinity, t1 = -Infinity;
+  for (const [x, z] of pts) { const s = x * u[0] + z * u[1], t = x * v[0] + z * v[1]; s0 = Math.min(s0, s); s1 = Math.max(s1, s); t0 = Math.min(t0, t); t1 = Math.max(t1, t); }
+  const sc = (s0 + s1) / 2, tc = (t0 + t1) / 2; return { c: [u[0] * sc + v[0] * tc, u[1] * sc + v[1] * tc], u, v, L: s1 - s0, l: t1 - t0 };
+}
+const aireDe = (pts) => { let a = 0; for (let i = 0; i < pts.length; i++) { const [x0, z0] = pts[i], [x1, z1] = pts[(i + 1) % pts.length]; a += x0 * z1 - x1 * z0; } return Math.abs(a) / 2; };
+
 // ---------------------------------------------------------------- des géométries simples
 const v2 = (x, z) => new THREE.Vector2(x, -z); // une forme dessinée en (x, -z), couchée par rotateX(-π/2)
 /** Un polygone (x, z) couché à la hauteur y. */
@@ -163,7 +258,7 @@ export async function creerHippodrome(renderer, options = {}) {
   const r = alea(2026);
   const scene = new THREE.Scene();
   const HORIZON = new THREE.Color(0xd3dbe2);
-  scene.background = HORIZON.clone(); scene.fog = new THREE.Fog(HORIZON, 160, 820);
+  scene.background = HORIZON.clone(); scene.fog = new THREE.Fog(HORIZON, 170, 1100);
   renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.0; renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.shadowMap.enabled = !!Q.ombres; renderer.shadowMap.type = THREE.PCFSoftShadowMap; renderer.shadowMap.autoUpdate = false;
   const temps = { value: 0 };
@@ -179,8 +274,8 @@ export async function creerHippodrome(renderer, options = {}) {
 
   // ---- la lumière : un dimanche de décembre vers 14 h (soleil à 15° du sud-sud-ouest, derrière la caméra de la télé)
   const soleilDir = new THREE.Vector3(-0.52, 0.29, -0.8).normalize();
-  scene.add(new THREE.HemisphereLight(0xd6e2f0, 0x4a5236, 1.35));
-  const soleil = new THREE.DirectionalLight(0xffe6c8, 2.6); soleil.position.copy(soleilDir).multiplyScalar(60); soleil.target.position.set(0, 0, 0);
+  scene.add(new THREE.HemisphereLight(0xcfdcec, 0x434a2e, 1.15));
+  const soleil = new THREE.DirectionalLight(0xffe4c4, 3.0); soleil.position.copy(soleilDir).multiplyScalar(60); soleil.target.position.set(0, 0, 0);
   scene.add(soleil, soleil.target);
   if (Q.ombres) {
     soleil.castShadow = true; soleil.shadow.mapSize.set(Q.tailleOmbre, Q.tailleOmbre); const sc = soleil.shadow.camera;
@@ -199,32 +294,49 @@ export async function creerHippodrome(renderer, options = {}) {
         void main() { vec3 d = normalize(vDir); float y = max(d.y, 0.0);
           vec3 c = mix(uHorizon, uZenith, pow(y, 0.55));
           float s = max(dot(d, uSoleil), 0.0); c += vec3(1.0, 0.86, 0.66) * (pow(s, 8.0) * 0.35 + pow(s, 600.0) * 3.0);
-          vec2 q = d.xz / (d.y + 0.12) * 1.6 + vec2(uTemps * 0.004, 0.0); float nu = n(q) * 0.6 + n(q * 2.3) * 0.3 + n(q * 5.1) * 0.1;
-          c = mix(c, vec3(0.93, 0.94, 0.95), smoothstep(0.5, 0.85, nu) * 0.55 * smoothstep(0.02, 0.25, y));
+          // des nuages de décembre : une couche de stratocumulus, bord éclairé côté soleil, ventre gris bleuté
+          vec2 q = d.xz / (d.y + 0.1) * 1.3 + vec2(uTemps * 0.003, 0.0);
+          float nu = n(q) * 0.5 + n(q * 2.1 + 3.0) * 0.27 + n(q * 4.7 + 9.0) * 0.15 + n(q * 11.0) * 0.08;
+          float nu2 = n(q + vec2(0.06, 0.04)) * 0.5 + n(q * 2.1 + 3.06) * 0.27 + n(q * 4.7 + 9.1) * 0.15;
+          float couv = smoothstep(0.44, 0.72, nu) * smoothstep(0.015, 0.2, y);
+          vec3 ventre = vec3(0.64, 0.68, 0.74), bord = vec3(1.0, 0.95, 0.88);
+          vec3 nc = mix(ventre, bord, clamp(0.35 + (nu - nu2) * 6.0 + s * 0.5, 0.0, 1.0));
+          c = mix(c, nc, couv * 0.85);
           c = mix(c, uHorizon, 1.0 - smoothstep(0.0, 0.06, y));
           gl_FragColor = vec4(c, 1.0); }` });
     const ciel = new THREE.Mesh(g, m); ciel.name = "ciel"; ciel.frustumCulled = false; ciel.renderOrder = -10; dehors.add(ciel);
   }
 
+  // ---- l'horizon : deux bandes peintes (la métropole derrière les arbres), voilées comme le serait la brume à cette
+  // distance ; elles ferment le décor sans un sommet de plus que deux cylindres
+  for (const [rayon, ton, graine, haut, dens] of [[1000, 0xb7c1c7, 3, 80, 0.8], [620, 0x8b978c, 8, 62, 1]]) {
+    const t = texDe(peindreHorizon(graine, ton, 2048, 256, dens)); t.wrapT = THREE.ClampToEdgeWrapping; t.repeat.set(rayon > 800 ? 4 : 3, 1); t.anisotropy = 4;
+    const g = new THREE.CylinderGeometry(rayon, rayon, haut, 96, 1, true); g.translate(0, haut / 2 - 5, 0);
+    const o = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ map: t, alphaTest: 0.5, side: THREE.BackSide, fog: false }));
+    o.name = "horizon"; o.renderOrder = -5; o.frustumCulled = false; dehors.add(o);
+  }
+  await pause();
+
   // ---- les sols : l'herbe partout, puis les aplats (piste, terrains, allées, parking), chacun un peu au-dessus
-  const herbeTex = texDe(peindreSol("#58743a", 34, 11, 60), 1); herbeTex.repeat.set(260, 260);
-  const matHerbe = new THREE.MeshLambertMaterial({ map: herbeTex });
+  const herbeTex = texDe(peindreSol("#5a6f38", 34, 11, 60), 1); herbeTex.repeat.set(260, 260);
+  const matHerbe = solVivant(new THREE.MeshLambertMaterial({ map: herbeTex }), { cle: "herbe" });
   { const g = new THREE.CircleGeometry(1300, 48); g.rotateX(-Math.PI / 2); const sol = new THREE.Mesh(g, matHerbe); sol.receiveShadow = !!Q.ombres; sol.name = "herbe"; dehors.add(sol); }
   const decal = (m, k) => { m.polygonOffset = true; m.polygonOffsetFactor = -k; m.polygonOffsetUnits = -k * 2; return m; };
   const posee = (g, mat, nom, parent = dehors, recoit = true) => { if (!g) return null; const o = new THREE.Mesh(g, mat); o.name = nom; o.receiveShadow = recoit && !!Q.ombres; o.matrixAutoUpdate = false; o.updateMatrix(); parent.add(o); return o; };
+  const ombres = []; // [x, z, hauteur du houppier (0 : un mât), rayon] : les ombres portées, peintes plus bas
   const anneau = (sol, role) => paires(PISTES.find((p) => p.sol === sol && p.role === role)?.p || []);
   // la piste : le sable fibré (sombre), puis l'anneau en herbe, tondu en bandes
   const sableExt = anneau("sand", "outer"), sableInt = anneau("sand", "inner"), herbeInt = anneau("grass", "inner");
-  const texSable = texDe(peindreSol("#4a4442", 30, 5, 30)); texSable.repeat.set(1, 1);
+  const texSable = texDe(peindreSol("#57494d", 30, 5, 30)); texSable.repeat.set(1, 1);
   const uvMonde = (g, k) => { const p = g.attributes.position, uv = new Float32Array(p.count * 2); for (let i = 0; i < p.count; i++) { uv[2 * i] = p.getX(i) / k; uv[2 * i + 1] = p.getZ(i) / k; } g.setAttribute("uv", new THREE.BufferAttribute(uv, 2)); return g; };
-  if (sableExt.length > 2 && sableInt.length > 2) posee(uvMonde(aplat(sableExt, 0.02, [sableInt]), 9), decal(new THREE.MeshLambertMaterial({ map: texSable }), 1), "piste_sable");
+  if (sableExt.length > 2 && sableInt.length > 2) posee(uvMonde(aplat(sableExt, 0.02, [sableInt]), 9), decal(solVivant(new THREE.MeshLambertMaterial({ map: texSable }), { sec: 0x5c5049, fort: 0.35, contraste: 0.2, cle: "sable" }), 1), "piste_sable");
   if (sableInt.length > 2 && herbeInt.length > 2) {
-    const t = texDe(peindreSol("#68863f", 26, 9, 20)); posee(uvMonde(aplat(sableInt, 0.03, [herbeInt]), 7), decal(new THREE.MeshLambertMaterial({ map: t }), 2), "piste_herbe");
+    const t = texDe(peindreSol("#68863f", 26, 9, 20)); posee(uvMonde(aplat(sableInt, 0.03, [herbeInt]), 7), decal(solVivant(new THREE.MeshLambertMaterial({ map: t }), { fort: 0.4, cle: "herbe" }), 2), "piste_herbe");
   }
   await pause();
   // les allées, les rues, le parking (bitume) ; les grandes rues plus sombres
   const texBitume = texDe(peindreSol("#77797b", 20, 3, 40));
-  const matBitume = decal(new THREE.MeshLambertMaterial({ map: texBitume, side: THREE.DoubleSide }), 3);
+  const matBitume = decal(solVivant(new THREE.MeshLambertMaterial({ map: texBitume, side: THREE.DoubleSide }), { sec: 0x6a6a66, fort: 0.3, contraste: 0.18, cle: "bitume" }), 3);
   const matRue = decal(new THREE.MeshLambertMaterial({ map: texBitume, color: 0x8a8d92, side: THREE.DoubleSide }), 3);
   const allees = [], rues = [];
   for (const c of CHEMINS) { const w = c[0], pts = paires(c, 1); if (pts.length < 2) continue; (w >= 6 ? rues : allees).push(ruban(pts, w, w >= 6 ? 0.05 : 0.06)); }
@@ -242,6 +354,7 @@ export async function creerHippodrome(renderer, options = {}) {
   const V = (p, y) => new THREE.Vector3(p[0], y, p[1]);
   const mat = (R, s, t, h, versS = 0, versT = 0) => {
     const p = auPoint(R, s, t); mats.push(poutre(V(p, 0), V(p, h), 0.32));
+    ombres.push([p[0], p[1], h, 0]);
     const d = [R.u[0] * versS + R.v[0] * versT, R.u[1] * versS + R.v[1] * versT]; const n = Math.hypot(...d) || 1;
     for (const k of [-1, 1]) { const q = [p[0] + (-d[1] / n) * k * 0.6, p[1] + (d[0] / n) * k * 0.6]; lampes.push(poutre(V(q, h - 0.2), V([q[0] + d[0] / n * 0.5, q[1] + d[1] / n * 0.5], h - 0.5), 0.9, 0.55)); }
     mats.push(poutre(V(auPoint(R, s - 0.1, t), h - 0.25), V(auPoint(R, s + 0.1, t), h - 0.25), 1.6, 0.12));
@@ -278,8 +391,8 @@ export async function creerHippodrome(renderer, options = {}) {
     // quatre mâts d'éclairage le long des grands côtés
     for (const s of [-0.3, 0.3]) for (const t of [-1, 1]) mat(R, s * R.L, t * (lh + 2.5), 18, 0, -t);
   }
-  posee(fondre(verts.herbe), decal(new THREE.MeshLambertMaterial({ map: texDe(peindreSol("#5f8a3c", 22, 4, 30)) }), 4), "terrains_herbe");
-  posee(fondre(verts.synth), decal(new THREE.MeshLambertMaterial({ map: texDe(peindreSol("#2f5b33", 16, 6, 10)) }), 4), "terrains_synth");
+  posee(fondre(verts.herbe), decal(solVivant(new THREE.MeshLambertMaterial({ map: texDe(peindreSol("#5d7d3a", 22, 4, 30)) }), { fort: 0.6, cle: "herbe" }), 4), "terrains_herbe");
+  posee(fondre(verts.synth), decal(solVivant(new THREE.MeshLambertMaterial({ map: texDe(peindreSol("#2f5b33", 16, 6, 10)) }), { sec: 0x3f5a3a, fort: 0.3, contraste: 0.15, cle: "herbe" }), 4), "terrains_synth");
   await pause();
 
   // ---- les lices de la piste : poteaux blancs tous les 3 m et la lisse, sur les trois bords
@@ -305,28 +418,72 @@ export async function creerHippodrome(renderer, options = {}) {
   posee(fondre(lampes), new THREE.MeshLambertMaterial({ color: 0x3b3e42, emissive: 0x111111 }), "projecteurs", dehors, false);
   await pause();
 
-  // ---- les bâtiments : briques rouges de Marcq (maisons), enduit clair (immeubles), la tribune ; toits sombres
+  // ---- les bâtiments : briques rouges de Marcq (maisons à deux pans), enduit clair (immeubles), la tribune de
+  // l'hippodrome (socle vitré, bloc arrière, gradins, auvent sur poteaux). Les fenêtres sont dessinées par le shader
+  // (aFen), à l'échelle du monde : aucune texture, aucun sommet de plus.
   {
-    const geos = []; const col = new THREE.Color(), toit = new THREE.Color();
-    const BRIQUES = [0x8d4f3a, 0x9a5a40, 0x7e4634, 0xa76a4e, 0x86503f], ENDUITS = [0xd6d0c4, 0xc8c3b8, 0xe0dcd2, 0xbdb7ab];
+    const geos = []; const kMur = new THREE.Color(), kToit = new THREE.Color();
+    const BRIQUES = [0x8d4f3a, 0x9a5a40, 0x7e4634, 0xa76a4e, 0x86503f, 0x93583f], ENDUITS = [0xd6d0c4, 0xc8c3b8, 0xe0dcd2, 0xbdb7ab];
+    const TUILES = [0x3d3a3b, 0x463f3c, 0x5a3a30, 0x6b4234, 0x4f4a48];
+    const peindre = (g, mur, toit, fen) => {
+      const n = g.attributes.normal, c = new Float32Array(n.count * 3), f = new Float32Array(n.count);
+      for (let i = 0; i < n.count; i++) { const haut = n.getY(i) > 0.5, k = haut ? toit : mur; c[3 * i] = k.r; c[3 * i + 1] = k.g; c[3 * i + 2] = k.b; f[i] = haut ? 0 : fen; }
+      g.setAttribute("color", new THREE.BufferAttribute(c, 3)); g.setAttribute("aFen", new THREE.BufferAttribute(f, 1)); if (g.attributes.uv) g.deleteAttribute("uv"); return g;
+    };
+    const extruder = (pts, h, y0, mur, toit, fen) => {
+      let g; try { g = new THREE.ExtrudeGeometry(new THREE.Shape(pts.map(([x, z]) => v2(x, z))), { depth: h, bevelEnabled: false }); } catch { return; }
+      g.rotateX(-Math.PI / 2); g.translate(0, y0, 0); geos.push(peindre(g.toNonIndexed(), mur, toit, fen));
+    };
+    const C = (hex) => new THREE.Color(hex);
+    const bloc = (R, s0, s1, t0, t1, y0, y1, mur, toit = mur, fen = 0) => extruder([auPoint(R, s0, t0), auPoint(R, s1, t0), auPoint(R, s1, t1), auPoint(R, s0, t1)], y1 - y0, y0, C(mur), C(toit), fen);
+    const centrePiste = sableExt.length ? sableExt.reduce((a, q) => [a[0] + q[0] / sableExt.length, a[1] + q[1] / sableExt.length], [0, 0]) : [0, 0];
     for (const b of BATIMENTS) {
       const h = b[0], pts = paires(b, 1); if (pts.length < 3) continue;
-      let g; try { g = new THREE.ExtrudeGeometry(new THREE.Shape(pts.map(([x, z]) => v2(x, z))), { depth: h, bevelEnabled: false }); } catch { continue; }
-      g.rotateX(-Math.PI / 2);
-      const tribune = h >= 16, immeuble = h >= 11 && !tribune;
-      col.setHex(tribune ? 0xe6e6e2 : immeuble ? ENDUITS[Math.floor(r() * ENDUITS.length)] : BRIQUES[Math.floor(r() * BRIQUES.length)]);
-      toit.setHex(tribune ? 0x5d6166 : immeuble ? 0x6f6f6f : r() < 0.7 ? 0x3d3a3b : 0x5a3a30);
-      const n = g.attributes.normal, c = new Float32Array(n.count * 3), p = g.attributes.position;
-      for (let i = 0; i < n.count; i++) {
-        const haut = n.getY(i) > 0.5, k = haut ? toit : col;
-        // les étages : une bande plus sombre tous les 3 m (les fenêtres, de loin)
-        const f = haut ? 1 : 0.86 + 0.14 * (Math.abs(((p.getY(i) % 3) + 3) % 3 - 1.5) / 1.5);
-        c[3 * i] = k.r * f; c[3 * i + 1] = k.g * f; c[3 * i + 2] = k.b * f;
+      if (h >= 16) {
+        // la tribune : les gradins regardent la piste
+        const R = boiteOrientee(pts); if ((centrePiste[0] - R.c[0]) * R.v[0] + (centrePiste[1] - R.c[1]) * R.v[1] < 0) R.v = [-R.v[0], -R.v[1]];
+        const L = R.L / 2, l = R.l / 2, arriere = 9, n = 10;
+        extruder(pts, 3.5, 0, C(0x5b636b), C(0x6c7074), 1);
+        bloc(R, -L, L, -l, -l + arriere, 3.5, h, 0xdedbd2, 0x8a8d90, 1);
+        const d = (R.l - arriere - 1) / n;
+        for (let i = 0; i < n; i++) { const t0 = -l + arriere + i * d; bloc(R, -L + 1, L - 1, t0, t0 + d, 3.5, 13.5 - i * (9.5 / n), i % 2 ? 0x8b9096 : 0xa3a8ad); }
+        bloc(R, -L - 1.5, L + 1.5, -l - 0.5, l + 3.5, h + 2.2, h + 2.8, 0xc9ccd0, 0xb7babd);
+        bloc(R, -L - 1.5, L + 1.5, l + 3.2, l + 3.5, h + 1.2, h + 2.8, 0x1f3a2c);
+        for (let s = -L + 2; s <= L - 2; s += (R.L - 4) / Math.max(1, Math.round((R.L - 4) / 14))) bloc(R, s - 0.2, s + 0.2, l - 0.6, l - 0.2, 3.5, h + 2.2, 0xe8e8e4);
+        bloc(R, -L + 1, L - 1, l - 1, l, 3.5, 4.6, 0xf0f0ec);
+        continue;
       }
-      g.setAttribute("color", new THREE.BufferAttribute(c, 3)); g.deleteAttribute("uv"); geos.push(g);
+      const immeuble = h >= 11;
+      kMur.setHex(immeuble ? ENDUITS[Math.floor(r() * ENDUITS.length)] : BRIQUES[Math.floor(r() * BRIQUES.length)]);
+      kToit.setHex(immeuble ? 0x6f6f6f : TUILES[Math.floor(r() * TUILES.length)]);
+      const R = boiteOrientee(pts);
+      if (!immeuble && pts.length <= 8 && aireDe(pts) > 0.78 * R.L * R.l && R.l > 4) {
+        // une maison : les murs, puis le toit à deux pans (faîtage le long du grand côté)
+        const hf = Math.min(3.4, R.l * 0.42); extruder(pts, h - hf * 0.6, 0, kMur, kToit, 1);
+        const g = toitDeuxPans(R, h - hf * 0.6, hf); geos.push(peindre(g, kToit, kToit, 0));
+      } else extruder(pts, h, 0, kMur, kToit, 1);
     }
-    const o = posee(fondre(geos), new THREE.MeshLambertMaterial({ vertexColors: true }), "batiments", dehors, false);
-    if (o) o.castShadow = false;
+    const matBati = new THREE.MeshLambertMaterial({ vertexColors: true });
+    matBati.onBeforeCompile = (s) => {
+      s.vertexShader = s.vertexShader.replace("#include <common>", "#include <common>\nattribute float aFen; varying float vFen; varying vec3 vBatM; varying vec3 vBatN;")
+        .replace("#include <project_vertex>", "#include <project_vertex>\nvFen = aFen; vBatM = (modelMatrix * vec4(transformed, 1.0)).xyz; vBatN = normalize(mat3(modelMatrix) * objectNormal);");
+      s.fragmentShader = s.fragmentShader.replace("#include <common>", "#include <common>\nvarying float vFen; varying vec3 vBatM; varying vec3 vBatN;")
+        .replace("#include <color_fragment>", `#include <color_fragment>
+        if (vFen > 0.5) {
+          vec3 nn = normalize(vBatN); vec2 tg = normalize(vec2(-nn.z, nn.x) + 1e-5);
+          float hz = dot(vBatM.xz, tg), y = vBatM.y + 0.12;
+          vec2 q = vec2(hz / 3.1, (y - 0.5) / 2.9), e = fract(q), fw = fwidth(q);
+          float flou = smoothstep(0.15, 0.45, max(fw.x, fw.y));
+          float fen = step(0.3, e.x) * step(e.x, 0.7) * step(0.3, e.y) * step(e.y, 0.8) * step(1.0, y);
+          float cadre = step(0.26, e.x) * step(e.x, 0.74) * step(0.26, e.y) * step(e.y, 0.84) * step(1.0, y) - fen;
+          vec3 verre = mix(vec3(0.13, 0.16, 0.2), vec3(0.5, 0.56, 0.64), smoothstep(0.3, 0.8, e.y) * 0.5);
+          vec3 net = mix(mix(diffuseColor.rgb, vec3(0.86, 0.85, 0.82), cadre * 0.75), verre, fen);
+          net *= 1.0 - 0.1 * (1.0 - smoothstep(0.0, 0.05, e.y));
+          diffuseColor.rgb = mix(net, diffuseColor.rgb * 0.8, flou);
+        }`);
+    };
+    matBati.customProgramCacheKey = () => "bola-hippodrome-bati-v1";
+    posee(fondre(geos), matBati, "batiments", dehors, false);
   }
   await pause();
 
@@ -334,7 +491,7 @@ export async function creerHippodrome(renderer, options = {}) {
   {
     const geos = [];
     for (const h of HAIES) { const pts = paires(h); for (let i = 0; i + 1 < pts.length; i++) geos.push(poutre(V(pts[i], 0.8), V(pts[i + 1], 0.8), 1.2, 1.6)); }
-    posee(fondre(geos), new THREE.MeshLambertMaterial({ color: 0x334a26 }), "haies", dehors, false);
+    posee(fondre(geos), new THREE.MeshLambertMaterial({ color: 0x435c2e }), "haies", dehors, false);
     // les voitures : une caisse et un habitacle, posées en rangées dans les parkings
     const voitures = [];
     for (const p of PARKINGS) {
@@ -351,16 +508,18 @@ export async function creerHippodrome(renderer, options = {}) {
     }
   }
 
-  // ---- les arbres : ceux d'OSM, et une ceinture autour de la piste (les jardins de Marcq) ; un tronc et une couronne
+  // ---- les arbres : ceux d'OSM, et deux rangs autour de la piste (les jardins de Marcq). Trois silhouettes : des
+  // feuillus en fin d'automne, des peupliers, des conifères ; leurs ombres, longues (le soleil de décembre est bas).
   {
     const pos = paires(ARBRES).map(([x, z]) => [x, z, 1]);
     if (sableExt.length > 2) {
       const pts = [...sableExt, sableExt[0]]; let cum = 0;
       for (let i = 0; i + 1 < pts.length; i++) {
         const a = pts[i], b = pts[i + 1], l = Math.hypot(b[0] - a[0], b[1] - a[1]); if (l < 0.01) continue; const nx = (b[1] - a[1]) / l, nz = -(b[0] - a[0]) / l;
-        for (let d = (9 - cum % 9) % 9; d < l; d += 9) {
-          const x = a[0] + (b[0] - a[0]) * d / l, z = a[1] + (b[1] - a[1]) * d / l, o = 7 + r() * 16; const s = Math.sign(x * nx + z * nz) || 1;
-          if (r() < 0.8) pos.push([x + nx * s * o, z + nz * s * o, 0.8 + r() * 0.5]);
+        for (let d = (7 - cum % 7) % 7; d < l; d += 7) {
+          const x = a[0] + (b[0] - a[0]) * d / l, z = a[1] + (b[1] - a[1]) * d / l, s = Math.sign(x * nx + z * nz) || 1;
+          const o = 7 + r() * 12; if (r() < 0.85) pos.push([x + nx * s * o, z + nz * s * o, 0.8 + r() * 0.5]);
+          const o2 = o + 8 + r() * 10; if (r() < 0.6) pos.push([x + nx * s * o2 + (r() - 0.5) * 4, z + nz * s * o2 + (r() - 0.5) * 4, 0.9 + r() * 0.5]);
         }
         cum += l;
       }
@@ -369,18 +528,52 @@ export async function creerHippodrome(renderer, options = {}) {
     const prochesArrivee = (x, z) => ARRIVEE.some(([ax, az], i) => { if (i === 0) return false; const [bx, bz] = ARRIVEE[i - 1], dx = ax - bx, dz = az - bz, l2 = dx * dx + dz * dz;
       const t = Math.max(0, Math.min(1, ((x - bx) * dx + (z - bz) * dz) / l2)); return Math.hypot(x - bx - dx * t, z - bz - dz * t) < 9; });
     const garde = pos.filter((p) => !(Math.abs(p[0]) < DIM.TL / 2 + 4 && Math.abs(p[1]) < DIM.Tl / 2 + 4) && !prochesArrivee(p[0], p[1])).filter(() => r() < Q.arbres);
-    const tronc = new THREE.CylinderGeometry(0.16, 0.26, 3.2, 6); tronc.translate(0, 1.6, 0);
-    const couronne = new THREE.IcosahedronGeometry(1, 1); couronne.scale(2.8, 3.2, 2.8); couronne.translate(0, 5.6, 0);
-    { const p = couronne.attributes.position; for (let i = 0; i < p.count; i++) { const k = 1 + (Math.sin(p.getX(i) * 3.1 + p.getZ(i) * 2.3) * 0.08); p.setXYZ(i, p.getX(i) * k, p.getY(i), p.getZ(i) * k); } couronne.computeVertexNormals(); }
+    const tronc = new THREE.CylinderGeometry(0.14, 0.28, 4.4, 6); tronc.translate(0, 2.2, 0);
+    const formes = [
+      { geo: houppier([[0, 5.6, 0, 2.5], [1.5, 5.0, 0.6, 1.9], [-1.4, 5.2, -0.5, 2.0], [0.3, 6.9, -0.4, 1.8], [-0.5, 4.8, 1.5, 1.7], [0.6, 4.7, -1.5, 1.6]], 3),
+        teintes: [0x4a5a2c, 0x56602f, 0x5f5a30, 0x6d5a32, 0x7a6436, 0x4b5b33, 0x3e5029, 0x6a5030], c: 5.6, rho: 2.8, part: 0.64 },
+      { geo: houppier([[0, 4.8, 0, 1.3], [0, 6.6, 0, 1.45], [0, 8.6, 0, 1.3], [0.2, 10.4, 0.1, 0.95]], 5), teintes: [0x6f6a3a, 0x7d6c3a, 0x5d6234, 0x86703c], c: 7.5, rho: 1.4, part: 0.82 },
+      { geo: null, teintes: [0x2b4128, 0x34492c, 0x2f3f2a], c: 5.5, rho: 2.3, part: 1 },
+    ];
+    { const cs = []; for (const [rr, hh, y] of [[2.7, 4.2, 3.9], [2.1, 3.6, 5.9], [1.4, 3.0, 7.9], [0.7, 2.0, 9.4]]) { const g = new THREE.ConeGeometry(rr, hh, 9); g.translate(0, y, 0); g.deleteAttribute("uv"); cs.push(g.toNonIndexed()); }
+      const g = mergeGeometries(cs); const p = g.attributes.position, col = new Float32Array(p.count * 3);
+      for (let i = 0; i < p.count; i++) { const k = 0.55 + 0.5 * Math.min(1, Math.max(0, (p.getY(i) - 2) / 8)) + (Math.hypot(p.getX(i), p.getZ(i)) > 0.5 ? 0.08 : -0.1); col[3 * i] = col[3 * i + 1] = col[3 * i + 2] = k; }
+      g.setAttribute("color", new THREE.BufferAttribute(col, 3)); formes[2].geo = g; }
+    const parForme = formes.map(() => []);
+    for (const p of garde) { const u = r(); parForme[formes.findIndex((f) => u < f.part)].push(p); }
+    const matFeuilles = new THREE.MeshLambertMaterial({ vertexColors: true });
     const imT = new THREE.InstancedMesh(tronc, new THREE.MeshLambertMaterial({ color: 0x4b3d33 }), garde.length);
-    const imC = new THREE.InstancedMesh(couronne, new THREE.MeshLambertMaterial({ color: 0xffffff }), garde.length);
-    const M = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new THREE.Vector3(), c = new THREE.Color();
-    const FEUILLES = [0x3d5a2a, 0x4a6530, 0x354f27, 0x5b6a35, 0x6e6238, 0x2f4824];
-    garde.forEach(([x, z, k], i) => { const e = k * (0.8 + r() * 0.6); q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), r() * 6.28); s.set(e, e * (0.85 + r() * 0.4), e);
-      M.compose(new THREE.Vector3(x, 0, z), q, s); imT.setMatrixAt(i, M); imC.setMatrixAt(i, M); imC.setColorAt(i, c.setHex(FEUILLES[Math.floor(r() * FEUILLES.length)])); });
-    imT.name = "arbres_troncs"; imC.name = "arbres"; dehors.add(imT, imC);
+    const M = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new THREE.Vector3(), c = new THREE.Color(), Y = new THREE.Vector3(0, 1, 0); let iT = 0;
+    formes.forEach((f, k) => {
+      const liste = parForme[k]; if (!liste.length) return; const im = new THREE.InstancedMesh(f.geo, matFeuilles, liste.length);
+      liste.forEach(([x, z, e0], i) => {
+        const e = e0 * (0.8 + r() * 0.5), eh = e * (0.88 + r() * 0.3); q.setFromAxisAngle(Y, r() * 6.28); s.set(e, eh, e);
+        M.compose(new THREE.Vector3(x, 0, z), q, s); im.setMatrixAt(i, M); im.setColorAt(i, c.setHex(f.teintes[Math.floor(r() * f.teintes.length)]).multiplyScalar(1.05 + r() * 0.2));
+        imT.setMatrixAt(iT++, M);
+        ombres.push([x, z, f.c * eh, f.rho * e]);
+      });
+      im.name = "arbres_" + k; dehors.add(im);
+    });
+    imT.count = iT; imT.name = "arbres_troncs"; dehors.add(imT);
   }
   await pause();
+
+  // ---- les ombres portées (arbres, mâts) : des taches allongées loin du soleil, dessinées au sol, un seul appel
+  {
+    const d = new THREE.Vector2(-soleilDir.x, -soleilDir.z).normalize(), tanE = soleilDir.y / Math.hypot(soleilDir.x, soleilDir.z), sinE = soleilDir.y;
+    const g = new THREE.PlaneGeometry(1, 1); g.rotateX(-Math.PI / 2);
+    const liste = [];
+    // (les mâts du city, posés plus bas, aux coins de la place ; pas celui dont l'ombre traverserait le terrain)
+    for (const [x, z] of [[DIM.TL / 2 + 2.5, DIM.Tl / 2 + 1.8], [-DIM.TL / 2 - 2.5, DIM.Tl / 2 + 1.8], [DIM.TL / 2 + 2.5, -DIM.Tl / 2 - 1.8]]) ombres.push([x, z, 11, 0]);
+    for (const [x, z, hc, rho] of ombres) {
+      if (rho > 0) { const D = hc / tanE; liste.push([x + d.x * D, z + d.y * D, rho * 1.9, (2 * rho / sinE) * 0.85]); const Dt = Math.max(0, hc - rho) / tanE; liste.push([x + d.x * Dt / 2, z + d.y * Dt / 2, 0.5, Dt]); }
+      else { const D = hc / tanE; liste.push([x + d.x * D / 2, z + d.y * D / 2, 0.8, D]); }
+    }
+    const im = new THREE.InstancedMesh(g, decal(new THREE.MeshBasicMaterial({ color: 0x050a03, map: texDe(peindreTache()), transparent: true, opacity: 0.66, depthWrite: false }), 6), liste.length);
+    const M = new THREE.Matrix4(), q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.atan2(d.x, d.y)), s = new THREE.Vector3();
+    liste.forEach(([x, z, w, l], i) => { s.set(w, 1, l); im.setMatrixAt(i, M.compose(new THREE.Vector3(x, 0.09, z), q, s)); });
+    im.name = "ombres_portees"; im.renderOrder = 1; dehors.add(im);
+  }
 
   // ================================================================ le city
   // le gazon (celui du plateau, peint ici) et ses fibres en couches, comme au plateau
@@ -458,6 +651,19 @@ export async function creerHippodrome(renderer, options = {}) {
     posee(fondre(lampes.slice(lav)), new THREE.MeshLambertMaterial({ color: 0x3b3e42 }), "projecteurs_city", city, false);
   }
   await pause();
+
+  // ---- la place du city : deux bancs et deux poubelles derrière la barrière d'en face
+  {
+    const bois = [], fer = [];
+    for (const x of [-4.5, 4.5]) {
+      const z = DIM.Tl / 2 + 1.3;
+      bois.push(poutre(new THREE.Vector3(x - 0.9, 0.46, z), new THREE.Vector3(x + 0.9, 0.46, z), 0.42, 0.06), poutre(new THREE.Vector3(x - 0.9, 0.78, z + 0.22), new THREE.Vector3(x + 0.9, 0.78, z + 0.22), 0.05, 0.32));
+      for (const dx of [-0.75, 0.75]) fer.push(poutre(new THREE.Vector3(x + dx, 0, z), new THREE.Vector3(x + dx, 0.45, z), 0.06, 0.06), poutre(new THREE.Vector3(x + dx, 0.45, z + 0.22), new THREE.Vector3(x + dx, 0.95, z + 0.22), 0.05, 0.05));
+    }
+    for (const x of [-8, 8]) { const g = new THREE.CylinderGeometry(0.26, 0.24, 0.85, 10); g.translate(x, 0.425, DIM.Tl / 2 + 1.4); fer.push(g); }
+    posee(fondre(bois), new THREE.MeshLambertMaterial({ color: 0x7a5a3c }), "bancs", city, false);
+    posee(fondre(fer), new THREE.MeshLambertMaterial({ color: 0x2f3a33 }), "mobilier", city, false);
+  }
 
   // ---- l'environnement (les reflets des matières brillantes : ballon, maillots) : le ciel et l'herbe, une fois
   {
