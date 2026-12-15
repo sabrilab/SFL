@@ -295,7 +295,8 @@ export async function creerMatch(conteneur, { apparences = null, photo = null, s
       // ou revient sur sa ligne ; le paquet est déjà chargé pour les joueurs de champ ; player3 : le saut par-dessus un tacle)
       packs: role === 'G' ? ['keeper', 'keeper2', 'player', 'celeb', 'celeb2'] : ['player', 'player2', 'player3', 'celeb', 'celeb2'],
     });
-    perso.racine.traverse((o) => { o.castShadow = false; });
+    // (le city de l'hippodrome : les joueurs projettent leur ombre au soleil, plateau.ombresJoueurs)
+    perso.racine.traverse((o) => { o.castShadow = !!pl.ombresJoueurs && !!o.isMesh; });
     surProgres(0.4 + (++charges / specs.length) * 0.55);
     monde.add(perso.racine);
     const anim = creerAnimateur(perso, { gardien: role === 'G', reduit, versMonde3: (v, out) => versMondeDir(v, out) });
