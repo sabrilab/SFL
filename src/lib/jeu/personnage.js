@@ -17,7 +17,7 @@ import { makeRig, clipsFor, boneKey } from './library.js';
 import { matiere } from './rendu/materiaux.js';
 
 const HAUTEUR = 1.8; // taille d'un joueur (m)
-const RAYON_TETE_KIT = 0.138; // m : la demi-hauteur (menton → sommet) de la tête du kit : 27,6 cm, 15 % de plus que nature (le style de la jaquette)
+const RAYON_TETE_KIT = 0.127; // m : la demi-hauteur (menton → sommet) de la tête du kit : 27,6 cm, 15 % de plus que nature (le style de la jaquette)
 const RAYON_TETE_PATE = 0.136; // m : le rayon du crâne de la tête « pâte à modeler » (un peu plus grosse que nature)
 
 // Corps lisses « Universal Base Characters » de Quaternius (licence CC0, repris de sabrilab/mixamo-library, viewer/char-m
@@ -319,13 +319,22 @@ export async function creerPersonnage({ modele = 'homme', tenue = 'noirs', tete 
   // la carrure : le buste plus large et plus épais (les bras suivent), les cuisses plus épaisses ; reposée à chaque image.
   // (14/12 nuit, Sabri : « des corps sportifs, un peu simplifiés et plus élancés », comme sur la jaquette Bola 27) la
   // silhouette de base s'affine : la taille et les cuisses plus minces, les épaules gardées par le haut du buste (un V)
-  const FIN = { taille: 0.92, ventre: 0.88, epaules: 1.1, poitrine: 1.07, cuisse: 0.9 };
+  // (15/12, Sabri : « bien sportifs, un peu minces et musclés », comme sur la jaquette) la taille encore resserrée, les
+  // épaules plus larges, les bras et les mollets plus pleins (mains et pieds gardés à leur taille), la tête moins grosse
+  const FIN = { taille: 0.86, ventre: 0.8, epaules: 1.13, poitrine: 1.04, cuisse: 0.95, bras: 1.16, avantBras: 1.1, mollet: 1.07 };
   const carrure = morph ? () => {
     const lx = morph.largeur * FIN.taille, lz = morph.epaisseur * FIN.ventre, haut = os.spine2 ? 1 : 0;
     os.spine?.scale.set(lx, 1, lz);
     if (haut) os.spine2.scale.set(FIN.epaules, 1, FIN.poitrine);
     const c = morph.epaisseur * FIN.cuisse;
     os.leftupleg?.scale.set(c, 1, c); os.rightupleg?.scale.set(c, 1, c);
+    for (const cote of ['left', 'right']) {
+      os[cote + 'arm']?.scale.set(FIN.bras, 1, FIN.bras);
+      os[cote + 'forearm']?.scale.set(FIN.avantBras / FIN.bras, 1, FIN.avantBras / FIN.bras);
+      os[cote + 'hand']?.scale.set(1 / FIN.avantBras, 1, 1 / FIN.avantBras);
+      os[cote + 'leg']?.scale.set(FIN.mollet / c, 1, FIN.mollet / c);
+      os[cote + 'foot']?.scale.set(1 / FIN.mollet, 1, 1 / FIN.mollet);
+    }
     if (pivot) pivot.scale.set(1 / (lx * (haut ? FIN.epaules : 1)), 1, 1 / (lz * (haut ? FIN.poitrine : 1)));
   } : null;
   carrure?.();

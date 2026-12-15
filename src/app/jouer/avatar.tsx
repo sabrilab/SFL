@@ -18,7 +18,7 @@
 import { useEffect, useRef, useState } from "react";
 
 export const CLE_AVATAR = "bola27.avatar";
-type Apparence = Record<string, string | number>;
+export type Apparence = Record<string, string | number>;
 type Champ = { type: "index" | "choix" | "nombre"; de?: string[]; min?: number; max?: number };
 type TetePate = {
   SCHEMA_APPARENCE: Record<string, Champ>;

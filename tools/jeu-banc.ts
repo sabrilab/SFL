@@ -290,6 +290,10 @@ const ignoree = { max: 0, ou: '', n: 0 };
 // joueur derrière la balle, de la largeur des deux côtés (à ±4,5 m), un pivot devant ; mesurée toutes les 0,05 s
 const forme = { n: 0, largeur: 0, tout: 0 };
 let cfPoses = 0, cfSous = 0;
+// (15/12, phases de jeu) deux coéquipiers debout à moins de 1,5 m l'un de l'autre (relevé toutes les 0,1 s), les chocs
+// entre coéquipiers, et les combinaisons lancées et jouées jusqu'à la passe au coureur (sim/phases.js)
+const ecart = { n: 0, colles: 0, chocsEq: 0 };
+const phasesL: Record<string, number> = {}, phasesJ: Record<string, number> = {};
 const { surAngle }: Any = Gar;
 for (let g = 1; g <= N; g++) {
   let passeEq = -1;
@@ -354,7 +358,15 @@ for (let g = 1; g <= N; g++) {
     }
     // (correctifs #26) la balle du coup franc n'est jamais posée sous un corps au sol
     if (m.evts.some((e: Any) => e.type === 'coupFranc')) { cfPoses++; const bp = m.balle.p; for (const j of m.joueurs) if (!j.absent && (j.mode === 'sol' || j.mode === 'releve')) { const ux = Math.sin(j.cap), uz = Math.cos(j.cap); const u = Math.max(-0.8, Math.min(0.8, (bp.x - j.p.x) * ux + (bp.z - j.p.z) * uz)); if (Math.hypot(bp.x - j.p.x - ux * u, bp.z - j.p.z - uz * u) < 0.45) cfSous++; } }
+    if (m.phase === 'jeu' && m.pas % 12 === 0) for (const e of [0, 1]) {
+      ecart.n++;
+      const js = m.joueurs.filter((j: Any) => j.e === e && !j.gardien && !j.absent && j.mode !== 'sol' && j.mode !== 'releve');
+      let colle = false;
+      for (const a of js) for (const c of js) if (a.i < c.i && Math.hypot(a.p.x - c.p.x, a.p.z - c.p.z) < 1.5) colle = true;
+      if (colle) ecart.colles++;
+    }
     for (const e of m.evts) {
+      if (e.type === 'choc' && m.joueurs[e.a].e === m.joueurs[e.b].e) ecart.chocsEq++;
       totaux[e.type] = (totaux[e.type] ?? 0) + 1; if (e.type === 'frappe' || e.type === 'passe') if (e.effleure) effleurees++;
       // une passe est réussie si le prochain joueur (ou gardien) à prendre la balle est de la même équipe
       if (e.type === 'passe') { if (passeEq >= 0) SM.passes++; passeEq = m.joueurs[e.j].e; }
@@ -378,6 +390,8 @@ for (let g = 1; g <= N; g++) {
     }
   });
   for (const k of Object.keys(SM)) if (k !== 'passes' && k !== 'passesOk') SM[k] += m.stats[k] ?? 0;
+  for (const [k, v] of Object.entries(m.stats.phases ?? {})) phasesL[k] = (phasesL[k] ?? 0) + (v as number);
+  for (const [k, v] of Object.entries(m.stats.phasesJouees ?? {})) phasesJ[k] = (phasesJ[k] ?? 0) + (v as number);
   if (m.avantage) fautesOuvertes++;
   buts.push(m.score[0] + m.score[1]);
   impacts.push(...m.stats.impacts);
@@ -392,6 +406,17 @@ for (let g = 1; g <= N; g++) {
   verifier('Balle jamais coincée (correctifs #26)', surPlaceMax.d <= 15, `au plus ${surPlaceMax.d.toFixed(1)} s dans un rond de 2 m en jeu (${surPlaceMax.ou}) ; borne 15 s`);
   // (l'objectif du contrôle, la forme complète la moitié du temps, n'est pas encore atteint : on garde la largeur, 47 % avant
   // ces correctifs, au-dessus de 50 % ; la forme complète, 19 % avant, est relevée pour la suite)
+  {
+    // (15/12, vocal de Sabri : « c'est pas tout le monde qui va […] pas, ça fonce, ça se fonce dedans ») avant cette passe :
+    // deux coéquipiers collés 17,6 % du temps, 17 chocs entre coéquipiers par match, aucune combinaison ; après : 7 à 9 %,
+    // 5 à 8 chocs, une dizaine de combinaisons jouées jusqu'au bout par match
+    const colles = ecart.colles / (ecart.n || 1), chocs = ecart.chocsEq / N;
+    const nomsP = ['dedoublement', 'decrochage', 'renversement', 'triangle'];
+    const jouees = nomsP.reduce((a, k) => a + (phasesJ[k] ?? 0), 0) / N;
+    const toutes = nomsP.filter((k) => (phasesJ[k] ?? 0) > 0).length;
+    verifier('Phases de jeu : espacement et combinaisons (15/12)', colles <= 0.12 && chocs <= 10 && jouees >= 5 && toutes >= 3,
+      `deux coéquipiers à moins de 1,5 m ${(colles * 100).toFixed(1)} % du temps (au plus 12 %), ${f2(chocs)} chocs entre coéquipiers par match (au plus 10) ; combinaisons par match, lancées / jouées : ${nomsP.map((k) => `${k} ${f2((phasesL[k] ?? 0) / N)} / ${f2((phasesJ[k] ?? 0) / N)}`).join(', ')} (au moins 5 jouées, 3 sortes)`);
+  }
   verifier('Placements : largeur des deux côtés en attaque installée (correctifs #32)', forme.largeur / (forme.n || 1) >= 0.5,
     `largeur des deux côtés ${((100 * forme.largeur) / (forme.n || 1)).toFixed(0)} % du temps (au moins 50 %) ; forme 1-2-1 complète ${((100 * forme.tout) / (forme.n || 1)).toFixed(0)} % (relevée, objectif 50 %) ; ${forme.n} relevés`);
   verifier('Balle libre lente jamais ignorée (correctifs #32)', ignoree.n === 0, `${ignoree.n} fois plus de 1,5 s sans joueur qui va vers elle ; au plus ${ignoree.max.toFixed(2)} s (${ignoree.ou || '—'})`);
@@ -1287,24 +1312,26 @@ const balleA = (m: Any, x: number, z: number, vx = 0, vz = 0, pos: number | null
     // une seconde graine, plus riche en buts : mêmes exigences
     const A2 = jouer2(true), B2 = jouer2(false);
     const L = [...A.lectures, ...A2.lectures];
-    const plansOk = L.length > 0 && L.every((l: Any) => l.plans.join(',') === PLANS_RALENTI.map((p: Any) => p.nom).join(','));
+    // (15/12 : les plans varient d'un but à l'autre, chaque ralenti suit une des listes de VARIANTES_RALENTI)
+    const listes = (Ral as Any).VARIANTES_RALENTI.map((v: Any) => v.map((p: Any) => p.nom).join(','));
+    const plansOk = L.length > 0 && L.every((l: Any) => listes.includes(l.plans.join(',')));
     const geles = L.every((l: Any) => l.pasPendant === 0 && l.empApres === l.emp && l.pasApres === l.pas);
     const durees = L.map((l: Any) => l.duree);
     verifier('Ralenti : la simulation n\'avance jamais pendant la lecture', L.length === A.buts + A2.buts && geles && A.emp === B.emp && A.pas === B.pas && A2.emp === B2.emp && A2.pas === B2.pas,
       `graines ${G} et 7 : ${A.buts + A2.buts} buts, ${L.length} ralentis ; pas faits pendant les lectures : ${L.reduce((s: number, l: Any) => s + l.pasPendant, 0)} ; empreinte avant/après chaque lecture identique : ${geles ? 'oui' : 'NON'} ; fin des matchs avec ralentis ${A.emp}, ${A2.emp} = sans ${B.emp}, ${B2.emp}`);
-    verifier('Ralenti : trois plans, durée', plansOk && durees.every((d: number) => d > 6 && d < 13), `plans ${L[0]?.plans.join(' → ') ?? '—'} ; durées à l'écran ${durees.map((d: number) => d.toFixed(1)).join(', ')} s (6 à 13 s)`);
+    verifier('Ralenti : trois plans, durée', plansOk && durees.every((d: number) => d > 6 && d < 13), `plans ${[...new Set(L.map((l: Any) => l.plans.join(' → ')))].join(' | ') || '—'} ; durées à l'écran ${durees.map((d: number) => d.toFixed(1)).join(', ')} s (6 à 13 s)`);
     // mouvement réduit : jamais de ralenti, et passer arrête tout de suite
     const R2: Any = creerRalenti({ reduit: false }), T3: Any = creerTampon(1, Uint8Array.from([0]));
     for (let i = 0; i < 200; i++) enregistrer(T3, i / 30, (D: Float32Array, o: number) => { D[o] = i; });
-    armerRalenti(R2, 5, { zBut: 15, xBut: 0, buteur: { x: 0, z: 10 } }); suivreRalenti(R2, T3, 6); lancerRalenti(R2, T3);
+    armerRalenti(R2, 5, { zBut: 15, xBut: 0, buteur: { x: 0, z: 10 } }); suivreRalenti(R2, T3, 6.5) /* (15/12 : 6,5 et non 6, on garde 1,4 s après le but pour la célébration) */; lancerRalenti(R2, T3);
     const avant = simGelee(R2); passerRalenti(R2); const o = avancerRalenti(R2, T3, dt, {});
     verifier('Ralenti : mouvement réduit, passer', C.lectures.length === 0 && C.buts > 0 && avant && o.fini && !simGelee(R2) && !T3.fige,
       `mouvement réduit : ${C.lectures.length} ralenti pour ${C.buts} buts ; passer : lecture ${avant ? 'en cours' : 'ABSENTE'} → ${o.fini ? 'finie à l\'image suivante' : 'CONTINUE'}`);
     verifier('Filet : chaque but secoue le filet', A.buts + A2.buts > 1 && A.butsAvecFilet + A2.butsAvecFilet >= Math.ceil((A.buts + A2.buts) * 0.7), `${A.butsAvecFilet + A2.butsAvecFilet}/${A.buts + A2.buts} buts suivis d'un choc dans le filet en moins de 0,6 s (${A.filets + A2.filets} chocs de filet dans les deux matchs)`);
     // les caméras des plans : finies, au-dessus du gazon, et qui regardent vers la balle
     let okCam = true;
-    for (const p of PLANS_RALENTI) { const c: Any = {}; for (let i = 0; i < 30; i++) cameraPlan(c, p, { zBut: -15, xBut: 0.5, buteur: { x: 2, z: -9 } }, { x: 0.5, y: 0.3, z: -13 + i * 0.01 }, dt, i === 0); const d = Math.hypot(c.pos.x - c.regard.x, c.pos.y - c.regard.y, c.pos.z - c.regard.z); if (!(c.pos.y > 0.3 && d > 1 && d < 15 && Number.isFinite(c.fov))) okCam = false; }
-    verifier('Ralenti : caméras des plans', okCam, 'derrière le but, au ras du gazon, du cube : au-dessus du gazon, entre 1 et 15 m de ce qu\'elles regardent');
+    for (const p of [...PLANS_RALENTI, (Ral as Any).PLAN_CELEBRATION, (Ral as Any).PLAN_AERIEN]) { const c: Any = {}; for (let i = 0; i < 30; i++) cameraPlan(c, p, { zBut: -15, xBut: 0.5, buteur: { x: 2, z: -9 }, cible: { x: 1, z: -8, fx: 0, fz: 1 } }, { x: 0.5, y: 0.3, z: -13 + i * 0.01 }, dt, i === 0); const d = Math.hypot(c.pos.x - c.regard.x, c.pos.y - c.regard.y, c.pos.z - c.regard.z); if (!(c.pos.y > 0.3 && d > 1 && d < (p.nom === 'aerien' ? 45 : 15) && Number.isFinite(c.fov))) okCam = false; }
+    verifier('Ralenti : caméras des plans', okCam, 'derrière le but, au ras du gazon, du cube, célébration, aérien : au-dessus du gazon, entre 1 et 15 m de ce qu\'elles regardent (45 m pour le plan aérien)');
   }
 
   // ── effets : le filet, les ombres, l'herbe ──
@@ -1401,7 +1428,7 @@ const balleA = (m: Any, x: number, z: number, vx = 0, vz = 0, pos: number | null
     const match = fs.readFileSync(path.join(RACINE, 'src/lib/jeu/match.js'), 'utf8');
     const { POLICE_SCORE, POLICES, CLASSE_SCORE }: Any = Pol;
     const restes = (page.match(/var\(--font-anton\)/g) ?? []).length;
-    verifier('Police du score en un seul endroit', POLICE_SCORE === 'anton' && CLASSE_SCORE === POLICES.anton.classe && (page.match(/CLASSE_SCORE\)/g) ?? []).length === 10 /* (15/12 : 5 + les 5 de l'arrivée de l'hippodrome) */ && restes === 0 && /POLICES\[POLICE_SCORE\]/.test(match) && !!POLICES.inter,
+    verifier('Police du score en un seul endroit', POLICE_SCORE === 'anton' && CLASSE_SCORE === POLICES.anton.classe && (page.match(/CLASSE_SCORE\)/g) ?? []).length === 11 /* (15/12 : 5 + les 5 de l'arrivée de l'hippodrome + la carte de duel des cinématiques) */ && restes === 0 && /POLICES\[POLICE_SCORE\]/.test(match) && !!POLICES.inter,
       `police.js : « ${POLICE_SCORE} » (Inter 800 prête : « inter ») ; page.tsx : 5 usages de CLASSE_SCORE, ${restes} font-anton en dur ; le cube lit POLICES[POLICE_SCORE]`);
   }
 }

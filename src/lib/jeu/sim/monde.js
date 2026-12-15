@@ -42,6 +42,7 @@
 import { PAS, JEU, ROLES, ENGAGEMENT, BX, BZ, LB, BUT_DL, butDe, sens, BALLON, TERRAIN, ELAN, BARRIERE } from './constantes.js';
 import { creerHasard, creerFlux } from './hasard.js';
 import { creerTactique, tactiqueTiree, majTactiques, choisirPlan } from './tactique.js';
+import { majPhases } from './phases.js';
 import { creerCorps, pasCorps, libre, lancerGeste, finirGeste, clamp, impactDe, duree } from './corps.js';
 import { creerBalle, pasBalle, antiBlocage, poserBalle } from './ballon.js';
 import { pasConduite, pasControle, demanderFrappe, pasDemande, pasFrappe, porteur, pasAnticipation, estFrappe, gestePrise, prendreBalle, rouler } from './gestes.js';
@@ -305,6 +306,7 @@ function copierIntention(j, src) {
   it.tenir = !!src.tenir; it.bref = !!src.bref;
   it.puissance = Number.isFinite(src.puissance) ? clamp(src.puissance, 0, 1) : null;
   it.viseX = Number.isFinite(src.viseX) ? clamp(src.viseX, -2, 2) : null;
+  it.viseAuto = !!src.viseAuto;
   it.action = src.action ?? null;
 }
 
@@ -1106,6 +1108,8 @@ export function pas(m, entrees = null) {
   majControle(m);
   // (lot B) la possession, les transitions, l'adaptation des plans au score et au temps
   majTactiques(m, porteur(m));
+  // (15/12) les phases de jeu : les combinaisons de chaque équipe (sim/phases.js)
+  majPhases(m);
   for (const j of m.joueurs) {
     const e = j.e;
     if (j.absent) continue;

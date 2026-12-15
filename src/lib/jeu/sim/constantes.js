@@ -112,6 +112,9 @@ export const JEU = {
   passeV0: [6, 12],                 // v0 = 6 + 12 p
   frappeV0: [14, 16],               // v0 = 14 + 16 p
   finesseV0: [12, 8],
+  // (15/12) la frappe visée au doigt (gestes.js frappeAuto) : de biais (m du centre) vers le poteau opposé (part de la
+  // demi-largeur du but), entre ces deux distances : l'enroulée ; plus près que ras : forte à ras de terre
+  viseeTir: { biais: 1.6, poteau: 0.3, enroule: [4.5, 14], ras: 6.5, effet: 2, portance: 0.75 },
   exterieurV0: [13, 11],            // (bola-app#26) la frappe de l'extérieur du pied : un peu moins forte, l'effet inverse
   jauge: 0.9,                       // s : la jauge de puissance monte de 0 à 1
   // (bola-app#32, lot A) l'appui bref, l'élan et la charge : un appui de moins de 0,15 s part avec la puissance juste ;

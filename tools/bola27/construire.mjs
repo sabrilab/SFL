@@ -65,6 +65,8 @@ const option = (nom) => {
 };
 const SORTIE = resolve(process.cwd(), option("--sortie") ?? join(RACINE, "out", "bola27"));
 const SANS_INTER = args.includes("--sans-inter");
+// (15/12) un autre réglage de la porte que ./acces.json, pour un essai (tools/bola27/essais/guichet-factice.mjs)
+const ACCES = option("--acces") ? resolve(process.cwd(), option("--acces")) : null;
 
 const rel = (f) => relative(RACINE, f).split(sep).join("/");
 const empreinte = (contenu) => createHash("sha256").update(contenu).digest("hex").slice(0, 10).toUpperCase();
@@ -100,6 +102,7 @@ const garde = {
   setup(b) {
     b.onResolve({ filter: /.*/ }, (a) => {
       if (a.kind === "entry-point") return undefined;
+      if (ACCES && a.path === "../acces.json" && a.importer.startsWith(join(ICI, "porte"))) return { path: ACCES };
       const r = REMPLACANTS[a.path];
       if (r) return { path: join(ICI, r) };
       if (INTERDIT.test(a.path)) {
@@ -168,7 +171,11 @@ async function feuille(entrees) {
   const scanner = new Scanner({
     sources: fichiers.map((f) => ({ base: dirname(f), pattern: basename(f), negated: false })).concat(compilateur.sources),
   });
-  let css = compilateur.build(scanner.scan());
+  // (15/12) plus chaque fichier du paquet scanné seul : le scanner groupé laissait de côté des fichiers des sous-dossiers
+  // de tools/bola27 (porte/), et leurs classes manquaient
+  const classes = new Set(scanner.scan());
+  for (const f of fichiers) for (const c of new Scanner({ sources: [{ base: dirname(f), pattern: basename(f), negated: false }] }).scan()) classes.add(c);
+  let css = compilateur.build([...classes]);
   css = optimize(css, { minify: true }).code;
   const repli = require(join(RACINE, "postcss-repli-opacite.cjs"));
   css = (await postcss([repli()]).process(css, { from: undefined })).css;
@@ -247,6 +254,10 @@ function parcourir(dossier, liste = []) {
 }
 
 // --- 6. les contrôles de sortie
+const RELAIS_PERMIS = "wss://tpfusliksgxcvfrodchk.supabase.co/realtime/v1/websocket";
+// (15/12, la porte de l'accès anticipé) la seule adresse de l'app permise : le guichet qui remet le pass aux adhérents
+// (acces.json « guichet », ouvert dans une fenêtre ; le jeu ne l'appelle jamais lui-même)
+const GUICHET_PERMIS = "https://getbola.app/bola27";
 function controler() {
   const textes = parcourir(SORTIE).filter((f) => /\.(js|css|html|json)$/.test(f) && !f.includes(`${sep}jeu${sep}`));
   const motifs = [
@@ -257,7 +268,9 @@ function controler() {
   ];
   const fautes = [];
   for (const f of textes) {
-    const t = readFileSync(f, "utf8");
+    // (15/12, jouer à deux en ligne) la seule adresse de Supabase permise : le relais de src/lib/jeu/reseau/relais.js
+    // (un canal Realtime de messages éphémères, sans table ni compte) ; toute autre trace reste refusée
+    const t = readFileSync(f, "utf8").split(RELAIS_PERMIS).join("").split(GUICHET_PERMIS).join("");
     for (const [m, quoi] of motifs) if (m.test(t)) fautes.push(`${rel(f)} : ${quoi}`);
   }
   if (fautes.length) echouer(`Le site produit contient :\n  ${fautes.join("\n  ")}\nLe dossier de sortie a été effacé.`);

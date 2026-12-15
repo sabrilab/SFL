@@ -10,10 +10,18 @@
 // qui refuse de construire si la page se met à importer autre chose de l'app). Ainsi, chaque passe sur le jeu
 // (bola-app#32 et suivantes) arrive ici sans rien toucher : on reconstruit, c'est tout.
 //
+// (15/12/2026) La porte de l'accès anticipé (./porte/porte.tsx, réglée dans ./acces.json) passe devant : ouverte tant
+// que acces.json ne dit pas « ferme », elle ne change rien. Fermée, seuls les adhérents SFL et les invités entrent.
+//
 // La page s'ouvre donc comme /jouer dans l'app : le plateau, « Jouer » (et l'écran Manettes dès qu'une manette est
 // vue). La même page est servie à / et à /jouer.
 import { createRoot } from "react-dom/client";
 import JouerPage from "@/app/jouer/page";
+import Porte from "./porte/porte";
 
 const racine = document.getElementById("bola27");
-if (racine) createRoot(racine).render(<JouerPage />);
+if (racine) createRoot(racine).render(
+    <Porte>
+      <JouerPage />
+    </Porte>,
+  );

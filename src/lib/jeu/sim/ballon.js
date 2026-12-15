@@ -65,7 +65,7 @@ export function poserBalle(b, x, z) {
 export function copierBalle(b, o = creerBalle()) {
   o.p.x = b.p.x; o.p.y = b.p.y; o.p.z = b.p.z;
   o.v.x = b.v.x; o.v.y = b.v.y; o.v.z = b.v.z;
-  o.w.x = b.w.x; o.w.y = b.w.y; o.w.z = b.w.z;
+  o.w.x = b.w.x; o.w.y = b.w.y; o.w.z = b.w.z; o.cl = b.cl || 0;
   o.garde = b.garde; o.sol = b.sol; o.filet = b.filet ?? null; o.ouvert = b.ouvert || 0; o.dehors = !!b.dehors;
   return o;
 }
@@ -82,7 +82,8 @@ function air(b, dt) {
   // Magnus : C_L = min(0,22 ; 0,7 R |ω| / |v|) ; direction ω̂ × v̂
   const w = b.w, wn = hypot(w.x, w.y, w.z);
   if (wn > 1e-3) {
-    const cl = Math.min(B.clMax, (B.clPente * R * wn) / s);
+    // (15/12) b.cl : une frappe très brossée (l'enroulée visée au doigt, gestes.js) porte plus que le plafond ordinaire
+    const cl = Math.min(b.cl || B.clMax, (B.clPente * R * wn) / s);
     const m = (B.kAir * cl * s * s) / (wn * s);
     ax += m * (w.y * v.z - w.z * v.y);
     ay += m * (w.z * v.x - w.x * v.z);
