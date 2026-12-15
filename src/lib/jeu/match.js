@@ -142,13 +142,18 @@ const specsApparences = (donnees, sans, r) => Array.from({ length: 10 }, (_, k) 
 /**
  * Lance le jeu dans conteneur. Renvoie { demarrer(), detruire(), _test }.
  * @param {HTMLElement} conteneur
- * @param {{ apparences?: any[] | null, photo?: string | null, surEtat?: (etat: any) => void, reduit?: boolean, duree?: number, surProgres?: (p: number) => void, surSalon?: () => void, surDemarrer?: () => void, surTouches?: (marque: string) => void, surPanneau?: () => void }} [options]
+ * @param {{ terrain?: 'salle' | 'hippodrome', apparences?: any[] | null, photo?: string | null, surEtat?: (etat: any) => void, reduit?: boolean, duree?: number, surProgres?: (p: number) => void, surSalon?: () => void, surDemarrer?: () => void, surTouches?: (marque: string) => void, surPanneau?: () => void }} [options]
  *   photo : ta photo du studio ; surEtat : le tableau (HUD) ; reduit : « Réduire les animations » ; duree : en secondes ;
  *   surSalon : une manette demande l'écran Manettes (A / ✕ ou Menu avant le match) ; surDemarrer : Menu / Options
  *   dans l'écran Manettes ; surPanneau : Vue / Share en match (bola-app#32, lot C : masquer ou montrer le panneau des touches).
  */
 // eslint-disable-next-line @typescript-eslint/no-unused-vars
-export async function creerMatch(conteneur, { apparences = null, photo = null, surEtat = () => {}, reduit = false, duree = 150, surProgres = () => {}, surSalon = () => {}, surDemarrer = () => {}, surTouches = () => {}, surPanneau = () => {} } = {}) {
+export async function creerMatch(conteneur, { apparences = null, photo = null, surEtat = () => {}, reduit = false, duree = 150, surProgres = () => {}, surSalon = () => {}, surDemarrer = () => {}, surTouches = () => {}, surPanneau = () => {}, terrain = 'salle' } = {}) {
+  // (15/12, Sabri : « tu le fais à l'hippodrome de Marcq […] le terrain city ») deux décors : le plateau BOLA (salle) et le
+  // city de l'hippodrome de Marcq (plateau-hippodrome.js : le même terrain, des barrières basses, la balle sort par-dessus)
+  const hippodrome = terrain === 'hippodrome';
+  // l'arrivée au city (l'intro) : du parking au terrain, puis le coup d'envoi
+  const DUREE_ARRIVEE = 7.5;
   // (14/12, Sabri : « un très beau réalisme quand la machine le permet, sans rogner sur l'optimisation ») trois réglages :
   // le téléphone (jeuTel), l'ordinateur (jeuPlein), et l'ordinateur puissant (jeuUltra : souris, 8 cœurs au moins, grand
   // écran), en définition pleine (× 2 au plus). La définition adaptative reste là si les images ralentissent.
@@ -192,7 +197,9 @@ export async function creerMatch(conteneur, { apparences = null, photo = null, s
 
   // les mesures des clips (sim/clips.js, mesures.pak) : avant le monde et les animateurs, en même temps que le plateau
   const mesures = chargerMesuresUrl();
-  const pl = await creerPlateau(renderer, { qualite, base: '/jeu/plateau/', largeur: W, hauteur: H });
+  const pl = hippodrome
+    ? await (await import('./plateau-hippodrome.js')).creerHippodrome(renderer, { qualite, base: '/jeu/plateau/', largeur: W, hauteur: H })
+    : await creerPlateau(renderer, { qualite, base: '/jeu/plateau/', largeur: W, hauteur: H });
   await mesures;
   surProgres(0.4);
   if (pl.lyres && reduit) pl.lyres.visible = false;
@@ -412,7 +419,7 @@ export async function creerMatch(conteneur, { apparences = null, photo = null, s
   // (bola-app#32, lot B) chaque équipe de l'IA a son plan et son style, tirés de la graine (sim/tactique.js) ; le banc
   // d'essai (?banc) garde le plan par défaut, pour que la même graine donne la même empreinte qu'au banc node
   const tactiquesTirees = params?.has('banc') ? null : 'graine';
-  let monde0 = creerMonde({ graine, duree, humains: [true, false], aides: [1, 0], tactiques: tactiquesTirees });
+  let monde0 = creerMonde({ graine, duree, humains: [true, false], aides: [1, 0], tactiques: tactiquesTirees, terrain });
   let boucleSim = creerBoucle(monde0);
   const m = () => boucleSim.m;
   // banc d'essai : l'IA joue aussi les Noirs (auto), le rendu peut être coupé ; pas = secondes de simulation par image
@@ -424,7 +431,7 @@ export async function creerMatch(conteneur, { apparences = null, photo = null, s
   // (lot C) panneau : ce que montre le panneau des touches, une entrée par équipe humaine : { e, appareil ('xbox' |
   // 'playstation' | 'clavier' | 'pouce'), phase ('attaque' | 'libre' | 'defense'), mod ('L1' | 'R1' | 'R2' | 'L2' | null),
   // numero (la manette, quand deux humains jouent) }
-  const etat = { phase: 'attente', noirs: 0, blancs: 0, reste: duree, message: null, buteur: null, pause: false, manettes: false, ralenti: false, demo: false, qualite: mode, tactique: null, panneau: [], elan: [0, 0], fiche: null };
+  const etat = { terrain: hippodrome ? 'hippodrome' : 'salle', phase: 'attente', noirs: 0, blancs: 0, reste: duree, message: null, buteur: null, pause: false, manettes: false, ralenti: false, demo: false, qualite: mode, tactique: null, panneau: [], elan: [0, 0], fiche: null };
   let demo = false, demoDepuis = 0, demoDepuisS = null, demoClavier = 0, demoFin = 0, numTactique = 0, tBoucle = 0;
   // la fiche de fin : ce que chaque équipe a fait, compté par la vue sur les événements (la simulation n'en sait rien)
   const fait = { balle: [0, 0], frappes: [0, 0], reprises: [0, 0], arrets: [0, 0] };
@@ -440,6 +447,7 @@ export async function creerMatch(conteneur, { apparences = null, photo = null, s
   const qBalle = new THREE.Quaternion(), axeB = new THREE.Vector3();
   const bInterp = { x: 0, y: R, z: 0 };
   let derniereSeconde = -1;
+  let phaseVue = 'attente'; // (15/12) la phase vue à l'image d'avant (le sifflet du coup d'envoi au city)
   let scene = null; // un scénario de capture en cours (sim/scenarios.js)
 
   // ── le pouce → l'intention des Noirs ──
@@ -593,6 +601,9 @@ export async function creerMatch(conteneur, { apparences = null, photo = null, s
     }
     // le son (rendu/son.js) : ce que la simulation vient de faire ; coupé au banc qui fait jouer l'IA seule
     if (!banc.auto && M.evts.length) son.jouer(planSons(M.evts, M, sons));
+    // (15/12) au city, le coup d'envoi après l'arrivée : un coup de sifflet (au plateau, les volets suffisent)
+    if (hippodrome && !banc.auto && phaseVue === 'intro' && M.phase === 'jeu') son.jouer([{ s: 'sifflet', g: 0.6, n: 1, pan: 0 }]);
+    phaseVue = M.phase;
     M.evts.length = 0;
   }
 
@@ -839,7 +850,21 @@ export async function creerMatch(conteneur, { apparences = null, photo = null, s
     cam.recul = tele.recul;
     versMonde(cam.pos, camera.position);
     camera.lookAt(versMonde(cam.regard, w));
+    // (15/12) l'arrivée au city de l'hippodrome (pl.arrivee, dans le repère du plateau) : du parking, par le passage de la
+    // piste, jusqu'au terrain ; le dernier quart se fond dans la caméra de la télé, sans à-coup
+    if (pl.arrivee && ph === 'intro' && !reduit) {
+      const u = 1 - M.phaseT / DUREE_ARRIVEE, f = pl.arrivee(Math.min(1, u / 0.8), arrPos, arrVise);
+      const k = THREE.MathUtils.smoothstep(u, 0.72, 0.97);
+      camera.position.lerpVectors(arrPos, camera.position, k);
+      arrVise.lerp(w, k);
+      camera.lookAt(arrVise);
+      const fov = THREE.MathUtils.lerp(cw > ch ? f.fov * 0.72 : f.fov * 1.2, cw > ch ? 34 : 60, k);
+      if (Math.abs(camera.fov - fov) > 0.01) { camera.fov = fov; camera.updateProjectionMatrix(); }
+      arrFov = true;
+    } else if (arrFov) { arrFov = false; camera.fov = cw > ch ? 34 : 60; camera.updateProjectionMatrix(); }
   }
+  const arrPos = new THREE.Vector3(), arrVise = new THREE.Vector3();
+  let arrFov = false;
 
   // ── le ralenti du but (rendu/ralenti.js) : le tampon de ce que l'écran a montré, relu sans faire avancer la sim ──
   // une image = pour chaque joueur : visible, x, z, cap, le corps (position, quaternion), chaque os (position,
@@ -1009,7 +1034,8 @@ export async function creerMatch(conteneur, { apparences = null, photo = null, s
     evenements();
     majEtat();
     rendre(dtJeu);
-    son.foule(niveauFoule(m()));
+    // (15/12) au city, pas de tribune : la rumeur de la foule devient celle d'un parc, presque rien
+    son.foule(niveauFoule(m()) * (hippodrome ? 0.15 : 1));
   }
   function rendre(dtJeu) {
     poserTout(dtJeu);
@@ -1047,7 +1073,7 @@ export async function creerMatch(conteneur, { apparences = null, photo = null, s
   /** Un nouveau monde (graine), avec ou sans humain (banc.auto). */
   function nouveauMonde(g = graine, { auto = banc.auto, presents = null } = {}) {
     graine = g;
-    monde0 = creerMonde({ graine: g, duree, humains: auto ? [false, false] : [true, false], aides: auto ? [0, 0] : [1, 0], presents, tactiques: banc.auto || presents ? null : tactiquesTirees });
+    monde0 = creerMonde({ graine: g, duree, humains: auto ? [false, false] : [true, false], aides: auto ? [0, 0] : [1, 0], presents, tactiques: banc.auto || presents ? null : tactiquesTirees, terrain });
     boucleSim = creerBoucle(monde0);
     banc.stats = monde0.stats;
     ralenti = 1; ralentiFin = 0; cam.buteur = null; scene = null;
@@ -1065,7 +1091,7 @@ export async function creerMatch(conteneur, { apparences = null, photo = null, s
     pouce.utilise = false; pause = false; etat.pause = false;
     clavier.utilise = false;
     entrerDemo();
-    demarrerMonde(m(), { intro: true, reduit });
+    demarrerMonde(m(), { intro: true, reduit, dureeIntro: hippodrome ? DUREE_ARRIVEE : undefined });
     etat.message = null; etat.buteur = null; derniereSeconde = -1;
     etat.tactique = libelleTactique([0, 1], ++numTactique);
     majEtat(); signaler();
@@ -1093,7 +1119,7 @@ export async function creerMatch(conteneur, { apparences = null, photo = null, s
       pouce.utilise = false; pause = false; etat.pause = false;
       clavier.utilise = false; oublier(cmdClavier); oublierLecteur(lecteurPouce);
       majHumains();
-      demarrerMonde(m(), { intro: true, reduit });
+      demarrerMonde(m(), { intro: true, reduit, dureeIntro: hippodrome ? DUREE_ARRIVEE : undefined });
       etat.message = null; etat.buteur = null; derniereSeconde = -1;
       // (lot B) au coup d'envoi, le plan de chaque équipe de l'IA (celui de l'humain se choisit à la croix)
       const ia = [0, 1].filter((e) => !m().humains[e]);
