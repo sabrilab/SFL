@@ -17,6 +17,10 @@
 // décembre, solVivant), arbres en trois silhouettes (feuillus de fin d'automne, peupliers, conifères) et leurs ombres
 // longues peintes au sol, maisons à deux pans et fenêtres dessinées par le shader, la tribune (gradins, auvent),
 // l'horizon de la métropole (deux bandes peintes), bancs et poubelles derrière la barrière.
+// Troisième passe (15/12, Sabri : « faut que ça soit beaucoup plus réaliste ») : le soleil projette de vraies ombres
+// (joueurs, barrière, buts, mâts) sur le city, aussi sur le téléphone (carte de 1024 px, ombresJoueurs, lu par
+// match.js), un soleil plus franc et un ciel moins fort ; les arbres en touffes de feuillage découpé (atlas
+// peindreFeuillage : branches nues, feuilles rousses, feuillage vert, aiguilles), les flaques de décembre sur le bitume.
 // Le repère est celui du plateau : x le long du terrain (buts à ±15 m), z en travers, la caméra de la télé du côté z < 0
 // (le côté de la piste et du passage, d'où l'on arrive).
 //
@@ -43,9 +47,9 @@ export const BARRIERE_H = 1.0;
 
 const QUALITES = {
   jeu: { couches: 3, gazon: 1024, ombres: false, fxaa: true, bloom: 0.5, arbres: 0.55, msaa: 0 },
-  jeuTel: { couches: 5, gazon: 2048, ombres: false, fxaa: true, bloom: 0.5, arbres: 0.8, msaa: 0 },
-  jeuPlein: { couches: 9, gazon: 2048, ombres: true, tailleOmbre: 2048, fxaa: true, bloom: 0.8, arbres: 1, msaa: 0 },
-  jeuUltra: { couches: 12, gazon: 4096, ombres: true, tailleOmbre: 4096, fxaa: false, bloom: 1, arbres: 1, msaa: 4 },
+  jeuTel: { couches: 5, gazon: 2048, ombres: true, tailleOmbre: 1024, ombreDouce: false, fxaa: true, bloom: 0.5, arbres: 0.8, msaa: 0 },
+  jeuPlein: { couches: 9, gazon: 2048, ombres: true, tailleOmbre: 2048, ombreDouce: true, fxaa: true, bloom: 0.8, arbres: 1, msaa: 0 },
+  jeuUltra: { couches: 12, gazon: 4096, ombres: true, tailleOmbre: 4096, ombreDouce: true, fxaa: false, bloom: 1, arbres: 1, msaa: 4 },
 };
 
 const pause = () => new Promise((r) => setTimeout(r, 0));
@@ -139,13 +143,13 @@ function peindreHorizon(graine, ton, w = 2048, h = 256, densite = 1) {
 }
 /** Le sol vivant : sur la toile qui se répète, deux bruits à l'échelle du monde (plaques sèches de décembre, herbe plus
  *  ou moins dense) ; plus de répétition visible, pas une texture de plus. */
-function solVivant(m, { sec = 0xa89c5e, fort = 0.5, contraste = 0.4, cle = "sol" } = {}) {
+function solVivant(m, { sec = 0xa89c5e, fort = 0.5, contraste = 0.4, flaques = 0, cle = "sol" } = {}) {
   m.onBeforeCompile = (s) => {
-    s.uniforms.uSec = { value: new THREE.Color(sec) }; s.uniforms.uFort = { value: fort }; s.uniforms.uContraste = { value: contraste };
+    s.uniforms.uSec = { value: new THREE.Color(sec) }; s.uniforms.uFort = { value: fort }; s.uniforms.uContraste = { value: contraste }; s.uniforms.uFlaques = { value: flaques };
     s.vertexShader = s.vertexShader.replace("#include <common>", "#include <common>\nvarying vec3 vSolM;")
       .replace("#include <project_vertex>", "#include <project_vertex>\nvSolM = (modelMatrix * vec4(transformed, 1.0)).xyz;");
     s.fragmentShader = s.fragmentShader.replace("#include <common>", `#include <common>
-      varying vec3 vSolM; uniform vec3 uSec; uniform float uFort; uniform float uContraste;
+      varying vec3 vSolM; uniform vec3 uSec; uniform float uFort; uniform float uContraste; uniform float uFlaques;
       float hS(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
       float nS(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(hS(i), hS(i + vec2(1, 0)), f.x), mix(hS(i + vec2(0, 1)), hS(i + vec2(1, 1)), f.x), f.y); }
       float fS(vec2 p) { return nS(p) * 0.5 + nS(p * 2.03 + 7.1) * 0.3 + nS(p * 4.1 + 3.3) * 0.2; }`)
@@ -153,26 +157,73 @@ function solVivant(m, { sec = 0xa89c5e, fort = 0.5, contraste = 0.4, cle = "sol"
       { vec2 p = vSolM.xz; float a = fS(p / 46.0), b = fS(p / 8.0 + 17.0), c = nS(p / 1.4);
         float sec = smoothstep(0.46, 0.7, a * 0.65 + b * 0.35) * uFort;
         vec3 col = diffuseColor.rgb * (1.0 - uContraste * 0.5 + uContraste * b) * (0.95 + 0.1 * c);
-        diffuseColor.rgb = mix(col, uSec * (0.82 + 0.3 * c), sec); }`);
+        diffuseColor.rgb = mix(col, uSec * (0.82 + 0.3 * c), sec);
+        // (les flaques de décembre : le sol mouillé plus sombre, l'eau qui renvoie le ciel pâle)
+        if (uFlaques > 0.0) { float f = fS(p / 4.5 + 40.0) + 0.15 * a; float mouille = smoothstep(0.58, 0.66, f) * uFlaques, eau = smoothstep(0.66, 0.69, f) * uFlaques;
+          diffuseColor.rgb *= 1.0 - 0.3 * mouille; diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.36, 0.4, 0.45), eau * 0.6); } }`);
   };
-  m.customProgramCacheKey = () => `bola-hippodrome-${cle}-v1`;
+  m.customProgramCacheKey = () => `bola-hippodrome-${cle}-v3`;
   return m;
 }
-/** Un houppier : des lobes (icosaèdres bosselés) fusionnés, assombris vers le bas et au cœur (l'occlusion, peinte). */
-function houppier(lobes, graine) {
+/** L'atlas du feuillage de décembre, quatre tuiles de 256 px : 0 des branches nues, 1 des feuilles rousses sur leurs
+ *  branches, 2 un feuillage vert (chênes verts, lierre), 3 des aiguilles sombres (pleines, pour les conifères). Chaque
+ *  tuile est une gerbe qui part du bas, au centre : une carte posée dans le houppier rayonne depuis son cœur. */
+function peindreFeuillage() {
+  const T = 256; const [c, g] = toile(T * 4, T); const r = alea(31); g.clearRect(0, 0, T * 4, T);
+  const branche = (ox, x, y, a, l, w, n) => {
+    const x2 = x + Math.cos(a) * l, y2 = y + Math.sin(a) * l;
+    g.lineWidth = Math.max(1, w * 0.8); g.beginPath(); g.moveTo(ox + x, y); g.quadraticCurveTo(ox + (x + x2) / 2 + (r() - 0.5) * l * 0.25, (y + y2) / 2, ox + x2, y2); g.stroke();
+    if (n > 0) for (let k = 0, m = 2 + (r() < 0.4 ? 1 : 0); k < m; k++) branche(ox, x2, y2, a + (r() - 0.5) * 1.3, l * (0.62 + r() * 0.15), w * 0.62, n - 1);
+    return [x2, y2];
+  };
+  const gerbe = (ox, coul, n = 7, prof = 4) => { g.strokeStyle = coul; g.lineCap = "round"; for (let k = 0; k < n; k++) { const a = (k / n) * Math.PI * 2 + r() * 0.5; branche(ox, T / 2 + Math.cos(a) * 6, T / 2 + Math.sin(a) * 6, a, 26 + r() * 16, 3.5 + r() * 1.5, prof); } };
+  const feuilles = (ox, teintes, nb, taille) => {
+    for (let k = 0; k < nb; k++) {
+      const a = r() * Math.PI * 2, d = Math.pow(r(), 0.75) * T * (0.36 + 0.1 * Math.sin(a * 5 + ox)), x = T / 2 + Math.cos(a) * d, y = T / 2 + Math.sin(a) * d;
+      if (x < 4 || x > T - 4 || y < 4 || y > T - 4) continue;
+      g.fillStyle = teintes[Math.floor(r() * teintes.length)]; g.beginPath(); g.ellipse(ox + x, y, taille * (0.6 + r() * 0.6), taille * (0.35 + r() * 0.3), r() * 3.14, 0, Math.PI * 2); g.fill();
+    }
+  };
+  gerbe(0, "rgb(112,102,94)", 14, 5);
+  gerbe(T, "rgb(74,62,52)", 6); feuilles(T, ["#8a6a3a", "#9a7840", "#76603a", "#a88a4a", "#6a5a36", "#7e6e44", "#5f6236"], 1500, 5);
+  gerbe(2 * T, "rgb(60,52,44)", 6); feuilles(2 * T, ["#3c5427", "#47602c", "#2f4720", "#566b33", "#41592a"], 2600, 5.5);
+  { const ox = 3 * T; g.fillStyle = "#24381f"; g.fillRect(ox, 0, T, T); for (let k = 0; k < 5000; k++) { g.fillStyle = r() < 0.5 ? "rgba(60,90,50,0.5)" : "rgba(10,20,8,0.5)"; g.fillRect(ox + r() * T, r() * T, 1 + r() * 2, 3 + r() * 5); } }
+  return c;
+}
+/** Un houppier en cartes : n cartes de la tuile k (atlas peindreFeuillage), posées du cœur vers le dehors, deux faces,
+ *  la normale de chaque coin tirée du centre (le houppier est éclairé comme un volume, pas comme des plaques). */
+function houppierCartes({ n = 16, R = 3, cy = 6, etire = 1, tuile = 0, graine = 1 }) {
+  const r = alea(graine); const pos = [], nor = [], uv = [], col = [];
+  const C = new THREE.Vector3(0, cy, 0), d = new THREE.Vector3(), dr = new THREE.Vector3(), up = new THREE.Vector3(), t = new THREE.Vector3();
+  const coin = (p, u, v) => { pos.push(p.x, p.y, p.z); const q = p.clone().sub(C); q.y /= etire; q.normalize(); q.y = q.y * 0.7 + 0.3; q.normalize(); nor.push(q.x, q.y, q.z);
+    uv.push((tuile + 0.02 + u * 0.96) / 4, v); const h = Math.min(1, Math.max(0, (p.y - (cy - R * etire)) / (2 * R * etire))); const k = 0.48 + 0.55 * h; col.push(k, k, k); };
+  for (let i = 0; i < n; i++) {
+    // une touffe : centrée dans le volume du houppier (plus vers le dehors), tournée au hasard
+    d.set(r() - 0.5, r() - 0.5, r() - 0.5).normalize(); const loin = 0.35 + 0.5 * Math.sqrt(r());
+    const M0 = C.clone().addScaledVector(d, R * loin); M0.y = cy + (M0.y - cy) * etire;
+    t.set(r() - 0.5, (r() - 0.5) * 0.6, r() - 0.5).normalize(); dr.crossVectors(t, new THREE.Vector3(0, 1, 0)); if (dr.lengthSq() < 1e-4) dr.set(1, 0, 0); dr.normalize(); up.crossVectors(dr, t).normalize();
+    const S = R * (0.62 + r() * 0.3);
+    const p0 = M0.clone().addScaledVector(dr, -S).addScaledVector(up, -S), p1 = M0.clone().addScaledVector(dr, S).addScaledVector(up, -S);
+    const p2 = M0.clone().addScaledVector(dr, S).addScaledVector(up, S), p3 = M0.clone().addScaledVector(dr, -S).addScaledVector(up, S);
+    coin(p0, 0, 0); coin(p1, 1, 0); coin(p2, 1, 1); coin(p0, 0, 0); coin(p2, 1, 1); coin(p3, 0, 1);
+    coin(p1, 1, 0); coin(p0, 0, 0); coin(p3, 0, 1); coin(p1, 1, 0); coin(p3, 0, 1); coin(p2, 1, 1);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute("normal", new THREE.Float32BufferAttribute(nor, 3));
+  g.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2)); g.setAttribute("color", new THREE.Float32BufferAttribute(col, 3)); return g;
+}
+/** Le tronc et les maîtresses branches (pour les arbres nus, c'est ce qu'on voit), fusionnés. */
+function troncBranches(h, nb, graine) {
   const r = alea(graine); const geos = [];
-  for (const [x, y, z, s] of lobes) {
-    const g = new THREE.IcosahedronGeometry(1, 1); const p = g.attributes.position;
-    for (let i = 0; i < p.count; i++) { const k = 1 + (Math.sin(p.getX(i) * 4.1 + graine) * Math.sin(p.getZ(i) * 3.7 + p.getY(i) * 2.9)) * 0.13 + (r() - 0.5) * 0.06; p.setXYZ(i, p.getX(i) * k, p.getY(i) * k, p.getZ(i) * k); }
-    g.scale(s, s, s); g.translate(x, y, z); g.deleteAttribute("uv"); geos.push(g.toNonIndexed());
+  const tr = new THREE.CylinderGeometry(0.13, 0.3, h, 6); tr.translate(0, h / 2, 0); geos.push(tr);
+  for (let i = 0; i < nb; i++) {
+    const a = r() * 6.28, y0 = h * (0.55 + r() * 0.4), l = 1.6 + r() * 1.6, el = 0.5 + r() * 0.5;
+    const A = new THREE.Vector3(0, y0, 0), B = new THREE.Vector3(Math.cos(a) * l, y0 + l * el, Math.sin(a) * l);
+    const g = new THREE.CylinderGeometry(0.04, 0.1, A.distanceTo(B), 5, 1, true);
+    g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), B.clone().sub(A).normalize())); g.translate((A.x + B.x) / 2, (A.y + B.y) / 2, (A.z + B.z) / 2); geos.push(g);
   }
-  const g = mergeGeometries(geos); g.computeVertexNormals();
-  g.computeBoundingBox(); const b = g.boundingBox, p = g.attributes.position, n = g.attributes.normal, col = new Float32Array(p.count * 3);
-  for (let i = 0; i < p.count; i++) {
-    const v = (p.getY(i) - b.min.y) / (b.max.y - b.min.y), cote = Math.max(0, n.getY(i)) * 0.15;
-    const k = 0.5 + 0.5 * Math.pow(v, 0.8) + cote + (r() - 0.5) * 0.08; col[3 * i] = col[3 * i + 1] = col[3 * i + 2] = Math.min(1.15, k);
-  }
-  g.setAttribute("color", new THREE.BufferAttribute(col, 3)); return g;
+  for (const g of geos) g.deleteAttribute("uv");
+  return mergeGeometries(geos.map((g) => g.toNonIndexed()));
 }
 /** Un toit à deux pans sur un rectangle R (repère de rectangle()), à la hauteur y, faîtage le long du grand côté. */
 function toitDeuxPans(R, y, hf, debord = 0.35) {
@@ -259,8 +310,10 @@ export async function creerHippodrome(renderer, options = {}) {
   const scene = new THREE.Scene();
   const HORIZON = new THREE.Color(0xd3dbe2);
   scene.background = HORIZON.clone(); scene.fog = new THREE.Fog(HORIZON, 170, 1100);
-  renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.0; renderer.outputColorSpace = THREE.SRGBColorSpace;
-  renderer.shadowMap.enabled = !!Q.ombres; renderer.shadowMap.type = THREE.PCFSoftShadowMap; renderer.shadowMap.autoUpdate = false;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 0.88; renderer.outputColorSpace = THREE.SRGBColorSpace;
+  // (3e passe : les joueurs projettent leur ombre au soleil de décembre, longue ; la carte d'ombre suit donc chaque image,
+  // sur le seul city : 52 m de côté, 1024 px sur le téléphone)
+  renderer.shadowMap.enabled = !!Q.ombres; renderer.shadowMap.type = Q.ombreDouce ? THREE.PCFSoftShadowMap : THREE.PCFShadowMap; renderer.shadowMap.autoUpdate = !!Q.ombres;
   const temps = { value: 0 };
   const majTemps = [];
   const camera = new THREE.PerspectiveCamera(35, largeur / hauteur, 0.1, 1600);
@@ -274,12 +327,12 @@ export async function creerHippodrome(renderer, options = {}) {
 
   // ---- la lumière : un dimanche de décembre vers 14 h (soleil à 15° du sud-sud-ouest, derrière la caméra de la télé)
   const soleilDir = new THREE.Vector3(-0.52, 0.29, -0.8).normalize();
-  scene.add(new THREE.HemisphereLight(0xcfdcec, 0x434a2e, 1.15));
-  const soleil = new THREE.DirectionalLight(0xffe4c4, 3.0); soleil.position.copy(soleilDir).multiplyScalar(60); soleil.target.position.set(0, 0, 0);
+  scene.add(new THREE.HemisphereLight(0xcfdcec, 0x434a2e, 0.9));
+  const soleil = new THREE.DirectionalLight(0xffe4c4, 4.6); soleil.position.copy(soleilDir).multiplyScalar(60); soleil.target.position.set(0, 0, 0);
   scene.add(soleil, soleil.target);
   if (Q.ombres) {
     soleil.castShadow = true; soleil.shadow.mapSize.set(Q.tailleOmbre, Q.tailleOmbre); const sc = soleil.shadow.camera;
-    sc.left = -26; sc.right = 26; sc.top = 26; sc.bottom = -26; sc.near = 10; sc.far = 140; soleil.shadow.bias = -0.0005; soleil.shadow.normalBias = 0.04;
+    sc.left = -26; sc.right = 26; sc.top = 26; sc.bottom = -26; sc.near = 10; sc.far = 140; sc.updateProjectionMatrix(); soleil.shadow.bias = -0.0005; soleil.shadow.normalBias = 0.04;
   }
 
   // ---- le ciel : un dôme en dégradé, le halo du soleil, quelques voiles de nuages
@@ -336,7 +389,7 @@ export async function creerHippodrome(renderer, options = {}) {
   await pause();
   // les allées, les rues, le parking (bitume) ; les grandes rues plus sombres
   const texBitume = texDe(peindreSol("#77797b", 20, 3, 40));
-  const matBitume = decal(solVivant(new THREE.MeshLambertMaterial({ map: texBitume, side: THREE.DoubleSide }), { sec: 0x6a6a66, fort: 0.3, contraste: 0.18, cle: "bitume" }), 3);
+  const matBitume = decal(solVivant(new THREE.MeshLambertMaterial({ map: texBitume, side: THREE.DoubleSide }), { sec: 0x6a6a66, fort: 0.3, contraste: 0.18, flaques: 1, cle: "bitume" }), 3);
   const matRue = decal(new THREE.MeshLambertMaterial({ map: texBitume, color: 0x8a8d92, side: THREE.DoubleSide }), 3);
   const allees = [], rues = [];
   for (const c of CHEMINS) { const w = c[0], pts = paires(c, 1); if (pts.length < 2) continue; (w >= 6 ? rues : allees).push(ruban(pts, w, w >= 6 ? 0.05 : 0.06)); }
@@ -528,33 +581,36 @@ export async function creerHippodrome(renderer, options = {}) {
     const prochesArrivee = (x, z) => ARRIVEE.some(([ax, az], i) => { if (i === 0) return false; const [bx, bz] = ARRIVEE[i - 1], dx = ax - bx, dz = az - bz, l2 = dx * dx + dz * dz;
       const t = Math.max(0, Math.min(1, ((x - bx) * dx + (z - bz) * dz) / l2)); return Math.hypot(x - bx - dx * t, z - bz - dz * t) < 9; });
     const garde = pos.filter((p) => !(Math.abs(p[0]) < DIM.TL / 2 + 4 && Math.abs(p[1]) < DIM.Tl / 2 + 4) && !prochesArrivee(p[0], p[1])).filter(() => r() < Q.arbres);
-    const tronc = new THREE.CylinderGeometry(0.14, 0.28, 4.4, 6); tronc.translate(0, 2.2, 0);
+    // (c : hauteur du cœur du houppier, rho : son rayon, pour l'ombre ; part : la part cumulée de chaque forme)
     const formes = [
-      { geo: houppier([[0, 5.6, 0, 2.5], [1.5, 5.0, 0.6, 1.9], [-1.4, 5.2, -0.5, 2.0], [0.3, 6.9, -0.4, 1.8], [-0.5, 4.8, 1.5, 1.7], [0.6, 4.7, -1.5, 1.6]], 3),
-        teintes: [0x4a5a2c, 0x56602f, 0x5f5a30, 0x6d5a32, 0x7a6436, 0x4b5b33, 0x3e5029, 0x6a5030], c: 5.6, rho: 2.8, part: 0.64 },
-      { geo: houppier([[0, 4.8, 0, 1.3], [0, 6.6, 0, 1.45], [0, 8.6, 0, 1.3], [0.2, 10.4, 0.1, 0.95]], 5), teintes: [0x6f6a3a, 0x7d6c3a, 0x5d6234, 0x86703c], c: 7.5, rho: 1.4, part: 0.82 },
-      { geo: null, teintes: [0x2b4128, 0x34492c, 0x2f3f2a], c: 5.5, rho: 2.3, part: 1 },
+      { geo: houppierCartes({ n: 22, R: 3.1, cy: 6.4, tuile: 0, graine: 3 }), tronc: troncBranches(6.2, 6, 3), teintes: [0xd8ccd0, 0xcfc4bf, 0xe0d6d2], c: 6.4, rho: 2.2, part: 0.16 },
+      { geo: houppierCartes({ n: 16, R: 2.9, cy: 5.8, tuile: 1, graine: 5 }), tronc: troncBranches(5.4, 5, 5), teintes: [0xffffff, 0xf0e6d6, 0xffefd8], c: 5.8, rho: 2.7, part: 0.48 },
+      { geo: houppierCartes({ n: 18, R: 2.8, cy: 5.2, tuile: 2, graine: 7 }), tronc: troncBranches(4.6, 4, 7), teintes: [0xffffff, 0xe8f0e0, 0xf4f4e6], c: 5.2, rho: 2.8, part: 0.64 },
+      { geo: houppierCartes({ n: 18, R: 1.5, cy: 8.4, etire: 3.0, tuile: 1, graine: 9 }), tronc: troncBranches(10.5, 3, 9), teintes: [0xffffff, 0xf2ead8], c: 8.4, rho: 1.6, part: 0.82 },
+      { geo: null, tronc: null, teintes: [0xffffff, 0xe4ecdf, 0xd4dccd], c: 5.5, rho: 2.3, part: 1 },
     ];
-    { const cs = []; for (const [rr, hh, y] of [[2.7, 4.2, 3.9], [2.1, 3.6, 5.9], [1.4, 3.0, 7.9], [0.7, 2.0, 9.4]]) { const g = new THREE.ConeGeometry(rr, hh, 9); g.translate(0, y, 0); g.deleteAttribute("uv"); cs.push(g.toNonIndexed()); }
-      const g = mergeGeometries(cs); const p = g.attributes.position, col = new Float32Array(p.count * 3);
-      for (let i = 0; i < p.count; i++) { const k = 0.55 + 0.5 * Math.min(1, Math.max(0, (p.getY(i) - 2) / 8)) + (Math.hypot(p.getX(i), p.getZ(i)) > 0.5 ? 0.08 : -0.1); col[3 * i] = col[3 * i + 1] = col[3 * i + 2] = k; }
-      g.setAttribute("color", new THREE.BufferAttribute(col, 3)); formes[2].geo = g; }
+    { const cs = []; for (const [rr, hh, y] of [[2.7, 4.2, 3.9], [2.1, 3.6, 5.9], [1.4, 3.0, 7.9], [0.7, 2.0, 9.4]]) { const g = new THREE.ConeGeometry(rr, hh, 9); g.translate(0, y, 0); cs.push(g.toNonIndexed()); }
+      const g = mergeGeometries(cs); const p = g.attributes.position, col = new Float32Array(p.count * 3), uv = g.attributes.uv;
+      for (let i = 0; i < p.count; i++) { const k = 0.55 + 0.5 * Math.min(1, Math.max(0, (p.getY(i) - 2) / 8)) + (Math.hypot(p.getX(i), p.getZ(i)) > 0.5 ? 0.08 : -0.1); col[3 * i] = col[3 * i + 1] = col[3 * i + 2] = k;
+        uv.setXY(i, (3 + 0.1 + 0.8 * ((p.getX(i) * 0.37 + p.getZ(i) * 0.21 + p.getY(i) * 0.13) % 1 + 1) % 1) / 4, 0.1 + 0.8 * ((p.getY(i) * 0.29) % 1)); }
+      g.setAttribute("color", new THREE.BufferAttribute(col, 3)); formes[4].geo = g; formes[4].tronc = troncBranches(3, 0, 11); }
     const parForme = formes.map(() => []);
     for (const p of garde) { const u = r(); parForme[formes.findIndex((f) => u < f.part)].push(p); }
-    const matFeuilles = new THREE.MeshLambertMaterial({ vertexColors: true });
-    const imT = new THREE.InstancedMesh(tronc, new THREE.MeshLambertMaterial({ color: 0x4b3d33 }), garde.length);
-    const M = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new THREE.Vector3(), c = new THREE.Color(), Y = new THREE.Vector3(0, 1, 0); let iT = 0;
+    const atlas = texDe(peindreFeuillage()); atlas.wrapS = atlas.wrapT = THREE.ClampToEdgeWrapping;
+    const matFeuilles = new THREE.MeshLambertMaterial({ map: atlas, vertexColors: true, alphaTest: 0.42 });
+    const matBois = new THREE.MeshLambertMaterial({ color: 0x4a4038 });
+    const M = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new THREE.Vector3(), c = new THREE.Color(), Y = new THREE.Vector3(0, 1, 0);
     formes.forEach((f, k) => {
-      const liste = parForme[k]; if (!liste.length) return; const im = new THREE.InstancedMesh(f.geo, matFeuilles, liste.length);
+      const liste = parForme[k]; if (!liste.length) return;
+      const im = new THREE.InstancedMesh(f.geo, matFeuilles, liste.length), imT = new THREE.InstancedMesh(f.tronc, matBois, liste.length);
       liste.forEach(([x, z, e0], i) => {
         const e = e0 * (0.8 + r() * 0.5), eh = e * (0.88 + r() * 0.3); q.setFromAxisAngle(Y, r() * 6.28); s.set(e, eh, e);
-        M.compose(new THREE.Vector3(x, 0, z), q, s); im.setMatrixAt(i, M); im.setColorAt(i, c.setHex(f.teintes[Math.floor(r() * f.teintes.length)]).multiplyScalar(1.05 + r() * 0.2));
-        imT.setMatrixAt(iT++, M);
-        ombres.push([x, z, f.c * eh, f.rho * e]);
+        M.compose(new THREE.Vector3(x, 0, z), q, s); im.setMatrixAt(i, M); im.setColorAt(i, c.setHex(f.teintes[Math.floor(r() * f.teintes.length)]).multiplyScalar(0.95 + r() * 0.15));
+        imT.setMatrixAt(i, M);
+        ombres.push([x, z, f.c * eh, f.rho * e * (k === 0 || k === 3 ? 0.6 : 1)]);
       });
-      im.name = "arbres_" + k; dehors.add(im);
+      im.name = "arbres_" + k; imT.name = "arbres_bois_" + k; dehors.add(im, imT);
     });
-    imT.count = iT; imT.name = "arbres_troncs"; dehors.add(imT);
   }
   await pause();
 
@@ -564,7 +620,7 @@ export async function creerHippodrome(renderer, options = {}) {
     const g = new THREE.PlaneGeometry(1, 1); g.rotateX(-Math.PI / 2);
     const liste = [];
     // (les mâts du city, posés plus bas, aux coins de la place ; pas celui dont l'ombre traverserait le terrain)
-    for (const [x, z] of [[DIM.TL / 2 + 2.5, DIM.Tl / 2 + 1.8], [-DIM.TL / 2 - 2.5, DIM.Tl / 2 + 1.8], [DIM.TL / 2 + 2.5, -DIM.Tl / 2 - 1.8]]) ombres.push([x, z, 11, 0]);
+    if (!Q.ombres) for (const [x, z] of [[DIM.TL / 2 + 2.5, DIM.Tl / 2 + 1.8], [-DIM.TL / 2 - 2.5, DIM.Tl / 2 + 1.8], [DIM.TL / 2 + 2.5, -DIM.Tl / 2 - 1.8]]) ombres.push([x, z, 11, 0]);
     for (const [x, z, hc, rho] of ombres) {
       if (rho > 0) { const D = hc / tanE; liste.push([x + d.x * D, z + d.y * D, rho * 1.9, (2 * rho / sinE) * 0.85]); const Dt = Math.max(0, hc - rho) / tanE; liste.push([x + d.x * Dt / 2, z + d.y * Dt / 2, 0.5, Dt]); }
       else { const D = hc / tanE; liste.push([x + d.x * D / 2, z + d.y * D / 2, 0.8, D]); }
@@ -599,7 +655,7 @@ export async function creerHippodrome(renderer, options = {}) {
     fibres.customProgramCacheKey = () => "bola-hippodrome-fibres-v1";
     const g = gGazon.clone(); const im = new THREE.InstancedMesh(g, fibres, Q.couches); const M = new THREE.Matrix4(), rangs = new Float32Array(Q.couches), col = new THREE.Color();
     for (let i = 1; i <= Q.couches; i++) { const u = i / Q.couches; im.setMatrixAt(i - 1, M.makeTranslation(0, u * hauteurFibre, 0)); rangs[i - 1] = u; im.setColorAt(i - 1, col.setScalar(0.5 + 0.5 * u)); }
-    g.setAttribute("aCouche", new THREE.InstancedBufferAttribute(rangs, 1)); im.name = "gazon_fibres"; im.frustumCulled = false; im.renderOrder = -1; city.add(im);
+    g.setAttribute("aCouche", new THREE.InstancedBufferAttribute(rangs, 1)); im.name = "gazon_fibres"; im.receiveShadow = !!Q.ombres; im.frustumCulled = false; im.renderOrder = -1; city.add(im);
   }
 
   // la barrière : des poteaux carrés tous les 2 m, deux lisses, des barreaux entre les deux (un alphaTest) ; anthracite
@@ -707,6 +763,6 @@ export async function creerHippodrome(renderer, options = {}) {
   return {
     scene, camera, renderer, composer, emplacements: {}, envCube: { value: null }, ao: null, trainees: null, points: { rond: new THREE.Vector3() }, plans: {},
     cadrer() {}, rendre, majTemps, temps, bloom, etalon, DIM, fxaa, lyres: null, flashs: null, infos: { terrain: "hippodrome" }, arrivee,
-    majOmbres() { renderer.shadowMap.needsUpdate = !!Q.ombres; }, majReflets() {}, logos: { bola: logoBola, sfl: sigleSfl, symbole: logoSymbole },
+    ombresJoueurs: !!Q.ombres, majOmbres() { renderer.shadowMap.needsUpdate = !!Q.ombres; }, majReflets() {}, logos: { bola: logoBola, sfl: sigleSfl, symbole: logoSymbole },
   };
 }
