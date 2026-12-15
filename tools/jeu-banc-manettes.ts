@@ -294,7 +294,7 @@ function deuxManettes(graine: number) {
   // les chutes plus courtes, les alas qui tiennent la largeur et le bloc bas plus bas changent le match de l'IA ; f0095cf5
   // au lot C ; la même que celle du banc physique, npx tsx tools/jeu-banc.ts --graine=7)
   // (14/12 : l'élan de Bola 27 réuni avec la passe #32 ; 72b56bf5 à la passe #32 seule, bac69fd2 à l'élan seul)
-  const REF = 'd959e04e'; // (14/12 : les sorties de terrain ; avant, aaf3eeb4)
+  const REF = 'b1259ccd'; // (14/12 : les sorties de terrain ; avant, aaf3eeb4)
   verifier('IA contre IA inchangée (graine 7)', empreinte(m) === REF, `${empreinte(m)} (attendu ${REF}, celle du banc physique)`);
 }
 

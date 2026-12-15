@@ -158,7 +158,7 @@ function conduireParTouches(m, j, appui, ux, uz, s, d) {
   const veut = (it?.allure ?? 0) > 0.05 && !!(it.dx || it.dz);
   const bs = hypot(b.v.x, b.v.z);
   const pres = C.pres + C.presV * s;
-  let vx, vz, rot = C.rot, raison = 'arret';
+  let vx, vz, rot = C.rot, raison = 'arret', droit = false;
   if (!veut) {
     // sans stick : la balle s'arrête où il s'arrête
     const vr = hypot(b.v.x - j.v.x, b.v.z - j.v.z);
@@ -192,7 +192,12 @@ function conduireParTouches(m, j, appui, ux, uz, s, d) {
     // le pied qui suit : au trot un pied puis l'autre, en sprint le même
     if (raison !== 'sort' && raison !== 'depart' && !sprint) j.aimCote = -j.aimCote;
     // (en tournant, ou pour la ramener devant lui, de petites touches rapprochées : la balle suit le virage)
-    const T = tourne ? 0.18 : raison === 'sort' ? 0.2 : clamp(sprint ? 2 * pasDt : pasDt, 0.22, 0.6);
+    // (15/12, Sabri : « il colle encore ») en ligne droite, une touche franche toutes les C.pasTrot foulées (C.pasSprint
+    // en sprint) : la balle part nettement devant, glisse, ralentit, il la rattrape ; plus la touche est espacée, plus
+    // elle s'éloigne entre deux touches
+    droit = !tourne && raison !== 'sort';
+    const T = tourne ? 0.18 : raison === 'sort' ? 0.2 : clamp((sprint ? C.pasSprint : C.pasTrot) * pasDt, 0.22, C.tMax);
+    if (droit) rot = C.rotDroit;
     // où il sera dans T s : sa vitesse va vers celle qu'il veut (au plus C.acc m/s²)
     const vW = (it.sprint ?? 0) > 0.5 ? CORPS.vSprintBalle : Math.max(CORPS.vMarche, CORPS.vTrot * Math.min(1, it.allure));
     const ex = fa * vW - j.v.x, ez = ga * vW - j.v.z, k = T - C.tau * (1 - Math.exp(-T / C.tau));
@@ -205,12 +210,14 @@ function conduireParTouches(m, j, appui, ux, uz, s, d) {
       const v0 = Math.max(0, s - 2);
       vx = fa * v0; vz = ga * v0;
     } else {
-      const v0 = vitesseTouche(D, T, C.rot);
+      const v0 = vitesseTouche(D, T, rot);
       vx = (dx / D) * v0; vz = (dz / D) * v0;
     }
     // (pas plus de A.ecart m/s d'écart avec lui : une touche, pas une frappe)
     const ox = vx - j.v.x, oz = vz - j.v.z, o = hypot(ox, oz);
-    if (o > A.ecart) { vx = j.v.x + (ox / o) * A.ecart; vz = j.v.z + (oz / o) * A.ecart; }
+    // (en ligne droite, pas plus de C.dvDroit : au-delà, la balle sortirait de sa portée avant de ralentir)
+    const oMax = droit ? C.dvDroit : A.ecart;
+    if (o > oMax) { vx = j.v.x + (ox / o) * oMax; vz = j.v.z + (oz / o) * oMax; }
   }
   b.v.x = vx; b.v.z = vz; if (b.p.y < R + 0.03) b.v.y = Math.min(b.v.y, 0);
   b.w.x = (vz / R) * rot; b.w.z = (-vx / R) * rot; b.w.y = 0;

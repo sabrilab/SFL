@@ -224,3 +224,9 @@ ballon, peut-être un autre qui le reprend ». Depuis le 15/12, le porteur ne ti
   `_test.camera(pos, regard)`).
 - Mesuré le 15/12 : 0 balle échappée seule sur 6 matchs IA (comme avec l'aimant), 3,9 buts par match IA (5,3 avant),
   les tacles prennent plus souvent la balle (5,3 par match, 3,4 avant). Empreinte graine 7 : `d959e04e`.
+
+### 15/12 nuit : ballon BOLA, touches plus marquées, son sur iPhone
+
+- Le ballon est celui du site (douze panneaux en pétale, logo sur une face, symbole au dos) : `src/lib/jeu/rendu/ballon-bola.js`, peint sur une toile à la création du match. Il repose sur la pointe des fibres du gazon (`LEVE`, `match.js`), plus sur le sol qu'elles recouvrent.
+- Conduite : en ligne droite, une touche toutes les `pasTrot` foulées (`pasSprint` en sprint), `dvDroit` m/s de plus que le joueur au plus (`JEU.conduite`). La balle va de 0,45 à 0,85 m devant lui au trot. Empreinte graine 7 = `b1259ccd`.
+- Son sur iPhone (`rendu/son.js`, `voieMedia`) : session audio « playback » ou, à défaut, un `<audio>` muet en boucle (le son joue même bouton silencieux mis), ouverture sur `touchend` et `click`, reprise au retour sur la page. Non essayé sur un vrai iPhone depuis le cloud.

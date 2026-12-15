@@ -130,7 +130,10 @@ export const JEU = {
   //   freine vite et le joueur la rattrape ; 1 = elle roule tout de suite) ; lat : m, de part et d'autre de l'axe (un
   //   pied puis l'autre au trot) ; zoneLat, loin : m, la zone devant lui hors de laquelle il la corrige tout de suite ;
   //   tau     s : le temps que met le joueur à prendre la vitesse voulue, pour prévoir où il sera à la touche suivante
-  conduite: { touches: true, portee: 0.98, pres: 0.33, presV: 0.03, min: 0.08, elan: 0.07, rot: 0.2, lat: 0.11, zoneLat: 0.27, loin: 0.55, tau: 0.7 },
+  //   (15/12 nuit, Sabri : « il colle encore un peu ») en ligne droite : une touche toutes les pasTrot foulées (pasSprint en
+  //   sprint), tMax s au plus, sans rotation donnée (rotDroit), et dvDroit m/s de plus que le joueur au plus : la balle
+  //   va de ~0,45 à ~0,85 m devant lui au trot (0,55 à 1 m en sprint), au lieu de rester à 0,5 m à 10 cm près
+  conduite: { touches: true, portee: 1.3, pres: 0.33, presV: 0.03, min: 0.08, elan: 0.07, rot: 0.2, rotDroit: 0, pasTrot: 2, pasSprint: 3.5, tMax: 0.9, dvDroit: 2.5, lat: 0.11, zoneLat: 0.27, loin: 0.78, tau: 0.7 },
   aide: { pouce: 1, manette: 0.5, ia: 0 },
   coneAide: { pouce: (45 * Math.PI) / 180, manette: (30 * Math.PI) / 180 },
   duree: 150,                       // s : un match
