@@ -40,10 +40,10 @@ export function creerApercu(conteneur, { reduit = false } = {}) {
     tete = creerTeteKit(apparence) ?? creerTetePate(apparence, { fin: true });
     // le cadre : la tête (du sommet au menton), pas le cou ; le centre de la boîte en x et z, le milieu de la tête en y
     const boite = new THREE.Box3().setFromObject(tete), centre = boite.getCenter(new THREE.Vector3()), l = boite.max.x - boite.min.x;
-    centre.y = boite.max.y - 0.62 * l;
+    centre.y = boite.max.y - 0.7 * l;
     tete.position.sub(centre);
     pivot.add(tete);
-    const h = l * 1.55;
+    const h = l * 1.8;
     camera.position.set(0, h * 0.03, (h * 0.5) / Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) / Math.min(1, camera.aspect * 1.05));
     camera.lookAt(0, 0, 0);
   }
