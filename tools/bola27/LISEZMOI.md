@@ -230,3 +230,11 @@ ballon, peut-être un autre qui le reprend ». Depuis le 15/12, le porteur ne ti
 - Le ballon est celui du site (douze panneaux en pétale, logo sur une face, symbole au dos) : `src/lib/jeu/rendu/ballon-bola.js`, peint sur une toile à la création du match. Il repose sur la pointe des fibres du gazon (`LEVE`, `match.js`), plus sur le sol qu'elles recouvrent.
 - Conduite : en ligne droite, une touche toutes les `pasTrot` foulées (`pasSprint` en sprint), `dvDroit` m/s de plus que le joueur au plus (`JEU.conduite`). La balle va de 0,45 à 0,85 m devant lui au trot. Empreinte graine 7 = `b1259ccd`.
 - Son sur iPhone (`rendu/son.js`, `voieMedia`) : session audio « playback » ou, à défaut, un `<audio>` muet en boucle (le son joue même bouton silencieux mis), ouverture sur `touchend` et `click`, reprise au retour sur la page. Non essayé sur un vrai iPhone depuis le cloud.
+
+### 15/12 nuit : la régulation (passes plus faciles à recevoir, moins de sorties)
+
+Réglages `JEU.regul` (`sim/constantes.js`), code dans `sim/monde.js` :
+- le receveur humain d'une passe vient au ballon même stick tenu (avec les aides) ; il reprend la main en poussant à l'opposé 0,3 s ;
+- `longerLigne` : balle au pied, le porteur (humain aidé ou IA) longe la ligne au lieu de la franchir ;
+- `lisiere` : une balle libre et lente qui roule vers une ligne s'arrête 15 cm avant (jamais une frappe, jamais devant le but).
+Mesure sur 8 matchs IA (`/tmp/outils/hors.ts`, non versionné) : 8,1 sorties par match avant, 4,4 après.
