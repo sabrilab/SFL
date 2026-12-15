@@ -17,6 +17,7 @@ import { cn } from "@/lib/utils";
 import { CLASSE_SCORE } from "@/lib/jeu/police.js";
 import { creerSalon, lireCode } from "@/lib/jeu/reseau/salon.js";
 import { retardPour } from "@/lib/jeu/reseau/synchro.js";
+import { lireAvatar, type Apparence } from "./avatar";
 
 type Terrain = "salle" | "hippodrome";
 export type MatchLigne = {
@@ -64,6 +65,8 @@ export function useEnLigne({
   const goAttente = useRef<Go | null>(null);
   const goHote = useRef<Go | null>(null);
   const [attendLui, setAttendLui] = useState(false);
+  // (15/12) l'avatar de ton pote : ses cinq joueurs portent sa tête (chacun envoie le sien à la connexion)
+  const [avatarPote, setAvatarPote] = useState<Apparence | null>(null);
   const numero = useRef(0);
   const terrainVu = useRef(terrain);
   useEffect(() => {
@@ -103,6 +106,7 @@ export function useEnLigne({
     goAttente.current = null;
     setGoRecu(null);
     setAttendLui(false);
+    setAvatarPote(null);
     if (enMatch) match.current?.enLigne.quitter();
     setEnMatch(false);
   }
@@ -111,9 +115,20 @@ export function useEnLigne({
     salon.current?.fermer();
     const s = creerSalon({ role, code }) as unknown as Salon;
     salon.current = s;
-    s.abonner((e) => setEtat(e));
+    let envoye = false;
+    s.abonner((e) => {
+      setEtat(e);
+      if (e.etat === "connecte" && !envoye) {
+        envoye = true;
+        s.envoyer({ t: "avatar", a: lireAvatar() });
+      }
+    });
     s.surJeu = (o: Message) => {
-      if (o.t === "go") {
+      if (o.t === "avatar") {
+        const a = (o as { a?: unknown }).a;
+        // (donnée venue d'un autre appareil : un objet simple, remis dans les bornes du schéma par le jeu)
+        setAvatarPote(a && typeof a === "object" && !Array.isArray(a) ? (a as Apparence) : null);
+      } else if (o.t === "go") {
         goAttente.current = o as Go;
         setGoRecu(o as Go);
         tenter();
@@ -168,7 +183,7 @@ export function useEnLigne({
     setOuvert(false);
     setMasqueFin(true);
   };
-  return { etat, visible, setOuvert, cacher, enMatch, message, attendLui, goRecu, ouvrir, fermer, jouer, perdu, surPret: tenter };
+  return { etat, avatarPote, visible, setOuvert, cacher, enMatch, message, attendLui, goRecu, ouvrir, fermer, jouer, perdu, surPret: tenter };
 }
 
 type EnLigne = ReturnType<typeof useEnLigne>;

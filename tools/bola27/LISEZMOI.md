@@ -261,3 +261,13 @@ d'un demi-tour chez l'invité : `poserMiroir`, `versMondeJeu`, `match.js`).
   mêmes empreintes, 0 désaccord). Essai à deux navigateurs (iPhone 14 et iPad Mini émulés) : connectés, même match.
 - Pas encore essayé sur deux vrais appareils. « Réduire les animations » n'abrège pas l'intro en ligne (le monde doit
   être le même des deux côtés). Les manettes marchent si elles sont rangées dans l'équipe de l'appareil.
+
+### 15/12 nuit : l'accueil en salon, les têtes par équipe
+
+- Sabri : « à l'accueil, il y a le joueur qui est au milieu […] comme sur Fortnite […] ajouter un ami ». Avant le match,
+  ton joueur seul au milieu du terrain, de face ; à sa droite un « + » (Ajouter un ami) qui crée le match à deux et
+  montre le code et le lien ; ton pote arrivé, son joueur s'y tient (« Ton pote »). `match.js` `vitrine`, `poserVitrine`,
+  `cameraVitrine` (affichage seul, la simulation n'est pas touchée) ; la page lit `etat.plus` pour poser le « + ».
+- Sabri : « mes 5 joueurs de mon équipe, ils ont ma tête et lui, ses 5 joueurs de son équipe, ils ont sa tête ». Les
+  avatars (localStorage `bola27.avatar`) s'échangent à la connexion ; `apparencesEquipes` (page.tsx) pose le tien sur tes
+  cinq, le sien sur les cinq autres, chacun un peu plus grand, petit, costaud ou fin. Contre l'IA, ton équipe a ta tête.
