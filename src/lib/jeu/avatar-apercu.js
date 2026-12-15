@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { creerTetePate } from './tete-pate.js';
+import { chargerKit, creerTeteKit } from './tete-kit.js';
 
 /** Monte l'aperçu dans conteneur. Renvoie { montrer(apparence), detruire() }. */
 export function creerApercu(conteneur, { reduit = false } = {}) {
@@ -29,11 +30,14 @@ export function creerApercu(conteneur, { reduit = false } = {}) {
 
   const pivot = new THREE.Group();
   scene.add(pivot);
-  let tete = null;
+  let tete = null, derniere = null, vivant = true;
+  chargerKit().then(() => { if (vivant && derniere) montrer(derniere); }).catch(() => {});
   /** Refait la tête. */
   function montrer(apparence) {
     if (tete) { pivot.remove(tete); tete.userData.dispose?.(); }
-    tete = creerTetePate(apparence, { fin: true });
+    // (15/12) la même tête qu'en match : celle du kit (tete-kit.js) dès qu'il est chargé, sinon la tête « pâte à modeler »
+    derniere = apparence;
+    tete = creerTeteKit(apparence) ?? creerTetePate(apparence, { fin: true });
     // le cadre : la tête (du sommet au menton), pas le cou ; le centre de la boîte en x et z, le milieu de la tête en y
     const boite = new THREE.Box3().setFromObject(tete), centre = boite.getCenter(new THREE.Vector3()), l = boite.max.x - boite.min.x;
     centre.y = boite.max.y - 0.62 * l;
@@ -75,6 +79,7 @@ export function creerApercu(conteneur, { reduit = false } = {}) {
   return {
     montrer,
     detruire() {
+      vivant = false;
       cancelAnimationFrame(boucle); obs.disconnect();
       if (tete) tete.userData.dispose?.();
       scene.environment?.dispose();
