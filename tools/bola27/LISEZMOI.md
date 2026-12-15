@@ -271,3 +271,17 @@ d'un demi-tour chez l'invité : `poserMiroir`, `versMondeJeu`, `match.js`).
 - Sabri : « mes 5 joueurs de mon équipe, ils ont ma tête et lui, ses 5 joueurs de son équipe, ils ont sa tête ». Les
   avatars (localStorage `bola27.avatar`) s'échangent à la connexion ; `apparencesEquipes` (page.tsx) pose le tien sur tes
   cinq, le sien sur les cinq autres, chacun un peu plus grand, petit, costaud ou fin. Contre l'IA, ton équipe a ta tête.
+## La visée du tir au doigt (15/12)
+
+Sabri : « quand on clique sur le tir, on peut choisir, au niveau du bouton, les directions » ; « selon l'angle […] il faut
+que le jeu comprenne qu'on a envie de faire une enroulée ».
+
+- `tactile.tsx` : le bouton Tir tenu, le doigt glissé vise (`onVise` → `viserTir`, `entrees/tactile.js` `T.vise`) ; une
+  flèche blanche tourne autour du bouton, la forme suit le doigt. Un appui sans glisser frappe comme avant. Les anciens
+  glissés du bouton Tir (haut : piqué, côté : finesse) n'existent plus au doigt ; les combinaisons de la manette restent.
+- `entrees/commande.js` : la direction du doigt (repère du jeu) donne le côté du but, sa course l'écart au centre
+  (`it.viseX`, `it.viseAuto`).
+- `sim/gestes.js` `frappeAuto` (réglages `JEU.viseeTir`) : de biais vers le poteau opposé, de 4,5 à 14 m : l'enroulée,
+  avec plus d'effet et de portance (`b.cl`, `sim/ballon.js`) pour que la courbe se voie (45 cm de flèche sur 10 m) ; de
+  près : forte à ras de terre ; sinon la frappe en force. L'IA et la manette ne passent pas par là (empreinte inchangée).
+- Essai : la scène se rejoue en posant le joueur de biais, le bouton Tir tenu par CDP et le doigt glissé.

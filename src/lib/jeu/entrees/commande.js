@@ -122,7 +122,7 @@ export function phaseDe(M, e) {
 function vide(it) {
   it.dx = 0; it.dz = 0; it.allure = 0; it.sprint = 0; it.regard = null;
   it.contenir = false; it.protege = false; it.charge = false; it.tire = false; it.presse = false; it.renfort = false; it.sortie = false;
-  it.tenir = false; it.puissance = null; it.bref = false; it.viseX = null;
+  it.tenir = false; it.puissance = null; it.bref = false; it.viseX = null; it.viseAuto = false;
   return it;
 }
 
@@ -220,7 +220,20 @@ export function lireManette(cmd, etat, t, M, e, versJeu) {
     it.protege = lt && p === j && st.amp < 0.2;
     if (lt && st.amp >= 0.2) { it.allure = Math.min(it.allure, 0.6); it.sprint = 0; }
     const { lb, rb, r2 } = modificateursDe(b);
-    const viseX = dirStick ? Math.max(-1, Math.min(1, dirStick.x)) * (BUT_DL - 0.35) : 0;
+    let viseX = dirStick ? Math.max(-1, Math.min(1, dirStick.x)) * (BUT_DL - 0.35) : 0;
+    // (15/12, Sabri : « quand on clique sur le tir, on peut choisir, au niveau du bouton, les directions ») le doigt
+    // glissé depuis le bouton Tir vise : sa direction (repère du jeu) donne le côté du but, sa course l'écart au centre
+    // (à fond : le poteau) ; la simulation choisit alors la frappe (gestes.js frappeAuto : enroulée, à ras de terre, en force)
+    const V = etat.vise;
+    let viseAuto = false;
+    if (V?.on) {
+      const amp = Math.min(1, Math.hypot(V.x, V.y));
+      if (amp > 0.2) {
+        const g = versJeu(V.x / amp, -V.y / amp), gl = Math.hypot(g.x, g.z) || 1;
+        viseX = Math.max(-1, Math.min(1, (g.x / gl) * amp * 1.15)) * (BUT_DL - 0.35);
+        viseAuto = true;
+      }
+    }
     // (bola-app#32) une balle libre au sol, à portée de prise : ○ / B la prend (elle vient au pied), avec ou sans R2
     // (au pied, à moins de 0,9 m, elle se frappe : ○ est alors la frappe)
     const prise = libreSol(M, j);
@@ -256,7 +269,7 @@ export function lireManette(cmd, etat, t, M, e, versJeu) {
     if (cmd.jauge) {
       const jg = cmd.jauge, dur = t - jg.t0;
       cmd.p = Math.min(1, dur / JEU.jauge);
-      it.tenir = true; it.puissance = cmd.p; it.bref = false; it.viseX = viseX;
+      it.tenir = true; it.puissance = cmd.p; it.bref = false; it.viseX = viseX; it.viseAuto = viseAuto && jg.type === 'frappe';
       if (!tenu(jg.bouton)) {
         it.tenir = false; it.bref = dur < JEU.bref;
         cmd.lache = { t, p: cmd.p, bref: it.bref, viseX };

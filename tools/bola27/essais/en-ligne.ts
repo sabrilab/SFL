@@ -4,10 +4,11 @@
 // passe, frappe et change de joueur. À la fin, les deux mondes doivent avoir la même empreinte, et aucun désaccord en
 // route.   npx tsx tools/bola27/essais/en-ligne.ts [graines] ; TERRAIN=hippodrome pour le city.
 import fs from 'node:fs';
-import { creerMonde, demarrer, pas, empreinte } from '../../../src/lib/jeu/sim/monde.js';
+import { creerMonde, demarrer, pas as pasSim, empreinte } from '../../../src/lib/jeu/sim/monde.js';
 import { porteur } from '../../../src/lib/jeu/sim/gestes.js';
 import * as C from '../../../src/lib/jeu/sim/clips.js';
 import { creerSynchro, sansAction, PAS_PAR_TOUR } from '../../../src/lib/jeu/reseau/synchro.js';
+const pas = pasSim as (m: any, e?: any) => void;
 (C as any).chargerMesures(fs.readFileSync(new URL('../../../public/jeu/anims/mesures.pak', import.meta.url)));
 
 const graines = (process.argv[2] ?? '7,11,23').split(',').map(Number);
@@ -18,9 +19,9 @@ for (const g of graines) {
   let horloge = 0; // ms simulées
   const reseau: { quand: number; vers: number; o: any }[] = [];
   const cotes = [0, 1].map((e) => {
-    const M: any = creerMonde({ graine: g, humains: [true, true], aides: [1, 1], tactiques: 'graine', terrain: process.env.TERRAIN ?? null });
+    const M: any = (creerMonde as any)({ graine: g, humains: [true, true], aides: [1, 1], tactiques: 'graine', terrain: process.env.TERRAIN ?? null });
     demarrer(M, { intro: true });
-    const S: any = creerSynchro({ moi: e, retard: 5, envoyer: (o: any) => reseau.push({ quand: horloge + 15 + rnd() * 70, vers: 1 - e, o: JSON.parse(JSON.stringify(o)) }) });
+    const S: any = (creerSynchro as any)({ moi: e, retard: 5, envoyer: (o: any) => reseau.push({ quand: horloge + 15 + rnd() * 70, vers: 1 - e, o: JSON.parse(JSON.stringify(o)) }) });
     return { e, M, S, acc: 0, attentes: 0 };
   });
   // le pouce automatique de l'équipe e, lu dans SON monde
@@ -40,7 +41,9 @@ for (const g of graines) {
     return it;
   };
   let images = 0;
-  while ((cotes[0].M.phase !== 'fin' || cotes[1].M.phase !== 'fin') && images < 400000) {
+  // chaque côté joue exactement FIN tours (un match entier), puis on compare
+  const FIN = 10000;
+  while ((cotes[0].S.tour < FIN || cotes[1].S.tour < FIN) && images < 400000) {
     images++;
     const dt = 1000 / 60 * (0.5 + rnd() * 1.5);
     horloge += dt;
@@ -48,7 +51,7 @@ for (const g of graines) {
     for (const c of cotes) {
       c.acc += dt / 1000;
       let n = 0;
-      while (c.acc >= PAS_PAR_TOUR / 120 && n < 6) {
+      while (c.acc >= PAS_PAR_TOUR / 120 && n < 6 && c.S.tour < FIN) {
         if (!c.S.pret()) { c.attentes++; c.acc = Math.min(c.acc, 3 * PAS_PAR_TOUR / 120); break; }
         c.S.annoncer(pouce(c.M, c.e), c.M);
         const [a, b] = c.S.intentions(c.M);
@@ -61,7 +64,7 @@ for (const g of graines) {
     }
   }
   const [A, B] = cotes;
-  const ok = empreinte(A.M) === empreinte(B.M) && A.S.desaccords === 0 && B.S.desaccords === 0 && A.M.phase === 'fin';
+  const ok = empreinte(A.M) === empreinte(B.M) && A.S.desaccords === 0 && B.S.desaccords === 0 && A.S.tour === FIN && B.S.tour === FIN;
   if (!ok) rouge++;
   console.log(ok ? 'ok   ' : 'ÉCHEC', 'graine', g, 'score', A.M.score.join('-'), '/', B.M.score.join('-'), '; empreintes', empreinte(A.M), empreinte(B.M), '; désaccords', A.S.desaccords, B.S.desaccords, '; tours', A.S.tour, '; attentes', A.attentes, B.attentes, '; frappes', A.M.stats.frappes ?? '?');
 }
