@@ -290,6 +290,10 @@ const ignoree = { max: 0, ou: '', n: 0 };
 // joueur derrière la balle, de la largeur des deux côtés (à ±4,5 m), un pivot devant ; mesurée toutes les 0,05 s
 const forme = { n: 0, largeur: 0, tout: 0 };
 let cfPoses = 0, cfSous = 0;
+// (15/12, phases de jeu) deux coéquipiers debout à moins de 1,5 m l'un de l'autre (relevé toutes les 0,1 s), les chocs
+// entre coéquipiers, et les combinaisons lancées et jouées jusqu'à la passe au coureur (sim/phases.js)
+const ecart = { n: 0, colles: 0, chocsEq: 0 };
+const phasesL: Record<string, number> = {}, phasesJ: Record<string, number> = {};
 const { surAngle }: Any = Gar;
 for (let g = 1; g <= N; g++) {
   let passeEq = -1;
@@ -354,7 +358,15 @@ for (let g = 1; g <= N; g++) {
     }
     // (correctifs #26) la balle du coup franc n'est jamais posée sous un corps au sol
     if (m.evts.some((e: Any) => e.type === 'coupFranc')) { cfPoses++; const bp = m.balle.p; for (const j of m.joueurs) if (!j.absent && (j.mode === 'sol' || j.mode === 'releve')) { const ux = Math.sin(j.cap), uz = Math.cos(j.cap); const u = Math.max(-0.8, Math.min(0.8, (bp.x - j.p.x) * ux + (bp.z - j.p.z) * uz)); if (Math.hypot(bp.x - j.p.x - ux * u, bp.z - j.p.z - uz * u) < 0.45) cfSous++; } }
+    if (m.phase === 'jeu' && m.pas % 12 === 0) for (const e of [0, 1]) {
+      ecart.n++;
+      const js = m.joueurs.filter((j: Any) => j.e === e && !j.gardien && !j.absent && j.mode !== 'sol' && j.mode !== 'releve');
+      let colle = false;
+      for (const a of js) for (const c of js) if (a.i < c.i && Math.hypot(a.p.x - c.p.x, a.p.z - c.p.z) < 1.5) colle = true;
+      if (colle) ecart.colles++;
+    }
     for (const e of m.evts) {
+      if (e.type === 'choc' && m.joueurs[e.a].e === m.joueurs[e.b].e) ecart.chocsEq++;
       totaux[e.type] = (totaux[e.type] ?? 0) + 1; if (e.type === 'frappe' || e.type === 'passe') if (e.effleure) effleurees++;
       // une passe est réussie si le prochain joueur (ou gardien) à prendre la balle est de la même équipe
       if (e.type === 'passe') { if (passeEq >= 0) SM.passes++; passeEq = m.joueurs[e.j].e; }
@@ -378,6 +390,8 @@ for (let g = 1; g <= N; g++) {
     }
   });
   for (const k of Object.keys(SM)) if (k !== 'passes' && k !== 'passesOk') SM[k] += m.stats[k] ?? 0;
+  for (const [k, v] of Object.entries(m.stats.phases ?? {})) phasesL[k] = (phasesL[k] ?? 0) + (v as number);
+  for (const [k, v] of Object.entries(m.stats.phasesJouees ?? {})) phasesJ[k] = (phasesJ[k] ?? 0) + (v as number);
   if (m.avantage) fautesOuvertes++;
   buts.push(m.score[0] + m.score[1]);
   impacts.push(...m.stats.impacts);
@@ -392,6 +406,17 @@ for (let g = 1; g <= N; g++) {
   verifier('Balle jamais coincée (correctifs #26)', surPlaceMax.d <= 15, `au plus ${surPlaceMax.d.toFixed(1)} s dans un rond de 2 m en jeu (${surPlaceMax.ou}) ; borne 15 s`);
   // (l'objectif du contrôle, la forme complète la moitié du temps, n'est pas encore atteint : on garde la largeur, 47 % avant
   // ces correctifs, au-dessus de 50 % ; la forme complète, 19 % avant, est relevée pour la suite)
+  {
+    // (15/12, vocal de Sabri : « c'est pas tout le monde qui va […] pas, ça fonce, ça se fonce dedans ») avant cette passe :
+    // deux coéquipiers collés 17,6 % du temps, 17 chocs entre coéquipiers par match, aucune combinaison ; après : 7 à 9 %,
+    // 5 à 8 chocs, une dizaine de combinaisons jouées jusqu'au bout par match
+    const colles = ecart.colles / (ecart.n || 1), chocs = ecart.chocsEq / N;
+    const nomsP = ['dedoublement', 'decrochage', 'renversement', 'triangle'];
+    const jouees = nomsP.reduce((a, k) => a + (phasesJ[k] ?? 0), 0) / N;
+    const toutes = nomsP.filter((k) => (phasesJ[k] ?? 0) > 0).length;
+    verifier('Phases de jeu : espacement et combinaisons (15/12)', colles <= 0.12 && chocs <= 10 && jouees >= 5 && toutes >= 3,
+      `deux coéquipiers à moins de 1,5 m ${(colles * 100).toFixed(1)} % du temps (au plus 12 %), ${f2(chocs)} chocs entre coéquipiers par match (au plus 10) ; combinaisons par match, lancées / jouées : ${nomsP.map((k) => `${k} ${f2((phasesL[k] ?? 0) / N)} / ${f2((phasesJ[k] ?? 0) / N)}`).join(', ')} (au moins 5 jouées, 3 sortes)`);
+  }
   verifier('Placements : largeur des deux côtés en attaque installée (correctifs #32)', forme.largeur / (forme.n || 1) >= 0.5,
     `largeur des deux côtés ${((100 * forme.largeur) / (forme.n || 1)).toFixed(0)} % du temps (au moins 50 %) ; forme 1-2-1 complète ${((100 * forme.tout) / (forme.n || 1)).toFixed(0)} % (relevée, objectif 50 %) ; ${forme.n} relevés`);
   verifier('Balle libre lente jamais ignorée (correctifs #32)', ignoree.n === 0, `${ignoree.n} fois plus de 1,5 s sans joueur qui va vers elle ; au plus ${ignoree.max.toFixed(2)} s (${ignoree.ou || '—'})`);
