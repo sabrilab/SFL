@@ -147,8 +147,7 @@ function conduireParTouches(m, j, appui, ux, uz, s, d) {
   const lat0 = rx * ga - rz * fa;
   if (j.aimCote == null) j.aimCote = lat0 >= 0 ? 1 : -1;
   j.aimLat = j.aimCote * clamp(lat0 * j.aimCote, 0.06, 0.14);
-  // (une balle qui s'en va, il allonge la jambe : C.allonge m de plus)
-  if (d > C.portee + C.allonge || b.p.y > R + 0.14) { j.cdPrevu = null; return false; }
+  if (b.p.y > R + 0.14) { j.cdPrevu = null; return false; }
   if (m.t - (j.cdT ?? -9) < C.min) return false;
   // (le pied part C.elan s avant de toucher : la touche se décide, le rendu y envoie le pied — toucheT est dans le
   // futur —, puis elle a lieu, calculée à ce moment-là)
@@ -186,7 +185,8 @@ function conduireParTouches(m, j, appui, ux, uz, s, d) {
     const sort = p3.x > Math.min(C.portee - 0.06, pres + C.loin) || Math.abs(p3.z) > C.zoneLat;
     const depart = bs < 0.35 && s < 1.2 && m.t - (j.cdT ?? -9) > 0.3;
     if (!(sousLui || rattrapee || sort || depart || prevu)) return false;
-    if (d > C.portee && !sort) { j.cdPrevu = null; return false; }
+    // (au-delà de sa portée, il ne la touche que pour la ramener : il allonge la jambe, il fait un pas vers elle)
+    if (d > C.portee && !sort && !sousLui) { j.cdPrevu = null; return false; }
     if (!prevu) { j.cdPrevu = m.t + C.elan; j.toucheT = j.cdPrevu; return false; }
     raison = sort ? 'sort' : sousLui ? 'sous' : rattrapee ? 'appui' : depart ? 'depart' : 'prevue';
     // le pied qui suit : au trot un pied puis l'autre, en sprint le même

@@ -204,3 +204,23 @@ touches, et en bas quelques mots ».
 - Planche de contrôle : `_test.tetePate` expose le créateur (têtes posées dans la scène, caméra à 2 m).
 - Suite voulue par Sabri : déduire l'apparence de la photo de la carte du joueur par un système interne à l'app (ni API
   ni IA générative) ; `SCHEMA_APPARENCE` reste le contrat (remplace l'idée d'une API Haiku).
+
+## Le ballon : conduite par touches (15/12)
+
+Sabri : « le ballon, il avance pas de manière télécommandée devant le joueur […] il y a un pied qui fait partir le
+ballon, peut-être un autre qui le reprend ». Depuis le 15/12, le porteur ne tient plus la balle par un ressort :
+
+- `sim/gestes.js`, `conduireParTouches` : une touche donne une vitesse à la balle, puis elle est libre (`ballon.js` :
+  elle glisse, se met à rouler, ralentit). Le joueur la retouche quand elle revient à son pied, quand elle va sortir
+  de la zone devant lui (virage, arrêt, demi-tour) ou pour l'arrêter sous sa semelle. La touche vise l'endroit où il
+  sera à la touche suivante. Un pied puis l'autre au trot, le même en sprint.
+- La touche se décide `elan` s avant d'avoir lieu (`toucheT` dans le futur) : le rendu (`rendu/animateur.js`) envoie le
+  pied libre le plus proche vers la balle, jusqu'à 38 cm. Chaque touche émet l'événement `pousse` (son, journal).
+- Réglages : `JEU.conduite` dans `sim/constantes.js`. `touches: false` rend l'aimant de #32. L'aimant sert encore
+  pendant 0,35 s après une prise de balle et quand le joueur protège.
+- Le ballon affiché (`match.js`, `creerBallon`) : 32 panneaux dessinés par le code, étiré le long de sa course au-delà
+  de 13 m/s (`etirerBalle`), rond dans les ralentis et avec « Réduire les animations ».
+- Filmer la conduite de près : scène `conduite` de `sim/scenarios.js` (`_test.scenario('conduite')`, caméra par
+  `_test.camera(pos, regard)`).
+- Mesuré le 15/12 : 0 balle échappée seule sur 6 matchs IA (comme avec l'aimant), 3,9 buts par match IA (5,3 avant),
+  les tacles prennent plus souvent la balle (5,3 par match, 3,4 avant). Empreinte graine 7 : `d959e04e`.

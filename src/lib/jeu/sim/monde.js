@@ -44,7 +44,7 @@ import { creerHasard, creerFlux } from './hasard.js';
 import { creerTactique, tactiqueTiree, majTactiques, choisirPlan } from './tactique.js';
 import { creerCorps, pasCorps, libre, lancerGeste, finirGeste, clamp, impactDe, duree } from './corps.js';
 import { creerBalle, pasBalle, antiBlocage, poserBalle } from './ballon.js';
-import { pasConduite, pasControle, demanderFrappe, pasDemande, pasFrappe, porteur, pasAnticipation, estFrappe, gestePrise, prendreBalle } from './gestes.js';
+import { pasConduite, pasControle, demanderFrappe, pasDemande, pasFrappe, porteur, pasAnticipation, estFrappe, gestePrise, prendreBalle, rouler } from './gestes.js';
 import { pasCorpsACorps, demanderTacle, pasTacle, desequilibrer, demeler, balleCorps } from './contacts.js';
 import { pasGardien, pasCorpsGardien, contactGardien, tenirBalle, donnerAuGardien } from './gardien.js';
 import { pasIA, intentionVide, conduire, aller, contourner, auDevant } from './ia.js';
@@ -1118,6 +1118,15 @@ export function pas(m, entrees = null) {
   else {
     const q = porteur(m);
     // (une passe ou une frappe demandée : plus de touche de conduite, le joueur va à la balle pour la frapper)
+    // (15/12, conduite par touches) une passe ou une frappe vient d'être demandée : une dernière touche cale la balle sur
+    // sa course (elle roule avec lui, comme la tenait l'aimant), pour que l'élan du geste la trouve où il l'attend
+    if (q && q.demande && q.demande !== q.demandeCalee) {
+      q.demandeCalee = q.demande;
+      const dq = hypot(b.p.x - q.p.x, b.p.z - q.p.z);
+      if (JEU.conduite.touches && b.p.y < BALLON.R + 0.05 && dq < JEU.conduite.portee && b.dernier === q.i && hypot(b.v.x - q.v.x, b.v.z - q.v.z) < JEU.aimant.ecart) {
+        b.v.x = q.v.x; b.v.z = q.v.z; rouler(b); q.toucheT = m.t; q.cdPrevu = null;
+      }
+    }
     if (q && !q.demande) {
       const i = q.i, a = m._phases[i], c = q.phase;
       const appui = Math.floor(a * 2) !== Math.floor(c * 2);
