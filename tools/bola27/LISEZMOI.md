@@ -285,3 +285,34 @@ que le jeu comprenne qu'on a envie de faire une enroulée ».
   avec plus d'effet et de portance (`b.cl`, `sim/ballon.js`) pour que la courbe se voie (45 cm de flèche sur 10 m) ; de
   près : forte à ras de terre ; sinon la frappe en force. L'IA et la manette ne passent pas par là (empreinte inchangée).
 - Essai : la scène se rejoue en posant le joueur de biais, le bouton Tir tenu par CDP et le doigt glissé.
+
+### 15/12 nuit : l'accueil en salon, les têtes par équipe
+
+- Sabri : « à l'accueil, il y a le joueur qui est au milieu […] comme sur Fortnite […] ajouter un ami ». Avant le match,
+  ton joueur seul au milieu du terrain, de face ; à sa droite un « + » (Ajouter un ami) qui crée le match à deux et
+  montre le code et le lien ; ton pote arrivé, son joueur s'y tient (« Ton pote »). `match.js` `vitrine`, `poserVitrine`,
+  `cameraVitrine` (affichage seul, la simulation n'est pas touchée) ; la page lit `etat.plus` pour poser le « + ».
+- Sabri : « mes 5 joueurs de mon équipe, ils ont ma tête et lui, ses 5 joueurs de son équipe, ils ont sa tête ». Les
+  avatars (localStorage `bola27.avatar`) s'échangent à la connexion ; `apparencesEquipes` (page.tsx) pose le tien sur tes
+  cinq, le sien sur les cinq autres, chacun un peu plus grand, petit, costaud ou fin. Contre l'IA, ton équipe a ta tête.
+
+## Les phases de jeu (15/12)
+
+Sabri : « des phases de jeu qui se répètent, pour que ça soit pas confus […] c'est pas tout le monde qui va […] une
+intelligence humaine derrière […] très naturel et pas, ça fonce, ça se fonce dedans ».
+
+- `sim/phases.js` : quatre combinaisons que l'équipe reconnaît et rejoue, une à la fois (`majPhases`, appelé par
+  `monde.js` à chaque pas ; flux de hasard « phases ») : le **dédoublement** (le joueur derrière l'ailier passe dans son dos
+  par l'extérieur, le porteur rentre pour fixer, puis la glisse dans la course), le **décrochage** du pivot (il vient au
+  porteur, l'ailier côté faible attaque l'espace laissé), le **renversement** (la balle coincée d'un côté repart par le
+  fixo vers l'ailier opposé, resté large), la **remise en triangle** (le pivot la remet en une touche au troisième homme
+  lancé). L'IA lit `courseCombi` (les courses), `porteurCombi` et `passeCombi` (le porteur). Un humain qui a la balle voit
+  les mêmes courses partir autour de lui.
+- L'espacement : `espacerPlaces` (le bloc défensif en ligne devant le but au lieu d'empiler trois joueurs au même point),
+  `espacer` (deux coéquipiers ne visent jamais le même endroit), répartition des places du bloc de plus courte distance
+  totale (`defenseEquipe`, plus de croisements), `ecarterCoequipiers` dès 1,8 m et « laisser passer » le coéquipier lancé ;
+  le coéquipier IA laisse la balle au joueur de l'humain qui y arrive aussi vite (`rolesDefense`).
+- Banc : critère « Phases de jeu » de `tools/jeu-banc.ts`. Avant : deux coéquipiers à moins de 1,5 m 16,3 % du temps,
+  19,3 chocs entre coéquipiers par match, aucune combinaison ; après : 6,3 %, 5,3 chocs, une dizaine de combinaisons jouées
+  par match. Empreinte graine 7 (IA contre IA) : `2f4bf13d`.
+
