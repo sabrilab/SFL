@@ -40,6 +40,7 @@ import { av, zDe, planDe, styleDe, phaseDe, cibleAttaque, chanceBut } from './ta
 import { clamp, libre } from './corps.js';
 import { porteur, adversaireProche, aimantee } from './gestes.js';
 import { predire } from './ballon.js';
+import { courseCombi, porteurCombi, passeCombi, uneTouche, espacer, espacerPlaces } from './phases.js';
 import { cos, hypot, sin } from './maths.js';
 
 /** Remet une intention à zéro. */
@@ -189,7 +190,7 @@ export function pasIA(m, j) {
   }
   // (lot B) pas de ruée : sans rôle sur la balle (presseur, couvreur, second presseur, receveur, une-deux), on ne vient
   // pas à moins de 7 m d'elle (ANNEAU) ; la place visée est repoussée hors de ce rond
-  const surBalle = it.vaBalle || j.intention === 'couvre' || j.intention === 'double' || j.intention === 'cadre' || j.intention === 'uneDeux' || j.intention === 'ligne' || j.intention === 'poteau' || j.intention === 'penalty';
+  const surBalle = it.vaBalle || j.intention === 'couvre' || j.intention === 'double' || j.intention === 'cadre' || j.intention === 'uneDeux' || j.intention === 'ligne' || j.intention === 'poteau' || j.intention === 'penalty' || COMBI.has(j.intention);
   if (!surBalle) {
     const rx = cx - q.p.x, rz = cz - q.p.z, d = hypot(rx, rz);
     // (déjà dans le rond : il en sort vite, en visant plus loin que son bord, sans ralentir avant d'en être sorti)
@@ -206,6 +207,10 @@ export function pasIA(m, j) {
       }
     }
   }
+  // (15/12, phases de jeu) l'espacement : deux coéquipiers ne visent jamais le même endroit (sim/phases.js) ; ceux qui
+  // jouent la balle ou une combinaison gardent leur place, les autres s'écartent d'eux, de côté
+  const prio = it.vaBalle || PRIO.has(j.intention) || COMBI.has(j.intention);
+  ({ x: cx, z: cz } = espacer(m, j, cx, cz, prio, (j._esp ??= { x: 0, z: 0 })));
   // (le chasseur va jusqu'au panneau : une balle collée au panneau du fond se joue aussi)
   const bord = it.vaBalle ? 0.38 : 0.5;
   cx = clamp(cx, -BX + bord, BX - bord); cz = clamp(cz, -BZ + bord + 0.1 * (bord === 0.5 ? 1 : 0), BZ - bord - 0.1 * (bord === 0.5 ? 1 : 0));
@@ -238,6 +243,9 @@ export function pasIA(m, j) {
  * 21 % (avant le lot B : 3,11 et 19 %).
  */
 const ANNEAU = 7.0;
+/** (15/12) Les rôles qui jouent la balle (ils gardent leur place à l'espacement) et les courses des combinaisons. */
+const PRIO = new Set(['presse', 'balle', 'coupe', 'recoit', 'cadre', 'couvre', 'double']);
+const COMBI = new Set(['dedoublement', 'decroche', 'appelCroise', 'appui', 'largeur', 'troisieme']);
 
 /**
  * (bola-app#32, lot B ; point 15 : « l'IA tacle à bon escient ») Le tacle de l'IA sur le porteur d'en face, à moins de
@@ -328,6 +336,10 @@ function defenseEquipe(m, e, p, notre) {
     if (o.p.x * s < 1 && ao < av(e, F.z) + 2 && ao < am && (plan.id !== 'pressing' || ao > plan.bas - 1)) { am = ao; menace = o; }
   }
   if (menace) { F.x = menace.p.x * 0.75; F.z = menace.p.z + (zg - menace.p.z) * 0.12; }
+  // (15/12, phases de jeu) les places du bloc ne s'empilent plus : près du but, la couverture, le dernier et le côté
+  // faible se mettaient au même point (−13 m) et les joueurs s'y rentraient dedans ; ils forment maintenant une ligne,
+  // la couverture côté balle, le côté faible de l'autre côté
+  espacerPlaces(places, (nom) => (nom === 'couverture' || nom === 'haut' ? s : nom === 'faible' ? -s : 0));
   D.places = places;
   // qui prend quoi : les rôles d'abord (balle en jeu), puis les places libres au plus court
   const humain = m.controle[e];
@@ -359,20 +371,34 @@ function defenseEquipe(m, e, p, notre) {
   ordre.length = 0;
   for (const o of libres) ordre.push(o);
   ordre.sort((a, c) => a.i - c.i);
-  const occupe = D.occupe;
-  occupe.clear();
-  for (let n = 0; n < ordre.length; n++) {
-    let best = null, bj = null, bd = Infinity;
-    for (const o of ordre) {
-      if (D.de[o.i]) continue;
-      for (const P of restes) {
-        if (occupe.has(P.nom)) continue;
-        const dd = hypot(P.x - o.p.x, P.z - o.p.z) - (avant[o.i] === P.nom ? 1.5 : 0);
-        if (dd < bd) { bd = dd; best = P; bj = o; }
-      }
+  // (15/12, phases de jeu : la répartition de plus courte distance TOTALE, et non plus le plus proche d'abord : deux
+  // joueurs ne se croisent plus en allant chacun à la place de l'autre — ils se rentraient dedans ; au plus 4 × 4)
+  const nO = ordre.length, nP = restes.length;
+  let bc = Infinity;
+  const choix = (D.choix ??= []), meil = (D.meil ??= []), prisP = (D.prisP ??= []);
+  choix.length = nO; meil.length = 0; prisP.length = nP; prisP.fill(false);
+  const essayer = (i, c) => {
+    if (c >= bc) return;
+    if (i === nO) { bc = c; meil.length = 0; for (let k = 0; k < nO; k++) meil.push(choix[k]); return; }
+    const o = ordre[i];
+    let place = false;
+    for (let k = 0; k < nP; k++) {
+      if (prisP[k]) continue;
+      place = true;
+      const P = restes[k];
+      prisP[k] = true; choix[i] = k;
+      essayer(i + 1, c + hypot(P.x - o.p.x, P.z - o.p.z) - (avant[o.i] === P.nom ? 2.5 : 0));
+      prisP[k] = false;
     }
-    if (!best) break;
-    occupe.add(best.nom); D.de[bj.i] = best.nom; D.poste[bj.i] = best;
+    // (plus de joueurs que de places : celui-ci n'en a pas)
+    if (!place || nO > nP) { choix[i] = -1; essayer(i + 1, c); }
+  };
+  essayer(0, 0);
+  for (let i = 0; i < nO; i++) {
+    const k = meil[i];
+    if (k == null || k < 0) continue;
+    const o = ordre[i], P = restes[k];
+    D.de[o.i] = P.nom; D.poste[o.i] = P;
   }
   // (sans place libre, il double la couverture, côté faible)
   for (const o of ordre) if (!D.poste[o.i]) D.poste[o.i] = places[2];
@@ -486,7 +512,11 @@ function porteurIA(m, j, it) {
   const coin = coinDe(j);
   if (coin) { cz = Math.sign(j.p.z) * (LB - 4.5); cx = Math.sign(j.p.x || 1) * Math.min(Math.abs(j.p.x), BX - 4.5); }
   cx = clamp(cx, -BX + 1.5, BX - 1.5);
-  aller(j, it, cx, cz, 5.6);
+  // (15/12) le dédoublement : il rentre vers l'axe, au pas de course, pour fixer son défenseur (sim/phases.js)
+  const PC = !coin && !(proche && dp < 1.4) ? porteurCombi(m, j) : null;
+  j._place = { x: j.p.x, z: j.p.z, prio: true };
+  if (PC) aller(j, it, PC.x, PC.z, 5.6 * PC.allure);
+  else aller(j, it, cx, cz, 5.6);
   // il garde la balle : il court vers elle quand elle file devant
   conduire(m, j, it);
   // il protège un moment, puis s'en va de l'autre côté (dans un coin : vers le terrain, pas dans les panneaux)
@@ -508,8 +538,10 @@ function porteurIA(m, j, it) {
   // (lot B) le temps de lever la tête : 0,3 s après la prise de balle (0,12 s sous pression), avant le premier choix
   if (m.t - (j.porteurVu ?? -9) > 0.1 && !tireur) j.porteurT = m.t;
   j.porteurVu = m.t;
-  if (m.t - j.porteurT < (dp < 2.2 ? 0.12 : 0.3)) return;
-  if (j.decision > 0) return;
+  // (15/12, le relais du triangle et du renversement : il la joue en une touche, la tête déjà levée)
+  const une = uneTouche(m, j);
+  if (m.t - j.porteurT < (une ? 0.04 : dp < 2.2 ? 0.12 : 0.3)) return;
+  if (j.decision > 0 && !une) return;
   j.decision = (dp < 2.4 ? 0.16 : 0.26) + rng.u() * 0.12;
   decider(m, j, it, proche, dp, coin);
 }
@@ -562,13 +594,15 @@ function decider(m, j, it, proche, dp, coin) {
   for (const o of m.joueurs) {
     if (o.absent || o.e !== e || o === j || o.gardien || o.mode === 'sol') continue;
     const ox = o.p.x - j.p.x, oz = o.p.z - j.p.z, d = hypot(ox, oz);
-    if (d < 4) continue;
+    // (15/12) la passe prévue par la combinaison en cours (sim/phases.js), au bon moment
+    const bonus = passeCombi(m, j, o);
+    if (d < (bonus > 0.5 ? 2.5 : 4)) continue;
     let libreO = 9;
     for (const a of m.joueurs) if (!a.absent && a.e !== e && !a.gardien) libreO = Math.min(libreO, hypot(a.p.x - o.p.x, a.p.z - o.p.z));
     const ouvert = couloirLibre(m, e, j.p.x, j.p.z, o.p.x, o.p.z, 1.0);
     const dA = av(e, o.p.z) - aJ;
     const xgO = chanceBut(m, e, o.p.x, o.p.z);
-    let v = clamp(dA, -8, 10) * 0.05 * T.progression + xgO * 2.5 + 0.11 * Math.min(libreO, 4) + presse * 0.25 + T.garder;
+    let v = clamp(dA, -8, 10) * 0.05 * T.progression + xgO * 2.5 + 0.11 * Math.min(libreO, 4) + presse * 0.25 + T.garder + (ouvert || bonus < 0.5 ? bonus : bonus * 0.3);
     if (d > 13) v -= (d - 13) * 0.06 * T.longue;
     if (libreO < 1.3) v -= 0.5;
     // (le coup franc : les adversaires tenus à 3 m, la passe sûre d'abord, au pied d'un coéquipier libre)
@@ -684,7 +718,9 @@ function rolesDefense(m, e, p, notre) {
   ia.sort((a, c) => tb(a) - tb(c));
   const prochain = b.recepteur != null && m.joueurs[b.recepteur].e === e ? b.recepteur : null;
   const hj = humain != null ? m.joueurs[humain] : null;
-  const humainPresse = hj && hypot(hj.p.x - b.p.x, hj.p.z - b.p.z) < 4;
+  // (15/12, « c'est pas tout le monde qui va ») l'humain qui arrive à la balle aussi vite que le premier de l'IA la
+  // prend : son coéquipier ne fonce pas sur lui, il couvre (le renfort, RB / R1, le relance)
+  const humainPresse = hj && hj.mode !== 'sol' && (hypot(hj.p.x - b.p.x, hj.p.z - b.p.z) < 4 || (ia[0] && tb(hj) < tb(ia[0]) + 0.35));
   // (l'humain demande un renfort, RB / R1 : le plus proche de l'IA presse avec lui)
   const seul = humainPresse && !m.renfort?.[e];
   // (lot B : celui qui presse déjà garde le rôle, sauf si un autre arrive 0,4 s avant lui : pas de relais à chaque pas)
@@ -782,6 +818,10 @@ function attaque(m, j, it, cx, cz, vmax, p) {
     it.regard = m.balle.p; j.intention = 'uneDeux'; return { cx: U.x, cz: U.z, vmax: 6.6 };
   }
   if (U && m.t - U.t >= 3) j.uneDeux = null;
+  // (15/12) une combinaison en cours (sim/phases.js : dédoublement, décrochage, renversement, remise en triangle) : sa
+  // course passe avant l'appel libre
+  const K = courseCombi(m, j);
+  if (K) { it.regard = m.balle.p; j.intention = K.nom; return { cx: K.x, cz: K.z, vmax: K.vmax }; }
   const phase = phaseDe(m, j.e), poste = j.poste;
   // (lot B) le porteur sur un côté, près du but (là d'où il centre) : le pivot attaque le second poteau, l'ala côté
   // faible le point de pénalty ; ils vont au but, pas dans l'espace libre
@@ -909,8 +949,27 @@ export function ecarterCoequipiers(m, j, it) {
   for (const o of m.joueurs) {
     if (o === j || o.absent || o.e !== j.e || o.mode === 'sol') continue;
     const dx = j.p.x - o.p.x, dz = j.p.z - o.p.z, d = hypot(dx, dz);
-    if (d > 1.1 || d < 1e-6) continue;
-    const w = (1.1 - d) / (1.1 - 0.75 * 0.5);
+    // (15/12, phases de jeu : laisser passer) un coéquipier lancé droit sur lui (le joueur de l'humain qui court à la
+    // balle, un appel) : il s'écarte de sa course avant le contact, de côté — on lit leurs deux vitesses, le point le plus
+    // proche dans les 0,7 s à venir
+    if (d < 4 && d > 1e-6) {
+      const vx = o.v.x - j.v.x, vz = o.v.z - j.v.z, V2 = vx * vx + vz * vz, so = hypot(o.v.x, o.v.z);
+      if (so > 2.5 && V2 > 1) {
+        const ts = clamp((dx * vx + dz * vz) / V2, 0, 0.7);
+        const cx = dx - vx * ts, cz = dz - vz * ts, dc = hypot(cx, cz);
+        if (ts > 0.05 && dc < 1.2) {
+          // (de côté par rapport à sa course, du côté où il est déjà)
+          let nx = -o.v.z / so, nz = o.v.x / so;
+          if (nx * dx + nz * dz < 0) { nx = -nx; nz = -nz; }
+          const w = (1.2 - dc) / 1.2 * (1 - ts / 0.9) * 1.2;
+          rx += nx * w; rz += nz * w;
+        }
+      }
+    }
+    // (15/12, phases de jeu : on s'écarte dès 1,8 m, doucement, puis franchement sous 1,1 m ; avant, rien au-delà de
+    // 1,1 m, et deux coéquipiers couraient côte à côte jusqu'à se toucher)
+    if (d > 1.8 || d < 1e-6) continue;
+    const w = d > 1.1 ? ((1.8 - d) / 0.7) * 0.35 : 0.35 + (1.1 - d) / (1.1 - 0.75 * 0.5);
     rx += (dx / d) * w; rz += (dz / d) * w;
   }
   if (!(rx || rz)) return;
@@ -930,11 +989,13 @@ export function contourner(m, j, it) {
   if (!(it.dx || it.dz) || it.allure < 0.2) return;
   let best = null, bw = 0;
   for (const o of m.joueurs) {
-    if (o.absent || o.e === j.e || o.mode === 'sol') continue;
+    // (15/12) un coéquipier devant soi se contourne aussi, et de plus loin (1,6 m) : on ne se rentre plus dedans
+    if (o.absent || o === j || o.mode === 'sol') continue;
+    const ami = o.e === j.e, r0 = ami ? 1.6 : 1.1;
     const rx = o.p.x - j.p.x, rz = o.p.z - j.p.z, d = hypot(rx, rz);
-    if (d > 1.1 || d < 1e-6) continue;
+    if (d > r0 || d < 1e-6) continue;
     const devant = (rx * it.dx + rz * it.dz) / d;
-    const w = clamp((devant - 0.25) / 0.35, 0, 1) * clamp((1.1 - d) / 0.4, 0, 1);
+    const w = clamp((devant - 0.25) / 0.35, 0, 1) * clamp((r0 - d) / 0.4, 0, 1);
     if (w > bw) { bw = w; best = { ux: rx / d, uz: rz / d, d }; }
   }
   if (!best) return;
