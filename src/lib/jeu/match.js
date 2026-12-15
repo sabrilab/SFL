@@ -97,6 +97,7 @@ import { POLICE_SCORE, POLICES } from './police.js';
 import { creerAR } from './rendu/ar.js';
 import { PLANS, STYLES } from './sim/tactique.js';
 import { toileBallonBola } from './rendu/ballon-bola.js';
+import { creerFigurants } from './rendu/figurants.js';
 
 const R = BALLON.R;
 const PX = DIM.Tl / 2 - R;
@@ -302,6 +303,10 @@ export async function creerMatch(conteneur, { apparences = null, photo = null, s
     const anim = creerAnimateur(perso, { gardien: role === 'G', reduit, versMonde3: (v, out) => versMondeDir(v, out) });
     return { e, role, perso, anim, interp: { x: 0, z: 0, cap: 0 }, prec: { x: 0, z: 0 }, cache: {} };
   }));
+  // (15/12) au city de l'hippodrome : des groupes de spectateurs autour et l'arbitre en jaune (rendu/figurants.js)
+  const figurants = hippodrome ? await creerFigurants({ scene: pl.scene, qualite, reduit }).catch(() => null) : null;
+  if (figurants) figurants.groupe.traverse((o) => { if (o.isMesh) o.castShadow = !!pl.ombresJoueurs; });
+  const vFigurants = new THREE.Vector3();
   // les ombres du décor, une fois pour toutes, avant que les joueurs ne bougent
   pl.majOmbres();
 
@@ -1132,6 +1137,7 @@ export async function creerMatch(conteneur, { apparences = null, photo = null, s
   }
   function rendre(dtJeu) {
     poserTout(dtJeu);
+    if (figurants) { balle.getWorldPosition(vFigurants); figurants.maj(dtJeu, m(), vFigurants.x, vFigurants.z); }
     peindreEcran(`${etat.noirs}-${etat.blancs}-${horlogeTexte(etat.reste)}`, etat.noirs, etat.blancs, horlogeTexte(etat.reste));
     majCamera(Math.max(dtJeu, 1 / 120));
     if (banc.rendu && !sauter) dessiner(performance.now() / 1000);
