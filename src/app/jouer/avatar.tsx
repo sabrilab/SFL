@@ -68,7 +68,22 @@ const MOTS: Record<string, string> = {
 const GROUPE_KIT: Record<string, string> = { degrade: "court", afro: "court", boucle: "meche", locks: "long" };
 const mot = (v: string) => MOTS[v] ?? (v.charAt(0).toUpperCase() + v.slice(1)).replace(/[-_]/g, " ");
 
-type Etape = "accueil" | "camera" | "cadrage" | "analyse" | "editeur";
+type Etape = "accueil" | "camera" | "cadrage" | "analyse" | "editeur" | "tete3d" | "scan" | "tripo";
+
+// (15/12, Sabri : têtes 3D faites par Tripo, « soit on part de la carte, soit on fait l'avatar directement » ; on tourne
+// la tête pour avoir « vraiment le bon truc ») le scan : la face, puis la tête tournée vers ta droite (Tripo voit ton
+// côté gauche), puis vers ta gauche. Chaque vue est prise seule, quand l'image est immobile.
+const VUES: { case: number; fleche: "" | "droite" | "gauche" }[] = [
+  { case: 0, fleche: "" },
+  { case: 1, fleche: "droite" },
+  { case: 3, fleche: "gauche" },
+];
+const CLE_CODE = "bola27.code3d";
+type Tripo = {
+  creerTeteTripo: (o: ArrayBuffer, a: Apparence) => Promise<unknown>;
+  enregistrerTete3d: (id: string, o: unknown) => void;
+  garderGlb: (id: string, o: ArrayBuffer) => Promise<void>;
+};
 
 export default function EditeurAvatar({ onFermer, onValider }: { onFermer: () => void; onValider: (a: Apparence) => void }) {
   const [tp, setTp] = useState<TetePate | null>(null);
@@ -128,6 +143,133 @@ export default function EditeurAvatar({ onFermer, onValider }: { onFermer: () =>
     return () => clearTimeout(t);
   }, [apparence]);
 
+  // ── la tête 3D (Tripo, par la passerelle /tete3d du site du jeu ; la clé reste sur le serveur) ──
+  const [code3d, setCode3d] = useState(() => {
+    try {
+      return localStorage.getItem(CLE_CODE) ?? "";
+    } catch {
+      return "";
+    }
+  });
+  const [vue3d, setVue3d] = useState(0);
+  const [progres3d, setProgres3d] = useState(0);
+  const prises = useRef<(string | null)[]>([null, null, null, null]);
+  const passerelle = async (corps: Record<string, unknown>) => {
+    const r = await fetch("/tete3d", { method: "POST", headers: { "Content-Type": "application/json", "x-bola-code": code3d }, body: JSON.stringify(corps) });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(j.erreur === "code" ? "Code d'essai refusé" : j.erreur || `Erreur ${r.status}`);
+    return j;
+  };
+  const enJpeg = (source: CanvasImageSource, x: number, y: number, t: number, cote = 768) => {
+    const c = document.createElement("canvas");
+    c.width = c.height = cote;
+    const g = c.getContext("2d")!;
+    g.imageSmoothingQuality = "high";
+    g.drawImage(source, x, y, t, t, 0, 0, cote, cote);
+    return c.toDataURL("image/jpeg", 0.9).split(",")[1];
+  };
+  // les vues prises → la tête : dépôt, tâche, attente, rapatriement sur l'appareil, mise au style
+  const fabriquer = async (vues: (string | null)[], analyseFace: Analyse | null) => {
+    setEtape("tripo");
+    setProgres3d(0.02);
+    setErreur(null);
+    try {
+      const jetons: (string | null)[] = [];
+      for (const v of vues) jetons.push(v ? (await passerelle({ action: "envoyer", image: v })).jeton : null);
+      setProgres3d(0.08);
+      const une = jetons.filter(Boolean).length === 1;
+      const { tache } = await passerelle({ action: "creer", jetons, ...(une ? { style: "person:person2cartoon" } : {}) });
+      for (;;) {
+        await new Promise((ok) => setTimeout(ok, 3000));
+        const { etat, progres } = await passerelle({ action: "etat", tache });
+        setProgres3d(0.08 + 0.82 * Math.min(1, (progres || 0) / 100));
+        if (etat === "success") break;
+        if (etat !== "queued" && etat !== "running") throw new Error(`Tripo : ${etat}`);
+      }
+      const r = await fetch(`/tete3d?tache=${encodeURIComponent(tache)}&code=${encodeURIComponent(code3d)}`);
+      let octets: ArrayBuffer;
+      if ((r.headers.get("content-type") || "").includes("json")) {
+        const j = await r.json();
+        if (!j.url) throw new Error(j.erreur || "modèle absent");
+        octets = await (await fetch(j.url)).arrayBuffer();
+      } else octets = await r.arrayBuffer();
+      setProgres3d(0.95);
+      const T = (await import("@/lib/jeu/tete-tripo.js")) as unknown as Tripo;
+      const id = `tripo-${tache}`;
+      await T.garderGlb(id, octets);
+      const base = tp!.normaliserApparence({ ...(apparenceRef.current ?? {}), ...(analyseFace?.apparence ?? {}), tete3d: id });
+      T.enregistrerTete3d(id, await T.creerTeteTripo(octets, base));
+      setApparence(base);
+      setVignette(vues[0] ? `data:image/jpeg;base64,${vues[0]}` : null);
+      setOnglet("peau");
+      setEtape("editeur");
+    } catch (e) {
+      setErreur(e instanceof Error ? e.message : "La tête n'a pas pu se faire");
+      setEtape("tete3d");
+    }
+  };
+  // le scan : chaque vue est prise quand l'image ne bouge plus (au moins 1,5 s après la consigne), au plus tard à 5 s
+  useEffect(() => {
+    if (etape !== "scan") return;
+    let fini = false, calme = 0, prec: Uint8ClampedArray | null = null, raf = 0;
+    const t0 = performance.now();
+    const petit = document.createElement("canvas");
+    petit.width = petit.height = 32;
+    const gp = petit.getContext("2d", { willReadFrequently: true })!;
+    const tour = () => {
+      if (fini) return;
+      const v = video.current;
+      if (v && v.videoWidth) {
+        const t = Math.min(v.videoWidth, v.videoHeight), x = (v.videoWidth - t) / 2, y = (v.videoHeight - t) / 2;
+        gp.drawImage(v, x, y, t, t, 0, 0, 32, 32);
+        const d = gp.getImageData(0, 0, 32, 32).data;
+        let e = 0;
+        if (prec) for (let i = 0; i < d.length; i += 4) e += Math.abs(d[i + 1] - prec[i + 1]);
+        calme = prec && e / 1024 < 4 ? calme + 1 : 0;
+        prec = d;
+        const age = performance.now() - t0;
+        if ((age > 1500 && calme > 12) || age > 5000) {
+          prises.current[VUES[vue3d].case] = enJpeg(v, x, y, t);
+          if (vue3d + 1 < VUES.length) {
+            setVue3d(vue3d + 1);
+            return;
+          }
+          // la face est aussi lue pour la teinte de peau (celle du cou et du corps)
+          const im = new Image();
+          im.onload = () => {
+            let a: Analyse | null = null;
+            try {
+              a = mp ? mp.apparenceDepuisSource(im, { x: 0, y: 0, taille: im.naturalWidth }) : null;
+            } catch {}
+            arreterCamera();
+            fabriquer(prises.current.slice(), a);
+          };
+          im.src = `data:image/jpeg;base64,${prises.current[0]}`;
+          return;
+        }
+      }
+      raf = requestAnimationFrame(tour);
+    };
+    raf = requestAnimationFrame(tour);
+    return () => {
+      fini = true;
+      cancelAnimationFrame(raf);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [etape, vue3d]);
+  const lancerScan = async () => {
+    setErreur(null);
+    prises.current = [null, null, null, null];
+    setVue3d(0);
+    try {
+      flux.current = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "user", width: { ideal: 1280 }, height: { ideal: 1280 } }, audio: false });
+      setEtape("scan");
+    } catch {
+      setErreur("Caméra indisponible");
+    }
+  };
+  const mode3d = useRef(false);
+
   const regler = (cle: string, v: string | number) => setApparence((a) => (a && tp ? tp.normaliserApparence({ ...a, [cle]: v }) : a));
 
   // ── la photo ──
@@ -141,6 +283,7 @@ export default function EditeurAvatar({ onFermer, onValider }: { onFermer: () =>
   useEffect(() => arreterCamera, []);
   const ouvrirCamera = async () => {
     setErreur(null);
+    mode3d.current = false;
     if (!navigator.mediaDevices?.getUserMedia) {
       fichier.current?.click();
       return;
@@ -154,11 +297,11 @@ export default function EditeurAvatar({ onFermer, onValider }: { onFermer: () =>
     }
   };
   useEffect(() => {
-    if (etape === "camera" && video.current && flux.current) {
+    if ((etape === "camera" || etape === "scan") && video.current && flux.current) {
       video.current.srcObject = flux.current;
       video.current.play().catch(() => {});
     }
-  }, [etape]);
+  }, [etape, vue3d]);
 
   // une source et son cadre carré → l'apparence et la vignette (la photo n'est gardée nulle part)
   const analyser = (source: CanvasImageSource, cadre: { x: number; y: number; taille: number }, miroir: boolean) => {
@@ -347,7 +490,7 @@ export default function EditeurAvatar({ onFermer, onValider }: { onFermer: () =>
   const fermer = () => {
     arreterCamera();
     // depuis la caméra ou le cadrage : retour à l'éditeur (ou au choix du départ) ; sinon on ferme
-    if (etape === "camera" || etape === "cadrage") setEtape(apparenceVue.current ? "editeur" : "accueil");
+    if (etape === "camera" || etape === "cadrage" || etape === "scan" || etape === "tete3d") setEtape(apparenceVue.current ? "editeur" : "accueil");
     else onFermer();
   };
   const apparenceVue = useRef(etape === "editeur");
@@ -400,6 +543,9 @@ export default function EditeurAvatar({ onFermer, onValider }: { onFermer: () =>
           >
             De zéro
           </button>
+          <button onClick={() => setEtape("tete3d")} className="h-11 text-[15px] font-semibold text-white/70">
+            Tête 3D
+          </button>
           {erreur && <p className="text-[13px] text-white/60">{erreur}</p>}
         </div>
       )}
@@ -439,7 +585,18 @@ export default function EditeurAvatar({ onFermer, onValider }: { onFermer: () =>
             <CadrePhoto img={img} cadre={cadre} vue={vue} />
             {ovale}
           </div>
-          <button onClick={() => analyser(img, cadre, false)} className="h-14 w-full max-w-[320px] rounded-full bg-white text-[17px] font-bold text-black">
+          <button
+            onClick={() => {
+              if (!mode3d.current) return analyser(img, cadre, false);
+              // « Ma carte » : la photo cadrée, un peu plus large que l'ovale (les cheveux, le cou)
+              const t = cadre.taille * 1.15, v = enJpeg(img, cadre.x - (t - cadre.taille) / 2, cadre.y - (t - cadre.taille) * 0.4, t);
+              let a: Analyse | null = null;
+              try {
+                a = mp ? mp.apparenceDepuisSource(img, cadre) : null;
+              } catch {}
+              fabriquer([v, null, null, null], a);
+            }}
+            className="h-14 w-full max-w-[320px] rounded-full bg-white text-[17px] font-bold text-black">
             Valider
           </button>
         </div>
@@ -451,6 +608,68 @@ export default function EditeurAvatar({ onFermer, onValider }: { onFermer: () =>
             // eslint-disable-next-line @next/next/no-img-element
             <img src={vignette} alt="" className="avatar-pulse h-40 w-40 rounded-full object-cover" />
           )}
+        </div>
+      )}
+
+      {etape === "tete3d" && (
+        <div className="flex flex-1 flex-col items-center justify-center gap-4 px-8">
+          {!code3d.trim() || erreur === "Code d'essai refusé" ? (
+            <input
+              defaultValue={code3d}
+              placeholder="Code"
+              autoCapitalize="off"
+              autoCorrect="off"
+              onChange={(e) => {
+                const v = e.target.value.trim();
+                setCode3d(v);
+                try {
+                  localStorage.setItem(CLE_CODE, v);
+                } catch {}
+              }}
+              className="h-12 w-full max-w-[320px] rounded-full bg-white/[.08] px-5 text-center text-[16px] tracking-[0.2em] outline-none"
+            />
+          ) : null}
+          <button onClick={lancerScan} disabled={!code3d.trim()} className="flex h-14 w-full max-w-[320px] items-center justify-center gap-2.5 rounded-full bg-white text-[17px] font-bold text-black disabled:opacity-40">
+            Me scanner
+          </button>
+          <button
+            onClick={() => {
+              mode3d.current = true;
+              fichier.current?.click();
+            }}
+            disabled={!code3d.trim()}
+            className="h-14 w-full max-w-[320px] rounded-full border border-white/60 text-[17px] font-semibold disabled:opacity-40"
+          >
+            Ma carte
+          </button>
+          {erreur && <p className="text-center text-[13px] text-white/60">{erreur}</p>}
+        </div>
+      )}
+
+      {etape === "scan" && (
+        <div className="flex flex-1 flex-col items-center justify-center gap-6 px-5">
+          <div className="relative aspect-square w-full max-w-[min(100%,62vh)] overflow-hidden rounded-[28px] bg-white/[.04]">
+            <video ref={video} playsInline muted className="absolute inset-0 h-full w-full object-cover" style={{ transform: "scaleX(-1)" }} />
+            {ovale}
+            {VUES[vue3d].fleche && (
+              <svg key={vue3d} viewBox="0 0 24 24" className={`avatar-fleche absolute top-1/2 h-14 w-14 -translate-y-1/2 ${VUES[vue3d].fleche === "droite" ? "right-3" : "left-3 -scale-x-100"}`} fill="none" stroke="white" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+                <path d="M5 12h13M13 6l6 6-6 6" />
+              </svg>
+            )}
+          </div>
+          <div className="flex gap-2.5">
+            {VUES.map((_, k) => (
+              <span key={k} className={`h-2 w-2 rounded-full ${k < vue3d ? "bg-white" : k === vue3d ? "bg-white/70" : "bg-white/20"}`} />
+            ))}
+          </div>
+        </div>
+      )}
+
+      {etape === "tripo" && (
+        <div className="flex flex-1 flex-col items-center justify-center gap-6 px-10">
+          <div className="h-[3px] w-full max-w-[260px] overflow-hidden rounded-full bg-white/15">
+            <div className="h-full rounded-full bg-white transition-[width] duration-700" style={{ width: `${Math.round(progres3d * 100)}%` }} />
+          </div>
         </div>
       )}
 
@@ -477,6 +696,19 @@ export default function EditeurAvatar({ onFermer, onValider }: { onFermer: () =>
             </button>
           </div>
           <div className="flex min-h-0 flex-1 flex-col landscape:max-w-[440px]">
+            {apparence?.tete3d && (
+              <div className="px-4 pb-2">
+                <button
+                  onClick={() => setApparence((a) => (a && tp ? tp.normaliserApparence({ ...a, tete3d: "" }) : a))}
+                  className="flex h-8 items-center gap-2 rounded-full bg-white/[.1] pl-3.5 pr-2.5 text-[12px] font-semibold uppercase tracking-[0.14em]"
+                >
+                  Tête 3D
+                  <svg viewBox="0 0 24 24" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" aria-hidden>
+                    <path d="M6 6l12 12M18 6 6 18" />
+                  </svg>
+                </button>
+              </div>
+            )}
             <div className="no-scrollbar flex shrink-0 gap-1.5 overflow-x-auto px-4 pb-3 pt-1">
               {onglets.map((o) => (
                 <button
@@ -515,6 +747,8 @@ export default function EditeurAvatar({ onFermer, onValider }: { onFermer: () =>
         .avatar-curseur::-moz-range-track { height: 3px; border-radius: 2px; background: rgba(255,255,255,.22); }
         .avatar-curseur::-webkit-slider-thumb { -webkit-appearance: none; width: 22px; height: 22px; margin-top: -9.5px; border-radius: 50%; background: #fff; }
         .avatar-curseur::-moz-range-thumb { width: 22px; height: 22px; border: 0; border-radius: 50%; background: #fff; }
+        .avatar-fleche { animation: avatar-fleche 1s ease-in-out infinite; }
+        @keyframes avatar-fleche { 50% { opacity: .35 } }
         .avatar-pulse { animation: avatar-pulse 1.1s ease-in-out infinite; }
         @keyframes avatar-pulse { 50% { opacity: .55; transform: scale(.97) } }
         @media (prefers-reduced-motion: reduce) { .avatar-pulse { animation: none } }

@@ -154,8 +154,9 @@ async function paquet() {
         `Donner un remplaçant sans données au module qui les amène (tools/bola27/remplacants/, REMPLACANTS), ou, s'ils ne touchent ni compte ni données, les ajouter à PERMIS.`,
     );
   }
+  // chaque import() dynamique a aussi un entryPoint : chercher la vraie entrée, pas la première venue
   const sorties = Object.entries(r.metafile.outputs);
-  const [js, infos] = sorties.find(([, o]) => o.entryPoint) ?? [];
+  const [js, infos] = sorties.find(([, o]) => o.entryPoint?.endsWith("entree.tsx")) ?? [];
   if (!js) echouer("esbuild n'a pas produit l'entrée.");
   return { js: `/bola27/${basename(js)}`, cssPaquet: infos.cssBundle ? `/bola27/${basename(infos.cssBundle)}` : null, entrees };
 }

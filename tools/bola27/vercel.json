@@ -31,5 +31,16 @@
         }
       ]
     }
-  ]
+  ],
+  "rewrites": [
+    {
+      "source": "/tete3d",
+      "destination": "/api/tete"
+    }
+  ],
+  "functions": {
+    "api/tete.mjs": {
+      "maxDuration": 60
+    }
+  }
 }

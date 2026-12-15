@@ -24,7 +24,17 @@ export const PLANS_RALENTI = [
   { nom: 'rasant', de: -1.0, a: 0.4, vitesse: 0.4 },
   { nom: 'cube', de: -0.8, a: 0.5, vitesse: 0.5 },
 ];
-export const RALENTI = { duree: 4.6, frequence: 30, apres: 0.9, fondu: 0.18 };
+// (15/12, Sabri : « change de plan parfois : à la fin, la célébration du mec en gros plan ; un plan de très loin, un plan
+// aérien ») deux plans de plus, et des variantes qui tournent d'un but à l'autre (la première : les trois plans d'origine)
+export const PLAN_CELEBRATION = { nom: 'celebration', de: 0.2, a: 1.4, vitesse: 0.5 };
+export const PLAN_AERIEN = { nom: 'aerien', de: -2.0, a: 0.5, vitesse: 0.55 };
+export const VARIANTES_RALENTI = [
+  PLANS_RALENTI,
+  [PLANS_RALENTI[0], PLANS_RALENTI[1], PLAN_CELEBRATION],
+  [PLAN_AERIEN, PLANS_RALENTI[1], PLAN_CELEBRATION],
+  [PLANS_RALENTI[0], PLAN_AERIEN, PLANS_RALENTI[2]],
+];
+export const RALENTI = { duree: 4.6, frequence: 30, apres: 1.4, fondu: 0.18 };
 
 // ─────────────────────────── le tampon ───────────────────────────
 export function creerTampon(taille, genres, { duree = RALENTI.duree, frequence = RALENTI.frequence } = {}) {
@@ -90,14 +100,16 @@ export function lireTampon(T, t, out) {
  * etat : 'direct' (rien) → 'arme' (un but : le tampon enregistre encore 0,9 s) → 'pret' (tampon figé) → 'lecture'
  * → 'direct'. reduit : jamais de ralenti.
  */
-export function creerRalenti({ reduit = false, plans = PLANS_RALENTI } = {}) {
-  return { reduit, plans, etat: 'direct', tBut: 0, info: null, plan: -1, tPlan: 0, lu: 0, fondu: 0, passe: false };
+export function creerRalenti({ reduit = false, plans = null, variantes = VARIANTES_RALENTI } = {}) {
+  // plans : une liste imposée (le banc) ; sinon les variantes, l'une après l'autre
+  return { reduit, plans: plans ?? variantes[0], variantes: plans ? null : variantes, n: 0, etat: 'direct', tBut: 0, info: null, plan: -1, tPlan: 0, lu: 0, fondu: 0, passe: false };
 }
 
 /** Un but au temps de jeu t (info : qui, d'où, vers quel but ; pour les plans). */
 export function armerRalenti(R, t, info) {
   if (R.reduit) return false;
   R.etat = 'arme'; R.tBut = t; R.info = info; R.plan = -1;
+  if (R.variantes) R.plans = R.variantes[R.n++ % R.variantes.length];
   return true;
 }
 
@@ -186,6 +198,21 @@ export function cameraPlan(c, plan, info, balle, dt, premier) {
     pos.x = Math.max(-8.5, Math.min(8.5, cote * (Math.abs(bx) + 3.6))); pos.y = 0.5; pos.z = mz;
     regard.x = suivi.x; regard.y = 0.55; regard.z = suivi.z * 0.7 + mz * 0.3;
     c.fov = 50;
+  } else if (plan.nom === 'celebration') {
+    // le buteur en gros plan, de face, à hauteur de visage (info.cible : où il est et vers où il regarde, à cette image) ;
+    // la caméra le suit par un filtre doux
+    const C = info.cible ?? { x: info.buteur.x, z: info.buteur.z, fx: 0, fz: -s };
+    const vx = C.x + C.fx * 2.5 - C.fz * 0.5, vz = C.z + C.fz * 2.5 + C.fx * 0.5;
+    if (premier || c.cx == null) { c.cx = C.x; c.cz = C.z; c.vx = vx; c.vz = vz; }
+    else { const k = 1 - Math.exp(-dt * 5); c.cx += (C.x - c.cx) * k; c.cz += (C.z - c.cz) * k; c.vx += (vx - c.vx) * k; c.vz += (vz - c.vz) * k; }
+    pos.x = c.vx; pos.y = 1.5; pos.z = c.vz;
+    regard.x = c.cx; regard.y = 1.42; regard.z = c.cz;
+    c.fov = 40;
+  } else if (plan.nom === 'aerien') {
+    // de très loin et de très haut, derrière le rond central : tout le camp, le tir qui file vers le but
+    pos.x = (info.buteur.x >= 0 ? 1 : -1) * 3.5; pos.y = 24; pos.z = info.zBut - s * 27;
+    regard.x = suivi.x * 0.25; regard.y = 0; regard.z = info.zBut - s * 8 + (suivi.z - (info.zBut - s * 8)) * 0.2;
+    c.fov = 58;
   } else {
     // du cube : en plongée entre le buteur et le but, la balle au centre
     pos.x = suivi.x * 0.6 + 0.01; pos.y = 10.5; pos.z = (suivi.z + info.zBut) / 2 - s * 2.2;

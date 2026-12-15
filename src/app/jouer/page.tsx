@@ -90,7 +90,8 @@ type Match = {
   manettes: MagasinManettes & { reconnues: () => number };
 } & MatchTactile &
   MatchAR &
-  MatchLigne;
+  MatchLigne &
+  MatchCine;
 
 const chrono = (s: number) => {
   const t = Math.max(0, Math.ceil(s));
@@ -142,6 +143,82 @@ function apparencesEquipes(moi: Apparence | null, pote: Apparence | null, monCam
   return monCamp === 0 ? [...cinq(moi), ...cinq(pote)] : [...cinq(pote), ...cinq(moi)];
 }
 
+type Profil = { nom: string; niveau: number; grade: string; note: number };
+type MatchCine = { profils: Profil[]; etiquette: (o: { on: boolean; x: number; y: number; e: number }) => { on: boolean; x: number; y: number; e: number } };
+
+/**
+ * (15/12, Sabri : « quand on filme le mec, mettre son nom au-dessus […] très social », « on met sa carte en haut à droite
+ * ou en haut à gauche, comme si c'était un duel ») L'habillage des cinématiques : l'étiquette suit la tête du buteur
+ * (lue à chaque image dans le match, sans passer par l'état de la page) ; les deux cartes restent dans les coins du haut.
+ */
+function Cinematique({ match, monCamp }: { match: MatchCine; monCamp: number }) {
+  const etiq = useRef<HTMLDivElement>(null);
+  const nom = useRef<HTMLSpanElement>(null);
+  const niv = useRef<HTMLSpanElement>(null);
+  useEffect(() => {
+    const o = { on: false, x: 0, y: 0, e: 0 };
+    let raf = 0, vu = -1;
+    const image = () => {
+      match.etiquette(o);
+      const el = etiq.current;
+      if (el) {
+        el.style.opacity = o.on ? "1" : "0";
+        if (o.on) {
+          el.style.left = `${Math.max(9, Math.min(91, o.x * 100))}%`;
+          el.style.top = `${Math.max(9, Math.min(92, o.y * 100))}%`;
+          if (vu !== o.e) {
+            vu = o.e;
+            const P = match.profils[o.e];
+            if (nom.current) nom.current.textContent = `@${P.nom}`;
+            if (niv.current) niv.current.textContent = `Niv. ${P.niveau} · ${P.grade}`;
+            el.dataset.camp = o.e === 0 ? "noir" : "blanc";
+          }
+        }
+      }
+      raf = requestAnimationFrame(image);
+    };
+    raf = requestAnimationFrame(image);
+    return () => cancelAnimationFrame(raf);
+  }, [match]);
+  const carte = (e: number, cote: "g" | "d") => {
+    const P = match.profils[e], noir = e === 0;
+    return (
+      <div
+        className={cn(
+          "jeu-carte-duel absolute overflow-hidden",
+          noir ? "bg-black text-white" : "bg-white text-black",
+        )}
+        // (les tailles en style : la feuille du jeu seul ne garde pas toutes les classes arbitraires)
+        style={{
+          top: "calc(env(safe-area-inset-top) + 14%)", [cote === "g" ? "left" : "right"]: "calc(env(safe-area-inset-" + (cote === "g" ? "left" : "right") + ") + 2.4%)",
+          display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "space-between", boxSizing: "border-box",
+          width: "clamp(60px, 9.8vw, 98px)", aspectRatio: "5 / 7", borderRadius: "9% / 6.5%", padding: "clamp(6px, 1vw, 10px) clamp(4px, 0.6vw, 6px) clamp(5px, 0.85vw, 9px)", // (en vw : un % de marge intérieure se compte sur la largeur de l'écran, pas de la carte)
+          border: noir ? "1px solid rgba(255,255,255,.28)" : "1px solid rgba(0,0,0,.2)", boxShadow: "0 10px 30px rgba(0,0,0,.45)", rotate: cote === "g" ? "-3deg" : "3deg",
+        }}
+      >
+        <span className={cn("tabular-nums", CLASSE_SCORE)} style={{ fontSize: "clamp(22px, 4vw, 40px)", lineHeight: 1 }}>{P.note}</span>
+        <span className="font-semibold" style={{ display: "block", fontSize: "clamp(7px, 1.05vw, 10px)", lineHeight: 1.2, maxWidth: "100%", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>@{P.nom}</span>
+        <span className="font-medium uppercase" style={{ fontSize: "clamp(6px, 0.82vw, 8px)", lineHeight: 1, letterSpacing: "0.06em", opacity: 0.6, whiteSpace: "nowrap" }}>
+          {e === monCamp ? "toi" : P.grade} · niv. {P.niveau}
+        </span>
+      </div>
+    );
+  };
+  return (
+    <div className="pointer-events-none absolute inset-0">
+      {carte(0, "g")}
+      {carte(1, "d")}
+      <div
+        ref={etiq}
+        className="absolute flex -translate-x-1/2 -translate-y-full flex-col items-center gap-[3px] opacity-0 transition-opacity duration-150 data-[camp=blanc]:[--f:#fff] data-[camp=blanc]:[--t:#000] [--f:#000] [--t:#fff]"
+      >
+        <span ref={nom} className="rounded-full bg-[var(--f)] px-[10px] py-[4px] text-[clamp(11px,1.7vw,15px)] font-semibold leading-none text-[var(--t)] [box-shadow:0_2px_10px_rgba(0,0,0,.35)]" />
+        <span ref={niv} className="rounded-full bg-black/55 px-[8px] py-[3px] text-[clamp(8px,1.15vw,11px)] font-medium uppercase leading-none tracking-[0.1em] text-white" />
+      </div>
+    </div>
+  );
+}
+
 export default function JouerPage() {
   const { me } = useMyPlayer();
   const monte = useSyncExternalStore(rien, () => true, () => false);
@@ -176,6 +253,7 @@ export default function JouerPage() {
   const lancer = useRef<() => void>(() => {});
   const [magasin, setMagasin] = useState<MagasinManettes | null>(null);
   const [jeuTactile, setJeuTactile] = useState<MatchTactile | null>(null);
+  const [jeuCine, setJeuCine] = useState<MatchCine | null>(null);
   // (14/12) la réalité augmentée : le match en maquette sur la table (./realite.tsx, lib/jeu/rendu/ar.js)
   const [jeuAR, setJeuAR] = useState<MatchAR | null>(null);
   const realite = useRealite(jeuAR);
@@ -285,9 +363,18 @@ export default function JouerPage() {
         // tête ») ton avatar (./avatar.tsx) sur les cinq joueurs de ton équipe (les Noirs ; les Blancs pour celui qui
         // rejoint un match à deux), celui de ton pote sur les cinq autres ; contre l'IA, les autres sont tirés au hasard
         const invite = roleDeux === "invite";
+        // (15/12) ta tête 3D de Tripo, gardée sur l'appareil : préparée avant le match (sinon la tête à composants)
+        const tonAvatar = lireAvatar();
+        if (typeof tonAvatar?.tete3d === "string") {
+          try {
+            const T = await import("@/lib/jeu/tete-tripo.js");
+            const octets = await T.lireGlb(tonAvatar.tete3d);
+            if (octets) T.enregistrerTete3d(tonAvatar.tete3d, await T.creerTeteTripo(octets, tonAvatar));
+          } catch {}
+        }
         const m = (await creerMatch(boite.current, {
           photo,
-          apparences: apparencesEquipes(lireAvatar(), avatarPote, invite ? 1 : 0),
+          apparences: apparencesEquipes(tonAvatar, avatarPote, invite ? 1 : 0),
           reduit,
           surEtat: (e: Etat) => setEtat(e),
           surProgres: (p: number) => setProgres(p),
@@ -303,7 +390,7 @@ export default function JouerPage() {
         }
         match.current = m;
         setMagasin(m.manettes);
-        setJeuTactile(m);
+        setJeuTactile(m); setJeuCine(m);
         setJeuAR(m);
         // banc de captures (?banc) : le match piloté depuis la console
         if (new URLSearchParams(window.location.search).has("banc")) (window as unknown as { __bolaJeu: Match }).__bolaJeu = m;
@@ -424,7 +511,7 @@ export default function JouerPage() {
         </div>
       )}
 
-      {/* le ralenti du but (bola-app#26, lot 4) : deux bandes noires, comme un replay de télé ; un toucher le passe */}
+      {/* le ralenti du but (bola-app#26, lot 4) ; un toucher le passe. (15/12, Sabri : « enlève les deux barres de cinéma ») plein écran, sans bandes */}
       {etat?.ralenti && (
         <div
           className="absolute inset-0"
@@ -433,8 +520,6 @@ export default function JouerPage() {
             match.current?.passer();
           }}
         >
-          <div className="jeu-bande absolute inset-x-0 top-0 h-[7%] bg-black" />
-          <div className="jeu-bande absolute inset-x-0 bottom-0 h-[7%] bg-black" />
         </div>
       )}
 
@@ -457,6 +542,10 @@ export default function JouerPage() {
           <div className="jeu-fantome h-10 w-10 rounded-full bg-white/80 shadow-[0_2px_14px_rgba(0,0,0,.4)]" />
         </div>
       )}
+
+      {/* (15/12) les cinématiques (célébration et ralenti du but) : le nom et le niveau au-dessus du buteur, les cartes des
+          deux joueurs dans les coins, comme un duel ; rien de tout cela pendant le jeu */}
+      {etat && jeuCine && (etat.ralenti || phase === "but") && !etat.pause && <Cinematique match={jeuCine} monCamp={monCamp} />}
 
       {/* la pause (Menu / Options) : deux barres, sans texte */}
       {etat?.pause && (
@@ -693,6 +782,8 @@ export default function JouerPage() {
         @keyframes jeu-mot { from { transform: scale(.6); opacity: 0 } to { transform: none; opacity: 1 } }
         .jeu-fantome { animation: jeu-fantome 2.2s ease-in-out infinite; }
         .jeu-bande { animation: jeu-bande .35s ease-out both; }
+        .jeu-carte-duel { animation: jeu-carte-duel .4s cubic-bezier(.2,.8,.2,1) both; }
+        @keyframes jeu-carte-duel { from { opacity: 0; transform: translateY(-14px) scale(.92) } }
         .jeu-volet-g { animation: jeu-volet-g 1.5s cubic-bezier(.7,0,.2,1) both; }
         .jeu-volet-d { animation: jeu-volet-d 1.5s cubic-bezier(.7,0,.2,1) both; }
         @keyframes jeu-volet-g { 0% { transform: translateX(-100%) } 18%, 62% { transform: none } 100% { transform: translateX(-101%) } }

@@ -9,6 +9,7 @@
 import * as THREE from 'three';
 import { creerTetePate, corpsDe } from './tete-pate.js';
 import { chargerKit, creerTeteKit } from './tete-kit.js';
+import { teteTripoPour } from './tete-tripo.js';
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { loadPak } from './pak.js';
@@ -300,7 +301,8 @@ export async function creerPersonnage({ modele = 'homme', tenue = 'noirs', tete 
   if (osTete && cou && footballeur && apparence) {
     // (15/12) la tête du kit Quaternius (tete-kit.js) ; s'il manque, la tête « pâte à modeler »
     await chargerKit();
-    tete = creerTeteKit(apparence) ?? creerTetePate(apparence, { fin: teteFine });
+    // (15/12) la tête 3D faite par Tripo (tete-tripo.js, posée par la page avant le match) passe avant
+    tete = teteTripoPour(apparence.tete3d) ?? creerTeteKit(apparence) ?? creerTetePate(apparence, { fin: teteFine });
     pivot = new THREE.Group();
     pivot.position.copy(osTete.position);
     cou.add(pivot);
