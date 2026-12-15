@@ -211,6 +211,7 @@ export default function EditeurAvatar({ onFermer, onValider }: { onFermer: () =>
         t.width = w;
         t.height = h;
         const g = t.getContext("2d", { willReadFrequently: true })!;
+        g.imageSmoothingQuality = "high";
         g.drawImage(i, 0, 0, w, h);
         const a = mp.cadrerAuto(g.getImageData(0, 0, w, h));
         if (a.taille > 0.05) c = { x: a.x * i.naturalWidth, y: a.y * i.naturalHeight, taille: a.taille * i.naturalWidth };
