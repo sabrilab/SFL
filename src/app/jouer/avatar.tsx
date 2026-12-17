@@ -69,7 +69,7 @@ const MOTS: Record<string, string> = {
 const GROUPE_KIT: Record<string, string> = { degrade: "court", afro: "court", boucle: "meche", locks: "long" };
 const mot = (v: string) => MOTS[v] ?? (v.charAt(0).toUpperCase() + v.slice(1)).replace(/[-_]/g, " ");
 
-type Etape = "accueil" | "camera" | "cadrage" | "analyse" | "editeur" | "tete3d" | "scan" | "verif" | "tripo";
+type Etape = "accueil" | "camera" | "cadrage" | "analyse" | "editeur" | "tete3d" | "scan" | "verif" | "tripo" | "portrait";
 
 // (15/12, Sabri : têtes 3D faites par Tripo, « soit on part de la carte, soit on fait l'avatar directement » ; on tourne
 // la tête pour avoir « vraiment le bon truc ») le scan : la face, puis la tête tournée vers ta droite (Tripo voit ton
@@ -173,12 +173,14 @@ export default function EditeurAvatar({ onFermer, onValider }: { onFermer: () =>
   };
   // les vues prises → la tête : dépôt, tâche, attente, rapatriement sur l'appareil, mise au style
   const fabriquer = async (vues: (string | null)[], analyseFace: Analyse | null) => {
+    setPhase("3d");
     setEtape("tripo");
     setProgres3d(0.02);
     setErreur(null);
     try {
       const jetons: (string | null)[] = [];
-      for (const v of vues) jetons.push(v ? (await passerelle({ action: "envoyer", image: v })).jeton : null);
+      // une vue : une photo (base64) ou un portrait stylé (une adresse de fal, que la passerelle va chercher elle-même)
+      for (const v of vues) jetons.push(v ? (await passerelle(v.startsWith("https://") ? { action: "envoyer", url: v } : { action: "envoyer", image: v })).jeton : null);
       setProgres3d(0.08);
       const une = jetons.filter(Boolean).length === 1;
       const { tache } = await passerelle({ action: "creer", jetons, ...(une ? { style: "person:person2cartoon" } : {}) });
@@ -203,7 +205,7 @@ export default function EditeurAvatar({ onFermer, onValider }: { onFermer: () =>
       const base = tp!.normaliserApparence({ ...(apparenceRef.current ?? {}), ...(analyseFace?.apparence ?? {}), tete3d: id });
       T.enregistrerTete3d(id, await T.creerTeteTripo(octets, base));
       setApparence(base);
-      setVignette(vues[0] ? `data:image/jpeg;base64,${vues[0]}` : null);
+      setVignette(vues[0] ? (vues[0].startsWith("https://") ? vues[0] : `data:image/jpeg;base64,${vues[0]}`) : null);
       setOnglet("peau");
       setEtape("editeur");
     } catch (e) {
@@ -295,18 +297,59 @@ export default function EditeurAvatar({ onFermer, onValider }: { onFermer: () =>
       setErreur("Caméra indisponible");
     }
   };
+  // (17/12, Sabri : « trop mal généré, il faut passer par une génération d'image avant, obligé ») les photos du scan
+  // deviennent d'abord un portrait stylé de la tête (face, puis profil), chez fal.ai ; on le montre, puis Tripo en fait
+  // la 3D. La passerelle garde la clé (FAL_KEY).
+  const [phase, setPhase] = useState<"style" | "3d">("3d");
+  const [portraits, setPortraits] = useState<string[]>([]);
+  const analyseScan = useRef<Analyse | null>(null);
+  const attendreStyle = async (demande: string, de: number, a: number) => {
+    for (let k = 0; ; k++) {
+      await new Promise((ok) => setTimeout(ok, 2500));
+      const { etat, image } = await passerelle({ action: "style_etat", demande });
+      setProgres3d(Math.min(a, de + (a - de) * (1 - Math.exp(-k / 8))));
+      if (etat === "success" && image) return image as string;
+      if (etat === "failed") throw new Error("Le portrait n'a pas pu se faire");
+      if (k > 90) throw new Error("Le portrait prend trop de temps");
+    }
+  };
+  const styliser = async () => {
+    setErreur(null);
+    setPhase("style");
+    setProgres3d(0.02);
+    setEtape("tripo");
+    try {
+      const p = prises.current;
+      const { demande: d1 } = await passerelle({ action: "styliser", vue: "face", images: [p[0], p[1]] });
+      const face = await attendreStyle(d1, 0.04, 0.5);
+      const { demande: d2 } = await passerelle({ action: "styliser", vue: "profil", images: [face, p[1]] });
+      const profil = await attendreStyle(d2, 0.52, 0.98);
+      setProgres3d(1);
+      setPortraits([face, profil]);
+      setEtape("portrait");
+    } catch (e) {
+      setErreur(e instanceof Error ? e.message : "Le portrait n'a pas pu se faire");
+      setEtape("verif");
+    }
+  };
   const generer = () => {
     arreterCamera();
     // la face est aussi lue pour la teinte de peau (celle du cou et du corps)
     const im = new Image();
     im.onload = () => {
-      let a: Analyse | null = null;
       try {
-        a = mp ? mp.apparenceDepuisSource(im, { x: 0, y: 0, taille: im.naturalWidth }) : null;
-      } catch {}
-      fabriquer(prises.current.slice(), a);
+        analyseScan.current = mp ? mp.apparenceDepuisSource(im, { x: 0, y: 0, taille: im.naturalWidth }) : null;
+      } catch {
+        analyseScan.current = null;
+      }
+      styliser();
     };
     im.src = `data:image/jpeg;base64,${prises.current[0]}`;
+  };
+  const creer3d = () => {
+    setPhase("3d");
+    // la face et le profil stylés, aux places des vues du scan (le profil garde le sens de la photo de côté)
+    fabriquer([portraits[0], portraits[1], null, null], analyseScan.current);
   };
   const lancerScan = async () => {
     setErreur(null);
@@ -549,7 +592,7 @@ export default function EditeurAvatar({ onFermer, onValider }: { onFermer: () =>
     if (etape === "scan" && seule.current) {
       seule.current = false;
       setEtape("verif");
-    } else if (etape === "camera" || etape === "cadrage" || etape === "scan" || etape === "verif" || etape === "tete3d") setEtape(apparenceVue.current ? "editeur" : "accueil");
+    } else if (etape === "camera" || etape === "cadrage" || etape === "scan" || etape === "verif" || etape === "portrait" || etape === "tete3d") setEtape(apparenceVue.current ? "editeur" : "accueil");
     else onFermer();
   };
   const apparenceVue = useRef(etape === "editeur");
@@ -828,9 +871,9 @@ export default function EditeurAvatar({ onFermer, onValider }: { onFermer: () =>
             </p>
           )}
           <button onClick={generer} className="flex h-14 w-full max-w-[320px] items-center justify-center rounded-full bg-white text-[17px] font-bold text-black">
-            Générer ma tête
+            Dessiner mon portrait
           </button>
-          <p className="-mt-3 text-[12px] text-white/45">30 crédits Tripo</p>
+          <p className="-mt-3 text-[12px] text-white/45">Ton portrait stylé d&apos;abord, la 3D ensuite</p>
           {erreur && <p className="text-center text-[13px] text-white/60">{erreur}</p>}
         </div>
       )}
@@ -839,9 +882,14 @@ export default function EditeurAvatar({ onFermer, onValider }: { onFermer: () =>
         // la tête se fait (1 à 2 min) : l'anneau se remplit avec l'avancée, la face prise au centre
         <div className="flex flex-1 flex-col items-center justify-center gap-6 px-10">
           <span className="relative block h-[min(60vw,44vh)] w-[min(60vw,44vh)]">
-            {prises.current[0] && (
+            {phase === "3d" && portraits[0] ? (
               // eslint-disable-next-line @next/next/no-img-element
-              <img src={`data:image/jpeg;base64,${prises.current[0]}`} alt="" className="avatar-souffle absolute inset-[9%] h-[82%] w-[82%] rounded-full object-cover opacity-80 grayscale" style={{ transform: "scaleX(-1)" }} />
+              <img src={portraits[0]} alt="" className="avatar-souffle absolute inset-[9%] h-[82%] w-[82%] rounded-full object-cover opacity-90" />
+            ) : (
+              prises.current[0] && (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img src={`data:image/jpeg;base64,${prises.current[0]}`} alt="" className="avatar-souffle absolute inset-[9%] h-[82%] w-[82%] rounded-full object-cover opacity-80 grayscale" style={{ transform: "scaleX(-1)" }} />
+              )
             )}
             <svg viewBox="-50 -50 100 100" className="absolute inset-0 h-full w-full" aria-hidden>
               {Array.from({ length: 90 }, (_, k) => {
@@ -852,8 +900,32 @@ export default function EditeurAvatar({ onFermer, onValider }: { onFermer: () =>
           </span>
           <div className="flex flex-col items-center gap-1.5">
             <span className={`text-[44px] leading-none tabular-nums ${CLASSE_SCORE}`}>{Math.round(progres3d * 100)} %</span>
-            <span className="text-[13px] font-semibold uppercase tracking-[0.18em] text-white/55">Ta tête prend forme</span>
+            <span className="text-[13px] font-semibold uppercase tracking-[0.18em] text-white/55">{phase === "style" ? "Ton portrait se dessine" : "Ta tête prend forme"}</span>
           </div>
+        </div>
+      )}
+
+      {etape === "portrait" && (
+        // le portrait stylé, de face et de profil : on le regarde avant de dépenser les crédits Tripo
+        <div className="flex flex-1 flex-col items-center justify-center gap-6 px-5">
+          <p className="text-[22px] font-black tracking-[-0.01em]">Ton portrait</p>
+          <div className="grid w-full max-w-[460px] grid-cols-2 gap-3">
+            {portraits.map((u, i) => (
+              <span key={i} className="relative block aspect-square w-full overflow-hidden rounded-[22px] bg-white/5">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={u} alt={i ? "Profil" : "Face"} className="absolute inset-0 h-full w-full object-cover" />
+              </span>
+            ))}
+          </div>
+          <button onClick={creer3d} className="flex h-14 w-full max-w-[320px] items-center justify-center rounded-full bg-white text-[17px] font-bold text-black">
+            Créer ma tête en 3D
+          </button>
+          <p className="-mt-3 text-[12px] text-white/45">30 crédits Tripo</p>
+          <div className="flex gap-5 text-[13px] text-white/60">
+            <button onClick={styliser} className="underline underline-offset-2">Redessiner</button>
+            <button onClick={() => setEtape("verif")} className="underline underline-offset-2">Revoir le scan</button>
+          </div>
+          {erreur && <p className="text-center text-[13px] text-white/60">{erreur}</p>}
         </div>
       )}
 

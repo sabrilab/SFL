@@ -196,111 +196,135 @@ export async function creerTeteTripo(octets, apparence = {}, { style = 'aplats',
   const zMil = (za + zb) / 2, zCible = (Z_AVANT + Z_ARRIERE) / 2;
   for (let i = 0; i < n; i++) P.setXYZ(i, (P.getX(i) - cx) * s, Y_MENTON + (P.getY(i) - yMenton) * s, zCible + (P.getZ(i) - zMil) * s);
 
-  // le cou : sous le menton, chaque point glisse vers un cou de profil fixe, qui finit comme celui du kit
-  // (la section du cou de Tripo juste sous le menton → l'ellipse du bas du cou du kit) ; plus bas, rien (les épaules)
+  // le cou (17/12, 2e version, après le 1er vrai scan de Sabri : cou en dents de scie, bout de capuche derrière la
+  // nuque). L'ancienne façon ramenait chaque point du cou de Tripo sur un profil fixe : avec un sweat ou une capuche,
+  // le tissu plié devenait des pointes peintes en peau. Maintenant on COUPE et on REMPLACE :
+  //   a. tout ce qui est sous la ligne du cou (yC, juste sous le menton) est retiré, ainsi que ce qui dépasse derrière
+  //      la nuque sous les yeux (capuche, col) et, en bas, ce qui sort de la largeur d'un cou ;
+  //   b. seul le plus grand morceau d'un seul tenant reste (les bouts de tissu détachés partent) ;
+  //   c. un cou à nous, lisse, est posé dedans : il part de l'ouverture laissée par la coupe (mesurée, un peu en
+  //      retrait) et descend jusqu'à l'ellipse du bas du cou du kit, celle où entrent nos maillots. Il est de la
+  //      couleur de la peau, sans rien de la photo.
   const yC = COU_HAUT;
-  // (17/12) propre : le cou descend plus bas dans le maillot (tête penchée en avant, le bas de la nuque sortait du col)
-  const yBas = COU_BAS - 0.025;
-  let rx0 = 0, rz0 = 0, z0 = 0, k0 = 0;
-  for (let i = 0; i < n; i++) { const y = P.getY(i); if (Math.abs(y - yC) < 0.006) { rx0 = Math.max(rx0, Math.abs(P.getX(i))); z0 += P.getZ(i); k0++; } }
-  z0 = k0 ? z0 / k0 : COU_BAS_Z;
-  for (let i = 0; i < n; i++) { const y = P.getY(i); if (Math.abs(y - yC) < 0.006) rz0 = Math.max(rz0, Math.abs(P.getZ(i) - z0)); }
-  rx0 = rx0 || COU_BAS_RX * 1.2; rz0 = rz0 || COU_BAS_RZ * 1.2;
-  // (propre) les bouts d'épaule que Tripo ajoute gonflaient la mesure : le cou de départ reste d'une taille de cou
-  rx0 = Math.min(rx0, COU_BAS_RX * 1.25); rz0 = Math.min(rz0, COU_BAS_RZ * 1.25);
-  const cou = new Float32Array(n); // 0 : la tête ; 1 : le bas du cou (la teinte de nos corps)
+  const yBas = COU_BAS - 0.025; // le cou descend dans le maillot (tête penchée en avant, la nuque ne sort pas du col)
+  const I0 = geo.index ? Array.from(geo.index.array) : Array.from({ length: n }, (_, i) => i);
+  const hors = new Uint8Array(n);
   for (let i = 0; i < n; i++) {
-    let x = P.getX(i), y = P.getY(i), z = P.getZ(i);
-    if (y >= yC) continue;
-    // devant le cou (le dessous du menton, la barbe) : laissé tant qu'il est au-dessus de la ligne du cou
-    const u = lisse(yC - y, 0, yC - yBas); // 0 en haut du cou, 1 en bas
-    const yy = Math.max(yBas, y);
-    const ang = Math.atan2((z - z0) / rz0, x / rx0);
-    const rx = rx0 + (COU_BAS_RX - rx0) * u, rz = rz0 + (COU_BAS_RZ - rz0) * u, zz = z0 + (COU_BAS_Z - z0) * u;
-    // la distance d'origine, ramenée sur le profil (les points du dedans restent dedans)
-    const r = Math.min(1, Math.hypot(x / rx0, (z - z0) / rz0));
-    const m = lisse(yC - y, 0, 0.008); // une transition douce sur 8 mm
-    x = x + (Math.cos(ang) * rx * r - x) * m;
-    z = z + (zz + Math.sin(ang) * rz * r - z) * m;
-    y = y + (yy - y) * m;
-    P.setXYZ(i, x, y, z);
-    cou[i] = u;
+    const x = P.getX(i), y = P.getY(i), z = P.getZ(i);
+    // sous la ligne du cou : retiré (bien en dessous), ou ramené sur la ligne (juste en dessous) : le bord de la coupe
+    // est alors une ligne nette à hauteur fixe, pas des triangles en escalier
+    if (y < yC - 0.012) { hors[i] = 1; continue; }
+    if (y < yC) P.setY(i, yC);
+    // derrière la nuque, sous les yeux : la capuche, le col (le crâne ne va pas plus loin que Z_ARRIERE)
+    if (y < Y_YEUX - 0.01 && z < Z_ARRIERE + 0.004) { hors[i] = 1; continue; }
+    // sous le menton, ce qui sort d'une largeur de mâchoire : les bords du col, de la capuche
+    if (y < Y_MENTON + 0.012 && Math.hypot(x / 0.068, (z - zCible) / 0.1) > 1) hors[i] = 1;
   }
-  // la nuque : le col de dos de la photo fait une bosse au-dessus du cou ; derrière la tête, sous la ligne du menton,
-  // on la ramène doucement sur le profil du cou
-  for (let i = 0; i < n; i++) {
-    const y = P.getY(i), z = P.getZ(i);
-    if (y >= Y_MENTON + 0.03 || y < yC || z >= zCible) continue;
-    const m = lisse(Y_MENTON + 0.03 - y, 0, 0.03) * lisse(zCible - z, 0, 0.02);
-    const x = P.getX(i), ang = Math.atan2((z - z0) / rz0, x / rx0), r = Math.min(1, Math.hypot(x / rx0, (z - z0) / rz0));
-    P.setXYZ(i, x + (Math.cos(ang) * rx0 * r - x) * m, y, z + (z0 + Math.sin(ang) * rz0 * r - z) * m);
+  let tri = [];
+  for (let t = 0; t < I0.length; t += 3) if (!hors[I0[t]] && !hors[I0[t + 1]] && !hors[I0[t + 2]]) tri.push(I0[t], I0[t + 1], I0[t + 2]);
+  {
+    // b. le plus grand morceau d'un seul tenant (points soudés par leur position : les coutures d'UV ne coupent pas)
+    const cle = new Map(), id = new Int32Array(n);
+    for (let i = 0; i < n; i++) { const k = `${Math.round(P.getX(i) * 2e4)},${Math.round(P.getY(i) * 2e4)},${Math.round(P.getZ(i) * 2e4)}`; let v = cle.get(k); if (v === undefined) { v = cle.size; cle.set(k, v); } id[i] = v; }
+    const par = Int32Array.from({ length: cle.size }, (_, i) => i);
+    const chef = (v) => { while (par[v] !== v) { par[v] = par[par[v]]; v = par[v]; } return v; };
+    for (let t = 0; t < tri.length; t += 3) { const a = chef(id[tri[t]]), c = chef(id[tri[t + 1]]), d = chef(id[tri[t + 2]]); par[c] = a; par[chef(d)] = a; }
+    const taille = new Map();
+    for (let t = 0; t < tri.length; t += 3) { const r = chef(id[tri[t]]); taille.set(r, (taille.get(r) || 0) + 1); }
+    let grand = -1, m = 0; for (const [r, k] of taille) if (k > m) { m = k; grand = r; }
+    tri = tri.filter((_, k) => chef(id[tri[k - (k % 3)]]) === grand);
   }
-  // le bas du cou et la nuque sous la ligne du menton seront repeints de la peau du front (sinon le col du maillot
-  // de la photo reste peint dessus) : on note ces points, et l'endroit du front dans la texture
-  const peindre = new Uint8Array(n);
+  geo.setIndex(tri);
+  // c. l'ouverture laissée par la coupe : son rayon, angle par angle, autour de l'axe du cou
+  const NA = 48, ouv = new Float32Array(NA);
+  const z0 = (COU_BAS_Z + zCible) / 2;
+  for (let t = 0; t < tri.length; t++) {
+    const i = tri[t], y = P.getY(i); if (y > yC + 0.02) continue;
+    const x = P.getX(i), z = P.getZ(i) - z0, k = Math.floor(((Math.atan2(z, x) / (2 * Math.PI)) + 1) * NA) % NA;
+    ouv[k] = Math.max(ouv[k], Math.hypot(x, z));
+  }
+  // les angles sans mesure prennent leurs voisins ; puis bornés à une taille de cou (ni trop maigre, ni la mâchoire)
+  for (let pass = 0; pass < NA; pass++) for (let k = 0; k < NA; k++) if (!ouv[k]) ouv[k] = ouv[(k + 1) % NA] || ouv[(k + NA - 1) % NA];
+  const lisseOuv = Float32Array.from(ouv, (_, k) => (ouv[(k + NA - 1) % NA] + 2 * ouv[k] + ouv[(k + 1) % NA]) / 4);
+  const rx0 = COU_BAS_RX * 1.18, rz0 = COU_BAS_RZ * 1.12;
+  const NY = 10;
+  const cp = [], cuv = [], ci = [];
+  const uvFront = [0, 0];
+  for (let j = 0; j <= NY; j++) {
+    const u = j / NY, y = (yC + 0.02) + (yBas - (yC + 0.02)) * u, e = lisse(u, 0, 1);
+    for (let k = 0; k <= NA; k++) {
+      const ang = ((k % NA) + 0.5) / NA * 2 * Math.PI - Math.PI, cs = Math.cos(ang), sn = Math.sin(ang);
+      const kk = Math.floor(((ang / (2 * Math.PI)) + 1) * NA) % NA;
+      const ell = 1 / Math.hypot(cs / rx0, sn / rz0); // le rayon d'un cou, à cet angle
+      const rHaut = Math.max(ell * 0.85, Math.min(ell * 1.05, (lisseOuv[kk] || ell) * 0.95)); // un cou, jamais la largeur de la mâchoire
+      const rBas = 1 / Math.hypot(cs / COU_BAS_RX, sn / COU_BAS_RZ);
+      const r = rHaut + (rBas - rHaut) * e, zc = z0 + (COU_BAS_Z - z0) * e;
+      cp.push(cs * r, y, zc + sn * r); cuv.push(0, 0);
+    }
+  }
+  for (let j = 0; j < NY; j++) for (let k = 0; k < NA; k++) { const a = j * (NA + 1) + k, b2 = a + NA + 1; ci.push(a, a + 1, b2, a + 1, b2 + 1, b2); }
+  const neuf = new THREE.BufferGeometry();
+  neuf.setAttribute('position', new THREE.Float32BufferAttribute(cp, 3));
+  neuf.setAttribute('uv', new THREE.Float32BufferAttribute(cuv, 2));
+  neuf.setIndex(ci);
+  // le front : sa peau, lue dans la texture, sert de couleur au cou (les UV du cou pointent dessus)
   let front = -1;
   {
     let zf = -Infinity;
     for (let i = 0; i < n; i++) { const y = P.getY(i); if (Math.abs(P.getX(i)) < 0.015 && Math.abs(y - (Y_YEUX + 0.035)) < 0.012 && P.getZ(i) > zf) { zf = P.getZ(i); front = i; } }
-    // (17/12) propre : la tête vient d'un portrait stylé « tête et cou » (sans maillot) ; rien à repeindre, la barbe et
-    // la nuque gardent leur texture (le repeint y faisait un bord en dents de scie, vu par Sabri)
-    // ; seul le bas du cou, sous la barbe, prend la peau du front (Tripo y ajoute parfois un bout d'épaule blanc)
-    for (let i = 0; i < n; i++) if (propre ? cou[i] > 0.3 : cou[i] > 0.12 || (P.getY(i) < Y_MENTON + 0.02 && P.getZ(i) < zCible - 0.04)) peindre[i] = 1;
   }
-  // les triangles tout en bas (les épaules ramenées sur le fond du cou) sont retirés
-  const idx = geo.index ? Array.from(geo.index.array) : Array.from({ length: n }, (_, i) => i);
-  const garde = [];
-  for (let t = 0; t < idx.length; t += 3) {
-    const a = idx[t], c = idx[t + 1], d = idx[t + 2];
-    if (P.getY(a) <= yBas + 1e-4 && P.getY(c) <= yBas + 1e-4 && P.getY(d) <= yBas + 1e-4) continue;
-    garde.push(a, c, d);
-  }
-  geo.setIndex(garde);
+  if (front >= 0) { uvFront[0] = geo.attributes.uv.getX(front); uvFront[1] = geo.attributes.uv.getY(front); }
+  for (let k = 0; k < cuv.length; k += 2) { cuv[k] = uvFront[0]; cuv[k + 1] = uvFront[1]; }
+  neuf.attributes.uv.copyArray(cuv);
+  // la tête (sans les points retirés) et le cou, en un seul maillage
+  const teteSeule = geo;
+  teteSeule.deleteAttribute('normal');
+  const fus = mergeGeometries([teteSeule, neuf], false);
+  geo.dispose();
+  const G = fus, PP = G.attributes.position, NN = PP.count;
+  const cou = new Float32Array(NN); // 0 : la tête ; 1 : le cou à nous (la teinte de nos corps)
+  // le haut du cou à nous a la peau du visage, le bas celle de nos corps
+  for (let i = n; i < NN; i++) cou[i] = Math.min(1, Math.max(0, (yC + 0.02 - PP.getY(i)) / (yC + 0.02 - yBas)));
   // à notre convention : relevée de LEVER, à l'échelle (hauteur 2 du menton au sommet)
-  for (let i = 0; i < n; i++) P.setXYZ(i, P.getX(i) * UNITE, (P.getY(i) + LEVER) * UNITE, P.getZ(i) * UNITE);
+  for (let i = 0; i < NN; i++) PP.setXYZ(i, PP.getX(i) * UNITE, (PP.getY(i) + LEVER) * UNITE, PP.getZ(i) * UNITE);
   // style « jeu » : la forme aussi est lissée (lissage de Taubin, qui ne fait pas fondre le volume) : les mèches
   // et le grain du scan disparaissent, les cheveux deviennent un bloc, le nez et les oreilles restent
-  if (style === 'jeu') lisserForme(geo, 10);
-  P.needsUpdate = true;
-  geo.computeVertexNormals();
-  geo.computeBoundingBox(); geo.computeBoundingSphere();
+  if (style === 'jeu') lisserForme(G, 10);
+  PP.needsUpdate = true;
+  G.computeVertexNormals();
+  G.computeBoundingBox(); G.computeBoundingSphere();
 
   // 3. le style et la jonction : le bas du cou glisse vers la teinte de nos corps
   const peau = new THREE.Color(PEAUX[Math.max(0, Math.min(PEAUX.length - 1, Math.round(+apparence.peau || 2)))]);
   let map = null, moy = new THREE.Color(1, 1, 1);
   if (carte?.image) {
     const c = aplatir(carte.image, style === 'photo' ? 0 : style === 'jeu' ? 2 : 1), T = c.width, g = c.getContext('2d', { willReadFrequently: true });
-    const UV = geo.attributes.uv, I = geo.index.array;
-    // la peau du front, lue dans la texture, puis peinte sur chaque triangle du cou et de la nuque (un peu débordée :
-    // pas de liseré du col au bord)
+        // la couleur du cou : la peau du front, lue dans la texture (les UV du cou pointent sur un point du front)
     if (front >= 0) {
-      const px = g.getImageData(Math.max(0, Math.min(T - 3, Math.round(UV.getX(front) * T) - 1)), Math.max(0, Math.min(T - 3, Math.round(UV.getY(front) * T) - 1)), 3, 3).data;
+      const px = g.getImageData(Math.max(0, Math.min(T - 3, Math.round(uvFront[0] * T) - 1)), Math.max(0, Math.min(T - 3, Math.round(uvFront[1] * T) - 1)), 3, 3).data;
       let r = 0, v = 0, bl = 0; for (let k = 0; k < px.length; k += 4) { r += px[k]; v += px[k + 1]; bl += px[k + 2]; }
       moy = new THREE.Color().setRGB(r / 9 / 255, v / 9 / 255, bl / 9 / 255, THREE.SRGBColorSpace);
-      g.fillStyle = g.strokeStyle = `rgb(${Math.round(r / 9)},${Math.round(v / 9)},${Math.round(bl / 9)})`;
-      g.lineWidth = 3; g.lineJoin = 'round';
-      for (let t = 0; t < I.length; t += 3) {
-        const a = I[t], b2 = I[t + 1], d = I[t + 2];
-        if (!(peindre[a] || peindre[b2] || peindre[d])) continue;
-        g.beginPath(); g.moveTo(UV.getX(a) * T, UV.getY(a) * T); g.lineTo(UV.getX(b2) * T, UV.getY(b2) * T); g.lineTo(UV.getX(d) * T, UV.getY(d) * T); g.closePath(); g.fill(); g.stroke();
-      }
+      // un petit carré uni autour de ce point, pour que le cou soit d'une seule couleur
+      g.fillStyle = `rgb(${Math.round(r / 9)},${Math.round(v / 9)},${Math.round(bl / 9)})`;
+      g.fillRect(Math.round(uvFront[0] * T) - 2, Math.round(uvFront[1] * T) - 2, 5, 5);
     }
     map = new THREE.CanvasTexture(c);
     map.flipY = false; map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 4;
   }
-  const vc = new Float32Array(n * 3), facteur = new THREE.Color(map ? peau.r / Math.max(0.05, moy.r) : 1, map ? peau.g / Math.max(0.05, moy.g) : 1, map ? peau.b / Math.max(0.05, moy.b) : 1);
-  for (let i = 0; i < n; i++) {
+  const vc = new Float32Array(NN * 3), facteur = new THREE.Color(map ? peau.r / Math.max(0.05, moy.r) : 1, map ? peau.g / Math.max(0.05, moy.g) : 1, map ? peau.b / Math.max(0.05, moy.b) : 1);
+  for (let i = 0; i < NN; i++) {
     const f = lisse(cou[i], 0.1, 0.85);
-    const base = map ? new THREE.Color(1, 1, 1) : peau;
+    // le cou à nous est un peu plus sombre que le front (il est dans l'ombre du menton)
+    const base = map ? (i >= n ? new THREE.Color(0.8, 0.78, 0.76) : new THREE.Color(1, 1, 1)) : peau;
     const c = base.clone().lerp(map ? facteur : peau, f);
     vc[i * 3] = c.r; vc[i * 3 + 1] = c.g; vc[i * 3 + 2] = c.b;
   }
-  geo.setAttribute('color', new THREE.BufferAttribute(vc, 3));
-  const mat = new THREE.MeshStandardMaterial({ map, vertexColors: true, roughness: 0.66, metalness: 0 });
-  const tete = new THREE.Mesh(geo, mat);
+  G.setAttribute('color', new THREE.BufferAttribute(vc, 3));
+  const mat = new THREE.MeshStandardMaterial({ map, vertexColors: true, roughness: 0.66, metalness: 0, side: THREE.DoubleSide }) // le dedans de la coupe ne laisse pas voir le fond;
+  const tete = new THREE.Mesh(G, mat);
   tete.name = 'tete_pate'; tete.castShadow = true; tete.frustumCulled = false;
   tete.userData.kit = true; tete.userData.tripo = true;
-  tete.userData.reperes = { tourne, retourner, yMenton, yCou, yHaut, rx0, rz0 };
-  tete.userData.dispose = () => { geo.dispose(); mat.dispose(); if (map) map.dispose(); carte?.dispose?.(); };
+  tete.userData.reperes = { tourne, retourner, yMenton, yCou, yHaut, rx0, rz0, ouverture: Array.from(lisseOuv) };
+  tete.userData.dispose = () => { G.dispose(); mat.dispose(); if (map) map.dispose(); carte?.dispose?.(); };
   return tete;
 }
