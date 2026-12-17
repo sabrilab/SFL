@@ -69,7 +69,7 @@ const MOTS: Record<string, string> = {
 const GROUPE_KIT: Record<string, string> = { degrade: "court", afro: "court", boucle: "meche", locks: "long" };
 const mot = (v: string) => MOTS[v] ?? (v.charAt(0).toUpperCase() + v.slice(1)).replace(/[-_]/g, " ");
 
-type Etape = "accueil" | "camera" | "cadrage" | "analyse" | "editeur" | "tete3d" | "scan" | "tripo";
+type Etape = "accueil" | "camera" | "cadrage" | "analyse" | "editeur" | "tete3d" | "scan" | "verif" | "tripo";
 
 // (15/12, Sabri : têtes 3D faites par Tripo, « soit on part de la carte, soit on fait l'avatar directement » ; on tourne
 // la tête pour avoir « vraiment le bon truc ») le scan : la face, puis la tête tournée vers ta droite (Tripo voit ton
@@ -211,80 +211,111 @@ export default function EditeurAvatar({ onFermer, onValider }: { onFermer: () =>
       setEtape("tete3d");
     }
   };
-  // le scan, façon Face ID (17/12, Sabri : « un truc tout autour qui s'actualise […] de face, de gauche, de droite ») :
-  // l'anneau autour de l'ovale se remplit à mesure. De face : il suffit de rester immobile. De côté : il faut d'abord
-  // que l'image ait changé (la tête tournée, comparée à la vue de face), puis qu'elle se fige ; on prend alors la vue.
-  // Au plus tard 9 s par vue (la prise se fait quand même). Rien ne quitte le téléphone avant la fin du scan.
-  const [remplir, setRemplir] = useState(0); // 0 → 1 : l'avancée de la vue en cours (l'anneau en montre le total)
-  const [tourne, setTourne] = useState(false); // vue de côté : la tête est tournée
+  // le scan (17/12, 2e version, après le premier vrai essai de Sabri : « j'avais même pas fait les photos de gauche à
+  // droite […] ça a mal généré »). Plus AUCUNE prise automatique : la 1re version prenait la vue de côté dès que l'image
+  // bougeait, et de force au bout de 9 s. Maintenant, chaque vue se prend quand on touche le déclencheur : un compte de
+  // 3 s (le temps de tourner la tête et de se figer), un bip vibré, la vue. Puis un écran de vérification montre les
+  // trois vues : on refait celle qui est ratée, et rien ne part chez Tripo (30 crédits) avant « Générer ma tête ».
+  // Une vue de côté trop semblable à la face (tête pas tournée) est signalée sur cet écran.
+  const [decompte, setDecompte] = useState(0); // 3, 2, 1 pendant le compte ; 0 au repos
+  const [vignettes, setVignettes] = useState<(string | null)[]>([null, null, null]); // les 3 vues, dans l'ordre de VUES
+  const [pasTourne, setPasTourne] = useState<boolean[]>([false, false, false]);
+  const seule = useRef(false); // on refait une seule vue : retour à la vérification après la prise
+  const minis = useRef<(Uint8ClampedArray | null)[]>([null, null, null]);
+  const compte = useRef<number | null>(null);
+  const annulerCompte = () => {
+    if (compte.current) clearInterval(compte.current);
+    compte.current = null;
+    setDecompte(0);
+  };
   useEffect(() => {
     if (etape !== "scan") return;
-    let fini = false, calme = 0, prec: Uint8ClampedArray | null = null, raf = 0, vu = vue3d === 0, montre = -1;
-    const t0 = performance.now();
+    // en quittant le scan (fermer, retour), le compte en cours s'arrête sans prendre de vue
+    return () => {
+      if (compte.current) clearInterval(compte.current);
+      compte.current = null;
+    };
+  }, [etape]);
+  const prendreVue = () => {
+    const v = video.current;
+    if (!v || !v.videoWidth) return;
+    const t = Math.min(v.videoWidth, v.videoHeight), x = (v.videoWidth - t) / 2, y = (v.videoHeight - t) / 2;
+    const b64 = enJpeg(v, x, y, t);
     const petit = document.createElement("canvas");
     petit.width = petit.height = 32;
     const gp = petit.getContext("2d", { willReadFrequently: true })!;
-    setRemplir(0);
-    setTourne(vue3d === 0);
-    const tour = () => {
-      if (fini) return;
-      const v = video.current;
-      if (v && v.videoWidth) {
-        const t = Math.min(v.videoWidth, v.videoHeight), x = (v.videoWidth - t) / 2, y = (v.videoHeight - t) / 2;
-        gp.drawImage(v, x, y, t, t, 0, 0, 32, 32);
-        const d = gp.getImageData(0, 0, 32, 32).data;
-        let e = 0;
-        if (prec) for (let i = 0; i < d.length; i += 4) e += Math.abs(d[i + 1] - prec[i + 1]);
-        calme = prec && e / 1024 < 4 ? calme + 1 : 0;
-        prec = d;
-        // de côté : la tête est tournée quand l'image s'écarte nettement de la vue de face (le centre de l'image)
-        if (!vu && miniFace.current) {
-          let ecart = 0, k = 0;
-          for (let py = 6; py < 26; py++) for (let px = 6; px < 26; px++) { const i = (py * 32 + px) * 4; ecart += Math.abs(d[i + 1] - miniFace.current[i + 1]); k++; }
-          if (ecart / k > 14) { vu = true; calme = 0; setTourne(true); }
-        }
-        const age = performance.now() - t0;
-        const p = !vu ? Math.min(0.35, age / 9000) : Math.min(1, 0.35 * (vue3d === 0 ? 0 : 1) + (Math.min(calme, 14) / 14) * (vue3d === 0 ? 1 : 0.65));
-        const pm = age > 900 ? p : 0;
-        if (Math.abs(pm - montre) > 0.02) { montre = pm; setRemplir(pm); }
-        if ((age > 900 && vu && calme >= 14) || age > 9000) {
-          prises.current[VUES[vue3d].case] = enJpeg(v, x, y, t);
-          if (vue3d === 0) miniFace.current = d.slice();
-          if (navigator.vibrate) navigator.vibrate(18);
-          if (vue3d + 1 < VUES.length) {
-            setRemplir(1);
-            setVue3d(vue3d + 1);
-            return;
-          }
-          setRemplir(1);
-          // la face est aussi lue pour la teinte de peau (celle du cou et du corps)
-          const im = new Image();
-          im.onload = () => {
-            let a: Analyse | null = null;
-            try {
-              a = mp ? mp.apparenceDepuisSource(im, { x: 0, y: 0, taille: im.naturalWidth }) : null;
-            } catch {}
-            arreterCamera();
-            fabriquer(prises.current.slice(), a);
-          };
-          im.src = `data:image/jpeg;base64,${prises.current[0]}`;
-          return;
-        }
+    gp.drawImage(v, x, y, t, t, 0, 0, 32, 32);
+    const d = gp.getImageData(0, 0, 32, 32).data;
+    const i = vue3d;
+    prises.current[VUES[i].case] = b64;
+    minis.current[i] = d;
+    if (navigator.vibrate) navigator.vibrate(i + 1 < VUES.length && !seule.current ? 18 : [18, 60, 18]);
+    // une vue de côté qui ressemble trop à la face : la tête n'a sans doute pas tourné
+    const ecartFace = (m: Uint8ClampedArray | null) => {
+      const f = minis.current[0];
+      if (!m || !f) return 99;
+      let e = 0, k = 0;
+      for (let py = 6; py < 26; py++) for (let px = 6; px < 26; px++) { const j = (py * 32 + px) * 4; e += Math.abs(m[j] - f[j]) + Math.abs(m[j + 1] - f[j + 1]); k += 2; }
+      return e / k;
+    };
+    setVignettes((vs) => vs.map((w, k) => (k === i ? b64 : w)));
+    setPasTourne([false, ecartFace(minis.current[1]) < 9, ecartFace(minis.current[2]) < 9]);
+    if (!seule.current && i + 1 < VUES.length) {
+      setVue3d(i + 1);
+      return;
+    }
+    seule.current = false;
+    setEtape("verif");
+  };
+  const lancerCompte = () => {
+    if (compte.current) return;
+    let n = 3;
+    setDecompte(n);
+    compte.current = window.setInterval(() => {
+      n -= 1;
+      if (n > 0) {
+        setDecompte(n);
+        if (navigator.vibrate) navigator.vibrate(8);
+        return;
       }
-      raf = requestAnimationFrame(tour);
+      annulerCompte();
+      prendreVue();
+    }, 1000);
+  };
+  const refaireVue = async (i: number) => {
+    setErreur(null);
+    seule.current = true;
+    setDecompte(0);
+    setVue3d(i);
+    try {
+      flux.current = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "user", width: { ideal: 1280 }, height: { ideal: 1280 } }, audio: false });
+      setEtape("scan");
+    } catch {
+      seule.current = false;
+      setErreur("Caméra indisponible");
+    }
+  };
+  const generer = () => {
+    arreterCamera();
+    // la face est aussi lue pour la teinte de peau (celle du cou et du corps)
+    const im = new Image();
+    im.onload = () => {
+      let a: Analyse | null = null;
+      try {
+        a = mp ? mp.apparenceDepuisSource(im, { x: 0, y: 0, taille: im.naturalWidth }) : null;
+      } catch {}
+      fabriquer(prises.current.slice(), a);
     };
-    raf = requestAnimationFrame(tour);
-    return () => {
-      fini = true;
-      cancelAnimationFrame(raf);
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [etape, vue3d]);
-  const miniFace = useRef<Uint8ClampedArray | null>(null);
+    im.src = `data:image/jpeg;base64,${prises.current[0]}`;
+  };
   const lancerScan = async () => {
     setErreur(null);
     prises.current = [null, null, null, null];
-    miniFace.current = null;
+    minis.current = [null, null, null];
+    seule.current = false;
+    setVignettes([null, null, null]);
+    setPasTourne([false, false, false]);
+    setDecompte(0);
     setVue3d(0);
     try {
       flux.current = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "user", width: { ideal: 1280 }, height: { ideal: 1280 } }, audio: false });
@@ -515,7 +546,10 @@ export default function EditeurAvatar({ onFermer, onValider }: { onFermer: () =>
   const fermer = () => {
     arreterCamera();
     // depuis la caméra ou le cadrage : retour à l'éditeur (ou au choix du départ) ; sinon on ferme
-    if (etape === "camera" || etape === "cadrage" || etape === "scan" || etape === "tete3d") setEtape(apparenceVue.current ? "editeur" : "accueil");
+    if (etape === "scan" && seule.current) {
+      seule.current = false;
+      setEtape("verif");
+    } else if (etape === "camera" || etape === "cadrage" || etape === "scan" || etape === "verif" || etape === "tete3d") setEtape(apparenceVue.current ? "editeur" : "accueil");
     else onFermer();
   };
   const apparenceVue = useRef(etape === "editeur");
@@ -525,12 +559,6 @@ export default function EditeurAvatar({ onFermer, onValider }: { onFermer: () =>
   const iconeX = (
     <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden>
       <path d="M6 6l12 12M18 6 6 18" />
-    </svg>
-  );
-  const iconePhoto = (
-    <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" aria-hidden>
-      <path d="M4 8h3l1.5-2h7L17 8h3v11H4z" />
-      <circle cx="12" cy="13" r="3.6" />
     </svg>
   );
 
@@ -716,18 +744,28 @@ export default function EditeurAvatar({ onFermer, onValider }: { onFermer: () =>
       )}
 
       {etape === "scan" && (
-        <div className="flex flex-1 flex-col items-center justify-center gap-5 px-5">
-          <div className="relative aspect-square w-full max-w-[min(100%,58vh)]">
+        <div className="flex flex-1 flex-col items-center justify-center gap-4 px-5">
+          <p className="text-center text-[11px] font-bold uppercase tracking-[0.22em] text-white/45">
+            Vue {vue3d + 1} sur 3 · {vue3d === 0 ? "de face" : VUES[vue3d].fleche === "droite" ? "profil droit" : "profil gauche"}
+          </p>
+          <div className="relative aspect-square w-full max-w-[min(100%,52vh)]">
             <div className="absolute inset-[7%] overflow-hidden rounded-full bg-white/[.04]">
               <video ref={video} playsInline muted className="absolute inset-0 h-full w-full object-cover" style={{ transform: "scaleX(-1)" }} />
+              {decompte > 0 && (
+                <span key={decompte} className="avatar-compte absolute inset-0 flex items-center justify-center bg-black/25 text-[96px] font-black leading-none text-white" style={{ textShadow: "0 4px 30px rgba(0,0,0,.5)" }}>
+                  {decompte}
+                </span>
+              )}
             </div>
-            {/* l'anneau : 90 traits ; le tiers de chaque vue se remplit (face en haut, puis la droite, puis la gauche) */}
+            {/* l'anneau : 90 traits, un tiers par vue (face en haut, puis la droite, puis la gauche) ; le tiers de la vue
+                en cours se remplit pendant le compte, celui d'une vue prise reste allumé */}
             <svg viewBox="-50 -50 100 100" className="pointer-events-none absolute inset-0 h-full w-full" aria-hidden>
               {Array.from({ length: 90 }, (_, k) => {
                 const tiers = Math.floor(k / 30), dans = (k % 30) / 30;
-                const allume = tiers < vue3d || (tiers === vue3d && dans < remplir);
+                const enCours = tiers === vue3d;
+                const allume = enCours ? decompte > 0 && dans < (4 - decompte) / 3 : !!vignettes[tiers];
                 const ang = ((k / 90) * 360 - 90 - 60) * (Math.PI / 180);
-                const r0 = 45, r1 = allume ? 49.5 : 47.5;
+                const r0 = 45, r1 = allume ? 49.5 : enCours ? 48.3 : 47.5;
                 return (
                   <line
                     key={k}
@@ -735,23 +773,65 @@ export default function EditeurAvatar({ onFermer, onValider }: { onFermer: () =>
                     y1={Math.sin(ang) * r0}
                     x2={Math.cos(ang) * r1}
                     y2={Math.sin(ang) * r1}
-                    stroke={allume ? "#fff" : "rgba(255,255,255,.22)"}
+                    stroke={allume ? "#fff" : enCours ? "rgba(255,255,255,.45)" : "rgba(255,255,255,.18)"}
                     strokeWidth="1.1"
                     strokeLinecap="round"
-                    style={{ transition: "stroke .25s, x2 .25s, y2 .25s" }}
+                    style={{ transition: "stroke .25s" }}
                   />
                 );
               })}
             </svg>
-            {VUES[vue3d].fleche && !tourne && (
+            {VUES[vue3d].fleche && (
               <svg key={vue3d} viewBox="0 0 24 24" className={`avatar-fleche absolute top-1/2 h-14 w-14 -translate-y-1/2 ${VUES[vue3d].fleche === "droite" ? "right-[9%]" : "left-[9%] -scale-x-100"}`} fill="none" stroke="white" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
                 <path d="M5 12h13M13 6l6 6-6 6" />
               </svg>
             )}
           </div>
-          <p className="h-5 text-[15px] font-semibold tracking-[0.02em] text-white/85">
-            {vue3d === 0 ? "De face, ne bouge plus" : !tourne ? (VUES[vue3d].fleche === "droite" ? "Tourne la tête à droite" : "Tourne la tête à gauche") : "Reste comme ça"}
+          <p className="max-w-[300px] text-center text-[16px] font-semibold leading-snug text-white/90">
+            {vue3d === 0
+              ? "Regarde droit devant, visage dans le rond"
+              : `Tourne la tête à ${VUES[vue3d].fleche}, jusqu'au profil, et ne bouge plus`}
           </p>
+          <button
+            onClick={lancerCompte}
+            disabled={decompte > 0}
+            aria-label="Prendre la vue"
+            className="mt-1 flex h-[74px] w-[74px] items-center justify-center rounded-full border-[3px] border-white disabled:opacity-50"
+          >
+            <span className="block h-[58px] w-[58px] rounded-full bg-white transition-transform active:scale-90" />
+          </button>
+          <p className="h-4 text-[12px] text-white/45">{decompte > 0 ? "Ne bouge plus…" : vue3d === 0 ? "Touche, puis 3 s pour te poser" : "Touche, puis 3 s pour tourner la tête"}</p>
+        </div>
+      )}
+
+      {etape === "verif" && (
+        // les trois vues avant l'envoi : on refait celle qui est ratée ; rien ne part avant « Générer ma tête »
+        <div className="flex flex-1 flex-col items-center justify-center gap-6 px-5">
+          <p className="text-[22px] font-black tracking-[-0.01em]">Tes trois vues</p>
+          <div className="grid w-full max-w-[420px] grid-cols-3 gap-3">
+            {VUES.map((vu, i) => (
+              <button key={i} onClick={() => refaireVue(i)} className="flex flex-col items-center gap-2">
+                <span className={`relative block aspect-square w-full overflow-hidden rounded-full border-2 ${pasTourne[i] ? "border-[#FF8A4C]" : "border-white/70"}`}>
+                  {vignettes[i] && (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img src={`data:image/jpeg;base64,${vignettes[i]}`} alt="" className="absolute inset-0 h-full w-full object-cover" style={{ transform: "scaleX(-1)" }} />
+                  )}
+                </span>
+                <span className="text-[12px] font-semibold text-white/80">{i === 0 ? "Face" : vu.fleche === "droite" ? "Droite" : "Gauche"}</span>
+                <span className="text-[11px] text-white/45 underline underline-offset-2">Refaire</span>
+              </button>
+            ))}
+          </div>
+          {pasTourne.some(Boolean) && (
+            <p className="max-w-[320px] text-center text-[13px] leading-snug text-[#FF8A4C]">
+              La tête ne semble pas tournée sur la vue entourée. Refais-la, de profil.
+            </p>
+          )}
+          <button onClick={generer} className="flex h-14 w-full max-w-[320px] items-center justify-center rounded-full bg-white text-[17px] font-bold text-black">
+            Générer ma tête
+          </button>
+          <p className="-mt-3 text-[12px] text-white/45">30 crédits Tripo</p>
+          {erreur && <p className="text-center text-[13px] text-white/60">{erreur}</p>}
         </div>
       )}
 
@@ -858,6 +938,8 @@ export default function EditeurAvatar({ onFermer, onValider }: { onFermer: () =>
         @keyframes avatar-souffle { 50% { opacity: .45 } }
         @media (prefers-reduced-motion: reduce) { .avatar-tour, .avatar-souffle { animation: none } }
         @keyframes avatar-fleche { 50% { opacity: .35 } }
+        .avatar-compte { animation: avatar-compte 1s ease-out both; }
+        @keyframes avatar-compte { from { transform: scale(1.35); opacity: 0 } 25% { transform: scale(1); opacity: 1 } to { opacity: .85 } }
         .avatar-pulse { animation: avatar-pulse 1.1s ease-in-out infinite; }
         @keyframes avatar-pulse { 50% { opacity: .55; transform: scale(.97) } }
         @media (prefers-reduced-motion: reduce) { .avatar-pulse { animation: none } }
