@@ -70,6 +70,15 @@ export const PACKS = {
     k_pass: O('goalkeeper_pass', { fps: 15, hit: true, hitBone: 'RightFoot' }),
     k_roll: O('goalie_throw', { fps: 15, hit: true, hitBone: 'RightHand' }),
   },
+  // (17/12, Sabri : les gens qui attendent autour du terrain ne doivent pas bouger « comme s'ils allaient jouer » ; un
+  // repos debout de Mixamo, à peine remuant) les attentes des spectateurs du city (rendu/figurants.js)
+  public: {
+    s_attend: L('idle (9)', { fps: 15 }),
+    s_ennui: L('bored', { fps: 15 }),
+    s_regarde: L('standing_idle_looking_ver._1 (1)', { fps: 15 }),
+    s_froid: L('shoulder_rubbing (1)', { fps: 15 }),
+    s_pose: L('standing_idle (2)', { fps: 15 }),
+  },
   celeb2: {
     c_chest: O('standing_taunt_chest_thump', { fps: 15 }),
     c_thumbs: O('standing_thumbs_up', { fps: 15 }),

@@ -59,7 +59,7 @@ export const CORPS = {
   balleV: 0.90, balleLat: 0.85,     // pénalités balle au pied (vitesse max, accélération latérale)
   retourDes: 1.5,                   // 1/s : le déséquilibre revient vers 0
   impDes: 1.6,                      // m/s : impulsion (par unité de masse) d'un déséquilibre complet
-  trebuche: 0.65, chute: 1.0,       // seuils de déséquilibre
+  trebuche: 0.75, chute: 1.0,       // seuils de déséquilibre
   chocSeuil: 1.9, chocMax: 0.8,     // un choc de course : m/s reçus avant de déséquilibrer, et le plus qu'un seul choc donne (17/12)
   solChute: 0.6,                    // s au sol après une chute, avant le relevé (correctifs #32 : 0,9 ; relevé rapide)
   freinGlissade: 7.5,               // m/s² : le tacle glissé sur le gazon (bola-app#26 ; correctifs : 4,5 → 7,5, ~0,9 s et ~3 m au lieu de 1,3 s et 5,4 m)
@@ -101,6 +101,7 @@ export const BALLE_CORPS = {
   sol: [0.8, 0.15, 0.15],           // au sol : couché le long du cap, demi-longueur 0,8 m, à 0,15 m de haut, rayon 0,15 m
   releve: [0, 0.7, 0.18],           // pendant le relevé
   e: 0.3, mu: 0.5,                  // restitution, frottement tangent (part de l'impulsion normale)
+  sortPasse: 0.28, axe: 0.16,       // (17/12) la passe sort du pressing : ce temps-là, un adversaire ne la contre que si elle vient droit sur lui (m de son axe)
   ignore: 0.15,                     // s : le joueur qui vient de toucher la balle ne la gêne pas
 };
 
@@ -130,7 +131,7 @@ export const JEU = {
   // perd au-delà de 1,4 m ; une balle libre au sol se prend à 1,2 m par l'humain qui a appuyé sur ○ / B (qui va la
   // chercher jusqu'à 2,5 m, pendant 1 s : prendreT), à la portée du pied par l'IA (priseIA, correctifs #32 : avant 1,2 m,
   // la balle semblait aspirée)
-  aimant: { pres: 0.36, loin: 0.06, rotation: 14, raideur: 16, ecart: 5, rayon: 1.4, prise: 1.2, priseIA: 0.65, prendre: 2.5, prendreT: 1.0, garde: 1.0, gardeArme: 1.6 },
+  aimant: { pres: 0.36, loin: 0.06, rotation: 14, raideur: 16, ecart: 5, rayon: 1.4, prise: 1.2, priseIA: 0.8, vPasse: 12.5, vLibreIA: 5.5, prendre: 2.5, prendreT: 1.0, garde: 1.0, gardeArme: 1.6 },
   // (15/12 nuit, Sabri : « un système qui contrôle bien le gameplay », passes plus faciles à recevoir, moins de sorties)
   // la régulation, pour l'équipe qui a les aides (le receveur, la ligne) et pour toute balle libre (la lisière) :
   //   reprendre s : le receveur humain vient au ballon même stick poussé ; il reprend la main en poussant à l'opposé ce temps-là ;

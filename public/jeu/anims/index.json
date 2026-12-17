@@ -900,5 +900,57 @@
    "plant": 0,
    "source": "jump (1)"
   }
+ },
+ "public": {
+  "s_attend": {
+   "loop": true,
+   "dur": 16.633,
+   "move": [
+    0,
+    0
+   ],
+   "plant": 0.265,
+   "source": "idle (9)"
+  },
+  "s_ennui": {
+   "loop": true,
+   "dur": 10.667,
+   "move": [
+    0,
+    0
+   ],
+   "plant": 0.3,
+   "source": "bored"
+  },
+  "s_regarde": {
+   "loop": true,
+   "dur": 11.267,
+   "move": [
+    0,
+    0
+   ],
+   "plant": 0.935,
+   "source": "standing_idle_looking_ver._1 (1)"
+  },
+  "s_froid": {
+   "loop": true,
+   "dur": 5.833,
+   "move": [
+    0,
+    0
+   ],
+   "plant": 0.926,
+   "source": "shoulder_rubbing (1)"
+  },
+  "s_pose": {
+   "loop": true,
+   "dur": 6,
+   "move": [
+    0,
+    0
+   ],
+   "plant": 0.356,
+   "source": "standing_idle (2)"
+  }
  }
 }

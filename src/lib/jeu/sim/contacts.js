@@ -549,6 +549,13 @@ export function balleCorps(m) {
     if ((j.ouvertT ?? -9) > m.t) continue;
     const dx0 = b.p.x - j.p.x, dz0 = b.p.z - j.p.z;
     if (dx0 * dx0 + dz0 * dz0 > 1.2 * 1.2) continue;
+    // (17/12, six matchs mesurés : 3 passes par match contrées du corps par le presseur collé au passeur, puis une
+    // mêlée) la passe sort du pressing : juste après le coup de pied, l'adversaire debout ne la contre que si elle
+    // vient droit sur lui ; à côté de son axe, elle passe (pour la couper, il tacle ou il coupe la ligne)
+    if (b.recepteur != null && b.dernier != null && m.t - b.dernierT < BC.sortPasse && j.e !== m.joueurs[b.dernier].e && j.mode !== 'sol' && j.mode !== 'releve') {
+      const vb = hypot(b.v.x, b.v.z);
+      if (vb > 3 && Math.abs(dx0 * b.v.z - dz0 * b.v.x) / vb > BC.axe) continue;
+    }
     // le point le plus proche sur l'axe de la capsule touchée, et son rayon
     let r = 0;
     if (j.mode === 'sol') {

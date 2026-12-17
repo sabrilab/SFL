@@ -4,8 +4,8 @@
 //
 // Les spectateurs : de petits groupes (un, deux, trois, quatre) derrière la barrière d'en face et aux deux bouts, là où
 // la caméra de la télé les voit, jamais devant elle. Ce sont les joueurs des autres équipes du dimanche et leurs amis :
-// le même corps que les joueurs (personnage.js), une tête tirée au hasard (tete-pate.js, le kit), des tenues sobres
-// (survêtements, maillots d'autres équipes). Chacun suit le ballon du regard (le corps tourne un peu, sans jamais
+// le même corps que les joueurs (personnage.js), une tête tirée au hasard (tete-pate.js, le kit), habillés pour
+// l'hiver (17/12 : manteaux longs, capuches, bonnets, écharpes ; habillerHiver), debout, à peine remuants. Chacun suit le ballon du regard (le corps tourne un peu, sans jamais
 // tourner le dos au terrain), à son rythme (le cycle d'attente décalé) ; à un tir, quelques-uns applaudissent ; à un
 // but, presque tous célèbrent, chacun avec un petit retard.
 //
@@ -22,14 +22,16 @@ import { hasard, tirerApparence } from "../tete-pate.js";
 
 // les tenues des spectateurs (teintes multipliées sur le maillot blanc du footballeur) et celle de l'arbitre
 const KITS = {
-  sp_marine: { maillot: 0x2a3550, short: 0x1c2233, chaussettes: 0x1c2233 },
-  sp_gris: { maillot: 0x7c7e82, short: 0x3a3b3e, chaussettes: 0x3a3b3e },
-  sp_bordeaux: { maillot: 0x6e2430, short: 0x1e1e21, chaussettes: 0x1e1e21 },
-  sp_noir: { maillot: 0x2a2a2d, short: 0x2a2a2d, chaussettes: 0x2a2a2d },
-  sp_kaki: { maillot: 0x5a5c43, short: 0x2b2c26, chaussettes: 0x2b2c26 },
-  sp_ciel: { maillot: 0x9bb6d6, short: 0x22252c, chaussettes: 0xe6e6e2 },
-  sp_blanc: { maillot: 0xe8e8e4, short: 0x2a2f3a, chaussettes: 0x2a2f3a },
-  sp_orange: { maillot: 0xc8642c, short: 0x1e1e21, chaussettes: 0x1e1e21 },
+  // (17/12, Sabri : « habillés en mode supporter […] des espèces de manteaux longs, capuchés, vu que c'est l'hiver »)
+  // le maillot à manches longues devient le haut du manteau (sa teinte), le short et les chaussettes le pantalon
+  sp_noir: { maillot: 0x1d1d20, short: 0x16161a, chaussettes: 0x16161a },
+  sp_marine: { maillot: 0x222c44, short: 0x1a1c22, chaussettes: 0x1a1c22 },
+  sp_kaki: { maillot: 0x4b4d37, short: 0x1c1c1e, chaussettes: 0x1c1c1e },
+  sp_anthracite: { maillot: 0x4a4c50, short: 0x232a3a, chaussettes: 0x232a3a },
+  sp_bordeaux: { maillot: 0x5c1f29, short: 0x1a1a1d, chaussettes: 0x1a1a1d },
+  sp_camel: { maillot: 0x6e5334, short: 0x232a3a, chaussettes: 0x232a3a },
+  sp_gris: { maillot: 0x34363b, short: 0x1c1c1e, chaussettes: 0x1c1c1e },
+  sp_foret: { maillot: 0x24382d, short: 0x16161a, chaussettes: 0x16161a },
   arbitre: { maillot: 0xf2cf1d, short: 0x121214, chaussettes: 0x121214 },
 };
 Object.assign(TEINTE, KITS);
@@ -42,10 +44,63 @@ const GROUPES = [
 ];
 const NOMBRE = { jeu: 8, jeuTel: 14, jeuPlein: 22, jeuUltra: 22 };
 const ARBITRE_Z = 10.65, SOL = -0.08;
+// les attentes debout du paquet « public » (tools/jeu-anims-manifest.mjs) : on attend, on regarde, on a froid
+const ATTENTES = ["s_attend", "s_attend", "s_regarde", "s_ennui", "s_pose", "s_froid"];
+const ECHARPES = [0x8a1c24, 0xe8e6df, 0x1d1d20, 0x2b4a7a, 0xc9a227, 0x3c5a3a];
 const CELEB = ["cheering", "fist_pump", "clapping", "victory", "cheering", "clapping"];
 
 const angleVers = (dx, dz) => Math.atan2(dx, dz);
 const ecart = (a, b) => { let d = a - b; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI; return d; };
+
+/**
+ * (17/12) L'hiver sur un spectateur : le manteau long (un pan qui descend des hanches jusque sous le genou, de la
+ * teinte du haut), puis au choix la capuche relevée, un bonnet, ou rien, et parfois une écharpe. Des pièces rigides
+ * accrochées aux os (hanches, tête) : les attentes debout bougent peu, rien ne traverse. Renvoie de quoi libérer.
+ */
+function habillerHiver(p, tenue, r) {
+  const jeter = [];
+  const mat = (hex, rug = 0.92) => { const m = new THREE.MeshStandardMaterial({ color: hex, roughness: rug, metalness: 0, side: THREE.DoubleSide }); jeter.push(m); return m; };
+  const geo = (g) => { jeter.push(g); return g; };
+  p.racine.updateMatrixWorld(true);
+  const hanches = p.os.hips, couleur = KITS[tenue].maillot, q = new THREE.Quaternion(), q2 = new THREE.Quaternion();
+  let pendre = null; // le pan reste d'aplomb : les hanches roulent dans l'attente, pas le manteau
+  if (hanches) {
+    const sw = hanches.getWorldScale(new THREE.Vector3()).x || 1;
+    const droit = new THREE.Group(); // remis droit : l'os des hanches n'a pas les axes du monde
+    droit.quaternion.copy(hanches.getWorldQuaternion(q).invert()).multiply(p.racine.getWorldQuaternion(new THREE.Quaternion()));
+    droit.scale.setScalar(1 / sw); hanches.add(droit);
+    // le pan épouse la taille puis s'évase à peine (profil tourné) : il part au-dessus des hanches, sous le haut,
+    // pour qu'on ne voie ni marche ni jour entre le buste et lui ; il s'arrête au-dessus du genou
+    const long = 0.44 + r() * 0.08;
+    const profil = [[0.15, 0.25], [0.162, 0.19], [0.184, 0.12], [0.212, 0.05], [0.232, -0.03], [0.24, -long * 0.5], [0.246, -long], [0.236, -long - 0.012]].map(([x, y]) => new THREE.Vector2(x, y));
+    const pan = new THREE.Mesh(geo(new THREE.LatheGeometry(profil, 18)), mat(couleur));
+    pan.scale.set(1, 1, 0.86); pan.castShadow = true; droit.add(pan);
+    // la fermeture du manteau : un liseré sombre devant, de la taille à l'ourlet
+    const fermeture = new THREE.Mesh(geo(new THREE.LatheGeometry(profil.slice(0, -1), 1, -0.028, 0.056)), mat(0x0c0c0e));
+    fermeture.scale.set(1.006, 1, 0.86 * 1.006); droit.add(fermeture);
+    pendre = () => droit.quaternion.copy(hanches.getWorldQuaternion(q).invert()).multiply(p.racine.getWorldQuaternion(q2));
+  }
+  const tete = p.tete, tirage = r();
+  if (tete) {
+    const boite = new THREE.Box3(), b1 = new THREE.Box3();
+    tete.traverse((o) => { if (o.isMesh && o.geometry) { o.geometry.computeBoundingBox(); o.updateMatrix(); b1.copy(o.geometry.boundingBox); if (o !== tete && o.parent === tete) b1.applyMatrix4(o.matrix); boite.union(b1); } });
+    if (!boite.isEmpty()) {
+      const c = boite.getCenter(new THREE.Vector3()), d = boite.getSize(new THREE.Vector3());
+      if (tirage < 0.45) { // la capuche relevée : une coque ouverte devant
+        const capuche = new THREE.Mesh(geo(new THREE.SphereGeometry(1, 18, 12, Math.PI / 2 + 0.72, 2 * Math.PI - 1.44, 0, Math.PI * 0.8)), mat(couleur));
+        capuche.scale.set(d.x * 0.55, d.y * 0.56, d.z * 0.6); capuche.position.set(c.x, c.y + d.y * 0.03, c.z - d.z * 0.12); tete.add(capuche);
+      } else if (tirage < 0.8) { // le bonnet
+        const bonnet = new THREE.Mesh(geo(new THREE.SphereGeometry(1, 16, 8, 0, 2 * Math.PI, 0, Math.PI * 0.5)), mat(ECHARPES[Math.floor(r() * ECHARPES.length)], 1));
+        bonnet.scale.set(d.x * 0.56, d.y * 0.46, d.z * 0.57); bonnet.position.set(c.x, c.y + d.y * 0.1, c.z - d.z * 0.03); tete.add(bonnet);
+      }
+      if (r() < 0.5) { // l'écharpe, autour du cou
+        const echarpe = new THREE.Mesh(geo(new THREE.TorusGeometry(d.x * 0.33, d.x * 0.13, 8, 16)), mat(ECHARPES[Math.floor(r() * ECHARPES.length)], 1));
+        echarpe.rotation.x = Math.PI / 2; echarpe.scale.set(1, 1.1, 1); echarpe.position.set(c.x, boite.min.y + d.y * 0.1, c.z - d.z * 0.06); tete.add(echarpe);
+      }
+    }
+  }
+  return { jeter, pendre };
+}
 
 /**
  * Crée les figurants dans scene (repère du plateau). Renvoie { maj(dt, M, bx, bz), groupe } : maj suit la simulation M
@@ -68,14 +123,18 @@ export async function creerFigurants({ scene, qualite = "jeuTel", reduit = false
   const specs = places.slice(0, voulus).map((p) => ({ ...p, tenue: TENUES_SP[Math.floor(r() * TENUES_SP.length)], apparence: tirerApparence(r) }));
   const [arbitreP, ...persos] = await Promise.all([
     creerPersonnage({ modele: "footballeur", tenue: "arbitre", apparence: tirerApparence(r), teteFine: fine, packs: ["player"] }),
-    ...specs.map((s) => creerPersonnage({ modele: "footballeur", tenue: s.tenue, apparence: s.apparence, teteFine: fine, packs: ["player", "celeb"] })),
+    ...specs.map((s) => creerPersonnage({ modele: "footballeur", tenue: s.tenue, apparence: s.apparence, teteFine: fine, packs: ["player", "celeb", "public"] })),
   ]);
 
   const spectateurs = persos.map((p, i) => {
     const s = specs[i]; p.racine.position.set(s.x, SOL, s.z); p.racine.rotation.y = s.face; groupe.add(p.racine);
-    p.loco(0);
-    const idle = p.actions.idle; if (idle) { idle.time = r() * idle.getClip().duration; idle.setEffectiveTimeScale(0.8 + r() * 0.35); }
-    return { p, base: s.face, cap: s.face, reaction: null, attente: 0, accu: i % 2 ? 1 / 60 : 0 };
+    const { pendre } = habillerHiver(p, s.tenue, r);
+    // (17/12) une attente debout, à peine remuante (plus le repos du footballeur, qui sautille « comme s'il allait
+    // jouer ») : chacun la sienne, décalée ; s'il manque le paquet, le repos d'avant
+    const noms = ATTENTES.filter((n) => p.actions[n]), repos = noms.length ? noms[Math.floor(r() * noms.length)] : "idle";
+    if (repos === "idle") p.loco(0); else p.boucle(repos, 0);
+    const idle = p.actions[repos]; if (idle) { idle.time = r() * idle.getClip().duration; idle.setEffectiveTimeScale(0.85 + r() * 0.25); }
+    return { p, repos, pendre, base: s.face, cap: s.face, reaction: null, attente: 0, accu: i % 2 ? 1 / 60 : 0 };
   });
 
   const arb = { p: arbitreP, x: 0, v: 0, cap: Math.PI, mode: "" };
@@ -100,15 +159,15 @@ export async function creerFigurants({ scene, qualite = "jeuTel", reduit = false
       const p = s.p;
       // le regard : le corps tourne vers le ballon, sans quitter le terrain des yeux (± 55° autour de sa place)
       const voulu = angleVers(balle.x - p.racine.position.x, balle.y - p.racine.position.z);
-      const cible = s.base + THREE.MathUtils.clamp(ecart(voulu, s.base), -0.95, 0.95);
-      s.cap += ecart(cible, s.cap) * Math.min(1, dt * 1.6); p.racine.rotation.y = s.cap;
+      const cible = s.base + THREE.MathUtils.clamp(ecart(voulu, s.base), -0.6, 0.6);
+      s.cap += ecart(cible, s.cap) * Math.min(1, dt * 0.9); p.racine.rotation.y = s.cap;
       if (s.reaction) {
         if (s.attente > 0) s.attente -= dt;
         else if (!s.reaction.joue) { s.reaction.joue = true; if (!p.actions[s.reaction.nom] || !p.boucle(s.reaction.nom, 0.25)) s.reaction = null; }
-        else if ((s.reaction.reste -= dt) <= 0) { s.reaction = null; p.boucle("idle", 0.5); }
+        else if ((s.reaction.reste -= dt) <= 0) { s.reaction = null; p.boucle(s.repos, 0.6); }
       }
       // (leur animation avance à 45 images par seconde au plus, décalée d'un spectateur à l'autre)
-      s.accu += dt; if (s.accu >= 1 / 45) { p.update(s.accu); s.accu = 0; }
+      s.accu += dt; if (s.accu >= 1 / 45) { p.update(s.accu); s.accu = 0; s.pendre?.(); }
     }
 
     // l'arbitre : à la hauteur du ballon (un peu en retrait vers le centre), dehors, le long de la barrière d'en face

@@ -323,3 +323,19 @@ intelligence humaine derrière […] très naturel et pas, ça fonce, ça se fon
 - **À qui va la passe** (`sim/gestes.js` `ciblePasse`, `match.js` `majReperes`) : le chevron creux du receveur s'affiche aussi avant la passe, au-dessus du coéquipier que le stick désigne, tant que le joueur tenu a la balle.
 - **Balle pendant l'armé** (`armeBalle`, `JEU.aimant.gardeArme`) : pendant l'armé d'une frappe ou d'une passe, un adversaire ne ramasse plus la balle comme une balle libre ; il lui faut un tacle ou un contre de face.
 - Empreinte de la graine 7 : `8d93c360`.
+
+## Passe du 17/12 (suite) : spectateurs d'hiver, prise de balle
+
+Demande de Sabri : la prise de balle et les mouvements « très naturels », et des spectateurs qui attendent debout
+(« pas comme s'ils allaient jouer »), « en mode supporter », manteaux longs à capuche.
+
+- Spectateurs (`rendu/figurants.js`) : paquet d'animations `public` (cinq attentes debout de la bibliothèque Mixamo,
+  `tools/jeu-anims-manifest.mjs`), chacun la sienne ; `habillerHiver` pose des pièces rigides : le pan du manteau
+  (profil tourné, de la taille au genou, tenu d'aplomb à chaque image par `pendre`), la capuche ou le bonnet, l'écharpe.
+  Le corps reste celui du footballeur : le short est large, d'où le rayon du pan aux hanches (0,23 m).
+- Prise de balle (`JEU.aimant`) : `vPasse` 12,5 m/s (le receveur contrôle encore une passe appuyée, 10 avant),
+  `vLibreIA` 5,5 et `priseIA` 0,8 (l'IA reprend plus tôt une balle libre).
+- La passe sort du pressing (`contacts.js` `balleCorps`, `BC.sortPasse`, `BC.axe`) : 0,28 s après le coup de pied, un
+  adversaire debout ne la contre que si elle vient à moins de 16 cm de son axe.
+- `CORPS.trebuche` 0,75 (0,65 avant). Sur 18 matchs IA : trébuchements 8,2 → 6,8, passes perdues en route 5,2 → 4,4.
+- Empreinte de la graine 7 : `fc2e2831`.
