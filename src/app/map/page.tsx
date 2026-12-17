@@ -92,6 +92,9 @@ import {
 import { toast } from "sonner";
 import { logActivity } from "@/lib/sfl/activity";
 import { dureeLisible, trajetVers, type Trajet } from "@/lib/sfl/trajet";
+import { BandeauMatch, TonDimanche, type InfosDuMatch } from "@/components/sfl/map/bandeau-match";
+import { minutesDeLHeure, momentDuMatch } from "@/lib/sfl/moment-du-match";
+import { instantParis } from "@/lib/sfl/convocation-temps";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, type Fenetre } from "@/components/ui/sheet";
@@ -1283,6 +1286,63 @@ export default function MapPage() {
   const adhesionRequise = useAbonnementRequis();
   const convocationIci = !!choisi && !choisi.vitrine && !choisi.joue && !choisi.partie && !choisi.team && (!!choisi.convoquee || choisi.cle === "convocation") && p.reponsesOuvertes && !p.suspendu;
   const repondreIci = convocationIci && !supporter;
+
+  // Mon dimanche, épinglé en haut de la Map (Bola, 17/12 ; bandeau-match.tsx) :
+  // la journée de la convocation (la carte du lieu de mon match si elle en a
+  // plusieurs), ou celle jouée aujourd'hui où j'étais. Son moment
+  // (lib/sfl/moment-du-match.ts) dit le titre, la ligne et le geste.
+  const monDimanche = useMemo<{ m: MatchMap; infos: InfosDuMatch } | null>(() => {
+    if (sansSfl || !player.name) return null;
+    const convoc = affiches.filter((m) => m.ligue === "sfl" && !m.vitrine && !m.joue && (!!m.convoquee || m.cle === "convocation"));
+    const jouee = affiches.find((m) => m.ligue === "sfl" && m.joue && m.dedans && ecartJours(m.dateLabel, aujourdhui) === 0);
+    const m = convoc.find((x) => x.dedans) ?? convoc[0] ?? jouee;
+    if (!m) return null;
+    const dans = ecartJours(m.dateLabel, aujourdhui);
+    // Mon équipe et celle d'en face (Noirs 1 contre Blancs 1, Noirs 2 contre Blancs 2…), une fois visibles.
+    const equipes = p.equipesVisibles ? (p.equipesDuDimanche ?? []) : [];
+    const k = equipes.findIndex((t) => t.players.includes(player.name));
+    const equipe = k >= 0 ? { nom: equipes[k].name, joueurs: equipes[k].players } : null;
+    const autre = k >= 0 ? equipes[k ^ 1] : undefined;
+    const adversaire = autre ? { nom: autre.name, joueurs: autre.players } : null;
+    const peutRepondre = p.reponsesOuvertes && !p.suspendu && !supporter;
+    const ici = instantParis(instant);
+    const heureMatch = m.joue ? m.heure : p.rendezVous.heure || m.heure;
+    const moment = momentDuMatch({
+      mine: m.joue ? "present" : p.mine === "present" || p.mine === "absent" ? p.mine : null,
+      peutRepondre,
+      dans,
+      maintenant: ici.heure * 60 + ici.minute,
+      coupDEnvoi: minutesDeLHeure(heureMatch),
+      joue: !!m.joue,
+      equipe: !!equipe,
+      manque: p.effectif - p.presents.length,
+    });
+    if (!moment || dans == null) return null;
+    return {
+      m,
+      infos: {
+        moment,
+        j: m.j ?? (p.shared ? p.journee : null),
+        jour: p.jour.split(/\s+/)[0] || "Dimanche",
+        dans,
+        heure: heureMatch,
+        lieu: m.terrain?.nom ?? p.rendezVous.lieu ?? null,
+        venus: m.joue ? m.presents.length : p.presents.length,
+        equipe,
+        adversaire,
+        presents: m.joue ? m.presents : p.presents,
+        trajet: trajetIci && choisi?.cle === m.cle ? `à ${dureeLisible(trajetIci.minutes)}` : null,
+        itineraire: m.terrain ? urlItineraire(m.terrain, ios) : null,
+      },
+    };
+  }, [sansSfl, player.name, affiches, aujourdhui, p.equipesVisibles, p.equipesDuDimanche, p.reponsesOuvertes, p.suspendu, p.mine, p.rendezVous, p.effectif, p.presents, p.shared, p.journee, p.jour, supporter, instant, trajetIci, choisi?.cle, ios]);
+  const direJeViens = (depuis: string) => {
+    navigator.vibrate?.(10);
+    geste("je-viens", { depuis });
+    // Après le prix premiers joueurs, « Je viens » demande l'adhésion, ici comme dans la convocation (sfl-payant.ts).
+    if (adhesionRequise) return void window.location.assign("/profil/bola-plus");
+    void p.answer("present");
+  };
   // Hors SFL (le dimanche en vitrine) ou supporter : « Je veux jouer », qui prévient l'admin (Bola, 17/12 ;
   // compte/je-veux-jouer.tsx), à la place de « Je viens ». Avant, « Rejoindre la ligue » ouvrait sa conversation.
   const demandeIci = !!choisi && (!!choisi.vitrine || (supporter && convocationIci));
@@ -1403,6 +1463,10 @@ export default function MapPage() {
   const cibles = useMemo(() => new Map(JSON.parse(ciblesCle) as [string, ContratPlan][]), [ciblesCle]);
   // Les contrats sont ceux du dimanche de la SFL : pas pour un joueur Bola.
   const enContrats = !sansSfl && contrats && cibles.size > 0;
+  // Les contrats allumés, le plan est à eux : le bandeau de mon match s'efface avec les matchs.
+  const bandeau = monDimanche && !enContrats ? monDimanche : null;
+  // Le haut de la page du match, quand c'est celle de mon dimanche.
+  const tonDimanche = monDimanche && choisi?.cle === monDimanche.m.cle ? monDimanche.infos : null;
   const villesVues = useMemo(() => (enContrats ? villesDesCibles(villes, cibles) : villes), [enContrats, villes, cibles]);
   // Allumer le filtre cadre le plan sur le foyer des cibles ; l'éteindre le ramène sur les matchs.
   const [cadrage, setCadrage] = useState<{ lieux: { lat: number; lng: number }[]; n: number } | null>(null);
@@ -1601,6 +1665,7 @@ export default function MapPage() {
             onBulle={ouvrirDiscussion}
             villes={enContrats || calques.joueurs ? villesVues : AUCUNE_VILLE}
             margeBas={replie || enContrats ? 150 : 380}
+            margeHaut={bandeau ? 230 : undefined}
             onVille={ouvrirVille}
             onJoueur={toucherJoueur}
             viser={viser}
@@ -1632,6 +1697,22 @@ export default function MapPage() {
             voter (la feuille de mon match remplie, le vote pas encore fermé), le vote du jour (Ilyes,
             15/11 ; vote-du-jour.tsx) : dans la place que le plan garde au lettrage, il ne passe ni sur
             le stade choisi ni sur les matchs du bas. Jamais pour un joueur Bola. */}
+        {/* Mon dimanche, épinglé (Bola, 17/12 ; bandeau-match.tsx) : à la place du lettrage, le vote dessous. */}
+        {bandeau ? (
+          <div className="pointer-events-none absolute left-4 right-[68px] z-[510] flex max-w-[420px] flex-col items-start gap-2" style={{ top: haut }}>
+            <BandeauMatch
+              className="w-full"
+              infos={bandeau.infos}
+              onOuvrir={() => {
+                geste("bandeau", { moment: bandeau.infos.moment.genre });
+                choisirSticker(bandeau.m.cle);
+              }}
+              onJeViens={() => direJeViens("bandeau")}
+              recap={bandeau.m.j != null ? `/ligue#j${bandeau.m.j}` : "/ligue"}
+            />
+            {me && <VoteDuJourMap me={me} />}
+          </div>
+        ) : (
         <div className="pointer-events-none absolute left-5 z-[510] flex max-w-[calc(100%-8.5rem)] flex-col items-start" style={{ top: `calc(${haut} + 8px)` }}>
           <span
             key={commune}
@@ -1649,6 +1730,7 @@ export default function MapPage() {
           </span>
           {!sansSfl && me && <VoteDuJourMap me={me} />}
         </div>
+        )}
 
         {/* En haut à droite : la loupe (la Recherche, montée de la barre
             d'onglets le 19/10) et le menu de la Map (24/10, map/menu-map.tsx) :
@@ -1843,6 +1925,7 @@ export default function MapPage() {
                   dans={m.joue ? null : ecartJours(m.dateLabel, aujourdhui)}
                   loin={toi && m.terrain ? `à ${distanceLisible(toi, m.terrain)}` : null}
                   nonLus={m.partie ? (apercus.get(m.partie.id)?.nonLus ?? 0) : 0}
+                  sansJeton={m.cle === bandeau?.m.cle}
                   onToucher={(e) => {
                     if (m.cle === choisi?.cle && !surCarte) return ouvrirFiche();
                     setChoix(m.cle);
@@ -1898,7 +1981,7 @@ export default function MapPage() {
                   {demandeIci && (
                     <JeVeuxJouer className="bouton-encre flex h-[30px] shrink-0 items-center gap-[5px] px-3.5 text-[12.5px] font-semibold" />
                   )}
-                  {repondreIci &&
+                  {repondreIci && choisi.cle !== bandeau?.m.cle &&
                     (p.mine === "present" ? (
                       <span className="flex h-[30px] items-center gap-[5px] rounded-full px-3 text-[12.5px] font-semibold" style={{ background: ENCRE, color: BLANC }}>
                         <Check className="size-3" strokeWidth={3} /> Tu viens
@@ -2009,10 +2092,12 @@ export default function MapPage() {
               </p>
               {(() => {
                 const noms = [...new Set(auLieu.flatMap((m) => m.presents))].slice(0, 5);
-                return noms.length > 0 ? <span className="mt-3"><Visages noms={noms} /></span> : null;
+                return noms.length > 0 && !tonDimanche ? <span className="mt-3"><Visages noms={noms} /></span> : null;
               })()}
             </div>
           )}
+          {/* Mon dimanche d'abord (Bola, 17/12, la page de la piste B) : tu joues, quand, où, ton équipe contre l'autre. */}
+          {tonDimanche && <TonDimanche infos={tonDimanche} className="mx-4 mt-5 shrink-0" />}
           {/* Les matchs du lieu : on glisse de l'un à l'autre, le choisi au centre. */}
           {choisi && auLieu.length > 1 && (
             <div className="mt-5 flex shrink-0 snap-x snap-mandatory items-center gap-1 overflow-x-auto px-[calc(50%-150px)] py-3 [scrollbar-width:none]">
@@ -2420,9 +2505,12 @@ function CarteMatch({
   nonLus = 0,
   affiche,
   grand = false,
+  sansJeton = false,
   onToucher,
 }: {
   m: MatchMap;
+  /** Le bandeau de mon match dit déjà « Tu y es » : la carte ne le répète pas. */
+  sansJeton?: boolean;
   choisi: boolean;
   /** Son affiche : les deux meilleures notes, à la place du terrain. */
   affiche?: Affiche | null;
@@ -2487,7 +2575,7 @@ function CarteMatch({
           />
           <div className={cn("absolute inset-x-0 top-0 flex items-center justify-between gap-1", joue ? "p-2" : "p-2.5")}>
             {/* Une journée de ligue : le compte des participants va en bas, en grand. */}
-            {!inscrits && <Jeton texte={m.etatTexte} ton={m.etat.genre} couleur={m.remplissage && COULEUR_REMPLISSAGE[m.remplissage]} petit={joue} />}
+            {!inscrits && !sansJeton && <Jeton texte={m.etatTexte} ton={m.etat.genre} couleur={m.remplissage && COULEUR_REMPLISSAGE[m.remplissage]} petit={joue} />}
             {!joue && (loin || rebours) && <Jeton texte={loin ?? rebours!} ton="neutre" />}
           </div>
           <div className={cn("absolute inset-x-0 bottom-0", joue ? "px-2.5 pb-2.5" : "px-3 pb-3")}>
