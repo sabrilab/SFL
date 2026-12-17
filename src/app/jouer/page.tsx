@@ -125,11 +125,68 @@ const lireTerrain = (): Terrain => {
   try {
     const u = new URLSearchParams(window.location.search).get("terrain");
     if (u === "salle" || u === "hippodrome") return u;
-    return localStorage.getItem(CLE_TERRAIN) === "salle" ? "salle" : "hippodrome";
+    // (17/12, Sabri : « le fond, quand il y a le joueur, au début, ça peut être le stade de Bola ») le Stade BOLA par
+    // défaut ; l'hippodrome se choisit dans les cartes du menu
+    return localStorage.getItem(CLE_TERRAIN) === "hippodrome" ? "hippodrome" : "salle";
   } catch {
-    return "hippodrome";
+    return "salle";
   }
 };
+
+// (17/12) les deux terrains, pour les cartes du menu et leur aperçu (images prises dans le jeu : public/jeu/menu/)
+const TERRAINS: { cle: Terrain; nom: string; court: string; lieu: string; images: string[] }[] = [
+  { cle: "salle", nom: "Stade BOLA", court: "Stade BOLA", lieu: "En salle · le plateau BOLA", images: [0, 1, 2].map((k) => `/jeu/menu/salle-${k}.webp`) },
+  { cle: "hippodrome", nom: "Hippodrome de Marcq", court: "Hippodrome", lieu: "Le city · Marcq-en-Barœul · en plein air", images: [0, 1, 2].map((k) => `/jeu/menu/hippodrome-${k}.webp`) },
+];
+
+/** (17/12) L'aperçu d'un terrain : ses images en fondu, son nom, et le choisir. */
+function ApercuTerrain({ cle, actuel, onChoisir, onFermer }: { cle: Terrain; actuel: Terrain | null; onChoisir: () => void; onFermer: () => void }) {
+  const T = TERRAINS.find((t) => t.cle === cle)!;
+  const [k, setK] = useState(0);
+  useEffect(() => {
+    const id = setInterval(() => setK((v) => (v + 1) % T.images.length), 3200);
+    return () => clearInterval(id);
+  }, [T.images.length]);
+  return (
+    <div className="fixed inset-0 z-[75] flex flex-col bg-black text-white" onPointerDown={(e) => e.stopPropagation()} style={{ paddingTop: "env(safe-area-inset-top)", paddingBottom: "env(safe-area-inset-bottom)" }}>
+      <div className="relative min-h-0 flex-1 overflow-hidden">
+        {T.images.map((src, n) => (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img
+            key={src}
+            src={src}
+            alt=""
+            className="absolute inset-0 h-full w-full object-cover transition-[opacity,transform] duration-[1400ms] ease-out"
+            style={{ opacity: n === k ? 1 : 0, transform: n === k ? "scale(1.06)" : "scale(1)" }}
+          />
+        ))}
+        <span className="absolute inset-0 bg-gradient-to-t from-black via-black/10 to-black/40" />
+        <button onClick={onFermer} aria-label="Fermer" className="absolute left-4 top-3 flex h-10 w-10 items-center justify-center rounded-full bg-black/45 backdrop-blur">
+          <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden>
+            <path d="M6 6l12 12M18 6 6 18" />
+          </svg>
+        </button>
+        <div className="absolute inset-x-0 bottom-0 flex flex-col gap-3 px-6 pb-5 landscape:flex-row landscape:items-end landscape:justify-between landscape:px-[max(24px,env(safe-area-inset-right))]">
+          <div>
+            <div className="text-[11px] font-semibold uppercase tracking-[0.22em] text-white/60">{T.lieu}</div>
+            <div className={cn("mt-1 text-[40px] uppercase leading-[0.95]", CLASSE_SCORE)}>{T.nom}</div>
+            <div className="mt-3 flex gap-1.5">
+              {T.images.map((src, n) => (
+                <button key={src} aria-label={`Image ${n + 1}`} onClick={() => setK(n)} className={cn("h-[3px] w-6 rounded-full", n === k ? "bg-white" : "bg-white/30")} />
+              ))}
+            </div>
+          </div>
+          <button
+            onClick={onChoisir}
+            className="h-14 w-full shrink-0 rounded-full bg-white text-[17px] font-bold text-black landscape:w-[260px]"
+          >
+            {actuel === cle ? "Jouer ici" : "Choisir ce terrain"}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
 
 /**
  * (15/12) Les dix apparences du match (Noirs G D L R A, puis Blancs) : la tienne sur les cinq de ton camp, celle de ton
@@ -225,6 +282,7 @@ export default function JouerPage() {
   const [etat, setEtat] = useState<Etat | null>(null);
   const [pret, setPret] = useState(false);
   const [avatarOuvert, setAvatarOuvert] = useState(false);
+  const [apercuTerrain, setApercuTerrain] = useState<Terrain | null>(null);
   const [versionAvatar, setVersionAvatar] = useState(0);
   const [progres, setProgres] = useState(0);
   const [erreur, setErreur] = useState<string | null>(null);
@@ -716,19 +774,27 @@ export default function JouerPage() {
               Tourne ton téléphone
             </div>
           )}
-          {/* (15/12) le décor : le city de l'hippodrome de Marcq, ou le plateau BOLA */}
+          {/* (17/12, Sabri : « quand on clique sur la carte de l'hippodrome […] une page qui s'ouvre […] un aperçu de la
+              map ») le terrain : deux cartes ; un toucher ouvre son aperçu, d'où on le choisit ou on y joue */}
           {phase === "attente" && !erreur && (
-            <div className="flex w-full max-w-[320px] rounded-full border border-white/25 bg-black/40 p-1">
-              {([["hippodrome", "Hippodrome de Marcq"], ["salle", "Stade BOLA"]] as const).map(([cle, nom]) => (
+            <div className="grid w-full max-w-[320px] grid-cols-2 gap-2">
+              {TERRAINS.map((T) => (
                 <button
-                  key={cle}
+                  key={T.cle}
                   onClick={(e) => {
                     e.stopPropagation();
-                    choisirTerrain(cle);
+                    setApercuTerrain(T.cle);
                   }}
-                  className={cn("h-9 flex-1 rounded-full text-[13px] font-semibold", terrain === cle ? "bg-white text-black" : "text-white/75")}
+                  className={cn(
+                    "relative h-[58px] overflow-hidden rounded-2xl text-left ring-1 transition-[box-shadow,transform] active:scale-[.97]",
+                    terrain === T.cle ? "ring-2 ring-white" : "ring-white/25",
+                  )}
                 >
-                  {nom}
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src={T.images[0]} alt="" className="absolute inset-0 h-full w-full object-cover" />
+                  <span className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/30 to-transparent" />
+                  <span className="absolute bottom-1.5 left-2.5 right-2 text-[11px] font-bold uppercase leading-tight tracking-[0.1em] text-white">{T.court}</span>
+                  {terrain === T.cle && <span className="absolute right-2 top-2 h-2 w-2 rounded-full bg-white" />}
                 </button>
               ))}
             </div>
@@ -783,9 +849,14 @@ export default function JouerPage() {
                 e.stopPropagation();
                 setAvatarOuvert(true);
               }}
-              className="text-[13px] font-semibold uppercase tracking-[0.18em] text-white/60"
+              className="flex h-11 w-full max-w-[320px] items-center justify-center gap-2.5 rounded-full bg-white/[.12] text-[15px] font-semibold text-white ring-1 ring-white/25 backdrop-blur"
             >
-              Ton avatar
+              <svg viewBox="0 0 24 24" className="h-[18px] w-[18px]" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden>
+                <path d="M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2" />
+                <circle cx="12" cy="10.5" r="2.6" />
+                <path d="M7.8 17c.8-2 2.3-3 4.2-3s3.4 1 4.2 3" />
+              </svg>
+              Crée ton joueur
             </button>
           )}
           {/* (14/12) le match en maquette sur la table, vu par la caméra */}
@@ -831,6 +902,17 @@ export default function JouerPage() {
   return createPortal(
     <>
       {page}
+      {apercuTerrain && (
+        <ApercuTerrain
+          cle={apercuTerrain}
+          actuel={terrain}
+          onFermer={() => setApercuTerrain(null)}
+          onChoisir={() => {
+            choisirTerrain(apercuTerrain);
+            setApercuTerrain(null);
+          }}
+        />
+      )}
       {avatarOuvert && (
         <EditeurAvatar
           onFermer={() => setAvatarOuvert(false)}
