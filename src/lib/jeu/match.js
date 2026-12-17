@@ -287,6 +287,8 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, app
 
   // ── les joueurs (l'état de jeu est dans la simulation ; ici, leur corps à l'écran) ──
   const ROLES = ['G', 'D', 'L', 'R', 'A'];
+  // (17/12) les numéros au dos du maillot de la ligue (maillot.js) : gardien 1, défenseur 4, côtés 7 et 10, attaquant 9
+  const NUMEROS = { G: 1, D: 4, L: 7, R: 10, A: 9 };
   // (14/12, Sabri : « des joueurs différents […] générés aléatoirement », puis une API choisira selon la photo du joueur)
   // l'apparence de chaque joueur (tete-pate.js) : celles données à creerMatch (dix, dans l'ordre Noirs G D L R A puis
   // Blancs), sinon tirées au hasard à chaque match ; ?tetes=0 garde le footballeur d'origine
@@ -300,7 +302,7 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, app
     // tous les joueurs sont le footballeur de Sabri, en tenue de leur camp ; sa propre tête, pas la grosse tête photo
     // (les têtes 3D des joueurs viendront après, avec leur accord)
     const perso = await creerPersonnage({
-      modele: 'footballeur', tenue: e === 0 ? 'noirs' : 'blancs', tete: null, peau: null,
+      modele: 'footballeur', tenue: e === 0 ? 'noirs' : 'blancs', tete: null, peau: null, numero: NUMEROS[role],
       apparence: apparencesMatch[e * ROLES.length + ROLES.indexOf(role)], teteFine: qualite !== 'jeuTel' && qualite !== 'jeu',
       // (bola-app#26 : player2, keeper2, celeb2, les clips de tools/jeu-anims.mjs)
       // (bola-app#32, lot A2 : le gardien prend aussi les cycles de course du joueur, pour marcher et courir quand il sort

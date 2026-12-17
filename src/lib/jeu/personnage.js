@@ -15,6 +15,7 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { loadPak } from './pak.js';
 import { makeRig, clipsFor, boneKey } from './library.js';
 import { matiere } from './rendu/materiaux.js';
+import { maillotPour } from './maillot.js';
 
 const HAUTEUR = 1.8; // taille d'un joueur (m)
 const RAYON_TETE_KIT = 0.127; // m : la demi-hauteur (menton → sommet) de la tête du kit : 27,6 cm, 15 % de plus que nature (le style de la jaquette)
@@ -199,9 +200,11 @@ const geometriesPeintes = new WeakMap();
 // (Ch38_Shirt, Ch38_Shorts, Ch38_Socks, Ch38_Shoes, Ch38_Body, Ch38_Hair, Ch38_Eyelashes). La tenue blanche de sa
 // texture est teintée par équipe (multipliée : les plis, le tissu et l'écusson restent) ; corps, cheveux et
 // crampons gardent leur texture. Un matériau par pièce et par tenue, partagé par toute l'équipe.
+// (17/12) le maillot des Noirs et des Blancs n'est plus teinté : c'est le vrai maillot de la ligue (maillot.js) ; le
+// short est noir dans les deux équipes, comme sur la planche « K-maillots » et les photos du maillot porté
 export const TEINTE = {
   noirs: { maillot: 0x1e1e21, short: 0x1e1e21, chaussettes: 0x1e1e21 },
-  blancs: { maillot: 0xffffff, short: 0xffffff, chaussettes: 0xffffff },
+  blancs: { maillot: 0xffffff, short: 0x1e1e21, chaussettes: 0xffffff },
   marbre: { maillot: 0xffffff, short: 0xffffff, chaussettes: 0xffffff },
   obsidienne: { maillot: 0x1e1e21, short: 0x1e1e21, chaussettes: 0x1e1e21 },
 };
@@ -234,7 +237,7 @@ function habiller(o, tenue, peau = null) {
  * apparence (tete-pate.js, footballeur seulement) : la tête du modèle est repliée et remplacée par une tête « pâte à
  * modeler », la peau du corps prend sa teinte, le corps sa taille et sa carrure ; teteFine : false sur téléphone.
  */
-export async function creerPersonnage({ modele = 'homme', tenue = 'noirs', tete = null, peau = null, packs = ['player'], echelleTete = 1.55, apparence = null, teteFine = true }) {
+export async function creerPersonnage({ modele = 'homme', tenue = 'noirs', tete = null, peau = null, packs = ['player'], echelleTete = 1.55, apparence = null, teteFine = true, numero = null }) {
   const gltf = await chargerCorps(modele);
   const corps = cloneSkinned(gltf.scene);
   const t = TENUES[tenue] ?? TENUES.noirs;
@@ -245,9 +248,14 @@ export async function creerPersonnage({ modele = 'homme', tenue = 'noirs', tete 
   };
   const footballeur = modele === 'footballeur';
   const morph = footballeur && apparence ? corpsDe(apparence) : null;
+  const maillots = [];
   corps.traverse((o) => {
     if (!o.isSkinnedMesh) return;
-    if (footballeur) { habiller(o, tenue, morph?.peau ?? null); return; }
+    if (footballeur) {
+      habiller(o, tenue, morph?.peau ?? null);
+      if (/shirt/i.test(o.name)) maillots.push(o);
+      return;
+    }
     o.castShadow = true;
     o.receiveShadow = false;
     o.frustumCulled = false;
@@ -257,6 +265,15 @@ export async function creerPersonnage({ modele = 'homme', tenue = 'noirs', tete 
     else { peindre(o); geometriesPeintes.set(source, o.geometry); }
     o.material = materiauTenue(couleurs, statue);
   });
+
+  // (17/12) le vrai maillot de la ligue (maillot.js) : col en V, bandes aux manches, SFL et BOLA, numéro au dos ; la
+  // peau du joueur dans le V et sur les avant-bras (manches courtes). Sans lui (tenue d'arbitre ou de spectateur, ou
+  // logos introuvables), la tenue teintée reste.
+  for (const o of maillots) {
+    const peauJ = morph?.peau ?? new THREE.Color(PEAU_BASE);
+    const m = await maillotPour(o, o.material, { tenue, peau: peauJ, numero }).catch(() => null);
+    if (m) o.material = m;
+  }
 
   const racine = new THREE.Group(); // déplacée et tournée par le jeu, à l'échelle du mètre
   racine.add(corps);
