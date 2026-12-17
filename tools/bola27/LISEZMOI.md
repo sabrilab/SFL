@@ -339,3 +339,6 @@ Demande de Sabri : la prise de balle et les mouvements « très naturels », et 
   adversaire debout ne la contre que si elle vient à moins de 16 cm de son axe.
 - `CORPS.trebuche` 0,75 (0,65 avant). Sur 18 matchs IA : trébuchements 8,2 → 6,8, passes perdues en route 5,2 → 4,4.
 - Empreinte de la graine 7 : `fc2e2831`.
+
+17/12 au soir, retour de Sabri (« tu ne crées pas de vêtements dessus ») : `habillerHiver` est retirée, plus rien n'est posé
+sur les spectateurs ; restent les attentes calmes (sans `s_regarde`, jambes fléchies) et les teintes sobres.
