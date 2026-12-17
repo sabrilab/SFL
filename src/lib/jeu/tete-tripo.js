@@ -200,14 +200,14 @@ export async function creerTeteTripo(octets, apparence = {}, { style = 'aplats',
   // (la section du cou de Tripo juste sous le menton → l'ellipse du bas du cou du kit) ; plus bas, rien (les épaules)
   const yC = COU_HAUT;
   // (17/12) propre : le cou descend plus bas dans le maillot (tête penchée en avant, le bas de la nuque sortait du col)
-  const yBas = propre ? COU_BAS - 0.025 : COU_BAS;
+  const yBas = COU_BAS - 0.025;
   let rx0 = 0, rz0 = 0, z0 = 0, k0 = 0;
   for (let i = 0; i < n; i++) { const y = P.getY(i); if (Math.abs(y - yC) < 0.006) { rx0 = Math.max(rx0, Math.abs(P.getX(i))); z0 += P.getZ(i); k0++; } }
   z0 = k0 ? z0 / k0 : COU_BAS_Z;
   for (let i = 0; i < n; i++) { const y = P.getY(i); if (Math.abs(y - yC) < 0.006) rz0 = Math.max(rz0, Math.abs(P.getZ(i) - z0)); }
   rx0 = rx0 || COU_BAS_RX * 1.2; rz0 = rz0 || COU_BAS_RZ * 1.2;
   // (propre) les bouts d'épaule que Tripo ajoute gonflaient la mesure : le cou de départ reste d'une taille de cou
-  if (propre) { rx0 = Math.min(rx0, COU_BAS_RX * 1.5); rz0 = Math.min(rz0, COU_BAS_RZ * 1.5); }
+  rx0 = Math.min(rx0, COU_BAS_RX * 1.25); rz0 = Math.min(rz0, COU_BAS_RZ * 1.25);
   const cou = new Float32Array(n); // 0 : la tête ; 1 : le bas du cou (la teinte de nos corps)
   for (let i = 0; i < n; i++) {
     let x = P.getX(i), y = P.getY(i), z = P.getZ(i);
@@ -245,7 +245,7 @@ export async function creerTeteTripo(octets, apparence = {}, { style = 'aplats',
     // (17/12) propre : la tête vient d'un portrait stylé « tête et cou » (sans maillot) ; rien à repeindre, la barbe et
     // la nuque gardent leur texture (le repeint y faisait un bord en dents de scie, vu par Sabri)
     // ; seul le bas du cou, sous la barbe, prend la peau du front (Tripo y ajoute parfois un bout d'épaule blanc)
-    for (let i = 0; i < n; i++) if (propre ? cou[i] > 0.3 : cou[i] > 0.12 || (P.getY(i) < Y_MENTON + 0.04 && P.getZ(i) < zCible)) peindre[i] = 1;
+    for (let i = 0; i < n; i++) if (propre ? cou[i] > 0.3 : cou[i] > 0.12 || (P.getY(i) < Y_MENTON + 0.02 && P.getZ(i) < zCible - 0.04)) peindre[i] = 1;
   }
   // les triangles tout en bas (les épaules ramenées sur le fond du cou) sont retirés
   const idx = geo.index ? Array.from(geo.index.array) : Array.from({ length: n }, (_, i) => i);
