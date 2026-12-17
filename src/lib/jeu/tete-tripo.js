@@ -132,7 +132,7 @@ function lisserForme(geo, passes) {
  * Le GLB de Tripo → la tête de Bola 27 (THREE.Mesh). apparence : sa peau (index PEAUX) donne la teinte du bas du cou,
  * celle de nos corps. style : 'aplats' (par défaut) ou 'photo' (la texture de Tripo telle quelle, pour comparer).
  */
-export async function creerTeteTripo(octets, apparence = {}, { style = 'aplats' } = {}) {
+export async function creerTeteTripo(octets, apparence = {}, { style = 'aplats', propre = false } = {}) {
   // un ArrayBuffer (fetch, IndexedDB) ou une vue Uint8Array : GLTFLoader ne lit que le premier
   const tampon = ArrayBuffer.isView(octets) ? octets.buffer.slice(octets.byteOffset, octets.byteOffset + octets.byteLength) : octets;
   const gltf = await new GLTFLoader().parseAsync(tampon, '');
@@ -199,18 +199,22 @@ export async function creerTeteTripo(octets, apparence = {}, { style = 'aplats' 
   // le cou : sous le menton, chaque point glisse vers un cou de profil fixe, qui finit comme celui du kit
   // (la section du cou de Tripo juste sous le menton → l'ellipse du bas du cou du kit) ; plus bas, rien (les épaules)
   const yC = COU_HAUT;
+  // (17/12) propre : le cou descend plus bas dans le maillot (tête penchée en avant, le bas de la nuque sortait du col)
+  const yBas = propre ? COU_BAS - 0.025 : COU_BAS;
   let rx0 = 0, rz0 = 0, z0 = 0, k0 = 0;
   for (let i = 0; i < n; i++) { const y = P.getY(i); if (Math.abs(y - yC) < 0.006) { rx0 = Math.max(rx0, Math.abs(P.getX(i))); z0 += P.getZ(i); k0++; } }
   z0 = k0 ? z0 / k0 : COU_BAS_Z;
   for (let i = 0; i < n; i++) { const y = P.getY(i); if (Math.abs(y - yC) < 0.006) rz0 = Math.max(rz0, Math.abs(P.getZ(i) - z0)); }
   rx0 = rx0 || COU_BAS_RX * 1.2; rz0 = rz0 || COU_BAS_RZ * 1.2;
+  // (propre) les bouts d'épaule que Tripo ajoute gonflaient la mesure : le cou de départ reste d'une taille de cou
+  if (propre) { rx0 = Math.min(rx0, COU_BAS_RX * 1.5); rz0 = Math.min(rz0, COU_BAS_RZ * 1.5); }
   const cou = new Float32Array(n); // 0 : la tête ; 1 : le bas du cou (la teinte de nos corps)
   for (let i = 0; i < n; i++) {
     let x = P.getX(i), y = P.getY(i), z = P.getZ(i);
     if (y >= yC) continue;
     // devant le cou (le dessous du menton, la barbe) : laissé tant qu'il est au-dessus de la ligne du cou
-    const u = lisse(yC - y, 0, yC - COU_BAS); // 0 en haut du cou, 1 en bas
-    const yy = Math.max(COU_BAS, y);
+    const u = lisse(yC - y, 0, yC - yBas); // 0 en haut du cou, 1 en bas
+    const yy = Math.max(yBas, y);
     const ang = Math.atan2((z - z0) / rz0, x / rx0);
     const rx = rx0 + (COU_BAS_RX - rx0) * u, rz = rz0 + (COU_BAS_RZ - rz0) * u, zz = z0 + (COU_BAS_Z - z0) * u;
     // la distance d'origine, ramenée sur le profil (les points du dedans restent dedans)
@@ -238,14 +242,17 @@ export async function creerTeteTripo(octets, apparence = {}, { style = 'aplats' 
   {
     let zf = -Infinity;
     for (let i = 0; i < n; i++) { const y = P.getY(i); if (Math.abs(P.getX(i)) < 0.015 && Math.abs(y - (Y_YEUX + 0.035)) < 0.012 && P.getZ(i) > zf) { zf = P.getZ(i); front = i; } }
-    for (let i = 0; i < n; i++) if (cou[i] > 0.12 || (P.getY(i) < Y_MENTON + 0.04 && P.getZ(i) < zCible)) peindre[i] = 1;
+    // (17/12) propre : la tête vient d'un portrait stylé « tête et cou » (sans maillot) ; rien à repeindre, la barbe et
+    // la nuque gardent leur texture (le repeint y faisait un bord en dents de scie, vu par Sabri)
+    // ; seul le bas du cou, sous la barbe, prend la peau du front (Tripo y ajoute parfois un bout d'épaule blanc)
+    for (let i = 0; i < n; i++) if (propre ? cou[i] > 0.3 : cou[i] > 0.12 || (P.getY(i) < Y_MENTON + 0.04 && P.getZ(i) < zCible)) peindre[i] = 1;
   }
   // les triangles tout en bas (les épaules ramenées sur le fond du cou) sont retirés
   const idx = geo.index ? Array.from(geo.index.array) : Array.from({ length: n }, (_, i) => i);
   const garde = [];
   for (let t = 0; t < idx.length; t += 3) {
     const a = idx[t], c = idx[t + 1], d = idx[t + 2];
-    if (P.getY(a) <= COU_BAS + 1e-4 && P.getY(c) <= COU_BAS + 1e-4 && P.getY(d) <= COU_BAS + 1e-4) continue;
+    if (P.getY(a) <= yBas + 1e-4 && P.getY(c) <= yBas + 1e-4 && P.getY(d) <= yBas + 1e-4) continue;
     garde.push(a, c, d);
   }
   geo.setIndex(garde);
@@ -293,7 +300,7 @@ export async function creerTeteTripo(octets, apparence = {}, { style = 'aplats' 
   const tete = new THREE.Mesh(geo, mat);
   tete.name = 'tete_pate'; tete.castShadow = true; tete.frustumCulled = false;
   tete.userData.kit = true; tete.userData.tripo = true;
-  tete.userData.reperes = { tourne, retourner, yMenton, yCou, yHaut };
+  tete.userData.reperes = { tourne, retourner, yMenton, yCou, yHaut, rx0, rz0 };
   tete.userData.dispose = () => { geo.dispose(); mat.dispose(); if (map) map.dispose(); carte?.dispose?.(); };
   return tete;
 }

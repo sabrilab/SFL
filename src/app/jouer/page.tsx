@@ -373,10 +373,12 @@ export default function JouerPage() {
           } catch {}
         }
         // (17/12, Sabri : « tu me les mets sur le terrain, en jeu, pour voir ce que ça fait ») les têtes Tripo d'essai de
-        // Coucou Pops, Ilyes, Jouneid et Sid Ali sur les Noirs (défenseur, latéral, relayeur, attaquant), quand tu n'as pas
-        // ton propre avatar ; ?tetes=non les retire. Les GLB bruts de Tripo sont dans public/jeu/tetes/essai/.
+        // Coucou Pops, Ilyes, Jouneid et Sid Ali sur les Noirs (défenseur, latéral, relayeur, attaquant), même si tu as ton
+        // propre avatar (le gardien et l'autre camp gardent les avatars) ; ?tetes=non les retire. Les GLB de Tripo sont dans
+        // public/jeu/tetes/essai/ : depuis le 17/12 au soir, faits d'un portrait stylé face + profil (« propre » : rien à
+        // repeindre au cou) ; les premières, d'après la photo de la carte, sont gardées en *-photo.glb.
         let apparences = apparencesEquipes(tonAvatar, avatarPote, invite ? 1 : 0);
-        if (!apparences && new URLSearchParams(window.location.search).get("tetes") !== "non") {
+        if (new URLSearchParams(window.location.search).get("tetes") !== "non") {
           try {
             const T = await import("@/lib/jeu/tete-tripo.js");
             const essai: [string, number][] = [["sidali", 2], ["jouneid", 3], ["ilyes", 2], ["zak", 2]];
@@ -384,10 +386,11 @@ export default function JouerPage() {
               const r = await fetch(`/jeu/tetes/essai/${n}.glb`);
               if (!r.ok) return null;
               const id = `essai-${n}`;
-              T.enregistrerTete3d(id, await T.creerTeteTripo(await r.arrayBuffer(), { peau }));
+              T.enregistrerTete3d(id, await T.creerTeteTripo(await r.arrayBuffer(), { peau }, { propre: true }));
               return { peau, tete3d: id } as unknown as Apparence;
             }));
-            apparences = [null, ...faites, null, null, null, null, null] as unknown as typeof apparences;
+            const base = (apparences ?? Array(10).fill(null)) as unknown as (Apparence | null)[];
+            apparences = [base[0], ...faites.map((a, k) => a ?? base[1 + k]), ...base.slice(5)] as unknown as typeof apparences;
           } catch {}
         }
         if (fini || !boite.current) return;
