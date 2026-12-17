@@ -347,7 +347,9 @@ export function pasControle(m, j, contact = false, aimant = false) {
   if (contact) dh = Math.min(dh, 0.3);
   // (lot A) la prise aimantée d'une balle libre : elle vient au pied (monde.js choisit qui, à 1,2 m au plus)
   if (aimant) dh = Math.min(dh, 0.3);
-  if (dh > JEU.porteeControle) return false;
+  // (17/12 soir) celui que la passe vise la prend d'un peu plus loin (JEU.receveur.portee)
+  const vise = b.recepteur === j.i && b.dernier != null && m.joueurs[b.dernier].e === j.e;
+  if (dh > JEU.porteeControle + (vise ? JEU.receveur.portee : 0)) return false;
   const vrx = b.v.x - j.v.x, vry = b.v.y, vrz = b.v.z - j.v.z;
   const vin = hypot(vrx, vry, vrz);
   // la balle s'éloigne déjà du joueur : rien
@@ -369,6 +371,9 @@ export function pasControle(m, j, contact = false, aimant = false) {
     // (jusqu'à 7 m/s ; plus rien au-delà de 14 m/s : une passe trop appuyée reste dure à contrôler)
     + (b.recepteur === j.i ? 0.25 * clamp((14 - vin) / 7, 0, 1) : 0) + (aimant ? 0.2 : 0);
   q = clamp(q, 0, 1);
+  // (17/12 soir, « que les passes soient réussies le plus souvent ») la passe qui lui est destinée, sous JEU.receveur.vMax :
+  // un contrôle propre (q au moins JEU.receveur.q), la balle ne lui rebondit plus dessus
+  if (vise && vin < JEU.receveur.vMax && surface !== 'tete') q = Math.max(q, JEU.receveur.q);
   const rng = m.rng.touches;
   // le rebond sur la surface : la vitesse relative réfléchie (la normale fait face à la balle), amortie
   const ep = { pied: 0.35, cuisse: 0.45, poitrine: 0.3, tete: 0.6 }[surface];
@@ -1101,13 +1106,13 @@ function lancer(m, j, spec, cible, effleure, pied = 1, nom = '') {
       // vers le poteau visé depuis l'extérieur du but, quel que soit le pied
       if (spec.auto && finesse) { wy = Math.sign(j.p.x || 1) * sens(j.e) * Math.abs(wy) * JEU.viseeTir.effet; clBrosse = JEU.viseeTir.portance; }
     }
-    const yv = spec.type === 'lobFrappe' ? 2.2 : (spec.y ?? clamp(0.25 + ((1.6 - 0.25) * (p - 0.3)) / 0.6, 0.15, 2.6) + (p > 0.88 ? (p - 0.88) * 22 : 0));
+    const yv = spec.type === 'lobFrappe' ? 2.2 : (spec.y ?? clamp(0.25 + ((1.6 - 0.25) * (p - 0.3)) / 0.6, 0.15, 2.6) + (p > (aide ? JEU.aideHumain.tropCharge : 0.88) ? (p - (aide ? JEU.aideHumain.tropCharge : 0.88)) * (aide ? 2.64 / (1 - JEU.aideHumain.tropCharge) : 22) : 0)); // (aidé : la jauge pleine monte autant, mais elle ne commence à monter qu'à tropCharge)
     // (lot A : trop chargée, au-delà de 88 % de la jauge, elle monte au-dessus de la barre ; avant : au-delà de 95 %)
     let sig = (0.6 + 5 * p * p + 4 * pr + 3 * (s / CORPS.vSprint) + 4 * (Math.min(angleCorps, Math.PI / 2) / (Math.PI / 2))) * DEG;
     if (finesse) sig *= 0.5; else if (ext) sig *= 0.8;
     if (tete) sig += 3 * DEG; else if (volee) sig += 4 * DEG;
     if (sur) sig *= ELAN.frappe.erreur;
-    sig *= 1 - 0.3 * aide;
+    sig *= 1 - JEU.aideHumain.tir * aide; // (17/12 soir : 0,3 avant ; « que les tirs soient mieux gérables »)
     // (lot A, profondeur technique) la frappe parfaite : un second appui à 0,07 s de l'impact ; raté : plus d'erreur
     if (spec.timing === 'parfait') sig /= 2.5; else if (spec.timing === 'rate') sig *= 1.6;
     const bruitH = rng.normal() * sig;

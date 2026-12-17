@@ -547,6 +547,9 @@ export function balleCorps(m) {
     if (b.dernier === j.i && m.t - b.dernierT < BC.ignore) continue;
     // (un petit pont réussi : ses jambes écartées laissent passer la balle, monde.js)
     if ((j.ouvertT ?? -9) > m.t) continue;
+    // (17/12 soir, Sabri : « la balle revient et rebondit sur lui […] ça devient la base du jeu ») une passe ne rebondit
+    // plus sur le corps de celui qui la reçoit ni sur ses coéquipiers debout : c'est le contrôle (gestes.js) qui la prend
+    if (b.recepteur != null && b.dernier != null && j.e === m.joueurs[b.dernier].e && j.mode !== 'sol' && j.mode !== 'releve') continue;
     const dx0 = b.p.x - j.p.x, dz0 = b.p.z - j.p.z;
     if (dx0 * dx0 + dz0 * dz0 > 1.2 * 1.2) continue;
     // (17/12, six matchs mesurés : 3 passes par match contrées du corps par le presseur collé au passeur, puis une

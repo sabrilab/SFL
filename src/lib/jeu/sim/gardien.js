@@ -81,7 +81,7 @@ export function pasGardien(m, k) {
     if (k.g?.type === 'relance') pasRelance(m, k);
     return;
   }
-  k.attente = m.rng.gardiens.entre(0.9, 2.2);
+  k.attente = m.rng.gardiens.entre(0.7, 1.5);
 
   // un plongeon ou un arrêt en cours : rien d'autre
   if (k.g && (k.g.type === 'plongeon' || k.g.type === 'arret' || k.g.type === 'battu')) {
@@ -101,7 +101,7 @@ export function pasGardien(m, k) {
       // frappe à 7 m (0,32 s de vol) arrivait avant la fin de sa réaction : 0 plongeon sur 45, 45 buts. De plus loin, rien
       // ne change (0,26 à 0,36 s)
       const vol = (predire(b, (q) => (q.p.z - zb) * Math.sign(zb) >= 0, 2.2)?.t ?? 9) + (m.t - t.t0);
-      const base = m.rng.gardiens.entre(0.26, 0.36) + pres;
+      const base = m.rng.gardiens.entre(0.22, 0.31) + pres; // (17/12 soir, « améliore le gardien » : 0,26 à 0,36 avant)
       k.lecture = { t0: t.t0, reaction: Math.min(base, Math.max(0.12, vol - 0.15)), prochaine: 0, fait: false, pred: null };
     }
     const L = k.lecture;
@@ -373,7 +373,7 @@ export function contactGardien(m, k, p0) {
     }
   }
   const centre = dl < 0.12 + R * 0.5;
-  if (mains && centre && vr < 16 && cy < 1.6) { capter(m, k, null); return true; }
+  if (mains && centre && vr < 18.5 && cy < 1.6) { capter(m, k, null); return true; } // (17/12 soir : 16 avant, il relâchait trop)
   // repoussée : la normale des gants (ou du corps), vers l'extérieur du but
   let nx = cx - h.x, ny = cy - h.y, nz = cz - h.z;
   const nl = hypot(nx, ny, nz) || 1; nx /= nl; ny /= nl; nz /= nl;
@@ -409,7 +409,7 @@ function capter(m, k, nom) {
   b.garde = k.i; b.v.x = b.v.y = b.v.z = 0; b.w.x = b.w.y = b.w.z = 0;
   b.possesseur = null; b.tir = null; b.recepteur = null; b.dernier = k.i; b.dernierT = m.t;
   if (nom) { lancerGeste(k, nom, { taux: 1.6, type: 'arret', fin: duree(nom) * 0.42 }); }
-  k.attente = m.rng.gardiens.entre(0.9, 2.2);
+  k.attente = m.rng.gardiens.entre(0.7, 1.5);
   if (tir) m.stats.arrets++;
   m.ev('capte', { j: k.i, tir });
 }

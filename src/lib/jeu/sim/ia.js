@@ -260,10 +260,13 @@ function tacleIA(m, j, it, p) {
   if (d >= 2.4) return;
   const T = (m._tacleT ??= [-9, -9]);
   if (m.t - T[j.e] < 0.7) return;
+  // (17/12 soir, « tir demandé, balle perdue avant » : 2 à 4 fois par match au doigt) l'humain qui arme sa passe ou sa
+  // frappe ne se fait plus prendre la balle par un tacle de l'IA lancé pendant l'armé
+  if (m.humains[p.e] && m.controle[p.e] === p.i && p.mode === 'geste' && p.g && !p.g.fait && (p.g.type === 'passe' || p.g.type === 'frappe' || p.g.type === 'lobFrappe')) return;
   const db = hypot(b.p.x - j.p.x, b.p.z - j.p.z);
   // (correctifs #26) un porteur coincé dans un coin, presque à l'arrêt : on va au contact franchement
   const coince = hypot(p.v.x, p.v.z) < 1.2 && (Math.abs(p.p.x) > BX - 2.5 || Math.abs(p.p.z) > LB - 0.5) && Math.abs(p.p.z) > LB - 3;
-  const ch = (m.controle[p.e] === p.i ? 0.3 : 0.2) * (coince ? 2.5 : 1);
+  const ch = (m.controle[p.e] === p.i ? (m.humains[p.e] ? JEU.aideHumain.tacleIA : 0.3) : 0.2) * (coince ? 2.5 : 1);
   // le tacle debout : la balle devant lui, pas derrière les jambes du porteur
   const devant = (b.p.x - j.p.x) * sin(j.cap) + (b.p.z - j.p.z) * cos(j.cap) > 0.3;
   // la course (ou le cap) du porteur, et d'où vient le défenseur : de face, de côté, de dos

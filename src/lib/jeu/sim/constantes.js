@@ -141,6 +141,14 @@ export const JEU = {
   // (17/12, Sabri : « quand la balle est en l'air, c'est un peu hasardeux », au téléphone) la balle en l'air, avec les aides :
   //   haut m : elle se contrôle toute seule (cuisse, poitrine) sous cette hauteur, en retombant ; rayon m : le stick poussé
   //   à peu près vers sa chute y mène tout droit, jusqu'à cette distance
+  // (17/12 soir, Sabri : « le jeu reste encore assez compliqué à jouer ») les aides de l'équipe d'un humain :
+  //   tacleIA : la chance qu'un adversaire de l'IA tente de lui prendre la balle (0,3 avant, 0,2 entre joueurs de l'IA) ;
+  //   recup m, recupAxe, recupT s : son joueur tenu, sans la balle, la reprend du pied tout seul quand elle est devant lui
+  //   à moins de recup (cos de l'angle : recupAxe), au plus une fois toutes les recupT ; recup: 0 coupe l'aide
+  //   tir : la part d'erreur retirée à ses frappes ; tropCharge : la jauge au-delà de laquelle sa frappe monte (0,88 sans aide) ;
+  //   pendant l'armé de sa passe ou de sa frappe, l'IA ne lance pas de tacle (ia.js)
+  aideHumain: { tacleIA: 0.15, recup: 1.05, recupAxe: 0.6, recupT: 1.1, tir: 0.5, tropCharge: 0.94 },
+  receveur: { portee: 0.2, q: 0.8, vMax: 17 }, // (17/12 soir) le contrôle de celui que la passe vise : portée en plus (m), qualité plancher, jusqu'à cette vitesse (m/s)
   ouverture: 0.7, // (17/12) rad : l'angle dont le receveur d'une passe s'ouvre vers sa suite, au lieu de l'attendre de face
   aerien: { haut: 1.5, rayon: 4.5 },
   regul: { reprendre: 0.3, ligne: 0.9, bande: 3.5, vBande: 9, aBande: 12 },

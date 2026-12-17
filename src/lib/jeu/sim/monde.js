@@ -921,7 +921,9 @@ function pasArret(m) {
     const it = intentionVide(j.int);
     it.regard = b.p;
     if (j.gardien) { pasGardien(m, j); continue; }
-    if (j === T) { aller(j, it, A.x - (ux / L) * 0.5, A.z - (uz / L) * 0.5, 4); continue; }
+    // (17/12 soir : le tireur contourne qui lui barre le chemin ; face au gardien adverse qui regagnait son but, ils se
+    // poussaient front contre front et le corner attendait 9 s)
+    if (j === T) { aller(j, it, A.x - (ux / L) * 0.5, A.z - (uz / L) * 0.5, 4); contourner(m, j, it); continue; }
     const d = hypot(j.p.x - A.x, j.p.z - A.z);
     if (j.e !== A.e) {
       if (d < dist + 0.3) {
@@ -1118,6 +1120,13 @@ export function pas(m, entrees = null) {
       copierIntention(j, entrees[e]);
       const p = porteur(m);
       if (entrees[e].presse && (!p || p.e !== e)) presser(m, j);
+      // (17/12 soir, l'aide à la récupération) le porteur d'en face à portée, la balle devant son pied : il la reprend
+      // debout sans qu'on appuie (le bouton reste : il la tente de plus loin et quand on veut)
+      const AH = JEU.aideHumain;
+      if (AH.recup && p && p.e !== e && !j.int.action && libre(j) && m.aides[e] >= 1 && m.t - (j.recupAutoT ?? -9) > AH.recupT) {
+        const bx = m.balle.p.x - j.p.x, bz = m.balle.p.z - j.p.z, db = hypot(bx, bz), dp = hypot(p.p.x - j.p.x, p.p.z - j.p.z);
+        if (db < AH.recup && db < dp - 0.1 && (bx * sin(j.cap) + bz * cos(j.cap)) / (db || 1) > AH.recupAxe) { j.int.action = { type: 'tacle', glisse: false, commande: 'recuperer' }; j.recupAutoT = m.t; }
+      }
       if (p === j && m.aides[e] >= 1) longerLigne(j);
       if (p === j && !j.int.protege) conduire(m, j, j.int);
       // (bola-app#32, lot A) ○ sur une balle libre : il va la chercher (elle vient au pied à 1,2 m, plus bas) ; (lot A2) il
