@@ -29,6 +29,8 @@ import { estEnPhotos, lireVideos, noterVue, type Video } from "@/lib/sfl/videos"
 import { diaposDe } from "@/lib/sfl/carrousels";
 import { cn } from "@/lib/utils";
 import { Commentaires, duree, partager, Reactions, useAdresse, useEchos } from "./video";
+import { SIGNATURES } from "@/lib/sfl/signatures";
+import { VignetteSignatures } from "./signatures";
 
 /** Les titres : Archivo Expanded 900, comme Bola Plus (Bola, 24/11 : « change la police »). */
 export const TITRE_FIL: CSSProperties = {
@@ -469,7 +471,8 @@ function DiapoVideo({ v, joue, son, large }: { v: Video; joue: boolean; son: boo
  * publications en vignettes debout ; en toucher une ouvre le fil sur elle.
  */
 export function RangeePublications({ videos, className }: { videos: Video[]; className?: string }) {
-  if (videos.length === 0) return null;
+  // Les signatures (Bola, 17/12) ouvrent la rangée, même sans publication.
+  if (videos.length === 0 && SIGNATURES.length === 0) return null;
   return (
     <section aria-label="Photos et vidéos" className={cn("flex flex-col gap-3", className)}>
       <div className="flex items-baseline justify-between px-5 md:px-0">
@@ -481,6 +484,7 @@ export function RangeePublications({ videos, className }: { videos: Video[]; cla
         </Link>
       </div>
       <div className="flex snap-x gap-2.5 overflow-x-auto px-5 [scrollbar-width:none] md:px-0 [&::-webkit-scrollbar]:hidden">
+        <VignetteSignatures />
         {videos.map((v) => (
           <Vignette key={v.id} v={v} />
         ))}
