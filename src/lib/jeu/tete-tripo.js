@@ -64,7 +64,7 @@ export async function lireGlb(id) {
 }
 
 // ── le style : la texture aplatie ──
-function aplatir(image, lisser = true) {
+function aplatir(image, niveau = 1) {
   // (17/12, premier essai sur Zak) des aplats par k-moyennes donnaient un visage en taches : on garde le dessin
   // (yeux, sourcils, bord de barbe, là où la couleur change d'un coup) et on lisse seulement les surfaces (peau,
   // cheveux), puis un peu plus de couleur : la peau nette des jeux, pas le grain de la photo.
@@ -72,23 +72,60 @@ function aplatir(image, lisser = true) {
   c.width = c.height = T;
   const g = c.getContext('2d', { willReadFrequently: true });
   g.drawImage(image, 0, 0, T, T);
-  if (!lisser) return c;
+  if (!niveau) return c;
+  // niveau 2 (« jeu », 17/12 : « il y a pas le côté Fortnite ») : surfaces bien plus lisses, seuls les vrais traits
+  // restent, couleurs plus franches
+  const J = niveau >= 2, B = J ? 72 : 160;
   const d = g.getImageData(0, 0, T, T), D = d.data;
-  const p = document.createElement('canvas'); p.width = p.height = 160;
-  const gp = p.getContext('2d'); gp.imageSmoothingQuality = 'high'; gp.drawImage(image, 0, 0, 160, 160);
+  const p = document.createElement('canvas'); p.width = p.height = B;
+  const gp = p.getContext('2d'); gp.imageSmoothingQuality = 'high'; gp.drawImage(image, 0, 0, B, B);
   const l = document.createElement('canvas'); l.width = l.height = T;
   const gl = l.getContext('2d', { willReadFrequently: true }); gl.imageSmoothingQuality = 'high'; gl.drawImage(p, 0, 0, T, T);
   const L = gl.getImageData(0, 0, T, T).data;
+  // « jeu » : la lumière de la photo est cuite dans la texture (ombres sous les yeux, joue sombre). On l'égalise
+  // (la couleur divisée par la luminosité très floue du coin), pour que ce soit l'éclairage du jeu qui modèle la tête
+  let Q = null, lm = 1;
+  if (J) {
+    const q = document.createElement('canvas'); q.width = q.height = 20;
+    const gq = q.getContext('2d', { willReadFrequently: true }); gq.imageSmoothingQuality = 'high'; gq.drawImage(image, 0, 0, 20, 20);
+    const g2 = document.createElement('canvas'); g2.width = g2.height = T;
+    const gg2 = g2.getContext('2d', { willReadFrequently: true }); gg2.imageSmoothingQuality = 'high'; gg2.drawImage(q, 0, 0, T, T);
+    Q = gg2.getImageData(0, 0, T, T).data;
+    let sum = 0, k = 0;
+    for (let i = 0; i < Q.length; i += 16) { const y = Q[i] * 0.3 + Q[i + 1] * 0.59 + Q[i + 2] * 0.11; if (y > 25) { sum += y; k++; } }
+    lm = k ? sum / k : 128;
+  }
   for (let i = 0; i < D.length; i += 4) {
     const e = Math.abs(D[i] - L[i]) + Math.abs(D[i + 1] - L[i + 1]) + Math.abs(D[i + 2] - L[i + 2]);
-    const w = Math.min(1, Math.max(0, (e - 18) / 60)); // 0 : surface lisse, 1 : trait
+    const w = J ? Math.min(1, Math.max(0, (e - 34) / 70)) ** 1.5 : Math.min(1, Math.max(0, (e - 18) / 60)); // 0 : surface lisse, 1 : trait
     let r = L[i] + (D[i] - L[i]) * w, v = L[i + 1] + (D[i + 1] - L[i + 1]) * w, bl = L[i + 2] + (D[i + 2] - L[i + 2]) * w;
     const m = (r + v + bl) / 3; // un peu plus de couleur, un peu plus de contraste
-    r = 128 + (m + (r - m) * 1.08 - 128) * 1.05; v = 128 + (m + (v - m) * 1.08 - 128) * 1.05; bl = 128 + (m + (bl - m) * 1.08 - 128) * 1.05;
+    if (Q) { const y = Q[i] * 0.3 + Q[i + 1] * 0.59 + Q[i + 2] * 0.11; const f = Math.min(1.6, Math.max(0.7, (lm / Math.max(20, y)) ** 0.55)); r *= f; v *= f; bl *= f; }
+    const sa = J ? 1.2 : 1.08, co = J ? 1.1 : 1.05;
+    r = 128 + (m + (r - m) * sa - 128) * co; v = 128 + (m + (v - m) * sa - 128) * co; bl = 128 + (m + (bl - m) * sa - 128) * co;
     D[i] = r; D[i + 1] = v; D[i + 2] = bl;
   }
   g.putImageData(d, 0, 0);
   return c;
+}
+
+function lisserForme(geo, passes) {
+  const P = geo.attributes.position, n = P.count, I = geo.index.array;
+  // les points cousus (même position, UV différentes) sont soudés pour le lissage
+  const cle = new Map(), id = new Int32Array(n);
+  for (let i = 0; i < n; i++) { const k = `${Math.round(P.getX(i) * 1e5)},${Math.round(P.getY(i) * 1e5)},${Math.round(P.getZ(i) * 1e5)}`; let v = cle.get(k); if (v === undefined) { v = cle.size; cle.set(k, v); } id[i] = v; }
+  const m = cle.size, pos = new Float64Array(m * 3), voisins = Array.from({ length: m }, () => new Set());
+  for (let i = 0; i < n; i++) { pos[id[i] * 3] = P.getX(i); pos[id[i] * 3 + 1] = P.getY(i); pos[id[i] * 3 + 2] = P.getZ(i); }
+  for (let t = 0; t < I.length; t += 3) { const a = id[I[t]], b = id[I[t + 1]], c = id[I[t + 2]]; voisins[a].add(b).add(c); voisins[b].add(a).add(c); voisins[c].add(a).add(b); }
+  const V = voisins.map((x) => Int32Array.from(x)), tmp = new Float64Array(m * 3);
+  const pas = (f) => {
+    for (let v = 0; v < m; v++) { const nv = V[v]; if (!nv.length) { tmp.set(pos.subarray(v * 3, v * 3 + 3), v * 3); continue; }
+      let x = 0, y = 0, z = 0; for (const w of nv) { x += pos[w * 3]; y += pos[w * 3 + 1]; z += pos[w * 3 + 2]; }
+      const k = nv.length; tmp[v * 3] = pos[v * 3] + f * (x / k - pos[v * 3]); tmp[v * 3 + 1] = pos[v * 3 + 1] + f * (y / k - pos[v * 3 + 1]); tmp[v * 3 + 2] = pos[v * 3 + 2] + f * (z / k - pos[v * 3 + 2]); }
+    pos.set(tmp);
+  };
+  for (let k = 0; k < passes; k++) { pas(0.5); pas(-0.53); }
+  for (let i = 0; i < n; i++) P.setXYZ(i, pos[id[i] * 3], pos[id[i] * 3 + 1], pos[id[i] * 3 + 2]);
 }
 
 /**
@@ -114,23 +151,12 @@ export async function creerTeteTripo(octets, apparence = {}, { style = 'aplats' 
   const geo = geos.length > 1 ? mergeGeometries(geos.map((g) => (g.index ? g.toNonIndexed() : g)), false) : geos[0];
   const P = geo.attributes.position, n = P.count;
 
-  // 0. l'orientation. Tripo ne pose pas toujours le visage vers +z (le 17/12, sur Zak, il regardait vers +x) :
-  // l'axe des épaules est le plus long en bas du buste ; le devant est le côté de l'autre axe où le nez dépasse
-  // le plus du milieu du crâne, à mi-hauteur de la tête.
+  // 0. l'orientation. Tripo pose le visage vers +x (vérifié le 17/12 sur Zak, Ilyes, Jouneid et Sid Ali ; une
+  // mesure du nez qui dépasse s'est trompée sur Ilyes, dont la barbe et la nuque sont fortes) : on le tourne vers +z
   geo.computeBoundingBox();
   {
-    const b0 = geo.boundingBox, H0 = b0.max.y - b0.min.y;
-    const bande = (y0, y1) => { const r = { x0: Infinity, x1: -Infinity, z0: Infinity, z1: -Infinity, sx: 0, sz: 0, k: 0 };
-      for (let i = 0; i < n; i++) { const y = P.getY(i); if (y < y0 || y > y1) continue; const x = P.getX(i), z = P.getZ(i);
-        r.x0 = Math.min(r.x0, x); r.x1 = Math.max(r.x1, x); r.z0 = Math.min(r.z0, z); r.z1 = Math.max(r.z1, z); r.sx += x; r.sz += z; r.k++; }
-      return r; };
-    const bas = bande(b0.min.y, b0.min.y + 0.12 * H0);
-    const epaulesX = bas.k && (bas.x1 - bas.x0) >= (bas.z1 - bas.z0);
-    const crane = bande(b0.max.y - 0.2 * H0, b0.max.y), visage = bande(b0.max.y - 0.5 * H0, b0.max.y - 0.3 * H0);
-    let angle = 0;
-    if (epaulesX) { const c = (crane.z0 + crane.z1) / 2; angle = visage.z1 - c >= c - visage.z0 ? 0 : Math.PI; }
-    else { const c = (crane.x0 + crane.x1) / 2; angle = visage.x1 - c >= c - visage.x0 ? -Math.PI / 2 : Math.PI / 2; }
-    if (angle) { geo.rotateY(angle); geo.computeBoundingBox(); }
+    const angle = -Math.PI / 2;
+    geo.rotateY(angle); geo.computeBoundingBox();
     var tourne = angle;
   }
   // 1. les repères. Tranches horizontales : la largeur (x) de chacune
@@ -225,6 +251,9 @@ export async function creerTeteTripo(octets, apparence = {}, { style = 'aplats' 
   geo.setIndex(garde);
   // à notre convention : relevée de LEVER, à l'échelle (hauteur 2 du menton au sommet)
   for (let i = 0; i < n; i++) P.setXYZ(i, P.getX(i) * UNITE, (P.getY(i) + LEVER) * UNITE, P.getZ(i) * UNITE);
+  // style « jeu » : la forme aussi est lissée (lissage de Taubin, qui ne fait pas fondre le volume) : les mèches
+  // et le grain du scan disparaissent, les cheveux deviennent un bloc, le nez et les oreilles restent
+  if (style === 'jeu') lisserForme(geo, 10);
   P.needsUpdate = true;
   geo.computeVertexNormals();
   geo.computeBoundingBox(); geo.computeBoundingSphere();
@@ -233,7 +262,7 @@ export async function creerTeteTripo(octets, apparence = {}, { style = 'aplats' 
   const peau = new THREE.Color(PEAUX[Math.max(0, Math.min(PEAUX.length - 1, Math.round(+apparence.peau || 2)))]);
   let map = null, moy = new THREE.Color(1, 1, 1);
   if (carte?.image) {
-    const c = aplatir(carte.image, style !== 'photo'), T = c.width, g = c.getContext('2d', { willReadFrequently: true });
+    const c = aplatir(carte.image, style === 'photo' ? 0 : style === 'jeu' ? 2 : 1), T = c.width, g = c.getContext('2d', { willReadFrequently: true });
     const UV = geo.attributes.uv, I = geo.index.array;
     // la peau du front, lue dans la texture, puis peinte sur chaque triangle du cou et de la nuque (un peu débordée :
     // pas de liseré du col au bord)
