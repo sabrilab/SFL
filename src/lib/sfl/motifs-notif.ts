@@ -101,6 +101,9 @@ export const MOTIFS_NOTIF = {
   // Bola Plus avant la fin du prix premiers joueurs, aux joueurs pas encore abonnés (08/12, lib/sfl/relance-bola-plus.ts).
   "bola-plus-relance": { famille: "ligue", label: "La relance Bola Plus", effet: null },
 
+  // Un joueur hors SFL (ou supporter) touche « Je veux jouer » : aux admins (Bola, 17/12 ; api/ligue/demande).
+  "demande-sfl": { famille: "ligue", label: "Un joueur veut entrer dans la SFL", effet: null },
+
   annonce: { famille: "annonce", label: "Annonce à toute la ligue", effet: null },
 } as const satisfies Record<string, DefMotif>;
 

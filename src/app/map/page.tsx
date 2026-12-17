@@ -223,7 +223,7 @@ import { Ecusson } from "@/components/sfl/equipe/ecusson";
 import { useMatchsTeam, type MatchTeam } from "@/hooks/use-matchs-team";
 import type { EquipePlan, FondCarte, PointPlan, PossiblePlan, ToiPlan } from "@/components/sfl/map/carte-map";
 import type { TeinteFantome } from "@/components/sfl/map/stade";
-import { idAdminLigue } from "@/lib/sfl/admin-ligue";
+import { JeVeuxJouer } from "@/components/sfl/compte/je-veux-jouer";
 import "./animations.css";
 import "@/components/sfl/map/contrats-map.css";
 
@@ -1277,14 +1277,15 @@ export default function MapPage() {
   const geste = useCallback((g: string, meta?: Record<string, string | number | boolean>) => logActivity("map", { path: "/", meta: { geste: g, ...meta } }), []);
   // Rejoindre la SFL depuis un dimanche en vitrine (02/11) : l'entrée se fait
   // quand l'admin pose le nom dans l'effectif ; le joueur lui écrit, en privé.
-  const rejoindreLigue = (depuis: string) => {
-    geste("rejoindre-sfl", { depuis });
-    void idAdminLigue().then((id) => window.location.assign(id ? `/messages/${id}` : "/messages"));
-  };
+
   // Le match du dimanche, convocation ouverte : on y répond depuis la Map.
   // Un suspendu (carton rouge, lib/sfl/cartons.ts) ne répond pas « Je viens » : sa convocation le dit.
   const adhesionRequise = useAbonnementRequis();
-  const repondreIci = !!choisi && !choisi.vitrine && !choisi.joue && !choisi.partie && !choisi.team && (!!choisi.convoquee || choisi.cle === "convocation") && p.reponsesOuvertes && !p.suspendu;
+  const convocationIci = !!choisi && !choisi.vitrine && !choisi.joue && !choisi.partie && !choisi.team && (!!choisi.convoquee || choisi.cle === "convocation") && p.reponsesOuvertes && !p.suspendu;
+  const repondreIci = convocationIci && !supporter;
+  // Hors SFL (le dimanche en vitrine) ou supporter : « Je veux jouer », qui prévient l'admin (Bola, 17/12 ;
+  // compte/je-veux-jouer.tsx), à la place de « Je viens ». Avant, « Rejoindre la ligue » ouvrait sa conversation.
+  const demandeIci = !!choisi && (!!choisi.vitrine || (supporter && convocationIci));
 
   // Les joueurs, ville par ville, du mieux noté au moins bien noté : ceux de
   // la SFL et les comptes de Bola, pour tout le monde (Sabri, 02/11/2026 :
@@ -1894,14 +1895,8 @@ export default function MapPage() {
                   {/* Le match du dimanche s'accepte d'ici (31/10) : « Je viens »,
                       puis « Tu viens » une fois dit. Le nom du terrain est déjà
                       sur son stade et sur la carte. */}
-                  {choisi.vitrine && (
-                    <button
-                      type="button"
-                      onClick={() => rejoindreLigue("carte")}
-                      className="bouton-encre flex h-[30px] shrink-0 items-center gap-[5px] px-3.5 text-[12.5px] font-semibold"
-                    >
-                      Rejoindre la ligue
-                    </button>
+                  {demandeIci && (
+                    <JeVeuxJouer className="bouton-encre flex h-[30px] shrink-0 items-center gap-[5px] px-3.5 text-[12.5px] font-semibold" />
                   )}
                   {repondreIci &&
                     (p.mine === "present" ? (
