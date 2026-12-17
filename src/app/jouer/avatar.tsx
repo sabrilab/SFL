@@ -180,7 +180,7 @@ export default function EditeurAvatar({ onFermer, onValider }: { onFermer: () =>
     try {
       const jetons: (string | null)[] = [];
       // une vue : une photo (base64) ou un portrait stylé (une adresse de fal, que la passerelle va chercher elle-même)
-      for (const v of vues) jetons.push(v ? (await passerelle(v.startsWith("https://") ? { action: "envoyer", url: v } : { action: "envoyer", image: v })).jeton : null);
+      for (const v of vues) jetons.push(v ? (await passerelle(v.startsWith("https://") ? { action: "envoyer", url: v } : { action: "envoyer", image: v, source: "carte" })).jeton : null);
       setProgres3d(0.08);
       const une = jetons.filter(Boolean).length === 1;
       const { tache } = await passerelle({ action: "creer", jetons, ...(une ? { style: "person:person2cartoon" } : {}) });

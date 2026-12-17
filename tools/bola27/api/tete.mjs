@@ -110,6 +110,9 @@ export default async function handler(req, res) {
       return res.status(200).json({ jeton: d.image_token });
     }
     if (b.action === 'envoyer') {
+      // (17/12) une photo brute ne part chez Tripo que depuis « Ma carte » : le scan passe d'abord par le portrait stylé.
+      // Une ancienne version de l'app restée ouverte (sans « source ») envoyait les photos du scan telles quelles.
+      if (b.source !== 'carte') return res.status(426).json({ erreur: "Nouvelle version du jeu : ferme l'app et rouvre-la" });
       const octets = Buffer.from(String(b.image || ''), 'base64');
       if (octets.length < 1000 || octets.length > 3_000_000) return res.status(400).json({ erreur: 'image' });
       const fd = new FormData();
