@@ -316,3 +316,41 @@ intelligence humaine derrière […] très naturel et pas, ça fonce, ça se fon
   19,3 chocs entre coéquipiers par match, aucune combinaison ; après : 6,3 %, 5,3 chocs, une dizaine de combinaisons jouées
   par match. Empreinte graine 7 (IA contre IA) : `2f4bf13d`.
 
+
+## Passe du 17/12 (jeu plus propre)
+
+- **Chocs de course** (`sim/contacts.js`, `CORPS.chocSeuil`, `CORPS.chocMax`) : un choc de course déséquilibre à partir de 1,9 m/s reçus (1,4 avant) et un seul choc ne fait plus tomber. Sur six matchs IA : 2,8 chutes par match au lieu de 8,8, 9,5 trébuchements au lieu de 12. On tombe sur un tacle, une charge ou deux chocs rapprochés.
+- **À qui va la passe** (`sim/gestes.js` `ciblePasse`, `match.js` `majReperes`) : le chevron creux du receveur s'affiche aussi avant la passe, au-dessus du coéquipier que le stick désigne, tant que le joueur tenu a la balle.
+- **Balle pendant l'armé** (`armeBalle`, `JEU.aimant.gardeArme`) : pendant l'armé d'une frappe ou d'une passe, un adversaire ne ramasse plus la balle comme une balle libre ; il lui faut un tacle ou un contre de face.
+- Empreinte de la graine 7 : `8d93c360`.
+
+## Passe du 17/12 (suite) : spectateurs d'hiver, prise de balle
+
+Demande de Sabri : la prise de balle et les mouvements « très naturels », et des spectateurs qui attendent debout
+(« pas comme s'ils allaient jouer »), « en mode supporter », manteaux longs à capuche.
+
+- Spectateurs (`rendu/figurants.js`) : paquet d'animations `public` (cinq attentes debout de la bibliothèque Mixamo,
+  `tools/jeu-anims-manifest.mjs`), chacun la sienne ; `habillerHiver` pose des pièces rigides : le pan du manteau
+  (profil tourné, de la taille au genou, tenu d'aplomb à chaque image par `pendre`), la capuche ou le bonnet, l'écharpe.
+  Le corps reste celui du footballeur : le short est large, d'où le rayon du pan aux hanches (0,23 m).
+- Prise de balle (`JEU.aimant`) : `vPasse` 12,5 m/s (le receveur contrôle encore une passe appuyée, 10 avant),
+  `vLibreIA` 5,5 et `priseIA` 0,8 (l'IA reprend plus tôt une balle libre).
+- La passe sort du pressing (`contacts.js` `balleCorps`, `BC.sortPasse`, `BC.axe`) : 0,28 s après le coup de pied, un
+  adversaire debout ne la contre que si elle vient à moins de 16 cm de son axe.
+- `CORPS.trebuche` 0,75 (0,65 avant). Sur 18 matchs IA : trébuchements 8,2 → 6,8, passes perdues en route 5,2 → 4,4.
+- Empreinte de la graine 7 : `fc2e2831`.
+
+17/12 au soir, retour de Sabri (« tu ne crées pas de vêtements dessus ») : `habillerHiver` est retirée, plus rien n'est posé
+sur les spectateurs ; restent les attentes calmes (sans `s_regarde`, jambes fléchies) et les teintes sobres.
+
+## 17/12 au soir : ballon sans effets de dessin animé, balle en l'air aidée
+
+Sabri : le tracé de la balle sur les tirs « fait très bas de gamme », la balle en l'air est « un peu hasardeuse » au
+téléphone, mieux gérer la pression (lecture : la durée d'appui) des passes, des centres et des tirs.
+
+- `match.js` : plus de sillage sur la frappe surpuissante, plus d'étirement du ballon (`etirerBalle` reste, à zéro).
+- Balle en l'air, avec les aides (`JEU.aerien`, `monde.js`) : sous 1,5 m et en retombant, le joueur tenu la contrôle
+  tout seul (cuisse, poitrine) ; le stick poussé vers sa chute y mène tout droit ; anneau blanc au sol au point de
+  chute (`repere_chute`, `majReperes`), jamais dans les cinématiques.
+- Dosage : `passeDose` [0,8 ; 0,55] (0,8 à 1,35 fois la dose juste, 0,6 à 1,6 avant), `frappeV0` [16,5 ; 13,5].
+- Empreinte de la graine 7 : `a2b73e30`.

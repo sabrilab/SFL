@@ -1135,6 +1135,14 @@ export function pas(m, entrees = null) {
       // d'automatisation du joueur ») avec les aides, il y vient aussi stick poussé : au doigt, le stick est presque
       // toujours tenu quand la main passe au receveur, et celui-ci partait dans la direction du passeur, loin de la
       // passe. Il reprend la main en poussant franchement à l'opposé de la balle pendant JEU.regul.reprendre s.
+      // (17/12) la balle libre en l'air : le stick poussé à peu près vers sa chute y mène tout droit
+      if (!p && b.recepteur == null && b.garde == null && b.p.y > 0.6 && m.aides[e] >= 1 && (entrees[e].allure ?? 0) > 0.3) {
+        const r = auDevant(m, j);
+        if (r) {
+          const dx = r.x - j.p.x, dz = r.z - j.p.z, d = hypot(dx, dz);
+          if (d > 0.25 && d < JEU.aerien.rayon && (entrees[e].dx * dx + entrees[e].dz * dz) / d > 0.35) { j.int.dx = dx / d; j.int.dz = dz / d; j.int.allure = clamp(d / 1.2, 0.5, 1); }
+        }
+      }
       if (!p && b.recepteur === j.i) {
         const itE = entrees[e], repos = (itE.allure ?? 0) < 0.25;
         const r = auDevant(m, j);
@@ -1211,19 +1219,21 @@ export function pas(m, entrees = null) {
       const Rc = m.joueurs[b.recepteur];
       if (Rc.mode === 'sol' || Rc.mode === 'releve' || (hypot(b.v.x, b.v.z) < 1 && hypot(b.p.x - Rc.p.x, b.p.z - Rc.p.z) > 0.8)) b.recepteur = null;
     }
-    if (!q && b.p.y < 0.45 && b.garde == null) {
+    const aerien = b.p.y >= 0.45 && b.p.y < JEU.aerien.haut && b.v.y < 1;
+    if (!q && (b.p.y < 0.45 || aerien) && b.garde == null) {
       const vb = hypot(b.v.x, b.v.z);
       let best = null, bd = Infinity, bPour = false;
       for (const j of m.joueurs) {
         if (j.gardien || j.absent || !libre(j)) continue;
         const hum = m.humains[j.e] && m.controle[j.e] === j.i;
-        const pourLui = b.recepteur === j.i && vb < 10;
+        if (aerien && !(hum && j.aide >= 1 && !j.demande)) continue; // (17/12) en l'air : seulement le joueur tenu, avec les aides, qui ne demande pas une reprise
+        const pourLui = b.recepteur === j.i && vb < JEU.aimant.vPasse; // (17/12 : 12,5 m/s, 10 avant ; une passe appuyée se contrôle encore, moins bien)
         const d = hypot(j.p.x - b.p.x, j.p.z - b.p.z);
         // (14/12, parties jouées au doigt : la balle libre restait jusqu'à 1,3 s à 30 cm du pied sans être prise, il
         // fallait penser à ○) au pouce et au clavier (aide 1), courir sur une balle libre la prend, à 0,9 m, sauf si le
         // stick pousse à l'opposé
         const seul = hum && j.aide >= 1 && d < 0.9 && b.recepteur == null && !((j.int.allure ?? 0) > 0.5 && ((j.int.dx ?? 0) * (b.p.x - j.p.x) + (j.int.dz ?? 0) * (b.p.z - j.p.z)) / (d || 1) < -0.3);
-        if (!pourLui && (hum ? !((j.prendreT > m.t || seul) && vb < 6) : !(vb < 4 && b.recepteur == null))) continue;
+        if (!pourLui && (hum ? !((j.prendreT > m.t || seul) && vb < 6) : !(vb < JEU.aimant.vLibreIA && b.recepteur == null))) continue;
         // (correctifs #32) la portée : 1,2 m pour la passe qui arrive et pour ○ d'un humain, la portée du pied pour l'IA
         if (d < (pourLui || hum ? JEU.aimant.prise : JEU.aimant.priseIA) && d < bd) { bd = d; best = j; bPour = pourLui; }
       }

@@ -199,7 +199,7 @@ const geometriesPeintes = new WeakMap();
 // (Ch38_Shirt, Ch38_Shorts, Ch38_Socks, Ch38_Shoes, Ch38_Body, Ch38_Hair, Ch38_Eyelashes). La tenue blanche de sa
 // texture est teintée par équipe (multipliée : les plis, le tissu et l'écusson restent) ; corps, cheveux et
 // crampons gardent leur texture. Un matériau par pièce et par tenue, partagé par toute l'équipe.
-const TEINTE = {
+export const TEINTE = {
   noirs: { maillot: 0x1e1e21, short: 0x1e1e21, chaussettes: 0x1e1e21 },
   blancs: { maillot: 0xffffff, short: 0xffffff, chaussettes: 0xffffff },
   marbre: { maillot: 0xffffff, short: 0xffffff, chaussettes: 0xffffff },

@@ -59,7 +59,8 @@ export const CORPS = {
   balleV: 0.90, balleLat: 0.85,     // pénalités balle au pied (vitesse max, accélération latérale)
   retourDes: 1.5,                   // 1/s : le déséquilibre revient vers 0
   impDes: 1.6,                      // m/s : impulsion (par unité de masse) d'un déséquilibre complet
-  trebuche: 0.65, chute: 1.0,       // seuils de déséquilibre
+  trebuche: 0.75, chute: 1.0,       // seuils de déséquilibre
+  chocSeuil: 1.9, chocMax: 0.8,     // un choc de course : m/s reçus avant de déséquilibrer, et le plus qu'un seul choc donne (17/12)
   solChute: 0.6,                    // s au sol après une chute, avant le relevé (correctifs #32 : 0,9 ; relevé rapide)
   freinGlissade: 7.5,               // m/s² : le tacle glissé sur le gazon (bola-app#26 ; correctifs : 4,5 → 7,5, ~0,9 s et ~3 m au lieu de 1,3 s et 5,4 m)
   vGlissade: [3.2, 7.6],               // m/s : la vitesse de la glissade au départ (bornes ; bola-app#32, lot A2 : 1,2 + 0,95 × la course, 7 avant)
@@ -100,6 +101,7 @@ export const BALLE_CORPS = {
   sol: [0.8, 0.15, 0.15],           // au sol : couché le long du cap, demi-longueur 0,8 m, à 0,15 m de haut, rayon 0,15 m
   releve: [0, 0.7, 0.18],           // pendant le relevé
   e: 0.3, mu: 0.5,                  // restitution, frottement tangent (part de l'impulsion normale)
+  sortPasse: 0.28, axe: 0.16,       // (17/12) la passe sort du pressing : ce temps-là, un adversaire ne la contre que si elle vient droit sur lui (m de son axe)
   ignore: 0.15,                     // s : le joueur qui vient de toucher la balle ne la gêne pas
 };
 
@@ -110,7 +112,7 @@ export const JEU = {
   porteeControle: 0.35,             // m : du pied (ou de la cuisse, du buste) le plus proche au centre du ballon
   touche: { thetaMax: [35, 25, 18, 12] }, // écart max de la touche à la course de la balle : pas, trot, course, sprint (°)
   passeV0: [6, 12],                 // v0 = 6 + 12 p
-  frappeV0: [14, 16],               // v0 = 14 + 16 p
+  frappeV0: [16.5, 13.5],             // v0 = 14 + 16 p
   finesseV0: [12, 8],
   // (15/12) la frappe visée au doigt (gestes.js frappeAuto) : de biais (m du centre) vers le poteau opposé (part de la
   // demi-largeur du but), entre ces deux distances : l'enroulée ; plus près que ras : forte à ras de terre
@@ -123,18 +125,22 @@ export const JEU = {
   bref: 0.15, rapide: 0.13, arme: 0.05, parfait: 0.07,
   // (lot A) les passes au sol dosées sur la distance : elles arrivent au receveur à 9 m/s (v0 = √(va² + 2 a d), a le
   // roulement et l'air) ; chargées, la jauge règle la dose de 0,6 à 1,6 fois ; la passe puissante 1,4 fois
-  passeArrivee: 9, passeRoule: 1.35, passeDose: [0.6, 1.0], passePuissante: 1.4,
+  passeArrivee: 9, passeRoule: 1.35, passeDose: [0.8, 0.55], passePuissante: 1.4,
   // (lot A) la balle aimantée : tenue à un point devant le pied (0,36 m arrêté + 0,06 s × v), dans la direction du
   // stick ; ce point tourne autour du joueur à 14 rad/s au plus, la balle y est ramenée par un ressort (16/s) ; elle se
   // perd au-delà de 1,4 m ; une balle libre au sol se prend à 1,2 m par l'humain qui a appuyé sur ○ / B (qui va la
   // chercher jusqu'à 2,5 m, pendant 1 s : prendreT), à la portée du pied par l'IA (priseIA, correctifs #32 : avant 1,2 m,
   // la balle semblait aspirée)
-  aimant: { pres: 0.36, loin: 0.06, rotation: 14, raideur: 16, ecart: 5, rayon: 1.4, prise: 1.2, priseIA: 0.65, prendre: 2.5, prendreT: 1.0, garde: 1.0 },
+  aimant: { pres: 0.36, loin: 0.06, rotation: 14, raideur: 16, ecart: 5, rayon: 1.4, prise: 1.2, priseIA: 0.8, vPasse: 12.5, vLibreIA: 5.5, prendre: 2.5, prendreT: 1.0, garde: 1.0, gardeArme: 1.6 },
   // (15/12 nuit, Sabri : « un système qui contrôle bien le gameplay », passes plus faciles à recevoir, moins de sorties)
   // la régulation, pour l'équipe qui a les aides (le receveur, la ligne) et pour toute balle libre (la lisière) :
   //   reprendre s : le receveur humain vient au ballon même stick poussé ; il reprend la main en poussant à l'opposé ce temps-là ;
   //   ligne     m : balle au pied, le stick ne le fait plus sortir à moins de cette distance d'une ligne (il la longe) ;
   //   bande m, vBande m/s, aBande m/s² : la lisière (monde.js) ; bande: 0 la coupe.
+  // (17/12, Sabri : « quand la balle est en l'air, c'est un peu hasardeux », au téléphone) la balle en l'air, avec les aides :
+  //   haut m : elle se contrôle toute seule (cuisse, poitrine) sous cette hauteur, en retombant ; rayon m : le stick poussé
+  //   à peu près vers sa chute y mène tout droit, jusqu'à cette distance
+  aerien: { haut: 1.5, rayon: 4.5 },
   regul: { reprendre: 0.3, ligne: 0.9, bande: 3.5, vBande: 9, aBande: 12 },
   // (15/12, Sabri : « le ballon, il avance pas de manière télécommandée devant le joueur […] il y a un pied qui fait
   // partir le ballon, peut-être un autre qui le reprend ») la conduite par touches (gestes.js, conduireParTouches) : entre
