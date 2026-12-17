@@ -20,7 +20,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { PEAUX } from './tete-pate.js';
 
 // les repères des têtes du kit (tete-kit.js), en mètres depuis l'os de la tête
-const Y_MENTON = -0.028, Y_HAUT = 0.212, LEVER = 0.02, UNITE = 2 / (Y_HAUT - Y_MENTON);
+const Y_YEUX = 0.098, Y_MENTON = -0.028, Y_HAUT = 0.212, LEVER = 0.02, UNITE = 2 / (Y_HAUT - Y_MENTON);
 const Z_AVANT = 0.133, Z_ARRIERE = -0.106;
 // le cou : du dessous du menton au bas du cou du kit, où il entre dans le col de nos tenues
 const COU_HAUT = -0.035, COU_BAS = -0.056, COU_BAS_RX = 0.045, COU_BAS_RZ = 0.052, COU_BAS_Z = -0.028;
@@ -64,34 +64,31 @@ export async function lireGlb(id) {
 }
 
 // ── le style : la texture aplatie ──
-function aplatir(image, nCouleurs = 10) {
-  const T = 512, c = document.createElement('canvas');
+function aplatir(image, lisser = true) {
+  // (17/12, premier essai sur Zak) des aplats par k-moyennes donnaient un visage en taches : on garde le dessin
+  // (yeux, sourcils, bord de barbe, là où la couleur change d'un coup) et on lisse seulement les surfaces (peau,
+  // cheveux), puis un peu plus de couleur : la peau nette des jeux, pas le grain de la photo.
+  const T = 1024, c = document.createElement('canvas');
   c.width = c.height = T;
   const g = c.getContext('2d', { willReadFrequently: true });
-  // lissée : réduite puis agrandie (le grain de peau, les pores, le bruit de la photo disparaissent)
-  const p = document.createElement('canvas'); p.width = p.height = 128;
-  const gp = p.getContext('2d'); gp.imageSmoothingQuality = 'high'; gp.drawImage(image, 0, 0, 128, 128);
-  g.imageSmoothingQuality = 'high'; g.drawImage(p, 0, 0, T, T);
+  g.drawImage(image, 0, 0, T, T);
+  if (!lisser) return c;
   const d = g.getImageData(0, 0, T, T), D = d.data;
-  // quelques couleurs franches : k-moyennes sur un échantillon
-  const ech = [];
-  for (let i = 0; i < D.length; i += 4 * 37) ech.push([D[i], D[i + 1], D[i + 2]]);
-  let cen = Array.from({ length: nCouleurs }, (_, k) => ech[Math.floor((k + 0.5) * ech.length / nCouleurs)].slice());
-  for (let it = 0; it < 8; it++) {
-    const s = cen.map(() => [0, 0, 0, 0]);
-    for (const q of ech) { let m = 0, dm = Infinity; cen.forEach((c2, k) => { const e = (q[0] - c2[0]) ** 2 + (q[1] - c2[1]) ** 2 + (q[2] - c2[2]) ** 2; if (e < dm) { dm = e; m = k; } }); s[m][0] += q[0]; s[m][1] += q[1]; s[m][2] += q[2]; s[m][3]++; }
-    cen = cen.map((c2, k) => (s[k][3] ? [s[k][0] / s[k][3], s[k][1] / s[k][3], s[k][2] / s[k][3]] : c2));
-  }
-  // chaque pixel prend la couleur franche la plus proche, mélangée à 25 % de la sienne (les dégradés du modelé restent)
+  const p = document.createElement('canvas'); p.width = p.height = 160;
+  const gp = p.getContext('2d'); gp.imageSmoothingQuality = 'high'; gp.drawImage(image, 0, 0, 160, 160);
+  const l = document.createElement('canvas'); l.width = l.height = T;
+  const gl = l.getContext('2d', { willReadFrequently: true }); gl.imageSmoothingQuality = 'high'; gl.drawImage(p, 0, 0, T, T);
+  const L = gl.getImageData(0, 0, T, T).data;
   for (let i = 0; i < D.length; i += 4) {
-    let m = 0, dm = Infinity;
-    for (let k = 0; k < cen.length; k++) { const e = (D[i] - cen[k][0]) ** 2 + (D[i + 1] - cen[k][1]) ** 2 + (D[i + 2] - cen[k][2]) ** 2; if (e < dm) { dm = e; m = k; } }
-    for (let k = 0; k < 3; k++) D[i + k] = cen[m][k] * 0.75 + D[i + k] * 0.25;
+    const e = Math.abs(D[i] - L[i]) + Math.abs(D[i + 1] - L[i + 1]) + Math.abs(D[i + 2] - L[i + 2]);
+    const w = Math.min(1, Math.max(0, (e - 18) / 60)); // 0 : surface lisse, 1 : trait
+    let r = L[i] + (D[i] - L[i]) * w, v = L[i + 1] + (D[i + 1] - L[i + 1]) * w, bl = L[i + 2] + (D[i + 2] - L[i + 2]) * w;
+    const m = (r + v + bl) / 3; // un peu plus de couleur, un peu plus de contraste
+    r = 128 + (m + (r - m) * 1.08 - 128) * 1.05; v = 128 + (m + (v - m) * 1.08 - 128) * 1.05; bl = 128 + (m + (bl - m) * 1.08 - 128) * 1.05;
+    D[i] = r; D[i + 1] = v; D[i + 2] = bl;
   }
   g.putImageData(d, 0, 0);
-  const t = new THREE.CanvasTexture(c);
-  t.flipY = false; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
-  return t;
+  return c;
 }
 
 /**
@@ -99,7 +96,9 @@ function aplatir(image, nCouleurs = 10) {
  * celle de nos corps. style : 'aplats' (par défaut) ou 'photo' (la texture de Tripo telle quelle, pour comparer).
  */
 export async function creerTeteTripo(octets, apparence = {}, { style = 'aplats' } = {}) {
-  const gltf = await new GLTFLoader().parseAsync(octets, '');
+  // un ArrayBuffer (fetch, IndexedDB) ou une vue Uint8Array : GLTFLoader ne lit que le premier
+  const tampon = ArrayBuffer.isView(octets) ? octets.buffer.slice(octets.byteOffset, octets.byteOffset + octets.byteLength) : octets;
+  const gltf = await new GLTFLoader().parseAsync(tampon, '');
   gltf.scene.updateMatrixWorld(true);
   const geos = [];
   let carte = null;
@@ -115,8 +114,26 @@ export async function creerTeteTripo(octets, apparence = {}, { style = 'aplats' 
   const geo = geos.length > 1 ? mergeGeometries(geos.map((g) => (g.index ? g.toNonIndexed() : g)), false) : geos[0];
   const P = geo.attributes.position, n = P.count;
 
-  // 1. les repères. Tranches horizontales : la largeur (x) de chacune
+  // 0. l'orientation. Tripo ne pose pas toujours le visage vers +z (le 17/12, sur Zak, il regardait vers +x) :
+  // l'axe des épaules est le plus long en bas du buste ; le devant est le côté de l'autre axe où le nez dépasse
+  // le plus du milieu du crâne, à mi-hauteur de la tête.
   geo.computeBoundingBox();
+  {
+    const b0 = geo.boundingBox, H0 = b0.max.y - b0.min.y;
+    const bande = (y0, y1) => { const r = { x0: Infinity, x1: -Infinity, z0: Infinity, z1: -Infinity, sx: 0, sz: 0, k: 0 };
+      for (let i = 0; i < n; i++) { const y = P.getY(i); if (y < y0 || y > y1) continue; const x = P.getX(i), z = P.getZ(i);
+        r.x0 = Math.min(r.x0, x); r.x1 = Math.max(r.x1, x); r.z0 = Math.min(r.z0, z); r.z1 = Math.max(r.z1, z); r.sx += x; r.sz += z; r.k++; }
+      return r; };
+    const bas = bande(b0.min.y, b0.min.y + 0.12 * H0);
+    const epaulesX = bas.k && (bas.x1 - bas.x0) >= (bas.z1 - bas.z0);
+    const crane = bande(b0.max.y - 0.2 * H0, b0.max.y), visage = bande(b0.max.y - 0.5 * H0, b0.max.y - 0.3 * H0);
+    let angle = 0;
+    if (epaulesX) { const c = (crane.z0 + crane.z1) / 2; angle = visage.z1 - c >= c - visage.z0 ? 0 : Math.PI; }
+    else { const c = (crane.x0 + crane.x1) / 2; angle = visage.x1 - c >= c - visage.x0 ? -Math.PI / 2 : Math.PI / 2; }
+    if (angle) { geo.rotateY(angle); geo.computeBoundingBox(); }
+    var tourne = angle;
+  }
+  // 1. les repères. Tranches horizontales : la largeur (x) de chacune
   const b = geo.boundingBox, H = b.max.y - b.min.y, NT = 80;
   const tranche = (y) => Math.max(0, Math.min(NT - 1, Math.floor(((b.max.y - y) / H) * NT)));
   const xmin = new Float32Array(NT).fill(Infinity), xmax = new Float32Array(NT).fill(-Infinity), zmin = new Float32Array(NT).fill(Infinity), zmax = new Float32Array(NT).fill(-Infinity);
@@ -131,8 +148,7 @@ export async function creerTeteTripo(octets, apparence = {}, { style = 'aplats' 
   // le devant : du côté où le nez dépasse (Tripo pose en principe le visage vers +z ; sinon on retourne la tête)
   const tNez = Math.round(tMax + (tCou - tMax) * 0.45);
   const zc = (zmax[tMax] + zmin[tMax]) / 2;
-  const retourner = zc - zmin[tNez] > zmax[tNez] - zc + 0.02 * H;
-  if (retourner) { geo.rotateY(Math.PI); geo.computeBoundingBox(); }
+  const retourner = zc - zmin[tNez] > zmax[tNez] - zc + 0.02 * H; // contrôle seulement (l'orientation est faite plus haut)
   // le menton : le point le plus bas du devant (au milieu en x), au-dessus du cou
   const bb = geo.boundingBox, cx = (bb.max.x + bb.min.x) / 2;
   let zAvant = -Infinity;
@@ -180,6 +196,24 @@ export async function creerTeteTripo(octets, apparence = {}, { style = 'aplats' 
     P.setXYZ(i, x, y, z);
     cou[i] = u;
   }
+  // la nuque : le col de dos de la photo fait une bosse au-dessus du cou ; derrière la tête, sous la ligne du menton,
+  // on la ramène doucement sur le profil du cou
+  for (let i = 0; i < n; i++) {
+    const y = P.getY(i), z = P.getZ(i);
+    if (y >= Y_MENTON + 0.03 || y < yC || z >= zCible) continue;
+    const m = lisse(Y_MENTON + 0.03 - y, 0, 0.03) * lisse(zCible - z, 0, 0.02);
+    const x = P.getX(i), ang = Math.atan2((z - z0) / rz0, x / rx0), r = Math.min(1, Math.hypot(x / rx0, (z - z0) / rz0));
+    P.setXYZ(i, x + (Math.cos(ang) * rx0 * r - x) * m, y, z + (z0 + Math.sin(ang) * rz0 * r - z) * m);
+  }
+  // le bas du cou et la nuque sous la ligne du menton seront repeints de la peau du front (sinon le col du maillot
+  // de la photo reste peint dessus) : on note ces points, et l'endroit du front dans la texture
+  const peindre = new Uint8Array(n);
+  let front = -1;
+  {
+    let zf = -Infinity;
+    for (let i = 0; i < n; i++) { const y = P.getY(i); if (Math.abs(P.getX(i)) < 0.015 && Math.abs(y - (Y_YEUX + 0.035)) < 0.012 && P.getZ(i) > zf) { zf = P.getZ(i); front = i; } }
+    for (let i = 0; i < n; i++) if (cou[i] > 0.12 || (P.getY(i) < Y_MENTON + 0.04 && P.getZ(i) < zCible)) peindre[i] = 1;
+  }
   // les triangles tout en bas (les épaules ramenées sur le fond du cou) sont retirés
   const idx = geo.index ? Array.from(geo.index.array) : Array.from({ length: n }, (_, i) => i);
   const garde = [];
@@ -199,18 +233,24 @@ export async function creerTeteTripo(octets, apparence = {}, { style = 'aplats' 
   const peau = new THREE.Color(PEAUX[Math.max(0, Math.min(PEAUX.length - 1, Math.round(+apparence.peau || 2)))]);
   let map = null, moy = new THREE.Color(1, 1, 1);
   if (carte?.image) {
-    map = style === 'photo' ? carte : aplatir(carte.image);
-    if (style === 'photo') { map.colorSpace = THREE.SRGBColorSpace; }
-    // la teinte moyenne de la peau du cou dans la texture (là où le cou commence), pour la ramener vers celle des corps
-    const c = document.createElement('canvas'); c.width = c.height = 64;
-    const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(carte.image, 0, 0, 64, 64);
-    const D = g.getImageData(0, 0, 64, 64).data, UV = geo.attributes.uv;
-    let r = 0, gg = 0, bl = 0, k = 0;
-    for (let i = 0; i < n; i++) if (cou[i] > 0.05 && cou[i] < 0.5) {
-      const u = Math.max(0, Math.min(63, Math.floor(UV.getX(i) * 64))), v = Math.max(0, Math.min(63, Math.floor(UV.getY(i) * 64))), o = (v * 64 + u) * 4;
-      r += D[o]; gg += D[o + 1]; bl += D[o + 2]; k++;
+    const c = aplatir(carte.image, style !== 'photo'), T = c.width, g = c.getContext('2d', { willReadFrequently: true });
+    const UV = geo.attributes.uv, I = geo.index.array;
+    // la peau du front, lue dans la texture, puis peinte sur chaque triangle du cou et de la nuque (un peu débordée :
+    // pas de liseré du col au bord)
+    if (front >= 0) {
+      const px = g.getImageData(Math.max(0, Math.min(T - 3, Math.round(UV.getX(front) * T) - 1)), Math.max(0, Math.min(T - 3, Math.round(UV.getY(front) * T) - 1)), 3, 3).data;
+      let r = 0, v = 0, bl = 0; for (let k = 0; k < px.length; k += 4) { r += px[k]; v += px[k + 1]; bl += px[k + 2]; }
+      moy = new THREE.Color().setRGB(r / 9 / 255, v / 9 / 255, bl / 9 / 255, THREE.SRGBColorSpace);
+      g.fillStyle = g.strokeStyle = `rgb(${Math.round(r / 9)},${Math.round(v / 9)},${Math.round(bl / 9)})`;
+      g.lineWidth = 3; g.lineJoin = 'round';
+      for (let t = 0; t < I.length; t += 3) {
+        const a = I[t], b2 = I[t + 1], d = I[t + 2];
+        if (!(peindre[a] || peindre[b2] || peindre[d])) continue;
+        g.beginPath(); g.moveTo(UV.getX(a) * T, UV.getY(a) * T); g.lineTo(UV.getX(b2) * T, UV.getY(b2) * T); g.lineTo(UV.getX(d) * T, UV.getY(d) * T); g.closePath(); g.fill(); g.stroke();
+      }
     }
-    if (k) moy = new THREE.Color().setRGB(r / k / 255, gg / k / 255, bl / k / 255, THREE.SRGBColorSpace);
+    map = new THREE.CanvasTexture(c);
+    map.flipY = false; map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 4;
   }
   const vc = new Float32Array(n * 3), facteur = new THREE.Color(map ? peau.r / Math.max(0.05, moy.r) : 1, map ? peau.g / Math.max(0.05, moy.g) : 1, map ? peau.b / Math.max(0.05, moy.b) : 1);
   for (let i = 0; i < n; i++) {
@@ -224,7 +264,7 @@ export async function creerTeteTripo(octets, apparence = {}, { style = 'aplats' 
   const tete = new THREE.Mesh(geo, mat);
   tete.name = 'tete_pate'; tete.castShadow = true; tete.frustumCulled = false;
   tete.userData.kit = true; tete.userData.tripo = true;
-  tete.userData.reperes = { retourner, yMenton, yCou, yHaut };
-  tete.userData.dispose = () => { geo.dispose(); mat.dispose(); if (map && map !== carte) map.dispose(); };
+  tete.userData.reperes = { tourne, retourner, yMenton, yCou, yHaut };
+  tete.userData.dispose = () => { geo.dispose(); mat.dispose(); if (map) map.dispose(); carte?.dispose?.(); };
   return tete;
 }
