@@ -185,7 +185,7 @@ export function PageSponsoring({ partenaire }: { partenaire: PartenaireSponsorin
             <div>
               <p className={`${TITRE} text-[15px] text-white/40`}>{e.numero}</p>
               <h3 className={`${TITRE} mt-2 text-[32px] tracking-normal lg:text-[44px]`}>{e.nom}</h3>
-              <p className="mt-3 max-w-[36ch] text-[15px] leading-relaxed text-white/70">{e.phrase}</p>
+              <p className="mt-3 max-w-[36ch] text-[15px] leading-relaxed text-white/70">{e.phrase.replace("{marque}", nom ?? "votre marque")}</p>
             </div>
             {e.visuels.length > 0 && (
               <div className={`mt-8 grid gap-6 lg:mt-0 ${e.visuels.length > 1 ? "sp-duo" : ""}`}>
@@ -211,7 +211,7 @@ export function PageSponsoring({ partenaire }: { partenaire: PartenaireSponsorin
               <li key={e.numero} className="grid grid-cols-[44px_1fr] gap-x-3 bg-[#141414] px-4 py-4 sm:grid-cols-[56px_180px_1fr]">
                 <span className={`${TITRE} text-[15px] text-white/40`}>{e.numero}</span>
                 <span className="font-semibold">{e.nom}</span>
-                <span className="col-start-2 mt-1 text-[14px] text-white/60 sm:col-start-3 sm:mt-0">{e.phrase}</span>
+                <span className="col-start-2 mt-1 text-[14px] text-white/60 sm:col-start-3 sm:mt-0">{e.phrase.replace("{marque}", nom ?? "votre marque")}</span>
               </li>
             ))}
           </ol>

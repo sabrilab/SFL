@@ -16,8 +16,11 @@
 // Les chiffres (CHIFFRES_SPONSORING) ont été lus dans la base le 17/12/2026 :
 // à relire avant d'envoyer la page à un nouveau partenaire.
 //
-// Le ton : vouvoiement (on écrit à une marque), phrases courtes, aucun prix
-// (« on construit le pack ensemble », comme dans le PDF).
+// L'offre (Sabri, 17/12 au soir) : 2 500 € par partenaire, versés à
+// l'association Five League ; le logo sur le maillot uniquement (pas sur les
+// manches), l'exposition dans nos visuels et un post par mois « SFL joue avec
+// <marque> ». Les manches et les bâches du PDF ne sont plus proposées.
+// Le ton : vouvoiement (on écrit à une marque), phrases courtes.
 //
 // Pur : ni React, ni horloge, ni base.
 
@@ -63,13 +66,13 @@ export const METADONNEES_SPONSORING: Metadata = {
 };
 
 export const COUVERTURE_SPONSORING = {
-  etiquette: "Proposition de partenariat",
+  etiquette: "Five League · Partenariat",
   /** La version générale. */
   titre: ["Votre marque.", "Chaque dimanche."],
-  ligne: "Maillots, bâches au bord du terrain, app et réseaux : voici où votre marque vit dans la ligue, chaque semaine.",
+  ligne: "Votre logo sur le maillot de la ligue, dans nos visuels, et un post par mois : «\u00a0SFL joue avec votre marque\u00a0».",
   /** La version d'un partenaire : la ligne sous son nom. */
   lignePartenaire: (nom: string) =>
-    `Maillots, manches, dos et bâches au bord du terrain : voici à quoi ressemblerait ${nom} sur nos joueurs et sur notre terrain, chaque dimanche.`,
+    `${nom} sur le maillot de nos joueurs, dans nos visuels, et un post par mois : «\u00a0SFL joue avec ${nom}\u00a0».`,
   defiler: "Découvrir",
 } as const;
 
@@ -83,7 +86,8 @@ export const LIGUE_SPONSORING = {
   etiquette: "La ligue",
   titre: ["Cinq contre cinq.", "Chaque dimanche."],
   phrases: [
-    "La Sunday Five League (SFL) est une ligue de foot à cinq, à Lille. Deux maillots, noir et blanc, un classement, des divisions, et son application.",
+    "La Sunday Five League (SFL) est une ligue de foot à cinq, à Lille, portée par l’association Five League (loi 1901). Deux maillots, noir et blanc, un classement, des divisions, et son application.",
+    "Votre partenariat soutient directement l’association et ses joueurs.",
     "Chaque journée est filmée et photographiée, puis publiée dans l’app et sur nos réseaux. Le partenaire est dans chaque image.",
   ],
   /** Lus dans la base le 17/12/2026. */
@@ -129,16 +133,17 @@ const V = "/sfl/sponsoring";
 
 export const EMPLACEMENTS_SPONSORING = {
   etiquette: "Les emplacements",
-  titre: "Où votre marque se voit.",
+  titre: "Ce que vous avez.",
   /** Sous les visuels de la version générale. */
   exemple: "Exemple : simulations réalisées pour FIVE Drink sur des photos de la SFL (journée 7).",
   /** Sous les visuels de la version d'un partenaire. */
   simulation: "Simulations réalisées sur des photos de la SFL (journée 7).",
+  /** {marque} : le nom du partenaire, ou « votre marque ». */
   liste: [
     {
       numero: "01",
-      nom: "Poitrine",
-      phrase: "Le sponsor principal du maillot, noir et blanc. Le logo le plus vu.",
+      nom: "Le maillot",
+      phrase: "Votre logo sur le maillot de la ligue, noir et blanc, porté chaque dimanche. Sur le maillot uniquement, pas sur les manches.",
       visuels: [
         {
           src: `${V}/five-drink-poitrine.webp`,
@@ -160,75 +165,28 @@ export const EMPLACEMENTS_SPONSORING = {
     },
     {
       numero: "02",
-      nom: "Manche",
-      phrase: "Un patch sur le haut du bras, sur chaque maillot. En complément ou seul.",
-      visuels: [
-        {
-          src: `${V}/five-drink-manche.webp`,
-          largeur: 1600,
-          hauteur: 905,
-          titre: "Manche",
-          legende: "Un patch sur le haut du bras.",
-          alt: "Le logo du partenaire en patch sur la manche d'un maillot de la SFL.",
-        },
-      ],
+      nom: "Nos visuels",
+      phrase: "Chaque journée est photographiée et filmée : votre logo est dans les photos, les vidéos et les publications de la ligue.",
+      visuels: [],
     },
     {
       numero: "03",
-      nom: "Dos",
-      phrase: "Sous le numéro, sur chaque joueur. Vu à chaque photo de dos et à chaque célébration.",
-      visuels: [
-        {
-          src: `${V}/five-drink-dos.webp`,
-          largeur: 1600,
-          hauteur: 905,
-          titre: "Dos, sous le numéro",
-          legende: "Et les bâches derrière l’action.",
-          alt: "Un joueur de dos, le logo du partenaire sous son numéro, des bâches au bord du terrain.",
-        },
-      ],
-    },
-    {
-      numero: "04",
-      nom: "Bâches",
-      phrase: "Au bord du terrain, chaque dimanche, dans toutes les photos et les vidéos.",
-      visuels: [
-        {
-          src: `${V}/five-drink-baches-terrain.webp`,
-          largeur: 1600,
-          hauteur: 905,
-          titre: "Bâches modulaires",
-          legende: "Posées et retirées chaque dimanche.",
-          alt: "Le terrain de la SFL bordé de bâches au logo du partenaire.",
-        },
-        {
-          src: `${V}/five-drink-baches-grillage.webp`,
-          largeur: 1600,
-          hauteur: 905,
-          titre: "Bâche en continu",
-          legende: "Tout le long du grillage.",
-          alt: "Une bâche continue au logo du partenaire le long du grillage du terrain.",
-        },
-      ],
-    },
-    {
-      numero: "05",
-      nom: "App et réseaux",
-      phrase: "Le partenaire dans les publications de chaque journée : photos, vidéos, résultats, dans l’app et sur nos réseaux.",
+      nom: "Un post par mois",
+      phrase: "Chaque mois, une publication dédiée sur nos réseaux : «\u00a0SFL joue avec {marque}\u00a0».",
       visuels: [],
     },
   ] satisfies EmplacementSponsoring[],
 } as const;
 
 export const PACK_SPONSORING = {
-  etiquette: "Le pack",
-  titre: "On le construit ensemble.",
-  phrase: "Les emplacements se combinent. Le pack et le tarif se décident avec vous, pour une saison ou pour l’année.",
+  etiquette: "L’offre",
+  titre: "2\u00a0500\u00a0€ par partenaire.",
+  phrase: "Le maillot, nos visuels et un post par mois. Versés à l’association Five League.",
 } as const;
 
 export const FIN_SPONSORING = {
   sigle: "Sunday Five League",
   titre: ["On en parle", "autour d’un dimanche", "au terrain\u00a0?"],
   imprimer: "Enregistrer en PDF",
-  bas: "Sunday Five League · Lille",
+  bas: "Five League, association loi 1901 · Sunday Five League · Lille",
 } as const;
