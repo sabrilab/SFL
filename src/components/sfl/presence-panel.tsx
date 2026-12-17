@@ -9,8 +9,9 @@
 // Toute la donnée vient de usePresence : partagée (Supabase, temps réel)
 // quand la base est branchée, locale sinon. L'écran ne fait pas la différence.
 //
-// Un joueur Bola (venu par un parrain, hors de la saison) la regarde en
-// spectateur : qui vient, les équipes, mais ni « Ma présence » ni boutons.
+// Un joueur Bola (venu par un parrain, hors de la saison) ou un supporter la
+// regarde : qui vient, les équipes, sans « Ma présence » ni « Je viens ». À la
+// place, « Je veux jouer », qui prévient l'admin (Bola, 17/12 ; compte/je-veux-jouer.tsx).
 //
 // La réponse se donne une fois et se scelle (reponse-scellee.tsx, 27/10).
 //
@@ -22,6 +23,7 @@
 // carton rouge.
 
 import { useSupporter } from "@/lib/sfl/compte";
+import { JeVeuxJouer } from "@/components/sfl/compte/je-veux-jouer";
 import { useMemo, useState } from "react";
 import { Check, ChevronDown, Copy, Radio, X } from "lucide-react";
 import { ReponseScellee } from "@/components/sfl/reponse-scellee";
@@ -104,7 +106,9 @@ export function PresencePanel({ compact = false }: { compact?: boolean }) {
 
       {/* Les deux boutons, jusqu'à vendredi minuit ; une fois la réponse
           donnée, elle est scellée. */}
-      {bola ? null : p.suspendu ? (
+      {bola ? (
+        <JeVeuxJouer className="bouton-encre mt-4 flex h-12 w-full items-center justify-center gap-2 text-[15px] font-semibold" />
+      ) : p.suspendu ? (
         <Suspendu j={p.suspendu.j} className="mt-4" />
       ) : requis ? (
         <AbonnementRequis j={p.journee} className="mt-4" />

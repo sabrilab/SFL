@@ -54,6 +54,7 @@
 // Un arbitre (lib/sfl/arbitres, Sabri, 24/10) a sa page à lui :
 // profil-arbitre.tsx, sa carte d'arbitre et ses matchs.
 
+import { JeVeuxJouer } from "@/components/sfl/compte/je-veux-jouer";
 import { useSupporter } from "@/lib/sfl/compte";
 import Link from "next/link";
 import { useMemo, useState } from "react";
@@ -235,9 +236,7 @@ function ProfilJoueurPage() {
             <ReseauJoueur nom={player.name} />
           </div>
           {supporter ? (
-            <Link href="/reglages" className="bouton-secondaire flex w-full items-center justify-center py-[var(--fib-13)] text-lecture font-bold">
-              Je veux jouer
-            </Link>
+            <JeVeuxJouer className="bouton-secondaire flex w-full items-center justify-center gap-2 py-[var(--fib-13)] text-lecture font-bold" />
           ) : (
           <div className="flex w-full items-stretch divide-x divide-foreground/10 border-y border-foreground/10 py-[var(--fib-13)]">
             {ligue && (
