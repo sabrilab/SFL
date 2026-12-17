@@ -346,6 +346,7 @@ export function pasCorps(j, dt, balle) {
       else if (sp >= 0.6) capVoulu = atan2(j.v.x, j.v.z);
       if (it?.protege && r) capVoulu = enrouler(capVoulu + Math.PI); // dos à l'adversaire
       else if (j.ouvre && r && sp < 0.6) capVoulu = enrouler(capVoulu + j.ouvre); // (17/12) le receveur ouvert vers sa suite
+      j.ouvre = 0; // (posé par monde.js à chaque pas de jeu ; jamais gardé d'un pas à l'autre : un tireur de corner restait planté)
       const dc = enrouler(capVoulu - j.cap);
       // en course, le buste suit la course (sinon le pied glisse) ; ailleurs, 6 rad/s au plus
       const maxc = j.crochetT > 0 ? 10 : sp >= 0.6 && !(it?.contenir || it?.protege) ? Math.max(C.capMax, Math.min(C.lacetMax, aLat / Math.max(0.1, sp)) * 1.5) : C.capMax;

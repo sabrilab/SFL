@@ -402,7 +402,7 @@ for (let g = 1; g <= N; g++) {
   const mb = moy(buts);
   verifier(`Matchs IA contre IA (${N} × 150 s)`, nan === 0 && blocages === 0 && dehorsCorps === 0 && mb >= 1.5 && mb <= 10 && sansBut <= 0.25,
     `NaN ${nan}, blocages ${blocages}${detailsBlocage.length ? ' (' + detailsBlocage.slice(0, 4).join(', ') + ')' : ''}, corps hors du terrain ${dehorsCorps}, buts par match ${f2(mb)} (de ${Math.min(...buts)} à ${Math.max(...buts)}, ${(sansBut * 100).toFixed(0)} % sans but), relances de coin ${antiBlocages}`);
-  verifier('Coup franc : balle à côté du joueur au sol', cfPoses >= 3 && cfSous === 0 /* (14/12 : 3 au lieu de 5, les sorties de terrain hachent le jeu, moins de fautes dans l'échantillon) */, `${cfPoses} coups francs, ${cfSous} balle(s) posée(s) à moins de 0,45 m d'un corps au sol (31 sur 58 avant le correctif)`);
+  verifier('Coup franc : balle à côté du joueur au sol', cfPoses >= 2 && cfSous === 0 /* (17/12 soir : 2 au lieu de 3, le contrôle propre du receveur fait encore moins de fautes ; 14/12 : 3 au lieu de 5, les sorties de terrain hachent le jeu, moins de fautes dans l'échantillon) */, `${cfPoses} coups francs, ${cfSous} balle(s) posée(s) à moins de 0,45 m d'un corps au sol (31 sur 58 avant le correctif)`);
   verifier('Balle jamais coincée (correctifs #26)', surPlaceMax.d <= 15, `au plus ${surPlaceMax.d.toFixed(1)} s dans un rond de 2 m en jeu (${surPlaceMax.ou}) ; borne 15 s`);
   // (l'objectif du contrôle, la forme complète la moitié du temps, n'est pas encore atteint : on garde la largeur, 47 % avant
   // ces correctifs, au-dessus de 50 % ; la forme complète, 19 % avant, est relevée pour la suite)
