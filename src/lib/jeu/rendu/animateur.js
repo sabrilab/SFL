@@ -732,9 +732,10 @@ export function creerAnimateur(perso, { gardien = false, reduit = false, versMon
     const T = e.touche;
     // (15/12, conduite par touches) la touche est annoncée un instant avant (âge négatif) : le pied part vers la balle,
     // la touche, puis l'accompagne ; jusqu'à 38 cm (le pied en retrait va la chercher)
-    if (T && T.age >= -0.09 && T.age < 0.12 && versMonde3 && (W < 0.3 || active?.nom === 'receive') && !F) {
+    const durT = T?.dur ?? 0.12, portT = T?.ctl ? 0.48 : 0.38;
+    if (T && T.age >= -0.09 && T.age < durT && versMonde3 && (W < 0.3 || T.ctl || active?.nom === 'receive') && !F) {
       const bw = versMonde3(T.b, bal);
-      let best = null, bd = 0.6;
+      let best = null, bd = T.ctl ? 0.85 : 0.6;
       for (const P of pieds) {
         if (!P.bout || P.lock) continue;
         P.bout.getWorldPosition(cible);
@@ -745,8 +746,8 @@ export function creerAnimateur(perso, { gardien = false, reduit = false, versMon
         best.bout.getWorldPosition(cible);
         const dx = bw.x - cible.x, dz = bw.z - cible.z, L = Math.hypot(dx, dz) || 1;
         vt.set(bw.x - (dx / L) * 0.12, Math.max(cible.y, Math.min(bw.y - 0.02, cible.y + 0.15)), bw.z - (dz / L) * 0.12).sub(cible);
-        const k0 = T.age < 0 ? 1 + T.age / 0.09 : 1 - T.age / 0.12, k = k0 * k0 * (3 - 2 * k0), Lc = vt.length();
-        if (Lc > 0.38) vt.multiplyScalar(0.38 / Lc);
+        const k0 = T.age < 0 ? 1 + T.age / 0.09 : 1 - T.age / durT, k = k0 * k0 * (3 - 2 * k0), Lc = vt.length();
+        if (Lc > portT) vt.multiplyScalar(portT / Lc);
         if (Lc > 0.005) { ik2(best.haut, best.milieu, best.bout, cible.add(vt.multiplyScalar(k))); semVersion++; }
       }
       // (bola-app#32, lot A2) le gardien debout : la jambe tendue vers la balle peut enfoncer le talon de l'autre pied

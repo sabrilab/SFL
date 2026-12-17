@@ -393,9 +393,12 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, app
     const numero = sprite(matSprite(null));
     const piste = sprite(matSprite(blanc, { color: T.fond, opacity: 0.75 }));
     const rempli = sprite(matSprite(blanc, { color: e === 0 ? 0xffffff : 0x0b0b0b }));
-    return { chevron, receveur, numero, piste, rempli, n: 0, hauteur: 1.75 };
+    // (17/12, « un deuxième curseur, jaune : on voit le renfort arriver ») le coéquipier qui vient presser sur le bouton Renfort
+    const renfort = sprite(matSprite(toileRepere(64, 64, dessinChevron({ plein: '#ffd21f', bord: '#000000' }, false))));
+    renfort.center.set(0.5, 0);
+    return { chevron, receveur, renfort, numero, piste, rempli, n: 0, hauteur: 1.75 };
   });
-  const objetsReperes = reperes.flatMap((r) => [r.chevron, r.receveur, r.numero, r.piste, r.rempli]);
+  const objetsReperes = reperes.flatMap((r) => [r.chevron, r.receveur, r.renfort, r.numero, r.piste, r.rempli]);
   // les tailles à l'écran (px CSS) : chevron, receveur, jauge (le plein ; sa piste le borde d'1 px), numéro
   const TAILLES = { chevron: 26, receveur: 17, jaugeL: 30, jaugeH: 5, numero: 16 };
   const teteY = (k) => { const os = vus[k].perso.os; const o = os.head ?? os.neck; return o ? w.setFromMatrixPosition(o.matrixWorld).y : 1.75; };
@@ -891,6 +894,9 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, app
       // (17/12, la grosse passe) avant la passe aussi : le même chevron creux au-dessus du coéquipier que la passe
       // trouverait (le stick le choisit), tant que le joueur tenu a la balle et ne charge pas une frappe
       if (!rv && voit && bl.possesseur === q && !M.joueurs[q].vise && !M.joueurs[q].g) { const c = ciblePasse(M, M.joueurs[q]); if (c) { rv = true; rq = c.i; } }
+      const ch = voit && M.renfort?.[e] ? M._roles?.[e]?.chasseur : null, rf = ch != null && ch !== q && bl.possesseur !== q && M.joueurs[ch]?.e === e && !(bl.possesseur != null && M.joueurs[bl.possesseur].e === e);
+      R.renfort.visible = rf;
+      if (rf) { const I = vus[ch].interp, hR = 21 * u; R.renfort.position.set(I.x, clamp(teteY(ch) + 0.22, 0.95, 2.3), I.z); R.renfort.scale.set(hR, hR, 1); }
       R.receveur.visible = rv;
       if (rv) {
         const rc = rq;

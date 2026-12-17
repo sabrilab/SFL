@@ -141,6 +141,7 @@ export const JEU = {
   // (17/12, Sabri : « quand la balle est en l'air, c'est un peu hasardeux », au téléphone) la balle en l'air, avec les aides :
   //   haut m : elle se contrôle toute seule (cuisse, poitrine) sous cette hauteur, en retombant ; rayon m : le stick poussé
   //   à peu près vers sa chute y mène tout droit, jusqu'à cette distance
+  ouverture: 0.7, // (17/12) rad : l'angle dont le receveur d'une passe s'ouvre vers sa suite, au lieu de l'attendre de face
   aerien: { haut: 1.5, rayon: 4.5 },
   regul: { reprendre: 0.3, ligne: 0.9, bande: 3.5, vBande: 9, aBande: 12 },
   // (15/12, Sabri : « le ballon, il avance pas de manière télécommandée devant le joueur […] il y a un pied qui fait
