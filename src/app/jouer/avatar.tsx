@@ -80,7 +80,8 @@ const VUES: { case: number; fleche: "" | "droite" | "gauche" }[] = [
   { case: 3, fleche: "gauche" },
 ];
 const CLE_CODE = "bola27.code3d";
-const CLE_FAITES = "bola27.tetes.faites"; // têtes faites sur cet appareil (une seule sans code d'essai)
+const CLE_FAITES = "bola27.tetes.faites";
+const CLE_DERNIERE = "bola27.tete3d.derniere"; // la dernière tête 3D faite ici : on peut toujours la remettre // têtes faites sur cet appareil (une seule sans code d'essai)
 type Tripo = {
   creerTeteTripo: (o: ArrayBuffer, a: Apparence) => Promise<unknown>;
   enregistrerTete3d: (id: string, o: unknown) => void;
@@ -218,6 +219,7 @@ export default function EditeurAvatar({ onFermer, onValider }: { onFermer: () =>
       T.enregistrerTete3d(id, await T.creerTeteTripo(octets, base));
       try {
         localStorage.setItem(CLE_FAITES, String(+(localStorage.getItem(CLE_FAITES) || 0) + 1));
+        localStorage.setItem(CLE_DERNIERE, id);
       } catch {}
       setApparence(base);
       setVignette(vues[0] ? (vues[0].startsWith("https://") ? vues[0] : `data:image/jpeg;base64,${vues[0]}`) : null);
@@ -326,6 +328,39 @@ export default function EditeurAvatar({ onFermer, onValider }: { onFermer: () =>
       if (etat === "success" && image) return image as string;
       if (etat === "failed") throw new Error("Le portrait n'a pas pu se faire");
       if (k > 90) throw new Error("Le portrait prend trop de temps");
+    }
+  };
+  const [retirer3d, setRetirer3d] = useState(false);
+  const [teteGardee, setTeteGardee] = useState<string | null>(null);
+  // la dernière tête 3D gardée sur l'appareil (même retirée) : celle notée, sinon la dernière du magasin
+  useEffect(() => {
+    if (etape !== "editeur" || apparence?.tete3d) return;
+    let fini = false;
+    (async () => {
+      const T = (await import("@/lib/jeu/tete-tripo.js")) as unknown as Tripo & { listerGlb: () => Promise<string[]> };
+      const ids = (await T.listerGlb()).filter((k) => k.startsWith("tripo-"));
+      let id: string | null = null;
+      try {
+        id = localStorage.getItem(CLE_DERNIERE);
+      } catch {}
+      if (!id || !ids.includes(id)) id = ids[ids.length - 1] ?? null;
+      if (!fini) setTeteGardee(id);
+    })().catch(() => {});
+    return () => {
+      fini = true;
+    };
+  }, [etape, apparence?.tete3d]);
+  const remettre3d = async () => {
+    if (!teteGardee || !tp) return;
+    try {
+      const T = (await import("@/lib/jeu/tete-tripo.js")) as unknown as Tripo & { lireGlb: (id: string) => Promise<ArrayBuffer | null> };
+      const octets = await T.lireGlb(teteGardee);
+      if (!octets) return;
+      const base = tp.normaliserApparence({ ...(apparenceRef.current ?? {}), tete3d: teteGardee });
+      T.enregistrerTete3d(teteGardee, await T.creerTeteTripo(octets, base));
+      setApparence(base);
+    } catch {
+      setErreur("La tête 3D n'a pas pu revenir");
     }
   };
   // ouvert à tous (sans code) : une tête par appareil (17/12, Sabri) ; le code d'essai garde la main libre
@@ -966,7 +1001,7 @@ export default function EditeurAvatar({ onFermer, onValider }: { onFermer: () =>
               <img src={vignette} alt="" className="pointer-events-none absolute left-4 top-2 h-16 w-16 rounded-full object-cover ring-1 ring-white/30" />
             )}
             <button
-              onClick={() => tp && setApparence((a) => tp.normaliserApparence({ ...tp.tirerApparence(), taille: a?.taille ?? 0, carrure: a?.carrure ?? 0 }))}
+              onClick={() => tp && setApparence((a) => tp.normaliserApparence({ ...tp.tirerApparence(), taille: a?.taille ?? 0, carrure: a?.carrure ?? 0, tete3d: a?.tete3d ?? "" }))}
               aria-label="Au hasard"
               className="absolute bottom-3 right-4 flex h-10 w-10 items-center justify-center rounded-full bg-white/[.08]"
             >
@@ -980,18 +1015,36 @@ export default function EditeurAvatar({ onFermer, onValider }: { onFermer: () =>
             </button>
           </div>
           <div className="flex min-h-0 flex-1 flex-col landscape:max-w-[440px]">
-            {apparence?.tete3d && (
+            {/* (17/12, un joueur a retiré sa tête 3D d'un geste par erreur) : la croix demande confirmation, et la tête
+                retirée reste sur l'appareil, d'où « Remettre ma tête 3D » la rend, sans rien refaire ni payer */}
+            {apparence?.tete3d ? (
               <div className="px-4 pb-2">
                 <button
-                  onClick={() => setApparence((a) => (a && tp ? tp.normaliserApparence({ ...a, tete3d: "" }) : a))}
-                  className="flex h-8 items-center gap-2 rounded-full bg-white/[.1] pl-3.5 pr-2.5 text-[12px] font-semibold uppercase tracking-[0.14em]"
+                  onClick={() => {
+                    if (!retirer3d) {
+                      setRetirer3d(true);
+                      window.setTimeout(() => setRetirer3d(false), 3000);
+                      return;
+                    }
+                    setRetirer3d(false);
+                    setApparence((a) => (a && tp ? tp.normaliserApparence({ ...a, tete3d: "" }) : a));
+                  }}
+                  className={`flex h-8 items-center gap-2 rounded-full pl-3.5 pr-2.5 text-[12px] font-semibold uppercase tracking-[0.14em] ${retirer3d ? "bg-white text-black" : "bg-white/[.1]"}`}
                 >
-                  Tête 3D
+                  {retirer3d ? "Retirer la tête 3D ?" : "Tête 3D"}
                   <svg viewBox="0 0 24 24" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" aria-hidden>
                     <path d="M6 6l12 12M18 6 6 18" />
                   </svg>
                 </button>
               </div>
+            ) : (
+              teteGardee && (
+                <div className="px-4 pb-2">
+                  <button onClick={remettre3d} className="flex h-8 items-center gap-2 rounded-full bg-white px-3.5 text-[12px] font-bold uppercase tracking-[0.14em] text-black">
+                    Remettre ma tête 3D
+                  </button>
+                </div>
+              )
             )}
             <div className="no-scrollbar flex shrink-0 gap-1.5 overflow-x-auto px-4 pb-3 pt-1">
               {onglets.map((o) => (

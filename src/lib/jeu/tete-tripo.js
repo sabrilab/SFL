@@ -53,6 +53,15 @@ export async function garderGlb(id, octets) {
   await new Promise((ok, non) => { const t = db.transaction(MAGASIN, 'readwrite'); t.objectStore(MAGASIN).put(octets, id); t.oncomplete = ok; t.onerror = () => non(t.error); });
   db.close();
 }
+/** Les identifiants des têtes gardées sur l'appareil (la plus récente d'abord, d'après l'ordre d'écriture si connu). */
+export async function listerGlb() {
+  try {
+    const db = await ouvrir();
+    const v = await new Promise((ok, non) => { const r = db.transaction(MAGASIN).objectStore(MAGASIN).getAllKeys(); r.onsuccess = () => ok(r.result ?? []); r.onerror = () => non(r.error); });
+    db.close();
+    return v.map(String);
+  } catch { return []; }
+}
 /** Le GLB gardé (ArrayBuffer) ou null. */
 export async function lireGlb(id) {
   try {
