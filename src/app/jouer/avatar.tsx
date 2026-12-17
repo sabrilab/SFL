@@ -15,6 +15,7 @@
 // Aucune API, aucune génération, aucun téléchargement : la photo ne quitte pas le téléphone et n'est pas gardée.
 // L'avatar validé est gardé sur l'appareil (localStorage bola27.avatar) ; la page du jeu le pose sur ton joueur.
 
+import { CLASSE_SCORE } from "@/lib/jeu/police.js";
 import { useEffect, useRef, useState } from "react";
 
 export const CLE_AVATAR = "bola27.avatar";
@@ -538,7 +539,7 @@ export default function EditeurAvatar({ onFermer, onValider }: { onFermer: () =>
         <button onClick={fermer} aria-label="Fermer" className="flex h-10 w-10 items-center justify-center rounded-full bg-white/[.08]">
           {iconeX}
         </button>
-        <span className="text-[13px] font-semibold uppercase tracking-[0.2em] text-white/60">Ton avatar</span>
+        <span className="text-[13px] font-semibold uppercase tracking-[0.2em] text-white/60">Ton joueur</span>
         {etape === "editeur" ? (
           <button onClick={ouvrirCamera} aria-label="Photo" className="flex h-10 w-10 items-center justify-center rounded-full bg-white/[.08]">
             {iconePhoto}
@@ -549,26 +550,62 @@ export default function EditeurAvatar({ onFermer, onValider }: { onFermer: () =>
       </div>
 
       {etape === "accueil" && (
-        <div className="flex flex-1 flex-col items-center justify-center gap-4 px-8">
-          <button onClick={ouvrirCamera} disabled={!mp} className="flex h-14 w-full max-w-[320px] items-center justify-center gap-2.5 rounded-full bg-white text-[17px] font-bold text-black disabled:opacity-40">
-            {iconePhoto}
-            Photo
-          </button>
+        // (17/12, Sabri : « l'interface, elle doit être incroyable […] juste créer son avatar ») le scan d'abord, en grand ;
+        // les autres façons dessous
+        <div className="flex flex-1 flex-col items-center justify-center gap-7 px-7 landscape:flex-row landscape:gap-12">
           <button
-            onClick={() => {
-              if (tp) setApparence(tp.normaliserApparence({}));
-              setVignette(null);
-              setEtape("editeur");
-            }}
-            disabled={!tp}
-            className="h-14 w-full max-w-[320px] rounded-full border border-white/60 text-[17px] font-semibold disabled:opacity-40"
+            onClick={() => (code3d.trim() ? lancerScan() : setEtape("tete3d"))}
+            className="group flex flex-col items-center gap-5"
           >
-            De zéro
+            <span className="relative block h-[min(56vw,40vh)] w-[min(56vw,40vh)]">
+              <svg viewBox="-50 -50 100 100" className="avatar-tour absolute inset-0 h-full w-full" aria-hidden>
+                {Array.from({ length: 72 }, (_, k) => {
+                  const ang = (k / 72) * Math.PI * 2;
+                  return <line key={k} x1={Math.cos(ang) * 43} y1={Math.sin(ang) * 43} x2={Math.cos(ang) * (k % 3 ? 47 : 49)} y2={Math.sin(ang) * (k % 3 ? 47 : 49)} stroke="white" strokeOpacity={0.25 + 0.75 * Math.pow(Math.sin((k / 72) * Math.PI), 2)} strokeWidth="1.1" strokeLinecap="round" />;
+                })}
+              </svg>
+              <svg viewBox="0 0 24 24" className="absolute inset-[30%] h-[40%] w-[40%] transition-transform group-active:scale-95" fill="none" stroke="white" strokeWidth="1.3" strokeLinecap="round" aria-hidden>
+                <path d="M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2" />
+                <path d="M9 9.5v1M15 9.5v1M12 9.5v3.5h-1M9.5 16c1.5 1.2 3.5 1.2 5 0" />
+              </svg>
+            </span>
+            <span className="flex flex-col items-center gap-1.5">
+              <span className="text-[26px] font-black uppercase leading-none tracking-[0.02em]">Scanne ta tête</span>
+              <span className="text-[13px] font-semibold uppercase tracking-[0.18em] text-white/55">De face · à droite · à gauche</span>
+            </span>
           </button>
-          <button onClick={() => setEtape("tete3d")} className="h-11 text-[15px] font-semibold text-white/70">
-            Tête 3D
-          </button>
-          {erreur && <p className="text-[13px] text-white/60">{erreur}</p>}
+          <div className="flex w-full max-w-[320px] flex-col gap-2.5">
+            <button onClick={() => (code3d.trim() ? lancerScan() : setEtape("tete3d"))} className="flex h-14 items-center justify-center gap-2.5 rounded-full bg-white text-[17px] font-bold text-black">
+              Commencer le scan
+            </button>
+            <div className="grid grid-cols-3 gap-2">
+              <button onClick={ouvrirCamera} disabled={!mp} className="h-11 rounded-full bg-white/[.1] text-[13px] font-semibold disabled:opacity-40">
+                Photo
+              </button>
+              <button
+                onClick={() => {
+                  if (!code3d.trim()) return setEtape("tete3d");
+                  mode3d.current = true;
+                  fichier.current?.click();
+                }}
+                className="h-11 rounded-full bg-white/[.1] text-[13px] font-semibold"
+              >
+                Ma carte
+              </button>
+              <button
+                onClick={() => {
+                  if (tp) setApparence(tp.normaliserApparence({}));
+                  setVignette(null);
+                  setEtape("editeur");
+                }}
+                disabled={!tp}
+                className="h-11 rounded-full bg-white/[.1] text-[13px] font-semibold disabled:opacity-40"
+              >
+                De zéro
+              </button>
+            </div>
+            {erreur && <p className="text-center text-[13px] text-white/60">{erreur}</p>}
+          </div>
         </div>
       )}
 
@@ -709,9 +746,23 @@ export default function EditeurAvatar({ onFermer, onValider }: { onFermer: () =>
       )}
 
       {etape === "tripo" && (
+        // la tête se fait (1 à 2 min) : l'anneau se remplit avec l'avancée, la face prise au centre
         <div className="flex flex-1 flex-col items-center justify-center gap-6 px-10">
-          <div className="h-[3px] w-full max-w-[260px] overflow-hidden rounded-full bg-white/15">
-            <div className="h-full rounded-full bg-white transition-[width] duration-700" style={{ width: `${Math.round(progres3d * 100)}%` }} />
+          <span className="relative block h-[min(60vw,44vh)] w-[min(60vw,44vh)]">
+            {prises.current[0] && (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src={`data:image/jpeg;base64,${prises.current[0]}`} alt="" className="avatar-souffle absolute inset-[9%] h-[82%] w-[82%] rounded-full object-cover opacity-80 grayscale" style={{ transform: "scaleX(-1)" }} />
+            )}
+            <svg viewBox="-50 -50 100 100" className="absolute inset-0 h-full w-full" aria-hidden>
+              {Array.from({ length: 90 }, (_, k) => {
+                const ang = ((k / 90) * 360 - 90) * (Math.PI / 180), on = k / 90 < progres3d;
+                return <line key={k} x1={Math.cos(ang) * 45} y1={Math.sin(ang) * 45} x2={Math.cos(ang) * (on ? 49.5 : 47.5)} y2={Math.sin(ang) * (on ? 49.5 : 47.5)} stroke={on ? "#fff" : "rgba(255,255,255,.2)"} strokeWidth="1.1" strokeLinecap="round" style={{ transition: "stroke .4s" }} />;
+              })}
+            </svg>
+          </span>
+          <div className="flex flex-col items-center gap-1.5">
+            <span className={`text-[44px] leading-none tabular-nums ${CLASSE_SCORE}`}>{Math.round(progres3d * 100)} %</span>
+            <span className="text-[13px] font-semibold uppercase tracking-[0.18em] text-white/55">Ta tête prend forme</span>
           </div>
         </div>
       )}
@@ -791,6 +842,11 @@ export default function EditeurAvatar({ onFermer, onValider }: { onFermer: () =>
         .avatar-curseur::-webkit-slider-thumb { -webkit-appearance: none; width: 22px; height: 22px; margin-top: -9.5px; border-radius: 50%; background: #fff; }
         .avatar-curseur::-moz-range-thumb { width: 22px; height: 22px; border: 0; border-radius: 50%; background: #fff; }
         .avatar-fleche { animation: avatar-fleche 1s ease-in-out infinite; }
+        .avatar-tour { animation: avatar-tour 9s linear infinite; }
+        @keyframes avatar-tour { to { transform: rotate(360deg) } }
+        .avatar-souffle { animation: avatar-souffle 2.4s ease-in-out infinite; }
+        @keyframes avatar-souffle { 50% { opacity: .45 } }
+        @media (prefers-reduced-motion: reduce) { .avatar-tour, .avatar-souffle { animation: none } }
         @keyframes avatar-fleche { 50% { opacity: .35 } }
         .avatar-pulse { animation: avatar-pulse 1.1s ease-in-out infinite; }
         @keyframes avatar-pulse { 50% { opacity: .55; transform: scale(.97) } }
