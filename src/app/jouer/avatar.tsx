@@ -89,7 +89,9 @@ type Tripo = {
 export default function EditeurAvatar({ onFermer, onValider }: { onFermer: () => void; onValider: (a: Apparence) => void }) {
   const [tp, setTp] = useState<TetePate | null>(null);
   const [mp, setMp] = useState<ModPhoto | null>(null);
-  const [etape, setEtape] = useState<Etape>(() => (lireAvatar() ? "editeur" : "accueil"));
+  // (17/12, Sabri, capture iPad : il retombait sur l'éditeur de son ancien avatar) on ouvre toujours sur le scan ;
+  // « Modifier mon joueur » mène à l'éditeur quand un avatar est déjà gardé
+  const [etape, setEtape] = useState<Etape>("accueil");
   const [apparence, setApparence] = useState<Apparence | null>(null);
   const [onglet, setOnglet] = useState("visage");
   const [vignette, setVignette] = useState<string | null>(null);
@@ -541,8 +543,11 @@ export default function EditeurAvatar({ onFermer, onValider }: { onFermer: () =>
         </button>
         <span className="text-[13px] font-semibold uppercase tracking-[0.2em] text-white/60">Ton joueur</span>
         {etape === "editeur" ? (
-          <button onClick={ouvrirCamera} aria-label="Photo" className="flex h-10 w-10 items-center justify-center rounded-full bg-white/[.08]">
-            {iconePhoto}
+          <button onClick={() => (code3d.trim() ? lancerScan() : setEtape("tete3d"))} className="flex h-10 items-center gap-2 rounded-full bg-white px-4 text-[13px] font-bold text-black">
+            <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden>
+              <path d="M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2" />
+            </svg>
+            Scanner
           </button>
         ) : (
           <span className="w-10" />
@@ -604,6 +609,11 @@ export default function EditeurAvatar({ onFermer, onValider }: { onFermer: () =>
                 De zéro
               </button>
             </div>
+            {apparence && (
+              <button onClick={() => setEtape("editeur")} className="h-11 text-[14px] font-semibold text-white/70">
+                Modifier mon joueur
+              </button>
+            )}
             {erreur && <p className="text-center text-[13px] text-white/60">{erreur}</p>}
           </div>
         </div>
