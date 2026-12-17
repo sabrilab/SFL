@@ -21,6 +21,7 @@
 // 01/11) ne répond pas : à la place du glissé, « Suspendu · J5 » et son
 // carton rouge.
 
+import { useSupporter } from "@/lib/sfl/compte";
 import { useMemo, useState } from "react";
 import { Check, ChevronDown, Copy, Radio, X } from "lucide-react";
 import { ReponseScellee } from "@/components/sfl/reponse-scellee";
@@ -44,7 +45,9 @@ export function PresencePanel({ compact = false }: { compact?: boolean }) {
   const admin = !!session?.admin;
   const p = usePresence();
   const { saison, divisions } = useSeason();
-  const bola = useJoueurBola();
+  // Un supporter voit la convocation comme un joueur Bola : le rendez-vous, sans répondre (lib/sfl/compte.ts).
+  const supporter = useSupporter();
+  const bola = useJoueurBola() || supporter;
   // Après la journée gratuite du 22/11 : Bola Plus pour répondre (sfl-payant.ts).
   const requis = useAbonnementRequis() && !p.mine;
   const [vueAdmin, setVueAdmin] = useState(false);

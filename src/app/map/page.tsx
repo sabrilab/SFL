@@ -61,6 +61,7 @@
 // s'effacent le temps du filtre. Toucher une cible ouvre les affiches des
 // contrats sur elle (map/contrats-sur.tsx).
 
+import { useSupporter } from "@/lib/sfl/compte";
 import { formatDeDate } from "@/lib/format-date";
 import dynamic from "next/dynamic";
 import Link from "next/link";
@@ -679,6 +680,8 @@ export default function MapPage() {
   // Les matchs ouverts par les joueurs : un public montre ses places libres,
   // un privé n'apparaît qu'à ceux qui en sont.
   const { parties, moi, actif: partiesActives, recharger } = useParties();
+  // Un supporter regarde la Map : il n'ouvre pas de match (lib/sfl/compte.ts).
+  const supporter = useSupporter();
   // La discussion de chacun de mes matchs : ce que je n'y ai pas lu.
   const { apercus } = useDiscussionsMatch();
   const matchsTeam = useMatchsTeam();
@@ -1201,7 +1204,8 @@ export default function MapPage() {
     const moment = momentPropose?.moment ?? "soir";
     return terrainPropose(aFormat(libres, formatTerrain ?? 5), ici, moment) ?? terrainPropose(libres, ici, moment);
   }, [partiesActives, libres, formatTerrain, presLat, presLng, momentPropose]);
-  const proposition = momentPropose || ouPropose ? { moment: momentPropose, terrain: ouPropose } : null;
+  // Un supporter n'ouvre pas de match : la Map ne lui en propose pas.
+  const proposition = !supporter && (momentPropose || ouPropose) ? { moment: momentPropose, terrain: ouPropose } : null;
   // Sur la carte proposée (ou seule, sans match) : le plan montre son terrain.
   const surCarte = !!proposition && (surProposition || affiches.length === 0);
   const seulPropose = useMemo(() => (ouPropose ? possibles.filter((x) => x.id === ouPropose.id) : SANS_POSSIBLES), [possibles, ouPropose]);
@@ -1783,7 +1787,7 @@ export default function MapPage() {
               <span />
             )}
             <div data-traverse className="flex items-center gap-2">
-              {partiesActives ? (
+              {supporter ? null : partiesActives ? (
                 <button
                   type="button"
                   onClick={() => {
@@ -2178,7 +2182,7 @@ export default function MapPage() {
             <RecitZone
               zone={zoneVue}
               dimanches={dimanches}
-              ouvrir={partiesActives}
+              ouvrir={partiesActives && !supporter}
               onOuvrir={() => {
                 setZoneOuverte(null);
                 setOuvrir((o) => ({ terrain: null, n: (o?.n ?? 0) + 1 }));
@@ -2310,7 +2314,7 @@ export default function MapPage() {
               t={libre}
               ios={ios}
               defi={defiDepuisTerrain}
-              ouvrir={partiesActives}
+              ouvrir={partiesActives && !supporter}
               source={sourcesCitees(indexTerrains, [libre]).join(" · ") || null}
               zone={zoneDuLibre}
               onOuvrir={() => {

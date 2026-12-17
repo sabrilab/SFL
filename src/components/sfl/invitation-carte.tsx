@@ -97,6 +97,7 @@
 // avant toute décision (lib/sfl/rangements.ts).
 // À chaque ouverture, un téléphone déjà abonné redonne son abonnement.
 
+import { useSupporter } from "@/lib/sfl/compte";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { Bell, Check, Sparkles, UserPlus } from "lucide-react";
@@ -249,9 +250,13 @@ export function InvitationCarte() {
   const horsSfl = useHorsSfl();
   const bola = useJoueurBola();
   const horsSflRef = useRef(false);
+  // Un supporter (lib/sfl/compte.ts) : ni « Ton premier match », ni la photo de carte à faire.
+  const supporter = useSupporter();
+  const supporterRef = useRef(false);
   useEffect(() => {
     ligue.current = { saison, saisonLue, players };
     horsSflRef.current = horsSfl || bola;
+    supporterRef.current = supporter;
   });
 
   useEffect(() => {
@@ -356,7 +361,7 @@ export function InvitationCarte() {
       }
       // Un joueur Bola sans match : « Ton premier match », une fois par jour au plus.
       const premier =
-        horsSflRef.current && !enPause("premier-match", nom) && !premierMatchVuAujourdhui(nom)
+        horsSflRef.current && !supporterRef.current && !enPause("premier-match", nom) && !premierMatchVuAujourdhui(nom)
           ? !(await aDejaUnMatch().catch(() => true))
           : false;
       if (annule) return;
@@ -371,8 +376,8 @@ export function InvitationCarte() {
         setVisible("ville");
       } else if (premier) setVisible("premier-match");
       else if (etat === "inactives" && !enPause("notifs", nom)) setVisible("notifs");
-      else if (photoPerso(nom) === null && !enPause("carte", nom)) setVisible("carte");
-      else if (!enPause("suivre", nom) && !horsSflRef.current) {
+      else if (!supporterRef.current && photoPerso(nom) === null && !enPause("carte", nom)) setVisible("carte");
+      else if (!enPause("suivre", nom) && (!horsSflRef.current || supporterRef.current)) {
         // La liste de la base (ou, en aperçu, la démonstration), jamais un cache.
         const demo = enDemoSuivis();
         const suitDeja = (demo ? liensDemo([], nom) : liensDeLaBase()).some(([a]) => a === nom);

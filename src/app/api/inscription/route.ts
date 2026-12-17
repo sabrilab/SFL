@@ -44,6 +44,7 @@ import {
   nettoyerNom,
   nomDeLigue,
   normaliserPseudo,
+  ficheInscription,
   type Inscription,
 } from "@/lib/sfl/inscription";
 
@@ -87,6 +88,7 @@ export async function POST(req: NextRequest) {
     poids: Number(corps.poids),
     pointure: Number(corps.pointure),
     motDePasse: String(corps.motDePasse ?? ""),
+    compte: corps.compte === "supporter" && !corps.equipe ? "supporter" : "joueur",
   };
   const erreur = erreurInscription(f);
   if (erreur) return NextResponse.json({ error: erreur }, { status: 400 });
@@ -181,19 +183,7 @@ export async function POST(req: NextRequest) {
     .from("profiles")
     .update({ contact_email: f.email, pseudo_change_le: maintenant, identite_le: maintenant, ...(entre ? { valide: true } : {}) })
     .eq("id", id);
-  const { error: errFiche } = await sb.from("fiches").insert({
-    player_id: id,
-    prenom: f.prenom,
-    nom: f.nom,
-    naissance: f.naissance,
-    taille_cm: Math.round(f.taille),
-    poids_kg: Math.round(f.poids * 10) / 10,
-    pointure: Math.round(f.pointure * 2) / 2,
-    maillot: f.maillot,
-    pied: f.pied,
-    poste: f.poste,
-    ...(f.sexe ? { sexe: f.sexe } : {}),
-  });
+  const { error: errFiche } = await sb.from("fiches").insert({ player_id: id, ...ficheInscription(f) });
   if (errProfil || errFiche) {
     await sb.auth.admin.deleteUser(id).catch(() => {});
     return NextResponse.json({ error: "Création du compte impossible pour l'instant." }, { status: 500 });
@@ -215,6 +205,9 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "Création du compte impossible pour l'instant." }, { status: 500 });
     }
   }
+
+  // Son type de compte (lib/sfl/compte.ts) : à part, une base pas encore migrée ne bloque pas l'inscription.
+  await sb.from("profiles").update({ compte: f.compte }).eq("id", id).then(() => {}, () => {});
 
   if (lien) {
     await sb.from("equipe_liens").update({ utilisations: lien.utilisations + 1 }).eq("jeton", lien.jeton);
