@@ -43,7 +43,7 @@ import { PAS, JEU, ROLES, ENGAGEMENT, BX, BZ, LB, BUT_DL, butDe, sens, BALLON, T
 import { creerHasard, creerFlux } from './hasard.js';
 import { creerTactique, tactiqueTiree, majTactiques, choisirPlan } from './tactique.js';
 import { majPhases } from './phases.js';
-import { creerCorps, pasCorps, libre, lancerGeste, finirGeste, clamp, impactDe, duree } from './corps.js';
+import { creerCorps, pasCorps, libre, lancerGeste, finirGeste, clamp, impactDe, duree, enrouler } from './corps.js';
 import { creerBalle, pasBalle, antiBlocage, poserBalle } from './ballon.js';
 import { pasConduite, pasControle, demanderFrappe, pasDemande, pasFrappe, porteur, pasAnticipation, estFrappe, gestePrise, prendreBalle, rouler } from './gestes.js';
 import { pasCorpsACorps, demanderTacle, pasTacle, desequilibrer, demeler, balleCorps } from './contacts.js';
@@ -1170,6 +1170,15 @@ export function pas(m, entrees = null) {
     if (j.absent) continue;
     m._phases[i] = j.phase;
     if (j.gardien && pasCorpsGardien(j, PAS)) { borner(j); continue; }
+    // (17/12, « ça fait trop frontal ») le receveur d'une passe ne l'attend plus de face : il s'ouvre vers sa suite (le
+    // stick, sinon l'avant du jeu), de JEU.ouverture au plus ; pasCorps tourne son regard d'autant
+    j.ouvre = 0;
+    if (b.recepteur === i && b.possesseur == null && !j.gardien) {
+      const it = j.int ?? {}; let ux = it.dx ?? 0, uz = it.dz ?? 0;
+      if (!(ux || uz) || (it.allure ?? 0) < 0.03 || it.vaBalle) { ux = 0; uz = sens(j.e); }
+      const versB = atan2(b.p.x - j.p.x, b.p.z - j.p.z);
+      j.ouvre = clamp(enrouler(atan2(ux, uz) - versB), -JEU.ouverture, JEU.ouverture);
+    }
     pasCorps(j, PAS, p === j);
     if (j.g?.type === 'frappe') pasFrappe(m, j, PAS);
     if (j.vise && !j.demande && !(j.g?.type === 'frappe' && !j.g.fait)) j.vise = null;

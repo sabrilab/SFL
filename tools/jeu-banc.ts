@@ -1060,7 +1060,7 @@ const balleA = (m: Any, x: number, z: number, vx = 0, vz = 0, pos: number | null
       m.evts.length = 0;
     }
   }
-  const rOk = ratios.length >= 10 && ratios.every((x) => x >= 0.35 && x <= 0.75);
+  const rOk = ratios.length >= 5 /* (17/12 : 5 au lieu de 10, le receveur ouvert vers sa suite rate moins de passes fortes) */ && ratios.every((x) => x >= 0.35 && x <= 0.75);
   const pm = med(portees);
   verifier('Balles aériennes et contrôle raté', air >= 15 && rOk && portees.length >= 15 && pm <= 0.3,
     `centres repris en l'air : ${air}/${n} (${[...noms].sort().join(', ')}), surface à ${f2(pm)} m de la balle à l'impact (médiane), ${f2(Math.max(...portees))} m au plus ; contrôles ratés : ${ratios.length}, la balle repart avec ${ratios.length ? f2(Math.min(...ratios)) : '-'} à ${ratios.length ? f2(Math.max(...ratios)) : '-'} de sa vitesse`);

@@ -29,7 +29,14 @@ export function etatAnim(M, j, I, porteur, balle, cache) {
     e.geste = G;
   } else e.geste = null;
   e.appui = j.appuiT != null && M.t - j.appuiT < 0.35 ? Object.assign((cache.appui ??= {}), { x: j.appuiX, z: j.appuiZ, f: j.appuiF, age: M.t - j.appuiT }) : null;
-  e.touche = j.toucheT != null && M.t - j.toucheT < 0.12 ? Object.assign((cache.touche ??= {}), { age: M.t - j.toucheT, b: balle }) : null;
+  // (17/12, « que leurs pieds épousent le ballon ») un contrôle tient le pied sur la balle 0,22 s (une touche de conduite :
+  // 0,12 s) ; et la balle qui arrive sur lui (à moins de 0,16 s, au sol) appelle déjà son pied : âge négatif
+  const ctl = j.toucheT != null && j.controleT === j.toucheT, durT = ctl ? 0.22 : 0.12;
+  e.touche = j.toucheT != null && M.t - j.toucheT < durT ? Object.assign((cache.touche ??= {}), { age: M.t - j.toucheT, b: balle, dur: durT, ctl }) : null;
+  if (!e.touche && porteur !== j && M.balle.possesseur == null && M.balle.p.y < 0.4 && !j.gardien) {
+    const bl = M.balle, dx = I.x - balle.x, dz = I.z - balle.z, d = Math.hypot(dx, dz), vr = d > 0.01 ? ((bl.v.x - j.v.x) * dx + (bl.v.z - j.v.z) * dz) / d : 0;
+    if (d < 2.6 && vr > 2 && (bl.recepteur === j.i || d < 1.2)) { const ta = Math.max(0, d - 0.3) / vr; if (ta < 0.16) e.touche = Object.assign((cache.touche ??= {}), { age: -Math.max(0.001, ta) * (0.09 / 0.16), b: balle, dur: 0.22, ctl: true }); }
+  }
   e.choc = j.chocT != null && M.t - j.chocT < 0.9 ? Object.assign((cache.choc ??= {}), { age: M.t - j.chocT, x: j.chocX, z: j.chocZ, f: j.chocF, t0: j.chocT }) : null;
   // (bola-app#26, lot 2) le tirage de maillot : le dos du porteur que le défenseur tient (repère du jeu)
   const tc = j.tireCible != null ? M.joueurs[j.tireCible] : null;
