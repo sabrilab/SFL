@@ -44,7 +44,22 @@ const fal = async (url, init = {}) => {
 };
 
 const cle = () => process.env.TRIPO_API_KEY;
-const autorise = (code) => !!process.env.TRIPO_CODE && code === process.env.TRIPO_CODE;
+const proprio = (code) => !!process.env.TRIPO_CODE && code === process.env.TRIPO_CODE;
+// (17/12, préparé, éteint) TETE_OUVERT=1 : tout le monde peut faire sa tête, sans code d'essai. Garde-fou : quelques
+// têtes par adresse et par jour (TETE_LIMITE, 3 par défaut ; mémoire de la fonction, au mieux) ; le code reste sans limite.
+const ouvert = () => process.env.TETE_OUVERT === '1';
+const autorise = (code) => proprio(code) || ouvert();
+const LIMITE = Math.max(1, +(process.env.TETE_LIMITE || 3));
+const comptes = new Map();
+const depasse = (req, code, quoi) => {
+  if (proprio(code)) return false;
+  const ip = String(req.headers['x-forwarded-for'] || '').split(',')[0].trim() || 'inconnu';
+  const jour = new Date().toISOString().slice(0, 10), cle = `${quoi}|${jour}|${ip}`;
+  const n = (comptes.get(cle) || 0) + 1;
+  if (comptes.size > 5000) comptes.clear();
+  comptes.set(cle, n);
+  return n > LIMITE;
+};
 const tripo = async (chemin, init = {}) => {
   const r = await fetch(`${TRIPO}${chemin}`, { ...init, headers: { Authorization: `Bearer ${cle()}`, ...(init.headers || {}) } });
   const j = await r.json().catch(() => ({}));
@@ -57,6 +72,7 @@ export default async function handler(req, res) {
   if (!cle()) return res.status(503).json({ erreur: 'clé Tripo absente (TRIPO_API_KEY)' });
   try {
     if (req.method === 'GET') {
+      if ('ouvert' in (req.query || {})) return res.status(200).json({ ouvert: ouvert() });
       if (!autorise(String(req.query.code || ''))) return res.status(401).json({ erreur: 'code' });
       const d = await tripo(`/task/${encodeURIComponent(String(req.query.tache || ''))}`);
       const o = d.output || {};
@@ -76,6 +92,7 @@ export default async function handler(req, res) {
     if (b.action === 'styliser') {
       if (!falCle()) return res.status(503).json({ erreur: 'clé fal absente (FAL_KEY)' });
       const vue = b.vue === 'profil' ? 'profil' : 'face';
+      if (vue === 'face' && depasse(req, String(req.headers['x-bola-code'] || ''), 'portrait')) return res.status(429).json({ erreur: 'Limite du jour atteinte, reviens demain' });
       const imgs = (Array.isArray(b.images) ? b.images.slice(0, 2) : []).map((x) => {
         const v = String(x || '');
         if (v.startsWith('https://')) { if (!estFal(v)) throw new Error('adresse refusée'); return v; }
@@ -121,6 +138,7 @@ export default async function handler(req, res) {
       return res.status(200).json({ jeton: d.image_token });
     }
     if (b.action === 'creer') {
+      if (depasse(req, String(req.headers['x-bola-code'] || ''), 'tete')) return res.status(429).json({ erreur: 'Limite du jour atteinte, reviens demain' });
       const jetons = Array.isArray(b.jetons) ? b.jetons.slice(0, 4) : [];
       if (!jetons[0]) return res.status(400).json({ erreur: 'face' });
       const ref = (j) => (j ? { type: 'jpg', file_token: String(j) } : {});

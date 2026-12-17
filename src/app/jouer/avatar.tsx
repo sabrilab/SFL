@@ -147,6 +147,17 @@ export default function EditeurAvatar({ onFermer, onValider }: { onFermer: () =>
   }, [apparence]);
 
   // ── la tête 3D (Tripo, par la passerelle /tete3d du site du jeu ; la clé reste sur le serveur) ──
+  // (17/12, préparé) si la passerelle est ouverte à tous (TETE_OUVERT), plus de code d'essai à taper
+  useEffect(() => {
+    if (code3d.trim()) return;
+    fetch("/tete3d?ouvert=1")
+      .then((r) => r.json())
+      .then((j) => {
+        if (j?.ouvert) setCode3d("ouvert");
+      })
+      .catch(() => {});
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   const [code3d, setCode3d] = useState(() => {
     try {
       return localStorage.getItem(CLE_CODE) ?? "";
