@@ -372,9 +372,28 @@ export default function JouerPage() {
             if (octets) T.enregistrerTete3d(tonAvatar.tete3d, await T.creerTeteTripo(octets, tonAvatar));
           } catch {}
         }
+        // (17/12, Sabri : « tu me les mets sur le terrain, en jeu, pour voir ce que ça fait ») les têtes Tripo d'essai de
+        // Coucou Pops, Ilyes, Jouneid et Sid Ali sur les Noirs (défenseur, latéral, relayeur, attaquant), quand tu n'as pas
+        // ton propre avatar ; ?tetes=non les retire. Les GLB bruts de Tripo sont dans public/jeu/tetes/essai/.
+        let apparences = apparencesEquipes(tonAvatar, avatarPote, invite ? 1 : 0);
+        if (!apparences && new URLSearchParams(window.location.search).get("tetes") !== "non") {
+          try {
+            const T = await import("@/lib/jeu/tete-tripo.js");
+            const essai: [string, number][] = [["sidali", 2], ["jouneid", 3], ["ilyes", 2], ["zak", 2]];
+            const faites = await Promise.all(essai.map(async ([n, peau]) => {
+              const r = await fetch(`/jeu/tetes/essai/${n}.glb`);
+              if (!r.ok) return null;
+              const id = `essai-${n}`;
+              T.enregistrerTete3d(id, await T.creerTeteTripo(await r.arrayBuffer(), { peau }));
+              return { peau, tete3d: id } as unknown as Apparence;
+            }));
+            apparences = [null, ...faites, null, null, null, null, null] as unknown as typeof apparences;
+          } catch {}
+        }
+        if (fini || !boite.current) return;
         const m = (await creerMatch(boite.current, {
           photo,
-          apparences: apparencesEquipes(tonAvatar, avatarPote, invite ? 1 : 0),
+          apparences,
           reduit,
           surEtat: (e: Etat) => setEtat(e),
           surProgres: (p: number) => setProgres(p),
