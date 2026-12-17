@@ -413,8 +413,12 @@ function pasGeste(j, dt) {
     const c = CLIPS[g.nom];
     const lacet = c?.turn ? echantillon(c.turn, c.turn.length, 1, 0, u * duree(g.nom), duree(g.nom)) : -Math.PI * u;
     j.cap = enrouler(g.cap0 + lacet);
-    if (u < 0.45) { const s = s0 * (1 - u / 0.45); j.v.x = sin(h0) * s; j.v.z = cos(h0) * s; }
-    else { const s = C.pivotSortie * ((u - 0.45) / 0.55); j.v.x = sin(j.cap) * s; j.v.z = cos(j.cap) * s; }
+    // (17/12) l'appui est planté : la vitesse meurt vite (carré, finie à pivotPlante), reste nulle le temps du tour,
+    // puis il repart (carré, depuis pivotRepart) ; avant, deux rampes droites qui se touchaient à 0,45. Mesuré au banc
+    // des animations : pas de gain sur les orteils qui patinent (88 → 89 %) ; gardé à la demande de Sabri
+    if (u < C.pivotPlante) { const k = 1 - u / C.pivotPlante, s = s0 * k * k; j.v.x = sin(h0) * s; j.v.z = cos(h0) * s; }
+    else if (u < C.pivotRepart) { j.v.x = 0; j.v.z = 0; }
+    else { const k = (u - C.pivotRepart) / (1 - C.pivotRepart), s = C.pivotSortie * k * k; j.v.x = sin(j.cap) * s; j.v.z = cos(j.cap) * s; }
   } else {
     // geste sur place (passe arrêtée, frappe arrêtée, contrôle) : le joueur s'arrête sur ses appuis (bola-app#32 : son
     // propre freinage, freinGeste ; une frappe chargée tenue armée freine plus fort, elle se plante)
