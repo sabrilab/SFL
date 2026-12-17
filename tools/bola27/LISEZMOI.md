@@ -316,3 +316,10 @@ intelligence humaine derrière […] très naturel et pas, ça fonce, ça se fon
   19,3 chocs entre coéquipiers par match, aucune combinaison ; après : 6,3 %, 5,3 chocs, une dizaine de combinaisons jouées
   par match. Empreinte graine 7 (IA contre IA) : `2f4bf13d`.
 
+
+## Passe du 17/12 (jeu plus propre)
+
+- **Chocs de course** (`sim/contacts.js`, `CORPS.chocSeuil`, `CORPS.chocMax`) : un choc de course déséquilibre à partir de 1,9 m/s reçus (1,4 avant) et un seul choc ne fait plus tomber. Sur six matchs IA : 2,8 chutes par match au lieu de 8,8, 9,5 trébuchements au lieu de 12. On tombe sur un tacle, une charge ou deux chocs rapprochés.
+- **À qui va la passe** (`sim/gestes.js` `ciblePasse`, `match.js` `majReperes`) : le chevron creux du receveur s'affiche aussi avant la passe, au-dessus du coéquipier que le stick désigne, tant que le joueur tenu a la balle.
+- **Balle pendant l'armé** (`armeBalle`, `JEU.aimant.gardeArme`) : pendant l'armé d'une frappe ou d'une passe, un adversaire ne ramasse plus la balle comme une balle libre ; il lui faut un tacle ou un contre de face.
+- Empreinte de la graine 7 : `8d93c360`.

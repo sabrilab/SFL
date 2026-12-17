@@ -77,7 +77,7 @@ import { creerMonde, demarrer as demarrerMonde, empreinte } from './sim/monde.js
 import { creerBoucle, avancer, avancerPas, pasSuivant, joueurInterpole, balleInterpolee } from './sim/boucle.js';
 import { creerSynchro, sansAction, PAS_PAR_TOUR } from './reseau/synchro.js';
 import { PAS, BALLON, JEU, butDe } from './sim/constantes.js';
-import { porteur } from './sim/gestes.js';
+import { porteur, ciblePasse } from './sim/gestes.js';
 import { SCENARIOS } from './sim/scenarios.js';
 import { chargerMesuresUrl } from './sim/clips.js';
 import { changerHumains } from './sim/monde.js';
@@ -881,9 +881,13 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, app
         }
       }
       // le receveur d'une passe de cette équipe (qu'un humain ne tient pas encore)
-      const rv = visibleJeu && M.humains[e] && rc != null && M.joueurs[rc]?.e === e && rc !== q;
+      let rv = visibleJeu && M.humains[e] && rc != null && M.joueurs[rc]?.e === e && rc !== q, rq = rc;
+      // (17/12, la grosse passe) avant la passe aussi : le même chevron creux au-dessus du coéquipier que la passe
+      // trouverait (le stick le choisit), tant que le joueur tenu a la balle et ne charge pas une frappe
+      if (!rv && voit && bl.possesseur === q && !M.joueurs[q].vise && !M.joueurs[q].g) { const c = ciblePasse(M, M.joueurs[q]); if (c) { rv = true; rq = c.i; } }
       R.receveur.visible = rv;
       if (rv) {
+        const rc = rq;
         const I = vus[rc].interp, hR = TAILLES.receveur * u;
         R.receveur.position.set(I.x, clamp(teteY(rc) + 0.22, 0.95, 2.3), I.z); R.receveur.scale.set(hR, hR, 1);
       }

@@ -309,6 +309,13 @@ export function aimantee(m, j) {
 
 // ── le contrôle ──
 /**
+ * (17/12, la grosse passe) Le porteur arme une frappe ou une passe (geste lancé, balle pas encore partie) : au doigt,
+ * deux à quatre tirs par match étaient perdus là, un adversaire qui passait à côté ramassait la balle pendant l'armé
+ * comme une balle libre. Elle reste au porteur : pour la lui prendre, il faut un tacle ou un contre, comme en course.
+ */
+const armeBalle = (p) => p.mode === 'geste' && !!p.g && !p.g.fait && (estFrappe(p.g.type) || p.g.type === 'passe');
+
+/**
  * Un joueur qui veut la balle et l'a à portée la contrôle (ou la rate). Renvoie vrai s'il l'a touchée.
  */
 export function pasControle(m, j, contact = false, aimant = false) {
@@ -321,7 +328,7 @@ export function pasControle(m, j, contact = false, aimant = false) {
   // la balle d'un porteur qui la conduit de près : c'est l'affaire du tacle, pas d'un contrôle
   // (pour la lui prendre, il faut un tacle ; une balle poussée loin devant, elle, se prend)
   // (bola-app#32 : la balle aimantée d'un porteur, jusqu'à 1 m de lui, ne se prend qu'au tacle ou à la récupération au pied)
-  if (pos && pos !== j && pos.e !== j.e && hypot(pos.p.x - b.p.x, pos.p.z - b.p.z) < JEU.aimant.garde && (pos.mode === 'loco' || pos.mode === 'frein' || pos.mode === 'pivot')) return false;
+  if (pos && pos !== j && pos.e !== j.e && ((hypot(pos.p.x - b.p.x, pos.p.z - b.p.z) < JEU.aimant.garde && (pos.mode === 'loco' || pos.mode === 'frein' || pos.mode === 'pivot')) || (armeBalle(pos) && hypot(pos.p.x - b.p.x, pos.p.z - b.p.z) < JEU.aimant.gardeArme))) return false;
   // une balle qui vient de changer de pied ne change pas de nouveau tout de suite (plus de possession en ping-pong)
   if (b.dernier != null && m.joueurs[b.dernier].e !== j.e && m.t - b.dernierT < 0.25) return false;
   if (pos && pos !== j && pos.e === j.e && hypot(pos.p.x - b.p.x, pos.p.z - b.p.z) < 1.2) return false;
@@ -959,6 +966,18 @@ export function pasFrappe(m, j, dt) {
 }
 
 /** Le point visé (x, y, z) d'une demande : le partenaire et sa course, ou le but. */
+/**
+ * (17/12, la grosse passe) Le coéquipier qu'une passe au sol trouverait si le porteur appuyait maintenant : la même
+ * règle que viser (le coéquipier visé au stick d'abord, sinon le mieux noté dans le cône d'aide). La vue le montre
+ * avant la passe, pour qu'on sache à qui on va donner. Ne change rien au monde.
+ */
+export function ciblePasse(m, j) {
+  const it = j.int, pousse = it && hypot(it.dx ?? 0, it.dz ?? 0) > 0.2;
+  const dx = pousse ? it.dx : sin(j.cap), dz = pousse ? it.dz : cos(j.cap);
+  const cone = j.aide >= 1 ? JEU.coneAide.pouce : j.aide > 0 ? JEU.coneAide.manette : Math.PI / 3;
+  return (j.aide > 0 && pousse ? partenaireVise(m, j, dx, dz) : null) ?? choisirPartenaire(m, j, dx, dz, cone) ?? choisirPartenaire(m, j, dx, dz) ?? null;
+}
+
 function viser(m, j, spec, provisoire) {
   const b = m.balle;
   const out = spec._cible ?? (spec._cible = { x: 0, y: 0, z: 0, t: 0 });

@@ -219,8 +219,12 @@ function pasPaires(m, dt) {
     const f = A.e === B.e ? 0.5 : 1;
     const dva = jn * ia, dvb = jn * ib;
     // (un joueur lancé dans sa percée tient debout : sim/monde.js, percee)
-    if (dva > 1.4 && !(A.percee > 0)) desequilibrer(m, A, (f * (dva - 1.4)) / (2 * C.impDes), { x: -nx, z: -nz });
-    if (dvb > 1.4 && !(B.percee > 0)) desequilibrer(m, B, (f * (dvb - 1.4)) / (2 * C.impDes), { x: nx, z: nz });
+    // (17/12, la grosse passe : sur six matchs IA, 8 chutes et 11 trébuchements par match venaient de simples chocs de
+    // course, un toutes les 8 s de jeu, ce qui fait brouillon) le seuil monte de 1,4 à C.chocSeuil m/s, et un seul
+    // choc ne donne jamais plus de C.chocMax de déséquilibre : on trébuche sur un gros choc, on ne tombe que sur deux
+    // chocs rapprochés, un tacle ou une charge
+    if (dva > C.chocSeuil && !(A.percee > 0)) desequilibrer(m, A, Math.min(C.chocMax, (f * (dva - C.chocSeuil)) / (2 * C.impDes)), { x: -nx, z: -nz });
+    if (dvb > C.chocSeuil && !(B.percee > 0)) desequilibrer(m, B, Math.min(C.chocMax, (f * (dvb - C.chocSeuil)) / (2 * C.impDes)), { x: nx, z: nz });
     if (jn * Math.max(ia, ib) > 1.2) m.ev('choc', { a: A.i, b: B.i, force: jn });
   }
 }
