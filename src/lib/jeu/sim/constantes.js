@@ -112,7 +112,7 @@ export const JEU = {
   porteeControle: 0.35,             // m : du pied (ou de la cuisse, du buste) le plus proche au centre du ballon
   touche: { thetaMax: [35, 25, 18, 12] }, // écart max de la touche à la course de la balle : pas, trot, course, sprint (°)
   passeV0: [6, 12],                 // v0 = 6 + 12 p
-  frappeV0: [14, 16],               // v0 = 14 + 16 p
+  frappeV0: [16.5, 13.5],             // v0 = 14 + 16 p
   finesseV0: [12, 8],
   // (15/12) la frappe visée au doigt (gestes.js frappeAuto) : de biais (m du centre) vers le poteau opposé (part de la
   // demi-largeur du but), entre ces deux distances : l'enroulée ; plus près que ras : forte à ras de terre
@@ -125,7 +125,7 @@ export const JEU = {
   bref: 0.15, rapide: 0.13, arme: 0.05, parfait: 0.07,
   // (lot A) les passes au sol dosées sur la distance : elles arrivent au receveur à 9 m/s (v0 = √(va² + 2 a d), a le
   // roulement et l'air) ; chargées, la jauge règle la dose de 0,6 à 1,6 fois ; la passe puissante 1,4 fois
-  passeArrivee: 9, passeRoule: 1.35, passeDose: [0.6, 1.0], passePuissante: 1.4,
+  passeArrivee: 9, passeRoule: 1.35, passeDose: [0.8, 0.55], passePuissante: 1.4,
   // (lot A) la balle aimantée : tenue à un point devant le pied (0,36 m arrêté + 0,06 s × v), dans la direction du
   // stick ; ce point tourne autour du joueur à 14 rad/s au plus, la balle y est ramenée par un ressort (16/s) ; elle se
   // perd au-delà de 1,4 m ; une balle libre au sol se prend à 1,2 m par l'humain qui a appuyé sur ○ / B (qui va la
@@ -137,6 +137,10 @@ export const JEU = {
   //   reprendre s : le receveur humain vient au ballon même stick poussé ; il reprend la main en poussant à l'opposé ce temps-là ;
   //   ligne     m : balle au pied, le stick ne le fait plus sortir à moins de cette distance d'une ligne (il la longe) ;
   //   bande m, vBande m/s, aBande m/s² : la lisière (monde.js) ; bande: 0 la coupe.
+  // (17/12, Sabri : « quand la balle est en l'air, c'est un peu hasardeux », au téléphone) la balle en l'air, avec les aides :
+  //   haut m : elle se contrôle toute seule (cuisse, poitrine) sous cette hauteur, en retombant ; rayon m : le stick poussé
+  //   à peu près vers sa chute y mène tout droit, jusqu'à cette distance
+  aerien: { haut: 1.5, rayon: 4.5 },
   regul: { reprendre: 0.3, ligne: 0.9, bande: 3.5, vBande: 9, aBande: 12 },
   // (15/12, Sabri : « le ballon, il avance pas de manière télécommandée devant le joueur […] il y a un pied qui fait
   // partir le ballon, peut-être un autre qui le reprend ») la conduite par touches (gestes.js, conduireParTouches) : entre

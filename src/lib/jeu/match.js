@@ -415,6 +415,10 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, app
     g.add(bord, plein); g.visible = false; monde.add(g);
     return g;
   });
+  // (17/12, Sabri : « quand la balle est en l'air, c'est un peu hasardeux ») le point de chute d'une balle en l'air : un
+  // anneau blanc au sol, seulement en jeu et pour un humain (jamais dans les cinématiques)
+  const chute = new THREE.Mesh(new THREE.RingGeometry(0.3, 0.38, 40), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.8, depthWrite: false, depthTest: false, toneMapped: false, side: THREE.DoubleSide }));
+  chute.name = "repere_chute"; chute.rotation.x = -Math.PI / 2; chute.renderOrder = 3; chute.visible = false; monde.add(chute);
   const pouce = creerPouce(renderer.domElement);
   // l'écran vu de la tribune : la droite de l'écran = vers le but attaqué par les Noirs (-z), le haut = vers -x
   const ecranVersJeu = (sx, sy) => (miroir ? { x: sy, z: sx } : { x: -sy, z: -sx });
@@ -633,7 +637,7 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, app
         case 'engagement': etat.message = null; etat.buteur = null; break;
         // l'élan (sim/constantes.js, ELAN) : l'impact se lit au sol, sur la balle, dans la manette et dans un temps
         // très court de jeu ralenti ; la caméra, elle, ne bouge pas
-        case 'surpuissance': { const J = M.joueurs[e.j]; impacts.onde(M.t, J.p.x, J.p.z, 1); impacts.sillage(M.t); if (!reduit && !banc.auto) { ralenti = 0.22; ralentiFin = 0.16; } secouer(e.e, EFFETS.surpuissance(), [40, 30, 40]); break; }
+        case 'surpuissance': { const J = M.joueurs[e.j]; impacts.onde(M.t, J.p.x, J.p.z, 1); /* (17/12, Sabri : le tracé derrière la balle « fait très bas de gamme ») plus de sillage */ if (!reduit && !banc.auto) { ralenti = 0.22; ralentiFin = 0.16; } secouer(e.e, EFFETS.surpuissance(), [40, 30, 40]); break; }
         case 'percee': { const J = M.joueurs[e.j]; impacts.onde(M.t, J.p.x, J.p.z, 0.3); secouer(e.e, EFFETS.percee(), 16); break; }
         case 'charge': { if (eqDe(e.j) != null) fait.reprises[eqDe(e.j)]++; impacts.onde(M.t, e.x, e.z, 0.75); if (!reduit && !banc.auto) { ralenti = 0.3; ralentiFin = 0.12; } secouer(eqDe(e.j), EFFETS.charge(), 30); if (joue(e.o)) secouer(eqDe(e.o), EFFETS.chute(), 22); break; }
         // (bola-app#32, lot B) le plan d'une équipe change : son court libellé (la page l'affiche un instant)
@@ -791,7 +795,7 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, app
     // la rotation affichée est celle de la simulation (ω), dans le repère du jeu (le parent du ballon)
     const wv = M.balle.w, wn = Math.hypot(wv.x, wv.y, wv.z);
     if (wn > 1e-4 && dt > 0) { axeB.set(wv.x / wn, wv.y / wn, wv.z / wn); qBalle.setFromAxisAngle(axeB, wn * dt * ralenti); balle.quaternion.premultiply(qBalle); }
-    { const bv = M.balle.v; if (reduit || M.balle.garde != null) etirerBalle(balle, 0, 0, 0); else etirerBalle(balle, bv.x, bv.y, bv.z); }
+    { const bv = M.balle.v; void bv; etirerBalle(balle, 0, 0, 0); /* (17/12) le ballon reste rond, même sur une frappe : plus d'étirement de dessin animé */ }
     balle.visible = true;
     if (vitrineActive()) poserVitrine();
     ombres.maj(vus, bInterp);
@@ -900,6 +904,15 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, app
         fl.rotation.set(0, a, 0);
         fl.scale.setScalar(1.1 + 2.6 * Math.max(V.p, f));
       }
+    }
+    // le point de chute : balle libre, à plus de 1,2 m du sol ou qui monte ; la chute sans l'air, raccourcie de 8 %
+    const g = 9.81, hb = bl.p.y - 0.11, vy = bl.v.y;
+    const enLair = visibleJeu && (M.humains[0] || M.humains[1]) && bl.possesseur == null && bl.garde == null && (hb > 1.2 || (hb > 0.4 && vy > 2.5));
+    chute.visible = enLair;
+    if (enLair) {
+      const t = (vy + Math.sqrt(vy * vy + 2 * g * Math.max(0, hb))) / g * 0.92;
+      chute.position.set(bl.p.x + bl.v.x * t, 0.16, bl.p.z + bl.v.z * t);
+      const k = 1 + 0.6 * clamp(t / 1.2, 0, 1); chute.scale.set(k, k, 1); chute.material.opacity = 0.45 + 0.4 * (1 - clamp(t / 1.2, 0, 1));
     }
   }
 
