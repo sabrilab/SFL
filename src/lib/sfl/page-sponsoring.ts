@@ -13,8 +13,8 @@
 // journée 7) : ils portent le logo FIVE Drink. Ils sont donc présentés comme
 // un exemple dans la version générale.
 //
-// Les chiffres (CHIFFRES_SPONSORING) ont été lus dans la base le 17/12/2026 :
-// à relire avant d'envoyer la page à un nouveau partenaire.
+// Les chiffres (LIGUE_SPONSORING.chiffres) sont ceux du 17/12/2026 : à
+// relire avant d'envoyer la page à un nouveau partenaire.
 //
 // L'offre (Sabri, 17/12 au soir) : 2 500 € par partenaire, versés à
 // l'association Five League ; le logo sur le maillot uniquement (pas sur les
@@ -90,14 +90,18 @@ export const LIGUE_SPONSORING = {
     "Votre partenariat soutient directement l’association et ses joueurs.",
     "Chaque journée est filmée et photographiée, puis publiée dans l’app et sur nos réseaux. Le partenaire est dans chaque image.",
   ],
-  /** Lus dans la base le 17/12/2026. */
+  /**
+   * Depuis la première journée (juin 2026). Les dimanches : 19 joués au 17/12
+   * (Sabri), plus les 20 et 27 décembre qu'il a demandé de compter. Joueurs
+   * et buts : lus dans la base le 17/12 (saison archivée + saison en cours).
+   */
   chiffres: [
-    { valeur: "67", libelle: "joueurs sur le terrain" },
-    { valeur: "11", libelle: "dimanches joués" },
-    { valeur: "539", libelle: "buts marqués" },
+    { valeur: "21", libelle: "dimanches depuis juin 2026" },
+    { valeur: "95", libelle: "joueurs sur le terrain" },
+    { valeur: "971", libelle: "buts marqués" },
     { valeur: "118", libelle: "comptes dans l’app" },
   ] satisfies ChiffreSponsoring[],
-  dateChiffres: "Chiffres au 17\u00a0décembre 2026, première saison.",
+  dateChiffres: "Depuis juin 2026, en comptant les dimanches des 20 et 27\u00a0décembre.",
 } as const;
 
 export const SAISON_SPONSORING = {
