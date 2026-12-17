@@ -46,7 +46,8 @@ et Inter (48 ko).
 Ce que la construction garantit, sinon elle s'arrête (code 1) :
 
 - **la garde** : `next/*`, `@supabase/*`, `pg`, `server-only` et tout fichier de `src/` hors de `src/app/jouer/` (sauf le
-  studio), `src/lib/jeu/` et `src/lib/utils.ts` sont refusés, avec le nom du fichier qui les importe ;
+  studio), `src/lib/jeu/`, `src/lib/utils.ts` et de la carte de l'app (`CARTE_APP` dans `construire.mjs` : `BolaCard` et
+  ses fichiers purs, depuis le 17/12 pour l'habillage de la diffusion) sont refusés, avec le nom du fichier qui les importe ;
 - **les contrôles de sortie** : ni « supabase », ni `process.env`, ni appel `/api/`, ni `getbola.app` dans ce qui est servi.
 
 Inter est récupérée chez Google Fonts **au moment de la construction**, comme le fait `next/font` pour l'app, et servie

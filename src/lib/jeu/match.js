@@ -153,6 +153,34 @@ export function profilTire(n) {
   return { nom, niveau, grade: GRADES_TIRES[Math.min(4, Math.floor(niveau / 10))], note: 49 + niveau };
 }
 
+// (17/12) les postes de l'app (les cartes BolaCard) pour les rôles du jeu : gardien, défenseur central, latéral, relayeur,
+// attaquant ; et l'accent des six stats (VIT TIR PAS DRI DEF PHY ; pour un gardien, les six cases de gardien)
+const POSTES_CARTE = { G: 'G', D: 'DC', L: 'DG', R: 'MC', A: 'AT' };
+const ACCENTS = { G: [0, -4, 2, -6, 6, 4], D: [-2, -8, 0, -4, 9, 6], L: [6, -4, 2, 2, 3, 0], R: [0, 2, 8, 4, 0, -2], A: [4, 9, -1, 5, -9, 0] };
+/**
+ * (17/12) Les dix fiches des cartes du match (Noirs G D L R A, puis Blancs) : { nom (le nom d'utilisateur), niveau, grade,
+ * note, poste (celui de l'app), numero, stats { VIT … PHY } }. L'attaquant de chaque camp porte le profil de son camp ;
+ * les autres sont tirés de la graine (des noms tous différents). La note est la moyenne des six stats, comme dans l'app.
+ */
+export function profilsJoueurs(graine, profils, roles, numeros) {
+  const pris = new Set(profils.map((p) => p.nom)), out = [];
+  for (let k = 0; k < 10; k++) {
+    const e = k < 5 ? 0 : 1, role = roles[k % 5];
+    let P = role === 'A' ? profils[e] : null;
+    for (let n = 0; !P; n++) { const q = profilTire(graine * 37 + k * 11 + n * 101 + 5); if (!pris.has(q.nom) || n > 40) { P = q; pris.add(q.nom); } }
+    let x = (Math.imul((graine | 0) + k * 977, 2654435761) ^ 0x85ebca6b) >>> 0;
+    const u = () => { x = (Math.imul(x ^ (x >>> 13), 3266489909) + 0x27d4eb2f) >>> 0; return x / 4294967296; };
+    const note = Math.max(50, Math.min(97, Math.round(P.note)));
+    const brut = ACCENTS[role].map((a) => note + a + Math.round((u() - 0.5) * 8));
+    // (la moyenne des six, arrondie au-dessus, retombe sur la note : comme overall() de l'app)
+    const ecart = note * 6 - brut.reduce((s, v) => s + v, 0);
+    brut[5] += ecart;
+    const [VIT, TIR, PAS, DRI, DEF, PHY] = brut.map((v) => Math.max(30, Math.min(99, v)));
+    out.push({ ...P, note, e, role, poste: POSTES_CARTE[role], numero: numeros[role], stats: { VIT, TIR, PAS, DRI, DEF, PHY } });
+  }
+  return out;
+}
+
 /**
  * Lance le jeu dans conteneur. Renvoie { demarrer(), detruire(), _test }.
  * @param {HTMLElement} conteneur
@@ -168,6 +196,10 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, app
   const hippodrome = terrain === 'hippodrome';
   // l'arrivée au city (l'intro) : du parking au terrain, puis le coup d'envoi
   const DUREE_ARRIVEE = 7.5;
+  // (17/12, Sabri : « au début, un truc un peu comme ils font à la télé ») au plateau, l'habillage de la diffusion
+  // (compositions en cartes de l'app, le duel, le coup d'envoi : page.tsx, ./diffusion.tsx) : l'intro dure 6,6 s
+  const DUREE_HABILLAGE = 6.6;
+  const dureeIntro = () => (hippodrome ? DUREE_ARRIVEE : DUREE_HABILLAGE);
   // (14/12, Sabri : « un très beau réalisme quand la machine le permet, sans rogner sur l'optimisation ») trois réglages :
   // le téléphone (jeuTel), l'ordinateur (jeuPlein), et l'ordinateur puissant (jeuUltra : souris, 8 cœurs au moins, grand
   // écran), en définition pleine (× 2 au plus). La définition adaptative reste là si les images ralentissent.
@@ -352,6 +384,69 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, app
   });
   const dessiner = (t) => (ar.actif ? ar.rendre(t) : pl.rendre(t));
 
+  // ── (17/12) les portraits des cartes : chaque joueur pris en photo dans le match, de face, à hauteur de visage ──
+  // (Sabri : « quand les cartes arrivent, il faut que ce soit exactement celles de l'application ») la carte de l'app
+  // veut un portrait carré, les yeux à 0,382 de sa hauteur : on le prend dans la scène même (le stade derrière, les
+  // autres joueurs cachés le temps de la photo), une seule fois par match, dans l'écran puis recopié dans une toile.
+  // Rien n'est alloué ensuite ; le direct repeint l'écran à l'image suivante.
+  const portraits = (() => {
+    const cache = new Array(10).fill(null);
+    const pt = new THREE.Vector3(), av = new THREE.Vector3();
+    let toile = null, faits = false;
+    function capturer() {
+      if (faits || ar.actif || !vus.length) return;
+      faits = true;
+      // (la photo passe par le rendu du match lui-même, post-production comprise : la caméra du jeu est posée devant le
+      // joueur le temps d'une image, puis rendue ; le carré du milieu de l'écran est recopié)
+      const dom = renderer.domElement, D = Math.min(dom.width, dom.height);
+      toile ??= document.createElement('canvas');
+      toile.width = 300; toile.height = 300;
+      const ctx = toile.getContext('2d');
+      const vis = vus.map((v) => v.perso.racine.visible), balleVue = balle.visible;
+      const reps = [...objetsReperes, ...fleches].map((o) => o.visible);
+      const pos0 = camera.position.clone(), q0 = camera.quaternion.clone(), fov0 = camera.fov;
+      let trainees0 = null;
+      try {
+        for (const o of [...objetsReperes, ...fleches]) o.visible = false;
+        balle.visible = false;
+        // (les traînées de mouvement mêleraient deux portraits)
+        if (pl.trainees) { trainees0 = pl.trainees.enabled; pl.trainees.enabled = false; }
+        // le champ vertical tel que le carré du milieu ait 26° de côté, quel que soit le sens de l'écran
+        const carre = Math.min(1, camera.aspect);
+        camera.fov = THREE.MathUtils.radToDeg(2 * Math.atan(Math.tan(THREE.MathUtils.degToRad(13)) / carre));
+        camera.updateProjectionMatrix();
+        for (let k = 0; k < vus.length; k++) {
+          if (!vis[k]) continue;
+          for (let i = 0; i < vus.length; i++) vus[i].perso.racine.visible = i === k;
+          const R = vus[k].perso.racine, os = vus[k].perso.os, tete = os?.head ?? os?.neck;
+          R.updateMatrixWorld(true);
+          if (tete) tete.getWorldPosition(pt); else { R.getWorldPosition(pt); pt.y += 1.65; }
+          R.getWorldDirection(av); av.y = 0; av.normalize();
+          // (le cadre : la tête et le haut des épaules ; les yeux un peu au-dessus du milieu, comme la photo de l'app)
+          camera.position.set(pt.x + av.x * 1.25 + av.z * 0.16, pt.y + 0.05, pt.z + av.z * 1.25 - av.x * 0.16);
+          camera.lookAt(pt.x, pt.y - 0.02, pt.z);
+          camera.updateMatrixWorld();
+          pl.rendre(performance.now() / 1000);
+          ctx.drawImage(dom, (dom.width - D) / 2, (dom.height - D) / 2, D, D, 0, 0, 300, 300);
+          cache[k] = toile.toDataURL('image/jpeg', 0.86);
+        }
+      } catch {
+        /* une photo ratée : la carte garde son initiale en filigrane */
+      } finally {
+        vus.forEach((v, i) => { v.perso.racine.visible = vis[i]; });
+        [...objetsReperes, ...fleches].forEach((o, i) => { o.visible = reps[i]; });
+        balle.visible = balleVue;
+        camera.position.copy(pos0); camera.quaternion.copy(q0); camera.fov = fov0; camera.updateProjectionMatrix(); camera.updateMatrixWorld();
+        if (pl.trainees && trainees0 != null) pl.trainees.enabled = trainees0;
+      }
+    }
+    return {
+      /** le portrait du joueur j (une data URL), pris au premier appel quand le match est sur le terrain */
+      prendre(j) { if (!faits && m().phase !== 'attente') capturer(); return cache[j] ?? null; },
+      oublier() { faits = false; cache.fill(null); },
+    };
+  })();
+
   // ── (bola-app#32, lot C) les repères, une seule famille, noir et blanc (Sabri, 18/11 21:09 : « un curseur au-dessus
   // de la tête […] plus joli » à la place du rond au sol) : un chevron au-dessus de la tête du joueur tenu ; un plus
   // petit, creux, au-dessus du receveur d'une passe ; la jauge de la charge, une barre fine au-dessus du chevron ; le
@@ -456,6 +551,10 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, app
   const tactiquesTirees = params?.has('banc') ? null : 'graine';
   // (15/12) les profils des deux camps, pour les cinématiques : ceux de l'app s'ils sont donnés, sinon tirés de la graine
   const profils = [0, 1].map((e) => ({ ...profilTire(graine * 2 + e), ...(profilsDonnes?.[e] ?? {}) }));
+  // (17/12, Sabri : « quand les cartes arrivent, il faut que ce soit exactement celles de l'application ») les dix
+  // fiches des cartes de l'app (BolaCard) : nom d'utilisateur, poste de l'app, numéro du maillot, note et six stats ;
+  // l'attaquant de chaque camp est le profil de son camp (le tien, chez les Noirs)
+  const joueursProfils = profilsJoueurs(graine, profils, ROLES, NUMEROS);
   let monde0 = creerMonde({ graine, duree, humains: [true, false], aides: [1, 0], tactiques: tactiquesTirees, terrain });
   let boucleSim = creerBoucle(monde0);
   const m = () => boucleSim.m;
@@ -468,12 +567,24 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, app
   // (lot C) panneau : ce que montre le panneau des touches, une entrée par équipe humaine : { e, appareil ('xbox' |
   // 'playstation' | 'clavier' | 'pouce'), phase ('attaque' | 'libre' | 'defense'), mod ('L1' | 'R1' | 'R2' | 'L2' | null),
   // numero (la manette, quand deux humains jouent) }
-  const etat = { terrain: hippodrome ? 'hippodrome' : 'salle', phase: 'attente', noirs: 0, blancs: 0, reste: duree, message: null, buteur: null, pause: false, manettes: false, ralenti: false, demo: false, qualite: mode, tactique: null, panneau: [], elan: [0, 0], fiche: null, enLigne: null, plus: null };
+  const etat = { terrain: hippodrome ? 'hippodrome' : 'salle', phase: 'attente', noirs: 0, blancs: 0, reste: duree, message: null, buteur: null, pause: false, manettes: false, ralenti: false, demo: false, qualite: mode, tactique: null, panneau: [], elan: [0, 0], fiche: null, enLigne: null, plus: null, annonce: null, buts: [] };
   let demo = false, demoDepuis = 0, demoDepuisS = null, demoClavier = 0, demoFin = 0, numTactique = 0, tBoucle = 0;
   // la fiche de fin : ce que chaque équipe a fait, compté par la vue sur les événements (la simulation n'en sait rien)
   const fait = { balle: [0, 0], frappes: [0, 0], reprises: [0, 0], arrets: [0, 0] };
   let faitPas = null;
-  const viderCompte = () => { for (const k in fait) { fait[k][0] = 0; fait[k][1] = 0; } etat.fiche = null; };
+  const viderCompte = () => { for (const k in fait) { fait[k][0] = 0; fait[k][1] = 0; } etat.fiche = null; etat.buts = []; etat.annonce = null; dernierePasse[0] = dernierePasse[1] = null; dernierTir = null; };
+  // (17/12) la diffusion : ce qui se passe, pour l'habillage de la télé (page.tsx) ; n grandit à chaque annonce. Une
+  // annonce de jeu (arrêt, poteau, dernière minute) attend `ecart` secondes après la précédente : l'écran reste propre.
+  const dernierePasse = [null, null];
+  // (17/12) d'où est partie la dernière frappe : le plan de la frappe du ralenti se pose derrière elle
+  let dernierTir = null;
+  let numAnnonce = 0, tAnnonce = -1e9;
+  const annoncer = (a, ecart) => {
+    if (banc.auto && !demo) return;
+    const t = performance.now() / 1000;
+    if (ecart && t - tAnnonce < ecart) return;
+    tAnnonce = t; etat.annonce = { ...a, n: ++numAnnonce }; signaler();
+  };
   let MOI = 4; // l'attaquant des Noirs (des Blancs, 9, pour l'invité d'un match en ligne)
   // (15/12) l'équipe que jouent les commandes de cet appareil : les Noirs, sauf pour l'invité d'un match en ligne
   let moi = 0;
@@ -620,13 +731,13 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, app
     const joue = (i) => i != null && M.controle[M.joueurs[i]?.e] === i;
     for (const e of M.evts) {
       switch (e.type) {
-        case 'frappe': if (eqDe(e.j) != null) fait.frappes[eqDe(e.j)]++; secouer(eqDe(e.j), EFFETS.frappe(e.p ?? 0.5), 18); break;
-        case 'passe': if (!eq[eqDe(e.j)]) secouer(eqDe(e.j), null, 8); break;
-        case 'arret': case 'parade': case 'capte': if (eqDe(e.j) != null) fait.arrets[eqDe(e.j)]++; break;
+        case 'frappe': if (eqDe(e.j) != null) { fait.frappes[eqDe(e.j)]++; const J = M.joueurs[e.j]; dernierTir = { j: e.j, x: J.p.x, z: J.p.z, t: M.t }; } secouer(eqDe(e.j), EFFETS.frappe(e.p ?? 0.5), 18); break;
+        case 'passe': if (eqDe(e.j) != null) dernierePasse[eqDe(e.j)] = { j: e.j, t: M.t }; if (!eq[eqDe(e.j)]) secouer(eqDe(e.j), null, 8); break;
+        case 'arret': case 'parade': case 'capte': if (eqDe(e.j) != null) { fait.arrets[eqDe(e.j)]++; if (e.type !== 'capte' || e.tir) annoncer({ type: 'arret', j: e.j, e: eqDe(e.j) }, 9); } break;
         case 'tacleBalle': case 'tacleJambes': if (e.type === 'tacleBalle' && eqDe(e.j) != null) fait.reprises[eqDe(e.j)]++; secouer(eqDe(e.j), EFFETS.tacle(), 14); break;
         case 'chute': if (joue(e.j)) secouer(eqDe(e.j), EFFETS.chute(), 22); break;
         case 'epaule': for (const i of [e.a, e.b]) if (joue(i) && eq[eqDe(i)]) manettes.vibrer(eqDe(i), EFFETS.epaule()); break;
-        case 'poteau': if (!banc.auto) { for (const k of [0, 1]) if (eq[k]) manettes.vibrer(k, EFFETS.poteau()); if (!eq[moi] && M.humains[moi]) vibrer(12); } grosseAction(e.force > 7); break;
+        case 'poteau': annoncer({ type: 'poteau', j: e.j ?? null, e: eqDe(e.j) }, 6); if (!banc.auto) { for (const k of [0, 1]) if (eq[k]) manettes.vibrer(k, EFFETS.poteau()); if (!eq[moi] && M.humains[moi]) vibrer(12); } grosseAction(e.force > 7); break;
         // (bola-app#32, lot C) une parade du gardien : un ralenti bref pour le spectateur (IA contre IA)
         case 'parade': grosseAction(true); break;
         case 'but':
@@ -634,9 +745,16 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, app
           etat.message = 'BUT';
           etat.buteur = e.j === MOI ? 'moi' : e.e === 0 ? 'noirs' : 'blancs';
           cam.buteur = e.j;
+          {
+            // (17/12) la diffusion : le buteur, sa passe décisive (la dernière passe de son camp, moins de 6 s avant), la minute
+            const P = dernierePasse[e.e], passeur = P && P.j !== e.j && M.t - P.t < 6 ? P.j : null;
+            const b = { j: e.j, e: e.e, passeur, joue: Math.max(0, duree - Math.max(0, M.reste)), score: [M.score[0], M.score[1]] };
+            etat.buts = [...etat.buts, b];
+            annoncer({ type: 'but', ...b }, 0);
+          }
           if (!reduit) { ralenti = 0.3; ralentiFin = 1.1; }
           // (lot 4) le ralenti du but en plusieurs angles, joué quand la célébration a été vue (rendu/ralenti.js)
-          if (!banc.auto || banc.ralenti) { const B = M.joueurs[e.j]; armerRalenti(RL, M.t, { zBut: butDe(1 - e.e), xBut: M.balle.p.x, buteur: { x: B.p.x, z: B.p.z }, j: e.j, cible: { x: B.p.x, z: B.p.z, fx: 0, fz: 0 } }); }
+          if (!banc.auto || banc.ralenti) { const B = M.joueurs[e.j]; armerRalenti(RL, M.t, { zBut: butDe(1 - e.e), xBut: M.balle.p.x, buteur: { x: B.p.x, z: B.p.z }, j: e.j, cible: { x: B.p.x, z: B.p.z, fx: 0, fz: 0 }, tir: dernierTir && dernierTir.j === e.j && M.t - dernierTir.t < 3 ? { x: dernierTir.x, z: dernierTir.z } : null }); }
           secouer(e.e, EFFETS.but(), [30, 40, 60]);
           break;
         case 'engagement': etat.message = null; etat.buteur = null; break;
@@ -690,6 +808,8 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, app
     const changeElan = e0 !== etat.elan[0] || e1 !== etat.elan[1];
     if (changeElan) etat.elan = [e0, e1];
     const s = Math.ceil(etat.reste);
+    // (17/12) la dernière minute, annoncée une fois (sauf si le match est plus court qu'elle)
+    if (M.phase === 'jeu' && duree > 90 && derniereSeconde > 60 && s === 60) annoncer({ type: 'minute' }, 0);
     if (changePhase || changeElan || s !== derniereSeconde) { derniereSeconde = s; signaler(); }
     majPanneau();
   }
@@ -1046,6 +1166,17 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, app
       C.x = RB.position.x; C.z = RB.position.z; C.fx = Math.sin(ry); C.fz = Math.cos(ry);
     }
     cameraPlan(camR, o.plan, RL.info, balle.position, dtReel, premier);
+    // (15/12, reste : « un joueur passe parfois devant la caméra du gros plan ») au gros plan et au plan de la frappe, un
+    // joueur entre la caméra et le buteur est caché le temps de l'image (la suivante le repose depuis le tampon)
+    if ((o.plan.nom === 'celebration' || o.plan.nom === 'frappe') && RB) {
+      const ax = camR.pos.x, az = camR.pos.z, bx = RB.position.x - ax, bz = RB.position.z - az, L2 = bx * bx + bz * bz || 1;
+      for (let k = 0; k < vus.length; k++) {
+        const r = vus[k].perso.racine;
+        if (k === RL.info.j || !r.visible) continue;
+        const px = r.position.x - ax, pz = r.position.z - az, u = (px * bx + pz * bz) / L2;
+        if (u < 0.92 && Math.hypot(px - bx * Math.max(0, u), pz - bz * Math.max(0, u)) < 0.7) r.visible = false;
+      }
+    }
     const f = cw > ch ? camR.fov * 0.62 : camR.fov;
     if (camera.fov !== f) { camera.fov = f; camera.updateProjectionMatrix(); }
     versMondeJeu(camR.pos, camera.position);
@@ -1236,7 +1367,7 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, app
     pouce.utilise = false; pause = false; etat.pause = false;
     clavier.utilise = false;
     entrerDemo();
-    demarrerMonde(m(), { intro: true, reduit, dureeIntro: hippodrome ? DUREE_ARRIVEE : undefined });
+    demarrerMonde(m(), { intro: true, reduit, dureeIntro: dureeIntro() });
     etat.message = null; etat.buteur = null; derniereSeconde = -1;
     etat.tactique = libelleTactique([0, 1], ++numTactique);
     majEtat(); signaler();
@@ -1267,7 +1398,7 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, app
     pouce.utilise = false; pause = false; etat.pause = false;
     clavier.utilise = false; oublier(cmdClavier); oublier(cmdTactile); oublierLecteur(lecteurPouce);
     // (la durée de l'intro est la même des deux côtés : « Réduire les animations » ne l'abrège pas en ligne)
-    demarrerMonde(m(), { intro: true, reduit: false, dureeIntro: hippodrome ? DUREE_ARRIVEE : undefined });
+    demarrerMonde(m(), { intro: true, reduit: false, dureeIntro: dureeIntro() });
     etat.message = null; etat.buteur = null; derniereSeconde = -1; etat.tactique = null;
     etat.enLigne = { equipe: moi };
     // la caméra se pose tout de suite de ce côté du terrain
@@ -1312,7 +1443,7 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, app
       pouce.utilise = false; pause = false; etat.pause = false;
       clavier.utilise = false; oublier(cmdClavier); oublierLecteur(lecteurPouce);
       majHumains();
-      demarrerMonde(m(), { intro: true, reduit, dureeIntro: hippodrome ? DUREE_ARRIVEE : undefined });
+      demarrerMonde(m(), { intro: true, reduit, dureeIntro: dureeIntro() });
       etat.message = null; etat.buteur = null; derniereSeconde = -1;
       // (lot B) au coup d'envoi, le plan de chaque équipe de l'IA (celui de l'humain se choisit à la croix)
       const ia = [0, 1].filter((e) => !m().humains[e]);
@@ -1339,6 +1470,11 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, app
      * de sa tête), e (son équipe) } pendant la célébration et le ralenti du but ; on = false le reste du temps.
      */
     profils,
+    /** (17/12) les dix fiches des cartes (Noirs G D L R A, puis Blancs), et leurs portraits pris dans le match */
+    joueursProfils,
+    portraits: (j) => portraits.prendre(j),
+    /** (17/12) le joueur que tient cet appareil (son index), pour la carte « toi » */
+    get moi() { return MOI; },
     etiquette(o) {
       const M = m(), j = etat.ralenti ? RL.info?.j : M.phase === 'but' ? cam.buteur : null;
       const R0 = j != null ? vus[j]?.perso.racine : null;
@@ -1348,7 +1484,7 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, app
       if (tete) { tete.getWorldPosition(w); w.y += 0.36; } else { R0.getWorldPosition(w); w.y += 2.05; }
       w.project(camera);
       if (w.z > 1 || Math.abs(w.x) > 1.05 || Math.abs(w.y) > 1.05) return o;
-      o.on = true; o.x = (w.x + 1) / 2; o.y = (1 - w.y) / 2; o.e = M.joueurs[j].e;
+      o.on = true; o.x = (w.x + 1) / 2; o.y = (1 - w.y) / 2; o.e = M.joueurs[j].e; o.j = j;
       return o;
     },
     /** (14/12) la mini-carte : remplit o (x, z de chaque joueur dans le repère du jeu, son équipe, le joueur tenu, la balle) */

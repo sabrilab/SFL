@@ -36,6 +36,10 @@
 // (15/12) « À deux » (./en-ligne.tsx) : un match contre un pote, chacun sur son appareil (un code, un lien).
 // (15/12) « Ton avatar » (./avatar.tsx) : ta tête, de zéro ou d'après une photo, gardée sur l'appareil ; elle va à
 // l'attaquant des Noirs (ton équipe). Valider relance le chargement du match avec elle.
+// (17/12) L'habillage de la diffusion (./diffusion.tsx), comme à la télé : les vraies cartes de l'app (BolaCard) avec
+// le portrait de chaque joueur pris dans le match, qui arrivent en se retournant ; au plateau, l'avant-match (le lieu, les
+// compositions, le duel, le coup d'envoi) ; le tableau de la télé et sa languette (arrêt, poteau, dernière minute) ; au
+// but, la carte du buteur en bas, puis le ralenti habillé (volet, « Ralenti », buteur contre gardien) ; l'homme du match.
 
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
@@ -52,6 +56,7 @@ import { CommandesTactiles, type MatchTactile } from "./tactile";
 import { BarreRealite, BoutonRealite, useRealite, type MatchAR } from "./realite";
 import EditeurAvatar, { lireAvatar, type Apparence } from "./avatar";
 import { useEnLigne, PanneauDeux, BandeauLigne, type MatchLigne } from "./en-ligne";
+import { BandeauScore, CarteJoueur, Habillage, HommeDuMatch, Ralenti, STYLE_DIFFUSION, TiersBut, Volet, usePortraits, type Annonce, type But, type MatchDiffusion } from "./diffusion";
 // la police du score et de « BUT » : un mot à changer dans lib/jeu/police.js pour passer à Inter 800 (décision 1 de #25)
 import { CLASSE_SCORE } from "@/lib/jeu/police.js";
 
@@ -74,6 +79,9 @@ type Etat = {
   qualite: "auto" | "leger" | "normal" | "eleve";
   tactique: { n: number; lignes: { e: number; plan: string; nom: string; style: string }[] } | null;
   panneau: InfoJeu[];
+  // (17/12) la diffusion : la dernière annonce (but, arrêt, poteau, dernière minute) et les buts du match
+  annonce?: Annonce | null;
+  buts?: But[];
 };
 // (14/12) le match dit aussi « tactile » : les commandes tactiles portent leurs noms elles-mêmes, sans le panneau
 type InfoJeu = Omit<InfoPanneau, "appareil"> & { appareil: InfoPanneau["appareil"] | "tactile" };
@@ -91,7 +99,8 @@ type Match = {
 } & MatchTactile &
   MatchAR &
   MatchLigne &
-  MatchCine;
+  MatchCine &
+  MatchDiffusion;
 
 const chrono = (s: number) => {
   const t = Math.max(0, Math.ceil(s));
@@ -201,19 +210,19 @@ function apparencesEquipes(moi: Apparence | null, pote: Apparence | null, monCam
 }
 
 type Profil = { nom: string; niveau: number; grade: string; note: number };
-type MatchCine = { profils: Profil[]; etiquette: (o: { on: boolean; x: number; y: number; e: number }) => { on: boolean; x: number; y: number; e: number } };
+type MatchCine = MatchDiffusion & { profils: Profil[]; etiquette: (o: { on: boolean; x: number; y: number; e: number; j: number }) => { on: boolean; x: number; y: number; e: number; j: number } };
 
 /**
  * (15/12, Sabri : « quand on filme le mec, mettre son nom au-dessus […] très social », « on met sa carte en haut à droite
  * ou en haut à gauche, comme si c'était un duel ») L'habillage des cinématiques : l'étiquette suit la tête du buteur
  * (lue à chaque image dans le match, sans passer par l'état de la page) ; les deux cartes restent dans les coins du haut.
  */
-function Cinematique({ match, monCamp }: { match: MatchCine; monCamp: number }) {
+function Cinematique({ match }: { match: MatchCine }) {
   const etiq = useRef<HTMLDivElement>(null);
   const nom = useRef<HTMLSpanElement>(null);
   const niv = useRef<HTMLSpanElement>(null);
   useEffect(() => {
-    const o = { on: false, x: 0, y: 0, e: 0 };
+    const o = { on: false, x: 0, y: 0, e: 0, j: -1 };
     let raf = 0, vu = -1;
     const image = () => {
       match.etiquette(o);
@@ -223,9 +232,10 @@ function Cinematique({ match, monCamp }: { match: MatchCine; monCamp: number }) 
         if (o.on) {
           el.style.left = `${Math.max(9, Math.min(91, o.x * 100))}%`;
           el.style.top = `${Math.max(9, Math.min(92, o.y * 100))}%`;
-          if (vu !== o.e) {
-            vu = o.e;
-            const P = match.profils[o.e];
+          if (vu !== o.j) {
+            vu = o.j;
+            // (17/12) le nom du joueur filmé (sa fiche de carte), plus celui de son camp
+            const P = match.joueursProfils[o.j] ?? match.profils[o.e];
             if (nom.current) nom.current.textContent = `@${P.nom}`;
             if (niv.current) niv.current.textContent = `Niv. ${P.niveau} · ${P.grade}`;
             el.dataset.camp = o.e === 0 ? "noir" : "blanc";
@@ -237,34 +247,8 @@ function Cinematique({ match, monCamp }: { match: MatchCine; monCamp: number }) 
     raf = requestAnimationFrame(image);
     return () => cancelAnimationFrame(raf);
   }, [match]);
-  const carte = (e: number, cote: "g" | "d") => {
-    const P = match.profils[e], noir = e === 0;
-    return (
-      <div
-        className={cn(
-          "jeu-carte-duel absolute overflow-hidden",
-          noir ? "bg-black text-white" : "bg-white text-black",
-        )}
-        // (les tailles en style : la feuille du jeu seul ne garde pas toutes les classes arbitraires)
-        style={{
-          top: "calc(env(safe-area-inset-top) + 14%)", [cote === "g" ? "left" : "right"]: "calc(env(safe-area-inset-" + (cote === "g" ? "left" : "right") + ") + 2.4%)",
-          display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "space-between", boxSizing: "border-box",
-          width: "clamp(60px, 9.8vw, 98px)", aspectRatio: "5 / 7", borderRadius: "9% / 6.5%", padding: "clamp(6px, 1vw, 10px) clamp(4px, 0.6vw, 6px) clamp(5px, 0.85vw, 9px)", // (en vw : un % de marge intérieure se compte sur la largeur de l'écran, pas de la carte)
-          border: noir ? "1px solid rgba(255,255,255,.28)" : "1px solid rgba(0,0,0,.2)", boxShadow: "0 10px 30px rgba(0,0,0,.45)", rotate: cote === "g" ? "-3deg" : "3deg",
-        }}
-      >
-        <span className={cn("tabular-nums", CLASSE_SCORE)} style={{ fontSize: "clamp(22px, 4vw, 40px)", lineHeight: 1 }}>{P.note}</span>
-        <span className="font-semibold" style={{ display: "block", fontSize: "clamp(7px, 1.05vw, 10px)", lineHeight: 1.2, maxWidth: "100%", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>@{P.nom}</span>
-        <span className="font-medium uppercase" style={{ fontSize: "clamp(6px, 0.82vw, 8px)", lineHeight: 1, letterSpacing: "0.06em", opacity: 0.6, whiteSpace: "nowrap" }}>
-          {e === monCamp ? "toi" : P.grade} · niv. {P.niveau}
-        </span>
-      </div>
-    );
-  };
   return (
     <div className="pointer-events-none absolute inset-0">
-      {carte(0, "g")}
-      {carte(1, "d")}
       <div
         ref={etiq}
         className="absolute flex -translate-x-1/2 -translate-y-full flex-col items-center gap-[3px] opacity-0 transition-opacity duration-150 data-[camp=blanc]:[--f:#fff] data-[camp=blanc]:[--t:#000] [--f:#000] [--t:#fff]"
@@ -378,6 +362,26 @@ export default function JouerPage() {
     if (match.current && jeuTactile) match.current.tactile.actif = paysageTactile;
   }, [paysageTactile, jeuTactile]);
   const phaseVue = etat?.phase ?? "attente";
+  // (17/12) la diffusion : les portraits des cartes (pris dans le match au coup d'envoi), le dernier but, et le volet
+  // qui ferme le ralenti quand le direct reprend
+  const photos = usePortraits(jeuCine, phaseVue);
+  const dernierBut = etat?.buts?.length ? etat.buts[etat.buts.length - 1] : null;
+  const [voletRetour, setVoletRetour] = useState(0);
+  // (le bas de l'écran du but ne revient pas après le ralenti : il a été vu)
+  const [ralentiFiniPour, setRalentiFiniPour] = useState(-1);
+  const nbButs = etat?.buts?.length ?? 0;
+  const ralentiAvant = useRef(false);
+  useEffect(() => {
+    const r = !!etat?.ralenti;
+    if (ralentiAvant.current && !r) {
+      setVoletRetour((n) => n + 1);
+      setRalentiFiniPour(nbButs);
+      const id = window.setTimeout(() => setVoletRetour(0), 800);
+      ralentiAvant.current = r;
+      return () => clearTimeout(id);
+    }
+    ralentiAvant.current = r;
+  }, [etat?.ralenti, nbButs]);
   // (15/12) à deux en ligne : le salon, le panneau, le lancement des deux côtés
   const deux = useEnLigne({ match, terrain, choisirTerrain, phase: phaseVue });
   // l'avatar de ton pote (reçu à la connexion) et ton camp : le match se recharge avec leurs têtes
@@ -511,22 +515,16 @@ export default function JouerPage() {
         <div className={cn("pointer-events-auto transition-opacity", (enJeu || realite.etat.actif) && "pointer-events-none opacity-0")}>
           <BoutonRetour parent="/" titre="Map" />
         </div>
-        {etat && enJeu && !etat.ralenti && (
-          <div className={cn("absolute left-1/2 top-[calc(env(safe-area-inset-top)+10px)] flex -translate-x-1/2 items-center overflow-hidden rounded-full bg-black/55 leading-none backdrop-blur", CLASSE_SCORE)}>
-            {/* (lot C) en paysage, le score grandit avec l'écran : lisible sur un stream en 16:9 */}
-            <span className="flex items-center gap-2 py-1.5 pl-3.5 pr-3 text-[22px] tabular-nums landscape:text-[clamp(22px,3.6vh,42px)]">
-              <span className="h-2.5 w-2.5 rounded-full border border-white/70 bg-black landscape:h-[clamp(10px,1.4vh,16px)] landscape:w-[clamp(10px,1.4vh,16px)]" />
-              {etat.noirs}
-              <span className="text-white/40">–</span>
-              {etat.blancs}
-              <span className="h-2.5 w-2.5 rounded-full bg-white landscape:h-[clamp(10px,1.4vh,16px)] landscape:w-[clamp(10px,1.4vh,16px)]" />
-            </span>
-            <span className="border-l border-white/15 py-1.5 pl-3 pr-3.5 text-[18px] tabular-nums text-white/80 landscape:text-[clamp(18px,3vh,34px)]">{chrono(etat.reste)}</span>
+        {/* (17/12) le tableau de la télé : Noirs, Blancs, le temps, et sa languette (arrêt, poteau, dernière minute) ; il
+            arrive au coup d'envoi (pas pendant l'habillage de l'avant-match) */}
+        {etat && enJeu && !etat.ralenti && !(phase === "intro" && !reduit) && (
+          <div className="absolute left-1/2 top-[calc(env(safe-area-inset-top)+10px)] -translate-x-1/2">
+            <BandeauScore noirs={etat.noirs} blancs={etat.blancs} reste={chrono(etat.reste)} annonce={etat.annonce ?? null} P={jeuCine?.joueursProfils ?? []} />
           </div>
         )}
         {/* l'élan : trois crans par équipe sous le tableau (Noirs à gauche, Blancs à droite), qui se remplissent vers
             l'extérieur ; un cran plein est blanc, deux crans pleins : la frappe surpuissante est prête */}
-        {etat && enJeu && !etat.ralenti && etat.elan && (
+        {etat && enJeu && !etat.ralenti && phase !== "but" && !(phase === "intro" && !reduit) && etat.elan && (
           <div className="absolute left-1/2 top-[calc(env(safe-area-inset-top)+52px)] flex -translate-x-1/2 items-center gap-3">
             {[0, 1].map((e) => (
               <div key={e} className={cn("flex gap-[3px]", e === 0 && "flex-row-reverse")}>
@@ -548,7 +546,7 @@ export default function JouerPage() {
       </div>
 
       {/* (bola-app#32, lot B) le plan d'une équipe, un instant sous le score ; « IA contre IA » tant que l'IA joue seule */}
-      {etat && enJeu && !etat.ralenti && (etat.tactique || etat.demo) && (
+      {etat && enJeu && !etat.ralenti && phase !== "but" && !(phase === "intro" && !reduit) && (etat.tactique || etat.demo) && (
         <div className="pointer-events-none absolute inset-x-0 top-[calc(env(safe-area-inset-top)+52px)] flex flex-col items-center gap-1.5 landscape:top-[calc(env(safe-area-inset-top)+max(52px,6.6vh+16px))]">
           {etat.demo && <span className="text-[11px] font-semibold uppercase tracking-[0.18em] text-white/60">IA contre IA</span>}
           {etat.tactique && (
@@ -583,8 +581,9 @@ export default function JouerPage() {
       )}
 
       {/* l'avant-match : les deux équipes face à face, deux volets (noir, blanc) qui s'ouvrent sur le terrain */}
-      {phase === "intro" && !reduit && etat?.terrain === "hippodrome" && <ArriveeCity />}
-      {phase === "intro" && !reduit && etat?.terrain !== "hippodrome" && (
+      {phase === "intro" && !reduit && etat?.terrain === "hippodrome" && <ArriveeCity match={jeuCine} photos={photos} />}
+      {phase === "intro" && !reduit && etat?.terrain !== "hippodrome" && jeuCine && <Habillage match={jeuCine} photos={photos} monCamp={monCamp} />}
+      {phase === "intro" && !reduit && etat?.terrain !== "hippodrome" && !jeuCine && (
         <div className="pointer-events-none absolute inset-0 overflow-hidden">
           <div className={cn("jeu-volet-g absolute inset-y-0 left-0 flex w-1/2 items-center justify-end bg-black pr-[7%] text-[clamp(40px,9vw,96px)] leading-none tracking-tight text-white", CLASSE_SCORE)}>NOIRS</div>
           <div className={cn("jeu-volet-d absolute inset-y-0 right-0 flex w-1/2 items-center justify-start bg-white pl-[7%] text-[clamp(40px,9vw,96px)] leading-none tracking-tight text-black", CLASSE_SCORE)}>BLANCS</div>
@@ -625,7 +624,15 @@ export default function JouerPage() {
 
       {/* (15/12) les cinématiques (célébration et ralenti du but) : le nom et le niveau au-dessus du buteur, les cartes des
           deux joueurs dans les coins, comme un duel ; rien de tout cela pendant le jeu */}
-      {etat && jeuCine && (etat.ralenti || phase === "but") && !etat.pause && <Cinematique match={jeuCine} monCamp={monCamp} />}
+      {etat && jeuCine && (etat.ralenti || phase === "but") && !etat.pause && <Cinematique match={jeuCine} />}
+      {/* (17/12) la diffusion : la carte du buteur en bas pendant la célébration ; le ralenti habillé (volet, « Ralenti »,
+          le duel buteur contre gardien) ; un volet quand le direct reprend ; l'homme du match à la fin */}
+      {etat && jeuCine && phase === "but" && !etat.ralenti && !etat.pause && dernierBut && !reduit && ralentiFiniPour !== etat.buts?.length && (
+        <TiersBut key={etat.buts?.length} but={dernierBut} P={jeuCine.joueursProfils} photos={photos} monCamp={monCamp} />
+      )}
+      {etat && jeuCine && etat.ralenti && <Ralenti but={dernierBut} P={jeuCine.joueursProfils} photos={photos} />}
+      {voletRetour > 0 && !reduit && <Volet key={voletRetour} />}
+      {etat && jeuCine && phase === "fin" && !salon && <HommeDuMatch buts={etat.buts ?? []} P={jeuCine.joueursProfils} photos={photos} moi={jeuCine.moi} />}
 
       {/* la pause (Menu / Options) : deux barres, sans texte */}
       {etat?.pause && (
@@ -870,13 +877,12 @@ export default function JouerPage() {
         </div>
       )}
 
+      <style>{STYLE_DIFFUSION}</style>
       <style>{`
         .jeu-mot { animation: jeu-mot .5s cubic-bezier(.2,.9,.3,1.2) both; text-shadow: 0 6px 30px rgba(0,0,0,.45); }
         @keyframes jeu-mot { from { transform: scale(.6); opacity: 0 } to { transform: none; opacity: 1 } }
         .jeu-fantome { animation: jeu-fantome 2.2s ease-in-out infinite; }
         .jeu-bande { animation: jeu-bande .35s ease-out both; }
-        .jeu-carte-duel { animation: jeu-carte-duel .4s cubic-bezier(.2,.8,.2,1) both; }
-        @keyframes jeu-carte-duel { from { opacity: 0; transform: translateY(-14px) scale(.92) } }
         .jeu-volet-g { animation: jeu-volet-g 1.5s cubic-bezier(.7,0,.2,1) both; }
         .jeu-volet-d { animation: jeu-volet-d 1.5s cubic-bezier(.7,0,.2,1) both; }
         @keyframes jeu-volet-g { 0% { transform: translateX(-100%) } 18%, 62% { transform: none } 100% { transform: translateX(-101%) } }
@@ -936,7 +942,7 @@ export default function JouerPage() {
  * bas à gauche, puis les deux équipes face à face, puis « Coup d'envoi » au coup de sifflet. Des bandeaux penchés, noir
  * et blanc, la police du score ; rien d'autre.
  */
-function ArriveeCity() {
+function ArriveeCity({ match, photos }: { match: MatchCine | null; photos: (string | null)[] }) {
   return (
     <div className="pointer-events-none absolute inset-0 overflow-hidden">
       <div className="arr-lieu absolute left-[4%] bottom-[12%] landscape:bottom-[14%]">
@@ -949,7 +955,10 @@ function ArriveeCity() {
           <span className="h-3 w-3 rounded-full border border-white/80 bg-black" />
           NOIRS
         </div>
+        {/* (17/12) les deux cartes de l'app, ta carte et celle d'en face, de chaque côté */}
+        {match && <CarteJoueur P={match.joueursProfils[4]} photo={photos[4]} largeur={92} delai={4.3} depart="gauche" />}
         <div className={cn("text-[clamp(18px,3vw,28px)] leading-none text-white/90", CLASSE_SCORE)}>VS</div>
+        {match && <CarteJoueur P={match.joueursProfils[9]} photo={photos[9]} largeur={92} delai={4.4} depart="droite" />}
         <div className={cn("arr-penche flex items-center gap-2 bg-white px-5 py-2 text-[clamp(28px,5vw,48px)] leading-none text-black", CLASSE_SCORE)}>
           BLANCS
           <span className="h-3 w-3 rounded-full bg-black" />

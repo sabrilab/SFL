@@ -1,0 +1,378 @@
+"use client";
+
+// L'habillage de la diffusion de Bola 27 (17/12/2026), comme à la télé.
+//
+// Sabri, 17/12 (vocal) : « améliore les HUD, notamment quand les cartes arrivent, il faut que ce soit exactement celle de
+// l'application. Les mêmes cartes. Il faut qu'il y ait une animation d'arrivée […] au début, un truc un peu comme ils
+// font à la télé quand il y a des matchs, avec tout un display spécifique par rapport à ce qui se passe », puis
+// « améliore aussi les cinématiques d'après-but ».
+//
+// Ce que ce fichier dessine (la page, ./page.tsx, le pose au-dessus du match ; rien ici ne touche à la simulation) :
+//   - CarteJoueur : LA carte de l'app (components/sfl/bola-card.tsx, BolaCard), avec la fiche du joueur tirée par
+//     lib/jeu/match.js (profilsJoueurs : nom d'utilisateur, poste de l'app, numéro, note, six stats) et son portrait pris
+//     dans le match (match.portraits) ; elle arrive en se retournant, un reflet passe sur le papier ;
+//   - Habillage : l'avant-match au plateau (6,6 s, la durée de l'intro) : le lieu, les compositions des Noirs puis des
+//     Blancs en cartes, le duel (ta carte contre celle d'en face), le coup d'envoi ;
+//   - BandeauScore : le tableau de la télé en haut (Noirs, Blancs, le temps), et ce qui se passe en jeu dans une
+//     languette qui sort de son côté (un arrêt, un poteau, la dernière minute), quelques secondes, sans couvrir le jeu ;
+//   - TiersBut : le bas de l'écran pendant la célébration : la carte du buteur, son nom, la minute, la passe décisive ;
+//   - Ralenti : l'habillage du ralenti du but : un volet au début, « Ralenti » dans un coin, les deux cartes du duel
+//     (le buteur, le gardien battu) dans les coins du haut ;
+//   - HommeDuMatch : à la fin, la carte du meilleur joueur, en MVP.
+// Noir et blanc, la police du score (Anton) ; rien de tout cela pendant le jeu, sauf le tableau et sa languette.
+
+import { useEffect, useState, type CSSProperties } from "react";
+import { BolaCard } from "@/components/sfl/bola-card";
+import { cn } from "@/lib/utils";
+import { CLASSE_SCORE } from "@/lib/jeu/police.js";
+
+export type FicheJoueur = {
+  nom: string;
+  niveau: number;
+  grade: string;
+  note: number;
+  e: number;
+  role: string;
+  poste: string;
+  numero: number;
+  stats: { VIT: number; TIR: number; PAS: number; DRI: number; DEF: number; PHY: number };
+};
+export type Annonce =
+  | { n: number; type: "but"; j: number; e: number; passeur: number | null; joue: number; score: [number, number] }
+  | { n: number; type: "arret"; j: number; e: number }
+  | { n: number; type: "poteau"; j: number | null; e: number | null }
+  | { n: number; type: "minute" };
+export type But = { j: number; e: number; passeur: number | null; joue: number; score: [number, number] };
+export type MatchDiffusion = { joueursProfils: FicheJoueur[]; portraits: (j: number) => string | null; moi: number };
+
+const NOMS = ["Noirs", "Blancs"];
+/** Le temps joué, comme à la télé : 1:24 */
+export const tempsJoue = (s: number) => {
+  const t = Math.max(0, Math.floor(s));
+  return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, "0")}`;
+};
+
+/** Les portraits des dix joueurs, pris dans le match une fois qu'il est sur le terrain (pas dans le salon). */
+export function usePortraits(match: MatchDiffusion | null, phase: string) {
+  const [pris, setPris] = useState<{ match: MatchDiffusion; photos: (string | null)[] } | null>(null);
+  const dejaPris = pris?.match === match;
+  useEffect(() => {
+    if (!match || phase === "attente" || dejaPris) return;
+    // (une image après le coup d'envoi de l'intro : les joueurs sont à leur place)
+    const id = window.setTimeout(() => setPris({ match, photos: match.joueursProfils.map((_, j) => match.portraits(j)) }), 140);
+    return () => clearTimeout(id);
+  }, [match, phase, dejaPris]);
+  return dejaPris ? pris!.photos : [];
+}
+
+/**
+ * LA carte de l'app (BolaCard), à la largeur voulue, qui arrive : elle monte en se retournant (de dos à face), se pose
+ * avec un léger rebond, et un reflet passe sur le papier. delai : en secondes.
+ */
+export function CarteJoueur({
+  P,
+  photo,
+  largeur,
+  delai = 0,
+  edition = "base",
+  className,
+  style,
+  depart = "bas",
+}: {
+  P: FicheJoueur;
+  photo: string | null | undefined;
+  largeur: number;
+  delai?: number;
+  edition?: "base" | "mvp";
+  className?: string;
+  style?: CSSProperties;
+  depart?: "bas" | "gauche" | "droite" | "haut";
+}) {
+  return (
+    <div
+      className={cn("dif-carte relative shrink-0", `dif-depuis-${depart}`, className)}
+      style={{ width: largeur, animationDelay: `${delai}s`, ...style }}
+    >
+      <div className="dif-carte-ombre" style={{ borderRadius: largeur * 0.09 }}>
+        <BolaCard
+          name={P.nom}
+          username={P.nom}
+          position={P.poste}
+          overall={P.note}
+          stats={P.stats}
+          numero={P.numero}
+          photo={photo ?? null}
+          edition={edition}
+          size={largeur / 254}
+        />
+      </div>
+      <span className="dif-reflet" style={{ animationDelay: `${delai + 0.55}s`, borderRadius: largeur * 0.09 }} />
+    </div>
+  );
+}
+
+/** La largeur d'une carte selon l'écran : une part de la hauteur (paysage), bornée par la largeur. */
+function useLargeurCarte(partH: number, partW: number, max: number) {
+  const lire = () => (typeof window === "undefined" ? 120 : Math.round(Math.min(window.innerHeight * partH, window.innerWidth * partW, max)));
+  const [l, setL] = useState(lire);
+  useEffect(() => {
+    const maj = () => setL(lire());
+    addEventListener("resize", maj);
+    return () => removeEventListener("resize", maj);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  return l;
+}
+
+/** Une pastille d'équipe : un rond noir bordé de blanc (Noirs) ou blanc (Blancs). */
+const Pastille = ({ e, className }: { e: number; className?: string }) => (
+  <span className={cn("inline-block shrink-0 rounded-full", e === 0 ? "border border-white/80 bg-black" : "bg-white", className)} />
+);
+
+/**
+ * L'avant-match au plateau, sur la durée de l'intro (6,6 s) : le lieu (0 → 6,2 s, en bas à gauche), la composition des
+ * Noirs (0,35 → 2,6 s), celle des Blancs (2,6 → 4,8 s), le duel (4,8 → 6,0 s), « Coup d'envoi » (5,9 → 6,6 s).
+ */
+export function Habillage({ match, photos, monCamp }: { match: MatchDiffusion; photos: (string | null)[]; monCamp: number }) {
+  const L = useLargeurCarte(0.3, 0.165, 176);
+  const Ld = useLargeurCarte(0.42, 0.22, 230);
+  const P = match.joueursProfils;
+  const compo = (e: number, cls: string) => (
+    <div className={cn("absolute inset-0 flex flex-col items-center justify-center", cls)}>
+      <div className="dif-titre-compo mb-[2.2vh] flex items-center gap-2.5">
+        <span className={cn("dif-penche px-4 py-1 text-[clamp(20px,4.4vh,34px)] leading-none", e === 0 ? "bg-black text-white ring-1 ring-white/40" : "bg-white text-black", CLASSE_SCORE)}>
+          {NOMS[e].toUpperCase()}
+        </span>
+        <span className="dif-penche bg-black/70 px-3 py-[5px] text-[11px] font-semibold uppercase tracking-[0.2em] text-white/85">La composition</span>
+      </div>
+      <div className="flex items-end gap-[1.4vw]">
+        {[0, 1, 2, 3, 4].map((r) => {
+          const j = e * 5 + r;
+          return <CarteJoueur key={j} P={P[j]} photo={photos[j]} largeur={L} delai={(e === 0 ? 0.45 : 2.7) + r * 0.11} />;
+        })}
+      </div>
+    </div>
+  );
+  const toi = monCamp * 5 + 4, face = (1 - monCamp) * 5 + 4;
+  return (
+    <div className="dif-habillage pointer-events-none absolute inset-0 overflow-hidden">
+      <div className="dif-voile absolute inset-0" />
+      {compo(0, "dif-compo-1")}
+      {compo(1, "dif-compo-2")}
+      {/* le duel : ta carte contre celle d'en face */}
+      <div className="dif-duel absolute inset-0 flex items-center justify-center gap-[5vw]">
+        <CarteJoueur P={P[toi]} photo={photos[toi]} largeur={Ld} delai={4.85} depart="gauche" />
+        <span className={cn("text-[clamp(26px,6vh,52px)] leading-none text-white", CLASSE_SCORE)}>VS</span>
+        <CarteJoueur P={P[face]} photo={photos[face]} largeur={Ld} delai={4.95} depart="droite" />
+      </div>
+      <div className="dif-envoi absolute inset-x-0 top-1/2 -translate-y-1/2 text-center">
+        <span className={cn("dif-penche inline-block bg-white px-6 py-2 text-[clamp(34px,8vh,72px)] leading-none tracking-tight text-black", CLASSE_SCORE)}>COUP D&apos;ENVOI</span>
+      </div>
+      <div className="dif-lieu absolute bottom-[5%] left-[3.5%]">
+        <div className="dif-penche inline-block bg-white px-3 py-[3px] text-[10px] font-bold uppercase tracking-[0.22em] text-black">Bola 27 · en direct</div>
+        <div className={cn("dif-penche mt-1 bg-black/85 px-4 py-1.5 text-[clamp(20px,4.6vh,40px)] leading-none tracking-tight text-white", CLASSE_SCORE)}>STADE BOLA</div>
+      </div>
+    </div>
+  );
+}
+
+/** La languette du tableau : ce qui se passe en jeu, quelques secondes. */
+function texteAnnonce(a: Annonce, P: FicheJoueur[]): { mot: string; qui?: string; e?: number } | null {
+  if (a.type === "arret") return { mot: "Arrêt", qui: `@${P[a.j]?.nom ?? ""}`, e: a.e };
+  if (a.type === "poteau") return { mot: "Poteau", e: a.e ?? undefined };
+  if (a.type === "minute") return { mot: "Dernière minute" };
+  return null;
+}
+
+/**
+ * Le tableau de la télé : [● NOIRS 1][0 BLANCS ○][1:24], et sa languette. Le chiffre de l'équipe qui marque saute.
+ */
+export function BandeauScore({ noirs, blancs, reste, annonce, P }: { noirs: number; blancs: number; reste: string; annonce: Annonce | null; P: FicheJoueur[] }) {
+  // (la languette se retire d'elle-même : l'annonce vue reste vue, la suivante la remplace)
+  const [finie, setFinie] = useState(-1);
+  useEffect(() => {
+    if (!annonce || annonce.type === "but") return;
+    const n = annonce.n;
+    const id = window.setTimeout(() => setFinie(n), 2800);
+    return () => clearTimeout(id);
+  }, [annonce]);
+  const vue = annonce && annonce.type !== "but" && annonce.n !== finie ? annonce : null;
+  const t = vue ? texteAnnonce(vue, P) : null;
+  return (
+    <div className={cn("dif-bandeau relative flex items-stretch leading-none", CLASSE_SCORE)}>
+      <div className="flex items-stretch overflow-hidden rounded-[7px] shadow-[0_6px_24px_rgba(0,0,0,.35)]">
+        <span className="flex items-center gap-2 bg-black py-[7px] pl-3 pr-2.5 text-[15px] tracking-[0.04em] text-white landscape:text-[clamp(15px,2.6vh,26px)]">
+          <Pastille e={0} className="h-2.5 w-2.5" />
+          NOI
+          <span key={`n${noirs}`} className="dif-chiffre ml-1 min-w-[0.7em] text-center text-[20px] tabular-nums landscape:text-[clamp(20px,3.4vh,34px)]">{noirs}</span>
+        </span>
+        <span className="flex items-center gap-2 bg-white py-[7px] pl-2.5 pr-3 text-[15px] tracking-[0.04em] text-black landscape:text-[clamp(15px,2.6vh,26px)]">
+          <span key={`b${blancs}`} className="dif-chiffre mr-1 min-w-[0.7em] text-center text-[20px] tabular-nums landscape:text-[clamp(20px,3.4vh,34px)]">{blancs}</span>
+          BLA
+          <Pastille e={1} className="h-2.5 w-2.5 ring-1 ring-black/30" />
+        </span>
+        <span className="flex items-center bg-black/60 px-3 text-[17px] tabular-nums text-white/90 backdrop-blur landscape:text-[clamp(17px,2.9vh,30px)]">{reste}</span>
+      </div>
+      {t && (
+        <div key={vue!.n} className="dif-languette absolute left-full top-0 flex h-full items-center pl-1.5">
+          <span className="flex h-full items-center gap-2 rounded-[6px] bg-white px-3 text-[13px] uppercase tracking-[0.06em] text-black shadow-[0_6px_24px_rgba(0,0,0,.35)] landscape:text-[clamp(13px,2.2vh,22px)]">
+            {t.e != null && <Pastille e={t.e} className="h-2 w-2 ring-1 ring-black/30" />}
+            {t.mot}
+            {t.qui && <span className="font-sans text-[0.72em] font-semibold normal-case tracking-normal text-black/60">{t.qui}</span>}
+          </span>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** Le bas de l'écran pendant la célébration : la carte du buteur, BUT, son nom, la minute, la passe décisive. */
+export function TiersBut({ but, P, photos, monCamp }: { but: But; P: FicheJoueur[]; photos: (string | null)[]; monCamp: number }) {
+  const L = useLargeurCarte(0.27, 0.15, 150);
+  const B = P[but.j];
+  if (!B) return null;
+  const passe = but.passeur != null ? P[but.passeur] : null;
+  return (
+    <div className="dif-tiers pointer-events-none absolute flex items-end gap-3" style={{ left: "calc(env(safe-area-inset-left) + 3.5%)", bottom: "calc(env(safe-area-inset-bottom) + 6%)" }}>
+      <CarteJoueur P={B} photo={photos[but.j]} largeur={L} delai={0.25} depart="gauche" />
+      <div className="dif-tiers-texte mb-1 flex flex-col items-start gap-1">
+        <span className={cn("dif-penche flex items-center gap-2 px-3 py-[3px] text-[11px] font-bold uppercase tracking-[0.22em]", but.e === 0 ? "bg-black text-white ring-1 ring-white/40" : "bg-white text-black")}>
+          <Pastille e={but.e} className="h-2 w-2" />
+          But · {tempsJoue(but.joue)}
+        </span>
+        <span className={cn("dif-penche bg-black/85 px-3.5 py-1.5 text-[clamp(22px,5.2vh,44px)] leading-none tracking-tight text-white", CLASSE_SCORE)}>
+          @{B.nom}
+          {but.j === monCamp * 5 + 4 && <span className="ml-2 align-middle text-[0.5em] text-white/60">TOI</span>}
+        </span>
+        <span className="dif-penche bg-black/70 px-3 py-1 text-[11px] font-semibold uppercase tracking-[0.14em] text-white/85">
+          {passe ? `Passe de @${passe.nom}` : `${NOMS[0]} ${but.score[0]} – ${but.score[1]} ${NOMS[1]}`}
+        </span>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * Le ralenti : un volet (deux bandes, noire puis blanche, qui traversent l'écran avec BOLA 27) au début ; « Ralenti »
+ * en haut à gauche ; les deux cartes du duel en haut à droite : le buteur contre le gardien battu.
+ */
+export function Ralenti({ but, P, photos }: { but: But | null; P: FicheJoueur[]; photos: (string | null)[] }) {
+  const L = useLargeurCarte(0.2, 0.1, 120);
+  const g = but ? (1 - but.e) * 5 : null;
+  return (
+    <div className="pointer-events-none absolute inset-0 overflow-hidden">
+      <Volet />
+      <div className="dif-tag-ralenti absolute flex items-center gap-2" style={{ top: "calc(env(safe-area-inset-top) + 4%)", left: "calc(env(safe-area-inset-left) + 3%)" }}>
+        <span className="dif-point h-2 w-2 rounded-full bg-white" />
+        <span className={cn("dif-penche bg-black/80 px-3 py-1 text-[clamp(14px,2.8vh,22px)] leading-none tracking-[0.08em] text-white", CLASSE_SCORE)}>RALENTI</span>
+      </div>
+      {but && g != null && P[but.j] && P[g] && (
+        <div className="absolute flex items-start gap-2" style={{ top: "calc(env(safe-area-inset-top) + 4%)", right: "calc(env(safe-area-inset-right) + 3%)" }}>
+          <CarteJoueur P={P[but.j]} photo={photos[but.j]} largeur={L} delai={0.55} depart="haut" style={{ rotate: "-3deg" }} />
+          <span className={cn("dif-vs mt-[30%] text-[clamp(14px,2.6vh,22px)] leading-none text-white", CLASSE_SCORE)}>VS</span>
+          <CarteJoueur P={P[g]} photo={photos[g]} largeur={L} delai={0.68} depart="haut" style={{ rotate: "3deg" }} />
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** Le volet de la télé : une bande noire puis une blanche traversent l'écran, BOLA 27 au milieu (0,7 s). */
+export function Volet() {
+  return (
+    <div className="dif-volet pointer-events-none absolute inset-0 overflow-hidden">
+      <span className="dif-volet-noir absolute inset-y-[-10%] left-0 w-[70%] bg-black" />
+      <span className="dif-volet-blanc absolute inset-y-[-10%] left-0 flex w-[55%] items-center justify-center bg-white">
+        <span className={cn("text-[clamp(28px,7vh,64px)] leading-none tracking-tight text-black", CLASSE_SCORE)}>BOLA 27</span>
+      </span>
+    </div>
+  );
+}
+
+/** À la fin : la carte du meilleur joueur du match, en MVP. */
+export function HommeDuMatch({ buts, P, photos, moi }: { buts: But[]; P: FicheJoueur[]; photos: (string | null)[]; moi: number }) {
+  const L = useLargeurCarte(0.4, 0.24, 210);
+  // le meilleur buteur (le dernier à avoir marqué en cas d'égalité) ; un match sans but : ton joueur
+  const compte = new Map<number, number>();
+  for (const b of buts) compte.set(b.j, (compte.get(b.j) ?? 0) + 2);
+  for (const b of buts) if (b.passeur != null) compte.set(b.passeur, (compte.get(b.passeur) ?? 0) + 1);
+  let j = moi, best = -1;
+  for (const b of buts) {
+    const v = compte.get(b.j) ?? 0;
+    if (v >= best) { best = v; j = b.j; }
+  }
+  const P0 = P[j];
+  if (!P0) return null;
+  const nb = buts.filter((b) => b.j === j).length;
+  return (
+    <div className="dif-mvp pointer-events-none absolute flex flex-col items-center gap-2 portrait:hidden" style={{ left: "calc(env(safe-area-inset-left) + 5%)", top: "50%", transform: "translateY(-50%)" }}>
+      <span className={cn("dif-penche bg-white px-3 py-[3px] text-[11px] font-bold uppercase tracking-[0.22em] text-black")}>Homme du match</span>
+      <CarteJoueur P={P0} photo={photos[j]} largeur={L} delai={0.4} edition="mvp" />
+      <span className="text-[11px] font-semibold uppercase tracking-[0.18em] text-white/70">
+        {nb ? `${nb} but${nb > 1 ? "s" : ""}` : "Le match"} · {NOMS[P0.e]}
+      </span>
+    </div>
+  );
+}
+
+/** Les animations de l'habillage (une seule feuille, posée par la page). Mouvement réduit : tout apparaît sans bouger. */
+export const STYLE_DIFFUSION = `
+  .dif-penche { transform: skewX(-12deg); }
+  .dif-carte { animation: dif-carte .75s cubic-bezier(.2,.85,.25,1.08) both; }
+  .dif-carte-ombre { box-shadow: 0 14px 40px rgba(0,0,0,.5); }
+  .dif-depuis-bas { --dx: 0px; --dy: 46px; --ry: -110deg; }
+  .dif-depuis-haut { --dx: 0px; --dy: -40px; --ry: 110deg; }
+  .dif-depuis-gauche { --dx: -60px; --dy: 0px; --ry: -110deg; }
+  .dif-depuis-droite { --dx: 60px; --dy: 0px; --ry: 110deg; }
+  @keyframes dif-carte {
+    0% { opacity: 0; transform: perspective(900px) translate(var(--dx), var(--dy)) rotateY(var(--ry)) scale(.86); }
+    45% { opacity: 1; }
+    72% { transform: perspective(900px) translate(0, -4px) rotateY(-6deg) scale(1.03); }
+    100% { opacity: 1; transform: perspective(900px); }
+  }
+  .dif-reflet { position: absolute; inset: 0; pointer-events: none; overflow: hidden; mix-blend-mode: screen;
+    background: linear-gradient(105deg, transparent 35%, rgba(255,255,255,.55) 48%, rgba(255,255,255,.1) 56%, transparent 64%) no-repeat;
+    background-size: 260% 100%; background-position: 140% 0; animation: dif-reflet .9s ease-out both; }
+  @keyframes dif-reflet { from { background-position: 140% 0 } to { background-position: -60% 0 } }
+
+  .dif-voile { background: radial-gradient(ellipse at 50% 55%, rgba(0,0,0,.35), rgba(0,0,0,.72)); animation: dif-voile 6.6s linear both; }
+  @keyframes dif-voile { 0%, 3% { opacity: 0 } 8%, 86% { opacity: 1 } 96%, 100% { opacity: 0 } }
+  .dif-compo-1 { animation: dif-compo-1 6.6s linear both; }
+  .dif-compo-2 { animation: dif-compo-2 6.6s linear both; }
+  @keyframes dif-compo-1 { 0%, 4% { opacity: 0 } 5%, 36% { opacity: 1; transform: none } 39%, 100% { opacity: 0; transform: translateX(-4%) } }
+  @keyframes dif-compo-2 { 0%, 38% { opacity: 0; transform: translateX(4%) } 40%, 70% { opacity: 1; transform: none } 73%, 100% { opacity: 0; transform: translateX(-4%) } }
+  .dif-titre-compo { animation: dif-titre .5s cubic-bezier(.2,.8,.2,1) both; }
+  .dif-compo-1 .dif-titre-compo { animation-delay: .3s }
+  .dif-compo-2 .dif-titre-compo { animation-delay: 2.55s }
+  @keyframes dif-titre { from { opacity: 0; transform: translateX(-30px) } to { opacity: 1; transform: none } }
+  .dif-duel { animation: dif-duel 6.6s linear both; }
+  @keyframes dif-duel { 0%, 71% { opacity: 0 } 73%, 88% { opacity: 1; transform: none } 91%, 100% { opacity: 0; transform: scale(1.06) } }
+  .dif-envoi { animation: dif-envoi 6.6s cubic-bezier(.2,.9,.3,1.2) both; }
+  @keyframes dif-envoi { 0%, 88% { opacity: 0; transform: translateY(-50%) scale(.7) } 91%, 98% { opacity: 1; transform: translateY(-50%) } 100% { opacity: 0; transform: translateY(-50%) } }
+  .dif-lieu { animation: dif-lieu 6.6s cubic-bezier(.2,.8,.2,1) both; }
+  @keyframes dif-lieu { 0%, 2% { opacity: 0; transform: translateX(-24px) } 7%, 86% { opacity: 1; transform: none } 92%, 100% { opacity: 0 } }
+
+  .dif-bandeau { animation: dif-bandeau .55s cubic-bezier(.2,.8,.2,1) both; }
+  @keyframes dif-bandeau { from { opacity: 0; transform: translateY(-14px) } to { opacity: 1; transform: none } }
+  .dif-chiffre { display: inline-block; animation: dif-chiffre .6s cubic-bezier(.2,.9,.3,1.3) both; }
+  @keyframes dif-chiffre { 0% { transform: translateY(70%); opacity: 0 } 60% { transform: translateY(-12%) scale(1.25); opacity: 1 } 100% { transform: none } }
+  .dif-languette { animation: dif-languette 2.8s cubic-bezier(.2,.8,.2,1) both; }
+  @keyframes dif-languette { 0% { opacity: 0; transform: translateX(-12px) } 10%, 86% { opacity: 1; transform: none } 100% { opacity: 0; transform: translateX(-6px) } }
+
+  .dif-tiers-texte > * { animation: dif-titre .45s cubic-bezier(.2,.8,.2,1) both; }
+  .dif-tiers-texte > :nth-child(1) { animation-delay: .45s } .dif-tiers-texte > :nth-child(2) { animation-delay: .55s } .dif-tiers-texte > :nth-child(3) { animation-delay: .68s }
+
+  .dif-volet-noir { animation: dif-volet .7s cubic-bezier(.7,0,.3,1) both; }
+  .dif-volet-blanc { animation: dif-volet .7s cubic-bezier(.7,0,.3,1) .06s both; }
+  @keyframes dif-volet { 0% { transform: translateX(-110%) skewX(-14deg) } 100% { transform: translateX(240%) skewX(-14deg) } }
+  .dif-tag-ralenti { animation: dif-titre .45s cubic-bezier(.2,.8,.2,1) .5s both; }
+  .dif-point { animation: dif-point 1.1s ease-in-out infinite; }
+  @keyframes dif-point { 0%, 100% { opacity: 1 } 50% { opacity: .2 } }
+  .dif-vs { animation: dif-titre .4s ease-out .8s both; }
+  .dif-mvp > :first-child, .dif-mvp > :last-child { animation: dif-titre .45s cubic-bezier(.2,.8,.2,1) .7s both; }
+
+  @media (prefers-reduced-motion: reduce) {
+    .dif-carte, .dif-reflet, .dif-titre-compo, .dif-chiffre, .dif-tiers-texte > *, .dif-tag-ralenti, .dif-vs, .dif-mvp > *, .dif-bandeau { animation: none !important; }
+    .dif-volet { display: none; }
+  }
+`;

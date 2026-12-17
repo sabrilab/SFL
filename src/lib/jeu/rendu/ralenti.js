@@ -18,6 +18,8 @@
 //   3. du cube, à la verticale : de 0,8 s avant à 0,5 s après, à 0,5× ;
 // un fondu au noir de 0,18 s entre deux plans (par l'exposition : aucune passe de plus). Un toucher, A / ✕, Entrée ou
 // Espace passe le ralenti. Mouvement réduit : jamais de ralenti (ni de plan qui bouge).
+// (15/12) des variantes d'un but à l'autre (célébration en gros plan, plan aérien) ; (17/12) le plan de la frappe,
+// derrière l'épaule du buteur, et le gros plan qui tourne autour de lui : VARIANTES_RALENTI ci-dessous.
 
 export const PLANS_RALENTI = [
   { nom: 'derriere', de: -2.2, a: 0.6, vitesse: 0.6 },
@@ -28,11 +30,16 @@ export const PLANS_RALENTI = [
 // aérien ») deux plans de plus, et des variantes qui tournent d'un but à l'autre (la première : les trois plans d'origine)
 export const PLAN_CELEBRATION = { nom: 'celebration', de: 0.2, a: 1.4, vitesse: 0.5 };
 export const PLAN_AERIEN = { nom: 'aerien', de: -2.0, a: 0.5, vitesse: 0.55 };
+// (17/12, Sabri : « améliore aussi les cinématiques d'après-but ») le plan de la frappe, comme le contrechamp de la télé :
+// derrière l'épaule du buteur, bas, la caméra qui glisse doucement de côté pendant que la balle part vers le but ; la
+// célébration tourne lentement autour du buteur en se rapprochant. Le premier but du match a la liste la plus riche.
+export const PLAN_FRAPPE = { nom: 'frappe', de: -1.6, a: 0.2, vitesse: 0.45 };
 export const VARIANTES_RALENTI = [
-  PLANS_RALENTI,
-  [PLANS_RALENTI[0], PLANS_RALENTI[1], PLAN_CELEBRATION],
+  [PLAN_FRAPPE, PLANS_RALENTI[0], PLAN_CELEBRATION],
   [PLAN_AERIEN, PLANS_RALENTI[1], PLAN_CELEBRATION],
-  [PLANS_RALENTI[0], PLAN_AERIEN, PLANS_RALENTI[2]],
+  [PLANS_RALENTI[0], PLANS_RALENTI[1], PLAN_CELEBRATION],
+  [PLAN_FRAPPE, PLAN_AERIEN, PLANS_RALENTI[2]],
+  PLANS_RALENTI,
 ];
 export const RALENTI = { duree: 4.6, frequence: 30, apres: 1.4, fondu: 0.18 };
 
@@ -173,7 +180,7 @@ export const dureeRalenti = (R) => (R.liste ?? []).reduce((s, p) => s + p.ecran,
 /**
  * La caméra d'un plan (repère du jeu), qui suit la balle par un filtre doux (aucun tremblement) : c garde l'état
  * ({ pos, regard } et la balle suivie), remis à zéro au début de chaque plan (premier = true).
- * info : { zBut (la ligne du but marqué), xBut, buteur {x, z} (au moment du but) }.
+ * info : { zBut (la ligne du but marqué), xBut, buteur {x, z} (au moment du but), tir {x, z} (d'où il a frappé, s'il est connu) }.
  */
 export function cameraPlan(c, plan, info, balle, dt, premier) {
   const s = Math.sign(info.zBut) || 1;
@@ -198,11 +205,27 @@ export function cameraPlan(c, plan, info, balle, dt, premier) {
     pos.x = Math.max(-8.5, Math.min(8.5, cote * (Math.abs(bx) + 3.6))); pos.y = 0.5; pos.z = mz;
     regard.x = suivi.x; regard.y = 0.55; regard.z = suivi.z * 0.7 + mz * 0.3;
     c.fov = 50;
+  } else if (plan.nom === 'frappe') {
+    // (17/12) derrière l'épaule du buteur, à 1,25 m du sol, tournée vers le but ; elle glisse de côté (0,15 m/s, sans
+    // à-coup) et suit la balle de loin : le tir part dans le cadre
+    // (d'où il a frappé ; à défaut, où il était quand la balle est entrée)
+    const bx = (info.tir ?? info.buteur).x, bz = (info.tir ?? info.buteur).z;
+    const dx = info.xBut - bx, dz = info.zBut - bz, l = Math.hypot(dx, dz) || 1, ux = dx / l, uz = dz / l;
+    if (premier || c.glisse == null) c.glisse = 0;
+    c.glisse += dt * 0.22;
+    const cote = bx >= 0 ? -1 : 1;
+    const lat = 0.45 + c.glisse * 0.7;
+    pos.x = bx - ux * 3.1 + uz * cote * lat; pos.y = 1.25; pos.z = bz - uz * 3.1 - ux * cote * lat;
+    regard.x = bx + (suivi.x - bx) * 0.4 + ux * 2.4; regard.y = 0.9 + Math.min(1.2, suivi.y) * 0.3; regard.z = bz + (suivi.z - bz) * 0.4 + uz * 2.4;
+    c.fov = 44;
   } else if (plan.nom === 'celebration') {
     // le buteur en gros plan, de face, à hauteur de visage (info.cible : où il est et vers où il regarde, à cette image) ;
-    // la caméra le suit par un filtre doux
+    // la caméra le suit par un filtre doux ; (17/12) elle tourne lentement autour de lui (0,28 rad/s) en se rapprochant
     const C = info.cible ?? { x: info.buteur.x, z: info.buteur.z, fx: 0, fz: -s };
-    const vx = C.x + C.fx * 2.5 - C.fz * 0.5, vz = C.z + C.fz * 2.5 + C.fx * 0.5;
+    if (premier || c.orbite == null) c.orbite = 0;
+    c.orbite += dt;
+    const a0 = Math.atan2(C.fx, C.fz) - 0.35 + c.orbite * 0.28, d = Math.max(1.9, 2.6 - c.orbite * 0.18);
+    const vx = C.x + Math.sin(a0) * d, vz = C.z + Math.cos(a0) * d;
     if (premier || c.cx == null) { c.cx = C.x; c.cz = C.z; c.vx = vx; c.vz = vz; }
     else { const k = 1 - Math.exp(-dt * 5); c.cx += (C.x - c.cx) * k; c.cz += (C.z - c.cz) * k; c.vx += (vx - c.vx) * k; c.vz += (vz - c.vz) * k; }
     pos.x = c.vx; pos.y = 1.5; pos.z = c.vz;

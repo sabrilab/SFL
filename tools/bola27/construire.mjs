@@ -53,7 +53,66 @@ const REMPLACANTS = {
   "next/link": "remplacants/lien.tsx",
 };
 // Les seuls fichiers de src/ admis dans le paquet : la page du jeu et ses composants, le moteur, et cn().
-const PERMIS = ["src/app/jouer/", "src/lib/jeu/", "src/lib/utils.ts"];
+// (17/12, Sabri : « quand les cartes arrivent, il faut que ce soit exactement celles de l'application ») la carte de
+// l'app (components/sfl/bola-card.tsx) et ce qu'elle importe, fichier par fichier : son dessin, ses matières, ses motifs,
+// les règles pures qu'elle lit. Aucun ne touche un compte ni des données (pas de Supabase : la garde le vérifie encore).
+// Si la carte de l'app se met à importer un autre fichier, la construction le nomme : le relire, puis l'ajouter ici.
+const CARTE_APP = [
+  "src/components/sfl/afrique/afrique-du-sud.tsx",
+  "src/components/sfl/afrique/algerie.tsx",
+  "src/components/sfl/afrique/cameroun.tsx",
+  "src/components/sfl/afrique/cote-d-ivoire.tsx",
+  "src/components/sfl/afrique/egypte.tsx",
+  "src/components/sfl/afrique/kenya.tsx",
+  "src/components/sfl/afrique/mali.tsx",
+  "src/components/sfl/afrique/maroc.tsx",
+  "src/components/sfl/afrique/motifs-afrique.tsx",
+  "src/components/sfl/afrique/nigeria.tsx",
+  "src/components/sfl/afrique/ouganda.tsx",
+  "src/components/sfl/afrique/outils.ts",
+  "src/components/sfl/afrique/registre.ts",
+  "src/components/sfl/afrique/senegal.tsx",
+  "src/components/sfl/afrique/tanzanie.tsx",
+  "src/components/sfl/badge-3d.tsx",
+  "src/components/sfl/bola-card.tsx",
+  "src/components/sfl/emblemes.ts",
+  "src/components/sfl/finitions-carte.ts",
+  "src/components/sfl/habillage-carte.tsx",
+  "src/components/sfl/insigne-carte.tsx",
+  "src/components/sfl/marques-carte.tsx",
+  "src/components/sfl/motif-carte.tsx",
+  "src/components/sfl/motifs-givre.tsx",
+  "src/components/sfl/motifs-offerts.tsx",
+  "src/components/sfl/motifs-passe.tsx",
+  "src/components/sfl/motifs-recrues.tsx",
+  "src/components/sfl/skins-arbitre.ts",
+  "src/components/sfl/skins-offerts.ts",
+  "src/components/sfl/skins-passe.ts",
+  "src/components/sfl/skins-recrues.ts",
+  "src/lib/sfl/badges-3d/objets.ts",
+  "src/lib/sfl/badges-3d/rendu.ts",
+  "src/lib/sfl/cartons.ts",
+  "src/lib/sfl/compte-vitrine.ts",
+  "src/lib/sfl/convocation-temps.ts",
+  "src/lib/sfl/engine.ts",
+  "src/lib/sfl/epoques.ts",
+  "src/lib/sfl/fin-de-saison.ts",
+  "src/lib/sfl/gardien.ts",
+  "src/lib/sfl/hidden.ts",
+  "src/lib/sfl/horloge.ts",
+  "src/lib/sfl/pack-afrique.ts",
+  "src/lib/sfl/rangs.ts",
+  "src/lib/sfl/revelation.ts",
+  "src/lib/sfl/saisie/brouillon.ts",
+  "src/lib/sfl/saisie/effectif.ts",
+  "src/lib/sfl/saisie/engine.ts",
+  "src/lib/sfl/saisie/equipes.ts",
+  "src/lib/sfl/saisie/evolution.ts",
+  "src/lib/sfl/saisie/mutations.ts",
+  "src/lib/sfl/saisie/types.ts",
+  "src/lib/sfl/trophees.ts",
+];
+const PERMIS = ["src/app/jouer/", "src/lib/jeu/", "src/lib/utils.ts", ...CARTE_APP];
 const EXCLUS = ["src/app/jouer/studio/"]; // le studio du jeu (photos des joueurs) reste dans l'app
 // Ce qui n'a jamais sa place dans le jeu seul.
 const INTERDIT = /^(next(\/|$)|@supabase\/|server-only$|pg$|@vercel\/)/;
@@ -306,7 +365,8 @@ const poids = (filtre) => tous.filter(filtre).reduce((s, f) => s + statSync(f).s
 const total = poids(() => true);
 console.log(`Bola 27 : construit dans ${rel(SORTIE) || SORTIE} en ${((Date.now() - debut) / 1000).toFixed(1)} s`);
 const deSrc = entrees.filter((f) => f.startsWith("src/"));
-const groupes = PERMIS.map((p) => `${p.replace(/^src\//, "").replace(/\/$/, "")} : ${deSrc.filter((f) => f.startsWith(p)).length}`);
+const groupes = PERMIS.filter((p) => !CARTE_APP.includes(p)).map((p) => `${p.replace(/^src\//, "").replace(/\/$/, "")} : ${deSrc.filter((f) => f.startsWith(p)).length}`);
+groupes.push(`la carte de l'app : ${deSrc.filter((f) => CARTE_APP.includes(f)).length}`);
 const paquets = [...new Set(entrees.map((f) => f.match(/node_modules\/((@[^/]+\/)?[^/]+)/)?.[1]).filter(Boolean))].sort();
 console.log(`  sources        ${deSrc.length} fichiers de src/ (${groupes.join(", ")}), ${entrees.filter((f) => f.startsWith("tools/bola27/")).length} de tools/bola27, paquets : ${paquets.join(", ")}`);
 console.log(`  page et code   ${ko(poids((f) => f.includes(`${sep}bola27${sep}`) && f.endsWith(".js")))} (JavaScript), ${ko(statSync(join(SORTIE, "bola27", nomCss)).size)} (CSS)`);
