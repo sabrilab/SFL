@@ -1070,7 +1070,9 @@ async function banc() {
     assert.ok(/horsSfl === false && vueBolaSure === true \? adherents/.test(porte), "la porte des adhérents ne renvoie que sur la réponse de Stripe");
     assert.ok(/&& apresJourneeGratuite\(maintenant\)\)\)/.test(requisSrc) && /if \(!utile \|\| maintenant == null\) return false;/.test(requisSrc), "pas de Stripe utile (admin, journée offerte, paiement coupé) : pas de vue Bola");
     const adh = /const PAGES_ADHERENTS[\s\S]*?\];/.exec(porte)?.[0] ?? "";
-    for (const r of ["/ligue", "/saisons", "/palmares", "/stats", "/profil/saison", "/profil/flair", "/profil/evolution"]) assert.ok(adh.includes(`["${r}"`), `porte des adhérents : ${r}`);
+    for (const r of ["/profil/saison", "/profil/flair", "/profil/evolution"]) assert.ok(adh.includes(`["${r}"`), `porte des adhérents : ${r}`);
+    // Bola, 17/12 : les Actus de la SFL sont à tous les inscrits (porte-sfl.tsx).
+    for (const r of ["/ligue", "/saisons", "/palmares", "/stats"]) assert.ok(!adh.includes(`["${r}"`), `les Actus restent au non-adhérent : ${r}`);
     for (const r of ["/discussions", "/vestiaire"]) assert.ok(!adh.includes(`["${r}"`), `la convocation reste au non-adhérent : ${r}`);
     for (const t of ["VoteDuJour", "MesCartons", "BoutonBlessure", "PhotosDuJoueur", "journees.valeur"]) assert.ok(new RegExp(`\\{ligue && [^\\n]*${t}`).test(profil), `Ma carte : ${t} pour les adhérents`);
     assert.ok(/sfl=\{ligue\}/.test(profil), "Ma carte : le badge SFL pour les adhérents");

@@ -45,6 +45,11 @@
 // revérifie : le filleul ne naît pas en attente, hors de Bola, pour une
 // lecture manquée (28/10/2026).
 //
+// Joueur ou supporter (Bola, 17/12/2026, lib/sfl/compte.ts) : sous « Crée ta carte. », « Tu viens
+// pour jouer ou pour suivre ? ». Qui vient pour suivre saute son jeu et son gabarit : son nom, sa
+// date de naissance (l'accord d'un parent avant 15 ans), son compte. Sa carte n'a pas de note.
+// Un lien d'équipe, c'est pour jouer : pas de question.
+//
 // Page publique (hors de la porte de connexion, voir AuthGate).
 
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -115,7 +120,7 @@ const STATS_DEPART: Stats = { VIT: 75, TIR: 75, PAS: 75, DRI: 75, DEF: 75, PHY: 
 
 const BROUILLON = "sfl-inscription";
 
-type Formulaire = Omit<Inscription, "motDePasse" | "sexe"> & { sexe: Sexe | null };
+type Formulaire = Omit<Inscription, "motDePasse" | "sexe" | "compte"> & { sexe: Sexe | null; compte: "joueur" | "supporter" };
 
 const VIDE: Formulaire = {
   prenom: "",
@@ -130,6 +135,7 @@ const VIDE: Formulaire = {
   pied: "droit",
   poste: "MC",
   sexe: null,
+  compte: "joueur",
 };
 
 /* ───────────────────────────── Briques ───────────────────────────── */
@@ -337,7 +343,9 @@ export default function InscriptionPage() {
   // Par Google ou Apple : ni email (le fournisseur le donne), ni mot de passe.
   // Venu par un lien (équipe, parrain) : pas les quatre photos en pied.
   const court = !!equipe || !!parrain || !ANGLES_A_L_INSCRIPTION;
-  const etapes: readonly Etape[] = ETAPES.filter((e) => !(court && e === "angles"));
+  // Venu pour suivre : ni gabarit ni photos en pied (lib/sfl/compte.ts).
+  const supporter = f.compte === "supporter" && !equipe;
+  const etapes: readonly Etape[] = ETAPES.filter((e) => !((court || supporter) && e === "angles") && !(supporter && e === "gabarit"));
   /** Les étapes comptées par la barre de progression (ni l'accueil, ni la fin). */
   const parcours = etapes.slice(1, -1);
   /** L'étape qui crée le compte. */
@@ -506,8 +514,9 @@ export default function InscriptionPage() {
       position: f.poste,
       overall: ovr(STATS_DEPART),
       stats: STATS_DEPART,
+      supporter,
     }),
-    [nomCarte, pseudo, f.poste]
+    [nomCarte, pseudo, f.poste, supporter]
   );
 
   /** L'étape peut-elle être quittée ? Renvoie la raison sinon. */
@@ -580,6 +589,7 @@ export default function InscriptionPage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           ...f,
+          compte: supporter ? "supporter" : "joueur",
           sexe: f.sexe ?? undefined,
           pseudo,
           motDePasse,
@@ -651,6 +661,7 @@ export default function InscriptionPage() {
         body: JSON.stringify({
           action: "finir",
           ...fiche,
+          compte: supporter ? "supporter" : "joueur",
           sexe: sexe ?? undefined,
           pseudo,
           site: piege,
@@ -728,7 +739,7 @@ export default function InscriptionPage() {
   const titres: Record<Etape, [string, string?]> = {
     accueil: [t("Crée ta carte.")],
     identite: [t("Qui es-tu ?")],
-    jeu: [t("Ton jeu.")],
+    jeu: [t(supporter ? "Ta date de naissance." : "Ton jeu.")],
     gabarit: [t("Ton gabarit.")],
     angles: [t("Tes quatre angles."), t("Même cadre pour toute la ligue : tes skins naîtront de ces quatre photos.")],
     compte: [t(sociale ? "Ton nom de joueur." : "Ton compte.")],
@@ -745,10 +756,28 @@ export default function InscriptionPage() {
 
   let corps: React.ReactNode = null;
   switch (etape) {
-    case "accueil":
+    case "accueil": {
+      // « Tu viens pour jouer ou pour suivre ? » (lib/sfl/compte.ts) ; un lien d'équipe, c'est pour jouer.
+      const choix = equipe ? null : (
+        <div className="mb-[13px]">
+          <p className="mono-label mb-[8px] px-[13px] text-encre-3">{t("Tu viens pour")}</p>
+          <Puces
+            options={[
+              { id: "joueur" as const, label: t("Jouer"), detail: t("Ta carte notée, tes matchs") },
+              { id: "supporter" as const, label: t("Suivre"), detail: t("Les Actus, tes joueurs") },
+            ]}
+            valeur={f.compte}
+            onChange={(v) => maj("compte", v)}
+            colonnes={2}
+          />
+        </div>
+      );
       // Un code de parrain se tape ici (on peut l'avoir reçu de vive voix).
-      if (equipe || sociale || parrain?.canal === "lien") break;
-      corps = codeOuvert ? (
+      if (equipe || sociale || parrain?.canal === "lien") {
+        corps = choix;
+        break;
+      }
+      const code = codeOuvert ? (
         <Champ
           label={t("Code")}
           note={
@@ -794,7 +823,14 @@ export default function InscriptionPage() {
           {t("J'ai un code")}
         </button>
       );
+      corps = (
+        <>
+          {choix}
+          {code}
+        </>
+      );
       break;
+    }
     case "identite":
       corps = (
         <div className="flex flex-col gap-[13px]">
@@ -862,6 +898,7 @@ export default function InscriptionPage() {
               className={cn(SAISIE, "[color-scheme:dark]")}
             />
           </Champ>
+          {!supporter && (<>
           <div>
             <p className="mono-label mb-[8px] px-[13px] text-encre-3">{t("Poste")}</p>
             <Puces
@@ -878,6 +915,7 @@ export default function InscriptionPage() {
               onChange={(v) => maj("pied", v)}
             />
           </div>
+          </>)}
         </div>
       );
       break;

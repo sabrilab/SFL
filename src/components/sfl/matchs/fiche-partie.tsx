@@ -27,6 +27,7 @@
 // Ceux du match (organisateur, inscrits, invités) ont en haut la porte de sa
 // discussion (22/10, matchs/discussion-match.tsx), avec ce qu'ils n'ont pas lu.
 
+import { useSupporter } from "@/lib/sfl/compte";
 import { useEffect, useState } from "react";
 import { MessageCircle } from "lucide-react";
 import { toast } from "sonner";
@@ -136,6 +137,7 @@ export function FichePartie({
   }, [moi, moiLa, partie.id]);
 
   /** Une réponse du joueur, pour le sceau : « figee » quand la base l'a déjà. */
+  const supporter = useSupporter();
   async function repondre(action: () => Promise<void>): Promise<IssueReponse> {
     try {
       await action();
@@ -279,7 +281,8 @@ export function FichePartie({
       {!joue && !organise && (moiLa?.statut === "inscrit" || (!moiLa && refuse)) && (
         <ReponseScellee mine={moiLa ? "present" : "absent"} onRepondre={async () => "figee"} />
       )}
-      {!joue && !moiLa && !refuse && partie.visibilite === "public" && libres > 0 && !!moi && (
+      {/* Un supporter regarde : il ne prend pas de place (lib/sfl/compte.ts). */}
+      {!joue && !moiLa && !refuse && !supporter && partie.visibilite === "public" && libres > 0 && !!moi && (
         <ReponseScellee
           mine={null}
           seul={{ r: "present", libelle: "Prendre une place" }}

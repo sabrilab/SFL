@@ -124,6 +124,7 @@ import { MATIERES_ENTRAINEUR } from "@/components/sfl/skins-entraineur";
 import { estMotifAfrique } from "@/components/sfl/afrique/registre";
 import { TotemPortrait } from "@/components/sfl/afrique/totem";
 import type { BadgeCarte } from "@/lib/sfl/badge-carte";
+import { useEstSupporter } from "@/lib/sfl/compte";
 import { STAT_KEYS, type StatKey, type Stats } from "@/lib/sfl/engine";
 import { abrege, estGardien } from "@/lib/sfl/gardien";
 import type { FaceEntraineur } from "@/lib/sfl/entraineur";
@@ -380,6 +381,7 @@ export function BolaCard({
   epoque,
   arbitre,
   entraineur,
+  supporter: supporterDemande,
 }: {
   name: string;
   /** Le nom montré sur la carte, s'il diffère du nom de saison (voir lib/sfl/identites). */
@@ -407,7 +409,14 @@ export function BolaCard({
   arbitre?: FaceArbitre;
   /** La carte d'un entraîneur de Bola Team : sa note et ses trois caractéristiques (avec l'édition « entraineur »). */
   entraineur?: FaceEntraineur;
+  /**
+   * La carte d'un supporter (lib/sfl/compte.ts, Bola, 17/12) : ni note ni stats, « SUPPORTER » à leur
+   * place. Absent : d'après son nom, si la ligue le sait supporter.
+   */
+  supporter?: boolean;
 }) {
+  const supporterConnu = useEstSupporter(name);
+  const supporter = !arbitre && !entraineur && (supporterDemande ?? supporterConnu);
   // 254 px de large à taille 1, comme les autres cartes de l'app.
   const largeur = 254 * size;
   const u = (n: number) => n * size * (254 / W);
@@ -421,7 +430,7 @@ export function BolaCard({
         : matiereDe(edition, habillageDemande, epoque?.saison);
   // Une carte qui n'est pas celle d'un joueur : sa note et ses chiffres à elle.
   const autre = arbitre ?? entraineur;
-  const note = autre ? autre.note : overall;
+  const note = autre ? autre.note : supporter ? "" : overall;
   // Un gardien (poste G) : les mêmes six cases, sous des stats de gardien (lib/sfl/gardien.ts).
   const gardien = !autre && estGardien(position);
   // Une carte d'époque est restée telle qu'elle a été émise : sans habillage ni badge.
@@ -485,7 +494,7 @@ export function BolaCard({
             <span style={{ position: "absolute", right: "5%", top: "5%", display: "flex" }}>{ecusson(largeur * 0.39, halo)}</span>
           )}
         </div>
-        <div
+        {!supporter && <div
           data-card-part="stats"
           style={{
             position: "absolute",
@@ -512,7 +521,7 @@ export function BolaCard({
           }}
         >
           {note}
-        </div>
+        </div>}
       </div>
     );
   }
@@ -550,7 +559,7 @@ export function BolaCard({
   // Une carte d'époque : le poste, ou rien sous l'emblème d'une carte Boost.
   // Le badge n'est plus dans le coin : il est dans sa bulle, sur la bande.
   // Un arbitre n'a ni numéro ni poste : son étiquette le dit déjà ; un entraîneur non plus.
-  const marque = autre
+  const marque = autre || supporter
     ? null
     : era
       ? era.embleme || !complete
@@ -916,8 +925,25 @@ export function BolaCard({
           ...(gravure && { filter: gravure }),
         }}
       >
-        {/* La note, en italique avec sa frange */}
-        {p.chiffres === "biseau" && !era ? (
+        {/* La note, en italique avec sa frange ; un supporter n'en a pas : son mot à la place */}
+        {supporter ? (
+          <div
+            style={{
+              position: "absolute",
+              left: u(place.left),
+              top: u(place.top + place.fs * (reduite ? 0.5 : 0.62)),
+              width: reduite ? u(W) : u(Math.max(place.width, 700)),
+              textAlign: place.align,
+              fontFamily: ANTON,
+              fontSize: u(reduite ? 150 : 104),
+              letterSpacing: u(4),
+              lineHeight: 1,
+              color: encre(1),
+            }}
+          >
+            SUPPORTER
+          </div>
+        ) : p.chiffres === "biseau" && !era ? (
           <NoteBiseau note={note} place={place} u={u} encre={encre} />
         ) : ((era
           ? [
@@ -994,10 +1020,10 @@ export function BolaCard({
                     {`${username ? `${username} · ` : ""}${entraineur.detail ?? ""}`}
                   </span>
                 ) : (
-                  `${username ? `${username} · ` : ""}${gardien ? "gardien" : position.toLowerCase()}`
+                  `${username ? `${username} · ` : ""}${supporter ? "supporter" : gardien ? "gardien" : position.toLowerCase()}`
                 )
               ) : (
-                (entraineur?.court ?? position).toUpperCase()
+                (entraineur?.court ?? (supporter ? "" : position)).toUpperCase()
               )}
             </div>
           </>
@@ -1043,7 +1069,7 @@ export function BolaCard({
                   </Fragment>
                 ))}
               </div>
-            ) : (
+            ) : supporter ? null : (
               // Les six stats, deux par rangée, dans le carré sous le nom : « vit 84 » (« réf 89 » pour un gardien).
               <div
                 style={{

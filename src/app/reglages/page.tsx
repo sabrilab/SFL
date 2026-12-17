@@ -14,6 +14,7 @@ import { ReglageNotifications } from "@/components/sfl/notifications/reglage-not
 import { ReglageConfidentialite } from "@/components/sfl/confidentialite/reglage";
 import { useT } from "@/lib/i18n/langue";
 import { ReglageLangue } from "@/components/sfl/langue/choix-langue";
+import { ReglageCompte } from "@/components/sfl/compte/choix-compte";
 
 // Le mode de l'app : clair, sombre, ou Auto, qui suit le réglage du
 // téléphone (le mot d'iOS). Le sombre reste le défaut. Le même choix se fait
@@ -68,6 +69,14 @@ export default function ReglagesPage() {
         )}
 
         <AccountCard />
+
+        {/* Joueur ou supporter (lib/sfl/compte.ts, Bola, 17/12) : absent pour un admin. */}
+        {!admin && (
+          <section>
+            <h2 className="mb-3 px-1 text-sm font-semibold text-encre-3">{t("Je viens pour")}</h2>
+            <ReglageCompte />
+          </section>
+        )}
 
         <section>
           <h2 className="mb-3 px-1 text-sm font-semibold text-encre-3">{t("Apparence")}</h2>

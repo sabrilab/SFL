@@ -54,6 +54,7 @@
 // Un arbitre (lib/sfl/arbitres, Sabri, 24/10) a sa page à lui :
 // profil-arbitre.tsx, sa carte d'arbitre et ses matchs.
 
+import { useSupporter } from "@/lib/sfl/compte";
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import { cn } from "@/lib/utils";
@@ -142,7 +143,10 @@ function ProfilJoueurPage() {
   // Un joueur de la SFL qui n'a pas adhéré voit Ma carte comme un joueur Bola (Bola, 08/12 ; use-vue-bola.ts) :
   // sa carte reste la sienne, mais rien de la ligue du dimanche. Tant qu'on ne sait pas (null), rien non plus.
   const vueBola = useVueBolaEtat();
-  const ligue = !bola && vueBola === false;
+  // Un supporter (lib/sfl/compte.ts, Bola, 17/12) : sa carte sans note, ni chiffres de joueur, ni premiers
+  // pas, ni Bola Plus ; « Je veux jouer » à la place.
+  const supporter = useSupporter();
+  const ligue = !bola && !supporter && vueBola === false;
   // Mon rang : celui du classement de la Ligue (rangs.ts : sans les joueurs
   // masqués, journées jouées seulement), où je figure toujours, même masqué.
   // `arbitres` : la liste des masqués peut arriver après le premier calcul.
@@ -221,15 +225,20 @@ function ProfilJoueurPage() {
                 {identite.nom(player.name)}
               </span>
               <span className="font-mono text-petit text-encre-3">
-                {identite.pseudo(player.name)} · {poste.toLowerCase()}
-                {xp && ` · niveau XP ${xp.niveau}`}
-                {rangXp && ` · rang ${rangXp.rang}`}
+                {identite.pseudo(player.name)} · {supporter ? "supporter" : poste.toLowerCase()}
+                {!supporter && xp && ` · niveau XP ${xp.niveau}`}
+                {!supporter && rangXp && ` · rang ${rangXp.rang}`}
               </span>
             </button>
             {/* Ma carte d'entraîneur a sa tuile, plus bas (ma-carte/rubriques.tsx). */}
             <AppartenancesJoueur nom={player.name} entraineur={false} sfl={ligue} />
             <ReseauJoueur nom={player.name} />
           </div>
+          {supporter ? (
+            <Link href="/reglages" className="bouton-secondaire flex w-full items-center justify-center py-[var(--fib-13)] text-lecture font-bold">
+              Je veux jouer
+            </Link>
+          ) : (
           <div className="flex w-full items-stretch divide-x divide-foreground/10 border-y border-foreground/10 py-[var(--fib-13)]">
             {ligue && (
               <Chiffre valeur={myRank != null && (joues > 0 || player.pp !== 0) ? ordinal(myRank) : "–"} quoi="Pépite d'Or" />
@@ -240,9 +249,10 @@ function ProfilJoueurPage() {
             {/* Joueur Bola : ses matchs validés, ceux qui font sa carte (lib/sfl/carte-bola.ts). */}
             {bola && <Chiffre valeur={player.matchs} quoi={player.matchs > 1 ? "Matchs" : "Match"} />}
           </div>
+          )}
           {/* Tes premiers pas, tant qu'il en reste (relifting du 02/11 :
               ma-carte/premiers-pas.tsx), juste sous mes chiffres */}
-          <PremiersPas nom={player.name} aJoue={player.matchs > 0 || joues > 0} onPhoto={() => setPhotoOuverte(true)} />
+          {!supporter && <PremiersPas nom={player.name} aJoue={player.matchs > 0 || joues > 0} onPhoto={() => setPhotoOuverte(true)} />}
           {/* Mes cartons de la SFL, s'il y en a (lib/sfl/cartons.ts, 01/11) */}
           {ligue && <MesCartons nom={player.name} />}
           {ligue && <p className="w-full text-titre-fort leading-[1.25] font-bold tracking-[-0.4px]">{fiche.synthese}</p>}
@@ -276,7 +286,7 @@ function ProfilJoueurPage() {
               <span className="mt-auto text-[16px] leading-[1.15] font-bold tracking-[-0.2px]">Inviter</span>
             </Link>
             {/* Bola Plus, la précommande : sur toute la largeur, elle ouvre sa page (sfl/bola-plus.tsx, 12/11) */}
-            <TuileBolaPlus />
+            {!supporter && <TuileBolaPlus />}
           </div>
           {/* Je suis blessé, ou remis : mes journées manquées se lisent sur mon profil (blessure.tsx) */}
           {ligue && <BoutonBlessure nom={player.name} />}

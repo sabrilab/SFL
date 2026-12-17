@@ -57,6 +57,8 @@ import { useEtatAccueil } from "@/hooks/use-accueil";
 import { useIdentites } from "@/hooks/use-identites";
 import { useSession } from "@/hooks/use-session";
 import { useVueVisible } from "@/hooks/use-vue-visible";
+import { compteDe } from "@/lib/sfl/compte";
+import { EtapeCompte } from "@/components/sfl/compte/choix-compte";
 import { accueilDejaFait, accueilFaitIci, arriveParInscription, noterAccueilFait, poserEtatAccueil } from "@/lib/sfl/accueil";
 import { idDe } from "@/lib/sfl/comptes";
 import { AGE_ACCORD_PARENT } from "@/lib/sfl/confidentialite";
@@ -85,6 +87,7 @@ type Etape =
   | "motdepasse"
   | "accord"
   | "identite"
+  | "compte"
   | "sexe"
   | "naissance"
   | "gabarit"
@@ -102,6 +105,7 @@ const ORDRE: Etape[] = [
   "motdepasse",
   "accord",
   "identite",
+  "compte",
   "sexe",
   "naissance",
   "gabarit",
@@ -116,7 +120,7 @@ const ORDRE: Etape[] = [
 ];
 
 /** La partie qu'on ne passe pas : les segments en haut. */
-const OBLIGATOIRES: Etape[] = ["motdepasse", "accord", "identite", "sexe", "naissance", "gabarit", "pied", "poste", "ville", "carte"];
+const OBLIGATOIRES: Etape[] = ["motdepasse", "accord", "identite", "compte", "sexe", "naissance", "gabarit", "pied", "poste", "ville", "carte"];
 
 /** Les écrans où l'on peut revenir : rien n'y part pour de bon. */
 const ON_Y_REVIENT: Etape[] = ["identite", "sexe", "naissance", "gabarit", "pied", "poste", "ville"];
@@ -196,9 +200,10 @@ async function lirePlan(
   motDePasse: boolean,
   ici: boolean,
   ligue: () => { saison: Saison; players: Player[] },
-  horsSfl: () => boolean
+  horsSfl: () => boolean,
+  qui: string | null
 ): Promise<{ plan: Plan; brouillon: Brouillon }> {
-  const [fait, fiche, ville, notifs] = await Promise.all([
+  const [fait, fiche, ville, notifs, , , , , compte] = await Promise.all([
     ici ? Promise.resolve(true) : aTemps(accueilDejaFait(nom), null),
     aTemps(lireMaFiche(), null),
     aTemps(maVilleAProposer(nom), null),
@@ -207,7 +212,12 @@ async function lirePlan(
     aTemps(rafraichirIdentites(), undefined),
     aTemps(rafraichirAccord(nomSession, true), undefined),
     ici ? Promise.resolve() : aTemps(rafraichirSuivis(), undefined),
+    qui ? aTemps(compteDe(qui), undefined) : Promise.resolve(undefined),
   ]);
+  // Un supporter (lib/sfl/compte.ts, Bola, 17/12) : ni fiche de foot, ni ville, ni studio, ni
+  // révélation ; seulement les joueurs à suivre et la visite. « Je veux jouer » le rend joueur :
+  // la relance lui demande alors sa fiche.
+  const supporter = compte === "supporter";
   // On ne sait pas (pas de réseau) : pas de visite sur un doute.
   const premiere = fait === false;
   const etapes: Etape[] = [];
@@ -215,7 +225,10 @@ async function lirePlan(
   // À la relance, l'accord d'une nouvelle version est au voile de l'ouverture (ConsentementObligatoire).
   if (premiere && accordDonne(nomSession) === false) etapes.push("accord");
   if (identiteConfirmee(nom) === false) etapes.push("identite");
-  if (fiche) {
+  // Un compte d'avant le 17/12, hors de l'effectif (venu par un parrain ou par le site) : « Tu viens
+  // pour ? », une fois (lib/sfl/compte.ts). Un joueur de la saison reste joueur sans qu'on lui demande.
+  if (compte === null && horsSfl()) etapes.push("compte");
+  if (fiche && !supporter) {
     // undefined : la base ne le garde pas encore, on ne le demande pas pour rien.
     if (fiche.sexe === null) etapes.push("sexe");
     if (!fiche.naissance) etapes.push("naissance");
@@ -223,18 +236,19 @@ async function lirePlan(
     if (!fiche.pied) etapes.push("pied");
     if (!fiche.poste) etapes.push("poste");
   }
-  if (ville?.proposer) etapes.push("ville");
+  if (ville?.proposer && !supporter) etapes.push("ville");
   let proposes: string[] = [];
   if (premiere) {
     // La carte : au premier accueil ; ensuite, l'invitation de l'ouverture la repropose.
-    if (photoPerso(nom) === null && !enPause("carte", nom)) etapes.push("carte");
+    if (!supporter && photoPerso(nom) === null && !enPause("carte", nom)) etapes.push("carte");
     // Venu tout droit de /inscription : il sort de son parcours, pas de bienvenue.
     if (etapes.length > 0 && !arriveParInscription(nom)) etapes.unshift("bonjour");
-    if (etapes.length > 0) etapes.push("revelation");
+    if (etapes.length > 0 && !supporter) etapes.push("revelation");
     if (notifs === "inactives" && !enPause("notifs", nom)) etapes.push("notifs");
     const { saison, players } = ligue();
     // Un joueur Bola, hors de la SFL : pas de joueurs de la SFL à suivre.
-    proposes = enPause("suivre", nom) || horsSfl() ? [] : partenairesAProposer(nom, saison, players);
+    // Un supporter vient pour eux : les joueurs de la SFL lui sont toujours proposés.
+    proposes = enPause("suivre", nom) || (horsSfl() && !supporter) ? [] : partenairesAProposer(nom, saison, players);
     if (proposes.length > 0) etapes.push("suivre");
     etapes.push("visite");
   }
@@ -319,7 +333,7 @@ export function Accueil() {
     // Cet appareil le sait fini : l'app part tout de suite, la relance se lit derrière.
     poserEtatAccueil(ici ? "fini" : "verif");
     let annule = false;
-    void lirePlan(nom, nomSession, player.poste, motDePasseDu, ici, () => ligue.current, () => horsSflRef.current).then(({ plan: p, brouillon }) => {
+    void lirePlan(nom, nomSession, player.poste, motDePasseDu, ici, () => ligue.current, () => horsSflRef.current, session?.server && !session.enAttente ? session.user : null).then(({ plan: p, brouillon }) => {
       if (annule) return;
       setB(brouillon);
       setLu({ nom, plan: p });
@@ -390,6 +404,23 @@ export function Accueil() {
   const contexte = useMemo(() => ({ demo: !!demo, clavier, court }), [demo, clavier, court]);
   const prenom = identites.nom(player.name).split(" ")[0] ?? "";
 
+  // Supporter : ce qui ne regarde que les joueurs sort du parcours (lib/sfl/compte.ts).
+  function compteChoisi(c: "joueur" | "supporter") {
+    if (c === "supporter" && lu && nom) {
+      const pourJoueurs: Etape[] = ["sexe", "naissance", "gabarit", "pied", "poste", "ville", "carte", "revelation"];
+      const reste = lu.plan.etapes.filter((e, k) => k <= i || !pourJoueurs.includes(e));
+      if (reste.length !== lu.plan.etapes.length) setLu({ nom, plan: { ...lu.plan, etapes: reste } });
+      if (i + 1 >= reste.length) {
+        terminer();
+        return;
+      }
+      setDir(1);
+      setI(i + 1);
+      return;
+    }
+    avancer();
+  }
+
   // Le mot de passe choisi : le parcours reprend là où il était.
   function finMotDePasse() {
     if (plan?.etapes[i] === "motdepasse") avancer();
@@ -405,6 +436,8 @@ export function Accueil() {
         return <EtapeAccord nom={nomSession ?? player.name} mineur={!!plan?.mineur} onFini={avancer} />;
       case "identite":
         return <EtapeIdentite onFini={avancer} />;
+      case "compte":
+        return <EtapeCompte onFini={compteChoisi} />;
       case "sexe":
         return <EtapeSexe b={b} maj={maj} onFini={avancer} />;
       case "naissance":

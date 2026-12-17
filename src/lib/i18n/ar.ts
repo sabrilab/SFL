@@ -34,6 +34,13 @@ export const AR: Record<string, string> = {
   "Crée ta carte.": "أنشئ بطاقتك.",
   "Qui es-tu ?": "من أنت؟",
   "Ton jeu.": "أسلوب لعبك.",
+  // Joueur ou supporter (lib/sfl/compte.ts, 17/12/2026).
+  "Tu viens pour": "جئت من أجل",
+  "Jouer": "اللعب",
+  "Ta carte notée, tes matchs": "بطاقتك بتقييمها، ومبارياتك",
+  "Suivre": "المتابعة",
+  "Les Actus, tes joueurs": "الأخبار، ولاعبوك",
+  "Je viens pour": "أنا هنا من أجل",
   "Ton gabarit.": "بنيتك.",
   "Tes quatre angles.": "زواياك الأربع.",
   "Même cadre pour toute la ligue : tes skins naîtront de ces quatre photos.":

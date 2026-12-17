@@ -33,6 +33,7 @@ import {
   nettoyerNom,
   nomDeLigue,
   normaliserPseudo,
+  ficheInscription,
   type Inscription,
 } from "@/lib/sfl/inscription";
 
@@ -109,6 +110,7 @@ export async function POST(req: NextRequest) {
     poste: corps.poste as Inscription["poste"],
     ...(corps.sexe ? { sexe: corps.sexe } : {}),
     motDePasse: "",
+    compte: corps.compte === "supporter" ? "supporter" : "joueur",
   };
   const erreur = erreurInscription(f, new Date(), { sansMotDePasse: true });
   if (erreur) return NextResponse.json({ error: erreur }, { status: 400 });
@@ -158,19 +160,7 @@ export async function POST(req: NextRequest) {
     );
   }
 
-  const { error: errFiche } = await sb.from("fiches").upsert({
-    player_id: user.id,
-    prenom: f.prenom,
-    nom: f.nom,
-    naissance: f.naissance,
-    taille_cm: Math.round(f.taille),
-    poids_kg: Math.round(f.poids * 10) / 10,
-    pointure: Math.round(f.pointure * 2) / 2,
-    maillot: f.maillot,
-    pied: f.pied,
-    poste: f.poste,
-    ...(f.sexe ? { sexe: f.sexe } : {}),
-  });
+  const { error: errFiche } = await sb.from("fiches").upsert({ player_id: user.id, ...ficheInscription(f) });
   if (errFiche) {
     // On remet le compte en provisoire : le joueur peut réessayer.
     await sb
@@ -192,6 +182,9 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "Création du compte impossible pour l'instant." }, { status: 500 });
     }
   }
+
+  // Son type de compte (lib/sfl/compte.ts) : à part, une base pas encore migrée ne bloque pas l'inscription.
+  await sb.from("profiles").update({ compte: f.compte }).eq("id", user.id).then(() => {}, () => {});
 
   return NextResponse.json({ ok: true, pseudo: f.pseudo, name, entre });
 }

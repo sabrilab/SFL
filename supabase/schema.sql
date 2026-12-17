@@ -10851,3 +10851,15 @@ as $$
 $$;
 revoke execute on function public.rotation_du_jour(int) from public, anon;
 grant execute on function public.rotation_du_jour(int) to authenticated;
+
+-- ─────────────── Le type de compte : joueur ou supporter (Bola, 17/12/2026) ───────────────
+-- « Il y a des gens qui veulent s'intéresser, qui jouent pas forcément au foot, mais dont on a besoin
+-- de faire un compte » : à l'inscription, « Tu viens pour jouer ou pour suivre ? ». Le supporter a une
+-- carte sans note, les Actus, la Map en lecture, ses joueurs suivis ; ni « Je viens » ni Vestiaire
+-- (lib/sfl/compte.ts). null : pas encore choisi (comptes d'avant le 17/12) ; un joueur de l'effectif
+-- reste joueur sans qu'on lui demande. Lu par toute la ligue (sa carte se montre sans note partout),
+-- posé par le joueur seul (RLS « mise à jour de soi ») : « Je veux jouer » dans Réglages.
+alter table public.profiles add column if not exists compte text;
+alter table public.profiles drop constraint if exists profiles_compte_valide;
+alter table public.profiles add constraint profiles_compte_valide check (compte is null or compte in ('joueur', 'supporter'));
+grant update (compte) on public.profiles to authenticated;

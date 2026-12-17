@@ -69,6 +69,31 @@ export interface Inscription {
   /** Demandé à l'inscription depuis le 02/11/2026 ; absent d'un vieux formulaire. */
   sexe?: Sexe;
   motDePasse: string;
+  /**
+   * « Tu viens pour jouer ou pour suivre ? » (Bola, 17/12/2026, lib/sfl/compte.ts). Un supporter ne
+   * donne ni gabarit, ni pied, ni poste : sa fiche n'a que son nom et sa date de naissance.
+   */
+  compte?: "joueur" | "supporter";
+}
+
+/** La fiche posée à l'inscription : sans gabarit ni jeu pour un supporter. */
+export function ficheInscription(f: Inscription) {
+  return {
+    prenom: f.prenom,
+    nom: f.nom,
+    naissance: f.naissance,
+    ...(f.compte === "supporter"
+      ? {}
+      : {
+          taille_cm: Math.round(f.taille),
+          poids_kg: Math.round(f.poids * 10) / 10,
+          pointure: Math.round(f.pointure * 2) / 2,
+          maillot: f.maillot,
+          pied: f.pied,
+          poste: f.poste,
+        }),
+    ...(f.sexe ? { sexe: f.sexe } : {}),
+  };
 }
 
 /**
@@ -163,6 +188,11 @@ export function erreurInscription(
   if (a === null) return "Ta date de naissance est incomplète.";
   if (a < BORNES.ageMin || a > 90) return "Vérifie ta date de naissance.";
   if (!emailValide(f.email)) return "Ton email ne semble pas valide.";
+  if (f.compte === "supporter") {
+    if (f.sexe !== undefined && !SEXES.includes(f.sexe)) return "Homme ou femme ?";
+    if (!sansMotDePasse && (f.motDePasse ?? "").length < BORNES.motDePasse) return `Mot de passe : ${BORNES.motDePasse} caractères au moins.`;
+    return null;
+  }
   if (!(f.taille >= BORNES.taille.min && f.taille <= BORNES.taille.max)) return "Vérifie ta taille.";
   if (!(f.poids >= BORNES.poids.min && f.poids <= BORNES.poids.max)) return "Vérifie ton poids.";
   if (!(f.pointure >= BORNES.pointure.min && f.pointure <= BORNES.pointure.max)) return "Vérifie ta pointure.";

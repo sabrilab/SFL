@@ -25,6 +25,7 @@ import { useEffect } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { useHorsSflEtat } from "@/hooks/use-hors-sfl";
 import { useVueBolaConfirmee, useVueBolaEtat } from "@/hooks/use-vue-bola";
+import { useSupporter } from "@/lib/sfl/compte";
 
 /** Les pages de la SFL, et où elles mènent un joueur Bola. */
 const PAGES_SFL: [racine: string, vers: string][] = [
@@ -52,6 +53,12 @@ const vers = (pages: [string, string][], pathname: string): string | null => {
   return null;
 };
 
+/** Le salon des joueurs, que le supporter ne voit pas (lib/sfl/compte.ts, Bola, 17/12). */
+const PAGES_JOUEURS: [racine: string, vers: string][] = [
+  ["/vestiaire", "/ligue"],
+  ["/discussions", "/ligue"],
+];
+
 export function destinationHorsSfl(pathname: string): string | null {
   return vers(PAGES_SFL, pathname);
 }
@@ -67,10 +74,12 @@ export function PorteSfl() {
   const vueBolaSure = useVueBolaConfirmee();
   const pathname = usePathname();
   const router = useRouter();
+  const supporter = useSupporter();
+  const joueurs = supporter && pathname ? vers(PAGES_JOUEURS, pathname) : null;
   const sfl = pathname ? destinationHorsSfl(pathname) : null;
   const adherents = pathname ? destinationNonAdherent(pathname) : null;
   // PAGES_ADHERENTS ne vaut que pour un joueur de la SFL (un joueur Bola a son Évolution).
-  const cible = horsSfl === true ? sfl : horsSfl === false && vueBolaSure === true ? adherents : null;
+  const cible = joueurs ?? (horsSfl === true ? sfl : horsSfl === false && vueBolaSure === true ? adherents : null);
   useEffect(() => {
     if (cible) router.replace(cible);
   }, [cible, router]);
