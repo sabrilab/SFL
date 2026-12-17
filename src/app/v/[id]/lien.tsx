@@ -5,16 +5,15 @@
 // et deux portes : « Se connecter » (puis le lecteur) et « Créer mon
 // compte », par le parrain qui a partagé le lien quand il y en a un. Le lien
 // ouvert et le pas vers l'app se comptent une fois par téléphone
-// (noterLien), pour Admin → Activité → Vidéos. Un joueur Bola connecté
-// (hors de la SFL) ne voit pas les Actus de la SFL : il arrive sur la Map
-// (28/10/2026).
+// (noterLien), pour Admin → Activité → Vidéos. Depuis le 17/12, un joueur
+// Bola connecté (hors de la SFL) a lui aussi les Actus : le lecteur s'ouvre
+// (avant, il arrivait sur la Map, 28/10/2026).
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Play } from "lucide-react";
 import { useSession } from "@/hooks/use-session";
-import { useVueBolaEtat } from "@/hooks/use-vue-bola";
 import { codeValide, garderCode, normaliserCode } from "@/lib/sfl/parrainage";
 import { DEMO_VIDEOS, VIDEO_FACTICE, noterLien } from "@/lib/sfl/videos";
 import { SigleLigue } from "@/components/sfl/choix-ligue";
@@ -42,10 +41,9 @@ export function LienVideo({ id, de: brut, initial }: { id: string; de: string | 
       fini = true;
     };
   }, [id, initial]);
-  const horsSfl = useVueBolaEtat();
   const lecteur = `/ligue?video=${encodeURIComponent(id)}`;
-  // Connecté : le lecteur, sauf pour un joueur Bola (la Map) ; on attend de savoir lequel.
-  const vers = connecte && v && horsSfl !== null ? (horsSfl ? "/" : lecteur) : null;
+  // Connecté : le lecteur des Actus, pour tous les inscrits depuis le 17/12 (porte-sfl.tsx).
+  const vers = connecte && v ? lecteur : null;
 
   useEffect(() => {
     if (vers) router.replace(vers);

@@ -22,7 +22,6 @@ import { useEffect, useRef, useState } from "react";
 import { ChevronDown } from "lucide-react";
 import { BoutonRecherche } from "@/components/layout/bouton-recherche";
 import { cn } from "@/lib/utils";
-import { useVueBola } from "@/hooks/use-vue-bola";
 
 type Actif = "/ligue" | "/ligue-vierge" | "/bola-team";
 
@@ -71,9 +70,6 @@ export function EnteteLigue({ actif, className, children }: { actif: Actif; clas
   ] as const;
   const [ouvert, setOuvert] = useState(false);
   const ici = actif === "/ligue" ? liens[0] : liens[1];
-  // Un joueur Bola, hors de la SFL (hooks/use-hors-sfl.ts) : le seul sigle
-  // de Bola, sans l'autre ligue à dérouler.
-  const horsSfl = useVueBola();
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!ouvert) return;
@@ -85,11 +81,8 @@ export function EnteteLigue({ actif, className, children }: { actif: Actif; clas
   }, [ouvert]);
   return (
     <div className={cn("flex items-center justify-between", className)}>
-      {horsSfl ? (
-        <span className="flex items-center py-1.5 text-foreground">
-          <SigleLigue ligue="bola" hauteur={22} />
-        </span>
-      ) : (
+      {/* Tous les inscrits déroulent les deux ligues : depuis le 17/12, les Actus de la SFL sont aussi
+          celles d'un joueur Bola (porte-sfl.tsx). */}
       <div ref={ref} className="relative">
         <button
           type="button"
@@ -125,7 +118,6 @@ export function EnteteLigue({ actif, className, children }: { actif: Actif; clas
           </nav>
         )}
       </div>
-      )}
       <div className="flex items-center gap-2">
         {ici.ligue === "bola" && <FiltreBola actif={actif} />}
         {children}

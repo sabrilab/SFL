@@ -1,8 +1,8 @@
 "use client";
 
 // La page du lien d'une photo (voir page.tsx). Connecté à Bola sur ce
-// téléphone : le fil de la journée, dans les Actus (un joueur Bola hors de la
-// SFL va sur la Map). Sinon, la photo (si elle peut sortir de l'app), la
+// téléphone : le fil de la journée, dans les Actus (un joueur Bola aussi,
+// depuis le 17/12). Sinon, la photo (si elle peut sortir de l'app), la
 // journée, et deux portes : « Se connecter » et « Créer mon compte », par le
 // parrain qui a partagé le lien quand il y en a un.
 
@@ -10,7 +10,6 @@ import { useEffect } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useSession } from "@/hooks/use-session";
-import { useVueBolaEtat } from "@/hooks/use-vue-bola";
 import { codeValide, garderCode, normaliserCode } from "@/lib/sfl/parrainage";
 import { dateLongue } from "@/lib/sfl/photo-export";
 import { SigleLigue } from "@/components/sfl/choix-ligue";
@@ -29,9 +28,9 @@ export function LienPhoto({ cle, photo, de: brut }: { cle: string; photo: InfoPh
   const router = useRouter();
   const de = brut && codeValide(normaliserCode(brut)) ? normaliserCode(brut) : null;
   const connecte = !!session?.server && !session.enAttente;
-  const horsSfl = useVueBolaEtat();
   const fil = photo ? `/ligue#j${photo.journee}` : "/ligue";
-  const vers = connecte && photo && horsSfl !== null ? (horsSfl ? "/" : fil) : null;
+  // Les Actus sont à tous les inscrits depuis le 17/12 (porte-sfl.tsx).
+  const vers = connecte && photo ? fil : null;
 
   useEffect(() => {
     if (vers) router.replace(vers);

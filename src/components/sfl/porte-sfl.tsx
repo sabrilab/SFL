@@ -10,7 +10,12 @@
 // Bola, Bola Team, ses messages) est à lui.
 //
 // Depuis le 08/12 (Bola), le joueur de la SFL qui n'a pas adhéré passe une porte plus étroite
-// (PAGES_ADHERENTS, hooks/use-vue-bola.ts) : les Actus et les pages de la ligue dans Ma carte.
+// (PAGES_ADHERENTS, hooks/use-vue-bola.ts) : les pages de la ligue dans Ma carte.
+//
+// Les Actus de la SFL sont à tous les inscrits (Bola, 17/12 : « rendre ça visible de la même manière […]
+// pour les joueurs de la SFL ») : /ligue, /saisons, /palmares et /stats ne sont plus derrière la porte, ni
+// pour un joueur Bola, ni pour qui n'a pas adhéré. Ce qui reste aux adhérents : sa saison dans Ma carte,
+// et « Je viens » (use-abonnement-requis.ts).
 //
 // Tant que la base n'a pas dit s'il est un joueur Bola (la toute première
 // ouverture d'un compte), une page de la SFL reste couverte : on ne la lui
@@ -23,10 +28,6 @@ import { useVueBolaConfirmee, useVueBolaEtat } from "@/hooks/use-vue-bola";
 
 /** Les pages de la SFL, et où elles mènent un joueur Bola. */
 const PAGES_SFL: [racine: string, vers: string][] = [
-  ["/ligue", "/ligue-vierge"],
-  ["/saisons", "/ligue-vierge"],
-  ["/palmares", "/ligue-vierge"],
-  ["/stats", "/ligue-vierge"],
   ["/vestiaire", "/"],
   ["/discussions", "/"],
   ["/collection", "/profil"],
@@ -35,15 +36,11 @@ const PAGES_SFL: [racine: string, vers: string][] = [
 ];
 
 /**
- * Celles que le joueur de la SFL qui n'a pas adhéré ne voit plus (Bola, 08/12 : les Actus et ce qui, dans Ma
- * carte, est la ligue du dimanche). La convocation (Map, Discussions) et le Vestiaire lui restent : il doit
+ * Celles que le joueur de la SFL qui n'a pas adhéré ne voit plus (Bola, 08/12 : ce qui, dans Ma carte, est la
+ * ligue du dimanche ; les Actus lui sont rendues le 17/12). La convocation (Map, Discussions) et le Vestiaire lui restent : il doit
  * voir sa convocation et le verrou de « Je viens » qui l'invite à adhérer (use-abonnement-requis.ts).
  */
 const PAGES_ADHERENTS: [racine: string, vers: string][] = [
-  ["/ligue", "/ligue-vierge"],
-  ["/saisons", "/ligue-vierge"],
-  ["/palmares", "/ligue-vierge"],
-  ["/stats", "/ligue-vierge"],
   ["/profil/saison", "/profil"],
   ["/profil/flair", "/profil"],
   // Son Évolution au Pépite d'Or ; un joueur Bola garde la sienne (sa note, match après match).

@@ -38,7 +38,6 @@ import { pastilleIcone, useVestiaireNonLus } from "@/hooks/use-vestiaire-non-lus
 import { useMessagesPrives } from "@/hooks/use-messages-prives";
 import { useJoueurBola } from "@/components/sfl/player-provider";
 import { useHorsSflEtat } from "@/hooks/use-hors-sfl";
-import { useVueBolaEtat } from "@/hooks/use-vue-bola";
 import { useInvitationsMatch } from "@/hooks/use-invitations";
 import { useDiscussionsMatch } from "@/hooks/use-discussions-match";
 import { useMonEquipe } from "@/hooks/use-mon-equipe";
@@ -78,8 +77,6 @@ export function BottomNav() {
   // du Vestiaire attend, l'onglet Actus mène à la SFL, que la porte couvre
   // jusqu'à la réponse (porte-sfl.tsx, 28/10/2026).
   const horsSflEtat = useHorsSflEtat();
-  // Les Actus d'un joueur qui n'a pas adhéré sont aussi celles de Bola (Bola, 08/12 ; use-vue-bola.ts).
-  const horsSfl = useVueBolaEtat() === true;
   const clair = useModeClair() || surMap(pathname);
   const encre = clair ? "#0a0b0d" : "#ffffff";
   // Du nouveau dans la discussion : le nombre, sur la bulle.
@@ -123,8 +120,8 @@ export function BottomNav() {
 
         {TABS.map(({ href: racine, Icon, label }, i) => {
           const choisi = i === actif;
-          // Les Actus d'un joueur Bola sont celles de Bola (porte-sfl.tsx).
-          const href = horsSfl && racine === "/ligue" ? "/ligue-vierge" : racine;
+          // Les Actus de la SFL pour tous les inscrits (Bola, 17/12 ; porte-sfl.tsx).
+          const href = racine;
           return (
             <Link
               key={racine}
