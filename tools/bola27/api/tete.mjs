@@ -45,11 +45,13 @@ const fal = async (url, init = {}) => {
 
 const cle = () => process.env.TRIPO_API_KEY;
 const proprio = (code) => !!process.env.TRIPO_CODE && code === process.env.TRIPO_CODE;
-// (17/12, préparé, éteint) TETE_OUVERT=1 : tout le monde peut faire sa tête, sans code d'essai. Garde-fou : quelques
-// têtes par adresse et par jour (TETE_LIMITE, 3 par défaut ; mémoire de la fonction, au mieux) ; le code reste sans limite.
-const ouvert = () => process.env.TETE_OUVERT === '1';
+// (17/12, Sabri : « j'autorise à tout le monde de générer son avatar », confirmé « ouais, bien sûr ») : ouvert à tous,
+// sans code d'essai (TETE_OUVERT=0 pour refermer). Garde-fous : l'app ne fait qu'une tête par appareil, et ici quelques
+// têtes et portraits par adresse et par jour (TETE_LIMITE, 2 têtes par défaut ; 3 portraits par tête ; mémoire de la
+// fonction, au mieux). Le code d'essai de Sabri reste sans limite.
+const ouvert = () => process.env.TETE_OUVERT !== '0';
 const autorise = (code) => proprio(code) || ouvert();
-const LIMITE = Math.max(1, +(process.env.TETE_LIMITE || 3));
+const LIMITE = Math.max(1, +(process.env.TETE_LIMITE || 2));
 const comptes = new Map();
 const depasse = (req, code, quoi) => {
   if (proprio(code)) return false;
@@ -58,7 +60,7 @@ const depasse = (req, code, quoi) => {
   const n = (comptes.get(cle) || 0) + 1;
   if (comptes.size > 5000) comptes.clear();
   comptes.set(cle, n);
-  return n > LIMITE;
+  return n > (quoi === 'portrait' ? LIMITE * 3 : LIMITE);
 };
 const tripo = async (chemin, init = {}) => {
   const r = await fetch(`${TRIPO}${chemin}`, { ...init, headers: { Authorization: `Bearer ${cle()}`, ...(init.headers || {}) } });

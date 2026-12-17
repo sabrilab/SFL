@@ -80,6 +80,7 @@ const VUES: { case: number; fleche: "" | "droite" | "gauche" }[] = [
   { case: 3, fleche: "gauche" },
 ];
 const CLE_CODE = "bola27.code3d";
+const CLE_FAITES = "bola27.tetes.faites"; // têtes faites sur cet appareil (une seule sans code d'essai)
 type Tripo = {
   creerTeteTripo: (o: ArrayBuffer, a: Apparence) => Promise<unknown>;
   enregistrerTete3d: (id: string, o: unknown) => void;
@@ -215,6 +216,9 @@ export default function EditeurAvatar({ onFermer, onValider }: { onFermer: () =>
       await T.garderGlb(id, octets);
       const base = tp!.normaliserApparence({ ...(apparenceRef.current ?? {}), ...(analyseFace?.apparence ?? {}), tete3d: id });
       T.enregistrerTete3d(id, await T.creerTeteTripo(octets, base));
+      try {
+        localStorage.setItem(CLE_FAITES, String(+(localStorage.getItem(CLE_FAITES) || 0) + 1));
+      } catch {}
       setApparence(base);
       setVignette(vues[0] ? (vues[0].startsWith("https://") ? vues[0] : `data:image/jpeg;base64,${vues[0]}`) : null);
       setOnglet("peau");
@@ -324,8 +328,21 @@ export default function EditeurAvatar({ onFermer, onValider }: { onFermer: () =>
       if (k > 90) throw new Error("Le portrait prend trop de temps");
     }
   };
+  // ouvert à tous (sans code) : une tête par appareil (17/12, Sabri) ; le code d'essai garde la main libre
+  const dejaFaite = () => {
+    try {
+      return code3d === "ouvert" && +(localStorage.getItem(CLE_FAITES) || 0) >= 1;
+    } catch {
+      return false;
+    }
+  };
   const styliser = async () => {
     setErreur(null);
+    if (dejaFaite()) {
+      setErreur("Tu as déjà créé ta tête sur cet appareil");
+      setEtape("verif");
+      return;
+    }
     setPhase("style");
     setProgres3d(0.02);
     setEtape("tripo");
