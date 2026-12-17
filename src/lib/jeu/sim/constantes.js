@@ -55,6 +55,7 @@ export const CORPS = {
   lacetMax: 16,                     // rad/s : rotation de la course à l'arrêt ; ω = min(16, aLat / v)
   capMax: 12,                       // rad/s : rotation du buste (orientation), indépendante de la vitesse
   pivotAngle: (110 * Math.PI) / 180, pivotVitesse: 2.8, pivotEntree: 3.4,
+  pivotPlante: 0.3, pivotRepart: 0.6,
   pivotTaux: 2.2, pivotSortie: 4.2, // le demi-tour lancé : turn180 joué 2,2 fois (0,3 s), reparti à 4,2 m/s (avant 1,3 et 2,5)
   balleV: 0.90, balleLat: 0.85,     // pénalités balle au pied (vitesse max, accélération latérale)
   retourDes: 1.5,                   // 1/s : le déséquilibre revient vers 0
