@@ -1,0 +1,49 @@
+/* La plaquette de sponsoring (page-sponsoring.tsx) : ce que Tailwind ne dit
+   pas seul. Les visuels par deux, et la page imprimée (« Enregistrer en PDF »). */
+
+.sp-page .sp-duo {
+  grid-template-columns: minmax(0, 1fr);
+}
+@media (min-width: 640px) {
+  .sp-page .sp-duo {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    align-items: start;
+  }
+  /* Un portrait à côté d'un paysage : moins large, pour finir à la même hauteur. */
+  .sp-page .sp-duo:has(.sp-portrait) {
+    grid-template-columns: minmax(0, 0.62fr) minmax(0, 1.4fr);
+  }
+}
+
+@media print {
+  @page {
+    size: A4 landscape;
+    margin: 0;
+  }
+  html,
+  body {
+    background: #0a0a0a !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+  /* Le cadre plein écran redevient une page qui coule. */
+  .sp-page {
+    position: static !important;
+    overflow: visible !important;
+    inset: auto !important;
+  }
+  .sp-page .sp-ecran {
+    display: none !important;
+  }
+  .sp-page .sp-section {
+    break-inside: avoid;
+  }
+  .sp-page .sp-couverture,
+  .sp-page .sp-fin {
+    min-height: 100vh;
+    break-after: page;
+  }
+  .sp-page img {
+    break-inside: avoid;
+  }
+}

@@ -166,7 +166,7 @@ const dossiers = readdirSync(join(RACINE, "src/app")).filter((n) => statSync(joi
 assert.ok(dossiers.length > 20 && dossiers.includes("sfl") && dossiers.includes("saisons"), "1 · src/app n'a plus la forme attendue : le contrôle de la porte ne prouve plus rien");
 for (const d of dossiers)
   verifier(estPublique(`/${d}`) === OUVERTES.has(d), `1 · /${d} ${OUVERTES.has(d) ? "n'est plus ouverte à tous" : "est ouverte à tous"} (estPublique)`);
-for (const ouverte of ["/sfl", "/equipe/abc", "/p/ABC123", "/v/12", "/inscription", "/bienvenue", "/confidentialite"])
+for (const ouverte of ["/sfl", "/sfl/sponsoring", "/equipe/abc", "/p/ABC123", "/v/12", "/inscription", "/bienvenue", "/confidentialite"])
   verifier(estPublique(ouverte), `1 · ${ouverte} n'est plus ouverte à tous`);
 for (const fermee of ["/", "/map", "/s", "/sf", "/sflx", "/sfl-test", "/sfl/abc", "/SFL", "/saisons", "/stats", "/equipe", "/p", "/v", "/admin", "/profil", "", null, undefined])
   verifier(!estPublique(fermee), `1 · « ${fermee} » est ouverte à tous`);
@@ -204,14 +204,14 @@ verifier(
 // /sfl comparée en entier dans chaque composant, plus jamais par un début d'adresse.
 for (const [fichier, attendu, quoi] of [
   ["src/components/layout/bottom-nav.tsx", "if (estPageSfl(pathname) || SANS_BARRE.some((r) => pathname.startsWith(r))) return null;", "la barre d'onglets se montre sur /sfl"],
-  ["src/components/sfl/accueil/accueil.tsx", "const libre = estPageSfl(pathname) || SANS_ACCUEIL.some((r) => pathname?.startsWith(r)) || estPageClub(pathname);", "l'accueil de l'app s'ouvre sur /sfl"],
+  ["src/components/sfl/accueil/accueil.tsx", "const libre = estPageSfl(pathname) || SANS_ACCUEIL.some((r) => pathname?.startsWith(r)) || estPageClub(pathname) || estPageSponsoring(pathname);", "l'accueil de l'app s'ouvre sur /sfl"],
   ["src/components/sfl/accueil/accueil.tsx", "if (estPageSfl(pathname)) return null;\n  if (etat !== \"fini\") return null;", "ce qui s'ouvre de soi-même joue sous /sfl (ApresAccueil)"],
   [
     "src/components/pwa/guide-installation.tsx",
     "if (!isClient || ferme || estPageSfl(pathname) || estPageSflMalEcrite(pathname) || SANS_GUIDE.some((r) => pathname?.startsWith(r))) return null;",
     "le guide d'installation couvre /sfl",
   ],
-  ["src/components/sfl/app-splash.tsx", "const courte = estPageSfl(window.location.pathname) || estPageClub(window.location.pathname);", "l'intro courte ne reconnaît plus /sfl"],
+  ["src/components/sfl/app-splash.tsx", "const courte = estPageSfl(window.location.pathname) || estPageClub(window.location.pathname) || estPageSponsoring(window.location.pathname);", "l'intro courte ne reconnaît plus /sfl"],
 ] as const)
   verifier(lire(fichier).includes(attendu), `1 · ${quoi} (${fichier})`);
 for (const fichier of ["src/components/layout/bottom-nav.tsx", "src/components/sfl/accueil/accueil.tsx", "src/components/pwa/guide-installation.tsx", "src/components/sfl/app-splash.tsx", "src/components/sfl/auth/auth-gate.tsx", ROUTES])
@@ -653,8 +653,9 @@ if (existsSync(APERCU_LIEN)) {
   verifier(png.length < 300_000, `9 · l'aperçu du lien pèse ${png.length} octets (300 ko au plus)`);
   verifier(empreinte(png) === EMPREINTE_APERCU, "9 · l'aperçu du lien n'est plus l'image écrite par tools/sigle-sfl-exports.ts --apercu-lien (la refaire, puis recopier son empreinte)");
 }
+// La plaquette de sponsoring (17/12/2026) vit sous /sfl : sponsoring/page.tsx, sans fichier de métadonnées à elle (elle hérite de l'aperçu du sigle).
 const autour = readdirSync(join(RACINE, "src/app/sfl")).sort();
-assert.deepEqual(autour, ["opengraph-image.alt.txt", "opengraph-image.png", "page.tsx"], `9 · le dossier de la route a changé : ${autour.join(", ")}`);
+assert.deepEqual(autour, ["opengraph-image.alt.txt", "opengraph-image.png", "page.tsx", "sponsoring"], `9 · le dossier de la route a changé : ${autour.join(", ")}`);
 verifier(existsSync(join(RACINE, ALT)) && lire(ALT).trim() === META_SFL.image, "9 · le texte de remplacement de l'aperçu manque ou ne suit plus META_SFL.image");
 
 // 10 · Hors de l'app hôte (le navigateur d'Instagram), le guide rouvre la page affichée, avec la source d'arrivée.
