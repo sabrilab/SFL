@@ -110,7 +110,8 @@ export function ReglageCompte() {
   const { player } = useMyPlayer();
   const router = useRouter();
   const [envoi, setEnvoi] = useState(false);
-  if (compte === undefined || session?.admin) return null;
+  // Le Staff ne se choisit ni ne se quitte ici : l'admin le donne (Bola, 21/12).
+  if (compte === undefined || compte === "staff" || session?.admin) return null;
   async function choisir(c: Compte) {
     if (c === compte || !session?.user || envoi) return;
     setEnvoi(true);

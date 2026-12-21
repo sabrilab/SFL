@@ -59,6 +59,7 @@ const LECTEURS_DU_DIRECT = new Set([
   "app/api/cartons/annoncer/route.ts",
   "app/api/journees/rappel/route.ts", // la feuille du dimanche : le rappel 1 h avant le match
   "app/api/ligue/annoncer/route.ts",
+  "app/api/ligue/vote-public/route.ts", // le vote du public suit la feuille du jour, comme celui des joueurs
   "app/map/page.tsx",
   "components/sfl/actus/course.tsx",
   "components/sfl/admin/resultats-votes.tsx",
@@ -70,6 +71,7 @@ const LECTEURS_DU_DIRECT = new Set([
   "components/sfl/vitrine.tsx", // une variable à lui, pas le direct
   "components/sfl/vote-du-jour.tsx",
   "components/sfl/vote-figures.tsx",
+  "components/sfl/vote-public.tsx", // le vote du public, à côté du vote du jour
   "hooks/use-feuilles-direct.ts",
   "hooks/use-chronos-direct.ts",
   "hooks/use-presence.ts",

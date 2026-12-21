@@ -28,7 +28,7 @@
 // sombre, clair et encre noire en clair (23/10) — exactement le
 // `toolbarColorScheme` de l'onglet Jouer dans l'app.
 
-import { useSupporter } from "@/lib/sfl/compte";
+import { useStaff, useSupporter } from "@/lib/sfl/compte";
 import { useEffect } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -75,7 +75,9 @@ export function BottomNav() {
   const vestiaire = pathname === "/vestiaire" || pathname === "/agent" || pathname === "/messages" || pathname.startsWith("/messages/");
   const bola = useJoueurBola();
   // Le Vestiaire est le salon des joueurs : un supporter commente dans les Actus (lib/sfl/compte.ts).
-  const supporter = useSupporter();
+  // Le Staff, lui, y est (Bola, 21/12).
+  const staff = useStaff();
+  const supporter = useSupporter() && !staff;
   // null : la base n'a pas encore dit (toute première ouverture) ; la bulle
   // du Vestiaire attend, l'onglet Actus mène à la SFL, que la porte couvre
   // jusqu'à la réponse (porte-sfl.tsx, 28/10/2026).

@@ -115,6 +115,7 @@ import { ligneDuRendezVous } from "@/lib/sfl/matchs-du-jour";
 import { legendes, saisonsPalmares, type SaisonPalmares } from "@/lib/sfl/palmares";
 import { cn } from "@/lib/utils";
 import { ANTON } from "./ecran";
+import { VotePublic } from "@/components/sfl/vote-public";
 import { VoteDuJour } from "@/components/sfl/vote-du-jour";
 import { DivisionsApres } from "./divisions-apres";
 import { CouvertureRubrique, RubriqueActu, RubriqueBesoin, RubriqueEnjeux, RubriqueRival, RubriqueToi } from "./pelouse";
@@ -1131,6 +1132,8 @@ function EpoqueEnCours({ epoques, vue, onVue, classement, exploit }: PropsEpoque
           {/* Le vote où l'on vote déjà, juste sous la rangée de la Pépite d'Or, avant tout le reste
               (Ilyes, 15/11 : « bien visibles, qu'on les trouve partout » ; vote-du-jour.tsx). */}
           <VoteDuJour me={me} lesquels="ouverts" />
+          {/* Le vote du public, pour qui ne joue pas la journée (Bola, 21/12 ; vote-public.tsx). */}
+          <VotePublic />
           <RailJournees etapes={etapes} deplier={deplier} />
           {/* Le jour du match, la feuille qui se remplit, avant tout le reste. */}
           {/* Son lien mène à la feuille en direct (la Map), pas au récap, qui attend la révélation. */}

@@ -55,7 +55,7 @@
 // profil-arbitre.tsx, sa carte d'arbitre et ses matchs.
 
 import { JeVeuxJouer } from "@/components/sfl/compte/je-veux-jouer";
-import { useSupporter } from "@/lib/sfl/compte";
+import { LIBELLES_STAFF, useStaff, useSupporter } from "@/lib/sfl/compte";
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import { cn } from "@/lib/utils";
@@ -147,6 +147,8 @@ function ProfilJoueurPage() {
   // Un supporter (lib/sfl/compte.ts, Bola, 17/12) : sa carte sans note, ni chiffres de joueur, ni premiers
   // pas, ni Bola Plus ; « Je veux jouer » à la place.
   const supporter = useSupporter();
+  // Le Staff (Bola, 21/12) : comme un supporter, son rôle dans la ligne du pseudo, pas de « Je veux jouer ».
+  const staff = useStaff();
   const ligue = !bola && !supporter && vueBola === false;
   // Mon rang : celui du classement de la Ligue (rangs.ts : sans les joueurs
   // masqués, journées jouées seulement), où je figure toujours, même masqué.
@@ -226,7 +228,7 @@ function ProfilJoueurPage() {
                 {identite.nom(player.name)}
               </span>
               <span className="font-mono text-petit text-encre-3">
-                {identite.pseudo(player.name)} · {supporter ? "supporter" : poste.toLowerCase()}
+                {identite.pseudo(player.name)} · {staff ? `staff · ${LIBELLES_STAFF[staff]}` : supporter ? "supporter" : poste.toLowerCase()}
                 {!supporter && xp && ` · niveau XP ${xp.niveau}`}
                 {!supporter && rangXp && ` · rang ${rangXp.rang}`}
               </span>
@@ -236,7 +238,7 @@ function ProfilJoueurPage() {
             <ReseauJoueur nom={player.name} />
           </div>
           {supporter ? (
-            <JeVeuxJouer className="bouton-secondaire flex w-full items-center justify-center gap-2 py-[var(--fib-13)] text-lecture font-bold" />
+            staff ? null : <JeVeuxJouer className="bouton-secondaire flex w-full items-center justify-center gap-2 py-[var(--fib-13)] text-lecture font-bold" />
           ) : (
           <div className="flex w-full items-stretch divide-x divide-foreground/10 border-y border-foreground/10 py-[var(--fib-13)]">
             {ligue && (
