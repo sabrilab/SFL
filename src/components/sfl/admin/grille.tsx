@@ -45,7 +45,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Plus, Trash2 } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { computeJournees, entryPP } from "@/lib/sfl/saisie/engine";
+import { coefsPepite, computeJournees, entryPP } from "@/lib/sfl/saisie/engine";
 import {
   addEntry,
   ajouterMatch,
@@ -372,7 +372,8 @@ export function GrilleSaisie({ saison, commit, supprimerLigne, votes: votesDonne
       .map((t) => ({ ...t, ...map.get(t.nom)! }));
   }, [rows, choix]);
 
-  const ppTotal = rows.reduce((s, x) => s + entryPP(vue(x.e)), 0);
+  const coef = useMemo(() => coefsPepite(saison), [saison]);
+  const ppTotal = rows.reduce((s, x) => s + entryPP(vue(x.e), coef(vue(x.e))), 0);
 
   function patch(index: number, p: Partial<MatchEntry>, label: string) {
     commit(updateEntryAt(saison, index, p), label);
@@ -515,7 +516,7 @@ export function GrilleSaisie({ saison, commit, supprimerLigne, votes: votesDonne
             {/* Lignes */}
             {rows.map((row, r) => {
               const e = row.e;
-              const pp = entryPP(vue(e));
+              const pp = entryPP(vue(e), coef(vue(e)));
               const k = matchDe(e.team);
               const avant = r > 0 ? matchDe(rows[r - 1].e.team) : -2;
               const m = k >= 0 ? matchs[k] : null;

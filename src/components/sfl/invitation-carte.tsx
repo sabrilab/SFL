@@ -104,6 +104,8 @@ import { Bell, Check, Sparkles, UserPlus } from "lucide-react";
 import { toast } from "sonner";
 import { AnnonceArbitre, annonceArbitreVue } from "@/components/sfl/annonce-arbitre";
 import { AnnonceDivisions } from "@/components/sfl/annonce-divisions";
+import { AnnonceFinale, annonceFinaleVue } from "@/components/sfl/annonce-finale";
+import { fenetreFinale } from "@/lib/sfl/finale";
 import { Card3D } from "@/components/sfl/card-3d";
 import { FluxCarteOfficielle } from "@/components/sfl/carte-officielle";
 import { accueilDuJour } from "@/lib/sfl/accueil";
@@ -161,7 +163,7 @@ import { aSuivre, enPause, mettreEnPause, type Invitation } from "@/lib/sfl/invi
 /** Après le splash, et après la cérémonie des nouvelles cartes si elle passe. */
 const DELAI_MS = 2600;
 
-const TEXTES: Record<Exclude<Invitation, "carton" | "resultat" | "ville" | "premier-match" | "divisions" | "equipe" | "charte" | "nouveaute" | "arbitre">, { titre: string; ligne: string; bouton: string }> = {
+const TEXTES: Record<Exclude<Invitation, "carton" | "resultat" | "ville" | "premier-match" | "divisions" | "equipe" | "charte" | "nouveaute" | "arbitre" | "finale">, { titre: string; ligne: string; bouton: string }> = {
   carte: {
     titre: "Ta carte officielle",
     ligne: "Ton visage, le maillot Bola. Elle apparaît sur ta carte, chez tout le monde.",
@@ -184,12 +186,12 @@ const TEXTES: Record<Exclude<Invitation, "carton" | "resultat" | "ville" | "prem
   },
 };
 
-/** En dev, `?invitation`, `?invitation=notifs`, `?invitation=ville`, `?invitation=premier-match`, `?invitation=suivre`, `?invitation=divisions`, `?invitation=equipe`, `?invitation=charte`, `?invitation=nouveaute` (la dernière annoncée), `?invitation=manga`, `?invitation=resultat`, `?invitation=arbitre`, `?invitation=carton` (un 2e jaune) `?invitation=carton-rouge` (le 3e jaune, puis le rouge) ou `?invitation=carton-direct` (un rouge de l'admin, avec son message) la montre sans compte vérifié (captures). */
+/** En dev, `?invitation`, `?invitation=notifs`, `?invitation=ville`, `?invitation=premier-match`, `?invitation=suivre`, `?invitation=divisions`, `?invitation=equipe`, `?invitation=charte`, `?invitation=nouveaute` (la dernière annoncée), `?invitation=manga`, `?invitation=resultat`, `?invitation=arbitre`, `?invitation=finale`, `?invitation=carton` (un 2e jaune) `?invitation=carton-rouge` (le 3e jaune, puis le rouge) ou `?invitation=carton-direct` (un rouge de l'admin, avec son message) la montre sans compte vérifié (captures). */
 function apercu(): Invitation | null {
   if (process.env.NODE_ENV === "production" || typeof window === "undefined") return null;
   const v = new URLSearchParams(window.location.search).get("invitation");
   if (v === "carton" || v === "carton-rouge" || v === "carton-direct") return "carton";
-  return v === null ? null : v === "notifs" || v === "ville" || v === "premier-match" || v === "suivre" || v === "divisions" || v === "equipe" || v === "charte" || v === "nouveaute" || v === "arbitre" || v === "manga" || v === "resultat" ? v : "carte";
+  return v === null ? null : v === "notifs" || v === "ville" || v === "premier-match" || v === "suivre" || v === "divisions" || v === "equipe" || v === "charte" || v === "nouveaute" || v === "arbitre" || v === "finale" || v === "manga" || v === "resultat" ? v : "carte";
 }
 
 /** Les cartons de l'aperçu (captures) : un 2e jaune, ou le 3e jaune et son rouge. */
@@ -368,6 +370,8 @@ export function InvitationCarte() {
       const annonce = editionAnnonce(ligue.current.saison, maintenant);
       // Un arbitre apprend qu'il l'est (annonce-arbitre.tsx), une fois.
       if (etatArbitres().arbitres.includes(nom) && !annonceArbitreVue(nom)) setVisible("arbitre");
+      // La finale de Péronne (lib/sfl/finale.ts), une fois, aux joueurs de la SFL.
+      else if (fenetreFinale(maintenant) && !horsSflRef.current && !supporterRef.current && !annonceFinaleVue(nom)) setVisible("finale");
       else if (annonce && !annonceVue(annonce, nom) && !horsSflRef.current) {
         setEdition(annonce);
         setVisible("divisions");
@@ -493,7 +497,7 @@ export function InvitationCarte() {
     setVisible(null);
   }
 
-  const texte = visible && visible !== "carton" && visible !== "resultat" && visible !== "ville" && visible !== "premier-match" && visible !== "divisions" && visible !== "equipe" && visible !== "charte" && visible !== "nouveaute" && visible !== "arbitre" ? TEXTES[visible] : null;
+  const texte = visible && visible !== "carton" && visible !== "resultat" && visible !== "ville" && visible !== "premier-match" && visible !== "divisions" && visible !== "equipe" && visible !== "charte" && visible !== "nouveaute" && visible !== "arbitre" && visible !== "finale" ? TEXTES[visible] : null;
   const Icone = visible === "notifs" ? Bell : visible === "suivre" ? UserPlus : Sparkles;
   const choisis = proposes.filter((n) => !decoches.has(n)).length;
 
@@ -549,6 +553,7 @@ export function InvitationCarte() {
           />
         )}
         {visible === "arbitre" && <AnnonceArbitre key="arbitre" nom={nom} etat={etatNotifs} onFermer={() => setVisible(null)} />}
+        {visible === "finale" && <AnnonceFinale key="finale" nom={nom} onFermer={() => setVisible(null)} />}
         {visible === "divisions" && <AnnonceDivisions key="divisions" player={player} edition={edition} onFermer={annonceFermee} />}
         {visible === "ville" && (
           <InvitationVille key="ville" player={player} proposee={proposee} onFini={() => setVisible(null)} onPlusTard={plusTard} />

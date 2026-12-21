@@ -18,6 +18,7 @@ export type Invitation =
   | "charte"
   | "nouveaute"
   | "arbitre"
+  | "finale"
   | "divisions"
   | "ville"
   | "premier-match"

@@ -401,6 +401,7 @@ export function CarteMap({
   onJoueur,
   viser,
   cadrerSur,
+  ouvrirSur = null,
   matchsEnRetrait = false,
   margeBas = MARGE_BAS,
   margeHaut = MARGE_HAUT,
@@ -451,6 +452,8 @@ export function CarteMap({
   viser?: { lat: number; lng: number; n: number } | null;
   /** Cadrer sur des lieux choisis ailleurs (le filtre Contrats : ses cibles) ; `n` change à chaque demande, `null` revient sur les matchs. */
   cadrerSur?: { lieux: { lat: number; lng: number }[]; n: number } | null;
+  /** La Map s'ouvre sur ce lieu seul (la finale, Bola 21/12 : « que la map elle s'ouvre direct sur ce match ») ; absent : sur tous les matchs. */
+  ouvrirSur?: { lat: number; lng: number } | null;
   /** Les matchs s'effacent du plan (le filtre Contrats) : les joueurs ne se rangent plus sous leurs stickers. */
   matchsEnRetrait?: boolean;
   stickers: StickerPlan[];
@@ -488,6 +491,10 @@ export function CarteMap({
   const recomposer = useRef<() => void>(() => {});
   const margeBasRef = useRef(margeBas);
   const margeHautRef = useRef(margeHaut);
+  const ouvrirSurRef = useRef(ouvrirSur);
+  useEffect(() => {
+    ouvrirSurRef.current = ouvrirSur;
+  }, [ouvrirSur]);
   // L'entrée de chaque sticker, en ms après `origine` (la fin du premier
   // vol). Les stickers sont refaits à chaque changement : on repose la
   // classe d'entrée, avec le retard qui reste, tant qu'elle n'est pas finie.
@@ -900,7 +907,8 @@ export function CarteMap({
       return;
     }
 
-    const tous: [number, number][] = [
+    const ouvert = ouvrirSurRef.current;
+    const tous: [number, number][] = ouvert ? [[ouvert.lng, ouvert.lat]] : [
       ...stickers.map((s) => [s.lng, s.lat] as [number, number]),
       ...points.map((p) => [p.lng, p.lat] as [number, number]),
       ...(toi ? [[toi.lng, toi.lat] as [number, number]] : []),

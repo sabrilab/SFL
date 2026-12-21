@@ -1,0 +1,48 @@
+// Vérifie lib/sfl/finale.ts : la fenêtre de l'annonce et le match de chacun.
+// npx tsx tools/finale-check.ts
+import assert from "node:assert/strict";
+import { fenetreFinale, maFinale } from "../src/lib/sfl/finale";
+import type { Player } from "../src/lib/sfl/engine";
+
+const j = (name: string, pp: number) => ({ name, pp }) as unknown as Player;
+const ps = Array.from({ length: 34 }, (_, i) => j(`J${i + 1}`, 100 - i));
+
+assert.equal(maFinale(ps, "J1")?.match?.n, 3);
+assert.equal(maFinale(ps, "J10")?.match?.n, 3);
+assert.equal(maFinale(ps, "J11")?.match?.n, 2);
+assert.equal(maFinale(ps, "J20")?.match?.n, 2);
+assert.equal(maFinale(ps, "J21")?.match?.n, 1);
+assert.equal(maFinale(ps, "J30")?.match?.n, 1);
+assert.equal(maFinale(ps, "J31")?.match, null);
+assert.equal(maFinale(ps, "J31")?.place, 31);
+assert.equal(maFinale(ps, "Inconnu"), null);
+assert.equal(maFinale([...ps, j("Zero", 0)], "Zero"), null);
+// Ex aequo : même place, même match.
+const eg = [j("A", 10), j("B", 10), j("C", 5)];
+assert.equal(maFinale(eg, "B")?.place, 1);
+
+assert.equal(fenetreFinale(new Date("2026-12-20T22:00:00Z")), false);
+assert.equal(fenetreFinale(new Date("2026-12-20T23:30:00Z")), true);
+assert.equal(fenetreFinale(new Date("2026-12-27T22:30:00Z")), true);
+assert.equal(fenetreFinale(new Date("2026-12-27T23:30:00Z")), false);
+console.log("finale : ok");
+
+// Le ×3 du Match 3 de la J12 (saisie/engine.ts, coefsPepite).
+import { coefsPepite, entryPP } from "../src/lib/sfl/saisie/engine";
+import type { MatchEntry, Saison } from "../src/lib/sfl/saisie/types";
+const ligne = (j: number, player: string, team: string, result: "Victoire" | "Défaite", buts = 0): MatchEntry => ({
+  j, player, team, statut: "Présent", result, sflTime: false, buts, passes: 0, cleanSheet: false, mvp: false, impact: false, def: false, retard: false,
+});
+const s = {
+  journees: [{ j: 11, date: "2026-12-20", sflTime: false }, { j: 12, date: "2026-12-27", sflTime: false, matchsDuJour: [{ equipes: ["Noirs 1", "Blancs 1"] }, { equipes: ["Noirs 2", "Blancs 2"] }, { equipes: ["Noirs 3", "Blancs 3"] }] }],
+  entries: [ligne(11, "A", "Noirs 3", "Victoire", 2), ligne(12, "B", "Noirs 1", "Victoire", 1), ligne(12, "C", "Blancs 1", "Défaite"), ligne(12, "D", "Noirs 2", "Victoire"), ligne(12, "E", "Blancs 2", "Défaite"), ligne(12, "F", "Noirs 3", "Victoire", 2), ligne(12, "G", "Blancs 3", "Défaite")],
+} as unknown as Saison;
+const coef = coefsPepite(s);
+const pp = (n: string) => { const e = s.entries.find((x) => x.player === n)!; return entryPP(e, coef(e)); };
+assert.equal(pp("A"), 5); // J11, Noirs 3 : pas la finale
+assert.equal(pp("B"), 4); // Bronze
+assert.equal(pp("D"), 3); // petite finale
+assert.equal(pp("F"), 15); // finale : (1 + 2 + 2) × 3
+assert.equal(pp("G"), 3); // finale perdue : 1 × 3
+assert.equal(coefsPepite({ entries: [], journees: [] })(s.entries[0]), 1);
+console.log("finale ×3 : ok");

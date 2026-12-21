@@ -14,7 +14,7 @@
 import { useMemo, useState } from "react";
 import { Search, AlertCircle } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { entryPP } from "@/lib/sfl/saisie/engine";
+import { coefsPepite, entryPP } from "@/lib/sfl/saisie/engine";
 import type { MatchEntry, Saison } from "@/lib/sfl/saisie/types";
 
 /** Le détail lisible d'une ligne : « présence 1, victoire 2, buts 3 ». */
@@ -63,6 +63,7 @@ export function DetailPoints({ saison }: { saison: Saison }) {
 
   const detail = useMemo(() => {
     if (!joueur) return null;
+    const coef = coefsPepite(saison);
     const lignes = saison.entries.filter((e) => e.player === joueur);
     const journees = [...saison.journees].sort((a, b) => a.j - b.j);
     const rangs = journees.map((meta) => {
@@ -70,7 +71,7 @@ export function DetailPoints({ saison }: { saison: Saison }) {
       return {
         j: meta.j,
         date: meta.date,
-        lignes: desJ.map((e) => ({ pp: entryPP(e), texte: decomposer(e) })),
+        lignes: desJ.map((e) => ({ pp: entryPP(e, coef(e)), texte: decomposer(e) })),
       };
     });
     const total = rangs.reduce((s, r) => s + r.lignes.reduce((t, l) => t + l.pp, 0), 0);
