@@ -6,6 +6,11 @@
 // (lib/sfl/finale.ts) : la date et le lieu, puis les trois matchs, chacun
 // avec ses dix places du Pépite d'Or ; celui du joueur s'allume, avec sa place.
 // La finale porte son ×3 (FINALE_PEPITE, saisie/engine.ts).
+// C'est aussi la convocation (Bola, 21/12 : « Je veux que ça soit la
+// convocation et que le mec il mette je viens pour ça ») : sous les trois
+// matchs, le même geste scellé que la convocation de la Map (presence-panel),
+// avec les mêmes portes (suspendu, adhésion), et « Voir sur la Map » ouvre la
+// fiche du dimanche, à l'adresse de Péronne.
 
 import { useId, useMemo } from "react";
 import { motion, useReducedMotion } from "motion/react";
@@ -15,6 +20,11 @@ import { FINALE, maFinale } from "@/lib/sfl/finale";
 import { ranger } from "@/lib/sfl/rangements";
 import { FINALE_PEPITE } from "@/lib/sfl/saisie/engine";
 import { cn } from "@/lib/utils";
+import { usePresence } from "@/hooks/use-presence";
+import { useAbonnementRequis } from "@/hooks/use-abonnement-requis";
+import { ReponseScellee } from "@/components/sfl/reponse-scellee";
+import { Suspendu } from "@/components/sfl/cartons/mes-cartons";
+import { AbonnementRequis } from "@/components/sfl/bola-plus-rappels";
 
 const rang = (n: number) => (n === 1 ? "1er" : `${n}e`);
 
@@ -34,6 +44,8 @@ export function AnnonceFinale({ nom, onFermer }: { nom: string; onFermer: () => 
   const reduit = useReducedMotion();
   const titre = useId();
   const moi = useMemo(() => maFinale(players, nom), [players, nom]);
+  const p = usePresence();
+  const requis = useAbonnementRequis() && !p.mine;
   const entre = (delai: number) => ({
     initial: reduit ? false : { opacity: 0, y: 12 },
     animate: { opacity: 1, y: 0 },
@@ -106,20 +118,33 @@ export function AnnonceFinale({ nom, onFermer }: { nom: string; onFermer: () => 
         En finale, tous les points Pépite comptent triple : le classement peut encore basculer.
       </motion.p>
 
+      {/* La convocation : le geste scellé, comme sur la Map. */}
       <motion.div {...entre(0.5)} className="flex w-full max-w-[340px] flex-col items-center gap-1">
-        <button
-          type="button"
-          onClick={() => {
-            fermer();
-            router.push("/ligue?vue=classements&classement=pp");
-          }}
-          className="bouton-principal flex w-full items-center justify-center py-[15px] text-lecture font-bold"
-        >
-          Voir le Pépite d&apos;Or
-        </button>
-        <button type="button" onClick={fermer} className="bouton-discret px-6 py-3 text-ligne font-semibold">
-          Fermer
-        </button>
+        {p.suspendu ? (
+          <Suspendu j={p.suspendu.j} className="w-full" />
+        ) : requis ? (
+          <AbonnementRequis j={p.journee} className="w-full" />
+        ) : p.reponsesOuvertes ? (
+          <>
+            <ReponseScellee className="w-full" mine={p.mine} onRepondre={p.answer} />
+            {!p.mine && <p className="mono-label mt-2 text-center text-white/40">Réponses jusqu&apos;à vendredi minuit</p>}
+          </>
+        ) : null}
+        <div className="mt-2 flex items-center gap-1">
+          <button
+            type="button"
+            onClick={() => {
+              fermer();
+              router.push("/map");
+            }}
+            className="bouton-discret px-5 py-3 text-ligne font-semibold"
+          >
+            Voir sur la Map
+          </button>
+          <button type="button" onClick={fermer} className="bouton-discret px-5 py-3 text-ligne font-semibold">
+            Fermer
+          </button>
+        </div>
       </motion.div>
     </motion.div>
   );
