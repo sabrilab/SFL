@@ -95,14 +95,48 @@ function Carre({ photo, eager = false, position = "center" }: { photo: Photo; ea
   );
 }
 
-/** Une slide : un écran plein, son numéro en bas à droite. */
-function Slide({ n, sombre = false, pilier, children }: { n: number; sombre?: boolean; pilier?: "d" | "g"; children: ReactNode }) {
+/**
+ * « SFL × la marque » : la bulle, la croix, le logo du partenaire (21/12,
+ * Sabri : « rappelle beaucoup le logo de la marque », « en haut à droite »).
+ * Sans partenaire, la bulle seule.
+ */
+function Duo({ partenaire, taille, sombre = false }: { partenaire: PartenaireSponsoring | null; taille: number; sombre?: boolean }) {
+  const logo = partenaire?.logo;
+  return (
+    <span className="inline-flex items-center" style={{ gap: Math.round(taille * 0.28) }}>
+      <Bulle taille={taille} />
+      {logo ? (
+        <>
+          <span className={sombre ? "text-white/50" : "text-black/40"} style={{ fontSize: Math.round(taille * 0.42), lineHeight: 1 }}>
+            ×
+          </span>
+          {/* eslint-disable-next-line @next/next/no-img-element -- image fixe de public/, déjà à sa taille */}
+          <img
+            src={sombre ? logo.blanc : logo.noir}
+            alt={partenaire.nom}
+            width={logo.largeur}
+            height={logo.hauteur}
+            style={{ height: Math.round(taille * 1.05), width: "auto" }}
+          />
+        </>
+      ) : null}
+    </span>
+  );
+}
+
+/** Une slide : un écran plein, « SFL × la marque » en haut à droite, son numéro en bas à droite. */
+function Slide({ n, sombre = false, pilier, marque, children }: { n: number; sombre?: boolean; pilier?: "d" | "g"; marque?: PartenaireSponsoring | null; children: ReactNode }) {
   return (
     <section
       className="sp-section relative flex min-h-svh snap-start flex-col justify-center overflow-hidden px-6 py-14 sm:px-10 lg:px-20"
       style={sombre ? { background: ENCRE, color: "#fff" } : undefined}
     >
       {pilier ? <span className={`sp-pilier sp-pilier-${pilier}`} aria-hidden /> : null}
+      {marque !== undefined ? (
+        <span className="absolute right-5 top-5 lg:right-10 lg:top-8" aria-hidden>
+          <Duo partenaire={marque} taille={34} sombre={sombre} />
+        </span>
+      ) : null}
       <div className="relative mx-auto w-full max-w-[1180px]">{children}</div>
       <span className={`absolute bottom-5 right-6 text-[13px] tabular-nums lg:bottom-8 lg:right-10 ${sombre ? "text-white/40" : "text-black/35"}`}>
         {n}/{TOTAL}
@@ -157,7 +191,7 @@ export function PageSponsoring({ partenaire }: { partenaire: PartenaireSponsorin
       <Slide n={1} pilier="d">
         <div className="grid items-center gap-8 text-center lg:grid-cols-[1fr_1fr] lg:gap-16 lg:text-left">
           <div className="flex flex-col items-center lg:items-start">
-            <Bulle taille={88} />
+            <Duo partenaire={partenaire} taille={80} />
             <h1 className={`${TITRE} mt-7 text-[46px] sm:text-[72px] lg:text-[100px]`}>{COUVERTURE_SPONSORING.titre(nom)}</h1>
             <p className="mt-4 max-w-[36ch] text-[16px] leading-relaxed text-black/60 lg:text-[19px]">{COUVERTURE_SPONSORING.ligne(nom)}</p>
           </div>
@@ -168,7 +202,7 @@ export function PageSponsoring({ partenaire }: { partenaire: PartenaireSponsorin
       </Slide>
 
       {/* 2 · La ligue et ses chiffres */}
-      <Slide n={2}>
+      <Slide n={2} marque={partenaire}>
         <Deux
           titre={LIGUE_SPONSORING.titre.map((l) => (
             <span key={l} className="block">
@@ -194,7 +228,7 @@ export function PageSponsoring({ partenaire }: { partenaire: PartenaireSponsorin
       </Slide>
 
       {/* 3 · Les maillots : les deux ensembles */}
-      <Slide n={3}>
+      <Slide n={3} marque={partenaire}>
         <Deux titre={maillot.nom} phrase={marque(maillot.phrase)}>
           <div className="grid grid-cols-2 gap-2 lg:gap-3">
             {HABITS_SPONSORING.ensembles.map((v) => (
@@ -206,21 +240,31 @@ export function PageSponsoring({ partenaire }: { partenaire: PartenaireSponsorin
         </Deux>
       </Slide>
 
-      {/* 4 · Votre logo, porté */}
-      <Slide n={4}>
-        <Deux titre={HABITS_SPONSORING.porte} phrase={nom ? HABITS_SPONSORING.portePhrase : EMPLACEMENTS_SPONSORING.exemple}>
-          <div className="grid grid-cols-2 gap-2 lg:gap-3">
-            {maillot.visuels.map((v, i) => (
-              <Legende key={v.src} titre={v.titre}>
-                <Carre photo={v} position={i === 0 ? "center 55%" : "center"} />
-              </Legende>
-            ))}
-          </div>
-        </Deux>
+      {/* 4 · Votre logo, porté : les deux photos en grand, entières (sans recadrage), pour voir le logo. */}
+      <Slide n={4} marque={partenaire}>
+        <div className="text-center">
+          <h2 className={`${TITRE} text-[40px] sm:text-[56px] lg:text-[64px]`}>{HABITS_SPONSORING.porte}</h2>
+          <p className="mx-auto mt-2 max-w-[44ch] text-[15px] text-black/60 lg:text-[17px]">{nom ? HABITS_SPONSORING.portePhrase : EMPLACEMENTS_SPONSORING.exemple}</p>
+        </div>
+        <div className="mt-6 flex flex-col items-center gap-3 lg:mt-8 lg:flex-row lg:items-stretch lg:justify-center">
+          {[maillot.visuels[1], maillot.visuels[0]].map((v) => (
+            // eslint-disable-next-line @next/next/no-img-element -- images fixes de public/, déjà à leur taille
+            <img
+              key={v.src}
+              src={v.src}
+              alt={v.alt}
+              width={v.largeur}
+              height={v.hauteur}
+              loading="lazy"
+              decoding="async"
+              className={`block max-w-full rounded-[6px] object-contain ${v.largeur > v.hauteur ? "sp-grand-l" : "sp-grand-p"}`}
+            />
+          ))}
+        </div>
       </Slide>
 
       {/* 5 · Le survêtement, bientôt */}
-      <Slide n={5}>
+      <Slide n={5} marque={partenaire}>
         <Deux titre={surv.titre} phrase={surv.legende}>
           <div className="relative mx-auto max-w-[460px] lg:max-w-[min(560px,70svh)]">
             <Carre photo={surv.photo} position="center 35%" />
@@ -232,21 +276,18 @@ export function PageSponsoring({ partenaire }: { partenaire: PartenaireSponsorin
       </Slide>
 
       {/* 6 · Nos visuels */}
-      <Slide n={6}>
+      <Slide n={6} marque={partenaire}>
         <Deux titre={visuels.nom} phrase={marque(visuels.phrase)}>
           <div className="grid grid-cols-3 gap-2 lg:gap-3">
             {PHOTOS_SPONSORING.visuels.map((p) => (
-              <Carre key={p.src} photo={p} />
-            ))}
-            {PHOTOS_SPONSORING.signatures.map((p) => (
-              <Carre key={p.src} photo={p} position="center 40%" />
+              <Carre key={p.src} photo={p} position={p.position} />
             ))}
           </div>
         </Deux>
       </Slide>
 
       {/* 7 · Un post par mois */}
-      <Slide n={7}>
+      <Slide n={7} marque={partenaire}>
         <Deux titre={post.nom} phrase={marque(post.phrase)}>
           <div className="mx-auto w-full max-w-[min(380px,40svh)] lg:max-w-[min(420px,62svh)] overflow-hidden rounded-[18px] bg-white shadow-[0_30px_80px_-40px_rgba(0,0,0,0.55)]">
             <div className="flex items-center gap-3 px-4 py-3">
@@ -262,7 +303,7 @@ export function PageSponsoring({ partenaire }: { partenaire: PartenaireSponsorin
       </Slide>
 
       {/* 8 · L'offre */}
-      <Slide n={8} sombre>
+      <Slide n={8} marque={partenaire} sombre>
         <div className="grid items-center gap-8 text-center lg:grid-cols-[1fr_1.1fr] lg:gap-16 lg:text-left">
           <div>
             <h2 className={`${TITRE} text-[80px] lg:text-[150px]`}>{PACK_SPONSORING.titre}</h2>
@@ -282,7 +323,7 @@ export function PageSponsoring({ partenaire }: { partenaire: PartenaireSponsorin
       {/* 9 · La fin */}
       <Slide n={9} pilier="g">
         <div className="flex flex-col items-center text-center">
-          <Bulle taille={112} />
+          <Duo partenaire={partenaire} taille={104} />
           <h2 className={`${TITRE} mt-9 text-[60px] lg:text-[120px]`}>{FIN_SPONSORING.titre}</h2>
           <p className="mt-4 text-[17px] text-black/60 lg:text-[20px]">{FIN_SPONSORING.ligne}</p>
           <div className="sp-ecran mt-9">

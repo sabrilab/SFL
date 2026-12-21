@@ -25,6 +25,23 @@
   transform: scaleX(-1);
 }
 
+/* Slide 4, « Votre logo, porté » : les deux photos entières et grandes. Sur
+   téléphone l'une sous l'autre, sur ordinateur côte à côte à même hauteur. */
+.sp-page .sp-grand-l {
+  height: min(31svh, 52vw);
+  width: auto;
+}
+.sp-page .sp-grand-p {
+  height: min(36svh, 88vw);
+  width: auto;
+}
+@media (min-width: 1024px) {
+  .sp-page .sp-grand-l,
+  .sp-page .sp-grand-p {
+    height: min(60svh, 470px);
+  }
+}
+
 @media print {
   @page {
     size: A4 landscape;

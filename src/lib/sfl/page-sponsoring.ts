@@ -30,11 +30,17 @@ import type { Metadata } from "next";
 export interface PartenaireSponsoring {
   /** Son nom, tel qu'il s'écrit. */
   nom: string;
+  /** Son logo (noir pour le papier, blanc pour le noir), rappelé en haut à droite de chaque slide. */
+  logo?: { noir: string; blanc: string; largeur: number; hauteur: number };
 }
 
 /** Les liens personnalisés : getbola.app/sfl/sponsoring?pour=<cle>. */
 export const PARTENAIRES: Record<string, PartenaireSponsoring> = {
-  "five-drink": { nom: "FIVE Drink" },
+  // Le logo, tiré du PDF du 08/12 (page 6, vectoriel, rendu à 400 dpi puis détouré).
+  "five-drink": {
+    nom: "FIVE Drink",
+    logo: { noir: "/sfl/sponsoring/five-drink-logo-noir.png", blanc: "/sfl/sponsoring/five-drink-logo-blanc.png", largeur: 360, hauteur: 329 },
+  },
 };
 
 /** Le partenaire d'une adresse, ou null (la version générale). */
@@ -199,15 +205,18 @@ export const PHOTOS_SPONSORING = {
     { src: `${V}/vraie-duo.webp`, largeur: 763, hauteur: 1350, alt: "Deux joueurs de la SFL en survêtement, journée 9." },
     { src: `${V}/vraie-boucles.webp`, largeur: 763, hauteur: 1350, alt: "Un joueur de la SFL en survêtement noir, journée 7." },
   ],
+  /**
+   * Nos visuels (21/12, Sabri) : une seule photo de signature (Dahmani 96),
+   * le n° 10 et Jouneid gardés, d'autres vraies photos des journées 7 et 9,
+   * recadrées en carré sur les joueurs (public/photos-journees).
+   */
   visuels: [
-    { src: `${V}/vraie-match.webp`, largeur: 1350, hauteur: 763, alt: "Un match de la SFL, journée 9." },
-    { src: `${V}/vraie-echauffement.webp`, largeur: 1350, hauteur: 763, alt: "L'échauffement avant un match de la SFL." },
-    { src: `${V}/vraie-numero10.webp`, largeur: 1350, hauteur: 763, alt: "Le numéro 10 de la SFL, de dos." },
-  ],
-  signatures: [
-    { src: `${V}/vraie-sig-anis.webp`, largeur: 1080, hauteur: 1350, alt: "Une recrue présente son maillot devant le mur de presse." },
-    { src: `${V}/vraie-sig-kratos.webp`, largeur: 1080, hauteur: 1350, alt: "Une recrue présente son maillot noir devant le mur de presse." },
-    { src: `${V}/vraie-sig-dahmani.webp`, largeur: 1080, hauteur: 1350, alt: "Une recrue présente son maillot blanc devant le mur de presse." },
+    { src: `${V}/vraie-numero10.webp`, largeur: 1350, hauteur: 763, position: "center", alt: "Le numéro 10 de la SFL, de dos, et Jouneid." },
+    { src: `${V}/vraie-carre-action.webp`, largeur: 900, hauteur: 900, position: "center", alt: "Un duel pendant un match de la SFL, journée 9." },
+    { src: `${V}/vraie-carre-duo-j9.webp`, largeur: 900, hauteur: 900, position: "center", alt: "Deux joueurs de la SFL en survêtement blanc et noir, journée 9." },
+    { src: `${V}/vraie-carre-dix.webp`, largeur: 900, hauteur: 900, position: "center", alt: "Le numéro 10 de la SFL et un coéquipier, journée 7." },
+    { src: `${V}/vraie-carre-portrait-j9.webp`, largeur: 900, hauteur: 900, position: "center", alt: "Un joueur de la SFL en survêtement blanc, journée 9." },
+    { src: `${V}/vraie-sig-dahmani.webp`, largeur: 1080, hauteur: 1350, position: "center 40%", alt: "Dahmani présente son maillot n° 96 devant le mur de presse." },
   ],
 } as const;
 
