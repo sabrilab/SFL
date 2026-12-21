@@ -25,7 +25,8 @@
   :is(.finale-or.scelle--vert, .finale-or .scelle--vert) { animation: none; }
 }
 
-/* L'ouverture de la finale (intro-finale.tsx) : la slide 1 du carrousel. */
+/* L'ouverture de la finale (intro-finale.tsx) : une vidéo de 5 s en 9:16,
+ * posée sur le noir de sa propre image. */
 .intro-finale {
   position: fixed;
   inset: 0;
@@ -33,85 +34,18 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  background: radial-gradient(90% 55% at 50% 34%, #1b1c21 0%, #08090b 62%, #000 100%);
-  animation: intro-finale-entre 0.35s ease both;
+  background: #000;
+  animation: intro-finale-entre 0.25s ease both;
 }
 .intro-finale--sort {
-  animation: intro-finale-sort 0.6s ease forwards;
+  animation: intro-finale-sort 0.4s ease forwards;
   pointer-events: none;
 }
-.intro-finale__centre {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  width: min(86vw, 420px);
-  margin-top: -6vh;
-}
-.intro-finale__boule {
-  width: 64%;
-  aspect-ratio: 1;
-  perspective: 900px;
-  filter: drop-shadow(0 30px 50px rgba(0, 0, 0, 0.8));
-}
-/* Deux tours sur elle-même en arrivant ; le dos porte la même bulle, remise
- * à l'endroit, pour que SFL ne se lise jamais en miroir. */
-.intro-finale__tourne {
-  position: relative;
+.intro-finale__video {
   width: 100%;
   height: 100%;
-  transform-style: preserve-3d;
-  animation: intro-finale-tour 1.8s cubic-bezier(0.16, 0.84, 0.3, 1) both;
-}
-.intro-finale__face {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  backface-visibility: hidden;
-  -webkit-backface-visibility: hidden;
-}
-.intro-finale__face--dos { transform: rotateY(180deg); }
-.intro-finale__titre {
-  width: 100%;
-  height: auto;
-  margin-top: 6vh;
-  overflow: visible;
-  filter: drop-shadow(0 16px 24px rgba(0, 0, 0, 0.7));
-}
-.intro-finale__ligne {
-  transform-box: fill-box;
-  transform-origin: 50% 60%;
-  opacity: 0;
-  animation: intro-finale-ligne 0.6s cubic-bezier(0.2, 0.9, 0.3, 1) both;
-}
-.intro-finale__ligne--1 { animation-delay: 1.45s; }
-.intro-finale__ligne--2 { animation-delay: 1.7s; }
-.intro-finale__ligne--3 { animation-delay: 2.85s; }
-.intro-finale__reflet {
-  opacity: 0;
-  animation:
-    intro-finale-reflet 1.1s ease-in-out 2.05s,
-    intro-finale-reflet 1.1s ease-in-out 3.5s;
-}
-@keyframes intro-finale-tour {
-  0% { opacity: 0; transform: scale(0.55) rotateY(-720deg); }
-  25% { opacity: 1; }
-  100% { opacity: 1; transform: none; }
-}
-@keyframes intro-finale-ligne {
-  from { opacity: 0; transform: translateY(18px) scale(1.12); filter: blur(8px); }
-  to { opacity: 1; transform: none; filter: blur(0); }
+  object-fit: cover;
+  background: #000;
 }
 @keyframes intro-finale-entre { from { opacity: 0; } to { opacity: 1; } }
-@keyframes intro-finale-sort { to { opacity: 0; transform: scale(1.06); } }
-@keyframes intro-finale-reflet {
-  0% { opacity: 0; transform: translateX(-60%); }
-  30% { opacity: 1; }
-  100% { opacity: 0; transform: translateX(70%); }
-}
-@media (prefers-reduced-motion: reduce) {
-  .intro-finale__tourne, .intro-finale__ligne { animation: none; opacity: 1; }
-  .intro-finale__reflet { animation: none; }
-  .intro-finale--sort { animation: intro-finale-entre 0.3s ease reverse forwards; }
-}
+@keyframes intro-finale-sort { to { opacity: 0; } }
