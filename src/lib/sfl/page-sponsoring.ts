@@ -80,7 +80,9 @@ export interface ChiffreSponsoring {
 }
 
 export const LIGUE_SPONSORING = {
-  titre: ["Cinq contre cinq.", "Chaque dimanche."],
+  titre: ["5 vs 5.", "Chaque dimanche."],
+  /** Sous le titre (21/12, Sabri : « nouvelle ère du football »). */
+  accroche: "La nouvelle ère du football.",
   phrases: [
     "La Sunday Five League est une ligue de foot à cinq à Roubaix, portée par l’association Five League : un classement, des divisions, son application, et 32 dimanches par an.",
     "Votre partenariat soutient directement l’association et ses joueurs.",

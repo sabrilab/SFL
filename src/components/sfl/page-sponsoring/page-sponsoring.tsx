@@ -112,11 +112,12 @@ function Slide({ n, sombre = false, pilier, children }: { n: number; sombre?: bo
 }
 
 /** Le texte d'une slide (titre, phrase), à gauche sur ordinateur, l'image à droite. */
-function Deux({ titre, phrase, sombre = false, children }: { titre: ReactNode; phrase?: string; sombre?: boolean; children: ReactNode }) {
+function Deux({ titre, accroche, phrase, sombre = false, children }: { titre: ReactNode; accroche?: string; phrase?: string; sombre?: boolean; children: ReactNode }) {
   return (
     <div className="grid items-center gap-8 text-center lg:grid-cols-[0.8fr_1.3fr] lg:gap-16 lg:text-left">
       <div>
         <h2 className={`${TITRE} text-[46px] sm:text-[64px] lg:text-[76px]`}>{titre}</h2>
+        {accroche ? <p className="mt-4 text-[21px] font-semibold leading-snug lg:mt-6 lg:text-[26px]">{accroche}</p> : null}
         {phrase ? (
           <p className={`mx-auto mt-4 max-w-[38ch] text-[16px] leading-relaxed lg:mx-0 lg:mt-6 lg:text-[19px] ${sombre ? "text-white/65" : "text-black/60"}`}>{phrase}</p>
         ) : null}
@@ -174,6 +175,7 @@ export function PageSponsoring({ partenaire }: { partenaire: PartenaireSponsorin
               {l}
             </span>
           ))}
+          accroche={LIGUE_SPONSORING.accroche}
           phrase={LIGUE_SPONSORING.phrases[0]}
         >
           <dl className="grid grid-cols-4 gap-x-2 gap-y-6 text-center lg:gap-y-10">
