@@ -957,8 +957,16 @@ export default function MapPage() {
   // celle d'un message de mon équipe (/?discussion=equipe), son onglet.
   const aMontrer = useRef<{ cle: string; discussion: boolean } | null>(null);
   const equipeAMontrer = useRef(false);
+  // La finale (/map?finale=1, depuis les Actus ou son annonce) : la Map sur son sticker en or,
+  // choisi, sa carte au carrousel ; sans ouvrir la page du lieu (Bola, 21/12).
+  const finaleAMontrer = useRef(false);
   useEffect(() => {
     const q = new URLSearchParams(window.location.search);
+    if (q.get("finale") === "1") {
+      finaleAMontrer.current = true;
+      window.history.replaceState(null, "", window.location.pathname);
+      return;
+    }
     if (q.get("discussion") === "equipe") {
       equipeAMontrer.current = true;
       window.history.replaceState(null, "", window.location.pathname);
@@ -1136,6 +1144,12 @@ export default function MapPage() {
     () => (finaleIci ? { lat: finaleIci.lat, lng: finaleIci.lng } : null),
     [finaleIci?.lat, finaleIci?.lng] // eslint-disable-line react-hooks/exhaustive-deps
   );
+  const finaleId = finaleIci?.id;
+  useEffect(() => {
+    if (!finaleAMontrer.current || !finaleId) return;
+    finaleAMontrer.current = false;
+    setChoix(finaleId);
+  }, [finaleId, setChoix]);
 
   // Toi : ta position, quand tu la donnes.
   const [toi, setToi] = useState<ToiPlan | null>(null);

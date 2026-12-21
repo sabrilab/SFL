@@ -136,7 +136,7 @@ export function AnnonceFinale({ nom, onFermer }: { nom: string; onFermer: () => 
             type="button"
             onClick={() => {
               fermer();
-              router.push("/map");
+              router.push("/map?finale=1");
             }}
             className="bouton-discret px-5 py-3 text-ligne font-semibold"
           >
