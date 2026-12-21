@@ -108,3 +108,43 @@
 @media (prefers-reduced-motion: reduce) {
   .bandeau-match--or .bandeau-je-viens { animation: none; }
 }
+
+/* Lisibilité sur l'or (Bola, 21/12 : « des boutons qui sont moins visibles à cause de ça ») :
+   le style clair repeint les boutons secondaires et le verre en blanc cassé, sous un texte
+   crème qui y disparaissait. Sur la fiche de la finale, ils passent en sombre, filet d'or. */
+:root .page-lieu[data-or] .bouton-secondaire,
+:root[data-style] .page-lieu[data-or] .bouton-secondaire {
+  background: #241b09 !important;
+  background-image: none !important;
+  color: #fff4d6 !important;
+  border: 1px solid rgba(243, 210, 122, 0.75) !important;
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.35) !important;
+}
+:root .page-lieu[data-or] .bouton-secondaire svg,
+:root[data-style] .page-lieu[data-or] .bouton-secondaire svg { color: #f3d27a !important; }
+:root .page-lieu[data-or] .glass,
+:root[data-style] .page-lieu[data-or] .glass {
+  background: #1b1508 !important;
+  background-image: none !important;
+  color: #fff4d6 !important;
+  box-shadow: 0 0 0 1px rgba(243, 210, 122, 0.45) inset, 0 14px 30px rgba(0, 0, 0, 0.4) !important;
+}
+/* « Je viens », en bas de la fiche : l'or plein, comme sur la Map. */
+:root .page-lieu[data-or] .bouton-encre,
+:root[data-style] .page-lieu[data-or] .bouton-encre {
+  background: linear-gradient(115deg, #a8792a 0%, #f6dc8f 30%, #fff3c8 45%, #d9a947 65%, #9c6d22 100%) !important;
+  color: #1a1204 !important;
+  box-shadow: 0 0 0 1px rgba(90, 60, 10, 0.4), 0 6px 18px rgba(217, 169, 71, 0.45) !important;
+}
+/* Le glissé « Pas dispo / Je viens » de la convocation : en mode clair il
+   prend un texte d'encre, illisible sur la carte sombre de la page en or. */
+.page-lieu[data-or] .glisse-piste {
+  --g-texte: #f3d27a !important;
+  --g-neutre: rgb(255 244 214 / 0.78) !important;
+  --g-ton: 243 210 122 !important;
+  background-color: rgb(255 244 214 / 0.06) !important;
+  box-shadow: inset 0 0 0 1px rgb(243 210 122 / 0.45) !important;
+}
+.page-lieu[data-or] .glisse-grille > i {
+  background: rgb(255 244 214 / 0.1) !important;
+}
