@@ -8,7 +8,13 @@
 // (une fois par session de l'onglet) d'un joueur SFL, du 21 au 27/12 au soir
 // (lib/sfl/finale.ts) : la bulle chromée SFL de la photo de profil
 // Instagram (public/sfl/bulle-sfl.webp), puis LA FINALE. et DIM 27.12 en
-// capitales chromées, penchées comme le sigle, un reflet qui passe, puis le voile se lève sur la Map, déjà posée sur la
+// capitales chromées, penchées comme le sigle. 21/12 2 h 38 : « une
+// animation de 5 secondes où la boule SFL puisse tourner, un petit effet sur
+// la police, un son » : la boule fait deux tours sur elle-même en arrivant,
+// les lignes se posent l'une après l'autre, deux reflets passent, et un son
+// (public/sfl/finale-ouverture.m4a, synthétisé : souffle, impact, deux
+// tintements calés sur la pose du titre et de la date) joue quand le
+// navigateur le permet (sans geste, Safari peut le taire), puis le voile se lève sur la Map, déjà posée sur la
 // finale (map/carte-map.tsx, ouvrirSur). Toucher l'écran le lève tout de suite.
 // Avec « Réduire les animations », il paraît et s'efface sans mouvement.
 
@@ -23,8 +29,8 @@ import "@/components/sfl/finale-or.css";
 
 /** Une fois par session de l'onglet : une navigation interne ne la rejoue pas. */
 const VUE = "sfl-intro-finale";
-const DUREE_MS = 2800;
-const SORTIE_MS = 600;
+const DUREE_MS = 4600;
+const SORTIE_MS = 500;
 
 export function IntroFinale() {
   const session = useSession();
@@ -38,8 +44,12 @@ export function IntroFinale() {
     if (!sfl) return;
     if (sessionStorage.getItem(VUE) || !fenetreFinale(new Date())) return;
     const minuteries: number[] = [];
+    let son: HTMLAudioElement | null = null;
     const lancer = () => {
       sessionStorage.setItem(VUE, "1");
+      son = new Audio("/sfl/finale-ouverture.m4a");
+      son.volume = 0.8;
+      son.play().catch(() => {});
       setEtat("joue");
       minuteries.push(window.setTimeout(() => setEtat("sort"), DUREE_MS));
       minuteries.push(window.setTimeout(() => setEtat("rien"), DUREE_MS + SORTIE_MS));
@@ -49,6 +59,7 @@ export function IntroFinale() {
     return () => {
       window.removeEventListener(SPLASH_FINI, lancer);
       minuteries.forEach((t) => window.clearTimeout(t));
+      son?.pause();
     };
   }, [sfl]);
 
@@ -61,8 +72,14 @@ export function IntroFinale() {
       onClick={() => setEtat("sort")}
     >
       <div className="intro-finale__centre">
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img className="intro-finale__bulle" src="/sfl/bulle-sfl.webp" alt="SFL" width={402} height={402} />
+        <div className="intro-finale__boule">
+          <div className="intro-finale__tourne">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img className="intro-finale__face" src="/sfl/bulle-sfl.webp" alt="SFL" width={402} height={402} />
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img className="intro-finale__face intro-finale__face--dos" src="/sfl/bulle-sfl.webp" alt="" width={402} height={402} />
+          </div>
+        </div>
         <TitreChrome />
       </div>
     </div>
@@ -71,9 +88,10 @@ export function IntroFinale() {
 
 /** Une ligne chromée : la tranche (copies sombres décalées), la face au
  * dégradé du chrome du logo, puis le reflet. */
-function Ligne({ texte, y, taille, ls }: { texte: string; y: number; taille: number; ls: number }) {
+function Ligne({ texte, y, taille, ls, n }: { texte: string; y: number; taille: number; ls: number; n: number }) {
   const tranche = Array.from({ length: 10 }, (_, i) => 10 - i);
   return (
+    <g className={`intro-finale__ligne intro-finale__ligne--${n}`}>
     <g
       fontFamily="var(--font-sans), Inter, system-ui, sans-serif"
       fontWeight={900}
@@ -87,7 +105,13 @@ function Ligne({ texte, y, taille, ls }: { texte: string; y: number; taille: num
         <text key={k} x={300} y={y + k * 1.1} dx={k * 0.6} fill="#16181c">{texte}</text>
       ))}
       <text x={300} y={y} fill="url(#ifc-chrome)" stroke="url(#ifc-arete)" strokeWidth={2}>{texte}</text>
-      <text className="intro-finale__reflet" x={300} y={y} fill="url(#ifc-brille)">{texte}</text>
+      <clipPath id={`ifc-clip-${n}`}>
+        <text x={300} y={y}>{texte}</text>
+      </clipPath>
+      <g clipPath={`url(#ifc-clip-${n})`}>
+        <rect className="intro-finale__reflet" x={0} y={y - taille} width={600} height={taille * 1.2} fill="url(#ifc-brille)" />
+      </g>
+    </g>
     </g>
   );
 }
@@ -115,9 +139,9 @@ function TitreChrome() {
           <stop offset=".42" stopColor="#fff" stopOpacity="0" />
         </linearGradient>
       </defs>
-      <Ligne texte="LA" y={96} taille={106} ls={-2} />
-      <Ligne texte="FINALE." y={208} taille={106} ls={-3} />
-      <Ligne texte="DIM 27.12" y={316} taille={52} ls={1} />
+      <Ligne texte="LA" y={96} taille={106} ls={-2} n={1} />
+      <Ligne texte="FINALE." y={208} taille={106} ls={-3} n={2} />
+      <Ligne texte="DIM 27.12" y={316} taille={52} ls={1} n={3} />
     </svg>
   );
 }
