@@ -26,6 +26,7 @@ import { ConnexionLocale } from "@/components/sfl/auth/connexion-locale";
 import { PhotosSync } from "@/components/sfl/photos-sync";
 import { MissionsAnnonce } from "@/components/sfl/missions-annonce";
 import { Accueil, ApresAccueil } from "@/components/sfl/accueil/accueil";
+import { IntroFinale } from "@/components/sfl/intro-finale";
 import { PorteSfl } from "@/components/sfl/porte-sfl";
 import { BandeauBolaPlus, InvitationCarte, NouveauxBadges, NouvellesCartes, OuvertureBolaPlus } from "@/components/layout/surcouches";
 import { SaufVeilleDeMatch } from "@/components/sfl/sauf-veille-de-match";
@@ -140,6 +141,8 @@ export default function RootLayout({
                     ouverture, tout ce qui manque au joueur, puis la visite.
                     Hors de lui, la case de confidentialité garde la porte. */}
                 <Accueil />
+                {/* La semaine de la finale (21-27/12) : son ouverture en or, après celle de l'app. */}
+                <IntroFinale />
                 <ApresAccueil>
                   <NouvellesCartes />
                   <NouveauxBadges />

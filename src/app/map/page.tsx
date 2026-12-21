@@ -1725,6 +1725,7 @@ export default function MapPage() {
               }}
               onJeViens={() => direJeViens("bandeau")}
               recap={bandeau.m.j != null ? `/ligue#j${bandeau.m.j}` : "/ligue"}
+              or={estOr(bandeau.m)}
             />
             {me && <VoteDuJourMap me={me} />}
           </div>

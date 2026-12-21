@@ -25,6 +25,7 @@ import { useAbonnementRequis } from "@/hooks/use-abonnement-requis";
 import { ReponseScellee } from "@/components/sfl/reponse-scellee";
 import { Suspendu } from "@/components/sfl/cartons/mes-cartons";
 import { AbonnementRequis } from "@/components/sfl/bola-plus-rappels";
+import "@/components/sfl/finale-or.css";
 
 const rang = (n: number) => (n === 1 ? "1er" : `${n}e`);
 
@@ -126,7 +127,7 @@ export function AnnonceFinale({ nom, onFermer }: { nom: string; onFermer: () => 
           <AbonnementRequis j={p.journee} className="w-full" />
         ) : p.reponsesOuvertes ? (
           <>
-            <ReponseScellee className="w-full" mine={p.mine} onRepondre={p.answer} />
+            <ReponseScellee className="finale-or w-full" mine={p.mine} onRepondre={p.answer} />
             {!p.mine && <p className="mono-label mt-2 text-center text-white/40">Réponses jusqu&apos;à vendredi minuit</p>}
           </>
         ) : null}

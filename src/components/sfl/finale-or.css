@@ -1,0 +1,107 @@
+/*
+ * Le « Je viens » de la finale, en or (Bola, 21/12 : « quand ça se valide,
+ * un effet doré ») : la piste, ses pixels, puis le sceau posé. Seulement
+ * sous .finale-or (annonce-finale.tsx) ; ailleurs le geste reste vert.
+ */
+.finale-or .glisse-piste {
+  --g-ton: 243 210 122;
+  --g-texte: #f6dc8f;
+  --g-reflet: #fff3c8;
+}
+:is(.finale-or.scelle--vert, .finale-or .scelle--vert) {
+  --s-ton: 243 210 122;
+  --s-texte: #f6dc8f;
+  --s-sombre: #3a2808;
+  background-image: linear-gradient(115deg, rgb(168 121 42 / 0.35), rgb(246 220 143 / 0.28) 40%, rgb(255 243 200 / 0.4) 50%, rgb(217 169 71 / 0.3) 65%, rgb(156 109 34 / 0.35));
+  background-size: 240% 100%;
+  box-shadow: inset 0 0 0 1.5px rgb(243 210 122 / 0.75), 0 0 26px rgb(243 200 110 / 0.35);
+  animation: finale-or-reflet 3s ease-in-out infinite;
+}
+@keyframes finale-or-reflet {
+  0%, 100% { background-position: 100% 0; }
+  50% { background-position: 0% 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  :is(.finale-or.scelle--vert, .finale-or .scelle--vert) { animation: none; }
+}
+
+/* L'ouverture de la finale (intro-finale.tsx). */
+.intro-finale {
+  position: fixed;
+  inset: 0;
+  z-index: 300;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  background: radial-gradient(70% 45% at 50% 45%, #2a1f0a 0%, #0d0a04 70%);
+  color: #f6dc8f;
+  animation: intro-finale-entre 0.35s ease both;
+}
+.intro-finale--sort {
+  animation: intro-finale-sort 0.6s ease forwards;
+  pointer-events: none;
+}
+.intro-finale__rayons {
+  position: absolute;
+  inset: -50%;
+  background: repeating-conic-gradient(from 0deg at 50% 50%, rgba(246, 220, 143, 0.09) 0deg 6deg, transparent 6deg 18deg);
+  -webkit-mask-image: radial-gradient(circle at 50% 50%, #000 0%, transparent 55%);
+  mask-image: radial-gradient(circle at 50% 50%, #000 0%, transparent 55%);
+  animation: intro-finale-tourne 14s linear infinite;
+}
+.intro-finale__centre {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  padding: 0 24px;
+}
+.intro-finale__sigle {
+  color: #f3d27a;
+  opacity: 0;
+  animation: intro-finale-monte 0.5s cubic-bezier(0.2, 0.9, 0.3, 1) 0.15s forwards;
+}
+.intro-finale__titre {
+  margin-top: 14px;
+  font: 900 italic clamp(58px, 18vw, 96px) / 0.95 var(--font-sans), system-ui, sans-serif;
+  letter-spacing: -0.045em;
+  text-transform: uppercase;
+  color: transparent;
+  background: linear-gradient(115deg, #a8792a 0%, #f6dc8f 28%, #fff3c8 42%, #d9a947 60%, #f3d27a 78%, #9c6d22 100%);
+  background-size: 260% 100%;
+  background-position: 100% 0;
+  -webkit-background-clip: text;
+  background-clip: text;
+  filter: drop-shadow(0 6px 24px rgba(243, 200, 110, 0.35));
+  opacity: 0;
+  animation:
+    intro-finale-pose 0.7s cubic-bezier(0.2, 0.9, 0.3, 1) 0.3s forwards,
+    intro-finale-reflet 1.6s ease-in-out 0.9s forwards;
+}
+.intro-finale__date {
+  margin-top: 16px;
+  font: 700 12px/1.2 var(--font-mono, ui-monospace), monospace;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: #cdb071;
+  opacity: 0;
+  animation: intro-finale-monte 0.5s ease 0.85s forwards;
+}
+@keyframes intro-finale-entre { from { opacity: 0; } to { opacity: 1; } }
+@keyframes intro-finale-sort { to { opacity: 0; transform: scale(1.06); } }
+@keyframes intro-finale-tourne { to { transform: rotate(360deg); } }
+@keyframes intro-finale-monte {
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes intro-finale-pose {
+  from { opacity: 0; transform: scale(1.25); filter: blur(10px) drop-shadow(0 6px 24px rgba(243, 200, 110, 0)); }
+  to { opacity: 1; transform: none; filter: blur(0) drop-shadow(0 6px 24px rgba(243, 200, 110, 0.35)); }
+}
+@keyframes intro-finale-reflet { to { background-position: 0% 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .intro-finale__rayons { animation: none; }
+  .intro-finale__sigle, .intro-finale__titre, .intro-finale__date { animation: none; opacity: 1; }
+  .intro-finale--sort { animation: intro-finale-entre 0.3s ease reverse forwards; }
+}
