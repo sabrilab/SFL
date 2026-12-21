@@ -62,7 +62,7 @@ export function AnnonceFinale({ nom, onFermer }: { nom: string; onFermer: () => 
         <h2 id={titre} className="titre-lettrage text-[44px] leading-[0.95] text-white">
           La finale.
         </h2>
-        <p className="text-ligne leading-snug text-white/60">{FINALE.lieu}. Un terrain, trois matchs, du monde autour.</p>
+        <p className="text-ligne leading-snug text-white/60">{FINALE.adresse}. Un terrain, trois matchs, du monde autour.</p>
       </motion.div>
 
       {/* Les trois matchs, la finale en dernier ; le mien s'allume. */}
@@ -80,7 +80,7 @@ export function AnnonceFinale({ nom, onFermer }: { nom: string; onFermer: () => 
                 mien ? "bg-white text-black shadow-[0_0_32px_rgba(255,255,255,0.3)]" : "bg-white/[0.07] text-white",
               )}
             >
-              <span className={cn("mono-label w-[58px] text-etiquette", mien ? "text-black/50" : "text-white/40")}>Match {m.n}</span>
+              <span className={cn("mono-label w-[58px] text-etiquette", mien ? "text-black/50" : "text-white/40")}>{m.heure}</span>
               <span className="flex-1 text-lecture font-bold">{m.nom}</span>
               <span className={cn("text-ligne font-semibold tabular-nums", mien ? "text-black" : "text-white/50")}>
                 {mien && moi ? `Toi · ${rang(moi.place)}` : `${rang(m.de)} → ${rang(m.a)}`}

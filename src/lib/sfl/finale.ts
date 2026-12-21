@@ -1,10 +1,12 @@
 // La finale de la saison (Bola, 20/12, vocal : « il faut l'annoncer aux
 // joueurs », « la finale, elle sera le match 3 »). La J12, dimanche 27/12, à
-// Péronne-en-Mélantois : fumigènes, barbecue, public, trois matchs sur un
+// Péronne-en-Mélantois, rue du Marais : fumigènes et public, trois matchs sur un
 // seul terrain, chacun pour dix joueurs du Pépite d'Or :
 //   · match 1, le Bronze : du 21e au 30e ;
 //   · match 2, la petite finale : du 11e au 20e ;
 //   · match 3, la finale : du 1er au 10e.
+// Horaires (Bola, 21/12) : 12 h, 13 h 30, 15 h. Le classement donne le match,
+// l'admin peut faire monter un joueur si un autre manque (jamais plus de 3 matchs).
 // Pur (sans React) : l'annonce de l'ouverture (annonce-finale.tsx) et sa
 // vérification (tools/finale-check.ts) le lisent.
 
@@ -16,11 +18,12 @@ export const FINALE = {
   date: "2026-12-27",
   jour: "Dimanche 27 décembre",
   lieu: "Péronne-en-Mélantois",
+  adresse: "Rue du Marais, Péronne-en-Mélantois",
   /** Les trois matchs, dans l'ordre où ils se jouent. */
   matchs: [
-    { n: 1, nom: "Le Bronze", de: 21, a: 30 },
-    { n: 2, nom: "La petite finale", de: 11, a: 20 },
-    { n: 3, nom: "La finale", de: 1, a: 10 },
+    { n: 1, nom: "Le Bronze", de: 21, a: 30, heure: "12 h" },
+    { n: 2, nom: "La petite finale", de: 11, a: 20, heure: "13 h 30" },
+    { n: 3, nom: "La finale", de: 1, a: 10, heure: "15 h" },
   ],
 } as const;
 
