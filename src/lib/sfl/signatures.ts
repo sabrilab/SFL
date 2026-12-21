@@ -21,9 +21,9 @@ export type Signature = {
 
 export const SIGNATURES: Signature[] = [
   { id: "kratos-6", flocage: "KRATOS", numero: 6, src: "/signatures/kratos.jpg", joueur: "Zakary" },
-  { id: "dahmani-96", flocage: "DAHMANI", numero: 96, src: "/signatures/dahmani.jpg" },
-  { id: "ayman-11", flocage: "AYMAN", numero: 11, src: "/signatures/ayman.jpg" },
-  { id: "abdi-21", flocage: "ABDI", numero: 21, src: "/signatures/abdi.jpg" },
-  { id: "lewandowski-9", flocage: "LEWANDOWSKI", numero: 9, src: "/signatures/lewandowski.jpg" },
-  { id: "anis-10", flocage: "ANIS", numero: 10, src: "/signatures/anis.jpg" },
+  { id: "dahmani-96", flocage: "DAHMANI", numero: 96, src: "/signatures/dahmani.jpg", joueur: "Naim" },
+  { id: "ayman-11", flocage: "AYMAN", numero: 11, src: "/signatures/ayman.jpg", joueur: "Ayman" },
+  { id: "abdi-21", flocage: "ABDI", numero: 21, src: "/signatures/abdi.jpg", joueur: "Yamin" },
+  { id: "lewandowski-9", flocage: "LEWANDOWSKI", numero: 9, src: "/signatures/lewandowski.jpg", joueur: "Adrien" },
+  { id: "anis-10", flocage: "ANIS", numero: 10, src: "/signatures/anis.jpg", joueur: "Yanis" },
 ];
