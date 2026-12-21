@@ -12,7 +12,7 @@
 import { useMemo } from "react";
 import { PastilleMaillot } from "@/components/sfl/point-maillot";
 import { decomposer } from "@/components/sfl/admin/detail-points";
-import { computeAlerts, entryPP } from "@/lib/sfl/saisie/engine";
+import { coefsPepite, computeAlerts, entryPP } from "@/lib/sfl/saisie/engine";
 import { lireEquipe } from "@/lib/sfl/saisie/equipes";
 import type { MatchEntry, Saison } from "@/lib/sfl/saisie/types";
 import { cn } from "@/lib/utils";
@@ -35,7 +35,7 @@ function Honneurs({ e }: { e: MatchEntry }) {
   );
 }
 
-function Lignes({ lignes, onLigne }: { lignes: Ligne[]; onLigne: (i: number) => void }) {
+function Lignes({ lignes, onLigne, coef }: { lignes: Ligne[]; onLigne: (i: number) => void; coef: (e: MatchEntry) => number }) {
   return (
     <div className="flex flex-col">
       {lignes.map(({ e, i }) => (
@@ -51,7 +51,7 @@ function Lignes({ lignes, onLigne }: { lignes: Ligne[]; onLigne: (i: number) => 
             <span className="mono-label shrink-0 text-encre-3 tabular-nums">
               {e.buts}B · {e.passes}PD
             </span>
-            <span className="w-9 shrink-0 text-right text-lecture font-bold tabular-nums">{entryPP(e)}</span>
+            <span className="w-9 shrink-0 text-right text-lecture font-bold tabular-nums">{entryPP(e, coef(e))}</span>
           </span>
           <span className="text-corps leading-snug text-encre-3">{decomposer(e)}</span>
         </button>
@@ -77,9 +77,10 @@ export function FeuilleConsulter({
 }) {
   const lignes = useMemo(() => saison.entries.map((e, i) => ({ e, i })).filter((x) => x.e.j === j), [saison.entries, j]);
   const alertes = useMemo(() => computeAlerts(saison).filter((a) => a.j === j), [saison, j]);
+  const coef = useMemo(() => coefsPepite(saison), [saison]);
   const camps = new Set(matchs.flatMap((m) => m.m.equipes));
   const horsCamps = lignes.filter((x) => !x.e.team || !camps.has(x.e.team));
-  const total = lignes.reduce((s, x) => s + entryPP(x.e), 0);
+  const total = lignes.reduce((s, x) => s + entryPP(x.e, coef(x.e)), 0);
 
   return (
     <Feuille open={open} onOpenChange={onOpenChange} titre={`Feuille · J${j}`} etat={<span className="mono-label text-encre-3">{lignes.length} lignes · {total} PP</span>} haute>
@@ -124,7 +125,7 @@ export function FeuilleConsulter({
                     {nom}
                     <span className="mono-label ml-auto text-encre-3">{siennes.length}</span>
                   </p>
-                  {siennes.length ? <Lignes lignes={siennes} onLigne={onLigne} /> : <p className="mono-label px-2 pb-2 text-encre-4">0</p>}
+                  {siennes.length ? <Lignes coef={coef} lignes={siennes} onLigne={onLigne} /> : <p className="mono-label px-2 pb-2 text-encre-4">0</p>}
                 </div>
               );
             })}
@@ -136,7 +137,7 @@ export function FeuilleConsulter({
         <section className="flex flex-col gap-2">
           <Etiquette>Hors des camps · {horsCamps.length}</Etiquette>
           <div className="glass rounded-[20px] p-2">
-            <Lignes lignes={horsCamps} onLigne={onLigne} />
+            <Lignes coef={coef} lignes={horsCamps} onLigne={onLigne} />
           </div>
         </section>
       )}

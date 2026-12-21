@@ -5,6 +5,7 @@
 // appareils confondus (rangements.ts), du lundi 21/12 au soir de la finale
 // (lib/sfl/finale.ts) : la date et le lieu, puis les trois matchs, chacun
 // avec ses dix places du Pépite d'Or ; celui du joueur s'allume, avec sa place.
+// La finale porte son ×3 (FINALE_PEPITE, saisie/engine.ts).
 
 import { useId, useMemo } from "react";
 import { motion, useReducedMotion } from "motion/react";
@@ -12,6 +13,7 @@ import { useRouter } from "next/navigation";
 import { useSeason } from "@/components/sfl/season-provider";
 import { FINALE, maFinale } from "@/lib/sfl/finale";
 import { ranger } from "@/lib/sfl/rangements";
+import { FINALE_PEPITE } from "@/lib/sfl/saisie/engine";
 import { cn } from "@/lib/utils";
 
 const rang = (n: number) => (n === 1 ? "1er" : `${n}e`);
@@ -81,7 +83,12 @@ export function AnnonceFinale({ nom, onFermer }: { nom: string; onFermer: () => 
               )}
             >
               <span className={cn("mono-label w-[58px] text-etiquette", mien ? "text-black/50" : "text-white/40")}>{m.heure}</span>
-              <span className="flex-1 text-lecture font-bold">{m.nom}</span>
+              <span className="flex flex-1 items-center gap-2 text-lecture font-bold">
+                {m.nom}
+                {m.n === FINALE_PEPITE.match && (
+                  <span className={cn("rounded-md px-1.5 py-0.5 text-petit font-extrabold", mien ? "bg-black text-white" : "bg-white text-black")}>×{FINALE_PEPITE.coef}</span>
+                )}
+              </span>
               <span className={cn("text-ligne font-semibold tabular-nums", mien ? "text-black" : "text-white/50")}>
                 {mien && moi ? `Toi · ${rang(moi.place)}` : `${rang(m.de)} → ${rang(m.a)}`}
               </span>
@@ -94,6 +101,10 @@ export function AnnonceFinale({ nom, onFermer }: { nom: string; onFermer: () => 
           </motion.p>
         )}
       </div>
+
+      <motion.p {...entre(0.45)} className="w-full max-w-[340px] text-ligne leading-snug text-white/60">
+        En finale, tous les points Pépite comptent triple : le classement peut encore basculer.
+      </motion.p>
 
       <motion.div {...entre(0.5)} className="flex w-full max-w-[340px] flex-col items-center gap-1">
         <button

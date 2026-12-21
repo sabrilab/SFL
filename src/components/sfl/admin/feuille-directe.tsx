@@ -21,7 +21,7 @@
 import { useMemo, useState } from "react";
 import { ChevronDown, Minus, Plus } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { computeJournees, entryPP } from "@/lib/sfl/saisie/engine";
+import { coefsPepite, computeJournees, entryPP } from "@/lib/sfl/saisie/engine";
 import { ChangerJoueurSheet } from "@/components/sfl/admin/changer-joueur-sheet";
 import { PointMaillot } from "@/components/sfl/point-maillot";
 import { changerEquipeAt, echangerCampsAt, remplacerJoueurAt, updateEntryAt } from "@/lib/sfl/saisie/mutations";
@@ -115,6 +115,7 @@ export function FeuilleDirecte({
   verrous?: ReadonlyMap<string, string>;
 }) {
   const journees = useMemo(() => [...saison.journees].sort((a, b) => b.j - a.j), [saison.journees]);
+  const coef = useMemo(() => coefsPepite(saison), [saison]);
   // La journée du jour ou la prochaine ; jamais d'office la dernière jouée.
   const [j, setJ] = useState<number>(() => jInitial ?? prochaineJournee(saison, new Date()) ?? journees[0]?.j ?? 1);
 
@@ -279,7 +280,7 @@ export function FeuilleDirecte({
                     </span>
                   )}
                   <span className="shrink-0 text-lecture font-extrabold tabular-nums">
-                    {entryPP(e)}
+                    {entryPP(e, coef(e))}
                     <span className="mono-label ml-1 text-encre-4">PP</span>
                   </span>
                 </div>
