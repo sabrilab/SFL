@@ -38,6 +38,9 @@ export function UneFinale({ className }: { className?: string }) {
 
   if (!visible) return null;
 
+  // Toucher un visuel, ou « Je viens » : la fiche de la finale, ouverte sur la Map (Bola, 21/12).
+  const allerALaFinale = () => router.push("/map?finale=1");
+
   const suivre = () => {
     const r = rail.current;
     if (!r) return;
@@ -63,15 +66,33 @@ export function UneFinale({ className }: { className?: string }) {
           className="flex snap-x snap-mandatory overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
         >
           {VISUELS.map((v, i) => (
-            // eslint-disable-next-line @next/next/no-img-element -- visuels déjà à la bonne taille
-            <img
-              key={v.src}
-              src={v.src}
-              alt={v.alt}
-              loading={i === 0 ? "eager" : "lazy"}
-              draggable={false}
-              className="aspect-[9/16] w-full shrink-0 snap-center select-none object-cover"
-            />
+            <div key={v.src} className="relative w-full shrink-0 snap-center">
+              <button
+                type="button"
+                onClick={allerALaFinale}
+                aria-label={`${v.alt} Voir la finale sur la Map.`}
+                className="block w-full"
+              >
+                {/* eslint-disable-next-line @next/next/no-img-element -- visuels déjà à la bonne taille */}
+                <img
+                  src={v.src}
+                  alt=""
+                  loading={i === 0 ? "eager" : "lazy"}
+                  draggable={false}
+                  className="aspect-[9/16] w-full select-none object-cover"
+                />
+              </button>
+              {/* Sur le dernier visuel, « Je viens » est un vrai bouton, là où le carrousel l'écrit. */}
+              {i === VISUELS.length - 1 && (
+                <button
+                  type="button"
+                  onClick={allerALaFinale}
+                  className="absolute left-[5.6%] top-[80%] rounded-full bg-[linear-gradient(120deg,#b99449_0%,#d6b878_50%,#b8914a_100%)] px-7 py-3.5 text-lecture font-extrabold text-[#0A0A12] shadow-[0_10px_30px_-12px_rgba(0,0,0,0.5)] active:scale-[0.97]"
+                >
+                  Je viens
+                </button>
+              )}
+            </div>
           ))}
         </div>
       </div>
@@ -92,7 +113,7 @@ export function UneFinale({ className }: { className?: string }) {
         </div>
         <button
           type="button"
-          onClick={() => router.push("/map")}
+          onClick={allerALaFinale}
           className="flex-1 rounded-full bg-foreground py-3.5 text-lecture font-bold text-background active:scale-[0.98]"
         >
           Voir sur la Map
