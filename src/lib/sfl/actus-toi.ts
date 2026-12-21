@@ -30,8 +30,8 @@ export function voisins(saison: Saison, moi: string): Voisins | null {
   const i = c.findIndex((p) => p.name === moi);
   if (i < 0) return null;
   const me = c[i];
-  const devant = [...c.slice(0, i)].reverse().find((p) => p.pp > me.pp) ?? null;
-  const derriere = c.slice(i + 1).find((p) => p.pp < me.pp) ?? null;
+  const devant = [...c.slice(0, i)].reverse().find((p) => p.rank < me.rank) ?? null;
+  const derriere = c.slice(i + 1).find((p) => p.rank > me.rank) ?? null;
   return { moi: me, devant, derriere, total: c.length };
 }
 

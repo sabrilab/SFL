@@ -22,7 +22,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { courbeDeCarriere } from "../src/lib/sfl/carriere";
-import { rankByMetric, type Player } from "../src/lib/sfl/engine";
+import { pepite, rankByMetric, type Player } from "../src/lib/sfl/engine";
 import { ficheJoueur } from "../src/lib/sfl/fiche-joueur";
 import { CLASSEMENTS, finsDeSaison, ordinal, podiumsDe } from "../src/lib/sfl/fin-de-saison";
 import { definirArbitres, isHidden, publicOnly } from "../src/lib/sfl/hidden";
@@ -144,7 +144,7 @@ const ancienneCourbe = (s: Saison, nom: string): number | null => {
 // Pépite d'Or : les joueurs publics qui ont joué (le découpage, les places des divisions).
 const classement = (valeur: (p: Player) => number, tous = false) =>
   rankByMetric(players.filter((p) => p.matchs > 0), valeur).filter((p) => tous || p.value > 0);
-const reference = new Map(classement((p) => p.pp, true).map((p) => [p.name, p.rank]));
+const reference = new Map(classement(pepite, true).map((p) => [p.name, p.rank]));
 const derniereJ = Math.max(...saison.journees.map((m) => m.j).filter((j) => journeeJouee(saison, j)));
 assert.equal(derniereJ, J, "la J4 posée n'est pas jouée");
 
@@ -185,7 +185,7 @@ for (const nom of NOMS) {
   assert.equal(place.rang, attendu, `${nom} : découpage`);
   const division = rankByMetric(
     players.filter((p) => p.matchs > 0 && decoupage.parNom.get(p.name)?.division === place.division),
-    (p) => p.pp
+    pepite
   );
   assert.equal(rangDansDivision(decoupage, place), division.find((p) => p.name === nom)!.rank, `${nom} : place dans la division`);
   assert.equal(etat.actuelle.get(nom), place.division);
@@ -224,7 +224,7 @@ const archive = close.archives!.at(-1)!;
 assert.ok(archive.entries.find((e) => e.j === J && e.player === ILYES && !e.extraTime)!.impact, "l'archive garde l'Impact voté");
 const podium = podiumsDe(close, "pepite");
 assert.ok(podium.length && !podium.some((p) => isHidden(p.nom)), "aucun masqué sur un podium");
-assert.equal(podium.find((p) => p.rang === 1)?.nom, classement((p) => p.pp)[0].name, "le podium de l'archive est celui du classement");
+assert.equal(podium.find((p) => p.rang === 1)?.nom, classement(pepite)[0].name, "le podium de l'archive est celui du classement");
 
 console.log(`rangs-check : ${verifies} joueurs, la même place partout (Ma carte, courbe, Actus, rival, divisions, badges, fiche) — ok`);
 

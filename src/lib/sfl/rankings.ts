@@ -1,7 +1,7 @@
 // Définitions des classements — partagées entre l'accueil (aperçu) et la
 // page Stats (classement complet).
 
-import { ovr, type Player } from "./engine";
+import { ovr, pepite, type Player } from "./engine";
 
 export interface RankingDef {
   id: string;
@@ -13,7 +13,7 @@ export interface RankingDef {
 }
 
 export const RANKINGS: RankingDef[] = [
-  { id: "pp", label: "Pépite d'Or", unit: "pts", desc: "Points Pépite de la saison", value: (p) => p.pp, showAll: true },
+  { id: "pp", label: "Pépite d'Or", unit: "pts", desc: "Points Pépite de la saison", value: pepite, showAll: true },
   { id: "ovr", label: "OVR", unit: "ovr", desc: "Note générale de la carte", value: (p) => ovr(p.stats), showAll: true },
   { id: "buts", label: "Buteurs", unit: "buts", desc: "Meilleurs buteurs de la saison", value: (p) => p.buts },
   { id: "passes", label: "Passeurs", unit: "pd", desc: "Meilleurs passeurs décisifs", value: (p) => p.passes },

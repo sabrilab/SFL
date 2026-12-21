@@ -19,14 +19,16 @@
 //     ceux du découpage (divisions.ts) — plus le joueur regardé, même masqué
 //     (Sabri se voit lui-même) ;
 //   · les ex æquo partagent leur place : 1 + le nombre de joueurs strictement
-//     devant (rankPlayers, rankByMetric).
+//     devant (rankPlayers, rankByMetric) ; au Pépite d'Or, à égalité de
+//     points, le moins de matchs puis le plus de buts + passes passe devant
+//     (engine.ts, departagePepite, Sabri 21/12/2026).
 //
 // En saison à divisions, le classement Pépite d'Or affiche la place DANS la
 // division (rangDansDivision). Pour un joueur de la D1, c'est la même que le
 // rang général ; plus bas, Ma carte montre le rang général (décision ouverte
 // de Sabri, mémoire divisions-ligue).
 
-import type { Player } from "./engine";
+import { departageDe, pepite, type Player } from "./engine";
 import { isHidden } from "./hidden";
 import { computeStandings, saisonJouee } from "./saisie/engine";
 import type { Evolution } from "./saisie/evolution";
@@ -37,7 +39,7 @@ export function classables<T extends { name: string; matchs: number }>(players: 
   return players.filter((p) => p.name === moi || (p.matchs > 0 && !isHidden(p.name)));
 }
 
-export const pepite = (p: Player) => p.pp;
+export { pepite };
 
 /**
  * Le rang de `nom` (1 + strictement devant) sur `valeur`, et la taille de la
@@ -55,7 +57,9 @@ export function rangDans(
   if (!moi) return null;
   const v = valeur(moi);
   if (!aZero && v <= 0) return null;
-  return { rang: 1 + liste.filter((p) => valeur(p) > v).length, sur: liste.length, valeur: v };
+  const departage = departageDe(valeur);
+  const devant = (p: Player) => valeur(p) > v || (departage != null && valeur(p) === v && departage(p, moi) < 0);
+  return { rang: 1 + liste.filter(devant).length, sur: liste.length, valeur: v };
 }
 
 /**
