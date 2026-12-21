@@ -38,7 +38,7 @@ export function UneFinale({ className }: { className?: string }) {
 
   if (!visible) return null;
 
-  // Toucher un visuel, ou « Je viens » : la fiche de la finale, ouverte sur la Map (Bola, 21/12).
+  // Toucher un visuel, ou « Je viens » : la Map sur la finale, son sticker en or choisi (Bola, 21/12).
   const allerALaFinale = () => router.push("/map?finale=1");
 
   const suivre = () => {
