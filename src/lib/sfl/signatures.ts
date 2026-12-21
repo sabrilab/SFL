@@ -20,7 +20,7 @@ export type Signature = {
 };
 
 export const SIGNATURES: Signature[] = [
-  { id: "kratos-6", flocage: "KRATOS", numero: 6, src: "/signatures/kratos.jpg", joueur: "Zakary" },
+  { id: "kratos-6", flocage: "KRATOS", numero: 6, src: "/signatures/kratos.jpg", joueur: "Zakaria" },
   { id: "dahmani-96", flocage: "DAHMANI", numero: 96, src: "/signatures/dahmani.jpg", joueur: "Naim" },
   { id: "ayman-11", flocage: "AYMAN", numero: 11, src: "/signatures/ayman.jpg", joueur: "Ayman" },
   { id: "abdi-21", flocage: "ABDI", numero: 21, src: "/signatures/abdi.jpg", joueur: "Yamin" },
