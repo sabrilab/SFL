@@ -3,12 +3,12 @@
 // qu'en PDF, à envoyer par un lien. ?pour=<cle> l'adresse à un partenaire
 // (lib/sfl/page-sponsoring.ts, PARTENAIRES).
 //
-// La direction artistique (21/12, Sabri) : « que ça reste simple », « très
-// succinct ». Donc :
+// La direction artistique (21/12, Sabri) : « que ça reste simple », mais
+// « parler des maillots et du sponsoring ». Donc :
 //   · le papier de la ligue (#F3F3F1) et l'encre noire, le noir gardé pour
 //     l'offre ;
-//   · des titres en grand, centrés, presque pas de phrases, aucune mention
-//     en petites capitales, pas de pied de page ;
+//   · des titres en grand, centrés, une ou deux phrases qui expliquent, aucune
+//     mention en petites capitales, pas de pied de page ;
 //   · de vraies photos des journées et des signatures, « bien carrées » ;
 //   · une ou deux colonnes de marbre seulement, en fondu (public/story/
 //     colonne.png, l'image de la story du dimanche) : sur la couverture et
@@ -101,7 +101,7 @@ function Emplacement({ numero, nom, phrase }: { numero: string; nom: string; phr
     <div className="text-center">
       <p className={`${TITRE} text-[18px] text-black/30`}>{numero}</p>
       <h2 className={`${TITRE} mt-2 text-[52px] lg:text-[96px]`}>{nom}</h2>
-      <p className="mt-3 text-[17px] text-black/55 lg:text-[19px]">{phrase}</p>
+      <p className="mx-auto mt-4 max-w-[46ch] text-[17px] leading-relaxed text-black/60 lg:text-[19px]">{phrase}</p>
     </div>
   );
 }
@@ -119,7 +119,7 @@ export function PageSponsoring({ partenaire }: { partenaire: PartenaireSponsorin
         <div className="relative flex w-full max-w-[1100px] flex-col items-center">
           <Bulle taille={96} />
           <h1 className={`${TITRE} mt-8 text-[44px] sm:text-[80px] lg:text-[112px]`}>{COUVERTURE_SPONSORING.titre(nom)}</h1>
-          <p className="mt-4 text-[18px] text-black/55 lg:text-[22px]">{COUVERTURE_SPONSORING.ligne}</p>
+          <p className="mt-4 max-w-[40ch] text-[17px] leading-relaxed text-black/60 lg:text-[20px]">{COUVERTURE_SPONSORING.ligne(nom)}</p>
           <div className="mt-10 w-full max-w-[min(560px,46svh)]">
             <Carre photo={PHOTOS_SPONSORING.couverture} eager position="62% center" />
           </div>
@@ -136,7 +136,11 @@ export function PageSponsoring({ partenaire }: { partenaire: PartenaireSponsorin
               </span>
             ))}
           </h2>
-          <p className="mt-5 text-[17px] text-black/55 lg:text-[19px]">{LIGUE_SPONSORING.ligne}</p>
+          {LIGUE_SPONSORING.phrases.map((p) => (
+            <p key={p} className="mx-auto mt-4 max-w-[50ch] text-[17px] leading-relaxed text-black/60 lg:text-[19px]">
+              {p}
+            </p>
+          ))}
         </div>
         <div className="mt-12 grid grid-cols-3 gap-2 lg:gap-3">
           {PHOTOS_SPONSORING.ligue.map((p) => (
@@ -171,6 +175,7 @@ export function PageSponsoring({ partenaire }: { partenaire: PartenaireSponsorin
             </div>
           ))}
         </dl>
+        <p className="mx-auto mt-10 max-w-[44ch] text-center text-[17px] leading-relaxed text-black/60 lg:text-[19px]">{SAISON_SPONSORING.phrase}</p>
       </Section>
 
       {/* 01 · Le maillot */}
@@ -178,7 +183,13 @@ export function PageSponsoring({ partenaire }: { partenaire: PartenaireSponsorin
         <Emplacement numero={maillot.numero} nom={maillot.nom} phrase={marque(maillot.phrase)} />
         <div className="mx-auto mt-12 grid max-w-[900px] grid-cols-2 gap-2 lg:gap-3">
           {maillot.visuels.map((v, i) => (
-            <Carre key={v.src} photo={v} position={i === 0 ? "center 55%" : "center"} />
+            <figure key={v.src}>
+              <Carre photo={v} position={i === 0 ? "center 55%" : "center"} />
+              <figcaption className="mt-3 text-center">
+                <span className="block text-[14px] font-semibold">{v.titre}</span>
+                <span className="block text-[13px] text-black/50">{v.legende}</span>
+              </figcaption>
+            </figure>
           ))}
         </div>
         {nom ? null : <p className="mt-5 text-center text-[13px] text-black/40">{EMPLACEMENTS_SPONSORING.exemple}</p>}
@@ -215,7 +226,17 @@ export function PageSponsoring({ partenaire }: { partenaire: PartenaireSponsorin
       {/* L'offre */}
       <section className="sp-section px-5 py-24 text-center text-white sm:px-8 lg:py-36" style={{ background: ENCRE }}>
         <h2 className={`${TITRE} text-[88px] lg:text-[180px]`}>{PACK_SPONSORING.titre}</h2>
-        <p className="mt-4 text-[17px] text-white/60 lg:text-[20px]">{PACK_SPONSORING.ligne}</p>
+        <p className={`${TITRE} mt-2 text-[24px] text-white/50 lg:text-[36px]`}>{PACK_SPONSORING.sous}</p>
+        <ol className="mx-auto mt-12 grid max-w-[900px] gap-3 text-left sm:grid-cols-3">
+          {EMPLACEMENTS_SPONSORING.liste.map((e) => (
+            <li key={e.numero} className="rounded-[14px] bg-white/[0.07] p-5 ring-1 ring-white/10">
+              <span className={`${TITRE} text-[15px] text-white/40`}>{e.numero}</span>
+              <span className={`${TITRE} mt-2 block text-[26px]`}>{e.nom}</span>
+              <span className="mt-2 block text-[13px] leading-snug text-white/60">{marque(e.phrase)}</span>
+            </li>
+          ))}
+        </ol>
+        <p className="mx-auto mt-8 max-w-[46ch] text-[16px] leading-relaxed text-white/70 lg:text-[18px]">{PACK_SPONSORING.ligne}</p>
       </section>
 
       {/* La fin. Une colonne en fondu à gauche. */}
@@ -224,6 +245,7 @@ export function PageSponsoring({ partenaire }: { partenaire: PartenaireSponsorin
         <div className="relative flex flex-col items-center">
           <Bulle taille={120} />
           <h2 className={`${TITRE} mt-10 text-[64px] lg:text-[120px]`}>{FIN_SPONSORING.titre}</h2>
+          <p className="mt-4 text-[17px] text-black/60 lg:text-[20px]">{FIN_SPONSORING.ligne}</p>
           <div className="sp-ecran mt-10">
             <Imprimer texte={FIN_SPONSORING.imprimer} />
           </div>
