@@ -37,11 +37,18 @@ const BROUILLON_PRESENTS: Notif = {
   url: "/profil/bola-plus",
 };
 
-type Cible = "ligue" | "presents";
+type Cible = "ligue" | "presents" | "blesses";
 type Presents = {
   joignables: string[];
   sansNotif: string[];
   telephones: number;
+};
+
+/** Pour les blessés (Bola, 21/12) : venir vivre la finale au bord du terrain. */
+const BROUILLON_BLESSES: Notif = {
+  titre: "La finale, viens la vivre",
+  texte: "Dimanche 27, dernière journée à Péronne-en-Mélantois, rue du Marais. Fumigènes, public : viens regarder le match, dès midi.",
+  url: "/map",
 };
 
 const BROUILLON: Notif = {
@@ -93,7 +100,7 @@ export default function NotificationsAdmin() {
 
   // Ceux qui viennent dimanche, pas encore abonnés : lus par la route (Stripe), sans rien envoyer.
   useEffect(() => {
-    if (cible !== "presents" || !session?.admin) return;
+    if (cible === "ligue" || !session?.admin) return;
     let fini = false;
     void (async () => {
       const accessToken = await jeton();
@@ -101,7 +108,7 @@ export default function NotificationsAdmin() {
       const r = await fetch("/api/push/envoyer", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ accessToken, cible: "presents", compter: true }),
+        body: JSON.stringify({ accessToken, cible, compter: true }),
       });
       const j = (await r.json().catch(() => ({}))) as Partial<Presents> & {
         error?: string;
@@ -147,7 +154,7 @@ export default function NotificationsAdmin() {
           accessToken,
           notif,
           essai,
-          ...(cible === "presents" && !essai ? { cible } : {}),
+          ...(cible !== "ligue" && !essai ? { cible } : {}),
         }),
       });
       const j = (await r.json().catch(() => ({}))) as {
@@ -196,6 +203,7 @@ export default function NotificationsAdmin() {
           [
             ["ligue", "Toute la ligue"],
             ["presents", "Viennent dimanche, pas abonnés"],
+            ["blesses", "Les blessés"],
           ] as const
         ).map(([c, label]) => (
           <button
@@ -205,7 +213,7 @@ export default function NotificationsAdmin() {
               setCible(c);
               setConfirmer(false);
               setPresents(null);
-              setNotif(c === "presents" ? BROUILLON_PRESENTS : BROUILLON);
+              setNotif(c === "presents" ? BROUILLON_PRESENTS : c === "blesses" ? BROUILLON_BLESSES : BROUILLON);
             }}
             className={cn(
               "flex-1 rounded-xl py-2.5 text-corps font-semibold",
@@ -269,7 +277,7 @@ export default function NotificationsAdmin() {
         </div>
       </div>
 
-      {cible === "presents" ? (
+      {cible !== "ligue" ? (
         <p className="px-1 text-corps text-encre-3">
           {presents === null
             ? " "
@@ -314,14 +322,16 @@ export default function NotificationsAdmin() {
               !valide ||
               busy !== null ||
               !branchees ||
-              !(cible === "presents"
+              !(cible !== "ligue"
                 ? presents && !("erreur" in presents) && presents.telephones
                 : abonnes?.telephones)
             }
             onClick={() => setConfirmer(true)}
             className="bouton-principal bouton--mauve py-[15px] text-lecture font-bold disabled:opacity-40"
           >
-            {cible === "presents"
+            {cible === "blesses"
+              ? "Envoyer aux blessés"
+              : cible === "presents"
               ? "Envoyer à ceux qui viennent"
               : "Envoyer à toute la ligue"}
           </button>
@@ -335,7 +345,7 @@ export default function NotificationsAdmin() {
             {busy === "tous" && <Loader2 className="size-4 animate-spin" />}
             {(() => {
               const n =
-                cible === "presents"
+                cible !== "ligue"
                   ? presents && !("erreur" in presents)
                     ? presents.telephones
                     : 0

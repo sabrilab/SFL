@@ -16,6 +16,10 @@
 // part, jamais un joueur qui a payé). `compter: true` dit à qui elle partirait,
 // sans rien envoyer.
 //
+// `cible: "blesses"` (Bola, 21/12 : « pour tous les blessés, une notif en
+// mode viens regarder le match ») : ceux qui ont une blessure en cours
+// (table blessures, fin vide), sans les admins.
+//
 // Chaque annonce garde sa trace (motif « annonce », lib/server/push-envoi.ts)
 // pour la page Activité : écrite avec la clé secrète, la seule qui le peut ;
 // sans elle, l'annonce part quand même.
@@ -58,7 +62,7 @@ export async function POST(req: NextRequest) {
     compter?: unknown;
   };
   if (!corps.accessToken) return erreur("Session requise.", 401);
-  const presents = corps.cible === "presents";
+  const presents = corps.cible === "presents" || corps.cible === "blesses";
   const compter = presents && corps.compter === true;
   if (!compter && !estNotif(corps.notif)) return erreur("Titre, texte ou lien invalide.", 400);
 
@@ -73,7 +77,7 @@ export async function POST(req: NextRequest) {
   let requete = sb.from("push_abonnements").select("user_id");
   if (corps.essai === true) requete = requete.eq("user_id", auth.user.id);
   else if (presents) {
-    const cibles = await presentsNonMembres(sb);
+    const cibles = corps.cible === "blesses" ? await blessesEnCours(sb) : await presentsNonMembres(sb);
     if ("erreur" in cibles) return erreur(cibles.erreur, cibles.status);
     if (compter) {
       const { data } = await sb.from("push_abonnements").select("user_id").in("user_id", cibles.ids);
@@ -118,6 +122,21 @@ async function presentsNonMembres(
   const { data: profils } = await sb.from("profiles").select("id, name, nom_affiche").in("id", ids);
   const joueurs = ((profils ?? []) as { id: string; name: string; nom_affiche: string | null }[])
     .filter((p) => !isAdmin(p.name) && !abonnes.has(p.id))
+    .map((p) => ({ id: p.id, nom: (p.nom_affiche ?? p.name).split(" ")[0] }));
+  return { ids: joueurs.map((j) => j.id), joueurs };
+}
+
+/** Ceux qui ont une blessure en cours (pas encore « Je suis remis »), sans les admins. */
+async function blessesEnCours(
+  sb: SupabaseClient
+): Promise<{ ids: string[]; joueurs: { id: string; nom: string }[] } | { erreur: string; status: number }> {
+  const { data: lignes, error } = await sb.from("blessures").select("joueur").is("fin", null);
+  if (error) return { erreur: "Blessures illisibles.", status: 500 };
+  const noms = [...new Set(((lignes ?? []) as { joueur: string }[]).map((l) => l.joueur))];
+  if (noms.length === 0) return { ids: [], joueurs: [] };
+  const { data: profils } = await sb.from("profiles").select("id, name, nom_affiche").in("name", noms);
+  const joueurs = ((profils ?? []) as { id: string; name: string; nom_affiche: string | null }[])
+    .filter((p) => !isAdmin(p.name))
     .map((p) => ({ id: p.id, nom: (p.nom_affiche ?? p.name).split(" ")[0] }));
   return { ids: joueurs.map((j) => j.id), joueurs };
 }
