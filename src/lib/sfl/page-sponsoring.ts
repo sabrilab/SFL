@@ -141,8 +141,8 @@ export const EMPLACEMENTS_SPONSORING = {
   liste: [
     {
       numero: "01",
-      nom: "Le maillot",
-      phrase: "Votre logo sur le maillot de la ligue, noir et blanc, porté chaque dimanche. Sur le maillot uniquement, pas sur les manches.",
+      nom: "Les maillots",
+      phrase: "La SFL joue en deux ensembles, le blanc et le noir. Nous cherchons un partenaire pour les deux : votre logo sur le maillot blanc et sur le maillot noir, porté chaque dimanche. Sur le maillot uniquement, pas sur les manches.",
       visuels: [
         {
           src: `${V}/five-drink-poitrine.webp`,
@@ -180,7 +180,7 @@ export const EMPLACEMENTS_SPONSORING = {
 export const PACK_SPONSORING = {
   titre: "2\u00a0500\u00a0€",
   sous: "par partenaire",
-  ligne: "Le maillot, nos visuels et un post par mois. Versés à l’association Five League.",
+  ligne: "Les maillots blanc et noir, nos visuels et un post par mois. Versés à l’association Five League.",
 } as const;
 
 export const FIN_SPONSORING = {
@@ -212,4 +212,26 @@ export const PHOTOS_SPONSORING = {
     { src: `${V}/vraie-sig-kratos.webp`, largeur: 1080, hauteur: 1350, alt: "Une recrue présente son maillot noir devant le mur de presse." },
     { src: `${V}/vraie-sig-dahmani.webp`, largeur: 1080, hauteur: 1350, alt: "Une recrue présente son maillot blanc devant le mur de presse." },
   ],
+} as const;
+
+/**
+ * Les habits de la SFL (21/12, Sabri : « mets déjà les maillots blancs et les
+ * maillots noirs », « sponsoring pour l'ensemble blanc et l'ensemble noir »,
+ * et sur le survêtement « une petite bulle […] bientôt »). Les photos des
+ * ensembles sont celles des fiches Bola Plus (public/bola-plus-fiches,
+ * public/bola-plus) ; le survêtement est une vraie photo de la journée 9.
+ */
+export const HABITS_SPONSORING = {
+  maillots: { src: "/bola-plus/maillots-1170.webp", largeur: 1170, hauteur: 1462, alt: "Le maillot noir et le maillot blanc de la SFL, sur cintre, entre deux colonnes." },
+  ensembles: [
+    { src: "/bola-plus-fiches/kit-blanc-1200.webp", largeur: 896, hauteur: 1120, titre: "L’ensemble blanc", legende: "Maillot, short et chaussettes.", alt: "L'ensemble blanc de la SFL : maillot, short et chaussettes." },
+    { src: "/bola-plus-fiches/kit-noir-1200.webp", largeur: 896, hauteur: 1120, titre: "L’ensemble noir", legende: "Maillot, short et chaussettes.", alt: "L'ensemble noir de la SFL : maillot, short et chaussettes." },
+  ],
+  porte: "Votre logo, porté",
+  survetement: {
+    photo: { src: `${V}/vraie-duo.webp`, largeur: 763, hauteur: 1350, alt: "Deux joueurs de la SFL en survêtement, journée 9." },
+    bulle: "Bientôt",
+    titre: "Le survêtement",
+    legende: "Son sponsoring ouvre bientôt.",
+  },
 } as const;

@@ -9,7 +9,9 @@
 //     l'offre ;
 //   · des titres en grand, centrés, une ou deux phrases qui expliquent, aucune
 //     mention en petites capitales, pas de pied de page ;
-//   · de vraies photos des journées et des signatures, « bien carrées » ;
+//   · de vraies photos des journées et des signatures, « bien carrées » ; les
+//     maillots : les deux ensembles (blanc, noir), le logo porté, et le
+//     survêtement avec sa bulle « Bientôt » ;
 //   · une ou deux colonnes de marbre seulement, en fondu (public/story/
 //     colonne.png, l'image de la story du dimanche) : sur la couverture et
 //     sur la fin ;
@@ -32,6 +34,7 @@ import {
   COUVERTURE_SPONSORING,
   EMPLACEMENTS_SPONSORING,
   FIN_SPONSORING,
+  HABITS_SPONSORING,
   LIGUE_SPONSORING,
   PACK_SPONSORING,
   PHOTOS_SPONSORING,
@@ -103,6 +106,19 @@ function Emplacement({ numero, nom, phrase }: { numero: string; nom: string; phr
       <h2 className={`${TITRE} mt-2 text-[52px] lg:text-[96px]`}>{nom}</h2>
       <p className="mx-auto mt-4 max-w-[46ch] text-[17px] leading-relaxed text-black/60 lg:text-[19px]">{phrase}</p>
     </div>
+  );
+}
+
+/** Une image et sa légende dessous. */
+function Legende({ titre, legende, children }: { titre: string; legende: string; children: ReactNode }) {
+  return (
+    <figure>
+      {children}
+      <figcaption className="mt-3 text-center">
+        <span className="block text-[14px] font-semibold">{titre}</span>
+        <span className="block text-[13px] text-black/50">{legende}</span>
+      </figcaption>
+    </figure>
   );
 }
 
@@ -178,21 +194,38 @@ export function PageSponsoring({ partenaire }: { partenaire: PartenaireSponsorin
         <p className="mx-auto mt-10 max-w-[44ch] text-center text-[17px] leading-relaxed text-black/60 lg:text-[19px]">{SAISON_SPONSORING.phrase}</p>
       </Section>
 
-      {/* 01 · Le maillot */}
+      {/* 01 · Les maillots : les deux ensembles, le logo porté, le survêtement à venir */}
       <Section>
         <Emplacement numero={maillot.numero} nom={maillot.nom} phrase={marque(maillot.phrase)} />
-        <div className="mx-auto mt-12 grid max-w-[900px] grid-cols-2 gap-2 lg:gap-3">
+        <div className="mx-auto mt-12 max-w-[640px]">
+          <Carre photo={HABITS_SPONSORING.maillots} position="center 45%" />
+        </div>
+        <div className="mx-auto mt-3 grid max-w-[900px] grid-cols-2 gap-2 lg:gap-3">
+          {HABITS_SPONSORING.ensembles.map((v) => (
+            <Legende key={v.src} titre={v.titre} legende={v.legende}>
+              <Carre photo={v} />
+            </Legende>
+          ))}
+        </div>
+        <h3 className={`${TITRE} mt-16 text-center text-[32px] lg:text-[48px]`}>{HABITS_SPONSORING.porte}</h3>
+        <div className="mx-auto mt-6 grid max-w-[900px] grid-cols-2 gap-2 lg:gap-3">
           {maillot.visuels.map((v, i) => (
-            <figure key={v.src}>
+            <Legende key={v.src} titre={v.titre} legende={v.legende}>
               <Carre photo={v} position={i === 0 ? "center 55%" : "center"} />
-              <figcaption className="mt-3 text-center">
-                <span className="block text-[14px] font-semibold">{v.titre}</span>
-                <span className="block text-[13px] text-black/50">{v.legende}</span>
-              </figcaption>
-            </figure>
+            </Legende>
           ))}
         </div>
         {nom ? null : <p className="mt-5 text-center text-[13px] text-black/40">{EMPLACEMENTS_SPONSORING.exemple}</p>}
+        <div className="mx-auto mt-16 max-w-[440px]">
+          <Legende titre={HABITS_SPONSORING.survetement.titre} legende={HABITS_SPONSORING.survetement.legende}>
+            <div className="relative">
+              <Carre photo={HABITS_SPONSORING.survetement.photo} position="center 35%" />
+              <span className="absolute right-3 top-3 rounded-full bg-[#0B0B0B] px-4 py-2 text-[13px] font-semibold text-white shadow-[0_8px_24px_-8px_rgba(0,0,0,0.6)]">
+                {HABITS_SPONSORING.survetement.bulle}
+              </span>
+            </div>
+          </Legende>
+        </div>
       </Section>
 
       {/* 02 · Nos visuels : les journées et les signatures */}
@@ -216,7 +249,7 @@ export function PageSponsoring({ partenaire }: { partenaire: PartenaireSponsorin
             <Bulle taille={34} />
             <p className="text-[13px] font-semibold">sfl</p>
           </div>
-          <Carre photo={PHOTOS_SPONSORING.ligue[1]} position="center 30%" />
+          <Carre photo={PHOTOS_SPONSORING.ligue[0]} position="center 30%" />
           <p className="px-4 py-4 text-[13px] leading-snug">
             <span className="font-semibold">sfl</span> SFL joue avec {nom ?? "votre marque"}.
           </p>
