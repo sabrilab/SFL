@@ -229,6 +229,8 @@ import type { TeinteFantome } from "@/components/sfl/map/stade";
 import { JeVeuxJouer } from "@/components/sfl/compte/je-veux-jouer";
 import "./animations.css";
 import "@/components/sfl/map/contrats-map.css";
+import "@/components/sfl/map/fiche-or.css";
+import { ficheEnOr } from "@/lib/sfl/finale";
 
 /** Les terrains enregistrés ne s'affichent plus sur le plan : seuls les matchs. */
 const AUCUN_POINT: PointPlan[] = [];
@@ -2064,6 +2066,7 @@ export default function MapPage() {
         <SheetContent
           side="bottom"
           showCloseButton={false}
+          data-or={choisi && choisi.ligue === "sfl" && !choisi.partie && !choisi.team && ficheEnOr(choisi.j, Date.now()) ? "" : undefined}
           className="page-lieu top-0 duration-[380ms] ease-[cubic-bezier(0.2,0.85,0.25,1)] h-[100dvh] origin-[var(--lieu-x,50%)_var(--lieu-y,50%)] max-h-none gap-0 overflow-y-auto rounded-none border-0 bg-background data-starting-style:scale-[0.55] data-ending-style:scale-[0.55] data-[side=bottom]:data-starting-style:translate-y-0 data-[side=bottom]:data-ending-style:translate-y-0"
         >
           <SheetHeader className="sr-only">

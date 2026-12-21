@@ -33,6 +33,11 @@ export type MatchFinale = (typeof FINALE.matchs)[number];
 const DEBUT = Date.parse("2026-12-21T00:00:00+01:00");
 const FIN = Date.parse("2026-12-27T23:59:59+01:00");
 
+/** La fiche de la J12 sur la Map est dorée jusqu'au soir de la finale (Bola, 21/12). */
+export function ficheEnOr(j: number | null | undefined, maintenant: number): boolean {
+  return j === FINALE.j && maintenant <= FIN;
+}
+
 export function fenetreFinale(maintenant: Date): boolean {
   const t = maintenant.getTime();
   return t >= DEBUT && t <= FIN;
