@@ -197,15 +197,17 @@ export function PageSponsoring({ partenaire }: { partenaire: PartenaireSponsorin
       {/* 01 · Les maillots : les deux ensembles, le logo porté, le survêtement à venir */}
       <Section>
         <Emplacement numero={maillot.numero} nom={maillot.nom} phrase={marque(maillot.phrase)} />
-        <div className="mx-auto mt-12 max-w-[640px]">
-          <Carre photo={HABITS_SPONSORING.maillots} position="center 45%" />
-        </div>
-        <div className="mx-auto mt-3 grid max-w-[900px] grid-cols-2 gap-2 lg:gap-3">
+        <div className="mx-auto mt-12 grid max-w-[900px] grid-cols-2 gap-2 lg:gap-3">
           {HABITS_SPONSORING.ensembles.map((v) => (
             <Legende key={v.src} titre={v.titre} legende={v.legende}>
               <Carre photo={v} />
             </Legende>
           ))}
+        </div>
+        <div className="mx-auto mt-10 max-w-[640px]">
+          <Legende titre={HABITS_SPONSORING.trio.titre} legende={HABITS_SPONSORING.trio.legende}>
+            <Carre photo={HABITS_SPONSORING.trio} position="center 80%" />
+          </Legende>
         </div>
         <h3 className={`${TITRE} mt-16 text-center text-[32px] lg:text-[48px]`}>{HABITS_SPONSORING.porte}</h3>
         <div className="mx-auto mt-6 grid max-w-[900px] grid-cols-2 gap-2 lg:gap-3">

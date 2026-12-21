@@ -218,15 +218,17 @@ export const PHOTOS_SPONSORING = {
  * Les habits de la SFL (21/12, Sabri : « mets déjà les maillots blancs et les
  * maillots noirs », « sponsoring pour l'ensemble blanc et l'ensemble noir »,
  * et sur le survêtement « une petite bulle […] bientôt »). Les photos des
- * ensembles sont celles des fiches Bola Plus (public/bola-plus-fiches,
- * public/bola-plus) ; le survêtement est une vraie photo de la journée 9.
+ * ensembles sont celles des fiches Bola Plus (public/bola-plus-fiches) ; le
+ * trio vient des visuels Bola Plus du 28/11 ; le survêtement est une vraie
+ * photo de la journée 9.
  */
 export const HABITS_SPONSORING = {
-  maillots: { src: "/bola-plus/maillots-1170.webp", largeur: 1170, hauteur: 1462, alt: "Le maillot noir et le maillot blanc de la SFL, sur cintre, entre deux colonnes." },
   ensembles: [
     { src: "/bola-plus-fiches/kit-blanc-1200.webp", largeur: 896, hauteur: 1120, titre: "L’ensemble blanc", legende: "Maillot, short et chaussettes.", alt: "L'ensemble blanc de la SFL : maillot, short et chaussettes." },
     { src: "/bola-plus-fiches/kit-noir-1200.webp", largeur: 896, hauteur: 1120, titre: "L’ensemble noir", legende: "Maillot, short et chaussettes.", alt: "L'ensemble noir de la SFL : maillot, short et chaussettes." },
   ],
+  /** Les gars en maillot, dont le blanc (21/12, Sabri : « une photo qu'on a faite des gars avec le maillot […] blanc »). */
+  trio: { src: `${V}/vraie-trio-blanc.webp`, largeur: 1200, hauteur: 1500, titre: "Noirs et Blancs", legende: "Yamin, Jouneid et Zakary.", alt: "Trois joueurs de la SFL, deux en maillot noir, un en maillot blanc, bras croisés sur le terrain." },
   porte: "Votre logo, porté",
   survetement: {
     photo: { src: `${V}/vraie-duo.webp`, largeur: 763, hauteur: 1350, alt: "Deux joueurs de la SFL en survêtement, journée 9." },
