@@ -97,16 +97,16 @@ export const LIGUE_SPONSORING = {
    * matchs = les équipes d'une journée, par deux).
    */
   chiffres: [
-    { valeur: "21", libelle: "dimanches depuis juin 2026" },
+    { valeur: "2", libelle: "saisons : la Saison\u00a00 et la Saison\u00a01" },
+    { valeur: "21", libelle: "journées depuis juin 2026" },
     { valeur: "51", libelle: "matchs joués" },
+    { valeur: "118", libelle: "joueurs inscrits" },
     { valeur: "95", libelle: "joueurs sur le terrain" },
-    { valeur: "534", libelle: "présences sur la feuille de match" },
     { valeur: "971", libelle: "buts marqués" },
     { valeur: "787", libelle: "passes décisives" },
     { valeur: "45", libelle: "MVP élus" },
-    { valeur: "118", libelle: "comptes dans l’app" },
   ] satisfies ChiffreSponsoring[],
-  dateChiffres: "Depuis juin 2026, en comptant les dimanches des 20 et 27\u00a0décembre.",
+  dateChiffres: "Depuis juin 2026, en comptant les journées des 20 et 27\u00a0décembre, qui clôturent la Saison\u00a01.",
 } as const;
 
 export const SAISON_SPONSORING = {
