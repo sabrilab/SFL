@@ -115,7 +115,7 @@ export function AnnonceFinale({ nom, onFermer }: { nom: string; onFermer: () => 
       </div>
 
       <motion.p {...entre(0.45)} className="w-full max-w-[340px] text-ligne leading-snug text-white/60">
-        En finale, tous les points Pépite comptent triple : le classement peut encore basculer.
+        La finale : les points comptent triple. Le Bronze et la petite finale se jouent normalement.
       </motion.p>
 
       {/* La convocation : le geste scellé, comme sur la Map. */}

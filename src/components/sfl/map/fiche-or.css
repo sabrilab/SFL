@@ -60,8 +60,33 @@
 @media (prefers-reduced-motion: reduce) {
   .page-lieu[data-or] .lettrage { animation: none; }
 }
-/* La carte du match choisi : un cadre d'or au lieu du blanc. */
-.page-lieu[data-or] .carte-match--choisie > button {
-  background: var(--or) !important;
+/* La carte de la finale (sur la Map et dans sa fiche) : un cadre d'or au lieu du blanc. */
+.carte-match--or > button {
+  background: linear-gradient(115deg, #a8792a 0%, #f6dc8f 30%, #fff3c8 45%, #d9a947 65%, #9c6d22 100%) !important;
   box-shadow: 0 0 30px rgba(243, 200, 110, 0.38), 0 10px 18px rgba(0, 0, 0, 0.45) !important;
+}
+
+/* Sur la Map, le sticker de la finale (map/stade.ts, stk--or) : cadre d'or,
+   stade doré, un halo qui respire et un reflet qui passe sur le cadre. */
+.stk--or .stk__vignette {
+  background: linear-gradient(115deg, #a8792a 0%, #f6dc8f 30%, #fff3c8 45%, #d9a947 65%, #9c6d22 100%);
+  background-size: 240% 100%;
+  box-shadow: 0 0 0 1px rgba(90, 60, 10, 0.5), 0 0 18px 4px rgba(243, 200, 110, 0.55);
+  animation: stk-or-reflet 3.2s ease-in-out infinite, stk-or-halo 2.4s ease-in-out infinite;
+}
+.stk--or .stk__queue { border-top-color: #d9a947; }
+.stk--or .stk__cal-jour { background: #3a2808; color: #f6dc8f; }
+.stk--or .stk__cal { border-color: #f3d27a; }
+.stk--or .stk__nom { background: linear-gradient(115deg, #a8792a, #f6dc8f 40%, #d9a947 70%, #9c6d22); color: #1a1204; }
+.stk--or .stk__etiquette { background: #1a1204; color: #f6dc8f; }
+@keyframes stk-or-reflet {
+  0%, 100% { background-position: 100% 0; }
+  50% { background-position: 0% 0; }
+}
+@keyframes stk-or-halo {
+  0%, 100% { box-shadow: 0 0 0 1px rgba(90, 60, 10, 0.5), 0 0 14px 2px rgba(243, 200, 110, 0.45); }
+  50% { box-shadow: 0 0 0 1px rgba(90, 60, 10, 0.5), 0 0 26px 8px rgba(243, 200, 110, 0.7); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .stk--or .stk__vignette { animation: none; }
 }

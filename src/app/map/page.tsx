@@ -1097,6 +1097,11 @@ export default function MapPage() {
     const calme = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     el.scrollIntoView({ inline: "center", block: "nearest", behavior: calme ? "auto" : "smooth" });
   }, [cleChoisie, surProposition]);
+  // La finale (lib/sfl/finale.ts) : son sticker et sa carte en or.
+  const estOr = useCallback(
+    (m: MatchMap) => m.ligue === "sfl" && !m.partie && !m.team && !m.joue && ficheEnOr(m.j, instant.getTime()),
+    [instant]
+  );
   const stickers = useMemo<StickerPlan[]>(
     () =>
       affiches
@@ -1118,10 +1123,18 @@ export default function MapPage() {
           etat: m.etat,
           nom: m.terrain!.nom,
           ligue: m.ligue,
+          or: estOr(m),
           remplissage: m.remplissage,
           discussion: m.partie && apercus.has(m.partie.id) ? { nonLus: apercus.get(m.partie.id)!.nonLus } : undefined,
         })),
-    [affiches, choisi, apercus]
+    [affiches, choisi, apercus, estOr]
+  );
+
+  // La finale (lib/sfl/finale.ts) : la Map d'un joueur SFL s'ouvre sur elle.
+  const finaleIci = stickers.find((s) => s.or);
+  const ouvrirSurFinale = useMemo(
+    () => (finaleIci ? { lat: finaleIci.lat, lng: finaleIci.lng } : null),
+    [finaleIci?.lat, finaleIci?.lng] // eslint-disable-line react-hooks/exhaustive-deps
   );
 
   // Toi : ta position, quand tu la donnes.
@@ -1672,6 +1685,7 @@ export default function MapPage() {
             onJoueur={toucherJoueur}
             viser={viser}
             cadrerSur={cadrage}
+            ouvrirSur={ouvrirSurFinale}
             matchsEnRetrait={enContrats}
             possibles={enContrats ? SANS_POSSIBLES : calques.terrains ? possiblesZones : surCarte ? seulPropose : SANS_POSSIBLES}
             possibleChoisi={enContrats ? null : (leve ?? (surCarte ? (ouPropose?.id ?? null) : null))}
@@ -1920,6 +1934,7 @@ export default function MapPage() {
             {affiches.map((m, i) => (
               <div key={m.cle} data-cle={m.cle} className="map-monte shrink-0 snap-center" style={{ ["--i" as string]: i + 1 }}>
                 <CarteMatch
+                  or={estOr(m)}
                   m={m}
                   choisi={m.cle === choisi?.cle}
                   une={m.cle === une?.cle && !m.joue}
@@ -2111,6 +2126,7 @@ export default function MapPage() {
                   className="shrink-0 snap-center"
                 >
                   <CarteMatch
+                    or={estOr(m)}
                     m={m}
                     choisi={m.cle === choisi.cle}
                     une={false}
@@ -2509,9 +2525,12 @@ function CarteMatch({
   affiche,
   grand = false,
   sansJeton = false,
+  or = false,
   onToucher,
 }: {
   m: MatchMap;
+  /** La finale : la carte en or (fiche-or.css). */
+  or?: boolean;
   /** Le bandeau de mon match dit déjà « Tu y es » : la carte ne le répète pas. */
   sansJeton?: boolean;
   choisi: boolean;
@@ -2545,7 +2564,7 @@ function CarteMatch({
   // Les places vides prennent la couleur de ce qu'il manque : rouge, ou la braise.
   const manque = m.remplissage ? COULEUR_REMPLISSAGE[m.remplissage] : BRAISE;
   return (
-    <div className={cn("carte-match relative", choisi && "carte-match--choisie", joue && "carte-match--joue")}>
+    <div className={cn("carte-match relative", choisi && "carte-match--choisie", joue && "carte-match--joue", or && "carte-match--or")}>
       <button
         type="button"
         onClick={onToucher}
