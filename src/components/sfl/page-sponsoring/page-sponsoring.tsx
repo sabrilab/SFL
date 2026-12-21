@@ -204,11 +204,6 @@ export function PageSponsoring({ partenaire }: { partenaire: PartenaireSponsorin
             </Legende>
           ))}
         </div>
-        <div className="mx-auto mt-10 max-w-[640px]">
-          <Legende titre={HABITS_SPONSORING.trio.titre} legende={HABITS_SPONSORING.trio.legende}>
-            <Carre photo={HABITS_SPONSORING.trio} position="center 80%" />
-          </Legende>
-        </div>
         <h3 className={`${TITRE} mt-16 text-center text-[32px] lg:text-[48px]`}>{HABITS_SPONSORING.porte}</h3>
         <div className="mx-auto mt-6 grid max-w-[900px] grid-cols-2 gap-2 lg:gap-3">
           {maillot.visuels.map((v, i) => (
