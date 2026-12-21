@@ -1,17 +1,75 @@
 /* La plaquette de sponsoring (page-sponsoring.tsx) : ce que Tailwind ne dit
-   pas seul. Les visuels par deux, et la page imprimée (« Enregistrer en PDF »). */
+   pas seul. Les colonnes de marbre de chaque slide, les arches, les visuels
+   par deux, et la page imprimée (« Enregistrer en PDF »). */
+
+/* Le contenu se tient entre les deux colonnes. */
+.sp-page .sp-slide > .sp-contenu,
+.sp-page .sp-section > .sp-contenu {
+  padding-left: calc(var(--sp-colonne) + 18px);
+  padding-right: calc(var(--sp-colonne) + 18px);
+}
+.sp-page {
+  --sp-colonne: 34px;
+}
+@media (min-width: 640px) {
+  .sp-page {
+    --sp-colonne: 64px;
+  }
+}
+@media (min-width: 1100px) {
+  .sp-page {
+    --sp-colonne: 104px;
+  }
+}
+
+/* Une colonne de marbre (l'image de la story du dimanche), fondue dans le
+   papier : son fond blanc disparaît par multiply. Le bord coupé de l'image
+   est tourné vers le bord de la page. */
+.sp-page .sp-colonne {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: var(--sp-colonne);
+  /* La base une seule fois, au pied de la slide ; le fût monte au-dessus,
+     tambour après tambour. */
+  background:
+    url(/sfl/sponsoring/colonne-base.webp) center bottom / 100% auto no-repeat,
+    url(/sfl/sponsoring/colonne-fut.webp) center top / 100% auto repeat-y;
+  mix-blend-mode: multiply;
+  pointer-events: none;
+}
+.sp-page .sp-colonne-g {
+  left: 0;
+  transform: scaleX(-1);
+}
+.sp-page .sp-colonne-d {
+  right: 0;
+}
+/* Sur le noir de l'offre : la colonne en négatif, discrète. */
+.sp-page .sp-colonne-nuit {
+  mix-blend-mode: screen;
+  filter: invert(1) brightness(0.35);
+}
+
+/* L'arche : le haut en plein cintre. */
+.sp-page .sp-arche {
+  border-radius: 999px 999px 18px 18px;
+}
+.sp-page .sp-arche.sp-carre {
+  border-radius: 0;
+}
+.sp-page .aspect-\[16\/9\].sp-arche,
+.sp-page .aspect-\[4\/3\].sp-arche {
+  border-radius: 400px 400px 18px 18px / 220px 220px 18px 18px;
+}
 
 .sp-page .sp-duo {
   grid-template-columns: minmax(0, 1fr);
 }
 @media (min-width: 640px) {
   .sp-page .sp-duo {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-    align-items: start;
-  }
-  /* Un portrait à côté d'un paysage : moins large, pour finir à la même hauteur. */
-  .sp-page .sp-duo:has(.sp-portrait) {
     grid-template-columns: minmax(0, 0.62fr) minmax(0, 1.4fr);
+    align-items: start;
   }
 }
 
@@ -22,11 +80,10 @@
   }
   html,
   body {
-    background: #0a0a0a !important;
+    background: #f3f3f1 !important;
     -webkit-print-color-adjust: exact;
     print-color-adjust: exact;
   }
-  /* Le cadre plein écran redevient une page qui coule. */
   .sp-page {
     position: static !important;
     overflow: visible !important;
@@ -37,13 +94,6 @@
   }
   .sp-page .sp-section {
     break-inside: avoid;
-  }
-  .sp-page .sp-couverture,
-  .sp-page .sp-fin {
-    min-height: 100vh;
     break-after: page;
-  }
-  .sp-page img {
-    break-inside: avoid;
   }
 }

@@ -199,3 +199,34 @@ export const FIN_SPONSORING = {
   imprimer: "Enregistrer en PDF",
   bas: "Five League, association loi 1901 · Sunday Five League · Lille",
 } as const;
+
+/**
+ * Les vraies photos des joueurs (21/12, Sabri : « les photos réelles qu'on a
+ * faites des gars », plus les photos génériques). Tirées des photos des
+ * journées (public/photos-journees, J7 et J9) et des photos de signature
+ * (public/signatures), réduites dans public/sfl/sponsoring/vraie-*.webp.
+ */
+export const PHOTOS_SPONSORING = {
+  couverture: { src: `${V}/vraie-couronne.webp`, largeur: 1350, hauteur: 763, alt: "Un joueur de la SFL couronné au bord du terrain, journée 7." },
+  ligue: [
+    { src: `${V}/vraie-gardien.webp`, largeur: 763, hauteur: 1350, alt: "Le gardien de la SFL, le pouce levé." },
+    { src: `${V}/vraie-duo.webp`, largeur: 763, hauteur: 1350, alt: "Deux joueurs de la SFL en survêtement, journée 9." },
+    { src: `${V}/vraie-boucles.webp`, largeur: 763, hauteur: 1350, alt: "Un joueur de la SFL en survêtement noir, journée 7." },
+  ],
+  visuels: [
+    { src: `${V}/vraie-match.webp`, largeur: 1350, hauteur: 763, alt: "Un match de la SFL, journée 9." },
+    { src: `${V}/vraie-echauffement.webp`, largeur: 1350, hauteur: 763, alt: "L'échauffement avant un match de la SFL." },
+    { src: `${V}/vraie-numero10.webp`, largeur: 1350, hauteur: 763, alt: "Le numéro 10 de la SFL, de dos." },
+  ],
+  signatures: [
+    { src: `${V}/vraie-sig-anis.webp`, largeur: 1080, hauteur: 1350, alt: "Une recrue présente son maillot devant le mur de presse." },
+    { src: `${V}/vraie-sig-kratos.webp`, largeur: 1080, hauteur: 1350, alt: "Une recrue présente son maillot noir devant le mur de presse." },
+    { src: `${V}/vraie-sig-dahmani.webp`, largeur: 1080, hauteur: 1350, alt: "Une recrue présente son maillot blanc devant le mur de presse." },
+  ],
+} as const;
+
+export const SIGNATURES_SPONSORING = {
+  etiquette: "Le mur de presse",
+  titre: "Chaque recrue signe ici.",
+  phrase: "Photo de signature, maillot floqué, devant le mur de la ligue : nos visuels, ce sont aussi ces photos-là.",
+} as const;
