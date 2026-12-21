@@ -13,7 +13,7 @@
 // journée 7) : ils portent le logo FIVE Drink. Ils sont donc présentés comme
 // un exemple dans la version générale.
 //
-// Les chiffres (LIGUE_SPONSORING.chiffres) sont ceux du 17/12/2026 : à
+// Les chiffres (LIGUE_SPONSORING.chiffres) sont ceux du 21/12/2026 : à
 // relire avant d'envoyer la page à un nouveau partenaire.
 //
 // L'offre (Sabri, 17/12 au soir) : 2 500 € par partenaire, versés à
@@ -30,13 +30,11 @@ import type { Metadata } from "next";
 export interface PartenaireSponsoring {
   /** Son nom, tel qu'il s'écrit. */
   nom: string;
-  /** La phrase qui suit son nom en couverture. */
-  accroche: string;
 }
 
 /** Les liens personnalisés : getbola.app/sfl/sponsoring?pour=<cle>. */
 export const PARTENAIRES: Record<string, PartenaireSponsoring> = {
-  "five-drink": { nom: "FIVE Drink", accroche: "la boisson de la Sunday Five League." },
+  "five-drink": { nom: "FIVE Drink" },
 };
 
 /** Le partenaire d'une adresse, ou null (la version générale). */
@@ -48,7 +46,7 @@ export function partenaireDe(pour: string | string[] | undefined | null): Parten
 
 export const META_SPONSORING = {
   titre: "SFL · Devenir partenaire",
-  description: "La Sunday Five League, foot à cinq chaque dimanche à Lille. Maillots, bâches, app : les emplacements partenaires.",
+  description: "La Sunday Five League, foot à cinq chaque dimanche à Roubaix. Devenir partenaire de la ligue.",
 } as const;
 
 /** Une page envoyée à la main : ni moteur de recherche, ni aperçu ailleurs que dans le lien. */
@@ -65,15 +63,12 @@ export const METADONNEES_SPONSORING: Metadata = {
   },
 };
 
+// Le ton (21/12, Sabri : « très succinct », « beaucoup de lettres ») : des
+// titres, presque pas de phrases, aucune mention en petites capitales.
 export const COUVERTURE_SPONSORING = {
-  etiquette: "Five League · Partenariat",
-  /** La version générale. */
-  titre: ["Votre marque.", "Chaque dimanche."],
-  ligne: "Votre logo sur le maillot de la ligue, dans nos visuels, et un post par mois : «\u00a0SFL joue avec votre marque\u00a0».",
-  /** La version d'un partenaire : la ligne sous son nom. */
-  lignePartenaire: (nom: string) =>
-    `${nom} sur le maillot de nos joueurs, dans nos visuels, et un post par mois : «\u00a0SFL joue avec ${nom}\u00a0».`,
-  defiler: "Découvrir",
+  /** Le titre : « SFL × <partenaire> », ou « SFL × votre marque ». */
+  titre: (nom: string | null) => `SFL × ${nom ?? "votre marque"}`,
+  ligne: "Sur le maillot. Chaque dimanche.",
 } as const;
 
 /** Un chiffre de la ligue : la valeur, puis ce qu'elle compte. */
@@ -83,13 +78,8 @@ export interface ChiffreSponsoring {
 }
 
 export const LIGUE_SPONSORING = {
-  etiquette: "La ligue",
   titre: ["Cinq contre cinq.", "Chaque dimanche."],
-  phrases: [
-    "La Sunday Five League (SFL) est une ligue de foot à cinq, à Lille, portée par l’association Five League (loi 1901). Deux maillots, noir et blanc, un classement, des divisions, et son application.",
-    "Votre partenariat soutient directement l’association et ses joueurs.",
-    "Chaque journée est filmée et photographiée, puis publiée dans l’app et sur nos réseaux. Le partenaire est dans chaque image.",
-  ],
+  ligne: "La ligue de foot à cinq de l’association Five League, à Roubaix.",
   /**
    * Depuis la première journée (juin 2026). Les dimanches : 19 joués au 17/12
    * (Sabri), plus les 20 et 27 décembre qu'il a demandé de compter. Le reste
@@ -97,27 +87,25 @@ export const LIGUE_SPONSORING = {
    * matchs = les équipes d'une journée, par deux).
    */
   chiffres: [
-    { valeur: "2", libelle: "saisons : la Saison\u00a00 et la Saison\u00a01" },
-    { valeur: "21", libelle: "journées depuis juin 2026" },
-    { valeur: "51", libelle: "matchs joués" },
-    { valeur: "118", libelle: "joueurs inscrits" },
-    { valeur: "95", libelle: "joueurs sur le terrain" },
-    { valeur: "971", libelle: "buts marqués" },
-    { valeur: "787", libelle: "passes décisives" },
-    { valeur: "45", libelle: "MVP élus" },
+    { valeur: "2", libelle: "saisons" },
+    { valeur: "21", libelle: "journées" },
+    { valeur: "51", libelle: "matchs" },
+    { valeur: "118", libelle: "inscrits" },
+    { valeur: "95", libelle: "joueurs" },
+    { valeur: "971", libelle: "buts" },
+    { valeur: "787", libelle: "passes déc." },
+    { valeur: "45", libelle: "MVP" },
   ] satisfies ChiffreSponsoring[],
-  dateChiffres: "Depuis juin 2026, en comptant les journées des 20 et 27\u00a0décembre, qui clôturent la Saison\u00a01.",
+  depuis: "Depuis juin 2026",
 } as const;
 
 export const SAISON_SPONSORING = {
-  etiquette: "La saison",
   titre: "32 dimanches par an.",
   lignes: [
-    { valeur: "16", libelle: "journées par saison, sur 4\u00a0mois" },
-    { valeur: "2", libelle: "saisons par an, avec trophées et cérémonies" },
-    { valeur: "2", libelle: "maillots : les Noirs et les Blancs" },
+    { valeur: "16", libelle: "journées par saison" },
+    { valeur: "2", libelle: "saisons par an" },
+    { valeur: "2", libelle: "maillots" },
   ] satisfies ChiffreSponsoring[],
-  phrase: "Chaque dimanche, le logo du partenaire est porté sur le terrain, photographié et partagé.",
 } as const;
 
 /** Un visuel d'emplacement : l'image, sa légende, ce qu'en dit un lecteur d'écran. */
@@ -141,18 +129,14 @@ export interface EmplacementSponsoring {
 const V = "/sfl/sponsoring";
 
 export const EMPLACEMENTS_SPONSORING = {
-  etiquette: "Les emplacements",
-  titre: "Ce que vous avez.",
   /** Sous les visuels de la version générale. */
-  exemple: "Exemple : simulations réalisées pour FIVE Drink sur des photos de la SFL (journée 7).",
-  /** Sous les visuels de la version d'un partenaire. */
-  simulation: "Simulations réalisées sur des photos de la SFL (journée 7).",
+  exemple: "Exemple réalisé pour FIVE Drink.",
   /** {marque} : le nom du partenaire, ou « votre marque ». */
   liste: [
     {
       numero: "01",
       nom: "Le maillot",
-      phrase: "Votre logo sur le maillot de la ligue, noir et blanc, porté chaque dimanche. Sur le maillot uniquement, pas sur les manches.",
+      phrase: "Noir et blanc. Pas sur les manches.",
       visuels: [
         {
           src: `${V}/five-drink-poitrine.webp`,
@@ -175,29 +159,26 @@ export const EMPLACEMENTS_SPONSORING = {
     {
       numero: "02",
       nom: "Nos visuels",
-      phrase: "Chaque journée est photographiée et filmée : votre logo est dans les photos, les vidéos et les publications de la ligue.",
+      phrase: "Chaque dimanche, photographié et filmé.",
       visuels: [],
     },
     {
       numero: "03",
       nom: "Un post par mois",
-      phrase: "Chaque mois, une publication dédiée sur nos réseaux : «\u00a0SFL joue avec {marque}\u00a0».",
+      phrase: "«\u00a0SFL joue avec {marque}\u00a0».",
       visuels: [],
     },
   ] satisfies EmplacementSponsoring[],
 } as const;
 
 export const PACK_SPONSORING = {
-  etiquette: "L’offre",
-  titre: "2\u00a0500\u00a0€ par partenaire.",
-  phrase: "Le maillot, nos visuels et un post par mois. Versés à l’association Five League.",
+  titre: "2\u00a0500\u00a0€",
+  ligne: "Le maillot, nos visuels, un post par mois.",
 } as const;
 
 export const FIN_SPONSORING = {
-  sigle: "Sunday Five League",
-  titre: ["On en parle", "autour d’un dimanche", "au terrain\u00a0?"],
+  titre: "On en parle\u00a0?",
   imprimer: "Enregistrer en PDF",
-  bas: "Five League, association loi 1901 · Sunday Five League · Lille",
 } as const;
 
 /**
@@ -223,10 +204,4 @@ export const PHOTOS_SPONSORING = {
     { src: `${V}/vraie-sig-kratos.webp`, largeur: 1080, hauteur: 1350, alt: "Une recrue présente son maillot noir devant le mur de presse." },
     { src: `${V}/vraie-sig-dahmani.webp`, largeur: 1080, hauteur: 1350, alt: "Une recrue présente son maillot blanc devant le mur de presse." },
   ],
-} as const;
-
-export const SIGNATURES_SPONSORING = {
-  etiquette: "Le mur de presse",
-  titre: "Chaque recrue signe ici.",
-  phrase: "Photo de signature, maillot floqué, devant le mur de la ligue : nos visuels, ce sont aussi ces photos-là.",
 } as const;

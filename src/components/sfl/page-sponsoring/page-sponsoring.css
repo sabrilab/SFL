@@ -1,76 +1,28 @@
 /* La plaquette de sponsoring (page-sponsoring.tsx) : ce que Tailwind ne dit
-   pas seul. Les colonnes de marbre de chaque slide, les arches, les visuels
-   par deux, et la page imprimée (« Enregistrer en PDF »). */
-
-/* Le contenu se tient entre les deux colonnes. */
-.sp-page .sp-slide > .sp-contenu,
-.sp-page .sp-section > .sp-contenu {
-  padding-left: calc(var(--sp-colonne) + 18px);
-  padding-right: calc(var(--sp-colonne) + 18px);
-}
-.sp-page {
-  --sp-colonne: 34px;
-}
-@media (min-width: 640px) {
-  .sp-page {
-    --sp-colonne: 64px;
-  }
-}
-@media (min-width: 1100px) {
-  .sp-page {
-    --sp-colonne: 104px;
-  }
-}
+   pas seul. Les deux colonnes de marbre en fondu, et la page imprimée
+   (« Enregistrer en PDF »). */
 
 /* Une colonne de marbre (l'image de la story du dimanche), fondue dans le
-   papier : son fond blanc disparaît par multiply. Le bord coupé de l'image
-   est tourné vers le bord de la page. */
-.sp-page .sp-colonne {
+   papier : son fond blanc disparaît par multiply, et elle s'efface sur tous
+   ses bords (masque radial). Une sur la couverture, une sur la fin. */
+.sp-page .sp-pilier {
   position: absolute;
   top: 0;
   bottom: 0;
-  width: var(--sp-colonne);
-  /* La base une seule fois, au pied de la slide ; le fût monte au-dessus,
-     tambour après tambour. */
-  background:
-    url(/sfl/sponsoring/colonne-base.webp) center bottom / 100% auto no-repeat,
-    url(/sfl/sponsoring/colonne-fut.webp) center top / 100% auto repeat-y;
+  width: clamp(90px, 22vw, 260px);
+  background: url(/story/colonne.png) center bottom / 100% auto no-repeat;
   mix-blend-mode: multiply;
+  opacity: 0.55;
   pointer-events: none;
+  -webkit-mask-image: radial-gradient(ellipse 70% 75% at 60% 80%, #000 35%, transparent 100%);
+  mask-image: radial-gradient(ellipse 70% 75% at 60% 80%, #000 35%, transparent 100%);
 }
-.sp-page .sp-colonne-g {
-  left: 0;
+.sp-page .sp-pilier-d {
+  right: -2vw;
+}
+.sp-page .sp-pilier-g {
+  left: -2vw;
   transform: scaleX(-1);
-}
-.sp-page .sp-colonne-d {
-  right: 0;
-}
-/* Sur le noir de l'offre : la colonne en négatif, discrète. */
-.sp-page .sp-colonne-nuit {
-  mix-blend-mode: screen;
-  filter: invert(1) brightness(0.35);
-}
-
-/* L'arche : le haut en plein cintre. */
-.sp-page .sp-arche {
-  border-radius: 999px 999px 18px 18px;
-}
-.sp-page .sp-arche.sp-carre {
-  border-radius: 0;
-}
-.sp-page .aspect-\[16\/9\].sp-arche,
-.sp-page .aspect-\[4\/3\].sp-arche {
-  border-radius: 400px 400px 18px 18px / 220px 220px 18px 18px;
-}
-
-.sp-page .sp-duo {
-  grid-template-columns: minmax(0, 1fr);
-}
-@media (min-width: 640px) {
-  .sp-page .sp-duo {
-    grid-template-columns: minmax(0, 0.62fr) minmax(0, 1.4fr);
-    align-items: start;
-  }
 }
 
 @media print {
