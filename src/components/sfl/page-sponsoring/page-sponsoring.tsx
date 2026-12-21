@@ -58,12 +58,16 @@ interface Photo {
 
 /** Le sigle SFL dans sa bulle, comme la photo de profil Instagram de la ligue : le sigle à 65 % du cercle. */
 function Bulle({ taille }: { taille: number }) {
+  // La bulle de la photo de profil Instagram, telle que l'annonce de la
+  // finale l'a travaillée (annonce-finale-peronne/v3, slide 1) : un disque
+  // d'encre bombé, éclairé en haut à gauche, cerclé d'or, le sigle à 66 %.
+  const anneau = Math.max(2, Math.round(taille * 0.037));
   return (
-    <span
-      className="inline-flex shrink-0 items-center justify-center rounded-full"
-      style={{ width: taille, height: taille, background: ENCRE, boxShadow: "0 10px 30px -12px rgba(0,0,0,0.45)" }}
-    >
-      <SigleSfl hauteur={Math.round((taille * 0.65 * 237) / 735)} couleur={PAPIER} />
+    <span className="sp-bulle relative inline-block shrink-0" style={{ width: taille, height: taille, margin: anneau, fontSize: taille / 10 }}>
+      <span className="sp-bulle-anneau" style={{ inset: -anneau }} />
+      <span className="sp-bulle-disque">
+        <SigleSfl hauteur={Math.round((taille * 0.66 * 237) / 735)} couleur={PAPIER} />
+      </span>
     </span>
   );
 }
