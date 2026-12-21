@@ -82,7 +82,7 @@ export interface ChiffreSponsoring {
 export const LIGUE_SPONSORING = {
   titre: ["Cinq contre cinq.", "Chaque dimanche."],
   phrases: [
-    "La Sunday Five League (SFL) est une ligue de foot à cinq à Roubaix, portée par l’association Five League. Deux maillots, noir et blanc, un classement, des divisions et son application.",
+    "La Sunday Five League est une ligue de foot à cinq à Roubaix, portée par l’association Five League : un classement, des divisions, son application, et 32 dimanches par an.",
     "Votre partenariat soutient directement l’association et ses joueurs.",
   ],
   /**
@@ -102,16 +102,6 @@ export const LIGUE_SPONSORING = {
     { valeur: "45", libelle: "MVP" },
   ] satisfies ChiffreSponsoring[],
   depuis: "Depuis juin 2026",
-} as const;
-
-export const SAISON_SPONSORING = {
-  titre: "32 dimanches par an.",
-  lignes: [
-    { valeur: "16", libelle: "journées par saison" },
-    { valeur: "2", libelle: "saisons par an" },
-    { valeur: "2", libelle: "maillots" },
-  ] satisfies ChiffreSponsoring[],
-  phrase: "Chaque dimanche, le logo du partenaire est porté sur le terrain, photographié et partagé.",
 } as const;
 
 /** Un visuel d'emplacement : l'image, sa légende, ce qu'en dit un lecteur d'écran. */
@@ -142,7 +132,7 @@ export const EMPLACEMENTS_SPONSORING = {
     {
       numero: "01",
       nom: "Les maillots",
-      phrase: "La SFL joue en deux ensembles, le blanc et le noir. Nous cherchons un partenaire pour les deux : votre logo sur le maillot blanc et sur le maillot noir, porté chaque dimanche. Sur le maillot uniquement, pas sur les manches.",
+      phrase: "La SFL joue en deux ensembles, le blanc et le noir. Nous cherchons un partenaire pour les deux : votre logo sur les deux maillots, porté chaque dimanche. Sur le maillot uniquement, pas sur les manches.",
       visuels: [
         {
           src: `${V}/five-drink-poitrine.webp`,
@@ -165,7 +155,7 @@ export const EMPLACEMENTS_SPONSORING = {
     {
       numero: "02",
       nom: "Nos visuels",
-      phrase: "Chaque journée est photographiée et filmée : votre logo est dans les photos, les vidéos et les publications de la ligue, jusqu’aux photos de signature des recrues.",
+      phrase: "Chaque journée est photographiée et filmée. Votre logo est dans nos photos, nos vidéos et les signatures des recrues.",
       visuels: [],
     },
     {
@@ -179,8 +169,13 @@ export const EMPLACEMENTS_SPONSORING = {
 
 export const PACK_SPONSORING = {
   titre: "2\u00a0500\u00a0€",
-  sous: "par partenaire",
-  ligne: "Les maillots blanc et noir, nos visuels et un post par mois. Versés à l’association Five League.",
+  ligne: "Par partenaire, versés à l’association Five League.",
+  /** Ce que le partenaire a, une ligne par point ({marque} : son nom). */
+  inclus: [
+    "Votre logo sur les maillots blanc et noir",
+    "Dans nos photos et nos vidéos",
+    "Un post par mois : «\u00a0SFL joue avec {marque}\u00a0»",
+  ],
 } as const;
 
 export const FIN_SPONSORING = {
@@ -229,10 +224,11 @@ export const HABITS_SPONSORING = {
     { src: "/bola-plus-fiches/kit-noir-1200.webp", largeur: 896, hauteur: 1120, titre: "L’ensemble noir", legende: "Maillot, short et chaussettes.", alt: "L'ensemble noir de la SFL : maillot, short et chaussettes." },
   ],
   porte: "Votre logo, porté",
+  portePhrase: "Au centre du maillot, sous les badges SFL et BOLA.",
   survetement: {
     photo: { src: `${V}/vraie-duo.webp`, largeur: 763, hauteur: 1350, alt: "Deux joueurs de la SFL en survêtement, journée 9." },
     bulle: "Bientôt",
     titre: "Le survêtement",
-    legende: "Son sponsoring ouvre bientôt.",
+    legende: "Le prochain habit de la SFL. Son sponsoring ouvre bientôt.",
   },
 } as const;
