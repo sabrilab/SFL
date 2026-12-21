@@ -42,6 +42,21 @@
   }
 }
 
+/* Le fond de Ma carte en mode sombre (styles-ui-2.css, style 16) : la
+   pelouse tondue en bandes de 55 px et une lueur en haut. Fixé au cadre qui
+   défile, il reste en place sous les slides. */
+.sp-page {
+  background:
+    repeating-linear-gradient(90deg, rgba(255, 255, 255, 0.025) 0 55px, transparent 55px 110px),
+    radial-gradient(90% 50% at 50% -10%, rgba(240, 255, 236, 0.16), transparent 60%),
+    #0f2618 !important;
+  background-attachment: local, fixed, scroll !important;
+}
+/* La grille de photos de Ma carte : serrée, les coins arrondis du bloc seul. */
+.sp-page .sp-grille > div {
+  border-radius: 0;
+}
+
 @media print {
   @page {
     size: A4 landscape;
@@ -49,7 +64,7 @@
   }
   html,
   body {
-    background: #f3f3f1 !important;
+    background: #0f2618 !important;
     -webkit-print-color-adjust: exact;
     print-color-adjust: exact;
   }

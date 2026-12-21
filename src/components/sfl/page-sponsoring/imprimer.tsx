@@ -10,7 +10,7 @@ export function Imprimer({ texte }: { texte: string }) {
     <button
       type="button"
       onClick={() => window.print()}
-      className="inline-flex h-12 items-center rounded-full bg-[#f3f3ef] px-6 text-[15px] font-semibold text-[#0a0a0a] transition-opacity active:opacity-70"
+      className="inline-flex h-12 items-center rounded-full bg-[#f3faf1] px-6 text-[15px] font-semibold text-[#0f2618] transition-opacity active:opacity-70"
     >
       {texte}
     </button>
