@@ -92,13 +92,18 @@ export const LIGUE_SPONSORING = {
   ],
   /**
    * Depuis la première journée (juin 2026). Les dimanches : 19 joués au 17/12
-   * (Sabri), plus les 20 et 27 décembre qu'il a demandé de compter. Joueurs
-   * et buts : lus dans la base le 17/12 (saison archivée + saison en cours).
+   * (Sabri), plus les 20 et 27 décembre qu'il a demandé de compter. Le reste
+   * est lu dans la base le 21/12 (saison archivée + saison en cours ; les
+   * matchs = les équipes d'une journée, par deux).
    */
   chiffres: [
     { valeur: "21", libelle: "dimanches depuis juin 2026" },
+    { valeur: "51", libelle: "matchs joués" },
     { valeur: "95", libelle: "joueurs sur le terrain" },
+    { valeur: "534", libelle: "présences sur la feuille de match" },
     { valeur: "971", libelle: "buts marqués" },
+    { valeur: "787", libelle: "passes décisives" },
+    { valeur: "45", libelle: "MVP élus" },
     { valeur: "118", libelle: "comptes dans l’app" },
   ] satisfies ChiffreSponsoring[],
   dateChiffres: "Depuis juin 2026, en comptant les dimanches des 20 et 27\u00a0décembre.",
