@@ -124,7 +124,7 @@ import { MATIERES_ENTRAINEUR } from "@/components/sfl/skins-entraineur";
 import { estMotifAfrique } from "@/components/sfl/afrique/registre";
 import { TotemPortrait } from "@/components/sfl/afrique/totem";
 import type { BadgeCarte } from "@/lib/sfl/badge-carte";
-import { useEstSupporter } from "@/lib/sfl/compte";
+import { LIBELLES_STAFF, useEstSupporter, useStaffDe } from "@/lib/sfl/compte";
 import { STAT_KEYS, type StatKey, type Stats } from "@/lib/sfl/engine";
 import { abrege, estGardien } from "@/lib/sfl/gardien";
 import type { FaceEntraineur } from "@/lib/sfl/entraineur";
@@ -417,6 +417,9 @@ export function BolaCard({
 }) {
   const supporterConnu = useEstSupporter(name);
   const supporter = !arbitre && !entraineur && (supporterDemande ?? supporterConnu);
+  // Le Staff (Bola, 21/12) : la carte d'un supporter, « STAFF » et son rôle à la place.
+  const roleStaff = useStaffDe(name);
+  const staff = supporter && !!roleStaff;
   // 254 px de large à taille 1, comme les autres cartes de l'app.
   const largeur = 254 * size;
   const u = (n: number) => n * size * (254 / W);
@@ -941,7 +944,7 @@ export function BolaCard({
               color: encre(1),
             }}
           >
-            SUPPORTER
+            {staff ? "STAFF" : "SUPPORTER"}
           </div>
         ) : p.chiffres === "biseau" && !era ? (
           <NoteBiseau note={note} place={place} u={u} encre={encre} />
@@ -1020,7 +1023,7 @@ export function BolaCard({
                     {`${username ? `${username} · ` : ""}${entraineur.detail ?? ""}`}
                   </span>
                 ) : (
-                  `${username ? `${username} · ` : ""}${supporter ? "supporter" : gardien ? "gardien" : position.toLowerCase()}`
+                  `${username ? `${username} · ` : ""}${staff && roleStaff ? `staff · ${LIBELLES_STAFF[roleStaff]}` : supporter ? "supporter" : gardien ? "gardien" : position.toLowerCase()}`
                 )
               ) : (
                 (entraineur?.court ?? (supporter ? "" : position)).toUpperCase()

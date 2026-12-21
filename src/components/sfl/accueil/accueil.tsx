@@ -57,7 +57,7 @@ import { useEtatAccueil } from "@/hooks/use-accueil";
 import { useIdentites } from "@/hooks/use-identites";
 import { useSession } from "@/hooks/use-session";
 import { useVueVisible } from "@/hooks/use-vue-visible";
-import { compteDe } from "@/lib/sfl/compte";
+import { compteDe, type Compte } from "@/lib/sfl/compte";
 import { EtapeCompte } from "@/components/sfl/compte/choix-compte";
 import { accueilDejaFait, accueilFaitIci, arriveParInscription, noterAccueilFait, poserEtatAccueil } from "@/lib/sfl/accueil";
 import { idDe } from "@/lib/sfl/comptes";
@@ -217,7 +217,7 @@ async function lirePlan(
   // Un supporter (lib/sfl/compte.ts, Bola, 17/12) : ni fiche de foot, ni ville, ni studio, ni
   // révélation ; seulement les joueurs à suivre et la visite. « Je veux jouer » le rend joueur :
   // la relance lui demande alors sa fiche.
-  const supporter = compte === "supporter";
+  const supporter = compte === "supporter" || compte === "staff";
   // On ne sait pas (pas de réseau) : pas de visite sur un doute.
   const premiere = fait === false;
   const etapes: Etape[] = [];
@@ -405,7 +405,7 @@ export function Accueil() {
   const prenom = identites.nom(player.name).split(" ")[0] ?? "";
 
   // Supporter : ce qui ne regarde que les joueurs sort du parcours (lib/sfl/compte.ts).
-  function compteChoisi(c: "joueur" | "supporter") {
+  function compteChoisi(c: Compte) {
     if (c === "supporter" && lu && nom) {
       const pourJoueurs: Etape[] = ["sexe", "naissance", "gabarit", "pied", "poste", "ville", "carte", "revelation"];
       const reste = lu.plan.etapes.filter((e, k) => k <= i || !pourJoueurs.includes(e));

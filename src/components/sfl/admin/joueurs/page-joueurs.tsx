@@ -31,6 +31,7 @@ import { Entete, Ligne, Liste, Reserve, SegmenteClair, Tete } from "../ui-admin"
 import { useComptes, useDernieresVenues, type Compte } from "./donnees";
 import { FicheJoueur } from "./fiche-joueur";
 import { NouveauCompte } from "./nouveau-compte";
+import { StaffAdmin } from "./staff";
 
 type Filtre = "tous" | "joue" | "arbitres" | "sans-acces";
 
@@ -146,6 +147,7 @@ export function PageJoueurs() {
               <p className="py-10 text-center text-lecture text-encre-3">Personne</p>
             )}
           </div>
+          <StaffAdmin />
           <Liste className="pb-2">
             <Ligne titre="Les accès" droite={nSansAcces || undefined} href="/admin/comptes" />
             <Ligne titre="Effectif en cartes" href="/admin/ligue/effectif" />

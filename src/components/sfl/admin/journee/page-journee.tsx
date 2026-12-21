@@ -57,6 +57,7 @@ import { Confirmer, type Confirmation } from "@/components/sfl/admin/confirmer";
 import { AvisReprise, PastilleSynchro, Synchro } from "@/components/sfl/admin/synchro";
 import { ResultatsVotes } from "@/components/sfl/admin/resultats-votes";
 import { GestesVote } from "@/components/sfl/admin/gestes-vote";
+import { VotePublicAdmin } from "@/components/sfl/admin/vote-public-admin";
 import { DetailPoints } from "@/components/sfl/admin/detail-points";
 import { usePresence } from "@/hooks/use-presence";
 import { useSaisieAdmin } from "@/hooks/use-saisie-admin";
@@ -527,6 +528,8 @@ export function PageJournee() {
           </div>
           {/* La main sur le vote : le garder ouvert, le fermer, le rouvrir, choisir son heure de fin. */}
           {j != null && meta && <GestesVote j={j} t={maintenant} main={mainVote} className="-mt-2" />}
+          {/* Le vote du public (Bola, 21/12) : le code à poser sur le live, et le décompte. */}
+          {j != null && meta && <VotePublicAdmin j={j} />}
           {/* Le motif de la suspension, tel que les joueurs le lisent. */}
           {etat === "a-rattraper" && meta.suspens?.motif && <p className="mono-label -mt-2 text-encre-2">{meta.suspens.motif}</p>}
 

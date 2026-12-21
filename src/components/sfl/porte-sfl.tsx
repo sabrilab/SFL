@@ -25,7 +25,7 @@ import { useEffect } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { useHorsSflEtat } from "@/hooks/use-hors-sfl";
 import { useVueBolaConfirmee, useVueBolaEtat } from "@/hooks/use-vue-bola";
-import { useSupporter } from "@/lib/sfl/compte";
+import { useStaff, useSupporter } from "@/lib/sfl/compte";
 
 /** Les pages de la SFL, et où elles mènent un joueur Bola. */
 const PAGES_SFL: [racine: string, vers: string][] = [
@@ -74,7 +74,9 @@ export function PorteSfl() {
   const vueBolaSure = useVueBolaConfirmee();
   const pathname = usePathname();
   const router = useRouter();
-  const supporter = useSupporter();
+  // Le Staff y entre (Bola, 21/12).
+  const staff = useStaff();
+  const supporter = useSupporter() && !staff;
   const joueurs = supporter && pathname ? vers(PAGES_JOUEURS, pathname) : null;
   const sfl = pathname ? destinationHorsSfl(pathname) : null;
   const adherents = pathname ? destinationNonAdherent(pathname) : null;
