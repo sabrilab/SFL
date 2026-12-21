@@ -14,8 +14,9 @@
 //     multiply) : le stade de piliers de la marque ;
 //   · les photos sont de vraies photos des journées et des signatures, dans
 //     des arches (le haut en plein cintre, comme entre deux colonnes) ;
-//   · le sigle SFL dans sa bulle noire, comme la photo de profil Instagram de
-//     la ligue (tools/sigle-sfl-exports.ts : le sigle à 65 % du cercle).
+//   · le sigle SFL dans sa bulle chromée, la photo de profil Instagram de la
+//     ligue (public/sfl/sponsoring/bulle-sfl.webp, variante D donnée par
+//     Sabri le 21/12, détourée en rond).
 //
 // De haut en bas : la couverture, la ligue et ses chiffres, la saison, les
 // emplacements (le maillot, nos visuels avec le mur de presse, un post par
@@ -28,7 +29,6 @@
 // exigé par ViewportLock). Il force le français de gauche à droite.
 
 import type { CSSProperties, ReactNode } from "react";
-import { SigleSfl } from "@/components/sfl/marques-carte";
 import {
   COUVERTURE_SPONSORING,
   EMPLACEMENTS_SPONSORING,
@@ -56,19 +56,20 @@ interface Photo {
   alt: string;
 }
 
-/** Le sigle SFL dans sa bulle, comme la photo de profil Instagram de la ligue : le sigle à 65 % du cercle. */
+/** Le sigle SFL dans sa bulle chromée, la photo de profil Instagram de la ligue. */
 function Bulle({ taille }: { taille: number }) {
-  // La bulle de la photo de profil Instagram, telle que l'annonce de la
-  // finale l'a travaillée (annonce-finale-peronne/v3, slide 1) : un disque
-  // d'encre bombé, éclairé en haut à gauche, cerclé d'or, le sigle à 66 %.
-  const anneau = Math.max(2, Math.round(taille * 0.037));
+  // La bulle de la photo de profil Instagram de la SFL (variante D : chrome en
+  // fish-eye, reflet blanc), fournie par Sabri le 21/12, détourée en rond.
   return (
-    <span className="sp-bulle relative inline-block shrink-0" style={{ width: taille, height: taille, margin: anneau, fontSize: taille / 10 }}>
-      <span className="sp-bulle-anneau" style={{ inset: -anneau }} />
-      <span className="sp-bulle-disque">
-        <SigleSfl hauteur={Math.round((taille * 0.66 * 237) / 735)} couleur={PAPIER} />
-      </span>
-    </span>
+    // eslint-disable-next-line @next/next/no-img-element -- image fixe de public/, déjà à sa taille
+    <img
+      src="/sfl/sponsoring/bulle-sfl.webp"
+      alt="SFL"
+      width={taille}
+      height={taille}
+      className="inline-block shrink-0 rounded-full"
+      style={{ width: taille, height: taille, boxShadow: `0 ${Math.round(taille / 12)}px ${Math.round(taille / 5)}px -${Math.round(taille / 14)}px rgba(0,0,0,0.45)` }}
+    />
   );
 }
 
