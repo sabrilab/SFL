@@ -388,11 +388,16 @@ async function monter(renderer, gltf, Q, { base = "./", largeur = 1080, hauteur 
           float lisere = smoothstep(0.35, 0.95, vCorps.z) * (0.35 + 0.65 * tete);
           diffuseColor.rgb = diffuseColor.rgb * (teinte * 2.1 + 0.1) + (teinte * 0.05 + 0.012) + vec3(0.07, 0.068, 0.062) * lisere; }` : "")); };
       m.customProgramCacheKey = () => cle; return m; };
+    // (22/12) un maillage par tribune : celles que la caméra ne voit pas ne coûtent plus rien ; et sur téléphone, un siège n'est
+    // plus que ses faces tournées vers le terrain ou vers le haut (le tiers des triangles)
     if (Q.sieges && gabarits.gab_siege && sieges.length) {
-      const g = gabarits.gab_siege, c0 = g.material.color;
-      const im = new THREE.InstancedMesh(g.geometry, modele(new THREE.MeshBasicMaterial({ color: 0xffffff }), "bola-plateau-siege-v1", false), sieges.length);
-      sieges.forEach((p, i) => { v.set(p.x, p.y, p.z).applyMatrix4(p.mw); M.compose(v, p.qt, un); im.setMatrixAt(i, M); im.setColorAt(i, col.setRGB(c0.r * p.lum[0] * teinte.r, c0.g * p.lum[1] * teinte.g, c0.b * p.lum[2] * teinte.b)); });
-      im.name = "sieges"; im.frustumCulled = false; scene.add(im);
+      const g = gabarits.gab_siege, c0 = g.material.color, geo = Q.fouleFine ? g.geometry : facesUtiles(g.geometry), mat = modele(new THREE.MeshBasicMaterial({ color: 0xffffff }), "bola-plateau-siege-v1", false);
+      const groupe = new THREE.Group(); groupe.name = "sieges"; scene.add(groupe);
+      for (const mw of new Set(sieges.map((p) => p.mw))) {
+        const l = sieges.filter((p) => p.mw === mw), im = new THREE.InstancedMesh(geo, mat, l.length);
+        l.forEach((p, i) => { v.set(p.x, p.y, p.z).applyMatrix4(p.mw); M.compose(v, p.qt, un); im.setMatrixAt(i, M); im.setColorAt(i, col.setRGB(c0.r * p.lum[0] * teinte.r, c0.g * p.lum[1] * teinte.g, c0.b * p.lum[2] * teinte.b)); });
+        im.name = "sieges_tribune"; im.computeBoundingSphere(); groupe.add(im);
+      }
     }
     const gab = (Q.fouleFine ? gabarits.gab_spectateur_fin : gabarits.gab_spectateur) || gabarits.gab_spectateur;
     if (gab && personnes.length) {
@@ -545,3 +550,13 @@ async function monter(renderer, gltf, Q, { base = "./", largeur = 1080, hauteur 
     majOmbres() { renderer.shadowMap.needsUpdate = true; },
     majReflets() { cubeCam.update(renderer, scene); }, logos: { bola: logoBola, sfl: sigleSfl, symbole: logoSymbole } };
 }
+/** Un gabarit sans ses faces de dos, de dessous et de côté (repère du gabarit : +z vers le terrain, +y vers le haut). */
+function facesUtiles(g) {
+  const p = g.attributes.position, ix = g.index, n = ix ? ix.count : p.count, garde = [], a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(), vi = (k) => (ix ? ix.getX(k) : k);
+  for (let t = 0; t < n; t += 3) {
+    const [i, j, k] = [vi(t), vi(t + 1), vi(t + 2)]; a.fromBufferAttribute(p, i); b.fromBufferAttribute(p, j).sub(a); c.fromBufferAttribute(p, k).sub(a); b.cross(c).normalize();
+    if (b.y > 0.4 || b.z > 0.4) garde.push(i, j, k);
+  }
+  const o = g.clone(); o.setIndex(garde); return o;
+}
+

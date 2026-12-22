@@ -80,7 +80,7 @@ void main() {
 
 const FRAG = `varying vec3 vPos;
 uniform vec4 uLampes[ NB ]; uniform vec3 uEclats[ NB ]; uniform vec3 uCiel; uniform vec3 uClair; uniform vec3 uSombre; uniform vec4 uBrume;
-uniform sampler2D tBrins; uniform float uMoyen; uniform float uUsure; uniform float uTonte;
+uniform sampler2D tBrins; uniform float uMoyen; uniform float uUsure; uniform vec3 uUse; uniform float uTonte;
 ${LIRE_OMBRES}
 #ifdef FIXE
 uniform sampler2D tFixe;
@@ -113,17 +113,19 @@ void main() {
   vec2 q1 = p * 1.12, dx = dFdx( q1 ), dy = dFdy( q1 ), q2 = mat2( 0.8, -0.6, 0.6, 0.8 ) * p * 0.151;
   vec4 brin = textureGrad( tBrins, vec2( q1.x, q1.y * ( pb > 0.0 ? 1.0 : -1.0 ) ), dx, dy ), touffe = texture2D( tBrins, q2 ), plaque = texture2D( tBrins, p.yx * 0.031 + 0.37 );
 #ifdef COUCHES
-  // les brins debout : une cellule de neuf millimètres par brin, plus fin en montant
-  { vec2 c = p * 110.0, ic = floor( c ), fc = fract( c ) - 0.5; float h = 0.45 + 0.55 * hasard( ic ); vec2 o = vec2( hasard( ic + 3.1 ), hasard( ic + 7.7 ) ) - 0.5;
+  // les brins debout : une cellule de neuf millimètres par brin, plus fin en montant ; des rangs brouillés (jamais une trame),
+  // et dès qu'un brin devient plus petit qu'un pixel, il se couche : il ne reste que la toile, qui ne fourmille pas
+  { vec2 c = ( p + ( touffe.gb - 0.5 ) * 0.045 ) * 110.0, ic = floor( c ), fc = fract( c ) - 0.5; float fin = 1.0 - smoothstep( 0.45, 1.25, max( length( dFdx( p ) ), length( dFdy( p ) ) ) * 110.0 );
+    float h = ( 0.45 + 0.55 * hasard( ic ) ) * fin; vec2 o = vec2( hasard( ic + 3.1 ), hasard( ic + 7.7 ) ) - 0.5;
     if ( vCouche > h || length( fc - o * ( 0.35 + 0.5 * vCouche ) ) > 0.42 * ( 1.0 - 0.8 * vCouche / h ) ) discard;
-    brin.r = uMoyen + ( vCouche - 0.35 ) * 0.75; brin.gb = o * 0.6 + 0.5; }
+    brin.r = uMoyen + ( vCouche - 0.35 ) * ( 0.3 + 0.45 * fin ); brin.gb = o * 0.6 + 0.5; }
 #endif
   float pres = 1.0 - smoothstep( 3.0, 15.0, loin ); // de loin, les brins se fondent : il reste les touffes et les plaques
   float clair = ( brin.r - uMoyen ) * ( 0.55 + 0.75 * pres ) + ( touffe.a - 0.5 ) * 0.42 + ( touffe.r - uMoyen ) * 0.3 + ( plaque.a - 0.5 ) * 0.34;
   vec3 N = normalize( vec3( ( brin.g - 0.502 ) * 1.5, 1.0, ( brin.b - 0.502 ) * 1.5 * ( pb > 0.0 ? 1.0 : -1.0 ) + bande * 0.1 ) );
   float versOeil = V.z * bande; // l'herbe couchée vers l'œil montre ses pointes et l'ombre dessous ; l'autre, ses faces claires
   vec3 herbe = mix( uSombre, uClair, clamp( 0.5 + clair, 0.0, 1.25 ) ) * ( 1.0 - uTonte * ( versOeil + 0.35 * bande ) );
-  herbe = mix( herbe, vec3( dot( herbe, vec3( 0.4 ) ) ) * vec3( 1.3, 1.12, 0.62 ), uUsure * smoothstep( 0.35, 0.95, touffe.a * 0.6 + plaque.a * 0.5 + 0.5 * exp( - dot( p, p ) * 0.12 ) + 0.6 * exp( - dot( vec2( a.x - 13.6, p.y ), vec2( a.x - 13.6, p.y ) ) * 0.3 ) ) );
+  herbe = mix( herbe, vec3( dot( herbe, vec3( 0.4 ) ) ) * uUse, uUsure * smoothstep( 0.35, 0.95, touffe.a * 0.6 + plaque.a * 0.5 + 0.5 * exp( - dot( p, p ) * 0.12 ) + 0.6 * exp( - dot( vec2( a.x - 13.6, p.y ), vec2( a.x - 13.6, p.y ) ) * 0.3 ) ) );
   // les lignes : le cadre, la médiane, le rond, les deux arcs, puis les points
   float r = length( p ), q = length( vec2( a.x - 15.0, p.y ) );
   float d = min( min( abs( max( a.x - 15.0, a.y - 9.0 ) ), max( a.x, a.y - 9.0 ) ), min( abs( r - 3.0 ), a.x < 15.0 ? abs( q - 6.0 ) : 9.0 ) );
@@ -172,10 +174,10 @@ void main() {
 /** Les poteaux et les barres des deux buts, pour leurs ombres (rendu/capsules.js, fixes) : 3 × 2 m, à x = ± 15. */
 export const POTEAUX = [-15, 15].flatMap((x) => [[x, 0, -1.5, 0.05, x, 2, -1.5, 0.05], [x, 0, 1.5, 0.05, x, 2, 1.5, 0.05], [x, 2, -1.5, 0.05, x, 2, 1.5, 0.05]]);
 
-/** Les teintes de l'herbe (linéaires), du creux à la pointe. */
+/** Les teintes de l'herbe (linéaires), du creux à la pointe, et ce qu'elle devient où l'on joue le plus. */
 export const HERBES = {
-  synthetique: { sombre: [0.03, 0.105, 0.028], clair: [0.105, 0.27, 0.07] }, // le city : un vert franc, un peu bleu
-  stade: { sombre: [0.034, 0.112, 0.026], clair: [0.118, 0.285, 0.066] }, // le Stade BOLA : plus vif, plus jaune
+  synthetique: { sombre: [0.03, 0.105, 0.028], clair: [0.105, 0.27, 0.07], use: [0.98, 1.3, 0.78] }, // le city : un vert franc, un peu bleu ; usé, il pâlit
+  stade: { sombre: [0.034, 0.112, 0.026], clair: [0.118, 0.285, 0.066], use: [1.3, 1.12, 0.62] }, // le Stade BOLA : plus vif, plus jaune ; usé, il jaunit
 };
 
 /** L'éclat à donner à des lampes posées en `places` pour que le centre du terrain reçoive `total` (une couleur linéaire). */
@@ -198,7 +200,7 @@ export function creerPelouse({ lampes, eclats, ciel, ombres, fixe = null, pannea
   const uniformes = {
     uLampes: { value: lampes.map((l) => new THREE.Vector4(...l)) }, uEclats: { value: eclats.map((e) => new THREE.Vector3(...e)) }, uCiel: { value: new THREE.Vector3(...ciel) },
     uClair: { value: new THREE.Vector3(...T.clair) }, uSombre: { value: new THREE.Vector3(...T.sombre) }, uBrume: { value: new THREE.Vector4(...brume) },
-    tBrins: { value: tBrins }, uMoyen: { value: B.clarte }, uUsure: { value: usure }, uTonte: { value: tonte }, tOmbres: ombres,
+    tBrins: { value: tBrins }, uMoyen: { value: B.clarte }, uUsure: { value: usure }, uUse: { value: new THREE.Vector3(...T.use) }, uTonte: { value: tonte }, tOmbres: ombres,
   };
   const defines = { NB: lampes.length };
   if (fixe) { defines.FIXE = 1; uniformes.tFixe = fixe; }

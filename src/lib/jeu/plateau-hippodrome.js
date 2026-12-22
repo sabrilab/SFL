@@ -526,15 +526,15 @@ export async function creerHippodrome(renderer, options = {}) {
       const t = Math.max(0, Math.min(1, ((x - bx) * dx + (z - bz) * dz) / l2)); return Math.hypot(x - bx - dx * t, z - bz - dz * t) < 9; });
     const garde = pos.filter((p) => !(Math.abs(p[0]) < DIM.TL / 2 + 4 && Math.abs(p[1]) < DIM.Tl / 2 + 4) && !prochesArrivee(p[0], p[1])).filter(() => r() < Q.arbres);
     // (22/12) les essences du Nord en décembre (aventure/arbres.js) : pleines autour du terrain, simplifiées au loin ; sous le
-    // soleil du match, avec un peu de vent
+    // soleil du match, avec un peu de vent (sans les arbres nus : à cette distance, il n'en restait que des plumes pâles)
     const U = creerLumiere(), A = ambiance({ h: 14, couvert: 0.12 });
     A.soleil = A.disque = soleilDir.toArray(); A.couleur = SOLEIL; A.force = Math.PI; A.horizon = HORIZON.toArray(); appliquer(U, A); U.uBrume.value.set(70, 1000);
     majTemps.push((t) => { U.uT.value = t; });
-    const mat = eclairer(matiereArbres(U, "nord", { decoupe: Q.msaa > 0 }), U), E = essences("nord", Q.arbres >= 1), hauts = E.find((q) => q.haut);
+    const mat = eclairer(matiereArbres(U, "nord", { decoupe: Q.msaa > 0 }), U), E = essences("nord", Q.arbres >= 1).filter((e) => e.teintes[0] !== "#ffffff"), hauts = E.find((q) => q.haut);
     const M = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new THREE.Vector3(), c = new THREE.Color(), Y = new THREE.Vector3(0, 1, 0), listes = E.map(() => [[], []]);
     const TERNE = new THREE.Color(0x7a6a48); // (en décembre, les couleurs ont passé)
     for (const [x, z, e0] of garde) {
-      let u = r(), k = E.findIndex((e) => !e.haut && (u -= e.part * 0.86) < 0); if (k < 0) k = E.indexOf(hauts);
+      let u = r(), k = E.findIndex((e) => !e.haut && (u -= e.part * 1.13) < 0); if (k < 0) k = E.indexOf(hauts);
       const h = (E[k].haut ? 12.5 : 9.6) * e0 * E[k].e * (0.8 + r() * 0.45), l = h * (E[k].haut ? 1 : 1.12);
       listes[k][Math.hypot(x, z) < 95 ? 0 : 1].push([x, z, h, l, r() * 6.28, E[k].teintes[Math.floor(r() * E[k].teintes.length)]]);
       ombres.push([x, z, h * 0.64, l * (E[k].haut ? 0.13 : 0.3)]);

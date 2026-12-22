@@ -71,6 +71,7 @@ import * as THREE from 'three';
 import { creerPlateau, DIM } from './plateau.js';
 import { creerPersonnage, corpsEntier } from './personnage.js';
 import { matiere } from './rendu/materiaux.js';
+import { reglerCapsules } from './rendu/lumiere.js';
 import { creerPouce } from './pouce.js';
 import { creerAnimateur } from './rendu/animateur.js';
 import { etatAnim } from './rendu/etat.js';
@@ -1141,6 +1142,13 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, equ
     }
     balle.visible = false;
   }
+  // (22/12, Bola : « un réalisme digne de Unreal Engine avec Fortnite ») la lumière du salon : le soleil ou les projecteurs du
+  // fond passent derrière toi et dessinent ton contour ; une grande lampe chaude, à gauche de la caméra, éclaire ton visage, une
+  // petite, froide, son ombre. Seulement sur les joueurs (rendu/lumiere.js) : le décor garde la sienne.
+  const lumiereDecor = pl.scene.userData.lumiere ?? null, lumiereSalon = lumiereDecor && (() => {
+    const dos = lumiereDecor.lampes.map((l, i) => [l, lumiereDecor.eclats[i], l[3] ? 1.7 : 1]).filter(([l]) => l[0] < 0).slice(0, 2);
+    return { ...lumiereDecor, lampes: [[2.8, 2.9, 1.8, 1], [2.6, 1, -2.4, 1], ...dos.map(([l]) => l)], eclats: [[12.4, 11.9, 11.1], [2.1, 2.7, 3.7], ...dos.map(([, e, k]) => e.map((c) => c * k))] };
+  })();
   /** La caméra du salon (repère du jeu, posée par versMondeJeu) ; la place du « + » à l'écran, pour la page. */
   function cameraVitrine() {
     const t = Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2), asp = camera.aspect;
@@ -1233,7 +1241,8 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, equ
 
   function majCamera(dt) {
     const M = m();
-    if (vitrineActive()) { cameraVitrine(); return; }
+    const salon = vitrineActive(); if (lumiereDecor) pl.scene.userData.lumiere = salon ? lumiereSalon : lumiereDecor;
+    if (salon) { cameraVitrine(); return; }
     // le banc peut poser la caméra (plan serré, immobile pendant la pose : aucun tremblement)
     if (cam.fixe) {
       cam.pos.set(...cam.fixe.pos); cam.regard.set(...cam.fixe.regard);
@@ -1405,6 +1414,7 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, equ
     if (pl.flashs) pl.flashs.visible = niveau < 2;
     if (sieges) sieges.visible = niveau < 3;
     pl.image.lissage.enabled = lissage0 && niveau < 4;
+    reglerCapsules(niveau < 2 ? 10 : niveau < 4 ? 6 : 0); // (l'ombre du corps sur lui-même, rendu/lumiere.js)
   }
   /** Le mode d'affichage : auto, leger, normal, eleve. Appliqué tout de suite pour ce qui peut l'être ; le plateau lui-même (gazon, ombres) change au prochain chargement. */
   function poserMode(v) {
