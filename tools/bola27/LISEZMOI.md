@@ -458,6 +458,8 @@ et des artefacts à trouver, « comme Pokémon Go ».
 - **Banc** : `npx tsx tools/bola27/aventure/banc.ts` (chaque mission a sa place, atteinte à pied ; l'XP réservée au 5
   contre 5 ; les tableaux du tournoi ; les artefacts ; le compte Bola ; les gens ; le temps qu'il fait).
   `node --no-warnings tools/bola27/aventure/banc-maisons.mjs` (3 s) : les pièces, leurs seuils, ce qu'on y fouille, les boutiques.
+  `node tools/bola27/aventure/banc-corps.mjs` (une minute, le jeu construit et servi) : les trois un contre un joués dans un vrai
+  navigateur ; hors d'un saut, le joueur garde un pied près du sol, sur le corps tel qu'il est dessiné.
 
 ## Les corps et le ballon : le nouveau rig (22/12/2026)
 
