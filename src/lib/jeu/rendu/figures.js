@@ -18,7 +18,7 @@ import * as THREE from 'three';
 import { allureFigure, courbe, auPlan, vuDuCorps, duDepart, lacetFigure } from '../sim/figures.js';
 import { BALLON, G as PESANTEUR } from '../sim/constantes.js';
 import { creerPose, poseNeuve } from './pose.js';
-import { creerJambeTir, styleTir } from './frappes.js';
+import { creerJambeTir, enroule } from './frappes.js';
 
 const DEG = Math.PI / 180, TOUR = 2 * Math.PI;
 const clamp = THREE.MathUtils.clamp;
@@ -396,6 +396,8 @@ export function creerPiedsFigure(versMonde3) {
   const frappe = creerJambeTir({
     capCorps: (u) => capCorps(u), duCorps: (u, x, z, out) => duCorps(u, x, z, out),
     vitesseCorps(u, out) { duCorps(u - 0.01, 0, 0, h0); return duCorps(u + 0.01, 0, 0, out).sub(h0).multiplyScalar(50); },
+    /** (22/12) La pose du corps (rendu/frappes.js, creerCorpsTir) : ce que le bassin a encore à descendre d'ici le contact (m) ; et ce que la jambe lui demande en plus. */
+    descend: () => (fig.hc ?? 0) - (fig.hn ?? fig.hc ?? 0), asseoir(y) { fig.assise = y; },
     /** Le ballon au contact : son centre (E.c), la direction où il part (E.dx, E.dz). */
     contactA(i, u, E) { const Z = etats[i]; auContact(Z, o.pieds[i], Z.touche, u); E.c.copy(b); E.dx = Z.dx; E.dz = Z.dz; E.vp = Z.vp ?? null; E.vb = D.dit === Z.touche.k && fig.ct ? Math.hypot(fig.ct.vx, fig.ct.vz) : null; },
   });
@@ -480,7 +482,7 @@ export function creerPiedsFigure(versMonde3) {
       const r = Math.min(0.12, 0.5 * (S.t1 - Z.pose));
       P.tc0 = S.t1 === Infinity ? 0 : DEROULE * lisse((t - (S.t1 - r)) / r);
       // (la jambe qui frappe emmène le corps : le talon du pied d'appui se lève, il finit sur l'avant du pied)
-      if (F.tir && Z.role === -1) P.tc0 = Math.max(P.tc0, 36 * DEG * Math.max(0, styleTir(F.tir).force - 0.14) * lisse((t - F.touches[0].t - 0.01) / 0.11) * (1 - lisse((t - F.duree + 0.09) / 0.12)));
+      if (F.tir && Z.role === -1) P.tc0 = Math.max(P.tc0, 36 * DEG * Math.max(0, Math.min(1, enroule(F.tir)) - 0.14) * lisse((t - F.touches[0].t - 0.01) / 0.11) * (1 - lisse((t - F.duree + 0.09) / 0.12)));
     } else if (Z.mode === 'air') enLAir(Z, P, S, dt);
     else {
       const N = Z.fin;

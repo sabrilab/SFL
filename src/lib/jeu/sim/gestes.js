@@ -1993,6 +1993,10 @@ function frapper(m, j, cible) {
   if (portee > 0.6) { m.ev('rate', { j: j.i, portee }); return; }
   const effleure = portee > JEU.porteeFrappe;
   lancer(m, j, spec, cible, effleure, g.donnees.pied, g.nom);
+  // (22/12, Bola : « la jambe, elle soit pas toujours toute droite en tirant ») le contact dit à quelle vitesse la balle part vraiment.
+  // Il disait 5 m/s pour tous : la jambe, qui ne doit pas la rattraper (rendu/frappes.js), s'arrêtait net juste après, à vingt
+  // centimètres de l'herbe ; aucune frappe n'avait d'accompagnement
+  if (g.donnees.pied !== 'tete' && j.ct) { j.ct.vx = b.v.x; j.ct.vz = b.v.z; }
   m.ev(estFrappe(spec.type) ? 'frappe' : 'passe', { j: j.i, p: spec.p, portee, effleure });
 }
 
