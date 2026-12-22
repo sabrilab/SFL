@@ -9,14 +9,20 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
+import { useHeuresFinale } from "@/hooks/use-heures-finale";
 import { fenetreFinale } from "@/lib/sfl/finale";
 import { cn } from "@/lib/utils";
+
+/** Le visuel des trois matchs : son image n'a pas les heures, posées dessus pour suivre la J12. */
+const TROIS_MATCHS = "/sfl/finale/une-2-sans-heures.webp";
+/** Le milieu de chaque ligne de ce visuel, en % de sa hauteur. */
+const LIGNES = [58.13, 67.37, 77.14];
 
 const VISUELS = [
   { src: "/sfl/finale/une-1.webp", alt: "La finale. Dimanche 27 décembre." },
   {
-    src: "/sfl/finale/une-2.webp",
-    alt: "Trois matchs, trois médailles : le Bronze à 12 h, points ×1,5 ; la petite finale à 13 h 30, points ×2 ; la finale à 15 h, points ×3.",
+    src: TROIS_MATCHS,
+    alt: "Trois matchs, trois médailles : le Bronze, points ×1,5 ; la petite finale, points ×2 ; la finale, points ×3.",
   },
   {
     src: "/sfl/finale/une-3.webp",
@@ -29,6 +35,7 @@ export function UneFinale({ className }: { className?: string }) {
   const rail = useRef<HTMLDivElement>(null);
   const [actif, setActif] = useState(0);
   const [visible, setVisible] = useState(false);
+  const heures = useHeuresFinale();
 
   // L'heure du téléphone, lue une fois montée (pas au rendu serveur).
   useEffect(() => {
@@ -70,8 +77,8 @@ export function UneFinale({ className }: { className?: string }) {
               <button
                 type="button"
                 onClick={allerALaFinale}
-                aria-label={`${v.alt} Voir la finale sur la Map.`}
-                className="block w-full"
+                aria-label={`${v.alt}${v.src === TROIS_MATCHS ? ` À ${heures.join(", ")}.` : ""} Voir la finale sur la Map.`}
+                className="relative block w-full [container-type:inline-size]"
               >
                 {/* eslint-disable-next-line @next/next/no-img-element -- visuels déjà à la bonne taille */}
                 <img
@@ -81,6 +88,17 @@ export function UneFinale({ className }: { className?: string }) {
                   draggable={false}
                   className="aspect-[9/16] w-full select-none object-cover"
                 />
+                {v.src === TROIS_MATCHS &&
+                  heures.map((h, k) => (
+                    <span
+                      key={k}
+                      aria-hidden
+                      style={{ top: `${LIGNES[k]}%` }}
+                      className="absolute left-[9.8%] -translate-y-1/2 text-[4.07cqw] font-extrabold leading-none tracking-[-0.034em] text-[#140d04]"
+                    >
+                      {h}
+                    </span>
+                  ))}
               </button>
               {/* Sur le dernier visuel, « Je viens » est un vrai bouton, là où le carrousel l'écrit. */}
               {i === VISUELS.length - 1 && (
