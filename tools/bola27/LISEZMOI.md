@@ -592,3 +592,30 @@ de l'équipe », « un ou 2 joueurs sur le banc, avec lesquels on peut faire un 
 - **À deux** : l'hôte envoie ses équipes, le match part quand l'invité a chargé les mêmes (`go.l`).
 - **Voir** : `?banc&equipes&graine=7` (sans `equipes`, le banc garde des dix neutres). Bancs :
   `npx tsx tools/jeu-banc-caractere.ts --partie=mesures|niveaux|gouts|dispositifs`, et `src/lib/jeu/equipes.js` par la page.
+
+## Le rendu (22/12/2026)
+
+Demande de Bola (vocal, 22/12) : « un réalisme digne de Unreal Engine avec Fortnite […] il faut que tu rebosses les shaders »,
+« une passe globale d'optimisation, des graphismes […] des maps aussi ». Pas de moteur en plus : les mêmes idées, écrites pour
+un téléphone. Au passage, le jeu dessine moins : au téléphone, le city de Marcq passe de 525 à 216 appels et de 2,8 à 0,9
+million de triangles, le Stade BOLA de 141 à 114 appels et de 0,87 à 0,46 million.
+
+- **Les ombres** : `rendu/capsules.js`. Chaque corps est treize capsules ; une carte du sol, un canal par lampe, douce à la
+  tête et nette au pied. Plus aucune carte d'ombre redessinée à chaque image. L'ombre du décor au soleil est prise une fois
+  (`ombreFixe`).
+- **La pelouse** : `rendu/pelouse.js`, un plan et un shader pour les deux terrains (herbe, lignes calculées, projecteurs,
+  lueur des panneaux LED, brins debout de près). **Aucune bande de tonte** (Bola, 14/12 : « ça fait un truc rayé, enlève-le »).
+- **La lumière des corps** : `rendu/lumiere.js` (`eclairer`), posée par `rendu/materiaux.js` : `matiere(m, genre, { tete })`,
+  genre = tissu, peau, cheveux, crampons, oeil ou ballon. Un décor déclare sa lumière dans `scene.userData.lumiere =
+  { lampes, eclats, ciel, rebond }` ; une scène qui ne dit rien est lue d'après ses lumières de three. À chaque image,
+  `ecrireJoints(perso)` une fois la pose faite (rendu/capsules.js le fait pour les joueurs d'un match).
+- **Les creux** : `chars/footballeur-creux.json`, refait par `occlusion.mjs` si le corps change.
+- **Le cou** : `cou.js` prolonge le bas de toute tête dans le col, `plierCou` l'attache au buste. La peau du kit est égalisée
+  par `peau-egale.py`, toujours depuis l'image d'origine.
+- **Marcq** : `plateau-hippodrome.js` (soleil, `SOLEIL`, `CIEL`, `REBOND`) ; le ciel est une image peinte par
+  `hippodrome/ciel.mjs`, avec le même soleil ; les arbres viennent du mode histoire (`aventure/arbres.js`).
+- **L'accueil** : la lumière de studio est `lumiereSalon` (match.js) ; les vignettes des terrains sont `public/jeu/menu/`.
+- **L'arrière-plan flou** : `image.flou = { force, net, ouverture, permis }` (rendu/image.js), à l'accueil, sur un joueur filmé
+  en pied et aux ralentis ; jamais en jeu, rien ne coûte quand `force` vaut 0, et la qualité 3 et plus l'éteint.
+- **Après un but** : `rendu/camera.js` coupe sur le buteur au lieu d'y voler, depuis la pelouse (`ecartPelouse`), du côté où
+  personne ne passe devant ; en largeur, il se tient au tiers droit, à côté du titre et de sa carte.
