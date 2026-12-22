@@ -39,7 +39,7 @@ const j = jouees[jouees.length - 1];
 const p = pronosDeJournee(s, numero, j, new Date());
 assert.ok(p, `J${j} a ses équipes`);
 assert.ok(p.matchs.length > 0 && p.joueurs.length > 0);
-const res = resultatsDeJournee(p, s.entries);
+const res = resultatsDeJournee(p, s);
 console.log(`J${j} :`, p.matchs.length, "match(s),", p.joueurs.length, "joueurs ;", Object.fromEntries(res));
 
 const m0 = p.matchs[0];

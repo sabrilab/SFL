@@ -43,7 +43,7 @@
 import { heureDuJour } from "./convocation-temps";
 import { isHidden } from "./hidden";
 import { journeesDatees, missionsDeJournee, type DimancheMissions, type LigneXp } from "./missions";
-import { entryPP } from "./saisie/engine";
+import { pointsPepite } from "./saisie/engine";
 import { classables, standingsJusqua } from "./rangs";
 import { rankPlayers } from "./engine";
 import { journeeJouee } from "./saisie/mutations";
@@ -260,8 +260,10 @@ function premiers(valeurs: Map<string, number>): string[] {
 /** Les bonnes réponses d'une journée jouée, sur la feuille telle qu'elle est (votes posés). */
 export function resultatsDeJournee(
   p: Pick<JourneePronos, "j" | "matchs">,
-  entries: MatchEntry[]
+  saison: Pick<Saison, "entries" | "journees" | "numero">
 ): Map<string, string[]> {
+  const { entries } = saison;
+  const points = pointsPepite(saison);
   const duJour = entries.filter((e) => e.j === p.j);
   const lignes = duJour.filter(joue);
   const out = new Map<string, string[]>();
@@ -288,7 +290,7 @@ export function resultatsDeJournee(
     const mvp = dans.filter((e) => e.mvp && !isHidden(e.player)).map((e) => e.player);
     if (mvp.length) out.set(`mvp:${m.n}`, [...new Set(mvp)]);
     if (m.duel) {
-      const pp = somme(dans, entryPP);
+      const pp = somme(dans, points);
       const [a, b] = m.duel.map((x) => pp.get(x) ?? 0);
       // À égalité, le duel donne raison aux deux.
       out.set(`duel:${m.n}`, a === b ? [...m.duel] : [a > b ? m.duel[0] : m.duel[1]]);
@@ -297,7 +299,7 @@ export function resultatsDeJournee(
   if (lignes.some((e) => e.result || e.buts > 0)) {
     out.set("buteur", premiers(somme(lignes, (e) => e.buts)));
     out.set("passeur", premiers(somme(lignes, (e) => e.passes)));
-    out.set("pepite", premiers(somme(lignes, entryPP)));
+    out.set("pepite", premiers(somme(lignes, points)));
   }
   return out;
 }
@@ -395,7 +397,7 @@ export function lignesPronos(
   for (const j of js) {
     const p = pronosDeJournee(lue, numero, j, reference);
     if (!p || !p.joue || (!close && maintenant.getTime() < p.finDuJour.getTime())) continue;
-    const res = resultatsDeJournee(p, lue.entries);
+    const res = resultatsDeJournee(p, { ...lue, numero });
     const parJoueur = new Map<string, { justes: number; total: number; xp: number; durs: number }>();
     for (const x of miens.filter((r) => r.j === j)) {
       const retenu = pronoRetenu(miens, p, x.joueur, x.sujet);
@@ -465,7 +467,7 @@ export function classementFlair(lue: SaisonLue, numero: number, close: boolean, 
   for (const j of [...new Set(miens.map((x) => x.j))]) {
     const p = pronosDeJournee(lue, numero, j, reference);
     if (!p || !p.joue || (!close && maintenant.getTime() < p.finDuJour.getTime())) continue;
-    const res = resultatsDeJournee(p, lue.entries);
+    const res = resultatsDeJournee(p, { ...lue, numero });
     const xpJour = new Map<string, number>();
     for (const x of miens.filter((r) => r.j === j)) {
       const etat = etatDe(pronoRetenu(miens, p, x.joueur, x.sujet), res);
@@ -618,7 +620,7 @@ export function flairsDuJoueur(
     if (!p) continue;
     const t = maintenant.getTime();
     const phase: PhaseFlair = close ? "fini" : phaseDeJournee(p, t);
-    const res = p.joue ? resultatsDeJournee(p, lue.entries) : new Map<string, string[]>();
+    const res = p.joue ? resultatsDeJournee(p, { ...lue, numero }) : new Map<string, string[]>();
     const choix: ChoixFlair[] = miens
       .filter((x) => x.j === j)
       .sort((a, b) => rangSujet(a.sujet) - rangSujet(b.sujet))

@@ -93,7 +93,7 @@ export function usePronosJournee(): MesPronos | null {
     const t = maintenant.getTime();
     const phase: PhaseProno = phaseDeJournee(p, t);
     const vus = avecDemo(pronos, pronosDemo(p, p.saison, rankPlayers(players).map((x) => x.name), joueur));
-    const res = p.joue ? resultatsDeJournee(p, jugee.entries) : new Map<string, string[]>();
+    const res = p.joue ? resultatsDeJournee(p, jugee) : new Map<string, string[]>();
     const sujets = new Map<string, SujetVu>();
     const tous = [
       ...p.matchs.flatMap((m) => SUJETS_MATCH.filter((g) => g !== "duel" || m.duel).map((g) => `${g}:${m.n}`)),

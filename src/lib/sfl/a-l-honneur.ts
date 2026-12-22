@@ -15,7 +15,7 @@
 
 import { rankPlayers } from "./engine";
 import { isHidden } from "./hidden";
-import { entryPP } from "./saisie/engine";
+import { pointsPepite } from "./saisie/engine";
 import { classables, standingsJusqua } from "./rangs";
 import { journeeJouee } from "./saisie/mutations";
 import type { Saison } from "./saisie/types";
@@ -96,6 +96,7 @@ export function honneurDe(saison: Saison, j: number, moi?: string): Honneur {
   if (deja) return deja;
 
   const lignes = saison.entries.filter((e) => e.j === j && !isHidden(e.player));
+  const pointsDe = pointsPepite(saison);
   const presents = [...new Set(lignes.filter((e) => e.statut === "Présent" && !e.extraTime).map((e) => e.player))];
 
   // L'homme du dimanche — un par match quand la journée en a plusieurs.
@@ -105,7 +106,7 @@ export function honneurDe(saison: Saison, j: number, moi?: string): Honneur {
       nom: e.player,
       buts: e.buts,
       passes: e.passes,
-      pp: lignes.filter((x) => x.player === e.player).reduce((t, x) => t + entryPP(x), 0),
+      pp: lignes.filter((x) => x.player === e.player).reduce((t, x) => t + pointsDe(x), 0),
     }));
 
   // Les badges : la vitrine au soir de J, et la veille.
@@ -142,7 +143,7 @@ export function honneurDe(saison: Saison, j: number, moi?: string): Honneur {
   const pts = new Map<string, { pp: number; ga: number }>();
   for (const e of lignes) {
     const p = pts.get(e.player) ?? { pp: 0, ga: 0 };
-    p.pp += entryPP(e);
+    p.pp += pointsDe(e);
     p.ga += e.buts + e.passes;
     pts.set(e.player, p);
   }

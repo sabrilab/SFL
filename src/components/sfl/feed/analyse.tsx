@@ -23,7 +23,7 @@ import {
   type Journee,
   type Player,
 } from "@/lib/sfl/engine";
-import { computeStandings, entryPP } from "@/lib/sfl/saisie/engine";
+import { computeStandings, pointsPepite } from "@/lib/sfl/saisie/engine";
 import type { MatchEntry, Saison } from "@/lib/sfl/saisie/types";
 import { cn } from "@/lib/utils";
 import { CarteDe } from "@/components/sfl/mini-carte";
@@ -271,6 +271,7 @@ export function useAnalyse(
       .sort((a, b) => b.v / b.total - a.v / a.total || b.total - a.total);
 
     /* Les records de la saison — perfs sur une seule journée */
+    const points = pointsPepite(saison);
     const perPlayerJ = new Map<
       string,
       { name: string; j: number; buts: number; passes: number; pp: number }
@@ -281,7 +282,7 @@ export function useAnalyse(
       const r = perPlayerJ.get(key) ?? { name: e.player, j: e.j, buts: 0, passes: 0, pp: 0 };
       r.buts += e.buts;
       r.passes += e.passes;
-      r.pp += entryPP(e);
+      r.pp += points(e);
       perPlayerJ.set(key, r);
     }
     const allPerf = [...perPlayerJ.values()];
@@ -364,7 +365,7 @@ export function useAnalyse(
     // Le meilleur perdant : la grosse perf dans la défaite.
     const bestLoser = [...jEntries]
       .filter((e) => e.team && losers.has(e.team))
-      .map((e) => ({ e, pp: entryPP(e) }))
+      .map((e) => ({ e, pp: points(e) }))
       .sort((a, b) => b.pp - a.pp)[0];
     if (bestLoser && bestLoser.pp >= 8)
       insolites.push({
@@ -387,8 +388,8 @@ export function useAnalyse(
     // Générosité de la journée : PP moyen contre la moyenne de saison.
     const allPlayed = saison.entries.filter((e) => e.statut === "Présent" && !e.extraTime);
     if (jEntries.length > 0 && allPlayed.length > jEntries.length) {
-      const avgJ = jEntries.reduce((s, e) => s + entryPP(e), 0) / jEntries.length;
-      const avgS = allPlayed.reduce((s, e) => s + entryPP(e), 0) / allPlayed.length;
+      const avgJ = jEntries.reduce((s, e) => s + points(e), 0) / jEntries.length;
+      const avgS = allPlayed.reduce((s, e) => s + points(e), 0) / allPlayed.length;
       if (Math.abs(avgJ - avgS) >= 0.5)
         insolites.push({
           label: avgJ > avgS ? "Journée généreuse" : "Journée fermée",

@@ -50,7 +50,7 @@ import {
   type RangJoueur,
   type Reponse,
 } from "./missions";
-import { computeJournees, deriveSeason, entryPP } from "./saisie/engine";
+import { computeJournees, deriveSeason, pointsPepite } from "./saisie/engine";
 import { journeeJouee } from "./saisie/mutations";
 import { journeesEnSuspens, prochaineAJouer } from "./saisie/suspens";
 import { numeroSaison, type Saison } from "./saisie/types";
@@ -176,7 +176,8 @@ function chapitreDe(saison: Saison, journal: Journal, joueurs: Player[], j: numb
   // Un présent, ou une absence injustifiée, a joué sa journée.
   const lignes = saison.entries.filter((e) => e.j === j && e.player === outsider.nom);
   const compte = lignes.some((e) => (e.statut === "Présent" && !e.extraTime) || e.statut === "Absence injustifiée");
-  const points = lignes.reduce((a, e) => a + entryPP(e), 0);
+  const pp = pointsPepite(saison);
+  const points = lignes.reduce((a, e) => a + pp(e), 0);
   const jouee = journeeJouee(saison, j);
   const rangApres = jouee ? (rangsEtSeuil(journalAvant(journal, numeroSaison(saison), j + 1), joueurs).rangs.get(outsider.nom) ?? null) : null;
   // Rester en D1, c'est rester dans ses 30 places au Pépite d'Or du soir :

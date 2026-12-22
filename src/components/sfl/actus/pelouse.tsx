@@ -54,7 +54,7 @@ import type { BoostType } from "@/lib/sfl/engine";
 import type { Enjeu, Voisins } from "@/lib/sfl/actus-toi";
 import { exploitsDe } from "@/lib/sfl/exploits";
 import { enLigne, NOM_TITRE_ACTUS as NOM_TITRE, texteDesTitres } from "@/lib/sfl/titres-ecrans";
-import { entryPP } from "@/lib/sfl/saisie/engine";
+import { pointsPepite } from "@/lib/sfl/saisie/engine";
 import { rangPepiteApres } from "@/lib/sfl/rangs";
 import { nomDivision } from "@/lib/sfl/divisions";
 import { journeeJouee } from "@/lib/sfl/saisie/mutations";
@@ -614,7 +614,8 @@ export function RubriqueToi({ j, date, className }: { j: number; date: string; c
   if (!joue || !player) return null;
   const buts = lignes.reduce((t, e) => t + e.buts, 0);
   const passes = lignes.reduce((t, e) => t + e.passes, 0);
-  const pp = lignes.reduce((t, e) => t + entryPP(e), 0);
+  const points = pointsPepite(saison);
+  const pp = lignes.reduce((t, e) => t + points(e), 0);
   const mouvement = divisions?.journees.find((x) => x.j === j)?.mouvements.find((m) => m.nom === me);
   const place = delta > 0 ? `▲ ${delta} au Pépite d'Or` : delta < 0 ? `▼ ${-delta} au Pépite d'Or` : "Même place au Pépite d'Or";
   const division = mouvement && mouvement.de !== mouvement.vers ? ` · ${nomDivision(mouvement.de)} → ${nomDivision(mouvement.vers)}` : "";

@@ -27,7 +27,7 @@ assert.equal(fenetreFinale(new Date("2026-12-27T22:30:00Z")), true);
 assert.equal(fenetreFinale(new Date("2026-12-27T23:30:00Z")), false);
 console.log("finale : ok");
 
-// Le ×3 du Match 3 de la J12 (saisie/engine.ts, coefsPepite).
+// ×1,5, ×2, ×3 : les coefficients des matchs de la J12 (saisie/engine.ts, coefsPepite).
 import { coefsPepite, entryPP } from "../src/lib/sfl/saisie/engine";
 import type { MatchEntry, Saison } from "../src/lib/sfl/saisie/types";
 const ligne = (j: number, player: string, team: string, result: "Victoire" | "Défaite", buts = 0): MatchEntry => ({
@@ -40,9 +40,20 @@ const s = {
 const coef = coefsPepite(s);
 const pp = (n: string) => { const e = s.entries.find((x) => x.player === n)!; return entryPP(e, coef(e)); };
 assert.equal(pp("A"), 5); // J11, Noirs 3 : pas la finale
-assert.equal(pp("B"), 4); // Bronze
-assert.equal(pp("D"), 3); // petite finale
+assert.equal(pp("B"), 6); // Bronze : (1 + 2 + 1) × 1,5
+assert.equal(pp("C"), 2); // Bronze perdu : 1 × 1,5, le demi-point monte
+assert.equal(pp("D"), 6); // petite finale : 3 × 2
+assert.equal(pp("E"), 2);
 assert.equal(pp("F"), 15); // finale : (1 + 2 + 2) × 3
 assert.equal(pp("G"), 3); // finale perdue : 1 × 3
+// Le niveau des joueurs fait le match, pas son numéro : le haut du classement en Noirs 1.
+const passe = [ligne(11, "B", "Noirs 1", "Victoire", 9), ligne(11, "C", "Blancs 1", "Victoire", 9), ligne(11, "D", "Noirs 2", "Victoire", 4)];
+const inverse = { ...s, entries: [...passe, ...s.entries.filter((e) => e.j === 12)] } as Saison;
+const c = coefsPepite(inverse);
+const du = (n: string) => c(inverse.entries.find((x) => x.j === 12 && x.player === n)!);
+assert.deepEqual(["B", "C", "D", "E", "F", "G"].map(du), [3, 3, 2, 2, 1.5, 1.5]);
+// Une pénalité n'est pas multipliée ; la saison d'après n'a pas de coefficient.
+assert.equal(entryPP({ ...ligne(12, "F", "Noirs 3", "Défaite"), statut: "Absence injustifiée" }, 3), -2);
+assert.equal(coefsPepite({ ...s, numero: 2 })(s.entries.find((x) => x.player === "F")!), 1);
 assert.equal(coefsPepite({ entries: [], journees: [] })(s.entries[0]), 1);
-console.log("finale ×3 : ok");
+console.log("finale ×1,5 ×2 ×3 : ok");
