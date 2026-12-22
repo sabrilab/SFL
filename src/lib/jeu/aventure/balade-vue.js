@@ -60,23 +60,28 @@ function creerFil() {
 export function creerVueBalade({ scene, ballon, reduit = false }) {
   const visee = creerVisee(), fil = creerFil(); scene.add(visee.groupe, fil.mesh);
   const I = { x: 0, y: 0, z: 0, cap: 0 }, bi = { x: 0, y: 0, z: 0 }, bv = { x: 0, y: 0, z: 0 }, regard = { x: 0, y: 0, z: 0 }, avant = { x: 0, z: 0 }, main = new THREE.Vector3(), coude = new THREE.Vector3(), hanche = new THREE.Vector3(), tmp = new THREE.Vector3(), axe = new THREE.Vector3(), qB = new THREE.Quaternion();
-  let moi = null, prete = null, tient = 0, vole = 0, tombe = 0, tangage = 0, T = 0, fouille = null; // (fouille : { dose, y, d }, la main tendue vers ce qu'il prend)
+  let moi = null, prete = null, emporte = null, tient = 0, vole = 0, tombe = 0, tangage = 0, T = 0, fouille = null; // (fouille : { dose, y, d }, la main tendue vers ce qu'il prend)
   /** Un nouveau corps, confié à l'animateur du match ; les siennes, ses actions, restent à la chute et à la brésilienne. */
   function habiller(p) { moi = p; prete = confier(p, { reduit }); }
   /** Rend le corps à ses propres actions (une petite mission, la chute, la voile) : droit, à sa place. */
   function rendre() { if (!moi) return; prete.rendre(); tient = vole = tombe = tangage = 0; visee.groupe.visible = false; fil.mesh.visible = false; ballon.visible = false; }
   /** Le reprend à la balade. */
-  function reprendre() { prete.reprendre(); tient = vole = tombe = tangage = 0; }
+  function reprendre() { prete.reprendre(); emporte = null; tient = vole = tombe = tangage = 0; }
+  /** Le corps tel qu'il est affiché : la jambe encore haute quand la balle l'emmène. */
+  const photo = () => ({ os: [...moi.rig.bones.values()].map((q) => [q.obj, q.obj.quaternion.clone(), q.obj.position.clone()]), p: moi.corps.position.clone(), r: moi.corps.rotation.clone() });
 
   /** Une image : B, la balade ; cam, l'œil ; cache le ballon s'il est rangé (ou visible = false : en boutique). */
   function maj(B, dt, cam, dpr, visible = true) {
-    T += dt; const M = B.M, j = B.j; B.joueur(I); B.balle(bi); const saute = B.saute || Math.hypot(I.x - avant.x, I.z - avant.z) > 0.8 || B.etat === 'vol'; avant.x = I.x; avant.z = I.z; B.saute = false; const { anim, cache } = prete; cache.saut = saute;
+    T += dt; const M = B.M, j = B.j; B.joueur(I); B.balle(bi); const saute = B.saute || Math.hypot(I.x - avant.x, I.z - avant.z) > 0.8 || !!B.vol?.monte; avant.x = I.x; avant.z = I.z; B.saute = false; const { anim, cache } = prete; cache.saut = saute;
     const k = GROS * borne((M.t - B.apparaitT) * 6, 0.05, 1), dy = RAYON * (GROS - 1), auPied = B.main === 'pied'; bv.x = bi.x; bv.y = bi.y + dy; bv.z = bi.z;
     const V = B.vol, R = moi.racine; R.rotation.order = 'YXZ'; R.position.set(I.x, I.y, I.z); R.rotation.set(0, I.cap, 0);
+    if (!V?.monte) emporte = null; else emporte ??= photo();
     // ── le corps, comme dans un match ; il regarde sa balle, ou devant lui quand il ne l'a pas au pied ──
     const e = etatAnim(M, j, I, auPied && Math.hypot(bi.x - I.x, bi.z - I.z) < 1.6 ? j : null, bv, cache, RAYON * GROS, dy + B.hb); regard.x = auPied ? bi.x : I.x + Math.sin(I.cap) * 9; regard.y = auPied ? bi.y - I.y : 1.55; regard.z = auPied ? bi.z : I.z + Math.cos(I.cap) * 9; e.regard = regard; if (!auPied) e.contact = e.touche = null; if (!auPied || B.vitesse() < 0.4) e.calme = 1; anim.maj(e, dt);
     // ── ce que le terrain n'a pas : porter le ballon, tomber d'un toit, être emmené ──
     const vers = (a, b, v) => a + (b - a) * (1 - Math.exp(-dt * v)); tient = vers(tient, B.main === 'main' && !V ? 1 : 0, 14); vole = vers(vole, V?.monte && V.u < 0.93 ? 1 : 0, V ? 11 : 9); tombe = vers(tombe, !B.auSol && !V && B.air > 0.62 ? 1 : 0, 7);
+    // (il s'envole du geste où il en est, pas de sa course : la jambe qui vient de frapper redescend pendant que le ballon le tire)
+    if (emporte && V.u < 0.85) { for (const [o, r, v] of emporte.os) { o.quaternion.copy(r); o.position.copy(v); } moi.corps.position.copy(emporte.p); moi.corps.rotation.copy(emporte.r); moi.corps.rotation.y *= 1 - vole; }
     if (tombe > 0.01) moi.poser(POSES.tombe(T), tombe); if (vole > 0.01) moi.poser(POSES.tire(T, V ? borne(V.v / 90, 0.2, 1) : 0.2), vole); if (tient > 0.01) moi.poser(POSES.tient, tient, DROIT);
     if (fouille) { moi.poser(POSES.fouille(fouille.y, fouille.d, Math.sin(T * 15) * fouille.dose), fouille.dose, FOUILLE); moi.corps.position.y -= plier(fouille.y).bas * fouille.dose; }
     if (vole > 0.01 || tombe > 0.01) { const h = 1 - Math.max(vole, tombe); moi.corps.position.multiplyScalar(h); moi.corps.rotation.x *= h; moi.corps.rotation.z *= h; }

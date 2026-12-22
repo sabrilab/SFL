@@ -6,7 +6,7 @@
 //   le compte Bola : la carte part de la vraie, un vrai match n'est payé qu'une fois et par compte, relier ne baisse jamais
 //     le niveau sur le terrain, et une réponse de l'app mal formée est refusée ;
 //   la balade : les allures, la portée des frappes, et, dans chaque ville, des frappes au hasard qui ne finissent ni dans un
-//     mur, ni dans l'eau ;
+//     mur, ni dans l'eau ; arrêté, lancé, en sautant ou balle à la main, la balle part de son pied, tout de suite ;
 //   les gens : ils marchent, jamais dans un mur, et le joueur ne les traverse pas ;
 //   le un contre un : joué en entier par le moteur des matchs, au pouce (le stick, Tir, un dribble), à tous les niveaux : un
 //     vainqueur à trois buts, annoncé une fois, au bon score ; la cage tient partout où on la pose ;
@@ -78,6 +78,23 @@ for (const ville of Object.keys(VILLES)) {
   const vide = { hauteur: () => 0, glisser: () => false, toit: () => null };
   for (const [nom, l, sprint, a, b] of [["marche", 0.3, false, 1, 2.2], ["course", 1, false, 4, 5.6], ["sprint", 1, true, 9.8, 10.9]] as const) { const B = creerBalade(vide as never) as unknown as Bal; B.poser(0, 0, 0); for (let k = 0; k < 270; k++) { B.commander(0, 1, l, sprint); B.avancer(1 / 30); } const d = Math.hypot(B.M.balle.p.x - B.j.p.x, B.M.balle.p.z - B.j.p.z); dire(B.vitesse() > a && B.vitesse() < b && d < 4.5, `${nom} : ${B.vitesse().toFixed(1)} m/s, la balle à ${d.toFixed(1)} m`); }
   for (const p of [0.1, 0.5, 1]) { const B = creerBalade(vide as never, { demi: 2000 } as never) as unknown as Bal; B.poser(0, 0, 0); B.armer(); for (let t = 0; t < p; t += 1 / 60) { B.commander(0, 1, 0, false); B.avancer(1 / 60); } B.lacher(0, 1); let k = 0; while (B.etat !== "libre" && k++ < 500) B.avancer(1 / 60); dire(Math.abs(B.j.p.z - porteeDe(p)) < porteeDe(p) * 0.12 + 3, `frappe à ${p} : ${B.j.p.z.toFixed(0)} m, voulu ${porteeDe(p).toFixed(0)} m`); }
+}
+{ // la frappe de la ville : le coup de pied des matchs ; où qu'il en soit, la balle part de son pied, tout de suite
+  type Tir = Bal & { M: { t: number; balle: { p: { x: number; y: number; z: number }; v: { x: number; z: number } } }; j: { cap: number; arme: number | null; ct: { x: number; y: number; z: number } }; ballon(vers: string): void; montrer(dx: number, dz: number): void; sauter(): void };
+  const vide = { hauteur: () => 0, glisser: () => false, toit: () => null }, PAS = 1 / 60, creer = () => { const B = creerBalade(vide as never, { demi: 4000 } as never) as unknown as Tir; B.poser(0, 0, 0); return B; };
+  const cas: [string, number, (B: Tir) => void][] = [["à l'arrêt", 0.5, () => {}], ["en marchant", 0.5, (B) => B.commander(0, 1, 0.35, false)], ["lancé", 0.5, (B) => B.commander(0, 1, 1, false)], ["en grand sprint", 0.5, (B) => B.commander(0, 1, 1, true)], ["balle à la main", 0.5, (B) => B.ballon("main")], ["balle à la main, lancé", 0.5, (B) => { B.ballon("main"); B.commander(0, 1, 1, false); }], ["en sautant", 1.05, (B) => B.commander(0, 1, 0.8, false)]];
+  for (const [nom, delai, prep] of cas) {
+    let tard = 0, loin = 0, saute = 0, tourne = 0, partie = 0;
+    for (let n = 0; n < 40; n++) {
+      const B = creer(), b = B.M.balle, a = (alea() - 0.5) * 2 * Math.PI * (n % 4 ? 0.25 : 1), dx = Math.sin(a), dz = Math.cos(a), avant = 0.6 + alea() * 1.6, charge = 0.05 + alea() * 0.9; prep(B); for (let t = 0; t < avant; t += PAS) B.avancer(PAS);
+      if (nom === "en sautant") B.sauter(); B.armer(); for (let t = 0; t < charge; t += PAS) { B.montrer(dx, dz); B.avancer(PAS); } B.lacher(dx, dz);
+      const t0 = B.M.t; let q = { ...b.p }, cap = B.j.cap, k = 0; while (k++ < 120) { B.avancer(PAS); if (B.etat === "vol") break; if (k > 1) saute = Math.max(saute, Math.hypot(b.p.x - q.x, b.p.y - q.y, b.p.z - q.z) / PAS); q = { ...b.p }; const c = B.j.cap - cap; tourne = Math.max(tourne, Math.abs(Math.atan2(Math.sin(c), Math.cos(c))) / PAS); cap = B.j.cap; }
+      if (B.etat === "vol") partie++; tard = Math.max(tard, B.M.t - t0); const c = B.j.ct, d = Math.hypot(c.x - B.j.p.x, c.z - B.j.p.z); if (d < 0.3 || d > 0.74 || c.y > 0.55) loin++;
+    }
+    dire(partie === 40 && tard < delai && !loin && saute < 16 && tourne < 16, `frappe ${nom} : ${partie}/40 parties, ${tard.toFixed(2)} s au plus tard, ${loin} hors du pied, la balle à ${saute.toFixed(0)} m/s avant le pied, il tourne à ${tourne.toFixed(0)} rad/s`);
+  }
+  // la visée tourne pendant qu'il charge : il tourne autour de sa balle, sans la toucher ni lui marcher dessus
+  for (const vite of [60, 120, -200, 300]) { const B = creer(), b = B.M.balle; for (let k = 0; k < 20; k++) B.avancer(PAS); const x = b.p.x, z = b.p.z; let pres = 9, arme = 0; B.armer(); for (let t = 0; t < 2.5; t += PAS) { const a = (vite * t * Math.PI) / 180; B.montrer(Math.sin(a), Math.cos(a)); B.avancer(PAS); pres = Math.min(pres, Math.hypot(b.p.x - B.j.p.x, b.p.z - B.j.p.z)); if (B.j.arme != null) arme++; } dire(pres > 0.4 && Math.hypot(b.p.x - x, b.p.z - z) < 0.05 && arme > 20, `la visée tourne à ${vite}°/s : à ${pres.toFixed(2)} m de sa balle, bougée de ${Math.hypot(b.p.x - x, b.p.z - z).toFixed(2)} m, prêt ${arme} pas sur 150`); }
 }
 
 for (const m of MISSIONS) dire(estRue(m) === !("xp" in m && m.xp) || m.type === "boutique", `${m.id} : l'XP est réservée au cinq contre cinq`);

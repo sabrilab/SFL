@@ -608,7 +608,9 @@ d'avoir un bug de physique bizarre », « améliore le délire de passe ». Aucu
 - **Régler un geste** : ses deux lignes (`TIRS`, `STYLES`), puis `BANC_FIGURE=nom BANC_DETAIL=1 npx tsx tools/jeu-banc-anim.ts
   --figures` : pied sur la balle, appui posé au contact, rien dans le ballon, os qui saute, à trois allures et deux angles. Les
   passes du tac au tac : `npx tsx tools/jeu-banc-contacts.ts --vives --ballon=1.38` (144 scènes, 4 s ; `--detail` les liste).
-- `aventure/balade.js` (la frappe qui emmène le joueur en ville) garde les clips `strike_run`, `kickup` et `saut`.
+- `aventure/balade.js` (la frappe qui emmène le joueur en ville) joue le même coup de pied dessiné : `choisirTir`, `tracerTir`, `recalerTir`,
+  `capFrappe`, `TIRS.frappe`, et `j.arme` pendant la charge à l'arrêt. Lâchée, elle a 0,14 s pour tomber juste dans la foulée ; ensuite, la
+  balle vient au pied (`amener`). Elle ne garde que les clips `kickup` et `saut`.
 - Empreinte de la graine 7 : `dbc0223d`.
 
 ## Les jongles avec le ballon du match (22/12/2026)

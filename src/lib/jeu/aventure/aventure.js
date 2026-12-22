@@ -135,7 +135,7 @@ export async function creerAventure(boite, { apparence = null, progression, mond
   function panneau(q) {
     const [c, x] = toile(1024, 256), or = q.m.or; x.fillStyle = or ? '#c9a24a' : '#111113'; x.fillRect(0, 0, 1024, 256); x.fillStyle = or ? '#17130a' : '#ffffff'; x.textAlign = 'center'; x.textBaseline = 'middle';
     let t = 128; do { x.font = `800 ${t}px Inter, Arial, sans-serif`; t -= 6; } while (x.measureText(q.m.lieu).width > 920); x.fillText(q.m.lieu, 512, 134);
-    const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8; const noir = new THREE.MeshLambertMaterial({ color: '#1b1c1f' }), face = new THREE.MeshLambertMaterial({ map: tex, emissive: '#ffffff', emissiveMap: tex, emissiveIntensity: 0.25 }), g = new THREE.Group();
+    const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8; const noir = new THREE.MeshLambertMaterial({ color: '#1b1c1f', transparent: true }), face = new THREE.MeshLambertMaterial({ map: tex, emissive: '#ffffff', emissiveMap: tex, emissiveIntensity: 0.25, transparent: true }), g = new THREE.Group(); q.fondre = (o) => { for (const m of [noir, face]) { m.opacity = o; m.depthWrite = o > 0.5; } };
     const p = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.6, 0.06), [noir, noir, noir, noir, face, face]); p.position.y = 2.35; p.castShadow = true; g.add(p); for (const a of [-1, 1]) { const m = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 2.65, 8), noir); m.position.set(a * 1.23, 1.32, 0); m.castShadow = true; g.add(m); }
     const P = q.place, a = atterrir(P, { donnees: panneau.v.donnees, solide: panneau.v.solide }), dx = P.x - a.x, dz = P.z - a.z, l = Math.hypot(dx, dz) || 1, r = q.m.type === 'duel' ? 12.4 : 3.6; let px = P.x + (dx / l) * r - (dz / l) * 1.6, pz = P.z + (dz / l) * r + (dx / l) * 1.6;
     if (panneau.v.solide.hauteur(px, pz)) { px = P.x - (dz / l) * 3; pz = P.z + (dx / l) * 3; } g.position.set(px, 0, pz); g.rotation.y = Math.atan2(-dx, -dz); return g;
@@ -246,6 +246,11 @@ export async function creerAventure(boite, { apparence = null, progression, mond
     vueCam.ep = vers(vueCam.ep ?? 0, air ? 0 : (portrait ? 0.5 : 1) * (V ? 0.95 : vise ? 0.95 : vueCam.entre ? 0.16 : 0.5 + 0.3 * borne((vv - 3) / 5, 0, 1)), dt, vueCam.entre ? 5 : 3); let ep = vueCam.ep;
     if (!air && ville && !jeu) { const o = ville.o, t = seuils.regard(tmp.x - o.x, tmp.y, tmp.z - o.z, tmp.x - o.x - s * cp * d - c * ep, tmp.y + sp * d, tmp.z - o.z - c * cp * d + s * ep); vueCam.libre = t < (vueCam.libre ?? 1) ? t : vers(vueCam.libre ?? 1, t, dt, 5); d = Math.max(chezEux ? 0.2 : 0.9, d * vueCam.libre); ep *= vueCam.libre; } // (un mur dans le dos : l'œil s'avance tout de suite, et recule doucement)
     cam.position.set(tmp.x - s * cp * d - c * ep, tmp.y + sp * d, tmp.z - c * cp * d + s * ep); if (!air) cam.position.y = Math.max(cam.position.y, pos.y * (1 - kv) + 0.35);
+    // le panneau d'un lieu passe entre l'œil et lui : il s'efface, son ombre reste
+    if (!air && !jeu && ville) for (const q of missions) if (q.fondre) {
+      const ex = q.enseigne.position.x + ville.o.x - cam.position.x, ez = q.enseigne.position.z + ville.o.z - cam.position.z, dx = pos.x - cam.position.x, dz = pos.z - cam.position.z, l = Math.hypot(dx, dz) || 1, loin = (ex * dx + ez * dz) / l;
+      const e = loin > -1.2 && loin < l - 0.25 && Math.abs(ex * dz - ez * dx) / l < 1.7 ? 0 : 1, v = q.fondu ?? 1; if (v !== e) q.fondre((q.fondu = Math.abs(v - e) < 0.02 ? e : vers(v, e, dt, 14)));
+    }
     vueCam.q = !air && !jeu && ville ? seuils.oeil(tmp.x - ville.o.x, tmp.y, tmp.z - ville.o.z, cam.position.x - ville.o.x, cam.position.y, cam.position.z - ville.o.z) : null; // (la pièce où est l'œil)
     // on regarde loin devant : le joueur est au tiers bas de l'écran
     tmp2.set(pos.x + s * (air ? 5 : 3) - c * ep, tmp.y + (air ? -Math.tan(vueCam.p) * 5 + (phase === 'voile' ? 0.6 : 2.3) : 0.1 - sp * 1.2 + 0.75 * ka + 0.35 * kv), pos.z + c * (air ? 5 : 3) + s * ep); cam.lookAt(tmp2);
