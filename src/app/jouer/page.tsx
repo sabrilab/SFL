@@ -435,6 +435,7 @@ export default function JouerPage() {
   const partie = useMemo<Partie>(() => ({ graine: tirage, camp: campSalon, toi: { nom: me, avatar: monAvatar }, pote, recues: equipesRecues, mission }), [tirage, campSalon, me, monAvatar, pote, equipesRecues, mission]);
   const partieVue = useRef(partie);
   const demandee = useRef<Partie | null>(null); // la dernière partie demandée au match
+  const enVol = useRef(false); // d'autres équipes se chargent : `jouees` ne dit plus celles qu'on aura
   useEffect(() => {
     partieVue.current = partie;
   }, [partie]);
@@ -465,12 +466,14 @@ export default function JouerPage() {
     if (!auSalon && (phaseVue !== "fin" || (avant.graine === partie.graine && avant.toi.avatar === partie.toi.avatar))) return;
     demandee.current = partie;
     const eq = equipesDe(partie);
-    if (cleDe(eq) === cleDe(jouees) && avant.toi.avatar === partie.toi.avatar && avant.pote?.avatar === partie.pote?.avatar) return;
+    if (!enVol.current && cleDe(eq) === cleDe(jouees) && avant.toi.avatar === partie.toi.avatar && avant.pote?.avatar === partie.pote?.avatar) return;
+    enVol.current = true;
     (async () => {
       setPret(false);
       setProgres(0);
       const fait = await m.equipes(eq, allureDe(partie));
       if (match.current !== m || demandee.current !== partie) return;
+      enVol.current = false;
       if (fait) setJouees(eq);
       setPret(true);
       deuxPret.current();
@@ -493,6 +496,7 @@ export default function JouerPage() {
         // avec sa tête ou son allure, ton avatar sur ton joueur, celui de ton pote sur le sien (./effectifs.ts)
         const p = partieVue.current, eq = sansEquipes() ? null : equipesDe(p);
         demandee.current = p;
+        enVol.current = false;
         const allure = allureDe(p);
         const m = (await creerMatch(boite.current, {
           photo,

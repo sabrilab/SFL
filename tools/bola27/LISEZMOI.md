@@ -143,7 +143,7 @@ SABRI** ; tout se règle dans `src/lib/jeu/sim/constantes.js` (`ELAN`, et `ELAN.
   (`page.tsx`, `.jeu-volet-g`, `.jeu-volet-d` ; rien en mouvement réduit).
 - **Fiche de fin** : sous le score final, possession, frappes, balles reprises, arrêts, Noirs à gauche et Blancs à droite.
   La vue les compte sur les événements du match (`match.js`, `fait`, `etat.fiche`) : la simulation n'est pas touchée.
-- Pas de mi-temps dans Bola 27 (une seule période de 150 s) : rien à y habiller.
+- Pas de mi-temps dans Bola 27 à cette date ; il y en a une depuis le 22/12 (« Les vrais joueurs », plus bas).
 
 ## Commandes tactiles en paysage (14/12/2026)
 
@@ -544,3 +544,29 @@ corps prend la balle pour cinq gestes (`pied`, `cuisse`, `tete`, `poitrine`, `eq
 - `placeJongle` : où se mettre pour prendre une balle à un endroit ; `tenueJongle` : le ballon tenu en équilibre sur le pied.
 
 Banc : « Jongles » dans `npx tsx tools/jeu-banc.ts` (900 jongles, erreur au contact de l'ordre du millimètre).
+
+## Les vrais joueurs, la mi-temps, les compos (22/12/2026)
+
+Demandes du 22/12 : « mettre les vrais noms de joueurs avec leur caractère », « ajoute une mi-temps », « voir la composition
+de l'équipe », « un ou 2 joueurs sur le banc, avec lesquels on peut faire un changement », « changer aussi des compositions ».
+
+- **Qui joue** : `src/lib/jeu/joueurs-ligue.js`, 43 joueurs de la ligue (nom affiché, poste, six stats de la mise à jour
+  officielle après la J8). **Le jeu est public : seulement ceux qui ont coché « Bola peut montrer ma carte hors de l'app »**,
+  jamais de nom de famille ni de feuille de match. La table se refait avec `tools/bola27/joueurs-ligue.ts` (prochaine fois
+  après la J12) ; ses fichiers d'entrée ne se versionnent pas. `tirerEquipes(graine)` : deux équipes de sept qui se valent.
+- **Leur caractère** : `sim/caractere.js`. Les six stats deviennent des facteurs du moteur (vitesse, visée et force des
+  frappes, justesse des passes, dribble, tacle, épaule), les goûts de l'IA et le tempérament écrit sur la fiche. `NEUTRE` ne
+  change rien : sans fiches, le match garde son empreinte (`REF`).
+- **Le banc, le souffle, les dispositifs** : `sim/effectif.js` (sept joueurs, cinq sur le terrain ; on s'essouffle au sprint,
+  la mi-temps rend du souffle) et `DISPOSITIFS` de `sim/tactique.js` (1-2-1, 2-2, 3-1, 1-1-2). Tout passe par des ordres
+  (`ordonner`), joués au même pas sur les deux appareils à deux en ligne.
+- **La mi-temps** : phase `'mitemps'` ; la reprise attend tous les humains (45 s au plus à deux). Match de 2 × 1 min 30.
+- **Les écrans** : `src/app/jouer/compo.tsx` (le terrain et le banc, toucher deux cartes ou en glisser une pour les échanger,
+  dispositif et plan ; ouvert du salon, de la pause ou de la mi-temps), `MiTemps` et `FinDuMatch` dans `diffusion.tsx`.
+- **Qui incarnes-tu** : `src/app/jouer/effectifs.ts` compose la partie (toi à la pointe des Noirs, ou des Blancs si tu as
+  rejoint). Dans l'app, ton compte et ta carte ; sur bola27.vercel.app, personne n'est connecté, donc le joueur tiré à ta place.
+  Ton avatar ne va que sur ton joueur. En mission : vrais coéquipiers, adversaires inventés, sauf à l'hippodrome et en finale ;
+  les missions féminines gardent des noms inventés.
+- **À deux** : l'hôte envoie ses équipes, le match part quand l'invité a chargé les mêmes (`go.l`).
+- **Voir** : `?banc&equipes&graine=7` (sans `equipes`, le banc garde des dix neutres). Bancs :
+  `npx tsx tools/jeu-banc-caractere.ts --partie=mesures|niveaux|gouts|dispositifs`, et `src/lib/jeu/equipes.js` par la page.

@@ -4,7 +4,7 @@
 //
 // Le jeu est public : seuls y sont ceux qui ont coché « Bola peut montrer ma carte hors de l'app » (consentements.hors_app).
 // Jamais de nom de famille, jamais de statistique de match, personne ajouté à la main. La table se refait avec
-// tools/bola27/joueurs-ligue.mts (la requête et la recette y sont) ; prochaine fois après la J12.
+// tools/bola27/joueurs-ligue.ts (la requête et la recette y sont) ; prochaine fois après la J12.
 //
 // tirerEquipes : les deux équipes d'un match, sept de chaque côté dont deux au banc, à la graine. Tous ceux qui ont leur vraie tête en sont (tetes-joueurs.js) ; les deux équipes se
 // valent ; chacun joue là où sa carte est la meilleure, le gardien est un défenseur de métier. Les stats se sentent sur le

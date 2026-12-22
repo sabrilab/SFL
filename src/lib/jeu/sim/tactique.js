@@ -156,8 +156,9 @@ const POSTES = ['fixo', 'aileBalle', 'aileFaible', 'pivot'];
 // f, elle est sur un côté (celui de devant attaque alors le second poteau, pour le centre)
 const AUTRES = {
   carre: {
-    fixo: (s, x, a) => [clamp(-s * 2.6 + x * 0.15, -3.5, 3.5), clamp(a - 6, -10.5, 2)],
-    aileBalle: (s, x, a) => [s * 5.8, clamp(a - 2.5, -8.5, 6.5)],
+    // (les deux de derrière sont sur la même ligne, un de chaque côté : c'est ce qui fait le carré à l'œil)
+    fixo: (s, x, a) => [clamp(-s * 3 + x * 0.1, -3.8, 3.8), clamp(a - 5.5, -10.5, 2)],
+    aileBalle: (s, x, a) => [s * 5, clamp(a - 4, -9.5, 4)],
     pivot: (s, x, a, k, f) => [s * (3 - 1.4 * k * f), clamp(a + 6, 3, 11.5)],
     aileFaible: (s, x, a, k, f) => [-s * (4.6 - 1.8 * k * f), clamp(a + 5, 1, 11)],
   },
