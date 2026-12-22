@@ -48,7 +48,7 @@ for (const ville of Object.keys(VILLES)) {
     for (let q = 0; q < 45; q++) { B.commander(-dz, dx, 1, q > 15); B.avancer(1 / 30); } if (mur(B.j.p.x, B.j.p.z, B.y + 0.6)) dansMur++; B.evts.length = 0;
   }
   dire(!dansMur && !mouille && !coince, `${ville} : 40 frappes, ${dansMur} dans un mur, ${mouille} dans l'eau, ${coince} sans fin`);
-  const F = creerPassants(donnees.routes, solide, { ox: V.x, oz: V.z, nombre: 14, places: lieux }), q0 = lieux[0]; F.semer(q0.px, q0.pz); const J = { x: q0.px, y: 0, z: q0.pz, vx: 0, vz: 0 }, avant = F.gens.map((g) => [g.x, g.z]); let emmures = 0, traverses = 0, bouge = 0;
+  const F = creerPassants(donnees.routes, solide, { ox: V.x, oz: V.z, nombre: 14, places: lieux as never }), q0 = lieux[0]; F.semer(q0.px, q0.pz); const J = { x: q0.px, y: 0, z: q0.pz, vx: 0, vz: 0 }, avant = F.gens.map((g) => [g.x, g.z]); let emmures = 0, traverses = 0, bouge = 0;
   for (let k = 0; k < 600; k++) { // le joueur court d'une personne à l'autre
     const c = F.gens[Math.floor(k / 60) % F.gens.length], l = Math.hypot(c.x - J.x, c.z - J.z) || 1; J.vx = ((c.x - J.x) / l) * 8; J.vz = ((c.z - J.z) / l) * 8; J.x += J.vx / 30; J.z += J.vz / 30; if (k === 300) F.voir("atterrit", J.x, J.z); F.avancer(1 / 30, J);
     F.gens.forEach((g, i) => { if (!g.on) return; if (mur(g.x, g.z)) emmures++; if (Math.hypot(g.x - J.x, g.z - J.z) < 0.3 && !mur(J.x, J.z)) traverses++; bouge += Math.min(1, Math.hypot(g.x - avant[i][0], g.z - avant[i][1])); avant[i] = [g.x, g.z]; });
