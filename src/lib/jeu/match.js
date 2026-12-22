@@ -89,6 +89,7 @@ import { creerLecteur, oublierLecteur, lireGesteStick } from './entrees/geste-st
 import { creerCameraTele, majCameraTele, poserFoyer, duelPresDuBut } from './rendu/camera.js';
 import { creerTampon, enregistrer, lireTampon, creerRalenti, armerRalenti, suivreRalenti, lancerRalenti, simGelee, passerRalenti, avancerRalenti, cameraPlan, viderTampon } from './rendu/ralenti.js';
 import { creerOmbres, creerMarques, creerFilet, creerImpacts } from './rendu/effets.js';
+import { creerChute } from './rendu/chute.js';
 import { creerSon, planSons, niveauFoule } from './rendu/son.js';
 import { hasard, normaliserApparence, tirerApparence } from './tete-pate.js';
 import * as TetePate from './tete-pate.js';
@@ -262,17 +263,6 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, app
   if (decor) pl.arrivee = decor.arrivee;
   surProgres(0.4);
   if (pl.lyres && reduit) pl.lyres.visible = false;
-  // le halo seulement sur les vraies sources (projecteurs, LED) : pas sur un col blanc ou le ballon sous les projecteurs
-  // (lot 4) un halo discret, serré, sur les projecteurs et les LED seulement
-  if (pl.bloom) { pl.bloom.threshold = 2.4; pl.bloom.strength = 0.32; pl.bloom.radius = 0.32; }
-  // (14/12, Sabri : « une meilleure colorimétrie avec de meilleurs contrastes, plus réaliste ») l'étalonnage du jeu, dans
-  // le passage qui existait déjà (aucun coût de plus) : des noirs plus profonds, une courbe en S douce, un vert plus
-  // franc, un peu plus de vignette ; l'exposition un rien plus basse garde les maillots blancs sous le blanc pur
-  if (pl.etalon?.uniforms?.uContraste) {
-    const u = pl.etalon.uniforms;
-    u.uContraste.value = 1.04; u.uPied.value = 0.01; u.uSat.value = 1.05; u.uCourbe.value = 0.45; u.uVignette.value = 0.16; u.uChaud.value = 0.3;
-  }
-  renderer.toneMappingExposure *= 0.97;
   const expoBase = renderer.toneMappingExposure;
   const camera = pl.camera;
   // le grillage du côté de la caméra (le côté nord du plateau) masquerait le bas du terrain : on n'en garde que les
@@ -532,10 +522,9 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, app
     g.add(bord, plein); g.visible = false; monde.add(g);
     return g;
   });
-  // (17/12, Sabri : « quand la balle est en l'air, c'est un peu hasardeux ») le point de chute d'une balle en l'air : un
-  // anneau blanc au sol, seulement en jeu et pour un humain (jamais dans les cinématiques)
-  const chute = new THREE.Mesh(new THREE.RingGeometry(0.3, 0.38, 40), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.8, depthWrite: false, depthTest: false, toneMapped: false, side: THREE.DoubleSide }));
-  chute.name = "repere_chute"; chute.rotation.x = -Math.PI / 2; chute.renderOrder = 3; chute.visible = false; monde.add(chute);
+  // (17/12, Sabri : « quand la balle est en l'air, c'est un peu hasardeux » ; 22/12 : « on voit pas où elle va arriver ») le
+  // point de chute d'une balle en l'air, au sol (rendu/chute.js) ; en jeu et pour un humain, jamais dans les cinématiques
+  const chute = creerChute(monde);
   const pouce = creerPouce(renderer.domElement);
   // l'écran vu de la tribune : la droite de l'écran = vers le but attaqué par les Noirs (-z), le haut = vers -x
   const ecranVersJeu = (sx, sy) => (miroir ? { x: sy, z: sx } : { x: -sy, z: -sx });
@@ -956,7 +945,7 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, app
     filet?.suivre(bInterp, M.t);
     impacts.maj(M.t, bInterp);
     if (dt > 0) enregistrerImage(M);
-    majReperes(M);
+    majReperes(M, dt);
   }
 
   // ── (15/12, Sabri : « à l'accueil, il y a le joueur qui est au milieu […] comme sur Fortnite […] ajouter un ami »)
@@ -995,7 +984,7 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, app
 
   /** (lot C) Les repères : le chevron du joueur tenu de chaque équipe humaine, le receveur d'une passe, la jauge, le
    *  numéro de manette (deux humains), la flèche au sol de la charge. */
-  function majReperes(M) {
+  function majReperes(M, dt) {
     const visibleJeu = !banc.auto && !demo && (M.phase === 'jeu' || M.phase === 'engagement');
     // une taille constante à l'écran : sprites sans perspective, l'échelle est en « mètres à 1 m » (px × 2 tan(fov/2) / h)
     const u = (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2)) / Math.max(1, ch);
@@ -1054,19 +1043,13 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, app
         fl.scale.setScalar(1.1 + 2.6 * Math.max(V.p, f));
       }
     }
-    // le point de chute : balle libre, à plus de 1,2 m du sol ou qui monte ; la chute sans l'air, raccourcie de 8 %
-    const g = 9.81, hb = bl.p.y - 0.11, vy = bl.v.y;
-    const enLair = visibleJeu && (M.humains[0] || M.humains[1]) && bl.possesseur == null && bl.garde == null && (hb > 1.2 || (hb > 0.4 && vy > 2.5));
-    chute.visible = enLair;
-    if (enLair) {
-      const t = (vy + Math.sqrt(vy * vy + 2 * g * Math.max(0, hb))) / g * 0.92;
-      chute.position.set(bl.p.x + bl.v.x * t, 0.16, bl.p.z + bl.v.z * t);
-      const k = 1 + 0.6 * clamp(t / 1.2, 0, 1); chute.scale.set(k, k, 1); chute.material.opacity = 0.45 + 0.4 * (1 - clamp(t / 1.2, 0, 1));
-    }
+    // le point de chute d'une balle en l'air, et celui de la passe en l'air qu'on est en train de charger
+    const V = [0, 1].map((e) => (M.humains[e] && M.controle[e] != null ? M.joueurs[M.controle[e]].vise : null)).find((q) => q?.haut) ?? null;
+    chute.maj(M, visibleJeu && !!(M.humains[0] || M.humains[1]), V, dt, Math.min(cw, ch) <= 500 ? 1.2 : 1);
   }
 
   function versMondeDir(v, out) { return miroir ? out.set(-v.z, v.y, v.x) : out.set(v.z, v.y, -v.x); }
-  const celebreVu = { x: 0, z: 0, cap: 0 };
+  const celebreVu = { x: 0, z: 0, cap: 0 }, moiVu = { x: 0, z: 0, part: 1 };
 
   const horlogeTexte = (s) => { const t = Math.max(0, Math.ceil(s)); return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`; };
 
@@ -1086,7 +1069,7 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, app
     // la caméra de la télé (rendu/camera.js : elle anticipe la balle, par un ressort critique ; aucun tremblement)
     const b = M.balle;
     const E = entreeCam;
-    E.large = cw > ch; E.petit = cw > ch && ch <= 500; E.fov = camera.fov; E.aspect = camera.aspect; E.intro = ph === 'intro' || ph === 'attente';
+    E.large = cw > ch; E.petit = cw > ch && ch <= 500; E.tactile = tactile.actif; E.fov = camera.fov; E.aspect = camera.aspect; E.intro = ph === 'intro' || ph === 'attente';
     E.celebre = face ? vus[ph === 'but' && cam.buteur != null ? cam.buteur : MOI].interp : null;
     E.balle.x = bInterp.x; E.balle.y = bInterp.y; E.balle.z = bInterp.z; E.balle.vx = b.v.x; E.balle.vz = b.v.z;
     E.zBut = b.tir ? butDe(1 - b.tir.e) : ph === 'but' && M.butEquipe != null ? butDe(1 - M.butEquipe) : null;
@@ -1096,6 +1079,12 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, app
       E.balle.x = -E.balle.x; E.balle.z = -E.balle.z; E.balle.vx = -E.balle.vx; E.balle.vz = -E.balle.vz;
       if (E.zBut != null) E.zBut = -E.zBut;
     }
+    // (22/12) le joueur qu'on tient, tant qu'il est dans le coup (à moins de 10 m du ballon), et le point de chute ; à deux
+    // devant le même écran ou en ligne, la caméra ne suit que le ballon : la même pour les deux
+    const seul = ph === 'jeu' && !miroir && (M.humains[0] ? 1 : 0) + (M.humains[1] ? 1 : 0) === 1, eh = M.humains[0] ? 0 : 1;
+    const jh = seul && M.controle[eh] != null ? vus[M.controle[eh]].interp : null;
+    E.moi = null; E.chute = seul && chute.point ? chute.point : null;
+    if (jh) { const d = Math.hypot(jh.x - bInterp.x, jh.z - bInterp.z); if (d < 13) { moiVu.x = jh.x; moiVu.z = jh.z; moiVu.part = Math.min(1, (13 - d) / 3); E.moi = moiVu; } }
     E.duel = ph === 'jeu' && duelPresDuBut(M, porteur(M));
     majCameraTele(tele, E, dt);
     cam.pos.set(tele.pos.x, tele.pos.y, tele.pos.z); cam.regard.set(tele.regard.x, tele.regard.y, tele.regard.z);
@@ -1219,7 +1208,7 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, app
   // ── la qualité adaptative : d'abord la définition (0,7 au plus bas), puis, si les images restent lentes, le halo,
   // puis les fibres du gazon et les flashs, puis les sièges vides ; tout revient quand les images redeviennent rapides ──
   const fibres = pl.scene.getObjectByName('gazon_fibres'), sieges = pl.scene.getObjectByName('sieges');
-  const couches0 = fibres?.count ?? 0;
+  const couches0 = fibres?.count ?? 0, lissage0 = pl.image.lissage.enabled;
   // (14/12 nuit) deux crans de plus pour les machines lentes : 4 = plus d'anticrénelage et la définition peut descendre à
   // la moitié ; 5 = une image dessinée sur deux (la simulation, elle, ne ralentit jamais). Le mode borne les crans :
   // leger part du cran 4 et n'en remonte pas, eleve reste au cran 0 en pleine définition.
@@ -1229,11 +1218,11 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, app
   const echelleMin = () => (niveau >= 4 ? 0.5 : 0.7);
   function poserNiveau(n) {
     niveau = clamp(n, 0, NIVEAU_MAX);
-    if (pl.bloom) pl.bloom.enabled = niveau < 1;
+    pl.image.halo.enabled = niveau < 3;
     if (fibres) fibres.count = niveau >= 2 ? Math.min(3, couches0) : couches0;
     if (pl.flashs) pl.flashs.visible = niveau < 2;
     if (sieges) sieges.visible = niveau < 3;
-    if (pl.fxaa) pl.fxaa.enabled = niveau < 4;
+    pl.image.lissage.enabled = lissage0 && niveau < 4;
   }
   /** Le mode d'affichage : auto, leger, normal, eleve. Appliqué tout de suite pour ce qui peut l'être ; le plateau lui-même (gazon, ombres) change au prochain chargement. */
   function poserMode(v) {
@@ -1346,7 +1335,7 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, app
     if (renderer.xr.isPresenting) return;
     [cw, ch, W, H] = dims();
     renderer.setSize(W, H, false);
-    pl.composer.setSize(W, H);
+    pl.image.setSize(W, H);
     camera.aspect = cw / ch;
     camera.fov = cw > ch ? 34 : 60;
     camera.updateProjectionMatrix();
@@ -1575,13 +1564,13 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, app
       removeEventListener('keydown', clavierPause);
       removeEventListener('keydown', clavierRalenti);
       renderer.domElement.removeEventListener('pointerdown', toucherDemo);
-      son.detruire(); ombres.liberer(); marques.liberer(); filet?.liberer(); impacts.liberer();
+      son.detruire(); ombres.liberer(); marques.liberer(); filet?.liberer(); impacts.liberer(); chute.liberer();
       ro.disconnect();
       pouce.detruire();
       clavier.detruire();
       manettes.detruire();
       for (const v of vus) v.perso.liberer();
-      pl.composer.dispose?.();
+      pl.image.dispose();
       renderer.dispose();
       // (correctifs #26 : le contexte WebGL rend sa mémoire tout de suite, sans attendre le ramasse-miettes)
       renderer.forceContextLoss();

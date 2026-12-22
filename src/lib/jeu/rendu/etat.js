@@ -2,9 +2,9 @@
 // image. Une seule fonction pour la page (match.js) et pour le banc d'animation (tools/jeu-banc-anim.ts) : le banc
 // mesure exactement ce que la page montre. Sans three ; aucune allocation par image (l'objet e et ses sous-objets
 // sont gardés dans cache).
-import { allongeBras } from '../sim/gardien.js';
+import { allongeBras, mainsMonde, mainsSurBalle } from '../sim/gardien.js';
 
-const GESTES = new Set(['geste', 'sol', 'releve', 'pivot']);
+const GESTES = new Set(['geste', 'sol', 'releve', 'pivot']), mainsT = { x: 0, y: 0, z: 0 };
 
 /**
  * M : le monde ; j : le joueur ; I : sa position interpolée { x, z, cap } ; porteur : le porteur (ou null) ;
@@ -21,6 +21,15 @@ export function etatAnim(M, j, I, porteur, balle, cache, rayon = 0.11, dy = 0) {
   e.vx = j.v.x; e.vz = j.v.z; e.cap = I.cap; e.phase = j.phase; e.balle = porteur === j; e.mode = j.mode;
   e.aLong = j.aLong; e.aLat = j.aLat; e.d = j.d; e.regard = M.balle.p; e.pos = I; e.boule = balle;
   e.allonge = j.gardien ? allongeBras(j) : 0;
+  // (22/12) le gardien qui tient la balle : quelles mains la tiennent ; il regarde celui à qui il va la donner
+  e.mains = j.gardien ? mainsSurBalle(j, M.balle) : null;
+  if (e.mains && j.int?.regard) e.regard = j.int.regard;
+  // pendant un arrêt, ses mains vont à la balle qui arrive (elle est à moins de 1,3 m et s'approche)
+  e.approche = 0;
+  if (j.gardien && !e.mains && g && (g.type === 'arret' || g.type === 'plongeon')) {
+    const bl = M.balle, h = mainsMonde(j, mainsT), dx = h.x - bl.p.x, dy = h.y - bl.p.y, dz = h.z - bl.p.z, d = Math.hypot(dx, dy, dz);
+    if (d < 1.3 && bl.v.x * dx + bl.v.y * dy + bl.v.z * dz > 0) e.approche = Math.min(1, (1.3 - d) / 0.9);
+  }
   e.saut = !!cache.saut;
   if (g && GESTES.has(j.mode)) {
     const G = (cache.g ??= {});

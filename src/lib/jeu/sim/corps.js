@@ -451,10 +451,13 @@ export function pasCorps(j, dt, balle) {
       }
       if (it?.protege && r) capVoulu = enrouler(capVoulu + Math.PI); // dos à l'adversaire
       else if (j.ouvre && r && sp < 0.6) capVoulu = enrouler(capVoulu + j.ouvre); // (17/12) le receveur ouvert vers sa suite
+      // (22/12) un gardien qui regarde une balle à ses pieds ne tourne pas sur lui-même pour la suivre ; il se tourne à 7 rad/s
+      // au plus (il va de côté et en arrière sans se retourner), et sans hâte quand il a la balle en main (it.lacet, gardien.js)
+      if (j.gardien && r && it?.contenir && hypot(r.x - j.p.x, r.z - j.p.z) < 0.7) capVoulu = j.cap;
       j.ouvre = 0; // (posé par monde.js à chaque pas de jeu ; jamais gardé d'un pas à l'autre : un tireur de corner restait planté)
       const dc = enrouler(capVoulu - j.cap);
       // en course, le buste suit la course (sinon le pied glisse) ; ailleurs, 6 rad/s au plus
-      const maxc = j.crochetT > 0 ? 10 : sp >= 0.6 && !(it?.contenir || it?.protege) ? Math.max(C.capMax, Math.min(C.lacetMax, aLat / Math.max(0.1, sp)) * 1.5) : C.capMax;
+      const maxc = j.gardien ? it?.lacet ?? C.capGardien : j.crochetT > 0 ? 10 : sp >= 0.6 && !(it?.contenir || it?.protege) ? Math.max(C.capMax, Math.min(C.lacetMax, aLat / Math.max(0.1, sp)) * 1.5) : C.capMax;
       j.cap = enrouler(j.cap + clamp(dc, -maxc * dt, maxc * dt));
     }
   }

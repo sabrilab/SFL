@@ -431,4 +431,44 @@ projet (seule la liste y est) : tout s'appuie sur la bibliothèque Mixamo de Sab
   la glisse des appuis et les poses qui sautent ; `--trace=joueur:t0:t1` suit un joueur image par image.
   `tools/jeu-mesures.ts` donne les chiffres d'allure. Relevé sur trois graines : 96 % des touches à moins de 5 cm du pied
   (51 % avant), balle seule sur moins de 1 % des images (31 % avant), 2,5 cm de glisse par mètre (51 avant).
-- Empreinte de la graine 7 : `56a4845e`.
+- Empreinte de la graine 7 à cette passe : `56a4845e`.
+
+## Les ballons en l'air, le gardien, la caméra (22/12/2026, suite)
+
+Bola (22/12) : « quand la balle retombe, on voit pas où elle va arriver », « une passe en hauteur, comme un petit centre »,
+« les gardiens, quand ils arrêtent la balle, ils tournent en rond », « quand on est vers le corner, on voit pas le ballon »,
+« les grilles de l'extérieur dans l'hippodrome de Marcq, elles sont blanches ».
+
+- **Le point de chute** : `pointChute` (`sim/ballon.js`) le prédit, `rendu/chute.js` le dessine au sol (un anneau qui se
+  resserre) ; bouton « Centre » au doigt (`tactile.tsx`), L1 + ✕ à la manette.
+- **La réception** (`sim/ia.js` `rdv`, `PRISES_AIR` ; `sim/gestes.js` `amortir`, `suivreChute`, `poserPied`) : seul, il
+  attend la balle et la pose du pied ; pressé, il la prend plus tôt, de la poitrine ou de la tête. Le manche de l'humain
+  (`j.veut`) décide de la sortie du contrôle, avant toute course automatique.
+- **Le gardien** (`sim/gardien.js`) : ballon en main il ne regarde plus sa balle (il tournait deux fois sur lui-même par
+  arrêt) ; il la serre à deux mains (`tenirBallon`, `animateur.js`), avance, choisit un partenaire à plus de 4 m, relance
+  de la main droite ou du pied. `k_roll` ne sert plus (le ballon lui traversait le corps).
+- **La caméra** (`rendu/camera.js`) : ballon, joueur tenu et point de chute restent dans des fenêtres par format
+  (`FENETRES`) ; accélération et saut d'accélération bornés (`aMax`, `sMax`) ; tenu debout, le téléphone suit plus vite.
+- **L'inertie des poses** (`animateur.js`, `retenirPose`) : ciseau, retourné, tacle prennent la main à l'instant, l'écart
+  avec la pose d'avant se résorbe en 0,15 s ; plus de fondu entre deux corps tournés dos à dos.
+- **L'image finale** (`rendu/image.js`) : un seul passage (halo, étalonnage, netteté, vignette) pour toutes les scènes.
+- Empreinte de la graine 7 : `cb74d363`.
+
+## Le terrain de rue, dans le moteur des matchs (22/12/2026)
+
+« Le gameplay, il doit être unifié partout […] aussi dans les mini-jeux. » Un seul moteur, deux tailles de terrain
+(`sim/constantes.js`, `TERRAINS`) : celle du match et celle de la rue, 18 m sur 9,2 m, deux petits buts (2,3 × 1,5 m), pas de
+gardien, des murs qui renvoient au ras du jeu, ni touche, ni corner, ni faute.
+
+```js
+const m = creerMonde({ terrain: 'rue', graine, humains: [true, false], aides: [1, 0], force: 1, premier: 3 });
+demarrer(m, { intro: false });   // joueur 4 : l'humain (Noirs, il attaque vers −z) ; joueur 9 : l'adversaire
+pas(m, [intention, null]);       // 1/120 s ; les mêmes intentions que le match (entrees/) ; m.evts : 'but', 'fin'…
+```
+
+- `presents` (défaut `[4, 9]`) : à deux contre deux ou plus, c'est l'IA d'équipe du match qui joue ; seul contre un, `sim/duel.js`.
+- `force` : le niveau d'en face, de 0,75 (débutant) à 1,45 (très fort). `premier` : le nombre de buts qui arrête la partie.
+- Les cotes (`LB`, `BX`, `BUT_DL`…) sont des liaisons vives reposées à chaque `pas(m)` : deux mondes de tailles différentes
+  peuvent vivre dans la même page. Un calcul fait au chargement d'un module à partir d'elles passe par `suivreTerrain`.
+- `rendu/petit-but.js` (`creerPetitBut`) : le petit but, aux cotes de la simulation.
+- Banc : `npx tsx tools/jeu-banc-rue.ts` (12 duels, trois niveaux, deux terrains dans la même page). L'empreinte du match n'a pas bougé.

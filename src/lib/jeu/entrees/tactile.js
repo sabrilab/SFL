@@ -8,6 +8,7 @@
 // manettes. Chaque bouton est donc exactement la touche de manette de la table entrees/touches.js :
 //
 //   balle au pied   Passe = ✕ (tenu : dosée ; glissé vers le haut : lobée, □)
+//                   Centre = □ (la passe en l'air : au-dessus d'un défenseur, ou devant le but depuis un côté)
 //                   Tir = ○ (tenu : la jauge ; glissé vers le haut : piqué, L1 + ○ ; de côté : enroulée, R1 + ○)
 //                   Profondeur = △ (glissé vers le haut : lobée, L1 + △)
 //                   Sprint = R2 tenu ; glissé : le geste technique de ce côté (le stick droit, un coup sec) ;

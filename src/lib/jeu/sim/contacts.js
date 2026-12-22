@@ -57,7 +57,7 @@ export function desequilibrer(m, j, dd, pousse = null, genre = null) {
  * (monde.js) : la faute est notée avec son point, et le jeu continue. Renvoie vrai si la faute est notée.
  */
 export function faute(m, auteur, victime, genre) {
-  if (!JEU.fautes || auteur.e === victime.e || victime.gardien) return false;
+  if (!JEU.fautes || m.terrain === 'rue' || auteur.e === victime.e || victime.gardien) return false; // (dans la rue, pas d'arbitre)
   const b = m.balle;
   const aLaBalle = b.possesseur === victime.i
     || (b.possesseur == null && b.garde == null && b.dernier != null && m.joueurs[b.dernier].e === victime.e && hypot(b.p.x - victime.p.x, b.p.z - victime.p.z) < 2);

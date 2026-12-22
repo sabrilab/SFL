@@ -17,6 +17,10 @@
 //   - la place et le regard de la caméra suivent eux aussi par des ressorts critiques (avant : un filtre du premier
 //     ordre, dont la vitesse cassait à chaque changement de cible) ; la vitesse de la balle qui sert à viser est
 //     lissée sur 0,2 s ; le retard propre au ressort (2v/ω) est rattrapé dans la visée.
+//   - (22/12, Bola : « qu'on suive le ballon […] vers le corner, on voit pas le ballon ») le ballon reste dans une fenêtre de
+//     l'écran, au-dessus des pouces et loin des bords ; le joueur qu'on tient et le point de chute d'une balle en l'air aussi :
+//     la caméra glisse le long du terrain, penche, et recule d'un tiers au plus (tenirReperes).
+//     Mesuré sur des matchs entiers, format par format : tools/jeu-banc.ts, « Le ballon à l'image ».
 // Le reste (place de la caméra, recul pour le but, panneau du téléphone) est la même géométrie que bola-app#23.
 
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
@@ -25,13 +29,20 @@ const smooth = (x, a, b) => { const t = clamp((x - a) / (b - a), 0, 1); return t
 /** Un ressort critique sur une valeur (x, v) vers la cible c, de pulsation w, pas dt : exact, stable, sans dépassement. */
 const VITESSE = { x: 'xv', y: 'yv', z: 'zv' };
 const AXES = ['x', 'y', 'z'];
-export function ressortCritique(r, k, c, w, dt) {
+export function ressortCritique(r, k, c, w, dt, aMax = Infinity, sMax = Infinity) {
   const kv = VITESSE[k] ?? k + 'v';
   const x = r[k], v = r[kv] ?? 0;
   const e = Math.exp(-w * dt), d = x - c;
   const j = (v + w * d) * dt;
   r[k] = c + (d + j) * e;
   r[kv] = (v - w * j) * e;
+  // (22/12) aMax : jamais plus d'accélération que ça (m/s²), même quand la cible saute ; sMax : ni de saut d'accélération
+  // (m/s² par 1/60 s) quand la balle change de sens d'un coup
+  if (aMax === Infinity) return;
+  const a = (r[kv] - v) / dt, ka = k + 'a', a0 = r[ka] ?? 0, s = sMax * dt * 60;
+  const b = clamp(clamp(a, -aMax, aMax), a0 - s, a0 + s);
+  r[ka] = b;
+  r[kv] = v + b * dt; r[k] = x + (v + r[kv]) * 0.5 * dt;
 }
 
 export const CAMERA_TELE = {
@@ -43,7 +54,77 @@ export const CAMERA_TELE = {
   wCadre: 4.5, wCadreTir: 5, wFace: 3, // pulsations des ressorts de la place et du regard de la caméra
   lisse: 0.2,         // s : la vitesse de la balle est lissée avant de servir à viser (un rebond ne fait pas sursauter)
   serre: 0.92,        // le cadre au duel près d'un but
+  aMax: 70,           // m/s² : l'accélération du cadre au plus
+  sMax: 28,           // m/s² par 1/60 s : le saut de cette accélération au plus
 };
+
+/**
+ * Les fenêtres où chaque repère doit rester, en parts de demi-écran depuis le centre : x (de chaque côté), xb (de chaque côté,
+ * quand il est bas : les pouces tiennent les coins), haut, bas. ballon : bien en vue ; chute : là où une balle en l'air
+ * retombe ; moi : le joueur que l'humain tient (il suffit qu'il soit à l'écran). doigt : les commandes au doigt sont à l'écran.
+ */
+const FENETRES = {
+  paysageDoigt: { ballon: { x: 0.78, xb: 0.45, haut: 0.8, bas: -0.24 }, chute: { x: 0.82, xb: 0.42, haut: 0.84, bas: -0.5 }, moi: { x: 0.9, xb: 0.62, haut: 0.86, bas: -0.74 } },
+  paysage: { ballon: { x: 0.84, xb: 0.8, haut: 0.82, bas: -0.74 }, chute: { x: 0.86, xb: 0.86, haut: 0.84, bas: -0.78 }, moi: { x: 0.92, xb: 0.92, haut: 0.88, bas: -0.86 } },
+  portrait: { ballon: { x: 0.76, xb: 0.76, haut: 0.7, bas: -0.42 }, chute: { x: 0.8, xb: 0.8, haut: 0.76, bas: -0.46 }, moi: { x: 0.88, xb: 0.88, haut: 0.8, bas: -0.5 } },
+};
+const RECUL = 1.32; // la caméra recule au plus d'un tiers pour tenir tout le monde
+
+/** Les repères P tiennent-ils ensemble à l'écran quand la caméra est à k fois sa distance ? Ce qui manque (0 : ils tiennent). */
+function manque(v, r, P, n, t, aspect, k) {
+  const vx = r.x + (v.x - r.x) * k, vy = r.y + (v.y - r.y) * k;
+  let lo = -9, hi = 9, zlo = -99, zhi = 99;
+  for (let i = 0; i < n; i++) {
+    const b = P[i], F = b.F, a = Math.atan2(vy - b.y, vx - b.x);
+    lo = Math.max(lo, a + Math.atan(F.bas * t)); hi = Math.min(hi, a + Math.atan(F.haut * t));
+  }
+  const p = lo <= hi ? clamp(Math.atan2(vy - r.y, vx - r.x), lo, hi) : (lo + hi) / 2;
+  for (let i = 0; i < n; i++) {
+    const b = P[i], F = b.F, a = Math.atan2(vy - b.y, vx - b.x), prof = (vx - b.x) * Math.cos(p) + (vy - b.y) * Math.sin(p);
+    const m = (F.xb + (F.x - F.xb) * smooth(Math.tan(p - a) / t, -0.05, 0.3)) * prof * t * aspect;
+    zlo = Math.max(zlo, b.z - m); zhi = Math.min(zhi, b.z + m);
+  }
+  return Math.max(0, lo - hi) + Math.max(0, zlo - zhi) * 0.1;
+}
+/**
+ * Corrige la place voulue de la caméra (v, elle regarde vers −x) et son regard (r) pour que les n repères de P { x, y, z, F }
+ * restent chacun dans sa fenêtre : elle recule s'il le faut, son regard se relève ou se baisse, puis elle glisse le long du
+ * terrain. Du moins au plus important : le ballon, en dernier, l'emporte. t : tan(fov / 2).
+ */
+function tenirReperes(v, r, P, n, t, aspect) {
+  if (n > 1 && manque(v, r, P, n, t, aspect, 1) > 0) {
+    let a = 1, b = RECUL;
+    for (let i = 0; i < 9; i++) { const c = (a + b) / 2; if (manque(v, r, P, n, t, aspect, c) > 0) a = c; else b = c; }
+    v.x = r.x + (v.x - r.x) * b; v.y = r.y + (v.y - r.y) * b;
+  }
+  const p0 = Math.atan2(v.y - r.y, v.x - r.x);
+  let p = p0;
+  for (let i = 0; i < n; i++) { const q = P[i], a = Math.atan2(v.y - q.y, v.x - q.x); p = clamp(p, a + Math.atan(q.F.bas * t), a + Math.atan(q.F.haut * t)); }
+  // (elle se baisse de 16° au plus, et ne se relève que de 5° : une chandelle ne lui fait pas regarder le ciel)
+  p = clamp(p, p0 - 0.09, p0 + 0.28);
+  r.x = v.x - (v.y - r.y) / Math.tan(p);
+  let z = v.z;
+  for (let i = 0; i < n; i++) {
+    const q = P[i], F = q.F, demi = ((v.x - q.x) * Math.cos(p) + (v.y - q.y) * Math.sin(p)) * t * aspect;
+    const yb = Math.tan(p - Math.atan2(v.y - q.y, v.x - q.x)) / t; // sa hauteur à l'écran (−1 en bas, 1 en haut)
+    const m = (F.xb + (F.x - F.xb) * smooth(yb, -0.05, 0.3)) * demi;
+    z = clamp(z, q.z - m, q.z + m);
+  }
+  v.z = z; r.z = z;
+}
+/** Un repère qui apparaît ou disparaît sans à-coup : il part du ballon et y revient (part, 0 à 1), sa place suit la sienne par un ressort. */
+function repere(c, nom, but, y, B, F, dt) {
+  const R = (c.reperes[nom] ??= { x: 0, z: 0, part: 0, p: { x: 0, y: 0, z: 0, F: null } });
+  if (but) {
+    if (R.part < 0.02) { R.x = but.x; R.z = but.z; R.xv = 0; R.zv = 0; }
+    ressortCritique(R, 'x', but.x, 11, dt); ressortCritique(R, 'z', but.z, 11, dt);
+  }
+  ressortCritique(R, 'part', but ? but.part ?? 1 : 0, but ? 13 : 6, dt);
+  if (R.part < 0.02) return null;
+  const p = R.p, k = clamp(R.part, 0, 1);
+  p.x = B.x + (R.x - B.x) * k; p.y = B.y + (y - B.y) * k; p.z = B.z + (R.z - B.z) * k; p.F = F;
+  return p;
+}
 
 export function creerCameraTele() {
   return {
@@ -51,17 +132,18 @@ export function creerCameraTele() {
     f: { x: 0, xv: 0, z: 0, zv: 0 }, // le foyer (sol) et sa vitesse
     vb: { x: 0, z: 0 },               // la vitesse de la balle, lissée
     recul: 0, zoom: { s: 1, sv: 0 },
-    _v: { x: 0, y: 0, z: 0 }, _r: { x: 0, y: 0, z: 0 },
+    _v: { x: 0, y: 0, z: 0 }, _r: { x: 0, y: 0, z: 0 }, _b: { x: 0, y: 0, z: 0 }, reperes: {}, _P: [null, null, null],
   };
 }
 
 /** Le foyer posé tout de suite (un scénario, un nouveau match : pas de travelling depuis l'ancienne place). */
-export function poserFoyer(c, x, z) { c.f.x = x; c.f.z = z; c.f.xv = 0; c.f.zv = 0; c.vb.x = 0; c.vb.z = 0; }
+export function poserFoyer(c, x, z) { c.f.x = x; c.f.z = z; c.f.xv = 0; c.f.zv = 0; c.vb.x = 0; c.vb.z = 0; c._b = { x, y: 0.11, z }; c.reperes = {}; }
 
 /**
  * Une image. E : { phase, phaseT, butPause, balle {x,y,z,vx,vz}, zBut (le but visé par une frappe, ou null),
- * large (paysage), petit (un téléphone tenu en largeur), fov (degrés, vertical), aspect, celebre {x,z,cap} (le joueur filmé en pied, ou null : plan de la télé),
- * intro (plan de l'intro et de l'attente), duel (un porteur pressé près d'un but) }.
+ * large (paysage), petit (un téléphone tenu en largeur), tactile (les commandes au doigt sont à l'écran), fov (degrés, vertical), aspect, celebre {x,z,cap} (le joueur filmé en pied, ou null : plan de la télé),
+ * intro (plan de l'intro et de l'attente), duel (un porteur pressé près d'un but), moi { x, z, part } (le joueur que le seul
+ * humain tient, ou null ; part, 0 à 1 : ce qu'il compte), chute { x, z } (là où une balle en l'air retombe, ou null) }.
  * Écrit c.pos et c.regard (repère du jeu).
  */
 export function majCameraTele(c, E, dt, P = CAMERA_TELE) {
@@ -122,11 +204,36 @@ export function majCameraTele(c, E, dt, P = CAMERA_TELE) {
     ressortCritique(c.zoom, 's', E.duel && zBut == null ? P.serre : 1, 2.2, dt);
     k *= c.zoom.s;
     voulu.x = regard.x + (voulu.x - regard.x) * k; voulu.y = regard.y + (voulu.y - regard.y) * k;
+    // le ballon dans sa fenêtre : là où il sera quand le cadre arrivera (0,2 s), et jamais au-delà de la ligne de plus de 1 m ;
+    // lui aussi par un ressort (un ballon reposé au corner d'un coup ne donne pas d'à-coup au cadre)
+    const F = !large ? FENETRES.portrait : E.tactile || petit ? FENETRES.paysageDoigt : FENETRES.paysage, B = c._b;
+    if (B.xv == null) { B.x = b.x; B.y = b.y; B.z = b.z; }
+    ressortCritique(B, 'x', clamp(b.x + c.vb.x * 0.36, -11, 11), 12, dt); ressortCritique(B, 'y', b.y, 12, dt); ressortCritique(B, 'z', clamp(b.z + c.vb.z * 0.36, -16, 16), 12, dt);
+    B.F = F.ballon;
+    // (22/12) le joueur qu'on tient et le point de chute d'une balle en l'air aussi : la passe en l'air partait au bord du
+    // terrain, son receveur et l'endroit où elle retombait étaient hors de l'écran, ou sous les pouces
+    let n = 0;
+    const moi = repere(c, 'moi', E.moi, 0.9, B, F.moi, dt), chute = repere(c, 'chute', E.chute, 0.05, B, F.chute, dt);
+    if (moi) c._P[n++] = moi;
+    if (chute) c._P[n++] = chute;
+    c._P[n++] = B;
+    tenirReperes(voulu, regard, c._P, n, Math.tan((E.fov * Math.PI) / 360), E.aspect);
   }
   // la place et le regard de la caméra : des ressorts critiques aussi (une frappe : le cadre rejoint le but plus vite) ;
   // la vitesse du cadre ne casse jamais, même quand la cible change d'un coup (frappe, but, célébration)
   const w = face ? P.wFace : c.recul > 0.05 ? P.wCadreTir : P.wCadre;
-  for (const k of AXES) { ressortCritique(c.pos, k, voulu[k], w, dt); ressortCritique(c.regard, k, regard[k], w * 1.15, dt); }
+  // (22/12) une balle partie plus vite que le cadre : près du bord de l'écran, la caméra glisse plus vite (toujours le même
+  // ressort, sans à-coup) au lieu de la laisser sortir
+  let wz = w;
+  if (!face) {
+    const t = Math.tan((E.fov * Math.PI) / 360), p = Math.atan2(c.pos.y - c.regard.y, c.pos.x - c.regard.x), b = E.balle;
+    const demi = ((c.pos.x - b.x) * Math.cos(p) + (c.pos.y - b.y) * Math.sin(p)) * t * E.aspect;
+    const vise = Math.sign(b.z - c.pos.z) * ((c.posVise ?? 0) - c.pos.z) >= 0 ? 1 : 0;
+    // (un téléphone tenu debout voit moins large : la caméra part plus tôt, et glisse plus vite)
+    c.presse = (c.presse ?? 0) + (vise * smooth(Math.abs(b.z - c.pos.z) / Math.max(1, demi), E.large ? 0.62 : 0.5, E.large ? 0.95 : 0.85) - (c.presse ?? 0)) * (1 - Math.exp(-dt / 0.14));
+    wz = w + (E.large ? 6 : 9) * c.presse; c.posVise = voulu.z;
+  }
+  for (const k of AXES) { const q = k === 'z' ? wz : w; ressortCritique(c.pos, k, voulu[k], q, dt, P.aMax, P.sMax); ressortCritique(c.regard, k, regard[k], q * 1.15, dt, P.aMax, P.sMax); }
   return c;
 }
 

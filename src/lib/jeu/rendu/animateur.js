@@ -194,9 +194,9 @@ export function creerAnimateur(perso, { gardien = false, reduit = false, versMon
     { haut: os.rightarm, milieu: os.rightforearm, bout: os.righthand },
   ];
   // les os que les couches procédurales retouchent (buste, cou, tête, IK des jambes et des bras)
-  const retouches = [os.spine, os.spine1, os.neck, os.head, os.leftupleg, os.leftleg, os.rightupleg, os.rightleg, os.leftarm, os.leftforearm, os.rightarm, os.rightforearm,
-    ...(jambes ? [os.leftfoot, os.rightfoot, os.lefttoebase, os.righttoebase] : [])].filter(Boolean);
-  const posesMixer = retouches.map((o) => o.quaternion.clone());
+  const retouches = (jambes ? [...perso.rig.bones].filter(([n]) => n !== 'root').map(([, b]) => b.obj)
+    : [os.spine, os.spine1, os.neck, os.head, os.leftupleg, os.leftleg, os.rightupleg, os.rightleg, os.leftarm, os.leftforearm, os.rightarm, os.rightforearm, os.lefthand, os.righthand]).filter(Boolean);
+  const posesMixer = retouches.map((o) => o.quaternion.clone()), hanchesMixer = os.hips ? os.hips.position.clone() : null;
   // la longueur des jambes (cuisse + tibia), au repos : le bassin descend quand un pied tenu serait plus loin
   racine.updateMatrixWorld(true);
   for (const P of pieds) if (P.haut && P.milieu && P.bout) { P.haut.getWorldPosition(va); P.milieu.getWorldPosition(vb); P.bout.getWorldPosition(vc); P.longueur = va.distanceTo(vb) + vb.distanceTo(vc); }
@@ -218,14 +218,14 @@ export function creerAnimateur(perso, { gardien = false, reduit = false, versMon
   // (21/12) le cap affiché : le corps ne pivote pas d'un bloc à 12 rad/s ; il suit le cap de la simulation comme un ressort
   // amorti qui connaît sa vitesse (aucun retard dans un virage tenu), à 9,5 rad/s au plus
   let capV = null, capVV = 0, capP = 0, capPV = 0;
-  function majCap(e, dt) {
+  function majCap(e, dt, om = 17, vmax = 9.5) {
     if (capV == null || e.saut || dt <= 0) { if (capV == null || e.saut) { capV = e.cap; capVV = capPV = 0; } capP = e.cap; return; }
     const v = angle(e.cap - capP) / dt; capP = e.cap;
-    capPV += (clamp(v, -9.5, 9.5) - capPV) * (1 - Math.exp(-dt / 0.05));
-    const n = Math.max(1, Math.ceil(dt * 120)), h = dt / n, om = 17;
+    capPV += (clamp(v, -vmax, vmax) - capPV) * (1 - Math.exp(-dt / 0.05));
+    const n = Math.max(1, Math.ceil(dt * 120)), h = dt / n;
     for (let i = 0; i < n; i++) {
       const d = angle(e.cap - capV);
-      capVV = clamp(capVV + (om * om * d + 2 * om * (capPV - capVV)) * h, -9.5, 9.5);
+      capVV = clamp(capVV + (om * om * d + 2 * om * (capPV - capVV)) * h, -vmax, vmax);
       capV = angle(capV + capVV * h);
     }
   }
@@ -242,7 +242,7 @@ export function creerAnimateur(perso, { gardien = false, reduit = false, versMon
     if (gardien) phaseG = (phaseG + (dt * s) / foulee('k_side_l')) % 1;
     // vitesse dans le repère du joueur (x = sa gauche, z = devant)
     // (le cap affiché : un corps qui se retourne passe par des pas de côté et en arrière)
-    const capL = jambes ? capV : e.cap, cs = Math.cos(capL), sn = Math.sin(capL);
+    const capL = capV ?? e.cap, cs = Math.cos(capL), sn = Math.sin(capL);
     const lx = vx * cs - vz * sn, lz = vx * sn + vz * cs;
     for (const n of noms) w[n] = 0;
     if (gardien) {
@@ -307,7 +307,10 @@ export function creerAnimateur(perso, { gardien = false, reduit = false, versMon
     if (clip) {
       const neuf = !active || active.nom !== clip.nom || clip.t + 1e-6 < active.t - 0.05;
       if (neuf) {
-        const d = e.saut ? 0 : fondu(catPrec, cat);
+        // (22/12) un geste qui emporte tout le corps (ciseau, retourné, tacle) : pas de fondu, l'inertie (retenirPose)
+        const emporte = !!jambes && !e.saut && CLIPS_LIBRES.test(clip.nom) && !(active && CLIPS_LIBRES.test(active.nom)) && !HORS_APPUIS.has(catPrec);
+        if (emporte) retenirPose();
+        const d = e.saut || emporte ? 0 : fondu(catPrec, cat);
         if (active) { active.cible = 0; active.duree = d; }
         prises.clear(); for (const c of couches) if (c.poids > 0 || c.cible > 0) prises.add(c.a);
         const a = actionLibre(clip.nom, prises);
@@ -613,6 +616,43 @@ export function creerAnimateur(perso, { gardien = false, reduit = false, versMon
       g.q.copy(q); g.ok = true;
     }
   }
+  // (22/12) l'inertie : quand un geste emporte tout le corps, son clip prend la main à l'instant, et l'écart avec la pose
+  // affichée juste avant (hanches comprises, dans le monde) se résorbe en 0,15 s. Le fondu mélangeait deux corps tournés dos
+  // à dos (le retourné commence dos au but, la course face à lui) : une image avec les jambes à l'envers
+  const INERTIE = 0.15;
+  const tous = jambes ? [...perso.rig.bones].filter(([n]) => n !== 'root').map(([n, b]) => ({ o: b.obj, n, p: new THREE.Quaternion(), e: new THREE.Quaternion() })) : [];
+  const elanP = { age: Infinity, neuf: false, corpsQ: new THREE.Quaternion(), corpsP: new THREE.Vector3(), hp: new THREE.Vector3(), he: new THREE.Vector3() };
+  const iQ = new THREE.Quaternion(), iQ2 = new THREE.Quaternion(), iQ3 = new THREE.Quaternion(), iV = new THREE.Vector3(), UN = new THREE.Quaternion();
+  /** La pose affichée à l'image d'avant (les os la portent encore) ; le corps, tel qu'il était tourné dans le monde. */
+  function retenirPose() {
+    for (const T of tous) T.p.copy(T.o.quaternion);
+    if (os.hips) elanP.hp.copy(os.hips.position);
+    elanP.corpsQ.copy(etat.affQ ?? racine.quaternion); elanP.corpsP.copy(etat.affP ?? corps.position);
+    elanP.age = 0; elanP.neuf = true;
+  }
+  /** L'écart entre la pose d'avant et celle du geste, mesuré à sa première image, puis rendu en INERTIE s. */
+  function resorber(dt) {
+    if (elanP.age > INERTIE) return;
+    if (elanP.neuf) {
+      elanP.neuf = false;
+      iQ.copy(racine.quaternion).multiply(corps.quaternion).invert();
+      iQ2.copy(iQ).multiply(elanP.corpsQ); // le corps d'hier, vu de celui d'aujourd'hui
+      for (const T of tous) {
+        T.e.copy(T.p); if (T.n === 'hips') T.e.premultiply(iQ2);
+        T.e.multiply(iQ3.copy(T.o.quaternion).invert()); if (T.e.w < 0) T.e.set(-T.e.x, -T.e.y, -T.e.z, -T.e.w);
+      }
+      if (os.hips) {
+        const S = corps.scale.x;
+        elanP.he.copy(elanP.hp).multiplyScalar(S).applyQuaternion(elanP.corpsQ).add(elanP.corpsP).sub(iV.copy(corps.position).applyQuaternion(racine.quaternion));
+        elanP.he.applyQuaternion(iQ).multiplyScalar(1 / S).sub(os.hips.position);
+      }
+    }
+    elanP.age += dt;
+    const k = 1 - lisse(clamp(elanP.age / INERTIE, 0, 1));
+    if (k <= 0) return;
+    for (const T of tous) T.o.quaternion.premultiply(iQ.copy(UN).slerp(T.e, k));
+    if (os.hips) os.hips.position.addScaledVector(elanP.he, k);
+  }
   const tanh = Math.tanh;
   function majChamp(e, dt) {
     total += dt;
@@ -623,8 +663,10 @@ export function creerAnimateur(perso, { gardien = false, reduit = false, versMon
     poserCoups(e, W);
     corps.position.set(0, 0, 0);
     for (let i = 0; i < retouches.length; i++) retouches[i].quaternion.copy(posesMixer[i]);
+    if (hanchesMixer) os.hips.position.copy(hanchesMixer);
     mixer.update(0);
     for (let i = 0; i < retouches.length; i++) posesMixer[i].copy(retouches[i].quaternion);
+    if (hanchesMixer) hanchesMixer.copy(os.hips.position);
 
     // l'accélération, dans le repère du cap affiché : al vers l'avant, at vers sa gauche
     const sc = Math.sin(e.cap), cc = Math.cos(e.cap), sv = Math.sin(capV), cv = Math.cos(capV);
@@ -648,6 +690,7 @@ export function creerAnimateur(perso, { gardien = false, reduit = false, versMon
     const F = e.figure, uF0 = F ? clamp(F.age / F.duree, 0, 1) : 0, uF = F?.double ? (uF0 * 2) % 1 : uF0;
     const coteF = F ? (F.double && uF0 >= 0.5 ? -F.cote : F.cote) : 0;
     const balancier = ressort(etat, 'bF', F && F.type === 'passement' ? coteF * 9 * DEG * Math.sin(Math.PI * uF) : 0, dt, 14);
+    if (elanP.neuf) etat.lacetSol = 0; // (l'inertie tient déjà l'écart de cap)
     corps.rotation.y = debout ? angle(capV - e.cap) : (etat.lacetSol = (etat.lacetSol ?? 0) * Math.exp(-dt / 0.06));
     if (debout) etat.lacetSol = corps.rotation.y;
     corps.rotation.x = bascule * amp;
@@ -703,7 +746,10 @@ export function creerAnimateur(perso, { gardien = false, reduit = false, versMon
     racine.updateMatrixWorld(true);
     if (Cg) { if (Cg.envJ > 0.001) jambeCommande(Cg, e); suiviCommande(Cg); }
     if (F?.type === 'passement' && versMonde3 && e.boule) figureTechnique(uF, coteF, e); // (les autres gestes ont leur contact, sim/monde.js)
+    if (elanP.neuf) ctx.libreT = 0; // (les jambes aussi : leur pose d'avant est dans l'inertie)
+    resorber(dt);
     garderPose(!!e.saut, dt);
+    (etat.affQ ??= new THREE.Quaternion()).copy(racine.quaternion).multiply(corps.quaternion); (etat.affP ??= new THREE.Vector3()).copy(corps.position).applyQuaternion(racine.quaternion);
 
     // les jambes
     const lib = debout ? 1 : 0;
@@ -782,6 +828,9 @@ export function creerAnimateur(perso, { gardien = false, reduit = false, versMon
     if (jambes) { majChamp(e, dt); return; }
     total += dt;
     semVersion++;
+    // (22/12) le gardien aussi tourne avec du poids : son plongeon et sa parade changent de cap d'un coup dans la simulation ;
+    // le corps le rejoint en 0,1 s (avant : 50 à 130° en une image)
+    majCap(e, dt, e.geste ? 26 : 17, e.geste ? 17 : 9.5);
     const W = majCouches(e, dt);
     const lo = poserLoco(e, total, 1 - W, dt);
     dom = lo.dom;
@@ -828,6 +877,7 @@ export function creerAnimateur(perso, { gardien = false, reduit = false, versMon
     const roulis = ressort(etat, 'rl', (clamp(-0.6 * Math.atan((e.aLat ?? 0) / 9.81), -16 * DEG, 16 * DEG) + appui) * amp * (1 - gesteW) + balancier * amp + hancheTacle * amp, dt, 9);
     corps.rotation.z = roulis;
     corps.rotation.x = 0;
+    corps.rotation.y = angle(capV - e.cap);
     // (bola-app#32, lot A2) le gardien a les pieds au sol : la semelle la plus basse posée sur le gazon (le corps monte ou
     // descend d'autant, 8 cm/image au plus), sauf en plongeon, en parade couchée, en saut et battu (là, le corps est
     // seulement empêché de passer sous le gazon) ; l'autre pied, s'il est presque posé et immobile, est posé aussi (IK,
@@ -835,7 +885,7 @@ export function creerAnimateur(perso, { gardien = false, reduit = false, versMon
     // 13 cm ou s'enfonçaient de 19 cm selon les clips.
     if (gardien) ancrerGardien(e, dt);
     racine.updateMatrixWorld(true);
-    avant.set(Math.sin(e.cap), 0, Math.cos(e.cap));
+    avant.set(Math.sin(capV), 0, Math.cos(capV));
     if (versMonde3) versMonde3(avant, avant);
     lateral.crossVectors(haut, avant).normalize();
     if (os.spine) tournerMonde(os.spine, lateral, tangage * 0.5);
@@ -854,9 +904,10 @@ export function creerAnimateur(perso, { gardien = false, reduit = false, versMon
     diag.cmd = Cg ? Cg.commande : null;
     let lacet = 0;
     if (e.regard && e.pos) {
-      const a = Math.atan2(e.regard.x - e.pos.x, e.regard.z - e.pos.z) - e.cap;
+      const a = Math.atan2(e.regard.x - e.pos.x, e.regard.z - e.pos.z) - capV;
       let d = a; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI;
-      lacet = clamp(d, -60 * DEG, 60 * DEG);
+      // (une balle à ses pieds ou passée derrière lui : la tête ne claque pas d'un côté à l'autre)
+      lacet = Math.abs(d) > 2.4 ? 0 : clamp(d, -60 * DEG, 60 * DEG);
     }
     lacet = ressort(etat, 'lc', lacet * amp * (1 - gesteW * 0.7), dt, 7);
     if (os.neck) tournerMonde(os.neck, haut, lacet * 0.25);
@@ -961,8 +1012,68 @@ export function creerAnimateur(perso, { gardien = false, reduit = false, versMon
         ik2(B.haut, B.milieu, B.bout, cible);
       }
     }
+    // (22/12 : et le même garde-fou que le joueur de champ : ni bras ni main qui claque d'une image à l'autre)
+    if (gardien) { tenirBallon(e, dt); garderPose(!!e.saut, dt); }
     tirerMaillot(e, dt);
     if (perso.majTete) perso.majTete();
+  }
+
+  // (22/12) les mains du gardien sur la balle qu'il tient : la paume contre la balle, les doigts autour. Les deux au repos,
+  // la droite pendant le lancer, la gauche qui la tend au pied (sim/gardien.js : mainsSurBalle). La paume (n) et les doigts
+  // (f) de chaque main, dans le repère de son os ; le creux de la paume est à 8,5 cm du poignet.
+  const GANTS = [
+    { B: bras[0], cote: 1, nom: 'gauche', w: 0, n: new THREE.Vector3(-0.104, 0.085, 0.991), f: new THREE.Vector3(0.127, 0.99, -0.065), d: new THREE.Vector3(), q: new THREE.Quaternion() },
+    { B: bras[1], cote: -1, nom: 'droite', w: 0, n: new THREE.Vector3(0.089, 0.083, 0.993), f: new THREE.Vector3(-0.116, 0.991, -0.066), d: new THREE.Vector3(), q: new THREE.Quaternion() },
+  ];
+  const mB = new THREE.Matrix4(), mM = new THREE.Matrix4(), gN = new THREE.Vector3(), gF = new THREE.Vector3(), gL = new THREE.Vector3(), gP = new THREE.Vector3(), gD = new THREE.Vector3(), gQ = new THREE.Quaternion(), gQ2 = new THREE.Quaternion();
+  const PAUME = 0.085;
+  function tenirBallon(e, dt) {
+    const qui = e.mains, bw = e.boule && versMonde3 ? versMonde3(e.boule, bal) : null;
+    if (!bw) return;
+    const r = (e.rayon ?? 0.11) + 0.012;
+    for (const G of GANTS) {
+      // (pendant un arrêt : à mesure que la balle arrive ; lâchée : la main la quitte en 0,1 s, là où le clip la mène)
+      const veut = qui === 'deux' || qui === G.nom, but = veut ? 1 : e.approche ?? 0;
+      G.w = G.w < but ? Math.min(but, G.w + dt / 0.09) : Math.max(but, G.w - dt / 0.12);
+      if (e.saut) G.w = but;
+      const { haut: h0, milieu, bout } = G.B;
+      if (G.w <= 0 || !h0 || !milieu || !bout) continue;
+      const k = lisse(G.w);
+      bout.getWorldPosition(gP); bout.getWorldQuaternion(gQ);
+      gF.copy(G.f).applyQuaternion(gQ); gN.copy(G.n).applyQuaternion(gQ);
+      // d'où la paume vient sur la balle : de là où le clip la met ; à deux mains debout, de chaque côté et un peu devant
+      gD.copy(gP).addScaledVector(gF, PAUME).sub(bw);
+      if (gD.lengthSq() < 1e-5) gD.copy(gN).negate();
+      gD.normalize();
+      if (qui !== 'gauche' && qui !== 'droite') {
+        const debout = clamp((bw.y - racine.position.y - 0.6) / 0.35, 0, 1) * (e.geste && e.geste.type !== 'relance' ? 0.35 : 1);
+        gL.copy(lateral).multiplyScalar(G.cote * 0.9).addScaledVector(avant, 0.34).addScaledVector(haut, -0.26).normalize();
+        gD.lerp(gL, debout).normalize();
+      }
+      if (G.d.lengthSq() < 0.5 || G.w < 0.05) G.d.copy(gD); else G.d.lerp(gD, 1 - Math.exp(-dt / 0.05)).normalize();
+      // les doigts : ceux du clip, à plat sur la balle ; au repos, vers l'avant et vers le haut
+      if (qui === 'deux' && !e.geste) gF.lerp(gL.copy(avant).multiplyScalar(0.62).addScaledVector(haut, 0.7).addScaledVector(lateral, -G.cote * 0.3), 0.85);
+      gF.addScaledVector(G.d, -gF.dot(G.d)).normalize();
+      gN.copy(G.d).negate(); gL.crossVectors(gN, gF);
+      mM.makeBasis(gN, gF, gL);
+      gL.crossVectors(G.n, G.f); mB.makeBasis(G.n, gD.copy(G.f).addScaledVector(G.n, -G.f.dot(G.n)).normalize(), gL.normalize());
+      gQ2.setFromRotationMatrix(mM.multiply(mB.transpose()));
+      // (du ballon serré au lancer, ou d'un plongeon à la marche : la main tourne sur la balle à 14 rad/s au plus, dans le
+      // repère du corps ; elle se retournait d'un coup, de 120°)
+      gQ2.premultiply(qa.copy(racine.quaternion).multiply(corps.quaternion).invert());
+      if (G.w < 0.05 || e.saut) G.q.copy(gQ2); else G.q.rotateTowards(gQ2, dt * 14);
+      gQ2.copy(G.q).premultiply(corps.quaternion).premultiply(racine.quaternion);
+      gF.copy(G.f).applyQuaternion(gQ2);
+      // le poignet : la paume posée sur la balle, moins la longueur de la main ; 45 cm de correction au plus
+      vt.copy(bw).addScaledVector(G.d, r).addScaledVector(gF, -PAUME).sub(gP);
+      const L = vt.length(); if (L > 0.45) vt.multiplyScalar(0.45 / L);
+      ik2(h0, milieu, bout, cible.copy(gP).addScaledVector(vt, k));
+      // (les os des bras portent la carrure : leur échelle n'est pas la même dans les trois axes, d'où les normalisations)
+      bout.getWorldQuaternion(gQ).normalize().slerp(gQ2, k);
+      bout.parent.getWorldQuaternion(qa);
+      bout.quaternion.copy(qa.normalize().invert().multiply(gQ)).normalize();
+      bout.updateMatrixWorld(true);
+    }
   }
 
   diag.commande = cmd.diag; diag.sol = solG.diag;

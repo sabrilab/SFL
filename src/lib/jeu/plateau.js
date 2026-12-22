@@ -33,8 +33,8 @@
 // sous le cube, sur l'acier du gril (eclat()).
 //
 // L'API ne change pas : creerPlateau(renderer, { qualite, base, largeur, hauteur, decor }) rend
-// { scene, camera, renderer, composer, emplacements, points, plans, cadrer, rendre, majTemps, temps, bloom, etalon,
-//   trainees, fxaa, ao, envCube, lyres, flashs, majOmbres, majReflets, logos, DIM }.
+// { scene, camera, renderer, image, emplacements, points, plans, cadrer, rendre, majTemps, temps, envCube, lyres, flashs,
+//   majOmbres, majReflets, logos, DIM }.
 // Emplacements : ecranN, ecranS, ecranE, ecranO, bandeau, mur, banniereG, banniereD, panneauxN, panneauxS, panneauxE,
 // panneauxO, sol, studio, pupitre, commentateur, rubanN, rubanS, rubanE. Chacun a .poser(source) (canvas, image,
 // vidéo, THREE.Texture ou URL) et .ancre, le nœud du GLB posé à cet endroit.
@@ -45,14 +45,9 @@
 // Le chargement est découpé en tâches courtes (une pause entre deux étapes, shaders liés hors du fil principal par
 // compileAsync) ; chaque étape pose un performance.mark « plateau:<étape> » pour trouver celle qui traîne.
 import * as THREE from "three";
-import { EffectComposer } from "three/examples/jsm/postprocessing/EffectComposer.js";
-import { RenderPass } from "three/examples/jsm/postprocessing/RenderPass.js";
-import { UnrealBloomPass } from "three/examples/jsm/postprocessing/UnrealBloomPass.js";
-import { ShaderPass } from "three/examples/jsm/postprocessing/ShaderPass.js";
-import { OutputPass } from "three/examples/jsm/postprocessing/OutputPass.js";
-import { FXAAPass } from "three/examples/jsm/postprocessing/FXAAPass.js";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
+import { creerImage, poserTon } from "./rendu/image.js";
 
 // ---------------------------------------------------------------- dimensions (celles du jet 7 ; verifier.py contrôle le .blend contre elles)
 export const DIM = {
@@ -143,31 +138,6 @@ const V_CONE = `attribute float aLong; attribute float aForce; varying vec3 vN; 
 const F_CONE = `uniform vec3 uCouleur; varying vec3 vN; varying vec3 vV; varying float vH; varying float vF;
   void main() { float bord = pow(abs(dot(normalize(vN), normalize(vV))), 2.2); float a = bord * pow(1.0 - clamp(vH, 0.0, 1.0), 1.6) * vF * smoothstep(2.0, 9.0, length(vV)); gl_FragColor = vec4(uCouleur * a, 1.0); }`;
 // le dernier passage : étalonnage chaud, vignette, aberration légère, grain de pellicule
-export const ETALON = {
-  uniforms: { tDiffuse: { value: null }, uTemps: { value: 0 }, uGrain: { value: 0.018 }, uVignette: { value: 0.045 }, uAberr: { value: 0.00015 }, uChaud: { value: 0.45 },
-    // (14/12) le contraste, le pied des noirs et la saturation se règlent : les valeurs par défaut sont celles des vidéos
-    // (image de télé, noirs débouchés) ; le jeu pose les siennes (match.js)
-    uContraste: { value: 0.9 }, uPied: { value: 0.03 }, uSat: { value: 0.97 }, uCourbe: { value: 0 } },
-  vertexShader: `varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
-  fragmentShader: `uniform sampler2D tDiffuse; uniform float uTemps; uniform float uGrain; uniform float uVignette; uniform float uAberr; uniform float uChaud; uniform float uContraste; uniform float uPied; uniform float uSat; uniform float uCourbe; varying vec2 vUv;
-    float h(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
-    void main() {
-      vec2 d = vUv - 0.5; float r2 = dot(d, d);
-      vec3 c = vec3(texture2D(tDiffuse, vUv - d * uAberr * r2 * 4.0).r, texture2D(tDiffuse, vUv).g, texture2D(tDiffuse, vUv + d * uAberr * r2 * 4.0).b);
-      float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
-      vec3 ombres = vec3(0.92, 0.97, 1.04), hautes = vec3(1.05, 1.0, 0.92);
-      c *= mix(vec3(1.0), mix(ombres, hautes, smoothstep(0.1, 0.7, l)), uChaud);
-      c = mix(vec3(l), c, uSat);
-      c = (c - 0.5) * uContraste + 0.5;
-      // (uCourbe : une courbe en S douce, qui creuse les ombres et tient les hautes lumières sans les brûler)
-      c = mix(c, c * c * (3.0 - 2.0 * c), uCourbe * step(0.0, min(c.r, min(c.g, c.b))));
-      c = c * (1.0 - uPied * 2.3) + vec3(1.067, 1.0, 0.933) * uPied; // le pied des noirs (0,03 : débouchés, comme une image de télé, Sabri 02/11)
-      c *= 1.0 - uVignette * smoothstep(0.08, 0.6, r2 * 1.6);
-      c += (h(vUv * 1013.0 + fract(uTemps * 7.13)) - 0.5) * uGrain;
-      gl_FragColor = vec4(clamp(c, 0.0, 1.0), 1.0);
-    }`,
-};
-
 // ---------------------------------------------------------------- la scène
 export async function creerPlateau(renderer, options = {}) {
   const { qualite = "film", base = "./", decor = null } = options;
@@ -189,7 +159,7 @@ export async function creerPlateau(renderer, options = {}) {
 async function monter(renderer, gltf, Q, { base = "./", largeur = 1080, hauteur = 1920 } = {}) {
   const scene = new THREE.Scene();
   const brume = new THREE.Color(0x0e0b09); scene.background = new THREE.Color(0x050403); scene.fog = new THREE.FogExp2(brume, 0.0052);
-  renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.12; renderer.outputColorSpace = THREE.SRGBColorSpace;
+  poserTon(renderer, 1.25);
   renderer.shadowMap.enabled = Q.ombres; renderer.shadowMap.type = THREE.VSMShadowMap; renderer.shadowMap.autoUpdate = false;
   const temps = { value: 0 };
   const majTemps = []; // fonctions (t) appelées à chaque image
@@ -501,25 +471,8 @@ async function monter(renderer, gltf, Q, { base = "./", largeur = 1080, hauteur 
     sousCube: new THREE.Vector3(0, C.y - C.h / 2 - 1, 0), cube: new THREE.Vector3(0, C.y, 0), tribuneN: new THREE.Vector3(0, 4, -18), tribuneS: new THREE.Vector3(0, 4, 18), studio: new THREE.Vector3(-20.7, 1.6, -10.2), commentateur: new THREE.Vector3(-7.0, 1.4, 13.4) };
   for (const [n, o] of Object.entries(noeuds)) if (n.startsWith("point_")) points[n.slice(6)] = new THREE.Vector3().setFromMatrixPosition(o.matrixWorld);
 
-  // ---- la post-production (celle du jet 7)
-  const rt = new THREE.WebGLRenderTarget(largeur, hauteur, { type: THREE.HalfFloatType, samples: Q.msaa });
-  const composer = new EffectComposer(renderer, rt); composer.setPixelRatio(Q.pr); composer.setSize(largeur, hauteur);
-  composer.addPass(new RenderPass(scene, camera));
-  const ao = null; // (GTAO essayé le 02/11 : halos sombres sur les filets et les fibres ; coupé depuis)
-  const bloom = new UnrealBloomPass(new THREE.Vector2(largeur * Q.bloom, hauteur * Q.bloom), 0.38, 0.5, 1.7); composer.addPass(bloom);
-  // les traînées horizontales d'un objectif anamorphique sur les sources très fortes (projecteurs, LED)
-  const trainees = new ShaderPass({ uniforms: { tDiffuse: { value: null }, uSeuil: { value: 2.2 }, uForce: { value: 0.09 }, uLong: { value: 0.22 } },
-    vertexShader: ETALON.vertexShader,
-    fragmentShader: `uniform sampler2D tDiffuse; uniform float uSeuil; uniform float uForce; uniform float uLong; varying vec2 vUv;
-      void main() { vec3 c = texture2D(tDiffuse, vUv).rgb; vec3 s = vec3(0.0); float tot = 0.0;
-        for (int i = -24; i <= 24; i++) { float f = float(i) / 24.0; vec3 e = texture2D(tDiffuse, vUv + vec2(f * uLong, 0.0)).rgb; float w = exp(-abs(f) * 4.0);
-          s += max(e - vec3(uSeuil), vec3(0.0)) * w; tot += w; }
-        gl_FragColor = vec4(c + s / tot * uForce * 24.0 * vec3(0.85, 0.92, 1.0), 1.0); }` });
-  if (Q.trainees) composer.addPass(trainees);
-  composer.addPass(new OutputPass());
-  // sans MSAA (téléphone), un FXAA après le passage en sRGB, avant le grain
-  let fxaa = null; if (Q.fxaa) { fxaa = new FXAAPass(); composer.addPass(fxaa); }
-  const etalon = new ShaderPass(ETALON); composer.addPass(etalon);
+  // ---- l'image finale (rendu/image.js) : l'anticrénelage, le halo, la courbe de ton et l'étalonnage, en un passage
+  const image = creerImage(renderer, { largeur, hauteur, msaa: Q.msaa, lissage: Q.fxaa });
 
   // ---- la chauffe, par petites tâches : textures une à une, puis chaque matière dessinée seule dans une petite cible
   // (son programme se lie et ses tampons montent dans sa propre tâche), les reflets, et les passes une à une
@@ -555,10 +508,8 @@ async function monter(renderer, gltf, Q, { base = "./", largeur = 1080, hauteur 
   // les matières brillantes changent de programme avec l'environnement : on les relie, une par tâche
   await chaufferScene((m) => m.isMeshStandardMaterial);
   marque("brillants");
-  // les passes de la post-production, une par tâche (ce que ferait composer.render() d'un bloc)
   camera.fov = 35; camera.updateProjectionMatrix();
-  for (const [i, p] of composer.passes.entries()) { if (!p.enabled) continue; p.renderToScreen = composer.isLastEnabledPass(i); p.render(renderer, composer.writeBuffer, composer.readBuffer, 0.016, false); if (p.needsSwap) composer.swapBuffers(); await pause(); }
-  renderer.setRenderTarget(null); petite.dispose();
+  image.chauffer(); petite.dispose();
   marque("passes");
   renderer.shadowMap.needsUpdate = ombresVoulues || Q.ombres;
   await pause();
@@ -590,16 +541,16 @@ async function monter(renderer, gltf, Q, { base = "./", largeur = 1080, hauteur 
   // (14/12, la réalité augmentée : rendu/ar.js) vue : une autre caméra, rendue sans la post-production (la scène seule,
   // sur la vidéo de la caméra ou dans une session WebXR) ; les cônes des projecteurs lisent alors sa place
   function rendre(t, vue = null) {
-    temps.value = t; etalon.uniforms.uTemps.value = t; for (const f of majTemps) f(t);
+    temps.value = t; for (const f of majTemps) f(t);
     const oeil = vue ? pc2.setFromMatrixPosition(vue.matrixWorld) : camera.position;
     for (const c of cones) { pc.copy(oeil).applyMatrix4(c.inv); const u = THREE.MathUtils.clamp((c.h / 2 - pc.y) / c.h, 0, 1), rr = c.r0 + (c.r1 - c.r0) * u;
       const dedans = Math.abs(pc.y) < c.h / 2 + 1 ? THREE.MathUtils.smoothstep(Math.hypot(pc.x, pc.z), rr * 0.9, rr * 2.2) : 1; const f = c.f * dedans;
       if (c.lot.forces[c.i] !== f) { c.lot.forces[c.i] = f; c.lot.aF.needsUpdate = true; } }
     if (vue) { renderer.setRenderTarget(null); renderer.render(scene, vue); return; }
-    composer.render();
+    image.rendre(scene, camera, t);
   }
   marque("pret");
-  return { scene, camera, renderer, composer, emplacements, envCube, ao, trainees, points, plans, cadrer, rendre, majTemps, temps, bloom, etalon, DIM, fxaa,
+  return { scene, camera, renderer, image, emplacements, envCube, points, plans, cadrer, rendre, majTemps, temps, DIM,
     lyres: lyresObj, flashs: flashsObj, infos,
     majOmbres() { renderer.shadowMap.needsUpdate = true; },
     majReflets() { cubeCam.update(renderer, scene); }, logos: { bola: logoBola, sfl: sigleSfl, symbole: logoSymbole } };

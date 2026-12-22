@@ -24,22 +24,16 @@
 // Le repère est celui du plateau : x le long du terrain (buts à ±15 m), z en travers, la caméra de la télé du côté z < 0
 // (le côté de la piste et du passage, d'où l'on arrive).
 //
-// L'API est celle de creerPlateau (plateau.js) pour ce que le jeu en lit : { scene, camera, renderer, composer,
-// emplacements, rendre, majTemps, temps, bloom, etalon, fxaa, majOmbres, majReflets, logos, DIM, lyres, flashs } ; en
-// plus, arrivee(u) : le plan de l'arrivée au terrain (u de 0 à 1), lu par match.js pendant l'intro. Tout ce qui est hors
+// L'API est celle de creerPlateau (plateau.js) pour ce que le jeu en lit : { scene, camera, renderer, image,
+// emplacements, rendre, majTemps, temps, majOmbres, majReflets, logos, DIM, lyres, flashs } ; en plus, arrivee(u) : le plan de l'arrivée au terrain (u de 0 à 1), lu par match.js pendant l'intro. Tout ce qui est hors
 // du city est dans le groupe « st_salle » : la réalité augmentée (rendu/ar.js) le cache comme la salle du plateau.
 //
 // Coût : le décor fixe est fusionné par matière (une douzaine d'appels de dessin, plus les arbres et les poteaux
 // instanciés), sans texture lourde (des toiles peintes ici, 512 px au plus, sauf le gazon du terrain).
 import * as THREE from "three";
-import { EffectComposer } from "three/examples/jsm/postprocessing/EffectComposer.js";
-import { RenderPass } from "three/examples/jsm/postprocessing/RenderPass.js";
-import { UnrealBloomPass } from "three/examples/jsm/postprocessing/UnrealBloomPass.js";
-import { ShaderPass } from "three/examples/jsm/postprocessing/ShaderPass.js";
-import { OutputPass } from "three/examples/jsm/postprocessing/OutputPass.js";
-import { FXAAPass } from "three/examples/jsm/postprocessing/FXAAPass.js";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
-import { DIM, ETALON, svgImage } from "./plateau.js";
+import { DIM, svgImage } from "./plateau.js";
+import { creerImage, poserTon } from "./rendu/image.js";
 import { BATIMENTS, CHEMINS, ARBRES, TERRAINS, PISTES, PARKINGS, HAIES } from "./hippodrome-donnees.js";
 
 // la barrière du city (la même hauteur que la simulation : sim/constantes.js, BARRIERE.h)
@@ -97,10 +91,15 @@ function peindreSol(base, ecart, graine, taches = 0) {
     for (const [ox, oy] of [[0, 0], [-n, 0], [n, 0], [0, -n], [0, n]]) { g.save(); g.translate(ox, oy); g.fillRect(x - rr, y - rr, 2 * rr, 2 * rr); g.restore(); } }
   return c;
 }
-/** Les barreaux de la barrière (le remplissage entre les deux lisses), pour un alphaTest. */
-function peindreBarreaux() {
-  const [c, g] = toile(64, 64); g.clearRect(0, 0, 64, 64); g.fillStyle = "#fff";
-  for (let k = 0; k < 4; k++) g.fillRect(k * 16 + 6, 0, 4, 64);
+/**
+ * (22/12, Bola : « les grilles de l'extérieur dans l'hippodrome de Marcq, elles sont blanches » ; d'après les photos des
+ * journées) Le treillis soudé d'un panneau de 2,5 m : des fils verticaux tous les 5 cm et quatre doubles fils en travers.
+ * Une carte d'opacité, lissée au loin : de près des fils, de loin un voile blanc à travers lequel on voit l'herbe.
+ */
+function peindreTreillis() {
+  const [c, g] = toile(512, 128); g.fillStyle = "#000"; g.fillRect(0, 0, 512, 128); g.fillStyle = "#fff";
+  for (let k = 0; k < 50; k++) g.fillRect(k * 10.24 + 4.3, 0, 1.7, 128);
+  for (const y of [5, 44, 83, 122]) { g.fillRect(0, y - 3, 512, 1.6); g.fillRect(0, y + 2, 512, 1.6); }
   return c;
 }
 /** Une bâche sur la barrière : le logo en blanc sur noir. */
@@ -283,6 +282,19 @@ function tube(a, b, r, seg = 8) {
   const d = new THREE.Vector3().subVectors(b, a), l = d.length(); const g = new THREE.CylinderGeometry(r, r, l, seg, 1, true);
   g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize())); g.translate((a.x + b.x) / 2, (a.y + b.y) / 2, (a.z + b.z) / 2); return g;
 }
+/** Une grille blanche le long d'une ligne brisée (x, z), de hauteur h : la main courante et les poteaux (fer), le treillis, la bordure. */
+function grille(pts, h, pas = 2.5) {
+  const fer = [], treillis = [], beton = [], V = (p, y) => new THREE.Vector3(p[0], y, p[1]);
+  for (let k = 0; k + 1 < pts.length; k++) {
+    const a = pts[k], b = pts[k + 1], l = Math.hypot(b[0] - a[0], b[1] - a[1]), n = Math.max(1, Math.round(l / pas)), bas = 0.16, haut = h - 0.12;
+    fer.push(tube(V(a, h - 0.03), V(b, h - 0.03), 0.05, 7));
+    for (let i = 0; i < n; i++) fer.push(tube(V([a[0] + (b[0] - a[0]) * i / n, a[1] + (b[1] - a[1]) * i / n], 0.05), V([a[0] + (b[0] - a[0]) * i / n, a[1] + (b[1] - a[1]) * i / n], h - 0.02), 0.035, 6));
+    beton.push(poutre(V(a, 0.07), V(b, 0.07), 0.12, 0.14));
+    const g = new THREE.PlaneGeometry(l, haut - bas); const uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setX(i, uv.getX(i) * n);
+    g.rotateY(-Math.atan2(b[1] - a[1], b[0] - a[0])); g.translate((a[0] + b[0]) / 2, (bas + haut) / 2, (a[1] + b[1]) / 2); treillis.push(g);
+  }
+  return { fer, treillis, beton };
+}
 /** Les géométries d'une liste, fusionnées (sans attribut d'uv si l'une n'en a pas). */
 function fondre(liste) {
   const l = liste.filter(Boolean); if (!l.length) return null;
@@ -310,7 +322,7 @@ export async function creerHippodrome(renderer, options = {}) {
   const scene = new THREE.Scene();
   const HORIZON = new THREE.Color(0xd3dbe2);
   scene.background = HORIZON.clone(); scene.fog = new THREE.Fog(HORIZON, 170, 1100);
-  renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 0.88; renderer.outputColorSpace = THREE.SRGBColorSpace;
+  poserTon(renderer, 1.0);
   // (3e passe : les joueurs projettent leur ombre au soleil de décembre, longue ; la carte d'ombre suit donc chaque image,
   // sur le seul city : 52 m de côté, 1024 px sur le téléphone)
   renderer.shadowMap.enabled = !!Q.ombres; renderer.shadowMap.type = Q.ombreDouce ? THREE.PCFSoftShadowMap : THREE.PCFShadowMap; renderer.shadowMap.autoUpdate = !!Q.ombres;
@@ -401,7 +413,9 @@ export async function creerHippodrome(renderer, options = {}) {
   await pause();
 
   // ---- les terrains voisins : gazon (synthétique plus sombre), lignes, buts, poteaux de rugby, mâts d'éclairage
-  const blancs = [], tubesBlancs = [], mats = [], lampes = [], verts = { herbe: [], synth: [] };
+  const blancs = [], tubesBlancs = [], mats = [], lampes = [], betons = [], treillis = [], verts = { herbe: [], synth: [] };
+  const matBlanc = new THREE.MeshLambertMaterial({ color: 0xf2f3f1 }), matBeton = new THREE.MeshLambertMaterial({ color: 0xa9a69e });
+  const matTreillis = (() => { const t = texDe(peindreTreillis()); t.colorSpace = THREE.NoColorSpace; t.wrapT = THREE.ClampToEdgeWrapping; return new THREE.MeshLambertMaterial({ color: 0xf6f7f5, alphaMap: t, transparent: true, depthWrite: false, side: THREE.DoubleSide }); })();
   const ligne = (R, s0, t0, s1, t1) => blancs.push(ruban([auPoint(R, s0, t0), auPoint(R, s1, t1)], 0.12, 0.07));
   const cercle = (R, s, t, ray, de = 0, a = Math.PI * 2) => { const pts = []; for (let k = 0; k <= 32; k++) { const q = de + a * k / 32; pts.push(auPoint(R, s + Math.cos(q) * ray, t + Math.sin(q) * ray)); } blancs.push(ruban(pts, 0.12, 0.07)); };
   const V = (p, y) => new THREE.Vector3(p[0], y, p[1]);
@@ -426,7 +440,7 @@ export async function creerHippodrome(renderer, options = {}) {
     if (!T.sport) {
       // le second city, au fond : sa barrière et ses buts de foot à cinq
       const B = [[-16, -10], [16, -10], [16, 10], [-16, 10], [-16, -10]].map(([s, t]) => auPoint(R, s, t));
-      for (let k = 0; k < 4; k++) { mats.push(poutre(V(B[k], BARRIERE_H), V(B[k + 1], BARRIERE_H), 0.06, 0.06)); mats.push(poutre(V(B[k], BARRIERE_H / 2), V(B[k + 1], BARRIERE_H / 2), 0.03, BARRIERE_H)); }
+      const C = grille(B, BARRIERE_H); tubesBlancs.push(...C.fer); betons.push(...C.beton); treillis.push(...C.treillis);
       for (const s of [-1, 1]) but(R, s * 15, 3, 2, s * 0.45);
       ligne(R, -15, -9, 15, -9); ligne(R, -15, 9, 15, 9); ligne(R, -15, -9, -15, 9); ligne(R, 15, -9, 15, 9); ligne(R, 0, -9, 0, 9); cercle(R, 0, 0, 3);
       for (const [s, t] of [[-19, -12.5], [19, 12.5], [-19, 12.5], [19, -12.5]]) mat(R, s, t, 10, -s, -t);
@@ -461,9 +475,10 @@ export async function creerHippodrome(renderer, options = {}) {
     }
     tubesBlancs.push(...lisse);
   }
-  const matBlanc = new THREE.MeshLambertMaterial({ color: 0xf2f2ee });
   posee(fondre(blancs), decal(new THREE.MeshBasicMaterial({ color: 0xdedfd8, side: THREE.DoubleSide }), 5), "lignes_terrains", dehors, false);
   posee(fondre(tubesBlancs), matBlanc, "tubes_blancs", dehors, false);
+  posee(fondre(betons), matBeton, "bordures", dehors, false);
+  posee(fondre(treillis), matTreillis, "treillis", dehors, false);
   { const g = new THREE.BoxGeometry(0.09, 1.0, 0.09); g.translate(0, 0.5, 0); const im = new THREE.InstancedMesh(g, matBlanc, poteauxLice.length); const M = new THREE.Matrix4();
     poteauxLice.forEach(([x, z], i) => im.setMatrixAt(i, M.makeTranslation(x, 0, z))); im.name = "lices"; dehors.add(im); }
   const matAcier = new THREE.MeshLambertMaterial({ color: 0x8c9196 });
@@ -658,36 +673,23 @@ export async function creerHippodrome(renderer, options = {}) {
     g.setAttribute("aCouche", new THREE.InstancedBufferAttribute(rangs, 1)); im.name = "gazon_fibres"; im.receiveShadow = !!Q.ombres; im.frustumCulled = false; im.renderOrder = -1; city.add(im);
   }
 
-  // la barrière : des poteaux carrés tous les 2 m, deux lisses, des barreaux entre les deux (un alphaTest) ; anthracite
+  // la barrière, comme la vraie : une main courante ronde, des poteaux tous les 2,5 m, un treillis soudé, tout en blanc, sur
+  // une bordure de béton
   const BX = DIM.TL / 2, BZ = DIM.Tl / 2, H = BARRIERE_H;
   {
-    const acier = new THREE.MeshLambertMaterial({ color: 0x2c3034 });
-    const geos = []; const coins = [[-BX, -BZ], [BX, -BZ], [BX, BZ], [-BX, BZ], [-BX, -BZ]];
-    for (let k = 0; k < 4; k++) {
-      const [a, b] = [coins[k], coins[k + 1]]; const l = Math.hypot(b[0] - a[0], b[1] - a[1]);
-      // (les lisses et les poteaux juste derrière la ligne de la simulation : la balle rebondit sur leur face)
-      const o = (p) => [p[0] + Math.sign(p[0]) * 0.05, p[1] + Math.sign(p[1]) * 0.05];
-      geos.push(poutre(V(o(a), H - 0.03), V(o(b), H - 0.03), 0.07, 0.06), poutre(V(o(a), 0.1), V(o(b), 0.1), 0.06, 0.2));
-      const n = Math.round(l / 2);
-      for (let i = 0; i <= n; i++) { const p = o([a[0] + (b[0] - a[0]) * i / n, a[1] + (b[1] - a[1]) * i / n]); geos.push(poutre(V(p, 0), V(p, H + 0.04), 0.08)); }
-    }
-    const o = posee(fondre(geos), acier, "barriere", city, false); if (o) o.castShadow = !!Q.ombres;
-    const tb = texDe(peindreBarreaux()); tb.wrapT = THREE.ClampToEdgeWrapping;
-    const remplir = new THREE.MeshLambertMaterial({ color: 0x2c3034, map: tb, alphaTest: 0.5, side: THREE.DoubleSide });
-    const panneaux = [];
-    for (let k = 0; k < 4; k++) {
-      const [a, b] = [coins[k], coins[k + 1]]; const l = Math.hypot(b[0] - a[0], b[1] - a[1]);
-      const g = new THREE.PlaneGeometry(l, H - 0.26); const uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setX(i, uv.getX(i) * l / 0.64);
-      g.rotateY(-Math.atan2(b[1] - a[1], b[0] - a[0])); g.translate((a[0] + b[0]) / 2 + Math.sign(a[0] + b[0]) * 0.05, 0.2 + (H - 0.26) / 2, (a[1] + b[1]) / 2 + Math.sign(a[1] + b[1]) * 0.05); panneaux.push(g);
-    }
-    const p = posee(fondre(panneaux), remplir, "barriere_barreaux", city, false); if (p) p.castShadow = !!Q.ombres;
+    const coins = [[-BX, -BZ], [BX, -BZ], [BX, BZ], [-BX, BZ], [-BX, -BZ]];
+    // (la lisse et les poteaux juste derrière la ligne de la simulation : la balle rebondit sur leur face)
+    const C = grille(coins.map((q) => [q[0] + Math.sign(q[0]) * 0.06, q[1] + Math.sign(q[1]) * 0.06]), H);
+    for (const [geos, mat, nom] of [[C.fer, matBlanc, "barriere"], [C.beton, matBeton, "barriere_bordure"]]) { const o = posee(fondre(geos), mat, nom, city, true); if (o) o.castShadow = !!Q.ombres; }
+    posee(fondre(C.treillis), matTreillis, "barriere_treillis", city, false).renderOrder = 2;
     // les bâches de la SFL et de BOLA, attachées sur la barrière d'en face (vues par la caméra de la télé) et aux bouts
     const tBola = texDe(peindreBache(logoBola)), tSfl = texDe(peindreBache(sigleSfl));
     for (const t of [tBola, tSfl]) { t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; }
     const bache = (t, x, z, ry) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(3, 0.75), new THREE.MeshLambertMaterial({ map: t, side: THREE.DoubleSide }));
-      m.position.set(x, 0.52, z); m.rotation.y = ry; m.name = "bache"; city.add(m); };
-    bache(tBola, -9, BZ + 0.09, Math.PI); bache(tSfl, -3.5, BZ + 0.09, Math.PI); bache(tBola, 3.5, BZ + 0.09, Math.PI); bache(tSfl, 9, BZ + 0.09, Math.PI);
-    bache(tBola, -BX - 0.09, 5.5, Math.PI / 2); bache(tSfl, BX + 0.09, -5.5, -Math.PI / 2);
+      m.position.set(x, 0.55, z); m.rotation.y = ry; m.name = "bache"; m.receiveShadow = !!Q.ombres; city.add(m); };
+    // (côté terrain, devant le treillis : derrière, il hachait les logos)
+    bache(tBola, -8.75, BZ - 0.005, Math.PI); bache(tSfl, -3.75, BZ - 0.005, Math.PI); bache(tBola, 3.75, BZ - 0.005, Math.PI); bache(tSfl, 8.75, BZ - 0.005, Math.PI);
+    bache(tBola, -BX + 0.005, 6.25, Math.PI / 2); bache(tSfl, BX - 0.005, -6.25, -Math.PI / 2);
   }
   // les buts de foot à cinq : les tubes blancs du cadre du filet (le filet lui-même est celui du jeu, rendu/effets.js)
   {
@@ -730,15 +732,9 @@ export async function creerHippodrome(renderer, options = {}) {
     scene.environment = pm.fromScene(env, 0.02, 0.5, 2000).texture; scene.environmentIntensity = 0.7; pm.dispose();
   }
 
-  // ---- la post-production (celle du plateau, plus légère : pas de traînées, un halo presque éteint)
-  const rt = new THREE.WebGLRenderTarget(largeur, hauteur, { type: THREE.HalfFloatType, samples: Q.msaa });
-  const composer = new EffectComposer(renderer, rt); composer.setSize(largeur, hauteur);
-  composer.addPass(new RenderPass(scene, camera));
-  const bloom = new UnrealBloomPass(new THREE.Vector2(largeur * Q.bloom, hauteur * Q.bloom), 0.2, 0.4, 2.6); composer.addPass(bloom);
-  composer.addPass(new OutputPass());
-  let fxaa = null; if (Q.fxaa) { fxaa = new FXAAPass(); composer.addPass(fxaa); }
-  const etalon = new ShaderPass(ETALON); composer.addPass(etalon);
-  etalon.uniforms.uChaud.value = 0.2; etalon.uniforms.uGrain.value = 0.012;
+  // ---- l'image finale (rendu/image.js) : l'anticrénelage, le halo, la courbe de ton et l'étalonnage, en un passage
+  const image = creerImage(renderer, { largeur, hauteur, msaa: Q.msaa, lissage: Q.fxaa });
+  image.regler({ halo: 0.35, seuil: 1.6 });
 
   // ---- l'arrivée (l'intro du match, lue par match.js) : du parking, on traverse la piste par le passage, on longe le
   // city par son bout, puis la caméra monte à sa place de télé, du côté de la piste
@@ -753,16 +749,17 @@ export async function creerHippodrome(renderer, options = {}) {
   await pause();
   camera.position.set(0, 9, -26); camera.lookAt(0, 0, 0); camera.updateMatrixWorld();
   try { await renderer.compileAsync(scene, camera); } catch { /* le premier rendu compilera */ }
+  image.chauffer();
   renderer.shadowMap.needsUpdate = !!Q.ombres;
 
   function rendre(t, vue = null) {
-    temps.value = t; etalon.uniforms.uTemps.value = t; for (const f of majTemps) f(t);
+    temps.value = t; for (const f of majTemps) f(t);
     if (vue) { renderer.setRenderTarget(null); renderer.render(scene, vue); return; }
-    composer.render();
+    image.rendre(scene, camera, t);
   }
   return {
-    scene, camera, renderer, composer, emplacements: {}, envCube: { value: null }, ao: null, trainees: null, points: { rond: new THREE.Vector3() }, plans: {},
-    cadrer() {}, rendre, majTemps, temps, bloom, etalon, DIM, fxaa, lyres: null, flashs: null, infos: { terrain: "hippodrome" }, arrivee,
+    scene, camera, renderer, image, emplacements: {}, envCube: { value: null }, points: { rond: new THREE.Vector3() }, plans: {},
+    cadrer() {}, rendre, majTemps, temps, DIM, lyres: null, flashs: null, infos: { terrain: "hippodrome" }, arrivee,
     ombresJoueurs: !!Q.ombres, majOmbres() { renderer.shadowMap.needsUpdate = !!Q.ombres; }, majReflets() {}, logos: { bola: logoBola, sfl: sigleSfl, symbole: logoSymbole },
   };
 }

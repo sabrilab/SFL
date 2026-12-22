@@ -20,7 +20,7 @@
 //
 // Rien ici ne dépend de three ni du DOM : le même code tourne dans la page, dans le banc node et dans la prédiction du
 // gardien (predire), qui rejoue l'intégrateur sur une copie.
-import { PAS, G, BALLON as B, BX, BZ, LB, BUT_DL, BUT_H, BUT_P, BUT_COIN, HAUT_FILET, TERRAIN, BARRIERE } from './constantes.js';
+import { PAS, G, BALLON as B, BX, BZ, LB, BUT_DL, BUT_H, BUT_P, BUT_COIN, HAUT_FILET, TERRAIN, BARRIERE, suivreTerrain } from './constantes.js';
 import { exp, hypot } from './maths.js';
 
 const R = B.R;
@@ -159,8 +159,8 @@ function mur(b, axe, lim, ev) {
 // Vu de côté (d = profondeur derrière la ligne, y = hauteur), le filet suit le cadre des tubes : le toit, de la barre
 // (0 ; BUT_H) au coin BUT_COIN, et le fond, du coin au sol à BUT_P. Les normales sortantes (vers l'extérieur du but) :
 const plan = (d0, y0, d1, y1) => { const dd = d1 - d0, dy = y1 - y0, l = hypot(dd, dy); return { d0, y0, nd: -dy / l, ny: dd / l }; };
-export const TOIT_FILET = plan(0, BUT_H, BUT_COIN[0], BUT_COIN[1]);
-export const FOND_FILET = plan(BUT_COIN[0], BUT_COIN[1], BUT_P, 0);
+export let TOIT_FILET, FOND_FILET;
+suivreTerrain(() => { TOIT_FILET = plan(0, BUT_H, BUT_COIN[0], BUT_COIN[1]); FOND_FILET = plan(BUT_COIN[0], BUT_COIN[1], BUT_P, 0); });
 
 /**
  * Un pan du filet (normale sortante n, dans le repère du jeu) dans lequel la balle s'enfonce de pen (m) : il cède comme
@@ -388,6 +388,24 @@ export function predire(b, test, tMax = 2.5) {
   for (let t = 0; t <= tMax; t += PAS) {
     pasBalle(q, null);
     if (test(q, t + PAS)) return { t: t + PAS, p: { ...q.p }, v: { ...q.v } };
+  }
+  return null;
+}
+
+/**
+ * (22/12, « quand la balle, elle retombe surtout, on voit pas où elle va arriver ») Où et quand un ballon en l'air retombe :
+ * { t (s), x, z, sommet (m, le plus haut d'ici là) }, ou null s'il est tenu, au sol, ou s'il ne retombe pas avant tMax. C'est
+ * la physique du jeu qui le dit (traînée, effet, barrières, poteaux) : l'anneau que la vue pose au sol tombe juste.
+ */
+export function pointChute(b, tMax = 3.2) {
+  if (b.garde != null || (b.p.y <= R + 0.02 && b.v.y < 0.5)) return null;
+  const q = copierBalle(b, prediction);
+  let sommet = q.p.y;
+  for (let t = PAS; t <= tMax; t += PAS) {
+    const vy = q.v.y;
+    pasBalle(q, null);
+    if (q.p.y > sommet) sommet = q.p.y;
+    if (vy < 0 && q.p.y < R + 0.12 && (q.v.y >= 0 || q.p.y <= R + 1e-4)) return { t, x: q.p.x, z: q.p.z, sommet };
   }
   return null;
 }

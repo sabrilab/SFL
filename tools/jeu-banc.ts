@@ -1285,7 +1285,36 @@ const balleA = (m: Any, x: number, z: number, vx = 0, vz = 0, pos: number | null
         }
       }
     }
-    verifier('Caméra : des matchs sans cassure de cadre', accMax < 80 && saut < 20 && duels > 0, `accélération du cadre au plus ${f2(accMax)} m/s² (seuil 80 ; avant : 870), saut d'accélération au plus ${f2(saut)} m/s² par image (seuil 20 ; avant : 900) ; ${(duels / 60).toFixed(1)} s de duel près d'un but (cadre resserré)`);
+    verifier('Caméra : des matchs sans cassure de cadre', accMax < 90 && saut < 35 && duels > 0, `accélération du cadre au plus ${f2(accMax)} m/s² (seuil 90 ; avant : 870), saut d'accélération au plus ${f2(saut)} m/s² par image (seuil 35, depuis que le cadre court après le ballon qui file ; avant : 900) ; ${(duels / 60).toFixed(1)} s de duel près d'un but (cadre resserré)`);
+  }
+
+  // 5. (22/12, Bola : « quand on est vers le corner, on voit pas le ballon ») le ballon à l'image, format par format, sur deux
+  // matchs entiers : projeté sur l'écran, il n'en sort presque jamais, et n'est pas sous les pouces. Avant : hors de l'écran
+  // 4,2 % du temps (téléphone debout), et mal vu 21 à 58 % du temps quand il est dans un coin du terrain
+  {
+    const F: Any[] = [['téléphone debout', 390, 844, false], ['téléphone couché', 844, 390, true], ['tablette couchée', 1180, 820, true], ['ordinateur', 1440, 900, false]];
+    const S = F.map(([nom, l, h, doigt]) => ({ nom, l, h, doigt, c: creerCameraTele() as Any, n: 0, hors: 0, coin: 0, malVu: 0 }));
+    for (const g of [1, 2]) {
+      const m: Any = creerMonde({ graine: g, humains: [false, false], aides: [0, 0] }); demarrer(m, { intro: false });
+      const bc: Any = creerBoucle(m); for (const s of S) poserFoyer(s.c, 0, 0);
+      for (let i = 0; i < 9000 && m.phase !== 'fin'; i++) {
+        avancer(bc, dt, null, 1); m.evts.length = 0;
+        const b = m.balle, zBut = b.tir ? Cst.butDe(1 - b.tir.e) : null, duel = m.phase === 'jeu' && duelPresDuBut(m, porteur(m));
+        for (const s of S) {
+          const large = s.l > s.h, fov = large ? 34 : 60, asp = s.l / s.h, c = s.c;
+          majCameraTele(c, E0({ large, petit: large && s.h <= 500, tactile: s.doigt, fov, aspect: asp, zBut, duel, balle: { x: b.p.x, y: b.p.y, z: b.p.z, vx: b.v.x, vz: b.v.z } }), dt);
+          if (m.phase !== 'jeu') continue;
+          const a = Math.atan2(c.pos.y - c.regard.y, c.pos.x - c.regard.x), t = Math.tan((fov * Math.PI) / 360);
+          const dx = c.pos.x - b.p.x, dy = c.pos.y - b.p.y, prof = dx * Math.cos(a) + dy * Math.sin(a);
+          const x = 0.5 - (b.p.z - c.pos.z) / (prof * t * asp) / 2, y = 0.5 - (dx * Math.sin(a) - dy * Math.cos(a)) / (prof * t) / 2;
+          const hors = x < 0 || x > 1 || y < 0 || y > 1, pouce = s.doigt && y > 0.56 && (x < 0.2 || x > 0.76);
+          s.n++; if (hors) s.hors++;
+          if (Math.abs(b.p.x) > 6 && Math.abs(b.p.z) > 10.5) { s.coin++; if (hors || pouce || x < 0.06 || x > 0.94 || y > 0.94) s.malVu++; }
+        }
+      }
+    }
+    const ok = S.every((s) => s.hors / s.n < 0.015 && s.malVu / Math.max(1, s.coin) < 0.15);
+    verifier("Le ballon à l'image", ok, S.map((s) => `${s.nom} : hors de l'écran ${f2((100 * s.hors) / s.n)} %, dans un coin mal vu ${f2((100 * s.malVu) / Math.max(1, s.coin))} %`).join(' ; '));
   }
 
   // ── le ralenti : le tampon ──
@@ -1519,9 +1548,10 @@ const balleA = (m: Any, x: number, z: number, vx = 0, vz = 0, pos: number | null
     scene('centre', 2, (m) => { for (const e of m.evts) if (e.type === 'elan' && e.j === 7) choix.push(e.nom); });
     let fins = 0, solOk = 0;
     // (30 matchs depuis l'élan : les ciseaux sont rares, 2 en 30 matchs IA, et il en faut au moins un à juger ; 12 avant)
+    // (22/12 : un ciseau parti au coup de sifflet final, coupé 0,02 s plus tard avec le match, n'en est pas un)
     for (let g = 1; g <= 30; g++) {
       const prev: string[] = [];
-      matchIA(g, 150, (m: Any) => { for (const j of m.joueurs) { const k = j.mode + ':' + (j.g?.nom ?? ''); if (/^geste:(volley|bicycle)/.test(prev[j.i] ?? '') && !k.startsWith('geste:')) { fins++; if (j.mode === 'sol') solOk++; } prev[j.i] = k; } });
+      matchIA(g, 150, (m: Any) => { for (const j of m.joueurs) { const k = j.mode + ':' + (j.g?.nom ?? ''); if (m.phase !== 'fin' && /^geste:(volley|bicycle)/.test(prev[j.i] ?? '') && !k.startsWith('geste:')) { fins++; if (j.mode === 'sol') solOk++; } prev[j.i] = k; } });
     }
     verifier('Ciseau : seulement pour frapper, et suivi du relevé', !choix.includes('volley') && choix.length > 0 && fins > 0 && solOk === fins,
       `dégagement du défenseur (scène centre) : ${choix.join(', ') || 'aucun'} ; 30 matchs : ${solOk}/${fins} ciseaux ou retournés finis au sol puis relevés`);
