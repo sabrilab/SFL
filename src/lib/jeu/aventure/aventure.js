@@ -21,6 +21,7 @@ import { creerSol } from './sol.js';
 import { monterVille } from './ville.js';
 import { toile } from './matieres.js';
 import { creerLumiere, appliquer, eclairerCorps, creerPres, creerOmbreLoin, creerReflet, creerPieds } from './lumiere.js';
+import { ecrireJoints, reglerCapsules } from '../rendu/lumiere.js';
 import { creerMeteo } from './meteo.js';
 import { creerTemps, ambiance, DEPARTS_TEMPS, NOMS_TEMPS } from './temps.js';
 import { VILLES, villesDe } from './geo.js';
@@ -360,8 +361,14 @@ export async function creerAventure(boite, { apparence = null, progression, mond
     pieds.maj(auxPieds, 0.25 + 0.75 * (1 - borne(A.force / 3, 0, 1))); vueM.pieds(pieces, 0.85);
     projeter();
   }
+  /** Les creux d'un corps suivent ses os, comme dans les matchs (rendu/lumiere.js) : un bras contre le torse, la tête sur les épaules. Ceux qu'on voit de près. */
+  function creux() {
+    reglerCapsules(qualite > 0 ? 10 : 0); if (!qualite) return;
+    const un = (p) => { const R = p.racine; if (!R.visible || (R.position.x - cam.position.x) ** 2 + (R.position.z - cam.position.z) ** 2 > 250) return; R.updateWorldMatrix(true, true); ecrireJoints(p); };
+    un(moi); for (const p of vueP.corps) un(p); for (const q of missions) for (const g of q.gens ?? []) un(g);
+  }
   function dessiner() {
-    cam.updateMatrixWorld(); sol.suivre(cam.position.x, cam.position.z); if (ville && pos.y < 400) { const x = pos.x + Math.sin(vueCam.a) * 60, z = pos.z + Math.cos(vueCam.a) * 60; pres.maj(x, z); ombreLoin.maj(x, z, A.soleil); } else U.aPres.value = U.aOmbre.value = 0; reflet.maj(scene, cam, qualite > 1 && pos.y < 40 ? A.mouille : 0);
+    cam.updateMatrixWorld(); creux(); sol.suivre(cam.position.x, cam.position.z); if (ville && pos.y < 400) { const x = pos.x + Math.sin(vueCam.a) * 60, z = pos.z + Math.cos(vueCam.a) * 60; pres.maj(x, z); ombreLoin.maj(x, z, A.soleil); } else U.aPres.value = U.aOmbre.value = 0; reflet.maj(scene, cam, qualite > 1 && pos.y < 40 ? A.mouille : 0);
     renderer.toneMappingExposure = jour.expo || A.expo; graduer(A.nuit, A.couvert, jour.part); image.halo.enabled = qualite > 0; image.rendre(vueM.lieux.length && phase === 'sol' ? deux : scene, cam, T);
   }
   function boucler(t) {

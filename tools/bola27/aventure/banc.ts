@@ -17,7 +17,7 @@
 import { readFileSync } from "node:fs";
 import { VILLES, creerSolide, lireVille, rueProche } from "../../../src/lib/jeu/aventure/geo.js";
 import { MISSIONS, NATIONS, estRue, tableau } from "../../../src/lib/jeu/aventure/missions.js";
-import { atterrir, placer } from "../../../src/lib/jeu/aventure/places.js";
+import { atterrir, cacheLeJeu, placer } from "../../../src/lib/jeu/aventure/places.js";
 import { NEUF, acheter, avancee, delier, finir, gainReel, noteDe, ramasser, relier, statsDe, statsEnJeu, xpPour } from "../../../src/lib/jeu/aventure/progression.js";
 import { lireReponse } from "../../../src/lib/jeu/aventure/compte.js";
 import { MOYENNE } from "../../../src/lib/jeu/sim/caractere.js";
@@ -50,7 +50,9 @@ for (const ville of Object.keys(VILLES)) {
     const demi = VILLES[ville as keyof typeof VILLES].demi;
     dire(!solide.hauteur(p.x, p.z) && recul < 1.5, `${ville}/${m.id} : la place est dans un mur (repoussé de ${recul.toFixed(1)} m)${p.terrain ? ` ; terrain ${(p.terrain.a * 2).toFixed(0)} × ${(p.terrain.b * 2).toFixed(0)} m` : ""}`);
     dire(!solide.hauteur(a.x, a.z) && chemin > 0.85, `${ville}/${m.id} : on ne l'atteint pas à pied (${(chemin * 100).toFixed(0)} %)`);
-    if (m.type === "duel") { const { ux, uz } = p as P & { ux: number; uz: number }; let murs = 0; for (let l = -10.2; l <= 10.2; l += 0.6) for (let t = -4.9; t <= 4.9; t += 0.49) if (solide.hauteur(p.x + ux * l - uz * t, p.z + uz * l + ux * t)) murs++; dire(!murs, `${ville}/${m.id} : la cage est dans un mur (${murs} points)`); }
+    if (m.type === "duel") { const { ux, uz } = p as P & { ux: number; uz: number }; let murs = 0; for (let l = -10.2; l <= 10.2; l += 0.6) for (let t = -4.9; t <= 4.9; t += 0.49) if (solide.hauteur(p.x + ux * l - uz * t, p.z + uz * l + ux * t)) murs++; dire(!murs, `${ville}/${m.id} : la cage est dans un mur (${murs} points)`);
+      const R = reperes(p as never), cache = cacheLeJeu(Object.values(places)), ici = (X: number, Z: number, e: number) => { const v = R.versVille(X, Z); return cache(v.x, v.z, e); }; // (derrière le but du joueur : ni tronc ni mât devant l'œil)
+      dire([11, 14, 16.7].every((Z) => [-2.8, 0, 2.8].every((X) => ici(X, Z, 0))) && ici(6, 15, 3) && !ici(0, -15, 1.5) && !ici(9, 0, 3), `${ville}/${m.id} : rien devant la caméra`); }
     dire(Math.max(Math.abs(p.x), Math.abs(p.z)) < demi - 40, `${ville}/${m.id} : au bord de la carte`);
     if (m.type === "match" && !("salle" in m && m.salle)) dire(!!p.terrain && !solide.hauteur(p.terrain.x, p.terrain.z), `${ville}/${m.id} : pas de terrain dégagé à cet endroit`);
   }
