@@ -267,7 +267,7 @@ export function pasProgramme(m, j) {
   const D = hypot(pr1.x, pr1.z), geste = !!j.g;
   if (D > C.portee + 0.1) { annulerTouche(m, j); j.tp = null; return false; }
   if (T.type === 'passeVive') {
-    const spec = T.a.spec; syncCharge(j, spec); publierVisee(m, j, spec, viser(m, j, spec, true));
+    const spec = T.a.spec; publierVisee(m, j, spec, viser(m, j, spec, true)); // (sa charge et sa visée : pasDemande, au même pas)
     // (la touche encore tenue : elle se charge, comme les autres passes)
     if (spec.charge && spec.tenu && h < 0.03) { annulerTouche(m, j); if (j.ct) j.ct.t = -9; j.tp = null; j.demande = { spec, t0: m.t, tient: T.a.tient, elan: true, tenue: true }; return false; }
   }
@@ -339,6 +339,21 @@ export function marquerTouche(m, j, pied, vx, vz, surface = j.ct?.surface ?? 'av
   const b = m.balle;
   annoncer(j, m.t, pied, surface, b.p.x, b.p.y, b.p.z, j.ct?.dx ?? sin(j.cap), j.ct?.dz ?? cos(j.cap), vx, vz);
   j.toucheT = m.t;
+}
+
+/**
+ * (22/12) La conduite serrée : un adversaire arrive devant lui (dans C.serre.h s il sera à moins de C.serre.de m), il raccourcit ses
+ * touches et garde la balle dans ses pas, prête pour une passe ou un crochet. 0 : le champ est libre, il la pousse ; 1 : à chaque
+ * foulée. (Compté sur 24 matchs : poussée un mètre devant lui, l'adversaire y était avant son pied, et la passe demandée se perdait.)
+ */
+function serrer(m, j, ux, uz) {
+  const S = JEU.conduite.serre; let k = 0;
+  for (const o of m.joueurs) {
+    if (o.e === j.e || o.absent || o.mode === 'sol') continue;
+    const x = o.p.x - j.p.x + (o.v.x - j.v.x) * S.h, z = o.p.z - j.p.z + (o.v.z - j.v.z) * S.h, av = x * ux + z * uz;
+    if (av > -0.5) k = Math.max(k, clamp((S.de - hypot(av, S.cote * (x * uz - z * ux))) / S.sur, 0, 1));
+  }
+  return k;
 }
 
 /**
@@ -503,7 +518,8 @@ function conduireParTouches(m, j, ux, uz, s, d) {
     // la touche suivante : au rythme voulu (toutes les C.pasTrot foulées, C.pasSprint en sprint ; en tournant, à chaque
     // pas), mais à un instant où un pied passera devant
     const vm = Math.max(0.8, (s + vW) / 2), pas = 0.5 / cadence(vm, true);
-    let T0 = raison === 'relance' ? 0.3 : raison === 'sort' ? 0.24 : clamp((sprint ? C.pasSprint : C.pasTrot) * pas, 0.22, C.tMax);
+    const serre = tourne ? 0 : serrer(m, j, ux, uz), pasT = sprint ? C.pasSprint : C.pasTrot;
+    let T0 = raison === 'relance' ? 0.3 : raison === 'sort' ? 0.24 : clamp((pasT + (C.serre.pas - pasT) * serre) * pas, 0.22, C.tMax);
     // (en virage : quand le corps aura presque fini de tourner, un quart à une demi-seconde)
     if (tourne) for (T0 = 0.22; T0 < 0.56; T0 += 0.04) { corpsDans(j, T0, ux, uz, vW, qC); if (Math.abs(enrouler(hu - qC.h)) < 0.45) break; }
     let suivant = 1 - pied; T = T0;
@@ -533,7 +549,7 @@ function conduireParTouches(m, j, ux, uz, s, d) {
     }
     // (pas plus de C.dv m/s d'écart avec lui : une touche, pas une frappe ; en ligne droite, C.dvDroit : au-delà, la
     // balle sortirait de sa portée avant de ralentir)
-    const ox = vx - j.v.x, oz = vz - j.v.z, o = hypot(ox, oz), oMax = droit || raison === 'sous' || raison === 'presse' ? C.dvDroit : C.dv;
+    const ox = vx - j.v.x, oz = vz - j.v.z, o = hypot(ox, oz), oMax = droit || raison === 'sous' || raison === 'presse' ? C.dvDroit + (C.serre.dv - C.dvDroit) * serre : C.dv;
     if (o > oMax) { vx = j.v.x + (ox / o) * oMax; vz = j.v.z + (oz / o) * oMax; }
   }
   b.v.x = vx; b.v.z = vz; if (b.p.y < R + 0.03) b.v.y = Math.min(b.v.y, 0);
@@ -1029,7 +1045,8 @@ function lancerPrise(m, j) {
   const envie = (Math.abs(Math.round(b.dernierT * 120) * 104729 + j.i * 7919) % 997) / 997;
   const A = b.p.y > 0.4 || b.v.y > 1 ? choisirAir(j, b, VP, envie < 0.45 ? 0.7 : 0) : null, air = !!A && (!C || A.cout < C.cout);
   if (air) C = A;
-  if (!C || C.T > (air ? TEMPS_AIR : TEMPS_PRISE).part || C.cout > SEUIL_PRISE) return false;
+  // (il attend le dernier moment pour choisir ; une balle qui se traîne jusqu'à lui, elle, est déjà là)
+  if (!C || C.cout > SEUIL_PRISE || (C.T > (air ? TEMPS_AIR : TEMPS_PRISE).part && (air || arrivee(b, j, 0.62) > 0.12))) return false;
   const D = air ? tracerAir(j, C, VP) : tracerPrise(j, C, VP);
   D.b0 = b.dernierT; D.stop = VP.stop; D.vers = VP.h; D.dit = 0; D.cout = C.cout;
   // (un adversaire sur lui, vu de lui : le bras de ce côté-là le tient, rendu/controles.js)
@@ -1114,6 +1131,18 @@ function annoncerPrise(m, j, neuf) {
 const MOU = 0.45;
 
 /** Chaque pas : ceux vers qui la balle arrive au sol préparent leur prise (avant les boucles de monde.js, balle libre). */
+/** Il achève une frappe, une passe ou un demi-tour, et la balle lui revient (un contre, une déviation) : son corps est libre de la prendre. */
+function acheve(g) {
+  if (g.type === 'pivot') { const u = g.t / duree(g.nom); return u < 0.15 || u > 0.55; }
+  return !!g.fait && !!g.donnees?.plan && (estFrappe(g.type) || g.type === 'passe') && g.t > g.impact + 0.12;
+}
+/** La passe d'un partenaire à un autre : il la laisse passer, sauf si elle lui arrive dans les jambes. */
+export const pasPourLui = (m, j) => {
+  const r = m.balle.recepteur;
+  if (r == null || r === j.i || m.joueurs[r].e !== j.e) return false;
+  const t = arrivee(m.balle, j, 0.62);
+  return t < 0 || rencontre(m.balle, j, t, prR).d > 0.4;
+};
 export function preparerPrises(m) {
   const b = m.balle;
   if (b.garde != null || b.possesseur != null || b.p.y > 3.4) return;
@@ -1121,17 +1150,19 @@ export function preparerPrises(m) {
   let tot = Infinity; // (quand elle sera au pied du premier qui la prend)
   for (const j of m.joueurs) if (enPrise(j) && !j.g.donnees.fait) tot = Math.min(tot, j.g.donnees.F.T - j.g.t);
   for (const j of m.joueurs) {
-    if (j.absent || j.gardien || j.g || (j.demande && !j.demande.tenue) || j.file || j.int?.action || j.tp) continue;
+    if (j.absent || j.gardien || (j.g && !acheve(j.g)) || (j.demande && !j.demande.tenue) || j.file || j.int?.action || j.tp) continue;
     const pourLui = R1 === j;
-    // (la passe d'un partenaire à un autre n'est pas pour lui ; une balle lente, sans destinataire, il va dessus et la conduit)
-    if (R1 && !pourLui && R1.e === j.e) continue;
     if (Math.abs(b.p.x - j.p.x) > 8 || Math.abs(b.p.z - j.p.z) > 8) continue;
-    if (!pourLui && hypot(b.v.x - j.v.x, b.v.z - j.v.z) < (vb < 5.5 ? 5.5 : 4)) continue;
+    // (une balle lente, sans destinataire, il va dessus et la conduit ; à l'arrêt, il la laisse venir et la prend)
+    if (!pourLui && (hypot(b.v.x - j.v.x, b.v.z - j.v.z) < (hypot(j.v.x, j.v.z) < 1.2 ? 2.2 : vb < 5.5 ? 5.5 : 4) || pasPourLui(m, j))) continue;
     const t = arrivee(b, j, 0.62);
     if (t < 0 || t > TEMPS_AIR.tard || t > tot + 0.02) continue;
     if (!pourLui && R1 && !enPrise(R1)) { const tr = arrivee(b, R1, 0.62); if (tr >= 0 && tr < t) continue; }
-    if (rencontre(b, j, t, prR).d > 1.25 || !peutControler(m, j, false, 3.4)) continue;
-    if (lancerPrise(m, j)) tot = Math.min(tot, j.g.donnees.F.T);
+    if (rencontre(b, j, t, prR).d > 1.25) continue;
+    const g = j.g, mode = j.mode;
+    if (g) { j.g = null; j.mode = 'loco'; }
+    if (peutControler(m, j, false, 3.4) && lancerPrise(m, j)) tot = Math.min(tot, j.g.donnees.F.T);
+    else if (g) { j.g = g; j.mode = mode; }
   }
 }
 
@@ -1142,16 +1173,19 @@ export function preparerPrises(m) {
 export function laisserVenir(m, j, it) {
   const b = m.balle, v = hypot(b.v.x, b.v.z);
   if (v < 1.5 || b.p.y > 0.6 || !(it.dx || it.dz)) return false;
-  const ta = arrivee(b, j, 0.62);
-  if (ta < 0 || ta > 0.75) return false;
+  // (pas encore parti, il l'attend de plus loin : lancé, il devait se retourner vers elle un instant après)
+  const ta = arrivee(b, j, 0.62), lance = j.v.x * it.dx + j.v.z * it.dz > 2.2;
+  if (ta < 0 || ta > (lance ? 0.75 : 1.1)) return false;
   const ux = b.v.x / v, uz = b.v.z / v, l = (j.p.x - b.p.x) * ux + (j.p.z - b.p.z) * uz, ox = b.p.x + ux * l - j.p.x, oz = b.p.z + uz * l - j.p.z, o = hypot(ox, oz);
   j.int.vaBalle = true;
-  if (j.v.x * it.dx + j.v.z * it.dz > 2.2) {
+  if (lance) {
     if (o > 0.15) { const x = it.dx + 1.3 * ox, z = it.dz + 1.3 * oz, n = hypot(x, z) || 1; j.int.dx = x / n; j.int.dz = z / n; }
     return true;
   }
-  j.int.allure = o > 0.16 ? clamp(o / Math.max(0.15, ta) / CORPS.vTrot, 0, 1) : 0; j.int.sprint = 0; j.int.regard = b.p;
-  if (o > 1e-6) { j.int.dx = ox / o; j.int.dz = oz / o; }
+  // (une passe qui meurt avant lui : il fait un pas vers elle)
+  const x = ox - ux * Math.max(0, 4.2 - v) * 0.5, z = oz - uz * Math.max(0, 4.2 - v) * 0.5, n = hypot(x, z);
+  j.int.allure = n > 0.16 ? clamp(n / Math.max(0.15, ta) / CORPS.vTrot, 0, v < 4.2 ? 0.5 : 1) : 0; j.int.sprint = 0; j.int.regard = b.p;
+  if (n > 1e-6) { j.int.dx = x / n; j.int.dz = z / n; }
   return true;
 }
 
@@ -1244,7 +1278,7 @@ function toucherPrise(m, j, g, D, t) {
   if (!D.air || D.jambe) { const c = j.ct; c.t = m.t; c.x = b.p.x; c.y = b.p.y; c.z = b.p.z; c.dx = D.type === 'volee' ? sin(D.h0) : (ox - bvx) / dv; c.dz = D.type === 'volee' ? cos(D.h0) : (oz - bvz) / dv; c.vx = vP.x; c.vz = vP.z; c.surface = T0.surface; c.pied = D.pied; }
   j.toucheT = m.t; j.ctControle = null; j.ctN = null;
   if (possede && !D.air) { j.cdT = m.t; j.cdU = VP.stop ? ARRETE : VP.h; j.cdSuite = m.t + (VP.stop ? 0.5 : 0.36); j.cdPrevu = null; }
-  m.ev('controle', { j: j.i, q, vin, surface: corps, possede, rate, tir: !!etaitTir, clip: 'prise_' + D.type, pied: D.pied, sj, gauche: (b.p.x - j.p.x) * cos(j.cap) - (b.p.z - j.p.z) * sin(j.cap) > 0 });
+  m.ev('controle', { j: j.i, q, vin, surface: corps, possede, rate, tir: !!etaitTir, clip: 'prise_' + D.type, pied: D.pied, sj, cote: D.c * T0.ici[0], gauche: D.c * T0.ici[0] > 0 });
   if (possede) compterUneDeux(m, j);
 }
 
@@ -1458,7 +1492,9 @@ export function pasDemande(m, j) {
   const dm = j.demande;
   if (j.int) j.int.tourne = null;
   j.arme = null;
-  if (j.vif) garderCourse(m, j);
+  // (22/12 : le stick d'abord, sa course ensuite. Lu après, tant que le doigt n'était pas levé, il montrait sa course : une passe sur sept,
+  // demandée sous pression, partait devant lui et pas vers le coéquipier visé)
+  if (j.vif) { if (j.tp?.type === 'passeVive') syncCharge(j, j.tp.a.spec); garderCourse(m, j); }
   if (!dm) return;
   const b = m.balle, spec = dm.spec, p = porteur(m), prise = p && p.e !== j.e && p !== j;
   // (22/12) la balle qu'il voulait frapper vient d'arriver à lui : il a de nouveau le temps de se tourner et de la frapper. Contrôlée

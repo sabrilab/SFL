@@ -45,6 +45,7 @@ export const PAS = {
   avance: 0.02,                     // s : le talon se lève pour la hanche telle qu'elle sera dans ce temps-là
   appuiMin: 0.085,                  // s : un pied qui vient de se poser porte au moins ce temps-là
   bassin: 0.085,                    // la descente du bassin au plus
+  fente: 0.15,                      // (22/12) et pour aller chercher une balle au bout de la jambe : il se fend
   tendue: 0.985,                    // la part de la longueur de jambe qu'on s'autorise
   tordu: 58 * DEG,                  // l'angle entre le pied posé et le corps au-delà duquel le pied se relève
   genou: 1250 * DEG,                // rad/s : l'ouverture ou la flexion la plus vive du genou, en course et dans un virage…
@@ -547,7 +548,10 @@ export function creerJambes(perso) {
 
     // ── 5. le bassin descend si une jambe est trop courte ──
     for (const P of pieds) if (P.sol || P.wC > 0.5) baisse = Math.max(baisse, P.H.distanceTo(P.out) - (P.lc + P.lt) * PAS.tendue);
-    const cb = clamp(baisse * 1.25, 0, PAS.bassin), n = Math.max(1, Math.ceil(dt * 120)), h = dt / n, om = cb > e.bassin ? 26 : 13;
+    // (22/12 : un geste dessiné sait d'avance que la balle sera au bout de la jambe, rendu/figures.js)
+    let fente = false;
+    if (FG) for (const P of pieds) { const c = FG.contact(P.i); if (!c || FG.tir()) continue; fente = true; if (c.tau > 0) baisse = Math.max(baisse, c.manque); }
+    const cb = clamp(baisse * 1.25, 0, fente ? PAS.fente : PAS.bassin), n = Math.max(1, Math.ceil(dt * 120)), h = dt / n, om = cb > e.bassin ? 26 : 13;
     for (let i = 0; i < n; i++) { e.bassinV += (om * om * (cb - e.bassin) - 2 * om * e.bassinV) * h; e.bassin += e.bassinV * h; }
     const db = e.bassin * ctx.libre;
     // (la jambe rendue au clip en 0,1 s : ce qui la retient — genou, cheville, vrille — cède d'une part égale à chaque image, au lieu

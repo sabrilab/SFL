@@ -267,15 +267,17 @@ function sceneConduite(graine: number, defenseur: boolean) {
 // ─────────────────────────── le contrôle orienté ───────────────────────────
 {
   const res: Record<string, { q: number; d: number }> = {};
+  // (22/12 : une passe pour lui, partie de 8 m, le stick vraiment poussé : le contrôle est un geste qui commence avant la balle, et à
+  // l'arrêt il la garde sous lui, il n'y a rien à orienter)
   for (const vin of [6, 10, 14, 18, 22]) for (const ang of [0, 45, 90, 135]) {
-    const m: Any = creerMonde({ graine: 3, humains: [true, false], aides: [0.5, 0], presents: [4] });
+    const m: Any = creerMonde({ graine: 3, humains: [true, false], aides: [1, 0], presents: [4] });
     demarrer(m, { intro: false });
     const j = m.joueurs[4]; j.p.x = 0; j.p.z = 0; j.cap = 0;
-    const b = m.balle; b.p.x = 0; b.p.z = 6; b.v.z = -vin; rouler(b); b.possesseur = null; b.dernier = 9; b.dernierT = 0;
+    const b = m.balle; b.p.x = 0; b.p.z = 8; b.v.z = -vin; rouler(b); b.possesseur = null; b.dernier = 9; b.dernierT = -1; b.recepteur = 4;
     m.controle[0] = 4;
     // la sortie voulue : ang degrés par rapport à la course de la balle (−z)
     const a = (ang * Math.PI) / 180;
-    const it = { dx: Math.sin(a), dz: -Math.cos(a), allure: 0.05, sprint: 0 };
+    const it = { dx: Math.sin(a), dz: -Math.cos(a), allure: 0.8, sprint: 0 };
     let q = -1, t0 = 0;
     for (let i = 0; i < 240; i++) {
       pas(m, [it, null]);
@@ -285,11 +287,13 @@ function sceneConduite(graine: number, defenseur: boolean) {
     }
     res[`${vin}/${ang}`] = { q, d: Math.hypot(b.p.x - j.p.x, b.p.z - j.p.z) };
   }
+  // (une passe molle qu'il fuit ne le rattrape pas : elle ne compte pas ; à 3 % près, il n'est pas toujours tourné pareil)
   let monotone = true;
-  for (const ang of [0, 45, 90, 135]) { let p = 2; for (const v of [6, 10, 14, 18, 22]) { const q = res[`${v}/${ang}`].q; if (q > p + 1e-9) monotone = false; p = q; } }
-  for (const v of [6, 10, 14, 18, 22]) { let p = 2; for (const ang of [0, 45, 90, 135]) { const q = res[`${v}/${ang}`].q; if (q > p + 1e-9) monotone = false; p = q; } }
-  const fort = res['22/90'];
-  verifier('Contrôle orienté', monotone && fort.d > 1.5, `q : 6 m/s dans l'axe ${f2(res['6/0'].q)}, 10 m/s à 90° ${f2(res['10/90'].q)}, 22 m/s à 90° ${f2(fort.q)} (balle à ${f2(fort.d)} m au bout de 0,5 s) ; qualité décroissante ${monotone}`);
+  const suite = (cles: string[]) => { let p = 2; for (const c of cles) { const q = res[c].q; if (q < 0) continue; if (q > p + 0.03) monotone = false; p = q; } };
+  for (const ang of [0, 45, 90, 135]) suite([6, 10, 14, 18, 22].map((v) => `${v}/${ang}`));
+  for (const v of [6, 10, 14, 18, 22]) suite([0, 45, 90, 135].map((ang) => `${v}/${ang}`));
+  const fort = res['22/90'], manquees = Object.values(res).filter((r) => r.q < 0).length;
+  verifier('Contrôle orienté', monotone && fort.d > 1.5 && manquees <= 1, `q : 6 m/s à 90° ${f2(res['6/90'].q)}, 10 m/s à 90° ${f2(res['10/90'].q)}, 22 m/s à 90° ${f2(fort.q)} (balle à ${f2(fort.d)} m au bout de 0,5 s) ; qualité décroissante ${monotone}`);
 }
 
 // ─────────────────────────── les matchs IA contre IA ───────────────────────────
@@ -819,7 +823,9 @@ function tacle(graine: number, deFace: boolean) {
       if (e.type === 'controle' && e.clip) {
         vusClips.add(e.clip);
         if (e.clip === 'receive') { if (e.sj < 1) receiveArret++; continue; }
-        if (/^(trap|stall|knee)/.test(e.clip)) { ctrl++; if ((coteClip(e.clip) === 'g') === e.gauche) ctrlBon++; if (/^trap/.test(e.clip) && e.surface === 'pied' && e.sj > 1.6) trapCourse++; }
+        // (22/12 : les contrôles dessinés ; la balle devant lui, ou du côté du pied qui la prend)
+        if (e.pied != null && /^prise_/.test(e.clip)) { ctrl++; if (Math.abs(e.cote) < 0.14 || (e.pied === 0) === e.gauche) ctrlBon++; }
+        else if (/^(trap|stall|knee)/.test(e.clip)) { ctrl++; if ((coteClip(e.clip) === 'g') === e.gauche) ctrlBon++; if (/^trap/.test(e.clip) && e.surface === 'pied' && e.sj > 1.6) trapCourse++; }
       }
     }
   });

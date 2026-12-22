@@ -596,6 +596,8 @@ d'avoir un bug de physique bizarre », « améliore le délire de passe ». Aucu
   retourne pas : talon, extérieur ou intérieur du pied, en 0,1 à 0,2 s, sans quitter sa course. Une passe sur trois environ ; 88 %
   arrivent. Rendu : `VIF` de `rendu/jambes.js` (l'élan au-dessus de la balle, le claquement, la jambe qui accompagne) et la couche
   `tac` de `rendu/animateur.js` (le buste se penche, l'épaule suit).
+  Pendant ce geste, sa course remplace le stick (`garderCourse`) : la visée se lit donc avant, dans `pasDemande`. Lue après, une passe
+  sur sept sous pression partait devant lui et pas vers le coéquipier visé ; `jeu-banc-manettes.ts` le surveille (72 passes).
 - **Sous pression** : un adversaire sur lui, il joue au plus vite (`presse`, `choisirTir`) ; collé à la balle dans l'axe de la passe, il
   l'ouvre jusqu'à passer à côté de lui (`ouvrirCouloir`) ; bousculé, la jambe tendue, il la pique de la pointe (`bout`). Sur 24 matchs
   au pouce, toujours pressé : 82 % des passes arrivent.
@@ -611,7 +613,33 @@ d'avoir un bug de physique bizarre », « améliore le délire de passe ». Aucu
 - `aventure/balade.js` (la frappe qui emmène le joueur en ville) joue le même coup de pied dessiné : `choisirTir`, `tracerTir`, `recalerTir`,
   `capFrappe`, `TIRS.frappe`, et `j.arme` pendant la charge à l'arrêt. Lâchée, elle a 0,14 s pour tomber juste dans la foulée ; ensuite, la
   balle vient au pied (`amener`). Elle ne garde que les clips `kickup` et `saut`.
-- Empreinte de la graine 7 : `dbc0223d`.
+
+## Les contrôles de balle, dessinés à la main (22/12/2026)
+
+« Une grosse compréhension du ballon, et de l'impact que chaque pied a sur le ballon », « tu continues tant que c'est pas atteint ».
+Avant, plus de la moitié des contrôles se faisaient sans aucun geste, les autres sur un clip : le joueur se tournait de côté, bras
+levés, et la balle s'arrêtait net. Aucun clip maintenant (sauf la tête) : huit façons de la prendre.
+
+- **Un contrôle est le pas d'après** (`sim/controles.js`, `PRISES`, l'en-tête fait référence) : pendant que la balle arrive, on cherche
+  quel pied, quelle surface et quel instant tombent juste avec la foulée, la balle et la sortie que le stick demande (`choisirPrise`).
+  Intérieur, extérieur, dessus, semelle. Pour repartir dans son dos, il se met de profil, laisse passer la balle et se retourne avec elle.
+- **En l'air** (`sim/aeriens.js`, `AIR`) : poitrine, cuisse, volée (le dessus du pied monte la chercher), intérieur levé. La balle
+  retombe devant lui et le pied la reprend.
+- **Le moment** (`sim/gestes.js`) : `preparerPrises` regarde chaque joueur que la balle vient voir, `lancerPrise` lance le geste,
+  `pasPrise` recale le corps sur la balle qui roule librement, `toucherPrise` l'amortit et l'envoie vers le stick tel qu'il est à cet
+  instant. Une balle qui revient pendant qu'il finit sa frappe ou qu'il se retourne se prend aussi (`acheve`). La passe d'un
+  partenaire à un autre, il la laisse passer (`pasPourLui`). Tenu vers la balle, il va à elle ; tenu ailleurs, il l'attend un instant
+  et repart avec (`laisserVenir`).
+- **La conduite serrée** (`serrer`, `JEU.conduite.serre`) : un adversaire arrive devant, il touche la balle à chaque foulée au lieu de
+  la pousser à un mètre. Sur 24 matchs joués au pouce, 47 passes demandées se perdent avant de partir, contre 79 sans elle.
+- **Le rendu** : `rendu/controles.js` (`STYLES`, `AIRS`) pour le bassin, le buste, les bras et la tête ; `rendu/figures.js` pour les
+  pieds. Une balle au bout de la jambe, il se fend : le bassin descend avant le contact (`Z.manque`, `PAS.fente`) ; hors de portée
+  même fendu, le pied la lâche. À l'image du contact, le pied est à moins de 1 cm de la balle 9 fois sur 10.
+- **Ce que ça change au pouce** : une seconde après l'arrivée d'une passe, il est à 4 m avec la balle, 2,8 m avant ; 85 % des passes
+  arrivent, 82 % avant.
+- **Régler un contrôle** : ses lignes dans `PRISES` ou `AIR`, puis dans `STYLES` ou `AIRS`, puis `npx tsx tools/jeu-banc.ts --vite`
+  (« Contrôle orienté », « Gestes au bon pied ») et `npx tsx tools/jeu-banc-contacts.ts --graines=31,33`.
+- Empreinte de la graine 7 : `6163c565`.
 
 ## Les jongles avec le ballon du match (22/12/2026)
 

@@ -50,7 +50,7 @@ import { creerEffectifs, poserJoueur, pasSouffle, souffler, entraineur, ordonner
 import { majPhases } from './phases.js';
 import { creerCorps, pasCorps, libre, lancerGeste, finirGeste, clamp, impactDe, duree, enrouler, racineA, versMonde } from './corps.js';
 import { creerBalle, pasBalle, antiBlocage, poserBalle } from './ballon.js';
-import { attendreControle, enPrise, lacherPrise, laisserVenir, oublierControles, pasPrise, preparerPrises, pasConduite, pasControle, peutControler, demanderFrappe, pasDemande, conduitEncore, feindreTir, pasFrappe, porteur, vaJouer, pasAnticipation, estFrappe, gestePrise, prendreBalle, rouler, programmer, pasProgramme, marquerTouche, vitesseTouche, amortir, poserPied, noterVeut, annulerTouche, chasser, rencontre, donnerVif } from './gestes.js';
+import { attendreControle, enPrise, lacherPrise, laisserVenir, oublierControles, pasPourLui, pasPrise, preparerPrises, pasConduite, pasControle, peutControler, demanderFrappe, pasDemande, conduitEncore, feindreTir, pasFrappe, porteur, vaJouer, pasAnticipation, estFrappe, gestePrise, prendreBalle, rouler, programmer, pasProgramme, marquerTouche, vitesseTouche, amortir, poserPied, noterVeut, annulerTouche, chasser, rencontre, donnerVif } from './gestes.js';
 import { pasCorpsACorps, desequilibrer, demeler, balleCorps, preparerContres } from './contacts.js';
 import { demanderTacle, pasTacle } from './tacles.js';
 import { pasGardien, pasCorpsGardien, contactGardien, tenirBalle, donnerAuGardien } from './gardien.js';
@@ -1301,7 +1301,8 @@ export function pas(m, entrees = null) {
     for (let n = 0; n < 2 && !touche; n++) {
       let best = null, bd = Infinity, attend = false;
       for (const j of m.joueurs) {
-        if (j === q || j.gardien || j.absent) continue;
+        // (22/12 : la passe d'un partenaire à un autre, il la laisse passer)
+        if (j === q || j.gardien || j.absent || pasPourLui(m, j)) continue;
         const d = hypot(j.p.x - b.p.x, j.p.z - b.p.z);
         // (21/12 : lui aussi attend qu'elle soit à son pied, et l'y prépare ; 22/12 : tous ceux vers qui elle vient, pas
         // seulement le plus proche, un autre peut la couper un instant plus tard)

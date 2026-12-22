@@ -67,7 +67,16 @@ export function etatAnim(M, j, I, porteur, balle, cache, rayon = 0.11, dy = 0) {
     e.contact = K;
   } else { e.contact = null; cache.ctVu = 0; if (tau < -0.14) cache.ctP = null; }
   // le calme : 0 près de la balle, en jeu ; 1 loin de l'action, ou quand le jeu est arrêté (l'attente debout, détendue)
-  const db = Math.hypot(I.x - M.balle.p.x, I.z - M.balle.p.z), calme = M.phase !== 'jeu' || M.hors || M.arret ? 1 : Math.max(0, Math.min(1, (db - 7) / 5));
+  // (22/12 : balle au pied, arrêté, personne à moins de 2 m : il se redresse et lève la tête ; il restait accroupi, comme un gardien)
+  let calme = 1;
+  if (M.phase === 'jeu' && !M.hors && !M.arret) {
+    calme = Math.max(0, Math.min(1, (Math.hypot(I.x - M.balle.p.x, I.z - M.balle.p.z) - 7) / 5));
+    if (M.balle.possesseur === j.i && !j.gardien) {
+      let pres = 9;
+      for (const o of M.joueurs) if (o.e !== j.e && !o.absent) pres = Math.min(pres, Math.hypot(o.p.x - j.p.x, o.p.z - j.p.z));
+      calme = 0.85 * Math.max(0, Math.min(1, (pres - 2) / 2));
+    }
+  }
   e.calme = calme;
   e.choc = j.chocT != null && M.t - j.chocT < 0.9 ? Object.assign((cache.choc ??= {}), { age: M.t - j.chocT, x: j.chocX, z: j.chocZ, f: j.chocF, t0: j.chocT }) : null;
   // (bola-app#26, lot 2) le tirage de maillot : le dos du porteur que le défenseur tient (repère du jeu)

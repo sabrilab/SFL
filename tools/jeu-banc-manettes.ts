@@ -307,7 +307,7 @@ function deuxManettes(graine: number) {
   // au lot C ; la même que celle du banc physique, npx tsx tools/jeu-banc.ts --graine=7)
   // (14/12 : l'élan de Bola 27 réuni avec la passe #32 ; 72b56bf5 à la passe #32 seule, bac69fd2 à l'élan seul)
   // (22/12 : la balle jouée par de vraies touches, sim/foulee.js, cb74d363 ; avant, 0d8f5b60)
-  const REF = 'dbc0223d'; // (22/12 : dribbles, tacles, passes et frappes dessinés, sim/figures.js, tacles.js et frappes.js, joués aussi par l'IA)
+  const REF = '6163c565'; // (22/12 : dribbles, tacles, passes, frappes et contrôles dessinés, sim/figures.js, tacles.js, frappes.js et controles.js, joués aussi par l'IA)
   verifier('IA contre IA inchangée (graine 7)', empreinte(m) === REF, `${empreinte(m)} (attendu ${REF}, celle du banc physique)`);
 }
 
@@ -1035,6 +1035,35 @@ ESSAIS.changerA.suite = appuyer(['LB'], 3);
       if (kC < 0 || !p0 || p0.k - (kC + dk) > 60) { perdus++; if (ex.length < 8) ex.push(`amorti, appui ${dk} images après la prise${kC < 0 ? ' (passe jamais reçue)' : ''}`); }
     }
     verifier('aucun appui perdu pendant un pivot ou un amorti (correctifs #32)', perdus === 0, `${perdus} appui(s) sans geste sur ${n}${ex.length ? ' : ' + ex.join(' ; ') : ''}`);
+  }
+  // 7. (22/12) la passe va au coéquipier visé : il court devant lui, le stick se pose sur l'un des quatre coéquipiers qui l'entourent, un
+  //    appui de 0,07 à 0,2 s. (Du tac au tac, la visée se relisait sur sa course : la passe partait devant lui, pas dans son dos.)
+  {
+    let n = 0;
+    const faux: string[] = [];
+    for (const v of [0, 2.5, 4.5]) for (const ang of [180, 150, -150, 110, -110, 60, -60, 0]) for (const tient of [4, 8, 12]) {
+      const m: Any = creerMonde({ graine: 3, humains: [true, false], aides: [1, 0], presents: [0, 1, 2, 3, 4, 5] }), c = creerCommande(), e = pad(), j = m.joueurs[4], b = m.balle;
+      demarrer(m, { intro: false }); m.controleFixe = [4, null]; m.controle[0] = 4;
+      j.p.x = 0; j.p.z = 3; j.cap = Math.PI; j.v.x = 0; j.v.z = -v;
+      Object.assign(b.p, { x: 0, y: BALL_R, z: 2.55 }); Object.assign(b.v, { x: 0, y: 0, z: -v }); Object.assign(b.w, { x: -v / BALL_R, y: 0, z: 0 });
+      b.possesseur = 4; b.dernier = 4; b.dernierT = m.t; b.garde = b.tir = b.recepteur = null;
+      // (le visé est le 3 ; les autres à un quart de tour de lui, et à l'opposé)
+      const pose = (i: number, q: number) => { const o = m.joueurs[i], h = Math.PI + ((ang + q) * Math.PI) / 180; o.p.x = Math.sin(h) * 7; o.p.z = 3 - v * 0.6 + Math.cos(h) * 7; o.cap = h + Math.PI; o.v.x = o.v.z = 0; };
+      pose(3, 0); pose(2, 180); pose(1, 90);
+      let t = 0, vers: Any;
+      lireManette(c, e, t, m, 0, versJeu);
+      for (let k = 0; k < 150 && vers === undefined; k++) {
+        const o = m.joueurs[3], x = o.p.x - j.p.x, z = o.p.z - j.p.z, l = Math.hypot(x, z);
+        e.b.fill(0); e.ax.fill(0); t += 1 / 60;
+        if (k >= 28 && k < 30 + tient) stick(e, x / l, z / l); else if (v) stick(e, 0, -Math.min(1, v / 5));
+        if (k >= 30 && k < 30 + tient) e.b[K.A] = 1;
+        lireManette(c, e, t, m, 0, versJeu);
+        for (let s2 = 0; s2 < 2; s2++) { pas(m, [intentionDe(c), null]); for (const ev of m.evts) if (ev.type === 'passe' && ev.j === 4) vers = b.recepteur; m.evts.length = 0; }
+      }
+      n++;
+      if (vers !== 3) faux.push(`${v} m/s, à ${ang}°, appui de ${tient} images : ${vers === undefined ? 'rien' : `vers le ${vers}`}`);
+    }
+    verifier('la passe va au coéquipier visé, d\'où qu\'elle parte (22/12)', faux.length === 0, faux.length ? `${faux.length} sur ${n} ailleurs : ${faux.slice(0, 6).join(' ; ')}` : `${n} passes sur ${n}`);
   }
 }
 console.log(echecs ? `\n${echecs} contrôle(s) en échec` : '\nTout est vert.');

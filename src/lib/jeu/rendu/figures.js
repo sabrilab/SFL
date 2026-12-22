@@ -32,6 +32,7 @@ const FROTTE = BALLON.muRoule * PESANTEUR; // m/s² : ce que l'herbe prend au ba
 const PORTEE = 0.43;     // m : du pied posé à sa hanche, vus de dessus, au plus (au-delà la jambe se tend et le pied décolle)
 const PORTEE_APPUI = 0.38; // m : la même, pour l'appui d'un coup de pied (le genou encore plié : il porte tout le corps)
 const VOL = 0.22;        // s : sans aucun pied au sol plus longtemps que ça, il rebondit sur celui qui vient de partir
+const BAISSE = 0.13;     // m : ce que le bassin rend à une jambe trop courte pour la balle (une fente : jambes.js, PAS.fente)
 
 // ─────────────────────────────────────────── les pieds ────────────────────────────────────────────
 /** Ce que fait le pied d'un rôle (S ou O), dans l'ordre : ses appuis et ses contacts. Une fois par fiche. */
@@ -79,8 +80,8 @@ function spline(n, T, W, m0, mn, t) {
 export function creerPiedsFigure(versMonde3) {
   const V = () => new THREE.Vector3();
   const noeud = () => ({ t: 0, x: 0, z: 0, h: 0, l: 0, g: 0, vx: 0, vz: 0, vh: 0, vl: 0, vg: 0 });
-  const etats = [0, 1].map(() => ({ fil: null, role: 1, passages: [], i: 0, mode: 'sol', n0: noeud(), fin: noeud(), fige: [], pose: 0, ec: 0, l0: 0, dx: 0, dz: 1, c0: V(), roule: 0, ex: 0, ez: 0, bord: 0, contact: null, prec: noeud(), ici: noeud() }));
-  const C = [0, 1].map(() => ({ pied: 0, tau: 0, surface: 'avant', d: V(), b: V(), avant: 0.1, apres: 0.1 }));
+  const etats = [0, 1].map(() => ({ fil: null, role: 1, passages: [], i: 0, mode: 'sol', n0: noeud(), fin: noeud(), fige: [], pose: 0, ec: 0, l0: 0, dx: 0, dz: 1, c0: V(), roule: 0, ex: 0, ez: 0, bord: 0, contact: null, prec: noeud(), ici: noeud(), manque: 0, loin: false }));
+  const C = [0, 1].map(() => ({ pied: 0, tau: 0, surface: 'avant', d: V(), b: V(), avant: 0.1, apres: 0.1, manque: 0 }));
   const but = { A: V(), q: new THREE.Quaternion(), lacet: 0, tangage: 0 }, L = { lacet: 0, tangage: 0 };
   const a = V(), b = V(), v = V(), v2 = V(), v3 = V(), o0 = V(), h0 = V(), h1 = V(), eC = { x: 0, z: 0, cap: 0 }, eB = { x: 0, z: 0 };
   versMonde3(o0.set(0, 0, 1), o0); const K = Math.atan2(o0.x, o0.z); // du cap du jeu à celui du monde affiché
@@ -133,7 +134,12 @@ export function creerPiedsFigure(versMonde3) {
     }
     o.poseContact(P, S.T.surface, c, dx, dz, o.rayon, cap, but, semelle ? cap + P.sg * 6 * DEG : null, s);
     // (jamais plus loin que la jambe : le bassin descend de quelques centimètres, le pied s'arrête là)
-    v.copy(but.A).sub(P.H); const lm = (P.lc + P.lt) * 0.995 + 0.05, dd = v.length();
+    v.copy(but.A).sub(P.H); const lm = (P.lc + P.lt) * 0.995 + BAISSE, dd = v.length();
+    // (22/12 : et de combien elle sera trop courte, la hanche là où elle sera au contact. Le bassin descend avant que le pied y soit :
+    // il partait au moment du choc, la jambe déjà tendue à fond, et la balle arrivait dans le soulier ou à dix centimètres de lui)
+    Z.manque = 0;
+    if (Z.mode === 'air' && !F.tir) { duCorps(t, 0, 0, v3); duCorps(u, 0, 0, o0); Z.manque = Math.hypot(v.x - o0.x + v3.x, v.y, v.z - o0.z + v3.z) - (P.lc + P.lt) * 0.985; }
+    Z.loin = Math.hypot(v.x, v.y + o.bassin, v.z) > P.lc + P.lt + 0.03; // (même fendu, il n'y est pas)
     if (Math.abs(u - t) < 0.02 && dd > lm) but.A.copy(P.H).addScaledVector(v, lm / dd);
     N.t = u; N.x = but.A.x; N.z = but.A.z; N.l = pres(but.lacet, cap); N.g = but.tangage;
     N.h = Math.max(0.008, o.bas(P, but.A, but.q) - o.y0);
@@ -449,8 +455,9 @@ export function creerPiedsFigure(versMonde3) {
           Z.roule = v2.length() > 0.8 * v.length() ? 0.8 : v.dot(v2) < 0 ? 0.5 : 0.12;
         }
       } else {
-        if (t < S.t1 - 1e-6) break;
-        Z.i++; Z.pose = 0; decoller(Z, P, dt, false);
+        // (22/12 : une balle qui part hors de portée de la jambe : le pied la lâche, il ne reste pas planté dedans)
+        if (t < S.t1 - 1e-6 && !Z.loin) break;
+        Z.i++; Z.pose = 0; Z.loin = false; decoller(Z, P, dt, false);
       }
     }
     const S = Z.fil[Z.i];
@@ -481,7 +488,7 @@ export function creerPiedsFigure(versMonde3) {
     // le contact, présent ou qui vient : la jambe sait qu'elle va au ballon
     const N = S && !S.sol ? S : null;
     if (N && (Z.mode === 'balle' || (Z.mode === 'air' && N.t0 - t < 0.14))) {
-      const c = C[i]; c.pied = i; c.tau = Z.mode === 'balle' ? 0 : N.t0 - t; c.surface = N.T.surface; c.d.set(Z.dx, 0, Z.dz); c.b.copy(b);
+      const c = C[i]; c.pied = i; c.manque = Z.mode === 'air' ? Z.manque : 0; c.tau = Z.mode === 'balle' ? 0 : N.t0 - t; c.surface = N.T.surface; c.d.set(Z.dx, 0, Z.dz); c.b.copy(b);
       Z.contact = c; P.veutTouche = true;
     }
   }
