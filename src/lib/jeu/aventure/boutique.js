@@ -3,7 +3,7 @@
 // reste de la collection. Les produits sont dans objets.js. Le mur du fond, noir et éclairé, est la place d'une marque
 // partenaire.
 import * as THREE from 'three';
-import { toile, alea } from './ville.js';
+import { toile, alea } from './matieres.js';
 import { rayon } from './objets.js';
 import { creerPersonnage } from '../personnage.js';
 import { maillotPour } from '../maillot.js';

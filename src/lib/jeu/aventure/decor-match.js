@@ -6,15 +6,20 @@
 // de la ville est tourné et déplacé pour que le vrai terrain tombe pile sous celui du match ; le sol, lui, reste où il est
 // et relit ses photos à travers la même transformation (uRepere).
 import * as THREE from 'three';
-import { creerSol, monterVille } from './ville.js';
+import { creerSol } from './sol.js';
+import { monterVille } from './ville.js';
 import { VILLES, dansVille } from './geo.js';
 import { terrainDe } from './places.js';
+import { appliquer } from './lumiere.js';
+import { ambiance } from './temps.js';
 
 const PORTEE = 620; // m : la ville montée autour du terrain
 /** Habille le plateau pl avec la ville. lieu : { ville, lat, lon }. Rend { arrivee, liberer }. */
 export async function poserVille(pl, { ville, lat, lon }, { fin = false, surProgres = () => {} } = {}) {
   const dehors = pl.scene.getObjectByName('st_salle'); for (const o of dehors.children) if (o.name !== 'ciel') o.visible = false;
   const v = VILLES[ville], sol = creerSol(v.monde), c = dansVille(ville, lat, lon), centre = { x: c.x, z: c.z, ux: 1, uz: 0 };
+  // un début d'après-midi, sous le soleil et l'horizon du plateau : les vitres, la brume et l'eau les reprennent
+  { const s = pl.scene.children.find((q) => q.isDirectionalLight), A = ambiance({ h: 14, couvert: 0.12, monde: v.monde }); if (s) A.soleil = A.disque = s.position.clone().sub(s.target.position).normalize().toArray(); if (pl.scene.fog) A.horizon = pl.scene.fog.color.toArray(); appliquer(sol.lumiere, A); }
   const charge = Promise.all([sol.metro(), sol.autour(ville)]).catch(() => {});
   const V = await monterVille(ville, sol, { fin, surProgres, autour: { ...c, r: PORTEE }, preparer({ donnees, solide }) {
     // le vrai terrain le plus proche : on prend sa place et son sens
