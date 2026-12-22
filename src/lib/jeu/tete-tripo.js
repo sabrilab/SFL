@@ -38,7 +38,7 @@ export function teteTripoPour(id) {
   const o = id ? TETES.get(id) : null;
   if (!o) return null;
   const c = o.clone();
-  c.userData = { kit: true, tripo: true, dispose: () => {} }; // les copies ne libèrent rien : l'original garde ses ressources
+  c.userData = { kit: true, tripo: true, maison: !!o.userData.maison, dispose: () => {} }; // les copies ne libèrent rien : l'original garde ses ressources
   c.name = 'tete_pate';
   return c;
 }
