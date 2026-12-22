@@ -42,8 +42,10 @@ const BREF = 190;      // ms : en dessous, un toucher
 // couleur sous le doigt. Les symboles sont des formes simples dessinées ici, les couleurs sont les nôtres.
 const P = 10.5, M = +(P * Math.sqrt(PHI)).toFixed(1), G = +(P * PHI).toFixed(1);
 const COULEUR: Record<string, string> = { passe: "#63E6A6", centre: "#B79CFF", profondeur: "#FFD24A", tir: "#FF8A4C", sprint: "#FFFFFF", changer: "#6FC3FF", renfort: "#FFD24A", glisser: "#B79CFF" };
-const u = (n: number) => `calc(env(safe-area-inset-right) + ${n.toFixed(2)}vh)`;
-const bas = (n: number) => `calc(env(safe-area-inset-bottom) + ${n.toFixed(2)}vh)`;
+// (22/12) l'unité des boutons : un centième de la hauteur de l'écran ; le mode histoire, qui se joue aussi debout, la donne (--uj)
+const cote = (n: number) => `calc(${n.toFixed(2)} * var(--uj, 1vh))`;
+const u = (n: number) => `calc(env(safe-area-inset-right) + ${n.toFixed(2)} * var(--uj, 1vh))`;
+const bas = (n: number) => `calc(env(safe-area-inset-bottom) + ${n.toFixed(2)} * var(--uj, 1vh))`;
 const CX = 3.5 + G / 2, CY = 9 + G / 2, ARC = G + P / 2.6;
 const surArc = (deg: number, d: number, r = ARC) => ({ right: u(CX - Math.cos((deg * Math.PI) / 180) * r - d / 2), bottom: bas(CY + Math.sin((deg * Math.PI) / 180) * r - d / 2) });
 // (22/12, « comment pouvoir faire une passe en hauteur, comme un petit centre ») quatre boutons balle au pied : le carré, qui
@@ -107,9 +109,9 @@ type Glisse = "haut" | "cote" | null;
  * millisecondes (ou null) ; onGlisse un glissé plus tardif, une fois ; onHaut la durée de l'appui et s'il a glissé.
  */
 function Bouton({
-  nom, mot, taille, style, attendre = false, anneau, onBas, onGlisse, onHaut, onVise,
+  nom, mot, touche, taille, style, attendre = false, anneau, onBas, onGlisse, onHaut, onVise,
 }: {
-  nom: string; mot: string; taille: string; style: React.CSSProperties; attendre?: boolean;
+  nom: string; mot: string; touche?: string; taille: string; style: React.CSSProperties; attendre?: boolean;
   anneau?: React.RefObject<HTMLSpanElement | null>;
   onBas: (g: Glisse) => void; onGlisse?: (dx: number, dy: number) => void; onHaut: (ms: number, glisse: boolean) => void;
   /** (15/12) le doigt glissé pendant que le bouton est tenu : la visée (x vers la droite, y vers le bas, de −1 à 1) */
@@ -215,11 +217,18 @@ function Bouton({
       <span className="mt-[0.7vh] whitespace-nowrap text-[clamp(8px,2.3vh,11px)] font-medium leading-none tracking-[0.02em] text-white/70 [text-shadow:0_1px_3px_rgba(0,0,0,.8)]">
         {mot}
       </span>
+      {touche && <kbd className="mt-1 whitespace-nowrap rounded-[4px] bg-white/90 px-1 py-px font-sans text-[9px] font-bold leading-tight text-black">{touche}</kbd>}
     </div>
   );
 }
 
-export function CommandesTactiles({ match, phase }: { match: MatchTactile; phase: "attaque" | "libre" | "defense" | null }) {
+/**
+ * seul (22/12, « le gameplay, il doit être unifié partout ») : le un contre un de rue du mode histoire. Les mêmes boutons que
+ * dans un match, moins ceux qui demandent un coéquipier, la mini-carte et la pause ; touches : le clavier est en main, chaque
+ * bouton porte sa touche et le stick s'efface.
+ */
+export function CommandesTactiles({ match, phase, seul = null }: { match: MatchTactile; phase: "attaque" | "libre" | "defense" | null; seul?: { touches: { dribble: string; tacle: string; tir: string; glisser: string } | null } | null }) {
+  const touches = seul?.touches ?? null;
   const T = match.tactile;
   const attaque = phase === "attaque";
   const zone = useRef<HTMLDivElement>(null);
@@ -349,7 +358,7 @@ export function CommandesTactiles({ match, phase }: { match: MatchTactile; phase
   return (
     <div className="absolute inset-0 touch-none" onPointerDown={(e) => e.stopPropagation()}>
       {/* le stick */}
-      <div ref={zone} className="pointer-events-auto absolute inset-y-0 left-0 w-[46%] touch-none" onPointerDown={stickBas} onPointerMove={stickBouge} onPointerUp={stickHaut} onPointerCancel={stickHaut} onLostPointerCapture={stickHaut}>
+      {!touches && <div ref={zone} className="pointer-events-auto absolute inset-y-0 left-0 w-[46%] touch-none" onPointerDown={stickBas} onPointerMove={stickBouge} onPointerUp={stickHaut} onPointerCancel={stickHaut} onLostPointerCapture={stickHaut}>
         {/* (14/12, Sabri : « l'analogue, sur l'exemple il était mieux fait ») un socle sombre sans bord, une tête blanche
             bombée (le socle ÷ φ) qui porte le symbole BOLA en creux, et un arc qui montre où tu pousses */}
         <div
@@ -378,13 +387,13 @@ export function CommandesTactiles({ match, phase }: { match: MatchTactile; phase
             </svg>
           </div>
         </div>
-      </div>
+      </div>}
 
       {/* la mini-carte */}
-      <canvas ref={carte} className="pointer-events-none absolute left-1/2 h-[19vh] max-h-[92px] -translate-x-1/2" style={{ aspectRatio: `${BZ} / ${BX}`, bottom: bas(2.5) }} />
+      {!seul && <canvas ref={carte} className="pointer-events-none absolute left-1/2 h-[19vh] max-h-[92px] -translate-x-1/2" style={{ aspectRatio: `${BZ} / ${BX}`, bottom: bas(2.5) }} />}
 
       {/* la pause */}
-      <div
+      {!seul && <div
         className="pointer-events-auto absolute flex h-[10.5vh] max-h-[46px] min-h-[34px] w-[10.5vh] min-w-[34px] max-w-[46px] items-center justify-center rounded-full border border-white/40 bg-black/45 text-white"
         style={{ top: "calc(env(safe-area-inset-top) + 2.5vh)", right: u(3) }}
         onPointerDown={(e) => {
@@ -394,13 +403,13 @@ export function CommandesTactiles({ match, phase }: { match: MatchTactile; phase
         }}
       >
         <Icone nom="pause" />
-      </div>
+      </div>}
 
       {/* le gros bouton, en bas à droite : le sprint, avec ou sans la balle */}
       <Bouton
         nom="sprint"
-        mot={attaque ? "Sprint · dribble" : "Sprint · tacle"}
-        taille={`${G}vh`}
+        mot={attaque ? "Sprint · dribble" : "Sprint · tacle"} touche={attaque ? touches?.dribble : touches?.tacle}
+        taille={cote(G)}
         style={{ right: u(3.5), bottom: bas(9) }}
         onBas={() => {
           tenir(T, RT, true);
@@ -420,26 +429,26 @@ export function CommandesTactiles({ match, phase }: { match: MatchTactile; phase
       />
       {attaque ? (
         <>
-          <Bouton
-            key="passe" nom="passe" mot="Passe" taille={`${P}vh`} attendre anneau={anneauPasse}
+          {!seul && <><Bouton
+            key="passe" nom="passe" mot="Passe" taille={cote(P)} attendre anneau={anneauPasse}
             style={PLACE.gauche}
             onBas={(g) => charger("passe", g === "haut" ? [X] : [A])}
             onHaut={() => lacher([A, X])}
           />
           <Bouton
-            key="centre" nom="centre" mot="Centre" taille={`${P}vh`} anneau={anneauCentre}
+            key="centre" nom="centre" mot="Centre" taille={cote(P)} anneau={anneauCentre}
             style={PLACE.mi}
             onBas={() => charger("centre", [X])}
             onHaut={() => lacher([X])}
           />
           <Bouton
-            key="prof" nom="profondeur" mot="Profondeur" taille={`${P}vh`} attendre anneau={anneauProf}
+            key="prof" nom="profondeur" mot="Profondeur" taille={cote(P)} attendre anneau={anneauProf}
             style={PLACE.biais}
             onBas={(g) => charger("prof", g === "haut" ? [LB, Y] : [Y])}
             onHaut={() => lacher([Y, LB])}
-          />
+          /></>}
           <Bouton
-            key="tir" nom="tir" mot="Tir" taille={`${M}vh`} anneau={anneauTir}
+            key="tir" nom="tir" mot="Tir" touche={touches?.tir} taille={cote(M)} anneau={anneauTir}
             style={PLACE.haut}
             // (15/12, Sabri : « au niveau du bouton, on voit les directions ») tenu, le doigt glissé vise : la flèche
             // autour du bouton montre où part la frappe, le jeu choisit le geste (enroulée, à ras de terre, en force)
@@ -450,9 +459,9 @@ export function CommandesTactiles({ match, phase }: { match: MatchTactile; phase
         </>
       ) : (
         <>
-          <Bouton key="changer" nom="changer" mot="Changer" taille={`${P}vh`} style={PLACE.gauche} onBas={() => frapperBoutons(T, [LB])} onHaut={() => {}} />
-          <Bouton key="renfort" nom="renfort" mot="Renfort" taille={`${P}vh`} style={PLACE.milieu} onBas={() => tenir(T, RB, true)} onHaut={() => tenir(T, RB, false)} />
-          <Bouton key="glisser" nom="glisser" mot="Glisser" taille={`${M}vh`} style={PLACE.haut} onBas={() => frapperBoutons(T, [X])} onHaut={() => {}} />
+          {!seul && <><Bouton key="changer" nom="changer" mot="Changer" taille={cote(P)} style={PLACE.gauche} onBas={() => frapperBoutons(T, [LB])} onHaut={() => {}} />
+          <Bouton key="renfort" nom="renfort" mot="Renfort" taille={cote(P)} style={PLACE.milieu} onBas={() => tenir(T, RB, true)} onHaut={() => tenir(T, RB, false)} /></>}
+          <Bouton key="glisser" nom="glisser" mot="Glisser" touche={touches?.glisser} taille={cote(M)} style={PLACE.haut} onBas={() => frapperBoutons(T, [X])} onHaut={() => {}} />
         </>
       )}
     </div>

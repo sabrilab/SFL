@@ -2,10 +2,10 @@
 // (rendu/animateur.js), son ballon (au pied, à la main, en l'air), et la frappe qui l'emmène : la cloche de points qui montre où
 // l'on va pendant la charge, le rond où l'on se posera, puis le fil de lumière tendu entre sa main et le ballon.
 import * as THREE from 'three';
-import { creerAnimateur } from '../rendu/animateur.js';
 import { etatAnim } from '../rendu/etat.js';
 import { surArc } from './balade.js';
 import { creerColonne } from './ciel.js';
+import { confier } from './corps.js';
 import { FOUILLE, POSES, RAYON, plier } from './joueur.js';
 
 const DROIT = ['rightarm', 'rightforearm', 'righthand'], GROS = 1.12; // (le ballon un peu plus gros que le vrai : on le voit mieux au pied)
@@ -60,26 +60,17 @@ function creerFil() {
 export function creerVueBalade({ scene, ballon, reduit = false }) {
   const visee = creerVisee(), fil = creerFil(); scene.add(visee.groupe, fil.mesh);
   const I = { x: 0, y: 0, z: 0, cap: 0 }, bi = { x: 0, y: 0, z: 0 }, bv = { x: 0, y: 0, z: 0 }, regard = { x: 0, y: 0, z: 0 }, avant = { x: 0, z: 0 }, main = new THREE.Vector3(), coude = new THREE.Vector3(), hanche = new THREE.Vector3(), tmp = new THREE.Vector3(), axe = new THREE.Vector3(), qB = new THREE.Quaternion();
-  let moi = null, anim = null, cache = {}, garde = null, tient = 0, vole = 0, tombe = 0, tangage = 0, T = 0, fouille = null; // (fouille : { dose, y, d }, la main tendue vers ce qu'il prend)
-  /** Un nouveau corps : l'animateur du match sur ses os, avec ses propres actions (celles du corps restent à la chute, aux petites missions). */
-  function habiller(p) {
-    moi = p; const mixer = new THREE.AnimationMixer(p.corps), actions = {};
-    for (const [n, a] of Object.entries(p.actions)) { const c = mixer.clipAction(a.getClip()); c.loop = a.loop; c.repetitions = a.repetitions; c.clampWhenFinished = a.clampWhenFinished; actions[n] = c; }
-    p.poser({}, 1); anim = creerAnimateur({ ...p, mixer, actions }, { reduit, versMonde3: (v, out) => out.set(v.x, v.y, v.z) }); cache = { saut: true }; garde = null; garder();
-  }
-  // (le mélangeur de three ne réécrit un os que si sa valeur a changé : chacun des deux retrouve donc les os comme il les a laissés)
-  const garder = () => { garde = [...moi.rig.bones.values()].map((b) => [b.obj, b.obj.quaternion.clone(), b.obj.position.clone()]); };
+  let moi = null, prete = null, tient = 0, vole = 0, tombe = 0, tangage = 0, T = 0, fouille = null; // (fouille : { dose, y, d }, la main tendue vers ce qu'il prend)
+  /** Un nouveau corps, confié à l'animateur du match ; les siennes, ses actions, restent à la chute et à la brésilienne. */
+  function habiller(p) { moi = p; prete = confier(p, { reduit }); }
   /** Rend le corps à ses propres actions (une petite mission, la chute, la voile) : droit, à sa place. */
-  function rendre() {
-    if (!moi) return; garder(); moi.mixer.stopAllAction(); moi.poser({}, 1); moi.corps.position.set(0, 0, 0); moi.corps.rotation.set(0, 0, 0); moi.racine.rotation.set(0, moi.racine.rotation.y, 0); moi.boucle('idle', 0); moi.update(0);
-    tient = vole = tombe = tangage = 0; visee.groupe.visible = false; fil.mesh.visible = false; ballon.visible = false;
-  }
+  function rendre() { if (!moi) return; prete.rendre(); tient = vole = tombe = tangage = 0; visee.groupe.visible = false; fil.mesh.visible = false; ballon.visible = false; }
   /** Le reprend à la balade. */
-  function reprendre() { if (garde) for (const [o, q, p] of garde) { o.quaternion.copy(q); o.position.copy(p); } moi.corps.rotation.order = 'YXZ'; cache.saut = true; tient = vole = tombe = tangage = 0; }
+  function reprendre() { prete.reprendre(); tient = vole = tombe = tangage = 0; }
 
   /** Une image : B, la balade ; cam, l'œil ; cache le ballon s'il est rangé (ou visible = false : en boutique). */
   function maj(B, dt, cam, dpr, visible = true) {
-    T += dt; const M = B.M, j = B.j; B.joueur(I); B.balle(bi); const saute = B.saute || Math.hypot(I.x - avant.x, I.z - avant.z) > 0.8 || B.etat === 'vol'; avant.x = I.x; avant.z = I.z; B.saute = false; cache.saut = saute;
+    T += dt; const M = B.M, j = B.j; B.joueur(I); B.balle(bi); const saute = B.saute || Math.hypot(I.x - avant.x, I.z - avant.z) > 0.8 || B.etat === 'vol'; avant.x = I.x; avant.z = I.z; B.saute = false; const { anim, cache } = prete; cache.saut = saute;
     const k = GROS * borne((M.t - B.apparaitT) * 6, 0.05, 1), dy = RAYON * (GROS - 1), auPied = B.main === 'pied'; bv.x = bi.x; bv.y = bi.y + dy; bv.z = bi.z;
     const V = B.vol, R = moi.racine; R.rotation.order = 'YXZ'; R.position.set(I.x, I.y, I.z); R.rotation.set(0, I.cap, 0);
     // ── le corps, comme dans un match ; il regarde sa balle, ou devant lui quand il ne l'a pas au pied ──

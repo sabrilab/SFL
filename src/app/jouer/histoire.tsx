@@ -27,6 +27,7 @@ import { couleur, encre, tenuesDuMatch } from "@/lib/jeu/aventure/couleurs.js";
 import { ENDROITS, MONDES_ALBUM, TOUS, TRESORS, combien, fouiller, possede, prendre as prendreTresor, prime, reste } from "@/lib/jeu/aventure/collection.js";
 import { jourDe } from "@/lib/jeu/aventure/artefacts.js";
 import { CarteJoueur, type Affiche, type FicheJoueur } from "./diffusion";
+import { CommandesTactiles, type MatchTactile } from "./tactile";
 import { VraiTerrain } from "./vrai-terrain";
 import type { Apparence } from "./avatar";
 import type { Humain } from "./effectifs";
@@ -44,12 +45,14 @@ type Tournoi = { nation: string; tour: number; graine: number };
 export type Progression = { pieces: number; xp: number; faites: Record<string, number>; objets: string[]; porte: { crampons: string; maillot: string }; stats: Record<string, number>; artefacts: Record<string, string>; tournoi: Tournoi | null; fouilles: { jour: string | null; l: Record<string, string[]> }; tresors: Record<string, string>; maison: Record<string, number> };
 type Vu = { id: string; x: number; y: number; d: number; e: number; on: boolean; cible?: boolean; z?: number };
 type Vue = { t: number; l: number; h: number; sol: boolean; frappe: number; vise: { on: boolean; x: number; y: number; d: number; id: string | null }; altitude: number; cartes: Vu[]; x: number; z: number; cap: number; camera: number; distance: number };
-type JeuRue = { type: "jongles" | "duel"; n: number; but: number; a: number; b: number; style: number; no: number; ev: { type: string; note?: string; geste?: string } | null };
+type JeuRue = { type: "jongles" | "duel"; n: number; but: number; a: number; b: number; style: number; no: number; phase?: "attaque" | "libre" | "defense"; ev: { type: string; note?: string; geste?: string; mot?: string; gagne?: boolean } | null };
 type EtatMonde = { phase: "chute" | "voile" | "sol" | "rue"; cible: string | null; proche: string | null; ville: string | null; message: string | null; jeu: JeuRue | null; dedans: { id: string; genre: string; plan: string; action: { type: "fouille" | "tresor"; id: string } | null } | null; boutique: { mission: string; objet: string | null } | null; charge: number; pause: boolean; ballon: "pied" | "main" | "sans"; geste: "libre" | "arme" | "tir" | "vol" };
 type Routes = { nom: string; o: { x: number; z: number; demi: number }; routes: { p: ArrayLike<number>; l: number }[]; places: { m: Mission; x: number; z: number }[]; maisons: Maison[] };
 type Aventure = {
   commander: (c: { x?: number; y?: number; sprint?: boolean; piquer?: boolean }) => void; tourner: (dx: number, dy: number) => void;
   vue: Vue; surImage: (f: ((v: Vue) => void) | null) => void; viser: (id: string) => void; agir: () => void; quitterRue: () => void; sortir: () => void; toucher: (g: string) => void; sauter: () => void;
+  /** les commandes du un contre un : celles des matchs (tactile.tsx) */
+  readonly duel: MatchTactile | null;
   /** la frappe qui emmène (tenue puis lâchée), et le ballon : au pied, à la main, rangé */
   armer: () => void; lacher: () => void; annuler: () => void; ballon: () => void;
   routes: () => Routes | null; majProgression: (p: Progression) => Promise<void> | null; retomber: () => void; pauser: (v: boolean) => void; detruire: () => void;
@@ -193,6 +196,7 @@ function Rond({ nom, mot, touche, d, x, y, couleur = COULEUR.neutre, onBas, onHa
   );
 }
 
+const TOUCHES_DUEL = { dribble: "Maj · F", tacle: "Maj · Espace", tir: "Espace", glisser: "F" };
 /** Les boutons du moment ; au clavier, chacun porte sa touche. */
 function Boutons({ a, etat, clavier, jauge }: { a: Aventure; etat: EtatMonde; clavier: boolean; jauge: (el: HTMLSpanElement | null) => void }) {
   useEffect(() => () => a.commander({ sprint: false, piquer: false }), [a, etat.phase]);
@@ -206,14 +210,8 @@ function Boutons({ a, etat, clavier, jauge }: { a: Aventure; etat: EtatMonde; cl
       <Rond nom="tete" mot="Tête" touche={clavier && "I"} d={13.5} x={5} y={44} couleur={COULEUR.geste} onBas={() => a.toucher("tete")} />
     </>
   );
-  if (etat.jeu?.type === "duel") return (
-    <>
-      <Rond nom="tir" mot="Tir" touche={clavier && "Espace"} d={20} x={6} y={11} couleur={COULEUR.tir} onBas={() => a.toucher("tir")} />
-      <Rond nom="geste" mot="Dribble" touche={clavier && "K"} d={14.5} x={30} y={10} couleur={COULEUR.geste} onBas={() => a.toucher("feinte")} />
-      <Rond nom="passe" mot="Tacle" touche={clavier && "E"} d={14.5} x={26} y={32} couleur={COULEUR.passe} onBas={() => a.toucher("passe")} />
-      <Rond nom="sprint" mot="Sprint" touche={clavier && "Maj"} d={14.5} x={6} y={40} onBas={() => a.commander({ sprint: true })} onHaut={() => a.commander({ sprint: false })} />
-    </>
-  );
+  // le un contre un : les boutons des matchs, au même endroit, aux mêmes gestes
+  if (etat.jeu?.type === "duel") return a.duel && <div className="his-duel absolute inset-0" style={{ ["--uj" as string]: "min(1vmin, 5.4px)" }}><CommandesTactiles match={a.duel} phase={etat.jeu.phase ?? "attaque"} seul={{ touches: clavier ? TOUCHES_DUEL : null }} /></div>;
   if (etat.boutique) return null;
   // chez les gens : prendre ce qui est à portée ; la balle, sous le bras ou dans le sac
   if (etat.dedans) return (
@@ -366,7 +364,7 @@ function Album({ prog, photos, onPorter, onFermer }: { prog: Progression; photos
 
 /** Le score d'une petite mission, et le mot de la dernière touche. */
 function ScoreRue({ j }: { j: JeuRue }) {
-  const mot = j.ev?.type === "touche" ? (j.ev.note === "juste" ? "Parfait" : null) : j.ev?.type === "tombe" ? "Tombée" : j.ev?.type === "elimine" ? "Petit pont" : j.ev?.type === "but" ? "But" : j.ev?.type === "gagne" ? "Validé" : null;
+  const mot = j.ev?.mot ?? (j.ev?.type === "touche" ? (j.ev.note === "juste" ? "Parfait" : null) : j.ev?.type === "tombe" ? "Tombée" : j.ev?.type === "but" || j.ev?.type === "fini" ? "But" : j.ev?.type === "gagne" ? "Validé" : null);
   return (
     <div className="pointer-events-none absolute inset-x-0 top-[calc(env(safe-area-inset-top)+12px)] flex flex-col items-center gap-1 [text-shadow:0_2px_14px_rgba(0,0,0,.45)]">
       <div className={cn("flex items-baseline gap-2 leading-none", CLASSE_SCORE)}>
@@ -654,9 +652,9 @@ export function Histoire({ apparence, photo, nom, match, charge, erreur: echec, 
     if (!a) return; const tenues = new Set<string>();
     const stick = () => { const k = (...c: string[]) => c.some((q) => tenues.has(q)); let x = Number(k("KeyD", "ArrowRight")) - Number(k("KeyA", "ArrowLeft")), y = Number(k("KeyW", "ArrowUp")) - Number(k("KeyS", "ArrowDown")); const l = Math.hypot(x, y); if (l > 1) { x /= l; y /= l; } const maj = k("ShiftLeft", "ShiftRight"); a.commander({ x, y, sprint: maj, piquer: maj }); };
     const bas = (e: KeyboardEvent) => {
-      if (ouvert || e.ctrlKey || e.metaKey) return; setClavier(true); if (e.code.startsWith("Arrow") || e.code === "Space") e.preventDefault(); if (e.repeat) return; tenues.add(e.code); stick();
-      const j = etatRef.current?.jeu; if (!j && e.code === "KeyF") a.armer(); if (!j && e.code === "KeyB") a.ballon();
-      if (e.code === "Space") { if (j) a.toucher(j.type === "jongles" ? "passe" : "tir"); else a.sauter(); }
+      if (ouvert || e.ctrlKey || e.metaKey) return; setClavier(true); if (e.code.startsWith("Arrow") || e.code === "Space") e.preventDefault(); if (e.repeat) return; const j = etatRef.current?.jeu; if (j?.type === "duel") return; tenues.add(e.code); stick(); // (en duel, le clavier est celui des matchs : duel-vue.js)
+      if (!j && e.code === "KeyF") a.armer(); if (!j && e.code === "KeyB") a.ballon();
+      if (e.code === "Space") { if (j) a.toucher("passe"); else a.sauter(); }
       if (e.code === "KeyE" || e.code === "Enter") { if (j) a.toucher("passe"); else if (etatRef.current?.boutique) acheterRef.current(); else a.agir(); }
       const g = { KeyI: "tete", KeyK: "equilibre", KeyJ: "genou", KeyL: "poitrine" }[e.code]; if (g) a.toucher(g);
     };
@@ -687,7 +685,7 @@ export function Histoire({ apparence, photo, nom, match, charge, erreur: echec, 
               <CarteMission key={m.id} m={m} faite={!!prog.faites[m.id]} refs={(el) => { if (el) cartes.current.set(m.id, el); else cartes.current.delete(m.id); }} onViser={() => a.viser(m.id)} />
             ))}
           </div>
-          {!(etat.jeu?.type === "jongles") && !clavier && <Stick a={a} />}
+          {!etat.jeu && !clavier && <Stick a={a} />}
           <div className="pointer-events-none absolute inset-0"><Boutons a={a} etat={etat} clavier={clavier} jauge={(el) => { jauge.current = el; }} /></div>
           <span ref={portee} className={cn("pointer-events-none absolute left-0 top-0 text-[clamp(17px,5vmin,24px)] leading-none tabular-nums opacity-0 [text-shadow:0_1px_8px_rgba(0,0,0,.7)]", CLASSE_SCORE)} />
           {etat.jeu && <ScoreRue j={etat.jeu} />}
@@ -785,6 +783,8 @@ const STYLE = `
 .his-carte[data-cible="1"] { box-shadow: 0 0 0 3px #ff8a4c, 0 10px 30px rgba(10,16,24,.35); }
 .his-carte[data-ton=or][data-cible="1"] { box-shadow: 0 0 0 3px #fff, 0 10px 34px rgba(201,162,74,.6); }
 .his-rond { position: relative; color: var(--c); background: rgba(10,12,16,.42); box-shadow: inset 0 0 0 1.5px var(--c); transition: transform .1s, background-color .1s; }
+.his-duel .jeu-bouton:not([data-tenu]) { background: rgba(10,12,16,.42); }
+.his-duel .jeu-bouton + span { color: #fff; }
 .his-rond[data-tenu] { background: var(--c); color: #0b0c0e; transform: scale(.94); }
 .his-jauge { position: absolute; inset: -10px; border-radius: 999px; pointer-events: none; background: conic-gradient(var(--c) calc(var(--p, 0) * 360deg), transparent 0); -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 6px), #000 calc(100% - 5px)); mask: radial-gradient(farthest-side, transparent calc(100% - 6px), #000 calc(100% - 5px)); }
 .his-fiche { box-shadow: 0 16px 44px rgba(10,16,24,.34); animation: his-monte .28s cubic-bezier(.2,.9,.3,1.1) both; }

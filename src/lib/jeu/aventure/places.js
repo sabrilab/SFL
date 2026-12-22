@@ -48,7 +48,7 @@ export function placer(ville, { donnees, solide }) {
   const places = {};
   for (const m of MISSIONS.filter((q) => q.ville === ville)) {
     const p = dansVille(ville, m.lat, m.lon), r = RAYON[m.type];
-    if (r) { const q = degage(solide, p.x, p.z, r), v = rueProche(donnees.routes, q.x, q.z, 3); places[m.id] = { ...q, r, ux: v?.ux ?? 1, uz: v?.uz ?? 0 }; continue; }
+    if (r) { const q = degage(solide, p.x, p.z, r), v = rueProche(donnees.routes, q.x, q.z, 3); places[m.id] = { ...q, r: m.type === 'duel' ? 11.6 : r, ux: v?.ux ?? 1, uz: v?.uz ?? 0 }; continue; }
     if (m.type === 'boutique' || m.salle) {
       const f = facade(donnees.routes, solide, p.x, p.z);
       if (f) { places[m.id] = { x: f.x + f.nx * 1.5, z: f.z + f.nz * 1.5, r: 5, porte: f, ux: f.nz, uz: -f.nx }; continue; }

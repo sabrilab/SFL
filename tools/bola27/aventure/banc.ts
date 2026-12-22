@@ -6,6 +6,8 @@
 //   la balade : les allures, la portée des frappes, et, dans chaque ville, des frappes au hasard qui ne finissent ni dans un
 //     mur, ni dans l'eau ;
 //   les gens : ils marchent, jamais dans un mur, et le joueur ne les traverse pas ;
+//   le un contre un : joué en entier par le moteur des matchs, au pouce (le stick, Tir, un dribble), à tous les niveaux : un
+//     vainqueur à trois buts, annoncé une fois, au bon score ; la cage tient partout où on la pose ;
 //   le temps : chaque heure et chaque météo de chaque monde donnent une lumière saine, il pleut sans y rester, et les
 //     morceaux de shader de three que la ville corrige sont toujours là.
 import { readFileSync } from "node:fs";
@@ -18,6 +20,8 @@ import { TERRAINS_LIGUE, artefactsDe } from "../../../src/lib/jeu/aventure/artef
 import { couleur, tenuesDuMatch } from "../../../src/lib/jeu/aventure/couleurs.js";
 import { creerBalade, porteeDe } from "../../../src/lib/jeu/aventure/balade.js";
 import { creerPassants } from "../../../src/lib/jeu/aventure/passants.js";
+import { creerDuel, forceDe, reperes } from "../../../src/lib/jeu/aventure/duel.js";
+import { creerTactile, dribbler, etatTactile, pousser, tenir } from "../../../src/lib/jeu/entrees/tactile.js";
 import { chargerMesures } from "../../../src/lib/jeu/sim/clips.js";
 import { ambiance, creerTemps, DEPARTS_TEMPS, METEOS } from "../../../src/lib/jeu/aventure/temps.js";
 import { MORCEAUX } from "../../../src/lib/jeu/aventure/lumiere.js";
@@ -38,6 +42,7 @@ for (const ville of Object.keys(VILLES)) {
     const demi = VILLES[ville as keyof typeof VILLES].demi;
     dire(!solide.hauteur(p.x, p.z) && recul < 1.5, `${ville}/${m.id} : la place est dans un mur (repoussé de ${recul.toFixed(1)} m)${p.terrain ? ` ; terrain ${(p.terrain.a * 2).toFixed(0)} × ${(p.terrain.b * 2).toFixed(0)} m` : ""}`);
     dire(!solide.hauteur(a.x, a.z) && chemin > 0.85, `${ville}/${m.id} : on ne l'atteint pas à pied (${(chemin * 100).toFixed(0)} %)`);
+    if (m.type === "duel") { const { ux, uz } = p as P & { ux: number; uz: number }; let murs = 0; for (let l = -10.2; l <= 10.2; l += 0.6) for (let t = -4.9; t <= 4.9; t += 0.49) if (solide.hauteur(p.x + ux * l - uz * t, p.z + uz * l + ux * t)) murs++; dire(!murs, `${ville}/${m.id} : la cage est dans un mur (${murs} points)`); }
     dire(Math.max(Math.abs(p.x), Math.abs(p.z)) < demi - 40, `${ville}/${m.id} : au bord de la carte`);
     if (m.type === "match" && !("salle" in m && m.salle)) dire(!!p.terrain && !solide.hauteur(p.terrain.x, p.terrain.z), `${ville}/${m.id} : pas de terrain dégagé à cet endroit`);
   }
@@ -88,6 +93,25 @@ for (const monde of ["nord", "rio", "tokyo"] as const) {
   }
   dire(sain, `${monde} : une heure ou une météo donne une lumière impossible`); dire(midi < 0.05 && minuit > 0.95, `${monde} : les réverbères s'allument la nuit, pas à midi`);
   for (let g = 0; g < DEPARTS_TEMPS[monde].length; g++) { const [h, m] = DEPARTS_TEMPS[monde][g] as [number, string], t = creerTemps({ monde, graine: g + 1, heure: h, meteo: m } as never); let pluie = 0, sec = 0, n = 0; for (let k = 0; k < 40 * 60 * 4; k++) { t.avancer(0.25); n++; if (t.T.pluie > 0.5) pluie++; if (t.T.couvert < 0.2) sec++; } dire(pluie / n > 0.05 && pluie / n < 0.45 && sec / n > 0.1, `${monde}, départ ${g} : en quarante minutes, il pleut ${Math.round((pluie / n) * 100)} % du temps, il fait beau ${Math.round((sec / n) * 100)} %`); }
+}
+// ── le un contre un, joué au pouce ──
+{
+  const R = reperes({ x: 12, z: -7, ux: 0.6, uz: 0.8 }), a = R.versVille(1.5, -4), b = R.versCage(a.x, a.z), d = R.tourner({ x: 0, y: 2, z: -1 }, { x: 0, y: 0, z: 0 }), m = R.versVille(0, 0), q = R.versVille(0, -1);
+  dire(Math.hypot(b.x - 1.5, b.z + 4) < 1e-9 && Math.hypot(d.x - 0.6, d.z - 0.8) < 1e-9 && d.y === 2 && Math.hypot(q.x - m.x - Math.sin(R.a + Math.PI), q.z - m.z - Math.cos(R.a + Math.PI)) < 1e-9, "la cage : du moteur à la ville et retour, le but à marquer du bon côté");
+  type J = { p: { x: number; z: number }; v: { x: number; z: number }; cap: number }; type Mot = { type: string; a?: number; b?: number; gagne?: boolean; mot?: string; phase?: string };
+  const gagnes: number[] = [];
+  for (const niveau of [1, 3, 5]) for (let g = 1; g <= 3; g++) {
+    const D = creerDuel({ but: 3, niveau, graine: niveau * 100 + g }) as unknown as { M: { t: number; score: number[]; phase: string; joueurs: J[]; balle: { p: { x: number; y: number; z: number } } }; phase: string; fini: boolean; avancer: (dt: number, etat: (t: number) => unknown) => Mot[] }, T = creerTactile(), M = D.M, moi = M.joueurs[4], lui = M.joueurs[9]; let t = 0, fous = 0, finis = 0, buts = 0, dernier: Mot | null = null, tir = 0, dribble = 0, mots = 0;
+    for (let k = 0; !D.fini && k < 60 * 300; k++) {
+      const dt = [1 / 60, 1 / 30, 1 / 45][k % 3]; t += dt; const bl = M.balle.p, dx = lui.p.x - moi.p.x, dz = lui.p.z - moi.p.z, d2 = Math.hypot(dx, dz);
+      let x = bl.x - moi.p.x, z = bl.z - moi.p.z; if (D.phase === "attaque") { x = -moi.p.x * 0.3 + (d2 < 3 && dz < 0 ? (dx > 0 ? -1.4 : 1.4) : 0); z = -1; } const l = Math.hypot(x, z) || 1; pousser(T, x / l, z / l); // (le haut de l'écran : z négatif, le but adverse)
+      if (D.phase === "attaque" && d2 < 2.4 && dz < 0 && t > dribble) { dribbler(T); dribble = t + 1.6; } if (D.phase === "attaque" && !tir && (moi.p.z < -3.5 || (moi.p.z < 0 && (dz > 0 || Math.abs(dx) > 1.3)))) { tenir(T, 1, true); tir = t + 0.14; } if (tir && t > tir) { tenir(T, 1, false); if (t > tir + 0.6) tir = 0; } tenir(T, 7, D.phase !== "attaque" || d2 > 3); tenir(T, 0, D.phase !== "attaque");
+      for (const e of D.avancer(dt, (s: number) => etatTactile(T, s))) { if (e.type === "fini") { finis++; dernier = e; } if (e.type === "but") buts++; if (e.mot) mots++; }
+      if (![moi.p.x, moi.p.z, lui.p.x, lui.p.z, bl.x, bl.y, bl.z].every(Number.isFinite) || Math.abs(moi.p.x) > 4.7 || Math.abs(bl.x) > 4.7 || Math.abs(bl.z) > 10) fous++;
+    }
+    const s = M.score; gagnes.push(dernier?.gagne ? 1 : 0); dire(D.fini && finis === 1 && Math.max(...s) === 3 && buts === s[0] + s[1] - 1 && dernier!.a === s[0] && dernier!.b === s[1] && dernier!.gagne === s[0] > s[1] && !fous && mots > 0, `duel niveau ${niveau}/${g} : ${s.join("-")} en ${M.t.toFixed(0)} s, ${finis} fin, ${mots} mots, ${fous} hors de la cage`);
+  }
+  dire(forceDe(1) < forceDe(3) && forceDe(5) < 1.5 && gagnes.slice(0, 3).some(Boolean), `les niveaux du un contre un (gagnés : ${gagnes.join(" ")})`); console.log(`  un contre un, au pouce : niveaux 1, 3, 5 → ${gagnes.join(" ")}`);
 }
 dire(MORCEAUX.lumieres, "three a changé ses lumières : lumiere.js n'y pose plus l'ombre des maisons");
 

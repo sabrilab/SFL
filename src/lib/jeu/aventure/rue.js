@@ -1,11 +1,10 @@
-// Les petites missions de rue, vues et jouées (22/12/2026) : la brésilienne (jongles.js) et le un contre un (duel.js).
-// La règle est dans ces deux fichiers purs ; ici, les corps, la balle, les sacs, la caméra.
+// La brésilienne, vue et jouée (22/12/2026). La règle est dans jongles.js, pur ; ici, les corps, la balle, la caméra. (Le un
+// contre un est dans duel-vue.js.)
 //
 // Les touches sont celles du match, pour les apprendre : Passe (✕, D, le grand bouton), les gestes au stick droit (glisser
 // sur le bouton, ou I J K L), Tir (○, Espace), Sprint (R2, Maj).
 import * as THREE from 'three';
 import { creerJongles } from './jongles.js';
-import { creerDuel, LX, LZ, BUT } from './duel.js';
 import { creerBallon, RAYON } from './joueur.js';
 
 const G = 9.81, V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
@@ -60,46 +59,5 @@ export function jouerJongles({ scene, moi, gens, place, mission, degage = () => 
       cam.position.lerp(c, 1 - Math.exp(-dt * 4)); cam.lookAt(place.x, 1.25, place.z);
     },
     finir() { scene.remove(balle, anneau); balle.geometry.dispose(); balle.material.dispose(); corps.forEach((c) => { c.arreterPonctuel(); c.loco(0); }); },
-  };
-}
-
-/** Deux sacs de sport : un but de rue. */
-function sac(couleur) {
-  const g = new THREE.Group(), m = new THREE.MeshStandardMaterial({ color: couleur, roughness: 0.85 }), b = new THREE.Mesh(new THREE.CapsuleGeometry(0.17, 0.34, 6, 14).rotateZ(Math.PI / 2), m); b.position.y = 0.17; b.castShadow = true; g.add(b);
-  const a = new THREE.Mesh(new THREE.TorusGeometry(0.13, 0.016, 6, 18, Math.PI), new THREE.MeshStandardMaterial({ color: '#e9e7e0' })); a.position.y = 0.32; g.add(a); return g;
-}
-/** Le un contre un : le bout de rue est posé dans l'axe (ux, uz) de la place, le joueur attaque vers +u. */
-export function jouerDuel({ scene, moi, gens, place, mission, surEvenement }) {
-  const D = creerDuel({ but: mission.but, niveau: mission.niveau, graine: (Date.now() % 1e6) + 1 }), e = D.etat, lui = gens[0], balle = creerBallon(), decor = new THREE.Group(); scene.add(balle, decor);
-  const ux = place.ux, uz = place.uz, monde = (x, z, y = 0, out = V()) => out.set(place.x + ux * x - uz * z, y, place.z + uz * x + ux * z), ang = Math.atan2(ux, uz) - Math.PI / 2; // le cap du jeu (sin, cos) → celui du monde
-  for (const x of [-LX, LX]) for (const z of [-BUT, BUT]) { const s = sac(x > 0 ? '#1c1c20' : '#b9b4a6'); monde(x, z, 0, s.position); s.rotation.y = Math.random() * 3; decor.add(s); }
-  // le terrain à la craie
-  { const m = new THREE.MeshBasicMaterial({ color: '#f4f2ea', transparent: true, opacity: 0.55, polygonOffset: true, polygonOffsetFactor: -6, polygonOffsetUnits: -6 }), t = (x, z, a, b) => { const q = new THREE.Mesh(new THREE.PlaneGeometry(a, b).rotateX(-Math.PI / 2), m); monde(x, z, 0.035, q.position); q.rotation.y = -Math.atan2(uz, ux); decor.add(q); }; t(0, LZ, 2 * LX, 0.07); t(0, -LZ, 2 * LX, 0.07); t(LX, 0, 0.07, 2 * LZ); t(-LX, 0, 0.07, 2 * LZ); t(0, 0, 0.07, 2 * LZ); }
-  const fleche = new THREE.Mesh(new THREE.RingGeometry(0.42, 0.48, 40).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#ff7a3c', transparent: true, opacity: 0.9, depthWrite: false })); scene.add(fleche);
-  const av = V(), cadre = V(place.x, 1, place.z); let prec = balle.position.clone(), attente = 0, dernier = 0;
-  const geste = (c) => c.jouer(['roulette', 'feint_r', 'feint_l', 'roulette_l'].filter((q) => c.clips[q])[Math.floor(Math.random() * 3)], { fade: 0.08, timeScale: 1.9, surFin: () => c.loco(0) });
-  D.commencer(); surEvenement({ type: 'depart' });
-  const suivre = (c, p, porte) => { monde(p.x, p.z, 0, c.racine.position); c.racine.rotation.y = p.cap + ang; const v = Math.hypot(p.vx, p.vz); if (!c.occupe) c.loco(v, { balle: porte }); };
-  return {
-    type: 'duel', regle: D,
-    avancer(dt, cam, cmd) {
-      // le stick, vu de la caméra (derrière le joueur, dans l'axe) : haut = vers le but adverse
-      let ev = null; const c = { x: cmd.y, z: cmd.x, sprint: cmd.sprint, geste: cmd.geste, tir: cmd.tir, tacle: cmd.passe };
-      if (attente > 0) { attente -= dt; if (attente <= 0) D.reprendre(dernier); } else ev = D.avancer(dt, c);
-      suivre(moi, e.moi, e.porteur === 0); suivre(lui, e.lui, e.porteur === 1);
-      if (ev) {
-        if (ev.type === 'geste') geste(ev.par === 1 ? lui : moi);
-        if (ev.type === 'elimine') { geste(moi); lui.jouer(lui.clips.stagger ? 'stagger' : 'trip', { fade: 0.08, timeScale: 1.7, surFin: () => lui.loco(0) }); }
-        if (ev.type === 'tir') moi.jouer('shoot', { fade: 0.06, timeScale: 1.2, surFin: () => moi.loco(0) });
-        if (ev.type === 'pris') (ev.par === 0 ? moi : lui).arreterPonctuel();
-        if (ev.type === 'but' || ev.type === 'fini') { dernier = ev.par; attente = ev.type === 'but' ? 1.9 : 0; (ev.par === 0 ? moi : lui).boucle(['fist_pump', 'cheering', 'victory'][Math.floor(Math.random() * 3)]); }
-        surEvenement({ ...ev, a: e.a, b: e.b });
-      }
-      monde(e.balle.x, e.balle.z, RAYON, balle.position); av.subVectors(balle.position, prec); const l = av.length(); if (l > 1e-4) balle.rotateOnWorldAxis(V(av.z, 0, -av.x).normalize(), l / RAYON); prec.copy(balle.position);
-      fleche.position.set(moi.racine.position.x, 0.05, moi.racine.position.z); moi.update(dt); lui.update(dt); for (const g of gens.slice(1)) g.update(dt);
-      const x = Math.max(-LX, Math.min(LX - 3, e.moi.x * 0.75 + e.balle.x * 0.25)); monde(x + 2.4, e.moi.z * 0.45, 0.6, av); cadre.lerp(av, 1 - Math.exp(-dt * 5));
-      monde(x - 6.2, e.moi.z * 0.35, 4.3, av); cam.position.lerp(av, 1 - Math.exp(-dt * 3.4)); cam.lookAt(cadre);
-    },
-    finir() { scene.remove(balle, decor, fleche); [moi, lui].forEach((c) => { c.arreterPonctuel(); c.loco(0); }); },
   };
 }

@@ -68,7 +68,12 @@ function mailles() {
     const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; t.premultiplyAlpha = false; return t;
   }); return MAILLES;
 }
-const matMaille = (k) => new THREE.MeshLambertMaterial({ map: mailles()[k], transparent: true, depthWrite: false, side: THREE.DoubleSide, vertexColors: true });
+export const matMaille = (k) => new THREE.MeshLambertMaterial({ map: mailles()[k], transparent: true, depthWrite: false, side: THREE.DoubleSide, vertexColors: true });
+/** Un pan de maille entre quatre points (a, b, c, d), une maille tous les « pas » mètres. */
+export function maillage(a, b, c, d, pas, teinte) {
+  const g = new THREE.BufferGeometry(), V = (i, j) => new THREE.Vector3(...i).distanceTo(new THREE.Vector3(...j)) / pas, L = V(a, b), H = V(b, c), k = new THREE.Color(teinte);
+  g.setAttribute('position', new THREE.Float32BufferAttribute([a, b, c, a, c, d].flat(), 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute([0, 0, L, 0, L, H, 0, 0, L, H, 0, H], 2)); g.computeVertexNormals(); g.setAttribute('color', new THREE.Float32BufferAttribute(Array(6).fill([k.r, k.g, k.b]).flat(), 3)); return g;
+}
 
 /** Les terrains d'une ville : { groupe, lampes, taches, murs: [[points, rayon, hauteur]], maj(x, z, bas) }. libre(x, z) : rien n'est bâti là. */
 export function creerTerrains(surfaces, { monde, mer, U, fin = false, libre = () => true }) {
@@ -82,8 +87,7 @@ export function creerTerrains(surfaces, { monde, mer, U, fin = false, libre = ()
     if (!droit || !libre(r.x, r.z)) return;
     // ce qui tient debout : dans le repère du terrain, puis tourné d'un bloc
     const l = [], v = [[], [], []], M = new THREE.Matrix4().makeRotationY(-Math.atan2(r.uz, r.ux)).setPosition(r.x, 0, r.z), monde2 = (a, b) => ({ x: r.x + r.ux * a - r.uz * b, z: r.z + r.uz * a + r.ux * b });
-    const pan = (k, c, a, b, d, e, pas, teinte) => { // un pan de maille entre quatre points (a, b, c, d), une maille tous les « pas » mètres
-      const q = new THREE.BufferGeometry(), V = (i, j) => new THREE.Vector3(...i).distanceTo(new THREE.Vector3(...j)) / pas, L = V(a, b), H = V(b, d), k2 = new THREE.Color(teinte); q.setAttribute('position', new THREE.Float32BufferAttribute([a, b, d, a, d, e].flat(), 3)); q.setAttribute('uv', new THREE.Float32BufferAttribute([0, 0, L, 0, L, H, 0, 0, L, H, 0, H], 2)); q.computeVertexNormals(); q.setAttribute('color', new THREE.Float32BufferAttribute(Array(6).fill([k2.r, k2.g, k2.b]).flat(), 3)); v[k].push(q); return c; };
+    const pan = (k, c, a, b, d, e, pas, teinte) => { v[k].push(maillage(a, b, d, e, pas, teinte)); return c; }; // une maille tous les « pas » mètres
     const but = (s2, dl, dh, pr, c = '#f4f4f1') => { const X = s2 * A, f = s2 * pr, e = 0.05; l.push(tuyau([X, 0, -dl], [X, dh, -dl], e, e, c, 8), tuyau([X, 0, dl], [X, dh, dl], e, e, c, 8), tuyau([X, dh, -dl - e], [X, dh, dl + e], e, e, c, 8), tuyau([X + f, 0.03, -dl], [X + f, 0.03, dl], 0.025, 0.025, c, 5)); for (const z of [-dl, dl]) { l.push(tuyau([X, dh, z], [X + f * 0.55, dh * 0.86, z], 0.02, 0.02, c, 5), tuyau([X + f * 0.55, dh * 0.86, z], [X + f, 0.03, z], 0.02, 0.02, c, 5)); pan(2, 0, [X, 0, z], [X + f, 0, z], [X + f * 0.55, dh * 0.86, z], [X, dh, z], 0.12, '#f2f2ee'); }
       pan(2, 0, [X, dh, -dl], [X, dh, dl], [X + f * 0.55, dh * 0.86, dl], [X + f * 0.55, dh * 0.86, -dl], 0.12, '#f2f2ee'); pan(2, 0, [X + f * 0.55, dh * 0.86, -dl], [X + f * 0.55, dh * 0.86, dl], [X + f, 0, dl], [X + f, 0, -dl], 0.12, '#f2f2ee'); };
     const mat = (a, b, H, vers) => { const c = monde === 'tokyo' ? '#8d9294' : '#6d7376', cap = Math.atan2(-vers[1], vers[0]); l.push(tuyau([a, 0, b], [a, H, b], 0.11 + H * 0.004, 0.06, c, 8), bte(0.5, 0.5, 0.5, a, 0.2, b, '#8d8b85'), bte(0.09, 0.09, 1.5, a, H, b, c, cap)); for (const e of [-0.5, 0.5]) { const dx = Math.sin(cap) * e, dz = Math.cos(cap) * e, u = 0.16; l.push(bte(0.3, 0.34, 0.6, a + dx + Math.cos(cap) * u, H + 0.12, b + dz - Math.sin(cap) * u, '#2a2d30', cap, -0.5), bte(0.02, 0.27, 0.5, a + dx + Math.cos(cap) * (u + 0.145), H + 0.05, b + dz - Math.sin(cap) * (u + 0.145), [9, 9.6, 10.4], cap, -0.5)); }
@@ -121,4 +125,4 @@ export function creerTerrains(surfaces, { monde, mer, U, fin = false, libre = ()
   return { groupe, lampes, murs, maj(x, z, bas) { for (const q of lots) q.G.visible = bas && Math.hypot(q.x - x, q.z - z) - q.r < portee; } };
 }
 /** Coud des maillages qui portent les mêmes attributs. */
-function coudre(l) { const r = new THREE.BufferGeometry(); for (const [nom, a] of Object.entries(l[0].attributes)) { const t = a.itemSize, n = l.reduce((s, g) => s + g.attributes[nom].count, 0), d = new Float32Array(n * t); let o = 0; for (const g of l) { d.set(g.attributes[nom].array, o); o += g.attributes[nom].array.length; } r.setAttribute(nom, new THREE.BufferAttribute(d, t)); } return r; }
+export function coudre(l) { const r = new THREE.BufferGeometry(); for (const [nom, a] of Object.entries(l[0].attributes)) { const t = a.itemSize, n = l.reduce((s, g) => s + g.attributes[nom].count, 0), d = new Float32Array(n * t); let o = 0; for (const g of l) { d.set(g.attributes[nom].array, o); o += g.attributes[nom].array.length; } r.setAttribute(nom, new THREE.BufferAttribute(d, t)); } return r; }
