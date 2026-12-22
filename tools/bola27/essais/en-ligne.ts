@@ -3,6 +3,7 @@
 // la synchro de src/lib/jeu/reseau/synchro.js. Chaque « joueur » est un pouce automatique qui court vers la balle,
 // passe, frappe et change de joueur. À la fin, les deux mondes doivent avoir la même empreinte, et aucun désaccord en
 // route.   npx tsx tools/bola27/essais/en-ligne.ts [graines] ; TERRAIN=hippodrome pour le city.
+/* eslint-disable @typescript-eslint/no-explicit-any */
 import fs from 'node:fs';
 import { creerMonde, demarrer, pas as pasSim, empreinte } from '../../../src/lib/jeu/sim/monde.js';
 import { porteur } from '../../../src/lib/jeu/sim/gestes.js';
@@ -35,8 +36,9 @@ for (const g of graines) {
       const vers = e === 0 ? -1 : 1;
       if (r < 0.02) it.action = { type: 'frappe', p: 0.7, x: 0, commande: 'frappe' };
       else if (r < 0.05) it.action = { type: 'passe', p: null, commande: 'passe', dx: 0, dz: vers };
+      else if (r < 0.08) it.action = { type: 'dribble', commande: 'dribble', dx: rnd() < 0.4 ? 0 : rnd() - 0.5, dz: vers };
       else { it.dx = 0.3 * (rnd() - 0.5); it.dz = vers; }
-    } else if (p && p.e !== e && r < 0.02) it.action = { type: 'tacle', glisse: false, commande: 'recuperer' };
+    } else if (p && p.e !== e && r < 0.02) it.action = { type: 'tacle', glisse: r < 0.007, commande: r < 0.007 ? 'tacle' : 'recuperer' };
     else if (r < 0.01) it.changer = true;
     return it;
   };

@@ -514,3 +514,18 @@ pas(m, [intention, null]);       // 1/120 s ; les mêmes intentions que le match
 - **Les bancs** : `npx tsx tools/jeu-banc-anim.ts --vite` (12 contrôles), `npx tsx tools/jeu-banc-gestes.ts` (chaque commande, le
   gardien, les tacles), `npx tsx tools/jeu-banc.ts --vite` (60 contrôles, 2 min).
 - Empreinte de la graine 7 : `7d1ae271`.
+
+## Les jongles avec le ballon du match (22/12/2026)
+
+Sabri : « le gameplay, il doit être unifié partout […] aussi dans les mini-jeux ». `src/lib/jeu/sim/jongle.js` (pur) dit où le
+corps prend la balle pour cinq gestes (`pied`, `cuisse`, `tete`, `poitrine`, `equilibre`), mesuré sur le corps du jeu clip par clip ;
+`sim/ballon.js` donne le vol avec l'air du match.
+
+- `priseJongle(geste, corps, pied)` → `{ x, y, z, t, clip }` : le centre du ballon au contact, l'instant du contact dans le clip.
+  `corps` = `{ x, z, cap, taille, sol }` (taille : 1 pour 1,80 m, la valeur `taille` du corps).
+- `viser(balle, x, y, z, vol)` écrit la vitesse qui l'y amène en `vol` secondes, `voler(balle, dt)` la fait avancer.
+- `perso.jouer(p.clip, { impact: p.t, impactDans: reste })`, à lancer quand il reste `p.t` seconde ou moins : le geste touche la
+  balle quand elle arrive.
+- `placeJongle` : où se mettre pour prendre une balle à un endroit ; `tenueJongle` : le ballon tenu en équilibre sur le pied.
+
+Banc : « Jongles » dans `npx tsx tools/jeu-banc.ts` (900 jongles, erreur au contact de l'ordre du millimètre).

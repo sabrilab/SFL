@@ -30,6 +30,7 @@ import * as Eff from '../src/lib/jeu/rendu/effets.js';
 import * as Son from '../src/lib/jeu/rendu/son.js';
 import * as Pol from '../src/lib/jeu/police.js';
 import * as Scn from '../src/lib/jeu/sim/scenarios.js';
+import * as Jgl from '../src/lib/jeu/sim/jongle.js';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type Any = any;
@@ -163,6 +164,26 @@ if (graineSeule) {
     }
   }
   verifier('Tunnel (tirs à 30 m/s)', dehors === 0, `${n} tirs, ${dehors} hors du terrain ou dans un poteau, ${poteaux} chocs de poteau`);
+}
+
+// ─────────────────────────── les jongles (22/12, les mini-jeux jouent avec le ballon du match) ───────────────────────────
+
+{
+  // d'une surface à l'autre (pied, cuisse, front, poitrine, équilibre), corps petits et grands, vols courts et longs, avec ou
+  // sans effet : le ballon visé est au contact, à l'instant dit
+  const { viser, voler }: Any = Bal, { JONGLES, priseJongle, placeJongle, tenueJongle }: Any = Jgl;
+  const gestes = Object.keys(JONGLES); let pire = 0, n = 0;
+  for (const a of gestes) for (const b of gestes) for (const vol of [0.6, 0.78, 1, 1.35]) for (const w of [0, 14, -30]) for (const taille of [0.92, 1, 1.08]) {
+    const p = priseJongle(a, { x: 0.3, z: 2.35, cap: Math.PI, taille }, n % 2), v = priseJongle(b, { x: 2.35, z: 0, cap: -Math.PI / 2, taille }, (n >> 1) % 2);
+    const q: Any = creerBalle(); q.p.x = p.x; q.p.y = p.y; q.p.z = p.z; q.w.x = w;
+    viser(q, v.x, v.y, v.z, vol); for (let i = 0; i < Math.round(vol / PAS); i++) voler(q);
+    pire = Math.max(pire, Math.hypot(q.p.x - v.x, q.p.y - v.y, q.p.z - v.z)); n++;
+  }
+  const ou = placeJongle('cuisse', 3, 4, 0.7, 1, 1.02), la = priseJongle('cuisse', { ...ou, cap: 0.7, taille: 1.02 }, 1), boucle = Math.hypot(la.x - 3, la.z - 4);
+  const E = JONGLES.equilibre, tenu = tenueJongle('equilibre', { x: 0, z: 0, cap: 0 }, E.t, 0), prise = priseJongle('equilibre', { x: 0, z: 0, cap: 0 }, 0);
+  const suite = Math.hypot(tenu.x - prise.x, tenu.y - prise.y, tenu.z - prise.z);
+  verifier('Jongles : le ballon arrive où le corps le prend', pire < 0.005 && boucle < 1e-6 && suite < 1e-6 && tenueJongle('equilibre', { x: 0, z: 0, cap: 0 }, E.repart, 0) === null,
+    `${n} jongles, la pire erreur ${(pire * 1000).toFixed(1)} mm`);
 }
 
 // ─────────────────────────── les corps ───────────────────────────

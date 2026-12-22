@@ -410,6 +410,31 @@ export function pointChute(b, tMax = 3.2) {
   return null;
 }
 
+/** Un pas de vol libre : l'air et la pesanteur, ni sol, ni murs (une balle de jongle, en pleine rue). */
+export function voler(b, dt = PAS) {
+  air(b, dt);
+  b.v.y -= G * dt;
+  const k = exp(-dt / B.tauRotation); b.w.x *= k; b.w.y *= k; b.w.z *= k;
+  b.p.x += b.v.x * dt; b.p.y += b.v.y * dt; b.p.z += b.v.z * dt;
+  b.sol = false;
+}
+
+/**
+ * (22/12) La vitesse à donner au ballon b, là où il est et avec l'effet qu'il a, pour qu'il soit en (x, y, z) dans vol secondes :
+ * la parabole, puis trois essais dans le vrai air. Écrite dans b.v. L'erreur qui reste est de l'ordre du millimètre.
+ */
+export function viser(b, x, y, z, vol) {
+  const n = Math.max(1, Math.round(vol / PAS)), T = n * PAS;
+  let vx = (x - b.p.x) / T, vy = (y - b.p.y) / T + (G * T) / 2, vz = (z - b.p.z) / T;
+  for (let essai = 0; essai < 3; essai++) {
+    const q = copierBalle(b, prediction); q.v.x = vx; q.v.y = vy; q.v.z = vz;
+    for (let i = 0; i < n; i++) voler(q);
+    vx += (x - q.p.x) / T; vy += (y - q.p.y) / T; vz += (z - q.p.z) / T;
+  }
+  b.v.x = vx; b.v.y = vy; b.v.z = vz; b.sol = false;
+  return b;
+}
+
 /** La position du ballon dans t secondes (prédiction complète). */
 export function positionDans(b, t) {
   const q = copierBalle(b, prediction);
