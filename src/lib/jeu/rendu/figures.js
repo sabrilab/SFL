@@ -31,6 +31,7 @@ const DEROULE = 27 * DEG; // le talon levé quand un pied quitte le sol
 const FROTTE = BALLON.muRoule * PESANTEUR; // m/s² : ce que l'herbe prend au ballon qui roule
 const PORTEE = 0.43;     // m : du pied posé à sa hanche, vus de dessus, au plus (au-delà la jambe se tend et le pied décolle)
 const PORTEE_APPUI = 0.38; // m : la même, pour l'appui d'un coup de pied (le genou encore plié : il porte tout le corps)
+const PLI = 0.3;           // m : de la hanche à la cheville, au plus court (le genou plié à 140°)
 const VOL = 0.22;        // s : sans aucun pied au sol plus longtemps que ça, il rebondit sur celui qui vient de partir
 const BAISSE = 0.13;     // m : ce que le bassin rend à une jambe trop courte pour la balle (une fente : jambes.js, PAS.fente)
 
@@ -385,6 +386,9 @@ export function creerPiedsFigure(versMonde3) {
     const x = spline(n, T_, Xs, n0.vx, fin.vx, t), z = spline(n, T_, Zs, n0.vz, fin.vz, t), l = spline(n, T_, Ls, n0.vl, fin.vl, t);
     const h = Math.max(0, spline(nh, TH, Hs, n0.vh, fin.vh, t)), g = spline(ng, TG, Gs, n0.vg, fin.vg, t);
     poser(P, x, z, h, l, g);
+    // (22/12) un genou ne se plie pas à plus de 140° : le talon qui passe sous la fesse passe plus bas. Au sprint, il frôlait la hanche, et
+    // la cuisse tournait de 48° en une image
+    const dh = Math.hypot(P.out.x - P.H.x, P.out.z - P.H.z); if (dh < PLI) P.out.y = Math.min(P.out.y, P.H.y - Math.sqrt(PLI * PLI - dh * dh));
   }
   /** Le pied à cet endroit : sa cheville (x, z), la semelle à h de l'herbe, son lacet et son tangage. */
   function poser(P, x, z, h, l, g) {
