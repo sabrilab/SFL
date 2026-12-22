@@ -355,7 +355,7 @@ export async function creerAventure(boite, { apparence = null, progression, mond
     projeter();
   }
   function dessiner() {
-    cam.updateMatrixWorld(); if (ville && pos.y < 400) { const x = pos.x + Math.sin(vueCam.a) * 60, z = pos.z + Math.cos(vueCam.a) * 60; pres.maj(x, z); ombreLoin.maj(x, z, A.soleil); } else U.aPres.value = U.aOmbre.value = 0; reflet.maj(scene, cam, qualite > 1 && pos.y < 40 ? A.mouille : 0);
+    cam.updateMatrixWorld(); sol.suivre(cam.position.x, cam.position.z); if (ville && pos.y < 400) { const x = pos.x + Math.sin(vueCam.a) * 60, z = pos.z + Math.cos(vueCam.a) * 60; pres.maj(x, z); ombreLoin.maj(x, z, A.soleil); } else U.aPres.value = U.aOmbre.value = 0; reflet.maj(scene, cam, qualite > 1 && pos.y < 40 ? A.mouille : 0);
     renderer.toneMappingExposure = jour.expo || A.expo; graduer(A.nuit, A.couvert, jour.part); image.halo.enabled = qualite > 0; image.rendre(vueM.lieux.length && phase === 'sol' ? deux : scene, cam, T);
   }
   function boucler(t) {

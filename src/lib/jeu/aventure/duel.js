@@ -4,6 +4,7 @@
 // la partie : les commandes du joueur, le temps qui passe, et ce que l'écran annonce. Pur, sans three ni page : le banc de la
 // ville (tools/bola27/aventure/banc.ts) le joue en entier. L'image est dans duel-vue.js, la cage dans cage.js.
 import { avancer as verser, creerBoucle } from '../sim/boucle.js';
+import { CLES, MOYENNE } from '../sim/caractere.js';
 import { creerMonde, demarrer } from '../sim/monde.js';
 import { creerCommande, intentionDe, lireManette, oublier, phaseDe } from '../entrees/commande.js';
 
@@ -12,6 +13,12 @@ export const MOI = 4, LUI = 9;
 const NOMS = { passement: 'Passement', passement2: 'Double passement', roulette: 'Roulette', croqueta: 'Croqueta', elastico: 'Élastique', roule: 'Roulé', feinteCorps: 'Feinte de corps', virgule: 'Virgule', retrait: 'Retrait', derriere: 'Derrière', pianote: 'Pianoté' };
 /** La force de l'adversaire, du plus facile (1) au plus fort (5) : celle des équipes du mode histoire. */
 export const forceDe = (niveau) => 0.75 + 0.175 * (niveau - 1);
+/**
+ * Sa carte : au niveau 3, la moyenne de la ligue ; quatre points et demi de plus ou de moins par niveau, dans les six stats
+ * (sim/caractere.js en fait une pointe, un tacle, une lecture des dribbles). Sans elle, seul le cerveau changeait : qui savait
+ * dribbler gagnait autant à Tokyo qu'au parc. Un pouce qui dribble gagne 9 fois sur 10 au niveau 2, 6 au 4, 4 au 5.
+ */
+export const carteDe = (niveau) => Object.fromEntries(CLES.map((c) => [c, MOYENNE[c] + 4.5 * (niveau - 3)]));
 /** Le stick, vu de la caméra derrière le joueur : la droite de l'écran = +x, le haut = −z, vers le but adverse ; et l'inverse. */
 export const versJeu = (sx, sy) => ({ x: sx, z: -sy }), versEcran = (gx, gz) => ({ sx: gx, sy: -gz });
 
@@ -29,8 +36,9 @@ export function reperes({ x, z, ux, uz }) {
   };
 }
 
-export function creerDuel({ but = 3, niveau = 3, graine = 1, equipes = null, reduit = false } = {}) {
-  const M = creerMonde({ graine, duree: 36000, humains: [true, false], aides: [1, 0], terrain: 'rue', force: forceDe(niveau), premier: but, equipes }); demarrer(M, { intro: false });
+/** toi : les stats de la carte du joueur { VIT, TIR, PAS, DRI, DEF, PHY } ; null : la moyenne de la ligue. */
+export function creerDuel({ but = 3, niveau = 3, graine = 1, toi = null, reduit = false } = {}) {
+  const sept = (S) => Array(7).fill(S), M = creerMonde({ graine, duree: 36000, humains: [true, false], aides: [1, 0], terrain: 'rue', force: forceDe(niveau), premier: but, equipes: [sept(toi), sept(carteDe(niveau))] }); demarrer(M, { intro: false });
   const B = creerBoucle(M), cmd = creerCommande(), dits = []; let T = 0, lent = 0, phase = 'attaque', voulue = 'attaque', depuis = 0, fini = false;
   const dire = (type, plus) => dits.push({ type, ...plus }), entrees = [null, null], lire = () => { entrees[0] = intentionDe(cmd); return entrees; };
   /** Ce que le moteur raconte, dans les mots de l'écran. */
