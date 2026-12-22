@@ -1108,6 +1108,7 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, equ
     balle.visible = true;
     if (vitrineActive()) poserVitrine();
     ombres.maj(vus, bInterp, false, kBalle);
+    pl.capsules?.maj(vus, balle.visible ? versMondeJeu(bVue, w) : null, R * kBalle);
     // l'herbe qui marque : les corps qui glissent, et les crampons d'un appui fort (un nouvel appui de la sim)
     appuis.length = 0;
     for (let i = 0; i < vus.length; i++) {
@@ -1369,6 +1370,7 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, equ
     camera.lookAt(versMondeJeu(camR.regard, w));
     renderer.toneMappingExposure = expoBase * (1 - o.noir);
     ombres.maj(vus, balle.position, true, kBalle);
+    pl.capsules?.maj(vus, versMondeJeu(balle.position, w), R * kBalle);
     filet?.suivre(balle.position, o.t);
     peindreEcran(`${etat.noirs}-${etat.blancs}-${horlogeTexte(etat.reste)}`, etat.noirs, etat.blancs, horlogeTexte(etat.reste));
     if (banc.rendu) dessiner(performance.now() / 1000);
@@ -1387,8 +1389,8 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, equ
 
   // ── la qualité adaptative : d'abord la définition (0,7 au plus bas), puis, si les images restent lentes, le halo,
   // puis les fibres du gazon et les flashs, puis les sièges vides ; tout revient quand les images redeviennent rapides ──
-  const fibres = pl.scene.getObjectByName('gazon_fibres'), sieges = pl.scene.getObjectByName('sieges');
-  const couches0 = fibres?.count ?? 0, lissage0 = pl.image.lissage.enabled;
+  const sieges = pl.scene.getObjectByName('sieges');
+  const lissage0 = pl.image.lissage.enabled;
   // (14/12 nuit) deux crans de plus pour les machines lentes : 4 = plus d'anticrénelage et la définition peut descendre à
   // la moitié ; 5 = une image dessinée sur deux (la simulation, elle, ne ralentit jamais). Le mode borne les crans :
   // leger part du cran 4 et n'en remonte pas, eleve reste au cran 0 en pleine définition.
@@ -1399,7 +1401,6 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, equ
   function poserNiveau(n) {
     niveau = clamp(n, 0, NIVEAU_MAX);
     pl.image.halo.enabled = niveau < 3;
-    if (fibres) fibres.count = niveau >= 2 ? Math.min(3, couches0) : couches0;
     if (pl.flashs) pl.flashs.visible = niveau < 2;
     if (sieges) sieges.visible = niveau < 3;
     pl.image.lissage.enabled = lissage0 && niveau < 4;
