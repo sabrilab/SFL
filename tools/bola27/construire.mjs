@@ -317,6 +317,9 @@ const RELAIS_PERMIS = "wss://tpfusliksgxcvfrodchk.supabase.co/realtime/v1/websoc
 // (15/12, la porte de l'accès anticipé) la seule adresse de l'app permise : le guichet qui remet le pass aux adhérents
 // (acces.json « guichet », ouvert dans une fenêtre ; le jeu ne l'appelle jamais lui-même)
 const GUICHET_PERMIS = "https://getbola.app/bola27";
+// (22/12, « Oui, avec le compte Bola ») le compte, dans le mode histoire (src/lib/jeu/aventure/compte.js) : la page qui relie
+// (sous GUICHET_PERMIS), la carte du joueur, en lecture seule et avec son jeton à lui, et la Map pour aller jouer en vrai
+const COMPTE_PERMIS = ["https://getbola.app/api/bola27/compte", "https://getbola.app/map"];
 function controler() {
   const textes = parcourir(SORTIE).filter((f) => /\.(js|css|html|json)$/.test(f) && !f.includes(`${sep}jeu${sep}`));
   const motifs = [
@@ -329,7 +332,7 @@ function controler() {
   for (const f of textes) {
     // (15/12, jouer à deux en ligne) la seule adresse de Supabase permise : le relais de src/lib/jeu/reseau/relais.js
     // (un canal Realtime de messages éphémères, sans table ni compte) ; toute autre trace reste refusée
-    const t = readFileSync(f, "utf8").split(RELAIS_PERMIS).join("").split(GUICHET_PERMIS).join("");
+    const t = [RELAIS_PERMIS, GUICHET_PERMIS, ...COMPTE_PERMIS].reduce((x, permis) => x.split(permis).join(""), readFileSync(f, "utf8"));
     for (const [m, quoi] of motifs) if (m.test(t)) fautes.push(`${rel(f)} : ${quoi}`);
   }
   if (fautes.length) echouer(`Le site produit contient :\n  ${fautes.join("\n  ")}\nLe dossier de sortie a été effacé.`);

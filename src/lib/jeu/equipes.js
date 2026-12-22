@@ -26,12 +26,12 @@ const numeroter = (eq) => eq.map((E) => {
 });
 const deLaLigue = (j) => ({ nom: j.nom, poste: j.poste, stats: j.stats, note: j.note, tete: j.tete, qui: 'ligue' });
 
-/** Un humain (toi ou ton pote) à la pointe de l'équipe E : { nom, avatar, stats, poste, note, numero }. Rien de tout ça : inchangée. */
+/** Un humain (toi ou ton pote) à la pointe de l'équipe E : { nom, avatar, stats, jeu, poste, note, numero }. Rien de tout ça : inchangée. jeu : ce qu'il a sur le terrain, si ce ne sont pas les stats de sa carte (le mode histoire). */
 function poserHumain(E, h, qui) {
   if (!h || !(h.nom || h.avatar || h.stats)) return E;
   const vrai = joueurDeLaLigue(h.nom), sorti = E[POINTE], stats = h.stats ?? vrai?.stats ?? sorti.stats;
   const out = [...E];
-  out[POINTE] = { nom: vrai?.nom ?? h.nom ?? (qui === 'toi' ? 'Toi' : 'Ton pote'), poste: h.poste ?? vrai?.poste ?? sorti.poste, stats, note: h.note ?? noteDe(stats), tete: vrai?.tete ?? null, numero: h.numero, qui };
+  out[POINTE] = { nom: vrai?.nom ?? h.nom ?? (qui === 'toi' ? 'Toi' : 'Ton pote'), poste: h.poste ?? vrai?.poste ?? sorti.poste, stats, note: h.note ?? noteDe(stats), tete: vrai?.tete ?? null, numero: h.numero, qui, ...(h.jeu && { jeu: h.jeu }) };
   // celui qui cède sa place va au banc, à la place du moins fort (jamais d'une vraie tête)
   const b = [5, 6].filter((i) => !E[i].tete).sort((a, c) => E[a].note - E[c].note)[0];
   if (b != null && (sorti.tete || sorti.note >= E[b].note)) out[b] = sorti;

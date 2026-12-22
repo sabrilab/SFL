@@ -3,6 +3,8 @@
 //     depuis là où la voile se pose, et assez de place pour ce qu'on y joue ;
 //   les règles : l'XP ne vient que du cinq contre cinq, la note, les achats, un tournoi de trois tours sans doublon, les
 //     artefacts (trois par terrain et par jour, une seule prise chacun, seulement à portée) ;
+//   le compte Bola : la carte part de la vraie, un vrai match n'est payé qu'une fois et par compte, relier ne baisse jamais
+//     le niveau sur le terrain, et une réponse de l'app mal formée est refusée ;
 //   la balade : les allures, la portée des frappes, et, dans chaque ville, des frappes au hasard qui ne finissent ni dans un
 //     mur, ni dans l'eau ;
 //   les gens : ils marchent, jamais dans un mur, et le joueur ne les traverse pas ;
@@ -16,7 +18,10 @@ import { readFileSync } from "node:fs";
 import { VILLES, creerSolide, lireVille, rueProche } from "../../../src/lib/jeu/aventure/geo.js";
 import { MISSIONS, NATIONS, estRue, tableau } from "../../../src/lib/jeu/aventure/missions.js";
 import { atterrir, placer } from "../../../src/lib/jeu/aventure/places.js";
-import { NEUF, acheter, finir, noteDe, ramasser, xpPour } from "../../../src/lib/jeu/aventure/progression.js";
+import { NEUF, acheter, avancee, delier, finir, gainReel, noteDe, ramasser, relier, statsDe, statsEnJeu, xpPour } from "../../../src/lib/jeu/aventure/progression.js";
+import { lireReponse } from "../../../src/lib/jeu/aventure/compte.js";
+import { MOYENNE } from "../../../src/lib/jeu/sim/caractere.js";
+import { composerMission } from "../../../src/lib/jeu/equipes.js";
 import { OBJETS } from "../../../src/lib/jeu/aventure/objets.js";
 import { TERRAINS_LIGUE, artefactsDe } from "../../../src/lib/jeu/aventure/artefacts.js";
 import { couleur, tenuesDuMatch } from "../../../src/lib/jeu/aventure/couleurs.js";
@@ -86,6 +91,33 @@ dire(l.length === 3 && new Set(l.map((a) => a.id)).size === 3, "trois artefacts 
 const un = ramasser(neuf as never, T.id, l[0] as never, "2026-12-27"); dire(!!un && ramasser(un as never, T.id, l[0] as never, "2026-12-27") === null && ramasser(un as never, T.id, l[0] as never, "2026-12-28") !== null, "un artefact se prend une fois par jour");
 const F = TERRAINS_LIGUE.find((t) => t.id === "ligue-peronne")!, plus = (jour: string) => { const a = (artefactsDe(F as never, jour) as { stat: string; mot: string; pieces: number }[])[0], p = ramasser(neuf as never, F.id, a as never, jour) as { stats: Record<string, number>; pieces: number }; return `${a.mot.split(" ")[0]} ${p.stats[a.stat]} ${p.pieces - neuf.pieces}`; };
 dire(TERRAINS_LIGUE.length === 2 && plus("2026-12-26") === "+1 1 30" && plus("2026-12-27") === "+3 3 90", "les deux terrains de la ligue, et la finale qui compte triple le 27 décembre");
+// ── le compte Bola : la vraie carte, les vrais matchs ──
+{
+  type Partie = typeof neuf & { carte: { note: number; nom: string; matchs: unknown[] } | null; reels: Record<string, string[]>; stats: Record<string, number> }; type Lien = { p: Partie; premiere: boolean; neufs: { cle: string }[]; xp: number; pieces: number };
+  const jeu = (p: unknown) => statsEnJeu(p as never) as Record<string, number>, montre = (p: unknown) => Object.fromEntries((statsDe(p as never) as { nom: string; v: number }[]).map((s) => [s.nom, s.v]));
+  const vrai = (n: number, plus = {}) => ({ cle: `s1-j${n}`, date: `${n} déc.`, buts: 2, passes: 1, resultat: "V", mvp: false, titre: false, points: { TIR: 2 }, ...plus });
+  const reponse = { v: 1, nom: " Ilyes ", pseudo: "ilyes", numero: 10, photo: "https://exemple.fr/p.jpg", sfl: true, poste: "MC/AT", stats: { VIT: 84, TIR: 90, PAS: 89, DRI: 92, DEF: 72, PHY: 69 }, note: 83, repere: "abc", matchs: [vrai(3), vrai(2), vrai(1)] };
+  const lu = (plus = {}) => lireReponse({ ...reponse, ...plus } as never) as never, pose = (p: unknown, plus = {}) => relier(p as never, lu(plus)) as unknown as Lien;
+  const a = pose(neuf), g = gainReel(vrai(3) as never), b = pose(a.p), c = pose(a.p, { matchs: [vrai(5, { mvp: true }), vrai(4), vrai(3), vrai(2), vrai(1)] });
+  dire(a.premiere && a.neufs.length === 1 && a.neufs[0].cle === "s1-j3" && a.p.xp === g.xp && a.p.pieces === neuf.pieces + g.pieces && a.p.carte!.nom === "Ilyes", "le compte relié : seul le dernier vrai match compte, pas toute la saison");
+  dire(!b.premiere && !b.neufs.length && b.p.xp === a.p.xp && b.p.pieces === a.p.pieces, "relire la carte ne paie pas deux fois");
+  dire(c.neufs.length === 2 && c.xp === 2 * g.xp + 120 && pose(c.p, { matchs: [vrai(5, { mvp: true })] }).neufs.length === 0, "deux nouveaux vrais matchs, payés une fois chacun, le MVP en plus");
+  const sorti = delier(c.p as never) as unknown as Partie, retour = pose(sorti), autre = pose(sorti, { repere: "xyz" });
+  dire(!sorti.carte && sorti.xp === c.p.xp && !retour.premiere && !retour.neufs.length && autre.premiere && autre.neufs.length === 1, "se déconnecter garde ce qui est gagné ; revenir ne repaie rien ; un autre compte a les siens");
+  dire(noteDe({ ...a.p, xp: 0 } as never) === 83 && noteDe({ ...a.p, xp: xpPour(80) } as never) === 87 && montre({ ...a.p, xp: 0 }).DRI === 92 && montre({ ...a.p, xp: xpPour(78) }).DEF === 74, "la note et les six stats partent de la vraie carte, et ce qu'on gagne s'ajoute");
+  const plein = { ...a.p, xp: 99999, stats: { dri: 12 } }; dire(noteDe(plein as never) === 99 && avancee(plein as never) === 1 && Math.max(...Object.values(jeu(plein)), ...Object.values(montre(plein))) === 99, "jamais plus de 99");
+  dire(Object.entries(MOYENNE).every(([k, v]) => jeu(neuf)[k] === v), "au départ, on joue comme la carte moyenne de la ligue, comme avant");
+  for (const S of [reponse.stats, { VIT: 75, TIR: 75, PAS: 75, DRI: 75, DEF: 75, PHY: 75 }, { VIT: 40, TIR: 99, PAS: 60, DRI: 81, DEF: 82, PHY: 83 }]) for (const xp of [0, 100, 900, 5000]) { const n = { ...neuf, xp }, l = pose(n, { stats: S, matchs: [] }).p, x = jeu(n), y = jeu(l); dire(Object.keys(x).every((k) => y[k] >= x[k] && y[k] >= Math.min(99, S[k as "VIT"])), "relier sa carte ne rend jamais moins fort"); }
+  { // sur le terrain : sa carte montrée est la vraie, ses points faibles ne le freinent pas ; au un contre un aussi
+    const n = { ...a.p, xp: 0 }, toi = { nom: "Ilyes", stats: montre(n), jeu: jeu(n), note: noteDe(n as never), poste: "MC/AT", numero: 10 }, E = (composerMission(3, { toi, vrais: [true, false] } as never) as unknown as (typeof toi & { qui: string })[][])[0];
+    dire(E[4].qui === "toi" && E[4].nom === "Ilyes" && E[4].note === 83 && E[4].stats.DEF === 72 && E[4].jeu.DEF === MOYENNE.DEF && E[4].jeu.DRI === 92 && E[4].numero === 10 && new Set(E.slice(0, 5).map((x) => x.numero)).size === 5, "dans un cinq contre cinq : son nom, son numéro, sa note, sa vraie carte");
+    const k = (t: unknown) => (creerDuel({ toi: t, graine: 2 } as never) as unknown as { M: { joueurs: { k: { ruse: number; suit: number } }[] } }).M.joueurs[4].k, x = k(jeu(n)), y = k(jeu(neuf)); dire(x.ruse > y.ruse && x.suit === y.suit, "au un contre un : son vrai dribble compte");
+  }
+  for (const k of ["", "abc"]) dire(!lireReponse({ ...reponse, v: k } as never), "une réponse d'une autre version est refusée");
+  for (const f of [null, {}, { ...reponse, stats: { VIT: 80 } }, { ...reponse, matchs: null }, { ...reponse, repere: "" }, { ...reponse, note: "83" }]) dire(!lireReponse(f as never), "une réponse mal formée est refusée");
+  const fou = lireReponse({ ...reponse, note: 500, photo: "javascript:alert(1)", poste: "<b>", numero: -4, stats: { ...reponse.stats, VIT: 1e9 }, matchs: [null, { cle: "" }, vrai(1, { buts: 1e6, resultat: "X", points: { TIR: 400, FAUX: 3 } })] } as never) as unknown as { note: number; photo: null; poste: string; numero: number; stats: { VIT: number }; matchs: { buts: number; resultat: null; points: object }[] };
+  dire(fou.note === 99 && fou.photo === null && fou.poste === "AT" && fou.numero === 0 && fou.stats.VIT === 99 && fou.matchs.length === 1 && fou.matchs[0].buts === 50 && fou.matchs[0].resultat === null && JSON.stringify(fou.matchs[0].points) === '{"TIR":20}', "ce que dit l'app est remis dans les bornes");
+}
 // ── le temps qu'il fait ──
 for (const monde of ["nord", "rio", "tokyo"] as const) {
   let sain = true, midi = 0, minuit = 9;

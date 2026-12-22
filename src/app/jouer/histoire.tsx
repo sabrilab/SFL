@@ -17,16 +17,18 @@
 // Une grosse mission (cinq contre cinq) sort d'ici par onMatch : la page (page.tsx) lance le match avec ses tenues, sa
 // force et son décor, puis rend le score ; la fin de la mission est dessinée ici, et on revient dans la rue.
 
-import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as EvenementPointeur, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as EvenementPointeur } from "react";
 import { cn } from "@/lib/utils";
 import { CLASSE_SCORE } from "@/lib/jeu/police.js";
 import { MISSIONS, MONDES, NATIONS, mission as missionDe, tableau } from "@/lib/jeu/aventure/missions.js";
-import { NEUF, acheter, avancee, ecrire, finir as finirMission, lire, noteDe, statsDe } from "@/lib/jeu/aventure/progression.js";
+import { NEUF, acheter, avancee, delier, ecrire, finir as finirMission, lire, noteDe, statsEnJeu } from "@/lib/jeu/aventure/progression.js";
 import { OBJETS, objet } from "@/lib/jeu/aventure/objets.js";
 import { couleur, encre, tenuesDuMatch } from "@/lib/jeu/aventure/couleurs.js";
 import { ENDROITS, MONDES_ALBUM, TOUS, TRESORS, combien, fouiller, possede, prendre as prendreTresor, prime, reste } from "@/lib/jeu/aventure/collection.js";
 import { jourDe } from "@/lib/jeu/aventure/artefacts.js";
-import { CarteJoueur, type Affiche, type FicheJoueur } from "./diffusion";
+import { CarteJoueur, type Affiche } from "./diffusion";
+import { Feuille, Icone, Pieces, ficheDe, nombre } from "./histoire-commun";
+import { ArriveeMatch, BoutonCompte, FeuilleCompte, PastilleCompte, useCompte, type CarteBola, type Compte } from "./compte";
 import { CommandesTactiles, type MatchTactile } from "./tactile";
 import { VraiTerrain } from "./vrai-terrain";
 import type { Apparence } from "./avatar";
@@ -42,7 +44,7 @@ type Objet = { id: string; rayon: string; nom: string; prix: number; couleur?: s
 type Trouve = { type: "pieces"; n: number } | { type: "artefact"; artefact: { id: string; nom: string; mot: string } } | { type: "tresor"; tresor: { id: string; nom: string; monde: string }; n: number; sur: number; prime: Objet | null };
 type Maison = { id: string; genre: string; plan: keyof typeof ENDROITS; tresor: string | null; x: number; z: number };
 type Tournoi = { nation: string; tour: number; graine: number };
-export type Progression = { pieces: number; xp: number; faites: Record<string, number>; objets: string[]; porte: { crampons: string; maillot: string }; stats: Record<string, number>; artefacts: Record<string, string>; tournoi: Tournoi | null; fouilles: { jour: string | null; l: Record<string, string[]> }; tresors: Record<string, string>; maison: Record<string, number> };
+export type Progression = { pieces: number; xp: number; faites: Record<string, number>; objets: string[]; porte: { crampons: string; maillot: string }; stats: Record<string, number>; artefacts: Record<string, string>; tournoi: Tournoi | null; fouilles: { jour: string | null; l: Record<string, string[]> }; tresors: Record<string, string>; maison: Record<string, number>; carte: CarteBola | null; reels: Record<string, string[]> };
 type Vu = { id: string; x: number; y: number; d: number; e: number; on: boolean; cible?: boolean; z?: number };
 type Vue = { t: number; l: number; h: number; sol: boolean; frappe: number; vise: { on: boolean; x: number; y: number; d: number; id: string | null }; altitude: number; cartes: Vu[]; x: number; z: number; cap: number; camera: number; distance: number };
 type JeuRue = { type: "jongles" | "duel"; n: number; but: number; a: number; b: number; style: number; no: number; phase?: "attaque" | "libre" | "defense"; appel?: { geste: string; dans: number; no: number } | null; ev: { type: string; note?: string; geste?: string; mot?: string; gagne?: boolean } | null };
@@ -75,45 +77,6 @@ export const afficheDe = (m: MatchHistoire): Affiche => ({
 const COULEUR = { passe: "#63E6A6", tir: "#FF8A4C", geste: "#FFD24A", neutre: "#FFFFFF", or: "#FFCE6A" };
 const nationDe = (id: string) => (NATIONS as { id: string; nom: string; maillot: string }[]).find((n) => n.id === id)!;
 const finir = finirMission as unknown as (p: Progression, m: Mission, r: { gagne: boolean; style?: number }) => { p: Progression };
-const nombre = (n: number) => Math.round(n).toLocaleString("fr-FR");
-
-// ───────────────────────────────────────────────────────────── les icônes (même trait que tactile.tsx)
-const trait = { fill: "none", stroke: "currentColor", strokeWidth: 2.6, strokeLinecap: "round" as const, strokeLinejoin: "round" as const };
-const ICONES: Record<string, ReactNode> = {
-  passe: <path d="M8 8l18 18M26 8 8 26" {...trait} strokeWidth={3} />,
-  tir: <circle cx="17" cy="17" r="10" {...trait} strokeWidth={3} />,
-  sprint: <path d="M8 8l9 9-9 9M18 8l9 9-9 9" {...trait} strokeWidth={3.2} />,
-  saut: <path d="M17 28V8M8 16l9-9 9 9" {...trait} strokeWidth={3} />,
-  piquer: <path d="M17 6v20M8 18l9 9 9-9" {...trait} strokeWidth={3} />,
-  tete: <><circle cx="17" cy="20" r="7" {...trait} /><circle cx="17" cy="7" r="3.4" fill="currentColor" /></>,
-  genou: <><path d="M10 5v11l11 3-2 10" {...trait} strokeWidth={3} /><circle cx="26" cy="12" r="3.4" fill="currentColor" /></>,
-  poitrine: <><path d="M9 28V13c0-3 3-5 8-5s8 2 8 5v15" {...trait} /><circle cx="17" cy="17" r="3.4" fill="currentColor" /></>,
-  equilibre: <><path d="M5 26h15c4 0 6-3 6-6" {...trait} strokeWidth={3} /><circle cx="24" cy="12" r="3.4" fill="currentColor" /></>,
-  geste: <path d="M26 12A10 10 0 1 0 27 19M27 6v7h-7" {...trait} strokeWidth={3} />,
-  ballon: <><circle cx="17" cy="17" r="11" {...trait} strokeWidth={2.4} /><path d="M17 12.500l4.300 3.100-1.600 5h-5.400l-1.600-5zM17 12.500V6.300M21.300 15.600l5.900-1.900M19.700 20.600l3.600 5M14.300 20.600l-3.600 5M12.700 15.600l-5.900-1.900" {...trait} strokeWidth={1.8} /></>,
-  main: <><circle cx="17" cy="10.500" r="6" {...trait} strokeWidth={2.4} /><path d="M5 21.500c3.500-1.500 5.500-.500 7.500 1h5.500c2 0 2 3 0 3h-4M18.500 23.500l6-3.500c2.300-1.200 4 1 2.300 2.700-3.500 3.600-6.300 6.300-11.300 6.300-4 0-6-1.500-10.500-1.500" {...trait} strokeWidth={2.2} /></>,
-  fouille: <path d="M11 20V10a2.100 2.100 0 0 1 4.200 0v6.500M15.200 16V7.200a2.100 2.100 0 0 1 4.200 0V16M19.400 16V8.800a2.100 2.100 0 0 1 4.200 0V17.500M23.600 17v-4a2.100 2.100 0 0 1 4.200 0v8c0 5.200-3.600 8.800-8.800 8.800-4 0-6.300-1.600-8.300-4.700l-4.300-6.400c-1.400-2.300 1.500-4.100 3.200-2.300L11 18.500" {...trait} strokeWidth={2.2} />,
-  album: <path d="M7 7h8v8H7zM19 7h8v8h-8zM7 19h8v8H7zM19 19h8v8h-8z" {...trait} strokeWidth={2.4} />,
-  sac: <path d="M9 13h16l2 15H7zM12.500 13V10.500a4.500 4.500 0 0 1 9 0V13" {...trait} strokeWidth={2.4} />,
-  maillot: <path d="M12 6 5 10l3 6 3-1v13h12V15l3 1 3-6-7-4c-1 2-3 3-5 3s-4-1-5-3z" {...trait} strokeWidth={2.3} />,
-  crampons: <path d="M5 11v11h21c3 0 4-5-1-6-4-1-7-3-9-7l-3 3c-3 1-6 1-8-1zM9 22v4M15 22v4M22 22v4" {...trait} strokeWidth={2.2} />,
-  fermer: <path d="M9 9l16 16M25 9 9 25" {...trait} strokeWidth={3} />,
-  carte: <><rect x="9" y="4.5" width="16" height="25" rx="3" {...trait} strokeWidth={2.4} /><path d="M13 23h8" {...trait} strokeWidth={2.4} /></>,
-  ciel: <path d="M5 15c0-6 5-10 12-10s12 4 12 10M5 15l12 14L29 15M5 15h24" {...trait} strokeWidth={2.2} />,
-  camera: <><path d="M5 12V7a2 2 0 0 1 2-2h5M22 5h5a2 2 0 0 1 2 2v5M29 22v5a2 2 0 0 1-2 2h-5M12 29H7a2 2 0 0 1-2-2v-5" {...trait} /><circle cx="17" cy="17" r="4.5" {...trait} /></>,
-  piece: <><circle cx="17" cy="17" r="11" {...trait} strokeWidth={2.4} /><path d="M20 11a7 7 0 1 0 0 12" {...trait} strokeWidth={2.4} /></>,
-};
-const Icone = ({ nom, className }: { nom: string; className?: string }) => (
-  <svg viewBox="0 0 34 34" className={cn("h-full w-full", className)} aria-hidden>
-    {ICONES[nom]}
-  </svg>
-);
-const Pieces = ({ n, className }: { n: number | string; className?: string }) => (
-  <span className={cn("inline-flex items-center gap-1 tabular-nums", className)}>
-    <span className="inline-block h-[1.15em] w-[1.15em]"><Icone nom="piece" /></span>
-    {n}
-  </span>
-);
 
 // ───────────────────────────────────────────────────────────── les cartes des missions, au-dessus de la ville
 const grand = (m: Mission) => (m.type === "jongles" ? String(m.but) : m.type === "duel" ? "1c1" : m.type === "match" ? "5c5" : null);
@@ -369,22 +332,10 @@ function ScoreRue({ j }: { j: JeuRue }) {
   const mot = j.ev?.mot ?? (j.ev?.type === "touche" ? (j.ev.note === "juste" ? "Parfait" : null) : j.ev?.type === "tombe" ? "Tombée" : j.ev?.type === "but" || j.ev?.type === "fini" ? "But" : j.ev?.type === "gagne" ? "Validé" : null);
   return (
     <div className="pointer-events-none absolute inset-x-0 top-[calc(env(safe-area-inset-top)+12px)] flex flex-col items-center gap-1 [text-shadow:0_2px_14px_rgba(0,0,0,.45)]">
-      <div className={cn("flex items-baseline gap-2 leading-none", CLASSE_SCORE)}>
-        {j.type === "jongles" ? <><span key={j.n} className="his-saute text-[clamp(44px,15vmin,84px)] tabular-nums">{j.n}</span><span className="text-[clamp(18px,5vmin,28px)] text-white/70">/ {j.but}</span></> : <><span key={`a${j.a}`} className="his-saute text-[clamp(44px,15vmin,84px)] tabular-nums">{j.a}</span><span className="text-[clamp(22px,6vmin,34px)] text-white/60">–</span><span key={`b${j.b}`} className="his-saute text-[clamp(44px,15vmin,84px)] tabular-nums">{j.b}</span></>}
+      <div className={cn("flex gap-2 leading-none", j.type === "jongles" ? "items-baseline" : "items-center gap-3", CLASSE_SCORE)}>
+        {j.type === "jongles" ? <><span key={j.n} className="his-saute text-[clamp(44px,15vmin,84px)] tabular-nums">{j.n}</span><span className="text-[clamp(18px,5vmin,28px)] text-white/70">/ {j.but}</span></> : <><span key={`a${j.a}`} className="his-saute text-[clamp(44px,15vmin,84px)] tabular-nums">{j.a}</span><span className="h-[clamp(4px,1.4vmin,8px)] w-[clamp(14px,4.4vmin,25px)] rounded-full bg-white/60" /><span key={`b${j.b}`} className="his-saute text-[clamp(44px,15vmin,84px)] tabular-nums">{j.b}</span></>}
       </div>
       <div className="flex h-6 items-center gap-2 text-[15px] font-bold">{j.type === "jongles" && j.style > 1.05 && <span className="rounded-full bg-[#FFD24A] px-2.5 py-1 text-[12px] leading-none text-black [text-shadow:none]">Style ×{j.style.toFixed(1).replace(".", ",")}</span>}{mot && <span key={j.no} className="his-saute">{mot}</span>}</div>
-    </div>
-  );
-}
-
-/** Une grande feuille claire au milieu de l'écran (choix du pays, fin de mission, ta carte). */
-function Feuille({ children, large, onFermer }: { children: ReactNode; large?: boolean; onFermer?: () => void }) {
-  return (
-    <div className="his-voile pointer-events-auto absolute inset-0 z-10 flex items-center justify-center bg-black/45 p-3" onPointerDown={(e) => e.stopPropagation()}>
-      <div className={cn("his-feuille relative max-h-full overflow-y-auto rounded-[26px] bg-[#f6f5f1] p-5 text-[#111113] landscape:p-6", large ? "w-[min(96vw,720px)]" : "w-[min(94vw,440px)]")}>
-        {children}
-        {onFermer && <button aria-label="Fermer" onClick={onFermer} className="absolute right-3 top-3 flex h-9 w-9 items-center justify-center rounded-full bg-black/[.06]"><span className="h-5 w-5"><Icone nom="fermer" /></span></button>}
-      </div>
     </div>
   );
 }
@@ -439,9 +390,10 @@ function ChoixPays({ prog, onChoisir, onJouer, onFermer, onRecommencer }: { prog
   );
 }
 
-const ficheDe = (p: Progression, nom: string): FicheJoueur => {
-  const v = Object.fromEntries((statsDe(p) as { nom: string; v: number }[]).map((s) => [s.nom, s.v]));
-  return { nom, niveau: noteDe(p) - 49, grade: "Or", note: noteDe(p), e: 0, role: "A", poste: "AT", numero: 10, stats: v as FicheJoueur["stats"] };
+/** Ta carte sur le terrain : celle qu'on montre (note, stats), et ce qu'elle change dans le jeu (statsEnJeu). */
+const moiEnMatch = (p: Progression): NonNullable<MatchHistoire["toi"]> => {
+  const { note, stats, poste, numero } = ficheDe(p, "");
+  return { note, stats, poste, numero, jeu: statsEnJeu(p) as unknown as typeof stats, ...(p.carte && { nom: p.carte.nom }) };
 };
 
 /** La fin d'une mission : gagné ou pas, ce que ça rapporte, la note qui monte. */
@@ -471,7 +423,7 @@ function Fin({ titre, score, gagne, avant, apres, photo, nom, bouton, onSuite, s
 }
 
 /** Ta carte dans l'histoire : la note, les stats, le vestiaire, et le vrai terrain. */
-function MaCarte({ prog, photo, nom, onPorter, onTerrain, onAlbum, onFermer }: { prog: Progression; photo: string | null; nom: string; onPorter: (o: Objet) => void; onTerrain: () => void; onAlbum: () => void; onFermer: () => void }) {
+function MaCarte({ prog, photo, nom, compte, onPorter, onTerrain, onAlbum, onCompte, onFermer }: { prog: Progression; photo: string | null; nom: string; compte: Compte; onPorter: (o: Objet) => void; onTerrain: () => void; onAlbum: () => void; onCompte: () => void; onFermer: () => void }) {
   const miens = (OBJETS as Objet[]).filter((o) => prog.objets.includes(o.id));
   return (
     <Feuille large onFermer={onFermer}>
@@ -487,7 +439,10 @@ function MaCarte({ prog, photo, nom, onPorter, onTerrain, onAlbum, onFermer }: {
               </button>
             ))}
           </div>
-          <button onClick={onAlbum} className="mt-4 flex h-12 w-full items-center justify-center gap-2 rounded-full bg-white text-[15px] font-bold"><span className="h-5 w-5"><Icone nom="album" /></span>Collection<span className="tabular-nums text-black/45">{TOUS.filter((t) => possede(prog, t.id)).length}/{TOUS.length}</span></button>
+          <div className="mt-4 flex gap-2">
+            <button onClick={onAlbum} className="flex h-12 flex-1 items-center justify-center gap-2 rounded-full bg-white text-[15px] font-bold"><span className="h-5 w-5"><Icone nom="album" /></span>Collection<span className="tabular-nums text-black/45">{TOUS.filter((t) => possede(prog, t.id)).length}/{TOUS.length}</span></button>
+            {compte.etat === "relie" ? <button onClick={onCompte} className="flex h-12 flex-1 items-center justify-center gap-2 rounded-full bg-white text-[15px] font-bold"><span className="h-5 w-5"><Icone nom="bola" /></span>Vrais matchs</button> : compte.etat !== "ferme" && <BoutonCompte compte={compte} className="h-12 flex-1 bg-black text-white" />}
+          </div>
           <button onClick={onTerrain} className="mt-2 flex h-12 w-full items-center justify-center gap-2 rounded-full bg-[#1f8f54] text-[15px] font-bold text-white"><span className="h-5 w-5"><Icone nom="camera" /></span>Le vrai terrain</button>
         </div>
       </div>
@@ -496,12 +451,13 @@ function MaCarte({ prog, photo, nom, onPorter, onTerrain, onAlbum, onFermer }: {
 }
 
 /** Le départ : où est-ce qu'on tombe ? */
-function Voyage({ prog, onPartir, onFermer }: { prog: Progression; onPartir: (monde: string) => void; onFermer: () => void }) {
+function Voyage({ prog, compte, onCompte, onPartir, onFermer }: { prog: Progression; compte: Compte; onCompte: () => void; onPartir: (monde: string) => void; onFermer: () => void }) {
   return (
     <div className="absolute inset-0 z-10 flex flex-col bg-[#f6f5f1] text-[#111113]" style={{ paddingTop: "calc(env(safe-area-inset-top) + 14px)", paddingBottom: "calc(env(safe-area-inset-bottom) + 14px)" }}>
-      <div className="flex items-center justify-between px-5 landscape:px-[max(20px,env(safe-area-inset-left))]">
-        <div className={cn("text-[30px] leading-none", CLASSE_SCORE)}>Tu tombes où&nbsp;?</div>
-        <button aria-label="Fermer" onClick={onFermer} className="flex h-10 w-10 items-center justify-center rounded-full bg-black/[.06]"><span className="h-5 w-5"><Icone nom="fermer" /></span></button>
+      <div className="flex items-center gap-2 px-5 portrait:flex-wrap portrait:gap-y-3 landscape:px-[max(20px,env(safe-area-inset-left))]">
+        <div className={cn("mr-auto shrink-0 text-[30px] leading-none", CLASSE_SCORE)}>Tu tombes où&nbsp;?</div>
+        <PastilleCompte compte={compte} prog={prog} onOuvrir={onCompte} />
+        <button aria-label="Fermer" onClick={onFermer} className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-black/[.06]"><span className="h-5 w-5"><Icone nom="fermer" /></span></button>
       </div>
       <div className="mt-4 flex min-h-0 flex-1 gap-3 px-5 portrait:flex-col landscape:px-[max(20px,env(safe-area-inset-left))]">
         {(MONDES as { id: string; nom: string; pays: string; image: string }[]).map((m) => {
@@ -540,7 +496,7 @@ export function Histoire({ apparence, photo, nom, match, charge, erreur: echec, 
   const [etat, setEtat] = useState<EtatMonde | null>(null);
   const [progres, setProgres] = useState(0);
   const [erreur, setErreur] = useState(false);
-  const [feuille, setFeuille] = useState<null | "pays" | "carte" | "terrain" | "album">(null);
+  const [feuille, setFeuille] = useState<null | "pays" | "carte" | "terrain" | "album" | "compte">(null);
   // ce qu'on vient de trouver chez les gens, et les photos des objets (tirées par le moteur, une fois)
   const [trouve, setTrouve] = useState<{ no: number; t: Trouve } | null>(null);
   const [photos, setPhotos] = useState<Record<string, string> | null>(null);
@@ -549,16 +505,19 @@ export function Histoire({ apparence, photo, nom, match, charge, erreur: echec, 
   // la photo de ta carte : celle de l'app si tu en as une, sinon ton joueur pris en photo dans la rue
   const [portrait, setPortrait] = useState<string | null>(null);
   const enMatch = !!match;
+  // relié au compte Bola, ta carte est la vraie (./compte.tsx) : ton nom et ta photo sont ceux de l'app
+  const compte = useCompte(progRef, (p) => { garder(p); progRef.current = p; void a?.majProgression(p); });
+  const monNom = prog.carte?.nom ?? nom, maPhoto = prog.carte?.photo ?? photo ?? portrait;
 
   // ── lancer un cinq contre cinq ──
   const partir = useCallback((m: Mission, t: Tournoi | null) => {
     const T = t ? (tableau(t.nation, t.graine) as { tour: string; nation: string; force: number }[])[t.tour] : null;
     onMatch({
       cle: `${m.id}:${t?.tour ?? 0}:${Date.now()}`, mission: m, terrain: m.salle ? "salle" : "hippodrome", ville: m.salle || m.decor === "hippodrome" ? null : m.ville, feminine: m.equipe === "feminine",
-      tenues: tenuesDuMatch(...((T ? [t!.nation, T.nation] : [m.tenue ?? "noirs", m.tenueAdverse ?? "blancs"]) as [string, string])) as [string, string], force: T?.force ?? m.force ?? 1, noms: T ? [nationDe(t!.nation).nom, nationDe(T.nation).nom] : [m.equipe === "feminine" ? "Les Numéros 10" : "Ton équipe", m.adverse ?? "En face"], lieu: m.lieu, tour: T ? { mot: T.tour } : null,
+      tenues: tenuesDuMatch(...((T ? [t!.nation, T.nation] : [m.tenue ?? "noirs", m.tenueAdverse ?? "blancs"]) as [string, string])) as [string, string], force: T?.force ?? m.force ?? 1, noms: T ? [nationDe(t!.nation).nom, nationDe(T.nation).nom] : [m.equipe === "feminine" ? "Les Numéros 10" : "Ton équipe", m.adverse ?? "En face"], lieu: m.lieu, tour: T ? { mot: T.tour } : null, toi: moiEnMatch(prog),
     });
     setFeuille(null);
-  }, [onMatch]);
+  }, [onMatch, prog]);
   const lancerRef = useRef<(m: Mission) => void>(() => {});
   const finRueRef = useRef<(m: Mission, r: { gagne: boolean; style: number }) => void>(() => {});
   const fouilleRef = useRef<(d: { lieu: string; type: "fouille" | "tresor"; id: string }) => Trouve | null>(() => null);
@@ -605,10 +564,10 @@ export function Histoire({ apparence, photo, nom, match, charge, erreur: echec, 
 
   // ── la fin d'un cinq contre cinq : le score vient de la page ──
   const matchFini = match && score?.phase === "fin" ? match : null;
-  const compte = useRef<string | null>(null);
+  const paye = useRef<string | null>(null);
   useEffect(() => {
-    if (!matchFini || compte.current === matchFini.cle || !score) return;
-    compte.current = matchFini.cle;
+    if (!matchFini || paye.current === matchFini.cle || !score) return;
+    paye.current = matchFini.cle;
     const fait: [number, number] = [score.noirs, score.blancs], gagne = fait[0] > fait[1], avant = progRef.current, m = matchFini.mission, t = avant.tournoi;
     // un tournoi ne paie qu'à la fin : entre les deux, on monte d'un tour
     if (m.tournoi && t) { const dernier = t.tour >= m.tournoi - 1, apres = garder(gagne ? (dernier ? { ...(finir(avant, m, { gagne: true }) ).p, tournoi: null } : { ...avant, tournoi: { ...t, tour: t.tour + 1 } }) : avant); setFin({ mission: m, gagne, avant, apres, score: fait }); return; }
@@ -648,8 +607,12 @@ export function Histoire({ apparence, photo, nom, match, charge, erreur: echec, 
   const acheterRef = useRef<() => void>(() => {});
   useEffect(() => { etatRef.current = etat; acheterRef.current = () => { if (devant) prendre(devant); }; });
 
+  // un vrai match vient d'arriver : on le montre quand rien d'autre ne se passe, la ville attend
+  const arrive = !enMatch && !fin && !feuille && (!ou || (!!a && etat?.phase === "sol")) ? compte.arrivee : null;
+  useEffect(() => { if (!arrive || !a) return; a.pauser(true); return () => a.pauser(false); }, [arrive, a]);
+
   // ── le clavier et la souris ──
-  const ouvert = !!feuille || !!fin;
+  const ouvert = !!feuille || !!fin || !!arrive;
   useEffect(() => {
     if (!a) return; const tenues = new Set<string>();
     const stick = () => { const k = (...c: string[]) => c.some((q) => tenues.has(q)); let x = Number(k("KeyD", "ArrowRight")) - Number(k("KeyA", "ArrowLeft")), y = Number(k("KeyW", "ArrowUp")) - Number(k("KeyS", "ArrowDown")); const l = Math.hypot(x, y); if (l > 1) { x /= l; y /= l; } const maj = k("ShiftLeft", "ShiftRight"); a.commander({ x, y, sprint: maj, piquer: maj }); };
@@ -748,13 +711,15 @@ export function Histoire({ apparence, photo, nom, match, charge, erreur: echec, 
         );
       })()}
 
-      {!ou && !enMatch && <Voyage prog={prog} onPartir={(monde) => setOu({ monde, depart: null, n: 0 })} onFermer={onQuitter} />}
+      {!ou && !enMatch && <Voyage prog={prog} compte={compte} onCompte={() => setFeuille("compte")} onPartir={(monde) => setOu({ monde, depart: null, n: 0 })} onFermer={onQuitter} />}
 
       {feuille === "pays" && a && (
         <ChoixPays prog={prog} onFermer={fermerFeuille} onRecommencer={() => garder({ ...prog, tournoi: null })} onChoisir={(id) => garder({ ...prog, tournoi: { nation: id, tour: 0, graine: Math.floor(Math.random() * 1e6) } })} onJouer={() => partir(missionDe("afrique") as Mission, prog.tournoi)} />
       )}
-      {feuille === "carte" && a && <MaCarte prog={prog} photo={photo ?? portrait} nom={nom} onPorter={prendre} onTerrain={() => setFeuille("terrain")} onAlbum={() => { setPhotos((q) => q ?? a.album()); setFeuille("album"); }} onFermer={fermerFeuille} />}
+      {feuille === "carte" && a && <MaCarte prog={prog} photo={maPhoto} nom={monNom} compte={compte} onPorter={prendre} onTerrain={() => setFeuille("terrain")} onCompte={() => setFeuille("compte")} onAlbum={() => { setPhotos((q) => q ?? a.album()); setFeuille("album"); }} onFermer={fermerFeuille} />}
       {feuille === "album" && a && photos && <Album prog={prog} photos={photos} onPorter={prendre} onFermer={() => setFeuille("carte")} />}
+      {feuille === "compte" && <FeuilleCompte prog={prog} photo={maPhoto} onSortir={() => { compte.sortir(); const p = delier(progRef.current as never) as unknown as Progression; garder(p); progRef.current = p; void a?.majProgression(p); setFeuille(a ? "carte" : null); }} onFermer={() => setFeuille(a ? "carte" : null)} />}
+      {arrive && <ArriveeMatch x={arrive} photo={maPhoto} onSuite={compte.vue} />}
       {feuille === "terrain" && <VraiTerrain prog={prog} onGain={(p) => { garder(p); progRef.current = p; }} onFermer={fermerFeuille} />}
 
       {fin && (() => {
@@ -762,7 +727,7 @@ export function Histoire({ apparence, photo, nom, match, charge, erreur: echec, 
         return (
           <div className="pointer-events-auto">
             <Fin
-              titre={suite ? `${m.titre} · ${(tableau(fin.apres.tournoi!.nation, fin.apres.tournoi!.graine) as { tour: string }[])[fin.apres.tournoi!.tour - 1].tour}` : `${m.titre} · ${m.lieu}`} score={fin.score} gagne={fin.gagne} avant={fin.avant} apres={fin.apres} photo={photo ?? portrait} nom={nom}
+              titre={suite ? `${m.titre} · ${(tableau(fin.apres.tournoi!.nation, fin.apres.tournoi!.graine) as { tour: string }[])[fin.apres.tournoi!.tour - 1].tour}` : `${m.titre} · ${m.lieu}`} score={fin.score} gagne={fin.gagne} avant={fin.avant} apres={fin.apres} photo={maPhoto} nom={monNom}
               bouton={suite ? "Match suivant" : fin.gagne ? "Continuer" : "Rejouer"} onSuite={() => { if (suite) { setFin(null); partir(m, fin.apres.tournoi); } else if (!fin.gagne && t) { setFin(null); partir(m, m.tournoi ? fin.apres.tournoi : null); } else if (t) revenir(m.id, m.monde); else { setFin(null); a?.quitterRue(); if (!fin.gagne) window.setTimeout(() => a?.agir(), 60); } }}
               second={!fin.gagne || suite ? "Retour en ville" : undefined} onSecond={() => { if (t) revenir(m.id, m.monde); else { setFin(null); a?.quitterRue(); } }}
             />
@@ -797,6 +762,8 @@ const STYLE = `
 .his-trouve { box-shadow: 0 16px 44px rgba(10,16,24,.34); animation: his-trouve .34s cubic-bezier(.2,.9,.3,1.25) both; }
 @keyframes his-trouve { from { opacity: 0; transform: translateY(16px) scale(.86) } to { opacity: 1; transform: none } }
 .his-saute { display: inline-block; animation: his-saute .26s cubic-bezier(.2,.9,.3,1.3) both; }
+.his-attend { animation: his-attend 1s ease-in-out infinite alternate; }
+@keyframes his-attend { from { opacity: .3 } }
 .his-camp { animation: his-camp .5s cubic-bezier(.2,.8,.2,1) both; }
 .his-camp[data-k="1"] { animation-name: his-camp-d; }
 @keyframes his-camp { from { transform: translateX(-18%); opacity: 0 } }
@@ -806,5 +773,5 @@ const STYLE = `
 @keyframes his-pose { from { opacity: 0; transform: translateY(12px) scale(.98) } to { opacity: 1; transform: none } }
 @keyframes his-saute { from { transform: scale(1.35) } to { transform: none } }
 @keyframes his-barre { from { width: 0 } }
-@media (prefers-reduced-motion: reduce) { .his-fiche, .his-feuille, .his-saute, .his-barre, .his-camp, .his-trouve { animation: none } }
+@media (prefers-reduced-motion: reduce) { .his-fiche, .his-feuille, .his-saute, .his-barre, .his-camp, .his-trouve, .his-attend { animation: none } }
 `;
