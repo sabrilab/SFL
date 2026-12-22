@@ -383,6 +383,10 @@ et des artefacts à trouver, « comme Pokémon Go ».
   `ballon.js`) : ce qu'on change pour les matchs arrive dans la rue. Le stick marche ou court ; Sprint pousse la balle loin
   devant (10,5 m/s) ; Frappe tenue puis lâchée emmène le joueur là où tombe la balle (`PORTEE`, 22 à 320 m), rechargée en l'air
   et lâchée au rebond elle enchaîne ; le ballon va du pied à la main, au sac (`F`, `B` au clavier). `balade-vue.js` montre.
+  Posé, il prend la balle qui retombe comme dans un match : elle rebondit vers lui à la hauteur de ce qu'il lui tend (`TEND` : la
+  cuisse, la volée, la poitrine…, `sim/aeriens.js`), se rabat s'il tourne (`rabattre`), et `preparerPrises`, `pasPrise`, `amortir`,
+  `poserPied`, `suivreChute` (`sim/gestes.js`) font le reste. Tant qu'elle est en l'air, le stick ne l'envoie ni derrière lui ni trop
+  loin (`doucement`). `banc.ts` en joue 320, plus des ordres au hasard : toujours prise, jamais à travers lui, rien ne se coince.
 - **Les petites missions jouent avec le moteur des matchs** (22/12, à la voix : « le gameplay, il doit être unifié partout […] aussi
   dans les mini-jeux ») : ce qu'on change dans `sim/`, `entrees/` ou `rendu/animateur.js` y arrive sans rien faire.
   - Le un contre un : `duel.js` ouvre un vrai monde de match sur le terrain de rue (`creerMonde({ terrain: 'rue', presents: [4, 9] })`)
@@ -458,6 +462,8 @@ et des artefacts à trouver, « comme Pokémon Go ».
 - **Banc** : `npx tsx tools/bola27/aventure/banc.ts` (chaque mission a sa place, atteinte à pied ; l'XP réservée au 5
   contre 5 ; les tableaux du tournoi ; les artefacts ; le compte Bola ; les gens ; le temps qu'il fait).
   `node --no-warnings tools/bola27/aventure/banc-maisons.mjs` (3 s) : les pièces, leurs seuils, ce qu'on y fouille, les boutiques.
+  `node tools/bola27/aventure/banc-corps.mjs` (une minute, le jeu construit et servi) : les trois un contre un joués dans un vrai
+  navigateur ; hors d'un saut, le joueur garde un pied près du sol, sur le corps tel qu'il est dessiné.
 
 ## Les corps et le ballon : le nouveau rig (22/12/2026)
 

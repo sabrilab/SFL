@@ -67,7 +67,7 @@ export function jouerDuel({ scene, moi, gens, place, mission, ballon, son, cage,
   const sol = new THREE.Group(), anneau = creerAnneau(), fleche = creerFleche(); sol.position.set(X0, SOL, Z0); sol.rotation.y = R.a; sol.add(anneau, fleche); const chute = creerChute(sol); scene.add(sol);
   const tactile = creerTactile(), touches = creerTouches(() => D.phase); tactile.actif = true;
   const manette = (t) => (touches.vu > tactile.vu ? etatDepuisTouches(touches.tenues, t, touches.etat, M.joueurs[MOI].cap, versEcran) : etatTactile(tactile, t));
-  const bi = { x: 0, y: 0, z: 0 }, bv = { x: 0, y: 0, z: 0 }, spectacle = { x: X0, z: Z0 }, axe = V(), q = new THREE.Quaternion(), sons = [];
+  const bi = { x: 0, y: 0, z: 0 }, bv = { x: 0, y: 0, z: 0 }, spectacle = { x: X0, z: Z0 }, axe = V(), pose = V(), q = new THREE.Quaternion(), sons = [];
   cage?.jouer(true); surEvenement({ type: 'depart' });
 
   // ── la caméra : derrière le joueur, dans l'axe de la cage, sans jamais perdre la balle ; un plan de côté ouvre le duel, un autre va chercher le vainqueur ──
@@ -89,8 +89,13 @@ export function jouerDuel({ scene, moi, gens, place, mission, ballon, son, cage,
     manette: { tactile, carte: (o) => o, jaugeTactile: () => cmd.p, pause: () => {} },
     avancer(dt, cam) {
       const dits = D.avancer(dt, manette), dts = dt * D.ralenti, porte = porteur(M); balleInterpolee(B, bi); bv.x = bi.x; bv.y = bi.y + DY; bv.z = bi.z;
-      // les corps, comme dans un match
-      for (const a of acteurs) { const I = a.I; joueurInterpole(B, a.n, I); a.c.cache.saut = Math.hypot(I.x - a.x, I.z - a.z) > 0.8; a.x = I.x; a.z = I.z; ici(I.x, 0, I.z, a.p.racine.position); a.p.racine.rotation.set(0, I.cap + R.a, 0); a.c.anim.maj(etatAnim(M, a.j, I, porte, bv, a.c.cache, RAYON * GROS, DY), dts); }
+      // les corps, comme dans un match : posés autour de l'origine le temps du dessin (l'animateur vise la balle, les appuis et la
+      // place des pieds par une simple rotation du moteur à la scène), puis portés dans la cage. Restés là-bas, à deux kilomètres de
+      // l'origine, leurs jambes se tendaient vers elle à chaque dribble et à chaque frappe
+      for (const a of acteurs) {
+        const I = a.I, r = a.p.racine; joueurInterpole(B, a.n, I); a.c.cache.saut = Math.hypot(I.x - a.x, I.z - a.z) > 0.8; a.x = I.x; a.z = I.z; r.rotation.set(0, I.cap + R.a, 0);
+        versMonde3(pose.set(I.x, 0, I.z), r.position); a.c.anim.maj(etatAnim(M, a.j, I, porte, bv, a.c.cache, RAYON * GROS, DY), dts); ici(I.x, 0, I.z, r.position); r.updateMatrixWorld(true);
+      }
       // le ballon
       const w = M.balle.w, vw = Math.hypot(w.x, w.y, w.z); if (vw > 1e-3 && dts > 0) { R.tourner(w, axe).divideScalar(vw); ballon.quaternion.premultiply(q.setFromAxisAngle(axe, (Math.min(vw, 45) * dts) / GROS)); }
       ici(bv.x, bv.y, bv.z, ballon.position); ballon.scale.setScalar(GROS); ballon.visible = true; spectacle.x = ballon.position.x; spectacle.z = ballon.position.z;

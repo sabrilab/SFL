@@ -6,7 +6,10 @@ import * as THREE from 'three';
 import { creerAnimateur } from '../rendu/animateur.js';
 
 const droit = (v, out) => out.set(v.x, v.y, v.z);
-/** p : le corps (personnage.js) ; versMonde3 : du repère du moteur à celui de la scène, une rotation pure. */
+/**
+ * p : le corps (personnage.js) ; versMonde3 : du repère du moteur à celui de la scène, une rotation pure. L'animateur s'en sert aussi pour
+ * des places (la balle, les appuis) : si le moteur joue ailleurs que là où il se montre, on déplace le corps après maj (duel-vue.js).
+ */
 export function confier(p, { reduit = false, versMonde3 = droit } = {}) {
   const mixer = new THREE.AnimationMixer(p.corps), actions = {}, cache = { saut: true }; let os = null;
   for (const [n, a] of Object.entries(p.actions)) { const c = mixer.clipAction(a.getClip()); c.loop = a.loop; c.repetitions = a.repetitions; c.clampWhenFinished = a.clampWhenFinished; actions[n] = c; }
