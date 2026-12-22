@@ -575,7 +575,7 @@ export async function creerHippodrome(renderer, options = {}) {
   // pour seule lampe, l'ombre douce de chaque joueur (rendu/capsules.js) et celle du décor, prise une fois (plus bas)
   const VERS_SOLEIL = [soleilDir.x, soleilDir.y, soleilDir.z, 0], decorAuSoleil = { value: null };
   const capsules = creerCapsules(renderer, { lampes: [VERS_SOLEIL], tan: 0.035, px: Q.carte });
-  const pelouse = creerPelouse({ lampes: [VERS_SOLEIL], eclats: [SOLEIL], ciel: CIEL, ombres: capsules.uniforme, fixe: decorAuSoleil, logo: logoSymbole, teinte: "synthetique", tonte: 0.09, usure: 0.55, couches: Q.couches, autour: -0.055 });
+  const pelouse = creerPelouse({ lampes: [VERS_SOLEIL], eclats: [SOLEIL], ciel: CIEL, ombres: capsules.uniforme, fixe: decorAuSoleil, logo: logoSymbole, teinte: "synthetique", usure: 0.55, couches: Q.couches, autour: -0.055 });
   city.add(pelouse.groupe);
   // les joueurs et le ballon : le même soleil, le ciel, l'herbe qui leur renvoie du vert, et un peu de ciel clair dans le dos
   scene.userData.lumiere = { lampes: [VERS_SOLEIL, [0.62, 0.42, 0.66, 0]], eclats: [SOLEIL, [0.2, 0.25, 0.34]], ciel: CIEL.map((c) => c * 1.12), rebond: [0.1, 0.17, 0.065] };

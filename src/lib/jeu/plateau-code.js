@@ -85,11 +85,10 @@ async function svgImage(url, blanc = true, couleur = "#fff") {
   const [c, g] = toile(img.naturalWidth * 4 || 2000, img.naturalHeight * 4 || 500); g.drawImage(img, 0, 0, c.width, c.height);
   g.globalCompositeOperation = "source-in"; g.fillStyle = couleur; g.fillRect(0, 0, c.width, c.height); return c;
 }
-// le gazon : bandes de tonte, grain des fibres, usure au centre et devant les buts, lignes blanches
+// le gazon : grain des fibres, usure au centre et devant les buts, lignes blanches
 function peindreGazon(px, logoSol = null) {
   const W = px, H = Math.round(px * DIM.Tl / DIM.TL), m = W / DIM.TL; const [c, g] = toile(W, H); const r = alea(7);
   g.fillStyle = "#29592a"; g.fillRect(0, 0, W, H);
-  for (let k = 0; k < 14; k++) { g.fillStyle = k % 2 ? "rgba(255,255,230,0.045)" : "rgba(0,20,0,0.07)"; g.fillRect(k * W / 14, 0, W / 14 + 1, H); }
   const d = g.getImageData(0, 0, W, H), p = d.data;
   for (let i = 0; i < p.length; i += 4) { const n = (r() - 0.5) * 26, j = (r() - 0.5) * 10; p[i] += n * 0.6 + j; p[i + 1] += n; p[i + 2] += n * 0.4; }
   g.putImageData(d, 0, 0);

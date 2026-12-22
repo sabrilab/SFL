@@ -1,13 +1,13 @@
 // La pelouse du match (22/12/2026, Bola : « un réalisme digne de Unreal Engine avec Fortnite […] il faut que tu rebosses les
 // shaders »). Un seul plan et un seul shader pour le Stade BOLA et le city de l'hippodrome, qui fait tout ce qu'on voit au
-// sol : l'herbe, les bandes de tonte, les lignes, la lumière des projecteurs (ou du soleil) et les ombres des joueurs.
+// sol : l'herbe, les lignes, la lumière des projecteurs (ou du soleil) et les ombres des joueurs.
 //
 // Avant : une image de gazon de 2 048 ou 4 096 pixels (les lignes floues de près), plus trois à quatorze couches de brins par
 // dessus, repeintes sur la moitié de l'écran à chaque image sans qu'on les voie depuis la caméra de la télé. Maintenant :
 //   l'herbe    : une petite toile de brins couchés (peindreBrins, 512 px qui se répètent) lue à deux échelles : les brins de
 //                près, les touffes de loin. Elle porte aussi le relief des brins : ils accrochent la lumière un par un ;
-//   la tonte   : quatorze bandes. L'herbe y est couchée dans un sens puis dans l'autre : la bande qui se couche vers l'œil
-//                est plus sombre, et tout s'inverse si on regarde de l'autre côté, comme sur une vraie pelouse ;
+//                Aucune bande de tonte (Bola, 14/12 : « ça fait un truc rayé, enlève-le ») : seulement des touffes et de
+//                grandes plaques, à des tailles qui ne retombent jamais ensemble, donc sans motif qui revient ;
 //   les lignes : calculées (la distance au tracé), nettes à toutes les distances, la peinture un peu mangée par les brins ;
 //   la lumière : chaque lampe à sa place (elle baisse vers les coins), son reflet rasant sur l'herbe, la lumière qui passe à
 //                travers les brins à contre-jour ; les panneaux LED éclairent l'herbe à leur pied, blanche devant un panneau
@@ -41,7 +41,7 @@ export function peindreBrins(n = 512, graine = 5) {
   let bas = 9, haut = 0; for (const b of bruit) { if (b < bas) bas = b; if (b > haut) haut = b; }
   for (let i = 0; i < n * n; i++) { d[i * 4] = 34 + r() * 22; d[i * 4 + 1] = d[i * 4 + 2] = 128; d[i * 4 + 3] = ((bruit[i] - bas) / (haut - bas)) * 255; }
   for (let k = Math.round((n * n) / 20); k > 0; k--) {
-    // un brin : une racine, un sens (surtout celui de la tonte, +y), une pointe plus claire
+    // un brin : une racine, un sens (surtout +y), une pointe plus claire
     let x = r() * n, y = r() * n, a = Math.PI / 2 + (r() + r() + r() - 1.5) * 1.15; const L = 9 + r() * 17, courbe = (r() - 0.5) * 0.09, pointe = 118 + r() * r() * 137, large = 0.9 + r() * 0.9, ny = (r() - 0.5) * 70;
     for (let t = 0; t < L; t++, a += courbe) {
       const u = t / L, c = Math.cos(a), s = Math.sin(a), l = large * (1 - u * 0.75), g = 48 + (pointe - 48) * Math.sqrt(u);
@@ -80,7 +80,7 @@ void main() {
 
 const FRAG = `varying vec3 vPos;
 uniform vec4 uLampes[ NB ]; uniform vec3 uEclats[ NB ]; uniform vec3 uCiel; uniform vec3 uClair; uniform vec3 uSombre; uniform vec4 uBrume;
-uniform sampler2D tBrins; uniform float uMoyen; uniform float uUsure; uniform vec3 uUse; uniform float uTonte;
+uniform sampler2D tBrins; uniform float uMoyen; uniform float uUsure; uniform vec3 uUse;
 ${LIRE_OMBRES}
 #ifdef FIXE
 uniform sampler2D tFixe;
@@ -106,12 +106,9 @@ float trait( float d, float l, float f ) { return smoothstep( - f, f, d + l ) - 
 void main() {
   vec2 p = vPos.xz, a = abs( p );
   vec3 V = cameraPosition - vPos; float loin = length( V ); V /= loin;
-  // les bandes de tonte (2,29 m) : le sens de l'herbe, −1 ou 1, fondu sur trois centimètres
-  float b = ( p.x + ${(TL / 2).toFixed(1)} ) * ${(14 / TL).toFixed(4)}, fb = fwidth( b ) * 0.7 + 0.012, pb = abs( fract( b * 0.5 ) - 0.5 ) * 2.0 - 0.5;
-  float bande = smoothstep( - fb, fb, pb ) * 2.0 - 1.0;
-  // l'herbe, de près et de loin (le sens des brins suit la bande ; les dérivées sont celles d'avant ce retournement)
-  vec2 q1 = p * 1.12, dx = dFdx( q1 ), dy = dFdy( q1 ), q2 = mat2( 0.8, -0.6, 0.6, 0.8 ) * p * 0.151;
-  vec4 brin = textureGrad( tBrins, vec2( q1.x, q1.y * ( pb > 0.0 ? 1.0 : -1.0 ) ), dx, dy ), touffe = texture2D( tBrins, q2 ), plaque = texture2D( tBrins, p.yx * 0.031 + 0.37 );
+  // l'herbe, de près et de loin
+  vec2 q2 = mat2( 0.8, -0.6, 0.6, 0.8 ) * p * 0.151;
+  vec4 brin = texture2D( tBrins, p * 1.12 ), touffe = texture2D( tBrins, q2 ), plaque = texture2D( tBrins, p.yx * 0.031 + 0.37 );
 #ifdef COUCHES
   // les brins debout : une cellule de neuf millimètres par brin, plus fin en montant ; des rangs brouillés (jamais une trame),
   // et dès qu'un brin devient plus petit qu'un pixel, il se couche : il ne reste que la toile, qui ne fourmille pas
@@ -122,9 +119,8 @@ void main() {
 #endif
   float pres = 1.0 - smoothstep( 3.0, 15.0, loin ); // de loin, les brins se fondent : il reste les touffes et les plaques
   float clair = ( brin.r - uMoyen ) * ( 0.55 + 0.75 * pres ) + ( touffe.a - 0.5 ) * 0.42 + ( touffe.r - uMoyen ) * 0.3 + ( plaque.a - 0.5 ) * 0.34;
-  vec3 N = normalize( vec3( ( brin.g - 0.502 ) * 1.5, 1.0, ( brin.b - 0.502 ) * 1.5 * ( pb > 0.0 ? 1.0 : -1.0 ) + bande * 0.1 ) );
-  float versOeil = V.z * bande; // l'herbe couchée vers l'œil montre ses pointes et l'ombre dessous ; l'autre, ses faces claires
-  vec3 herbe = mix( uSombre, uClair, clamp( 0.5 + clair, 0.0, 1.25 ) ) * ( 1.0 - uTonte * ( versOeil + 0.35 * bande ) );
+  vec3 N = normalize( vec3( ( brin.g - 0.502 ) * 1.5, 1.0, ( brin.b - 0.502 ) * 1.5 ) );
+  vec3 herbe = mix( uSombre, uClair, clamp( 0.5 + clair, 0.0, 1.25 ) );
   herbe = mix( herbe, vec3( dot( herbe, vec3( 0.4 ) ) ) * uUse, uUsure * smoothstep( 0.35, 0.95, touffe.a * 0.6 + plaque.a * 0.5 + 0.5 * exp( - dot( p, p ) * 0.12 ) + 0.6 * exp( - dot( vec2( a.x - 13.6, p.y ), vec2( a.x - 13.6, p.y ) ) * 0.3 ) ) );
   // les lignes : le cadre, la médiane, le rond, les deux arcs, puis les points
   float r = length( p ), q = length( vec2( a.x - 15.0, p.y ) );
@@ -193,14 +189,14 @@ export function eclatsPour(places, total) {
  * couches : les brins debout, de près ; autour : la hauteur du sol d'à côté, où les ombres débordent (null : une salle fermée
  * par ses panneaux). Rend { groupe, sol, brins, uniformes, regarder(camera), liberer }.
  */
-export function creerPelouse({ lampes, eclats, ciel, ombres, fixe = null, panneaux = null, logo = null, teinte = 'stade', usure = 0, tonte = 0.13, brume = [0, 0, 0, 0], couches = 5, autour = null, anisotropie = 8, brins = 512 }) {
+export function creerPelouse({ lampes, eclats, ciel, ombres, fixe = null, panneaux = null, logo = null, teinte = 'stade', usure = 0, brume = [0, 0, 0, 0], couches = 5, autour = null, anisotropie = 8, brins = 512 }) {
   const B = peindreBrins(brins), tBrins = new THREE.DataTexture(B.pixels, B.n, B.n, THREE.RGBAFormat);
   Object.assign(tBrins, { wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: true, anisotropy: anisotropie, needsUpdate: true, name: 'pelouse_brins' });
   const T = HERBES[teinte] ?? HERBES.stade;
   const uniformes = {
     uLampes: { value: lampes.map((l) => new THREE.Vector4(...l)) }, uEclats: { value: eclats.map((e) => new THREE.Vector3(...e)) }, uCiel: { value: new THREE.Vector3(...ciel) },
     uClair: { value: new THREE.Vector3(...T.clair) }, uSombre: { value: new THREE.Vector3(...T.sombre) }, uBrume: { value: new THREE.Vector4(...brume) },
-    tBrins: { value: tBrins }, uMoyen: { value: B.clarte }, uUsure: { value: usure }, uUse: { value: new THREE.Vector3(...T.use) }, uTonte: { value: tonte }, tOmbres: ombres,
+    tBrins: { value: tBrins }, uMoyen: { value: B.clarte }, uUsure: { value: usure }, uUse: { value: new THREE.Vector3(...T.use) }, tOmbres: ombres,
   };
   const defines = { NB: lampes.length };
   if (fixe) { defines.FIXE = 1; uniformes.tFixe = fixe; }

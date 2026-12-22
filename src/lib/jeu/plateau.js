@@ -337,7 +337,7 @@ async function monter(renderer, gltf, Q, { base = "./", largeur = 1080, hauteur 
   majTemps.push((t) => cotes.forEach(({ mat, pente, decal }, i) => { const u = mat.uniforms, im = u.map.value; panneaux.textures[i] = im;
     panneaux.reperes[i].set(pente, (decal + u.uDefile.value.x * t) % 1, (im.image?.width || 1024) * Math.abs(pente), 0.8 * u.uLum.value * u.uOn.value); }));
   const eclats = eclatsPour(LAMPES, [0.985, 1.0, 1.02]); // (des projecteurs de stade : un blanc neutre)
-  const pelouse = creerPelouse({ lampes: LAMPES, eclats, ciel: [0.15, 0.165, 0.2], ombres: capsules.uniforme, panneaux, logo: logoSymbole, teinte: "stade", tonte: 0.13, usure: 0.12, couches: Q.couches });
+  const pelouse = creerPelouse({ lampes: LAMPES, eclats, ciel: [0.15, 0.165, 0.2], ombres: capsules.uniforme, panneaux, logo: logoSymbole, teinte: "stade", usure: 0.12, couches: Q.couches });
   scene.add(pelouse.groupe);
   // les joueurs et le ballon prennent la lumière des mêmes lampes (rendu/lumiere.js) ; la pelouse leur renvoie un peu de vert
   scene.userData.lumiere = { lampes: LAMPES, eclats, ciel: [0.2, 0.215, 0.245], rebond: [0.07, 0.15, 0.05] };
