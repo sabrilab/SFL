@@ -26,7 +26,7 @@
 //     participé à la J5 et à toute la ligue ») : une demi-heure après sa
 //     reprise, pendant deux jours. Un joueur de la journée reçoit ses points,
 //     ses buts et ses passes ; les autres, que les stats sont là. Toucher
-//     ouvre le récap de la journée.
+//     déplie la journée dans les Actus (/ligue#j5).
 // Jamais la nuit : de 22 h (22 h 30 pour les résultats) à 9 h, l'annonce
 // attend le matin.
 //

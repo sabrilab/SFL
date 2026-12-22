@@ -3,15 +3,16 @@
 // La journée rattrapée à la une des Actus (Bola, 22/12 : « une annonce dans l'onglet Actu […]
 // la J5, elle a été rattrapée et les gens peuvent voir les stats »). En tête du fil, quelques
 // jours après la reprise (journeeRattrapee, saisie/suspens.ts). Celui qui y était lit ce qu'elle
-// lui donne ; les autres, le score des matchs joués. Toucher ouvre le récap de la journée.
+// lui donne ; les autres, le score des matchs joués. Toucher déplie la journée dans les Actus
+// (Bola, 22/12 : « ça doit juste nous amener dans le résultat de la journée 5, comme on l'a déjà
+// designé dans l'onglet Actu »), pas l'ancien récap (/ligue/journee).
 
 import { useMemo, useState } from "react";
-import Link from "next/link";
 import { useSeason } from "@/components/sfl/season-provider";
 import { gainDeJournee } from "@/lib/sfl/annonces-ligue";
 import { journeeRattrapee } from "@/lib/sfl/saisie/suspens";
 
-export function UneRattrapee({ moi }: { moi: string | null }) {
+export function UneRattrapee({ moi, ouvrir }: { moi: string | null; ouvrir: (j: number) => void }) {
   const { saison, saisonTitree, journees } = useSeason();
   const [maintenant] = useState(() => new Date());
   const meta = useMemo(() => journeeRattrapee(saison, maintenant), [saison, maintenant]);
@@ -29,7 +30,7 @@ export function UneRattrapee({ moi }: { moi: string | null }) {
 
   return (
     <section aria-label={`La J${meta.j} est rattrapée`} className="px-5 md:col-span-full md:mx-auto md:w-full md:max-w-[420px] md:px-0">
-      <Link href={`/ligue/journee?j=${meta.j}`} className="glass flex flex-col gap-5 rounded-[26px] p-[18px] active:scale-[0.99]">
+      <button type="button" onClick={() => ouvrir(meta.j)} className="glass flex w-full flex-col gap-5 rounded-[26px] p-[18px] text-left active:scale-[0.99]">
         <span className="flex flex-col gap-1.5">
           <span className="mono-label text-encre-3">
             J{meta.j} · {meta.date}
@@ -57,7 +58,7 @@ export function UneRattrapee({ moi }: { moi: string | null }) {
           ))
         )}
         <span className="rounded-full bg-foreground py-3.5 text-center text-lecture font-bold text-background">Voir les stats</span>
-      </Link>
+      </button>
     </section>
   );
 }
