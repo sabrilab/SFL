@@ -222,7 +222,8 @@ function contact(m, j, g, D) {
   const p0 = b.possesseur != null ? m.joueurs[b.possesseur] : null, p = p0 && p0.e !== j.e ? p0 : null;
   const dp = p ? hypot(p.p.x - j.p.x, p.p.z - j.p.z) : 99, dbp = p ? hypot(b.p.x - p.p.x, b.p.z - p.p.z) : 99;
   // (22/12) le pied est là où il visait : la balle y est encore, ou elle n'y est plus
-  const touche = b.garde == null && b.p.y < 0.6 && hypot(b.p.x - D.but.x, b.p.z - D.but.z) < R + PIED && !(p && jambesDevant(j, p, b));
+  // (ni celle qui vient de lui passer entre les jambes : sim/pont.js)
+  const touche = b.garde == null && b.p.y < 0.6 && hypot(b.p.x - D.but.x, b.p.z - D.but.z) < R + PIED && !(p && jambesDevant(j, p, b)) && !((j.ouvertT ?? -9) > m.t);
   // (bola-app#32, lot A2, point 15 : l'issue ne se tire plus au sort — selon l'angle : la balle sous le pied du porteur et
   // le défenseur pile dans son axe (moins de 10° de sa course, ou de son regard s'il marche), les deux pieds se
   // rencontrent sur la balle, contrée ; un peu de côté, ou la balle plus loin de son pied, le défenseur la prend)

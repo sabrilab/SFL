@@ -41,6 +41,8 @@ export const GARDE_CORPS = {
   talon: 19,                        // le pied sur l'avant (jambes.js en retire 7°)
   appui: 0.1,                       // et de combien il va plus loin que sa place pour prendre un freinage
   main: { haut: 1.16, torse: 0.13, bras: [0.44, 0.7] }, // dans le dos d'un porteur qui protège : sa main sur lui, à cette hauteur, à tant de son axe ; et la portée du bras
+  // un petit pont (sim/pont.js) : ses pieds s'écartent de tant, il tombe sur ses jambes, se plie et la cherche entre ses pieds, les bras écartés
+  pont: { large: 0.17, bas: 0.055, buste: 27, tete: 46, bras: 34, ferme: 0.1 },
 };
 
 const OS = ['hips', 'spine', 'spine1', 'spine2', 'neck', 'head', 'leftupleg', 'leftleg', 'rightupleg', 'rightleg',
@@ -88,7 +90,11 @@ export function creerCorpsGarde(perso) {
   let R = {}, cote = 0, temps = Math.random() * 9;
   const etat = { k: 0, ouv: 0 };
   function maj(e, dt, I) {
-    const K = GARDE_CORPS, s = Math.hypot(e.vx, e.vz), veut = e.garde > 0 && !e.saut ? (1 - lisse((s - K.vite[0]) / (K.vite[1] - K.vite[0]))) * I.libre : 0;
+    const K = GARDE_CORPS, s = Math.hypot(e.vx, e.vz), Po = e.ponte && !e.saut ? e.ponte : null, tp = Po ? Po.tp : 0;
+    // (le petit pont : ses jambes s'ouvrent avant que la balle y soit, se referment trop tard ; il se plie dessus, puis se redresse et se tourne)
+    const wP = Po ? lisse(Po.age / 0.07) * (1 - lisse((Po.age - tp - 0.4) / 0.3)) * I.libre : 0, ouvre = Po ? lisse(Po.age / Math.max(0.09, 0.85 * tp)) * (1 - lisse((Po.age - tp - K.pont.ferme) / 0.24)) : 0;
+    const plie = Po ? lisse((Po.age - 0.45 * tp) / 0.17) * (1 - lisse((Po.age - tp - 0.3) / 0.3)) : 0;
+    const veut = Math.max(wP, e.garde > 0 && !e.saut ? (1 - lisse((s - K.vite[0]) / (K.vite[1] - K.vite[0]))) * I.libre : 0);
     if (I.net) { R.k = veut; R.kV = 0; }
     const neuf = !((R.k ?? 0) > 0.002);
     if (neuf && veut <= 0) { etat.k = R.k = 0; R.kV = 0; return null; }
@@ -105,8 +111,8 @@ export function creerCorpsGarde(perso) {
     if (e.gCote) cote = e.gCote; else if (!cote) cote = I.devantD ? 1 : -1;
     const ouv = etat.ouv = suivre(R, 'ouv', cote, dt, 10.5);
 
-    J.k = k; J.talon = K.talon * DEG; J.large = (K.large - 0.05 * (1 - T)) - 0.035 * (1 - l2) * Math.min(1, s / 2.5);
-    for (let i = 0; i < 2; i++) { const c = i ? -1 : 1; J.etage[i] = -c * ouv * K.etage; J.lacet[i] = (c * K.pied + ouv * K.piedOuv) * DEG; }
+    J.k = k; J.talon = K.talon * DEG * (1 - 0.6 * ouvre); J.large = (K.large - 0.05 * (1 - T)) - 0.035 * (1 - l2) * Math.min(1, s / 2.5) + K.pont.large * ouvre;
+    for (let i = 0; i < 2; i++) { const c = i ? -1 : 1; J.etage[i] = -c * ouv * K.etage * (1 - ouvre); J.lacet[i] = (c * K.pied + ouv * K.piedOuv) * DEG; }
 
     // ── le corps ──
     // (au plus haut quand le pied qui suit se pose près de l'autre ; droit devant ou en arrière, à chaque pas)
@@ -119,11 +125,16 @@ export function creerCorpsGarde(perso) {
     P.tl = ouv * K.epaules * DEG + suivre(R, 'tl', 4 * DEG * lat * va, dt, 10); P.tt = suivre(R, 'tt', (11 + (K.buste - 11) * T - 3 * clamp(-df, 0, 1) * va) * DEG + penF, dt, 13) + 1.2 * DEG * souffle * calme;
     P.tr = suivre(R, 'tr', clamp(penL, -15 * DEG, 15 * DEG), dt, 11);
     P.hl = suivre(R, 'hl', clamp(I.tete.lacet, -62 * DEG, 62 * DEG), dt, 14); P.ht = suivre(R, 'ht', clamp(I.tete.tangage, -8 * DEG, 30 * DEG), dt, 11); P.hr = 0.25 * P.tr;
+    if (Po) {
+      // (elle est sous lui, puis derrière : ses yeux la suivent entre ses pieds, et il se tourne du côté par où l'autre s'en va)
+      P.h -= K.pont.bas * ouvre; P.tt += K.pont.buste * DEG * plie; P.bt += 6 * DEG * plie;
+      P.ht += (K.pont.tete * DEG - P.ht) * plie; P.hl += (Po.l * 24 * DEG * lisse((Po.age - tp) / 0.3) - P.hl) * Math.max(plie, lisse((Po.age - tp + 0.05) / 0.1) * wP);
+    }
     for (let i = 0; i < 2; i++) {
       const A = P.bras[i], c = i ? -1 : 1, av = -c * ouv; // (+1 : le bras du pied avant)
-      const ouvre = 24 + 16 * T + 5 * va * Math.cos(TAU * (ph - (lat > 0 ? r : 0)) + Math.PI) * l2 + 12 * clamp((-c * P.tr) / (14 * DEG), -0.4, 1);
+      const ecarte = 24 + 16 * T + 5 * va * Math.cos(TAU * (ph - (lat > 0 ? r : 0)) + Math.PI) * l2 + 12 * clamp((-c * P.tr) / (14 * DEG), -0.4, 1);
       const pas = 9 * va * (1 - l2) * Math.sin(TAU * (ph - (i ? 0 : 0.5)));
-      A.ouvert = suivre(R, `o${i}`, ouvre * DEG, dt, 15); A.devant = suivre(R, `d${i}`, (1 + 13 * av + pas) * DEG, dt, 12);
+      A.ouvert = suivre(R, `o${i}`, (ecarte + K.pont.bras * ouvre) * DEG, dt, 15); A.devant = suivre(R, `d${i}`, (1 + 13 * av + pas) * DEG, dt, 12);
       A.coude = suivre(R, `c${i}`, (54 + 8 * T - 7 * av) * DEG, dt, 12); A.dedans = suivre(R, `e${i}`, (12 + 8 * av) * DEG, dt, 12);
     }
 

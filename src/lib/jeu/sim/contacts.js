@@ -114,20 +114,22 @@ export function demeler(m) {
 
 /** Ce que veut un joueur (l'intention que son corps suit), le long de (nx, nz) : de −1 à 1 ; 0 s'il ne va nulle part. */
 const veutVers = (j, nx, nz) => { const it = j.chasse > 0 ? j.ch : j.int, l = it && (it.allure ?? 0) > 0.3 ? hypot(it.dx, it.dz) : 0; return l > 0 ? (it.dx * nx + it.dz * nz) / l : 0; };
-/** Il peut contourner : sur ses jambes, pas à l'épaule ni en garde, et pas balle au pied (là, c'est un duel, il ne passe pas tout seul). */
-const contourne = (m, j) => j.mode === 'loco' && !j.ep && !j.bq && !(m.balle.possesseur === j.i && hypot(m.balle.p.x - j.p.x, m.balle.p.z - j.p.z) < 0.9);
+/** Il peut contourner : sur ses jambes, pas à l'épaule, ne protège pas, ne tient pas un maillot, et pas balle au pied (là, c'est un duel, il ne passe pas tout seul). */
+const contourne = (m, j) => j.mode === 'loco' && !j.ep && !j.bq && !j.int?.tire && !(m.balle.possesseur === j.i && hypot(m.balle.p.x - j.p.x, m.balle.p.z - j.p.z) < 0.9);
 /**
  * (22/12) Deux joueurs dont l'un veut aller là où est l'autre : il le contourne, du côté où il allait déjà, sans s'arrêter ; s'ils le
  * veulent tous les deux, ils tournent l'un autour de l'autre. Avant, ils se poussaient face à face, jusqu'à une seconde, la balle
- * libre à deux mètres d'eux. (corps.js suit j.autour, un cap, pendant deux pas.)
+ * libre à deux mètres d'eux. (corps.js suit j.autour, un cap, pendant deux pas.) Contre l'autre, il glisse le long de lui sans
+ * appuyer : chaque appui lui prenait un peu de vitesse, il tournait autour à 0,2 m/s ; à 5 cm, il revient vers son but.
  */
-function contourner(m, A, B, nx, nz) {
+function contourner(m, A, B, nx, nz, ecart) {
   const wa = veutVers(A, nx, nz), wb = veutVers(B, -nx, -nz);
   if (!(wa > 0.55 && contourne(m, A)) && !(wb > 0.55 && contourne(m, B))) return;
   const tx = -nz, tz = nx, G = A.autourDe?.o === B.i && m.t - A.autourDe.t < 0.2 ? A.autourDe : (A.autourDe = { o: B.i, s: veutVers(A, tx, tz) * Math.max(0, wa) - veutVers(B, tx, tz) * Math.max(0, wb) >= 0 ? 1 : -1, t: m.t });
   G.t = m.t;
-  if (wa > 0.55 && contourne(m, A)) { A.autour = 2; A.autourH = atan2(0.94 * tx * G.s + 0.34 * nx, 0.94 * tz * G.s + 0.34 * nz); }
-  if (wb > 0.55 && contourne(m, B)) { B.autour = 2; B.autourH = atan2(-0.94 * tx * G.s - 0.34 * nx, -0.94 * tz * G.s - 0.34 * nz); }
+  const k = 0.46 * clamp(ecart / 0.05, 0, 1) - 0.12;
+  if (wa > 0.55 && contourne(m, A)) { A.autour = 2; A.autourH = atan2(tx * G.s + k * nx, tz * G.s + k * nz); }
+  if (wb > 0.55 && contourne(m, B)) { B.autour = 2; B.autourH = atan2(-tx * G.s - k * nx, -tz * G.s - k * nz); }
 }
 
 /**
@@ -223,7 +225,7 @@ function pasPaires(m, dt) {
     }
     const rvx = B.v.x - A.v.x, rvz = B.v.z - A.v.z;
     const vn = rvx * nx + rvz * nz;
-    if (pen > -0.05) contourner(m, A, B, nx, nz);
+    if (pen > -0.05) contourner(m, A, B, nx, nz, -pen);
     // (22/12) l'approche s'amortit sur les derniers centimètres ; avant, tout s'arrêtait en une image, de 5,7 à 1,1 m/s
     const trop = -vn - Math.max(0, -pen) * C.amorti;
     if (trop <= 0) continue;

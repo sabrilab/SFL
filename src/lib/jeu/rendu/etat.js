@@ -110,6 +110,9 @@ export function etatAnim(M, j, I, porteur, balle, cache, rayon = 0.11, dy = 0) {
   // (22/12) épaule contre épaule (sim/epaule.js), et celui qu'on vient de bousculer (rendu/duels.js)
   e.epaule = j.ep ?? null;
   e.bousc = j.bousc && M.t - j.bousc.t < 0.9 && M.t >= j.bousc.t ? Object.assign((cache.bousc ??= {}), { x: j.bousc.x, z: j.bousc.z, f: j.bousc.f, age: M.t - j.bousc.t, t0: j.bousc.t }) : null;
+  // (22/12) la balle lui passe entre les jambes (sim/pont.js) : depuis quand, quand elle est sous lui, et de quel côté l'autre s'en va
+  const po = j.ponte, ap = po ? M.t - po.t : -1;
+  e.ponte = po && ap >= 0 && ap < po.passe - po.t + 0.75 && j.mode === 'loco' ? Object.assign((cache.po ??= {}), { age: ap, tp: po.passe - po.t, l: po.c * (po.uz * Math.cos(I.cap) + po.ux * Math.sin(I.cap)) }) : null;
   // (22/12) il protège sa balle (sim/bouclier.js) : de quel côté est l'autre, et où il est, affiché
   const bq = porteur === j ? j.bq : null, bo = bq ? M.joueurs[bq.o] : null;
   e.bouclier = bo ? Object.assign((cache.bq ??= {}), { c: bq.c, x: bo.p.x, z: bo.p.z, t: M.t - bq.t }) : null;

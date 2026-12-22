@@ -21,6 +21,7 @@ import { porteur, rouler, vitesseTouche, balleApres, annulerTouche, chasser } fr
 import { desequilibrer } from './contacts.js';
 import { copierBalle, creerBalle, pasBalle } from './ballon.js';
 import { FIGURES, courbe, allureFigure, planifier, corriger, auPlan, vuDuCorps, duDepart, versDepart, sortieDe } from './figures.js';
+import { demanderPont, devantLui, ouvreBientot } from './pont.js';
 
 const ATTENTE = 0.42;   // s : au plus, entre la commande et le départ du geste
 const PORTEE = 0.92;    // m : au-delà, au contact, le pied n'atteint plus le ballon : le geste s'arrête
@@ -182,6 +183,7 @@ export function demanderFigure(m, j, nom, dx = 0, dz = 0) {
   const vers = hypot(dx, dz) > 0.2 ? atan2(dx, dz) : null;
   annulerTouche(m, j); j.tp = null;
   if (nom === 'dribble') nom = choisirDribble(m, j, vers);
+  if (nom === 'pont') return demanderPont(m, j);
   while (s > (FIGURES[nom].vmax ?? 99)) nom = LANCE[nom]; // (trop lancé pour s'arrêter : le même genre de geste, en courant)
   j.prepa = { nom, t0: m.t, vers, c: cote(j, vers) };
   pasDribble(m, j);
@@ -377,6 +379,9 @@ export function choisirDribble(m, j, vers = null) {
     if (deja >= 0) P[n] *= deja === 0 ? 0.02 : deja === 1 ? 0.12 : 0.5;
     total += P[n];
   }
+  // (22/12) quelqu'un devant lui, dont les jambes s'ouvrent : le petit pont, une fois sur deux ou trois (sim/pont.js)
+  const o = a < 50 && hypot(m.balle.p.x - j.p.x, m.balle.p.z - j.p.z) < 1 ? devantLui(m, j) : null, dejaPont = j.derniers?.indexOf('pont') ?? -1;
+  if (o && ouvreBientot(m, j, o) < 0.3) { P.pont = Math.max(0.5, 0.7 * total) * (dejaPont < 0 ? 1 : dejaPont === 0 ? 0.15 : 0.5); total += P.pont; noms.push('pont'); }
   let u = m.rng.dribbles.u() * total;
   for (const n of noms) { u -= P[n]; if (u <= 0) return n; }
   return noms[0];

@@ -138,7 +138,7 @@ const vus = new Set<string>(), clipsVus = new Set<string>(), figuresVues = new S
 const glisse: number[] = [];       // vitesse au sol d'un pied tenu (m/s)
 const glisseParEtat: Record<string, number[]> = {};
 let sauts = 0, sautMax = 0, sautOu = '', imagesMesurees = 0;
-let sorties = 0, sortiesAppui = 0, cocs = 0, bassinMax = 0;
+let sorties = 0, sortiesAppui = 0, cocs = 0, bassinMax = 0, bassinOu = '';
 // (correctifs #26) les hésitations du graphe (un état tenu moins de 0,1 s, en matchs IA) et les orteils posés qui
 // glissent à plus de 1,5 m/s par état de rendu (arrêt, demi-tour : 66 et 71 % avant le correctif)
 let hesitations = 0, secondesMatch = 0;
@@ -201,7 +201,7 @@ function suivre(M: Any, nom: string, duree: number, entrees: ((m: Any) => Any) |
       // (22/12 : le départ n'est pas un geste, c'est un cycle de la course : son poids)
       if ((P.actions.start?.weight ?? 0) > 0.5) clipsVus.add('start');
       if (e.fig) figuresVues.add(e.fig.D.nom);
-      bassinMax = Math.max(bassinMax, A.diag.pose[0]);
+      if (A.diag.pose[0] > bassinMax) { bassinMax = A.diag.pose[0]; bassinOu = `${nom} j${i} ${A.diag.etat}${e.bousc ? ' bousculé' : ''}${e.epaule ? ' épaule' : ''}${e.bouclier ? ' protège' : ''}${j.int?.contenir ? ' garde' : ''}${e.fig ? ' ' + e.fig.D.nom : ''} ${Math.hypot(j.v.x, j.v.z).toFixed(1)} m/s t=${M.t.toFixed(2)}`; }
       if (e.choc && e.choc.age < 0.02) { cocs++; }
       if (process.env.BANC_TRACE) { const [tn, ti, ta, tb] = process.env.BANC_TRACE.split(':'); if (tn === nom && +ti === i && M.t >= +ta && M.t <= +tb) { const nq = P.os.neck.quaternion; console.log('  trace', M.t.toFixed(3), A.diag.etat, 'tg', A.diag.tGraphe, A.diag.noms?.join('+'), 'neck', [nq.x, nq.y, nq.z, nq.w].map((x: number) => x.toFixed(2)).join(','), 'cap', I.cap.toFixed(2), 'v', Math.hypot(j.v.x, j.v.z).toFixed(2), 'mode', j.mode); } }
       // les pieds tenus : la vitesse au sol du point le plus bas de la semelle (la cheville, elle, avance quand le pied
@@ -588,7 +588,7 @@ verifier('Sortie des gestes sur un appui', sorties >= 30 && sortiesAppui / sorti
   console.log(`mesure Orteils posés qui patinent (arrêt, demi-tour ; laissé ouvert) : images d'orteil posé qui glisse à plus de 1,5 m/s : ${lignes.join(', ')} ; pire de l'arrêt et du demi-tour ${(pire * 100).toFixed(0)} %`);
 }
 // (22/12 : le bassin descend autant qu'il faut pour que les deux pieds posés tiennent, rendu/jambes.js ; 6 cm au plus avant)
-verifier('Coups reçus et bassin', cocs > 5 && bassinMax <= 0.12, `${cocs} chocs joués en couche additive ; bassin descendu de ${(bassinMax * 100).toFixed(1)} cm au plus (12 au plus)`);
+verifier('Coups reçus et bassin', cocs > 5 && bassinMax <= 0.12, `${cocs} chocs joués en couche additive ; bassin descendu de ${(bassinMax * 100).toFixed(1)} cm au plus (12 au plus ; ${bassinOu})`);
 
 }
 mesurerFigures();
