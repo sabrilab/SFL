@@ -347,6 +347,8 @@ try {
   nomCss = `style-${empreinte(cssFinal)}.css`;
   writeFileSync(join(SORTIE, "bola27", nomCss), cssFinal);
   cpSync(join(RACINE, "public", "jeu"), join(SORTIE, "jeu"), { recursive: true });
+  // (22/12) la liste des vrais terrains, par carré d'un degré : la chasse aux artefacts du mode histoire la lit sur place
+  cpSync(join(RACINE, "public", "terrains", "c"), join(SORTIE, "terrains", "c"), { recursive: true });
   cpSync(join(RACINE, "src", "app", "favicon.ico"), join(SORTIE, "favicon.ico"));
   const html = page({ js, css: `/bola27/${nomCss}`, cssPaquet, police: police?.chemin });
   writeFileSync(join(SORTIE, "index.html"), html);

@@ -253,7 +253,7 @@ export function trebucher(j) {
 
 function vitesseVoulue(j, it, balle) {
   // (l'élan de l'équipe relève la pointe de vitesse : j.elan, posé par le monde à chaque pas)
-  const ke = 1 + ELAN.vitesse * (j.elan ?? 0);
+  const ke = (1 + ELAN.vitesse * (j.elan ?? 0)) * (j.vite ?? 1);
   let v = (it.allure * C.vTrot + it.sprint * (C.vSprint - C.vTrot)) * ke;
   if (balle) v = Math.min(v * C.balleV, C.vSprintBalle * ke);
   // (la percée : la pointe monte d'un coup, le temps de la poussée)

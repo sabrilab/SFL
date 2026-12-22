@@ -190,10 +190,14 @@ export function profilsJoueurs(graine, profils, roles, numeros) {
  *   dans l'écran Manettes ; surPanneau : Vue / Share en match (bola-app#32, lot C : masquer ou montrer le panneau des touches).
  */
 // eslint-disable-next-line @typescript-eslint/no-unused-vars
-export async function creerMatch(conteneur, { profils: profilsDonnes = null, apparences = null, photo = null, surEtat = () => {}, reduit = false, duree = 150, surProgres = () => {}, surSalon = () => {}, surDemarrer = () => {}, surTouches = () => {}, surPanneau = () => {}, terrain = 'salle' } = {}) {
+export async function creerMatch(conteneur, { profils: profilsDonnes = null, apparences = null, photo = null, surEtat = () => {}, reduit = false, duree = 150, surProgres = () => {}, surSalon = () => {}, surDemarrer = () => {}, surTouches = () => {}, surPanneau = () => {}, terrain = 'salle', mission = null } = {}) {
   // (15/12, Sabri : « tu le fais à l'hippodrome de Marcq […] le terrain city ») deux décors : le plateau BOLA (salle) et le
   // city de l'hippodrome de Marcq (plateau-hippodrome.js : le même terrain, des barrières basses, la balle sort par-dessus)
   const hippodrome = terrain === 'hippodrome';
+  // (22/12, le mode histoire) mission : { ville, lat, lon (le décor : la vraie ville autour du terrain), tenues, force
+  // (l'équipe d'en face), feminine, camps (les noms des deux équipes) } ; sans mission, le match de toujours
+  const { tenues = ['noirs', 'blancs'], force = 1, feminine = false, camps = ['NOIRS', 'BLANCS'] } = mission ?? {};
+  if (mission) await import('./aventure/tenues.js');
   // l'arrivée au city (l'intro) : du parking au terrain, puis le coup d'envoi
   const DUREE_ARRIVEE = 7.5;
   // (17/12, Sabri : « au début, un truc un peu comme ils font à la télé ») au plateau, l'habillage de la diffusion
@@ -247,6 +251,8 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, app
     ? await (await import('./plateau-hippodrome.js')).creerHippodrome(renderer, { qualite, base: '/jeu/plateau/', largeur: W, hauteur: H })
     : await creerPlateau(renderer, { qualite, base: '/jeu/plateau/', largeur: W, hauteur: H });
   await mesures;
+  const decor = mission?.ville && hippodrome ? await (await import('./aventure/decor-match.js')).poserVille(pl, mission, { fin: qualite === 'jeuPlein' || qualite === 'jeuUltra' }) : null;
+  if (decor) pl.arrivee = decor.arrivee;
   surProgres(0.4);
   if (pl.lyres && reduit) pl.lyres.visible = false;
   // le halo seulement sur les vraies sources (projecteurs, LED) : pas sur un col blanc ou le ballon sous les projecteurs
@@ -310,7 +316,7 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, app
     g.fillRect(482, 282, 60, 16);
     g.font = `${graisseEcran}64px ${policeEcran}`;
     g.fillStyle = '#9a9a9a';
-    g.fillText('NOIRS', 300, 96); g.fillText('BLANCS', 724, 96);
+    g.fillText(camps[0], 300, 96, 400); g.fillText(camps[1], 724, 96, 400);
     g.fillStyle = '#f2f2f2';
     g.fillText(horloge, 512, 492);
     for (const e of facesCube) if (e.texture) e.texture.needsUpdate = true;
@@ -327,6 +333,7 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, app
   const sansTetes = new URLSearchParams(location.search).get('tetes') === '0';
   const tirage = hasard((Math.random() * 2 ** 32) >>> 0);
   const apparencesMatch = specsApparences(apparences, sansTetes, tirage);
+  if (feminine) { const { auFeminin } = await import('./aventure/tenues.js'); apparencesMatch.forEach((a, k) => { if (a && !apparences?.[k]) auFeminin(a, k); }); }
   const specs = [];
   for (const e of [0, 1]) for (const role of ROLES) specs.push({ e, role });
   let charges = 0;
@@ -334,7 +341,7 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, app
     // tous les joueurs sont le footballeur de Sabri, en tenue de leur camp ; sa propre tête, pas la grosse tête photo
     // (les têtes 3D des joueurs viendront après, avec leur accord)
     const perso = await creerPersonnage({
-      modele: 'footballeur', tenue: e === 0 ? 'noirs' : 'blancs', tete: null, peau: null, numero: NUMEROS[role],
+      modele: 'footballeur', tenue: tenues[e], tete: null, peau: null, numero: NUMEROS[role],
       apparence: apparencesMatch[e * ROLES.length + ROLES.indexOf(role)], teteFine: qualite !== 'jeuTel' && qualite !== 'jeu',
       // (bola-app#26 : player2, keeper2, celeb2, les clips de tools/jeu-anims.mjs)
       // (bola-app#32, lot A2 : le gardien prend aussi les cycles de course du joueur, pour marcher et courir quand il sort
@@ -555,7 +562,7 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, app
   // fiches des cartes de l'app (BolaCard) : nom d'utilisateur, poste de l'app, numéro du maillot, note et six stats ;
   // l'attaquant de chaque camp est le profil de son camp (le tien, chez les Noirs)
   const joueursProfils = profilsJoueurs(graine, profils, ROLES, NUMEROS);
-  let monde0 = creerMonde({ graine, duree, humains: [true, false], aides: [1, 0], tactiques: tactiquesTirees, terrain });
+  let monde0 = creerMonde({ graine, duree, humains: [true, false], aides: [1, 0], tactiques: tactiquesTirees, terrain, force });
   let boucleSim = creerBoucle(monde0);
   const m = () => boucleSim.m;
   // banc d'essai : l'IA joue aussi les Noirs (auto), le rendu peut être coupé ; pas = secondes de simulation par image
@@ -1348,7 +1355,7 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, app
   /** Un nouveau monde (graine), avec ou sans humain (banc.auto). */
   function nouveauMonde(g = graine, { auto = banc.auto, presents = null } = {}) {
     graine = g;
-    monde0 = creerMonde({ graine: g, duree, humains: auto ? [false, false] : [true, false], aides: auto ? [0, 0] : [1, 0], presents, tactiques: banc.auto || presents ? null : tactiquesTirees, terrain });
+    monde0 = creerMonde({ graine: g, duree, humains: auto ? [false, false] : [true, false], aides: auto ? [0, 0] : [1, 0], presents, tactiques: banc.auto || presents ? null : tactiquesTirees, terrain, force });
     boucleSim = creerBoucle(monde0);
     banc.stats = monde0.stats;
     ralenti = 1; ralentiFin = 0; cam.buteur = null; scene = null;
@@ -1545,6 +1552,7 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, app
     },
     detruire() {
       detruit = true;
+      decor?.liberer();
       ar.detruire();
       renderer.setAnimationLoop(null);
       cancelAnimationFrame(raf);

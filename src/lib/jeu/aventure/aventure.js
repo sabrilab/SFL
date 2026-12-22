@@ -1,0 +1,261 @@
+// Le mode histoire de Bola 27 (22/12/2026, Ilyes et Sabri, à la voix : « on tomberait comme dans Fortnite, sur une map où
+// on est projeté du ciel, et on doit se diriger vers […] les cartes des matchs […] survoler cette map le temps de sa chute
+// […] il tomberait dans une ville carrément faite en 3D […] comme GTA […] des villes comme Roubaix, Marcq-en-Barœul »).
+//
+// Une seule scène, de 7 500 m d'altitude au trottoir :
+//   chute   on tombe au-dessus de la métropole ; le stick dévie, une carte touchée devient la cible (sans rien toucher, on
+//           va vers la prochaine mission de l'histoire) ; la ville de la cible se monte pendant ce temps ;
+//   voile   à 210 m, la voile s'ouvre ;
+//   sol     on marche, on court, la balle au pied ; à côté d'une mission, le bouton d'action la lance ;
+//   rue     une petite mission se joue sur place (rue.js) ;
+//   boutique on entre à pied, on achète (boutique.js).
+// Une grosse mission (cinq contre cinq) rend la main à la page : surMission, puis le match (match.js) dans son décor.
+//
+// Le repère est celui de geo.js (la métropole en mètres). Rien ici ne parle au réseau, hors les fichiers du jeu.
+// La page (src/app/jouer/aventure.tsx) dessine les commandes, les cartes et les textes ; elle lit `vue` à chaque image.
+import * as THREE from 'three';
+import { creerSol, monterVille, toile, alea } from './ville.js';
+import { VILLES, versMonde, villesDe } from './geo.js';
+import { creerVoute, creerNuages, creerVent, creerColonne, creerVoile, SOLEIL, HORIZON, NUAGES_Y } from './ciel.js';
+import { creerJoueur, creerBallon, POSES, RAYON } from './joueur.js';
+import { MISSIONS as TOUTES, estRue } from './missions.js';
+import { placer, atterrir } from './places.js';
+import { jouerJongles, jouerDuel } from './rue.js';
+import { creerBoutique } from './boutique.js';
+import { objet } from './objets.js';
+import { auFeminin } from './tenues.js';
+import { hasard, tirerApparence } from '../tete-pate.js';
+
+// d'où l'on tombe : à côté des villes, assez haut pour voir toute la région
+const DEPARTS = { nord: { x: 1300, y: 7500, z: -900 }, rio: { x: 2600, y: 6400, z: 2300 }, tokyo: { x: 2300, y: 6400, z: 1900 } }, VOILE_Y = 210;
+const angle = (a) => Math.atan2(Math.sin(a), Math.cos(a)), vers = (a, b, dt, v) => a + (b - a) * (1 - Math.exp(-dt * v)), borne = (v, a, b) => Math.max(a, Math.min(b, v));
+const TENUES_RUE = ['rue_gris', 'rue_rouge', 'rue_marine', 'rue_creme', 'rue_vert', 'rue_moutarde', 'rue_noir'];
+
+export async function creerAventure(boite, { apparence = null, progression, monde = 'nord', depart = null, reduit = false, fin = false, surEtat = () => {}, surMission = () => {}, surFinRue = () => {}, surProgres = () => {} } = {}) {
+  const DEPART = DEPARTS[monde], MISSIONS = TOUTES.filter((m) => m.monde === monde), villes = villesDe(monde);
+  const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' }), toileEl = renderer.domElement;
+  let dpr = Math.min(window.devicePixelRatio || 1, fin ? 2 : 1.6); renderer.setPixelRatio(dpr); toileEl.style.cssText = 'display:block;width:100%;height:100%;touch-action:none'; boite.append(toileEl);
+  renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.06; renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap;
+  const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(62, 1, 0.3, 40000); scene.fog = new THREE.Fog(HORIZON.clone(), 400, 4000);
+  scene.add(new THREE.HemisphereLight('#c6dcf2', '#9a8a74', 1.75)); const soleil = new THREE.DirectionalLight('#ffe0b0', 3.5); scene.add(soleil, soleil.target);
+  const OMBRE = fin ? 46 : 30; soleil.castShadow = true; soleil.shadow.mapSize.setScalar(fin ? 2048 : 1024); Object.assign(soleil.shadow.camera, { left: -OMBRE, right: OMBRE, top: OMBRE, bottom: -OMBRE, near: 1, far: 260 }); soleil.shadow.bias = -0.0006; soleil.shadow.normalBias = 0.06;
+  const voute = creerVoute(), sol = creerSol(monde), vent = creerVent(), nuages = creerNuages(DEPART.x, DEPART.z, fin ? 90 : 60); scene.add(voute.mesh, sol.mesh, vent.mesh, nuages.mesh);
+
+  let prog = progression, fini = false, phase = depart ? 'sol' : 'chute', cible = null, proche = null, T = 0, ville = null, monteEnCours = null, jeu = null, boutique = null, dansBoutique = null, message = null, charge = 0, pause = false;
+  const porte = () => ({ tenue: objet(prog.porte.maillot)?.tenue ?? 'noirs', crampons: objet(prog.porte.crampons)?.couleur ?? '#1b1b1e' });
+  surProgres(0.05);
+  const monApparence = apparence ?? tirerApparence(hasard(27)); let [moi, voile] = await Promise.all([creerJoueur({ apparence: monApparence, ...porte(), teteFine: fin }), creerVoile(), sol.metro().then(() => surProgres(0.4))]);
+  surProgres(0.7); scene.add(moi.racine); const ballon = creerBallon(); scene.add(ballon); moi.racine.add(voile); voile.position.set(0, 5.5, 0);
+  // les photos des environs arrivent pendant la chute, la plus utile d'abord
+  villes.reduce((p, n) => p.then(() => (fini ? null : sol.autour(n))), Promise.resolve()).catch(() => {});
+
+  // ── les missions : leur colonne de lumière, leur place exacte une fois la ville montée ──
+  const missions = MISSIONS.map((m) => { const v = VILLES[m.ville], c = creerColonne(m.or ? '#ffce6a' : m.type === 'boutique' ? '#9fd6ff' : estRue(m) ? '#ffffff' : '#ff8a4c', m.or); const loc = { x: v.x + (m.lon - v.lon) * v.kx, z: v.z - (m.lat - v.lat) * 111240 }; c.position.set(loc.x, 0, loc.z); scene.add(c); return { m, x: loc.x, z: loc.z, colonne: c, place: null, gens: null, vu: { id: m.id, x: 0, y: 0, d: 0, e: 0, on: false } }; });
+  const parId = new Map(missions.map((q) => [q.m.id, q]));
+  /** La prochaine mission de l'histoire : la première, dans l'ordre, qui n'est pas faite (hors boutiques). */
+  const prochaine = () => missions.find((q) => q.m.type !== 'boutique' && !prog.faites[q.m.id]) ?? parId.get('finale') ?? missions[0];
+
+  const etat = () => surEtat({ phase, cible: cible?.m.id ?? null, proche: proche?.m.id ?? null, ville: ville?.nom ?? null, message, jeu: jeu ? jeu.vue : null, boutique: dansBoutique ? { mission: boutique.m.id, objet: boutique.proche?.id ?? null } : null, charge, pause });
+  const dire = (t) => { message = t; etat(); };
+
+  // ── le corps : position dans la métropole, vitesse, cap ──
+  const pos = new THREE.Vector3(DEPART.x, DEPART.y, DEPART.z), vit = new THREE.Vector3(), corps = { cap: 0, vy: 0, auSol: false, roulis: 0, tangage: 0, saut: 0, lancer: 0 };
+  const vueCam = { a: Math.PI, b: 0.26, manuel: 0, d: 4.4, pos: new THREE.Vector3(), regard: new THREE.Vector3(), sec: 0 };
+  const cmd = { x: 0, y: 0, cx: 0, cy: 0, sprint: false, saut: false, piquer: false, geste: null, passe: false, tir: false };
+  const villeProche = (x, z) => villes.reduce((a, b) => (Math.hypot(VILLES[a].x - x, VILLES[a].z - z) < Math.hypot(VILLES[b].x - x, VILLES[b].z - z) ? a : b));
+
+  // ── la ville : montée quand on sait où l'on va ──
+  async function charger(nom) {
+    if (ville?.nom === nom || monteEnCours === nom) return; monteEnCours = nom; charge = 0; const vieille = ville;
+    if (vieille) { ville = null; for (const q of missions) { q.place = null; oublierGens(q); } scene.remove(vieille.groupe); vieille.liberer(); sol.uniformes.aVille.value = 0; }
+    const v = await monterVille(nom, sol, { fin, surProgres: (p) => { charge = p; }, preparer: (d) => { const P = placer(nom, d), v0 = VILLES[nom]; for (const q of missions) if (P[q.m.id]) q.place = { ...P[q.m.id], X: v0.x + P[q.m.id].x, Z: v0.z + P[q.m.id].z }; return Object.values(P); } });
+    if (fini || monteEnCours !== nom) { v.liberer(); return; }
+    panneau.v = v; for (const q of missions) if (q.place) { q.x = q.place.X; q.z = q.place.Z; q.colonne.position.set(q.x, 0, q.z); v.groupe.add(q.place.porte ? devanture(q.m, q.place.porte) : panneau(q)); }
+    scene.add(v.groupe); ville = v; v.o = VILLES[nom]; monteEnCours = null; etat();
+  }
+  /** La devanture d'une boutique ou d'une salle : l'enseigne, la vitrine éclairée, la porte ouverte. */
+  function devanture(m, f) {
+    const g = new THREE.Group(), l = 6, [c, x] = toile(1024, 640), or = m.salle; x.fillStyle = '#111113'; x.fillRect(0, 0, 1024, 640);
+    const d = x.createLinearGradient(0, 150, 0, 640); d.addColorStop(0, or ? '#3a3f46' : '#fff3da'); d.addColorStop(1, or ? '#1d2024' : '#d9b98a'); x.fillStyle = d; for (const [a, w] of or ? [[380, 264]] : [[34, 330], [660, 330]]) x.fillRect(a, 176, w, 420); x.fillStyle = or ? '#0c0c0d' : '#2a2622'; x.fillRect(394, 176, 236, 464);
+    if (!or) { x.fillStyle = '#fff8ea'; x.fillRect(406, 188, 212, 452); x.fillStyle = 'rgba(30,24,18,.75)'; for (const a of [90, 200, 310, 716, 826, 936]) { x.fillRect(a - 26, 470, 52, 126); x.beginPath(); x.ellipse(a, 452, 40, 15, -0.2, 0, 7); x.fill(); } }
+    x.fillStyle = '#ffffff'; x.font = '700 92px Inter, Arial, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(or ? 'SALLE DUBLY' : m.titre.toUpperCase(), 512, 84);
+    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; const p = new THREE.Mesh(new THREE.BoxGeometry(l, 3.75, 0.3), [0, 1, 2, 3].map(() => new THREE.MeshLambertMaterial({ color: '#111113' })).concat(new THREE.MeshLambertMaterial({ map: t, emissive: '#ffffff', emissiveMap: t, emissiveIntensity: 0.35 }), new THREE.MeshLambertMaterial({ color: '#111113' })));
+    p.position.y = 1.875; g.add(p); g.position.set(f.x + f.nx * 0.12, 0, f.z + f.nz * 0.12); g.rotation.y = Math.atan2(f.nx, f.nz); return g;
+  }
+
+  /** Le panneau du lieu, au bord de la place, tourné vers celui qui arrive. */
+  function panneau(q) {
+    const [c, x] = toile(1024, 256), or = q.m.or; x.fillStyle = or ? '#c9a24a' : '#111113'; x.fillRect(0, 0, 1024, 256); x.fillStyle = or ? '#17130a' : '#ffffff'; x.textAlign = 'center'; x.textBaseline = 'middle';
+    let t = 128; do { x.font = `800 ${t}px Inter, Arial, sans-serif`; t -= 6; } while (x.measureText(q.m.lieu).width > 920); x.fillText(q.m.lieu, 512, 134);
+    const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8; const noir = new THREE.MeshLambertMaterial({ color: '#1b1c1f' }), face = new THREE.MeshLambertMaterial({ map: tex, emissive: '#ffffff', emissiveMap: tex, emissiveIntensity: 0.25 }), g = new THREE.Group();
+    const p = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.6, 0.06), [noir, noir, noir, noir, face, face]); p.position.y = 2.35; p.castShadow = true; g.add(p); for (const a of [-1, 1]) { const m = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 2.65, 8), noir); m.position.set(a * 1.23, 1.32, 0); m.castShadow = true; g.add(m); }
+    const P = q.place, a = atterrir(P, { donnees: panneau.v.donnees, solide: panneau.v.solide }), dx = P.x - a.x, dz = P.z - a.z, l = Math.hypot(dx, dz) || 1, r = q.m.type === 'duel' ? 7 : 3.6; let px = P.x + (dx / l) * r - (dz / l) * 1.6, pz = P.z + (dz / l) * r + (dx / l) * 1.6;
+    if (panneau.v.solide.hauteur(px, pz)) { px = P.x - (dz / l) * 3; pz = P.z + (dx / l) * 3; } g.position.set(px, 0, pz); g.rotation.y = Math.atan2(-dx, -dz); return g;
+  }
+
+  // ── les gens d'une mission : trois qui jonglent, un qui attend son duel, l'équipe au bord du terrain ──
+  function amenerGens(q) {
+    if (q.gens || !q.place || q.m.type === 'boutique') return; const n = q.m.type === 'jongles' ? 3 : q.m.type === 'duel' ? 1 : 3, r = hasard(q.m.id.length * 977 + q.m.lon * 1e5); q.gens = []; const lot = q.gens;
+    for (let k = 0; k < n; k++) (async () => {
+      const elles = q.m.equipe === 'feminine', a = tirerApparence(r); if (elles) auFeminin(a, k);
+      const tenue = q.m.type === 'match' ? (k === 2 ? 'blancs' : 'noirs') : TENUES_RUE[Math.floor(r() * TENUES_RUE.length + k) % TENUES_RUE.length];
+      const p = await creerJoueur({ apparence: a, tenue, numero: 2 + k, packs: ['player', 'player2', 'celeb', 'public'], teteFine: false }); if (fini || q.gens !== lot) { p.liberer(); return; }
+      const t = (k / n) * Math.PI * 2 + 0.6, d = q.m.type === 'jongles' ? 2.3 : 1.5; p.racine.position.set(q.place.X + Math.sin(t) * d, 0, q.place.Z + Math.cos(t) * d); p.racine.rotation.y = q.m.type === 'jongles' ? t + Math.PI : t; p.boucle(['s_attend', 's_pose', 's_ennui'][k % 3]); p.mixer.update(r() * 5); scene.add(p.racine); lot.push(p);
+    })().catch(() => {});
+  }
+  function oublierGens(q) { if (!q.gens) return; for (const p of q.gens) { scene.remove(p.racine); p.liberer(); } q.gens = null; }
+
+  // ── se poser, marcher ──
+  const local = () => ({ x: pos.x - ville.o.x, z: pos.z - ville.o.z }), glisse = { x: 0, z: 0 };
+  function poserAuSol(q) { const p = atterrir(q.place, ville); pos.set(ville.o.x + p.x, 0, ville.o.z + p.z); corps.cap = Math.atan2(q.x - pos.x, q.z - pos.z); vueCam.a = corps.cap; vit.set(0, 0, 0); phase = 'sol'; corps.auSol = true; moi.loco(0); }
+
+  function chute(dt) {
+    const h = pos.y, manuel = Math.hypot(cmd.x, cmd.y) > 0.15, vy = phase === 'voile' ? -(5.5 + h * 0.125) * (cmd.piquer ? 1.9 : 1) : -(74 + h * 0.055) * (cmd.piquer ? 1.7 : 1);
+    if (!cible) cible = prochaine();
+    corps.vy = vers(corps.vy, vy, dt, phase === 'voile' ? 1.9 : 1.2); const max = Math.abs(corps.vy) * (phase === 'voile' ? 1.15 : 1.35) + 5; let vx = 0, vz = 0;
+    if (manuel) { // le stick, vu de la caméra ; la cible devient la carte la plus proche du point de chute
+      const s = Math.sin(vueCam.a), c = Math.cos(vueCam.a); vx = (s * cmd.y - c * cmd.x) * max; vz = (c * cmd.y + s * cmd.x) * max;
+      const t = h / Math.abs(corps.vy) * 1.5, X = pos.x + vit.x * t * 0.6, Z = pos.z + vit.z * t * 0.6; let b = null, d = 1e9; for (const q of missions) { const l = Math.hypot(q.x - X, q.z - Z); if (l < d) { d = l; b = q; } } if (b && b !== cible) { cible = b; etat(); }
+    } else { // le guidage : droit vers la cible, juste ce qu'il faut pour y être à l'ouverture de la voile
+      const but = phase === 'voile' && cible.place && ville ? (cible.pose ??= atterrir(cible.place, ville)) : null, gx = but ? ville.o.x + but.x : cible.x, gz = but ? ville.o.z + but.z : cible.z, dx = gx - pos.x, dz = gz - pos.z, d = Math.hypot(dx, dz), reste = phase === 'voile' ? Math.max(1.2, h / 14) : Math.max(1.5, 18.2 * Math.log((74 + h * 0.055) / 85)), v = Math.min(max, (d / reste) * 1.15); if (d > 1) { vx = (dx / d) * v; vz = (dz / d) * v; }
+    }
+    vit.x = vers(vit.x, vx, dt, phase === 'voile' ? 1.6 : 1.1); vit.z = vers(vit.z, vz, dt, phase === 'voile' ? 1.6 : 1.1); pos.x += vit.x * dt; pos.z += vit.z * dt; pos.y += corps.vy * dt;
+    const but = VILLES[villeProche(pos.x, pos.z)], bord = but.demi - 60; if (h < 2600) { const k = 1 - Math.exp(-dt * (h < 900 ? 2.4 : 0.8)); pos.x += (borne(pos.x, but.x - bord, but.x + bord) - pos.x) * k; pos.z += (borne(pos.z, but.z - bord, but.z + bord) - pos.z) * k; }
+    if (h < 6900) charger(cible.m.ville);
+    // sans la ville, on ne se pose pas : la chute ralentit au-dessus des nuages bas
+    if (!ville && h < 900) { pos.y = Math.max(pos.y, 620); }
+    const vh = Math.hypot(vit.x, vit.z); if (vh > 3) corps.cap += angle(Math.atan2(vit.x, vit.z) - corps.cap) * (1 - Math.exp(-dt * 1.6));
+    if (vueCam.manuel <= 0) vueCam.a += angle(Math.atan2(cible.x - pos.x, cible.z - pos.z) - vueCam.a) * (1 - Math.exp(-dt * (Math.hypot(cible.x - pos.x, cible.z - pos.z) > 40 ? 0.9 : 0)));
+    corps.roulis = vers(corps.roulis, borne(-angle(Math.atan2(vit.x, vit.z) - corps.cap) * 0.6 + cmd.x * -0.35, -0.6, 0.6), dt, 3);
+    if (phase === 'chute' && h < VOILE_Y && ville) { phase = 'voile'; voile.visible = true; voile.scale.setScalar(0.05); etat(); }
+    if (phase === 'voile') { const s = Math.min(1, voile.scale.x + dt * 1.7); voile.scale.setScalar(s); const l = local(), sous = ville.solide.hauteur(l.x, l.z); if (pos.y <= sous + 0.05) { pos.y = sous; phase = 'sol'; corps.auSol = true; voile.visible = false; vit.multiplyScalar(0.3); moi.racine.rotation.set(0, corps.cap, 0); moi.loco(0); moi.jouer('stop', { fade: 0.15, surFin: () => moi.loco(0) }); etat(); } }
+    // la pose
+    moi.update(0); const k = vh / Math.max(20, max), pique = phase === 'chute' && cmd.piquer; corps.tangage = vers(corps.tangage, phase === 'voile' ? 0.12 : pique ? 2.35 : 1.42 + k * 0.32, dt, 2.6);
+    moi.poser((phase === 'voile' ? POSES.voile : pique ? POSES.pique : POSES.chute)(T, corps.roulis * 2, k), 1 - Math.exp(-dt * 7));
+    moi.racine.rotation.order = 'YXZ'; moi.racine.rotation.set(corps.tangage, corps.cap, corps.roulis);
+  }
+
+  function marcher(dt) {
+    const s = Math.sin(vueCam.a), c = Math.cos(vueCam.a), l = Math.min(1, Math.hypot(cmd.x, cmd.y)), v = l < 0.12 ? 0 : cmd.sprint ? 8.2 : l * 5.0; let dx = 0, dz = 0; if (v) { dx = (s * cmd.y - c * cmd.x) / l; dz = (c * cmd.y + s * cmd.x) / l; }
+    const k = 1 - Math.exp(-dt * (corps.auSol ? 9 : 2)); vit.x += (dx * v - vit.x) * k; vit.z += (dz * v - vit.z) * k; pos.x += vit.x * dt; pos.z += vit.z * dt; const vv = Math.hypot(vit.x, vit.z); if (vv > 0.35) corps.cap += angle(Math.atan2(vit.x, vit.z) - corps.cap) * Math.min(1, dt * 11);
+    if (dansBoutique) { boutique.glisser(pos); pos.y = 0; } else {
+      const o = ville.o, B = o.demi - 25; glisse.x = borne(pos.x - o.x, -B, B); glisse.z = borne(pos.z - o.z, -B, B); ville.solide.glisser(glisse, 0.42, pos.y); pos.x = o.x + glisse.x; pos.z = o.z + glisse.z;
+      const sousSol = ville.solide.hauteur(glisse.x, glisse.z), appui = sousSol <= pos.y + 0.5 ? sousSol : 0; if (cmd.saut && corps.auSol) { corps.vy = 5.2; corps.auSol = false; moi.jouer(moi.clips.saut ? 'saut' : 'header', { fade: 0.08, surFin: () => moi.loco(0) }); }
+      corps.vy -= 15 * dt; pos.y += corps.vy * dt; if (pos.y <= appui) { pos.y = appui; corps.vy = 0; corps.auSol = true; } else if (pos.y > appui + 0.4) corps.auSol = false;
+    }
+    cmd.saut = false; moi.racine.rotation.order = 'XYZ'; corps.roulis = vers(corps.roulis, 0, dt, 8); moi.racine.rotation.set(0, corps.cap, 0); if (!moi.occupe) moi.loco(vv, { balle: !dansBoutique }); moi.update(dt);
+    // la balle, poussée devant les pieds : elle s'éloigne et revient au rythme de la course
+    if (!dansBoutique && corps.auSol) { const p = 0.62 + vv * 0.055 + Math.sin(T * (5 + vv)) * 0.13 * Math.min(1, vv / 3), bx = pos.x + Math.sin(corps.cap) * p + Math.cos(corps.cap) * 0.12, bz = pos.z + Math.cos(corps.cap) * p - Math.sin(corps.cap) * 0.12, kb = 1 - Math.exp(-dt * 13), ax = (bx - ballon.position.x) * kb, az = (bz - ballon.position.z) * kb; if (Math.hypot(ax, az) > 3) ballon.position.set(bx, 0, bz); else { ballon.position.x += ax; ballon.position.z += az; const d = Math.hypot(ax, az); if (d > 1e-4) ballon.rotateOnWorldAxis(axe.set(az / d, 0, -ax / d), d / RAYON); } ballon.position.y = pos.y + RAYON; }
+    ballon.visible = !dansBoutique;
+  }
+  const axe = new THREE.Vector3(), tmp = new THREE.Vector3(), tmp2 = new THREE.Vector3();
+
+  function camera(dt) {
+    vueCam.manuel -= dt; if (cmd.cx || cmd.cy) { vueCam.a = angle(vueCam.a - cmd.cx); vueCam.b = borne(vueCam.b + cmd.cy, -0.25, 1.2); vueCam.manuel = 2.2; cmd.cx = cmd.cy = 0; }
+    const air = phase === 'chute' || phase === 'voile', vv = Math.hypot(vit.x, vit.z);
+    if (!air && vueCam.manuel <= 0 && vv > 1) { vueCam.a += angle(corps.cap - vueCam.a) * (1 - Math.exp(-dt * 1.1 * Math.max(0, Math.cos(angle(corps.cap - vueCam.a)) + 0.35))); vueCam.b = vers(vueCam.b, 0.24, dt, 0.8); }
+    const h = pos.y, portrait = cam.aspect < 1;
+    const plonge = phase === 'chute' ? THREE.MathUtils.lerp(0.42, 0.86, THREE.MathUtils.smoothstep(h, 300, 5200)) : phase === 'voile' ? 0.34 : vueCam.b, d0 = phase === 'chute' ? 6.4 : phase === 'voile' ? 11.5 : dansBoutique ? 3.3 : portrait ? 5.2 : 4.3;
+    vueCam.p = vers(vueCam.p ?? plonge, plonge, dt, air ? 1.4 : 14); vueCam.d = vers(vueCam.d, d0, dt, 2.4); const s = Math.sin(vueCam.a), c = Math.cos(vueCam.a), cp = Math.cos(vueCam.p), sp = Math.sin(vueCam.p);
+    tmp.set(pos.x, pos.y + (air ? (phase === 'voile' ? 3.1 : 0.4) : 1.55), pos.z); let d = vueCam.d;
+    if (!air && ville && !dansBoutique && !jeu) { const o = ville.o, t = ville.solide.libre(tmp.x - o.x, tmp.z - o.z, tmp.x - o.x - s * cp * d, tmp.z - o.z - c * cp * d, tmp.y + sp * d * 0.5); d = Math.max(0.9, d * t); }
+    if (dansBoutique) { const lim = (p, q, m) => (q > 0 ? (m - p) / q : q < 0 ? (-m - p) / q : 9); d = Math.max(0.8, Math.min(d, lim(tmp.x, -s * cp, 6.1), lim(tmp.z, -c * cp, 4.95), sp > 0 ? (3.4 - tmp.y) / sp : 9)); }
+    cam.position.set(tmp.x - s * cp * d, tmp.y + sp * d, tmp.z - c * cp * d); if (!air) cam.position.y = Math.max(cam.position.y, pos.y + 0.35);
+    // on regarde loin devant : le joueur est au tiers bas de l'écran
+    tmp2.set(pos.x + s * (air ? 5 : 3), tmp.y + (air ? -Math.tan(vueCam.p) * 5 + (phase === 'voile' ? 0.6 : 2.3) : 0.1 - sp * 1.2), pos.z + c * (air ? 5 : 3)); cam.lookAt(tmp2);
+    if (phase === 'chute' && !reduit) cam.rotateZ(corps.roulis * -0.1);
+    const f = (portrait ? 72 : 58) + (phase === 'chute' ? 8 : cmd.sprint && vv > 6 && !reduit ? 4 : 0); if (Math.abs(cam.fov - f) > 0.05) cam.fov = vers(cam.fov, f, dt, 3);
+  }
+
+  // ── ce que la page dessine par-dessus : les cartes des missions, l'altitude, la petite carte ──
+  const vue = { t: 0, altitude: 0, cartes: missions.map((q) => q.vu), x: 0, z: 0, cap: 0, camera: 0, distance: 0 };
+  function projeter() {
+    const air = phase === 'chute' || phase === 'voile', L = boite.clientWidth, H = boite.clientHeight; cam.updateMatrixWorld();
+    for (const q of missions) {
+      const u = q.vu, d = Math.hypot(q.x - pos.x, q.z - pos.z), d3 = Math.hypot(d, pos.y); u.d = d; const haut = air ? Math.min(420, 14 + d3 * 0.055) : 3.1 + Math.min(16, d * 0.05);
+      tmp.set(q.x, haut, q.z).project(cam); u.on = !jeu && !dansBoutique && tmp.z < 1 && Math.abs(tmp.x) < 1.25 && Math.abs(tmp.y) < 1.25 && (air ? d < 11000 : d < 420 || q === cible); u.x = (tmp.x * 0.5 + 0.5) * L; u.y = (0.5 - tmp.y * 0.5) * H; u.e = air ? borne(1.15 - d3 / 14000, 0.5, 1) : borne(1.12 - d / 420, 0.5, 1); u.cible = q === cible; u.z = tmp.z;
+      const r = air ? borne(d3 * 0.0032, 1.2, 26) : 1.2; q.colonne.scale.set(r, air ? haut * 1.9 : 26, r); q.colonne.visible = !dansBoutique && !(jeu && d < 30) && (air || (d > 3 && d < 700)); q.colonne.material.uniforms.t.value = T; q.colonne.material.uniforms.o.value = q === cible ? 1 : 0.55;
+    }
+    vue.altitude = pos.y; vue.x = pos.x; vue.z = pos.z; vue.cap = corps.cap; vue.camera = vueCam.a; vue.distance = cible ? Math.hypot(cible.x - pos.x, cible.z - pos.z) : 0; vue.t = T;
+  }
+
+  function autour() { // au sol : les gens s'approchent quand on s'approche ; la mission à portée
+    let p = null, d0 = 4.2; for (const q of missions) { if (!q.place) continue; const d = Math.hypot(q.x - pos.x, q.z - pos.z); if (d < 85) amenerGens(q); else if (d > 130) oublierGens(q); const m = q.place.porte ? 3 : q.m.type === 'duel' ? 4.5 : d0; if (d < m && pos.y < 1.5) p = q; }
+    if (p !== proche) { proche = p; if (p) cible = p; etat(); }
+  }
+  /** La page lance l'action à portée : la mission, l'entrée dans la boutique. */
+  function agir() {
+    if (jeu || phase !== 'sol' || dansBoutique || !proche) return; const q = proche, m = q.m;
+    if (m.type === 'match') { surMission(m); return; }
+    if (m.type === 'boutique') { entrer(q); return; }
+    if (!q.gens || q.gens.length < (m.type === 'jongles' ? 3 : 1)) { dire('Ils arrivent.'); return; }
+    message = null; const lancer = m.type === 'jongles' ? jouerJongles : jouerDuel; phase = 'rue'; ballon.visible = false; moi.racine.rotation.order = 'XYZ';
+    const jv = { type: m.type, n: 0, but: m.but, a: 0, b: 0, style: 1, ev: null, no: 0 };
+    const p = { scene, moi, gens: q.gens, place: { ...q.place, x: q.place.X, z: q.place.Z }, mission: m, surEvenement: (ev) => { Object.assign(jv, { n: ev.n ?? jv.n, a: ev.a ?? jv.a, b: ev.b ?? jv.b, style: ev.style ?? jv.style, ev, no: jv.no + 1 }); if (jeu) jeu.vue = { ...jv }; etat(); if (ev.type === 'gagne' || ev.type === 'fini') { const gagne = ev.type === 'gagne' || ev.gagne; fermer = setTimeout(() => surFinRue(m, { gagne, style: ev.style ?? 1 }), 1900); } } };
+    jeu = { vue: jv }; const j = lancer(p); jeu = Object.assign(j, { vue: { ...jv }, q }); etat();
+  }
+  let fermer = 0;
+  /** Quitte la petite mission en cours et rend le joueur à la rue. */
+  function quitterRue() { clearTimeout(fermer); if (!jeu) return; const q = jeu.q; jeu.finir(); jeu = null; phase = 'sol'; pos.set(moi.racine.position.x, 0, moi.racine.position.z); corps.cap = moi.racine.rotation.y; vueCam.a = corps.cap; vit.set(0, 0, 0); q.gens?.forEach((g, k) => g.boucle(['s_attend', 's_pose', 's_ennui'][k % 3])); etat(); }
+
+  // ── la boutique ──
+  /** Un autre maillot : le corps est refait avec sa tenue, à la même place. */
+  async function rhabiller() {
+    const n = await creerJoueur({ apparence: monApparence, ...porte(), teteFine: fin }), v = moi; if (fini) { n.liberer(); return; }
+    n.racine.position.copy(v.racine.position); n.racine.rotation.copy(v.racine.rotation); v.racine.parent?.add(n.racine); v.racine.removeFromParent(); n.racine.add(voile); moi = n; v.liberer(); moi.loco(0);
+  }
+  const boutiques = new Map(); let dehors = null;
+  async function entrer(q) {
+    if (boutique?.attend) return; boutique = { attend: true }; dire(null); let b = boutiques.get(q.m.id); if (!b) { b = await creerBoutique(q.m, { possede: prog.objets }); boutiques.set(q.m.id, b); } if (fini) return;
+    dehors = { p: q.place.porte, x: q.place.X, z: q.place.Z }; boutique = Object.assign(b, { m: q.m, proche: null }); dansBoutique = b.scene; b.scene.add(moi.racine); pos.set(b.entree.x, 0, b.entree.z); corps.cap = vueCam.a = b.entree.cap; vueCam.b = 0.2; vit.set(0, 0, 0); proche = null; etat();
+  }
+  function sortir() { if (!dansBoutique) return; dansBoutique = null; scene.add(moi.racine); const f = dehors.p; pos.set(dehors.x + f.nx * 1.6, 0, dehors.z + f.nz * 1.6); corps.cap = vueCam.a = Math.atan2(f.nx, f.nz); vit.set(0, 0, 0); ballon.position.set(pos.x, 0, pos.z); boutique = null; proche = null; etat(); }
+
+  // ── la boucle ──
+  let avant = 0, raf = 0, gele = false, lent = 0, images = 0, visible = true;
+  function taille() { const l = boite.clientWidth || 1, h = boite.clientHeight || 1; renderer.setSize(l, h, false); cam.aspect = l / h; cam.updateProjectionMatrix(); }
+  function pas(dt) {
+    T += dt; const air = phase === 'chute' || phase === 'voile';
+    if (jeu?.avancer) { jeu.avancer(dt, cam, cmd); pos.set(moi.racine.position.x, 0, moi.racine.position.z); } else { if (air) chute(dt); else marcher(dt); moi.racine.position.copy(pos); if (phase === 'chute') moi.racine.position.y += 0; camera(dt); }
+    cmd.geste = null; cmd.tir = cmd.passe = false;
+    if (dansBoutique) { boutique.avancer(dt); const n = boutique.voir(pos); if (n !== boutique.proche) { boutique.proche = n; etat(); } if (pos.z < boutique.sortie.z && Math.abs(pos.x) < 1.6) sortir(); }
+    else if (phase === 'sol') autour();
+    if (!dansBoutique) for (const q of missions) if (q.gens && q !== jeu?.q) for (const g of q.gens) { const d = Math.hypot(g.racine.position.x - pos.x, g.racine.position.z - pos.z); g.racine.visible = d < 90; if (d < 60) g.update(dt); if (q.m.type !== 'jongles' && d < 9) g.racine.rotation.y += angle(Math.atan2(pos.x - g.racine.position.x, pos.z - g.racine.position.z) - g.racine.rotation.y) * Math.min(1, dt * 2.5); }
+    const y = cam.position.y; cam.near = phase === 'chute' ? 1.2 : phase === 'voile' ? 0.5 : 0.18; cam.far = air ? 42000 : 7000; cam.updateProjectionMatrix();
+    scene.fog.near = 260 + y * 1.6; scene.fog.far = 3600 + y * 5.2; const dansNuage = Math.max(0, 1 - Math.abs(y - NUAGES_Y) / 230) * (phase === 'chute' ? 1 : 0); if (dansNuage) { scene.fog.near *= 1 - dansNuage * 0.99; scene.fog.far *= 1 - dansNuage * 0.86; }
+    voute.maj(cam); nuages.maj(y); vent.maj(moi.racine.position, dt, phase === 'chute' && !reduit ? Math.min(1, Math.abs(corps.vy) / 160) : 0);
+    sol.uniformes.aVille.value = ville ? vers(sol.uniformes.aVille.value, 1, dt, 2) : 0; if (ville) ville.maj(pos.x - ville.o.x, pos.z - ville.o.z, pos.y);
+    // le soleil suit le joueur, calé sur les pixels de sa carte d'ombre
+    const pr = (2 * OMBRE) / soleil.shadow.mapSize.x, bx = Math.round((pos.x + Math.sin(vueCam.a) * OMBRE * 0.45) / pr) * pr, bz = Math.round((pos.z + Math.cos(vueCam.a) * OMBRE * 0.45) / pr) * pr, by = air ? pos.y : 0; soleil.target.position.set(bx, by, bz); soleil.position.set(bx + SOLEIL.x * 130, by + SOLEIL.y * 130, bz + SOLEIL.z * 130);
+    projeter();
+  }
+  function dessiner() { renderer.render(dansBoutique ?? scene, cam); }
+  function image(t) {
+    raf = requestAnimationFrame(image); if (gele) return; const dt = Math.min(0.05, (t - avant) / 1000 || 0.016); avant = t; if (pause || !visible) return; pas(dt); dessiner(); surImage?.(vue);
+    // la définition s'adapte : trop lent pendant deux secondes, on en enlève un peu
+    lent = lent * 0.96 + dt * 0.04; if (++images > 120 && images % 90 === 0 && phase !== 'chute') { if (lent > 0.026 && dpr > 0.8) { dpr = Math.max(0.8, dpr * 0.85); renderer.setPixelRatio(dpr); taille(); } }
+  }
+  let surImage = null; const ro = new ResizeObserver(() => { taille(); if (gele) dessiner(); }); ro.observe(boite); taille();
+  const cache = () => { visible = !document.hidden; }; document.addEventListener('visibilitychange', cache);
+  if (depart) { const q = parId.get(depart) ?? prochaine(); cible = q; pos.set(q.x, 0, q.z); await charger(q.m.ville); poserAuSol(q); const p = atterrir(q.place, ville), ax = p.x - q.place.x, az = p.z - q.place.z, l = Math.hypot(ax, az) || 1; pos.set(q.x + (ax / l) * Math.min(l, 9), 0, q.z + (az / l) * Math.min(l, 9)); ballon.position.set(pos.x, 0, pos.z); }
+  else { cible = prochaine(); vueCam.a = Math.atan2(cible.x - pos.x, cible.z - pos.z); corps.cap = vueCam.a; corps.tangage = 1.4; corps.vy = -260; }
+  ballon.visible = phase === 'sol'; surProgres(1); etat(); raf = requestAnimationFrame(image);
+
+  return {
+    cmd, vue, missions: MISSIONS,
+    surImage(f) { surImage = f; },
+    /** Une carte touchée : la cible (en l'air, on y va ; au sol, la petite carte la montre). */
+    viser(id) { const q = parId.get(id); if (!q) return; cible = q; cible.pose = null; vueCam.manuel = 0; etat(); },
+    agir, quitterRue, sortir,
+    /** Une touche de jeu pendant une petite mission : 'passe', 'tir', ou un geste ('tete', 'genou', 'poitrine', 'equilibre'). */
+    toucher(g) { if (!jeu) return; if (jeu.type === 'jongles') jeu.toucher(g === 'tir' ? 'tete' : g); else if (g === 'passe') cmd.passe = true; else if (g === 'tir') cmd.tir = true; else cmd.geste = g; },
+    sauter() { cmd.saut = true; },
+    routes: () => (ville ? { nom: ville.nom, o: ville.o, routes: ville.donnees.routes, places: missions.filter((q) => q.place) } : null),
+    /** Une nouvelle progression (achat, gain) : on se rhabille s'il le faut. */
+    majProgression(p) { const a = prog.porte; prog = p; if (a.crampons !== p.porte.crampons) moi.chausser(porte().crampons); if (a.maillot !== p.porte.maillot) return rhabiller(); return null; },
+    retomber() { quitterRue(); sortir(); phase = 'chute'; cible = prochaine(); pos.set(DEPART.x, DEPART.y, DEPART.z); vit.set(0, 0, 0); corps.vy = -260; ballon.visible = false; vueCam.a = Math.atan2(cible.x - pos.x, cible.z - pos.z); vueCam.manuel = 0; etat(); },
+    pauser(v) { pause = v; avant = performance.now(); etat(); },
+    detruire() { fini = true; cancelAnimationFrame(raf); clearTimeout(fermer); ro.disconnect(); document.removeEventListener('visibilitychange', cache); jeu?.finir(); for (const q of missions) oublierGens(q); ville?.liberer(); for (const b of boutiques.values()) b.liberer(); sol.liberer(); nuages.liberer(); renderer.dispose(); renderer.forceContextLoss(); toileEl.remove(); },
+    _test: { pas, geler(v) { gele = v; avant = performance.now(); }, avancer(n, dt = 1 / 30) { for (let k = 0; k < n; k++) pas(dt); dessiner(); }, dessiner, pos, corps, vueCam, cam, scene, renderer, get moi() { return moi; }, parId, charger, get ville() { return ville; }, get phase() { return phase; }, set phase(p) { phase = p; }, get jeu() { return jeu; }, poser(id) { const q = parId.get(id); cible = q; poserAuSol(q); etat(); }, pres(id, d = 0) { const q = parId.get(id); pos.set(q.x + d, 0, q.z); vit.set(0, 0, 0); phase = 'sol'; }, get boutique() { return boutique; } },
+  };
+}

@@ -29,6 +29,8 @@ const KITS = {
   blancs: { fond: [242, 242, 240], rayure: [228, 228, 226], lisere: [18, 18, 20], num: '#141416', bola: '#111113' },
 };
 export const MAILLOTS = Object.keys(KITS);
+/** (22/12, le mode histoire) d'autres couleurs sur la même coupe (aventure/tenues.js) ; `logo` : le logo BOLA clair (noirs) ou foncé (blancs). */
+export const ajouterKits = (k) => { Object.assign(KITS, k); };
 
 // Les mesures (m, dans le repère du footballeur au repos : y vers le haut, il regarde +z, sa gauche vers +x)
 const M = {
@@ -145,7 +147,7 @@ function peindre(geo, kit, logos) {
   const plein = rasteriser(geo).plein.slice(); // (copie : la dilatation des bords ne touche pas au cache)
   const K = KITS[kit];
   const data = new Uint8Array(T * T * 4);
-  const bola = logos.bola[kit], sfl = logos.sfl;
+  const bola = logos.bola[K.logo ?? kit], sfl = logos.sfl;
   const echantillon = (L, u, v) => { // u, v dans [0, 1] → rgba (bilinéaire simple : le plus proche suffit à 1024)
     const x = Math.min(L.l - 1, Math.max(0, Math.round(u * (L.l - 1)))), y = Math.min(L.h - 1, Math.max(0, Math.round(v * (L.h - 1))));
     const o = (y * L.l + x) * 4; return [L.d[o], L.d[o + 1], L.d[o + 2], L.d[o + 3] / 255];

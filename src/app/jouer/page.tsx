@@ -36,12 +36,14 @@
 // (15/12) « À deux » (./en-ligne.tsx) : un match contre un pote, chacun sur son appareil (un code, un lien).
 // (15/12) « Ton avatar » (./avatar.tsx) : ta tête, de zéro ou d'après une photo, gardée sur l'appareil ; elle va à
 // l'attaquant des Noirs (ton équipe). Valider relance le chargement du match avec elle.
+// (22/12) « Histoire » (./histoire.tsx) : on tombe du ciel sur une ville, on y marche, on y prend ses missions ; une grosse
+// mission revient ici, en cinq contre cinq, avec ses tenues, sa force et la ville autour du terrain.
 // (17/12) L'habillage de la diffusion (./diffusion.tsx), comme à la télé : les vraies cartes de l'app (BolaCard) avec
 // le portrait de chaque joueur pris dans le match, qui arrivent en se retournant ; au plateau, l'avant-match (le lieu, les
 // compositions, le duel, le coup d'envoi) ; le tableau de la télé et sa languette (arrêt, poteau, dernière minute) ; au
 // but, la carte du buteur en bas, puis le ralenti habillé (volet, « Ralenti », buteur contre gardien) ; l'homme du match.
 
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useContext, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
 import Link from "next/link";
 import { BoutonRetour } from "@/components/layout/bouton-retour";
@@ -56,7 +58,8 @@ import { CommandesTactiles, type MatchTactile } from "./tactile";
 import { BarreRealite, BoutonRealite, useRealite, type MatchAR } from "./realite";
 import EditeurAvatar, { lireAvatar, type Apparence } from "./avatar";
 import { useEnLigne, PanneauDeux, BandeauLigne, type MatchLigne } from "./en-ligne";
-import { BandeauScore, CarteJoueur, Habillage, HommeDuMatch, Ralenti, STYLE_DIFFUSION, TiersBut, Volet, usePortraits, type Annonce, type But, type MatchDiffusion } from "./diffusion";
+import { AFFICHE, LAffiche, BandeauScore, CarteJoueur, Habillage, HommeDuMatch, Ralenti, STYLE_DIFFUSION, TiersBut, Volet, usePortraits, type Annonce, type But, type MatchDiffusion } from "./diffusion";
+import { Histoire, afficheDe, type MatchHistoire } from "./histoire";
 // la police du score et de « BUT » : un mot à changer dans lib/jeu/police.js pour passer à Inter 800 (décision 1 de #25)
 import { CLASSE_SCORE } from "@/lib/jeu/police.js";
 
@@ -277,6 +280,21 @@ export default function JouerPage() {
   // le schéma des touches (bola-app#26, lot 3), ouvert depuis l'écran Manettes : l'appareil montré d'abord
   const [touches, setTouches] = useState<Appareil | null>(null);
   const [reduit, setReduit] = useState(false);
+  // (22/12) le mode histoire, et la grosse mission en cours : le match de la page est alors celui de la mission
+  const [histoire, setHistoire] = useState(() => typeof window !== "undefined" && new URLSearchParams(window.location.search).has("histoire"));
+  const [mission, setMission] = useState<MatchHistoire | null>(null);
+  const [monAvatar, setMonAvatar] = useState<Apparence | null>(null);
+  const changerPartie = useCallback((h: boolean, m: MatchHistoire | null) => {
+    setPret(false);
+    setProgres(0);
+    setEtat(null);
+    setErreur(null);
+    setMonAvatar(h ? lireAvatar() : null);
+    setHistoire(h);
+    setMission(m);
+  }, []);
+  const surMission = useCallback((m: MatchHistoire | null) => changerPartie(true, m), [changerPartie]);
+  const quitterHistoire = useCallback(() => changerPartie(false, null), [changerPartie]);
   const [terrain, setTerrain] = useState<Terrain | null>(() => (typeof window === "undefined" ? null : lireTerrain()));
   const choisirTerrain = (t: Terrain) => {
     if (t === terrain) return;
@@ -411,7 +429,7 @@ export default function JouerPage() {
   }, [phaseVue]);
 
   useEffect(() => {
-    if (!monte || !boite.current || !terrain) return;
+    if (!monte || !boite.current || !terrain || (histoire && !mission)) return;
     let fini = false;
     (async () => {
       try {
@@ -439,8 +457,9 @@ export default function JouerPage() {
         // propre avatar (le gardien et l'autre camp gardent les avatars) ; ?tetes=non les retire. Les GLB de Tripo sont dans
         // public/jeu/tetes/essai/ : depuis le 17/12 au soir, faits d'un portrait stylé face + profil (« propre » : rien à
         // repeindre au cou) ; les premières, d'après la photo de la carte, sont gardées en *-photo.glb.
-        let apparences = apparencesEquipes(tonAvatar, avatarPote, invite ? 1 : 0);
-        if (new URLSearchParams(window.location.search).get("tetes") !== "non") {
+        // (22/12) dans une mission, ta tête est sur ton joueur seulement ; les autres sont tirées au hasard
+        let apparences = mission ? (tonAvatar ? [null, null, null, null, tonAvatar, null, null, null, null, null] : null) : apparencesEquipes(tonAvatar, avatarPote, invite ? 1 : 0);
+        if (!mission && new URLSearchParams(window.location.search).get("tetes") !== "non") {
           try {
             const T = await import("@/lib/jeu/tete-tripo.js");
             const essai: [string, number][] = [["sidali", 2], ["jouneid", 3], ["ilyes", 2], ["zak", 2]];
@@ -466,8 +485,9 @@ export default function JouerPage() {
           surDemarrer: () => lancer.current(),
           surTouches: (marque: string) => setTouches((t) => (t ? null : marque === "playstation" ? "playstation" : "xbox")),
           surPanneau: () => setPanneauCache((c) => !c),
-          terrain,
-        })) as unknown as Match;
+          terrain: mission?.terrain ?? terrain,
+          mission: mission ? { ville: mission.ville, lat: mission.mission.lat, lon: mission.mission.lon, tenues: mission.tenues, force: mission.force, feminine: mission.feminine, camps: mission.noms.map((n) => n.toUpperCase()) } : null,
+        } as unknown as Parameters<typeof creerMatch>[1])) as unknown as Match;
         if (fini) {
           m.detruire();
           return;
@@ -480,7 +500,8 @@ export default function JouerPage() {
         if (new URLSearchParams(window.location.search).has("banc")) (window as unknown as { __bolaJeu: Match }).__bolaJeu = m;
         setPret(true);
         // (15/12) un match à deux attendait que le jeu soit chargé (l'invité, après un changement de terrain)
-        deuxPret.current();
+        if (mission) m.demarrer();
+        else deuxPret.current();
       } catch (e) {
         setErreur(e instanceof Error ? e.message : "Le jeu n'a pas pu se charger.");
       }
@@ -490,7 +511,7 @@ export default function JouerPage() {
       match.current?.detruire();
       match.current = null;
     };
-  }, [monte, me, terrain, versionAvatar, avatarPote, roleDeux]);
+  }, [monte, me, terrain, versionAvatar, avatarPote, roleDeux, histoire, mission]);
 
   if (!monte) return null;
   const phase = etat?.phase ?? "attente";
@@ -498,7 +519,9 @@ export default function JouerPage() {
   const monCamp = etat?.enLigne?.equipe ?? 0;
   const enJeu = phase === "intro" || phase === "engagement" || phase === "jeu" || phase === "but";
 
+  const affiche = mission ? afficheDe(mission) : AFFICHE;
   const page = (
+    <LAffiche.Provider value={affiche}>
     <div
       ref={racine}
       className={cn("fixed inset-0 z-[60] select-none overflow-hidden text-white", realite.etat.actif ? "bg-transparent" : "bg-[#05070a]")}
@@ -512,7 +535,7 @@ export default function JouerPage() {
         className="pointer-events-none absolute inset-x-0 top-0 flex items-start justify-between px-4"
         style={{ paddingTop: "calc(env(safe-area-inset-top) + 10px)" }}
       >
-        <div className={cn("pointer-events-auto transition-opacity", (enJeu || realite.etat.actif) && "pointer-events-none opacity-0")}>
+        <div className={cn("pointer-events-auto transition-opacity", (enJeu || histoire || realite.etat.actif) && "pointer-events-none opacity-0")}>
           <BoutonRetour parent="/" titre="Map" />
         </div>
         {/* (17/12) le tableau de la télé : Noirs, Blancs, le temps, et sa languette (arrêt, poteau, dernière minute) ; il
@@ -559,7 +582,7 @@ export default function JouerPage() {
                     l.e === 0 ? "border border-white/70 bg-black text-white" : "bg-white text-black",
                   )}
                 >
-                  {l.e === 0 ? "Noirs" : "Blancs"} · {l.nom}
+                  {affiche.equipes[l.e].nom} · {l.nom}
                 </span>
               ))}
             </div>
@@ -632,7 +655,7 @@ export default function JouerPage() {
       )}
       {etat && jeuCine && etat.ralenti && <Ralenti but={dernierBut} P={jeuCine.joueursProfils} photos={photos} />}
       {voletRetour > 0 && !reduit && <Volet key={voletRetour} />}
-      {etat && jeuCine && phase === "fin" && !salon && <HommeDuMatch buts={etat.buts ?? []} P={jeuCine.joueursProfils} photos={photos} moi={jeuCine.moi} />}
+      {etat && jeuCine && phase === "fin" && !salon && !histoire && <HommeDuMatch buts={etat.buts ?? []} P={jeuCine.joueursProfils} photos={photos} moi={jeuCine.moi} />}
 
       {/* la pause (Menu / Options) : deux barres, sans texte */}
       {etat?.pause && (
@@ -680,6 +703,19 @@ export default function JouerPage() {
           >
             {etat.demo ? "Reprendre la main" : "IA contre IA"}
           </button>
+          {/* (22/12) une mission se quitte d'ici : retour dans la ville */}
+          {mission && (
+            <button
+              onPointerDown={(e) => e.stopPropagation()}
+              onClick={(e) => {
+                e.stopPropagation();
+                surMission(null);
+              }}
+              className="absolute right-[max(16px,env(safe-area-inset-right))] top-[calc(env(safe-area-inset-top)+14px)] h-11 rounded-full bg-white px-5 text-[14px] font-bold text-black"
+            >
+              Retour en ville
+            </button>
+          )}
         </div>
       )}
 
@@ -703,7 +739,7 @@ export default function JouerPage() {
       <BandeauLigne L={deux} />
 
       {/* (15/12) l'accueil en salon : la place de ton pote, un « + » qui l'invite ; arrivé, son nom sous ses pieds */}
-      {pret && !erreur && !salon && !deux.visible && etat?.plus && (phase === "attente" || phase === "fin") && !realite.etat.actif && (
+      {pret && !erreur && !histoire && !salon && !deux.visible && etat?.plus && (phase === "attente" || phase === "fin") && !realite.etat.actif && (
         poteLa ? (
           <div className="pointer-events-none absolute -translate-x-1/2 text-[11px] font-semibold uppercase tracking-[0.2em] text-white/80" style={{ left: etat.plus.x, top: etat.plus.sol + 6 }}>
             Ton pote
@@ -724,8 +760,11 @@ export default function JouerPage() {
         )
       )}
 
+      {/* (22/12) le mode histoire : la ville, les missions, et la fin d'une mission par-dessus son match */}
+      {histoire && <Histoire apparence={monAvatar} photo={me ? photoPerso(me) : null} nom={me ?? "Toi"} match={mission} charge={pret ? null : progres} erreur={erreur} score={etat && mission ? { phase, noirs: etat.noirs, blancs: etat.blancs } : null} onMatch={surMission} onQuitter={quitterHistoire} />}
+
       {/* avant, et après (avec WebXR, une fois la maquette posée) */}
-      {!salon && (phase === "attente" || phase === "fin") && !((realite.etat.mode === "webxr" || realite.etat.mode === "natif" || realite.etat.mode === "slam") && realite.etat.place !== "pose") && (
+      {!histoire && !salon && (phase === "attente" || phase === "fin") && !((realite.etat.mode === "webxr" || realite.etat.mode === "natif" || realite.etat.mode === "slam") && realite.etat.place !== "pose") && (
         <div
           className={cn(
             "absolute inset-x-0 bottom-0 flex flex-col items-center gap-4 px-6",
@@ -822,6 +861,18 @@ export default function JouerPage() {
               {!pret ? `${Math.round(progres * 100)} %` : phase === "fin" ? "Rejouer" : "Jouer"}
             </button>
           )}
+          {/* (22/12) le mode histoire */}
+          {pret && !erreur && (
+            <button
+              onClick={(e) => {
+                e.stopPropagation();
+                changerPartie(true, null);
+              }}
+              className="flex h-12 w-full max-w-[320px] items-center justify-center rounded-full bg-[#ff8a4c] text-[16px] font-bold text-black"
+            >
+              Histoire
+            </button>
+          )}
           {/* (15/12) à deux, chacun sur son appareil : un code, un lien */}
           {pret && !erreur && (
             <button
@@ -904,6 +955,7 @@ export default function JouerPage() {
         @keyframes jeu-tactique-r { 0% { opacity: 1 } 100% { opacity: 0 } }
       `}</style>
     </div>
+    </LAffiche.Provider>
   );
   return createPortal(
     <>
@@ -943,25 +995,26 @@ export default function JouerPage() {
  * et blanc, la police du score ; rien d'autre.
  */
 function ArriveeCity({ match, photos }: { match: MatchCine | null; photos: (string | null)[] }) {
+  const affiche = useContext(LAffiche), [A, B] = affiche.equipes, mission = affiche !== AFFICHE;
   return (
     <div className="pointer-events-none absolute inset-0 overflow-hidden">
       <div className="arr-lieu absolute left-[4%] bottom-[12%] landscape:bottom-[14%]">
-        <div className="arr-penche bg-white px-3 py-[3px] text-[11px] font-bold uppercase tracking-[0.22em] text-black">Dimanche · SFL</div>
-        <div className={cn("arr-penche mt-1 bg-black/85 px-4 py-1.5 text-[clamp(26px,5.2vw,52px)] leading-none tracking-tight text-white", CLASSE_SCORE)}>HIPPODROME DE MARCQ</div>
-        <div className="arr-penche mt-1 inline-block bg-black/70 px-3 py-1 text-[12px] font-semibold uppercase tracking-[0.16em] text-white/85">Terrain 1 · city</div>
+        <div className="arr-penche bg-white px-3 py-[3px] text-[11px] font-bold uppercase tracking-[0.22em] text-black">{mission ? affiche.mention : "Dimanche · SFL"}</div>
+        <div className={cn("arr-penche mt-1 bg-black/85 px-4 py-1.5 text-[clamp(26px,5.2vw,52px)] leading-none tracking-tight text-white", CLASSE_SCORE)}>{mission ? affiche.lieu.toUpperCase() : "HIPPODROME DE MARCQ"}</div>
+        {!mission && <div className="arr-penche mt-1 inline-block bg-black/70 px-3 py-1 text-[12px] font-semibold uppercase tracking-[0.16em] text-white/85">Terrain 1 · city</div>}
       </div>
       <div className="arr-face absolute inset-x-0 top-[40%] flex items-center justify-center gap-3">
-        <div className={cn("arr-penche flex items-center gap-2 bg-black px-5 py-2 text-[clamp(28px,5vw,48px)] leading-none text-white", CLASSE_SCORE)}>
-          <span className="h-3 w-3 rounded-full border border-white/80 bg-black" />
-          NOIRS
+        <div className={cn("arr-penche flex items-center gap-2 px-5 py-2 text-[clamp(28px,5vw,48px)] leading-none", mission && "!text-[clamp(18px,3.4vw,38px)]", CLASSE_SCORE)} style={{ background: A.fond, color: A.encre }}>
+          <span className="h-3 w-3 rounded-full border border-white/80" style={{ background: A.fond }} />
+          {A.nom.toUpperCase()}
         </div>
         {/* (17/12) les deux cartes de l'app, ta carte et celle d'en face, de chaque côté */}
         {match && <CarteJoueur P={match.joueursProfils[4]} photo={photos[4]} largeur={92} delai={4.3} depart="gauche" />}
         <div className={cn("text-[clamp(18px,3vw,28px)] leading-none text-white/90", CLASSE_SCORE)}>VS</div>
         {match && <CarteJoueur P={match.joueursProfils[9]} photo={photos[9]} largeur={92} delai={4.4} depart="droite" />}
-        <div className={cn("arr-penche flex items-center gap-2 bg-white px-5 py-2 text-[clamp(28px,5vw,48px)] leading-none text-black", CLASSE_SCORE)}>
-          BLANCS
-          <span className="h-3 w-3 rounded-full bg-black" />
+        <div className={cn("arr-penche flex items-center gap-2 px-5 py-2 text-[clamp(28px,5vw,48px)] leading-none", mission && "!text-[clamp(18px,3.4vw,38px)]", CLASSE_SCORE)} style={{ background: B.fond, color: B.encre }}>
+          {B.nom.toUpperCase()}
+          <span className="h-3 w-3 rounded-full" style={{ background: B.encre }} />
         </div>
       </div>
       <div className="arr-envoi absolute inset-x-0 top-[38%] text-center">

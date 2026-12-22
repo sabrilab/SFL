@@ -56,7 +56,7 @@ import { exigerMesures, CLIPS } from './clips.js';
  * Crée un match. humains : [bool, bool] (une équipe jouée par un humain) ; aides : [aide0, aide1] (1 = pouce,
  * 0,5 = manette, 0 = IA) ; journal : une fonction (type, ...valeurs) pour le banc.
  */
-export function creerMonde({ graine = 1, duree = JEU.duree, humains = [true, false], aides = [1, 0], journal = null, presents = null, tactiques = null, terrain = null } = {}) {
+export function creerMonde({ graine = 1, duree = JEU.duree, humains = [true, false], aides = [1, 0], journal = null, presents = null, tactiques = null, terrain = null, force = 1 } = {}) {
   // (les mesures des clips, public/jeu/anims/mesures.pak, doivent être chargées : sim/clips.js)
   exigerMesures();
   const joueurs = [];
@@ -102,6 +102,9 @@ export function creerMonde({ graine = 1, duree = JEU.duree, humains = [true, fal
   if (presents) for (const j of joueurs) j.absent = !presents.includes(j.i);
   // (15/12) le city de l'hippodrome de Marcq : des barrières basses, sans filet au-dessus (ballon.js, barriere)
   m.terrain = terrain === 'hippodrome' ? 'hippodrome' : 'salle';
+  // (22/12, le mode histoire) la force de l'équipe d'en face, 1 : l'adversaire normal. Plus fort, il tacle plus souvent, son
+  // gardien lit plus vite et il court un peu plus vite (1,45 : + 7 %)
+  m.force = [1, force]; for (const j of joueurs) j.vite = j.e === 1 ? 1 + (force - 1) * 0.16 : 1;
   if (m.terrain === 'hippodrome') m.balle.ouvert = BARRIERE.h;
   m.ev = (type, donnees) => { m.evts.push({ type, t: m.t, ...donnees }); if (type === 'chute') m.stats.chutes++; if (ELAN.actif) gainElan(m, type, donnees); journal?.(type, donnees); };
   engagement(m, 0);

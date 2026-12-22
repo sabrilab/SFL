@@ -21,7 +21,7 @@
 //   - HommeDuMatch : à la fin, la carte du meilleur joueur, en MVP.
 // Noir et blanc, la police du score (Anton) ; rien de tout cela pendant le jeu, sauf le tableau et sa languette.
 
-import { useEffect, useState, type CSSProperties } from "react";
+import { createContext, useContext, useEffect, useState, type CSSProperties } from "react";
 import { BolaCard } from "@/components/sfl/bola-card";
 import { cn } from "@/lib/utils";
 import { CLASSE_SCORE } from "@/lib/jeu/police.js";
@@ -45,7 +45,16 @@ export type Annonce =
 export type But = { j: number; e: number; passeur: number | null; joue: number; score: [number, number] };
 export type MatchDiffusion = { joueursProfils: FicheJoueur[]; portraits: (j: number) => string | null; moi: number };
 
-const NOMS = ["Noirs", "Blancs"];
+// (22/12, le mode histoire) les deux équipes du match, leur nom court pour le tableau, leurs couleurs, et le lieu ; hors
+// d'une mission, les Noirs contre les Blancs au Stade BOLA
+export type Equipe = { nom: string; court: string; fond: string; encre: string };
+export type Affiche = { equipes: [Equipe, Equipe]; lieu: string; mention: string };
+export const AFFICHE: Affiche = {
+  equipes: [{ nom: "Noirs", court: "NOI", fond: "#000000", encre: "#ffffff" }, { nom: "Blancs", court: "BLA", fond: "#ffffff", encre: "#000000" }],
+  lieu: "Stade BOLA",
+  mention: "Bola 27 · en direct",
+};
+export const LAffiche = createContext<Affiche>(AFFICHE);
 /** Le temps joué, comme à la télé : 1:24 */
 export const tempsJoue = (s: number) => {
   const t = Math.max(0, Math.floor(s));
@@ -125,9 +134,10 @@ function useLargeurCarte(partH: number, partW: number, max: number) {
 }
 
 /** Une pastille d'équipe : un rond noir bordé de blanc (Noirs) ou blanc (Blancs). */
-const Pastille = ({ e, className }: { e: number; className?: string }) => (
-  <span className={cn("inline-block shrink-0 rounded-full", e === 0 ? "border border-white/80 bg-black" : "bg-white", className)} />
-);
+function Pastille({ e, className }: { e: number; className?: string }) {
+  const { fond } = useContext(LAffiche).equipes[e];
+  return <span className={cn("inline-block shrink-0 rounded-full", e === 0 && "border border-white/80", className)} style={{ background: fond }} />;
+}
 
 /**
  * L'avant-match au plateau, sur la durée de l'intro (6,6 s) : le lieu (0 → 6,2 s, en bas à gauche), la composition des
@@ -137,11 +147,12 @@ export function Habillage({ match, photos, monCamp }: { match: MatchDiffusion; p
   const L = useLargeurCarte(0.3, 0.165, 176);
   const Ld = useLargeurCarte(0.42, 0.22, 230);
   const P = match.joueursProfils;
+  const { equipes: E, lieu, mention } = useContext(LAffiche);
   const compo = (e: number, cls: string) => (
     <div className={cn("absolute inset-0 flex flex-col items-center justify-center", cls)}>
       <div className="dif-titre-compo mb-[2.2vh] flex items-center gap-2.5">
-        <span className={cn("dif-penche px-4 py-1 text-[clamp(20px,4.4vh,34px)] leading-none", e === 0 ? "bg-black text-white ring-1 ring-white/40" : "bg-white text-black", CLASSE_SCORE)}>
-          {NOMS[e].toUpperCase()}
+        <span className={cn("dif-penche px-4 py-1 text-[clamp(20px,4.4vh,34px)] leading-none", e === 0 && "ring-1 ring-white/40", CLASSE_SCORE)} style={{ background: E[e].fond, color: E[e].encre }}>
+          {E[e].nom.toUpperCase()}
         </span>
         <span className="dif-penche bg-black/70 px-3 py-[5px] text-[11px] font-semibold uppercase tracking-[0.2em] text-white/85">La composition</span>
       </div>
@@ -169,8 +180,8 @@ export function Habillage({ match, photos, monCamp }: { match: MatchDiffusion; p
         <span className={cn("dif-penche inline-block bg-white px-6 py-2 text-[clamp(34px,8vh,72px)] leading-none tracking-tight text-black", CLASSE_SCORE)}>COUP D&apos;ENVOI</span>
       </div>
       <div className="dif-lieu absolute bottom-[5%] left-[3.5%]">
-        <div className="dif-penche inline-block bg-white px-3 py-[3px] text-[10px] font-bold uppercase tracking-[0.22em] text-black">Bola 27 · en direct</div>
-        <div className={cn("dif-penche mt-1 bg-black/85 px-4 py-1.5 text-[clamp(20px,4.6vh,40px)] leading-none tracking-tight text-white", CLASSE_SCORE)}>STADE BOLA</div>
+        <div className="dif-penche inline-block bg-white px-3 py-[3px] text-[10px] font-bold uppercase tracking-[0.22em] text-black">{mention}</div>
+        <div className={cn("dif-penche mt-1 bg-black/85 px-4 py-1.5 text-[clamp(20px,4.6vh,40px)] leading-none tracking-tight text-white", CLASSE_SCORE)}>{lieu.toUpperCase()}</div>
       </div>
     </div>
   );
@@ -198,17 +209,18 @@ export function BandeauScore({ noirs, blancs, reste, annonce, P }: { noirs: numb
   }, [annonce]);
   const vue = annonce && annonce.type !== "but" && annonce.n !== finie ? annonce : null;
   const t = vue ? texteAnnonce(vue, P) : null;
+  const E = useContext(LAffiche).equipes;
   return (
     <div className={cn("dif-bandeau relative flex items-stretch leading-none", CLASSE_SCORE)}>
       <div className="flex items-stretch overflow-hidden rounded-[7px] shadow-[0_6px_24px_rgba(0,0,0,.35)]">
-        <span className="flex items-center gap-2 bg-black py-[7px] pl-3 pr-2.5 text-[15px] tracking-[0.04em] text-white landscape:text-[clamp(15px,2.6vh,26px)]">
+        <span className="flex items-center gap-2 py-[7px] pl-3 pr-2.5 text-[15px] tracking-[0.04em] landscape:text-[clamp(15px,2.6vh,26px)]" style={{ background: E[0].fond, color: E[0].encre }}>
           <Pastille e={0} className="h-2.5 w-2.5" />
-          NOI
+          {E[0].court}
           <span key={`n${noirs}`} className="dif-chiffre ml-1 min-w-[0.7em] text-center text-[20px] tabular-nums landscape:text-[clamp(20px,3.4vh,34px)]">{noirs}</span>
         </span>
-        <span className="flex items-center gap-2 bg-white py-[7px] pl-2.5 pr-3 text-[15px] tracking-[0.04em] text-black landscape:text-[clamp(15px,2.6vh,26px)]">
+        <span className="flex items-center gap-2 py-[7px] pl-2.5 pr-3 text-[15px] tracking-[0.04em] landscape:text-[clamp(15px,2.6vh,26px)]" style={{ background: E[1].fond, color: E[1].encre }}>
           <span key={`b${blancs}`} className="dif-chiffre mr-1 min-w-[0.7em] text-center text-[20px] tabular-nums landscape:text-[clamp(20px,3.4vh,34px)]">{blancs}</span>
-          BLA
+          {E[1].court}
           <Pastille e={1} className="h-2.5 w-2.5 ring-1 ring-black/30" />
         </span>
         <span className="flex items-center bg-black/60 px-3 text-[17px] tabular-nums text-white/90 backdrop-blur landscape:text-[clamp(17px,2.9vh,30px)]">{reste}</span>
@@ -228,6 +240,7 @@ export function BandeauScore({ noirs, blancs, reste, annonce, P }: { noirs: numb
 
 /** Le bas de l'écran pendant la célébration : la carte du buteur, BUT, son nom, la minute, la passe décisive. */
 export function TiersBut({ but, P, photos, monCamp }: { but: But; P: FicheJoueur[]; photos: (string | null)[]; monCamp: number }) {
+  const E = useContext(LAffiche).equipes;
   const L = useLargeurCarte(0.27, 0.15, 150);
   const B = P[but.j];
   if (!B) return null;
@@ -236,7 +249,7 @@ export function TiersBut({ but, P, photos, monCamp }: { but: But; P: FicheJoueur
     <div className="dif-tiers pointer-events-none absolute flex items-end gap-3" style={{ left: "calc(env(safe-area-inset-left) + 3.5%)", bottom: "calc(env(safe-area-inset-bottom) + 6%)" }}>
       <CarteJoueur P={B} photo={photos[but.j]} largeur={L} delai={0.25} depart="gauche" />
       <div className="dif-tiers-texte mb-1 flex flex-col items-start gap-1">
-        <span className={cn("dif-penche flex items-center gap-2 px-3 py-[3px] text-[11px] font-bold uppercase tracking-[0.22em]", but.e === 0 ? "bg-black text-white ring-1 ring-white/40" : "bg-white text-black")}>
+        <span className={cn("dif-penche flex items-center gap-2 px-3 py-[3px] text-[11px] font-bold uppercase tracking-[0.22em]", but.e === 0 && "ring-1 ring-white/40")} style={{ background: E[but.e].fond, color: E[but.e].encre }}>
           <Pastille e={but.e} className="h-2 w-2" />
           But · {tempsJoue(but.joue)}
         </span>
@@ -245,7 +258,7 @@ export function TiersBut({ but, P, photos, monCamp }: { but: But; P: FicheJoueur
           {but.j === monCamp * 5 + 4 && <span className="ml-2 align-middle text-[0.5em] text-white/60">TOI</span>}
         </span>
         <span className="dif-penche bg-black/70 px-3 py-1 text-[11px] font-semibold uppercase tracking-[0.14em] text-white/85">
-          {passe ? `Passe de @${passe.nom}` : `${NOMS[0]} ${but.score[0]} – ${but.score[1]} ${NOMS[1]}`}
+          {passe ? `Passe de @${passe.nom}` : `${E[0].nom} ${but.score[0]} – ${but.score[1]} ${E[1].nom}`}
         </span>
       </div>
     </div>
@@ -291,6 +304,7 @@ export function Volet() {
 
 /** À la fin : la carte du meilleur joueur du match, en MVP. */
 export function HommeDuMatch({ buts, P, photos, moi }: { buts: But[]; P: FicheJoueur[]; photos: (string | null)[]; moi: number }) {
+  const E = useContext(LAffiche).equipes;
   const L = useLargeurCarte(0.4, 0.24, 210);
   // le meilleur buteur (le dernier à avoir marqué en cas d'égalité) ; un match sans but : ton joueur
   const compte = new Map<number, number>();
@@ -309,7 +323,7 @@ export function HommeDuMatch({ buts, P, photos, moi }: { buts: But[]; P: FicheJo
       <span className={cn("dif-penche bg-white px-3 py-[3px] text-[11px] font-bold uppercase tracking-[0.22em] text-black")}>Homme du match</span>
       <CarteJoueur P={P0} photo={photos[j]} largeur={L} delai={0.4} edition="mvp" />
       <span className="text-[11px] font-semibold uppercase tracking-[0.18em] text-white/70">
-        {nb ? `${nb} but${nb > 1 ? "s" : ""}` : "Le match"} · {NOMS[P0.e]}
+        {nb ? `${nb} but${nb > 1 ? "s" : ""}` : "Le match"} · {E[P0.e].nom}
       </span>
     </div>
   );
