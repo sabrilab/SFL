@@ -304,11 +304,14 @@ export function tacleIA(m, j, it, p) {
   // porteur ; de face, il la tente plus volontiers ; la balle derrière les jambes du porteur, presque jamais)
   const entre = db < d - 0.1;
   const debout = db < 1.1 && devant && entre, jambes = db < 1.1 && d < 0.8 && !entre, glisse = !deFace && !surface && db < 2.2 && db > 1.2;
+  // (22/12) la fente (tacles.js) : la balle à un grand pas ; plus volontiers quand elle est un peu loin du pied du porteur
+  const fente = !debout && db < 1.5 && devant && entre, loin = fente && hypot(b.p.x - p.p.x, b.p.z - p.p.z) > 0.5;
   // (lot B : le délai de 0,7 s ne court qu'après une vraie occasion ; avant, il partait dès 2,4 m et le porteur lancé
   // passait avant la suivante)
-  if (debout || jambes || glisse || d < 1.0) j.essai = 0.7;
+  if (debout || jambes || fente || glisse || d < 1.0) j.essai = 0.7;
   if (debout && rng.u() < ch * (deFace ? 2 : 1.2)) { it.action = { type: 'tacle', glisse: false }; T[j.e] = m.t; }
   else if (jambes && rng.u() < ch * 0.12) { it.action = { type: 'tacle', glisse: false }; T[j.e] = m.t; }
+  else if (fente && rng.u() < ch * (loin ? 1.2 : 0.5)) { it.action = { type: 'tacle', glisse: false }; T[j.e] = m.t; }
   // (bola-app#26 : le vrai tacle glissé porte plus loin, pieds devant ; lot B : jamais de face, ni dans sa surface)
   else if (glisse && rng.u() < ch * 0.3) { it.action = { type: 'tacle', glisse: true }; T[j.e] = m.t; j.essai = 2.5; }
   else if (d < 1.0 && rng.u() < 0.3) it.charge = true;
@@ -626,7 +629,7 @@ function espaceDevant(m, j, ux, uz) {
  *     suit la situation : profondeur dans la course d'un receveur lancé avec de l'espace devant lui, par-dessus
  *     (profondeur lobée, passe lobée) si le couloir est fermé, puissante de loin en jeu direct, centre (tendu, ou lobé si
  *     des corps sont sur la ligne) d'un côté vers un receveur dans l'axe près du but ; pas de ping-pong ;
- *   · conduite : l'espace devant lui ; dribble (crochet ; feinte arrêté) : un seul défenseur de face, de 1,1 à 2,6 m.
+ *   · conduite : l'espace devant lui ; dribble (sim/dribbles.js) : un seul défenseur de face, à moins d'une seconde.
  * La variété vient d'un bruit borné (0 à 0,12) tiré dans le flux « ia », ajouté à chaque note : jamais d'un tirage nu.
  */
 function decider(m, j, it, proche, dp, coin) {
@@ -688,22 +691,25 @@ function decider(m, j, it, proche, dp, coin) {
   const esp = espaceDevant(m, j, ux / L0, s / L0);
   const vConduite = 0.08 * Math.min(esp, 6) + (aJ < 4 ? 0.05 : esp > 3 ? 0.12 : 0) - presse * 0.5 - (coin ? 1 : 0) - (Math.abs(j.p.x) > BX - 1.6 ? 0.3 : 0) + bruit();
   if (vConduite > best.v) best = { k: 'conduite', v: vConduite };
-  if (proche && !proche.gardien && dp > 1.1 && dp < 2.6 && hypot(j.v.x, j.v.z) > 1 && m.t - (j.dribbleT ?? -9) > 2.5 && aJ > -8) {
+  // (22/12, Bola : « t'inspirer vraiment de FIFA Volta dans la dynamique ») le un contre un se tente : le défenseur vient de face,
+  // seul, et il reste entre un quart de seconde et une seconde avant le contact (à moins de 2 m, tout de suite)
+  if (proche && !proche.gardien && dp > 1.2 && dp < 4 && hypot(j.v.x, j.v.z) > 1 && m.t - (j.dribbleT ?? -9) > 2.2 && aJ > -9) {
     const rx = proche.p.x - j.p.x, rz = proche.p.z - j.p.z;
     const deFace = (rx * sin(j.cap) + rz * cos(j.cap)) / dp > 0.6;
+    const vient = ((j.v.x - proche.v.x) * rx + (j.v.z - proche.v.z) * rz) / dp, tc = (dp - 0.8) / Math.max(0.5, vient);
     let seul = true;
-    for (const o of m.joueurs) if (o !== proche && !o.absent && o.e !== e && !o.gardien && hypot(o.p.x - proche.p.x, o.p.z - proche.p.z) < 3) seul = false;
-    if (deFace && seul) { const vD = 0.34 + 0.1 * Math.min(esp, 3) / 3 + bruit(); if (vD > best.v) best = { k: 'dribble', v: vD, o: proche }; }
+    for (const o of m.joueurs) if (o !== proche && !o.absent && o.e !== e && !o.gardien && hypot(o.p.x - proche.p.x, o.p.z - proche.p.z) < 2.4) seul = false;
+    if (deFace && seul && (dp < 2 || (tc > 0.25 && tc < 1))) { const vD = 0.46 + 0.12 * Math.min(esp, 3) / 3 + bruit(); if (vD > best.v) best = { k: 'dribble', v: vD, o: proche }; }
   }
   if (best.k === 'conduite') return;
   if (best.k === 'frappe') { frapperIA(m, j, it, xg); return; }
   if (best.k === 'dribble') {
-    // (le crochet de l'autre côté du défenseur, vers le but ; arrêté : la feinte de corps)
+    // (un des dribbles dessinés, tiré comme pour le bouton : sim/dribbles.js ; il sort de l'autre côté du défenseur, vers le but)
     const o = best.o, rx = o.p.x - j.p.x, rz = o.p.z - j.p.z, L = hypot(rx, rz) || 1;
     let dx = -rz / L, dz = rx / L;
     if (Math.abs(j.p.x) > 1 ? dx * -j.p.x < 0 : col.u() < 0.5) { dx = -dx; dz = -dz; }
     j.dribbleT = m.t;
-    it.action = hypot(j.v.x, j.v.z) > 2.2 ? { type: 'crochet', dx, dz } : { type: 'feinte', dx, dz };
+    it.action = { type: 'dribble', dx: dx + (0.9 * rx) / L, dz: dz + (0.9 * rz) / L };
     m.stats.dribblesIA = (m.stats.dribblesIA ?? 0) + 1; compter(m, it.action.type);
     return;
   }

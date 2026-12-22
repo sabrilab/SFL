@@ -11,18 +11,17 @@
 //                   Centre = □ (la passe en l'air : au-dessus d'un défenseur, ou devant le but depuis un côté)
 //                   Tir = ○ (tenu : la jauge ; glissé vers le haut : piqué, L1 + ○ ; de côté : enroulée, R1 + ○)
 //                   Profondeur = △ (glissé vers le haut : lobée, L1 + △)
-//                   Sprint = R2 tenu ; glissé : le geste technique de ce côté (le stick droit, un coup sec) ;
-//                   touché deux fois vite : la roulette
+//                   Sprint = R2 tenu ; touché : un dribble, tiré au hasard parmi ceux qui vont avec le moment (R3) ;
+//                   glissé : un dribble de ce côté ; touché encore pendant le geste : il en enchaîne un autre
 //   sans la balle   Changer = L1 ; 2e défenseur = R1 tenu (un coéquipier presse) ; Glisser = □ (tacle glissé)
 //                   Sprint et tacle = R2 + ✕ tenus (il sprinte et presse le porteur) ; touché : ○ (il récupère du
 //                   pied, ou prend la balle libre)
 //
 // La page ne tient que des drapeaux (tenu, coup) ; etatTactile les change en boutons à chaque image, avec l'heure : un
-// « coup » (un toucher, un glissé) tient sa touche COUP secondes, le temps que la commande le voie.
+// « coup » (un toucher) tient sa touche COUP secondes, le temps que la commande le voie. Un dribble est un numéro : la
+// commande en lance un quand il change.
 
-export const COUP = 0.09;        // s : la durée d'un appui fabriqué (un toucher bref, un geste)
-export const GESTE = 0.14;       // s : la durée d'un coup sec du stick droit
-export const ROULETTE = 0.3;     // s : le demi-cercle du stick droit
+export const COUP = 0.09;        // s : la durée d'un appui fabriqué (un toucher bref)
 
 /** L'état que partage la page et le match. */
 export function creerTactile() {
@@ -32,8 +31,7 @@ export function creerTactile() {
     stick: { x: 0, y: 0 },     // le stick gauche, écran : x vers la droite, y vers le bas, de −1 à 1
     tenus: new Float64Array(17),   // les boutons tenus par un doigt (0 ou 1)
     coups: new Float64Array(17),   // l'heure (s) jusqu'à laquelle un bouton est tenu par un coup ; −1 : aucun
-    geste: { x: 0, y: 0, fin: -1 },        // un coup sec du stick droit (écran), jusqu'à fin (s)
-    roulette: { debut: -1, sens: 1 },      // un demi-cercle du stick droit, commencé à debut (s)
+    dribble: { x: 0, y: 0, n: 0 },         // le dernier dribble demandé : son côté (écran ; 0, 0 : celui du stick), son numéro
     vise: { x: 0, y: 0, on: false },       // (15/12) la visée du tir : le doigt glissé depuis le bouton Tir (écran, y vers le bas, de −1 à 1)
     b: new Float64Array(17), ax: new Float64Array(4),
   };
@@ -45,22 +43,17 @@ const maintenant = () => (typeof performance !== 'undefined' ? performance.now()
 export function tenir(T, k, v) { T.tenus[k] = v ? 1 : 0; if (v) { T.utilise = true; T.vu = maintenant(); } }
 /** La page : un appui bref fabriqué sur les boutons ks (un toucher, un glissé). */
 export function frapperBoutons(T, ks) { for (const k of ks) T.coups[k] = -2; T.utilise = true; T.vu = maintenant(); }
-/** La page : un coup sec du stick droit vers (x, y) de l'écran. */
-export function gesteVers(T, x, y) { const l = Math.hypot(x, y) || 1; T.geste.x = x / l; T.geste.y = y / l; T.geste.fin = -2; T.utilise = true; T.vu = maintenant(); }
-/** La page : la roulette (un demi-cercle du stick droit). */
-export function roulette(T) { T.roulette.debut = -2; T.roulette.sens = -T.roulette.sens; T.utilise = true; T.vu = maintenant(); }
+/** La page : un dribble, vers (x, y) de l'écran si le doigt a glissé. */
+export function dribbler(T, x = 0, y = 0) { const l = Math.hypot(x, y) || 1; T.dribble.x = x / l; T.dribble.y = y / l; T.dribble.n++; T.utilise = true; T.vu = maintenant(); }
 /** (15/12) La page : le doigt glissé depuis le bouton Tir tenu (écran : x vers la droite, y vers le bas, de −1 à 1) ; on = false : plus de visée. */
 export function viserTir(T, x, y, on) { T.vise.x = on ? x : 0; T.vise.y = on ? y : 0; T.vise.on = !!on; }
 /** La page : le stick gauche. */
 export function pousser(T, x, y) { T.stick.x = x; T.stick.y = y; if (Math.hypot(x, y) > 0.3) { T.utilise = true; T.vu = maintenant(); } }
 /** Tout lâcher (la pause, la fin, l'écran qui tourne). */
-export function relacher(T) { T.tenus.fill(0); T.coups.fill(-1); T.stick.x = 0; T.stick.y = 0; T.geste.fin = -1; T.roulette.debut = -1; T.vise.on = false; T.vise.x = 0; T.vise.y = 0; }
+export function relacher(T) { T.tenus.fill(0); T.coups.fill(-1); T.stick.x = 0; T.stick.y = 0; T.vise.on = false; T.vise.x = 0; T.vise.y = 0; }
 
-/**
- * L'état de manette à l'heure t (s) : b et ax, lus par lireManette. cap : celui du joueur tenu, versEcran(gx, gz) : le
- * repère du jeu vers l'écran (la roulette se dessine autour du joueur, de derrière lui vers devant).
- */
-export function etatTactile(T, t, cap = null, versEcran = null) {
+/** L'état de manette à l'heure t (s) : b et ax, lus par lireManette. */
+export function etatTactile(T, t) {
   const { b, ax, tenus, coups } = T;
   for (let k = 0; k < 17; k++) {
     if (coups[k] === -2) coups[k] = t + COUP;
@@ -70,19 +63,5 @@ export function etatTactile(T, t, cap = null, versEcran = null) {
   const L = Math.hypot(T.stick.x, T.stick.y);
   ax[0] = L > 1 ? T.stick.x / L : T.stick.x; ax[1] = L > 1 ? T.stick.y / L : T.stick.y;
   ax[2] = 0; ax[3] = 0;
-  const G = T.geste, R = T.roulette;
-  if (G.fin === -2) G.fin = t + GESTE;
-  if (R.debut === -2) R.debut = t;
-  if (R.debut >= 0 && t - R.debut <= ROULETTE && cap != null && versEcran) {
-    // de derrière le joueur à devant lui, par un côté
-    const u = (t - R.debut) / ROULETTE, a = Math.PI * (1 - u);
-    const av = Math.cos(a), ga = R.sens * Math.sin(a);
-    const gx = av * Math.sin(cap) + ga * Math.cos(cap), gz = av * Math.cos(cap) - ga * Math.sin(cap);
-    const e = versEcran(gx, gz);
-    ax[2] = e.sx; ax[3] = -e.sy;
-  } else {
-    if (R.debut >= 0) R.debut = -1;
-    if (G.fin >= 0 && t <= G.fin) { ax[2] = G.x; ax[3] = G.y; } else if (G.fin >= 0) G.fin = -1;
-  }
   return T;
 }

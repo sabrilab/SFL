@@ -8,7 +8,8 @@
 // L1 + □ centre lobé, R2 + ○ frappe selon la balle, R2 tenu sprint, L1 seul sans la balle changer ; en défense □ tacle,
 // ○ récupérer du pied et prendre la balle libre) ; ce qu'il ne cite pas suit la disposition standard des jeux de foot
 // console (R1 + ○ enroulée, L2 + ○ extérieur, R1 + □ centre tendu, R1 + △ profondeur appuyée, L1 + ✕ une-deux, ○ puis
-// ✕ feinte de frappe, L2 protéger / contenir, L1 + R1 jongler, R3 semelle, stick droit gestes). Le clavier et le pouce
+// ✕ feinte de frappe, L2 protéger / contenir, L1 + R1 jongler, stick droit gestes ; depuis le 22/12, R3 tire un dribble au
+// hasard et la semelle passe à L2 + R3). Le clavier et le pouce
 // suivent la même logique. Rien d'autre n'est repris de ces jeux : ni nom, ni visuel, ni menu.
 //
 // Une ligne : { id, partie ('attaque' | 'libre' | 'gestes' | 'defense' | 'jeu'), action, xbox, ps, clavier, pouce,
@@ -32,7 +33,7 @@
 // Espace récupère (#27 : Espace tacle glissé, S tacle debout).
 // Le pouce : un doigt, le stick qui naît sous lui (courir, loin = sprint), toucher = passe (balle libre : la prendre ;
 // en défense : récupérer), coup sec vers le but = frappe (en défense : tacle) ; un second doigt posé dans le bas de
-// l'écran est le stick droit (mêmes motifs) et, touché sans bouger, R3.
+// l'écran est le stick droit (mêmes motifs) et, touché sans bouger, R3 : un dribble au hasard.
 
 export const BOUTONS_CLAVIER = {
   A: 'D', B: 'Espace', X: 'S', Y: 'F', LB: 'Q', RB: 'R', LT: 'C', RT: 'Maj', L3: 'V', R3: 'U', RS: 'I J K L', LS: 'flèches', MENU: 'Échap', CROIX: '1 2 3',
@@ -61,7 +62,8 @@ export const TOUCHES = [
   { id: 'profondeur', partie: 'attaque', action: 'Passe en profondeur', xbox: 'Y', ps: '△', clavier: 'F', pouce: '—', attendu: 'profondeur', geste: 'intérieur du pied dans la course du receveur', court: 'Profondeur', panneau: { attaque: 4 }, charge: true },
   { id: 'profondeurLobee', partie: 'attaque', action: 'Profondeur lobée', xbox: 'LB + Y', ps: 'L1 + △', clavier: 'Q + F', pouce: '—', attendu: 'profondeur', geste: 'pied sous la balle, petit lob par-dessus la défense', court: 'Profondeur lobée', panneau: { attaque: 4 }, charge: true },
   { id: 'profondeurTendue', partie: 'attaque', action: 'Profondeur appuyée', xbox: 'RB + Y', ps: 'R1 + △', clavier: 'R + F', pouce: '—', attendu: 'profondeur', geste: 'coup sec, balle rapide au sol', court: 'Profondeur appuyée', panneau: { attaque: 4 }, charge: true },
-  { id: 'semelle', partie: 'attaque', action: 'Semelle', xbox: 'R3', ps: 'R3', clavier: 'U', pouce: 'toucher à deux doigts', attendu: 'semelle', geste: 'semelle posée sur la balle', court: 'Semelle', panneau: { attaque: 9 } },
+  { id: 'dribble', partie: 'attaque', action: 'Dribble (au hasard, selon le moment)', xbox: 'R3', ps: 'R3', clavier: 'U', pouce: 'toucher à deux doigts', attendu: 'dribble', geste: 'un des onze dribbles dessinés, du côté du stick', court: 'Dribble', panneau: { attaque: 9 } },
+  { id: 'semelle', partie: 'attaque', action: 'Semelle', xbox: 'LT + R3', ps: 'L2 + R3', clavier: 'C + U', pouce: '—', attendu: 'semelle', geste: 'semelle posée sur la balle' },
   { id: 'jongle', partie: 'attaque', action: 'Jongler', xbox: 'LB + RB tenus', ps: 'L1 + R1 tenus', clavier: 'Q + R tenus', pouce: '—', attendu: 'jongle', geste: 'kick up répété' },
   { id: 'percee', partie: 'attaque', action: 'Percée (un cran d\'élan)', xbox: 'L3', ps: 'L3', clavier: 'V', pouce: '—', attendu: 'percee', geste: 'départ en force, épaule en avant' },
   { id: 'surpuissance', partie: 'attaque', action: 'Frappe surpuissante (deux crans)', xbox: 'B tenu à fond', ps: '○ tenu à fond', clavier: 'Espace tenu à fond', pouce: '—', attendu: null, geste: 'la frappe, armée à fond' },
@@ -76,6 +78,9 @@ export const TOUCHES = [
   { id: 'passement', partie: 'gestes', action: 'Passement', xbox: 'RS ◠', ps: 'RS ◠', clavier: 'I puis J / L', pouce: '2e doigt ◠', attendu: 'passement', geste: 'le pied fait le tour de la balle' },
   { id: 'doublePassement', partie: 'gestes', action: 'Double passement', xbox: 'LT + RS ◠', ps: 'L2 + RS ◠', clavier: 'C + I puis J / L', pouce: '—', attendu: 'passement', geste: 'deux passements' },
   { id: 'roulette', partie: 'gestes', action: 'Roulette', xbox: 'RS ◡◠', ps: 'RS ◡◠', clavier: 'K puis J puis I', pouce: '2e doigt ◡◠', attendu: 'roulette', geste: 'roulette, semelle' },
+  { id: 'elastico', partie: 'gestes', action: 'Élastico', xbox: 'RS ← ↑ →', ps: 'RS ← ↑ →', clavier: 'J puis I puis L', pouce: '2e doigt ← ↑ →', attendu: 'figure', geste: 'l\'extérieur emmène la balle, l\'intérieur la ramène' },
+  { id: 'roule', partie: 'gestes', action: 'Roulé de semelle', xbox: 'RS ←/→ tenu', ps: 'RS ←/→ tenu', clavier: 'J / L tenu', pouce: '2e doigt ←/→ tenu', attendu: 'figure', geste: 'la semelle roule la balle de côté' },
+  { id: 'derriere', partie: 'gestes', action: 'Derrière la jambe (le L)', xbox: 'RS ↓ puis ←/→', ps: 'RS ↓ puis ←/→', clavier: 'K puis J / L', pouce: '2e doigt ↓ puis ←/→', attendu: 'figure', geste: 'balle ramenée, puis passée derrière la jambe d\'appui' },
   { id: 'talonnade', partie: 'gestes', action: 'Talonnade', xbox: 'RS ↓', ps: 'RS ↓', clavier: 'K', pouce: '2e doigt ↓', attendu: 'talonnade', geste: 'talon vers l\'arrière' },
   { id: 'tirerArriere', partie: 'gestes', action: 'Tirer en arrière', xbox: 'RS ↓ tenu', ps: 'RS ↓ tenu', clavier: 'K tenu', pouce: '2e doigt ↓ tenu', attendu: 'tirerArriere', geste: 'semelle qui ramène la balle' },
   { id: 'pousser', partie: 'gestes', action: 'Pousser devant', xbox: 'RS ↑', ps: 'RS ↑', clavier: 'I', pouce: '2e doigt ↑', attendu: 'pousser', geste: 'touche longue devant' },

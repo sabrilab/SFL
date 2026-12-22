@@ -466,7 +466,7 @@ Bola (22/12) : « quand la balle retombe, on voit pas où elle va arriver », «
 - **L'inertie des poses** (`animateur.js`, `retenirPose`) : ciseau, retourné, tacle prennent la main à l'instant, l'écart
   avec la pose d'avant se résorbe en 0,15 s ; plus de fondu entre deux corps tournés dos à dos.
 - **L'image finale** (`rendu/image.js`) : un seul passage (halo, étalonnage, netteté, vignette) pour toutes les scènes.
-- Empreinte de la graine 7 : `cb74d363`.
+- Empreinte de la graine 7 à cette passe : `cb74d363`.
 
 ## Le terrain de rue, dans le moteur des matchs (22/12/2026)
 
@@ -486,3 +486,46 @@ pas(m, [intention, null]);       // 1/120 s ; les mêmes intentions que le match
   peuvent vivre dans la même page. Un calcul fait au chargement d'un module à partir d'elles passe par `suivreTerrain`.
 - `rendu/petit-but.js` (`creerPetitBut`) : le petit but, aux cotes de la simulation.
 - Banc : `npx tsx tools/jeu-banc-rue.ts` (12 duels, trois niveaux, deux terrains dans la même page). L'empreinte du match n'a pas bougé.
+
+## Les dribbles et les tacles, dessinés à la main (22/12/2026)
+
+« La roulette, j'ai l'impression qu'elle vient d'une animation préfaite […] que toi tu la fasses, c'est plus intéressant »,
+« comme dans FC Mobile, lorsqu'on clique sur dribble, des dribbles choisis aléatoirement, cohérents avec le ballon »,
+« imagine différents types de tacles, là c'est juste il se couche ». Aucun clip dans tout ce qui suit.
+
+- **Une fiche par geste** (`sim/figures.js`, `FIGURES`, l'en-tête fait référence) : le trajet du corps, les touches (quel pied,
+  quelle surface, où, vers où part le ballon), les appuis, le buste, les bras, le regard. La simulation et le rendu lisent la
+  même fiche sur la même horloge : le pied qu'on voit est celui qui joue la balle. Onze dribbles : passement, double
+  passement, roulette, croqueta, élastico, roulé de semelle, feinte de corps, virgule, V, derrière la jambe, pianote. Chacun
+  existe à gauche et à droite et s'adapte à l'allure.
+- **Le bouton dribble** (`sim/dribbles.js`, `choisirDribble`) : au doigt un toucher, R3 à la manette, U au clavier. Il en tire un
+  parmi ceux qui conviennent (allure, distance et côté du défenseur, direction du stick), jamais deux fois le même de suite ;
+  chaque geste est joué d'avance contre le défenseur (`place`) et part quand le ballon et la foulée tombent juste, 0,42 s
+  après au plus. Le défenseur trompé reste planté un instant ; il se laisse moins prendre au même geste dans les 4 s.
+- **Les adversaires** s'en servent aussi (`sim/ia.js`, `sim/duel.js`), huit fois par match.
+- **Les tacles** (`sim/tacles.js`) : debout, pique (la balle près), fente (la balle loin, la jambe tendue) ou bloc (le porteur vient
+  droit sur lui), choisi par la place de la balle ; glissé, sur la hanche, la main dans l'herbe, à gauche comme à droite, avec
+  deux relevés : dans l'élan s'il a la balle, par le genou s'il l'a manquée.
+- **Le rendu** : `rendu/figures.js` (les pieds, plantés dans l'herbe ou sur le ballon, et le haut du corps), `rendu/glissade.js` (le
+  tacle glissé), `rendu/pose.js` (un corps posé par ses angles). Un pied posé reste à portée de jambe à toutes les allures ;
+  sans appui plus de 0,22 s, il rebondit sur son pied au lieu de planer.
+- **Ajouter un dribble** : une fiche dans `FIGURES`, puis `BANC_FIGURE=nom BANC_DETAIL=1 npx tsx tools/jeu-banc-anim.ts
+  --figures` (6 s) : contact du pied, pied dans le ballon, appuis qui glissent, temps sans appui, os qui saute.
+- **Les bancs** : `npx tsx tools/jeu-banc-anim.ts --vite` (12 contrôles), `npx tsx tools/jeu-banc-gestes.ts` (chaque commande, le
+  gardien, les tacles), `npx tsx tools/jeu-banc.ts --vite` (60 contrôles, 2 min).
+- Empreinte de la graine 7 : `7d1ae271`.
+
+## Les jongles avec le ballon du match (22/12/2026)
+
+Sabri : « le gameplay, il doit être unifié partout […] aussi dans les mini-jeux ». `src/lib/jeu/sim/jongle.js` (pur) dit où le
+corps prend la balle pour cinq gestes (`pied`, `cuisse`, `tete`, `poitrine`, `equilibre`), mesuré sur le corps du jeu clip par clip ;
+`sim/ballon.js` donne le vol avec l'air du match.
+
+- `priseJongle(geste, corps, pied)` → `{ x, y, z, t, clip }` : le centre du ballon au contact, l'instant du contact dans le clip.
+  `corps` = `{ x, z, cap, taille, sol }` (taille : 1 pour 1,80 m, la valeur `taille` du corps).
+- `viser(balle, x, y, z, vol)` écrit la vitesse qui l'y amène en `vol` secondes, `voler(balle, dt)` la fait avancer.
+- `perso.jouer(p.clip, { impact: p.t, impactDans: reste })`, à lancer quand il reste `p.t` seconde ou moins : le geste touche la
+  balle quand elle arrive.
+- `placeJongle` : où se mettre pour prendre une balle à un endroit ; `tenueJongle` : le ballon tenu en équilibre sur le pied.
+
+Banc : « Jongles » dans `npx tsx tools/jeu-banc.ts` (900 jongles, erreur au contact de l'ordre du millimètre).

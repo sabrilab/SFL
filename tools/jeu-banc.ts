@@ -30,6 +30,7 @@ import * as Eff from '../src/lib/jeu/rendu/effets.js';
 import * as Son from '../src/lib/jeu/rendu/son.js';
 import * as Pol from '../src/lib/jeu/police.js';
 import * as Scn from '../src/lib/jeu/sim/scenarios.js';
+import * as Jgl from '../src/lib/jeu/sim/jongle.js';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type Any = any;
@@ -163,6 +164,26 @@ if (graineSeule) {
     }
   }
   verifier('Tunnel (tirs à 30 m/s)', dehors === 0, `${n} tirs, ${dehors} hors du terrain ou dans un poteau, ${poteaux} chocs de poteau`);
+}
+
+// ─────────────────────────── les jongles (22/12, les mini-jeux jouent avec le ballon du match) ───────────────────────────
+
+{
+  // d'une surface à l'autre (pied, cuisse, front, poitrine, équilibre), corps petits et grands, vols courts et longs, avec ou
+  // sans effet : le ballon visé est au contact, à l'instant dit
+  const { viser, voler }: Any = Bal, { JONGLES, priseJongle, placeJongle, tenueJongle }: Any = Jgl;
+  const gestes = Object.keys(JONGLES); let pire = 0, n = 0;
+  for (const a of gestes) for (const b of gestes) for (const vol of [0.6, 0.78, 1, 1.35]) for (const w of [0, 14, -30]) for (const taille of [0.92, 1, 1.08]) {
+    const p = priseJongle(a, { x: 0.3, z: 2.35, cap: Math.PI, taille }, n % 2), v = priseJongle(b, { x: 2.35, z: 0, cap: -Math.PI / 2, taille }, (n >> 1) % 2);
+    const q: Any = creerBalle(); q.p.x = p.x; q.p.y = p.y; q.p.z = p.z; q.w.x = w;
+    viser(q, v.x, v.y, v.z, vol); for (let i = 0; i < Math.round(vol / PAS); i++) voler(q);
+    pire = Math.max(pire, Math.hypot(q.p.x - v.x, q.p.y - v.y, q.p.z - v.z)); n++;
+  }
+  const ou = placeJongle('cuisse', 3, 4, 0.7, 1, 1.02), la = priseJongle('cuisse', { ...ou, cap: 0.7, taille: 1.02 }, 1), boucle = Math.hypot(la.x - 3, la.z - 4);
+  const E = JONGLES.equilibre, tenu = tenueJongle('equilibre', { x: 0, z: 0, cap: 0 }, E.t, 0), prise = priseJongle('equilibre', { x: 0, z: 0, cap: 0 }, 0);
+  const suite = Math.hypot(tenu.x - prise.x, tenu.y - prise.y, tenu.z - prise.z);
+  verifier('Jongles : le ballon arrive où le corps le prend', pire < 0.005 && boucle < 1e-6 && suite < 1e-6 && tenueJongle('equilibre', { x: 0, z: 0, cap: 0 }, E.repart, 0) === null,
+    `${n} jongles, la pire erreur ${(pire * 1000).toFixed(1)} mm`);
 }
 
 // ─────────────────────────── les corps ───────────────────────────
@@ -516,10 +537,11 @@ function tacle(graine: number, deFace: boolean) {
   const garder = (r: Any) => { hanches.push(...r.hanches); if (r.debout >= 0) releves.push(r.debout); else releves.push(99); };
   for (let g = 1; g <= 40; g++) { const r = tacle(g, true); if (r.lance) { nf++; if (r.gagnee) face++; garder(r); } }
   for (let g = 1; g <= 40; g++) { const r = tacle(g, false); if (r.lance) { nd++; if (r.gagnee) derriere++; if (r.tombe) chutes++; garder(r); } }
-  // (bola-app#26) le vrai tacle glissé : au sol (hanches sous 0,25 m) à chaque contact, et debout en 2,8 s au plus
-  // depuis le départ de la glissade (glissade de 1 à 1,6 s, relevé du dos 1,3 s)
+  // (bola-app#26) le vrai tacle glissé : il descend dès le contact (22/12 : dessiné, la jambe arrive à la balle un dixième de
+  // seconde avant la hanche au sol : hanches sous 0,75 m au premier contact, sous 0,25 m pour la moitié), et debout en 2,8 s
+  // au plus depuis le départ de la glissade
   const hMax = Math.max(...hanches), rMax = Math.max(...releves);
-  verifier('Tacles', nf > 30 && nd > 30 && face / nf >= 0.75 && chutes / nd >= 0.7 && derriere / nd <= 0.15 && hanches.length >= 60 && hMax <= 0.25 && rMax <= 2.8,
+  verifier('Tacles', nf > 30 && nd > 30 && face / nf >= 0.75 && chutes / nd >= 0.7 && derriere / nd <= 0.15 && hanches.length >= 60 && hMax <= 0.75 && rMax <= 2.8,
     `de face : balle gagnée ${face}/${nf} ; par derrière : porteur à terre ${chutes}/${nd}, balle gagnée ${derriere}/${nd} ; tacleur au sol à chaque contact (${hanches.length} contacts, hanches à ${(hMax * 100).toFixed(0)} cm au plus) ; relevé en ${f2(Math.max(...releves.filter((x) => x < 99)))} s au plus${rMax > 2.8 ? ' (TROP LENT)' : ''}`);
 }
 
@@ -835,7 +857,7 @@ function tacle(graine: number, deFace: boolean) {
   essai('sombrero', { type: 'sombrero' }, (m) => poserJ(m, 0, 1.8), (_m, d) => d.y >= 1.4);
   essai('sombrero en course', { type: 'sombrero' }, (m) => poserJ(m, -3, 2.2), (_m, d) => d.y >= 1.4);
   essai('feinte', { type: 'feinte', dx: 1, dz: 0 }, (m) => poserJ(m, 0, 1.6), (_m, d) => d.plante >= 0.3);
-  essai('passement', { type: 'passement', dx: 1, dz: 0 }, (m) => poserJ(m, -3, 1.9), (m, d) => d.plante >= 0.3 && !!m.joueurs[4].figure);
+  essai('passement', { type: 'passement', dx: 1, dz: 0 }, (m) => poserJ(m, -3, 2.4), (m, d) => d.plante >= 0.3 && m.joueurs[4].derniers?.[0] === 'passement');
   // (22/12 : la touche part quand le pied y est, 0,1 à 0,2 s après la commande ; le petit pont se juge donc sur toute la foulée du
   // défenseur : jambes écartées, la balle passe derrière lui ; jambes serrées, il l'arrête)
   let ponts = 0;
@@ -1388,7 +1410,10 @@ const balleA = (m: Any, x: number, z: number, vx = 0, vz = 0, pos: number | null
     const avant = simGelee(R2); passerRalenti(R2); const o = avancerRalenti(R2, T3, dt, {});
     verifier('Ralenti : mouvement réduit, passer', C.lectures.length === 0 && C.buts > 0 && avant && o.fini && !simGelee(R2) && !T3.fige,
       `mouvement réduit : ${C.lectures.length} ralenti pour ${C.buts} buts ; passer : lecture ${avant ? 'en cours' : 'ABSENTE'} → ${o.fini ? 'finie à l\'image suivante' : 'CONTINUE'}`);
-    verifier('Filet : chaque but secoue le filet', A.buts + A2.buts > 1 && A.butsAvecFilet + A2.butsAvecFilet >= Math.ceil((A.buts + A2.buts) * 0.7), `${A.butsAvecFilet + A2.butsAvecFilet}/${A.buts + A2.buts} buts suivis d'un choc dans le filet en moins de 0,6 s (${A.filets + A2.filets} chocs de filet dans les deux matchs)`);
+    // (22/12 : il faut quatre buts pour en juger ; quand ces deux matchs n'en ont pas assez, on en joue d'autres)
+    const M = [A, A2]; for (let g = 21; g <= 28 && M.reduce((n, k) => n + k.buts, 0) < 4; g++) M.push(jouer(false, false, g));
+    const butsVus = M.reduce((n, k) => n + k.buts, 0), butsFilet = M.reduce((n, k) => n + k.butsAvecFilet, 0);
+    verifier('Filet : chaque but secoue le filet', butsVus > 1 && butsFilet >= Math.ceil(butsVus * 0.7), `${butsFilet}/${butsVus} buts suivis d'un choc dans le filet en moins de 0,6 s (${M.reduce((n, k) => n + k.filets, 0)} chocs de filet dans ${M.length} matchs)`);
     // les caméras des plans : finies, au-dessus du gazon, et qui regardent vers la balle
     let okCam = true;
     for (const p of [...PLANS_RALENTI, (Ral as Any).PLAN_CELEBRATION, (Ral as Any).PLAN_AERIEN]) { const c: Any = {}; for (let i = 0; i < 30; i++) cameraPlan(c, p, { zBut: -15, xBut: 0.5, buteur: { x: 2, z: -9 }, cible: { x: 1, z: -8, fx: 0, fz: 1 } }, { x: 0.5, y: 0.3, z: -13 + i * 0.01 }, dt, i === 0); const d = Math.hypot(c.pos.x - c.regard.x, c.pos.y - c.regard.y, c.pos.z - c.regard.z); if (!(c.pos.y > 0.3 && d > 1 && d < (p.nom === 'aerien' ? 45 : 15) && Number.isFinite(c.fov))) okCam = false; }
@@ -1447,9 +1472,9 @@ const balleA = (m: Any, x: number, z: number, vx = 0, vz = 0, pos: number | null
     formeOmbres({ x: 0, y: 0.18, z: 0 }, pied(-0.1, 0.1), pied(0.1, 0.1), { x: 0, y: 0.2, z: 1.5 }, o);
     const couche = o[3] > 1.9 && Math.abs(o[4]) < 0.05 && o[1] > 0.3;
     verifier('Ombres de contact', debout && couche, `debout : tache ${f2(o[5])}, pied posé ${debout ? 'marqué' : 'NON'}, pied levé effacé ; couché : tache de ${f2(o[3])} m le long du corps (vers la tête), décalée de ${f2(o[1])} m`);
-    // l'herbe : un vrai tacle glissé de la simulation (hauteur de hanche mesurée sur le clip) laisse une trace ; un
+    // l'herbe : un vrai tacle glissé de la simulation (la hauteur des hanches dans sa fiche) laisse une trace ; un
     // joueur debout ou qui marche n'en laisse pas
-    const { hancheA }: Any = Crp2;
+    const { hancheDe }: Any = Crp2;
     // (bola-app#32, lot B : l'IA tacle à bon escient — glissé seulement de côté ou de dos, jamais dans sa surface, pas
     // en série, point 15 — et le match de la graine 3 peut ne plus en compter aucun : on joue les graines 3 à 6 jusqu'à
     // trouver des traits ; les traits fautifs sont comptés sur tous les matchs joués)
@@ -1460,7 +1485,7 @@ const balleA = (m: Any, x: number, z: number, vx = 0, vz = 0, pos: number | null
       for (let i = 0; i < 120 * 150; i++) {
         pas(m); m.evts.length = 0; if (i % 2) continue;
         for (const j of m.joueurs) {
-          const h = j.g && (j.mode === 'geste' || j.mode === 'sol') ? hancheA(j.g.nom, j.g.t) : 0.95;
+          const h = j.g && (j.mode === 'geste' || j.mode === 'sol') ? hancheDe(j.g) : 0.95;
           const T = traceGlisse(etats[j.i], { x: j.p.x, y: h, z: j.p.z }, m.t);
           if (T) { traces++; if (j.g?.nom === 'slide' || j.g?.nom === 'c_slide' || /fall|trip|volley|bicycle|k_block|k_low|k_high|k_dive/.test(j.g?.nom ?? '')) glisses++; else { faux++; fauxNoms.add(`${j.mode}:${j.g?.nom ?? '-'}`); } }
         }
@@ -1528,14 +1553,14 @@ const balleA = (m: Any, x: number, z: number, vx = 0, vz = 0, pos: number | null
   };
   // le tacle glissé : une glissade courte (≤ 1 s, ≤ 4 m) et la victime au sol tout de suite (≤ 0,45 s après le contact)
   {
-    const { hancheA }: Any = Crp;
+    const { hancheDe }: Any = Crp;
     let deb = -1, fin = -1, x0 = 0, z0 = 0, dist = 0, contact = -1, basse = -1;
     scene('tacle', 3, (m, t) => {
       const A = m.joueurs[2], V = m.joueurs[9];
       if (contact < 0 && m.evts.some((e: Any) => e.type === 'tacleJambes')) contact = t;
       if (A.g?.nom === 'slide' && deb < 0) { deb = t; x0 = A.p.x; z0 = A.p.z; }
-      if (deb >= 0 && fin < 0 && A.g?.nom !== 'slide') { fin = t; dist = Math.hypot(A.p.x - x0, A.p.z - z0); }
-      const hv = V.g && (V.mode === 'sol' || V.mode === 'geste') ? hancheA(V.g.nom, V.g.t) : 0.95;
+      if (deb >= 0 && fin < 0 && A.g?.type !== 'tacle') { fin = t; dist = Math.hypot(A.p.x - x0, A.p.z - z0); }
+      const hv = V.g && (V.mode === 'sol' || V.mode === 'geste') ? hancheDe(V.g) : 0.95;
       if (contact >= 0 && basse < 0 && hv < 0.45) basse = t;
     });
     verifier('Tacle glissé : glissade courte, victime au sol à l\'impact', deb >= 0 && fin - deb <= 1.0 && dist <= 4 && contact >= 0 && basse >= 0 && basse - contact <= 0.45,

@@ -9,9 +9,10 @@
 //                 sa direction (avant, arrière, gauche, droite) est la dernière vue avant le relâché ;
 //   · maintenu  : poussé plus de 0,35 s sans tourner de plus de 40° (part dès les 0,35 s, sans attendre le relâché) ;
 //   · quart     : tourné de 60 à 150° puis relâché en 0,7 s au plus (de : la direction de départ, vers : la dernière) ;
-//   · demi      : tourné de 150° ou plus (part dès les 150°, sans attendre le relâché).
+//   · demi      : tourné de 150° ou plus (part dès les 150°, sans attendre le relâché) ; devant : passé par l'avant.
 // Puis gesteDe traduit un motif en geste, selon la course et les modificateurs (LT / L2 : gestes fins ; R3 tenu ;
-// un défenseur juste devant) — le tableau est dans entrees/touches.js, et le geste lui-même dans sim/monde.js.
+// un défenseur juste devant) — le tableau est dans entrees/touches.js, et le geste lui-même dans sim/monde.js et, pour les
+// dribbles dessinés (22/12), dans sim/figures.js.
 
 const DEG = Math.PI / 180;
 export const STICK = {
@@ -61,7 +62,7 @@ export function lireStick(L, gx, gz, amp, t, cap) {
     if (L.fait) return null;
     if (Math.abs(L.balayage) >= STICK.demi) {
       L.fait = true;
-      return { type: 'demi', de: relatif(L.cap0, L.g0x, L.g0z).dir, vers: relatif(L.cap0, gx, gz).dir, sens: Math.sign(L.balayage), gx, gz, ga: 0 };
+      return { type: 'demi', de: relatif(L.cap0, L.g0x, L.g0z).dir, vers: relatif(L.cap0, gx, gz).dir, sens: Math.sign(L.balayage), devant: Math.cos(Math.atan2(L.g0x, L.g0z) + L.balayage / 2 - L.cap0) > 0.5, gx, gz, ga: 0 };
     }
     if (Math.abs(L.balayage) < STICK.tenuMax && t - L.t0 > STICK.sec) {
       L.fait = true;
@@ -104,11 +105,15 @@ export function gesteDe(mo, ctx) {
       }
       return { type: 'talonnade', cote: ctx.fin && Math.abs(mo.ga) > 0.25 ? Math.sign(mo.ga) : 0 };
     case 'tenu':
-      return mo.dir === 'arriere' ? { type: 'tirerArriere', dx, dz } : null;
+      return mo.dir === 'arriere' ? { type: 'tirerArriere', dx, dz } : cote(mo.dir) ? { type: 'figure', nom: 'roule', dx, dz } : null;
     case 'quart':
       if (mo.de === 'avant' && cote(mo.vers)) return { type: 'passement', dx, dz, double: !!ctx.fin };
+      // (22/12) de derrière lui vers un côté : le L, la balle ramenée puis passée derrière la jambe d'appui
+      if (mo.de === 'arriere' && cote(mo.vers)) return { type: 'figure', nom: 'derriere', dx, dz };
       return { type: 'crochet', dx, dz, court: !!ctx.fin };
     case 'demi':
+      // (22/12) d'un côté à l'autre en passant devant lui : l'élastico (l'extérieur l'emmène, l'intérieur la ramène)
+      if (mo.devant && cote(mo.de) && cote(mo.vers)) return { type: 'figure', nom: 'elastico', dx, dz };
       return { type: 'roulette', dx, dz, inverse: !!ctx.fin };
     default:
       return null;

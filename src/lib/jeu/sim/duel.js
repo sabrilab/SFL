@@ -97,8 +97,8 @@ function attaquer(m, j, it) {
   if (devant && d > 1.0 && d < 2.5 && m.t - (j.dribbleT ?? -9) > 2.3 - N && rng.u() < 0.45 + 0.35 * (N - 0.7)) {
     const L = d || 1; let dx = -oz / L, dz = ox / L; if (dx * c < 0) { dx = -dx; dz = -dz; }
     j.dribbleT = m.t; j._duelT = m.t + 0.9;
-    const u = rng.u();
-    it.action = v > 2.2 ? { type: u < 0.22 ? 'roulette' : u < 0.4 ? 'passement' : 'crochet', dx, dz } : { type: u < 0.5 ? 'feinte' : 'semelle', dx, dz };
+    // (22/12) un des dribbles dessinés, celui qui va avec le moment (sim/dribbles.js) ; il sort à côté du défenseur, vers le but
+    it.action = { type: 'dribble', dx: dx + (0.8 * ox) / L, dz: dz + (0.8 * oz) / L };
   }
 }
 

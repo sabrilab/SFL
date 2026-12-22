@@ -523,11 +523,11 @@ export async function creerPersonnage({ modele = 'homme', tenue = 'noirs', tete 
       if (n !== locoNom) { fondu(n, /idle/.test(n) || /idle/.test(locoNom ?? 'idle') ? fade : 0.35, ts, true); locoNom = n; }
       else courant?.setEffectiveTimeScale(ts);
     },
-    /** clip joué une fois ; surImpact à l'instant d'impact mesuré, surFin à la fin. */
-    jouer(name, { fade = 0.12, timeScale = 1, surImpact, surFin, depuis = 0, impactDans = null, apres = 1.1 } = {}) {
+    /** clip joué une fois ; surImpact à l'instant d'impact mesuré (ou impact, en secondes dans le clip : sim/jongle.js), surFin à la fin. */
+    jouer(name, { fade = 0.12, timeScale = 1, surImpact, surFin, depuis = 0, impact = null, impactDans = null, apres = 1.1 } = {}) {
       const u = clips[name]?.userData;
       if (!u) return null;
-      const hitT = u.hit != null ? u.hit * clips[name].duration : null;
+      const hitT = impact ?? (u.hit != null ? u.hit * clips[name].duration : null);
       let ts = timeScale;
       if (impactDans && hitT != null) ts = THREE.MathUtils.clamp((hitT - depuis * clips[name].duration) / impactDans, timeScale, 3.2);
       const a = fondu(name, fade, ts);

@@ -50,9 +50,9 @@
 //   toucher          avec la balle : la passe (puissance moyenne), vers le partenaire dans la direction où tu cours ;
 //                    sans la balle, près du porteur adverse : le tacle debout
 //   coup sec vers la droite avec la balle : la frappe, vers le côté du but que montre le geste, aussi forte que le geste est vif
-//   coup sec vers le haut ou le bas avec la balle : la roulette, de ce côté ; sans la balle, vers le porteur : le tacle glissé
+//   coup sec vers le haut ou le bas avec la balle : un dribble, de ce côté ; sans la balle, vers le porteur : le tacle glissé
 //   second doigt     (lot 3) le stick droit des gestes techniques, comme à la manette (entrees/geste-stick.js) ;
-//                    touché sans bouger : la semelle
+//                    touché sans bouger : un dribble tiré au hasard
 // Comme à la manette, tu joues le porteur ; en défense, la main passe au Noir le plus près de la balle. Celui que tu
 // joues porte un chevron blanc au-dessus de la tête.
 //
@@ -652,8 +652,7 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, app
   const tactileJoue = () => tactile.actif && !manettes.equipes()[moi] && !clavierJoue();
   function lireTactile(t) {
     if (m().phase !== 'jeu' || !tactileJoue() || pause) { if (cmdTactile.vu) oublier(cmdTactile); if (!tactile.actif || pause) relacher(tactile); return; }
-    const jc = m().controle[moi] != null ? m().joueurs[m().controle[moi]] : null;
-    etatTactile(tactile, t, jc?.cap ?? null, jeuVersEcran);
+    etatTactile(tactile, t);
     lireManette(cmdTactile, tactile, t, m(), moi, ecranVersJeu);
   }
   /** (15/12, en ligne) l'intention de l'équipe de cet appareil seulement, lue une fois par tour (reseau/synchro.js) */
@@ -699,11 +698,11 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, app
     if (libreSol(m(), j, 0)) { actionPouce = { type: 'prendre', commande: 'prendre' }; return; }
     if (p && p.e !== j.e && Math.hypot(p.p.x - j.p.x, p.p.z - j.p.z) < 2.2) actionPouce = { type: 'tacle', glisse: false, commande: 'recuperer' };
   };
-  // le second doigt touché sans bouger : la semelle (R3)
-  pouce.surSemelle = () => {
+  // le second doigt touché sans bouger : un dribble au hasard, du côté où il court (R3)
+  pouce.surDribble = () => {
     if (m().phase !== 'jeu') return;
-    const j = m().joueurs[m().controle[moi] ?? MOI];
-    if (porteur(m()) === j) actionPouce = { type: 'semelle' };
+    const j = m().joueurs[m().controle[moi] ?? MOI], st = pouce.stick, a = Math.hypot(st.x, st.y) > 0.3, g = ecranVersJeu(st.x, st.y);
+    if (porteur(m()) === j) actionPouce = { type: 'dribble', commande: 'dribble', dx: a ? g.x : 0, dz: a ? g.z : 0 };
   };
   pouce.surLancer = (dx, dy, force) => {
     if (m().phase !== 'jeu') return;
@@ -723,7 +722,7 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, app
       const x = clamp((ux / uz) * 2.1 + j.p.x * 0.06, -PX, PX);
       actionPouce = { type: 'frappe', p: 0.35 + f * 0.6, x, commande: 'frappe' };
     } else {
-      actionPouce = { type: 'roulette', dx: Math.sign(ux) || 1, dz: 0 };
+      actionPouce = { type: 'dribble', commande: 'dribble', dx: Math.sign(ux) || 1, dz: 0 };
     }
   };
 

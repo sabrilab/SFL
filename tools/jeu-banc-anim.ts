@@ -20,8 +20,12 @@
 //   · (correctifs #26) graphe sans hésitation : au plus 0,6 état tenu moins de 0,1 s par seconde de match (2,6 avant) ;
 //     orteils posés qui patinent à l'arrêt et au demi-tour : mesurés seulement (défaut laissé ouvert) ;
 //   · le coup reçu se voit (couche additive), le bassin descend sans dépasser 6 cm.
-//   npx tsx tools/jeu-banc-anim.ts           tout (≈ 1 min)
-//   npx tsx tools/jeu-banc-anim.ts --vite    2 matchs au lieu de 4
+//   · (22/12) les dribbles dessinés à la main (sim/figures.js, rendu/figures.js), un par un, à quatre allures et des deux côtés, avec
+//     le ballon tel qu'il est affiché : pied posé qui ne bouge pas, semelle sur l'herbe, bon côté du pied contre le ballon à l'instant
+//     du contact, ni pied ni tibia dans le ballon, aucun os qui saute.
+//   npx tsx tools/jeu-banc-anim.ts              tout (≈ 1 min)
+//   npx tsx tools/jeu-banc-anim.ts --vite       2 matchs au lieu de 4
+//   npx tsx tools/jeu-banc-anim.ts --figures    les dribbles dessinés seulement (BANC_DETAIL=1 : un par un)
 import fs from 'node:fs';
 import path from 'node:path';
 import * as THREE from 'three';
@@ -37,6 +41,7 @@ import * as Eta from '../src/lib/jeu/rendu/etat.js';
 import * as Bcl from '../src/lib/jeu/sim/boucle.js';
 import * as Crp0 from '../src/lib/jeu/sim/corps.js';
 import * as Cst0 from '../src/lib/jeu/sim/constantes.js';
+import * as Fig0 from '../src/lib/jeu/sim/figures.js';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type Any = any;
@@ -49,10 +54,10 @@ const GstA: Any = Gst;
 const { creerAnimateur }: Any = Ani;
 const { etatAnim }: Any = Eta;
 const { creerBoucle, avancer, joueurInterpole, balleInterpolee }: Any = Bcl;
-const Crp: Any = Crp0, Cst: Any = Cst0;
+const Crp: Any = Crp0, Cst: Any = Cst0, Fig: Any = Fig0;
 
 const RACINE = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
-const vite = process.argv.includes('--vite');
+const vite = process.argv.includes('--vite'), figuresSeules = process.argv.includes('--figures');
 chargerMesures(fs.readFileSync(path.join(RACINE, 'public/jeu/anims/mesures.pak')));
 const avert = console.warn; console.warn = (...a: unknown[]) => { if (!String(a[0]).startsWith('THREE.')) avert(...a); };
 
@@ -111,11 +116,11 @@ function creerPerso(gardien: boolean) {
 // (22/12 : le départ, l'arrêt et le demi-tour ne sont plus des clips mais de vrais pas, rendu/jambes.js ; graphe.js)
 const ATTENDUS_ETATS = ['loco', 'geste', 'chute', 'tacle', 'releve', 'pivot', 'fete', 'gardien'];
 // (« a|b » : l'un ou l'autre côté suffit)
-const ATTENDUS_CLIPS = ['slide', 'getup_dos', 'getup_ventre', 'trap', 'trap_l', 'stall|stall_l', 'knee|knee_l', 'head_std', 'stagger', 'fall_side', 'fall_back', 'fall_sweep', 'fall_trip',
+const ATTENDUS_CLIPS = ['getup_dos', 'getup_ventre', 'trap', 'trap_l', 'stall|stall_l', 'knee|knee_l', 'head_std', 'stagger', 'fall_side', 'fall_back', 'fall_sweep', 'fall_trip',
   // (22/12 : k_roll n'en est plus, le ballon lui traversait le corps ; le gardien relance à la main ou au pied, gardien.js)
-  'feint_r', 'feint_l', 'kickup|kickup_l', 'k_catch_std', 'k_high', 'k_low_l|k_low_r', 'c_thumbs', 'shoot2|shoot2_l', 'volley|header2|head_std',
-  // (gestes trouvés dans aeriea) la roulette des deux côtés, la poitrine, la feinte de frappe en course
-  'roulette', 'roulette_l', 'chest', 'strike_run|strike_run_l'];
+  'kickup|kickup_l', 'k_catch_std', 'k_high', 'k_low_l|k_low_r', 'c_thumbs', 'shoot2|shoot2_l', 'volley|header2|head_std',
+  // (gestes trouvés dans aeriea) la poitrine, la feinte de frappe en course (22/12 : la roulette et la feinte de corps sont dessinées)
+  'chest', 'strike_run|strike_run_l'];
 const vus = new Set<string>(), clipsVus = new Set<string>(), figuresVues = new Set<string>();
 const glisse: number[] = [];       // vitesse au sol d'un pied tenu (m/s)
 const glisseParEtat: Record<string, number[]> = {};
@@ -179,7 +184,7 @@ function suivre(M: Any, nom: string, duree: number, entrees: ((m: Any) => Any) |
         } else for (const pr of orteilPrec[i]) pr.y = 9;
       }
       if (A.geste) clipsVus.add(A.geste);
-      if (e.figure) figuresVues.add(e.figure.type);
+      if (e.fig) figuresVues.add(e.fig.D.nom);
       bassinMax = Math.max(bassinMax, A.diag.pose[0]);
       if (e.choc && e.choc.age < 0.02) { cocs++; }
       if (process.env.BANC_TRACE) { const [tn, ti, ta, tb] = process.env.BANC_TRACE.split(':'); if (tn === nom && +ti === i && M.t >= +ta && M.t <= +tb) { const nq = P.os.neck.quaternion; console.log('  trace', M.t.toFixed(3), A.diag.etat, 'tg', A.diag.tGraphe, A.diag.noms?.join('+'), 'neck', [nq.x, nq.y, nq.z, nq.w].map((x: number) => x.toFixed(2)).join(','), 'cap', I.cap.toFixed(2), 'v', Math.hypot(j.v.x, j.v.z).toFixed(2), 'mode', j.mode); } }
@@ -229,6 +234,104 @@ function suivre(M: Any, nom: string, duree: number, entrees: ((m: Any) => Any) |
   void boneKey;
 }
 
+/**
+ * Les dribbles dessinés, un par un : le ballon affiché (14 cm de rayon, comme la page), le pied vu comme une capsule du talon à la
+ * pointe (rendu/jambes.js, PIED). Distances en mètres : écart au contact (surface à surface), enfoncement ailleurs.
+ */
+function mesurerFigures() {
+  const RC = 0.14, R0 = 0.11, dt = 1 / 60, SOULIER = 0.042, TIBIA = 0.05;
+  const T: Any = { glisse: [], sol: [], contact: [], dedans: [], tibia: [], saut: [], vol: [], joue: 0, essais: 0, pireSaut: 0, ouSaut: '', pireDedans: 0, ouDedans: '' };
+  const w = new THREE.Vector3(), a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(), q = new THREE.Quaternion(), g = new THREE.Vector3();
+  const auSegment = (p: Any, u: Any, v: Any) => { g.copy(v).sub(u); const L = g.lengthSq(), k = Math.max(0, Math.min(1, w.copy(p).sub(u).dot(g) / L)); return w.copy(u).addScaledVector(g, k).distanceTo(p); };
+  const filtre = process.env.BANC_FIGURE;
+  for (const nom of Object.keys(Fig.FIGURES)) {
+    if (filtre && !filtre.split(',').includes(nom)) continue;
+    const N: Any = { glisse: [], sol: [], contact: [], dedans: 0, tibia: 0, saut: 0, vol: 0, ouVol: '', os: '', ouDedans: '', ouTibia: '', ouSaut: '', pousse: 0, ouPousse: '' };
+    // (un geste qui s'arrête ne se demande pas plus vite que son allure maximale)
+    const vm = Fig.FIGURES[nom].vmax, allures = vm ? [0, +(vm / 2).toFixed(1), +(vm * 0.94).toFixed(1)] : [0, 2.4, 4.2, 6];
+    for (const v of allures) for (const cote of [1, -1]) {
+      let enLAir = 0;
+      const M: Any = creerMonde({ graine: 77, humains: [true, false], aides: [0.5, 0], presents: [0, 4, 5, 6] });
+      demarrer(M, { intro: false });
+      const j = M.joueurs[4];
+      j.p.x = 0; j.p.z = 9; j.cap = Math.PI; j.v.x = 0; j.v.z = -v; j.int.vx = 0; j.int.vz = -v;
+      M.joueurs[6].p.x = 7; M.joueurs[6].p.z = 12;
+      const B = M.balle; B.p.x = 0; B.p.y = R0; B.p.z = 8.5; B.v.x = 0; B.v.y = 0; B.v.z = -v; rouler(B); B.possesseur = 4; B.dernier = 4; B.dernierT = M.t;
+      M.controleFixe = [4, null];
+      const P = creerPerso(false), A = creerAnimateur(P, { gardien: false, versMonde3: (x: Any, out: Any) => out.set(x.x, x.y ?? 0, x.z) });
+      const cache: Any = {}, I: Any = { x: 0, z: 0, cap: 0 }, bc = creerBoucle(M), bI = { x: 0, y: 0, z: 0 }, bA = { x: 0, y: 0, z: 0 };
+      const qPrec = new Map<string, THREE.Quaternion>(), tenu = [false, false];
+      let demande = false, vu = false, kPrec = 0;
+      T.essais++;
+      for (let k = 0; k < 150; k++) {
+        avancer(bc, dt, () => {
+          let action = null;
+          if (!demande && k >= 24) { demande = true; action = { type: 'figure', nom, dx: -cote * 0.6, dz: -0.8 }; }
+          return [{ dx: vu ? -cote * 0.5 : 0, dz: -0.86, allure: v < 0.1 && !vu ? 0 : Math.max(v, 3) / 7.8, sprint: 0, action }, null];
+        }, 1, () => { M.evts.length = 0; });
+        balleInterpolee(bc, bI); joueurInterpole(bc, 4, I);
+        bA.x = bI.x; bA.y = bI.y + RC - R0; bA.z = bI.z;
+        P.racine.position.set(I.x, 0, I.z); P.racine.rotation.y = I.cap;
+        const e = etatAnim(M, j, I, porteur(M), bA, cache, RC, RC - R0);
+        A.maj(e, dt); P.racine.updateMatrixWorld(true);
+        const fig = !!e.fig;
+        if (fig && !vu) { vu = true; T.joue++; }
+        let pire = 0, os = '';
+        for (const [kb, o] of P.rig.bones as Map<string, Any>) {
+          if (kb === 'root' || kb === 'hips') continue;
+          const qp = qPrec.get(kb); q.copy(o.obj.quaternion);
+          if (qp) { const an = 2 * Math.acos(Math.min(1, Math.abs(qp.dot(q)))); if (an > pire) { pire = an; os = kb; } qp.copy(q); } else qPrec.set(kb, q.clone());
+        }
+        const ici = `v=${v} ${cote > 0 ? 'g' : 'd'} t=${(e.fig?.t ?? -1).toFixed(3)}`;
+        if (fig && process.env.BANC_PIEDS === `${nom}:${v}:${cote > 0 ? 'g' : 'd'}`) {
+          const J = A.jambes;
+          console.log('   ', ici, J.pieds.map((p: Any, f: number) => `${f ? 'D' : 'G'} ${p.sol ? 'sol' : 'air'} ${p.wC > 0 ? 'balle' : ''} ch ${(p.out.x - I.x).toFixed(2)},${p.out.y.toFixed(2)},${(p.out.z - I.z).toFixed(2)} pl ${(p.x - I.x).toFixed(2)},${(p.z - I.z).toFixed(2)} lac ${(p.lacet * 57.3).toFixed(0)}/${(p.lc0 * 57.3).toFixed(0)} al ${(p.alpha * 57.3).toFixed(0)} D ${(p.H.distanceTo(p.out) / (p.lc + p.lt)).toFixed(3)} gen ${(p.genou * 57.3).toFixed(0)}`).join(' | '), 'bas', J.diag.bassin.toFixed(3));
+        }
+        // son poids : combien de temps aucun pied n'est posé (la semelle sur le ballon ne porte pas)
+        enLAir = fig && !A.diag.tenus[0] && !A.diag.tenus[1] ? enLAir + dt : 0;
+        if (enLAir > N.vol) { N.vol = enLAir; N.ouVol = ici; }
+        if (vu && k > 2) { T.saut.push(pire); if (pire > N.saut) { N.saut = pire; N.os = os; N.ouSaut = ici; } }
+        c.set(bA.x, bA.y, bA.z);
+        for (let f = 0; f < 2; f++) {
+          const F = P.semelles[f];
+          F.os.getWorldPosition(a); F.os.getWorldQuaternion(q).multiply(F.inv);
+          for (let n = 0; n < 2; n++) F.pts[n].copy(F.f).multiplyScalar(F.bouts[n]).setY(-F.h).applyQuaternion(q).add(a);
+          const n = F.pts[0].y < F.pts[1].y ? 0 : 1;
+          if (fig) {
+            if (A.diag.tenus[f] && tenu[f]) { const vv = Math.hypot(F.pts[n].x - F.prec[n].x, F.pts[n].z - F.prec[n].z) / dt; N.glisse.push(vv); N.sol.push(Math.abs(F.pts[n].y)); if (process.env.BANC_GLISSE && (vv > 0.3 || Math.abs(F.pts[n].y) > 0.02)) console.log('    glisse', nom, ici, f ? 'droit' : 'gauche', (vv * 100).toFixed(0) + ' cm/s', 'semelle', (F.pts[n].y * 100).toFixed(1), n ? 'pointe' : 'talon', 'alpha', (A.jambes?.pieds?.[f]?.alpha * 180 / Math.PI).toFixed(0)); }
+            // le pied : une capsule de 4,2 cm autour de son axe
+            const po = A.jambes.pieds[f].pousse; if (po > N.pousse) { N.pousse = po; N.ouPousse = ici + (f ? ' droit' : ' gauche') + (A.jambes.pieds[f].sol ? ' posé' : ''); }
+            const u = b.copy(F.f).multiplyScalar(-0.045).setY(-F.h + SOULIER).applyQuaternion(q).add(a).clone(), z = b.copy(F.f).multiplyScalar(0.2).setY(-F.h + SOULIER).applyQuaternion(q).add(a).clone();
+            const d = auSegment(c, u, z) - RC - SOULIER;
+            const D = e.fig.D, S = D.F.touches, role = (f === 0) === (D.c > 0) ? 'S' : 'O';
+            // l'image du contact : la première après la touche (la semelle reste dessus : tout le temps du contact)
+            for (let i = 0; i < S.length; i++) if (S[i].pied === role && e.fig.t >= S[i].t - 1e-4 && e.fig.t <= S[i].t + Math.max(S[i].tient ?? 0, 0.017) && D.perdu == null) N.contact.push(Math.abs(d));
+            if (-d > N.dedans) { N.dedans = -d; N.ouDedans = ici + (f ? ' droit' : ' gauche'); }
+            const gen = P.os[f ? 'rightleg' : 'leftleg'].getWorldPosition(b).clone(), dt2 = auSegment(c, a, gen) - RC - TIBIA;
+            if (-dt2 > N.tibia) { N.tibia = -dt2; N.ouTibia = ici + (f ? ' droit' : ' gauche'); }
+          }
+          for (let n2 = 0; n2 < 2; n2++) F.prec[n2].copy(F.pts[n2]);
+          tenu[f] = fig && A.diag.tenus[f];
+        }
+        kPrec = k;
+      }
+      void kPrec;
+    }
+    T.glisse.push(...N.glisse); T.sol.push(...N.sol); T.contact.push(...N.contact); T.dedans.push(N.dedans); T.tibia.push(N.tibia); T.vol.push(N.vol);
+    if (N.saut > T.pireSaut) { T.pireSaut = N.saut; T.ouSaut = `${nom} ${N.os} ${N.ouSaut}`; }
+    if (N.dedans > T.pireDedans) { T.pireDedans = N.dedans; T.ouDedans = `${nom} ${N.ouDedans}`; }
+    if (process.env.BANC_DETAIL || filtre) console.log(`  ${nom.padEnd(12)} pied posé ${(quantile(N.glisse, 0.9) * 100).toFixed(0)} cm/s (90e), ${(quantile(N.glisse, 0.99) * 100).toFixed(0)} (99e) ; semelle ${(quantile(N.sol, 0.99) * 100).toFixed(1)} cm ; contact ${(quantile(N.contact, 0.5) * 100).toFixed(1)} cm, 90e ${(quantile(N.contact, 0.9) * 100).toFixed(1)} ; dans le ballon : pied ${(N.dedans * 100).toFixed(1)} cm (${N.ouDedans}), tibia ${(N.tibia * 100).toFixed(1)} (${N.ouTibia}) ; écarté ${(N.pousse * 100).toFixed(1)} (${N.ouPousse}) ; sans appui ${N.vol.toFixed(2)} s (${N.ouVol}) ; os ${(N.saut * 180 / Math.PI).toFixed(0)}° (${N.os} ${N.ouSaut})`);
+  }
+  const cm = (x: number) => (x * 100).toFixed(1);
+  verifier('Dribbles dessinés joués', T.joue >= T.essais * 0.97, `${T.joue} sur ${T.essais}`);
+  verifier('Dribbles : pieds posés et semelle', quantile(T.glisse, 0.9) < 0.06 && quantile(T.sol, 0.99) < 0.02, `${T.glisse.length} images de pied posé ; glissement 90e centile ${cm(quantile(T.glisse, 0.9))} cm/s, 99e ${cm(quantile(T.glisse, 0.99))} ; semelle à ${cm(quantile(T.sol, 0.99))} cm de l'herbe au plus (99e)`);
+  verifier('Dribbles : le pied contre le ballon', quantile(T.contact, 0.5) < 0.015 && quantile(T.contact, 0.9) < 0.04, `${T.contact.length} images de contact ; écart médian ${cm(quantile(T.contact, 0.5))} cm, 90e centile ${cm(quantile(T.contact, 0.9))} cm`);
+  verifier('Dribbles : rien dans le ballon', T.pireDedans < 0.045 && Math.max(...T.tibia) < 0.045, `pied ${cm(T.pireDedans)} cm au plus (${T.ouDedans}), tibia ${cm(Math.max(...T.tibia))} cm au plus`);
+  verifier('Dribbles : son poids sur un pied', Math.max(...T.vol) < 0.27 && quantile(T.vol, 0.5) < 0.2, `au plus ${Math.max(...T.vol).toFixed(2)} s sans aucun pied au sol, médiane des gestes ${quantile(T.vol, 0.5).toFixed(2)} s`);
+  verifier('Dribbles : aucun os qui saute', T.pireSaut < 48 * Math.PI / 180, `au plus ${(T.pireSaut * 180 / Math.PI).toFixed(0)}° en 1/60 s (${T.ouSaut}) ; 99e centile ${(quantile(T.saut, 0.99) * 180 / Math.PI).toFixed(0)}°`);
+}
+
+if (!figuresSeules) {
 // 1) des matchs IA contre IA
 for (let g = 1; g <= (vite ? 2 : 4); g++) {
   const M: Any = creerMonde({ graine: 30 + g, duree: 60, humains: [false, false], aides: [0, 0] });
@@ -286,6 +389,9 @@ scene('cuisse', [], (M) => { loin(M); M.arrete = true; poser(M.joueurs[4], 0, 0,
 scene('volee', [[0.05, { type: 'frappe', p: 0.7, x: 0.5, y: 1 }]], (M) => { loin(M); poser(M.joueurs[4], 0, -2, Math.PI); const b = M.balle; b.p.x = 0.1; b.p.y = 1.7; b.p.z = -3.3; b.v.x = 0; b.v.y = 0.8; b.v.z = 2.5; b.possesseur = 4; b.dernier = 4; b.dernierT = M.t; }, 2.5);
 // un tacle glissé humain sur le porteur adverse (les Blancs ont la balle)
 scene('tacle', [[0.35, { type: 'tacle', glisse: true }]], (M) => { poser(M.joueurs[4], 0, 1, 0, 0); poser(M.joueurs[6], 0, 5, Math.PI, -3); balleA(M, 0, 4.4, -3.5, 6); }, 4);
+// (22/12) les tacles debout, dessinés à la main (sim/tacles.js) : la balle près, à un grand pas, et le porteur qui vient droit sur lui
+for (const [nom, zT, vT, zB, vB] of [['tacle-pique', 1, 2, 1.95, 0], ['tacle-fente', 1, 0.5, 2.25, 0], ['tacle-bloc', 1, 0, 2.6, -3]] as Array<[string, number, number, number, number]>)
+  scene(nom, [[0.03, { type: 'tacle', glisse: false }]], (M) => { poser(M.joueurs[4], 0, zT, 0, vT); poser(M.joueurs[6], 0.12, zB + 0.45, Math.PI, vB); balleA(M, 0.05, zB, vB, 6); }, 1.6);
 // les chutes, chacune, et son relevé
 for (const genre of ['avant', 'cote', 'arriere', 'balaye', 'croc']) scene('chute-' + genre, [], (M) => { loin(M); poser(M.joueurs[4], 0, 4, Math.PI, -4); Crp.tomber(M.joueurs[4], genre); }, 4);
 // le gardien : une frappe basse sur le côté, une à hauteur de poitrine dans l'axe, une haute dans l'axe ; une relance courte
@@ -311,7 +417,8 @@ for (const [nom, x, y] of [['g-bas', 1.5, 0.2], ['g-bas2', -1.6, 0.25], ['g-face
 
 const manquent = ATTENDUS_ETATS.filter((x) => !vus.has(x));
 const clipsManquent = ATTENDUS_CLIPS.filter((x) => !x.split('|').some((y) => clipsVus.has(y)));
-const figuresManquent = ['passement', 'talon', 'sombrero'].filter((x) => !figuresVues.has(x));
+// (22/12 : les dribbles dessinés, joués à la commande)
+const figuresManquent = ['passement', 'feinteCorps', 'roulette'].filter((x) => !figuresVues.has(x));
 verifier('États et clips atteints', !manquent.length && !clipsManquent.length && !figuresManquent.length,
   `états ${[...vus].sort().join(', ')}${manquent.length ? ' ; MANQUENT ' + manquent.join(', ') : ''} ; ${clipsVus.size} clips joués${clipsManquent.length ? ' ; clips jamais joués : ' + clipsManquent.join(', ') : ''} ; couches procédurales ${[...figuresVues].join(', ')}${figuresManquent.length ? ' ; MANQUENT ' + figuresManquent.join(', ') : ''}`);
 if (process.env.BANC_DETAIL) console.log('  sorties', JSON.stringify(detailSorties));
@@ -338,6 +445,9 @@ verifier('Sortie des gestes sur un appui', sorties >= 30 && sortiesAppui / sorti
 }
 // (22/12 : le bassin descend autant qu'il faut pour que les deux pieds posés tiennent, rendu/jambes.js ; 6 cm au plus avant)
 verifier('Coups reçus et bassin', cocs > 5 && bassinMax <= 0.12, `${cocs} chocs joués en couche additive ; bassin descendu de ${(bassinMax * 100).toFixed(1)} cm au plus (12 au plus)`);
+
+}
+mesurerFigures();
 
 console.log(`\n${echecs ? `${echecs} critère(s) manqué(s)` : "banc d'animation : tout est vert"} (${resume.length} contrôles)`);
 process.exit(echecs ? 1 : 0);

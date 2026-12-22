@@ -1,0 +1,423 @@
+// Un dribble dessiné à la main, à l'écran (22/12, Sabri : « la roulette, j'ai l'impression qu'elle vient d'une animation
+// préfaite […] que toi tu la fasses »). La fiche (sim/figures.js) a déjà servi à la simulation : le corps suit son trajet, le ballon
+// roule d'un pied à l'autre. Ici, elle donne tout le reste de la pose, sans aucun clip :
+//
+//   · les pieds (creerPiedsFigure) : chaque pied enchaîne ses appuis et ses contacts dans l'ordre de la fiche. Posé, il est planté
+//     dans l'herbe, il se déroule avant de partir. En l'air, il va d'un point au suivant sur une seule courbe lisse (une spline : pas
+//     d'à-coup de vitesse ni d'accélération), par les passages écrits, qui sont donnés autour du ballon tel qu'il roule vraiment.
+//     Au contact, la bonne surface est contre la peau du ballon, au pas près où la simulation le touche ; la semelle reste dessus
+//     et le ballon roule dessous ;
+//   · le haut du corps (creerCorpsFigure) : bassin, dos, épaules, bras et tête par leurs angles (rendu/pose.js), les courbes de la fiche
+//     plus ce qu'un corps fait tout seul : les bras à l'opposé des jambes, le bassin qui suit la jambe qui avance, les bras qui
+//     s'ouvrent quand on tourne, le buste qui part en retard, le regard sur le ballon puis vers la sortie.
+//
+// Repères : la simulation écrit dans celui du jeu ; versMonde3 (une rotation) mène au monde affiché, où les jambes sont posées.
+import * as THREE from 'three';
+import { allureFigure, courbe, auPlan, vuDuCorps, duDepart, lacetFigure } from '../sim/figures.js';
+import { BALLON, G as PESANTEUR } from '../sim/constantes.js';
+import { creerPose, poseNeuve } from './pose.js';
+
+const DEG = Math.PI / 180, TOUR = 2 * Math.PI;
+const clamp = THREE.MathUtils.clamp;
+const lisse = (u) => (u <= 0 ? 0 : u >= 1 ? 1 : u * u * (3 - 2 * u));
+/** L'angle a, au tour près, le plus proche de ref. */
+const pres = (a, ref) => a + TOUR * Math.round((ref - a) / TOUR);
+
+const SUITE = 0.24;      // s : après la fin de la fiche, le pied en l'air se pose (la course le reprend en vol)
+const DEROULE = 27 * DEG; // le talon levé quand un pied quitte le sol
+const FROTTE = BALLON.muRoule * PESANTEUR; // m/s² : ce que l'herbe prend au ballon qui roule
+const PORTEE = 0.43;     // m : du pied posé à sa hanche, vus de dessus, au plus (au-delà la jambe se tend et le pied décolle)
+const VOL = 0.22;        // s : sans aucun pied au sol plus longtemps que ça, il rebondit sur celui qui vient de partir
+
+// ─────────────────────────────────────────── les pieds ────────────────────────────────────────────
+/** Ce que fait le pied d'un rôle (S ou O), dans l'ordre : ses appuis et ses contacts. Une fois par fiche. */
+const FILS = new WeakMap();
+function filDe(F, role) {
+  let c = FILS.get(F); if (!c) FILS.set(F, (c = {}));
+  if (c[role]) return c[role];
+  const L = [];
+  for (const A of F.appuis?.[role] ?? []) L.push({ sol: true, t0: A[0], t1: A[1] >= 9 ? Infinity : A[1], A, T: null, k: -1 });
+  F.touches.forEach((T, k) => { if (T.pied === role) L.push({ sol: false, t0: T.t, t1: T.t + Math.max(T.tient ?? 0, 0.022), A: null, T, k }); });
+  L.sort((a, b) => a.t0 - b.t0);
+  // le pied qui finit la fiche en l'air vise l'endroit où la course le posera ensuite
+  if (!L.length || L[L.length - 1].t1 < Infinity) L.push({ sol: true, t0: F.duree + SUITE, t1: Infinity, A: [0, 9, role === 'S' ? 0.1 : -0.1, 0.22, 0], T: null, k: -1 });
+  return (c[role] = L);
+}
+
+// une spline cubique C2 à bouts donnés (valeurs V aux instants T, vitesses m0 et mn aux deux bouts), lue à l'instant t
+const sA = new Float64Array(12), sB = new Float64Array(12), sM = new Float64Array(12);
+function spline(n, T, W, m0, mn, t) {
+  sM[0] = m0; sM[n - 1] = mn;
+  if (n > 2) {
+    // les vitesses aux points intermédiaires : l'accélération se raccorde (système tridiagonal)
+    let c = 0, d = m0;
+    for (let i = 1; i < n - 1; i++) {
+      const h0 = T[i] - T[i - 1], h1 = T[i + 1] - T[i], a = 1 / h0, b = 2 * (1 / h0 + 1 / h1), e = 1 / h1;
+      let r = 3 * ((W[i] - W[i - 1]) / (h0 * h0) + (W[i + 1] - W[i]) / (h1 * h1));
+      if (i === 1) r -= a * m0;
+      if (i === n - 2) r -= e * mn;
+      const den = b - (i === 1 ? 0 : a * c);
+      c = i === n - 2 ? 0 : e / den; d = (r - (i === 1 ? 0 : a * d)) / den;
+      sA[i] = c; sB[i] = d;
+    }
+    for (let i = n - 2; i > 0; i--) sM[i] = sB[i] - (i === n - 2 ? 0 : sA[i] * sM[i + 1]);
+  }
+  let i = 1; while (i < n - 1 && t > T[i]) i++;
+  const h = T[i] - T[i - 1], u = clamp((t - T[i - 1]) / h, 0, 1), u2 = u * u, u3 = u2 * u;
+  return W[i - 1] * (2 * u3 - 3 * u2 + 1) + h * sM[i - 1] * (u3 - 2 * u2 + u) + W[i] * (3 * u2 - 2 * u3) + h * sM[i] * (u3 - u2);
+}
+
+/**
+ * Les deux pieds pendant une figure. commencer(D, t) au premier instant ; maj(o, dt) à chaque image, appelé par rendu/jambes.js :
+ * o = { pieds, H et longueurs de jambe à jour, y0, ballon (centre affiché, monde), rayon, et les outils du pied : bas, lire, orienter,
+ * poseContact, planter }. Il écrit P.sol, P.lc0, P.tc0 (posé) ou P.out, P.qOut, P.lv, P.tv (en l'air, au ballon).
+ */
+export function creerPiedsFigure(versMonde3) {
+  const V = () => new THREE.Vector3();
+  const noeud = () => ({ t: 0, x: 0, z: 0, h: 0, l: 0, g: 0, vx: 0, vz: 0, vh: 0, vl: 0, vg: 0 });
+  const etats = [0, 1].map(() => ({ fil: null, role: 1, passages: [], i: 0, mode: 'sol', n0: noeud(), fin: noeud(), fige: [], pose: 0, ec: 0, l0: 0, dx: 0, dz: 1, c0: V(), roule: 0, ex: 0, ez: 0, contact: null, prec: noeud(), ici: noeud() }));
+  const C = [0, 1].map(() => ({ pied: 0, tau: 0, surface: 'avant', d: V(), b: V(), avant: 0.1, apres: 0.1 }));
+  const but = { A: V(), q: new THREE.Quaternion(), lacet: 0, tangage: 0 }, L = { lacet: 0, tangage: 0 };
+  const a = V(), b = V(), v = V(), v2 = V(), v3 = V(), o0 = V(), h0 = V(), h1 = V(), eC = { x: 0, z: 0, cap: 0 }, eB = { x: 0, z: 0 };
+  versMonde3(o0.set(0, 0, 1), o0); const K = Math.atan2(o0.x, o0.z); // du cap du jeu à celui du monde affiché
+  const T_ = new Float64Array(12), Xs = new Float64Array(12), Zs = new Float64Array(12), Ls = new Float64Array(12), Gs = new Float64Array(12), Hs = new Float64Array(12), TH = new Float64Array(12), TG = new Float64Array(12);
+  let D = null, F = null, t = 0, fig = null, o = null;
+  const ecart = { x: 0, z: 0 }; // le corps affiché, par rapport à son trajet (un autre joueur le retient)
+
+  const capCourse = (u) => { auPlan(D.plan, u, eC); return K + D.h0 + D.c * eC.cap; };
+  const capCorps = (u) => capCourse(u) + lacetFigure(F, D.c, u);
+  /** Un point vu du corps à l'instant u (fiche) → monde affiché, au sol. */
+  function duCorps(u, x, z, out) {
+    vuDuCorps(D.plan, u, x, z, eB); duDepart(D, eB.x, eB.z, eB);
+    return versMonde3(out.set(eB.x + ecart.x, 0, eB.z + ecart.z), out);
+  }
+  /** La vitesse que la touche k donne au ballon (monde affiché). */
+  function vitesseApres(k, out) {
+    const T = F.touches[k], te = T.t + (T.tient ?? 0);
+    if (D.dit === k && fig.ct) return versMonde3(out.set(fig.ct.vx, 0, fig.ct.vz), out);
+    if (T.v) { const h = capCourse(te), f = T.v[0] * allureFigure(D.s0) + T.v[2], l = D.c * T.v[1]; return out.set(Math.sin(h) * f + Math.cos(h) * l, 0, Math.cos(h) * f - Math.sin(h) * l); }
+    duCorps(T.t, T.ici[0], T.ici[1], v3); duCorps(T.va[0], T.va[1], T.va[2], out);
+    return out.sub(v3).multiplyScalar(1 / Math.max(0.05, T.va[0] - te));
+  }
+  /** Où sera le ballon à l'instant u : il roule, et chaque touche d'ici là le renvoie comme la fiche le dit. */
+  function ballonA(u, out) {
+    let t0 = t; out.copy(o.ballon); versMonde3(v.set(fig.v.x, 0, fig.v.z), v);
+    for (let k = D.k; k < F.touches.length; k++) {
+      const T = F.touches[k], te = T.t + (T.tient ?? 0);
+      if (T.t >= u) break;
+      if (T.t > t) { duCorps(T.t, T.ici[0], T.ici[1], out); t0 = T.t; }
+      vitesseApres(k, v2);
+      const h = Math.max(0, Math.min(u, te) - t0);
+      out.addScaledVector(v, 0.5 * h).addScaledVector(v2, 0.5 * h); v.copy(v2); t0 = Math.max(t0, Math.min(u, te));
+    }
+    const h = Math.max(0, u - t0), s = Math.hypot(v.x, v.z), h2 = Math.min(h, s / FROTTE);
+    if (s > 0.01) out.addScaledVector(v, h2 - (0.5 * FROTTE * h2 * h2) / s);
+    out.y = o.y0 + o.rayon;
+    return out;
+  }
+
+  /** La pose du pied P qui touche le ballon (centre c), pour le contact S. Remplit N (sans les vitesses). */
+  function noeudContact(Z, P, S, c, dx, dz, u, N) {
+    const semelle = S.T.surface === 'semelle', cap = capCorps(u);
+    let s = null;
+    if (semelle) {
+      // le ballon roule sous la semelle : elle avance sur lui deux fois plus vite qu'il ne roule ; arrêté net, il glisse dessous
+      const f = cap + P.sg * 6 * DEG, d = Z.mode === 'balle' ? (c.x - Z.c0.x) * Math.sin(f) + (c.z - Z.c0.z) * Math.cos(f) : 0;
+      s = clamp(Z.s0 - d * Z.roule, 0.015, 0.185);
+    }
+    o.poseContact(P, S.T.surface, c, dx, dz, o.rayon, cap, but, semelle ? cap + P.sg * 6 * DEG : null, s);
+    // (jamais plus loin que la jambe : le bassin descend de quelques centimètres, le pied s'arrête là)
+    v.copy(but.A).sub(P.H); const lm = (P.lc + P.lt) * 0.995 + 0.05, dd = v.length();
+    if (Math.abs(u - t) < 0.02 && dd > lm) but.A.copy(P.H).addScaledVector(v, lm / dd);
+    N.t = u; N.x = but.A.x; N.z = but.A.z; N.l = pres(but.lacet, cap); N.g = but.tangage;
+    N.h = Math.max(0.008, o.bas(P, but.A, but.q) - o.y0);
+    return N;
+  }
+
+  /** Le pied quitte le sol, ou le ballon : la courbe part de la pose affichée, avec sa vitesse. */
+  function decoller(Z, P, dt, neuf) {
+    const n = Z.n0; o.lire(P, P.qOut, L);
+    n.t = t - dt; n.x = P.out.x; n.z = P.out.z; n.h = Math.max(0, o.bas(P, P.out, P.qOut) - o.y0); n.g = L.tangage;
+    n.l = pres(L.lacet, capCorps(n.t));
+    if (Z.mode === 'sol' && !neuf) { n.vx = n.vz = n.vl = 0; n.vh = 0.45; n.vg = 2.2; }
+    else if (neuf) { n.vx = P.vb.x; n.vz = P.vb.z; n.vh = P.sol ? 0.45 : clamp(P.vb.y, -2.5, 2.5); n.vl = 0; n.vg = 0; }
+    else { const q = Z.prec; n.vx = clamp(q.vx, -8, 8); n.vz = clamp(q.vz, -8, 8); n.vh = clamp(q.vh, -1.5, 2); n.vl = clamp(q.vl, -9, 9); n.vg = clamp(q.vg, -9, 9); }
+    Z.mode = 'air'; Z.fige.length = 0; Z.ex = Z.ez = 0; P.sol = false; P.u = 0; P.tAir = 0; P.alpha = 0; P.petit = false;
+  }
+
+  /**
+   * L'appui qui vient laisse passer le ballon : si le ballon, tel qu'il roulera pendant que ce pied sera posé, vient dans le soulier,
+   * le pied se pose un peu plus loin (9 cm au plus). L'écart se fixe avant la pose.
+   */
+  function ecarter(Z, P, S, N) {
+    if (D.perdu == null && N.t - t > 0.045) {
+      const fin = Math.min(S.t1, N.t + 0.42), besoin = Math.sqrt(Math.max(0, (o.rayon + 0.042) ** 2 - (o.rayon - 0.042) ** 2)) + 0.01;
+      let pire = 0, px = 0, pz = 0;
+      const l1 = S.A[5] == null ? null : pres(capCourse(Math.min(S.t1, F.duree)) + D.c * S.A[5] * DEG, capCorps(Math.min(S.t1, F.duree)));
+      for (let u = N.t; u <= fin; u += 0.045) {
+        ballonA(u, b);
+        const l = (l1 == null ? N.l : N.l + (l1 - N.l) * lisse((u - N.t) / Math.max(0.05, S.t1 - N.t))) + P.eps, fx = Math.sin(l), fz = Math.cos(l);
+        const s = clamp((b.x - N.x) * fx + (b.z - N.z) * fz, -0.045, 0.2), dx = N.x + fx * s - b.x, dz = N.z + fz * s - b.z, d = Math.hypot(dx, dz) || 1e-3;
+        if (besoin - d > pire) { pire = besoin - d; px = dx / d; pz = dz / d; }
+      }
+      const m = Math.min(pire, 0.09);
+      Z.ex += (px * m - Z.ex) * 0.35; Z.ez += (pz * m - Z.ez) * 0.35;
+    }
+    N.x += Z.ex; N.z += Z.ez;
+  }
+
+  /**
+   * L'appui S, posé en p à l'instant u, reste à portée de jambe tout le temps où il porte : la fiche est écrite pour une allure ;
+   * à l'arrêt, le corps ne vient pas au-dessus d'un pied posé loin devant. On le rapproche du milieu du chemin de sa hanche.
+   */
+  function rapprocher(Z, S, u, p) {
+    duCorps(u, Z.role * 0.09, 0, h0); duCorps(Math.min(S.t1, u + 0.36, F.duree), Z.role * 0.09, 0, h1);
+    const chemin = Math.hypot(h1.x - h0.x, h1.z - h0.z) / 2, mx = (h0.x + h1.x) / 2, mz = (h0.z + h1.z) / 2, d = Math.hypot(p.x - mx, p.z - mz);
+    const k = Math.min(1, Math.max(0.14, Math.sqrt(Math.max(0, PORTEE * PORTEE - chemin * chemin))) / (d || 1));
+    p.x = mx + (p.x - mx) * k; p.z = mz + (p.z - mz) * k;
+  }
+
+  /** Quand ce pied portera-t-il ? */
+  function porteA(Z) {
+    if (Z.mode === 'sol') return t;
+    for (let k = Z.i; k < Z.fil.length; k++) if (Z.fil[k].sol) return Math.max(Z.fil[k].t0, k === Z.i ? Z.pose : 0);
+    return Infinity;
+  }
+  /**
+   * Il vient de quitter le sol, et la fiche ne remet de pied dans l'herbe que bien plus tard (la foulée l'a pris au bout de son
+   * appui) : un corps ne plane pas, il rebondit sur ce pied, un petit saut d'appui, et repart.
+   */
+  function rebondir(i) {
+    const Z = etats[i], A = etats[1 - i], S = Z.fil[Z.i];
+    if (!S || !A.fil || A.mode === 'sol' || Math.min(porteA(Z), porteA(A)) - t < VOL) return;
+    const t0 = t + 0.13, t1 = Math.min(t0 + 0.17, S.t0 - 0.15);
+    if (t1 - t0 < 0.05) return;
+    Z.fil = Z.fil.slice(); Z.fil.splice(Z.i, 0, { sol: true, t0, t1, A: [t0, t1, Z.role * 0.1, 0, 0], T: null, k: -1 });
+  }
+
+  /** Le bout de la courbe : l'appui ou le contact qui vient. */
+  function viserFin(Z, P, S) {
+    const N = Z.fin;
+    if (S.sol) {
+      const A = S.A, u = Math.max(S.t0, Z.pose);
+      duCorps(A[6] ?? u, A[2], A[3], a); rapprocher(Z, S, u, a);
+      N.t = u; N.x = a.x; N.z = a.z; N.h = 0; N.l = pres(capCourse(u) + D.c * A[4] * DEG, capCorps(u)); N.g = (A[3] > 0.24 ? -7 : 8) * DEG;
+      N.vx = N.vz = N.vl = 0; N.vh = -0.55; N.vg = 0;
+      ecarter(Z, P, S, N);
+      return N;
+    }
+    const T = S.T, u = Math.max(S.t0, t + 0.004); let dx, dz;
+    if (D.dit === S.k && fig.ct) {
+      // annoncé (ou déjà joué : l'image affichée a un pas ou deux de retard) : la simulation suit le ballon, l'endroit est exact
+      const c = fig.ct; versMonde3(b.set(c.x, c.y + fig.dy, c.z), b); versMonde3(v2.set(c.dx, 0, c.dz), v2); dx = v2.x; dz = v2.z;
+      versMonde3(v2.set(c.vx, 0, c.vz), v2);
+    } else {
+      ballonA(u, b); const vx = v.x, vz = v.z; vitesseApres(S.k, v2);
+      const l = Math.hypot(v2.x - vx, v2.z - vz) || 1; dx = (v2.x - vx) / l; dz = (v2.z - vz) / l;
+    }
+    const ax = v2.x, az = v2.z;
+    // (le ballon n'est plus là : le pied fait quand même son geste, là où il devait être)
+    if (D.perdu != null || Math.hypot(b.x - P.H.x, b.z - P.H.z) > (F.portee ?? 1.25)) duCorps(u, T.ici[0], T.ici[1], b).setY(o.y0 + o.rayon);
+    Z.dx = dx; Z.dz = dz; Z.s0 = 0.125;
+    noeudContact(Z, P, S, b, dx, dz, u, N);
+    if (T.surface === 'semelle') { versMonde3(v.set(fig.v.x, 0, fig.v.z), v); N.vx = v.x * 0.8; N.vz = v.z * 0.8; N.vh = -0.5; } // elle se pose dessus, à sa vitesse
+    else { N.vx = ax * 0.85; N.vz = az * 0.85; N.vh = 0; }
+    N.vl = N.vg = 0;
+    return N;
+  }
+
+  /** Un pied en l'air, à l'instant t, sur la courbe qui passe par les points de la fiche. */
+  function enLAir(Z, P, S, dt) {
+    const n0 = Z.n0, fin = viserFin(Z, P, S);
+    let n = 0;
+    const mettre = (tt, x, z, l) => { T_[n] = tt; Xs[n] = x; Zs[n] = z; Ls[n] = l; n++; };
+    let nh = 0; const hauteur = (tt, h) => { TH[nh] = tt; Hs[nh++] = h; };
+    let ng = 0; const tangage = (tt, g) => { TG[ng] = tt; Gs[ng++] = g; };
+    mettre(n0.t, n0.x, n0.z, n0.l); hauteur(n0.t, n0.h); tangage(n0.t, n0.g);
+    let passe = 0;
+    for (let k = 0; k < Z.passages.length; k++) {
+      const p = Z.passages[k];
+      if (p[0] < n0.t + 0.018 || p[0] > fin.t - 0.018) continue;
+      const Q = (Z.fige[k] ??= { x: 0, z: 0, l: 0 });
+      if (p[0] > t - dt * 0.5 || Q.l === 0) {
+        // (le passage est devant : il suit le ballon ; derrière, il ne bouge plus)
+        const cap = capCourse(p[0]), sn = Math.sin(cap), cs = Math.cos(cap), x = D.c * p[1];
+        if (p[4] === 'balle' && D.perdu == null) { ballonA(p[0], a); a.x += cs * x + sn * p[2]; a.z += -sn * x + cs * p[2]; }
+        else duCorps(p[0], p[1], p[2] + (p[4] === 'balle' ? 0.4 : 0), a);
+        Q.x = a.x; Q.z = a.z; Q.l = pres(cap + D.c * (p[5] ?? 0) * DEG, capCorps(p[0]));
+      }
+      mettre(p[0], Q.x, Q.z, Q.l); hauteur(p[0], p[3]); tangage(p[0], (p[6] ?? 10) * DEG); passe++;
+    }
+    const d = Math.hypot(fin.x - n0.x, fin.z - n0.z), T = fin.t - n0.t;
+    if (!passe) {
+      // sans passage écrit : il se lève d'autant plus qu'il va loin, la pointe pend, puis se redresse pour se poser
+      const hm = Math.max(n0.h, fin.h) * 0.55 + clamp(0.05 + 0.1 * d, 0.055, 0.17);
+      if (T > 0.07) { if (Math.min(n0.h, fin.h) < 0.12) hauteur(n0.t + 0.44 * T, hm); tangage(n0.t + 0.38 * T, clamp(14 + 24 * d, 14, 34) * DEG); }
+    }
+    mettre(fin.t, fin.x, fin.z, fin.l); hauteur(fin.t, fin.h); tangage(fin.t, fin.g);
+    // (les vitesses des bouts ne dépassent pas ce que la courbe peut rendre dans le temps qu'elle a)
+    const x = spline(n, T_, Xs, n0.vx, fin.vx, t), z = spline(n, T_, Zs, n0.vz, fin.vz, t), l = spline(n, T_, Ls, n0.vl, fin.vl, t);
+    const h = Math.max(0, spline(nh, TH, Hs, n0.vh, fin.vh, t)), g = spline(ng, TG, Gs, n0.vg, fin.vg, t);
+    poser(P, x, z, h, l, g);
+  }
+  /** Le pied à cet endroit : sa cheville (x, z), la semelle à h de l'herbe, son lacet et son tangage. */
+  function poser(P, x, z, h, l, g) {
+    P.lv = l; P.tv = g; P.lc0 = l; P.tc0 = g;
+    o.orienter(P, l, g, P.qOut); P.out.set(x, 0, z); P.out.y = o.y0 + h - o.bas(P, P.out, P.qOut);
+  }
+
+  function pied(i, dt) {
+    const Z = etats[i], P = o.pieds[i];
+    // ce qui a changé depuis l'image d'avant (un pied très rapide peut passer deux étapes)
+    for (let tours = 0; tours < 4; tours++) {
+      const fil = Z.fil, S = fil[Z.i];
+      if (Z.mode === 'sol') {
+        // il part à l'heure ; plus tôt si le corps s'en va déjà trop loin (il arrive sur lui : la jambe est tendue, elle attend)
+        const ec = Math.hypot(P.H.x - P.x, P.H.z - P.z), loin = P.manque2 > (ec > Z.ec ? 0.045 : 0.1);
+        Z.ec = ec;
+        if (t < S.t1 && !(loin && t > Z.pose + 0.05 && Z.i < fil.length - 1)) break;
+        Z.i++; Z.pose = 0; decoller(Z, P, dt, false); rebondir(i);
+      } else if (Z.mode === 'air') {
+        if (t < Math.max(S.t0, Z.pose) - 1e-6) break;
+        const N = viserFin(Z, P, S);
+        if (S.sol) {
+          // il se pose là où la courbe finit (à 12 m/s au plus : un corps retenu ne le fait pas sauter)
+          const dx = N.x - P.out.x, dz = N.z - P.out.z, dd = Math.hypot(dx, dz), m = Math.min(1, (12 * dt + 0.02) / (dd || 1));
+          poser(P, P.out.x + dx * m, P.out.z + dz * m, 0, N.l, N.g);
+          o.planter(P, o.y0); Z.mode = 'sol'; Z.pose = t; Z.l0 = N.l;
+        } else {
+          // au contact : le ballon roule sous la semelle qui le tire, presque pas sous celle qui l'arrête
+          Z.mode = 'balle'; Z.c0.copy(o.ballon); versMonde3(v.set(fig.v.x, 0, fig.v.z), v); vitesseApres(S.k, v2);
+          Z.roule = v2.length() > 0.8 * v.length() ? 0.8 : v.dot(v2) < 0 ? 0.5 : 0.12;
+        }
+      } else {
+        if (t < S.t1 - 1e-6) break;
+        Z.i++; Z.pose = 0; decoller(Z, P, dt, false);
+      }
+    }
+    const S = Z.fil[Z.i];
+    Z.contact = null; P.veutTouche = false; P.wC = 0;
+    if (Z.mode === 'sol') {
+      // posé : il tourne sur l'avant du pied si la fiche le demande, et se déroule avant de partir
+      const u = S.t1 === Infinity ? lisse((t - Z.pose) / Math.max(0.05, F.duree - Z.pose)) : lisse((t - Z.pose) / Math.max(0.05, S.t1 - Z.pose));
+      const l1 = S.A[5] == null ? Z.l0 : pres(capCourse(Math.min(S.t1, F.duree)) + D.c * S.A[5] * DEG, capCorps(Math.min(S.t1, F.duree)));
+      P.lc0 = Z.l0 + (l1 - Z.l0) * u;
+      const r = Math.min(0.12, 0.5 * (S.t1 - Z.pose));
+      P.tc0 = S.t1 === Infinity ? 0 : DEROULE * lisse((t - (S.t1 - r)) / r);
+    } else if (Z.mode === 'air') enLAir(Z, P, S, dt);
+    else {
+      const N = Z.fin;
+      if (D.perdu == null) { b.copy(o.ballon); if (Math.hypot(b.x - P.H.x, b.z - P.H.z) < (F.portee ?? 1.25)) noeudContact(Z, P, S, b, Z.dx, Z.dz, t, N); }
+      poser(P, N.x, N.z, N.h, N.l, N.g);
+      P.wC = 1;
+    }
+    if (Z.mode !== 'sol') {
+      // sa vitesse, pour ce qui suit
+      const q = Z.prec, e = dt > 0 && q.t > 0 && t - q.t < 0.05 ? 1 / Math.max(1e-3, t - q.t) : 0, k = 0.6;
+      q.vx += ((P.out.x - q.x) * e - q.vx) * k; q.vz += ((P.out.z - q.z) * e - q.vz) * k; const h = o.bas(P, P.out, P.qOut) - o.y0; q.vh += ((h - q.h) * e - q.vh) * k;
+      q.vl += ((P.lv - q.l) * e - q.vl) * k; q.vg += ((P.tv - q.g) * e - q.vg) * k;
+      q.t = t; q.x = P.out.x; q.z = P.out.z; q.h = h; q.l = P.lv; q.g = P.tv;
+    } else Z.prec.t = 0;
+    // le contact, présent ou qui vient : la jambe sait qu'elle va au ballon
+    const N = S && !S.sol ? S : null;
+    if (N && (Z.mode === 'balle' || (Z.mode === 'air' && N.t0 - t < 0.14))) {
+      const c = C[i]; c.pied = i; c.tau = Z.mode === 'balle' ? 0 : N.t0 - t; c.surface = N.T.surface; c.d.set(Z.dx, 0, Z.dz); c.b.copy(b);
+      Z.contact = c; P.veutTouche = true;
+    }
+  }
+
+  return {
+    etats,
+    contact: (i) => etats[i].contact, auBallon: (i) => etats[i].mode === 'balle',
+    /** Le premier instant : qui est posé, qui est en l'air, d'après la vraie foulée. */
+    commencer(D1) { D = D1; F = D.F; for (const Z of etats) { Z.fil = null; Z.contact = null; } },
+    /** fig : { D, t, v (vitesse du ballon, jeu), ct (contact annoncé), dy, pos (le corps affiché, jeu) }. */
+    maj(fig1, o1, dt) {
+      fig = fig1; o = o1; t = fig.t;
+      auPlan(D.plan, t, eC); duDepart(D, eC.x, eC.z, eB); ecart.x = fig.pos.x - eB.x; ecart.z = fig.pos.z - eB.z;
+      for (let i = 0; i < 2; i++) {
+        const Z = etats[i], P = o.pieds[i];
+        if (Z.fil) continue;
+        const role = (i === 0) === (D.c > 0) ? 'S' : 'O';
+        Z.fil = filDe(F, role); Z.role = role === 'S' ? 1 : -1; Z.passages = F.passages?.[role] ?? []; Z.i = 0; Z.pose = 0; Z.prec.t = 0; Z.fige.length = 0; Z.s0 = 0.125; Z.roule = 0;
+        while (Z.i < Z.fil.length - 1 && Z.fil[Z.i].t1 <= t + 0.02) Z.i++;
+        const S = Z.fil[Z.i];
+        if (S.sol && S.t0 <= t) {
+          if (P.sol) { Z.mode = 'sol'; Z.pose = t; Z.l0 = pres(P.lacet, capCorps(t)); }
+          else {
+            // la fiche le voulait posé, il est encore en l'air : un petit pas d'ajustement, tout de suite (ou jamais, si elle le relève)
+            Z.mode = 'air'; decoller(Z, P, dt, true);
+            if (S.t1 - t < 0.13 && Z.i < Z.fil.length - 1) Z.i++; else Z.pose = t + clamp(0.35 * (S.t1 - t), 0.05, 0.085);
+          }
+        } else { Z.mode = P.sol ? 'sol' : 'air'; decoller(Z, P, dt, true); }
+      }
+      pied(0, dt); pied(1, dt);
+    },
+  };
+}
+
+// ─────────────────────────────────────────── le haut du corps ──────────────────────────────────────
+// (un dribbleur est bas : le bassin 9 cm sous sa hauteur debout, le buste sur le ballon, les coudes ouverts)
+const BASE = { h: -0.09, bassin: 13 * DEG, ouvert: 31, devant: -16, coude: 84, dedans: 24 };
+const AMPLE = { haut: 1.25, penche: 1.45, roulis: 1.4, epaules: 1 };
+/** Au-delà de 45°, un bras s'ouvre de moins en moins : 72° au plus. */
+const ouvrir = (x) => (x < 45 ? x : 45 + 27 * (1 - Math.exp(-(x - 45) / 27)));
+const piste = (K, t, c = 1) => (K ? courbe(K, t, c) : 0);
+
+/** Un ressort amorti critique, par sous-pas de 1/120 s. */
+function suivre(R, cle, cible, dt, w) {
+  let x = R[cle] ?? cible, y = R[cle + 'V'] ?? 0;
+  const n = Math.min(30, Math.ceil(dt * 120)), h = n ? dt / n : 0;
+  for (let i = 0; i < n; i++) { y += (w * w * (cible - x) - 2 * w * y) * h; x += y * h; }
+  R[cle] = x; R[cle + 'V'] = y;
+  return x;
+}
+
+/** La pose du haut du corps pendant une figure : maj(fig, m, dt) → les os, du bassin aux mains. */
+export function creerCorpsFigure(perso) {
+  const pose = creerPose(perso);
+  if (!pose) return null;
+  const P = poseNeuve();
+  let R = {};
+  return {
+    pose, P,
+    commencer() { R = {}; },
+    /**
+     * fig : { D, t } ; m : { pg, pd (les pieds vus du corps affiché : x à sa gauche, z devant), tete (où il regarde : lacet et tangage,
+     * vus du corps), amp }.
+     */
+    maj(fig, m, dt) {
+      const { F, c } = fig.D, t = fig.t, amp = m.amp ?? 1;
+      // le bassin suit la jambe qui avance, les épaules vont contre
+      const pas = clamp((m.pg.z - m.pd.z) / 0.55, -1, 1), large = 0.5 * (m.pg.x + m.pd.x);
+      const tourne = Math.abs(piste(F.lacet, t + 0.02) - piste(F.lacet, t - 0.02)) / 0.04 * DEG; // rad/s
+      const fin = lisse((t - F.duree + 0.26) / 0.26); // les bras reviennent à la course avant la fin
+      P.h = BASE.h + suivre(R, 'h', AMPLE.haut * piste(F.haut, t), dt, 30);
+      P.x = 0; P.z = 0;
+      const tourneB = c * piste(F.tourneB, t) * DEG, roulis = AMPLE.roulis * c * piste(F.roulis, t) * DEG * amp, penche = AMPLE.penche * (piste(F.penche, t) || 9) * DEG;
+      P.bl = suivre(R, 'bl', -9 * DEG * pas, dt, 22);
+      P.bt = suivre(R, 'bt', BASE.bassin + 0.3 * (penche - 13 * DEG), dt, 20);
+      P.br = suivre(R, 'br', 0.3 * roulis, dt, 20);
+      P.tl = suivre(R, 'tl', AMPLE.epaules * c * piste(F.epaules, t) * DEG * amp + 9 * DEG * pas, dt, 17);
+      P.tt = suivre(R, 'tt', penche + 3 * DEG, dt, 18);
+      P.tr = suivre(R, 'tr', roulis, dt, 17);
+      // la tête : droite, tournée vers ce qu'il regarde (70° du thorax au plus)
+      P.hl = P.tl + suivre(R, 'hl', clamp(m.tete.lacet - P.tl, -70 * DEG, 70 * DEG), dt, 11);
+      P.ht = suivre(R, 'ht', clamp(m.tete.tangage, -10 * DEG, 42 * DEG), dt, 11);
+      P.hr = 0.25 * P.tr;
+      for (let i = 0; i < 2; i++) {
+        const b = P.bras[i], sg = i ? -1 : 1, B = F.bras?.[(i === 0) === (c > 0) ? 'S' : 'O'];
+        // à l'opposé des jambes ; il s'ouvre quand on tourne, quand le buste penche de l'autre côté, quand la jambe d'en face s'écarte
+        const contre = clamp((i ? 1 : -1) * (m.pg.z - m.pd.z) / 0.5, -1, 1) * 36;
+        const eq = 30 * clamp((-sg * P.tr) / (20 * DEG), -0.35, 1) + 20 * clamp((-sg * large) / 0.3, 0, 1);
+        b.ouvert = suivre(R, `o${i}`, ouvrir(BASE.ouvert - 11 * fin + eq * (1 - 0.6 * fin) + 16 * Math.min(1, tourne / 8) + piste(B, t, 1)) * DEG, dt, 14);
+        b.devant = suivre(R, `d${i}`, (BASE.devant + contre + piste(B, t, 2)) * DEG, dt, 14);
+        // (le coude se ferme quand le bras avance, s'ouvre quand il part en arrière)
+        b.coude = suivre(R, `c${i}`, (BASE.coude + 14 * fin + 0.35 * contre - 10 * Math.min(1, tourne / 8) + piste(B, t, 3)) * DEG, dt, 14);
+        b.dedans = BASE.dedans * DEG;
+      }
+      pose.poser(P);
+      return tourneB;
+    },
+  };
+}
