@@ -17,10 +17,15 @@
 // décembre, solVivant), arbres en trois silhouettes (feuillus de fin d'automne, peupliers, conifères) et leurs ombres
 // longues peintes au sol, maisons à deux pans et fenêtres dessinées par le shader, la tribune (gradins, auvent),
 // l'horizon de la métropole (deux bandes peintes), bancs et poubelles derrière la barrière.
-// Troisième passe (15/12, Sabri : « faut que ça soit beaucoup plus réaliste ») : le soleil projette de vraies ombres
-// (joueurs, barrière, buts, mâts) sur le city, aussi sur le téléphone (carte de 1024 px, ombresJoueurs, lu par
-// match.js), un soleil plus franc et un ciel moins fort ; les arbres en touffes de feuillage découpé (atlas
-// peindreFeuillage : branches nues, feuilles rousses, feuillage vert, aiguilles), les flaques de décembre sur le bitume.
+// Troisième passe (15/12, Sabri : « faut que ça soit beaucoup plus réaliste ») : le soleil projette de vraies ombres sur
+// le city, un soleil plus franc et un ciel moins fort, les flaques de décembre sur le bitume.
+// Quatrième passe (22/12, Bola : « un réalisme digne de Unreal Engine avec Fortnite […] il faut que tu rebosses les
+// shaders », « des maps aussi ») : la pelouse de rendu/pelouse.js (la même matière qu'au Stade BOLA, à la couleur d'un
+// synthétique usé), l'ombre des joueurs calculée os par os (rendu/capsules.js), celle du décor fixe cuite une fois au
+// chargement (ombreFixe) ; un soleil d'hiver bas et doré (SOLEIL, CIEL, REBOND, lus aussi par les joueurs :
+// rendu/lumiere.js), un vrai ciel à cumulus (ciel.webp, cuit par tools/bola27/hippodrome/ciel.mjs avec le même soleil),
+// une brume qui bleuit les lointains ; les arbres du mode histoire (aventure/arbres.js), des haies et des grilles
+// blanches. Moins d'appels de dessin et de triangles qu'avant : c'est aussi la passe d'optimisation des téléphones.
 // Le repère est celui du plateau : x le long du terrain (buts à ±15 m), z en travers, la caméra de la télé du côté z < 0
 // (le côté de la piste et du passage, d'où l'on arrive).
 //
@@ -416,7 +421,7 @@ export async function creerHippodrome(renderer, options = {}) {
     };
     const extruder = (pts, h, y0, mur, toit, fen) => {
       let g; try { g = new THREE.ExtrudeGeometry(new THREE.Shape(pts.map(([x, z]) => v2(x, z))), { depth: h, bevelEnabled: false }); } catch { return; }
-      g.rotateX(-Math.PI / 2); g.translate(0, y0, 0); geos.push(peindre(g.toNonIndexed(), mur, toit, fen));
+      g.rotateX(-Math.PI / 2); g.translate(0, y0, 0); geos.push(peindre(g.index ? g.toNonIndexed() : g, mur, toit, fen));
     };
     const C = (hex) => new THREE.Color(hex);
     const bloc = (R, s0, s1, t0, t1, y0, y1, mur, toit = mur, fen = 0) => extruder([auPoint(R, s0, t0), auPoint(R, s1, t0), auPoint(R, s1, t1), auPoint(R, s0, t1)], y1 - y0, y0, C(mur), C(toit), fen);

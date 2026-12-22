@@ -260,6 +260,18 @@ async function monter(renderer, gltf, Q, { base = "./", largeur = 1080, hauteur 
     const cleAvant = m.customProgramCacheKey ? m.customProgramCacheKey() : ""; m.customProgramCacheKey = () => cleAvant + "|" + cle; };
   const NORMALE_PLATE = "normalize(cross(dFdx(vMondeT), dFdy(vMondeT)))", NORMALE_MATIERE = "inverseTransformDirection(normal, viewMatrix)";
   const FACE = THREE.FrontSide; // le GLB sort de Blender en double face ; le décor fusionné n'a que des faces tournées vers la salle
+  // (22/12) les poteaux ont été cuits sous les projecteurs chauds du film : crème à côté des lignes et des maillots, blancs
+  // sous les lampes neutres d'aujourd'hui. Leur couleur garde ses ombres, sans sa teinte.
+  const blanchirButs = (o) => {
+    const P = o.geometry.attributes.position, C = o.geometry.attributes.color; if (!P || !C) return;
+    o.updateWorldMatrix(true, false); const p = new THREE.Vector3(); // (positions quantifiées : l'échelle est dans le nœud)
+    for (let i = 0; i < P.count; i++) {
+      p.fromBufferAttribute(P, i).applyMatrix4(o.matrixWorld);
+      const x = Math.abs(p.x); if (x < 14.85 || x > 16 || Math.abs(p.z) > 1.62 || p.y > 2.12) continue;
+      const v = Math.max(C.getX(i), C.getY(i), C.getZ(i)); if (v > 0.06) C.setXYZ(i, v / teinte.r, v / teinte.g, v / teinte.b);
+    }
+    C.needsUpdate = true;
+  };
   const plansEcran = {}; const gabarits = {}; const lotsPlaces = []; const aRetirer = [];
   let planSol = null;
   decor.traverse((o) => {
@@ -272,7 +284,7 @@ async function monter(renderer, gltf, Q, { base = "./", largeur = 1080, hauteur 
     if (genre === "cuit") o.material = une("cuit:" + ex.lumiere, () => { const mat = new THREE.MeshBasicMaterial({ color: teinte, side: FACE, ...lumiereDe(m, ex.lumiere, o.name) });
       if (ex.lumiere === "LM_ouest") eclat(mat, TUNNEL, 0.45, 0.04, NORMALE_PLATE, "bola-plateau-tunnel-couloir-v2"); return mat; });
     else if (genre === "cuit_sommets") o.material = une("sommets:" + o.name, () => { const mat = new THREE.MeshBasicMaterial({ vertexColors: true, side: FACE, color: teinte.clone().multiplyScalar((o.userData.echelle || 1) * (N[o.name] ?? 1)) });
-      if (o.name === "st_mobilier") eclat(mat, HALO, 0.42, 0.012, NORMALE_PLATE, "bola-plateau-halo-mobilier-v1"); return mat; }); // (l'acier du gril sous le cube : rugosité 0,42, métal sombre)
+      if (o.name === "st_mobilier") { blanchirButs(o); eclat(mat, HALO, 0.42, 0.012, NORMALE_PLATE, "bola-plateau-halo-mobilier-v1"); } return mat; }); // (l'acier du gril sous le cube : rugosité 0,42, métal sombre)
     else if (genre === "emissif") o.material = une("emissif", () => new THREE.MeshBasicMaterial({ vertexColors: true, side: FACE, color: teinte.clone().multiplyScalar(ex.facteur || 1) }));
     else if (genre === "emissif_tex") o.material = une("emissif_tex", () => { m.map.anisotropy = 8; return new THREE.MeshBasicMaterial({ map: m.map, vertexColors: true, side: FACE, color: new THREE.Color().setScalar(ex.facteur || 1) }); });
     else if (genre === "alpha") o.material = une("alpha:" + m.name, () => ex.coupe
