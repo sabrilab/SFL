@@ -307,7 +307,7 @@ function deuxManettes(graine: number) {
   // au lot C ; la même que celle du banc physique, npx tsx tools/jeu-banc.ts --graine=7)
   // (14/12 : l'élan de Bola 27 réuni avec la passe #32 ; 72b56bf5 à la passe #32 seule, bac69fd2 à l'élan seul)
   // (22/12 : la balle jouée par de vraies touches, sim/foulee.js, cb74d363 ; avant, 0d8f5b60)
-  const REF = '6163c565'; // (22/12 : dribbles, tacles, passes, frappes et contrôles dessinés, sim/figures.js, tacles.js, frappes.js et controles.js, joués aussi par l'IA)
+  const REF = '8b9b1be8'; // (22/12 : dribbles, tacles, passes, frappes et contrôles dessinés, sim/figures.js, tacles.js, frappes.js et controles.js, joués aussi par l'IA)
   verifier('IA contre IA inchangée (graine 7)', empreinte(m) === REF, `${empreinte(m)} (attendu ${REF}, celle du banc physique)`);
 }
 

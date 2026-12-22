@@ -35,10 +35,10 @@ const VOL = 0.22;        // s : sans aucun pied au sol plus longtemps que ça, i
 const BAISSE = 0.13;     // m : ce que le bassin rend à une jambe trop courte pour la balle (une fente : jambes.js, PAS.fente)
 
 // ─────────────────────────────────────────── les pieds ────────────────────────────────────────────
-/** Ce que fait le pied d'un rôle (S ou O), dans l'ordre : ses appuis et ses contacts. Une fois par fiche. */
+/** Ce que fait le pied d'un rôle (S ou O), dans l'ordre : ses appuis et ses contacts. Une fois par fiche (et chaque fois qu'elle est récrite : F.n). */
 const FILS = new WeakMap();
 function filDe(F, role) {
-  let c = FILS.get(F); if (!c) FILS.set(F, (c = {}));
+  let c = FILS.get(F); if (!c || c.n !== F.n) FILS.set(F, (c = { n: F.n }));
   if (c[role]) return c[role];
   const L = [];
   for (const A of F.appuis?.[role] ?? []) L.push({ sol: true, t0: A[0], t1: A[1] >= 9 ? Infinity : A[1], A, T: null, k: -1 });
@@ -86,7 +86,7 @@ export function creerPiedsFigure(versMonde3) {
   const a = V(), b = V(), v = V(), v2 = V(), v3 = V(), o0 = V(), h0 = V(), h1 = V(), eC = { x: 0, z: 0, cap: 0 }, eB = { x: 0, z: 0 };
   versMonde3(o0.set(0, 0, 1), o0); const K = Math.atan2(o0.x, o0.z); // du cap du jeu à celui du monde affiché
   const T_ = new Float64Array(12), Xs = new Float64Array(12), Zs = new Float64Array(12), Ls = new Float64Array(12), Gs = new Float64Array(12), Hs = new Float64Array(12), TH = new Float64Array(12), TG = new Float64Array(12);
-  let D = null, F = null, t = 0, fig = null, o = null;
+  let D = null, F = null, t = 0, fig = null, o = null, lu = null;
   const ecart = { x: 0, z: 0 }; // le corps affiché, par rapport à son trajet (un autre joueur le retient)
 
   const capCourse = (u) => { auPlan(D.plan, u, eC); return K + D.h0 + D.c * eC.cap; };
@@ -261,7 +261,7 @@ export function creerPiedsFigure(versMonde3) {
    * à l'arrêt, le corps ne vient pas au-dessus d'un pied posé loin devant. On le rapproche du milieu du chemin de sa hanche.
    */
   function rapprocher(Z, S, u, p) {
-    duCorps(u, Z.role * 0.09, 0, h0); duCorps(Math.min(S.t1, u + 0.36, F.duree), Z.role * 0.09, 0, h1);
+    duCorps(u, Z.role * 0.09, 0, h0); duCorps(Math.min(S.t1, u + 0.36, F.ctl ? Infinity : F.duree), Z.role * 0.09, 0, h1); // (un contrôle : son trajet est écrit au-delà)
     const chemin = Math.hypot(h1.x - h0.x, h1.z - h0.z) / 2, mx = (h0.x + h1.x) / 2, mz = (h0.z + h1.z) / 2, d = Math.hypot(p.x - mx, p.z - mz);
     const k = Math.min(1, Math.max(0.14, Math.sqrt(Math.max(0, PORTEE * PORTEE - chemin * chemin))) / (d || 1));
     p.x = mx + (p.x - mx) * k; p.z = mz + (p.z - mz) * k;
@@ -335,7 +335,7 @@ export function creerPiedsFigure(versMonde3) {
       const A = S.A, u = Math.max(S.t0, Z.pose);
       if (S.monde) a.set(S.monde[0], 0, S.monde[1]); else duCorps(A[6] ?? u, A[2], A[3], a);
       if (!F.tir) rapprocher(Z, S, u, a); else aPortee(Z, u, a);
-      N.t = u; N.x = a.x; N.z = a.z; N.h = 0; N.l = pres(capCourse(u) + D.c * A[4] * DEG, capCorps(u)); N.g = (A[3] > 0.24 ? -7 : 8) * DEG;
+      N.t = u; N.x = a.x; N.z = a.z; N.h = 0; N.l = pres(capCourse(u) + D.c * A[4] * DEG, capCorps(u)); N.g = ((A[7] ?? A[3]) > 0.24 ? -7 : 8) * DEG;
       N.vx = N.vz = N.vl = 0; N.vh = -0.55; N.vg = 0;
       if (F.air) return N; // (elle passe au-dessus)
       if (F.ctl) degager(Z, P, S, N); else ecarter(Z, P, S, N);
@@ -423,6 +423,16 @@ export function creerPiedsFigure(versMonde3) {
     }
   }
 
+  /** (22/12) Un contrôle, récrit au contact (sim/controles.js, ecrirePas) : chaque pied finit ce qu'il fait, et lit la suite neuve. */
+  function relire(Z, P, dt) {
+    const S = Z.fil[Z.i], L = filDe(F, Z.role > 0 ? 'S' : 'O');
+    let k = L.findIndex((x) => (S.sol ? x.A === S.A : x.k === S.k && !x.sol)); const suit = k < 0;
+    if (suit) k = L.findIndex((x) => x.sol && x.t1 > t + 0.02);
+    Z.fil = L; Z.i = k < 0 ? L.length - 1 : k;
+    if (Z.mode === 'sol') { Z.l0 = pres(P.lacet, capCorps(t)); Z.pose = t; } // (il pivote de là où il en est)
+    else if (Z.mode === 'air' && suit) decoller(Z, P, dt, false); // (il va ailleurs : la courbe repart de sa pose, avec sa vitesse)
+  }
+
   function pied(i, dt) {
     const Z = etats[i], P = o.pieds[i];
     if (F.tir && Z.role === 1 && !Z.retenu) {
@@ -498,18 +508,20 @@ export function creerPiedsFigure(versMonde3) {
     contact: (i) => etats[i].contact,
     /** (22/12) Une passe ou une frappe (pas un dribble) : ses pieds enjambent la balle, ils n'en font pas le tour. */
     tir: () => !!F.tir,
+    /** (22/12) Dans combien de temps ce pied en l'air se pose, d'après la fiche (s) : la foulée qui reprend la main finit le même pas. */
+    vol: (i) => { const Z = etats[i]; return Z.mode === 'air' && Z.fil?.[Z.i]?.sol ? Math.max(0, Z.fin.t - t) : null; },
     /** Ce pied va au ballon ou en vient : rien ne l'en écarte (le ballon frappé part plus vite que lui). */
     auBallon: (i) => etats[i].mode === 'balle' || (etats[i].mode === 'tir' && t > F.touches[0].t - 0.07 && t < F.touches[0].t + 0.12),
     /** Le premier instant : qui est posé, qui est en l'air, d'après la vraie foulée. */
-    commencer(D1) { D = D1; F = D.F; frappe.commencer(); for (const Z of etats) { Z.fil = null; Z.contact = null; } },
+    commencer(D1) { D = D1; F = D.F; lu = F.n; frappe.commencer(); for (const Z of etats) { Z.fil = null; Z.contact = null; } },
     /** fig : { D, t, v (vitesse du ballon, jeu), ct (contact annoncé), dy, pos (le corps affiché, jeu) }. */
     maj(fig1, o1, dt) {
       fig = fig1; o = o1; t = fig.t;
       auPlan(D.plan, t, eC); duDepart(D, eC.x, eC.z, eB); ecart.x = fig.pos.x - eB.x; ecart.z = fig.pos.z - eB.z;
-      let neufs = false;
+      let neufs = false; const recrite = lu !== F.n; lu = F.n;
       for (let i = 0; i < 2; i++) {
         const Z = etats[i], P = o.pieds[i];
-        if (Z.fil) continue;
+        if (Z.fil) { if (recrite) relire(Z, P, dt); continue; }
         neufs = true;
         const role = (i === 0) === (D.c > 0) ? 'S' : 'O';
         Z.fil = filDe(F, role); Z.role = role === 'S' ? 1 : -1; Z.passages = F.passages?.[role] ?? []; Z.i = 0; Z.pose = 0; Z.prec.t = 0; Z.fige.length = 0; Z.s0 = 0.125; Z.roule = 0; Z.retenu = false;

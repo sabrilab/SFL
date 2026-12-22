@@ -25,7 +25,7 @@
 // Pur : ni three, ni DOM ; les maths de maths.js (le jeu en ligne).
 import { CORPS, JEU, PAS } from './constantes.js';
 import { balleApres, hauteurApres } from './ballon.js';
-import { cadence, clamp, enrouler } from './corps.js';
+import { APPUIS, cadence, clamp, enrouler } from './corps.js';
 import { auPlan, corriger } from './figures.js';
 import { appuiFoulee, phasePied } from './foulee.js';
 import { appuiPour } from './frappes.js';
@@ -220,23 +220,54 @@ export function tracerPrise(j, C, V) {
   const P0 = PRISES[C.type], D = trajetPrise(j, C, V), { T } = C, reste = D.reste;
   // ── les pieds ──
   const vT = hypot(D.v1x, D.v1z), tient = P0.tient, apres = apresPour(V.stop, reste, tient), duree = T + apres;
-  // l'appui : sous le corps, hors du chemin de la balle (placeAppui) ; il porte jusqu'à ce que l'autre se repose
-  const tS = T + tient + (V.stop ? 0.15 : 0.115);
-  const quitteO = V.stop ? 9 : tS + (vT < 2 ? 0.05 : -0.03), po = clamp((reste / DEG) * 0.35, -30, 30);
+  // l'appui : sous le corps, hors du chemin de la balle (placeAppui) ; il porte jusqu'à ce que l'autre se repose (ecrirePas)
   const xS = phasePied(j.phase, C.pied), decolleS = Math.max(0, Math.min(T - 0.13, C.garde ? T - 0.17 : Math.max(C.tp - 0.02, T - 0.2)));
-  // (le pied qui l'a prise se repose devant : le premier pas de la sortie ; à l'arrêt, à côté de la balle)
-  const pas = V.stop ? [0.17, 0.02] : [0.11, 0.14 + 0.05 * Math.min(4, vT + 1.5)];
   D.F = {
     ctl: C.type, T, duree, vT, garde: C.garde, lance: C.lance, stop: V.stop, reste, portee: 1.15,
     touches: [{ t: T, pied: 'S', surface: P0.surface, ici: [C.qx, C.qz], tient, v: [0, 0, 1] }],
-    appuis: {
-      S: [[-1, decolleS, C.qx * 0.5, -0.1, 0, 0], [tS, 9, pas[0], pas[1], V.stop ? -14 : -4, V.stop ? null : 0]],
-      O: [C.garde ? [-1, quitteO, C.ox, C.oz, 0, po, T] : [C.tp, quitteO, C.ox, C.oz, 8, po, T]],
-    },
+    appuis: { S: [[-1, decolleS, C.qx * 0.5, -0.1, 0, 0]], O: [C.garde ? [-1, 9, C.ox, C.oz, 0, 0, T] : [C.tp, 9, C.ox, C.oz, 8, 0, T]] },
+    repose: { part: 0.115, arret: [0.15, 0.17, 0.02, -14] },
     passages: {}, fin: { pied: 'S', phase: 0.1 }, regard: T + tient + 0.12,
-    phase: [[0, xS > 0.88 ? xS - 1 : xS], [T, 0.76], [tS, 1], [Math.max(duree, tS + 0.02), 1 + 0.6 * Math.max(0.02, duree - tS)]],
+    phase: [[0, xS > 0.88 ? xS - 1 : xS], [T, 0.76]],
   };
+  ecrirePas(D, V);
   return D;
+}
+
+/** La part de la foulée où un pied porte, dans les premiers pas (il pousse : plus longtemps que dans une course lancée). */
+const porteA = (s) => clamp(0.5 - 0.055 * (s - 1.5), 0.27, 0.5);
+/** L'allure du trajet à l'instant t du geste (m/s). */
+function allureA(P, t) { auPlan(P, t - 0.01, e0); auPlan(P, t + 0.01, e1); return hypot(e1.x - e0.x, e1.z - e0.z) / 0.02; }
+/**
+ * (22/12, au soir) Les pas de la sortie, écrits sur le trajet et avec lui : le pied qui l'a prise se repose, l'autre part, passe devant, se
+ * pose, et ainsi de suite au rythme d'un départ (corps.js, APPUIS), jusqu'à ce que la foulée reprenne la main, sur le même pied au même
+ * instant (F.phase). Un pied se pose là où sera sa hanche au milieu de son appui, un peu en arrière quand il pousse, déjà tourné comme le
+ * corps le sera. S'il s'arrête, il se repose à côté d'elle et plus rien ne bouge.
+ *
+ * C'est récrit au contact, pour le stick tel qu'il est alors : ces pas n'étaient écrits qu'au départ du geste ; poussé juste après, le
+ * stick changeait la course sans changer les pieds, et il repartait les deux derrière lui, plantés comme pour un arrêt.
+ */
+export function ecrirePas(D, V) {
+  const F = D.F, P = D.plan, T0 = F.touches[0], fin = T0.t + T0.tient, { S, O } = F.appuis, K = F.phase;
+  S.length = O.length = 1; K.length = 2; F.stop = V.stop; F.n = (F.n ?? 0) + 1;
+  if (F.repose.leve != null) S[0][1] = F.repose.leve;
+  if (V.stop) {
+    const [d, x, z, lacet] = F.repose.arret, tS = fin + d, tF = Math.max(F.duree, tS + 0.02);
+    O[0][1] = 9; O[0][5] = 0;
+    if (F.repose.leve != null && F.vT < 0.6) S[0][1] = 9; else S.push([tS, 9, x, z, lacet, null]); // (la poitrine, sur place : il ne bouge plus)
+    K.push([tS, 1], [tF, 1 + 0.6 * (tF - tS)]);
+    return;
+  }
+  const tS = fin + F.repose.part, s0 = allureA(P, tS), f = s0 < 5.6 ? Math.max(cadence(s0, true), APPUIS.depart) : cadence(s0, true), p0 = porteA(s0);
+  // (l'appui du contact pivote avec le corps, jusqu'au bout de son tour s'il est court ; il part quand l'autre porte, un peu avant s'il court)
+  O[0][1] = tS - (0.5 - p0) / f + (s0 < 2 ? 0.04 : 0); O[0][5] = clamp((F.reste / DEG) * 0.35, -30, 30);
+  for (let k = 0; k < 3; k++) {
+    const t = tS + (0.5 * k) / f, s = allureA(P, t), p = porteA(s) / f, u = t + 0.5 * p, a = clamp(((allureA(P, u) - s) * 2) / p, -6, 6);
+    auPlan(P, t, e0); const cap = e0.cap; auPlan(P, u, e0);
+    // [de, à, x, z, lacet à la pose, lacet au départ, vu du corps à quel instant, combien il se pose devant la hanche]
+    (k % 2 ? O : S).push([t, k < 2 ? t + p : 9, (k % 2 ? -1 : 1) * (k ? 0.075 : 0.09), -0.014 * a, (e0.cap - cap) / DEG + (k % 2 ? 4 : -4), null, u, 0.5 * p * s - 0.014 * a]);
+  }
+  for (let k = 0; k < 4; k++) K.push([tS + 0.25 * k, 1 + 0.25 * k * f]);
 }
 
 /**
@@ -267,6 +298,7 @@ export function suitePrise(j, D, t, V) {
   const F = D.F;
   F.reste = V.stop ? 0 : enrouler(D.c * enrouler(V.h - D.h0) - P.cap[i0]);
   F.duree = t + apresPour(V.stop, F.reste, F.touches[0].tient);
+  ecrirePas(D, V);
   return F.duree;
 }
 

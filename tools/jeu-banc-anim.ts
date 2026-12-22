@@ -23,6 +23,7 @@
 //   · (22/12) les dribbles dessinés à la main (sim/figures.js, rendu/figures.js), un par un, à quatre allures et des deux côtés, avec
 //     le ballon tel qu'il est affiché : pied posé qui ne bouge pas, semelle sur l'herbe, bon côté du pied contre le ballon à l'instant
 //     du contact, ni pied ni tibia dans le ballon, aucun os qui saute.
+//   · (22/12, au soir) la sortie des contrôles de balle : 72 passes, le stick poussé avant, pendant ou après (mesurerSorties).
 //   npx tsx tools/jeu-banc-anim.ts              tout (≈ 1 min)
 //   npx tsx tools/jeu-banc-anim.ts --vite       2 matchs au lieu de 4
 //   npx tsx tools/jeu-banc-anim.ts --figures    les dribbles dessinés seulement (BANC_DETAIL=1 : un par un)
@@ -432,6 +433,48 @@ function mesurerTirs() {
   verifier('Passes et frappes : aucun os qui saute', T.saut < 48 * Math.PI / 180, `au plus ${(T.saut * 180 / Math.PI).toFixed(0)}° en 1/60 s (${T.ou.saut})`);
 }
 
+/**
+ * (22/12, au soir) La sortie d'un contrôle (sim/controles.js, ecrirePas) : une passe qui vient de quatre côtés, un joueur arrêté, qui
+ * trottine ou qui court, un stick poussé avant la balle, juste après le début du geste, ou une fois la balle prise. Le corps ne part pas
+ * comme une planche (les deux pieds derrière lui), la semelle posée reste sur l'herbe, le pied qui passe se lève.
+ */
+function mesurerSorties() {
+  const dt = 1 / 60, DEG = Math.PI / 180, T: Any = { essais: 0, joue: 0, traine: 0, ou: '', sous: [], bas: 0, passages: 0 };
+  const h = new THREE.Vector3(), f = new THREE.Vector3(), q = new THREE.Quaternion();
+  for (const vient of [0, 90, 180, 250]) for (const v of [0, 3, 5]) for (const pousse of [-0.2, 0.05, 0.3]) for (const vers of [-70, 40]) {
+    const M: Any = creerMonde({ graine: 77, humains: [true, false], aides: [1, 0], presents: [3, 4, 5] }), ici = `passe ${vient}°, ${v} m/s, stick ${vers}° à ${pousse} s`;
+    demarrer(M, { intro: false }); M.controleFixe = [4, null]; T.essais++;
+    const j = M.joueurs[4], B = M.balle, s = Math.sin(vient * DEG), k = Math.cos(vient * DEG), arrive = 0.75, za = 3 - v * arrive;
+    poser(j, 0, 3, Math.PI, -v); poser(M.joueurs[5], 0, -14.4, 0); poser(M.joueurs[3], 7.6 * s, za + 7.6 * k, vient * DEG + Math.PI);
+    B.p.x = 7 * s; B.p.y = 0.11; B.p.z = za + 7 * k; B.v.x = -10 * s; B.v.y = 0; B.v.z = -10 * k; rouler(B); B.possesseur = null; B.dernier = 3; B.dernierT = M.t; B.recepteur = 4;
+    const P = creerPerso(false), A = creerAnimateur(P, { gardien: false, versMonde3: (x: Any, out: Any) => out.set(x.x, x.y ?? 0, x.z) });
+    const cache: Any = {}, I: Any = { x: 0, z: 0, cap: 0 }, bc = creerBoucle(M), bI = { x: 0, y: 0, z: 0 }, r = Math.PI + vers * DEG, prec = [0, 0], vol = [0, 0];
+    let debut = -1, apres = 0, derriere = 0;
+    for (let i = 0; i < 130 && apres < 0.6; i++) {
+      const t = i * dt, part = debut >= 0 ? t >= debut + pousse : pousse < 0 && t > arrive + pousse;
+      avancer(bc, dt, () => [part ? { dx: Math.sin(r), dz: Math.cos(r), allure: 1, sprint: 0, stickHumain: 1 } : v ? { dx: 0, dz: -1, allure: v / 5.5, sprint: 0, stickHumain: 1 } : { dx: 0, dz: 0, allure: 0, sprint: 0 }, null], 1, () => { M.evts.length = 0; });
+      balleInterpolee(bc, bI); joueurInterpole(bc, 4, I); P.racine.position.set(I.x, 0, I.z); P.racine.rotation.y = I.cap;
+      const e = etatAnim(M, j, I, porteur(M), bI, cache, 0.11, 0); A.maj(e, dt); P.racine.updateMatrixWorld(true);
+      const la = !!e.fig?.D.F.ctl; if (la && debut < 0) { debut = t; T.joue++; }
+      if (debut < 0) continue;
+      if (!la) { if (A.diag.etat !== 'loco') break; apres += dt; }
+      const vj = Math.hypot(j.v.x, j.v.z), ux = j.v.x / (vj || 1), uz = j.v.z / (vj || 1); let loin = 0;
+      for (let n = 0; n < 2; n++) {
+        const S = P.semelles[n]; P.os[n ? 'rightupleg' : 'leftupleg'].getWorldPosition(h); S.os.getWorldPosition(f); const av = (f.x - h.x) * ux + (f.z - h.z) * uz;
+        if (av < -0.15) loin++;
+        S.os.getWorldQuaternion(q).multiply(S.inv); for (let m = 0; m < 2; m++) S.pts[m].copy(S.f).multiplyScalar(S.bouts[m]).setY(-S.h).applyQuaternion(q).add(f);
+        const y = S.pts[pointe(S)].y; vol[n] = A.diag.tenus[n] ? 0 : vol[n] + dt;
+        if (A.diag.tenus[n]) T.sous.push(-y); else if (!la && vj > 2.5 && prec[n] < 0 && av >= 0 && vol[n] > 0.05) { T.passages++; if (y < 0.035) T.bas++; }
+        prec[n] = av;
+      }
+      derriere = vj > 1.5 && loin === 2 ? derriere + dt : 0; if (derriere > T.traine) { T.traine = derriere; T.ou = ici; }
+      if (derriere > 0.19 && process.env.BANC_DETAIL) console.log('  traîne', derriere.toFixed(2), ici);
+    }
+  }
+  verifier('Contrôles : la sortie', T.joue >= T.essais * 0.9 && T.traine < 0.2, `${T.joue} contrôles dessinés sur ${T.essais} ; les deux pieds derrière lui ${T.traine.toFixed(2)} s au plus (${T.ou})`);
+  verifier("Contrôles : la semelle sur l'herbe, le pied qui passe levé", quantile(T.sous, 0.995) < 0.016 && T.bas <= T.passages * 0.06, `${T.sous.length} images de pied posé, ${(quantile(T.sous, 0.995) * 100).toFixed(1)} cm sous l'herbe au pire (99,5e centile) ; ${T.bas} pas au ras de l'herbe sur ${T.passages}`);
+}
+
 if (!figuresSeules) {
 // 1) des matchs IA contre IA
 for (let g = 1; g <= (vite ? 2 : 4); g++) {
@@ -550,6 +593,7 @@ verifier('Coups reçus et bassin', cocs > 5 && bassinMax <= 0.12, `${cocs} chocs
 }
 mesurerFigures();
 mesurerTirs();
+mesurerSorties();
 
 console.log(`\n${echecs ? `${echecs} critère(s) manqué(s)` : "banc d'animation : tout est vert"} (${resume.length} contrôles)`);
 process.exit(echecs ? 1 : 0);
