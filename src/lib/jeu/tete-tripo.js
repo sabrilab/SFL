@@ -18,6 +18,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { PEAUX } from './tete-pate.js';
+import { creerTeteMaison } from './tete-maison.js';
 
 // les repères des têtes du kit (tete-kit.js), en mètres depuis l'os de la tête
 const Y_YEUX = 0.098, Y_MENTON = -0.028, Y_HAUT = 0.212, LEVER = 0.02, UNITE = 2 / (Y_HAUT - Y_MENTON);
@@ -30,6 +31,8 @@ const lisse = (v, a, b) => { const t = Math.max(0, Math.min(1, (v - a) / (b - a)
 const TETES = new Map();
 /** Garde une tête prête (objet rendu par creerTeteTripo) sous un identifiant. */
 export function enregistrerTete3d(id, objet) { TETES.get(id)?.userData.dispose?.(); TETES.set(id, objet); }
+/** La couleur de peau de la tête gardée (têtes « maison », tete-maison.js) : celle du corps s'y accorde. null sinon. */
+export const teinteTete3d = (id) => (id ? TETES.get(id)?.userData.teinte ?? null : null);
 /** Une copie de la tête gardée (géométrie et matière partagées), ou null. */
 export function teteTripoPour(id) {
   const o = id ? TETES.get(id) : null;
@@ -40,6 +43,20 @@ export function teteTripoPour(id) {
   return c;
 }
 
+/** Un fichier image (Blob) → une image prête à dessiner. */
+const imageDe = (blob) => new Promise((ok, non) => { const u = URL.createObjectURL(blob), im = new Image(); im.onload = () => { URL.revokeObjectURL(u); ok(im); }; im.onerror = () => { URL.revokeObjectURL(u); non(new Error('image')); }; im.src = u; });
+/**
+ * Prépare une tête gardée et la pose sous son identifiant. contenu : un GLB de Tripo (ArrayBuffer), ou les deux portraits
+ * d'une tête « maison » ({ face, profil }, des Blob ; tete-maison.js).
+ */
+export async function poserTete(id, contenu, apparence = {}, options = {}) {
+  if (contenu?.face) {
+    const t = await creerTeteMaison(await imageDe(contenu.face), await imageDe(contenu.profil));
+    if (!t) throw new Error('kit absent');
+    enregistrerTete3d(id, t);
+  } else enregistrerTete3d(id, await creerTeteTripo(contenu, apparence, options));
+}
+
 // ── le stockage sur l'appareil ──
 const BASE = 'bola27', MAGASIN = 'tetes';
 const ouvrir = () => new Promise((ok, non) => {
@@ -47,7 +64,7 @@ const ouvrir = () => new Promise((ok, non) => {
   r.onupgradeneeded = () => r.result.createObjectStore(MAGASIN);
   r.onsuccess = () => ok(r.result); r.onerror = () => non(r.error);
 });
-/** Garde le GLB d'une tête sur l'appareil. */
+/** Garde une tête sur l'appareil : un GLB de Tripo, ou les deux portraits d'une tête « maison ». */
 export async function garderGlb(id, octets) {
   const db = await ouvrir();
   await new Promise((ok, non) => { const t = db.transaction(MAGASIN, 'readwrite'); t.objectStore(MAGASIN).put(octets, id); t.oncomplete = ok; t.onerror = () => non(t.error); });
@@ -62,7 +79,7 @@ export async function listerGlb() {
     return v.map(String);
   } catch { return []; }
 }
-/** Le GLB gardé (ArrayBuffer) ou null. */
+/** La tête gardée (ArrayBuffer, ou { face, profil }) ou null. */
 export async function lireGlb(id) {
   try {
     const db = await ouvrir();

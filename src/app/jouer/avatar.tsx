@@ -82,10 +82,10 @@ const VUES: { case: number; fleche: "" | "droite" | "gauche" }[] = [
 const CLE_CODE = "bola27.code3d";
 const CLE_FAITES = "bola27.tetes.faites";
 const CLE_DERNIERE = "bola27.tete3d.derniere"; // la dernière tête 3D faite ici : on peut toujours la remettre // têtes faites sur cet appareil (une seule sans code d'essai)
+type TeteGardee = ArrayBuffer | { face: Blob; profil: Blob };
 type Tripo = {
-  creerTeteTripo: (o: ArrayBuffer, a: Apparence) => Promise<unknown>;
-  enregistrerTete3d: (id: string, o: unknown) => void;
-  garderGlb: (id: string, o: ArrayBuffer) => Promise<void>;
+  poserTete: (id: string, contenu: TeteGardee, a: Apparence) => Promise<void>;
+  garderGlb: (id: string, contenu: TeteGardee) => Promise<void>;
 };
 
 export default function EditeurAvatar({ onFermer, onValider }: { onFermer: () => void; onValider: (a: Apparence) => void }) {
@@ -185,6 +185,21 @@ export default function EditeurAvatar({ onFermer, onValider }: { onFermer: () =>
     return c.toDataURL("image/jpeg", 0.9).split(",")[1];
   };
   // les vues prises → la tête : dépôt, tâche, attente, rapatriement sur l'appareil, mise au style
+  /** La tête est faite : gardée sur l'appareil, posée sur le joueur, et l'éditeur s'ouvre dessus. */
+  const finir = async (id: string, contenu: TeteGardee, face: string | null, analyseFace: Analyse | null) => {
+    const T = (await import("@/lib/jeu/tete-tripo.js")) as unknown as Tripo;
+    const base = tp!.normaliserApparence({ ...(apparenceRef.current ?? {}), ...(analyseFace?.apparence ?? {}), tete3d: id });
+    await T.poserTete(id, contenu, base);
+    await T.garderGlb(id, contenu);
+    try {
+      localStorage.setItem(CLE_FAITES, String(+(localStorage.getItem(CLE_FAITES) || 0) + 1));
+      localStorage.setItem(CLE_DERNIERE, id);
+    } catch {}
+    setApparence(base);
+    setVignette(face ? (face.startsWith("https://") ? face : `data:image/jpeg;base64,${face}`) : null);
+    setOnglet("peau");
+    setEtape("editeur");
+  };
   const fabriquer = async (vues: (string | null)[], analyseFace: Analyse | null) => {
     setPhase("3d");
     setEtape("tripo");
@@ -212,19 +227,7 @@ export default function EditeurAvatar({ onFermer, onValider }: { onFermer: () =>
         octets = await (await fetch(j.url)).arrayBuffer();
       } else octets = await r.arrayBuffer();
       setProgres3d(0.95);
-      const T = (await import("@/lib/jeu/tete-tripo.js")) as unknown as Tripo;
-      const id = `tripo-${tache}`;
-      await T.garderGlb(id, octets);
-      const base = tp!.normaliserApparence({ ...(apparenceRef.current ?? {}), ...(analyseFace?.apparence ?? {}), tete3d: id });
-      T.enregistrerTete3d(id, await T.creerTeteTripo(octets, base));
-      try {
-        localStorage.setItem(CLE_FAITES, String(+(localStorage.getItem(CLE_FAITES) || 0) + 1));
-        localStorage.setItem(CLE_DERNIERE, id);
-      } catch {}
-      setApparence(base);
-      setVignette(vues[0] ? (vues[0].startsWith("https://") ? vues[0] : `data:image/jpeg;base64,${vues[0]}`) : null);
-      setOnglet("peau");
-      setEtape("editeur");
+      await finir(`tripo-${tache}`, octets, vues[0], analyseFace);
     } catch (e) {
       setErreur(e instanceof Error ? e.message : "La tête n'a pas pu se faire");
       setEtape("tete3d");
@@ -338,7 +341,7 @@ export default function EditeurAvatar({ onFermer, onValider }: { onFermer: () =>
     let fini = false;
     (async () => {
       const T = (await import("@/lib/jeu/tete-tripo.js")) as unknown as Tripo & { listerGlb: () => Promise<string[]> };
-      const ids = (await T.listerGlb()).filter((k) => k.startsWith("tripo-"));
+      const ids = (await T.listerGlb()).filter((k) => k.startsWith("tripo-") || k.startsWith("maison-"));
       let id: string | null = null;
       try {
         id = localStorage.getItem(CLE_DERNIERE);
@@ -353,11 +356,11 @@ export default function EditeurAvatar({ onFermer, onValider }: { onFermer: () =>
   const remettre3d = async () => {
     if (!teteGardee || !tp) return;
     try {
-      const T = (await import("@/lib/jeu/tete-tripo.js")) as unknown as Tripo & { lireGlb: (id: string) => Promise<ArrayBuffer | null> };
+      const T = (await import("@/lib/jeu/tete-tripo.js")) as unknown as Tripo & { lireGlb: (id: string) => Promise<TeteGardee | null> };
       const octets = await T.lireGlb(teteGardee);
       if (!octets) return;
       const base = tp.normaliserApparence({ ...(apparenceRef.current ?? {}), tete3d: teteGardee });
-      T.enregistrerTete3d(teteGardee, await T.creerTeteTripo(octets, base));
+      await T.poserTete(teteGardee, octets, base);
       setApparence(base);
     } catch {
       setErreur("La tête 3D n'a pas pu revenir");
@@ -409,8 +412,27 @@ export default function EditeurAvatar({ onFermer, onValider }: { onFermer: () =>
     };
     im.src = `data:image/jpeg;base64,${prises.current[0]}`;
   };
-  const creer3d = () => {
+  // (22/12, Sabri : « si on crée un modèle nous-mêmes qui, à partir de l'image, repère et puisse faire le visage ») la tête
+  // « maison » (tete-maison.js) : faite sur l'appareil, en une seconde, d'après les deux portraits, sans Tripo ni crédits.
+  // Si le visage ne se lit pas sur les portraits, on repasse par Tripo.
+  const creer3d = async () => {
     setPhase("3d");
+    setEtape("tripo");
+    setProgres3d(0.3);
+    setErreur(null);
+    try {
+      const prendre = async (u: string) => {
+        const r = await fetch(`/tete3d?image=${encodeURIComponent(u)}&code=${encodeURIComponent(code3d)}`);
+        if (!r.ok) throw new Error(`image ${r.status}`);
+        return r.blob();
+      };
+      const [face, profil] = await Promise.all([prendre(portraits[0]), prendre(portraits[1])]);
+      setProgres3d(0.7);
+      await finir(`maison-${Date.now()}`, { face, profil }, portraits[0], analyseScan.current);
+      return;
+    } catch (e) {
+      console.warn("[bola27] tête maison impossible, on passe par Tripo", e);
+    }
     // la face et le profil stylés, aux places des vues du scan (le profil garde le sens de la photo de côté)
     fabriquer([portraits[0], portraits[1], null, null], analyseScan.current);
   };
@@ -969,7 +991,7 @@ export default function EditeurAvatar({ onFermer, onValider }: { onFermer: () =>
       )}
 
       {etape === "portrait" && (
-        // le portrait stylé, de face et de profil : on le regarde avant de dépenser les crédits Tripo
+        // le portrait stylé, de face et de profil : on le regarde avant d'en faire la tête
         <div className="flex flex-1 flex-col items-center justify-center gap-6 px-5">
           <p className="text-[22px] font-black tracking-[-0.01em]">Ton portrait</p>
           <div className="grid w-full max-w-[460px] grid-cols-2 gap-3">
@@ -983,7 +1005,6 @@ export default function EditeurAvatar({ onFermer, onValider }: { onFermer: () =>
           <button onClick={creer3d} className="flex h-14 w-full max-w-[320px] items-center justify-center rounded-full bg-white text-[17px] font-bold text-black">
             Créer ma tête en 3D
           </button>
-          <p className="-mt-3 text-[12px] text-white/45">30 crédits Tripo</p>
           <div className="flex gap-5 text-[13px] text-white/60">
             <button onClick={styliser} className="underline underline-offset-2">Redessiner</button>
             <button onClick={() => setEtape("verif")} className="underline underline-offset-2">Revoir le scan</button>

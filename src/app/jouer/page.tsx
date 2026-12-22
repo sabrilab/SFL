@@ -425,30 +425,38 @@ export default function JouerPage() {
         // tête ») ton avatar (./avatar.tsx) sur les cinq joueurs de ton équipe (les Noirs ; les Blancs pour celui qui
         // rejoint un match à deux), celui de ton pote sur les cinq autres ; contre l'IA, les autres sont tirés au hasard
         const invite = roleDeux === "invite";
-        // (15/12) ta tête 3D de Tripo, gardée sur l'appareil : préparée avant le match (sinon la tête à composants)
+        // (15/12) ta tête 3D (Tripo, ou « maison » depuis le 22/12), gardée sur l'appareil : préparée avant le match (sinon la tête à composants)
         const tonAvatar = lireAvatar();
         if (typeof tonAvatar?.tete3d === "string") {
           try {
             const T = await import("@/lib/jeu/tete-tripo.js");
             const octets = await T.lireGlb(tonAvatar.tete3d);
-            if (octets) T.enregistrerTete3d(tonAvatar.tete3d, await T.creerTeteTripo(octets, tonAvatar));
+            if (octets) await T.poserTete(tonAvatar.tete3d, octets, tonAvatar);
           } catch {}
         }
-        // (17/12, Sabri : « tu me les mets sur le terrain, en jeu, pour voir ce que ça fait ») les têtes Tripo d'essai de
-        // Coucou Pops, Ilyes, Jouneid et Sid Ali sur les Noirs (défenseur, latéral, relayeur, attaquant), même si tu as ton
-        // propre avatar (le gardien et l'autre camp gardent les avatars) ; ?tetes=non les retire. Les GLB de Tripo sont dans
-        // public/jeu/tetes/essai/ : depuis le 17/12 au soir, faits d'un portrait stylé face + profil (« propre » : rien à
-        // repeindre au cou) ; les premières, d'après la photo de la carte, sont gardées en *-photo.glb.
+        // (17/12, Sabri : « tu me les mets sur le terrain, en jeu, pour voir ce que ça fait ») Sid Ali, Jouneid, Ilyes et
+        // Coucou Pops sur les Noirs (défenseur, latéral, relayeur, attaquant), même si tu as ton propre avatar (le gardien
+        // et l'autre camp gardent les avatars). (22/12) leurs têtes « maison » (tete-maison.js), d'après les deux portraits
+        // de public/jeu/tetes/essai/. ?tetes=tripo remet celles de Tripo, pour comparer ; ?tetes=non les retire.
         let apparences = apparencesEquipes(tonAvatar, avatarPote, invite ? 1 : 0);
-        if (new URLSearchParams(window.location.search).get("tetes") !== "non") {
+        const tetes = new URLSearchParams(window.location.search).get("tetes");
+        if (tetes !== "non") {
           try {
             const T = await import("@/lib/jeu/tete-tripo.js");
             const essai: [string, number][] = [["sidali", 2], ["jouneid", 3], ["ilyes", 2], ["zak", 2]];
             const faites = await Promise.all(essai.map(async ([n, peau]) => {
-              const r = await fetch(`/jeu/tetes/essai/${n}.glb`);
-              if (!r.ok) return null;
               const id = `essai-${n}`;
-              T.enregistrerTete3d(id, await T.creerTeteTripo(await r.arrayBuffer(), { peau }, { propre: true }));
+              const lire = async (f: string) => {
+                const r = await fetch(`/jeu/tetes/essai/${f}`);
+                if (!r.ok) throw new Error(f);
+                return r;
+              };
+              try {
+                if (tetes === "tripo") await T.poserTete(id, await (await lire(`${n}.glb`)).arrayBuffer(), { peau }, { propre: true });
+                else await T.poserTete(id, { face: await (await lire(`${n}-face.webp`)).blob(), profil: await (await lire(`${n}-profil.webp`)).blob() });
+              } catch {
+                return null;
+              }
               return { peau, tete3d: id } as unknown as Apparence;
             }));
             const base = (apparences ?? Array(10).fill(null)) as unknown as (Apparence | null)[];

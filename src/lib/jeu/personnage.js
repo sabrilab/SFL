@@ -9,7 +9,7 @@
 import * as THREE from 'three';
 import { creerTetePate, corpsDe } from './tete-pate.js';
 import { chargerKit, creerTeteKit } from './tete-kit.js';
-import { teteTripoPour } from './tete-tripo.js';
+import { teteTripoPour, teinteTete3d } from './tete-tripo.js';
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { loadPak } from './pak.js';
@@ -248,6 +248,9 @@ export async function creerPersonnage({ modele = 'homme', tenue = 'noirs', tete 
   };
   const footballeur = modele === 'footballeur';
   const morph = footballeur && apparence ? corpsDe(apparence) : null;
+  // (22/12) tête « maison » : le corps prend exactement la peau de la tête
+  // (0,84 : la texture du corps est plus claire que celle de la tête sous les mêmes projecteurs)
+  if (morph) morph.peau = teinteTete3d(apparence.tete3d)?.clone().multiplyScalar(0.84) ?? morph.peau;
   const maillots = [];
   corps.traverse((o) => {
     if (!o.isSkinnedMesh) return;
