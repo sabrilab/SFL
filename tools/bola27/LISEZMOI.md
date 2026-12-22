@@ -405,11 +405,14 @@ et des artefacts à trouver, « comme Pokémon Go ».
   sont peints, vus du ciel, dans une petite image qui suit le joueur (`creerPres`), avec l'ombre douce au pied des choses.
   Loin, une seconde carte d'ombre (`creerOmbreLoin`) ; sous la pluie, la rue redessinée à l'envers pour les flaques
   (`creerReflet`, appareils solides). Les lueurs et les couleurs passent par l'image des matchs (`rendu/image.js`, `graduer`).
+  Les corps à moins de seize mètres écrivent leurs articulations avant chaque image (`creux`, `aventure.js`) : l'ombre des bras
+  et de la tête suit leurs gestes, comme dans les matchs (`rendu/lumiere.js`).
 - **Le décor** : `facades.js` (briques, fenêtres et leurs pièces, vitrines, portes, au pixel), `sol.js` (chaussée, trottoirs, pavés,
   passages, flaques, feuilles mortes), `arbres.js` (les essences de chaque monde), `mobilier.js` (voitures, réverbères, bancs,
   stores, terrasses, enseignes, baraques à frites, parasols), `terrains.js` (les terrains de sport de la carte), `ciel.js`,
   `meteo.js` (pluie, éclats, feuilles, parapluies, bruit de la pluie synthétisé). Autour d'un match : `decor-match.js`, à la
   lumière du plateau. Coût mesuré : 110 à 305 appels et 0,3 à 1 million de triangles par image, pas plus qu'avant la refonte.
+  Ni arbre ni réverbère derrière la cage d'un un contre un, du côté où la caméra recule (`cacheLeJeu`, `places.js`).
 - **Les maisons où l'on entre** (22/12, écrit : « rends des maisons accessibles, qu'on puisse rentrer dedans […] trouver dedans
   de l'argent, des artefacts, des trucs à collectionner ») : 43, tirées des vraies portes de la carte (`maisons.js` ; toujours les
   mêmes). On ne change pas de scène : `seuils.js` perce le mur là où est la porte, `maisons-vue.js` dessine la rue et la pièce dans
