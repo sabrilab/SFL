@@ -32,6 +32,10 @@
 //     utilise les commandes de la table (piqué, enroulée, ras de terre, passe puissante, profondeur lobée, centre lobé,
 //     centre tendu) ; la variété vient d'un bruit borné à graine ;
 //   · le tacle à bon escient (point 15) : pas en série, la récupération au pied de face, le glissé de côté (tacleIA).
+//
+// (22/12, Bola : « atteindre un niveau FIFA ») Chacun regarde où il va : deux courses qui vont se croiser s'évitent d'avance, l'un
+// passe devant, l'autre derrière (croiser) ; une place qui bouge d'un mètre ne fait pas demi-tour à tout le monde (rejoindre) ; et
+// un porteur qui n'avance plus est pressé, où qu'il soit (FIGE).
 import { PAS, CORPS as C, LB, BUT_DL, JEU, butDe, sens, ELAN, TERRAIN, suivreTerrain } from './constantes.js';
 // (14/12, sorties de terrain) pour l'IA, le fond est la ligne de but (à 30 cm près), plus le panneau 1 m derrière ; sur
 // les côtés, ses repères étaient déjà à l'intérieur des lignes de touche (BX = le panneau)
@@ -922,9 +926,11 @@ function attaque(m, j, it, cx, cz, vmax, p) {
   // (correctifs #32, D7 du contrôle du jeu) les alas tiennent la largeur : leur appel reste dans le couloir de leur côté
   // (à 1 m près de leur poste vers l'axe) ; ce sont le fixo et le pivot qui viennent en soutien du porteur pressé ; une ala
   // marquée de près (à moins de 2,2 m) se démarque où elle peut
-  const ala = (poste === 'aileBalle' || poste === 'aileFaible') && p && p.e === j.e && adversaireProche(m, j).d > 2.2;
-  const a = appel(m, j, cx, cz, p, poste === 'fixo', ala);
-  j.intention = poste === 'fixo' ? 'soutien' : poste === 'aileBalle' ? 'ecartement' : poste === 'pivot' ? 'pivot' : 'diagonale';
+  // (22/12) en 2-2, le second défenseur tient sa ligne comme le fixo : ses appels vers l'avant défaisaient le carré
+  const soutien = poste === 'fixo' || (poste === 'aileBalle' && m.tactique?.[j.e]?.dispositif === 'carre');
+  const ala = !soutien && (poste === 'aileBalle' || poste === 'aileFaible') && p && p.e === j.e && adversaireProche(m, j).d > 2.2;
+  const a = appel(m, j, cx, cz, p, soutien, ala);
+  j.intention = soutien ? 'soutien' : poste === 'aileBalle' ? 'ecartement' : poste === 'pivot' ? 'pivot' : 'diagonale';
   if (!a) return { cx, cz, vmax };
   const tete = p && (hypot(p.v.x, p.v.z) < 3.5 || (p.decision ?? 1) < 0.2);
   // (le pas de course de l'appel : 5,4 m/s, l'allure propre du clip de course ; au sprint quand le porteur relève la

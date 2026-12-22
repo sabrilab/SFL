@@ -521,7 +521,8 @@ pas(m, [intention, null]);       // 1/120 s ; les mêmes intentions que le match
 ```
 
 - `presents` (défaut `[4, 9]`) : à deux contre deux ou plus, c'est l'IA d'équipe du match qui joue ; seul contre un, `sim/duel.js`.
-- `force` : le niveau d'en face, de 0,75 (débutant) à 1,45 (très fort). `premier` : le nombre de buts qui arrête la partie.
+- `force` : le niveau d'en face, de 0,75 (débutant) à 1,45 (très fort) : son temps de réaction, ses tacles, ses dribbles, et ce
+  qu'il croit des tiens (`credule`, `sim/dribbles.js`). `premier` : le nombre de buts qui arrête la partie.
 - Les cotes (`LB`, `BX`, `BUT_DL`…) sont des liaisons vives reposées à chaque `pas(m)` : deux mondes de tailles différentes
   peuvent vivre dans la même page. Un calcul fait au chargement d'un module à partir d'elles passe par `suivreTerrain`.
 - `rendu/petit-but.js` (`creerPetitBut`) : le petit but, aux cotes de la simulation.
@@ -554,6 +555,30 @@ pas(m, [intention, null]);       // 1/120 s ; les mêmes intentions que le match
 - **Les bancs** : `npx tsx tools/jeu-banc-anim.ts --vite` (12 contrôles), `npx tsx tools/jeu-banc-gestes.ts` (chaque commande, le
   gardien, les tacles), `npx tsx tools/jeu-banc.ts --vite` (60 contrôles, 2 min).
 - Empreinte de la graine 7 : `22fba317`.
+
+## Départs, freinages, changements d'appui, foulée (22/12/2026)
+
+« Tu mets comme objectif d'atteindre ce jeu triple A […] un niveau FIFA », « avoir la même structure que [le pack] et même
+meilleur que lui ». Le pack du commerce range ses courses en départs, freinages, arrêts, demi-tours et pas d'ajustement, chacun
+pour les deux pieds : c'est cette structure, avec nos mouvements.
+
+- **Dans la simulation** (`sim/corps.js`, `APPUIS`) : un corps ne démarre, ne freine et ne tourne que par ses pieds. Au départ,
+  un pied se lève tout de suite ; balle au pied, celui qui la pousse. Pour couper sa course, il presse le pas jusqu'à poser le
+  pied extérieur. À plus de 4,4 m/s, le demi-tour se prend en pleine course (`CORPS.volte`). Balle au pied, les pas sont plus
+  courts et plus vifs.
+- **Dans le rendu** : `rendu/elan.js` dit de combien le corps penche, s'assied et ouvre les bras ; l'arrêt est une vraie capture
+  (`stop`, `stop_r`), dont le pied se plante là où le corps finira ; `rendu/jambes.js` tient chaque pied au sol aussi longtemps
+  que chez un homme à cette vitesse, et le pose là où la jambe arrive vraiment. Clips : paquet `player5` (à charger partout où
+  un joueur de champ court : `match.js`, `aventure.js` ; sans lui, la course simple).
+- **Entre joueurs** (`sim/contacts.js`, `sim/ia.js`) : deux courses qui vont se croiser s'évitent d'avance ; un choc s'amortit
+  sur les derniers centimètres et les deux encaissent le temps d'un appui.
+- **Un porteur qui n'avance plus est pressé** au bout de 1,4 s, à deux après 3,2 s (`FIGE`, `sim/ia.js`) : avant, un joueur
+  immobile gardait la balle quarante secondes, seul.
+- **L'arrêt sur la semelle** va chercher la balle (`pasSemelle`, `sim/monde.js`) ; un geste demandé trop tôt attend le pied.
+- **Refaire les clips** : `JEU_MIXAMO=<bibliothèque> node --no-warnings tools/jeu-anims.mjs player5`, puis `node --no-warnings
+  tools/jeu-clips.mjs` (les mesures).
+- **Les bancs** : `tools/jeu-banc-manettes.ts`, lot A, point 4 (arrêt, demi-tour et virage balle au pied, sur douze instants de la
+  foulée) ; `tools/jeu-banc-anim.ts` (glissades, chevilles, os qui sautent).
 
 ## Les jongles avec le ballon du match (22/12/2026)
 

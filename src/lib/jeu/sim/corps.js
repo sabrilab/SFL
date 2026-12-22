@@ -3,11 +3,14 @@
 // La simulation décide des positions et des vitesses ; l'animation suit (rendu/animateur.js). Chaque joueur reçoit à
 // chaque pas une intention (sim/commandes.js : direction, allure, sprint, regard, contenir, protéger…), la même pour le
 // pouce, la manette et l'IA, et ce fichier la change en mouvement avec les limites d'un vrai corps :
-//   · accélération a(v) = a0 (1 − v / 1,08 v_cible) : 0 → 7 m/s en 1,7 s environ (bola-app#32, « du peps » ; 2,5 s avant) ;
+//   · accélération a(v) = a0 (1 − v / 1,08 v_cible) : 0 → 7 m/s en 1,7 s environ (bola-app#32, « du peps » ; 2,5 s avant) ; le
+//     premier pas d'un humain pousse plus fort (22/12) ;
 //   · virage : la direction de la course tourne d'au plus ω = min(16 ; a_lat / v) rad/s, donc un rayon v² / a_lat
 //     (0,2 m à 2 m/s, 2,7 m à 7 m/s ; bola-app#32, a_lat 18 m/s² au lieu de 7,5) ; au-delà de 45° d'écart, le joueur
 //     ralentit, au-delà de 90° il freine sur ses appuis (16 m/s²) ; un demi-tour (plus de 150°) lancé passe par un
-//     freinage court puis le pivot (turn180 joué 2,2 fois, reparti à 4,2 m/s) ; le stick lâché, il s'arrête net (16 m/s²) ;
+//     freinage court puis le pivot (turn180 joué 2,2 fois, reparti à 4,2 m/s) ; à plus de 4,4 m/s, il le prend en pleine course
+//     (22/12, la volte : il plante le pied d'appel loin devant, le bassin bas, la main au ras du sol, et repart ; son côté est celui
+//     du pied qui arrive le plus tôt) ; le stick lâché, il s'arrête net (16 m/s²) ;
 //   · orientation (cap) séparée de la vitesse : en contenant ou en protégeant, le joueur fait face au porteur ou dos
 //     à l'adversaire et se déplace en pas chassés ou en arrière (3 m/s au plus) ;
 //   · gestes à root motion (tacle, chute, roulette, frappe en course, relances du gardien) : la vitesse EST la courbe
@@ -17,7 +20,12 @@
 //     réaccélère jamais et frotte au sol à 7 m/s² ;
 //   · la foulée : une phase φ ∈ [0 ; 2) qui avance de v / L(v) (L, longueur d'une foulée du clip voisin) ; le rendu
 //     y cale les clips de course ; piedLoco donne, à cette phase, où est chaque pied (la touche de balle et le
-//     contrôle se mesurent depuis lui).
+//     contrôle se mesurent depuis lui) ;
+//   · les appuis (22/12, APPUIS) : un corps ne démarre, ne freine et ne tourne que par ses pieds. Au départ arrêté, un pied se
+//     lève tout de suite (balle au pied, celui qui la pousse) et les premiers pas sont vifs ; pour couper sa course, il presse le
+//     pas jusqu'à poser le pied extérieur et reste dessus le temps de pousser ; balle au pied, des pas plus courts et plus vifs ;
+//   · les raccords (22/12) : un geste qui avance prend la vitesse de sa capture sans saut (raccorder), ne traverse pas un autre
+//     corps (retenir), et un joueur heurté encaisse le temps d'un appui avant de repartir (heurt).
 // Pas fixe (constantes.js, PAS), aucune allocation par pas, rien de three.
 import { CORPS as C, DUELS, ELAN, JEU } from './constantes.js';
 import { CLIPS, FPS_CLIPS } from './clips.js';

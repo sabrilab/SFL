@@ -9,9 +9,9 @@
 //   · un changement et un dispositif donnés par un ordre tombent pareil dans deux mondes (la partie en ligne) ;
 //   · chaque dispositif se voit (où sont les quatre joueurs quand l'équipe attaque) et aucun n'écrase les autres.
 //
-//   npx tsx tools/jeu-banc-caractere.ts [--matchs=24] [--partie=mesures|niveaux|gouts|dispositifs]
+//   npx tsx tools/jeu-banc-caractere.ts [--matchs=24] [--partie=mesures|niveaux|gouts|dispositif-<losange|carre|trois|deux>]
 //
-// (sans --partie, les quatre parties tournent en même temps, chacune dans son processus)
+// (sans --partie, les sept parties tournent, trois à la fois, chacune dans son processus)
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
@@ -31,12 +31,17 @@ const { porteur }: Any = Gst;
 const RACINE = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
 const PARTIE = process.argv.find((a) => a.startsWith('--partie='))?.slice(9) ?? '';
 if (!PARTIE) void (async () => {
-  const codes = await Promise.all(['mesures', 'niveaux', 'gouts', 'dispositifs'].map((p) => new Promise<number>((fini) => {
-    let sortie = '';
-    const q = spawn(process.execPath, [...process.execArgv, new URL(import.meta.url).pathname, `--partie=${p}`, ...process.argv.slice(2)], { stdio: ['ignore', 'pipe', 'inherit'] });
-    q.stdout.on('data', (d) => { sortie += d; });
-    q.on('close', (c) => { process.stdout.write(sortie); fini(c ?? 1); });
-  })));
+  // (trois à la fois : la machine a quatre cœurs)
+  const file = ['mesures', 'niveaux', 'gouts', ...(Tac as Any).ORDRE_DISPOSITIFS.map((d: string) => `dispositif-${d}`)], codes: number[] = [];
+  const ouvrier = async () => {
+    for (let p = file.shift(); p; p = file.shift()) codes.push(await new Promise<number>((fini) => {
+      let sortie = '';
+      const q = spawn(process.execPath, [...process.execArgv, new URL(import.meta.url).pathname, `--partie=${p}`, ...process.argv.slice(2)], { stdio: ['ignore', 'pipe', 'inherit'] });
+      q.stdout.on('data', (d) => { sortie += d; });
+      q.on('close', (c) => { process.stdout.write(sortie); fini(c ?? 1); });
+    }));
+  };
+  await Promise.all([ouvrier(), ouvrier(), ouvrier()]);
   console.log(codes.some(Boolean) ? '\nDes ÉCHECS.' : '\nTout est vert.');
   process.exit(codes.some(Boolean) ? 1 : 0);
 })();
@@ -177,37 +182,41 @@ if (PARTIE === 'mesures') {
 }
 
 // ── les dispositifs ──
-if (PARTIE === 'dispositifs') {
-  const T = Tac as Any, n = Math.max(6, Math.round(N / 2));
-  const formes: Record<string, number[]> = {}, bilan: string[] = [];
-  let ok = true;
-  for (const id of T.ORDRE_DISPOSITIFS) {
-    // (les trois coéquipiers du porteur, du plus bas au plus haut : leur avancée par rapport à lui, puis leur largeur)
-    const S = [0, 0, 0, 0, 0, 0]; let k = 0, pris = 0, mis = 0;
-    for (let g = 1; g <= n; g++) {
-      const e = g % 2, m = creerMonde({ graine: 300 + g, humains: [false, false], aides: [0, 0], duree: 90 });
-      m.tactique[e].dispositif = id; demarrer(m, { intro: false });
-      while (m.phase !== 'fin' && m.t < 200) {
-        pas(m, null); m.evts.length = 0;
-        const p = porteur(m);
-        // (l'équipe tient la balle depuis 2 s, au milieu du terrain)
-        if (m.phase === 'jeu' && p && !p.gardien && p.e === e && m.possession.e === e && m.t - m.possession.t > 2 && Math.abs(p.p.z) < 7) {
-          const a = m.joueurs.filter((j: Any) => j.e === e && !j.gardien && j !== p).map((j: Any) => [T.av(e, j.p.z) - T.av(e, p.p.z), Math.abs(j.p.x)]).sort((x: number[], y: number[]) => x[0] - y[0]);
-          a.forEach((v: number[], i: number) => { S[i] += v[0]; S[i + 3] += v[1]; }); k++;
-        }
-      }
-      pris += m.score[1 - e]; mis += m.score[e];
+// (22/12) Un dispositif se voit si, quand l'équipe tient la balle, les trois coéquipiers du porteur sont plus près de ses places que
+// de celles des trois autres. Tout se compare sur les mêmes images : avant, on comparait des moyennes prises sur des matchs
+// différents, et leur hasard (0,5 à 1,5 m) valait presque l'écart cherché.
+if (PARTIE.startsWith('dispositif-')) {
+  const T = Tac as Any, id = PARTIE.slice(11), n = Math.max(6, Math.round(N / 2));
+  const POSTES = ['fixo', 'aileBalle', 'aileFaible', 'pivot'], loin: Record<string, number> = Object.fromEntries(T.ORDRE_DISPOSITIFS.map((d: string) => [d, 0]));
+  /** La plus courte distance moyenne (m) de trois joueurs à trois des quatre places. */
+  const ecartAux = (js: Any[], P: Any[]) => {
+    let b = Infinity;
+    for (let x = 0; x < 4; x++) for (let y = 0; y < 4; y++) for (let z = 0; z < 4; z++) {
+      if (x === y || y === z || x === z) continue;
+      b = Math.min(b, [x, y, z].reduce((s, q, i) => s + Math.hypot(P[q].x - js[i].p.x, P[q].z - js[i].p.z), 0) / 3);
     }
-    formes[id] = S.map((v) => v / (k || 1));
-    if (Math.abs(mis - pris) > n * 0.9) ok = false;
-    bilan.push(`${T.DISPOSITIFS[id].nom} ${formes[id].slice(0, 3).map((v) => v.toFixed(1)).join(' ')} m, largeur ${formes[id].slice(3).map((v) => v.toFixed(1)).join(' ')} (${mis} buts à ${pris}, ${(k * Cst.PAS).toFixed(0)} s de possession)`);
+    return b;
+  };
+  let k = 0, pris = 0, mis = 0;
+  for (let g = 1; g <= n; g++) {
+    const e = g % 2, m = creerMonde({ graine: 300 + g, humains: [false, false], aides: [0, 0], duree: 90 });
+    m.tactique[e].dispositif = id; demarrer(m, { intro: false });
+    for (let i = 0; m.phase !== 'fin' && m.t < 200; i++) {
+      pas(m, null); m.evts.length = 0;
+      const p = porteur(m);
+      // (dix fois par seconde ; l'équipe tient la balle depuis 2 s, au milieu du terrain)
+      if (i % 12 || m.phase !== 'jeu' || !p || p.gardien || p.e !== e || m.possession.e !== e || m.t - m.possession.t < 2 || Math.abs(p.p.z) > 7) continue;
+      const js = m.joueurs.filter((j: Any) => j.e === e && !j.gardien && j !== p);
+      for (const d of T.ORDRE_DISPOSITIFS) {
+        m.tactique[e].dispositif = d;
+        loin[d] += ecartAux(js, POSTES.map((q) => T.placePoste(m, e, q, p.p.x, T.av(e, p.p.z))));
+      }
+      m.tactique[e].dispositif = id; k++;
+    }
+    pris += m.score[1 - e]; mis += m.score[e];
   }
-  // (22/12) la distance entre deux formes : les six écarts ensemble, et non plus le plus grand, qui dépendait trop des douze matchs
-  // (le même dispositif, sur d'autres graines : 0,5 à 1,5 m de différence ; deux dispositifs : 2 à 3,8 m)
-  let mini = 9;
-  const ids = Object.keys(formes);
-  for (let a = 0; a < ids.length; a++) for (let b = a + 1; b < ids.length; b++) mini = Math.min(mini, Math.hypot(...formes[ids[a]].map((v, i) => v - formes[ids[b]][i])));
-  verifier('chaque dispositif se voit', mini > 1.7, `les trois autres joueurs par rapport au porteur : ${bilan.join(' ; ')} ; écart entre deux dispositifs, au moins ${mini.toFixed(1)} m`);
-  verifier('aucun dispositif n\'écrase les autres', ok, `${n} matchs chacun contre le losange`);
+  const E = T.ORDRE_DISPOSITIFS.map((d: string) => [d, loin[d] / (k || 1)] as [string, number]), sien = loin[id] / (k || 1), autre = Math.min(...E.filter((x: Any) => x[0] !== id).map((x: Any) => x[1]));
+  verifier(`${T.DISPOSITIFS[id].nom} se voit`, autre > sien + 0.25, `à ${sien.toFixed(2)} m de leurs places en moyenne, et de celles des autres dispositifs : ${E.filter((x: Any) => x[0] !== id).map((x: Any) => `${T.DISPOSITIFS[x[0]].nom} ${x[1].toFixed(2)} m`).join(', ')} (${(k / 10).toFixed(0)} s de possession)`);
+  verifier(`${T.DISPOSITIFS[id].nom} n'écrase pas les autres`, Math.abs(mis - pris) <= n * 0.9, `${n} matchs contre le losange, ${mis} buts à ${pris}`);
 }
 if (PARTIE) process.exit(echecs ? 1 : 0);

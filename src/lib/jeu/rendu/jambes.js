@@ -16,6 +16,9 @@
 //     (intérieur, cou-de-pied, extérieur, semelle, talon) arrive contre la peau du ballon à l'instant du contact, avec
 //     l'orientation de la cheville qui va avec, puis accompagne la balle avant de reprendre le pas ;
 //   · hors contact, ni le pied ni le tibia n'entrent dans le ballon ;
+//   · (22/12) chaque pied reste au sol aussi longtemps que chez un homme à cette vitesse (partAuSol, volMax), finit de pousser sur
+//     la pointe, et se pose devant sa hanche, là où la jambe arrive vraiment (devantPose) ; en l'air il a de l'élan : un pas qui
+//     change d'avis (un appui pressé, une balle qui arrive) ne le téléporte plus (suivre) ;
 //   · pendant un dribble dessiné (ctx.figure, rendu/figures.js), la fiche du geste dit où vont les pieds ; tout le reste (l'appui
 //     planté, le déroulé, le bassin qui descend, la cinématique inverse) est le même.
 //

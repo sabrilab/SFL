@@ -5,7 +5,9 @@
 //     inverse des masses (95 % de la pénétration, 6 cm par pas et 4 cm par passe de démêlage au plus : jamais de saut ;
 //     contre un panneau ou dans un coin, l'autre prend la part refusée), impulsion J = −(1 + e) v_rel·n / (1/m₁ + 1/m₂)
 //     (e = 0,15) seulement s'ils se rapprochent, frottement tangent 0,3 J. Un joueur lancé dans un autre est freiné,
-//     l'autre est poussé ; un choc fort déséquilibre.
+//     l'autre est poussé ; un choc fort déséquilibre. (22/12) L'approche s'amortit sur les derniers centimètres, le choc se
+//     mesure en entier (m.chocs), et les deux encaissent le temps d'un appui (corps.js, heurt) ; un geste lancé ne pousse pas
+//     dans un corps (bloquer).
 //   · épaule : deux joueurs côte à côte, qui vont dans le même sens, dont un charge (bouton, ou l'IA qui va à la
 //     balle). Le duel se gagne au moment m (v·n) + F dt (×1,3 pour qui protège la balle) ; le perdant prend du
 //     déséquilibre et dérive de côté, le gagnant garde sa ligne.

@@ -195,6 +195,8 @@ function suivre(M: Any, nom: string, duree: number, entrees: ((m: Any) => Any) |
         } else for (const pr of orteilPrec[i]) pr.y = 9;
       }
       if (A.geste) clipsVus.add(A.geste);
+      // (22/12 : le départ n'est pas un geste, c'est un cycle de la course : son poids)
+      if ((P.actions.start?.weight ?? 0) > 0.5) clipsVus.add('start');
       if (e.fig) figuresVues.add(e.fig.D.nom);
       bassinMax = Math.max(bassinMax, A.diag.pose[0]);
       if (e.choc && e.choc.age < 0.02) { cocs++; }

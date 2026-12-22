@@ -11,7 +11,7 @@
 //     des mains du clip (sim/clips.js) donne, image par image, où sont les mains : on choisit l'image, le côté
 //     (k_dive_r ou k_dive_l, joué depuis 0,45 s : l'élan de la capture est sauté), le cap et le rythme (0,8-1,3)
 //     pour que les mains arrivent au point de passage à
-//     l'instant prédit. L'écart qui reste (0,5 m au plus) est pris par un appel au départ. La racine ne bouge plus
+//     l'instant prédit. L'écart qui reste (0,5 m au plus) est pris par un appel au départ, à 3,2 m/s au plus. La racine ne bouge plus
 //     pendant le plongeon (le clip porte déjà le déplacement des hanches) : c'est ce qui le faisait glisser deux fois.
 //     À la fin du clip, il est debout à côté de sa racine : la racine le rejoint (le rendu enchaîne sans fondu).
 //   · Contact : la balle est testée contre les mains (sphère de 0,14 m) et le corps (capsule jusqu'aux mains), sur

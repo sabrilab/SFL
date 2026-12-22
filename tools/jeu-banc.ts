@@ -1391,7 +1391,10 @@ const balleA = (m: Any, x: number, z: number, vx = 0, vz = 0, pos: number | null
       }
       return { m, lectures, buts, filets, butsAvecFilet, emp: empreinte(m), pas: m.pas };
     };
-    const A = jouer(true), B = jouer(false), C = jouer(true, true, 7); // (correctifs #26 : la graine 7, riche en buts ; la 9 n'en a plus aucun depuis les correctifs de l'IA)
+    const A = jouer(true), B = jouer(false);
+    // (22/12 : la première graine, à partir de 7, où quelqu'un marque : un réglage de l'IA change les buts de chaque graine)
+    let C = jouer(true, true, 7), gC = 7;
+    while (!C.buts && gC < 14) C = jouer(true, true, ++gC);
     // une seconde graine, plus riche en buts : mêmes exigences
     const A2 = jouer2(true), B2 = jouer2(false);
     const L = [...A.lectures, ...A2.lectures];
@@ -1499,13 +1502,17 @@ const balleA = (m: Any, x: number, z: number, vx = 0, vz = 0, pos: number | null
   // ── le son (le plan, sans navigateur) et la police ──
   {
     const { planSons, niveauFoule }: Any = Son;
-    const m: Any = creerMonde({ graine: 7, humains: [false, false], aides: [0, 0] }); demarrer(m, { intro: false });
-    const cpt: Record<string, number> = {}; let frappes = 0, buts = 0, borne = true, fins = 0;
-    while (m.phase !== 'fin' && m.pas < 200 * 120) {
-      pas(m);
-      for (const e of m.evts) { if (e.type === 'frappe') frappes++; if (e.type === 'but') buts++; }
-      for (const x of planSons(m.evts, m)) { cpt[x.s] = (cpt[x.s] ?? 0) + 1; if (!(x.g >= 0 && x.g <= 1) || !(Math.abs(x.pan) <= 0.6)) borne = false; if (x.s === 'sifflet' && x.n === 3) fins++; }
-      m.evts.length = 0;
+    let cpt: Record<string, number> = {}, frappes = 0, buts = 0, borne = true, fins = 0;
+    // (22/12 : la première graine, à partir de 7, où quelqu'un marque ; la clameur et le filet s'entendent à un but)
+    for (let g = 7; g < 14 && !buts; g++) {
+      const m: Any = creerMonde({ graine: g, humains: [false, false], aides: [0, 0] }); demarrer(m, { intro: false });
+      cpt = {}; frappes = 0; fins = 0;
+      while (m.phase !== 'fin' && m.pas < 200 * 120) {
+        pas(m);
+        for (const e of m.evts) { if (e.type === 'frappe') frappes++; if (e.type === 'but') buts++; }
+        for (const x of planSons(m.evts, m)) { cpt[x.s] = (cpt[x.s] ?? 0) + 1; if (!(x.g >= 0 && x.g <= 1) || !(Math.abs(x.pan) <= 0.6)) borne = false; if (x.s === 'sifflet' && x.n === 3) fins++; }
+        m.evts.length = 0;
+      }
     }
     const pres = niveauFoule({ balle: { p: { z: 14 }, tir: null } }), loin = niveauFoule({ balle: { p: { z: 0 }, tir: null } }), tir = niveauFoule({ balle: { p: { z: 10 }, tir: { e: 0 } } });
     verifier('Son : chaque événement a son son', cpt.frappe === frappes && (cpt.clameur ?? 0) === buts && fins === 1 && (cpt.rebond ?? 0) > 0 && (cpt.panneau ?? 0) > 0 && (cpt.filet ?? 0) > 0 && borne && pres > loin && tir > pres,

@@ -28,7 +28,9 @@
 // humain (passe « appel » : le passeur repart, l'IA le fait courir ; passe « remise » : vers lui, lancée devant). Le
 // joueur que tient un humain garde UNE action en file (j.file) : demandée pendant un geste, elle part au premier
 // instant libre (ou dès 60 % d'un geste coupable : roulette, feinte, semelle, contrôle), au plus tard 0,9 s après ;
-// c'est ce qui enchaîne crochet → roulette → frappe. L'IA n'a pas de file (son empreinte ne change pas).
+// c'est ce qui enchaîne crochet → roulette → frappe. L'IA n'a pas de file (son empreinte ne change pas). (22/12) Un geste
+// demandé pendant que la balle est encore devant lui (plus d'un mètre) attend 0,45 s au plus que son pied l'atteigne ; l'arrêt
+// sur la semelle, lui, va la chercher (pasSemelle) : en pleine course, un pied la ralentit d'abord.
 //
 // (bola-app#32, lot A) Les actions d'un humain portent leur `commande` (id de entrees/touches.js) et partent à
 // l'appui, chargées (gestes.js) ; ○ sur une balle libre la prend (prendre : elle vient au pied à 1,2 m) ; un second appui

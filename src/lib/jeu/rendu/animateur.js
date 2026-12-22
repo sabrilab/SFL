@@ -10,7 +10,11 @@
 //   · Locomotion : un mélange de clips synchronisé sur la vitesse réelle. Tous les cycles (idle, jog, run, sprint au-delà
 //     de 6 m/s, drib, back, strafe_l, strafe_r ; pour le gardien k_idle, k_side_l, k_side_r) sont posés au temps que
 //     donne la phase de foulée de la simulation (φ, corps.js), calée pour chaque clip sur l'appui de son pied gauche :
-//     le pied d'appui ne saute jamais d'un clip à l'autre, et la cadence suit la vitesse sans borne.
+//     le pied d'appui ne saute jamais d'un clip à l'autre, et la cadence suit la vitesse sans borne. (22/12) Tant qu'il pousse,
+//     et lancé à fond, un joueur de champ joue la capture d'un départ de sprint (start, paquet player5), redressée avec l'allure.
+//   · (22/12) L'élan (rendu/elan.js) : de combien le corps penche, s'assied et ouvre les bras quand il part, freine, coupe sa
+//     course ou se fait heurter ; l'arrêt d'un joueur lancé est une vraie capture (stop, stop_r), dont le pied se plante là où le
+//     corps finira ; le demi-tour en pleine course aussi (volte_l, volte_r).
 //   · Couches procédurales, filtrées (ressorts amortis, aucun bruit) : buste penché à l'accélération et plus bas en
 //     sprint, en arrière au freinage et au contrôle de la poitrine (18°), relevé (assis, 48°) pendant le tacle glissé, roulis dans les virages, au déséquilibre et
 //     vers l'adversaire dans un duel d'épaule, tête et cou vers la balle (60° au plus) ; le coup reçu (hit_l / hit_r,
@@ -19,7 +23,8 @@
 //     amplitudes par deux.
 //   · Les dribbles (22/12, Sabri : « la roulette, j'ai l'impression qu'elle vient d'une animation préfaite ») n'ont pas de
 //     clip : tout le corps, des appuis au regard, est lu dans la fiche du geste (sim/figures.js, rendu/figures.js, pose.js).
-//   · Pieds verrouillés : pendant un appui (table des appuis de sim/clips.js, des cycles et des gestes sur place), le
+//   · Les jambes d'un joueur de champ sont à rendu/jambes.js (pas posés dans le monde, déroulé, contact avec la balle). Ce qui suit
+//     ne vaut que sans elles, et pour le gardien. Pieds verrouillés : pendant un appui (table des appuis de sim/clips.js), le
 //     pied est tenu à sa place au sol par une IK à deux os (cuisse, tibia ; le genou reste dans son plan), correction
 //     plafonnée à 8 cm et relâchée en 60 ms ; le bassin descend (6 cm au plus) quand un pied tenu serait hors de
 //     portée, au lieu de tendre la jambe ; presque à l'arrêt, les deux pieds tiennent leur place (25 cm) et ne sont
