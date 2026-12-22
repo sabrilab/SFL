@@ -250,7 +250,7 @@ export async function creerAventure(boite, { apparence = null, progression, mond
     const air = phase === 'chute' || phase === 'voile', L = boite.clientWidth, H = boite.clientHeight; cam.updateMatrixWorld();
     for (const q of missions) {
       const u = q.vu, d = Math.hypot(q.x - pos.x, q.z - pos.z), d3 = Math.hypot(d, pos.y); u.d = d; const haut = air ? Math.min(420, 14 + d3 * 0.055) : 3.1 + Math.min(16, d * 0.05);
-      tmp.set(q.x, haut, q.z).project(cam); u.on = !jeu && !chez && tmp.z < 1 && Math.abs(tmp.x) < 1.25 && Math.abs(tmp.y) < 1.25 && (air ? d < 11000 : d < 420 || q === cible); u.x = (tmp.x * 0.5 + 0.5) * L; u.y = (0.5 - tmp.y * 0.5) * H; u.e = air ? borne(1.15 - d3 / 14000, 0.5, 1) : borne(1.12 - d / 420, 0.5, 1); u.cible = q === cible || q.m.id === balade?.vise?.id; u.z = tmp.z;
+      tmp.set(q.x, haut, q.z).project(cam); u.on = !jeu && !chez && tmp.z < 1 && Math.abs(tmp.x) < 1.25 && Math.abs(tmp.y) < 1.25 && (air ? d < 11000 : (d < 420 || q === cible) && !(q.place?.porte && d < 13)); /* (devant sa porte, l'enseigne suffit) */ u.x = (tmp.x * 0.5 + 0.5) * L; u.y = (0.5 - tmp.y * 0.5) * H; u.e = air ? borne(1.15 - d3 / 14000, 0.5, 1) : borne(1.12 - d / 420, 0.5, 1); u.cible = q === cible || q.m.id === balade?.vise?.id; u.z = tmp.z;
       const r = air ? borne(d3 * 0.0032, 1.2, 26) : 1.2; q.colonne.scale.set(r, air ? haut * 1.9 : 26, r); const s = !air && q.place?.porte ? borne((d - 14) / 26, 0, 1) : 1; /* (devant une boutique, elle s'efface : on voit la vitrine) */ q.colonne.visible = !(jeu && d < 30) && s > 0 && (air || (d > 3 && d < 700)); q.colonne.material.uniforms.t.value = T; q.colonne.material.uniforms.o.value = (q === cible ? 1 : 0.55) * s;
     }
     // la frappe qui se charge : sa force, et où elle tombe
