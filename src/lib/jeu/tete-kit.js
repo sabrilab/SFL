@@ -206,7 +206,8 @@ export function creerTeteKit(apparence) {
   if (A.elle) piece(geometrie([(KIT.regard ??= { ...S, p: affiner(S.p, 0.42) }), (KIT.cils ??= cils())], def), new THREE.MeshStandardMaterial({ color: poil.clone().multiplyScalar(0.55), roughness: 0.8, metalness: 0, side: THREE.DoubleSide })).castShadow = false;
   if (deux.length) piece(geometrie(deux, def), matPoil('cheveux2', poil));
   if (A.barbe !== 'aucune') {
-    const c = A.barbe === 'pleine' || A.barbe === 'bouc' ? poil : poil.clone().lerp(cible, A.barbe === 'courte' ? 0.3 : 0.62);
+    // (22/12 : 0,3 et 0,62 en lumière linéaire donnaient une barbe blonde à un brun)
+    const c = A.barbe === 'pleine' || A.barbe === 'bouc' ? poil : poil.clone().lerp(cible, A.barbe === 'courte' ? 0.07 : 0.24);
     // le bouc : le menton et la moustache seulement
     const bouc = A.barbe === 'bouc' ? (_n, p, a, b, d) => Math.max(Math.abs(p[a * 3]), Math.abs(p[b * 3]), Math.abs(p[d * 3])) < 0.034 : null;
     piece(geometrie(['Hair_Beard'], def, bouc), matPoil('cheveux1', c));
