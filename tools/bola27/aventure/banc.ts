@@ -87,7 +87,7 @@ for (const monde of ["nord", "rio", "tokyo"] as const) {
     if (h === 12) midi = Math.max(midi, a.allume); if (h === 0) minuit = Math.min(minuit, a.allume);
   }
   dire(sain, `${monde} : une heure ou une météo donne une lumière impossible`); dire(midi < 0.05 && minuit > 0.95, `${monde} : les réverbères s'allument la nuit, pas à midi`);
-  for (let g = 0; g < DEPARTS_TEMPS[monde].length; g++) { const [h, m] = DEPARTS_TEMPS[monde][g] as [number, string], t = creerTemps({ monde, graine: g + 1, heure: h, meteo: m }); let pluie = 0, sec = 0, n = 0; for (let k = 0; k < 40 * 60 * 4; k++) { t.avancer(0.25); n++; if (t.T.pluie > 0.5) pluie++; if (t.T.couvert < 0.2) sec++; } dire(pluie / n > 0.05 && pluie / n < 0.45 && sec / n > 0.1, `${monde}, départ ${g} : en quarante minutes, il pleut ${Math.round((pluie / n) * 100)} % du temps, il fait beau ${Math.round((sec / n) * 100)} %`); }
+  for (let g = 0; g < DEPARTS_TEMPS[monde].length; g++) { const [h, m] = DEPARTS_TEMPS[monde][g] as [number, string], t = creerTemps({ monde, graine: g + 1, heure: h, meteo: m } as never); let pluie = 0, sec = 0, n = 0; for (let k = 0; k < 40 * 60 * 4; k++) { t.avancer(0.25); n++; if (t.T.pluie > 0.5) pluie++; if (t.T.couvert < 0.2) sec++; } dire(pluie / n > 0.05 && pluie / n < 0.45 && sec / n > 0.1, `${monde}, départ ${g} : en quarante minutes, il pleut ${Math.round((pluie / n) * 100)} % du temps, il fait beau ${Math.round((sec / n) * 100)} %`); }
 }
 dire(MORCEAUX.lumieres, "three a changé ses lumières : lumiere.js n'y pose plus l'ombre des maisons");
 
