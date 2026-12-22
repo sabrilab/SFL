@@ -352,7 +352,7 @@ const ficheDe = (p: Progression, nom: string): FicheJoueur => {
 };
 
 /** La fin d'une mission : gagné ou pas, ce que ça rapporte, la note qui monte. */
-function Fin({ titre, gagne, avant, apres, photo, nom, bouton, onSuite, second, onSecond }: { titre: string; gagne: boolean; avant: Progression; apres: Progression; photo: string | null; nom: string; bouton: string; onSuite: () => void; second?: string; onSecond?: () => void }) {
+function Fin({ titre, score, gagne, avant, apres, photo, nom, bouton, onSuite, second, onSecond }: { titre: string; score?: [number, number]; gagne: boolean; avant: Progression; apres: Progression; photo: string | null; nom: string; bouton: string; onSuite: () => void; second?: string; onSecond?: () => void }) {
   const dn = noteDe(apres) - noteDe(avant), dx = apres.xp - avant.xp, dp = apres.pieces - avant.pieces;
   return (
     <Feuille large={gagne && dx > 0}>
@@ -360,7 +360,7 @@ function Fin({ titre, gagne, avant, apres, photo, nom, bouton, onSuite, second, 
         {gagne && dx > 0 && <CarteJoueur P={ficheDe(apres, nom)} photo={photo} largeur={typeof window !== "undefined" && window.innerHeight < 460 ? 150 : 190} />}
         <div className="w-full min-w-0 flex-1">
           <div className="text-[12px] font-semibold text-black/50">{titre}</div>
-          <div className={cn("mt-1 text-[44px] leading-[0.95]", CLASSE_SCORE)}>{gagne ? "Gagné" : "Perdu"}</div>
+          <div className={cn("mt-1 text-[44px] leading-[0.95]", CLASSE_SCORE)}>{gagne ? "Gagné" : score && score[0] === score[1] ? "Match nul" : "Perdu"}{score && <span className="ml-4 tabular-nums text-black/45">{score[0]} – {score[1]}</span>}</div>
           {gagne && (
             <div className="mt-3 flex flex-wrap gap-2 text-[15px] font-bold">
               {dx > 0 && <span className="rounded-full bg-black px-3 py-1.5 leading-none text-white">+{dx} XP</span>}
@@ -447,7 +447,7 @@ export function Histoire({ apparence, photo, nom, match, charge, erreur: echec, 
   const [progres, setProgres] = useState(0);
   const [erreur, setErreur] = useState(false);
   const [feuille, setFeuille] = useState<null | "pays" | "carte" | "terrain">(null);
-  const [fin, setFin] = useState<null | { mission: Mission; gagne: boolean; avant: Progression; apres: Progression }>(null);
+  const [fin, setFin] = useState<null | { mission: Mission; gagne: boolean; avant: Progression; apres: Progression; score?: [number, number] }>(null);
   const [clavier, setClavier] = useState(false);
   const enMatch = !!match;
 
@@ -498,10 +498,10 @@ export function Histoire({ apparence, photo, nom, match, charge, erreur: echec, 
   useEffect(() => {
     if (!matchFini || compte.current === matchFini.cle || !score) return;
     compte.current = matchFini.cle;
-    const gagne = score.noirs > score.blancs, avant = progRef.current, m = matchFini.mission, t = avant.tournoi;
+    const fait: [number, number] = [score.noirs, score.blancs], gagne = fait[0] > fait[1], avant = progRef.current, m = matchFini.mission, t = avant.tournoi;
     // un tournoi ne paie qu'à la fin : entre les deux, on monte d'un tour
-    if (m.tournoi && t) { const dernier = t.tour >= m.tournoi - 1, apres = garder(gagne ? (dernier ? { ...(finir(avant, m, { gagne: true }) ).p, tournoi: null } : { ...avant, tournoi: { ...t, tour: t.tour + 1 } }) : avant); setFin({ mission: m, gagne, avant, apres }); return; }
-    const q = finir(avant, m, { gagne }); garder(q.p); setFin({ mission: m, gagne, avant, apres: q.p });
+    if (m.tournoi && t) { const dernier = t.tour >= m.tournoi - 1, apres = garder(gagne ? (dernier ? { ...(finir(avant, m, { gagne: true }) ).p, tournoi: null } : { ...avant, tournoi: { ...t, tour: t.tour + 1 } }) : avant); setFin({ mission: m, gagne, avant, apres, score: fait }); return; }
+    const q = finir(avant, m, { gagne }); garder(q.p); setFin({ mission: m, gagne, avant, apres: q.p, score: fait });
   }, [matchFini, score, garder]);
   const revenir = (id: string, monde: string) => { setFin(null); setOu((o) => ({ monde, depart: id, n: (o?.n ?? 0) + 1 })); onMatch(null); };
 
@@ -642,7 +642,7 @@ export function Histoire({ apparence, photo, nom, match, charge, erreur: echec, 
         return (
           <div className="pointer-events-auto">
             <Fin
-              titre={suite ? `${m.titre} · ${(tableau(fin.apres.tournoi!.nation, fin.apres.tournoi!.graine) as { tour: string }[])[fin.apres.tournoi!.tour - 1].tour}` : `${m.titre} · ${m.lieu}`} gagne={fin.gagne} avant={fin.avant} apres={fin.apres} photo={photo} nom={nom}
+              titre={suite ? `${m.titre} · ${(tableau(fin.apres.tournoi!.nation, fin.apres.tournoi!.graine) as { tour: string }[])[fin.apres.tournoi!.tour - 1].tour}` : `${m.titre} · ${m.lieu}`} score={fin.score} gagne={fin.gagne} avant={fin.avant} apres={fin.apres} photo={photo} nom={nom}
               bouton={suite ? "Match suivant" : fin.gagne ? "Continuer" : "Rejouer"} onSuite={() => { if (suite) { setFin(null); partir(m, fin.apres.tournoi); } else if (!fin.gagne && t) { setFin(null); partir(m, m.tournoi ? fin.apres.tournoi : null); } else if (t) revenir(m.id, m.monde); else { setFin(null); a?.quitterRue(); if (!fin.gagne) window.setTimeout(() => a?.agir(), 60); } }}
               second={!fin.gagne || suite ? "Retour en ville" : undefined} onSecond={() => { if (t) revenir(m.id, m.monde); else { setFin(null); a?.quitterRue(); } }}
             />
