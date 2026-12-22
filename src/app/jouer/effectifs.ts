@@ -15,8 +15,8 @@ import type { MatchHistoire } from "./histoire";
 
 type Joueur = { nom: string; poste: string; stats: FicheJoueur["stats"]; note: number; numero: number; tete: string | null; qui: "ligue" | "toi" | "pote" | "invente" };
 export type Equipes = [Joueur[], Joueur[]];
-/** Un humain : son nom dans la ligue s'il en a un, sa tête ; et sa carte, quand le mode histoire la connaît. */
-export type Humain = { nom?: string | null; avatar?: Apparence | null; stats?: FicheJoueur["stats"]; note?: number; poste?: string; numero?: number };
+/** Un humain : son nom dans la ligue s'il en a un, sa tête ; et sa carte, quand le mode histoire la connaît (stats : ce qu'on montre ; jeu : ce qu'il a sur le terrain). */
+export type Humain = { nom?: string | null; avatar?: Apparence | null; stats?: FicheJoueur["stats"]; jeu?: FicheJoueur["stats"]; note?: number; poste?: string; numero?: number };
 export type Partie = { graine: number; camp: number; toi: Humain; pote: Humain | null; recues: unknown; mission: MatchHistoire | null };
 
 const { composer, composerMission, duReseau, versReseau, cleDe } = equipesJs as unknown as {

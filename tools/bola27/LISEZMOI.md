@@ -121,7 +121,8 @@ il ne servirait à rien.)
 - Le cloud de l'agent n'a pas de GPU : la fluidité, les images par seconde et le toucher réel sont à juger sur un vrai
   téléphone, sur l'adresse en ligne.
 - Les manettes : le site les lit comme l'app (Gamepad API) ; non essayé avec une vraie manette dans le cloud.
-- Le jeu n’envoie rien : pas de compte. Seule la progression du mode histoire est gardée, sur l’appareil.
+- Le jeu n’envoie rien : la progression du mode histoire est gardée sur l’appareil. Relié au compte Bola, il lit la carte du
+  joueur, et elle seule (« Le compte Bola », plus bas).
 
 ## L'élan (18/11/2026)
 
@@ -374,7 +375,7 @@ et des artefacts à trouver, « comme Pokémon Go ».
 - **Le code** : `src/lib/jeu/aventure/` (`missions.js` les 19 missions et les 2 boutiques, `places.js` où elles tiennent
   dans la ville, `ville.js` la ville, `ciel.js`, `aventure.js` la chute, la marche et la caméra, `jongles.js` et
   `duel.js` les petites missions, pures, `jongles-vue.js` et `duel-vue.js` leur rendu, `cage.js`, `boutique.js`, `objets.js`, `progression.js`, `artefacts.js`,
-  `chasse.js`) ; côté page `src/app/jouer/histoire.tsx` et `vrai-terrain.tsx`. Un 5 contre 5 est le match de toujours :
+  `chasse.js`) ; côté page `src/app/jouer/histoire.tsx`, `histoire-commun.tsx`, `compte.tsx` et `vrai-terrain.tsx`. Un 5 contre 5 est le match de toujours :
   `creerMatch(…, { mission: { ville, lat, lon, tenues, force, feminine, camps } })`. `force` (1 = comme toujours) règle
   les adversaires (`sim/monde.js`, `ia.js`, `gardien.js`) ; sans mission, l'empreinte du banc ne bouge pas.
 - **Se déplacer en ville** (22/12, à la voix : « courir, sprinter […] ça pousse le ballon […] comme Spider-Man, on tire avec
@@ -428,8 +429,19 @@ et des artefacts à trouver, « comme Pokémon Go ».
 - **La photo de ta carte** : `portrait()` (`aventure.js`) prend ton joueur de face, dans le maillot qu'il porte, ciel
   derrière ; refaite à chaque changement de maillot. La photo de l'app passe avant, s'il y en a une.
 - **Ce qui rapporte** : les petites missions des pièces, les 5 contre 5 de l'XP, qui fait monter la note de la carte
-  (76 au départ). Les boutiques se paient en pièces du jeu, jamais en argent. Tout est gardé sur l'appareil
-  (`localStorage`, `progression.js`) : ni compte, ni serveur.
+  (76 au départ, ou la vraie note). Les boutiques se paient en pièces du jeu, jamais en argent. Tout est gardé sur l'appareil
+  (`localStorage`, `progression.js`).
+- **Le compte Bola** (22/12, « Relier tes vrais matchs du dimanche à ta carte dans le jeu ? », réponse : « Oui, avec le compte
+  Bola ») : « Compte Bola », en haut de « Tu tombes où ? » et dans « Ta carte », mène à `getbola.app/bola27/compte` ; le joueur
+  accepte, revient, et sa carte part de la vraie (nom, photo, poste, numéro, six stats, note). Il a en ville la tête qu'il a dans
+  les matchs. Chaque vrai match rapporte une fois (`gainReel`, `relier`) : plus qu'une mission ; la première fois, seul le
+  dernier compte. Relue à l'ouverture et au retour sur le jeu, passé cinq minutes. Le bouton n'existe que si l'app répond.
+  - `aventure/compte.js` : l'aller, le retour (le mot tiré au hasard, le code de cinq minutes, le jeton gardé), et la réponse
+    de l'app remise dans les bornes. `src/app/jouer/compte.tsx` : la pastille, les vrais matchs, l'arrivée d'un match.
+  - Sur le terrain, `statsEnJeu` : au départ on joue comme la carte moyenne de la ligue, ses vrais points forts comptent, ses
+    points faibles ne freinent pas, ce qu'on gagne s'ajoute. La fiche d'un match porte donc `stats` (montrées) et `jeu` (jouées).
+  - Côté app (dépôt SFL, branche par défaut) : `app/api/bola27/compte`, `app/bola27/compte`, `lib/sfl/compte-bola27.ts`.
+  - En local : `localStorage['bola27.app'] = '"http://localhost:3100"'` (lu sur la machine de celui qui code seulement).
 - **Le vrai terrain** : les terrains de l'app (`public/terrains/c`, copiés par `construire.mjs`) et les deux de la ligue
   (`TERRAINS_LIGUE`, `artefacts.js` ; le jour de la finale, à Péronne, un artefact compte triple) ; trois artefacts par
   terrain et par jour, à prendre à moins de quelques mètres, position du téléphone à l'appui ; « Essayer ici, sans rien gagner »
@@ -441,7 +453,7 @@ et des artefacts à trouver, « comme Pokémon Go ».
 - **Rien de réel sans accord** : les équipes, les gens et les marques sont inventés (« Les Rois » pour la salle Dubly,
   les paires des boutiques) ; Afrique 27 n'emploie ni le nom ni les signes de la compétition officielle.
 - **Banc** : `npx tsx tools/bola27/aventure/banc.ts` (chaque mission a sa place, atteinte à pied ; l'XP réservée au 5
-  contre 5 ; les tableaux du tournoi ; les artefacts ; les gens ; le temps qu'il fait).
+  contre 5 ; les tableaux du tournoi ; les artefacts ; le compte Bola ; les gens ; le temps qu'il fait).
   `node --no-warnings tools/bola27/aventure/banc-maisons.mjs` (3 s) : les pièces, leurs seuils, ce qu'on y fouille, les boutiques.
 
 ## Les corps et le ballon : le nouveau rig (22/12/2026)

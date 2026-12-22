@@ -48,12 +48,18 @@ import { jourDe } from './artefacts.js';
 import { objet } from './objets.js';
 import { auFeminin } from './tenues.js';
 import { hasard, tirerApparence } from '../tete-pate.js';
+import { statsEnJeu } from './progression.js';
+import { joueurDeLaLigue } from '../joueurs-ligue.js';
+import { apparenceJoueur } from '../tetes-joueurs.js';
 
 // d'où l'on tombe : à côté des villes, assez haut pour voir toute la région
 const DEPARTS = { nord: { x: 1300, y: 7500, z: -900 }, rio: { x: 2600, y: 6400, z: 2300 }, tokyo: { x: 2300, y: 6400, z: 1900 } }, VOILE_Y = 210;
 const angle = (a) => Math.atan2(Math.sin(a), Math.cos(a)), vers = (a, b, dt, v) => a + (b - a) * (1 - Math.exp(-dt * v)), borne = (v, a, b) => Math.max(a, Math.min(b, v));
 // ce que portent les gens de la rue : des pulls en décembre à Roubaix et à Tokyo, des maillots à Rio
 const PULLS = ['rue_gris', 'rue_rouge', 'rue_marine', 'rue_creme', 'rue_vert', 'rue_moutarde', 'rue_noir'], TENUES_RUE = { nord: PULLS, tokyo: PULLS, rio: ['br', 'blancs', 'br2', 'ng', 'ci', 'noirs'] };
+
+// relié à son compte Bola, un joueur de la ligue a en ville la tête qu'il a dans les matchs (tetes-joueurs.js : ceux qui ont dit oui)
+const teteDuCompte = async (carte) => { const j = carte?.sfl ? joueurDeLaLigue(carte.nom) : null; return j && apparenceJoueur(j.tete ?? j.nom); };
 
 // le temps qu'il fait dans chaque monde : il continue d'une visite à l'autre, tant que la page est ouverte
 const TEMPS = {}, CHUTES = {};
@@ -80,7 +86,7 @@ export async function creerAventure(boite, { apparence = null, progression, mond
   let prog = progression, fini = false, phase = depart ? 'sol' : 'chute', cible = null, proche = null, T = 0, ville = null, monteEnCours = null, jeu = null, message = null, charge = 0, pause = false;
   const porte = () => ({ tenue: objet(prog.porte.maillot)?.tenue ?? 'noirs', crampons: objet(prog.porte.crampons)?.couleur ?? '#1b1b1e' });
   surProgres(0.05);
-  const monApparence = apparence ?? tirerApparence(hasard(27)); const eclaire = (p) => { eclairerCorps(p.racine, U); const c = p.chausser; if (c) p.chausser = (x) => { c(x); eclairerCorps(p.racine, U); }; return p; }, monCorps = () => creerJoueur({ apparence: monApparence, ...porte(), teteFine: fin, packs: ['player', 'player2', 'player3', 'player4', 'celeb'] }).then(eclaire); let [moi, voile] = await Promise.all([monCorps(), creerVoile(), sol.metro().then(() => surProgres(0.4)), chargerMesuresUrl()]);
+  const monApparence = apparence ?? (await teteDuCompte(progression.carte)) ?? tirerApparence(hasard(27)); const eclaire = (p) => { eclairerCorps(p.racine, U); const c = p.chausser; if (c) p.chausser = (x) => { c(x); eclairerCorps(p.racine, U); }; return p; }, monCorps = () => creerJoueur({ apparence: monApparence, ...porte(), teteFine: fin, packs: ['player', 'player2', 'player3', 'player4', 'celeb'] }).then(eclaire); let [moi, voile] = await Promise.all([monCorps(), creerVoile(), sol.metro().then(() => surProgres(0.4)), chargerMesuresUrl()]);
   surProgres(0.7); scene.add(moi.racine); const ballon = eclaire({ racine: creerBallon() }).racine, pieds = creerPieds(), auxPieds = []; scene.add(ballon, pieds.mesh); moi.racine.add(voile); voile.position.set(0, 5.5, 0);
   // la balade (une par ville montée) ; à l'écran, le même corps, animé comme dans un match
   const vueB = creerVueBalade({ scene, ballon, reduit }), son = creerSon({ reduit }); let balade = null; vueB.habiller(moi); vueB.rendre();
@@ -295,7 +301,7 @@ export async function creerAventure(boite, { apparence = null, progression, mond
       if (jeu) jeu.vue = { ...jv }; etat(); if (['but', 'fini', 'gagne', 'elimine'].includes(ev.type)) foule?.voir('bravo', q.x, q.z);
       if (ev.type === 'gagne' || ev.type === 'fini') { const gagne = ev.type === 'gagne' || ev.gagne; fermer = setTimeout(() => surFinRue(m, { gagne, style: ev.style ?? 1 }), 2800); } // (le temps de la fête)
     };
-    const p = { scene, moi, gens: q.gens, degage, ballon, balle, son, cage: q.cage, reduit, place: { ...q.place, x: q.place.X, z: q.place.Z }, mission: m, surEvenement };
+    const p = { scene, moi, gens: q.gens, degage, ballon, balle, son, cage: q.cage, reduit, place: { ...q.place, x: q.place.X, z: q.place.Z }, mission: m, toi: statsEnJeu(prog), surEvenement };
     jeu = { vue: jv }; const j = lancer(p); eclairerCorps(scene, U); jeu = Object.assign(j, { vue: { ...jv }, q }); foule?.regarder(j.spectacle ?? { x: q.x, z: q.z }, q.cage ? { x: q.x, z: q.z, ux: q.place.ux, uz: q.place.uz } : 5.4); etat();
   }
   let fermer = 0;

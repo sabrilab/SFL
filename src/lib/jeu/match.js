@@ -674,7 +674,7 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, equ
   // (22/12) avec de vraies équipes, ces fiches sont les leurs (majFiches)
   auJeu = fiches ? [] : profilsJoueurs(graine, profils, ROLES, NUMEROS).map((P, k) => ({ ...P, i: k % 5 }));
   // (22/12) qui joue et comment il joue (sim/caractere.js, sim/effectif.js), et la mi-temps ; sans équipes, le monde du banc
-  const reglesMatch = () => ({ terrain, force, equipes: fiches?.map((E) => E.map((P) => P.stats)) ?? null, miTemps: !!miTemps });
+  const reglesMatch = () => ({ terrain, force, equipes: fiches?.map((E) => E.map((P) => P.jeu ?? P.stats)) ?? null, miTemps: !!miTemps });
   let monde0 = creerMonde({ graine, duree, humains: [true, false], aides: [1, 0], tactiques: tactiquesTirees, ...reglesMatch() });
   let boucleSim = creerBoucle(monde0);
   const m = () => boucleSim.m;
