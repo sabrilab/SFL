@@ -774,7 +774,7 @@ export function pasControle(m, j, contact = false, aimant = false) {
   const vs = surface !== 'pied' ? (allant || sj > 1.5 ? clamp(0.55 * Math.max(0, su) + 0.7, 0.7, 2.6) : 0.3) : sj < 0.8 ? 0.5 : clamp(su + 1, 0.8, sj + 1);
   const bh = hypot(b.v.x, b.v.z);
   const rot = bh > 0.5 ? Math.abs(enrouler(atan2(ux, uz) - atan2(b.v.x, b.v.z))) : 0;
-  let q = (contact ? 1 - 0.15 * clamp((vin - 10) / 8, 0, 1) : 1) - Math.max(0, vin - 7) / 20 - 0.35 * (rot / Math.PI) - 0.2 * pr - 0.3 * j.d - (surface !== 'pied' ? 0.1 : 0) + 0.15 * aide
+  let q = (contact ? 1 - 0.15 * clamp((vin - 10) / 8, 0, 1) : 1) - Math.max(0, vin - 7) / 20 - 0.35 * (rot / Math.PI) - 0.2 * pr - 0.3 * j.d - (surface !== 'pied' ? 0.1 : 0) + 0.15 * aide + j.k.controle
     // (lot A) le receveur visé d'une passe la contrôle mieux : il est venu au-devant, il l'attendait
     // (jusqu'à 7 m/s ; plus rien au-delà de 14 m/s : une passe trop appuyée reste dure à contrôler)
     + (b.recepteur === j.i ? 0.25 * clamp((14 - vin) / 7, 0, 1) : 0) + (aimant ? 0.2 : 0);
@@ -1530,7 +1530,7 @@ function lancer(m, j, spec, cible, effleure, pied = 1, nom = '') {
   if (!frappe) {
     // (lot A : une passe d'humain part où il vise, l'aide de la manette ou du pouce tient la direction à 0,3 près ;
     // avant : 1 − 0,5 × aide)
-    let sig = (1 + 3 * p * p + 3 * pr + 2 * (s / CORPS.vSprint)) * DEG * (spec.humain ? 1 - 0.7 * clamp(aide * 2, 0, 1) : 1 - 0.5 * aide);
+    let sig = (1 + 3 * p * p + 3 * pr + 2 * (s / CORPS.vSprint)) * DEG * (spec.humain ? 1 - 0.7 * clamp(aide * 2, 0, 1) : 1 - 0.5 * aide) * j.k.passe;
     h += rng.normal() * sig;
     if (spec.type === 'centre') {
       // (bola-app#26, lot 2) le centre : plus tendu qu'un lob (24 à 34°), il arrive à hauteur de tête (1,5 m) sur le
@@ -1590,6 +1590,7 @@ function lancer(m, j, spec, cible, effleure, pied = 1, nom = '') {
     const tete = /^head/.test(nom), volee = /^(volley|bicycle|shoot2)/.test(nom) && b.p.y > 0.3;
     let v0 = finesse ? JEU.finesseV0[0] + JEU.finesseV0[1] * p : ext ? JEU.exterieurV0[0] + JEU.exterieurV0[1] * p : JEU.frappeV0[0] + JEU.frappeV0[1] * p;
     if (tete) v0 = 8 + 7 * p; else if (volee) v0 *= 0.85;
+    v0 *= j.k.frappe; // (22/12 : son tir à lui, caractere.js ; et sa précision, plus bas)
     // (lot A) R2 + ○ au sol : la frappe forte à ras de terre, plus sèche
     if (spec.ras && !tete && !volee) v0 += 2.5;
     // (l'élan) la frappe surpuissante : armée à fond, deux crans de jauge ; elle part plus vite et plus droite
@@ -1613,7 +1614,7 @@ function lancer(m, j, spec, cible, effleure, pied = 1, nom = '') {
     if (finesse) sig *= 0.5; else if (ext) sig *= 0.8;
     if (tete) sig += 3 * DEG; else if (volee) sig += 4 * DEG;
     if (sur) sig *= ELAN.frappe.erreur;
-    sig *= 1 - JEU.aideHumain.tir * aide; // (17/12 soir : 0,3 avant ; « que les tirs soient mieux gérables »)
+    sig *= (1 - JEU.aideHumain.tir * aide) * j.k.visee; // (17/12 soir : 0,3 avant ; « que les tirs soient mieux gérables »)
     // (lot A, profondeur technique) la frappe parfaite : un second appui à 0,07 s de l'impact ; raté : plus d'erreur
     if (spec.timing === 'parfait') sig /= 2.5; else if (spec.timing === 'rate') sig *= 1.6;
     const bruitH = rng.normal() * sig;

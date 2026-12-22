@@ -93,7 +93,7 @@ export function tempsArrivee(j, x, z) {
   const s = hypot(j.v.x, j.v.z);
   const dans = s > 0.3 ? (j.v.x * dx + j.v.z * dz) / (s * (d || 1)) : 0; // cos de l'écart
   const demi = (1 - dans) * 0.35 * (s / 4); // il faut d'abord tourner ou freiner
-  return d / 6 + demi + (j.mode === 'sol' || j.mode === 'releve' ? 2 : j.mode === 'geste' ? 0.6 : 0);
+  return d / (6 * j.k.vite * j.frais) + demi + (j.mode === 'sol' || j.mode === 'releve' ? 2 : j.mode === 'geste' ? 0.6 : 0);
 }
 
 /** La distance du point (x, z) au segment (ax, az) → (bx, bz). */
@@ -291,7 +291,7 @@ export function tacleIA(m, j, it, p) {
   const db = hypot(b.p.x - j.p.x, b.p.z - j.p.z);
   // (correctifs #26) un porteur coincé dans un coin, presque à l'arrêt : on va au contact franchement
   const coince = hypot(p.v.x, p.v.z) < 1.2 && (Math.abs(p.p.x) > BX - 2.5 || Math.abs(p.p.z) > LB - 0.5) && Math.abs(p.p.z) > LB - 3;
-  const ch = (m.controle[p.e] === p.i ? (m.humains[p.e] ? JEU.aideHumain.tacleIA : 0.16) : 0.1) * (coince ? 2.5 : 1) * m.force[j.e] ** 3;
+  const ch = (m.controle[p.e] === p.i ? (m.humains[p.e] ? JEU.aideHumain.tacleIA : 0.16) : 0.1) * (coince ? 2.5 : 1) * m.force[j.e] ** 3 * j.k.aime.tacler;
   // le tacle debout : la balle devant lui, pas derrière les jambes du porteur
   const devant = (b.p.x - j.p.x) * sin(j.cap) + (b.p.z - j.p.z) * cos(j.cap) > 0.3;
   // la course (ou le cap) du porteur, et d'où vient le défenseur : de face, de côté, de dos
@@ -518,7 +518,7 @@ function couper(m, j) {
     const vt = Math.max(0, v - a * t), dist = (v * v - vt * vt) / (2 * a);
     if (dist > dR - 2 || vt === 0) break;
     const x = b.p.x + ux * dist, z = b.p.z + uz * dist;
-    if (tempsArrivee(j, x, z) <= t - 0.15) return { x, z };
+    if (tempsArrivee(j, x, z) <= t - 0.15 + j.k.coupe) return { x, z };
   }
   return null;
 }
@@ -583,7 +583,7 @@ function porteurIA(m, j, it) {
   conduire(m, j, it);
   // il protège un moment, puis s'en va de l'autre côté (dans un coin : vers le terrain, pas dans les panneaux)
   j.protegeT = proche && dp < 1.4 && hypot(j.v.x, j.v.z) < 2 ? (j.protegeT ?? 0) + PAS : 0;
-  if (j.protegeT > 0 && j.protegeT < (coin ? 0.6 : 1.2)) { it.protege = true; it.regard = proche.p; }
+  if (j.protegeT > 0 && j.protegeT < (coin ? 0.6 : 1.2 * j.k.aime.garder)) { it.protege = true; it.regard = proche.p; }
   else if (j.protegeT > 0 && proche) {
     let ax = j.p.x - proche.p.x, az = j.p.z - proche.p.z, L = hypot(ax, az) || 1; ax /= L; az /= L;
     if (coin) { const tx = cx - j.p.x, tz = cz - j.p.z, T = hypot(tx, tz) || 1; ax = ax * 0.35 + tx / T; az = az * 0.35 + tz / T; L = hypot(ax, az) || 1; ax /= L; az /= L; }
@@ -643,14 +643,16 @@ function decider(m, j, it, proche, dp, coin) {
   const xg = ferme ? 0 : chanceBut(m, e, j.p.x, j.p.z) * (1 - 0.35 * presse);
   // (la patience : plus la possession dure, plus la frappe se tente ; à 4 s, le seuil baisse d'un tiers, à 7 s de moitié)
   const P = m.possession, dure = P && P.e === e ? m.t - P.t : 0;
-  const seuil = T.seuilFrappe * (perdTard ? 0.65 : 1) * (dure > 7 ? 0.5 : dure > 4 ? 0.67 : 1);
+  // (22/12 : A, ce que ce joueur-là aime faire : caractere.js)
+  const A = j.k.aime;
+  const seuil = T.seuilFrappe * (perdTard ? 0.65 : 1) * (dure > 7 ? 0.5 : dure > 4 ? 0.67 : 1) * A.tirer;
   const bruit = () => rng.u() * 0.12;
   const coupFranc = !!m.ecart && m.ecart.e !== e;
   let best = { k: 'conduite', v: -Infinity };
   // la frappe
   // (au-dessus du seuil, elle passe avant presque tout ; en dessous, de 0,03 à lui, elle se compare aux autres choix)
   if (xg >= seuil) best = { k: 'frappe', v: 0.7 + xg * 2 + bruit() };
-  else if (xg >= 0.03) best = { k: 'frappe', v: 0.15 + xg * 4.5 + bruit() };
+  else if (xg >= 0.03) best = { k: 'frappe', v: 0.15 + (xg * 4.5) / A.tirer + bruit() };
   // les passes
   const der = m.passes[m.passes.length - 1];
   for (const o of m.joueurs) {
@@ -664,7 +666,7 @@ function decider(m, j, it, proche, dp, coin) {
     const ouvert = couloirLibre(m, e, m.balle.p.x, m.balle.p.z, o.p.x, o.p.z, 1.0);
     const dA = av(e, o.p.z) - aJ;
     const xgO = chanceBut(m, e, o.p.x, o.p.z);
-    let v = clamp(dA, -8, 10) * 0.05 * T.progression + xgO * 2.5 + 0.11 * Math.min(libreO, 4) + presse * 0.25 + T.garder + (ouvert || bonus < 0.5 ? bonus : bonus * 0.3);
+    let v = clamp(dA, -8, 10) * 0.05 * T.progression + xgO * 2.5 * o.k.finit + 0.11 * Math.min(libreO, 4) + presse * 0.25 + T.garder + (ouvert || bonus < 0.5 ? bonus : bonus * 0.3) + A.passer;
     if (d > 13) v -= (d - 13) * 0.06 * T.longue;
     if (libreO < 1.3) v -= 0.5;
     // (le coup franc : les adversaires tenus à 3 m, la passe sûre d'abord, au pied d'un coéquipier libre)
@@ -674,7 +676,7 @@ function decider(m, j, it, proche, dp, coin) {
     const avance = o.v.z * s;
     let k = null;
     if (ouvert) {
-      if (avance > 2.5 && dA > 1 && espaceDevant(m, o, 0, s) > 3) k = { k: 'profondeur', v: v + 0.25 * T.profondeur };
+      if (avance > 2.5 && dA > 1 && espaceDevant(m, o, 0, s) > 3) k = { k: 'profondeur', v: v + 0.25 * T.profondeur + A.lancer };
       else k = { k: 'passe', v, puissante: d > 11 && T.id === 'direct' };
     } else if (!coupFranc && d > 8 && libreO > 3.5 && (dA > 2 ? o.prof && m.t < o.prof.t : d > 10)) k = { k: dA > 2 ? 'profondeurLobee' : 'lob', v: v - 0.5 };
     // le centre : d'un côté, près du but, vers un receveur dans l'axe
@@ -689,17 +691,17 @@ function decider(m, j, it, proche, dp, coin) {
   // la conduite et le dribble
   const ux = -j.p.x * 0.15, L0 = hypot(ux, s) || 1;
   const esp = espaceDevant(m, j, ux / L0, s / L0);
-  const vConduite = 0.08 * Math.min(esp, 6) + (aJ < 4 ? 0.05 : esp > 3 ? 0.12 : 0) - presse * 0.5 - (coin ? 1 : 0) - (Math.abs(j.p.x) > BX - 1.6 ? 0.3 : 0) + bruit();
+  const vConduite = 0.08 * Math.min(esp, 6) + (aJ < 4 ? 0.05 : esp > 3 ? 0.12 : 0) - presse * 0.5 - (coin ? 1 : 0) - (Math.abs(j.p.x) > BX - 1.6 ? 0.3 : 0) + bruit() + A.conduire;
   if (vConduite > best.v) best = { k: 'conduite', v: vConduite };
   // (22/12, Bola : « t'inspirer vraiment de FIFA Volta dans la dynamique ») le un contre un se tente : le défenseur vient de face,
   // seul, et il reste entre un quart de seconde et une seconde avant le contact (à moins de 2 m, tout de suite)
-  if (proche && !proche.gardien && dp > 1.2 && dp < 4 && hypot(j.v.x, j.v.z) > 1 && m.t - (j.dribbleT ?? -9) > 2.2 && aJ > -9) {
+  if (proche && !proche.gardien && dp > 1.2 && dp < 4 && hypot(j.v.x, j.v.z) > 1 && m.t - (j.dribbleT ?? -9) > 2.2 * A.attendre && aJ > -9) {
     const rx = proche.p.x - j.p.x, rz = proche.p.z - j.p.z;
     const deFace = (rx * sin(j.cap) + rz * cos(j.cap)) / dp > 0.6;
     const vient = ((j.v.x - proche.v.x) * rx + (j.v.z - proche.v.z) * rz) / dp, tc = (dp - 0.8) / Math.max(0.5, vient);
     let seul = true;
     for (const o of m.joueurs) if (o !== proche && !o.absent && o.e !== e && !o.gardien && hypot(o.p.x - proche.p.x, o.p.z - proche.p.z) < 2.4) seul = false;
-    if (deFace && seul && (dp < 2 || (tc > 0.25 && tc < 1))) { const vD = 0.46 + 0.12 * Math.min(esp, 3) / 3 + bruit(); if (vD > best.v) best = { k: 'dribble', v: vD, o: proche }; }
+    if (deFace && seul && (dp < 2 || (tc > 0.25 && tc < 1))) { const vD = 0.46 + 0.12 * Math.min(esp, 3) / 3 + bruit() + A.dribbler; if (vD > best.v) best = { k: 'dribble', v: vD, o: proche }; }
   }
   if (best.k === 'conduite') return;
   if (best.k === 'frappe') { frapperIA(m, j, it, xg); return; }
@@ -935,7 +937,7 @@ function appelProfondeur(m, j, p, phase) {
   if (cible < aJ + 2 || cible < av(e, p.p.z) + 3) return null;
   for (const o of m.joueurs) if (o !== j && o.e === e && o.prof && m.t < o.prof.t) return null;
   j.profRepos = m.t + 0.6;
-  if (m.rng.collectif.u() > 0.3 * styleDe(m, e).profondeur) return null;
+  if (m.rng.collectif.u() > 0.3 * styleDe(m, e).profondeur * j.k.aime.appeler) return null;
   // (correctifs #32, D7 : une ala libre fait son appel dans son couloir ; le pivot, ou une ala marquée, vers l'axe)
   const x = (j.poste === 'aileBalle' || j.poste === 'aileFaible') && adversaireProche(m, j).d > 2.2 ? clamp(j.p.x, -6.5, 6.5) : clamp(j.p.x * 0.7, -6.5, 6.5);
   j.prof = { x, z: zDe(e, cible), t: m.t + 1.6 };

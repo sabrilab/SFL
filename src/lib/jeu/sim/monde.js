@@ -41,9 +41,10 @@
 // contacts entre corps → balle (conduite, contrôle, intégration, corps qui la bloquent, gardiens, but) → horloge.
 // Pendant le but et la fin, les corps se démêlent aussi. Une intention NaN ou infinie est remise à zéro à l'entrée. Le monde publie la liste des événements du pas (ev) pour le rendu, le son et
 // les vibrations ; la simulation n'en dépend pas.
-import { PAS, JEU, ROLES, ENGAGEMENT, BX, BZ, LB, BUT_DL, butDe, sens, BALLON, TERRAIN, ELAN, BARRIERE, poserTerrain } from './constantes.js';
+import { PAS, JEU, ROLES, BX, BZ, LB, BUT_DL, butDe, sens, BALLON, TERRAIN, ELAN, BARRIERE, poserTerrain } from './constantes.js';
 import { creerHasard, creerFlux } from './hasard.js';
-import { creerTactique, tactiqueTiree, majTactiques, choisirPlan } from './tactique.js';
+import { creerTactique, tactiqueTiree, majTactiques, choisirPlan, DISPOSITIFS } from './tactique.js';
+import { creerEffectifs, poserJoueur, pasSouffle, souffler, entraineur, ordonner } from './effectif.js';
 import { majPhases } from './phases.js';
 import { creerCorps, pasCorps, libre, lancerGeste, finirGeste, clamp, impactDe, duree, enrouler, racineA, versMonde } from './corps.js';
 import { creerBalle, pasBalle, antiBlocage, poserBalle } from './ballon.js';
@@ -62,8 +63,10 @@ import { exigerMesures, CLIPS } from './clips.js';
  * 0,5 = manette, 0 = IA) ; journal : une fonction (type, ...valeurs) pour le banc.
  * (22/12) terrain : 'salle', 'hippodrome', ou 'rue' (18 × 9,2 m, deux petits buts sans gardien, ni sortie ni faute ; un contre
  * un par défaut, presents: [4, 9]) ; premier : le match s'arrête au premier qui a ce nombre de buts (0 : au temps).
+ * equipes : les stats des sept joueurs de chaque équipe (sim/effectif.js ; sans elles, tous jouent pareil) ; miTemps : une
+ * pause au milieu du match (phase « mitemps »), jusqu'à ce que chaque humain soit prêt.
  */
-export function creerMonde({ graine = 1, duree = JEU.duree, humains = [true, false], aides = [1, 0], journal = null, presents = null, tactiques = null, terrain = null, force = 1, premier = 0 } = {}) {
+export function creerMonde({ graine = 1, duree = JEU.duree, humains = [true, false], aides = [1, 0], journal = null, presents = null, tactiques = null, terrain = null, force = 1, premier = 0, equipes = null, miTemps = false } = {}) {
   const lieu = terrain === 'hippodrome' || terrain === 'rue' ? terrain : 'salle';
   poserTerrain(lieu);
   // (les mesures des clips, public/jeu/anims/mesures.pak, doivent être chargées : sim/clips.js)
@@ -117,6 +120,9 @@ export function creerMonde({ graine = 1, duree = JEU.duree, humains = [true, fal
   // gardien lit plus vite et il court un peu plus vite (1,45 : + 7 %)
   m.force = [1, force]; for (const j of joueurs) j.vite = j.e === 1 ? 1 + (force - 1) * 0.16 : 1;
   if (m.terrain === 'hippodrome') m.balle.ouvert = BARRIERE.h;
+  m.miTemps = miTemps; m.periode = 1; m.pret = [false, false];
+  m.effectif = creerEffectifs(equipes);
+  if (equipes) for (const e of [0, 1]) for (let k = 0; k < 5; k++) poserJoueur(m, e, k);
   m.ev = (type, donnees) => { m.evts.push({ type, t: m.t, ...donnees }); if (type === 'chute') m.stats.chutes++; if (ELAN.actif) gainElan(m, type, donnees); journal?.(type, donnees); };
   engagement(m, 0);
   return m;
@@ -207,7 +213,7 @@ export function engagement(m, e) {
     j.v.x = 0; j.v.z = 0; j.mode = 'loco'; j.g = null; j.d = 0; j.recup = 0; j.plante = 0; j.decision = 0.3; j.essai = 0.6; j.percee = 0; j.perceeT = -9;
     j.cap = sens(j.e) < 0 ? Math.PI : 0;
     if (j.gardien) { j.p.x = 0; j.p.z = butDe(j.e) - Math.sign(butDe(j.e)) * 0.7; }
-    else { const [x, f] = ENGAGEMENT[j.role]; j.p.x = (x * TERRAIN.l) / 18; j.p.z = sens(j.e) * f * LB; }
+    else { const [x, f] = placeEngagement(m, j); j.p.x = (x * TERRAIN.l) / 18; j.p.z = sens(j.e) * f * LB; }
   }
   const porteurE = m.joueurs.find((j) => j.e === e && j.role === 'A');
   porteurE.p.x = 0; porteurE.p.z = -sens(e) * 0.4;
@@ -227,7 +233,7 @@ export function engagement(m, e) {
 
 /** Démarre le match (après l'écran d'attente) ; sans intro : le coup d'envoi tout de suite. */
 export function demarrer(m, { intro = true, reduit = false, dureeIntro = JEU.intro } = {}) {
-  m.score[0] = 0; m.score[1] = 0; m.reste = m.duree; m.buteur = null;
+  m.score[0] = 0; m.score[1] = 0; m.reste = m.duree; m.buteur = null; m.periode = 1;
   m.elan[0] = 0; m.elan[1] = 0;
   engagement(m, 0);
   m.phase = intro ? 'intro' : 'jeu';
@@ -1035,6 +1041,9 @@ export function pas(m, entrees = null) {
   m.t += PAS; m.pas++;
   const b = m.balle;
   if (m.phase === 'attente') return;
+  // (22/12) les ordres d'une partie en ligne : un changement, le dispositif, prêt à reprendre (sim/effectif.js)
+  if (entrees && m.phase !== 'fin') for (const e of [0, 1]) if (m.humains[e]) for (const o of entrees[e]?.ordres ?? []) ordonner(m, e, o);
+  if (m.phase === 'mitemps') { pasMiTemps(m); return; }
   if (m.phase === 'intro' || m.phase === 'engagement') {
     m.phaseT -= PAS;
     for (const j of m.joueurs) { intentionVide(j.int); j.int.regard = b.p; pasCorps(j, PAS, false); }
@@ -1066,7 +1075,7 @@ export function pas(m, entrees = null) {
       }
       if (m.phaseT <= 0) {
         if (m.reste <= 0 || (m.premier && Math.max(m.score[0], m.score[1]) >= m.premier)) fin(m);
-        else { engagement(m, 1 - m.butEquipe); m.phase = 'engagement'; m.phaseT = JEU.engagement; m.ev('engagement', {}); }
+        else { for (const e of [0, 1]) entraineur(m, e, 0.45); engagement(m, 1 - m.butEquipe); m.phase = 'engagement'; m.phaseT = JEU.engagement; m.ev('engagement', {}); }
       }
     }
     return;
@@ -1293,8 +1302,11 @@ export function pas(m, entrees = null) {
     else horsJeu(m);
   }
   if (m.phase === 'jeu') pasAvantage(m);
+  pasSouffle(m, PAS);
 
   m.reste -= PAS;
+  // (22/12, Bola : « ajoute une mi-temps ») au milieu du match, dès qu'aucune frappe n'est en route
+  if (m.miTemps && m.periode === 1 && m.phase === 'jeu' && !b.tir && m.reste <= m.duree / 2 && m.reste > 0) commencerMiTemps(m);
   if (m.reste <= 0 && m.phase === 'jeu' && !b.tir) { m.reste = 0; fin(m); }
   if (m.reste < -6 && m.phase === 'jeu') { m.reste = 0; fin(m); }
 }
@@ -1311,6 +1323,40 @@ function but(m, e) {
   b.tir = null; b.recepteur = null; b.possesseur = null;
   m.avantage = null; m.ecart = null;
   m.ev('but', { e, j: tireur.i });
+}
+
+/** (22/12) Sa place au coup d'envoi, selon le dispositif de son équipe : [x, profondeur]. */
+const placeEngagement = (m, j) => (DISPOSITIFS[m.tactique?.[j.e]?.dispositif] ?? DISPOSITIFS.losange).engagement[j.role];
+
+/** (22/12) La mi-temps : le jeu s'arrête, chacun souffle et regagne sa place en marchant ; les Blancs engagent la seconde. */
+function commencerMiTemps(m) {
+  m.phase = 'mitemps'; m.phaseT = 0; m.periode = 2; m.pret[0] = m.pret[1] = false;
+  m.avantage = null; m.arret = null; m.ecart = null; m.hors = null;
+  for (const j of m.joueurs) { j.demande = null; j.file = null; j.tp = null; j.prepa = null; }
+  m.balle.garde = null; m.balle.recepteur = null; m.balle.tir = null;
+  for (const e of [0, 1]) entraineur(m, e, 0.85);
+  souffler(m, 0.35);
+  m.ev('mitemps', {});
+}
+/** Prêt : chaque humain l'a dit (à deux, 45 s au plus) ; sans humain, 5 s. */
+function pasMiTemps(m) {
+  m.phaseT += PAS;
+  const b = m.balle;
+  for (const j of m.joueurs) {
+    intentionVide(j.int);
+    if (!j.absent && !j.gardien && m.phaseT > 0.6) {
+      const [x, f] = placeEngagement(m, j), px = j.e === 1 && j.role === 'A' ? 0 : (x * TERRAIN.l) / 18, pz = j.e === 1 && j.role === 'A' ? -sens(1) * 0.4 : sens(j.e) * f * LB;
+      if (hypot(px - j.p.x, pz - j.p.z) > 0.4) aller(j, j.int, px, pz, 2.6);
+    }
+    j.int.regard = b.p; pasCorps(j, PAS, false);
+  }
+  demeler(m);
+  for (const j of m.joueurs) borner(j);
+  pasBalle(b, (type, f) => chocBalle(m, type, f));
+  const n = (m.humains[0] ? 1 : 0) + (m.humains[1] ? 1 : 0);
+  const prets = (!m.humains[0] || m.pret[0]) && (!m.humains[1] || m.pret[1]);
+  if (n ? !prets && !(n === 2 && m.phaseT > 45) : m.phaseT < 5) return;
+  engagement(m, 1); m.phase = 'engagement'; m.phaseT = JEU.engagement; m.ev('engagement', { periode: 2 });
 }
 
 function fin(m) {

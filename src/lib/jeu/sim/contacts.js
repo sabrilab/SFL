@@ -33,6 +33,7 @@ import { cos, hypot, sin } from './maths.js';
  */
 export function desequilibrer(m, j, dd, pousse = null, genre = null) {
   if (j.mode === 'sol' || j.mode === 'releve' || dd <= 0) return;
+  dd *= j.k.appui; // (22/12 : un costaud tient debout, caractere.js)
   j.d += dd;
   if (pousse && dd > 0.08) { j.chocT = m.t; j.chocX = pousse.x; j.chocZ = pousse.z; j.chocF = Math.min(1, dd); }
   if (j.d >= C.chute) { const gc = genre ?? (pousse ? genreChute(j, pousse.x, pousse.z) : 'avant'); tomber(j, gc); m.ev('chute', { j: j.i, genre: gc }); }

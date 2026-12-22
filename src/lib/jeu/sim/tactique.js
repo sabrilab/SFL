@@ -24,7 +24,11 @@
 // x est la largeur (± 10 m aux panneaux). Une équipe jouée par l'IA s'adapte au score et au temps (majTactiques : perdante
 // dans le dernier tiers, pressing et jeu direct ; menante dans le dernier quart, bloc bas et jeu court) ; un humain choisit
 // son plan à la croix (choisirPlan), son choix tient jusqu'à la fin du match.
-import { BUT_DL, LB, sens, butDe } from './constantes.js';
+//
+// (22/12, Bola : « on peut changer peut-être aussi des compositions ») Les dispositifs (DISPOSITIFS) : où se tiennent les quatre
+// joueurs de champ quand l'équipe a la balle, et au coup d'envoi. Les quatre postes gardent leur métier (le dernier, les
+// deux côtés, celui de devant) ; le dispositif change leur place. Sans la balle, c'est toujours le plan qui décide.
+import { BUT_DL, ENGAGEMENT, LB, sens, butDe } from './constantes.js';
 import { atan2, exp, hypot, log } from './maths.js';
 
 export const PLANS = {
@@ -33,6 +37,17 @@ export const PLANS = {
   blocBas: { id: 'blocBas', nom: 'Bloc bas', bas: -11, haut: -4, sortie: -4.5, double: 'surface', contre: 0, largeur: 9, ligne: 0.82, vPresse: 6.4 },
 };
 export const ORDRE_PLANS = ['pressing', 'equilibre', 'blocBas'];
+/** Les dispositifs : leur nom, et les places au coup d'envoi ([x, profondeur], comme ENGAGEMENT). */
+export const DISPOSITIFS = {
+  losange: { id: 'losange', nom: '1-2-1', engagement: ENGAGEMENT },
+  // deux derrière, deux devant : solide, des passes courtes en carré
+  carre: { id: 'carre', nom: '2-2', engagement: { D: [-2.8, -0.6], R: [2.8, -0.6], L: [-4.4, -0.26], A: [0, -0.24] } },
+  // trois derrière et un pivot haut : on ressort la balle à trois, puis le jeu long
+  trois: { id: 'trois', nom: '3-1', engagement: { D: [0, -0.64], L: [-5.6, -0.5], R: [5.6, -0.5], A: [0, -0.24] } },
+  // un dernier, un relais, deux devant : tout pour l'attaque
+  deux: { id: 'deux', nom: '1-1-2', engagement: { D: [0, -0.64], R: [1.8, -0.42], L: [-4.2, -0.22], A: [0, -0.24] } },
+};
+export const ORDRE_DISPOSITIFS = ['losange', 'carre', 'trois', 'deux'];
 export const STYLES = {
   // court : la possession, la passe courte au pied, la frappe sur une vraie occasion
   court: { id: 'court', nom: 'Jeu court', seuilFrappe: 0.10, progression: 0.7, longue: 1.0, profondeur: 0.8, garder: 0.06 },
@@ -42,7 +57,7 @@ export const STYLES = {
 
 /** La tactique d'une équipe : son plan et son style de départ, ce qu'elle joue maintenant. */
 export function creerTactique(plan = 'equilibre', style = 'court') {
-  return { base: plan, style0: style, plan, style, choisi: null, majT: -9 };
+  return { base: plan, style0: style, plan, style, choisi: null, majT: -9, dispositif: 'losange' };
 }
 
 /** (lot B) La tactique d'une équipe de l'IA tirée de la graine (flux « tactique ») : un plan sur trois, un style sur deux. */
@@ -65,6 +80,15 @@ export function choisirPlan(m, e, plan) {
   T.choisi = plan;
   if (T.plan !== plan) { T.plan = plan; m.ev('tactique', { e, plan, style: T.style, auto: false }); }
   else m.ev('tactique', { e, plan, style: T.style, auto: false, meme: true });
+  return true;
+}
+
+/** Un humain change le dispositif de son équipe : elle s'y range dès qu'elle a la balle. */
+export function choisirDispositif(m, e, id) {
+  const T = m.tactique?.[e];
+  if (!T || !DISPOSITIFS[id] || T.dispositif === id) return false;
+  T.dispositif = id;
+  m.ev('dispositif', { e, id });
   return true;
 }
 
@@ -128,6 +152,28 @@ function coteBalle(m, e, x) {
 }
 
 const POSTES = ['fixo', 'aileBalle', 'aileFaible', 'pivot'];
+// (22/12) les places des autres dispositifs, [x, avancée] : s, le côté de la balle ; (x, a), la balle ; k, elle approche du but ;
+// f, elle est sur un côté (celui de devant attaque alors le second poteau, pour le centre)
+const AUTRES = {
+  carre: {
+    fixo: (s, x, a) => [clamp(-s * 2.6 + x * 0.15, -3.5, 3.5), clamp(a - 6, -10.5, 2)],
+    aileBalle: (s, x, a) => [s * 5.8, clamp(a - 2.5, -8.5, 6.5)],
+    pivot: (s, x, a, k, f) => [s * (3 - 1.4 * k * f), clamp(a + 6, 3, 11.5)],
+    aileFaible: (s, x, a, k, f) => [-s * (4.6 - 1.8 * k * f), clamp(a + 5, 1, 11)],
+  },
+  trois: {
+    fixo: (s, x, a) => [clamp(x * 0.2, -2.5, 2.5), clamp(a - 6, -10.5, 1)],
+    aileBalle: (s, x, a) => [s * 7.2, clamp(a - 0.5, -8, 8)],
+    aileFaible: (s, x, a) => [-s * 6.2, clamp(a - 2.5, -9, 5.5)],
+    pivot: (s, x, a, k, f) => [clamp(-x * 0.25 * (1 - k) - s * k * (2.8 - 1.8 * f), -4, 4), clamp(a + 8, 4.5, 11.5)],
+  },
+  deux: {
+    fixo: (s, x, a) => [clamp(x * 0.3, -3, 3), clamp(a - 6.5, -10.5, 2)],
+    aileBalle: (s, x, a, k, f) => [s * (4 - 2.2 * f), clamp(a - 1.5, -8, 6.5)],
+    pivot: (s, x, a, k, f) => [s * (3.4 - 1.6 * k * f), clamp(a + 6.5, 4, 11.5)],
+    aileFaible: (s, x, a, k, f) => [-s * (4.4 - 1.6 * k * f), clamp(a + 6, 3.5, 11.3)],
+  },
+};
 /**
  * La place d'un poste d'attaque de l'équipe e (repère du jeu), pour la balle en (xB, aB) : le losange 1-2-1 qui suit la
  * balle. Le fixo 6,5 m derrière la balle, du côté de la balle (la passe en retrait, l'équilibre) ; l'ala côté balle
@@ -137,9 +183,13 @@ const POSTES = ['fixo', 'aileBalle', 'aileFaible', 'pivot'];
  * le second poteau si la balle est sur un côté.
  */
 export function placePoste(m, e, poste, xB, aB, out = { x: 0, z: 0 }) {
-  const s = coteBalle(m, e, xB);
+  const s = coteBalle(m, e, xB), forme = m.tactique?.[e]?.dispositif;
   let x, a;
-  if (poste === 'fixo') { a = clamp(aB - 6.5, -10.5, 3); x = clamp(xB * 0.3, -3.5, 3.5); }
+  if (forme && forme !== 'losange') {
+    const k = clamp((aB - 4) / 4, 0, 1), flanc = clamp((Math.abs(xB) - 2.5) / 2.5, 0, 1);
+    [x, a] = AUTRES[forme][poste](s, xB, aB, k, flanc);
+  }
+  else if (poste === 'fixo') { a = clamp(aB - 6.5, -10.5, 3); x = clamp(xB * 0.3, -3.5, 3.5); }
   else if (poste === 'pivot') {
     // (près du but, il s'écarte de l'axe d'un porteur central, côté faible : il ouvre l'angle de passe et l'espace de la
     // frappe ; le porteur sur un côté, il attaque le second poteau, pour le centre)
@@ -160,7 +210,7 @@ export function placePoste(m, e, poste, xB, aB, out = { x: 0, z: 0 }) {
 /**
  * La répartition des postes d'attaque de l'équipe e (toutes les 0,3 s) : le porteur tient le sien (le fixo s'il est le
  * dernier de son équipe, sinon le poste d'attaque le plus proche de lui) ; les autres prennent les postes restants par
- * la répartition de plus courte distance totale, et ne permutent que si elle est plus courte de 2,5 m au moins (les
+ * la répartition de plus courte distance totale (22/12 : chacun tire vers le poste que sa carte aime, caractere.js), et ne permutent que si elle est plus courte de 2,5 m au moins (les
  * rotations, sans hésitation). j.poste est le poste de chaque joueur de champ.
  */
 export function postesAttaque(m, e, p) {
@@ -184,7 +234,7 @@ export function postesAttaque(m, e, p) {
       for (const k of POSTES) {
         if (k === 'fixo') continue;
         placePoste(m, e, k, B.x, B.a, ici);
-        const d = hypot(ici.x - j.p.x, ici.z - j.p.z) - (j.poste === k ? 1.5 : 0);
+        const d = hypot(ici.x - j.p.x, ici.z - j.p.z) - (j.poste === k ? 1.5 : 0) + j.k.aime.place[k];
         if (d < bd) { bd = d; pp = k; }
       }
     }
@@ -200,7 +250,7 @@ export function postesAttaque(m, e, p) {
   for (const j of autres) {
     const pl = places.find((q) => q.k === j.poste);
     if (!pl || vus.has(j.poste)) { curOk = false; break; }
-    vus.add(j.poste); cur += hypot(pl.x - j.p.x, pl.z - j.p.z);
+    vus.add(j.poste); cur += hypot(pl.x - j.p.x, pl.z - j.p.z) + j.k.aime.place[j.poste];
   }
   const choix = new Array(n), pris = new Array(places.length).fill(false);
   const essayer = (i, c) => {
@@ -209,7 +259,7 @@ export function postesAttaque(m, e, p) {
     for (let k = 0; k < places.length; k++) {
       if (pris[k]) continue;
       pris[k] = true; choix[i] = k;
-      essayer(i + 1, c + hypot(places[k].x - autres[i].p.x, places[k].z - autres[i].p.z));
+      essayer(i + 1, c + hypot(places[k].x - autres[i].p.x, places[k].z - autres[i].p.z) + autres[i].k.aime.place[places[k].k]);
       pris[k] = false;
     }
   };

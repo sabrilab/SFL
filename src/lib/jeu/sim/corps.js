@@ -23,6 +23,7 @@ import { CORPS as C, DUELS, ELAN, JEU } from './constantes.js';
 import { CLIPS, FPS_CLIPS } from './clips.js';
 import { atan2, cos, exp, hypot, sin } from './maths.js';
 import { auPlan, courbe, phaseFigure } from './figures.js';
+import { NEUTRE } from './caractere.js';
 
 const TAU = Math.PI * 2;
 export const enrouler = (a) => { a %= TAU; if (a > Math.PI) a -= TAU; if (a < -Math.PI) a += TAU; return a; };
@@ -150,6 +151,7 @@ export function creerCorps(i, e, role) {
     recup: 0,              // ne peut plus toucher la balle pendant ce temps (s)
     plante: 0,             // planté (après un tacle raté, une roulette subie) : s
     intouchable: 0,
+    k: NEUTRE, souffle: 1, frais: 1, // (22/12) sa façon de jouer (caractere.js), son souffle, ce qu'il lui en reste dans les jambes
     crochetT: 0, crochetH: 0, // un crochet en cours (monde.js) : le virage très court sur les appuis, vers crochetH
     regard: null,          // vers où regarde la tête (x, z), pour le rendu
     int: null,             // l'intention du pas
@@ -307,10 +309,11 @@ export function trebucher(j) {
 
 function vitesseVoulue(j, it, balle) {
   // (l'élan de l'équipe relève la pointe de vitesse : j.elan, posé par le monde à chaque pas)
-  const ke = (1 + ELAN.vitesse * (j.elan ?? 0)) * (j.vite ?? 1);
+  // (22/12 : et le joueur a la sienne, un peu moins quand le souffle manque : caractere.js)
+  const ke = (1 + ELAN.vitesse * (j.elan ?? 0)) * (j.vite ?? 1) * j.k.vite * j.frais;
   let v = (it.allure * C.vTrot + it.sprint * (C.vSprint - C.vTrot)) * ke;
   if (it.v > 0) return it.v * (1 - 0.5 * clamp(j.d, 0, 1)); // (il va chercher sa balle : gestes.js chasser)
-  if (balle) v = Math.min(v * C.balleV, C.vSprintBalle * ke);
+  if (balle) v = Math.min(v * C.balleV * j.k.vBalle, C.vSprintBalle * ke * j.k.vBalle);
   // (la percée : la pointe monte d'un coup, le temps de la poussée)
   if (j.percee > 0) v = Math.max(v, balle ? ELAN.percee.vBalle : ELAN.percee.v);
   if (it.contenir) v = Math.min(v, C.vChasse);
@@ -450,7 +453,7 @@ export function pasCorps(j, dt, balle) {
         // 5e ; l'élan d'ensemble ne change presque pas ; l'IA et les courses automatiques (au-devant d'une passe) gardent le
         // leur
         const premier = s < 1.4 && vt > 2 && (it.stickHumain ?? 0) > 0.5 ? 2.4 : 1;
-        if (s < vt) s = Math.min(vt, s + C.a0 * premier * accF * Math.max(0.15, 1 - s / (1.08 * vt)) * dt);
+        if (s < vt) s = Math.min(vt, s + C.a0 * j.k.vif * premier * accF * Math.max(0.15, 1 - s / (1.08 * vt)) * dt);
         else s = Math.max(vt, s - freinage * dt);
         j.v.x = sin(h) * s; j.v.z = cos(h) * s;
       }
