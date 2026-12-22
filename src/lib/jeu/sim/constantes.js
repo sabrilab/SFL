@@ -98,7 +98,6 @@ export const CORPS = {
   solChute: 0.6,                    // s au sol après une chute, avant le relevé (correctifs #32 : 0,9 ; relevé rapide)
   freinGlissade: 7.5,               // m/s² : le tacle glissé sur le gazon (bola-app#26 ; correctifs : 4,5 → 7,5, ~0,9 s et ~3 m au lieu de 1,3 s et 5,4 m)
   vGlissade: [3.2, 7.6],               // m/s : la vitesse de la glissade au départ (bornes ; bola-app#32, lot A2 : 1,2 + 0,95 × la course, 7 avant)
-  forceEpaule: 900,                 // N
   restitution: 0.15, frottementCorps: 0.3,
   // (22/12) deux corps ne s'arrêtent pas net l'un contre l'autre : à g m de se toucher, ils ne s'approchent pas plus vite que
   // amorti × g m/s (les bras, le buste et un appui prennent le choc en un dixième de seconde) ; zone : d'où on le regarde (m)

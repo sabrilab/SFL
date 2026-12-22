@@ -107,8 +107,11 @@ export function etatAnim(M, j, I, porteur, balle, cache, rayon = 0.11, dy = 0) {
   e.stoppe = j.mode === 'loco' && !j.gardien && !(it && (it.dx || it.dz) && it.allure > 0.02) && !(j.crochetT > 0) && !it?.contenir;
   // (et ce qu'il regarde, s'il doit se tourner vers lui une fois arrêté : rad, vu de son cap)
   e.ecartR = it?.regard ? Math.atan2(it.regard.x - j.p.x, it.regard.z - j.p.z) - I.cap : 0;
+  // (22/12) épaule contre épaule (sim/epaule.js), et celui qu'on vient de bousculer (rendu/duels.js)
+  e.epaule = j.ep ?? null;
+  e.bousc = j.bousc && M.t - j.bousc.t < 0.9 && M.t >= j.bousc.t ? Object.assign((cache.bousc ??= {}), { x: j.bousc.x, z: j.bousc.z, f: j.bousc.f, age: M.t - j.bousc.t, t0: j.bousc.t }) : null;
   // (22/12) en garde, face au porteur (rendu/duels.js) : de tout son cœur à moins de 4 m de la balle, plus droit de loin
-  e.garde = enGarde(j, porteur === j) ? 1 - 0.65 * Math.max(0, Math.min(1, (Math.hypot(I.x - M.balle.p.x, I.z - M.balle.p.z) - 4) / 5)) : 0;
+  e.garde = enGarde(j, porteur === j) && !j.ep ? 1 - 0.65 * Math.max(0, Math.min(1, (Math.hypot(I.x - M.balle.p.x, I.z - M.balle.p.z) - 4) / 5)) : 0;
   e.gCote = j.gCote; e.gLat = j.gLat; e.gx = e.garde ? j.gX : e.vx; e.gz = e.garde ? j.gZ : e.vz; e.ga = j.gA; // (de quel côté, la vitesse qu'il veut, ce qu'il y met : ses pas en dépendent)
   return e;
 }

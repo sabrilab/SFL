@@ -40,7 +40,7 @@ import { creerJambes } from './jambes.js';
 import { creerPiedsFigure, creerCorpsFigure } from './figures.js';
 import { creerCorpsTir, styleTir } from './frappes.js';
 import { creerCorpsControle } from './controles.js';
-import { creerCorpsGarde } from './duels.js';
+import { creerCorpsContact, creerCorpsGarde } from './duels.js';
 import { creerCorpsGlisse } from './glissade.js';
 import { CHOC, appuiDepart, creerChoc, elanCorps } from './elan.js';
 import { courbe, lacetFigure } from '../sim/figures.js';
@@ -178,7 +178,7 @@ export function creerAnimateur(perso, { gardien = false, reduit = false, versMon
   // (21/12) les jambes d'un joueur de champ : des pas posés dans le monde, le pied à la balle (rendu/jambes.js)
   const jambes = gardien ? null : creerJambes(perso);
   // (22/12) les dribbles dessinés à la main : aucun clip, les pieds et le haut du corps viennent de leur fiche
-  const dessin = jambes && versMonde3 ? { corps: creerCorpsFigure(perso), tir: creerCorpsTir(perso), controle: creerCorpsControle(perso), garde: creerCorpsGarde(perso), pieds: creerPiedsFigure(versMonde3), glisse: null } : null;
+  const dessin = jambes && versMonde3 ? { corps: creerCorpsFigure(perso), tir: creerCorpsTir(perso), controle: creerCorpsControle(perso), garde: creerCorpsGarde(perso), contact: creerCorpsContact(perso), pieds: creerPiedsFigure(versMonde3), glisse: null } : null;
   if (dessin?.corps) dessin.glisse = creerCorpsGlisse(dessin.corps.pose); // le tacle glissé, sur la hanche, et son relevé
   corps.rotation.order = 'YXZ'; // le lacet du corps, puis son inclinaison
   // les doubles des clips (un contrôle qui suit un contrôle : deux couches du même clip, fondues l'une dans l'autre)
@@ -714,12 +714,16 @@ export function creerAnimateur(perso, { gardien = false, reduit = false, versMon
 
     // l'accélération, dans le repère du cap affiché : al vers l'avant, at vers sa gauche
     const sc = Math.sin(e.cap), cc = Math.cos(e.cap), sv = Math.sin(capV), cv = Math.cos(capV);
-    const ax = (e.aLong ?? 0) * sc + (e.aLat ?? 0) * cc, az = (e.aLong ?? 0) * cc - (e.aLat ?? 0) * sc;
-    const al = ax * sv + az * cv, at = ax * cv - az * sv;
+    let ax = (e.aLong ?? 0) * sc + (e.aLat ?? 0) * cc, az = (e.aLong ?? 0) * cc - (e.aLat ?? 0) * sc, at = ax * cv - az * sv;
+    const al = ax * sv + az * cv;
     const kG = 1 - 0.75 * W, debout = !HORS_APPUIS.has(diag.etat) && !(active && CLIPS_LIBRES.test(active.nom));
     // (22/12) heurté : son buste continue où il allait (av vers l'avant, cote vers sa gauche), ses bras s'ouvrent, ses genoux plient
     heurt.maj(e.vx, e.vz, dt, !!e.saut || !debout, e.heurte);
     const hAv = (heurt.x * sv + heurt.z * cv) * kG, hCote = (heurt.x * cv - heurt.z * sv) * kG, hM = Math.hypot(hAv, hCote);
+    // (22/12) épaule contre épaule (rendu/duels.js) : ses jambes poussent vers l'autre, ses pieds se posent à l'opposé, son corps
+    // s'appuie sur lui ; bousculé, il part d'un bloc
+    const Ct = dessin?.contact ? dessin.contact.corps(e, capV, dt, debout ? 1 - W : 0) : null;
+    if (Ct && Ct.k > 0.001) { const d = (Ct.pousse - at) * Ct.k; at += d; ax += d * cv; az -= d * sv; }
     // le corps entier bascule autour de ses appuis : vers l'avant pour pousser, en arrière pour freiner, dans le virage
     const kD = debout ? 1 : 0;
     // (22/12 : d'un tiers à la moitié de l'angle d'équilibre, atan(a / g) ; le reste est pris par les pieds et le bassin, elan.js)
@@ -734,6 +738,7 @@ export function creerAnimateur(perso, { gardien = false, reduit = false, versMon
     let choc = 0; const A = e.appui;
     if (A && A.age < 0.35) choc = -(A.x * cv - A.z * sv) * 13 * DEG * clamp(A.f, 0, 1) * (1 - A.age / 0.35);
     choc = ressort(etat, 'bC', choc, dt, 12);
+    if (Ct) choc = choc * (1 - Ct.k) - Ct.penche;
     if (elanP.neuf) etat.lacetSol = 0; // (l'inertie tient déjà l'écart de cap)
     corps.rotation.y = debout ? angle(capV - e.cap) : (etat.lacetSol = (etat.lacetSol ?? 0) * Math.exp(-dt / 0.06));
     if (debout) etat.lacetSol = corps.rotation.y;
@@ -745,14 +750,14 @@ export function creerAnimateur(perso, { gardien = false, reduit = false, versMon
       const V = debout ? e.voisin : null, HE = 1.35, penDos = 0.45 * Math.sin(dosV * amp);
       const g = -HE * Math.sin(corps.rotation.z), f = HE * Math.sin(corps.rotation.x) + penDos;
       let trop = 0, ng = 0, nf = 0;
-      if (V) { ng = V.nx * cv - V.nz * sv; nf = V.nx * sv + V.nz * cv; trop = Math.max(0, g * ng + f * nf - Math.max(0, V.libre / 2)); }
+      if (V) { ng = V.nx * cv - V.nz * sv; nf = V.nx * sv + V.nz * cv; trop = Math.max(0, g * ng + f * nf - Math.max(0, V.libre * (Ct ? Ct.part : 0.5))); }
       const rg = ressort(etat, 'vg', trop * ng, dt, 14), rf = ressort(etat, 'vf', trop * nf, dt, 14);
       if (Math.abs(rg) > 1e-3) corps.rotation.z = -Math.asin(clamp((g - rg) / HE, -0.5, 0.5));
       if (Math.abs(rf) > 1e-3) corps.rotation.x = Math.asin(clamp((f - rf - penDos) / HE, -0.5, 0.5));
     }
     // (les appuis forts se prennent genoux pliés : le corps se tasse jusqu'à 6 cm)
     // (et il se ramasse quand un dribble se prépare)
-    const tasse = ressort(etat, 'ts', Math.max(E.assis, e.prepa ? 0.04 : 0, e.arme != null ? 0.045 : 0, CHOC.genoux * hM) * kG * kD, dt, 13);
+    const tasse = ressort(etat, 'ts', Math.max(E.assis, e.prepa ? 0.04 : 0, e.arme != null ? 0.045 : 0, CHOC.genoux * hM, Ct ? Ct.bas : 0) * kG * kD, dt, 13);
     corps.position.y = 0.07 * redresse0 - tasse;
     // (22/12) arrêté, il charge sa frappe : un pied derrière (jambes.js), le poids sur l'autre, l'épaule du même côté en arrière, le
     // bras d'en face devant ; tout le corps est prêt à partir
@@ -827,6 +832,7 @@ export function creerAnimateur(perso, { gardien = false, reduit = false, versMon
       I.devantD = (B.out.x - A.out.x) * avant.x + (B.out.z - A.out.z) * avant.z > 0; I.tete.lacet = lacetT; I.tete.tangage = basT;
       ctx.garde = dessin.garde.maj(e, dt, I);
       if (ctx.garde) racine.updateMatrixWorld(true);
+      if (dessin.contact?.maj(e, dt, I)) racine.updateMatrixWorld(true);
     }
     if (elanP.neuf && !etat.net) ctx.libreT = 0; // (les jambes aussi : leur pose d'avant est dans l'inertie)
     resorber(dt);

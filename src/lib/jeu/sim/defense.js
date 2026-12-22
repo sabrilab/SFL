@@ -7,7 +7,8 @@
 //   · il ferme par à-coups : une demi-seconde près de la balle, puis il rend l'espace ; tout près de son but, il reste serré ;
 //   · un porteur qui lui tourne le dos : il se colle à lui, sans se jeter ;
 //   · la balle échappe au porteur (une touche trop longue, un contrôle raté) et il y est le premier : il y va ;
-//   · un porteur trop rapide pour des pas glissés, ou qui l'a passé : il court se remettre devant lui, à sa hauteur d'abord.
+//   · un porteur trop rapide pour des pas glissés, ou qui l'a passé : il court se remettre devant lui ; à sa hauteur, il va le plus
+//     souvent à l'épaule (sim/epaule.js), pour le faire plier et lui prendre la balle.
 //
 // Et pour celui qu'une main dirige (gardeAuto) : près d'un porteur lent, il ne lui tourne plus le dos, il glisse en face de lui ; le
 // sprint, une touche, ou le stick poussé vers la balle : il court, comme avant.
@@ -28,6 +29,7 @@ export const TENIR = {
   tropVite: 4.6, tropVite2: 5.3,                 // un porteur plus rapide que ça vers son but : il court avec lui (il sort, il reste)
   dos: 0.64,                                     // contre un porteur qui lui tourne le dos : d'un corps à l'autre
   echappe: 0.72,                                 // la balle à plus de tant du porteur (et 6 cm par m/s) lui échappe
+  epaule: { v: 3.2, cote: 1.5, derriere: 1.5, devant: 0.6, prend: 0.75, part: 0.8 }, // à l'épaule : contre un porteur lancé (m/s), à sa hauteur ou presque (m) ; quatre fois sur cinq
 };
 /** La garde de celui qu'une main dirige : à moins de d m d'un porteur qui va à moins de v m/s, devant lui (cote m vers son but). */
 const MAIN = {
@@ -49,11 +51,12 @@ export function tientGarde(m, j, veut, coupe) {
 /**
  * Où va le défenseur j face au porteur p. o : { N (son niveau : 1 normal), presse (sa part de temps à fermer, 0 → 1), v (sa vitesse
  * pour venir), rng (le flux de hasard) }. Rend l'objet gardé sur lui (j._ten) : x, z, v : sa place et sa vitesse au plus ; garde : en
- * garde, face à la balle ; passe : il est passé ; va : la balle échappe au porteur, il va dessus ; dos : il est dans son dos.
+ * garde, face à la balle ; passe : il est passé ; va : la balle échappe au porteur, il va dessus ; dos : il est dans son dos ;
+ * epaule : il est à sa hauteur, il y va de l'épaule (charge : il la met).
  */
 export function tenir(m, j, p, o) {
   const K = TENIR, b = m.balle, zn = butDe(j.e), N = o.N ?? 1;
-  const T = (j._ten ??= { x: 0, z: 0, v: 0, garde: false, passe: false, va: false, dos: false, bx: 0, bz: 0, t: -9, pousse: false, jusque: -9, gardeT: -9 });
+  const T = (j._ten ??= { x: 0, z: 0, v: 0, garde: false, passe: false, va: false, dos: false, epaule: false, charge: false, epT: -9, epOui: false, bx: 0, bz: 0, t: -9, pousse: false, jusque: -9, gardeT: -9 });
   const neuf = m.t - T.t > 0.2;
   const vp = hypot(p.v.x, p.v.z), d = hypot(p.p.x - j.p.x, p.p.z - j.p.z), lb = hypot(b.p.x - p.p.x, b.p.z - p.p.z), db = hypot(b.p.x - j.p.x, b.p.z - j.p.z);
   const ux0 = -b.p.x * 0.75, uz0 = zn - b.p.z, L = hypot(ux0, uz0) || 1, ux = ux0 / L, uz = uz0 / L;
@@ -63,7 +66,7 @@ export function tenir(m, j, p, o) {
   // la balle, telle qu'il la voit : avec son temps de réaction (0,05 s pour un très fort, 0,3 s pour un débutant)
   const lu = 1 - exp(-PAS / clamp(0.55 - 0.35 * N, 0.05, 0.3));
   if (neuf) { T.bx = b.p.x; T.bz = b.p.z; T.garde = false; } else { T.bx += (b.p.x - T.bx) * lu; T.bz += (b.p.z - T.bz) * lu; }
-  T.t = m.t;
+  T.t = m.t; T.epaule = T.charge = false;
   // elle échappe au porteur, et il y est avant lui
   const vj = Math.max(3.6, hypot(j.v.x, j.v.z));
   T.va = !T.passe && b.p.y < 0.5 && db < 2.6 && lb > K.echappe + 0.06 * vp && (db - 0.4) / vj < (lb - 0.4) / Math.max(3, vp) - (T.va ? 0 : 0.05);
@@ -72,6 +75,18 @@ export function tenir(m, j, p, o) {
   const face = ((j.p.x - p.p.x) * sin(p.cap) + (j.p.z - p.p.z) * cos(p.cap)) / (d || 1);
   T.dos = !T.passe && d < 2.2 && vp < (T.dos ? 2.6 : 2) && face < (T.dos ? -0.1 : -0.35);
   if (T.dos) { T.x = p.p.x + p.v.x * 0.15 + ux * K.dos; T.z = p.p.z + p.v.z * 0.15 + uz * K.dos; T.v = o.v; T.garde = true; T.gardeT = m.t; return T; }
+  // lancés côte à côte, ou presque : l'épaule, un peu devant la sienne
+  if (vp > K.epaule.v && d < 2.4) {
+    const E = K.epaule, sx = p.v.x / vp, sz = p.v.z / vp, rx = j.p.x - p.p.x, rz = j.p.z - p.p.z, av = rx * sx + rz * sz, la = rx * sz - rz * sx, c = la > 0 ? 1 : -1;
+    const pris = j.ep?.o === p.i, zone = Math.abs(la) < E.cote && av > -E.derriere && av < E.devant && j.v.x * sx + j.v.z * sz > 2.5 && m.t >= (j.epRepos ?? -9);
+    if (zone && m.t - T.epT > 1.2) T.epOui = o.rng.u() < E.part;
+    if (zone) T.epT = m.t;
+    if (pris || (zone && T.epOui)) {
+      const l = pris ? 0.7 : 0.78, f = 0.3 + 0.2 * vp;
+      T.x = p.p.x + sx * f + c * sz * l; T.z = p.p.z + sz * f - c * sx * l; T.v = Math.min(7.8, vp + (av < 0.1 ? 1.9 : 0.5));
+      T.epaule = true; T.charge = Math.abs(av) < E.prend; T.garde = false; return T;
+    }
+  }
   // sinon entre la balle et son but, à sa distance ; il lit la course du porteur, pas chaque touche de balle
   const pres = Math.abs(zn - b.p.z) < K.but || T.pousse, marge = clamp((pres ? K.serre : K.marge) + K.vite * vp, K.serre, Math.min(K.max, L * 0.6));
   const t = T.passe ? 0.45 : 0.18, avec = lb < 1.3, vx = avec ? p.v.x : b.v.x, vz = avec ? p.v.z : b.v.z;

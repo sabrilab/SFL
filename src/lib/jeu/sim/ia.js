@@ -167,7 +167,7 @@ export function pasIA(m, j) {
       // balle que quand elle échappe au porteur (sim/defense.js) ; avant, il courait droit dessus et finissait dans ses pieds
       if (p && notre === false && !p.gardien) {
         const T = tenir(m, j, p, { N: m.force[j.e], presse: plan.acoups, v: plan.vPresse, rng });
-        if (hypot(p.p.x - j.p.x, p.p.z - j.p.z) < 6.5) { cx = T.x; cz = T.z; vmax = T.v; it.vaBalle = T.va; it.contenir = T.garde; tient = !T.va; }
+        if (hypot(p.p.x - j.p.x, p.p.z - j.p.z) < 6.5) { cx = T.x; cz = T.z; vmax = T.v; it.vaBalle = T.va; it.contenir = T.garde; it.charge = T.charge; tient = !T.va; }
       }
       const r = rdv(m, j);
       if (r) { cx = r.x; cz = r.z; }
@@ -630,6 +630,8 @@ function porteurIA(m, j, it) {
   // (lot B) le temps de lever la tête : 0,3 s après la prise de balle (0,12 s sous pression), avant le premier choix
   if (m.t - (j.porteurVu ?? -9) > 0.1 && !tireur) j.porteurT = m.t;
   j.porteurVu = m.t;
+  // (22/12) épaule contre épaule, et il tient bon : il finit son duel avant de lâcher la balle (sauf près du but)
+  if (j.ep && j.ep.q > -0.4 && j.ep.t < 0.8 && Math.abs(zb - j.p.z) > 6) return;
   // (15/12, le relais du triangle et du renversement : il la joue en une touche, la tête déjà levée)
   const une = uneTouche(m, j);
   if (m.t - j.porteurT < (une ? 0.04 : dp < 2.2 ? 0.12 : 0.3)) return;
@@ -1141,6 +1143,7 @@ export function croiser(m, j, it) {
     let gene = 0;
     for (const o of m.joueurs) {
       if (o === j || o.absent || o.mode === 'sol') continue;
+      if (j.ep?.o === o.i || (it.charge && o.i === p)) continue; // (22/12 : épaule contre épaule, sim/epaule.js)
       if ((it.vaBalle || it.contenir) && o.e !== j.e && (o.i === p || o.int?.vaBalle)) continue;
       const rx = o.p.x - j.p.x - (j.v.x - vx) * CROISE.retard, rz = o.p.z - j.p.z - (j.v.z - vz) * CROISE.retard;
       if (rx * rx + rz * rz > 90) continue;

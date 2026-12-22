@@ -109,7 +109,7 @@ function defendre(m, j, it, p) {
   const T = tenir(m, j, p, { N, presse: 0.35 + 0.3 * (N - 0.8), v: 6.4, rng: m.rng.ia });
   aller(j, it, clamp(T.x, -BX + 0.4, BX - 0.4), clamp(T.z, -LB + 0.2, LB - 0.2), T.v);
   j.intention = T.passe ? 'repli' : 'presse';
-  it.regard = b.p; it.vaBalle = T.va; it.contenir = tientGarde(m, j, T.garde, T.va);
+  it.regard = b.p; it.vaBalle = T.va; it.charge = T.charge; it.contenir = tientGarde(m, j, T.garde, T.va);
   if (T.va) {
     // la balle a échappé au porteur : son pied doit l'atteindre
     const dx = b.p.x - j.p.x, dz = b.p.z - j.p.z, d = hypot(dx, dz);

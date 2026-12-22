@@ -8,9 +8,7 @@
 //     l'autre est poussé ; un choc fort déséquilibre. (22/12) L'approche s'amortit sur les derniers centimètres, le choc se
 //     mesure en entier (m.chocs), et les deux encaissent le temps d'un appui (corps.js, heurt) ; un geste lancé ne pousse pas
 //     dans un corps (bloquer).
-//   · épaule : deux joueurs côte à côte, qui vont dans le même sens, dont un charge (bouton, ou l'IA qui va à la
-//     balle). Le duel se gagne au moment m (v·n) + F dt (×1,3 pour qui protège la balle) ; le perdant prend du
-//     déséquilibre et dérive de côté, le gagnant garde sa ligne.
+//   · épaule contre épaule, lancés côte à côte : sim/epaule.js (22/12).
 //   · le ballon contre les corps (balleCorps) : personne n'est traversé. Jambes et buste en capsules, corps couché ou qui
 //     se relève ; la balle en ressort (e = 0,3, frottement 0,5), une frappe contrée n'est plus un tir ; un joueur debout
 //     et libre qui la prend dans les jambes la contrôle (moins bien).
@@ -25,6 +23,7 @@ import { CORPS as C, BALLON, BALLE_CORPS as BC, BX, BZ, JEU, DUELS } from './con
 import { tomber, trebucher, genreChute, clamp, libre } from './corps.js';
 import { enPrise, pasControle, aimantee, rencontre, vaJouer } from './gestes.js';
 import { annoncer, arrivee } from './foulee.js';
+import { pasEpaules } from './epaule.js';
 import { sortirBalle } from './ballon.js';
 import { cos, hypot, sin } from './maths.js';
 
@@ -129,6 +128,7 @@ function parts(A, B, murA, murB, ia, ib) {
 
 /** Corps contre corps, pour toutes les paires (45 au plus). */
 export function pasCorpsACorps(m, dt) {
+  pasEpaules(m, dt); // (22/12 : sim/epaule.js)
   pasPaires(m, dt);
   tirages(m, dt);
   demeler(m);
@@ -186,7 +186,7 @@ function pasPaires(m, dt) {
     const d = hypot(nx, nz);
     if (d >= rr + C.amortiZone || d < 1e-6) continue;
     nx /= d; nz /= d;
-    if (d < rr + 0.15) { epaule(m, A, B, nx, nz, d, dt); dos(m, A, B, nx, nz, d, dt); }
+    if (d < rr + 0.15) dos(m, A, B, nx, nz, d, dt);
     // (22/12) qui protège sa balle est campé sur ses appuis : il pèse trois fois plus lourd dans la poussée
     const ia = 1 / (A.m * campe(m, A)), ib = 1 / (B.m * campe(m, B));
     const pen = rr - d, touche = pen > -0.01;
@@ -270,49 +270,6 @@ function dos(m, A, B, nx, nz, d, dt) {
     if (D.d < 0.5) desequilibrer(m, D, DUELS.dos.des * dt);
     if (m.t - (P.dosT ?? -9) > 0.8) { P.dosT = m.t; m.ev('dos', { j: P.i, o: D.i }); }
     P.appuiX = ux; P.appuiZ = uz; P.appuiF = 0.6; P.appuiT = m.t;
-  }
-}
-
-function epaule(m, A, B, nx, nz, d, dt) {
-  if (A.e === B.e || A.gardien || B.gardien) return;
-  if (!(A.mode === 'loco' && B.mode === 'loco')) return;
-  const sa = hypot(A.v.x, A.v.z), sb = hypot(B.v.x, B.v.z);
-  if (sa < 1.5 || sb < 1.5) return;
-  // côte à côte, dans le même sens
-  const ca = (A.v.x * B.v.x + A.v.z * B.v.z) / (sa * sb);
-  if (ca < cos((50 * Math.PI) / 180)) return;
-  // côte à côte : la normale presque perpendiculaire à la course commune ; on ne garde que sa part latérale
-  let ux = A.v.x + B.v.x, uz = A.v.z + B.v.z; const ul = hypot(ux, uz) || 1; ux /= ul; uz /= ul;
-  const nu = nx * ux + nz * uz;
-  if (Math.abs(nu) > 0.5) return;
-  let lx = nx - nu * ux, lz = nz - nu * uz; const ll = hypot(lx, lz) || 1; lx /= ll; lz /= ll;
-  nx = lx; nz = lz;
-  const engA = A.int?.charge ? 1 : A.int?.vaBalle ? 0.6 : 0.15;
-  const engB = B.int?.charge ? 1 : B.int?.vaBalle ? 0.6 : 0.15;
-  const prA = A.int?.protege || m.balle.possesseur === A.i ? 1.3 : 1, prB = B.int?.protege || m.balle.possesseur === B.i ? 1.3 : 1;
-  const Fa = C.forceEpaule * engA, Fb = C.forceEpaule * engB;
-  // (pour le rendu : chacun s'appuie vers l'autre, buste penché selon la poussée qu'il reçoit et qu'il donne)
-  A.appuiX = nx; A.appuiZ = nz; A.appuiF = (Fa + Fb) / (2 * C.forceEpaule); A.appuiT = m.t;
-  B.appuiX = -nx; B.appuiZ = -nz; B.appuiF = A.appuiF; B.appuiT = m.t;
-  // les deux se poussent l'un l'autre, de côté
-  A.v.x -= (Fb / A.m) * nx * dt; A.v.z -= (Fb / A.m) * nz * dt;
-  B.v.x += (Fa / B.m) * nx * dt; B.v.z += (Fa / B.m) * nz * dt;
-  // qui gagne : le moment latéral, une part de l'élan (le plus lourd et le plus lancé tient sa ligne) et la force
-  const mA = (A.m * (Math.max(0, A.v.x * nx + A.v.z * nz) + 0.15 * sa) + Fa * 0.1) * prA * (1 - 0.4 * A.d);
-  const mB = (B.m * (Math.max(0, -(B.v.x * nx + B.v.z * nz)) + 0.15 * sb) + Fb * 0.1) * prB * (1 - 0.4 * B.d);
-  const ecart = (mA - mB) / (mA + mB + 1e-6);
-  const perdant = ecart > 0 ? B : A, gagnant = ecart > 0 ? A : B;
-  const f = Math.abs(ecart);
-  if (f > 0.08) {
-    // dérive latérale du perdant
-    const s = perdant === B ? 1 : -1;
-    desequilibrer(m, perdant, f * 1.1 * dt * 6, { x: s * nx, z: s * nz });
-    perdant.v.x += s * nx * f * 3 * dt; perdant.v.z += s * nz * f * 3 * dt;
-  }
-  if (m.t - (A.epauleT ?? -9) > 0.6 && (engA >= 1 || engB >= 1)) {
-    A.epauleT = m.t; B.epauleT = m.t;
-    m.ev('epaule', { a: A.i, b: B.i, gagnant: gagnant.i });
-    m.stats.epaules++;
   }
 }
 

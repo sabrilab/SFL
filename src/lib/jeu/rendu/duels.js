@@ -125,3 +125,80 @@ export function creerCorpsGarde(perso) {
   }
   return { maj, etat };
 }
+
+// ── corps contre corps ──
+/** L'épaule contre l'épaule et le bousculé (degrés, mètres, secondes). */
+export const EPAULE_CORPS = {
+  monte: 15, rend: 8,               // rad/s : il se met contre l'autre, il s'en défait
+  pousse: 2.6, penche: 7, vrille: 9, avance: 13, // ce que ses jambes poussent (m/s²) et le corps penché vers l'autre (rendu/animateur.js le borne à la place qu'il y a) ; l'épaule de contact devant ; le buste en avant
+  // le bras de contact, plié et serré : celui qui a l'épaule devant tient l'autre derrière son coude, l'autre passe le sien devant
+  coude: { ouvert: 15, devant: -34, plie: 96, dedans: 8 }, barre: { ouvert: 17, devant: 34, plie: 92, dedans: -4 },
+  libre: { ouvert: 54, devant: 4, plie: 60, dedans: 12 }, balance: 15, // l'autre bras, écarté, qui balance encore avec la course
+  // bousculé : tout le corps part, les bras se jettent, puis il se redresse
+  pousse: 0.075, revient: 0.5, corps: 10, buste: 21, tourne: 15, bas: 0.05, bras: [98, 62], tient: 0.5, // (ses bras restent en l'air tant de secondes)
+};
+const HAUT = ['spine', 'spine1', 'spine2', 'neck', 'head', 'leftshoulder', 'leftarm', 'leftforearm', 'lefthand', 'rightshoulder', 'rightarm', 'rightforearm', 'righthand'];
+
+/** L'enveloppe d'un bousculé : 0 → 1 en EPAULE_CORPS.pousse s, puis il revient, en dépassant un peu (-0,2), et c'est fini. */
+export function envBouscule(t) {
+  const K = EPAULE_CORPS;
+  if (t < 0) return 0;
+  if (t < K.pousse) return Math.sin((Math.PI / 2) * (t / K.pousse));
+  const u = (t - K.pousse) / K.revient;
+  return u >= 1.7 ? 0 : Math.exp(-3.1 * u) * Math.cos(2.7 * u) * (1 - lisse((u - 1.2) / 0.5));
+}
+
+/**
+ * Le haut du corps d'un joueur en contact, par-dessus sa course : maj(e, dt, I) ; I : comme la garde. Rend { k (son poids), part (ce que
+ * prend son buste de la place entre les deux), penche (rad, le corps entier, vers sa gauche), bas (m) } ; le corps entier est tourné par
+ * rendu/animateur.js, avant.
+ */
+export function creerCorpsContact(perso) {
+  const pose = creerPose(perso); if (!pose) return null;
+  const os = HAUT.map((n) => perso.rig.bones.get(n)?.obj).filter(Boolean), dos = os.filter((o) => HAUT.indexOf([...perso.rig.bones].find(([, b]) => b.obj === o)?.[0]) < 3);
+  const tous = OS.map((n) => perso.rig.bones.get(n)?.obj).filter(Boolean), hanches = perso.rig.bones.get('hips').obj, q0 = tous.map(() => new THREE.Quaternion()), p0 = new THREE.Vector3(), q1 = new THREE.Quaternion(), P = poseNeuve();
+  let R = {}, c = 1, dev = 1;
+  const S = { k: 0, part: 0.5, pousse: 0, penche: 0, bas: 0, bousc: 0, bras: 0 };
+  /** Avant la pose : ce que le corps entier doit faire (animateur.js). capV : le cap affiché. */
+  function corps(e, capV, dt, libre) {
+    const K = EPAULE_CORPS, E = e.epaule;
+    const kE = S.k = clamp(suivre(R, 'e', E ? libre : 0, dt, E ? K.monte : e.bousc ? 3 * K.rend : K.rend), 0, 1);
+    if (E) { if (!(R.pris)) { c = E.c; dev = E.av >= 0 ? 1 : -1; } R.pris = true; if (Math.abs(E.av) > 0.12) dev = Math.sign(E.av); } else if (kE < 0.05) R.pris = false;
+    const q = suivre(R, 'q', E ? clamp(E.q, -1, 1) : 0, dt, 9);
+    S.part = 0.5 + 0.42 * q; S.pousse = c * K.pousse * (1 + 0.4 * q);
+    const B = e.bousc; let env = 0, cote = 0;
+    if (B) { env = envBouscule(B.age) * (0.55 + 0.45 * B.f) * libre; cote = B.x * Math.cos(capV) - B.z * Math.sin(capV); S.cote = cote; }
+    S.bousc = env; S.bras = B ? lisse(B.age / 0.09) * (1 - lisse((B.age - 0.2) / (K.tient - 0.2))) * (0.6 + 0.4 * B.f) * libre : 0;
+    S.penche = (c * K.penche * kE * (1 + 0.35 * q) * (1 - Math.min(1, 1.6 * Math.abs(env))) + K.corps * env * cote) * DEG; S.bas = K.bas * Math.max(0, env) + 0.018 * kE;
+    return S;
+  }
+  function maj(e, dt, I) {
+    const K = EPAULE_CORPS, kE = S.k, env = S.bousc, aE = Math.max(Math.abs(env), S.bras), k = Math.max(kE, Math.min(1, aE * 1.6));
+    if (I.net) R = { e: R.e, eV: 0 };
+    if (k < 0.004) return null;
+    const cote = S.cote ?? 0, sg = cote >= 0 ? 1 : -1, wB = clamp(aE * 1.6, 0, 1), wE = kE * (1 - wB), ph = e.phase * Math.PI * 2;
+    // le thorax : l'épaule de contact devant, penché dans la course ; bousculé, il part avec l'épaule qui a pris
+    P.bl = P.bt = P.br = 0; P.h = P.x = P.z = 0;
+    P.tl = (-c * K.vrille * wE + sg * K.tourne * env * Math.abs(cote)) * DEG;
+    P.tt = (K.avance + 5 * aE) * DEG; P.tr = (c * 3 * wE + cote * K.buste * env) * DEG;
+    P.hl = suivre(R, 'hl', clamp(I.tete.lacet, -60 * DEG, 60 * DEG), dt, 13); P.ht = suivre(R, 'ht', clamp(I.tete.tangage, -8 * DEG, 28 * DEG), dt, 11); P.hr = -0.25 * P.tr - 0.4 * S.penche;
+    for (let i = 0; i < 2; i++) {
+      const A = P.bras[i], s = i ? -1 : 1, contact = s === c, N = contact ? (dev > 0 ? K.coude : K.barre) : K.libre, bal = Math.sin(ph + (i ? 0 : Math.PI)) * (contact ? 0.45 : 1) * K.balance;
+      const vers = s === sg ? 0 : 1, oB = K.bras[vers], dB = vers ? -14 : 16; // (bousculé : le bras du côté où il part monte le plus)
+      const m = (a, b) => (a * wE + b * wB) / Math.max(1e-3, wE + wB);
+      A.ouvert = suivre(R, `o${i}`, m(N.ouvert, oB * (0.55 + 0.45 * aE)) * DEG, dt, 19); A.devant = suivre(R, `d${i}`, m(N.devant + bal, dB + 0.4 * bal) * DEG, dt, 17);
+      A.coude = suivre(R, `c${i}`, m(N.plie, vers ? 62 : 44) * DEG, dt, 17); A.dedans = suivre(R, `t${i}`, m(N.dedans, 6) * DEG, dt, 15);
+    }
+    for (let i = 0; i < tous.length; i++) q0[i].copy(tous[i].quaternion);
+    p0.copy(hanches.position);
+    pose.poser(P);
+    hanches.position.copy(p0);
+    // (le bassin et les jambes restent ceux de la course ; le dos en garde un peu, les bras presque rien)
+    for (let i = 0; i < tous.length; i++) {
+      const o = tous[i], w = os.includes(o) ? (dos.includes(o) ? 0.62 : 0.93) * k : 0;
+      q1.copy(o.quaternion); o.quaternion.copy(q0[i]); if (w > 0) o.quaternion.slerp(q1, w);
+    }
+    return S;
+  }
+  return { corps, maj, etat: S };
+}
