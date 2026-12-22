@@ -28,6 +28,7 @@ import { useSeason } from "@/components/sfl/season-provider";
 import { SigleLigue } from "@/components/sfl/choix-ligue";
 import { ovr, type Player } from "@/lib/sfl/engine";
 import type { Camp } from "@/lib/sfl/maillots";
+import { rangee, type Place } from "@/lib/sfl/perspective";
 import { cn } from "@/lib/utils";
 
 export interface MatchAffiche {
@@ -57,25 +58,48 @@ function useNote() {
   };
 }
 
-/** Un joueur détouré, en buste, au maillot de son camp. */
-function Buste({ nom, className, style }: { nom: string; className?: string; style?: React.CSSProperties }) {
+/**
+ * Un joueur détouré, en buste, au maillot de son camp, posé par son visage :
+ * les yeux à la place (x, y), le visage à la taille f, en % de la largeur de
+ * la pièce. Toutes les images sont recalées de même (yeux au même point,
+ * visage de 260 px sur 1170 × 1118) : à f égal, les têtes ont la même taille.
+ */
+function Buste({ nom, place, rang = 0 }: { nom: string; place: Place; rang?: number }) {
   return (
     // eslint-disable-next-line @next/next/no-img-element
-    <img src={`/design-matchs/${hex(nom)}.webp`} alt="" draggable={false} className={cn("am-buste", className)} style={style} />
+    <img
+      src={`/design-matchs/${hex(nom)}.webp`}
+      alt=""
+      draggable={false}
+      className="am-buste"
+      style={{ ["--x" as string]: place.x, ["--y" as string]: place.y, ["--f" as string]: place.f, zIndex: 9 - rang }}
+    />
   );
 }
+
+/** La même rangée de l'autre côté de la coupe. */
+const miroir = (places: Place[]): Place[] => places.map((p) => ({ ...p, x: 100 - p.x }));
 
 // ─────────────────────────── A · La photo d'équipe ───────────────────────────
 
 /** De gauche à droite : le premier rôle au centre, les autres en retrait. */
 const RANG = [3, 1, 0, 2, 4];
 
+/** Deux ailes qui s'enfoncent de part et d'autre du premier : 1 et 3 à gauche, 2 et 4 à droite. */
+function enAiles(premier: Place, options: { pas: number; raison: number; pente?: number }): Place[] {
+  const droite = rangee(3, premier, { sens: 1, ...options });
+  const gauche = rangee(3, premier, { sens: -1, ...options });
+  return [premier, gauche[1], droite[1], gauche[2], droite[2]];
+}
+const AILES = enAiles({ x: 50, y: 25, f: 24 }, { pas: 0.92, raison: 0.8 });
+const AILES_VIGNETTE = enAiles({ x: 50, y: 16, f: 17 }, { pas: 1.2, raison: 0.85, pente: 0.2 });
+
 function Rang({ noms, camp, muet }: { noms: string[]; camp: Camp; muet?: boolean }) {
   const note = useNote();
   return (
     <div className="am-rang" data-camp={camp}>
       {noms.map((n, i) => (
-        <Buste key={n} nom={n} className={`am-rang__p am-rang__p${i}`} />
+        <Buste key={n} nom={n} place={(muet ? AILES_VIGNETTE : AILES)[i]} rang={i} />
       ))}
       {!muet && (
         <div className="am-rang__noms">
@@ -102,22 +126,41 @@ function PhotoEquipe({ m, muet }: { m: MatchAffiche; muet?: boolean }) {
 
 // ─────────────────────────── B · Le face-à-face ───────────────────────────
 
+/** Deux visages de la même taille, de part et d'autre de la coupe. */
+const DUEL: Record<"grand" | "petit" | "pastille", [noir: Place, blanc: Place]> = {
+  grand: [
+    { x: 28, y: 40, f: 45 },
+    { x: 73.5, y: 69, f: 45 },
+  ],
+  petit: [
+    { x: 27, y: 29, f: 30 },
+    { x: 73, y: 29, f: 30 },
+  ],
+  pastille: [
+    { x: 27, y: 48, f: 42 },
+    { x: 73, y: 48, f: 42 },
+  ],
+};
+
+/** Le nom tient dans son coin, du côté de la coupe : plus petit quand il est long. */
+const tailleNom = (nom: string, place: number) => ({ fontSize: `${Math.min(5.4, place / court(nom).length).toFixed(2)}cqw` });
+
 function Duel({ blanc, noir, petit }: { blanc: string; noir: string; petit?: boolean }) {
   const note = useNote();
   return (
     <div className={cn("am am-duel", petit && "am-duel--petit")}>
       <div className="am-duel__cote" data-camp="Noirs">
-        <Buste key={noir} nom={noir} />
+        <Buste key={noir} nom={noir} place={DUEL[petit ? "petit" : "grand"][0]} />
         <p>
           <b>{note(noir)}</b>
-          <span>{court(noir)}</span>
+          <span style={tailleNom(noir, 25.5)}>{court(noir)}</span>
         </p>
       </div>
       <div className="am-duel__cote" data-camp="Blancs">
-        <Buste key={blanc} nom={blanc} />
+        <Buste key={blanc} nom={blanc} place={DUEL[petit ? "petit" : "grand"][1]} />
         <p>
           <b>{note(blanc)}</b>
-          <span>{court(blanc)}</span>
+          <span style={tailleNom(blanc, 36)}>{court(blanc)}</span>
         </p>
       </div>
     </div>
@@ -142,8 +185,8 @@ function FaceAFace({ m }: { m: MatchAffiche }) {
               setI(k);
             }}
           >
-            <Buste nom={m.noirs[k]} />
-            <Buste nom={b} />
+            <Buste nom={m.noirs[k]} place={DUEL.pastille[0]} />
+            <Buste nom={b} place={DUEL.pastille[1]} />
           </button>
         ))}
       </div>
@@ -230,7 +273,7 @@ function Lignes({ m }: { m: MatchAffiche }) {
             ["Blancs", b],
           ] as const).map(([camp, nom]) => (
             <div key={camp} className="am-ligne__cote" data-camp={camp}>
-              <Buste nom={nom} />
+              <Buste nom={nom} place={{ x: camp === "Noirs" ? 15 : 85, y: 13.5, f: 13.5 }} />
               <p>
                 <b>{note(nom)}</b>
                 <span>{court(nom)}</span>
@@ -251,7 +294,7 @@ function Colonnes({ m }: { m: MatchAffiche }) {
         <div key={r} data-camp={r ? "Noirs" : "Blancs"}>
           {noms.map((n) => (
             <span key={n}>
-              <Buste nom={n} />
+              <Buste nom={n} place={{ x: 10, y: 14.5, f: 13 }} />
             </span>
           ))}
         </div>
@@ -271,8 +314,8 @@ function Affiche({ m, petit }: { m: MatchAffiche; petit?: boolean }) {
         <img src={m.image} alt="" className="am-affiche__image" draggable={false} />
       ) : (
         <div className="am-affiche__duo">
-          <Buste nom={m.noirs[0]} />
-          <Buste nom={m.blancs[0]} />
+          <Buste nom={m.noirs[0]} place={petit ? { x: 74, y: 58, f: 45 } : { x: 70, y: 40, f: 35 }} rang={1} />
+          <Buste nom={m.blancs[0]} place={petit ? { x: 27, y: 58, f: 45 } : { x: 30, y: 40, f: 35 }} />
         </div>
       )}
       {!petit && (
@@ -301,17 +344,24 @@ function Affiche({ m, petit }: { m: MatchAffiche; petit?: boolean }) {
 
 // ─────────────────────────── F · La journée ───────────────────────────
 
+/** Cinq joueurs sur la diagonale, de la coupe vers le bord. */
+const DIAGONALE = rangee(5, { x: 59.5, y: 17, f: 15 }, { sens: 1, pas: 0.76, raison: 0.86 });
+const DIAGONALE_FORTE = rangee(5, { x: 61, y: 24, f: 18 }, { sens: 1, pas: 0.7, raison: 0.78 });
+const DIAGONALE_VIGNETTE = rangee(5, { x: 61, y: 22, f: 18 }, { sens: 1, pas: 0.7, raison: 0.78 });
+
 function Panorama({ m, fort, muet }: { m: MatchAffiche; fort?: boolean; muet?: boolean }) {
+  const blancs = muet ? DIAGONALE_VIGNETTE : fort ? DIAGONALE_FORTE : DIAGONALE;
+  const noirs = miroir(blancs);
   return (
     <div className={cn("am am-pano", fort && "am-pano--fort", muet && "am-pano--muet")}>
       <div className="am-pano__cote" data-camp="Noirs">
         {m.noirs.map((n, i) => (
-          <Buste key={n} nom={n} className={`am-pano__p${i}`} />
+          <Buste key={n} nom={n} place={noirs[i]} rang={i} />
         ))}
       </div>
       <div className="am-pano__cote" data-camp="Blancs">
         {m.blancs.map((n, i) => (
-          <Buste key={n} nom={n} className={`am-pano__p${i}`} />
+          <Buste key={n} nom={n} place={blancs[i]} rang={i} />
         ))}
       </div>
       {!muet && (
