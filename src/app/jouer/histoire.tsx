@@ -45,7 +45,7 @@ type Tournoi = { nation: string; tour: number; graine: number };
 export type Progression = { pieces: number; xp: number; faites: Record<string, number>; objets: string[]; porte: { crampons: string; maillot: string }; stats: Record<string, number>; artefacts: Record<string, string>; tournoi: Tournoi | null; fouilles: { jour: string | null; l: Record<string, string[]> }; tresors: Record<string, string>; maison: Record<string, number> };
 type Vu = { id: string; x: number; y: number; d: number; e: number; on: boolean; cible?: boolean; z?: number };
 type Vue = { t: number; l: number; h: number; sol: boolean; frappe: number; vise: { on: boolean; x: number; y: number; d: number; id: string | null }; altitude: number; cartes: Vu[]; x: number; z: number; cap: number; camera: number; distance: number };
-type JeuRue = { type: "jongles" | "duel"; n: number; but: number; a: number; b: number; style: number; no: number; phase?: "attaque" | "libre" | "defense"; ev: { type: string; note?: string; geste?: string; mot?: string; gagne?: boolean } | null };
+type JeuRue = { type: "jongles" | "duel"; n: number; but: number; a: number; b: number; style: number; no: number; phase?: "attaque" | "libre" | "defense"; appel?: { geste: string; dans: number; no: number } | null; ev: { type: string; note?: string; geste?: string; mot?: string; gagne?: boolean } | null };
 type EtatMonde = { phase: "chute" | "voile" | "sol" | "rue"; cible: string | null; proche: string | null; ville: string | null; message: string | null; jeu: JeuRue | null; dedans: { id: string; genre: string; plan: string; action: { type: "fouille" | "tresor"; id: string } | null } | null; boutique: { mission: string; objet: string | null } | null; charge: number; pause: boolean; ballon: "pied" | "main" | "sans"; geste: "libre" | "arme" | "tir" | "vol" };
 type Routes = { nom: string; o: { x: number; z: number; demi: number }; routes: { p: ArrayLike<number>; l: number }[]; places: { m: Mission; x: number; z: number }[]; maisons: Maison[] };
 type Aventure = {
@@ -175,7 +175,7 @@ function Stick({ a }: { a: Aventure }) {
 }
 
 /** Un bouton rond, à la place donnée (en centièmes du petit côté de l'écran, depuis le coin bas droit). */
-function Rond({ nom, mot, touche, d, x, y, couleur = COULEUR.neutre, onBas, onHaut, onPerdu, onGlisse, jauge }: { nom: string; mot: string; touche?: string | false; d: number; x: number; y: number; couleur?: string; onBas: () => void; onHaut?: () => void; onPerdu?: () => void; onGlisse?: (dx: number, dy: number) => void; jauge?: (el: HTMLSpanElement | null) => void }) {
+function Rond({ nom, mot, touche, d, x, y, couleur = COULEUR.neutre, appel, onBas, onHaut, onPerdu, onGlisse, jauge }: { nom: string; mot: string; touche?: string | false; d: number; x: number; y: number; couleur?: string; appel?: JeuRue["appel"]; onBas: () => void; onHaut?: () => void; onPerdu?: () => void; onGlisse?: (dx: number, dy: number) => void; jauge?: (el: HTMLSpanElement | null) => void }) {
   const doigt = useRef({ x: 0, y: 0 });
   return (
     <div className="absolute flex flex-col items-center" style={{ width: `min(${d}vmin, ${d * 5.4}px)`, right: `calc(env(safe-area-inset-right) + min(${x}vmin, ${x * 5.4}px))`, bottom: `calc(env(safe-area-inset-bottom) + min(${y}vmin, ${y * 5.4}px))` }}>
@@ -183,12 +183,14 @@ function Rond({ nom, mot, touche, d, x, y, couleur = COULEUR.neutre, onBas, onHa
         aria-label={mot}
         className="his-rond pointer-events-auto flex aspect-square w-full touch-none items-center justify-center rounded-full"
         style={{ ["--c" as string]: couleur }}
+        data-appel={appel?.geste === nom || undefined}
         onPointerDown={(e) => { e.stopPropagation(); e.currentTarget.setPointerCapture(e.pointerId); e.currentTarget.dataset.tenu = "1"; doigt.current = { x: e.clientX, y: e.clientY }; onBas(); }}
         onPointerMove={onGlisse && ((e) => { if (!e.currentTarget.dataset.tenu) return; const q = doigt.current; onGlisse(e.clientX - q.x, e.clientY - q.y); q.x = e.clientX; q.y = e.clientY; })}
         onPointerUp={(e) => { delete e.currentTarget.dataset.tenu; onHaut?.(); }}
         onPointerCancel={(e) => { delete e.currentTarget.dataset.tenu; (onPerdu ?? onHaut)?.(); }}
       >
         {jauge && <span ref={jauge} className="his-jauge" />}
+        {appel?.geste === nom && <span key={appel.no} className="his-appel" style={{ animationDuration: `${appel.dans}s` }} />}
         <span className="h-[54%] w-[54%]"><Icone nom={nom} /></span>
       </button>
       <span className="mt-1 whitespace-nowrap text-[10px] font-semibold leading-none text-white [text-shadow:0_1px_3px_rgba(0,0,0,.8)]">{mot}{touche && <kbd className="ml-1 rounded-[4px] bg-white/90 px-1 py-px font-sans text-[9px] font-bold text-black [text-shadow:none]">{touche}</kbd>}</span>
@@ -203,11 +205,11 @@ function Boutons({ a, etat, clavier, jauge }: { a: Aventure; etat: EtatMonde; cl
   if (etat.phase === "chute" || etat.phase === "voile") return <Rond nom="piquer" mot="Piquer" touche={clavier && "Maj"} d={19} x={6} y={12} onBas={() => a.commander({ piquer: true })} onHaut={() => a.commander({ piquer: false })} />;
   if (etat.jeu?.type === "jongles") return (
     <>
-      <Rond nom="passe" mot="Passe" touche={clavier && "Espace"} d={22} x={6} y={11} couleur={COULEUR.passe} onBas={() => a.toucher("passe")} />
-      <Rond nom="equilibre" mot="Équilibre" touche={clavier && "K"} d={13.5} x={32} y={9} couleur={COULEUR.geste} onBas={() => a.toucher("equilibre")} />
-      <Rond nom="genou" mot="Genou" touche={clavier && "J"} d={13.5} x={35} y={29} couleur={COULEUR.geste} onBas={() => a.toucher("genou")} />
-      <Rond nom="poitrine" mot="Poitrine" touche={clavier && "L"} d={13.5} x={22} y={42} couleur={COULEUR.geste} onBas={() => a.toucher("poitrine")} />
-      <Rond nom="tete" mot="Tête" touche={clavier && "I"} d={13.5} x={5} y={44} couleur={COULEUR.geste} onBas={() => a.toucher("tete")} />
+      <Rond nom="passe" mot="Passe" touche={clavier && "Espace"} d={22} x={6} y={11} couleur={COULEUR.passe} appel={etat.jeu.appel} onBas={() => a.toucher("passe")} />
+      <Rond nom="equilibre" mot="Équilibre" touche={clavier && "K"} d={13.5} x={32} y={9} couleur={COULEUR.geste} appel={etat.jeu.appel} onBas={() => a.toucher("equilibre")} />
+      <Rond nom="genou" mot="Genou" touche={clavier && "J"} d={13.5} x={35} y={29} couleur={COULEUR.geste} appel={etat.jeu.appel} onBas={() => a.toucher("genou")} />
+      <Rond nom="poitrine" mot="Poitrine" touche={clavier && "L"} d={13.5} x={22} y={42} couleur={COULEUR.geste} appel={etat.jeu.appel} onBas={() => a.toucher("poitrine")} />
+      <Rond nom="tete" mot="Tête" touche={clavier && "I"} d={13.5} x={5} y={44} couleur={COULEUR.geste} appel={etat.jeu.appel} onBas={() => a.toucher("tete")} />
     </>
   );
   // le un contre un : les boutons des matchs, au même endroit, aux mêmes gestes
@@ -785,6 +787,9 @@ const STYLE = `
 .his-rond { position: relative; color: var(--c); background: rgba(10,12,16,.42); box-shadow: inset 0 0 0 1.5px var(--c); transition: transform .1s, background-color .1s; }
 .his-duel .jeu-bouton:not([data-tenu]) { background: rgba(10,12,16,.42); }
 .his-duel .jeu-bouton + span { color: #fff; }
+.his-rond[data-appel] { background: color-mix(in srgb, var(--c) 82%, transparent); color: #0b0c0e; }
+.his-appel { position: absolute; inset: 0; border-radius: 50%; box-shadow: 0 0 0 3px #fff; animation: his-appel linear both; }
+@keyframes his-appel { from { transform: scale(2.3); opacity: 0; } 45% { opacity: .9; } to { transform: scale(1); opacity: 1; } }
 .his-rond[data-tenu] { background: var(--c); color: #0b0c0e; transform: scale(.94); }
 .his-jauge { position: absolute; inset: -10px; border-radius: 999px; pointer-events: none; background: conic-gradient(var(--c) calc(var(--p, 0) * 360deg), transparent 0); -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 6px), #000 calc(100% - 5px)); mask: radial-gradient(farthest-side, transparent calc(100% - 6px), #000 calc(100% - 5px)); }
 .his-fiche { box-shadow: 0 16px 44px rgba(10,16,24,.34); animation: his-monte .28s cubic-bezier(.2,.9,.3,1.1) both; }

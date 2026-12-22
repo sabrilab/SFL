@@ -500,7 +500,7 @@ export async function creerPersonnage({ modele = 'homme', tenue = 'noirs', tete 
   }
 
   const p = {
-    racine, corps, rig, os, clips, actions, mixer, scale, tete, majTete,
+    racine, corps, rig, os, clips, actions, mixer, scale, tete, majTete, taille: morph?.taille ?? 1,
     get occupe() { return !!ponctuel; },
     get ponctuelNom() { return ponctuel?.name ?? null; },
     vitesseClip,

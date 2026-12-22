@@ -8,6 +8,8 @@
 //   les gens : ils marchent, jamais dans un mur, et le joueur ne les traverse pas ;
 //   le un contre un : joué en entier par le moteur des matchs, au pouce (le stick, Tir, un dribble), à tous les niveaux : un
 //     vainqueur à trois buts, annoncé une fois, au bon score ; la cage tient partout où on la pose ;
+//   la brésilienne : un pouce juste, un pouce qui tremble, un qui ne connaît que la passe, un qui n'appuie pas : la balle ne saute
+//     jamais d'un endroit à l'autre, le compte est bon, elle tombe quand il faut et quelqu'un la relève toujours ;
 //   le temps : chaque heure et chaque météo de chaque monde donnent une lumière saine, il pleut sans y rester, et les
 //     morceaux de shader de three que la ville corrige sont toujours là.
 import { readFileSync } from "node:fs";
@@ -21,6 +23,7 @@ import { couleur, tenuesDuMatch } from "../../../src/lib/jeu/aventure/couleurs.j
 import { creerBalade, porteeDe } from "../../../src/lib/jeu/aventure/balade.js";
 import { creerPassants } from "../../../src/lib/jeu/aventure/passants.js";
 import { creerDuel, forceDe, reperes } from "../../../src/lib/jeu/aventure/duel.js";
+import { creerJongles } from "../../../src/lib/jeu/aventure/jongles.js";
 import { creerTactile, dribbler, etatTactile, pousser, tenir } from "../../../src/lib/jeu/entrees/tactile.js";
 import { chargerMesures } from "../../../src/lib/jeu/sim/clips.js";
 import { ambiance, creerTemps, DEPARTS_TEMPS, METEOS } from "../../../src/lib/jeu/aventure/temps.js";
@@ -112,6 +115,29 @@ for (const monde of ["nord", "rio", "tokyo"] as const) {
     const s = M.score; gagnes.push(dernier?.gagne ? 1 : 0); dire(D.fini && finis === 1 && Math.max(...s) === 3 && buts === s[0] + s[1] - 1 && dernier!.a === s[0] && dernier!.b === s[1] && dernier!.gagne === s[0] > s[1] && !fous && mots > 0, `duel niveau ${niveau}/${g} : ${s.join("-")} en ${M.t.toFixed(0)} s, ${finis} fin, ${mots} mots, ${fous} hors de la cage`);
   }
   dire(forceDe(1) < forceDe(3) && forceDe(5) < 1.5 && gagnes.slice(0, 3).some(Boolean), `les niveaux du un contre un (gagnés : ${gagnes.join(" ")})`); console.log(`  un contre un, au pouce : niveaux 1, 3, 5 → ${gagnes.join(" ")}`);
+}
+// ── la brésilienne ──
+{
+  type Dit = { type: string; geste?: string; dans?: number; n?: number; cause?: string; de?: number }; type Regle = { etat: { n: number; phase: string; chutes: number; record: number }; balle: { p: { x: number; y: number; z: number } }; corps: { x: number; z: number; chez: { x: number; z: number } }[]; style: () => number; avancer: (dt: number) => Dit[]; toucher: (g: string) => Dit[] };
+  const R = 1.9, places = () => [0, 1, 2, 3].map((k) => { const a = (k / 4) * Math.PI * 2; return { x: Math.sin(a) * R, z: Math.cos(a) * R, cap: a + Math.PI, taille: [1, 0.95, 1.05, 1][k], ici: { x: Math.sin(a) * 2.6 + 0.3, z: Math.cos(a) * 2.6, cap: a } }; });
+  const partie = (graine: number, { erreur = 0, choix = (g: string) => g, joue = true, tMax = 120 } = {}) => {
+    let s = graine * 7919 + 1; const r = () => ((s = (Math.imul(s, 1664525) + 1013904223) >>> 0) / 4294967296), n01 = () => Math.sqrt(-2 * Math.log(r() + 1e-9)) * Math.cos(6.283 * r());
+    const J = creerJongles({ but: 30, graine, places: places(), balle: { x: 1.2, y: 0.11, z: 0.9 } } as never) as unknown as Regle; let T = 0, prevu = 0, appel: string | null = null, saut = 0, faux = 0, depuis = 0, longue = 0, touches = 0, departs = 0; const causes: Record<string, number> = {}; let av = { ...J.balle.p };
+    while (T < tMax && J.etat.phase !== "gagne") {
+      const dt = [1 / 60, 1 / 30, 1 / 45][Math.floor(T * 7) % 3]; T += dt; if (J.etat.phase !== "jeu") depuis += dt;
+      for (const e of J.avancer(dt)) { if (e.type === "touche" && e.n !== ++touches) faux++; if (e.type === "depart") { departs++; touches = 0; longue = Math.max(longue, depuis); depuis = 0; } if (e.type === "tombe") causes[e.cause!] = (causes[e.cause!] ?? 0) + 1; if (e.type === "appel") { appel = e.geste!; prevu = T + e.dans! + n01() * erreur; } }
+      if (joue && appel && T >= prevu) { J.toucher(choix(appel)); appel = null; }
+      const b = J.balle.p, v = Math.hypot(b.x - av.x, b.y - av.y, b.z - av.z) / dt; if (!Number.isFinite(v) || Math.hypot(b.x, b.z) > 9 || b.y < 0.1) faux++; saut = Math.max(saut, v); av = { ...b };
+    }
+    return { J, T, saut, faux, causes, longue, departs };
+  };
+  for (let g = 1; g <= 6; g++) {
+    const p = partie(g), q = partie(g, { choix: () => "passe" }), h = partie(g, { erreur: 0.3 }), z = partie(g, { joue: false, tMax: 25 }), sain = (x: ReturnType<typeof partie>) => !x.faux && x.saut < 11 && x.longue < 5.5;
+    dire(p.J.etat.phase === "gagne" && !p.J.etat.chutes && p.J.style() > 1.6 && p.T < 50 && sain(p), `brésilienne ${g}, juste : ${p.J.etat.n} en ${p.T.toFixed(0)} s, ${p.J.etat.chutes} chutes, style ${p.J.style().toFixed(1)}, balle à ${p.saut.toFixed(1)} m/s, ${p.faux} faux`);
+    dire(q.J.etat.phase === "gagne" && q.J.style() < p.J.style() && sain(q), `brésilienne ${g}, que des passes : ${q.J.etat.n}, style ${q.J.style().toFixed(1)}`);
+    dire(h.J.etat.chutes > 4 && (h.causes.tot ?? 0) > 0 && (h.causes.tard ?? 0) > 0 && sain(h), `brésilienne ${g}, au hasard : ${h.J.etat.chutes} chutes ${JSON.stringify(h.causes)}, relevée en ${h.longue.toFixed(1)} s, balle à ${h.saut.toFixed(1)} m/s, ${h.faux} faux`);
+    dire(z.departs > 2 && z.causes.tard === z.J.etat.chutes && !z.causes.tot && sain(z), `brésilienne ${g}, sans appuyer : ${z.departs} départs, ${JSON.stringify(z.causes)}, relevée en ${z.longue.toFixed(1)} s`);
+  }
 }
 dire(MORCEAUX.lumieres, "three a changé ses lumières : lumiere.js n'y pose plus l'ombre des maisons");
 

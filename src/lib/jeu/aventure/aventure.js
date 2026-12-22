@@ -37,7 +37,7 @@ import { MISSIONS as TOUTES, estRue } from './missions.js';
 import { placer, atterrir } from './places.js';
 import { creerCage } from './cage.js';
 import { SOL, jouerDuel } from './duel-vue.js';
-import { jouerJongles } from './rue.js';
+import { jouerJongles } from './jongles-vue.js';
 import { creerDevanture } from './devantures.js';
 import { creerSeuils, versPorte, versVille } from './seuils.js';
 import { ouvrir } from './maisons.js';
@@ -140,7 +140,7 @@ export async function creerAventure(boite, { apparence = null, progression, mond
     for (let k = 0; k < n; k++) (async () => {
       const elles = q.m.equipe === 'feminine', a = tirerApparence(r); if (elles) auFeminin(a, k);
       const tenue = q.m.type === 'match' ? (k === 2 ? 'blancs' : 'noirs') : TENUES_RUE[monde][Math.floor(r() * 7 + k) % TENUES_RUE[monde].length];
-      const p = eclaire(await creerJoueur({ apparence: a, tenue, numero: 2 + k, packs: q.m.type === 'duel' ? ['player', 'player2', 'player3', 'player4', 'celeb', 'celeb2', 'public'] : ['player', 'player2', 'celeb', 'public'], teteFine: false })); if (fini || q.gens !== lot) { p.liberer(); return; }
+      const p = eclaire(await creerJoueur({ apparence: a, tenue, numero: 2 + k, packs: q.m.type === 'duel' ? ['player', 'player2', 'player3', 'player4', 'celeb', 'celeb2', 'public'] : ['player', 'player2', ...(q.m.type === 'jongles' ? ['player4'] : []), 'celeb', 'public'], teteFine: false })); if (fini || q.gens !== lot) { p.liberer(); return; }
       const t = (k / n) * Math.PI * 2 + 0.6, d = q.m.type === 'jongles' ? 2.3 : 1.5; p.racine.position.set(q.place.X + Math.sin(t) * d, q.cage ? SOL : 0, q.place.Z + Math.cos(t) * d); p.racine.rotation.y = q.m.type === 'jongles' ? t + Math.PI : t; p.repos = ['s_attend', 's_pose', 's_ennui'][k % 3]; p.boucle(p.repos); p.mixer.update(r() * 5); scene.add(p.racine); lot.push(p);
     })().catch(() => {});
   }
@@ -285,11 +285,17 @@ export async function creerAventure(boite, { apparence = null, progression, mond
     if (jeu || phase !== 'sol' || !proche || balade.etat !== 'libre') return; const q = proche, m = q.m;
     if (m.type === 'match') { surMission(m); return; }
     if (!q.gens || q.gens.length < (m.type === 'jongles' ? 3 : 1)) { dire('Ils arrivent.'); return; }
-    message = null; const lancer = m.type === 'jongles' ? jouerJongles : jouerDuel; phase = 'rue'; vueB.rendre(); ballon.visible = false; moi.racine.rotation.order = 'XYZ'; if (q.cage) vueCam.a = Math.atan2(q.place.ux, q.place.uz);
-    const jv = { type: m.type, n: 0, but: m.but, a: 0, b: 0, style: 1, ev: null, no: 0, phase: 'attaque' };
+    message = null; const lancer = m.type === 'jongles' ? jouerJongles : jouerDuel, balle = ballon.visible ? ballon.position.clone() : null; phase = 'rue'; vueB.rendre(); ballon.visible = false; moi.racine.rotation.order = 'XYZ'; if (q.cage) vueCam.a = Math.atan2(q.place.ux, q.place.uz);
+    const jv = { type: m.type, n: 0, but: m.but, a: 0, b: 0, style: 1, ev: null, no: 0, phase: 'attaque', appel: null };
     // la vue est-elle dégagée de a vers b ? (la brésilienne s'en sert pour ne pas filmer un mur) ; l'enseigne s'efface pendant le jeu
     const o = ville.o, S = ville.solide, degage = (ax, az, bx, bz, y) => S.libre(ax - o.x, az - o.z, bx - o.x, bz - o.z, y); q.enseigne.visible = false;
-    const p = { scene, moi, gens: q.gens, degage, ballon, son, cage: q.cage, reduit, place: { ...q.place, x: q.place.X, z: q.place.Z }, mission: m, surEvenement: (ev) => { if (ev.type === 'phase') { jv.phase = ev.phase; if (jeu) jeu.vue = { ...jv }; etat(); return; } Object.assign(jv, { n: ev.n ?? jv.n, a: ev.a ?? jv.a, b: ev.b ?? jv.b, style: ev.style ?? jv.style, ev, no: jv.no + 1 }); if (jeu) jeu.vue = { ...jv }; etat(); if (['but', 'fini', 'gagne', 'elimine'].includes(ev.type)) foule?.voir('bravo', q.x, q.z); if (ev.type === 'gagne' || ev.type === 'fini') { const gagne = ev.type === 'gagne' || ev.gagne; fermer = setTimeout(() => surFinRue(m, { gagne, style: ev.style ?? 1 }), 1900); } } };
+    const surEvenement = (ev) => {
+      if (ev.type === 'phase') jv.phase = ev.phase; else if (ev.type === 'appel') jv.appel = { geste: ev.geste, dans: ev.dans, no: jv.no }; else if (ev.type === 'appui') jv.appel = null;
+      else Object.assign(jv, { n: ev.n ?? jv.n, a: ev.a ?? jv.a, b: ev.b ?? jv.b, style: ev.style ?? jv.style, ev, no: jv.no + 1, appel: null });
+      if (jeu) jeu.vue = { ...jv }; etat(); if (['but', 'fini', 'gagne', 'elimine'].includes(ev.type)) foule?.voir('bravo', q.x, q.z);
+      if (ev.type === 'gagne' || ev.type === 'fini') { const gagne = ev.type === 'gagne' || ev.gagne; fermer = setTimeout(() => surFinRue(m, { gagne, style: ev.style ?? 1 }), 2800); } // (le temps de la fête)
+    };
+    const p = { scene, moi, gens: q.gens, degage, ballon, balle, son, cage: q.cage, reduit, place: { ...q.place, x: q.place.X, z: q.place.Z }, mission: m, surEvenement };
     jeu = { vue: jv }; const j = lancer(p); eclairerCorps(scene, U); jeu = Object.assign(j, { vue: { ...jv }, q }); foule?.regarder(j.spectacle ?? { x: q.x, z: q.z }, q.cage ? { x: q.x, z: q.z, ux: q.place.ux, uz: q.place.uz } : 5.4); etat();
   }
   let fermer = 0;
