@@ -17,7 +17,7 @@ import { makeRig, clipsFor, boneKey } from './library.js';
 import { matiere, plierCou } from './rendu/materiaux.js';
 import { preparerOs } from './rendu/lumiere.js';
 import { maillotPour } from './maillot.js';
-import { prolongerCou } from './cou.js';
+import { bordCol, colDuBuste, faireCou } from './cou.js';
 
 const HAUTEUR = 1.8; // taille d'un joueur (m)
 const RAYON_TETE_KIT = 0.127; // m : la demi-hauteur (menton → sommet) de la tête du kit : 27,6 cm, 15 % de plus que nature (le style de la jaquette)
@@ -151,12 +151,12 @@ function poserCreux(scene, creux) {
     o.geometry.setAttribute('aOcc', new THREE.BufferAttribute(a, 1, true));
   });
 }
-/** Le corps sans sa tête (repliée sous la vraie) : 11 000 triangles de moins à chaque image. Une géométrie pour tous. */
-let sansTete = null;
-function corpsSansTete(o) {
-  if (sansTete?.de === o.geometry) return sansTete.geo;
+/** Le corps sans sa tête (repliée sous la vraie) : 11 000 triangles de moins à chaque image ; sansCou : sans son cou non plus, quand la tête apporte le sien. Une géométrie pour tous. */
+const sansTete = [null, null];
+function corpsSansTete(o, sansCou = false) {
+  const c = sansTete[+sansCou]; if (c?.de === o.geometry) return c.geo;
   const g = o.geometry.clone(), I = g.attributes.skinIndex, W = g.attributes.skinWeight, cles = o.skeleton.bones.map((b) => boneKey(b.name)), cache = new Uint8Array(I.count), garde = [];
-  for (let i = 0; i < I.count; i++) { let w = 0; for (let k = 0; k < 4; k++) if (/^head/.test(cles[I.getComponent(i, k)])) w += W.getComponent(i, k); cache[i] = w > 0.96 ? 1 : 0; }
+  for (let i = 0; i < I.count; i++) { let w = 0; for (let k = 0; k < 4; k++) if ((sansCou ? /^(head|neck|spine)/ : /^head/).test(cles[I.getComponent(i, k)])) w += W.getComponent(i, k); cache[i] = w > (sansCou ? 0.5 : 0.96) ? 1 : 0; }
   const x = g.index; for (let t = 0; t < x.count; t += 3) { const a = x.getX(t), b = x.getX(t + 1), c = x.getX(t + 2); if (!(cache[a] && cache[b] && cache[c])) garde.push(a, b, c); }
   // (les sommets qui restent seulement : la carte graphique ne pose pas les autres)
   const neuf = new Int32Array(I.count).fill(-1); let n = 0; for (const v of garde) if (neuf[v] < 0) neuf[v] = n++;
@@ -166,7 +166,7 @@ function corpsSansTete(o) {
     g.setAttribute(nom, b);
   }
   g.setIndex(garde.map((v) => neuf[v])); g.boundingBox = g.boundingSphere = null;
-  sansTete = { de: o.geometry, geo: g }; return g;
+  sansTete[+sansCou] = { de: o.geometry, geo: g }; return g;
 }
 
 // (22/12) les mains : les clips n'animent pas les doigts, qui restaient raides, la main à plat, dans tout le jeu. Ils
@@ -471,26 +471,12 @@ export async function creerPersonnage({ modele = 'homme', tenue = 'noirs', tete 
     pivot.add(tete);
     racine.updateMatrixWorld(true);
     tete.quaternion.copy(pivot.getWorldQuaternion(new THREE.Quaternion()).invert());
-    osTete.scale.setScalar(0.0001);
-    // (22/12) la tête vit : elle suit l'os de la tête, son cou plie (materiaux.js plierCou) ; des matières à elle, le pli
-    // est propre à chaque joueur (les têtes Tripo et maison partagent les leurs)
+    // (22/12) la tête est portée en avant du cou, comme chez tout le monde : posée d'aplomb, elle reculait dans les épaules
     if (tete.userData.kit) {
-      const q0 = pivot.quaternion.clone(), tq = tete.quaternion.clone(), tqi = tq.clone().invert(), fixe = q0.clone().multiply(tq), fixei = fixe.clone().invert(), cou0 = cou.quaternion.clone(), q = new THREE.Quaternion(), qi = new THREE.Quaternion(), propres = [];
-      const pli = { tete: { value: new THREE.Vector4(0, 0, 0, 1) }, buste: { value: new THREE.Vector4(0, 0, 0, 1) }, base: { value: new THREE.Vector3(0, -1, 0) } };
-      const noter = (u) => { const s = q.w < 0 ? -1 : 1; u.value.set(q.x * s, q.y * s, q.z * s, q.w * s); };
-      tete.traverse((o) => {
-        if (!o.isMesh || !o.material?.isMeshStandardMaterial) return; const genre = o.userData.genre ?? 'peau';
-        if (genre === 'peau') { const g = prolongerCou(o.geometry); if (g !== o.geometry && !tete.userData.tripo) propres.push(g); o.geometry = g; } // (les têtes d'un joueur scanné partagent la leur)
-        o.material = plierCou(matiere(o.material.clone(), genre, { tete: true }), pli); propres.push(o.material);
-      });
-      pli.poser = () => {
-        q.copy(tqi).multiply(qi.copy(pivot.quaternion).invert()).multiply(q0).multiply(tq); noter(pli.tete);
-        q.copy(fixei).multiply(qi.copy(cou.quaternion).invert()).multiply(cou0).multiply(fixe); noter(pli.buste);
-        pli.base.value.copy(contre.position).divide(contre.scale).negate().applyQuaternion(fixei).divideScalar(tete.scale.x);
-      };
-      pli.liberer = () => { for (const m of propres) m.dispose(); };
-      pivot.userData.pli = pli;
+      tete.position.set(0, 0.008 / sw, 0.011 / sw).applyQuaternion(tete.quaternion);
+      for (const o of maillots) o.geometry = colDuBuste(o, (b) => boneKey(b.name));
     }
+    osTete.scale.setScalar(0.0001);
   }
   /** La tête affichée suit l'os de la tête (l'animateur l'appelle après avoir posé le corps ; les ralentis aussi). */
   const majTete = () => {
@@ -524,6 +510,29 @@ export async function creerPersonnage({ modele = 'homme', tenue = 'noirs', tete 
     if (contre) contre.scale.set(1 / (lx * (haut ? FIN.epaules : 1)), 1, 1 / (lz * (haut ? FIN.poitrine : 1)));
   } : null;
   carrure?.();
+
+  // (22/12) la tête vit : elle suit l'os de la tête, et son cou plie (cou.js, materiaux.js plierCou), posé dans le col de ce
+  // corps-là ; des matières et une peau à lui, le pli est propre à chaque joueur (les têtes Tripo et maison partagent les leurs)
+  if (contre && tete?.userData.kit) {
+    racine.updateMatrixWorld(true);
+    const col = maillots.length ? bordCol(maillots[0]) : null, propres = [], M4 = () => new THREE.Matrix4(), UN = new THREE.Quaternion();
+    const pli = { buste: { value: M4() }, nuque: { value: M4() }, peau: { value: morph?.peau ?? new THREE.Color(PEAU_BASE) } };
+    let plie = false;
+    tete.traverse((o) => {
+      if (!o.isMesh || !o.material?.isMeshStandardMaterial) return; const genre = o.userData.genre ?? 'peau';
+      const g = genre === 'peau' && col ? faireCou(o.geometry, col, o.matrixWorld) : null;
+      o.material = matiere(o.material.clone(), genre, { tete: true }); propres.push(o.material);
+      if (g) { o.geometry = g; propres.push(g); plierCou(o.material, pli); plie = true; }
+    });
+    // du repère de la tête à celui de l'os du cou (A), puis du buste (D) ; au repos, puis à chaque image
+    const Te = M4().compose(tete.position, tete.quaternion, tete.scale), A = M4(), D = M4(), r = M4(), A0 = M4(), D0 = M4();
+    const lire = () => { A.compose(contre.position, UN, contre.scale).multiply(r.makeRotationFromQuaternion(pivot.quaternion)).multiply(Te); D.compose(cou.position, cou.quaternion, cou.scale).multiply(A); };
+    lire(); A0.copy(A); D0.copy(D);
+    pli.poser = () => { if (!plie) return; lire(); pli.nuque.value.copy(A.invert()).multiply(A0); pli.buste.value.copy(D.invert()).multiply(D0); };
+    pli.liberer = () => { for (const m of propres) m.dispose(); };
+    if (plie) corps.traverse((o) => { if (o.isSkinnedMesh && /body/i.test(o.name)) o.geometry = corpsSansTete(o, true); });
+    pivot.userData.pli = pli;
+  }
 
   const mixer = new THREE.AnimationMixer(corps);
   const actions = {};

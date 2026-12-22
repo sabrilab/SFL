@@ -28,28 +28,25 @@ export function matiere(m, genre, { tete = false } = {}) {
 }
 
 // ── le cou qui plie (22/12) ──
-// La tête tourne sur l'os de la tête, le bas du cou reste dans le col : les sommets du cou suivent d'autant moins la tête
-// qu'ils sont bas et en arrière (le menton, bas lui aussi mais en avant, suit la tête ; le maillage de la tête et du cou est
-// d'un seul tenant). uPli : la rotation qui ramène le cou à sa place (repère de la tête, posée à chaque image par
-// personnage.js majTete). Et le bas du cou ne suit pas l'os du cou jusqu'au bout : à la base (uBase), il reste dans l'axe du
-// buste (uBuste) ; sans cela, tête baissée, le bas de la nuque sortait du col par derrière.
+// La tête tourne sur l'os de la tête, le bas du cou reste dans le col : chaque point du cou dit à quoi il tient (aCou, cou.js),
+// au buste (x) ou à la nuque (y), le reste à la tête ; les deux matrices ramènent sa place, posées à chaque image par
+// personnage.js majTete. Et sa peau rejoint celle du corps vers le bas (aCou.z), la teinte du V du maillot.
 const PLI = `
-uniform vec4 uPli, uBuste; uniform vec3 uBase;
-vec4 part( vec4 q, float w ) { return normalize( vec4( q.xyz * w, mix( 1.0, q.w, w ) ) ); }
-vec4 quatPli( vec3 p ) { return part( uPli, smoothstep( 0.4, -0.18, p.y + 0.55 * p.z ) * smoothstep( 0.62, 0.3, p.y ) ); }
-vec4 quatBuste( vec3 p ) { return part( uBuste, smoothstep( uBase.y + 0.62, uBase.y + 0.05, p.y ) ); }
-vec3 plier( vec3 v, vec4 q ) { return v + 2.0 * cross( q.xyz, cross( q.xyz, v ) + q.w * v ); }`;
-/** Fait plier le cou d'une matière de tête (kit, maison ou Tripo) ; pli : { tete, buste, base }, trois uniformes partagés par ses pièces. */
+attribute vec3 aCou; uniform mat4 uBuste, uNuque; varying float vCou;
+mat4 pliCou() { float t = 1.0 - aCou.x - aCou.y; return uBuste * aCou.x + uNuque * aCou.y + mat4( t, 0.0, 0.0, 0.0, 0.0, t, 0.0, 0.0, 0.0, 0.0, t, 0.0, 0.0, 0.0, 0.0, t ); }`;
+/** Fait plier le cou d'une matière de tête (kit, maison ou Tripo) ; pli : { buste, nuque (matrices), peau (la teinte du corps) }, trois uniformes propres au joueur. */
 export function plierCou(m, pli) {
   const avant = m.onBeforeCompile, cle = m.customProgramCacheKey?.() ?? '';
   m.onBeforeCompile = (s, r) => {
     avant?.call(m, s, r);
-    s.uniforms.uPli = pli.tete; s.uniforms.uBuste = pli.buste; s.uniforms.uBase = pli.base;
+    s.uniforms.uBuste = pli.buste; s.uniforms.uNuque = pli.nuque; s.uniforms.uPeauCorps = pli.peau;
     s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>${PLI}`)
-      .replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\n\tobjectNormal = plier( plier( objectNormal, quatBuste( position ) ), quatPli( position ) );')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\n\ttransformed = plier( plier( transformed - uBase, quatBuste( position ) ) + uBase, quatPli( position ) );');
+      .replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\n\tmat4 mCou = pliCou(); vCou = aCou.z; objectNormal = normalize( mat3( mCou ) * objectNormal );')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\n\ttransformed = ( mCou * vec4( transformed, 1.0 ) ).xyz;');
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vCou; uniform vec3 uPeauCorps;')
+      .replace('#include <color_fragment>', '#include <color_fragment>\n\tdiffuseColor.rgb = mix( diffuseColor.rgb, uPeauCorps, vCou );');
   };
-  m.customProgramCacheKey = () => `${cle}|bola-cou-v4`;
+  m.customProgramCacheKey = () => `${cle}|bola-cou-v5`;
   m.needsUpdate = true;
   return m;
 }
