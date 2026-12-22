@@ -32,10 +32,10 @@ const PALIERS = [
   { e: -14, z: '#091226', h: '#1a263f', l: '#000000', c: '#ff5a24', i: 0, amb: 0.8 },
   { e: -6, z: '#1b3a78', h: '#7a6f96', l: '#8a3a2c', c: '#ff5a24', i: 0, amb: 1.15 },
   { e: -1.5, z: '#365f9f', h: '#eda076', l: '#ff7f42', c: '#ff7a44', i: 0, amb: 1.5 },
-  { e: 2, z: '#4a7ab6', h: '#fbbc88', l: '#ff9450', c: '#ff9a5e', i: 2.2, amb: 1.75 },
-  { e: 9, z: '#4384c8', h: '#f6d2a0', l: '#ffb86c', c: '#ffbf84', i: 4.1, amb: 2.3 },
-  { e: 20, z: '#3a80cc', h: '#dfe2dc', l: '#ffd9a0', c: '#ffd9a8', i: 4.8, amb: 2.7 },
-  { e: 40, z: '#3079cc', h: '#c9dfee', l: '#fff0d2', c: '#fff0da', i: 5.0, amb: 3.0 },
+  { e: 2, z: '#4a7ab6', h: '#fbbc88', l: '#ff9450', c: '#ff9a5e', i: 2.1, amb: 1.6 },
+  { e: 9, z: '#4384c8', h: '#f6d2a0', l: '#ffb86c', c: '#ffbf84', i: 3.6, amb: 1.95 },
+  { e: 20, z: '#3a80cc', h: '#dfe2dc', l: '#ffd9a0', c: '#ffd9a8', i: 4.1, amb: 2.15 },
+  { e: 40, z: '#3079cc', h: '#c9dfee', l: '#fff0d2', c: '#fff0da', i: 4.3, amb: 2.3 },
 ].map((p) => ({ ...p, z: lin(p.z), h: lin(p.h), l: lin(p.l), c: lin(p.c) }));
 function palier(e) {
   if (e <= PALIERS[0].e) return PALIERS[0]; const n = PALIERS.length; if (e >= PALIERS[n - 1].e) return PALIERS[n - 1];
@@ -62,7 +62,7 @@ export function ambiance({ h, couvert = 0, pluie = 0, mouille = 0, monde = 'nord
   const allume = Math.max(1 - lisse(-3, 5, e), lisse(0.8, 1, couvert) * lisse(26, 12, e) * 0.8);
   // le soir, deux fenêtres sur trois ; après minuit, une sur six ; par temps gris, quelques-unes
   const tard = h > 12 ? lisse(24.4, 21.8, h) : lisse(5.6, 7, h), fenetres = allume * (0.15 + 0.5 * tard);
-  const loin = 3600 * (1 - 0.62 * pluie) * (1 - 0.34 * couvert) * (1 - 0.25 * nuit), pres = 260 * (1 - 0.72 * pluie) * (1 - 0.4 * couvert);
+  const loin = 3600 * (1 - 0.80 * pluie) * (1 - 0.34 * couvert) * (1 - 0.25 * nuit), pres = 260 * (1 - 0.90 * pluie) * (1 - 0.4 * couvert); // (sous la pluie, la rue s'efface au bout)
   const brut = mel(zenith, horizon, 0.5), gris = brut[0] * 0.3 + brut[1] * 0.55 + brut[2] * 0.15, cielSol = mel(brut, [gris * 0.985, gris, gris * 1.05], 0.9), m = Math.max(...cielSol, 0.02); // (l'ombre tire vers le bleu, sans devenir bleue)
   return {
     h, e, soleil, disque, couleur: lune ? LUNE : p.c, force, zenith, horizon, lueur: p.l.map((v) => v * (1 - 0.9 * couvert)),

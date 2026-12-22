@@ -166,22 +166,10 @@ function lucarne(E, pan, plan, { x, z, nx, nz, b, pente, dem, a }) {
   for (const s of [0, 1]) { const m = s ? 1 : -1, o = E.v(F[s][0], y0, F[s][1], tx * m, 0, tz * m, [0, 0.01, y1, 0], [2, S.AVEUGLE, a, 0], h); E.v(F[s][0], y1, F[s][1], tx * m, 0, tz * m, [0, 0.01, y1, 0], [2, S.AVEUGLE, a, 0], h); E.v(G[s][0], y1, G[s][1], tx * m, 0, tz * m, [0, 0.01, y1, 0], [2, S.AVEUGLE, a, 0], h); if (s) E.t(o, o + 1, o + 2); else E.t(o, o + 2, o + 1);
     const D = [q(m * (w + 0.12), rec - 0.14), q(0, rec - 0.14), N, q(m * (w + 0.12), fond)], Y = [y1 - 0.06, y2, y2, y1 - 0.06], P = new Map(D.map((p, i) => [p, Y[i]])); plan(D, (p) => P.get(p), [0, 0, y1, 0], [0, 0, a, GENRE.MAISON]); }
 }
-
-// ───────────────────────────────────────────────────────────────── le dessin
-const BASES = {
-  nord: '',
-  rio: 'if (m > .5) { float k = h1(a * 41.3); b = k < .34 ? vec3(.62, .60, .56) : k < .52 ? vec3(.60, .52, .40) : k < .64 ? vec3(.58, .38, .30) : k < .76 ? vec3(.34, .45, .50) : k < .86 ? vec3(.58, .48, .22) : k < .94 ? vec3(.38, .47, .36) : vec3(.44, .26, .20); }',
-  tokyo: 'if (m > .5) { float k = h1(a * 41.3); b = k < .30 ? vec3(.50, .49, .47) : k < .50 ? vec3(.40, .39, .37) : k < .64 ? vec3(.30, .30, .31) : k < .76 ? vec3(.40, .33, .27) : k < .88 ? vec3(.24, .17, .135) : vec3(.56, .55, .53); }',
-};
-/** La matière des bâtiments. S : les uniformes du sol (tSol, la photo : la couleur des toits) ; demi : le demi-côté de la ville. */
-export function matiereBatiments(Sol, monde, demi) {
-  const mat = new THREE.MeshLambertMaterial(), u = { tSol: Sol.tSol, dVille: { value: demi }, tMots: { value: texMots(monde) } }, nord = monde === 'nord', tokyo = monde === 'tokyo';
-  mat.onBeforeCompile = (s) => {
-    Object.assign(s.uniforms, u);
-    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 aF, aG, aH; varying vec4 vF; flat varying vec4 vG, vH; varying vec3 vL, vNo;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvF = vec4(aF.x * .01, position.y, aF.y * .01, aF.z * .01); vG = vec4(aG.xy, aG.z / 255., aG.w); vH = vec4(aH.xyz, aF.w * .01); vL = position; vNo = mat3(modelMatrix) * normal;');
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
-      varying vec4 vF; flat varying vec4 vG, vH; varying vec3 vL, vNo; uniform sampler2D tSol, tMots; uniform float dVille;
+/** Les outils communs aux murs dessinés et aux monuments bâtis (GLSL) : la brique, l'enduit, l'épaisseur du mur, la pièce derrière la vitre et son reflet. */
+export function outils(monde) {
+  const tokyo = monde === 'tokyo';
+  return `
       vec2 gBo; vec3 gEm; float gJour; // la pente du relief (le long, vers le haut), la lumière qui sort, la clarté du dehors
       float h1(float n) { return fract(sin(n * 91.345) * 47453.5453); }
       float h2(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
@@ -191,15 +179,19 @@ export function matiereBatiments(Sol, monde, demi) {
         float k = floor(a * 7.99); vec3 b;
         if (m > 2.5) b = mix(vec3(.46, .42, .355), vec3(.34, .315, .28), fract(a * 13.));
         else if (m > 1.5) b = mix(vec3(.40, .39, .37), vec3(.27, .27, .275), fract(a * 13.));
-        else if (m > .5) b = k < 3. ? vec3(.58, .54, .46) : k < 5. ? vec3(.50, .47, .43) : k < 6. ? vec3(.43, .36, .27) : k < 7. ? vec3(.31, .35, .38) : vec3(.56, .42, .32);
-        else b = k < 2. ? vec3(.285, .135, .096) : k < 4. ? vec3(.235, .115, .086) : k < 5. ? vec3(.33, .180, .120) : k < 6. ? vec3(.195, .105, .085) : k < 7. ? vec3(.37, .262, .185) : vec3(.31, .150, .102);
+        else if (m > .5) b = k < 3. ? vec3(.50, .465, .395) : k < 5. ? vec3(.42, .395, .355) : k < 6. ? vec3(.37, .305, .225) : k < 7. ? vec3(.26, .295, .315) : vec3(.46, .345, .26);
+        else b = k < 2. ? vec3(.235, .104, .073) : k < 4. ? vec3(.186, .086, .064) : k < 5. ? vec3(.262, .136, .090) : k < 6. ? vec3(.150, .078, .062) : k < 7. ? vec3(.315, .220, .150) : vec3(.250, .112, .074);
         ${BASES[monde]}
         return b; }
       /** La brique : ses rangs, ses joints creux, une plus cuite que les autres. */
       vec3 brique(vec3 b, vec2 p, float net, float a) {
         float r = floor(p.y / .075); vec2 q = vec2(p.x / .23 + mod(r, 2.) * .5, p.y / .075), i = floor(q), f = fract(q) - .5, e = (.5 - abs(f)) * vec2(.23, .075); float h = h2(i + a * 57.), j = 1. - smoothstep(.002, .009, min(e.x, e.y));
         gBo += sign(f) * (1. - smoothstep(0., .013, e)) * .60 * net; vec3 c = b * mix(1., .72 + .54 * h, net); c = mix(c, c * .48, step(.93, fract(h * 17.)) * net);
-        return mix(c, vec3(.30, .275, .24), j * .72 * net + (1. - net) * .07); }
+        // de plus loin, on ne compte plus les briques : le mur garde son moucheté (un grain du bruit par brique, puis par paquet de
+        // deux rangs, que les petites tailles de la texture fondent d'elles-mêmes) et de longues reprises couchées sur les rangs
+        float g1 = texture2D(tBruit, p / vec2(117.76, 38.4) + a).r, g2 = texture2D(tBruit, p / vec2(263., 77.) + a * 3.).r, g3 = texture2D(tBruit, p / vec2(9.7, 3.1) + a * 5.).g;
+        c *= 1. + ((g1 - .5) * .62 + (g2 - .5) * .40) * (1. - net) + (g3 - .5) * .26;
+        return mix(c, vec3(.27, .245, .21), j * .66 * net + (1. - net) * .10); }
       vec3 enduit(vec3 b, vec2 p, float net, float a) { vec4 n = texture2D(tBruit, p / 1.7 + a); gBo += (n.ra - .5) * vec2(.13, .10) * net; return b * (1. + (n.r - .5) * .13 * net); }
       vec3 carreaux(vec3 b, vec2 p, float net, float a) { vec2 t = vec2(.227, .06), g = p / t; g.x += mod(floor(g.y), 2.) * .5; vec2 e = (.5 - abs(fract(g) - .5)) * t; float h = h2(floor(g) + a * 31.); gBo += (vec2(h, fract(h * 7.)) - .5) * .05 * net; return mix(b * (.90 + .20 * h * net), b * .55, (1. - smoothstep(.002, .007, min(e.x, e.y))) * net); }
       /** Un trou de profondeur z dans le mur : ce que le regard touche. Rend le point (au fond ou sur un côté) et sa profondeur ; cote : 0 le fond, 1 un tableau, 2 le linteau (vu par-dessous), 3 l'appui. */
@@ -220,7 +212,26 @@ export function matiereBatiments(Sol, monde, demi) {
         dedansV = loin < 1. ? piece(q, d, v, g, feu) : vec3(0.); dedansV = mix(dedansV, vec3(.40, .36, .32) * gJour * .16 + feu * .62, loin);
         float r = fract(g * 57.), pli = .82 + .18 * sin(q.x * 62. + sin(q.x * 9.) * 2.); vec3 tissu = (r < .3 ? vec3(.62, .60, .56) : r < .5 ? vec3(.52, .40, .26) : vec3(.42, .43, .46)) * pli * (gJour * .34 + feu * .85);
         if (bureau > .5) { float bas = d.y - 2. * d.y * fract(g * 61.) * 1.3; if (r < .34 && q.y > bas) dedansV = mix(dedansV, vec3(.50, .50, .48) * (gJour * .36 + feu * .7), .80 * step(.22, fract(q.y / .06)) * (1. - loin) + .55 * loin); } else if (r < .30) dedansV = mix(dedansV, tissu, .62); else if (r < .68) dedansV = mix(dedansV, tissu, smoothstep(d.x * .46, d.x * .52, abs(q.x) + .02 * sin(q.y * 9.)));
-        return mix(dedansV, reflete(V, N, g), fr) ; }`)
+        return mix(dedansV, reflete(V, N, g), fr) ; }
+`;
+}
+
+// ───────────────────────────────────────────────────────────────── le dessin
+const BASES = {
+  nord: '',
+  rio: 'if (m > .5) { float k = h1(a * 41.3); b = k < .34 ? vec3(.62, .60, .56) : k < .52 ? vec3(.60, .52, .40) : k < .64 ? vec3(.58, .38, .30) : k < .76 ? vec3(.34, .45, .50) : k < .86 ? vec3(.58, .48, .22) : k < .94 ? vec3(.38, .47, .36) : vec3(.44, .26, .20); }',
+  tokyo: 'if (m > .5) { float k = h1(a * 41.3); b = k < .30 ? vec3(.50, .49, .47) : k < .50 ? vec3(.40, .39, .37) : k < .64 ? vec3(.30, .30, .31) : k < .76 ? vec3(.40, .33, .27) : k < .88 ? vec3(.24, .17, .135) : vec3(.56, .55, .53); }',
+};
+/** La matière des bâtiments. S : les uniformes du sol (tSol, la photo : la couleur des toits) ; demi : le demi-côté de la ville. */
+export function matiereBatiments(Sol, monde, demi) {
+  const mat = new THREE.MeshLambertMaterial(), u = { tSol: Sol.tSol, dVille: { value: demi }, tMots: { value: texMots(monde) } }, nord = monde === 'nord', tokyo = monde === 'tokyo';
+  mat.onBeforeCompile = (s) => {
+    Object.assign(s.uniforms, u);
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 aF, aG, aH; varying vec4 vF; flat varying vec4 vG, vH; varying vec3 vL, vNo;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvF = vec4(aF.x * .01, position.y, aF.y * .01, aF.z * .01); vG = vec4(aG.xy, aG.z / 255., aG.w); vH = vec4(aH.xyz, aF.w * .01); vL = position; vNo = mat3(modelMatrix) * normal;');
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
+      varying vec4 vF; flat varying vec4 vG, vH; varying vec3 vL, vNo; uniform sampler2D tSol, tMots; uniform float dVille;
+      ${outils(monde)}`)
       .replace('#include <color_fragment>', `
       gBo = vec2(0.); gEm = vec3(0.); gJour = dot(uHorizon + uZenith, vec3(.17, .17, .17)) * 1.35 + .02;
       vec3 V = vMo - cameraPosition; float dist = length(V); V /= dist; vec3 N0 = normalize(vNo), T0, B0; vec3 c; float a = vG.z, noirV = 1.; // (noirV : ce que la lumière du dehors éclaire ; 0 sur une vitre)
@@ -235,7 +246,8 @@ export function matiereBatiments(Sol, monde, demi) {
           c = mix(ph * 1.25, t, .55 + .25 * k); c *= mix(1., .76 + .48 * h, net); if (tuile) { gBo.x = cos(f.x * 6.283) * .62 * net; c *= 1. - .35 * net * smoothstep(.72, 1., sin(f.x * 6.283) * -.5 + .5); } else c *= 1. - .5 * net * (1. - smoothstep(.02, .07, min(f.x, 1. - f.x)));
           c *= 1. - .52 * net * smoothstep(.80, 1., f.y); gBo.y = -.22 * net; c = mix(c, vec3(.11, .125, .05), smoothstep(.60, .80, texture2D(tBruit, q / 6.1).g) * .55); // de la mousse
           c = mix(c, vec3(.30, .31, .32), bande(vF.y, vF.w - .04, vF.w + .09, .02) * k); }
-        c *= .84 + su.g * .32;
+        c *= (.84 + su.g * .32) * (1. - .34 * uMouille);
+        if (uMouille > .01) { vec3 rT = reflect(V, N0); gEm += cielVers(vec3(rT.x, abs(rT.y), rT.z)) * (.03 + .55 * pow(1. - clamp(-dot(V, N0), 0., 1.), 4.)) * uMouille; } // (le toit mouillé renvoie le ciel)
       } else {
         // ── un mur ──
         float u = vF.x, y = vF.y, L = vF.z, H = vF.w, st = vG.y, chez = step(200., vG.w), bou = vG.w * (1. - chez), nT = vH.x, nE = vH.y, porte = vH.w; T0 = vec3(-N0.z, 0., N0.x); B0 = vec3(0., 1., 0.);
@@ -244,7 +256,7 @@ export function matiereBatiments(Sol, monde, demi) {
         ${tokyo ? 'if (m > .5 && h1(a * 23.) < .55) nu = carreaux(base, vec2(u, y), 1. - smoothstep(.008, .024, fwidth(y) + fwidth(u) * .3), a); else' : ''} nu = m < .5 ? brique(base, vec2(u, y), net, a) : enduit(base, vec2(u, y), fin, a);
         ${nord ? 'if (m < .5 && !peinte && st < .5 && h1(a * 3.7) < .24) nu = mix(nu, nu * vec3(1.55, 1.75, 1.8), step(mod(floor(y / .075), 9.), .5) * moy);' : ''}
         // l'eau qui a coulé, la rue qui a sali
-        float coule = texture2D(tBruit, vec2(u / 2.3 + a * 7., y / 21.)).g; nu *= (.80 + su.g * .36) * (1. - .22 * smoothstep(.52, .78, coule)); c = nu;
+        float coule = texture2D(tBruit, vec2(u / 2.3 + a * 7., y / 21.)).g; nu *= (.80 + su.g * .36) * (1. - .22 * smoothstep(.52, .78, coule)) * (1. - uMouille * (.14 + .30 * smoothstep(.34, .66, coule + .12 * smoothstep(3., 0., H - y)))); c = nu; // (la pluie fonce le mur par coulures)
         bool ouvert = y < H - .3; float gs = 0.; vec2 bo0 = gBo;
         float vit = 0.; // (1 : le pixel est pris par une ouverture)
         // le rez-de-chaussée d'une boutique
@@ -357,5 +369,5 @@ export function matiereBatiments(Sol, monde, demi) {
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nnormal = normalize(normal + mat3(viewMatrix) * (T0 * gBo.x + B0 * gBo.y));')
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += gEm;');
   };
-  mat.customProgramCacheKey = () => `bola-facades-v1-${monde}`; return mat;
+  mat.customProgramCacheKey = () => `bola-facades-v3-${monde}`; return mat;
 }

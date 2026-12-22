@@ -1,6 +1,7 @@
 // La pluie et le vent (22/12/2026, Ilyes : « ajoute des fois de la pluie, change le temps »).
 //
-//   la pluie       des traits dans une boîte qui suit l'œil ; chacun prend la lumière de ce qui l'entoure : gris le jour,
+//   la pluie       des traits dans une boîte qui suit l'œil, et deux rideaux plus loin, qui ferment la rue ; chacun prend la
+//                  lumière de ce qui l'entoure : gris le jour,
 //                  orange sous un lampadaire. Des gouttes éclatent par terre, sur la chaussée comme dans les flaques (les
 //                  ronds dans l'eau, eux, sont peints dans le sol, sol.js).
 //   les feuilles   l'automne de Roubaix, les ginkgos de Tokyo : quelques-unes tombent, plus avec le vent.
@@ -20,15 +21,21 @@ const lot = (n, r, plus = {}) => { const g = new THREE.InstancedBufferGeometry()
 export function creerMeteo(U, { monde = 'nord', fin = false, reduit = false } = {}) {
   const groupe = new THREE.Group(), r = alea(77), oeil = { value: new THREE.Vector3() }, force = { value: 0 }, vent = { value: new THREE.Vector2(1, 0.4) }, uniformes = { ...U, oeil, force, vent }; groupe.name = 'meteo';
   // ── les traits de pluie : une boîte de 26 m autour de l'œil, qui se répète ──
-  const traits = new THREE.Mesh(lot(fin ? 3600 : 2000, r), new THREE.ShaderMaterial({ uniforms: uniformes, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, fog: false,
+  const traits = new THREE.Mesh(lot(fin ? 5200 : 3000, r), new THREE.ShaderMaterial({ uniforms: uniformes, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, fog: false,
     vertexShader: `attribute vec4 aS; uniform vec3 oeil; uniform float force, uT; uniform vec2 vent; varying float vA; varying vec2 vQ; varying vec3 vL; ${PRES_V}
       void main() {
-        vec3 B = vec3(26., 14., 26.), v = vec3(vent.x * 1.4, -10.5 - aS.w * 4., vent.y * 1.4), p = aS.xyz * B + v * uT; p = mod(p - oeil + B * .5, B) - B * .5 + oeil; float d = distance(p, oeil), l = .34 + .34 * fract(aS.w * 7.3);
-        vec3 f = normalize(v), w = normalize(cross(f, p - oeil)); vec3 q = p + f * position.y * l + w * position.x * (.0026 + .0009 * d); vQ = position.xy; vL = lueurEn(p);
-        q.y = max(q.y, .02); vA = step(aS.w, force) * smoothstep(.7, 2.2, d) * (1. - smoothstep(9., 13., d)) * step(.02, p.y); gl_Position = vA > 0. ? projectionMatrix * viewMatrix * vec4(q, 1.) : vec4(2., 2., 2., 1.); }`,
+        vec3 B = vec3(24., 13., 24.), v = vec3(vent.x * 1.4, -11.5 - aS.w * 4., vent.y * 1.4), p = aS.xyz * B + v * uT; p = mod(p - oeil + B * .5, B) - B * .5 + oeil; float d = distance(p, oeil), l = .22 + .30 * fract(aS.w * 7.3);
+        vec3 f = normalize(v), w = normalize(cross(f, p - oeil)); vec3 q = p + f * position.y * l + w * position.x * (.0012 + .00098 * d); vQ = position.xy; vL = lueurEn(p);
+        q.y = max(q.y, .02); vA = step(aS.w, force) * smoothstep(1.2, 3.4, d) * (1. - smoothstep(9., 12., d)) * step(.02, p.y); gl_Position = vA > 0. ? projectionMatrix * viewMatrix * vec4(q, 1.) : vec4(2., 2., 2., 1.); }`,
     fragmentShader: 'varying float vA; varying vec2 vQ; varying vec3 vL; void main() { float a = (1. - vQ.x * vQ.x) * (1. - abs(vQ.y)) * vA; gl_FragColor = vec4(vL * a * .5, 1.); }' })); traits.frustumCulled = false; traits.renderOrder = 6;
+  // ── deux rideaux de pluie, à treize et vingt-sept mètres : des filets qui descendent, plus serrés au loin, poussés par le vent ──
+  const rideaux = new THREE.Mesh((() => { const l = [[13, 15, 0], [27, 26, 1]].map(([R, H, k]) => { const g = new THREE.CylinderGeometry(R, R, H, 40, 1, true).translate(0, H / 2 - 5, 0); g.setAttribute('aK', new THREE.Float32BufferAttribute(new Array(g.attributes.position.count).fill(k), 1)); return g; }), g = new THREE.BufferGeometry(), n0 = l[0].attributes.position.count; for (const a of ['position', 'uv', 'aK']) g.setAttribute(a, new THREE.Float32BufferAttribute([...l[0].attributes[a].array, ...l[1].attributes[a].array], l[0].attributes[a].itemSize)); g.setIndex([...l[0].index.array, ...[...l[1].index.array].map((i) => i + n0)]); return g; })(), new THREE.ShaderMaterial({ uniforms: uniformes, transparent: true, depthWrite: false, side: THREE.BackSide, blending: THREE.AdditiveBlending, fog: false,
+    vertexShader: `attribute float aK; uniform vec3 oeil; varying vec2 vU; varying float vK; varying vec3 vL; ${PRES_V}\n void main() { vec3 p = position + vec3(oeil.x, max(oeil.y - 1.6, 0.), oeil.z); vU = vec2(uv.x, position.y); vK = aK; vL = lueurEn(p); gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.); }`,
+    fragmentShader: `uniform sampler2D tBruit; uniform float uT, force; uniform vec2 vent; varying vec2 vU; varying float vK; varying vec3 vL;
+      void main() { float n = mix(980., 1500., vK), v = mix(12.5, 11., vK), y = vU.y + uT * v, x = vU.x * n + vU.y * vent.x * mix(.6, .9, vK); float c = floor(x), h = fract(sin(c * 12.9898 + vK * 31.) * 43758.5453), f = fract(x) - .5, t = fract(y * mix(.16, .10, vK) * (.8 + .4 * h) + h * 17.);
+        float a = (1. - smoothstep(.10, .46, abs(f))) * smoothstep(0., .10, t) * (1. - smoothstep(.12, .26, t)) * step(h, .58); gl_FragColor = vec4(vL * a * force * mix(.21, .22, vK) * smoothstep(-5., -2., vU.y) * (1. - smoothstep(7., 14. + 10. * vK, vU.y)), 1.); }` })); rideaux.frustumCulled = false; rideaux.renderOrder = 5;
   // ── les gouttes qui éclatent : une petite couronne, là où la goutte est tombée ──
-  const eclats = new THREE.Mesh(lot(fin ? 420 : 200, r), new THREE.ShaderMaterial({ uniforms: uniformes, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false,
+  const eclats = new THREE.Mesh(lot(fin ? 620 : 320, r), new THREE.ShaderMaterial({ uniforms: uniformes, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false,
     vertexShader: `attribute vec4 aS; uniform vec3 oeil; uniform float force, uT; varying float vT, vA; varying vec2 vQ; varying vec3 vL; ${PRES_V}
       void main() {
         float t = uT * (2.1 + aS.w) + aS.z * 9., n = floor(t); vT = fract(t); vec2 h = fract(sin(vec2(dot(vec2(n, aS.x * 91.), vec2(12.9898, 78.233)), dot(vec2(n, aS.y * 57.), vec2(39.346, 11.135)))) * 43758.5453); float R = 1. + 10. * sqrt(h.x), a = h.y * 6.2832; vec3 p = vec3(oeil.x + cos(a) * R, .015, oeil.z + sin(a) * R);
@@ -48,17 +55,17 @@ export function creerMeteo(U, { monde = 'nord', fin = false, reduit = false } = 
   const para = new THREE.InstancedMesh(parapluie(), eclairer(matiereObjets(), U), 24); para.count = 0; para.frustumCulled = false; para.castShadow = true;
   const TOILES = { nord: ['#17181b', '#1d2740', '#17181b', '#7c1c20', '#23403a', '#3a3d42'], rio: ['#17181b', '#c9a21b', '#1f5a3a', '#7c1c20'], tokyo: ['#c3ccd2', '#c3ccd2', '#17181b', '#1f2a4a', '#c3ccd2', '#8c8a63'] }[monde].map((c) => new THREE.Color(c));
   const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), P = new THREE.Vector3(), E = new THREE.Vector3(), H = new THREE.Vector3(0, 1, 0), D = new THREE.Vector3();
-  groupe.add(traits, eclats, para); const bruit = reduit ? null : creerBruit(); let rafale = 0;
+  groupe.add(rideaux, traits, eclats, para); const bruit = reduit ? null : creerBruit(); let rafale = 0;
   return {
     groupe,
     /** dehors : le joueur est dans la rue (dedans, on n'entend plus que le toit) ; muet : le son du jeu est coupé. */
     maj(cam, dt, A, { dehors = true, abri = !dehors, muet = false } = {}) {
-      oeil.value.copy(cam.position); const h = cam.position.y, bas = h < 700, f = reduit || !dehors || !bas ? 0 : A.pluie; force.value = f; traits.visible = eclats.visible = f > 0.02; if (feuilles) feuilles.visible = !reduit && dehors && bas && A.pluie < 0.6;
+      oeil.value.copy(cam.position); const h = cam.position.y, bas = h < 700, f = reduit || !dehors || !bas ? 0 : A.pluie; force.value = f; rideaux.visible = traits.visible = eclats.visible = f > 0.02; if (feuilles) feuilles.visible = !reduit && dehors && bas && A.pluie < 0.6;
       rafale += dt; const g = 0.75 + 0.25 * Math.sin(rafale * 0.31) + 0.2 * Math.sin(rafale * 0.83 + 1); vent.value.set((0.8 + A.couvert * 0.6 + A.pluie * 0.8) * g, 0.45 * g); U.uVent.value = reduit ? 0 : 0.7 + A.couvert * 0.35 + A.pluie * 0.75; bruit?.regler(muet ? 0 : A.pluie * (h < 900 ? 1 : 0), !abri);
     },
     /** gens : [{ x, y, z (la main qui tient le manche), cap, no, o (0 fermé, 1 ouvert) }]. */
     abriter(gens) { let n = 0; for (const q of gens) { if (n >= 24 || q.o < 0.05) continue; D.set(Math.sin(q.cap) * 0.1, 1, Math.cos(q.cap) * 0.1).normalize(); Q.setFromUnitVectors(H, D); const e = q.o; M.compose(P.set(q.x, q.y, q.z), Q, E.set(e, 0.6 + 0.4 * e, e)); para.setMatrixAt(n, M); para.setColorAt(n, TOILES[q.no % TOILES.length]); n++; } para.count = n; para.visible = n > 0; para.instanceMatrix.needsUpdate = true; if (para.instanceColor) para.instanceColor.needsUpdate = true; },
-    liberer() { bruit?.fermer(); for (const m of [traits, eclats, feuilles, para]) if (m) { m.geometry.dispose(); m.material.dispose(); } para.dispose(); },
+    liberer() { bruit?.fermer(); for (const m of [rideaux, traits, eclats, feuilles, para]) if (m) { m.geometry.dispose(); m.material.dispose(); } para.dispose(); },
   };
 }
 

@@ -20,6 +20,7 @@ import { essences, matiereArbres } from './arbres.js';
 import { meubler } from './mobilier.js';
 import { creerTerrains } from './terrains.js';
 import { cacheLeJeu } from './places.js';
+import { reserver, monter } from './monuments/index.js';
 
 // ───────────────────────────────────────────────────────────────── les bâtiments
 const CARRE = 300; // m
@@ -99,7 +100,7 @@ export async function monterVille(nom, sol, { fin = false, surProgres = () => {}
     image(grand && !fin ? `${nom}-sol-tel.webp` : `${nom}-sol.webp`, { aniso: 8 }),
   ]);
   surProgres(0.4);
-  const donnees = lireVille(tampon), px = grand ? 4096 : 2560; if (autour) garder(donnees, autour);
+  const donnees = lireVille(tampon), px = grand ? 4096 : 2560; if (autour) garder(donnees, autour); const connus = reserver(nom, donnees, autour);
   const solide = creerSolide(donnees.bats, donnees.surfaces), places = preparer?.({ donnees, solide }) ?? [], hors = (x, z) => !places.some((q) => (q.x - x) ** 2 + (q.z - z) ** 2 < q.r * q.r), cache = cacheLeJeu(places), tPlan = new THREE.DataTexture(planRues(donnees.routes, v.demi, px), px, px, THREE.RedFormat);
   tPlan.magFilter = THREE.LinearFilter; tPlan.minFilter = THREE.LinearMipmapLinearFilter; tPlan.generateMipmaps = true; tPlan.needsUpdate = true; await respirer();
   const tSens = new THREE.DataTexture(sensRues(donnees.routes, v.demi, px / 2), px / 2, px / 2, THREE.RedFormat); tSens.needsUpdate = true; sol.poser(nom, { sol: tSol, plan: tPlan, sens: tSens, paves: places.filter((q) => PAVES[q.id]).map((q) => ({ x: q.x, z: q.z, r: PAVES[q.id] })) }); const U = sol.lumiere;
@@ -110,14 +111,15 @@ export async function monterVille(nom, sol, { fin = false, surProgres = () => {}
   const lire = (d, n) => (x, z) => { const i = Math.floor(((x + v.demi) / (2 * v.demi)) * n), j = Math.floor(((z + v.demi) / (2 * v.demi)) * n); return i < 0 || j < 0 || i >= n || j >= n ? -8 : (d[j * n + i] - 128) / 16; };
   const rueA = lire(tPlan.image.data, px), passanteA = lire(planRues(donnees.routes.filter((q) => q.rang <= 3 && q.l > 5), v.demi, 1024), 1024), vitrines = [], portes = [];
   const mat = eclairer(matiereBatiments(sol.uniformes, v.monde, v.demi), U, { recul: 0.7, ombrage: 0.3, mur: true }), carres = new Map();
-  for (const b of donnees.bats) { const k = `${Math.floor(b.p[0] / CARRE)},${Math.floor(b.p[1] / CARRE)}`; if (!carres.has(k)) carres.set(k, []); carres.get(k).push(b); }
+  for (const b of donnees.bats) { if (b.monument) continue; const k = `${Math.floor(b.p[0] / CARRE)},${Math.floor(b.p[1] / CARRE)}`; if (!carres.has(k)) carres.set(k, []); carres.get(k).push(b); }
   const geos = []; let fait = 0; for (const l of carres.values()) { const geo = tisser(l, { monde: v.monde, rueA, passanteA, vitrines, portes }); if (geo.attributes.position.count) { const m = new THREE.Mesh(geo, mat); m.castShadow = m.receiveShadow = true; m.matrixAutoUpdate = false; m.layers.enable(1); groupe.add(m); geos.push(geo); } if (++fait % 6 === 0) { surProgres(0.4 + (0.5 * fait) / carres.size); await respirer(); } }
+  const lieux = await monter(connus, { U, monde: v.monde, fin }); groupe.add(lieux.groupe); geos.push(...lieux.geos);
   // les maisons où l'on entre, choisies une fois les façades cousues : le mur leur fait la place, la rue reste libre devant
   const ouvertes = maisons?.({ donnees, solide, vitrines, portes }) ?? [], magasins = vitrines.filter((q) => !q.prise); for (const q of ouvertes) { const b = q.genre === 'boutique'; if (q.mur) percer(q.mur); places.push({ x: q.x + q.nx * 1.7, z: q.z + q.nz * 1.7, r: b ? 3.6 : 2, porte: q }); }
   const sportifs = creerTerrains(donnees.surfaces, { monde: v.monde, mer: REGIONS[v.monde].mer, U, fin, libre: (x, z) => !solide.hauteur(x, z) }); groupe.add(sportifs.groupe); await respirer();
   // les arbres : chaque essence, pleine de près, simplifiée plus loin
   const r = alea(27), sports = donnees.surfaces.filter((s) => s.genre && s.genre <= SURFACE.PISTE), lignes = (g) => donnees.surfaces.filter((s) => s.genre === g), semis = [], matA = matiereArbres(U, v.monde, { decoupe: fin }), portee = fin ? 460 : 280, PRES = fin ? 80 : 50;
-  const especes = essences(v.monde, fin).map((q) => ({ ...q, l: [], c: q.teintes.map((t) => new THREE.Color(t)) })), choisir = (genre) => { const h = genre ? especes.find((q) => q.haut) : null; if (h) return h; let t = r(); for (const q of especes) if ((t -= q.part) < 0) return q; return especes[0]; };
+  const especes = essences(v.monde, fin).map((q) => ({ ...q, l: [], c: q.teintes.map((t) => new THREE.Color(t)) })), hauts = especes.filter((q) => q.haut), choisir = (genre) => { if (genre && hauts.length) return hauts[Math.floor(r() * hauts.length)]; let t = r(); for (const q of especes) if ((t -= q.part) < 0) return q; return especes[0]; };
   const arbres = donnees.arbres.filter((a) => !sports.some((s) => dedans(a.x, a.z, s.p)) && hors(a.x, a.z)).map((a) => { const q = choisir(a.genre), o = { x: a.x, z: a.z, r: r() * 6.28, e: a.t * q.e * (0.92 + r() * 0.2), c: q.c[Math.floor(r() * q.c.length)].clone().multiplyScalar(0.82 + r() * 0.36), genre: a.genre }; if (cache(a.x, a.z, o.e * 0.4)) return null; q.l.push(o); return o; }).filter(Boolean);
   for (const q of especes) if (q.l.length) { const n = Math.ceil((fin ? 130 : 60) * Math.max(0.3, q.l.length / arbres.length * 1.6)), a = new Semis(q.pres(), matA, n, PRES, q.l), b = new Semis(q.loin(), matA, Math.ceil((fin ? 1300 : 420) * Math.max(0.2, q.l.length / arbres.length * 1.4)), portee, q.l, false, a); semis.push(a, b); }
   // la rue : voitures garées, lampadaires, mobilier (mobilier.js)
@@ -129,12 +131,12 @@ export async function monterVille(nom, sol, { fin = false, surProgres = () => {}
   groupe.traverse((o) => { for (const m of [].concat(o.material ?? [])) if (m !== mat && (m.isMeshLambertMaterial || m.isMeshStandardMaterial)) eclairer(m, U); });
   surProgres(1);
   return {
-    nom, groupe, donnees, solide, autos, ombres: [...geos, ...semis.filter((q) => q.mesh.castShadow && q.loin !== false).map((q) => q.mesh)], geos,
+    nom, groupe, donnees, solide, autos, lieux: lieux.lieux, ombres: [...geos, ...semis.filter((q) => q.mesh.castShadow && q.loin !== false).map((q) => q.mesh)], geos,
     // ce qui éclaire et ce qui assombrit le sol, vu du ciel (lumiere.js, creerPres)
     lampes: [...meubles.lampes, ...sportifs.lampes, ...magasins.map((q) => ({ x: q.x + q.nx * 0.2, z: q.z + q.nz * 0.2, r: 5 + Math.min(4, q.l * 0.35), c: [1.15, 0.88, 0.55], nx: q.nx, nz: q.nz })), ...ouvertes.map((q) => ({ x: q.x + q.nx * 0.3, z: q.z + q.nz * 0.3, ...(q.genre === 'boutique' ? { r: 7.5, c: [1.8, 1.55, 1.2] } : { r: 4.6, c: [1.3, 0.95, 0.55] }), nx: q.nx, nz: q.nz }))], maisons: ouvertes, taches: [...arbres.map((q) => ({ x: q.x, z: q.z, r: 1.5 + q.e * 0.12, a: 0.42 })), ...autos.map((q) => ({ x: q.x, z: q.z, r: 2.6, a: 0.8 }))],
     rue: (x, z, l) => rueProche(donnees.routes, x, z, l),
     /** (x, z) dans le repère de la ville ; de haut, les petits objets ne se voient pas. */
-    maj(x, z, altitude) { const bas = altitude < 260; for (const s of semis) { s.mesh.visible = bas; if (bas) s.maj(x, z); } sportifs.maj(x, z, bas); },
-    liberer() { groupe.traverse((o) => { o.geometry?.dispose(); if (o.isInstancedMesh) o.dispose(); }); mat.dispose(); },
+    maj(x, z, altitude) { const bas = altitude < 260; for (const s of semis) { s.mesh.visible = bas; if (bas) s.maj(x, z); } sportifs.maj(x, z, bas); lieux.maj(x, z, bas); },
+    liberer() { groupe.traverse((o) => { o.geometry?.dispose(); if (o.isInstancedMesh) o.dispose(); }); mat.dispose(); lieux.liberer(); },
   };
 }
