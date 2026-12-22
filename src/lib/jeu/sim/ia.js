@@ -1024,8 +1024,8 @@ function appel(m, j, cx0, cz0, p, fixo = false, largeur = false) {
 }
 
 /**
- * La reprise d'une balle aérienne (bola-app#26, lot 2) : si la balle va passer à sa portée (1 m) entre 0,45 et 2 m de
- * haut dans 0,15 à 0,55 s, il la reprend de volée ou de la tête (le geste est choisi par la hauteur, gestes.js) : vers
+ * La reprise d'une balle aérienne (bola-app#26, lot 2) : si la balle va passer à sa portée (1,3 m) entre 0,45 et 2,2 m de
+ * haut dans 0,15 à 0,75 s, il la reprend de volée ou de la tête (le geste : reprises.js) : vers
  * le but s'il en est à moins de 12 m, en dégagement devant son but ; ailleurs, il la contrôle.
  * (22/12) La passe en l'air d'un coéquipier devant notre but (la relance du gardien) : il la contrôle, il ne la dégage plus.
  */
@@ -1036,8 +1036,9 @@ function reprise(m, j, it, nousAvons) {
   if (b.possesseur != null && b.possesseur !== j.i && m.joueurs[b.possesseur].e === j.e) return;
   if (hypot(b.p.x - j.p.x, b.p.z - j.p.z) > 6) return;
   j.airT = m.t + 0.1;
-  const r = predire(b, (q) => hypot(q.p.x - j.p.x, q.p.z - j.p.z) < 1.0 && q.p.y > 0.45 && q.p.y < 2.0, 0.6);
-  if (!r || r.t < 0.15 || r.t > 0.55) return;
+  // (22/12 : il la voit venir plus tôt, et d'un peu plus loin : un ciseau ou un retourné demande une demi-seconde et un ou deux pas)
+  const r = predire(b, (q) => hypot(q.p.x - j.p.x, q.p.z - j.p.z) < 1.3 && q.p.y > 0.45 && q.p.y < 2.2, 0.75);
+  if (!r || r.t < 0.15) return;
   const zg = butDe(1 - j.e), zn = butDe(j.e), col = m.rng.collectif;
   if (hypot(j.p.x, zg - j.p.z) < 12) {
     const g = m.joueurs.find((o) => o.gardien && !o.absent && o.e !== j.e);

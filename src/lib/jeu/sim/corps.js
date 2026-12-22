@@ -280,8 +280,7 @@ export function phaseApres(nom, t, s, phase) {
 // avant lancée (trip, avec son root motion). Le relevé suit la pose au sol : du dos (getup_dos) ou du ventre
 // (getup_ventre, à la place de getting_up, 8,6 s joué depuis 72 %).
 export const CHUTES = { avant: 'trip', cote: 'fall_side', arriere: 'fall_back', balaye: 'fall_sweep', croc: 'fall_trip' };
-const AU_SOL = /^(volley|bicycle)/;
-const RELEVES = { volley: 'getup_dos', bicycle: 'getup_dos', trip: 'getup_ventre', fall_trip: 'getup_ventre', fall_side: 'getup_dos', fall_back: 'getup_dos', fall_sweep: 'getup_dos' };
+const RELEVES = { trip: 'getup_ventre', fall_trip: 'getup_ventre', fall_side: 'getup_dos', fall_back: 'getup_dos', fall_sweep: 'getup_dos' };
 // le relevé : depuis (part du clip), rythme, et la part du clip où il est debout (il peut rejouer la balle)
 const RELEVE = { getup_dos: { depuis: 0.04, taux: 1.9, debout: 0.5, fin: 0.56 }, getup_ventre: { depuis: 0.05, taux: 1.6, debout: 0.5, fin: 0.72 }, getup: { depuis: 0.72, taux: 1.6, debout: 0.92 } };
 // le rythme des chutes sans root motion (la simulation fait glisser le corps) : au sol en 0,7 à 1,1 s
@@ -711,6 +710,8 @@ function pasGeste(j, dt) {
       j.v.x = tmp.x; j.v.z = tmp.z;
       const u = Math.min(1, t1 / 0.16);
       j.cap = enrouler(D.h0 + D.c * fB.cap + D.dcap * (1 - u * u * (3 - 2 * u)));
+      // (22/12) le ciseau, le retourné, la tête plongeante (reprises.js) : retombé, il est au sol, il glisse, puis il se relève
+      if (D.tombe != null && g.t >= D.tombe && j.mode === 'geste') { j.mode = 'sol'; j.solT = 0; j.recup = 3; }
     }
     retenir(j);
   } else if (g.type === 'pivot') {
@@ -755,7 +756,7 @@ function pasGeste(j, dt) {
     const Rl = g.donnees?.releve;
     if (Rl) {
       // (22/12) dessiné : ce qui lui reste d'élan le porte par-dessus ses appuis ; un corps devant l'arrête
-      const v = g.donnees.v0 * courbe(Rl.vitesse, g.t);
+      const v = g.donnees.v0 * courbe(Rl.vitesse, g.t) + (Rl.avance ? courbe(Rl.avance, g.t) : 0);
       j.v.x = sin(j.cap) * v; j.v.z = cos(j.cap) * v;
       retenir(j);
     } else { j.v.x = 0; j.v.z = 0; }
@@ -765,9 +766,6 @@ function pasGeste(j, dt) {
   }
   if (fini) {
     if (g.type === 'pivot') { finirGeste(j); j.mode = 'loco'; return; }
-    // (correctifs #26) le ciseau et le retourné finissent au sol : le clip va au bout, couché, puis le relevé du dos
-    // (avant : debout en 0,13 s, sans relevé)
-    if (g.type === 'frappe' && AU_SOL.test(g.nom)) { j.mode = 'sol'; j.solT = 0; j.recup = 3; return; }
     finirGeste(j);
   }
 }

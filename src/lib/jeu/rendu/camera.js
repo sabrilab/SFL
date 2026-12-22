@@ -181,7 +181,7 @@ export function creerCameraTele() {
     pos: { x: 0, y: 8.5, z: 12 }, regard: { x: 0, y: 0, z: 0 }, dernierBut: null,
     f: { x: 0, xv: 0, z: 0, zv: 0 }, // le foyer (sol) et sa vitesse
     vb: { x: 0, z: 0 },               // la vitesse de la balle, lissée
-    recul: 0, zoom: { s: 1, sv: 0 }, face: false, faceIntro: false, faceT: 0, faceCap: 0, ecartFace: 0, coupe: false,
+    recul: 0, zoom: { s: 1, sv: 0 }, face: false, faceIntro: false, faceT: 0, faceCap: 0, faceBas: 0, ecartFace: 0, coupe: false,
     _v: { x: 0, y: 0, z: 0 }, _r: { x: 0, y: 0, z: 0 }, _b: { x: 0, y: 0, z: 0 }, _o: { x: 0, z: 0 }, reperes: {}, _P: [null, null, null, null],
   };
 }
@@ -215,6 +215,10 @@ export function majCameraTele(c, E, dt, P = CAMERA_TELE) {
     ang += c.ecartFace;
     voulu.x = I.x + Math.sin(ang) * d; voulu.y = E.intro ? 1.7 : 1.2; voulu.z = I.z + Math.cos(ang) * d;
     regard.x = I.x; regard.y = E.intro ? 1.45 : 1.25; regard.z = I.z;
+    // (22/12) un buteur encore au sol (ciseau, retourné, tête plongeante) : le regard descend avec lui, et remonte quand il se relève
+    const bas = E.bassin != null ? clamp(0.92 - E.bassin, 0, 0.8) : 0;
+    c.faceBas = coupe ? bas : c.faceBas + (bas - c.faceBas) * (1 - Math.exp(-dt * 3));
+    voulu.y -= 0.3 * c.faceBas; regard.y -= 0.75 * c.faceBas;
     // en largeur, « BUT » est au milieu de l'écran et la carte du buteur à gauche : lui se tient au tiers droit
     if (E.large && !E.intro) { const l = 0.34 * d * Math.tan((E.fov * Math.PI) / 360) * E.aspect; for (const q of [voulu, regard]) { q.x -= Math.cos(ang) * l; q.z += Math.sin(ang) * l; } }
   } else {

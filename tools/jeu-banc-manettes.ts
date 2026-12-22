@@ -307,7 +307,7 @@ function deuxManettes(graine: number) {
   // au lot C ; la même que celle du banc physique, npx tsx tools/jeu-banc.ts --graine=7)
   // (14/12 : l'élan de Bola 27 réuni avec la passe #32 ; 72b56bf5 à la passe #32 seule, bac69fd2 à l'élan seul)
   // (22/12 : la balle jouée par de vraies touches, sim/foulee.js, cb74d363 ; avant, 0d8f5b60)
-  const REF = '382c9f33'; // (22/12 : dribbles, tacles, passes, frappes et contrôles dessinés, sim/figures.js, tacles.js, frappes.js et controles.js, joués aussi par l'IA)
+  const REF = '8e6b5083'; // (22/12 : dribbles, tacles, passes, frappes et contrôles dessinés, sim/figures.js, tacles.js, frappes.js et controles.js, joués aussi par l'IA)
   verifier('IA contre IA inchangée (graine 7)', empreinte(m) === REF, `${empreinte(m)} (attendu ${REF}, celle du banc physique)`);
 }
 
@@ -1003,7 +1003,7 @@ ESSAIS.changerA.suite = appuyer(['LB'], 3);
     let ok = true;
     for (const dos of [false, true]) {
       const a = reprise(true, 1.3, dos), b = reprise(false, 0.9, dos), c = reprise(true, 0.5, dos);
-      const bon = /^(bicycle|volley)/.test(a.clip) && !/^(bicycle|volley)/.test(b.clip) && !!b.clip && /^shoot(_l)?$/.test(c.clip) && !a.recup && !b.recup && !c.recup;
+      const acro = /^rep_(voleeCote|ciseau|retourne)$/, bon = acro.test(a.clip) && !!b.clip && !/^rep_(ciseau|retourne)$/.test(b.clip) && /^(tir_|rep_volee)/.test(c.clip) && !a.recup && !b.recup && !c.recup;
       ok &&= bon;
       lignes.push(`${dos ? 'dos au but' : 'de face'} : R2 + ○ haute ${a.clip || 'rien'} (${a.cmd}), ○ seul à mi-hauteur ${b.clip || 'rien'}, R2 + ○ basse ${c.clip || 'rien'}${a.recup || b.recup || c.recup ? ', RÉCUPÉRER joué' : ''}`);
     }

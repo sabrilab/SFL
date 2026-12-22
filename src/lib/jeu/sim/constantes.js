@@ -214,7 +214,7 @@ export const JEU = {
   aide: { pouce: 1, manette: 0.5, ia: 0 },
   coneAide: { pouce: (45 * Math.PI) / 180, manette: (30 * Math.PI) / 180 },
   duree: 150,                       // s : un match
-  engagement: 1.1, intro: 1.6, butPause: 3.2,
+  engagement: 1.1, intro: 1.6, butPause: 3.2, butFete: 1.9, // (butFete : ce qui reste au moins à un buteur pour fêter, une fois debout)
   // (bola-app#26, lot 2) les fautes légères, avec l'avantage : RÈGLE BOLA À FAIRE VALIDER PAR SABRI (jusqu'ici, aucune
   // faute sifflée, décision de #23). false = plus aucune faute (le jeu redevient celui de #23 : la chute suffit).
   fautes: true,

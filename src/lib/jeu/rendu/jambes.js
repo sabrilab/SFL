@@ -182,7 +182,7 @@ export function creerJambes(perso) {
       talon: -0.48 * long, avant: 1.03 * long, pointe: 1.6 * long,
       // l'état
       sol: true, x: 0, z: 0, lacet: 0, tPose: 0, a0: 0, reste: Q(), lc0: 0, tc0: 0, rho: Q(), // l'appui ; la pose du clip
-      dirG: V().copy(f), vif: false, tourne: 0, nA: 0, nT: 1, nOk: false, ec: 0, ecx: 0, ecz: 0, // la direction du genou, à l'image d'avant
+      dirG: V().copy(f), vif: false, tourne: 0, nA: 0, nT: 1, nOk: false, tA: 0, tK: 0, tT: 1, ec: 0, ecx: 0, ecz: 0, // la direction du genou, à l'image d'avant
       u: 1, tAir: 1, duree: 0.2, tMin: 0.13, c0: V(), dL: 0, dT: 0, kR: 1, lv: 0, tv: 0, petit: false, saute: false, pose: 0, rase: false, finVol: null, // le pas en l'air
       A: V(), Qf: Q(), out: V(), qOut: Q(), alpha: 0, plie: 0, H: V(), K: V(), neuf: true, tSol: 0, prec: V(), vit: 0, vA: V(), vise: V(), viseOk: false, // la cheville affichée à l'image d'avant, sa vitesse ; où le pas la voulait
       base: V(), vb: V(), pousse: 0, manque2: 0, wC: 0, cur: V(), cL: 0, cT: 0, cR: 0, off0: V(), oL: 0, oT: 0, oR: 0, offT: 1, apres: 0.13, enTouche: false, kGenou: 0.12, // l'écart vers la balle (toucher)
@@ -596,10 +596,15 @@ export function creerJambes(perso) {
     }
     for (const P of pieds) P.pousse = 0;
     if (ctx.balle && ctx.rayon > 0) for (const P of pieds) {
-      if (FG && (P.sol || FG.auBallon(P.i))) continue; // (posé, il ne patine pas : la fiche l'a posé à côté)
+      if (FG && (P.sol || FG.auBallon(P.i))) {
+        // (posé, il ne patine pas : la fiche l'a posé à côté ; l'écart qu'il avait en se posant, il le garde jusqu'à ce qu'il se lève)
+        if (!P.sol) P.tK = Math.max(0, P.tK - 5 * dt);
+        P.out.x += Math.sin(P.tA) * P.tK; P.out.z += Math.cos(P.tA) * P.tK;
+        continue;
+      }
       v4.copy(P.out);
-      if (FG && FG.tir() && !P.veutTouche) { degager(P, ctx, C, y0, dt, true); degagerTibia(P, ctx); degager(P, ctx, C, y0, 0, true); }
-      else { degagerTibia(P, ctx); degager(P, ctx, FG ? FG.contact(P.i) : C, y0, dt); }
+      if (FG && FG.tir() && !P.veutTouche) { degager(P, ctx, C, y0, dt, true); degagerTibia(P, ctx, dt); degager(P, ctx, C, y0, 0, true); }
+      else { degagerTibia(P, ctx, dt); degager(P, ctx, FG ? FG.contact(P.i) : C, y0, dt); }
       P.pousse = v4.distanceTo(P.out); // (ce qu'il a fallu l'écarter du ballon : le banc le lit)
     }
 
@@ -873,21 +878,38 @@ export function creerJambes(perso) {
     P.ec += clamp(m - P.ec, -1.2 * dt, 2.4 * dt);
     P.out.x += P.ecx * P.ec; P.out.z += P.ecz * P.ec;
   }
-  /** Le tibia non plus : un pied en l'air passe à côté de la balle, pas la jambe au travers. */
-  function degagerTibia(P, ctx) {
+  /**
+   * Le tibia non plus : un pied en l'air passe à côté de la balle, pas la jambe au travers.
+   * (22/12) Le côté par où elle l'évite est gardé d'une image à l'autre et tourne à 900° par seconde au plus, comme celui du pied ;
+   * l'écart, lui, vient et s'en va en glissant. La balle dans l'axe du tibia, il changeait de côté à chaque image : le pied qui
+   * retombait d'un contrôle en l'air tremblait de 25 cm.
+   */
+  function degagerTibia(P, ctx, dt) {
     const c = ctx.balle, R = ctx.rayon + 0.045;
-    if (P.sol || P.wC > 0.4 || c.y > 0.9) return;
-    if (Math.abs(P.out.x - c.x) > 0.6 || Math.abs(P.out.z - c.z) > 0.6) return;
-    // le genou, là où la cinématique inverse le mettra (avec la direction de l'image d'avant)
-    v0.copy(P.out).sub(P.H); const D = clamp(v0.length(), Math.abs(P.lc - P.lt) + 0.02, (P.lc + P.lt) * 0.999); v0.normalize();
-    const cA = clamp((P.lc * P.lc + D * D - P.lt * P.lt) / (2 * P.lc * D), -1, 1), sA = Math.sqrt(1 - cA * cA);
-    v1.copy(P.H).addScaledVector(v0, P.lc * cA).addScaledVector(P.dirG, P.lc * sA);
-    v2.copy(v1).sub(P.out); const l2 = v2.lengthSq() || 1, t = clamp(((c.x - P.out.x) * v2.x + (c.y - P.out.y) * v2.y + (c.z - P.out.z) * v2.z) / l2, 0, 1);
-    v3.copy(P.out).addScaledVector(v2, t);
-    const nx = v3.x - c.x, ny = v3.y - c.y, nz = v3.z - c.z, e = R - Math.hypot(nx, ny, nz);
-    if (e <= 0.01) return;
-    const nh = Math.hypot(nx, nz) || 1, k = Math.min(0.16, (e - 0.01) / Math.max(0.4, 1 - t));
-    P.out.x += (nx / nh) * k; P.out.z += (nz / nh) * k;
+    P.tT += dt;
+    if (P.sol) { P.tK = 0; return; } // (posé : sa place compte déjà l'écart)
+    let k = 0;
+    if (P.wC <= 0.4 && c.y <= 0.9 && Math.abs(P.out.x - c.x) <= 0.6 && Math.abs(P.out.z - c.z) <= 0.6) {
+      // le genou, là où la cinématique inverse le mettra (avec la direction de l'image d'avant)
+      v0.copy(P.out).sub(P.H); const D = clamp(v0.length(), Math.abs(P.lc - P.lt) + 0.02, (P.lc + P.lt) * 0.999); v0.normalize();
+      const cA = clamp((P.lc * P.lc + D * D - P.lt * P.lt) / (2 * P.lc * D), -1, 1), sA = Math.sqrt(1 - cA * cA);
+      v1.copy(P.H).addScaledVector(v0, P.lc * cA).addScaledVector(P.dirG, P.lc * sA);
+      v2.copy(v1).sub(P.out); const l2 = v2.lengthSq() || 1, t = clamp(((c.x - P.out.x) * v2.x + (c.y - P.out.y) * v2.y + (c.z - P.out.z) * v2.z) / l2, 0, 1);
+      v3.copy(P.out).addScaledVector(v2, t).sub(c);
+      const h2 = v3.x * v3.x + v3.z * v3.z, L = R - 0.01;
+      if (h2 + v3.y * v3.y < L * L) {
+        const net = h2 > 0.0004, a = net ? Math.atan2(v3.x, v3.z) : P.lv + P.sg * Math.PI / 2;
+        if (P.tK <= 0 && P.tT > 0.08) P.tA = a;
+        else if (net) P.tA = angle(P.tA + clamp(angle(a - P.tA), -15.7 * dt, 15.7 * dt));
+        P.tT = 0;
+        const qn = v3.x * Math.sin(P.tA) + v3.z * Math.cos(P.tA);
+        k = Math.min(0.16, (-qn + Math.sqrt(Math.max(0, qn * qn - h2 + L * L - v3.y * v3.y))) / Math.max(0.4, 1 - t));
+      }
+    }
+    P.tK += clamp(k - P.tK, -2 * dt, 5 * dt);
+    if (P.tK <= 0) return;
+    const w = P.tK * (1 - lisse(P.wC));
+    P.out.x += Math.sin(P.tA) * w; P.out.z += Math.cos(P.tA) * w;
   }
 
   return { maj, pieds, diag, etat: e, SURFACES: SURFACES_PIED, poseContact };

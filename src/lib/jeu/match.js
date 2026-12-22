@@ -883,7 +883,7 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, equ
     const joue = (i) => i != null && M.controle[M.joueurs[i]?.e] === i;
     for (const e of M.evts) {
       switch (e.type) {
-        case 'frappe': if (eqDe(e.j) != null) { fait.frappes[eqDe(e.j)]++; const J = M.joueurs[e.j]; dernierTir = { j: e.j, x: J.p.x, z: J.p.z, t: M.t }; } secouer(eqDe(e.j), EFFETS.frappe(e.p ?? 0.5), 18); break;
+        case 'frappe': if (eqDe(e.j) != null) { fait.frappes[eqDe(e.j)]++; const J = M.joueurs[e.j], D = J.g?.donnees; dernierTir = { j: e.j, x: J.p.x, z: J.p.z, t: M.t, geste: D?.rep ? { t: 0, hb: D.hb, vient: D.hb + D.c * D.delta, c: D.c, sol: D.tombe != null } : null }; } secouer(eqDe(e.j), EFFETS.frappe(e.p ?? 0.5), 18); break;
         case 'passe': if (eqDe(e.j) != null) dernierePasse[eqDe(e.j)] = { j: e.j, t: M.t }; if (!eq[eqDe(e.j)]) secouer(eqDe(e.j), null, 8); break;
         case 'arret': case 'parade': case 'capte':
           // (bola-app#32, lot C) une parade du gardien : un ralenti bref pour le spectateur (IA contre IA)
@@ -909,7 +909,7 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, equ
           }
           if (!reduit) { ralenti = 0.3; ralentiFin = 1.1; }
           // (lot 4) le ralenti du but en plusieurs angles, joué quand la célébration a été vue (rendu/ralenti.js)
-          if (!banc.auto || banc.ralenti) { const B = M.joueurs[e.j]; armerRalenti(RL, M.t, { plafond: hippodrome ? 0 : 7.8, zBut: butDe(1 - e.e), xBut: M.balle.p.x, buteur: { x: B.p.x, z: B.p.z }, j: e.j, cible: { x: B.p.x, z: B.p.z, fx: 0, fz: 0 }, tir: dernierTir && dernierTir.j === e.j && M.t - dernierTir.t < 3 ? { x: dernierTir.x, z: dernierTir.z } : null }); }
+          if (!banc.auto || banc.ralenti) { const B = M.joueurs[e.j]; armerRalenti(RL, M.t, { plafond: hippodrome ? 0 : 7.8, zBut: butDe(1 - e.e), xBut: M.balle.p.x, buteur: { x: B.p.x, z: B.p.z }, j: e.j, cible: { x: B.p.x, z: B.p.z, fx: 0, fz: 0 }, tir: dernierTir && dernierTir.j === e.j && M.t - dernierTir.t < 3 ? { x: dernierTir.x, z: dernierTir.z } : null, geste: dernierTir?.geste && dernierTir.j === e.j && M.t - dernierTir.t < 2.2 ? { ...dernierTir.geste, t: dernierTir.t - M.t } : null }); }
           secouer(e.e, EFFETS.but(), [30, 40, 60]);
           break;
         case 'engagement': etat.message = null; etat.buteur = null; break;
@@ -1267,6 +1267,7 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, equ
     const E = entreeCam;
     E.large = cw > ch; E.petit = cw > ch && ch <= 500; E.px = cw; E.tactile = tactile.actif; E.fov = camera.fov; E.aspect = camera.aspect; E.intro = ph === 'intro' || ph === 'attente';
     E.celebre = face ? vus[ph === 'but' && cam.buteur != null ? cam.buteur : placeDe(moi)].interp : null;
+    E.bassin = ph === 'but' && face && cam.buteur != null ? w.setFromMatrixPosition(vus[cam.buteur].perso.os.hips.matrixWorld).y : null;
     E.balle.x = bInterp.x; E.balle.y = bInterp.y; E.balle.z = bInterp.z; E.balle.vx = b.v.x; E.balle.vz = b.v.z;
     E.zBut = b.tir ? butDe(1 - b.tir.e) : ph === 'but' && M.butEquipe != null ? butDe(1 - M.butEquipe) : null;
     // (15/12, en ligne) l'invité : la caméra est calculée dans le repère « vu » (le jeu retourné), voir poserMiroir
@@ -1382,11 +1383,12 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, equ
       // (la racine d'un joueur est posée dans le repère du jeu, comme le ballon : rotation.y est son cap)
       const C = RL.info.cible, ry = RB.rotation.y;
       C.x = RB.position.x; C.z = RB.position.z; C.fx = Math.sin(ry); C.fz = Math.cos(ry);
+      if (o.plan.nom === 'geste') C.y = vus[RL.info.j].perso.os.hips.getWorldPosition(w).y;
     }
     cameraPlan(camR, o.plan, RL.info, balle.position, dtReel, premier);
     // (15/12, reste : « un joueur passe parfois devant la caméra du gros plan ») au gros plan et au plan de la frappe, un
     // joueur entre la caméra et le buteur est caché le temps de l'image (la suivante le repose depuis le tampon)
-    if ((o.plan.nom === 'celebration' || o.plan.nom === 'frappe') && RB) degagerVue(camR.pos, RB.position, RL.info.j);
+    if ((o.plan.nom === 'celebration' || o.plan.nom === 'frappe' || o.plan.nom === 'geste') && RB) degagerVue(camR.pos, RB.position, RL.info.j);
     const f = cw > ch ? camR.fov * 0.62 : camR.fov;
     if (camera.fov !== f) { camera.fov = f; camera.updateProjectionMatrix(); }
     versMondeJeu(camR.pos, camera.position);

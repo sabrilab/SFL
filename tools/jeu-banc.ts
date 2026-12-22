@@ -1120,7 +1120,7 @@ if (fait('reste')) {
   const noms = new Set<string>(), portees: number[] = [];
   for (let k = 0; k < 20; k++) {
     // (le journal donne la distance de la surface — tête ou pied — à la balle, à l'impact)
-    const m: Any = creerMonde({ graine: 50 + k, humains: [false, false], aides: [0, 0], presents: [1, 4, 5], journal: (t: string, ...v: Any[]) => { if (t === 'impact' && /^(head|header|volley|shoot2|bicycle)/.test(v[2])) portees.push(v[1]); } });
+    const m: Any = creerMonde({ graine: 50 + k, humains: [false, false], aides: [0, 0], presents: [1, 4, 5], journal: (t: string, ...v: Any[]) => { if (t === 'impact' && /^rep_/.test(v[2])) portees.push(v[1]); } });
     demarrer(m, { intro: false });
     const j = m.joueurs[1], r = m.joueurs[4], g = m.joueurs[5];
     poser(j, -6.5 + (k % 3) * 0.5, -9.5, Math.PI / 2); poser(r, 0.3 * ((k % 5) - 2), -9.5 - (k % 4) * 0.6, Math.PI); poser(g, 0, -14.2, 0);
@@ -1538,7 +1538,7 @@ if (fait('reste')) {
         for (const j of m.joueurs) {
           const h = j.g && (j.mode === 'geste' || j.mode === 'sol') ? hancheDe(j.g) : 0.95;
           const T = traceGlisse(etats[j.i], { x: j.p.x, y: h, z: j.p.z }, m.t);
-          if (T) { traces++; if (j.g?.nom === 'slide' || j.g?.nom === 'c_slide' || /fall|trip|volley|bicycle|k_block|k_low|k_high|k_dive/.test(j.g?.nom ?? '')) glisses++; else { faux++; fauxNoms.add(`${j.mode}:${j.g?.nom ?? '-'}`); } }
+          if (T) { traces++; if (j.g?.nom === 'slide' || j.g?.nom === 'c_slide' || /fall|trip|rep_ciseau|rep_retourne|rep_tetePlongeante|k_block|k_low|k_high|k_dive/.test(j.g?.nom ?? '')) glisses++; else { faux++; fauxNoms.add(`${j.mode}:${j.g?.nom ?? '-'}`); } }
         }
       }
     }
@@ -1632,10 +1632,10 @@ if (fait('ciseaux')) {
     // (22/12 : un ciseau parti au coup de sifflet final, coupé 0,02 s plus tard avec le match, n'en est pas un)
     for (let g = 1; g <= 30; g++) {
       const prev: string[] = [];
-      matchIA(g, 150, (m: Any) => { for (const j of m.joueurs) { const k = j.mode + ':' + (j.g?.nom ?? ''); if (m.phase !== 'fin' && /^geste:(volley|bicycle)/.test(prev[j.i] ?? '') && !k.startsWith('geste:')) { fins++; if (j.mode === 'sol') solOk++; } prev[j.i] = k; } });
+      matchIA(g, 150, (m: Any) => { for (const j of m.joueurs) { const k = j.mode + ':' + (j.g?.nom ?? ''); if (m.phase !== 'fin' && /^geste:rep_(ciseau|retourne|tetePlongeante)/.test(prev[j.i] ?? '') && !k.startsWith('geste:')) { fins++; if (j.mode === 'sol') solOk++; } prev[j.i] = k; } });
     }
-    verifier('Ciseau : seulement pour frapper, et suivi du relevé', !choix.includes('volley') && choix.length > 0 && fins > 0 && solOk === fins,
-      `dégagement du défenseur (scène centre) : ${choix.join(', ') || 'aucun'} ; 30 matchs : ${solOk}/${fins} ciseaux ou retournés finis au sol puis relevés`);
+    verifier('Ciseau : seulement pour frapper, et suivi du relevé', !choix.some((n) => /ciseau|retourne|Plongeante/.test(n)) && choix.length > 0 && fins > 0 && solOk === fins,
+      `dégagement du défenseur (scène centre) : ${choix.join(', ') || 'aucun'} ; 30 matchs : ${solOk}/${fins} ciseaux, retournés ou têtes plongeantes finis au sol puis relevés`);
   }
 }
 

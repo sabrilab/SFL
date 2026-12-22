@@ -21,8 +21,11 @@
 // (15/12) des variantes d'un but à l'autre (célébration en gros plan, plan aérien) ; (17/12) le plan de la frappe,
 // derrière l'épaule du buteur, et le gros plan qui tourne autour de lui : VARIANTES_RALENTI ci-dessous. (22/12) en salle, le
 // plan aérien passe sous la charpente (info.plafond : la hauteur libre) ; le gros plan reste sur la pelouse ; chaque plan dit
-// ce qui est net (c.net, en m ; 0 : tout), l'arrière-plan se floute derrière (rendu/image.js, flou).
+// ce qui est net (c.net, en m ; 0 : tout), l'arrière-plan se floute derrière (rendu/image.js, flou). (22/12) Un but d'une volée, d'un
+// ciseau, d'un retourné ou d'une tête commence par le geste, filmé de tout près : planGeste.
 import { ecartPelouse } from './camera.js';
+
+const RAD = Math.PI / 180;
 
 export const PLANS_RALENTI = [
   { nom: 'derriere', de: -2.2, a: 0.6, vitesse: 0.6 },
@@ -44,6 +47,12 @@ export const VARIANTES_RALENTI = [
   [PLAN_FRAPPE, PLAN_AERIEN, PLANS_RALENTI[2]],
   PLANS_RALENTI,
 ];
+/**
+ * (22/12, Bola : « une belle reprise de volée, ou bien un ciseau ») Le but d'une balle reprise en l'air : le geste d'abord, de tout près,
+ * au ralenti ; puis le but ; puis la célébration, si le buteur est resté debout. G : info.geste, { t : le contact, en s après le but
+ * (négatif) ; hb : vers où il l'envoie ; vient : d'où elle arrivait (rad) ; c : de quel côté est son pied (±1) ; sol : il finit au sol }.
+ */
+export const planGeste = (G) => ({ nom: 'geste', de: G.t - 0.6, a: G.t + 0.55, vitesse: 0.36 });
 export const RALENTI = { duree: 4.6, frequence: 30, apres: 1.4, fondu: 0.18 };
 
 // ─────────────────────────── le tampon ───────────────────────────
@@ -119,7 +128,10 @@ export function creerRalenti({ reduit = false, plans = null, variantes = VARIANT
 export function armerRalenti(R, t, info) {
   if (R.reduit) return false;
   R.etat = 'arme'; R.tBut = t; R.info = info; R.plan = -1;
-  if (R.variantes) R.plans = R.variantes[R.n++ % R.variantes.length];
+  if (R.variantes) {
+    const n = R.n++, G = info?.geste;
+    R.plans = G ? [planGeste(G), n % 2 ? PLAN_AERIEN : PLANS_RALENTI[0], ...(G.sol ? [] : [PLAN_CELEBRATION])] : R.variantes[n % R.variantes.length];
+  }
   return true;
 }
 
@@ -221,6 +233,22 @@ export function cameraPlan(c, plan, info, balle, dt, premier) {
     pos.x = bx - ux * 3.1 + uz * cote * lat; pos.y = 1.25; pos.z = bz - uz * 3.1 - ux * cote * lat;
     regard.x = bx + (suivi.x - bx) * 0.4 + ux * 2.4; regard.y = 0.9 + Math.min(1.2, suivi.y) * 0.3; regard.z = bz + (suivi.z - bz) * 0.4 + uz * 2.4;
     c.fov = 44;
+  } else if (plan.nom === 'geste') {
+    // le geste en pied, de trois quarts, à hauteur de hanche, du côté d'où venait la balle : on voit son visage et le contact. Jamais dans
+    // l'axe de la balle, ni hors de la pelouse ; la caméra le suit s'il retombe, et tourne à peine
+    const G = info.geste, C = info.cible ?? info.buteur, d = 4.3, y = C.y ?? 0.95;
+    if (premier || c.angle == null) {
+      let cout = Infinity;
+      for (const a of [72, 95, 48, 120, 150]) for (const q of [1, -1]) {
+        const an = G.hb + q * G.c * a * RAD, e = Math.abs(Math.atan2(Math.sin(an - G.vient), Math.cos(an - G.vient)));
+        const k = Math.abs(a - 72) / 60 + (q < 0 ? 0.35 : 0) + (e < 26 * RAD ? 1 : 0) + (Math.abs(C.x + Math.sin(an) * d) > 9 || Math.abs(C.z + Math.cos(an) * d) > 14 ? 4 : 0);
+        if (k < cout) { cout = k; c.angle = an; }
+      }
+      c.cx = C.x; c.cz = C.z; c.cy = y;
+    } else { const k = 1 - Math.exp(-dt * 4); c.cx += (C.x - c.cx) * k; c.cz += (C.z - c.cz) * k; c.cy += (y - c.cy) * k; c.angle += dt * 0.07; }
+    pos.x = c.cx + Math.sin(c.angle) * d; pos.y = 0.9; pos.z = c.cz + Math.cos(c.angle) * d;
+    regard.x = c.cx; regard.y = 0.42 + 0.68 * c.cy; regard.z = c.cz;
+    c.fov = 50;
   } else if (plan.nom === 'celebration') {
     // le buteur en gros plan, de face, à hauteur de visage (info.cible : où il est et vers où il regarde, à cette image) ;
     // la caméra le suit par un filtre doux ; (17/12) elle tourne lentement autour de lui (0,28 rad/s) en se rapprochant
@@ -247,7 +275,7 @@ export function cameraPlan(c, plan, info, balle, dt, premier) {
     c.fov = 46;
   }
   // la mise au point : le buteur (la frappe, la célébration), la balle au ras du sol ; vus de haut ou du but, tout est net
-  c.net = plan.nom === 'celebration' ? Math.hypot(pos.x - regard.x, pos.z - regard.z) + 0.5
+  c.net = plan.nom === 'celebration' || plan.nom === 'geste' ? Math.hypot(pos.x - regard.x, pos.z - regard.z) + 0.5
     : plan.nom === 'frappe' ? Math.max(4.2, Math.hypot(pos.x - suivi.x, pos.z - suivi.z) + 0.6)
       : plan.nom === 'rasant' ? Math.max(3.5, Math.hypot(pos.x - suivi.x, pos.z - suivi.z) + 0.8) : 0;
   return c;

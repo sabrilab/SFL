@@ -85,7 +85,7 @@ export function creerMonde({ graine = 1, duree = JEU.duree, humains = [true, fal
   }
   const m = {
     graine, t: 0, pas: 0, duree,
-    phase: 'attente', phaseT: 0, score: [0, 0], reste: duree, buteur: null, butEquipe: null,
+    phase: 'attente', phaseT: 0, score: [0, 0], reste: duree, buteur: null, butEquipe: null, fetee: false, attente: 0,
     joueurs, balle: creerBalle(),
     humains: [...humains], aides: [...aides],
     controle: [null, null],   // le joueur que joue chaque humain (index), null pour l'IA
@@ -1062,10 +1062,13 @@ export function pas(m, entrees = null) {
     pasBalle(b, (type, f) => chocBalle(m, type, f));
     balleCorps(m);
     if (m.phase === 'but') {
-      const avant = m.phaseT;
       m.phaseT -= PAS;
-      if (avant > JEU.butPause - 0.35 && m.phaseT <= JEU.butPause - 0.35 && m.buteur != null) {
-        const j = m.joueurs[m.buteur];
+      // (22/12) un buteur encore en l'air ou au sol (ciseau, retourné, tête plongeante) se relève d'abord, et la pause l'attend :
+      // il se retrouvait debout, à fêter, d'un coup
+      const B = m.buteur != null && !m.fetee ? m.joueurs[m.buteur] : null, couche = !!B && (B.mode === 'sol' || B.mode === 'releve' || (B.mode === 'geste' && B.g?.donnees?.tombe != null));
+      if (couche && m.phaseT < JEU.butFete && m.attente < 3) { m.phaseT += PAS; m.attente += PAS; }
+      if (B && !couche && m.phaseT <= JEU.butPause - 0.35) {
+        const j = B; m.fetee = true;
         // (bola-app#26 : quatre célébrations de plus ; la glissade de joie part avec son élan, root motion)
         const nom = m.humains[j.e] ? m.rng.fetes.choix(['victory', 'fist_pump', 'cheering', 'c_chest', 'c_slide']) : m.rng.fetes.choix(['fist_pump', 'c_chest']);
         const glisse = nom === 'c_slide' && !!CLIPS.c_slide;
@@ -1333,7 +1336,7 @@ function but(m, e) {
   const b = m.balle;
   const d = b.dernier != null ? m.joueurs[b.dernier] : null;
   const tireur = d && d.e === e ? d : m.joueurs.find((j) => j.e === e && j.role === 'A');
-  m.buteur = tireur.i; m.butEquipe = e;
+  m.buteur = tireur.i; m.butEquipe = e; m.fetee = false; m.attente = 0;
   m.phase = 'but'; m.phaseT = JEU.butPause;
   b.tir = null; b.recepteur = null; b.possesseur = null;
   m.avantage = null; m.ecart = null;

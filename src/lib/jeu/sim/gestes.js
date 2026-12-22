@@ -30,26 +30,24 @@
 //     qui arrive : il la reprend de volée ou de la tête. Les deux dernières passes sont gardées (m.passes) : la
 //     remise du receveur au passeur, reprise par lui, est un une-deux (m.stats.uneDeux).
 import { PAS, G, BALLON, JEU, CORPS, BUT_DL, BUT_H, butDe, sens, LB, BX, BZ, ELAN } from './constantes.js';
-import { piedA, teteA, piedLoco, racineA, versMonde, lancerGeste, finirGeste, impactDe, libre, clamp, enrouler, duree, trebucher, cadence, balleIgnore, ARRETE, corpsApres, cotePivot, premierPasBalle } from './corps.js';
+import { piedLoco, lancerGeste, finirGeste, impactDe, libre, clamp, enrouler, duree, trebucher, cadence, balleIgnore, ARRETE, corpsApres, cotePivot, premierPasBalle } from './corps.js';
 import { BOUCLIER } from './bouclier.js';
 import { annoncer, arrivee, avancee, phasePied, surfaceControle, surfacePour, tempsPhase, BOUT, RC } from './foulee.js';
 import { balleApres, hauteurApres, predire } from './ballon.js';
-import { CLIPS, FPS_CLIPS } from './clips.js';
+import { CLIPS } from './clips.js';
 import { acos, atan2, cos, hypot, sin } from './maths.js';
-import { commandeDe, gesteDe, tempsContact } from './gestes-commandes.js';
+import { commandeDe, gesteDe } from './gestes-commandes.js';
 import { capFrappe, choisirTir, PORTEE_JAMBE, recalerTir, rejoindreTir, TIRS, tracerTir } from './frappes.js';
 import { FICHES, choisirPrise, corpsPrise, PORTEE_PRISE, recalerPrise, suitePrise, TEMPS_PRISE, tracerPrise } from './controles.js';
 import { choisirAir, TEMPS_AIR, tracerAir } from './aeriens.js';
+import { choisirReprise, estTete, finitAuSol, recalerReprise, rejoindreVol, REPRISES, tracerReprise, volDe } from './reprises.js';
 
 export { balleApres, hauteurApres };
 const R = BALLON.R;
 /** (bola-app#26, lot 2) les gestes qui visent le but : frappe, finesse (intérieur brossé), extérieur, piqué */
 export const estFrappe = (type) => type === 'frappe' || type === 'finesse' || type === 'lobFrappe' || type === 'exterieur';
-// (les gestes aériens : la volée et la tête, pour les statistiques)
-const AERIENS = /^(head_std|header2|volley|bicycle|shoot2)/;
-// la frappe en course : vitesse moyenne de son root motion au rythme 1 (strike_run, 2,97 hanches en 1,3 s)
 const DEG = Math.PI / 180;
-const t1 = { x: 0, y: 0, z: 0 }, t2 = { x: 0, y: 0, z: 0 }, f0 = { x: 0, y: 0, z: 0 }, f1 = { x: 0, y: 0, z: 0 };
+const f0 = { x: 0, y: 0, z: 0 }, f1 = { x: 0, y: 0, z: 0 };
 
 /** La distance (au sol) du pied prévu le plus proche au centre du ballon, et ce pied (0 ou 1). */
 export function piedProche(j, b, balle) {
@@ -1375,118 +1373,6 @@ export function demanderFrappe(m, j, spec) {
   return true;
 }
 
-/** La surface qui frappe au temps t d'un clip (pied 0 / 1, ou « tete »), repère du joueur (m). */
-function surfaceA(nom, t, pied, out) {
-  if (pied === 'tete') return teteA(nom, t, out);
-  return piedA(nom, t, pied, out);
-}
-
-/** La hauteur de la balle dans T s (gravité seule, sans rebond : assez pour choisir le geste). */
-const hauteurDans = (b, T) => Math.max(R, b.p.y + b.v.y * T - 0.5 * G * T * T);
-
-/**
- * Le clip d'un geste de balle, selon la course, la hauteur de la balle à l'impact et son côté (bola-app#26) ; (22/12 : au sol, les
- * coups de pied sont dessinés, frappes.js ; ces clips-là ne servent plus que quand la balle rebondit encore) :
- *   · au sol : frappe en course (strike_run, la frappe puissante), frappe arrêtée (shoot), passe et finesse de
- *     l'intérieur du pied arrêté (pass, jouée plus vite pour la finesse) ;
- *   · volée basse (0,3 à 1 m) : la jambe tendue de kick_soccerball (1) (shoot2) ; volée haute (0,9 à 1,8 m) :
- *     le ciseau (volley, de côté ou dos à la cible, au-dessus de 0,9 m ; couché à la fin, puis relevé du dos) ; dos au but entre 0,7 et 1,2 m : le retourné (bicycle) ; tête (1,25 m et plus, face au
- *     jeu) : la tête debout (head_std) ou en extension (header2) ;
- *   · le pied du côté de la balle (_l : le miroir) ; l'instant d'impact est l'image où la surface (pied ou tête) est
- *     à la hauteur de la balle, pour les gestes aériens.
- */
-function clipFrappe(j, b, spec) {
-  const s = hypot(j.v.x, j.v.z);
-  const fx = sin(j.cap), fz = cos(j.cap);
-  const cote = (b.p.x - j.p.x) * fz - (b.p.z - j.p.z) * fx; // > 0 : à gauche
-  // en course, si la cible n'est pas à plus de 70° de la course : la frappe en course ; sinon, sur appuis
-  const hv = s > 0.3 ? atan2(j.v.x, j.v.z) : j.cap;
-  const cb = spec._cible ?? null;
-  const ecart = cb ? Math.abs(enrouler(atan2(cb.x - b.p.x, cb.z - b.p.z) - hv)) : 0;
-  // (lot 3 : une frappe enchaînée sur un geste technique part sur appuis, sans course d'élan)
-  const course = s > 2.2 && ecart < (70 * Math.PI) / 180 && !spec.enchaine;
-  // la hauteur de la balle à l'impact (un premier jet à 0,22 s)
-  const yb = hauteurDans(b, 0.22);
-  if (yb > 0.3 || b.p.y > 0.45) {
-    const choix = choixAeriens(yb, ecart, spec);
-    let best = null;
-    for (const n0 of choix) {
-      const tete = /^head/.test(n0);
-      const n = !tete && n0 !== 'bicycle' && n0 !== 'volley' && cote > 0.08 && CLIPS[n0 + '_l'] ? n0 + '_l' : n0;
-      const c = CLIPS[n];
-      if (!c) continue;
-      const pied = tete ? 'tete' : CLIPS_PIED(n);
-      if (tete && !c.tete) continue;
-      // l'image où la surface est à la hauteur de la balle (dans les deux premiers tiers du clip)
-      for (let i = 3; i < (c.n * 2) / 3; i++) {
-        const t = i / FPS_CLIPS;
-        const y = surfaceA(n, t, pied, t1).y;
-        const taux = clamp(t / 0.25, 0.8, 2.2);
-        const err = Math.abs(y - hauteurDans(b, t / taux)) + (tete && n0 === 'header2' && yb < 1.5 ? 0.2 : 0);
-        if (!best || err < best.err) best = { nom: n, impact: t, taux, pied, err };
-      }
-    }
-    if (best && best.err < 0.35) return { nom: best.nom, course: false, taux: best.taux, s, impact: best.impact, depuis: 0, pied: best.pied, cote, commande: commandeDe(spec), echelle: 1 };
-  }
-  // (bola-app#32, lot A2) au sol : le geste de la commande (gestes-commandes.js) — son clip arrêté ou en course, au pied
-  // du côté de la balle, et son élan (la part du clip jouée avant le contact)
-  const commande = commandeDe(spec), Gc = gesteDe(commande);
-  // (22/12) la balle devant lui, entre ses pieds : le pied dont l'intérieur ouvre vers la cible (le droit vers la gauche)
-  const versG = cb ? enrouler(atan2(cb.x - b.p.x, cb.z - b.p.z) - j.cap) : 0;
-  const cp = Math.abs(cote) < 0.22 && Math.abs(versG) > 0.35 ? (Gc.surface === 'exterieur' ? versG : -versG) : cote;
-  const nom = versionPied(course ? Gc.course : Gc.arrete, cp) ?? versionPied(course ? 'strike_run' : 'pass', cp);
-  const impact = impactDe(nom);
-  const elan = course ? Gc.elanC : Gc.elanA;
-  const depuis = elan == null ? 0 : Math.max(0, impact - elan);
-  const taux = clamp((impact - depuis) / tempsContact(Gc, false), 0.8, 2.4);
-  // (arrêté, un geste « pas » fait un pas d'élan : le root motion de son clip, à l'échelle d'un départ arrêté)
-  const rm = course || (!!Gc.pas && /^strike_run/.test(nom));
-  return { nom, course: rm, taux, s, impact, depuis, pied: CLIPS_PIED(nom), surface: SURFACES_FRAPPE[Gc.surface] ?? 'coudepied', cote, commande, echelle: rm ? echelleCourse(nom, depuis, impact, Math.max(s, 1.6), taux) : 1 };
-}
-
-/** (lot A2) La version du clip (base ou miroir « _l ») qui frappe du pied du côté de la balle (cote > 0 : à gauche). */
-function versionPied(base, cote) {
-  const veut = cote > 0.08 ? 'g' : 'd';
-  for (const n of [base, base + '_l']) if (CLIPS[n]?.piedImpact?.pied === veut) return n;
-  return CLIPS[base] ? base : null;
-}
-
-/**
- * (lot A2) L'échelle du root motion d'une frappe en course : le corps garde sa vitesse pendant l'élan joué (de depuis au
- * contact), quel que soit le rythme ; la vitesse moyenne du root motion sur ce morceau, pas sur tout le clip.
- */
-function echelleCourse(nom, depuis, impact, s, taux) {
-  racineA(nom, depuis, f0); racineA(nom, impact, f1);
-  const v = hypot(f1.x - f0.x, f1.z - f0.z) / Math.max(0.05, impact - depuis);
-  return clamp(s / (Math.max(0.5, v) * taux), 0.6, 2.6);
-}
-
-const PF = { x: 0, z: 0, hc: 0, err: 0 };
-/**
- * Où le corps doit être dans T s pour que le pied du geste c soit derrière la balle (x, z ; hc : son cap au contact,
- * capFrappe), et l'écart (err, m) avec là où son élan (ou le root motion de la frappe en course, à l'échelle ech) le mène.
- */
-function pointFrappe(j, b, c, T, ech, cible) {
-  balleApres(b, T, PF); const bx = PF.x, bz = PF.z;
-  const hb = atan2(cible.x - bx, cible.z - bz), hc = capFrappe(j.cap, hb, c.pied, c.surface);
-  surfaceA(c.nom, c.impact, c.pied, t1);
-  versMonde(hc, t1.x, t1.z, t2);
-  // où le corps doit être à l'impact
-  const sx = bx - sin(hb) * (R + 0.04) - t2.x, sz = bz - cos(hb) * (R + 0.04) - t2.z;
-  // où il sera : son élan (ou le root motion de la frappe en course)
-  let ex, ez;
-  if (c.course) {
-    racineA(c.nom, c.impact, t1); const rx = t1.x, rz = t1.z;
-    racineA(c.nom, c.depuis, t1);
-    versMonde(hc, (rx - t1.x) * ech, (rz - t1.z) * ech, t1);
-    ex = j.p.x + t1.x; ez = j.p.z + t1.z;
-  } else { const s = c.s, fr = Math.min(T, s / CORPS.freinGeste); const L = s || 1; ex = j.p.x + (j.v.x / L) * (s * fr - 0.5 * CORPS.freinGeste * fr * fr); ez = j.p.z + (j.v.z / L) * (s * fr - 0.5 * CORPS.freinGeste * fr * fr); }
-  PF.x = sx; PF.z = sz; PF.hc = hc; PF.err = hypot(sx - ex, sz - ez);
-  // (à quelle distance de lui la balle sera, et de combien son corps doit encore tourner)
-  PF.d = hypot(bx - ex, bz - ez); PF.tour = Math.abs(enrouler(hc - j.cap));
-  return PF;
-}
-
 /**
  * Une demande en attente. Tant que la touche est tenue, balle au pied, il continue de courir et de la conduire, la tête levée
  * (22/12 : avant, il armait à l'appui et restait figé, la jambe en l'air, jusqu'au relâché). Ensuite, le geste part dès qu'un
@@ -1551,32 +1437,10 @@ export function pasDemande(m, j) {
     spec.tenu = false; spec.lache = true; // (au bout du compte, elle part toute seule)
   }
   dm.tenue = false; dm.tourne = false;
-  if (auSol && !spec.acro) { frapperAuSol(m, j, dm, cible, p === j); return; }
-  // (lot 2) une balle en l'air : la reprise se cale sur l'instant où elle passe à sa portée (prédiction complète)
-  if (b.p.y > 0.45 || b.v.y > 1.5) { if (reprendre(m, j, dm, cible) !== null) return; }
-  const c = clipFrappe(j, b, spec);
-  const T = (c.impact - c.depuis) / c.taux;
-  const { x: sx, z: sz, hc, err } = pointFrappe(j, b, c, T, c.echelle, cible);
-  // le point de frappe hors du terrain (balle collée à un panneau) : impossible, l'IA renonce
-  if (Math.abs(sx) > BX - 0.3 || Math.abs(sz) > BZ - 0.3) { if (!j.aide) { j.demande = null; j.decision = 0.8; return; } }
-  if (m.t - dm.t0 > 0.9 && !j.aide) { j.demande = null; return; }
-  // (22/12 : au bout de 0,9 s, il tente sa chance si la balle est encore à une jambe de lui ; il frappait dans le vide)
-  if (err < 0.1 + 0.8 * T || (m.t - dm.t0 > 0.9 && err < 0.2 + 1.6 * T)) {
-    j.demande = null;
-    // la course de frappe part au cap du contact : le root motion du clip suit ce cap
-    if (c.course) tournerVers(j, hc);
-    spec.commande ??= c.commande;
-    lancerGeste(j, c.nom, {
-      taux: c.taux, depuis: c.depuis / duree(c.nom), rm: c.course, echelle: c.echelle,
-      type: 'frappe', finApresImpact: 0.25, impact: c.impact, donnees: { spec, pied: c.pied },
-    });
-    // (pour le banc : le geste choisi, le pied qui frappe et le côté de la balle à l'élan)
-    const aerien = AERIENS.test(c.nom) && b.p.y > 0.3;
-    if (aerien) m.stats.aeriens++;
-    m.ev('elan', { j: j.i, nom: c.nom, pied: c.pied, cote: c.cote, y: b.p.y, aerien, geste: spec.type, commande: spec.commande ?? null });
-    return;
-  }
-  placer(j, sx, sz); orienter(j, hc, sx - j.p.x, sz - j.p.z, hypot(sx - j.p.x, sz - j.p.z) || 1);
+  // (demandée en l'air, retombée depuis : une demi-volée, la frappe sèche à ras de terre)
+  if (auSol && spec.acro) { spec.acro = false; spec.ras = true; spec.y = 0.15; spec.commande = 'ras'; }
+  // (22/12) une balle en l'air : la reprise dessinée, selon la façon dont elle arrive (reprises.js) ; un petit rebond se frappe comme au sol
+  if (auSol || !reprendre(m, j, dm, cible)) frapperAuSol(m, j, dm, cible, p === j);
 }
 
 const RJ = { x: 0, z: 0, t: 0, v: 0 };
@@ -1675,7 +1539,7 @@ export function donnerVif(m, j, T) {
   if (spec.charge) spec.p = spec.bref || spec.pCharge == null ? null : spec.pCharge;
   j.vise = null; j.ouvertT = m.t + 0.45;
   if (j.vif) j.vif.fin = m.t + 0.1;
-  lancer(m, j, spec, cible, false, T.pied, 'vive');
+  lancer(m, j, spec, cible, false, T.pied);
   m.ev('passe', { j: j.i, p: spec.p, portee: 0.1, effleure: false, vive: true });
 }
 
@@ -1771,146 +1635,84 @@ function pasTir(m, j, cible) {
   D.dit = 0;
 }
 
-/** Le corps qui s'oriente au départ de sa course d'élan : 20° d'un coup, le reste pendant l'élan (pasFrappe). */
-function tournerVers(j, h) { j.cap = enrouler(j.cap + clamp(enrouler(h - j.cap), -0.35, 0.35)); }
-/** Aller au point de frappe (x, z) : l'intention du joueur est remplacée, le temps de s'y placer. */
-function placer(j, x, z) {
-  const it = j.int;
-  const dx = x - j.p.x, dz = z - j.p.z, L = hypot(dx, dz) || 1;
-  it.dx = dx / L; it.dz = dz / L;
-  it.allure = Math.max(it.allure, clamp(L / 1.5, 0.3, 1));
-  if (L > 0.7) it.sprint = Math.max(it.sprint, L > 1.2 ? 1 : 0.6);
-}
-
+/** Quand on regarde de nouveau ce que la balle permet (en pas de jeu) : souvent dès qu'elle est proche, sinon de temps en temps. */
+const REGARDE = [2, 6];
 /**
- * La reprise d'une balle aérienne (bola-app#26, lot 2) : la trajectoire prédite (traînée, effet, rebonds) donne
- * l'instant tc et le point où elle passe au plus près du joueur (dans 1 s) ; le geste est choisi par la hauteur de ce
- * point (tête au-dessus de 1,25 m, ciseau de 0,9 à 1,8 m de côté ou dos à la cible, jambe tendue sous 1 m, retourné dos au but), son image de
- * contact à cette hauteur, et son rythme pour que le contact tombe à tc (0,8 à 2,2 fois la capture) ; le joueur va au
- * point de rencontre en attendant. Renvoie null si la balle ne passe pas à sa portée (le cas général reprend la
- * main), sinon vrai.
+ * (22/12, Bola : « en fonction de comment on reçoit le ballon, faire une belle reprise de volée, ou bien un ciseau, ou bien même la tête »)
+ * La reprise d'une balle en l'air : la meilleure (reprises.js) part à son heure ; en attendant, il va là où son corps doit être. Renvoie
+ * faux si la balle est si basse qu'elle se frappe comme au sol.
  */
 function reprendre(m, j, dm, cible) {
-  const b = m.balle;
-  if (m.t >= (dm.predT ?? -9)) {
-    dm.predT = m.t + 0.04;
-    // le point de passage le plus proche du joueur (sa course comprise), hauteur jouable
-    let best = null;
-    predire(b, (q, t) => {
-      const px = j.p.x + j.v.x * Math.min(t, 0.4), pz = j.p.z + j.v.z * Math.min(t, 0.4);
-      const d = hypot(q.p.x - px, q.p.z - pz);
-      // (22/12) l'acrobatique la prend haute, quitte à avancer d'un pas : à ras de terre, ce n'est qu'une frappe
-      const c = d + (dm.spec.acro && (q.p.y < 0.8 || q.p.y > 1.8) ? 0.9 : 0);
-      if (q.p.y > 0.25 && q.p.y < 2.3 && (!best || c < best.c)) best = { c, d, t, x: q.p.x, y: q.p.y, z: q.p.z };
-      return false;
-    }, 1.0);
-    dm.pred = best && best.d < 1.6 ? best : null;
-  }
-  const P = dm.pred;
-  if (!P) return null;
-  const tc = P.t - (m.t - (dm.predT - 0.04));
-  if (tc <= 0.05) return null;
-  const fx = sin(j.cap), fz = cos(j.cap);
-  const cote = (P.x - j.p.x) * fz - (P.z - j.p.z) * fx;
-  const hv = hypot(j.v.x, j.v.z) > 0.3 ? atan2(j.v.x, j.v.z) : j.cap;
-  const ecart = Math.abs(enrouler(atan2(cible.x - P.x, cible.z - P.z) - hv));
-  const choix = choixAeriens(P.y, ecart, dm.spec, true);
-  let g = null;
-  for (const n0 of choix) {
-    const tete = /^head/.test(n0);
-    const n = !tete && n0 !== 'bicycle' && n0 !== 'volley' && cote > 0.08 && CLIPS[n0 + '_l'] ? n0 + '_l' : n0;
-    const c = CLIPS[n];
-    if (!c || (tete && !c.tete)) continue;
-    const pied = tete ? 'tete' : CLIPS_PIED(n);
-    for (let i = 3; i < (c.n * 2) / 3; i++) {
-      const t = i / FPS_CLIPS, taux = t / tc;
-      // (correctifs #32 : un humain peut reprendre plus tard, le geste joué jusqu'à 3 fois plus vite)
-      if (taux < 0.8 || taux > (dm.spec.humain ? 3 : 2.2)) continue;
-      // (la tête doit être à la balle à 0,2 m près : sinon c'est la poitrine ou les mains qui la prennent)
-      const err = Math.abs(surfaceA(n, t, pied, t1).y - P.y) * (tete ? 1.75 : 1);
-      // (22/12) à hauteur égale, l'image où ce pied va le plus vite : la balle partait d'un pied déjà arrêté
-      const cout = err + Math.min(0.2, 0.9 * Math.abs(t - (c.impact ?? t)));
-      if (!g || cout < g.cout) g = { nom: n, impact: t, taux, pied, err, cout };
-    }
-  }
-  // le point de rencontre : là où le corps doit être pour que la surface touche la balle
-  const hc = atan2(cible.x - P.x, cible.z - P.z);
-  const it = j.int;
-  orienter(j, hc, P.x - j.p.x, P.z - j.p.z, hypot(P.x - j.p.x, P.z - j.p.z) || 1); // (22/12 : il se place déjà face à ce qu'il vise ; il tournait le dos au but jusqu'à l'élan)
-  if (g && g.err < 0.35) {
-    surfaceA(g.nom, g.impact, g.pied, t1);
-    versMonde(hc, t1.x, t1.z, t2);
-    const sx = P.x - sin(hc) * (R + 0.04) - t2.x, sz = P.z - cos(hc) * (R + 0.04) - t2.z;
-    const ex = j.p.x + j.v.x * tc, ez = j.p.z + j.v.z * tc;
-    // (pasFrappe rattrape jusqu'à 1,2 m/s pendant l'élan ; 2,5 m/s pour la reprise d'un humain, correctifs #32)
-    // (22/12 : et il se tourne pendant son élan ; il se retournait d'un coup, jusqu'à un demi-tour en une image)
-    if (hypot(sx - ex, sz - ez) < 0.2 + (dm.spec.humain ? 2.3 : 1.1) * tc && Math.abs(enrouler(hc - j.cap)) < 0.35 + 9 * tc) {
-      j.demande = null;
-      tournerVers(j, hc);
-      dm.spec.commande ??= commandeDe(dm.spec);
-      lancerGeste(j, g.nom, { taux: g.taux, rm: false, type: 'frappe', finApresImpact: 0.25, impact: g.impact, donnees: { spec: dm.spec, pied: g.pied } });
-      const aerien = AERIENS.test(g.nom);
-      if (aerien) m.stats.aeriens++;
-      m.ev('elan', { j: j.i, nom: g.nom, pied: g.pied, cote, y: P.y, aerien, geste: dm.spec.type, commande: dm.spec.commande ?? null });
+  const b = m.balle, spec = dm.spec, V = volDe(m, dm);
+  dm.envie ??= m.rng.frappes.u();
+  let C = null;
+  if (!((dm.pas = (dm.pas ?? 0) - 1) > 0)) {
+    C = choisirReprise(j, V, cible, spec, { humain: !!spec.humain, envie: dm.envie, avant: dm.rep, t: m.t, force: spec.force });
+    if (C && C.ok) {
+      lancerReprise(m, j, C, dm);
+      m.stats.aeriens++;
+      m.ev('elan', { j: j.i, nom: j.g.nom, pied: C.pied, cote: C.c * C.qx, y: C.by, aerien: true, geste: spec.type, commande: spec.commande ?? null });
       return true;
     }
-    const dx = sx - j.p.x, dz = sz - j.p.z, L = hypot(dx, dz) || 1;
-    it.dx = dx / L; it.dz = dz / L; it.allure = Math.max(it.allure, clamp(L / 1.2, 0.3, 1)); if (L > 1) it.sprint = Math.max(it.sprint, 0.7);
-    return true;
+    dm.rep = C ? { type: C.type, c: C.c, x: C.x, z: C.z, hc: C.hc, T: C.T, t: m.t + C.T } : null;
+    dm.pas = C && C.T < 0.75 ? REGARDE[0] : REGARDE[1];
   }
-  // pas encore de geste qui tombe juste : il va sous la balle
-  const dx = P.x - j.p.x, dz = P.z - j.p.z, L = hypot(dx, dz) || 1;
-  if (L > 0.3) { it.dx = dx / L; it.dz = dz / L; it.allure = Math.max(it.allure, clamp(L / 1.2, 0.3, 1)); }
+  const A = dm.rep;
+  if (A) { sePlacer(j, A.x, A.z, A.t - m.t, A.hc, REPRISES[A.type].elan); return true; }
+  // rien ne tombe juste : un petit rebond se frappe comme au sol ; sinon il court dessous
+  let haut = 0; for (let i = V.i; i < V.n && i < V.i + 30; i++) haut = Math.max(haut, V.y[i]);
+  if (haut < 0.42) return false;
+  rejoindreVol(j, V, RJ);
+  if (Math.abs(RJ.x) > BX + 0.5 || Math.abs(RJ.z) > BZ + 0.5) { if (!j.aide) { j.demande = null; j.decision = 0.8; return true; } }
+  sePlacer(j, RJ.x, RJ.z, RJ.t, atan2(b.p.x - j.p.x, b.p.z - j.p.z));
   return true;
 }
-
 /**
- * Les gestes aériens possibles pour une balle à la hauteur y au contact, ecart l'angle entre la course et la cible (rad).
- *   · l'IA, et la reprise d'une passe : la tête au-dessus de 1,25 m face au jeu (debout jusqu'à 1,65 m, sautée au-dessus
- *     pour la reprise), le retourné dos au but de 0,7 à 1,25 m, le ciseau pour une frappe de côté ou dos à la cible de 0,9
- *     à 1,8 m (correctifs #26), la jambe tendue (shoot2) sous 1 m ;
- *   · (correctifs #32, D4 du contrôle du jeu, retour de Sabri de 21:19 : « une animation distincte par commande ») R2 + ○
- *     d'un humain, l'acrobatique : au-dessus de 0,7 m, le retourné dos au but (ou de côté, à plus de 90°) et le ciseau
- *     ailleurs, seulement eux ; en dessous, la demi-volée, la frappe sèche du cou-de-pied sur la balle qui retombe
- *     (shoot) ; ○ seul d'un humain ne fait plus ni retourné ni ciseau : la volée jambe tendue jusqu'à 1,3 m, la tête
- *     au-dessus (avant : les deux jouaient le même geste, shoot2 ou bicycle).
+ * Il se place sous la balle, en (x, z), pour dans T s : en pas chassés, déjà tourné comme il le sera (hc), tant que ça suffit ; sinon il
+ * court, et garde de quoi se tourner. (Il courait à fond jusqu'au point, le dos à la balle ; il le dépassait, et la course recommençait.)
+ * elan : pour se jeter, il lui faut de la vitesse (m/s) : il garde un bon mètre de champ, puis part d'un coup.
  */
-function choixAeriens(y, ecart, spec, reprise = false) {
-  const choix = [];
-  if (spec.acro) {
-    if (y > 0.7) {
-      if (CLIPS.bicycle && ecart > 1.6 && y < 1.35) choix.push('bicycle');
-      if (y > 0.75 && y < 1.9) choix.push('volley');
-      if (!choix.length) choix.push('volley');
-    } else choix.push('shoot');
-    return choix;
+function sePlacer(j, x, z, T, hc, elan = 0) {
+  const it = j.int, dx = x - j.p.x, dz = z - j.p.z, L = hypot(dx, dz) || 1, calme = (1.2 * L) / Math.max(0.15, T) + 0.1;
+  const v = L < 0.05 ? 0
+    : elan ? (T > 0.62 ? clamp((L - 1.3) / (T - 0.54), 0, CORPS.vCourse) : clamp((L - 0.95) / Math.max(0.08, T - 0.34), elan, CORPS.vCourse))
+    : calme < 2.3 ? Math.min(calme, 1.75) : Math.min(Math.sqrt(13 * L), (1.15 * L) / Math.max(0.15, T - 0.28), CORPS.vSprint);
+  it.tourne = hc; it.regard = null;
+  it.dx = dx / L; it.dz = dz / L; it.allure = Math.min(1, v / CORPS.vTrot); it.sprint = clamp((v - CORPS.vTrot) / (CORPS.vSprint - CORPS.vTrot), 0, 1);
+}
+/** La reprise choisie part : son trajet, et le geste qui le suit. */
+function lancerReprise(m, j, C, dm) {
+  const spec = dm.spec; j.demande = null; annulerTouche(m, j);
+  const D = tracerReprise(j, C, spec);
+  D.t0 = m.t; D.t1 = dm.t1; D.envie = dm.envie;
+  spec.commande ??= commandeDe(spec);
+  // (debout, il rend la main peu après ; le ciseau, le retourné, la tête plongeante vont au bout de leur chute : corps.js)
+  lancerGeste(j, 'rep_' + C.type, { type: 'frappe', fin: D.duree, finApresImpact: finitAuSol(C.type) ? null : D.duree - D.T, impact: D.T, donnees: D });
+  return D;
+}
+/** L'élan d'une reprise : le corps se recale tant qu'il a un pied au sol, la jambe ou la tête va chercher le reste (reprises.js). */
+function pasReprise(m, j, cible) {
+  const g = j.g, b = m.balle, D = g.donnees, reste = g.impact - g.t;
+  D.manque = recalerReprise(j, g, b);
+  D.hb = atan2(cible.x - D.bx, cible.z - D.bz);
+  // un autre l'a touchée, elle n'arrivera pas là : tant qu'il a ses deux pieds au sol, il garde sa course, et la demande d'un humain attend
+  const prise = b.dernier !== j.i && b.dernierT > D.t0 && b.possesseur != null && b.possesseur !== j.i;
+  if (reste > D.saut + 0.1 && (prise || D.manque > 0.25) && m.t - (D.t1 ?? D.t0) < 1.2) {
+    j.vise = null; finirGeste(j);
+    if (!prise && (D.spec.humain || j.aide)) j.demande = { spec: D.spec, t0: m.t - 0.2, t1: D.t1 ?? D.t0, envie: D.envie };
   }
-  const tete = reprise ? (y < 1.65 ? 'head_std' : 'header2') : null;
-  if (spec.humain && estFrappe(spec.type)) {
-    if (y > 1.25) { if (tete) choix.push(tete); else choix.push('head_std', 'header2'); }
-    if (y < 1.3) choix.push('shoot2');
-    return choix;
-  }
-  if (y > 1.25 && ecart < 1.9) { if (tete) choix.push(tete); else choix.push('head_std', 'header2'); }
-  if (y > 0.7 && y < 1.25 && ecart > 1.9 && CLIPS.bicycle) choix.push('bicycle');
-  if (y > 0.9 && (!reprise || y < 1.8) && ecart > 1.0 && spec.type !== 'passe') choix.push('volley');
-  if (y < 1.0) choix.push('shoot2');
-  return choix;
 }
 
 const SURFACES_FRAPPE = { interieur: 'interieur', coudepied: 'coudepied', exterieur: 'exterieur', sous: 'sous', dessous: 'sous', pointe: 'pointe' };
 /** La surface du pied qui frappe, selon la commande (gestes-commandes.js). */
 const surfaceFrappe = (spec) => SURFACES_FRAPPE[gesteDe(commandeDe(spec)).surface] ?? 'coudepied';
 
-/** le pied qui frappe dans ce clip (0 = gauche, 1 = droit), mesuré par tools/jeu-clips.mjs */
-const CLIPS_PIED = (nom) => (CLIPS[nom]?.piedImpact?.pied === 'g' ? 0 : 1);
-
 /**
  * Pendant l'élan d'une frappe : le joueur règle ses derniers pas pour amener le pied à la balle, et tourne vers la
  * cible ; à l'impact, la balle part (ou la frappe est manquée).
  */
-export function pasFrappe(m, j, dt) {
-  const g = j.g, b = m.balle;
+export function pasFrappe(m, j) {
+  const g = j.g;
   if (!g || g.type !== 'frappe' || g.fait) return;
   const spec = g.donnees.spec, tir = !!g.donnees.tir;
   syncCharge(j, spec);
@@ -1929,40 +1731,7 @@ export function pasFrappe(m, j, dt) {
     j.demande = { spec, t0: m.t, tient: g.donnees.tient, elan: true, tenue: true, pied: g.donnees.pied };
     finirGeste(j); return;
   }
-  if (tir) { if (reste > 1e-6) { pasTir(m, j, cible); return; } frapper(m, j, cible); return; }
-  // tourner vers la cible, au rythme du buste, jusqu'à l'angle d'où ce pied peut l'y envoyer (capFrappe)
-  const hc = atan2(cible.x - b.p.x, cible.z - b.p.z);
-  const dc = enrouler(capFrappe(j.cap, hc, g.donnees.pied, surfaceFrappe(spec)) - j.cap);
-  const rot = clamp(dc, -9 * dt, 9 * dt);
-  j.cap = enrouler(j.cap + rot);
-  if (!g.rm) g.cap0 = j.cap; else g.cap0 = enrouler(g.cap0 + rot);
-  if (reste > 0) {
-    // où doit être le corps à l'impact pour que le pied soit derrière la balle
-    surfaceA(g.nom, g.impact, g.donnees.pied, t1);
-    versMonde(j.cap, t1.x, t1.z, t2);
-    const hx = sin(hc), hz = cos(hc);
-    // (21/12) la balle reste libre jusqu'au pied : c'est le corps qui vient à elle, et la jambe qui s'allonge (rendu). Avant,
-    // elle était tirée vers le point de frappe, à 7 m/s, à travers le pied d'appui.
-    balleApres(b, reste, pB0); const bx = pB0.x, bz = pB0.z;
-    const px = bx - hx * (R + 0.04) - t2.x, pz = bz - hz * (R + 0.04) - t2.z;
-    let qx = j.p.x + j.v.x * reste, qz = j.p.z + j.v.z * reste;
-    if (g.rm) {
-      racineA(g.nom, g.impact, t1); const ax = t1.x, az = t1.z;
-      racineA(g.nom, g.t, t1);
-      versMonde(g.cap0, (ax - t1.x) * g.echelle, (az - t1.z) * g.echelle, t1);
-      qx = j.p.x + t1.x; qz = j.p.z + t1.z;
-    }
-    const ex = px - qx, ez = pz - qz;
-    // (correctifs #32, D4 du contrôle du jeu : la reprise de volée d'un humain rattrape 2,5 m/s, sinon un centre repris
-    // était presque toujours effleuré, la balle à 0,3-0,45 m du pied, frappée à 8 m/s)
-    const vRattrape = g.donnees.aimant ? 3 : g.rm ? 2 : spec.humain && (AERIENS.test(g.nom) || spec.acro) ? 2.5 : 1.2;
-    if (g.donnees.pied !== 'tete' && b.p.y < 0.5 && reste < 0.1 && hypot(bx - qx, bz - qz) > PORTEE_JAMBE + 3 * reste) { if (j.ct) j.ct.t = -9; }
-    else if (g.donnees.pied !== 'tete') { annoncer(j, m.t + reste, g.donnees.pied, surfaceFrappe(spec), bx, Math.max(R, b.p.y + (b.p.y > R + 0.02 ? b.v.y * reste - 0.5 * G * reste * reste : 0)), bz, hx, hz, hx * 5, hz * 5); }
-    const corr = Math.min(vRattrape, hypot(ex, ez) / Math.max(reste, 0.05));
-    const L = hypot(ex, ez) || 1;
-    j.p.x += (ex / L) * corr * dt; j.p.z += (ez / L) * corr * dt;
-    return;
-  }
+  if (reste > 1e-6) { if (tir) pasTir(m, j, cible); else pasReprise(m, j, cible); return; }
   frapper(m, j, cible);
 }
 
@@ -1982,21 +1751,20 @@ function frapper(m, j, cible) {
   // la balle que son pied atteint à l'écran, au bout de la jambe il ne la joue plus que de la pointe (bout : moins fort, moins juste) ;
   // au-delà, le pied ne la vise plus (l'annonce est retirée) et la frappe est manquée
   else if (D.tir) { const d = hypot(b.p.x - j.p.x, b.p.z - j.p.z); portee = b.p.y > 0.6 || d > PORTEE_JAMBE + POINTE ? 9 : 0.1; D.k = portee > 0.6 ? 0 : 1; D.bout = clamp((d - PORTEE_JAMBE) / POINTE, 0, 1); }
-  else {
-    surfaceA(g.nom, g.impact, D.pied, t1);
-    versMonde(j.cap, t1.x, t1.z, t2);
-    portee = hypot(b.p.x - j.p.x - t2.x, b.p.z - j.p.z - t2.z, b.p.y - Math.max(R, t1.y));
-  }
-  if (g.donnees.pied !== 'tete' && portee <= 0.6) { const L = hypot(cible.x - b.p.x, cible.z - b.p.z) || 1, ux = (cible.x - b.p.x) / L, uz = (cible.z - b.p.z) / L; annoncer(j, m.t, g.donnees.pied, surfaceFrappe(spec), b.p.x, b.p.y, b.p.z, ux, uz, ux * 5, uz * 5); }
+  // (22/12) en l'air : la jambe (ou la tête) va jusqu'à sa portée (reprises.js) ; un peu plus loin, il l'effleure ; au-delà, il passe à côté
+  else { D.manque = recalerReprise(j, g, b); portee = D.manque > 0 ? JEU.porteeFrappe + 0.01 + 2.5 * D.manque : 0.1; }
+  if (D.tir && portee <= 0.6) { const L = hypot(cible.x - b.p.x, cible.z - b.p.z) || 1, ux = (cible.x - b.p.x) / L, uz = (cible.z - b.p.z) / L; annoncer(j, m.t, g.donnees.pied, surfaceFrappe(spec), b.p.x, b.p.y, b.p.z, ux, uz, ux * 5, uz * 5); }
   m.journal?.('impact', j.i, portee, g.nom, hypot(j.v.x, j.v.z), m.t - (g.donnees.t0 ?? 0));
   m.stats.impacts.push(portee);
   if (portee > 0.6) { m.ev('rate', { j: j.i, portee }); return; }
   const effleure = portee > JEU.porteeFrappe;
-  lancer(m, j, spec, cible, effleure, g.donnees.pied, g.nom);
+  lancer(m, j, spec, cible, effleure, g.donnees.pied);
   // (22/12, Bola : « la jambe, elle soit pas toujours toute droite en tirant ») le contact dit à quelle vitesse la balle part vraiment.
   // Il disait 5 m/s pour tous : la jambe, qui ne doit pas la rattraper (rendu/frappes.js), s'arrêtait net juste après, à vingt
   // centimètres de l'herbe ; aucune frappe n'avait d'accompagnement
-  if (g.donnees.pied !== 'tete' && j.ct) { j.ct.vx = b.v.x; j.ct.vz = b.v.z; }
+  if (D.tir && j.ct) { j.ct.vx = b.v.x; j.ct.vz = b.v.z; }
+  // (la reprise : vers où elle part vraiment, pour le front et le cou-de-pied qu'on dessine)
+  D.part = [b.v.x, b.v.y, b.v.z];
   m.ev(estFrappe(spec.type) ? 'frappe' : 'passe', { j: j.i, p: spec.p, portee, effleure });
 }
 
@@ -2064,7 +1832,7 @@ function tempsVol(spec, d) {
 const longueurLob = (p) => 0.8 + 0.4 * p;
 
 /** Le départ de la balle. */
-function lancer(m, j, spec, cible, effleure, pied = 1, nom = '') {
+function lancer(m, j, spec, cible, effleure, pied = 1) {
   const b = m.balle, rng = m.rng.frappes;
   clBrosse = 0;
   // (lot A) un appui bref d'un humain : pas de puissance, la puissance juste de la commande
@@ -2075,7 +1843,9 @@ function lancer(m, j, spec, cible, effleure, pied = 1, nom = '') {
   let h = atan2(hx, hz);
   // (22/12) le corps mal placé : ce qui lui manque pour envoyer la balle là, de cette surface de ce pied (capFrappe) ; un corps
   // ouvert comme il faut ne coûte aucune précision
-  const angleCorps = Math.abs(enrouler(capFrappe(j.cap, h, pied, surfaceFrappe(spec)) - j.cap));
+  // (22/12 : une reprise en l'air est tournée comme il faut, reprises.js)
+  const rep = REPRISES[j.g?.donnees?.rep] ?? null, tete = !!rep && estTete(rep.nom);
+  const angleCorps = rep ? 0 : Math.abs(enrouler(capFrappe(j.cap, h, pied, surfaceFrappe(spec)) - j.cap));
   const aide = j.aide ?? 0;
   let vx, vy, vz, w = null;
   const frappe = estFrappe(spec.type);
@@ -2132,19 +1902,19 @@ function lancer(m, j, spec, cible, effleure, pied = 1, nom = '') {
       w = { x: -cos(h) * 20, y: 0, z: sin(h) * 20 }; // rétro-effet
     } else {
       // (lot A) dosée sur la distance (humains, appui bref), ou à la jauge autour de cette dose ; l'IA donne v0
-      const v0 = vitessePasse(spec, dist);
+      let v0 = vitessePasse(spec, dist);
+      if (tete) v0 = Math.min(v0, 11.5); // (de la tête, elle ne part pas plus vite)
       h = ouvrirCouloir(m, j, b, h, dist, v0);
       vx = sin(h) * v0; vz = cos(h) * v0; vy = 0;
     }
   } else {
     const finesse = spec.type === 'finesse', ext = spec.type === 'exterieur', brosse = finesse || ext;
-    // (lot 2) une tête part bien moins fort qu'une frappe du pied (8 à 15 m/s), une volée un peu moins, et moins juste
-    const tete = /^head/.test(nom), volee = /^(volley|bicycle|shoot2)/.test(nom) && b.p.y > 0.3;
+    // (lot 2) une tête part bien moins fort qu'une frappe du pied (8 à 15 m/s), une volée un peu moins, et moins juste : reprises.js
     let v0 = finesse ? JEU.finesseV0[0] + JEU.finesseV0[1] * p : ext ? JEU.exterieurV0[0] + JEU.exterieurV0[1] * p : JEU.frappeV0[0] + JEU.frappeV0[1] * p;
-    if (tete) v0 = 8 + 7 * p; else if (volee) v0 *= 0.85;
+    if (tete) v0 = 8 + 7 * p; if (rep) v0 *= rep.force;
     v0 *= j.k.frappe; // (22/12 : son tir à lui, caractere.js ; et sa précision, plus bas)
     // (lot A) R2 + ○ au sol : la frappe forte à ras de terre, plus sèche
-    if (spec.ras && !tete && !volee) v0 += 2.5;
+    if (spec.ras && !rep) v0 += 2.5;
     // (l'élan) la frappe surpuissante : armée à fond, deux crans de jauge ; elle part plus vite et plus droite
     const sur = ELAN.actif && !tete && spec.type !== 'lobFrappe' && p >= ELAN.frappe.seuil && (m.elan?.[j.e] ?? 0) >= ELAN.frappe.cout;
     if (sur) { v0 = Math.min(BALLON.vMax, v0 * ELAN.frappe.v); m.elan[j.e] -= ELAN.frappe.cout; m.ev('surpuissance', { j: j.i, e: j.e }); }
@@ -2164,7 +1934,7 @@ function lancer(m, j, spec, cible, effleure, pied = 1, nom = '') {
     // (lot A : trop chargée, au-delà de 88 % de la jauge, elle monte au-dessus de la barre ; avant : au-delà de 95 %)
     let sig = (0.6 + 5 * p * p + 4 * pr + 3 * (s / CORPS.vSprint) + 4 * (Math.min(angleCorps, Math.PI / 2) / (Math.PI / 2))) * DEG;
     if (finesse) sig *= 0.5; else if (ext) sig *= 0.8;
-    if (tete) sig += 3 * DEG; else if (volee) sig += 4 * DEG;
+    if (rep) sig += rep.erreur;
     if (sur) sig *= ELAN.frappe.erreur;
     sig *= (1 - JEU.aideHumain.tir * aide) * j.k.visee; // (17/12 soir : 0,3 avant ; « que les tirs soient mieux gérables »)
     // (lot A, profondeur technique) la frappe parfaite : un second appui à 0,07 s de l'impact ; raté : plus d'erreur

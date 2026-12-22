@@ -10,16 +10,17 @@
 //     (l'avant-bras vers le milieu du corps). Le plan du coude suit, la main reste dans l'axe, pouce vers le haut.
 import * as THREE from 'three';
 
-const DEG = Math.PI / 180;
+const DEG = Math.PI / 180, GENOU_SOL = 0.045; // m : le milieu du genou, posé sur l'herbe
 const clamp = THREE.MathUtils.clamp;
 const X = new THREE.Vector3(1, 0, 0), Y = new THREE.Vector3(0, 1, 0), Z = new THREE.Vector3(0, 0, 1);
 
 /**
  * Une pose neuve : tout droit, les bras le long du corps. h : le bassin, au-dessus (+) ou en dessous de sa hauteur debout (m) ;
- * hanches : à la place de h, x et z, l'endroit du milieu des deux hanches (m, l'herbe à 0) : couché, c'est lui qui compte.
+ * hanches : à la place de h, x et z, l'endroit du milieu des deux hanches (m, l'herbe à 0) : couché, c'est lui qui compte ; qTete :
+ * l'orientation de la tête, à la place de ses trois angles (elle suit la balle d'où que soit le corps).
  */
 export const poseNeuve = () => ({
-  h: 0, x: 0, z: 0, hanches: null, bl: 0, bt: 0, br: 0, tl: 0, tt: 0, tr: 0, hl: 0, ht: 0, hr: 0, // bassin, thorax, tête : lacet, tangage (+ : devant), roulis (+ : vers sa gauche)
+  h: 0, x: 0, z: 0, hanches: null, qTete: null, bl: 0, bt: 0, br: 0, tl: 0, tt: 0, tr: 0, hl: 0, ht: 0, hr: 0, // bassin, thorax, tête : lacet, tangage (+ : devant), roulis (+ : vers sa gauche)
   bras: [{ ouvert: 0, devant: 0, coude: 0, dedans: 0 }, { ouvert: 0, devant: 0, coude: 0, dedans: 0 }],
   cuisse: 0.5, genou: 0.9, // les jambes d'où part la cinématique inverse
 });
@@ -76,7 +77,7 @@ export function creerPose(perso) {
     if (P.hanches) p.copy(milieu).applyQuaternion(RB).negate().addScaledVector(P.hanches, 1 / S);
     else p.set(H0.x + P.x / S, H0.y - sol + P.h / S, H0.z + P.z / S);
     os.hips.o.position.copy(p.applyMatrix4(versHanches));
-    orienter(P.tl, P.tt, P.tr, RT); orienter(P.hl, P.ht, P.hr, RH);
+    orienter(P.tl, P.tt, P.tr, RT); if (P.qTete) RH.copy(P.qTete); else orienter(P.hl, P.ht, P.hr, RH);
     mettre(os.hips, RB);
     // le dos : trois vertèbres se partagent l'écart, la dernière est le thorax
     if (os.spine) mettre(os.spine, q1.copy(RB).slerp(RT, 0.3));
@@ -118,7 +119,7 @@ export function creerPose(perso) {
     const u0 = V().copy(k).sub(h).normalize(), v0 = V().copy(a.wp).sub(k).normalize();
     const f0 = V().set(t ? t.x - a.wp.x : 0, 0, t ? t.z - a.wp.z : 1).normalize();
     return {
-      sg: i ? -1 : 1, cu: os[`${c}upleg`], ge: os[`${c}leg`], pi: prendre(`${c}foot`), l1: h.distanceTo(k) * S, l2: k.distanceTo(a.wp) * S,
+      sg: i ? -1 : 1, du: V().set(i ? -1 : 1, 0, 0), cu: os[`${c}upleg`], ge: os[`${c}leg`], pi: prendre(`${c}foot`), l1: h.distanceTo(k) * S, l2: k.distanceTo(a.wp) * S,
       u0, v0, nu: V().crossVectors(u0, Z).normalize(), nv: V().crossVectors(v0, Z).normalize(), eps: Math.atan2(f0.x, f0.z),
       // de la cheville à l'avant de la semelle et au talon (m, pied à plat) : ce sur quoi un pied posé roule
       avant: V().set(t ? t.x - a.wp.x : 0, 0, t ? t.z - a.wp.z : 0.12).multiplyScalar(S).setY((sol - a.wp.y) * S), talon: V().copy(f0).multiplyScalar(-0.045).setY((sol - a.wp.y) * S),
@@ -153,13 +154,39 @@ export function creerPose(perso) {
     .multiply(qP.setFromAxisAngle(Y, -PJ[i].eps)); // (à la liaison, le pied s'ouvre déjà d'eps)
   /** De la cheville au point de la semelle sur lequel ce pied roule : l'avant, la pointe vers le bas ; le talon, sinon. */
   const pivot = (i, lacet, tangage, roulis, out) => out.copy(tangage > 0 ? PJ[i].avant : PJ[i].talon).applyQuaternion(qPied(i, lacet, tangage, roulis, qR));
-  /** La jambe i : la cheville en A (m), le genou vers pole ; le pied orienté (qPied). */
+  /**
+   * Un genou qui passerait sous l'herbe pivote autour de l'axe hanche-cheville jusqu'à s'y poser (22/12 : en se relevant d'un
+   * tacle, il descendait à 20 cm sous le terrain) : du côté que la fiche demande ; droit dessous, du côté où il était (p.du, sa
+   * direction dans le repère du corps : gauche et droite de l'axe s'échangent quand la jambe passe de derrière à devant, et le
+   * genou replié d'un tacle glissé se couchait du mauvais côté). Reprend u, f et n de plier ; H : la hanche.
+   */
+  const e1 = V(), e2 = V();
+  function surLHerbe(p, H, D) {
+    const h = Math.sqrt(Math.max(0, 1 - w1.y * w1.y)); if (h < 0.05) return;
+    const ca = u.dot(w1), sa = Math.sqrt(Math.max(1e-9, 1 - ca * ca));
+    e1.set(0, 1, 0).addScaledVector(w1, -w1.y).multiplyScalar(1 / h); e2.crossVectors(w1, e1);
+    const c0 = w2.dot(e1), s0 = w2.dot(e2), bas = ((GENOU_SOL - H.y) / p.l1 - ca * w1.y) / (sa * h);
+    if (c0 >= bas) { p.du.copy(w2); return; }
+    const c1 = Math.min(1, bas), s1 = Math.sqrt(1 - c1 * c1) * ((Math.abs(s0) > 0.15 ? s0 : p.du.dot(e2)) < 0 ? -1 : 1);
+    w2.copy(e1).multiplyScalar(c1).addScaledVector(e2, s1); p.du.copy(w2);
+    u.copy(w1).multiplyScalar(ca).addScaledVector(w2, sa);
+    f.copy(w1).multiplyScalar(D).addScaledVector(u, -p.l1).normalize();
+    n.crossVectors(w1, w2).normalize();
+  }
+  /** Où est le genou i, la hanche en H, la cheville en A, du côté de pole (m). */
+  function genou(i, H, A, pole, out) { plier(H, A, PJ[i].l1, PJ[i].l2, pole, u, f, n); return out.copy(H).addScaledVector(u, PJ[i].l1); }
+  /** La jambe i : la cheville en A (m), le genou vers pole ; le pied orienté (qPied), ou par son quaternion (piedVers, à la place du lacet). */
   function jambe(i, A, pole, lacet, tangage, roulis) {
     const p = PJ[i]; if (!p.pi) return;
-    plier(lieu(i ? 'rightupleg' : 'leftupleg', w3), A, p.l1, p.l2, pole, u, f, n);
+    const D = plier(lieu(i ? 'rightupleg' : 'leftupleg', w3), A, p.l1, p.l2, pole, u, f, n);
+    surLHerbe(p, w3, D);
     mettre(p.cu, mener(p.u0, p.nu, u, n, q1)); mettre(p.ge, mener(p.v0, p.nv, f, n, q1));
-    mettre(p.pi, qPied(i, lacet, tangage, roulis, qR));
+    mettre(p.pi, lacet.isQuaternion ? lacet : qPied(i, lacet, tangage, roulis, qR));
   }
+  /** Le pied i, la pointe vers a, le dessus vers d (unitaires, perpendiculaires, repère du corps) : son quaternion. */
+  const piedVers = (i, a, d, out) => out.setFromRotationMatrix(mA.makeBasis(b1.crossVectors(d, a), d, a)).multiply(qP.setFromAxisAngle(Y, -PJ[i].eps));
+  /** Du milieu des hanches à la hanche i, le bassin orienté R (m, repère du corps). */
+  const versHanche = (i, R, out) => out.copy(B.get(i ? 'rightupleg' : 'leftupleg').wp).sub(H0).sub(milieu).multiplyScalar(S).applyQuaternion(R);
   const qA = Q(), qB = Q(), qC = Q();
   /** L'orientation d'un os posé, sans sa liaison (ce que mettre a reçu). */
   const sansLiaison = (b, out) => out.copy(b.W).multiply(qP.copy(b.wq).invert());
@@ -175,5 +202,5 @@ export function creerPose(perso) {
     mettre(b.ma, qC.slerp(qR.setFromAxisAngle(Y, lacet - Math.atan2(b.v.x, b.v.z)), poids));
   }
 
-  return { poser, jambe, main, pivot, lieu, hanches: (H0.y - sol) * S, jambes: PJ };
+  return { poser, jambe, genou, main, pivot, lieu, orienter, qPied, piedVers, versHanche, hanches: (H0.y - sol) * S, jambes: PJ };
 }

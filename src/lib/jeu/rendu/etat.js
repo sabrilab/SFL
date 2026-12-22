@@ -90,14 +90,15 @@ export function etatAnim(M, j, I, porteur, balle, cache, rayon = 0.11, dy = 0) {
   if (V) { const W = (cache.voisin ??= {}); W.nx = (V.p.x - I.x) / dV; W.nz = (V.p.z - I.z) / dV; W.libre = dV - demiCorps(I.cap, W.nx, W.nz) - demiCorps(V.cap, W.nx, W.nz); e.voisin = W; } else e.voisin = null;
   // (22/12) un dribble ou un tacle debout dessiné à la main (sim/dribbles.js, tacles.js) : la fiche et son trajet, à l'instant
   // affiché ; rendu/figures.js en lit toute la pose. Un dribble qui se prépare : le corps se ramasse
-  if (g && g.donnees?.plan && j.mode === 'geste') {
+  if (g && g.donnees?.plan && !g.donnees.rep && j.mode === 'geste') {
     const K = (cache.fig ??= {});
     K.D = g.donnees; K.t = Math.max(0, g.t - (I.retard ?? 0)); K.v = M.balle.v; K.ct = j.ct; K.dy = dy; K.pos = I; e.fig = K;
   } else e.fig = null;
-  // (22/12) le tacle glissé et son relevé, dessinés aussi (rendu/glissade.js)
-  if (g && g.donnees?.F?.vif && (j.mode === 'sol' || j.mode === 'releve')) {
+  // (22/12) le tacle glissé et son relevé, dessinés aussi (rendu/glissade.js), et la reprise d'une balle en l'air (rendu/reprises.js),
+  // jusqu'au sol pour un ciseau
+  if (g && ((g.donnees?.F?.vif && (j.mode === 'sol' || j.mode === 'releve')) || (g.donnees?.rep && (j.mode === 'geste' || j.mode === 'sol')))) {
     const K = (cache.gl ??= { tete: { lacet: 0, tangage: 0 } });
-    K.D = g.donnees; K.t = Math.max(0, g.t - (I.retard ?? 0)); K.pos = I; e.glisse = K;
+    K.D = g.donnees; K.t = Math.max(0, g.t - (I.retard ?? 0)); K.pos = I; K.b = balle; K.v = M.balle.v; K.rayon = rayon; K.dy = dy; e.glisse = K;
   } else e.glisse = null;
   e.prepa = !!j.prepa;
   e.arme = j.arme ?? null; // (22/12) arrêté, il charge sa frappe : le pied qui attend derrière (sim/gestes.js, armer)

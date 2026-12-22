@@ -42,6 +42,7 @@ import { creerCorpsTir, styleTir } from './frappes.js';
 import { creerCorpsControle } from './controles.js';
 import { creerCorpsBouclier, creerCorpsContact, creerCorpsGarde } from './duels.js';
 import { creerCorpsGlisse } from './glissade.js';
+import { creerCorpsReprise } from './reprises.js';
 import { CHOC, appuiDepart, creerChoc, elanCorps } from './elan.js';
 import { courbe, lacetFigure } from '../sim/figures.js';
 
@@ -180,6 +181,7 @@ export function creerAnimateur(perso, { gardien = false, reduit = false, versMon
   // (22/12) les dribbles dessinés à la main : aucun clip, les pieds et le haut du corps viennent de leur fiche
   const dessin = jambes && versMonde3 ? { corps: creerCorpsFigure(perso), tir: creerCorpsTir(perso), controle: creerCorpsControle(perso), garde: creerCorpsGarde(perso), contact: creerCorpsContact(perso), bouclier: creerCorpsBouclier(perso), pieds: creerPiedsFigure(versMonde3), glisse: null } : null;
   if (dessin?.corps) dessin.glisse = creerCorpsGlisse(dessin.corps.pose); // le tacle glissé, sur la hanche, et son relevé
+  if (dessin?.glisse) dessin.reprise = creerCorpsReprise(dessin.corps.pose); // la volée, le ciseau, le retourné, la tête
   corps.rotation.order = 'YXZ'; // le lacet du corps, puis son inclinaison
   // les doubles des clips (un contrôle qui suit un contrôle : deux couches du même clip, fondues l'une dans l'autre)
   const doubles = {};
@@ -685,7 +687,7 @@ export function creerAnimateur(perso, { gardien = false, reduit = false, versMon
     etat.dessin = FG ? FG.D : null;
     for (const c of couches) { c.poids = c.cible = 0; }
     active = null; etat.ar = etat.arV = 0; ctx.arme = null;
-    if (FG && FG === dessin.gl) dessin.glisse.commencer();
+    if (FG && FG === dessin.gl) { if (FG.D.rep && !FG.D.releve) etat.reprise = null; else dessin.glisse.commencer(); }
     else if (FG) { corpsDe(FG.D).commencer(); dessin.pieds.commencer(FG.D); } else { capPV = capVV = clamp(etat.vDessin ?? 0, -9.5, 9.5); capP = null; }
   }
   function majChamp(e, dt) {
@@ -953,6 +955,18 @@ export function creerAnimateur(perso, { gardien = false, reduit = false, versMon
     poserJambes(e, dt, 0, ax, az);
   }
 
+  const piedsR = [0, 1].map(() => ({ x: 0, y: 0, z: 0, y0: 0, lacet: 0, tangage: 0, sol: false }));
+  /** Où sont ses pieds, tels qu'affichés à l'image d'avant (repère du jeu ; le corps en pos) : une reprise dessinée part de là. */
+  function piedsAffiches(pos) {
+    racine.updateMatrixWorld(true); const m = racine.matrixWorld.elements, sn = Math.sin(pos.cap), cs = Math.cos(pos.cap);
+    for (let i = 0; i < 2; i++) {
+      const P = jambes.pieds[i], q = piedsR[i], dx = P.out.x - m[12], dz = P.out.z - m[14], l = dx * lateral.x + dz * lateral.z, f = dx * avant.x + dz * avant.z;
+      q.x = pos.x + l * cs + f * sn; q.z = pos.z - l * sn + f * cs; q.y = P.out.y - m[13]; q.y0 = P.h;
+      tmpv.copy(P.f).applyQuaternion(P.qOut); q.lacet = pos.cap + Math.atan2(tmpv.dot(lateral), tmpv.dot(avant)); q.tangage = -Math.asin(clamp(tmpv.y, -1, 1));
+      q.sol = P.sol || q.y < P.h + 0.03;
+    }
+  }
+
   /** (22/12) Le tacle glissé et son relevé, dessinés à la main (rendu/glissade.js) : tout le corps vient de la fiche, jambes comprises. */
   function majGlisse(e, dt, GL) {
     corps.rotation.set(0, 0, 0); etat.lacetSol = 0;
@@ -962,7 +976,11 @@ export function creerAnimateur(perso, { gardien = false, reduit = false, versMon
     const dx = (e.regard?.x ?? 0) - e.pos.x, dz = (e.regard?.z ?? 0) - e.pos.z, Dd = Math.hypot(dx, dz);
     GL.tete.lacet = Dd > 0.2 ? clamp(angle(Math.atan2(dx, dz) - e.cap), -70 * DEG, 70 * DEG) : 0;
     GL.tete.tangage = clamp(Math.atan2(0.75 - (e.regard?.y ?? 0), Math.max(0.6, Dd)), -5 * DEG, 40 * DEG);
-    dessin.glisse.maj(GL);
+    if (GL.D.rep && !GL.D.releve) {
+      // (la volée, le ciseau, le retourné, la tête : ses pieds partent d'où ils sont, rendu/reprises.js)
+      if (etat.reprise !== GL.D) { etat.reprise = GL.D; piedsAffiches(e.pos); dessin.reprise.commencer(GL, piedsR); }
+      dessin.reprise.maj(GL);
+    } else dessin.glisse.maj(GL);
     racine.updateMatrixWorld(true);
     resorber(dt);
     garderPose(!!e.saut, dt);

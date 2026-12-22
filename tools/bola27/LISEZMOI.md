@@ -633,11 +633,41 @@ d'avoir un bug de physique bizarre », « améliore le délire de passe ». Aucu
   `capFrappe`, `TIRS.frappe`, et `j.arme` pendant la charge à l'arrêt. Lâchée, elle a 0,14 s pour tomber juste dans la foulée ; ensuite, la
   balle vient au pied (`amener`). Elle ne garde que les clips `kickup` et `saut`.
 
+## Les centres repris : volée, ciseau, retourné, tête (22/12/2026)
+
+« Lorsque un joueur reçoit une balle sur un centre, qu'il puisse, au lieu de faire juste des têtes simples, en fonction de comment on
+reçoit le ballon, faire une belle reprise de volée, ou bien un ciseau, ou bien même la tête, qu'elle soit mieux faite, pas juste
+droite. » Avant, un clip choisi sur la seule hauteur de la balle : une tête debout presque à chaque fois, et un centre sur deux
+sans aucun geste.
+
+- **Le choix** (`sim/reprises.js`, `REPRISES`, l'en-tête fait référence) : il suit la balle sur tout son vol (`volDe`) et cherche où,
+  quand et comment la reprendre (`choisirReprise`) : sa hauteur là où il peut être, le côté d'où elle vient, son orientation, ce qu'il
+  lui faut courir. Sept gestes : `volee`, `voleeCote`, `ciseau`, `retourne`, `tete`, `teteSautee`, `tetePlongeante`. R2 + ○ demande
+  l'acrobatique ; une passe se fait de la tête ou de l'intérieur du pied. `HUMEURS` : chacun a ses goûts, un beau geste de temps en temps.
+- **Il se place** (`sim/gestes.js`, `sePlacer`) : en pas chassés, face à la balle, au lieu de l'attendre planté.
+- **Le trajet du corps** (`tracerReprise`, recalé par `recalerReprise`) : une course, puis, s'il saute, une vraie parabole. La balle vole
+  toujours librement ; c'est lui qui va à elle.
+- **Le dessin** (`rendu/reprises.js`) : une fiche par geste, en angles ; le contact, lui, se calcule. La jambe est un fouet, et son
+  cou-de-pied arrive derrière la balle, tourné vers là où elle part ; de la tête, le buste s'arme et se détord, le front la dévie.
+- **Au sol** (`rendu/glissade.js`) : après un ciseau, un retourné ou un tacle raté, il se relève en posant la main, puis le genou
+  (`genouSol` : le genou ne bouge plus, le bassin tourne autour), plante le pied et se redresse en avançant (`GLISSE.lent.avance`).
+  Après une tête plongeante, il glisse sur le ventre, pousse sur les mains et ramène un pied (`DU_VENTRE`). Un buteur se relève avant
+  de fêter (`attente`, `sim/monde.js`).
+- **Le ralenti** (`rendu/ralenti.js`, plan `geste`) : après un but sur une reprise, le premier plan est tout près de lui, de trois
+  quarts, au tiers de la vitesse.
+- **Deux garde-fous pour tout le corps** : un genou ne passe plus sous l'herbe (`surLHerbe`, `rendu/pose.js`), et la jambe qui évite
+  la balle garde son côté (`degagerTibia`, `rendu/jambes.js` ; elle en changeait à chaque image quand la balle était dans son axe).
+- **Ce qui sort** sur 108 centres d'essai, au pouce : 88 repris (45 volées de côté, 26 têtes, 9 ciseaux, 7 retournés, 1 volée de face) ;
+  par l'IA, 53 (les autres se contrôlent). Au contact, le ballon touche le pied ou le front ; aucun os ne saute.
+- **Régler un geste** : ses lignes dans `REPRISES`, puis sa fiche dans `rendu/reprises.js`, puis `npx tsx tools/jeu-banc-anim.ts` et
+  « Ciseaux et retournés » de `npx tsx tools/jeu-banc.ts --vite --partie=ciseaux`.
+- Les clips `volley`, `bicycle` et `header2` ne servent plus au match ; `shoot2` et `head_std` servent encore à la ville et aux jongles.
+
 ## Les contrôles de balle, dessinés à la main (22/12/2026)
 
 « Une grosse compréhension du ballon, et de l'impact que chaque pied a sur le ballon », « tu continues tant que c'est pas atteint ».
 Avant, plus de la moitié des contrôles se faisaient sans aucun geste, les autres sur un clip : le joueur se tournait de côté, bras
-levés, et la balle s'arrêtait net. Aucun clip maintenant (sauf la tête) : huit façons de la prendre.
+levés, et la balle s'arrêtait net. Aucun clip maintenant : huit façons de la prendre.
 
 - **Un contrôle est le pas d'après** (`sim/controles.js`, `PRISES`, l'en-tête fait référence) : pendant que la balle arrive, on cherche
   quel pied, quelle surface et quel instant tombent juste avec la foulée, la balle et la sortie que le stick demande (`choisirPrise`).
@@ -683,7 +713,7 @@ qui se lisent, pas deux aimants qui se repoussent.
 - **Le dessin** : `rendu/duels.js` (garde, épaule, bousculé, protection, main dans le dos, petit pont), par-dessus la course.
 - **Le banc** : `npx tsx tools/jeu-banc-duels.ts` (15 s) ; « Épaule contre épaule », « Petit pont », « Protection et poussée de dos » dans
   `npx tsx tools/jeu-banc.ts --vite --partie=reste`.
-- Empreinte de la graine 7 : `382c9f33`.
+- Empreinte de la graine 7 : `8e6b5083`.
 
 ### Le cou (22/12/2026)
 
