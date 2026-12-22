@@ -29,10 +29,13 @@ export const PENTE = 0.4;
  * Les places d'une rangée de `n` joueurs. `pas` est l'écart entre les deux
  * premiers, en largeurs de visage ; `raison`, ce que garde chaque rang du
  * précédent ; `sens`, le côté où la rangée s'enfonce (1 à droite, -1 à gauche).
+ * À plus de cinq, le point de fuite se rapproche : le dernier reste où serait
+ * le cinquième, personne ne sort de la pièce.
  */
 export function rangee(n: number, premier: Place, { sens, pas, raison, pente = PENTE }: { sens: 1 | -1; pas: number; raison: number; pente?: number }): Place[] {
   // Le point de fuite : là où finirait une rangée sans fin.
-  const loin = (pas * premier.f) / (1 - raison);
+  const serre = n > 5 ? (1 - raison ** 4) / (1 - raison ** (n - 1)) : 1;
+  const loin = (pas * serre * premier.f) / (1 - raison);
   const fuite = { x: premier.x + sens * loin, y: premier.y + pente * loin };
   return Array.from({ length: n }, (_, i) => {
     const e = raison ** i;

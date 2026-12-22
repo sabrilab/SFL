@@ -1,33 +1,32 @@
 "use client";
 
-// Les essais d'affiche de match (Bola, 22/12/2026, vocal : « est-ce que tu
-// peux me tester différentes versions de montrer les matchs, et les joueurs
-// qui vont s'opposer ? […] des trucs un peu plus visuels avec des cartes plus
-// grandes »). Six façons de montrer un match à venir, chacune en grand (la
-// page du match) et en vignette (le carrousel de la Map) :
-//   A · la photo d'équipe : les cinq Blancs au-dessus, les cinq Noirs dessous ;
-//   B · le face-à-face : un duel en très grand, on touche pour changer ;
-//   C · les cartes : les vraies cartes Bola, le duel choisi en pleine carte ;
-//   D · les duels : cinq lignes, un Blanc contre un Noir ;
-//   E · l'affiche : une grande carte (1 × φ) par match, on glisse ;
-//   F · la journée : les trois matchs du jour sur un seul écran.
+// Les affiches des matchs à venir, une fois les équipes faites (Bola,
+// 22/12/2026 : « des trucs un peu plus visuels avec des cartes plus
+// grandes » ; parmi six essais il a choisi « F puis B ») :
+//   · la journée (F) : tous les matchs du jour l'un sous l'autre, les deux
+//     équipes en diagonale vers leur point de fuite (lib/sfl/perspective.ts) ;
+//   · le duel (B) : toucher un match l'ouvre sur place, un Noir contre un
+//     Blanc en très grand, et la pellicule des autres duels dessous ;
+//   · la vignette : le premier duel, dans le carrousel de la Map.
+// Un seul match ce jour-là : le duel tout de suite.
+//
 // Noir et blanc strict : un camp, un fond. Les Blancs sur l'encre, les Noirs
 // sur le papier, pour que chaque maillot se détache. Les biais sont ceux du
 // logo (21,8°). Anton pour les chiffres seulement. Tout est mesuré en cqw :
-// la même pièce sert en grand et en petit.
-//
-// Les joueurs sont détourés d'avance (public/design-matchs, un essai) : la
-// version choisie demandera le détourage au moment où la photo est posée.
-// Page de travail : app/design-matchs.
+// la même pièce sert en grand et en petit. Les bustes : lib/sfl/bustes.ts.
 
 import "./affiches.css";
-import { useState } from "react";
-import { FORMAT_CARTE, MiniCarte } from "@/components/sfl/mini-carte";
-import { PlayerCard } from "@/components/sfl/player-card";
-import { useSeason } from "@/components/sfl/season-provider";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { ChevronUp } from "lucide-react";
 import { SigleLigue } from "@/components/sfl/choix-ligue";
+import { useSeason } from "@/components/sfl/season-provider";
+import { useIdentites } from "@/hooks/use-identites";
+import { usePhotoPerso } from "@/hooks/use-player-photo";
+import { buste } from "@/lib/sfl/bustes";
 import { ovr, type Player } from "@/lib/sfl/engine";
+import type { TerrainFeuille } from "@/lib/sfl/feuille";
 import type { Camp } from "@/lib/sfl/maillots";
+import { heureLisible } from "@/lib/sfl/moment-du-match";
 import { rangee, type Place } from "@/lib/sfl/perspective";
 import { cn } from "@/lib/utils";
 
@@ -35,26 +34,50 @@ export interface MatchAffiche {
   nom: string;
   /** « 15 h ». */
   heure: string;
-  /** Du premier rôle au dernier : le n° i des Blancs joue contre le n° i des Noirs. */
-  blancs: string[];
+  /** Du premier rôle au dernier : le n° i des Noirs joue contre le n° i des Blancs. */
   noirs: string[];
-  /** L'image des deux meilleurs (lib/sfl/affiche.ts), quand elle est faite. */
-  image?: string;
+  blancs: string[];
 }
 
-const hex = (nom: string) => Array.from(new TextEncoder().encode(nom), (b) => b.toString(16).padStart(2, "0")).join("");
-/** Le prénom seul : les colonnes sont étroites. */
-const court = (nom: string) => nom.split(" ")[0];
+/** Les affiches des matchs du jour ; vide tant qu'une équipe n'est pas faite. */
+export function affichesDe(terrains: TerrainFeuille[], heure: string, joueur: (nom: string) => Player | undefined): MatchAffiche[] {
+  if (terrains.some((t) => !t.a.joueurs.length || !t.b.joueurs.length)) return [];
+  const note = (nom: string) => {
+    const p = joueur(nom);
+    return p ? ovr(p.stats) : 0;
+  };
+  // Les meilleures notes devant : à égalité, l'ordre de la feuille.
+  const roles = (noms: string[]) => [...noms].sort((a, b) => note(b) - note(a));
+  return terrains.map((t) => ({ nom: t.label, heure: heureLisible(t.heure ?? heure), noirs: roles(t.a.joueurs), blancs: roles(t.b.joueurs) }));
+}
 
+/** Le match à la une : le mien, sinon celui des deux meilleurs. */
+export function laUne(matchs: MatchAffiche[], moi: string, joueur: (nom: string) => Player | undefined): number {
+  const mien = matchs.findIndex((m) => m.noirs.includes(moi) || m.blancs.includes(moi));
+  if (mien >= 0) return mien;
+  const force = matchs.map((m) =>
+    [m.noirs[0], m.blancs[0]].reduce((s, nom) => {
+      const p = joueur(nom);
+      return s + (p ? ovr(p.stats) : 0);
+    }, 0)
+  );
+  return Math.max(0, force.lastIndexOf(Math.max(...force)));
+}
+
+/** Autant de duels que l'équipe la plus nombreuse : le dernier rôle d'en face en prend deux. */
+const duelsDe = (m: MatchAffiche) =>
+  Array.from({ length: Math.max(m.noirs.length, m.blancs.length) }, (_, i) => ({
+    noir: m.noirs[Math.min(i, m.noirs.length - 1)],
+    blanc: m.blancs[Math.min(i, m.blancs.length - 1)],
+  }));
+
+/** Le prénom affiché et la note : les colonnes sont étroites. */
 function useJoueur() {
   const { allPlayers } = useSeason();
-  return (nom: string): Player | undefined => allPlayers.find((p) => p.name === nom);
-}
-function useNote() {
-  const joueur = useJoueur();
+  const { nom: affiche } = useIdentites();
   return (nom: string) => {
-    const p = joueur(nom);
-    return p ? ovr(p.stats) : "";
+    const p = allPlayers.find((x) => x.name === nom);
+    return { prenom: affiche(nom).split(" ")[0], note: p ? ovr(p.stats) : "" };
   };
 }
 
@@ -64,15 +87,29 @@ function useNote() {
  * la pièce. Toutes les images sont recalées de même (yeux au même point,
  * visage de 260 px sur 1170 × 1118) : à f égal, les têtes ont la même taille.
  */
-function Buste({ nom, place, rang = 0 }: { nom: string; place: Place; rang?: number }) {
+function Buste({ nom, camp, place, rang = 0, grand }: { nom: string; camp: Camp; place: Place; rang?: number; grand?: boolean }) {
+  // Sans photo sur sa carte (jamais posée, ou retirée), pas de buste non plus.
+  const photo = usePhotoPerso(nom);
+  const petite = photo ? buste(nom, camp) : null;
+  const style = { ["--x" as string]: place.x, ["--y" as string]: place.y, ["--f" as string]: place.f, zIndex: 9 - rang };
+  if (!petite)
+    return (
+      <svg aria-hidden viewBox="0 0 1170 1118" className="am-buste am-buste--vide" data-camp-buste={camp} style={style}>
+        <path d="M95 1118c8-250 60-392 214-452 92-36 156-62 172-112h208c16 50 80 76 172 112 154 60 206 202 214 452z" />
+        <path d="M585 116c-98 0-158 74-158 186 0 142 74 262 158 262s158-120 158-262c0-112-60-186-158-186z" />
+      </svg>
+    );
   return (
     // eslint-disable-next-line @next/next/no-img-element
     <img
-      src={`/design-matchs/${hex(nom)}.webp`}
+      src={grand ? buste(nom, camp, true)! : petite}
       alt=""
       draggable={false}
+      decoding="async"
       className="am-buste"
-      style={{ ["--x" as string]: place.x, ["--y" as string]: place.y, ["--f" as string]: place.f, zIndex: 9 - rang }}
+      // Le duel change d'un toucher : la petite image tient la place de la grande.
+      onLoad={grand ? (e) => (e.currentTarget.style.backgroundImage = "none") : undefined}
+      style={grand ? { ...style, backgroundImage: `url(${petite})`, backgroundSize: "100% 100%" } : style}
     />
   );
 }
@@ -80,369 +117,204 @@ function Buste({ nom, place, rang = 0 }: { nom: string; place: Place; rang?: num
 /** La même rangée de l'autre côté de la coupe. */
 const miroir = (places: Place[]): Place[] => places.map((p) => ({ ...p, x: 100 - p.x }));
 
-// ─────────────────────────── A · La photo d'équipe ───────────────────────────
-
-/** De gauche à droite : le premier rôle au centre, les autres en retrait. */
-const RANG = [3, 1, 0, 2, 4];
-
-/** Deux ailes qui s'enfoncent de part et d'autre du premier : 1 et 3 à gauche, 2 et 4 à droite. */
-function enAiles(premier: Place, options: { pas: number; raison: number; pente?: number }): Place[] {
-  const droite = rangee(3, premier, { sens: 1, ...options });
-  const gauche = rangee(3, premier, { sens: -1, ...options });
-  return [premier, gauche[1], droite[1], gauche[2], droite[2]];
-}
-const AILES = enAiles({ x: 50, y: 25, f: 24 }, { pas: 0.92, raison: 0.8 });
-const AILES_VIGNETTE = enAiles({ x: 50, y: 16, f: 17 }, { pas: 1.2, raison: 0.85, pente: 0.2 });
-
-function Rang({ noms, camp, muet }: { noms: string[]; camp: Camp; muet?: boolean }) {
-  const note = useNote();
-  return (
-    <div className="am-rang" data-camp={camp}>
-      {noms.map((n, i) => (
-        <Buste key={n} nom={n} place={(muet ? AILES_VIGNETTE : AILES)[i]} rang={i} />
-      ))}
-      {!muet && (
-        <div className="am-rang__noms">
-          {RANG.map((i) => (
-            <span key={noms[i]}>
-              <b>{note(noms[i])}</b>
-              {court(noms[i])}
-            </span>
-          ))}
-        </div>
-      )}
-    </div>
-  );
-}
-
-function PhotoEquipe({ m, muet }: { m: MatchAffiche; muet?: boolean }) {
-  return (
-    <div className={cn("am am-photo", muet && "am-photo--muet")}>
-      <Rang noms={m.blancs} camp="Blancs" muet={muet} />
-      <Rang noms={m.noirs} camp="Noirs" muet={muet} />
-    </div>
-  );
-}
-
-// ─────────────────────────── B · Le face-à-face ───────────────────────────
+// ─────────────────────────── Le duel ───────────────────────────
 
 /** Deux visages de la même taille, de part et d'autre de la coupe. */
-const DUEL: Record<"grand" | "petit" | "pastille", [noir: Place, blanc: Place]> = {
-  grand: [
-    { x: 28, y: 40, f: 45 },
-    { x: 73.5, y: 69, f: 45 },
-  ],
-  petit: [
-    { x: 27, y: 29, f: 30 },
-    { x: 73, y: 29, f: 30 },
-  ],
-  pastille: [
-    { x: 27, y: 48, f: 42 },
-    { x: 73, y: 48, f: 42 },
-  ],
+const DUEL: Record<"grand" | "vignette" | "pastille", Record<Camp, Place>> = {
+  grand: { Noirs: { x: 28, y: 40, f: 45 }, Blancs: { x: 73.5, y: 69, f: 45 } },
+  vignette: { Noirs: { x: 27, y: 29, f: 30 }, Blancs: { x: 73, y: 29, f: 30 } },
+  pastille: { Noirs: { x: 27, y: 48, f: 42 }, Blancs: { x: 73, y: 48, f: 42 } },
 };
+/** La largeur qu'un nom peut prendre dans son coin, du côté de la coupe. */
+const LARGEUR_NOM: Record<Camp, number> = { Noirs: 25.5, Blancs: 36 };
 
-/** Le nom tient dans son coin, du côté de la coupe : plus petit quand il est long. */
-const tailleNom = (nom: string, place: number) => ({ fontSize: `${Math.min(5.4, place / court(nom).length).toFixed(2)}cqw` });
+export type VoirJoueur = (nom: string, camp: Camp) => void;
 
-function Duel({ blanc, noir, petit }: { blanc: string; noir: string; petit?: boolean }) {
-  const note = useNote();
-  return (
-    <div className={cn("am am-duel", petit && "am-duel--petit")}>
-      <div className="am-duel__cote" data-camp="Noirs">
-        <Buste key={noir} nom={noir} place={DUEL[petit ? "petit" : "grand"][0]} />
-        <p>
-          <b>{note(noir)}</b>
-          <span style={tailleNom(noir, 25.5)}>{court(noir)}</span>
-        </p>
-      </div>
-      <div className="am-duel__cote" data-camp="Blancs">
-        <Buste key={blanc} nom={blanc} place={DUEL[petit ? "petit" : "grand"][1]} />
-        <p>
-          <b>{note(blanc)}</b>
-          <span style={tailleNom(blanc, 36)}>{court(blanc)}</span>
-        </p>
-      </div>
-    </div>
-  );
-}
-
-function FaceAFace({ m }: { m: MatchAffiche }) {
-  const [i, setI] = useState(0);
-  return (
-    <div>
-      <Duel blanc={m.blancs[i]} noir={m.noirs[i]} />
-      <div className="am-pellicule" role="tablist" aria-label="Les duels">
-        {m.blancs.map((b, k) => (
-          <button
-            key={b}
-            type="button"
-            role="tab"
-            aria-selected={k === i}
-            aria-label={`${b} contre ${m.noirs[k]}`}
-            onClick={() => {
-              navigator.vibrate?.(5);
-              setI(k);
-            }}
-          >
-            <Buste nom={m.noirs[k]} place={DUEL.pastille[0]} />
-            <Buste nom={b} place={DUEL.pastille[1]} />
-          </button>
-        ))}
-      </div>
-    </div>
-  );
-}
-
-// ─────────────────────────── C · Les cartes ───────────────────────────
-
-/** La carte pleine : 170 px, le duel choisi. */
-const PLEINE = 0.67;
-/** Les cinq duels en dessous, une colonne chacun. */
-const COLONNE = 0.26;
-
-function Cartes({ m }: { m: MatchAffiche }) {
+function Duel({ noir, blanc, onJoueur }: { noir: string; blanc: string; onJoueur?: VoirJoueur }) {
   const joueur = useJoueur();
-  const [i, setI] = useState(0);
-  const carte = (nom: string, camp: Camp) => {
-    const p = joueur(nom);
-    return p ? <MiniCarte key={nom} player={p} size={PLEINE} maillot={camp} /> : null;
-  };
-  const petite = (nom: string, camp: Camp) => {
-    const p = joueur(nom);
-    return p ? <PlayerCard player={p} size={COLONNE} maillot={camp} vertical /> : null;
+  const cote = (nom: string, camp: Camp) => {
+    const { prenom, note } = joueur(nom);
+    const dedans = (
+      <>
+        <Buste key={nom} nom={nom} camp={camp} place={DUEL.grand[camp]} grand />
+        <span className="am-duel__nom">
+          <b>{note}</b>
+          <span style={{ fontSize: `${Math.min(5.4, LARGEUR_NOM[camp] / prenom.length).toFixed(2)}cqw` }}>{prenom}</span>
+        </span>
+      </>
+    );
+    return onJoueur ? (
+      <button type="button" className="am-duel__cote" data-camp={camp} onClick={() => onJoueur(nom, camp)} aria-label={`Voir la fiche de ${prenom}`}>
+        {dedans}
+      </button>
+    ) : (
+      <div className="am-duel__cote" data-camp={camp}>
+        {dedans}
+      </div>
+    );
   };
   return (
-    <div>
-      <div className="am-paire">
-        {carte(m.noirs[i], "Noirs")}
-        {carte(m.blancs[i], "Blancs")}
-      </div>
-      <div className="am-petites" role="tablist" aria-label="Les duels">
-        {m.blancs.map((b, k) => (
-          <button
-            key={b}
-            type="button"
-            role="tab"
-            aria-selected={k === i}
-            aria-label={`${m.noirs[k]} contre ${b}`}
-            onClick={() => {
-              navigator.vibrate?.(5);
-              setI(k);
-            }}
-          >
-            {petite(m.noirs[k], "Noirs")}
-            {petite(b, "Blancs")}
-          </button>
-        ))}
-      </div>
+    <div className="am am-duel">
+      {cote(noir, "Noirs")}
+      {cote(blanc, "Blancs")}
     </div>
   );
 }
 
-/** En vignette : les deux cartes du premier duel, l'une contre l'autre. */
-function DeuxCartes({ m }: { m: MatchAffiche }) {
+function FaceAFace({ m, moi, onJoueur }: { m: MatchAffiche; moi: string; onJoueur?: VoirJoueur }) {
   const joueur = useJoueur();
+  const duels = duelsDe(m);
+  // On arrive sur le sien quand on joue, sinon sur les deux meilleurs.
+  const [i, setI] = useState(() => Math.max(0, duels.findIndex((d) => d.noir === moi || d.blanc === moi)));
+  const { noir, blanc } = duels[Math.min(i, duels.length - 1)];
   return (
-    <div className="am am-deux">
-      {([
-        [m.noirs[0], "Noirs"],
-        [m.blancs[0], "Blancs"],
-      ] as const).map(([nom, camp]) => {
-        const p = joueur(nom);
-        return p ? (
-          <span key={camp}>
-            <PlayerCard player={p} size={FORMAT_CARTE.grande} maillot={camp} vertical />
-          </span>
-        ) : null;
-      })}
-    </div>
-  );
-}
-
-// ─────────────────────────── D · Les duels ───────────────────────────
-
-function Lignes({ m }: { m: MatchAffiche }) {
-  const note = useNote();
-  return (
-    <div className="am am-lignes">
-      {m.blancs.map((b, i) => (
-        <div key={b} className="am-ligne">
-          {([
-            ["Noirs", m.noirs[i]],
-            ["Blancs", b],
-          ] as const).map(([camp, nom]) => (
-            <div key={camp} className="am-ligne__cote" data-camp={camp}>
-              <Buste nom={nom} place={{ x: camp === "Noirs" ? 15 : 85, y: 13.5, f: 13.5 }} />
-              <p>
-                <b>{note(nom)}</b>
-                <span>{court(nom)}</span>
-              </p>
-            </div>
+    <div>
+      <Duel noir={noir} blanc={blanc} onJoueur={onJoueur} />
+      {duels.length > 1 && (
+        <div className="am-pellicule" style={{ ["--n" as string]: duels.length }} role="group" aria-label="Les duels">
+          {duels.map((d, k) => (
+            <button
+              key={`${d.noir}-${d.blanc}`}
+              type="button"
+              aria-pressed={k === i}
+              aria-label={`${joueur(d.noir).prenom} contre ${joueur(d.blanc).prenom}`}
+              onClick={() => {
+                navigator.vibrate?.(5);
+                setI(k);
+              }}
+            >
+              <Buste nom={d.noir} camp="Noirs" place={DUEL.pastille.Noirs} />
+              <Buste nom={d.blanc} camp="Blancs" place={DUEL.pastille.Blancs} />
+            </button>
           ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ─────────────────────────── La journée ───────────────────────────
+
+/** L'équipe sur sa diagonale, de la coupe vers le bord ; le match à la une plus grand. */
+const DIAGONALE = { premier: { x: 59.5, y: 18.4, f: 15 }, pas: 0.76, raison: 0.86 };
+const DIAGONALE_FORTE = { premier: { x: 61, y: 24, f: 18 }, pas: 0.7, raison: 0.78 };
+
+function Panorama({ m, fort }: { m: MatchAffiche; fort?: boolean }) {
+  const { premier, ...options } = fort ? DIAGONALE_FORTE : DIAGONALE;
+  const places: Record<Camp, Place[]> = {
+    Noirs: miroir(rangee(m.noirs.length, premier, { sens: 1, ...options })),
+    Blancs: rangee(m.blancs.length, premier, { sens: 1, ...options }),
+  };
+  return (
+    <div className={cn("am am-pano", fort && "am-pano--fort")}>
+      {([["Noirs", m.noirs], ["Blancs", m.blancs]] as const).map(([camp, noms]) => (
+        <div key={camp} className="am-pano__cote" data-camp={camp}>
+          {noms.map((n, i) => (
+            <Buste key={n} nom={n} camp={camp} place={places[camp][i]} rang={i} />
+          ))}
+        </div>
+      ))}
+      <Bandeau m={m} />
+    </div>
+  );
+}
+
+/** Le nom et l'heure du match, au pied de son affiche. */
+function Bandeau({ m, children }: { m: MatchAffiche; children?: ReactNode }) {
+  return (
+    <span className="am-bandeau" style={{ ["--len" as string]: m.nom.length }}>
+      <span>{m.nom}</span>
+      {children}
+      <b>{m.heure}</b>
+    </span>
+  );
+}
+
+/**
+ * Les matchs du jour dans la page du lieu : toucher l'un d'eux ouvre son duel
+ * à sa place, toucher son bandeau le referme. `onMatch` prévient la page.
+ */
+export function JourneeEnGrand({
+  matchs,
+  fort,
+  moi,
+  onMatch,
+  onJoueur,
+}: {
+  matchs: MatchAffiche[];
+  /** Le match à la une, plus grand que les autres. */
+  fort: number;
+  moi: string;
+  onMatch?: (i: number) => void;
+  onJoueur?: (nom: string, camp: Camp, i: number) => void;
+}) {
+  const [ouvert, setOuvert] = useState<number | null>(null);
+  const pieces = useRef<(HTMLDivElement | null)[]>([]);
+  // Le duel qui s'ouvre monte sous les yeux : celui du dessus a pu se refermer.
+  useEffect(() => {
+    if (ouvert == null) return;
+    const calme = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    pieces.current[ouvert]?.scrollIntoView({ block: "center", behavior: calme ? "auto" : "smooth" });
+  }, [ouvert]);
+  if (matchs.length === 1) return <FaceAFace m={matchs[0]} moi={moi} onJoueur={onJoueur && ((n, c) => onJoueur(n, c, 0))} />;
+  const toucher = (i: number | null) => {
+    navigator.vibrate?.(5);
+    setOuvert(i);
+    if (i != null) onMatch?.(i);
+  };
+  return (
+    <div className="am-journee">
+      {matchs.map((m, i) => (
+        <div
+          key={m.nom}
+          ref={(el) => {
+            pieces.current[i] = el;
+          }}
+        >
+          {i === ouvert ? (
+            <>
+              <button type="button" className="am am-tete" onClick={() => toucher(null)} aria-expanded aria-label={`Refermer ${m.nom}, ${m.heure}`}>
+                <Bandeau m={m}>
+                  <ChevronUp aria-hidden strokeWidth={3} />
+                </Bandeau>
+              </button>
+              <FaceAFace m={m} moi={moi} onJoueur={onJoueur && ((n, c) => onJoueur(n, c, i))} />
+            </>
+          ) : (
+            <button type="button" className="am-touche" onClick={() => toucher(i)} aria-expanded={false} aria-label={`${m.nom}, ${m.heure}`}>
+              <Panorama m={m} fort={i === fort} />
+            </button>
+          )}
         </div>
       ))}
     </div>
   );
 }
 
-/** En vignette : cinq colonnes, un duel par colonne. */
-function Colonnes({ m }: { m: MatchAffiche }) {
+// ─────────────────────────── La vignette de la Map ───────────────────────────
+
+/** La largeur de l'image, pour que le carrousel centre la carte. */
+export const LARGEUR_VIGNETTE = 250;
+
+/** Le premier duel du match, son jour et son heure (le cadre est celui de la carte du match). */
+export function VignetteDuel({ m, jour, ligne, reste }: { m: MatchAffiche; jour: string; ligne: string; reste?: string | null }) {
+  const d = duelsDe(m)[0];
   return (
-    <div className="am am-colonnes">
-      {[m.blancs, m.noirs].map((noms, r) => (
-        <div key={r} data-camp={r ? "Noirs" : "Blancs"}>
-          {noms.map((n) => (
-            <span key={n}>
-              <Buste nom={n} place={{ x: 10, y: 14.5, f: 13 }} />
-            </span>
-          ))}
-        </div>
-      ))}
-    </div>
-  );
-}
-
-// ─────────────────────────── E · L'affiche ───────────────────────────
-
-function Affiche({ m, petit }: { m: MatchAffiche; petit?: boolean }) {
-  const note = useNote();
-  return (
-    <div className={cn("am am-affiche", petit && "am-affiche--petit")}>
-      {m.image ? (
-        // eslint-disable-next-line @next/next/no-img-element
-        <img src={m.image} alt="" className="am-affiche__image" draggable={false} />
-      ) : (
-        <div className="am-affiche__duo">
-          <Buste nom={m.noirs[0]} place={petit ? { x: 74, y: 58, f: 45 } : { x: 70, y: 40, f: 35 }} rang={1} />
-          <Buste nom={m.blancs[0]} place={petit ? { x: 27, y: 58, f: 45 } : { x: 30, y: 40, f: 35 }} />
-        </div>
-      )}
-      {!petit && (
-        <div className="am-affiche__bas">
-          <p className="am-affiche__titre">
-            <span>{m.nom}</span>
-            <b>{m.heure}</b>
-          </p>
-          <div className="am-affiche__noms">
-            {[m.blancs, m.noirs].map((noms, r) => (
-              <ul key={r}>
-                {noms.map((n) => (
-                  <li key={n}>
-                    <b>{note(n)}</b>
-                    <span>{court(n)}</span>
-                  </li>
-                ))}
-              </ul>
-            ))}
-          </div>
-        </div>
-      )}
-    </div>
-  );
-}
-
-// ─────────────────────────── F · La journée ───────────────────────────
-
-/** Cinq joueurs sur la diagonale, de la coupe vers le bord. */
-const DIAGONALE = rangee(5, { x: 59.5, y: 17, f: 15 }, { sens: 1, pas: 0.76, raison: 0.86 });
-const DIAGONALE_FORTE = rangee(5, { x: 61, y: 24, f: 18 }, { sens: 1, pas: 0.7, raison: 0.78 });
-const DIAGONALE_VIGNETTE = rangee(5, { x: 61, y: 22, f: 18 }, { sens: 1, pas: 0.7, raison: 0.78 });
-
-function Panorama({ m, fort, muet }: { m: MatchAffiche; fort?: boolean; muet?: boolean }) {
-  const blancs = muet ? DIAGONALE_VIGNETTE : fort ? DIAGONALE_FORTE : DIAGONALE;
-  const noirs = miroir(blancs);
-  return (
-    <div className={cn("am am-pano", fort && "am-pano--fort", muet && "am-pano--muet")}>
-      <div className="am-pano__cote" data-camp="Noirs">
-        {m.noirs.map((n, i) => (
-          <Buste key={n} nom={n} place={noirs[i]} rang={i} />
-        ))}
-      </div>
-      <div className="am-pano__cote" data-camp="Blancs">
-        {m.blancs.map((n, i) => (
-          <Buste key={n} nom={n} place={blancs[i]} rang={i} />
-        ))}
-      </div>
-      {!muet && (
-        <p className="am-pano__texte">
-          <span>{m.nom}</span>
-          <b>{m.heure}</b>
-        </p>
-      )}
-    </div>
-  );
-}
-
-// ─────────────────────────── En grand, en vignette ───────────────────────────
-
-export type Version = "a" | "b" | "c" | "d" | "e" | "f";
-
-export const VERSIONS: { v: Version; nom: string }[] = [
-  { v: "a", nom: "La photo d'équipe" },
-  { v: "b", nom: "Le face-à-face" },
-  { v: "c", nom: "Les cartes" },
-  { v: "d", nom: "Les duels" },
-  { v: "e", nom: "L'affiche" },
-  { v: "f", nom: "La journée" },
-];
-
-/** Les matchs du jour dans la page du lieu : A à D un match à la fois, E et F tous. */
-export function MatchsEnGrand({ v, matchs }: { v: Version; matchs: MatchAffiche[] }) {
-  const [n, setN] = useState(matchs.length - 1);
-  if (v === "e")
-    return (
-      <div className="am-rail">
-        {[...matchs].reverse().map((m) => (
-          <Affiche key={m.nom} m={m} />
-        ))}
-      </div>
-    );
-  if (v === "f")
-    return (
-      <div className="am-journee">
-        {matchs.map((m, i) => (
-          <Panorama key={m.nom} m={m} fort={i === matchs.length - 1} />
-        ))}
-      </div>
-    );
-  const m = matchs[n];
-  return (
-    <div>
-      <div className="am-choix" role="tablist" aria-label="Les matchs du jour">
-        {matchs.map((x, i) => (
-          <button key={x.nom} type="button" role="tab" aria-selected={i === n} onClick={() => setN(i)}>
-            <b>{x.heure}</b>
-            <span>{x.nom}</span>
-          </button>
-        ))}
-      </div>
-      {v === "a" && <PhotoEquipe key={m.nom} m={m} />}
-      {v === "b" && <FaceAFace key={m.nom} m={m} />}
-      {v === "c" && <Cartes key={m.nom} m={m} />}
-      {v === "d" && <Lignes key={m.nom} m={m} />}
-    </div>
-  );
-}
-
-/** La carte du match dans le carrousel de la Map. */
-export function VignetteMap({ v, m, jour, ligne }: { v: Version; m: MatchAffiche; jour: string; ligne: string }) {
-  return (
-    <div className={`am-vignette am-vignette--${v}`}>
-      <div className="am-vignette__image">
-        {v === "a" && <PhotoEquipe m={m} muet />}
-        {v === "b" && <Duel blanc={m.blancs[0]} noir={m.noirs[0]} petit />}
-        {v === "c" && <DeuxCartes m={m} />}
-        {v === "d" && <Colonnes m={m} />}
-        {v === "e" && <Affiche m={m} petit />}
-        {v === "f" && <Panorama m={m} muet />}
-      </div>
-      <p className="am-vignette__jour">{jour}</p>
-      <p className="am-vignette__ligne">
+    <span className="am-vignette" style={{ width: LARGEUR_VIGNETTE }}>
+      <span className="am am-duel am-duel--petit">
+        <span className="am-duel__cote" data-camp="Noirs">
+          <Buste nom={d.noir} camp="Noirs" place={DUEL.vignette.Noirs} />
+        </span>
+        <span className="am-duel__cote" data-camp="Blancs">
+          <Buste nom={d.blanc} camp="Blancs" place={DUEL.vignette.Blancs} />
+        </span>
+      </span>
+      <span className="am-vignette__jour">{jour}</span>
+      <span className="am-vignette__ligne">
         <SigleLigue ligue="sfl" hauteur={9.5} />
-        {ligne}
-      </p>
-    </div>
+        <span>{ligne}</span>
+        {reste && <span className="ml-auto">{reste}</span>}
+      </span>
+    </span>
   );
 }
-

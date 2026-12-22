@@ -163,7 +163,7 @@ export function BandeauMatch({
  * Le titre et la ligne du bandeau, en grand, puis mon équipe contre l'autre,
  * ou ceux qui viennent. Le geste du moment reste en bas, sous le pouce.
  */
-export function TonDimanche({ infos, className }: { infos: InfosDuMatch; className?: string }) {
+export function TonDimanche({ infos, className, sansEquipes }: { infos: InfosDuMatch; className?: string; /** Les affiches des matchs suivent (matchs/affiches.tsx) : les équipes y sont en grand. */ sansEquipes?: boolean }) {
   const { titre, ligne } = textesDuMoment(infos);
   const eq = infos.equipe;
   const adv = infos.adversaire;
@@ -172,7 +172,7 @@ export function TonDimanche({ infos, className }: { infos: InfosDuMatch; classNa
       {infos.j != null && <p className="mono-label opacity-70">J{infos.j} · Sunday Five League</p>}
       <h2 className="mt-1 font-[family-name:var(--font-archivo)] text-[30px] leading-[1.02] font-black tracking-[-0.6px] uppercase">{titre}</h2>
       {ligne && <p className="mt-1.5 text-[14px] leading-[1.35] opacity-80">{ligne}</p>}
-      {eq ? (
+      {sansEquipes ? null : eq ? (
         <div className="mt-4 grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-start gap-2">
           <Equipe nom={`${nomDEquipe(eq.nom)} · toi`} joueurs={eq.joueurs} />
           <span className="mt-6 font-[family-name:var(--font-archivo)] text-[13px] font-black opacity-70">VS</span>

@@ -19,6 +19,7 @@
 // Pur : aucune lecture de base ni d'écran.
 
 import type { Journee } from "./engine";
+import { heureParDefaut, nomDuMatch } from "./noms-des-matchs";
 import type { Terrain } from "./saisie/types";
 
 export interface MatchResolu {
@@ -53,7 +54,7 @@ export function nomDuTerrain(texte: string | undefined): string | null {
 
 /** Les matchs d'une journée, dans l'ordre ; vide tant que les équipes ne sont pas faites. */
 export function matchsDeJournee(
-  journee: Pick<Journee, "matches"> | undefined,
+  journee: (Pick<Journee, "matches"> & Partial<Pick<Journee, "j" | "date">>) | undefined,
   lieux: Terrain[],
   repli: Repli
 ): MatchResolu[] {
@@ -64,10 +65,10 @@ export function matchsDeJournee(
     const lieu = m.lieuId != null ? lieux.find((t) => t.id === m.lieuId) : undefined;
     return {
       n,
-      label: plusieurs ? `Match ${n + 1}` : "Le match",
+      label: plusieurs ? nomDuMatch(journee, n) : "Le match",
       noirs: m.teamA.players.map((p) => p.name),
       blancs: m.teamB.players.map((p) => p.name),
-      heure: heure || repli.heure,
+      heure: heure || heureParDefaut(journee, n) || repli.heure,
       lieu: lieu ?? repli.lieu,
       terrain: nomDuTerrain(m.terrain),
       propre: !!heure || !!lieu,
