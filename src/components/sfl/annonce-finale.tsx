@@ -20,6 +20,7 @@ import { FINALE, maFinale } from "@/lib/sfl/finale";
 import { ranger } from "@/lib/sfl/rangements";
 import { FINALE_PEPITE } from "@/lib/sfl/saisie/engine";
 import { cn } from "@/lib/utils";
+import { useHeuresFinale } from "@/hooks/use-heures-finale";
 import { usePresence } from "@/hooks/use-presence";
 import { useAbonnementRequis } from "@/hooks/use-abonnement-requis";
 import { ReponseScellee } from "@/components/sfl/reponse-scellee";
@@ -45,6 +46,7 @@ export function AnnonceFinale({ nom, onFermer }: { nom: string; onFermer: () => 
   const reduit = useReducedMotion();
   const titre = useId();
   const moi = useMemo(() => maFinale(players, nom), [players, nom]);
+  const heures = useHeuresFinale();
   const p = usePresence();
   const requis = useAbonnementRequis() && !p.mine;
   const entre = (delai: number) => ({
@@ -95,7 +97,7 @@ export function AnnonceFinale({ nom, onFermer }: { nom: string; onFermer: () => 
                 mien ? "bg-white text-black shadow-[0_0_32px_rgba(255,255,255,0.3)]" : "bg-white/[0.07] text-white",
               )}
             >
-              <span className={cn("mono-label w-[58px] text-etiquette", mien ? "text-black/50" : "text-white/40")}>{m.heure}</span>
+              <span className={cn("mono-label w-[58px] text-etiquette", mien ? "text-black/50" : "text-white/40")}>{heures[i]}</span>
               <span className="flex flex-1 items-center gap-2 text-lecture font-bold">
                 {m.nom}
                 <span className={cn("rounded-md px-1.5 py-0.5 text-petit font-extrabold", mien ? "bg-black text-white" : "bg-white text-black")}>×{String(FINALE_PEPITE.coefs[i]).replace(".", ",")}</span>
