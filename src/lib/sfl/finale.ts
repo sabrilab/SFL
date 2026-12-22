@@ -19,6 +19,9 @@ export const FINALE = {
   jour: "Dimanche 27 décembre",
   lieu: "Péronne-en-Mélantois",
   adresse: "Rue du Marais, Péronne-en-Mélantois",
+  /** Le terrain, au point donné par Bola (21/12) : la Map s'ouvre dessus sans attendre la convocation. */
+  lat: 50.561726,
+  lng: 3.173175,
   /** Les trois matchs, dans l'ordre où ils se jouent. */
   matchs: [
     { n: 1, nom: "Le Bronze", de: 21, a: 30, heure: "12 h" },

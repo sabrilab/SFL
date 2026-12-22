@@ -192,7 +192,8 @@ assert.deepEqual([e4.decoupage.divisions[1].length, e4.decoupage.divisions[2].le
 assert.equal(e4.actuelle.get("Eli"), 2, "sans jouer, passé par ceux qui marquent : il descend");
 assert.equal(e4.actuelle.get("Dina"), 1, "sans jouer, encore dans les 30 : elle reste");
 assert.equal(e4.actuelle.get("Jade"), 2, "de la D3 à la D2 en un dimanche, au classement");
-assert.equal(e4.journees[0].mouvements.find((m) => m.nom === "Chris")?.rang, 24);
+// 27 points comme Ana : le départage (moins de matchs, puis buts + passes ; Sabri 21/12) la met devant.
+assert.equal(e4.journees[0].mouvements.find((m) => m.nom === "Chris")?.rang, 25);
 // Un gros dimanche fait sauter deux divisions d'un coup : Hugo, 25 points, passe de la D3 à la D1.
 const saut = etatDivisions({ ...apresJ4, entries: apresJ4.entries.map((e) => (e.j === 4 && e.player === "Hugo" ? pts(4, "Hugo", 25) : e)) })!;
 assert.equal(saut.journees[0].mouvements.find((m) => m.nom === "Hugo")?.vers, 1);

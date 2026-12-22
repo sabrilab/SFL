@@ -8,7 +8,7 @@
 // moment, pour savoir où on en est. Calculé à partir de la saison, rien n'est
 // stocké.
 
-import type { Player } from "./engine";
+import { pepite, type Player } from "./engine";
 import { deriveSeason } from "./saisie/engine";
 import { journeeJouee, saisonDepuisArchive } from "./saisie/mutations";
 import type { Saison, SaisonArchivee } from "./saisie/types";
@@ -26,7 +26,7 @@ export interface DefClassement {
 }
 
 export const CLASSEMENTS: DefClassement[] = [
-  { id: "pepite", nom: "Pépite d'Or", valeur: (p) => p.pp, unite: ["pt", "pts"] },
+  { id: "pepite", nom: "Pépite d'Or", valeur: pepite, unite: ["pt", "pts"] },
   { id: "buteur", nom: "Buteur", valeur: (p) => p.buts, unite: ["but", "buts"] },
   { id: "passeur", nom: "Passeur", valeur: (p) => p.passes, unite: ["passe", "passes"] },
   { id: "defenseur", nom: "Défenseur", valeur: (p) => p.def, unite: ["titre", "titres"] },
@@ -136,11 +136,11 @@ export function tropheesParSaison(saison: Saison, nom: string): TropheesDeSaison
         const r = rang(players, nom, def.valeur);
         return r && r.rang <= 3 ? [{ id: def.id, rang: r.rang, valeur: r.valeur }] : [];
       }).sort((x, y) => Number(y.id === "pepite") - Number(x.id === "pepite") || x.rang - y.rang);
-      const pepite = rang(players, nom, (p) => p.pp);
+      const auPepite = rang(players, nom, pepite);
       return {
         saison: a.nom,
         podiums,
-        top: pepite && pepite.rang <= TOP_MEDAILLE ? pepite.rang : null,
+        top: auPepite && auPepite.rang <= TOP_MEDAILLE ? auPepite.rang : null,
         engage: (moi?.matchs ?? 0) > 1,
       };
     })

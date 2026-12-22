@@ -11,7 +11,7 @@
 // une absence injustifiée), ce qu'il y a fait et ce qu'il lui a rapporté.
 // Mis bout à bout, ses dimanches font son total au Pépite d'Or.
 
-import type { Player } from "./engine";
+import { departageDe, pepite, type Player } from "./engine";
 import { ordinal } from "./fin-de-saison";
 import { ORDRE_TITRES } from "./puces-titres";
 import { entryPP } from "./saisie/engine";
@@ -58,7 +58,10 @@ function rangDe(players: Player[], moi: Player, valeur: (p: Player) => number): 
   const liste = players.some((p) => p.name === moi.name) ? players : [...players, moi];
   const r = rangDans(liste, moi.name, valeur, false);
   if (!r) return null;
-  return { rang: r.rang, egaux: classables(liste, moi.name).filter((p) => valeur(p) === r.valeur).length };
+  // Au Pépite d'Or, le départage (moins de matchs, puis buts + passes) sépare les égaux de points.
+  const departage = departageDe(valeur);
+  const egal = (p: Player) => valeur(p) === r.valeur && (!departage || departage(p, moi) === 0);
+  return { rang: r.rang, egaux: classables(liste, moi.name).filter(egal).length };
 }
 
 interface Mesure {
@@ -81,7 +84,7 @@ const MESURES: Mesure[] = [
   // Entre le MVP et Le Mur, l'ordre des puces : à rang égal, il passe devant Le Mur.
   { id: "impact", valeur: (p) => p.impact, quoi: () => "fois Impact", titre: "en Impact", premier: "Le Joueur Impact de la ligue.", podium: "Sur le podium des Joueurs Impact." },
   { id: "def", valeur: (p) => p.def, quoi: () => "fois le Mur", titre: "défenseur", premier: "Le mur de la ligue.", podium: "Sur le podium des défenseurs." },
-  { id: "pp", valeur: (p) => p.pp, quoi: () => "pts Pépite", titre: "au Pépite d'Or", premier: "En tête du Pépite d'Or.", podium: "Sur le podium du Pépite d'Or." },
+  { id: "pp", valeur: pepite, quoi: () => "pts Pépite", titre: "au Pépite d'Or", premier: "En tête du Pépite d'Or.", podium: "Sur le podium du Pépite d'Or." },
 ];
 
 const majuscule = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);

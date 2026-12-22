@@ -75,6 +75,7 @@
 // téléphone, l'ordre des blocs de la semaine vient des classes order-*).
 
 import { UneFinale } from "./une-finale";
+import { UneRattrapee } from "./une-rattrapee";
 import { formatDeDate } from "@/lib/format-date";
 import { useRouter } from "next/navigation";
 import dynamic from "next/dynamic";
@@ -274,8 +275,17 @@ function useAncre(pret: boolean) {
     if (!pret) return;
     const id = window.location.hash.slice(1);
     if (!/^j\d+$/.test(id)) return;
-    const t = setTimeout(() => document.getElementById(id)?.scrollIntoView({ block: "start" }), 450);
-    return () => clearTimeout(t);
+    // Ce qui arrive après coup au-dessus (la finale à la une, les photos) pousse la journée vers le
+    // bas : on y revient deux fois, sauf si le joueur a déjà posé le doigt.
+    const ts = [450, 1200, 2400].map((ms) => setTimeout(() => document.getElementById(id)?.scrollIntoView({ block: "start" }), ms));
+    const lacher = () => ts.forEach(clearTimeout);
+    window.addEventListener("touchstart", lacher, { passive: true, once: true });
+    window.addEventListener("wheel", lacher, { passive: true, once: true });
+    return () => {
+      lacher();
+      window.removeEventListener("touchstart", lacher);
+      window.removeEventListener("wheel", lacher);
+    };
   }, [pret]);
 }
 
@@ -1037,6 +1047,20 @@ function EpoqueEnCours({ epoques, vue, onVue, classement, exploit }: PropsEpoque
     const t = setTimeout(() => setOuvertes((o) => new Set(o).add(Number(m[1]))), 0);
     return () => clearTimeout(t);
   }, []);
+  // Une journée ouverte de l'intérieur des Actus (la carte « rattrapée ») ou par une notification
+  // touchée quand on y est déjà (/ligue#j5 : seul le # change, rien ne se remonte).
+  const allerALaJournee = (j: number) => {
+    setOuvertes((o) => (o.has(j) ? o : new Set(o).add(j)));
+    requestAnimationFrame(() => requestAnimationFrame(() => document.getElementById(`j${j}`)?.scrollIntoView({ block: "start" })));
+  };
+  useEffect(() => {
+    const surAncre = () => {
+      const m = /^#j(\d+)$/.exec(window.location.hash);
+      if (m) allerALaJournee(Number(m[1]));
+    };
+    window.addEventListener("hashchange", surAncre);
+    return () => window.removeEventListener("hashchange", surAncre);
+  }, []);
   // La félicitation d'un exploit peut viser une journée d'avant : tout est déplié.
   const deplie = (j: number) => !!exploit || ouvertes.has(j);
   useAncre(vue === "fil" && dimanches.length > 0);
@@ -1133,6 +1157,8 @@ function EpoqueEnCours({ epoques, vue, onVue, classement, exploit }: PropsEpoque
           {/* Le vote où l'on vote déjà, juste sous la rangée de la Pépite d'Or, avant tout le reste
               (Ilyes, 15/11 : « bien visibles, qu'on les trouve partout » ; vote-du-jour.tsx). */}
           {/* La finale à la une, tant que dure sa semaine (Bola, 21/12 ; une-finale.tsx). */}
+          {/* La journée rattrapée, quelques jours après sa reprise (Bola, 22/12 ; une-rattrapee.tsx). */}
+          <UneRattrapee moi={me} ouvrir={allerALaJournee} />
           <UneFinale />
           <VoteDuJour me={me} lesquels="ouverts" />
           {/* Le vote du public, pour qui ne joue pas la journée (Bola, 21/12 ; vote-public.tsx). */}

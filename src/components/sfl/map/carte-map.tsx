@@ -921,8 +921,14 @@ export function CarteMap({
     // La première fois, on vole de la France jusqu'aux matchs.
     if (!tous.length) map.jumpTo({ center: FRANCE, zoom: ZOOM_FRANCE, pitch: 0 });
     else if (aVole.current && maintenant < volFini.current) {
-      // Le vol attend ou vole déjà : il visera ce nouveau cadrage.
+      // Le vol attend ou survole la zone : il visera ce nouveau cadrage. Déjà en
+      // plongée, il en repart tout de suite, sinon il se poserait sur l'ancien.
+      const avant = cibleVol.current?.toString();
       cibleVol.current = boite();
+      if (volFini.current - maintenant < VOL * 1000 && cibleVol.current.toString() !== avant) {
+        volFini.current = maintenant + VOL * 1000;
+        cadrer(map, cibleVol.current, marges(map, margeHautRef.current, margeBasRef.current), ZOOM_CADRE, VOL);
+      }
     } else if (!aVole.current && doux) {
       aVole.current = true;
       cibleVol.current = boite();
