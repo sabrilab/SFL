@@ -14,6 +14,8 @@
 // Toucher une carte ouvre la fiche du joueur (fiche-joueur.tsx). Quand les
 // matchs ne se jouent pas tous à la même heure ou au même endroit, ou que
 // l'admin a dit sur quel terrain (Sabri, 23/10), chacun le porte dans un coin.
+// Avant le match, les affiches en grand passent devant et mènent au terrain
+// (matchs/affiches.tsx, Bola, 22/12) ; après, les pastilles.
 //
 // « Partager la feuille » en fait une image au format story (1080 × 1920,
 // noir, logo BOLA, l'heure en grand) : le terrain dessiné comme dans l'app et
@@ -61,6 +63,7 @@ import { projeter, TERRAIN } from "@/lib/sfl/terrain-vu";
 import { SolTerrain } from "@/components/sfl/matchs/sol-terrain";
 import { Nom } from "@/components/sfl/nom";
 import { FlairDuMatch } from "@/components/sfl/matchs/flair";
+import { JourneeEnGrand, type MatchAffiche } from "@/components/sfl/matchs/affiches";
 import { PucesTitres } from "@/components/sfl/puces-titres";
 import { useTitresDuJour } from "@/hooks/use-titres-du-jour";
 
@@ -251,6 +254,8 @@ export function FeuilleDeMatch({
   j = null,
   avantFlair = null,
   sousTerrain,
+  affiches = [],
+  fort = 0,
 }: {
   terrains: TerrainFeuille[];
   moi: string;
@@ -261,6 +266,10 @@ export function FeuilleDeMatch({
   avantFlair?: ReactNode;
   /** Sous le terrain qu'on regarde : sa feuille en direct (components/sfl/direct, 01/11/2026). */
   sousTerrain?: (t: TerrainFeuille) => ReactNode;
+  /** Les affiches des matchs à venir (matchs/affiches.tsx), à la place des pastilles : toucher un match amène aussi son terrain. */
+  affiches?: MatchAffiche[];
+  /** L'affiche à la une. */
+  fort?: number;
 }) {
   const { allPlayers } = useSeason();
   const parNom = useMemo(
@@ -330,16 +339,31 @@ export function FeuilleDeMatch({
   const lieux = new Set(terrains.map((x) => x.ou)).size > 1;
   const horaireDe = (x: TerrainFeuille) => [heures && x.heure, lieux && x.ou, x.terrain].filter(Boolean).join(" · ");
 
+  const enGrand = affiches.length === terrains.length;
+
   return (
     <section className="flex flex-col gap-3">
-      <div className="flex items-center justify-between gap-2">
+      {enGrand && (
+        <JourneeEnGrand
+          matchs={affiches}
+          fort={fort}
+          moi={moi}
+          onMatch={aller}
+          onJoueur={(nom, camp, i) => {
+            const player = parNom.get(nom);
+            const eq = camp === "Noirs" ? terrains[i].a : terrains[i].b;
+            if (player) setFiche({ player, equipe: { nom: eq.nom, camp, couleur: eq.couleur, encre: eq.encre, terrain: terrains.length > 1 ? terrains[i].label : null } });
+          }}
+        />
+      )}
+      <div className={cn("flex items-center justify-between gap-2", enGrand && "mt-3")}>
         {/* Avec plus de deux matchs, les pastilles prennent toute la ligne. */}
-        {terrains.length <= 2 && (
+        {(terrains.length <= 2 || enGrand) && (
           <p className="mono-label pl-1 text-muted-foreground">
-            Feuille de match
+            Feuille de match{enGrand && terrains.length > 1 ? ` · ${t.label}` : ""}
           </p>
         )}
-        {terrains.length > 1 && (
+        {terrains.length > 1 && !enGrand && (
           <div className={cn("flex gap-1 rounded-full bg-secondary p-[3px]", terrains.length > 2 && "flex-1")}>
             {terrains.map((x, i) => (
               <button

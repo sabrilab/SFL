@@ -53,6 +53,7 @@ import { estEnSuspens, journeeDuMoment } from "./saisie/suspens";
 import { isHidden } from "./hidden";
 import { matchsDeJournee, premierCoupDEnvoi } from "./matchs-du-jour";
 import { ovr, type Player } from "./engine";
+import { nomDuMatch } from "./noms-des-matchs";
 import type { MatchEntry, Saison, SaisonArchivee } from "./saisie/types";
 import { passeDe, type BilanPasse, type Epreuve, type PaliersAtteints } from "./passe";
 import { derniersJours, saisonPasseA, saisonPasseDeLigne, saisonsPasseOuvertes, type SaisonPasse } from "./saisons-passe";
@@ -403,7 +404,7 @@ export function missionsDeJournee(
   journee.matches!.forEach((m, t) => {
     const noirs = m.teamA.players.map((p) => p.name).filter((n) => !isHidden(n));
     const blancs = m.teamB.players.map((p) => p.name).filter((n) => !isHidden(n));
-    const label = journee.matches!.length > 1 ? `Match ${t + 1}` : "Le match";
+    const label = journee.matches!.length > 1 ? nomDuMatch(m, t) : "Le match";
     noirs.forEach((n) => camps.set(n, { terrain: t, label, equipe: "noirs" }));
     blancs.forEach((n) => camps.set(n, { terrain: t, label, equipe: "blancs" }));
     const tous = [...noirs, ...blancs].sort((a, b) => pp(b) - pp(a) || note(b) - note(a) || a.localeCompare(b));

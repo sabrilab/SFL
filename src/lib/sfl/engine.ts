@@ -59,6 +59,8 @@ export interface MatchTeam {
 export interface JourneeMatch {
   id: string;
   label: string;
+  /** « La finale » : son nom quand il en a un (lib/sfl/noms-des-matchs.ts), à la place de « Match 1 ». */
+  nom?: string;
   teamA: MatchTeam;
   teamB: MatchTeam;
   /** Son coup d'envoi, quand ce match a le sien (JourneeMeta.matchsDuJour). */

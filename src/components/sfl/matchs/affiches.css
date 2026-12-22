@@ -1,0 +1,114 @@
+/* Les affiches des matchs à venir (affiches.tsx). Un camp, un fond : les
+   Blancs sur l'encre, les Noirs sur le papier. Tout est en cqw de la pièce. */
+
+.am {
+  --encre: #0b0b0c;
+  --papier: #fff;
+  container-type: inline-size;
+  position: relative;
+  display: block;
+  width: 100%;
+  overflow: hidden;
+  border-radius: 21px;
+  background: var(--papier);
+  color: var(--encre);
+  isolation: isolate;
+  user-select: none;
+}
+.am [data-camp="Blancs"] { background: var(--encre); color: var(--papier); }
+.am [data-camp="Noirs"] { background: var(--papier); color: var(--encre); }
+.am b { font-family: var(--font-anton); font-weight: 400; font-variant-numeric: tabular-nums; line-height: 1; }
+
+/* Le buste détouré, posé par ses yeux (--x, --y) et la taille de son visage
+   (--f), en cqw : 1170 × 1118 px, un visage de 260 px, les yeux en (585, 325)
+   (les nombres de tools/bustes/bustes.py). */
+.am-buste {
+  position: absolute;
+  display: block;
+  max-width: none;
+  width: calc(var(--f) * 4.5cqw);
+  aspect-ratio: 1170 / 1118;
+  height: auto;
+  left: calc((var(--x) - var(--f) * 2.25) * 1cqw);
+  top: calc((var(--y) - var(--f) * 1.25) * 1cqw);
+  pointer-events: none;
+}
+/* Sans photo : une silhouette, au maillot de son camp. */
+.am-buste--vide path { fill: #17181b; }
+.am-buste--vide path + path { fill: #b9b8b3; }
+.am-buste--vide[data-camp-buste="Blancs"] path { fill: #ececea; }
+.am-buste--vide[data-camp-buste="Blancs"] path + path { fill: #6b6b6f; }
+
+/* ── Le duel : la coupe penchée du logo (21,8°). ── */
+.am-duel { aspect-ratio: 1 / 1.14; }
+.am-duel__cote { position: absolute; inset: 0; width: 100%; text-align: left; }
+.am-duel__cote[data-camp="Noirs"] { clip-path: polygon(0 0, 73.4% 0, 27.8% 100%, 0 100%); }
+.am-duel__cote[data-camp="Blancs"] { clip-path: polygon(74% 0, 100% 0, 100% 100%, 28.4% 100%); }
+.am-duel__cote[data-camp="Noirs"] .am-buste { animation: am-gauche 0.5s cubic-bezier(0.2, 0.85, 0.25, 1) both; }
+.am-duel__cote[data-camp="Blancs"] .am-buste { animation: am-droite 0.5s cubic-bezier(0.2, 0.85, 0.25, 1) both; }
+/* Le maillot noir se fond sous la note : le logo de poitrine ne la traverse plus. */
+.am-duel:not(.am-duel--petit) [data-camp="Noirs"]::after { content: ""; z-index: 10; position: absolute; inset: 58% 46% 0 0; background: radial-gradient(100% 100% at 0 100%, #0b0b0c 46%, transparent); }
+.am-duel__nom { position: absolute; z-index: 11; display: flex; flex-direction: column; gap: 1.6cqw; }
+.am-duel [data-camp="Noirs"] .am-duel__nom { left: 5cqw; bottom: 5cqw; color: var(--papier); }
+.am-duel [data-camp="Blancs"] .am-duel__nom { right: 5cqw; top: 5cqw; align-items: flex-end; }
+.am-duel__nom b { font-size: 20cqw; }
+.am-duel__nom > span { font-family: var(--font-archivo); font-weight: 900; font-stretch: 125%; line-height: 1; text-transform: uppercase; }
+.am-duel--petit { aspect-ratio: 1.618; }
+.am-duel--petit .am-duel__cote[data-camp="Noirs"] { clip-path: polygon(0 0, 62.1% 0, 37.4% 100%, 0 100%); }
+.am-duel--petit .am-duel__cote[data-camp="Blancs"] { clip-path: polygon(62.9% 0, 100% 0, 100% 100%, 38.2% 100%); }
+@keyframes am-gauche { from { transform: translateX(-9%); opacity: 0; } }
+@keyframes am-droite { from { transform: translateX(9%); opacity: 0; } }
+
+/* Les autres duels : le choisi cerclé. */
+.am-pellicule { display: grid; grid-template-columns: repeat(var(--n), 1fr); gap: 7px; margin-top: 7px; }
+.am-pellicule button {
+  container-type: inline-size;
+  position: relative;
+  aspect-ratio: 1;
+  overflow: hidden;
+  border-radius: 13px;
+  background: linear-gradient(111.8deg, #fff 50%, #0b0b0c 50%);
+  opacity: 0.55;
+  transition: opacity 0.2s, box-shadow 0.2s;
+}
+.am-pellicule button[aria-pressed="true"] { opacity: 1; box-shadow: 0 0 0 2px var(--background), 0 0 0 4px var(--foreground); }
+
+/* ── La journée ── */
+.am-journee { display: flex; flex-direction: column; gap: 9px; }
+.am-touche { display: block; width: 100%; text-align: left; transition: scale 0.25s cubic-bezier(0.2, 0.85, 0.25, 1); }
+.am-touche:active { scale: 0.98; }
+.am-pano { --bas: 12.6cqw; aspect-ratio: 1 / 0.54; background: var(--encre); }
+.am-pano--fort { --bas: 14.4cqw; aspect-ratio: 1 / 0.656; }
+.am-pano__cote { position: absolute; inset: 0 0 var(--bas); overflow: hidden; }
+/* La coupe (21,8°) passe entre les deux premiers, à la hauteur des yeux. */
+.am-pano__cote[data-camp="Noirs"] { clip-path: polygon(0 0, 56.4% 0, 39.8% 100%, 0 100%); }
+.am-pano__cote[data-camp="Blancs"] { clip-path: polygon(56.8% 0, 100% 0, 100% 100%, 40.2% 100%); }
+.am-pano--fort .am-pano__cote[data-camp="Noirs"] { clip-path: polygon(0 0, 59.4% 0, 38.9% 100%, 0 100%); }
+.am-pano--fort .am-pano__cote[data-camp="Blancs"] { clip-path: polygon(59.8% 0, 100% 0, 100% 100%, 39.3% 100%); }
+.am-pano .am-buste { filter: drop-shadow(0 0 1.2cqw rgb(0 0 0 / 0.4)); }
+.am-pano [data-camp="Noirs"] .am-buste { filter: drop-shadow(0 0 1.1cqw rgb(255 255 255 / 0.5)); }
+.am-bandeau { position: absolute; z-index: 10; inset: auto 0 0; display: flex; align-items: center; justify-content: space-between; height: var(--bas); padding: 0 4.4cqw; color: var(--papier); background: var(--encre); }
+.am-bandeau > span { font-family: var(--font-archivo); font-weight: 900; font-stretch: 125%; font-size: min(4.2cqw, 80cqw / var(--len)); line-height: 1; text-transform: uppercase; }
+.am-bandeau > * { flex: none; white-space: nowrap; }
+.am-bandeau b { font-size: 7.4cqw; }
+.am-pano--fort .am-bandeau > span { font-size: min(5.6cqw, 80cqw / var(--len)); }
+.am-pano--fort .am-bandeau b { font-size: 9cqw; }
+/* Le match ouvert : son bandeau au-dessus du duel, qui le referme. */
+.am-tete { --bas: 14.4cqw; aspect-ratio: 1 / 0.144; margin-bottom: 7px; background: var(--encre); }
+.am-tete .am-bandeau > span { font-size: min(5.6cqw, 72cqw / var(--len)); }
+.am-tete .am-bandeau b { font-size: 9cqw; }
+.am-tete svg { width: 5cqw; height: 5cqw; margin-left: auto; margin-right: 3.4cqw; }
+
+/* Sur la page en or de la finale, l'encre se fondrait dans le fond : un filet d'or. */
+.page-lieu[data-or] :is(.am-pano, .am-duel, .am-tete) { box-shadow: 0 0 0 1px rgb(243 210 122 / 0.55); }
+
+/* ── La vignette du carrousel de la Map : l'image, le jour, l'heure. ── */
+.am-vignette { display: block; padding-bottom: 7px; color: #0b0b0c; }
+.am-vignette .am { border-radius: 19px; }
+.am-vignette__jour { display: block; margin: 10px 8px 0; font-family: var(--font-archivo); font-weight: 900; font-stretch: 125%; font-size: 19px; line-height: 1; letter-spacing: -0.02em; text-transform: uppercase; }
+.am-vignette__ligne { display: flex; align-items: center; gap: 6px; margin: 7px 8px 0; font-size: 11.5px; font-weight: 700; line-height: 1; white-space: nowrap; }
+
+@media (prefers-reduced-motion: reduce) {
+  .am-buste { animation: none !important; }
+  .am-touche { transition: none; }
+}

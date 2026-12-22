@@ -16,6 +16,7 @@
 import { rankByMetric, type Player } from "@/lib/sfl/engine";
 import { isHidden } from "@/lib/sfl/hidden";
 import { heureLisible, minutesDeLHeure } from "@/lib/sfl/moment-du-match";
+import { MATCHS_DE_LA_FINALE } from "@/lib/sfl/noms-des-matchs";
 import { coefsPepite, FINALE_PEPITE } from "@/lib/sfl/saisie/engine";
 import type { Saison } from "@/lib/sfl/saisie/types";
 
@@ -30,9 +31,9 @@ export const FINALE = {
   lng: 3.173175,
   /** Les trois matchs, dans l'ordre où ils se jouent. */
   matchs: [
-    { n: 1, nom: "Le Bronze", de: 21, a: 30, heure: "12 h" },
-    { n: 2, nom: "La petite finale", de: 11, a: 20, heure: "13 h 20" },
-    { n: 3, nom: "La finale", de: 1, a: 10, heure: "14 h 40" },
+    { n: 1, nom: MATCHS_DE_LA_FINALE[0].nom, de: 21, a: 30, heure: "12 h" },
+    { n: 2, nom: MATCHS_DE_LA_FINALE[1].nom, de: 11, a: 20, heure: "13 h 20" },
+    { n: 3, nom: MATCHS_DE_LA_FINALE[2].nom, de: 1, a: 10, heure: "14 h 40" },
   ],
 } as const;
 

@@ -25,6 +25,7 @@ import { equipesDuMatch, lireEquipe } from "./equipes";
 import { neJouePas } from "../hidden";
 import type { MatchDuJour, MatchEntry, RosterEntry, Saison, SaisieAlert } from "./types";
 import { estGardien } from "../gardien";
+import { MATCHS_DE_LA_FINALE } from "../noms-des-matchs";
 import { evoluer, officiellesAu, type Evolution, type TitresFaibles } from "./evolution";
 
 /* ------------------------------- Barème ------------------------------- */
@@ -158,15 +159,16 @@ const emptyAgg = (): Agg => ({
 export const FINALE_PEPITE = { saison: 1, j: 12, coefs: [1.5, 2, 3] } as const;
 
 /**
- * Le coefficient de chaque ligne ; 1 hors de la J12. Un match se reconnaît à ses
- * joueurs, pas à son numéro ni à son heure, qui bougent pendant la composition :
+ * Le match de chaque équipe de la J12, à son rang dans FINALE_PEPITE.coefs et
+ * MATCHS_DE_LA_FINALE (0 = le Bronze) ; vide hors de la saison 1. Un match se
+ * reconnaît à ses joueurs, pas à son numéro ni à son heure, qui bougent pendant la composition :
  * la finale est celui dont les joueurs ont le plus de points avant la J12 (en
  * moyenne), le Bronze celui qui en a le moins. À égalité, l'ordre des matchs.
  */
-export function coefsPepite(saison: Pick<Saison, "entries" | "journees" | "numero">): (e: MatchEntry) => number {
+export function rangsDeLaFinale(saison: Pick<Saison, "entries" | "journees" | "numero">): Map<string, number> {
   const { j, coefs } = FINALE_PEPITE;
   const meta = saison.journees.find((m) => m.j === j);
-  if (!meta || (saison.numero ?? FINALE_PEPITE.saison) !== FINALE_PEPITE.saison) return () => 1;
+  if (!meta || (saison.numero ?? FINALE_PEPITE.saison) !== FINALE_PEPITE.saison) return new Map();
   const joueurs = new Map<string, string[]>();
   const avant = new Map<string, number>();
   for (const e of saison.entries) {
@@ -183,10 +185,16 @@ export function coefsPepite(saison: Pick<Saison, "entries" | "journees" | "numer
     .sort((x, y) => y.niveau - x.niveau || y.i - x.i);
   const parEquipe = new Map<string, number>();
   matchs.slice(0, coefs.length).forEach(({ a, b }, rang) => {
-    const coef = coefs[coefs.length - 1 - rang];
-    parEquipe.set(a, coef).set(b, coef);
+    const place = coefs.length - 1 - rang;
+    parEquipe.set(a, place).set(b, place);
   });
-  return (e) => (e.j === j && e.team ? (parEquipe.get(e.team) ?? 1) : 1);
+  return parEquipe;
+}
+
+/** Le coefficient de chaque ligne ; 1 hors de la J12. */
+export function coefsPepite(saison: Pick<Saison, "entries" | "journees" | "numero">): (e: MatchEntry) => number {
+  const rangs = rangsDeLaFinale(saison);
+  return (e) => (e.j === FINALE_PEPITE.j && e.team ? (FINALE_PEPITE.coefs[rangs.get(e.team) ?? -1] ?? 1) : 1);
 }
 
 /**
@@ -386,6 +394,8 @@ export function apparierEquipes(
 }
 
 export function computeJournees(saison: Saison): Journee[] {
+  const finale = rangsDeLaFinale(saison);
+  const nomDeFinale = (j: number, equipe: string) => (j === FINALE_PEPITE.j ? MATCHS_DE_LA_FINALE[finale.get(equipe) ?? -1]?.nom : undefined);
   const byJ = new Map<number, MatchEntry[]>();
   for (const e of saison.entries) {
     const list = byJ.get(e.j) ?? [];
@@ -432,6 +442,7 @@ export function computeJournees(saison: Saison): Journee[] {
           matches.push({
             id: `j${meta.j}-m${mi}`,
             label: `Match ${mi}`,
+            ...(nomDeFinale(meta.j, a) ? { nom: nomDeFinale(meta.j, a) } : {}),
             teamA: buildTeam(meta.j, mi, a, groups.get(a)!),
             teamB: buildTeam(meta.j, mi, b, groups.get(b)!),
             ...(reglage?.heure ? { heure: reglage.heure } : {}),

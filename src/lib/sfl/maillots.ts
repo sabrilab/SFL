@@ -15,6 +15,7 @@
 // lib/sfl/matchs-du-jour.ts). Ici, ce que les écrans des joueurs en disent.
 
 import type { Journee, JourneeMatch, MatchTeam } from "@/lib/sfl/engine";
+import { nomDuMatch } from "@/lib/sfl/noms-des-matchs";
 import { MAILLOT, type Camp } from "@/lib/sfl/saisie/equipes";
 
 export type { Camp };
@@ -63,7 +64,7 @@ export function campDuJour(journee: Journee | undefined, equipe: string | null |
   if (i < 0) return null;
   const match = matches[i];
   const camp = campDansLeMatch(match, equipe);
-  return { camp, maillot: MAILLOTS[camp], match, numero: matches.length > 1 ? `Match ${i + 1}` : null };
+  return { camp, maillot: MAILLOTS[camp], match, numero: matches.length > 1 ? nomDuMatch(match, i) : null };
 }
 
 /** Le numéro d'un match quand la journée en a plusieurs (« Match 2 »), sinon null. */
@@ -71,7 +72,7 @@ export function numeroDu(journee: Journee | undefined, match: JourneeMatch): str
   const matches = journee?.matches ?? [];
   if (matches.length < 2) return null;
   const i = matches.findIndex((m) => m.id === match.id);
-  return i < 0 ? null : `Match ${i + 1}`;
+  return i < 0 ? null : nomDuMatch(matches[i], i);
 }
 
 /**

@@ -28,6 +28,7 @@
 import { honneurDe, type Decroche, type Honneur, type Surface } from "./a-l-honneur";
 import type { BoostType, Journee, JourneeMatch } from "./engine";
 import { isHidden } from "./hidden";
+import { nomDuMatch } from "./noms-des-matchs";
 import { journeeJouee } from "./saisie/mutations";
 import type { Saison } from "./saisie/types";
 import type { TropheeId } from "./trophees";
@@ -102,7 +103,7 @@ export function titresDuDimanche(
   const matchs = meta?.matches ?? [];
   const groupes: { match: string; score: string | null; noms: Set<string> | null }[] = matchs.length
     ? matchs.map((m, i) => ({
-        match: matchs.length > 1 ? `Match ${i + 1}` : "Le match",
+        match: matchs.length > 1 ? nomDuMatch(m, i) : "Le match",
         score: `${m.teamA.score}–${m.teamB.score}`,
         noms: new Set([...m.teamA.players, ...m.teamB.players].filter((p) => !p.extraTime).map((p) => p.name)),
       }))
