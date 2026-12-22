@@ -50,7 +50,16 @@ export function planche(monde = 'nord') {
   // le ginkgo : de petits éventails
   case_('ginkgo', () => { const n = 560; for (let k = 0; k < n; k++) { const a = r() * 6.283, d = Math.sqrt(r()) * C * (0.36 + 0.10 * r()), dir = r() * 6.283, l = 20 + r() * 12; x.fillStyle = encre(0.32 + 0.60 * (k / n) * (0.7 + r() * 0.3), 0.3 + r() * 0.5); x.beginPath(); x.moveTo(Math.cos(a) * d, Math.sin(a) * d); x.arc(Math.cos(a) * d, Math.sin(a) * d, l, dir - 0.95, dir + 0.95); x.fill(); } });
   // un conifère : une branche plate, ses rameaux en arête, leurs aiguilles
-  case_('aiguilles', () => { x.strokeStyle = encre(0.3, 0.3); x.lineWidth = 9; x.beginPath(); x.moveTo(0, C * 0.5); x.lineTo(0, -C * 0.44); x.stroke(); for (let c = 0; c < 3; c++) for (let k = 0; k < 30; k++) { const t = (k + r() * 0.8) / 30, Y = C * 0.48 - t * C * 0.90, l = C * 0.45 * Math.pow(1 - t, 0.75) * (0.62 + r() * 0.38) + 10; for (const s of [-1, 1]) { const a = -0.30 - r() * 0.45, dx = Math.cos(a) * s, dy = Math.sin(a), ton = 0.20 + c * 0.22 + r() * 0.18, n = Math.max(6, Math.round(l / 4.2)); for (let j = 0; j < n; j++) { const u = (j + r()) / n, X = dx * l * u + (r() - 0.5) * 5, Z = Y + dy * l * u + u * u * 30 + (r() - 0.5) * 5, g = 9 + r() * 8; for (const q of [-1, 1]) { const w = q * (0.45 + r() * 0.5); x.strokeStyle = encre(ton + r() * 0.26, r() * 0.25); x.lineWidth = 1.7; x.beginPath(); x.moveTo(X, Z); x.lineTo(X + (dx * Math.cos(w) - dy * Math.sin(w)) * g, Z + (dy * Math.cos(w) + dx * Math.sin(w)) * g); x.stroke(); } } } } });
+  case_('aiguilles', () => {
+    const tige = (x0, y0, x1, y1, e, ton) => { x.strokeStyle = encre(ton, 0.3); x.lineWidth = e; x.beginPath(); x.moveTo(x0, y0); x.lineTo(x1, y1); x.stroke(); };
+    const rameau = (x0, y0, a, l, ton) => { // un rameau et ses aiguilles, plus courtes au bout
+      const dx = Math.sin(a), dy = -Math.cos(a), n = Math.round(l / 3.1); tige(x0, y0, x0 + dx * l, y0 + dy * l, 4, ton * 0.5);
+      for (let j = 0; j < n; j++) { const u = (j + r()) / n, X = x0 + dx * l * u, Y = y0 + dy * l * u, g = (17 - 7 * u) * (0.8 + r() * 0.4); for (const q of [-1, 1]) { const w = a + q * (0.55 + r() * 0.35); x.strokeStyle = encre(ton + r() * 0.30 - 0.10, r() * 0.25); x.lineWidth = 2.6; x.beginPath(); x.moveTo(X, Y); x.lineTo(X + Math.sin(w) * g, Y - Math.cos(w) * g); x.stroke(); } }
+    };
+    tige(0, C * 0.5, 0, -C * 0.30, 8, 0.24);
+    for (let k = 0; k < 11; k++) { const t = k / 11, Y = C * 0.46 - t * C * 0.78, L = C * 0.40 * Math.pow(Math.sin(Math.PI * (0.24 + 0.70 * t)), 0.9) + 14; for (const s of [-1, 1]) { const a = s * (0.98 - t * 0.38 + (r() - 0.5) * 0.16), l = L * (0.84 + r() * 0.24), y0 = Y + s * C * 0.016; rameau(0, y0, a, l, 0.50 + r() * 0.16); for (const [u, q] of [[0.34, 0.62], [0.58, -0.55]]) rameau(Math.sin(a) * l * u, y0 - Math.cos(a) * l * u, a - s * q, l * 0.36, 0.56 + r() * 0.16); } }
+    rameau(0, C * 0.30, 0, C * 0.74, 0.62);
+  });
   // hors des feuilles, la couleur moyenne de la case (les petites tailles ne doivent pas noircir leurs bords)
   const d = x.getImageData(0, 0, L, H).data, moyenne = Array.from({ length: 8 }, () => [0, 0, 1e-6]), ou = (i, l) => ((i / l | 0) < l / 4 ? 0 : 4) + ((i % l) / (l / 4) | 0);
   for (let i = 0; i < L * H; i++) if (d[i * 4 + 3] > 200) { const m = moyenne[ou(i, L)]; m[0] += d[i * 4]; m[1] += d[i * 4 + 1]; m[2]++; }
@@ -130,16 +139,19 @@ function feuillu(graine, port, cas, { cartes = 9, bois = 7, taille = 1, gros = 1
   }
   return E.geometrie();
 }
-/** Un conifère : des étages de branches plates qui se resserrent, un peu tombantes. */
-function conifere(graine, { etages = 11, tour = 6, bois = 6 } = {}) {
-  const r = alea(graine), E = new Plant(); E.tube([v3(0, -0.02, 0), v3(0, 0.05, 0), v3(0, 0.5, 0), v3(0, 0.98, 0)], [0.026, 0.018, 0.011, 0.002], bois); const O = v3(0, 1, 0);
+/** Un conifère : des couronnes de branches qui tombent en bas et se redressent en haut, une flèche, un cœur sombre. */
+function conifere(graine, { etages = 13, tour = 6, bois = 6, gros = 1 } = {}) {
+  const r = alea(graine), E = new Plant(), O = v3(0, 1, 0); E.tube([v3(0, -0.02, 0), v3(0, 0.05, 0), v3(0, 0.5, 0), v3(0, 0.93, 0)], [0.021, 0.015, 0.009, 0.002], bois); for (let k = 0; k < E.K.length; k += 3) E.K[k] = 0.30; // (le tronc est dans l'ombre des branches)
+  const normale = (p) => v3(p.x * 3, 0.5, p.z * 3).normalize();
   for (let k = 0; k < etages; k++) {
-    const u = k / (etages - 1), y = 0.12 + 0.84 * Math.pow(u, 0.94), R = 0.235 * Math.pow(1 - u, 0.80) + 0.030, n = Math.max(3, Math.round(tour * (1 - u * 0.45)));
+    const u = k / (etages - 1), y = 0.13 + 0.77 * Math.pow(u, 0.92), R = 0.225 * Math.pow(1 - u, 0.86) + 0.042, n = Math.max(3, Math.round(tour * (1 - u * 0.40)));
     for (let i = 0; i < n; i++) {
-      const a = (i / n) * 6.283 + k * 1.1 + r() * 0.4, d = v3(Math.sin(a), 0, Math.cos(a)), l = R * (0.90 + r() * 0.24), f = d.clone().addScaledVector(O, -0.34 - 0.26 * (1 - u)).normalize(), c = v3(0, y, 0).addScaledVector(f, l * 0.50);
-      const ton = 0.78 + r() * 0.44; for (const q of [0.55, -0.75]) { const w = v3(d.z, 0, -d.x).applyAxisAngle(d, q + (r() - 0.5) * 0.4); E.carte(c, w.multiplyScalar(l * 0.60 + 0.012), f.clone().multiplyScalar(-l * 0.56), CASES.aiguilles, (p) => v3(p.x * 2.6, 0.45, p.z * 2.6).normalize(), (p) => Math.min(1, (0.12 + 0.70 * Math.hypot(p.x, p.z) / (R + 0.02) + 0.16 * u) * ton), 0.5); }
+      const a = (i / n) * 6.283 + k * 2.4 + (r() - 0.5) * 0.5, d = v3(Math.sin(a), 0, Math.cos(a)), w = v3(d.z, 0, -d.x), l = R * (0.86 + r() * 0.30), f = d.clone().addScaledVector(O, -0.42 + 1.15 * u * u + (r() - 0.5) * 0.16).normalize(), c = v3(0, y, 0).addScaledVector(f, l * 0.52), ton = 0.74 + r() * 0.40;
+      const clarte = (p) => Math.min(1, (0.10 + 0.72 * Math.pow(Math.hypot(p.x, p.z) / (R + 0.02), 1.3) + 0.20 * u) * ton), large = (l * 0.56 + 0.014) * gros;
+      for (const pli of [0.62, -0.62]) E.carte(c, w.clone().applyAxisAngle(d, pli + (r() - 0.5) * 0.3).multiplyScalar(large), f.clone().multiplyScalar(-l * 0.56), CASES.aiguilles, normale, clarte, 0.5);
     }
   }
+  for (const q of [0, 1.05, 2.09]) E.carte(v3(0, 0.93, 0), v3(Math.sin(q), 0, Math.cos(q)).multiplyScalar(0.036), v3(0, -0.082, 0), CASES.aiguilles, normale, () => 0.9, 0.5); // (la flèche)
   return E.geometrie();
 }
 /** Un arbre nu : la charpente, des branches qui se divisent, et de fins rameaux au bout. */
@@ -179,7 +191,7 @@ export function essences(monde, fin) {
     { part: 0.20, teintes: ['#86683a', '#775c36', '#8f7543', '#6c5a38'], e: 1.08, ...f(3, 'rond', k.feuilles) }, { part: 0.13, teintes: ['#94683a', '#85532f', '#a07c43'], e: 1, ...f(8, 'rond', k.claires, { taille: 1.08 }) },
     { part: 0.15, teintes: ['#8d8038', '#7c7a36', '#9c8a3e', '#6d7034'], e: 1, ...f(6, 'ovale', k.fines) }, { part: 0.10, teintes: ['#b08e3a', '#a58a40', '#9a8a3c'], e: 0.92, ...f(12, 'leger', k.fines, { blanc: true, gros: 0.72, taille: 0.96 }) },
     { part: 0.10, teintes: ['#47562a', '#3d4d27', '#525f2e'], e: 0.95, ...f(15, 'rond', k.fines) }, { part: 0.32, teintes: ['#ffffff'], e: 1.05, pres: () => nu(4, fin ? 8 : 7), loin: () => nu(4, 4) },
-    { part: 0, haut: true, teintes: ['#56602f', '#646a34', '#76703a'], e: 1.1, ...f(5, 'haut', k.fines, { gros: 0.8 }) }, { part: 0, haut: true, teintes: ['#39492c', '#324329', '#435230'], e: 1.0, pres: () => conifere(21, fin ? { etages: 15, tour: 9 } : { etages: 13, tour: 7 }), loin: () => conifere(21, { etages: 10, tour: 5, bois: 3 }) }];
+    { part: 0, haut: true, teintes: ['#56602f', '#646a34', '#76703a'], e: 1.1, ...f(5, 'haut', k.fines, { gros: 0.8 }) }, { part: 0, haut: true, teintes: ['#39492c', '#324329', '#435230'], e: 1.0, pres: () => conifere(21, fin ? { etages: 15, tour: 9 } : { etages: 14, tour: 7 }), loin: () => conifere(21, { etages: 9, tour: 5, bois: 3, gros: 1.25 }) }];
 }
 const ECORCES = { nord: [0.150, 0.126, 0.104], rio: [0.24, 0.205, 0.16], tokyo: [0.165, 0.140, 0.118] };
 /** La matière de tout ce qui pousse. U : la lumière (lumiere.js, à poser ensuite par eclairer) ; decoupe : l'image finale lisse les bords (msaa). */
