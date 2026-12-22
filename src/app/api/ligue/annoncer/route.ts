@@ -36,7 +36,9 @@ import { lireSaisonServeur } from "@/lib/sfl/saison-serveur.server";
 import { neJouePas } from "@/lib/sfl/hidden";
 import {
   convocationAAnnoncer,
+  repriseAAnnoncer,
   resultatsAAnnoncer,
+  texteReprise,
   texteResultats,
   type ConvocationOuverte,
 } from "@/lib/sfl/annonces-ligue";
@@ -114,12 +116,13 @@ export async function POST(req: NextRequest) {
   const convocation = convocationAAnnoncer(saison, (convocations?.[0] as ConvocationOuverte | undefined) ?? null, maintenant);
   const publieLe = ligne?.updated_at ? new Date(ligne.updated_at).getTime() : maintenant.getTime();
   const resultats = resultatsAAnnoncer(saison, publieLe, maintenant);
+  const reprise = repriseAAnnoncer(saison, maintenant);
   // Une révélation attendue aujourd'hui (revelation.ts) : rien n'est fini, rappeler à l'heure dite.
   const attendue = lue ? revelationAttendue(lue.direct, maintenant) : null;
   const metaAttendue = attendue != null ? lue!.direct.journees.find((m) => m.j === attendue) : undefined;
   const rev = metaAttendue ? revelation(metaAttendue, numeroSaison(lue!.direct), maintenant) : null;
   const enAttente = rev && rev.getTime() > maintenant.getTime() ? { fini: false, apres: rev.toISOString() } : attendue != null ? { fini: false } : null;
-  if (!convocation && !resultats) return NextResponse.json({ envoyes: 0, ...(enAttente ?? { fini: true }) });
+  if (!convocation && !resultats && !reprise) return NextResponse.json({ envoyes: 0, ...(enAttente ?? { fini: true }) });
 
   const cle = cleVapid();
   if (!cle) return NextResponse.json({ envoyes: 0, fini: true });
@@ -163,6 +166,14 @@ export async function POST(req: NextRequest) {
       // Les titres votés et la division : la vue figée votes posés (lue.saison), révélée.
       const { titre, texte } = texteResultats(lue?.saison ?? saison, resultats.j, joueur, lue?.divisions);
       return { titre: couper(titre, 60), texte: couper(texte, 180), url: "/ligue", tag: resultats.cle };
+    });
+    envoyes += r.envoyes;
+    fini &&= r.fini;
+  }
+  if (reprise) {
+    const r = await annoncer(sb, cle, reprise.cle, idDe, "resultats", reprise.cle, (joueur) => {
+      const { titre, texte } = texteReprise(lue?.saison ?? saison, reprise.j, joueur);
+      return { titre: couper(titre, 60), texte: couper(texte, 180), url: `/ligue/journee?j=${reprise.j}`, tag: reprise.cle };
     });
     envoyes += r.envoyes;
     fini &&= r.fini;

@@ -120,6 +120,23 @@ export function reprendreJournee(s: Saison, j: number, o: { par: string; le: str
   };
 }
 
+/** L'annonce d'une journée rattrapée reste à la une des Actus ce temps-là après sa reprise (Bola, 22/12). */
+export const ANNONCE_REPRISE = 5 * 24 * 3600_000;
+
+/**
+ * La journée rattrapée à annoncer : reprise depuis moins de ANNONCE_REPRISE,
+ * et jouée dans la vue figée (elle compte, ses stats se lisent) ; la dernière
+ * reprise s'il y en a plusieurs. null sinon.
+ */
+export function journeeRattrapee(s: Pick<Saison, "journees" | "entries">, maintenant: Date): JourneeMeta | null {
+  const depuis = (m: JourneeMeta) => maintenant.getTime() - Date.parse(m.reprise?.le ?? "");
+  return (
+    s.journees
+      .filter((m) => m.reprise && !estEnSuspens(m) && depuis(m) >= 0 && depuis(m) < ANNONCE_REPRISE && journeeJouee(s as Saison, m.j))
+      .sort((a, b) => depuis(a) - depuis(b))[0] ?? null
+  );
+}
+
 /** Rattrapée à une autre date : la date a changé depuis la suspension (la base fait le même test, public.saison_reprise). */
 export function rattrapeeAilleurs(meta: Pick<JourneeMeta, "suspens" | "date">): boolean {
   return estEnSuspens(meta) && !!meta.suspens?.date && meta.suspens.date !== meta.date;

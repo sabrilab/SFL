@@ -75,6 +75,7 @@
 // téléphone, l'ordre des blocs de la semaine vient des classes order-*).
 
 import { UneFinale } from "./une-finale";
+import { UneRattrapee } from "./une-rattrapee";
 import { formatDeDate } from "@/lib/format-date";
 import { useRouter } from "next/navigation";
 import dynamic from "next/dynamic";
@@ -1133,6 +1134,8 @@ function EpoqueEnCours({ epoques, vue, onVue, classement, exploit }: PropsEpoque
           {/* Le vote où l'on vote déjà, juste sous la rangée de la Pépite d'Or, avant tout le reste
               (Ilyes, 15/11 : « bien visibles, qu'on les trouve partout » ; vote-du-jour.tsx). */}
           {/* La finale à la une, tant que dure sa semaine (Bola, 21/12 ; une-finale.tsx). */}
+          {/* La journée rattrapée, quelques jours après sa reprise (Bola, 22/12 ; une-rattrapee.tsx). */}
+          <UneRattrapee moi={me} />
           <UneFinale />
           <VoteDuJour me={me} lesquels="ouverts" />
           {/* Le vote du public, pour qui ne joue pas la journée (Bola, 21/12 ; vote-public.tsx). */}

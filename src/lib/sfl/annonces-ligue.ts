@@ -21,6 +21,12 @@
 //     autres titres du jour (« Impact et Le Mur de ton équipe. », un même
 //     joueur peut avoir les trois) ; et sa division (« Tu montes en D2. »).
 //     Toucher ouvre les Actus.
+//   · La journée rattrapée (Bola, 22/12 : « la J5 a été rattrapée, les gens
+//     peuvent voir les stats », « envoyer la notif à tous les joueurs qui ont
+//     participé à la J5 et à toute la ligue ») : une demi-heure après sa
+//     reprise, pendant deux jours. Un joueur de la journée reçoit ses points,
+//     ses buts et ses passes ; les autres, que les stats sont là. Toucher
+//     ouvre le récap de la journée.
 // Jamais la nuit : de 22 h (22 h 30 pour les résultats) à 9 h, l'annonce
 // attend le matin.
 //
@@ -30,9 +36,10 @@ import { instantParis, jourMoisDuLibelle, labelDateFr, prochainDimanche } from "
 import { aParis } from "./divisions";
 import { findPlayerMatch } from "./engine";
 import { isHidden } from "./hidden";
-import { computeJournees } from "./saisie/engine";
+import { computeJournees, entryPP } from "./saisie/engine";
 import { appliquerMvpAuto } from "./saisie/mvp";
 import { journeeJouee, terrainDeJournee } from "./saisie/mutations";
+import { journeeRattrapee } from "./saisie/suspens";
 import { numeroSaison, type JourneeMeta, type Saison } from "./saisie/types";
 import { dernierBilan, nomDivision, type EtatDivisions } from "./divisions";
 import { nouveauRegime } from "./revelation";
@@ -151,6 +158,38 @@ export function resultatsAAnnoncer(saison: Saison, publieLe: number, maintenant:
   if (ecart < 0 || ecart > 2) return null;
   if (ecart === 0 && !nouveauRegime(numeroSaison(saison), meta.j) && ici.minutes < minutes(meta.heure ?? HEURE_LIGUE) + APRES_COUP_D_ENVOI) return null;
   return { cle: `resultats-s${numeroSaison(saison)}-j${meta.j}`, j: meta.j };
+}
+
+/** La notification d'une journée rattrapée part pendant ce temps-là après sa reprise. */
+const NOTIF_REPRISE = 2 * 24 * 3600_000;
+
+/** La journée rattrapée à annoncer par notification, ou null : reprise depuis CALME au moins, deux jours au plus, de 9 h à 22 h (Paris). */
+export function repriseAAnnoncer(saison: Saison, maintenant: Date): AnnonceResultats | null {
+  const ici = instantParis(maintenant);
+  if (ici.heure < 9 || ici.heure >= 22) return null;
+  const meta = journeeRattrapee(saison, maintenant);
+  if (!meta?.reprise) return null;
+  const depuis = maintenant.getTime() - Date.parse(meta.reprise.le);
+  if (depuis < CALME || depuis > NOTIF_REPRISE) return null;
+  return { cle: `reprise-s${numeroSaison(saison)}-j${meta.j}`, j: meta.j };
+}
+
+/** Ce qu'une journée a donné à un joueur : ses points, ses buts, ses passes ; null s'il n'y était pas. */
+export function gainDeJournee(saison: Saison, j: number, joueur: string): { points: number; buts: number; passes: number } | null {
+  if (isHidden(joueur)) return null;
+  const e = appliquerMvpAuto(saison).entries.find((x) => x.j === j && x.player === joueur && x.statut === "Présent" && !x.extraTime);
+  return e ? { points: entryPP(e), buts: e.buts, passes: e.passes } : null;
+}
+
+/** Le texte d'une journée rattrapée pour un joueur (son nom de saison). */
+export function texteReprise(saison: Saison, j: number, joueur: string): { titre: string; texte: string } {
+  const g = gainDeJournee(saison, j, joueur);
+  if (!g) return { titre: `La J${j} est rattrapée`, texte: "Les stats et le classement sont à jour." };
+  const stats = [g.buts && pluriel(g.buts, "but", "buts"), g.passes && pluriel(g.passes, "passe décisive", "passes décisives")].filter(Boolean).join(", ");
+  return {
+    titre: `La J${j} est rattrapée · +${pluriel(g.points, "point", "points")}`,
+    texte: stats ? `${stats}. Tes stats sont dans l'app.` : "Ta présence et la victoire comptent au classement.",
+  };
 }
 
 const pluriel = (n: number, un: string, des: string) => `${n} ${n > 1 ? des : un}`;

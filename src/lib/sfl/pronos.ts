@@ -45,6 +45,7 @@ import { isHidden } from "./hidden";
 import { journeesDatees, missionsDeJournee, type DimancheMissions, type LigneXp } from "./missions";
 import { entryPP } from "./saisie/engine";
 import { classables, standingsJusqua } from "./rangs";
+import { rankPlayers } from "./engine";
 import { journeeJouee } from "./saisie/mutations";
 import { journeeDuMoment } from "./saisie/suspens";
 import type { MatchEntry, Saison } from "./saisie/types";
@@ -364,7 +365,8 @@ export function resultatsDeSaison(s: Saison): Map<SujetSaison, string[]> {
   const joueurs = classables(standingsJusqua(s));
   const de = (f: (p: (typeof joueurs)[number]) => number) => premiers(new Map(joueurs.map((p) => [p.name, f(p)])));
   return new Map<SujetSaison, string[]>([
-    ["pepite", de((p) => p.pp)],
+    // Le Pépite d'Or a son départage (engine.ts, departagePepite) : ses premiers sont ceux du classement.
+    ["pepite", rankPlayers(joueurs).filter((p) => p.rank === 1 && p.pp > 0 && !isHidden(p.name)).map((p) => p.name)],
     ["buteur", de((p) => p.buts)],
     ["passeur", de((p) => p.passes)],
   ]);

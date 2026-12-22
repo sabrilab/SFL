@@ -8,7 +8,8 @@
 //   · la J3 jouée, le Pépite d'Or de la saison coupe la ligue en divisions
 //     de 30 joueurs (Sabri, 23/10 : « Il faut faire des divisions de 30
 //     joueurs ») : les 30 premiers en D1, les 30 suivants en D2, les autres
-//     en D3. À égalité de points, même division : les ex æquo de la 30e
+//     en D3. À égalité de points, le moins de matchs passe devant (21/12) ;
+//     à égalité de points et de matchs, même division : les ex æquo de la 30e
 //     place entrent tous en D1. Qui n'a pas encore joué de la saison entre
 //     en D3, la division ouverte ;
 //   · dès la J4, chaque dimanche refait les divisions de la même façon, sur
@@ -107,7 +108,7 @@ export function decouper(saison: Saison, jusqua?: number): Decoupage {
   const divisions: Record<Division, PlaceDecoupage[]> = { 1: [], 2: [], 3: [] };
   const parNom = new Map<string, PlaceDecoupage>();
   for (const p of classes) {
-    // Le rang des ex æquo est le même (rankPlayers) : à la 30e place, tous entrent.
+    // Le rang des ex æquo (mêmes points, mêmes matchs) est le même (rankPlayers) : à la 30e place, tous entrent.
     const division: Division = p.rank <= taille ? 1 : p.rank <= taille * 2 ? 2 : 3;
     const place = { nom: p.name, division, rang: p.rank, pp: p.pp };
     divisions[division].push(place);
