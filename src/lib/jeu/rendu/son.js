@@ -54,6 +54,7 @@ export function planSons(evts, M, out = []) {
       case 'but': out.push({ s: 'clameur', g: 1, pan: 0 }); break;
       case 'engagement': out.push({ s: 'sifflet', g: 0.5, n: 1, pan: 0 }); break;
       case 'hors': out.push({ s: 'sifflet', g: 0.4, n: 1, pan: 0 }); break;
+      case 'mitemps': out.push({ s: 'sifflet', g: 0.65, n: 2, pan: 0 }); break;
       case 'coupFranc': out.push({ s: 'sifflet', g: 0.55, n: 1, pan: 0 }); break;
       case 'fin': out.push({ s: 'sifflet', g: 0.7, n: 3, pan: 0 }); break;
       default: break;

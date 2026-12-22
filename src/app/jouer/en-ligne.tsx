@@ -11,6 +11,8 @@
 // L'échange de la page : l'hôte envoie « go » (graine, terrain, retard) ; l'invité prend le même terrain s'il le faut,
 // lance, et répond « parti » ; l'hôte lance alors à son tour. Plus de nouvelles de l'autre pendant 20 s : le match
 // s'arrête, chacun revient à l'écran d'avant-match.
+// (22/12) À la connexion, chacun envoie son nom et son avatar ; l'hôte compose les deux équipes avec (./effectifs.ts) et les
+// envoie : les deux appareils ont les mêmes quatorze joueurs, au point de stat près. « go » les redit, il fait foi.
 
 import { useEffect, useRef, useState } from "react";
 import { cn } from "@/lib/utils";
@@ -18,6 +20,7 @@ import { CLASSE_SCORE } from "@/lib/jeu/police.js";
 import { creerSalon, lireCode } from "@/lib/jeu/reseau/salon.js";
 import { retardPour } from "@/lib/jeu/reseau/synchro.js";
 import { lireAvatar, type Apparence } from "./avatar";
+import { memeMatch, type Humain } from "./effectifs";
 
 type Terrain = "salle" | "hippodrome";
 export type MatchLigne = {
@@ -37,7 +40,7 @@ type Salon = {
   abonner: (f: (e: EtatSalon) => void) => () => void;
   fermer: () => void;
 };
-type Go = { t: "go"; n: number; graine: number; terrain: Terrain; retard: number };
+type Go = { t: "go"; n: number; graine: number; terrain: Terrain; retard: number; l: unknown };
 type Message = Go | { t: "parti"; n: number } | { t: string; [k: string]: unknown };
 
 /** Le lien à envoyer : la même page, avec le code. */
@@ -48,11 +51,16 @@ export function useEnLigne({
   terrain,
   choisirTerrain,
   phase,
+  nom,
+  equipes,
 }: {
   match: React.RefObject<MatchLigne | null>;
   terrain: Terrain | null;
   choisirTerrain: (t: Terrain) => void;
   phase: string;
+  /** Ton nom dans l'app, et les équipes du match chargé, sous leur forme réseau (null : pas encore prêt). */
+  nom: string | null;
+  equipes: unknown;
 }) {
   const salon = useRef<Salon | null>(null);
   const [etat, setEtat] = useState<EtatSalon | null>(null);
@@ -65,13 +73,17 @@ export function useEnLigne({
   const goAttente = useRef<Go | null>(null);
   const goHote = useRef<Go | null>(null);
   const [attendLui, setAttendLui] = useState(false);
-  // (15/12) l'avatar de ton pote : ses cinq joueurs portent sa tête (chacun envoie le sien à la connexion)
-  const [avatarPote, setAvatarPote] = useState<Apparence | null>(null);
+  // (15/12) ton pote : son avatar (22/12 : sur son joueur) et son nom ; chez l'invité, les équipes de l'hôte
+  const [pote, setPote] = useState<Humain | null>(null);
+  const [equipesRecues, setEquipesRecues] = useState<unknown>(null);
+  const redemande = useRef(-1);
   const numero = useRef(0);
   const terrainVu = useRef(terrain);
+  const equipesVues = useRef(equipes);
   useEffect(() => {
     terrainVu.current = terrain;
-  }, [terrain]);
+    equipesVues.current = equipes;
+  }, [terrain, equipes]);
 
   function lancer(go: Go, equipe: number) {
     const m = match.current;
@@ -91,6 +103,12 @@ export function useEnLigne({
       choisirTerrain(go.terrain);
       return;
     }
+    // (22/12) les équipes de l'hôte, si ce ne sont pas déjà elles (demandées une seule fois par « go »)
+    if (!memeMatch(go.l, equipesVues.current)) {
+      if (redemande.current !== go.n) setEquipesRecues(go.l);
+      redemande.current = go.n;
+      return;
+    }
     if (lancer(go, 1)) {
       goAttente.current = null;
       setGoRecu(null);
@@ -106,7 +124,8 @@ export function useEnLigne({
     goAttente.current = null;
     setGoRecu(null);
     setAttendLui(false);
-    setAvatarPote(null);
+    setPote(null);
+    setEquipesRecues(null);
     if (enMatch) match.current?.enLigne.quitter();
     setEnMatch(false);
   }
@@ -120,14 +139,16 @@ export function useEnLigne({
       setEtat(e);
       if (e.etat === "connecte" && !envoye) {
         envoye = true;
-        s.envoyer({ t: "avatar", a: lireAvatar() });
+        s.envoyer({ t: "avatar", a: lireAvatar(), nom });
       }
     });
     s.surJeu = (o: Message) => {
       if (o.t === "avatar") {
-        const a = (o as { a?: unknown }).a;
+        const { a, nom: n } = o as { a?: unknown; nom?: unknown };
         // (donnée venue d'un autre appareil : un objet simple, remis dans les bornes du schéma par le jeu)
-        setAvatarPote(a && typeof a === "object" && !Array.isArray(a) ? (a as Apparence) : null);
+        setPote({ avatar: a && typeof a === "object" && !Array.isArray(a) ? (a as Apparence) : null, nom: typeof n === "string" ? n.trim().slice(0, 18) : null });
+      } else if (o.t === "equipes") {
+        if (role === "invite") setEquipesRecues((o as { l?: unknown }).l ?? null);
       } else if (o.t === "go") {
         goAttente.current = o as Go;
         setGoRecu(o as Go);
@@ -153,11 +174,17 @@ export function useEnLigne({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // l'hôte montre ses équipes dès que son pote est là, et à chaque fois qu'elles changent
+  const connecte = etat?.role === "hote" && etat.etat === "connecte";
+  useEffect(() => {
+    if (connecte && equipes) salon.current?.envoyer({ t: "equipes", l: equipes });
+  }, [connecte, equipes]);
+
   // l'hôte lance : la graine et le retard (selon l'aller-retour mesuré) partent chez l'invité
   function jouer() {
     const s = salon.current;
-    if (!s || !terrain) return;
-    const go: Go = { t: "go", n: ++numero.current, graine: 1 + Math.floor(Math.random() * 100000), terrain, retard: retardPour(s.etat.rtt ?? NaN) };
+    if (!s || !terrain || !equipes) return;
+    const go: Go = { t: "go", n: ++numero.current, graine: 1 + Math.floor(Math.random() * 100000), terrain, retard: retardPour(s.etat.rtt ?? NaN), l: equipes };
     goHote.current = go;
     setAttendLui(true);
     setMessage(null);
@@ -183,7 +210,7 @@ export function useEnLigne({
     setOuvert(false);
     setMasqueFin(true);
   };
-  return { etat, avatarPote, visible, setOuvert, cacher, enMatch, message, attendLui, goRecu, ouvrir, fermer, jouer, perdu, surPret: tenter };
+  return { etat, pote, equipesRecues, visible, setOuvert, cacher, enMatch, message, attendLui, goRecu, ouvrir, fermer, jouer, perdu, surPret: tenter };
 }
 
 type EnLigne = ReturnType<typeof useEnLigne>;

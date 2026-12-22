@@ -25,6 +25,7 @@ import { couleur, encre, tenuesDuMatch } from "@/lib/jeu/aventure/couleurs.js";
 import { CarteJoueur, type Affiche, type FicheJoueur } from "./diffusion";
 import { VraiTerrain } from "./vrai-terrain";
 import type { Apparence } from "./avatar";
+import type { Humain } from "./effectifs";
 
 // ───────────────────────────────────────────────────────────── les formes venues des fichiers purs
 export type Mission = {
@@ -49,7 +50,7 @@ type Aventure = {
   portrait: () => string | null;
 };
 /** Ce que la page reçoit pour lancer un cinq contre cinq. */
-export type MatchHistoire = { cle: string; mission: Mission; terrain: "salle" | "hippodrome"; ville: string | null; tenues: [string, string]; force: number; feminine: boolean; noms: [string, string]; lieu: string; tour: { mot: string } | null };
+export type MatchHistoire = { cle: string; mission: Mission; terrain: "salle" | "hippodrome"; ville: string | null; tenues: [string, string]; force: number; feminine: boolean; noms: [string, string]; lieu: string; tour: { mot: string } | null; toi?: Omit<Humain, "avatar"> | null };
 export type ScoreMatch = { phase: string; noirs: number; blancs: number } | null;
 const COURTS: Record<string, string> = { "Ton équipe": "TOI", "Ceux d’en face": "EUX", "Les Numéros 10": "N10", "Côte d’Ivoire": "CIV", "Afrique du Sud": "AFS" };
 const courtDe = (n: string) => COURTS[n] ?? n.replace(/^(Les|La|Le|As|O) /, "").normalize("NFD").replace(/[^A-Za-z]/g, "").slice(0, 3).toUpperCase();

@@ -6,8 +6,7 @@
 // Jamais de nom de famille, jamais de statistique de match, personne ajouté à la main. La table se refait avec
 // tools/bola27/joueurs-ligue.mts (la requête et la recette y sont) ; prochaine fois après la J12.
 //
-// tirerEquipes : les deux équipes d'un match, sept de chaque côté dont deux au banc, à la graine (le même tirage sur les
-// deux appareils d'une partie en ligne). Tous ceux qui ont leur vraie tête en sont (tetes-joueurs.js) ; les deux équipes se
+// tirerEquipes : les deux équipes d'un match, sept de chaque côté dont deux au banc, à la graine. Tous ceux qui ont leur vraie tête en sont (tetes-joueurs.js) ; les deux équipes se
 // valent ; chacun joue là où sa carte est la meilleure, le gardien est un défenseur de métier. Les stats se sentent sur le
 // terrain : sim/caractere.js.
 import { creerFlux } from './sim/hasard.js';
@@ -67,6 +66,8 @@ export const JOUEURS = TABLE.map(([nom, poste, VIT, TIR, PAS, DRI, DEF, PHY, tet
   const stats = { VIT, TIR, PAS, DRI, DEF, PHY };
   return { nom, poste, stats, note: noteDe(stats), tete };
 });
+/** Pas de photo du studio, donc pas de visage à lui : il n'est pas tiré au sort (on ne lui en invente pas un). */
+const SANS_VISAGE = ['Sosso'];
 const sansAccent = (s) => s.normalize('NFD').replace(/[^a-z0-9]/gi, '').toLowerCase();
 /** Un joueur par son nom affiché ou la clé de sa tête, sans regarder les accents ni les majuscules ; null s'il n'y est pas. */
 export function joueurDeLaLigue(nom) {
@@ -109,7 +110,7 @@ function placer(sept) {
  * déjà pris (la carte du joueur connecté, qui a sa place à lui) ; combien : 7 par équipe.
  */
 export function tirerEquipes(graine, { sans = [] } = {}) {
-  const r = creerFlux(graine, 'equipes'), exclus = new Set(sans.filter(Boolean).map((n) => joueurDeLaLigue(n)?.nom));
+  const r = creerFlux(graine, 'equipes'), exclus = new Set([...SANS_VISAGE, ...sans.filter(Boolean).map((n) => joueurDeLaLigue(n)?.nom)]);
   const reste = JOUEURS.filter((j) => !exclus.has(j.nom)), pris = reste.filter((j) => j.tete);
   const tirer = (liste) => { const j = r.choix(liste.filter((x) => !pris.includes(x))); if (j) pris.push(j); };
   while (pris.filter((j) => DEFENSIFS.test(j.poste)).length < 5) tirer(reste.filter((j) => DEFENSIFS.test(j.poste)));

@@ -8,8 +8,8 @@
 //     reste, la caméra continue) : le match ne diverge jamais, il marque au pire un temps ;
 //   · chaque appareil applique aussi SA propre intention telle qu'elle a été codée (encoder → decoder), jamais l'objet
 //     vivant : les deux simulations reçoivent exactement les mêmes nombres ;
-//   · comme la boucle ordinaire (sim/boucle.js), l'action d'un tour (passe, frappe, changer de joueur, plan de jeu) ne
-//     part qu'au premier de ses deux pas ;
+//   · comme la boucle ordinaire (sim/boucle.js), l'action d'un tour (passe, frappe, changer de joueur, plan de jeu, ordres
+//     de l'écran des compositions) ne part qu'au premier de ses deux pas ;
 //   · tous les 120 tours, une empreinte du monde (sim/monde.js empreinte) est échangée : un écart est compté (desaccords).
 //
 // Sans three ni DOM : le banc (tools/bola27/essais/en-ligne.ts) fait jouer deux mondes l'un contre l'autre.
@@ -37,7 +37,7 @@ export function decoder(o, M) {
 /** La même intention, sans ce qui ne part qu'une fois (le second pas d'un tour). */
 export function sansAction(it) {
   if (!it) return null;
-  return { ...it, action: null, changer: null, tactique: null };
+  return { ...it, action: null, changer: null, tactique: null, ordres: null };
 }
 
 /**

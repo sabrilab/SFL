@@ -321,7 +321,7 @@ function habiller(o, tenue, peau = null) {
  * apparence (tete-pate.js, footballeur seulement) : la tête du modèle est repliée et remplacée par une tête « pâte à
  * modeler », la peau du corps prend sa teinte, le corps sa taille et sa carrure ; teteFine : false sur téléphone.
  */
-export async function creerPersonnage({ modele = 'homme', tenue = 'noirs', tete = null, peau = null, packs = ['player'], echelleTete = 1.55, apparence = null, teteFine = true, numero = null }) {
+export async function creerPersonnage({ modele = 'homme', tenue = 'noirs', tete = null, peau = null, packs = ['player'], echelleTete = 1.55, apparence = null, teteFine = true, numero = null, nom = null }) {
   const gltf = await chargerCorps(modele);
   const corps = cloneSkinned(gltf.scene);
   const t = TENUES[tenue] ?? TENUES.noirs;
@@ -358,7 +358,7 @@ export async function creerPersonnage({ modele = 'homme', tenue = 'noirs', tete 
   // logos introuvables), la tenue teintée reste.
   for (const o of maillots) {
     const peauJ = morph?.peau ?? new THREE.Color(PEAU_BASE);
-    const m = await maillotPour(o, o.material, { tenue, peau: peauJ, numero }).catch(() => null);
+    const m = await maillotPour(o, o.material, { tenue, peau: peauJ, numero, nom }).catch(() => null);
     if (m) o.material = m;
   }
 

@@ -19,15 +19,19 @@ import { tirerEquipes, joueurDeLaLigue, noteDe, NUMEROS_PLACE } from './joueurs-
 /** La place de « toi » dans son équipe. */
 export const POINTE = 4;
 
-const numeroter = (eq) => eq.map((E) => E.map((p, i) => ({ ...p, numero: NUMEROS_PLACE[i] })));
+/** Le numéro va avec la place ; celui d'un humain qui a le sien reste à lui, et qui le portait prend l'autre. */
+const numeroter = (eq) => eq.map((E) => {
+  const sien = E[POINTE].numero, pris = NUMEROS_PLACE.indexOf(sien);
+  return E.map((p, i) => ({ ...p, numero: sien == null ? NUMEROS_PLACE[i] : i === POINTE ? sien : i === pris ? NUMEROS_PLACE[POINTE] : NUMEROS_PLACE[i] }));
+});
 const deLaLigue = (j) => ({ nom: j.nom, poste: j.poste, stats: j.stats, note: j.note, tete: j.tete, qui: 'ligue' });
 
-/** Un humain (toi ou ton pote) à la pointe de l'équipe E : { nom, avatar, stats, poste, note }. Rien de tout ça : inchangée. */
+/** Un humain (toi ou ton pote) à la pointe de l'équipe E : { nom, avatar, stats, poste, note, numero }. Rien de tout ça : inchangée. */
 function poserHumain(E, h, qui) {
   if (!h || !(h.nom || h.avatar || h.stats)) return E;
   const vrai = joueurDeLaLigue(h.nom), sorti = E[POINTE], stats = h.stats ?? vrai?.stats ?? sorti.stats;
   const out = [...E];
-  out[POINTE] = { nom: vrai?.nom ?? h.nom ?? (qui === 'toi' ? 'Toi' : 'Ton pote'), poste: h.poste ?? vrai?.poste ?? sorti.poste, stats, note: h.note ?? noteDe(stats), tete: vrai?.tete ?? null, qui };
+  out[POINTE] = { nom: vrai?.nom ?? h.nom ?? (qui === 'toi' ? 'Toi' : 'Ton pote'), poste: h.poste ?? vrai?.poste ?? sorti.poste, stats, note: h.note ?? noteDe(stats), tete: vrai?.tete ?? null, numero: h.numero, qui };
   // celui qui cède sa place va au banc, à la place du moins fort (jamais d'une vraie tête)
   const b = [5, 6].filter((i) => !E[i].tete).sort((a, c) => E[a].note - E[c].note)[0];
   if (b != null && (sorti.tete || sorti.note >= E[b].note)) out[b] = sorti;
@@ -76,7 +80,7 @@ export function composerMission(graine, { toi = null, vrais = [false, false], fe
     const pris = new Set(eq[0].map((p) => p.nom)), libres = PRENOMS[liste].filter((n) => !pris.has(n) && !eq[1].some((p) => p.nom === n));
     for (const p of eq[1]) if (pris.has(p.nom)) p.nom = libres.shift() ?? p.nom;
   }
-  eq[0] = poserHumain(eq[0], { nom: 'Toi', ...toi }, 'toi');
+  eq[0] = poserHumain(eq[0], { ...toi, nom: toi?.nom || 'Toi' }, 'toi');
   return numeroter(eq);
 }
 

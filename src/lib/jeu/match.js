@@ -78,7 +78,11 @@ import { creerBoucle, avancer, avancerPas, pasSuivant, joueurInterpole, balleInt
 import { creerSynchro, sansAction, PAS_PAR_TOUR } from './reseau/synchro.js';
 import { PAS, BALLON, JEU, butDe } from './sim/constantes.js';
 import { porteur, ciblePasse } from './sim/gestes.js';
+import { ordonner, souffleDe } from './sim/effectif.js';
+import { intentionVide } from './sim/ia.js';
+import { temperament } from './sim/caractere.js';
 import { SCENARIOS } from './sim/scenarios.js';
+import { regarder } from './rendu/regard.js';
 import { chargerMesuresUrl } from './sim/clips.js';
 import { changerHumains } from './sim/monde.js';
 import { creerManettes, EFFETS } from './entrees/manettes.js';
@@ -195,10 +199,13 @@ export function profilsJoueurs(graine, profils, roles, numeros) {
  * @param {{ terrain?: 'salle' | 'hippodrome', apparences?: any[] | null, photo?: string | null, surEtat?: (etat: any) => void, reduit?: boolean, duree?: number, surProgres?: (p: number) => void, surSalon?: () => void, surDemarrer?: () => void, surTouches?: (marque: string) => void, surPanneau?: () => void }} [options]
  *   photo : ta photo du studio ; surEtat : le tableau (HUD) ; reduit : « Réduire les animations » ; duree : en secondes ;
  *   surSalon : une manette demande l'écran Manettes (A / ✕ ou Menu avant le match) ; surDemarrer : Menu / Options
- *   dans l'écran Manettes ; surPanneau : Vue / Share en match (bola-app#32, lot C : masquer ou montrer le panneau des touches).
+ *   dans l'écran Manettes ; surPanneau : Vue / Share en match (bola-app#32, lot C : masquer ou montrer le panneau des touches) ;
+ *   (22/12) equipes : qui joue, sept par équipe (equipes.js), avec leurs stats ; allure(fiche) : l'apparence d'un joueur, une
+ *   promesse (null : un joueur inventé la tire de son nom, un vrai garde un visage neutre) ; miTemps : deux mi-temps. Sans
+ *   equipes (le banc d'essai), dix joueurs pareils, sans banc. Au salon, equipes(…) en change sans recharger le stade.
  */
 // eslint-disable-next-line @typescript-eslint/no-unused-vars
-export async function creerMatch(conteneur, { profils: profilsDonnes = null, apparences = null, photo = null, surEtat = () => {}, reduit = false, duree = 150, surProgres = () => {}, surSalon = () => {}, surDemarrer = () => {}, surTouches = () => {}, surPanneau = () => {}, terrain = 'salle', mission = null } = {}) {
+export async function creerMatch(conteneur, { profils: profilsDonnes = null, equipes = null, allure = null, miTemps = false, apparences = null, photo = null, surEtat = () => {}, reduit = false, duree = 150, surProgres = () => {}, surSalon = () => {}, surDemarrer = () => {}, surTouches = () => {}, surPanneau = () => {}, terrain = 'salle', mission = null } = {}) {
   // (15/12, Sabri : « tu le fais à l'hippodrome de Marcq […] le terrain city ») deux décors : le plateau BOLA (salle) et le
   // city de l'hippodrome de Marcq (plateau-hippodrome.js : le même terrain, des barrières basses, la balle sort par-dessus)
   const hippodrome = terrain === 'hippodrome';
@@ -329,30 +336,116 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, app
   // Blancs), sinon tirées au hasard à chaque match ; ?tetes=0 garde le footballeur d'origine
   const sansTetes = new URLSearchParams(location.search).get('tetes') === '0';
   const tirage = hasard((Math.random() * 2 ** 32) >>> 0);
-  const apparencesMatch = specsApparences(apparences, sansTetes, tirage);
-  if (feminine) { const { auFeminin } = await import('./aventure/tenues.js'); apparencesMatch.forEach((a, k) => { if (a && !apparences?.[k]) auFeminin(a, k); }); }
+  const { auFeminin } = feminine ? await import('./aventure/tenues.js') : {};
+  // (22/12, Bola : « mettre des vrais noms de joueurs […] avec leur caractère », « voir la composition ») les fiches de
+  // l'effectif : [équipe][joueur], dans l'ordre des places du coup d'envoi puis le banc ; null sans équipes données
+  const enFiches = (eq) => eq?.map((E, e) => E.map((p, i) => ({ ...p, e, i, temperament: temperament(p.stats, p.poste) }))) ?? null;
+  let fiches = enFiches(equipes);
+  const apparencesMatch = fiches ? [] : specsApparences(apparences, sansTetes, tirage);
+  if (auFeminin) apparencesMatch.forEach((a, k) => { if (a && !apparences?.[k]) auFeminin(a, k); });
+  const graineDuNom = (n) => { let h = 2166136261; for (const c of n) h = Math.imul(h ^ c.codePointAt(0), 16777619); return h >>> 0; };
   const specs = [];
   for (const e of [0, 1]) for (const role of ROLES) specs.push({ e, role });
   let charges = 0;
-  const vus = await Promise.all(specs.map(async ({ e, role }) => {
-    // tous les joueurs sont le footballeur de Sabri, en tenue de leur camp ; sa propre tête, pas la grosse tête photo
-    // (les têtes 3D des joueurs viendront après, avec leur accord)
+  /**
+   * Le corps d'un joueur : tous sont le footballeur de Sabri, en tenue de leur camp ; son visage, son nom et son numéro au
+   * dos. Le gardien a ses gestes à lui : un joueur de champ mis au but, ou l'inverse, a un second corps.
+   */
+  async function faireCorps(e, i, gardien, F = fiches) {
+    const P = F?.[e][i], k = e * ROLES.length + i;
+    let apparence = apparencesMatch[k] ?? null;
+    if (P && !sansTetes) {
+      const donnee = await allure?.(P).catch(() => null);
+      // un joueur inventé tire son visage de son nom, donc le même à chaque match ; à un vrai, on n'en invente pas
+      apparence = donnee ? normaliserApparence(donnee) : P.qui === 'invente' ? tirerApparence(hasard(graineDuNom(P.nom))) : normaliserApparence({});
+      if (auFeminin && !donnee) auFeminin(apparence, k);
+    }
     const perso = await creerPersonnage({
-      modele: 'footballeur', tenue: tenues[e], tete: null, peau: null, numero: NUMEROS[role],
-      apparence: apparencesMatch[e * ROLES.length + ROLES.indexOf(role)], teteFine: qualite !== 'jeuTel' && qualite !== 'jeu',
+      modele: 'footballeur', tenue: tenues[e], tete: null, peau: null, numero: P ? P.numero : NUMEROS[ROLES[i]], nom: P && P.nom !== 'Toi' && P.nom !== 'Ton pote' ? P.nom : null,
+      apparence, teteFine: qualite !== 'jeuTel' && qualite !== 'jeu',
       // (bola-app#26 : player2, keeper2, celeb2, les clips de tools/jeu-anims.mjs)
       // (bola-app#32, lot A2 : le gardien prend aussi les cycles de course du joueur, pour marcher et courir quand il sort
       // ou revient sur sa ligne ; le paquet est déjà chargé pour les joueurs de champ ; player3 : le saut par-dessus un tacle ;
       // player4 : la marche, le trot, les attentes)
-      packs: role === 'G' ? ['keeper', 'keeper2', 'player', 'celeb', 'celeb2'] : ['player', 'player2', 'player3', 'player4', 'celeb', 'celeb2'],
+      packs: gardien ? ['keeper', 'keeper2', 'player', 'celeb', 'celeb2'] : ['player', 'player2', 'player3', 'player4', 'celeb', 'celeb2'],
     });
     // (le city de l'hippodrome : les joueurs projettent leur ombre au soleil, plateau.ombresJoueurs)
     perso.racine.traverse((o) => { o.castShadow = !!pl.ombresJoueurs && !!o.isMesh; });
-    surProgres(0.4 + (++charges / specs.length) * 0.55);
+    const os = [];
+    perso.corps.traverse((o) => { if (o.isBone) os.push(o); });
+    perso.racine.visible = false;
     monde.add(perso.racine);
-    const anim = creerAnimateur(perso, { gardien: role === 'G', reduit, versMonde3: (v, out) => versMondeDir(v, out) });
-    return { e, role, perso, anim, interp: { x: 0, z: 0, cap: 0 }, prec: { x: 0, z: 0 }, cache: {} };
+    return { i, perso, os, anim: creerAnimateur(perso, { gardien, reduit, versMonde3: (v, out) => versMondeDir(v, out) }) };
+  }
+  // les corps faits : « équipe:joueur:métier » → le corps, ou null pendant qu'il se fait
+  let corpsFaits = new Map();
+  const cleCorps = (e, i, gardien) => `${e}:${i}:${gardien ? 'g' : 'c'}`;
+  // les dix places du terrain ; chacune montre le corps du joueur qui l'occupe (poserCorps)
+  const vus = await Promise.all(specs.map(async ({ e, role }, k) => {
+    const c = await faireCorps(e, k % 5, role === 'G');
+    corpsFaits.set(cleCorps(e, k % 5, role === 'G'), c);
+    surProgres(0.4 + (++charges / specs.length) * 0.55);
+    return { e, role, interp: { x: 0, z: 0, cap: 0 }, prec: { x: 0, z: 0 }, cache: {}, ...c };
   }));
+  /** Un corps qui ne servira plus : hors de la scène, sa mémoire rendue (la géométrie est commune à tous). */
+  const jeter = ({ perso }) => { perso.racine.removeFromParent(); perso.racine.traverse((o) => o.skeleton?.dispose()); perso.liberer(); };
+  /** Le corps d'un joueur s'il est fait ; sinon il se fait (sans bloquer le jeu) et prendra sa place ensuite. */
+  function corpsDe(e, i, gardien) {
+    const cle = cleCorps(e, i, gardien), ici = corpsFaits;
+    if (!ici.has(cle)) {
+      ici.set(cle, null);
+      faireCorps(e, i, gardien).then((c) => { if (detruit || ici !== corpsFaits) { jeter(c); return; } ici.set(cle, c); poserCorps(); }, () => ici.delete(cle));
+    }
+    return corpsFaits.get(cle) ?? null;
+  }
+  /** Chaque place montre son joueur (sim/effectif.js) : après un changement, un nouveau match, un corps qui vient d'être fait. */
+  function poserCorps() {
+    if (!fiches) return;
+    for (const e of [0, 1]) {
+      const place = m().effectif?.[e].place, veut = ROLES.map((_, k) => corpsDe(e, place ? place[k] : k, k === 0));
+      if (veut.some((c) => !c)) continue; // (un corps se fait encore : les anciens restent, tous ensemble)
+      const V = vus.slice(e * 5, e * 5 + 5);
+      V.forEach((v, k) => { if (v.perso !== veut[k].perso) v.perso.racine.visible = false; });
+      V.forEach((v, k) => { if (v.perso !== veut[k].perso) { Object.assign(v, veut[k], { cache: {} }); v.prec.x = v.prec.z = 1e4; } });
+    }
+  }
+  /** Les remplaçants : leur corps se fait une fois le match affiché, un par un, pour ne rien faire attendre. */
+  async function faireBanc() {
+    const ici = corpsFaits;
+    for (const i of [5, 6]) for (const e of [0, 1]) {
+      await new Promise((r) => setTimeout(r, 150));
+      if (detruit || ici !== corpsFaits) return;
+      if (![true, false].some((g) => ici.has(cleCorps(e, i, g)))) corpsDe(e, i, false);
+      while (!detruit && ici.get(cleCorps(e, i, false)) === null) await new Promise((r) => setTimeout(r, 60));
+    }
+  }
+  /**
+   * D'autres équipes, au salon : leurs dix corps se font pendant que les anciens restent, puis tout change d'un coup, sur un
+   * match neuf. Faux si le match est parti entre-temps, si d'autres équipes encore ont été demandées, ou si un corps n'a pas
+   * pu se faire : les anciennes équipes restent alors.
+   */
+  let demandeEquipes = 0;
+  async function changerEquipes(eq, allureDe) {
+    const n = ++demandeEquipes, F = enFiches(eq), corps = new Map();
+    allure = allureDe;
+    const faits = await Promise.allSettled(specs.map(async ({ e, role }, k) => { corps.set(cleCorps(e, k % 5, role === 'G'), await faireCorps(e, k % 5, role === 'G', F)); if (!detruit) surProgres(corps.size / specs.length); }));
+    const salon = m().phase === 'attente' || m().phase === 'fin';
+    const jetes = detruit || n !== demandeEquipes || !salon || faits.some((r) => r.status === 'rejected') ? corps : corpsFaits;
+    if (jetes !== corps) {
+      fiches = F; corpsFaits = corps; choisie[0] = choisie[1] = null; portraits.oublier();
+      nouveauMonde(graine + 1); majEtat(); signaler(); faireBanc();
+    }
+    for (const c of jetes.values()) if (c) jeter(c);
+    return jetes !== corps;
+  }
+  // les fiches des dix joueurs du terrain, place par place (G D L R A, Noirs puis Blancs) : elles suivent les changements
+  let auJeu = [];
+  function majFiches() {
+    if (!fiches) return;
+    auJeu = vus.map(({ e, role }, k) => ({ ...fiches[e][m().effectif[e].place[k % 5]], role }));
+  }
+  /** La place (0 à 9) où joue l'humain de l'équipe e : la pointe, ou celle où il s'est mis. */
+  const placeDe = (e) => { const k = m().effectif?.[e].place.indexOf(4) ?? 4; return e * 5 + (k >= 0 && k < 5 ? k : 4); };
   // (15/12) au city de l'hippodrome : des groupes de spectateurs autour et l'arbitre en jaune (rendu/figurants.js)
   const figurants = hippodrome ? await creerFigurants({ scene: pl.scene, qualite, reduit }).catch(() => null) : null;
   if (figurants) figurants.groupe.traverse((o) => { if (o.isMesh) o.castShadow = !!pl.ombresJoueurs; });
@@ -394,64 +487,80 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, app
   // ── (17/12) les portraits des cartes : chaque joueur pris en photo dans le match, de face, à hauteur de visage ──
   // (Sabri : « quand les cartes arrivent, il faut que ce soit exactement celles de l'application ») la carte de l'app
   // veut un portrait carré, les yeux à 0,382 de sa hauteur : on le prend dans la scène même (le stade derrière, les
-  // autres joueurs cachés le temps de la photo), une seule fois par match, dans l'écran puis recopié dans une toile.
-  // Rien n'est alloué ensuite ; le direct repeint l'écran à l'image suivante.
+  // autres joueurs cachés le temps de la photo), une seule fois par joueur, dans l'écran puis recopié dans une toile.
+  // (22/12) un par image, dès le salon, remplaçants compris : l'écran des compositions les montre tous. Un remplaçant
+  // prend, le temps de la photo, la place et la pose du relayeur de son équipe. Chacun regarde l'objectif, devant un fond de
+  // studio clair, comme les photos de l'app : le numéro, à l'encre noire, s'y lit.
   const portraits = (() => {
-    const cache = new Array(10).fill(null);
+    const faits = new Map(), cle = (e, i) => `${e}:${i}`;
     const pt = new THREE.Vector3(), av = new THREE.Vector3();
-    let toile = null, faits = false;
-    function capturer() {
-      if (faits || ar.actif || !vus.length) return;
-      faits = true;
-      // (la photo passe par le rendu du match lui-même, post-production comprise : la caméra du jeu est posée devant le
-      // joueur le temps d'une image, puis rendue ; le carré du milieu de l'écran est recopié)
-      const dom = renderer.domElement, D = Math.min(dom.width, dom.height);
+    let toile = null, essais = 0, fond = null;
+    /** Le fond du studio : un dégradé clair, derrière la tête, face à l'objectif. */
+    function creerFond() {
+      const c = document.createElement('canvas'), x = c.getContext('2d');
+      c.width = c.height = 64;
+      const g = x.createRadialGradient(32, 26, 4, 32, 32, 40);
+      g.addColorStop(0, '#f4f5f6'); g.addColorStop(1, '#b9bdc2');
+      x.fillStyle = g; x.fillRect(0, 0, 64, 64);
+      const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
+      const f = new THREE.Mesh(new THREE.PlaneGeometry(1.1, 1.1), new THREE.MeshBasicMaterial({ map: t, fog: false }));
+      f.visible = false; pl.scene.add(f);
+      return f;
+    }
+    /** Le prochain joueur sans portrait : { e, i, k (sa place), corps (s'il est au banc) } */
+    function suivant() {
+      const k = vus.findIndex((v, n) => !m().joueurs[n].absent && !faits.has(cle(v.e, v.i)));
+      if (k >= 0) return { e: vus[k].e, i: vus[k].i, k };
+      for (const [c, corps] of corpsFaits) { const e = +c[0]; if (corps && !faits.has(cle(e, corps.i)) && !vus.some((v) => v.perso === corps.perso)) return { e, i: corps.i, k: e * 5 + 3, corps }; }
+      return null;
+    }
+    /** Une photo, si quelqu'un l'attend et que tout le monde est debout ; vrai s'il en reste peut-être d'autres. */
+    function prendre() {
+      const M = m();
+      if (essais > 30 || ar.actif || !banc.rendu || !(M.phase === 'attente' || M.phase === 'intro' || M.phase === 'engagement' || M.phase === 'mitemps')) return false;
+      const q = suivant();
+      if (!q) return false;
+      const dom = renderer.domElement, D = Math.min(dom.width, dom.height), perso = (q.corps ?? vus[q.k]).perso;
       toile ??= document.createElement('canvas');
       toile.width = 300; toile.height = 300;
-      const ctx = toile.getContext('2d');
-      const vis = vus.map((v) => v.perso.racine.visible), balleVue = balle.visible;
-      const reps = [...objetsReperes, ...fleches].map((o) => o.visible);
-      const pos0 = camera.position.clone(), q0 = camera.quaternion.clone(), fov0 = camera.fov;
-      let trainees0 = null;
+      const caches = [...vus.map((v) => v.perso.racine), balle, ...objetsReperes, ...fleches].map((o) => [o, o.visible]);
+      const pos0 = camera.position.clone(), q0 = camera.quaternion.clone(), fov0 = camera.fov, far0 = camera.far;
       try {
-        for (const o of [...objetsReperes, ...fleches]) o.visible = false;
-        balle.visible = false;
-        // (les traînées de mouvement mêleraient deux portraits)
-        if (pl.trainees) { trainees0 = pl.trainees.enabled; pl.trainees.enabled = false; }
-        // le champ vertical tel que le carré du milieu ait 26° de côté, quel que soit le sens de l'écran
-        const carre = Math.min(1, camera.aspect);
-        camera.fov = THREE.MathUtils.radToDeg(2 * Math.atan(Math.tan(THREE.MathUtils.degToRad(13)) / carre));
+        for (const [o] of caches) o.visible = false;
+        fond ??= creerFond();
+        const R = perso.racine, I = vus[q.k].interp;
+        if (q.corps) { R.position.set(I.x, 0, I.z); R.rotation.y = I.cap; q.corps.anim.maj(etatAnim(M, M.joueurs[q.k], I, null, bVue, { saut: true }, R * kBalle, 0), 1 / 60); }
+        R.visible = true; R.updateMatrixWorld(true);
+        const tete = perso.os?.head ?? perso.os?.neck;
+        if (tete) tete.getWorldPosition(pt); else { R.getWorldPosition(pt); pt.y += 1.65; }
+        R.getWorldDirection(av); av.y = 0; av.normalize();
+        // (la photo passe par le rendu du match lui-même, post-production comprise ; le champ vertical est tel que le carré du
+        // milieu ait 26° de côté, quel que soit le sens de l'écran ; le cadre : la tête et le haut des épaules, les yeux un peu
+        // au-dessus du milieu, comme la photo de l'app)
+        camera.fov = THREE.MathUtils.radToDeg(2 * Math.atan(Math.tan(THREE.MathUtils.degToRad(13)) / Math.min(1, camera.aspect)));
+        camera.far = 4; // (derrière le fond, rien n'est dessiné)
         camera.updateProjectionMatrix();
-        for (let k = 0; k < vus.length; k++) {
-          if (!vis[k]) continue;
-          for (let i = 0; i < vus.length; i++) vus[i].perso.racine.visible = i === k;
-          const R = vus[k].perso.racine, os = vus[k].perso.os, tete = os?.head ?? os?.neck;
-          R.updateMatrixWorld(true);
-          if (tete) tete.getWorldPosition(pt); else { R.getWorldPosition(pt); pt.y += 1.65; }
-          R.getWorldDirection(av); av.y = 0; av.normalize();
-          // (le cadre : la tête et le haut des épaules ; les yeux un peu au-dessus du milieu, comme la photo de l'app)
-          camera.position.set(pt.x + av.x * 1.25 + av.z * 0.16, pt.y + 0.05, pt.z + av.z * 1.25 - av.x * 0.16);
-          camera.lookAt(pt.x, pt.y - 0.02, pt.z);
-          camera.updateMatrixWorld();
-          pl.rendre(performance.now() / 1000);
-          ctx.drawImage(dom, (dom.width - D) / 2, (dom.height - D) / 2, D, D, 0, 0, 300, 300);
-          cache[k] = toile.toDataURL('image/jpeg', 0.86);
-        }
+        camera.position.set(pt.x + av.x * 1.25 + av.z * 0.16, pt.y + 0.05, pt.z + av.z * 1.25 - av.x * 0.16);
+        camera.lookAt(pt.x, pt.y - 0.02, pt.z);
+        camera.updateMatrixWorld();
+        regarder(perso, camera.position, 0.92);
+        fond.position.copy(pt).addScaledVector(av, -0.6); fond.quaternion.copy(camera.quaternion); fond.visible = true;
+        pl.rendre(performance.now() / 1000);
+        toile.getContext('2d').drawImage(dom, (dom.width - D) / 2, (dom.height - D) / 2, D, D, 0, 0, 300, 300);
+        faits.set(cle(q.e, q.i), toile.toDataURL('image/jpeg', 0.86));
       } catch {
-        /* une photo ratée : la carte garde son initiale en filigrane */
+        essais++; /* une photo ratée : la carte garde son initiale en filigrane */
       } finally {
-        vus.forEach((v, i) => { v.perso.racine.visible = vis[i]; });
-        [...objetsReperes, ...fleches].forEach((o, i) => { o.visible = reps[i]; });
-        balle.visible = balleVue;
-        camera.position.copy(pos0); camera.quaternion.copy(q0); camera.fov = fov0; camera.updateProjectionMatrix(); camera.updateMatrixWorld();
-        if (pl.trainees && trainees0 != null) pl.trainees.enabled = trainees0;
+        perso.racine.visible = false;
+        if (fond) fond.visible = false;
+        for (const [o, v] of caches) o.visible = v;
+        camera.position.copy(pos0); camera.quaternion.copy(q0); camera.fov = fov0; camera.far = far0; camera.updateProjectionMatrix(); camera.updateMatrixWorld();
       }
+      // (la page n'est prévenue que toutes les cinq photos, et à la dernière)
+      if (faits.size % 5 === 0 || !suivant()) { etat.photos = faits.size; signaler(); }
+      return true;
     }
-    return {
-      /** le portrait du joueur j (une data URL), pris au premier appel quand le match est sur le terrain */
-      prendre(j) { if (!faits && m().phase !== 'attente') capturer(); return cache[j] ?? null; },
-      oublier() { faits = false; cache.fill(null); },
-    };
+    return { prendre, oublier() { faits.clear(); essais = 0; }, de: (P) => (P ? faits.get(cle(P.e, P.i)) ?? null : null) };
   })();
 
   // ── (bola-app#32, lot C) les repères, une seule famille, noir et blanc (Sabri, 18/11 21:09 : « un curseur au-dessus
@@ -560,10 +669,14 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, app
   // (17/12, Sabri : « quand les cartes arrivent, il faut que ce soit exactement celles de l'application ») les dix
   // fiches des cartes de l'app (BolaCard) : nom d'utilisateur, poste de l'app, numéro du maillot, note et six stats ;
   // l'attaquant de chaque camp est le profil de son camp (le tien, chez les Noirs)
-  const joueursProfils = profilsJoueurs(graine, profils, ROLES, NUMEROS);
-  let monde0 = creerMonde({ graine, duree, humains: [true, false], aides: [1, 0], tactiques: tactiquesTirees, terrain, force });
+  // (22/12) avec de vraies équipes, ces fiches sont les leurs (majFiches)
+  auJeu = fiches ? [] : profilsJoueurs(graine, profils, ROLES, NUMEROS).map((P, k) => ({ ...P, i: k % 5 }));
+  // (22/12) qui joue et comment il joue (sim/caractere.js, sim/effectif.js), et la mi-temps ; sans équipes, le monde du banc
+  const reglesMatch = () => ({ terrain, force, equipes: fiches?.map((E) => E.map((P) => P.stats)) ?? null, miTemps: !!miTemps });
+  let monde0 = creerMonde({ graine, duree, humains: [true, false], aides: [1, 0], tactiques: tactiquesTirees, ...reglesMatch() });
   let boucleSim = creerBoucle(monde0);
   const m = () => boucleSim.m;
+  majFiches();
   // banc d'essai : l'IA joue aussi les Noirs (auto), le rendu peut être coupé ; pas = secondes de simulation par image
   // (ralenti : le ralenti du but aussi quand l'IA joue seule, pour le banc ; il ne l'est pas d'ordinaire)
   const banc = { auto: false, rendu: true, pas: 0, stats: monde0.stats, ralenti: false };
@@ -573,7 +686,7 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, app
   // (lot C) panneau : ce que montre le panneau des touches, une entrée par équipe humaine : { e, appareil ('xbox' |
   // 'playstation' | 'clavier' | 'pouce'), phase ('attaque' | 'libre' | 'defense'), mod ('L1' | 'R1' | 'R2' | 'L2' | null),
   // numero (la manette, quand deux humains jouent) }
-  const etat = { terrain: hippodrome ? 'hippodrome' : 'salle', phase: 'attente', noirs: 0, blancs: 0, reste: duree, message: null, buteur: null, pause: false, manettes: false, ralenti: false, demo: false, qualite: mode, tactique: null, panneau: [], elan: [0, 0], fiche: null, enLigne: null, plus: null, annonce: null, buts: [] };
+  const etat = { terrain: hippodrome ? 'hippodrome' : 'salle', phase: 'attente', noirs: 0, blancs: 0, reste: duree, message: null, buteur: null, pause: false, manettes: false, ralenti: false, demo: false, qualite: mode, tactique: null, panneau: [], elan: [0, 0], fiche: null, enLigne: null, plus: null, annonce: null, buts: [], photos: 0, prets: [false, false] };
   let demo = false, demoDepuis = 0, demoDepuisS = null, demoClavier = 0, demoFin = 0, numTactique = 0, tBoucle = 0;
   // la fiche de fin : ce que chaque équipe a fait, compté par la vue sur les événements (la simulation n'en sait rien)
   const fait = { balle: [0, 0], frappes: [0, 0], reprises: [0, 0], arrets: [0, 0] };
@@ -657,9 +770,13 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, app
   }
   /** (15/12, en ligne) l'intention de l'équipe de cet appareil seulement, lue une fois par tour (reseau/synchro.js) */
   function lireMienne() {
-    if (m().phase !== 'jeu' || pause) return null;
     const eq = manettes.equipes();
-    return eq[moi] ? manettes.intention(moi) : clavierJoue() ? intentionDe(cmdClavier) : tactileJoue() ? intentionDe(cmdTactile) : pouceJoue() ? lireEntree() : null;
+    const it = m().phase !== 'jeu' || pause ? null : eq[moi] ? manettes.intention(moi) : clavierJoue() ? intentionDe(cmdClavier) : tactileJoue() ? intentionDe(cmdTactile) : pouceJoue() ? lireEntree() : null;
+    if (!ordresALire.length) return it;
+    // (22/12) les ordres de l'écran des compositions partent avec l'intention de ce tour, quelle que soit la phase
+    const ordres = ordresALire.splice(0), k = ligne.S.tour + ligne.S.retard;
+    for (const o of ordres) ordresPartis.push({ o, k });
+    return { ...(it ?? intentionVide()), ordres };
   }
   function lireEntrees() {
     if (scene) return scene.entrees(m());
@@ -669,6 +786,41 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, app
     entrees[1] = eq[1] ? manettes.intention(1) : null;
     return entrees;
   }
+  // ── (22/12) les ordres de l'écran des compositions (compo.tsx → sim/effectif.js) ──
+  // Seul, un ordre s'applique tout de suite, même en pause. À deux, il part avec l'intention du tour et tombe au même pas sur
+  // les deux appareils : d'ici là, l'écran montre déjà ce qu'il fera (compo). Ce qui est choisi hors du match reste choisi
+  // au match suivant ; un changement en cours de match, non. e : l'équipe de cet appareil (au salon, la page la connaît
+  // avant le match : les Blancs pour l'invité).
+  const ordresALire = [], ordresPartis = [], choisie = [null, null];
+  function ordre(o, e = moi) {
+    if (!m().effectif && !o.pret) return;
+    const M = m(), hors = M.phase === 'attente' || M.phase === 'fin';
+    if (ligne && !hors) ordresALire.push(o);
+    else { ordonner(M, e, o); if (hors) choisie[e] = compo(e); }
+    signaler();
+  }
+  /** Une équipe à cet instant : ses sept fiches dans l'ordre des places (les deux dernières au banc), leur souffle, son dispositif, son plan. */
+  function compo(e) {
+    const M = m(), E = M.effectif?.[e], T = M.tactique[e];
+    if (!E) return null;
+    const c = { place: [...E.place], dispositif: T.dispositif, plan: T.choisi ?? T.plan, choisi: T.choisi };
+    if (ligne && e === moi) {
+      while (ordresPartis.length && ordresPartis[0].k < ligne.S.tour) ordresPartis.shift();
+      for (const o of [...ordresPartis.map((q) => q.o), ...ordresALire]) {
+        if (o.changement) { const [a, b] = o.changement; [c.place[a], c.place[b]] = [c.place[b], c.place[a]]; }
+        if (o.dispositif) c.dispositif = o.dispositif;
+        if (o.plan) c.plan = c.choisi = o.plan;
+      }
+    }
+    return { ...c, joueurs: c.place.map((i) => ({ ...fiches[e][i], souffle: souffleDe(M, e, i) })) };
+  }
+  /** Les ordres qui mènent de l'équipe de départ à la composition c. */
+  function ordresVers(c) {
+    const out = [{ dispositif: c.dispositif, plan: c.choisi }], p = c.place.map((_, i) => i);
+    c.place.forEach((i, k) => { const b = p.indexOf(i); if (b !== k) { out.push({ changement: [k, b] }); [p[k], p[b]] = [p[b], p[k]]; } });
+    return out;
+  }
+
   const humainsVoulus = [true, false], aidesVoulues = [1, 0];
   /** Relu à chaque image : une manette branchée, débranchée, rejointe, et le monde suit au pas suivant. */
   function majHumains() {
@@ -738,22 +890,24 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, app
       switch (e.type) {
         case 'frappe': if (eqDe(e.j) != null) { fait.frappes[eqDe(e.j)]++; const J = M.joueurs[e.j]; dernierTir = { j: e.j, x: J.p.x, z: J.p.z, t: M.t }; } secouer(eqDe(e.j), EFFETS.frappe(e.p ?? 0.5), 18); break;
         case 'passe': if (eqDe(e.j) != null) dernierePasse[eqDe(e.j)] = { j: e.j, t: M.t }; if (!eq[eqDe(e.j)]) secouer(eqDe(e.j), null, 8); break;
-        case 'arret': case 'parade': case 'capte': if (eqDe(e.j) != null) { fait.arrets[eqDe(e.j)]++; if (e.type !== 'capte' || e.tir) annoncer({ type: 'arret', j: e.j, e: eqDe(e.j) }, 9); } break;
+        case 'arret': case 'parade': case 'capte':
+          // (bola-app#32, lot C) une parade du gardien : un ralenti bref pour le spectateur (IA contre IA)
+          if (e.type === 'parade') grosseAction(true);
+          if (eqDe(e.j) != null) { fait.arrets[eqDe(e.j)]++; if (e.type !== 'capte' || e.tir) annoncer({ type: 'arret', j: e.j, e: eqDe(e.j) }, 9); } break;
         case 'tacleBalle': case 'tacleJambes': if (e.type === 'tacleBalle' && eqDe(e.j) != null) fait.reprises[eqDe(e.j)]++; secouer(eqDe(e.j), EFFETS.tacle(), 14); break;
         case 'chute': if (joue(e.j)) secouer(eqDe(e.j), EFFETS.chute(), 22); break;
         case 'epaule': for (const i of [e.a, e.b]) if (joue(i) && eq[eqDe(i)]) manettes.vibrer(eqDe(i), EFFETS.epaule()); break;
         case 'poteau': annoncer({ type: 'poteau', j: e.j ?? null, e: eqDe(e.j) }, 6); if (!banc.auto) { for (const k of [0, 1]) if (eq[k]) manettes.vibrer(k, EFFETS.poteau()); if (!eq[moi] && M.humains[moi]) vibrer(12); } grosseAction(e.force > 7); break;
-        // (bola-app#32, lot C) une parade du gardien : un ralenti bref pour le spectateur (IA contre IA)
-        case 'parade': grosseAction(true); break;
         case 'but':
           banc.stats.buts = M.stats.buts;
           etat.message = 'BUT';
-          etat.buteur = e.j === MOI ? 'moi' : e.e === 0 ? 'noirs' : 'blancs';
+          etat.buteur = e.j === placeDe(moi) ? 'moi' : e.e === 0 ? 'noirs' : 'blancs';
           cam.buteur = e.j;
           {
             // (17/12) la diffusion : le buteur, sa passe décisive (la dernière passe de son camp, moins de 6 s avant), la minute
             const P = dernierePasse[e.e], passeur = P && P.j !== e.j && M.t - P.t < 6 ? P.j : null;
-            const b = { j: e.j, e: e.e, passeur, joue: Math.max(0, duree - Math.max(0, M.reste)), score: [M.score[0], M.score[1]] };
+            // (22/12) avec les fiches du buteur, du passeur et du gardien battu : un changement ne les fait pas changer de nom
+            const b = { j: e.j, e: e.e, passeur, joue: Math.max(0, duree - Math.max(0, M.reste)), score: [M.score[0], M.score[1]], P: auJeu[e.j], passeurP: passeur != null ? auJeu[passeur] : null, gardienP: auJeu[(1 - e.e) * 5] };
             etat.buts = [...etat.buts, b];
             annoncer({ type: 'but', ...b }, 0);
           }
@@ -763,6 +917,8 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, app
           secouer(e.e, EFFETS.but(), [30, 40, 60]);
           break;
         case 'engagement': etat.message = null; etat.buteur = null; break;
+        // (22/12) un changement : le nouveau prend le corps de sa place, et la télé le dit quand le jeu reprend
+        case 'changement': changes[e.e] ??= auJeu.slice(e.e * 5, e.e * 5 + 5); majFiches(); poserCorps(); break;
         // l'élan (sim/constantes.js, ELAN) : l'impact se lit au sol, sur la balle, dans la manette et dans un temps
         // très court de jeu ralenti ; la caméra, elle, ne bouge pas
         case 'surpuissance': { const J = M.joueurs[e.j]; impacts.onde(M.t, J.p.x, J.p.z, 1); /* (17/12, Sabri : le tracé derrière la balle « fait très bas de gamme ») plus de sillage */ if (!reduit && !banc.auto) { ralenti = 0.22; ralentiFin = 0.16; } secouer(e.e, EFFETS.surpuissance(), [40, 30, 40]); break; }
@@ -792,14 +948,31 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, app
     ralenti = 0.45; ralentiFin = 0.6;
   }
 
+  // (22/12) les cinq qui jouaient avant le ou les changements de chaque équipe, tant que la télé ne les a pas annoncés
+  const changes = [null, null];
+  function direChangements() {
+    for (const e of [moi, 1 - moi]) {
+      const avant = changes[e];
+      if (!avant) continue;
+      if (performance.now() / 1000 - tAnnonce < 3) return; // (la languette d'avant se lit encore)
+      changes[e] = null;
+      const apres = auJeu.slice(e * 5, e * 5 + 5), sans = (A, B) => A.filter((P) => !B.some((q) => q.i === P.i)).map((P) => P.nom);
+      const entrent = sans(apres, avant), sortent = sans(avant, apres);
+      if (entrent.length) annoncer({ type: 'changement', e, entrent, sortent }, 0);
+    }
+  }
+
   function majEtat() {
     const M = m();
     const changePhase = etat.phase !== M.phase;
+    if ((changes[0] || changes[1]) && !pause) { if (M.phase === 'jeu' || M.phase === 'engagement') direChangements(); else if (M.phase === 'attente' || M.phase === 'fin') changes[0] = changes[1] = null; }
     // la possession : les pas de jeu où une équipe porte la balle
     if (M.phase === 'jeu' && M.pas !== faitPas) { const q = porteur(M); if (q) fait.balle[q.e] += Math.max(0, M.pas - (faitPas ?? M.pas - 1)); }
     faitPas = M.pas;
     if (changePhase && (etat.phase === 'attente' || etat.phase === 'fin')) viderCompte();
-    if (changePhase && M.phase === 'fin') {
+    // (22/12) la fiche des chiffres : à la mi-temps, puis à la fin
+    if (changePhase && etat.phase === 'mitemps') etat.fiche = null;
+    if (changePhase && (M.phase === 'fin' || M.phase === 'mitemps')) {
       const tot = fait.balle[0] + fait.balle[1], pn = tot ? Math.round((100 * fait.balle[0]) / tot) : 50;
       etat.fiche = { possession: [pn, 100 - pn], frappes: [...fait.frappes], reprises: [...fait.reprises], arrets: [...fait.arrets] };
     }
@@ -812,10 +985,12 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, app
     const e0 = Math.round((M.elan?.[0] ?? 0) * 24) / 24, e1 = Math.round((M.elan?.[1] ?? 0) * 24) / 24;
     const changeElan = e0 !== etat.elan[0] || e1 !== etat.elan[1];
     if (changeElan) etat.elan = [e0, e1];
+    const changePret = M.phase === 'mitemps' && (M.pret[0] !== etat.prets[0] || M.pret[1] !== etat.prets[1]);
+    if (changePret || (changePhase && M.phase !== 'mitemps')) etat.prets = M.phase === 'mitemps' ? [M.pret[0], M.pret[1]] : [false, false];
     const s = Math.ceil(etat.reste);
     // (17/12) la dernière minute, annoncée une fois (sauf si le match est plus court qu'elle)
     if (M.phase === 'jeu' && duree > 90 && derniereSeconde > 60 && s === 60) annoncer({ type: 'minute' }, 0);
-    if (changePhase || changeElan || s !== derniereSeconde) { derniereSeconde = s; signaler(); }
+    if (changePhase || changeElan || changePret || s !== derniereSeconde) { derniereSeconde = s; signaler(); }
     majPanneau();
   }
 
@@ -955,7 +1130,7 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, app
   const vitrineActive = () => !!vitrine && (m().phase === 'attente' || m().phase === 'fin') && !demo && !scene && !banc.auto && !simGelee(RL) && !cam.fixe && !renderer.xr.isPresenting && !ar.actif;
   const ECART_V = 0.62, PLACE_V = 0.95; // l'écart des deux joueurs ; seul, la place du « + » à ta droite
   function poserVitrine() {
-    const a = vitrine.equipe === 1 ? 9 : 4, b = vitrine.equipe === 1 ? 4 : 9;
+    const a = placeDe(vitrine.equipe), b = placeDe(1 - vitrine.equipe);
     for (let i = 0; i < vus.length; i++) {
       const r = vus[i].perso.racine;
       if (i === a) { r.visible = true; r.position.set(vitrine.pote ? -ECART_V : 0, 0, 0); r.rotation.y = vitrine.pote ? 0.18 : 0; }
@@ -969,11 +1144,13 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, app
     const t = Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2), asp = camera.aspect;
     // la moitié de ce qu'on veut voir : 1,5 m de large (les deux joueurs, ou toi et la place du « + »), 1,2 m de haut
     const d = Math.max(1.2 / t, 1.55 / (t * asp)) + 0.2;
-    // en largeur, les joueurs un peu à gauche (les boutons sont à droite) ; en hauteur, la caméra regarde plus bas pour
-    // que les joueurs montent dans l'image (les boutons sont en bas)
-    const ox = asp > 1.3 ? 0.22 * d * t * asp : 0, oy = asp < 0.9 ? -0.55 * d * t : 0;
+    // en largeur, les boutons sont à droite (page.tsx : 42 % de l'écran, 360 px au plus) : les deux places au milieu de ce
+    // qui reste ; en hauteur, la caméra regarde plus bas pour que les joueurs montent dans l'image (les boutons sont en bas)
+    const milieu = vitrine.pote ? 0 : PLACE_V / 2, demi = d * t * asp;
+    const ox = asp <= 1.3 ? 0 : milieu + Math.min(0.42, 360 / cw) * demi, oy = asp < 0.9 ? -0.55 * d * t : 0;
     camera.position.copy(versMondeJeu({ x: ox, y: 1.15, z: d }, w));
     camera.lookAt(versMondeJeu({ x: ox, y: 0.98 + oy, z: 0 }, w));
+    for (const v of vus) if (v.perso.racine.visible) regarder(v.perso, camera.position, 0.85);
     const px = vitrine.pote ? ECART_V : PLACE_V;
     const v = versMondeJeu({ x: px, y: 0.95, z: 0 }, new THREE.Vector3()).project(camera);
     const s = versMondeJeu({ x: px, y: 0, z: 0 }, new THREE.Vector3()).project(camera);
@@ -1069,7 +1246,7 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, app
     const b = M.balle;
     const E = entreeCam;
     E.large = cw > ch; E.petit = cw > ch && ch <= 500; E.tactile = tactile.actif; E.fov = camera.fov; E.aspect = camera.aspect; E.intro = ph === 'intro' || ph === 'attente';
-    E.celebre = face ? vus[ph === 'but' && cam.buteur != null ? cam.buteur : MOI].interp : null;
+    E.celebre = face ? vus[ph === 'but' && cam.buteur != null ? cam.buteur : placeDe(moi)].interp : null;
     E.balle.x = bInterp.x; E.balle.y = bInterp.y; E.balle.z = bInterp.z; E.balle.vx = b.v.x; E.balle.vz = b.v.z;
     E.zBut = b.tir ? butDe(1 - b.tir.e) : ph === 'but' && M.butEquipe != null ? butDe(1 - M.butEquipe) : null;
     // (15/12, en ligne) l'invité : la caméra est calculée dans le repère « vu » (le jeu retourné), voir poserMiroir
@@ -1109,10 +1286,9 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, app
   // ── le ralenti du but (rendu/ralenti.js) : le tampon de ce que l'écran a montré, relu sans faire avancer la sim ──
   // une image = pour chaque joueur : visible, x, z, cap, le corps (position, quaternion), chaque os (position,
   // quaternion) ; puis le ballon (position, quaternion). 30 images par seconde de jeu, 4,6 s.
-  const osDe = vus.map((v) => { const l = []; v.perso.corps.traverse((o) => { if (o.isBone) l.push(o); }); return l; });
   const genres = [];
   const pousser = (g, n = 1) => { for (let i = 0; i < n; i++) genres.push(i === 0 ? g : 0); };
-  for (const l of osDe) { pousser(3); pousser(0, 2); pousser(2); pousser(0, 3); pousser(1, 4); for (let i = 0; i < l.length; i++) { pousser(0, 3); pousser(1, 4); } }
+  for (const { os: l } of vus) { pousser(3); pousser(0, 2); pousser(2); pousser(0, 3); pousser(1, 4); for (let i = 0; i < l.length; i++) { pousser(0, 3); pousser(1, 4); } }
   pousser(0, 3); pousser(1, 4);
   const tampon = creerTampon(genres.length, Uint8Array.from(genres));
   const RL = creerRalenti({ reduit });
@@ -1126,7 +1302,7 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, app
       const r = vus[k].perso.racine, c = vus[k].perso.corps;
       D[o++] = r.visible ? 1 : 0; D[o++] = r.position.x; D[o++] = r.position.z; D[o++] = r.rotation.y;
       o = ecrireV(D, o, c.position); o = ecrireQ(D, o, c.quaternion);
-      for (const b of osDe[k]) { o = ecrireV(D, o, b.position); o = ecrireQ(D, o, b.quaternion); }
+      for (const b of vus[k].os) { o = ecrireV(D, o, b.position); o = ecrireQ(D, o, b.quaternion); }
     }
     o = ecrireV(D, o, balle.position); ecrireQ(D, o, balle.quaternion);
   }
@@ -1136,7 +1312,7 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, app
       const r = vus[k].perso.racine, c = vus[k].perso.corps;
       r.visible = D[o++] > 0.5; r.position.set(D[o++], 0, D[o++]); r.rotation.y = D[o++];
       c.position.set(D[o], D[o + 1], D[o + 2]); c.quaternion.set(D[o + 3], D[o + 4], D[o + 5], D[o + 6]); o += 7;
-      for (const b of osDe[k]) { b.position.set(D[o], D[o + 1], D[o + 2]); b.quaternion.set(D[o + 3], D[o + 4], D[o + 5], D[o + 6]); o += 7; }
+      for (const b of vus[k].os) { b.position.set(D[o], D[o + 1], D[o + 2]); b.quaternion.set(D[o + 3], D[o + 4], D[o + 5], D[o + 6]); o += 7; }
       vus[k].perso.majTete?.();
     }
     balle.position.set(D[o], D[o + 1], D[o + 2]); balle.quaternion.set(D[o + 3], D[o + 4], D[o + 5], D[o + 6]);
@@ -1198,11 +1374,16 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, app
     if (banc.rendu) dessiner(performance.now() / 1000);
   }
   // passer le ralenti : un toucher (la page), A / ✕ (manettes.js), Entrée, Espace, D ou Échap
-  const clavierRalenti = (e) => { if (simGelee(RL) && !e.repeat && ['Enter', ' ', 'd', 'D', 'Escape'].includes(e.key)) passer(); };
+  const clavierRalenti = (e) => {
+    if (e.repeat) return;
+    if (simGelee(RL) && ['Enter', ' ', 'd', 'D', 'Escape'].includes(e.key)) passer();
+    // (la mi-temps se termine de même ; pas quand un bouton de la page a le focus, il a déjà sa réponse)
+    else if (m().phase === 'mitemps' && (e.key === 'Enter' || e.key === ' ') && !e.target?.closest?.('button')) ordre({ pret: true });
+  };
   // (15/12, en ligne) passer le ralenti le passe aussi chez l'autre : personne n'attend l'autre devant une image figée
   function passer(distant = false) { if (!simGelee(RL)) return; passerRalenti(RL); if (ligne && !distant) ligne.envoyer({ t: 'passer' }); }
   addEventListener('keydown', clavierRalenti);
-  manettes.surPasser = () => passer();
+  manettes.surPasser = () => { if (m().phase === 'mitemps') ordre({ pret: true }); else passer(); };
 
   // ── la qualité adaptative : d'abord la définition (0,7 au plus bas), puis, si les images restent lentes, le halo,
   // puis les fibres du gazon et les flashs, puis les sièges vides ; tout revient quand les images redeviennent rapides ──
@@ -1323,6 +1504,7 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, app
   }
   function rendre(dtJeu) {
     poserTout(dtJeu);
+    portraits.prendre();
     if (figurants) { balle.getWorldPosition(vFigurants); figurants.maj(dtJeu, m(), vFigurants.x, vFigurants.z); }
     peindreEcran(`${etat.noirs}-${etat.blancs}-${horlogeTexte(etat.reste)}`, etat.noirs, etat.blancs, horlogeTexte(etat.reste));
     majCamera(Math.max(dtJeu, 1 / 120));
@@ -1354,13 +1536,20 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, app
   }
   surProgres(1);
   raf = requestAnimationFrame(boucle);
+  if (fiches) faireBanc();
   signaler();
 
+  let ligneVoulue = false; // le monde qui vient est celui d'une partie en ligne
   /** Un nouveau monde (graine), avec ou sans humain (banc.auto). */
   function nouveauMonde(g = graine, { auto = banc.auto, presents = null } = {}) {
     graine = g;
-    monde0 = creerMonde({ graine: g, duree, humains: auto ? [false, false] : [true, false], aides: auto ? [0, 0] : [1, 0], presents, tactiques: banc.auto || presents ? null : tactiquesTirees, terrain, force });
+    monde0 = creerMonde({ graine: g, duree, humains: auto ? [false, false] : [true, false], aides: auto ? [0, 0] : [1, 0], presents, tactiques: banc.auto || presents ? null : tactiquesTirees, ...reglesMatch() });
     boucleSim = creerBoucle(monde0);
+    // (22/12) la composition choisie au salon revient à chaque match ; en ligne, elle part vers l'autre appareil (lancerEnLigne)
+    ordresALire.length = ordresPartis.length = 0;
+    if (!ligneVoulue) for (const e of [0, 1]) if (choisie[e]) for (const o of ordresVers(choisie[e])) ordonner(monde0, e, o);
+    monde0.evts.length = 0; changes[0] = changes[1] = null;
+    majFiches(); poserCorps();
     banc.stats = monde0.stats;
     ralenti = 1; ralentiFin = 0; cam.buteur = null; scene = null;
     if (simGelee(RL)) finirRalenti();
@@ -1400,9 +1589,10 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, app
     // limite le même écran ») plus de miroir : les deux appareils voient le même terrain, de la même tribune
     moi = equipe === 1 ? 1 : 0; MOI = moi === 0 ? 4 : 9; poserMiroir(false);
     demo = false; etat.demo = false; demoFin = 0;
-    nouveauMonde(g);
+    ligneVoulue = true; nouveauMonde(g); ligneVoulue = false;
     changerHumains(m(), [true, true], [1, 1]);
     ligne = { S: creerSynchro({ moi, retard, envoyer: (o) => envoyer(o) }), acc: 0, attente: 0, envoyer };
+    if (choisie[moi]) ordresALire.push(...ordresVers(choisie[moi]));
     manettes.mode('match');
     avecManettes = !!manettes.equipes()[moi];
     etat.manettes = avecManettes;
@@ -1481,11 +1671,13 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, app
      * de sa tête), e (son équipe) } pendant la célébration et le ralenti du but ; on = false le reste du temps.
      */
     profils,
-    /** (17/12) les dix fiches des cartes (Noirs G D L R A, puis Blancs), et leurs portraits pris dans le match */
-    joueursProfils,
-    portraits: (j) => portraits.prendre(j),
-    /** (17/12) le joueur que tient cet appareil (son index), pour la carte « toi » */
-    get moi() { return MOI; },
+    /** (17/12) les dix fiches des cartes (Noirs G D L R A, puis Blancs), place par place, et le portrait d'une fiche */
+    get joueursProfils() { return auJeu; },
+    portrait: (P) => portraits.de(P),
+    /** (17/12) la place où joue l'humain de cet appareil, pour la carte « toi » */
+    get moi() { return placeDe(moi); },
+    /** (22/12) l'écran des compositions : une équipe à cet instant (null sans effectif), un ordre pour la tienne ; d'autres équipes */
+    compo, ordre, equipes: changerEquipes,
     etiquette(o) {
       const M = m(), j = etat.ralenti ? RL.info?.j : M.phase === 'but' ? cam.buteur : null;
       const R0 = j != null ? vus[j]?.perso.racine : null;
@@ -1534,7 +1726,7 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, app
       get ralenti() { const P = RL.liste?.[RL.plan]; return { etat: RL.etat, plan: RL.plan, nom: P?.nom ?? null, u: P ? RL.tPlan / P.ecran : 0, images: tampon.n, de: tampon.n ? tampon.t[tampon.debut] : null }; },
       passer: () => passerRalenti(RL),
       qualite: (n) => { if (n != null) poserNiveau(n); return { niveau, echelle, mode, reglage: qualite, moyenne }; },
-      ombres, marques, filet, son, plateau: pl, camera,
+      ombres, marques, filet, son, plateau: pl,
       /** (14/12 nuit) le créateur de têtes, pour les planches de contrôle */
       tetePate: TetePate, teteKit: TeteKit,
       /** un scénario de sim/scenarios.js : placements et intentions scriptées, rejouables au pas près */
@@ -1569,6 +1761,7 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, app
       clavier.detruire();
       manettes.detruire();
       for (const v of vus) v.perso.liberer();
+      for (const c of corpsFaits.values()) if (c && !vus.some((v) => v.perso === c.perso)) c.perso.liberer();
       pl.image.dispose();
       renderer.dispose();
       // (correctifs #26 : le contexte WebGL rend sa mémoire tout de suite, sans attendre le ramasse-miettes)

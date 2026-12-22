@@ -14,7 +14,7 @@
 // Une équipe sans effectif (le banc d'essai, la rue) joue comme avant, souffle compris.
 import { CORPS } from './constantes.js';
 import { NEUTRE, caractere } from './caractere.js';
-import { choisirPlan, choisirDispositif } from './tactique.js';
+import { ORDRE_DISPOSITIFS, ORDRE_PLANS, choisirPlan, choisirDispositif } from './tactique.js';
 import { hypot } from './maths.js';
 
 /** Au-dessus, il est frais. */
@@ -38,7 +38,7 @@ const alourdir = (j) => { j.frais = j.souffle >= FRAIS ? 1 : 1 - (LOURD * (FRAIS
 /** Les places a et b (0 à 6) échangent leurs joueurs. Faux si l'échange n'a pas de sens. */
 export function changement(m, e, a, b) {
   const E = m.effectif?.[e], n = E?.place.length ?? 0;
-  if (!E || a === b || !(a >= 0 && b >= 0 && a < n && b < n) || (a > 4 && b > 4)) return false;
+  if (!E || a === b || ![a, b].every((k) => Number.isInteger(k) && k >= 0 && k < n) || (a > 4 && b > 4)) return false;
   for (const k of [a, b]) if (k < 5) E.souffle[E.place[k]] = m.joueurs[e * 5 + k].souffle;
   const x = E.place[a]; E.place[a] = E.place[b]; E.place[b] = x;
   for (const k of [a, b]) if (k < 5) poserJoueur(m, e, k);
@@ -82,11 +82,14 @@ export function entraineur(m, e, seuil) {
   if (a > 0 && b > 0 && E.souffle[E.place[b]] > m.joueurs[e * 5 + a].souffle + 0.25) changement(m, e, a, b);
 }
 
-/** Un ordre d'un humain pour son équipe : { changement: [a, b] }, { dispositif }, { plan }, { pret } (la mi-temps). */
+/**
+ * Un ordre d'un humain pour son équipe : { changement: [a, b] }, { dispositif }, { plan }, { pret } (la mi-temps). Il peut
+ * venir d'un autre appareil : ce qui n'existe pas est ignoré.
+ */
 export function ordonner(m, e, o) {
   if (!o || typeof o !== 'object') return;
   if (Array.isArray(o.changement)) changement(m, e, o.changement[0], o.changement[1]);
-  if (o.dispositif) choisirDispositif(m, e, o.dispositif);
-  if (o.plan) choisirPlan(m, e, o.plan);
+  if (ORDRE_DISPOSITIFS.includes(o.dispositif)) choisirDispositif(m, e, o.dispositif);
+  if (ORDRE_PLANS.includes(o.plan)) choisirPlan(m, e, o.plan);
   if (o.pret && m.phase === 'mitemps') m.pret[e] = true;
 }

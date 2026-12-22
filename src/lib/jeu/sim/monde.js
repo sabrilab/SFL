@@ -1042,7 +1042,7 @@ export function pas(m, entrees = null) {
   const b = m.balle;
   if (m.phase === 'attente') return;
   // (22/12) les ordres d'une partie en ligne : un changement, le dispositif, prêt à reprendre (sim/effectif.js)
-  if (entrees && m.phase !== 'fin') for (const e of [0, 1]) if (m.humains[e]) for (const o of entrees[e]?.ordres ?? []) ordonner(m, e, o);
+  if (entrees && m.phase !== 'fin') for (const e of [0, 1]) { const l = entrees[e]?.ordres; if (m.humains[e] && Array.isArray(l)) for (const o of l.slice(0, 16)) ordonner(m, e, o); }
   if (m.phase === 'mitemps') { pasMiTemps(m); return; }
   if (m.phase === 'intro' || m.phase === 'engagement') {
     m.phaseT -= PAS;

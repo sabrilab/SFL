@@ -7,7 +7,8 @@
 //   - de larges rayures verticales ton sur ton sur le torse ;
 //   - au bout de chaque manche, deux bandes (blanches sur le noir, noires sur le blanc) ;
 //   - sur la poitrine, l'écusson SFL (blanc, cerclé, lettres noires) côté droit du joueur, le logo BOLA côté gauche ;
-//   - au dos, le numéro, gris clair sur le noir, noir sur le blanc (le nom n'y est pas : le jeu n'a pas de noms) ;
+//   - au dos, le numéro, gris clair sur le noir, noir sur le blanc ; (22/12) au-dessus, le nom du joueur en capitales, comme
+//     sur le vrai maillot (KRATOS 6), quand le match a de vrais joueurs (equipes.js) ;
 //   - le short noir pour les deux équipes (personnage.js, TEINTE).
 //
 // Le footballeur de Sabri (Mixamo Ch38) a un maillot à manches longues dont la texture est un atlas partagé avec le corps.
@@ -42,7 +43,8 @@ const M = {
   colDos: 0.02, // le liseré du col rond, au dos
   poitrine: 1.372, // hauteur des logos
   sfl: { x: -0.09, l: 0.08 }, bola: { x: 0.09, l: 0.095 }, // côté droit du joueur (−x) : SFL ; gauche (+x) : BOLA
-  numero: { y: 1.23, h: 0.2 }, // le numéro au dos (centre, hauteur)
+  numero: { y: 1.23, h: 0.2 }, // le numéro au dos, seul (centre, hauteur)
+  plaque: { y: 1.272, l: 0.29, h: 0.348, nom: 1.408, hNom: 0.062, num: 1.215, hNum: 0.225 }, // le nom et le numéro : la plaque (centre, largeur, hauteur), puis le centre et la hauteur des lettres
 };
 
 let logosP = null;
@@ -215,22 +217,35 @@ function chargerPolice() {
   return policeP;
 }
 const numeros = new Map();
-function toileNumero(n, police) {
-  if (!numeros.has(n)) {
-    const c = document.createElement('canvas'); c.width = 256; c.height = 256;
-    const g = c.getContext('2d'); g.fillStyle = '#fff'; g.textAlign = 'center'; g.textBaseline = 'middle';
-    g.font = `230px ${police}`; g.fillText(String(n), 128, 136);
+/** La toile du dos : le numéro seul, ou le nom au-dessus du numéro (la plaque de M.plaque). */
+function toileNumero(n, police, nom = null) {
+  const cle = `${nom ?? ''}|${n}`;
+  if (!numeros.has(cle)) {
+    const c = document.createElement('canvas'), Q = M.plaque, px = 320 / Q.l;
+    c.width = nom ? 320 : 256; c.height = nom ? Math.round(Q.h * px) : 256;
+    const g = c.getContext('2d'); g.fillStyle = '#fff'; g.textAlign = 'center'; g.textBaseline = 'alphabetic';
+    // (une ligne de texte posée par la hauteur de ses capitales : centre y, hauteur h, en mètres ; serrée si elle est trop large)
+    const poser = (texte, y, h, large) => {
+      g.font = `100px ${police}`;
+      const b = g.measureText('H0'), cap = b.actualBoundingBoxAscent || 86, taille = (100 * h * px) / cap;
+      g.font = `${taille}px ${police}`;
+      const w = g.measureText(texte).width, k = Math.min(1, (large * px) / w);
+      g.save(); g.translate(c.width / 2, (Q.y + Q.h / 2 - y + h / 2) * px); g.scale(k, 1); g.fillText(texte, 0, 0); g.restore();
+    };
+    if (nom) { if ('letterSpacing' in g) g.letterSpacing = '2px'; poser(nom.toLocaleUpperCase('fr'), Q.nom, Q.hNom, Q.l * 0.96); if ('letterSpacing' in g) g.letterSpacing = '0px'; poser(String(n), Q.num, Q.hNum, Q.l * 0.96); }
+    else { g.textBaseline = 'middle'; g.font = `230px ${police}`; g.fillText(String(n), 128, 136); }
     const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.NoColorSpace; t.anisotropy = 4; t.flipY = false;
-    numeros.set(n, t);
+    numeros.set(cle, t);
   }
-  return numeros.get(n);
+  return numeros.get(cle);
 }
 
 /**
  * Le maillot d'un joueur : un clone de la matière du maillot (base), avec la texture de sa tenue, sa peau (le V et les
- * avant-bras) et son numéro au dos. Rend null si la tenue n'est pas un maillot de la ligue (spectateurs, arbitre).
+ * avant-bras), son numéro au dos, et son nom si on le donne. Rend null si la tenue n'est pas un maillot de la ligue
+ * (spectateurs, arbitre).
  */
-export async function maillotPour(o, base, { tenue, peau = null, numero = null }) {
+export async function maillotPour(o, base, { tenue, peau = null, numero = null, nom = null }) {
   if (!KITS[tenue]) return null;
   const [logos, police] = await Promise.all([chargerLogos(), chargerPolice()]);
   const r = rasteriser(o.geometry);
@@ -239,11 +254,11 @@ export async function maillotPour(o, base, { tenue, peau = null, numero = null }
   m.map = textures.get(tenue); m.color.set(0xffffff); m.transparent = false; m.alphaTest = 0;
   const U = {
     uPeau: { value: new THREE.Color(peau ?? '#b98a6a') },
-    uNum: { value: numero != null ? toileNumero(numero, police) : null },
+    uNum: { value: numero != null ? toileNumero(numero, police, nom) : null },
     uNumOn: { value: numero != null && r.dos ? 1 : 0 },
     uNumC: { value: new THREE.Color(KITS[tenue].num) },
     uDos: { value: r.dos ?? new THREE.Matrix3() },
-    uNumY: { value: new THREE.Vector2(M.numero.y, M.numero.h) },
+    uNumY: { value: nom ? new THREE.Vector3(M.plaque.y, M.plaque.l, M.plaque.h) : new THREE.Vector3(M.numero.y, M.numero.h, M.numero.h) }, // centre, largeur, hauteur
   };
   const avant = base.onBeforeCompile;
   m.onBeforeCompile = (s, rr) => {
@@ -251,14 +266,14 @@ export async function maillotPour(o, base, { tenue, peau = null, numero = null }
     Object.assign(s.uniforms, U);
     s.fragmentShader = s.fragmentShader
       .replace('#include <map_pars_fragment>', `#include <map_pars_fragment>
-        uniform vec3 uPeau, uNumC; uniform sampler2D uNum; uniform float uNumOn; uniform mat3 uDos; uniform vec2 uNumY;`)
+        uniform vec3 uPeau, uNumC; uniform sampler2D uNum; uniform float uNumOn; uniform mat3 uDos; uniform vec3 uNumY;`)
       .replace('#include <map_fragment>', `
         vec4 texelColor = texture2D( map, vMapUv );
         // alpha 0 : la peau du joueur (le V du col, les avant-bras)
         vec3 cM = mix( uPeau, texelColor.rgb, smoothstep( 0.35, 0.65, texelColor.a ) );
         if ( uNumOn > 0.5 ) {
           vec3 q = uDos * vec3( vMapUv, 1.0 ); // (x, y) du dos, en mètres
-          vec2 n = vec2( 0.5 - q.x / uNumY.y, 0.5 - ( q.y - uNumY.x ) / uNumY.y );
+          vec2 n = vec2( 0.5 - q.x / uNumY.y, 0.5 - ( q.y - uNumY.x ) / uNumY.z );
           if ( n.x > 0.0 && n.x < 1.0 && n.y > 0.0 && n.y < 1.0 ) cM = mix( cM, uNumC, texture2D( uNum, n ).a );
         }
         // l'envers du tissu (le maillot est à double face) : vu par l'encolure, derrière la nuque, c'est le cou qu'on
@@ -267,7 +282,7 @@ export async function maillotPour(o, base, { tenue, peau = null, numero = null }
         diffuseColor.rgb *= cM;`);
   };
   const cle = base.customProgramCacheKey?.() ?? '';
-  m.customProgramCacheKey = () => cle + '|bola-maillot-v2';
+  m.customProgramCacheKey = () => cle + '|bola-maillot-v3';
   m.needsUpdate = true;
   return m;
 }
