@@ -22,7 +22,7 @@ import { cadence, clamp, enrouler } from './corps.js';
 import { auPlan } from './figures.js';
 import { appuiFoulee, phasePied } from './foulee.js';
 import { appuiPour } from './frappes.js';
-import { FICHES, POUSSEE, TOURNE, trajetPrise } from './controles.js';
+import { ecrirePas, FICHES, POUSSEE, TOURNE, trajetPrise } from './controles.js';
 import { atan2, cos, hypot, sin } from './maths.js';
 
 const DEG = Math.PI / 180;
@@ -110,22 +110,22 @@ export function tracerAir(j, C, V) {
   // arrêté, mais la balle n'arrive pas tout à fait sur lui : un petit pas vif d'abord, puis la jambe monte
   auPlan(D.plan, T, E); let { tp, garde } = C;
   if (!C.marche && hypot(E.x, E.z) > 0.09 && T > 0.24) { garde = false; tp = Math.max(0.1, T - (C.type === 'poitrine' ? 0.13 : 0.18)); }
-  const poitrine = C.type === 'poitrine', cuisse = C.type === 'cuisse', bouge = !V.stop || vT > 0.6;
-  const tS = T + tient + (poitrine ? 0.2 : cuisse ? 0.2 : 0.15), duree = tS + (V.stop ? 0.06 : 0.02), po = clamp((reste / DEG) * 0.3, -26, 26);
+  const poitrine = C.type === 'poitrine', cuisse = C.type === 'cuisse', d = poitrine || cuisse ? 0.2 : 0.15, duree = T + tient + d + (V.stop ? 0.06 : 0.02);
   const xS = phasePied(j.phase, C.pied), leve = poitrine ? T + tient + 0.02 : Math.max(garde ? 0 : tp - 0.02, cuisse ? T - 0.25 : T - 0.24);
-  // la poitrine : un pied devant, l'autre derrière, les deux au sol ; il repart du pied de derrière. La cuisse et la volée : debout sur l'autre jambe
-  const oz = clamp((poitrine ? 0.15 : 0.03) + 0.05 * vT, -0.2, 0.26), quitteO = bouge ? tS + (vT < 2 ? 0.04 : -0.03) : 9;
-  const pas = V.stop ? [0.13, poitrine ? 0.05 : 0.09] : [0.1, 0.16 + 0.05 * Math.min(4, vT + 1.2)];
-  const S = poitrine && !bouge ? [[-1, 9, 0.1, -0.14, 0, 0]] : [[-1, Math.max(0, leve), C.qx * 0.5, poitrine ? -0.14 : -0.08, 0, 0], [tS, 9, pas[0], pas[1], -4, V.stop ? null : 0]];
+  // la poitrine : un pied devant, l'autre derrière, les deux au sol ; il repart du pied de derrière, ou il y reste s'il s'arrête (leve). La
+  // cuisse et la volée : debout sur l'autre jambe. La suite, comme au sol (controles.js, ecrirePas)
+  const oz = clamp((poitrine ? 0.15 : 0.03) + 0.05 * vT, -0.2, 0.26);
   // la cuisse : le genou à la hauteur qui met le dessus de la cuisse sous la balle, le tibia qui pend
   const h1 = clamp(0.14 + 1.7 * (C.y - 0.92), 0.06, 0.44), z1 = 0.36 + 0.5 * (C.y - 0.92);
   D.F = {
     ctl: C.type, air: true, T, duree, vT, garde, lance: C.lance, stop: V.stop, reste, portee: 1.15,
     touches: [{ t: T, pied: P0.jambe ? 'S' : null, surface: P0.surface, ici: [C.qx, C.qz], tient, v: [0, 0, 1] }],
-    appuis: { S, O: [garde ? [-1, quitteO, -0.1, oz, 0, po, T] : [tp, quitteO, -0.1, oz, 6, po, T]] },
+    appuis: { S: [[-1, Math.max(0, leve), C.qx * 0.5, poitrine ? -0.14 : -0.08, 0, 0]], O: [garde ? [-1, 9, -0.1, oz, 0, 0, T] : [tp, 9, -0.1, oz, 6, 0, T]] },
+    repose: { part: d, arret: [d, 0.13, poitrine ? 0.05 : 0.09, -4], leve: poitrine ? Math.max(0, leve) : null },
     passages: cuisse ? { S: [[T - 0.02, C.qx, z1, h1, '', 3, 24], [T + tient, C.qx, z1 - 0.03, Math.max(0.05, h1 - 0.1), '', 2, 28]] } : {},
     fin: { pied: 'S', phase: 0.1 }, regard: 9,
-    phase: [[0, xS > 0.88 ? xS - 1 : xS], [T, 0.72], [tS, 1], [Math.max(duree, tS + 0.02), 1 + 0.6 * Math.max(0.02, duree - tS)]],
+    phase: [[0, xS > 0.88 ? xS - 1 : xS], [T, 0.72]],
   };
+  ecrirePas(D, V);
   return D;
 }

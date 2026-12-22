@@ -817,7 +817,7 @@ export function creerAnimateur(perso, { gardien = false, reduit = false, versMon
     }
     racine.updateMatrixWorld(true);
     if (Cg) { if (Cg.envJ > 0.001) jambeCommande(Cg, e); suiviCommande(Cg); }
-    if (elanP.neuf) ctx.libreT = 0; // (les jambes aussi : leur pose d'avant est dans l'inertie)
+    if (elanP.neuf && !etat.net) ctx.libreT = 0; // (les jambes aussi : leur pose d'avant est dans l'inertie)
     resorber(dt);
     garderPose(!!e.saut, dt);
     (etat.affQ ??= new THREE.Quaternion()).copy(racine.quaternion).multiply(corps.quaternion); (etat.affP ??= new THREE.Vector3()).copy(corps.position).applyQuaternion(racine.quaternion);

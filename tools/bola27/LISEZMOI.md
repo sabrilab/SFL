@@ -474,6 +474,9 @@ projet (seule la liste y est) : tout s'appuie sur la bibliothèque Mixamo de Sab
 - **Les jambes** (`rendu/jambes.js`, l'en-tête fait référence) : le clip donne le style, ce module plante les pieds dans le
   monde, déroule talon et pointe, amène la bonne surface du pied sur le ballon, contourne la balle. Il se met en retrait
   (`ctx.libre`) quand le geste appartient au clip : volée, retourné, tacle glissé, chute, trébuchement.
+- **Le pied qui passe et les orteils** (22/12, au soir, `rendu/jambes.js`) : en l'air, le pied passe à une hauteur d'homme (`passage` :
+  9 cm à 3 m/s, 13 à 4 m/s ; une foulée sur cinq rasait l'herbe en trottinant), et descend la semelle presque à plat (`PAS.pose`).
+  Posé, les orteils sont à plat sur l'herbe (`P.kO`) : le clip les pliait déjà, les deux plis s'ajoutaient.
 - **Le haut du corps** : buste et bassin qui s'engagent dans la passe et la frappe, mains et cou assouplis
   (`personnage.js`, `plierDoigts`, `plierCou`), duels épaule contre épaule, freinages (`player4.pak`).
 - **Les passes s'ouvrent** (`ouvrirCouloir`, `JEU.couloir`) : jusqu'à 17° pour contourner un adversaire sur la ligne,
@@ -630,6 +633,10 @@ levés, et la balle s'arrêtait net. Aucun clip maintenant (sauf la tête) : hui
   instant. Une balle qui revient pendant qu'il finit sa frappe ou qu'il se retourne se prend aussi (`acheve`). La passe d'un
   partenaire à un autre, il la laisse passer (`pasPourLui`). Tenu vers la balle, il va à elle ; tenu ailleurs, il l'attend un instant
   et repart avec (`laisserVenir`).
+- **La sortie, pas par pas** (`ecrirePas`, au départ du geste puis de nouveau au contact) : le pied qui a pris la balle se repose et
+  pousse, l'autre passe devant, à la cadence de l'allure du moment ; le stick peut changer d'avis jusqu'au contact, les pieds suivent
+  (`relire`, `rendu/figures.js`). La foulée reprend la main au milieu du même pas. Sans ça, un stick poussé juste après l'arrivée de la
+  balle laissait les deux pieds derrière lui, comme une planche. Test : `npx tsx tools/jeu-banc-anim.ts --figures` (72 passes).
 - **La conduite serrée** (`serrer`, `JEU.conduite.serre`) : un adversaire arrive devant, il touche la balle à chaque foulée au lieu de
   la pousser à un mètre. Sur 24 matchs joués au pouce, 47 passes demandées se perdent avant de partir, contre 79 sans elle.
 - **Le rendu** : `rendu/controles.js` (`STYLES`, `AIRS`) pour le bassin, le buste, les bras et la tête ; `rendu/figures.js` pour les
@@ -639,7 +646,7 @@ levés, et la balle s'arrêtait net. Aucun clip maintenant (sauf la tête) : hui
   arrivent, 82 % avant.
 - **Régler un contrôle** : ses lignes dans `PRISES` ou `AIR`, puis dans `STYLES` ou `AIRS`, puis `npx tsx tools/jeu-banc.ts --vite`
   (« Contrôle orienté », « Gestes au bon pied ») et `npx tsx tools/jeu-banc-contacts.ts --graines=31,33`.
-- Empreinte de la graine 7 : `6163c565`.
+- Empreinte de la graine 7 : `8b9b1be8`.
 
 ## Les jongles avec le ballon du match (22/12/2026)
 
