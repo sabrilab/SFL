@@ -123,14 +123,15 @@ function creerPerso(gardien: boolean) {
 }
 
 // ── la mesure ──
-// (22/12 : le départ, l'arrêt et le demi-tour ne sont plus des clips mais de vrais pas, rendu/jambes.js ; graphe.js)
-const ATTENDUS_ETATS = ['loco', 'geste', 'chute', 'tacle', 'releve', 'pivot', 'fete', 'gardien'];
+// (22/12 : le départ, l'arrêt en course et le demi-tour lancé sont des captures, « start », « stop_r » et « volte » ; les pieds,
+// eux, sont posés par rendu/jambes.js)
+const ATTENDUS_ETATS = ['loco', 'arret', 'geste', 'chute', 'tacle', 'releve', 'pivot', 'fete', 'gardien'];
 // (« a|b » : l'un ou l'autre côté suffit)
 const ATTENDUS_CLIPS = ['getup_dos', 'getup_ventre', 'trap', 'trap_l', 'stall|stall_l', 'knee|knee_l', 'head_std', 'stagger', 'fall_side', 'fall_back', 'fall_sweep', 'fall_trip',
   // (22/12 : k_roll n'en est plus, le ballon lui traversait le corps ; le gardien relance à la main ou au pied, gardien.js)
   'kickup|kickup_l', 'k_catch_std', 'k_high', 'k_low_l|k_low_r', 'c_thumbs', 'shoot2|shoot2_l', 'volley|header2|head_std',
   // (gestes trouvés dans aeriea) la poitrine, la feinte de frappe en course (22/12 : la roulette et la feinte de corps sont dessinées)
-  'chest', 'strike_run|strike_run_l'];
+  'chest', 'strike_run|strike_run_l', 'start', 'stop_r', 'volte_l|volte_r'];
 const vus = new Set<string>(), clipsVus = new Set<string>(), figuresVues = new Set<string>();
 const glisse: number[] = [];       // vitesse au sol d'un pied tenu (m/s)
 const glisseParEtat: Record<string, number[]> = {};
@@ -139,7 +140,7 @@ let sorties = 0, sortiesAppui = 0, cocs = 0, bassinMax = 0;
 // (correctifs #26) les hésitations du graphe (un état tenu moins de 0,1 s, en matchs IA) et les orteils posés qui
 // glissent à plus de 1,5 m/s par état de rendu (arrêt, demi-tour : 66 et 71 % avant le correctif)
 let hesitations = 0, secondesMatch = 0;
-const RENDU_CLIPS = new Set(['start', 'stop', 'turn180_std', 'turn180_std_l']);
+const RENDU_CLIPS = new Set(['start', 'stop', 'stop_r', 'turn180_std', 'turn180_std_l']);
 const hesitParPaire: Record<string, number> = {};
 const orteils: Record<string, [number, number]> = {};
 const SAUT_MAX = 40 * Math.PI / 180; // en 1/60 s

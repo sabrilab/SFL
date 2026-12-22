@@ -202,10 +202,12 @@ if (PARTIE === 'dispositifs') {
     if (Math.abs(mis - pris) > n * 0.9) ok = false;
     bilan.push(`${T.DISPOSITIFS[id].nom} ${formes[id].slice(0, 3).map((v) => v.toFixed(1)).join(' ')} m, largeur ${formes[id].slice(3).map((v) => v.toFixed(1)).join(' ')} (${mis} buts à ${pris}, ${(k * Cst.PAS).toFixed(0)} s de possession)`);
   }
+  // (22/12) la distance entre deux formes : les six écarts ensemble, et non plus le plus grand, qui dépendait trop des douze matchs
+  // (le même dispositif, sur d'autres graines : 0,5 à 1,5 m de différence ; deux dispositifs : 2 à 3,8 m)
   let mini = 9;
   const ids = Object.keys(formes);
-  for (let a = 0; a < ids.length; a++) for (let b = a + 1; b < ids.length; b++) mini = Math.min(mini, Math.max(...formes[ids[a]].map((v, i) => Math.abs(v - formes[ids[b]][i]))));
-  verifier('chaque dispositif se voit', mini > 1.2, `les trois autres joueurs par rapport au porteur : ${bilan.join(' ; ')} ; écart entre deux dispositifs, au moins ${mini.toFixed(1)} m`);
+  for (let a = 0; a < ids.length; a++) for (let b = a + 1; b < ids.length; b++) mini = Math.min(mini, Math.hypot(...formes[ids[a]].map((v, i) => v - formes[ids[b]][i])));
+  verifier('chaque dispositif se voit', mini > 1.7, `les trois autres joueurs par rapport au porteur : ${bilan.join(' ; ')} ; écart entre deux dispositifs, au moins ${mini.toFixed(1)} m`);
   verifier('aucun dispositif n\'écrase les autres', ok, `${n} matchs chacun contre le losange`);
 }
 if (PARTIE) process.exit(echecs ? 1 : 0);

@@ -30,14 +30,15 @@ const U = {
 
 // ── ce que chaque matière a de propre ──
 // W : de combien la lumière passe le terminateur ; F0 : le reflet de face ; DUVET : ce que le bord renvoie ; REFLET : l'arène
-// dans le reflet
+// dans le reflet ; SOL : ce qu'il garde de la couleur du sol (1 si rien n'est dit ; 22/12 : un maillot blanc prenait tout le
+// vert de la pelouse et virait à la menthe ; il en reçoit la lumière, et moins de la moitié de la teinte)
 const GENRES = {
-  tissu: { W: 0.22, F0: 0.03, DUVET: 0.55, REFLET: 0.35 },
+  tissu: { W: 0.22, F0: 0.03, DUVET: 0.55, REFLET: 0.35, SOL: 0.4 },
   peau: { W: 0.2, F0: 0.028, DUVET: 0.3, REFLET: 0.6 },
   cheveux: { W: 0.3, F0: 0.035, DUVET: 0.5, REFLET: 0.3 },
   crampons: { W: 0.1, F0: 0.045, DUVET: 0.12, REFLET: 1 },
   oeil: { W: 0.25, F0: 0.045, DUVET: 0, REFLET: 1.6 },
-  ballon: { W: 0.14, F0: 0.045, DUVET: 0.18, REFLET: 0.9 },
+  ballon: { W: 0.14, F0: 0.045, DUVET: 0.18, REFLET: 0.9, SOL: 0.6 },
 };
 
 /** Les articulations d'un corps, écrites à la fin de sa texture d'os : [os, rayon (m), prolongement depuis l'os d'avant]. */
@@ -125,7 +126,8 @@ const ECLAIRER = (G, peau) => `
   vec3 rose = vec3( sqrt( vCiel ), vCiel, vCiel * ( 0.4 + 0.6 * vCiel ) );` : ''}
   ${peau === 'partie' ? 'direct = mix( direct, sang, partPeau ); creux = mix( creux, rose, partPeau ); rug = mix( rug, 0.52, partPeau ); }' : peau ? 'vec3 direct = sang, creux = rose;' : ''}
   // le ciel (le plafond de la salle), et le sol qui renvoie sa couleur
-  vec3 ambiant = mix( uCiel, uRebond * smoothstep( -0.04, 0.4, y ), 0.5 - 0.5 * haut ) * creux;
+  vec3 sol = ${G.SOL == null ? 'uRebond' : `mix( vec3( dot( uRebond, vec3( 0.2126, 0.7152, 0.0722 ) ) ), uRebond, ${nb(G.SOL)} )`};
+  vec3 ambiant = mix( uCiel, sol * smoothstep( -0.04, 0.4, y ), 0.5 - 0.5 * haut ) * creux;
   // les reflets : GGX, les quatre lampes d'un coup ; puis l'arène, claire en haut, sombre au ras du sol
   vec4 hx = lx + V.x, hy = ly + V.y, hz = lz + V.z, ih = inversesqrt( hx * hx + hy * hy + hz * hz ), nh = saturate( ( hx * N.x + hy * N.y + hz * N.z ) * ih ), lh = saturate( ( hx * lx + hy * ly + hz * lz ) * ih );
   float a = rug * rug, a2 = a * a; vec4 q = nh * nh * ( a2 - 1.0 ) + 1.00001;
@@ -178,7 +180,7 @@ export function eclairer(m, genre, { tete = false } = {}) {
       .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>${APRES_THREE(genre)}\n#endif`);
     if (genre === 'peau' && PEAU_THREE) s.fragmentShader = s.fragmentShader.replace('#include <lights_physical_pars_fragment>', PEAU_THREE);
   };
-  m.customProgramCacheKey = () => `bola-lumiere-v1:${genre}:${tete ? 't' : ''}`;
+  m.customProgramCacheKey = () => `bola-lumiere-v2:${genre}:${tete ? 't' : ''}`;
   m.onBeforeRender = avantRendu;
   m.needsUpdate = true;
   return m;

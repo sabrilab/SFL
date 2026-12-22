@@ -7,13 +7,13 @@
 //     et se jette de temps en temps ; éliminé, il revient au sprint sur la ligne de but, pas dans le dos du porteur ;
 //   avec la balle : il cherche la fenêtre de tir (un point du but que le défenseur n'a pas le temps de fermer), sinon il
 //     l'attire d'un côté, le passe d'un geste et accélère de l'autre ; collé et arrêté, il protège puis repart.
-// m.force règle son niveau (0,75 : un débutant ; 1 : normal ; 1,45 : très fort) : il se jette plus juste, dribble plus
-// souvent, hésite moins. Aucun hasard hors des flux de la graine.
+// m.force règle son niveau (0,75 : un débutant ; 1 : normal ; 1,45 : très fort) : il lit plus vite où va la balle, se jette
+// plus juste, dribble plus souvent, hésite moins. Aucun hasard hors des flux de la graine.
 import { PAS, BX, BZ, LB, BUT_DL, butDe, sens } from './constantes.js';
 import { clamp, libre } from './corps.js';
 import { porteur } from './gestes.js';
 import { intentionVide, aller, conduire, auDevant, tacleIA } from './ia.js';
-import { cos, hypot } from './maths.js';
+import { cos, exp, hypot } from './maths.js';
 
 const VISEES = [-0.72, -0.36, 0, 0.36, 0.72];
 
@@ -114,7 +114,12 @@ function defendre(m, j, it, p) {
   const pres = Math.abs(zn - b.p.z) < 5 || j._duelP;
   const marge = clamp((pres ? 0.75 : 1.25) + 0.2 * vp, 0.75, Math.min(2.6, L * 0.6));
   const t = passe ? 0.45 : 0.18;
-  const cx = b.p.x + b.v.x * t + (ux / L) * marge, cz = b.p.z + b.v.z * t + (uz / L) * marge;
+  // (22/12) il suit la balle avec le temps de réagir de son niveau : un débutant est encore parti du mauvais côté quand la
+  // balle a changé de direction (0,3 s), un très fort est déjà revenu (0,05 s)
+  const lu = 1 - exp(-PAS / clamp(0.55 - 0.35 * N, 0.05, 0.3)), V = (j._duelV ??= { x: b.p.x, z: b.p.z, t: -9 });
+  if (m.t - V.t > 0.2) { V.x = b.p.x; V.z = b.p.z; } else { V.x += (b.p.x - V.x) * lu; V.z += (b.p.z - V.z) * lu; }
+  V.t = m.t;
+  const cx = V.x + b.v.x * t + (ux / L) * marge, cz = V.z + b.v.z * t + (uz / L) * marge;
   aller(j, it, clamp(cx, -BX + 0.4, BX - 0.4), clamp(cz, -LB + 0.2, LB - 0.2), passe ? 7.4 : 6.4);
   j.intention = passe ? 'repli' : 'presse';
   if (!passe && d < 4.5) { it.contenir = hypot(cx - j.p.x, cz - j.p.z) < 2; it.regard = b.p; }

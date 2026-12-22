@@ -553,7 +553,7 @@ pas(m, [intention, null]);       // 1/120 s ; les mêmes intentions que le match
   --figures` (6 s) : contact du pied, pied dans le ballon, appuis qui glissent, temps sans appui, os qui saute.
 - **Les bancs** : `npx tsx tools/jeu-banc-anim.ts --vite` (12 contrôles), `npx tsx tools/jeu-banc-gestes.ts` (chaque commande, le
   gardien, les tacles), `npx tsx tools/jeu-banc.ts --vite` (60 contrôles, 2 min).
-- Empreinte de la graine 7 : `7d1ae271`.
+- Empreinte de la graine 7 : `22fba317`.
 
 ## Les jongles avec le ballon du match (22/12/2026)
 

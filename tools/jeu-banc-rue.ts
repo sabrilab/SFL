@@ -68,9 +68,12 @@ verifier('Les deux marquent', Math.min(...somme.buts) > Math.max(...somme.buts) 
 verifier('Ni touche, ni corner, ni coup franc', !somme.ev.hors && !somme.ev.coupFranc && !somme.ev.touche, 'aucun');
 
 // ── le niveau se sent ──
-/** Un joueur d'essai : il va au but, passe le défenseur d'un crochet, tire quand la fenêtre est ouverte ; il réagit en 0,25 s. */
+/**
+ * Un joueur d'essai : il va au but, passe le défenseur d'un crochet, tire quand la fenêtre est ouverte ; il réagit en 0,25 s et
+ * tacle une fois par seconde au plus, comme un pouce (22/12 : un tacle toutes les 0,25 s effaçait le niveau d'en face).
+ */
 function essai() {
-  let revoir = 0, dir = { dx: 0, dz: -1 }, dribble = -9;
+  let revoir = 0, dir = { dx: 0, dz: -1 }, dribble = -9, tacle = -9;
   return (m: Any) => {
     const j = m.joueurs[4], o = m.joueurs[9], b = m.balle, p = porteur(m);
     const it: Any = { dx: dir.dx, dz: dir.dz, allure: 1, sprint: 0, action: null };
@@ -83,14 +86,14 @@ function essai() {
       if (Math.abs(zb - j.p.z) < 9 && f.marge > 0.1 && Math.cos(j.cap) < -0.2) it.action = { type: 'frappe', ras: true, p: 0.45, x: f.x, y: 0.15, humain: true };
       else if (d < 2.4 && (o.p.z - j.p.z) < 0 && m.t - dribble > 1.6) { dribble = m.t; const c = j.p.x > 0 ? -1 : 1; it.action = { type: 'crochet', dx: c, dz: -0.4 }; vers(j.p.x + c * 2, j.p.z - 1.5); }
       else vers(0, zb);
-    } else if (p) { vers(b.p.x * 0.8, b.p.z + (Cst.butDe(0) - b.p.z) * 0.12); if (d < 1.4) it.action = { type: 'tacle', glisse: false }; }
+    } else if (p) { vers(b.p.x * 0.8, b.p.z + (Cst.butDe(0) - b.p.z) * 0.12); if (d < 1.4 && m.t - tacle > 1) { tacle = m.t; it.action = { type: 'tacle', glisse: false }; } }
     else vers(b.p.x + b.v.x * 0.25, b.p.z + b.v.z * 0.25);
     return it;
   };
 }
 const parNiveau = [0.75, 1, 1.45].map((force) => {
   let pour = 0, contre = 0;
-  for (let g = 1; g <= Math.max(6, N / 2); g++) { const B = duel(100 + g, force, essai()); pour += B.score[0]; contre += B.score[1]; if (B.hors || B.fous) echecs++; }
+  for (let g = 1; g <= Math.max(12, N / 2); g++) { const B = duel(100 + g, force, essai()); pour += B.score[0]; contre += B.score[1]; if (B.hors || B.fous) echecs++; }
   return { force, part: pour / (pour + contre || 1), pour, contre };
 });
 verifier('Le niveau se sent', parNiveau[0].part > parNiveau[2].part + 0.08, parNiveau.map((x) => `force ${x.force} : ${x.pour} à ${x.contre}`).join(' ; '));

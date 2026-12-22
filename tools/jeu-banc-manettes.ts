@@ -177,8 +177,8 @@ function appui(P: Any, bouton: number, n: number, autres?: (e: Any[]) => void) {
   P.images(98);
   engagement(P.m, 0); P.m.phase = 'jeu'; ecarter();
   P.images(60, (e) => { e[0].ax[0] = 1; });
-  // (22/12 : la balle meurt quand la semelle y est, un dixième de seconde après l'appui)
-  for (let i = 0; i < 20; i++) P.image((e) => { e[0].ax[0] = 1; e[0].b[K.LT] = i < 6 ? 1 : 0; e[0].b[K.R3] = i < 2 ? 1 : 0; });
+  // (22/12 : la balle meurt quand la semelle y est ; en pleine course il la rattrape d'abord, 0,6 s au plus : pasSemelle)
+  for (let i = 0; i < 40; i++) P.image((e) => { e[0].ax[0] = 1; e[0].b[K.LT] = i < 6 ? 1 : 0; e[0].b[K.R3] = i < 2 ? 1 : 0; });
   P.image((e) => { e[0].b[K.LT] = 0; });
   const semelle = evt('semelle');
   // (22/12) R3 seul : un dribble tiré au hasard ; six à la suite, on veut au moins trois gestes différents
@@ -307,7 +307,7 @@ function deuxManettes(graine: number) {
   // au lot C ; la même que celle du banc physique, npx tsx tools/jeu-banc.ts --graine=7)
   // (14/12 : l'élan de Bola 27 réuni avec la passe #32 ; 72b56bf5 à la passe #32 seule, bac69fd2 à l'élan seul)
   // (22/12 : la balle jouée par de vraies touches, sim/foulee.js, cb74d363 ; avant, 0d8f5b60)
-  const REF = '7d1ae271'; // (22/12 : dribbles et tacles dessinés, sim/figures.js et sim/tacles.js, joués aussi par l'IA)
+  const REF = '22fba317'; // (22/12 : dribbles et tacles dessinés, sim/figures.js et sim/tacles.js, joués aussi par l'IA)
   verifier('IA contre IA inchangée (graine 7)', empreinte(m) === REF, `${empreinte(m)} (attendu ${REF}, celle du banc physique)`);
 }
 
@@ -635,21 +635,27 @@ ESSAIS.changerA.suite = appuyer(['LB'], 3);
     ok &&= bon; res.push(`frappe trop chargée : à la ligne à ${f2(y1)} m (au-dessus de 2 m), à moitié ${Number.isNaN(y5) ? 'arrêtée avant' : f2(y5) + ' m'}`);
   }
   // 4. arrêt net, virage serré, demi-tour immédiat, balle au pied et gardée
+  // (22/12 : la réponse dépend de l'instant de la foulée où le stick change — la balle vient de partir du pied, ou elle y
+  // est ; un seul instant était un coup de dés : douze, sur un cycle de touches, la médiane et le pire)
   {
-    const lance = (k: number) => k < 150;
     const sit: Situation = { z: 10, cap: Math.PI };
-    let tStop = -1;
-    const a = rejouer(sit, 220, (e, k) => { if (lance(k)) { stick(e, 0, -1); e.b[K.RT] = 1; } }, (m, k) => { const j = m.joueurs[4]; if (!lance(k) && tStop < 0 && Math.hypot(j.v.x, j.v.z) < 0.3) tStop = (k - 150) / 60; });
-    const ja = a.m.joueurs[4], dA = Math.hypot(a.m.balle.p.x - ja.p.x, a.m.balle.p.z - ja.p.z);
-    let tRep = -1;
-    const d = rejouer(sit, 240, (e, k) => { stick(e, 0, lance(k) ? -1 : 1); e.b[K.RT] = 1; }, (m, k) => { const j = m.joueurs[4]; if (!lance(k) && tRep < 0 && j.v.z > 2) tRep = (k - 150) / 60; });
-    const jd = d.m.joueurs[4];
-    let tVir = -1;
-    const v = rejouer(sit, 220, (e, k) => { if (lance(k)) stick(e, 0, -1); else stick(e, 1, 0); e.b[K.RT] = 1; }, (m, k) => { const j = m.joueurs[4], s3 = Math.hypot(j.v.x, j.v.z); if (!lance(k) && tVir < 0 && s3 > 1 && Math.abs(Math.atan2(j.v.x, j.v.z) - Math.PI / 2) < 0.26) tVir = (k - 150) / 60; });
-    const jv = v.m.joueurs[4];
     const garde = (r: Any, j: Any) => porteur(r.m) === j && Math.hypot(r.m.balle.p.x - j.p.x, r.m.balle.p.z - j.p.z) < 1.2;
-    const bon = tStop >= 0 && tStop <= 0.6 && dA < 0.8 && garde(a, ja) && tRep >= 0 && tRep <= 0.6 && garde(d, jd) && tVir >= 0 && tVir <= 0.65 && garde(v, jv);
-    ok &&= bon; res.push(`balle au pied lancé : arrêt ${f2(tStop)} s (balle à ${f2(dA)} m), demi-tour reparti en ${f2(tRep)} s, virage 90° en ${f2(tVir)} s ; balle gardée ${garde(a, ja)}/${garde(d, jd)}/${garde(v, jv)}`);
+    const essai = (apres: number, f: (e: Any) => void, fini: (j: Any) => boolean) => {
+      const T: number[] = []; let gardees = 0, loin = 0;
+      for (let d = 0; d < 12; d++) {
+        const F = 130 + 2 * d; let t = -1; // (l'image du relâché)
+        const r = rejouer(sit, F + apres, (e, k) => { if (k < F) { stick(e, 0, -1); e.b[K.RT] = 1; } else f(e); }, (m, k) => { if (k >= F && t < 0 && fini(m.joueurs[4])) t = (k - F) / 60; });
+        const j = r.m.joueurs[4];
+        T.push(t < 0 ? 9 : t); if (garde(r, j)) gardees++; loin = Math.max(loin, Math.hypot(r.m.balle.p.x - j.p.x, r.m.balle.p.z - j.p.z));
+      }
+      T.sort((x, y) => x - y);
+      return { med: T[6], pire: T[11], gardees, loin };
+    };
+    const a = essai(70, () => {}, (j) => Math.hypot(j.v.x, j.v.z) < 0.3);
+    const d = essai(90, (e) => { stick(e, 0, 1); e.b[K.RT] = 1; }, (j) => j.v.z > 2);
+    const v = essai(70, (e) => { stick(e, 1, 0); e.b[K.RT] = 1; }, (j) => Math.hypot(j.v.x, j.v.z) > 1 && Math.abs(Math.atan2(j.v.x, j.v.z) - Math.PI / 2) < 0.35);
+    const bon = a.med <= 0.6 && a.pire <= 0.75 && a.loin < 0.9 && d.med <= 0.6 && d.pire <= 0.75 && v.med <= 0.65 && v.pire <= 0.8 && a.gardees === 12 && d.gardees === 12 && v.gardees === 12;
+    ok &&= bon; res.push(`balle au pied lancé, douze instants (médiane, pire) : arrêt ${f2(a.med)} et ${f2(a.pire)} s (balle à ${f2(a.loin)} m au plus), demi-tour reparti en ${f2(d.med)} et ${f2(d.pire)} s, virage 90° en ${f2(v.med)} et ${f2(v.pire)} s ; balle gardée ${a.gardees}/${d.gardees}/${v.gardees} sur 12`);
   }
   // 5. la passe arrive : couloir libre, 6 à 11 m, quatre angles ; le receveur (Noir n° 3) la contrôle
   {

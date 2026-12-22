@@ -48,13 +48,13 @@ import { creerEffectifs, poserJoueur, pasSouffle, souffler, entraineur, ordonner
 import { majPhases } from './phases.js';
 import { creerCorps, pasCorps, libre, lancerGeste, finirGeste, clamp, impactDe, duree, enrouler, racineA, versMonde } from './corps.js';
 import { creerBalle, pasBalle, antiBlocage, poserBalle } from './ballon.js';
-import { attendreControle, oublierControles, pasConduite, pasControle, peutControler, demanderFrappe, pasDemande, pasFrappe, porteur, vaJouer, pasAnticipation, estFrappe, gestePrise, prendreBalle, rouler, programmer, pasProgramme, marquerTouche, vitesseTouche, amortir, poserPied, noterVeut } from './gestes.js';
+import { attendreControle, oublierControles, pasConduite, pasControle, peutControler, demanderFrappe, pasDemande, pasFrappe, porteur, vaJouer, pasAnticipation, estFrappe, gestePrise, prendreBalle, rouler, programmer, pasProgramme, marquerTouche, vitesseTouche, amortir, poserPied, noterVeut, annulerTouche, chasser, rencontre } from './gestes.js';
 import { pasCorpsACorps, desequilibrer, demeler, balleCorps, preparerContres } from './contacts.js';
 import { demanderTacle, pasTacle } from './tacles.js';
 import { pasGardien, pasCorpsGardien, contactGardien, tenirBalle, donnerAuGardien } from './gardien.js';
 import { pasIA, intentionVide, conduire, aller, contourner, auDevant } from './ia.js';
 import { pasIADuel } from './duel.js';
-import { demanderFigure, pasDribble, pasFigure, finFigure, figurePerdue } from './dribbles.js';
+import { demanderFigure, pasDribble, pasFigure, finFigure, figurePerdue, credule } from './dribbles.js';
 import { acos, atan2, cos, hypot, sin } from './maths.js';
 import { exigerMesures, CLIPS } from './clips.js';
 
@@ -338,6 +338,8 @@ function copierIntention(j, src) {
 // (lot 3) les gestes du stick droit, et ce qui peut attendre en file pendant un geste
 const GESTES = new Set(['dribble', 'roulette', 'crochet', 'semelle', 'feinte', 'passement', 'talonnade', 'sombrero', 'petitPont', 'pousser', 'tirerArriere', 'jongle', 'feinteFrappe']);
 const COUPABLES = new Set(['semelle', 'controle', 'feinteFrappe']);
+// (22/12 : les gestes qui ne se jouent qu'avec la balle à portée de jambe)
+const ATTEND_BALLE = new Set(['crochet', 'talonnade', 'petitPont', 'pousser', 'tirerArriere']);
 // (22/12 : un dribble dessiné se coupe quand sa dernière touche a eu lieu ou presque, sim/figures.js, coupe)
 const coupable = (g) => (g.type === 'figure' ? g.t >= g.donnees.F.coupe : COUPABLES.has(g.type) && g.t >= COUPE * g.fin);
 // (bola-app#32, lot A : une touche coupe un geste coupable dès 30 % au lieu de 60 % ; la réactivité avant la beauté du clip)
@@ -365,7 +367,7 @@ function agir(m, j) {
       // (une frappe enchaînée sur un geste : frappée sur appuis, la balle est contre le pied, pas de course d'élan)
       // (22/12 : les passes en l'air aussi ; elles prenaient leur course d'élan, et la balle était repartie avant)
       if (!F.attend && !GESTES.has(a.type)) a = { ...a, enchaine: true };
-      m.ev('enchaine', { j: j.i, action: a.type });
+      if (!F.muet) m.ev('enchaine', { j: j.i, action: a.type });
     }
   }
   if (!a) return;
@@ -387,6 +389,12 @@ function agir(m, j) {
   // (22/12 : pendant une touche programmée aussi, le pied est déjà parti vers la balle)
   if (humain && (!libre(j) || prisPied(j)) && j.mode !== 'sol' && j.mode !== 'releve' && enFile(a) && (p === j || p == null)) { j.file = { a, t: m.t }; return; }
   if (prisPied(j)) return;
+  // (22/12) la balle vient de quitter son pied, à plus d'une jambe devant lui : le geste attend qu'il l'ait rejointe (0,45 s
+  // au plus) ; avant, le même appui passait ou ne faisait rien, selon l'instant de la foulée
+  if (humain && p === j && ATTEND_BALLE.has(a.type) && m.balle.p.y < 0.4 && hypot(m.balle.p.x - j.p.x, m.balle.p.z - j.p.z) > 1.0 && m.t - (a.t0Balle ?? m.t) < 0.45) {
+    j.file = { a: { ...a, t0Balle: a.t0Balle ?? m.t }, t: m.t, attend: true, muet: true };
+    return;
+  }
   // (lot A, profondeur technique) un geste technique raté coûte la balle : deux gestes à moins de 0,25 s, ou un geste
   // lancé à pleine vitesse (plus de 6,8 m/s) avec un défenseur à moins de 1,5 m
   // (22/12 : pas le bouton dribble, il choisit un geste qui va avec le moment)
@@ -485,14 +493,35 @@ function crochet(m, j, dx, dz, angMax = 100, nomEv = 'crochet') {
   programmer(m, j, 'crochet', sin(h), cos(h), { h, nomEv, frein: Math.max(1.5, 0.55 * s) }, { max: angMax > 100 ? 0.17 : 0.14 });
 }
 
-/** L'arrêt sur la semelle (R3) : la balle meurt sous le pied, le porteur s'arrête sur ses appuis. */
+/**
+ * L'arrêt sur la semelle (L2 + R3) : la balle meurt sous le pied, le porteur s'arrête sur ses appuis.
+ * (22/12) Il rejoint d'abord sa balle sans la pousser (j.prepa, comme un dribble), et ne s'arrête que quand sa semelle peut s'y
+ * poser. Avant, l'arrêt partait tout de suite, la balle à 80 cm devant lui : sept fois sur dix, la semelle ne trouvait que
+ * l'herbe et la balle roulait plus loin.
+ */
 function semelle(m, j) {
   const b = m.balle;
-  if (!libre(j) || porteur(m) !== j || b.p.y > 0.35 || hypot(b.p.x - j.p.x, b.p.z - j.p.z) > 1.0) return;
-  const s = hypot(j.v.x, j.v.z), fx = sin(j.cap), fz = cos(j.cap);
+  if (!libre(j) || porteur(m) !== j || b.p.y > 0.35 || hypot(b.p.x - j.p.x, b.p.z - j.p.z) > 2) return;
+  annulerTouche(m, j);
+  j.prepa = { nom: 'semelle', t0: m.t };
+  pasSemelle(m, j);
+}
+const SEMELLE = { dans: 0.11, loin: 0.6, cote: 0.32, patience: 0.9, vite: 4.6 }, rS = { x: 0, y: 0, z: 0, d: 0 };
+/** À chaque pas, tant qu'il la rejoint : la semelle se pose-t-elle sur la balle dans un dixième de seconde ? */
+function pasSemelle(m, j) {
+  const b = m.balle, s = hypot(j.v.x, j.v.z), fx = sin(j.cap), fz = cos(j.cap), T = SEMELLE;
+  if (!libre(j) || porteur(m) !== j || j.demande || b.p.y > 0.35 || m.t - j.prepa.t0 > T.patience) { j.prepa = null; return; }
+  // (en plein sprint, personne ne s'arrête d'une semelle : il freine d'abord, une touche retient la balle, comme au stick lâché)
+  j.prepa.freine = s > T.vite;
+  if (j.prepa.freine) { j.int.dx = j.int.dz = 0; j.int.allure = j.int.sprint = 0; return; }
+  annulerTouche(m, j);
+  rencontre(b, j, T.dans, rS);
+  const rx = rS.x - j.p.x - j.v.x * T.dans, rz = rS.z - j.p.z - j.v.z * T.dans;
+  if (rS.d > T.loin || rx * fx + rz * fz < 0.05 || Math.abs(rx * fz - rz * fx) > T.cote) { chasser(m, j, fx, fz, s, hypot(b.p.x - j.p.x, b.p.z - j.p.z), false); return; }
+  j.prepa = null;
   lancerGeste(j, 'stop', { rm: true, echelle: clamp(s / 4, 0.3, 1.2), type: 'semelle', fin: 0.7 });
-  // (22/12) la semelle gauche passe sur la balle au bout de 0,11 s : elle meurt là, et finit devant son pied droit
-  programmer(m, j, 'semelle', -fx, -fz, {}, { dans: 0.11, pied: 0, surface: 'semelle' });
+  // la semelle gauche passe sur la balle au bout de 0,11 s : elle meurt là, et finit devant son pied droit
+  programmer(m, j, 'semelle', -fx, -fz, {}, { dans: T.dans, pied: 0, surface: 'semelle' });
 }
 
 // ── les gestes techniques balle au pied (bola-app#26) : le lot 3 les branche sur le stick droit ──
@@ -542,7 +571,7 @@ function leverBalle(m, j) {
   b.v.x = fx * vh; b.v.z = fz * vh; b.v.y = vy; b.w.x = b.w.y = b.w.z = 0;
   j.horsAimant = m.t + 0.3;
   // (le défenseur pris de vitesse : planté, et trop tard pour la reprendre de la tête pendant 0,6 s)
-  for (const o of trompes(m, j, 3)) { o.plante = Math.max(o.plante, 0.35); o.recup = Math.max(o.recup, 0.6); }
+  for (const o of trompes(m, j, 3)) { const k = credule(m, j, o); o.plante = Math.max(o.plante, 0.35 * k); o.recup = Math.max(o.recup, 0.6 * k); }
   m.ev('sombrero', { j: j.i });
 }
 /**
@@ -608,7 +637,7 @@ function feinteFrappe(m, j) {
     else lancerGeste(j, nom, { taux: clamp(imp / 0.22, 0.8, 2.4), type: 'feinteFrappe', depuis: Math.max(0, imp - 0.32) / duree(nom), fin: imp - 0.03 });
     j.v.x *= 0.6; j.v.z *= 0.6;
   }
-  for (const o of trompes(m, j, 3)) { o.plante = Math.max(o.plante, 0.5); desequilibrer(m, o, 0.16); }
+  for (const o of trompes(m, j, 3)) { const k = credule(m, j, o); o.plante = Math.max(o.plante, 0.5 * k); desequilibrer(m, o, 0.16 * k); }
   m.ev('feinteFrappe', { j: j.i });
 }
 
@@ -642,7 +671,7 @@ function jouerTouche(m, j) {
     for (const o of m.joueurs) {
       if (o.e === j.e || o.gardien || o.absent) continue;
       const rx = o.p.x - j.p.x, rz = o.p.z - j.p.z, d = hypot(rx, rz);
-      if (d < 2.4 && rx * fx + rz * fz > 0) { o.plante = Math.max(o.plante, 0.45); desequilibrer(m, o, 0.12); }
+      if (d < 2.4 && rx * fx + rz * fz > 0) { const k = credule(m, j, o); o.plante = Math.max(o.plante, 0.45 * k); desequilibrer(m, o, 0.12 * k); }
     }
     rouler(b); m.ev(a.nomEv, { j: j.i });
   } else if (T.type === 'semelle') {
@@ -1185,7 +1214,7 @@ export function pas(m, entrees = null) {
   if (ELAN.actif) for (const e of [0, 1]) m.elan[e] = Math.min(1, m.elan[e] + ELAN.parSeconde * PAS);
   for (const j of m.joueurs) j.elan = ELAN.actif ? m.elan[j.e] : 0;
   if (m.ecart) tenirEcart(m);
-  for (const j of m.joueurs) if (!j.absent) { agir(m, j); pasDemande(m, j); pasAnticipation(m, j); pasDribble(m, j); }
+  for (const j of m.joueurs) if (!j.absent) { agir(m, j); pasDemande(m, j); pasAnticipation(m, j); if (j.prepa?.nom === 'semelle') pasSemelle(m, j); else pasDribble(m, j); }
   const p = porteur(m);
   for (let i = 0; i < m.joueurs.length; i++) {
     const j = m.joueurs[i];
@@ -1224,7 +1253,7 @@ export function pas(m, entrees = null) {
       if (j.tp && (j !== q || j.demande || j.mode === 'sol' || j.mode === 'releve')) { j.tp = null; if (j.ct && j.ct.t > m.t) { j.ct.t = -9; j.toucheT = m.t - 9; } }
     }
     if (q?.g?.type === 'figure') pasFigure(m, q);
-    else if (q?.prepa) { /* (un dribble se prépare : la balle roule jusqu'au pied, sim/dribbles.js) */ }
+    else if (q?.prepa && !q.prepa.freine) { /* (un dribble se prépare : la balle roule jusqu'au pied, sim/dribbles.js) */ }
     else if (q?.tp) { if (pasProgramme(m, q)) jouerTouche(m, q); }
     else if (q && !q.demande) {
       if (!amortir(m, q)) pasConduite(m, q);

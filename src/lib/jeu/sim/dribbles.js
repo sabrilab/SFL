@@ -263,6 +263,12 @@ function viser(j, D, t, T, x, z, vx, vz, out) {
   return out;
 }
 
+/**
+ * À quel point o croit au geste de j (1 : comme tout le monde) : son équipe (m.force, 1,45 au plus dur), la ruse de l'un (DRI),
+ * la lecture de l'autre (DEF). Les dribbles, le crochet, le sombrero et la feinte de frappe (monde.js) passent tous par là.
+ */
+export function credule(m, j, o) { return clamp(1.6 - 0.6 * m.force[o.e], 0.6, 1.15) * j.k.ruse * o.k.lecture; }
+
 /** Ce que le geste fait à ceux qui y croient : ils partent du mauvais côté, plantés un instant ; pas deux fois au même geste. */
 function tromper(m, j, D) {
   const T = D.F.trompe, h = D.h0, sn = sin(h), cs = cos(h);
@@ -273,8 +279,7 @@ function tromper(m, j, D) {
     if (d > T.rayon || (rx * sn + rz * cs < 0.2 * d && D.nom !== 'roulette')) continue;
     const deja = o.trompeNom === D.nom && m.t - o.trompeT < 4, mefiant = m.t - (o.trompeT ?? -9) < 3 ? 0.65 : 1;
     o.trompeNom = D.nom; o.trompeT = m.t;
-    // (une équipe forte s'y laisse moins prendre : m.force, 1,45 au plus dur)
-    o.plante = Math.max(o.plante, T.plante * (deja ? 0.35 : mefiant) * clamp(1.6 - 0.6 * m.force[o.e], 0.6, 1.15) * j.k.ruse * o.k.lecture);
+    o.plante = Math.max(o.plante, T.plante * (deja ? 0.35 : mefiant) * credule(m, j, o));
     if (!deja) { desequilibrer(m, o, T.des, { x: -D.c * cs, z: D.c * sn }); n++; }
   }
   if (n) m.ev('trompe', { j: j.i, n, nom: D.nom });

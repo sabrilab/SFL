@@ -272,6 +272,15 @@ const ANNEAU = 7.0;
 const PRIO = new Set(['presse', 'balle', 'coupe', 'recoit', 'cadre', 'couvre', 'double']);
 const COMBI = new Set(['dedoublement', 'decroche', 'appelCroise', 'appui', 'largeur', 'troisieme']);
 
+/** (22/12) Un porteur immobile : au bout de sort s le presseur vient, au bout de deux s un second ; il tacle franchement. */
+const FIGE = { rayon: 2.2, sort: 1.4, deux: 3.2 };
+/** Depuis combien de temps le porteur est au même endroit, à FIGE.rayon près (s). */
+function surPlace(m, p) {
+  const A = (m._place ??= { j: -1, x: 0, z: 0, t: 0 });
+  if (A.j !== p.i || hypot(p.p.x - A.x, p.p.z - A.z) > FIGE.rayon) { A.j = p.i; A.x = p.p.x; A.z = p.p.z; A.t = m.t; }
+  return m.t - A.t;
+}
+
 /**
  * (bola-app#32, lot B ; point 15 : « l'IA tacle à bon escient ») Le tacle de l'IA sur le porteur d'en face, à moins de
  * 2,4 m : pas de tacles en série (le tacleur attend 2,5 s après un glissé, 0,7 s après un tacle debout ; son équipe 0,7 s
@@ -293,7 +302,8 @@ export function tacleIA(m, j, it, p) {
   if (m.humains[p.e] && m.controle[p.e] === p.i && vaJouer(p)) return;
   const db = hypot(b.p.x - j.p.x, b.p.z - j.p.z);
   // (correctifs #26) un porteur coincé dans un coin, presque à l'arrêt : on va au contact franchement
-  const coince = hypot(p.v.x, p.v.z) < 1.2 && (Math.abs(p.p.x) > BX - 2.5 || Math.abs(p.p.z) > LB - 0.5) && Math.abs(p.p.z) > LB - 3;
+  // (22/12 : et un porteur qui ne bouge plus depuis un moment)
+  const coince = hypot(p.v.x, p.v.z) < 1.2 && ((Math.abs(p.p.x) > BX - 2.5 || Math.abs(p.p.z) > LB - 0.5) && Math.abs(p.p.z) > LB - 3 || surPlace(m, p) > FIGE.deux);
   const ch = (m.controle[p.e] === p.i ? (m.humains[p.e] ? JEU.aideHumain.tacleIA : 0.16) : 0.1) * (coince ? 2.5 : 1) * m.force[j.e] ** 3 * j.k.aime.tacler;
   // le tacle debout : la balle devant lui, pas derrière les jambes du porteur
   const devant = (b.p.x - j.p.x) * sin(j.cap) + (b.p.z - j.p.z) * cos(j.cap) > 0.3;
@@ -815,7 +825,10 @@ function rolesDefense(m, e, p, notre) {
     // (lot B) une passe en retrait vient d'arriver au porteur (pressing haut : le signal de la sortie)
     const der = m.passes[m.passes.length - 1];
     const retrait = !!der && der.a === p.i && m.t - der.t < 1.5 && av(p.e, m.joueurs[der.de].p.z) > av(p.e, p.p.z) + 2;
-    const declencheur = dos || panneau || rate || (plan.double === 'toujours' && retrait);
+    // (22/12) le porteur qui n'avance plus : on vient sur lui. Avant, hors de la zone de sortie, personne ne bougeait : un
+    // joueur immobile gardait la balle quarante secondes, le premier défenseur à cinq mètres
+    const fige = surPlace(m, p);
+    const declencheur = dos || panneau || rate || fige > FIGE.deux || (plan.double === 'toujours' && retrait);
     // (lot B) la sortie du presseur : dans sa zone (le plan), sur un déclencheur, au contre-pressing, ou si le porteur
     // est déjà sur lui ; sinon il attend en haut du bloc
     const P = m.possession, contre = P && m.t - P.perte[e] < plan.contre;
@@ -826,7 +839,7 @@ function rolesDefense(m, e, p, notre) {
     // (un déclencheur ne fait sortir le presseur que près de sa zone : partout en pressing haut, 4 m au-delà de la ligne
     // de sortie en équilibre, au haut du bloc en bloc bas)
     const portee = plan.id === 'pressing' ? 99 : plan.id === 'equilibre' ? plan.sortie + 4 : plan.haut;
-    const sort = aB < plan.sortie || (declencheur && aB < portee) || contre || surLui || tirable || prochain != null;
+    const sort = aB < plan.sortie || (declencheur && aB < portee) || fige > FIGE.sort || contre || surLui || tirable || prochain != null;
     let px = b.p.x, pz = b.p.z;
     if (!sort && c0) {
       const aH = Math.min(aB - 3.5, plan.haut), t = clamp((aB - aH) / (aB + LB || 1), 0.05, 0.9);

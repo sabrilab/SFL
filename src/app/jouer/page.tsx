@@ -244,15 +244,24 @@ function Cinematique({ match }: { match: MatchCine }) {
   const niv = useRef<HTMLSpanElement>(null);
   useEffect(() => {
     const o = { on: false, x: 0, y: 0, e: 0, j: -1 };
-    let raf = 0, vu = -1;
+    let raf = 0, vu = -1, mot: HTMLElement | null = null, zone: { x: number; haut: number; bas: number } | null = null;
     const image = () => {
       match.etiquette(o);
       const el = etiq.current;
       if (el) {
-        el.style.opacity = o.on ? "1" : "0";
+        const x = Math.max(9, Math.min(91, o.x * 100)), y = Math.max(9, Math.min(92, o.y * 100));
+        // (22/12) le nom ne passe pas sur le mot du résultat (BUT) : la place du mot n'est relue que quand il change
+        const M = document.querySelector<HTMLElement>(".jeu-mot"), B = el.parentElement;
+        if (M !== mot || (o.on && vu !== o.j)) {
+          mot = M;
+          const P = M?.parentElement;
+          zone = M && P && B ? { x: ((M.offsetWidth + el.offsetWidth) / 2 / B.clientWidth) * 100 + 1.5, haut: (P.offsetTop / B.clientHeight) * 100 - 1, bas: ((P.offsetTop + P.offsetHeight + el.offsetHeight) / B.clientHeight) * 100 + 1 } : null;
+        }
+        const dessus = zone != null && Math.abs(x - 50) < zone.x && y > zone.haut && y < zone.bas;
+        el.style.opacity = o.on && !dessus ? "1" : "0";
         if (o.on) {
-          el.style.left = `${Math.max(9, Math.min(91, o.x * 100))}%`;
-          el.style.top = `${Math.max(9, Math.min(92, o.y * 100))}%`;
+          el.style.left = `${x}%`;
+          el.style.top = `${y}%`;
           if (vu !== o.j) {
             vu = o.j;
             // (17/12) le nom du joueur filmé (sa fiche de carte), plus celui de son camp ; (22/12) et son tempérament

@@ -1700,7 +1700,7 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, equ
      * (15/12, Sabri : « quand on filme le mec, mettre son nom au-dessus […] avec leur niveau », dans les cinématiques
      * seulement) Les profils des deux camps (nom d'utilisateur, niveau, grade : tirés de la graine tant que l'app ne
      * les donne pas) et, à chaque image, l'étiquette du buteur : remplit o { on, x, y (fractions de l'écran, au-dessus
-     * de sa tête), e (son équipe) } pendant la célébration et le ralenti du but ; on = false le reste du temps.
+     * de sa tête), e (son équipe) } pendant la célébration et le ralenti du but, en plan rapproché ; on = false sinon.
      */
     profils,
     /** (17/12) les dix fiches des cartes (Noirs G D L R A, puis Blancs), place par place, et le portrait d'une fiche */
@@ -1717,6 +1717,10 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, equ
       if (!R0 || !R0.visible || ar.actif) return o;
       const tete = vus[j].perso.os?.head;
       if (tete) { tete.getWorldPosition(w); w.y += 0.36; } else { R0.getWorldPosition(w); w.y += 2.05; }
+      // (22/12) seulement en plan rapproché : sur la caméra du match, juste après le but, le nom flottait au milieu de l'écran, sur
+      // le mot BUT. Un corps de 1,8 m doit y tenir plus d'un quart de la hauteur
+      const loin = w.distanceTo(camera.position) * Math.tan((camera.fov * Math.PI) / 360) * 2;
+      if (loin > 1.8 / 0.26) return o;
       w.project(camera);
       if (w.z > 1 || Math.abs(w.x) > 1.05 || Math.abs(w.y) > 1.05) return o;
       o.on = true; o.x = (w.x + 1) / 2; o.y = (1 - w.y) / 2; o.e = M.joueurs[j].e; o.j = j;

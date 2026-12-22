@@ -25,13 +25,14 @@ import { ecrireJoints } from "./lumiere.js";
 const KITS = {
   // (17/12, Sabri : « habillés en mode supporter […] des espèces de manteaux longs, capuchés, vu que c'est l'hiver »)
   // des teintes sobres d'hiver sur le haut à manches longues ; rien n'est posé sur le corps (son retour du 17/12)
-  // (22/12 : plus claires et plus distinctes, sous la nouvelle lumière elles viraient toutes au brun)
+  // (22/12 : plus claires et plus distinctes, sous la nouvelle lumière elles viraient toutes au brun ; ni camel ni kaki clair :
+  // de loin, un haut couleur de peau passait pour un torse nu)
   sp_noir: { maillot: 0x2a2a2e, short: 0x1c1c20, chaussettes: 0x1c1c20 },
   sp_marine: { maillot: 0x2f4270, short: 0x20222a, chaussettes: 0x20222a },
-  sp_kaki: { maillot: 0x6d7050, short: 0x232325, chaussettes: 0x232325 },
+  sp_sapin: { maillot: 0x3f6a5c, short: 0x232325, chaussettes: 0x232325 },
   sp_anthracite: { maillot: 0x62666e, short: 0x2a3348, chaussettes: 0x2a3348 },
   sp_bordeaux: { maillot: 0x7d2a38, short: 0x202024, chaussettes: 0x202024 },
-  sp_camel: { maillot: 0xb29468, short: 0x2a3348, chaussettes: 0x2a3348 },
+  sp_jean: { maillot: 0x5f7ea6, short: 0x2a3348, chaussettes: 0x2a3348 },
   sp_gris: { maillot: 0x9a9da3, short: 0x232325, chaussettes: 0x232325 },
   sp_foret: { maillot: 0x345242, short: 0x1c1c20, chaussettes: 0x1c1c20 },
   arbitre: { maillot: 0xf2cf1d, short: 0x121214, chaussettes: 0x121214 },
