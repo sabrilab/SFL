@@ -94,7 +94,8 @@ export const EFFETS = {
   frappe: (p = 0.5) => ({ duree: 90 + 60 * p, fort: 0.5 * p, faible: 0.3 }),
   chute: () => ({ duree: 220, fort: 0.8, faible: 0.5 }),
   tacle: () => ({ duree: 90, fort: 0.35, faible: 0.6 }),
-  epaule: () => ({ duree: 60, fort: 0.3, faible: 0.2 }),
+  touche: () => ({ duree: 45, fort: 0.12, faible: 0.22 }), // (l'épaule posée contre l'autre)
+  epaule: () => ({ duree: 90, fort: 0.45, faible: 0.3 }),
   poteau: () => ({ duree: 140, fort: 0.4, faible: 0.8 }),
   surpuissance: () => ({ duree: 260, fort: 1, faible: 0.8 }),
   percee: () => ({ duree: 110, fort: 0.25, faible: 0.7 }),

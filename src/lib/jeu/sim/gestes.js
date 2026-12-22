@@ -631,7 +631,8 @@ export function pasConduite(m, j) {
     else { ux = sin(j.cap); uz = cos(j.cap); }
   }
   // (après une touche voulue — crochet, sombrero, jonglage — la balle file où le geste l'a mise)
-  if (m.t < (j.horsAimant ?? -9)) return;
+  // (22/12 : mais son corps la suit ; le stick retourné à cet instant, il se plantait et la laissait filer)
+  if (m.t < (j.horsAimant ?? -9)) { if (d > 0.4 && !it?.protege) j.conduit = 1; return; }
   if (it?.protege) protegerParTouches(m, j, ux, uz, s, d); else conduireParTouches(m, j, ux, uz, s, d);
   b.dernier = j.i; b.dernierT = m.t; b.possesseur = j.i;
   if (b.recepteur === j.i) b.recepteur = null;

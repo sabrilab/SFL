@@ -25,7 +25,7 @@ import { enPrise, pasControle, aimantee, rencontre, vaJouer } from './gestes.js'
 import { annoncer, arrivee } from './foulee.js';
 import { pasEpaules } from './epaule.js';
 import { sortirBalle } from './ballon.js';
-import { cos, hypot, sin } from './maths.js';
+import { atan2, cos, hypot, sin } from './maths.js';
 
 /**
  * Applique un déséquilibre (et ses conséquences : trébucher, tomber). pousse : la direction où le corps est poussé
@@ -110,6 +110,24 @@ export function demeler(m) {
     const [pa, pb] = parts(A, B, murA, murB, ia, ib);
     ecarter(A, B, nx, nz, corr, pa, pb);
   }
+}
+
+/** Ce que veut un joueur (l'intention que son corps suit), le long de (nx, nz) : de −1 à 1 ; 0 s'il ne va nulle part. */
+const veutVers = (j, nx, nz) => { const it = j.chasse > 0 ? j.ch : j.int, l = it && (it.allure ?? 0) > 0.3 ? hypot(it.dx, it.dz) : 0; return l > 0 ? (it.dx * nx + it.dz * nz) / l : 0; };
+/** Il peut contourner : sur ses jambes, pas à l'épaule ni en garde, et pas balle au pied (là, c'est un duel, il ne passe pas tout seul). */
+const contourne = (m, j) => j.mode === 'loco' && !j.ep && !j.bq && !(m.balle.possesseur === j.i && hypot(m.balle.p.x - j.p.x, m.balle.p.z - j.p.z) < 0.9);
+/**
+ * (22/12) Deux joueurs dont l'un veut aller là où est l'autre : il le contourne, du côté où il allait déjà, sans s'arrêter ; s'ils le
+ * veulent tous les deux, ils tournent l'un autour de l'autre. Avant, ils se poussaient face à face, jusqu'à une seconde, la balle
+ * libre à deux mètres d'eux. (corps.js suit j.autour, un cap, pendant deux pas.)
+ */
+function contourner(m, A, B, nx, nz) {
+  const wa = veutVers(A, nx, nz), wb = veutVers(B, -nx, -nz);
+  if (!(wa > 0.55 && contourne(m, A)) && !(wb > 0.55 && contourne(m, B))) return;
+  const tx = -nz, tz = nx, G = A.autourDe?.o === B.i && m.t - A.autourDe.t < 0.2 ? A.autourDe : (A.autourDe = { o: B.i, s: veutVers(A, tx, tz) * Math.max(0, wa) - veutVers(B, tx, tz) * Math.max(0, wb) >= 0 ? 1 : -1, t: m.t });
+  G.t = m.t;
+  if (wa > 0.55 && contourne(m, A)) { A.autour = 2; A.autourH = atan2(0.94 * tx * G.s + 0.34 * nx, 0.94 * tz * G.s + 0.34 * nz); }
+  if (wb > 0.55 && contourne(m, B)) { B.autour = 2; B.autourH = atan2(-0.94 * tx * G.s - 0.34 * nx, -0.94 * tz * G.s - 0.34 * nz); }
 }
 
 /**
@@ -205,11 +223,7 @@ function pasPaires(m, dt) {
     }
     const rvx = B.v.x - A.v.x, rvz = B.v.z - A.v.z;
     const vn = rvx * nx + rvz * nz;
-    // deux joueurs qui se poussent sur place (chacun voudrait passer) : ils se contournent, l'un de chaque côté
-    if (pen > -0.005 && hypot(A.v.x, A.v.z) < 0.6 && hypot(B.v.x, B.v.z) < 0.6) {
-      if ((A.int?.allure ?? 0) > 0.3) { A.v.x += -nz * 18 * dt; A.v.z += nx * 18 * dt; }
-      if ((B.int?.allure ?? 0) > 0.3) { B.v.x -= -nz * 18 * dt; B.v.z -= nx * 18 * dt; }
-    }
+    if (pen > -0.05) contourner(m, A, B, nx, nz);
     // (22/12) l'approche s'amortit sur les derniers centimètres ; avant, tout s'arrêtait en une image, de 5,7 à 1,1 m/s
     const trop = -vn - Math.max(0, -pen) * C.amorti;
     if (trop <= 0) continue;

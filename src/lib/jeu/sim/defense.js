@@ -69,7 +69,7 @@ export function tenir(m, j, p, o) {
   T.t = m.t; T.epaule = T.charge = false;
   // elle échappe au porteur, et il y est avant lui
   const vj = Math.max(3.6, hypot(j.v.x, j.v.z));
-  T.va = !T.passe && b.p.y < 0.5 && db < 2.6 && lb > K.echappe + 0.06 * vp && (db - 0.4) / vj < (lb - 0.4) / Math.max(3, vp) - (T.va ? 0 : 0.05);
+  T.va = (!T.passe || db < lb - 0.3) && b.p.y < 0.5 && db < 2.6 && lb > K.echappe + 0.06 * vp && (db - 0.4) / vj < (lb - 0.4) / Math.max(3, vp) - (T.va ? 0 : 0.05);
   if (T.va) { T.x = b.p.x + b.v.x * 0.15; T.z = b.p.z + b.v.z * 0.15; T.v = Math.max(o.v, 7); T.garde = false; T.dos = false; return T; }
   // il lui tourne le dos : contre lui, la balle de l'autre côté
   const face = ((j.p.x - p.p.x) * sin(p.cap) + (j.p.z - p.p.z) * cos(p.cap)) / (d || 1);

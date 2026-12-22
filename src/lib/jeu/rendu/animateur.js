@@ -727,7 +727,10 @@ export function creerAnimateur(perso, { gardien = false, reduit = false, versMon
     // le corps entier bascule autour de ses appuis : vers l'avant pour pousser, en arrière pour freiner, dans le virage
     const kD = debout ? 1 : 0;
     // (22/12 : d'un tiers à la moitié de l'angle d'équilibre, atan(a / g) ; le reste est pris par les pieds et le bassin, elan.js)
-    const wS = lo.start * (1 - W), E = elanCorps(al, at, wS, elanE);
+    // (bousculé, son pied le rattrape et le ramène, mais son buste, lui, ne se rejette pas aussitôt sur celui qui vient de le pousser)
+    let aC = al, tC = at; const Bo = e.bousc;
+    if (Bo && Bo.age < 0.7) { const bt = Bo.x * cv - Bo.z * sv, bv = Bo.x * sv + Bo.z * cv, r = -(at * bt + al * bv); if (r > 0) { const f = 0.8 * r * (1 - lisse((Bo.age - 0.35) / 0.35)); tC += bt * f; aC += bv * f; } }
+    const wS = lo.start * (1 - W), E = elanCorps(aC, tC, wS, elanE);
     const bascule = ressort(etat, 'bA', E.bascule * kG * kD, dt, 13);
     const roule = ressort(etat, 'bR', E.roule * kG * kD, dt, 13);
     // le buste, au-dessus : il s'engage au départ, se replie vers l'avant quand les jambes freinent

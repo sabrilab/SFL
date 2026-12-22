@@ -239,6 +239,9 @@ export function finirGeste(j) {
   else if (j.g && estVolte(j.g.nom)) j.phase = (Math.floor(j.phase) + C.volte.reprend + (j.g.nom === 'volte_r' ? 0.5 : 0)) % 2;
   else if (j.g) j.phase = phaseApres(j.g.nom, j.g.t, hypot(j.v.x, j.v.z), j.phase);
   j.g = null;
+  // (22/12 : balle au pied, son premier pas suit encore la balle ; le stick retourné pendant un contrôle, il se plantait pour
+  // faire demi-tour et elle partait sans lui)
+  j.conduit = 1;
   if (j.mode === 'geste') j.mode = 'loco';
 }
 const pA = { x: 0, y: 0, z: 0 }, pB = { x: 0, y: 0, z: 0 }, pC = { x: 0, y: 0, z: 0 };
@@ -450,6 +453,7 @@ export function pasCorps(j, dt, balle) {
   const va = balle && j.chasse > 0, conduit = balle && j.conduit > 0;
   if (j.chasse > 0) j.chasse--;
   if (j.conduit > 0) j.conduit--;
+  const autour = j.autour > 0; if (autour) j.autour--;
   const it = va ? j.ch : j.int;
   const vx0 = j.v.x, vz0 = j.v.z;
   j.recup = Math.max(0, j.recup - dt);
@@ -511,7 +515,7 @@ export function pasCorps(j, dt, balle) {
     } else if (enGarde(j, balle)) {
       // (22/12) face au porteur, bas sur ses jambes : il glisse vers où il veut, d'où qu'il vienne (garde.js)
       j.coupeP = -1;
-      s = pasGarde(j, veut ? atan2(it.dx, it.dz) : null, vc, accF, APPUIS.repos, dt);
+      s = pasGarde(j, veut ? (autour ? j.autourH : atan2(it.dx, it.dz)) : null, vc, accF, APPUIS.repos, dt);
     } else if (!veut) {
       j.coupeP = -1;
       // (22/12 : le stick lâché, il s'arrête net ; un joueur sans maître, qui regarde le jeu, finit sa course en deux appuis)
@@ -519,7 +523,8 @@ export function pasCorps(j, dt, balle) {
       j.v.x = sin(h) * s; j.v.z = cos(h) * s;
     } else {
       // (le crochet : la course va vers crochetH, quoi que dise le stick, le temps de virer)
-      const hv = j.crochetT > 0 ? j.crochetH : atan2(it.dx, it.dz);
+      // (22/12 : quelqu'un sur son chemin, il le contourne ; contacts.js)
+      const hv = j.crochetT > 0 ? j.crochetH : autour ? j.autourH : atan2(it.dx, it.dz);
       const delta = enrouler(hv - h);
       const ad = Math.abs(delta);
       if (j.tp?.a.frein && j.mode === 'loco') {

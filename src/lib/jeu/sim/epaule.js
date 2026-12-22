@@ -90,7 +90,7 @@ function tenirDuel(m, D, dt) {
   const pa = dv < 0 ? 0.5 * ra : 0.5, pb = dv < 0 ? 0.5 * rb : 0.5;
   // qui plie, une fois épaule contre épaule
   const au = clamp((K.ecart + K.touche - l) / 0.06, 0, 1), wa = pese(m, A, -f), wb = pese(m, B, f);
-  D.q = clamp(D.q + ((wa - wb) / (wa + wb) + D.h) * K.cede * au * dt, -1, 1); if (au > 0.5) D.au += dt;
+  D.q = clamp(D.q + ((wa - wb) / (wa + wb) + D.h) * K.cede * au * dt, -1, 1); if (au > 0.5) { if (D.au === 0) m.ev('epauleTouche', { a: A.i, b: B.i }); D.au += dt; }
   const der = D.q * K.derive * dt;
   // (leurs courses se retiennent)
   const vf = (B.v.x - A.v.x) * ux + (B.v.z - A.v.z) * uz, fr = clamp(vf * 0.5, -K.frotte * dt, K.frotte * dt);
