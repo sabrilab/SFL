@@ -5,6 +5,7 @@
 //
 // Le repère : celui de la porte (atelier.js). La pièce s'étend de x0 à x1, de z = −e à z = −e − p, sous un plafond à h.
 import { creerAtelier } from './atelier.js';
+import { boutique, crampons } from './magasins.js';
 import { murs, PORTE } from './murs.js';
 import { canape, commode, bibliotheque, table, chaise, lampadaire, suspension, fenetre, cadre, affiche, plante, radiateur, ballonDe, chaussures, decoupe, rond, anneau, evier, cuisiniere, frigo, etagere, babyfoot, etabli, velo, hamac, guitare, cerfvolant, lit, ecran, borne, maillot, ventilateur, tambour, coussin } from './meubles.js';
 
@@ -159,4 +160,5 @@ export function studio(toiles) {
 export const PLANS = {
   sejour: { monde: 'nord', f: sejour }, cuisine: { monde: 'nord', f: cuisine }, garage: { monde: 'nord', f: garage },
   sala: { monde: 'rio', f: sala }, washitsu: { monde: 'tokyo', f: washitsu }, studio: { monde: 'tokyo', f: studio },
+  boutique: { monde: 'boutique', f: boutique }, crampons: { monde: 'boutique', f: crampons },
 };

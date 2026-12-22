@@ -268,7 +268,7 @@ function PetiteCarte({ a, etat, noms, prog }: { a: Aventure; etat: EtatMonde; no
 // ───────────────────────────────────────────────────────────── les fiches posées sur l'écran
 /** La fiche de la mission à portée : ce que c'est, ce que ça rapporte, un bouton. */
 function Fiche({ m, prog, clavier, onJouer }: { m: Mission; prog: Progression; clavier: boolean; onJouer: () => void }) {
-  const mot = m.type === "boutique" ? "Entrer" : m.type === "jongles" ? "Rejoindre le cercle" : m.type === "duel" ? "Le défier" : m.tournoi ? "Choisir ton équipe" : "Jouer le match";
+  const mot = m.type === "jongles" ? "Rejoindre le cercle" : m.type === "duel" ? "Le défier" : m.tournoi ? "Choisir ton équipe" : "Jouer le match";
   return (
     <div className="his-fiche pointer-events-auto absolute bottom-[calc(env(safe-area-inset-bottom)+14px)] left-1/2 flex w-[min(88vw,340px)] -translate-x-1/2 flex-col gap-2.5 rounded-[20px] bg-white p-4 text-[#111113] portrait:bottom-[46vmin]">
       <div className="flex items-start justify-between gap-3">
@@ -283,12 +283,10 @@ function Fiche({ m, prog, clavier, onJouer }: { m: Mission; prog: Progression; c
         <button onClick={onJouer} className={cn("h-11 flex-1 rounded-full text-[15px] font-bold", m.or ? "bg-[#c9a24a] text-black" : "bg-black text-white")}>
           {mot}{clavier && <kbd className="ml-2 rounded-[5px] border border-current px-1.5 py-px font-sans text-[11px] font-semibold opacity-60">E</kbd>}
         </button>
-        {m.type !== "boutique" && (
-          <div className="flex shrink-0 flex-col items-end text-[12.5px] font-bold leading-tight tabular-nums">
-            {!!m.xp && <span>+{prog.faites[m.id] ? Math.round(m.xp * 0.35) : m.xp} XP</span>}
-            {!!m.pieces && <Pieces n={prog.faites[m.id] ? Math.round(m.pieces * 0.35) : m.pieces} className={m.xp ? "text-black/55" : ""} />}
-          </div>
-        )}
+        <div className="flex shrink-0 flex-col items-end text-[12.5px] font-bold leading-tight tabular-nums">
+          {!!m.xp && <span>+{prog.faites[m.id] ? Math.round(m.xp * 0.35) : m.xp} XP</span>}
+          {!!m.pieces && <Pieces n={prog.faites[m.id] ? Math.round(m.pieces * 0.35) : m.pieces} className={m.xp ? "text-black/55" : ""} />}
+        </div>
       </div>
     </div>
   );
@@ -304,7 +302,7 @@ function Rayon({ o, prog, onAcheter }: { o: Objet; prog: Progression; onAcheter:
         <div className={cn("mt-0.5 text-[24px] leading-[1]", CLASSE_SCORE)}>{o.nom}</div>
       </div>
       <button disabled={porte || manque} onClick={onAcheter} className={cn("flex h-11 shrink-0 items-center justify-center rounded-full px-5 text-[15px] font-bold", porte ? "bg-black/[.07] text-black/55" : manque ? "bg-black/[.07] text-[#c23a22]" : "bg-black text-white")}>
-        {porte ? "Porté" : a ? "Porter" : <Pieces n={o.prix} />}
+        {porte ? "Porté" : a ? "Porter" : o.prix ? <Pieces n={o.prix} /> : "Prendre"}
       </button>
     </div>
   );
@@ -696,7 +694,7 @@ export function Histoire({ apparence, photo, nom, match, charge, erreur: echec, 
           {/* en haut : quitter, ta note, tes pièces ; à droite, l'altitude ou la petite carte */}
           <div className="pointer-events-none absolute inset-x-0 top-0 flex items-start justify-between px-[max(14px,env(safe-area-inset-left))]" style={{ paddingTop: "calc(env(safe-area-inset-top) + 12px)" }}>
             <div className="flex items-center gap-2">
-              <button aria-label={etat.jeu ? "Arrêter" : etat.boutique ? "Sortir" : "Quitter"} onClick={() => (etat.jeu ? a.quitterRue() : etat.boutique ? a.sortir() : (setOu(null)))} className="pointer-events-auto flex h-10 w-10 items-center justify-center rounded-full bg-black/45 backdrop-blur"><span className="h-5 w-5"><Icone nom="fermer" /></span></button>
+              <button aria-label={etat.jeu ? "Arrêter" : etat.dedans ? "Sortir" : "Quitter"} onClick={() => (etat.jeu ? a.quitterRue() : etat.dedans ? a.sortir() : (setOu(null)))} className="pointer-events-auto flex h-10 w-10 items-center justify-center rounded-full bg-black/45 backdrop-blur"><span className="h-5 w-5"><Icone nom="fermer" /></span></button>
               {!etat.jeu && (
                 <button aria-label="Ta carte" onClick={() => { a.pauser(true); setFeuille("carte"); }} className="pointer-events-auto flex h-10 items-center gap-2.5 rounded-full bg-black/45 pl-3 pr-3.5 backdrop-blur">
                   <span className="h-5 w-5"><Icone nom="carte" /></span>
@@ -705,14 +703,14 @@ export function Histoire({ apparence, photo, nom, match, charge, erreur: echec, 
                   <Pieces n={nombre(prog.pieces)} className="text-[13px] font-bold" />
                 </button>
               )}
-              {!etat.jeu && !etat.boutique && !air && <button aria-label="Retomber du ciel" onClick={() => a.retomber()} className="pointer-events-auto flex h-10 w-10 items-center justify-center rounded-full bg-black/45 backdrop-blur"><span className="h-[22px] w-[22px]"><Icone nom="ciel" /></span></button>}
+              {!etat.jeu && !etat.dedans && !air && <button aria-label="Retomber du ciel" onClick={() => a.retomber()} className="pointer-events-auto flex h-10 w-10 items-center justify-center rounded-full bg-black/45 backdrop-blur"><span className="h-[22px] w-[22px]"><Icone nom="ciel" /></span></button>}
             </div>
             {air ? (
               <div className="text-right leading-none [text-shadow:0_1px_10px_rgba(0,0,0,.4)]"><span ref={alti} className={cn("text-[clamp(28px,9vmin,44px)] tabular-nums", CLASSE_SCORE)} /><span className="ml-1 text-[14px] font-bold">m</span></div>
-            ) : !etat.jeu && !etat.boutique && <PetiteCarte a={a} etat={etat} noms={NOM_VILLE} prog={prog} />}
+            ) : !etat.jeu && !etat.dedans && <PetiteCarte a={a} etat={etat} noms={NOM_VILLE} prog={prog} />}
           </div>
 
-          {etat.phase === "sol" && proche && !etat.boutique && !feuille && <Fiche m={proche} prog={prog} clavier={clavier} onJouer={() => a.agir()} />}
+          {etat.phase === "sol" && proche && !feuille && <Fiche m={proche} prog={prog} clavier={clavier} onJouer={() => a.agir()} />}
           {devant && <Rayon o={devant} prog={prog} onAcheter={() => prendre(devant)} />}
           {trouve && !feuille && <div className="pointer-events-none absolute inset-x-0 top-[calc(env(safe-area-inset-top)+62px)] flex justify-center"><Trouvaille key={trouve.no} t={trouve.t} photos={photos} /></div>}
           {etat.message && !proche && <div className="pointer-events-none absolute inset-x-0 bottom-[30%] text-center text-[15px] font-bold [text-shadow:0_1px_8px_rgba(0,0,0,.6)]">{etat.message}</div>}

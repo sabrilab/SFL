@@ -24,3 +24,5 @@ export const OBJETS = [
 ];
 export const objet = (id) => OBJETS.find((o) => o.id === id) ?? null;
 export const rayon = (r) => OBJETS.filter((o) => !o.album && o.rayon === (r === 'maillots' ? 'maillot' : r));
+/** Ce que vend une boutique, un produit par socle (boutique.js). */
+export const enVente = (mission) => rayon(mission.rayon).filter((o) => o.rayon === 'crampons' || o.serie).slice(0, 6);

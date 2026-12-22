@@ -91,7 +91,7 @@ export function creerVueTresors({ reduit = false, reste }) {
     const L = q.vue.U; ajuster(q.vue.lire(x, z, L.uJour.value.toArray(J), L.uForceL.value, C), O); const dx = O.dir[0] * q.m, dz = O.dir[2];
     u.uHaut.value.fromArray(O.haut); u.uBas.value.fromArray(O.bas); u.uCouleur.value.fromArray(O.couleur); u.uDir.value.set(dx * q.nz + dz * q.nx, O.dir[1], -dx * q.nx + dz * q.nz); u.uOeil.value.copy(cam.position);
   }
-  function eclairer(q, cam) { const t = vues.get(q); if (t?.mesh?.visible) { eclairerA(q, t.c.x, t.c.z, t.mesh.material.uniforms, cam); t.mesh.material.uniforms.uAppel.value = t.envol ? 0.5 : 0.22 + (reduit ? 0.1 : 0.16 * (1 + Math.sin(uT.value * 2.7))); } if (gerbe?.t0 === t) eclairerA(q, gerbe.f.ox, gerbe.f.oz, or.uniforms, cam); }
+  function eclairer(q, cam) { const t = vues.get(q); if (!t) return; if (t.mesh?.visible) { eclairerA(q, t.c.x, t.c.z, t.mesh.material.uniforms, cam); t.mesh.material.uniforms.uAppel.value = t.envol ? 0.5 : 0.22 + (reduit ? 0.1 : 0.16 * (1 + Math.sin(uT.value * 2.7))); } if (gerbe?.t0 === t) eclairerA(q, gerbe.f.ox, gerbe.f.oz, or.uniforms, cam); }
 
   /** Un endroit vidé : ses pièces jaillissent ; un artefact, son étoile grossit et vient au joueur. n : combien de pièces. */
   function jaillir(q, f, n) {

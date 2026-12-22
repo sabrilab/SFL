@@ -4,7 +4,8 @@
 //
 // Un lieu (une maison, une boutique) : { id, x, z (le milieu du seuil, au nu de la façade, dans le repère de la ville), nx, nz
 // (vers la rue), m (1, ou −1 : la pièce est retournée, gauche à droite), cadre: { x0, x1, z1, h, porte: { l, h, e } }, genes,
-// ouvert (tant qu'il ne l'est pas, le mur est plein) }. Le repère de sa porte est celui de l'atelier (pieces/atelier.js) :
+// ouvert (tant qu'il ne l'est pas, le mur est plein) }. Une boutique
+// a en plus cadre.baie ({ l, h }) : le regard passe par toute la vitrine, le corps par la porte du milieu. Le repère de sa porte est celui de l'atelier (pieces/atelier.js) :
 // x vers la droite de celui qui entre, z vers la rue ; dedans, z est négatif.
 //
 // Pur : ni three, ni DOM (tools/bola27/aventure/banc.ts le joue).
@@ -63,7 +64,7 @@ export function creerSeuils(solide, lieux) {
   }
   /** Le chemin du regard passe-t-il en (x, y, z), dans le repère de la porte de q ? 0 : non ; 1 : dehors ; 2 : dedans ou dans la porte. */
   function voie(q, x, y, z) {
-    const C = q.cadre, { l, h, e } = C.porte;
+    const C = q.cadre, { e } = C.porte, { l, h } = C.baie ?? C.porte;
     if (z > 0) { versVille(q, x, z, W); return solide.hauteur(W.x, W.z) > y ? 0 : 1; }
     if (z > -e - OEIL) return abs(x) < l / 2 - OEIL * 0.7 && y < h - OEIL * 0.7 ? 2 : 0;
     if (x < C.x0 + OEIL || x > C.x1 - OEIL || z < C.z1 + OEIL || y > C.h - OEIL) return 0;
@@ -74,7 +75,7 @@ export function creerSeuils(solide, lieux) {
   function passage(ax, ay, az, bx, by, bz) {
     for (const c of lieux) {
       if (!c.ouvert || hypot(c.x - ax, c.z - az) > 9) continue; versPorte(c, ax, az, A); versPorte(c, bx, bz, B); if (A.z <= 0 || B.z >= 0) continue;
-      const t = A.z / (A.z - B.z); if (abs(A.x + (B.x - A.x) * t) < c.cadre.porte.l / 2 && ay + (by - ay) * t < c.cadre.porte.h) return c;
+      const t = A.z / (A.z - B.z), { l, h } = c.cadre.baie ?? c.cadre.porte; if (abs(A.x + (B.x - A.x) * t) < l / 2 && ay + (by - ay) * t < h) return c;
     }
     return null;
   }
