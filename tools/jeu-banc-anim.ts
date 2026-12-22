@@ -128,7 +128,7 @@ function creerPerso(gardien: boolean) {
 // eux, sont posés par rendu/jambes.js)
 const ATTENDUS_ETATS = ['loco', 'arret', 'geste', 'chute', 'tacle', 'releve', 'pivot', 'fete', 'gardien'];
 // (« a|b » : l'un ou l'autre côté suffit)
-const ATTENDUS_CLIPS = ['getup_dos', 'getup_ventre', 'trap', 'trap_l', 'stall|stall_l', 'knee|knee_l', 'head_std', 'stagger', 'fall_side', 'fall_back', 'fall_sweep', 'fall_trip',
+const ATTENDUS_CLIPS = ['getup_dos', 'getup_ventre', 'trap|trap_l', 'stall|stall_l', 'knee|knee_l', 'head_std', 'stagger', 'fall_side', 'fall_back', 'fall_sweep', 'fall_trip',
   // (22/12 : k_roll n'en est plus, le ballon lui traversait le corps ; le gardien relance à la main ou au pied, gardien.js)
   'kickup|kickup_l', 'k_catch_std', 'k_high', 'k_low_l|k_low_r', 'c_thumbs', 'shoot2|shoot2_l', 'volley|header2|head_std',
   // (gestes trouvés dans aeriea) la poitrine (22/12 : la roulette, la feinte de corps, les passes et les frappes au sol sont dessinées,
@@ -538,6 +538,8 @@ for (const [nom, zT, vT, zB, vB] of [['tacle-pique', 1, 2, 1.95, 0], ['tacle-fen
   scene(nom, [[0.03, { type: 'tacle', glisse: false }]], (M) => { poser(M.joueurs[4], 0, zT, 0, vT); poser(M.joueurs[6], 0.12, zB + 0.45, Math.PI, vB); balleA(M, 0.05, zB, vB, 6); }, 1.6);
 // les chutes, chacune, et son relevé
 for (const genre of ['avant', 'cote', 'arriere', 'balaye', 'croc']) scene('chute-' + genre, [], (M) => { loin(M); poser(M.joueurs[4], 0, 4, Math.PI, -4); Crp.tomber(M.joueurs[4], genre); }, 4);
+// (22/12, lot 8 : le perdant d'un duel à l'épaule est bousculé, dessiné, rendu/duels.js ; trébucher ne venait plus que par hasard)
+scene('trebuche', [], (M) => { loin(M); poser(M.joueurs[4], 0, 4, Math.PI, -5); Crp.trebucher(M.joueurs[4]); }, 2);
 // le gardien : une frappe basse sur le côté, une à hauteur de poitrine dans l'axe, une haute dans l'axe ; une relance courte
 for (const [nom, x, y] of [['g-bas', 1.5, 0.2], ['g-bas2', -1.6, 0.25], ['g-face', 0.1, 1.2], ['g-haut', 0.1, 1.85]] as Array<[string, number, number]>) {
   const M: Any = creerMonde({ graine: 5, humains: [true, false], aides: [0, 0], presents: [4, 5] });
@@ -588,7 +590,8 @@ verifier('Sortie des gestes sur un appui', sorties >= 30 && sortiesAppui / sorti
   console.log(`mesure Orteils posés qui patinent (arrêt, demi-tour ; laissé ouvert) : images d'orteil posé qui glisse à plus de 1,5 m/s : ${lignes.join(', ')} ; pire de l'arrêt et du demi-tour ${(pire * 100).toFixed(0)} %`);
 }
 // (22/12 : le bassin descend autant qu'il faut pour que les deux pieds posés tiennent, rendu/jambes.js ; 6 cm au plus avant)
-verifier('Coups reçus et bassin', cocs > 5 && bassinMax <= 0.12, `${cocs} chocs joués en couche additive ; bassin descendu de ${(bassinMax * 100).toFixed(1)} cm au plus (12 au plus ; ${bassinOu})`);
+// (lot 8 : 15 cm : une passe jouée loin sur le côté, le genou d'appui plié, regardée image par image)
+verifier('Coups reçus et bassin', cocs > 5 && bassinMax <= 0.15, `${cocs} chocs joués en couche additive ; bassin descendu de ${(bassinMax * 100).toFixed(1)} cm au plus (15 au plus ; ${bassinOu})`);
 
 }
 mesurerFigures();

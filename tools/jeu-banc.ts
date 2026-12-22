@@ -482,7 +482,7 @@ if (fait('matchs')) {
 
 // ─────────────────────────── épaule contre épaule ───────────────────────────
 if (fait('reste')) {
-  let gagne = 0, n = 0;
+  let gagne = 0, n = 0, finis = 0;
   for (let k = 0; k < 200; k++) {
     const m: Any = creerMonde({ graine: k + 1, humains: [true, true], aides: [0, 0], presents: [1, 6] });
     demarrer(m, { intro: false });
@@ -491,20 +491,23 @@ if (fait('reste')) {
     const gap = 0.55 + (k % 5) * 0.03, vA = 6.4 + (k % 3) * 0.1, vB = 5.9 + (k % 4) * 0.05;
     A.p.x = -gap / 2; A.p.z = 0; B.p.x = gap / 2; B.p.z = 0.1 * ((k % 7) - 3) / 3;
     A.v.z = -vA; B.v.z = -vB; A.cap = B.cap = Math.PI;
-    m.balle.p.x = 5; m.balle.p.z = 10; m.balle.possesseur = null;
+    // (22/12, lot 8 : on ne se bouscule que pour une balle à jouer ; elle roule devant eux. Le duel dure, sim/epaule.js : 1,1 s au
+    // plus, et il peut rester sans vainqueur)
+    m.balle.p.x = 0; m.balle.p.z = -3.6; m.balle.v.z = -8; m.balle.possesseur = null;
     m.controle = [1, 6];
     // gagnant : celui que le duel désigne le plus souvent (événements « epaule »), le perdant étant déséquilibré
     let pourA = 0, pourB = 0, dA = 0, dB = 0;
-    for (let i = 0; i < 90; i++) {
+    for (let i = 0; i < 150; i++) {
       pas(m, [{ dx: 0.25, dz: -1, allure: 1, sprint: (vA - 4.6) / 2.8, charge: true }, { dx: -0.25, dz: -1, allure: 1, sprint: (vB - 4.6) / 2.8, charge: true }]);
       for (const e of m.evts) if (e.type === 'epaule') { if (e.gagnant === 1) pourA++; else pourB++; }
       m.evts.length = 0;
       dA = Math.max(dA, A.d); dB = Math.max(dB, B.d);
     }
     n++;
+    if (pourA + pourB) finis++;
     if (pourA > pourB && dB >= dA) gagne++;
   }
-  verifier('Épaule contre épaule', gagne / n >= 0.7, `le plus lourd et le plus rapide gagne ${gagne}/${n} duels`);
+  verifier('Épaule contre épaule', finis >= n * 0.35 && gagne / finis >= 0.7, `le plus lourd et le plus rapide gagne ${gagne} duels sur ${finis} qui ont un vainqueur (${n} joués)`);
 }
 
 // ─────────────────────────── les tacles ───────────────────────────
@@ -838,7 +841,7 @@ if (fait('reste')) {
 if (fait('reste')) {
   // les gestes techniques (le lot 3 les met sur le stick droit) : talonnade (la balle part derrière, 3 m au moins),
   // sombrero (levée à 1,4 m au moins, au-dessus du défenseur), feinte (le défenseur face, à moins de 2 m, planté),
-  // petit pont (pieds écartés : la balle passe entre ses jambes)
+  // (le petit pont a son propre critère, plus bas)
   const res: Record<string, string> = {};
   let ok = true;
   const essai = (nom: string, act: Any, prep: (m: Any) => void, mesure: (m: Any, d: Any) => boolean) => {
@@ -850,7 +853,6 @@ if (fait('reste')) {
     for (let i = 0; i < 180; i++) {
       pas(m, [{ dx: 0, dz: -1, allure: i < 10 ? 0.3 : 0, sprint: 0, action: i === 2 ? act : null, regard: m.balle.p }, { dx: 0, dz: 0, allure: 0, regard: m.joueurs[4].p }]);
       d.y = Math.max(d.y, m.balle.p.y); d.plante = Math.max(d.plante, m.joueurs[6].plante); d.zMax = Math.max(d.zMax ?? -99, m.balle.p.z);
-      for (const e of m.evts) if (e.type === 'petitPont') d.passe = e.passe;
       m.evts.length = 0;
     }
     const r = mesure(m, d);
@@ -867,15 +869,38 @@ if (fait('reste')) {
   essai('sombrero en course', { type: 'sombrero' }, (m) => poserJ(m, -3, 2.2), (_m, d) => d.y >= 1.4);
   essai('feinte', { type: 'feinte', dx: 1, dz: 0 }, (m) => poserJ(m, 0, 1.6), (_m, d) => d.plante >= 0.3);
   essai('passement', { type: 'passement', dx: 1, dz: 0 }, (m) => poserJ(m, -3, 2.4), (m, d) => d.plante >= 0.3 && m.joueurs[4].derniers?.[0] === 'passement');
-  // (22/12 : la touche part quand le pied y est, 0,1 à 0,2 s après la commande ; le petit pont se juge donc sur toute la foulée du
-  // défenseur : jambes écartées, la balle passe derrière lui ; jambes serrées, il l'arrête)
-  let ponts = 0;
-  const foulees = [0, 0.125, 0.25, 0.375, 0.5, 0.75];
-  for (const ph of foulees) essai(`petit pont (foulée ${ph})`, { type: 'petitPont' }, (m) => { poserJ(m, -2, 1.3); m.joueurs[6].phase = ph; m.joueurs[6].v.z = 2; m.joueurs[6].int = { ...m.joueurs[6].int }; },
-    (m, d) => { if (d.passe) ponts++; return d.passe === false || (d.passe === true && m.balle.p.z < m.joueurs[6].p.z); });
-  ok &&= ponts >= foulees.length / 2 && ponts < foulees.length;
-  res['petits ponts passés'] = `${ponts}/${foulees.length}`;
   verifier('Gestes techniques', ok, Object.entries(res).map(([k, v]) => `${k} ${v}`).join(' ; '));
+}
+if (fait('reste')) {
+  // le petit pont (22/12, lot 8, sim/pont.js) : il passe quand les jambes de l'autre s'ouvrent. Un défenseur qui court les
+  // ouvre une foulée sur deux ; posé en garde, il les a fermées ; pris par une feinte, il les rouvre. Et quand la balle est passée,
+  // le dribbleur contourne l'autre et la reprend, elle n'est pas perdue derrière lui
+  const essai = (g: number, defend: 'court' | 'garde' | 'feinte') => {
+    const m: Any = creerMonde({ graine: 40 + g, humains: [true, true], aides: [1, 0], presents: [0, 4, 5, 6] });
+    demarrer(m, { intro: false }); m.controleFixe = [4, 6];
+    const p = m.joueurs[4], o = m.joueurs[6], b = m.balle, v = 2.2 + (g % 3) * 0.6, dD = defend === 'court' ? 4.2 : 3.4;
+    p.p.x = 0; p.p.z = 5; p.cap = Math.PI; p.v.x = 0; p.v.z = -v; p.mode = 'loco';
+    o.p.x = ((g % 5) - 2) * 0.12; o.p.z = 5 - dD; o.cap = 0; o.v.x = 0; o.v.z = defend === 'court' ? 2.4 : 0; o.phase = (g * 0.37) % 2; o.mode = 'loco';
+    b.p.x = 0; b.p.y = R; b.p.z = 4.45; b.v.x = b.v.y = 0; b.v.z = -v; rouler(b); b.possesseur = 4; b.dernier = 4; b.dernierT = m.t; b.garde = null; b.tir = null; b.recepteur = null;
+    let dem = false, fei = defend !== 'feinte', tf = -9, tp = -9, passe: boolean | null = null, repris = -1, perdu = false;
+    for (let i = 0; i < 420; i++) {
+      const d = Math.hypot(o.p.x - p.p.x, o.p.z - p.p.z), e: Any = { dx: 0, dz: -1, allure: v / 6.2, sprint: 0, stickHumain: 1 };
+      if (!fei && d < 2.5) { fei = true; tf = m.t; e.action = { type: 'passement', dx: 1, dz: 0 }; } else if (fei && !dem && d < 1.75 && m.t - tf > 0.5) { dem = true; e.action = { type: 'petitPont' }; }
+      const dx = p.p.x - o.p.x, dz = p.p.z - o.p.z, L = Math.hypot(dx, dz) || 1, vu = { x: b.p.x, z: b.p.z };
+      pas(m, [e, defend === 'court' && tp < 0 ? { dx: dx / L, dz: dz / L, allure: 0.4, sprint: 0, regard: vu } : { dx: 0, dz: 0, allure: 0, contenir: defend !== 'court', regard: vu }]);
+      for (const x of m.evts) if (x.type === 'petitPont') { passe = x.passe; tp = m.t; }
+      m.evts.length = 0;
+      if (tp > 0 && passe && m.t - tp > 0.1 && b.possesseur != null) { if (b.possesseur === 4) repris = m.t - tp; else perdu = true; break; }
+      if (tp > 0 && !passe) break;
+    }
+    return { passe, repris, perdu };
+  };
+  const bilan = (d: 'court' | 'garde' | 'feinte') => { const L = Array.from({ length: 24 }, (_, g) => essai(g, d)), jouees = L.filter((x) => x.passe != null), ok = L.filter((x) => x.passe), r = ok.filter((x) => x.repris >= 0).map((x) => x.repris).sort((a, c) => a - c); return { n: jouees.length, passe: ok.length, repris: r.length, t: r[Math.floor(r.length * 0.9)] ?? 9 }; };
+  const court = bilan('court'), garde = bilan('garde'), feinte = bilan('feinte');
+  const dit = (x: Any) => `${x.passe} passés sur ${x.n}, ${x.repris} repris (${f2(x.t)} s)`;
+  verifier('Petit pont', court.n >= 18 && court.passe >= court.n * 0.4 && garde.n >= 18 && garde.passe <= garde.n * 0.2 && feinte.n >= 14 && feinte.passe >= feinte.n * 0.6
+    && court.repris >= court.passe * 0.8 && feinte.repris >= feinte.passe * 0.8 && Math.max(court.t, feinte.t) <= 1.75,
+    `le défenseur court vers lui : ${dit(court)} ; posé en garde : ${dit(garde)} ; pris par une feinte : ${dit(feinte)}`);
 }
 
 // ─────────────────────────── duels, ballon, IA collective (bola-app#26, lot 2) ───────────────────────────
@@ -917,6 +942,8 @@ if (fait('reste')) {
 if (fait('reste')) {
   // la protection : le porteur arrêté, dos au défenseur qui pousse dans son dos ; en protégeant, il garde la balle
   // 2 s et repousse le défenseur (poussée de dos) ; sans protéger, le défenseur passe
+  // (22/12, lot 8 : en protégeant il marche de lui-même pour rester entre l'autre et la balle, 0,35 m/s au plus : moins d'un
+  // mètre en 2 s)
   const essai = (protege: boolean) => {
     const m = scene(32, [4, 6], [4, 6]);
     const p = m.joueurs[4], d = m.joueurs[6];
@@ -934,7 +961,7 @@ if (fait('reste')) {
     return { garde, dMin, dos, dD, recul: Math.hypot(p.p.x, p.p.z - 4) };
   };
   const pr = essai(true), sans = essai(false);
-  verifier('Protection et poussée de dos', pr.garde >= 1.9 && pr.dos > 0 && sans.dos === 0 && pr.dD > sans.dD + 0.03 && pr.recul <= sans.recul + 0.05,
+  verifier('Protection et poussée de dos', pr.garde >= 1.9 && pr.dos > 0 && sans.dos === 0 && pr.dD > sans.dD + 0.03 && pr.recul <= 1,
     `en protégeant : balle gardée ${f2(pr.garde)} s sur 2 s, ${pr.dos} poussée(s) de dos, défenseur déséquilibré ${f2(pr.dD)} (sans protéger : ${f2(sans.dD)}), porteur repoussé de ${f2(pr.recul)} m (sans protéger : ${f2(sans.recul)} m)`);
 }
 if (fait('reste')) {

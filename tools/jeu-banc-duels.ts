@@ -1,0 +1,151 @@
+// Le banc des duels du jeu Bola (22/12, lot 8, Sabri : « atteindre un niveau FIFA », « t'inspirer vraiment de FIFA Volta »), sans
+// navigateur ni rendu : la simulation seule, jouée par un humain simple au stick (entrees/commande.js, comme sur un téléphone).
+//
+//   · la garde : un porteur zigzague devant un défenseur de l'IA ; il reste entre lui et son but, à bonne distance ;
+//   · se contourner : deux adversaires face à face ne se poussent pas sur place (13 fois par match avant ce lot) ;
+//   · la protection : le stick lâché avec un défenseur sur lui, il met son corps entre l'autre et la balle, la garde, et repart
+//     aussitôt que le stick revient ; seul, il ne protège rien ;
+//   · la passe demandée pendant que la balle arrive, le stick retourné au même moment : elle part quand même ;
+//   · l'épaule s'entend.
+//
+//   npx tsx tools/jeu-banc-duels.ts                 environ 40 s
+//   npx tsx tools/jeu-banc-duels.ts --graines=1,2   les graines des matchs joués au stick (1 à 4 par défaut)
+import fs from 'node:fs';
+import path from 'node:path';
+import * as Clp from '../src/lib/jeu/sim/clips.js';
+import * as Mon from '../src/lib/jeu/sim/monde.js';
+import * as Gst from '../src/lib/jeu/sim/gestes.js';
+import * as Cmd from '../src/lib/jeu/entrees/commande.js';
+import * as Son from '../src/lib/jeu/rendu/son.js';
+
+/* eslint-disable @typescript-eslint/no-explicit-any */
+type Any = any;
+const { creerMonde, demarrer, pas }: Any = Mon;
+const { rouler }: Any = Gst;
+const { creerCommande, lireManette, intentionDe, BOUTONS }: Any = Cmd;
+const { planSons }: Any = Son;
+const RACINE = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
+const graines = (process.argv.find((a) => a.startsWith('--graines='))?.slice(10) ?? '1,2,3,4').split(',').map(Number);
+Clp.chargerMesures(fs.readFileSync(path.join(RACINE, 'public/jeu/anims/mesures.pak')));
+const H = Math.hypot, f2 = (x: number) => (Number.isFinite(x) ? x.toFixed(2) : '—');
+const enrouler = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
+const quantile = (t: number[], p: number) => { const s = [...t].sort((a, b) => a - b); return s.length ? s[Math.floor(p * (s.length - 1))] : NaN; };
+/** Du stick au terrain, comme la caméra du match (écran : x à droite, y en bas). */
+const versJeu = (sx: number, sy: number) => ({ x: -sy, z: -sx });
+let echecs = 0;
+function verifier(nom: string, ok: boolean, dit: string) { console.log(`${ok ? 'ok   ' : 'ÉCHEC'} ${nom} : ${dit}`); if (!ok) echecs++; }
+const poser = (j: Any, x: number, z: number, cap: number, vx = 0, vz = 0) => { j.p.x = x; j.p.z = z; j.cap = cap; j.v.x = vx; j.v.z = vz; j.mode = 'loco'; j.g = null; };
+const balleA = (m: Any, x: number, z: number, vx = 0, vz = 0, pos: number | null = null) => { const b = m.balle; b.p.x = x; b.p.y = 0.11; b.p.z = z; b.v.x = vx; b.v.y = 0; b.v.z = vz; rouler(b); b.possesseur = pos; b.dernier = pos; b.dernierT = m.t; b.garde = null; b.tir = null; b.recepteur = null; };
+
+// ── la garde ──
+{
+  let n = 0, bien = 0, entre = 0, passes = 0; const ecarts: number[] = [], essais = 24;
+  for (let g = 0; g < essais; g++) {
+    const m: Any = creerMonde({ graine: 300 + g, humains: [true, false], aides: [1, 0], presents: [0, 4, 5, 6] }); demarrer(m, { intro: false }); m.controleFixe = [4, null];
+    const p = m.joueurs[4], o = m.joueurs[6], v = 2 + (g % 3), x0 = ((g % 5) - 2) * 1.5;
+    poser(p, x0, 8, Math.PI, 0, -v); poser(o, x0 + ((g % 3) - 1) * 0.8, 3.5, 0); balleA(m, x0, 7.5, 0, -v, 4);
+    const but = m.joueurs[5].p; let passe = false;
+    for (let i = 0; i < 300 && m.phase === 'jeu' && m.balle.possesseur === 4; i++) {
+      // (il avance vers le but, en changeant de côté toutes les 0,6 s)
+      const c = Math.floor(i / 72) % 2 ? 1 : -1, dx = 0.75 * c - 0.15 * p.p.x, dz = -1, l = H(dx, dz);
+      pas(m, [{ dx: dx / l, dz: dz / l, allure: v / 6.2, sprint: 0, stickHumain: 1 }, null]); m.evts.length = 0;
+      if (i < 60) continue;
+      const bx = m.balle.p.x, bz = m.balle.p.z, d = H(o.p.x - bx, o.p.z - bz), ux = but.x - bx, uz = -15 - bz, L = H(ux, uz) || 1, av = ((o.p.x - bx) * ux + (o.p.z - bz) * uz) / L;
+      n++; ecarts.push(d); if (d > 0.7 && d < 4) bien++; if (av > 0.2) entre++; else passe = true;
+    }
+    if (passe) passes++;
+  }
+  verifier('La garde', bien / n >= 0.75 && entre / n >= 0.85, `${essais} porteurs qui zigzaguent vers lui : à bonne distance de la balle ${Math.round((100 * bien) / n)} % du temps (médiane ${f2(quantile(ecarts, 0.5))} m), entre elle et son but ${Math.round((100 * entre) / n)} % ; passé ${passes} fois`);
+}
+
+// ── des matchs joués au stick ──
+const bloque: Any = { fois: 0, long: 0 }, prot: Any = { essais: 0, oui: 0, garde: 0 }, quand: number[] = [], profil: number[] = [], repart: number[] = [];
+for (const g of graines) {
+  const m: Any = creerMonde({ graine: g, humains: [true, false], aides: [1, 0], duree: 120 }); demarrer(m, { intro: false });
+  const c = creerCommande(), e: Any = { b: new Float64Array(17), ax: new Float64Array(4) }, face = new Map<number, number>();
+  // (phase : 0 il joue, 1 il a lâché le stick, 2 il repart)
+  let t = 0, ph = 0, t0 = 0, tR = 0, moi = -1, ux = 0, uz = 0, vu = false, tProt = -1, calme = 0;
+  while (m.phase !== 'fin' && t < 170) {
+    t += 1 / 60;
+    const b = m.balle, h = m.controle[0], j = h != null ? m.joueurs[h] : null; let sx = 0, sz = 0; e.b.fill(0);
+    if (j && m.phase === 'jeu') {
+      const por = b.possesseur != null ? m.joueurs[b.possesseur] : null, zb = Math.sign(m.joueurs.find((x: Any) => x.e === 1 && x.gardien).p.z) * 15;
+      let o: Any = null, d = 9; for (const q of m.joueurs) if (q.e === 1 && !q.gardien && q.mode !== 'sol') { const D = H(q.p.x - j.p.x, q.p.z - j.p.z); if (D < d) { d = D; o = q; } }
+      const aLui = por === j && t > calme && j.mode === 'loco' && H(b.p.x - j.p.x, b.p.z - j.p.z) < 0.8 && Math.abs(j.p.x) < 7.5;
+      if (ph === 0) {
+        if (aLui && d < 1.35) { ph = 1; t0 = t; moi = h; vu = false; tProt = -1; prot.essais++; }
+        else if (por === j) { sx = -j.p.x * 0.5; sz = zb - j.p.z; if (o && d < 3.5) { sx += (o.p.x - j.p.x) * 2; sz += (o.p.z - j.p.z) * 2; } }
+        else if (por && por.e === 0) sz = zb - j.p.z; else { sx = b.p.x + b.v.x * 0.25 - j.p.x; sz = b.p.z + b.v.z * 0.25 - j.p.z; e.b[BOUTONS.RT] = por ? 1 : 0; }
+      } else if (ph === 1) {
+        const J = m.joueurs[moi];
+        if (J.int?.protege && tProt < 0) { tProt = t - t0; prot.oui++; quand.push(tProt); }
+        if (J.bq && !vu && Math.abs(enrouler(J.cap - J.bq.cap)) < 0.25) { vu = true; profil.push(t - t0); }
+        if (h !== moi || (por && por.e === 1) || H(b.p.x - J.p.x, b.p.z - J.p.z) > 2.2) { ph = 0; calme = t + 1.5; }
+        else if (t - t0 > 1.2) { prot.garde++; ph = 2; tR = t; const l = o ? H(J.p.x - o.p.x, J.p.z - o.p.z) || 1 : 1; ux = o ? (J.p.x - o.p.x) / l : 0; uz = o ? (J.p.z - o.p.z) / l : 1; }
+      }
+      if (ph === 2) {
+        const J = m.joueurs[moi]; sx = ux; sz = uz;
+        if (J.v.x * ux + J.v.z * uz > 2) { repart.push(t - tR); ph = 0; calme = t + 1.2; } else if ((por && por.e === 1) || h !== moi || t - tR > 1.5) { ph = 0; calme = t + 1.2; }
+      }
+    } else ph = 0;
+    const l = H(sx, sz) || 1; e.ax[0] = -sz / l; e.ax[1] = sx / l; if (!(sx || sz)) e.ax.fill(0);
+    lireManette(c, e, t, m, 0, versJeu); const I = intentionDe(c);
+    for (let q = 0; q < 2; q++) { pas(m, [q ? { ...I, action: null, changer: null } : I, null]); m.evts.length = 0; }
+    if (m.phase !== 'jeu') { face.clear(); continue; }
+    // deux adversaires à touche-touche, l'un au moins veut passer, et ils n'avancent pas
+    for (let a = 0; a < 5; a++) for (let q = 5; q < 10; q++) {
+      const A = m.joueurs[a], B = m.joueurs[q], k = a * 16 + q; if (A.absent || B.absent || A.gardien || B.gardien) continue;
+      const nx = B.p.x - A.p.x, nz = B.p.z - A.p.z, d = H(nx, nz) || 1, veut = (x: Any, s: number) => ((x.int?.allure ?? 0) > 0.3 ? (s * (x.int.dx * nx + x.int.dz * nz)) / d : 0);
+      if (d < 0.74 && A.mode === 'loco' && B.mode === 'loco' && !A.bq && !B.bq && Math.max(veut(A, 1), veut(B, -1)) > 0.6 && H(A.v.x + B.v.x, A.v.z + B.v.z) / 2 < 1.6) face.set(k, (face.get(k) ?? 0) + 1 / 60);
+      else if (face.has(k)) { const du = face.get(k)!; face.delete(k); if (du > 0.15) bloque.fois++; if (du > 0.5) bloque.long++; }
+    }
+  }
+}
+const nM = graines.length;
+verifier('Se contourner', bloque.fois / nM <= 5 && bloque.long / nM <= 1.5, `${f2(bloque.fois / nM)} fois par match deux adversaires se poussent sur place, ${f2(bloque.long / nM)} plus de 0,5 s (13 fois avant ce lot)`);
+verifier('La protection', prot.essais >= 10 * nM && prot.oui / prot.essais >= 0.8 && quantile(quand, 0.5) <= 0.3 && quantile(profil, 0.5) <= 0.6 && prot.garde / prot.essais >= 0.8 && quantile(repart, 0.5) <= 0.4,
+  `stick lâché ${prot.essais} fois avec un défenseur à moins de 1,35 m : il protège ${prot.oui} fois, ${f2(quantile(quand, 0.5))} s après, de profil à ${f2(quantile(profil, 0.5))} s ; balle gardée ${prot.garde} fois ; stick repris, il court à 2 m/s en ${f2(quantile(repart, 0.5))} s`);
+{
+  // (le défenseur est joué : il reste où il est)
+  let oui = 0; const essais = 16;
+  for (let g = 0; g < essais; g++) {
+    const m: Any = creerMonde({ graine: 500 + g, humains: [true, true], aides: [1, 0], presents: [0, 4, 5, 6] }); demarrer(m, { intro: false }); m.controleFixe = [4, 6];
+    const a = (g * Math.PI) / 8, d = 3.6 + (g % 4), v = [0, 2, 4][g % 3]; poser(m.joueurs[4], 0, 2, Math.PI, 0, -v); poser(m.joueurs[6], Math.sin(a) * d, 2 + Math.cos(a) * d, a + Math.PI); balleA(m, 0, 1.55, 0, -v, 4);
+    let vu = false; for (let i = 0; i < 120; i++) { pas(m, [{ dx: 0, dz: 0, allure: 0, sprint: 0 }, { dx: 0, dz: 0, allure: 0, sprint: 0 }]); m.evts.length = 0; vu ||= !!m.joueurs[4].bq; }
+    if (vu) oui++;
+  }
+  verifier('Seul, il ne protège rien', oui === 0, `stick lâché ${essais} fois, l'adversaire à 3,6 m ou plus : ${oui} protection(s)`);
+}
+
+// ── la passe pendant que la balle arrive, le stick retourné ──
+{
+  const temps: number[] = []; let jamais = 0, n = 0;
+  for (let g = 0; g < 48; g++) {
+    const m: Any = creerMonde({ graine: 700 + g, humains: [true, false], aides: [1, 0], presents: [2, 3, 4] }); demarrer(m, { intro: false }); m.controleFixe = [4, null];
+    const p = m.joueurs[4], a = ((g % 8) * Math.PI) / 4, v = [0, 2.5, 5][g % 3], vb = 7 + (g % 4);
+    poser(p, 0, 0, Math.PI, 0, -v); poser(m.joueurs[3], Math.sin(a + 2.4) * 8, Math.cos(a + 2.4) * 8, 0); poser(m.joueurs[2], Math.sin(a) * 6, Math.cos(a) * 6, 0);
+    balleA(m, Math.sin(a) * 4, Math.cos(a) * 4, -Math.sin(a) * vb, -Math.cos(a) * vb - v); m.balle.dernier = 2; m.balle.recepteur = 4;
+    const c = creerCommande(), e: Any = { b: new Float64Array(17), ax: new Float64Array(4) }; let tA = -1, part = -1, touche = -1;
+    lireManette(c, e, 0, m, 0, versJeu);
+    for (let k = 1; k < 150 && part < 0; k++) {
+      const t = k / 60, d = H(m.balle.p.x - p.p.x, m.balle.p.z - p.p.z);
+      // (il court tout droit ; dès que la balle est au pied, il demande la passe et pousse le stick dans l'autre sens)
+      if (touche < 0 && (p.g?.type === 'controle' || m.balle.possesseur === 4) && d < 1.1) { touche = t; tA = t; }
+      const dz = touche >= 0 ? 1 : v > 0 ? -1 : 0; e.ax[0] = -dz; e.ax[1] = 0; e.b[BOUTONS.A] = tA >= 0 && t < tA + 0.1 ? 1 : 0;
+      lireManette(c, e, t, m, 0, versJeu); const I = intentionDe(c);
+      for (let q = 0; q < 2; q++) { pas(m, [q ? { ...I, action: null, changer: null } : I, null]); for (const ev of m.evts) if (ev.type === 'passe' && ev.j === 4 && tA >= 0) part = t - tA; m.evts.length = 0; }
+    }
+    if (tA < 0) continue;
+    n++; if (part < 0) jamais++; else temps.push(part);
+  }
+  verifier('Passe pendant le contrôle, stick retourné', n >= 30 && jamais <= n * 0.05 && quantile(temps, 0.5) <= 0.55 && quantile(temps, 0.9) <= 0.75, `${n} passes : départ ${f2(quantile(temps, 0.5))} s après l'appui, ${f2(quantile(temps, 0.9))} s au plus tard neuf fois sur dix ; ${jamais} jamais partie(s)`);
+}
+
+// ── les sons ──
+{
+  const m: Any = creerMonde({ graine: 1, humains: [true, false] }), sons = (type: string) => planSons([{ type, a: 4, b: 6, gagnant: 4, perdant: 6 }], m, []).length;
+  const a = sons('epauleTouche'), b = sons('epaule');
+  verifier("L'épaule s'entend", a > 0 && b > 0, `épaules qui se touchent ${a} son(s), l'un des deux bousculé ${b}`);
+}
+console.log(echecs ? `\n${echecs} critère(s) manqué(s)` : '\ntout est bon');
+process.exitCode = echecs ? 1 : 0;
