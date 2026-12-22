@@ -400,6 +400,10 @@ et des artefacts à trouver, « comme Pokémon Go ».
 - **Les gens** : `passants.js` (pur : trottoirs, groupes, passes à deux, joggeurs ; ils s'écartent, applaudissent, font le cercle
   autour d'une mission de rue) et `passants-vue.js` (14 corps sur téléphone, 22 sinon ; le pantalon est taillé dans le short, les
   jambes et les chaussettes du footballeur). Troncs, réverbères et voitures sont solides (`solide.planter`, `garer`, `geo.js`).
+  Ceux qui se font des passes jouent sur le moteur des matchs (`echange.js`, pur : un monde à deux joueurs, tenus tous les deux comme
+  par une manette) : passes au sol ou levées, en une touche ou après un contrôle, tous les contrôles des matchs. Leur corps est
+  confié à l'animateur du match (`corps.js`). Le joueur au milieu, ils gardent la balle ; elle rebondit sur lui et sur les murs.
+  Un pull de rue n'a ni numéro ni écusson : `joueur.js` les efface de la toile du modèle (`sansMarques`).
 - **Le temps qu'il fait** (22/12, écrit : « ajoute des fois de la pluie, change le temps ») : `temps.js`, pur. Un jour dure une
   douzaine de minutes ; ciel clair, voilé, couvert, pluie se suivent. `ambiance()` en tire le soleil, le ciel, la brume, les
   réverbères, les fenêtres allumées, le sol mouillé. `?temps=nuit` (matin, jour, soir, couchant, couvert, pluie, nuit,

@@ -8,19 +8,26 @@
 //
 // Les corps arrivent un par un (pendant la chute, puis en marchant, jamais pendant une frappe) ; les clips ne sont adaptés au
 // squelette qu'une fois, pour tous. De loin, on les anime moins souvent ; hors du cadre, plus du tout.
+//
+// Ceux qui se font des passes jouent avec le corps d'un match : c'est son animateur qui les tient (corps.js, echange.js).
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { boneKey } from '../library.js';
+import { etatAnim } from '../rendu/etat.js';
+import { joueurInterpole } from '../sim/boucle.js';
+import { porteur } from '../sim/gestes.js';
 import { hasard, tirerApparence } from '../tete-pate.js';
+import { confier } from './corps.js';
 import { creerJoueur, creerBallon, chausser, POSES } from './joueur.js';
 import { auFeminin } from './tenues.js';
-import { PRISE } from './passants.js';
 
 const HAUTS = ['rue_gris', 'rue_marine', 'rue_noir', 'rue_creme', 'rue_rouge', 'rue_vert', 'rue_noir', 'rue_moutarde', 'rue_gris', 'rue_marine'];
 const TENUES = { nord: HAUTS, tokyo: HAUTS, rio: ['br', 'blancs', 'noirs', 'br2', 'ng', 'blancs', 'ci'] };
 // des bas sombres pour la plupart, un jean, un beige de temps en temps ; des baskets blanches ou noires
 const BAS = ['#1b1c20', '#23262e', '#2b3448', '#1b1c20', '#34506f', '#3a3b3e', '#6a5f4c', '#15161a'], BASKETS = ['#e9e8e4', '#17171a', '#e9e8e4', '#8d8f94', '#17171a', '#9c2f2a'];
 const ABRI = ['rightarm', 'rightforearm', 'righthand'];
+// ce que l'animateur des matchs prend dans les captures pour qui joue à deux : ses allures, et ses contrôles les plus rares
+const JOUE = ['pret', 'repos', 'marche', 'trot', 'allure', 'run', 'sprint', 'start', 'drib', 'back', 'strafe_l', 'strafe_r', 'stall', 'stall_l', 'shoot2', 'head_std'];
 const DEBOUT = ['s_attend', 's_pose', 's_ennui', 's_attend', 's_froid'], VOIT = 92, PAS_LOIN = [[14, 0], [32, 1 / 30], [1e9, 1 / 16]];
 
 // ── le pantalon ──
@@ -77,18 +84,20 @@ function mettrePantalon(p, couleur) {
 function mettreBaskets(p, couleur) { chausser(p, couleur); p.corps.traverse((o) => { if (o.isSkinnedMesh && /shoe/i.test(o.name)) o.geometry = semelle ??= raboter(o); }); p.corps.position.y -= SEMELLE; }
 
 /** scene, monde : ceux de l'histoire ; eclaire(corps) : met un corps sous la lumière de la ville ; F : creerPassants (un nouveau par ville, les corps restent). Rend { arriver, maj, liberer }. */
-export function creerVuePassants({ scene, monde = 'nord', graine = 401, eclaire = (p) => p } = {}) {
+export function creerVuePassants({ scene, monde = 'nord', graine = 401, reduit = false, eclaire = (p) => p } = {}) {
   const corps = [], balles = [], r = hasard(graine), cadre = new THREE.Frustum(), mat = new THREE.Matrix4(), boule = new THREE.Sphere(); let clips = null, attend = false, fini = false, repos = 0;
+  /** Donne ces clips-là à un corps. */
+  function apprendre(p, noms) { for (const n of noms) { const c = clips[n]; if (!c || p.actions[n]) continue; const q = p.mixer.clipAction(c); if (!c.userData.loop) { q.setLoop(THREE.LoopOnce, 1); q.clampWhenFinished = true; } p.clips[n] = c; p.actions[n] = q; } }
   /** Le corps suivant. Le premier apporte les clips ; les autres prennent les siens. */
   async function arriver() {
     if (attend || fini) return; attend = true; const k = corps.length;
     try {
       const a = tirerApparence(r), T = TENUES[monde]; if (k % 5 === 1 || k % 5 === 4) auFeminin(a, k);
       const p = await creerJoueur({ apparence: a, tenue: T[k % T.length], numero: null, teteFine: false, packs: clips ? [] : ['player4', 'player', 'public', 'celeb'] }); if (fini) { p.liberer(); return; }
-      if (!clips) clips = p.clips; else for (const n of ['marche', 'trot', 'jog', 'pass', 'clapping', ...DEBOUT]) { const c = clips[n]; if (!c) continue; const q = p.mixer.clipAction(c); if (!c.userData.loop) { q.setLoop(THREE.LoopOnce, 1); q.clampWhenFinished = true; } p.clips[n] = c; p.actions[n] = q; }
+      if (!clips) clips = p.clips; else apprendre(p, ['marche', 'trot', 'jog', 'clapping', ...DEBOUT]);
       if (monde !== 'rio') mettrePantalon(p, BAS[(k * 3) % BAS.length]); mettreBaskets(p, BASKETS[(k * 5 + 1) % BASKETS.length]);
       p.corps.traverse((o) => { if (o.isMesh && /hair|eyelash/i.test(o.name) && o.isSkinnedMesh) o.visible = false; }); // (la vraie tête est repliée : ses cheveux ne se voient pas)
-      p.mailles = []; p.corps.traverse((o) => { if (o.isMesh) p.mailles.push(o); }); p.debout = DEBOUT[k % DEBOUT.length]; p.ombre = true; p.acc = r() * 0.05; p.geste = 0; p.racine.visible = false; p.boucle(p.debout, 0); p.mixer.update(r() * 5); eclaire(p); scene.add(p.racine); corps.push(p);
+      p.mailles = []; p.corps.traverse((o) => { if (o.isMesh) p.mailles.push(o); }); p.debout = DEBOUT[k % DEBOUT.length]; p.ombre = true; p.acc = r() * 0.05; p.racine.visible = false; p.boucle(p.debout, 0); p.mixer.update(r() * 5); eclaire(p); scene.add(p.racine); corps.push(p);
     } catch (e) { vue.err = String(e?.stack ?? e); /* un corps de moins */ } finally { attend = false; }
   }
   /** Pose et anime chacun ; actif : la rue est à l'écran ; charger : on peut faire venir un corps de plus. */
@@ -101,23 +110,33 @@ export function creerVuePassants({ scene, monde = 'nord', graine = 401, eclaire 
       const p = corps[i], g = i < n ? F.gens[i] : null; if (!g?.on || !actif) { p.racine.visible = false; continue; }
       const d = Math.hypot(g.x - cam.position.x, 0.9 - cam.position.y, g.z - cam.position.z); boule.center.set(g.x, 0.9, g.z); boule.radius = 1.6;
       // (contre l'œil, on le cache : il boucherait la vue)
-      if (!(p.racine.visible = d < VOIT && d > 1.15 && cadre.intersectsSphere(boule))) { p.acc = Math.min(0.3, p.acc + dt); continue; }
-      p.racine.position.set(g.x, 0, g.z); p.racine.rotation.y = g.cap;
+      if (!(p.racine.visible = d < VOIT && d > 1.15 && cadre.intersectsSphere(boule))) { p.acc = Math.min(0.3, p.acc + dt); p.echange = null; continue; }
+      const pas = PAS_LOIN.find(([m]) => d < m)[1]; p.acc += dt; if (g.u.e) jouer(p, g, pas); else { p.racine.position.set(g.x, 0, g.z); p.racine.rotation.y = g.cap; }
       if (p.ombre !== d < 30) { p.ombre = d < 30; for (const m of p.mailles) m.castShadow = p.ombre; }
-      if (g.geste !== p.geste) { p.geste = g.geste; if (p.actions.pass) p.jouer('pass', { impactDans: PRISE, fade: 0.14, surFin: () => p.boucle(p.debout, 0.35) }); }
+      if (g.u.e) continue;
       if (!p.occupe) {
         const nom = g.v > 0.25 ? (g.v > 2 ? (p.actions.trot ? 'trot' : 'jog') : 'marche') : g.etat === 'bravo' && g.delai <= 0 && p.actions.clapping ? 'clapping' : p.debout, a = p.boucle(nom, 0.28);
         if (g.v > 0.25) a?.setEffectiveTimeScale(Math.max(0.6, Math.min(1.6, g.v / (p.vitesseClip(nom) || 1.4))));
       }
-      p.acc += dt; const pas = PAS_LOIN.find(([m]) => d < m)[1]; if (p.acc >= pas) { p.update(p.acc); p.acc = 0; if (p.abri > 0.01) p.poser(POSES.abri, p.abri, ABRI); }
+      if (p.acc >= pas) { p.update(p.acc); p.acc = 0; if (p.abri > 0.01) p.poser(POSES.abri, p.abri, ABRI); }
       // quand il pleut, trois sur cinq ouvrent leur parapluie (pas ceux qui courent ou qui jouent)
-      const veut = pluie > 0.22 + (i % 5) * 0.06 && i % 5 < 3 && g.u.genre !== 'course' && g.u.genre !== 'passe'; p.abri = Math.max(0, Math.min(1, (p.abri ?? 0) + (veut ? dt : -dt) * 2.2)); if (p.abri > 0.01) { p.os.righthand.getWorldPosition(main); abris.push({ x: main.x, y: main.y, z: main.z, cap: g.cap, no: i, o: p.abri }); }
+      const veut = pluie > 0.22 + (i % 5) * 0.06 && i % 5 < 3 && g.u.genre !== 'course'; p.abri = Math.max(0, Math.min(1, (p.abri ?? 0) + (veut ? dt : -dt) * 2.2)); if (p.abri > 0.01) { p.os.righthand.getWorldPosition(main); abris.push({ x: main.x, y: main.y, z: main.z, cap: g.cap, no: i, o: p.abri }); }
     }
     // les ballons de ceux qui se font des passes
     const B = F?.balles ?? []; while (balles.length < B.length) { const b = eclaire({ racine: creerBallon() }).racine; scene.add(b); balles.push(b); }
-    balles.forEach((m, k) => { const b = B[k], u = b && F.unites.find((q) => q.balle === b); m.visible = !!b?.on && actif && u.i0 + 1 < corps.length && (corps[u.i0].racine.visible || corps[u.i0 + 1].racine.visible); if (!m.visible) return; const dx = b.x - m.position.x, dz = b.z - m.position.z, l = Math.hypot(dx, dz); if (l > 1e-4 && l < 1) m.quaternion.premultiply(tourne.setFromAxisAngle(axeR.set(dz / l, 0, -dx / l), l / 0.11)); m.position.set(b.x, 0.11, b.z); });
+    balles.forEach((m, k) => { const b = B[k], u = b && F.unites.find((q) => q.balle === b); m.visible = !!b?.on && actif && u.i0 + 1 < corps.length && (corps[u.i0].racine.visible || corps[u.i0 + 1].racine.visible); if (!m.visible) return; m.position.set(b.x, b.y, b.z); const w = u.e.rep.tourner(u.e.M.balle.w, axeR), v = w.length(); if (v > 1e-3) m.quaternion.premultiply(tourne.setFromAxisAngle(w.divideScalar(v), Math.min(v, 45) * dt)); });
   }
-  const tourne = new THREE.Quaternion(), axeR = new THREE.Vector3(), main = new THREE.Vector3(), abris = [];
-  const vue = { corps, abris, arriver, maj, liberer() { fini = true; for (const p of corps) { scene.remove(p.racine); p.liberer(); } for (const b of balles) scene.remove(b); } };
+  /**
+   * Un de ceux qui se font des passes, dans l'état où le moteur le tient. Comme dans le un contre un (duel-vue.js) : posé autour de
+   * l'origine le temps du dessin (l'animateur ne connaît que des rotations), puis porté dans sa rue ; plus bas de ce que ses baskets ont de moins que des crampons.
+   */
+  function jouer(p, g, pas) {
+    const E = (joue = g.u.e), j = E.eux[g.m], o = p.racine; if (!p.tenu) { apprendre(p, JOUE); p.arreterPonctuel?.(); p.mixer.stopAllAction(); p.tenu = confier(p, { reduit, versMonde3 }); p.tenu.reprendre(); o.rotation.order = 'YXZ'; p.I = { x: 0, z: 0, cap: 0 }; p.ou = { x: 0, z: 0 }; }
+    const { I, ou, tenu: { anim, cache } } = p; joueurInterpole(E.B, j.i, I); if (p.echange !== E || Math.hypot(I.x - ou.x, I.z - ou.z) > 0.8) { p.echange = E; cache.saut = true; p.acc = Math.max(p.acc, 1 / 120); } ou.x = I.x; ou.z = I.z;
+    if (p.acc >= pas || cache.saut) { o.rotation.set(0, I.cap + E.rep.a, 0); versMonde3(main.set(I.x, 0, I.z), o.position); anim.maj(etatAnim(E.M, j, I, porteur(E.M), E.bi, cache), p.acc); cache.saut = false; p.acc = 0; }
+    versMonde3(main.set(I.x, 0, I.z), o.position); o.position.x += E.x; o.position.y = -SEMELLE; o.position.z += E.z; o.updateMatrixWorld(true);
+  }
+  let joue = null; const versMonde3 = (v, out) => joue.rep.tourner(v, out), tourne = new THREE.Quaternion(), axeR = new THREE.Vector3(), main = new THREE.Vector3(), abris = [];
+  const vue = { corps, abris, arriver, maj, liberer() { fini = true; for (const p of corps) { scene.remove(p.racine); p.tenu?.liberer(); p.liberer(); } for (const b of balles) scene.remove(b); } };
   return vue;
 }

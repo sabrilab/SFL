@@ -1,19 +1,21 @@
 // Les gens de la ville (22/12/2026, à la voix, pour la map du mode histoire : « ajouter des gens et aussi le déplacement »).
 //
 // Des passants seuls ou à deux sur les trottoirs, un joggeur, des groupes qui discutent, deux qui se font des passes dans
-// une rue calme. Ils sont peu nombreux mais toujours là où est le joueur : celui qui est trop loin est reposé plus près, hors
+// une rue calme (echange.js : c'est le jeu des matchs). Ils sont peu nombreux mais toujours là où est le joueur : celui qui est trop loin est reposé plus près, hors
 // de sa vue. Ils s'écartent quand il arrive, se retournent quand il les frôle à pleine vitesse, applaudissent quand il tombe
 // du ciel à côté d'eux, et viennent regarder une mission de rue qui se joue.
 //
 // Pur : ni three, ni DOM (tools/bola27/aventure/banc.ts le joue ; passants-vue.js les montre). Le repère est celui de la
 // métropole (geo.js) ; ox, oz : le centre de la ville. Les trottoirs suivent les vraies rues : 2,5 m de chaque côté.
+import { creerEchange } from './echange.js';
+
 const { hypot, atan2, sin, cos, abs, min, max, PI } = Math;
 const borne = (v, a, b) => max(a, min(b, v)), tour = (a) => atan2(sin(a), cos(a));
 function tirage(graine) { let s = graine >>> 0 || 1; return () => ((s = (Math.imul(s, 1664525) + 1013904223) >>> 0) / 4294967296); }
 
 export const PLACE = 0.32;             // m : la place d'un corps
 export const LOIN = 72;                // m : au-delà, on les repose plus près
-export const PRISE = 0.42;             // s : entre le geste de la passe et le contact (passants-vue.js y cale le clip)
+const JOUENT = 50;                     // m : plus loin, ceux qui se font des passes s'arrêtent, on ne les voit plus
 const TAILLES = { seul: 1, course: 1, deux: 2, duo: 2, trois: 3, passe: 2 };
 // dans l'ordre où leurs corps arrivent : les premiers sont ceux qui font vivre une rue
 const ORDRE = ['seul', 'trois', 'passe', 'deux', 'course', 'seul', 'duo', 'seul', 'trois', 'seul', 'passe', 'seul', 'deux', 'course', 'seul', 'trois'];
@@ -38,9 +40,9 @@ export function creerPassants(routes, solide, { ox = 0, oz = 0, nombre = 14, gra
   for (let k = 0; gens.length < nombre && k < 60; k++) {
     const genre = ORDRE[k % ORDRE.length], n = TAILLES[genre]; if (gens.length + n > nombre) { if (n === 1) break; continue; }
     const u = { genre, i0: gens.length, n, on: false, v: genre === 'course' ? 2.7 + r() * 0.5 : 1.15 + r() * 0.35, q: null, i: 0, s: 1, t: 0, cote: 1, cx: 0, cz: 0, coince: 0, demi: 0, balle: null, vient: null };
-    if (genre === 'passe') { u.balle = { x: 0, y: 0.11, z: 0, on: false }; balles.push(u.balle); Object.assign(u, { porte: 0, pause: 1, vol: 0, T: 1, geste: false }); }
+    if (genre === 'passe') { u.e = null; u.balle = { x: 0, y: 0.11, z: 0, on: false }; balles.push(u.balle); }
     // etat : marche, court, attend (debout), regarde (tourné vers le joueur), bravo, passe
-    for (let m = 0; m < n; m++) gens.push({ u, m, x: 0, z: 0, cap: 0, v: 0, on: false, etat: 'attend', reste: 0, delai: 0, ex: 0, ez: 0, ecart: 0, face: 0, geste: 0, humeur: r() });
+    for (let m = 0; m < n; m++) gens.push({ u, m, x: 0, z: 0, cap: 0, v: 0, on: false, etat: 'attend', reste: 0, delai: 0, ex: 0, ez: 0, ecart: 0, face: 0, humeur: r() });
     unites.push(u);
   }
   const F = { gens, balles, unites, prets: 0, spectacle: null };
@@ -95,7 +97,7 @@ export function creerPassants(routes, solide, { ox = 0, oz = 0, nombre = 14, gra
       u.q = q.q; u.s = r() < 0.5 ? 1 : -1; u.i = u.s > 0 ? q.i : q.i + 1; u.cote = r() < 0.5 ? 1 : -1; const l = hypot(px(u, q.i + 1) - px(u, q.i), pz(u, q.i + 1) - pz(u, q.i)), t = q.t + (r() - 0.5) * q.e; u.t = u.s > 0 ? t : l - t;
       if (!trottoir(u) || !bonne(u.cx, u.cz)) return false;
       if (u.genre === 'passe') { // une rue calme, 7 m dégagés, dans l'axe
-        if (u.q.rang < 5 || u.q.l > 6 || u.l < 13 || u.t < 5 || u.t > u.l - 5) return false; const bx = u.cx - u.nx * (u.q.l / 2 + 1.25), bz = u.cz - u.nz * (u.q.l / 2 + 1.25), d = 3.2 + r() * 0.7; u.p = [-1, 1].map((k) => ({ x: bx + u.ux * d * k, z: bz + u.uz * d * k }));
+        if (u.q.rang < 5 || u.q.l > 6 || u.l < 13 || u.t < 5 || u.t > u.l - 5) return false; const bx = u.cx - u.nx * (u.q.l / 2 + 1.25), bz = u.cz - u.nz * (u.q.l / 2 + 1.25), d = 3.2 + r() * 0.7; u.milieu = { x: bx, z: bz, d }; u.p = [-1, 1].map((k) => ({ x: bx + u.ux * d * k, z: bz + u.uz * d * k }));
         return u.p.every((p) => !gene(p.x, p.z, 0.5) && !dansPlace(p.x, p.z)) && solide.libre(u.p[0].x - ox, u.p[0].z - oz, u.p[1].x - ox, u.p[1].z - oz, 0.4) >= 1;
       }
       if (u.genre === 'trois' || u.genre === 'duo') { const a0 = r() * 2 * PI, R = u.n === 2 ? 0.52 : 0.72; u.p = Array.from({ length: u.n }, (_, k) => { const a = a0 + (k / u.n) * 2 * PI + (r() - 0.5) * 0.35; return { x: u.cx + sin(a) * R, z: u.cz + cos(a) * R }; }); return u.p.every((p) => !gene(p.x, p.z, PLACE)); }
@@ -108,14 +110,13 @@ export function creerPassants(routes, solide, { ox = 0, oz = 0, nombre = 14, gra
       if (q) { p.x = q.x; p.z = q.z; const o = u.genre === 'passe' ? u.p[1 - m] : u; p.face = p.cap = o === u ? atan2(u.cx - q.x, u.cz - q.z) + (r() - 0.5) * 0.5 : atan2(o.x - q.x, o.z - q.z); p.etat = u.genre === 'passe' ? 'passe' : 'attend'; }
       else { p.x = u.cx - u.nx * 0.78 * m; p.z = u.cz - u.nz * 0.78 * m; p.cap = atan2(u.ux, u.uz); p.v = u.v; p.etat = u.genre === 'course' ? 'court' : 'marche'; }
     }
-    if (u.balle) { u.porte = 0; u.vol = 0; u.pause = 0.6 + r(); u.geste = false; u.balle.on = true; auxPieds(u); }
+    if (u.balle) { const { x: X, z: Z, d } = u.milieu; u.e = creerEchange({ x: X, z: Z, ux: u.ux, uz: u.uz, ecart: d, graine: 1 + Math.floor(r() * 1e9) }); u.e.balle(u.balle); u.balle.on = true; }
     return true;
   }
-  const auxPieds = (u) => { const a = gens[u.i0 + u.porte], b = gens[u.i0 + 1 - u.porte], d = hypot(b.x - a.x, b.z - a.z) || 1; u.balle.x = a.x + ((b.x - a.x) / d) * 0.46; u.balle.z = a.z + ((b.z - a.z) / d) * 0.46; };
 
   /** Tout le monde autour de (x, z), tout de suite : là où le joueur va tomber. */
   function semer(x, z) { F.spectacle = null; unites.forEach((u, k) => { u.on = false; for (let e = 0; e < 5 && !poser(u, x, z, k < 3 ? 7 : 14, k < 3 ? 26 + 9 * e : 40 + 6 * e); e++); if (!u.on) taire(u); }); }
-  function taire(u) { u.on = false; for (let m = 0; m < u.n; m++) gens[u.i0 + m].on = false; if (u.balle) u.balle.on = false; }
+  function taire(u) { u.on = false; for (let m = 0; m < u.n; m++) gens[u.i0 + m].on = false; if (u.balle) { u.balle.on = false; u.e = null; } }
 
   // ── ce qu'ils voient ──
   /** Le joueur tombe du ciel (« atterrit ») ou s'envole (« decolle ») à (x, z). */
@@ -132,7 +133,7 @@ export function creerPassants(routes, solide, { ox = 0, oz = 0, nombre = 14, gra
    * ray mètres de p, ou le long des deux grands murs d'une cage (ray : { x, z, ux, uz }, cage.js). null : c'est fini, ils repartent.
    */
   function regarder(p, ray = 5) {
-    F.spectacle = p; if (!p) { for (const u of unites) if (u.vient) { u.vient = null; for (let m = 0; m < u.n; m++) { const q = gens[u.i0 + m]; q.etat = q.u.genre === 'passe' ? 'passe' : 'attend'; } if (u.genre === 'passe' && u.on) auxPieds(u); if (u.q && ['seul', 'deux'].includes(u.genre)) { trottoir(u); } } return; }
+    F.spectacle = p; if (!p) { for (const u of unites) if (u.vient) { u.vient = null; for (let m = 0; m < u.n; m++) { gens[u.i0 + m].etat = 'attend'; } if (u.q && ['seul', 'deux'].includes(u.genre)) { trottoir(u); } } return; }
     const cage = typeof ray === 'object' ? ray : null, C = cage ?? { x: p.x, z: p.z }, prises = [];
     let k = 0; for (const u of unites) {
       const g0 = gens[u.i0], dx = g0.x - C.x, dz = g0.z - C.z; if (!u.on || u.genre === 'course' || u.genre === 'passe' || k > 5 || hypot(dx, dz) > 42) continue;
@@ -164,7 +165,7 @@ export function creerPassants(routes, solide, { ox = 0, oz = 0, nombre = 14, gra
           if (s > 1.5) { const ux = J.vx / s, uz = J.vz / s, av = dx * ux + dz * uz, lat = dx * uz - dz * ux; if (av > -0.2 && av < s * 0.8 + 0.7 && abs(lat) < 0.95) { const c = lat < 0 ? -1 : 1; p.ex = uz * c * 2.9; p.ez = -ux * c * 2.9; p.ecart = 0.22; if (s > 5.5 && av < 3 && p.etat !== 'bravo' && u.genre !== 'course') { p.etat = 'regarde'; p.delai = 0; p.reste = 1.1 + p.humeur; } } }
           if (d < POUSSE) bouger(p, (d > 1e-4 ? dx / d : 1) * (POUSSE - d), (d > 1e-4 ? dz / d : 0) * (POUSSE - d));
         }
-        if (p.ecart > 0) { p.ecart -= dt; bouger(p, p.ex * dt, p.ez * dt); }
+        if (p.ecart > 0) { p.ecart -= dt; if (!u.e) bouger(p, p.ex * dt, p.ez * dt); }
         if (p.reste > 0 && (p.delai -= dt) <= 0) { p.reste -= dt; arreter(p, dt); tourner(p, atan2(-dx, -dz), dt, 5); occupe++; if (p.reste <= 0) p.etat = u.genre === 'passe' ? 'passe' : u.genre === 'trois' || u.genre === 'duo' || u.vient ? 'attend' : 'marche'; }
       }
       if (u.vient) { for (let m = 0; m < u.n; m++) { const p = gens[u.i0 + m], q = u.vient[m]; if (p.reste > 0 && p.delai <= 0) continue; const d = hypot(q.x - p.x, q.z - p.z); if (d > 0.25) { p.etat = d > 7 ? 'court' : 'marche'; aller(p, q.x, q.z, d > 7 ? 2.7 : 1.5, dt); } else { if (p.reste <= 0) p.etat = 'attend'; arreter(p, dt); if (F.spectacle) tourner(p, atan2(F.spectacle.x - p.x, F.spectacle.z - p.z), dt); } } continue; }
@@ -181,14 +182,26 @@ export function creerPassants(routes, solide, { ox = 0, oz = 0, nombre = 14, gra
     for (let i = 0; i < gens.length; i++) { const p = gens[i]; if (!p.on) continue; for (let k = i + 1; k < gens.length; k++) { const q = gens[k]; if (!q.on || q.u === p.u) continue; const dx = q.x - p.x, dz = q.z - p.z; if (abs(dx) > 0.7 || abs(dz) > 0.7) continue; const d = hypot(dx, dz); if (d >= 0.62 || d < 1e-5) continue; const e = ((0.62 - d) / d) * 0.5; bouger(p, -dx * e, -dz * e); bouger(q, dx * e, dz * e); } }
   }
 
-  /** Deux qui se font des passes : il contrôle, il attend, il passe ; le joueur au milieu, ils gardent la balle. */
+  /**
+   * Deux qui se font des passes : leur jeu est celui des matchs (echange.js). Ici, la rue : ce qui les gêne, ce qu'ils regardent, le
+   * mur qui les retient ; et la balle, qui ne traverse ni un mur ni le joueur.
+   */
+  const vus = [null, null], pas = [null, null], b = { x: 0, y: 0, z: 0 };
   function passer(u, dt, J, occupe) {
-    const a = gens[u.i0 + u.porte], b = gens[u.i0 + 1 - u.porte], B = u.balle; let gene2 = occupe > 0;
-    for (const p of [a, b]) { arreter(p, dt); if (p.reste <= 0) { const o = p === a ? b : a; tourner(p, atan2(o.x - p.x, o.z - p.z), dt); } if (J.y < 1.3 && hypot(p.x - J.x, p.z - J.z) < 2) gene2 = true; }
-    if (u.vol > 0) { u.vol = max(0, u.vol - dt / u.T); const e = 1 - u.vol ** 1.7; B.x = u.ax + (u.bx - u.ax) * e; B.z = u.az + (u.bz - u.az) * e; if (!u.vol) { u.porte = 1 - u.porte; u.pause = PRISE + 0.35 + r() * 0.9; u.geste = false; } return; }
-    auxPieds(u); if (gene2 && !u.geste) return; u.pause -= dt;
-    if (!u.geste && u.pause <= PRISE) { u.geste = true; a.geste++; }
-    if (u.pause <= 0) { const d = hypot(b.x - a.x, b.z - a.z) || 1; u.ax = B.x; u.az = B.z; u.bx = b.x - ((b.x - a.x) / d) * 0.46; u.bz = b.z - ((b.z - a.z) / d) * 0.46; u.T = max(0.45, d / 7.5); u.vol = 1; }
+    const E = u.e, a = gens[u.i0], c = gens[u.i0 + 1], bas = J.y < 1.3; if (hypot(a.x - J.x, a.z - J.z) > JOUENT) return;
+    // (il est entre eux, ou tout près de l'un des deux : ils gardent la balle)
+    const lx = c.x - a.x, lz = c.z - a.z, l = hypot(lx, lz) || 1, t = borne(((J.x - a.x) * lx + (J.z - a.z) * lz) / (l * l), 0, 1), gene2 = occupe > 0 || (bas && hypot(J.x - a.x - lx * t, J.z - a.z - lz * t) < 1.3);
+    for (let k = 0; k < 2; k++) { const p = gens[u.i0 + k]; E.pousser(k, p.x, p.z); vus[k] = p.reste > 0 && p.delai <= 0 ? J : null; pas[k] = p.ecart > 0 ? { x: p.ex, z: p.ez } : null; }
+    E.avancer(dt, gene2, vus, pas);
+    for (let k = 0; k < 2; k++) { const p = gens[u.i0 + k], j = E.eux[k], q = E.rep.versVille(j.p.x, j.p.z); bouger(p, q.x - p.x, q.z - p.z); p.v = hypot(j.v.x, j.v.z); p.cap = tour(j.cap + E.rep.a); }
+    E.balle(b);
+    if (E.libre) {
+      const dx = b.x - J.x, dz = b.z - J.z, d = hypot(dx, dz) || 1e-3; g.x = b.x - ox; g.z = b.z - oz;
+      if (bas && d < 0.34 && b.y < J.y + 1.75) E.buter(J.x + (dx / d) * 0.34, J.z + (dz / d) * 0.34, dx / d, dz / d, J.vx, J.vz);
+      else if (solide.glisser(g, 0.11, b.y)) { const nx = g.x + ox - b.x, nz = g.z + oz - b.z, n = hypot(nx, nz) || 1; E.buter(g.x + ox, g.z + oz, nx / n, nz / n); }
+      E.balle(b);
+    }
+    u.balle.x = b.x; u.balle.y = b.y; u.balle.z = b.z;
   }
 
   return Object.assign(F, { avancer, semer, voir, regarder });

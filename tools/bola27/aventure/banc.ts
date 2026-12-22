@@ -83,6 +83,19 @@ for (const ville of Object.keys(VILLES)) {
     F.gens.forEach((g, i) => { if (!g.on) return; if (mur(g.x, g.z)) emmures++; if (Math.hypot(g.x - J.x, g.z - J.z) < 0.3 && !mur(J.x, J.z)) traverses++; bouge += Math.min(1, Math.hypot(g.x - avant[i][0], g.z - avant[i][1])); avant[i] = [g.x, g.z]; });
   }
   dire(F.gens.filter((g) => g.on).length > 9 && !emmures && traverses < 12 && bouge > 60, `${ville} : les gens (${F.gens.filter((g) => g.on).length} là, ${emmures} dans un mur, ${traverses} traversés, ${bouge.toFixed(0)} m parcourus)`);
+  { // deux qui se font des passes : le jeu des matchs. Le joueur au milieu, ils gardent la balle ; il court entre eux, elle ne le traverse pas ; il s'en va, ils reprennent
+    type Paire = { e: null | { M: { evts: { type: string; j?: number; rate?: boolean }[]; balle: { possesseur: number | null } }; libre: boolean }; on: boolean; i0: number; balle: { x: number; y: number; z: number }; milieu: { x: number; z: number } };
+    let paires = 0, seuls = 0, rates = 0, travers = 0, milieu = 0, dedans = 0, murs = 0, apres = 0, muets = 0;
+    for (let n = 0; n < 5; n++) {
+      const G = creerPassants(donnees.routes, solide, { ox: V.x, oz: V.z, nombre: 6, graine: 7 + n * 13, places: lieux as never }), u = G.unites.find((q) => q.genre === "passe") as unknown as Paire, q = lieux[n % lieux.length]; for (let k = 0; k < 40 && !u.on; k++) G.semer(q.px, q.pz); if (!u.on) continue; paires++;
+      const L = { x: 0, y: 0, z: 0, vx: 0, vz: 0 }, m = u.milieu, loin = () => { L.x = m.x + 25; L.z = m.z + 20; L.vx = L.vz = 0; }, deux = [G.gens[u.i0], G.gens[u.i0 + 1]];
+      const jouer = (s: number, bouger: (t: number) => void = () => {}) => { let passes = 0; for (let t = 0; t < s; t += 1 / 60) { bouger(t); G.avancer(1 / 60, L); if (!u.on || !u.e) return -1; for (const e of u.e.M.evts) { if (e.type === "passe") { passes++; const o = deux[e.j === 4 ? 1 : 0], B = u.balle, dx = o.x - B.x, dz = o.z - B.z, k = Math.max(0, Math.min(1, ((L.x - B.x) * dx + (L.z - B.z) * dz) / (dx * dx + dz * dz))); if (Math.hypot(L.x - B.x - dx * k, L.z - B.z - dz * k) < 0.8) travers++; } if (e.type === "controle" && e.rate) rates++; } if (deux.some((g) => mur(g.x, g.z)) || mur(u.balle.x, u.balle.z, u.balle.y)) murs++; if (L.y < 1 && u.e.libre && u.balle.y < 1.6 && Math.hypot(u.balle.x - L.x, u.balle.z - L.z) < 0.2) dedans++; } return passes; };
+      loin(); seuls += jouer(20) / 20; jouer(1, () => { L.x = m.x; L.z = m.z; }); travers = 0; jouer(5); milieu += travers;
+      let c = alea() * 6.28; jouer(12, () => { c += (alea() - 0.5) * 0.5; const vx = Math.sin(c) * 4, vz = Math.cos(c) * 4; if (Math.hypot(L.x + vx / 60 - m.x, L.z + vz / 60 - m.z) > 4.5) { c += Math.PI; return; } L.vx = vx; L.vz = vz; L.x += vx / 60; L.z += vz / 60; });
+      loin(); const p = jouer(12); apres += p / 12; if (p < 3) muets++;
+    }
+    dire(paires > 2 && seuls / paires > 0.4 && !rates && !milieu && !dedans && !murs && !muets, `${ville} : ${paires} duos, ${(seuls / paires).toFixed(2)} passe par seconde (${(apres / paires).toFixed(2)} après la bousculade, ${muets} arrêtés), ${rates} contrôle raté, ${milieu} passe à travers le joueur, ${dedans} images la balle en lui, ${murs} dans un mur`);
+  }
 }
 { // les allures et la portée, dans le vide
   const vide = { hauteur: () => 0, glisser: () => false, toit: () => null };

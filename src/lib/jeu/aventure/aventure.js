@@ -32,7 +32,7 @@ import { creerVueBalade } from './balade-vue.js';
 import { creerPassants } from './passants.js';
 import { creerVuePassants } from './passants-vue.js';
 import { chargerMesuresUrl } from '../sim/clips.js';
-import { creerSon } from '../rendu/son.js';
+import { creerSon, planSons } from '../rendu/son.js';
 import { creerImage } from '../rendu/image.js';
 import { MISSIONS as TOUTES, estRue } from './missions.js';
 import { placer, atterrir } from './places.js';
@@ -92,7 +92,7 @@ export async function creerAventure(boite, { apparence = null, progression, mond
   // la balade (une par ville montée) ; à l'écran, le même corps, animé comme dans un match
   const vueB = creerVueBalade({ scene, ballon, reduit }), son = creerSon({ reduit }); let balade = null; vueB.habiller(moi); vueB.rendre();
   // les gens de la ville : ceux de la ville montée (foule), et leurs corps, gardés d'une ville à l'autre
-  const vueP = creerVuePassants({ scene, monde, eclaire }); let foule = null, seme = null;
+  const vueP = creerVuePassants({ scene, monde, reduit, eclaire }); let foule = null, seme = null;
   // les maisons où l'on entre (maisons.js) : leurs portes, leurs pièces (maisons-vue.js) ; la ville percée de ces portes (seuils.js)
   const vueM = creerVueMaisons({ renderer, scene, U, monde, fin, reduit, reste: (q) => reste(prog, q, jourDe()) }); let seuils = null, jour = { expo: 1, part: 0 };
   // les photos des environs arrivent pendant la chute, la plus utile d'abord
@@ -276,11 +276,16 @@ export async function creerAventure(boite, { apparence = null, progression, mond
   const J = { x: 0, y: 0, z: 0, vx: 0, vz: 0 };
   /** Cet endroit est-il sous les yeux du joueur ? (on n'y fait apparaître personne) */
   const sousLesYeux = (x, z) => { const dx = x - cam.position.x, dz = z - cam.position.z, d = Math.hypot(dx, dz), o = ville.o; return d < 64 && dx * Math.sin(vueCam.a) + dz * Math.cos(vueCam.a) > d * 0.3 && ville.solide.libre(cam.position.x - o.x, cam.position.z - o.z, x - o.x, z - o.z, 1.4) >= 1; };
+  /** Deux qui se font des passes : on entend leur ballon en approchant. */
+  function passesAlentour({ e, balle: b }) {
+    const dx = b.x - cam.position.x, dz = b.z - cam.position.z, d = Math.hypot(dx, dz), g = Math.max(0, 1 - d / 24) ** 2 * (jeu ? 0.4 : 0.9); if (g < 0.02) return;
+    const pan = ((dz * Math.sin(vueCam.a) - dx * Math.cos(vueCam.a)) / Math.max(d, 3)) * 0.7; son.jouer(planSons(e.M.evts, e.M, []).filter((s) => s.s !== 'sifflet').map((s) => ({ ...s, pan, g: s.g * g })));
+  }
   function foules(dt) {
     const air = phase === 'chute' || phase === 'voile', V = !air && !jeu ? balade?.vol : null;
     // (il s'envole loin : ils sont déjà là où il va tomber)
     if (V && V !== seme && V.monte && V.u > 0.3) { seme = V; if (V.a.d > 55) foule.semer(V.a.x1, V.a.z1); }
-    if (foule && (!air || pos.y < 400)) { J.x = pos.x; J.y = air || chez ? 99 : pos.y; J.z = pos.z; J.vx = jeu ? 0 : vit.x; J.vz = jeu ? 0 : vit.z; foule.avancer(dt, J, sousLesYeux); }
+    if (foule && (!air || pos.y < 400)) { J.x = pos.x; J.y = air || chez ? 99 : pos.y; J.z = pos.z; J.vx = jeu ? 0 : vit.x; J.vz = jeu ? 0 : vit.z; foule.avancer(dt, J, sousLesYeux); if (!air && !chez) for (const u of foule.unites) if (u.e?.M.evts.length) passesAlentour(u); }
     vueP.maj(foule, dt, cam, { actif: pos.y < 260, charger: !!ville && !V && !balade?.charge, pluie: A?.pluie ?? 0 }); meteo.abriter(vueP.abris);
   }
 
