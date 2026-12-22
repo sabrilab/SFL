@@ -370,8 +370,8 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, equ
       // player4 : la marche, le trot, les attentes)
       packs: gardien ? ['keeper', 'keeper2', 'player', 'celeb', 'celeb2'] : ['player', 'player2', 'player3', 'player4', 'celeb', 'celeb2'],
     });
-    // (le city de l'hippodrome : les joueurs projettent leur ombre au soleil, plateau.ombresJoueurs)
-    perso.racine.traverse((o) => { o.castShadow = !!pl.ombresJoueurs && !!o.isMesh; });
+    // (22/12 : leur ombre vient des capsules, rendu/capsules.js, dans les deux stades ; la carte d'ombre est au décor seul)
+    perso.racine.traverse((o) => { o.castShadow = false; });
     const os = [];
     perso.corps.traverse((o) => { if (o.isBone) os.push(o); });
     perso.racine.visible = false;
@@ -449,7 +449,7 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, equ
   const placeDe = (e) => { const k = m().effectif?.[e].place.indexOf(4) ?? 4; return e * 5 + (k >= 0 && k < 5 ? k : 4); };
   // (15/12) au city de l'hippodrome : des groupes de spectateurs autour et l'arbitre en jaune (rendu/figurants.js)
   const figurants = hippodrome ? await creerFigurants({ scene: pl.scene, qualite, reduit }).catch(() => null) : null;
-  if (figurants) figurants.groupe.traverse((o) => { if (o.isMesh) o.castShadow = !!pl.ombresJoueurs; });
+  if (figurants) figurants.groupe.traverse((o) => { o.castShadow = false; });
   const vFigurants = new THREE.Vector3();
   // les ombres du décor, une fois pour toutes, avant que les joueurs ne bougent
   pl.majOmbres();
@@ -457,7 +457,7 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, equ
   const balle = creerBallon(qualite !== 'jeu', pl.logos);
   // (15/12, Sabri : « au-dessus de la pelouse, pas croppé ») le ballon repose sur la pointe des fibres du gazon, pas
   // sur le sol qu'elles recouvrent : sans cela, ses trois centimètres du bas disparaissent dans l'herbe
-  const LEVE = pl.scene.getObjectByName('gazon_fibres') ? 0.03 : 0;
+  const LEVE = pl.pelouse || pl.scene.getObjectByName('gazon_fibres') ? 0.03 : 0;
   monde.add(balle);
   let kBalle = 1; // la taille affichée du ballon (taille(), tailleBallon)
   const bVue = { x: 0, y: R, z: 0 }; // le centre du ballon affiché (repère du jeu)

@@ -69,6 +69,15 @@ void main() {
   q = modelMatrix * q; vPos = q.xyz; gl_Position = projectionMatrix * viewMatrix * q;
 }`;
 
+// l'ombre qui déborde du terrain, sur le sol d'à côté (autour) : du noir transparent, effacé au bord de la carte des capsules
+const FRAG_AUTOUR = `varying vec3 vPos;
+${LIRE_OMBRES}
+void main() {
+  vec2 a = abs( vPos.xz ), reste = vec2( ${(CARTE.x / 2).toFixed(1)}, ${(CARTE.z / 2).toFixed(1)} ) - a;
+  float o = ( 1.0 - ombresAu( vPos.xz ).r ) * smoothstep( 0.0, 0.5, min( reste.x, reste.y ) ) * 0.62; if ( o < 0.01 ) discard;
+  gl_FragColor = vec4( 0.0, 0.0, 0.0, o );
+}`;
+
 const FRAG = `varying vec3 vPos;
 uniform vec4 uLampes[ NB ]; uniform vec3 uEclats[ NB ]; uniform vec3 uCiel; uniform vec3 uClair; uniform vec3 uSombre; uniform vec4 uBrume;
 uniform sampler2D tBrins; uniform float uMoyen; uniform float uUsure; uniform float uTonte;
@@ -179,9 +188,10 @@ export function eclatsPour(places, total) {
  * La pelouse. lampes : comme rendu/capsules.js ; eclats : leur lumière (linéaire) ; ciel : la lumière d'en haut, sans ombre ;
  * ombres : l'uniforme de la carte des capsules ; fixe : l'ombre du décor (ombreFixe) ; panneaux : { textures: 4 uniformes,
  * reperes: 4 Vector4 (u = s × x + y, pixels par mètre, clarté) }, nord, sud, ouest, est ; logo : une toile (le rond central) ;
- * couches : les brins debout, de près. Rend { groupe, sol, brins, uniformes, regarder(camera), liberer }.
+ * couches : les brins debout, de près ; autour : la hauteur du sol d'à côté, où les ombres débordent (null : une salle fermée
+ * par ses panneaux). Rend { groupe, sol, brins, uniformes, regarder(camera), liberer }.
  */
-export function creerPelouse({ lampes, eclats, ciel, ombres, fixe = null, panneaux = null, logo = null, teinte = 'stade', usure = 0, tonte = 0.13, brume = [0, 0, 0, 0], couches = 5, anisotropie = 8, brins = 512 }) {
+export function creerPelouse({ lampes, eclats, ciel, ombres, fixe = null, panneaux = null, logo = null, teinte = 'stade', usure = 0, tonte = 0.13, brume = [0, 0, 0, 0], couches = 5, autour = null, anisotropie = 8, brins = 512 }) {
   const B = peindreBrins(brins), tBrins = new THREE.DataTexture(B.pixels, B.n, B.n, THREE.RGBAFormat);
   Object.assign(tBrins, { wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: true, anisotropy: anisotropie, needsUpdate: true, name: 'pelouse_brins' });
   const T = HERBES[teinte] ?? HERBES.stade;
@@ -212,6 +222,13 @@ export function creerPelouse({ lampes, eclats, ciel, ombres, fixe = null, pannea
     g.setAttribute('aCouche', new THREE.InstancedBufferAttribute(new Float32Array(couches).map((_, i) => (i + 1) / couches), 1));
     debout = new THREE.Mesh(g, matiere({ COUCHES: 1, HAUT: '0.036' })); debout.name = 'gazon_fibres'; debout.frustumCulled = false; debout.visible = false; groupe.add(debout);
   }
+  let cadre = null;
+  if (autour !== null) {
+    const f = new THREE.Shape([[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([x, z]) => new THREE.Vector2((x * CARTE.x) / 2, (z * CARTE.z) / 2)));
+    f.holes.push(new THREE.Path([[-1, -1], [-1, 1], [1, 1], [1, -1]].map(([x, z]) => new THREE.Vector2((x * TL) / 2, (z * Tl) / 2))));
+    cadre = new THREE.Mesh(new THREE.ShapeGeometry(f).rotateX(-Math.PI / 2), new THREE.ShaderMaterial({ vertexShader: VERT, fragmentShader: FRAG_AUTOUR, uniforms: { tOmbres: ombres }, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -8, polygonOffsetUnits: -16 }));
+    cadre.position.y = autour; cadre.name = 'ombres_autour'; cadre.renderOrder = 1; groupe.add(cadre);
+  }
   return {
     groupe, sol, brins: debout, uniformes, poserLogo,
     /** Les brins debout ne servent qu'à une caméra au ras du terrain ; le plan d'herbe descend alors à leur pied. */
@@ -220,7 +237,7 @@ export function creerPelouse({ lampes, eclats, ciel, ombres, fixe = null, pannea
       if (debout) debout.visible = pres;
       sol.position.y = pres ? 0.004 : HERBE;
     },
-    liberer() { plan.dispose(); debout?.geometry.dispose(); tBrins.dispose(); uniformes.tLogo.value?.dispose(); for (const m of [sol.material, debout?.material]) m?.dispose(); },
+    liberer() { plan.dispose(); debout?.geometry.dispose(); cadre?.geometry.dispose(); cadre?.material.dispose(); tBrins.dispose(); uniformes.tLogo.value?.dispose(); for (const m of [sol.material, debout?.material]) m?.dispose(); },
   };
 }
 
