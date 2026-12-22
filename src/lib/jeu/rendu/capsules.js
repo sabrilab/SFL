@@ -15,6 +15,7 @@
 // courbe en S de −1 à 1 : un tibia près du sol cache tout, un avant-bras à un mètre et demi n'en cache qu'une partie.
 // ombreAu et cadreAu refont ce compte en JavaScript, pour le banc (tools/jeu-banc.ts).
 import * as THREE from 'three';
+import { ecrireJoints } from './lumiere.js';
 
 /** Les capsules d'un corps : [os de départ, os d'arrivée, rayon au départ, rayon à l'arrivée, prolongement (part de l'os)]. */
 export const CORPS = [
@@ -119,6 +120,7 @@ export function creerCapsules(renderer, { lampes, tan = 0.05, px = 1152, n = 10,
       for (const v of vus) {
         const P = v.perso ?? v, os = P.os;
         if (!P.racine.visible || !os?.hips) continue;
+        ecrireJoints(P); // (les ombres du corps sur lui-même lisent les mêmes os)
         for (const [de, vers, ra, rb, plus] of CORPS) {
           if (!os[de] || !os[vers] || i >= max - 1) continue;
           a.setFromMatrixPosition(os[de].matrixWorld); b.setFromMatrixPosition(os[vers].matrixWorld);

@@ -181,15 +181,15 @@ export function creerTeteKit(apparence) {
   if (!KIT) return null;
   const A = normaliserApparence(apparence), def = deformer(A);
   const racine = new THREE.Group(), geos = [], mats = [];
-  const piece = (g, m) => { const me = new THREE.Mesh(g, m); me.castShadow = true; geos.push(g); mats.push(m); racine.add(me); return me; };
+  const piece = (g, m, genre = 'cheveux') => { const me = new THREE.Mesh(g, m); me.castShadow = true; me.userData.genre = genre; geos.push(g); mats.push(m); racine.add(me); return me; };
   // la peau : la texture du kit ramenée à la teinte voulue
   const moy = new THREE.Color().setRGB(...KIT.meta.peauMoy, THREE.SRGBColorSpace), cible = lin(PEAUX[A.peau]);
   // (0,82 : sous les projecteurs du plateau, la teinte exacte brûlait les peaux claires)
   const teinte = new THREE.Color((0.82 * cible.r) / moy.r, (0.82 * cible.g) / moy.g, (0.82 * cible.b) / moy.b);
   const visage = geometrie(['tete'], def);
   if (A.elle) { const q = KIT.pieces.tete.p, C = new Float32Array(q.length).fill(1); for (let i = 0; i < q.length; i += 3) { const w = surLevres(q[i], q[i + 1], q[i + 2]); C[i] += 0.12 * w; C[i + 1] -= 0.3 * w; C[i + 2] -= 0.2 * w; } visage.setAttribute('color', new THREE.BufferAttribute(C, 3)); }
-  piece(visage, new THREE.MeshStandardMaterial({ map: KIT.tex.peau, color: teinte, vertexColors: !!A.elle, roughness: 0.62, metalness: 0 }));
-  piece(geometrie(['yeux'], def), new THREE.MeshStandardMaterial({ map: texOeil(A.yeux), color: new THREE.Color(1, 1, 1).lerp(teinte, 0.35), roughness: 0.35, metalness: 0, transparent: true, alphaTest: 0.02 })).castShadow = false;
+  piece(visage, new THREE.MeshStandardMaterial({ map: KIT.tex.peau, color: teinte, vertexColors: !!A.elle, roughness: 0.62, metalness: 0 }), 'peau');
+  piece(geometrie(['yeux'], def), new THREE.MeshStandardMaterial({ map: texOeil(A.yeux), color: new THREE.Color(1, 1, 1).lerp(teinte, 0.35), roughness: 0.35, metalness: 0, transparent: true, alphaTest: 0.02 }), 'oeil').castShadow = false;
   // les poils : sourcils, coupe et barbe ; la texture grise du kit multipliée par la teinte
   const poil = lin(TEINTES_CHEVEUX[A.teinteCheveux]);
   const matPoil = (nomTex, c) => { const m = KIT.meta.teintes[nomTex], mm = new THREE.Color().setRGB(m[0], m[1], m[2], THREE.SRGBColorSpace);

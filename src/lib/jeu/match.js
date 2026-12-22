@@ -69,7 +69,8 @@
 // enregistré.
 import * as THREE from 'three';
 import { creerPlateau, DIM } from './plateau.js';
-import { creerPersonnage } from './personnage.js';
+import { creerPersonnage, corpsEntier } from './personnage.js';
+import { matiere } from './rendu/materiaux.js';
 import { creerPouce } from './pouce.js';
 import { creerAnimateur } from './rendu/animateur.js';
 import { etatAnim } from './rendu/etat.js';
@@ -118,7 +119,7 @@ function creerBallon(fin = true, logos = null) {
   const c = toileBallonBola(fin ? 1024 : 512, logos);
   const t = new THREE.CanvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
-  const peau = new THREE.Mesh(new THREE.SphereGeometry(R, fin ? 40 : 28, fin ? 28 : 18), new THREE.MeshStandardMaterial({ map: t, roughness: 0.55, metalness: 0 }));
+  const peau = new THREE.Mesh(new THREE.SphereGeometry(R, fin ? 40 : 28, fin ? 28 : 18), matiere(new THREE.MeshStandardMaterial({ map: t, metalness: 0 }), 'ballon'));
   const etire = new THREE.Group(), balle = new THREE.Group();
   etire.add(peau); balle.add(etire);
   balle.userData.etire = etire; balle.userData.peau = peau; balle.userData.k = 0;
@@ -1745,6 +1746,7 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, equ
       /** un plan fixe (repère du jeu) pour les captures ; camera(null) rend la caméra de la télé */
       camera: (pos, regard) => { cam.fixe = pos ? { pos, regard } : null; },
       /** (bola-app#32, lot B) un point du jeu (x, y, z) à l'écran (px CSS du conteneur), pour annoter les captures */
+      corpsEntier,
       projeter: (x, y, z) => { const v = versMondeJeu({ x, y, z }, new THREE.Vector3()).project(camera); return { x: ((v.x + 1) / 2) * cw, y: ((1 - v.y) / 2) * ch, devant: v.z < 1 }; },
     },
     detruire() {

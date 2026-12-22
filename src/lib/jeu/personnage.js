@@ -15,6 +15,7 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { loadPak } from './pak.js';
 import { makeRig, clipsFor, boneKey } from './library.js';
 import { matiere, plierCou } from './rendu/materiaux.js';
+import { preparerOs } from './rendu/lumiere.js';
 import { maillotPour } from './maillot.js';
 
 const HAUTEUR = 1.8; // taille d'un joueur (m)
@@ -35,7 +36,7 @@ const glbCache = new Map();
 function chargerCorps(modele) {
   if (modele === 'footballeur') {
     if (!glbCache.has(modele)) {
-      const p = loadPak(`/jeu/chars/${modele}.pak`).then((g) => { g.scene.traverse((o) => { if (o.isSkinnedMesh) detacherDoigts(o); }); return g; });
+      const p = Promise.all([loadPak(`/jeu/chars/${modele}.pak`), chargerCreux()]).then(([g, creux]) => { g.scene.traverse((o) => { if (o.isSkinnedMesh) detacherDoigts(o); }); poserCreux(g.scene, creux); unirSquelette(g.scene); return g; });
       p.catch(() => glbCache.delete(modele));
       glbCache.set(modele, p);
     }
@@ -53,6 +54,9 @@ function chargerCorps(modele) {
   }
   return glbCache.get(modele);
 }
+
+/** Le footballeur tel qu'il est dans son fichier (pour l'outil des creux, tools/bola27/occlusion.mjs). */
+export const corpsEntier = () => chargerCorps('footballeur');
 
 /** Les tenues : les Noirs et les Blancs de la ligue, et les statues (adversaires sans visage). */
 export const TENUES = {
@@ -117,6 +121,51 @@ function detacherDoigts(mesh) {
     poids.setXYZW(i, (part * (1 - wb)) / tot, (part * wb) / tot, wAutre / tot, 0);
   }
   quels.needsUpdate = poids.needsUpdate = true;
+}
+
+/**
+ * (22/12) Un seul squelette pour les sept pièces du footballeur : chacune avait le sien (sept textures d'os par joueur,
+ * envoyées à chaque image). Les poids de chaque pièce renvoient désormais à la même liste d'os.
+ */
+function unirSquelette(scene) {
+  const pieces = []; scene.traverse((o) => { if (o.isSkinnedMesh) pieces.push(o); });
+  const os = [], inverses = [];
+  for (const o of pieces) {
+    const place = o.skeleton.bones.map((b, k) => { let i = os.indexOf(b); if (i < 0) { i = os.length; os.push(b); inverses.push(o.skeleton.boneInverses[k].clone()); } return i; });
+    const I = o.geometry.attributes.skinIndex, W = o.geometry.attributes.skinWeight, t = new Uint8Array(I.count * 4);
+    for (let i = 0; i < I.count; i++) for (let k = 0; k < 4; k++) t[i * 4 + k] = W.getComponent(i, k) > 0 ? place[I.getComponent(i, k)] : 0;
+    o.geometry.setAttribute('skinIndex', new THREE.BufferAttribute(t, 4));
+  }
+  const commun = new THREE.Skeleton(os, inverses);
+  for (const o of pieces) o.bind(commun, o.bindMatrix);
+}
+/** Les creux du corps au repos (tools/bola27/occlusion.mjs) : par pièce, un octet par sommet, 0 à découvert, 255 au fond d'un pli. Sans le fichier, rien n'est creusé. */
+const chargerCreux = () => fetch('/jeu/chars/footballeur-creux.json').then((r) => (r.ok ? r.json() : null)).catch(() => null);
+function poserCreux(scene, creux) {
+  if (!creux) return;
+  scene.traverse((o) => {
+    const t = o.isSkinnedMesh && creux[o.name]; if (!t) return;
+    const b = atob(t), n = o.geometry.attributes.position.count; if (b.length !== n) return;
+    const a = new Uint8Array(n); for (let i = 0; i < n; i++) a[i] = b.charCodeAt(i);
+    o.geometry.setAttribute('aOcc', new THREE.BufferAttribute(a, 1, true));
+  });
+}
+/** Le corps sans sa tête (repliée sous la vraie) : 11 000 triangles de moins à chaque image. Une géométrie pour tous. */
+let sansTete = null;
+function corpsSansTete(o) {
+  if (sansTete?.de === o.geometry) return sansTete.geo;
+  const g = o.geometry.clone(), I = g.attributes.skinIndex, W = g.attributes.skinWeight, cles = o.skeleton.bones.map((b) => boneKey(b.name)), cache = new Uint8Array(I.count), garde = [];
+  for (let i = 0; i < I.count; i++) { let w = 0; for (let k = 0; k < 4; k++) if (/^head/.test(cles[I.getComponent(i, k)])) w += W.getComponent(i, k); cache[i] = w > 0.96 ? 1 : 0; }
+  const x = g.index; for (let t = 0; t < x.count; t += 3) { const a = x.getX(t), b = x.getX(t + 1), c = x.getX(t + 2); if (!(cache[a] && cache[b] && cache[c])) garde.push(a, b, c); }
+  // (les sommets qui restent seulement : la carte graphique ne pose pas les autres)
+  const neuf = new Int32Array(I.count).fill(-1); let n = 0; for (const v of garde) if (neuf[v] < 0) neuf[v] = n++;
+  for (const [nom, a] of Object.entries(g.attributes)) {
+    const T = a.isInterleavedBufferAttribute ? a.data.array.constructor : a.array.constructor, t = new T(n * a.itemSize), b = new THREE.BufferAttribute(t, a.itemSize, a.normalized);
+    for (let i = 0; i < I.count; i++) if (neuf[i] >= 0) for (let k = 0; k < a.itemSize; k++) b.setComponent(neuf[i], k, a.getComponent(i, k));
+    g.setAttribute(nom, b);
+  }
+  g.setIndex(garde.map((v) => neuf[v])); g.boundingBox = g.boundingSphere = null;
+  sansTete = { de: o.geometry, geo: g }; return g;
 }
 
 // (22/12) les mains : les clips n'animent pas les doigts, qui restaient raides, la main à plat, dans tout le jeu. Ils
@@ -308,7 +357,6 @@ function habiller(o, tenue, peau = null) {
     const m = o.material.clone();
     if (piece) m.color.set((TEINTE[tenue] ?? TEINTE.noirs)[piece]);
     if (teinte) m.color.setRGB(Math.min(2.2, peau.r / PEAU_BASE.r), Math.min(2.2, peau.g / PEAU_BASE.g), Math.min(2.2, peau.b / PEAU_BASE.b));
-    m.metalness = 0; m.roughness = piece ? 0.9 : 0.7;
     if (m.transparent) { m.alphaTest = 0.4; m.transparent = false; m.depthWrite = true; } // cheveux : pas de tri par image
     // (bola-app#26, lot 4) la matière de chaque pièce : tissu, peau, cheveux, crampons (rendu/materiaux.js)
     matiere(m, genre);
@@ -334,11 +382,14 @@ export async function creerPersonnage({ modele = 'homme', tenue = 'noirs', tete 
   const morph = footballeur && apparence ? corpsDe(apparence) : null;
   // (22/12) tête « maison » : le corps prend exactement la peau de la tête
   // (0,84 : la texture du corps est plus claire que celle de la tête sous les mêmes projecteurs)
-  if (morph) morph.peau = teinteTete3d(apparence.tete3d)?.clone().multiplyScalar(0.84) ?? morph.peau;
+  if (morph) morph.peau = teinteTete3d(apparence.tete3d)?.clone().multiplyScalar(0.84) ?? morph.peau.clone().multiplyScalar(0.82); // (0,82 : comme la tête du kit, tete-kit.js)
   const maillots = [];
+  let squelette = null; // (22/12) un seul par footballeur : la copie en a refait un par pièce
   corps.traverse((o) => {
     if (!o.isSkinnedMesh) return;
     if (footballeur) {
+      if (!squelette) squelette = preparerOs(o.skeleton); else o.bind(squelette, o.bindMatrix);
+      if (morph) { if (/body/i.test(o.name)) o.geometry = corpsSansTete(o); else if (/hair|eyelash/i.test(o.name)) o.visible = false; }
       habiller(o, tenue, morph?.peau ?? null);
       if (/shirt/i.test(o.name)) maillots.push(o);
       return;
@@ -425,7 +476,7 @@ export async function creerPersonnage({ modele = 'homme', tenue = 'noirs', tete 
     if (tete.userData.kit) {
       const q0 = pivot.quaternion.clone(), tq = tete.quaternion.clone(), tqi = tq.clone().invert(), q = new THREE.Quaternion(), qi = new THREE.Quaternion();
       const pli = { value: new THREE.Vector4(0, 0, 0, 1) }, propres = [];
-      tete.traverse((o) => { if (o.isMesh && o.material?.isMeshStandardMaterial) { o.material = plierCou(o.material.clone(), pli); propres.push(o.material); } });
+      tete.traverse((o) => { if (o.isMesh && o.material?.isMeshStandardMaterial) { o.material = plierCou(matiere(o.material.clone(), o.userData.genre ?? 'peau', { tete: true }), pli); propres.push(o.material); } });
       pli.poser = () => { q.copy(tqi).multiply(qi.copy(pivot.quaternion).invert()).multiply(q0).multiply(tq); if (q.w < 0) q.set(-q.x, -q.y, -q.z, -q.w); pli.value.set(q.x, q.y, q.z, q.w); };
       pli.liberer = () => { for (const m of propres) m.dispose(); };
       pivot.userData.pli = pli;
@@ -500,7 +551,7 @@ export async function creerPersonnage({ modele = 'homme', tenue = 'noirs', tete 
   }
 
   const p = {
-    racine, corps, rig, os, clips, actions, mixer, scale, tete, majTete,
+    racine, corps, rig, os, clips, actions, mixer, scale, tete, majTete, squelette,
     get occupe() { return !!ponctuel; },
     get ponctuelNom() { return ponctuel?.name ?? null; },
     vitesseClip,

@@ -203,6 +203,9 @@ function peindre(geo, kit, logos) {
       for (const j of [i - 1, i + 1, i - T, i + T]) if (vu[j]) { data.copyWithin(i * 4, j * 4, j * 4 + 4); plein[i] = 1; break; }
     }
   }
+  // (22/12) le vide entre les îles prend la couleur du tissu : de loin, la carte réduite y mélangeait du transparent, donc de
+  // la peau, et les maillots blancs viraient au crème, les noirs au brun
+  for (let i = 0; i < T * T; i++) if (!plein[i]) { const o = i * 4; data[o] = K.fond[0]; data[o + 1] = K.fond[1]; data[o + 2] = K.fond[2]; data[o + 3] = 255; }
   const tex = new THREE.DataTexture(data, T, T, THREE.RGBAFormat);
   tex.colorSpace = THREE.SRGBColorSpace; tex.flipY = false; // les UV du glTF : v vers le bas, comme la texture d'origine
   tex.generateMipmaps = true; tex.minFilter = THREE.LinearMipmapLinearFilter; tex.magFilter = THREE.LinearFilter; tex.anisotropy = 4;
@@ -270,7 +273,8 @@ export async function maillotPour(o, base, { tenue, peau = null, numero = null, 
       .replace('#include <map_fragment>', `
         vec4 texelColor = texture2D( map, vMapUv );
         // alpha 0 : la peau du joueur (le V du col, les avant-bras)
-        vec3 cM = mix( uPeau, texelColor.rgb, smoothstep( 0.35, 0.65, texelColor.a ) );
+        partPeau = 1.0 - smoothstep( 0.35, 0.65, texelColor.a ); // (rendu/lumiere.js éclaire cette part comme de la peau)
+        vec3 cM = mix( texelColor.rgb, uPeau, partPeau );
         if ( uNumOn > 0.5 ) {
           vec3 q = uDos * vec3( vMapUv, 1.0 ); // (x, y) du dos, en mètres
           vec2 n = vec2( 0.5 - q.x / uNumY.y, 0.5 - ( q.y - uNumY.x ) / uNumY.z );
@@ -282,7 +286,7 @@ export async function maillotPour(o, base, { tenue, peau = null, numero = null, 
         diffuseColor.rgb *= cM;`);
   };
   const cle = base.customProgramCacheKey?.() ?? '';
-  m.customProgramCacheKey = () => cle + '|bola-maillot-v3';
+  m.customProgramCacheKey = () => cle + '|bola-maillot-v4';
   m.needsUpdate = true;
   return m;
 }

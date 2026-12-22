@@ -65,7 +65,10 @@ export const DIM = {
 };
 // Dans le jeu, la caméra de télé regarde la tribune de face, sièges posés : avec les réglages du viewer elle sortait
 // presque deux fois plus claire qu'au jet 7 (contrôle du 13/11). Ces niveaux-là ne valent que pour jeuTel et jeuPlein.
-const NIVEAUX_JEU = { places: 1.1, LM_tribunes: 0.6 };
+// (22/12, Bola : « un réalisme digne de Unreal Engine avec Fortnite ») les tribunes étaient presque noires : le haut de
+// l'image ne disait rien. On les lit maintenant, sièges et escaliers, dans une brume de salle un peu froide ; la lumière
+// cuite, chaude, est ramenée au blanc (teinte), et les panneaux n'ont plus l'air jaunis.
+const NIVEAUX_JEU = { places: 2.6, LM_tribunes: 1.7, LM_ouest: 1.25, st_ouest: 1.1, LM_salle: 1.5, st_charpente: 1.4, st_mobilier: 1.3, filets: 0.8, teinte: [0.9, 0.99, 1.17], brume: [0.03, 0.038, 0.052], densite: 0.0135 };
 // glb : le fichier chargé ; ombres : l'ombre des objets posés ; couches : fibres du gazon ; foule : part des places
 // occupées (× 0,8) ; fouleFine : gabarit détaillé du spectateur ; le reste comme au jet 7
 const QUALITES = {
@@ -162,7 +165,8 @@ export async function creerPlateau(renderer, options = {}) {
 
 async function monter(renderer, gltf, Q, { base = "./", largeur = 1080, hauteur = 1920 } = {}) {
   const scene = new THREE.Scene();
-  const brume = new THREE.Color(0x0e0b09); scene.background = new THREE.Color(0x050403); scene.fog = new THREE.FogExp2(brume, 0.0052);
+  const N = { ...NIVEAUX, ...(Q.niveaux || {}) }, teinte = new THREE.Color(...(N.teinte ?? [1, 1, 1]));
+  const brume = N.brume ? new THREE.Color(...N.brume) : new THREE.Color(0x0e0b09); scene.background = N.brume ? brume.clone().multiplyScalar(0.5) : new THREE.Color(0x050403); scene.fog = new THREE.FogExp2(brume, N.densite ?? 0.0052);
   poserTon(renderer, 1.25);
   renderer.shadowMap.enabled = Q.ombres; renderer.shadowMap.type = THREE.VSMShadowMap; renderer.shadowMap.autoUpdate = false;
   const temps = { value: 0 };
@@ -171,7 +175,6 @@ async function monter(renderer, gltf, Q, { base = "./", largeur = 1080, hauteur 
   const envCube = { value: null };
   const decor = gltf.scene; decor.name = "plateau"; scene.add(decor); decor.updateMatrixWorld(true);
   const infos = gltf.scene.userData.plateau || {};
-  const N = { ...NIVEAUX, ...(Q.niveaux || {}) };
   // un GLB lisible mais incomplet ne doit pas donner une salle à trous : sans ses pièces maîtresses, on passe au repli
   for (const n of ["plan_sol", "st_sol", "st_salle", "st_charpente", "st_mobilier", "gab_siege", "gab_spectateur", "emplacement_sol", "emplacement_ecranN"]) if (!decor.getObjectByName(n)) throw new Error("GLB incomplet : « " + n + " » manque");
 
@@ -266,11 +269,11 @@ async function monter(renderer, gltf, Q, { base = "./", largeur = 1080, hauteur 
     if (o.name.startsWith("places_")) { lotsPlaces.push(o); aRetirer.push(o); return; }
     if (genre === "ecran") { const d = o.userData; const mat = matEcran(d.pix || [100, 100], d.lum ?? 1.6, d.defile || [0, 0], d.aEnv || 0); o.material = mat; (plansEcran[d.emplacement] ||= []).push({ o, mat, format: d.format }); return; }
     if (genre === "gazon") { planSol = o; return; }
-    if (genre === "cuit") o.material = une("cuit:" + ex.lumiere, () => { const mat = new THREE.MeshBasicMaterial({ color: 0xffffff, side: FACE, ...lumiereDe(m, ex.lumiere, o.name) });
+    if (genre === "cuit") o.material = une("cuit:" + ex.lumiere, () => { const mat = new THREE.MeshBasicMaterial({ color: teinte, side: FACE, ...lumiereDe(m, ex.lumiere, o.name) });
       if (ex.lumiere === "LM_ouest") eclat(mat, TUNNEL, 0.45, 0.04, NORMALE_PLATE, "bola-plateau-tunnel-couloir-v2"); return mat; });
-    else if (genre === "cuit_sommets") o.material = une("sommets:" + o.name, () => { const mat = new THREE.MeshBasicMaterial({ vertexColors: true, side: FACE, color: new THREE.Color().setScalar((o.userData.echelle || 1) * (N[o.name] ?? 1)) });
+    else if (genre === "cuit_sommets") o.material = une("sommets:" + o.name, () => { const mat = new THREE.MeshBasicMaterial({ vertexColors: true, side: FACE, color: teinte.clone().multiplyScalar((o.userData.echelle || 1) * (N[o.name] ?? 1)) });
       if (o.name === "st_mobilier") eclat(mat, HALO, 0.42, 0.012, NORMALE_PLATE, "bola-plateau-halo-mobilier-v1"); return mat; }); // (l'acier du gril sous le cube : rugosité 0,42, métal sombre)
-    else if (genre === "emissif") o.material = une("emissif", () => new THREE.MeshBasicMaterial({ vertexColors: true, side: FACE, color: new THREE.Color().setScalar(ex.facteur || 1) }));
+    else if (genre === "emissif") o.material = une("emissif", () => new THREE.MeshBasicMaterial({ vertexColors: true, side: FACE, color: teinte.clone().multiplyScalar(ex.facteur || 1) }));
     else if (genre === "emissif_tex") o.material = une("emissif_tex", () => { m.map.anisotropy = 8; return new THREE.MeshBasicMaterial({ map: m.map, vertexColors: true, side: FACE, color: new THREE.Color().setScalar(ex.facteur || 1) }); });
     else if (genre === "alpha") o.material = une("alpha:" + m.name, () => ex.coupe
       ? new THREE.MeshBasicMaterial({ map: m.map, color: new THREE.Color(...ex.couleur).multiplyScalar(N.filets), alphaTest: ex.coupe, side: THREE.DoubleSide })
@@ -281,7 +284,7 @@ async function monter(renderer, gltf, Q, { base = "./", largeur = 1080, hauteur 
       m.onBeforeCompile = (s) => { s.fragmentShader = s.fragmentShader.replace("#include <lights_fragment_end>", "#include <lights_fragment_end>\nreflectedLight.directDiffuse = vec3(0.0); reflectedLight.directSpecular = vec3(0.0);"); };
       m.customProgramCacheKey = () => "bola-plateau-verre-v1"; }
     else if (genre === "brillant") { m.side = FACE; if (ex.env != null) m.envMapIntensity = ex.env;
-      if (ex.lumiere && m.aoMap) { Object.assign(m, lumiereDe(m, ex.lumiere)); m.aoMap = null; diffusCuit(m); if (m.map) m.map.anisotropy = 8; }
+      if (ex.lumiere && m.aoMap) { Object.assign(m, lumiereDe(m, ex.lumiere)); m.aoMap = null; m.color.multiply(teinte); diffusCuit(m); if (m.map) m.map.anisotropy = 8; }
       if (o.name === "st_sol") eclat(m, TUNNEL, m.roughness, 0.04, NORMALE_MATIERE, "bola-plateau-tunnel-sol-v2");
       if (o.name === "st_noir_brillant") { eclat(m, TUNNEL, m.roughness, 0.04, NORMALE_MATIERE, "bola-plateau-tunnel-laque-v2");
         // hors du plateau (tribunes nord, sud et est), la laque ne reçoit pas les deux projecteurs en temps réel : plus larges
@@ -321,8 +324,11 @@ async function monter(renderer, gltf, Q, { base = "./", largeur = 1080, hauteur 
   const panneaux = { textures: cotes.map((c) => c.mat.uniforms.map.value), reperes: cotes.map(() => new THREE.Vector4()) };
   majTemps.push((t) => cotes.forEach(({ mat, pente, decal }, i) => { const u = mat.uniforms, im = u.map.value; panneaux.textures[i] = im;
     panneaux.reperes[i].set(pente, (decal + u.uDefile.value.x * t) % 1, (im.image?.width || 1024) * Math.abs(pente), 0.8 * u.uLum.value * u.uOn.value); }));
-  const pelouse = creerPelouse({ lampes: LAMPES, eclats: eclatsPour(LAMPES, [1.02, 1.0, 0.95]), ciel: [0.15, 0.165, 0.2], ombres: capsules.uniforme, panneaux, logo: logoSymbole, teinte: "stade", tonte: 0.13, usure: 0.12, couches: Q.couches });
+  const eclats = eclatsPour(LAMPES, [0.985, 1.0, 1.02]); // (des projecteurs de stade : un blanc neutre)
+  const pelouse = creerPelouse({ lampes: LAMPES, eclats, ciel: [0.15, 0.165, 0.2], ombres: capsules.uniforme, panneaux, logo: logoSymbole, teinte: "stade", tonte: 0.13, usure: 0.12, couches: Q.couches });
   scene.add(pelouse.groupe);
+  // les joueurs et le ballon prennent la lumière des mêmes lampes (rendu/lumiere.js) ; la pelouse leur renvoie un peu de vert
+  scene.userData.lumiere = { lampes: LAMPES, eclats, ciel: [0.2, 0.215, 0.245], rebond: [0.07, 0.15, 0.05] };
   emplacements.sol = { nom: "sol", ancre: noeuds.emplacement_sol || scene, texture: null, poser(src) { pelouse.poserLogo(src); return this; } };
   // l'ombre des objets posés sur le terrain (les cartes du viewer) : un plan transparent qui ne reçoit que l'ombre
   if (Q.ombres) { const g = new THREE.PlaneGeometry(DIM.TL, DIM.Tl); g.rotateX(-Math.PI / 2); const o = new THREE.Mesh(g, new THREE.ShadowMaterial({ opacity: N.ombre, depthWrite: false }));
@@ -385,7 +391,7 @@ async function monter(renderer, gltf, Q, { base = "./", largeur = 1080, hauteur 
     if (Q.sieges && gabarits.gab_siege && sieges.length) {
       const g = gabarits.gab_siege, c0 = g.material.color;
       const im = new THREE.InstancedMesh(g.geometry, modele(new THREE.MeshBasicMaterial({ color: 0xffffff }), "bola-plateau-siege-v1", false), sieges.length);
-      sieges.forEach((p, i) => { v.set(p.x, p.y, p.z).applyMatrix4(p.mw); M.compose(v, p.qt, un); im.setMatrixAt(i, M); im.setColorAt(i, col.setRGB(c0.r * p.lum[0], c0.g * p.lum[1], c0.b * p.lum[2])); });
+      sieges.forEach((p, i) => { v.set(p.x, p.y, p.z).applyMatrix4(p.mw); M.compose(v, p.qt, un); im.setMatrixAt(i, M); im.setColorAt(i, col.setRGB(c0.r * p.lum[0] * teinte.r, c0.g * p.lum[1] * teinte.g, c0.b * p.lum[2] * teinte.b)); });
       im.name = "sieges"; im.frustumCulled = false; scene.add(im);
     }
     const gab = (Q.fouleFine ? gabarits.gab_spectateur_fin : gabarits.gab_spectateur) || gabarits.gab_spectateur;
@@ -455,6 +461,7 @@ async function monter(renderer, gltf, Q, { base = "./", largeur = 1080, hauteur 
 
   // ---- l'image finale (rendu/image.js) : l'anticrénelage, le halo, la courbe de ton et l'étalonnage, en un passage
   const image = creerImage(renderer, { largeur, hauteur, msaa: Q.msaa, lissage: Q.fxaa });
+  if (Q.niveaux) image.regler({ chaud: [1.0, 1.0, 0.99], froid: [0.955, 0.99, 1.06] });
 
   // ---- la chauffe, par petites tâches : textures une à une, puis chaque matière dessinée seule dans une petite cible
   // (son programme se lie et ses tampons montent dans sa propre tâche), les reflets, et les passes une à une
