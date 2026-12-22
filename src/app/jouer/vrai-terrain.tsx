@@ -11,11 +11,11 @@
 import { useEffect, useRef, useState } from "react";
 import { cn } from "@/lib/utils";
 import { CLASSE_SCORE } from "@/lib/jeu/police.js";
-import { PORTEE, PRISE, artefactsDe, casesAutour, jourDe, proches } from "@/lib/jeu/aventure/artefacts.js";
+import { PORTEE, PRISE, TERRAINS_LIGUE, artefactsDe, casesAutour, jourDe, proches } from "@/lib/jeu/aventure/artefacts.js";
 import { ramasser } from "@/lib/jeu/aventure/progression.js";
 import type { Progression } from "./histoire";
 
-type Terrain = { id: string; nom: string; commune: string; lat: number; lng: number; d: number };
+type Terrain = { id: string; nom: string; commune: string; lat: number; lng: number; d: number; triple?: string };
 type Moi = { lat: number; lon: number; precision: number | null };
 type Artefact = { id: string; nom: string; stat: string; mot: string; pieces: number };
 type EtatChasse = { vise: { id: string; nom: string; d: number; ecart: number; prenable: boolean } | null; reste: number; precision: number | null };
@@ -47,7 +47,7 @@ export function VraiTerrain({ prog, onGain, onFermer }: { prog: Progression; onG
       const m = { lat: p.coords.latitude, lon: p.coords.longitude, precision: p.coords.accuracy };
       setMoi(m);
       const cases = await Promise.all((casesAutour(m.lat, m.lon) as string[]).map((c) => fetch(`/terrains/c/${c}.json`).then((r) => (r.ok ? r.json() : [])).catch(() => [])));
-      setListe(proches(cases.flat(), m, 5) as Terrain[]); setCherche(false);
+      setListe(proches([...TERRAINS_LIGUE, ...cases.flat()], m, 5) as Terrain[]); setCherche(false);
     }, () => { setCherche(false); setSouci("Autorise la position pour voir les terrains autour de toi."); }, { enableHighAccuracy: true, timeout: 15000, maximumAge: 5000 });
   };
 
@@ -93,6 +93,7 @@ export function VraiTerrain({ prog, onGain, onFermer }: { prog: Progression; onG
                 {liste.slice(0, 4).map((t, k) => (
                   <a key={t.id} href={`https://www.google.com/maps/dir/?api=1&destination=${t.lat},${t.lng}&travelmode=walking`} target="_blank" rel="noreferrer" className={cn("flex items-center gap-3 rounded-2xl px-4 py-3", k === 0 ? "bg-black text-white" : "bg-white")}>
                     <span className="min-w-0 flex-1"><span className="block truncate text-[15px] font-bold leading-tight">{t.nom}</span><span className="block truncate text-[12px] leading-tight opacity-60">{t.commune}</span></span>
+                    {t.triple === jour && <span className="rounded-full bg-[#e0ae3f] px-2 py-0.5 text-[12px] font-bold text-black">×3</span>}
                     <span className="flex gap-1">{[0, 1, 2].map((q) => <span key={q} className={cn("h-2 w-2 rounded-full", q < restants(t).length ? "bg-[#e0ae3f]" : "bg-current opacity-20")} />)}</span>
                     <span className="w-16 text-right text-[14px] font-bold tabular-nums">{metres(t.d)}</span>
                   </a>

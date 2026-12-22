@@ -381,9 +381,10 @@ et des artefacts à trouver, « comme Pokémon Go ».
 - **Ce qui rapporte** : les petites missions des pièces, les 5 contre 5 de l'XP, qui fait monter la note de la carte
   (76 au départ). Les boutiques se paient en pièces du jeu, jamais en argent. Tout est gardé sur l'appareil
   (`localStorage`, `progression.js`) : ni compte, ni serveur.
-- **Le vrai terrain** : les terrains de l'app (`public/terrains/c`, copiés par `construire.mjs`) ; trois artefacts par
-  terrain et par jour, à prendre à moins de quelques mètres, position du téléphone à l'appui ; « Essayer sans bouger »
-  montre le principe et ne rapporte rien.
+- **Le vrai terrain** : les terrains de l'app (`public/terrains/c`, copiés par `construire.mjs`) et les deux de la ligue
+  (`TERRAINS_LIGUE`, `artefacts.js` ; le jour de la finale, à Péronne, un artefact compte triple) ; trois artefacts par
+  terrain et par jour, à prendre à moins de quelques mètres, position du téléphone à l'appui ; « Essayer ici, sans rien gagner »
+  montre le principe.
 - **Les données** (`public/jeu/aventure/`, 14 Mo, chargées ville par ville) :
   - le Nord, `tools/bola27/aventure/donnees.py` : BD TOPO et photos aériennes de l'IGN (Licence Ouverte 2.0) ;
   - Rio et Tokyo, `voyage.py` : © OpenStreetMap (ODbL) ; Tokyo : photos 国土地理院 ; Rio : Sentinel-2 cloudless 2016, EOX

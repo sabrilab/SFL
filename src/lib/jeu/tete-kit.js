@@ -54,11 +54,20 @@ const TYPES = {
 };
 const lisse = (v, a, b) => { const t = Math.max(0, Math.min(1, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
 
+/** (22/12) Une joueuse : les yeux un peu plus grands (paupières et cils suivent), le nez plus fin et plus court, les lèvres pleines. */
+const surLevres = (x, y, z) => (z < 0.085 ? 0 : Math.max(0, 1 - Math.hypot(x / 0.0275, (y - 0.0222) / 0.0098) ** 4));
+function feminin(p, o) {
+  const x = p[o], y = p[o + 1], z = p[o + 2]; if (z < 0.05) return;
+  const s = x < 0 ? -1 : 1, ex = s * 0.034, ey = 0.0972, w = 1 - lisse(Math.hypot(x - ex, (y - ey) * 1.25), 0.012, 0.028); p[o] += (x - ex) * 0.14 * w; p[o + 1] += (y - ey) * 0.3 * w;
+  const n = (1 - lisse(Math.abs(x), 0.012, 0.026)) * lisse(y, 0.034, 0.046) * (1 - lisse(y, 0.066, 0.088)); p[o] -= x * 0.2 * n; p[o + 2] -= Math.max(0, z - 0.108) * 0.3 * n;
+  p[o + 2] += 0.0026 * surLevres(x, y, z);
+}
 /** La déformation du bas du visage : rien au-dessus des yeux (les coupes du kit restent ajustées au crâne). */
 function deformer(A) {
   const T = TYPES[A.forme] ?? TYPES.ovale;
   const L = T.L, mach = T.mach * (1 + 0.07 * A.machoire), ment = T.menton * (1 + 0.1 * A.menton), joues = T.joues * 0.5 + A.joues * 0.6;
   return (p, o) => {
+    if (A.elle) feminin(p, o);
     let x = p[o], y = p[o + 1], z = p[o + 2];
     if (y < Y_YEUX && y > Y_MENTON - 0.03) {
       const bas = lisse(Y_YEUX - y, 0, Y_YEUX - Y_MENTON);          // 0 aux yeux, 1 au menton
@@ -86,12 +95,25 @@ function deformer(A) {
   };
 }
 
-/** (22/12) Une joueuse : les sourcils du kit affinés autour de leur ligne. */
+/** (22/12) Une joueuse : les sourcils du kit affinés autour de leur ligne, et défroncés (le bout du dedans remonte). */
 function affiner(p, k) {
   const n = p.length / 3, B = 12, bas = Array(B).fill(9), haut = Array(B).fill(-9), c = (i) => Math.min(B - 1, Math.floor((Math.abs(p[i * 3]) / 0.063) * B)), q = Float32Array.from(p);
   for (let i = 0; i < n; i++) { const b = c(i); bas[b] = Math.min(bas[b], p[i * 3 + 1]); haut[b] = Math.max(haut[b], p[i * 3 + 1]); }
-  for (let i = 0; i < n; i++) { const m = (bas[c(i)] + haut[c(i)]) / 2; q[i * 3 + 1] = m + (p[i * 3 + 1] - m) * k + 0.003; }
+  for (let i = 0; i < n; i++) { const m = (bas[c(i)] + haut[c(i)]) / 2; q[i * 3 + 1] = m + (p[i * 3 + 1] - m) * k + 0.0042 + 0.0022 * lisse(0.044 - Math.abs(p[i * 3]), 0, 0.03); }
   return q;
+}
+/** Les cheveux attachés : la coupe longue du kit, ce qui pend sous les tempes rentré vers la nuque (le crâne le cache). */
+function tirer(p) {
+  const q = Float32Array.from(p);
+  for (let i = 0; i < q.length; i += 3) { const t = lisse(0.128 - q[i + 1], 0, 0.045); q[i] += (q[i] * 0.3 - q[i]) * t; q[i + 1] += (0.128 - q[i + 1]) * t; q[i + 2] += (-0.07 - q[i + 2]) * t; }
+  return q;
+}
+/** Les cils : un trait au bord de la paupière du haut, relevé au coin (points relevés sur la tête du kit : x, y, z, épaisseur). */
+const CIL = [[0.0205, 0.0962, 0.0897, 0.0005], [0.0235, 0.0985, 0.0942, 0.0011], [0.027, 0.1003, 0.0966, 0.0016], [0.031, 0.1016, 0.0979, 0.002], [0.035, 0.1023, 0.098, 0.0023], [0.039, 0.1025, 0.0972, 0.0025], [0.043, 0.1023, 0.0958, 0.0026], [0.0465, 0.1021, 0.0949, 0.0025], [0.049, 0.1031, 0.0937, 0.0018], [0.0515, 0.1047, 0.0924, 0.0003]];
+function cils() {
+  const P = [], N = [], U = [], I = [];
+  for (const s of [1, -1]) CIL.forEach(([x, y, z, e], k) => { const q = P.length / 3; P.push(s * x, y - 0.0004, z + 0.0014, s * x, y + e, z + 0.0009); N.push(0, 0, 1, 0, 0, 1); U.push(0.5, 0.5, 0.5, 0.5); if (k) I.push(q - 2, q - 1, q, q - 1, q + 1, q); });
+  return { p: Float32Array.from(P), nm: Float32Array.from(N), uv: Float32Array.from(U), ix: I };
 }
 /** Une queue de cheval : un fuseau qui part du haut de la nuque et retombe derrière, l'élastique compris dans le fuseau. */
 function queue() {
@@ -164,20 +186,24 @@ export function creerTeteKit(apparence) {
   const moy = new THREE.Color().setRGB(...KIT.meta.peauMoy, THREE.SRGBColorSpace), cible = lin(PEAUX[A.peau]);
   // (0,82 : sous les projecteurs du plateau, la teinte exacte brûlait les peaux claires)
   const teinte = new THREE.Color((0.82 * cible.r) / moy.r, (0.82 * cible.g) / moy.g, (0.82 * cible.b) / moy.b);
-  piece(geometrie(['tete'], def), new THREE.MeshStandardMaterial({ map: KIT.tex.peau, color: teinte, roughness: 0.62, metalness: 0 }));
+  const visage = geometrie(['tete'], def);
+  if (A.elle) { const q = KIT.pieces.tete.p, C = new Float32Array(q.length).fill(1); for (let i = 0; i < q.length; i += 3) { const w = surLevres(q[i], q[i + 1], q[i + 2]); C[i] += 0.12 * w; C[i + 1] -= 0.3 * w; C[i + 2] -= 0.2 * w; } visage.setAttribute('color', new THREE.BufferAttribute(C, 3)); }
+  piece(visage, new THREE.MeshStandardMaterial({ map: KIT.tex.peau, color: teinte, vertexColors: !!A.elle, roughness: 0.62, metalness: 0 }));
   piece(geometrie(['yeux'], def), new THREE.MeshStandardMaterial({ map: texOeil(A.yeux), color: new THREE.Color(1, 1, 1).lerp(teinte, 0.35), roughness: 0.35, metalness: 0, transparent: true, alphaTest: 0.02 })).castShadow = false;
   // les poils : sourcils, coupe et barbe ; la texture grise du kit multipliée par la teinte
   const poil = lin(TEINTES_CHEVEUX[A.teinteCheveux]);
   const matPoil = (nomTex, c) => { const m = KIT.meta.teintes[nomTex], mm = new THREE.Color().setRGB(m[0], m[1], m[2], THREE.SRGBColorSpace);
     return new THREE.MeshStandardMaterial({ map: KIT.tex[nomTex], color: new THREE.Color(c.r / mm.r, c.g / mm.g, c.b / mm.b), roughness: 0.7, metalness: 0, side: THREE.DoubleSide }); };
-  // (22/12) une joueuse aux cheveux attachés : la coupe courte plaquée et une queue de cheval ; ses sourcils sont plus fins
-  const attaches = A.elle && A.cheveux === 'locks', coupe = attaches ? 'Hair_Buzzed' : COUPE[A.cheveux] ?? null, S = KIT.pieces.sourcils;
-  const un = [A.elle ? { ...S, p: (KIT.finS ??= affiner(S.p, 0.5)) } : 'sourcils'], deux = [];
+  // (22/12) une joueuse : les cheveux tirés en queue de cheval, longs, ou en deux chignons (le Hair_Buns du kit) ; des
+  // sourcils plus fins, et des cils
+  const attaches = A.elle && A.cheveux === 'locks', coupe = attaches ? 'Hair_Long' : A.elle && A.cheveux === 'afro' ? 'Hair_Buns' : COUPE[A.cheveux] ?? null, S = KIT.pieces.sourcils;
+  const un = A.elle ? [] : ['sourcils'], deux = [];
   if (attaches) un.push((KIT.queue ??= queue()));
-  if (coupe) (KIT.pieces[coupe].tex === 'cheveux1' ? un : deux).push(coupe);
+  if (coupe) (KIT.pieces[coupe].tex === 'cheveux1' ? un : deux).push(attaches ? (KIT.tires ??= { ...KIT.pieces[coupe], p: tirer(KIT.pieces[coupe].p) }) : coupe);
   // (les cheveux longs et le chignon du kit laissent voir le crâne entre leurs mèches : la coupe rase dessous le couvre)
   if (coupe === 'Hair_Long' || coupe === 'Hair_Buns') un.push('Hair_Buzzed');
   piece(geometrie(un, def), matPoil('cheveux1', poil));
+  if (A.elle) piece(geometrie([(KIT.regard ??= { ...S, p: affiner(S.p, 0.42) }), (KIT.cils ??= cils())], def), new THREE.MeshStandardMaterial({ color: poil.clone().multiplyScalar(0.55), roughness: 0.8, metalness: 0, side: THREE.DoubleSide })).castShadow = false;
   if (deux.length) piece(geometrie(deux, def), matPoil('cheveux2', poil));
   if (A.barbe !== 'aucune') {
     const c = A.barbe === 'pleine' || A.barbe === 'bouc' ? poil : poil.clone().lerp(cible, A.barbe === 'courte' ? 0.3 : 0.62);

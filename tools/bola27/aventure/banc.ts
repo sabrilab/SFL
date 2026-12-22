@@ -9,7 +9,7 @@ import { MISSIONS, NATIONS, estRue, tableau } from "../../../src/lib/jeu/aventur
 import { atterrir, placer } from "../../../src/lib/jeu/aventure/places.js";
 import { NEUF, acheter, finir, noteDe, ramasser, xpPour } from "../../../src/lib/jeu/aventure/progression.js";
 import { OBJETS } from "../../../src/lib/jeu/aventure/objets.js";
-import { artefactsDe } from "../../../src/lib/jeu/aventure/artefacts.js";
+import { TERRAINS_LIGUE, artefactsDe } from "../../../src/lib/jeu/aventure/artefacts.js";
 import { couleur, tenuesDuMatch } from "../../../src/lib/jeu/aventure/couleurs.js";
 
 let rates = 0, bons = 0;
@@ -41,4 +41,6 @@ for (const n of NATIONS) for (let g = 0; g < 40; g++) { const t = tableau(n.id, 
 const T = { id: "essai", lat: 50.6824, lon: 3.1784 }, l = artefactsDe(T as never, "2026-12-27") as { id: string }[];
 dire(l.length === 3 && new Set(l.map((a) => a.id)).size === 3, "trois artefacts différents par terrain et par jour");
 const un = ramasser(neuf as never, T.id, l[0] as never, "2026-12-27"); dire(!!un && ramasser(un as never, T.id, l[0] as never, "2026-12-27") === null && ramasser(un as never, T.id, l[0] as never, "2026-12-28") !== null, "un artefact se prend une fois par jour");
+const F = TERRAINS_LIGUE.find((t) => t.id === "ligue-peronne")!, plus = (jour: string) => { const a = (artefactsDe(F as never, jour) as { stat: string; mot: string; pieces: number }[])[0], p = ramasser(neuf as never, F.id, a as never, jour) as { stats: Record<string, number>; pieces: number }; return `${a.mot.split(" ")[0]} ${p.stats[a.stat]} ${p.pieces - neuf.pieces}`; };
+dire(TERRAINS_LIGUE.length === 2 && plus("2026-12-26") === "+1 1 30" && plus("2026-12-27") === "+3 3 90", "les deux terrains de la ligue, et la finale qui compte triple le 27 décembre");
 console.log(`${bons} bons, ${rates} ratés`); process.exit(rates ? 1 : 0);

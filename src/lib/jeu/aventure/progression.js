@@ -32,7 +32,7 @@ export const porter = (p, objet) => (p.objets.includes(objet.id) ? { ...p, porte
 /** Un artefact ramassé sur un vrai terrain : une fois par terrain, par artefact et par jour. */
 export function ramasser(p, terrain, artefact, jour) {
   const cle = `${terrain}:${artefact.id}`; if (p.artefacts[cle] === jour) return null;
-  return { ...p, pieces: p.pieces + (artefact.pieces ?? 0), stats: artefact.stat ? { ...p.stats, [artefact.stat]: Math.min(12, (p.stats[artefact.stat] ?? 0) + 1) } : p.stats, artefacts: { ...p.artefacts, [cle]: jour } };
+  return { ...p, pieces: p.pieces + (artefact.pieces ?? 0), stats: artefact.stat ? { ...p.stats, [artefact.stat]: Math.min(12, (p.stats[artefact.stat] ?? 0) + (artefact.n ?? 1)) } : p.stats, artefacts: { ...p.artefacts, [cle]: jour } };
 }
 
 export function lire() { try { const d = JSON.parse(localStorage.getItem(CLE) ?? 'null'); return d?.v === 1 ? { ...NEUF, ...d } : { ...NEUF }; } catch { return { ...NEUF }; } }

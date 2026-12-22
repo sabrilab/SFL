@@ -5,6 +5,9 @@
 // Chaque terrain de l'application (public/terrains/c) cache trois artefacts par jour, les mêmes pour tout le monde, posés
 // autour de son centre. Il faut être à moins de PORTEE mètres du terrain pour ouvrir la caméra, et marcher jusqu'à
 // PRISE mètres d'un artefact pour le prendre. Rien n'est envoyé : la position reste sur l'appareil.
+//
+// Les deux terrains de la ligue ne sont pas dans les fichiers de l'app : ils sont ici. Le jour de la finale, à Péronne,
+// chaque artefact compte triple, comme les points.
 import { distanceGps } from './geo.js';
 
 export const PORTEE = 130, PRISE = 9;
@@ -12,14 +15,20 @@ export const ARTEFACTS = [
   { id: 'crampon', nom: 'Le crampon', stat: 'vit', mot: '+1 VIT', pieces: 30 }, { id: 'ballon', nom: 'Le ballon', stat: 'tir', mot: '+1 TIR', pieces: 30 }, { id: 'sifflet', nom: 'Le sifflet', stat: 'pas', mot: '+1 PAS', pieces: 30 },
   { id: 'maillot', nom: 'Le maillot', stat: 'dri', mot: '+1 DRI', pieces: 30 }, { id: 'brassard', nom: 'Le brassard', stat: 'def', mot: '+1 DEF', pieces: 30 }, { id: 'coupe', nom: 'La coupe', stat: 'phy', mot: '+1 PHY', pieces: 30 },
 ];
+/** L'hippodrome (le premier city, OSM way 1391976630) et la finale (le repère donné par la ligue le 21/12). */
+export const TERRAINS_LIGUE = [
+  { id: 'ligue-hippodrome', nom: 'L’hippodrome', commune: 'Marcq-en-Barœul', lat: 50.6651, lng: 3.0946 },
+  { id: 'ligue-peronne', nom: 'Rue du Marais', commune: 'Péronne-en-Mélantois', lat: 50.561726, lng: 3.173175, triple: '2026-12-27' },
+];
 export const jourDe = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 const graine = (s) => { let h = 2166136261; for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619); return h >>> 0; };
 
-/** Les trois artefacts d'un terrain ce jour-là : { …, est, nord } en mètres depuis le centre du terrain. */
+/** Les trois artefacts d'un terrain ce jour-là : { …, est, nord } en mètres depuis le centre du terrain ; n : ce que la stat gagne. */
 export function artefactsDe(terrain, jour) {
   let s = graine(`${terrain.id}|${jour}`); const r = () => { s = (Math.imul(s ^ (s >>> 15), 2246822519) + 0x6d2b79f5) >>> 0; return s / 4294967296; };
-  const l = [...ARTEFACTS], a0 = r() * Math.PI * 2;
-  return [0, 1, 2].map((k) => { const a = l.splice(Math.floor(r() * l.length), 1)[0], t = a0 + (k / 3) * Math.PI * 2 + (r() - 0.5) * 0.9, d = 12 + r() * 14; return { ...a, est: Math.sin(t) * d, nord: Math.cos(t) * d }; });
+  const l = [...ARTEFACTS], a0 = r() * Math.PI * 2, n = terrain.triple === jour ? 3 : 1;
+  const compte = (a) => (n === 1 ? a : { ...a, n, mot: a.mot.replace('+1', `+${n}`), pieces: a.pieces * n });
+  return [0, 1, 2].map((k) => { const a = compte(l.splice(Math.floor(r() * l.length), 1)[0]), t = a0 + (k / 3) * Math.PI * 2 + (r() - 0.5) * 0.9, d = 12 + r() * 14; return { ...a, est: Math.sin(t) * d, nord: Math.cos(t) * d }; });
 }
 /** Où est un artefact vu de moi : { d (m), cap (radians depuis le nord, vers l'est) }. */
 export function vuDepuis(moi, terrain, a) {
