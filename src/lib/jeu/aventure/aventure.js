@@ -87,7 +87,7 @@ export async function creerAventure(boite, { apparence = null, progression, mond
   let prog = progression, fini = false, phase = depart ? 'sol' : 'chute', cible = null, proche = null, T = 0, ville = null, monteEnCours = null, jeu = null, message = null, charge = 0, pause = false;
   const porte = () => ({ tenue: objet(prog.porte.maillot)?.tenue ?? 'noirs', crampons: objet(prog.porte.crampons)?.couleur ?? '#1b1b1e' });
   surProgres(0.05);
-  const monApparence = apparence ?? (await teteDuCompte(progression.carte)) ?? tirerApparence(hasard(27)); const eclaire = (p) => { eclairerCorps(p.racine, U); const c = p.chausser; if (c) p.chausser = (x) => { c(x); eclairerCorps(p.racine, U); }; return p; }, monCorps = () => creerJoueur({ apparence: monApparence, ...porte(), teteFine: fin, packs: ['player', 'player2', 'player3', 'player4', 'celeb'] }).then(eclaire); let [moi, voile] = await Promise.all([monCorps(), creerVoile(), sol.metro().then(() => surProgres(0.4)), chargerMesuresUrl()]);
+  const monApparence = apparence ?? (await teteDuCompte(progression.carte)) ?? tirerApparence(hasard(27)); const eclaire = (p) => { eclairerCorps(p.racine, U); const c = p.chausser; if (c) p.chausser = (x) => { c(x); eclairerCorps(p.racine, U); }; return p; }, monCorps = () => creerJoueur({ apparence: monApparence, ...porte(), teteFine: fin, packs: ['player', 'player2', 'player3', 'player4', 'player5', 'celeb'] }).then(eclaire); let [moi, voile] = await Promise.all([monCorps(), creerVoile(), sol.metro().then(() => surProgres(0.4)), chargerMesuresUrl()]);
   surProgres(0.7); scene.add(moi.racine); const ballon = eclaire({ racine: creerBallon() }).racine, pieds = creerPieds(), auxPieds = []; scene.add(ballon, pieds.mesh); moi.racine.add(voile); voile.position.set(0, 5.5, 0);
   // la balade (une par ville montée) ; à l'écran, le même corps, animé comme dans un match
   const vueB = creerVueBalade({ scene, ballon, reduit }), son = creerSon({ reduit }); let balade = null; vueB.habiller(moi); vueB.rendre();
@@ -147,7 +147,7 @@ export async function creerAventure(boite, { apparence = null, progression, mond
     for (let k = 0; k < n; k++) (async () => {
       const elles = q.m.equipe === 'feminine', a = tirerApparence(r); if (elles) auFeminin(a, k);
       const tenue = q.m.type === 'match' ? (k === 2 ? 'blancs' : 'noirs') : TENUES_RUE[monde][Math.floor(r() * 7 + k) % TENUES_RUE[monde].length];
-      const p = eclaire(await creerJoueur({ apparence: a, tenue, numero: 2 + k, packs: q.m.type === 'duel' ? ['player', 'player2', 'player3', 'player4', 'celeb', 'celeb2', 'public'] : ['player', 'player2', ...(q.m.type === 'jongles' ? ['player4'] : []), 'celeb', 'public'], teteFine: false })); if (fini || q.gens !== lot) { p.liberer(); return; }
+      const p = eclaire(await creerJoueur({ apparence: a, tenue, numero: 2 + k, packs: q.m.type === 'duel' ? ['player', 'player2', 'player3', 'player4', 'player5', 'celeb', 'celeb2', 'public'] : ['player', 'player2', ...(q.m.type === 'jongles' ? ['player4'] : []), 'celeb', 'public'], teteFine: false })); if (fini || q.gens !== lot) { p.liberer(); return; }
       const t = (k / n) * Math.PI * 2 + 0.6, d = q.m.type === 'jongles' ? 2.3 : 1.5; p.racine.position.set(q.place.X + Math.sin(t) * d, q.cage ? SOL : 0, q.place.Z + Math.cos(t) * d); p.racine.rotation.y = q.m.type === 'jongles' ? t + Math.PI : t; p.repos = ['s_attend', 's_pose', 's_ennui'][k % 3]; p.boucle(p.repos); p.mixer.update(r() * 5); scene.add(p.racine); lot.push(p);
     })().catch(() => {});
   }
