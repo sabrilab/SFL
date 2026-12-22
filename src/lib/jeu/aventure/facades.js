@@ -1,171 +1,43 @@
-// Les bâtiments du mode histoire (22/12/2026, Ilyes : « une grosse passe […] sur les bâtiments »).
+// Le dessin des bâtiments du mode histoire (22/12/2026, Ilyes : « une grosse passe […] sur les bâtiments »).
 //
-// Deux moitiés. La couture (tisser) : un maillage par carré de ville, des murs en rectangles, des toits à deux pans, des
-// cheminées, des lucarnes, des clochers. C'est elle qui décide de tout ce qui se compte (le style du mur, ses travées, ses
-// étages, où est la porte, quelle boutique) : le reste du jeu peut donc savoir où sont les portes. Le dessin (matiere) : au
+// Les murs sont plats : couture.js les taille et décide de tout ce qui se compte (style, travées, étages, porte, commerce). Ici, au
 // pixel, sans une seule image de façade, le shader peint la brique et son relief, creuse les fenêtres (on voit leur tableau
-// quand on passe de biais), met une pièce derrière chaque vitre, le ciel dessus, l'allume la nuit.
-//
-// Un sommet pèse 32 octets : position, normale (4 octets), aF (cm : le long du mur, longueur du mur — 0 pour un toit —,
-// hauteur à l'égout, la porte), aG (matériau, style, hasard, boutique), aH (travées, étages, drapeaux, 0).
+// quand on passe de biais), met une pièce derrière chaque vitre, le ciel dessus, l'allume la nuit. Les maisons du Nord ont leur
+// propre dessin (facades-nord.js), d'après les vraies.
 import * as THREE from 'three';
-import { rectangle, GENRE } from './geo.js';
 import { toile } from './matieres.js';
-
-export const STYLE = { MAISON: 0, DOS: 1, USINE: 2, IMMEUBLE: 3, BUREAUX: 4, EGLISE: 5, AVEUGLE: 6, VERRE: 7, CLOCHER: 8, BARDAGE: 9, LUCARNE: 10 };
-const GARAGE = 1, S = STYLE, hz = (a, k) => { const v = Math.sin(a * 127.1 + k * 311.7) * 43758.5453; return v - Math.floor(v); };
+import { OUTILS, MAISON, RELIEFS, TOITS, BOUTIQUE } from './facades-nord.js';
+import { table, LIGNES } from './gouts.js';
 
 /** Les boutiques d'un monde, dans l'ordre de l'atlas (texMots) : le mot, le fond, l'encre, la lumière qu'elle jette. Aucune marque. */
 const MOTS = {
-  nord: [['BOULANGERIE', '#7a4a1e', '#fff1d6'], ['FRITERIE', '#b3201d', '#ffe24a'], ['CAFÉ', '#1d3a2c', '#f6efe0'], ['COIFFEUR', '#1c1c1f', '#f4f4f2'], ['PHARMACIE', '#e9efe9', '#0d8a4a'], ['PRESSE', '#8c1d22', '#ffffff'], ['ÉPICERIE', '#2b5a2c', '#fff6dc'], ['BOUCHERIE', '#7d1518', '#ffffff'], ['FLEURS', '#e8dfd2', '#8a2f52'], ['PIZZERIA', '#20452f', '#ffffff'], ['LAVERIE', '#1c5a93', '#ffffff'], ['LIBRAIRIE', '#23262d', '#e9c98a'], ['BAR DES SPORTS', '#1a2f5c', '#ffffff'], ['CYCLES', '#d8a21c', '#17150f']],
+  nord: [['BOULANGERIE', '#7a4a1e', '#fff1d6'], ['FRITERIE', '#b3201d', '#ffe24a'], ['CAFÉ', '#1d3a2c', '#f6efe0'], ['COIFFEUR', '#1c1c1f', '#f4f4f2'], ['PHARMACIE', '#e9efe9', '#0d8a4a'], ['PRESSE', '#8c1d22', '#ffffff'], ['ÉPICERIE', '#2b5a2c', '#fff6dc'], ['BOUCHERIE', '#7d1518', '#ffffff'], ['FLEURS', '#e8dfd2', '#8a2f52'], ['PIZZERIA', '#20452f', '#ffffff'], ['LAVERIE', '#1c5a93', '#ffffff'], ['LIBRAIRIE', '#23262d', '#e9c98a'], ['BAR DES SPORTS', '#1a2f5c', '#ffffff'], ['CYCLES', '#d8a21c', '#17150f'], ['', '#4d4a45', '#ffffff'], ['', '#8d8a83', '#ffffff']],
   rio: [['PADARIA', '#8a4b16', '#fff1d6'], ['SUCOS', '#e8641c', '#ffffff'], ['LANCHONETE', '#c4201f', '#ffe24a'], ['FARMÁCIA', '#eef2ee', '#1060a8'], ['AÇAÍ', '#4b1a5e', '#ffffff'], ['MERCADINHO', '#157a3c', '#fff3a8'], ['SORVETERIA', '#f0e6ea', '#d23a6b'], ['BARBEARIA', '#1b1c20', '#f2f2f0'], ['PASTELARIA', '#d9a11b', '#5a1510'], ['LIVRARIA', '#24303c', '#f0d9a4'], ['FLORES', '#e9e1d4', '#2c7a46'], ['PAPELARIA', '#1559a6', '#ffffff'], ['BAR', '#143a26', '#ffe9b8'], ['CHAVEIRO', '#f1c419', '#1a1712']],
   tokyo: [['ラーメン', '#b81f1b', '#ffffff'], ['寿司', '#f2efe6', '#b5201b'], ['居酒屋', '#16161a', '#ffcf86'], ['喫茶店', '#5c3520', '#fbe6c4'], ['薬局', '#f3f6f3', '#0f7f45'], ['書店', '#1c2a55', '#ffffff'], ['焼肉', '#15110f', '#ff5a36'], ['カレー', '#e2a514', '#4a1d0c'], ['そば', '#24324a', '#f3ecda'], ['カラオケ', '#c91f6a', '#fff36b'], ['花屋', '#eee6da', '#2f7a48'], ['古着', '#26282d', '#8fe0d0'], ['美容室', '#e9e6ee', '#5a3d8a'], ['フットサル', '#1456a8', '#ffffff']],
 };
+/** Dans une rue de Roubaix, deux voisins n'ont pas la même enseigne : ce que chaque métier peut écrire d'autre (à la suite des seize premières cases). */
+const VARIANTES = { nord: {
+  1: [['PÂTISSERIE', '#e9d9bd', '#6b2f1c'], ['PAINS & GÂTEAUX', '#274b3c', '#f3e4c2']],
+  2: [['SNACK', '#1b1b1d', '#ffcf3a'], ['KEBAB', '#f2ede2', '#b3201d'], ['BURGERS', '#e2a514', '#1d1712'], ['GRILLADES', '#16181c', '#ff7a3a'], ['RESTAURANT', '#5a1a1e', '#f4e3c0'], ['POULET BRAISÉ', '#c8451b', '#ffffff'], ['SANDWICHS', '#20452f', '#ffe9b0'], ['TACOS', '#f0c419', '#7a1512']],
+  3: [['BRASSERIE', '#5c1f22', '#f3dfae'], ['ESTAMINET', '#2a2119', '#e6c581']],
+  4: [['BARBIER', '#f1efe9', '#1d2b4a'], ['INSTITUT DE BEAUTÉ', '#e9d8dc', '#7b2a4c'], ['COIFFURE MIXTE', '#38404a', '#ffffff']],
+  7: [['ALIMENTATION', '#c7261f', '#ffffff'], ['PRIMEURS', '#f0ead8', '#1f6a35'], ['MARCHÉ FRAIS', '#1c7a3e', '#ffef9e'], ['LIBRE-SERVICE', '#1b4f9c', '#ffffff']],
+  8: [['VIANDES', '#f3f1ec', '#a3171b']],
+  16: [['TÉLÉPHONIE', '#1c4fa0', '#ffffff'], ['IMMOBILIER', '#eceae4', '#1f3b57'], ['COUTURE', '#f0e8da', '#7d3a4b'], ['TISSUS', '#5a2348', '#f6e3c8'], ['AUTO-ÉCOLE', '#f4f3ef', '#c3201f'], ['OPTIQUE', '#12304a', '#9fd8e8'], ['VÊTEMENTS', '#1a1a1c', '#f2f0ea'], ['CHAUSSURES', '#8c2f1d', '#ffffff'], ['MEUBLES', '#6d4a2a', '#fff2d8'], ['BAZAR', '#e8b21c', '#a11b1b'], ['ASSURANCES', '#e9eef2', '#17507e'], ['LITERIE', '#274067', '#ffffff'], ['BIJOUTERIE', '#14231c', '#d9b86a'], ['PHOTO', '#2b2b2e', '#ffd23c'], ['QUINCAILLERIE', '#b6451d', '#ffffff'], ['DÉCORATION', '#e3ddd0', '#3a4a3d']],
+} };
+/** L'atlas d'un monde : toutes ses cases, et où commencent les variantes de chaque métier (GLSL : deux tableaux, de 0 à 16). */
+const CASES = {}; for (const [m, l] of Object.entries(MOTS)) { const t = [...l], deb = new Array(17).fill(0), nb = new Array(17).fill(0); for (const [k, v] of Object.entries(VARIANTES[m] ?? {})) { deb[k] = t.length; nb[k] = v.length; t.push(...v); } CASES[m] = { t, deb, nb, rangs: Math.ceil(t.length / 2) > 8 ? Math.ceil(t.length / 2) : 8 }; }
 const POLICE = 'Inter, "Hiragino Sans", "Noto Sans CJK JP", "Noto Sans JP", "Yu Gothic", IPAGothic, Arial, sans-serif', ATLAS = {};
-/** L'atlas des enseignes : quatorze bandeaux de 8 sur 1, l'un sous l'autre (deux colonnes). */
+/** L'atlas des enseignes : des bandeaux de 8 sur 1, l'un sous l'autre (deux colonnes). */
 function texMots(monde) {
-  if (ATLAS[monde]) return ATLAS[monde]; const [c, x] = toile(1024, 512); x.textAlign = 'center'; x.textBaseline = 'middle';
-  MOTS[monde].forEach(([mot, fond, encre], k) => { const X = (k % 2) * 512, Y = (k >> 1) * 64; x.fillStyle = fond; x.fillRect(X, Y, 512, 64); x.fillStyle = encre; let t = 46; do { x.font = `800 ${t}px ${POLICE}`; t -= 2; } while (x.measureText(mot).width > 420); x.fillText(mot, X + 256, Y + 35); });
+  if (ATLAS[monde]) return ATLAS[monde]; const [c, x] = toile(1024, CASES[monde].rangs * 64); x.textAlign = 'center'; x.textBaseline = 'middle';
+  CASES[monde].t.forEach(([mot, fond, encre], k) => { const X = (k % 2) * 512, Y = (k >> 1) * 64; x.fillStyle = fond; x.fillRect(X, Y, 512, 64); x.fillStyle = encre; if (!mot) return; let t = 46; do { x.font = `800 ${t}px ${POLICE}`; t -= 2; } while (x.measureText(mot).width > 420); x.fillText(mot, X + 256, Y + 35); });
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return (ATLAS[monde] = t);
 }
-export const couleurBoutique = (monde, k) => MOTS[monde][(k - 1) % 14];
+export const couleurBoutique = (monde, k) => MOTS[monde][(k - 1) % MOTS[monde].length];
+/** Les goûts des maisons du Nord (gouts.js), en texture. */
+let GOUTS = null; const texGouts = () => { if (GOUTS) return GOUTS; const t = new THREE.DataTexture(table(), 256, LIGNES); t.colorSpace = THREE.SRGBColorSpace; t.needsUpdate = true; return (GOUTS = t); };
 
-// ───────────────────────────────────────────────────────────────── ce qu'on décide pour chaque mur
-/**
- * Un mur de longueur L du bâtiment b. rue : il donne sur une rue ; passante : une grande. Rend { style, nT, nE, porte (m), boutique, drap }.
- * Les bâtiments hauts n'ont pas la même façade à Roubaix, à Rio et à Tokyo.
- */
-export function decider(b, L, rue, passante, monde, aire) {
-  const a = b.alea, h = b.h, d = { style: S.DOS, nT: 0, nE: Math.max(1, Math.round(h / 3)), porte: 0, boutique: 0, drap: 0 };
-  if (b.genre === GENRE.EGLISE) return { ...d, style: S.EGLISE, nT: Math.floor(L / 4.4), nE: 1 };
-  if (L < 1.3) return { ...d, style: S.AVEUGLE };
-  const travees = (m) => Math.max(1, Math.round(L / m));
-  if (monde === 'nord') {
-    if (b.genre === GENRE.MAISON || (b.genre === GENRE.PLAT && h < 9 && aire < 260)) {
-      if (h < 3.9 && aire < 90) { if (rue && L > 2.6 && L < 8) return { ...d, style: S.DOS, drap: GARAGE, porte: L / 2, nE: 1 }; return { ...d, nE: 1, nT: L > 3.4 ? 1 : 0 }; }
-      if (!rue) return { ...d, nT: L > 2.6 ? travees(3.1 + hz(a, 2)) : 0 };
-      d.style = S.MAISON; d.nE = Math.max(1, Math.round(h / 2.95)); d.nT = travees(1.95 + 0.55 * hz(a, 1));
-      if (L > 3.2 && h > 4.6 && L < 16 && hz(a, 5) < (passante ? 0.42 : 0.1)) d.boutique = 1 + Math.floor(hz(a, 6) * 14);
-      if (L > 2.2 && (!d.boutique || L > 6.5)) { const tr = L / d.nT; d.porte = (hz(a, 7) < 0.5 ? 0.5 : d.nT - 0.5) * tr; if (d.boutique) d.porte = Math.min(L - 0.75, Math.max(0.75, d.porte < L / 2 ? 0.75 : L - 0.75)); }
-      return d;
-    }
-    if (b.mur === 0 && h >= 5 && aire > 700 && L > 7) return { ...d, style: S.USINE, nT: travees(3.6), nE: Math.max(1, Math.round(h / 4.6)) };
-    if (b.mur >= 2 && aire > 1600 && h < 13) return { ...d, style: S.BARDAGE, nT: travees(6), nE: 1 };
-    if (h < 5.2) return { ...d, style: rue ? S.BUREAUX : S.DOS, nE: 1, nT: L > 2.4 ? travees(2.6) : 0 };
-    d.style = hz(a, 3) < 0.62 || h > 16 ? S.IMMEUBLE : S.BUREAUX; d.nT = L > 2.4 ? travees(d.style === S.IMMEUBLE ? 3.3 : 2.4) : 0; if (rue && L > 5 && hz(a, 5) < (passante ? 0.7 : 0.16)) d.boutique = 1 + Math.floor(hz(a, 6) * 14); return d;
-  }
-  if (monde === 'rio') {
-    d.nE = Math.max(1, Math.round(h / 3.05)); if (h < 9.5) { d.style = rue ? S.MAISON : S.DOS; d.nT = L > 2.4 ? travees(2.7) : 0; if (rue && L > 2.4) d.porte = 0.5 * (L / d.nT); }
-    else { d.style = hz(a, 3) < 0.82 ? S.IMMEUBLE : S.BUREAUX; d.nT = L > 2.6 ? travees(d.style === S.IMMEUBLE ? 3.7 : 2.6) : 0; }
-    if (rue && L > 4 && hz(a, 5) < (passante ? 0.66 : 0.4)) d.boutique = 1 + Math.floor(hz(a + L * 0.1, 6) * 14); return d;
-  }
-  d.nE = Math.max(1, Math.round(h / 3.4)); if (h < 8.5 && aire < 160) { d.style = rue ? S.MAISON : S.DOS; d.nT = L > 2.2 ? travees(2.6) : 0; if (rue && L > 2.4) d.porte = 0.5 * (L / d.nT); }
-  else if (h > 44) { d.style = hz(a, 3) < 0.6 ? S.VERRE : S.BUREAUX; d.nT = travees(1.6); } else { const q = hz(a, 3); d.style = q < 0.36 ? S.IMMEUBLE : q < 0.8 ? S.BUREAUX : S.VERRE; d.nT = L > 1.8 ? travees(d.style === S.IMMEUBLE ? 3 : 1.9) : 0; }
-  if (rue && L > 2.8 && hz(a, 5) < 0.86) d.boutique = 1 + Math.floor(hz(a + L * 0.1, 6) * 14); return d;
-}
-
-// ───────────────────────────────────────────────────────────────── la couture
-/** Une pile de tableaux qui grandissent : les sommets et les triangles d'un carré de ville. */
-class Etoffe {
-  constructor() { this.n = 0; this.m = 0; this.cap(4096); }
-  cap(n) { const g = (A, T, k) => { const r = new T(n * k); if (A) r.set(A); return r; }; this.max = n; this.P = g(this.P, Float32Array, 3); this.N = g(this.N, Int8Array, 4); this.F = g(this.F, Uint16Array, 4); this.G = g(this.G, Uint8Array, 4); this.H = g(this.H, Uint8Array, 4); this.I = g(this.I, Uint32Array, 3); }
-  /** Un sommet ; f : [le long, longueur, égout, porte] en mètres ; g, h : les octets. */
-  v(x, y, z, nx, ny, nz, f, g, h) {
-    if (this.n + 1 >= this.max) this.cap(this.max * 2); const k = this.n++, q = k * 4;
-    this.P[k * 3] = x; this.P[k * 3 + 1] = y; this.P[k * 3 + 2] = z; this.N[q] = nx * 127; this.N[q + 1] = ny * 127; this.N[q + 2] = nz * 127;
-    for (let i = 0; i < 4; i++) { this.F[q + i] = Math.min(65535, Math.max(0, Math.round(f[i] * 100))); this.G[q + i] = g[i]; this.H[q + i] = h[i]; } return k;
-  }
-  t(a, b, c) { if ((this.m + 1) * 3 > this.I.length) { const r = new Uint32Array(this.I.length * 2); r.set(this.I); this.I = r; } const o = this.m++ * 3; this.I[o] = a; this.I[o + 1] = b; this.I[o + 2] = c; }
-  geometrie() {
-    const g = new THREE.BufferGeometry(), n = this.n, c = (A, k, norme = false) => new THREE.BufferAttribute(A.slice(0, n * k), k, norme);
-    g.setAttribute('position', c(this.P, 3)); g.setAttribute('normal', c(this.N, 4, true)); g.setAttribute('aF', c(this.F, 4)); g.setAttribute('aG', c(this.G, 4)); g.setAttribute('aH', c(this.H, 4));
-    g.setIndex(new THREE.BufferAttribute(n < 65536 ? Uint16Array.from(this.I.subarray(0, this.m * 3)) : this.I.slice(0, this.m * 3), 1)); return g;
-  }
-}
-/** Coupe un polygone par la droite a·x + b·z = c ; rend le côté où a·x + b·z ≥ c. */
-function couper(p, a, b, c) {
-  const r = [];
-  for (let i = 0; i < p.length; i++) {
-    const P = p[i], Q = p[(i + 1) % p.length], dP = a * P[0] + b * P[1] - c, dQ = a * Q[0] + b * Q[1] - c;
-    if (dP >= 0) r.push(P);
-    if ((dP > 1e-4 && dQ < -1e-4) || (dP < -1e-4 && dQ > 1e-4)) { const t = dP / (dP - dQ); r.push([P[0] + (Q[0] - P[0]) * t, P[1] + (Q[1] - P[1]) * t]); }
-  }
-  return r;
-}
-const RIEN = [0, 0, 0, 0], aireDe = (p) => { let s = 0; for (let i = 0, j = p.length - 2; i < p.length; j = i, i += 2) s += p[j] * p[i + 1] - p[i] * p[j + 1]; return Math.abs(s) / 2; };
-/**
- * Coud les bâtiments d'un carré. rueA(x, z) : à combien l'on est du bord d'une rue (m, positif dessus ; −8 : loin) ;
- * passanteA : la même chose pour les grandes rues. vitrines reçoit { x, z, nx, nz, l, k, h } pour chaque boutique, portes
- * { x, z, nx, nz, b } pour chaque porte de maison.
- */
-export function tisser(bats, { monde, rueA, passanteA, vitrines = [], portes = [] }) {
-  const E = new Etoffe(), neufs = [];
-  const plan = (poly, h, f, g) => {
-    if (poly.length < 3) return; const tris = THREE.ShapeUtils.triangulateShape(poly.map(([x, z]) => new THREE.Vector2(x, z)), []); if (!tris.length) return;
-    const Y = poly.map(h); let n = null; for (const [i, j, k] of tris) { const ux = poly[j][0] - poly[i][0], uy = Y[j] - Y[i], uz = poly[j][1] - poly[i][1], wx = poly[k][0] - poly[i][0], wy = Y[k] - Y[i], wz = poly[k][1] - poly[i][1], v = [uy * wz - uz * wy, uz * wx - ux * wz, ux * wy - uy * wx], l = Math.hypot(...v); if (l > 1e-3) { n = v.map((q) => q / l); break; } } if (!n) return;
-    const s = n[1] < 0 ? -1 : 1, o = E.n; poly.forEach(([x, z], i) => E.v(x, Y[i], z, n[0] * s, n[1] * s, n[2] * s, f, g, RIEN)); for (const [i, j, k] of tris) if (s < 0) E.t(o + i, o + k, o + j); else E.t(o + i, o + j, o + k);
-  };
-  /** Un pan de mur de C à D (hauteurs hC et hD, depuis y0), u0 le long du mur entier. */
-  const pan = (C, D, y0, hC, hD, n, u0, f, g, h) => { const l = Math.hypot(D[0] - C[0], D[1] - C[1]), a = [u0, f[1], f[2], f[3]], b = [u0 + l, f[1], f[2], f[3]], o = E.v(C[0], y0, C[1], n[0], 0, n[1], a, g, h); E.v(C[0], hC, C[1], n[0], 0, n[1], a, g, h); E.v(D[0], hD, D[1], n[0], 0, n[1], b, g, h); E.v(D[0], y0, D[1], n[0], 0, n[1], b, g, h); E.t(o, o + 1, o + 2); E.t(o, o + 2, o + 3); return l; };
-  /** Une boîte debout (cheminée, tour) : centre, demi-côtés le long de (ux, uz) et en travers. */
-  const tour = (x, z, ux, uz, a, b, y0, y1, g, h, f = null) => {
-    const c = [[-a, -b], [a, -b], [a, b], [-a, b]].map(([i, j]) => [x + ux * i - uz * j, z + uz * i + ux * j]);
-    for (let k = 0; k < 4; k++) { const A = c[k], B = c[(k + 1) % 4], L = Math.hypot(B[0] - A[0], B[1] - A[1]); pan(A, B, y0, y1, y1, [(B[1] - A[1]) / L, -(B[0] - A[0]) / L], 0, f ?? [0, L, y1, 0], g, h); } return c;
-  };
-  for (const b of bats) {
-    const n = b.p.length / 2, a = Math.round(b.alea * 255), poly = Array.from({ length: n }, (_, k) => [b.p[k * 2], b.p[k * 2 + 1]]), aire = aireDe(b.p), toit = [b.mur, 0, a, b.genre], fT = [0, 0, b.h, 0];
-    let pans = null, dessus = () => b.h, faite = null;
-    if (b.genre === GENRE.MAISON || b.genre === GENRE.EGLISE) {
-      // le faîte : d'un mur mitoyen à l'autre (la rangée de maisons), sinon dans la longueur
-      const r = rectangle(b.p);
-      if (r) {
-        let ux = r.ux, uz = r.uz, dem = r.b, long = r.a, mu = 0, mv = 0;
-        for (let k = 0; k < n; k++) if (b.mitoyen & (1 << k)) { const [x0, z0] = poly[k], [x1, z1] = poly[(k + 1) % n], l = Math.hypot(x1 - x0, z1 - z0), d = Math.abs(((x1 - x0) * ux + (z1 - z0) * uz) / (l || 1)); if (d > 0.8) mu += l; else if (d < 0.6) mv += l; }
-        if (mu > mv * 1.2) { [ux, uz] = [-uz, ux]; dem = r.a; long = r.b; }
-        const eglise = b.genre === GENRE.EGLISE, monte = eglise ? Math.min(12, dem * 1.1) : Math.max(1.4, Math.min(b.faite || dem * 0.75, dem * 1.05, 4.6));
-        const c = -r.x * uz + r.z * ux, h = ([x, z]) => b.h + monte * Math.max(0, 1 - Math.abs(-x * uz + z * ux - c) / dem);
-        dessus = h; pans = [couper(poly, -uz, ux, c), couper(poly, uz, -ux, -c)]; faite = { x: r.x, z: r.z, ux, uz, dem, long, monte };
-        // les pignons : un sommet là où le faîte coupe un mur
-        for (let k = poly.length - 1; k >= 0; k--) { const A = poly[k], B = poly[(k + 1) % poly.length], dA = -A[0] * uz + A[1] * ux - c, dB = -B[0] * uz + B[1] * ux - c; if (dA * dB < -1e-3) { const t = dA / (dA - dB); A.coupe = [A[0] + (B[0] - A[0]) * t, A[1] + (B[1] - A[1]) * t]; } }
-        if (eglise) clocher(E, tour, b, r, a);
-        // les cheminées, au bout du faîte, sur le mur mitoyen
-        else if (monde === 'nord' && b.h > 4.4 && long > 1.6) for (const s of hz(b.alea, 11) < 0.35 ? [-1, 1] : hz(b.alea, 11) < 0.8 ? [hz(b.alea, 12) < 0.5 ? -1 : 1] : []) { const x = r.x + ux * (long - 0.42) * s, z = r.z + uz * (long - 0.42) * s, y1 = b.h + monte + 0.75 + hz(b.alea, 13) * 0.5; plan(tour(x, z, ux, uz, 0.28, 0.5, b.h + monte - 1, y1, [0, S.AVEUGLE, a, 0], [0, 1, 2, 0]), () => y1, [0, 0, y1, 0], [2, 0, a, 9]); }
-      }
-    }
-    for (let k = 0; k < n; k++) {
-      const mitoyen = b.mitoyen & (1 << k); if (mitoyen && !poly[k].coupe) continue;
-      const A = poly[k], B = poly[(k + 1) % n], L = Math.hypot(B[0] - A[0], B[1] - A[1]); if (L < 0.05) continue;
-      const nx = (B[1] - A[1]) / L, nz = -(B[0] - A[0]) / L, mx = (A[0] + B[0]) / 2, mz = (A[1] + B[1]) / 2;
-      // donne-t-il sur la rue ? on regarde à trois mètres devant, en trois points
-      let rue = false, passante = false; if (!mitoyen && L > 1.8) for (const t of [0.5, 0.2, 0.8]) { const x = A[0] + (B[0] - A[0]) * t + nx * 3, z = A[1] + (B[1] - A[1]) * t + nz * 3; if (rueA(x, z) > -5.2) rue = true; if (passanteA(x, z) > -6) passante = true; }
-      const d = mitoyen ? { style: S.AVEUGLE, nT: 0, nE: 1, porte: 0, boutique: 0, drap: 0 } : decider(b, L, rue, passante, monde, aire), g = [b.mur, d.style, a, d.boutique], h = [Math.min(255, d.nT), Math.min(255, d.nE), d.drap, 0], f = [0, L, b.h, d.porte], pts = A.coupe ? [A, A.coupe, B] : [A, B], i0 = E.n; let u = 0;
-      for (let i = 0; i + 1 < pts.length; i++) u += pan(pts[i], pts[i + 1], 0, dessus(pts[i]), dessus(pts[i + 1]), [nx, nz], u, f, g, h);
-      const seuil = { nx, nz, l: L, i0, i1: E.n, style: d.style, geo: null }; if (d.boutique || (d.porte && d.style === S.MAISON)) neufs.push(seuil);
-      if (d.boutique) vitrines.push(Object.assign(seuil, { x: mx, z: mz, k: d.boutique, h: b.h }));
-      else if (d.porte && d.style === S.MAISON) portes.push(Object.assign(seuil, { x: A[0] + ((B[0] - A[0]) / L) * d.porte, z: A[1] + ((B[1] - A[1]) / L) * d.porte, b }));
-      // une lucarne, là où le toit descend vers la rue
-      if (rue && faite && monde === 'nord' && L > 4 && L < 11 && hz(b.alea, 15) < 0.3 && Math.abs(nx * -faite.uz + nz * faite.ux) > 0.95) lucarne(E, pan, plan, { x: mx, z: mz, nx, nz, b, pente: faite.monte / faite.dem, dem: faite.dem, a });
-    }
-    if (pans) for (const q of pans) plan(q, dessus, fT, toit); else plan(poly, () => b.h, fT, toit);
-  }
-  const geo = E.geometrie(); for (const q of neufs) q.geo = geo; return geo;
-}
-const CHEZ = 255; // (à la place d'une boutique, dans aG : ici, une vraie porte est posée devant le mur)
-/** Ce mur (une entrée de portes ou de vitrines) a une vraie porte, où l'on entre (maisons.js, portes.js) : il lui fait la place. Une vitrine n'en est plus une. */
-export function percer({ geo, i0, i1, k, l }) { const { aF, aG } = geo.attributes; for (let i = i0; i < i1; i++) { aG.setW(i, CHEZ); if (k) aF.setW(i, Math.round(l * 50)); } aF.needsUpdate = aG.needsUpdate = true; }
-/** Le clocher d'une église : une tour carrée à un bout de la nef, ses abat-sons, une flèche d'ardoise. */
-function clocher(E, tour, b, r, a) {
-  const s = Math.min(4.2, r.b * 0.55), x = r.x - r.ux * (r.a - s), z = r.z - r.uz * (r.a - s), H = b.h + 13, T = H + 15, c = tour(x, z, r.ux, r.uz, s, s, 0, H, [b.mur, S.CLOCHER, a, 0], [1, 1, 0, 0]);
-  for (let k = 0; k < 4; k++) { const A = c[k], B = c[(k + 1) % 4], L = 2 * s, nx = (B[1] - A[1]) / L, nz = -(B[0] - A[0]) / L, f = [0, 0, H, 0], g = [2, 0, a, GENRE.EGLISE], o = E.v(A[0], H, A[1], nx * 0.95, 0.3, nz * 0.95, f, g, RIEN); E.v(x, T, z, nx * 0.95, 0.3, nz * 0.95, f, g, RIEN); E.v(B[0], H, B[1], nx * 0.95, 0.3, nz * 0.95, f, g, RIEN); E.t(o, o + 1, o + 2); }
-}
-/** Une lucarne : sa façade, ses deux joues, son petit toit à deux pans, qui rentrent dans le grand. */
-function lucarne(E, pan, plan, { x, z, nx, nz, b, pente, dem, a }) {
-  const w = 0.66, rec = 0.3, y0 = b.h + pente * rec - 0.05, y1 = y0 + 1.25, y2 = y1 + 0.42, fond = Math.min(dem * 0.96, (y1 - b.h) / pente), fF = Math.min(dem * 0.96, (y2 - b.h) / pente); if (fond < rec + 0.4) return;
-  const tx = -nz, tz = nx, q = (u, d) => [x + tx * u - nx * d, z + tz * u - nz * d], g = [1, S.LUCARNE, a, 0], h = [1, 1, 0, 0], F = [q(-w, rec), q(w, rec)], G = [q(-w, fond), q(w, fond)], M = q(0, rec), N = q(0, fF);
-  pan(F[0], M, y0, y1, y2, [nx, nz], 0, [0, 2 * w, y1, 0], g, h); pan(M, F[1], y0, y2, y1, [nx, nz], w, [0, 2 * w, y1, 0], g, h);
-  for (const s of [0, 1]) { const m = s ? 1 : -1, o = E.v(F[s][0], y0, F[s][1], tx * m, 0, tz * m, [0, 0.01, y1, 0], [2, S.AVEUGLE, a, 0], h); E.v(F[s][0], y1, F[s][1], tx * m, 0, tz * m, [0, 0.01, y1, 0], [2, S.AVEUGLE, a, 0], h); E.v(G[s][0], y1, G[s][1], tx * m, 0, tz * m, [0, 0.01, y1, 0], [2, S.AVEUGLE, a, 0], h); if (s) E.t(o, o + 1, o + 2); else E.t(o, o + 2, o + 1);
-    const D = [q(m * (w + 0.12), rec - 0.14), q(0, rec - 0.14), N, q(m * (w + 0.12), fond)], Y = [y1 - 0.06, y2, y2, y1 - 0.06], P = new Map(D.map((p, i) => [p, Y[i]])); plan(D, (p) => P.get(p), [0, 0, y1, 0], [0, 0, a, GENRE.MAISON]); }
-}
 /** Les outils communs aux murs dessinés et aux monuments bâtis (GLSL) : la brique, l'enduit, l'épaisseur du mur, la pièce derrière la vitre et son reflet. */
 export function outils(monde) {
   const tokyo = monde === 'tokyo';
@@ -224,46 +96,47 @@ const BASES = {
 };
 /** La matière des bâtiments. S : les uniformes du sol (tSol, la photo : la couleur des toits) ; demi : le demi-côté de la ville. */
 export function matiereBatiments(Sol, monde, demi) {
-  const mat = new THREE.MeshLambertMaterial(), u = { tSol: Sol.tSol, dVille: { value: demi }, tMots: { value: texMots(monde) } }, nord = monde === 'nord', tokyo = monde === 'tokyo';
+  const mat = new THREE.MeshLambertMaterial(), u = { tSol: Sol.tSol, dVille: { value: demi }, tMots: { value: texMots(monde) } }, nord = monde === 'nord', tokyo = monde === 'tokyo'; if (nord) u.tGouts = { value: texGouts() };
   mat.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, u);
-    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 aF, aG, aH; varying vec4 vF; flat varying vec4 vG, vH; varying vec3 vL, vNo;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvF = vec4(aF.x * .01, position.y, aF.y * .01, aF.z * .01); vG = vec4(aG.xy, aG.z / 255., aG.w); vH = vec4(aH.xyz, aF.w * .01); vL = position; vNo = mat3(modelMatrix) * normal;');
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 aF, aG, aH, aK; varying vec4 vF; flat varying vec4 vG, vH, vK; varying vec3 vL, vNo;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvF = vec4(aF.x * .01, position.y, aF.y * .01, aF.z * .01); vG = vec4(aG.xy, aG.z / 255., aG.w); vH = vec4(aH.xyz, aF.w * .01); vK = aK; vL = position; vNo = mat3(modelMatrix) * normal;');
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
-      varying vec4 vF; flat varying vec4 vG, vH; varying vec3 vL, vNo; uniform sampler2D tSol, tMots; uniform float dVille;
-      ${outils(monde)}`)
+      varying vec4 vF; flat varying vec4 vG, vH, vK; varying vec3 vL, vNo; uniform sampler2D tSol, tMots; uniform float dVille;
+      const float RANGS = ${CASES[monde].rangs}.; ${nord ? `const float DEB[17] = float[17](${CASES.nord.deb.map((v) => v.toFixed(1)).join(', ')}), NBV[17] = float[17](${CASES.nord.nb.map((v) => v.toFixed(1)).join(', ')});` : ''}
+      ${outils(monde)}${nord ? OUTILS : ''}`)
       .replace('#include <color_fragment>', `
       gBo = vec2(0.); gEm = vec3(0.); gJour = dot(uHorizon + uZenith, vec3(.17, .17, .17)) * 1.35 + .02;
       vec3 V = vMo - cameraPosition; float dist = length(V); V /= dist; vec3 N0 = normalize(vNo), T0, B0; vec3 c; float a = vG.z, noirV = 1.; // (noirV : ce que la lumière du dehors éclaire ; 0 sur une vitre)
       vec2 su = texture2D(tBruit, vec2(vF.x + vL.x * .31 + vL.z * .17, vF.y) / 5.3).rg;
       if (vF.z <= 0.) {
         // ── un toit ──
-        vec3 ph = texture2D(tSol, vec2(vL.x, -vL.z) / dVille * .5 + .5).rgb; float genre = vG.w, plat = step(.97, N0.y), k = 1. - smoothstep(16., 60., dist);
+        ${nord ? TOITS : `vec3 ph = texture2D(tSol, vec2(vL.x, -vL.z) / dVille * .5 + .5).rgb; float genre = vG.w, plat = step(.97, N0.y), k = 1. - smoothstep(16., 60., dist);
         vec2 dn = plat > .5 ? vec2(1., 0.) : normalize(N0.xz); T0 = vec3(-dn.y, 0., dn.x); B0 = normalize(cross(T0, N0)); vec2 q = vec2(dot(vMo.xz, T0.xz), dot(vMo.xz, dn) / max(N0.y, .2));
         if (plat > .5) { vec4 n = texture2D(tBruit, vL.xz / 2.7), m = texture2D(tBruit, vL.xz / 19.); c = mix(ph * 1.2, genre > 8.5 ? vec3(.10, .095, .09) : vec3(.215, .21, .205) * (.7 + m.g * .6), .45); c *= 1. + (n.r - .5) * .35 * k; gBo = (n.ra - .5) * .3 * k; c *= 1. - .35 * smoothstep(.62, .74, m.g); }
         else { bool tuile = genre < .5 && a < .62; vec3 t = tuile ? mix(vec3(.24, .092, .055), vec3(.17, .075, .052), fract(a * 9.)) : vec3(.082, .088, .102);
           float net = 1. - smoothstep(.02, .10, fwidth(q.x) + fwidth(q.y)); vec2 e = tuile ? vec2(.21, .30) : vec2(.24, .22), g = q / e; if (!tuile) g.x += mod(floor(g.y), 2.) * .5; vec2 i = floor(g), f = fract(g); float h = h2(i);
           c = mix(ph * 1.25, t, .55 + .25 * k); c *= mix(1., .76 + .48 * h, net); if (tuile) { gBo.x = cos(f.x * 6.283) * .62 * net; c *= 1. - .35 * net * smoothstep(.72, 1., sin(f.x * 6.283) * -.5 + .5); } else c *= 1. - .5 * net * (1. - smoothstep(.02, .07, min(f.x, 1. - f.x)));
           c *= 1. - .52 * net * smoothstep(.80, 1., f.y); gBo.y = -.22 * net; c = mix(c, vec3(.11, .125, .05), smoothstep(.60, .80, texture2D(tBruit, q / 6.1).g) * .55); // de la mousse
-          c = mix(c, vec3(.30, .31, .32), bande(vF.y, vF.w - .04, vF.w + .09, .02) * k); }
+          c = mix(c, vec3(.30, .31, .32), bande(vF.y, vF.w - .04, vF.w + .09, .02) * k); }`}
         c *= (.84 + su.g * .32) * (1. - .34 * uMouille);
         if (uMouille > .01) { vec3 rT = reflect(V, N0); gEm += cielVers(vec3(rT.x, abs(rT.y), rT.z)) * (.03 + .55 * pow(1. - clamp(-dot(V, N0), 0., 1.), 4.)) * uMouille; } // (le toit mouillé renvoie le ciel)
       } else {
         // ── un mur ──
         float u = vF.x, y = vF.y, L = vF.z, H = vF.w, st = vG.y, chez = step(200., vG.w), bou = vG.w * (1. - chez), nT = vH.x, nE = vH.y, porte = vH.w; T0 = vec3(-N0.z, 0., N0.x); B0 = vec3(0., 1., 0.);
         vec3 v = vec3(dot(V, T0), V.y, max(-dot(V, N0), .02)); vec2 pl = v.xy / v.z; pl = clamp(pl, -7., 7.) * (1. - smoothstep(60., 120., dist)); float aa = clamp(dist * .0014, .005, .25), net = 1. - smoothstep(.014, .036, fwidth(y) + fwidth(u) * .25), moy = 1. - smoothstep(220., 520., dist), fin = 1. - smoothstep(24., 60., dist);
-        float m = vG.x; bool peinte = ${nord ? 'm < .5 && st < 1.5 && h1(a * 5.9) > .84' : 'false'}; vec3 base = peinte ? mix(vec3(.52, .50, .46), vec3(.36, .40, .42), step(.5, h1(a * 7.7))) : teinteMur(a, m), pierre = vec3(.45, .42, .36), nu;
-        ${tokyo ? 'if (m > .5 && h1(a * 23.) < .55) nu = carreaux(base, vec2(u, y), 1. - smoothstep(.008, .024, fwidth(y) + fwidth(u) * .3), a); else' : ''} nu = m < .5 ? brique(base, vec2(u, y), net, a) : enduit(base, vec2(u, y), fin, a);
-        ${nord ? 'if (m < .5 && !peinte && st < .5 && h1(a * 3.7) < .24) nu = mix(nu, nu * vec3(1.55, 1.75, 1.8), step(mod(floor(y / .075), 9.), .5) * moy);' : ''}
+        ${nord ? `float te = floor(vG.x * .25 + .01), m = vG.x - te * 4.; vec4 mur = te > .5 ? gout(te, 7) : gout(a * 255., 0); float fini = m < 1.5 ? floor(mur.a * 255. + .5) : 2.; bool peinte = fini > .5; vec3 base = m < 1.5 ? mur.rgb : teinteMur(a, m), pierre = vec3(.45, .42, .36), nu;` : 'float m = vG.x; bool peinte = false; vec3 base = teinteMur(a, m), pierre = vec3(.45, .42, .36), nu;'}
+        ${tokyo ? 'if (m > .5 && h1(a * 23.) < .55) nu = carreaux(base, vec2(u, y), 1. - smoothstep(.008, .024, fwidth(y) + fwidth(u) * .3), a); else' : ''} nu = ${nord ? 'fini < 1.5 ? rangs(base, vec2(u, y), net, a, fini)' : 'm < .5 ? brique(base, vec2(u, y), net, a)'} : enduit(base, vec2(u, y), fin, a);
         // l'eau qui a coulé, la rue qui a sali
-        float coule = texture2D(tBruit, vec2(u / 2.3 + a * 7., y / 21.)).g; nu *= (.80 + su.g * .36) * (1. - .22 * smoothstep(.52, .78, coule)) * (1. - uMouille * (.14 + .30 * smoothstep(.34, .66, coule + .12 * smoothstep(3., 0., H - y)))); c = nu; // (la pluie fonce le mur par coulures)
+        float coule = texture2D(tBruit, vec2(u / 2.3 + a * 7., y / 21.)).g; nu *= (.80 + su.g * .36) * (1. - .11 * smoothstep(.52, .78, coule)) * (1. - uMouille * (.14 + .30 * smoothstep(.34, .66, coule + .12 * smoothstep(3., 0., H - y)))); c = nu; // (la pluie fonce le mur par coulures)
         bool ouvert = y < H - .3; float gs = 0.; vec2 bo0 = gBo;
         float vit = 0.; // (1 : le pixel est pris par une ouverture)
         // le rez-de-chaussée d'une boutique
-        if (bou > .5 && y < 3.35) {
-          float k = bou - 1.; vec2 cel = vec2(mod(k, 2.), floor(k * .5)); float dv = min(L * .5 - .22, 6.5), x = u - L * .5; vec3 fond = texture2D(tMots, vec2((cel.x + .02) * .5, 1. - (cel.y + .5) / 8.)).rgb;
+        ${nord ? 'vec2 sD = st > .5 || porte <= 0. ? vec2(0., L) : porte > L * .5 + .02 ? vec2(0., porte - .7) : vec2(porte + .7, L);' : 'vec2 sD = vec2(0., L);'} float dv = min((sD.y - sD.x) * .5 - .22, 6.5), xD = u - (sD.x + sD.y) * .5; bool devant = bou > .5 && y < 3.35 && (abs(xD) < dv + .22 || st > 1.5);
+        if (devant) {
+          ${nord ? BOUTIQUE : `float k = bou - 1.; vec2 cel = vec2(mod(k, 2.), floor(k * .5)); float x = xD; vec3 fond = texture2D(tMots, vec2((cel.x + .02) * .5, 1. - (cel.y + .5) / RANGS)).rgb;
           vec3 cadreV = h1(a * 19.) < .5 ? fond * .8 : vec3(.045, .045, .05); c = mix(c, cadreV, step(abs(x), dv + .14)); if (abs(x) < dv + .14) gBo = vec2(0.);
-          if (y > 2.62 && y < 3.2 && abs(x) < dv + .14) { float ux = clamp(x / 4.64, -.49, .49) + .5; vec3 e = texture2D(tMots, vec2((cel.x + ux) * .5, 1. - (cel.y + 1. - (y - 2.62) / .58) / 8.)).rgb; c = e; gEm += e * (uAllume * 1.35 + .05); c *= 1. - .4 * bande(y, 3.14, 3.3, .02); }
+          if (y > 2.62 && y < 3.2 && abs(x) < dv + .14) { float ux = .5 - clamp(x / 4.64, -.49, .49); vec3 e = texture2D(tMots, vec2((cel.x + ux) * .5, 1. - (cel.y + 1. - (y - 2.62) / .58) / RANGS)).rgb; c = e; gEm += e * (uAllume * 1.35 + .05); c *= 1. - .4 * bande(y, 3.14, 3.3, .02); }
           else if (y < 2.52 && y > .32) { // la vitrine, ses montants, la boutique derrière
             float w = max(dv * 2. / max(1., floor(dv * 2. / 1.7 + .5)), .4), i = floor((x + dv) / w); vec2 p = vec2(x + dv - (i + .5) * w, y - 1.42), d = vec2(w * .5 - .045, 1.08); float dehors = bt(p, d, aa);
             if (dehors > .001) { float co; vec3 q = creux(p, d, .16, pl, co); vec3 o;
@@ -274,12 +147,12 @@ export function matiereBatiments(Sol, monde, demi) {
                 float fr3 = .05 + .95 * pow(1. - v.z, 5.), force = .16 * gJour + .18 + uAllume * .62; vec3 dd = cc * ton * force * (1.15 - .14 * f.z); if (z >= t.y && v.y > 0.) dd += ton * (.5 + uAllume * 1.7) * step(.72, fract(f.x / 1.4)) * step(abs(fract(f.z / 1.8) - .5), .06);
                 o = vec3(0.); gEm += mix(mix(dd, vec3(.55, .48, .38) * ton * force, smoothstep(50., 110., dist)), reflete(V, N0, h1(a + i)), fr3) * dehors; }
               c = mix(c, o, dehors); noirV = 1. - dehors * step(co, .5); vit = 1.; } }
-          else if (y <= .32) c = mix(c, cadreV * .7, step(abs(x), dv + .14));
+          else if (y <= .32) c = mix(c, cadreV * .7, step(abs(x), dv + .14));`}
         }
         // les ouvertures
-        else if (nT > .5 && st < 1.5 && ouvert) {
+        ${nord ? MAISON : `else if (nT > .5 && st < 1.5 && ouvert) {
           // une maison : des fenêtres hautes, une porte, chaque maison son goût
-          float tr = L / nT, et = H / nE, ge = h1(a * 9.1), arc = ${nord ? 'step(h1(a * 2.3), .42) * step(m, .5)' : '0.'}; vec2 id = vec2(floor(u / tr), min(floor(y / et), nE - 1.)), p = vec2(u - (id.x + .5) * tr, y - id.y * et); float rdc = step(id.y, .5);
+          float tr = L / nT, et = H / nE, ge = h1(a * 9.1), arc = 0.; vec2 id = vec2(floor(u / tr), min(floor(y / et), nE - 1.)), p = vec2(u - (id.x + .5) * tr, y - id.y * et); float rdc = step(id.y, .5);
           vec2 d = vec2(min(.50 + .10 * rdc * step(st, .5), tr * .31), et * (st > .5 ? .19 : .255)); float cy = et * (st > .5 ? .56 : .54); gs = h2(id + a * 71.);
           vec2 q = vec2(p.x, p.y - cy); q.y += step(0., q.y) * .15 * arc * (q.x * q.x) / (d.x * d.x);
           float la = step(st > .5 ? .34 : .0, gs) * (porte > 0. ? smoothstep(.0, .02, abs((id.x + .5) * tr - porte) - d.x * rdc - mix(.60, 1.06, chez) * rdc) : 1.); if (vH.z > .5) la = 0.;
@@ -288,16 +161,13 @@ export function matiereBatiments(Sol, monde, demi) {
           // le tour : linteau, appui, encadrement
           float li = bt(vec2(q.x, q.y - d.y - .11), vec2(d.x + .13, .11), aa) * la, ap = bt(vec2(q.x, q.y + d.y + .05), vec2(d.x + .11, .05), aa) * la, so = bt(vec2(q.x, q.y + d.y + .16), vec2(d.x + .11, .055), .05) * la;
           vec3 lin = arc > .5 && h1(a * 6.1) < .6 ? base * mix(.62, .95, step(.28, fract((q.x + .5) / .085)) * net + (1. - net) * .7) : clair; c = mix(c, lin, li * moy * (st < .5 ? 1. : .5)); c *= 1. - .45 * so * moy; c = mix(c, clair * 1.12, ap * moy); gBo = mix(gBo, vec2(0., .5), ap * fin); if (li > .5) gBo = bo0 * .3;
-          ${nord ? `if (st < .5 && ge > .80 && tr > 2. * (d.x + .60)) { float vo = bt(vec2(abs(q.x) - d.x - .30, q.y), vec2(.23, d.y), aa) * la; vec3 pe = ge < .87 ? vec3(.055, .10, .085) : ge < .93 ? vec3(.30, .29, .27) : vec3(.045, .075, .14); c = mix(c, pe * (1. - .45 * net * smoothstep(.6, 1., fract(q.y / .055))), vo * moy); }` : ''}
           if (e > .001) {
             float co; vec3 r = creux(q, d, .13, pl, co); vec3 o; float cad = 1.;
             if (co > .5) { o = (st < .5 ? mix(base, clair, .5) : base) * (co < 1.5 ? .60 : co < 2.5 ? .28 : 1.05) * (1. - r.z * 2.2); gBo = vec2(0.); }
-            else { // la menuiserie : deux battants, une imposte ; sinon un volet roulant, à demi
+            else { // la menuiserie : deux battants, une imposte
               vec2 f = r.xy; float ab = abs(f.x), men = max(max(step(d.x - .055, ab), step(d.y - .055, abs(f.y))), max(step(ab, .035), step(abs(f.y - d.y * .42), .022) * step(.35, h1(a * 12.)))); men *= 1. - smoothstep(60., 140., dist) * .6;
               vec3 bois = ge < .62 ? vec3(.66, .65, .62) : ge < .78 ? vec3(.075, .08, .085) : ge < .9 ? vec3(.17, .085, .045) : vec3(.10, .16, .20);
-              float ferme = ${nord ? 'step(fract(gs * 83.), .10 + .30 * uNuit) * (st < 1.5 ? 1. : 0.)' : '0.'}, bas = d.y - 2. * d.y * mix(.35, 1.02, step(.5, fract(gs * 47.) + uNuit * .4));
-              if (ferme > .5 && f.y > bas) { float lam = fract(f.y / .052); o = (ge < .5 ? vec3(.52, .50, .46) : vec3(.27, .25, .23)) * (1. - .5 * smoothstep(.70, 1., lam) * net) * .82; gBo = vec2(0., (lam - .5) * .8 * net); }
-              else { o = bois * .85; cad = men; if (men < .5) { o = vec3(0.); gEm += vitre(f, d, v, V, N0, gs, dist, uFenetres, 0.) * e; } }
+                            o = bois * .85; cad = men; if (men < .5) { o = vec3(0.); gEm += vitre(f, d, v, V, N0, gs, dist, uFenetres, 0.) * e; }
               o *= .80 + .20 * smoothstep(-d.y, d.y * .2, -f.y); }
             c = mix(c, o, e); noirV = mix(1., co < .5 && cad < .5 ? 0. : 1., e); vit = e; }
           // la porte, son imposte, son seuil
@@ -311,7 +181,7 @@ export function matiereBatiments(Sol, monde, demi) {
               c = mix(c, o, po); vit = max(vit, po); }
             // le numéro, et parfois une lanterne
             if (!gar && chez < .5) { float nu2 = bt(z - vec2(.74, 1.78), vec2(.085, .06), aa); c = mix(c, vec3(.02, .06, .20), nu2 * fin); if (h1(a * 53.) > .62) { float g2 = length((z - vec2(.0, 2.78)) * vec2(1., .8)); gEm += vec3(1., .62, .28) * uAllume * (3.2 * smoothstep(.10, .05, g2) + .22 * exp(-g2 * 3.2)); } } }
-        }
+        }`}
         ${nord ? `else if (st < 2.5 && st > 1.5 && nT > .5 && ouvert) {
           // une filature : des pilastres, de grandes baies cintrées à petits carreaux
           float tr = L / nT, et = H / nE; vec2 id = vec2(floor(u / tr), min(floor(y / et), nE - 1.)), p = vec2(u - (id.x + .5) * tr, y - id.y * et), d = vec2(tr * .5 - .62, et * .33), q = vec2(p.x, p.y - et * .52); q.y += step(0., q.y) * .34 * (q.x * q.x) / (d.x * d.x); gs = h2(id + a * 71.);
@@ -353,13 +223,13 @@ export function matiereBatiments(Sol, monde, demi) {
           // le clocher : une horloge, des abat-sons, des bandeaux de pierre
           float x = u - L * .5; c = mix(c, pierre, max(bande(mod(y, 7.), 0., .22, aa), smoothstep(L * .5 - .42, L * .5 - .38, abs(x)) * step(fract(y / .62), .52))); vec2 q = vec2(abs(x) - .85, y - H + 4.2); q.y += step(.9, q.y) * 1.1 * q.x * q.x; float e = bt(q, vec2(.52, 1.9), aa); c = mix(c, vec3(.05, .045, .04) + vec3(.13, .12, .11) * smoothstep(.35, .8, fract(y / .26)), e); vit = e;
           vec2 k = vec2(x, y - H + 8.3); float r = length(k); if (r < 1.28) { float an = atan(k.x, k.y), ch = step(.92, r) * step(r, 1.10) * step(abs(fract(an / .5236 + .5) - .5), .08), ai = max(step(abs(k.x * .5 - k.y * .866), .05) * step(0., k.x * .866 + k.y * .5) * step(r, .62), step(abs(k.x * .966 + k.y * .259), .035) * step(0., -k.x * .259 + k.y * .966) * step(r, .95)); vec3 o = mix(vec3(.62, .60, .54), vec3(.02), max(max(ch, ai), step(1.18, r))); c = o; gEm += o * uAllume * vec3(1.5, 1.2, .75); vit = 1.; }
-        } else if (st > 9.5) { // une lucarne
+        } else if (st > 9.5 && st < 10.5) { // une lucarne
           vec2 q = vec2(u - L * .5, y - H + .58); float co; vec3 bl = vec3(.60, .59, .55); c = bl; gBo = vec2(0.); float e = bt(q, vec2(.42, .50), aa); if (e > .001) { vec3 r = creux(q, vec2(.42, .50), .08, pl, co); float me = max(max(step(.37, abs(r.x)), step(.45, abs(r.y))), step(abs(r.x), .03)); if (co > .5) c = bl * .5; else if (me < .5) { gEm += vitre(r.xy, vec2(.42, .5), v, V, N0, h1(a * 3.), dist, uFenetres, 0.) * e; c = vec3(0.); noirV = 1. - e; } vit = e; }
         }
+        ${nord ? RELIEFS : ''}
         // le haut et le bas du mur : la corniche et son ombre, la gouttière, la descente, le soubassement
-        if (st < 1.5 || (st > 2.5 && st < 4.5)) {
-          float t = H - y; if (t > -.02 && t < .8 && L > 1.5) { float co = bande(t, .0, .24, .015); vec3 cc = m < .5 && !peinte ? mix(base * 1.15, pierre, step(.5, h1(a * 4.3))) : min(base * 1.2, vec3(.6)); ${nord ? 'if (st < .5 && m < .5) { float de = step(.5, fract(u / .24)) * bande(t, .24, .40, .01); c = mix(c, base * 1.2, de * moy); c *= 1. - .35 * (1. - de) * bande(t, .24, .40, .01) * moy; }' : ''} c = mix(c, cc, co * moy); c *= 1. - .42 * bande(t, .24, .62, .10) * moy; noirV = max(noirV, co); }
-          ${nord ? 'if (st < 1.5 && h1(a * 14.) > .35 && L > 3. && H > 4.) { float x = (u - .10) / .05; if (abs(x) < 1.) { c = vec3(.27, .28, .29) * (1. - .25 * step(abs(fract(y / 1.9) - .5), .03)); gBo = vec2(x * 1.3, 0.); noirV = 1.; } c *= 1. - .3 * bande(u, .15, .26, .05); }' : ''}
+        if (${nord ? 'st > 2.5' : 'st < 1.5 || (st > 2.5'} && st < 4.5${nord ? '' : ')'}) {
+          float t = H - y; if (t > -.02 && t < .8 && L > 1.5) { float co = bande(t, .0, .24, .015); vec3 cc = m < .5 && !peinte ? mix(base * 1.15, pierre, step(.5, h1(a * 4.3))) : min(base * 1.2, vec3(.6)); c = mix(c, cc, co * moy); c *= 1. - .42 * bande(t, .24, .62, .10) * moy; noirV = max(noirV, co); }
           if (vit < .5 && bou < .5) { float so = st < .5 ? .62 : .35; c = mix(c, (m < .5 && !peinte ? vec3(.21, .20, .185) : base * .6) * (.8 + su.g * .4), (1. - smoothstep(so - .01, so + .01, y)) * step(h1(a * 8.8), .8)); }
         }
         c *= mix(1., .60 + .40 * smoothstep(.0, .55, y), 1. - vit * .5) * (1. - .30 * (1. - smoothstep(.3, 1.9, y)) * smoothstep(.35, .7, su.g)); // la saleté, l'ombre du sol
@@ -369,5 +239,5 @@ export function matiereBatiments(Sol, monde, demi) {
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nnormal = normalize(normal + mat3(viewMatrix) * (T0 * gBo.x + B0 * gBo.y));')
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += gEm;');
   };
-  mat.customProgramCacheKey = () => `bola-facades-v3-${monde}`; return mat;
+  mat.customProgramCacheKey = () => `bola-facades-v7-${monde}`; return mat;
 }

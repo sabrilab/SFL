@@ -43,44 +43,46 @@ function drap(rangs, couleur, miroir = true) {
   const u = g.toNonIndexed(), C = new Float32Array(I.length * 3); for (let i = 0, q = 0; i + 1 < n; i++) for (let j = 0; j + 1 < m; j++, q += 6) { const c = enC(couleur(i, j)); for (let k = 0; k < 6; k++) C.set(c, (q + k) * 3); } u.setAttribute('color', new THREE.BufferAttribute(C, 3)); if (!miroir) return [u];
   const w = u.clone(), P = w.attributes.position, M = w.attributes.normal; for (let k = 0; k < P.count; k++) { P.setZ(k, -P.getZ(k)); M.setZ(k, -M.getZ(k)); } for (let k = 0; k < P.count; k += 3) for (const A of [P, M]) { const a = [A.getX(k + 1), A.getY(k + 1), A.getZ(k + 1)]; A.setXYZ(k + 1, A.getX(k + 2), A.getY(k + 2), A.getZ(k + 2)); A.setXYZ(k + 2, ...a); } return [u, w];
 }
-/** Les gabarits : longueur, demi-largeur, hauteur, la ceinture, le pare-brise et la lunette (x en bas et en haut), le nez. */
+/** Les gabarits : longueur, demi-largeur, hauteur, la ceinture, le bord du capot, le pare-brise et la lunette (x en bas et en haut), le rayon des roues. */
 const GABARITS = {
-  citadine: { L: 3.95, w: 0.87, H: 1.45, cein: 0.93, nez: 0.74, pb: [1.0, 0.22], lu: [-1.86, -1.36], ro: 0.315 },
-  break: { L: 4.35, w: 0.92, H: 1.62, cein: 1.04, nez: 0.9, pb: [0.98, 0.3], lu: [-2.02, -1.66], ro: 0.35 },
-  camionnette: { L: 4.7, w: 0.96, H: 1.98, cein: 1.06, nez: 0.86, pb: [1.72, 0.98], lu: [-2.32, -2.28], ro: 0.33, plein: true },
-  kei: { L: 3.35, w: 0.74, H: 1.68, cein: 0.98, nez: 0.86, pb: [1.36, 0.92], lu: [-1.64, -1.56], ro: 0.28 },
+  citadine: { L: 4.02, w: 0.87, H: 1.46, cein: 0.95, nez: 0.82, pb: [1.1, 0.3], lu: [-1.9, -1.42], ro: 0.32 },
+  break: { L: 4.38, w: 0.91, H: 1.63, cein: 1.05, nez: 0.95, pb: [1.14, 0.42], lu: [-2.06, -1.68], ro: 0.355 },
+  camionnette: { L: 4.5, w: 0.92, H: 1.86, cein: 1.08, nez: 0.97, pb: [1.62, 0.92], lu: [-2.21, -2.16], ro: 0.33, plein: true },
+  kei: { L: 3.35, w: 0.74, H: 1.68, cein: 0.98, nez: 0.88, pb: [1.36, 0.92], lu: [-1.64, -1.56], ro: 0.28 },
 };
 const VERRE = [0.006, 0.0095, 0.013], NOIR = [0.012, 0.012, 0.012], GRIS = [0.19, 0.2, 0.21];
 /** Une voiture (l'avant vers +x). loin : la même en vingt fois plus simple. */
 export function voiture(type = 'citadine', loin = false) {
-  const G = GABARITS[type], { L, w, H, cein, nez } = G, D = L / 2, bas = 0.21, l = [];
-  // la caisse : des coupes de l'arrière à l'avant [x, le bas, la ceinture, la largeur]
-  const arr = G.lu[0] < -D + 0.4 ? cein : cein - 0.05, C = loin ? [[-D, bas + 0.1, arr - 0.04, 0.9], [-D + 0.3, bas, cein, 1], [G.pb[0], bas, cein - 0.03, 1], [D - 0.25, bas + 0.03, nez, 0.95], [D, bas + 0.12, nez - 0.2, 0.8]]
-    : [[-D - 0.005, bas + 0.3, arr - 0.3, 0.3], [-D, bas + 0.16, arr - 0.12, 0.84], [-D + 0.07, bas + 0.07, arr - 0.02, 0.935], [-D + 0.32, bas + 0.02, cein, 0.985], [-D * 0.45, bas, cein, 1], [0.1, bas, cein - 0.01, 1], [G.pb[0], bas, cein - 0.035, 0.995], [(G.pb[0] + D) / 2, bas + 0.01, (cein + nez) / 2, 0.985], [D - 0.24, bas + 0.03, nez, 0.95], [D - 0.06, bas + 0.08, nez - 0.13, 0.86], [D, bas + 0.16, nez - 0.26, 0.72], [D + 0.005, bas + 0.26, nez - 0.36, 0.2]];
-  const coupe = ([x, b, c, k]) => { const W = w * k, h = c - b; return (loin ? [[b, 0], [b, W * 0.95], [b + h * 0.5, W], [c, W * 0.93], [c + 0.02, 0]] : [[b, 0], [b, W * 0.88], [b + h * 0.1, W * 0.965], [b + h * 0.42, W], [b + h * 0.6, W * 0.995], [b + h * 0.86, W * 0.975], [b + h * 0.97, W * 0.93], [c + 0.012, W * 0.8], [c + 0.035, 0]]).map(([y, z]) => [x, y, z]); };
-  l.push(...drap(C.map(coupe), (i, j) => (!loin && (j < 1 || (j === 1 && i > 0)) ? NOIR : PEINT)));
+  const G = GABARITS[type], { L, w, H, cein, nez } = G, D = L / 2, bas = 0.2, l = [], [x0, x1] = G.pb, [r0, r1] = G.lu, q = Math.min(1, (D - x0) / 0.9), feu = [0.6, 0.63, 0.66], rouge = [0.3, 0.012, 0.014];
+  // la caisse : des coupes de l'arrière à l'avant [x, le bas, la ceinture, la largeur] ; les deux bouts sont presque droits, leurs coins arrondis en plan
+  const C = loin ? [[-D, bas + 0.1, cein - 0.3, 0], [-D, bas + 0.06, cein - 0.1, 0.8], [-D + 0.22, bas, cein, 0.98], [x0, bas, cein - 0.03, 1], [D - 0.2, bas, nez, 0.94], [D, bas + 0.03, nez - 0.12, 0.74], [D, bas + 0.1, nez - 0.3, 0]]
+    : [[-D - 0.004, bas + 0.16, cein - 0.34, 0], [-D, bas + 0.1, cein - 0.17, 0.68], [-D + 0.03, bas + 0.06, cein - 0.08, 0.83], [-D + 0.12, bas + 0.02, cein - 0.015, 0.935], [-D + 0.36, bas, cein + 0.005, 0.985], [-D * 0.4, bas, cein, 1], [x0 - 0.2, bas, cein - 0.012, 1], [x0 + 0.02, bas, cein - 0.03, 0.995], [(x0 + D) / 2, bas, (cein + nez) / 2 + 0.018, 0.985], [D - 0.33 * q, bas, nez + 0.012, 0.965], [D - 0.2 * q, bas, nez - 0.01, 0.93], [D - 0.1 * q, bas, nez - 0.045, 0.87], [D - 0.03 * q, bas + 0.01, nez - 0.1, 0.77], [D, bas + 0.03, nez - 0.17, 0.62], [D + 0.006, bas + 0.12, nez - 0.3, 0]];
+  const coupe = ([x, b, c, k]) => { const W = w * k, h = c - b; return (loin ? [[b, 0], [b, W * 0.95], [b + h * 0.5, W], [c, W * 0.93], [c + 0.02, 0]] : [[b, 0], [b, W * 0.9], [b + h * 0.12, W * 0.965], [b + h * 0.44, W], [b + h * 0.66, W * 0.99], [b + h * 0.9, W * 0.965], [b + h * 0.985, W * 0.9], [c + 0.03, 0]]).map(([y, z]) => [x, y, z]); };
+  l.push(...drap(C.map(coupe), (i, j) => (loin ? (i > 3 && i < 5 && j === 2 ? feu : PEINT) : j < 1 || (j === 1 && i > 2 && i < 10) ? NOIR : j === 4 && i > 9 && i < 13 ? feu : (j === 4 || (j === 3 && G.H > 1.6)) && i > 0 && i < 3 ? rouge : PEINT))); // (les feux tournent l'aile)
   // l'habitacle : le tour de la vitre en bas, au milieu, en haut, puis le toit
-  const y0 = cein - 0.015, y1 = H - 0.06, W0 = w * 0.915, W1 = w * 0.72, [x0, x1] = G.pb, [r0, r1] = G.lu, xm = (x0 + r0) / 2 + 0.12, mix = (a, b, t) => a + (b - a) * t;
-  const tour = (t) => { const f = mix(x0, x1, t), a = mix(r0, r1, t), W = mix(W0, W1, t) + Math.sin(t * Math.PI) * 0.022, y = mix(y0, y1, t), m = mix(xm, xm - 0.06, t); return (loin ? [[f, 0], [f - 0.12, W], [a + 0.1, W], [a, 0]] : [[f + 0.03, 0], [f, W * 0.62], [f - 0.12, W * 0.93], [f - 0.2, W * 0.985], [m + 0.035, W], [m - 0.035, W], [mix(a, m, 0.36), W * 0.995], [a + 0.2, W * 0.975], [a + 0.06, W * 0.86], [a + 0.01, W * 0.5], [a, 0]]).map(([x, z]) => [x, y, z]); };
-  const rang = loin ? [tour(0), tour(1)] : [tour(0), tour(0.5), tour(1)], haut = rang.at(-1), cx = (x1 + r1) / 2, toit = (k, y) => haut.map(([x, , z]) => [cx + (x - cx) * k, y, z * k]), plein = G.plein ? (j) => j > 4 : () => false;
-  const verre = (i, j) => (loin ? (plein(j + 3) ? PEINT : VERRE) : plein(j) ? PEINT : j === 2 || j === 6 ? PEINT : j === 4 ? NOIR : VERRE);
-  // (les rangs montent : la maille tourne à l'envers de la caisse)
-  l.push(...drap(rang.map((q) => [...q].reverse()), (i, j) => verre(i, (loin ? 2 : 9) - j)), ...drap([haut, toit(0.93, H - 0.022), toit(0.6, H - 0.003), toit(0.02, H)].map((q) => [...q].reverse()), () => PEINT));
-  const xr = [-L * 0.305, L * 0.318], W = w - 0.02; for (const x of xr) for (const s of [-1, 1]) {
-    if (!loin) l.push(teindre(new THREE.CylinderGeometry(G.ro + 0.05, G.ro + 0.05, 0.1, 18).rotateX(Math.PI / 2).translate(x, G.ro, s * (W - 0.03)), [0.006, 0.006, 0.006]));
-    l.push(teindre(new THREE.CylinderGeometry(G.ro, G.ro, 0.2, loin ? 7 : 16).rotateX(Math.PI / 2).translate(x, G.ro, s * (W - 0.07)), NOIR)); if (loin) continue;
-    l.push(teindre(new THREE.CylinderGeometry(G.ro * 0.68, G.ro * 0.68, 0.205, 14).rotateX(Math.PI / 2).translate(x, G.ro, s * (W - 0.07)), GRIS));
-    for (let k = 0; k < 5; k++) { const a = (k / 5) * 6.283; l.push(teindre(new THREE.CircleGeometry(G.ro * 0.2, 5).rotateY(s < 0 ? Math.PI : 0).translate(x + Math.cos(a) * G.ro * 0.42, G.ro + Math.sin(a) * G.ro * 0.42, s * (W + 0.0345)), [0.014, 0.014, 0.014])); }
+  const y0 = cein - 0.012, y1 = H - 0.075, W0 = w * 0.925, W1 = w * 0.755, xm = (x0 + r0) / 2 + 0.1, mix = (a, b, t) => a + (b - a) * t;
+  const tour = (t) => { const f = mix(x0, x1, t), a = mix(r0, r1, t), W = mix(W0, W1, t) + Math.sin(t * Math.PI) * 0.02, y = mix(y0, y1, t), m = mix(xm, xm - 0.05, t); return (loin ? [[f, 0], [f - 0.1, W], [a + 0.08, W], [a, 0]] : [[f + 0.04, 0], [f - 0.02, W * 0.7], [f - 0.1, W * 0.93], [f - 0.18, W * 0.985], [m + 0.03, W], [m - 0.03, W], [a + 0.42, W * 0.99], [a + 0.13, W * 0.95], [a + 0.04, W * 0.78], [a, 0]]).map(([x, z]) => [x, y, z]); };
+  const rang = loin ? [tour(0), tour(1)] : [tour(0), tour(0.55), tour(1)], haut = rang.at(-1), cx = (x1 + r1) / 2, toit = (k, y) => haut.map(([x, , z]) => [cx + (x - cx) * k, y, z * k]);
+  const verre = (j) => { if (G.plein && j > (loin ? 0 : 4)) return PEINT; if (loin) return VERRE; return j === 2 || j === 6 ? PEINT : j === 4 ? NOIR : VERRE; }; // (les montants : le pare-brise, le milieu, l'arrière)
+  l.push(...drap(rang, (i, j) => verre(j)), ...drap(loin ? [haut, toit(0.02, H)] : [haut, toit(0.94, H - 0.02), toit(0.5, H - 0.002), toit(0.02, H)], () => PEINT));
+  const xr = [-L * 0.315, L * 0.318], W = w - 0.02;
+  for (const x of xr) for (const s of [-1, 1]) {
+    if (loin) { l.push(teindre(new THREE.CircleGeometry(G.ro + 0.02, 9).rotateY(s < 0 ? Math.PI : 0).translate(x, G.ro, s * (W + 0.03)), NOIR), teindre(new THREE.CircleGeometry(G.ro * 0.66, 7).rotateY(s < 0 ? Math.PI : 0).translate(x, G.ro, s * (W + 0.036)), GRIS)); continue; }
+    l.push(teindre(new THREE.CylinderGeometry(G.ro + 0.055, G.ro + 0.055, 0.1, 18, 1).rotateX(Math.PI / 2).translate(x, G.ro + 0.01, s * (W - 0.022)), [0.006, 0.006, 0.006])); // (le passage de roue)
+    l.push(teindre(new THREE.CylinderGeometry(G.ro, G.ro, 0.2, 16).rotateX(Math.PI / 2).translate(x, G.ro, s * (W - 0.062)), NOIR), teindre(new THREE.CircleGeometry(G.ro * 0.7, 14).rotateY(s < 0 ? Math.PI : 0).translate(x, G.ro, s * (W + 0.0405)), GRIS));
+    for (let k = 0; k < 5; k++) { const a = (k / 5) * 6.283 + x; l.push(teindre(new THREE.CircleGeometry(G.ro * 0.19, 5).rotateY(s < 0 ? Math.PI : 0).translate(x + Math.cos(a) * G.ro * 0.42, G.ro + Math.sin(a) * G.ro * 0.42, s * (W + 0.043)), [0.014, 0.014, 0.014])); }
   }
-  if (loin) { for (const s of [-1, 1]) l.push(bte(0.05, 0.13, 0.3, D - 0.07, nez - 0.14, s * w * 0.6, [0.8, 0.8, 0.76]), bte(0.04, 0.16, 0.2, -D + 0.02, cein - 0.2, s * w * 0.7, [0.32, 0.012, 0.012])); return souder(l); }
+  const plaque = type === 'kei' ? [0.75, 0.56, 0.06] : [0.7, 0.7, 0.66];
+  if (loin) { for (const s of [-1, 1]) l.push(bte(0.06, 0.2, 0.16, -D + 0.02, cein - 0.22, s * w * 0.74, rouge)); l.push(bte(0.03, 0.16, w * 1.1, D, bas + 0.16, 0, NOIR)); return souder(l); }
+  // l'avant : la calandre, la prise d'air, la plaque ; l'arrière : la plaque, le bas noir
+  l.push(bte(0.03, 0.09, w * 1.16, D - 0.001, nez - 0.245, 0, NOIR), bte(0.03, 0.13, w * 1.16, D - 0.002, bas + 0.13, 0, NOIR), bte(0.02, 0.105, 0.48, D + 0.014, bas + 0.285, 0, plaque), bte(0.02, 0.105, 0.48, -D - 0.012, bas + (G.plein ? 0.3 : 0.42), 0, plaque), bte(0.03, 0.15, w * 1.3, -D + 0.004, bas + 0.12, 0, NOIR));
   for (const s of [-1, 1]) {
-    l.push(bte(0.13, 0.12, 0.36, D - 0.13, nez - 0.12, s * w * 0.66, [0.72, 0.74, 0.76], s * 0.34), bte(0.05, 0.2, 0.2, -D + 0.035, cein - 0.2, s * w * 0.76, [0.34, 0.012, 0.014], s * -0.3), bte(0.2, 0.1, 0.13, G.pb[0] - 0.3, cein + 0.05, s * (w + 0.07), PEINT, s * 0.2));
-    l.push(bte(0.008, 0.5, 0.008, xm + 0.02, 0.62, s * (w - 0.001), NOIR), bte(0.15, 0.022, 0.02, xm - 0.18, cein - 0.17, s * (w * 0.985), GRIS), bte(0.15, 0.022, 0.02, xm + 0.72, cein - 0.17, s * (w * 0.985), GRIS));
+    l.push(bte(0.17, 0.13, 0.16, x0 - 0.3, cein + 0.07, s * (w + 0.06), PEINT, s * 0.25), bte(0.007, 0.56, 0.008, xm + 0.02, 0.6, s * (w - 0.0005), NOIR), bte(0.007, 0.5, 0.008, x0 - 0.12, 0.62, s * (w - 0.0005), NOIR));
+    for (const x of [xm - 0.2, xm + 0.74]) l.push(bte(0.17, 0.024, 0.022, x, cein - 0.15, s * (w * 0.982), GRIS));
   }
-  l.push(bte(0.03, 0.12, w * 1.05, D - 0.015, bas + 0.2, 0, NOIR), bte(0.02, 0.1, 0.46, D + 0.012, bas + 0.3, 0, [0.7, 0.7, 0.66]), bte(0.02, 0.1, 0.46, -D - 0.012, bas + 0.36, 0, type === 'kei' ? [0.75, 0.56, 0.06] : [0.7, 0.7, 0.66]), bte(0.03, 0.13, w * 1.2, -D + 0.0, bas + 0.13, 0, NOIR));
   return souder(l);
 }
-const PEINTURES = { nord: ['#e8e8e6', '#cfd1d2', '#101113', '#2c2f34', '#6b7075', '#7d1418', '#16335a', '#31597c', '#f2f1ec', '#53604a', '#a9a59b'], rio: ['#eceae4', '#f0f0ee', '#c9cccd', '#141518', '#f2c21a', '#f2c21a', '#8d1a1a', '#5b6166', '#24508c'], tokyo: ['#f1f1ef', '#f1f1ef', '#dfe2e3', '#111215', '#1c1e22', '#8f979c', '#2e5d57', '#d9cfb8', '#a8c4cf', '#1d2c56'] };
+const PEINTURES = { nord: ['#e8e8e6', '#cfd1d2', '#101113', '#2c2f34', '#6b7075', '#6e1a1c', '#1b3252', '#3c5468', '#f2f1ec', '#8b8f92', '#4c5257', '#a9a59b'], rio: ['#eceae4', '#f0f0ee', '#c9cccd', '#141518', '#f2c21a', '#f2c21a', '#8d1a1a', '#5b6166', '#24508c'], tokyo: ['#f1f1ef', '#f1f1ef', '#dfe2e3', '#111215', '#1c1e22', '#8f979c', '#2e5d57', '#d9cfb8', '#a8c4cf', '#1d2c56'] };
 const PARC = { nord: [['citadine', 0.6], ['break', 0.28], ['camionnette', 0.12]], rio: [['citadine', 0.66], ['break', 0.24], ['camionnette', 0.1]], tokyo: [['kei', 0.42], ['citadine', 0.3], ['break', 0.18], ['camionnette', 0.1]] };
 
 // ───────────────────────────────────────────────────────────────── la lumière de la rue
@@ -135,8 +137,10 @@ const BOISB = '#8a5f38', FERB = '#3b4145';
 const banc = () => { const l = []; for (let k = 0; k < 4; k++) l.push(bte(1.7, 0.035, 0.09, 0, 0.45, -0.16 + k * 0.11, BOISB)); for (let k = 0; k < 3; k++) l.push(bte(1.7, 0.09, 0.03, 0, 0.6 + k * 0.12, -0.25 - k * 0.035, BOISB)); for (const s of [-1, 1]) l.push(bte(0.05, 0.45, 0.42, s * 0.7, 0.225, 0, FERB), bte(0.05, 0.55, 0.05, s * 0.7, 0.68, -0.29, FERB)); return souder(l); };
 const corbeille = () => souder([tub(0.2, 0.23, 0.72, 0, 0.14, 0, '#33403a', 10), tub(0.245, 0.245, 0.06, 0, 0.84, 0, '#1d2421', 10), tub(0.03, 0.03, 0.2, 0, 0, 0, FERB, 6)]);
 const potelet = () => souder([tub(0.038, 0.038, 0.95, 0, 0, 0, '#3a3f43', 7), tub(0.04, 0.04, 0.09, 0, 0.78, 0, '#e6e6e2', 7), teindre(new THREE.SphereGeometry(0.052, 7, 5).translate(0, 0.97, 0), '#3a3f43')]);
-/** Un store de boutique, d'un mètre de large (étiré à celle de la vitrine), deux tons. */
-const store = () => { const l = [], n = 10; for (let k = 0; k < n; k++) { const x = -0.5 + (k + 0.5) / n, c = k % 2 ? '#efe9dc' : PEINT; l.push(teindre(new THREE.BoxGeometry(1 / n, 0.02, 1.32).rotateX(0.42).translate(x, 2.93, 0.62), c), teindre(new THREE.BoxGeometry(1 / n, 0.2, 0.015).translate(x, 2.58, 1.225), c)); } return souder(l); };
+/** À Roubaix, les métiers qui ont un store, et ceux qui sortent des tables (l'ordre des enseignes, facades.js). */
+const STORES = new Set([1, 3, 7, 8, 9, 10, 13]), TERRASSES = new Set([2, 3, 10, 13]);
+/** Un store de boutique, d'un mètre de large (étiré à celle de la vitrine), deux tons, ou d'une seule toile. */
+const store = (uni = false) => { const l = [], n = 10; for (let k = 0; k < n; k++) { const x = -0.5 + (k + 0.5) / n, c = k % 2 && !uni ? '#efe9dc' : PEINT; l.push(teindre(new THREE.BoxGeometry(1 / n, 0.02, 1.32).rotateX(0.42).translate(x, 2.93, 0.62), c), teindre(new THREE.BoxGeometry(1 / n, 0.2, 0.015).translate(x, 2.58, 1.225), c)); } return souder(l); };
 const terrasse = () => { const l = [tub(0.02, 0.02, 0.72, 0, 0, 0, FERB, 6), tub(0.2, 0.2, 0.02, 0, 0, 0, FERB, 10), tub(0.33, 0.33, 0.03, 0, 0.72, 0, '#d9d3c4', 14)]; for (const s of [-1, 1]) { const x = s * 0.66; l.push(bte(0.4, 0.03, 0.4, x, 0.45, 0, PEINT), bte(0.03, 0.42, 0.38, x + s * 0.19, 0.67, 0, PEINT, 0, s * -0.12)); for (const a of [-0.17, 0.17]) for (const b of [-0.17, 0.17]) l.push(bte(0.022, 0.45, 0.022, x + a, 0.225, b, FERB)); } return souder(l); };
 const parasol = () => { const l = [tub(0.022, 0.022, 2.35, 0, 0, 0, '#dcd8cc', 6)], n = 10, c = new THREE.ConeGeometry(1.35, 0.46, n, 1, true).translate(0, 2.2, 0).toNonIndexed(), P = c.attributes.position, C = new Float32Array(P.count * 3); for (let k = 0; k < P.count; k++) { const m = Math.floor(k / 6); C.set(m % 2 ? lin('#f4efe2') : PEINT, k * 3); } c.setAttribute('color', new THREE.BufferAttribute(C, 3)); const d = c.clone(); { const A = d.attributes.position, N = d.attributes.normal; for (let k = 0; k < A.count; k += 3) for (const q of [A, N]) { const a = [q.getX(k + 1), q.getY(k + 1), q.getZ(k + 1)]; q.setXYZ(k + 1, q.getX(k + 2), q.getY(k + 2), q.getZ(k + 2)); q.setXYZ(k + 2, ...a); } for (let k = 0; k < N.count; k++) N.setXYZ(k, -N.getX(k), -N.getY(k) + 0.4, -N.getZ(k)); } l.push(c, d);
   for (const s of [-1, 1]) l.push(bte(0.55, 0.03, 1.15, s * 0.62, 0.2, 0.7, PEINT, 0, 0), teindre(new THREE.BoxGeometry(0.55, 0.03, 0.72).rotateX(0.95).translate(s * 0.62, 0.46, 0.02), PEINT), bte(0.03, 0.2, 1.1, s * 0.38, 0.1, 0.7, '#c9c5b8'), bte(0.03, 0.2, 1.1, s * 0.86, 0.1, 0.7, '#c9c5b8')); return souder(l); };
@@ -187,9 +191,9 @@ export function meubler({ d, monde, solide, hors, cache = () => false, pres, vit
   { const cadre = [0.5, 0.06], A = matiereImage(affiches(), 'affiches', { choix: 4, jour: 0.1, nuit: 1.15 }), g = sansCouleur([plaque(1.3, 1.94, 0.16, 1.72, [0.01, 0.252, 0.99, 0.994], cadre), plaque(1.42, 2.1, 0.12, 1.72, [0.5, 0.06, 0.5, 0.06], cadre), plaque(0.34, 0.7, 0.12, 0.35, [0.5, 0.06, 0.5, 0.06], cadre)]); lot(g, A, panneaux, fin ? 40 : 18, fin ? 220 : 120, { sansCouleur: true }); for (const q of panneaux) lampes.push({ x: q.x, z: q.z, r: 4.6, c: [0.9, 0.86, 0.8] }); }
   // les boutiques : un store sur deux ou trois, des tables dehors
   if (monde !== 'tokyo') {
-    const TOILES = couleurs(['#8f1f22', '#1f4d3a', '#22385f', '#b5651d', '#3a3a3d', '#c9a227', '#7a2b45']), stores = [], tables = [], H = couleurs(['#8f1f22', '#c9a227', '#31597c', '#e8e4da', '#3f6a4a']);
-    for (const q of vitrines) { const t = r(), l = Math.min(q.l - 0.44, 13), a = Math.atan2(q.nx, q.nz); if (t < 0.5) stores.push({ x: q.x + q.nx * 0.04, z: q.z + q.nz * 0.04, r: a, ex: l, c: tirer(TOILES) }); if (r() < 0.4) { const n = Math.min(3, Math.floor(l / 2.4)), c = tirer(H); for (let k = 0; k < n; k++) { const e = (k - (n - 1) / 2) * 2.2, x = q.x + q.nx * 1.5 - q.nz * e, z = q.z + q.nz * 1.5 + q.nx * e; if (vide(x, z, 0.5) && hors(x, z)) tables.push({ x, z, r: a + (r() - 0.5) * 0.5, c }); } } }
-    lot(store(), objets, stores, fin ? 60 : 24, fin ? 170 : 90); lot(terrasse(), objets, tables, fin ? 46 : 18, fin ? 90 : 45); obstacles.push([tables, 0.42, 0.8]);
+    const nord = monde === 'nord', TOILES = couleurs(['#8f1f22', '#1f4d3a', '#22385f', '#b5651d', '#3a3a3d', '#c9a227', '#7a2b45']), stores = [], tables = [], H = couleurs(['#8f1f22', '#c9a227', '#31597c', '#e8e4da', '#3f6a4a']);
+    for (const q of vitrines) { const t = r(), l = Math.min(q.l - 0.44, 13), a = Math.atan2(q.nx, q.nz); if (nord ? t < 0.42 && STORES.has(q.k) && q.l < 8.5 : t < 0.5) stores.push({ x: q.x + q.nx * 0.04, z: q.z + q.nz * 0.04, r: a, ex: l, c: tirer(TOILES) }); if (r() < 0.4 && (!nord || TERRASSES.has(q.k))) { const n = Math.min(3, Math.floor(l / 2.4)), c = tirer(H); for (let k = 0; k < n; k++) { const e = (k - (n - 1) / 2) * 2.2, x = q.x + q.nx * 1.5 - q.nz * e, z = q.z + q.nz * 1.5 + q.nx * e; if (vide(x, z, 0.5) && hors(x, z)) tables.push({ x, z, r: a + (r() - 0.5) * 0.5, c }); } } }
+    lot(store(nord), objets, stores, fin ? 60 : 24, fin ? 170 : 90); lot(terrasse(), objets, tables, fin ? 46 : 18, fin ? 90 : 45); obstacles.push([tables, 0.42, 0.8]);
   }
   if (monde === 'nord') { // une ou trois baraques à frites, près des premières places
     const f = []; for (const p of pres.filter((q) => !q.porte && !q.sol).slice(0, 6)) for (let k = 0; k < 40 && f.length < (d.routes.length > 700 ? 3 : 1); k++) { const a = k * 2.4, e = p.r + 7 + k * 0.5, x = p.x + Math.sin(a) * e, z = p.z + Math.cos(a) * e; if (vide(x, z, 3.4) && vide(x, z, 1.5) && ![[0, 0], [3.4, 0], [-3.4, 0], [0, 3.4], [0, -3.4]].some(([i, j]) => terrain(x + i, z + j)) && !autos.some((q) => (q.x - x) ** 2 + (q.z - z) ** 2 < 25) && !f.some((q) => (q.x - x) ** 2 + (q.z - z) ** 2 < 2500) && hors(x, z)) { f.push({ x, z, r: Math.atan2(p.x - x, p.z - z) }); break; } }

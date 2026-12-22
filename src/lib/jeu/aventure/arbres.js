@@ -113,9 +113,9 @@ function touffes(r, P, n = P.n, gros = 1) {
   const T = [], h = P.haut - P.bas; for (let k = 0; k < n; k++) { const u = (k + 0.5) / n, a = k * 2.39996 + r() * 0.5, t = P.t * gros * (0.80 + r() * 0.42) * (1 - 0.22 * u), R = Math.max(0, P.l * P.profil(u) - t * 0.62) * (0.86 + r() * 0.20); T.push([Math.sin(a) * R, P.bas + t * P.e * 0.55 + u * (h - t * P.e * 1.1) + (r() - 0.5) * 0.03, Math.cos(a) * R, t, P.e]); }
   for (let k = 0; k < Math.round(n / 6); k++) T.push([(r() - 0.5) * P.l * 0.4, P.bas + h * (0.34 + k * 0.2), (r() - 0.5) * P.l * 0.4, P.t * gros * 1.12, P.e]); return T;
 }
-/** Le tronc, sa flèche, et une branche jusqu'au pied de chaque touffe. n : les côtés du tronc ; gros : son épaisseur ; blanc : l'écorce d'un bouleau. */
-function charpente(E, r, P, T, n, { gros = 1, blanc = false, branches = T.length } = {}) {
-  const fleche = P.bas + (P.haut - P.bas) * 0.78, p = (y) => v3(Math.sin(y * 7.3) * 0.012 * (y > 0.05 ? 1 : 0), y, Math.cos(y * 5.1) * 0.010 * (y > 0.05 ? 1 : 0)), at = [-0.02, 0.018, 0.09, P.bas * 0.75 + 0.03, P.bas + (P.haut - P.bas) * 0.34, fleche], e = [0.0290, 0.0205, 0.0165, 0.0135, 0.0080, 0.0022].map((q) => q * gros);
+/** Le tronc, sa flèche, et une branche jusqu'au pied de chaque touffe. n : les côtés du tronc ; gros : l'épaisseur des branches ; tronc : la sienne ; blanc : l'écorce d'un bouleau. */
+function charpente(E, r, P, T, n, { gros = 1, tronc = gros, blanc = false, branches = T.length } = {}) {
+  const fleche = P.bas + (P.haut - P.bas) * 0.78, p = (y) => v3(Math.sin(y * 7.3) * 0.012 * (y > 0.05 ? 1 : 0), y, Math.cos(y * 5.1) * 0.010 * (y > 0.05 ? 1 : 0)), at = [-0.02, 0.018, 0.09, P.bas * 0.75 + 0.03, P.bas + (P.haut - P.bas) * 0.34, fleche], e = [0.0225, 0.0158, 0.0128, 0.0108, 0.0068, 0.0020].map((q) => q * tronc);
   E.bois = blanc ? 0.75 : 1; E.tube(at.map(p), e, n);
   for (const [x, y, z, t] of T.slice(0, branches)) {
     const R = Math.hypot(x, z), y0 = Math.max(P.bas * 0.72, Math.min(fleche * 0.94, y - 0.05 - R * (P === PORTS.haut ? 1.5 : 0.62))), a = p(y0), b = v3(x * 0.92, y - t * (P.tombe ? -0.15 : 0.12), z * 0.92), m = a.clone().lerp(b, 0.5).add(v3(x * 0.10, P.tombe ? 0.04 : -0.014, z * 0.10)), g = gros * (0.0052 + 0.010 * Math.max(0, 1 - y0 / fleche) + R * 0.006);
@@ -156,7 +156,7 @@ function conifere(graine, { etages = 13, tour = 6, bois = 6, gros = 1 } = {}) {
 }
 /** Un arbre nu : la charpente, des branches qui se divisent, et de fins rameaux au bout. */
 function nu(graine, n = 7, port = 'rond') {
-  const r = alea(graine), E = new Plant(), P = PORTS[port], T = touffes(r, P, n > 5 ? 15 : 9, 1), bouts = [], O = v3(0, 1, 0), gros = n > 5 ? 1 : 1.9; charpente(E, r, P, T, n, { gros }); // (de loin, des branches plus grosses : fines comme de près, elles disparaîtraient et les rameaux flotteraient)
+  const r = alea(graine), E = new Plant(), P = PORTS[port], T = touffes(r, P, n > 5 ? 15 : 9, 1), bouts = [], O = v3(0, 1, 0), gros = n > 5 ? 1 : 1.9; charpente(E, r, P, T, n, { gros, tronc: n > 5 ? 1 : 1.2 }); // (de loin, des branches plus grosses : fines comme de près, elles disparaîtraient et les rameaux flotteraient)
   const pousser = (a, dir, l, e, k) => { const b = a.clone().addScaledVector(dir, l), m = a.clone().lerp(b, 0.5).add(v3((r() - 0.5) * l * 0.3, (r() - 0.3) * l * 0.2, (r() - 0.5) * l * 0.3)); if (n > 5 || k) E.tube([a, m, b], [e, e * 0.72, e * 0.40], 3, 0.7); bouts.push([a, b, dir]); if (k) for (let i = 0; i < 2; i++) pousser(a.clone().lerp(b, 0.45 + r() * 0.4), dir.clone().add(v3((r() - 0.5) * 1.6, (r() - 0.25) * 0.8, (r() - 0.5) * 1.6)).normalize(), l * 0.66, e * 0.6, k - 1); };
   for (const [x, y, z, t] of T) { const b = v3(x * 0.92, y - t * 0.12, z * 0.92); pousser(b, v3(x * 2.6 + (r() - 0.5) * 0.7, 0.55 + r() * 0.5, z * 2.6 + (r() - 0.5) * 0.7).normalize(), 0.085 + r() * 0.04, 0.0036, n > 5 ? 1 : 0); }
   for (const [a, b, dir] of bouts) for (const s of n > 5 ? [0, 1] : [0]) { const d = new THREE.Vector3().crossVectors(dir, O); if (d.lengthSq() < 1e-4) d.set(1, 0, 0); d.normalize().applyAxisAngle(dir, s * 1.57 + r()); const l = (n > 5 ? 0.088 : 0.150) + r() * 0.03, c = a.clone().lerp(b, 0.4).addScaledVector(dir, l * 0.86); E.carte(c, d.multiplyScalar(l * 0.92), dir.clone().multiplyScalar(l), CASES.rameaux, () => dir.clone().add(O).normalize(), () => 1, 1); }

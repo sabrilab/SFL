@@ -17,7 +17,8 @@ import * as THREE from 'three';
 import { lireVille, creerSolide, rectangle, rueProche, dedans, planRues, planChaussee, sensRues, REGIONS, VILLES, SURFACE } from './geo.js';
 import { BASE, respirer, alea, toile, image } from './matieres.js';
 import { eclairer } from './lumiere.js';
-import { tisser, percer, matiereBatiments } from './facades.js';
+import { tisser, percer, Reliefs } from './couture.js';
+import { matiereBatiments } from './facades.js';
 import { essences, matiereArbres } from './arbres.js';
 import { meubler } from './mobilier.js';
 import { relever, degager, Fusion, Ruban } from './releve.js';
@@ -49,7 +50,7 @@ class Semis {
     this.suite?.maj(x, z, true);
   }
 }
-/** La peinture des rues : les tirets de l'axe (rues passantes à double sens), les passages piétons aux carrefours. */
+/** La peinture des rues : les tirets de l'axe (rues passantes à double sens), les passages piétons aux carrefours. Rend des triangles. */
 function marquage(routes, passages, releve = null) {
   const P = [], quad = (x, z, ux, uz, a, b) => { const c = [[-a, -b], [a, -b], [a, b], [-a, b]].map(([i, j]) => [x + ux * i - uz * j, z + uz * i + ux * j]); for (const k of [0, 2, 1, 0, 3, 2]) P.push(c[k][0], 0.03, c[k][1]); };
   if (releve) { // une ville relevée : ses vrais passages, et des tirets là où la rue est assez large pour deux files
@@ -72,8 +73,17 @@ function marquage(routes, passages, releve = null) {
     let total = 0, reste = 0.5; for (let k = 2; k < p.length; k += 2) total += Math.hypot(p[k] - p[k - 2], p[k + 1] - p[k - 1]);
     for (let k = 2; k < p.length; k += 2) { const dx = p[k] - p[k - 2], dz = p[k + 1] - p[k - 1], l = Math.hypot(dx, dz); if (l < 0.05) continue; let d = reste; for (; d < l; d += 0.95) quad(p[k - 2] + (dx / l) * d, p[k - 1] + (dz / l) * d, dx / l, dz / l, 0.24, total > 22 ? 2.8 : 1.8); reste = d - l; }
   }
-  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(P.map((_, i) => (i % 3 === 1 ? 1 : 0)), 3));
-  const m = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ color: '#b9b7b0', polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 })); m.receiveShadow = true; m.name = 'marquage'; return m;
+  return P;
+}
+/** Cette peinture, usée par les roues, taillée en carrés : on ne dessine que ceux d'autour. */
+class Peinture {
+  constructor(P, rayon, pas = 150) {
+    this.groupe = new THREE.Group(); this.groupe.name = 'peinture'; this.rayon = rayon + pas * 0.7; const cases = new Map(); for (let k = 0; k < P.length; k += 18) { const x = Math.floor(P[k] / pas), z = Math.floor(P[k + 2] / pas), c = `${x},${z}`; let l = cases.get(c); if (!l) cases.set(c, (l = { x: (x + 0.5) * pas, z: (z + 0.5) * pas, P: [] })); for (let i = 0; i < 18; i++) l.P.push(P[k + i]); }
+    const mat = new THREE.MeshLambertMaterial({ color: '#b9b7b0', transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }); mat.onBeforeCompile = (s) => { s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vPe;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvPe = position.xz;');
+      s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vPe;').replace('#include <color_fragment>', 'float use = texture2D(tBruit, vPe / 1.9).r * .55 + texture2D(tBruit, vPe / 9.7).g * .45, grain = texture2D(tBruit, vPe / .37).r; diffuseColor.rgb *= .80 + .24 * grain; diffuseColor.a = (.94 - .30 * grain) * (1. - smoothstep(.56, .80, use + .16 * grain));'); }; mat.customProgramCacheKey = () => 'bola-peinture-v1';
+    for (const l of cases.values()) { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(l.P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(l.P.map((_, i) => (i % 3 === 1 ? 1 : 0)), 3)); const m = new THREE.Mesh(g, mat); m.receiveShadow = true; m.matrixAutoUpdate = false; m.userData = l; l.P = null; this.groupe.add(m); }
+  }
+  maj(x, z, bas) { for (const m of this.groupe.children) m.visible = bas && Math.hypot(m.userData.x - x, m.userData.z - z) < this.rayon; }
 }
 
 /** La promenade de Copacabana : un ruban de pavés noirs et blancs, en vagues le long de la mer. */
@@ -123,10 +133,10 @@ export async function monterVille(nom, sol, { fin = false, surProgres = () => {}
   const groupe = new THREE.Group(); groupe.name = `ville-${nom}`; groupe.position.set(v.x, 0, v.z);
   // la distance au bord de la rue, lue dans le plan ; les grandes rues ont le leur, plus grossier
   const lire = (d, n) => (x, z) => { const i = Math.floor(((x + v.demi) / (2 * v.demi)) * n), j = Math.floor(((z + v.demi) / (2 * v.demi)) * n); return i < 0 || j < 0 || i >= n || j >= n ? -8 : (d[j * n + i] - 128) / 16; };
-  const rueA = lire(plan, px), passanteA = lire(planRues(donnees.routes.filter((q) => q.rang <= 3 && q.l > 5), v.demi, 1024), 1024), vitrines = [], portes = [];
+  const rueA = lire(plan, px), passanteA = lire(planRues(donnees.routes.filter((q) => q.rang <= 3 && q.l > 5), v.demi, 1024), 1024), vitrines = [], portes = [], ctx = { monde: v.monde, rueA, passanteA };
   const mat = eclairer(matiereBatiments(sol.uniformes, v.monde, v.demi), U, { recul: 0.7, ombrage: 0.3, mur: true }), carres = new Map();
   for (const b of donnees.bats) { if (b.monument) continue; const k = `${Math.floor(b.p[0] / CARRE)},${Math.floor(b.p[1] / CARRE)}`; if (!carres.has(k)) carres.set(k, []); carres.get(k).push(b); }
-  const geos = []; let fait = 0; for (const l of carres.values()) { const geo = tisser(l, { monde: v.monde, rueA, passanteA, vitrines, portes }); if (geo.attributes.position.count) { const m = new THREE.Mesh(geo, mat); m.castShadow = m.receiveShadow = true; m.matrixAutoUpdate = false; m.layers.enable(1); groupe.add(m); geos.push(geo); } if (++fait % 6 === 0) { surProgres(0.4 + (0.5 * fait) / carres.size); await respirer(); } }
+  const geos = []; let fait = 0; for (const l of carres.values()) { const geo = tisser(l, { ...ctx, vitrines, portes }); if (geo.attributes.position.count) { const m = new THREE.Mesh(geo, mat); m.castShadow = m.receiveShadow = true; m.matrixAutoUpdate = false; m.layers.enable(1); groupe.add(m); geos.push(geo); } if (++fait % 6 === 0) { surProgres(0.4 + (0.5 * fait) / carres.size); await respirer(); } }
   const lieux = await monter(connus, { U, monde: v.monde, fin }); groupe.add(lieux.groupe); geos.push(...lieux.geos);
   // les maisons où l'on entre, choisies une fois les façades cousues : le mur leur fait la place, la rue reste libre devant
   const ouvertes = maisons?.({ donnees, solide, vitrines, portes }) ?? [], magasins = vitrines.filter((q) => !q.prise); for (const q of ouvertes) { const b = q.genre === 'boutique'; if (q.mur) percer(q.mur); places.push({ x: q.x + q.nx * 1.7, z: q.z + q.nz * 1.7, r: b ? 3.6 : 2, porte: q }); }
@@ -142,9 +152,11 @@ export async function monterVille(nom, sol, { fin = false, surProgres = () => {}
   // la rue : voitures garées, lampadaires, mobilier (mobilier.js)
   const terrain = (x, z) => sports.some((s) => dedans(x, z, s.p)), cadres = sports.map((s) => rectangle(s.p)).filter(Boolean), contre = (x, z) => cadres.some((t) => { const i = x - t.x, j = z - t.z; return Math.abs(i * t.ux + j * t.uz) < t.a + 3 && Math.abs(j * t.ux - i * t.uz) < t.b + 3; }); let releve = null;
   if (donnees.releve) { donnees.clotures = degager(donnees.clotures, (x, z) => hors(x, z) && !contre(x, z)); releve = relever({ d: donnees, solide, hors, cache, terrain: contre, bord }); solide.clore(donnees.clotures); await respirer(); }
+  // les corniches, les appuis, les lucarnes, les murets des cours : autour du joueur seulement
+  const reliefs = v.monde === 'nord' ? new Reliefs({ bats: donnees.bats, clotures: donnees.clotures ?? [], ctx, mat, groupe, rayon: fin ? 200 : 95, libre: (x, z) => !ouvertes.some((q) => Math.hypot(q.x - x, q.z - z) < (q.genre === 'boutique' ? 3.9 : 1.15)) }) : null;
   const meubles = meubler({ d: donnees, releve, monde: v.monde, solide, hors, cache, pres: places, vitrines: magasins, portes, fin, U, r, promenade: lignes(SURFACE.PROMENADE), terrain, rueA }), { autos, mats } = meubles;
   solide.garer(autos); solide.planter(arbres, 0.2, 3.2); solide.planter(mats, 0.09, 5); for (const [l, r2, h] of [...meubles.obstacles, ...sportifs.murs]) solide.planter(l, r2, h);
-  groupe.add(marquage(donnees.routes, lignes(SURFACE.PASSAGE), releve && { passages: donnees.passages, bord }), meubles.extra); if (lignes(SURFACE.PROMENADE).length) groupe.add(promenade(lignes(SURFACE.PROMENADE)));
+  const peinture = new Peinture(marquage(donnees.routes, lignes(SURFACE.PASSAGE), releve && { passages: donnees.passages, bord }), fin ? 420 : 260); groupe.add(peinture.groupe, meubles.extra); if (lignes(SURFACE.PROMENADE).length) groupe.add(promenade(lignes(SURFACE.PROMENADE)));
   for (const q of meubles.lots) { if (q.vernis) eclairer(q.mat, U, { vernis: q.vernis, ombrage: 0.2 }); const a = new Semis(q.geo, q.mat, q.max, q.rayon, q.l, q.ombre); if (q.lumiere) { a.mesh.receiveShadow = false; a.mesh.renderOrder = 4; } semis.push(a); if (q.loin) semis.push(new Semis(q.loin.geo, q.mat, q.loin.max, q.loin.rayon, q.l, false, a)); }
   if (releve) semis.push(new Fusion(releve.menus, meubles.objets, fin ? 90000 : 42000, fin ? 110 : 60), new Fusion(releve.hautes, meubles.objets, fin ? 24000 : 12000, fin ? 320 : 190), new Ruban(releve.grilles, fin ? 3400 : 1500, fin ? 300 : 160)); // (un seul maillage chacun)
   for (const s of semis) { s.mesh.visible = false; s.mesh.layers.enable(1); groupe.add(s.mesh); }
@@ -156,7 +168,7 @@ export async function monterVille(nom, sol, { fin = false, surProgres = () => {}
     lampes: [...meubles.lampes, ...sportifs.lampes, ...magasins.map((q) => ({ x: q.x + q.nx * 0.2, z: q.z + q.nz * 0.2, r: 5 + Math.min(4, q.l * 0.35), c: [1.15, 0.88, 0.55], nx: q.nx, nz: q.nz })), ...ouvertes.map((q) => ({ x: q.x + q.nx * 0.3, z: q.z + q.nz * 0.3, ...(q.genre === 'boutique' ? { r: 7.5, c: [1.8, 1.55, 1.2] } : { r: 4.6, c: [1.3, 0.95, 0.55] }), nx: q.nx, nz: q.nz }))], maisons: ouvertes, taches: [...arbres.map((q) => ({ x: q.x, z: q.z, r: 1.5 + q.e * 0.12, a: 0.42 })), ...autos.map((q) => ({ x: q.x, z: q.z, r: 2.6, a: 0.8 }))],
     rue: (x, z, l) => rueProche(donnees.routes, x, z, l),
     /** (x, z) dans le repère de la ville ; de haut, les petits objets ne se voient pas. */
-    maj(x, z, altitude) { const bas = altitude < 260; for (const s of semis) { s.mesh.visible = bas; if (bas) s.maj(x, z); } sportifs.maj(x, z, bas); lieux.maj(x, z, bas); },
+    maj(x, z, altitude) { const bas = altitude < 260; peinture.maj(x, z, bas); if (reliefs) { reliefs.voir(bas); if (bas) reliefs.maj(x, z); } for (const s of semis) { s.mesh.visible = bas; if (bas) s.maj(x, z); } sportifs.maj(x, z, bas); lieux.maj(x, z, bas); },
     liberer() { groupe.traverse((o) => { o.geometry?.dispose(); if (o.isInstancedMesh) o.dispose(); }); mat.dispose(); lieux.liberer(); },
   };
 }

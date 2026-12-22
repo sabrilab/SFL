@@ -60,7 +60,7 @@ export function lireVille(tampon) {
   return {
     releve: true,
     bats: liste(() => {
-      const n = u8(), b = { genre: u8(), mur: u8(), alea: u8() / 255, h: u16() / 20, faite: u16() / 20, mitoyen: u32(), rues: u32() }, t = u8(); b.toit = { sorte: t & 3, dir: (t >> 2) & 1, dec: i8() / 10 }; b.teinte = u8(); const np = u8(), nb = u8(); b.p = points(n, m); b.voisins = new Float32Array(n); for (let k = 0; k < Math.min(32, n); k++) if (b.mitoyen & (1 << k)) b.voisins[k] = u8() / 5;
+      const n = u8(), b = { genre: u8(), mur: u8(), alea: u8() / 255, h: u16() / 20, faite: u16() / 20, mitoyen: u32(), rues: u32() }, t = u8(); b.toit = { sorte: t & 3, dir: (t >> 2) & 1, couleur: t >> 3, dec: i8() / 10 }; b.teinte = u8(); const np = u8(), nb = u8(); b.p = points(n, m); b.voisins = new Float32Array(n); for (let k = 0; k < Math.min(32, n); k++) if (b.mitoyen & (1 << k)) b.voisins[k] = u8() / 5;
       b.portes = Array.from({ length: np }, () => ({ k: u8(), u: u16() / 100, l: u8() / 36 })); b.boutiques = Array.from({ length: nb }, () => ({ k: u8(), m: u8() })); return b;
     }),
     chaussee: liste(suite),

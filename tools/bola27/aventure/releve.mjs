@@ -15,7 +15,9 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { gunzipSync, gzipSync } from 'node:zlib';
+import sharp from 'sharp';
 import { VILLES, OBJET, CLOTURE, lireVille, rectangle, dedans } from '../../../src/lib/jeu/aventure/geo.js';
+import { teinteToit } from '../../../src/lib/jeu/aventure/gouts.js';
 
 const ICI = dirname(fileURLToPath(import.meta.url)), SORTIE = join(ICI, '../../../public/jeu/aventure'), KY = 111240;
 const [nom, ...args] = process.argv.slice(2), CACHE = args.includes('--cache') ? args[args.indexOf('--cache') + 1] : '/tmp/geo';
@@ -169,7 +171,8 @@ function boiser({ arbres, points }, dansBat, M) {
   const n0 = L.length; for (const p of points) if (['HVG', 'HVH', 'HVY'].includes(p.t) && dedansVille(p) && !dansBat(p.x, p.z) && !pres(p.x, p.z, 2.4)) { const m = mesurer(p.x, p.z, 1.6), q = { x: p.x, z: p.z, g: 0, ...m }; if (q.h < 2.4) { if (q.h > 1.2) continue; jeune(q); } poser(q); }
   const n1 = L.length, H = []; // le reste : les cimes, de la plus haute à la plus basse
   for (let z = -D + 2; z < D - 2; z += 1) for (let x = -D + 2; x < D - 2; x += 1) { const v = sursol(x, z); if (!(v > 3.2 && v < 34)) continue; let haut = true; for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, 1], [1, -1], [-1, -1], [2, 0], [-2, 0], [0, 2], [0, -2]]) if (sursol(x + a, z + b) > v) { haut = false; break; } if (!haut) continue; if ([[0, 0], [1.6, 0], [-1.6, 0], [0, 1.6], [0, -1.6]].some(([a, b]) => dansBat(x + a, z + b))) continue; H.push([v, x, z]); }
-  H.sort((a, b) => b[0] - a[0]); for (const [v, x, z] of H) { if (M[px(z) * W + px(x)] === 1) continue; const e = Math.max(2.6, Math.min(7, v * 0.42)); if (pres(x, z, e)) continue; const m = mesurer(x, z, 1); if (m.r < 0.9 || m.r > 8.5) continue; // (un arbre n'est pas lisse : ses hauteurs se dispersent, celles d'un toit s'alignent)
+  H.sort((a, b) => b[0] - a[0]); for (const [v, x, z] of H) { if (M[px(z) * W + px(x)] === 1) continue; const e = Math.max(2.6, Math.min(7, v * 0.42)); if (pres(x, z, e)) continue; let mur = false; for (let k = 0; k < 12 && !mur; k++) for (const d of [1.2, 2, 2.8]) { const X = x + Math.cos(k * 0.5236) * d, Z = z + Math.sin(k * 0.5236) * d; if (dansBat(X, Z) && sursol(X, Z) > v - 1.6) { mur = true; break; } } if (mur) continue; // (un bout de toit qui dépasse de la carte n'est pas un arbre)
+    const m = mesurer(x, z, 1); if (m.r < 0.9 || m.r > 8.5 || m.r < v * 0.13) continue; // (un arbre n'est pas lisse : ses hauteurs se dispersent, celles d'un toit s'alignent)
     const l = []; for (let k = 0; k < 12; k++) l.push(sursol(x + Math.cos(k) * m.r * 0.6, z + Math.sin(k) * m.r * 0.6)); const moy = l.reduce((a, b) => a + b, 0) / 12, ec = Math.sqrt(l.reduce((a, b) => a + (b - moy) ** 2, 0) / 12); if (!(ec > 0.28)) continue; poser({ x, z, g: 0, ...m, jardin: true }); }
   dit(L.length, 'arbres :', n0, "de l'inventaire,", n1 - n0, 'du relevé,', L.length - n1, 'au laser'); return L;
 }
@@ -192,7 +195,13 @@ function meubler({ points }, bord, facade, dansBat, M) {
 
 // ───────────────────────────────────────────────────────────────── les bâtiments : leur côté rue, leurs portes, leur toit
 const cote = (b, k) => { const n = b.p.length / 2, A = [b.p[k * 2], b.p[k * 2 + 1]], B = [b.p[((k + 1) % n) * 2], b.p[((k + 1) % n) * 2 + 1]], l = Math.hypot(B[0] - A[0], B[1] - A[1]) || 1e-6; return { A, B, l, ux: (B[0] - A[0]) / l, uz: (B[1] - A[1]) / l, nx: (B[1] - A[1]) / l, nz: -(B[0] - A[0]) / l }; };
-/** b.rues : un bit par mur qui regarde la rue, même derrière un jardin. b.lots : les murs partagés entre plusieurs maisons (les points « mitoyen » du relevé) reçoivent un sommet à chaque limite. */
+/** b.rues : un bit par mur qui regarde la rue, même derrière un jardin. */
+function regarder(b, M, dansBat) {
+  b.rues = 0; let rues = 0; const n = Math.min(32, b.p.length / 2);
+  for (let k = 0; k < n; k++) { if (b.mitoyen & (1 << k)) continue; const c = cote(b, k); if (c.l < 1.2) continue; let vue = 0; for (const t of [0.5, 0.22, 0.78]) { const x = c.A[0] + c.ux * c.l * t, z = c.A[1] + c.uz * c.l * t; for (let d = 0.5; d < 16; d += 0.5) { const X = x + c.nx * d, Z = z + c.nz * d, i = px(Z) * W + px(X); if (X < -D || X > D || Z < -D || Z > D) break; if (d > 0.6 && dansBat(X, Z)) break; if (M[i] === 1 || M[i] === 2) { vue++; break; } } } if (vue >= 2) { b.rues |= 1 << k; rues++; } }
+  b.rues >>>= 0; return rues;
+}
+/** Les murs partagés entre plusieurs maisons (les points « mitoyen » du relevé) reçoivent un sommet à chaque limite ; puis chaque bâtiment cherche sa rue. */
 function versLaRue(bats, { points }, M, dansBat) {
   const mit = new Grille(4); let coupes = 0, rues = 0; for (const p of points) if (p.t === 'HHM') mit.mettre(p.x, p.z, p.x, p.z, p);
   for (const b of bats) {
@@ -202,11 +211,35 @@ function versLaRue(bats, { points }, M, dansBat) {
       T.sort((x, y) => x - y); const U = []; for (const t of T) if (!U.length || t - U.at(-1) > 2.6) U.push(t); if (!U.length || b.p.length / 2 + U.length > 32) continue;
       const p = [...b.p]; p.splice(k * 2 + 2, 0, ...U.flatMap((t) => [c.A[0] + c.ux * t, c.A[1] + c.uz * t])); b.p = Float32Array.from(p); const bas = b.mitoyen & ((1 << k) - 1), moi = (b.mitoyen >>> k) & 1, haut = k < 31 ? b.mitoyen >>> (k + 1) : 0; let m = bas; for (let i = 0; i <= U.length; i++) if (moi) m |= 1 << (k + i); if (k + 1 + U.length < 32) m |= haut << (k + 1 + U.length); b.mitoyen = m >>> 0; b.lots = true; coupes += U.length;
     }
-    b.rues = 0; const n = Math.min(32, b.p.length / 2);
-    for (let k = 0; k < n; k++) { if (b.mitoyen & (1 << k)) continue; const c = cote(b, k); if (c.l < 1.2) continue; let vue = 0; for (const t of [0.5, 0.22, 0.78]) { const x = c.A[0] + c.ux * c.l * t, z = c.A[1] + c.uz * c.l * t; for (let d = 0.5; d < 16; d += 0.5) { const X = x + c.nx * d, Z = z + c.nz * d, i = px(Z) * W + px(X); if (X < -D || X > D || Z < -D || Z > D) break; if (d > 0.6 && dansBat(X, Z)) break; if (M[i] === 1 || M[i] === 2) { vue++; break; } } } if (vue >= 2) { b.rues |= 1 << k; rues++; } }
-    b.rues >>>= 0;
+    rues += regarder(b, M, dansBat);
   }
   dit(rues, 'murs sur la rue,', coupes, 'limites de maisons retrouvées');
+}
+/** Coupe un bâtiment par une droite : [ce qui est du côté négatif de f, le reste], ou null si la droite le traverse plus d'une fois. Le bord coupé est un mur libre devant, un mur mitoyen derrière. */
+function couper(b, f) {
+  const n = b.p.length / 2, S = Array.from({ length: n }, (_, k) => { const v = f(b.p[k * 2], b.p[k * 2 + 1]); return Math.abs(v) < 0.02 ? 0.02 : v; }), moi = [[], []], mur = [[], []]; let bords = 0;
+  for (let k = 0; k < n; k++) { const j = (k + 1) % n, m = k < 32 && (b.mitoyen >>> k) & 1, c = S[k] < 0 ? 0 : 1; moi[c].push(b.p[k * 2], b.p[k * 2 + 1]); mur[c].push(m); if (S[k] < 0 === S[j] < 0) continue; bords++; const t = S[k] / (S[k] - S[j]), x = b.p[k * 2] + (b.p[j * 2] - b.p[k * 2]) * t, z = b.p[k * 2 + 1] + (b.p[j * 2 + 1] - b.p[k * 2 + 1]) * t; moi[c].push(x, z); mur[c].push(c); moi[1 - c].push(x, z); mur[1 - c].push(m); }
+  if (bords !== 2) return null;
+  return moi.map((p, c) => { // les sommets trop serrés s'en vont
+    const P = [], Q = []; for (let k = 0; k < p.length / 2; k++) { const j = (k + 1) % (p.length / 2); if (Math.hypot(p[j * 2] - p[k * 2], p[j * 2 + 1] - p[k * 2 + 1]) < 0.12 && p.length / 2 - (k - P.length / 2) > 3) continue; P.push(p[k * 2], p[k * 2 + 1]); Q.push(mur[c][k]); }
+    let m = 0, a = 0; Q.forEach((v, k) => { if (v && k < 32) m |= 1 << k; }); for (let k = 0, j = P.length / 2 - 1; k < P.length / 2; j = k++) a += P[j * 2] * P[k * 2 + 1] - P[k * 2] * P[j * 2 + 1]; return { ...b, p: Float32Array.from(P), mitoyen: m >>> 0, aire: Math.abs(a) / 2 }; });
+}
+/** Une maison de rang, au laser : le corps sur la rue, à deux pans, de huit ou neuf mètres de fond ; derrière, une annexe basse au toit plat ; parfois la cour, que la carte a prise avec. Chacune est coupée là où son toit tombe. */
+function partager(bats, M, dansBat) {
+  const R = []; let corps = 0, cours = 0;
+  for (const b of bats) {
+    R.push(b); if (b.genre !== 0) continue; let k0 = -1, m = 3.2; for (let k = 0; k < Math.min(32, b.p.length / 2); k++) if (b.rues & (1 << k)) { const l = cote(b, k).l; if (l > m) { m = l; k0 = k; } } if (k0 < 0) continue;
+    const c = cote(b, k0), sol = mediane([0.2, 0.5, 0.8].map((t) => lidar('MNT', c.A[0] + c.ux * c.l * t + c.nx, c.A[1] + c.uz * c.l * t + c.nz))), F = Array.from({ length: b.p.length / 2 }, (_, k) => -(b.p[k * 2] - c.A[0]) * c.nx - (b.p[k * 2 + 1] - c.A[1]) * c.nz), fond = Math.max(...F), H = []; if (fond < 9) continue;
+    for (let d = 0.25; d < Math.min(30, fond); d += 0.5) { const l = []; for (let t = 0.6; t < c.l - 0.4; t += 0.5) { const x = c.A[0] + c.ux * t - c.nx * d, z = c.A[1] + c.uz * t - c.nz * d; if (dedans(x, z, b.p)) l.push(lidar('MNS', x, z) - sol); } if (!l.length) break; H.push(mediane(l)); }
+    let r = 2; for (let i = 3; i < Math.min(15, H.length); i++) if (H[i] > H[r]) r = i; // le faîte, puis la marche la plus haute derrière lui
+    let i0 = -1, saut = 1.7; for (let i = Math.max(r + 2, 8); i < Math.min(r + 17, 27, H.length - 3); i++) { const s = H[i] - H[i + 2]; if (s > saut && H[i + 3] < H[i] - 1.5) { saut = s; i0 = i; } } if (i0 < 0 || H[r] < 4.4) continue;
+    let d = (i0 + 1.5) * 0.5; const f = F.filter((v) => Math.abs(v - d) < 0.8).sort((u, v) => Math.abs(u - d) - Math.abs(v - d))[0]; if (f !== undefined) d = f; // (un décroché du mur dit la limite mieux que le laser)
+    const q = couper(b, (x, z) => -(x - c.A[0]) * c.nx - (z - c.A[1]) * c.nz - d); if (!q || q[0].aire < 14) continue; const [devant, derriere] = q; R.pop(); regarder(devant, M, dansBat); R.push(devant); corps++;
+    // la cour : là où le laser touche le sol
+    let e = H.findIndex((h, i) => i * 0.5 > d + 0.6 && h < 1.3 && (H[i + 1] ?? 0) < 1.4); if (e >= 0) { const o = couper(derriere, (x, z) => -(x - c.A[0]) * c.nx - (z - c.A[1]) * c.nz - (e * 0.5)); if (o) { cours++; if (e * 0.5 - d > 1.2 && o[0].aire > 4) { regarder(o[0], M, dansBat); R.push(o[0]); } continue; } }
+    if (derriere.aire > 4 && fond - d > 1) { regarder(derriere, M, dansBat); R.push(derriere); }
+  }
+  dit(corps, 'maisons coupées de leur annexe,', cours, 'cours rendues au plein air :', R.length, 'bâtiments'); return R;
 }
 /** Les portes : les seuils du relevé (un par maison), les garages et les porches (ses lignes), posés sur leur mur ({ k, u, l }). Rend les portails des clôtures, et la grille des murs sur la rue. */
 function ouvrir(bats, { lignes, points }) {
@@ -253,6 +286,20 @@ function couvrir(bats) {
   dit('toits', JSON.stringify(n), 'écart moyen à la carte', (ecart / bats.length).toFixed(2), 'm');
 }
 
+/** La couleur de chaque toit, sur la photo aérienne (43 cm par pixel) : la médiane de ce qui est au soleil, rangée dans une palette (gouts.js, TOITS). */
+async function colorer(bats) {
+  const n = 4, p = 2048, T = n * p, I = await Promise.all(tuiles('ORTHO', 'ORTHOIMAGERY.ORTHOPHOTOS', n, p, 'image/jpeg', 'jpg').map((f) => sharp(f).removeAlpha().raw().toBuffer())); let lus = 0;
+  const lin = Float64Array.from({ length: 256 }, (_, c) => ((c /= 255) <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4)), F = (t) => (t > 0.008856 ? Math.cbrt(t) : 7.787 * t + 16 / 116);
+  const lab = (x, z) => { const i = Math.floor(((x + D) / (2 * D)) * T), j = Math.floor(((z + D) / (2 * D)) * T); if (i < 0 || j < 0 || i >= T || j >= T) return null; const q = I[((j / p) | 0) * n + ((i / p) | 0)], o = ((j % p) * p + (i % p)) * 3, r = lin[q[o]], v = lin[q[o + 1]], b = lin[q[o + 2]], y = F(0.2126 * r + 0.7152 * v + 0.0722 * b); return [116 * y - 16, 500 * (F((0.4124 * r + 0.3576 * v + 0.1805 * b) / 0.95047) - y), 200 * (y - F((0.0193 * r + 0.1192 * v + 0.9505 * b) / 1.08883))]; };
+  for (const b of bats) {
+    let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity; for (let k = 0; k < b.p.length; k += 2) { x0 = Math.min(x0, b.p[k]); x1 = Math.max(x1, b.p[k]); z0 = Math.min(z0, b.p[k + 1]); z1 = Math.max(z1, b.p[k + 1]); }
+    const Q = [], pas = Math.max(0.43, Math.sqrt(((x1 - x0) * (z1 - z0)) / 900)); for (let z = z0 + pas / 2; z < z1; z += pas) for (let x = x0 + pas / 2; x < x1; x += pas) if (dedans(x, z, b.p)) { const c = lab(x, z); if (c) Q.push(c); }
+    const pente = ((b.toit ?? 0) & 3) > 0; if (Q.length < 5) { b.couleur = teinteToit([58, 2, 3], pente); continue; }
+    Q.sort((u, v) => u[0] - v[0]); const h = Q.slice(Math.floor(Q.length * 0.45), Math.ceil(Q.length * 0.92)); b.couleur = teinteToit([0, 1, 2].map((k) => mediane(h.map((q) => q[k]))), pente); lus++;
+  }
+  dit(lus, 'toits à leur couleur');
+}
+
 /** Un mur mitoyen ne se voit qu'au-dessus du voisin : b.voisins[k], la hauteur du voisin le plus bas contre ce mur (0 : rien contre lui). */
 function adosser(bats) {
   const G = new Map(), C = 14, boites = bats.map((b) => { let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity; for (let k = 0; k < b.p.length; k += 2) { x0 = Math.min(x0, b.p[k]); x1 = Math.max(x1, b.p[k]); z0 = Math.min(z0, b.p[k + 1]); z1 = Math.max(z1, b.p[k + 1]); } return [x0, x1, z0, z1]; });
@@ -292,7 +339,7 @@ class Ecrit {
 }
 function ecrire(v) {
   const e = new Ecrit(), s = {}; let o = 0; const fin = (nom) => { s[nom] = ((e.o - o) / 1024).toFixed(0) + ' Ko'; o = e.o; }; e.u32(0x324c4f42);
-  e.u32(v.bats.length); for (const b of v.bats) { const n = b.p.length / 2, P = b.portes ?? [], S = b.boutiques ?? []; e.u8(n); e.u8(b.genre); e.u8(b.mur); e.u8(b.alea * 255); e.u16(b.h * 20); e.u16(b.faite * 20); e.u32(b.mitoyen); e.u32(b.rues ?? 0); e.u8(b.toit ?? 0); e.i8((b.dec ?? 0) * 10); e.u8(b.teinte ?? 0); e.u8(P.length); e.u8(S.length); for (let k = 0; k < n * 2; k++) e.m(b.p[k]); for (let k = 0; k < Math.min(32, n); k++) if (b.mitoyen & (1 << k)) e.u8(Math.min(255, b.voisins[k] * 5)); for (const p of P) { e.u8(p.k); e.u16(p.u * 100); e.u8(p.l * 36); } for (const q of S) { e.u8(q.k); e.u8(q.m); } } fin('bâtiments');
+  e.u32(v.bats.length); for (const b of v.bats) { const n = b.p.length / 2, P = b.portes ?? [], S = b.boutiques ?? []; e.u8(n); e.u8(b.genre); e.u8(b.mur); e.u8(b.alea * 255); e.u16(b.h * 20); e.u16(b.faite * 20); e.u32(b.mitoyen); e.u32(b.rues ?? 0); e.u8((b.toit ?? 0) | ((b.couleur ?? 0) << 3)); e.i8((b.dec ?? 0) * 10); e.u8(b.teinte ?? 0); e.u8(P.length); e.u8(S.length); for (let k = 0; k < n * 2; k++) e.m(b.p[k]); for (let k = 0; k < Math.min(32, n); k++) if (b.mitoyen & (1 << k)) e.u8(Math.min(255, b.voisins[k] * 5)); for (const p of P) { e.u8(p.k); e.u16(p.u * 100); e.u8(p.l * 36); } for (const q of S) { e.u8(q.k); e.u8(q.m); } } fin('bâtiments');
   e.u32(v.chaussee.length); for (const r of v.chaussee) e.suite(r); fin('chaussée');
   e.u32(v.arbres.length); for (const a of v.arbres) { e.m(a.x); e.m(a.z); e.u8(a.g | (a.jardin ? 128 : 0)); e.u8(a.h * 6); e.u8(a.r * 20); } fin('arbres');
   e.u32(v.objets.length); for (const q of v.objets) { e.m(q.x); e.m(q.z); e.u8(q.t); e.angle(q.a); e.u8(q.p); } fin('objets');
@@ -312,7 +359,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   // « dans un bâtiment » : le même damier que la chaussée, en un octet
   const B = new Uint8Array(N * N); for (const q of ville.bats) { const r = []; for (let k = 0; k < q.p.length; k += 2) r.push([q.p[k], q.p[k + 1]]); remplir([r], (i, j) => B.fill(1, i, j + 1)); } const dansBat = (x, z) => { const i = px(x), j = px(z); return i >= 0 && j >= 0 && i < W && j < N && B[j * W + i] === 1; }; dit('bâtiments');
   const bord = new Grille(6), facade = new Grille(6); for (const r of anneaux) r.forEach((p, i) => { const q = r[(i + 1) % r.length]; bord.mettre(...p, ...q, null); }); for (const q of ville.bats) for (let k = 0; k < q.p.length / 2; k++) { const c = cote(q, k); facade.mettre(...c.A, ...c.B, null); }
-  versLaRue(ville.bats, src, M, dansBat); const { reste, G } = ouvrir(ville.bats, src); commercer(ville.bats, src.commerces, G); couvrir(ville.bats); adosser(ville.bats);
+  versLaRue(ville.bats, src, M, dansBat); ville.bats = partager(ville.bats, M, dansBat); const { reste, G } = ouvrir(ville.bats, src); commercer(ville.bats, src.commerces, G); couvrir(ville.bats); adosser(ville.bats); await colorer(ville.bats);
   const cheminees = src.cheminees.filter((c) => Math.abs(c.x) < D && Math.abs(c.z) < D).map((c) => { let h = 0; for (let a = -4; a <= 4; a += 0.5) for (let q = -4; q <= 4; q += 0.5) { const v = sursol(c.x + a, c.z + q); if (v > h && v < 80) { h = v; } } return { ...c, h: Math.min(63, h), r: 1.3 }; }).filter((c) => c.h > 12); dit(cheminees.length, "cheminées d'usine :", cheminees.map((c) => c.h.toFixed(0)).join(' '));
   const tout = { bats: ville.bats, chaussee: anneaux, arbres: boiser(src, dansBat, M), objets: meubler(src, bord, facade, dansBat, M), clotures: clore(src, reste, facade, M), passages: traverser(src, M), routes: ville.routes, surfaces: ville.surfaces, cheminees }, sortie = ecrire(tout);
   writeFileSync(f, sortie); dit(`${f} : ${(sortie.length / 1048576).toFixed(2)} Mo`);
