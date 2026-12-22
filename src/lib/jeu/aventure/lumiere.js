@@ -20,7 +20,7 @@ const v3 = () => ({ value: new THREE.Vector3() }), n0 = (v = 0) => ({ value: v }
 export function creerLumiere() {
   const noir = unie(0, 0, 0, 0), blanc = unie(255, 255, 255);
   return {
-    uSoleil: v3(), uDisque: v3(), uCSoleil: v3(), uZenith: v3(), uHorizon: v3(), uLueur: v3(), uNuit: n0(), uAllume: n0(), uFenetres: n0(), uCouvert: n0(), uPluie: n0(), uMouille: n0(), uT: n0(),
+    uSoleil: v3(), uDisque: v3(), uCSoleil: v3(), uZenith: v3(), uHorizon: v3(), uLueur: v3(), uNuit: n0(), uAllume: n0(), uFenetres: n0(), uCouvert: n0(), uPluie: n0(), uMouille: n0(), uT: n0(), uVent: n0(1),
     uBrume: { value: new THREE.Vector2(260, 3600) }, tBruit: { value: texBruit() },
     tPres: { value: noir }, oPres: { value: new THREE.Vector2() }, dPres: n0(1), aPres: n0(),
     tOmbre: { value: blanc }, mOmbre: { value: new THREE.Matrix4() }, aOmbre: n0(), pOmbre: n0(1 / 1024), bOmbre: n0(0.0004),
@@ -98,7 +98,7 @@ export function eclairer(mat, U, { recul = 0, ombrage = 0, mur = false, vernis =
         float hV = ${mur ? 'mix(.6, 1., smoothstep(0., 3., vMo.y)) * exp(-max(vMo.y - 5., 0.) * .26)' : 'exp(-max(vMo.y - 5., 0.) * .2)'};
         reflectedLight.indirectDiffuse += diffuseColor.rgb * prV.rgb * uAllume * hV; }
       ${vernis ? `{ vec3 vV = normalize(vMo - cameraPosition), rV = reflect(vV, nMo); float fV = .05 + .95 * pow(1. - clamp(-dot(vV, nMo), 0., 1.), 4.);
-        totalEmissiveRadiance += (cielVers(rV) * (rV.y > 0. ? 1. : .25) + dePres(vMo.xz + rV.xz * 5.).rgb * uAllume * .5) * fV * ${vernis.toFixed(2)}; }` : ''}`)
+        totalEmissiveRadiance += (cielVers(rV) * (rV.y > 0. ? 1. : .25) + dePres(vMo.xz + rV.xz * 5.).rgb * uAllume * .5) * fV * ${typeof vernis === 'string' ? vernis : vernis.toFixed(2)}; }` : ''}`)
       .replace('#include <fog_fragment>', `
       #ifdef USE_FOG
       { vec3 dB = vMo - cameraPosition; float lB = length(dB); gl_FragColor.rgb = mix(gl_FragColor.rgb, brumeVers(dB / lB), smoothstep(uBrume.x, uBrume.y, lB)); }
@@ -149,7 +149,7 @@ export function creerPres(renderer, U, { taille = 512, demi = 128, max = 1400 } 
   // les lampes et les taches : des carrés ajoutés les uns aux autres
   const geo = new THREE.InstancedBufferGeometry(); { const p = new THREE.PlaneGeometry(2, 2); geo.index = p.index; geo.setAttribute('position', p.attributes.position); }
   const aP = new THREE.InstancedBufferAttribute(new Float32Array(max * 4), 4), aC = new THREE.InstancedBufferAttribute(new Float32Array(max * 4), 4), aN = new THREE.InstancedBufferAttribute(new Float32Array(max * 2), 2); for (const [k, a] of [['aP', aP], ['aC', aC], ['aN', aN]]) { a.setUsage(THREE.DynamicDrawUsage); geo.setAttribute(k, a); }
-  const semer = new THREE.ShaderMaterial({ uniforms: { o: { value: new THREE.Vector2() }, d: { value: demi } }, depthTest: false, depthWrite: false, transparent: true, blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, blendSrcAlpha: THREE.OneFactor, blendDstAlpha: THREE.OneFactor,
+  const semer = new THREE.ShaderMaterial({ uniforms: { o: { value: new THREE.Vector2() }, d: { value: demi } }, depthTest: false, depthWrite: false, transparent: true, side: THREE.DoubleSide, blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, blendSrcAlpha: THREE.OneFactor, blendDstAlpha: THREE.OneFactor,
     vertexShader: 'attribute vec4 aP, aC; attribute vec2 aN; uniform vec2 o; uniform float d; varying vec2 vQ; varying vec4 vC; varying vec2 vN; void main() { vQ = position.xy; vC = aC; vN = aN; vec2 p = (aP.xy - o + position.xy * aP.z) / d; gl_Position = vec4(p.x, -p.y, 0., 1.); }',
     fragmentShader: `varying vec2 vQ; varying vec4 vC; varying vec2 vN; void main() { float r2 = dot(vQ, vQ); if (r2 > 1.) discard; float b = 1. - r2;
       float f = b * b / (1. + 7. * r2); if (dot(vN, vN) > .1) { float a = dot(vQ, vN); f = b * b / (1. + 3. * r2) * smoothstep(-.02, .10, a) * (.35 + .65 * a / (sqrt(r2) + .001)); }
@@ -183,7 +183,7 @@ export function creerPres(renderer, U, { taille = 512, demi = 128, max = 1400 } 
 
 /** Les ombres de loin : une carte large, vue du soleil, redessinée quand il a tourné d'un demi-degré ou qu'on a marché. */
 export function creerOmbreLoin(renderer, U, { taille = 1024, demi = 190 } = {}) {
-  const RECUL = 520, R = new THREE.WebGLRenderTarget(taille, taille, { depthTexture: new THREE.DepthTexture(taille, taille, THREE.UnsignedIntType) }), oeil = new THREE.OrthographicCamera(-demi, demi, demi, -demi, 1, RECUL * 2), scene = new THREE.Scene(), mat = new THREE.MeshBasicMaterial({ colorWrite: false, side: THREE.BackSide, fog: false });
+  const RECUL = 520, R = new THREE.WebGLRenderTarget(taille, taille, { depthTexture: new THREE.DepthTexture(taille, taille, THREE.UnsignedIntType) }), oeil = new THREE.OrthographicCamera(-demi, demi, demi, -demi, 1, RECUL * 2), scene = new THREE.Scene(), mat = new THREE.MeshBasicMaterial({ colorWrite: false, side: THREE.BackSide, fog: false }); let feuilles = null;
   R.texture.minFilter = R.texture.magFilter = THREE.NearestFilter; U.pOmbre.value = 1 / taille; U.bOmbre.value = 0.5 / (RECUL * 2);
   const c = new THREE.Vector3(1e9, 0, 0), d0 = new THREE.Vector3(), d = new THREE.Vector3(), a = new THREE.Vector3(), b = new THREE.Vector3(), p = new THREE.Vector3(), HAUT = new THREE.Vector3(0, 1, 0); let pret = false;
   return {
@@ -191,7 +191,7 @@ export function creerOmbreLoin(renderer, U, { taille = 1024, demi = 190 } = {}) 
     /** objets : les maillages qui font de l'ombre au loin ({ geometry, position }) ou des InstancedMesh, dont on partage les places. */
     charger(objets, origine) {
       for (const m of [...scene.children]) scene.remove(m);
-      for (const q of objets) { let m; if (q.isInstancedMesh) { m = new THREE.InstancedMesh(q.geometry, mat, 1); m.instanceMatrix = q.instanceMatrix; m.userData.suit = q; } else m = new THREE.Mesh(q, mat); m.frustumCulled = !q.isInstancedMesh; m.position.set(origine.x, 0, origine.z); m.updateMatrixWorld(); m.matrixAutoUpdate = false; scene.add(m); }
+      for (const q of objets) { let m; if (q.isInstancedMesh) { m = new THREE.InstancedMesh(q.geometry, mat, 1); m.instanceMatrix = q.instanceMatrix; m.userData.suit = q; } else m = new THREE.Mesh(q, mat); if (q.material?.alphaTest) m.material = feuilles ??= new THREE.MeshBasicMaterial({ map: q.material.map, alphaTest: 0.5, colorWrite: false, side: THREE.DoubleSide, fog: false }); m.frustumCulled = !q.isInstancedMesh; m.position.set(origine.x, 0, origine.z); m.updateMatrixWorld(); m.matrixAutoUpdate = false; scene.add(m); }
       pret = objets.length > 0; c.x = 1e9; U.tOmbre.value = R.depthTexture;
     },
     vider() { pret = false; U.aOmbre.value = 0; for (const m of [...scene.children]) scene.remove(m); },

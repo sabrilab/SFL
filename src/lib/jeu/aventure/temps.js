@@ -44,7 +44,7 @@ function palier(e) {
 }
 const GRIS = { jour: [lin('#8b959d'), lin('#b6bdc2')], nuit: [lin('#10151f'), lin('#232a38')] }, LUNE = lin('#8fb0ff');
 // la ville éclaire les nuages par-dessous, la nuit : orange au Nord, doré à Rio, rose à Tokyo
-const HALO_VILLE = { nord: lin('#5e4a2e'), rio: lin('#6b4c2c'), tokyo: lin('#6d3f6c') };
+const HALO_VILLE = { nord: lin('#5e4a2e'), rio: lin('#6b4c2c'), tokyo: lin('#554460') };
 
 /**
  * Tout ce que la scène doit savoir d'un instant. h : l'heure ; couvert, pluie, mouille : 0 à 1.
@@ -63,7 +63,7 @@ export function ambiance({ h, couvert = 0, pluie = 0, mouille = 0, monde = 'nord
   // le soir, deux fenêtres sur trois ; après minuit, une sur six ; par temps gris, quelques-unes
   const tard = h > 12 ? lisse(24.4, 21.8, h) : lisse(5.6, 7, h), fenetres = allume * (0.15 + 0.5 * tard);
   const loin = 3600 * (1 - 0.62 * pluie) * (1 - 0.34 * couvert) * (1 - 0.25 * nuit), pres = 260 * (1 - 0.72 * pluie) * (1 - 0.4 * couvert);
-  const brut = mel(zenith, horizon, 0.5), gris = brut[0] * 0.3 + brut[1] * 0.55 + brut[2] * 0.15, cielSol = mel(brut, [gris * 0.97, gris, gris * 1.07], 0.84), m = Math.max(...cielSol, 0.02); // (l'ombre tire vers le bleu, sans devenir bleue)
+  const brut = mel(zenith, horizon, 0.5), gris = brut[0] * 0.3 + brut[1] * 0.55 + brut[2] * 0.15, cielSol = mel(brut, [gris * 0.985, gris, gris * 1.05], 0.9), m = Math.max(...cielSol, 0.02); // (l'ombre tire vers le bleu, sans devenir bleue)
   return {
     h, e, soleil, disque, couleur: lune ? LUNE : p.c, force, zenith, horizon, lueur: p.l.map((v) => v * (1 - 0.9 * couvert)),
     ambiance: { couleur: cielSol.map((v) => v / m), force: p.amb * (1 + 0.12 * couvert * jour) }, nuit, allume, fenetres, brume: [pres, loin],

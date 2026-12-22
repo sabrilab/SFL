@@ -86,7 +86,7 @@ export function creerSol(monde = 'nord', U = creerLumiere()) {
       float eau = smoothstep(.002, .012, c.b - c.g) * smoothstep(.006, .016, c.g - c.r); vec3 eauC = mix(vec3(.006, .075, .125), vec3(.030, .255, .255), smoothstep(.009, .05, c.r));
       if (eau > .001) { vec2 h1 = texture2D(tBruit, m / 17. + vec2(uT * .010, uT * .016)).gr, h3 = texture2D(tBruit, m / 61. - vec2(uT * .005, 0.)).gr; float clapot = h1.x * .55 + h3.x * .45; pente = (vec2(clapot, texture2D(tBruit, m / 23. + uT * .011).g) - .5) * .5 * (1. - smoothstep(200., 3000., dist) * .8);
         eauC *= .70 + clapot * .6; eauC += vec3(.42, .42, .38) * smoothstep(.66, .80, clapot) * .30 * (1. - smoothstep(200., 1500., dist)); }` : ''}
-      c = pow(c, vec3(.80)) * vec3(.93, .90, .84); // la photo, ombres relevées
+      c = pow(c, vec3(.80)) * vec3(.95, .90, .82); // la photo, ombres relevées
       // sous les pieds : la rue redessinée
       float pres = ici * (1. - smoothstep(60., 260., dist));
       if (pres > .001) {
@@ -100,8 +100,8 @@ export function creerSol(monde = 'nord', U = creerLumiere()) {
         // le reste, d'après la photo : l'enrobé clair des parkings, le béton des cours, le gravier
         float ton = dot(texture2D(tSol, enUv(l, dVille), 2.).rgb, vec3(.3, .5, .2)); vec2 dalle = abs(fract(ru / 2.6) - .5) * 2.6; float joint = smoothstep(.03, .008, 1.3 - max(dalle.x, dalle.y)) * net;
         vec3 vieux = vec3(.135, .133, .131) * (.70 + tache * .62) * (1. + grain * .42) * (1. - .34 * texture2D(tBruit, l / 27. + .6).b * net * smoothstep(.55, .72, texture2D(tBruit, l / 37.).g)), beton = vec3(.285, .272, .248) * (.74 + tache * .46) * (1. + grain * .14) * (1. - joint * .5);
-        beton = mix(beton, herbe * .9, joint * smoothstep(.45, .7, n2.g) * .8); vec3 cour = mix(vieux, beton, smoothstep(.09, .25, ton)); cour = mix(cour, cour * (q / max(ton, .02)), .30); cour *= 1. - .22 * smoothstep(.60, .74, texture2D(tBruit, l / 9.).g);
-        cour = mix(cour, pow(q, vec3(.85)) * .95, .5 * smoothstep(40., 200., dist));
+        beton = mix(beton, herbe * .9, joint * smoothstep(.45, .7, n2.g) * .8); vec3 cour = mix(vieux, beton, smoothstep(.09, .25, ton)); vec3 qn = mix(q, vec3(dot(q, vec3(.34, .48, .18))), mix(.35, .95, smoothstep(-.02, .12, (q.b - q.r) / max(q.g, .02)))); cour = mix(cour, cour * (qn / max(ton, .02)), .30); cour *= 1. - .22 * smoothstep(.60, .74, texture2D(tBruit, l / 9.).g);
+        cour = mix(cour, pow(qn, vec3(.85)) * .95, .5 * smoothstep(40., 200., dist));
         ${mer ? `float sable = smoothstep(.09, .17, q.r - q.b) * smoothstep(.22, .32, q.r), ride = texture2D(tBruit, l * vec2(.16, .5) + n1.g * .15).g; cour = mix(cour, vec3(.56, .455, .315) * (.78 + tache * .30 + (ride - .5) * .34 * net) * mix(.55, 1., smoothstep(.32, .66, q.r)) * (1. + grain * .20), sable);` : 'float sable = 0.;'}
         vec3 z = mix(cour, herbe, vert);
         // une place pavée : des rangs de grès, bombés

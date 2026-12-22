@@ -16,9 +16,12 @@ import { lireVille, creerSolide, rectangle, rueProche, dedans, planRues, sensRue
 import { BASE, respirer, alea, toile, image, colorer, souder } from './matieres.js';
 import { eclairer } from './lumiere.js';
 import { tisser, matiereBatiments } from './facades.js';
+import { essences, matiereArbres } from './arbres.js';
+import { meubler } from './mobilier.js';
 
 // ───────────────────────────────────────────────────────────────── les bâtiments
 const CARRE = 300; // m
+const PAVES = { 'grand-place': 62, afrique: 34 }; // les places pavées de grès, autour de ces missions (m)
 // ───────────────────────────────────────────────────────────────── ce qui ne se voit que de près
 /** Des objets semés dans la ville, dont seuls les plus proches du joueur sont dessinés (un InstancedMesh rempli à la demande). */
 class Semis {
@@ -35,98 +38,11 @@ class Semis {
     const l = [], R = this.rayon; for (let a = Math.floor((x - R) / 50); a <= Math.floor((x + R) / 50); a++) for (let b = Math.floor((z - R) / 50); b <= Math.floor((z + R) / 50); b++) for (const o of this.cases.get(this.cle(a, b)) ?? []) { const d = (o.x - x) ** 2 + (o.z - z) ** 2; if (d < R * R && !this.apres?.pris.has(o)) l.push([d, o]); }
     if (l.length > this.max) l.sort((p, q) => p[0] - q[0]);
     this.pris.clear(); const n = Math.min(this.max, l.length), M = new THREE.Matrix4(), q = new THREE.Quaternion(), H = new THREE.Vector3(0, 1, 0), e = new THREE.Vector3(), t = new THREE.Vector3();
-    for (let k = 0; k < n; k++) { const o = l[k][1]; this.pris.add(o); q.setFromAxisAngle(H, o.r ?? 0); M.compose(t.set(o.x, o.y ?? 0, o.z), q, e.set(o.e ?? 1, o.ey ?? o.e ?? 1, o.e ?? 1)); this.mesh.setMatrixAt(k, M); if (o.c) this.mesh.setColorAt(k, o.c); }
+    for (let k = 0; k < n; k++) { const o = l[k][1]; this.pris.add(o); q.setFromAxisAngle(H, o.r ?? 0); M.compose(t.set(o.x, o.y ?? 0, o.z), q, e.set(o.ex ?? o.e ?? 1, o.ey ?? o.e ?? 1, o.e ?? 1)); this.mesh.setMatrixAt(k, M); if (o.c) this.mesh.setColorAt(k, o.c); }
     this.mesh.count = n; this.mesh.instanceMatrix.needsUpdate = true; if (this.mesh.instanceColor) this.mesh.instanceColor.needsUpdate = true;
     this.suite?.maj(x, z, true);
   }
 }
-/** Une citadine en volumes simples : la caisse arrondie, l'habitacle vitré, les roues, les phares. Longue de 4 m, l'avant vers +x. */
-function voiture() {
-  const profil = (pts, l, biseau) => { const s = new THREE.Shape(); pts.forEach(([x, y], i) => (i ? s.lineTo(x, y) : s.moveTo(x, y))); return new THREE.ExtrudeGeometry(s, { depth: l - 2 * biseau, bevelEnabled: true, bevelSize: biseau, bevelThickness: biseau, bevelSegments: 2, curveSegments: 4 }).translate(0, 0, -l / 2 + biseau); };
-  const caisse = colorer(profil([[-1.95, 0.32], [1.95, 0.32], [2.0, 0.62], [1.86, 0.78], [0.95, 0.92], [-1.8, 0.95], [-1.98, 0.7]], 1.72, 0.06), '#ffffff');
-  const verre = colorer(profil([[-1.62, 0.95], [0.92, 0.92], [0.28, 1.4], [-1.22, 1.42]], 1.5, 0.05), '#27313a'), toit = colorer(profil([[-1.24, 1.4], [0.3, 1.39], [0.12, 1.47], [-1.12, 1.48]], 1.36, 0.03), '#ffffff');
-  const roues = [[-1.22, 0.78], [-1.22, -0.78], [1.2, 0.78], [1.2, -0.78]].flatMap(([x, z]) => [colorer(new THREE.CylinderGeometry(0.31, 0.31, 0.2, 12).rotateX(Math.PI / 2).translate(x, 0.31, z), '#0c0c0d'), colorer(new THREE.CylinderGeometry(0.17, 0.17, 0.21, 8).rotateX(Math.PI / 2).translate(x, 0.31, z), '#8d9094')]);
-  const feu = (x, z, c) => colorer(new THREE.BoxGeometry(0.06, 0.12, 0.34).translate(x, 0.7, z), c);
-  return souder([caisse, verre, toit, ...roues, feu(1.97, 0.58, '#f6f3e6'), feu(1.97, -0.58, '#f6f3e6'), feu(-1.99, 0.6, '#a01010'), feu(-1.99, -0.6, '#a01010')]);
-}
-function reverbere() {
-  const m = '#2b2f33'; return souder([colorer(new THREE.CylinderGeometry(0.05, 0.09, 6.4, 6).translate(0, 3.2, 0), m), colorer(new THREE.BoxGeometry(1.5, 0.06, 0.06).translate(0.7, 6.4, 0), m), colorer(new THREE.BoxGeometry(0.62, 0.09, 0.2).translate(1.35, 6.36, 0), '#d9d4c4')]);
-}
-/** Le grain du feuillage : des feuilles peintes. r : leur clarté ; v : là où il y en a (les bords de l'arbre s'y découpent). */
-let FEUILLAGE = null;
-function texFeuilles() {
-  if (FEUILLAGE) return FEUILLAGE; const n = 256, [c, x] = toile(n, n), r = alea(41); x.fillStyle = 'rgb(46,0,0)'; x.fillRect(0, 0, n, n);
-  for (let k = 0; k < 520; k++) { const X = r() * n, Y = r() * n, a = r() * 6.28, l = 8 + r() * 7, clair = Math.round(70 + 185 * (k / 520) * (0.6 + r() * 0.4)); x.fillStyle = `rgb(${clair},255,0)`; for (const i of [-n, 0, n]) for (const j of [-n, 0, n]) { if (X + i < -20 || X + i > n + 20 || Y + j < -20 || Y + j > n + 20) continue; x.beginPath(); x.ellipse(X + i, Y + j, l, l * 0.48, a, 0, 7); x.fill(); } }
-  const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4; return (FEUILLAGE = t);
-}
-/** La matière des arbres : les feuilles posées sur trois plans, découpées au bord des touffes ; le bois garde sa couleur. */
-function matiereArbres(cotes = THREE.FrontSide) {
-  const mat = new THREE.MeshLambertMaterial({ vertexColors: true, side: cotes }), palme = cotes === THREE.DoubleSide;
-  mat.onBeforeCompile = (s) => {
-    s.uniforms.tFeuille = { value: texFeuilles() };
-    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vPl, vNl; varying float vBois;')
-      .replace('#include <color_vertex>', '#include <color_vertex>\nvBois = step(.015, color.r - color.b); if (vBois > .5) vColor.rgb = color.rgb;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvNl = normal; vPl = position;\n#ifdef USE_INSTANCING\nvPl *= length(instanceMatrix[0].xyz);\n#endif');
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vPl, vNl; varying float vBois; uniform sampler2D tFeuille;')
-      .replace('#include <color_fragment>', `#include <color_fragment>
-      ${palme ? '' : `if (vBois < .5) {
-        vec3 w = vNl * vNl; w /= w.x + w.y + w.z; vec3 p = vPl * .44;
-        vec2 f = texture2D(tFeuille, p.zy).rg * w.x + texture2D(tFeuille, p.xz).rg * w.y + texture2D(tFeuille, p.xy).rg * w.z;
-        float face = abs(dot(normalize(vNormal), normalize(vViewPosition)));
-        if (f.g < (1. - smoothstep(.10, .60, face)) * .95) discard;
-        diffuseColor.rgb *= mix(.58, 1.30, f.r);
-      }`}`)
-      // la lumière traverse un peu les feuilles : le côté à l'ombre n'est jamais noir
-      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\nif (vBois < .5) totalEmissiveRadiance += diffuseColor.rgb * .14;');
-  };
-  mat.customProgramCacheKey = () => `bola-arbre-v1${palme ? 'p' : ''}`; return mat;
-}
-const BOIS = '#7d6650';
-/** Une branche : un cône de a à b. */
-function branche(a, b, r0, r1, c = BOIS) {
-  const A = new THREE.Vector3(...a), d = new THREE.Vector3(...b).sub(A), l = d.length(), g = new THREE.CylinderGeometry(r1, r0, l, 7, 1, true).translate(0, l / 2, 0);
-  return colorer(g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize())).translate(...a), c);
-}
-/** Un arbre d'un mètre de haut (mis à l'échelle par le semis) : un tronc qui fourche, des touffes bosselées, claires en haut et sombres dessous. */
-function arbre(graine, haut, detail) {
-  const r = alea(graine), l = [], T = [];
-  if (haut) { l.push(branche([0, -0.01, 0], [0, 0.5, 0], 0.024, 0.014)); for (const [y, t] of [[0.3, 0.11], [0.46, 0.145], [0.64, 0.125], [0.82, 0.085]]) T.push([(r() - 0.5) * 0.03, y, (r() - 0.5) * 0.03, t, 1.25]); }
-  else {
-    l.push(branche([0, -0.01, 0], [0.012, 0.32, 0.006], 0.033, 0.021), branche([0.012, 0.31, 0.006], [0.12, 0.56, 0.05], 0.018, 0.008), branche([0.012, 0.31, 0.006], [-0.11, 0.55, -0.06], 0.018, 0.008), branche([0.012, 0.31, 0.006], [0.01, 0.6, 0.02], 0.018, 0.01));
-    T.push([0, 0.68, 0, 0.225, 0.92]); for (let k = 0; k < 5; k++) { const a = (k / 5) * 6.283 + r() * 0.7, d = 0.17 + r() * 0.04; T.push([Math.sin(a) * d, 0.53 + r() * 0.13, Math.cos(a) * d, 0.145 + r() * 0.045, 0.88]); }
-    T.push([0.07, 0.84, -0.03, 0.14, 0.9], [-0.08, 0.81, 0.05, 0.125, 0.9]);
-  }
-  const mi = haut ? 0.56 : 0.64, dem = haut ? 0.42 : 0.33, n = new THREE.Vector3(), q = new THREE.Vector3();
-  for (const [x, y, z, t, e] of T) {
-    const g = new THREE.IcosahedronGeometry(t, detail), p = g.attributes.position, N = g.attributes.normal, c = new Float32Array(p.count * 3), [s1, s2, s3] = [r() * 6, r() * 6, r() * 6];
-    for (let i = 0; i < p.count; i++) {
-      n.set(p.getX(i), p.getY(i), p.getZ(i)).normalize(); const b = 1 + 0.13 * Math.sin(n.x * 5 + s1) * Math.sin(n.y * 5.5 + s2) * Math.sin(n.z * 5 + s3) + 0.055 * Math.sin(n.x * 11 + s2) * Math.sin(n.z * 12 + s1) + 0.04 * Math.sin(n.y * 13 + s3);
-      p.setXYZ(i, x + n.x * t * b, y + n.y * t * b * e, z + n.z * t * b); q.set(p.getX(i), p.getY(i) - mi, p.getZ(i)); const h = q.y / dem, o = 0.5 + 0.42 * Math.max(-0.6, Math.min(1, h)) * 0.6 + 0.26 * (n.y * 0.5 + 0.5) + 0.3 * Math.min(1, q.length() / dem);
-      c.set([o, o, o], i * 3); n.multiplyScalar(0.72).addScaledVector(q.normalize(), 0.42).normalize(); N.setXYZ(i, n.x, n.y, n.z);
-    }
-    g.setAttribute('color', new THREE.BufferAttribute(c, 3)); l.push(g);
-  }
-  return souder(l.map((g) => (g.index ? g.toNonIndexed() : g)));
-}
-/** Un cocotier d'un mètre (Rio) : un tronc penché, treize palmes dont les folioles pendent. */
-function palmier(graine) {
-  const r = alea(graine), l = [], P = [], N = [], C = [], tronc = (s) => [0.11 * s * s, 0.8 * s, 0.03 * s * s]; for (let k = 0; k < 6; k++) l.push(branche(tronc(k / 6), tronc((k + 1) / 6), 0.021 - k * 0.0017 + (k ? 0 : 0.01), 0.018 - k * 0.0014, k % 2 ? '#94836a' : '#85745c'));
-  const [X, Y, Z] = tronc(1), A = new THREE.Vector3(), B = new THREE.Vector3(), M = new THREE.Vector3();
-  for (let k = 0; k < 13; k++) {
-    const a = (k / 13) * 6.283 * 2.4 + r() * 0.4, monte = 0.62 - (k / 13) * 0.75, L = 0.3 + r() * 0.05, dx = Math.sin(a), dz = Math.cos(a), pt = (s, o) => o.set(X + dx * L * s, Y + L * (monte * s - 0.78 * s * s), Z + dz * L * s);
-    for (let i = 0; i < 11; i++) for (const c of [-1, 1]) {
-      const s = 0.06 + (i / 11) * 0.94, w = 0.1 * Math.sin(Math.min(1, s * 1.12 + 0.12) * 2.75) + 0.012; pt(s, A); pt(Math.min(1.02, s + 0.1), B); M.addVectors(A, B).multiplyScalar(0.5); const o = 0.72 + 0.5 * s + (r() - 0.5) * 0.16;
-      for (const [x, y, z] of [[A.x, A.y, A.z], [B.x, B.y, B.z], [M.x + dz * c * w + dx * 0.035, M.y - w * 0.62, M.z - dx * c * w + dz * 0.035]]) { P.push(x, y, z); N.push(dz * c * 0.35, 0.93, -dx * c * 0.35); C.push(o * 0.99, o, o); }
-    }
-  }
-  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(C, 3)); l.push(g); return souder(l);
-}
-const TEINTES_VOITURE = ['#e9e9e7', '#d5d6d6', '#17181a', '#2b2d31', '#6e7276', '#8f1d1d', '#1d3557', '#3a5a78', '#f0efe9', '#4b4f45', '#b08d57'];
-const FEUILLES = {
-  nord: ['#5d6b2c', '#6f7430', '#7d6a2c', '#8a5f2a', '#4d5f2f', '#93702f', '#566833'], // décembre dans le Nord
-  rio: ['#46632f', '#4f6c36', '#3d5b2d', '#5b7441', '#4a6736'], tokyo: ['#4d5f2f', '#93702f', '#a8842f', '#566833', '#3f5a2c'],
-};
-
 /** Un terrain de sport posé sur le sol : gazon ou synthétique, ses lignes, ses buts, sa barrière (petit terrain). */
 function terrains(surfaces, groupe, mer) {
   const l = [], mats = { [SURFACE.GRAND_TERRAIN]: '#4a7a34', [SURFACE.PETIT_TERRAIN]: '#36503f', [SURFACE.PISTE]: '#8c4a34', [SURFACE.EAU]: '#26343a' }, lignes = [], fers = [];
@@ -221,7 +137,7 @@ export async function monterVille(nom, sol, { fin = false, surProgres = () => {}
   const donnees = lireVille(tampon), px = grand ? 4096 : 2560; if (autour) garder(donnees, autour);
   const solide = creerSolide(donnees.bats, donnees.surfaces), places = preparer?.({ donnees, solide }) ?? [], hors = (x, z) => !places.some((q) => (q.x - x) ** 2 + (q.z - z) ** 2 < q.r * q.r),  tPlan = new THREE.DataTexture(planRues(donnees.routes, v.demi, px), px, px, THREE.RedFormat);
   tPlan.magFilter = THREE.LinearFilter; tPlan.minFilter = THREE.LinearMipmapLinearFilter; tPlan.generateMipmaps = true; tPlan.needsUpdate = true; await respirer();
-  const tSens = new THREE.DataTexture(sensRues(donnees.routes, v.demi, px / 2), px / 2, px / 2, THREE.RedFormat); tSens.needsUpdate = true; sol.poser(nom, { sol: tSol, plan: tPlan, sens: tSens }); const U = sol.lumiere;
+  const tSens = new THREE.DataTexture(sensRues(donnees.routes, v.demi, px / 2), px / 2, px / 2, THREE.RedFormat); tSens.needsUpdate = true; sol.poser(nom, { sol: tSol, plan: tPlan, sens: tSens, paves: places.filter((q) => PAVES[q.id]).map((q) => ({ x: q.x, z: q.z, r: PAVES[q.id] })) }); const U = sol.lumiere;
   // la brique est du Nord : ailleurs, des enduits et du béton peint (Rio plus clair que Tokyo)
   if (v.monde !== 'nord') for (const b of donnees.bats) { if (b.mur === 0 || (v.monde === 'rio' && b.mur === 2 && b.alea < 0.7)) b.mur = 1; }
   const groupe = new THREE.Group(); groupe.name = `ville-${nom}`; groupe.position.set(v.x, 0, v.z);
@@ -232,35 +148,23 @@ export async function monterVille(nom, sol, { fin = false, surProgres = () => {}
   for (const b of donnees.bats) { const k = `${Math.floor(b.p[0] / CARRE)},${Math.floor(b.p[1] / CARRE)}`; if (!carres.has(k)) carres.set(k, []); carres.get(k).push(b); }
   const geos = []; let fait = 0; for (const l of carres.values()) { const geo = tisser(l, { monde: v.monde, rueA, passanteA, vitrines, portes }); if (geo.attributes.position.count) { const m = new THREE.Mesh(geo, mat); m.castShadow = m.receiveShadow = true; m.matrixAutoUpdate = false; m.layers.enable(1); groupe.add(m); geos.push(geo); } if (++fait % 6 === 0) { surProgres(0.4 + (0.5 * fait) / carres.size); await respirer(); } }
   terrains(donnees.surfaces, groupe, REGIONS[v.monde].mer); await respirer();
-  // les arbres : pleins de près (semis), en touffes simples plus loin
-  const r = alea(27), feuilles = FEUILLES[v.monde], feuille = () => new THREE.Color(feuilles[Math.floor(r() * feuilles.length)]).multiplyScalar(0.85 + r() * 0.4), sports = donnees.surfaces.filter((s) => s.genre && s.genre <= SURFACE.PISTE), lignes = (g) => donnees.surfaces.filter((s) => s.genre === g);
-  const arbres = donnees.arbres.filter((a) => !sports.some((s) => dedans(a.x, a.z, s.p)) && hors(a.x, a.z)).map((a) => ({ x: a.x, z: a.z, r: r() * 6.28, e: a.t * (a.genre ? 1.25 : 1.05), c: feuille(), genre: a.genre })), semis = [];
-  // de près, des touffes rondes qui font de l'ombre ; plus loin, les mêmes en plus simple
-  const matA = matiereArbres(), portee = fin ? 420 : 260, PRES = fin ? 75 : 52, palmes = v.monde === 'rio' ? arbres.filter((a) => a.genre || r() < 0.4) : [], hauts = v.monde === 'rio' ? [] : arbres.filter((a) => a.genre), ronds = arbres.filter((a) => !a.genre && !palmes.includes(a));
-  for (const [l, haut, pres, loin] of [[ronds, false, fin ? 90 : 42, fin ? 800 : 280], [hauts, true, fin ? 40 : 18, fin ? 200 : 80]]) if (l.length) { const a = new Semis(arbre(haut ? 5 : 3, haut, fin ? 3 : 2), matA, pres, PRES, l); semis.push(a, new Semis(arbre(haut ? 5 : 3, haut, 1), matA, loin, portee, l, false, a)); }
-  if (palmes.length) { const matP = matiereArbres(THREE.DoubleSide); for (const a of palmes) a.c.set('#537437').multiplyScalar(0.85 + r() * 0.35); semis.push(new Semis(palmier(7), matP, fin ? 420 : 200, portee, palmes)); }
-  // la rue : les voitures garées le long du trottoir, les réverbères
-  const autos = [], mats = [], teinte = TEINTES_VOITURE.map((c) => new THREE.Color(c)), libre = (x, z, d) => !solide.hauteur(x, z) && !solide.hauteur(x + d, z) && !solide.hauteur(x - d, z) && !solide.hauteur(x, z + d) && !solide.hauteur(x, z - d);
-  for (const q of donnees.routes) {
-    if (q.l < 4.5) continue;
-    let reste = 4;
-    for (let k = 2; k < q.p.length; k += 2) {
-      const ax = q.p[k - 2], az = q.p[k - 1], dx = q.p[k] - ax, dz = q.p[k + 1] - az, l = Math.hypot(dx, dz); if (l < 0.5) continue; const ux = dx / l, uz = dz / l;
-      for (let d = 6; d < l - 6; d += 5.6) { if (q.rang <= 3 || r() < 0.38) continue; const c = r() < 0.5 ? -1 : 1, e = q.l / 2 - 1.0, x = ax + ux * d - uz * e * c, z = az + uz * d + ux * e * c; if (q.l >= 5 && libre(x, z, 1.6) && hors(x, z)) autos.push({ x, z, r: -Math.atan2(uz * c, ux * c), c: teinte[Math.floor(r() * teinte.length)] }); }
-      for (let d = reste; d < l; d += 27) { const c = Math.floor(d / 27) % 2 ? 1 : -1, e = q.l / 2 + 0.55, x = ax + ux * d - uz * e * c, z = az + uz * d + ux * e * c; if (!solide.hauteur(x, z) && hors(x, z)) mats.push({ x, z, r: Math.atan2(ux * c, uz * c) + Math.PI / 2 + (c < 0 ? 0 : 0) }); }
-      reste = (reste + 27 - (l % 27)) % 27;
-    }
-  }
-  solide.garer(autos); solide.planter(arbres, 0.2, 3.2); solide.planter(mats, 0.08, 5); groupe.add(marquage(donnees.routes, lignes(SURFACE.PASSAGE))); if (lignes(SURFACE.PROMENADE).length) groupe.add(promenade(lignes(SURFACE.PROMENADE)));
-  const matV = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.32, metalness: 0.15 });
-  semis.push(new Semis(voiture(), matV, fin ? 260 : 120, fin ? 230 : 140, autos), new Semis(reverbere(), new THREE.MeshLambertMaterial({ vertexColors: true }), fin ? 220 : 110, fin ? 320 : 200, mats));
+  // les arbres : chaque essence, pleine de près, simplifiée plus loin
+  const r = alea(27), sports = donnees.surfaces.filter((s) => s.genre && s.genre <= SURFACE.PISTE), lignes = (g) => donnees.surfaces.filter((s) => s.genre === g), semis = [], matA = matiereArbres(U, v.monde, { decoupe: fin }), portee = fin ? 460 : 280, PRES = fin ? 80 : 50;
+  const especes = essences(v.monde, fin).map((q) => ({ ...q, l: [], c: q.teintes.map((t) => new THREE.Color(t)) })), choisir = (genre) => { const h = genre ? especes.find((q) => q.haut) : null; if (h) return h; let t = r(); for (const q of especes) if ((t -= q.part) < 0) return q; return especes[0]; };
+  const arbres = donnees.arbres.filter((a) => !sports.some((s) => dedans(a.x, a.z, s.p)) && hors(a.x, a.z)).map((a) => { const q = choisir(a.genre), o = { x: a.x, z: a.z, r: r() * 6.28, e: a.t * q.e * (0.92 + r() * 0.2), c: q.c[Math.floor(r() * q.c.length)].clone().multiplyScalar(0.82 + r() * 0.36), genre: a.genre }; q.l.push(o); return o; });
+  for (const q of especes) if (q.l.length) { const n = Math.ceil((fin ? 130 : 60) * Math.max(0.3, q.l.length / arbres.length * 1.6)), a = new Semis(q.pres(), matA, n, PRES, q.l), b = new Semis(q.loin(), matA, Math.ceil((fin ? 1300 : 420) * Math.max(0.2, q.l.length / arbres.length * 1.4)), portee, q.l, false, a); semis.push(a, b); }
+  // la rue : voitures garées, lampadaires, mobilier (mobilier.js)
+  const meubles = meubler({ d: donnees, monde: v.monde, solide, hors, pres: places, vitrines, portes, fin, U, r, promenade: lignes(SURFACE.PROMENADE) }), { autos, mats } = meubles;
+  solide.garer(autos); solide.planter(arbres, 0.2, 3.2); solide.planter(mats, 0.09, 5); for (const [l, r2, h] of meubles.obstacles) solide.planter(l, r2, h);
+  groupe.add(marquage(donnees.routes, lignes(SURFACE.PASSAGE)), meubles.extra); if (lignes(SURFACE.PROMENADE).length) groupe.add(promenade(lignes(SURFACE.PROMENADE)));
+  for (const q of meubles.lots) { if (q.vernis) eclairer(q.mat, U, { vernis: q.vernis, ombrage: 0.2 }); const a = new Semis(q.geo, q.mat, q.max, q.rayon, q.l, q.ombre); if (q.lumiere) { a.mesh.receiveShadow = false; a.mesh.renderOrder = 4; } semis.push(a); if (q.loin) semis.push(new Semis(q.loin.geo, q.mat, q.loin.max, q.loin.rayon, q.l, false, a)); }
   for (const s of semis) { s.mesh.visible = false; s.mesh.layers.enable(1); groupe.add(s.mesh); }
   groupe.traverse((o) => { for (const m of [].concat(o.material ?? [])) if (m !== mat && (m.isMeshLambertMaterial || m.isMeshStandardMaterial)) eclairer(m, U); });
   surProgres(1);
   return {
     nom, groupe, donnees, solide, autos, ombres: [...geos, ...semis.filter((q) => q.mesh.castShadow && q.loin !== false).map((q) => q.mesh)], geos,
     // ce qui éclaire et ce qui assombrit le sol, vu du ciel (lumiere.js, creerPres)
-    lampes: [...mats.map((q) => ({ x: q.x + Math.cos(q.r) * 1.35, z: q.z - Math.sin(q.r) * 1.35, r: 15, c: [3.4, 2.1, 0.95] })), ...vitrines.map((q) => ({ x: q.x + q.nx * 0.2, z: q.z + q.nz * 0.2, r: 5 + Math.min(4, q.l * 0.35), c: [1.5, 1.15, 0.72], nx: q.nx, nz: q.nz }))], vitrines, portes, taches: [...arbres.map((q) => ({ x: q.x, z: q.z, r: 1.5 + q.e * 0.12, a: 0.42 })), ...autos.map((q) => ({ x: q.x, z: q.z, r: 2.6, a: 0.8 }))],
+    lampes: [...meubles.lampes, ...vitrines.map((q) => ({ x: q.x + q.nx * 0.2, z: q.z + q.nz * 0.2, r: 5 + Math.min(4, q.l * 0.35), c: [1.15, 0.88, 0.55], nx: q.nx, nz: q.nz }))], vitrines, portes, taches: [...arbres.map((q) => ({ x: q.x, z: q.z, r: 1.5 + q.e * 0.12, a: 0.42 })), ...autos.map((q) => ({ x: q.x, z: q.z, r: 2.6, a: 0.8 }))],
     rue: (x, z, l) => rueProche(donnees.routes, x, z, l),
     /** (x, z) dans le repère de la ville ; de haut, les petits objets ne se voient pas. */
     maj(x, z, altitude) { const bas = altitude < 260; for (const s of semis) { s.mesh.visible = bas; if (bas) s.maj(x, z); } },

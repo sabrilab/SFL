@@ -20,7 +20,6 @@ import { creerSol } from './sol.js';
 import { monterVille } from './ville.js';
 import { toile } from './matieres.js';
 import { creerLumiere, appliquer, eclairerCorps, creerPres, creerOmbreLoin, creerReflet, creerPieds } from './lumiere.js';
-import { creerHalo } from './halo.js';
 import { creerTemps, ambiance, DEPARTS_TEMPS, NOMS_TEMPS } from './temps.js';
 import { VILLES, villesDe } from './geo.js';
 import { creerVoute, creerNuages, creerVent, creerColonne, creerVoile, NUAGES_Y } from './ciel.js';
@@ -31,6 +30,7 @@ import { creerPassants } from './passants.js';
 import { creerVuePassants } from './passants-vue.js';
 import { chargerMesuresUrl } from '../sim/clips.js';
 import { creerSon } from '../rendu/son.js';
+import { creerImage } from '../rendu/image.js';
 import { MISSIONS as TOUTES, estRue } from './missions.js';
 import { placer, atterrir } from './places.js';
 import { jouerJongles, jouerDuel } from './rue.js';
@@ -52,16 +52,19 @@ export async function creerAventure(boite, { apparence = null, progression, mond
   const DEPART = DEPARTS[monde], MISSIONS = TOUTES.filter((m) => m.monde === monde), villes = villesDe(monde);
   const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' }), toileEl = renderer.domElement;
   let dpr = Math.min(window.devicePixelRatio || 1, fin ? 2 : 1.6); renderer.setPixelRatio(dpr); toileEl.style.cssText = 'display:block;width:100%;height:100%;touch-action:none'; boite.append(toileEl);
-  renderer.toneMapping = THREE.NoToneMapping; /* halo.js s'en charge */ renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap;
+  renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap;
   const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(62, 1, 0.3, 40000); scene.fog = new THREE.Fog('#d9dcd8', 400, 4000);
   // la lumière du moment : l'heure et la météo (temps.js), posées sur toutes les matières (lumiere.js)
-  const temps = (TEMPS[monde] ??= creerTemps({ monde, graine: Date.now() % 1e6 })), U = creerLumiere(), halo = creerHalo(renderer); const reveil = () => { const l = DEPARTS_TEMPS[monde], n = (CHUTES[monde] = (CHUTES[monde] ?? -1) + 1); temps.regler(...l[n % l.length]); }; let A = null;
+  const temps = (TEMPS[monde] ??= creerTemps({ monde, graine: Date.now() % 1e6 })), U = creerLumiere(); const reveil = () => { const l = DEPARTS_TEMPS[monde], n = (CHUTES[monde] = (CHUTES[monde] ?? -1) + 1); temps.regler(...l[n % l.length]); }; let A = null;
   if (NOMS_TEMPS[tempsVoulu]) { temps.regler(...NOMS_TEMPS[tempsVoulu]); temps.T.vitesse = 0; } else if (!depart || !(monde in CHUTES)) reveil();
   const hemi = new THREE.HemisphereLight(), soleil = new THREE.DirectionalLight(); scene.add(hemi, soleil, soleil.target); hemi.layers.enable(1); soleil.layers.enable(1);
   const OMBRE = fin ? 46 : 30, RECUL = 210; soleil.castShadow = true; soleil.shadow.mapSize.setScalar(fin ? 2048 : 1024); Object.assign(soleil.shadow.camera, { left: -OMBRE, right: OMBRE, top: OMBRE, bottom: -OMBRE, near: 1, far: 430 }); soleil.shadow.bias = -0.0005; soleil.shadow.normalBias = 0.06;
   const voute = creerVoute(U), sol = creerSol(monde, U), vent = creerVent(), nuages = creerNuages(DEPART.x, DEPART.z, fin ? 90 : 60, U); scene.add(voute.mesh, sol.mesh, vent.mesh, nuages.mesh);
   // ce qui suit le joueur : la lumière des lampes autour de lui, les longues ombres, ce que montrent les flaques
   const pres = creerPres(renderer, U), ombreLoin = creerOmbreLoin(renderer, U, { taille: fin ? 2048 : 1024, demi: fin ? 260 : 190 }), reflet = creerReflet(renderer, U, { largeur: fin ? 720 : 400 }); let qualite = 2; // (2 : tout ; 1 : sans reflets ; 0 : sans lueurs)
+  // l'image finie : la même que celle des matchs (rendu/image.js), réglée sur l'heure
+  const image = creerImage(renderer, { msaa: fin ? 4 : 0, lissage: !fin }); let gradue = '';
+  function graduer(nuit, gris, dedans) { const k = `${nuit.toFixed(2)}|${gris.toFixed(2)}|${dedans}`; if (k === gradue) return; gradue = k; const m = (a, b) => a + (b - a) * nuit; image.regler({ halo: dedans ? 0.4 : m(0.46, 0.85), seuil: m(1.3, 1.05), contraste: m(0.42, 0.3), couleur: m(0.16 - 0.1 * gris, 0.1), froid: [m(0.97, 0.93), m(0.99, 0.985), m(1.045, 1.1)], chaud: [1.03, 1.0, 0.96], vignette: 0.16, nettete: 0.3 }); }
 
   let prog = progression, fini = false, phase = depart ? 'sol' : 'chute', cible = null, proche = null, T = 0, ville = null, monteEnCours = null, jeu = null, boutique = null, dansBoutique = null, message = null, charge = 0, pause = false;
   const porte = () => ({ tenue: objet(prog.porte.maillot)?.tenue ?? 'noirs', crampons: objet(prog.porte.crampons)?.couleur ?? '#1b1b1e' });
@@ -94,7 +97,7 @@ export async function creerAventure(boite, { apparence = null, progression, mond
   async function charger(nom) {
     if (ville?.nom === nom || monteEnCours === nom) return; monteEnCours = nom; charge = 0; const vieille = ville;
     if (vieille) { ville = balade = foule = null; pres.vider(); ombreLoin.vider(); for (const q of missions) { q.place = null; oublierGens(q); } scene.remove(vieille.groupe); vieille.liberer(); sol.uniformes.aVille.value = 0; }
-    const v = await monterVille(nom, sol, { fin, surProgres: (p) => { charge = p; }, preparer: (d) => { const P = placer(nom, d), v0 = VILLES[nom]; for (const q of missions) if (P[q.m.id]) q.place = { ...P[q.m.id], X: v0.x + P[q.m.id].x, Z: v0.z + P[q.m.id].z }; return Object.values(P); } });
+    const v = await monterVille(nom, sol, { fin, surProgres: (p) => { charge = p; }, preparer: (d) => { const P = placer(nom, d), v0 = VILLES[nom]; for (const q of missions) if (P[q.m.id]) q.place = { ...P[q.m.id], X: v0.x + P[q.m.id].x, Z: v0.z + P[q.m.id].z }; return Object.entries(P).map(([id, p]) => ({ ...p, id })); } });
     if (fini || monteEnCours !== nom) { v.liberer(); return; }
     panneau.v = v; for (const q of missions) if (q.place) { q.x = q.place.X; q.z = q.place.Z; q.colonne.position.set(q.x, 0, q.z); v.groupe.add((q.enseigne = q.place.porte ? devanture(q.m, q.place.porte) : panneau(q))); }
     scene.add(v.groupe); ville = v; v.o = VILLES[nom]; monteEnCours = null; pres.charger({ geos: v.geos, origine: v.o, lampes: v.lampes, taches: v.taches }); ombreLoin.charger(v.ombres, v.o);
@@ -274,7 +277,7 @@ export async function creerAventure(boite, { apparence = null, progression, mond
       scene.add(R); for (const q of scene.children) q.visible = !!q.isLight || q === R || q === voute.mesh || q === soleil.target; voile.visible = false;
       moi.corps.position.set(0, 0, 0); moi.corps.rotation.set(0, 0, 0); moi.poser(POSES.portrait, 1); cou?.quaternion.copy(moi.os.head.quaternion); R.position.set(0, 0, 0); R.rotation.set(0, Math.atan2(S.x, S.z) + 0.62, 0); soleil.target.position.set(0, 0, 0); soleil.position.copy(S).multiplyScalar(RECUL); soleil.castShadow = true; appliquer(U, beau, { soleil, hemi, brouillard: scene.fog }); U.aPres.value = U.aOmbre.value = 0; scene.updateMatrixWorld(true);
       moi.rig.bones.get('head').obj.getWorldPosition(tete); const a = R.rotation.y - 0.14, oeil = new THREE.PerspectiveCamera(THREE.MathUtils.radToDeg(2 * Math.atan(Math.tan(0.225) / Math.min(1, cam.aspect))), cam.aspect, 0.1, 42000);
-      oeil.position.set(tete.x + Math.sin(a) * 1.25, tete.y + 0.1, tete.z + Math.cos(a) * 1.25); oeil.lookAt(tete.x, tete.y + 0.06, tete.z); oeil.updateMatrixWorld(); voute.maj(oeil); { const R2 = halo.reglages; R2.uExpo.value = 1.14; R2.uNuit.value = R2.uGris.value = 0; } halo.rendre(scene, oeil, { halo: 0.3 });
+      oeil.position.set(tete.x + Math.sin(a) * 1.25, tete.y + 0.1, tete.z + Math.cos(a) * 1.25); oeil.lookAt(tete.x, tete.y + 0.06, tete.z); oeil.updateMatrixWorld(); voute.maj(oeil); renderer.toneMappingExposure = 1.14; graduer(0, 0, true); image.rendre(scene, oeil);
       c.getContext('2d').drawImage(toileEl, (toileEl.width - D) / 2, (toileEl.height - D) / 2, D, D, 0, 0, 320, 320); return c.toDataURL('image/jpeg', 0.88);
     } catch { return null; } finally {
       if (chez !== scene) chez?.add(R); scene.children.forEach((q, k) => { if (k < vus.length) q.visible = vus[k]; }); voile.visible = voileVue; for (const [q, r, p] of os) { q.quaternion.copy(r); q.position.copy(p); }
@@ -284,7 +287,7 @@ export async function creerAventure(boite, { apparence = null, progression, mond
 
   // ── la boucle ──
   let avant = 0, raf = 0, gele = false, lent = 0, images = 0, visible = true;
-  function taille() { const l = boite.clientWidth || 1, h = boite.clientHeight || 1; renderer.setSize(l, h, false); halo.taille(toileEl.width, toileEl.height); reflet.taille(toileEl.width, toileEl.height); cam.aspect = l / h; cam.updateProjectionMatrix(); }
+  function taille() { const l = boite.clientWidth || 1, h = boite.clientHeight || 1; renderer.setSize(l, h, false); image.setSize(toileEl.width, toileEl.height); reflet.taille(toileEl.width, toileEl.height); cam.aspect = l / h; cam.updateProjectionMatrix(); }
   function pas(dt) {
     T += dt; const air = phase === 'chute' || phase === 'voile';
     if (jeu?.avancer) { jeu.avancer(dt, cam, cmd); pos.set(moi.racine.position.x, 0, moi.racine.position.z); } else { if (air) { chute(dt); moi.racine.position.copy(pos); } else marcher(dt); camera(dt); }
@@ -308,10 +311,10 @@ export async function creerAventure(boite, { apparence = null, progression, mond
   }
   function dessiner() {
     const dedans = !!dansBoutique; if (!dedans) { cam.updateMatrixWorld(); if (ville && pos.y < 400) { const x = pos.x + Math.sin(vueCam.a) * 60, z = pos.z + Math.cos(vueCam.a) * 60; pres.maj(x, z); ombreLoin.maj(x, z, A.soleil); } else U.aPres.value = U.aOmbre.value = 0; reflet.maj(scene, cam, qualite > 1 && pos.y < 40 ? A.mouille : 0); } else U.aPres.value = U.aOmbre.value = 0;
-    const R = halo.reglages; R.uExpo.value = dedans ? 1.2 : A.expo; R.uNuit.value = dedans ? 0 : A.nuit; R.uGris.value = dedans ? 0 : A.couvert; R.uT.value = T % 7; halo.rendre(dansBoutique ?? scene, cam, { halo: qualite ? (dedans ? 0.4 : 0.42 + 0.25 * A.nuit) : 0 });
+    renderer.toneMappingExposure = dedans ? 1.2 : A.expo; graduer(dedans ? 0 : A.nuit, dedans ? 0 : A.couvert, dedans); image.halo.enabled = qualite > 0; image.rendre(dansBoutique ?? scene, cam, T);
   }
-  function image(t) {
-    raf = requestAnimationFrame(image); if (gele) return; const dt = Math.min(0.05, (t - avant) / 1000 || 0.016); avant = t; if (pause || !visible) return; pas(dt); dessiner(); surImage?.(vue);
+  function boucler(t) {
+    raf = requestAnimationFrame(boucler); if (gele) return; const dt = Math.min(0.05, (t - avant) / 1000 || 0.016); avant = t; if (pause || !visible) return; pas(dt); dessiner(); surImage?.(vue);
     // la définition s'adapte : trop lent pendant deux secondes, on en enlève un peu
     lent = lent * 0.96 + dt * 0.04; if (++images > 120 && images % 90 === 0 && phase !== 'chute') { if (lent > 0.026) { if (qualite > 1 && A.mouille > 0.02) qualite = 1; else if (dpr > 0.8) { dpr = Math.max(0.8, dpr * 0.85); renderer.setPixelRatio(dpr); taille(); } else if (qualite) qualite = 0; } }
   }
@@ -319,7 +322,7 @@ export async function creerAventure(boite, { apparence = null, progression, mond
   const cache = () => { visible = !document.hidden; }; document.addEventListener('visibilitychange', cache);
   if (depart) { const q = parId.get(depart) ?? prochaine(); cible = q; pos.set(q.x, 0, q.z); await charger(q.m.ville); const p = atterrir(q.place, ville), ax = p.x - q.place.x, az = p.z - q.place.z, l = Math.hypot(ax, az) || 1; poserLa(q.x + (ax / l) * Math.min(l, 9), q.z + (az / l) * Math.min(l, 9), Math.atan2(-ax, -az)); vueCam.a = corps.cap; }
   else { cible = prochaine(); vueCam.a = Math.atan2(cible.x - pos.x, cible.z - pos.z); corps.cap = vueCam.a; corps.tangage = 1.4; corps.vy = -260; }
-  ballon.visible = phase === 'sol'; surProgres(1); etat(); raf = requestAnimationFrame(image);
+  ballon.visible = phase === 'sol'; surProgres(1); etat(); raf = requestAnimationFrame(boucler);
 
   return {
     vue, missions: MISSIONS,
@@ -343,7 +346,7 @@ export async function creerAventure(boite, { apparence = null, progression, mond
     majProgression(p) { const a = prog.porte; prog = p; if (a.crampons !== p.porte.crampons) moi.chausser(porte().crampons); if (a.maillot !== p.porte.maillot) return rhabiller(); return null; },
     retomber() { quitterRue(); sortir(); if (temps.T.vitesse) reveil(); vueB.rendre(); phase = 'chute'; cible = prochaine(); foule?.semer(cible.x, cible.z); pos.set(DEPART.x, DEPART.y, DEPART.z); vit.set(0, 0, 0); corps.vy = -260; ballon.visible = false; vueCam.a = Math.atan2(cible.x - pos.x, cible.z - pos.z); vueCam.manuel = 0; etat(); },
     pauser(v) { pause = v; avant = performance.now(); etat(); },
-    detruire() { fini = true; cancelAnimationFrame(raf); clearTimeout(fermer); ro.disconnect(); document.removeEventListener('visibilitychange', cache); jeu?.finir(); son.detruire(); vueB.liberer(); vueP.liberer(); for (const q of missions) oublierGens(q); ville?.liberer(); for (const b of boutiques.values()) b.liberer(); sol.liberer(); nuages.liberer(); pres.liberer(); ombreLoin.liberer(); reflet.liberer(); pieds.liberer(); halo.liberer(); renderer.dispose(); renderer.forceContextLoss(); toileEl.remove(); },
-    _test: { pas, geler(v) { gele = v; avant = performance.now(); }, avancer(n, dt = 1 / 30) { for (let k = 0; k < n; k++) pas(dt); dessiner(); surImage?.(vue); }, dessiner, pos, corps, vueCam, cam, scene, renderer, U, temps, halo, pres, ombreLoin, get A() { return A; }, get moi() { return moi; }, parId, charger, get ville() { return ville; }, get phase() { return phase; }, set phase(p) { phase = p; }, get jeu() { return jeu; }, poser(id) { const q = parId.get(id); cible = q; poserAuSol(q); etat(); }, pres(id, d = 0) { const q = parId.get(id); poserLa(q.x + d, q.z, 0); }, get balade() { return dansBoutique ? balLa : balade; }, vueB, get foule() { return foule; }, vueP, get boutique() { return boutique; } },
+    detruire() { fini = true; cancelAnimationFrame(raf); clearTimeout(fermer); ro.disconnect(); document.removeEventListener('visibilitychange', cache); jeu?.finir(); son.detruire(); vueB.liberer(); vueP.liberer(); for (const q of missions) oublierGens(q); ville?.liberer(); for (const b of boutiques.values()) b.liberer(); sol.liberer(); nuages.liberer(); pres.liberer(); ombreLoin.liberer(); reflet.liberer(); pieds.liberer(); image.dispose(); renderer.dispose(); renderer.forceContextLoss(); toileEl.remove(); },
+    _test: { pas, geler(v) { gele = v; avant = performance.now(); }, avancer(n, dt = 1 / 30) { for (let k = 0; k < n; k++) pas(dt); dessiner(); surImage?.(vue); }, dessiner, pos, corps, vueCam, cam, scene, renderer, U, temps, voute, image, presCarte: pres, ombreLoin, get A() { return A; }, get moi() { return moi; }, parId, charger, get ville() { return ville; }, get phase() { return phase; }, set phase(p) { phase = p; }, get jeu() { return jeu; }, poser(id) { const q = parId.get(id); cible = q; poserAuSol(q); etat(); }, pres(id, d = 0) { const q = parId.get(id); poserLa(q.x + d, q.z, 0); }, get balade() { return dansBoutique ? balLa : balade; }, vueB, get foule() { return foule; }, vueP, get boutique() { return boutique; } },
   };
 }
