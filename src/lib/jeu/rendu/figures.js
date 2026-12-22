@@ -18,7 +18,7 @@ import * as THREE from 'three';
 import { allureFigure, courbe, auPlan, vuDuCorps, duDepart, lacetFigure } from '../sim/figures.js';
 import { BALLON, G as PESANTEUR } from '../sim/constantes.js';
 import { creerPose, poseNeuve } from './pose.js';
-import { creerJambeTir, styleTir } from './frappes.js';
+import { creerJambeTir, enroule } from './frappes.js';
 
 const DEG = Math.PI / 180, TOUR = 2 * Math.PI;
 const clamp = THREE.MathUtils.clamp;
@@ -31,6 +31,7 @@ const DEROULE = 27 * DEG; // le talon levé quand un pied quitte le sol
 const FROTTE = BALLON.muRoule * PESANTEUR; // m/s² : ce que l'herbe prend au ballon qui roule
 const PORTEE = 0.43;     // m : du pied posé à sa hanche, vus de dessus, au plus (au-delà la jambe se tend et le pied décolle)
 const PORTEE_APPUI = 0.38; // m : la même, pour l'appui d'un coup de pied (le genou encore plié : il porte tout le corps)
+const PLI = 0.3;           // m : de la hanche à la cheville, au plus court (le genou plié à 140°)
 const VOL = 0.22;        // s : sans aucun pied au sol plus longtemps que ça, il rebondit sur celui qui vient de partir
 const BAISSE = 0.13;     // m : ce que le bassin rend à une jambe trop courte pour la balle (une fente : jambes.js, PAS.fente)
 
@@ -385,6 +386,9 @@ export function creerPiedsFigure(versMonde3) {
     const x = spline(n, T_, Xs, n0.vx, fin.vx, t), z = spline(n, T_, Zs, n0.vz, fin.vz, t), l = spline(n, T_, Ls, n0.vl, fin.vl, t);
     const h = Math.max(0, spline(nh, TH, Hs, n0.vh, fin.vh, t)), g = spline(ng, TG, Gs, n0.vg, fin.vg, t);
     poser(P, x, z, h, l, g);
+    // (22/12) un genou ne se plie pas à plus de 140° : le talon qui passe sous la fesse passe plus bas. Au sprint, il frôlait la hanche, et
+    // la cuisse tournait de 48° en une image
+    const dh = Math.hypot(P.out.x - P.H.x, P.out.z - P.H.z); if (dh < PLI) P.out.y = Math.min(P.out.y, P.H.y - Math.sqrt(PLI * PLI - dh * dh));
   }
   /** Le pied à cet endroit : sa cheville (x, z), la semelle à h de l'herbe, son lacet et son tangage. */
   function poser(P, x, z, h, l, g) {
@@ -396,6 +400,8 @@ export function creerPiedsFigure(versMonde3) {
   const frappe = creerJambeTir({
     capCorps: (u) => capCorps(u), duCorps: (u, x, z, out) => duCorps(u, x, z, out),
     vitesseCorps(u, out) { duCorps(u - 0.01, 0, 0, h0); return duCorps(u + 0.01, 0, 0, out).sub(h0).multiplyScalar(50); },
+    /** (22/12) La pose du corps (rendu/frappes.js, creerCorpsTir) : ce que le bassin a encore à descendre d'ici le contact (m) ; et ce que la jambe lui demande en plus. */
+    descend: () => (fig.hc ?? 0) - (fig.hn ?? fig.hc ?? 0), asseoir(y) { fig.assise = y; },
     /** Le ballon au contact : son centre (E.c), la direction où il part (E.dx, E.dz). */
     contactA(i, u, E) { const Z = etats[i]; auContact(Z, o.pieds[i], Z.touche, u); E.c.copy(b); E.dx = Z.dx; E.dz = Z.dz; E.vp = Z.vp ?? null; E.vb = D.dit === Z.touche.k && fig.ct ? Math.hypot(fig.ct.vx, fig.ct.vz) : null; },
   });
@@ -480,7 +486,7 @@ export function creerPiedsFigure(versMonde3) {
       const r = Math.min(0.12, 0.5 * (S.t1 - Z.pose));
       P.tc0 = S.t1 === Infinity ? 0 : DEROULE * lisse((t - (S.t1 - r)) / r);
       // (la jambe qui frappe emmène le corps : le talon du pied d'appui se lève, il finit sur l'avant du pied)
-      if (F.tir && Z.role === -1) P.tc0 = Math.max(P.tc0, 36 * DEG * Math.max(0, styleTir(F.tir).force - 0.14) * lisse((t - F.touches[0].t - 0.01) / 0.11) * (1 - lisse((t - F.duree + 0.09) / 0.12)));
+      if (F.tir && Z.role === -1) P.tc0 = Math.max(P.tc0, 36 * DEG * Math.max(0, Math.min(1, enroule(F.tir)) - 0.14) * lisse((t - F.touches[0].t - 0.01) / 0.11) * (1 - lisse((t - F.duree + 0.09) / 0.12)));
     } else if (Z.mode === 'air') enLAir(Z, P, S, dt);
     else {
       const N = Z.fin;

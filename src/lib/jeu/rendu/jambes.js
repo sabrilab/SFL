@@ -191,7 +191,7 @@ export function creerJambes(perso) {
   });
   const diag = { tenus: [false, false], pas: [0, 0], bassin: 0, ecartBalle: null, contact: 0, semelle: [0, 0] };
   const e = { bassin: 0, bassinV: 0, immobile: 0, bouge: false, phase: null, premier: true, dernierPas: 0, figure: false, vol: 0, vitesse: 0, ux: 0, uz: 1, devant: 0, libre: 1 };
-  const outils = { pieds, y0: 0, ballon: null, rayon: 0, bassin: 0, bas, lire, orienter, poseContact, planter };
+  const outils = { pieds, y0: 0, ballon: null, rayon: 0, bassin: 0, bas, lire, orienter, poseContact, planter, recul };
 
   /** L'orientation d'un pied posé : lacet (monde) et tangage (pointe vers le bas : +), à plat sinon. */
   function orienter(P, lacet, tangage, out) {
@@ -836,6 +836,21 @@ export function creerJambes(perso) {
       P.out.x += sx * k; P.out.z += sz * k;
     }
     const b = bas(P, P.out, P.qOut) - y0; if (b < 0) P.out.y -= b;
+  }
+  /** (22/12) De combien ce pied (P.out, P.qOut) doit reculer sur le chemin (dx, dz) de la balle c pour ne plus être dedans (m ; 0 : il n'y est pas). */
+  function recul(P, c, rayon, dx, dz) {
+    const L0 = rayon + PIED.r - 0.004;
+    point(P, PIED.talon, -PIED.bas, P.qOut, v0).add(P.out); point(P, PIED.pointe, -PIED.bas, P.qOut, v1).add(P.out);
+    v2.copy(v1).sub(v0);
+    let s = 0;
+    for (let n = 0; n < 2; n++) {
+      const u = clamp(((c.x + dx * s - v0.x) * v2.x + (c.y - v0.y) * v2.y + (c.z + dz * s - v0.z) * v2.z) / (v2.lengthSq() || 1), 0, 1);
+      v3.copy(v0).addScaledVector(v2, u).sub(c);
+      const l = v3.x * dx + v3.z * dz, k = l * l - v3.lengthSq() + L0 * L0;
+      if (k <= 0) return s;
+      s = Math.max(s, l + Math.sqrt(k));
+    }
+    return s;
   }
   /** (22/12) Le pied d'appui d'une passe ou d'une frappe se pose à côté de l'endroit où l'autre va jouer la balle, pas dedans. */
   function appuiLibre(P, C, rayon, part) {

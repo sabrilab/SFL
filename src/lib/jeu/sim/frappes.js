@@ -24,6 +24,8 @@
 //             avance (0,4 si rien n'est dit ; un ailier qui centre continue le long de sa ligne, le bassin déjà ouvert) ; apres :
 //             [s, k] le geste rend la main s après, à k × cette vitesse
 //   appui     [à côté, derrière] où se pose le pied d'appui par rapport à la balle (m), le long de son départ
+//   tourne    [k, plus] (22/12) le corps s'enroule : après le contact, il tourne sur son appui de k × l'angle de la balle vu de lui, plus
+//             tant de radians vers l'appui (une enroulée passe devant sa balle) ; 0,42 rad au plus pour une passe, qui rend vite la main
 //
 // Pur : ni three, ni DOM ; les maths de maths.js (le jeu en ligne).
 import { BALLON, PAS } from './constantes.js';
@@ -37,28 +39,28 @@ const DEG = Math.PI / 180;
 
 export const TIRS = {
   // la passe : dans la foulée, l'intérieur du pied ; il ne s'arrête pas pour la donner
-  passe: { surface: 'interieur', T: [0.13, 0.17, 0.28], Tia: [0.17, 0.23, 0.34], arret: 0.2, ici: [0.13, 0.43], jeu: [0.15, 0.21, 0.1], allure: [0.94, 0.25], garde: 0.6, apres: [0.16, 0.97], appui: [0.29, 0.1] },
-  uneDeux: { surface: 'interieur', T: [0.13, 0.16, 0.27], Tia: [0.17, 0.22, 0.32], arret: 0.19, ici: [0.13, 0.43], jeu: [0.15, 0.21, 0.1], allure: [0.96, 0.5], garde: 0.65, apres: [0.13, 1.05], appui: [0.29, 0.1] },
+  passe: { surface: 'interieur', T: [0.13, 0.17, 0.28], Tia: [0.17, 0.23, 0.34], arret: 0.2, ici: [0.13, 0.43], jeu: [0.15, 0.21, 0.1], allure: [0.94, 0.25], garde: 0.6, apres: [0.18, 0.97], appui: [0.29, 0.1], tourne: [0.6, 0] },
+  uneDeux: { surface: 'interieur', T: [0.13, 0.16, 0.27], Tia: [0.17, 0.22, 0.32], arret: 0.19, ici: [0.13, 0.43], jeu: [0.15, 0.21, 0.1], allure: [0.96, 0.5], garde: 0.65, apres: [0.13, 1.05], appui: [0.29, 0.1], tourne: [0.45, 0] },
   // la passe puissante : le cou-de-pied à plat, tout l'élan
-  passePuissante: { surface: 'coudepied', T: [0.17, 0.21, 0.3], Tia: [0.21, 0.26, 0.36], arret: 0.25, ici: [0.12, 0.49], jeu: [0.13, 0.18, 0.1], allure: [0.86, 0.6], garde: 0.4, apres: [0.24, 0.8], appui: [0.3, 0.14] },
+  passePuissante: { surface: 'coudepied', T: [0.17, 0.21, 0.3], Tia: [0.21, 0.26, 0.36], arret: 0.25, ici: [0.12, 0.49], jeu: [0.13, 0.18, 0.1], allure: [0.86, 0.6], garde: 0.4, apres: [0.26, 0.8], appui: [0.3, 0.14], tourne: [0.6, 0.06] },
   // la frappe : le grand armé, le corps qui se jette dedans, et la jambe qui l'emmène
-  frappe: { surface: 'coudepied', T: [0.18, 0.22, 0.31], Tia: [0.22, 0.28, 0.37], arret: 0.27, ici: [0.12, 0.51], jeu: [0.13, 0.14, 0.1], allure: [0.82, 0.9], garde: 0.4, glisse: 0.5, apres: [0.3, 0.62], appui: [0.31, 0.14] },
+  frappe: { surface: 'coudepied', T: [0.18, 0.22, 0.31], Tia: [0.22, 0.28, 0.37], arret: 0.27, ici: [0.12, 0.51], jeu: [0.13, 0.14, 0.1], allure: [0.82, 0.9], garde: 0.4, glisse: 0.5, apres: [0.33, 0.62], appui: [0.31, 0.14], tourne: [0.6, 0.1] },
   // l'enroulée : le corps contourne la balle, l'intérieur l'enveloppe
-  finesse: { surface: 'interieur', T: [0.18, 0.22, 0.31], Tia: [0.22, 0.27, 0.36], arret: 0.26, ici: [0.16, 0.45], jeu: [0.13, 0.12, 0.1], allure: [0.8, 0.8], garde: 0.45, glisse: 0.5, apres: [0.27, 0.65], appui: [0.32, 0.14] },
+  finesse: { surface: 'interieur', T: [0.18, 0.22, 0.31], Tia: [0.22, 0.27, 0.36], arret: 0.26, ici: [0.16, 0.45], jeu: [0.13, 0.12, 0.1], allure: [0.8, 0.8], garde: 0.45, glisse: 0.5, apres: [0.34, 0.62], appui: [0.32, 0.14], tourne: [0.75, 0.3] },
   // le piqué : un coup sec sous la balle, il se redresse et s'arrête presque
-  pique: { surface: 'sous', T: [0.14, 0.18, 0.28], Tia: [0.18, 0.23, 0.33], arret: 0.21, ici: [0.1, 0.44], jeu: [0.13, 0.18, 0.1], allure: [0.72, 0.2], garde: 0.35, apres: [0.18, 0.7], appui: [0.28, 0.08] },
+  pique: { surface: 'sous', T: [0.14, 0.18, 0.28], Tia: [0.18, 0.23, 0.33], arret: 0.21, ici: [0.1, 0.44], jeu: [0.13, 0.18, 0.1], allure: [0.72, 0.2], garde: 0.35, apres: [0.18, 0.7], appui: [0.28, 0.08], tourne: [0.4, 0] },
   // la frappe à ras de terre : penché dessus, le pied d'appui à sa hauteur
-  ras: { surface: 'coudepied', T: [0.17, 0.2, 0.3], Tia: [0.21, 0.26, 0.35], arret: 0.25, ici: [0.12, 0.46], jeu: [0.13, 0.13, 0.1], allure: [0.88, 0.8], garde: 0.35, apres: [0.24, 0.78], appui: [0.3, 0.07] },
+  ras: { surface: 'coudepied', T: [0.17, 0.2, 0.3], Tia: [0.21, 0.26, 0.35], arret: 0.25, ici: [0.12, 0.46], jeu: [0.13, 0.13, 0.1], allure: [0.88, 0.8], garde: 0.35, apres: [0.27, 0.78], appui: [0.3, 0.07], tourne: [0.5, 0.08] },
   // l'extérieur : la balle un peu à l'intérieur du pied, le genou qui rentre
-  exterieur: { surface: 'exterieur', T: [0.16, 0.2, 0.3], Tia: [0.2, 0.25, 0.35], arret: 0.24, ici: [0.05, 0.48], jeu: [0.11, 0.13, 0.1], allure: [0.9, 0.6], garde: 0.55, apres: [0.24, 0.85], appui: [0.31, 0.15] },
+  exterieur: { surface: 'exterieur', T: [0.16, 0.2, 0.3], Tia: [0.2, 0.25, 0.35], arret: 0.24, ici: [0.05, 0.48], jeu: [0.11, 0.13, 0.1], allure: [0.9, 0.6], garde: 0.55, apres: [0.27, 0.85], appui: [0.31, 0.15], tourne: [0.4, 0.12] },
   // les centres : le pied passe sous la balle, il se penche en arrière, la jambe croise haut devant lui
-  centre: { surface: 'sous', T: [0.17, 0.21, 0.31], Tia: [0.21, 0.26, 0.36], arret: 0.26, ici: [0.16, 0.49], jeu: [0.13, 0.13, 0.1], allure: [0.8, 0.7], garde: 0.6, glisse: 0.75, apres: [0.27, 0.65], appui: [0.32, 0.16] },
-  centreLobe: { surface: 'sous', T: [0.19, 0.23, 0.33], Tia: [0.23, 0.28, 0.38], arret: 0.28, ici: [0.15, 0.51], jeu: [0.13, 0.13, 0.1], allure: [0.68, 0.5], garde: 0.5, glisse: 0.7, apres: [0.29, 0.55], appui: [0.32, 0.18] },
-  centreTendu: { surface: 'coudepied', T: [0.16, 0.19, 0.3], Tia: [0.2, 0.25, 0.35], arret: 0.25, ici: [0.14, 0.48], jeu: [0.13, 0.13, 0.1], allure: [0.88, 0.7], garde: 0.6, glisse: 0.75, apres: [0.24, 0.78], appui: [0.3, 0.12] },
+  centre: { surface: 'sous', T: [0.17, 0.21, 0.31], Tia: [0.21, 0.26, 0.36], arret: 0.26, ici: [0.16, 0.49], jeu: [0.13, 0.13, 0.1], allure: [0.8, 0.7], garde: 0.6, glisse: 0.75, apres: [0.34, 0.62], appui: [0.32, 0.16], tourne: [0.7, 0.24] },
+  centreLobe: { surface: 'sous', T: [0.19, 0.23, 0.33], Tia: [0.23, 0.28, 0.38], arret: 0.28, ici: [0.15, 0.51], jeu: [0.13, 0.13, 0.1], allure: [0.68, 0.5], garde: 0.5, glisse: 0.7, apres: [0.35, 0.55], appui: [0.32, 0.18], tourne: [0.65, 0.16] },
+  centreTendu: { surface: 'coudepied', T: [0.16, 0.19, 0.3], Tia: [0.2, 0.25, 0.35], arret: 0.25, ici: [0.14, 0.48], jeu: [0.13, 0.13, 0.1], allure: [0.88, 0.7], garde: 0.6, glisse: 0.75, apres: [0.29, 0.76], appui: [0.3, 0.12], tourne: [0.65, 0.18] },
   // la profondeur : la tête levée, la jambe qui accompagne longtemps dans la course du receveur
-  profondeur: { surface: 'interieur', T: [0.16, 0.2, 0.3], Tia: [0.2, 0.25, 0.35], arret: 0.23, ici: [0.14, 0.45], jeu: [0.15, 0.21, 0.1], allure: [0.9, 0.35], garde: 0.55, apres: [0.21, 0.92], appui: [0.29, 0.12] },
-  profondeurLobee: { surface: 'sous', T: [0.15, 0.18, 0.29], Tia: [0.19, 0.24, 0.34], arret: 0.22, ici: [0.12, 0.45], jeu: [0.13, 0.18, 0.1], allure: [0.78, 0.3], garde: 0.45, apres: [0.18, 0.85], appui: [0.29, 0.1] },
-  profondeurTendue: { surface: 'interieur', T: [0.13, 0.16, 0.28], Tia: [0.17, 0.22, 0.33], arret: 0.2, ici: [0.13, 0.42], jeu: [0.15, 0.21, 0.1], allure: [0.95, 0.4], garde: 0.55, apres: [0.17, 0.95], appui: [0.29, 0.08] },
+  profondeur: { surface: 'interieur', T: [0.16, 0.2, 0.3], Tia: [0.2, 0.25, 0.35], arret: 0.23, ici: [0.14, 0.45], jeu: [0.15, 0.21, 0.1], allure: [0.9, 0.35], garde: 0.55, apres: [0.22, 0.92], appui: [0.29, 0.12], tourne: [0.6, 0.03] },
+  profondeurLobee: { surface: 'sous', T: [0.15, 0.18, 0.29], Tia: [0.19, 0.24, 0.34], arret: 0.22, ici: [0.12, 0.45], jeu: [0.13, 0.18, 0.1], allure: [0.78, 0.3], garde: 0.45, apres: [0.18, 0.85], appui: [0.29, 0.1], tourne: [0.5, 0] },
+  profondeurTendue: { surface: 'interieur', T: [0.13, 0.16, 0.28], Tia: [0.17, 0.22, 0.33], arret: 0.2, ici: [0.13, 0.42], jeu: [0.15, 0.21, 0.1], allure: [0.95, 0.4], garde: 0.55, apres: [0.17, 0.95], appui: [0.29, 0.08], tourne: [0.55, 0] },
 };
 
 /** Du corps à la balle, la plus longue jambe tendue d'une frappe (m). */
@@ -242,7 +244,9 @@ export function tracerTir(j, C, commande, spec) {
   const a1 = v1 > 0.3 ? atan2(v1x, v1z) : 0, it = j.int, pousse = it && (it.allure ?? 0) > 0.3 && (it.dx || it.dz);
   const as = pousse ? c * enrouler(atan2(it.dx, it.dz) - hc) : a1 * 0.6, beta = c * enrouler(C.hb - hc);
   const a2 = a1 + clamp(enrouler(as - a1), -0.6, 0.6) * 0.7, v2 = clamp(v1, 0.3, 6.5) * F0.apres[1], v2x = sin(a2) * v2, v2z = cos(a2) * v2;
-  const cap0 = c * enrouler(j.cap - hc), cap2 = clamp(0.35 * beta + 0.35 * (v2 > 1 ? a2 : 0), -0.5, 0.5);
+  const cap0 = c * enrouler(j.cap - hc), tour = F0.tourne, borne = F0.apres[0] < 0.23 ? 0.42 : 0.85;
+  // (22/12) il s'enroule autour de sa balle : le corps continue de tourner sur l'appui, vers où elle part et un peu au-delà ; son stick le retient ou l'emmène
+  const cap2 = clamp(tour[0] * beta - tour[1] + 0.3 * (v2 > 1 ? a2 : 0), -borne, borne);
   const doux = (u) => (u <= 0 ? 0 : u >= 1 ? 1 : u * u * (3 - 2 * u));
   let x = 0, z = 0;
   for (let i = 0; i <= n; i++) {

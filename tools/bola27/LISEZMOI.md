@@ -620,6 +620,12 @@ d'avoir un bug de physique bizarre », « améliore le délire de passe ». Aucu
 - **Le rendu** (`rendu/frappes.js`, `STYLES`) : la cuisse part derrière, revient la première et tire le tibia, qui se détend le
   dernier ; le bassin et les épaules se croisent, le bras d'en face s'ouvre, la jambe accompagne puis la course la reprend.
   `rendu/figures.js` pose l'appui hors du chemin de la balle (`aCote`) et `rendu/jambes.js` fait enjamber un ballon sur la route.
+- **Le corps s'enroule** (22/12, au soir : « que le corps s'enroule aussi », « la jambe, elle soit pas toujours toute droite en
+  tirant ») : le genou est encore plié d'une quarantaine de degrés au contact (`plie` ; le bassin s'assoit de ce qu'il faut, `ASSISE`),
+  se tend juste après (`detend`), puis se replie pendant que la jambe passe devant le corps (`suite`) ; le bassin tourne avec elle, les
+  épaules un temps après, le talon de l'appui se lève (`enroule`). Dans la simulation, `tourne` dit de combien le corps continue de
+  tourner autour de la balle après le contact. Le pied n'entre pas dans une balle douce qu'il accompagne (`allonge`, `recul`).
+  Le contact annonce la vraie vitesse de départ : il disait 5 m/s pour tous, et la jambe s'arrêtait net au lieu d'accompagner.
 - **Régler un geste** : ses deux lignes (`TIRS`, `STYLES`), puis `BANC_FIGURE=nom BANC_DETAIL=1 npx tsx tools/jeu-banc-anim.ts
   --figures` : pied sur la balle, appui posé au contact, rien dans le ballon, os qui saute, à trois allures et deux angles. Les
   passes du tac au tac : `npx tsx tools/jeu-banc-contacts.ts --vives --ballon=1.38` (144 scènes, 4 s ; `--detail` les liste).
@@ -677,7 +683,7 @@ qui se lisent, pas deux aimants qui se repoussent.
 - **Le dessin** : `rendu/duels.js` (garde, épaule, bousculé, protection, main dans le dos, petit pont), par-dessus la course.
 - **Le banc** : `npx tsx tools/jeu-banc-duels.ts` (15 s) ; « Épaule contre épaule », « Petit pont », « Protection et poussée de dos » dans
   `npx tsx tools/jeu-banc.ts --vite --partie=reste`.
-- Empreinte de la graine 7 : `fd0d65c3`.
+- Empreinte de la graine 7 : `382c9f33`.
 
 ### Le cou (22/12/2026)
 

@@ -123,8 +123,8 @@ function tenirReperes(v, r, P, n, t, aspect) {
   const p0 = Math.atan2(v.y - r.y, v.x - r.x);
   let p = p0;
   for (let i = 0; i < n; i++) { const q = P[i], a = Math.atan2(v.y - q.y, v.x - q.x); p = clamp(p, a + Math.atan(q.F.bas * t), a + Math.atan(q.F.haut * t)); }
-  // (elle se baisse de 16° au plus, et ne se relève que de 5° : une chandelle ne lui fait pas regarder le ciel)
-  p = clamp(p, p0 - 0.09, p0 + 0.28);
+  // (elle se baisse de 16° au plus, et ne se relève que de 9° : assez pour une chandelle, dont l'ombre reste à l'image)
+  p = clamp(p, p0 - 0.16, p0 + 0.28);
   r.x = v.x - (v.y - r.y) / Math.tan(p);
   let z = v.z;
   for (let i = 0; i < n; i++) {
@@ -182,7 +182,7 @@ export function creerCameraTele() {
     f: { x: 0, xv: 0, z: 0, zv: 0 }, // le foyer (sol) et sa vitesse
     vb: { x: 0, z: 0 },               // la vitesse de la balle, lissée
     recul: 0, zoom: { s: 1, sv: 0 }, face: false, faceIntro: false, faceT: 0, faceCap: 0, ecartFace: 0, coupe: false,
-    _v: { x: 0, y: 0, z: 0 }, _r: { x: 0, y: 0, z: 0 }, _b: { x: 0, y: 0, z: 0 }, reperes: {}, _P: [null, null, null],
+    _v: { x: 0, y: 0, z: 0 }, _r: { x: 0, y: 0, z: 0 }, _b: { x: 0, y: 0, z: 0 }, _o: { x: 0, z: 0 }, reperes: {}, _P: [null, null, null, null],
   };
 }
 
@@ -274,7 +274,9 @@ export function majCameraTele(c, E, dt, P = CAMERA_TELE) {
     // lui aussi par un ressort (un ballon reposé au corner d'un coup ne donne pas d'à-coup au cadre)
     const F = !large ? FENETRES.portrait : E.tactile || petit ? FENETRES.paysageDoigt : FENETRES.paysage, B = c._b;
     if (B.xv == null) { B.x = b.x; B.y = b.y; B.z = b.z; }
-    ressortCritique(B, 'x', clamp(b.x + c.vb.x * 0.36, -11, 11), 12, dt); ressortCritique(B, 'y', b.y, 12, dt); ressortCritique(B, 'z', clamp(b.z + c.vb.z * 0.36, -16, 16), 12, dt);
+    // (22/12 : une chandelle monte à 14 m/s ; la caméra lève les yeux dès qu'elle part, vers là où elle sera dans un tiers de seconde)
+    const vy = dt > 0 && B.y0 != null ? clamp((b.y - B.y0) / dt, 0, 16) : 0; B.y0 = b.y;
+    ressortCritique(B, 'x', clamp(b.x + c.vb.x * 0.36, -11, 11), 12, dt); ressortCritique(B, 'y', b.y + 0.34 * vy, 12, dt); ressortCritique(B, 'z', clamp(b.z + c.vb.z * 0.36, -16, 16), 12, dt);
     B.F = F.ballon;
     // (22/12) le joueur qu'on tient et le point de chute d'une balle en l'air aussi : la passe en l'air partait au bord du
     // terrain, son receveur et l'endroit où elle retombait étaient hors de l'écran, ou sous les pouces
@@ -282,6 +284,11 @@ export function majCameraTele(c, E, dt, P = CAMERA_TELE) {
     const moi = repere(c, 'moi', E.moi, 0.9, B, F.moi, dt), chute = repere(c, 'chute', E.chute, 0.05, B, F.chute, dt);
     if (moi) c._P[n++] = moi;
     if (chute) c._P[n++] = chute;
+    // (22/12) une chandelle : elle recule pour garder ensemble le ballon et son ombre. À deux, ou en ligne, elle n'a ni joueur ni
+    // point de chute à suivre, et un ballon monté à six mètres sortait par le haut de l'image
+    c._o.x = B.x; c._o.z = B.z;
+    const ombre = repere(c, 'ombre', B.y > 2.2 ? c._o : null, 0.05, B, F.chute, dt);
+    if (ombre) c._P[n++] = ombre;
     c._P[n++] = B;
     tenirReperes(voulu, regard, c._P, n, Math.tan((E.fov * Math.PI) / 360), E.aspect);
   }

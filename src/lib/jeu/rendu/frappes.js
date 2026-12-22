@@ -3,12 +3,15 @@
 // ici, une passe ou une frappe est dessinée comme un fouet :
 //
 //   · la cuisse part derrière, le genou se plie ; la cuisse revient la première et tire le tibia, qui se détend le dernier et
-//     passe la balle à pleine vitesse ; puis la jambe tendue monte, redescend, et la course la reprend en vol. Tout est écrit en
-//     angles de hanche et de genou (pas en chemin de pied) : c'est ce qui donne le fouet. Chaque tronçon part avec la vitesse du
-//     précédent ; celui qui mène au contact finit exactement là où la surface du pied touche la peau de la balle, le pied lancé
-//     dans la direction où elle part ;
-//   · le bassin recule du côté qui frappe pendant que les épaules tournent de l'autre, le bras d'en face s'ouvre ; au contact
-//     tout se déroule, le buste se couche un peu sur la jambe d'appui, et les bras croisent quand la jambe monte.
+//     passe la balle à pleine vitesse, encore plié d'une quarantaine de degrés (le bassin s'assoit de ce qu'il faut) ; il finit de se
+//     tendre juste après, puis se replie pendant que la jambe s'enroule devant le corps ; elle redescend, et la course la reprend en
+//     vol. Tout est écrit en angles de hanche et de genou (pas en chemin de pied) : c'est ce qui donne le fouet. Chaque tronçon part
+//     avec la vitesse du précédent ; celui qui mène au contact finit exactement là où la surface du pied touche la peau de la balle,
+//     le pied lancé dans la direction où elle part ;
+//   · le bassin recule du côté qui frappe pendant que les épaules tournent de l'autre, le bras d'en face s'ouvre ; au contact tout se
+//     déroule : le bassin passe devant et tourne avec la jambe, les épaules le suivent un temps après, le buste se couche sur la
+//     jambe d'appui, les bras croisent. Plus la balle part de côté ou se brosse, plus il s'enroule (22/12, Bola : « que le corps
+//     s'enroule aussi […] que la jambe, elle soit pas toujours toute droite en tirant »).
 //
 // Le corps d'un joueur n'a pas le temps de tout faire : un élan court arme moins (les angles sont bornés par ce qu'une hanche et
 // un genou peuvent tourner). La commande ne change que des nombres (STYLES) : la passe accompagne bas, la frappe monte à la
@@ -24,33 +27,37 @@ const clamp = THREE.MathUtils.clamp;
 const lisse = (u) => (u <= 0 ? 0 : u >= 1 ? 1 : u * u * (3 - 2 * u));
 
 /**
- * arme : [cuisse, genou, écart] au plus loin derrière ; v : la vitesse de la cheville au contact (m/s) et celle du genou (°/s) ;
- * suite : [cuisse, genou, écart, instant] au plus haut après ; pose : [cuisse, genou] quand la course reprend ; pied : la pointe
- * tendue après le contact ; monte : la part de la vitesse qui part vers le haut.
- * buste (vu du pied qui frappe) : force (la torsion), penche [armé, contact, après], couche (vers l'appui), bras (l'ouverture de
- * celui d'en face), haut (la hauteur du bassin, m).
+ * La jambe. arme : [cuisse, genou, écart] au plus loin derrière ; v : la vitesse de la cheville au contact (m/s) et celle du genou
+ * (°/s) ; plie : le genou au contact ; detend : [genou, instant] au plus tendu, juste après ; suite : [cuisse, genou, écart, instant,
+ * vrille] au bout de l'enroulé ; pose : [cuisse, genou] quand la course reprend ; pied : la pointe tendue après le contact ; monte :
+ * la part de la vitesse qui part vers le haut.
+ * Le corps, vu du pied qui frappe : bassin et epaules, [armé, contact, après] : leur lacet (+ : ce côté-là recule, − : il passe devant) ;
+ * penche [armé, contact, après] ; couche (vers l'appui) ; bras (l'ouverture de celui d'en face) ; haut (la hauteur du bassin, m).
  */
 const STYLES = {
-  passe: { arme: [-14, 58, 5], v: [7, -620], suite: [41, 13, -4, 0.1], pose: [25, 26], pied: 8, monte: 0.06, force: 0.36, penche: [9, 9, 7], couche: 5, bras: 44, haut: -0.045 },
-  uneDeux: { arme: [-12, 54, 4], v: [6.5, -560], suite: [35, 16, -1, 0.08], pose: [27, 30], pied: 6, monte: 0.03, force: 0.3, penche: [11, 11, 12], couche: 2, bras: 38, haut: -0.045 },
-  passePuissante: { arme: [-22, 84, 9], v: [11, -1050], suite: [58, 9, -9, 0.12], pose: [27, 27], pied: 38, monte: 0.08, force: 0.72, penche: [10, 17, 14], couche: 9, bras: 62, haut: -0.055 },
-  frappe: { arme: [-29, 104, 14], v: [14, -1420], suite: [80, 9, -14, 0.145], pose: [33, 30], pied: 46, monte: 0.12, force: 1, penche: [-3, 9, 19], couche: 14, bras: 80, haut: -0.055 },
-  finesse: { arme: [-24, 88, 22], v: [11, -1000], suite: [64, 14, -30, 0.14], pose: [30, 30], pied: 14, monte: 0.14, force: 0.85, penche: [-2, 1, 6], couche: 19, bras: 84, haut: -0.05 },
-  pique: { arme: [-12, 72, 4], v: [6, -760], suite: [27, 34, 0, 0.07], pose: [22, 34], pied: -12, monte: 0.34, force: 0.3, penche: [4, -7, -10], couche: 3, bras: 58, haut: -0.03 },
-  ras: { arme: [-26, 98, 12], v: [13, -1250], suite: [37, 7, -11, 0.11], pose: [27, 24], pied: 52, monte: -0.02, force: 0.85, penche: [8, 23, 25], couche: 7, bras: 64, haut: -0.085 },
-  exterieur: { arme: [-24, 92, 2], v: [11.5, -1150], suite: [50, 16, -24, 0.12], pose: [28, 28], pied: 40, monte: 0.08, force: 0.65, penche: [6, 9, 10], couche: -7, bras: 46, haut: -0.055 },
-  centre: { arme: [-24, 94, 18], v: [11.5, -1100], suite: [72, 12, -31, 0.14], pose: [31, 30], pied: 24, monte: 0.26, force: 0.85, penche: [-4, -7, 2], couche: 16, bras: 82, haut: -0.045 },
-  centreLobe: { arme: [-21, 88, 15], v: [10, -980], suite: [84, 14, -18, 0.16], pose: [33, 30], pied: 10, monte: 0.42, force: 0.75, penche: [-6, -14, -9], couche: 20, bras: 90, haut: -0.03 },
-  centreTendu: { arme: [-24, 94, 14], v: [12.5, -1220], suite: [54, 9, -27, 0.12], pose: [28, 27], pied: 42, monte: 0.08, force: 0.8, penche: [2, 13, 16], couche: 11, bras: 68, haut: -0.06 },
-  profondeur: { arme: [-18, 70, 6], v: [9, -780], suite: [55, 11, -8, 0.13], pose: [28, 26], pied: 8, monte: 0.08, force: 0.5, penche: [3, 4, 2], couche: 5, bras: 56, haut: -0.035, regard: 1 },
-  profondeurLobee: { arme: [-15, 74, 5], v: [7.5, -780], suite: [46, 24, -3, 0.1], pose: [26, 32], pied: -6, monte: 0.36, force: 0.42, penche: [2, -8, -9], couche: 5, bras: 62, haut: -0.03, regard: 1 },
-  profondeurTendue: { arme: [-17, 72, 7], v: [9.5, -900], suite: [30, 9, -4, 0.09], pose: [24, 26], pied: 6, monte: 0, force: 0.5, penche: [10, 17, 17], couche: 7, bras: 44, haut: -0.065, regard: 1 },
+  passe: { arme: [-16, 64, 8], v: [7, -620], plie: 42, detend: [24, 0.045], suite: [47, 38, -14, 0.115, 36], pose: [34, 48], pied: 4, monte: 0.06, bassin: [22, 4, -28], epaules: [-14, 3, -15], penche: [9, 9, 6], couche: 8, bras: 50, haut: -0.045 },
+  uneDeux: { arme: [-13, 58, 6], v: [6.5, -560], plie: 42, detend: [27, 0.04], suite: [40, 38, -9, 0.09, 32], pose: [34, 48], pied: 4, monte: 0.03, bassin: [17, 3, -20], epaules: [-12, 2, -9], penche: [11, 11, 11], couche: 5, bras: 42, haut: -0.045 },
+  passePuissante: { arme: [-24, 88, 11], v: [11, -1050], plie: 37, detend: [12, 0.045], suite: [66, 34, -24, 0.135, 8], pose: [36, 50], pied: 38, monte: 0.08, bassin: [30, -2, -38], epaules: [-21, 1, -8], penche: [9, 15, 13], couche: 13, bras: 68, haut: -0.055 },
+  frappe: { arme: [-30, 106, 16], v: [14, -1420], plie: 35, detend: [8, 0.045], suite: [86, 33, -28, 0.16, 6], pose: [38, 52], pied: 46, monte: 0.12, bassin: [35, -4, -45], epaules: [-29, 2, -10], penche: [-4, 10, 19], couche: 18, bras: 86, haut: -0.055 },
+  finesse: { arme: [-24, 92, 27], v: [11, -1000], plie: 41, detend: [17, 0.045], suite: [71, 50, -50, 0.17, 30], pose: [38, 54], pied: 12, monte: 0.14, bassin: [38, 4, -52], epaules: [-27, 1, -31], penche: [-4, 0, 7], couche: 27, bras: 94, haut: -0.05 },
+  pique: { arme: [-12, 76, 5], v: [6, -760], plie: 45, detend: [36, 0.03], suite: [36, 56, -3, 0.08, 8], pose: [30, 50], pied: -12, monte: 0.34, bassin: [13, 0, -13], epaules: [-11, 0, -5], penche: [4, -8, -12], couche: 5, bras: 64, haut: -0.03 },
+  ras: { arme: [-28, 100, 13], v: [13, -1250], plie: 35, detend: [8, 0.04], suite: [46, 20, -24, 0.125, 4], pose: [34, 46], pied: 52, monte: -0.02, bassin: [30, -4, -38], epaules: [-23, 2, -9], penche: [8, 24, 26], couche: 10, bras: 68, haut: -0.085 },
+  exterieur: { arme: [-24, 95, 2], v: [11.5, -1150], plie: 38, detend: [16, 0.04], suite: [58, 38, -30, 0.135, -20], pose: [36, 50], pied: 40, monte: 0.08, bassin: [27, -6, -32], epaules: [-18, 0, 4], penche: [6, 9, 10], couche: -8, bras: 52, haut: -0.055 },
+  centre: { arme: [-24, 96, 23], v: [11.5, -1100], plie: 39, detend: [12, 0.05], suite: [79, 42, -46, 0.17, 20], pose: [38, 52], pied: 24, monte: 0.26, bassin: [37, 2, -50], epaules: [-27, 1, -26], penche: [-5, -8, 3], couche: 23, bras: 92, haut: -0.045 },
+  centreLobe: { arme: [-21, 90, 19], v: [10, -980], plie: 41, detend: [16, 0.05], suite: [85, 38, -32, 0.18, 14], pose: [38, 52], pied: 10, monte: 0.42, bassin: [33, 2, -40], epaules: [-23, 1, -14], penche: [-7, -15, -9], couche: 25, bras: 96, haut: -0.03 },
+  centreTendu: { arme: [-25, 96, 18], v: [12.5, -1220], plie: 36, detend: [10, 0.045], suite: [63, 32, -40, 0.14, 12], pose: [36, 50], pied: 42, monte: 0.08, bassin: [34, -2, -46], epaules: [-25, 1, -22], penche: [2, 14, 16], couche: 16, bras: 74, haut: -0.06 },
+  profondeur: { arme: [-19, 74, 9], v: [9, -780], plie: 41, detend: [20, 0.05], suite: [60, 36, -19, 0.14, 32], pose: [36, 50], pied: 6, monte: 0.08, bassin: [25, 3, -29], epaules: [-16, 2, -15], penche: [3, 4, 2], couche: 9, bras: 62, haut: -0.035, regard: 1 },
+  profondeurLobee: { arme: [-16, 78, 8], v: [7.5, -780], plie: 44, detend: [30, 0.035], suite: [51, 48, -10, 0.11, 20], pose: [34, 50], pied: -6, monte: 0.36, bassin: [20, 2, -21], epaules: [-14, 1, -9], penche: [2, -9, -10], couche: 8, bras: 68, haut: -0.03, regard: 1 },
+  profondeurTendue: { arme: [-18, 74, 9], v: [9.5, -900], plie: 38, detend: [16, 0.04], suite: [36, 30, -14, 0.1, 26], pose: [32, 46], pied: 4, monte: 0, bassin: [24, 2, -27], epaules: [-15, 2, -14], penche: [10, 17, 17], couche: 9, bras: 50, haut: -0.065, regard: 1 },
 };
 export const styleTir = (nom) => STYLES[nom] ?? STYLES.passe;
+/** Ce que ce coup de pied fait tourner le corps (0,4 : une remise ; 1 : une frappe) : le talon de l'appui se lève d'autant. */
+export const enroule = (nom) => { const St = styleTir(nom); return (St.bassin[0] - St.bassin[2]) / 80; };
 
 /** Ce qu'une hanche et un genou tournent en moyenne pour s'armer (rad/s) ; un élan court arme moins. */
 const ARMER = { cuisse: 560 * DEG, genou: 980 * DEG, ecart: 420 * DEG };
 const U = { cuisse: -0.105, genou: -0.072 }; // s : quand la cuisse, puis le genou, repartent vers l'avant
+const ASSISE = 0.075; // m : ce que le bassin descend au plus pour garder ce genou plié au contact
 
 /** Un tronçon cubique : de (x0, v0) à (x1, v1) en h s ; u : 0 → 1. */
 function hermite(x0, v0, x1, v1, h, u) {
@@ -147,6 +154,13 @@ export function creerJambeTir(M) {
     // la hanche au contact : le trajet du corps d'ici là, et son cap qui tourne
     M.duCorps(T, 0, 0, HT); M.duCorps(t, 0, 0, a); b.copy(P.H).sub(a).setY(0); const dh = hT - ht, ch = Math.cos(dh), sh = Math.sin(dh);
     HT.x += b.x * ch + b.z * sh; HT.z += b.z * ch - b.x * sh; HT.y = P.H.y - o.bassin;
+    // (22/12) la balle au bout d'une jambe tendue : il s'assoit davantage sur l'appui, de quoi frapper le genou encore plié. (La
+    // hauteur qu'il aura au contact : celle de sa pose, qui descend encore ; la prévision s'efface en arrivant)
+    if (t < T) {
+      const dh = Math.hypot(but.A.x - HT.x, but.A.z - HT.z), Dp = Math.sqrt(P.lc * P.lc + P.lt * P.lt + 2 * P.lc * P.lt * Math.cos(St.plie * DEG)), h0 = M.descend();
+      const y = Dp > dh ? but.A.y + Math.sqrt(Dp * Dp - dh * dh) : but.A.y, as = clamp(HT.y + h0 - y, -0.02, ASSISE * clamp((T - 0.06) / 0.1, 0.4, 1)); // (un élan trop court : moins)
+      M.asseoir(as); HT.y += (h0 - as) * clamp((T - t) / 0.06, 0, 1);
+    }
     d.copy(but.A).sub(HT); const lm = (P.lc + P.lt) * 0.992, D = clamp(d.length(), Math.abs(P.lc - P.lt) + 0.05, lm); d.normalize();
     // le genou : il s'ouvre de la moitié de ce que le pied s'ouvre, le tibia et la cheville font le reste
     const hv = hT + 0.5 * tour(but.lacet + P.eps - hT); w.set(Math.sin(hv), 0, Math.cos(hv)); w.addScaledVector(d, -w.dot(d)).normalize();
@@ -185,6 +199,18 @@ export function creerJambeTir(M) {
     return hermite(xs, 0, xf, (1.1 * (xf - xs)) / h, h, clamp((t - ts) / h, 0, 1.2));
   }
 
+  /**
+   * (22/12) Le genou après le contact, u s plus tard : il finit de se tendre (xd, td s après), se replie pendant que la jambe s'enroule
+   * (xh, en haut, us s après), et la course le reprend (xe, ue s après).
+   */
+  function genouApres(E, u, xd, td, xh, us, xe, ue) {
+    const xc = E.xc.genou, x1 = Math.min(xd, xc);
+    if (u < td) return hermite(xc, retenue(E.vc.genou, xc, x1, td), x1, 0, td, u / td);
+    if (u < us) return hermite(x1, 0, xh, 0, us - td, (u - td) / (us - td));
+    const h = Math.max(0.05, ue - us), m = 420 * DEG * 0.6 * h, xf = xh + clamp(xe - xh, -m, m);
+    return hermite(xh, 0, xf, (1.1 * (xf - xh)) / h, h, clamp((u - us) / h, 0, 1.2));
+  }
+
   return {
     etats,
     commencer() { for (const E of etats) { E.actif = false; E.fige = false; E.pret = false; E.parti = false; } },
@@ -212,18 +238,23 @@ export function creerJambeTir(M) {
       const elan = clamp(F.vT / 3.5, 0, 1), ts = T + St.suite[3] * (1.12 - 0.12 * elan), te = Math.max(ts + 0.08, F.duree), A = A0;
       const tc = E.avecArme ? T + U.cuisse : null, tg = E.avecGenou ? T + U.genou : null;
       // (la jambe accompagne vers là où part la balle : elle croise devant le corps pour une passe en travers)
-      const haut = St.suite[0] * (0.8 + 0.2 * elan) * clamp(0.6 + 0.4 * E.k, 0.7, 1.1) * DEG, sens = clamp(E.r, -84 * DEG, 40 * DEG), C = E.xc;
-      let monte = Math.max(Math.atan(Math.tan(haut) * Math.cos(sens)), Math.min(C.cuisse, 22 * DEG)), tendu = (St.suite[1] + 18 * Math.sin(sens) ** 2) * DEG;
-      let croise = clamp(Math.asin(Math.sin(haut) * Math.sin(sens)) + St.suite[2] * DEG * Math.cos(sens), -34 * DEG, 26 * DEG);
+      const haut = St.suite[0] * (0.82 + 0.18 * elan) * clamp(0.6 + 0.4 * E.k, 0.7, 1.1) * DEG, sens = clamp(E.r, -84 * DEG, 40 * DEG), C = E.xc;
+      let monte = Math.max(Math.atan(Math.tan(Math.min(haut, 88 * DEG)) * Math.cos(0.8 * sens)), Math.min(C.cuisse, 22 * DEG)), plie = St.suite[1] * DEG;
+      let croise = clamp(Math.asin(Math.sin(haut) * Math.sin(sens)) * 0.7 + St.suite[2] * DEG * (0.4 + 0.6 * Math.cos(sens)), -56 * DEG, 26 * DEG);
       // (une balle douce ne le distance pas : la jambe s'arrête plus tôt, elle ne la rattrape jamais)
-      const va = allonge(P, sens, monte, croise, tendu) - allonge(P, sens, C.cuisse, C.ecart, C.genou), peut = 0.8 * E.vr * (ts - T);
-      if (va > peut) { const l = Math.max(0.15, peut / va); monte = C.cuisse + (monte - C.cuisse) * l; croise = C.ecart + (croise - C.ecart) * l; tendu = C.genou + (tendu - C.genou) * l; }
-      A.cuisse = piste(E, 'cuisse', t, T, tc, monte, ts, St.pose[0] * DEG, te);
+      const va = allonge(P, sens, monte, croise, plie) - allonge(P, sens, C.cuisse, C.ecart, C.genou), peut = 0.8 * E.vr * (ts - T);
+      if (va > peut) { const l = Math.max(0.15, peut / va); monte = C.cuisse + (monte - C.cuisse) * l; croise = C.ecart + (croise - C.ecart) * l; plie = C.genou + (plie - C.genou) * l; }
+      A.cuisse = piste(E, 'cuisse', t, T, tc, monte, ts, (20 + (St.pose[0] - 20) * elan) * DEG, te);
       A.ecart = piste(E, 'ecart', t, T, tc, croise, ts, 2 * DEG, te);
-      // (le genou finit de se tendre bien avant que la jambe soit en haut, puis se replie en redescendant)
-      A.genou = clamp(piste(E, 'genou', t, T, tg, tendu, T + Math.min(0.055, 0.5 * St.suite[3]), St.pose[1] * DEG, te), 3 * DEG, 128 * DEG);
-      const vA = lisse((t - E.t0) / Math.max(0.03, T - 0.012 - E.t0)), vB = 1 - lisse((uC - 0.05) / 0.16);
-      A.vrille = uC < 0 ? E.x0.vrille + (E.xc.vrille - E.x0.vrille) * vA : E.xc.vrille * vB;
+      A.genou = clamp(uC < 0 ? piste(E, 'genou', t, T, tg, C.genou, ts, C.genou, te) : genouApres(E, uC, St.detend[0] * DEG, Math.min(St.detend[1], 0.5 * (ts - T)), plie, ts - T, (30 + (St.pose[1] - 30) * elan) * DEG, te - T), 3 * DEG, 128 * DEG);
+      // (la cuisse garde sa vrille en s'enroulant : le pied passe devant le corps avant le genou ; elle la rend en redescendant)
+      const vA = lisse((t - E.t0) / Math.max(0.03, T - 0.012 - E.t0)), vB = lisse(uC / Math.max(0.05, ts - T)), vC = 1 - lisse((t - ts) / Math.max(0.05, te - ts));
+      A.vrille = uC < 0 ? E.x0.vrille + (E.xc.vrille - E.x0.vrille) * vA : (E.xc.vrille + (St.suite[4] * DEG - E.xc.vrille) * vB) * vC;
+      // (22/12) et à chaque instant : la balle s'en va devant le pied, à sa vitesse ; il l'accompagne sans jamais rentrer dedans
+      if (uC > 0) {
+        const s1 = allonge(P, E.r, A.cuisse, A.ecart, A.genou) - allonge(P, E.r, C.cuisse, C.ecart, C.genou), s0 = 0.85 * E.vr * uC + 0.004;
+        if (s1 > s0) { const l = s0 / s1; for (const k of ['cuisse', 'ecart', 'genou']) A[k] = C[k] + (A[k] - C[k]) * l; }
+      }
       // de la hanche à la cheville
       repere(M.capCorps(t), P.sg); os(A);
       P.out.copy(P.H).addScaledVector(u, P.lc).addScaledVector(s, P.lt); P.out.y -= o.bassin; // (le bassin descend d'autant ensuite)
@@ -235,6 +266,10 @@ export function creerJambeTir(M) {
       // la semelle ne passe pas sous l'herbe : la jambe se plie d'autant
       const h = o.bas(P, P.out, P.qOut) - o.y0, garde = uC < 0 ? 0.012 + 0.02 * lisse(-uC / 0.08) : 0.012 + 0.03 * lisse(uC / 0.08);
       if (h < garde) P.out.y += garde - h;
+      // (contrée et revenue sur lui, elle n'est plus devant : rien à suivre)
+      if (uC > 0 && uC < 0.14 && (o.ballon.x - E.c.x) * E.dx + (o.ballon.z - E.c.z) * E.dz > 0.5 * E.vb * uC - 0.03) {
+        const l = o.recul(P, o.ballon, o.rayon, E.dx, E.dz); if (l > 0) { P.out.x -= E.dx * l; P.out.z -= E.dz * l; }
+      }
       o.lire(P, P.qOut, L); P.lv = L.lacet; P.tv = L.tangage; P.lc0 = L.lacet; P.tc0 = L.tangage;
       (P.pole ??= V()).copy(p); P.poleOk = true;
       P.wC = uC > -0.06 && uC < 0.03 ? lisse(1 - Math.abs(uC) / 0.06) : 0;
@@ -268,32 +303,33 @@ export function creerCorpsTir(perso) {
   const pose = creerPose(perso);
   if (!pose) return null;
   const P = poseNeuve();
-  let R = {};
+  let R = {}, neuf = true;
   const K5 = [[-0.3, 0], [-0.09, 0], [0, 0], [0.1, 0], [0.27, 0]];
   /** Les cinq moments : au départ, armé, au contact, la jambe en haut, la course qui reprend. */
   const cinq = (x, a, b, c, d, e) => { K5[0][1] = a; K5[1][1] = b; K5[2][1] = c; K5[3][1] = d; K5[4][1] = e; return clefs(K5, x); };
   return {
     pose, P,
-    commencer() { R = {}; },
+    commencer() { R = {}; neuf = true; },
     maj(fig, m, dt) {
+      if (neuf) { neuf = false; fig.assise = 0; }
       const { F, c } = fig.D, St = styleTir(F.tir), T = F.T, t = fig.t, x = t - T;
-      // (une feinte : le buste se détord dès que la jambe se retient)
-      const amp = clamp((T - 0.05) / 0.15, 0.5, 1) * St.force * (fig.D.feinte == null ? 1 : 1 - 0.8 * lisse((t - fig.D.feinte) / 0.16));
-      K5[0][0] = -Math.max(T, 0.13); K5[1][0] = -Math.min(0.09, 0.55 * T); K5[3][0] = Math.min(0.1, St.suite[3]); K5[4][0] = Math.max(K5[3][0] + 0.08, F.duree - T);
+      // (une feinte : le buste se détord dès que la jambe se retient ; un élan court n'arme pas autant qu'un long)
+      const tenu = fig.D.feinte == null ? 1 : 1 - 0.8 * lisse((t - fig.D.feinte) / 0.16), amp = clamp((T - 0.05) / 0.15, 0.5, 1) * tenu, F1 = enroule(F.tir);
+      K5[0][0] = -Math.max(T, 0.13); K5[1][0] = -Math.min(0.09, 0.55 * T); K5[3][0] = St.suite[3] * 0.85; K5[4][0] = Math.max(K5[3][0] + 0.09, F.duree - T + 0.04);
       // la foulée d'avant et d'après : les bras à l'opposé des jambes, un peu
       const pas = clamp((m.pg.z - m.pd.z) / 0.55, -1, 1), course = clamp(F.vT / 4, 0, 1), libre = 1 - lisse(1 - Math.abs(x - 0.02) / 0.2);
-      const w = 34, D = DEG;
+      const w = 34, D = DEG, xB = x + 0.045, xE = x + 0.02; // (les ressorts arrivent un temps après leur cible : elle part d'autant plus tôt ; les épaules suivent le bassin)
       // (il s'assoit sur son appui, le genou plié, et se redresse quand la jambe monte)
-      const h0 = -0.05 - 0.03 * course;
-      P.h = suivre(R, 'h', cinq(x, h0, St.haut - 0.045, St.haut - 0.04, St.haut + 0.02 + 0.03 * amp, h0), dt, 30);
-      P.x = suivre(R, 'x', cinq(x, 0, -0.02, -0.05, -0.05, 0) * c * amp, dt, 24); P.z = 0;
-      const tr = St.couche * (0.6 + 0.4 * amp / Math.max(0.2, St.force));
-      P.bl = suivre(R, 'bl', c * cinq(x, 0, 30 * amp, -4 * amp, -32 * amp, -4 * amp) * D - 7 * D * pas * libre, dt, w);
-      P.bt = suivre(R, 'bt', (10 + 0.3 * cinq(x, 9, St.penche[0], St.penche[1], St.penche[2], 10) - 14 * amp * lisse(x / 0.1) * (1 - lisse((x - 0.12) / 0.14))) * D, dt, 28);
-      P.br = suivre(R, 'br', -c * cinq(x, 0, 0.35 * tr, 0.55 * tr, 0.45 * tr, 0) * D, dt, 28);
-      P.tl = suivre(R, 'tl', c * cinq(x, 0, -24 * amp, 2 * amp, 20 * amp, -2 * amp) * D + 8 * D * pas * libre, dt, w);
-      P.tt = suivre(R, 'tt', cinq(x, 11, St.penche[0] + 3, St.penche[1] + 3, St.penche[2] + 3, 12) * D, dt, 28);
-      P.tr = suivre(R, 'tr', -c * cinq(x, 0, 0.55 * tr, tr, 0.8 * tr, 0) * D, dt, 26);
+      const h0 = -0.05 - 0.03 * course, as = fig.assise ?? 0; fig.hc = St.haut - 0.04;
+      P.h = suivre(R, 'h', cinq(xB, h0, fig.hc - 0.005 - 0.8 * as, fig.hc - as, St.haut + 0.02 + 0.035 * F1 * amp, h0), dt, 32); fig.hn = P.h;
+      P.x = suivre(R, 'x', cinq(xB, 0, -0.02, -0.05, -0.055, 0) * c * amp * F1, dt, 24); P.z = 0;
+      const tr = St.couche * (0.6 + 0.4 * amp), S1 = St.bassin, S2 = St.epaules;
+      P.bl = suivre(R, 'bl', c * cinq(xB, 0, S1[0] * amp, S1[1], S1[2] * (0.75 + 0.25 * amp) * tenu, -5) * D - 7 * D * pas * libre, dt, w);
+      P.bt = suivre(R, 'bt', (10 + 0.3 * cinq(xB, 9, St.penche[0], St.penche[1], St.penche[2], 10) - 14 * F1 * amp * lisse(xB / 0.12) * (1 - lisse((xB - 0.16) / 0.14))) * D, dt, 28);
+      P.br = suivre(R, 'br', -c * cinq(xB, 0, 0.35 * tr, 0.55 * tr, 0.4 * tr, 0) * D, dt, 28);
+      P.tl = suivre(R, 'tl', c * cinq(xE, 0, S2[0] * amp, S2[1], S2[2] * (0.75 + 0.25 * amp) * tenu, -4) * D + 8 * D * pas * libre, dt, 30);
+      P.tt = suivre(R, 'tt', cinq(xB, 11, St.penche[0] + 3, St.penche[1] + 3, St.penche[2] + 3, 12) * D, dt, 28);
+      P.tr = suivre(R, 'tr', -c * cinq(xB, 0, 0.6 * tr, tr, 0.9 * tr, 0) * D, dt, 26);
       // la tête : sur la balle jusqu'au bout, puis là où elle part
       P.hl = P.tl + suivre(R, 'hl', clamp(m.tete.lacet - P.tl, -68 * D, 68 * D), dt, 13);
       P.ht = suivre(R, 'ht', clamp(m.tete.tangage, -10 * D, 44 * D), dt, 13); P.hr = 0.3 * P.tr;
@@ -301,10 +337,11 @@ export function creerCorpsTir(perso) {
         const B = P.bras[i], deS = (i === 0) === (c > 0), sg = i ? -1 : 1;
         const contre = clamp((i ? 1 : -1) * (m.pg.z - m.pd.z) / 0.5, -1, 1) * 30 * libre * (0.4 + 0.6 * course);
         // le bras d'en face s'ouvre et recule pendant l'armé, puis croise ; celui du côté qui frappe fait l'inverse, plus près du corps
-        const ouv = deS ? cinq(x, 28, 30 + 10 * amp, 32 + 12 * amp, 30 + 20 * amp, 27) : cinq(x, 30, St.bras * (0.55 + 0.45 * amp / St.force), St.bras * 0.86, 30 + 14 * amp, 28);
-        const dev = deS ? cinq(x, -14, 4 + 16 * amp, -10 - 6 * amp, -18 - 32 * amp, -14) : cinq(x, -14, -16 - 26 * amp, -6, 10 + 44 * amp, -8);
-        // (une passe garde les coudes pliés, une frappe les déplie)
-        const cou = deS ? cinq(x, 82, 72 - 8 * amp, 70 - 28 * amp, 66 - 22 * amp, 78) : cinq(x, 82, 66 - 36 * amp, 62 - 28 * amp, 60 - 6 * amp, 80);
+        // (l'ampleur : celle du corps qui s'enroule, Fa ; une passe garde les coudes pliés, une frappe les déplie)
+        const Fa = Math.min(1, F1) * amp;
+        const ouv = deS ? cinq(xE, 28, 30 + 10 * Fa, 32 + 12 * Fa, 32 + 24 * Fa, 27) : cinq(xE, 30, St.bras * (0.55 + 0.45 * amp), St.bras * 0.88, 34 + 20 * Fa, 28);
+        const dev = deS ? cinq(xE, -14, 4 + 16 * Fa, -10 - 6 * Fa, -20 - 34 * Fa, -14) : cinq(xE, -14, -16 - 30 * Fa, -8, 12 + 42 * Fa, -8);
+        const cou = deS ? cinq(xE, 82, 72 - 8 * Fa, 70 - 28 * Fa, 62 - 22 * Fa, 78) : cinq(xE, 82, 66 - 40 * Fa, 60 - 30 * Fa, 58 - 4 * Fa, 80);
         // (il s'ouvre encore quand le buste se couche de l'autre côté)
         const eq = 10 * clamp((-sg * P.tr) / (20 * D), 0, 1);
         B.ouvert = suivre(R, `o${i}`, Math.min(96, ouv + eq) * D, dt, 24); B.devant = suivre(R, `d${i}`, (dev + contre) * D, dt, 24);
