@@ -17,16 +17,18 @@ import { ajuster, cube, lireSondes } from './pieces/sondes.js';
 import { JOUR, battantDe, cadreDe, matierePortes, plaques } from './portes.js';
 import { creerPieds } from './lumiere.js';
 import { versPorte } from './seuils.js';
+import { creerVueTresors } from './tresors-vue.js';
 
 const PRES = 30, LOIN = 36, HABILLE = 120, EXPO = 1.2; // m : la porte s'ouvre, se referme ; la pièce est montée ; l'exposition d'un intérieur
 const borne = (v, a, b) => Math.max(a, Math.min(b, v)), doux = (a, b, v) => { const t = borne((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); }, clarte = (r, v, b) => 0.3 * r + 0.59 * v + 0.11 * b, { PI } = Math;
 const DEUX = [1, 1, 1].map(() => 0), tirage = (id) => { let h = 7; for (const c of id) h = (Math.imul(h, 31) + c.charCodeAt(0)) >>> 0; return h; };
 
-export function creerVueMaisons({ renderer, scene, U, monde, fin = false }) {
+/** reste(q) : ce qu'il y a encore à trouver chez q (collection.js). */
+export function creerVueMaisons({ renderer, scene, U, monde, fin = false, reduit = false, reste = () => ({ endroits: [], tresor: null }) }) {
   const MAX = fin ? 3 : 2, piece = new THREE.Scene(), ciel = new THREE.HemisphereLight(), jour = new THREE.DirectionalLight(), pieds = creerPieds(4); piece.fog = scene.fog;
   // (les mêmes lumières que la rue, en nombre et en ombres : le corps y garde ses programmes)
   jour.castShadow = true; jour.shadow.mapSize.setScalar(fin ? 1024 : 512); Object.assign(jour.shadow.camera, { left: -1.5, right: 1.5, top: 1.5, bottom: -1.5, near: 0.3, far: 9 }); jour.shadow.bias = -0.0009; jour.shadow.normalBias = 0.03; piece.add(ciel, jour, jour.target, pieds.mesh);
-  const matCadre = matierePortes(U), matBattant = matierePortes(U, { fondu: true });
+  const matCadre = matierePortes(U), matBattant = matierePortes(U, { fondu: true }), tresors = creerVueTresors({ reduit, reste });
   // les vitres de profondeur ; contre l'œil, elles passent devant tout (elles ne sont jamais coupées par le plan proche)
   const gVitre = new THREE.PlaneGeometry(JOUR.l, JOUR.h).translate(0, JOUR.h / 2, 0.004), vitres = Array.from({ length: MAX }, () => { const m = new THREE.Mesh(gVitre, new THREE.ShaderMaterial({ colorWrite: false, uniforms: { uColle: { value: 0 } }, vertexShader: 'uniform float uColle; void main() { gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); if (uColle > .5) gl_Position.z = -gl_Position.w; }', fragmentShader: 'void main() { gl_FragColor = vec4(0.); }' })); m.renderOrder = -1000; m.frustumCulled = false; m.visible = false; m.name = 'vitre'; scene.add(m); return m; });
   let ville = null, lieux = [], groupe = null, cadres = null, battants = null, aFondu = null, sondes = null, no = 0, file = null, actifs = [], dansQui = null, part = 0, relire = 0, fini = false;
@@ -44,13 +46,13 @@ export function creerVueMaisons({ renderer, scene, U, monde, fin = false }) {
     for (const q of lieux) deshabiller(q); lieux = []; actifs = []; dansQui = null; corps.q = null; for (const m of vitres) m.visible = false;
     if (groupe) { groupe.removeFromParent(); groupe.traverse((o) => { if (o.isInstancedMesh) { if (o === battants) o.geometry.dispose(); o.dispose(); } else if (o.isMesh) { o.geometry.dispose(); o.material.map?.dispose(); o.material.dispose(); } }); } groupe = cadres = battants = aFondu = ville = null; no++;
   }
-  function deshabiller(q) { if (!q.vue) return; q.ouvert = false; q.vue.groupe.removeFromParent(); q.vue.liberer(); q.vue = null; }
+  function deshabiller(q) { if (!q.vue) return; q.ouvert = false; tresors.demonter(q); q.vue.groupe.removeFromParent(); q.vue.liberer(); q.vue = null; }
   /** Monte la pièce de q : ses murs, ses meubles, à sa place dans le monde. Une à la fois. */
   async function monter(q) {
     const moi = no; sondes ??= fetch(`${BASE}pieces.json`).then((r) => r.json()).catch((e) => { sondes = null; throw e; }); const [P, S] = await Promise.all([chargerPiece(q.plan), sondes]); if (fini || moi !== no || q.vue) return;
     P.lire ??= lireSondes(P.atelier, S[q.plan].sondes); for (const t of [P.tT, P.tC]) if (!t.userData.pose) { t.userData.pose = true; renderer.initTexture(t); }
     const h = habiller(P, { m: q.m, couleurs: q.couleurs }), g = new THREE.Group(); g.add(h.mesh); g.position.set(ville.o.x + q.x, 0, ville.o.z + q.z); g.rotation.y = Math.atan2(q.nx, q.nz); g.visible = false; piece.add(g); g.updateMatrixWorld(true);
-    Object.assign(q, { cadre: P.atelier.cadre, genes: P.atelier.genes, atelier: P.atelier }); q.vue = { ...h, groupe: g, lire: P.lire, liberer() { h.liberer(); q.surFin?.(); } }; q.surVue?.(g);
+    Object.assign(q, { cadre: P.atelier.cadre, genes: P.atelier.genes, atelier: P.atelier }); q.vue = { ...h, groupe: g, lire: P.lire }; tresors.monter(q, g);
   }
   function approvisionner() {
     if (file || !lieux.length) return; let b = null; for (const q of lieux) if (!q.vue && !q.rate && q.d < HABILLE && (!b || q.d < b.d)) b = q;
@@ -68,7 +70,7 @@ export function creerVueMaisons({ renderer, scene, U, monde, fin = false }) {
     const k = EXPO / expo, Z = U.uZenith.value, H = U.uHorizon.value, S = U.uSoleil.value, X = U.uCSoleil.value, u = q.vue.U, j = 4.1 * k * (1 - 0.5 * A.nuit), a = A.allume, c = V.set(0, 0, 0).addScaledVector(Z, 0.3).addScaledVector(H, 0.7), g = clarte(c.x, c.y, c.z);
     u.uJour.value.set((c.x + g) / 2, (c.y + g) / 2, (c.z + g) / 2).multiplyScalar(j); u.uCiel.value.copy(u.uJour.value).multiplyScalar(0.65); u.uSol.value.copy(u.uJour.value).multiplyScalar(0.25); u.uSol.value.x += 0.09 * a * k; u.uSol.value.y += 0.065 * a * k; u.uSol.value.z += 0.04 * a * k;
     u.uForceL.value = (0.55 + 0.45 * a) * k; u.uRayon.value.set((S.x * q.nz - S.z * q.nx) * q.m, S.y, S.x * q.nx + S.z * q.nz); u.uCRayon.value.copy(X).multiplyScalar(EXPO * q.soleil * (1 - A.nuit) * k);
-    versPorte(q, cam.position.x - ville.o.x, cam.position.z - ville.o.z, L); u.uOeil.value.set(L.x, cam.position.y, L.z);
+    versPorte(q, cam.position.x - ville.o.x, cam.position.z - ville.o.z, L); u.uOeil.value.set(L.x, cam.position.y, L.z); tresors.eclairer(q, cam);
   }
   /** Ce qui éclaire le corps : dans la rue, le ciel et le soleil ; en entrant, de plus en plus la pièce. */
   function eclairerLui(q, A, soleil, hemi) {
@@ -120,7 +122,7 @@ export function creerVueMaisons({ renderer, scene, U, monde, fin = false }) {
   const cadrer = (cible, r) => { cible.scissorTest = !!r; if (r) cible.scissor.set(r.x, r.y, r.l, r.h); else cible.scissor.set(0, 0, cible.width, cible.height); renderer.setRenderTarget(cible); };
   /** L'image entière, dans la cible. lui : les maillages du joueur (son corps, son ballon). cam est à jour (matrices). */
   function dessiner(cible, cam, lui) {
-    const auto = renderer.autoClear, w = cible.width, h = cible.height, caches = []; cam.updateMatrixWorld();
+    const auto = renderer.autoClear, w = cible.width, h = cible.height, caches = []; cam.updateMatrixWorld(); tresors.hauteur(h);
     // (entré pour de bon, il n'est plus dans la rue)
     const cacher = () => { if (corps.q && corps.z < -0.6) for (const o of lui) if (o.visible) { o.visible = false; caches.push(o); } }, montrer = () => { for (const o of caches) o.visible = true; caches.length = 0; };
     if (dansQui?.vue) {
@@ -138,13 +140,13 @@ export function creerVueMaisons({ renderer, scene, U, monde, fin = false }) {
   }
   const etat = { rue: true };
   return {
-    charger, vider, maj, dessiner, etat, get lieux() { return lieux; }, get actifs() { return actifs; }, get corps() { return corps; }, get dansQui() { return dansQui; }, piece,
+    charger, vider, maj, dessiner, etat, get lieux() { return lieux; }, get actifs() { return actifs; }, get corps() { return corps; }, get dansQui() { return dansQui; }, piece, tresors,
     /** Les taches sous lui, dans la pièce. */
     pieds: (gens, force) => pieds.maj(gens, force),
     /** L'œil est-il tout près d'une porte ouverte ? (son plan proche s'avance alors) */
     seuil(cam) { for (const q of actifs) { versPorte(q, cam.position.x - ville.o.x, cam.position.z - ville.o.z, L); if (Math.abs(L.x) < 1.2 && L.z > -1 && L.z < 1.1) return true; } return false; },
     /** Prépare tout ce qui peut l'être avant d'arriver : le programme des pièces, leurs images. */
     async chauffer(cam) { const q = lieux.find((k) => k.vue); if (!q) return; q.vue.groupe.visible = true; await renderer.compileAsync(piece, cam).catch(() => {}); if (q.vue) q.vue.groupe.visible = false; },
-    liberer() { fini = true; vider(); matCadre.dispose(); matBattant.dispose(); gVitre.dispose(); for (const m of vitres) { m.material.dispose(); m.removeFromParent(); } pieds.liberer(); jour.shadow.map?.dispose(); oublierPieces(); },
+    liberer() { fini = true; vider(); tresors.liberer(); matCadre.dispose(); matBattant.dispose(); gVitre.dispose(); for (const m of vitres) { m.material.dispose(); m.removeFromParent(); } pieds.liberer(); jour.shadow.map?.dispose(); oublierPieces(); },
   };
 }

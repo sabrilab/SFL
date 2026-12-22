@@ -6,7 +6,7 @@ import { creerAnimateur } from '../rendu/animateur.js';
 import { etatAnim } from '../rendu/etat.js';
 import { surArc } from './balade.js';
 import { creerColonne } from './ciel.js';
-import { POSES, RAYON } from './joueur.js';
+import { FOUILLE, POSES, RAYON, plier } from './joueur.js';
 
 const DROIT = ['rightarm', 'rightforearm', 'righthand'], GROS = 1.12; // (le ballon un peu plus gros que le vrai : on le voit mieux au pied)
 const borne = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -60,7 +60,7 @@ function creerFil() {
 export function creerVueBalade({ scene, ballon, reduit = false }) {
   const visee = creerVisee(), fil = creerFil(); scene.add(visee.groupe, fil.mesh);
   const I = { x: 0, y: 0, z: 0, cap: 0 }, bi = { x: 0, y: 0, z: 0 }, bv = { x: 0, y: 0, z: 0 }, regard = { x: 0, y: 0, z: 0 }, avant = { x: 0, z: 0 }, main = new THREE.Vector3(), coude = new THREE.Vector3(), hanche = new THREE.Vector3(), tmp = new THREE.Vector3(), axe = new THREE.Vector3(), qB = new THREE.Quaternion();
-  let moi = null, anim = null, cache = {}, garde = null, tient = 0, vole = 0, tombe = 0, tangage = 0, T = 0;
+  let moi = null, anim = null, cache = {}, garde = null, tient = 0, vole = 0, tombe = 0, tangage = 0, T = 0, fouille = null; // (fouille : { dose, y, d }, la main tendue vers ce qu'il prend)
   /** Un nouveau corps : l'animateur du match sur ses os, avec ses propres actions (celles du corps restent à la chute, aux petites missions). */
   function habiller(p) {
     moi = p; const mixer = new THREE.AnimationMixer(p.corps), actions = {};
@@ -87,9 +87,10 @@ export function creerVueBalade({ scene, ballon, reduit = false }) {
     // ── ce que le terrain n'a pas : porter le ballon, tomber d'un toit, être emmené ──
     const vers = (a, b, v) => a + (b - a) * (1 - Math.exp(-dt * v)); tient = vers(tient, B.main === 'main' && !V ? 1 : 0, 14); vole = vers(vole, V?.monte && V.u < 0.93 ? 1 : 0, V ? 11 : 9); tombe = vers(tombe, !B.auSol && !V && B.air > 0.62 ? 1 : 0, 7);
     if (tombe > 0.01) moi.poser(POSES.tombe(T), tombe); if (vole > 0.01) moi.poser(POSES.tire(T, V ? borne(V.v / 90, 0.2, 1) : 0.2), vole); if (tient > 0.01) moi.poser(POSES.tient, tient, DROIT);
+    if (fouille) { moi.poser(POSES.fouille(fouille.y, fouille.d, Math.sin(T * 15) * fouille.dose), fouille.dose, FOUILLE); moi.corps.position.y -= plier(fouille.y).bas * fouille.dose; }
     if (vole > 0.01 || tombe > 0.01) { const h = 1 - Math.max(vole, tombe); moi.corps.position.multiplyScalar(h); moi.corps.rotation.x *= h; moi.corps.rotation.z *= h; }
     tangage = vers(tangage, V?.monte ? borne(1.25 - Math.max(0, V.pente) * 0.75, 0.25, 1.45) * (1 - THREE.MathUtils.smoothstep(V.u, 0.8, 0.98)) : 0, V ? 8 : 12); R.rotation.x = tangage;
-    if (tombe > 0.01 || vole > 0.01 || tient > 0.01 || tangage > 0.01) R.updateMatrixWorld(true);
+    if (tombe > 0.01 || vole > 0.01 || tient > 0.01 || tangage > 0.01 || fouille) R.updateMatrixWorld(true);
     // ── le ballon ──
     ballon.visible = visible && B.main !== 'sans'; const wv = M.balle.w, w = Math.hypot(wv.x, wv.y, wv.z); if (w > 1e-3 && auPied && dt > 0) { axe.set(wv.x / w, wv.y / w, wv.z / w); ballon.quaternion.premultiply(qB.setFromAxisAngle(axe, (Math.min(w, 45) * dt) / GROS)); }
     moi.osMonde('righthand', main);
@@ -103,5 +104,5 @@ export function creerVueBalade({ scene, ballon, reduit = false }) {
   }
   /** Où en est le ballon sur sa cloche : la part du chemin au sol. */
   const invU = (V) => borne(Math.hypot(bi.x - V.b.x0, bi.z - V.b.z0) / (Math.hypot(V.b.x1 - V.b.x0, V.b.z1 - V.b.z0) || 1), 0, 1);
-  return { habiller, rendre, reprendre, maj, I, get vole() { return vole; }, liberer() { visee.liberer(); fil.liberer(); scene.remove(visee.groupe, fil.mesh); } };
+  return { habiller, rendre, reprendre, maj, I, get vole() { return vole; }, set fouille(f) { fouille = f; }, liberer() { visee.liberer(); fil.liberer(); scene.remove(visee.groupe, fil.mesh); } };
 }
