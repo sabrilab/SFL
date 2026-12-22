@@ -147,10 +147,10 @@ const enseigneFrites = () => unefois('frites', () => { const [c, x] = toile(512,
 
 // ───────────────────────────────────────────────────────────────── où tout cela va
 /**
- * Meuble une ville. d : les données ; hors(x, z) : hors des places de jeu ; pres : les places ({ x, z, r }).
+ * Meuble une ville. d : les données ; hors(x, z) : hors des places de jeu ; cache(x, z, e) : devant l'œil d'un un contre un ; pres : les places ({ x, z, r }).
  * Rend { lots: [{ geo, mat, l, max, rayon, ombre, loin?, vernis?, lumiere? }], autos, mats, obstacles: [[l, r, h]], groupe, lampes }.
  */
-export function meubler({ d, monde, solide, hors, pres, vitrines, portes, fin, U, r, promenade, terrain = () => false, rueA = () => -8 }) {
+export function meubler({ d, monde, solide, hors, cache = () => false, pres, vitrines, portes, fin, U, r, promenade, terrain = () => false, rueA = () => -8 }) {
   const lots = [], obstacles = [], extra = new THREE.Group(), lampes = [], vide = (x, z, e) => !solide.hauteur(x, z) && !solide.hauteur(x + e, z) && !solide.hauteur(x - e, z) && !solide.hauteur(x, z + e) && !solide.hauteur(x, z - e), tirer = (l) => l[Math.floor(r() * l.length)], couleurs = (l, k = 1) => l.map((c) => new THREE.Color(c).multiplyScalar(k));
   const objets = matiereObjets(), laque = matiereObjets(), T = couleurs(PEINTURES[monde], 0.66), autos = [], mats = [], bancs = [], poubelles = [], bornes = [], panneaux = [], lot = (geo, mat, l, max, rayon, plus = {}) => { if (l.length) lots.push({ geo, mat, l, max, rayon, ombre: true, ...plus }); };
   const quel = () => { let t = r(); for (const [n, p] of PARC[monde]) if ((t -= p) < 0) return n; return PARC[monde][0][0]; };
@@ -159,7 +159,7 @@ export function meubler({ d, monde, solide, hors, pres, vitrines, portes, fin, U
     for (let k = 2; k < q.p.length; k += 2) {
       const ax = q.p[k - 2], az = q.p[k - 1], dx = q.p[k] - ax, dz = q.p[k + 1] - az, l = Math.hypot(dx, dz); if (l < 0.5) continue; const ux = dx / l, uz = dz / l, bord = (t, e, c) => [ax + ux * t - uz * e * c, az + uz * t + ux * e * c];
       for (let t = 6; t < l - 6; t += 5.6) { if (q.rang <= 3 || r() < 0.38) continue; const c = r() < 0.5 ? -1 : 1, [x, z] = bord(t, q.l / 2 - 1, c); if (q.l >= 5 && vide(x, z, 1.6) && hors(x, z) && !terrain(x, z)) autos.push({ x, z, r: -Math.atan2(uz * c, ux * c), c: tirer(T), type: quel() }); }
-      for (let t = reste; t < l; t += 27) { const c = Math.floor(t / 27) % 2 ? 1 : -1, [x, z] = bord(t, q.l / 2 + 0.6, c); if (!solide.hauteur(x, z) && hors(x, z)) mats.push({ x, z, r: Math.atan2(ux * c, uz * c) + Math.PI / 2, u: [ux, uz] }); }
+      for (let t = reste; t < l; t += 27) { const c = Math.floor(t / 27) % 2 ? 1 : -1, [x, z] = bord(t, q.l / 2 + 0.6, c); if (!solide.hauteur(x, z) && hors(x, z) && !cache(x, z, 1.5)) mats.push({ x, z, r: Math.atan2(ux * c, uz * c) + Math.PI / 2, u: [ux, uz] }); }
       // de temps en temps, sur le trottoir : un banc, une corbeille, un panneau
       if (q.rang <= 5) for (let t = 11 + r() * 20; t < l - 5; t += 26 + r() * 40) {
         const c = r() < 0.5 ? -1 : 1, [x, z] = bord(t, q.l / 2 + 0.85, c), nx = -uz * c, nz = ux * c, a = Math.atan2(nx, nz); if (!vide(x + nx * 0.8, z + nz * 0.8, 0.9) || !hors(x, z) || solide.hauteur(x + nx * 1.6, z + nz * 1.6)) continue; const h = r();
@@ -172,7 +172,7 @@ export function meubler({ d, monde, solide, hors, pres, vitrines, portes, fin, U
   }
   for (const [n] of PARC[monde]) { const l = autos.filter((a) => a.type === n), k = l.length / Math.max(1, autos.length); lot(voiture(n), laque, l, Math.ceil((fin ? 95 : 40) * Math.max(0.2, k * 1.3)), fin ? 70 : 46, { loin: { geo: voiture(n, true), max: Math.ceil((fin ? 330 : 130) * Math.max(0.2, k * 1.3)), rayon: fin ? 300 : 170 }, vernis: LAQUE }); }
   // les places où l'on joue ont les leurs, tournés vers elles
-  for (const p of pres) if (!p.porte && !p.sol) for (let k = 0; k < 4; k++) for (const e of [1.4, 3.4, 6]) { const a = k * 1.5708 + 0.6, x = p.x + Math.sin(a) * (p.r + e), z = p.z + Math.cos(a) * (p.r + e); if (solide.hauteur(x, z) || terrain(x, z) || rueA(x, z) > -0.4 || mats.some((q) => (q.x - x) ** 2 + (q.z - z) ** 2 < 90)) continue; mats.push({ x, z, r: Math.atan2(z - p.z, p.x - x), u: [0, 0] }); break; }
+  for (const p of pres) if (!p.porte && !p.sol) for (let k = 0; k < 4; k++) for (const e of [1.4, 3.4, 6]) { const a = k * 1.5708 + 0.6, x = p.x + Math.sin(a) * (p.r + e), z = p.z + Math.cos(a) * (p.r + e); if (solide.hauteur(x, z) || terrain(x, z) || rueA(x, z) > -0.4 || cache(x, z, 1.5) || mats.some((q) => (q.x - x) ** 2 + (q.z - z) ** 2 < 90)) continue; mats.push({ x, z, r: Math.atan2(z - p.z, p.x - x), u: [0, 0] }); break; }
   const L = lampadaire(monde), froid = monde === 'tokyo', teinte = froid ? [1, 0.93, 0.8] : monde === 'rio' ? [1, 0.82, 0.56] : [1, 0.68, 0.36], tetes = mats.map((q) => ({ x: q.x + Math.cos(q.r) * L.tete[0], z: q.z - Math.sin(q.r) * L.tete[0], r: 0 }));
   lot(L.geo, objets, mats, fin ? 190 : 90, fin ? 360 : 210); { const f = faisceau(U, L.tete[1], teinte); lot(f.geo, f.mat, tetes, fin ? 40 : 16, fin ? 110 : 70, { ombre: false, lumiere: true }); }
   for (const q of tetes) lampes.push({ x: q.x, z: q.z, r: 15, c: froid ? [1.5, 1.36, 1.12] : monde === 'rio' ? [3.2, 2.45, 1.5] : [3.1, 2.1, 1.1] });

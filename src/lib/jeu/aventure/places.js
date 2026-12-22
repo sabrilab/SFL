@@ -48,7 +48,7 @@ export function placer(ville, { donnees, solide }) {
   const places = {};
   for (const m of MISSIONS.filter((q) => q.ville === ville)) {
     const p = dansVille(ville, m.lat, m.lon), r = RAYON[m.type];
-    if (r) { const q = degage(solide, p.x, p.z, r), v = rueProche(donnees.routes, q.x, q.z, 3); places[m.id] = { ...q, r: m.type === 'duel' ? 11.6 : r, ux: v?.ux ?? 1, uz: v?.uz ?? 0 }; continue; }
+    if (r) { const q = degage(solide, p.x, p.z, r), v = rueProche(donnees.routes, q.x, q.z, 3); places[m.id] = { ...q, r: m.type === 'duel' ? 11.6 : r, ux: v?.ux ?? 1, uz: v?.uz ?? 0, ...(m.type === 'duel' && { fond: FOND }) }; continue; }
     if (m.type === 'boutique' || m.salle) {
       const f = facade(donnees.routes, solide, p.x, p.z);
       if (f) { places[m.id] = { x: f.x + f.nx * 1.5, z: f.z + f.nz * 1.5, r: 5, porte: f, ux: f.nz, uz: -f.nx }; continue; }
@@ -61,6 +61,10 @@ export function placer(ville, { donnees, solide }) {
   }
   return places;
 }
+/** Au un contre un, la caméra recule derrière le but du joueur (duel-vue.js) : jusqu'à tant de mètres du milieu de la cage. */
+const FOND = 18;
+/** Un tronc ou un mât en (x, z), large de e, passerait-il devant l'œil d'un un contre un ? places : les places à dégager. */
+export const cacheLeJeu = (places) => { const l = places.filter((p) => p.fond); return (x, z, e = 0) => l.some((p) => { const a = (p.x - x) * p.ux + (p.z - z) * p.uz; return a > 8 && a < p.fond + e && Math.abs((x - p.x) * p.uz - (z - p.z) * p.ux) < 4.2 + e; }); };
 /** Là où l'on se pose : dans la rue, à une vingtaine de mètres de la place, en la regardant. */
 export function atterrir(place, { donnees, solide }) {
   for (const d of [20, 16, 24, 12, 30]) for (const c of [1, -1]) { const x = place.x + (place.porte ? place.porte.nx * 6 : 0) + place.ux * d * c, z = place.z + (place.porte ? place.porte.nz * 6 : 0) + place.uz * d * c; if (!solide.hauteur(x, z) && solide.libre(x, z, place.x, place.z, 1.5) > 0.9) return { x, z }; }
