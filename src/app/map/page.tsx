@@ -230,7 +230,7 @@ import { JeVeuxJouer } from "@/components/sfl/compte/je-veux-jouer";
 import "./animations.css";
 import "@/components/sfl/map/contrats-map.css";
 import "@/components/sfl/map/fiche-or.css";
-import { FINALE, ficheEnOr } from "@/lib/sfl/finale";
+import { FINALE, fenetreFinale, ficheEnOr } from "@/lib/sfl/finale";
 
 /** Les terrains enregistrés ne s'affichent plus sur le plan : seuls les matchs. */
 const AUCUN_POINT: PointPlan[] = [];
@@ -1144,11 +1144,16 @@ export default function MapPage() {
     [affiches, choisi, apercus, estOr]
   );
 
-  // La finale (lib/sfl/finale.ts) : la Map d'un joueur SFL s'ouvre sur elle.
+  // La finale (lib/sfl/finale.ts) : la Map d'un joueur SFL s'ouvre sur elle. Son lieu
+  // est connu d'avance : sans attendre la convocation, sinon la Map se posait d'abord
+  // sur le dernier match joué, à Marcq (Bola, 22/12 : « je veux que ça arrive sur la finale »).
   const finaleIci = stickers.find((s) => s.or);
+  const semaineDeFinale = horsSflEtat === false && fenetreFinale(instant);
+  const latFinale = finaleIci?.lat ?? (semaineDeFinale ? FINALE.lat : null);
+  const lngFinale = finaleIci?.lng ?? (semaineDeFinale ? FINALE.lng : null);
   const ouvrirSurFinale = useMemo(
-    () => (finaleIci ? { lat: finaleIci.lat, lng: finaleIci.lng } : null),
-    [finaleIci?.lat, finaleIci?.lng] // eslint-disable-line react-hooks/exhaustive-deps
+    () => (latFinale != null && lngFinale != null ? { lat: latFinale, lng: lngFinale } : null),
+    [latFinale, lngFinale]
   );
   const finaleId = finaleIci?.id;
   useEffect(() => {
