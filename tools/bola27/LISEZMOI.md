@@ -377,6 +377,14 @@ et des artefacts à trouver, « comme Pokémon Go ».
   `chasse.js`) ; côté page `src/app/jouer/histoire.tsx` et `vrai-terrain.tsx`. Un 5 contre 5 est le match de toujours :
   `creerMatch(…, { mission: { ville, lat, lon, tenues, force, feminine, camps } })`. `force` (1 = comme toujours) règle
   les adversaires (`sim/monde.js`, `ia.js`, `gardien.js`) ; sans mission, l'empreinte du banc ne bouge pas.
+- **Se déplacer en ville** (22/12, à la voix : « courir, sprinter […] ça pousse le ballon […] comme Spider-Man, on tire avec
+  le ballon et on est téléporté là où il va ») : `balade.js`, pur, avec le moteur des matchs (`sim/corps.js`, `gestes.js`,
+  `ballon.js`) : ce qu'on change pour les matchs arrive dans la rue. Le stick marche ou court ; Sprint pousse la balle loin
+  devant (10,5 m/s) ; Frappe tenue puis lâchée emmène le joueur là où tombe la balle (`PORTEE`, 22 à 320 m), rechargée en l'air
+  et lâchée au rebond elle enchaîne ; le ballon va du pied à la main, au sac (`F`, `B` au clavier). `balade-vue.js` montre.
+- **Les gens** : `passants.js` (pur : trottoirs, groupes, passes à deux, joggeurs ; ils s'écartent, applaudissent, font le cercle
+  autour d'une mission de rue) et `passants-vue.js` (14 corps sur téléphone, 22 sinon ; le pantalon est taillé dans le short, les
+  jambes et les chaussettes du footballeur). Troncs, réverbères et voitures sont solides (`solide.planter`, `garer`, `geo.js`).
 - **Les joueuses** : `apparence.elle` (silhouette dans `personnage.js` ; traits, cils, lèvres, queue de cheval, cheveux
   longs ou chignons dans `tete-kit.js`).
 - **La photo de ta carte** : `portrait()` (`aventure.js`) prend ton joueur de face, dans le maillot qu'il porte, ciel

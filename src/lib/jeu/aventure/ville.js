@@ -476,7 +476,7 @@ export async function monterVille(nom, sol, { fin = false, surProgres = () => {}
   ]);
   surProgres(0.4);
   const donnees = lireVille(tampon), px = grand ? 4096 : 2560; if (autour) garder(donnees, autour);
-  const solide = creerSolide(donnees.bats), places = preparer?.({ donnees, solide }) ?? [], hors = (x, z) => !places.some((q) => (q.x - x) ** 2 + (q.z - z) ** 2 < q.r * q.r),  tPlan = new THREE.DataTexture(planRues(donnees.routes, v.demi, px), px, px, THREE.RedFormat);
+  const solide = creerSolide(donnees.bats, donnees.surfaces), places = preparer?.({ donnees, solide }) ?? [], hors = (x, z) => !places.some((q) => (q.x - x) ** 2 + (q.z - z) ** 2 < q.r * q.r),  tPlan = new THREE.DataTexture(planRues(donnees.routes, v.demi, px), px, px, THREE.RedFormat);
   tPlan.magFilter = THREE.LinearFilter; tPlan.minFilter = THREE.LinearMipmapLinearFilter; tPlan.generateMipmaps = true; tPlan.needsUpdate = true; sol.poser(nom, { sol: tSol, plan: tPlan });
   // la brique est du Nord : ailleurs, des enduits et du béton peint (Rio plus clair que Tokyo)
   if (v.monde !== 'nord') for (const b of donnees.bats) { if (b.mur === 0 || (v.monde === 'rio' && b.mur === 2 && b.alea < 0.7)) b.mur = 1; }
@@ -504,7 +504,7 @@ export async function monterVille(nom, sol, { fin = false, surProgres = () => {}
       reste = (reste + 27 - (l % 27)) % 27;
     }
   }
-  groupe.add(marquage(donnees.routes, lignes(SURFACE.PASSAGE))); if (lignes(SURFACE.PROMENADE).length) groupe.add(promenade(lignes(SURFACE.PROMENADE)));
+  solide.garer(autos); solide.planter(arbres, 0.2, 3.2); solide.planter(mats, 0.08, 5); groupe.add(marquage(donnees.routes, lignes(SURFACE.PASSAGE))); if (lignes(SURFACE.PROMENADE).length) groupe.add(promenade(lignes(SURFACE.PROMENADE)));
   const matV = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.32, metalness: 0.15 });
   semis.push(new Semis(voiture(), matV, fin ? 260 : 120, fin ? 230 : 140, autos), new Semis(reverbere(), new THREE.MeshLambertMaterial({ vertexColors: true }), fin ? 220 : 110, fin ? 320 : 200, mats));
   for (const s of semis) { s.mesh.visible = false; groupe.add(s.mesh); }

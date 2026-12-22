@@ -59,27 +59,42 @@ export function dedans(x, z, p) {
 }
 
 const CASE = 24; // m : le côté d'une case de la grille des collisions
-/** La grille des bâtiments : { hauteur(x, z), glisser(pos, rayon, y) }. */
-export function creerSolide(bats) {
+/** La grille des bâtiments : { hauteur(x, z), glisser(pos, rayon, y), garer(autos), planter(troncs, r, h), eau(x, z) }. surfaces : celles de la ville, pour son eau. */
+export function creerSolide(bats, surfaces = []) {
   const cases = new Map(), cle = (a, b) => (a + 512) * 1024 + (b + 512);
-  bats.forEach((b, i) => {
-    let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
-    for (let k = 0; k < b.p.length; k += 2) { x0 = Math.min(x0, b.p[k]); x1 = Math.max(x1, b.p[k]); z0 = Math.min(z0, b.p[k + 1]); z1 = Math.max(z1, b.p[k + 1]); }
+  const boite = (p) => { let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity; for (let k = 0; k < p.length; k += 2) { x0 = Math.min(x0, p[k]); x1 = Math.max(x1, p[k]); z0 = Math.min(z0, p[k + 1]); z1 = Math.max(z1, p[k + 1]); } return { p, x0, x1, z0, z1 }; };
+  const eaux = surfaces.filter((s) => s.genre === SURFACE.EAU).map((s) => boite(s.p));
+  const murs = [...bats], ranger = (b, i) => {
+    const { x0, x1, z0, z1 } = boite(b.p);
     for (let a = Math.floor((x0 - 1) / CASE); a <= Math.floor((x1 + 1) / CASE); a++) for (let c = Math.floor((z0 - 1) / CASE); c <= Math.floor((z1 + 1) / CASE); c++) {
       const k = cle(a, c); if (!cases.has(k)) cases.set(k, []); cases.get(k).push(i);
     }
-  });
+  };
+  murs.forEach(ranger);
   const ici = (x, z) => cases.get(cle(Math.floor(x / CASE), Math.floor(z / CASE))) ?? [];
+  const ronds = new Map(), RONDE = 6, autour = (x, z) => ronds.get(cle(Math.floor(x / RONDE), Math.floor(z / RONDE)));
   return {
     /** La hauteur du toit au-dessus de (x, z), 0 dans la rue. */
-    hauteur(x, z) { let h = 0; for (const i of ici(x, z)) { const b = bats[i]; if (b.h > h && dedans(x, z, b.p)) h = b.h; } return h; },
+    hauteur(x, z) { let h = 0; for (const i of ici(x, z)) { const b = murs[i]; if (b.h > h && dedans(x, z, b.p)) h = b.h; } return h; },
+    /** Les voitures garées ({ x, z, r }, 4 m sur 1,84) : on les contourne, la balle y rebondit. */
+    garer(autos) { for (const a of autos) { const c = Math.cos(a.r), s = Math.sin(a.r), p = Float32Array.from([[-2, -0.92], [2, -0.92], [2, 0.92], [-2, 0.92]].flatMap(([u, v]) => [a.x + u * c + v * s, a.z - u * s + v * c])); ranger({ p }, murs.push({ genre: null, h: 1.42, p }) - 1); } },
+    /** Les troncs et les réverbères ({ x, z }), ronds, de rayon r et de hauteur h : on les contourne aussi. */
+    planter(troncs, r, h) { for (const q of troncs) { const rond = { x: q.x, z: q.z, r, h }; for (let a = Math.floor((q.x - 1) / RONDE); a <= Math.floor((q.x + 1) / RONDE); a++) for (let c = Math.floor((q.z - 1) / RONDE); c <= Math.floor((q.z + 1) / RONDE); c++) { const k = cle(a, c), l = ronds.get(k); if (l) l.push(rond); else ronds.set(k, [rond]); } } },
+    /** (x, z) est-il dans l'eau (la mer, un canal, un bassin) ? */
+    eau(x, z) { return eaux.some((q) => x > q.x0 && x < q.x1 && z > q.z0 && z < q.z1 && dedans(x, z, q.p)); },
+    /** Le toit au-dessus de (x, z) : { h, plat (on peut s'y poser) }, ou null dans la rue. */
+    toit(x, z) { let t = null; for (const i of ici(x, z)) { const b = murs[i]; if ((!t || b.h > t.h) && dedans(x, z, b.p)) t = b; } return t && { h: t.h, plat: t.genre === GENRE.PLAT || t.genre === GENRE.GRAND }; },
     /** Repousse pos (x, z) hors des murs plus hauts que y : on glisse le long. Rend vrai si un mur a été touché. */
     glisser(pos, rayon, y = 0) {
       let touche = false;
+      for (const q of autour(pos.x, pos.z) ?? []) {
+        if (y > q.h) continue; const dx = pos.x - q.x, dz = pos.z - q.z, l = Math.hypot(dx, dz), m = q.r + rayon; if (l >= m) continue;
+        pos.x = q.x + (l > 1e-6 ? dx / l : 1) * m; pos.z = q.z + (l > 1e-6 ? dz / l : 0) * m; touche = true;
+      }
       for (let tour = 0; tour < 3; tour++) {
         let bouge = false;
         for (const i of ici(pos.x, pos.z)) {
-          const b = bats[i]; if (b.h <= y + 0.4) continue;
+          const b = murs[i]; if (b.h <= y + 0.4) continue;
           const p = b.p, dans = dedans(pos.x, pos.z, p); let best = Infinity, qx = 0, qz = 0;
           for (let k = 0, j = p.length - 2; k < p.length; j = k, k += 2) {
             const ax = p[j], az = p[j + 1], ux = p[k] - ax, uz = p[k + 1] - az, l2 = ux * ux + uz * uz || 1;
@@ -97,7 +112,7 @@ export function creerSolide(bats) {
     /** Le segment a → b traverse-t-il un mur à la hauteur y ? Rend la part libre (0 à 1). */
     libre(ax, az, bx, bz, y) {
       const n = Math.max(2, Math.ceil(Math.hypot(bx - ax, bz - az) / 0.5));
-      for (let k = 1; k <= n; k++) { const t = k / n, x = ax + (bx - ax) * t, z = az + (bz - az) * t; for (const i of ici(x, z)) if (bats[i].h > y && dedans(x, z, bats[i].p)) return Math.max(0, (k - 1) / n); }
+      for (let k = 1; k <= n; k++) { const t = k / n, x = ax + (bx - ax) * t, z = az + (bz - az) * t; for (const i of ici(x, z)) if (murs[i].h > y && dedans(x, z, murs[i].p)) return Math.max(0, (k - 1) / n); }
       return 1;
     },
   };

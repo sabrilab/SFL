@@ -29,9 +29,10 @@ const Q = new THREE.Quaternion(), R = new THREE.Quaternion(), AX = new THREE.Vec
 function poseur(p) {
   const repos = {}; for (const [k, b] of p.rig.bones) { const parent = b.obj.parent, pk = [...p.rig.bones.values()].find((x) => x.obj === parent); repos[k] = { os: b.obj, q: b.obj.quaternion.clone(), par: pk ? pk.wq.clone() : new THREE.Quaternion() }; }
   const hanches = repos.hips.os.position.clone();
-  return (tours, dose = 1) => { // tours : { os: [[axe, degrés]…] } dans le repère du corps (x à sa gauche, y vers la tête, z devant)
-    repos.hips.os.position.lerp(hanches, dose);
-    for (const [k, r] of Object.entries(repos)) {
+  return (tours, dose = 1, seuls = null) => { // tours : { os: [[axe, degrés]…] } dans le repère du corps (x à sa gauche, y vers la tête, z devant) ; seuls : ces os-là, les autres gardent leur pose
+    if (!seuls) repos.hips.os.position.lerp(hanches, dose);
+    for (const k of seuls ?? Object.keys(repos)) {
+      const r = repos[k]; if (!r) continue;
       Q.identity(); for (const [axe, deg] of tours[k] ?? []) { AX.set(axe === 'x' ? 1 : 0, axe === 'y' ? 1 : 0, axe === 'z' ? 1 : 0); Q.premultiply(R.setFromAxisAngle(AX, (deg * Math.PI) / 180)); }
       // R dans le repère du corps → dans celui du parent : P⁻¹ · R · P · repos
       R.copy(r.par).invert().multiply(Q).multiply(r.par).multiply(r.q); r.os.quaternion.slerp(R, dose);
@@ -46,6 +47,12 @@ export const POSES = {
   chute: (t, tx, tz) => { const w = (f, a) => Math.sin(t * f) * a; return { spine: [['x', -9]], spine1: [['x', -8]], neck: [['x', -22]], head: [['x', -18]], ...o('arm', (s) => [['z', s * (12 + w(9 + s, 3) - s * tx * 16)], ['y', s * (-10 + w(7, 3))]]), ...o('forearm', (s) => [['z', s * (62 + w(11 + s, 5))], ['y', s * -12]]), ...o('upleg', (s) => [['z', s * (15 + w(8, 2)) + tx * 6], ['x', 8 + tz * 6]]), ...o('leg', (s) => [['x', 42 + w(10 + s, 6)]]), ...o('foot', () => [['x', 34]]) }; },
   // en piqué : bras le long du corps, jambes serrées
   pique: (t) => { const w = (f, a) => Math.sin(t * f) * a; return { spine: [['x', -3]], neck: [['x', -24]], head: [['x', -14]], ...o('arm', (s) => [['z', s * (-58 + w(13 + s, 2))], ['y', s * 14]]), ...o('forearm', (s) => [['z', s * -8]]), ...o('upleg', (s) => [['z', s * 4]]), ...o('leg', (s) => [['x', 10 + w(14 + s, 3)]]), ...o('foot', () => [['x', 40]]) }; },
+  // emmené par sa frappe : le bras droit tendu vers le ballon, l'autre le long du corps, les jambes qui traînent, un genou plié
+  tire: (t, k) => { const w = (f, a) => Math.sin(t * f) * a * k; return { spine: [['x', -4]], spine1: [['x', -4]], neck: [['x', -20]], head: [['x', -22]], rightarm: [['z', -80 + w(11, 2)], ['y', 12]], rightforearm: [['z', -6]], leftarm: [['z', -62 + w(9, 3)], ['y', 16]], leftforearm: [['y', -24]], leftupleg: [['x', -34 + w(6, 3)], ['z', 4]], leftleg: [['x', 72 + w(7, 4)]], rightupleg: [['x', 10 + w(5, 3)], ['z', -4]], rightleg: [['x', 18 + w(8, 4)]], leftfoot: [['x', 30]], rightfoot: [['x', 38]] }; },
+  // en l'air, debout : la chute d'un toit, les bras qui équilibrent, les jambes prêtes à recevoir
+  tombe: (t) => { const w = (f, a) => Math.sin(t * f) * a; return { spine: [['x', 6]], head: [['x', 8]], ...o('arm', (s) => [['z', s * (-14 + w(8 + s, 5))], ['y', s * -14]]), ...o('forearm', (s) => [['z', s * 14], ['y', s * -20]]), leftupleg: [['x', -38]], leftleg: [['x', 52]], rightupleg: [['x', -12]], rightleg: [['x', 30]], ...o('foot', () => [['x', 18]]) }; },
+  // le ballon sous le bras droit, contre la hanche
+  tient: { rightarm: [['z', 60], ['y', -14]], rightforearm: [['y', 62], ['z', 12]], righthand: [['y', 8]] },
   // pendu sous la voile : bras levés aux commandes, jambes souples
   voile: (t, tx) => { const w = (f, a) => Math.sin(t * f) * a; return { spine: [['x', 4]], head: [['x', 10]], ...o('arm', (s) => [['z', s * 62 - tx * 10], ['y', s * -18]]), ...o('forearm', (s) => [['z', s * 26 + w(2.1, 2)]]), ...o('upleg', (s) => [['x', -16 + w(1.6 + s * 0.2, 5)], ['z', s * 4 + tx * 9]]), ...o('leg', (s) => [['x', 24 + w(1.9 + s * 0.3, 7)]]), ...o('foot', () => [['x', 22]]) }; },
 };

@@ -5,10 +5,12 @@
 // est dans src/lib/jeu/aventure/ ; ici on ne fait que lire `vue` à chaque image et tenir des touches.
 //
 //   en l'air     le stick dévie, une carte touchée devient la cible, « Piquer » accélère
-//   au sol       le stick marche, le reste de l'écran tourne la caméra ; Sprint, Saut ; à côté d'une mission, sa fiche
+//   au sol       le stick marche, le reste de l'écran tourne la caméra ; Sprint pousse la balle devant ; Frappe, tenue, se
+//                charge et montre où elle tombe (le doigt qui glisse vise), lâchée, elle t'y emmène ; Saut ; le ballon au
+//                pied, à la main ou rangé ; à côté d'une mission, sa fiche
 //   dans la rue  les gestes de la brésilienne, ou les touches du un contre un (celles du match)
-//   au clavier   ZQSD ou les flèches, la souris pour regarder, Maj sprint ou piqué, Espace saut, tir ou passe, E l'action,
-//                I J K L les gestes
+//   au clavier   ZQSD ou les flèches, la souris pour regarder, Maj sprint ou piqué, Espace saut, tir ou passe, F la frappe
+//                (tenue), B le ballon, E l'action, I J K L les gestes
 //
 // Une grosse mission (cinq contre cinq) sort d'ici par onMatch : la page (page.tsx) lance le match avec ses tenues, sa
 // force et son décor, puis rend le score ; la fin de la mission est dessinée ici, et on revient dans la rue.
@@ -33,13 +35,15 @@ type Objet = { id: string; rayon: string; nom: string; prix: number; couleur?: s
 type Tournoi = { nation: string; tour: number; graine: number };
 export type Progression = { pieces: number; xp: number; faites: Record<string, number>; objets: string[]; porte: { crampons: string; maillot: string }; stats: Record<string, number>; artefacts: Record<string, string>; tournoi: Tournoi | null };
 type Vu = { id: string; x: number; y: number; d: number; e: number; on: boolean; cible?: boolean; z?: number };
-type Vue = { t: number; l: number; altitude: number; cartes: Vu[]; x: number; z: number; cap: number; camera: number; distance: number };
+type Vue = { t: number; l: number; h: number; sol: boolean; frappe: number; vise: { on: boolean; x: number; y: number; d: number; id: string | null }; altitude: number; cartes: Vu[]; x: number; z: number; cap: number; camera: number; distance: number };
 type JeuRue = { type: "jongles" | "duel"; n: number; but: number; a: number; b: number; style: number; no: number; ev: { type: string; note?: string; geste?: string } | null };
-type EtatMonde = { phase: "chute" | "voile" | "sol" | "rue"; cible: string | null; proche: string | null; ville: string | null; message: string | null; jeu: JeuRue | null; boutique: { mission: string; objet: string | null } | null; charge: number; pause: boolean };
+type EtatMonde = { phase: "chute" | "voile" | "sol" | "rue"; cible: string | null; proche: string | null; ville: string | null; message: string | null; jeu: JeuRue | null; boutique: { mission: string; objet: string | null } | null; charge: number; pause: boolean; ballon: "pied" | "main" | "sans"; geste: "libre" | "arme" | "tir" | "vol" };
 type Routes = { nom: string; o: { x: number; z: number; demi: number }; routes: { p: ArrayLike<number>; l: number }[]; places: { m: Mission; x: number; z: number }[] };
 type Aventure = {
   commander: (c: { x?: number; y?: number; sprint?: boolean; piquer?: boolean }) => void; tourner: (dx: number, dy: number) => void;
   vue: Vue; surImage: (f: ((v: Vue) => void) | null) => void; viser: (id: string) => void; agir: () => void; quitterRue: () => void; sortir: () => void; toucher: (g: string) => void; sauter: () => void;
+  /** la frappe qui emmène (tenue puis lâchée), et le ballon : au pied, à la main, rangé */
+  armer: () => void; lacher: () => void; annuler: () => void; ballon: () => void;
   routes: () => Routes | null; majProgression: (p: Progression) => Promise<void> | null; retomber: () => void; pauser: (v: boolean) => void; detruire: () => void;
   /** la tête et les épaules du joueur, prises dans le monde : la photo de sa carte (une data URL) */
   portrait: () => string | null;
@@ -73,6 +77,9 @@ const ICONES: Record<string, ReactNode> = {
   poitrine: <><path d="M9 28V13c0-3 3-5 8-5s8 2 8 5v15" {...trait} /><circle cx="17" cy="17" r="3.4" fill="currentColor" /></>,
   equilibre: <><path d="M5 26h15c4 0 6-3 6-6" {...trait} strokeWidth={3} /><circle cx="24" cy="12" r="3.4" fill="currentColor" /></>,
   geste: <path d="M26 12A10 10 0 1 0 27 19M27 6v7h-7" {...trait} strokeWidth={3} />,
+  ballon: <><circle cx="17" cy="17" r="11" {...trait} strokeWidth={2.4} /><path d="M17 12.500l4.300 3.100-1.600 5h-5.400l-1.600-5zM17 12.500V6.300M21.300 15.600l5.900-1.900M19.700 20.600l3.600 5M14.300 20.600l-3.600 5M12.700 15.600l-5.900-1.900" {...trait} strokeWidth={1.8} /></>,
+  main: <><circle cx="17" cy="10.500" r="6" {...trait} strokeWidth={2.4} /><path d="M5 21.500c3.500-1.500 5.500-.500 7.500 1h5.500c2 0 2 3 0 3h-4M18.500 23.500l6-3.500c2.300-1.200 4 1 2.300 2.700-3.500 3.600-6.300 6.300-11.300 6.300-4 0-6-1.500-10.500-1.500" {...trait} strokeWidth={2.2} /></>,
+  sac: <path d="M9 13h16l2 15H7zM12.500 13V10.500a4.500 4.500 0 0 1 9 0V13" {...trait} strokeWidth={2.4} />,
   maillot: <path d="M12 6 5 10l3 6 3-1v13h12V15l3 1 3-6-7-4c-1 2-3 3-5 3s-4-1-5-3z" {...trait} strokeWidth={2.3} />,
   crampons: <path d="M5 11v11h21c3 0 4-5-1-6-4-1-7-3-9-7l-3 3c-3 1-6 1-8-1zM9 22v4M15 22v4M22 22v4" {...trait} strokeWidth={2.2} />,
   fermer: <path d="M9 9l16 16M25 9 9 25" {...trait} strokeWidth={3} />,
@@ -153,17 +160,20 @@ function Stick({ a }: { a: Aventure }) {
 }
 
 /** Un bouton rond, à la place donnée (en centièmes du petit côté de l'écran, depuis le coin bas droit). */
-function Rond({ nom, mot, touche, d, x, y, couleur = COULEUR.neutre, onBas, onHaut }: { nom: string; mot: string; touche?: string | false; d: number; x: number; y: number; couleur?: string; onBas: () => void; onHaut?: () => void }) {
+function Rond({ nom, mot, touche, d, x, y, couleur = COULEUR.neutre, onBas, onHaut, onPerdu, onGlisse, jauge }: { nom: string; mot: string; touche?: string | false; d: number; x: number; y: number; couleur?: string; onBas: () => void; onHaut?: () => void; onPerdu?: () => void; onGlisse?: (dx: number, dy: number) => void; jauge?: (el: HTMLSpanElement | null) => void }) {
+  const doigt = useRef({ x: 0, y: 0 });
   return (
     <div className="absolute flex flex-col items-center" style={{ width: `min(${d}vmin, ${d * 5.4}px)`, right: `calc(env(safe-area-inset-right) + min(${x}vmin, ${x * 5.4}px))`, bottom: `calc(env(safe-area-inset-bottom) + min(${y}vmin, ${y * 5.4}px))` }}>
       <button
         aria-label={mot}
         className="his-rond pointer-events-auto flex aspect-square w-full touch-none items-center justify-center rounded-full"
         style={{ ["--c" as string]: couleur }}
-        onPointerDown={(e) => { e.stopPropagation(); e.currentTarget.setPointerCapture(e.pointerId); e.currentTarget.dataset.tenu = "1"; onBas(); }}
+        onPointerDown={(e) => { e.stopPropagation(); e.currentTarget.setPointerCapture(e.pointerId); e.currentTarget.dataset.tenu = "1"; doigt.current = { x: e.clientX, y: e.clientY }; onBas(); }}
+        onPointerMove={onGlisse && ((e) => { if (!e.currentTarget.dataset.tenu) return; const q = doigt.current; onGlisse(e.clientX - q.x, e.clientY - q.y); q.x = e.clientX; q.y = e.clientY; })}
         onPointerUp={(e) => { delete e.currentTarget.dataset.tenu; onHaut?.(); }}
-        onPointerCancel={(e) => { delete e.currentTarget.dataset.tenu; onHaut?.(); }}
+        onPointerCancel={(e) => { delete e.currentTarget.dataset.tenu; (onPerdu ?? onHaut)?.(); }}
       >
+        {jauge && <span ref={jauge} className="his-jauge" />}
         <span className="h-[54%] w-[54%]"><Icone nom={nom} /></span>
       </button>
       <span className="mt-1 whitespace-nowrap text-[10px] font-semibold leading-none text-white [text-shadow:0_1px_3px_rgba(0,0,0,.8)]">{mot}{touche && <kbd className="ml-1 rounded-[4px] bg-white/90 px-1 py-px font-sans text-[9px] font-bold text-black [text-shadow:none]">{touche}</kbd>}</span>
@@ -172,7 +182,7 @@ function Rond({ nom, mot, touche, d, x, y, couleur = COULEUR.neutre, onBas, onHa
 }
 
 /** Les boutons du moment ; au clavier, chacun porte sa touche. */
-function Boutons({ a, etat, clavier }: { a: Aventure; etat: EtatMonde; clavier: boolean }) {
+function Boutons({ a, etat, clavier, jauge }: { a: Aventure; etat: EtatMonde; clavier: boolean; jauge: (el: HTMLSpanElement | null) => void }) {
   useEffect(() => () => a.commander({ sprint: false, piquer: false }), [a, etat.phase]);
   if (etat.phase === "chute" || etat.phase === "voile") return <Rond nom="piquer" mot="Piquer" touche={clavier && "Maj"} d={19} x={6} y={12} onBas={() => a.commander({ piquer: true })} onHaut={() => a.commander({ piquer: false })} />;
   if (etat.jeu?.type === "jongles") return (
@@ -192,10 +202,14 @@ function Boutons({ a, etat, clavier }: { a: Aventure; etat: EtatMonde; clavier: 
       <Rond nom="sprint" mot="Sprint" touche={clavier && "Maj"} d={14.5} x={6} y={40} onBas={() => a.commander({ sprint: true })} onHaut={() => a.commander({ sprint: false })} />
     </>
   );
+  if (etat.boutique) return null;
+  const [icone, mot] = ({ pied: ["main", "À la main"], main: ["sac", "Ranger"], sans: ["ballon", "Ballon"] } as const)[etat.ballon];
   return (
     <>
-      <Rond nom="sprint" mot="Sprint" touche={clavier && "Maj"} d={18} x={6} y={11} onBas={() => a.commander({ sprint: true })} onHaut={() => a.commander({ sprint: false })} />
-      {!etat.boutique && !etat.proche && <Rond nom="saut" mot="Saut" touche={clavier && "Espace"} d={13.5} x={28} y={9} onBas={() => a.sauter()} />}
+      <Rond nom="tir" mot="Frappe" touche={clavier && "F"} d={22} x={6} y={11} couleur={COULEUR.tir} jauge={jauge} onBas={() => a.armer()} onHaut={() => a.lacher()} onPerdu={() => a.annuler()} onGlisse={(dx, dy) => a.tourner(dx * 0.0062, dy * 0.0048)} />
+      <Rond nom="sprint" mot="Sprint" touche={clavier && "Maj"} d={16} x={32} y={9} onBas={() => a.commander({ sprint: true })} onHaut={() => a.commander({ sprint: false })} />
+      {!etat.proche && <Rond nom="saut" mot="Saut" touche={clavier && "Espace"} d={13.5} x={26} y={33} onBas={() => a.sauter()} />}
+      {!etat.proche && <Rond nom={icone} mot={mot} touche={clavier && "B"} d={13.5} x={6} y={43} onBas={() => a.ballon()} />}
     </>
   );
 }
@@ -516,15 +530,18 @@ export function Histoire({ apparence, photo, nom, match, charge, erreur: echec, 
   const revenir = (id: string, monde: string) => { setFin(null); setOu((o) => ({ monde, depart: id, n: (o?.n ?? 0) + 1 })); onMatch(null); };
 
   // ── les cartes, posées à chaque image sans passer par React ; celles qui se gênent se réduisent à leur pastille ──
-  const cartes = useRef(new Map<string, HTMLButtonElement>()), alti = useRef<HTMLSpanElement>(null);
+  const cartes = useRef(new Map<string, HTMLButtonElement>()), alti = useRef<HTMLSpanElement>(null), jauge = useRef<HTMLSpanElement>(null), portee = useRef<HTMLSpanElement>(null);
   const missions = useMemo(() => (MISSIONS as Mission[]).filter((m) => m.monde === ou?.monde), [ou?.monde]);
   useEffect(() => {
     if (!a) return;
     const poids = new Map(missions.map((m) => [m.id, m.or ? 0 : m.type === "match" ? 1 : m.type === "boutique" ? 3 : 2]));
     a.surImage((v) => {
       if (alti.current) alti.current.textContent = nombre(v.altitude);
+      // la frappe qui se charge : l'anneau du bouton, et la distance au-dessus du rond où elle tombe (sur une mission, sa carte le dit)
+      if (jauge.current) jauge.current.style.setProperty("--p", v.frappe.toFixed(3));
+      if (portee.current) { const w = v.vise, on = w.on && !w.id, el = portee.current; el.style.opacity = on ? "1" : "0"; if (on) { const t = `${w.d < 40 ? Math.round(w.d) : Math.round(w.d / 5) * 5} m`; if (el.textContent !== t) el.textContent = t; el.style.transform = `translate(${Math.min(v.l - 40, Math.max(40, w.x)).toFixed(1)}px, ${Math.min(v.h - 60, Math.max(70, w.y - 22)).toFixed(1)}px) translate(-50%, -100%)`; } }
       // les coins déjà pris : la carte et les pièces à gauche, l'altitude ou le plan à droite
-      const air = v.altitude > 3, coins = [[128, 28, 256, 60], air ? [v.l - 62, 26, 124, 56] : [v.l - 62, 66, 124, 132]], prises: number[][] = [...coins], l = v.cartes.filter((c) => poids.has(c.id)).sort((p, q) => Number(q.cible ?? 0) - Number(p.cible ?? 0) || poids.get(p.id)! - poids.get(q.id)! || p.d - q.d);
+      const air = !v.sol, coins = [[128, 28, 256, 60], air ? [v.l - 62, 26, 124, 56] : [v.l - 62, 66, 124, 132], ...(air ? [] : [[v.l - 85, v.h - 95, 170, 190]])], prises: number[][] = [...coins], l = v.cartes.filter((c) => poids.has(c.id)).sort((p, q) => Number(q.cible ?? 0) - Number(p.cible ?? 0) || poids.get(p.id)! - poids.get(q.id)! || p.d - q.d);
       for (const c of l) {
         const el = cartes.current.get(c.id); if (!el) continue; if (!c.on) { if (el.style.opacity !== "0") { el.style.opacity = "0"; el.style.pointerEvents = "none"; } continue; }
         const e = c.cible ? Math.max(0.82, c.e) : c.e * 0.92, w = 150 * e, h = 48 * e, gene = (L: number) => prises.some((r) => Math.abs(r[0] - c.x) < (r[2] + L) / 2 + 4 && Math.abs(r[1] - (c.y - h / 2)) < (r[3] + h) / 2 + 3), petite = !c.cible && (gene(w) || (!air && c.d > 160));
@@ -551,11 +568,12 @@ export function Histoire({ apparence, photo, nom, match, charge, erreur: echec, 
     const stick = () => { const k = (...c: string[]) => c.some((q) => tenues.has(q)); let x = Number(k("KeyD", "ArrowRight")) - Number(k("KeyA", "ArrowLeft")), y = Number(k("KeyW", "ArrowUp")) - Number(k("KeyS", "ArrowDown")); const l = Math.hypot(x, y); if (l > 1) { x /= l; y /= l; } const maj = k("ShiftLeft", "ShiftRight"); a.commander({ x, y, sprint: maj, piquer: maj }); };
     const bas = (e: KeyboardEvent) => {
       if (ouvert || e.ctrlKey || e.metaKey) return; setClavier(true); if (e.code.startsWith("Arrow") || e.code === "Space") e.preventDefault(); if (e.repeat) return; tenues.add(e.code); stick();
-      const j = etatRef.current?.jeu; if (e.code === "Space") { if (j) a.toucher(j.type === "jongles" ? "passe" : "tir"); else a.sauter(); }
+      const j = etatRef.current?.jeu; if (!j && e.code === "KeyF") a.armer(); if (!j && e.code === "KeyB") a.ballon();
+      if (e.code === "Space") { if (j) a.toucher(j.type === "jongles" ? "passe" : "tir"); else a.sauter(); }
       if (e.code === "KeyE" || e.code === "Enter") { if (j) a.toucher("passe"); else if (etatRef.current?.boutique) acheterRef.current(); else a.agir(); }
       const g = { KeyI: "tete", KeyK: "equilibre", KeyJ: "genou", KeyL: "poitrine" }[e.code]; if (g) a.toucher(g);
     };
-    const haut = (e: KeyboardEvent) => { tenues.delete(e.code); stick(); }, perdu = () => { tenues.clear(); stick(); };
+    const haut = (e: KeyboardEvent) => { if (tenues.delete(e.code) && e.code === "KeyF") a.lacher(); stick(); }, perdu = () => { if (tenues.has("KeyF")) a.annuler(); tenues.clear(); stick(); };
     addEventListener("keydown", bas); addEventListener("keyup", haut); addEventListener("blur", perdu);
     return () => { removeEventListener("keydown", bas); removeEventListener("keyup", haut); removeEventListener("blur", perdu); perdu(); };
   }, [a, ouvert]);
@@ -583,7 +601,8 @@ export function Histoire({ apparence, photo, nom, match, charge, erreur: echec, 
             ))}
           </div>
           {!(etat.jeu?.type === "jongles") && !clavier && <Stick a={a} />}
-          <div className="pointer-events-none absolute inset-0"><Boutons a={a} etat={etat} clavier={clavier} /></div>
+          <div className="pointer-events-none absolute inset-0"><Boutons a={a} etat={etat} clavier={clavier} jauge={(el) => { jauge.current = el; }} /></div>
+          <span ref={portee} className={cn("pointer-events-none absolute left-0 top-0 text-[clamp(17px,5vmin,24px)] leading-none tabular-nums opacity-0 [text-shadow:0_1px_8px_rgba(0,0,0,.7)]", CLASSE_SCORE)} />
           {etat.jeu && <ScoreRue j={etat.jeu} />}
 
           {/* en haut : quitter, ta note, tes pièces ; à droite, l'altitude ou la petite carte */}
@@ -676,8 +695,9 @@ const STYLE = `
 .his-carte[data-petite="1"] .his-carte-corps { display: none; }
 .his-carte[data-cible="1"] { box-shadow: 0 0 0 3px #ff8a4c, 0 10px 30px rgba(10,16,24,.35); }
 .his-carte[data-ton=or][data-cible="1"] { box-shadow: 0 0 0 3px #fff, 0 10px 34px rgba(201,162,74,.6); }
-.his-rond { color: var(--c); background: rgba(10,12,16,.42); box-shadow: inset 0 0 0 1.5px var(--c); transition: transform .1s, background-color .1s; }
+.his-rond { position: relative; color: var(--c); background: rgba(10,12,16,.42); box-shadow: inset 0 0 0 1.5px var(--c); transition: transform .1s, background-color .1s; }
 .his-rond[data-tenu] { background: var(--c); color: #0b0c0e; transform: scale(.94); }
+.his-jauge { position: absolute; inset: -10px; border-radius: 999px; pointer-events: none; background: conic-gradient(var(--c) calc(var(--p, 0) * 360deg), transparent 0); -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 6px), #000 calc(100% - 5px)); mask: radial-gradient(farthest-side, transparent calc(100% - 6px), #000 calc(100% - 5px)); }
 .his-fiche { box-shadow: 0 16px 44px rgba(10,16,24,.34); animation: his-monte .28s cubic-bezier(.2,.9,.3,1.1) both; }
 .his-feuille { box-shadow: 0 26px 70px rgba(0,0,0,.4); animation: his-pose .3s cubic-bezier(.2,.9,.3,1.05) both; }
 .his-saute { display: inline-block; animation: his-saute .26s cubic-bezier(.2,.9,.3,1.3) both; }
