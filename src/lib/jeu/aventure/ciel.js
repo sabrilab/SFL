@@ -9,7 +9,8 @@ export const NUAGES_Y = 3300;
 /** La voûte, sous la lumière U : le ciel, ses nuages éclairés par un bord, le soleil, la lune et ses étoiles. */
 export function creerVoute(U) {
   const alt = { value: 0 }, mat = new THREE.ShaderMaterial({
-    side: THREE.BackSide, depthWrite: false, depthTest: false, fog: false, toneMapped: false, uniforms: { ...U, uAlt: alt },
+    // (elle regarde la profondeur : par une porte ouverte, c'est la pièce qu'on voit, pas le ciel)
+    side: THREE.BackSide, depthWrite: false, fog: false, toneMapped: false, uniforms: { ...U, uAlt: alt },
     vertexShader: 'varying vec3 vMo; void main() { vMo = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
     fragmentShader: `${COMMUN} uniform float uAlt;
       float h1(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }

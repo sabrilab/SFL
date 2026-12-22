@@ -186,7 +186,8 @@ export function creerImage(renderer, { largeur = 1, hauteur = 1, msaa = 0, lissa
   }
   function rendre(sc, camera, t = 0) {
     const auto = renderer.autoClear; renderer.autoClear = true;
-    renderer.setRenderTarget(scene); renderer.render(sc, camera);
+    // (sc : une scène, ou une fonction qui dessine elle-même dans la cible qu'on lui donne : la rue et l'intérieur d'une maison, aventure/maisons-vue.js)
+    renderer.setRenderTarget(scene); if (typeof sc === 'function') sc(scene); else renderer.render(sc, camera);
     uExpo.value = renderer.toneMappingExposure; u.uTemps.value = t % 64;
     u.uLissage.value = lisse.enabled ? 1 : 0; u.uHalo.value = halo.enabled ? reglages.halo / tailles.length : 0;
     if (halo.enabled) passerHalo();

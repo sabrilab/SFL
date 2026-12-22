@@ -4,10 +4,11 @@
 //
 //   les pièces viennent de la rue et des matchs, et se dépensent dans les boutiques ;
 //   l'XP ne vient que du cinq contre cinq, et fait monter la note de la carte (76 au départ, comme sur le site) ;
-//   un artefact trouvé sur un vrai terrain donne un point à une statistique de la carte : il faut s'y être déplacé.
+//   un artefact trouvé sur un vrai terrain donne un point à une statistique de la carte : il faut s'y être déplacé ;
+//   dans les maisons de la ville, on trouve des pièces, un artefact de temps en temps, et l'album (collection.js).
 
 const CLE = 'bola27.histoire';
-export const NEUF = { v: 1, pieces: 100, xp: 0, faites: {}, objets: ['crampons-nuit', 'maillot-noirs'], porte: { crampons: 'crampons-nuit', maillot: 'maillot-noirs' }, stats: {}, artefacts: {}, tournoi: null, ici: null };
+export const NEUF = { v: 1, pieces: 100, xp: 0, faites: {}, objets: ['crampons-nuit', 'maillot-noirs'], porte: { crampons: 'crampons-nuit', maillot: 'maillot-noirs' }, stats: {}, artefacts: {}, tournoi: null, ici: null, fouilles: { jour: null, l: {} }, tresors: {}, maison: {} };
 export const STATS = [['vit', 'VIT', 77], ['tir', 'TIR', 74], ['pas', 'PAS', 76], ['dri', 'DRI', 75], ['def', 'DEF', 71], ['phy', 'PHY', 73]];
 
 /** Les points d'XP qu'il faut pour atteindre une note (76 : 0 ; puis 100, 220, 360…). */
@@ -25,7 +26,7 @@ export function finir(p, m, { gagne, style = 1 } = {}) {
 }
 export function acheter(p, objet) {
   if (p.objets.includes(objet.id)) return porter(p, objet);
-  if (p.pieces < objet.prix) return null;
+  if (objet.album || p.pieces < objet.prix) return null; // (un objet d'album se gagne, il ne se vend pas)
   return porter({ ...p, pieces: p.pieces - objet.prix, objets: [...p.objets, objet.id] }, objet);
 }
 export const porter = (p, objet) => (p.objets.includes(objet.id) ? { ...p, porte: { ...p.porte, [objet.rayon]: objet.id } } : p);
