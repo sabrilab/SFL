@@ -38,7 +38,7 @@ export const MISSIONS = [
   { id: 'rio-meninas', type: 'match', monde: 'rio', ville: 'rio', lat: -22.96682, lon: -43.19041, lieu: 'Praça Edmundo Bittencourt', titre: 'As Meninas', mot: 'Cinq filles, un terrain, zéro défaite.', equipe: 'feminine', tenue: 'invaincues', adverse: 'As Meninas', tenueAdverse: 'br', xp: 260, pieces: 100, niveau: 3, force: 1.05 },
   { id: 'tokyo-carrefour', type: 'jongles', monde: 'tokyo', ville: 'tokyo', lat: 35.65915, lon: 139.70065, lieu: 'Carrefour de Shibuya', titre: 'Le feu rouge', mot: 'Tout le monde traverse. La balle ne tombe pas.', but: 50, pieces: 120, niveau: 3 },
   { id: 'tokyo-duel', type: 'duel', monde: 'tokyo', ville: 'tokyo', lat: 35.66035, lon: 139.69835, lieu: 'Center-gai', titre: 'Un contre un', mot: 'Une ruelle, deux sacs, pas d’excuse.', but: 3, pieces: 110, niveau: 5 },
-  { id: 'tokyo-yoyogi', type: 'match', monde: 'tokyo', ville: 'tokyo', lat: 35.66352, lon: 139.69784, lieu: 'Yoyogi', titre: 'La nuit de Yoyogi', mot: 'Ils ne parlent pas. Ils courent.', tenue: 'blancs', adverse: 'Shibuya Five', tenueAdverse: 'jp', xp: 380, pieces: 150, niveau: 4, force: 1.25 },
+  { id: 'tokyo-yoyogi', type: 'match', monde: 'tokyo', ville: 'tokyo', lat: 35.66352, lon: 139.69784, lieu: 'Yoyogi', titre: 'Shibuya Five', mot: 'Ils ne parlent pas. Ils courent.', tenue: 'blancs', adverse: 'Shibuya Five', tenueAdverse: 'jp', xp: 380, pieces: 150, niveau: 4, force: 1.25 },
 ];
 /** Les mondes où l'on peut tomber. */
 export const MONDES = [
