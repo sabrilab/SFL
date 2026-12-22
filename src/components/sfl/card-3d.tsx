@@ -172,6 +172,19 @@ export const REMPLISSAGE_3D = 0.72;
 const TRANSPARENT_PX =
   "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=";
 
+/**
+ * La carte entière en PNG (data URL), polices comprises, telle qu'elle est à
+ * l'écran. Sert au pass de Bola 27 (app/bola27) : la carte du joueur part
+ * dans le jeu pour son intro. Sur WebKit, la première capture sort sans les
+ * images : on en fait deux, comme pour la 3D.
+ */
+export async function capturerCartePng(node: HTMLElement, pixelRatio = 2): Promise<string> {
+  await document.fonts.ready;
+  const polices = await policesEnLigne(node);
+  if (WEBKIT) await captureLayer(node, {}, polices, 1);
+  return captureLayer(node, {}, polices, pixelRatio);
+}
+
 export interface CapturedLayers {
   background: string;
   playerLayer: string;
