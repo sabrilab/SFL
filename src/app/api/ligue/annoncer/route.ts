@@ -173,7 +173,7 @@ export async function POST(req: NextRequest) {
   if (reprise) {
     const r = await annoncer(sb, cle, reprise.cle, idDe, "resultats", reprise.cle, (joueur) => {
       const { titre, texte } = texteReprise(lue?.saison ?? saison, reprise.j, joueur);
-      return { titre: couper(titre, 60), texte: couper(texte, 180), url: `/ligue/journee?j=${reprise.j}`, tag: reprise.cle };
+      return { titre: couper(titre, 60), texte: couper(texte, 180), url: `/ligue#j${reprise.j}`, tag: reprise.cle };
     });
     envoyes += r.envoyes;
     fini &&= r.fini;
