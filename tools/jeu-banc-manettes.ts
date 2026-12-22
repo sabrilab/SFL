@@ -307,7 +307,7 @@ function deuxManettes(graine: number) {
   // au lot C ; la même que celle du banc physique, npx tsx tools/jeu-banc.ts --graine=7)
   // (14/12 : l'élan de Bola 27 réuni avec la passe #32 ; 72b56bf5 à la passe #32 seule, bac69fd2 à l'élan seul)
   // (22/12 : la balle jouée par de vraies touches, sim/foulee.js, cb74d363 ; avant, 0d8f5b60)
-  const REF = '22fba317'; // (22/12 : dribbles et tacles dessinés, sim/figures.js et sim/tacles.js, joués aussi par l'IA)
+  const REF = '4fac08e6'; // (22/12 : dribbles, tacles, passes et frappes dessinés, sim/figures.js, tacles.js et frappes.js, joués aussi par l'IA)
   verifier('IA contre IA inchangée (graine 7)', empreinte(m) === REF, `${empreinte(m)} (attendu ${REF}, celle du banc physique)`);
 }
 
@@ -513,7 +513,7 @@ const ESSAIS: Record<string, { S: Situation; suite: Image[]; ev?: string | ((r: 
   acrobatique: { S: { air: true }, suite: appuyer(['B', 'RT'], 6), ev: (r) => r.evts.some((e: Any) => e.type === 'elan' && e.commande === 'acrobatique'), verif: (a) => a.r2 === true },
   exterieur: { S: {}, suite: appuyer(['B', 'LT'], 25), ev: 'frappe' },
   feinteFrappe: { S: {}, suite: [...tenir(12, { b: ['B'] }), ...tenir(3, { b: ['B', 'A'] }), ...tenir(3)], ev: (r) => r.evts.some((e: Any) => e.type === 'feinteFrappe') && !r.evts.some((e: Any) => e.type === 'frappe') },
-  frappeParfaite: { S: {}, suite: [...tenir(4, { b: ['B'] }), ...tenir(1), ...tenir(2, { b: ['B'] })], ev: (r) => r.evts.some((e: Any) => e.type === 'frappeParfaite') && r.evts.some((e: Any) => e.type === 'frappe') },
+  frappeParfaite: { S: {}, suite: [...tenir(4, { b: ['B'] }), ...tenir(9), ...tenir(2, { b: ['B'] })], ev: (r) => r.evts.some((e: Any) => e.type === 'frappeParfaite') && r.evts.some((e: Any) => e.type === 'frappe') },
   centre: { S: { x: 6.5, z: -9, cap: Math.PI * 1.5, partenaire: [3, 0, -11] }, suite: appuyer(['X']), ev: 'passe' },
   centreLobe: { S: { x: 6.5, z: -9, cap: Math.PI * 1.5, partenaire: [3, 0, -11] }, suite: appuyer(['X', 'LB']), ev: 'passe', verif: (a) => a.haut === true },
   centreTendu: { S: { x: 6.5, z: -9, cap: Math.PI * 1.5, partenaire: [3, 0, -11] }, suite: appuyer(['X', 'RB']), ev: 'passe', verif: (a) => a.tendu === true },
@@ -606,6 +606,8 @@ ESSAIS.changerA.suite = appuyer(['LB'], 3);
   const res: string[] = [];
   let ok = true;
   // 1. l'appui répond à l'image suivante, un appui bref part tout de suite (passe et frappe)
+  // (22/12 : le corps répond à la même image, la balle part quand le pied y est : un vrai armé, 0,2 s pour une passe, 0,27 s pour
+  // une frappe arrêtée. Avant, elle partait en 0,15 s, avant que la jambe ne soit partie derrière)
   for (const [nom, bt, S] of [['passe', K.A, { partenaire: [3, 0, -4] }], ['frappe', K.B, {}]] as [string, number, Situation][]) {
     let rep = -1, dep = -1;
     const r0 = rejouer(S, 40, (e, k) => { if (k >= 1 && k < 7) e.b[bt] = 1; }, (m, k) => {
@@ -614,18 +616,32 @@ ESSAIS.changerA.suite = appuyer(['LB'], 3);
     });
     const ev0 = r0.evts.find((x: Any) => (x.type === 'passe' || x.type === 'frappe') && x.j === 4);
     dep = ev0 ? ev0.k - 1 : -1;
-    const bon = rep >= 0 && rep <= 1 && dep >= 0 && dep <= 12;
+    const bon = rep >= 0 && rep <= 1 && dep >= 0 && dep <= (nom === 'passe' ? 13 : 17);
     ok &&= bon; res.push(`${nom} : élan ${rep} image(s) après l'appui, balle partie ${dep} images après (appui de 0,1 s)`);
   }
-  // 2. la charge : un appui bref → la puissance juste ; tenu 0,6 s → l'élan est tenu armé, la flèche publiée, p ≈ 0,67
+  // (et en pleine course, douze instants de la foulée : la passe tombe dans la foulée en cours, jamais plus tard que la suivante)
+  for (const [nom, bt, med, pire] of [['passe', K.A, 16, 28], ['frappe', K.B, 23, 30]] as [string, number, number, number][]) {
+    const T: number[] = [];
+    for (let d = 0; d < 12; d++) {
+      const F = 40 + 3 * d, r = rejouer({ z: 11, cap: Math.PI, partenaire: [3, 1.5, -8] }, F + 60, (e, k) => { stick(e, 0, -0.9); if (k >= F && k < F + 6) e.b[bt] = 1; });
+      const ev = r.evts.find((x: Any) => (x.type === 'passe' || x.type === 'frappe') && x.j === 4 && x.k >= F); T.push(ev ? ev.k - F : 99);
+    }
+    T.sort((x, y) => x - y);
+    const bon = T[6] <= med && T[11] <= pire; ok &&= bon; res.push(`${nom} en course, douze instants : balle partie ${T[6]} images après l'appui (médiane), ${T[11]} au pire`);
+  }
+  // 2. la charge : un appui bref → la puissance juste ; tenu 0,6 s → il attend prêt, la jambe armée puis un pied derrière, la
+  // flèche publiée, p ≈ 0,67 ; en course, il continue de courir avec sa balle (22/12 : il restait figé, comme une statue)
   {
     const bref = rejouer({ partenaire: [3, 0, -6] }, 50, (e, k) => { if (k >= 1 && k < 5) e.b[K.A] = 1; });
     const pb = bref.evts.find((x: Any) => x.type === 'passe');
-    let gel = 0, fleche = 0;
-    const long = rejouer({ partenaire: [3, 0, -6] }, 90, (e, k) => { if (k >= 1 && k < 37) e.b[K.A] = 1; }, (m) => { const j = m.joueurs[4]; if (j.g?.gel) gel++; if (j.vise) fleche++; });
+    let pret = 0, fleche = 0;
+    const long = rejouer({ partenaire: [3, 0, -6] }, 90, (e, k) => { if (k >= 1 && k < 37) e.b[K.A] = 1; }, (m, k) => { const j = m.joueurs[4]; if (k < 37 && (j.g?.gel || j.arme != null)) pret++; if (j.vise) fleche++; });
     const pl = long.evts.find((x: Any) => x.type === 'passe');
-    const bon = !!pb && pb.p == null && !!pl && Math.abs(pl.p - 36 / 60 / 0.9) < 0.05 && gel > 15 && fleche > 15 && pl.k <= 40;
-    ok &&= bon; res.push(`charge : appui bref p ${pb?.p ?? 'juste'}, tenu 0,6 s p ${pl ? f2(pl.p) : '—'} (élan tenu armé ${gel} images, flèche ${fleche} images, balle partie ${pl ? pl.k - 36 : '—'} images après le relâché)`);
+    let vMin = 9, loin = 0;
+    const F = 60, court = rejouer({ z: 11, cap: Math.PI, partenaire: [3, 1.5, -8] }, F + 100, (e, k) => { stick(e, 0, -0.9); if (k >= F && k < F + 36) e.b[K.B] = 1; }, (m, k) => { const j = m.joueurs[4]; if (k >= F && k < F + 36) { vMin = Math.min(vMin, Math.hypot(j.v.x, j.v.z)); loin = Math.max(loin, Math.hypot(m.balle.p.x - j.p.x, m.balle.p.z - j.p.z)); } });
+    const pc = court.evts.find((x: Any) => x.type === 'frappe');
+    const bon = !!pb && pb.p == null && !!pl && Math.abs(pl.p - 36 / 60 / 0.9) < 0.05 && pret > 20 && fleche > 15 && pl.k <= 36 + 14 && !!pc && Math.abs(pc.p - 36 / 60 / 0.9) < 0.05 && vMin > 3 && loin < 1.4 && pc.k <= F + 36 + 26;
+    ok &&= bon; res.push(`charge : appui bref p ${pb?.p ?? 'juste'}, tenu 0,6 s p ${pl ? f2(pl.p) : '—'} (prêt ${pret} images, flèche ${fleche} images, balle partie ${pl ? pl.k - 36 : '—'} images après le relâché) ; en course, frappe p ${pc ? f2(pc.p) : '—'}, jamais sous ${f2(vMin)} m/s, balle à ${f2(loin)} m au plus, partie ${pc ? pc.k - F - 35 : '—'} images après le relâché`);
   }
   // 3. trop chargée (1 s), la frappe passe au-dessus de la barre ; à moitié, elle reste sous la barre
   {

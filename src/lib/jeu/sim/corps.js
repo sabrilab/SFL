@@ -571,7 +571,10 @@ export function pasCorps(j, dt, balle) {
         // (21/12) il va encore chercher sa balle pour tourner : ses épaules et ses hanches s'ouvrent déjà vers où il ira
         if (va && j.int && (j.int.dx || j.int.dz)) capVoulu = enrouler(capVoulu + clamp(enrouler(atan2(j.int.dx, j.int.dz) - capVoulu), -0.6, 0.6));
       }
-      if (it?.protege && r) capVoulu = enrouler(capVoulu + Math.PI); // dos à l'adversaire
+      // (22/12) il va frapper : ses pas le mènent à la balle, son corps se tourne déjà vers ce qu'il va faire (gestes.js approcher)
+      const tourne = it?.tourne != null && sp < 1.8;
+      if (tourne) capVoulu = it.tourne;
+      else if (it?.protege && r) capVoulu = enrouler(capVoulu + Math.PI); // dos à l'adversaire
       else if (j.ouvre && r && sp < 0.6) capVoulu = enrouler(capVoulu + j.ouvre); // (17/12) le receveur ouvert vers sa suite
       // (22/12) un gardien qui regarde une balle à ses pieds ne tourne pas sur lui-même pour la suivre ; il se tourne à 7 rad/s
       // au plus (il va de côté et en arrière sans se retourner), et sans hâte quand il a la balle en main (it.lacet, gardien.js)
@@ -581,7 +584,7 @@ export function pasCorps(j, dt, balle) {
       // en course, le buste suit la course (sinon le pied glisse) ; ailleurs, 6 rad/s au plus
       // (22/12 : arrêté sans balle, il se tourne vers le jeu sans se jeter ; heurté, il reprend d'abord son équilibre)
       const pose = r && sp < 0.6 && !balle && !it.contenir && !it.protege;
-      const maxc = j.gardien ? it?.lacet ?? C.capGardien : j.heurt > 0 ? C.heurt.cap : finit ? C.capArret : pose ? C.capPlace : j.crochetT > 0 ? 10 : sp >= 0.6 && !(it?.contenir || it?.protege) ? Math.max(C.capMax, Math.min(C.lacetMax, aLat / Math.max(0.1, sp)) * 1.5) : C.capMax;
+      const maxc = j.gardien ? it?.lacet ?? C.capGardien : j.heurt > 0 ? C.heurt.cap : tourne ? C.capPlace : finit ? C.capArret : pose ? C.capPlace : j.crochetT > 0 ? 10 : sp >= 0.6 && !(it?.contenir || it?.protege) ? Math.max(C.capMax, Math.min(C.lacetMax, aLat / Math.max(0.1, sp)) * 1.5) : C.capMax;
       j.cap = enrouler(j.cap + clamp(dc, -maxc * dt, maxc * dt));
     }
   }
@@ -645,8 +648,8 @@ function pasGeste(j, dt) {
   const g = j.g;
   if (!g) { j.mode = 'loco'; return; }
   g.age += dt;
-  // (bola-app#32, lot A) une frappe chargée tenue armée (gestes.js pasFrappe, g.gel) : le clip ne bouge plus, le corps
-  // se plante sur ses appuis (pas de root motion)
+  // (g.gel : la frappe tenue armée du mode histoire, aventure/balade.js ; le clip ne bouge plus, le corps se plante. En match,
+  // un court instant seulement, à l'arrêt : gestes.js pasFrappe)
   if (!g.gel) g.t += dt * g.taux;
   if (g.rm && !g.gel) {
     vitesseRacine(g.nom, g.t, tmp);
@@ -684,14 +687,18 @@ function pasGeste(j, dt) {
     // jambes qui touchent, contacts.js)
     if (g.type !== 'tacle') retenir(j);
   } else if (g.donnees?.plan) {
-    // (22/12) un dribble (figures.js) ou un tacle debout (tacles.js) dessiné à la main : le corps suit son trajet, écrit avec les
-    // pieds et le ballon
-    const D = g.donnees, t1 = Math.min(g.t, g.fin), t0 = Math.max(0, t1 - dt * g.taux);
-    auPlan(D.plan, t0, fA); auPlan(D.plan, t1, fB);
-    versMonde(D.h0, (D.c * (fB.x - fA.x)) / dt, (fB.z - fA.z) / dt, tmp);
-    j.v.x = tmp.x; j.v.z = tmp.z;
-    const u = Math.min(1, t1 / 0.16);
-    j.cap = enrouler(D.h0 + D.c * fB.cap + D.dcap * (1 - u * u * (3 - 2 * u)));
+    // (22/12) un dribble (figures.js), un coup de pied (frappes.js) ou un tacle debout (tacles.js) dessiné à la main : le corps
+    // suit son trajet, écrit avec les pieds et le ballon
+    // (la touche encore tenue, à l'arrêt : la jambe attend derrière, le corps finit de se poser ; gestes.js pasFrappe)
+    if (g.gel) { const q = Math.max(0, 1 - 14 * dt); j.v.x *= q; j.v.z *= q; }
+    else {
+      const D = g.donnees, t1 = Math.min(g.t, g.fin), t0 = Math.max(0, t1 - dt * g.taux);
+      auPlan(D.plan, t0, fA); auPlan(D.plan, t1, fB);
+      versMonde(D.h0, (D.c * (fB.x - fA.x)) / dt, (fB.z - fA.z) / dt, tmp);
+      j.v.x = tmp.x; j.v.z = tmp.z;
+      const u = Math.min(1, t1 / 0.16);
+      j.cap = enrouler(D.h0 + D.c * fB.cap + D.dcap * (1 - u * u * (3 - 2 * u)));
+    }
     retenir(j);
   } else if (g.type === 'pivot') {
     // le pivot : l'élan meurt sur l'appui planté devant, le corps se retourne au-dessus, puis repart (21/12 : dans la
@@ -704,10 +711,9 @@ function pasGeste(j, dt) {
     const k = allurePivot(u, volte), s = k > 0 ? s0 * k : -g.donnees.sortie * k, a = k > 0 ? h0 : g.donnees.cible;
     j.v.x = sin(a) * s; j.v.z = cos(a) * s;
   } else {
-    // geste sur place (passe arrêtée, frappe arrêtée, contrôle) : le joueur s'arrête sur ses appuis (bola-app#32 : son
-    // propre freinage, freinGeste ; une frappe chargée tenue armée freine plus fort, elle se plante)
+    // geste sur place (une reprise, un contrôle) : le joueur s'arrête sur ses appuis (bola-app#32 : son propre freinage, freinGeste)
     const s = hypot(j.v.x, j.v.z);
-    const fg = g.charge ? C.freinPlante : C.freinGeste;
+    const fg = C.freinGeste;
     if (s > 0) { const ns = Math.max(0, s - fg * dt); j.v.x *= ns / s; j.v.z *= ns / s; }
   }
   // fin du geste

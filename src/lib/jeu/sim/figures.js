@@ -382,6 +382,7 @@ export function sortieDe(F, a) {
 
 /** La foulée (corps.js, j.phase) où la fiche le laisse à l'instant t : le dernier pied posé, et depuis quand. */
 export function phaseFigure(F, c, t) {
+  if (F.phase) { const x = courbe(F.phase, t) + (c > 0 ? 0 : 0.5); return x < 0 ? x + 2 : x; } // (un coup de pied, frappes.js : la foulée qu'il continue)
   let pied = F.fin.pied, x = F.fin.phase;
   if (t < F.duree - 1e-6) {
     let mieux = -9;

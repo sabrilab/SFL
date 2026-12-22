@@ -1551,9 +1551,9 @@ const balleA = (m: Any, x: number, z: number, vx = 0, vz = 0, pos: number | null
 // ══ correctifs du contrôle de #26 ══
 {
   const { SCENARIOS }: Any = Scn;
-  const scene = (nom: string, T: number, suivi: (m: Any, t: number) => void) => {
+  const scene = (nom: string, T: number, suivi: (m: Any, t: number) => void, sans: number[] = []) => {
     const S = SCENARIOS[nom];
-    const m: Any = creerMonde({ graine: S.graine, humains: [false, false], aides: [0, 0], presents: S.presents }); demarrer(m, { intro: false });
+    const m: Any = creerMonde({ graine: S.graine, humains: [false, false], aides: [0, 0], presents: S.presents.filter((i: number) => !sans.includes(i)) }); demarrer(m, { intro: false });
     const sc = S.creer(m); const t0 = m.t;
     while (m.t - t0 < T) { pas(m, sc.entrees(m)); suivi(m, m.t - t0); m.evts.length = 0; }
     return m;
@@ -1577,7 +1577,8 @@ const balleA = (m: Any, x: number, z: number, vx = 0, vz = 0, pos: number | null
   // et toujours suivi d'un passage au sol puis du relevé (avant : debout en 0,13 s)
   {
     const choix: string[] = [];
-    scene('centre', 2, (m) => { for (const e of m.evts) if (e.type === 'elan' && e.j === 7) choix.push(e.nom); });
+    // (22/12 : sans l'attaquant ; servi mieux qu'avant, il prenait la balle de la tête avant que le défenseur ait à dégager)
+    scene('centre', 2, (m) => { for (const e of m.evts) if (e.type === 'elan' && e.j === 7) choix.push(e.nom); }, [4]);
     let fins = 0, solOk = 0;
     // (30 matchs depuis l'élan : les ciseaux sont rares, 2 en 30 matchs IA, et il en faut au moins un à juger ; 12 avant)
     // (22/12 : un ciseau parti au coup de sifflet final, coupé 0,02 s plus tard avec le match, n'en est pas un)

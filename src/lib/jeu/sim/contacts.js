@@ -328,7 +328,7 @@ export function preparerContres(m) {
   if (b.garde != null || b.p.y > 0.6) return;
   for (const j of m.joueurs) {
     if (j.absent || j.gardien || j.mode === 'sol' || j.mode === 'releve' || (j.ct && j.ct.t > m.t && j.ct.t - m.t > 0.02)) continue;
-    if (j.demande || (j.g && j.g.type !== 'controle') || (b.dernier === j.i && m.t - b.dernierT < 0.3)) continue;
+    if ((j.demande && !j.demande.tenue) || (j.g && j.g.type !== 'controle') || (b.dernier === j.i && m.t - b.dernierT < 0.3)) continue;
     if (Math.abs(b.p.x - j.p.x) > 1.9 || Math.abs(b.p.z - j.p.z) > 1.9) continue;
     if (b.recepteur != null && b.dernier != null && j.e === m.joueurs[b.dernier].e) continue;
     const t = arrivee(b, j, BC.jambes[2] + BALLON.R + 0.02);
@@ -368,7 +368,7 @@ export function balleCorps(m) {
     if (tenue && (j.e === P.e || j.mode === 'sol' || j.mode === 'releve')) continue;
     if (j.i === b.possesseur && j.mode !== 'sol' && j.mode !== 'releve') continue;
     // (22/12 : le coup de pied parti, ses jambes arrêtent de nouveau une balle qui lui revient)
-    if (j.demande || (j.g?.type === 'frappe' && (!j.g.fait || j.g.age - j.g.impactAge < 0.2)) || j.g?.type === 'tacle' || j.g?.type === 'tacleDebout') continue;
+    if ((j.demande && !j.demande.tenue) || (j.g?.type === 'frappe' && (!j.g.fait || j.g.age - j.g.impactAge < 0.2)) || j.g?.type === 'tacle' || j.g?.type === 'tacleDebout') continue;
     if (b.dernier === j.i && m.t - b.dernierT < BC.ignore) continue;
     // (un petit pont réussi : ses jambes écartées laissent passer la balle, monde.js)
     if ((j.ouvertT ?? -9) > m.t) continue;

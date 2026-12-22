@@ -20,6 +20,9 @@
 //     la passe puissante arrêtées ont ainsi leur grand armé et leur jambe qui accompagne.
 // Le clip et le pied (gauche ou droit, la version miroir « _l ») sont choisis par gestes.js (clipFrappe) au moment où
 // l'action part ; le rendu lit la commande dans l'état d'animation (rendu/etat.js, e.geste.commande).
+// (22/12) Au sol, les passes, les centres et les frappes sont dessinés à la main, un trajet par commande (sim/frappes.js, TIRS) et un
+// style (rendu/frappes.js, STYLES) : de cette table, ils ne lisent plus que la surface. Les clips restent pour une balle qui
+// rebondit encore, les volées, et la frappe qui emmène le joueur en ville (aventure/balade.js).
 // Pur : ni three, ni DOM ; lu par la simulation, le rendu et les bancs (tools/jeu-banc-gestes.ts).
 
 /** Les gestes de balle par commande (id de entrees/touches.js). */

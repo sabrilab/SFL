@@ -38,6 +38,7 @@ import { boneKey } from '../library.js';
 import { GESTES } from '../sim/gestes-commandes.js';
 import { creerJambes } from './jambes.js';
 import { creerPiedsFigure, creerCorpsFigure } from './figures.js';
+import { creerCorpsTir, styleTir } from './frappes.js';
 import { creerCorpsGlisse } from './glissade.js';
 import { CHOC, appuiDepart, creerChoc, elanCorps } from './elan.js';
 import { courbe, lacetFigure } from '../sim/figures.js';
@@ -175,7 +176,7 @@ export function creerAnimateur(perso, { gardien = false, reduit = false, versMon
   // (21/12) les jambes d'un joueur de champ : des pas posés dans le monde, le pied à la balle (rendu/jambes.js)
   const jambes = gardien ? null : creerJambes(perso);
   // (22/12) les dribbles dessinés à la main : aucun clip, les pieds et le haut du corps viennent de leur fiche
-  const dessin = jambes && versMonde3 ? { corps: creerCorpsFigure(perso), pieds: creerPiedsFigure(versMonde3), glisse: null } : null;
+  const dessin = jambes && versMonde3 ? { corps: creerCorpsFigure(perso), tir: creerCorpsTir(perso), pieds: creerPiedsFigure(versMonde3), glisse: null } : null;
   if (dessin?.corps) dessin.glisse = creerCorpsGlisse(dessin.corps.pose); // le tacle glissé, sur la hanche, et son relevé
   corps.rotation.order = 'YXZ'; // le lacet du corps, puis son inclinaison
   // les doubles des clips (un contrôle qui suit un contrôle : deux couches du même clip, fondues l'une dans l'autre)
@@ -386,7 +387,7 @@ export function creerAnimateur(perso, { gardien = false, reduit = false, versMon
   function posture(e, Wg) {
     const G = e.geste;
     let t, w, fait;
-    if (G && G.commande && !gardien && (G.type === 'frappe' || G.type === 'tacleDebout') && GESTES[G.commande] && G.commande !== 'acrobatique' && !AERIEN.test(G.nom)) {
+    if (G && G.commande && !gardien && !e.fig && (G.type === 'frappe' || G.type === 'tacleDebout') && GESTES[G.commande] && G.commande !== 'acrobatique' && !AERIEN.test(G.nom)) {
       if (cmd.nom !== G.nom || cmd.ti !== (G.impact ?? 0)) for (const q of cmd.precPied) q.x = q.z = 0;
       cmd.P = GESTES[G.commande]; cmd.S = SURFACES[cmd.P.surface] ?? SURFACES.coudepied; cmd.commande = G.commande; cmd.nom = G.nom;
       cmd.pied = G.pied ?? (CLIPS[G.nom]?.piedImpact?.pied === 'g' ? 0 : 1);
@@ -679,9 +680,9 @@ export function creerAnimateur(perso, { gardien = false, reduit = false, versMon
     retenirPose();
     etat.dessin = FG ? FG.D : null;
     for (const c of couches) { c.poids = c.cible = 0; }
-    active = null;
+    active = null; etat.ar = etat.arV = 0; ctx.arme = null;
     if (FG && FG === dessin.gl) dessin.glisse.commencer();
-    else if (FG) { dessin.corps.commencer(); dessin.pieds.commencer(FG.D); } else { capPV = capVV = clamp(etat.vDessin ?? 0, -9.5, 9.5); capP = null; }
+    else if (FG) { (FG.D.tir ? dessin.tir : dessin.corps).commencer(); dessin.pieds.commencer(FG.D); } else { capPV = capVV = clamp(etat.vDessin ?? 0, -9.5, 9.5); capP = null; }
   }
   function majChamp(e, dt) {
     total += dt;
@@ -747,8 +748,14 @@ export function creerAnimateur(perso, { gardien = false, reduit = false, versMon
     }
     // (les appuis forts se prennent genoux pliés : le corps se tasse jusqu'à 6 cm)
     // (et il se ramasse quand un dribble se prépare)
-    const tasse = ressort(etat, 'ts', Math.max(E.assis, e.prepa ? 0.04 : 0, CHOC.genoux * hM) * kG * kD, dt, 13);
+    const tasse = ressort(etat, 'ts', Math.max(E.assis, e.prepa ? 0.04 : 0, e.arme != null ? 0.045 : 0, CHOC.genoux * hM) * kG * kD, dt, 13);
     corps.position.y = 0.07 * redresse0 - tasse;
+    // (22/12) arrêté, il charge sa frappe : un pied derrière (jambes.js), le poids sur l'autre, l'épaule du même côté en arrière, le
+    // bras d'en face devant ; tout le corps est prêt à partir
+    if (e.arme != null) etat.armeP = e.arme;
+    const kA = ressort(etat, 'ar', e.arme != null && debout ? 1 : 0, dt, 11) * (1 - W), cA = etat.armeP === 0 ? 1 : -1;
+    corps.position.z = 0.05 * kA;
+    if (kA > 0.002) { (ctx.arme ??= { pied: 0, k: 0 }).pied = etat.armeP; ctx.arme.k = kA; } else ctx.arme = null;
     // le repère du corps affiché, dans le monde
     avant.set(Math.sin(capV), 0, Math.cos(capV)); if (versMonde3) versMonde3(avant, avant);
     lateral.crossVectors(haut, avant).normalize();
@@ -761,7 +768,7 @@ export function creerAnimateur(perso, { gardien = false, reduit = false, versMon
     // les épaules devancent le bassin dans un demi-tour
     const devance = debout ? clamp(angle(e.cap - capV), -50 * DEG, 50 * DEG) * kG : 0;
     const dos = dosV * amp + poitrine * amp + clamp(hAv, -0.45, 0.7) * amp, flanc = clamp(hCote, -0.5, 0.5) * amp;
-    for (const o of [os.spine, os.spine1]) if (o) { tournerMonde(o, lateral, dos * 0.5); if (Math.abs(flanc) > 0.005) tournerMonde(o, avant, -flanc * 0.5); if (Math.abs(devance) > 0.01) tournerMonde(o, haut, devance * 0.3); }
+    for (const o of [os.spine, os.spine1]) if (o) { tournerMonde(o, lateral, dos * 0.5); if (Math.abs(flanc) > 0.005) tournerMonde(o, avant, -flanc * 0.5); if (Math.abs(devance) > 0.01) tournerMonde(o, haut, devance * 0.3); if (kA > 0.002) { tournerMonde(o, lateral, 4 * DEG * kA); tournerMonde(o, haut, cA * 8 * DEG * kA); } }
     const Cg = posture(e, W);
     if (Cg) {
       const k = Cg.envB * amp;
@@ -788,6 +795,12 @@ export function creerAnimateur(perso, { gardien = false, reduit = false, versMon
     const bH = Math.min(0.75, CHOC.bras * hM);
     if (os.leftarm && bg + bH > 0.01) tournerMonde(os.leftarm, avant, (bg + bH) * amp);
     if (os.rightarm && bd + bH > 0.01) tournerMonde(os.rightarm, avant, -(bd + bH) * amp);
+    if (kA > 0.002) {
+      const face = cA > 0 ? os.rightarm : os.leftarm, meme = cA > 0 ? os.leftarm : os.rightarm;
+      if (face) { tournerMonde(face, avant, -cA * 24 * DEG * kA); tournerMonde(face, lateral, -16 * DEG * kA); }
+      if (meme) { tournerMonde(meme, avant, cA * 14 * DEG * kA); tournerMonde(meme, lateral, 20 * DEG * kA); }
+      for (const o of [os.neck, os.head]) if (o) tournerMonde(o, haut, -cA * 6 * DEG * kA);
+    }
     racine.updateMatrixWorld(true);
     if (Cg) { if (Cg.envJ > 0.001) jambeCommande(Cg, e); suiviCommande(Cg); }
     if (elanP.neuf) ctx.libreT = 0; // (les jambes aussi : leur pose d'avant est dans l'inertie)
@@ -853,13 +866,15 @@ export function creerAnimateur(perso, { gardien = false, reduit = false, versMon
     // le regard : le ballon, puis la sortie dès qu'il l'a bien au pied
     const T = F.touches[F.touches.length - 1], quitte = F.regard ?? T.t + 0.04;
     let dx, dz, y = 0;
-    if (FG.t < quitte && e.regard) { dx = e.regard.x - e.pos.x; dz = e.regard.z - e.pos.z; y = e.regard.y ?? 0; }
-    else { const h = h0 + c * out; dx = Math.sin(h) * 5; dz = Math.cos(h) * 5; y = 0.9; }
+    // (un coup de pied : la balle, avant et après, elle part là où il l'envoie ; en profondeur, d'abord celui qui court)
+    const tir = FG.D.tir, versLa = tir ? styleTir(F.tir).regard && FG.t < T.t - 0.12 : FG.t >= quitte;
+    if (!versLa && e.regard) { dx = e.regard.x - e.pos.x; dz = e.regard.z - e.pos.z; y = e.regard.y ?? 0; }
+    else { const h = h0 + c * (tir ? F.cap : out); dx = Math.sin(h) * 5; dz = Math.cos(h) * 5; y = 0.9; }
     const Dd = Math.hypot(dx, dz);
     tetD.lacet = Dd > 0.12 ? angle(Math.atan2(dx, dz) - capV) * clamp(Dd / 0.5, 0.25, 1) : 0;
     tetD.tangage = clamp((Math.atan2(1.55 - y, Math.max(0.45, Dd)) - 12 * DEG) * 0.58, -4 * DEG, 36 * DEG);
     infosD.amp = amp;
-    dessin.corps.maj(FG, infosD, dt);
+    (tir ? dessin.tir : dessin.corps).maj(FG, infosD, dt);
     racine.updateMatrixWorld(true);
     resorber(dt);
     garderPose(!!e.saut, dt);

@@ -9,7 +9,8 @@
 //   · le pied qui glisse : la distance parcourue par la semelle pendant qu'elle est au sol, par mètre couru ;
 //   · les poses qui sautent : un os qui tourne de plus de 40° en une image.
 //
-//   npx tsx tools/jeu-banc-contacts.ts                 2 matchs de 60 s (environ 1 min)
+//   npx tsx tools/jeu-banc-contacts.ts                 4 matchs de 60 s (environ 1 min) ; (22/12 : 2 avant, d'un match à l'autre le
+//                                                      pied dans la balle va de 0,3 à 2,6 %, deux ne suffisaient pas à le juger)
 //   npx tsx tools/jeu-banc-contacts.ts --graines=31    un seul
 //   npx tsx tools/jeu-banc-contacts.ts --ballon=1.38   le ballon affiché plus gros (téléphone) ; 1.2 par défaut
 //   npx tsx tools/jeu-banc-contacts.ts --mesurer       sans critère (pour comparer une ancienne version)
@@ -40,7 +41,7 @@ const { creerBoucle, avancerPas, joueurInterpole, balleInterpolee }: Any = Bcl;
 const Cst: Any = Cst0;
 const RACINE = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
 const arg = (n: string) => process.argv.find((a) => a.startsWith(`--${n}=`))?.slice(n.length + 3);
-const graines = (arg('graines') ?? '31,32').split(',').map(Number);
+const graines = (arg('graines') ?? '31,32,33,34').split(',').map(Number);
 const kB = Number(arg('ballon') ?? 1.2), trace = arg('trace')?.split(':'), mesurer = process.argv.includes('--mesurer'), detail = process.argv.includes('--detail');
 const duree = Number(arg('duree') ?? 60);
 Clp.chargerMesures(fs.readFileSync(path.join(RACINE, 'public/jeu/anims/mesures.pak')));

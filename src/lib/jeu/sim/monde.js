@@ -50,7 +50,7 @@ import { creerEffectifs, poserJoueur, pasSouffle, souffler, entraineur, ordonner
 import { majPhases } from './phases.js';
 import { creerCorps, pasCorps, libre, lancerGeste, finirGeste, clamp, impactDe, duree, enrouler, racineA, versMonde } from './corps.js';
 import { creerBalle, pasBalle, antiBlocage, poserBalle } from './ballon.js';
-import { attendreControle, oublierControles, pasConduite, pasControle, peutControler, demanderFrappe, pasDemande, pasFrappe, porteur, vaJouer, pasAnticipation, estFrappe, gestePrise, prendreBalle, rouler, programmer, pasProgramme, marquerTouche, vitesseTouche, amortir, poserPied, noterVeut, annulerTouche, chasser, rencontre } from './gestes.js';
+import { attendreControle, oublierControles, pasConduite, pasControle, peutControler, demanderFrappe, pasDemande, conduitEncore, feindreTir, pasFrappe, porteur, vaJouer, pasAnticipation, estFrappe, gestePrise, prendreBalle, rouler, programmer, pasProgramme, marquerTouche, vitesseTouche, amortir, poserPied, noterVeut, annulerTouche, chasser, rencontre } from './gestes.js';
 import { pasCorpsACorps, desequilibrer, demeler, balleCorps, preparerContres } from './contacts.js';
 import { demanderTacle, pasTacle } from './tacles.js';
 import { pasGardien, pasCorpsGardien, contactGardien, tenirBalle, donnerAuGardien } from './gardien.js';
@@ -612,33 +612,17 @@ function jongler(m, j) {
   programmer(m, j, 'jongle', fx, fz, {}, { dans: Math.min(0.3, impactDe(nom)) / 1.7, pied: gauche ? 0 : 1, surface: 'sous' });
 }
 /**
- * (lot 3) La feinte de frappe (X puis A avant l'impact) : la frappe demandée est annulée ; l'élan part et s'arrête
- * juste avant la balle (la jambe passe au-dessus), et le défenseur devant, ou le gardien proche, part pour la frappe.
+ * (lot 3) La feinte de frappe (X puis A avant l'impact) : la frappe demandée est annulée ; l'élan part, la jambe se retient juste
+ * avant la balle et se pose à côté (gestes.js feindreTir), et le défenseur devant, ou le gardien proche, part pour la frappe.
  */
 function feinteFrappe(m, j) {
-  const g = j.g;
-  if (j.demande) j.demande = null;
-  if (g && g.type === 'frappe' && !g.fait && g.t < g.impact - 0.02) {
-    // l'élan déjà lancé : il finit avant l'impact, la balle n'est pas frappée
-    g.fait = true; g.type = 'feinteFrappe'; g.fin = Math.min(g.fin, g.impact - 0.02);
-    // (bola-app#32 : une frappe chargée tenue armée repart, pour finir son élan sans frapper)
-    g.gel = false; g.charge = false; j.vise = null;
-  } else {
-    if (!balleAuPied(m, j, 1.2)) return;
-    const b = m.balle, fx = sin(j.cap), fz = cos(j.cap), s = hypot(j.v.x, j.v.z);
-    const gauche = (b.p.x - j.p.x) * fz - (b.p.z - j.p.z) * fx > 0.08;
-    // (aeriea) en course, le grand armé de la frappe en course (strike_foward_jog : la pointe monte à 0,5 m et recule
-    // de 0,6 m derrière, de 0,20 à 0,30 s) ; arrêté, l'élan court de kick_soccerball. Dans les deux cas le joueur freine
-    // (×0,6) et le clip est joué sur place : avec son root motion, la fente du clip le lançait à 7 m/s, il dépassait la
-    // balle et posait le pied d'appui dessus (contrôle du 15/11)
-    const course = s > 2.2 && CLIPS.strike_run && CLIPS.strike_run_l;
-    const nom = course ? (gauche ? 'strike_run_l' : 'strike_run') : gauche && CLIPS.shoot_l ? 'shoot_l' : 'shoot';
-    if (!CLIPS[nom]) return;
-    const imp = impactDe(nom);
-    if (course) lancerGeste(j, nom, { taux: clamp(imp / 0.26, 0.8, 2.4), type: 'feinteFrappe', depuis: 0.05 / duree(nom), fin: imp - 0.03 });
-    else lancerGeste(j, nom, { taux: clamp(imp / 0.22, 0.8, 2.4), type: 'feinteFrappe', depuis: Math.max(0, imp - 0.32) / duree(nom), fin: imp - 0.03 });
-    j.v.x *= 0.6; j.v.z *= 0.6;
-  }
+  const g = j.g, elan = g && g.type === 'frappe' && !g.fait;
+  if (elan && !g.donnees.tir) {
+    // une reprise en l'air : l'élan finit avant l'impact, la balle n'est pas frappée
+    if (g.t >= g.impact - 0.02) return;
+    g.fait = true; g.type = 'feinteFrappe'; g.fin = Math.min(g.fin, g.impact - 0.02); j.vise = null; j.demande = null;
+  } else if (elan ? g.t >= g.impact - 0.02 : !balleAuPied(m, j, 1.2)) { if (!elan) j.demande = null; return; }
+  else if (!feindreTir(m, j)) return;
   for (const o of trompes(m, j, 3)) { const k = credule(m, j, o); o.plante = Math.max(o.plante, 0.5 * k); desequilibrer(m, o, 0.16 * k); }
   m.ev('feinteFrappe', { j: j.i });
 }
@@ -1252,12 +1236,12 @@ export function pas(m, entrees = null) {
     // (22/12) une touche programmée (crochet, semelle, talonnade…) : le pied y va, la balle part à son contact
     for (const j of m.joueurs) {
       if (j !== q && j.g?.type === 'figure') figurePerdue(m, j);
-      if (j.tp && (j !== q || j.demande || j.mode === 'sol' || j.mode === 'releve')) { j.tp = null; if (j.ct && j.ct.t > m.t) { j.ct.t = -9; j.toucheT = m.t - 9; } }
+      if (j.tp && (j !== q || (j.demande && !conduitEncore(j.demande)) || j.mode === 'sol' || j.mode === 'releve')) { j.tp = null; if (j.ct && j.ct.t > m.t) { j.ct.t = -9; j.toucheT = m.t - 9; } }
     }
     if (q?.g?.type === 'figure') pasFigure(m, q);
     else if (q?.prepa && !q.prepa.freine) { /* (un dribble se prépare : la balle roule jusqu'au pied, sim/dribbles.js) */ }
     else if (q?.tp) { if (pasProgramme(m, q)) jouerTouche(m, q); }
-    else if (q && !q.demande) {
+    else if (q && (!q.demande || conduitEncore(q.demande))) { // (22/12 : tant que la touche est tenue, ou qu'il tourne vers sa cible, il conduit toujours la balle)
       if (!amortir(m, q)) pasConduite(m, q);
       // (correctifs #32) la prise sur ○ d'un humain se voit : l'amorti du pied, lancé quand la balle arrive (0,6 m), pour
       // que son contact tombe sur elle ; passé 0,8 s, plus d'amorti (la balle est déjà au pied)

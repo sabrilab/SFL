@@ -554,7 +554,7 @@ pas(m, [intention, null]);       // 1/120 s ; les mêmes intentions que le match
   --figures` (6 s) : contact du pied, pied dans le ballon, appuis qui glissent, temps sans appui, os qui saute.
 - **Les bancs** : `npx tsx tools/jeu-banc-anim.ts --vite` (12 contrôles), `npx tsx tools/jeu-banc-gestes.ts` (chaque commande, le
   gardien, les tacles), `npx tsx tools/jeu-banc.ts --vite` (60 contrôles, 2 min).
-- Empreinte de la graine 7 : `22fba317`.
+- Empreinte de la graine 7 à cette passe : `22fba317`.
 
 ## Départs, freinages, changements d'appui, foulée (22/12/2026)
 
@@ -579,6 +579,27 @@ pour les deux pieds : c'est cette structure, avec nos mouvements.
   tools/jeu-clips.mjs` (les mesures).
 - **Les bancs** : `tools/jeu-banc-manettes.ts`, lot A, point 4 (arrêt, demi-tour et virage balle au pied, sur douze instants de la
   foulée) ; `tools/jeu-banc-anim.ts` (glissades, chevilles, os qui sautent).
+
+## Les passes, les centres et les frappes, dessinés à la main (22/12/2026)
+
+« Une grosse compréhension du ballon, et de l'impact que chaque pied a sur le ballon », « pas d'angle mort où on a l'impression
+d'avoir un bug de physique bizarre », « améliore le délire de passe ». Aucun clip au sol : quatorze coups de pied, chacun le sien.
+
+- **Un coup de pied est le pas d'après** (`sim/frappes.js`, `TIRS`, l'en-tête fait référence) : on cherche quel pied et quel instant
+  tombent juste (`choisirTir`) avec la foulée en cours, la balle qui roule et la direction visée. Le pied d'appui se pose à côté du
+  ballon 0,07 à 0,16 s avant le contact ; la balle roule librement jusqu'au pied, elle n'est plus tirée vers lui.
+- **La touche** (`sim/gestes.js`, `pasDemande`) : tenue, il continue de courir et de conduire ; arrêté, sa jambe s'arme et attend
+  le doigt (`armer`) ; si la balle est encore loin devant, il court après tout de suite. Lancé, il ne bondit plus (8 m/s au plus au
+  contact, 10 avant). Du doigt au ballon : 0,2 à 0,35 s, 0,55 au pire en plein sprint.
+- **En l'air** (`reprendre`) : un tir demandé trop tôt n'est plus perdu quand la balle lui arrive dessus (il contrôle, puis frappe) ;
+  il attend la balle face à ce qu'il vise, et se tourne pendant son élan au lieu de se retourner d'un coup.
+- **Le rendu** (`rendu/frappes.js`, `STYLES`) : la cuisse part derrière, revient la première et tire le tibia, qui se détend le
+  dernier ; le bassin et les épaules se croisent, le bras d'en face s'ouvre, la jambe accompagne puis la course la reprend.
+  `rendu/figures.js` pose l'appui hors du chemin de la balle (`aCote`) et `rendu/jambes.js` fait enjamber un ballon sur la route.
+- **Régler un geste** : ses deux lignes (`TIRS`, `STYLES`), puis `BANC_FIGURE=nom BANC_DETAIL=1 npx tsx tools/jeu-banc-anim.ts
+  --figures` : pied sur la balle, appui posé au contact, rien dans le ballon, os qui saute, à trois allures et deux angles.
+- `aventure/balade.js` (la frappe qui emmène le joueur en ville) garde les clips `strike_run`, `kickup` et `saut`.
+- Empreinte de la graine 7 : `4fac08e6`.
 
 ## Les jongles avec le ballon du match (22/12/2026)
 

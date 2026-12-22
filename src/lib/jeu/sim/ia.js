@@ -745,7 +745,8 @@ function decider(m, j, it, proche, dp, coin) {
   compter(m, it.action.type + (it.action.lobe ? 'Lobee' : it.action.puissante ? 'Puissante' : it.action.haut ? 'Haut' : it.action.tendu ? 'Tendu' : ''));
   // (bola-app#26, lot 2) le une-deux : après une passe courte, le passeur repart dans l'espace, devant, du côté opposé
   // au défenseur le plus proche, pour la redemander (lot B : voulu quand un défenseur le presse de face)
-  if (it.action.type === 'passe' && j.poste !== 'fixo' && d < 10 && aJ > -6 && col.u() < (dp < 2.6 ? 0.7 : 0.35)) {
+  // (22/12 : celui de derrière en 2-2 non plus ; depuis qu'une passe ne l'arrête plus, il finissait huit mètres devant sa ligne)
+  if (it.action.type === 'passe' && !tientLigne(m, j) && d < 10 && aJ > -6 && col.u() < (dp < 2.6 ? 0.7 : 0.35)) {
     const lat = proche ? Math.sign(j.p.x - proche.p.x || 1) : 1;
     j.uneDeux = { t: m.t, cible: o.i, x: clamp(j.p.x + lat * 1.6, -BX + 1.2, BX - 1.2), z: clamp(j.p.z + s * 5.5, -LB + 2, LB - 2) };
   }
@@ -927,7 +928,7 @@ function attaque(m, j, it, cx, cz, vmax, p) {
   // (à 1 m près de leur poste vers l'axe) ; ce sont le fixo et le pivot qui viennent en soutien du porteur pressé ; une ala
   // marquée de près (à moins de 2,2 m) se démarque où elle peut
   // (22/12) en 2-2, le second défenseur tient sa ligne comme le fixo : ses appels vers l'avant défaisaient le carré
-  const soutien = poste === 'fixo' || (poste === 'aileBalle' && m.tactique?.[j.e]?.dispositif === 'carre');
+  const soutien = tientLigne(m, j);
   const ala = !soutien && (poste === 'aileBalle' || poste === 'aileFaible') && p && p.e === j.e && adversaireProche(m, j).d > 2.2;
   const a = appel(m, j, cx, cz, p, soutien, ala);
   j.intention = soutien ? 'soutien' : poste === 'aileBalle' ? 'ecartement' : poste === 'pivot' ? 'pivot' : 'diagonale';
@@ -938,6 +939,8 @@ function attaque(m, j, it, cx, cz, vmax, p) {
   return { cx: a.x, cz: a.z, vmax: phase === 'transOff' ? 7.0 : tete ? 6.2 : 5.4 };
 }
 const b0 = (m) => m.balle;
+/** Il reste derrière la balle : le fixo, et en 2-2 l'autre défenseur. */
+const tientLigne = (m, j) => j.poste === 'fixo' || (j.poste === 'aileBalle' && m.tactique?.[j.e]?.dispositif === 'carre');
 
 /**
  * (bola-app#32, lot B) L'appel en profondeur (la relation « près / loin » du futsal) : le porteur a la tête levée

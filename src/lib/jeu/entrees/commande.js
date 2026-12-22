@@ -137,7 +137,7 @@ export function creerCommande() {
     lecteur: creerLecteur(), // le stick droit en attaque (gestes techniques)
     r3: null,               // { t0, geste } : R3 enfoncé (un dribble au relâché, ou le sombrero avec un coup sec avant)
     dribbleN: null,         // le dernier numéro lu du bouton dribble de l'écran (entrees/tactile.js)
-    frappeT: -9,            // l'heure du relâché de la dernière frappe (feinte de frappe : A dans les 0,35 s)
+    frappeT: -9,            // l'heure du relâché de la dernière frappe (feinte de frappe : A dans les 0,5 s)
     uneDeux: null,          // { t, de } : un une-deux demandé (LB + A) ; la remise part quand LB est lâché
     jongle: { t0: null, prochain: 0 },
     attente: null,          // l'action qui partira au prochain pas
@@ -244,11 +244,11 @@ export function lireManette(cmd, etat, t, M, e, versJeu) {
     // (bola-app#32) une balle libre au sol, à portée de prise : ○ / B la prend (elle vient au pied), avec ou sans R2
     // (au pied, à moins de 0,9 m, elle se frappe : ○ est alors la frappe)
     const prise = libreSol(M, j);
-    if (bas(B.A) && (cmd.jauge?.type === 'frappe' || (!cmd.jauge && t - cmd.frappeT < 0.35))) {
+    if (bas(B.A) && (cmd.jauge?.type === 'frappe' || (!cmd.jauge && t - cmd.frappeT < 0.5))) {
       // la feinte de frappe : ✕ / A pendant qu'on charge la frappe, ou juste après l'avoir lâchée (avant l'impact)
       cmd.jauge = null; cmd.p = 0; cmd.frappeT = -9; cmd.lache = null;
       sortir({ type: 'feinteFrappe', commande: 'feinteFrappe' });
-    } else if (bas(B.B) && !cmd.jauge && t - cmd.frappeT < 0.3) {
+    } else if (bas(B.B) && !cmd.jauge && t - cmd.frappeT < 0.55) { // (22/12 : 0,3 avant ; l'élan part au relâché, le pied arrive 0,2 à 0,5 s après)
       // (bola-app#32, profondeur technique) le second appui de la frappe, juste après le relâché : la frappe parfaite
       // s'il tombe à 0,07 s de l'impact (sim/monde.js timing)
       cmd.frappeT = -9;

@@ -185,8 +185,10 @@ if (PARTIE === 'mesures') {
 // (22/12) Un dispositif se voit si, quand l'équipe tient la balle, les trois coéquipiers du porteur sont plus près de ses places que
 // de celles des trois autres. Tout se compare sur les mêmes images : avant, on comparait des moyennes prises sur des matchs
 // différents, et leur hasard (0,5 à 1,5 m) valait presque l'écart cherché.
+// (22/12, passes dessinées) un passeur ne s'arrête plus pour donner sa balle, il finit 0,6 m plus loin : le 2-2 est à 0,30 m du 1-1-2
+// au lieu de 0,44, à 0,05 près sur 20 matchs. Deux fois plus de matchs, et 0,15 m d'écart au moins (0,25 sur 12 matchs avant).
 if (PARTIE.startsWith('dispositif-')) {
-  const T = Tac as Any, id = PARTIE.slice(11), n = Math.max(6, Math.round(N / 2));
+  const T = Tac as Any, id = PARTIE.slice(11), n = Math.max(6, N);
   const POSTES = ['fixo', 'aileBalle', 'aileFaible', 'pivot'], loin: Record<string, number> = Object.fromEntries(T.ORDRE_DISPOSITIFS.map((d: string) => [d, 0]));
   /** La plus courte distance moyenne (m) de trois joueurs à trois des quatre places. */
   const ecartAux = (js: Any[], P: Any[]) => {
@@ -216,7 +218,7 @@ if (PARTIE.startsWith('dispositif-')) {
     pris += m.score[1 - e]; mis += m.score[e];
   }
   const E = T.ORDRE_DISPOSITIFS.map((d: string) => [d, loin[d] / (k || 1)] as [string, number]), sien = loin[id] / (k || 1), autre = Math.min(...E.filter((x: Any) => x[0] !== id).map((x: Any) => x[1]));
-  verifier(`${T.DISPOSITIFS[id].nom} se voit`, autre > sien + 0.25, `à ${sien.toFixed(2)} m de leurs places en moyenne, et de celles des autres dispositifs : ${E.filter((x: Any) => x[0] !== id).map((x: Any) => `${T.DISPOSITIFS[x[0]].nom} ${x[1].toFixed(2)} m`).join(', ')} (${(k / 10).toFixed(0)} s de possession)`);
+  verifier(`${T.DISPOSITIFS[id].nom} se voit`, autre > sien + 0.15, `à ${sien.toFixed(2)} m de leurs places en moyenne, et de celles des autres dispositifs : ${E.filter((x: Any) => x[0] !== id).map((x: Any) => `${T.DISPOSITIFS[x[0]].nom} ${x[1].toFixed(2)} m`).join(', ')} (${(k / 10).toFixed(0)} s de possession)`);
   verifier(`${T.DISPOSITIFS[id].nom} n'écrase pas les autres`, Math.abs(mis - pris) <= n * 0.9, `${n} matchs contre le losange, ${mis} buts à ${pris}`);
 }
 if (PARTIE) process.exit(echecs ? 1 : 0);

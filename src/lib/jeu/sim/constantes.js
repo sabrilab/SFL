@@ -161,6 +161,7 @@ export const JEU = {
   // l'élan démarre à l'appui, son impact tombe 0,13 s après (rapide), ou 0,05 s après le relâché d'une charge (l'élan
   // est tenu armé tant que la touche est tenue) ; frappe parfaite : un second appui de la frappe à 0,07 s de l'impact
   bref: 0.15, rapide: 0.13, arme: 0.05, parfait: 0.07,
+  tenue: 1.6,                       // s : (22/12) une charge tenue plus longtemps part toute seule
   // (lot A) les passes au sol dosées sur la distance : elles arrivent au receveur à 9 m/s (v0 = √(va² + 2 a d), a le
   // roulement et l'air) ; chargées, la jauge règle la dose de 0,6 à 1,6 fois ; la passe puissante 1,4 fois
   passeArrivee: 9, passeRoule: 1.35, passeDose: [0.8, 0.55], passePuissante: 1.4,

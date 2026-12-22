@@ -130,8 +130,9 @@ const ATTENDUS_ETATS = ['loco', 'arret', 'geste', 'chute', 'tacle', 'releve', 'p
 const ATTENDUS_CLIPS = ['getup_dos', 'getup_ventre', 'trap', 'trap_l', 'stall|stall_l', 'knee|knee_l', 'head_std', 'stagger', 'fall_side', 'fall_back', 'fall_sweep', 'fall_trip',
   // (22/12 : k_roll n'en est plus, le ballon lui traversait le corps ; le gardien relance à la main ou au pied, gardien.js)
   'kickup|kickup_l', 'k_catch_std', 'k_high', 'k_low_l|k_low_r', 'c_thumbs', 'shoot2|shoot2_l', 'volley|header2|head_std',
-  // (gestes trouvés dans aeriea) la poitrine, la feinte de frappe en course (22/12 : la roulette et la feinte de corps sont dessinées)
-  'chest', 'strike_run|strike_run_l', 'start', 'stop_r', 'volte_l|volte_r'];
+  // (gestes trouvés dans aeriea) la poitrine (22/12 : la roulette, la feinte de corps, les passes et les frappes au sol sont dessinées,
+  // sim/frappes.js ; strike_run ne sert plus qu'à la frappe qui emmène le joueur en ville, aventure/balade.js)
+  'chest', 'start', 'stop_r', 'volte_l|volte_r'];
 const vus = new Set<string>(), clipsVus = new Set<string>(), figuresVues = new Set<string>();
 const glisse: number[] = [];       // vitesse au sol d'un pied tenu (m/s)
 const glisseParEtat: Record<string, number[]> = {};
@@ -159,6 +160,7 @@ function suivre(M: Any, nom: string, duree: number, entrees: ((m: Any) => Any) |
   const tenusPrec = M.joueurs.map(() => [false, false]);
   const qPrec = M.joueurs.map(() => new Map<string, THREE.Quaternion>());
   const sortiePrec = M.joueurs.map(() => null as Any);
+  const figPrec = M.joueurs.map(() => ({ nom: '', finie: 9 }));
   const etatPrec = M.joueurs.map(() => ({ etat: '', depuis: 0 }));
   const orteilPrec = M.joueurs.map(() => [{ x: 0, y: 9, z: 0 }, { x: 0, y: 9, z: 0 }]);
   const enMatch = nom.startsWith('match');
@@ -239,6 +241,16 @@ function suivre(M: Any, nom: string, duree: number, entrees: ((m: Any) => Any) |
       // (correctifs #26 : seulement les gestes de la simulation ; les clips des états de rendu, départ, arrêt et
       // demi-tour, ne sont pas des gestes — leurs sorties brèves, presque à l'arrêt, gonflaient le compte)
       if (SP && SP.reste <= 0 && !SP.compte && RENDU_CLIPS.has(SP.nom)) SP.compte = true;
+      // (22/12 : un geste dessiné n'a pas de fondu, la foulée reprend où ses pieds l'ont laissée : un pied est posé quand il s'arrête, ou
+      // se pose dans le dixième de seconde qui suit)
+      const FP = figPrec[i];
+      if (e.fig) { FP.nom = e.fig.D.nom; FP.finie = 0; }
+      else if (FP.finie < 9 && FP.finie >= 0) {
+        FP.finie += dt;
+        const pose = A.diag.tenus[0] || A.diag.tenus[1], fini = pose || FP.finie > 0.1;
+        if (A.diag.etat !== 'loco') FP.finie = 9; // (une chute, un autre geste : ce n'est pas une sortie vers la course)
+        else if (fini) { sorties++; if (pose) sortiesAppui++; const k = `dessin:${pose ? 'ok' : 'rate'}`; detailSorties[k] = (detailSorties[k] ?? 0) + 1; FP.finie = 9; }
+      }
       if (SP && SP.reste <= 0 && !SP.compte) { SP.compte = true; sorties++; const ok = A.diag.appuiLoco[SP.pied]; if (ok) sortiesAppui++; const k = `${SP.trouve ? 'trouve' : 'non'}:${ok ? 'ok' : 'rate'}:${SP.cycle}>${A.diag.dom}`; detailSorties[k] = (detailSorties[k] ?? 0) + 1; }
     }
     if (enMatch && M.phase === 'jeu') secondesMatch += dt;
@@ -344,6 +356,81 @@ function mesurerFigures() {
   verifier('Dribbles : aucun os qui saute', T.pireSaut < 48 * Math.PI / 180, `au plus ${(T.pireSaut * 180 / Math.PI).toFixed(0)}° en 1/60 s (${T.ouSaut}) ; 99e centile ${(quantile(T.saut, 0.99) * 180 / Math.PI).toFixed(0)}°`);
 }
 
+const poser = (j: Any, x: number, z: number, cap: number, vz = 0) => { j.p.x = x; j.p.z = z; j.cap = cap; j.v.x = 0; j.v.z = vz; };
+const balleA = (M: Any, x: number, z: number, vz: number, poss: number | null) => { const b = M.balle; b.p.x = x; b.p.y = 0.11; b.p.z = z; b.v.x = 0; b.v.y = 0; b.v.z = vz; rouler(b); b.possesseur = poss; b.dernier = poss; b.dernierT = M.t; };
+
+/**
+ * (22/12) Les passes, les centres et les frappes dessinés (sim/frappes.js, rendu/frappes.js), une commande après l'autre : arrêté, en
+ * course et au sprint, vers la droite et presque droit devant. Au contact, le pied est ramené à l'instant exact (l'image tombe
+ * jusqu'à 8 ms à côté, et la balle part à 10 ou 28 m/s).
+ */
+function mesurerTirs() {
+  const RC = 0.14, R0 = 0.11, dt = 1 / 60, SOULIER = 0.042, TIBIA = 0.05;
+  const SPEC: Any = {
+    passe: { type: 'passe' }, uneDeux: { type: 'passe', uneDeux: true }, passePuissante: { type: 'passe', puissante: true }, frappe: { type: 'frappe' }, finesse: { type: 'finesse' }, pique: { type: 'lobFrappe' },
+    ras: { type: 'frappe', ras: true }, exterieur: { type: 'exterieur' }, centre: { type: 'centre' }, centreLobe: { type: 'centre', haut: true }, centreTendu: { type: 'centre', tendu: true },
+    profondeur: { type: 'profondeur' }, profondeurLobee: { type: 'profondeur', lobe: true }, profondeurTendue: { type: 'profondeur', puissante: true },
+  };
+  const T: Any = { essais: 0, joue: 0, contact: [], appui: 0, vus: 0, avant: 0, apres: 0, tibia: 0, saut: 0, ou: {} };
+  const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(), g = new THREE.Vector3(), w = new THREE.Vector3(), q = new THREE.Quaternion();
+  // (la chaussure s'affine vers la pointe : 4,2 cm de demi-épaisseur jusqu'à la plante, 2,6 au bout des orteils ; hors de la balle si > 0)
+  const auSegment = (p: Any, u: Any, v: Any, fin = 0) => { g.copy(v).sub(u); const k = Math.max(0, Math.min(1, w.copy(p).sub(u).dot(g) / g.lengthSq())); return w.copy(u).addScaledVector(g, k).distanceTo(p) + fin * Math.max(0, (k - 0.55) / 0.45); };
+  const FIN = 0.016;
+  const pire = (cle: string, x: number, ou: string) => { if (x > T[cle]) { T[cle] = x; T.ou[cle] = ou; } };
+  const filtre = process.env.BANC_FIGURE;
+  for (const nom of Object.keys(SPEC)) for (const v of [0, 3.5, 6]) for (const ang of [-50, 10]) {
+    if (filtre && !filtre.split(',').includes(nom)) continue;
+    const M: Any = creerMonde({ graine: 130, humains: [true, false], aides: [1, 0], presents: [3, 4] });
+    demarrer(M, { intro: false });
+    const but = /frappe|finesse|pique|ras/.test(nom), r = (ang * Math.PI) / 180, cap = but ? Math.PI - r : Math.PI, z0 = but ? -4 : 4, vx = Math.sin(cap) * v, vz = Math.cos(cap) * v;
+    const j = M.joueurs[4], o = M.joueurs[3], B = M.balle, vers = Math.PI + r;
+    poser(j, 0, z0, cap, vz); j.v.x = vx; if (but) poser(o, 9, 6, 0); else poser(o, Math.sin(vers) * 9, z0 + Math.cos(vers) * 9 - v * 0.4, vers + Math.PI);
+    balleA(M, Math.sin(cap) * 0.45, z0 + Math.cos(cap) * 0.45, vz, 4); B.v.x = vx; rouler(B);
+    M.controleFixe = [4, null];
+    const P = creerPerso(false), A = creerAnimateur(P, { gardien: false, versMonde3: (x: Any, out: Any) => out.set(x.x, x.y ?? 0, x.z) });
+    const cache: Any = {}, I: Any = { x: 0, z: 0, cap: 0 }, bc = creerBoucle(M), bI = { x: 0, y: 0, z: 0 }, bA = { x: 0, y: 0, z: 0 }, qPrec = new Map<string, THREE.Quaternion>();
+    let vu = false, touche = false, n = 0, manque = Infinity;
+    T.essais++;
+    for (let k = 0; k < 70; k++) {
+      // (l'image du contact tombe pile dessus : le pied va à 15 m/s, un centième de seconde, c'est quinze centimètres)
+      const di = manque > 1e-4 && manque < dt ? manque : dt;
+      avancer(bc, di, () => { n++; const I0: Any = { dx: Math.sin(cap), dz: Math.cos(cap), allure: Math.min(1, v / 5.5), sprint: v > 5.5 ? 1 : 0 }; if (n === 24) I0.action = { ...SPEC[nom], commande: nom, p: null, charge: false, humain: true }; return [I0, null]; }, 1, () => { M.evts.length = 0; });
+      balleInterpolee(bc, bI); joueurInterpole(bc, 4, I);
+      bA.x = bI.x; bA.y = bI.y + RC - R0; bA.z = bI.z;
+      P.racine.position.set(I.x, 0, I.z); P.racine.rotation.y = I.cap;
+      const e = etatAnim(M, j, I, porteur(M), bA, cache, RC, RC - R0); A.maj(e, di); P.racine.updateMatrixWorld(true);
+      let x0 = 0, os = '';
+      for (const [kb, ob] of P.rig.bones as Map<string, Any>) {
+        if (kb === 'root' || kb === 'hips') continue;
+        const qp = qPrec.get(kb); q.copy(ob.obj.quaternion);
+        if (qp) { const an = 2 * Math.acos(Math.min(1, Math.abs(qp.dot(q)))); if (an > x0) { x0 = an; os = kb; } qp.copy(q); } else qPrec.set(kb, q.clone());
+      }
+      const D = e.fig?.D; if (!D?.tir) { if (vu && k > 2) pire('saut', x0, `${nom} v=${v} ${ang}° ${os}, après`); continue; }
+      if (!vu) { vu = true; if (D.nom === nom) T.joue++; else if (process.env.BANC_DETAIL) console.log('  joué', D.nom, 'pour', nom, v, ang); }
+      const h = e.fig.t - D.F.T; manque = touche ? Infinity : -h; const f = D.pied, ici = `${nom} v=${v} ${ang}° ${(h * 1000).toFixed(0)} ms`;
+      pire('saut', x0, `${ici} ${os}`);
+      c.set(bA.x, bA.y, bA.z);
+      for (let i = 0; i < 2; i++) {
+        const F = P.semelles[i]; F.os.getWorldPosition(a); F.os.getWorldQuaternion(q).multiply(F.inv);
+        const u = b.copy(F.f).multiplyScalar(-0.045).setY(-F.h + SOULIER).applyQuaternion(q).add(a).clone(), z = b.copy(F.f).multiplyScalar(0.2).setY(-F.h + SOULIER).applyQuaternion(q).add(a).clone();
+        if (i === f && !touche && Math.abs(h) < 1e-3 && j.ct) {
+          touche = true; T.vus++; if (A.diag.tenus[1 - f]) T.appui++; else if (process.env.BANC_DETAIL) console.log('  sans appui', ici);
+          const ec = auSegment(new THREE.Vector3(j.ct.x, j.ct.y + RC - R0, j.ct.z), u, z, FIN) - RC - SOULIER; T.contact.push(Math.abs(ec)); if (Math.abs(ec) > 0.03 && process.env.BANC_DETAIL) console.log('  écart', ici, D.F.touches[0].surface, (ec * 100).toFixed(1));
+        }
+        const d = RC + SOULIER - auSegment(c, u, z, FIN);
+        if (h < -0.012) pire('avant', d, ici + (i ? ' droit' : ' gauche')); else if (h > 0.012) pire('apres', d, ici + (i ? ' droit' : ' gauche'));
+        if (Math.abs(h) > 0.012) pire('tibia', RC + TIBIA - auSegment(c, a, P.os[i ? 'rightleg' : 'leftleg'].getWorldPosition(b).clone()), ici + (i ? ' droit' : ' gauche'));
+      }
+    }
+  }
+  const cm = (x: number) => (x * 100).toFixed(1), M2 = quantile(T.contact, 0.5), M9 = quantile(T.contact, 0.9);
+  verifier('Passes et frappes dessinées jouées', T.joue === T.essais && T.vus === T.essais, `${T.joue} sur ${T.essais}, ${T.vus} jusqu'au contact`);
+  verifier('Passes et frappes : le pied sur le ballon', M2 < 0.015 && M9 < 0.04, `écart médian ${cm(M2)} cm, 90e centile ${cm(M9)} cm`);
+  verifier("Passes et frappes : le pied d'appui posé au contact", T.appui >= T.vus * 0.95, `${T.appui} sur ${T.vus}`);
+  verifier('Passes et frappes : rien dans le ballon', Math.max(T.avant, T.apres, T.tibia) < 0.045, `avant ${cm(T.avant)} cm (${T.ou.avant}), après ${cm(T.apres)} cm (${T.ou.apres}), tibia ${cm(T.tibia)} cm (${T.ou.tibia})`);
+  verifier('Passes et frappes : aucun os qui saute', T.saut < 48 * Math.PI / 180, `au plus ${(T.saut * 180 / Math.PI).toFixed(0)}° en 1/60 s (${T.ou.saut})`);
+}
+
 if (!figuresSeules) {
 // 1) des matchs IA contre IA
 for (let g = 1; g <= (vite ? 2 : 4); g++) {
@@ -366,8 +453,6 @@ function scene(nom: string, actions: Array<[number, Any]>, prep: (M: Any) => voi
     return [{ dx: 0, dz: -1, allure: m.joueurs[4].mode === 'loco' && !m.arrete ? 0.6 : 0, sprint: 0, action, regard: m.balle.p }, null];
   });
 }
-const poser = (j: Any, x: number, z: number, cap: number, vz = 0) => { j.p.x = x; j.p.z = z; j.cap = cap; j.v.x = 0; j.v.z = vz; };
-const balleA = (M: Any, x: number, z: number, vz: number, poss: number | null) => { const b = M.balle; b.p.x = x; b.p.y = 0.11; b.p.z = z; b.v.x = 0; b.v.y = 0; b.v.z = vz; rouler(b); b.possesseur = poss; b.dernier = poss; b.dernierT = M.t; };
 for (const [nom, act] of [['feinte', { type: 'feinte', dx: 1, dz: 0 }], ['feinte2', { type: 'feinte', dx: -1, dz: 0 }], ['passement', { type: 'passement', dx: 1, dz: 0 }],
   ['talon', { type: 'talonnade' }], ['sombrero', { type: 'sombrero' }], ['sombrero2', { type: 'sombrero' }], ['petitpont', { type: 'petitPont' }],
   ['crochet-g', { type: 'crochet', dx: 1, dz: 0 }], ['crochet-d', { type: 'crochet', dx: -1, dz: 0 }],
@@ -400,6 +485,8 @@ scene('cuisse', [], (M) => { loin(M); M.arrete = true; poser(M.joueurs[4], 0, 0,
 }
 // une volée : balle aérienne devant le joueur, frappe demandée
 scene('volee', [[0.05, { type: 'frappe', p: 0.7, x: 0.5, y: 1 }]], (M) => { loin(M); poser(M.joueurs[4], 0, -2, Math.PI); const b = M.balle; b.p.x = 0.1; b.p.y = 1.7; b.p.z = -3.3; b.v.x = 0; b.v.y = 0.8; b.v.z = 2.5; b.possesseur = 4; b.dernier = 4; b.dernierT = M.t; }, 2.5);
+// (22/12) une volée basse, jambe tendue : la balle lui revient à hauteur de hanche (avant, les frappes au sol jouaient aussi ce clip)
+scene('volee-basse', [[0.05, { type: 'frappe', p: 0.7, x: 0.5, y: 1 }]], (M) => { loin(M); M.arrete = true; poser(M.joueurs[4], 0, -2, Math.PI); const b = M.balle; b.p.x = 0.1; b.p.y = 1.1; b.p.z = -3.8; b.v.x = 0; b.v.y = 1.5; b.v.z = 4; b.possesseur = null; b.dernier = 4; b.dernierT = M.t; }, 2);
 // un tacle glissé humain sur le porteur adverse (les Blancs ont la balle)
 scene('tacle', [[0.35, { type: 'tacle', glisse: true }]], (M) => { poser(M.joueurs[4], 0, 1, 0, 0); poser(M.joueurs[6], 0, 5, Math.PI, -3); balleA(M, 0, 4.4, -3.5, 6); }, 4);
 // (22/12) les tacles debout, dessinés à la main (sim/tacles.js) : la balle près, à un grand pas, et le porteur qui vient droit sur lui
@@ -461,6 +548,7 @@ verifier('Coups reçus et bassin', cocs > 5 && bassinMax <= 0.12, `${cocs} chocs
 
 }
 mesurerFigures();
+mesurerTirs();
 
 console.log(`\n${echecs ? `${echecs} critère(s) manqué(s)` : "banc d'animation : tout est vert"} (${resume.length} contrôles)`);
 process.exit(echecs ? 1 : 0);

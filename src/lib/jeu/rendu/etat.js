@@ -90,6 +90,7 @@ export function etatAnim(M, j, I, porteur, balle, cache, rayon = 0.11, dy = 0) {
     K.D = g.donnees; K.t = Math.max(0, g.t - (I.retard ?? 0)); K.pos = I; e.glisse = K;
   } else e.glisse = null;
   e.prepa = !!j.prepa;
+  e.arme = j.arme ?? null; // (22/12) arrêté, il charge sa frappe : le pied qui attend derrière (sim/gestes.js, armer)
   e.heurte = M.t - (j.corpsT ?? -9) < 0.03; // (22/12) un autre corps le touche et le freine (sim/contacts.js)
   // (22/12) il court et ne veut plus aller nulle part : il s'arrête pour de bon (rendu/elan.js)
   const it = j.int;

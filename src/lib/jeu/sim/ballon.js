@@ -44,6 +44,28 @@ export function creerBalle() {
   };
 }
 
+/** Où sera la balle dans h s, au sol (elle glisse ou roule, et ralentit) ; en l'air, tout droit. */
+export function balleApres(b, h, out) {
+  const bs = hypot(b.v.x, b.v.z);
+  let px = b.p.x, pz = b.p.z;
+  if (bs > 1e-3) {
+    const glisse = hypot(b.v.x + R * b.w.z, b.v.z - R * b.w.x) > 0.05;
+    const dec = b.p.y > R + 0.03 ? 0.01 : ((glisse ? B.muGlisse : 0) + B.muRoule) * G, hh = Math.min(h, bs / dec);
+    const dd = bs * hh - 0.5 * dec * hh * hh;
+    px += (b.v.x / bs) * dd; pz += (b.v.z / bs) * dd;
+  }
+  out.x = px; out.z = pz;
+  return out;
+}
+/** La hauteur de la balle dans h s : en l'air, elle retombe et rebondit une fois. */
+export function hauteurApres(b, h) {
+  if (b.p.y < R + 0.02 && Math.abs(b.v.y) < 0.4) return b.p.y;
+  const tb = (b.v.y + Math.sqrt(b.v.y * b.v.y + 2 * G * Math.max(0, b.p.y - R))) / G;
+  if (h <= tb) return b.p.y + b.v.y * h - 0.5 * G * h * h;
+  const vn = G * tb - b.v.y, r = h - tb;
+  return R + Math.max(0, vn * Math.min(1, Math.max(B.enMin, B.enBase - B.enPente * vn)) * r - 0.5 * G * r * r);
+}
+
 /**
  * Sort le ballon d'un obstacle (un corps, contacts.js) : il est posé à la distance d du point (cx, cy, cz) le long de
  * la normale (nx, ny, nz), jamais sous le gazon. C'est la seule pose de position permise hors de l'intégrateur, avec
