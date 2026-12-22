@@ -77,7 +77,7 @@ export function creerVueBalade({ scene, ballon, reduit = false }) {
     const V = B.vol, R = moi.racine; R.rotation.order = 'YXZ'; R.position.set(I.x, I.y, I.z); R.rotation.set(0, I.cap, 0);
     if (!V?.monte) emporte = null; else emporte ??= photo();
     // ── le corps, comme dans un match ; il regarde sa balle, ou devant lui quand il ne l'a pas au pied ──
-    const e = etatAnim(M, j, I, auPied && Math.hypot(bi.x - I.x, bi.z - I.z) < 1.6 ? j : null, bv, cache, RAYON * GROS, dy + B.hb); regard.x = auPied ? bi.x : I.x + Math.sin(I.cap) * 9; regard.y = auPied ? bi.y - I.y : 1.55; regard.z = auPied ? bi.z : I.z + Math.cos(I.cap) * 9; e.regard = regard; if (!auPied) e.contact = e.touche = null; if (!auPied || B.vitesse() < 0.4) e.calme = 1; anim.maj(e, dt);
+    const e = etatAnim(M, j, I, auPied && M.balle.possesseur === 0 && Math.hypot(bi.x - I.x, bi.z - I.z) < 1.6 ? j : null, bv, cache, RAYON * GROS, dy + B.hb); regard.x = auPied ? bi.x : I.x + Math.sin(I.cap) * 9; regard.y = auPied ? bi.y - I.y : 1.55; regard.z = auPied ? bi.z : I.z + Math.cos(I.cap) * 9; e.regard = regard; if (!auPied) e.contact = e.touche = null; if (!auPied || B.vitesse() < 0.4) e.calme = 1; anim.maj(e, dt);
     // ── ce que le terrain n'a pas : porter le ballon, tomber d'un toit, être emmené ──
     const vers = (a, b, v) => a + (b - a) * (1 - Math.exp(-dt * v)); tient = vers(tient, B.main === 'main' && !V ? 1 : 0, 14); vole = vers(vole, V?.monte && V.u < 0.93 ? 1 : 0, V ? 11 : 9); tombe = vers(tombe, !B.auSol && !V && B.air > 0.62 ? 1 : 0, 7);
     // (il s'envole du geste où il en est, pas de sa course : la jambe qui vient de frapper redescend pendant que le ballon le tire)

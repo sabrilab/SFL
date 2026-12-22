@@ -12,16 +12,19 @@
 //   la frappe   tenue, elle se charge et montre où l'on ira ; lâchée, le ballon part en cloche au-dessus des toits et emmène le
 //               joueur jusqu'où il tombe (22 m d'un petit coup, 320 m à fond) ; rechargée en l'air et lâchée au rebond, elle
 //               enchaîne, et porte plus loin. Le coup de pied est celui des matchs, dessiné à la main (sim/frappes.js) ;
+//   l'arrivée   le ballon rebondit devant lui à la hauteur de ce qu'il lui tend, et il le prend comme dans un match : la cuisse,
+//               la poitrine ou le pied (sim/aeriens.js), puis il le pose du pied en repartant ;
 //   le ballon   au pied, à la main ou rangé.
 //
 // Pur : ni three, ni DOM (tools/bola27/aventure/banc.ts le joue). Le repère est celui de la métropole (geo.js) ; ox, oz : le
 // centre de la ville. Les hauteurs : y, celle des semelles ; la balle compte la sienne au-dessus de ce qui la porte (hb), pour
 // que le moteur, qui croit le sol à 0, joue pareil sur un toit.
 import { creerCorps, pasCorps, lancerGeste, finirGeste, clamp, enrouler, impactDe, duree } from '../sim/corps.js';
-import { pasConduite, programmer, pasProgramme, marquerTouche, annulerTouche, rouler, vitesseTouche } from '../sim/gestes.js';
+import { amortir, annulerTouche, enPrise, lacherPrise, marquerTouche, noterVeut, pasConduite, pasPrise, pasProgramme, poserPied, preparerPrises, programmer, rouler, suivreChute, vitesseTouche } from '../sim/gestes.js';
+import { AIR } from '../sim/aeriens.js';
 import { TIRS, capFrappe, choisirTir, recalerTir, tracerTir } from '../sim/frappes.js';
 import { annoncer } from '../sim/foulee.js';
-import { balleApres, creerBalle, hauteurApres, pasBalle } from '../sim/ballon.js';
+import { balleApres, creerBalle, hauteurApres, pasBalle, viser as lancerVers } from '../sim/ballon.js';
 import { intentionVide } from '../sim/ia.js';
 import { CLIPS } from '../sim/clips.js';
 import { BALLON, CORPS, JEU, PAS } from '../sim/constantes.js';
@@ -35,6 +38,9 @@ export const PORTEE = [22, 320];             // m : d'un petit coup, à fond
 export const VOLEE = [0.3, 0.2];             // s avant et après le rebond : la frappe enchaînée au bon moment
 const ATTEND = 0.14;                         // s : lâchée, le temps qu'elle a pour tomber juste dans la foulée ; ensuite, la balle vient au pied
 const DECOLLE = 0.1;                         // s : la jambe accompagne la balle, puis il est emmené
+const PREND = 0.36;                          // s : une fois posé, le temps de prendre la balle qui retombe devant lui
+const COTE = 1.2;                            // rad : de combien de côté il peut l'envoyer en la prenant au vol
+const TEND = ['cuisse', 'volee', 'poitrine', 'cuisse', 'leve']; // ce qu'il lui tend, tour à tour
 /** Jusqu'où porte une frappe chargée à p (0 à 1) ; parfaite (enchaînée au rebond), un quart de plus. */
 export const porteeDe = (p, parfaite = false) => (PORTEE[0] + (PORTEE[1] - PORTEE[0]) * clamp(p, 0, 1) ** 1.5) * (parfaite ? 1.25 : 1);
 
@@ -71,7 +77,7 @@ const MOINS = [1, 0.84, 0.7, 0.57, 0.45, 0.34, 0.25, 0.17], HAUT = 120; // une t
  */
 export function creerBalade(solide, { ox = 0, oz = 0, demi = 1e6, places = () => [], rue = null, reduit = false } = {}) {
   const j = creerCorps(0, 0, 'A'), b = creerBalle(), evts = [], bord = demi - 25;
-  const M = { t: 0, balle: b, joueurs: [j], phase: 'jeu', hors: null, arret: null, ev(type, d) { if (evts.length < 40) evts.push({ type, ...d }); } };
+  const M = { t: 0, balle: b, joueurs: [j], phase: 'jeu', hors: null, arret: null, humains: [true, false], controle: [0, null], aides: [1, 0], passes: [], rng: { touches: { normal: () => 0, u: () => 0.5 } }, ev(type, d) { if (evts.length < 40) evts.push({ type, ...d }); } };
   j.int = intentionVide(); j.aide = 1; j.elan = 0;
   const cmd = { dx: 0, dz: 1, l: 0, sprint: false }, g = { x: 0, z: 0 }, q = { x: 0, y: 0, z: 0 };
   const B = {
@@ -85,12 +91,13 @@ export function creerBalade(solide, { ox = 0, oz = 0, demi = 1e6, places = () =>
     charge: null, vise: null, vol: null, prise: null,
     pret: null,                       // chargée à l'arrêt : le pied qui attend derrière (0 gauche, 1 droit)
     tir: null,                        // lâchée : { c (où l'on va), t0, pied, vite (tout de suite), part (la jambe est partie) }
+    recoit: null,                     // il vient de se poser, la balle retombe vers lui : depuis quand
     parfaite: false, chaine: 0, saute: false, poseT: -9, apparaitT: -9,
   };
   const hauteur = (x, z) => solide.hauteur(x - ox, z - oz), vitesse = () => hypot(j.v.x, j.v.z);
   const dansVille = (x, z) => Math.abs(x - ox) < bord - 5 && Math.abs(z - oz) < bord - 5;
   const prec = { x: 0, y: 0, z: 0, cap: 0, bx: 0, by: R, bz: 0 };
-  let acc = 0, alpha = 1, loin = 0, tour = 0, tPousse = -9, avantSprint = false, fusee = 0, tampon = null;
+  let acc = 0, alpha = 1, loin = 0, tour = 0, tPousse = -9, avantSprint = false, fusee = 0, tampon = null, recus = 0;
   const garder = () => { prec.x = j.p.x; prec.y = B.y; prec.z = j.p.z; prec.cap = j.cap; prec.bx = b.p.x; prec.by = B.hb + b.p.y; prec.bz = b.p.z; };
 
   // ── le ballon, à sa place ──
@@ -98,17 +105,19 @@ export function creerBalade(solide, { ox = 0, oz = 0, demi = 1e6, places = () =>
   function auPied(d = 0.55, h = 0) {
     b.p.x = j.p.x + sin(j.cap) * d; b.p.z = j.p.z + cos(j.cap) * d; b.p.y = R + h; b.v.x = j.v.x; b.v.z = j.v.z; b.v.y = 0; b.w.x = b.w.y = b.w.z = 0; B.hb = B.y; b.filet = null; b.garde = null;
     g.x = b.p.x - ox; g.z = b.p.z - oz; if (solide.glisser(g, R + 0.03, B.y)) { b.p.x = g.x + ox; b.p.z = g.z + oz; }
-    b.possesseur = 0; b.dernier = 0; b.dernierT = M.t; b.recepteur = null; annulerTouche(M, j); j.tp = null; j.cdT = M.t - 1; j.cdU = null; loin = 0; B.apparaitT = M.t;
+    laisser(); b.dernier = 0; b.dernierT = M.t; annulerTouche(M, j); j.tp = null; j.cdT = M.t - 1; j.cdU = null; loin = 0; B.apparaitT = M.t;
   }
+  /** Il ne prend plus la balle qui retombe (il la frappe, la ramasse, elle est loin) : elle est à lui, comme en marchant. */
+  function laisser() { if (enPrise(j)) { if (j.g.donnees.fait) finirGeste(j); else lacherPrise(M, j); } B.recoit = null; b.possesseur = 0; b.recepteur = null; }
   /** Le suivant : au pied, à la main, rangé. */
   function ballon(vers = { pied: 'main', main: 'sans', sans: 'pied' }[B.main]) {
     if (B.etat !== 'libre' || vers === B.main) return B.main;
     if (vers === 'main') {
-      B.prise = { t: M.t, x: b.p.x, y: B.hb + b.p.y, z: b.p.z, vient: B.main === 'pied' }; annulerTouche(M, j); j.tp = null;
+      laisser(); B.prise = { t: M.t, x: b.p.x, y: B.hb + b.p.y, z: b.p.z, vient: B.main === 'pied' }; annulerTouche(M, j); j.tp = null;
       // (presque arrêté, il la soulève du pied ; lancé, elle lui monte à la main)
       if (B.main === 'pied' && vitesse() < 1.5 && CLIPS.kickup && !j.g && hypot(b.p.x - j.p.x, b.p.z - j.p.z) < 0.9) lancerGeste(j, 'kickup', { taux: 1.8, type: 'jongle', depuis: Math.max(0, impactDe('kickup') - 0.2) / duree('kickup'), fin: impactDe('kickup') + 0.2, donnees: {} });
       M.ev('prend', {});
-    } else if (vers === 'pied') { auPied(0.42, 0.75); M.ev('pose', { v: 1 }); } else M.ev('range', {});
+    } else if (vers === 'pied') { auPied(0.42, 0.75); M.ev('pose', { v: 1 }); } else { laisser(); M.ev('range', {}); }
     if (B.main === 'pied') { B.grand = false; B.pousse = 0; }
     B.main = vers; return vers;
   }
@@ -165,7 +174,7 @@ export function creerBalade(solide, { ox = 0, oz = 0, demi = 1e6, places = () =>
   }
   function tirer(c, parfaite, vite = false) {
     B.vise = null; if (!c) { annuler(); M.ev('mur', { v: 1 }); return; }
-    B.parfaite = parfaite; B.chaine = parfaite ? B.chaine + 1 : 1; B.etat = 'tir';
+    laisser(); B.parfaite = parfaite; B.chaine = parfaite ? B.chaine + 1 : 1; B.etat = 'tir';
     if (reduit) { arriver({ a: c.a, id: c.id, p: c.p, dx: 0, dz: 0 }); return; }
     B.tir = { c, t0: M.t, pied: B.pret, vite, part: false }; B.pret = null;
     // (à la main : il la lâche devant lui et la prend avant qu'elle touche le sol)
@@ -238,14 +247,19 @@ export function creerBalade(solide, { ox = 0, oz = 0, demi = 1e6, places = () =>
     // (il tombe un peu devant l'endroit où le joueur se pose, s'il y a la place)
     const devant = c.y ? 0.6 : degage(c.x + dx * 1.6, c.z + dz * 1.6, 0.4) ? 1.6 : 0;
     B.tir = null; B.etat = 'vol'; B.auSol = false; B.air = 0;
-    B.vol = { t: 0, T, Tb: T * 0.66, retard: DECOLLE, vers: sortie(c, dx, dz), u: 0, dx, dz, id: c.id, p: c.p, a, b: { ...a, x0: b.p.x, y0: B.hb + b.p.y, z0: b.p.z, x1: c.x + dx * devant, y1: c.y + R, z1: c.z + dz * devant }, balle: true, monte: false, pente: 0, v: 0 };
+    B.vol = { t: 0, T, Tb: T * 0.66, retard: DECOLLE, vers: sortie(c, dx, dz), s: c.id || c.y ? 2.5 : 6, u: 0, dx, dz, id: c.id, p: c.p, a, b: { ...a, x0: b.p.x, y0: B.hb + b.p.y, z0: b.p.z, x1: c.x + dx * devant, y1: c.y + R, z1: c.z + dz * devant }, balle: true, monte: false, pente: 0, v: 0 };
     M.ev('frappe', { p: 0.4 + 0.6 * c.p, parfaite: B.parfaite });
+  }
+  /** Elle rebondit pour lui : PREND s après qu'il s'est posé, elle retombe devant lui à la hauteur de ce qu'il lui tend. */
+  function rebondir(V) {
+    const P = AIR[TEND[recus++ % TEND.length]], l = 0.85 * V.s * PREND + P.ici[1], h = V.vers;
+    b.w.x = b.w.y = b.w.z = 0; lancerVers(b, V.a.x1 + sin(h) * l, P.bien, V.a.z1 + cos(h) * l, V.T + V.retard - V.t + PREND);
   }
   function pasVol() {
     const V = B.vol; V.t += PAS; const cap = atan2(V.dx, V.dz);
     if (V.balle) {
       const u = V.t / V.Tb; if (u < 1) { surArc(V.b, allure(u, 0.8), q); b.p.x = q.x; b.p.z = q.z; B.hb = 0; b.p.y = q.y; b.v.x = V.dx * 8; b.v.z = V.dz * 8; b.v.y = 0; b.w.x = V.dz * 40; b.w.z = -V.dx * 40; }
-      else { V.balle = false; b.p.x = V.b.x1; b.p.z = V.b.z1; B.hb = V.a.y1; b.p.y = R + 0.01; b.v.x = V.dx * 0.7; b.v.z = V.dz * 0.7; b.v.y = 5.5; b.w.x = b.w.z = 0; M.ev('rebond', { f: 9 }); }
+      else { V.balle = false; b.p.x = V.b.x1; b.p.z = V.b.z1; B.hb = V.a.y1; b.p.y = R + 0.01; rebondir(V); M.ev('rebond', { f: 9 }); }
     } else pasLibre();
     const t = V.t - V.retard;
     if (t < 0) { pasCorps(j, PAS, false); murs(); return; }
@@ -255,14 +269,38 @@ export function creerBalade(solide, { ox = 0, oz = 0, demi = 1e6, places = () =>
     if (t >= V.T) arriver(V);
   }
   function arriver(V) {
-    const s = V.id ? 2.5 : V.a.y1 ? 2.5 : 6; j.p.x = V.a.x1; j.p.z = V.a.z1; B.y = V.a.y1; B.vy = 0; B.auSol = true; B.air = 0; j.g = null; j.mode = 'loco'; if (V.vers != null) j.cap = V.vers; j.v.x = sin(j.cap) * s; j.v.z = cos(j.cap) * s; B.vol = null; B.etat = 'libre'; B.poseT = M.t; B.main = 'pied'; loin = 0;
+    const s = V.s; j.p.x = V.a.x1; j.p.z = V.a.z1; B.y = V.a.y1; B.vy = 0; B.auSol = true; B.air = 0; j.g = null; j.mode = 'loco'; if (V.vers != null) j.cap = V.vers; j.v.x = sin(j.cap) * s; j.v.z = cos(j.cap) * s; B.vol = null; B.etat = 'libre'; B.poseT = M.t; B.main = 'pied'; loin = 0;
     if (reduit) { B.saute = true; j.v.x = j.v.z = 0; }
-    if (reduit || hypot(b.p.x - j.p.x, b.p.z - j.p.z) > 4) auPied(0.7);
-    b.possesseur = 0; j.cdT = M.t - 1; j.cdU = null; M.ev('atterrit', { v: V.v ?? 0, id: V.id ?? null });
+    if (reduit || hypot(b.p.x - j.p.x, b.p.z - j.p.z) > 4) auPied(0.7); else { b.possesseur = null; b.recepteur = 0; b.dernier = 0; b.dernierT = M.t - 1; B.recoit = M.t; }
+    j.cdT = M.t - 1; j.cdU = null; M.ev('atterrit', { v: V.v ?? 0, id: V.id ?? null });
     if (tampon) { // enchaînée : lâchée juste avant le rebond, elle est parfaite
       const c = tampon, parfaite = M.t - c.t < VOLEE[0]; tampon = null; tirer(viser(c.dx, c.dz, c.p, parfaite), parfaite, true);
     } else if (B.charge) B.etat = 'arme';
   }
+
+  // ── elle retombe : il la prend ──
+  /**
+   * Comme dans un match (sim/gestes.js) : la poitrine, la cuisse ou le pied la prend au vol (preparerPrises, pasPrise), puis le pied la
+   * pose quand elle retombe (amortir, poserPied) ; pareil quand il la sort de son sac. Vrai tant qu'il s'en occupe.
+   */
+  function prendre(d) {
+    if (enPrise(j)) { avecVille(pasPrise); if (b.possesseur === 0) B.recoit = null; if (enPrise(j)) return true; }
+    if (B.recoit != null) { avecVille(preparerPrises); if (enPrise(j)) return true; if (M.t - B.recoit < 0.55 && B.auSol && d < 4 && b.p.y > R + 0.1) { rabattre(); return true; } laisser(); }
+    if (j.tp?.type === 'amorti') { if (pasProgramme(M, j)) { const T = j.tp; j.tp = null; b.dernier = 0; b.dernierT = M.t; poserPied(M, j, T); } return true; }
+    return d < JEU.aimant.rayon && B.auSol && amortir(M, j);
+  }
+  /** Il tourne en se posant : elle se rabat un peu vers là où il sera. */
+  function rabattre() {
+    const T = B.recoit + PREND - M.t; if (T < 0.08) return;
+    const x = (j.p.x + j.v.x * T + sin(j.cap) * 0.3 - b.p.x) / T - b.v.x, z = (j.p.z + j.v.z * T + cos(j.cap) * 0.3 - b.p.z) / T - b.v.z, k = Math.min(1, (14 * PAS) / (hypot(x, z) || 1)); b.v.x += x * k; b.v.z += z * k;
+  }
+  /** Tant qu'elle est en l'air, il ne la dépasse pas en sprintant et ne l'envoie pas à travers lui : devant lui, puis il se retourne avec elle. */
+  function doucement(V) {
+    if (b.p.y < R + 0.14 && B.recoit == null) return; V.s = 0; const e = enrouler(atan2(V.dx, V.dz) - j.cap), n = Math.abs(e), cote = n > 2 ? 0 : Math.sign(e) * COTE;
+    if (!V.a || n < COTE) return; V.dx = sin(j.cap + cote); V.dz = cos(j.cap + cote); if (n > 2) V.a = clamp((vitesse() - 1) / 4, 0, V.a);
+  }
+  /** (j.aide : au bord d'un terrain, le contrôle longe la ligne ; dans la rue, il n'y en a pas) */
+  function avecVille(f) { const a = j.aide; j.aide = 0; f(M, j); j.aide = a; }
 
   // ── un pas ──
   function murs() {
@@ -313,14 +351,15 @@ export function creerBalade(solide, { ox = 0, oz = 0, demi = 1e6, places = () =>
     if (B.charge) B.charge.p = Math.min(1, (M.t - B.charge.t) / JAUGE);
     if (B.etat === 'vol') { pasVol(); return; }
     const it = j.int, s = vitesse(), pied = B.main === 'pied', d = pied ? hypot(b.p.x - j.p.x, b.p.z - j.p.z) : 9, meme = Math.abs(B.hb - B.y) < 0.3 && B.auSol, arme = B.etat === 'arme';
-    it.dx = cmd.l > 0 ? cmd.dx : 0; it.dz = cmd.l > 0 ? cmd.dz : 0; it.allure = cmd.l; it.stickHumain = cmd.l; it.sprint = 0; it.v = 0; it.tourne = null; j.arme = null;
+    it.dx = cmd.l > 0 ? cmd.dx : 0; it.dz = cmd.l > 0 ? cmd.dz : 0; it.allure = cmd.l; it.stickHumain = cmd.l; it.sprint = 0; it.v = 0; it.tourne = null; it.regard = null; it.vaBalle = it.contenir = false; j.arme = null;
     const sprint = cmd.sprint && cmd.l > 0.5 && !arme && B.etat === 'libre';
     if (sprint && !avantSprint && B.auSol) { fusee = SPRINT.fuseeT; M.ev('sprint', {}); } avantSprint = sprint;
     B.grand = sprint && pied; if (!B.grand) B.pousse = Math.max(0, B.pousse - PAS * 1.6);
     if (sprint) { it.sprint = 1; it.v = B.grand ? SPRINT.v + (SPRINT.vMax - SPRINT.v) * B.pousse : pied ? 0 : SPRINT.sans; }
     if (!B.auSol && s > 0.5) it.v = Math.max(it.v, s); // (en l'air, il garde son élan)
+    noterVeut(M, j, it); if (pied && meme && !B.tir) { doucement(j.veut); if (suivreChute(M, j, it)) it.v = 0; } // (sa balle est en l'air : il va dessous)
     // (chargée à l'arrêt, un pied attend derrière ; dès qu'il bouge, il repart avec sa balle)
-    const cale = arme && B.charge && M.t - B.charge.t > 0.08 && cmd.l < 0.12 && s < (tour ? 2 : 1.2) && B.auSol && libreDe() && (!pied || (meme && hypot(b.v.x, b.v.z) < 1.2)); if (cale) seCaler(); else { B.pret = null; tour = 0; }
+    const cale = arme && B.charge && M.t - B.charge.t > 0.08 && cmd.l < 0.12 && s < (tour ? 2 : 1.2) && B.auSol && libreDe() && B.recoit == null && (!pied || (meme && hypot(b.v.x, b.v.z) < 1.2 && b.p.y < R + 0.14)); if (cale) seCaler(); else { B.pret = null; tour = 0; }
     if (B.tir && !B.tir.part) chercherTir();
     pasCorps(j, PAS, pied && meme && !B.grand && !B.tir && !cale && d < JEU.aimant.rayon);
     if (fusee > 0 && sprint) { fusee -= PAS; const v = vitesse(), k = v > 0.5 && v < it.v ? Math.min(it.v, v + SPRINT.fusee * PAS) / v : 1; j.v.x *= k; j.v.z *= k; }
@@ -328,7 +367,8 @@ export function creerBalade(solide, { ox = 0, oz = 0, demi = 1e6, places = () =>
     if (B.tir?.part) suivreTir(); if (B.etat === 'vol') return;
     if (!pied) { b.p.x = j.p.x; b.p.z = j.p.z; b.p.y = 1; B.hb = B.y; b.v.x = b.v.y = b.v.z = 0; return; }
     if (B.tir) { if (!B.tir.part && d > JEU.aimant.rayon - 0.12) rappeler(d); } else if (!cale) {
-      if (B.grand && meme) { const v = vitesse() || 1; pousserLoin(v > 1 ? j.v.x / v : cmd.dx, v > 1 ? j.v.z / v : cmd.dz, v); }
+      if (meme && prendre(d)) loin = 0;
+      else if (B.grand && meme) { const v = vitesse() || 1; pousserLoin(v > 1 ? j.v.x / v : cmd.dx, v > 1 ? j.v.z / v : cmd.dz, v); }
       else if (j.tp) { annulerTouche(M, j); j.tp = null; }
       else if (d > JEU.aimant.rayon - 0.12 || !meme) { if (B.auSol || d > 3) rappeler(d); if (!meme && B.auSol && Math.abs(B.hb + b.p.y - B.y) > 1.5 && (loin += PAS) > 0.7) auPied(); }
       else { loin = 0; b.possesseur = 0; b.dernierT = M.t; pasConduite(M, j); }
@@ -349,7 +389,7 @@ export function creerBalade(solide, { ox = 0, oz = 0, demi = 1e6, places = () =>
     montrer(dx, dz) { B.vise = B.charge && B.etat === 'arme' ? viser(dx, dz, B.charge.p) : null; return B.vise; },
     /** Le pose là, debout, arrêté. */
     poser(x, z, cap, y = 0, main = B.main) {
-      j.p.x = x; j.p.z = z; j.cap = cap; j.v.x = j.v.z = 0; j.mode = 'loco'; j.g = null; j.tp = null; j.d = 0; B.y = y; B.vy = 0; B.auSol = true; B.air = 0; B.etat = 'libre'; B.charge = B.vise = B.tir = B.vol = B.prise = B.pret = null; B.pousse = 0; B.grand = false; B.chaine = 0; tampon = null; cmd.l = 0;
+      j.p.x = x; j.p.z = z; j.cap = cap; j.v.x = j.v.z = 0; j.mode = 'loco'; j.g = null; j.tp = null; j.d = 0; B.y = y; B.vy = 0; B.auSol = true; B.air = 0; B.etat = 'libre'; B.charge = B.vise = B.tir = B.vol = B.prise = B.pret = B.recoit = null; B.pousse = 0; B.grand = false; B.chaine = 0; tampon = null; cmd.l = 0;
       B.main = main; auPied(); B.apparaitT = -9; B.saute = true; garder(); acc = 0; alpha = 1;
     },
     avancer(dt) { acc += Math.min(0.1, dt > 0 ? dt : 0); let n = 0; while (acc >= PAS) { garder(); pas(); acc -= PAS; n++; } alpha = acc / PAS; return n; },
