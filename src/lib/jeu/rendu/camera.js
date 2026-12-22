@@ -58,6 +58,29 @@ export const CAMERA_TELE = {
   sMax: 28,           // m/s² par 1/60 s : le saut de cette accélération au plus
 };
 
+// (22/12, Bola : « une réelle passe sur le ballon […] sa taille selon les écrans et aussi la taille des joueurs […] si c'est bien en
+// proportion ») Le cadre se mesure en mètres de terrain vus, pas en mètres de recul : un écran large et bas (un téléphone
+// couché) et un écran presque carré (une tablette) n'ont pas besoin de la même distance. Avant : 26 m vus presque partout en
+// largeur, un joueur ne faisait qu'un dixième de l'écran. Maintenant : 22 m sur un ordinateur ou un téléphone couché, 19 sur
+// une tablette ; moins encore sur un petit téléphone, pour qu'un mètre y fasse au moins 35 points. Autant de partenaires
+// restent à l'image (neuf sur dix), parce que la caméra vise un peu plus près d'elle.
+/** La largeur de terrain vue au milieu de l'image (m) : aspect = largeur / hauteur ; px : la largeur de l'écran (points), si on la connaît. */
+export function largeurVue(aspect, px = 1e9) {
+  return Math.max(18, Math.min(19 + 3 * smooth(aspect, 1.33, 1.75) + smooth(aspect, 2, 2.5), px / 35.5));
+}
+const TAN17 = Math.tan((17 * Math.PI) / 180);
+/**
+ * La taille affichée du ballon, en fois sa vraie taille, pour un écran de l × h points : douze points de large, au moins un
+ * cinquième de plus que nature, jamais plus des deux cinquièmes (le cinquième d'un joueur). Mesuré sur la vidéo de FC Mobile de
+ * Sabri : le ballon y fait 17 % de la hauteur d'un joueur ; le nôtre, à sa vraie taille, 12 %, six points sur un téléphone.
+ * L'affichage seul change : la physique, les contacts et le jeu en ligne gardent le vrai ballon (11 cm), et les pieds visent la
+ * surface du ballon affiché (rendu/etat.js, rayon et dy).
+ */
+export function tailleBallon(l, h) {
+  const m = l > h ? l / largeurVue(l / h, l) : h / 21.6; // les points d'un mètre, au milieu de l'image
+  return clamp(12 / (0.22 * m), 1.2, 1.42);
+}
+
 /**
  * Les fenêtres où chaque repère doit rester, en parts de demi-écran depuis le centre : x (de chaque côté), xb (de chaque côté,
  * quand il est bas : les pouces tiennent les coins), haut, bas. ballon : bien en vue ; chute : là où une balle en l'air
@@ -168,7 +191,7 @@ export function poserFoyer(c, x, z) { c.f.x = x; c.f.z = z; c.f.xv = 0; c.f.zv =
 
 /**
  * Une image. E : { phase, phaseT, butPause, balle {x,y,z,vx,vz}, zBut (le but visé par une frappe, ou null),
- * large (paysage), petit (un téléphone tenu en largeur), tactile (les commandes au doigt sont à l'écran), fov (degrés, vertical), aspect, celebre {x,z,cap} (le joueur filmé en pied, ou null : plan de la télé),
+ * large (paysage), petit (un téléphone tenu en largeur), px (la largeur de l'écran, en points), tactile (les commandes au doigt sont à l'écran), fov (degrés, vertical), aspect, celebre {x,z,cap} (le joueur filmé en pied, ou null : plan de la télé),
  * autres (la place des autres joueurs [{ x, z }], ou null : la caméra d'un visage évite de les avoir devant elle), intro (plan de l'intro et de l'attente), duel (un porteur pressé près d'un but), moi { x, z, part } (le joueur que le seul
  * humain tient, ou null ; part, 0 à 1 : ce qu'il compte), chute { x, z } (là où une balle en l'air retombe, ou null) }.
  * Écrit c.pos et c.regard (repère du jeu).
@@ -215,13 +238,16 @@ export function majCameraTele(c, E, dt, P = CAMERA_TELE) {
     // frappe finit (arrêt, contre) : tout suit c.recul, jamais l'interrupteur « frappe en cours »
     c.recul += ((zBut != null ? 1 : 0) - c.recul) * (1 - Math.exp(-dt * 2.5));
     if (zBut != null) c.dernierBut = zBut;
-    // (22/12, « sur téléphone, le ballon est trop petit ») le téléphone en largeur : la caméra 17 % plus près ; elle suit
-    // davantage la balle, vers la touche proche comme vers les corners, qui restent à l'image
-    const petit = large && E.petit;
-    const lim = large ? (petit ? 8 : 6) + 2 * c.recul : 11 + 2.5 * c.recul;
+    // la distance qui montre la largeur voulue (largeurVue) ; plus elle est près, plus la caméra suit la balle, vers la touche
+    // proche comme vers les corners, qui restent à l'image
+    const petit = large && E.petit, L = large ? largeurVue(E.aspect, E.px) : 0, D0 = large ? L / (2 * TAN17 * E.aspect) : 0;
+    // (elle vise un peu en deçà du milieu : les partenaires du côté proche passaient sous le bas de l'image, un sur cinq au téléphone)
+    const X0 = petit ? 0.9 : 0;
+    const suit = large ? clamp(0.3 + (25.3 - D0) * 0.045, 0.3, 0.6) : 0.3;
+    const lim = large ? (petit ? 21 : 19) - L / 2 + 2 * c.recul : 11 + 2.5 * c.recul;
     const fx = clamp(c.f.x, -6, 6), fz = clamp(c.f.z, -lim, lim);
-    voulu.x = petit ? 17.4 + 0.3 * Math.max(0, fx) : large ? 21 : 15.5; voulu.y = petit ? 10.4 : large ? 12.5 : 11; voulu.z = fz;
-    let rx = fx * (petit ? 0.5 : 0.3) + (large ? -1 : 0.6);
+    voulu.x = large ? D0 * 0.87 + X0 + 0.3 * Math.max(0, fx) * smooth(suit, 0.3, 0.5) : 15.5; voulu.y = large ? D0 * 0.493 : 11; voulu.z = fz;
+    let rx = fx * suit + (large ? X0 : 0.6);
     if (!large) {
       // au téléphone, le panneau proche (x = +10) reste au-dessus de 72 % de la hauteur de l'écran (au-dessus du
       // pouce) quand la balle s'en approche : le foyer glisse vers lui, au même ressort (aucune secousse)

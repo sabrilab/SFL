@@ -1283,7 +1283,7 @@ if (fait('reste')) {
 
 // ─────────────────────────── la vue : caméra, ralenti, effets, son, police (bola-app#26, lot 4) ───────────────────────────
 if (fait('reste')) {
-  const { creerCameraTele, majCameraTele, poserFoyer, duelPresDuBut, CAMERA_TELE }: Any = Cam;
+  const { creerCameraTele, majCameraTele, poserFoyer, duelPresDuBut, tailleBallon, CAMERA_TELE }: Any = Cam;
   const E0 = (o: Any = {}) => ({ phase: 'jeu', large: false, fov: 60, aspect: 390 / 844, intro: false, celebre: null, zBut: null, duel: false, balle: { x: 0, y: 0.11, z: 0, vx: 0, vz: 0 }, ...o });
   const dt = 1 / 60;
   // 1. elle anticipe : balle à vitesse constante, le foyer est devant elle de ≈ v × 0,45 s
@@ -1350,8 +1350,8 @@ if (fait('reste')) {
   // matchs entiers : projeté sur l'écran, il n'en sort presque jamais, et n'est pas sous les pouces. Avant : hors de l'écran
   // 4,2 % du temps (téléphone debout), et mal vu 21 à 58 % du temps quand il est dans un coin du terrain
   {
-    const F: Any[] = [['téléphone debout', 390, 844, false], ['téléphone couché', 844, 390, true], ['tablette couchée', 1180, 820, true], ['ordinateur', 1440, 900, false]];
-    const S = F.map(([nom, l, h, doigt]) => ({ nom, l, h, doigt, c: creerCameraTele() as Any, n: 0, hors: 0, coin: 0, malVu: 0 }));
+    const F: Any[] = [['téléphone debout', 390, 844, false], ['petit téléphone couché', 667, 375, true], ['téléphone couché', 844, 390, true], ['tablette couchée', 1180, 820, true], ['ordinateur', 1440, 900, false]];
+    const S = F.map(([nom, l, h, doigt]) => ({ nom, l, h, doigt, c: creerCameraTele() as Any, n: 0, hors: 0, coin: 0, malVu: 0, joueur: [] as number[], ballon: [] as number[], vus: 0, partenaires: 0 }));
     for (const g of [1, 2]) {
       const m: Any = creerMonde({ graine: g, humains: [false, false], aides: [0, 0] }); demarrer(m, { intro: false });
       const bc: Any = creerBoucle(m); for (const s of S) poserFoyer(s.c, 0, 0);
@@ -1360,7 +1360,7 @@ if (fait('reste')) {
         const b = m.balle, zBut = b.tir ? Cst.butDe(1 - b.tir.e) : null, duel = m.phase === 'jeu' && duelPresDuBut(m, porteur(m));
         for (const s of S) {
           const large = s.l > s.h, fov = large ? 34 : 60, asp = s.l / s.h, c = s.c;
-          majCameraTele(c, E0({ large, petit: large && s.h <= 500, tactile: s.doigt, fov, aspect: asp, zBut, duel, balle: { x: b.p.x, y: b.p.y, z: b.p.z, vx: b.v.x, vz: b.v.z } }), dt);
+          majCameraTele(c, E0({ large, petit: large && s.h <= 500, px: s.l, tactile: s.doigt, fov, aspect: asp, zBut, duel, balle: { x: b.p.x, y: b.p.y, z: b.p.z, vx: b.v.x, vz: b.v.z } }), dt);
           if (m.phase !== 'jeu') continue;
           const a = Math.atan2(c.pos.y - c.regard.y, c.pos.x - c.regard.x), t = Math.tan((fov * Math.PI) / 360);
           const dx = c.pos.x - b.p.x, dy = c.pos.y - b.p.y, prof = dx * Math.cos(a) + dy * Math.sin(a);
@@ -1368,10 +1368,21 @@ if (fait('reste')) {
           const hors = x < 0 || x > 1 || y < 0 || y > 1, pouce = s.doigt && y > 0.56 && (x < 0.2 || x > 0.76);
           s.n++; if (hors) s.hors++;
           if (Math.abs(b.p.x) > 6 && Math.abs(b.p.z) > 10.5) { s.coin++; if (hors || pouce || x < 0.06 || x > 0.94 || y > 0.94) s.malVu++; }
+          // les tailles à l'écran (points) : le ballon, celui qui l'a, et ses partenaires de champ dans l'image
+          const p = i % 6 ? null : porteur(m); if (!p) continue;
+          const voir = (o: Any, haut: number) => { const ex = c.pos.x - o.p.x, ey = c.pos.y - haut, q = ex * Math.cos(a) + ey * Math.sin(a); return [0.5 - (o.p.z - c.pos.z) / (q * t * asp) / 2, 0.5 + (ex * Math.sin(a) - ey * Math.cos(a)) / (q * t) / 2]; };
+          s.joueur.push((voir(p, 0)[1] - voir(p, 1.8)[1]) * s.h); s.ballon.push((0.22 * tailleBallon(s.l, s.h) * s.h) / (2 * prof * t));
+          for (const [k, o] of m.joueurs.entries()) if (o.e === p.e && o !== p && k % 5) { const [u, v] = voir(o, 0.9); s.partenaires++; if (u > 0 && u < 1 && v > 0 && v < 1) s.vus++; }
         }
       }
     }
     const ok = S.every((s) => s.hors / s.n < 0.015 && s.malVu / Math.max(1, s.coin) < 0.15);
+    // 6. (22/12, Bola : « la taille du ballon selon les écrans, et aussi la taille des joueurs […] si c'est bien en proportion ») :
+    // un joueur fait au moins 7 % de la hauteur d'un écran debout, 11,5 % d'un écran couché ; le ballon dix points, et du sixième
+    // au cinquième d'un joueur ; trois partenaires sur quatre au moins restent à l'image (un sur deux, debout)
+    const med = (L: number[]) => Math.abs([...L].sort((u, v) => u - v)[L.length >> 1]);
+    const tailles = S.map((s) => ({ nom: s.nom, j: (100 * med(s.joueur)) / s.h, b: med(s.ballon), r: (100 * med(s.ballon)) / med(s.joueur), v: (100 * s.vus) / Math.max(1, s.partenaires), couche: s.l > s.h }));
+    verifier("Les tailles à l'écran", tailles.every((q) => q.j > (q.couche ? 11.5 : 7) && q.b > 10 && q.r > 15 && q.r < 21.5 && q.v > (q.couche ? 75 : 50)), tailles.map((q) => `${q.nom} : joueur ${f2(q.j)} % de la hauteur, ballon ${f2(q.b)} points (${f2(q.r)} % du joueur), ${f2(q.v)} % des partenaires à l'image`).join(' ; '));
     verifier("Le ballon à l'image", ok, S.map((s) => `${s.nom} : hors de l'écran ${f2((100 * s.hors) / s.n)} %, dans un coin mal vu ${f2((100 * s.malVu) / Math.max(1, s.coin))} %`).join(' ; '));
   }
 
