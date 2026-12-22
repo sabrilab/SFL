@@ -187,7 +187,10 @@ export function outils(monde) {
       vec3 brique(vec3 b, vec2 p, float net, float a) {
         float r = floor(p.y / .075); vec2 q = vec2(p.x / .23 + mod(r, 2.) * .5, p.y / .075), i = floor(q), f = fract(q) - .5, e = (.5 - abs(f)) * vec2(.23, .075); float h = h2(i + a * 57.), j = 1. - smoothstep(.002, .009, min(e.x, e.y));
         gBo += sign(f) * (1. - smoothstep(0., .013, e)) * .60 * net; vec3 c = b * mix(1., .72 + .54 * h, net); c = mix(c, c * .48, step(.93, fract(h * 17.)) * net);
-        return mix(c, vec3(.30, .275, .24), j * .72 * net + (1. - net) * .07); }
+        // de plus loin, on ne compte plus les briques : des paquets plus clairs ou plus cuits, des reprises, les rangs qui filent
+        float d2 = distance(vMo, cameraPosition), m1 = (1. - net) * (1. - smoothstep(26., 85., d2)), m2 = 1. - smoothstep(90., 260., d2); vec2 g1 = p / vec2(.46, .225), g2 = p / vec2(1.38, .675); g1.x += mod(floor(g1.y), 2.) * .5; g2.x += h1(floor(g2.y) + a * 7.);
+        c *= 1. + (h2(floor(g1) + a * 13.) - .5) * .32 * m1 + (h2(floor(g2) + a * 29.) - .5) * .17 * m2 - .10 * m1 * step(fract(g1.y), .30);
+        return mix(c, vec3(.30, .275, .24), j * .72 * net + (1. - net) * .12); }
       vec3 enduit(vec3 b, vec2 p, float net, float a) { vec4 n = texture2D(tBruit, p / 1.7 + a); gBo += (n.ra - .5) * vec2(.13, .10) * net; return b * (1. + (n.r - .5) * .13 * net); }
       vec3 carreaux(vec3 b, vec2 p, float net, float a) { vec2 t = vec2(.227, .06), g = p / t; g.x += mod(floor(g.y), 2.) * .5; vec2 e = (.5 - abs(fract(g) - .5)) * t; float h = h2(floor(g) + a * 31.); gBo += (vec2(h, fract(h * 7.)) - .5) * .05 * net; return mix(b * (.90 + .20 * h * net), b * .55, (1. - smoothstep(.002, .007, min(e.x, e.y))) * net); }
       /** Un trou de profondeur z dans le mur : ce que le regard touche. Rend le point (au fond ou sur un côté) et sa profondeur ; cote : 0 le fond, 1 un tableau, 2 le linteau (vu par-dessous), 3 l'appui. */
@@ -364,5 +367,5 @@ export function matiereBatiments(Sol, monde, demi) {
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nnormal = normalize(normal + mat3(viewMatrix) * (T0 * gBo.x + B0 * gBo.y));')
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += gEm;');
   };
-  mat.customProgramCacheKey = () => `bola-facades-v1-${monde}`; return mat;
+  mat.customProgramCacheKey = () => `bola-facades-v1b-${monde}`; return mat;
 }

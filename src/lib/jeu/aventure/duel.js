@@ -44,7 +44,7 @@ export function creerDuel({ but = 3, niveau = 3, graine = 1, toi = null, reduit 
   /** Ce que le moteur raconte, dans les mots de l'écran. */
   function traduire(e) {
     if (e.type === 'but') { const a = M.score[0], b = M.score[1]; fini = Math.max(a, b) >= but; lent = reduit ? 0 : 1.1; dire(fini ? 'fini' : 'but', { par: e.e, gagne: a > b, a, b }); }
-    else if (e.type === 'trompe' && e.j === MOI) dire('elimine', { mot: NOMS[e.nom] ?? 'Éliminé' }); else if (e.type === 'petitPont' && e.j === MOI) dire('elimine', { mot: 'Petit pont' }); else if (e.type === 'sombrero' && e.j === MOI) dire('elimine', { mot: 'Sombrero' });
+    else if (e.type === 'trompe' && e.j === MOI) dire('elimine', { mot: NOMS[e.nom] ?? 'Éliminé' }); else if (e.type === 'petitPont' && e.j === MOI && e.passe) dire('elimine', { mot: 'Petit pont' }); else if (e.type === 'sombrero' && e.j === MOI) dire('elimine', { mot: 'Sombrero' });
     else if (e.type === 'tacleBalle' && e.j === MOI) dire('pris', { mot: 'Récupéré' }); else if (e.type === 'frappeParfaite' && e.j === MOI) dire('parfait', { mot: 'Parfait' }); else if (e.type === 'poteau') dire('poteau', { mot: 'Poteau' });
   }
   return {

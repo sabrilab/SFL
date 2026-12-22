@@ -14,7 +14,7 @@ import * as THREE from 'three';
 /** Les matières (matiere.js les dessine). */
 export const T = { PIERRE: 0, BRIQUE: 1, ENDUIT: 2, ARDOISE: 3, TUILE: 4, ZINC: 5, VERRE: 6, VITRAIL: 7, FER: 8, PORTE: 9, CADRAN: 10, RELIEF: 11, MOTIF: 12, VERRIERE: 13, OR: 14, GRAVIER: 15, GRILLE: 20, BALUSTRES: 21, TEXTE: 22, OMBRE: 23, DRAPEAU: 24 };
 /** Les inscriptions gravées ou peintes des monuments : une ligne chacune dans la même image. */
-export const TEXTES = ['GARE DE ROUBAIX', 'HÔTEL DE VILLE', 'LA CONDITION PUBLIQUE', 'LA PISCINE', 'COLISÉE', 'VÉLODROME', 'ARCHIVES NATIONALES DU MONDE DU TRAVAIL', 'LA MANUFACTURE', 'ENSAIT', 'LYCÉE BAUDELAIRE', 'CONDITIONNEMENT PUBLIC DE ROUBAIX', 'THÉÂTRE', 'POSTES ET TÉLÉGRAPHES', 'BAINS MUNICIPAUX', 'PARIS-ROUBAIX', 'ÉCOLE NATIONALE DES ARTS INDUSTRIELS'];
+export const TEXTES = ['GARE DE ROUBAIX', 'HÔTEL DE VILLE', 'LA CONDITION PUBLIQUE', 'LA PISCINE', 'COLISÉE', 'VÉLODROME', 'ARCHIVES NATIONALES DU MONDE DU TRAVAIL', 'LA MANUFACTURE', 'ENSAIT', 'LYCÉE BAUDELAIRE', 'CONDITION PUBLIQUE', 'DES MATIÈRES TEXTILES', 'CHAMBRE DE COMMERCE DE ROUBAIX', 'CENTRE DE CONTRÔLE', 'D’ÉTUDE ET DE RECHERCHE', 'POUR L’INDUSTRIE TEXTILE', 'LA CONDITION', 'PUBLIQUE', 'THÉÂTRE', 'POSTES ET TÉLÉGRAPHES', 'BAINS MUNICIPAUX', 'PARIS-ROUBAIX', 'ÉCOLE NATIONALE DES ARTS INDUSTRIELS'];
 const VOILE = new Set([T.GRILLE, T.BALUSTRES, T.TEXTE, T.OMBRE, T.DRAPEAU]);
 
 const TEINTES = new Map();
@@ -195,6 +195,11 @@ export class Macon {
     const zm = (z0 + z1) / 2, [g, d] = o.croupes ?? [0, 0]; this.face([[x0, y, z1], [x1, y, z1], [x1 - d, y + f, zm], [x0 + g, y + f, zm]], m, o); this.face([[x1, y, z0], [x0, y, z0], [x0 + g, y + f, zm], [x1 - d, y + f, zm]], m, o);
     this.face([[x0, y, z0], [x0, y, z1], [x0 + g, y + f, zm]], g ? m : o.mp ?? m, g ? o : { ...o, c: o.cp ?? o.c }); this.face([[x1, y, z1], [x1, y, z0], [x1 - d, y + f, zm]], d ? m : o.mp ?? m, d ? o : { ...o, c: o.cp ?? o.c });
   }
+
+  /** Un dessus plat au contour quelconque, donné dans le repère de la ville ([x, z]…). */
+  dalle(P, y, m, o = {}) { let a = 0; P.forEach((p, i) => { const q = P[(i + 1) % P.length]; a += p[0] * q[1] - q[0] * p[1]; }); this.face((a > 0 ? [...P].reverse() : P).map((p) => [p[0] - this.x, y, p[1] - this.z]), m, o); }
+  /** Un mur sur chaque côté d'un contour ouvert ([x, z]…, le dehors à gauche quand on le suit vu du ciel… donc A → B vu de la rue). f(maçon, longueur, rang). */
+  tourner(P, f) { for (let i = 0; i + 1 < P.length; i++) this.facade(P[i], P[i + 1], (l) => f(this, l, i)); }
 
   // ── les ornements ──
   /** Un épi, une boule, un vase : profil en fractions de h. */

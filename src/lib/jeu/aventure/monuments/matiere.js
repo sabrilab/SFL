@@ -25,8 +25,8 @@ function texRelief() {
 }
 /** Les inscriptions, une ligne chacune. */
 function texMots() {
-  if (MOTS) return MOTS; const n = TEXTES.length, h = 64, [c, x] = toile(1024, h * n); x.fillStyle = '#fff'; x.textBaseline = 'middle'; x.textAlign = 'center';
-  TEXTES.forEach((m, i) => { x.font = '700 50px Inter, Arial, sans-serif'; const l = x.measureText(m).width; x.save(); x.translate(512, h * (i + 0.53)); x.scale(1000 / l, 1.18); x.fillText(m, 0, 0); x.restore(); });
+  if (MOTS) return MOTS; const n = TEXTES.length, h = 48, [c, x] = toile(1024, h * n); x.fillStyle = '#fff'; x.textBaseline = 'middle'; x.textAlign = 'center';
+  TEXTES.forEach((m, i) => { x.font = '700 30px Inter, Arial, sans-serif'; const l = x.measureText(m).width; x.save(); x.translate(512, h * (i + 0.53)); x.scale(1000 / l, 1.18); x.fillText(m, 0, 0); x.restore(); });
   const t = new THREE.CanvasTexture(c); t.anisotropy = 8; return (MOTS = t);
 }
 
@@ -61,7 +61,7 @@ export function matiereMonuments(monde, voile = false) {
       } else if (ty < 21.5) { // des balustres, entre le socle et la tablette
         float h = max(vU.w, .3), e = .30, x = (fract(p.x / e) - .5) * e, y = clamp(p.y - vU.z, 0., h) / h, yy = fract((p.y - vU.z) / h); y = yy; float r = .055 + .055 * exp(-pow((y - .34) * 5.2, 2.)) + .035 * smoothstep(.90, .96, y) + .035 * smoothstep(.10, .04, y) + .02 * bande(y, .60, .68, .02);
         float t = 1. - smoothstep(r - fw * .5, r + fw * .5, abs(x)); alpha = mix(t, .62, smoothstep(.10, .40, fw)); float s = clamp(x / r, -1., 1.); gBo.x = s * 1.2 * (1. - smoothstep(.05, .2, fw)); c *= mix(.62, 1., sqrt(max(0., 1. - s * s))); alpha *= 1.;
-      } else if (ty < 22.5) alpha = texture2D(tMotsM, vec2(p.x, 1. - (pa + 1. - p.y) / ${TEXTES.length}.)).a;
+      } else if (ty < 22.5) alpha = texture2D(tMotsM, vec2(p.x, 1. - (pa + .9 - p.y * .8) / ${TEXTES.length}.)).a;
       else if (ty < 23.5) { alpha = vU.z * vU.z * vU.w; c = vec3(0.); } // l'ombre d'une saillie
       else if (pa < .5) c *= p.x < .333 ? vec3(.012, .035, .28) : p.x < .667 ? vec3(.80) : vec3(.62, .015, .03); // les drapeaux
       else if (pa < 1.5) { vec2 q = (p - .5) * vec2(1.5, 1.); float an = atan(q.y, q.x), k = floor(an / .5236 + .5) * .5236; vec2 e = q - vec2(cos(k), sin(k)) * .30; c *= mix(vec3(.004, .035, .33), vec3(.85, .62, .02), step(length(e), .048)); }
@@ -79,9 +79,9 @@ export function matiereMonuments(monde, voile = false) {
       else if (ty < 5.5) { float t = (fract(p.x / .62) - .5) * .62, net = 1. - smoothstep(.05, .25, fw); c *= .80 + .42 * su.g; gBo.x = -sign(t) * smoothstep(.285, .305, abs(t)) * 1.3 * net; c *= 1. - .25 * net * smoothstep(.27, .30, abs(t)); gEm += cielPres(V, N0) * (.06 + .5 * fr) * .5; }
       else if (ty < 6.5) { // une vitre : 0 une pièce, 1 un bureau, 2 un grand volume sombre
         vec3 v = vec3(dot(V, T0), dot(V, B0), max(-dot(V, N0), .02)); if (pa > 1.5) gEm += mix(vec3(.018, .020, .022) * gJour + vec3(1., .62, .30) * .55 * uAllume * (.6 + .4 * h1(a * 9.)), cielPres(V, N0), .09 + .8 * fr); else gEm += vitre(vU.xy, max(vU.zw, vec2(.1)), v, V, N0, a + .003, dist, pa > .5 ? uFenetres * .8 : uFenetres * 1.15, pa); c = vec3(0.); noirV = 0.; }
-      else if (ty < 7.5) { // un vitrail : sombre le jour, en couleurs la nuit ; pa : la gamme
+      else if (ty < 7.5) { // un vitrail : sombre le jour, en couleurs la nuit ; pa : 0 toutes, 1 celle de la face
         vec2 g = p / vec2(.21, .26); g.x += mod(floor(g.y), 2.) * .5; vec2 f = .5 - abs(fract(g) - .5); float h = h2(floor(g) + a * 91.), plomb = 1. - smoothstep(.05, .05 + fw * 3., min(f.x, f.y)), ba = 1. - smoothstep(.02, .02 + fw, abs(fract(p.y / .92) - .5) * .92); plomb = max(plomb * (1. - smoothstep(.05, .22, fw)), ba);
-        vec3 ve = h < .32 ? vec3(.08, .16, .62) : h < .52 ? vec3(.62, .06, .05) : h < .70 ? vec3(.75, .44, .06) : h < .84 ? vec3(.06, .40, .16) : vec3(.60, .60, .55); vec3 lo = pow(texture2D(tBruit, p / 9. + a).ggg, vec3(1.)); ve = mix(ve, ve * (.5 + lo), .7);
+        vec3 ve = h < .32 ? vec3(.08, .16, .62) : h < .52 ? vec3(.62, .06, .05) : h < .70 ? vec3(.75, .44, .06) : h < .84 ? vec3(.06, .40, .16) : vec3(.60, .60, .55); if (pa > .5) ve = c * (.75 + .5 * h); vec3 lo = pow(texture2D(tBruit, p / 9. + a).ggg, vec3(1.)); ve = mix(ve, ve * (.5 + lo), .7);
         gEm += (ve * (.05 * gJour + uAllume * 1.25) + vec3(.030, .032, .038) * gJour) * (1. - plomb) + cielPres(V, N0) * (.05 + .7 * fr); c = vec3(.02); noirV = plomb; }
       else if (ty < 8.5) { c *= .9 + .2 * su.g; gEm += cielPres(V, N0) * (.03 + .6 * fr) * .35; }
       else if (ty < 9.5) { // une porte : 0 des panneaux de bois, 1 du fer forgé sur du verre, 2 lisse
@@ -108,5 +108,5 @@ export function matiereMonuments(monde, voile = false) {
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nnormal = normalize(normal + mat3(viewMatrix) * (T0 * gBo.x + B0 * gBo.y));')
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += gEm;');
   };
-  mat.customProgramCacheKey = () => `bola-monuments-v6-${monde}-${voile}`; return mat;
+  mat.customProgramCacheKey = () => `bola-monuments-v8-${monde}-${voile}`; return mat;
 }

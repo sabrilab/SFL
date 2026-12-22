@@ -15,9 +15,11 @@ import gare from './roubaix/gare.js';
 import mairie from './roubaix/mairie.js';
 import motteBossut from './roubaix/motte-bossut.js';
 import saintMartin from './roubaix/saint-martin.js';
+import condition from './roubaix/condition.js';
+import piscine from './roubaix/piscine.js';
 
 /** Les lieux de chaque ville, dans son repère (x à l'est, z au sud, en mètres). */
-export const MONUMENTS = { roubaix: [mairie, gare, motteBossut, saintMartin] };
+export const MONUMENTS = { roubaix: [mairie, gare, motteBossut, saintMartin, condition, piscine] };
 const PORTEE = [Infinity, 210, 85, 140]; // m : jusqu'où chaque lot se voit
 
 /** Réserve la place des lieux connus : leurs bâtiments sont marqués (b.monument), leurs perrons deviennent des marches. autour : { x, z, r }, seulement ce coin-là. */
