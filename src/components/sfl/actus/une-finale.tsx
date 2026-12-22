@@ -15,8 +15,8 @@ import { cn } from "@/lib/utils";
 
 /** Le visuel des trois matchs : son image n'a pas les heures, posées dessus pour suivre la J12. */
 const TROIS_MATCHS = "/sfl/finale/une-2-sans-heures.webp";
-/** Le milieu de chaque ligne de ce visuel, en % de sa hauteur. */
-const LIGNES = [58.13, 67.37, 77.14];
+/** Le milieu de chaque ligne de ce visuel, sur son dessin de 1080 × 1920. */
+const LIGNES = [1116, 1293.5, 1481];
 
 const VISUELS = [
   { src: "/sfl/finale/une-1.webp", alt: "La finale. Dimanche 27 décembre." },
@@ -78,7 +78,7 @@ export function UneFinale({ className }: { className?: string }) {
                 type="button"
                 onClick={allerALaFinale}
                 aria-label={`${v.alt}${v.src === TROIS_MATCHS ? ` À ${heures.join(", ")}.` : ""} Voir la finale sur la Map.`}
-                className="relative block w-full [container-type:inline-size]"
+                className="relative block w-full"
               >
                 {/* eslint-disable-next-line @next/next/no-img-element -- visuels déjà à la bonne taille */}
                 <img
@@ -88,17 +88,17 @@ export function UneFinale({ className }: { className?: string }) {
                   draggable={false}
                   className="aspect-[9/16] w-full select-none object-cover"
                 />
-                {v.src === TROIS_MATCHS &&
-                  heures.map((h, k) => (
-                    <span
-                      key={k}
-                      aria-hidden
-                      style={{ top: `${LIGNES[k]}%` }}
-                      className="absolute left-[9.8%] -translate-y-1/2 text-[4.07cqw] font-extrabold leading-none tracking-[-0.034em] text-[#140d04]"
-                    >
-                      {h}
-                    </span>
-                  ))}
+                {/* Un calque à l'échelle du visuel : la taille suit l'image, jamais la fenêtre
+                    (en cqw, elle débordait sur les noms des matchs dans l'app Mac, 22/12). */}
+                {v.src === TROIS_MATCHS && (
+                  <svg viewBox="0 0 1080 1920" aria-hidden className="pointer-events-none absolute inset-0 size-full">
+                    {heures.map((h, k) => (
+                      <text key={k} x={106} y={LIGNES[k]} dy="0.36em" fill="#140d04" style={{ fontSize: 44, fontWeight: 800, letterSpacing: -1.5 }}>
+                        {h}
+                      </text>
+                    ))}
+                  </svg>
+                )}
               </button>
               {/* Sur le dernier visuel, « Je viens » est un vrai bouton, là où le carrousel l'écrit. */}
               {i === VISUELS.length - 1 && (
