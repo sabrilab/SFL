@@ -127,14 +127,23 @@ export function creerPassants(routes, solide, { ox = 0, oz = 0, nombre = 14, gra
       else if (quoi === 'bravo' && d < 16 && r() < 0.6) { p.delai = r() * 0.3; p.etat = 'bravo'; p.reste = 1 + r() * 0.8; }
     }
   }
-  /** Une mission de rue commence à (x, z), rayon ray : ceux qui sont à côté font le cercle ; null : c'est fini, ils repartent. */
+  /**
+   * Une mission de rue commence : p, ce que l'on regarde (il peut bouger : la balle). Ceux qui sont à côté viennent : en cercle, à
+   * ray mètres de p, ou le long des deux grands murs d'une cage (ray : { x, z, ux, uz }, cage.js). null : c'est fini, ils repartent.
+   */
   function regarder(p, ray = 5) {
     F.spectacle = p; if (!p) { for (const u of unites) if (u.vient) { u.vient = null; for (let m = 0; m < u.n; m++) { const q = gens[u.i0 + m]; q.etat = q.u.genre === 'passe' ? 'passe' : 'attend'; } if (u.genre === 'passe' && u.on) auxPieds(u); if (u.q && ['seul', 'deux'].includes(u.genre)) { trottoir(u); } } return; }
+    const cage = typeof ray === 'object' ? ray : null, C = cage ?? { x: p.x, z: p.z }, prises = [];
     let k = 0; for (const u of unites) {
-      if (!u.on || u.genre === 'course' || u.genre === 'passe' || k > 5 || hypot(gens[u.i0].x - p.x, gens[u.i0].z - p.z) > 42) continue;
-      const a0 = atan2(gens[u.i0].x - p.x, gens[u.i0].z - p.z), l = [];
-      for (let m = 0; m < u.n; m++) for (let e = 0; e < 12; e++) { const a = a0 + (e % 2 ? -1 : 1) * Math.ceil(e / 2) * 0.24 + m * 0.2, R = ray + 1.1 + (m % 2) * 0.5, x = p.x + sin(a) * R, z = p.z + cos(a) * R; if (gene(x, z, PLACE) || solide.libre(gens[u.i0 + m].x - ox, gens[u.i0 + m].z - oz, x - ox, z - oz, 0.5) < 1 || l.some((q) => hypot(q.x - x, q.z - z) < 0.7)) continue; l.push({ x, z }); break; }
-      if (l.length === u.n) { u.vient = l; k += u.n; }
+      const g0 = gens[u.i0], dx = g0.x - C.x, dz = g0.z - C.z; if (!u.on || u.genre === 'course' || u.genre === 'passe' || k > 5 || hypot(dx, dz) > 42) continue;
+      const a0 = atan2(dx, dz), l = [], cote = cage && dz * cage.ux - dx * cage.uz < 0 ? -1 : 1, long = cage ? min(5.5, max(-5.5, dx * cage.ux + dz * cage.uz)) : 0;
+      for (let m = 0; m < u.n; m++) for (let e = 0; e < 12; e++) {
+        const pas = (e % 2 ? -1 : 1) * Math.ceil(e / 2); let x, z;
+        if (cage) { const s = long + pas * 0.9 + m * 0.75, t = cote * (5.5 + (m % 2) * 0.45); if (Math.abs(s) < 1.7) continue; x = C.x + cage.ux * s - cage.uz * t; z = C.z + cage.uz * s + cage.ux * t; }
+        else { const a = a0 + pas * 0.24 + m * 0.2, R = ray + 1.1 + (m % 2) * 0.5; x = C.x + sin(a) * R; z = C.z + cos(a) * R; }
+        if (gene(x, z, PLACE) || solide.libre(gens[u.i0 + m].x - ox, gens[u.i0 + m].z - oz, x - ox, z - oz, 0.5) < 1 || [...l, ...prises].some((q) => hypot(q.x - x, q.z - z) < 0.7)) continue; l.push({ x, z }); break;
+      }
+      if (l.length === u.n) { u.vient = l; k += u.n; prises.push(...l); }
     }
   }
 

@@ -373,7 +373,7 @@ et des artefacts à trouver, « comme Pokémon Go ».
   `pres(id, m)`, `pas(dt)`, `avancer(n)`…).
 - **Le code** : `src/lib/jeu/aventure/` (`missions.js` les 19 missions et les 2 boutiques, `places.js` où elles tiennent
   dans la ville, `ville.js` la ville, `ciel.js`, `aventure.js` la chute, la marche et la caméra, `jongles.js` et
-  `duel.js` les règles pures des petites missions, `rue.js` leur rendu, `boutique.js`, `objets.js`, `progression.js`, `artefacts.js`,
+  `duel.js` les petites missions, pures, `jongles-vue.js` et `duel-vue.js` leur rendu, `cage.js`, `boutique.js`, `objets.js`, `progression.js`, `artefacts.js`,
   `chasse.js`) ; côté page `src/app/jouer/histoire.tsx` et `vrai-terrain.tsx`. Un 5 contre 5 est le match de toujours :
   `creerMatch(…, { mission: { ville, lat, lon, tenues, force, feminine, camps } })`. `force` (1 = comme toujours) règle
   les adversaires (`sim/monde.js`, `ia.js`, `gardien.js`) ; sans mission, l'empreinte du banc ne bouge pas.
@@ -382,6 +382,16 @@ et des artefacts à trouver, « comme Pokémon Go ».
   `ballon.js`) : ce qu'on change pour les matchs arrive dans la rue. Le stick marche ou court ; Sprint pousse la balle loin
   devant (10,5 m/s) ; Frappe tenue puis lâchée emmène le joueur là où tombe la balle (`PORTEE`, 22 à 320 m), rechargée en l'air
   et lâchée au rebond elle enchaîne ; le ballon va du pied à la main, au sac (`F`, `B` au clavier). `balade-vue.js` montre.
+- **Les petites missions jouent avec le moteur des matchs** (22/12, à la voix : « le gameplay, il doit être unifié partout […] aussi
+  dans les mini-jeux ») : ce qu'on change dans `sim/`, `entrees/` ou `rendu/animateur.js` y arrive sans rien faire.
+  - Le un contre un : `duel.js` ouvre un vrai monde de match sur le terrain de rue (`creerMonde({ terrain: 'rue', presents: [4, 9] })`)
+    et le tourne dans le sens de la rue (`reperes`). `cage.js` pose autour la cage (20 × 9,2 m : barreaux, filet noir, deux petits
+    buts, deux portes) ; `places.js` lui garde sa place. `corps.js` prête un corps de la ville à l'animateur du match et le lui
+    reprend (la balade s'en sert aussi). Les boutons sont ceux du match : `tactile.tsx`, option `seul` (sans la passe ni la carte ;
+    `--uj` règle leur taille). Au clavier, on garde ZQSD pour bouger ; qui prend les flèches garde les lettres du match.
+  - La brésilienne : `jongles.js` fait voler le ballon du match (`voler`, `viser`) vers l'endroit du corps que `sim/jongle.js` donne
+    pour chaque geste. Le passeur appelle un geste, son bouton s'allume et son halo se ferme quand il faut appuyer (`RETARD`, 0,2 s
+    avant le contact : le temps du geste). Un autre geste marche s'il est encore possible. Tombée, quelqu'un va la relever.
 - **Les gens** : `passants.js` (pur : trottoirs, groupes, passes à deux, joggeurs ; ils s'écartent, applaudissent, font le cercle
   autour d'une mission de rue) et `passants-vue.js` (14 corps sur téléphone, 22 sinon ; le pantalon est taillé dans le short, les
   jambes et les chaussettes du footballeur). Troncs, réverbères et voitures sont solides (`solide.planter`, `garer`, `geo.js`).

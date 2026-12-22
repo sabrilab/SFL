@@ -35,7 +35,9 @@ import { creerSon } from '../rendu/son.js';
 import { creerImage } from '../rendu/image.js';
 import { MISSIONS as TOUTES, estRue } from './missions.js';
 import { placer, atterrir } from './places.js';
-import { jouerJongles, jouerDuel } from './rue.js';
+import { creerCage } from './cage.js';
+import { SOL, jouerDuel } from './duel-vue.js';
+import { jouerJongles } from './jongles-vue.js';
 import { creerDevanture } from './devantures.js';
 import { creerSeuils, versPorte, versVille } from './seuils.js';
 import { ouvrir } from './maisons.js';
@@ -107,10 +109,10 @@ export async function creerAventure(boite, { apparence = null, progression, mond
   // ── la ville : montée quand on sait où l'on va ──
   async function charger(nom) {
     if (ville?.nom === nom || monteEnCours === nom) return; monteEnCours = nom; charge = 0; const vieille = ville;
-    if (vieille) { ville = balade = foule = seuils = null; vueM.vider(); pres.vider(); ombreLoin.vider(); for (const q of missions) { q.place = null; oublierGens(q); q.devanture?.liberer(); q.devanture = null; } scene.remove(vieille.groupe); vieille.liberer(); sol.uniformes.aVille.value = 0; }
+    if (vieille) { ville = balade = foule = seuils = null; vueM.vider(); pres.vider(); ombreLoin.vider(); for (const q of missions) { q.place = null; oublierGens(q); q.devanture?.liberer(); q.cage?.liberer(); q.devanture = q.cage = null; } scene.remove(vieille.groupe); vieille.liberer(); sol.uniformes.aVille.value = 0; }
     let P = null; const v = await monterVille(nom, sol, { fin, surProgres: (p) => { charge = p; }, maisons: (d) => [...magasins(nom, d, P), ...ouvrir(nom, monde, { ...d, places: P })], preparer: (d) => { const v0 = VILLES[nom]; P = placer(nom, d); for (const q of missions) if (P[q.m.id]) q.place = { ...P[q.m.id], X: v0.x + P[q.m.id].x, Z: v0.z + P[q.m.id].z }; return [...Object.entries(P).map(([id, p]) => ({ ...p, id })), ...Object.values(P).map((p) => ({ ...atterrir(p, d), r: 3.2, sol: true }))]; } });
     if (fini || monteEnCours !== nom) { v.liberer(); return; }
-    panneau.v = v; for (const q of missions) if (q.place) { q.x = q.place.X; q.z = q.place.Z; q.colonne.position.set(q.x, 0, q.z); if (q.place.porte) { const D = (q.devanture = creerDevanture(q.m.salle ? 'salle' : planDe(q.m), q.place.porte, U, { titre: q.m.salle ? q.m.lieu : q.m.titre })), l = v.maisons.find((k) => k.id === q.m.id); if (l) l.devanture = D; q.enseigne = D.groupe; v.solide.planter(D.bacs, 0.32, 0.9); } else q.enseigne = panneau(q); v.groupe.add(q.enseigne); }
+    panneau.v = v; for (const q of missions) if (q.place) { q.x = q.place.X; q.z = q.place.Z; q.colonne.position.set(q.x, 0, q.z); if (q.place.porte) { const D = (q.devanture = creerDevanture(q.m.salle ? 'salle' : planDe(q.m), q.place.porte, U, { titre: q.m.salle ? q.m.lieu : q.m.titre })), l = v.maisons.find((k) => k.id === q.m.id); if (l) l.devanture = D; q.enseigne = D.groupe; v.solide.planter(D.bacs, 0.32, 0.9); } else q.enseigne = panneau(q); v.groupe.add(q.enseigne); if (q.m.type === 'duel') { const C = (q.cage = creerCage({ place: q.place, lieu: q.m.lieu, monde, U })); v.groupe.add(C.groupe); v.solide.planter(C.murs, 0.24, 5); v.lampes.push(...C.lampes); } }
     scene.add(v.groupe); ville = v; v.o = VILLES[nom]; monteEnCours = null; vueM.charger(v, v.maisons); seuils = creerSeuils(v.solide, v.maisons); pres.charger({ geos: v.geos, origine: v.o, lampes: v.lampes, taches: v.taches }); ombreLoin.charger(v.ombres, v.o);
     const cibles = missions.filter((q) => q.place).map((q) => { const p = atterrir(q.place, v); return { id: q.m.id, x: q.x, z: q.z, px: v.o.x + p.x, pz: v.o.z + p.z }; }); balade = creerBalade(seuils, { ox: v.o.x, oz: v.o.z, demi: v.o.demi, places: () => cibles, rue: (x, z) => v.rue(x, z, 4), reduit });
     foule = creerPassants(v.donnees.routes, v.solide, { ox: v.o.x, oz: v.o.z, nombre: fin ? 22 : 14, places: missions.filter((q) => q.place).map((q) => ({ x: q.x, z: q.z, r: q.place.r })) }); { const q = cibles.find((k) => k.id === cible?.m.id) ?? cibles[0]; if (q) foule.semer(q.px, q.pz); } etat();
@@ -128,7 +130,7 @@ export async function creerAventure(boite, { apparence = null, progression, mond
     let t = 128; do { x.font = `800 ${t}px Inter, Arial, sans-serif`; t -= 6; } while (x.measureText(q.m.lieu).width > 920); x.fillText(q.m.lieu, 512, 134);
     const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8; const noir = new THREE.MeshLambertMaterial({ color: '#1b1c1f' }), face = new THREE.MeshLambertMaterial({ map: tex, emissive: '#ffffff', emissiveMap: tex, emissiveIntensity: 0.25 }), g = new THREE.Group();
     const p = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.6, 0.06), [noir, noir, noir, noir, face, face]); p.position.y = 2.35; p.castShadow = true; g.add(p); for (const a of [-1, 1]) { const m = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 2.65, 8), noir); m.position.set(a * 1.23, 1.32, 0); m.castShadow = true; g.add(m); }
-    const P = q.place, a = atterrir(P, { donnees: panneau.v.donnees, solide: panneau.v.solide }), dx = P.x - a.x, dz = P.z - a.z, l = Math.hypot(dx, dz) || 1, r = q.m.type === 'duel' ? 7 : 3.6; let px = P.x + (dx / l) * r - (dz / l) * 1.6, pz = P.z + (dz / l) * r + (dx / l) * 1.6;
+    const P = q.place, a = atterrir(P, { donnees: panneau.v.donnees, solide: panneau.v.solide }), dx = P.x - a.x, dz = P.z - a.z, l = Math.hypot(dx, dz) || 1, r = q.m.type === 'duel' ? 12.4 : 3.6; let px = P.x + (dx / l) * r - (dz / l) * 1.6, pz = P.z + (dz / l) * r + (dx / l) * 1.6;
     if (panneau.v.solide.hauteur(px, pz)) { px = P.x - (dz / l) * 3; pz = P.z + (dx / l) * 3; } g.position.set(px, 0, pz); g.rotation.y = Math.atan2(-dx, -dz); return g;
   }
 
@@ -138,8 +140,8 @@ export async function creerAventure(boite, { apparence = null, progression, mond
     for (let k = 0; k < n; k++) (async () => {
       const elles = q.m.equipe === 'feminine', a = tirerApparence(r); if (elles) auFeminin(a, k);
       const tenue = q.m.type === 'match' ? (k === 2 ? 'blancs' : 'noirs') : TENUES_RUE[monde][Math.floor(r() * 7 + k) % TENUES_RUE[monde].length];
-      const p = eclaire(await creerJoueur({ apparence: a, tenue, numero: 2 + k, packs: ['player', 'player2', 'celeb', 'public'], teteFine: false })); if (fini || q.gens !== lot) { p.liberer(); return; }
-      const t = (k / n) * Math.PI * 2 + 0.6, d = q.m.type === 'jongles' ? 2.3 : 1.5; p.racine.position.set(q.place.X + Math.sin(t) * d, 0, q.place.Z + Math.cos(t) * d); p.racine.rotation.y = q.m.type === 'jongles' ? t + Math.PI : t; p.repos = ['s_attend', 's_pose', 's_ennui'][k % 3]; p.boucle(p.repos); p.mixer.update(r() * 5); scene.add(p.racine); lot.push(p);
+      const p = eclaire(await creerJoueur({ apparence: a, tenue, numero: 2 + k, packs: q.m.type === 'duel' ? ['player', 'player2', 'player3', 'player4', 'celeb', 'celeb2', 'public'] : ['player', 'player2', ...(q.m.type === 'jongles' ? ['player4'] : []), 'celeb', 'public'], teteFine: false })); if (fini || q.gens !== lot) { p.liberer(); return; }
+      const t = (k / n) * Math.PI * 2 + 0.6, d = q.m.type === 'jongles' ? 2.3 : 1.5; p.racine.position.set(q.place.X + Math.sin(t) * d, q.cage ? SOL : 0, q.place.Z + Math.cos(t) * d); p.racine.rotation.y = q.m.type === 'jongles' ? t + Math.PI : t; p.repos = ['s_attend', 's_pose', 's_ennui'][k % 3]; p.boucle(p.repos); p.mixer.update(r() * 5); scene.add(p.racine); lot.push(p);
     })().catch(() => {});
   }
   function oublierGens(q) { if (!q.gens) return; for (const p of q.gens) { scene.remove(p.racine); p.liberer(); } q.gens = null; }
@@ -251,7 +253,7 @@ export async function creerAventure(boite, { apparence = null, progression, mond
     for (const q of missions) {
       const u = q.vu, d = Math.hypot(q.x - pos.x, q.z - pos.z), d3 = Math.hypot(d, pos.y); u.d = d; const haut = air ? Math.min(420, 14 + d3 * 0.055) : 3.1 + Math.min(16, d * 0.05);
       tmp.set(q.x, haut, q.z).project(cam); u.on = !jeu && !chez && tmp.z < 1 && Math.abs(tmp.x) < 1.25 && Math.abs(tmp.y) < 1.25 && (air ? d < 11000 : (d < 420 || q === cible) && !(q.place?.porte && d < 13)); /* (devant sa porte, l'enseigne suffit) */ u.x = (tmp.x * 0.5 + 0.5) * L; u.y = (0.5 - tmp.y * 0.5) * H; u.e = air ? borne(1.15 - d3 / 14000, 0.5, 1) : borne(1.12 - d / 420, 0.5, 1); u.cible = q === cible || q.m.id === balade?.vise?.id; u.z = tmp.z;
-      const r = air ? borne(d3 * 0.0032, 1.2, 26) : 1.2; q.colonne.scale.set(r, air ? haut * 1.9 : 26, r); const s = !air && q.place?.porte ? borne((d - 14) / 26, 0, 1) : 1; /* (devant une boutique, elle s'efface : on voit la vitrine) */ q.colonne.visible = !(jeu && d < 30) && s > 0 && (air || (d > 3 && d < 700)); q.colonne.material.uniforms.t.value = T; q.colonne.material.uniforms.o.value = (q === cible ? 1 : 0.55) * s;
+      const r = air ? borne(d3 * 0.0032, 1.2, 26) : 1.2; q.colonne.scale.set(r, air ? haut * 1.9 : 26, r); const s = air ? 1 : q.place?.porte ? borne((d - 14) / 26, 0, 1) : q.cage ? borne((d - 15) / 12, 0, 1) : 1; /* (devant une boutique ou une cage, elle s'efface : on voit la vitrine, le terrain) */ q.colonne.visible = !(jeu && d < 30) && s > 0 && (air || (d > 3 && d < 700)); q.colonne.material.uniforms.t.value = T; q.colonne.material.uniforms.o.value = (q === cible ? 1 : 0.55) * s;
     }
     // la frappe qui se charge : sa force, et où elle tombe
     const P = balade?.vise, W = vue.vise; vue.frappe = balade?.charge?.p ?? 0; W.on = false; if (P && !jeu) { tmp.set(P.x, P.y + 0.1, P.z).project(cam); W.on = tmp.z < 1; W.x = (tmp.x * 0.5 + 0.5) * L; W.y = (0.5 - tmp.y * 0.5) * H; W.d = P.a.d; W.id = P.id; }
@@ -272,25 +274,33 @@ export async function creerAventure(boite, { apparence = null, progression, mond
 
   function autour() { // au sol : les gens s'approchent quand on s'approche ; la mission à portée
     if (chez) { if (proche) { proche = null; etat(); } return; }
-    let p = null, d0 = 4.2; for (const q of missions) { if (!q.place || q.m.type === 'boutique') continue; const d = Math.hypot(q.x - pos.x, q.z - pos.z); if (d < 85) amenerGens(q); else if (d > 130) oublierGens(q); const m = q.place.porte ? 3 : q.m.type === 'duel' ? 4.5 : d0; if (d < m && pos.y < 1.5) p = q; }
+    let p = null, d0 = 4.2; for (const q of missions) { if (!q.place || q.m.type === 'boutique') continue; const d = Math.hypot(q.x - pos.x, q.z - pos.z); if (d < 85) amenerGens(q); else if (d > 130) oublierGens(q); if (pos.y < 1.5 && (q.cage ? q.cage.distance(pos.x - ville.o.x, pos.z - ville.o.z) < 2.4 : d < (q.place.porte ? 3 : d0))) p = q; }
     if (p !== proche) { proche = p; if (p) cible = p; etat(); }
   }
+  /** Marche-t-il dans la cage d'un un contre un ? */
+  const enCage = () => phase === 'sol' && !chez && pos.y < 0.3 && !!proche?.cage && proche.cage.distance(pos.x - ville.o.x, pos.z - ville.o.z) === 0;
   /** La page lance l'action à portée : la mission, un tiroir à fouiller. */
   function agir() {
     if (chez && aPortee && !geste && phase === 'sol' && balade.etat === 'libre' && balade.auSol) { versVille(chez, aPortee.x, aPortee.z, P0); geste = { ...aPortee, q: chez, X: P0.x + ville.o.x, Z: P0.z + ville.o.z, va: 0.7, t: 0, fait: false }; etat(); return; }
     if (jeu || phase !== 'sol' || !proche || balade.etat !== 'libre') return; const q = proche, m = q.m;
     if (m.type === 'match') { surMission(m); return; }
     if (!q.gens || q.gens.length < (m.type === 'jongles' ? 3 : 1)) { dire('Ils arrivent.'); return; }
-    message = null; const lancer = m.type === 'jongles' ? jouerJongles : jouerDuel; phase = 'rue'; vueB.rendre(); ballon.visible = false; moi.racine.rotation.order = 'XYZ';
-    const jv = { type: m.type, n: 0, but: m.but, a: 0, b: 0, style: 1, ev: null, no: 0 };
+    message = null; const lancer = m.type === 'jongles' ? jouerJongles : jouerDuel, balle = ballon.visible ? ballon.position.clone() : null; phase = 'rue'; vueB.rendre(); ballon.visible = false; moi.racine.rotation.order = 'XYZ'; if (q.cage) vueCam.a = Math.atan2(q.place.ux, q.place.uz);
+    const jv = { type: m.type, n: 0, but: m.but, a: 0, b: 0, style: 1, ev: null, no: 0, phase: 'attaque', appel: null };
     // la vue est-elle dégagée de a vers b ? (la brésilienne s'en sert pour ne pas filmer un mur) ; l'enseigne s'efface pendant le jeu
     const o = ville.o, S = ville.solide, degage = (ax, az, bx, bz, y) => S.libre(ax - o.x, az - o.z, bx - o.x, bz - o.z, y); q.enseigne.visible = false;
-    const p = { scene, moi, gens: q.gens, degage, place: { ...q.place, x: q.place.X, z: q.place.Z }, mission: m, surEvenement: (ev) => { Object.assign(jv, { n: ev.n ?? jv.n, a: ev.a ?? jv.a, b: ev.b ?? jv.b, style: ev.style ?? jv.style, ev, no: jv.no + 1 }); if (jeu) jeu.vue = { ...jv }; etat(); if (ev.type === 'but' || ev.type === 'gagne' || (ev.type === 'elimine')) foule?.voir('bravo', q.x, q.z); if (ev.type === 'gagne' || ev.type === 'fini') { const gagne = ev.type === 'gagne' || ev.gagne; fermer = setTimeout(() => surFinRue(m, { gagne, style: ev.style ?? 1 }), 1900); } } };
-    jeu = { vue: jv }; const j = lancer(p); eclairerCorps(scene, U); jeu = Object.assign(j, { vue: { ...jv }, q }); foule?.regarder({ x: q.x, z: q.z }, m.type === 'jongles' ? 5.4 : q.place.r); etat();
+    const surEvenement = (ev) => {
+      if (ev.type === 'phase') jv.phase = ev.phase; else if (ev.type === 'appel') jv.appel = { geste: ev.geste, dans: ev.dans, no: jv.no }; else if (ev.type === 'appui') jv.appel = null;
+      else Object.assign(jv, { n: ev.n ?? jv.n, a: ev.a ?? jv.a, b: ev.b ?? jv.b, style: ev.style ?? jv.style, ev, no: jv.no + 1, appel: null });
+      if (jeu) jeu.vue = { ...jv }; etat(); if (['but', 'fini', 'gagne', 'elimine'].includes(ev.type)) foule?.voir('bravo', q.x, q.z);
+      if (ev.type === 'gagne' || ev.type === 'fini') { const gagne = ev.type === 'gagne' || ev.gagne; fermer = setTimeout(() => surFinRue(m, { gagne, style: ev.style ?? 1 }), 2800); } // (le temps de la fête)
+    };
+    const p = { scene, moi, gens: q.gens, degage, ballon, balle, son, cage: q.cage, reduit, place: { ...q.place, x: q.place.X, z: q.place.Z }, mission: m, surEvenement };
+    jeu = { vue: jv }; const j = lancer(p); eclairerCorps(scene, U); jeu = Object.assign(j, { vue: { ...jv }, q }); foule?.regarder(j.spectacle ?? { x: q.x, z: q.z }, q.cage ? { x: q.x, z: q.z, ux: q.place.ux, uz: q.place.uz } : 5.4); etat();
   }
   let fermer = 0;
   /** Quitte la petite mission en cours et rend le joueur à la rue. */
-  function quitterRue() { clearTimeout(fermer); if (!jeu) return; const q = jeu.q; jeu.finir(); jeu = null; foule?.regarder(null); if (q.enseigne) q.enseigne.visible = true; poserLa(moi.racine.position.x, moi.racine.position.z, moi.racine.rotation.y); vueCam.a = corps.cap; q.gens?.forEach((g) => g.boucle(g.repos)); etat(); }
+  function quitterRue() { clearTimeout(fermer); if (!jeu) return; const q = jeu.q; jeu.finir(); jeu = null; foule?.regarder(null); if (q.enseigne) q.enseigne.visible = true; const S = q.cage?.sortie(moi.racine.position.x - ville.o.x, moi.racine.position.z - ville.o.z, ville.solide); if (S) poserLa(ville.o.x + S.x, ville.o.z + S.z, S.cap); else poserLa(moi.racine.position.x, moi.racine.position.z, moi.racine.rotation.y); vueCam.a = corps.cap; vueCam.libre = 1; q.gens?.forEach((g) => g.boucle(g.repos)); etat(); }
 
   // ── se changer, sortir ──
   /** Un autre maillot : le corps est refait avec sa tenue, à la même place. */
@@ -325,7 +335,8 @@ export async function creerAventure(boite, { apparence = null, progression, mond
   function pas(dt) {
     T += dt; const air = phase === 'chute' || phase === 'voile';
     if (jeu?.avancer) { jeu.avancer(dt, cam, cmd); pos.set(moi.racine.position.x, 0, moi.racine.position.z); } else { if (air) { chute(dt); moi.racine.position.copy(pos); } else marcher(dt); camera(dt); }
-    cmd.geste = null; cmd.tir = cmd.passe = false;
+    if (!jeu && enCage()) { moi.racine.position.y += SOL; ballon.position.y += SOL; } // (la résine est quatre centimètres au-dessus de la rue)
+    cmd.geste = null; cmd.tir = cmd.passe = false; for (const q of missions) q.cage?.maj(dt, pos.y < 400 && Math.hypot(q.x - pos.x, q.z - pos.z) < 260);
     if (phase === 'sol') autour();
     foules(dt);
     for (const q of missions) if (q.gens && q !== jeu?.q) for (const g of q.gens) { const d = Math.hypot(g.racine.position.x - pos.x, g.racine.position.z - pos.z); g.racine.visible = d < 90; if (d < 60) { if (g.bravo > 0 && (g.bravo -= dt) <= 0) g.boucle(g.repos, 0.4); g.update(dt); } if (q.m.type !== 'jongles' && d < 9) g.racine.rotation.y += angle(Math.atan2(pos.x - g.racine.position.x, pos.z - g.racine.position.z) - g.racine.rotation.y) * Math.min(1, dt * 2.5); }
@@ -339,7 +350,7 @@ export async function creerAventure(boite, { apparence = null, progression, mond
     const pr = (2 * OMBRE) / soleil.shadow.mapSize.x, bx = Math.round((pos.x + Math.sin(vueCam.a) * OMBRE * 0.45) / pr) * pr, bz = Math.round((pos.z + Math.cos(vueCam.a) * OMBRE * 0.45) / pr) * pr, by = air ? pos.y : 0; soleil.target.position.set(bx, by, bz); soleil.position.set(bx + A.soleil[0] * RECUL, by + A.soleil[1] * RECUL, bz + A.soleil[2] * RECUL); soleil.castShadow = A.force > 0.12;
     jour = vueM.maj(dt, { x: pos.x, y: pos.y, z: pos.z, ici: jeu ? null : chez, oeil: vueCam.q, cam, A, soleil, hemi, bas: !air && pos.y < 40 });
     // l'ombre au pied de chacun, d'autant plus que le soleil manque
-    auxPieds.length = pieces.length = 0; const K = vueM.corps; if (!air) { const sous = ville && pos.y > 0.5 ? ville.solide.hauteur(pos.x - ville.o.x, pos.z - ville.o.z) : 0; const lui = [{ x: pos.x, y: Math.max(0, pos.y - sous), z: pos.z, sol: sous }]; if (ballon.visible && pos.y < 0.5) lui.push({ x: ballon.position.x, y: ballon.position.y - 0.11, z: ballon.position.z, r: 0.42 }); if (K.q) pieces.push(...lui); if (!K.q || K.z > -0.3) auxPieds.push(...lui); for (const g of vueP.corps) if (g.racine.visible) auxPieds.push({ x: g.racine.position.x, y: 0, z: g.racine.position.z }); for (const q of missions) for (const g of q.gens ?? []) if (g.racine.visible) auxPieds.push({ x: g.racine.position.x, y: 0, z: g.racine.position.z }); }
+    auxPieds.length = pieces.length = 0; const K = vueM.corps; if (!air) { const sous = ville && pos.y > 0.5 ? ville.solide.hauteur(pos.x - ville.o.x, pos.z - ville.o.z) : 0; const S = jeu?.sol ?? (enCage() ? SOL : sous), lui = [{ x: pos.x, y: Math.max(0, pos.y - sous), z: pos.z, sol: S }]; if (ballon.visible && pos.y < 0.5) lui.push({ x: ballon.position.x, y: ballon.position.y - 0.11 - S, z: ballon.position.z, r: 0.42, sol: S }); if (K.q) pieces.push(...lui); if (!K.q || K.z > -0.3) auxPieds.push(...lui); for (const g of vueP.corps) if (g.racine.visible) auxPieds.push({ x: g.racine.position.x, y: 0, z: g.racine.position.z }); for (const q of missions) for (const g of q.gens ?? []) if (g.racine.visible) auxPieds.push({ x: g.racine.position.x, y: 0, z: g.racine.position.z, sol: g.racine.position.y }); }
     pieds.maj(auxPieds, 0.25 + 0.75 * (1 - borne(A.force / 3, 0, 1))); vueM.pieds(pieces, 0.85);
     projeter();
   }
@@ -354,7 +365,7 @@ export async function creerAventure(boite, { apparence = null, progression, mond
   }
   let surImage = null; const ro = new ResizeObserver(() => { taille(); if (gele) dessiner(); }); ro.observe(boite); taille();
   const cache = () => { visible = !document.hidden; }; document.addEventListener('visibilitychange', cache);
-  if (depart) { const q = parId.get(depart) ?? prochaine(); cible = q; pos.set(q.x, 0, q.z); await charger(q.m.ville); const p = atterrir(q.place, ville), ax = p.x - q.place.x, az = p.z - q.place.z, l = Math.hypot(ax, az) || 1; poserLa(q.x + (ax / l) * Math.min(l, 9), q.z + (az / l) * Math.min(l, 9), Math.atan2(-ax, -az)); vueCam.a = corps.cap; }
+  if (depart) { const q = parId.get(depart) ?? prochaine(); cible = q; pos.set(q.x, 0, q.z); await charger(q.m.ville); const p = atterrir(q.place, ville), ax = p.x - q.place.x, az = p.z - q.place.z, l = Math.hypot(ax, az) || 1; const d = Math.min(l, q.cage ? 14 : 9); poserLa(q.x + (ax / l) * d, q.z + (az / l) * d, Math.atan2(-ax, -az)); vueCam.a = corps.cap; }
   else { cible = prochaine(); vueCam.a = Math.atan2(cible.x - pos.x, cible.z - pos.z); corps.cap = vueCam.a; corps.tangage = 1.4; corps.vy = -260; }
   ballon.visible = phase === 'sol'; surProgres(1); etat(); raf = requestAnimationFrame(boucler);
 
@@ -368,6 +379,8 @@ export async function creerAventure(boite, { apparence = null, progression, mond
     /** Une carte touchée : la cible (en l'air, on y va ; au sol, la petite carte la montre). */
     viser(id) { const q = parId.get(id); if (!q) return; cible = q; cible.pose = null; vueCam.manuel = 0; etat(); },
     agir, quitterRue, sortir, portrait,
+    /** Les commandes du un contre un, celles des matchs (src/app/jouer/tactile.tsx) ; null le reste du temps. */
+    get duel() { return jeu?.manette ?? null; },
     /** Une touche de jeu pendant une petite mission : 'passe', 'tir', ou un geste ('tete', 'genou', 'poitrine', 'equilibre'). */
     toucher(g) { if (!jeu) return; if (jeu.type === 'jongles') jeu.toucher(g === 'tir' ? 'tete' : g); else if (g === 'passe') cmd.passe = true; else if (g === 'tir') cmd.tir = true; else cmd.geste = g; },
     sauter() { cmd.saut = true; },
@@ -382,7 +395,7 @@ export async function creerAventure(boite, { apparence = null, progression, mond
     majProgression(p) { const a = prog.porte; prog = p; vueM.tresors.reglerTout(); if (a.crampons !== p.porte.crampons) moi.chausser(porte().crampons); if (a.maillot !== p.porte.maillot) return rhabiller(); return null; },
     retomber() { quitterRue(); sortir(); if (temps.T.vitesse) reveil(); vueB.rendre(); phase = 'chute'; cible = prochaine(); foule?.semer(cible.x, cible.z); pos.set(DEPART.x, DEPART.y, DEPART.z); vit.set(0, 0, 0); corps.vy = -260; ballon.visible = false; vueCam.a = Math.atan2(cible.x - pos.x, cible.z - pos.z); vueCam.manuel = 0; etat(); },
     pauser(v) { pause = v; avant = performance.now(); etat(); },
-    detruire() { fini = true; cancelAnimationFrame(raf); clearTimeout(fermer); ro.disconnect(); document.removeEventListener('visibilitychange', cache); jeu?.finir(); son.detruire(); vueB.liberer(); vueP.liberer(); vueM.liberer(); for (const q of missions) { oublierGens(q); q.devanture?.liberer(); } ville?.liberer(); sol.liberer(); nuages.liberer(); meteo.liberer(); pres.liberer(); ombreLoin.liberer(); reflet.liberer(); pieds.liberer(); image.dispose(); renderer.dispose(); renderer.forceContextLoss(); toileEl.remove(); },
+    detruire() { fini = true; cancelAnimationFrame(raf); clearTimeout(fermer); ro.disconnect(); document.removeEventListener('visibilitychange', cache); jeu?.finir(); son.detruire(); vueB.liberer(); vueP.liberer(); vueM.liberer(); for (const q of missions) { oublierGens(q); q.devanture?.liberer(); q.cage?.liberer(); } ville?.liberer(); sol.liberer(); nuages.liberer(); meteo.liberer(); pres.liberer(); ombreLoin.liberer(); reflet.liberer(); pieds.liberer(); image.dispose(); renderer.dispose(); renderer.forceContextLoss(); toileEl.remove(); },
     _test: { pas, geler(v) { gele = v; avant = performance.now(); }, avancer(n, dt = 1 / 30) { for (let k = 0; k < n; k++) pas(dt); dessiner(); surImage?.(vue); }, dessiner, pos, corps, vueCam, cam, scene, renderer, U, temps, voute, image, meteo, presCarte: pres, ombreLoin, get A() { return A; }, get moi() { return moi; }, parId, charger, get ville() { return ville; }, get phase() { return phase; }, set phase(p) { phase = p; }, get jeu() { return jeu; }, poser(id) { const q = parId.get(id); cible = q; poserAuSol(q); etat(); }, pres(id, d = 0) { const q = parId.get(id); poserLa(q.x + d, q.z, 0); }, get balade() { return balade; }, vueB, get foule() { return foule; }, vueP, vueM, get seuils() { return seuils; }, get chez() { return chez; }, get aPortee() { return aPortee; }, get geste() { return geste; }, poserLa, get devant() { return devant; } },
   };
 }
