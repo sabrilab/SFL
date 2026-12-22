@@ -455,28 +455,25 @@ export default function JouerPage() {
         // (17/12, Sabri : « tu me les mets sur le terrain, en jeu, pour voir ce que ça fait ») Sid Ali, Jouneid, Ilyes et
         // Coucou Pops sur les Noirs (défenseur, latéral, relayeur, attaquant), même si tu as ton propre avatar (le gardien
         // et l'autre camp gardent les avatars). (22/12) leurs têtes « maison » (tete-maison.js), d'après les deux portraits
-        // de public/jeu/tetes/essai/. ?tetes=tripo remet celles de Tripo, pour comparer ; ?tetes=non les retire.
+        // de public/jeu/tetes/joueurs/ (tetes-joueurs.js). ?tetes=tripo remet celles de Tripo, pour comparer ; ?tetes=non les retire.
         // (22/12) dans une mission du mode histoire, ta tête est sur ton joueur seulement ; les autres sont tirées au hasard
         let apparences = mission ? (tonAvatar ? [null, null, null, null, tonAvatar, null, null, null, null, null] : null) : apparencesEquipes(tonAvatar, avatarPote, invite ? 1 : 0);
         const tetes = new URLSearchParams(window.location.search).get("tetes");
         if (!mission && tetes !== "non") {
           try {
-            const T = await import("@/lib/jeu/tete-tripo.js");
-            const essai: [string, number][] = [["sidali", 2], ["jouneid", 3], ["ilyes", 2], ["zak", 2]];
-            const faites = await Promise.all(essai.map(async ([n, peau]) => {
-              const id = `essai-${n}`;
-              const lire = async (f: string) => {
-                const r = await fetch(`/jeu/tetes/essai/${f}`);
-                if (!r.ok) throw new Error(f);
-                return r;
-              };
+            const { apparenceJoueur } = await import("@/lib/jeu/tetes-joueurs.js");
+            const T = tetes === "tripo" ? await import("@/lib/jeu/tete-tripo.js") : null;
+            const essai: [string, string, number][] = [["Sidali", "sidali", 2], ["Jouneid", "jouneid", 3], ["Ilyes", "ilyes", 2], ["Zakary", "zak", 2]];
+            const faites = await Promise.all(essai.map(async ([nom, n, peau]) => {
+              if (!T) return (await apparenceJoueur(nom)) as unknown as Apparence | null;
               try {
-                if (tetes === "tripo") await T.poserTete(id, await (await lire(`${n}.glb`)).arrayBuffer(), { peau }, { propre: true });
-                else await T.poserTete(id, { face: await (await lire(`${n}-face.webp`)).blob(), profil: await (await lire(`${n}-profil.webp`)).blob() });
+                const r = await fetch(`/jeu/tetes/essai/${n}.glb`);
+                if (!r.ok) return null;
+                await T.poserTete(`essai-${n}`, await r.arrayBuffer(), { peau }, { propre: true });
               } catch {
                 return null;
               }
-              return { peau, tete3d: id } as unknown as Apparence;
+              return { peau, tete3d: `essai-${n}` } as unknown as Apparence;
             }));
             const base = (apparences ?? Array(10).fill(null)) as unknown as (Apparence | null)[];
             apparences = [base[0], ...faites.map((a, k) => a ?? base[1 + k]), ...base.slice(5)] as unknown as typeof apparences;
