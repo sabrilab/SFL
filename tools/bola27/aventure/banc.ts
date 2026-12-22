@@ -22,7 +22,7 @@ import { TERRAINS_LIGUE, artefactsDe } from "../../../src/lib/jeu/aventure/artef
 import { couleur, tenuesDuMatch } from "../../../src/lib/jeu/aventure/couleurs.js";
 import { creerBalade, porteeDe } from "../../../src/lib/jeu/aventure/balade.js";
 import { creerPassants } from "../../../src/lib/jeu/aventure/passants.js";
-import { creerDuel, forceDe, reperes } from "../../../src/lib/jeu/aventure/duel.js";
+import { carteDe, creerDuel, forceDe, reperes } from "../../../src/lib/jeu/aventure/duel.js";
 import { creerJongles } from "../../../src/lib/jeu/aventure/jongles.js";
 import { creerTactile, dribbler, etatTactile, pousser, tenir } from "../../../src/lib/jeu/entrees/tactile.js";
 import { chargerMesures } from "../../../src/lib/jeu/sim/clips.js";
@@ -114,6 +114,7 @@ for (const monde of ["nord", "rio", "tokyo"] as const) {
     }
     const s = M.score; gagnes.push(dernier?.gagne ? 1 : 0); dire(D.fini && finis === 1 && Math.max(...s) === 3 && buts === s[0] + s[1] - 1 && dernier!.a === s[0] && dernier!.b === s[1] && dernier!.gagne === s[0] > s[1] && !fous && mots > 0, `duel niveau ${niveau}/${g} : ${s.join("-")} en ${M.t.toFixed(0)} s, ${finis} fin, ${mots} mots, ${fous} hors de la cage`);
   }
+  { const [a, b, c] = [1, 3, 5].map((n) => carteDe(n) as Record<string, number>); dire(a.VIT < b.VIT && b.VIT < c.VIT && c.DEF === 90 && a.DRI === 71 && Object.keys(b).length === 6, "la carte de l'adversaire suit le niveau"); }
   dire(forceDe(1) < forceDe(3) && forceDe(5) < 1.5 && gagnes.slice(0, 3).some(Boolean), `les niveaux du un contre un (gagnés : ${gagnes.join(" ")})`); console.log(`  un contre un, au pouce : niveaux 1, 3, 5 → ${gagnes.join(" ")}`);
 }
 // ── la brésilienne ──

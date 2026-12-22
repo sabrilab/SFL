@@ -34,6 +34,17 @@ const TROTTOIRS = {
 const HERBE = { nord: ['.050, .078, .020', '.118, .142, .045'], rio: ['.040, .090, .016', '.105, .170, .040'], tokyo: ['.050, .080, .024', '.115, .140, .050'] };
 
 /** Le sol de tout un monde (geo.js, REGIONS), sous la lumière U (la sienne si on ne lui en donne pas : le décor d'un match). */
+/**
+ * Le plan du sol : un disque de 49 km, serré sous l'œil, dont chaque anneau double. D'un seul tenant, avec des triangles de
+ * quatre kilomètres, sa profondeur se trompait de quelques centimètres et, une image sur vingt, la rue passait par-dessus ce
+ * qu'on pose dessus (le terrain d'une cage). Il suit la caméra (suivre) ; le shader, lui, lit la vraie place du point.
+ */
+function disque(n = 28, r0 = 3, anneaux = 15) {
+  const p = [0, 0, 0], ix = [], v = (k, i) => 1 + k * n + (i % n);
+  for (let k = 0; k < anneaux; k++) for (let i = 0; i < n; i++) { const a = (i / n) * 2 * Math.PI, r = r0 * 2 ** k; p.push(r * Math.sin(a), 0, r * Math.cos(a)); if (!k) ix.push(0, v(0, i), v(0, i + 1)); else ix.push(v(k - 1, i), v(k, i), v(k, i + 1), v(k - 1, i), v(k, i + 1), v(k - 1, i + 1)); }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(p.map((_, k) => +(k % 3 === 1)), 3)); g.setIndex(ix); return g;
+}
+
 export function creerSol(monde = 'nord', U = creerLumiere()) {
   const noms = villesDe(monde), R = REGIONS[monde], mer = !!R.mer, v2 = (v) => new THREE.Vector2(v.x, v.z), vide = () => ({ value: unie(0, 0, 0) });
   const S = {
@@ -138,10 +149,11 @@ export function creerSol(monde = 'nord', U = creerLumiere()) {
       }`);
   };
   mat.customProgramCacheKey = () => `bola-sol-v2-${monde}`; eclairer(mat, U, { ombrage: 0.42 });
-  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(90000, 90000, 24, 24).rotateX(-Math.PI / 2), mat); mesh.receiveShadow = true; mesh.frustumCulled = false; mesh.name = 'sol';
+  const mesh = new THREE.Mesh(disque(), mat); mesh.receiveShadow = true; mesh.frustumCulled = false; mesh.name = 'sol';
   const rang = Object.fromEntries(noms.map((n, k) => [n, k]));
   return {
     mesh, uniformes: S, lumiere: U,
+    suivre(x, z) { mesh.position.x = Math.round(x); mesh.position.z = Math.round(z); },
     metro: () => image(R.photo).then((t) => { t.wrapS = t.wrapT = THREE.MirroredRepeatWrapping; S.tMetro.value = t; }), // (au-delà des 18 km, la campagne en miroir)
     autour: (n) => image(`${n}-autour.webp`).then((t) => { S['tA' + rang[n]].value = t; S.aA.value[rang[n]] = 1; }),
     /** paves : jusqu'à deux places pavées, { x, z, r } dans le repère de la ville. */

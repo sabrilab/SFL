@@ -56,10 +56,10 @@ function creerFleche() {
 
 /**
  * place : le milieu de la cage et le sens du but à marquer { x, z, ux, uz }, dans la scène ; degage(ax, az, bx, bz, y) : la part
- * libre du chemin de a à b (0 à 1), pour ne pas mettre la caméra dans un mur.
+ * libre du chemin de a à b (0 à 1), pour ne pas mettre la caméra dans un mur ; toi : les stats de la carte du joueur (duel.js).
  */
-export function jouerDuel({ scene, moi, gens, place, mission, ballon, son, cage, degage = () => 1, reduit = false, equipes = null, surEvenement }) {
-  const lui = gens[0], { x: X0, z: Z0, ux, uz } = place, R = reperes(place), D = creerDuel({ but: mission.but, niveau: mission.niveau, graine: 1 + Math.floor(Math.random() * 1e9), equipes, reduit }), { M, B, cmd } = D;
+export function jouerDuel({ scene, moi, gens, place, mission, ballon, son, cage, degage = () => 1, reduit = false, toi = null, surEvenement }) {
+  const lui = gens[0], { x: X0, z: Z0, ux, uz } = place, R = reperes(place), D = creerDuel({ but: mission.but, niveau: mission.niveau, graine: 1 + Math.floor(Math.random() * 1e9), toi, reduit }), { M, B, cmd } = D;
   const V = () => new THREE.Vector3(), ici = (x, y, z, out) => out.set(X0 - uz * x - ux * z, y + SOL, Z0 + ux * x - uz * z), versMonde3 = (v, out) => R.tourner(v, out);
   lui.arreterPonctuel?.(); lui.mixer.stopAllAction();
   const acteurs = [[MOI, moi], [LUI, lui]].map(([n, p]) => ({ n, p, j: M.joueurs[n], c: confier(p, { reduit, versMonde3 }), I: { x: 0, z: 0, cap: 0 }, x: 1e9, z: 0 })); for (const { p, c } of acteurs) { c.reprendre(); p.racine.rotation.order = 'YXZ'; p.racine.visible = true; }
