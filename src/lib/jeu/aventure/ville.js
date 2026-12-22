@@ -8,16 +8,19 @@
 //   creerSol()      un seul plan pour toute la métropole. Le shader empile les photos aériennes, de la plus large à la plus
 //                   fine, puis, sous les pieds, redessine la rue : bitume, bordure, trottoir, herbe (là où la photo est
 //                   verte). On passe du ciel à la rue sans couture.
+//                   Roubaix a mieux : ses géomètres ont relevé chaque bordure, chaque lampadaire, chaque arbre (geo.js, BOL2 ;
+//                   releve.js les pose).
 //   monterVille()   les bâtiments (un maillage par carré de 300 m : murs, toits à deux pans, clochers), les arbres, les
 //                   terrains de sport, l'eau, et ce qui ne se voit que de près (semis : voitures, réverbères, arbres
 //                   pleins), redistribué autour du joueur.
 import * as THREE from 'three';
-import { lireVille, creerSolide, rueProche, dedans, planRues, sensRues, REGIONS, VILLES, SURFACE } from './geo.js';
+import { lireVille, creerSolide, rectangle, rueProche, dedans, planRues, planChaussee, sensRues, REGIONS, VILLES, SURFACE } from './geo.js';
 import { BASE, respirer, alea, toile, image } from './matieres.js';
 import { eclairer } from './lumiere.js';
 import { tisser, percer, matiereBatiments } from './facades.js';
 import { essences, matiereArbres } from './arbres.js';
 import { meubler } from './mobilier.js';
+import { relever, degager, Fusion, Ruban } from './releve.js';
 import { creerTerrains } from './terrains.js';
 import { cacheLeJeu } from './places.js';
 import { reserver, monter } from './monuments/index.js';
@@ -47,9 +50,14 @@ class Semis {
   }
 }
 /** La peinture des rues : les tirets de l'axe (rues passantes à double sens), les passages piétons aux carrefours. */
-function marquage(routes, passages) {
+function marquage(routes, passages, releve = null) {
   const P = [], quad = (x, z, ux, uz, a, b) => { const c = [[-a, -b], [a, -b], [a, b], [-a, b]].map(([i, j]) => [x + ux * i - uz * j, z + uz * i + ux * j]); for (const k of [0, 2, 1, 0, 3, 2]) P.push(c[k][0], 0.03, c[k][1]); };
-  for (const r of routes) {
+  if (releve) { // une ville relevée : ses vrais passages, et des tirets là où la rue est assez large pour deux files
+    const { passages: vrais, bord } = releve, cases = new Map(), cle = (x, z) => `${Math.round(x / 12)},${Math.round(z / 12)}`; for (const q of vrais) { const k = cle(q.x, q.z), l = cases.get(k); if (l) l.push(q); else cases.set(k, [q]); }
+    const loin = (x, z) => { const a = Math.round(x / 12), b = Math.round(z / 12); for (let i = -1; i < 2; i++) for (let j = -1; j < 2; j++) for (const q of cases.get(`${a + i},${b + j}`) ?? []) if (Math.hypot(q.x - x, q.z - z) < 5) return false; return true; };
+    for (const q of vrais) { const ux = Math.cos(q.a), uz = Math.sin(q.a), n = Math.max(1, Math.floor((2 * q.l - 0.5) / 1)); for (let k = 0; k <= n; k++) { const e = (k - n / 2) * 1; quad(q.x - uz * e, q.z + ux * e, ux, uz, 1.5, 0.25); } }
+    for (const r of routes) { if (r.sens || r.rang > 4 || r.l < 5) continue; let t = 3; for (let k = 2; k < r.p.length; k += 2) { const ax = r.p[k - 2], az = r.p[k - 1], dx = r.p[k] - ax, dz = r.p[k + 1] - az, l = Math.hypot(dx, dz); if (l < 0.3) continue; const ux = dx / l, uz = dz / l; for (; t < l; t += 4.33) { const x = ax + ux * t, z = az + uz * t; if (bord(x, z) < 2.5 || bord(x - uz * 2.4, z + ux * 2.4) < 0 || bord(x + uz * 2.4, z - ux * 2.4) < 0 || bord(x, z) > 7 || !loin(x, z)) continue; quad(x, z, ux, uz, 0.75, 0.06); } t -= l; } }
+  } else for (const r of routes) {
     if (r.l < 5 || r.rang > 5) continue; const n = r.p.length / 2; let total = 0; for (let k = 1; k < n; k++) total += Math.hypot(r.p[k * 2] - r.p[k * 2 - 2], r.p[k * 2 + 1] - r.p[k * 2 - 1]);
     let fait = 0;
     for (let k = 1; k < n; k++) {
@@ -90,8 +98,11 @@ function promenade(lignes) {
 /** Ne garde de la ville que ce qui est à moins de r mètres de (x, z) : le décor d'un match. */
 function garder(d, { x, z, r }) {
   const pres = (p) => { for (let k = 0; k < p.length; k += 2) if ((p[k] - x) ** 2 + (p[k + 1] - z) ** 2 < r * r) return true; return false; };
-  for (const k of ['bats', 'routes', 'surfaces']) d[k] = d[k].filter((o) => pres(o.p)); d.arbres = d.arbres.filter((a) => (a.x - x) ** 2 + (a.z - z) ** 2 < r * r);
+  for (const k of ['bats', 'routes', 'surfaces']) d[k] = d[k].filter((o) => pres(o.p)); for (const k of ['arbres', 'objets', 'passages', 'cheminees']) if (d[k]) d[k] = d[k].filter((a) => (a.x - x) ** 2 + (a.z - z) ** 2 < r * r);
+  if (!d.releve) return; d.clotures = d.clotures.filter((o) => pres(o.p)); d.chaussee = d.chaussee.filter((p) => pres(p) || dedans(x, z, p)); // (un îlot plus grand que le décor garde son bord)
 }
+// Les essences relevées par la ville (releve.mjs) : celles d'arbres.js qui leur ressemblent, avec leurs feuilles et sans.
+const GENRES = { 1: [0, 5], 2: [1, 5], 3: [2, 5], 4: [3, 3], 5: [0, 0], 6: [1, 0], 7: [5, 5], 8: [5, 1], 9: [7, 7], 10: [4, 4], 11: [6, 5], 12: [1, 3] }, JARDINS = [2, 5, 4, 3, 5, 0, 5, 7, 1, 2], LARGE = [0.46, 0.45, 0.38, 0.29, 0.46, 0.49, 0.22, 0.31];
 /** Monte une ville. autour : { x, z, r }, seulement ce coin-là. fin : l'appareil dessine beaucoup (ordinateur) ; preparer({ donnees, solide }) rend les places à dégager ({ x, z, r }) : ni voiture, ni arbre, ni réverbère ; maisons({ donnees, solide, vitrines, portes }) rend les lieux où l'on entre (maisons.js). Rend { groupe, donnees, solide, maj(x, z, altitude), rue }. */
 export async function monterVille(nom, sol, { fin = false, surProgres = () => {}, preparer = null, maisons = null, autour = null } = {}) {
   const v = VILLES[nom], grand = v.demi > 1000;
@@ -101,15 +112,18 @@ export async function monterVille(nom, sol, { fin = false, surProgres = () => {}
   ]);
   surProgres(0.4);
   const donnees = lireVille(tampon), px = grand ? 4096 : 2560; if (autour) garder(donnees, autour); const connus = reserver(nom, donnees, autour);
-  const solide = creerSolide(donnees.bats, donnees.surfaces), places = preparer?.({ donnees, solide }) ?? [], hors = (x, z) => !places.some((q) => (q.x - x) ** 2 + (q.z - z) ** 2 < q.r * q.r), cache = cacheLeJeu(places), tPlan = new THREE.DataTexture(planRues(donnees.routes, v.demi, px), px, px, THREE.RedFormat);
+  const solide = creerSolide(donnees.bats, donnees.surfaces), sens0 = sensRues(donnees.routes, v.demi, px / 2), { plan, sens } = donnees.releve ? planChaussee(donnees.chaussee, v.demi, px, sens0) : { plan: planRues(donnees.routes, v.demi, px), sens: sens0 };
+  // la distance à la bordure (m, positive sur la chaussée), lissée entre les pixels du plan
+  const bord = (x, z) => { const u = ((x + v.demi) / (2 * v.demi)) * px - 0.5, w = ((z + v.demi) / (2 * v.demi)) * px - 0.5, i = Math.floor(u), j = Math.floor(w), a = u - i, b = w - j, o = j * px + i; return i < 0 || j < 0 || i + 1 >= px || j + 1 >= px ? -8 : ((plan[o] * (1 - a) + plan[o + 1] * a) * (1 - b) + (plan[o + px] * (1 - a) + plan[o + px + 1] * a) * b - 128) / 16; };
+  const places = preparer?.({ donnees, solide, bord: donnees.releve ? bord : null }) ?? [], hors = (x, z) => !places.some((q) => (q.x - x) ** 2 + (q.z - z) ** 2 < q.r * q.r), cache = cacheLeJeu(places), tPlan = new THREE.DataTexture(plan, px, px, THREE.RedFormat);
   tPlan.magFilter = THREE.LinearFilter; tPlan.minFilter = THREE.LinearMipmapLinearFilter; tPlan.generateMipmaps = true; tPlan.needsUpdate = true; await respirer();
-  const tSens = new THREE.DataTexture(sensRues(donnees.routes, v.demi, px / 2), px / 2, px / 2, THREE.RedFormat); tSens.needsUpdate = true; sol.poser(nom, { sol: tSol, plan: tPlan, sens: tSens, paves: places.filter((q) => PAVES[q.id]).map((q) => ({ x: q.x, z: q.z, r: PAVES[q.id] })) }); const U = sol.lumiere;
+  const tSens = new THREE.DataTexture(sens, px / 2, px / 2, THREE.RedFormat); tSens.needsUpdate = true; sol.poser(nom, { sol: tSol, plan: tPlan, sens: tSens, paves: places.filter((q) => PAVES[q.id]).map((q) => ({ x: q.x, z: q.z, r: PAVES[q.id] })) }); const U = sol.lumiere;
   // la brique est du Nord : ailleurs, des enduits et du béton peint (Rio plus clair que Tokyo)
   if (v.monde !== 'nord') for (const b of donnees.bats) { if (b.mur === 0 || (v.monde === 'rio' && b.mur === 2 && b.alea < 0.7)) b.mur = 1; }
   const groupe = new THREE.Group(); groupe.name = `ville-${nom}`; groupe.position.set(v.x, 0, v.z);
   // la distance au bord de la rue, lue dans le plan ; les grandes rues ont le leur, plus grossier
   const lire = (d, n) => (x, z) => { const i = Math.floor(((x + v.demi) / (2 * v.demi)) * n), j = Math.floor(((z + v.demi) / (2 * v.demi)) * n); return i < 0 || j < 0 || i >= n || j >= n ? -8 : (d[j * n + i] - 128) / 16; };
-  const rueA = lire(tPlan.image.data, px), passanteA = lire(planRues(donnees.routes.filter((q) => q.rang <= 3 && q.l > 5), v.demi, 1024), 1024), vitrines = [], portes = [];
+  const rueA = lire(plan, px), passanteA = lire(planRues(donnees.routes.filter((q) => q.rang <= 3 && q.l > 5), v.demi, 1024), 1024), vitrines = [], portes = [];
   const mat = eclairer(matiereBatiments(sol.uniformes, v.monde, v.demi), U, { recul: 0.7, ombrage: 0.3, mur: true }), carres = new Map();
   for (const b of donnees.bats) { if (b.monument) continue; const k = `${Math.floor(b.p[0] / CARRE)},${Math.floor(b.p[1] / CARRE)}`; if (!carres.has(k)) carres.set(k, []); carres.get(k).push(b); }
   const geos = []; let fait = 0; for (const l of carres.values()) { const geo = tisser(l, { monde: v.monde, rueA, passanteA, vitrines, portes }); if (geo.attributes.position.count) { const m = new THREE.Mesh(geo, mat); m.castShadow = m.receiveShadow = true; m.matrixAutoUpdate = false; m.layers.enable(1); groupe.add(m); geos.push(geo); } if (++fait % 6 === 0) { surProgres(0.4 + (0.5 * fait) / carres.size); await respirer(); } }
@@ -120,18 +134,24 @@ export async function monterVille(nom, sol, { fin = false, surProgres = () => {}
   // les arbres : chaque essence, pleine de près, simplifiée plus loin
   const r = alea(27), sports = donnees.surfaces.filter((s) => s.genre && s.genre <= SURFACE.PISTE), lignes = (g) => donnees.surfaces.filter((s) => s.genre === g), semis = [], matA = matiereArbres(U, v.monde, { decoupe: fin }), portee = fin ? 460 : 280, PRES = fin ? 80 : 50;
   const especes = essences(v.monde, fin).map((q) => ({ ...q, l: [], c: q.teintes.map((t) => new THREE.Color(t)) })), hauts = especes.filter((q) => q.haut), choisir = (genre) => { if (genre && hauts.length) return hauts[Math.floor(r() * hauts.length)]; let t = r(); for (const q of especes) if ((t -= q.part) < 0) return q; return especes[0]; };
-  const arbres = donnees.arbres.filter((a) => !sports.some((s) => dedans(a.x, a.z, s.p)) && hors(a.x, a.z)).map((a) => { const q = choisir(a.genre), o = { x: a.x, z: a.z, r: r() * 6.28, e: a.t * q.e * (0.92 + r() * 0.2), c: q.c[Math.floor(r() * q.c.length)].clone().multiplyScalar(0.82 + r() * 0.36), genre: a.genre }; if (cache(a.x, a.z, o.e * 0.4)) return null; q.l.push(o); return o; }).filter(Boolean);
-  for (const q of especes) if (q.l.length) { const n = Math.ceil((fin ? 130 : 60) * Math.max(0.3, q.l.length / arbres.length * 1.6)), a = new Semis(q.pres(), matA, n, PRES, q.l), b = new Semis(q.loin(), matA, Math.ceil((fin ? 1300 : 420) * Math.max(0.2, q.l.length / arbres.length * 1.4)), portee, q.l, false, a); semis.push(a, b); }
+  const releves = donnees.releve && ((a) => { // l'essence, la hauteur et l'ampleur que la ville et le laser ont mesurées ; par quartier, les mêmes sont nus
+    const k = Math.floor(alea(Math.round(a.x * 7 + a.z * 13))() * JARDINS.length), nu = alea(Math.floor(a.x / 140) * 61 + Math.floor(a.z / 140) * 17 + a.g)() < 0.34, n = GENRES[a.g]?.[nu ? 1 : 0] ?? JARDINS[k], q = especes[n], h = Math.max(2.2, a.h * (0.95 + r() * 0.1)), t = q.teintes.length;
+    return [q, { x: a.x, z: a.z, r: r() * 6.28, e: (h / 1.08) * Math.min(1.55, Math.max(0.62, a.r / (h * LARGE[n]))), ey: h / 1.08, c: q.c[Math.floor(r() * t)].clone().multiplyScalar(0.82 + r() * 0.36), genre: +!!q.haut }]; });
+  const arbres = donnees.arbres.filter((a) => !sports.some((s) => dedans(a.x, a.z, s.p)) && hors(a.x, a.z)).map((a) => { if (releves) { const [q, o] = releves(a); if (cache(a.x, a.z, o.e * 0.4)) return null; q.l.push(o); return o; } const q = choisir(a.genre), o = { x: a.x, z: a.z, r: r() * 6.28, e: a.t * q.e * (0.92 + r() * 0.2), c: q.c[Math.floor(r() * q.c.length)].clone().multiplyScalar(0.82 + r() * 0.36), genre: a.genre }; if (cache(a.x, a.z, o.e * 0.4)) return null; q.l.push(o); return o; }).filter(Boolean);
+  for (const q of especes) if (q.l.length) { const n = Math.ceil((fin ? 130 : 60) * Math.max(0.3, q.l.length / arbres.length * 1.6)), a = new Semis(q.pres(), matA, n, PRES, q.l), b = new Semis(q.loin(), matA, Math.ceil((fin ? 1300 : 420) * (releves ? 1.35 : 1) * Math.max(0.2, q.l.length / arbres.length * 1.4)), portee, q.l, false, a); semis.push(a, b); }
   // la rue : voitures garées, lampadaires, mobilier (mobilier.js)
-  const meubles = meubler({ d: donnees, monde: v.monde, solide, hors, cache, pres: places, vitrines: magasins, portes, fin, U, r, promenade: lignes(SURFACE.PROMENADE), terrain: (x, z) => sports.some((s) => dedans(x, z, s.p)), rueA }), { autos, mats } = meubles;
+  const terrain = (x, z) => sports.some((s) => dedans(x, z, s.p)), cadres = sports.map((s) => rectangle(s.p)).filter(Boolean), contre = (x, z) => cadres.some((t) => { const i = x - t.x, j = z - t.z; return Math.abs(i * t.ux + j * t.uz) < t.a + 3 && Math.abs(j * t.ux - i * t.uz) < t.b + 3; }); let releve = null;
+  if (donnees.releve) { donnees.clotures = degager(donnees.clotures, (x, z) => hors(x, z) && !contre(x, z)); releve = relever({ d: donnees, solide, hors, cache, terrain: contre, bord }); solide.clore(donnees.clotures); await respirer(); }
+  const meubles = meubler({ d: donnees, releve, monde: v.monde, solide, hors, cache, pres: places, vitrines: magasins, portes, fin, U, r, promenade: lignes(SURFACE.PROMENADE), terrain, rueA }), { autos, mats } = meubles;
   solide.garer(autos); solide.planter(arbres, 0.2, 3.2); solide.planter(mats, 0.09, 5); for (const [l, r2, h] of [...meubles.obstacles, ...sportifs.murs]) solide.planter(l, r2, h);
-  groupe.add(marquage(donnees.routes, lignes(SURFACE.PASSAGE)), meubles.extra); if (lignes(SURFACE.PROMENADE).length) groupe.add(promenade(lignes(SURFACE.PROMENADE)));
+  groupe.add(marquage(donnees.routes, lignes(SURFACE.PASSAGE), releve && { passages: donnees.passages, bord }), meubles.extra); if (lignes(SURFACE.PROMENADE).length) groupe.add(promenade(lignes(SURFACE.PROMENADE)));
   for (const q of meubles.lots) { if (q.vernis) eclairer(q.mat, U, { vernis: q.vernis, ombrage: 0.2 }); const a = new Semis(q.geo, q.mat, q.max, q.rayon, q.l, q.ombre); if (q.lumiere) { a.mesh.receiveShadow = false; a.mesh.renderOrder = 4; } semis.push(a); if (q.loin) semis.push(new Semis(q.loin.geo, q.mat, q.loin.max, q.loin.rayon, q.l, false, a)); }
+  if (releve) semis.push(new Fusion(releve.menus, meubles.objets, fin ? 90000 : 42000, fin ? 110 : 60), new Fusion(releve.hautes, meubles.objets, fin ? 24000 : 12000, fin ? 320 : 190), new Ruban(releve.grilles, fin ? 3400 : 1500, fin ? 300 : 160)); // (un seul maillage chacun)
   for (const s of semis) { s.mesh.visible = false; s.mesh.layers.enable(1); groupe.add(s.mesh); }
   groupe.traverse((o) => { for (const m of [].concat(o.material ?? [])) if (m !== mat && (m.isMeshLambertMaterial || m.isMeshStandardMaterial)) eclairer(m, U); });
   surProgres(1);
   return {
-    nom, groupe, donnees, solide, autos, lieux: lieux.lieux, ombres: [...geos, ...semis.filter((q) => q.mesh.castShadow && q.loin !== false).map((q) => q.mesh)], geos,
+    nom, groupe, donnees, solide, bord, autos, lieux: lieux.lieux, ombres: [...geos, ...semis.filter((q) => q.mesh.isInstancedMesh && q.mesh.castShadow).map((q) => q.mesh)], geos,
     // ce qui éclaire et ce qui assombrit le sol, vu du ciel (lumiere.js, creerPres)
     lampes: [...meubles.lampes, ...sportifs.lampes, ...magasins.map((q) => ({ x: q.x + q.nx * 0.2, z: q.z + q.nz * 0.2, r: 5 + Math.min(4, q.l * 0.35), c: [1.15, 0.88, 0.55], nx: q.nx, nz: q.nz })), ...ouvertes.map((q) => ({ x: q.x + q.nx * 0.3, z: q.z + q.nz * 0.3, ...(q.genre === 'boutique' ? { r: 7.5, c: [1.8, 1.55, 1.2] } : { r: 4.6, c: [1.3, 0.95, 0.55] }), nx: q.nx, nz: q.nz }))], maisons: ouvertes, taches: [...arbres.map((q) => ({ x: q.x, z: q.z, r: 1.5 + q.e * 0.12, a: 0.42 })), ...autos.map((q) => ({ x: q.x, z: q.z, r: 2.6, a: 0.8 }))],
     rue: (x, z, l) => rueProche(donnees.routes, x, z, l),

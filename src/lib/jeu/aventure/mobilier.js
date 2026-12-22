@@ -11,11 +11,12 @@
 // (1, 1, 1) prend la couleur de l'objet (la peinture d'une voiture, la toile d'un parasol).
 import * as THREE from 'three';
 import { toile, souder } from './matieres.js';
+import { candelabre, lanterne } from './releve.js';
 
 const lin = (c) => { const k = new THREE.Color(c); return [k.r, k.g, k.b]; }, enC = (c) => (typeof c === 'string' ? lin(c) : c), PEINT = [1, 1, 1];
 export const teindre = (g, c) => { const k = enC(c), n = g.attributes.position.count, a = new Float32Array(n * 3); for (let i = 0; i < n; i++) a.set(k, i * 3); g.setAttribute('color', new THREE.BufferAttribute(a, 3)); return g.index ? g.toNonIndexed() : g; };
 export const bte = (l, h, p, x, y, z, c, ry = 0, rz = 0) => teindre(new THREE.BoxGeometry(l, h, p).rotateZ(rz).rotateY(ry).translate(x, y, z), c);
-const tub = (r0, r1, h, x, y, z, c, n = 8) => teindre(new THREE.CylinderGeometry(r1, r0, h, n, 1, false).translate(x, y + h / 2, z), c);
+export const tub = (r0, r1, h, x, y, z, c, n = 8) => teindre(new THREE.CylinderGeometry(r1, r0, h, n, 1, false).translate(x, y + h / 2, z), c);
 /** Un tuyau de a à b. */
 export const tuyau = (a, b, r0, r1, c, n = 6) => { const A = new THREE.Vector3(...a), d = new THREE.Vector3(...b).sub(A), l = d.length(); return teindre(new THREE.CylinderGeometry(r1, r0, l, n, 1, true).translate(0, l / 2, 0).applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize())).translate(...a), c); };
 
@@ -150,11 +151,12 @@ const enseigneFrites = () => unefois('frites', () => { const [c, x] = toile(512,
  * Meuble une ville. d : les données ; hors(x, z) : hors des places de jeu ; cache(x, z, e) : devant l'œil d'un un contre un ; pres : les places ({ x, z, r }).
  * Rend { lots: [{ geo, mat, l, max, rayon, ombre, loin?, vernis?, lumiere? }], autos, mats, obstacles: [[l, r, h]], groupe, lampes }.
  */
-export function meubler({ d, monde, solide, hors, cache = () => false, pres, vitrines, portes, fin, U, r, promenade, terrain = () => false, rueA = () => -8 }) {
+export function meubler({ d, monde, solide, hors, cache = () => false, pres, vitrines, portes, fin, U, r, promenade, terrain = () => false, rueA = () => -8, releve = null }) {
   const lots = [], obstacles = [], extra = new THREE.Group(), lampes = [], vide = (x, z, e) => !solide.hauteur(x, z) && !solide.hauteur(x + e, z) && !solide.hauteur(x - e, z) && !solide.hauteur(x, z + e) && !solide.hauteur(x, z - e), tirer = (l) => l[Math.floor(r() * l.length)], couleurs = (l, k = 1) => l.map((c) => new THREE.Color(c).multiplyScalar(k));
   const objets = matiereObjets(), laque = matiereObjets(), T = couleurs(PEINTURES[monde], 0.66), autos = [], mats = [], bancs = [], poubelles = [], bornes = [], panneaux = [], lot = (geo, mat, l, max, rayon, plus = {}) => { if (l.length) lots.push({ geo, mat, l, max, rayon, ombre: true, ...plus }); };
   const quel = () => { let t = r(); for (const [n, p] of PARC[monde]) if ((t -= p) < 0) return n; return PARC[monde][0][0]; };
-  for (const q of d.routes) {
+  if (releve) { for (const q of releve.autos) autos.push({ ...q, c: tirer(T), type: quel() }); for (const [l, k] of [[mats, 'mats'], [bancs, 'bancs'], [poubelles, 'poubelles'], [bornes, 'bornes'], [panneaux, 'panneaux']]) for (const q of releve[k]) l.push(q); } // (une ville relevée : tout est à sa place, releve.js)
+  else for (const q of d.routes) {
     if (q.l < 4.5) continue; let reste = 4, total = 0; for (let k = 2; k < q.p.length; k += 2) total += Math.hypot(q.p[k] - q.p[k - 2], q.p[k + 1] - q.p[k - 1]); let fait = 0;
     for (let k = 2; k < q.p.length; k += 2) {
       const ax = q.p[k - 2], az = q.p[k - 1], dx = q.p[k] - ax, dz = q.p[k + 1] - az, l = Math.hypot(dx, dz); if (l < 0.5) continue; const ux = dx / l, uz = dz / l, bord = (t, e, c) => [ax + ux * t - uz * e * c, az + uz * t + ux * e * c];
@@ -173,10 +175,14 @@ export function meubler({ d, monde, solide, hors, cache = () => false, pres, vit
   for (const [n] of PARC[monde]) { const l = autos.filter((a) => a.type === n), k = l.length / Math.max(1, autos.length); lot(voiture(n), laque, l, Math.ceil((fin ? 95 : 40) * Math.max(0.2, k * 1.3)), fin ? 70 : 46, { loin: { geo: voiture(n, true), max: Math.ceil((fin ? 330 : 130) * Math.max(0.2, k * 1.3)), rayon: fin ? 300 : 170 }, vernis: LAQUE }); }
   // les places où l'on joue ont les leurs, tournés vers elles
   for (const p of pres) if (!p.porte && !p.sol) for (let k = 0; k < 4; k++) for (const e of [1.4, 3.4, 6]) { const a = k * 1.5708 + 0.6, x = p.x + Math.sin(a) * (p.r + e), z = p.z + Math.cos(a) * (p.r + e); if (solide.hauteur(x, z) || terrain(x, z) || rueA(x, z) > -0.4 || cache(x, z, 1.5) || mats.some((q) => (q.x - x) ** 2 + (q.z - z) ** 2 < 90)) continue; mats.push({ x, z, r: Math.atan2(z - p.z, p.x - x), u: [0, 0] }); break; }
-  const L = lampadaire(monde), froid = monde === 'tokyo', teinte = froid ? [1, 0.93, 0.8] : monde === 'rio' ? [1, 0.82, 0.56] : [1, 0.68, 0.36], tetes = mats.map((q) => ({ x: q.x + Math.cos(q.r) * L.tete[0], z: q.z - Math.sin(q.r) * L.tete[0], r: 0 }));
+  const L = lampadaire(monde), froid = monde === 'tokyo', teinte = froid ? [1, 0.93, 0.8] : monde === 'rio' ? [1, 0.82, 0.56] : [1, 0.68, 0.36], tetes = mats.map((q) => ({ x: q.x + Math.cos(q.r) * L.tete[0], z: q.z - Math.sin(q.r) * L.tete[0], r: 0, ey: q.ey ?? 1 }));
+  if (releve) { // les candélabres bas du centre, et les lanternes sur les façades des rues étroites
+    const c = candelabre(), f = lanterne(); lot(c.geo, objets, releve.bas, fin ? 120 : 50, fin ? 240 : 130); lot(f.geo, objets, releve.lanternes, fin ? 130 : 60, fin ? 260 : 150);
+    for (const q of releve.bas) tetes.push({ x: q.x, z: q.z, r: 0, ey: ((q.ey ?? 1) * c.haut) / L.tete[1], e: 0.8 }); for (const q of releve.lanternes) tetes.push({ x: q.x + Math.sin(q.r) * f.tete, z: q.z + Math.cos(q.r) * f.tete, r: 0, ey: f.haut / L.tete[1], e: 0.8 });
+  }
   lot(L.geo, objets, mats, fin ? 190 : 90, fin ? 360 : 210); { const f = faisceau(U, L.tete[1], teinte); lot(f.geo, f.mat, tetes, fin ? 40 : 16, fin ? 110 : 70, { ombre: false, lumiere: true }); }
   for (const q of tetes) lampes.push({ x: q.x, z: q.z, r: 15, c: froid ? [1.5, 1.36, 1.12] : monde === 'rio' ? [3.2, 2.45, 1.5] : [3.1, 2.1, 1.1] });
-  lot(banc(), objets, bancs, fin ? 40 : 18, fin ? 110 : 60); lot(corbeille(), objets, poubelles, fin ? 40 : 18, fin ? 90 : 50); lot(potelet(), objets, bornes, fin ? 160 : 70, fin ? 90 : 50);
+  lot(banc(), objets, bancs, fin ? 40 : 18, fin ? 110 : 60); lot(corbeille(), objets, poubelles, fin ? 40 : 18, fin ? 90 : 50); lot(potelet(), objets, bornes, releve ? (fin ? 420 : 150) : fin ? 160 : 70, fin ? 90 : 50);
   // les panneaux d'affichage : quatre affiches, éclairées la nuit
   { const cadre = [0.5, 0.06], A = matiereImage(affiches(), 'affiches', { choix: 4, jour: 0.1, nuit: 1.15 }), g = sansCouleur([plaque(1.3, 1.94, 0.16, 1.72, [0.01, 0.252, 0.99, 0.994], cadre), plaque(1.42, 2.1, 0.12, 1.72, [0.5, 0.06, 0.5, 0.06], cadre), plaque(0.34, 0.7, 0.12, 0.35, [0.5, 0.06, 0.5, 0.06], cadre)]); lot(g, A, panneaux, fin ? 40 : 18, fin ? 220 : 120, { sansCouleur: true }); for (const q of panneaux) lampes.push({ x: q.x, z: q.z, r: 4.6, c: [0.9, 0.86, 0.8] }); }
   // les boutiques : un store sur deux ou trois, des tables dehors
@@ -210,5 +216,7 @@ export function meubler({ d, monde, solide, hors, cache = () => false, pres, vit
     for (const [k, q] of choisis.entries()) { const l = Math.min(q.l * 0.86, 15), h = l * 0.42, y = Math.min(q.h - h / 2 - 0.8, 7.5 + h / 2 + (k % 3) * 2), m = new THREE.Mesh(new THREE.BoxGeometry(l, h, 0.4), G); { const u = m.geometry.attributes.uv; for (let i = 0; i < u.count; i++) { if ((i >> 2) === 4) u.setXY(i, u.getX(i), (u.getY(i) + 2) / 3); else u.setXY(i, 0.99, 0.99); } } m.position.set(q.x + q.nx * 0.25, y, q.z + q.nz * 0.25); m.rotation.y = Math.atan2(q.nx, q.nz); m.name = 'ecran'; m.layers.enable(1); extra.add(m); lampes.push({ x: q.x + q.nx * 3, z: q.z + q.nz * 3, r: 12, c: [0.7, 0.7, 0.75] }); }
     if (choisis.length) { const avant = G.onBeforeCompile; G.onBeforeCompile = (s) => { avant(s); s.fragmentShader = s.fragmentShader.replace('#include <map_fragment>', `vec4 sampledDiffuseColor; { float t = uT / 4. + floor(vMo.x * .07) * .37, k = floor(mod(t, 3.)), k2 = mod(k + 1., 3.), f = smoothstep(.88, 1., fract(t)); vec2 u = vMapUv; vec4 a = texture2D(map, vec2(u.x, u.y - k / 3.)), b = texture2D(map, vec2(u.x, u.y - k2 / 3.)); sampledDiffuseColor = mix(a, b, step(u.x, f)); vec2 g = fract(u * vec2(192., 240.)) - .5; sampledDiffuseColor.rgb *= mix(1., 1.35 * smoothstep(.62, .28, length(g)), 1. - smoothstep(.2, .8, fwidth(u.x * 192.))); } diffuseColor *= sampledDiffuseColor;`); }; G.customProgramCacheKey = () => 'bola-ecran-v1'; }
   }
-  return { lots, autos, mats, obstacles, extra, lampes };
+  if (releve) { obstacles.push([releve.bas, 0.09, 4.5], [releve.bornes, 0.06, 1], [releve.hautes, 0.16, 8], [releve.menus.filter((q) => PLEINS[q.g]), 0.2, 1.2]); if (releve.fils) extra.add(releve.fils); }
+  return { lots, autos, mats, obstacles, extra, lampes, objets };
 }
+const PLEINS = { feu: 1, hydrant: 1, armoire: 1, lettres: 1, plot: 1, fleches: 1, stationnement: 1, interdit: 1, pieton: 1, ceder: 1, trente: 1 }; // (ce qu'on contourne)

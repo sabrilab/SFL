@@ -6,7 +6,7 @@
 // du ciel à côté d'eux, et viennent regarder une mission de rue qui se joue.
 //
 // Pur : ni three, ni DOM (tools/bola27/aventure/banc.ts le joue ; passants-vue.js les montre). Le repère est celui de la
-// métropole (geo.js) ; ox, oz : le centre de la ville. Les trottoirs suivent les vraies rues : 2,5 m de chaque côté.
+// métropole (geo.js) ; ox, oz : le centre de la ville. Les trottoirs suivent les vraies rues : 2,5 m de chaque côté ; dans une ville relevée, la vraie bordure.
 import { creerEchange } from './echange.js';
 
 const { hypot, atan2, sin, cos, abs, min, max, PI } = Math;
@@ -23,9 +23,10 @@ const CASE = 48, POUSSE = 0.66;        // m : une case de rues ; la distance à 
 
 /**
  * routes, solide : ceux de la ville (ville.js) ; places : les missions, [{ x, z, r }] dans le repère du monde, qu'ils laissent
- * libres ; nombre : combien ils sont. Rend { gens, balles, prets, avancer, semer, voir, regarder }.
+ * libres ; nombre : combien ils sont ; bord(x, z), dans le repère de la ville : à combien l'on est de la bordure (positif sur
+ * la chaussée), si la ville la connaît. Rend { gens, balles, prets, avancer, semer, voir, regarder }.
  */
-export function creerPassants(routes, solide, { ox = 0, oz = 0, nombre = 14, graine = 59, places = [] } = {}) {
+export function creerPassants(routes, solide, { ox = 0, oz = 0, nombre = 14, graine = 59, places = [], bord = null } = {}) {
   const r = tirage(graine), rues = routes.filter((q) => q.rang > 1 && q.l >= 1.5), cases = new Map(), bouts = new Map(), g = { x: 0, z: 0 };
   const cle = (x, z) => `${Math.floor(x / CASE)},${Math.floor(z / CASE)}`, bout = (x, z) => `${Math.round(x * 2)},${Math.round(z * 2)}`, ranger = (m, k, v) => { const l = m.get(k); if (l) l.push(v); else m.set(k, [v]); };
   // les rues, par morceaux de 24 m au plus, dans une grille ; et ce qui part de chaque carrefour
@@ -49,11 +50,16 @@ export function creerPassants(routes, solide, { ox = 0, oz = 0, nombre = 14, gra
 
   // ── marcher sur un trottoir ──
   const px = (u, i) => u.q.p[2 * i], pz = (u, i) => u.q.p[2 * i + 1], points = (u) => u.q.p.length / 2;
+  /** De l'axe de la rue à la bordure, du côté où marche u : mesurée devant lui, elle le suit sans à-coup. */
+  function demiRue(u, bx, bz, nx, nz) {
+    if (!bord || u.q.l < 3) return u.q.l / 2; let d = 0; const m = u.q.l / 2 + 4; while (d < m && bord(bx + nx * d - ox, bz + nz * d - oz) > 0) d += 0.25;
+    if (d >= m || d < 0.5) d = u.large ?? u.q.l / 2; u.large = u.large == null ? d : u.large + borne(d - u.large, -0.03, 0.03); return u.large;
+  }
   /** Le point du trottoir, à t mètres du dernier coin : à 1,25 m du bord, plus près de la rue si un mur dépasse. */
   function trottoir(u) {
     const ax = px(u, u.i), az = pz(u, u.i), dx = px(u, u.i + u.s) - ax, dz = pz(u, u.i + u.s) - az, l = hypot(dx, dz) || 1, ux = dx / l, uz = dz / l, nx = -uz * u.cote, nz = ux * u.cote, bx = ox + ax + ux * min(u.t, l), bz = oz + az + uz * min(u.t, l);
-    u.l = l; u.ux = ux; u.uz = uz; u.nx = nx; u.nz = nz;
-    for (const o of u.q.l < 3 ? [0] : [u.q.l / 2 + (u.genre === 'deux' ? 1.6 : 1.25), u.q.l / 2 + 0.7, u.q.l / 2 + 0.2, u.q.l / 2 - 0.6]) { u.cx = bx + nx * o; u.cz = bz + nz * o; if (!mur(u.cx, u.cz) && !mur(u.cx + nx * 0.4, u.cz + nz * 0.4)) return true; }
+    u.l = l; u.ux = ux; u.uz = uz; u.nx = nx; u.nz = nz; const e = demiRue(u, bx, bz, nx, nz);
+    for (const o of u.q.l < 3 ? [0] : [e + (u.genre === 'deux' ? 1.6 : 1.25), e + 0.7, e + 0.2, e - 0.6]) { u.o = o; u.cx = bx + nx * o; u.cz = bz + nz * o; if (!mur(u.cx, u.cz) && !mur(u.cx + nx * 0.4, u.cz + nz * 0.4)) return true; }
     return false;
   }
   /** Avance le point suivi ; au carrefour, il prend une autre rue, tout droit de préférence ; au bout d'une impasse, il revient. */
@@ -64,7 +70,7 @@ export function creerPassants(routes, solide, { ox = 0, oz = 0, nombre = 14, gra
       if (u.i === fin) {
         const vus = (bouts.get(bout(px(u, fin), pz(u, fin))) ?? []).filter((b) => b.q !== u.q); let choix = null, mieux = 0;
         for (const b of vus) { const j = b.i + b.s, dx = b.q.p[2 * j] - b.q.p[2 * b.i], dz = b.q.p[2 * j + 1] - b.q.p[2 * b.i + 1], c = (dx * u.ux + dz * u.uz) / (hypot(dx, dz) || 1), k = (0.35 + r()) * (1.3 + c) * (b.q.l < 3 ? 0.4 : 1); if (k > mieux) { mieux = k; choix = b; } }
-        if (choix) { u.q = choix.q; u.i = choix.i; u.s = choix.s; } else { u.s = -u.s; u.cote = -u.cote; }
+        if (choix) { u.q = choix.q; u.i = choix.i; u.s = choix.s; u.large = null; } else { u.s = -u.s; u.cote = -u.cote; }
       }
     }
     trottoir(u);
@@ -94,10 +100,10 @@ export function creerPassants(routes, solide, { ox = 0, oz = 0, nombre = 14, gra
   function poser(u, x, z, r0, r1, vu = () => false) {
     const bonne = (X, Z) => { const d = hypot(X - x, Z - z); return d > r0 && d < r1 && !dansPlace(X, Z) && !vu(X, Z); };
     const c = coin(x, z, r0, r1, (q) => {
-      u.q = q.q; u.s = r() < 0.5 ? 1 : -1; u.i = u.s > 0 ? q.i : q.i + 1; u.cote = r() < 0.5 ? 1 : -1; const l = hypot(px(u, q.i + 1) - px(u, q.i), pz(u, q.i + 1) - pz(u, q.i)), t = q.t + (r() - 0.5) * q.e; u.t = u.s > 0 ? t : l - t;
+      u.q = q.q; u.s = r() < 0.5 ? 1 : -1; u.i = u.s > 0 ? q.i : q.i + 1; u.cote = r() < 0.5 ? 1 : -1; u.large = null; const l = hypot(px(u, q.i + 1) - px(u, q.i), pz(u, q.i + 1) - pz(u, q.i)), t = q.t + (r() - 0.5) * q.e; u.t = u.s > 0 ? t : l - t;
       if (!trottoir(u) || !bonne(u.cx, u.cz)) return false;
       if (u.genre === 'passe') { // une rue calme, 7 m dégagés, dans l'axe
-        if (u.q.rang < 5 || u.q.l > 6 || u.l < 13 || u.t < 5 || u.t > u.l - 5) return false; const bx = u.cx - u.nx * (u.q.l / 2 + 1.25), bz = u.cz - u.nz * (u.q.l / 2 + 1.25), d = 3.2 + r() * 0.7; u.milieu = { x: bx, z: bz, d }; u.p = [-1, 1].map((k) => ({ x: bx + u.ux * d * k, z: bz + u.uz * d * k }));
+        if (u.q.rang < 5 || u.q.l > 6 || u.l < 13 || u.t < 5 || u.t > u.l - 5) return false; const bx = u.cx - u.nx * u.o, bz = u.cz - u.nz * u.o, d = 3.2 + r() * 0.7; u.milieu = { x: bx, z: bz, d }; u.p = [-1, 1].map((k) => ({ x: bx + u.ux * d * k, z: bz + u.uz * d * k }));
         return u.p.every((p) => !gene(p.x, p.z, 0.5) && !dansPlace(p.x, p.z)) && solide.libre(u.p[0].x - ox, u.p[0].z - oz, u.p[1].x - ox, u.p[1].z - oz, 0.4) >= 1;
       }
       if (u.genre === 'trois' || u.genre === 'duo') { const a0 = r() * 2 * PI, R = u.n === 2 ? 0.52 : 0.72; u.p = Array.from({ length: u.n }, (_, k) => { const a = a0 + (k / u.n) * 2 * PI + (r() - 0.5) * 0.35; return { x: u.cx + sin(a) * R, z: u.cz + cos(a) * R }; }); return u.p.every((p) => !gene(p.x, p.z, PLACE)); }

@@ -25,7 +25,7 @@ from PIL import Image, ImageChops, ImageDraw, ImageFilter
 Image.MAX_IMAGE_PIXELS = None
 
 VILLES = {  # centre (lat, lon), demi-côté (m)
-    'roubaix': (50.6895, 3.1800, 1550),
+    'roubaix': (50.6895, 3.1832, 1775),
     'marcq': (50.66465, 3.09350, 900),
     'peronne': (50.56420, 3.17150, 900),
 }

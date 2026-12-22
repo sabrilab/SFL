@@ -13,19 +13,24 @@ import { VILLES, REGIONS, AUTOUR, villesDe } from './geo.js';
 import { image, unie } from './matieres.js';
 import { creerLumiere, eclairer } from './lumiere.js';
 
-/** Les trottoirs de chaque monde : des dalles de béton, des petits pavés portugais, des carreaux serrés et leur bande jaune. */
+/** Les trottoirs de chaque monde : de l'enrobé et des dalles de béton, des petits pavés portugais, des carreaux serrés et leur bande jaune. ph : la photo, floutée. */
 const TROTTOIRS = {
-  nord: `vec3 trottoir(vec2 q, vec2 p, float s, float dist, float t) {
+  // (dans le Nord, un trottoir est en enrobé gris ou rouge, rapiécé ; les dalles sont au centre, là où la photo est claire)
+  nord: `vec3 trottoir(vec2 q, vec2 p, float s, float dist, float t, vec3 ph) {
       float net = 1. - smoothstep(8., 30., dist), k0 = texture2D(tBruit, p / 57.).g; vec2 g = q / vec2(.6, .45), i = floor(g), f = abs(fract(g) - .5) * vec2(.6, .45);
       float joint = smoothstep(.016, .004, min(.3 - f.x, .225 - f.y)) * net; vec3 c = mix(vec3(.158, .152, .143), vec3(.222, .212, .195), t) * (1. + (h2(i) - .5) * .24 * net);
       c = mix(c, vec3(.055, .053, .049), joint * .8);
-      c = mix(c, vec3(.098, .097, .099) * (.8 + t * .5) * (1. + (texture2D(tBruit, p / 1.7).r - .5) * .5 * net), smoothstep(.50, .515, k0)); // par endroits, refait en enrobé
-      return c; }`,
-  rio: `vec3 trottoir(vec2 q, vec2 p, float s, float dist, float t) {
+      vec4 a = texture2D(tBruit, p / 1.3), b = texture2D(tBruit, p / 5.9); float rouge = smoothstep(.018, .055, ph.r - ph.g), lot = h2(floor(vec2(q.x / 17. + k0 * 2., 3.)));
+      vec3 e = mix(vec3(.082, .081, .083), vec3(.138, .134, .129), clamp(b.g * .55 + t * .35 + (lot - .5) * .5, 0., 1.)); e = mix(e, vec3(.190, .098, .072) * (.72 + b.g * .30 + t * .25), rouge * .9); e *= 1. + (a.r - .5) * .40 * net;
+      vec2 n = floor(vec2(q.x / 7.3, 1.)), z = vec2((fract(q.x / 7.3) - .5) * 7.3 - (h2(n) - .5) * 4., s + .75 + h2(n + 7.) * .9), o = abs(z) - vec2(.35 + h2(n + 3.) * 1.5, .32); float x = max(o.x, o.y); // une saignée rebouchée devant une maison sur deux
+      if (h2(n + 5.) > .5) { e = mix(e, vec3(.066, .066, .070) * (1. + (a.r - .5) * .3 * net), smoothstep(.02, -.02, x) * .75); e *= 1. - .35 * smoothstep(.04, .0, abs(x)) * net; }
+      e *= 1. - .30 * smoothstep(.62, .78, texture2D(tBruit, p / 2.7 + .4).g) * net * (1. - rouge * .5); // le chewing-gum et l'usure
+      return mix(e, c, smoothstep(.27, .37, dot(ph, vec3(.3, .5, .2)) + (k0 - .5) * .08)); }`,
+  rio: `vec3 trottoir(vec2 q, vec2 p, float s, float dist, float t, vec3 ph) {
       float net = 1. - smoothstep(6., 24., dist); vec4 v = texture2D(tBruit, p / 1.35); float onde = sin(q.x * 1.45 + sin(q.x * .5) * .4) * .32 + q.y;
       float noir = smoothstep(.47, .53, abs(fract(onde / 1.9) - .5) * 1.7); vec3 c = mix(vec3(.50, .48, .43), vec3(.075, .072, .07), noir * .92) * (.82 + t * .34);
       return mix(c, vec3(.16, .15, .13), smoothstep(.62, .95, v.a) * net * .75) * (1. + (v.r - .5) * .16 * net); }`,
-  tokyo: `vec3 trottoir(vec2 q, vec2 p, float s, float dist, float t) {
+  tokyo: `vec3 trottoir(vec2 q, vec2 p, float s, float dist, float t, vec3 ph) {
       float net = 1. - smoothstep(7., 26., dist); vec2 g = q / .3, i = floor(g), f = abs(fract(g) - .5) * .3; float joint = smoothstep(.012, .003, .15 - max(f.x, f.y)) * net;
       vec3 c = mix(vec3(.20, .198, .20), vec3(.285, .28, .275), h2(i) * .7 * net + t * .5); c = mix(c, vec3(.07), joint * .7);
       float b = smoothstep(.17, .15, abs(s + 1.05)); vec2 d = fract(q / .075) - .5; float plot = smoothstep(.40, .28, length(d)) * (1. - smoothstep(5., 16., dist)); // la bande des aveugles
@@ -118,7 +123,7 @@ export function creerSol(monde = 'nord', U = creerLumiere()) {
         // une place pavée : des rangs de grès, bombés
         float pave = max(1. - smoothstep(uPaves[0].z - 2., uPaves[0].z, distance(l, uPaves[0].xy)), 1. - smoothstep(uPaves[1].z - 2., uPaves[1].z, distance(l, uPaves[1].xy))) * (1. - vert);
         if (pave > .001) { float rang = floor(ru.y / .16); vec2 g = vec2(ru.x / .23 + mod(rang, 2.) * .5, ru.y / .16), f = abs(fract(g) - .5); float b = smoothstep(.5, .36, max(f.x, f.y)); vec3 k = mix(vec3(.125, .119, .113), vec3(.245, .228, .206), h2(floor(g))) * (.8 + tache * .35); z = mix(z, mix(mix(k, vec3(.178, .167, .152) * (.8 + tache * .35), smoothstep(14., 50., dist)), vec3(.048, .044, .039), (1. - b) * (1. - smoothstep(10., 32., dist))), pave); }
-        z = mix(z, trottoir(ru, l, s, dist, tache), smoothstep(-2.7, -2.55, s) * (1. - smoothstep(.30, .55, texture2D(tSol, enUv(l, dVille), 3.).g / max(max(texture2D(tSol, enUv(l, dVille), 3.).r, texture2D(tSol, enUv(l, dVille), 3.).b), .02) * 4. - 4.2)) * (1. - sable));
+        vec3 ph = texture2D(tSol, enUv(l, dVille), 3.).rgb; z = mix(z, trottoir(ru, l, s, dist, tache, ph), smoothstep(-2.7, -2.55, s) * (1. - smoothstep(.30, .55, ph.g / max(max(ph.r, ph.b), .02) * 4. - 4.2)) * (1. - sable));
         float aa = clamp(dist * .010, .02, .5), bordure = smoothstep(-.17 - aa, -.17 + aa, s), pierre = 1. - .5 * smoothstep(.485, .497, abs(fract(ru.x) - .5)) * net;
         vec3 granit = vec3(.27, .262, .25) * (.74 + n1.g * .40 + grain * .3) * pierre; z = mix(z, granit, bordure);
         // le caniveau (deux rangs de pavés), puis la chaussée, plus sale au bord
@@ -148,7 +153,7 @@ export function creerSol(monde = 'nord', U = creerLumiere()) {
         totalEmissiveRadiance += ce * fE * mouil * mix(.62, 1., flaque) + uCSoleil * pow(max(dot(rE, uSoleil), 0.), mix(70., 420., flaque)) * mouil * .8 * (1. - uCouvert);
       }`);
   };
-  mat.customProgramCacheKey = () => `bola-sol-v3-${monde}`; eclairer(mat, U, { ombrage: 0.42 });
+  mat.customProgramCacheKey = () => `bola-sol-v4-${monde}`; eclairer(mat, U, { ombrage: 0.42 });
   const mesh = new THREE.Mesh(disque(), mat); mesh.receiveShadow = true; mesh.frustumCulled = false; mesh.name = 'sol';
   const rang = Object.fromEntries(noms.map((n, k) => [n, k]));
   return {
