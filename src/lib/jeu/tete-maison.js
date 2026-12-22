@@ -199,19 +199,26 @@ function base(kit) {
   // le crâne une deuxième fois, là où il y aura des cheveux : seules les longues arêtes du haut sont coupées, et chaque
   // triangle suit ses arêtes coupées (pas de fente entre les zones)
   const coupe = (a, b) => (IL[a] >= 0 && P[a * 3 + 1] > 11.5 && P[b * 3 + 1] > 11.5 && (P[a * 3 + 2] < 8.6 || P[a * 3 + 1] > 15.5) && Math.hypot(P[a * 3] - P[b * 3], P[a * 3 + 1] - P[b * 3 + 1], P[a * 3 + 2] - P[b * 3 + 2]) > 0.75 ? milieu(a, b) : -1);
-  const pointu = (a, b) => (a < b ? coupe(a, b) : coupe(b, a));
-  for (let tour = 0; tour < 2; tour++) {
+  let permis = null; // les seuls points où couper (null : tous)
+  const pointu = (a, b) => { if (a > b) [a, b] = [b, a]; return permis && !permis.has(mil.get(a * 65536 + b)) ? -1 : coupe(a, b); };
+  const couper = (T) => {
     const T3 = [];
-    for (let t = 0; t < T2.length; t += 3) {
-      let [a, b, c] = [T2[t], T2[t + 1], T2[t + 2]], d = pointu(a, b), e = pointu(b, c), f = pointu(c, a);
+    for (let t = 0; t < T.length; t += 3) {
+      let [a, b, c] = [T[t], T[t + 1], T[t + 2]], d = pointu(a, b), e = pointu(b, c), f = pointu(c, a);
       const nb = (d >= 0) + (e >= 0) + (f >= 0);
       if (!nb) { T3.push(a, b, c); continue; }
       if (nb === 3) { T3.push(a, d, f, d, b, e, f, e, c, d, e, f); continue; }
       while (nb === 1 ? d < 0 : f >= 0) [a, b, c, d, e, f] = [b, c, a, e, f, d]; // une coupe : sur ab ; deux : sur ab et bc
       if (nb === 1) T3.push(a, d, c, d, b, c); else T3.push(d, b, e, a, d, e, a, e, c);
     }
-    T2.length = 0; for (const v of T3) T2.push(v);
-  }
+    return T3;
+  };
+  const fin = couper(couper(T2));
+  // (22/12) la liste montrée en jeu : les triangles du kit, le crâne coupé en plus (les boucles), sur des points de la fine
+  // seulement (un point à elle n'aurait pas de normale). La fine ne sert qu'à former et à peindre la tête : trois fois moins
+  // de triangles à l'écran.
+  permis = new Set(fin);
+  const LEGER = couper(couper(IX));
   // les points cousus (même place, dépliage différent) : un seul numéro pour les normales
   const cles = new Map(), soude = new Int32Array(P.length / 3);
   for (let i = 0; i < soude.length; i++) { const k = `${Math.round(P[i * 3] * 2e3)},${Math.round(P[i * 3 + 1] * 2e3)},${Math.round(P[i * 3 + 2] * 2e3)},${IL[i] < 0}`; let v = cles.get(k); if (v === undefined) { v = cles.size; cles.set(k, v); } soude[i] = v; }
@@ -222,14 +229,14 @@ function base(kit) {
   const K = { y0: -6, pas: 0.5, w: [], a: [], r: [] };
   for (let y = K.y0; y <= 21.5; y += K.pas) {
     let w = 0, a = -99, r = 99;
-    for (let t = 0; t < T2.length; t += 3) for (let k = 0; k < 3; k++) {
-      const i = T2[t + k], j = T2[t + ((k + 1) % 3)], yi = P[i * 3 + 1], yj = P[j * 3 + 1]; if (IL[i] < 0 || yi > y || yj <= y) continue;
+    for (let t = 0; t < fin.length; t += 3) for (let k = 0; k < 3; k++) {
+      const i = fin[t + k], j = fin[t + ((k + 1) % 3)], yi = P[i * 3 + 1], yj = P[j * 3 + 1]; if (IL[i] < 0 || yi > y || yj <= y) continue;
       const f = (y - yi) / (yj - yi), x = Math.abs(mel(P[i * 3], P[j * 3], f)), z = mel(P[i * 3 + 2], P[j * 3 + 2], f);
       if (Math.max(oreille[i], oreille[j]) < 0.3) w = Math.max(w, x); a = Math.max(a, z); r = Math.min(r, z);
     }
     K.w.push(w); K.a.push(a); K.r.push(r);
   }
-  BASE = { P: Float32Array.from(P), N: Float32Array.from(N), UV: Float32Array.from(UV), IL: Int8Array.from(IL), IX: Uint16Array.from(T2), soude, nS: cles.size, oreille, K };
+  BASE = { P: Float32Array.from(P), N: Float32Array.from(N), UV: Float32Array.from(UV), IL: Int8Array.from(IL), IX: Uint16Array.from(fin), LEGER: Uint16Array.from(LEGER), soude, nS: cles.size, oreille, K };
   return BASE;
 }
 const lireK = (K, t, y) => { const v = borne((y - K.y0) / K.pas, 0, t.length - 1.001), i = v | 0; return mel(t[i], t[i + 1], v - i); };
@@ -418,7 +425,7 @@ export async function creerTeteMaison(face, profil, { taille = 1024 } = {}) {
 
   const geo = new THREE.BufferGeometry(), Q = new Float32Array(P.length);
   for (let i = 0; i < n; i++) { Q[i * 3] = (P[i * 3] / 100) * UNITE; Q[i * 3 + 1] = (P[i * 3 + 1] / 100 + LEVER) * UNITE; Q[i * 3 + 2] = (P[i * 3 + 2] / 100) * UNITE; }
-  geo.setAttribute('position', new THREE.BufferAttribute(Q, 3)); geo.setAttribute('normal', new THREE.BufferAttribute(N, 3)); geo.setAttribute('uv', new THREE.BufferAttribute(U.slice(), 2)); geo.setIndex(new THREE.BufferAttribute(I.slice(), 1));
+  geo.setAttribute('position', new THREE.BufferAttribute(Q, 3)); geo.setAttribute('normal', new THREE.BufferAttribute(N, 3)); geo.setAttribute('uv', new THREE.BufferAttribute(U.slice(), 2)); geo.setIndex(new THREE.BufferAttribute(B.LEGER.slice(), 1));
   const mat = new THREE.MeshStandardMaterial({ map, normalMap: relief, roughness: 0.6, metalness: 0 });
   const tete = new THREE.Mesh(geo, mat);
   tete.castShadow = true; tete.name = 'tete_pate';
