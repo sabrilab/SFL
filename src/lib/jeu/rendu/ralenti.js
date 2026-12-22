@@ -19,7 +19,10 @@
 // un fondu au noir de 0,18 s entre deux plans (par l'exposition : aucune passe de plus). Un toucher, A / ✕, Entrée ou
 // Espace passe le ralenti. Mouvement réduit : jamais de ralenti (ni de plan qui bouge).
 // (15/12) des variantes d'un but à l'autre (célébration en gros plan, plan aérien) ; (17/12) le plan de la frappe,
-// derrière l'épaule du buteur, et le gros plan qui tourne autour de lui : VARIANTES_RALENTI ci-dessous.
+// derrière l'épaule du buteur, et le gros plan qui tourne autour de lui : VARIANTES_RALENTI ci-dessous. (22/12) en salle, le
+// plan aérien passe sous la charpente (info.plafond : la hauteur libre) ; le gros plan reste sur la pelouse ; chaque plan dit
+// ce qui est net (c.net, en m ; 0 : tout), l'arrière-plan se floute derrière (rendu/image.js, flou).
+import { ecartPelouse } from './camera.js';
 
 export const PLANS_RALENTI = [
   { nom: 'derriere', de: -2.2, a: 0.6, vitesse: 0.6 },
@@ -222,9 +225,9 @@ export function cameraPlan(c, plan, info, balle, dt, premier) {
     // le buteur en gros plan, de face, à hauteur de visage (info.cible : où il est et vers où il regarde, à cette image) ;
     // la caméra le suit par un filtre doux ; (17/12) elle tourne lentement autour de lui (0,28 rad/s) en se rapprochant
     const C = info.cible ?? { x: info.buteur.x, z: info.buteur.z, fx: 0, fz: -s };
-    if (premier || c.orbite == null) c.orbite = 0;
+    if (premier || c.orbite == null) { c.orbite = 0; c.ecart = ecartPelouse(C, Math.atan2(C.fx, C.fz) - 0.2, 2.6); }
     c.orbite += dt;
-    const a0 = Math.atan2(C.fx, C.fz) - 0.35 + c.orbite * 0.28, d = Math.max(1.9, 2.6 - c.orbite * 0.18);
+    const a0 = Math.atan2(C.fx, C.fz) - 0.35 + c.ecart + c.orbite * 0.28, d = Math.max(1.9, 2.6 - c.orbite * 0.18);
     const vx = C.x + Math.sin(a0) * d, vz = C.z + Math.cos(a0) * d;
     if (premier || c.cx == null) { c.cx = C.x; c.cz = C.z; c.vx = vx; c.vz = vz; }
     else { const k = 1 - Math.exp(-dt * 5); c.cx += (C.x - c.cx) * k; c.cz += (C.z - c.cz) * k; c.vx += (vx - c.vx) * k; c.vz += (vz - c.vz) * k; }
@@ -233,14 +236,19 @@ export function cameraPlan(c, plan, info, balle, dt, premier) {
     c.fov = 40;
   } else if (plan.nom === 'aerien') {
     // de très loin et de très haut, derrière le rond central : tout le camp, le tir qui file vers le but
-    pos.x = (info.buteur.x >= 0 ? 1 : -1) * 3.5; pos.y = 24; pos.z = info.zBut - s * 27;
-    regard.x = suivi.x * 0.25; regard.y = 0; regard.z = info.zBut - s * 8 + (suivi.z - (info.zBut - s * 8)) * 0.2;
-    c.fov = 58;
+    const cote = info.buteur.x >= 0 ? 1 : -1;
+    if (info.plafond) { pos.x = cote * 6.4; pos.y = info.plafond; pos.z = info.zBut - s * 17.5; c.fov = 64; } // (en salle : une grue, sous le cube)
+    else { pos.x = cote * 3.5; pos.y = 24; pos.z = info.zBut - s * 27; c.fov = 58; }
+    regard.x = suivi.x * 0.25; regard.y = 0; regard.z = info.zBut - s * (info.plafond ? 5 : 8); regard.z += (suivi.z - regard.z) * 0.2;
   } else {
     // du cube : en plongée entre le buteur et le but, la balle au centre
     pos.x = suivi.x * 0.6 + 0.01; pos.y = 10.5; pos.z = (suivi.z + info.zBut) / 2 - s * 2.2;
     regard.x = suivi.x; regard.y = 0; regard.z = (suivi.z * 2 + info.zBut) / 3;
     c.fov = 46;
   }
+  // la mise au point : le buteur (la frappe, la célébration), la balle au ras du sol ; vus de haut ou du but, tout est net
+  c.net = plan.nom === 'celebration' ? Math.hypot(pos.x - regard.x, pos.z - regard.z) + 0.5
+    : plan.nom === 'frappe' ? Math.max(4.2, Math.hypot(pos.x - suivi.x, pos.z - suivi.z) + 0.6)
+      : plan.nom === 'rasant' ? Math.max(3.5, Math.hypot(pos.x - suivi.x, pos.z - suivi.z) + 0.8) : 0;
   return c;
 }

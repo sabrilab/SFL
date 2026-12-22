@@ -915,7 +915,7 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, equ
           }
           if (!reduit) { ralenti = 0.3; ralentiFin = 1.1; }
           // (lot 4) le ralenti du but en plusieurs angles, joué quand la célébration a été vue (rendu/ralenti.js)
-          if (!banc.auto || banc.ralenti) { const B = M.joueurs[e.j]; armerRalenti(RL, M.t, { zBut: butDe(1 - e.e), xBut: M.balle.p.x, buteur: { x: B.p.x, z: B.p.z }, j: e.j, cible: { x: B.p.x, z: B.p.z, fx: 0, fz: 0 }, tir: dernierTir && dernierTir.j === e.j && M.t - dernierTir.t < 3 ? { x: dernierTir.x, z: dernierTir.z } : null }); }
+          if (!banc.auto || banc.ralenti) { const B = M.joueurs[e.j]; armerRalenti(RL, M.t, { plafond: hippodrome ? 0 : 7.8, zBut: butDe(1 - e.e), xBut: M.balle.p.x, buteur: { x: B.p.x, z: B.p.z }, j: e.j, cible: { x: B.p.x, z: B.p.z, fx: 0, fz: 0 }, tir: dernierTir && dernierTir.j === e.j && M.t - dernierTir.t < 3 ? { x: dernierTir.x, z: dernierTir.z } : null }); }
           secouer(e.e, EFFETS.but(), [30, 40, 60]);
           break;
         case 'engagement': etat.message = null; etat.buteur = null; break;
@@ -1160,6 +1160,7 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, equ
     const ox = asp <= 1.3 ? 0 : milieu + Math.min(0.42, 360 / cw) * demi, oy = asp < 0.9 ? -0.55 * d * t : 0;
     camera.position.copy(versMondeJeu({ x: ox, y: 1.15, z: d }, w));
     camera.lookAt(versMondeJeu({ x: ox, y: 0.98 + oy, z: 0 }, w));
+    flou.force = 1; flou.net = d + 0.55; flou.ouverture = 0.55; // (les enseignes du fond se lisent encore)
     for (const v of vus) if (v.perso.racine.visible) regarder(v.perso, camera.position, 0.85);
     const px = vitrine.pote ? ECART_V : PLACE_V;
     const v = versMondeJeu({ x: px, y: 0.95, z: 0 }, new THREE.Vector3()).project(camera);
@@ -1239,15 +1240,29 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, equ
 
   const horlogeTexte = (s) => { const t = Math.max(0, Math.ceil(s)); return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`; };
 
+  const autresVus = vus.map(() => ({ x: 0, z: 0 }));
+  /** Un joueur entre la caméra et celui qu'elle filme (la place j), ou collé à elle, est caché le temps de l'image (pos et cible : repère du jeu, ou vu : sens −1). */
+  function degagerVue(pos, cible, j, sens = 1) {
+    const bx = cible.x - pos.x, bz = cible.z - pos.z, L2 = bx * bx + bz * bz || 1;
+    for (let k = 0; k < vus.length; k++) {
+      const r = vus[k].perso.racine;
+      if (k === j || !r.visible) continue;
+      const px = r.position.x * sens - pos.x, pz = r.position.z * sens - pos.z, u = (px * bx + pz * bz) / L2;
+      if (u < 0.92 && Math.hypot(px - bx * Math.max(0, u), pz - bz * Math.max(0, u)) < 0.7) r.visible = false;
+    }
+  }
+
   function majCamera(dt) {
     const M = m();
     const salon = vitrineActive(); if (lumiereDecor) pl.scene.userData.lumiere = salon ? lumiereSalon : lumiereDecor;
     if (salon) { cameraVitrine(); return; }
+    flou.force = 0; flou.ouverture = 1;
     // le banc peut poser la caméra (plan serré, immobile pendant la pose : aucun tremblement)
     if (cam.fixe) {
       cam.pos.set(...cam.fixe.pos); cam.regard.set(...cam.fixe.regard);
       versMonde(cam.pos, camera.position);
       camera.lookAt(versMonde(cam.regard, w));
+      if (cam.fixe.net) { flou.force = 1; flou.net = cam.fixe.net; }
       return;
     }
     const ph = M.phase;
@@ -1273,7 +1288,11 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, equ
     E.moi = null; E.chute = seul && chute.point ? chute.point : null;
     if (jh) { const d = Math.hypot(jh.x - bInterp.x, jh.z - bInterp.z); if (d < 13) { moiVu.x = jh.x; moiVu.z = jh.z; moiVu.part = Math.min(1, (13 - d) / 3); E.moi = moiVu; } }
     E.duel = ph === 'jeu' && duelPresDuBut(M, porteur(M));
+    const filme = face ? ph === 'but' && cam.buteur != null ? cam.buteur : placeDe(moi) : -1, sens = miroir ? -1 : 1;
+    if (face) for (let i = 0; i < vus.length; i++) { const v = vus[i].interp, a = autresVus[i]; a.x = i === filme || M.joueurs[i].absent ? 1e3 : v.x * sens; a.z = v.z * sens; }
+    E.autres = face ? autresVus : null;
     majCameraTele(tele, E, dt);
+    if (face && ph !== 'intro' && !reduit) degagerVue(tele.pos, E.celebre, filme, sens);
     cam.pos.set(tele.pos.x, tele.pos.y, tele.pos.z); cam.regard.set(tele.regard.x, tele.regard.y, tele.regard.z);
     cam.recul = tele.recul;
     versMonde(cam.pos, camera.position);
@@ -1290,7 +1309,15 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, equ
       if (Math.abs(camera.fov - fov) > 0.01) { camera.fov = fov; camera.updateProjectionMatrix(); }
       arrFov = true;
     } else if (arrFov) { arrFov = false; camera.fov = cw > ch ? 34 : 60; camera.updateProjectionMatrix(); }
+    // (22/12) un joueur filmé en pied (la présentation, le but, la fin) : le décor se floute derrière lui à mesure que la caméra
+    // arrive, et redevient net quand elle repart
+    flouT = tele.coupe ? (face ? 1 : 0) : flouT + ((face ? 1 : 0) - flouT) * (1 - Math.exp(-dt * 6));
+    if (face) flouQui = vus[ph === 'but' && cam.buteur != null ? cam.buteur : placeDe(moi)].interp;
+    if (flouQui && flouT > 0.02) { const d = camera.position.distanceTo(versMondeJeu({ x: flouQui.x, y: 1.2, z: flouQui.z }, w)); flou.force = flouT * clamp((9 - d) / 3.5, 0, 1); flou.net = d + 0.7; }
   }
+  // (22/12) le flou d'arrière-plan (rendu/image.js) : l'accueil, un joueur filmé en pied et les ralentis ; jamais en jeu
+  const flou = pl.image.flou;
+  let flouT = 0, flouQui = null;
   const arrPos = new THREE.Vector3(), arrVise = new THREE.Vector3();
   let arrFov = false;
 
@@ -1365,20 +1392,13 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, equ
     cameraPlan(camR, o.plan, RL.info, balle.position, dtReel, premier);
     // (15/12, reste : « un joueur passe parfois devant la caméra du gros plan ») au gros plan et au plan de la frappe, un
     // joueur entre la caméra et le buteur est caché le temps de l'image (la suivante le repose depuis le tampon)
-    if ((o.plan.nom === 'celebration' || o.plan.nom === 'frappe') && RB) {
-      const ax = camR.pos.x, az = camR.pos.z, bx = RB.position.x - ax, bz = RB.position.z - az, L2 = bx * bx + bz * bz || 1;
-      for (let k = 0; k < vus.length; k++) {
-        const r = vus[k].perso.racine;
-        if (k === RL.info.j || !r.visible) continue;
-        const px = r.position.x - ax, pz = r.position.z - az, u = (px * bx + pz * bz) / L2;
-        if (u < 0.92 && Math.hypot(px - bx * Math.max(0, u), pz - bz * Math.max(0, u)) < 0.7) r.visible = false;
-      }
-    }
+    if ((o.plan.nom === 'celebration' || o.plan.nom === 'frappe') && RB) degagerVue(camR.pos, RB.position, RL.info.j);
     const f = cw > ch ? camR.fov * 0.62 : camR.fov;
     if (camera.fov !== f) { camera.fov = f; camera.updateProjectionMatrix(); }
     versMondeJeu(camR.pos, camera.position);
     camera.lookAt(versMondeJeu(camR.regard, w));
     renderer.toneMappingExposure = expoBase * (1 - o.noir);
+    flou.force = camR.net ? 1 : 0; flou.net = camR.net || 4;
     ombres.maj(vus, balle.position, true, kBalle);
     pl.capsules?.maj(vus, versMondeJeu(balle.position, w), R * kBalle);
     filet?.suivre(balle.position, o.t);
@@ -1410,7 +1430,7 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, equ
   const echelleMin = () => (niveau >= 4 ? 0.5 : 0.7);
   function poserNiveau(n) {
     niveau = clamp(n, 0, NIVEAU_MAX);
-    pl.image.halo.enabled = niveau < 3;
+    pl.image.halo.enabled = niveau < 3; pl.image.flou.permis = niveau < 3;
     if (pl.flashs) pl.flashs.visible = niveau < 2;
     if (sieges) sieges.visible = niveau < 3;
     pl.image.lissage.enabled = lissage0 && niveau < 4;
@@ -1754,7 +1774,7 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, equ
         return { pas: S.pas ?? 0 };
       },
       /** un plan fixe (repère du jeu) pour les captures ; camera(null) rend la caméra de la télé */
-      camera: (pos, regard) => { cam.fixe = pos ? { pos, regard } : null; },
+      camera: (pos, regard, net = 0) => { cam.fixe = pos ? { pos, regard, net } : null; }, // (net : la distance où le flou commence, en m)
       /** (bola-app#32, lot B) un point du jeu (x, y, z) à l'écran (px CSS du conteneur), pour annoter les captures */
       corpsEntier,
       projeter: (x, y, z) => { const v = versMondeJeu({ x, y, z }, new THREE.Vector3()).project(camera); return { x: ((v.x + 1) / 2) * cw, y: ((1 - v.y) / 2) * ch, devant: v.z < 1 }; },
