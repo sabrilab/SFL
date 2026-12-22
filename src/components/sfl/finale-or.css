@@ -1,0 +1,61 @@
+/*
+ * Le « Je viens » de la finale, en or (Bola, 21/12 : « quand ça se valide,
+ * un effet doré ») : la piste, ses pixels, puis le sceau posé. Seulement
+ * sous .finale-or (annonce-finale.tsx) ; ailleurs le geste reste vert.
+ */
+.finale-or .glisse-piste {
+  --g-ton: 243 210 122;
+  --g-texte: #f6dc8f;
+  --g-reflet: #fff3c8;
+}
+:is(.finale-or.scelle--vert, .finale-or .scelle--vert) {
+  --s-ton: 243 210 122;
+  --s-texte: #f6dc8f;
+  --s-sombre: #3a2808;
+  background-image: linear-gradient(115deg, rgb(168 121 42 / 0.35), rgb(246 220 143 / 0.28) 40%, rgb(255 243 200 / 0.4) 50%, rgb(217 169 71 / 0.3) 65%, rgb(156 109 34 / 0.35));
+  background-size: 240% 100%;
+  box-shadow: inset 0 0 0 1.5px rgb(243 210 122 / 0.75), 0 0 26px rgb(243 200 110 / 0.35);
+  animation: finale-or-reflet 3s ease-in-out infinite;
+}
+@keyframes finale-or-reflet {
+  0%, 100% { background-position: 100% 0; }
+  50% { background-position: 0% 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  :is(.finale-or.scelle--vert, .finale-or .scelle--vert) { animation: none; }
+}
+
+/* L'ouverture de la finale (intro-finale.tsx) : une vidéo de 5 s en 9:16,
+ * posée sur le noir de sa propre image. */
+.intro-finale {
+  position: fixed;
+  inset: 0;
+  z-index: 2147483000; /* au-dessus des toasts (sonner) */
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #000;
+  animation: intro-finale-entre 0.25s ease both;
+}
+.intro-finale--sort {
+  animation: intro-finale-sort 0.4s ease forwards;
+  pointer-events: none;
+}
+/* La vidéo entière sur tous les écrans (Bola, 21/12 : sur ordinateur, « un zoom énorme ») :
+   à sa taille 9:16, la plus grande qui tienne, ses bords fondus dans le noir pour qu'aucun
+   cadre ne se voie sur un écran large. */
+.intro-finale__video {
+  width: min(100vw, calc(100dvh * 9 / 16));
+  height: auto;
+  aspect-ratio: 9 / 16;
+  object-fit: contain;
+  background: #000;
+  -webkit-mask-image: linear-gradient(to right, transparent 0, #000 8%, #000 92%, transparent 100%),
+    linear-gradient(to bottom, transparent 0, #000 6%, #000 94%, transparent 100%);
+  -webkit-mask-composite: source-in;
+  mask-image: linear-gradient(to right, transparent 0, #000 8%, #000 92%, transparent 100%),
+    linear-gradient(to bottom, transparent 0, #000 6%, #000 94%, transparent 100%);
+  mask-composite: intersect;
+}
+@keyframes intro-finale-entre { from { opacity: 0; } to { opacity: 1; } }
+@keyframes intro-finale-sort { to { opacity: 0; } }

@@ -149,7 +149,37 @@ const emptyAgg = (): Agg => ({
   absInj: 0,
 });
 
-export function entryPP(e: MatchEntry): number {
+/**
+ * La finale de la saison (Bola, 21/12 : « Fais x3 ») : à la J12, tous les
+ * points Pépite du Match 3, la finale du top 10, comptent triple. Le Bronze et
+ * la petite finale comptent normalement. Avec ×2, l'écart maximal d'un match
+ * (≈ 16 points) ne rattrapait pas les 38 points entre le 1er et le 10e.
+ */
+export const FINALE_PEPITE = { j: 12, match: 3, coef: 3 } as const;
+
+/**
+ * Le coefficient de chaque ligne : 3 pour une ligne du Match 3 de la J12,
+ * 1 sinon. Les matchs dans l'ordre où le moteur les numérote (apparierEquipes).
+ */
+export function coefsPepite(saison: Pick<Saison, "entries" | "journees">): (e: MatchEntry) => number {
+  const meta = saison.journees.find((m) => m.j === FINALE_PEPITE.j);
+  if (!meta) return () => 1;
+  const order: string[] = [];
+  for (const e of saison.entries)
+    if (e.j === FINALE_PEPITE.j && e.team && (e.statut === "Présent" || e.extraTime) && !e.vitrine && !neJouePas(e.player) && !order.includes(e.team))
+      order.push(e.team);
+  const finale = apparierEquipes(order, meta.matchsDuJour)[FINALE_PEPITE.match - 1];
+  if (!finale) return () => 1;
+  const equipes = new Set([finale.a, finale.b]);
+  return (e) => (e.j === FINALE_PEPITE.j && e.team && equipes.has(e.team) ? FINALE_PEPITE.coef : 1);
+}
+
+/** Les points Pépite d'une ligne ; `coef` : celui de son match (coefsPepite), 1 par défaut. */
+export function entryPP(e: MatchEntry, coef = 1): number {
+  return coef * ppBrut(e);
+}
+
+function ppBrut(e: MatchEntry): number {
   if (e.extraTime) return (e.buts + e.passes > 0 ? BAREME.extraTime : 0) + (e.pepiteBonus ?? 0);
   // Une ligne qui n'est pas une présence ne rapporte pas le point de présence :
   // un blessé, un suspendu ou un absent justifié est à zéro, comme dans la
@@ -184,6 +214,7 @@ function seasonStatut(profil: string, absInj: number): PlayerStatus {
 
 export function computeStandings(saison: Saison, evolution: Evolution = evolutionDe(saison)): Player[] {
   const roster = rosterMap(saison);
+  const coef = coefsPepite(saison);
   const agg = new Map<string, Agg>();
   const get = (n: string) => {
     let a = agg.get(n);
@@ -194,7 +225,7 @@ export function computeStandings(saison: Saison, evolution: Evolution = evolutio
   for (const e of saison.entries) {
     const a = get(e.player);
     if (e.extraTime) {
-      a.pp += entryPP(e); // extra time : ni présence ni match, juste son +1 et le bonus
+      a.pp += entryPP(e, coef(e)); // extra time : ni présence ni match, juste son +1 et le bonus
       continue;
     }
     // UNE SEULE formule de points, celle de `entryPP` — la même que la colonne
@@ -202,7 +233,7 @@ export function computeStandings(saison: Saison, evolution: Evolution = evolutio
     // absences de son côté et ignorait purement le bonus manuel posé sur une
     // ligne de blessure ou d'absence justifiée : la grille affichait un total,
     // le classement en affichait un autre.
-    a.pp += entryPP(e);
+    a.pp += entryPP(e, coef(e));
     if (e.statut === "Présent") {
       a.matchs += 1;
       a.buts += e.buts;

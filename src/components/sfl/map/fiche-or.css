@@ -1,0 +1,150 @@
+/*
+ * La fiche dorée (Bola, 21/12 : « en mode doré, qu'elle soit un peu
+ * exceptionnelle ») : la page du lieu de la finale (J12, Péronne) passe de
+ * la pelouse à l'or. app/map/page.tsx pose data-or sur la page du lieu
+ * (lib/sfl/finale.ts, ficheEnOr) ; tout le reste vient des jetons de couleur
+ * redéfinis ici, et des boutons du style 16 (styles-ui-2.css), repeints.
+ * Le reflet qui passe sur le titre s'arrête avec « Réduire les animations ».
+ */
+.page-lieu[data-or] {
+  --background: #0d0a04; --foreground: #fff4d6; --card: #1b1508; --card-foreground: #fff4d6;
+  --popover: #221a0a; --popover-foreground: #fff4d6; --primary: #f3d27a; --primary-foreground: #1a1204;
+  --secondary: #2a200c; --secondary-foreground: #fff4d6; --muted: #1b1508; --muted-foreground: #cdb071;
+  --accent: #2a200c; --accent-foreground: #fff4d6; --border: #7a5f26; --input: #7a5f26; --ring: #f3d27a;
+  --vert: #f3d27a; --contraste: #f3d27a;
+  --or: linear-gradient(115deg, #a8792a 0%, #f6dc8f 28%, #fff3c8 42%, #d9a947 60%, #f3d27a 78%, #9c6d22 100%);
+  background:
+    radial-gradient(90% 42% at 50% -6%, rgba(246, 214, 130, 0.30), transparent 62%),
+    radial-gradient(60% 30% at 100% 55%, rgba(201, 150, 60, 0.12), transparent 70%),
+    repeating-linear-gradient(90deg, rgba(255, 220, 140, 0.03) 0 55px, transparent 55px 110px),
+    #0d0a04 !important;
+}
+/* Le nom du lieu en lettrage d'or, cerné de noir. */
+.page-lieu[data-or] .lettrage {
+  color: transparent;
+  background: var(--or);
+  background-size: 220% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  text-shadow: none;
+  -webkit-text-stroke: 1px rgba(60, 40, 8, 0.6);
+  filter: drop-shadow(0 0 1px #000) drop-shadow(0 4px 14px rgba(243, 200, 110, 0.35));
+  animation: fiche-or-reflet 5s ease-in-out infinite;
+}
+@keyframes fiche-or-reflet {
+  0%, 100% { background-position: 100% 0; }
+  50% { background-position: 0% 0; }
+}
+/* « Tu joues dimanche » : la carte pleine devient une plaque d'or. */
+.page-lieu[data-or] section[aria-label="Ton dimanche"] {
+  background: var(--or);
+  color: #1a1204;
+  box-shadow: 0 0 0 1px rgba(255, 240, 190, 0.6) inset, 0 18px 40px rgba(201, 150, 60, 0.28);
+}
+/* Les cartes et blocs : un filet d'or. */
+.page-lieu[data-or] .tuile-match,
+:root[data-style] .page-lieu[data-or] .tuile-match {
+  box-shadow: 0 0 0 2px #e9c46a, 0 0 28px rgba(243, 200, 110, 0.35), 0 13px 26px rgba(0, 0, 0, 0.5) !important;
+}
+/* Les boutons du bas. */
+:root .page-lieu[data-or] .bouton-principal,
+:root[data-style] .page-lieu[data-or] .bouton-principal {
+  background: var(--or) !important;
+  color: #1a1204 !important;
+  border-color: #f3d27a !important;
+}
+:root[data-style] .page-lieu[data-or] :is(.bouton-secondaire, .bouton-givre) {
+  border-color: rgba(243, 210, 122, 0.7) !important;
+  color: #fff4d6 !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  .page-lieu[data-or] .lettrage { animation: none; }
+}
+/* La carte de la finale (sur la Map et dans sa fiche) : un cadre d'or au lieu du blanc. */
+.carte-match--or > button {
+  background: linear-gradient(115deg, #a8792a 0%, #f6dc8f 30%, #fff3c8 45%, #d9a947 65%, #9c6d22 100%) !important;
+  box-shadow: 0 0 30px rgba(243, 200, 110, 0.38), 0 10px 18px rgba(0, 0, 0, 0.45) !important;
+}
+
+/* Sur la Map, le sticker de la finale (map/stade.ts, stk--or) : cadre d'or,
+   stade doré, un halo qui respire et un reflet qui passe sur le cadre. */
+.stk--or .stk__vignette {
+  background: linear-gradient(115deg, #a8792a 0%, #f6dc8f 30%, #fff3c8 45%, #d9a947 65%, #9c6d22 100%);
+  background-size: 240% 100%;
+  box-shadow: 0 0 0 1px rgba(90, 60, 10, 0.5), 0 0 18px 4px rgba(243, 200, 110, 0.55);
+  animation: stk-or-reflet 3.2s ease-in-out infinite, stk-or-halo 2.4s ease-in-out infinite;
+}
+.stk--or .stk__queue { border-top-color: #d9a947; }
+.stk--or .stk__cal-jour { background: #3a2808; color: #f6dc8f; }
+.stk--or .stk__cal { border-color: #f3d27a; }
+.stk--or .stk__nom { background: linear-gradient(115deg, #a8792a, #f6dc8f 40%, #d9a947 70%, #9c6d22); color: #1a1204; }
+.stk--or .stk__etiquette { background: #1a1204; color: #f6dc8f; }
+@keyframes stk-or-reflet {
+  0%, 100% { background-position: 100% 0; }
+  50% { background-position: 0% 0; }
+}
+@keyframes stk-or-halo {
+  0%, 100% { box-shadow: 0 0 0 1px rgba(90, 60, 10, 0.5), 0 0 14px 2px rgba(243, 200, 110, 0.45); }
+  50% { box-shadow: 0 0 0 1px rgba(90, 60, 10, 0.5), 0 0 26px 8px rgba(243, 200, 110, 0.7); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .stk--or .stk__vignette { animation: none; }
+}
+
+/* Le bandeau de la finale en haut de la Map (bandeau-match.tsx) : « Je viens »
+   en or plein, les autres gestes (« Le match », « Y aller ») d'un or sourd. */
+.bandeau-match--or .bandeau-je-viens {
+  background: linear-gradient(115deg, #a8792a 0%, #f6dc8f 30%, #fff3c8 45%, #d9a947 65%, #9c6d22 100%) !important;
+  background-size: 240% 100% !important;
+  color: #1a1204 !important;
+  box-shadow: 0 0 0 1px rgba(90, 60, 10, 0.4), 0 4px 14px rgba(217, 169, 71, 0.55) !important;
+  animation: stk-or-reflet 3.2s ease-in-out infinite;
+}
+.bandeau-or-sourd {
+  background: linear-gradient(115deg, #4a3a1c, #6e5730 50%, #4a3a1c);
+  color: #ecdcb0;
+  box-shadow: inset 0 0 0 1px rgba(201, 160, 80, 0.55), 0 3px 8px rgba(74, 58, 28, 0.35);
+}
+@media (prefers-reduced-motion: reduce) {
+  .bandeau-match--or .bandeau-je-viens { animation: none; }
+}
+
+/* Lisibilité sur l'or (Bola, 21/12 : « des boutons qui sont moins visibles à cause de ça ») :
+   le style clair repeint les boutons secondaires et le verre en blanc cassé, sous un texte
+   crème qui y disparaissait. Sur la fiche de la finale, ils passent en sombre, filet d'or. */
+:root .page-lieu[data-or] .bouton-secondaire,
+:root[data-style] .page-lieu[data-or] .bouton-secondaire {
+  background: #241b09 !important;
+  background-image: none !important;
+  color: #fff4d6 !important;
+  border: 1px solid rgba(243, 210, 122, 0.75) !important;
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.35) !important;
+}
+:root .page-lieu[data-or] .bouton-secondaire svg,
+:root[data-style] .page-lieu[data-or] .bouton-secondaire svg { color: #f3d27a !important; }
+:root .page-lieu[data-or] .glass,
+:root[data-style] .page-lieu[data-or] .glass {
+  background: #1b1508 !important;
+  background-image: none !important;
+  color: #fff4d6 !important;
+  box-shadow: 0 0 0 1px rgba(243, 210, 122, 0.45) inset, 0 14px 30px rgba(0, 0, 0, 0.4) !important;
+}
+/* « Je viens », en bas de la fiche : l'or plein, comme sur la Map. */
+:root .page-lieu[data-or] .bouton-encre,
+:root[data-style] .page-lieu[data-or] .bouton-encre {
+  background: linear-gradient(115deg, #a8792a 0%, #f6dc8f 30%, #fff3c8 45%, #d9a947 65%, #9c6d22 100%) !important;
+  color: #1a1204 !important;
+  box-shadow: 0 0 0 1px rgba(90, 60, 10, 0.4), 0 6px 18px rgba(217, 169, 71, 0.45) !important;
+}
+/* Le glissé « Pas dispo / Je viens » de la convocation : en mode clair il
+   prend un texte d'encre, illisible sur la carte sombre de la page en or. */
+.page-lieu[data-or] .glisse-piste {
+  --g-texte: #f3d27a !important;
+  --g-neutre: rgb(255 244 214 / 0.78) !important;
+  --g-ton: 243 210 122 !important;
+  background-color: rgb(255 244 214 / 0.06) !important;
+  box-shadow: inset 0 0 0 1px rgb(243 210 122 / 0.45) !important;
+}
+.page-lieu[data-or] .glisse-grille > i {
+  background: rgb(255 244 214 / 0.1) !important;
+}

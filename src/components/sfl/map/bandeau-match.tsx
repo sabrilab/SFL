@@ -85,10 +85,13 @@ export function BandeauMatch({
   onOuvrir,
   onJeViens,
   recap,
+  or = false,
   className,
   style,
 }: {
   infos: InfosDuMatch;
+  /** La finale (fiche-or.css) : « Je viens » en or, les autres boutons d'un or sourd. */
+  or?: boolean;
   /** Ouvre la page du match. */
   onOuvrir: () => void;
   onJeViens: () => void;
@@ -98,13 +101,15 @@ export function BandeauMatch({
 }) {
   const { titre, ligne } = textesDuMoment(infos);
   const g = infos.moment.genre;
+  // La finale : les gestes d'un or sourd, hors des boutons de l'app que les styles repeignent (fiche-or.css).
+  const encre = or ? "bandeau-or-sourd rounded-full active:scale-[0.97]" : "bouton-encre";
   const visages = visagesDe(infos);
   const braise = infos.moment.genre === "manque" && infos.moment.manque > 0;
   const bouton = "flex h-[34px] shrink-0 items-center gap-[5px] px-3.5 text-[13px] font-semibold";
   return (
     <div
       data-traverse
-      className={cn("bandeau-match pointer-events-auto rounded-[22px] bg-[#F4F5F2] p-3 text-[#0A0B0D] shadow-[0_8px_22px_rgba(0,0,0,0.24)]", className)}
+      className={cn("bandeau-match", or && "bandeau-match--or", "pointer-events-auto rounded-[22px] bg-[#F4F5F2] p-3 text-[#0A0B0D] shadow-[0_8px_22px_rgba(0,0,0,0.24)]", className)}
       style={style}
     >
       <button type="button" onClick={onOuvrir} className="block w-full text-left" aria-label={`${titre}. ${ligne}. Ouvrir le match`}>
@@ -121,27 +126,27 @@ export function BandeauMatch({
               type="button"
               onClick={onJeViens}
               // La braise, réservée au « Il manque N » (la règle de la DA) : un bouton à part, que les styles de l'app ne repeignent pas.
-              className={cn(braise ? "rounded-full bg-[#FF8A4C] text-[#0A0B0D] shadow-[0_3px_8px_rgba(255,138,76,0.45)] active:scale-[0.97]" : "bouton-encre", bouton)}
+              className={cn(braise && "bandeau-je-viens", braise ? "rounded-full bg-[#FF8A4C] text-[#0A0B0D] shadow-[0_3px_8px_rgba(255,138,76,0.45)] active:scale-[0.97]" : encre, bouton)}
             >
               Je viens
             </button>
           ) : g === "jour" && infos.itineraire ? (
             <>
               {infos.equipe && (
-                <button type="button" onClick={onOuvrir} className={cn("bouton-givre", bouton)}>
+                <button type="button" onClick={onOuvrir} className={cn(encre, bouton)}>
                   Ton équipe
                 </button>
               )}
-              <a href={infos.itineraire} target="_blank" rel="noopener noreferrer" className={cn("bouton-encre", bouton)}>
+              <a href={infos.itineraire} target="_blank" rel="noopener noreferrer" className={cn(encre, bouton)}>
                 <Navigation className="size-[11px]" strokeWidth={2.6} /> Y aller
               </a>
             </>
           ) : g === "apres" ? (
-            <Link href={recap} className={cn("bouton-encre", bouton)}>
+            <Link href={recap} className={cn(encre, bouton)}>
               Le récap
             </Link>
           ) : (
-            <button type="button" onClick={onOuvrir} className={cn("bouton-encre", bouton)}>
+            <button type="button" onClick={onOuvrir} className={cn(encre, bouton)}>
               {g === "pendant" ? "La feuille" : g === "equipe" && infos.equipe ? "Ton équipe" : "Le match"}
             </button>
           )}

@@ -10,12 +10,16 @@ import { Check } from "lucide-react";
 import { toast } from "sonner";
 import { useSession } from "@/hooks/use-session";
 import { demanderSfl, useDemandeSfl } from "@/lib/sfl/demande-sfl";
+import { useStaff } from "@/lib/sfl/compte";
 import { cn } from "@/lib/utils";
 
 export function JeVeuxJouer({ className, style }: { className?: string; style?: React.CSSProperties }) {
   const nom = useSession()?.name ?? null;
   const envoyee = useDemandeSfl();
   const [enCours, setEnCours] = useState(false);
+  // Le Staff (coach, média, organisation) ne demande pas à jouer : il est déjà de la ligue.
+  const staff = useStaff();
+  if (staff) return null;
 
   if (envoyee)
     return (

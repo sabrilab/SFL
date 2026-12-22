@@ -10861,5 +10861,96 @@ grant execute on function public.rotation_du_jour(int) to authenticated;
 -- posé par le joueur seul (RLS « mise à jour de soi ») : « Je veux jouer » dans Réglages.
 alter table public.profiles add column if not exists compte text;
 alter table public.profiles drop constraint if exists profiles_compte_valide;
-alter table public.profiles add constraint profiles_compte_valide check (compte is null or compte in ('joueur', 'supporter'));
+alter table public.profiles add constraint profiles_compte_valide check (compte is null or compte in ('joueur', 'supporter', 'staff'));
 grant update (compte) on public.profiles to authenticated;
+
+-- ─────────────── Le compte Staff (Bola, 21/12/2026) ───────────────
+-- Coach, média (photo, vidéo, live) ou organisation : donné par l'admin, jamais choisi seul
+-- (poser_staff). compte = 'staff' et son rôle dans staff_role. Il voit tout ce que voit un
+-- supporter, plus le Vestiaire ; sa carte dit « STAFF » et son rôle (lib/sfl/compte.ts).
+-- Le garde : un joueur ne peut ni se mettre staff, ni quitter le staff seul (le grant de compte
+-- plus haut le laisserait sinon) ; staff_role n'a aucun grant.
+alter table public.profiles add column if not exists staff_role text;
+alter table public.profiles drop constraint if exists profiles_staff_role_valide;
+alter table public.profiles add constraint profiles_staff_role_valide
+  check (staff_role is null or staff_role in ('coach', 'media', 'orga'));
+
+create or replace function public.garde_compte_staff()
+returns trigger
+language plpgsql
+set search_path = ''
+as $$
+begin
+  if new.compte is not distinct from old.compte then
+    return new;
+  end if;
+  if (new.compte = 'staff' or old.compte = 'staff')
+     and coalesce((select auth.role()), '') = 'authenticated'
+     and not public.is_league_admin() then
+    raise exception 'Le compte Staff est donné par l''admin.' using errcode = '42501';
+  end if;
+  return new;
+end;
+$$;
+
+drop trigger if exists profiles_garde_compte_staff on public.profiles;
+create trigger profiles_garde_compte_staff before update of compte on public.profiles
+  for each row execute function public.garde_compte_staff();
+
+-- p_role null : il n'est plus staff (il redevient supporter s'il ne joue pas, joueur sinon).
+create or replace function public.poser_staff(p_profil uuid, p_role text)
+returns boolean
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  if not public.is_league_admin() then
+    raise exception 'Réservé à l''admin.' using errcode = '42501';
+  end if;
+  if p_role is not null and p_role not in ('coach', 'media', 'orga') then
+    raise exception 'Rôle inconnu.' using errcode = '22023';
+  end if;
+  if p_role is null then
+    update public.profiles
+       set staff_role = null,
+           compte = case when compte = 'staff' then 'supporter' else compte end
+     where id = p_profil;
+  else
+    update public.profiles set compte = 'staff', staff_role = p_role where id = p_profil;
+  end if;
+  return found;
+end;
+$$;
+revoke execute on function public.poser_staff(uuid, text) from public, anon;
+grant execute on function public.poser_staff(uuid, text) to authenticated;
+
+-- ─────────────── Le vote du public (Bola, 21/12/2026) ───────────────
+-- « Tu peux ajouter la fonctionnalité des votes pour quelqu'un du public qui était présent. Et aussi
+-- pour les gens […] qui veulent regarder le match via Twitch. » Le coup de cœur du public : une voix
+-- par compte et par journée, pour un joueur de la journée, à part du vote des joueurs (il ne change
+-- ni les titres ni les points). Ne votent que ceux qui ne jouent pas la journée.
+-- La preuve, vérifiée par la route serveur (api/ligue/vote-public), seule à écrire (clé secrète) :
+--   · 'stade' : le téléphone est à moins de 600 m d'un terrain de la journée au moment du vote ;
+--   · 'live'  : le code affiché sur le live Twitch (tiré de la journée, que l'admin lit dans
+--     Admin → Journée) est le bon.
+-- Ouvert comme le vote des joueurs (vote_ouvert). Lu par l'admin seul : les voix restent cachées.
+create table if not exists public.votes_public (
+  saison     integer     not null,
+  j          integer     not null check (j > 0),
+  votant_id  uuid        not null references public.profiles(id) on delete cascade,
+  candidat   text        not null,
+  preuve     text        not null check (preuve in ('stade', 'live')),
+  created_at timestamptz not null default now(),
+  primary key (saison, j, votant_id)
+);
+
+alter table public.votes_public enable row level security;
+
+drop policy if exists "votes_public: l'admin lit, chacun la sienne" on public.votes_public;
+create policy "votes_public: l'admin lit, chacun la sienne"
+  on public.votes_public for select
+  to authenticated
+  using ((select public.is_league_admin()) or votant_id = (select auth.uid()));
+
+revoke insert, update, delete on public.votes_public from anon, authenticated;

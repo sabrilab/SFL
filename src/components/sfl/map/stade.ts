@@ -46,6 +46,12 @@ export const COULEUR_LIGUE: Record<LigueMatch, { fond: [string, string, string];
   team: { fond: ["#2E3F66", "#1A2647", "#0A1226"], herbe: ["#4F7A86", "#456D79"] },
 };
 
+/** Le stade de la finale (Bola, 21/12 : « en doré, un truc qui attire l'œil ») : fond d'or bruni, pelouse claire. */
+export const COULEUR_OR: { fond: [string, string, string]; herbe: [string, string] } = {
+  fond: ["#C9973A", "#8A6420", "#3A2808"],
+  herbe: ["#E9C86A", "#D6B04E"],
+};
+
 const ENCRE = "#0A0B0D";
 const BLANC = "#F4F5F2";
 
@@ -53,14 +59,14 @@ const f = (n: number) => Number(n.toFixed(2));
 
 export function stadeSvg(
   moment: Moment,
-  opts: { fantome?: boolean; fond?: boolean; variante?: VarianteStade; ligue?: LigueMatch } = {},
+  opts: { fantome?: boolean; fond?: boolean; variante?: VarianteStade; ligue?: LigueMatch; or?: boolean } = {},
 ): string {
   const fantome = !!opts.fantome;
   const fond = opts.fond !== false;
   const v = opts.variante ?? VARIANTE_STADE;
   const fini = v !== "origine";
-  const ligue = opts.ligue ? COULEUR_LIGUE[opts.ligue] : null;
-  const id = `bola-${moment}-${v}${opts.ligue ? `-${opts.ligue}` : ""}`;
+  const ligue = opts.or ? COULEUR_OR : opts.ligue ? COULEUR_LIGUE[opts.ligue] : null;
+  const id = `bola-${moment}-${v}${opts.or ? "-or" : opts.ligue ? `-${opts.ligue}` : ""}`;
   const out: string[] = [];
   const push = (s: string) => out.push(s);
 
@@ -246,6 +252,8 @@ export interface StickerPlan {
   ligue?: LigueMatch;
   /** Un match ouvert par un joueur, avec ses places : la couleur de son bord. */
   remplissage?: Remplissage;
+  /** La finale (lib/sfl/finale.ts) : le sticker en or, qui brille. */
+  or?: boolean;
   /** La discussion du match, quand j'en suis et qu'on y a écrit : ce que je n'y ai pas lu. */
   discussion?: { nonLus: number };
 }
@@ -277,10 +285,10 @@ export function stickerHtml(s: StickerPlan, choisi: boolean, variante?: Variante
             : `<span class="stk__etiquette stk__etiquette--complet">${s.etat.genre === "joue" ? "joué" : s.etat.genre === "a-rattraper" ? "‖ à rattraper" : "complet"}</span>`;
   // La bulle de la discussion prend la place du badge : qui la voit est du match.
   const bulle = s.discussion ? bulleHtml(s.discussion.nonLus) : "";
-  const classes = [s.ligue && `stk--${s.ligue}`, s.remplissage && `stk--${s.remplissage}`, choisi && "stk--choisi", eteint(s) && "stk--eteint"].filter(Boolean);
+  const classes = [s.ligue && `stk--${s.ligue}`, s.or && "stk--or", s.remplissage && `stk--${s.remplissage}`, choisi && "stk--choisi", eteint(s) && "stk--eteint"].filter(Boolean);
   return `<div class="stk ${classes.join(" ")}" style="--penche:${penche(s.id)}deg">
   <div class="stk__vignette">
-    <div class="stk__stade">${stadeSvg(s.moment, { variante, ligue: s.ligue })}</div>
+    <div class="stk__stade">${stadeSvg(s.moment, { variante, ligue: s.ligue, or: s.or })}</div>
     <span class="stk__cal"><span class="stk__cal-jour">${echapper(s.jourCourt)}</span><span class="stk__cal-heure">${echapper(heureCourte(s.heure))}</span></span>
     ${choisi ? etiquette : bulle ? "" : badge}
     ${bulle}
