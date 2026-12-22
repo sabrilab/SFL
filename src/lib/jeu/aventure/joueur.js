@@ -24,6 +24,20 @@ export function chausser(p, couleur) {
   p.corps.traverse((o) => { if (o.isSkinnedMesh && /shoe/i.test(o.name)) { o.material = new THREE.MeshStandardMaterial({ color: couleur, roughness: 0.42, metalness: 0.05, normalMap: o.material.normalMap ?? null }); } });
 }
 
+// Un pull n'est pas un maillot : sur la toile du modèle, le 7 du dos, l'écusson et les deux sigles des manches laissent la place au
+// tissu qui les entoure. [x0, y0, x1, y1], en 1024e de la toile ; elle est deux fois plus petite que l'autre, le tissu n'a rien à montrer.
+const MARQUES = [[532, 718, 600, 838], [196, 246, 242, 300], [354, 406, 410, 456], [892, 590, 948, 642]]; let pull = null;
+function sansMarques(map) {
+  if (pull) return pull; const n = 512, k = n / 1024, c = Object.assign(document.createElement('canvas'), { width: n, height: n }), g = c.getContext('2d'); g.drawImage(map.image, 0, 0, n, n);
+  for (const q of MARQUES) {
+    const [x0, y0, x1, y1] = q.map((v) => Math.round(v * k)), l = x1 - x0, h = y1 - y0, I = g.getImageData(x0, y0, l, h), D = I.data, au = (x, y, e) => D[(y * l + x) * 4 + e];
+    // (chaque ligne va de la couleur d'un bord à celle de l'autre, et chaque colonne aussi : le pli de la toile continue)
+    const L = D.slice(); for (let y = 1; y < h - 1; y++) for (let x = 1; x < l - 1; x++) for (let e = 0; e < 3; e++) { const u = x / (l - 1), v = y / (h - 1); L[(y * l + x) * 4 + e] = (au(0, y, e) * (1 - u) + au(l - 1, y, e) * u + au(x, 0, e) * (1 - v) + au(x, h - 1, e) * v) / 2; }
+    D.set(L); g.putImageData(I, x0, y0);
+  }
+  pull = new THREE.CanvasTexture(c); for (const p of ['flipY', 'colorSpace', 'wrapS', 'wrapT', 'anisotropy', 'channel']) pull[p] = map[p]; return pull;
+}
+
 const Q = new THREE.Quaternion(), R = new THREE.Quaternion(), AX = new THREE.Vector3();
 /** Prépare les poses faites main : les rotations locales de repos et le repère monde du parent de chaque os. */
 function poseur(p) {
@@ -70,6 +84,6 @@ export const POSES = {
 
 export async function creerJoueur({ apparence, tenue = 'noirs', crampons = null, numero = 10, packs = ['player', 'player2', 'player3', 'celeb'], teteFine = true, modele = 'footballeur' }) {
   const p = await creerPersonnage({ modele, tenue, apparence, numero, packs, teteFine }), poser = poseur(p); if (crampons) chausser(p, crampons);
-  p.corps.traverse((q) => { if (q.isMesh) q.castShadow = true; });
+  p.corps.traverse((q) => { if (q.isMesh) q.castShadow = true; if (RUE[tenue] && /shirt/i.test(q.name) && q.material.map?.image) q.material.map = sansMarques(q.material.map); });
   return Object.assign(p, { poser, chausser: (c) => chausser(p, c) });
 }
