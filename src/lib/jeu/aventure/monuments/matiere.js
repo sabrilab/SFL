@@ -49,14 +49,15 @@ export function matiereMonuments(monde, voile = false) {
       float ty = vMt.x, pa = vMt.y, a = vMt.z, noirV = 1., alpha = 1., sale = 1.; vec2 p = vU.xy; vec3 c = vC; float fw = fwidth(p.x) + fwidth(p.y), fin = 1. - smoothstep(24., 80., dist), fr = pow(1. - clamp(-dot(V, N0), 0., 1.), 4.);
       vec2 su = texture2D(tBruit, vec2(vMo.x * .73 + vMo.z * .61, vMo.y) / 5.3).rg;
       ${voile ? `
-      if (ty < 20.5) { // une grille de fer : 0 des barreaux, 1 un balcon à volutes, 2 un portail ouvragé, 3 des croisillons
+      if (ty < 20.5) { // une grille : 0 des barreaux, 1 un balcon à volutes, 2 un portail ouvragé, 3 des croisillons, 4 des quatre-feuilles de pierre
         float h = max(vU.w, .4), y = p.y - (vU.z > 0. ? vU.z : p.y - fract(p.y / h) * h), t; vec2 q;
         if (pa < .5) { q = vec2((fract(p.x / .13) - .5) * .13, y); t = max(1. - smoothstep(.009, .009 + fw, abs(q.x)), max(step(y, .05), step(h - .06, y))); }
         else if (pa < 1.5) { float w = h * .92; q = vec2((fract(p.x / w) - .5) * w, y - h * .48); vec2 m = vec2(abs(q.x), q.y) - vec2(w * .24, h * .12), n = vec2(abs(q.x), q.y) - vec2(w * .22, -h * .20); float r1 = abs(length(m) - h * .17), r2 = abs(length(n) - h * .13), sp = abs(length(m) - h * (.045 + .10 * fract(atan(m.y, m.x) / 6.283 + .5)));
           float d = min(min(r1, r2), min(sp, min(abs(q.x), abs(abs(q.x) - w * .5)))); t = max(1. - smoothstep(.012, .012 + fw, d), max(step(y, .07), step(h - .07, y))); }
         else if (pa < 2.5) { q = vec2((fract(p.x / .55) - .5) * .55, (fract(p.y / .72) - .5) * .72); vec2 m = vec2(abs(q.x), abs(q.y)) - vec2(.13, .17); float d = min(min(abs(length(m) - .10), abs(length(m) - .035)), min(abs(q.x), min(abs(abs(q.x) - .275), abs(abs(q.y) - .36)))); t = 1. - smoothstep(.014, .014 + fw, d); }
+        else if (pa > 3.5) { y = clamp(p.y - vU.z, 0., h); q = vec2((fract(p.x / h) - .5) * h, y - h * .5); vec2 m = abs(q); float d = min(length(m - vec2(h * .19, 0.)), length(m - vec2(0., h * .19))) - h * .175; t = max(smoothstep(-fw * .5, fw * .5, d), max(step(y, .07), step(h - .07, y))); }
         else { float w = max(vU.z, .3); q = (fract(vec2(p.x + p.y, p.x - p.y) / w) - .5) * w; t = 1. - smoothstep(.022, .022 + fw, min(abs(q.x), abs(q.y))); }
-        float moyen = pa < .5 ? .26 : pa < 1.5 ? .52 : pa < 2.5 ? .36 : .28; alpha = mix(t, moyen, smoothstep(.05, .22, fw)); c *= .8 + .3 * t; gEm += cielPres(V, N0) * fr * .10 * alpha;
+        float moyen = pa < .5 ? .26 : pa < 1.5 ? .52 : pa < 2.5 ? .36 : pa < 3.5 ? .28 : .62; alpha = mix(t, moyen, smoothstep(.05, .22, fw)); c *= .8 + .3 * t; if (pa < 3.5) gEm += cielPres(V, N0) * fr * .10 * alpha; else c *= .8 + .3 * su.g;
       } else if (ty < 21.5) { // des balustres, entre le socle et la tablette
         float h = max(vU.w, .3), e = .30, x = (fract(p.x / e) - .5) * e, y = clamp(p.y - vU.z, 0., h) / h, yy = fract((p.y - vU.z) / h); y = yy; float r = .055 + .055 * exp(-pow((y - .34) * 5.2, 2.)) + .035 * smoothstep(.90, .96, y) + .035 * smoothstep(.10, .04, y) + .02 * bande(y, .60, .68, .02);
         float t = 1. - smoothstep(r - fw * .5, r + fw * .5, abs(x)); alpha = mix(t, .62, smoothstep(.10, .40, fw)); float s = clamp(x / r, -1., 1.); gBo.x = s * 1.2 * (1. - smoothstep(.05, .2, fw)); c *= mix(.62, 1., sqrt(max(0., 1. - s * s))); alpha *= 1.;
@@ -95,8 +96,8 @@ export function matiereMonuments(monde, voile = false) {
         float h = max(vU.w, .3), y = (p.y - vU.z) / h, x = p.x / h, t; if (pa < .5) { vec2 f = abs(fract(vec2(x, y)) - .5); float d = f.x + f.y; t = step(d, .42) - step(d, .20); } else if (pa < 1.5) t = mod(floor(p.x / .115) + floor(p.y / .075), 2.); else if (pa < 2.5) t = step(abs(fract(x * 1.4) - .5) * 2., y); else { vec2 f = abs(fract(vec2(x, y)) - .5); t = max(step(f.x, .10) * step(f.y, .34), step(f.y, .10) * step(f.x, .34)); }
         t = mix(t, .42, smoothstep(.06, .30, fw)); float net = 1. - smoothstep(.014, .040, fw); c = brique(mix(c, vec3(.46, .38, .27), t), p, net, a); }
       else if (ty < 13.5) { // une verrière : des carreaux de zw de demi-côtés, dans des petits bois
-        vec2 d = max(vU.zw, vec2(.08)), g = p / (2. * d), i = floor(g), e = (.5 - abs(fract(g) - .5)) * 2. * d; float bo = 1. - smoothstep(.016, .016 + fw * .8, min(e.x, e.y)), h = h2(i + a * 13.); bo = mix(bo, .16, smoothstep(.12, .4, fw)); vec3 n = normalize(N0 + (vec3(h, fract(h * 7.), fract(h * 13.)) - .5) * .05); vec3 r = cielPres(V, n), dd = mix(vec3(.045, .055, .058) * gJour, vec3(1.15, .74, .38) * (.50 + .5 * h), uAllume * .8);
-        dd = mix(dd, r * .55, .30 * pa); gEm += (1. - bo) * mix(dd, r, .16 + .75 * fr); c *= bo; noirV = bo; }
+        vec2 d = max(vU.zw, vec2(.08)), g = p / (2. * d), i = floor(g), e = (.5 - abs(fract(g) - .5)) * 2. * d; float bo = 1. - smoothstep(.016, .016 + fw * .8, min(e.x, e.y)), h = h2(i + a * 13.); bo = mix(bo, .16, smoothstep(.12, .4, fw)); vec3 n = normalize(N0 + (vec3(h, fract(h * 7.), fract(h * 13.)) - .5) * .05); vec3 r = cielPres(V, n), dd = mix(vec3(.045, .055, .058) * gJour, vec3(1.15, .74, .38) * (.50 + .5 * h), uAllume * .8 * (pa > 1.5 ? step(fract(a * 17.3), .24 + .3 * uFenetres) : 1.)); // (pa 1 : sur un toit ; 2 : un atelier, allumé ou pas)
+        if (pa < 1.5) dd = mix(dd, r * .55, .30 * pa); gEm += (1. - bo) * mix(dd, r, .16 + .75 * fr); c *= bo; noirV = bo; }
       else if (ty < 14.5) { c *= .8 + .4 * su.g; gEm += cielPres(V, N0) * c * .8 + c * uAllume * .35; }
       else { vec4 n = texture2D(tBruit, p / 2.7), m = texture2D(tBruit, p / 19.); c *= (.7 + m.g * .6) * (1. + (n.r - .5) * .3 * fin); gBo = (n.ra - .5) * .3 * fin; }
       // l'eau qui a coulé sous les saillies, la rue qui a sali le pied
@@ -107,5 +108,5 @@ export function matiereMonuments(monde, voile = false) {
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nnormal = normalize(normal + mat3(viewMatrix) * (T0 * gBo.x + B0 * gBo.y));')
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += gEm;');
   };
-  mat.customProgramCacheKey = () => `bola-monuments-v4-${monde}-${voile}`; return mat;
+  mat.customProgramCacheKey = () => `bola-monuments-v6-${monde}-${voile}`; return mat;
 }

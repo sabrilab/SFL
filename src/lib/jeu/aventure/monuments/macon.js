@@ -127,9 +127,9 @@ export class Macon {
       (b.fond ?? this.fenetre).call(this, this, b, z - p);
     });
   }
-  /** La vitre et ses bois. b.bois : couleur ; v : les montants (nombre, ou positions en fraction) ; t : les traverses (fractions de h) ; e : l'épaisseur ; verre : matière ; pa. */
+  /** La vitre et ses bois. b.bois : couleur ; v : les montants (nombre, ou positions en fraction) ; t : les traverses (fractions de h) ; e : l'épaisseur ; verre : matière ; pa ; carreaux : [l, h], une verrière d'atelier, ses petits bois dessinés par la matière. */
   fenetre(_, b, z) {
-    const c = this.contour(b), v = b.verre ?? T.VERRE, a = this.hasard(); this.face(c.map((p) => [p[0], p[1], z]), v, { q: [b.x, b.y + b.h / 2, b.l, b.h, z], a, pa: b.pa ?? 0, c: b.cv ?? '#ffffff' });
+    const c = this.contour(b), v = b.verre ?? T.VERRE, a = this.hasard(); if (b.carreaux) { const n = b.l / Math.max(1, Math.round(b.l / b.carreaux[0])); this.face(c.map((p) => [p[0], p[1], z]), T.VERRIERE, { q: [b.x - b.l / 2, b.y, n, b.carreaux[1], z], a, pa: 2, c: b.bois ?? '#d9d5cb' }); b = { ...b, v: [], t: [] }; } else this.face(c.map((p) => [p[0], p[1], z]), v, { q: [b.x, b.y + b.h / 2, b.l, b.h, z], a, pa: b.pa ?? 0, c: b.cv ?? '#ffffff' });
     if (b.bois === null) return; const e = b.e ?? 0.07, C = b.bois ?? '#d9d5cb', o = { c: C }, zf = z + (b.pf ?? 0.07);
     this.niveau(1, () => {
       const d = this.contour(b, -e), n = c.length; for (let i = 0; i < n; i++) { const j = (i + 1) % n; this.face([[c[i][0], c[i][1], zf], [c[j][0], c[j][1], zf], [d[j][0], d[j][1], zf], [d[i][0], d[i][1], zf]], T.FER, o); this.face([[d[i][0], d[i][1], zf], [d[j][0], d[j][1], zf], [d[j][0], d[j][1], z], [d[i][0], d[i][1], z]], T.FER, { c: C, k: 0.7 }); }
@@ -147,6 +147,11 @@ export class Macon {
   // ── les ordres ──
   /** Une corniche de hauteur h et de saillie s, posée en y : un profil à la française (talon, larmier, doucine). */
   static corniche(y, h, s) { return [[0, y], [s * 0.12, y], [s * 0.16, y + h * 0.18], [s * 0.34, y + h * 0.34], [s * 0.38, y + h * 0.42], [s * 0.86, y + h * 0.46], [s * 0.86, y + h * 0.68], [s, y + h * 0.86], [s, y + h], [0, y + h * 1.02]]; }
+  /** Une chaîne de pierre : des blocs tour à tour courts et longs. s : 1 elle pousse vers la droite de x, -1 vers la gauche, 0 des deux côtés. o : { l: [court, long], h, e la saillie }. */
+  harpe(x, y0, y1, z, s, m, o = {}) {
+    const [a, b] = o.l ?? [0.42, 0.74], n = Math.max(1, Math.round((y1 - y0) / (o.h ?? 0.42))), h = (y1 - y0) / n, e = o.e ?? 0.07, d = (l) => (s === 0 ? [x - l / 2, x + l / 2] : s > 0 ? [x, x + l] : [x - l, x]), f = { ...o, sans: 'bhs' };
+    this.boite(...d(a), y0, y1, z, z + e, m, { ...f, pa: 1 }); this.niveau(1, () => { for (let i = 0; i < n; i += 2) this.boite(...d(b), y0 + i * h, y0 + (i + 1) * h, z, z + e * 1.15, m, { ...o, sans: 'b' }); });
+  }
   /** Un simple bandeau. */
   static bandeau(y, h, s) { return [[0, y], [s, y + h * 0.12], [s, y + h * 0.86], [0, y + h]]; }
   /** Une colonne : base, fût galbé, chapiteau. o : { n, demi : à moitié prise dans le mur, bagues : [[y0, y1]…] des tambours en saillie, chapiteau : 'corinthien' | 'dorique', carre }. */
@@ -214,6 +219,17 @@ export class Macon {
   mat(x, z, h, motif, o = {}) { const l = o.l ?? h * 0.26; this.tour(x, z, [[0.09, 0], [0.05, h], [0.09, h + 0.05], [0, h + 0.2]], T.FER, { n: 6, c: o.cm ?? '#e6e5e0' }); this.drapeau(x + 0.05, h - l * 0.68, z, l, l * 0.66, motif, o); }
 
   // ── le gothique ──
+  /** Un parapet de pierre percé de quatre-feuilles, entre deux tablettes. */
+  parapet(x0, x1, y, h, z, m, o = {}) { const e = o.e ?? 0.24; this.boite(x0, x1, y, y + 0.1, z - e, z, m, { ...o, sans: 's' }); this.boite(x0, x1, y + h - 0.12, y + h, z - e - 0.04, z + 0.05, m, { ...o, sans: '' }); for (const k of [0.25, 0.75]) this.rect(x0, x1, y + 0.08, y + h - 0.1, z - e * k, T.GRILLE, { ...o, pa: 4, uv: [y + 0.08, h - 0.18], k: (o.k ?? 1) * (k > 0.5 ? 0.6 : 1) }); }
+  /** Une flèche à huit pans sur son fût : (r, y0) → y1 le fût et ses colonnettes, puis la flèche jusqu'à y2, ses crochets, son fleuron. */
+  fleche(x, z, y0, y1, y2, r, m, o = {}) {
+    const a0 = Math.PI / 8, q = { ...o, n: 8, plat: true, a0 }, f = o.fin ?? 0.12; this.tour(x, z, [[r, y0], [r, y1]], m, q); this.tour(x, z, [[r, y1 - 0.3], [r * 1.22, y1 - 0.16], [r * 1.22, y1], [r * 1.02, y1 + 0.05], [r * f, y2 - r * 0.9]], m, q);
+    this.niveau(1, () => { for (let i = 0; i < 8; i++) { const a = a0 + (i * Math.PI) / 4, X = Math.cos(a), Z = Math.sin(a); if (o.colonnettes !== false) this.tour(x + X * r, z + Z * r, [[r * 0.13, y0], [r * 0.13, y1 - 0.2]], m, { ...o, n: 5 }); if (o.gables) { const b = (i * Math.PI) / 4, w = r * 0.42; this.dans(x + Math.cos(b) * r * 0.96, y1 - 0.1, z + Math.sin(b) * r * 0.96, Math.PI / 2 - b, () => { this.face([[-w, 0, 0.12], [w, 0, 0.12], [0, w * 2.6, 0.02]], m, o); this.face([[-w * 0.5, -(y1 - y0) * 0.72, 0.03], [w * 0.5, -(y1 - y0) * 0.72, 0.03], [w * 0.5, -0.35, 0.03], [0, 0.1, 0.03], [-w * 0.5, -0.35, 0.03]], T.ENDUIT, { c: o.trou ?? '#4a463f' }); }); } } });
+    this.niveau(2, () => { const n = o.crochets ?? Math.max(4, Math.round((y2 - y1) / 0.75)); for (let k = 0; k < n; k++) { const v = (k + 0.7) / (n + 0.6), R = r * (1.02 + (f - 1.02) * v) + r * 0.05, Y = y1 + (y2 - y1) * v, e = r * 0.15 * (1.15 - v * 0.5); for (let i = 0; i < 8; i += o.fines ? 2 : 1) { const a = a0 + (i * Math.PI) / 4; this.boite(x + Math.cos(a) * R - e, x + Math.cos(a) * R + e, Y, Y + e * 1.8, z + Math.sin(a) * R - e, z + Math.sin(a) * R + e, m, { ...o, sans: 's' }); } } });
+    this.niveau(1, () => { const e = r * 0.34; this.tour(x, z, [[r * 0.1, y2 - r], [e, y2 - r * 0.72], [e, y2 - r * 0.5], [r * 0.1, y2 - r * 0.4], [r * 0.24, y2 - r * 0.16], [0, y2]], m, { ...o, n: 6 }); });
+  }
+  /** Une baie gothique : le mur est percé par mur(), voici son vitrail, son réseau, son archivolte. À donner en fond. */
+  verriere(b, z, m, o = {}) { this.face(this.contour(b).map((p) => [p[0], p[1], z]), T.VITRAIL, { q: null, a: this.hasard(), pa: 0 }); this.remplage(b, z, m, o); }
   /** Un pinacle carré : le dé, ses gâbles, la flèche à crochets. */
   pinacle(x, y, z, l, h, m, o = {}) {
     const r = l / 2, y1 = y + h * 0.34; this.boite(x - r, x + r, y, y1, z - r, z + r, m, { ...o, sans: 's' }); this.moulure([[x - r, z + r], [x + r, z + r], [x + r, z - r], [x - r, z - r]], [[0, y1 - l * 0.16], [l * 0.13, y1 - l * 0.08], [l * 0.13, y1], [0, y1 + 0.01]], m, { ...o, ferme: true });
