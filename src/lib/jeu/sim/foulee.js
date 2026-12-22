@@ -37,11 +37,12 @@ export function avancee(x, s) {
  * Annonce le contact d'un pied avec la balle : t (temps du monde), pied (0 gauche, 1 droit), surface (rendu/jambes.js
  * SURFACES_PIED), x y z (le centre de la balle au contact), dx dz (la direction où le pied la pousse, unitaire : celle de
  * l'impulsion, le pied est de l'autre côté), vx vz (sa vitesse après, que le pied accompagne un instant).
+ * tient (0, sauf un pied qui reste sur la balle : la semelle d'un dribble, sim/dribbles.js) : combien de temps le contact dure.
  * L'objet est gardé d'un contact à l'autre (aucune allocation en jeu).
  */
 export function annoncer(j, t, pied, surface, x, y, z, dx, dz, vx = 0, vz = 0) {
-  const c = (j.ct ??= { t: -9, pied: 0, surface: 'avant', x: 0, y: 0, z: 0, dx: 0, dz: 1, vx: 0, vz: 0, n: 0 });
-  c.t = t; c.pied = pied; c.surface = surface; c.x = x; c.y = y; c.z = z; c.dx = dx; c.dz = dz; c.vx = vx; c.vz = vz; c.n++;
+  const c = (j.ct ??= { t: -9, pied: 0, surface: 'avant', x: 0, y: 0, z: 0, dx: 0, dz: 1, vx: 0, vz: 0, n: 0, tient: 0 });
+  c.tient = 0; c.t = t; c.pied = pied; c.surface = surface; c.x = x; c.y = y; c.z = z; c.dx = dx; c.dz = dz; c.vx = vx; c.vz = vz; c.n++;
   return c;
 }
 

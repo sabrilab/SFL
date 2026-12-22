@@ -108,7 +108,7 @@ export function vitesseTouche(D, T, k) {
   return (a + b) / 2;
 }
 /** Où sera la balle dans h s, au sol (elle glisse ou roule, et ralentit) ; en l'air, tout droit. */
-function balleApres(b, h, out) {
+export function balleApres(b, h, out) {
   const bs = hypot(b.v.x, b.v.z);
   let px = b.p.x, pz = b.p.z;
   if (bs > 1e-3) {
@@ -210,7 +210,7 @@ function corpsDans(j, T, ux, uz, vW, out) {
  * la place du stick, un pas à la fois). (ux, uz) : où il voudra l'envoyer ; il l'aborde un peu du côté opposé. Une balle qui
  * file plus vite que lui freine un peu plus dans l'herbe (5 m/s²) : l'attente reste sous un quart de seconde.
  */
-function chasser(m, j, ux, uz, s, d, veut) {
+export function chasser(m, j, ux, uz, s, d, veut) {
   const b = m.balle, C = JEU.conduite, H = (j.ch ??= { dx: 0, dz: 0, allure: 1, sprint: 0, v: 0, regard: null, contenir: false, protege: false });
   balleApres(b, 0.15, pB0);
   let rx = pB0.x - j.p.x, rz = pB0.z - j.p.z, L = hypot(rx, rz) || 1; rx /= L; rz /= L;

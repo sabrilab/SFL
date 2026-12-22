@@ -277,7 +277,7 @@ function scenesGestes(): Any {
       const g = j.g;
       if (kAppui < 0 && g && (g.type === 'tacle' || g.type === 'tacleDebout')) { kAppui = k; clip = g.nom; }
       const contact = g && (g.type === 'tacleDebout' ? g.fait : g.type === 'tacle' && g.t >= g.impact);
-      if (kAppui >= 0 && kContact < 0 && contact) { kContact = k; const pied = g.nom === 'shoot2' ? 0 : 1; mes = pose(persos[4], j, pied, Math.sin(j.cap), Math.cos(j.cap)); }
+      if (kAppui >= 0 && kContact < 0 && contact) { kContact = k; const pied = g.donnees.c > 0 ? 0 : 1; mes = pose(persos[4], j, pied, Math.sin(j.cap), Math.cos(j.cap)); }
       if (kContact >= 0) return false;
     });
     out[id] = { id, course: false, clip, elan: kContact >= 0 ? +((kContact - kAppui + 1) / 60).toFixed(3) : null, ...mes, suivi: NaN };

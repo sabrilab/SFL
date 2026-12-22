@@ -15,7 +15,9 @@
 //   · pour toucher la balle, le pied choisi par la simulation (sim/gestes.js) quitte son trajet : la bonne surface
 //     (intérieur, cou-de-pied, extérieur, semelle, talon) arrive contre la peau du ballon à l'instant du contact, avec
 //     l'orientation de la cheville qui va avec, puis accompagne la balle avant de reprendre le pas ;
-//   · hors contact, ni le pied ni le tibia n'entrent dans le ballon.
+//   · hors contact, ni le pied ni le tibia n'entrent dans le ballon ;
+//   · pendant un dribble dessiné (ctx.figure, rendu/figures.js), la fiche du geste dit où vont les pieds ; tout le reste (l'appui
+//     planté, le déroulé, le bassin qui descend, la cinématique inverse) est le même.
 //
 // Tout se calcule dans le repère du monde, sur les os (aucun maillage), sans allocation par image. Rien ici ne change une
 // position de jeu.
@@ -51,7 +53,7 @@ export const PAS = {
 const PIED = { r: 0.042, bas: 0.082, talon: -0.045, pointe: 0.2 };
 export const SURFACES_PIED = {
   avant: { s: 0.19, tangage: 24, lacet: -8, pente: 24 },
-  exterieur: { s: 0.14, tangage: 20, lacet: -42, pente: 18 },
+  exterieur: { s: 0.185, tangage: 20, lacet: -48, pente: 18 }, // (22/12 : le bord avant ; plus en arrière, les orteils entraient de 3 cm)
   interieur: { s: 0.062, tangage: 4, lacet: 78, pente: 12 },
   coudepied: { s: 0.1, tangage: 50, lacet: 6, pente: 6 },
   sous: { s: 0.17, tangage: 12, lacet: 14, pente: 40 },
@@ -98,7 +100,8 @@ function entreReperes(u, n, u2, n2, out) {
  * maj(ctx, dt) après la pose du clip et du buste (matrices du monde à jour) ; ctx :
  *   { W (poids des gestes), loco: { poids par cycle }, phase, vitesse, a: Vector3 (accélération, monde), cap (monde),
  *     geste: { appui(pied) → bool, reste(pied) → s } | null, libre (0 → 1 : la part des jambes tenue par ce module),
- *     saut, balle: { x, y, z } (centre affiché, monde), rayon, contact: { pied, tau, surface, b, d, v } | null }.
+ *     saut, balle: { x, y, z } (centre affiché, monde), rayon, contact: { pied, tau, surface, b, d, v } | null,
+ *     figure: creerPiedsFigure | null, fig: ce qu'elle lit (le dribble en cours) }.
  */
 export function creerJambes(perso) {
   const { os, racine, corps } = perso;
@@ -128,11 +131,12 @@ export function creerJambes(perso) {
       dirG: V().copy(f), vif: false, tourne: 0, nA: 0, nT: 1, nOk: false, // la direction du genou, à l'image d'avant
       u: 1, tAir: 1, duree: 0.2, c0: V(), dL: 0, dT: 0, kR: 1, lv: 0, tv: 0, petit: false, saute: false, pose: 0, rase: false, // le pas en l'air
       A: V(), Qf: Q(), out: V(), qOut: Q(), alpha: 0, plie: 0, H: V(), K: V(), neuf: true, tSol: 0, prec: V(), vit: 0,
-      base: V(), vb: V(), wC: 0, cur: V(), cL: 0, cT: 0, cR: 0, off0: V(), oL: 0, oT: 0, oR: 0, offT: 1, apres: 0.13, enTouche: false, kGenou: 0.12, // l'écart vers la balle (toucher)
+      base: V(), vb: V(), pousse: 0, manque2: 0, wC: 0, cur: V(), cL: 0, cT: 0, cR: 0, off0: V(), oL: 0, oT: 0, oR: 0, offT: 1, apres: 0.13, enTouche: false, kGenou: 0.12, // l'écart vers la balle (toucher)
     };
   });
   const diag = { tenus: [false, false], pas: [0, 0], bassin: 0, ecartBalle: null, contact: 0, semelle: [0, 0] };
-  const e = { bassin: 0, bassinV: 0, immobile: 0, bouge: false, phase: null, premier: true, dernierPas: 0 };
+  const e = { bassin: 0, bassinV: 0, immobile: 0, bouge: false, phase: null, premier: true, dernierPas: 0, figure: false };
+  const outils = { pieds, y0: 0, ballon: null, rayon: 0, bas, lire, orienter, poseContact, planter };
 
   /** L'orientation d'un pied posé : lacet (monde) et tangage (pointe vers le bas : +), à plat sinon. */
   function orienter(P, lacet, tangage, out) {
@@ -214,7 +218,7 @@ export function creerJambes(perso) {
     const s = ctx.vitesse;
     if (e.bouge ? s < PAS.arret : s > PAS.marche) e.bouge = !e.bouge;
     e.immobile = e.bouge ? 0 : e.immobile + dt;
-    const G = ctx.W > 0.5 ? ctx.geste : null;
+    const FG = ctx.figure ?? null, G = !FG && ctx.W > 0.5 ? ctx.geste : null;
     let g = 0, d = 0, rC = 0, rS = 0, w = 0;
     for (const n in ctx.loco) {
       const p = ctx.loco[n]; if (!(p > 0.001)) continue;
@@ -235,6 +239,9 @@ export function creerJambes(perso) {
       if (ctx.libre <= 0) { diag.tenus[0] = diag.tenus[1] = false; diag.bassin = 0; diag.contact = 0; return; }
     }
     const autre = (P) => pieds[1 - P.i];
+    // (22/12) la fiche vient de finir : le pied qu'elle laisse en l'air finit son pas dans la foulée
+    if (e.figure && !FG) for (const P of pieds) { P.saute = false; if (!P.sol) lever(P, 0.24, false); }
+    e.figure = !!FG;
     // (22/12) un pied qui sort d'un contact en hauteur redescend d'abord (l'écart s'efface en moins d'un dixième de seconde) ; il se
     // plantait d'un coup, de 30 cm de haut
     const enHaut = (P) => {
@@ -242,7 +249,8 @@ export function creerJambes(perso) {
       P.apres = P.enTouche ? 0.09 : Math.max(P.offT + dt, Math.min(P.apres, 0.09)); P.u = Math.min(P.u, 0.98);
       return true;
     };
-    for (const P of pieds) {
+    if (FG) { outils.y0 = y0; outils.ballon = ctx.balle; outils.rayon = ctx.rayon; FG.maj(ctx.fig, outils, dt); }
+    else for (const P of pieds) {
       const x = mod1(phase - (P.i ? r : 0)), appui = P.i ? d : g;
       P.xPhase = x; P.tSol = P.sol ? P.tSol + dt : 0;
       const touche = !!C && C.pied === P.i && C.tau > -0.012 && C.tau < C.avant;
@@ -285,7 +293,7 @@ export function creerJambes(perso) {
         } else { P.manque = 0; P.u += dt / P.duree; if (P.u >= 1 && !touche && !enHaut(P)) planter(P, y0); }
       }
     }
-    if (!G && !e.bouge) {
+    if (!FG && !G && !e.bouge) {
       const [a, b] = pieds, P = (a.manque ?? 0) >= (b.manque ?? 0) ? a : b, O = autre(P);
       if (P.sol && O.sol && P.manque > 1 && O.tSol > 0.04 && (e.immobile > 0.1 || P.manque > 2.2)) {
         lever(P, clamp(PAS.petit + 0.035 * (P.manque - 1), PAS.petit, PAS.petitMax) * (P.manque > 3 ? 0.8 : 1), true);
@@ -301,7 +309,7 @@ export function creerJambes(perso) {
         P.tPose += dt;
         // le corps tourne au-dessus de lui : le pied pivote sur l'avant, sans quitter sa place (un demi-tour tout de suite,
         // une course dès que la jambe se tord)
-        const tw = angle(P.lc0 - P.lacet), jeu = G ? (G.pivote ? 6 * DEG : 180 * DEG) : e.bouge ? 24 * DEG : PAS.tour * 1.5;
+        const tw = angle(P.lc0 - P.lacet), jeu = FG ? 1.5 * DEG : G ? (G.pivote ? 6 * DEG : 180 * DEG) : e.bouge ? 24 * DEG : PAS.tour * 1.5;
         P.tourne = Math.max(0, P.tourne - dt);
         if (Math.abs(tw) > jeu) {
           P.tourne = 0.08;
@@ -310,9 +318,9 @@ export function creerJambes(perso) {
         }
         // le déroulé : le tangage du clip, sans ses petites erreurs autour du plat ; à la pose, on part de celui du pas
         const zone = 7 * DEG, t = P.tc0;
-        let al = t > zone ? t - zone : t < -zone ? t + zone : 0;
+        let al = FG ? t : t > zone ? t - zone : t < -zone ? t + zone : 0;
         al = clamp(al, -28 * DEG, PAS.talonMax);
-        if (!e.bouge && !G) al = 0;
+        if (!e.bouge && !G && !FG) al = 0;
         if (P.tourne > 0) al = Math.max(al, 8 * DEG); // (il pivote sur l'avant du pied, le talon décolle)
         const k = Math.exp(-P.tPose / 0.045);
         al = al * (1 - k) + P.a0 * k;
@@ -329,16 +337,17 @@ export function creerJambes(perso) {
         orienter(P, P.lacet, al, P.qOut);
         P.qOut.multiply(q0.identity().slerp(P.reste, Math.exp(-P.tPose / 0.05)));
         P.plie += clamp(clamp(al, 0, 55 * DEG) - P.plie, -9 * dt, 9 * dt);
-        const manque = P.H.distanceTo(P.out) - longueur;
+        const manque = P.H.distanceTo(P.out) - longueur; P.manque2 = manque;
         const O = autre(P);
         // trop loin, ou trop tordu : il se relève (en course tout de suite ; à l'arrêt, quand l'autre pied porte)
         const tordu = Math.abs(angle(P.lc0 - P.lacet)) > PAS.tordu && !G;
-        if ((manque > (G ? 0.07 : e.bouge ? 0.02 : 0.05) || tordu) && (e.bouge || G || O.sol) && P.tPose > 0.05) {
+        if (!FG && (manque > (G ? 0.07 : e.bouge ? 0.02 : 0.05) || tordu) && (e.bouge || G || O.sol) && P.tPose > 0.05) {
           lever(P, e.bouge && !G ? clamp((1 - P.xPhase) / Math.max(1e-3, dt > 0 ? dPhase / dt : 1.5), PAS.airMin, PAS.airMax) : PAS.petit, !e.bouge && !G);
           P.saute = false;
         } else if (manque > 0) baisse = Math.max(baisse, manque);
       }
-      if (!P.sol) {
+      if (!P.sol && FG) { P.tAir += dt; P.rase = false; P.plie *= Math.exp(-dt / 0.05); P.alpha = 0; } // (la fiche a déjà écrit sa place)
+      else if (!P.sol) {
         P.tAir += dt;
         // l'écart avec le clip au départ du pas s'efface dans la première moitié du pas ; en hauteur, tout de suite
         const u = clamp(P.u, 0, 1), k = lisse(G ? P.tAir / (0.6 * P.duree) : u / 0.62), kf = lisse(u);
@@ -366,8 +375,17 @@ export function creerJambes(perso) {
 
     // ── 4. le pied qui touche la balle, puis aucun pied dans la balle ──
     diag.contact = 0;
-    for (const P of pieds) toucher(P, ctx, C, y0, dt);
-    if (ctx.balle && ctx.rayon > 0) for (const P of pieds) { degagerTibia(P, ctx); degager(P, ctx, C, y0, dt); }
+    if (FG) for (const P of pieds) {
+      // (le contact est dans la fiche ; l'écart des touches de la course repart de rien)
+      vitesseDuPied(P, ctx, dt); P.enTouche = false; P.offT = 1; P.cL = P.cT = P.cR = P.oL = P.oT = P.oR = 0; P.cur.set(0, 0, 0); P.off0.set(0, 0, 0);
+      if (P.wC > 0) diag.contact = 1;
+    } else for (const P of pieds) toucher(P, ctx, C, y0, dt);
+    for (const P of pieds) P.pousse = 0;
+    if (ctx.balle && ctx.rayon > 0) for (const P of pieds) {
+      if (FG && (P.sol || FG.auBallon(P.i))) continue; // (posé, il ne patine pas : la fiche l'a posé à côté)
+      v4.copy(P.out); degagerTibia(P, ctx); degager(P, ctx, FG ? FG.contact(P.i) : C, y0, dt);
+      P.pousse = v4.distanceTo(P.out); // (ce qu'il a fallu l'écarter du ballon : le banc le lit)
+    }
 
     // ── 5. le bassin descend si une jambe est trop courte ──
     for (const P of pieds) if (P.sol || P.wC > 0.5) baisse = Math.max(baisse, P.H.distanceTo(P.out) - (P.lc + P.lt) * PAS.tendue);
@@ -384,8 +402,8 @@ export function creerJambes(perso) {
     // ── 6. la jambe : cinématique inverse, orientation du pied, orteils ──
     for (const P of pieds) {
       if (ctx.libre < 1) { P.out.lerp(P.A, 1 - ctx.libre); P.qOut.slerp(P.Qf, 1 - ctx.libre); }
-      P.kGenou += clamp((P.sol ? 0.3 : 0.12) - P.kGenou, -dt * 1.5, dt * 1.5);
-      P.vif = P.enTouche || P.wC > 0 || (!!G && !G.pivote);
+      P.kGenou += clamp((FG ? (P.sol ? 0.4 : 0.5) : P.sol ? 0.3 : 0.12) - P.kGenou, -dt * 1.5, dt * (FG ? 4 : 1.5));
+      P.vif = P.enTouche || P.wC > 0 || !!FG || (!!G && !G.pivote);
       jambe(P, qHanches, dt);
       if (P.rase && !P.sol && P.wC <= 0) { planter(P, y0); P.saute = P.xPhase >= (P.i ? d : g); }
       P.vit = dt > 0 ? Math.hypot(P.out.x - P.prec.x, P.out.z - P.prec.z) / dt : 0; P.prec.copy(P.out);
@@ -464,8 +482,9 @@ export function creerJambes(perso) {
   /**
    * La pose du pied (cheville, orientation) qui met la surface contre la balle, dont le centre est en c, pour la pousser
    * vers (dx, dz). corpsCap : le cap du corps (monde) ; la hanche tourne au plus de 85° vers l'extérieur, 45° vers l'intérieur.
+   * lacet, s (dribbles dessinés) : le cap du pied, et l'endroit du pied qui touche, quand le geste les décide.
    */
-  function poseContact(P, surface, c, dx, dz, rayon, corpsCap, out) {
+  function poseContact(P, surface, c, dx, dz, rayon, corpsCap, out, lacet = null, s = null) {
     const F = SURFACES_PIED[surface] ?? SURFACES_PIED.avant;
     // (lacet + : la pointe vers l'extérieur de la jambe, à gauche pour la gauche)
     let lac = Math.atan2(dx, dz) + P.sg * F.lacet * DEG;
@@ -478,13 +497,19 @@ export function creerJambes(perso) {
       if (x > 85 * DEG || x < -45 * DEG) { const dehors = P.butee ? P.butee > 0 : x > 0 || x < -160 * DEG; P.butee = dehors ? 1 : -1; x = dehors ? 85 * DEG : -45 * DEG; } else P.butee = 0;
       lac = corpsCap + P.sg * x;
     }
+    if (lacet != null) lac = lacet + P.eps;
     out.lacet = angle(lac - P.eps); out.tangage = F.tangage * DEG;
     orienter(P, out.lacet, out.tangage, out.q);
     const pe = F.pente * DEG, R = rayon + PIED.r;
     vP.set(c.x - dx * Math.cos(pe) * R, c.y - Math.sin(pe) * R, c.z - dz * Math.cos(pe) * R);
-    point(P, F.s, -PIED.bas, out.q, v0);
+    point(P, s ?? F.s, -PIED.bas, out.q, v0);
     out.A.copy(vP).sub(v0);
     return out;
+  }
+  /** La vitesse du pied sur son trajet (monde), pour savoir où il sera au contact. */
+  function vitesseDuPied(P, ctx, dt) {
+    if (dt > 0 && !ctx.saut) { v1.copy(P.out).sub(P.base).multiplyScalar(1 / dt); const l = v1.length(); if (l > 16) v1.multiplyScalar(16 / l); P.vb.lerp(v1, 1 - Math.exp(-dt / 0.02)); } else P.vb.set(0, 0, 0);
+    P.base.copy(P.out);
   }
   /**
    * Le pied à la balle : un écart ajouté au trajet du pas (ou du geste), jamais à sa place. Avant le contact, l'écart vise
@@ -492,9 +517,7 @@ export function creerJambes(perso) {
    * balle ; après, l'écart s'efface et le pied poursuit son mouvement (l'accompagnement de la passe et de la frappe).
    */
   function toucher(P, ctx, C, y0, dt) {
-    // la vitesse du pied sur son trajet (monde), pour savoir où il sera au contact
-    if (dt > 0 && !ctx.saut) { v1.copy(P.out).sub(P.base).multiplyScalar(1 / dt); const l = v1.length(); if (l > 16) v1.multiplyScalar(16 / l); P.vb.lerp(v1, 1 - Math.exp(-dt / 0.02)); } else P.vb.set(0, 0, 0);
-    P.base.copy(P.out);
+    vitesseDuPied(P, ctx, dt);
     const vers = P.veutTouche && ctx.rayon > 0;
     // (un écart encore en cours — le contact d'avant — s'efface pendant que le nouveau monte : pas de saut)
     if (vers !== P.enTouche) { P.enTouche = vers; P.off0.copy(P.cur); P.oL = P.cL; P.oT = P.cT; P.oR = P.cR; P.offT = 0; }

@@ -15,7 +15,7 @@ const GESTES = new Set(['geste', 'sol', 'releve', 'pivot']), mainsT = { x: 0, y:
 const demiCorps = (cap, nx, nz) => Math.hypot(0.25 * (nx * Math.cos(cap) - nz * Math.sin(cap)), 0.15 * (nx * Math.sin(cap) + nz * Math.cos(cap)));
 
 export function etatAnim(M, j, I, porteur, balle, cache, rayon = 0.11, dy = 0) {
-  const e = (cache.e ??= { geste: null, appui: null, touche: null, choc: null, figure: null, contact: null });
+  const e = (cache.e ??= { geste: null, appui: null, touche: null, choc: null, contact: null });
   e.rayon = rayon; e.dy = dy;
   const g = j.g;
   e.vx = j.v.x; e.vz = j.v.z; e.cap = I.cap; e.phase = j.phase; e.balle = porteur === j; e.mode = j.mode;
@@ -78,7 +78,17 @@ export function etatAnim(M, j, I, porteur, balle, cache, rayon = 0.11, dy = 0) {
   let V = null, dV = 1.2;
   for (const o of M.joueurs) if (o !== j && !o.absent && o.mode !== 'sol' && o.mode !== 'releve') { const d = Math.hypot(o.p.x - I.x, o.p.z - I.z); if (d < dV && d > 0.05) { dV = d; V = o; } }
   if (V) { const W = (cache.voisin ??= {}); W.nx = (V.p.x - I.x) / dV; W.nz = (V.p.z - I.z) / dV; W.libre = dV - demiCorps(I.cap, W.nx, W.nz) - demiCorps(V.cap, W.nx, W.nz); e.voisin = W; } else e.voisin = null;
-  const F = j.figure;
-  e.figure = F && M.t - F.t0 < F.duree ? Object.assign((cache.figure ??= {}), { type: F.type, age: M.t - F.t0, duree: F.duree, cote: F.cote, double: !!F.double }) : null;
+  // (22/12) un dribble ou un tacle debout dessiné à la main (sim/dribbles.js, tacles.js) : la fiche et son trajet, à l'instant
+  // affiché ; rendu/figures.js en lit toute la pose. Un dribble qui se prépare : le corps se ramasse
+  if (g && g.donnees?.plan && j.mode === 'geste') {
+    const K = (cache.fig ??= {});
+    K.D = g.donnees; K.t = Math.max(0, g.t - (I.retard ?? 0)); K.v = M.balle.v; K.ct = j.ct; K.dy = dy; K.pos = I; e.fig = K;
+  } else e.fig = null;
+  // (22/12) le tacle glissé et son relevé, dessinés aussi (rendu/glissade.js)
+  if (g && g.donnees?.F?.vif && (j.mode === 'sol' || j.mode === 'releve')) {
+    const K = (cache.gl ??= { tete: { lacet: 0, tangage: 0 } });
+    K.D = g.donnees; K.t = Math.max(0, g.t - (I.retard ?? 0)); K.pos = I; e.glisse = K;
+  } else e.glisse = null;
+  e.prepa = !!j.prepa;
   return e;
 }

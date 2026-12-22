@@ -22,6 +22,7 @@
 import { CORPS as C, DUELS, ELAN, JEU } from './constantes.js';
 import { CLIPS, FPS_CLIPS } from './clips.js';
 import { atan2, cos, exp, hypot, sin } from './maths.js';
+import { auPlan, courbe, phaseFigure } from './figures.js';
 
 const TAU = Math.PI * 2;
 export const enrouler = (a) => { a %= TAU; if (a > Math.PI) a -= TAU; if (a < -Math.PI) a += TAU; return a; };
@@ -83,6 +84,11 @@ export function teteA(nom, t, out) {
 export function hancheA(nom, t) {
   const c = CLIPS[nom];
   return c?.hanche ? echantillon(c.hanche, c.n, 1, 0, t, c.dur) / 100 : 1;
+}
+/** La même, pour le geste en cours : dans sa fiche s'il est dessiné (le tacle glissé et son relevé, tacles.js), sinon dans son clip. */
+export function hancheDe(g) {
+  const F = g.donnees?.releve ?? g.donnees?.F;
+  return F?.bassin ? courbe(F.bassin, g.t) : hancheA(g.nom, g.t);
 }
 export const duree = (nom) => CLIPS[nom]?.dur ?? 1;
 /** L'instant d'impact d'un geste (s de clip) : le contact mesuré au pied, sinon l'impact noté. */
@@ -146,7 +152,6 @@ export function creerCorps(i, e, role) {
     intouchable: 0,
     crochetT: 0, crochetH: 0, // un crochet en cours (monde.js) : le virage très court sur les appuis, vers crochetH
     regard: null,          // vers où regarde la tête (x, z), pour le rendu
-    figure: null,          // un geste technique joué en couche par le rendu (passement, talon, sombrero) : { type, t0, duree, cote }
     int: null,             // l'intention du pas
     pieds: [{ x: 0, z: 0 }, { x: 0, z: 0 }],
   };
@@ -173,11 +178,13 @@ export function lancerGeste(j, nom, { taux = 1, depuis = 0, rm = false, echelle 
 
 /** Fin d'un geste : retour à la course (la vitesse reste celle du moment), du pied où le geste le laisse. */
 export function finirGeste(j) {
-  if (j.g) j.phase = phaseApres(j.g.nom, j.g.t, hypot(j.v.x, j.v.z), j.phase);
+  if (j.g?.donnees?.plan) j.phase = phaseFigure(j.g.donnees.F, j.g.donnees.c, j.g.t);
+  else if (j.g) j.phase = phaseApres(j.g.nom, j.g.t, hypot(j.v.x, j.v.z), j.phase);
   j.g = null;
   if (j.mode === 'geste') j.mode = 'loco';
 }
 const pA = { x: 0, y: 0, z: 0 }, pB = { x: 0, y: 0, z: 0 }, pC = { x: 0, y: 0, z: 0 };
+const fA = { x: 0, z: 0, cap: 0 }, fB = { x: 0, z: 0, cap: 0 };
 /**
  * (21/12) La phase de la foulée qui ressemble le plus à la pose des jambes d'un clip au temps t : les deux pieds aux mêmes
  * places, allant dans le même sens. Avant, la course reprenait à la phase d'avant le geste : un pied qui venait de
@@ -213,7 +220,7 @@ export function phaseApres(nom, t, s, phase) {
 // (getup_ventre, à la place de getting_up, 8,6 s joué depuis 72 %).
 export const CHUTES = { avant: 'trip', cote: 'fall_side', arriere: 'fall_back', balaye: 'fall_sweep', croc: 'fall_trip' };
 const AU_SOL = /^(volley|bicycle)/;
-const RELEVES = { volley: 'getup_dos', bicycle: 'getup_dos', trip: 'getup_ventre', fall_trip: 'getup_ventre', fall_side: 'getup_dos', fall_back: 'getup_dos', fall_sweep: 'getup_dos', slide: 'getup_dos' };
+const RELEVES = { volley: 'getup_dos', bicycle: 'getup_dos', trip: 'getup_ventre', fall_trip: 'getup_ventre', fall_side: 'getup_dos', fall_back: 'getup_dos', fall_sweep: 'getup_dos' };
 // le relevé : depuis (part du clip), rythme, et la part du clip où il est debout (il peut rejouer la balle)
 const RELEVE = { getup_dos: { depuis: 0.04, taux: 1.9, debout: 0.5, fin: 0.56 }, getup_ventre: { depuis: 0.05, taux: 1.6, debout: 0.5, fin: 0.72 }, getup: { depuis: 0.72, taux: 1.6, debout: 0.92 } };
 // le rythme des chutes sans root motion (la simulation fait glisser le corps) : au sol en 0,7 à 1,1 s
@@ -259,8 +266,18 @@ export function tomber(j, genre = 'avant') {
   j.recup = 3;
 }
 
-/** Le relevé, selon la pose au sol du clip qui finit. */
+/**
+ * Le relevé, selon la pose au sol du clip qui finit. (22/12) Le tacle glissé a le sien, dessiné (tacles.js) : dans l'élan de la
+ * glissade s'il a eu la balle, par le genou sinon.
+ */
 export function relever(j, apres, rapide = 1) {
+  const D = j.g?.donnees;
+  if (D?.F?.vif) {
+    const Rl = D.issue === 'prise' ? D.F.vif : D.F.lent;
+    lancerGeste(j, apres, { type: 'releve', fin: Rl.duree, donnees: { F: D.F, releve: Rl, c: D.c, v0: Math.min(2.2, hypot(j.v.x, j.v.z)), debout: Rl.debout } });
+    j.mode = 'releve';
+    return;
+  }
   const nom = RELEVES[apres] && CLIPS[RELEVES[apres]] ? RELEVES[apres] : 'getup';
   const r = RELEVE[nom];
   lancerGeste(j, nom, { taux: r.taux * rapide, depuis: r.depuis, type: 'releve', fin: (r.fin ?? 1) * duree(nom), donnees: { debout: r.debout } });
@@ -509,13 +526,26 @@ function pasGeste(j, dt) {
   } else if (g.donnees?.glisse) {
     // une chute (ou une glissade de tacle) sans root motion : le corps file dans sa direction, freiné de 4 m/s², de
     // 7 m/s² (5 pour la glissade, sur le dos) une fois les hanches au sol ; jamais de réaccélération
-    const G = g.donnees.glisse, auSol = hancheA(g.nom, g.t) < 0.4;
+    const G = g.donnees.glisse, auSol = hancheDe(g) < (g.type === 'tacle' ? 0.55 : 0.4); // (en tacle, la jambe et la main freinent déjà)
     const sv = Math.max(0, Math.min(g.donnees.vLim, hypot(j.v.x, j.v.z)) - (auSol ? (g.type === 'tacle' ? C.freinGlissade : 7) : 4) * dt);
     g.donnees.vLim = sv;
     j.v.x = G.x * sv; j.v.z = G.z * sv;
     // (une chute ne passe pas à travers un corps debout ; la glissade du tacle, elle, passe dessous : ce sont ses
     // jambes qui touchent, contacts.js)
     if (j.bloqueT > 0 && g.type !== 'tacle') {
+      const vn = j.v.x * j.bloque.x + j.v.z * j.bloque.z;
+      if (vn > 0) { j.v.x -= vn * j.bloque.x; j.v.z -= vn * j.bloque.z; }
+    }
+  } else if (g.donnees?.plan) {
+    // (22/12) un dribble (figures.js) ou un tacle debout (tacles.js) dessiné à la main : le corps suit son trajet, écrit avec les
+    // pieds et le ballon
+    const D = g.donnees, t1 = Math.min(g.t, g.fin), t0 = Math.max(0, t1 - dt * g.taux);
+    auPlan(D.plan, t0, fA); auPlan(D.plan, t1, fB);
+    versMonde(D.h0, (D.c * (fB.x - fA.x)) / dt, (fB.z - fA.z) / dt, tmp);
+    j.v.x = tmp.x; j.v.z = tmp.z;
+    const u = Math.min(1, t1 / 0.16);
+    j.cap = enrouler(D.h0 + D.c * fB.cap + D.dcap * (1 - u * u * (3 - 2 * u)));
+    if (j.bloqueT > 0) {
       const vn = j.v.x * j.bloque.x + j.v.z * j.bloque.z;
       if (vn > 0) { j.v.x -= vn * j.bloque.x; j.v.z -= vn * j.bloque.z; }
     }
@@ -537,6 +567,13 @@ function pasGeste(j, dt) {
   }
   // fin du geste
   const fini = g.t >= g.fin - 1e-6 || (g.finApresImpact != null && g.fait && g.age >= g.impactAge + g.finApresImpact);
+  if (j.mode === 'sol' && g.donnees?.F) {
+    // (22/12) le tacle glissé : balle prise, il se relève dans l'élan ; manqué, il reste assis un court instant. (Le jeu arrêté
+    // pendant la glissade, balle sortie ou but : plus personne ne juge le tacle, il se relève quand même à l'arrêt.)
+    if (!g.donnees.fini && g.t > 0.6 && hypot(j.v.x, j.v.z) < 0.4) g.donnees.fini = true;
+    if (g.donnees.fini) { j.solT += dt; if (j.solT > (g.donnees.issue === 'prise' ? 0 : g.donnees.rate ? 0.42 : 0.1)) relever(j, g.nom); }
+    return;
+  }
   if (j.mode === 'sol') {
     const finSol = g.type === 'chute' ? Math.min(g.fin, duree(g.nom)) : duree(g.nom);
     if (g.t >= finSol) {
@@ -545,19 +582,21 @@ function pasGeste(j, dt) {
       if (g.rm) g.rm = false;
       if (!g.donnees?.glisse) { const sv = hypot(j.v.x, j.v.z); if (sv > 0) { const ns = Math.max(0, sv - 7 * dt); j.v.x *= ns / sv; j.v.z *= ns / sv; } }
       j.solT += dt;
-      // (la glissade du tacle : relevé dès que le corps s'arrête ; une chute : après solChute au sol)
-      const arrete = hypot(j.v.x, j.v.z) < (g.type === 'tacle' ? 0.9 : 0.3);
-      // (bola-app#32, lot A2) le tacle raté laisse le tacleur au sol un court instant (0,7 s) ; le tacle qui a pris la
-      // balle se relève vite (1,3 fois plus vite)
-      if (g.type === 'tacle') { if (arrete && j.solT > (g.donnees?.rate ? 0.7 : 0.1)) relever(j, g.nom, g.donnees?.issue ? 1.3 : 1); }
-      else if (j.solT > C.solChute) relever(j, g.nom);
+      // (relevé après solChute au sol)
+      if (j.solT > C.solChute) relever(j, g.nom);
     }
     return;
   }
   if (j.mode === 'releve') {
-    j.v.x = 0; j.v.z = 0;
-    if (g.t >= (g.donnees?.debout ?? 0.9) * duree(g.nom)) j.recup = Math.min(j.recup, 0.05);
-    if (g.t >= g.fin - 1e-6) { j.g = null; j.mode = 'loco'; j.leve = 0.5; }
+    const Rl = g.donnees?.releve;
+    if (Rl) {
+      // (22/12) dessiné : ce qui lui reste d'élan le porte par-dessus ses appuis ; un corps devant l'arrête
+      const v = g.donnees.v0 * courbe(Rl.vitesse, g.t);
+      j.v.x = sin(j.cap) * v; j.v.z = cos(j.cap) * v;
+      if (j.bloqueT > 0) { const vn = j.v.x * j.bloque.x + j.v.z * j.bloque.z; if (vn > 0) { j.v.x -= vn * j.bloque.x; j.v.z -= vn * j.bloque.z; } }
+    } else { j.v.x = 0; j.v.z = 0; }
+    if (g.t >= (Rl ? g.donnees.debout : (g.donnees?.debout ?? 0.9) * duree(g.nom))) j.recup = Math.min(j.recup, 0.05);
+    if (g.t >= g.fin - 1e-6) { if (Rl) j.phase = Rl.phase + (g.donnees.c > 0 ? 0 : 0.5); j.g = null; j.mode = 'loco'; j.leve = 0.5; }
     return;
   }
   if (fini) {

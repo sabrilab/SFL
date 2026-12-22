@@ -15,7 +15,7 @@ export function creerBoucle(monde) {
   const b = {
     m: monde, acc: 0,
     // l'état précédent, pour l'interpolation : par joueur x, z, cap ; la balle x, y, z
-    prec: new Float64Array(N_J * 3 + 3),
+    prec: new Float64Array(N_J * 3 + 3), tPrec: 0,
     alpha: 0,
   };
   sauver(b);
@@ -24,6 +24,7 @@ export function creerBoucle(monde) {
 
 function sauver(b) {
   const P = b.prec, J = b.m.joueurs;
+  b.tPrec = b.m.t;
   for (let i = 0; i < J.length; i++) { P[i * 3] = J[i].p.x; P[i * 3 + 1] = J[i].p.z; P[i * 3 + 2] = J[i].cap; }
   const q = b.m.balle.p, k = N_J * 3;
   P[k] = q.x; P[k + 1] = q.y; P[k + 2] = q.z;
@@ -58,7 +59,8 @@ export function avancerPas(b, n, entrees = null, apres = null) {
   b.alpha = 1;
 }
 
-/** La position interpolée d'un joueur (x, z, cap) entre le pas précédent et le dernier. */
+/** La position interpolée d'un joueur (x, z, cap) entre le pas précédent et le dernier ; retard : de combien l'image affichée
+ *  est en arrière de la simulation (s), pour les gestes écrits au millième (rendu/figures.js). */
 export function joueurInterpole(b, i, out) {
   const P = b.prec, j = b.m.joueurs[i], a = b.alpha;
   out.x = P[i * 3] + (j.p.x - P[i * 3]) * a;
@@ -68,6 +70,7 @@ export function joueurInterpole(b, i, out) {
   // un saut de cap (fin de plongeon, engagement) ne s'interpole pas
   out.cap = Math.abs(d) > 1.2 ? j.cap : P[i * 3 + 2] + d * a;
   if (hypot(j.p.x - P[i * 3], j.p.z - P[i * 3 + 1]) > 1) { out.x = j.p.x; out.z = j.p.z; }
+  out.retard = (1 - a) * Math.max(0, Math.min(0.05, b.m.t - b.tPrec));
   return out;
 }
 

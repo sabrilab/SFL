@@ -5,8 +5,8 @@
 //   · touché bref sans bouger : le dribble (surTouche).
 //   · (bola-app#26, lot 3) un second doigt posé pendant que le premier tient le stick : c'est le stick droit des gestes
 //     techniques (geste : { x, y } de -1 à 1, son déplacement depuis son point de pose, 46 px = poussé à fond ; mêmes
-//     motifs qu'à la manette, lus par match.js avec entrees/geste-stick.js) ; touché sans bouger, c'est R3, la semelle
-//     (surSemelle).
+//     motifs qu'à la manette, lus par match.js avec entrees/geste-stick.js) ; touché sans bouger, c'est R3, un dribble au
+//     hasard (surDribble).
 // À la souris, c'est pareil (cliquer-glisser). Le clavier est à part depuis le lot 3 (entrees/clavier.js : une manette
 // faite de touches). « utilise » passe à vrai au premier vrai geste de jeu (stick poussé au-delà de 30 %, frappe,
 // touche), pas à un simple toucher ; « vu » garde l'instant du dernier geste : quand des manettes jouent, le pouce ne
@@ -40,7 +40,7 @@ export function creerPouce(el) {
     stick: { x: 0, y: 0 },
     surTouche: null,
     surLancer: null,
-    surSemelle: null,
+    surDribble: null,
     geste: { x: 0, y: 0, actif: false },
     actif: false,
     utilise: false,
@@ -105,7 +105,7 @@ export function creerPouce(el) {
     if (e.pointerId === id2) {
       id2 = null;
       p.geste.actif = false; p.geste.x = p.geste.y = 0;
-      if (performance.now() - debut2 < 260 && bouge2 < 12) { servir(); p.surSemelle?.(); }
+      if (performance.now() - debut2 < 260 && bouge2 < 12) { servir(); p.surDribble?.(); }
       return;
     }
     if (e.pointerId !== id) return;

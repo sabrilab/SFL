@@ -152,7 +152,7 @@ function appui(P: Any, bouton: number, n: number, autres?: (e: Any[]) => void) {
   verifier('commandes à l\'appui (□, △, R1 + ○, L1 + ○, R1 + ✕, L2 + ○, R2 + ○)', types.join(',') === attendu, types.join(', '));
 }
 
-// ── stick droit : crochet, roulette ; R3 : semelle ──
+// ── stick droit : crochet, roulette ; R3 : un dribble au hasard ; L2 + R3 : semelle ──
 {
   const P = partie(9);
   const evt = (t: string) => P.evts.some((e: Any) => e.type === t);
@@ -169,17 +169,28 @@ function appui(P: Any, bouton: number, n: number, autres?: (e: Any[]) => void) {
   const crochet = evt('crochet');
   engagement(P.m, 0); P.m.phase = 'jeu'; ecarter();
   P.images(40, (e) => { e[0].ax[0] = 1; });
-  // demi-cercle : du bas, par la droite, vers le haut
-  for (let i = 0; i <= 16; i++) { const a = -Math.PI / 2 + (Math.PI * i) / 16; P.image((e) => { e[0].ax[0] = 1; e[0].ax[2] = Math.cos(a); e[0].ax[3] = -Math.sin(a); }); }
-  P.images(4, (e) => { e[0].ax[0] = 1; e[0].ax[2] = 0; e[0].ax[3] = 0; });
+  // demi-cercle : de derrière lui (la gauche), par le bas de l'écran, vers l'avant (22/12 : par devant, c'est l'élastico)
+  for (let i = 0; i <= 16; i++) { const a = -Math.PI + (Math.PI * i) / 16; P.image((e) => { e[0].ax[0] = 1; e[0].ax[2] = Math.cos(a); e[0].ax[3] = -Math.sin(a); }); }
+  // (22/12 : le geste part quand le ballon est au pied, 0,4 s au plus après le stick)
+  P.images(26, (e) => { e[0].ax[0] = 1; e[0].ax[2] = 0; e[0].ax[3] = 0; });
   const roulette = evt('roulette');
-  P.images(120);
+  P.images(98);
   engagement(P.m, 0); P.m.phase = 'jeu'; ecarter();
   P.images(60, (e) => { e[0].ax[0] = 1; });
   // (22/12 : la balle meurt quand la semelle y est, un dixième de seconde après l'appui)
-  for (let i = 0; i < 20; i++) P.image((e) => { e[0].ax[0] = 1; e[0].b[K.R3] = i < 2 ? 1 : 0; });
+  for (let i = 0; i < 20; i++) P.image((e) => { e[0].ax[0] = 1; e[0].b[K.LT] = i < 6 ? 1 : 0; e[0].b[K.R3] = i < 2 ? 1 : 0; });
+  P.image((e) => { e[0].b[K.LT] = 0; });
   const semelle = evt('semelle');
+  // (22/12) R3 seul : un dribble tiré au hasard ; six à la suite, on veut au moins trois gestes différents
+  const noms: string[] = [];
+  for (let k = 0; k < 6; k++) {
+    engagement(P.m, 0); P.m.phase = 'jeu'; ecarter(); P.evts.length = 0;
+    P.images(50, (e) => { e[0].ax[0] = 1; });
+    for (let i = 0; i < 40; i++) P.image((e) => { e[0].ax[0] = 1; e[0].b[K.R3] = i < 2 ? 1 : 0; });
+    noms.push(P.evts.find((e: Any) => e.type === 'dribble')?.nom ?? 'rien');
+  }
   verifier('gestes du stick droit', crochet && roulette && semelle, `crochet ${crochet}, roulette ${roulette}, semelle ${semelle}`);
+  verifier('R3 : un dribble au hasard', !noms.includes('rien') && new Set(noms).size >= 3, noms.join(', '));
 }
 
 // ── défense ──
@@ -295,7 +306,8 @@ function deuxManettes(graine: number) {
   // les chutes plus courtes, les alas qui tiennent la largeur et le bloc bas plus bas changent le match de l'IA ; f0095cf5
   // au lot C ; la même que celle du banc physique, npx tsx tools/jeu-banc.ts --graine=7)
   // (14/12 : l'élan de Bola 27 réuni avec la passe #32 ; 72b56bf5 à la passe #32 seule, bac69fd2 à l'élan seul)
-  const REF = 'cb74d363'; // (22/12 : la balle jouée par de vraies touches, sim/foulee.js ; avant, 0d8f5b60)
+  // (22/12 : la balle jouée par de vraies touches, sim/foulee.js, cb74d363 ; avant, 0d8f5b60)
+  const REF = '7d1ae271'; // (22/12 : dribbles et tacles dessinés, sim/figures.js et sim/tacles.js, joués aussi par l'IA)
   verifier('IA contre IA inchangée (graine 7)', empreinte(m) === REF, `${empreinte(m)} (attendu ${REF}, celle du banc physique)`);
 }
 
@@ -508,7 +520,8 @@ const ESSAIS: Record<string, { S: Situation; suite: Image[]; ev?: string | ((r: 
   profondeur: { S: { partenaire: [3, 0, -2] }, suite: appuyer(['Y']), ev: 'passe' },
   profondeurLobee: { S: { partenaire: [3, 0, -2] }, suite: appuyer(['Y', 'LB']), ev: 'passe', verif: (a) => a.lobe === true },
   profondeurTendue: { S: { partenaire: [3, 0, -2] }, suite: appuyer(['Y', 'RB']), ev: 'passe', verif: (a) => a.puissante === true },
-  semelle: { S: COURSE, suite: [...tenir(3, { b: ['R3'], ls: AV }), ...tenir(3, { ls: AV })], ev: 'semelle' },
+  dribble: { S: COURSE, suite: [...tenir(3, { b: ['R3'], ls: AV }), ...tenir(3, { ls: AV })], ev: 'dribble', verif: (a) => a.commande === 'dribble' && a.dz < -0.9 },
+  semelle: { S: COURSE, suite: [...tenir(3, { b: ['R3', 'LT'], ls: AV }), ...tenir(3, { b: ['LT'], ls: AV })], ev: 'semelle' },
   jongle: { S: {}, suite: tenir(110, { b: ['LB', 'RB'] }), ev: (r) => r.evts.filter((e: Any) => e.type === 'jongle').length >= 2 },
   prendre: { S: { fixe: true, libre: 1.6 }, suite: appuyer(['B'], 3), ev: (r) => r.evts.some((e: Any) => e.type === 'prendre') && r.evts.some((e: Any) => e.type === 'controle' && e.j === 4) },
   changerA: { S: { fixe: false, libre: true, partenaire: [3, -3, 2] }, suite: [], ev: 'changer' },
@@ -518,6 +531,9 @@ const ESSAIS: Record<string, { S: Situation; suite: Image[]; ev?: string | ((r: 
   passement: { S: COURSE, suite: [...tenir(3, { rs: AV }), ...tenir(3, { rs: [0.7071, 0.7071] }), ...tenir(3, { rs: GA }), ...tenir(3)], ev: 'passement' },
   doublePassement: { S: COURSE, suite: [...tenir(3, { rs: AV, b: ['LT'] }), ...tenir(3, { rs: [0.7071, 0.7071], b: ['LT'] }), ...tenir(3, { rs: GA, b: ['LT'] }), ...tenir(10, { b: ['LT'] })], ev: (r) => r.evts.some((e: Any) => e.type === 'passement' && e.double) },
   roulette: { S: COURSE, suite: [...tenir(3, { rs: AR }), ...tenir(2, { rs: [-0.7071, 0.7071] }), ...tenir(3, { rs: GA }), ...tenir(2, { rs: [0.7071, 0.7071] }), ...tenir(3, { rs: AV }), ...tenir(3)], ev: 'roulette' },
+  elastico: { S: COURSE, suite: [...tenir(3, { rs: GA }), ...tenir(2, { rs: [0.7071, 0.7071] }), ...tenir(3, { rs: AV }), ...tenir(2, { rs: [0.7071, -0.7071] }), ...tenir(3, { rs: [0, -1] }), ...tenir(3)], ev: (r) => r.evts.some((e: Any) => e.type === 'dribble' && e.nom === 'elastico'), verif: (a) => a.nom === 'elastico' },
+  roule: { S: COURSE, suite: [...tenir(30, { rs: GA }), ...tenir(3)], ev: (r) => r.evts.some((e: Any) => e.type === 'dribble' && e.nom === 'roule'), verif: (a) => a.nom === 'roule' },
+  derriere: { S: { v: 2.4 }, suite: [...tenir(3, { rs: AR }), ...tenir(3, { rs: [-0.7071, 0.7071] }), ...tenir(3, { rs: GA }), ...tenir(3)], ev: (r) => r.evts.some((e: Any) => e.type === 'dribble' && e.nom === 'derriere'), verif: (a) => a.nom === 'derriere' },
   talonnade: { S: COURSE, suite: sec(AR), ev: 'talonnade' },
   tirerArriere: { S: COURSE, suite: [...tenir(30, { rs: AR }), ...tenir(3)], ev: 'tirerArriere' },
   pousser: { S: COURSE, suite: sec(AV), ev: 'pousser' },
@@ -692,9 +708,10 @@ ESSAIS.changerA.suite = appuyer(['LB'], 3);
 // ── le pouce (second doigt) : les mêmes gestes que le stick droit de la manette ──
 {
   const ecarts: string[] = [];
-  for (const id of ['crochet', 'feinte', 'passement', 'roulette', 'talonnade', 'tirerArriere', 'pousser', 'petitPont']) {
+  const AU_POUCE = ['crochet', 'feinte', 'passement', 'roulette', 'elastico', 'roule', 'derriere', 'talonnade', 'tirerArriere', 'pousser', 'petitPont'];
+  for (const id of AU_POUCE) {
     const E = ESSAIS[id];
-    const pad1 = jouerSuite(E.S, E.suite, 'pad', 0).actions.map((a: Any) => a.type).join('/');
+    const pad1 = jouerSuite(E.S, E.suite, 'pad', 0).actions.map((a: Any) => a.nom ?? a.type).join('/');
     // le pouce : le stick du second doigt (46 px = à fond) dans le même lecteur, sur le même monde
     const m = monde(E.S), L = creerLecteur(), j = m.joueurs[4];
     const out: string[] = [];
@@ -703,14 +720,14 @@ ESSAIS.changerA.suite = appuyer(['LB'], 3);
       const [rx, ry] = im.rs ?? [0, 0];
       const g = stickDoigt(rx * 60, -ry * 60);
       const a = lireGesteStick(L, g.x, g.y, t, m, j, versJeu, (im.b ?? []).includes('LT'), (im.b ?? []).includes('R3'));
-      if (a) out.push(a.type);
+      if (a) out.push(a.nom ?? a.type);
       const cap = E.S.cap ?? Math.PI, al = E.S.v ? 1 : 0;
       for (let k = 0; k < 2; k++) { pas(m, [{ dx: Math.sin(cap) * al, dz: Math.cos(cap) * al, allure: al, sprint: 0, action: null, regard: m.balle.p }, null]); m.evts.length = 0; }
       t += 1 / 60;
     }
     if (out.join('/') !== pad1) ecarts.push(`${id} : manette ${pad1} ≠ pouce ${out.join('/')}`);
   }
-  verifier('mêmes gestes au pouce (second doigt)', ecarts.length === 0, ecarts.length ? ecarts.join(' ; ') : '8 gestes du stick droit, identiques');
+  verifier('mêmes gestes au pouce (second doigt)', ecarts.length === 0, ecarts.length ? ecarts.join(' ; ') : `${AU_POUCE.length} gestes du stick droit, identiques`);
 }
 
 // ── l'enchaînement : crochet → roulette → frappe (l'élan de la frappe part moins de 1,2 s après le crochet) ──
@@ -767,7 +784,7 @@ ESSAIS.changerA.suite = appuyer(['LB'], 3);
 // ── aucun geste en défense ──
 {
   const motifs: Image[][] = [sec(GA), sec(AV), sec(AR), [...tenir(30, { rs: AR }), ...tenir(3)], [...tenir(3, { rs: AR }), ...tenir(3, { rs: GA }), ...tenir(3, { rs: AV }), ...tenir(3)], tenir(60, { b: ['LB', 'RB'] }), [...tenir(3, { b: ['R3'] }), ...tenir(3)]];
-  const GESTES = ['crochet', 'feinte', 'passement', 'roulette', 'talonnade', 'tirerArriere', 'pousser', 'petitPont', 'sombrero', 'jongle', 'semelle', 'feinteFrappe'];
+  const GESTES = ['crochet', 'feinte', 'passement', 'roulette', 'talonnade', 'tirerArriere', 'pousser', 'petitPont', 'sombrero', 'jongle', 'semelle', 'feinteFrappe', 'dribble', 'figure'];
   const vus: string[] = [];
   for (const su of motifs) {
     const r = jouerSuite({ defense: true }, su, 'pad', 20);

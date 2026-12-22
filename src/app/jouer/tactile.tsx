@@ -8,11 +8,11 @@
 //
 //   avec la balle   Passe (✕ ; glissé vers le haut : lobée)      Tir (○ ; vers le haut : piqué ; de côté : enroulée)
 //                   Centre (□ : la passe en l'air, tenu : plus loin)
-//                   Profondeur (△ ; vers le haut : lobée)         Sprint (R2 ; glissé : un dribble ; deux fois : roulette)
+//                   Profondeur (△ ; vers le haut : lobée)         Sprint (R2) ; touché : un dribble au hasard ; glissé : de ce côté
 //   sans la balle   Changer (L1)   Renfort (R1 tenu)   Glisser (□)   Sprint (R2 + ✕ tenus : il presse ; touché : ○)
 
 import { useEffect, useRef, type PointerEvent as EvenementPointeur, type ReactNode } from "react";
-import { tenir, frapperBoutons, gesteVers, roulette, pousser, relacher, viserTir } from "@/lib/jeu/entrees/tactile.js";
+import { tenir, frapperBoutons, dribbler, pousser, relacher, viserTir } from "@/lib/jeu/entrees/tactile.js";
 import { BX, BZ } from "@/lib/jeu/sim/constantes.js";
 
 export type EtatTactile = {
@@ -52,7 +52,6 @@ const ARC4 = ARC + P * 0.72;
 const PLACE = { gauche: surArc(180, P, ARC4), mi: surArc(152, P, ARC4), biais: surArc(122, P, ARC4), milieu: surArc(135, P, ARC4), haut: surArc(90, M, ARC4) };
 // le socle du stick au repos (son centre)
 const REPOS = { left: "calc(env(safe-area-inset-left) + 19vh)", top: "72%" };
-const DOUBLE = 340;    // ms : deux touchers font la roulette
 
 // ── les icônes (14/12, Sabri : « plus belles, utilise le nombre d'or ») ──
 // Une grille de 34 unités, dont toutes les mesures sont des nombres de Fibonacci (3, 5, 8, 13, 21, 34 : chaque mesure
@@ -233,7 +232,6 @@ export function CommandesTactiles({ match, phase }: { match: MatchTactile; phase
   const anneauProf = useRef<HTMLSpanElement>(null);
   const anneauCentre = useRef<HTMLSpanElement>(null);
   const charge = useRef<"tir" | "passe" | "prof" | "centre" | null>(null);
-  const dernierToucher = useRef(-1e9);
   const enAttaque = useRef(attaque);
   useEffect(() => {
     enAttaque.current = attaque;
@@ -409,15 +407,15 @@ export function CommandesTactiles({ match, phase }: { match: MatchTactile; phase
           if (!enAttaque.current) tenir(T, A, true);
         }}
         onGlisse={(dx, dy) => {
-          if (enAttaque.current) gesteVers(T, dx, dy);
+          if (enAttaque.current) dribbler(T, dx, dy);
         }}
         onHaut={(ms, glisse) => {
           tenir(T, RT, false);
           tenir(T, A, false);
           if (glisse || ms > BREF) return;
           if (!enAttaque.current) { frapperBoutons(T, [B]); return; }
-          const t = performance.now();
-          if (t - dernierToucher.current < DOUBLE) { roulette(T); dernierToucher.current = -1e9; } else dernierToucher.current = t;
+          // (22/12, Sabri : « lorsqu'on clique sur dribble […] des dribbles choisis aléatoirement ») le jeu choisit (sim/dribbles.js)
+          dribbler(T);
         }}
       />
       {attaque ? (
