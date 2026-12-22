@@ -903,7 +903,13 @@ export function CarteMap({
       const ici = map.project([s.lng, s.lat]);
       const cible = { x: map.getContainer().clientWidth / 2, y: (margeHautRef.current + Math.max(margeHautRef.current, h - margeBasRef.current)) / 2 + 40 };
       const ecart: [number, number] = [ici.x - cible.x, ici.y - cible.y];
-      if (Math.abs(ecart[0]) + Math.abs(ecart[1]) > 24) map.panBy(ecart, { duration: doux ? 700 : 0 });
+      if (Math.abs(ecart[0]) + Math.abs(ecart[1]) <= 24) return;
+      const centre: [number, number] = [s.lng, s.lat];
+      const vue = { center: centre, offset: [0, cible.y - h / 2] as [number, number] };
+      // Hors de l'écran (un autre terrain), il y vole : sur un plan incliné,
+      // glisser d'un écart en pixels s'arrêtait en chemin.
+      if (doux && !map.getBounds().contains(centre)) map.flyTo({ ...vue, zoom: map.getZoom(), duration: VOL * 1000, essential: false });
+      else map.easeTo({ ...vue, duration: doux ? 700 : 0 });
       return;
     }
 

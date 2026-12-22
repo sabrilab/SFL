@@ -105,7 +105,8 @@ import { QuiVient } from "@/components/sfl/qui-vient";
 import { FichePartie } from "@/components/sfl/matchs/fiche-partie";
 import { MeteoMatch } from "@/components/sfl/meteo-match";
 import { DiscussionMatch, type OngletDiscussion } from "@/components/sfl/matchs/discussion-match";
-import { affichesDe, laUne, LARGEUR_VIGNETTE, VignetteDuel, type MatchAffiche } from "@/components/sfl/matchs/affiches";
+import { LARGEUR_VIGNETTE, VignetteDuel } from "@/components/sfl/matchs/affiches";
+import { affichesDe, laUne, type MatchAffiche } from "@/lib/sfl/affiches";
 import { FeuilleDeMatch } from "@/components/sfl/matchs/feuille-de-match";
 import { DirectDuMatch } from "@/components/sfl/direct/direct-du-match";
 import { useFeuillesDirect } from "@/hooks/use-feuilles-direct";
@@ -604,6 +605,8 @@ export default function MapPage() {
         const effectif = Math.max(EFFECTIF, lignes.length);
         const e = ecartJours(m.date, aujourdhui);
         const convoquee = !joue && e != null && e === ecartConvocation;
+        // Le dimanche même, après le premier but : pas encore « joué ».
+        const enCours = joue && e === 0 && !journeeTerminee(saison, m.j);
         const { repli, matchs: tous } = matchsDe(m);
         const lieux = matchsParLieu(tous);
         // Un seul lieu (ou la journée jouée, qui reste une seule carte) : un
@@ -620,7 +623,7 @@ export default function MapPage() {
           // rattraper », le libellé unique (libelleSuspens), jouée ou non.
           const { etat, texte } = estEnSuspens(m)
             ? { etat: { genre: "a-rattraper" } as EtatSticker, texte: `${SIGNE_SUSPENS} ${libelleSuspens(m)!.etat}` }
-            : joue
+            : joue && !enCours
             ? { etat: { genre: "joue" } as EtatSticker, texte: dedans ? "Joué · tu y étais" : "Joué" }
             : commeConvocation
               ? etatLigue(p.mine === "present", p.presents.length)
@@ -1114,9 +1117,14 @@ export default function MapPage() {
     (m: MatchMap) => m.j ?? (m.cle === "convocation" && lireDate(m.dateLabel, aujourdhui)?.toISOString().slice(0, 10) === FINALE.date ? FINALE.j : null),
     [aujourdhui]
   );
+  // Joué jusqu'au bout : le dimanche est passé, ou chaque match a son résultat. Au premier but, il ne l'est pas encore.
+  const estFini = useCallback(
+    (m: MatchMap) => !!m.joue && ((ecartJours(m.dateLabel, aujourdhui) ?? -1) < 0 || (m.j != null && journeeTerminee(saison, m.j))),
+    [aujourdhui, saison]
+  );
   const estOr = useCallback(
-    (m: MatchMap) => m.ligue === "sfl" && !m.partie && !m.team && !m.joue && ficheEnOr(jOr(m), instant.getTime()),
-    [instant, jOr]
+    (m: MatchMap) => m.ligue === "sfl" && !m.partie && !m.team && !estFini(m) && ficheEnOr(jOr(m), instant.getTime()),
+    [instant, jOr, estFini]
   );
   const stickers = useMemo<StickerPlan[]>(
     () =>
@@ -1567,28 +1575,31 @@ export default function MapPage() {
           return h ? { ...t, heure: h.heure, ou: h.lieu?.nom ?? null, terrain: h.terrain } : t;
         })
         .filter((_, i) => !m.matchsIci || m.matchsIci.includes(i));
-      // Avant de jouer, dans l'ordre des coups d'envoi : la finale est composée en premier et se joue en dernier.
-      if (!m.joue) deJournee.sort((a, b) => (minutesDeLHeure(a.heure ?? "") ?? 0) - (minutesDeLHeure(b.heure ?? "") ?? 0));
+      // Dans l'ordre des coups d'envoi : la finale est composée en premier et se joue en dernier. Joués, « Match 1, 2, 3 » se suivent.
+      if (!m.joue || m.j === FINALE.j) deJournee.sort((a, b) => (minutesDeLHeure(a.heure ?? "") ?? 0) - (minutesDeLHeure(b.heure ?? "") ?? 0));
       if (deJournee.length || (m.j != null && !m.convoquee)) return deJournee;
       return p.equipesVisibles || admin ? feuilleDeConvocation(p.teams) : [];
     },
     [saison.journees, journees, matchsDe, p.equipesVisibles, p.teams, admin]
   );
   const feuille = useMemo(() => (choisi ? feuilleDe(choisi) : []), [choisi, feuilleDe]);
-  // Les affiches des matchs à venir, dès que les équipes sont faites (Bola,
-  // 22/12) : le duel à la une dans le carrousel de la Map, la journée entière
-  // dans la page du lieu (matchs/affiches.tsx).
+  // Les affiches des matchs, dès que les équipes sont faites (Bola, 22/12) : le
+  // duel à la une dans les carrousels, la journée entière dans la page du lieu
+  // (matchs/affiches.tsx). Un dimanche joué les garde, en gris.
   const joueurParNom = useCallback((nom: string) => players.find((x) => x.name === nom), [players]);
   const matchsEnGrand = useMemo(() => {
-    const aVenir = affiches.filter((m) => m.ligue === "sfl" && !m.joue && !m.partie && !m.team);
-    return new Map(aVenir.map((m) => [m.cle, affichesDe(feuilleDe(m), m.heure, joueurParNom)]));
-  }, [affiches, feuilleDe, joueurParNom]);
+    const deLigue = [...ligueJouees, ...matchs, ...affiches].filter((m) => m.ligue === "sfl" && !m.partie && !m.team);
+    return new Map(deLigue.map((m) => [m.cle, affichesDe(feuilleDe(m), m.heure, joueurParNom, estFini(m))]));
+  }, [affiches, matchs, ligueJouees, feuilleDe, joueurParNom, estFini]);
   const duelDe = (m: MatchMap) => {
     const matchsDuJour = matchsEnGrand.get(m.cle) ?? [];
     return matchsDuJour[laUne(matchsDuJour, player.name, joueurParNom)] ?? null;
   };
   /** La moitié de la largeur d'une carte du carrousel : la première et la dernière s'y centrent. */
-  const demiCarte = (m: MatchMap | undefined) => (m?.joue ? LARGEUR_JOUE / 2 + 5 : m && duelDe(m) ? LARGEUR_VIGNETTE / 2 + 5 : 103);
+  const demiCarte = (m: MatchMap | undefined) => {
+    const duel = m && duelDe(m);
+    return (duel ? LARGEUR_VIGNETTE[duel.joue ? "joue" : "aVenir"] : m?.joue ? LARGEUR_JOUE : 196) / 2 + 5;
+  };
   const enGrand = (choisi && matchsEnGrand.get(choisi.cle)) ?? [];
   // La finale est la une de son dimanche, même pour celui qui joue le Bronze.
   const laFinale = enGrand.findIndex((m) => m.nom === MATCHS_DE_LA_FINALE[2].nom);
@@ -1602,7 +1613,8 @@ export default function MapPage() {
         choisi={m.cle === choisi?.cle}
         une={false}
         grand
-        affiche={afficheDu(m)}
+        duel={duelDe(m)}
+        affiche={duelDe(m) ? null : afficheDu(m)}
         dans={m.joue ? null : ecartJours(m.dateLabel, aujourdhui)}
         loin={null}
         nonLus={m.partie ? (apercus.get(m.partie.id)?.nonLus ?? 0) : 0}
@@ -2194,7 +2206,7 @@ export default function MapPage() {
           {/* Mon dimanche d'abord (Bola, 17/12, la page de la piste B) : tu joues, quand, où, ton équipe contre l'autre. */}
           {tonDimanche && <TonDimanche infos={tonDimanche} sansEquipes={enGrand.length > 0} className="mx-4 mt-5 shrink-0" />}
           {/* Les matchs du lieu : on glisse de l'un à l'autre, le choisi au centre. */}
-          {choisi && auLieu.length > 1 && !enGrand.length && (
+          {choisi && auLieu.length > 1 && (!enGrand.length || choisi.joue) && (
             <div className="mt-5 flex shrink-0 snap-x snap-mandatory items-center gap-1 overflow-x-auto px-[calc(50%-150px)] py-3 [scrollbar-width:none]">{auLieu.map(carteDuLieu)}</div>
           )}
           {/* La carte dit déjà le jour et l'heure ; dessous, seulement la division du dimanche. */}
@@ -2264,7 +2276,7 @@ export default function MapPage() {
                 )}
                 {choisi?.terrain && <Itineraire terrain={choisi.terrain} ios={ios} autres />}
                 {/* Les affiches passent devant (Bola, 22/12) : les dimanches d'avant sur ce terrain descendent ici, le dernier d'abord. */}
-                {enGrand.length > 0 && auLieu.length > 1 && (
+                {enGrand.length > 0 && !choisi?.joue && auLieu.length > 1 && (
                   <div className="-mx-4 flex snap-x snap-mandatory scroll-px-4 items-center gap-1 overflow-x-auto px-4 py-3 [scrollbar-width:none]">
                     {auLieu.filter((m) => m.cle !== choisi?.cle).reverse().map(carteDuLieu)}
                   </div>
@@ -2629,16 +2641,22 @@ function CarteMatch({
   const manque = m.remplissage ? COULEUR_REMPLISSAGE[m.remplissage] : BRAISE;
   if (duel)
     return (
-      <div className={cn("carte-match relative", choisi && "carte-match--choisie", or && "carte-match--or")}>
+      <div className={cn("carte-match relative", choisi && "carte-match--choisie", duel.joue && "carte-match--joue", or && "carte-match--or")}>
         <button
           type="button"
           onClick={onToucher}
+          data-joue={duel.joue || undefined}
           className="block rounded-[24px] p-[5px] text-left shadow-[0_8px_12px_rgba(0,0,0,0.22)]"
           style={{ background: BLANC }}
-          aria-label={`${titre} ${duel.heure}, ${duel.nom}${m.terrain ? `, ${m.terrain.nom}` : ""}, ${m.etatTexte}`}
+          aria-label={`${titre} ${duel.joue && duel.score ? duel.score.join(" à ") : duel.heure}, ${duel.nom}${m.terrain ? `, ${m.terrain.nom}` : ""}, ${m.etatTexte}`}
           aria-pressed={choisi}
         >
-          <VignetteDuel m={duel} jour={titre} ligne={[duel.heure, duel.nom === "Le match" ? m.j && `J${m.j}` : duel.nom].filter(Boolean).join(" · ")} reste={loin ?? rebours} />
+          <VignetteDuel
+            m={duel}
+            jour={titre}
+            ligne={(duel.joue ? [m.j && `J${m.j}`, duel.nom !== "Le match" && duel.nom] : [duel.heure, duel.nom === "Le match" ? m.j && `J${m.j}` : duel.nom]).filter(Boolean).join(" · ")}
+            reste={duel.joue ? (m.etat.genre === "a-rattraper" ? "À rattraper" : m.dedans ? "Tu y étais" : null) : (loin ?? rebours)}
+          />
         </button>
       </div>
     );

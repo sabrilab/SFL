@@ -1,4 +1,4 @@
-/* Les affiches des matchs à venir (affiches.tsx). Un camp, un fond : les
+/* Les affiches des matchs (affiches.tsx). Un camp, un fond : les
    Blancs sur l'encre, les Noirs sur le papier. Tout est en cqw de la pièce. */
 
 .am {
@@ -34,10 +34,12 @@
   pointer-events: none;
 }
 /* Sans photo : une silhouette, au maillot de son camp. */
-.am-buste--vide path { fill: #17181b; }
-.am-buste--vide path + path { fill: #b9b8b3; }
-.am-buste--vide[data-camp-buste="Blancs"] path { fill: #ececea; }
-.am-buste--vide[data-camp-buste="Blancs"] path + path { fill: #6b6b6f; }
+.am-buste--vide { --maillot: #17181b; --peau: #b3b1ab; --cou: #98968f; --cheveux: #4a4a4d; }
+.am-buste--vide[data-camp-buste="Blancs"] { --maillot: #e6e6e3; --peau: #87868a; --cou: #6f6e72; --cheveux: #3c3c40; }
+.am-vide__maillot { fill: var(--maillot); }
+.am-vide__cou { fill: var(--cou); }
+.am-vide__peau { fill: var(--peau); }
+.am-vide__cheveux { fill: var(--cheveux); }
 
 /* ── Le duel : la coupe penchée du logo (21,8°). ── */
 .am-duel { aspect-ratio: 1 / 1.14; }
@@ -99,13 +101,17 @@
 .am-tete .am-bandeau b { font-size: 9cqw; }
 .am-tete svg { width: 5cqw; height: 5cqw; margin-left: auto; margin-right: 3.4cqw; }
 
+/* Un dimanche joué : toute l'affiche en gris, photos comprises. */
+:is(.am, .carte-match button)[data-joue], [data-joue] > :is(.am, .am-pellicule) { filter: grayscale(1) contrast(0.72) brightness(1.06); }
+
 /* Sur la page en or de la finale, l'encre se fondrait dans le fond : un filet d'or. */
 .page-lieu[data-or] :is(.am-pano, .am-duel, .am-tete) { box-shadow: 0 0 0 1px rgb(243 210 122 / 0.55); }
 
 /* ── La vignette du carrousel de la Map : l'image, le jour, l'heure. ── */
 .am-vignette { display: block; padding-bottom: 7px; color: #0b0b0c; }
 .am-vignette .am { border-radius: 19px; }
-.am-vignette__jour { display: block; margin: 10px 8px 0; font-family: var(--font-archivo); font-weight: 900; font-stretch: 125%; font-size: 19px; line-height: 1; letter-spacing: -0.02em; text-transform: uppercase; }
+.am-vignette__jour { display: flex; align-items: baseline; justify-content: space-between; margin: 10px 8px 0; font-family: var(--font-archivo); font-weight: 900; font-stretch: 125%; font-size: 19px; line-height: 1; letter-spacing: -0.02em; text-transform: uppercase; }
+.am-vignette__jour b { font-family: var(--font-anton); font-weight: 400; font-stretch: normal; letter-spacing: 0; font-variant-numeric: tabular-nums; }
 .am-vignette__ligne { display: flex; align-items: center; gap: 6px; margin: 7px 8px 0; font-size: 11.5px; font-weight: 700; line-height: 1; white-space: nowrap; }
 
 @media (prefers-reduced-motion: reduce) {

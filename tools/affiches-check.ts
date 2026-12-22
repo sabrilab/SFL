@@ -1,10 +1,12 @@
-// Vérifie les affiches des matchs à venir (matchs/affiches.tsx) : le nom et
-// l'heure des matchs, la rangée en perspective, et que chaque joueur détouré
-// a bien ses quatre images. npx tsx tools/affiches-check.ts
+// Vérifie les affiches des matchs, à venir et joués (matchs/affiches.tsx) : le nom,
+// l'heure et le score des matchs, l'ordre des joueurs, la rangée en perspective, et
+// que chaque joueur détouré a bien ses quatre images. npx tsx tools/affiches-check.ts
 
 import assert from "node:assert/strict";
 import fs from "node:fs";
+import { affichesDe } from "../src/lib/sfl/affiches";
 import { buste } from "../src/lib/sfl/bustes";
+import { feuilleDeJournee } from "../src/lib/sfl/feuille";
 import { matchsDeJournee } from "../src/lib/sfl/matchs-du-jour";
 import { heureParDefaut, nomDuMatch } from "../src/lib/sfl/noms-des-matchs";
 import { computeJournees } from "../src/lib/sfl/saisie/engine";
@@ -38,6 +40,20 @@ const equipe = (name: string) => ({ name, score: 0, players: [] });
 const match = (n: number, nom: string, heure?: string) => ({ id: `m${n}`, label: "", nom, teamA: equipe(`Noirs ${n}`), teamB: equipe(`Blancs ${n}`), ...(heure ? { heure } : {}) });
 const jour = matchsDeJournee({ matches: [match(1, "Le Bronze"), match(2, "La petite finale", "14h00"), match(3, "La finale")] } as never, [], { heure: "12h00", lieu: null });
 assert.deepEqual(jour.map((m) => m.heure), ["12h00", "14h00", "14h40"], "l'heure de l'admin passe avant celle de la finale");
+
+// Un match joué : son score, et devant ceux qui ont marqué ou fait marquer ; les silhouettes derrière.
+const joueur = (name: string, buts = 0, passes = 0) => ({ name, buts, passes });
+const jouee = feuilleDeJournee({
+  matches: [
+    { ...match(1, ""), teamA: { name: "Noirs 1", score: 3, players: [joueur("Inconnu", 2), joueur("Ilyes"), joueur("Zakary", 0, 1)] }, teamB: { name: "Blancs 1", score: 1, players: [joueur("Anas", 1)] } },
+  ],
+} as never);
+const [avant] = affichesDe(jouee, "12h00", () => undefined);
+const [apres] = affichesDe(jouee, "12h00", () => undefined, true);
+assert.deepEqual(avant.noirs, ["Ilyes", "Zakary", "Inconnu"]);
+assert.deepEqual(apres.noirs, ["Zakary", "Ilyes", "Inconnu"]);
+assert.deepEqual([apres.score, apres.joue, avant.joue], [[3, 1], true, false]);
+assert.equal(feuilleDeJournee({ matches: [match(1, "")] } as never)[0].score, undefined, "rien de marqué, pas de score");
 
 for (let n = 1; n <= 8; n++) {
   const places = rangee(n, { x: 59.5, y: 18.4, f: 15 }, { sens: 1, pas: 0.76, raison: 0.86 });
