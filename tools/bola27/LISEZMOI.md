@@ -377,7 +377,10 @@ et des artefacts à trouver, « comme Pokémon Go ».
   `chasse.js`) ; côté page `src/app/jouer/histoire.tsx` et `vrai-terrain.tsx`. Un 5 contre 5 est le match de toujours :
   `creerMatch(…, { mission: { ville, lat, lon, tenues, force, feminine, camps } })`. `force` (1 = comme toujours) règle
   les adversaires (`sim/monde.js`, `ia.js`, `gardien.js`) ; sans mission, l'empreinte du banc ne bouge pas.
-- **Les joueuses** : `apparence.elle` (silhouette dans `personnage.js`, traits et queue de cheval dans `tete-kit.js`).
+- **Les joueuses** : `apparence.elle` (silhouette dans `personnage.js` ; traits, cils, lèvres, queue de cheval, cheveux
+  longs ou chignons dans `tete-kit.js`).
+- **La photo de ta carte** : `portrait()` (`aventure.js`) prend ton joueur de face, dans le maillot qu'il porte, ciel
+  derrière ; refaite à chaque changement de maillot. La photo de l'app passe avant, s'il y en a une.
 - **Ce qui rapporte** : les petites missions des pièces, les 5 contre 5 de l'XP, qui fait monter la note de la carte
   (76 au départ). Les boutiques se paient en pièces du jeu, jamais en argent. Tout est gardé sur l'appareil
   (`localStorage`, `progression.js`) : ni compte, ni serveur.

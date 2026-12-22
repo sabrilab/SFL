@@ -40,6 +40,8 @@ function poseur(p) {
 }
 const o = (k, a) => ({ [`left${k}`]: a(1), [`right${k}`]: a(-1) });
 export const POSES = {
+  // debout, les bras le long du corps : la photo de sa carte
+  portrait: { ...o('arm', (s) => [['z', s * -64], ['y', s * 10]]), ...o('forearm', (s) => [['z', s * -6]]), head: [['x', 3]] },
   // à plat ventre dans l'air, bras et jambes ouverts, cambré ; w : l'agitation du vent
   chute: (t, tx, tz) => { const w = (f, a) => Math.sin(t * f) * a; return { spine: [['x', -9]], spine1: [['x', -8]], neck: [['x', -22]], head: [['x', -18]], ...o('arm', (s) => [['z', s * (12 + w(9 + s, 3) - s * tx * 16)], ['y', s * (-10 + w(7, 3))]]), ...o('forearm', (s) => [['z', s * (62 + w(11 + s, 5))], ['y', s * -12]]), ...o('upleg', (s) => [['z', s * (15 + w(8, 2)) + tx * 6], ['x', 8 + tz * 6]]), ...o('leg', (s) => [['x', 42 + w(10 + s, 6)]]), ...o('foot', () => [['x', 34]]) }; },
   // en piqué : bras le long du corps, jambes serrées

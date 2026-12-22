@@ -205,7 +205,7 @@ export async function creerAventure(boite, { apparence = null, progression, mond
   /** Un autre maillot : le corps est refait avec sa tenue, à la même place. */
   async function rhabiller() {
     const n = await creerJoueur({ apparence: monApparence, ...porte(), teteFine: fin }), v = moi; if (fini) { n.liberer(); return; }
-    n.racine.position.copy(v.racine.position); n.racine.rotation.copy(v.racine.rotation); v.racine.parent?.add(n.racine); v.racine.removeFromParent(); n.racine.add(voile); moi = n; v.liberer(); moi.loco(0);
+    n.racine.position.copy(v.racine.position); n.racine.rotation.copy(v.racine.rotation); v.racine.parent?.add(n.racine); v.racine.removeFromParent(); n.racine.add(voile); moi = n; v.liberer(); moi.loco(0); moi.update(0); // (posé tout de suite : la rue peut être redessinée avant l'image suivante)
   }
   const boutiques = new Map(); let dehors = null;
   async function entrer(q) {
@@ -213,6 +213,23 @@ export async function creerAventure(boite, { apparence = null, progression, mond
     dehors = { p: q.place.porte, x: q.place.X, z: q.place.Z }; boutique = Object.assign(b, { m: q.m, proche: null }); dansBoutique = b.scene; b.scene.add(moi.racine); pos.set(b.entree.x, 0, b.entree.z); corps.cap = vueCam.a = b.entree.cap; vueCam.b = 0.2; vit.set(0, 0, 0); proche = null; etat();
   }
   function sortir() { if (!dansBoutique) return; dansBoutique = null; scene.add(moi.racine); const f = dehors.p; pos.set(dehors.x + f.nx * 1.6, 0, dehors.z + f.nz * 1.6); corps.cap = vueCam.a = Math.atan2(f.nx, f.nz); vit.set(0, 0, 0); ballon.position.set(pos.x, 0, pos.z); boutique = null; proche = null; etat(); }
+
+  // ── ta photo, pour ta carte ──
+  /** La tête et les épaules du joueur, de face, au soleil, le ciel derrière (une data URL) ; les yeux à 0,382 de la hauteur, comme les photos de l'app. */
+  function portrait() {
+    const R = moi.racine, chez = R.parent, D = Math.min(toileEl.width, toileEl.height), c = document.createElement('canvas'), tete = new THREE.Vector3(); c.width = c.height = 320; if (!D) return null;
+    const cou = moi.tete?.parent, vus = scene.children.map((q) => q.visible), os = [...[...moi.rig.bones.values()].map((b) => b.obj), ...(cou ? [cou] : [])].map((q) => [q, q.quaternion.clone(), q.position.clone()]), avantP = R.position.clone(), avantR = R.rotation.clone(), s0 = soleil.position.clone(), s1 = soleil.target.position.clone(), voileVue = voile.visible;
+    try {
+      scene.add(R); for (const q of scene.children) q.visible = !!q.isLight || q === R || q === voute.mesh || q === soleil.target; voile.visible = false;
+      moi.poser(POSES.portrait, 1); cou?.quaternion.copy(moi.os.head.quaternion); R.position.set(0, 0, 0); R.rotation.set(0, Math.atan2(SOLEIL.x, SOLEIL.z) + 0.62, 0); soleil.target.position.set(0, 0, 0); soleil.position.copy(SOLEIL).multiplyScalar(130); scene.updateMatrixWorld(true);
+      moi.rig.bones.get('head').obj.getWorldPosition(tete); const a = R.rotation.y - 0.14, oeil = new THREE.PerspectiveCamera(THREE.MathUtils.radToDeg(2 * Math.atan(Math.tan(0.225) / Math.min(1, cam.aspect))), cam.aspect, 0.1, 42000);
+      oeil.position.set(tete.x + Math.sin(a) * 1.25, tete.y + 0.1, tete.z + Math.cos(a) * 1.25); oeil.lookAt(tete.x, tete.y + 0.06, tete.z); oeil.updateMatrixWorld(); voute.maj(oeil); renderer.render(scene, oeil);
+      c.getContext('2d').drawImage(toileEl, (toileEl.width - D) / 2, (toileEl.height - D) / 2, D, D, 0, 0, 320, 320); return c.toDataURL('image/jpeg', 0.88);
+    } catch { return null; } finally {
+      if (chez !== scene) chez?.add(R); scene.children.forEach((q, k) => { if (k < vus.length) q.visible = vus[k]; }); voile.visible = voileVue; for (const [q, r, p] of os) { q.quaternion.copy(r); q.position.copy(p); }
+      R.position.copy(avantP); R.rotation.copy(avantR); soleil.position.copy(s0); soleil.target.position.copy(s1); voute.maj(cam); dessiner(); // (l'écran ne montre jamais la photo : la rue est redessinée dans la foulée)
+    }
+  }
 
   // ── la boucle ──
   let avant = 0, raf = 0, gele = false, lent = 0, images = 0, visible = true;
@@ -253,7 +270,7 @@ export async function creerAventure(boite, { apparence = null, progression, mond
     surImage(f) { surImage = f; },
     /** Une carte touchée : la cible (en l'air, on y va ; au sol, la petite carte la montre). */
     viser(id) { const q = parId.get(id); if (!q) return; cible = q; cible.pose = null; vueCam.manuel = 0; etat(); },
-    agir, quitterRue, sortir,
+    agir, quitterRue, sortir, portrait,
     /** Une touche de jeu pendant une petite mission : 'passe', 'tir', ou un geste ('tete', 'genou', 'poitrine', 'equilibre'). */
     toucher(g) { if (!jeu) return; if (jeu.type === 'jongles') jeu.toucher(g === 'tir' ? 'tete' : g); else if (g === 'passe') cmd.passe = true; else if (g === 'tir') cmd.tir = true; else cmd.geste = g; },
     sauter() { cmd.saut = true; },

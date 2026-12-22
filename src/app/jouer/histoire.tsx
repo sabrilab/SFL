@@ -41,6 +41,8 @@ type Aventure = {
   commander: (c: { x?: number; y?: number; sprint?: boolean; piquer?: boolean }) => void; tourner: (dx: number, dy: number) => void;
   vue: Vue; surImage: (f: ((v: Vue) => void) | null) => void; viser: (id: string) => void; agir: () => void; quitterRue: () => void; sortir: () => void; toucher: (g: string) => void; sauter: () => void;
   routes: () => Routes | null; majProgression: (p: Progression) => Promise<void> | null; retomber: () => void; pauser: (v: boolean) => void; detruire: () => void;
+  /** la tête et les épaules du joueur, prises dans le monde : la photo de sa carte (une data URL) */
+  portrait: () => string | null;
 };
 /** Ce que la page reçoit pour lancer un cinq contre cinq. */
 export type MatchHistoire = { cle: string; mission: Mission; terrain: "salle" | "hippodrome"; ville: string | null; tenues: [string, string]; force: number; feminine: boolean; noms: [string, string]; lieu: string; tour: { mot: string } | null };
@@ -450,6 +452,8 @@ export function Histoire({ apparence, photo, nom, match, charge, erreur: echec, 
   const [feuille, setFeuille] = useState<null | "pays" | "carte" | "terrain">(null);
   const [fin, setFin] = useState<null | { mission: Mission; gagne: boolean; avant: Progression; apres: Progression; score?: [number, number] }>(null);
   const [clavier, setClavier] = useState(false);
+  // la photo de ta carte : celle de l'app si tu en as une, sinon ton joueur pris en photo dans la rue
+  const [portrait, setPortrait] = useState<string | null>(null);
   const enMatch = !!match;
 
   // ── lancer un cinq contre cinq ──
@@ -490,12 +494,13 @@ export function Histoire({ apparence, photo, nom, match, charge, erreur: echec, 
         };
         monde = (await creerAventure(boite.current, options as unknown as Parameters<typeof creerAventure>[1])) as unknown as Aventure;
         if (fini) { monde.detruire(); return; }
+        if (!photo) setPortrait(monde.portrait());
         setA(monde);
         if (new URLSearchParams(window.location.search).has("banc")) (window as unknown as { __bolaMonde: Aventure }).__bolaMonde = monde;
       } catch (e) { console.error(e); if (!fini) setErreur(true); }
     })();
     return () => { fini = true; monde?.detruire(); setA(null); setEtat(null); setProgres(0); };
-  }, [ou, enMatch, apparence]);
+  }, [ou, enMatch, apparence, photo]);
 
   // ── la fin d'un cinq contre cinq : le score vient de la page ──
   const matchFini = match && score?.phase === "fin" ? match : null;
@@ -534,7 +539,7 @@ export function Histoire({ apparence, photo, nom, match, charge, erreur: echec, 
 
   const proche = etat?.proche ? (missionDe(etat.proche) as Mission | null) : null;
   const devant = etat?.boutique?.objet ? (objet(etat.boutique.objet) as Objet | null) : null;
-  const prendre = (o: Objet) => { const p = acheter(progRef.current, o) as Progression | null; if (p) { garder(p); progRef.current = p; a?.majProgression(p); } };
+  const prendre = (o: Objet) => { const p = acheter(progRef.current, o) as Progression | null; if (p) { garder(p); progRef.current = p; void Promise.resolve(a?.majProgression(p)).then(() => { if (a && !photo) setPortrait(a.portrait()); }); } };
   const etatRef = useRef(etat);
   const acheterRef = useRef<() => void>(() => {});
   useEffect(() => { etatRef.current = etat; acheterRef.current = () => { if (devant) prendre(devant); }; });
@@ -641,7 +646,7 @@ export function Histoire({ apparence, photo, nom, match, charge, erreur: echec, 
       {feuille === "pays" && a && (
         <ChoixPays prog={prog} onFermer={fermerFeuille} onRecommencer={() => garder({ ...prog, tournoi: null })} onChoisir={(id) => garder({ ...prog, tournoi: { nation: id, tour: 0, graine: Math.floor(Math.random() * 1e6) } })} onJouer={() => partir(missionDe("afrique") as Mission, prog.tournoi)} />
       )}
-      {feuille === "carte" && a && <MaCarte prog={prog} photo={photo} nom={nom} onPorter={prendre} onTerrain={() => setFeuille("terrain")} onFermer={fermerFeuille} />}
+      {feuille === "carte" && a && <MaCarte prog={prog} photo={photo ?? portrait} nom={nom} onPorter={prendre} onTerrain={() => setFeuille("terrain")} onFermer={fermerFeuille} />}
       {feuille === "terrain" && <VraiTerrain prog={prog} onGain={(p) => { garder(p); progRef.current = p; }} onFermer={fermerFeuille} />}
 
       {fin && (() => {
@@ -649,7 +654,7 @@ export function Histoire({ apparence, photo, nom, match, charge, erreur: echec, 
         return (
           <div className="pointer-events-auto">
             <Fin
-              titre={suite ? `${m.titre} · ${(tableau(fin.apres.tournoi!.nation, fin.apres.tournoi!.graine) as { tour: string }[])[fin.apres.tournoi!.tour - 1].tour}` : `${m.titre} · ${m.lieu}`} score={fin.score} gagne={fin.gagne} avant={fin.avant} apres={fin.apres} photo={photo} nom={nom}
+              titre={suite ? `${m.titre} · ${(tableau(fin.apres.tournoi!.nation, fin.apres.tournoi!.graine) as { tour: string }[])[fin.apres.tournoi!.tour - 1].tour}` : `${m.titre} · ${m.lieu}`} score={fin.score} gagne={fin.gagne} avant={fin.avant} apres={fin.apres} photo={photo ?? portrait} nom={nom}
               bouton={suite ? "Match suivant" : fin.gagne ? "Continuer" : "Rejouer"} onSuite={() => { if (suite) { setFin(null); partir(m, fin.apres.tournoi); } else if (!fin.gagne && t) { setFin(null); partir(m, m.tournoi ? fin.apres.tournoi : null); } else if (t) revenir(m.id, m.monde); else { setFin(null); a?.quitterRue(); if (!fin.gagne) window.setTimeout(() => a?.agir(), 60); } }}
               second={!fin.gagne || suite ? "Retour en ville" : undefined} onSecond={() => { if (t) revenir(m.id, m.monde); else { setFin(null); a?.quitterRue(); } }}
             />
