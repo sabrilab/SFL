@@ -39,6 +39,10 @@ function poseur(p) {
     }
   };
 }
+// ce qui bouge quand il fouille : le bras droit garde la balle
+export const FOUILLE = ['spine', 'spine1', 'neck', 'head', 'leftarm', 'leftforearm', 'lefthand', 'leftupleg', 'leftleg', 'leftfoot', 'rightupleg', 'rightleg', 'rightfoot'];
+/** Pour prendre à la hauteur y, à d mètres : l'angle des genoux et celui du dos (degrés), et de combien les hanches descendent (m). */
+export function plier(y, d = 0.6) { const a = Math.max(0, Math.min(56, (0.88 - y) * 105)), dos = Math.max(5, Math.min(40, (1.3 - y) * 42 + Math.max(0, d - 0.55) * 50)); return { a, dos, bas: 0.86 * (1 - Math.cos((a * Math.PI) / 180)) }; }
 const o = (k, a) => ({ [`left${k}`]: a(1), [`right${k}`]: a(-1) });
 export const POSES = {
   // debout, les bras le long du corps : la photo de sa carte
@@ -53,6 +57,11 @@ export const POSES = {
   tombe: (t) => { const w = (f, a) => Math.sin(t * f) * a; return { spine: [['x', 6]], head: [['x', 8]], ...o('arm', (s) => [['z', s * (-14 + w(8 + s, 5))], ['y', s * -14]]), ...o('forearm', (s) => [['z', s * 14], ['y', s * -20]]), leftupleg: [['x', -38]], leftleg: [['x', 52]], rightupleg: [['x', -12]], rightleg: [['x', 30]], ...o('foot', () => [['x', 18]]) }; },
   // le ballon sous le bras droit, contre la hanche
   tient: { rightarm: [['z', 60], ['y', -14]], rightforearm: [['y', 62], ['z', 12]], righthand: [['y', 8]] },
+  // la main gauche dans un tiroir, sur un canapé, vers une étagère ; y : la hauteur de ce qu'on cherche, d : à quelle distance (m), w : la main qui farfouille
+  fouille: (y, d, w) => {
+    const { a, dos, bas } = plier(y, d), r = (dos * Math.PI) / 180, epaule = 1.45 - bas - 0.46 * (1 - Math.cos(r)), loin = Math.max(0.3, d - 0.46 * Math.sin(r)), bras = (Math.atan2(epaule - y, loin) * 180) / Math.PI, tendu = Math.min(1, Math.hypot(epaule - y, loin) / 0.62), coude = (1 - tendu) * 70 + 8;
+    return { spine: [['x', dos * 0.5]], spine1: [['x', dos * 0.5]], neck: [['x', -dos * 0.2]], head: [['x', Math.max(-12, Math.min(26, bras * 0.42 - dos * 0.3))], ['y', 5]], leftarm: [['z', -4], ['y', -84 + coude * 0.5], ['x', bras - dos + 6 * w]], leftforearm: [['y', -coude - 9 * w]], lefthand: [['x', 14 * w]], ...o('upleg', () => [['x', -a]]), ...o('leg', () => [['x', 2 * a]]), ...o('foot', () => [['x', -a]]) };
+  },
   // sous son parapluie : le coude au corps, la main devant l'épaule
   abri: { rightarm: [['z', 66], ['y', 26]], rightforearm: [['x', -20], ['y', 58], ['z', -64]], righthand: [['z', -8]] },
   // pendu sous la voile : bras levés aux commandes, jambes souples

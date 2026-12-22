@@ -99,7 +99,7 @@ const RIEN = [0, 0, 0, 0], aireDe = (p) => { let s = 0; for (let i = 0, j = p.le
  * { x, z, nx, nz, b } pour chaque porte de maison.
  */
 export function tisser(bats, { monde, rueA, passanteA, vitrines = [], portes = [] }) {
-  const E = new Etoffe();
+  const E = new Etoffe(), neufs = [];
   const plan = (poly, h, f, g) => {
     if (poly.length < 3) return; const tris = THREE.ShapeUtils.triangulateShape(poly.map(([x, z]) => new THREE.Vector2(x, z)), []); if (!tris.length) return;
     const Y = poly.map(h); let n = null; for (const [i, j, k] of tris) { const ux = poly[j][0] - poly[i][0], uy = Y[j] - Y[i], uz = poly[j][1] - poly[i][1], wx = poly[k][0] - poly[i][0], wy = Y[k] - Y[i], wz = poly[k][1] - poly[i][1], v = [uy * wz - uz * wy, uz * wx - ux * wz, ux * wy - uy * wx], l = Math.hypot(...v); if (l > 1e-3) { n = v.map((q) => q / l); break; } } if (!n) return;
@@ -138,17 +138,21 @@ export function tisser(bats, { monde, rueA, passanteA, vitrines = [], portes = [
       const nx = (B[1] - A[1]) / L, nz = -(B[0] - A[0]) / L, mx = (A[0] + B[0]) / 2, mz = (A[1] + B[1]) / 2;
       // donne-t-il sur la rue ? on regarde à trois mètres devant, en trois points
       let rue = false, passante = false; if (!mitoyen && L > 1.8) for (const t of [0.5, 0.2, 0.8]) { const x = A[0] + (B[0] - A[0]) * t + nx * 3, z = A[1] + (B[1] - A[1]) * t + nz * 3; if (rueA(x, z) > -5.2) rue = true; if (passanteA(x, z) > -6) passante = true; }
-      const d = mitoyen ? { style: S.AVEUGLE, nT: 0, nE: 1, porte: 0, boutique: 0, drap: 0 } : decider(b, L, rue, passante, monde, aire), g = [b.mur, d.style, a, d.boutique], h = [Math.min(255, d.nT), Math.min(255, d.nE), d.drap, 0], f = [0, L, b.h, d.porte], pts = A.coupe ? [A, A.coupe, B] : [A, B]; let u = 0;
+      const d = mitoyen ? { style: S.AVEUGLE, nT: 0, nE: 1, porte: 0, boutique: 0, drap: 0 } : decider(b, L, rue, passante, monde, aire), g = [b.mur, d.style, a, d.boutique], h = [Math.min(255, d.nT), Math.min(255, d.nE), d.drap, 0], f = [0, L, b.h, d.porte], pts = A.coupe ? [A, A.coupe, B] : [A, B], i0 = E.n; let u = 0;
       for (let i = 0; i + 1 < pts.length; i++) u += pan(pts[i], pts[i + 1], 0, dessus(pts[i]), dessus(pts[i + 1]), [nx, nz], u, f, g, h);
-      if (d.boutique) vitrines.push({ x: mx, z: mz, nx, nz, l: L, k: d.boutique, h: b.h });
-      else if (d.porte && d.style === S.MAISON) portes.push({ x: A[0] + ((B[0] - A[0]) / L) * d.porte, z: A[1] + ((B[1] - A[1]) / L) * d.porte, nx, nz, l: L, b });
+      const seuil = { nx, nz, l: L, i0, i1: E.n, style: d.style, geo: null }; if (d.boutique || (d.porte && d.style === S.MAISON)) neufs.push(seuil);
+      if (d.boutique) vitrines.push(Object.assign(seuil, { x: mx, z: mz, k: d.boutique, h: b.h }));
+      else if (d.porte && d.style === S.MAISON) portes.push(Object.assign(seuil, { x: A[0] + ((B[0] - A[0]) / L) * d.porte, z: A[1] + ((B[1] - A[1]) / L) * d.porte, b }));
       // une lucarne, là où le toit descend vers la rue
       if (rue && faite && monde === 'nord' && L > 4 && L < 11 && hz(b.alea, 15) < 0.3 && Math.abs(nx * -faite.uz + nz * faite.ux) > 0.95) lucarne(E, pan, plan, { x: mx, z: mz, nx, nz, b, pente: faite.monte / faite.dem, dem: faite.dem, a });
     }
     if (pans) for (const q of pans) plan(q, dessus, fT, toit); else plan(poly, () => b.h, fT, toit);
   }
-  return E.geometrie();
+  const geo = E.geometrie(); for (const q of neufs) q.geo = geo; return geo;
 }
+const CHEZ = 255; // (à la place d'une boutique, dans aG : ici, une vraie porte est posée devant le mur)
+/** Ce mur (une entrée de portes ou de vitrines) a une vraie porte, où l'on entre (maisons.js, portes.js) : il lui fait la place. Une vitrine n'en est plus une. */
+export function percer({ geo, i0, i1, k, l }) { const { aF, aG } = geo.attributes; for (let i = i0; i < i1; i++) { aG.setW(i, CHEZ); if (k) aF.setW(i, Math.round(l * 50)); } aF.needsUpdate = aG.needsUpdate = true; }
 /** Le clocher d'une église : une tour carrée à un bout de la nef, ses abat-sons, une flèche d'ardoise. */
 function clocher(E, tour, b, r, a) {
   const s = Math.min(4.2, r.b * 0.55), x = r.x - r.ux * (r.a - s), z = r.z - r.uz * (r.a - s), H = b.h + 13, T = H + 15, c = tour(x, z, r.ux, r.uz, s, s, 0, H, [b.mur, S.CLOCHER, a, 0], [1, 1, 0, 0]);
@@ -234,7 +238,7 @@ export function matiereBatiments(Sol, monde, demi) {
         c *= .84 + su.g * .32;
       } else {
         // ── un mur ──
-        float u = vF.x, y = vF.y, L = vF.z, H = vF.w, st = vG.y, bou = vG.w, nT = vH.x, nE = vH.y, porte = vH.w; T0 = vec3(-N0.z, 0., N0.x); B0 = vec3(0., 1., 0.);
+        float u = vF.x, y = vF.y, L = vF.z, H = vF.w, st = vG.y, chez = step(200., vG.w), bou = vG.w * (1. - chez), nT = vH.x, nE = vH.y, porte = vH.w; T0 = vec3(-N0.z, 0., N0.x); B0 = vec3(0., 1., 0.);
         vec3 v = vec3(dot(V, T0), V.y, max(-dot(V, N0), .02)); vec2 pl = v.xy / v.z; pl = clamp(pl, -7., 7.) * (1. - smoothstep(60., 120., dist)); float aa = clamp(dist * .0014, .005, .25), net = 1. - smoothstep(.014, .036, fwidth(y) + fwidth(u) * .25), moy = 1. - smoothstep(220., 520., dist), fin = 1. - smoothstep(24., 60., dist);
         float m = vG.x; bool peinte = ${nord ? 'm < .5 && st < 1.5 && h1(a * 5.9) > .84' : 'false'}; vec3 base = peinte ? mix(vec3(.52, .50, .46), vec3(.36, .40, .42), step(.5, h1(a * 7.7))) : teinteMur(a, m), pierre = vec3(.45, .42, .36), nu;
         ${tokyo ? 'if (m > .5 && h1(a * 23.) < .55) nu = carreaux(base, vec2(u, y), 1. - smoothstep(.008, .024, fwidth(y) + fwidth(u) * .3), a); else' : ''} nu = m < .5 ? brique(base, vec2(u, y), net, a) : enduit(base, vec2(u, y), fin, a);
@@ -266,7 +270,7 @@ export function matiereBatiments(Sol, monde, demi) {
           float tr = L / nT, et = H / nE, ge = h1(a * 9.1), arc = ${nord ? 'step(h1(a * 2.3), .42) * step(m, .5)' : '0.'}; vec2 id = vec2(floor(u / tr), min(floor(y / et), nE - 1.)), p = vec2(u - (id.x + .5) * tr, y - id.y * et); float rdc = step(id.y, .5);
           vec2 d = vec2(min(.50 + .10 * rdc * step(st, .5), tr * .31), et * (st > .5 ? .19 : .255)); float cy = et * (st > .5 ? .56 : .54); gs = h2(id + a * 71.);
           vec2 q = vec2(p.x, p.y - cy); q.y += step(0., q.y) * .15 * arc * (q.x * q.x) / (d.x * d.x);
-          float la = step(st > .5 ? .34 : .0, gs) * (porte > 0. ? smoothstep(.0, .02, abs((id.x + .5) * tr - porte) - d.x * rdc - .60 * rdc) : 1.); if (vH.z > .5) la = 0.;
+          float la = step(st > .5 ? .34 : .0, gs) * (porte > 0. ? smoothstep(.0, .02, abs((id.x + .5) * tr - porte) - d.x * rdc - mix(.60, 1.06, chez) * rdc) : 1.); if (vH.z > .5) la = 0.;
           float e = bt(q, d, aa) * la;
           vec3 clair = m < .5 && !peinte ? pierre : min(base * 1.25, vec3(.62));
           // le tour : linteau, appui, encadrement
@@ -294,7 +298,7 @@ export function matiereBatiments(Sol, monde, demi) {
                 if (im > .5) { float cd = step(abs(r.x), .41) * step(abs(r.y - 1.0), .15); o = mix(pc, vec3(0.), cd); gEm += vitre(vec2(r.x, r.y - 1.), vec2(.41, .15), v, V, N0, fract(a * 7.3 + .2), dist, uFenetres * 1.4, 0.) * cd * po; noirV = 1. - cd * po; } }
               c = mix(c, o, po); vit = max(vit, po); }
             // le numéro, et parfois une lanterne
-            if (!gar) { float nu2 = bt(z - vec2(.74, 1.78), vec2(.085, .06), aa); c = mix(c, vec3(.02, .06, .20), nu2 * fin); if (h1(a * 53.) > .62) { float g2 = length((z - vec2(.0, 2.78)) * vec2(1., .8)); gEm += vec3(1., .62, .28) * uAllume * (3.2 * smoothstep(.10, .05, g2) + .22 * exp(-g2 * 3.2)); } } }
+            if (!gar && chez < .5) { float nu2 = bt(z - vec2(.74, 1.78), vec2(.085, .06), aa); c = mix(c, vec3(.02, .06, .20), nu2 * fin); if (h1(a * 53.) > .62) { float g2 = length((z - vec2(.0, 2.78)) * vec2(1., .8)); gEm += vec3(1., .62, .28) * uAllume * (3.2 * smoothstep(.10, .05, g2) + .22 * exp(-g2 * 3.2)); } } }
         }
         ${nord ? `else if (st < 2.5 && st > 1.5 && nT > .5 && ouvert) {
           // une filature : des pilastres, de grandes baies cintrées à petits carreaux
@@ -311,7 +315,7 @@ export function matiereBatiments(Sol, monde, demi) {
           // un immeuble : des loggias profondes une travée sur ${nord ? 'trois' : 'deux'}, des fenêtres, un nez de dalle à chaque étage
           float tr = L / nT, et = H / nE; vec2 id = vec2(floor(u / tr), min(floor(y / et), nE - 1.)), p = vec2(u - (id.x + .5) * tr, y - (id.y + .5) * et); gs = h2(id + a * 71.); float b3 = h1(a * 27.), lo = step(mod(id.x + floor(a * 7.), ${nord ? '3.' : '2.'}), .5) * step(.5, id.y) * step(1.2, tr * .5) * step(${nord ? '.35' : '.12'}, b3);
           c = mix(c, min(base * 1.3, vec3(.68)), bande(p.y, et * .5 - .13, et * .5 + .1, aa) * step(b3, .7) * moy); c *= 1. - .25 * bande(p.y, et * .5 - .20, et * .5 - .13, .03) * moy;
-          vec2 d = lo > .5 ? vec2(tr * .5 - .14, et * .5 - .14) : vec2(min(.78, tr * .33), et * .245), q = vec2(p.x, p.y + (lo > .5 ? .0 : -.10)); float e = bt(q, d, aa), garde = 0.;
+          vec2 d = lo > .5 ? vec2(tr * .5 - .14, et * .5 - .14) : vec2(min(.78, tr * .33), et * .245), q = vec2(p.x, p.y + (lo > .5 ? .0 : -.10)); if (chez * step(id.y, .5) > .5 && abs((id.x + .5) * tr - porte) < d.x + 1.06) d = vec2(-9.); float e = bt(q, d, aa), garde = 0.;
           if (lo < .5) { c = mix(c, vec3(.58, .57, .54), (bt(q, d + .06, aa) - e) * moy); c *= 1. - .3 * bt(vec2(q.x, q.y + d.y + .13), vec2(d.x + .06, .06), .05) * moy; }
           if (e > .001) { float co, z = lo > .5 ? 1.15 : .10; vec3 r = creux(q, d, z, pl, co), o; float cl = 0.;
             if (co > .5) o = base * (co < 1.5 ? .62 : co < 2.5 ? .34 : .55) * (1. - .42 * r.z / z);

@@ -13,7 +13,7 @@ import * as THREE from 'three';
 import { toile, souder } from './matieres.js';
 
 const lin = (c) => { const k = new THREE.Color(c); return [k.r, k.g, k.b]; }, enC = (c) => (typeof c === 'string' ? lin(c) : c), PEINT = [1, 1, 1];
-const teindre = (g, c) => { const k = enC(c), n = g.attributes.position.count, a = new Float32Array(n * 3); for (let i = 0; i < n; i++) a.set(k, i * 3); g.setAttribute('color', new THREE.BufferAttribute(a, 3)); return g.index ? g.toNonIndexed() : g; };
+export const teindre = (g, c) => { const k = enC(c), n = g.attributes.position.count, a = new Float32Array(n * 3); for (let i = 0; i < n; i++) a.set(k, i * 3); g.setAttribute('color', new THREE.BufferAttribute(a, 3)); return g.index ? g.toNonIndexed() : g; };
 export const bte = (l, h, p, x, y, z, c, ry = 0, rz = 0) => teindre(new THREE.BoxGeometry(l, h, p).rotateZ(rz).rotateY(ry).translate(x, y, z), c);
 const tub = (r0, r1, h, x, y, z, c, n = 8) => teindre(new THREE.CylinderGeometry(r1, r0, h, n, 1, false).translate(x, y + h / 2, z), c);
 /** Un tuyau de a à b. */

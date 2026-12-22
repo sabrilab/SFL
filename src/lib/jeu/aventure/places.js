@@ -28,7 +28,13 @@ function facade(routes, solide, x, z) {
       if (!best || s < best.s) best = { s, x: X, z: Z, nx: -nx, nz: -nz };
     }
   }
-  return best;
+  return best && caler(solide, best);
+}
+/** Cale une porte sur son mur, au demi-centimètre : parallèle à lui, et juste devant ce qui dépasse le plus sur sa largeur. */
+function caler(solide, f) {
+  const tx = f.nz, tz = -f.nx, mur = (e) => { const plein = (q) => solide.hauteur(f.x + tx * e - f.nx * q, f.z + tz * e - f.nz * q) > 0; let a = -0.6, b = a; while (b < 1 && !plein(b)) b += 0.05; a = b - 0.05; for (let k = 0; k < 5; k++) { const m = (a + b) / 2; if (plein(m)) b = m; else a = m; } return -b; };
+  const l = [-3, -2, -1, 0, 1, 2, 3].map((e) => [e, mur(e)]), [[e0, d0], [e1, d1]] = [l[0], l[6]], p = (d1 - d0) / (e1 - e0), k = Math.hypot(1, p), saillie = Math.max(...l.map(([e, d]) => (d - d0 - p * (e - e0)) / k)), nx = (f.nx - p * tx) / k, nz = (f.nz - p * tz) / k, m = d0 - p * e0, d = saillie + 0.05;
+  return { ...f, x: f.x + f.nx * m + nx * d, z: f.z + f.nz * m + nz * d, nx, nz };
 }
 /** Le terrain d'une grosse mission, autour de (x, z) : { t (son rectangle), s (sa surface sur la carte, null : posé ici) }. */
 export function terrainDe({ x, z }, { donnees, solide }) {

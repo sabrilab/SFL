@@ -15,7 +15,7 @@ import * as THREE from 'three';
 import { lireVille, creerSolide, rueProche, dedans, planRues, sensRues, REGIONS, VILLES, SURFACE } from './geo.js';
 import { BASE, respirer, alea, toile, image } from './matieres.js';
 import { eclairer } from './lumiere.js';
-import { tisser, matiereBatiments } from './facades.js';
+import { tisser, percer, matiereBatiments } from './facades.js';
 import { essences, matiereArbres } from './arbres.js';
 import { meubler } from './mobilier.js';
 import { creerTerrains } from './terrains.js';
@@ -90,8 +90,8 @@ function garder(d, { x, z, r }) {
   const pres = (p) => { for (let k = 0; k < p.length; k += 2) if ((p[k] - x) ** 2 + (p[k + 1] - z) ** 2 < r * r) return true; return false; };
   for (const k of ['bats', 'routes', 'surfaces']) d[k] = d[k].filter((o) => pres(o.p)); d.arbres = d.arbres.filter((a) => (a.x - x) ** 2 + (a.z - z) ** 2 < r * r);
 }
-/** Monte une ville. autour : { x, z, r }, seulement ce coin-là. fin : l'appareil dessine beaucoup (ordinateur) ; preparer({ donnees, solide }) rend les places à dégager ({ x, z, r }) : ni voiture, ni arbre, ni réverbère. Rend { groupe, donnees, solide, maj(x, z, altitude), rue }. */
-export async function monterVille(nom, sol, { fin = false, surProgres = () => {}, preparer = null, autour = null } = {}) {
+/** Monte une ville. autour : { x, z, r }, seulement ce coin-là. fin : l'appareil dessine beaucoup (ordinateur) ; preparer({ donnees, solide }) rend les places à dégager ({ x, z, r }) : ni voiture, ni arbre, ni réverbère ; maisons({ donnees, solide, vitrines, portes }) rend les lieux où l'on entre (maisons.js). Rend { groupe, donnees, solide, maj(x, z, altitude), rue }. */
+export async function monterVille(nom, sol, { fin = false, surProgres = () => {}, preparer = null, maisons = null, autour = null } = {}) {
   const v = VILLES[nom], grand = v.demi > 1000;
   const [tampon, tSol] = await Promise.all([
     fetch(`${BASE}${nom}.bin`).then((r) => { if (!r.ok) throw new Error(`${nom} : ${r.status}`); return r.arrayBuffer(); }),
@@ -111,6 +111,8 @@ export async function monterVille(nom, sol, { fin = false, surProgres = () => {}
   const mat = eclairer(matiereBatiments(sol.uniformes, v.monde, v.demi), U, { recul: 0.7, ombrage: 0.3, mur: true }), carres = new Map();
   for (const b of donnees.bats) { const k = `${Math.floor(b.p[0] / CARRE)},${Math.floor(b.p[1] / CARRE)}`; if (!carres.has(k)) carres.set(k, []); carres.get(k).push(b); }
   const geos = []; let fait = 0; for (const l of carres.values()) { const geo = tisser(l, { monde: v.monde, rueA, passanteA, vitrines, portes }); if (geo.attributes.position.count) { const m = new THREE.Mesh(geo, mat); m.castShadow = m.receiveShadow = true; m.matrixAutoUpdate = false; m.layers.enable(1); groupe.add(m); geos.push(geo); } if (++fait % 6 === 0) { surProgres(0.4 + (0.5 * fait) / carres.size); await respirer(); } }
+  // les maisons où l'on entre, choisies une fois les façades cousues : le mur leur fait la place, la rue reste libre devant
+  const ouvertes = maisons?.({ donnees, solide, vitrines, portes }) ?? [], magasins = vitrines.filter((q) => !q.prise); for (const q of ouvertes) { const b = q.genre === 'boutique'; if (q.mur) percer(q.mur); places.push({ x: q.x + q.nx * 1.7, z: q.z + q.nz * 1.7, r: b ? 3.6 : 2, porte: q }); }
   const sportifs = creerTerrains(donnees.surfaces, { monde: v.monde, mer: REGIONS[v.monde].mer, U, fin, libre: (x, z) => !solide.hauteur(x, z) }); groupe.add(sportifs.groupe); await respirer();
   // les arbres : chaque essence, pleine de près, simplifiée plus loin
   const r = alea(27), sports = donnees.surfaces.filter((s) => s.genre && s.genre <= SURFACE.PISTE), lignes = (g) => donnees.surfaces.filter((s) => s.genre === g), semis = [], matA = matiereArbres(U, v.monde, { decoupe: fin }), portee = fin ? 460 : 280, PRES = fin ? 80 : 50;
@@ -118,7 +120,7 @@ export async function monterVille(nom, sol, { fin = false, surProgres = () => {}
   const arbres = donnees.arbres.filter((a) => !sports.some((s) => dedans(a.x, a.z, s.p)) && hors(a.x, a.z)).map((a) => { const q = choisir(a.genre), o = { x: a.x, z: a.z, r: r() * 6.28, e: a.t * q.e * (0.92 + r() * 0.2), c: q.c[Math.floor(r() * q.c.length)].clone().multiplyScalar(0.82 + r() * 0.36), genre: a.genre }; q.l.push(o); return o; });
   for (const q of especes) if (q.l.length) { const n = Math.ceil((fin ? 130 : 60) * Math.max(0.3, q.l.length / arbres.length * 1.6)), a = new Semis(q.pres(), matA, n, PRES, q.l), b = new Semis(q.loin(), matA, Math.ceil((fin ? 1300 : 420) * Math.max(0.2, q.l.length / arbres.length * 1.4)), portee, q.l, false, a); semis.push(a, b); }
   // la rue : voitures garées, lampadaires, mobilier (mobilier.js)
-  const meubles = meubler({ d: donnees, monde: v.monde, solide, hors, pres: places, vitrines, portes, fin, U, r, promenade: lignes(SURFACE.PROMENADE), terrain: (x, z) => sports.some((s) => dedans(x, z, s.p)), rueA }), { autos, mats } = meubles;
+  const meubles = meubler({ d: donnees, monde: v.monde, solide, hors, pres: places, vitrines: magasins, portes, fin, U, r, promenade: lignes(SURFACE.PROMENADE), terrain: (x, z) => sports.some((s) => dedans(x, z, s.p)), rueA }), { autos, mats } = meubles;
   solide.garer(autos); solide.planter(arbres, 0.2, 3.2); solide.planter(mats, 0.09, 5); for (const [l, r2, h] of [...meubles.obstacles, ...sportifs.murs]) solide.planter(l, r2, h);
   groupe.add(marquage(donnees.routes, lignes(SURFACE.PASSAGE)), meubles.extra); if (lignes(SURFACE.PROMENADE).length) groupe.add(promenade(lignes(SURFACE.PROMENADE)));
   for (const q of meubles.lots) { if (q.vernis) eclairer(q.mat, U, { vernis: q.vernis, ombrage: 0.2 }); const a = new Semis(q.geo, q.mat, q.max, q.rayon, q.l, q.ombre); if (q.lumiere) { a.mesh.receiveShadow = false; a.mesh.renderOrder = 4; } semis.push(a); if (q.loin) semis.push(new Semis(q.loin.geo, q.mat, q.loin.max, q.loin.rayon, q.l, false, a)); }
@@ -128,7 +130,7 @@ export async function monterVille(nom, sol, { fin = false, surProgres = () => {}
   return {
     nom, groupe, donnees, solide, autos, ombres: [...geos, ...semis.filter((q) => q.mesh.castShadow && q.loin !== false).map((q) => q.mesh)], geos,
     // ce qui éclaire et ce qui assombrit le sol, vu du ciel (lumiere.js, creerPres)
-    lampes: [...meubles.lampes, ...sportifs.lampes, ...vitrines.map((q) => ({ x: q.x + q.nx * 0.2, z: q.z + q.nz * 0.2, r: 5 + Math.min(4, q.l * 0.35), c: [1.15, 0.88, 0.55], nx: q.nx, nz: q.nz }))], vitrines, portes, taches: [...arbres.map((q) => ({ x: q.x, z: q.z, r: 1.5 + q.e * 0.12, a: 0.42 })), ...autos.map((q) => ({ x: q.x, z: q.z, r: 2.6, a: 0.8 }))],
+    lampes: [...meubles.lampes, ...sportifs.lampes, ...magasins.map((q) => ({ x: q.x + q.nx * 0.2, z: q.z + q.nz * 0.2, r: 5 + Math.min(4, q.l * 0.35), c: [1.15, 0.88, 0.55], nx: q.nx, nz: q.nz })), ...ouvertes.map((q) => ({ x: q.x + q.nx * 0.3, z: q.z + q.nz * 0.3, ...(q.genre === 'boutique' ? { r: 7.5, c: [1.8, 1.55, 1.2] } : { r: 4.6, c: [1.3, 0.95, 0.55] }), nx: q.nx, nz: q.nz }))], maisons: ouvertes, taches: [...arbres.map((q) => ({ x: q.x, z: q.z, r: 1.5 + q.e * 0.12, a: 0.42 })), ...autos.map((q) => ({ x: q.x, z: q.z, r: 2.6, a: 0.8 }))],
     rue: (x, z, l) => rueProche(donnees.routes, x, z, l),
     /** (x, z) dans le repère de la ville ; de haut, les petits objets ne se voient pas. */
     maj(x, z, altitude) { const bas = altitude < 260; for (const s of semis) { s.mesh.visible = bas; if (bas) s.maj(x, z); } sportifs.maj(x, z, bas); },

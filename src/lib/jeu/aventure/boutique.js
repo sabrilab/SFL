@@ -1,109 +1,106 @@
-// L'intérieur d'une boutique de la ville (22/12/2026, Sabri : « il marche et hop, il rentre dans la boutique ») : du béton,
-// du chêne, un produit par socle ; on s'approche, on voit le prix, on achète avec ses pièces. Les murs de côté portent le
-// reste de la collection. Les produits sont dans objets.js. Le mur du fond, noir et éclairé, est la place d'une marque
-// partenaire.
+// Ce qui se vend dans les boutiques de la ville (22/12/2026, Sabri : « il marche, comme dans GTA. Il marche et hop, il rentre
+// dans la boutique ») : un produit par socle, qui tourne doucement sous son spot. Un maillot est porté par un buste sombre,
+// les bras le long du corps ; une paire de crampons est posée comme en vitrine, l'une debout, l'autre appuyée dessus. Les
+// murs, les portants et les étagères sont dans la pièce elle-même (pieces/magasins.js), la vitrine sur la rue dans
+// devantures.js, les prix dans objets.js.
+//
+// La lumière est celle de la pièce, pas celle de three (qui ne vaut que pour le joueur) : les sondes (pieces/sondes.js)
+// disent ce qui arrive de partout, le spot du socle éclaire de face, et ce qui est verni reflète les lignes du plafond.
 import * as THREE from 'three';
-import { toile, alea } from './matieres.js';
-import { rayon } from './objets.js';
-import { creerPersonnage } from '../personnage.js';
+import { respirer } from './matieres.js';
+import { enVente } from './objets.js';
+import { creerJoueur, POSES } from './joueur.js';
 import { maillotPour } from '../maillot.js';
+import { ajuster, cube } from './pieces/sondes.js';
+import { SPOT } from './pieces/magasins.js';
 import './tenues.js';
 
-const L = 6.4, P = 5.2, H = 3.6;
-async function logo(couleur) { const t = await (await fetch('/jeu/plateau/logo-blanc.svg')).text(), i = new Image(); i.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(t); await i.decode(); const [c, g] = toile(1024, Math.round((1024 * i.naturalHeight) / i.naturalWidth)); g.drawImage(i, 0, 0, c.width, c.height); g.globalCompositeOperation = 'source-in'; g.fillStyle = couleur; g.fillRect(0, 0, c.width, c.height); return c; }
+const PORTEE = 1.75, NOIR = '#1d1d20', v3 = (x = 0, y = 0, z = 0) => ({ value: new THREE.Vector3(x, y, z) });
+
+const LUMIERE = `{
+  vec3 nP = inverseTransformDirection(normal, viewMatrix), vP = normalize(uOeil - vMo), rP = reflect(-vP, nP); float b = 1. - roughnessFactor, f = pow(1. - clamp(dot(nP, vP), 0., 1.), 5.), d1 = max(dot(nP, uDir), 0.), d2 = max(dot(nP, uSpot), 0.), p = mix(5., 110., b * b), k = .04 * (p + 8.) / 8.;
+  reflectedLight.directDiffuse = diffuseColor.rgb * (mix(uBas, uHaut, nP.y * .5 + .5) + uCouleur * d1 + uCSpot * d2);
+  vec3 s = (uCouleur * d1 * pow(max(dot(nP, normalize(uDir + vP)), 0.), p) + uCSpot * d2 * pow(max(dot(nP, normalize(uSpot + vP)), 0.), p)) * k + mix(uBas, uHaut, smoothstep(-.4, .6, rP.y)) * (.04 + .7 * f) * b;
+  // les trois lignes du plafond (uTubes : leur écart, leur hauteur, d'où à où), dans le repère de la porte
+  vec2 dP = vMo.xz - uPorte.xy; vec3 q = vec3(dP.x * uPorte.w - dP.y * uPorte.z, vMo.y, dP.x * uPorte.z + dP.y * uPorte.w), r = vec3(rP.x * uPorte.w - rP.z * uPorte.z, rP.y, rP.x * uPorte.z + rP.z * uPorte.w);
+  if (r.y > .05 && b > .3) { float t = (uTubes.y - q.y) / r.y, g = .05 + roughnessFactor * (.1 + .3 * t), m = 0.; vec2 h = q.xz + r.xz * t; for (int i = -1; i < 2; i++) m += smoothstep(g, 0., abs(h.x - float(i) * uTubes.x)); s += uCSpot * m * smoothstep(uTubes.z - g, uTubes.z + g, h.y) * (1. - smoothstep(uTubes.w - g, uTubes.w + g, h.y)) * (.05 + .9 * f) * b * (.5 / g); }
+  reflectedLight.directSpecular = s;
+}
+#undef RE_IndirectDiffuse
+`; // (sans quoi le liseré de lumière des joueurs, personnage.js, chercherait les lampes de la scène)
+/** Éclaire une matière Standard par la lumière L ({ uHaut, uBas… }) au lieu des lampes de la scène. */
+function parSondes(mat, L) {
+  const avant = mat.onBeforeCompile, cle = mat.customProgramCacheKey === THREE.Material.prototype.customProgramCacheKey ? () => '' : mat.customProgramCacheKey;
+  mat.onBeforeCompile = (s, r) => {
+    avant?.call(mat, s, r); Object.assign(s.uniforms, L);
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vMo;').replace('#include <project_vertex>', '#include <project_vertex>\nvMo = (modelMatrix * vec4(transformed, 1.)).xyz;');
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vMo; uniform vec3 uHaut, uBas, uDir, uCouleur, uSpot, uCSpot, uOeil; uniform vec4 uPorte, uTubes;')
+      .replace('#include <lights_fragment_begin>', '').replace('#include <lights_fragment_maps>', '').replace('#include <lights_fragment_end>', LUMIERE);
+  };
+  mat.customProgramCacheKey = () => `${cle.call(mat)}|sondes-v1`; mat.fog = false; return mat;
+}
+
+// ── les formes, une fois pour toutes les boutiques ──
 let modele = null;
-/** Les pièces du footballeur au repos (maillot, crampons), pour les présenter seules. */
-async function pieces() { modele ??= creerPersonnage({ modele: 'footballeur', tenue: 'marbre', packs: [] }).then((p) => { const r = {}; p.corps.updateMatrixWorld(true); p.corps.traverse((o) => { if (o.isSkinnedMesh) { if (/shoe/i.test(o.name)) r.crampons = o; if (/shirt/i.test(o.name)) r.maillot = o; } }); return r; }); return modele; }
-
-/** Le maillot seul : la pièce du modèle porte aussi les avant-bras (|x| au-delà du bout de la manche), qu'on retire. */
-function sansBras(g) {
-  const r = g.clone(), p = g.attributes.position, ix = [], n = g.index ? g.index.count : p.count, v = (k) => (g.index ? g.index.getX(k) : k);
-  for (let k = 0; k < n; k += 3) { const t = [v(k), v(k + 1), v(k + 2)]; if (Math.min(...t.map((i) => Math.abs(p.getX(i)))) < 0.366) ix.push(...t); }
-  r.setIndex(ix); const vus = new Set(ix), b = new THREE.Box3(), q = new THREE.Vector3(); for (const i of vus) b.expandByPoint(q.fromBufferAttribute(p, i)); r.userData.boite = b; return r;
+/** Le footballeur du jeu, au repos puis les bras baissés : son maillot, ses chaussures. */
+function patron() {
+  modele ??= creerJoueur({ apparence: null, tenue: 'marbre', packs: [], teteFine: false }).then((p) => {
+    let maillot = null, chaussures = null; p.corps.traverse((o) => { if (!o.isSkinnedMesh) return; if (/shoe/i.test(o.name)) chaussures = o; if (/shirt/i.test(o.name)) maillot = o; });
+    p.racine.position.set(0, 0, 0); p.poser(POSES.portrait, 1); p.racine.updateMatrixWorld(true); return { maillot, matiere: maillot.material, relief: chaussures.material.normalMap ?? null, buste: buste(maillot), paire: paire(chaussures.geometry) };
+  }).catch((e) => { modele = null; throw e; });
+  return modele;
 }
-
-const texture = (c, rx = 1, ry = 1) => { const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(rx, ry); return t; };
-/** Le sol : du béton ciré en grandes dalles, la lumière des tubes qui s'y couche, l'ombre douce au pied des socles et des murs. */
-function solPeint(socles, tubes) {
-  const e = 80, [c, g] = toile(2 * L * e, 2 * P * e), l = c.width, h = c.height, X = (x) => (x + L) * e, Z = (z) => (z + P) * e, r = alea(12); g.fillStyle = '#a39d93'; g.fillRect(0, 0, l, h);
-  for (let k = 0; k < 260; k++) { const x = r() * l, y = r() * h, t = 30 + r() * 120, q = g.createRadialGradient(x, y, 0, x, y, t), v = r() < 0.5 ? '255,250,240' : '60,52,44'; q.addColorStop(0, `rgba(${v},.05)`); q.addColorStop(1, `rgba(${v},0)`); g.fillStyle = q; g.fillRect(x - t, y - t, 2 * t, 2 * t); }
-  g.fillStyle = 'rgba(40,34,28,.22)'; for (let x = 1.6; x < 2 * L; x += 1.6) g.fillRect(x * e, 0, 1.5, h); for (let z = 1.6; z < 2 * P; z += 1.6) g.fillRect(0, z * e, l, 1.5);
-  for (const x of tubes) { const q = g.createLinearGradient(X(x) - 74, 0, X(x) + 74, 0); q.addColorStop(0, 'rgba(255,252,244,0)'); q.addColorStop(0.5, 'rgba(255,252,244,.42)'); q.addColorStop(1, 'rgba(255,252,244,0)'); g.fillStyle = q; g.fillRect(X(x) - 74, 0, 148, h); }
-  for (const [x, z] of socles) { const q = g.createRadialGradient(X(x), Z(z), 34, X(x), Z(z), 104); q.addColorStop(0, 'rgba(20,16,12,.62)'); q.addColorStop(1, 'rgba(20,16,12,0)'); g.fillStyle = q; g.fillRect(X(x) - 104, Z(z) - 104, 208, 208); }
-  for (const [x0, y0, x1, y1] of [[0, 0, 90, 0], [l, 0, l - 90, 0], [0, h, 0, h - 90]]) { const q = g.createLinearGradient(x0, y0, x1, y1); q.addColorStop(0, 'rgba(24,18,12,.5)'); q.addColorStop(1, 'rgba(24,18,12,0)'); g.fillStyle = q; g.fillRect(0, 0, l, h); }
-  return texture(c);
+const ranger = (pos, nor, uv, ix) => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(nor, 3)); if (uv) g.setAttribute('uv', uv.clone()); g.setIndex(ix); return g; };
+/**
+ * Le maillot tel qu'il tombe quand les bras sont baissés, figé. La pièce du modèle porte aussi les avant-bras : au repos (les
+ * bras en croix), tout ce qui est au-delà du bout de la manche ; on les retire. Son col est au-dessus de l'origine, son bas à 0.
+ */
+function buste(o) {
+  const g = o.geometry, P = g.attributes.position, N = g.attributes.normal, n = P.count, p = new Float32Array(n * 3), q = new Float32Array(n * 3), a = new THREE.Vector3(), b = new THREE.Vector3(), sortir = (v, i) => o.applyBoneTransform(i, v).applyMatrix4(o.matrixWorld);
+  for (let i = 0; i < n; i++) { a.fromBufferAttribute(P, i); b.fromBufferAttribute(N, i).multiplyScalar(0.002).add(a); sortir(a, i); sortir(b, i).sub(a).normalize(); a.toArray(p, i * 3); b.toArray(q, i * 3); }
+  const ix = [], m = g.index ? g.index.count : n, v = (k) => (g.index ? g.index.getX(k) : k); for (let k = 0; k < m; k += 3) { const t = [v(k), v(k + 1), v(k + 2)]; if (Math.min(...t.map((i) => Math.abs(P.getX(i)))) < 0.366) ix.push(...t); }
+  let y0 = 9, y1 = -9, zc = 0, nb = 0; const vus = new Set(ix); for (const i of vus) { y0 = Math.min(y0, p[i * 3 + 1]); if (Math.abs(p[i * 3]) < 0.05) y1 = Math.max(y1, p[i * 3 + 1]); } for (const i of vus) if (p[i * 3 + 1] > y1 - 0.03 && Math.abs(p[i * 3]) < 0.08) { zc += p[i * 3 + 2]; nb++; }
+  zc /= nb || 1; for (let i = 0; i < n; i++) { p[i * 3 + 1] -= y0; p[i * 3 + 2] -= zc; } const r = ranger(p, q, g.attributes.uv, ix); r.userData.col = y1 - y0; return r;
 }
-/** Le mur de chêne : des tasseaux verticaux, plus sombres en bas et sous le plafond. */
-function chene() {
-  const [c, g] = toile(1024, 768), r = alea(31), n = 32, w = 1024 / n;
-  for (let k = 0; k < n; k++) { const v = 0.86 + r() * 0.24, a = [126, 90, 62].map((q) => Math.round(q * v)); g.fillStyle = `rgb(${a})`; g.fillRect(k * w, 0, w, 768); for (let i = 0; i < 26; i++) { g.fillStyle = `rgba(${r() < 0.5 ? '60,38,22' : '190,150,110'},${0.05 + r() * 0.07})`; g.fillRect(k * w + r() * w, 0, 0.8 + r() * 1.6, 768); } g.fillStyle = 'rgba(16,10,6,.86)'; g.fillRect(k * w, 0, 7, 768); g.fillStyle = 'rgba(255,226,190,.16)'; g.fillRect(k * w + 7, 0, 2, 768); }
-  const q = g.createLinearGradient(0, 0, 0, 768); q.addColorStop(0, 'rgba(10,6,4,.55)'); q.addColorStop(0.25, 'rgba(10,6,4,0)'); q.addColorStop(0.7, 'rgba(10,6,4,.05)'); q.addColorStop(1, 'rgba(10,6,4,.6)'); g.fillStyle = q; g.fillRect(0, 0, 1024, 768); return c;
-}
-
-/** La paire : les deux chaussures du modèle, qui se tient jambes écartées, ramenées côte à côte. */
+/** Les deux chaussures du modèle, séparées, la pointe devant (+z), la semelle à 0 : l'une posée, l'autre appuyée dessus. */
 function paire(g) {
-  const r = g.clone(), p = r.attributes.position; let a = Infinity; for (let i = 0; i < p.count; i++) a = Math.min(a, Math.abs(p.getX(i))); // (le bord intérieur)
-  for (let i = 0; i < p.count; i++) p.setX(i, p.getX(i) - Math.sign(p.getX(i)) * (a - 0.012)); r.computeBoundingBox(); return r;
+  const P = g.attributes.position, n = g.index ? g.index.count : P.count, v = (k) => (g.index ? g.index.getX(k) : k), moities = [[], []]; for (let k = 0; k < n; k += 3) { const t = [v(k), v(k + 1), v(k + 2)]; moities[P.getX(t[0]) + P.getX(t[1]) + P.getX(t[2]) < 0 ? 0 : 1].push(...t); }
+  return moities.map((ix) => { const r = g.clone(); for (const k of Object.keys(r.attributes)) if (!['position', 'normal', 'uv'].includes(k)) r.deleteAttribute(k); r.setIndex(ix); const b = new THREE.Box3(), a = new THREE.Vector3(); for (const i of new Set(ix)) b.expandByPoint(a.fromBufferAttribute(P, i)); const c = b.getCenter(new THREE.Vector3()); r.translate(-c.x, -b.min.y, -c.z); r.userData.taille = b.getSize(new THREE.Vector3()); return r; });
 }
 
-export async function creerBoutique(mission) {
-  const scene = new THREE.Scene(), TUBES = [-3.6, 0, 3.6], places = [0, 1, 2, 3, 4, 5].map((k) => [((k % 3) - 1) * 3.5, k > 2 ? -0.9 : 2.5]); scene.background = new THREE.Color('#1a1714');
-  const mat = (c, r = 0.8, m = 0) => new THREE.MeshStandardMaterial({ color: c, roughness: r, metalness: m }), boite = (x, y, z, l, h, p, m) => { const q = new THREE.Mesh(new THREE.BoxGeometry(l, h, p), m); q.position.set(x, y, z); q.castShadow = q.receiveShadow = true; scene.add(q); return q; };
-  const plan = (l, h, m, x, y, z, ry = 0) => { const q = new THREE.Mesh(new THREE.PlaneGeometry(l, h), m); q.position.set(x, y, z); q.rotation.y = ry; q.receiveShadow = true; scene.add(q); return q; };
-  const sol = new THREE.Mesh(new THREE.PlaneGeometry(2 * L, 2 * P).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ map: solPeint(places, TUBES), roughness: 0.42 })); sol.receiveShadow = true; scene.add(sol);
-  const noir = mat('#141416', 0.6), bois = new THREE.MeshStandardMaterial({ map: texture(chene(), 3, 1), roughness: 0.62 }), craie = mat('#fbfaf7', 0.5);
-  plan(2 * P, H, bois, -L, H / 2, 0, Math.PI / 2); plan(2 * P, H, bois, L, H / 2, 0, -Math.PI / 2); boite(-L / 2 - 1, H / 2, -P, L - 2, H, 0.1, noir); boite(L / 2 + 1, H / 2, -P, L - 2, H, 0.1, noir); boite(0, H - 0.4, -P, 4, 0.8, 0.1, noir);
-  boite(0, H + 0.02, 0, 2 * L, 0.05, 2 * P, mat('#26221f', 0.95));
-  const tube = new THREE.MeshBasicMaterial({ color: '#fffaf0' }); for (const x of TUBES) { const t = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.05, 2 * P - 1.4), tube); t.position.set(x, H - 0.08, 0); scene.add(t); }
-  scene.add(new THREE.HemisphereLight('#fff6e8', '#8d7a66', 1.7)); const s = new THREE.DirectionalLight('#fff1da', 1.9); s.position.set(-1.6, 7, -3); s.castShadow = true; s.shadow.mapSize.set(1024, 1024); Object.assign(s.shadow.camera, { left: -8, right: 8, top: 8, bottom: -8, near: 0.5, far: 20 }); s.shadow.normalBias = 0.03; s.shadow.radius = 5; scene.add(s);
-  // la rue, au-dehors
-  const [cr, gr] = toile(64, 128), deg = gr.createLinearGradient(0, 0, 0, 128); deg.addColorStop(0, '#bcd2e2'); deg.addColorStop(0.55, '#e8dfcf'); deg.addColorStop(0.56, '#8d8880'); deg.addColorStop(1, '#6f6b66'); gr.fillStyle = deg; gr.fillRect(0, 0, 64, 128); const tr = new THREE.CanvasTexture(cr); tr.colorSpace = THREE.SRGBColorSpace; const rue = new THREE.Mesh(new THREE.PlaneGeometry(4.2, H), new THREE.MeshBasicMaterial({ map: tr })); rue.position.set(0, H / 2, -P - 0.3); scene.add(rue);
-  // le mur du fond : la marque, en lumière sur le noir, et le nom de la collection
-  const collection = rayon(mission.rayon).find((o) => o.serie)?.serie; { const [c, g] = toile(2048, 576), q = g.createRadialGradient(1024, 190, 30, 1024, 190, 900); q.addColorStop(0, '#4a443d'); q.addColorStop(0.5, '#25211e'); q.addColorStop(1, '#141210'); g.fillStyle = q; g.fillRect(0, 0, 2048, 576);
-    const lg = await logo('#ffffff').catch(() => null); if (lg) { const w = 560, h = (w * lg.height) / lg.width; g.shadowColor = 'rgba(255,240,215,.75)'; g.shadowBlur = 46; g.drawImage(lg, 1024 - w / 2, 168 - h / 2, w, h); g.shadowBlur = 0; }
-    if (collection) { g.fillStyle = '#ffffff'; g.font = '700 46px Inter, Arial, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(collection, 1024, 296); }
-    plan(2 * L, H, new THREE.MeshBasicMaterial({ map: texture(c) }), 0, H / 2, P, Math.PI); }
-  const liste = rayon(mission.rayon).filter((o) => o.rayon === 'crampons' || o.serie).slice(0, 6), pcs = await pieces(), socles = [];
-  for (const [k, o] of liste.entries()) {
-    const col = k % 3, rang = Math.floor(k / 3), x = (col - 1) * 3.5, z = rang ? -0.9 : 2.5; boite(x, 0.42, z, 1.0, 0.84, 1.0, craie);
-    boite(x, 0.03, z, 1.18, 0.06, 1.18, noir); const g = new THREE.Group(); g.position.set(x, 0.84, z); scene.add(g);
-    const src = o.rayon === 'crampons' ? pcs.crampons : pcs.maillot;
-    if (src) {
-      let m = mat(o.couleur ?? '#f4f3ee', 0.4, 0.04); if (o.rayon === 'maillot') { m = (await maillotPour(src, src.material, { tenue: o.tenue, peau: new THREE.Color('#3a3a3c'), numero: 27 }).catch(() => null)) ?? src.material; }
-      else if (src.material.normalMap) m.normalMap = src.material.normalMap;
-      // la pièce au repos, centrée sur le socle
-      const geo = o.rayon === 'maillot' ? sansBras(src.geometry) : paire(src.geometry); geo.deleteAttribute('skinIndex'); geo.deleteAttribute('skinWeight'); geo.computeBoundingBox(); const b = geo.userData.boite ?? geo.boundingBox, c = b.getCenter(new THREE.Vector3()), haut = o.rayon === 'maillot' ? 0.86 : 0.46, d = b.max.y - b.min.y, e = o.rayon === 'maillot' ? haut / d : haut / Math.max(b.max.x - b.min.x, b.max.z - b.min.z);
-      geo.translate(-c.x, -b.min.y, -c.z); const q = new THREE.Mesh(geo, m); q.scale.setScalar(e); q.position.y = o.rayon === 'maillot' ? 0.12 : 0.03; q.castShadow = true; g.add(q);
-      if (o.rayon === 'maillot') { const t = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.5, 8), noir); t.position.y = 0.24; g.add(t); }
+/**
+ * Garnit la boutique q (maisons-vue.js : sa pièce est montée dans le groupe g). Rend { voir, avancer, eclairer, liberer } ; les
+ * produits arrivent un par un, sans arrêter le jeu.
+ */
+export function garnir(q, g, { reduit = false } = {}) {
+  const liste = enVente(q.mission), rangs = [], C = cube(), O = { haut: [0, 0, 0], bas: [0, 0, 0], dir: [0, 1, 0], couleur: [0, 0, 0] }, J = [0, 0, 0], a = new THREE.Vector3(), jetable = [], T = q.atelier.cadre.tubes, chaud = new THREE.Color(SPOT.couleur); let fini = false, tour = 0;
+  const gOmbre = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), ombre = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, vertexShader: 'varying vec2 vU; void main() { vU = uv * 2. - 1.; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }', fragmentShader: 'varying vec2 vU; void main() { gl_FragColor = vec4(0., 0., 0., .7 * pow(max(0., 1. - length(vU)), 1.4)); }' }); jetable.push(gOmbre, ombre);
+  const garder = (o) => { jetable.push(o); return o; }, maille = (geo, mat, x = 0, y = 0, z = 0) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); return m; };
+  async function poser(objet, k) {
+    const M = q.atelier.marques[`produit${k}`], F = await patron(); if (fini) return; const L = { uHaut: v3(), uBas: v3(), uDir: v3(0, 1, 0), uCouleur: v3(), uSpot: v3(), uCSpot: v3(), uOeil: v3(), uPorte: { value: new THREE.Vector4() }, uTubes: { value: new THREE.Vector4(T.ecart, T.h, T.z0, T.z1) } }, r = { objet, x: M.x, z: M.z, L, tourne: new THREE.Group() };
+    const mat = (c, rugueux) => garder(parSondes(new THREE.MeshStandardMaterial({ color: c, roughness: rugueux, metalness: 0 }), L)), metal = mat(NOIR, 0.35);
+    if (objet.rayon === 'maillot') {
+      const m = garder(parSondes((await maillotPour(F.maillot, F.matiere, { tenue: objet.tenue, peau: new THREE.Color('#2b2b2e'), numero: 27 }).catch(() => null)) ?? F.matiere.clone(), L)); if (fini) return; m.side = THREE.DoubleSide; m.roughness = 0.86; const h = F.buste.userData.col, pied = 0.2;
+      r.tourne.add(maille(F.buste, m, 0, pied, 0), maille(garder(new THREE.CylinderGeometry(0.052, 0.062, 0.12, 24)), metal, 0, pied + h - 0.02, 0), maille(garder(new THREE.CylinderGeometry(0.056, 0.056, 0.012, 24)), mat('#c9a878', 0.3), 0, pied + h + 0.046, 0), maille(garder(new THREE.CylinderGeometry(0.013, 0.013, pied + 0.3, 12)), metal, 0, (pied + 0.3) / 2, 0), maille(garder(new THREE.CylinderGeometry(0.13, 0.135, 0.014, 40)), metal, 0, 0.007, 0));
+    } else {
+      const m = mat(objet.couleur, 0.34); m.normalMap = F.relief; const [A, B] = F.paire, e = 0.44 / A.userData.taille.z, h = A.userData.taille.y * e, l = A.userData.taille.x * e, p = maille(A, m, -l * 0.42, 0, 0.02), s = maille(B, m, l * 0.62, 0, -0.03); for (const c of [p, s]) c.scale.setScalar(e);
+      // (la seconde est appuyée sur la première, sur le flanc : on voit sa semelle)
+      p.rotation.y = 0.16; s.rotation.set(0, -0.5, -1.02, 'YXZ'); s.position.y = h * 0.34; r.tourne.add(p, s);
     }
-    socles.push({ objet: o, x, z, tourne: g });
+    const o = maille(gOmbre, ombre, 0, 0.002, 0), t = objet.rayon === 'maillot' ? 0.44 : 0.62; o.scale.set(t, 1, t); const pose = new THREE.Group(); pose.position.set(M.x, M.y, M.z); pose.add(o, r.tourne); r.pose = pose; g.add(pose); rangs.push(r); if (r.oeil) eclairerUn(r);
   }
-  await garnir();
-  /** Les murs de côté : deux étagères de crampons éclairées, ou un portant de maillots. */
-  async function garnir() {
-    const src = mission.rayon === 'crampons' ? pcs.crampons : pcs.maillot; if (!src) return; const lumiere = new THREE.MeshBasicMaterial({ color: '#ffe9c4' }), M = new THREE.Matrix4(), q = new THREE.Quaternion(), HAUT = new THREE.Vector3(0, 1, 0), long = 2 * P - 2.2;
-    // la lumière sur le chêne : elle part de l'étagère vers le haut, du portant vers le bas, et s'éteint aux deux bouts
-    const [cl, gl] = toile(256, 128), d = gl.createLinearGradient(0, mission.rayon === 'crampons' ? 128 : 0, 0, mission.rayon === 'crampons' ? 0 : 128); d.addColorStop(0, 'rgba(255,226,178,.72)'); d.addColorStop(0.45, 'rgba(255,226,178,.22)'); d.addColorStop(1, 'rgba(255,226,178,0)'); gl.fillStyle = d; gl.fillRect(0, 0, 256, 128);
-    { const f = gl.createLinearGradient(0, 0, 256, 0); f.addColorStop(0, 'rgba(0,0,0,0)'); f.addColorStop(0.08, '#000'); f.addColorStop(0.92, '#000'); f.addColorStop(1, 'rgba(0,0,0,0)'); gl.globalCompositeOperation = 'destination-in'; gl.fillStyle = f; gl.fillRect(0, 0, 256, 128); } const halo = new THREE.MeshBasicMaterial({ map: texture(cl), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending });
-    const maillots = mission.rayon !== 'crampons', geo = maillots ? sansBras(src.geometry) : paire(src.geometry); geo.deleteAttribute('skinIndex'); geo.deleteAttribute('skinWeight'); geo.computeBoundingBox(); const b = geo.userData.boite ?? geo.boundingBox, c = b.getCenter(new THREE.Vector3());
-    for (const cote of [-1, 1]) for (const y of maillots ? [2.28] : [1.05, 1.75]) {
-      if (maillots) { const t = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, long, 10).rotateX(Math.PI / 2), noir); t.position.set(cote * (L - 0.42), y, 0); scene.add(t); plan(long, 1.5, halo, cote * (L - 0.02), 1.6, 0, -cote * Math.PI / 2); }
-      else { boite(cote * (L - 0.2), y, 0, 0.4, 0.035, long, noir); const t = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.018, long), lumiere); t.position.set(cote * (L - 0.39), y - 0.026, 0); scene.add(t); plan(long, 0.62, halo, cote * (L - 0.02), y + 0.33, 0, -cote * Math.PI / 2); }
-    }
-    if (maillots) { // un portant par côté : les maillots de la collection, épaule contre épaule
-      geo.translate(-c.x, -b.max.y, -c.z); const e = 0.86 / (b.max.y - b.min.y), n = 14, parTenue = new Map(); for (let k = 0; k < n * 2; k++) { const o = liste[k % liste.length]; if (!parTenue.has(o)) parTenue.set(o, []); parTenue.get(o).push(k); }
-      for (const [o, l] of parTenue) { const m = (await maillotPour(src, src.material, { tenue: o.tenue, peau: new THREE.Color('#3a3a3c'), numero: 27 }).catch(() => null)) ?? src.material, im = new THREE.InstancedMesh(geo, m, l.length); l.forEach((k, i) => { const cote = k < n ? -1 : 1, z = -long / 2 + 0.2 + ((k % n) * (long - 0.4)) / (n - 1); M.compose(new THREE.Vector3(cote * (L - 0.42), 2.2, z), q.setFromAxisAngle(HAUT, Math.PI + Math.sin(k * 7.3) * 0.12), new THREE.Vector3(e * 0.62, e, e)); im.setMatrixAt(i, M); }); im.frustumCulled = false; scene.add(im); }
-      return;
-    }
-    geo.translate(-c.x, -b.min.y, -c.z); const e = 0.3 / Math.max(b.max.x - b.min.x, b.max.z - b.min.z), n = 8, m = mat('#ffffff', 0.4, 0.04); if (src.material.normalMap) m.normalMap = src.material.normalMap;
-    const im = new THREE.InstancedMesh(geo, m, n * 4); let i = 0; for (const cote of [-1, 1]) for (const y of [1.05, 1.75]) for (let k = 0; k < n; k++) { M.compose(new THREE.Vector3(cote * (L - 0.2), y + 0.02, -long / 2 + 0.35 + (k * (long - 0.7)) / (n - 1)), q.setFromAxisAngle(HAUT, -cote * (Math.PI / 2 + 0.35)), new THREE.Vector3(e, e, e)); im.setMatrixAt(i, M); im.setColorAt(i, new THREE.Color(liste[(k + (y > 1.5 ? 3 : 0)) % liste.length].couleur)); i++; } im.frustumCulled = false; scene.add(im);
+  (async () => { for (const [k, o] of liste.entries()) { if (fini) return; await poser(o, k).catch(() => {}); await respirer(); } })();
+
+  /** La lumière d'un socle : les sondes tout près, du côté de la rue (celle d'à côté est dans le socle), et son spot. */
+  function eclairerUn(r) {
+    const U = q.vue.U, L = r.L, tourner = (v, o) => o.set(v[0] * q.nz + v[2] * q.nx, v[1], -v[0] * q.nx + v[2] * q.nz); ajuster(q.vue.lire(r.x, r.z + 0.7, U.uJour.value.toArray(J), U.uForceL.value, C), O); L.uHaut.value.fromArray(O.haut); L.uBas.value.fromArray(O.bas); L.uCouleur.value.fromArray(O.couleur).multiplyScalar(0.6); tourner(O.dir, L.uDir.value);
+    const s = SPOT.de(r.x, r.z), y = 0.86 + (r.objet.rayon === 'maillot' ? 0.45 : 0.16), d = [s[0] - r.x, s[1] - y, s[2] - r.z], l = Math.hypot(...d); tourner(d.map((v) => v / l), L.uSpot.value); L.uCSpot.value.set(chaud.r, chaud.g, chaud.b).multiplyScalar((SPOT.force / (l * l + 0.03)) * U.uForceL.value); g.getWorldPosition(a); L.uPorte.value.set(a.x, a.z, q.nx, q.nz);
   }
   return {
-    scene, socles, entree: { x: 0, z: -P + 2.6, cap: 0 }, sortie: { x: 0, z: -P + 0.3 },
-    /** Garde le joueur dans la salle, hors des socles. */
-    glisser(p) { p.x = Math.max(-L + 1, Math.min(L - 1, p.x)); p.z = Math.max(-P - 0.2, Math.min(P - 0.4, p.z)); if (p.z < -P + 0.4 && Math.abs(p.x) > 1.6) p.z = -P + 0.4; for (const q of socles) { const dx = p.x - q.x, dz = p.z - q.z; if (Math.abs(dx) < 0.85 && Math.abs(dz) < 0.85) { if (Math.abs(dx) > Math.abs(dz)) p.x = q.x + Math.sign(dx || 1) * 0.85; else p.z = q.z + Math.sign(dz || 1) * 0.85; } } },
-    voir(p) { let b = null, d = 1.75; for (const q of socles) { const l = Math.hypot(p.x - q.x, p.z - q.z); if (l < d) { d = l; b = q.objet; } } return b; },
-    avancer(dt) { for (const q of socles) q.tourne.rotation.y += dt * 0.5; },
-    liberer() { scene.traverse((o) => { if (o.isMesh) { o.geometry.dispose(); } }); },
+    /** Le produit devant lequel on est ((x, z) dans le repère de la porte), ou null. */
+    voir(x, z) { let b = null, d = PORTEE; for (const r of rangs) { const l = Math.hypot(x - r.x, z - r.z); if (l < d) { d = l; b = r.objet; } } return b; },
+    avancer(dt) { if (!reduit) tour += dt * 0.42; for (const [k, r] of rangs.entries()) r.tourne.rotation.y = tour + (r.objet.rayon === 'maillot' ? Math.sin(k * 2.4) * 0.5 : k * 1.1); },
+    eclairer(cam) { for (const r of rangs) { r.L.uOeil.value.copy(cam.position); r.oeil = true; eclairerUn(r); } },
+    get produits() { return rangs; }, liberer() { fini = true; for (const r of rangs) r.pose.removeFromParent(); for (const o of jetable) o.dispose(); },
   };
 }

@@ -9,6 +9,10 @@ export const OBJETS = [
   { id: 'crampons-glace', rayon: 'crampons', nom: 'Glace', prix: 120, couleur: '#8fd0e8' },
   { id: 'crampons-gazon', rayon: 'crampons', nom: 'Gazon', prix: 160, couleur: '#3f8a4a' },
   { id: 'crampons-or', rayon: 'crampons', nom: 'Finale', prix: 400, couleur: '#c9a24a' },
+  // gagnés avec un album complet (collection.js) : jamais en rayon
+  { id: 'crampons-brique', rayon: 'crampons', nom: 'Brique', prix: 0, couleur: '#b4432e', album: 'nord' },
+  { id: 'crampons-carnaval', rayon: 'crampons', nom: 'Carnaval', prix: 0, couleur: '#ffcf1f', album: 'rio' },
+  { id: 'crampons-neon', rayon: 'crampons', nom: 'Néon', prix: 0, couleur: '#ff2f86', album: 'tokyo' },
   { id: 'maillot-noirs', rayon: 'maillot', nom: 'Noirs', prix: 0, tenue: 'noirs' },
   { id: 'maillot-blancs', rayon: 'maillot', nom: 'Blancs', prix: 0, tenue: 'blancs' },
   { id: 'maillot-dz', rayon: 'maillot', nom: 'Algérie', prix: 150, tenue: 'dz', serie: 'Afrique 27' },
@@ -19,4 +23,6 @@ export const OBJETS = [
   { id: 'maillot-ml', rayon: 'maillot', nom: 'Mali', prix: 150, tenue: 'ml', serie: 'Afrique 27' },
 ];
 export const objet = (id) => OBJETS.find((o) => o.id === id) ?? null;
-export const rayon = (r) => OBJETS.filter((o) => o.rayon === (r === 'maillots' ? 'maillot' : r));
+export const rayon = (r) => OBJETS.filter((o) => !o.album && o.rayon === (r === 'maillots' ? 'maillot' : r));
+/** Ce que vend une boutique, un produit par socle (boutique.js). */
+export const enVente = (mission) => rayon(mission.rayon).filter((o) => o.rayon === 'crampons' || o.serie).slice(0, 6);

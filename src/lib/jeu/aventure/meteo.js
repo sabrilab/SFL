@@ -52,9 +52,9 @@ export function creerMeteo(U, { monde = 'nord', fin = false, reduit = false } = 
   return {
     groupe,
     /** dehors : le joueur est dans la rue (dedans, on n'entend plus que le toit) ; muet : le son du jeu est coupé. */
-    maj(cam, dt, A, { dehors = true, muet = false } = {}) {
+    maj(cam, dt, A, { dehors = true, abri = !dehors, muet = false } = {}) {
       oeil.value.copy(cam.position); const h = cam.position.y, bas = h < 700, f = reduit || !dehors || !bas ? 0 : A.pluie; force.value = f; traits.visible = eclats.visible = f > 0.02; if (feuilles) feuilles.visible = !reduit && dehors && bas && A.pluie < 0.6;
-      rafale += dt; const g = 0.75 + 0.25 * Math.sin(rafale * 0.31) + 0.2 * Math.sin(rafale * 0.83 + 1); vent.value.set((0.8 + A.couvert * 0.6 + A.pluie * 0.8) * g, 0.45 * g); U.uVent.value = reduit ? 0 : 0.7 + A.couvert * 0.35 + A.pluie * 0.75; bruit?.regler(muet ? 0 : A.pluie * (h < 900 ? 1 : 0), dehors);
+      rafale += dt; const g = 0.75 + 0.25 * Math.sin(rafale * 0.31) + 0.2 * Math.sin(rafale * 0.83 + 1); vent.value.set((0.8 + A.couvert * 0.6 + A.pluie * 0.8) * g, 0.45 * g); U.uVent.value = reduit ? 0 : 0.7 + A.couvert * 0.35 + A.pluie * 0.75; bruit?.regler(muet ? 0 : A.pluie * (h < 900 ? 1 : 0), !abri);
     },
     /** gens : [{ x, y, z (la main qui tient le manche), cap, no, o (0 fermé, 1 ouvert) }]. */
     abriter(gens) { let n = 0; for (const q of gens) { if (n >= 24 || q.o < 0.05) continue; D.set(Math.sin(q.cap) * 0.1, 1, Math.cos(q.cap) * 0.1).normalize(); Q.setFromUnitVectors(H, D); const e = q.o; M.compose(P.set(q.x, q.y, q.z), Q, E.set(e, 0.6 + 0.4 * e, e)); para.setMatrixAt(n, M); para.setColorAt(n, TOILES[q.no % TOILES.length]); n++; } para.count = n; para.visible = n > 0; para.instanceMatrix.needsUpdate = true; if (para.instanceColor) para.instanceColor.needsUpdate = true; },

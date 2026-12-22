@@ -399,6 +399,20 @@ et des artefacts à trouver, « comme Pokémon Go ».
   stores, terrasses, enseignes, baraques à frites, parasols), `terrains.js` (les terrains de sport de la carte), `ciel.js`,
   `meteo.js` (pluie, éclats, feuilles, parapluies, bruit de la pluie synthétisé). Autour d'un match : `decor-match.js`, à la
   lumière du plateau. Coût mesuré : 110 à 305 appels et 0,3 à 1 million de triangles par image, pas plus qu'avant la refonte.
+- **Les maisons où l'on entre** (22/12, écrit : « rends des maisons accessibles, qu'on puisse rentrer dedans […] trouver dedans
+  de l'argent, des artefacts, des trucs à collectionner ») : 43, tirées des vraies portes de la carte (`maisons.js` ; toujours les
+  mêmes). On ne change pas de scène : `seuils.js` perce le mur là où est la porte, `maisons-vue.js` dessine la rue et la pièce dans
+  la même image. Huit intérieurs, écrits en formes simples (`pieces/plans.js`, `meubles.js`, `magasins.js`, posés par
+  `atelier.js`), leurs tissus et leurs affiches peints dans la page (`toiles.js`). **Leur lumière est calculée d'avance** :
+  après tout changement d'une pièce, `node --no-warnings tools/bola27/aventure/cuire.mjs [pièce…]` (2 à 6 min par pièce, un seul
+  calcul à la fois ; `--sondes` : seulement ce qui éclaire le joueur). Le banc refuse une pièce changée et pas recalculée.
+- **Fouiller, collectionner** : `collection.js`. Un tiroir se fouille une fois par jour et donne la même chose toute la journée
+  (des pièces, quelquefois un artefact) ; un trésor se prend une fois. 24 objets, huit par pays (`pieces/tresors.js`) ; les
+  huit d'un pays offrent une paire de crampons. L'album est dans « Ta carte ».
+- **Les boutiques** : des lieux comme les maisons, derrière une devanture (`devantures.js`), portes de verre et vitrine sur la rue.
+  Un produit par socle (`boutique.js`, prix dans `objets.js`) ; on s'approche, on achète, on le porte aussitôt. Au-delà de
+  55 m, la vitrine est une photo de l'intérieur : la refaire si la boutique change, `tools/bola27/aventure/vitrines.mjs`. Une
+  vraie marque, un jour : son nom et ses couleurs dans `devantures.js`, son décor dans `magasins.js`, ses articles dans `objets.js`.
 - **Les joueuses** : `apparence.elle` (silhouette dans `personnage.js` ; traits, cils, lèvres, queue de cheval, cheveux
   longs ou chignons dans `tete-kit.js`).
 - **La photo de ta carte** : `portrait()` (`aventure.js`) prend ton joueur de face, dans le maillot qu'il porte, ciel
@@ -418,6 +432,7 @@ et des artefacts à trouver, « comme Pokémon Go ».
   les paires des boutiques) ; Afrique 27 n'emploie ni le nom ni les signes de la compétition officielle.
 - **Banc** : `npx tsx tools/bola27/aventure/banc.ts` (chaque mission a sa place, atteinte à pied ; l'XP réservée au 5
   contre 5 ; les tableaux du tournoi ; les artefacts ; les gens ; le temps qu'il fait).
+  `node --no-warnings tools/bola27/aventure/banc-maisons.mjs` (3 s) : les pièces, leurs seuils, ce qu'on y fouille, les boutiques.
 
 ## Les corps et le ballon : le nouveau rig (22/12/2026)
 

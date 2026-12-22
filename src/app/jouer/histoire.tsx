@@ -8,6 +8,8 @@
 //   au sol       le stick marche, le reste de l'écran tourne la caméra ; Sprint pousse la balle devant ; Frappe, tenue, se
 //                charge et montre où elle tombe (le doigt qui glisse vise), lâchée, elle t'y emmène ; Saut ; le ballon au
 //                pied, à la main ou rangé ; à côté d'une mission, sa fiche
+//   chez les gens  un seul bouton, quand il y a quelque chose à portée : fouiller, ou prendre l'objet du coin ; ce qu'on trouve
+//                s'affiche en haut, et se range dans l'album (Ta carte, Collection)
 //   dans la rue  les gestes de la brésilienne, ou les touches du un contre un (celles du match)
 //   au clavier   ZQSD ou les flèches, la souris pour regarder, Maj sprint ou piqué, Espace saut, tir ou passe, F la frappe
 //                (tenue), B le ballon, E l'action, I J K L les gestes
@@ -22,6 +24,8 @@ import { MISSIONS, MONDES, NATIONS, mission as missionDe, tableau } from "@/lib/
 import { NEUF, acheter, avancee, ecrire, finir as finirMission, lire, noteDe, statsDe } from "@/lib/jeu/aventure/progression.js";
 import { OBJETS, objet } from "@/lib/jeu/aventure/objets.js";
 import { couleur, encre, tenuesDuMatch } from "@/lib/jeu/aventure/couleurs.js";
+import { ENDROITS, MONDES_ALBUM, TOUS, TRESORS, combien, fouiller, possede, prendre as prendreTresor, prime, reste } from "@/lib/jeu/aventure/collection.js";
+import { jourDe } from "@/lib/jeu/aventure/artefacts.js";
 import { CarteJoueur, type Affiche, type FicheJoueur } from "./diffusion";
 import { VraiTerrain } from "./vrai-terrain";
 import type { Apparence } from "./avatar";
@@ -32,14 +36,17 @@ export type Mission = {
   id: string; type: "jongles" | "duel" | "match" | "boutique"; monde: string; ville: string; lat: number; lon: number; lieu: string; titre: string; mot?: string; niveau?: number; force?: number;
   xp?: number; pieces?: number; but?: number; adverse?: string; tenue?: string; tenueAdverse?: string; equipe?: string; decor?: string; salle?: boolean; or?: boolean; tournoi?: number; rayon?: string;
 };
-type Objet = { id: string; rayon: string; nom: string; prix: number; couleur?: string; tenue?: string; serie?: string; marque?: string };
+type Objet = { id: string; rayon: string; nom: string; prix: number; couleur?: string; tenue?: string; serie?: string; marque?: string; album?: string };
+/** Ce qu'on trouve chez les gens (collection.js) : des pièces, un artefact, un objet de l'album (et ce que rapporte l'album complet). */
+type Trouve = { type: "pieces"; n: number } | { type: "artefact"; artefact: { id: string; nom: string; mot: string } } | { type: "tresor"; tresor: { id: string; nom: string; monde: string }; n: number; sur: number; prime: Objet | null };
+type Maison = { id: string; genre: string; plan: keyof typeof ENDROITS; tresor: string | null; x: number; z: number };
 type Tournoi = { nation: string; tour: number; graine: number };
-export type Progression = { pieces: number; xp: number; faites: Record<string, number>; objets: string[]; porte: { crampons: string; maillot: string }; stats: Record<string, number>; artefacts: Record<string, string>; tournoi: Tournoi | null };
+export type Progression = { pieces: number; xp: number; faites: Record<string, number>; objets: string[]; porte: { crampons: string; maillot: string }; stats: Record<string, number>; artefacts: Record<string, string>; tournoi: Tournoi | null; fouilles: { jour: string | null; l: Record<string, string[]> }; tresors: Record<string, string>; maison: Record<string, number> };
 type Vu = { id: string; x: number; y: number; d: number; e: number; on: boolean; cible?: boolean; z?: number };
 type Vue = { t: number; l: number; h: number; sol: boolean; frappe: number; vise: { on: boolean; x: number; y: number; d: number; id: string | null }; altitude: number; cartes: Vu[]; x: number; z: number; cap: number; camera: number; distance: number };
 type JeuRue = { type: "jongles" | "duel"; n: number; but: number; a: number; b: number; style: number; no: number; ev: { type: string; note?: string; geste?: string } | null };
-type EtatMonde = { phase: "chute" | "voile" | "sol" | "rue"; cible: string | null; proche: string | null; ville: string | null; message: string | null; jeu: JeuRue | null; boutique: { mission: string; objet: string | null } | null; charge: number; pause: boolean; ballon: "pied" | "main" | "sans"; geste: "libre" | "arme" | "tir" | "vol" };
-type Routes = { nom: string; o: { x: number; z: number; demi: number }; routes: { p: ArrayLike<number>; l: number }[]; places: { m: Mission; x: number; z: number }[] };
+type EtatMonde = { phase: "chute" | "voile" | "sol" | "rue"; cible: string | null; proche: string | null; ville: string | null; message: string | null; jeu: JeuRue | null; dedans: { id: string; genre: string; plan: string; action: { type: "fouille" | "tresor"; id: string } | null } | null; boutique: { mission: string; objet: string | null } | null; charge: number; pause: boolean; ballon: "pied" | "main" | "sans"; geste: "libre" | "arme" | "tir" | "vol" };
+type Routes = { nom: string; o: { x: number; z: number; demi: number }; routes: { p: ArrayLike<number>; l: number }[]; places: { m: Mission; x: number; z: number }[]; maisons: Maison[] };
 type Aventure = {
   commander: (c: { x?: number; y?: number; sprint?: boolean; piquer?: boolean }) => void; tourner: (dx: number, dy: number) => void;
   vue: Vue; surImage: (f: ((v: Vue) => void) | null) => void; viser: (id: string) => void; agir: () => void; quitterRue: () => void; sortir: () => void; toucher: (g: string) => void; sauter: () => void;
@@ -48,6 +55,8 @@ type Aventure = {
   routes: () => Routes | null; majProgression: (p: Progression) => Promise<void> | null; retomber: () => void; pauser: (v: boolean) => void; detruire: () => void;
   /** la tête et les épaules du joueur, prises dans le monde : la photo de sa carte (une data URL) */
   portrait: () => string | null;
+  /** les photos des objets de l'album : { id: data URL } */
+  album: () => Record<string, string>;
 };
 /** Ce que la page reçoit pour lancer un cinq contre cinq. */
 export type MatchHistoire = { cle: string; mission: Mission; terrain: "salle" | "hippodrome"; ville: string | null; tenues: [string, string]; force: number; feminine: boolean; noms: [string, string]; lieu: string; tour: { mot: string } | null; toi?: Omit<Humain, "avatar"> | null };
@@ -80,6 +89,8 @@ const ICONES: Record<string, ReactNode> = {
   geste: <path d="M26 12A10 10 0 1 0 27 19M27 6v7h-7" {...trait} strokeWidth={3} />,
   ballon: <><circle cx="17" cy="17" r="11" {...trait} strokeWidth={2.4} /><path d="M17 12.500l4.300 3.100-1.600 5h-5.400l-1.600-5zM17 12.500V6.300M21.300 15.600l5.900-1.900M19.700 20.600l3.600 5M14.300 20.600l-3.600 5M12.700 15.600l-5.900-1.900" {...trait} strokeWidth={1.8} /></>,
   main: <><circle cx="17" cy="10.500" r="6" {...trait} strokeWidth={2.4} /><path d="M5 21.500c3.500-1.500 5.500-.500 7.500 1h5.500c2 0 2 3 0 3h-4M18.500 23.500l6-3.500c2.300-1.200 4 1 2.300 2.700-3.500 3.600-6.300 6.300-11.300 6.300-4 0-6-1.500-10.500-1.500" {...trait} strokeWidth={2.2} /></>,
+  fouille: <path d="M11 20V10a2.100 2.100 0 0 1 4.200 0v6.500M15.200 16V7.200a2.100 2.100 0 0 1 4.200 0V16M19.400 16V8.800a2.100 2.100 0 0 1 4.200 0V17.500M23.600 17v-4a2.100 2.100 0 0 1 4.200 0v8c0 5.200-3.600 8.800-8.800 8.800-4 0-6.300-1.600-8.300-4.700l-4.300-6.400c-1.400-2.300 1.500-4.100 3.200-2.300L11 18.500" {...trait} strokeWidth={2.2} />,
+  album: <path d="M7 7h8v8H7zM19 7h8v8h-8zM7 19h8v8H7zM19 19h8v8h-8z" {...trait} strokeWidth={2.4} />,
   sac: <path d="M9 13h16l2 15H7zM12.500 13V10.500a4.500 4.500 0 0 1 9 0V13" {...trait} strokeWidth={2.4} />,
   maillot: <path d="M12 6 5 10l3 6 3-1v13h12V15l3 1 3-6-7-4c-1 2-3 3-5 3s-4-1-5-3z" {...trait} strokeWidth={2.3} />,
   crampons: <path d="M5 11v11h21c3 0 4-5-1-6-4-1-7-3-9-7l-3 3c-3 1-6 1-8-1zM9 22v4M15 22v4M22 22v4" {...trait} strokeWidth={2.2} />,
@@ -204,6 +215,13 @@ function Boutons({ a, etat, clavier, jauge }: { a: Aventure; etat: EtatMonde; cl
     </>
   );
   if (etat.boutique) return null;
+  // chez les gens : prendre ce qui est à portée ; la balle, sous le bras ou dans le sac
+  if (etat.dedans) return (
+    <>
+      {etat.dedans.action && <Rond key={etat.dedans.action.type + etat.dedans.action.id} nom="fouille" mot={etat.dedans.action.type === "tresor" ? "Prendre" : "Fouiller"} touche={clavier && "E"} d={22} x={6} y={11} couleur={COULEUR.geste} onBas={() => a.agir()} />}
+      <Rond nom={etat.ballon === "main" ? "sac" : "main"} mot={etat.ballon === "main" ? "Ranger" : "À la main"} touche={clavier && "B"} d={13.5} x={32} y={10} onBas={() => a.ballon()} />
+    </>
+  );
   const [icone, mot] = ({ pied: ["main", "À la main"], main: ["sac", "Ranger"], sans: ["ballon", "Ballon"] } as const)[etat.ballon];
   return (
     <>
@@ -216,10 +234,13 @@ function Boutons({ a, etat, clavier, jauge }: { a: Aventure; etat: EtatMonde; cl
 }
 
 // ───────────────────────────────────────────────────────────── la petite carte : les vraies rues, autour de toi
-function PetiteCarte({ a, etat, noms }: { a: Aventure; etat: EtatMonde; noms: Record<string, string> }) {
+function PetiteCarte({ a, etat, noms, prog }: { a: Aventure; etat: EtatMonde; noms: Record<string, string>; prog: Progression }) {
   const toile = useRef<HTMLCanvasElement>(null);
   const cible = useRef(etat.cible);
   useEffect(() => { cible.current = etat.cible; }, [etat.cible]);
+  // les maisons ouvertes : en jaune si l'objet du coin y est encore, en gris s'il ne reste qu'à fouiller, rien si tout est pris
+  const maisons = useRef<{ x: number; z: number; c: string }[]>([]);
+  useEffect(() => { const jour = jourDe(); maisons.current = (a.routes()?.maisons ?? []).flatMap((q) => { const r = reste(prog, q, jour); return r.tresor || r.endroits.length ? [{ x: q.x, z: q.z, c: r.tresor ? COULEUR.geste : "rgba(255,255,255,.6)" }] : []; }); }, [a, etat.ville, prog]);
   useEffect(() => {
     const R = a.routes(), c = toile.current; if (!R || !c) return;
     // les rues dessinées une fois, à un pixel pour deux mètres
@@ -230,6 +251,7 @@ function PetiteCarte({ a, etat, noms }: { a: Aventure; etat: EtatMonde; noms: Re
       g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, L, L); g.save(); g.beginPath(); g.arc(L / 2, L / 2, L / 2, 0, 7); g.clip(); g.fillStyle = "rgba(12,14,17,.72)"; g.fillRect(0, 0, L, L);
       // le haut de la carte = là où l'on regarde
       g.translate(L / 2, L / 2); g.rotate(v.camera + Math.PI); const x = v.x - R.o.x, z = v.z - R.o.z; g.drawImage(fond, -(x + R.o.demi) * e, -(z + R.o.demi) * e, R.o.demi * 2 * e, R.o.demi * 2 * e);
+      for (const q of maisons.current) { const dx = (q.x - v.x) * e, dy = (q.z - v.z) * e; if (Math.hypot(dx, dy) > L / 2 - 6) continue; g.save(); g.translate(dx, dy); g.rotate(-(v.camera + Math.PI)); g.fillStyle = q.c; g.beginPath(); g.moveTo(0, -5); g.lineTo(5, -0.6); g.lineTo(3.6, -0.6); g.lineTo(3.6, 4); g.lineTo(-3.6, 4); g.lineTo(-3.6, -0.6); g.lineTo(-5, -0.6); g.closePath(); g.fill(); g.restore(); }
       for (const p of R.places) { let dx = (p.x - v.x) * e, dy = (p.z - v.z) * e; const d = Math.hypot(dx, dy), vise = p.m.id === cible.current, bord = L / 2 - 7; if (d > bord) { if (!vise) continue; dx *= bord / d; dy *= bord / d; } g.beginPath(); g.arc(dx, dy, vise ? 5.2 : 3.4, 0, 7); g.fillStyle = p.m.or ? COULEUR.or : p.m.type === "match" ? COULEUR.tir : p.m.type === "boutique" ? "#8fd0ff" : "#fff"; g.fill(); if (vise) { g.lineWidth = 1.6; g.strokeStyle = "#fff"; g.stroke(); } }
       g.rotate(-(v.camera + Math.PI)); g.rotate(-(v.cap - v.camera)); g.fillStyle = "#fff"; g.beginPath(); g.moveTo(0, -7); g.lineTo(5, 5); g.lineTo(0, 2.4); g.lineTo(-5, 5); g.closePath(); g.fill(); g.restore();
     };
@@ -247,7 +269,7 @@ function PetiteCarte({ a, etat, noms }: { a: Aventure; etat: EtatMonde; noms: Re
 // ───────────────────────────────────────────────────────────── les fiches posées sur l'écran
 /** La fiche de la mission à portée : ce que c'est, ce que ça rapporte, un bouton. */
 function Fiche({ m, prog, clavier, onJouer }: { m: Mission; prog: Progression; clavier: boolean; onJouer: () => void }) {
-  const mot = m.type === "boutique" ? "Entrer" : m.type === "jongles" ? "Rejoindre le cercle" : m.type === "duel" ? "Le défier" : m.tournoi ? "Choisir ton équipe" : "Jouer le match";
+  const mot = m.type === "jongles" ? "Rejoindre le cercle" : m.type === "duel" ? "Le défier" : m.tournoi ? "Choisir ton équipe" : "Jouer le match";
   return (
     <div className="his-fiche pointer-events-auto absolute bottom-[calc(env(safe-area-inset-bottom)+14px)] left-1/2 flex w-[min(88vw,340px)] -translate-x-1/2 flex-col gap-2.5 rounded-[20px] bg-white p-4 text-[#111113] portrait:bottom-[46vmin]">
       <div className="flex items-start justify-between gap-3">
@@ -262,12 +284,10 @@ function Fiche({ m, prog, clavier, onJouer }: { m: Mission; prog: Progression; c
         <button onClick={onJouer} className={cn("h-11 flex-1 rounded-full text-[15px] font-bold", m.or ? "bg-[#c9a24a] text-black" : "bg-black text-white")}>
           {mot}{clavier && <kbd className="ml-2 rounded-[5px] border border-current px-1.5 py-px font-sans text-[11px] font-semibold opacity-60">E</kbd>}
         </button>
-        {m.type !== "boutique" && (
-          <div className="flex shrink-0 flex-col items-end text-[12.5px] font-bold leading-tight tabular-nums">
-            {!!m.xp && <span>+{prog.faites[m.id] ? Math.round(m.xp * 0.35) : m.xp} XP</span>}
-            {!!m.pieces && <Pieces n={prog.faites[m.id] ? Math.round(m.pieces * 0.35) : m.pieces} className={m.xp ? "text-black/55" : ""} />}
-          </div>
-        )}
+        <div className="flex shrink-0 flex-col items-end text-[12.5px] font-bold leading-tight tabular-nums">
+          {!!m.xp && <span>+{prog.faites[m.id] ? Math.round(m.xp * 0.35) : m.xp} XP</span>}
+          {!!m.pieces && <Pieces n={prog.faites[m.id] ? Math.round(m.pieces * 0.35) : m.pieces} className={m.xp ? "text-black/55" : ""} />}
+        </div>
       </div>
     </div>
   );
@@ -283,9 +303,64 @@ function Rayon({ o, prog, onAcheter }: { o: Objet; prog: Progression; onAcheter:
         <div className={cn("mt-0.5 text-[24px] leading-[1]", CLASSE_SCORE)}>{o.nom}</div>
       </div>
       <button disabled={porte || manque} onClick={onAcheter} className={cn("flex h-11 shrink-0 items-center justify-center rounded-full px-5 text-[15px] font-bold", porte ? "bg-black/[.07] text-black/55" : manque ? "bg-black/[.07] text-[#c23a22]" : "bg-black text-white")}>
-        {porte ? "Porté" : a ? "Porter" : <Pieces n={o.prix} />}
+        {porte ? "Porté" : a ? "Porter" : o.prix ? <Pieces n={o.prix} /> : "Prendre"}
       </button>
     </div>
+  );
+}
+
+/** Ce qu'on vient de trouver : des pièces, un artefact, un objet de l'album et, avec le dernier, sa récompense. */
+function Trouvaille({ t, photos }: { t: Trouve; photos: Record<string, string> | null }) {
+  if (t.type === "pieces") return <div className="his-trouve flex h-12 items-center rounded-full bg-white px-5 text-[#111113]"><Pieces n={`+${t.n}`} className={cn("gap-2 text-[25px] leading-none", CLASSE_SCORE)} /></div>;
+  if (t.type === "artefact") return (
+    <div className="his-trouve flex h-14 items-center gap-4 rounded-full bg-white pl-6 pr-2 text-[#111113]">
+      <span className={cn("text-[23px] leading-none", CLASSE_SCORE)}>{t.artefact.nom}</span>
+      <span className="flex h-10 items-center rounded-full bg-[#FFD24A] px-4 text-[15px] font-bold leading-none">{t.artefact.mot}</span>
+    </div>
+  );
+  return (
+    <div className="his-trouve flex items-center gap-4 rounded-[24px] bg-white py-2.5 pl-3 pr-6 text-[#111113]">
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      {photos?.[t.tresor.id] && <img src={photos[t.tresor.id]} alt="" className="h-[76px] w-[76px]" />}
+      <div>
+        <div className={cn("text-[23px] leading-none", CLASSE_SCORE)}>{t.tresor.nom}</div>
+        <div className="mt-2.5 flex items-center gap-[5px]" aria-label={`${t.n} sur ${t.sur}`}>{Array.from({ length: t.sur }, (_, k) => <span key={k} className={cn("h-2 w-2 rounded-full", k < t.n ? "bg-[#111113]" : "bg-black/15")} />)}</div>
+        {t.prime && <div className="mt-2.5 flex items-center gap-2 text-[14px] font-bold leading-none"><span className="h-6 w-6" style={{ color: t.prime.couleur }}><Icone nom="crampons" /></span>{t.prime.nom}</div>}
+      </div>
+    </div>
+  );
+}
+
+/** L'album : huit objets par pays, en silhouette tant qu'on ne les a pas ; au bout de la rangée, ce que donne le pays complet. */
+function Album({ prog, photos, onPorter, onFermer }: { prog: Progression; photos: Record<string, string>; onPorter: (o: Objet) => void; onFermer: () => void }) {
+  return (
+    <Feuille large onFermer={onFermer}>
+      <div className="flex items-baseline gap-3 pr-10"><span className={cn("text-[30px] leading-none", CLASSE_SCORE)}>Collection</span><span className="text-[15px] font-bold tabular-nums text-black/45">{TOUS.filter((t) => possede(prog, t.id)).length}/{TOUS.length}</span></div>
+      {MONDES_ALBUM.map((m) => {
+        const o = prime(m) as Objet | null, n = combien(prog, m), fait = !!o && prog.objets.includes(o.id);
+        return (
+          <div key={m} className="mt-3.5 landscape:mt-2">
+            <div className="flex items-baseline gap-2 text-[13px] font-bold leading-none">{(MONDES as { id: string; nom: string }[]).find((x) => x.id === m)?.nom}<span className="font-semibold tabular-nums text-black/45">{n}/{TRESORS[m as keyof typeof TRESORS].length}</span></div>
+            <div className="mt-1.5 grid grid-cols-5 gap-1.5 landscape:mt-1 landscape:grid-cols-9">
+              {TRESORS[m as keyof typeof TRESORS].map((t) => {
+                const eu = possede(prog, t.id);
+                return (
+                  <div key={t.id} className={cn("flex aspect-square items-center justify-center rounded-[16px]", eu ? "bg-white" : "bg-black/[.045]")}>
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img src={photos[t.id]} alt={eu ? t.nom : ""} title={eu ? t.nom : undefined} className="h-[86%] w-[86%] object-contain" style={eu ? undefined : { filter: "brightness(0)", opacity: 0.13 }} />
+                  </div>
+                );
+              })}
+              {o && (
+                <button disabled={!fait} aria-label={`Crampons ${o.nom}`} onClick={() => onPorter(o)} className={cn("flex aspect-square items-center justify-center rounded-[16px]", fait ? "bg-[#111113]" : "bg-transparent shadow-[inset_0_0_0_2px_rgba(0,0,0,.12)]", prog.porte.crampons === o.id && "ring-2 ring-black ring-offset-2 ring-offset-[#f6f5f1]")}>
+                  <span className="h-[56%] w-[56%]" style={{ color: fait ? o.couleur : "rgba(0,0,0,.2)" }}><Icone nom="crampons" /></span>
+                </button>
+              )}
+            </div>
+          </div>
+        );
+      })}
+    </Feuille>
   );
 }
 
@@ -396,7 +471,7 @@ function Fin({ titre, score, gagne, avant, apres, photo, nom, bouton, onSuite, s
 }
 
 /** Ta carte dans l'histoire : la note, les stats, le vestiaire, et le vrai terrain. */
-function MaCarte({ prog, photo, nom, onPorter, onTerrain, onFermer }: { prog: Progression; photo: string | null; nom: string; onPorter: (o: Objet) => void; onTerrain: () => void; onFermer: () => void }) {
+function MaCarte({ prog, photo, nom, onPorter, onTerrain, onAlbum, onFermer }: { prog: Progression; photo: string | null; nom: string; onPorter: (o: Objet) => void; onTerrain: () => void; onAlbum: () => void; onFermer: () => void }) {
   const miens = (OBJETS as Objet[]).filter((o) => prog.objets.includes(o.id));
   return (
     <Feuille large onFermer={onFermer}>
@@ -412,7 +487,8 @@ function MaCarte({ prog, photo, nom, onPorter, onTerrain, onFermer }: { prog: Pr
               </button>
             ))}
           </div>
-          <button onClick={onTerrain} className="mt-4 flex h-12 w-full items-center justify-center gap-2 rounded-full bg-[#1f8f54] text-[15px] font-bold text-white"><span className="h-5 w-5"><Icone nom="camera" /></span>Le vrai terrain</button>
+          <button onClick={onAlbum} className="mt-4 flex h-12 w-full items-center justify-center gap-2 rounded-full bg-white text-[15px] font-bold"><span className="h-5 w-5"><Icone nom="album" /></span>Collection<span className="tabular-nums text-black/45">{TOUS.filter((t) => possede(prog, t.id)).length}/{TOUS.length}</span></button>
+          <button onClick={onTerrain} className="mt-2 flex h-12 w-full items-center justify-center gap-2 rounded-full bg-[#1f8f54] text-[15px] font-bold text-white"><span className="h-5 w-5"><Icone nom="camera" /></span>Le vrai terrain</button>
         </div>
       </div>
     </Feuille>
@@ -464,7 +540,10 @@ export function Histoire({ apparence, photo, nom, match, charge, erreur: echec, 
   const [etat, setEtat] = useState<EtatMonde | null>(null);
   const [progres, setProgres] = useState(0);
   const [erreur, setErreur] = useState(false);
-  const [feuille, setFeuille] = useState<null | "pays" | "carte" | "terrain">(null);
+  const [feuille, setFeuille] = useState<null | "pays" | "carte" | "terrain" | "album">(null);
+  // ce qu'on vient de trouver chez les gens, et les photos des objets (tirées par le moteur, une fois)
+  const [trouve, setTrouve] = useState<{ no: number; t: Trouve } | null>(null);
+  const [photos, setPhotos] = useState<Record<string, string> | null>(null);
   const [fin, setFin] = useState<null | { mission: Mission; gagne: boolean; avant: Progression; apres: Progression; score?: [number, number] }>(null);
   const [clavier, setClavier] = useState(false);
   // la photo de ta carte : celle de l'app si tu en as une, sinon ton joueur pris en photo dans la rue
@@ -482,10 +561,16 @@ export function Histoire({ apparence, photo, nom, match, charge, erreur: echec, 
   }, [onMatch]);
   const lancerRef = useRef<(m: Mission) => void>(() => {});
   const finRueRef = useRef<(m: Mission, r: { gagne: boolean; style: number }) => void>(() => {});
+  const fouilleRef = useRef<(d: { lieu: string; type: "fouille" | "tresor"; id: string }) => Trouve | null>(() => null);
   useEffect(() => {
     lancerRef.current = (m) => { if (m.tournoi) { a?.pauser(true); setFeuille("pays"); } else partir(m, null); };
     finRueRef.current = (m, r) => { const avant = progRef.current, q = finir(avant, m, r); garder(q.p); setFin({ mission: m, gagne: r.gagne, avant, apres: q.p }); };
+    fouilleRef.current = (d) => {
+      const r = (d.type === "tresor" ? prendreTresor(progRef.current, d.id, jourDe()) : fouiller(progRef.current, d.lieu, d.id, jourDe())) as { p: Progression; trouve: Trouve } | null; if (!r) return null;
+      garder(r.p); progRef.current = r.p; void a?.majProgression(r.p); if (r.trouve.type === "tresor" && a) setPhotos((q) => q ?? a.album()); setTrouve((q) => ({ no: (q?.no ?? 0) + 1, t: r.trouve })); return r.trouve;
+    };
   });
+  useEffect(() => { if (!trouve) return; const t = window.setTimeout(() => setTrouve(null), trouve.t.type === "pieces" ? 1500 : trouve.t.type === "artefact" ? 2400 : trouve.t.prime ? 4200 : 3000); return () => window.clearTimeout(t); }, [trouve]);
 
   // ── le monde en 3D : monté quand on part, démonté pendant un cinq contre cinq ──
   useEffect(() => {
@@ -506,6 +591,7 @@ export function Histoire({ apparence, photo, nom, match, charge, erreur: echec, 
           surProgres: (p: number) => { if (!fini) setProgres(p); },
           surMission: (m: Mission) => { if (!fini) lancerRef.current(m); },
           surFinRue: (m: Mission, r: { gagne: boolean; style: number }) => { if (!fini) finRueRef.current(m, r); },
+          surFouille: (d: { lieu: string; type: "fouille" | "tresor"; id: string }) => (fini ? null : fouilleRef.current(d)),
         };
         monde = (await creerAventure(boite.current, options as unknown as Parameters<typeof creerAventure>[1])) as unknown as Aventure;
         if (fini) { monde.detruire(); return; }
@@ -609,7 +695,7 @@ export function Histoire({ apparence, photo, nom, match, charge, erreur: echec, 
           {/* en haut : quitter, ta note, tes pièces ; à droite, l'altitude ou la petite carte */}
           <div className="pointer-events-none absolute inset-x-0 top-0 flex items-start justify-between px-[max(14px,env(safe-area-inset-left))]" style={{ paddingTop: "calc(env(safe-area-inset-top) + 12px)" }}>
             <div className="flex items-center gap-2">
-              <button aria-label={etat.jeu ? "Arrêter" : etat.boutique ? "Sortir" : "Quitter"} onClick={() => (etat.jeu ? a.quitterRue() : etat.boutique ? a.sortir() : (setOu(null)))} className="pointer-events-auto flex h-10 w-10 items-center justify-center rounded-full bg-black/45 backdrop-blur"><span className="h-5 w-5"><Icone nom="fermer" /></span></button>
+              <button aria-label={etat.jeu ? "Arrêter" : etat.dedans ? "Sortir" : "Quitter"} onClick={() => (etat.jeu ? a.quitterRue() : etat.dedans ? a.sortir() : (setOu(null)))} className="pointer-events-auto flex h-10 w-10 items-center justify-center rounded-full bg-black/45 backdrop-blur"><span className="h-5 w-5"><Icone nom="fermer" /></span></button>
               {!etat.jeu && (
                 <button aria-label="Ta carte" onClick={() => { a.pauser(true); setFeuille("carte"); }} className="pointer-events-auto flex h-10 items-center gap-2.5 rounded-full bg-black/45 pl-3 pr-3.5 backdrop-blur">
                   <span className="h-5 w-5"><Icone nom="carte" /></span>
@@ -618,15 +704,16 @@ export function Histoire({ apparence, photo, nom, match, charge, erreur: echec, 
                   <Pieces n={nombre(prog.pieces)} className="text-[13px] font-bold" />
                 </button>
               )}
-              {!etat.jeu && !etat.boutique && !air && <button aria-label="Retomber du ciel" onClick={() => a.retomber()} className="pointer-events-auto flex h-10 w-10 items-center justify-center rounded-full bg-black/45 backdrop-blur"><span className="h-[22px] w-[22px]"><Icone nom="ciel" /></span></button>}
+              {!etat.jeu && !etat.dedans && !air && <button aria-label="Retomber du ciel" onClick={() => a.retomber()} className="pointer-events-auto flex h-10 w-10 items-center justify-center rounded-full bg-black/45 backdrop-blur"><span className="h-[22px] w-[22px]"><Icone nom="ciel" /></span></button>}
             </div>
             {air ? (
               <div className="text-right leading-none [text-shadow:0_1px_10px_rgba(0,0,0,.4)]"><span ref={alti} className={cn("text-[clamp(28px,9vmin,44px)] tabular-nums", CLASSE_SCORE)} /><span className="ml-1 text-[14px] font-bold">m</span></div>
-            ) : !etat.jeu && !etat.boutique && <PetiteCarte a={a} etat={etat} noms={NOM_VILLE} />}
+            ) : !etat.jeu && !etat.dedans && <PetiteCarte a={a} etat={etat} noms={NOM_VILLE} prog={prog} />}
           </div>
 
-          {etat.phase === "sol" && proche && !etat.boutique && !feuille && <Fiche m={proche} prog={prog} clavier={clavier} onJouer={() => a.agir()} />}
+          {etat.phase === "sol" && proche && !feuille && <Fiche m={proche} prog={prog} clavier={clavier} onJouer={() => a.agir()} />}
           {devant && <Rayon o={devant} prog={prog} onAcheter={() => prendre(devant)} />}
+          {trouve && !feuille && <div className="pointer-events-none absolute inset-x-0 top-[calc(env(safe-area-inset-top)+62px)] flex justify-center"><Trouvaille key={trouve.no} t={trouve.t} photos={photos} /></div>}
           {etat.message && !proche && <div className="pointer-events-none absolute inset-x-0 bottom-[30%] text-center text-[15px] font-bold [text-shadow:0_1px_8px_rgba(0,0,0,.6)]">{etat.message}</div>}
           {(ou.monde === "nord" || ou.monde === "rio") && <span className="pointer-events-none absolute bottom-[3px] left-1/2 -translate-x-1/2 text-[8px] leading-none text-white/55">{ou.monde === "nord" ? "IGN" : "© OpenStreetMap · EOX, Copernicus Sentinel-2"}</span>}
           {ou.monde === "tokyo" && <span className="pointer-events-none absolute bottom-[3px] left-1/2 -translate-x-1/2 text-[8px] leading-none text-white/55">© OpenStreetMap · 国土地理院</span>}
@@ -666,7 +753,8 @@ export function Histoire({ apparence, photo, nom, match, charge, erreur: echec, 
       {feuille === "pays" && a && (
         <ChoixPays prog={prog} onFermer={fermerFeuille} onRecommencer={() => garder({ ...prog, tournoi: null })} onChoisir={(id) => garder({ ...prog, tournoi: { nation: id, tour: 0, graine: Math.floor(Math.random() * 1e6) } })} onJouer={() => partir(missionDe("afrique") as Mission, prog.tournoi)} />
       )}
-      {feuille === "carte" && a && <MaCarte prog={prog} photo={photo ?? portrait} nom={nom} onPorter={prendre} onTerrain={() => setFeuille("terrain")} onFermer={fermerFeuille} />}
+      {feuille === "carte" && a && <MaCarte prog={prog} photo={photo ?? portrait} nom={nom} onPorter={prendre} onTerrain={() => setFeuille("terrain")} onAlbum={() => { setPhotos((q) => q ?? a.album()); setFeuille("album"); }} onFermer={fermerFeuille} />}
+      {feuille === "album" && a && photos && <Album prog={prog} photos={photos} onPorter={prendre} onFermer={() => setFeuille("carte")} />}
       {feuille === "terrain" && <VraiTerrain prog={prog} onGain={(p) => { garder(p); progRef.current = p; }} onFermer={fermerFeuille} />}
 
       {fin && (() => {
@@ -701,6 +789,8 @@ const STYLE = `
 .his-jauge { position: absolute; inset: -10px; border-radius: 999px; pointer-events: none; background: conic-gradient(var(--c) calc(var(--p, 0) * 360deg), transparent 0); -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 6px), #000 calc(100% - 5px)); mask: radial-gradient(farthest-side, transparent calc(100% - 6px), #000 calc(100% - 5px)); }
 .his-fiche { box-shadow: 0 16px 44px rgba(10,16,24,.34); animation: his-monte .28s cubic-bezier(.2,.9,.3,1.1) both; }
 .his-feuille { box-shadow: 0 26px 70px rgba(0,0,0,.4); animation: his-pose .3s cubic-bezier(.2,.9,.3,1.05) both; }
+.his-trouve { box-shadow: 0 16px 44px rgba(10,16,24,.34); animation: his-trouve .34s cubic-bezier(.2,.9,.3,1.25) both; }
+@keyframes his-trouve { from { opacity: 0; transform: translateY(16px) scale(.86) } to { opacity: 1; transform: none } }
 .his-saute { display: inline-block; animation: his-saute .26s cubic-bezier(.2,.9,.3,1.3) both; }
 .his-camp { animation: his-camp .5s cubic-bezier(.2,.8,.2,1) both; }
 .his-camp[data-k="1"] { animation-name: his-camp-d; }
@@ -711,5 +801,5 @@ const STYLE = `
 @keyframes his-pose { from { opacity: 0; transform: translateY(12px) scale(.98) } to { opacity: 1; transform: none } }
 @keyframes his-saute { from { transform: scale(1.35) } to { transform: none } }
 @keyframes his-barre { from { width: 0 } }
-@media (prefers-reduced-motion: reduce) { .his-fiche, .his-feuille, .his-saute, .his-barre, .his-camp { animation: none } }
+@media (prefers-reduced-motion: reduce) { .his-fiche, .his-feuille, .his-saute, .his-barre, .his-camp, .his-trouve { animation: none } }
 `;

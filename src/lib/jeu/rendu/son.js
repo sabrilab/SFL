@@ -183,6 +183,9 @@ export function creerSon({ reduit = false } = {}) {
         break;
       case 'tacle': souffle(t, 0.22, 0.45 * g, 'lowpass', 520, 0.8, out, 0.01); break;
       case 'chute': souffle(t, 0.18, 0.5 * g, 'lowpass', 300, 0.8, out, 0.005); osc('sine', 80, 50, t, 0.12, 0.4 * g, out); break;
+      // (22/12, mode histoire) des pièces qui tintent, une de plus que la précédente ; un objet rare : trois notes qui montent
+      case 'piece': for (let k = 0; k < (n || 3); k++) { const f = 1980 * (1 + 0.06 * (k % 3)), q = t + k * 0.055; osc('sine', f, f, q, 0.16, 0.2 * g, out); osc('sine', f * 2.76, f * 2.75, q, 0.07, 0.09 * g, out); } break;
+      case 'tresor': for (const [k, f] of [[0, 659], [1, 880], [2, 1319]]) { osc('triangle', f, f, t + k * 0.1, 0.34 + 0.2 * k, 0.3 * g, out); osc('sine', f * 2, f * 2, t + k * 0.1, 0.24, 0.12 * g, out); } break;
       case 'sifflet': {
         for (let k = 0; k < (n || 1); k++) {
           const t0 = t + k * 0.32, d = k === (n || 1) - 1 && n > 1 ? 0.7 : 0.24;
