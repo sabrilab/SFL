@@ -500,7 +500,7 @@ export function Histoire({ apparence, photo, nom, match, charge, erreur: echec, 
         if (fini || !boite.current) return;
         const petit = Math.min(window.innerWidth, window.innerHeight) < 600;
         const options = {
-          apparence, progression: progRef.current, monde: ou.monde, depart: ou.depart, reduit: window.matchMedia("(prefers-reduced-motion: reduce)").matches, fin: !petit && (navigator.hardwareConcurrency || 4) >= 8,
+          apparence, progression: progRef.current, monde: ou.monde, depart: ou.depart, tempsVoulu: new URLSearchParams(window.location.search).get("temps"), reduit: window.matchMedia("(prefers-reduced-motion: reduce)").matches, fin: !petit && (navigator.hardwareConcurrency || 4) >= 8,
           surEtat: (e: EtatMonde) => { if (!fini) setEtat({ ...e }); },
           surProgres: (p: number) => { if (!fini) setProgres(p); },
           surMission: (m: Mission) => { if (!fini) lancerRef.current(m); },

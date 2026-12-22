@@ -75,8 +75,8 @@ function mettrePantalon(p, couleur) {
 }
 function mettreBaskets(p, couleur) { chausser(p, couleur); p.corps.traverse((o) => { if (o.isSkinnedMesh && /shoe/i.test(o.name)) o.geometry = semelle ??= raboter(o); }); p.corps.position.y -= SEMELLE; }
 
-/** scene, monde : ceux de l'histoire ; F : creerPassants (un nouveau par ville, les corps restent). Rend { arriver, maj, liberer }. */
-export function creerVuePassants({ scene, monde = 'nord', graine = 401 } = {}) {
+/** scene, monde : ceux de l'histoire ; eclaire(corps) : met un corps sous la lumière de la ville ; F : creerPassants (un nouveau par ville, les corps restent). Rend { arriver, maj, liberer }. */
+export function creerVuePassants({ scene, monde = 'nord', graine = 401, eclaire = (p) => p } = {}) {
   const corps = [], balles = [], r = hasard(graine), cadre = new THREE.Frustum(), mat = new THREE.Matrix4(), boule = new THREE.Sphere(); let clips = null, attend = false, fini = false, repos = 0;
   /** Le corps suivant. Le premier apporte les clips ; les autres prennent les siens. */
   async function arriver() {
@@ -87,7 +87,7 @@ export function creerVuePassants({ scene, monde = 'nord', graine = 401 } = {}) {
       if (!clips) clips = p.clips; else for (const n of ['marche', 'trot', 'jog', 'pass', 'clapping', ...DEBOUT]) { const c = clips[n]; if (!c) continue; const q = p.mixer.clipAction(c); if (!c.userData.loop) { q.setLoop(THREE.LoopOnce, 1); q.clampWhenFinished = true; } p.clips[n] = c; p.actions[n] = q; }
       if (monde !== 'rio') mettrePantalon(p, BAS[(k * 3) % BAS.length]); mettreBaskets(p, BASKETS[(k * 5 + 1) % BASKETS.length]);
       p.corps.traverse((o) => { if (o.isMesh && /hair|eyelash/i.test(o.name) && o.isSkinnedMesh) o.visible = false; }); // (la vraie tête est repliée : ses cheveux ne se voient pas)
-      p.mailles = []; p.corps.traverse((o) => { if (o.isMesh) p.mailles.push(o); }); p.debout = DEBOUT[k % DEBOUT.length]; p.ombre = true; p.acc = r() * 0.05; p.geste = 0; p.racine.visible = false; p.boucle(p.debout, 0); p.mixer.update(r() * 5); scene.add(p.racine); corps.push(p);
+      p.mailles = []; p.corps.traverse((o) => { if (o.isMesh) p.mailles.push(o); }); p.debout = DEBOUT[k % DEBOUT.length]; p.ombre = true; p.acc = r() * 0.05; p.geste = 0; p.racine.visible = false; p.boucle(p.debout, 0); p.mixer.update(r() * 5); eclaire(p); scene.add(p.racine); corps.push(p);
     } catch (e) { vue.err = String(e?.stack ?? e); /* un corps de moins */ } finally { attend = false; }
   }
   /** Pose et anime chacun ; actif : la rue est à l'écran ; charger : on peut faire venir un corps de plus. */
@@ -110,7 +110,7 @@ export function creerVuePassants({ scene, monde = 'nord', graine = 401 } = {}) {
       p.acc += dt; const pas = PAS_LOIN.find(([m]) => d < m)[1]; if (p.acc >= pas) { p.update(p.acc); p.acc = 0; }
     }
     // les ballons de ceux qui se font des passes
-    const B = F?.balles ?? []; while (balles.length < B.length) { const b = creerBallon(); scene.add(b); balles.push(b); }
+    const B = F?.balles ?? []; while (balles.length < B.length) { const b = eclaire({ racine: creerBallon() }).racine; scene.add(b); balles.push(b); }
     balles.forEach((m, k) => { const b = B[k], u = b && F.unites.find((q) => q.balle === b); m.visible = !!b?.on && actif && u.i0 + 1 < corps.length && (corps[u.i0].racine.visible || corps[u.i0 + 1].racine.visible); if (!m.visible) return; const dx = b.x - m.position.x, dz = b.z - m.position.z, l = Math.hypot(dx, dz); if (l > 1e-4 && l < 1) m.quaternion.premultiply(tourne.setFromAxisAngle(axeR.set(dz / l, 0, -dx / l), l / 0.11)); m.position.set(b.x, 0.11, b.z); });
   }
   const tourne = new THREE.Quaternion(), axeR = new THREE.Vector3();

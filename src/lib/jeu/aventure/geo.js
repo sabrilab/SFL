@@ -171,3 +171,25 @@ export function planRues(routes, demi, px) {
   }
   return d;
 }
+
+/** Le sens des rues : pour chaque pixel, l'angle (256 pas pour un demi-tour) de la rue la plus proche. Les dalles et les bordures le suivent. */
+export function sensRues(routes, demi, px) {
+  const d = new Uint8Array(px * px), pres = new Float32Array(px * px).fill(1e9), e = px / (2 * demi), M = 9;
+  for (const r of routes) {
+    if (r.l < 3) continue; const R = r.l / 2;
+    for (let k = 2; k < r.p.length; k += 2) {
+      const ax = r.p[k - 2], az = r.p[k - 1], ux = r.p[k] - ax, uz = r.p[k + 1] - az, l2 = ux * ux + uz * uz || 1, m = R + M; let a = Math.atan2(uz, ux) / Math.PI; a = Math.round((((a % 1) + 1) % 1) * 256) % 256;
+      const i0 = Math.max(0, Math.floor((Math.min(ax, ax + ux) - m + demi) * e)), i1 = Math.min(px - 1, Math.ceil((Math.max(ax, ax + ux) + m + demi) * e));
+      const j0 = Math.max(0, Math.floor((Math.min(az, az + uz) - m + demi) * e)), j1 = Math.min(px - 1, Math.ceil((Math.max(az, az + uz) + m + demi) * e));
+      for (let j = j0; j <= j1; j++) {
+        const z = (j + 0.5) / e - demi - az;
+        for (let i = i0; i <= i1; i++) {
+          const x = (i + 0.5) / e - demi - ax; let t = (x * ux + z * uz) / l2; t = t < 0 ? 0 : t > 1 ? 1 : t;
+          const qx = x - ux * t, qz = z - uz * t, v = Math.sqrt(qx * qx + qz * qz) - R, o = j * px + i;
+          if (v < pres[o]) { pres[o] = v; d[o] = a; }
+        }
+      }
+    }
+  }
+  return d;
+}

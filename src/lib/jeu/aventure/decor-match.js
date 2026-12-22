@@ -6,7 +6,8 @@
 // de la ville est tourné et déplacé pour que le vrai terrain tombe pile sous celui du match ; le sol, lui, reste où il est
 // et relit ses photos à travers la même transformation (uRepere).
 import * as THREE from 'three';
-import { creerSol, monterVille } from './ville.js';
+import { creerSol } from './sol.js';
+import { monterVille } from './ville.js';
 import { VILLES, dansVille } from './geo.js';
 import { terrainDe } from './places.js';
 
