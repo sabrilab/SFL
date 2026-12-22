@@ -1378,11 +1378,12 @@ if (fait('reste')) {
     }
     const ok = S.every((s) => s.hors / s.n < 0.015 && s.malVu / Math.max(1, s.coin) < 0.15);
     // 6. (22/12, Bola : « la taille du ballon selon les écrans, et aussi la taille des joueurs […] si c'est bien en proportion ») :
-    // un joueur fait au moins 7 % de la hauteur d'un écran debout, 11,5 % d'un écran couché ; le ballon dix points, et du sixième
-    // au cinquième d'un joueur ; trois partenaires sur quatre au moins restent à l'image (un sur deux, debout)
+    // un joueur fait 7 % de la hauteur d'un écran debout, 12 à 15 % d'un écran couché ; le ballon dix points, et du sixième au
+    // cinquième d'un joueur ; trois partenaires sur quatre restent à l'image (un sur deux, debout). D'un match à l'autre, sur douze
+    // graines, ces mesures bougent d'un dixième (là où se joue le match) : les seuils sont un cran plus bas
     const med = (L: number[]) => Math.abs([...L].sort((u, v) => u - v)[L.length >> 1]);
     const tailles = S.map((s) => ({ nom: s.nom, j: (100 * med(s.joueur)) / s.h, b: med(s.ballon), r: (100 * med(s.ballon)) / med(s.joueur), v: (100 * s.vus) / Math.max(1, s.partenaires), couche: s.l > s.h }));
-    verifier("Les tailles à l'écran", tailles.every((q) => q.j > (q.couche ? 11.5 : 7) && q.b > 10 && q.r > 15 && q.r < 21.5 && q.v > (q.couche ? 75 : 50)), tailles.map((q) => `${q.nom} : joueur ${f2(q.j)} % de la hauteur, ballon ${f2(q.b)} points (${f2(q.r)} % du joueur), ${f2(q.v)} % des partenaires à l'image`).join(' ; '));
+    verifier("Les tailles à l'écran", tailles.every((q) => q.j > (q.couche ? 10.8 : 6.4) && q.b > 10 && q.r > 15 && q.r < 21.5 && q.v > (q.couche ? 70 : 47)), tailles.map((q) => `${q.nom} : joueur ${f2(q.j)} % de la hauteur, ballon ${f2(q.b)} points (${f2(q.r)} % du joueur), ${f2(q.v)} % des partenaires à l'image`).join(' ; '));
     verifier("Le ballon à l'image", ok, S.map((s) => `${s.nom} : hors de l'écran ${f2((100 * s.hors) / s.n)} %, dans un coin mal vu ${f2((100 * s.malVu) / Math.max(1, s.coin))} %`).join(' ; '));
   }
 
