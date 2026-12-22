@@ -19,7 +19,7 @@
 // Ici, rien que des calculs : les terrains, et où poser chaque joueur sur son
 // demi-terrain.
 
-import type { Journee } from "@/lib/sfl/engine";
+import type { Journee, MatchPlayerLine } from "@/lib/sfl/engine";
 import { MAILLOTS, type Camp } from "@/lib/sfl/maillots";
 import { nomDuMatch } from "@/lib/sfl/noms-des-matchs";
 import type { ConvocationTeam } from "@/lib/sfl/saisie/types";
@@ -33,12 +33,16 @@ export interface EquipeFeuille {
   joueurs: string[];
   /** Par joueur (même ordre) : venu en extra time ? Sa carte n'y porte pas de puce, ses titres sont ceux de son match. */
   extraTime?: boolean[];
+  /** Par joueur (même ordre) : ses buts et passes du match. */
+  apports?: number[];
 }
 
 export interface TerrainFeuille {
   label: string;
   a: EquipeFeuille;
   b: EquipeFeuille;
+  /** Les buts des Noirs, puis ceux des Blancs ; absent tant que rien n'est marqué. */
+  score?: [number, number];
   /** Son coup d'envoi, son lieu et son terrain sur place, quand la journée les connaît (lib/sfl/matchs-du-jour). */
   heure?: string;
   /** Les noms des deux équipes du jour (« Noirs 1 », « Blancs 1 ») : la feuille en direct s'y rattache. */
@@ -55,10 +59,12 @@ const blancs = (joueurs: string[]): EquipeFeuille => ({ nom: BLANCS.nom, camp: "
 export function feuilleDeJournee(journee: Journee | undefined): TerrainFeuille[] {
   if (!journee?.matches?.length) return [];
   const plusieurs = journee.matches.length > 1;
+  const cote = (joueurs: MatchPlayerLine[]) => ({ extraTime: joueurs.map((p) => !!p.extraTime), apports: joueurs.map((p) => p.buts + p.passes) });
   return journee.matches.map((m, i) => ({
     label: plusieurs ? nomDuMatch(m, i) : "Le match",
-    a: { ...noirs(m.teamA.players.map((p) => p.name)), extraTime: m.teamA.players.map((p) => !!p.extraTime) },
-    b: { ...blancs(m.teamB.players.map((p) => p.name)), extraTime: m.teamB.players.map((p) => !!p.extraTime) },
+    a: { ...noirs(m.teamA.players.map((p) => p.name)), ...cote(m.teamA.players) },
+    b: { ...blancs(m.teamB.players.map((p) => p.name)), ...cote(m.teamB.players) },
+    ...(m.teamA.score + m.teamB.score > 0 ? { score: [m.teamA.score, m.teamB.score] as [number, number] } : {}),
     equipes: [m.teamA.name, m.teamB.name],
   }));
 }

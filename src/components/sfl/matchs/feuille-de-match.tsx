@@ -63,7 +63,8 @@ import { projeter, TERRAIN } from "@/lib/sfl/terrain-vu";
 import { SolTerrain } from "@/components/sfl/matchs/sol-terrain";
 import { Nom } from "@/components/sfl/nom";
 import { FlairDuMatch } from "@/components/sfl/matchs/flair";
-import { JourneeEnGrand, type MatchAffiche } from "@/components/sfl/matchs/affiches";
+import { JourneeEnGrand } from "@/components/sfl/matchs/affiches";
+import type { MatchAffiche } from "@/lib/sfl/affiches";
 import { PucesTitres } from "@/components/sfl/puces-titres";
 import { useTitresDuJour } from "@/hooks/use-titres-du-jour";
 

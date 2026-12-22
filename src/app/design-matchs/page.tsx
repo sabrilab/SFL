@@ -12,7 +12,8 @@ import { Suspense } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { BoutonRetour } from "@/components/layout/bouton-retour";
 import { SigleLigue } from "@/components/sfl/choix-ligue";
-import { JourneeEnGrand, VignetteDuel, type MatchAffiche } from "@/components/sfl/matchs/affiches";
+import { JourneeEnGrand, VignetteDuel } from "@/components/sfl/matchs/affiches";
+import type { MatchAffiche } from "@/lib/sfl/affiches";
 import { useSession } from "@/hooks/use-session";
 
 const PRODUCTION = process.env.NEXT_PUBLIC_BOLA_ENV === "production";
