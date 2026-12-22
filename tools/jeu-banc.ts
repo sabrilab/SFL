@@ -4,6 +4,8 @@
 //
 //   npx tsx tools/jeu-banc.ts            tout le banc (≈ 1 à 2 minutes)
 //   npx tsx tools/jeu-banc.ts --vite     sans les 50 matchs (10 seulement) ni les 10 000 tirs (2 000)
+//   npx tsx tools/jeu-banc.ts --vite --partie=matchs|ciseaux|reste   (22/12) un tiers du banc ; les trois ensemble, en parallèle,
+//                                        font le banc entier en deux minutes au lieu de quatre
 //   npx tsx tools/jeu-banc.ts --graine=7 imprime l'empreinte d'un match IA contre IA de 150 s (comparée par le banc
 //                                        navigateur /jouer?banc : même graine, même empreinte)
 //
@@ -52,6 +54,7 @@ lireMesures();
 
 const args = process.argv.slice(2);
 const vite = args.includes('--vite');
+const partie = args.find((x) => x.startsWith('--partie='))?.slice(9) ?? 'tout', fait = (x: string) => partie === 'tout' || partie === x;
 const graineSeule = args.find((a) => a.startsWith('--graine='));
 const R = BALLON.R;
 const resume: string[] = [];
@@ -84,7 +87,7 @@ if (graineSeule) {
 }
 
 // ─────────────────────────── le ballon ───────────────────────────
-{
+if (fait('reste')) {
   // chute libre de 2 m : à chaque rebond, la vitesse de sortie vaut e × la vitesse d'arrivée (e donné par la vitesse),
   // et la hauteur atteinte vaut v_sortie² / 2g (à la traînée près, moins de 5 %) ; l'énergie ne remonte jamais
   const b: Any = creerBalle(); b.p.y = 2;
@@ -113,7 +116,7 @@ if (graineSeule) {
   const decroit = hauts.every((h, k) => k === 0 || h < hauts[k - 1]);
   verifier('Chute libre de 2 m', pireE < 0.05 && pireH >= -0.01 && pireH < 0.07 && decroit && b.sol, `rebonds ${hauts.slice(0, 4).map(f2).join(' / ')} m ; e mesuré / e attendu : écart ${(pireE * 100).toFixed(1)} % ; hauteur / (v² / 2g) : ${(pireH * 100).toFixed(1)} % en dessous (la traînée, moins de 7 %) ; au repos ${b.sol}`);
 }
-{
+if (fait('reste')) {
   // roulage à 8 m/s (roulement pur) : distance analytique d = ln(1 + k v² / a) / 2k (traînée C_d basse + roulement)
   const b: Any = creerBalle(); b.p.z = -15.5; b.v.z = 8; rouler(b);
   let t = 0; while (Math.hypot(b.v.x, b.v.z) > 1e-3 && t < 80) { pasBalle(b, null); t += PAS; }
@@ -121,7 +124,7 @@ if (graineSeule) {
   const d = Math.log(1 + (k * 64) / a) / (2 * k), fait = b.p.z + 15.5;
   verifier('Roulage à 8 m/s', Math.abs(fait - d) / d < 0.05, `${f2(fait)} m pour ${f2(d)} m attendus, en ${t.toFixed(1)} s`);
 }
-{
+if (fait('reste')) {
   // traînée : frappe à 25 m/s, perte de vitesse sur 15 m ; Magnus : enroulée à 20 m/s avec 60 rad/s
   const b: Any = creerBalle(); b.p.y = 1; b.v.z = 25;
   // sans gravité pour mesurer l'air seul (on la compense à chaque pas)
@@ -132,7 +135,7 @@ if (graineSeule) {
   // ω = +y, v = +z : ω × v = +x
   verifier('Traînée et Magnus', perte > 0.15 && perte < 0.22 && c.p.x > 0.8 && c.p.x < 1.5, `25 m/s perd ${(perte * 100).toFixed(1)} % sur 15 m ; l'enroulée dévie de ${f2(c.p.x)} m (+x attendu)`);
 }
-{
+if (fait('reste')) {
   // panneau : à 0,5 m de haut, restitution mesurée = attendue ; au-dessus (1,5 m, le filet), e ≤ 0,2
   const essai = (y: number) => {
     const b: Any = creerBalle(); b.p.x = 9; b.p.y = y; b.v.x = 10; b.w.z = 0;
@@ -144,7 +147,7 @@ if (graineSeule) {
   const att = Math.max(BALLON.panneauMin, BALLON.panneauE - BALLON.panneauPente * 10);
   verifier('Panneaux et filet', Math.abs(e05 - att) < 0.02 && e15 <= 0.2, `panneau e = ${f2(e05)} (attendu ${f2(att)}), filet e = ${f2(e15)}`);
 }
-{
+if (fait('reste')) {
   // tunnel : des tirs à 30 m/s vers les panneaux, les coins et les poteaux ; aucune balle hors du terrain
   const n = vite ? 2000 : 10000;
   let dehors = 0, poteaux = 0, aleat = 12345;
@@ -168,7 +171,7 @@ if (graineSeule) {
 
 // ─────────────────────────── les jongles (22/12, les mini-jeux jouent avec le ballon du match) ───────────────────────────
 
-{
+if (fait('reste')) {
   // d'une surface à l'autre (pied, cuisse, front, poitrine, équilibre), corps petits et grands, vols courts et longs, avec ou
   // sans effet : le ballon visé est au contact, à l'instant dit
   const { viser, voler }: Any = Bal, { JONGLES, priseJongle, placeJongle, tenueJongle }: Any = Jgl;
@@ -189,13 +192,13 @@ if (graineSeule) {
 // ─────────────────────────── les corps ───────────────────────────
 const corpsSeul = () => { const j: Any = creerCorps(0, 0, 'A'); j.int = intentionVide(); return j; };
 const lancerA = (j: Any, v: number) => { j.int.dx = 0; j.int.dz = 1; j.int.allure = 1; j.int.sprint = 1; let t = 0; while (Math.hypot(j.v.x, j.v.z) < v && t < 10) { pasCorps(j, PAS, false); t += PAS; } return t; };
-{
+if (fait('reste')) {
   const j = corpsSeul();
   const t = lancerA(j, 7);
   // (bola-app#32 : « du peps, comme des sportifs de haut niveau » ; avant 2,2 à 3 s, désormais 1,2 à 2 s)
   verifier('Accélération 0 → 7 m/s', t >= 1.2 && t <= 2.0, `${f2(t)} s (bola-app#32 : 1,2 à 2 s)`);
 }
-{
+if (fait('reste')) {
   const j = corpsSeul(); lancerA(j, 7);
   for (let i = 0; i < 60; i++) pasCorps(j, PAS, false);
   const z0 = j.p.z; let zMax = z0, t = 0, pivot = false;
@@ -205,7 +208,7 @@ const lancerA = (j: Any, v: number) => { j.int.dx = 0; j.int.dz = 1; j.int.allur
   // désormais au plus 0,7 s et 2,2 m, toujours par le pivot sur appuis)
   verifier('Demi-tour à 7 m/s', t <= 0.7 && zMax - z0 <= 2.2 && pivot, `${f2(t)} s jusqu'à repartir à 2 m/s, ${f2(zMax - z0)} m de freinage, pivot ${pivot} (bola-app#32 : 0,7 s et 2,2 m au plus)`);
 }
-{
+if (fait('reste')) {
   const j = corpsSeul(); lancerA(j, 7);
   for (let i = 0; i < 60; i++) pasCorps(j, PAS, false);
   const a = (80 * Math.PI) / 180;
@@ -232,7 +235,7 @@ function sceneConduite(graine: number, defenseur: boolean) {
   m.controle[0] = 4;
   return m;
 }
-{
+if (fait('reste')) {
   // sprint balle au pied : distance moyenne à la balle (après la mise en course) ; aucune position de balle posée
   const dist: number[] = [];
   for (let g = 1; g <= 10; g++) {
@@ -265,7 +268,7 @@ function sceneConduite(graine: number, defenseur: boolean) {
 }
 
 // ─────────────────────────── le contrôle orienté ───────────────────────────
-{
+if (fait('reste')) {
   const res: Record<string, { q: number; d: number }> = {};
   // (22/12 : une passe pour lui, partie de 8 m, le stick vraiment poussé : le contrôle est un geste qui commence avant la balle, et à
   // l'arrêt il la garde sous lui, il n'y a rien à orienter)
@@ -297,7 +300,7 @@ function sceneConduite(graine: number, defenseur: boolean) {
 }
 
 // ─────────────────────────── les matchs IA contre IA ───────────────────────────
-const N = vite ? 10 : 50;
+const N = !fait('matchs') ? 0 : vite ? 10 : 50;
 const buts: number[] = [], impacts: number[] = [];
 let penOu = '';
 let nan = 0, blocages = 0, dehorsCorps = 0, penMax = 0, antiBlocages = 0, effleurees = 0;
@@ -431,7 +434,7 @@ for (let g = 1; g <= N; g++) {
   impacts.push(...m.stats.impacts);
   antiBlocages += m.stats.antiBlocages;
 }
-{
+if (fait('matchs')) {
   const sansBut = buts.filter((x) => x === 0).length / N;
   const mb = moy(buts);
   verifier(`Matchs IA contre IA (${N} × 150 s)`, nan === 0 && blocages === 0 && dehorsCorps === 0 && mb >= 1.5 && mb <= 10 && sansBut <= 0.25,
@@ -478,7 +481,7 @@ for (let g = 1; g <= N; g++) {
 }
 
 // ─────────────────────────── épaule contre épaule ───────────────────────────
-{
+if (fait('reste')) {
   let gagne = 0, n = 0;
   for (let k = 0; k < 200; k++) {
     const m: Any = creerMonde({ graine: k + 1, humains: [true, true], aides: [0, 0], presents: [1, 6] });
@@ -535,7 +538,7 @@ function tacle(graine: number, deFace: boolean) {
   }
   return { gagnee: balle > 0 && (jambes < 0 || balle <= jambes), tombe, lance, hanches, debout };
 }
-{
+if (fait('reste')) {
   let face = 0, derriere = 0, chutes = 0, nf = 0, nd = 0;
   const hanches: number[] = [], releves: number[] = [];
   const garder = (r: Any) => { hanches.push(...r.hanches); if (r.debout >= 0) releves.push(r.debout); else releves.push(99); };
@@ -550,7 +553,7 @@ function tacle(graine: number, deFace: boolean) {
 }
 
 // ─────────────────────────── les gardiens ───────────────────────────
-{
+if (fait('reste')) {
   type Tir = { p: number; x: number; y: number; issue: string };
   const tirs: Tir[] = [];
   let racineBouge = 0, mainPoteau = 0;
@@ -637,7 +640,7 @@ function tacle(graine: number, deFace: boolean) {
 }
 
 // ─────────────────────────── les correctifs du contrôle (balle et corps, chutes, demi-tour, lob, gardien) ───────────
-{
+if (fait('reste')) {
   // la balle ne traverse personne : 1 000 balles basses et mi-hautes tirées sur un joueur debout, couché ou qui se
   // relève ; on compte les passages (centre du ballon plus près de l'axe que le rayon de la capsule, sans contact)
   const { BALLE_CORPS: BCo }: Any = Cst;
@@ -674,7 +677,7 @@ function tacle(graine: number, deFace: boolean) {
   }
   verifier('Balle contre les corps', passages === 0 && contacts > 900, `${tirs} balles (debout, au sol, au relevé), ${contacts} arrêtées ou contrôlées par le corps, ${passages} passage(s) à travers`);
 }
-{
+if (fait('reste')) {
   // la chute : la vitesse du fauché ne dépasse jamais sa vitesse d'avant le contact + 1 m/s, et ne remonte pas au sol
   let pireExces = -Infinity, reaccel = 0, n = 0;
   for (let g = 1; g <= 40; g++) {
@@ -700,7 +703,7 @@ function tacle(graine: number, deFace: boolean) {
   }
   verifier('Chute bornée', n >= 25 && pireExces <= 1e-9 && reaccel === 0, `${n} chutes ; vitesse au plus ${pireExces <= 0 ? 'sous' : 'AU-DESSUS de'} celle d'avant le contact + 1 m/s (écart ${f2(pireExces)}) ; réaccélérations au sol ${reaccel}`);
 }
-{
+if (fait('reste')) {
   // le demi-tour balle au pied : stick retourné en pleine course (bola-app#32 : la balle aimantée tourne autour de lui et
   // repart dans le nouveau sens avant lui ; avant, un crochet de 170° et des touches du pied prévu) : il la garde dans
   // 80 % des cas au moins, elle n'est jamais à plus de 1,2 m de lui pendant le demi-tour, et il est reparti en moins d'1 s
@@ -724,7 +727,7 @@ function tacle(graine: number, deFace: boolean) {
   }
   verifier('Demi-tour balle au pied', garde / n >= 0.8 && dMax <= 1.2 && reparti.length === n && Math.max(...reparti) < 1.0, `${garde}/${n} demi-tours gardent la balle (aimantée), à ${f2(dMax)} m au plus pendant le demi-tour, reparti à 2 m/s en ${f2(med(reparti))} s (médiane), ${f2(Math.max(...reparti))} s au plus`);
 }
-{
+if (fait('reste')) {
   // la passe lobée : 13 m, un adversaire à 3 m sur la ligne ; elle passe au-dessus (sommet ≥ 2,5 m, angle ≥ 40°)
   let ok = 0, n = 0, apexMin = Infinity, angMin = Infinity;
   for (let g = 1; g <= 20; g++) {
@@ -749,7 +752,7 @@ function tacle(graine: number, deFace: boolean) {
   }
   verifier('Passe lobée', n >= 15 && ok === n, `${ok}/${n} lobs passent au-dessus de l'adversaire ; sommet ${f2(apexMin)} m au moins, angle de départ ${angMin.toFixed(0)}° au moins`);
 }
-{
+if (fait('reste')) {
   // le gardien plonge avant que la balle ne passe : aucun plongeon décidé après la ligne, et quand la balle passe son
   // plan, les mains sont déjà parties vers elle (0,2 m au moins, si elle passe à plus de 0,6 m) ; trop tard, il est
   // battu sur ses appuis au lieu de plonger dans le vide
@@ -780,7 +783,7 @@ function tacle(graine: number, deFace: boolean) {
   }
   verifier('Gardien à temps', n >= 15 && tard === 0 && mainsPrete / n >= 0.8, `${n} plongeons ; ${tard} décidé(s) après le passage de la balle ; mains déjà parties vers la balle (≥ 0,2 m) à son passage : ${mainsPrete}/${n}`);
 }
-{
+if (fait('reste')) {
   // pendant le ralenti du but, les corps ne se fondent plus l'un dans l'autre ; et les entrées folles ne cassent rien
   let longs = 0;
   for (let g = 1; g <= (vite ? 6 : 20); g++) {
@@ -808,7 +811,7 @@ function tacle(graine: number, deFace: boolean) {
 }
 
 // ─────────────────────────── gestes au bon pied, contrôles, gestes techniques (bola-app#26) ───────────────────────────
-{
+if (fait('reste')) {
   // des matchs IA : chaque frappe et passe part du pied du côté de la balle ; chaque contrôle prend le geste de sa
   // surface (amorti au pied presque arrêté, pied levé, cuisse, poitrine, tête) au pied de ce côté ; la réception en
   // course seulement en course
@@ -832,7 +835,7 @@ function tacle(graine: number, deFace: boolean) {
   verifier('Gestes au bon pied', elans > 100 && bonPied / elans >= 0.9 && ctrl > 50 && ctrlBon / ctrl >= 0.9 && trapCourse === 0 && receiveArret === 0,
     `frappes et passes : ${bonPied}/${elans} du pied du côté de la balle ; contrôles : ${ctrlBon}/${ctrl} au bon pied (${[...vusClips].sort().join(', ')}) ; amorti sur place en course ${trapCourse}, réception en course à l'arrêt ${receiveArret}`);
 }
-{
+if (fait('reste')) {
   // les gestes techniques (le lot 3 les met sur le stick droit) : talonnade (la balle part derrière, 3 m au moins),
   // sombrero (levée à 1,4 m au moins, au-dessus du défenseur), feinte (le défenseur face, à moins de 2 m, planté),
   // petit pont (pieds écartés : la balle passe entre ses jambes)
@@ -886,7 +889,7 @@ function scene(graine: number, presents: number[], fixe: [number | null, number 
 }
 const poser = (j: Any, x: number, z: number, cap: number, vx = 0, vz = 0) => { j.p.x = x; j.p.z = z; j.cap = cap; j.v.x = vx; j.v.z = vz; j.mode = 'loco'; j.g = null; };
 const balleA = (m: Any, x: number, z: number, vx = 0, vz = 0, pos: number | null = null) => { const b = m.balle; b.p.x = x; b.p.y = R; b.p.z = z; b.v.x = vx; b.v.y = 0; b.v.z = vz; rouler(b); b.possesseur = pos; b.dernier = pos; b.dernierT = m.t; b.garde = null; b.tir = null; b.recepteur = null; };
-{
+if (fait('reste')) {
   // le tirage de maillot : un défenseur collé dans le dos du porteur qui le tient ; le porteur perd 15 % d'allure (à
   // 10 % près), les deux perdent de l'équilibre, et tenu plus de 0,8 s c'est une faute (pas sans JEU.fautes)
   const essai = (tire: boolean, fautes = true) => {
@@ -911,7 +914,7 @@ const balleA = (m: Any, x: number, z: number, vx = 0, vz = 0, pos: number | null
   verifier('Tirage de maillot', baisse >= 0.08 && baisse <= 0.3 && tenu.dP > 0.02 && tenu.dD > 0.02 && tenu.faute === 'tirage' && libre.faute === '' && sansFautes.faute === '' && tenu.tirage > 0,
     `porteur tenu : ${f2(tenu.v)} m/s contre ${f2(libre.v)} libre (−${(baisse * 100).toFixed(0)} %) ; déséquilibre porteur ${f2(tenu.dP)}, tireur ${f2(tenu.dD)} ; faute « ${tenu.faute || 'aucune'} » (sans tirage : « ${libre.faute || 'aucune'} », règle coupée : « ${sansFautes.faute || 'aucune'} »)`);
 }
-{
+if (fait('reste')) {
   // la protection : le porteur arrêté, dos au défenseur qui pousse dans son dos ; en protégeant, il garde la balle
   // 2 s et repousse le défenseur (poussée de dos) ; sans protéger, le défenseur passe
   const essai = (protege: boolean) => {
@@ -934,7 +937,7 @@ const balleA = (m: Any, x: number, z: number, vx = 0, vz = 0, pos: number | null
   verifier('Protection et poussée de dos', pr.garde >= 1.9 && pr.dos > 0 && sans.dos === 0 && pr.dD > sans.dD + 0.03 && pr.recul <= sans.recul + 0.05,
     `en protégeant : balle gardée ${f2(pr.garde)} s sur 2 s, ${pr.dos} poussée(s) de dos, défenseur déséquilibré ${f2(pr.dD)} (sans protéger : ${f2(sans.dD)}), porteur repoussé de ${f2(pr.recul)} m (sans protéger : ${f2(sans.recul)} m)`);
 }
-{
+if (fait('reste')) {
   // le tacle debout et ses issues : balle prise, balle contrée (les deux pieds dessus), ou jambes ; chacune arrive
   let prise = 0, contree = 0, jambes = 0, n = 0;
   for (let g = 1; g <= 120; g++) {
@@ -956,7 +959,7 @@ const balleA = (m: Any, x: number, z: number, vx = 0, vz = 0, pos: number | null
   verifier('Tacle debout : issues', prise > 10 && contree > 5 && jambes > 5,
     `${n} tacles debout : balle prise ${prise}, contrée ${contree} (la balle gicle, les deux déséquilibrés), jambes ${jambes}`);
 }
-{
+if (fait('reste')) {
   // faute et avantage. (a) La faute notée, le porteur fauté garde la balle (il continue) : au bout de 2,5 s l'avantage a
   // joué, pas de coup franc. (b) La faute notée, l'équipe fautive prend la balle : coup franc au point de la faute, hors
   // des surfaces, adversaires à 3 m (à 0,4 m près) à la reprise, balle jouée d'abord par l'équipe fautée. (c) Le tacle
@@ -1035,7 +1038,7 @@ const balleA = (m: Any, x: number, z: number, vx = 0, vz = 0, pos: number | null
   verifier('Fautes et avantage', nA >= 8 && av >= 0.7 * nA && nC >= 8 && cf === nC && cfBons === cf && horsOk === cf && cN >= 6 && cF === cN && sansRegle === 0,
     `porteur fauté qui garde la balle : ${av}/${nA} avantages joués ; l'équipe fautive la prend : ${cf}/${nC} coups francs (${cfBons} bien joués : hors des surfaces, adversaires à ${f2(ecartMin)} m au moins à la reprise, balle jouée d'abord par l'équipe fautée${mauvaisCF.length ? ' ; ' + mauvaisCF.join(' ; ') : ''}) ; tacle glissé par derrière dans les jambes : ${cF}/${cN} fautes ; règle coupée (JEU.fautes = false) : ${sansRegle} faute(s)`);
 }
-{
+if (fait('reste')) {
   // l'effet : la finesse (intérieur) du pied droit enroule vers la gauche de la course, celle du gauche vers la droite ;
   // l'extérieur fait l'inverse ; la courbe (écart de la balle à la droite de départ, à 15 m) dépasse 1 m et la balle
   // finit sur la cible (la visée est corrigée par l'intégrateur)
@@ -1070,7 +1073,7 @@ const balleA = (m: Any, x: number, z: number, vx = 0, vz = 0, pos: number | null
   verifier('Effet : brossée et extérieur', ok,
     `écart à 15 m (> 0 : vers la gauche) : finesse pied droit ${f2(fD.ecart)} m, pied gauche ${f2(fG.ecart)} m ; extérieur pied droit ${f2(eD.ecart)} m, pied gauche ${f2(eG.ecart)} m ; balle à la ligne à x = ${[fD, fG, eD, eG].map((c) => f2(c.xFin)).join(' / ')} (cible 0)`);
 }
-{
+if (fait('reste')) {
   // les rebonds avec effet : sur le gazon, le lifté repart plus vite que la balle sans effet, le rétro moins vite ; sur
   // un panneau, l'effet de côté dévie la balle du côté de sa rotation
   const sol = (wx: number) => { const b: Any = creerBalle(); b.p.y = 0.6; b.v.z = 8; b.v.y = -3; b.w.x = wx; let vz = 0; for (let i = 0; i < 120; i++) { const vy = b.v.y; pasBalle(b, null); if (vy < 0 && b.v.y > 0) { vz = b.v.z; break; } } return vz; };
@@ -1083,7 +1086,7 @@ const balleA = (m: Any, x: number, z: number, vx = 0, vz = 0, pos: number | null
   verifier('Rebonds avec effet', lift > plat + 0.3 && retro <= plat + 0.1 && dLift > dPlat + 0.5 && dRetro < dPlat - 0.3 && pP > 0.3 && pN < -0.3 && Math.abs(p0) < 1e-6,
     `gazon, vitesse après le rebond : lifté ${f2(lift)}, sans effet ${f2(plat)}, rétro ${f2(retro)} m/s (glissement de Coulomb : le rétro ne freine pas plus au premier rebond) ; arrêt à ${f2(dLift)} / ${f2(dPlat)} / ${f2(dRetro)} m ; panneau, vitesse de côté après le choc : ω +40 → ${f2(pP)}, −40 → ${f2(pN)}, 0 → ${f2(p0)} m/s`);
 }
-{
+if (fait('reste')) {
   // les balles aériennes : un centre du côté sur un attaquant au point de penalty, l'IA le reprend de la tête ou de
   // volée (geste aérien, impact à la hauteur de la balle) ; et le contrôle raté part vraiment (40 à 70 % de la vitesse)
   let air = 0, n = 0;
@@ -1119,7 +1122,7 @@ const balleA = (m: Any, x: number, z: number, vx = 0, vz = 0, pos: number | null
   verifier('Balles aériennes et contrôle raté', air >= 15 && rOk && portees.length >= 15 && pm <= 0.3,
     `centres repris en l'air : ${air}/${n} (${[...noms].sort().join(', ')}), surface à ${f2(pm)} m de la balle à l'impact (médiane), ${f2(Math.max(...portees))} m au plus ; contrôles ratés : ${ratios.length}, la balle repart avec ${ratios.length ? f2(Math.min(...ratios)) : '-'} à ${ratios.length ? f2(Math.max(...ratios)) : '-'} de sa vitesse`);
 }
-{
+if (fait('reste')) {
   // l'IA collective. (1) Appel de balle : un coéquipier marqué de près s'échappe vers l'espace (≥ 2,5 m de tout
   // adversaire, couloir libre) en 1,5 s. (2) Une-deux : le passeur reparti dans l'espace reçoit la remise en une touche.
   // (3) Pressing coordonné : chasseur sur le porteur, un défenseur sur la ligne de passe la plus dangereuse, le
@@ -1216,7 +1219,7 @@ const balleA = (m: Any, x: number, z: number, vx = 0, vz = 0, pos: number | null
 }
 
 // ─────────────────────────── les mesures des clips (.pak) ───────────────────────────
-{
+if (fait('reste')) {
   // (bola-app#26, décision 2 de #25) les mesures ne sont plus en clair : sim/clips.js est un registre vide, rempli par
   // mesures.pak ; sans lui, la simulation refuse de démarrer ; un .pak abîmé est refusé ; les mesures ont été prises
   // sur les paquets actuels (empreinte de chaque paquet) ; aucun FBX ni GLB d'animation Mixamo en clair dans public/
@@ -1252,7 +1255,7 @@ const balleA = (m: Any, x: number, z: number, vx = 0, vz = 0, pos: number | null
 }
 
 // ─────────────────────────── la vue : caméra, ralenti, effets, son, police (bola-app#26, lot 4) ───────────────────────────
-{
+if (fait('reste')) {
   const { creerCameraTele, majCameraTele, poserFoyer, duelPresDuBut, CAMERA_TELE }: Any = Cam;
   const E0 = (o: Any = {}) => ({ phase: 'jeu', large: false, fov: 60, aspect: 390 / 844, intro: false, celebre: null, zBut: null, duel: false, balle: { x: 0, y: 0.11, z: 0, vx: 0, vz: 0 }, ...o });
   const dt = 1 / 60;
@@ -1534,7 +1537,7 @@ const balleA = (m: Any, x: number, z: number, vx = 0, vz = 0, pos: number | null
 }
 
 // ─────────────────────────── reproductible ───────────────────────────
-{
+if (fait('reste')) {
   const journal = (g: number) => { const l: string[] = []; const m: Any = creerMonde({ graine: g, humains: [false, false], aides: [0, 0], journal: (t: string) => l.push(t) }); demarrer(m, { intro: false }); for (let i = 0; i < 6000; i++) pas(m); return empreinte(m) + ':' + l.length + ':' + l.join(',').length; };
   const a = journal(11), b2 = journal(11), c = journal(12);
   // la même graine découpée en images de 1/60, 1/144 et irrégulières : même empreinte au même pas
@@ -1555,7 +1558,7 @@ const balleA = (m: Any, x: number, z: number, vx = 0, vz = 0, pos: number | null
 }
 
 // ══ correctifs du contrôle de #26 ══
-{
+if (fait('ciseaux')) {
   const { SCENARIOS }: Any = Scn;
   const scene = (nom: string, T: number, suivi: (m: Any, t: number) => void, sans: number[] = []) => {
     const S = SCENARIOS[nom];
