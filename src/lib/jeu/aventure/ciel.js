@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { texBruit, toile, alea } from './ville.js';
 
-export const SOLEIL = new THREE.Vector3(-0.56, 0.42, 0.72).normalize();
+export const SOLEIL = new THREE.Vector3(-0.56, 0.66, 0.72).normalize(); // plus haut qu'en vrai : les rues ne sont pas toutes à l'ombre
 export const HORIZON = new THREE.Color('#d9dcd8'), ZENITH = new THREE.Color('#4d87bd');
 export const NUAGES_Y = 3300;
 
@@ -12,12 +12,11 @@ export function creerVoute() {
     side: THREE.BackSide, depthWrite: false, depthTest: false, fog: false, uniforms: { tB: { value: texBruit() }, uS: { value: SOLEIL }, uH: { value: HORIZON }, uZ: { value: ZENITH }, uA: { value: 0 } },
     vertexShader: 'varying vec3 vD; void main() { vD = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
     fragmentShader: `varying vec3 vD; uniform sampler2D tB; uniform vec3 uS, uH, uZ; uniform float uA;
-      void main() { vec3 d = normalize(vD); float h = max(d.y, 0.); vec3 c = mix(uH, uZ, pow(h, .52)); c = mix(c, uZ * .62, uA * smoothstep(.1, .9, h) * .7);
+      void main() { vec3 d = normalize(vD); float h = max(d.y, 0.); vec3 c = mix(uH, uZ, 1. - exp(-h * 3.6)); // (pente douce à l'horizon : le sol y fond sans trait) c = mix(c, uZ * .62, uA * smoothstep(.1, .9, h) * .7);
         float s = max(dot(d, uS), 0.); c += vec3(1., .78, .48) * (pow(s, 6.) * .22 + pow(s, 48.) * .4 + smoothstep(.9993, .9997, s) * 6.);
         vec2 p = d.xz / (d.y + .16); float n = texture2D(tB, p * .045 + .1).g * .55 + texture2D(tB, p * .13).g * .3 + texture2D(tB, p * .41).g * .15;
         float k = smoothstep(.5, .74, n) * smoothstep(.015, .2, d.y) * (1. - uA); c = mix(c, mix(vec3(.80, .81, .84), vec3(1.05, 1., .93), smoothstep(.5, .85, n) * .5 + s * .5), k * .8);
-        gl_FragColor = vec4(c, 1.);
-        #include <tonemapping_fragment>
+        gl_FragColor = vec4(c, 1.); // (sans la courbe de tons : le brouillard du sol n'y passe pas non plus, l'horizon se raccorde)
         #include <colorspace_fragment>
       }`,
   });
@@ -60,7 +59,7 @@ export function creerColonne(couleur, or = false) {
 /** La voile : sept caissons noirs et blancs, le logo BOLA au milieu, ses suspentes. Attachée au-dessus du joueur. */
 export async function creerVoile() {
   const [c, g] = toile(1024, 384); g.fillStyle = '#101012'; g.fillRect(0, 0, 1024, 384); g.fillStyle = '#f3f2ee'; g.fillRect(0, 0, 146, 384); g.fillRect(878, 0, 146, 384); g.fillStyle = '#ff7a3c'; g.fillRect(146, 0, 16, 384); g.fillRect(862, 0, 16, 384);
-  try { const im = new Image(); im.src = '/jeu/plateau/logo-blanc.svg'; await im.decode(); const w = 440, h = (w * im.naturalHeight) / im.naturalWidth; g.save(); g.translate(512, 192); g.drawImage(im, -w / 2, -h / 2, w, h); g.restore(); } catch { /* sans logo, la voile reste noire et blanche */ }
+  try { const im = new Image(); im.src = '/jeu/plateau/logo-blanc.svg'; await im.decode(); const w = 440, h = (w * im.naturalHeight) / im.naturalWidth; g.save(); g.translate(512, 192); g.scale(-1, 1); /* (vue de derrière, la gauche du joueur est à gauche) */ g.drawImage(im, -w / 2, -h / 2, w, h); g.restore(); } catch { /* sans logo, la voile reste noire et blanche */ }
   const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
   const N = 28, M = 8, P = [], U = [], I = [], forme = (u, v, bas) => { const a = (u - 0.5) * 2.0, x = Math.sin(a) * 3.6, y = Math.cos(a) * 3.6 - 3.6, cell = Math.abs(Math.sin(u * Math.PI * 7)), z = (0.5 - v) * 2.3, prof = Math.sin(Math.min(1, v * 1.25 + 0.12) * Math.PI) * 0.34; return [x, y + (bas ? -0.04 : prof * (0.62 + 0.38 * cell)) - v * 0.32, z]; };
   for (const bas of [0, 1]) for (let i = 0; i <= N; i++) for (let j = 0; j <= M; j++) { P.push(...forme(i / N, j / M, bas)); U.push(i / N, 1 - j / M); }

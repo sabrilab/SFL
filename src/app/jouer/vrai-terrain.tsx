@@ -51,15 +51,11 @@ export function VraiTerrain({ prog, onGain, onFermer }: { prog: Progression; onG
     }, () => { setCherche(false); setSouci("Autorise la position pour voir les terrains autour de toi."); }, { enableHighAccuracy: true, timeout: 15000, maximumAge: 5000 });
   };
 
-  const ouvrir = async (terrain: Terrain, essai: boolean) => {
-    const M = await import("@/lib/jeu/aventure/chasse.js");
-    return { M, terrain, essai };
-  };
   // (la permission du gyroscope se demande dans le toucher même : le module est déjà chargé à ce moment-là)
-  const module = useRef<typeof import("@/lib/jeu/aventure/chasse.js") | null>(null);
-  useEffect(() => { void ouvrir(ESSAI, true).then((r) => { module.current = r.M; }); }, []);
+  const moteur = useRef<typeof import("@/lib/jeu/aventure/chasse.js") | null>(null);
+  useEffect(() => { void import("@/lib/jeu/aventure/chasse.js").then((M) => { moteur.current = M; }); }, []);
   const lancer = async (terrain: Terrain, essai: boolean) => {
-    const M = module.current; if (!M || !boite.current) return;
+    const M = moteur.current; if (!M || !boite.current) return;
     const gyro = M.demanderGyro(); setOuverte({ terrain, essai }); setSouci(null); setEtat(null);
     const l = essai ? artefactsDe(terrain, jour) : restants(terrain);
     try {
@@ -85,12 +81,15 @@ export function VraiTerrain({ prog, onGain, onFermer }: { prog: Progression; onG
     <div className="pointer-events-auto absolute inset-0 z-20 bg-[#f6f5f1] text-[#111113]" onPointerDown={(e) => e.stopPropagation()}>
       <div ref={boite} className={cn("absolute inset-0 overflow-hidden bg-[#20272b]", !ouverte && "hidden")} />
       {!ouverte && (
-        <div className="absolute inset-0 flex flex-col items-center justify-center overflow-y-auto px-5 py-6">
-          <div className="w-full max-w-[420px]">
-            <div className={cn("text-[34px] leading-[0.95]", CLASSE_SCORE)}>Va sur le terrain</div>
-            <p className="mt-2 text-[15px] leading-snug text-black/70">Trois artefacts t&apos;y attendent chaque jour. Ils montent les stats de ta carte.</p>
+        <div className="absolute inset-0 flex overflow-y-auto" style={{ padding: "calc(env(safe-area-inset-top) + 16px) max(20px, env(safe-area-inset-right)) calc(env(safe-area-inset-bottom) + 16px) max(20px, env(safe-area-inset-left))" }}>
+          {/* debout : le titre, les terrains, le bouton ; en largeur, les terrains passent à droite */}
+          <div className={cn("m-auto grid w-full max-w-[420px] gap-y-4", liste && "landscape:max-w-[860px] landscape:grid-cols-2 landscape:gap-x-10")}>
+            <div className="landscape:self-end">
+              <div className={cn("text-[34px] leading-[0.95]", CLASSE_SCORE)}>Va sur le terrain</div>
+              <p className="mt-2 text-[15px] leading-snug text-black/70">Trois artefacts t&apos;y attendent chaque jour. Ils montent les stats de ta carte.</p>
+            </div>
             {liste && (
-              <div className="mt-4 flex flex-col gap-1.5">
+              <div className="flex flex-col gap-1.5 landscape:col-start-2 landscape:row-span-2 landscape:row-start-1 landscape:self-center">
                 {liste.slice(0, 4).map((t, k) => (
                   <a key={t.id} href={`https://www.google.com/maps/dir/?api=1&destination=${t.lat},${t.lng}&travelmode=walking`} target="_blank" rel="noreferrer" className={cn("flex items-center gap-3 rounded-2xl px-4 py-3", k === 0 ? "bg-black text-white" : "bg-white")}>
                     <span className="min-w-0 flex-1"><span className="block truncate text-[15px] font-bold leading-tight">{t.nom}</span><span className="block truncate text-[12px] leading-tight opacity-60">{t.commune}</span></span>
@@ -100,13 +99,15 @@ export function VraiTerrain({ prog, onGain, onFermer }: { prog: Progression; onG
                 ))}
               </div>
             )}
-            {souci && <p className="mt-3 text-[14px] font-semibold text-[#b43a20]">{souci}</p>}
-            {surPlace && restants(pres).length > 0 ? (
-              <button onClick={() => lancer(pres, false)} className="mt-4 h-13 w-full rounded-full bg-[#1f8f54] py-3.5 text-[16px] font-bold text-white">Ouvrir la caméra</button>
-            ) : (
-              <button onClick={localiser} disabled={cherche} className="mt-4 h-13 w-full rounded-full bg-black py-3.5 text-[16px] font-bold text-white disabled:opacity-50">{cherche ? "Je cherche…" : liste ? "J’y suis" : "Les terrains autour de moi"}</button>
-            )}
-            <div className="mt-1 flex justify-between"><button onClick={() => lancer(ESSAI, true)} className="h-10 text-[13.5px] font-semibold text-black/60">Essayer ici, sans rien gagner</button><button onClick={onFermer} className="h-10 text-[13.5px] font-semibold text-black/60">Retour</button></div>
+            <div className="landscape:self-start">
+              {souci && <p className="mb-3 text-[14px] font-semibold text-[#b43a20]">{souci}</p>}
+              {surPlace && restants(pres).length > 0 ? (
+                <button onClick={() => lancer(pres, false)} className="w-full rounded-full bg-[#1f8f54] py-3.5 text-[16px] font-bold text-white">Ouvrir la caméra</button>
+              ) : (
+                <button onClick={localiser} disabled={cherche} className="w-full rounded-full bg-black py-3.5 text-[16px] font-bold text-white disabled:opacity-50">{cherche ? "Je cherche…" : liste ? "J’y suis" : "Les terrains autour de moi"}</button>
+              )}
+              <div className="mt-1 flex justify-between"><button onClick={() => lancer(ESSAI, true)} className="h-10 text-[13.5px] font-semibold text-black/60">Essayer ici, sans rien gagner</button><button onClick={onFermer} className="h-10 text-[13.5px] font-semibold text-black/60">Retour</button></div>
+            </div>
           </div>
         </div>
       )}

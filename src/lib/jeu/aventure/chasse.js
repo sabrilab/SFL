@@ -66,7 +66,7 @@ export async function ouvrirChasse(conteneur, { terrain, liste, moi, gyro, essai
   const ici = { ...moi }; let cible = { ...moi }, precision = null;
   const suivi = !essai && navigator.geolocation ? navigator.geolocation.watchPosition((p) => { cible = { lat: p.coords.latitude, lon: p.coords.longitude }; precision = p.coords.accuracy; }, () => {}, { enableHighAccuracy: true, maximumAge: 500, timeout: 20000 }) : null;
 
-  let raf = 0, avant = 0, t = 0, dernier = '', fini = false;
+  let raf = 0, avant = 0, t = 0, dernier = '', fini = false, vu = null; // vu : l'artefact visé
   const taille = () => { const l = conteneur.clientWidth || 1, h = conteneur.clientHeight || 1; renderer.setSize(l, h, false); cam.aspect = l / h; const av = (video.videoWidth || 16) / (video.videoHeight || 9), long = Math.tan(34 * RAD), larg = av >= 1 ? long : long * av, ht = larg / av; cam.fov = (2 * Math.atan(av > cam.aspect ? ht : larg / cam.aspect)) / RAD; cam.updateProjectionMatrix(); };
   const ro = new ResizeObserver(taille); ro.observe(conteneur); video.addEventListener('loadedmetadata', taille); taille();
   function pas(dt) {
@@ -78,7 +78,7 @@ export async function ouvrirChasse(conteneur, { terrain, liste, moi, gyro, essai
       const q = vuDepuis(ici, terrain, p.a); p.d = q.d; p.cap = q.cap; const loin = Math.max(1.6, q.d), s = Math.max(1, loin / 9); p.g.position.set((q.est / (q.d || 1)) * loin, -0.15 + Math.sin(t * 1.6 + p.a.est) * 0.05, (-q.nord / (q.d || 1)) * loin); p.g.scale.setScalar(s); p.o.rotation.y = t * 0.9 + p.a.nord;
       const ec = Math.abs(Math.atan2(Math.sin(q.cap - cap), Math.cos(q.cap - cap))), note = ec * 12 + q.d * 0.05; if (!v || note < v.note) v = { p, note, ec: Math.atan2(Math.sin(q.cap - cap), Math.cos(q.cap - cap)) };
     }
-    const reste = places.filter((p) => !p.pris).length, vise = v ? { id: v.p.a.id, nom: v.p.a.nom, d: Math.round(v.p.d), ecart: v.ec, prenable: v.p.d <= PRISE && Math.abs(v.ec) < 0.5 } : null, cle = `${vise?.id}${vise?.d}${vise?.prenable}${vise ? Math.round(vise.ecart * 6) : ''}${reste}`;
+    vu = v?.p ?? null; const reste = places.filter((p) => !p.pris).length, vise = v ? { id: v.p.a.id, nom: v.p.a.nom, d: Math.round(v.p.d), ecart: v.ec, prenable: v.p.d <= PRISE && Math.abs(v.ec) < 0.5 } : null, cle = `${vise?.id}${vise?.d}${vise?.prenable}${vise ? Math.round(vise.ecart * 6) : ''}${reste}`;
     if (cle !== dernier) { dernier = cle; surEtat({ vise, reste, precision, essai }); }
   }
   const image = (n) => { raf = requestAnimationFrame(image); const dt = Math.min(0.05, (n - avant) / 1000 || 0.016); avant = n; pas(dt); renderer.render(scene, cam); }; raf = requestAnimationFrame(image);
@@ -87,7 +87,7 @@ export async function ouvrirChasse(conteneur, { terrain, liste, moi, gyro, essai
     /** Prend l'artefact visé, s'il est assez près. */
     prendre() { let b = null; for (const p of places) if (!p.pris && p.d <= PRISE && (!b || p.d < b.d)) b = p; if (!b) return null; b.pris = true; surPris(b.a); return b.a; },
     /** (essai) un pas vers l'artefact visé, sans GPS. */
-    avancer(m = 4) { if (!essai) return; let b = null; for (const p of places) if (!p.pris && (!b || p.d < b.d)) b = p; if (!b) return; const f = Math.min(1, m / Math.max(0.1, b.d - 3)), q = vuDepuis(cible, terrain, b.a); if (f > 0) cible = { lat: cible.lat + (q.nord * f * 0.9) / 111240, lon: cible.lon + (q.est * f * 0.9) / (111240 * Math.cos(cible.lat * RAD)) }; },
+    avancer(m = 4) { if (!essai) return; const b = vu; if (!b || b.pris) return; const f = Math.min(1, m / Math.max(0.1, b.d - 3)), q = vuDepuis(cible, terrain, b.a); if (f > 0) cible = { lat: cible.lat + (q.nord * f * 0.9) / 111240, lon: cible.lon + (q.est * f * 0.9) / (111240 * Math.cos(cible.lat * RAD)) }; },
     fermer() { if (fini) return; fini = true; cancelAnimationFrame(raf); ro.disconnect(); if (suivi != null) navigator.geolocation.clearWatch(suivi); removeEventListener(nomEv, orienter); removeEventListener('pointermove', bouge); removeEventListener('pointerup', haut); flux?.getTracks().forEach((x) => x.stop()); video.remove(); renderer.dispose(); renderer.forceContextLoss(); el.remove(); },
     _test: { pas, places, cam, scene, renderer, regarder(a, b = 0) { doigtA = a; doigtB = b; } },
   };

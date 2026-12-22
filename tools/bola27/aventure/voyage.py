@@ -72,7 +72,9 @@ def objets(nom, cache):
         ferme = len(p) > 3 and p[0] == p[-1]
         if ferme and t.get('building', 'no') != 'no' and t.get('location') != 'underground':
             h = nombre(t.get('height')) or (nombre(t.get('building:levels')) or 0) * 3.2 or None
-            if h is None: h = {'rio': 24, 'tokyo': 11}[nom] * (0.55 + (abs(hash((round(p[0][0], 5), round(p[0][1], 5)))) % 100) / 100 * 0.9)
+            if h is None: # sans hauteur connue : d'après l'emprise. Un kiosque de plage est bas, un immeuble de Copacabana monte à dix ou douze étages
+                q = [((x - LIEUX[nom][1]) * D.kx(LIEUX[nom][0]), y * D.KY) for x, y in p]; A = abs(sum(q[k - 1][0] * q[k][1] - q[k][0] * q[k - 1][1] for k in range(1, len(q)))) / 2; v = (abs(hash((round(p[0][0], 5), round(p[0][1], 5)))) % 100) / 100
+                h = 3.3 if A < 45 or t.get('building') in ('roof', 'kiosk') else 6 + v * 4 if A < 130 else {'rio': 27 + v * 13, 'tokyo': 7 + v * 9}[nom]
             S['batiment'].append({'geometry': poly(p), 'properties': {'etat_de_l_objet': 'En service', 'hauteur': min(240, h), 'usage_1': '', 'altitude_minimale_toit': None, 'altitude_maximale_toit': None, 'nature': 'Chapelle' if t.get('building') in ('church', 'chapel') else '', 'materiaux_des_murs': '30' if h > 22 else '9'}})
         elif t.get('highway') in LARG and t.get('area') != 'yes' and t.get('tunnel', 'no') == 'no' and t.get('indoor') != 'yes' and (nombre(t.get('layer')) or 0) >= 0:
             v = nombre(t.get('lanes')); w = nombre(t.get('width')) or (v * 3.1 if v else LARG[t['highway']])
@@ -86,7 +88,10 @@ def objets(nom, cache):
         elif ferme and t.get('natural') == 'water': S['surface_hydrographique'].append({'geometry': poly(p), 'properties': {'nature': 'Eau'}})
         if t.get('natural') == 'coastline': cote.append(p)
     arbres = [q[:2] for q in N.values() if q[2].get('natural') == 'tree']
-    return S, plage, cote, verts, arbres
+    # les passages piétons peints, et (Rio) la chaussée de l'Avenida Atlântica côté mer, qui monte vers le nord-est
+    passages = [pts(ids) for ids, t in W.values() if t.get('footway') == 'crossing' and t.get('crossing') != 'unmarked' and t.get('crossing:markings') != 'no' and (t.get('crossing') or t.get('crossing:markings'))]
+    avenue = [pts(ids) for ids, t in W.values() if t.get('name') == 'Avenida Atlântica' and t.get('highway') == 'trunk']; avenue = [p for p in avenue if p[-1][0] > p[0][0]]
+    return S, plage, cote, verts, arbres, passages, avenue
 
 
 def photo(la, lo, d, px, cache, nom, zmax=None):
@@ -129,22 +134,48 @@ def mer(cote, la, lo, d):
     return None
 
 
+def decaler(l, e):
+    """La ligne l (mètres), un point tous les 12 m, poussée de e mètres sur sa droite."""
+    q = [l[0]]
+    for a, b in zip(l, l[1:]):
+        n = max(1, round(math.dist(a, b) / 12)); q += [(a[0] + (b[0] - a[0]) * k / n, a[1] + (b[1] - a[1]) * k / n) for k in range(1, n + 1)]
+    f = lambda k: q[max(0, min(len(q) - 1, k))]; o = []
+    for k in range(len(q)):
+        m = [sum(f(k + j)[i] for j in (-2, -1, 0, 1, 2)) / 5 for i in (0, 1)]; u = (f(k + 2)[0] - f(k - 2)[0], f(k + 2)[1] - f(k - 2)[1]); n = math.hypot(*u) or 1; o.append((m[0] - u[1] / n * e, m[1] + u[0] / n * e))
+    return o
+
+
 def lieu(nom, cache):
-    la, lo, d, region = LIEUX[nom]; S, plage, cote, verts, arbres = objets(nom, cache); X = D.kx(la); loc = lambda q: ((q[0] - lo) * X, -(q[1] - la) * D.KY); M = mer(cote, la, lo, d) if cote else None
+    la, lo, d, region = LIEUX[nom]; S, plage, cote, verts, arbres, passages, avenue = objets(nom, cache); X = D.kx(la); loc = lambda q: ((q[0] - lo) * X, -(q[1] - la) * D.KY); M = mer(cote, la, lo, d) if cote else None
     if M: S['surface_hydrographique'].append({'geometry': {'type': 'Polygon', 'coordinates': [[(lo + x / X, la - z / D.KY) for x, z in M]]}, 'properties': {'nature': 'Mer'}})
     for a in arbres: S['zone_de_vegetation'].append({'geometry': {'type': 'Polygon', 'coordinates': [[(a[0] + u * 3 / X, a[1] + v * 3 / D.KY) for u, v in ((-1, -1), (1, -1), (1, 1), (-1, 1), (-1, -1))]]}, 'properties': {'nature': 'Haie'}})
+    # les lignes : les passages piétons, et la promenade de Copacabana (11 m de pavés en vagues, au bord de la chaussée côté mer)
+    dans = lambda l: [q for q in l if max(abs(q[0]), abs(q[1])) < d + 60]; long = lambda l: sum(math.dist(a, b) for a, b in zip(l, l[1:]))
+    D.LIGNES = [(5, l) for l in (dans([loc(q) for q in p]) for p in passages) if len(l) > 1 and 3.5 < long(l) < 60]; bord = []
+    if avenue:
+        l = [list(map(loc, p)) for p in avenue]; l.sort(key=lambda p: p[0][0]); f = []
+        for p in l:
+            if not f or p[0][0] > f[-1][0] - 5: f += p if not f else p[1:]
+        bord = decaler(f, 10.7); D.LIGNES.append((4, dans(bord)))
     D.VILLES[nom] = (la, lo, d); D.wfs = lambda couche, ville, c: S[couche]
     def image(a, o, q, px, c, n):
         im = photo(a, o, q, px, c, n)
         if nom != 'rio' or not n.endswith('-sol'): return im
-        # le quartier de Rio, peint d'après la carte : la baie en fond, puis la terre, les parcs, la plage, la mer
-        flou = im.filter(ImageFilter.GaussianBlur(6)); g = Image.blend(flou, Image.new('RGB', im.size, (134, 126, 114)), 0.62); q8 = np.asarray(im.filter(ImageFilter.GaussianBlur(3))).astype(np.int16)
-        sable = Image.fromarray((((q8[..., 0] > 158) & (q8[..., 0] - q8[..., 2] > 26)) * 255).astype(np.uint8)).filter(ImageFilter.MedianFilter(9)) # la plage se lit dans l'image : claire et dorée
-        g.paste((222, 196, 148), mask=sable); dr = ImageDraw.Draw(g); e = px / (2 * q); en = lambda l: [((x + q) * e, (z + q) * e) for x, z in l]
+        # le quartier de Rio, peint d'après la carte : les cours, les parcs, les trottoirs et les chaussées, la plage jusqu'à la
+        # promenade, puis le rivage (sable mouillé, eau claire, mer) d'après la distance au trait de côte
+        g = Image.blend(im.filter(ImageFilter.GaussianBlur(6)), Image.new('RGB', im.size, (134, 126, 114)), 0.72); dr = ImageDraw.Draw(g); e = px / (2 * q); en = lambda l: [((x + q) * e, (z + q) * e) for x, z in l]
         for p in verts: dr.polygon(en(map(loc, p)), fill=(74, 96, 50))
+        for marge, teinte in ((5.4, (158, 150, 138)), (0, (88, 88, 92))):
+            for r in S['troncon_de_route']:
+                w = r['properties']['largeur_de_chaussee']
+                if w >= 4.5: dr.line(en(map(loc, r['geometry']['coordinates'])), fill=teinte, width=max(1, round((w + marge) * e)), joint='curve')
+        if bord: dr.polygon(en(decaler(bord, 5.5) + [(q * 2, -q * 2), (q * 2, q * 2), (bord[0][0], q * 2)]), fill=(222, 196, 148)); dr.line(en(bord), fill=(186, 180, 170), width=round(11 * e))
         for p in plage: dr.polygon(en(map(loc, p)), fill=(222, 196, 148))
-        if M: masque = Image.new('L', im.size); ImageDraw.Draw(masque).polygon(en(M), fill=255); g.paste(flou, mask=masque.filter(ImageFilter.GaussianBlur(2)))
-        bruit = Image.effect_noise((px // 2, px // 2), 26).resize((px, px)); return Image.blend(g, Image.merge('RGB', (bruit,) * 3), 0.08)
+        if M:
+            masque = Image.new('L', im.size); ImageDraw.Draw(masque).polygon(en(M), fill=255); v = np.asarray(masque.filter(ImageFilter.GaussianBlur(20))); paliers = [0, 84, 112, 122, 132, 160, 205, 255]
+            rive = np.stack([np.interp(np.arange(256), paliers, [c[k] for c in ((222, 196, 148), (222, 196, 148), (178, 148, 106), (158, 140, 108), (112, 172, 160), (52, 140, 146), (22, 100, 126), (15, 80, 112))]) for k in range(3)], 1).astype(np.uint8)
+            g.paste(Image.fromarray(rive[v]), mask=Image.fromarray(((v > 84) * 255).astype(np.uint8)))
+        bruit = Image.effect_noise((px // 2, px // 2), 26).resize((px, px)); return Image.blend(g, Image.merge('RGB', (bruit,) * 3), 0.06)
     D.photo = image; D.ville(nom, cache)
     photo(la, lo, region, 2048, cache, nom + '-loin').save(os.path.join(D.SORTIE, nom + '-loin.webp'), quality=62, method=6)
 

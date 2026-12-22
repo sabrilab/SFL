@@ -32,7 +32,8 @@ export function distanceGps(a, b) {
 }
 
 export const GENRE = { MAISON: 0, PLAT: 1, EGLISE: 2, GRAND: 3 };
-export const SURFACE = { EAU: 0, GRAND_TERRAIN: 1, PETIT_TERRAIN: 2, PISTE: 3 };
+// (PROMENADE et PASSAGE sont des lignes, pas des contours : les pavés en vagues de Copacabana, les passages piétons)
+export const SURFACE = { EAU: 0, GRAND_TERRAIN: 1, PETIT_TERRAIN: 2, PISTE: 3, PROMENADE: 4, PASSAGE: 5 };
 
 /** Lit un fichier de ville : { bats, arbres, routes, surfaces }, tout en mètres. */
 export function lireVille(tampon) {

@@ -18,7 +18,8 @@
 #              avec un voisin au moins aussi haut) puis n × (x i16, z i16) en dm ;
 #   arbres     x i16, z i16 (dm), taille u8 (dm), genre u8 ;
 #   routes     n(u8) importance(u8) largeur(u8, dm) sens(u8) puis n × (x i16, z i16) en dm ;
-#   surfaces   n(u8) genre(u8 : 0 eau, 1 terrain de foot ou rugby, 2 petit terrain, 3 piste) puis n × (x i16, z i16).
+#   surfaces   n(u8) genre(u8 : 0 eau, 1 terrain de foot ou rugby, 2 petit terrain, 3 piste ; des lignes : 4 promenade
+#              pavée, 5 passage piéton) puis n × (x i16, z i16).
 import argparse, io, json, math, os, random, struct, sys, urllib.parse, urllib.request
 from PIL import Image, ImageChops, ImageDraw, ImageFilter
 Image.MAX_IMAGE_PIXELS = None
@@ -33,6 +34,9 @@ KY = 111240.0
 kx = lambda lat: 111412.84 * math.cos(math.radians(lat)) - 93.5 * math.cos(3 * math.radians(lat))
 ICI = os.path.dirname(os.path.abspath(__file__))
 SORTIE = os.path.normpath(os.path.join(ICI, '../../../public/jeu/aventure'))
+
+
+LIGNES = []  # (genre, points en mètres) : la promenade et les passages piétons, donnés par voyage.py
 
 
 def lire(url, essais=4):
@@ -214,6 +218,7 @@ def ville(nom, cache):
             for a in anneaux(f['geometry']):
                 p = simplifier_anneau([loc(q) for q in a], 0.4 if g else 0.8)
                 if 3 <= len(p) <= 255 and ici(p) and max(abs(v) for q in p for v in q) < 3200: surf.append((g, p))
+    surf += [(g, p) for g, p in LIGNES if 2 <= len(p) <= 255 and ici(p)]
     # ── le fichier
     o = io.BytesIO(); o.write(b'BOL1'); W = lambda f, *a: o.write(struct.pack('<' + f, *a))
     W('I', len(bats))

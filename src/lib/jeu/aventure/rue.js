@@ -9,14 +9,16 @@ import { creerDuel, LX, LZ, BUT } from './duel.js';
 import { creerBallon, RAYON } from './joueur.js';
 
 const G = 9.81, V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
-const lisser = (a, b, dt, v) => a + (b - a) * (1 - Math.exp(-dt * v));
 // le clip et le moment de l'impact (part du clip) de chaque touche ; la hauteur où la balle est prise
 const TOUCHE = { passe: { clips: ['kickup', 'kickup_l'], y: 0.62, d: 0.5 }, genou: { clips: ['knee', 'knee_l'], y: 0.92, d: 0.36 }, tete: { clips: ['head_std'], y: 1.78, d: 0.16 }, poitrine: { clips: ['chest'], y: 1.34, d: 0.24 }, equilibre: { clips: ['stall', 'stall_l'], y: 0.4, d: 0.55 } };
 
 /** La brésilienne : place { x, z, ux, uz } dans la ville ; moi et gens : des personnages. */
-export function jouerJongles({ scene, moi, gens, place, mission, surEvenement }) {
+export function jouerJongles({ scene, moi, gens, place, mission, degage = () => 1, surEvenement }) {
   const J = creerJongles({ but: mission.but, graine: (Date.now() % 1e6) + 1 }), e = J.etat, balle = creerBallon(); scene.add(balle);
-  const R = 2.35, base = Math.atan2(place.ux, place.uz), corps = [moi, ...gens], n = corps.length, P = corps.map((_, k) => { const a = base + (k / n) * Math.PI * 2; return V(place.x + Math.sin(a) * R, 0, place.z + Math.cos(a) * R); });
+  // le cercle tourne jusqu'à ce que la caméra, dans le dos du joueur, ait la rue devant elle et pas un mur
+  const vueDe = (A) => { const X = place.x + Math.sin(A + 0.27) * 6.4, Z = place.z + Math.cos(A + 0.27) * 6.4; if (degage(X, Z, place.x, place.z, 2) < 1) return 0; let n = 0; for (const e of [-0.7, -0.45, -0.2, 0, 0.2, 0.45, 0.7]) { const c = A + 0.27 + Math.PI + e; n += Math.min(1, degage(X, Z, X + Math.sin(c) * 60, Z + Math.cos(c) * 60, 2.4) * 1.7); } return n; };
+  const axe = Math.atan2(place.ux, place.uz), base = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11].map((k) => axe + (k * Math.PI) / 6).reduce((a, b) => (vueDe(b) > vueDe(a) + 0.05 ? b : a));
+  const R = 2.35, corps = [moi, ...gens], n = corps.length, P = corps.map((_, k) => { const a = base + (k / n) * Math.PI * 2; return V(place.x + Math.sin(a) * R, 0, place.z + Math.cos(a) * R); });
   corps.forEach((c, k) => { c.racine.position.copy(P[k]); c.racine.rotation.set(0, Math.atan2(place.x - P[k].x, place.z - P[k].z), 0); c.arreterPonctuel(); c.loco(0); });
   const anneau = new THREE.Mesh(new THREE.RingGeometry(0.93, 1, 48), new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, depthWrite: false, depthTest: false })); anneau.renderOrder = 6; scene.add(anneau);
   const de = V(), a = V(), pos = V(); let libre = null, repart = 0, prevu = null, gesteVers = 'passe', T = 0;

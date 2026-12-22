@@ -12,10 +12,10 @@
 // Une grosse mission (cinq contre cinq) rend la main à la page : surMission, puis le match (match.js) dans son décor.
 //
 // Le repère est celui de geo.js (la métropole en mètres). Rien ici ne parle au réseau, hors les fichiers du jeu.
-// La page (src/app/jouer/aventure.tsx) dessine les commandes, les cartes et les textes ; elle lit `vue` à chaque image.
+// La page (src/app/jouer/histoire.tsx) dessine les commandes, les cartes et les textes ; elle lit `vue` à chaque image.
 import * as THREE from 'three';
-import { creerSol, monterVille, toile, alea } from './ville.js';
-import { VILLES, versMonde, villesDe } from './geo.js';
+import { creerSol, monterVille, toile } from './ville.js';
+import { VILLES, villesDe } from './geo.js';
 import { creerVoute, creerNuages, creerVent, creerColonne, creerVoile, SOLEIL, HORIZON, NUAGES_Y } from './ciel.js';
 import { creerJoueur, creerBallon, POSES, RAYON } from './joueur.js';
 import { MISSIONS as TOUTES, estRue } from './missions.js';
@@ -29,15 +29,16 @@ import { hasard, tirerApparence } from '../tete-pate.js';
 // d'où l'on tombe : à côté des villes, assez haut pour voir toute la région
 const DEPARTS = { nord: { x: 1300, y: 7500, z: -900 }, rio: { x: 2600, y: 6400, z: 2300 }, tokyo: { x: 2300, y: 6400, z: 1900 } }, VOILE_Y = 210;
 const angle = (a) => Math.atan2(Math.sin(a), Math.cos(a)), vers = (a, b, dt, v) => a + (b - a) * (1 - Math.exp(-dt * v)), borne = (v, a, b) => Math.max(a, Math.min(b, v));
-const TENUES_RUE = ['rue_gris', 'rue_rouge', 'rue_marine', 'rue_creme', 'rue_vert', 'rue_moutarde', 'rue_noir'];
+// ce que portent les gens de la rue : des pulls en décembre à Roubaix et à Tokyo, des maillots à Rio
+const PULLS = ['rue_gris', 'rue_rouge', 'rue_marine', 'rue_creme', 'rue_vert', 'rue_moutarde', 'rue_noir'], TENUES_RUE = { nord: PULLS, tokyo: PULLS, rio: ['br', 'blancs', 'br2', 'ng', 'ci', 'noirs'] };
 
 export async function creerAventure(boite, { apparence = null, progression, monde = 'nord', depart = null, reduit = false, fin = false, surEtat = () => {}, surMission = () => {}, surFinRue = () => {}, surProgres = () => {} } = {}) {
   const DEPART = DEPARTS[monde], MISSIONS = TOUTES.filter((m) => m.monde === monde), villes = villesDe(monde);
   const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' }), toileEl = renderer.domElement;
   let dpr = Math.min(window.devicePixelRatio || 1, fin ? 2 : 1.6); renderer.setPixelRatio(dpr); toileEl.style.cssText = 'display:block;width:100%;height:100%;touch-action:none'; boite.append(toileEl);
-  renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.06; renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap;
+  renderer.toneMapping = THREE.NeutralToneMapping; renderer.toneMappingExposure = 1.2; /* des couleurs franches, sans le voile gris d'ACES */ renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap;
   const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(62, 1, 0.3, 40000); scene.fog = new THREE.Fog(HORIZON.clone(), 400, 4000);
-  scene.add(new THREE.HemisphereLight('#c6dcf2', '#9a8a74', 1.75)); const soleil = new THREE.DirectionalLight('#ffe0b0', 3.5); scene.add(soleil, soleil.target);
+  scene.add(new THREE.HemisphereLight('#dde5ea', '#ab987f', 2.6)); const soleil = new THREE.DirectionalLight('#ffe0b0', 3.6); scene.add(soleil, soleil.target);
   const OMBRE = fin ? 46 : 30; soleil.castShadow = true; soleil.shadow.mapSize.setScalar(fin ? 2048 : 1024); Object.assign(soleil.shadow.camera, { left: -OMBRE, right: OMBRE, top: OMBRE, bottom: -OMBRE, near: 1, far: 260 }); soleil.shadow.bias = -0.0006; soleil.shadow.normalBias = 0.06;
   const voute = creerVoute(), sol = creerSol(monde), vent = creerVent(), nuages = creerNuages(DEPART.x, DEPART.z, fin ? 90 : 60); scene.add(voute.mesh, sol.mesh, vent.mesh, nuages.mesh);
 
@@ -70,7 +71,7 @@ export async function creerAventure(boite, { apparence = null, progression, mond
     if (vieille) { ville = null; for (const q of missions) { q.place = null; oublierGens(q); } scene.remove(vieille.groupe); vieille.liberer(); sol.uniformes.aVille.value = 0; }
     const v = await monterVille(nom, sol, { fin, surProgres: (p) => { charge = p; }, preparer: (d) => { const P = placer(nom, d), v0 = VILLES[nom]; for (const q of missions) if (P[q.m.id]) q.place = { ...P[q.m.id], X: v0.x + P[q.m.id].x, Z: v0.z + P[q.m.id].z }; return Object.values(P); } });
     if (fini || monteEnCours !== nom) { v.liberer(); return; }
-    panneau.v = v; for (const q of missions) if (q.place) { q.x = q.place.X; q.z = q.place.Z; q.colonne.position.set(q.x, 0, q.z); v.groupe.add(q.place.porte ? devanture(q.m, q.place.porte) : panneau(q)); }
+    panneau.v = v; for (const q of missions) if (q.place) { q.x = q.place.X; q.z = q.place.Z; q.colonne.position.set(q.x, 0, q.z); v.groupe.add((q.enseigne = q.place.porte ? devanture(q.m, q.place.porte) : panneau(q))); }
     scene.add(v.groupe); ville = v; v.o = VILLES[nom]; monteEnCours = null; etat();
   }
   /** La devanture d'une boutique ou d'une salle : l'enseigne, la vitrine éclairée, la porte ouverte. */
@@ -98,7 +99,7 @@ export async function creerAventure(boite, { apparence = null, progression, mond
     if (q.gens || !q.place || q.m.type === 'boutique') return; const n = q.m.type === 'jongles' ? 3 : q.m.type === 'duel' ? 1 : 3, r = hasard(q.m.id.length * 977 + q.m.lon * 1e5); q.gens = []; const lot = q.gens;
     for (let k = 0; k < n; k++) (async () => {
       const elles = q.m.equipe === 'feminine', a = tirerApparence(r); if (elles) auFeminin(a, k);
-      const tenue = q.m.type === 'match' ? (k === 2 ? 'blancs' : 'noirs') : TENUES_RUE[Math.floor(r() * TENUES_RUE.length + k) % TENUES_RUE.length];
+      const tenue = q.m.type === 'match' ? (k === 2 ? 'blancs' : 'noirs') : TENUES_RUE[monde][Math.floor(r() * 7 + k) % TENUES_RUE[monde].length];
       const p = await creerJoueur({ apparence: a, tenue, numero: 2 + k, packs: ['player', 'player2', 'celeb', 'public'], teteFine: false }); if (fini || q.gens !== lot) { p.liberer(); return; }
       const t = (k / n) * Math.PI * 2 + 0.6, d = q.m.type === 'jongles' ? 2.3 : 1.5; p.racine.position.set(q.place.X + Math.sin(t) * d, 0, q.place.Z + Math.cos(t) * d); p.racine.rotation.y = q.m.type === 'jongles' ? t + Math.PI : t; p.boucle(['s_attend', 's_pose', 's_ennui'][k % 3]); p.mixer.update(r() * 5); scene.add(p.racine); lot.push(p);
     })().catch(() => {});
@@ -126,7 +127,7 @@ export async function creerAventure(boite, { apparence = null, progression, mond
     if (!ville && h < 900) { pos.y = Math.max(pos.y, 620); }
     const vh = Math.hypot(vit.x, vit.z); if (vh > 3) corps.cap += angle(Math.atan2(vit.x, vit.z) - corps.cap) * (1 - Math.exp(-dt * 1.6));
     if (vueCam.manuel <= 0) vueCam.a += angle(Math.atan2(cible.x - pos.x, cible.z - pos.z) - vueCam.a) * (1 - Math.exp(-dt * (Math.hypot(cible.x - pos.x, cible.z - pos.z) > 40 ? 0.9 : 0)));
-    corps.roulis = vers(corps.roulis, borne(-angle(Math.atan2(vit.x, vit.z) - corps.cap) * 0.6 + cmd.x * -0.35, -0.6, 0.6), dt, 3);
+    { const m = phase === 'voile' ? 0.3 : 0.6; corps.roulis = vers(corps.roulis, borne(-angle(Math.atan2(vit.x, vit.z) - corps.cap) * 0.6 + cmd.x * -0.35, -m, m), dt, 3); }
     if (phase === 'chute' && h < VOILE_Y && ville) { phase = 'voile'; voile.visible = true; voile.scale.setScalar(0.05); etat(); }
     if (phase === 'voile') { const s = Math.min(1, voile.scale.x + dt * 1.7); voile.scale.setScalar(s); const l = local(), sous = ville.solide.hauteur(l.x, l.z); if (pos.y <= sous + 0.05) { pos.y = sous; phase = 'sol'; corps.auSol = true; voile.visible = false; vit.multiplyScalar(0.3); moi.racine.rotation.set(0, corps.cap, 0); moi.loco(0); moi.jouer('stop', { fade: 0.15, surFin: () => moi.loco(0) }); etat(); } }
     // la pose
@@ -159,7 +160,7 @@ export async function creerAventure(boite, { apparence = null, progression, mond
     vueCam.p = vers(vueCam.p ?? plonge, plonge, dt, air ? 1.4 : 14); vueCam.d = vers(vueCam.d, d0, dt, 2.4); const s = Math.sin(vueCam.a), c = Math.cos(vueCam.a), cp = Math.cos(vueCam.p), sp = Math.sin(vueCam.p);
     tmp.set(pos.x, pos.y + (air ? (phase === 'voile' ? 3.1 : 0.4) : 1.55), pos.z); let d = vueCam.d;
     if (!air && ville && !dansBoutique && !jeu) { const o = ville.o, t = ville.solide.libre(tmp.x - o.x, tmp.z - o.z, tmp.x - o.x - s * cp * d, tmp.z - o.z - c * cp * d, tmp.y + sp * d * 0.5); d = Math.max(0.9, d * t); }
-    if (dansBoutique) { const lim = (p, q, m) => (q > 0 ? (m - p) / q : q < 0 ? (-m - p) / q : 9); d = Math.max(0.8, Math.min(d, lim(tmp.x, -s * cp, 6.1), lim(tmp.z, -c * cp, 4.95), sp > 0 ? (3.4 - tmp.y) / sp : 9)); }
+    if (dansBoutique) { const lim = (p, q, m) => (q > 0 ? (m - p) / q : q < 0 ? (-m - p) / q : 9); d = Math.max(0.8, Math.min(d, lim(tmp.x, -s * cp, 5.5), lim(tmp.z, -c * cp, 4.95), sp > 0 ? (3.4 - tmp.y) / sp : 9)); }
     cam.position.set(tmp.x - s * cp * d, tmp.y + sp * d, tmp.z - c * cp * d); if (!air) cam.position.y = Math.max(cam.position.y, pos.y + 0.35);
     // on regarde loin devant : le joueur est au tiers bas de l'écran
     tmp2.set(pos.x + s * (air ? 5 : 3), tmp.y + (air ? -Math.tan(vueCam.p) * 5 + (phase === 'voile' ? 0.6 : 2.3) : 0.1 - sp * 1.2), pos.z + c * (air ? 5 : 3)); cam.lookAt(tmp2);
@@ -191,12 +192,14 @@ export async function creerAventure(boite, { apparence = null, progression, mond
     if (!q.gens || q.gens.length < (m.type === 'jongles' ? 3 : 1)) { dire('Ils arrivent.'); return; }
     message = null; const lancer = m.type === 'jongles' ? jouerJongles : jouerDuel; phase = 'rue'; ballon.visible = false; moi.racine.rotation.order = 'XYZ';
     const jv = { type: m.type, n: 0, but: m.but, a: 0, b: 0, style: 1, ev: null, no: 0 };
-    const p = { scene, moi, gens: q.gens, place: { ...q.place, x: q.place.X, z: q.place.Z }, mission: m, surEvenement: (ev) => { Object.assign(jv, { n: ev.n ?? jv.n, a: ev.a ?? jv.a, b: ev.b ?? jv.b, style: ev.style ?? jv.style, ev, no: jv.no + 1 }); if (jeu) jeu.vue = { ...jv }; etat(); if (ev.type === 'gagne' || ev.type === 'fini') { const gagne = ev.type === 'gagne' || ev.gagne; fermer = setTimeout(() => surFinRue(m, { gagne, style: ev.style ?? 1 }), 1900); } } };
+    // la vue est-elle dégagée de a vers b ? (la brésilienne s'en sert pour ne pas filmer un mur) ; l'enseigne s'efface pendant le jeu
+    const o = ville.o, S = ville.solide, degage = (ax, az, bx, bz, y) => S.libre(ax - o.x, az - o.z, bx - o.x, bz - o.z, y); q.enseigne.visible = false;
+    const p = { scene, moi, gens: q.gens, degage, place: { ...q.place, x: q.place.X, z: q.place.Z }, mission: m, surEvenement: (ev) => { Object.assign(jv, { n: ev.n ?? jv.n, a: ev.a ?? jv.a, b: ev.b ?? jv.b, style: ev.style ?? jv.style, ev, no: jv.no + 1 }); if (jeu) jeu.vue = { ...jv }; etat(); if (ev.type === 'gagne' || ev.type === 'fini') { const gagne = ev.type === 'gagne' || ev.gagne; fermer = setTimeout(() => surFinRue(m, { gagne, style: ev.style ?? 1 }), 1900); } } };
     jeu = { vue: jv }; const j = lancer(p); jeu = Object.assign(j, { vue: { ...jv }, q }); etat();
   }
   let fermer = 0;
   /** Quitte la petite mission en cours et rend le joueur à la rue. */
-  function quitterRue() { clearTimeout(fermer); if (!jeu) return; const q = jeu.q; jeu.finir(); jeu = null; phase = 'sol'; pos.set(moi.racine.position.x, 0, moi.racine.position.z); corps.cap = moi.racine.rotation.y; vueCam.a = corps.cap; vit.set(0, 0, 0); q.gens?.forEach((g, k) => g.boucle(['s_attend', 's_pose', 's_ennui'][k % 3])); etat(); }
+  function quitterRue() { clearTimeout(fermer); if (!jeu) return; const q = jeu.q; jeu.finir(); jeu = null; if (q.enseigne) q.enseigne.visible = true; phase = 'sol'; pos.set(moi.racine.position.x, 0, moi.racine.position.z); corps.cap = moi.racine.rotation.y; vueCam.a = corps.cap; vit.set(0, 0, 0); q.gens?.forEach((g, k) => g.boucle(['s_attend', 's_pose', 's_ennui'][k % 3])); etat(); }
 
   // ── la boutique ──
   /** Un autre maillot : le corps est refait avec sa tenue, à la même place. */
@@ -206,7 +209,7 @@ export async function creerAventure(boite, { apparence = null, progression, mond
   }
   const boutiques = new Map(); let dehors = null;
   async function entrer(q) {
-    if (boutique?.attend) return; boutique = { attend: true }; dire(null); let b = boutiques.get(q.m.id); if (!b) { b = await creerBoutique(q.m, { possede: prog.objets }); boutiques.set(q.m.id, b); } if (fini) return;
+    if (boutique?.attend) return; boutique = { attend: true }; dire(null); let b = boutiques.get(q.m.id); if (!b) { b = await creerBoutique(q.m); boutiques.set(q.m.id, b); } if (fini) return;
     dehors = { p: q.place.porte, x: q.place.X, z: q.place.Z }; boutique = Object.assign(b, { m: q.m, proche: null }); dansBoutique = b.scene; b.scene.add(moi.racine); pos.set(b.entree.x, 0, b.entree.z); corps.cap = vueCam.a = b.entree.cap; vueCam.b = 0.2; vit.set(0, 0, 0); proche = null; etat();
   }
   function sortir() { if (!dansBoutique) return; dansBoutique = null; scene.add(moi.racine); const f = dehors.p; pos.set(dehors.x + f.nx * 1.6, 0, dehors.z + f.nz * 1.6); corps.cap = vueCam.a = Math.atan2(f.nx, f.nz); vit.set(0, 0, 0); ballon.position.set(pos.x, 0, pos.z); boutique = null; proche = null; etat(); }
@@ -227,7 +230,7 @@ export async function creerAventure(boite, { apparence = null, progression, mond
     sol.uniformes.aVille.value = ville ? vers(sol.uniformes.aVille.value, 1, dt, 2) : 0; if (ville) ville.maj(pos.x - ville.o.x, pos.z - ville.o.z, pos.y);
     // le soleil suit le joueur, calé sur les pixels de sa carte d'ombre
     const pr = (2 * OMBRE) / soleil.shadow.mapSize.x, bx = Math.round((pos.x + Math.sin(vueCam.a) * OMBRE * 0.45) / pr) * pr, bz = Math.round((pos.z + Math.cos(vueCam.a) * OMBRE * 0.45) / pr) * pr, by = air ? pos.y : 0; soleil.target.position.set(bx, by, bz); soleil.position.set(bx + SOLEIL.x * 130, by + SOLEIL.y * 130, bz + SOLEIL.z * 130);
-    projeter();
+    sol.uniformes.uT.value = T; projeter();
   }
   function dessiner() { renderer.render(dansBoutique ?? scene, cam); }
   function image(t) {
@@ -242,7 +245,11 @@ export async function creerAventure(boite, { apparence = null, progression, mond
   ballon.visible = phase === 'sol'; surProgres(1); etat(); raf = requestAnimationFrame(image);
 
   return {
-    cmd, vue, missions: MISSIONS,
+    vue, missions: MISSIONS,
+    /** Les touches tenues : { x, y } le stick, sprint, piquer. */
+    commander(c) { Object.assign(cmd, c); },
+    /** Tourne le regard (radians). */
+    tourner(dx, dy) { cmd.cx += dx; cmd.cy += dy; },
     surImage(f) { surImage = f; },
     /** Une carte touchée : la cible (en l'air, on y va ; au sol, la petite carte la montre). */
     viser(id) { const q = parId.get(id); if (!q) return; cible = q; cible.pose = null; vueCam.manuel = 0; etat(); },
@@ -256,6 +263,6 @@ export async function creerAventure(boite, { apparence = null, progression, mond
     retomber() { quitterRue(); sortir(); phase = 'chute'; cible = prochaine(); pos.set(DEPART.x, DEPART.y, DEPART.z); vit.set(0, 0, 0); corps.vy = -260; ballon.visible = false; vueCam.a = Math.atan2(cible.x - pos.x, cible.z - pos.z); vueCam.manuel = 0; etat(); },
     pauser(v) { pause = v; avant = performance.now(); etat(); },
     detruire() { fini = true; cancelAnimationFrame(raf); clearTimeout(fermer); ro.disconnect(); document.removeEventListener('visibilitychange', cache); jeu?.finir(); for (const q of missions) oublierGens(q); ville?.liberer(); for (const b of boutiques.values()) b.liberer(); sol.liberer(); nuages.liberer(); renderer.dispose(); renderer.forceContextLoss(); toileEl.remove(); },
-    _test: { pas, geler(v) { gele = v; avant = performance.now(); }, avancer(n, dt = 1 / 30) { for (let k = 0; k < n; k++) pas(dt); dessiner(); }, dessiner, pos, corps, vueCam, cam, scene, renderer, get moi() { return moi; }, parId, charger, get ville() { return ville; }, get phase() { return phase; }, set phase(p) { phase = p; }, get jeu() { return jeu; }, poser(id) { const q = parId.get(id); cible = q; poserAuSol(q); etat(); }, pres(id, d = 0) { const q = parId.get(id); pos.set(q.x + d, 0, q.z); vit.set(0, 0, 0); phase = 'sol'; }, get boutique() { return boutique; } },
+    _test: { pas, geler(v) { gele = v; avant = performance.now(); }, avancer(n, dt = 1 / 30) { for (let k = 0; k < n; k++) pas(dt); dessiner(); surImage?.(vue); }, dessiner, pos, corps, vueCam, cam, scene, renderer, get moi() { return moi; }, parId, charger, get ville() { return ville; }, get phase() { return phase; }, set phase(p) { phase = p; }, get jeu() { return jeu; }, poser(id) { const q = parId.get(id); cible = q; poserAuSol(q); etat(); }, pres(id, d = 0) { const q = parId.get(id); pos.set(q.x + d, 0, q.z); vit.set(0, 0, 0); phase = 'sol'; }, get boutique() { return boutique; } },
   };
 }

@@ -38,7 +38,7 @@ type JeuRue = { type: "jongles" | "duel"; n: number; but: number; a: number; b: 
 type EtatMonde = { phase: "chute" | "voile" | "sol" | "rue"; cible: string | null; proche: string | null; ville: string | null; message: string | null; jeu: JeuRue | null; boutique: { mission: string; objet: string | null } | null; charge: number; pause: boolean };
 type Routes = { nom: string; o: { x: number; z: number; demi: number }; routes: { p: ArrayLike<number>; l: number }[]; places: { m: Mission; x: number; z: number }[] };
 type Aventure = {
-  cmd: { x: number; y: number; cx: number; cy: number; sprint: boolean; saut: boolean; piquer: boolean };
+  commander: (c: { x?: number; y?: number; sprint?: boolean; piquer?: boolean }) => void; tourner: (dx: number, dy: number) => void;
   vue: Vue; surImage: (f: ((v: Vue) => void) | null) => void; viser: (id: string) => void; agir: () => void; quitterRue: () => void; sortir: () => void; toucher: (g: string) => void; sauter: () => void;
   routes: () => Routes | null; majProgression: (p: Progression) => Promise<void> | null; retomber: () => void; pauser: (v: boolean) => void; detruire: () => void;
 };
@@ -126,9 +126,9 @@ function Stick({ a }: { a: Aventure }) {
       socle.current.style.top = tenu ? `${S.current.y0}px` : "calc(100% - 25vmin)";
     }
     if (tete.current) tete.current.style.transform = `translate(${x * S.current.R}px, ${y * S.current.R}px)`;
-    a.cmd.x = x; a.cmd.y = -y;
+    a.commander({ x, y: -y });
   };
-  useEffect(() => () => { a.cmd.x = a.cmd.y = 0; }, [a]);
+  useEffect(() => () => a.commander({ x: 0, y: 0 }), [a]);
   return (
     <div
       ref={zone}
@@ -170,8 +170,8 @@ function Rond({ nom, mot, d, x, y, couleur = COULEUR.neutre, onBas, onHaut }: { 
 }
 
 function Boutons({ a, etat }: { a: Aventure; etat: EtatMonde }) {
-  useEffect(() => () => { a.cmd.sprint = a.cmd.piquer = false; }, [a, etat.phase]);
-  if (etat.phase === "chute" || etat.phase === "voile") return <Rond nom="piquer" mot="Piquer" d={19} x={6} y={12} onBas={() => { a.cmd.piquer = true; }} onHaut={() => { a.cmd.piquer = false; }} />;
+  useEffect(() => () => a.commander({ sprint: false, piquer: false }), [a, etat.phase]);
+  if (etat.phase === "chute" || etat.phase === "voile") return <Rond nom="piquer" mot="Piquer" d={19} x={6} y={12} onBas={() => a.commander({ piquer: true })} onHaut={() => a.commander({ piquer: false })} />;
   if (etat.jeu?.type === "jongles") return (
     <>
       <Rond nom="passe" mot="Passe" d={22} x={6} y={11} couleur={COULEUR.passe} onBas={() => a.toucher("passe")} />
@@ -186,12 +186,12 @@ function Boutons({ a, etat }: { a: Aventure; etat: EtatMonde }) {
       <Rond nom="tir" mot="Tir" d={20} x={6} y={11} couleur={COULEUR.tir} onBas={() => a.toucher("tir")} />
       <Rond nom="geste" mot="Dribble" d={14.5} x={30} y={10} couleur={COULEUR.geste} onBas={() => a.toucher("feinte")} />
       <Rond nom="passe" mot="Tacle" d={14.5} x={26} y={32} couleur={COULEUR.passe} onBas={() => a.toucher("passe")} />
-      <Rond nom="sprint" mot="Sprint" d={14.5} x={6} y={40} onBas={() => { a.cmd.sprint = true; }} onHaut={() => { a.cmd.sprint = false; }} />
+      <Rond nom="sprint" mot="Sprint" d={14.5} x={6} y={40} onBas={() => a.commander({ sprint: true })} onHaut={() => a.commander({ sprint: false })} />
     </>
   );
   return (
     <>
-      <Rond nom="sprint" mot="Sprint" d={18} x={6} y={11} onBas={() => { a.cmd.sprint = true; }} onHaut={() => { a.cmd.sprint = false; }} />
+      <Rond nom="sprint" mot="Sprint" d={18} x={6} y={11} onBas={() => a.commander({ sprint: true })} onHaut={() => a.commander({ sprint: false })} />
       {!etat.boutique && !etat.proche && <Rond nom="saut" mot="Saut" d={13.5} x={28} y={9} onBas={() => a.sauter()} />}
     </>
   );
@@ -451,6 +451,22 @@ export function Histoire({ apparence, photo, nom, match, charge, erreur: echec, 
   const [clavier, setClavier] = useState(false);
   const enMatch = !!match;
 
+  // ── lancer un cinq contre cinq ──
+  const partir = useCallback((m: Mission, t: Tournoi | null) => {
+    const T = t ? (tableau(t.nation, t.graine) as { tour: string; nation: string; force: number }[])[t.tour] : null;
+    onMatch({
+      cle: `${m.id}:${t?.tour ?? 0}:${Date.now()}`, mission: m, terrain: m.salle ? "salle" : "hippodrome", ville: m.salle || m.decor === "hippodrome" ? null : m.ville, feminine: m.equipe === "feminine",
+      tenues: tenuesDuMatch(...((T ? [t!.nation, T.nation] : [m.tenue ?? "noirs", m.tenueAdverse ?? "blancs"]) as [string, string])) as [string, string], force: T?.force ?? m.force ?? 1, noms: T ? [nationDe(t!.nation).nom, nationDe(T.nation).nom] : [m.equipe === "feminine" ? "Les Numéros 10" : "Ton équipe", m.adverse ?? "En face"], lieu: m.lieu, tour: T ? { mot: T.tour } : null,
+    });
+    setFeuille(null);
+  }, [onMatch]);
+  const lancerRef = useRef<(m: Mission) => void>(() => {});
+  const finRueRef = useRef<(m: Mission, r: { gagne: boolean; style: number }) => void>(() => {});
+  useEffect(() => {
+    lancerRef.current = (m) => { if (m.tournoi) { a?.pauser(true); setFeuille("pays"); } else partir(m, null); };
+    finRueRef.current = (m, r) => { const avant = progRef.current, q = finir(avant, m, r); garder(q.p); setFin({ mission: m, gagne: r.gagne, avant, apres: q.p }); };
+  });
+
   // ── le monde en 3D : monté quand on part, démonté pendant un cinq contre cinq ──
   useEffect(() => {
     if (!ou || enMatch || !boite.current) return;
@@ -458,6 +474,10 @@ export function Histoire({ apparence, photo, nom, match, charge, erreur: echec, 
     (async () => {
       try {
         const { creerAventure } = await import("@/lib/jeu/aventure/aventure.js");
+        // ta tête en 3D, gardée sur l'appareil, est aussi celle de la ville (absente : la tête à composants)
+        if (typeof apparence?.tete3d === "string") {
+          try { const T = await import("@/lib/jeu/tete-tripo.js"), o = await T.lireGlb(apparence.tete3d); if (o) await T.poserTete(apparence.tete3d, o, apparence); } catch {}
+        }
         if (fini || !boite.current) return;
         const petit = Math.min(window.innerWidth, window.innerHeight) < 600;
         const options = {
@@ -475,22 +495,6 @@ export function Histoire({ apparence, photo, nom, match, charge, erreur: echec, 
     })();
     return () => { fini = true; monde?.detruire(); setA(null); setEtat(null); setProgres(0); };
   }, [ou, enMatch, apparence]);
-
-  // ── lancer un cinq contre cinq ──
-  const partir = useCallback((m: Mission, t: Tournoi | null) => {
-    const T = t ? (tableau(t.nation, t.graine) as { tour: string; nation: string; force: number }[])[t.tour] : null;
-    onMatch({
-      cle: `${m.id}:${t?.tour ?? 0}:${Date.now()}`, mission: m, terrain: m.salle ? "salle" : "hippodrome", ville: m.salle || m.decor === "hippodrome" ? null : m.ville, feminine: m.equipe === "feminine",
-      tenues: tenuesDuMatch(...((T ? [t!.nation, T.nation] : [m.tenue ?? "noirs", m.tenueAdverse ?? "blancs"]) as [string, string])) as [string, string], force: T?.force ?? m.force ?? 1, noms: T ? [nationDe(t!.nation).nom, nationDe(T.nation).nom] : [m.equipe === "feminine" ? "Les Numéros 10" : "Ton équipe", m.adverse ?? "En face"], lieu: m.lieu, tour: T ? { mot: T.tour } : null,
-    });
-    setFeuille(null);
-  }, [onMatch]);
-  const lancerRef = useRef<(m: Mission) => void>(() => {});
-  const finRueRef = useRef<(m: Mission, r: { gagne: boolean; style: number }) => void>(() => {});
-  useEffect(() => {
-    lancerRef.current = (m) => { if (m.tournoi) { a?.pauser(true); setFeuille("pays"); } else partir(m, null); };
-    finRueRef.current = (m, r) => { const avant = progRef.current, q = finir(avant, m, r); garder(q.p); setFin({ mission: m, gagne: r.gagne, avant, apres: q.p }); };
-  });
 
   // ── la fin d'un cinq contre cinq : le score vient de la page ──
   const matchFini = match && score?.phase === "fin" ? match : null;
@@ -525,11 +529,18 @@ export function Histoire({ apparence, photo, nom, match, charge, erreur: echec, 
     return () => a.surImage(null);
   }, [a, missions]);
 
+  const proche = etat?.proche ? (missionDe(etat.proche) as Mission | null) : null;
+  const devant = etat?.boutique?.objet ? (objet(etat.boutique.objet) as Objet | null) : null;
+  const prendre = (o: Objet) => { const p = acheter(progRef.current, o) as Progression | null; if (p) { garder(p); progRef.current = p; a?.majProgression(p); } };
+  const etatRef = useRef(etat);
+  const acheterRef = useRef<() => void>(() => {});
+  useEffect(() => { etatRef.current = etat; acheterRef.current = () => { if (devant) prendre(devant); }; });
+
   // ── le clavier et la souris ──
   const ouvert = !!feuille || !!fin;
   useEffect(() => {
     if (!a) return; const tenues = new Set<string>();
-    const stick = () => { const k = (...c: string[]) => c.some((q) => tenues.has(q)); let x = Number(k("KeyD", "ArrowRight")) - Number(k("KeyA", "ArrowLeft")), y = Number(k("KeyW", "ArrowUp")) - Number(k("KeyS", "ArrowDown")); const l = Math.hypot(x, y); if (l > 1) { x /= l; y /= l; } a.cmd.x = x; a.cmd.y = y; a.cmd.sprint = a.cmd.piquer = k("ShiftLeft", "ShiftRight"); };
+    const stick = () => { const k = (...c: string[]) => c.some((q) => tenues.has(q)); let x = Number(k("KeyD", "ArrowRight")) - Number(k("KeyA", "ArrowLeft")), y = Number(k("KeyW", "ArrowUp")) - Number(k("KeyS", "ArrowDown")); const l = Math.hypot(x, y); if (l > 1) { x /= l; y /= l; } const maj = k("ShiftLeft", "ShiftRight"); a.commander({ x, y, sprint: maj, piquer: maj }); };
     const bas = (e: KeyboardEvent) => {
       if (ouvert || e.ctrlKey || e.metaKey) return; setClavier(true); if (e.code.startsWith("Arrow") || e.code === "Space") e.preventDefault(); if (e.repeat) return; tenues.add(e.code); stick();
       const j = etatRef.current?.jeu; if (e.code === "Space") { if (j) a.toucher(j.type === "jongles" ? "passe" : "tir"); else a.sauter(); }
@@ -540,21 +551,14 @@ export function Histoire({ apparence, photo, nom, match, charge, erreur: echec, 
     addEventListener("keydown", bas); addEventListener("keyup", haut); addEventListener("blur", perdu);
     return () => { removeEventListener("keydown", bas); removeEventListener("keyup", haut); removeEventListener("blur", perdu); perdu(); };
   }, [a, ouvert]);
-  const etatRef = useRef(etat);
-  useEffect(() => { etatRef.current = etat; }, [etat]);
-  const acheterRef = useRef<() => void>(() => {});
   const regard = useRef({ id: -1, x: 0, y: 0 });
   const regarder = {
     onPointerDown: (e: EvenementPointeur<HTMLDivElement>) => { if (regard.current.id !== -1) return; e.currentTarget.setPointerCapture(e.pointerId); regard.current = { id: e.pointerId, x: e.clientX, y: e.clientY }; if (e.pointerType !== "mouse") setClavier(false); },
-    onPointerMove: (e: EvenementPointeur<HTMLDivElement>) => { const r = regard.current; if (!a || e.pointerId !== r.id) return; a.cmd.cx += (e.clientX - r.x) * 0.0062; a.cmd.cy += (e.clientY - r.y) * 0.0048; r.x = e.clientX; r.y = e.clientY; },
+    onPointerMove: (e: EvenementPointeur<HTMLDivElement>) => { const r = regard.current; if (!a || e.pointerId !== r.id) return; a.tourner((e.clientX - r.x) * 0.0062, (e.clientY - r.y) * 0.0048); r.x = e.clientX; r.y = e.clientY; },
     onPointerUp: (e: EvenementPointeur<HTMLDivElement>) => { if (e.pointerId === regard.current.id) regard.current.id = -1; },
     onPointerCancel: () => { regard.current.id = -1; },
   };
 
-  const proche = etat?.proche ? (missionDe(etat.proche) as Mission | null) : null;
-  const devant = etat?.boutique?.objet ? (objet(etat.boutique.objet) as Objet | null) : null;
-  const prendre = (o: Objet) => { const p = acheter(progRef.current, o) as Progression | null; if (p) { garder(p); progRef.current = p; a?.majProgression(p); } };
-  useEffect(() => { acheterRef.current = () => { if (devant) prendre(devant); }; });
   const air = etat?.phase === "chute" || etat?.phase === "voile";
   const fermerFeuille = () => { setFeuille(null); a?.pauser(false); };
 
