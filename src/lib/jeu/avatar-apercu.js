@@ -45,6 +45,8 @@ export function creerApercu(conteneur, { reduit = false } = {}) {
     centre.y = boite.max.y - 0.7 * l;
     tete.position.sub(centre);
     pivot.add(tete);
+    // (22/12) la tête est montrée sans corps : le bas du cou, qui finit d'habitude sous le col, est coupé net
+    renderer.clippingPlanes = tete.userData.maison ? [new THREE.Plane(new THREE.Vector3(0, 1, 0), -(boite.max.y - centre.y - 2.12))] : [];
     const h = l * 1.8;
     camera.position.set(0, h * 0.03, (h * 0.5) / Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) / Math.min(1, camera.aspect * 1.05));
     camera.lookAt(0, 0, 0);

@@ -10,6 +10,7 @@
 //   { action: 'creer', jetons: [face, gauche, dos, droite] }    → { tache }       (plusieurs vues : multiview_to_model)
 //   { action: 'creer', jetons: [face], style? }                 → { tache }       (une vue : image_to_model)
 //   { action: 'etat', tache }                                   → { etat, progres }
+// GET /tete3d?image=<url fal> : un portrait stylé, pour la tête « maison » faite sur l'appareil (sans Tripo).
 // GET /tete3d?tache=…&code=… : le modèle GLB lui-même, rapatrié tout de suite (Tripo l'efface au bout de 7 jours).
 //
 // (17/12, Sabri, après son 1er scan : « trop mal généré, il faut passer par une génération d'image avant, obligé »,
@@ -76,6 +77,17 @@ export default async function handler(req, res) {
     if (req.method === 'GET') {
       if ('ouvert' in (req.query || {})) return res.status(200).json({ ouvert: ouvert() });
       if (!autorise(String(req.query.code || ''))) return res.status(401).json({ erreur: 'code' });
+      // (22/12) un portrait de fal, servi par le site : la tête « maison » (src/lib/jeu/tete-maison.js) lit ses pixels
+      if (req.query.image) {
+        const u = String(req.query.image);
+        if (!estFal(u)) return res.status(400).json({ erreur: 'adresse refusée' });
+        const f = await fetch(u);
+        if (!f.ok) return res.status(502).json({ erreur: `image ${f.status}` });
+        const octets = Buffer.from(await f.arrayBuffer());
+        if (octets.length > 4_200_000) return res.status(413).json({ erreur: 'image trop lourde' });
+        res.setHeader('Content-Type', f.headers.get('content-type') || 'image/jpeg');
+        return res.status(200).send(octets);
+      }
       const d = await tripo(`/task/${encodeURIComponent(String(req.query.tache || ''))}`);
       const o = d.output || {};
       const url = o.pbr_model || o.model || o.base_model;
