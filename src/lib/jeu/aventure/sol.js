@@ -79,9 +79,9 @@ export function creerSol(monde = 'nord', U = creerLumiere()) {
         return c; }
       // des feuilles tombées, une à une
       vec4 feuilles(vec2 p, float dose) {
-        vec4 o = vec4(0.); for (int k = 0; k < 2; k++) { vec2 g = p / .17 + float(k) * vec2(7.31, 3.17), i = floor(g), h = r2(i + float(k) * 31.); if (h.x > dose) continue;
+        vec4 o = vec4(0.); for (int k = 0; k < 2; k++) { vec2 g = p / .125 + float(k) * vec2(7.31, 3.17), i = floor(g), h = r2(i + float(k) * 31.); if (h.x > dose) continue;
           vec2 f = fract(g) - .5 - (h - .5) * .3; float a = h.y * 6.283; f = mat2(cos(a), -sin(a), sin(a), cos(a)) * f; float w = .19 * (1. - pow(abs(f.x) / .40, 1.7));
-          vec3 c = mix(vec3(.26, .105, .02), vec3(.44, .27, .045), fract(h.x * 57.)); c = mix(c, vec3(.10, .055, .022), step(.72, fract(h.y * 13.)) * .8); o = mix(o, vec4(c * (.72 + .5 * step(0., f.y)), 1.), smoothstep(.03, -.01, abs(f.y) - w) * step(abs(f.x), .40)); }
+          vec3 c = mix(vec3(.185, .080, .022), vec3(.285, .175, .050), fract(h.x * 57.)); c = mix(c, vec3(.075, .045, .022), step(.60, fract(h.y * 13.)) * .85); o = mix(o, vec4(c * (.72 + .5 * step(0., f.y)), 1.), smoothstep(.03, -.01, abs(f.y) - w) * step(abs(f.x), .40)); }
         return o; }
       // les ronds que font les gouttes : la pente de l'eau
       vec2 ronds(vec2 p) { vec2 n = vec2(0.); for (int k = 0; k < 2; k++) { vec2 g = p / .31 + float(k) * 5.7, i = floor(g), h = r2(i + float(k) * 17.); float t = fract(uT * (1.1 + h.x * .5) + h.y); vec2 f = fract(g) - .5 - (h - .5) * .35; float r = length(f), e = r - t * .42; n += f / max(r, .001) * sin(clamp(e * 26., -3.14, 3.14)) * (1. - t) * (1. - t) * smoothstep(.5, .3, r) * step(.42, fract(h.x * 7. + h.y * 3.)); } return n; }`)
