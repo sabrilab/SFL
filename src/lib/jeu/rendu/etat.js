@@ -3,6 +3,7 @@
 // mesure exactement ce que la page montre. Sans three ; aucune allocation par image (l'objet e et ses sous-objets
 // sont gardés dans cache).
 import { allongeBras, mainsMonde, mainsSurBalle } from '../sim/gardien.js';
+import { enGarde } from '../sim/garde.js';
 
 const GESTES = new Set(['geste', 'sol', 'releve', 'pivot']), mainsT = { x: 0, y: 0, z: 0 };
 
@@ -103,8 +104,11 @@ export function etatAnim(M, j, I, porteur, balle, cache, rayon = 0.11, dy = 0) {
   e.heurte = M.t - (j.corpsT ?? -9) < 0.03; // (22/12) un autre corps le touche et le freine (sim/contacts.js)
   // (22/12) il court et ne veut plus aller nulle part : il s'arrête pour de bon (rendu/elan.js)
   const it = j.int;
-  e.stoppe = j.mode === 'loco' && !j.gardien && !(it && (it.dx || it.dz) && it.allure > 0.02) && !(j.crochetT > 0);
+  e.stoppe = j.mode === 'loco' && !j.gardien && !(it && (it.dx || it.dz) && it.allure > 0.02) && !(j.crochetT > 0) && !it?.contenir;
   // (et ce qu'il regarde, s'il doit se tourner vers lui une fois arrêté : rad, vu de son cap)
   e.ecartR = it?.regard ? Math.atan2(it.regard.x - j.p.x, it.regard.z - j.p.z) - I.cap : 0;
+  // (22/12) en garde, face au porteur (rendu/duels.js) : de tout son cœur à moins de 4 m de la balle, plus droit de loin
+  e.garde = enGarde(j, porteur === j) ? 1 - 0.65 * Math.max(0, Math.min(1, (Math.hypot(I.x - M.balle.p.x, I.z - M.balle.p.z) - 4) / 5)) : 0;
+  e.gCote = j.gCote; e.gLat = j.gLat; e.gx = e.garde ? j.gX : e.vx; e.gz = e.garde ? j.gZ : e.vz; e.ga = j.gA; // (de quel côté, la vitesse qu'il veut, ce qu'il y met : ses pas en dépendent)
   return e;
 }

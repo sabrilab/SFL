@@ -32,6 +32,7 @@ import { CLIPS, FPS_CLIPS } from './clips.js';
 import { atan2, cos, exp, hypot, sin } from './maths.js';
 import { auPlan, courbe, phaseFigure } from './figures.js';
 import { NEUTRE } from './caractere.js';
+import { cadenceGarde, enGarde, pasGarde } from './garde.js';
 
 const TAU = Math.PI * 2;
 export const enrouler = (a) => { a %= TAU; if (a > Math.PI) a -= TAU; if (a < -Math.PI) a += TAU; return a; };
@@ -197,6 +198,7 @@ export function creerCorps(i, e, role) {
     cible: 0,              // direction visée pendant un freinage avant pivot
     phase: 0,              // foulée, [0 ; 2)
     immobile: 0, coupeP: -1, coupeE: 0, pasF: 0, // (22/12) arrêté depuis (s) ; la coupe en cours : le pied à planter (-1 : aucune), planté ou pas
+    gCote: 0, gLat: 0, gX: 0, gZ: 0, gA: 11, gFrein: 0, // (22/12) en garde (garde.js) : son côté ouvert, où il va, la vitesse qu'il veut, ce qu'il y met, son pas de freinage
     d: 0,                  // déséquilibre
     aLong: 0, aLat: 0,     // accélérations (m/s²), filtrées, pour le buste et le roulis
     solT: 0,               // temps passé au sol
@@ -506,6 +508,10 @@ export function pasCorps(j, dt, balle) {
       s = Math.min(j.perceeV, s + ELAN.percee.a * dt);
       if (s >= j.perceeV - 1e-6) j.perceeV = 0;
       j.v.x = sin(h) * s; j.v.z = cos(h) * s;
+    } else if (enGarde(j, balle)) {
+      // (22/12) face au porteur, bas sur ses jambes : il glisse vers où il veut, d'où qu'il vienne (garde.js)
+      j.coupeP = -1;
+      s = pasGarde(j, veut ? atan2(it.dx, it.dz) : null, vc, accF, APPUIS.repos, dt);
     } else if (!veut) {
       j.coupeP = -1;
       // (22/12 : le stick lâché, il s'arrête net ; un joueur sans maître, qui regarde le jeu, finit sa course en deux appuis)
@@ -604,11 +610,12 @@ export function pasCorps(j, dt, balle) {
     // (j.rythme : ses derniers pas réglés sur la balle qui arrive, gestes.js attendreControle ; il ne vaut que pour ce pas)
     // (22/12 : sinon, ce sont les appuis du départ, du freinage ou de la coupe qui la règlent ; j.pasF : la cadence de ce pas, imposée
     // par la touche qui le lance, gestes.js suivreTouche)
-    const f = cadence(s, balle), r = j.rythme ?? 0;
-    j.phase = (j.phase + dt * (j.pasF > 0 ? j.pasF : r || j.gardien || j.mode !== 'loco' ? f * (1 + r) : cadenceAppuis(j, s, f))) % 2;
+    const G = enGarde(j, balle), f = G ? cadenceGarde(s) : cadence(s, balle), r = j.rythme ?? 0;
+    j.phase = (j.phase + dt * (j.pasF > 0 ? j.pasF : r || G || j.gardien || j.mode !== 'loco' ? f * (1 + r) : cadenceAppuis(j, s, f))) % 2;
   }
   j.pasF = 0;
   if (j.mode !== 'loco') j.coupeP = -1;
+  if (!enGarde(j, balle)) { j.gCote = 0; j.gLat = 0; j.gFrein = 0; }
   j.immobile = s < 0.3 ? j.immobile + dt : 0;
   j.rythme = 0;
 }

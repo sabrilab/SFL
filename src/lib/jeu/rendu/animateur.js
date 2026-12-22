@@ -40,6 +40,7 @@ import { creerJambes } from './jambes.js';
 import { creerPiedsFigure, creerCorpsFigure } from './figures.js';
 import { creerCorpsTir, styleTir } from './frappes.js';
 import { creerCorpsControle } from './controles.js';
+import { creerCorpsGarde } from './duels.js';
 import { creerCorpsGlisse } from './glissade.js';
 import { CHOC, appuiDepart, creerChoc, elanCorps } from './elan.js';
 import { courbe, lacetFigure } from '../sim/figures.js';
@@ -177,7 +178,7 @@ export function creerAnimateur(perso, { gardien = false, reduit = false, versMon
   // (21/12) les jambes d'un joueur de champ : des pas posés dans le monde, le pied à la balle (rendu/jambes.js)
   const jambes = gardien ? null : creerJambes(perso);
   // (22/12) les dribbles dessinés à la main : aucun clip, les pieds et le haut du corps viennent de leur fiche
-  const dessin = jambes && versMonde3 ? { corps: creerCorpsFigure(perso), tir: creerCorpsTir(perso), controle: creerCorpsControle(perso), pieds: creerPiedsFigure(versMonde3), glisse: null } : null;
+  const dessin = jambes && versMonde3 ? { corps: creerCorpsFigure(perso), tir: creerCorpsTir(perso), controle: creerCorpsControle(perso), garde: creerCorpsGarde(perso), pieds: creerPiedsFigure(versMonde3), glisse: null } : null;
   if (dessin?.corps) dessin.glisse = creerCorpsGlisse(dessin.corps.pose); // le tacle glissé, sur la hanche, et son relevé
   corps.rotation.order = 'YXZ'; // le lacet du corps, puis son inclinaison
   // les doubles des clips (un contrôle qui suit un contrôle : deux couches du même clip, fondues l'une dans l'autre)
@@ -794,6 +795,7 @@ export function creerAnimateur(perso, { gardien = false, reduit = false, versMon
       lacet = clamp(angle(Math.atan2(dx, dz) - capV), -65 * DEG, 65 * DEG) * clamp(D / 0.5, 0.2, 1);
       bas = clamp(Math.atan2(1.55 - (e.regard.y ?? 0), Math.max(0.5, D)) - 14 * DEG, -20 * DEG, 30 * DEG) * (e.balle ? 0.62 : 1);
     }
+    const lacetT = lacet, basT = bas;
     const kT = debout ? 1 - W * 0.55 : 0.2;
     lacet = ressort(etat, 'lc', lacet * amp * kT, dt, 8); bas = ressort(etat, 'lb', bas * amp * kT, dt, 8);
     const redresse = -(corps.rotation.x + dos * 0.8) * 0.55 * kT, penche = -corps.rotation.z * 0.6 * kT;
@@ -817,6 +819,15 @@ export function creerAnimateur(perso, { gardien = false, reduit = false, versMon
     }
     racine.updateMatrixWorld(true);
     if (Cg) { if (Cg.envJ > 0.001) jambeCommande(Cg, e); suiviCommande(Cg); }
+    // (22/12) en garde, face au porteur : toute la pose est à lui (rendu/duels.js)
+    ctx.garde = null;
+    if (dessin?.garde) {
+      const I = infosG, [A, B] = jambes.pieds;
+      I.capV = capV; I.al = al; I.at = at; I.libre = debout ? 1 - W : 0; I.net = etat.net;
+      I.devantD = (B.out.x - A.out.x) * avant.x + (B.out.z - A.out.z) * avant.z > 0; I.tete.lacet = lacetT; I.tete.tangage = basT;
+      ctx.garde = dessin.garde.maj(e, dt, I);
+      if (ctx.garde) racine.updateMatrixWorld(true);
+    }
     if (elanP.neuf && !etat.net) ctx.libreT = 0; // (les jambes aussi : leur pose d'avant est dans l'inertie)
     resorber(dt);
     garderPose(!!e.saut, dt);
@@ -888,6 +899,7 @@ export function creerAnimateur(perso, { gardien = false, reduit = false, versMon
     tirerMaillot(e, dt);
     if (perso.majTete) perso.majTete();
   }
+  const infosG = { capV: 0, al: 0, at: 0, libre: 0, net: false, devantD: false, tete: { lacet: 0, tangage: 0 } };
   const tetD = { lacet: 0, tangage: 0 }, infosD = { pg: { x: 0, z: 0 }, pd: { x: 0, z: 0 }, tete: tetD, amp: 1 };
   /**
    * (22/12) Un dribble dessiné à la main : le bassin, le dos, les bras et la tête par leurs angles, les pieds par leur fiche
