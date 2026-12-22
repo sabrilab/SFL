@@ -17,7 +17,8 @@
 // haut : le haut du bloc), l'endroit où le presseur sort sur le porteur (sortie : la balle à moins de « sortie » m
 // d'avancée ; ailleurs il attend en haut du bloc, sur la ligne balle → but), le second presseur (double), la durée du
 // contre-pressing après une perte (contre, s), la largeur du bloc (largeur, m) et la place du joueur qui coupe la ligne
-// de passe (ligne : la part du chemin porteur → receveur). Les styles (STYLES) : le seuil de frappe (la chance de but
+// de passe (ligne : la part du chemin porteur → receveur) ; acoups : la part du temps où le presseur ferme sur le porteur au lieu
+// d'attendre à distance (22/12, sim/defense.js). Les styles (STYLES) : le seuil de frappe (la chance de but
 // estimée à partir de laquelle on tire), le goût de la progression, des passes longues et de la profondeur.
 //
 // Repère : pour l'équipe e, l'avancée a = z × sens(e) (−15 m sur sa propre ligne de but, +15 m sur celle d'en face) ;
@@ -32,9 +33,9 @@ import { BUT_DL, ENGAGEMENT, LB, sens, butDe } from './constantes.js';
 import { atan2, exp, hypot, log } from './maths.js';
 
 export const PLANS = {
-  pressing: { id: 'pressing', nom: 'Pressing', bas: -1, haut: 12, sortie: 15, double: 'toujours', contre: 2.0, largeur: 13, ligne: 0.5, vPresse: 7.2 },
-  equilibre: { id: 'equilibre', nom: 'Équilibre', bas: -8, haut: 1.5, sortie: 0.5, double: 'declencheur', contre: 1.0, largeur: 11, ligne: 0.72, vPresse: 6.6 },
-  blocBas: { id: 'blocBas', nom: 'Bloc bas', bas: -11, haut: -4, sortie: -4.5, double: 'surface', contre: 0, largeur: 9, ligne: 0.82, vPresse: 6.4 },
+  pressing: { id: 'pressing', nom: 'Pressing', bas: -1, haut: 12, sortie: 15, double: 'toujours', contre: 2.0, largeur: 13, ligne: 0.5, vPresse: 7.2, acoups: 0.6 },
+  equilibre: { id: 'equilibre', nom: 'Équilibre', bas: -8, haut: 1.5, sortie: 0.5, double: 'declencheur', contre: 1.0, largeur: 11, ligne: 0.72, vPresse: 6.6, acoups: 0.42 },
+  blocBas: { id: 'blocBas', nom: 'Bloc bas', bas: -11, haut: -4, sortie: -4.5, double: 'surface', contre: 0, largeur: 9, ligne: 0.82, vPresse: 6.4, acoups: 0.28 },
 };
 export const ORDRE_PLANS = ['pressing', 'equilibre', 'blocBas'];
 /** Les dispositifs : leur nom, et les places au coup d'envoi ([x, profondeur], comme ENGAGEMENT). */

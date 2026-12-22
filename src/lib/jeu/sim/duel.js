@@ -13,7 +13,8 @@ import { PAS, BX, BZ, LB, BUT_DL, butDe, sens } from './constantes.js';
 import { clamp, libre } from './corps.js';
 import { porteur } from './gestes.js';
 import { intentionVide, aller, conduire, auDevant, tacleIA } from './ia.js';
-import { cos, exp, hypot } from './maths.js';
+import { tenir, tientGarde } from './defense.js';
+import { cos, hypot } from './maths.js';
 
 const VISEES = [-0.72, -0.36, 0, 0.36, 0.72];
 
@@ -102,26 +103,17 @@ function attaquer(m, j, it) {
   }
 }
 
-/** Sans la balle : entre elle et son but ; il recule avec le porteur, puis se jette. */
+/** Sans la balle : le défenseur des matchs (22/12, sim/defense.js : entre elle et son but, en garde, par à-coups), avec le niveau de l'adversaire ; puis le tacle. */
 function defendre(m, j, it, p) {
-  const b = m.balle, rng = m.rng.ia, N = m.force[j.e], zn = butDe(j.e), s = sens(j.e);
-  const vp = hypot(p.v.x, p.v.z), d = hypot(p.p.x - j.p.x, p.p.z - j.p.z);
-  const ux = -b.p.x * 0.75, uz = zn - b.p.z, L = hypot(ux, uz) || 1;
-  // éliminé : le porteur est plus près de notre but que lui ; il revient sur la ligne, devant lui
-  const passe = (p.p.z - j.p.z) * s < -0.2;
-  // il presse par à-coups : il ferme la distance pendant 0,5 s, puis la rend
-  if (m.t > (j._duelT ?? -9)) { j._duelP = rng.u() < 0.35 + 0.3 * (N - 0.8); j._duelT = m.t + (j._duelP ? 0.55 : 0.5 + rng.u() * 0.6); }
-  const pres = Math.abs(zn - b.p.z) < 5 || j._duelP;
-  const marge = clamp((pres ? 0.75 : 1.25) + 0.2 * vp, 0.75, Math.min(2.6, L * 0.6));
-  const t = passe ? 0.45 : 0.18;
-  // (22/12) il suit la balle avec le temps de réagir de son niveau : un débutant est encore parti du mauvais côté quand la
-  // balle a changé de direction (0,3 s), un très fort est déjà revenu (0,05 s)
-  const lu = 1 - exp(-PAS / clamp(0.55 - 0.35 * N, 0.05, 0.3)), V = (j._duelV ??= { x: b.p.x, z: b.p.z, t: -9 });
-  if (m.t - V.t > 0.2) { V.x = b.p.x; V.z = b.p.z; } else { V.x += (b.p.x - V.x) * lu; V.z += (b.p.z - V.z) * lu; }
-  V.t = m.t;
-  const cx = V.x + b.v.x * t + (ux / L) * marge, cz = V.z + b.v.z * t + (uz / L) * marge;
-  aller(j, it, clamp(cx, -BX + 0.4, BX - 0.4), clamp(cz, -LB + 0.2, LB - 0.2), passe ? 7.4 : 6.4);
-  j.intention = passe ? 'repli' : 'presse';
-  if (!passe && d < 4.5) { it.contenir = hypot(cx - j.p.x, cz - j.p.z) < 2; it.regard = b.p; }
+  const b = m.balle, N = m.force[j.e];
+  const T = tenir(m, j, p, { N, presse: 0.35 + 0.3 * (N - 0.8), v: 6.4, rng: m.rng.ia });
+  aller(j, it, clamp(T.x, -BX + 0.4, BX - 0.4), clamp(T.z, -LB + 0.2, LB - 0.2), T.v);
+  j.intention = T.passe ? 'repli' : 'presse';
+  it.regard = b.p; it.vaBalle = T.va; it.charge = T.charge; it.contenir = tientGarde(m, j, T.garde, T.va);
+  if (T.va) {
+    // la balle a échappé au porteur : son pied doit l'atteindre
+    const dx = b.p.x - j.p.x, dz = b.p.z - j.p.z, d = hypot(dx, dz);
+    if (d < 0.9 && d > 1e-6) { it.dx = dx / d; it.dz = dz / d; it.allure = Math.max(it.allure, 0.35); }
+  }
   tacleIA(m, j, it, p);
 }

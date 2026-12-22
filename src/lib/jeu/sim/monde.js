@@ -50,13 +50,16 @@ import { creerEffectifs, poserJoueur, pasSouffle, souffler, entraineur, ordonner
 import { majPhases } from './phases.js';
 import { creerCorps, pasCorps, libre, lancerGeste, finirGeste, clamp, impactDe, duree, enrouler, racineA, versMonde } from './corps.js';
 import { creerBalle, pasBalle, antiBlocage, poserBalle } from './ballon.js';
-import { attendreControle, enPrise, lacherPrise, laisserVenir, oublierControles, pasPourLui, pasPrise, preparerPrises, pasConduite, pasControle, peutControler, demanderFrappe, pasDemande, conduitEncore, feindreTir, pasFrappe, porteur, vaJouer, pasAnticipation, estFrappe, gestePrise, prendreBalle, rouler, programmer, pasProgramme, marquerTouche, vitesseTouche, amortir, poserPied, noterVeut, annulerTouche, chasser, rencontre, donnerVif } from './gestes.js';
+import { adversaireProche, attendreControle, enPrise, lacherPrise, laisserVenir, oublierControles, pasPourLui, pasPrise, preparerPrises, pasConduite, pasControle, peutControler, demanderFrappe, pasDemande, conduitEncore, feindreTir, pasFrappe, porteur, vaJouer, pasAnticipation, estFrappe, gestePrise, prendreBalle, rouler, programmer, pasProgramme, marquerTouche, vitesseTouche, amortir, poserPied, noterVeut, annulerTouche, chasser, rencontre, donnerVif } from './gestes.js';
 import { pasCorpsACorps, desequilibrer, demeler, balleCorps, preparerContres } from './contacts.js';
 import { demanderTacle, pasTacle } from './tacles.js';
 import { pasGardien, pasCorpsGardien, contactGardien, tenirBalle, donnerAuGardien } from './gardien.js';
 import { pasIA, intentionVide, conduire, aller, contourner, auDevant } from './ia.js';
 import { pasIADuel } from './duel.js';
+import { gardeAuto } from './defense.js';
+import { pasBouclier, protegeAuto } from './bouclier.js';
 import { demanderFigure, pasDribble, pasFigure, finFigure, figurePerdue, credule } from './dribbles.js';
+import { demanderPont, pasPont, jouerPont } from './pont.js';
 import { acos, atan2, cos, hypot, sin } from './maths.js';
 import { exigerMesures, CLIPS } from './clips.js';
 
@@ -412,7 +415,7 @@ function agir(m, j) {
   if (a.type === 'feinte' || a.type === 'passement') { demanderFigure(m, j, a.type === 'feinte' ? 'feinteCorps' : a.double ? 'passement2' : 'passement', a.dx ?? 0, a.dz ?? 0); return; }
   if (a.type === 'talonnade') { talonnade(m, j, a.cote ?? 0); return; }
   if (a.type === 'sombrero') { sombrero(m, j); return; }
-  if (a.type === 'petitPont') { petitPont(m, j); return; }
+  if (a.type === 'petitPont') { demanderPont(m, j); return; }
   if (a.type === 'pousser') { pousser(m, j, a.dx ?? sin(j.cap), a.dz ?? cos(j.cap)); return; }
   if (a.type === 'tirerArriere') { if (balleAuPied(m, j)) crochet(m, j, -sin(j.cap), -cos(j.cap), 170, 'tirerArriere'); return; }
   if (a.type === 'jongle') { jongler(m, j); return; }
@@ -577,18 +580,6 @@ function leverBalle(m, j) {
   for (const o of trompes(m, j, 3)) { const k = credule(m, j, o); o.plante = Math.max(o.plante, 0.35 * k); o.recup = Math.max(o.recup, 0.6 * k); }
   m.ev('sombrero', { j: j.i });
 }
-/**
- * Le petit pont : la balle glissée entre les jambes du défenseur le plus proche devant (à moins de 1,4 m). Elle
- * passe si ses pieds sont écartés (foulée entre deux appuis, ou pas chassé) : ses jambes ne la bloquent pas pendant
- * 0,35 s ; sinon, elle les heurte (contacts.js, balleCorps).
- */
-function petitPont(m, j) {
-  if (!balleAuPied(m, j)) return;
-  const [o] = trompes(m, j, 1.4).sort((a, c) => hypot(a.p.x - j.p.x, a.p.z - j.p.z) - hypot(c.p.x - j.p.x, c.p.z - j.p.z));
-  if (!o) return;
-  const b = m.balle, rx = o.p.x - b.p.x, rz = o.p.z - b.p.z, L = hypot(rx, rz) || 1;
-  programmer(m, j, 'petitPont', rx / L, rz / L, { o: o.i }, { max: 0.1 });
-}
 
 /**
  * (lot 3) Pousser la balle (coup sec avant, sans défenseur collé) : une touche longue devant, 4,5 à 9,5 m/s selon la
@@ -681,12 +672,7 @@ function jouerTouche(m, j) {
     b.v.y = 3.4; b.w.x = b.w.y = b.w.z = 0;
     j.horsAimant = m.t + 0.3; m.ev('jongle', { j: j.i });
   } else if (T.type === 'petitPont') {
-    const o = m.joueurs[a.o], rx = o.p.x - b.p.x, rz = o.p.z - b.p.z, L = hypot(rx, rz) || 1, v = 5.5 + s * 0.5;
-    b.v.x = (rx / L) * v; b.v.z = (rz / L) * v; b.v.y = 0;
-    b.possesseur = null; b.recepteur = null;
-    const u = (o.phase * 2) % 1, ecartes = hypot(o.v.x, o.v.z) < 0.6 ? (o.int?.contenir ?? false) : u > 0.2 && u < 0.8;
-    if (ecartes) { o.ouvertT = m.t + 0.35; o.plante = Math.max(o.plante, 0.5); }
-    rouler(b); m.ev('petitPont', { j: j.i, o: o.i, passe: ecartes });
+    jouerPont(m, j, a, credule(m, j, m.joueurs[a.o])); rouler(b);
   } else if (T.type === 'pousser') {
     const v = clamp(s + 3.2, 4.5, 9.5);
     b.v.x = sin(a.h) * v; b.v.z = cos(a.h) * v; b.v.y = 0;
@@ -1136,6 +1122,8 @@ export function pas(m, entrees = null) {
       noterVeut(m, j, j.int);
       const p = porteur(m);
       if (entrees[e].presse && (!p || p.e !== e)) presser(m, j);
+      // (22/12) près d'un porteur lent, il se met en garde tout seul (sim/defense.js)
+      else if (p && p.e !== e && !j.int.contenir && m.aides[e] >= 1 && !p.gardien) gardeAuto(m, j, p);
       // (17/12 soir, l'aide à la récupération) le porteur d'en face à portée, la balle devant son pied : il la reprend
       // debout sans qu'on appuie (le bouton reste : il la tente de plus loin et quand on veut)
       const AH = JEU.aideHumain;
@@ -1144,6 +1132,7 @@ export function pas(m, entrees = null) {
         if (db < AH.recup && db < dp - 0.1 && (bx * sin(j.cap) + bz * cos(j.cap)) / (db || 1) > AH.recupAxe) { j.int.action = { type: 'tacle', glisse: false, commande: 'recuperer' }; j.recupAutoT = m.t; }
       }
       if (p === j && m.aides[e] >= 1 && m.terrain !== 'rue') longerLigne(j);
+      if (p === j && m.aides[e] >= 1) { const { o, d } = adversaireProche(m, j); protegeAuto(m, j, o, d); } // (22/12) quelqu'un sur lui, stick lâché : son corps fait écran
       if (p === j && !j.int.protege) conduire(m, j, j.int);
       // (bola-app#32, lot A) ○ sur une balle libre : il va la chercher (elle vient au pied à 1,2 m, plus bas) ; (lot A2) il
       // ralentit en arrivant, pour l'amorti du pied (gestes.js gestePrise)
@@ -1201,10 +1190,11 @@ export function pas(m, entrees = null) {
       j.aide = m.aides[e];
     } else { if (m.duel) pasIADuel(m, j); else pasIA(m, j); j.aide = 0; perceeIA(m, j); if (m.balle.possesseur === j.i && m.terrain !== 'rue') longerLigne(j); }
   }
+  for (const j of m.joueurs) if (j.int?.protege && b.possesseur === j.i && !j.gardien && !j.absent) { const { o, d } = adversaireProche(m, j); pasBouclier(m, j, o, d); } else j.bq = null;
   if (ELAN.actif) for (const e of [0, 1]) m.elan[e] = Math.min(1, m.elan[e] + ELAN.parSeconde * PAS);
   for (const j of m.joueurs) j.elan = ELAN.actif ? m.elan[j.e] : 0;
   if (m.ecart) tenirEcart(m);
-  for (const j of m.joueurs) if (!j.absent) { agir(m, j); pasDemande(m, j); pasAnticipation(m, j); if (j.prepa?.nom === 'semelle') pasSemelle(m, j); else pasDribble(m, j); }
+  for (const j of m.joueurs) if (!j.absent) { agir(m, j); pasDemande(m, j); pasAnticipation(m, j); if (j.prepa?.nom === 'semelle') pasSemelle(m, j); else if (j.pont || j.prepa?.nom === 'pont') pasPont(m, j); else pasDribble(m, j); }
   const p = porteur(m);
   for (let i = 0; i < m.joueurs.length; i++) {
     const j = m.joueurs[i];
@@ -1357,7 +1347,7 @@ const placeEngagement = (m, j) => (DISPOSITIFS[m.tactique?.[j.e]?.dispositif] ??
 function commencerMiTemps(m) {
   m.phase = 'mitemps'; m.phaseT = 0; m.periode = 2; m.pret[0] = m.pret[1] = false;
   m.avantage = null; m.arret = null; m.ecart = null; m.hors = null;
-  for (const j of m.joueurs) { j.demande = null; j.file = null; j.tp = null; j.prepa = null; }
+  for (const j of m.joueurs) { j.demande = null; j.file = null; j.tp = null; j.prepa = null; j.pont = null; }
   m.balle.garde = null; m.balle.recepteur = null; m.balle.tir = null;
   for (const e of [0, 1]) entraineur(m, e, 0.85);
   souffler(m, 0.35);

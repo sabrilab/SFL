@@ -656,7 +656,28 @@ levés, et la balle s'arrêtait net. Aucun clip maintenant (sauf la tête) : hui
   arrivent, 82 % avant.
 - **Régler un contrôle** : ses lignes dans `PRISES` ou `AIR`, puis dans `STYLES` ou `AIRS`, puis `npx tsx tools/jeu-banc.ts --vite`
   (« Contrôle orienté », « Gestes au bon pied ») et `npx tsx tools/jeu-banc-contacts.ts --graines=31,33`.
-- Empreinte de la graine 7 : `8b9b1be8`.
+
+### Les duels (lot 8, 22/12/2026)
+
+Demande : « atteindre un niveau FIFA », « t'inspirer vraiment de FIFA Volta dans la dynamique et le rig ». Un duel, c'est deux corps
+qui se lisent, pas deux aimants qui se repoussent.
+
+- **La garde du défenseur** (`sim/garde.js` pour les pieds, `sim/defense.js` pour la décision) : bas, un pied devant l'autre, en pas
+  chassés ; il reste entre le porteur et son but (`tenir`), recule de trois quarts, se retourne quand il est passé, et n'y va que
+  quand la balle s'écarte. L'IA, un humain qui tient la touche « contenir » et le 1 contre 1 de la rue s'en servent.
+- **L'épaule** (`sim/epaule.js`, `EPAULE`) : deux joueurs lancés côte à côte près de la balle s'appuient l'un sur l'autre, 1,1 s au plus.
+  Le poids, l'avance et la touche « épaule » décident ; le perdant est bousculé d'un pas (`j.bousc`), sans tomber.
+- **Protéger sa balle** (`sim/bouclier.js`, `BOUCLIER`) : le stick lâché avec un adversaire sur lui (aides ≥ 1), il se met de profil
+  entre l'autre et la balle, le bras ouvert ; il repart dès que le stick revient. Le défenseur lui pose la main dans le dos.
+- **Se contourner** (`contourner`, `sim/contacts.js`) : deux adversaires face à face passent chacun d'un côté, en glissant l'un le long
+  de l'autre. Avant, ils se poussaient sur place 13 fois par match.
+- **Le petit pont** (`sim/pont.js`, `PONT`) : il attend que les jambes de l'autre s'ouvrent (un pas chassé, un tacle debout, une feinte),
+  la lui passe entre les pieds, le contourne et reprend sa balle derrière lui. Posé en garde, le défenseur a les jambes fermées :
+  il faut une feinte d'abord. Il peut aussi sortir au bouton dribble. L'événement `petitPont` dit s'il est passé (`passe`).
+- **Le dessin** : `rendu/duels.js` (garde, épaule, bousculé, protection, main dans le dos, petit pont), par-dessus la course.
+- **Le banc** : `npx tsx tools/jeu-banc-duels.ts` (15 s) ; « Épaule contre épaule », « Petit pont », « Protection et poussée de dos » dans
+  `npx tsx tools/jeu-banc.ts --vite --partie=reste`.
+- Empreinte de la graine 7 : `fd0d65c3`.
 
 ## Les jongles avec le ballon du match (22/12/2026)
 

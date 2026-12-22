@@ -3,6 +3,7 @@
 // mesure exactement ce que la page montre. Sans three ; aucune allocation par image (l'objet e et ses sous-objets
 // sont gardés dans cache).
 import { allongeBras, mainsMonde, mainsSurBalle } from '../sim/gardien.js';
+import { enGarde } from '../sim/garde.js';
 
 const GESTES = new Set(['geste', 'sol', 'releve', 'pivot']), mainsT = { x: 0, y: 0, z: 0 };
 
@@ -103,8 +104,24 @@ export function etatAnim(M, j, I, porteur, balle, cache, rayon = 0.11, dy = 0) {
   e.heurte = M.t - (j.corpsT ?? -9) < 0.03; // (22/12) un autre corps le touche et le freine (sim/contacts.js)
   // (22/12) il court et ne veut plus aller nulle part : il s'arrête pour de bon (rendu/elan.js)
   const it = j.int;
-  e.stoppe = j.mode === 'loco' && !j.gardien && !(it && (it.dx || it.dz) && it.allure > 0.02) && !(j.crochetT > 0);
+  e.stoppe = j.mode === 'loco' && !j.gardien && !(it && (it.dx || it.dz) && it.allure > 0.02) && !(j.crochetT > 0) && !it?.contenir;
   // (et ce qu'il regarde, s'il doit se tourner vers lui une fois arrêté : rad, vu de son cap)
   e.ecartR = it?.regard ? Math.atan2(it.regard.x - j.p.x, it.regard.z - j.p.z) - I.cap : 0;
+  // (22/12) épaule contre épaule (sim/epaule.js), et celui qu'on vient de bousculer (rendu/duels.js)
+  e.epaule = j.ep ?? null;
+  e.bousc = j.bousc && M.t - j.bousc.t < 0.9 && M.t >= j.bousc.t ? Object.assign((cache.bousc ??= {}), { x: j.bousc.x, z: j.bousc.z, f: j.bousc.f, age: M.t - j.bousc.t, t0: j.bousc.t }) : null;
+  // (22/12) la balle lui passe entre les jambes (sim/pont.js) : depuis quand, quand elle est sous lui, et de quel côté l'autre s'en va
+  const po = j.ponte, ap = po ? M.t - po.t : -1;
+  e.ponte = po && ap >= 0 && ap < po.passe - po.t + 0.75 && j.mode === 'loco' ? Object.assign((cache.po ??= {}), { age: ap, tp: po.passe - po.t, l: po.c * (po.uz * Math.cos(I.cap) + po.ux * Math.sin(I.cap)) }) : null;
+  // (22/12) il protège sa balle (sim/bouclier.js) : de quel côté est l'autre, et où il est, affiché
+  const bq = porteur === j ? j.bq : null, bo = bq ? M.joueurs[bq.o] : null;
+  e.bouclier = bo ? Object.assign((cache.bq ??= {}), { c: bq.c, x: bo.p.x, z: bo.p.z, t: M.t - bq.t }) : null;
+  // et celui qui est contre son dos : une main sur lui
+  const pd = porteur && porteur !== j && porteur.bq?.o === j.i && !j.gardien ? porteur : null;
+  e.contreDos = pd && Math.hypot(pd.p.x - I.x, pd.p.z - I.z) < 1.15 ? Object.assign((cache.cd ??= {}), { x: pd.p.x, z: pd.p.z, cap: pd.cap, c: pd.bq.c }) : null;
+  // (22/12) en garde, face au porteur (rendu/duels.js) : de tout son cœur à moins de 4 m de la balle, plus droit de loin
+  const glisse = enGarde(j, porteur === j);
+  e.garde = glisse && !j.ep && !bo ? 1 - 0.65 * Math.max(0, Math.min(1, (Math.hypot(I.x - M.balle.p.x, I.z - M.balle.p.z) - 4) / 5)) : 0;
+  e.gCote = j.gCote; e.gLat = j.gLat; e.gx = glisse ? j.gX : e.vx; e.gz = glisse ? j.gZ : e.vz; e.ga = j.gA; // (de quel côté, la vitesse qu'il veut, ce qu'il y met : ses pas en dépendent)
   return e;
 }
