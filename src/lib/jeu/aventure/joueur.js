@@ -53,6 +53,8 @@ export const POSES = {
   tombe: (t) => { const w = (f, a) => Math.sin(t * f) * a; return { spine: [['x', 6]], head: [['x', 8]], ...o('arm', (s) => [['z', s * (-14 + w(8 + s, 5))], ['y', s * -14]]), ...o('forearm', (s) => [['z', s * 14], ['y', s * -20]]), leftupleg: [['x', -38]], leftleg: [['x', 52]], rightupleg: [['x', -12]], rightleg: [['x', 30]], ...o('foot', () => [['x', 18]]) }; },
   // le ballon sous le bras droit, contre la hanche
   tient: { rightarm: [['z', 60], ['y', -14]], rightforearm: [['y', 62], ['z', 12]], righthand: [['y', 8]] },
+  // sous son parapluie : le coude au corps, la main devant l'épaule
+  abri: { rightarm: [['z', 66], ['y', 26]], rightforearm: [['x', -20], ['y', 58], ['z', -64]], righthand: [['z', -8]] },
   // pendu sous la voile : bras levés aux commandes, jambes souples
   voile: (t, tx) => { const w = (f, a) => Math.sin(t * f) * a; return { spine: [['x', 4]], head: [['x', 10]], ...o('arm', (s) => [['z', s * 62 - tx * 10], ['y', s * -18]]), ...o('forearm', (s) => [['z', s * 26 + w(2.1, 2)]]), ...o('upleg', (s) => [['x', -16 + w(1.6 + s * 0.2, 5)], ['z', s * 4 + tx * 9]]), ...o('leg', (s) => [['x', 24 + w(1.9 + s * 0.3, 7)]]), ...o('foot', () => [['x', 22]]) }; },
 };

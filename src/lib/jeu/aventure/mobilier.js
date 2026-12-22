@@ -14,10 +14,10 @@ import { alea, toile, souder } from './matieres.js';
 
 const lin = (c) => { const k = new THREE.Color(c); return [k.r, k.g, k.b]; }, enC = (c) => (typeof c === 'string' ? lin(c) : c), PEINT = [1, 1, 1];
 const teindre = (g, c) => { const k = enC(c), n = g.attributes.position.count, a = new Float32Array(n * 3); for (let i = 0; i < n; i++) a.set(k, i * 3); g.setAttribute('color', new THREE.BufferAttribute(a, 3)); return g.index ? g.toNonIndexed() : g; };
-const bte = (l, h, p, x, y, z, c, ry = 0, rz = 0) => teindre(new THREE.BoxGeometry(l, h, p).rotateZ(rz).rotateY(ry).translate(x, y, z), c);
+export const bte = (l, h, p, x, y, z, c, ry = 0, rz = 0) => teindre(new THREE.BoxGeometry(l, h, p).rotateZ(rz).rotateY(ry).translate(x, y, z), c);
 const tub = (r0, r1, h, x, y, z, c, n = 8) => teindre(new THREE.CylinderGeometry(r1, r0, h, n, 1, false).translate(x, y + h / 2, z), c);
 /** Un tuyau de a à b. */
-const tuyau = (a, b, r0, r1, c, n = 6) => { const A = new THREE.Vector3(...a), d = new THREE.Vector3(...b).sub(A), l = d.length(); return teindre(new THREE.CylinderGeometry(r1, r0, l, n, 1, true).translate(0, l / 2, 0).applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize())).translate(...a), c); };
+export const tuyau = (a, b, r0, r1, c, n = 6) => { const A = new THREE.Vector3(...a), d = new THREE.Vector3(...b).sub(A), l = d.length(); return teindre(new THREE.CylinderGeometry(r1, r0, l, n, 1, true).translate(0, l / 2, 0).applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize())).translate(...a), c); };
 
 /** La matière des objets. vernis : la force du reflet du ciel (les pneus et les plastiques bruts n'en ont pas). */
 export function matiereObjets() {
@@ -86,7 +86,7 @@ const PARC = { nord: [['citadine', 0.6], ['break', 0.28], ['camionnette', 0.12]]
 /** Un lampadaire (le bras vers +x). Rend { geo, tete: [x, y] }. */
 function lampadaire(monde) {
   if (monde === 'tokyo') { // le poteau de béton, ses traverses, son transformateur, la lampe au bout d'un petit bras
-    const b = '#7d7b76', f = '#4a4d50', l = [tub(0.15, 0.1, 9.4, 0, 0, 0, b, 9), tuyau([0, 5.3, 0], [0.95, 5.65, 0], 0.028, 0.022, f), bte(0.52, 0.09, 0.2, 1.16, 5.66, 0, f), bte(0.44, 0.02, 0.15, 1.16, 5.605, 0, [8, 8.6, 9.2]), tub(0.17, 0.17, 0.62, 0.02, 7.1, 0.3, '#9ba0a2', 9)];
+    const b = '#7d7b76', f = '#4a4d50', l = [tub(0.15, 0.1, 9.4, 0, 0, 0, b, 9), tuyau([0, 5.3, 0], [0.95, 5.65, 0], 0.028, 0.022, f), bte(0.52, 0.09, 0.2, 1.16, 5.66, 0, f), bte(0.44, 0.02, 0.15, 1.16, 5.605, 0, [8.6, 8.2, 7.2]), tub(0.17, 0.17, 0.62, 0.02, 7.1, 0.3, '#9ba0a2', 9)];
     for (const y of [8.3, 8.95]) { l.push(bte(0.08, 0.08, 1.7, 0, y, 0, f)); for (const z of [-0.75, -0.35, 0.35, 0.75]) l.push(tub(0.03, 0.022, 0.13, 0, y + 0.04, z, '#d8d6cf', 5)); } l.push(bte(0.02, 0.95, 0.24, 0.155, 1.9, 0, '#d7b21c')); return { geo: souder(l), tete: [1.16, 5.6] };
   }
   const m = monde === 'rio' ? '#8b8d8c' : '#474d50', l = [tub(0.105, 0.095, 0.95, 0, 0, 0, m, 9), tub(0.066, 0.042, 6.6, 0, 0.9, 0, m, 8), tuyau([0, 7.4, 0], [0.55, 7.78, 0], 0.036, 0.032, m), tuyau([0.55, 7.78, 0], [1.3, 7.84, 0], 0.032, 0.028, m), bte(0.66, 0.075, 0.23, 1.5, 7.83, 0, m), bte(0.52, 0.02, 0.17, 1.52, 7.783, 0, monde === 'rio' ? [9.5, 7.6, 5] : [10.5, 6.9, 3.4])];
@@ -151,8 +151,8 @@ const enseigneFrites = () => unefois('frites', () => { const [c, x] = toile(512,
  * Rend { lots: [{ geo, mat, l, max, rayon, ombre, loin?, vernis?, lumiere? }], autos, mats, obstacles: [[l, r, h]], groupe, lampes }.
  */
 export function meubler({ d, monde, solide, hors, pres, vitrines, portes, fin, U, r, promenade }) {
-  const lots = [], obstacles = [], extra = new THREE.Group(), lampes = [], vide = (x, z, e) => !solide.hauteur(x, z) && !solide.hauteur(x + e, z) && !solide.hauteur(x - e, z) && !solide.hauteur(x, z + e) && !solide.hauteur(x, z - e), tirer = (l) => l[Math.floor(r() * l.length)], couleurs = (l) => l.map((c) => new THREE.Color(c));
-  const objets = matiereObjets(), laque = matiereObjets(), T = couleurs(PEINTURES[monde]), autos = [], mats = [], bancs = [], poubelles = [], bornes = [], panneaux = [], lot = (geo, mat, l, max, rayon, plus = {}) => { if (l.length) lots.push({ geo, mat, l, max, rayon, ombre: true, ...plus }); };
+  const lots = [], obstacles = [], extra = new THREE.Group(), lampes = [], vide = (x, z, e) => !solide.hauteur(x, z) && !solide.hauteur(x + e, z) && !solide.hauteur(x - e, z) && !solide.hauteur(x, z + e) && !solide.hauteur(x, z - e), tirer = (l) => l[Math.floor(r() * l.length)], couleurs = (l, k = 1) => l.map((c) => new THREE.Color(c).multiplyScalar(k));
+  const objets = matiereObjets(), laque = matiereObjets(), T = couleurs(PEINTURES[monde], 0.66), autos = [], mats = [], bancs = [], poubelles = [], bornes = [], panneaux = [], lot = (geo, mat, l, max, rayon, plus = {}) => { if (l.length) lots.push({ geo, mat, l, max, rayon, ombre: true, ...plus }); };
   const quel = () => { let t = r(); for (const [n, p] of PARC[monde]) if ((t -= p) < 0) return n; return PARC[monde][0][0]; };
   for (const q of d.routes) {
     if (q.l < 4.5) continue; let reste = 4, total = 0; for (let k = 2; k < q.p.length; k += 2) total += Math.hypot(q.p[k] - q.p[k - 2], q.p[k + 1] - q.p[k - 1]); let fait = 0;
@@ -171,9 +171,9 @@ export function meubler({ d, monde, solide, hors, pres, vitrines, portes, fin, U
     }
   }
   for (const [n] of PARC[monde]) { const l = autos.filter((a) => a.type === n), k = l.length / Math.max(1, autos.length); lot(voiture(n), laque, l, Math.ceil((fin ? 95 : 40) * Math.max(0.2, k * 1.3)), fin ? 70 : 46, { loin: { geo: voiture(n, true), max: Math.ceil((fin ? 330 : 130) * Math.max(0.2, k * 1.3)), rayon: fin ? 300 : 170 }, vernis: LAQUE }); }
-  const L = lampadaire(monde), froid = monde === 'tokyo', teinte = froid ? [0.82, 0.92, 1] : monde === 'rio' ? [1, 0.82, 0.56] : [1, 0.68, 0.36], tetes = mats.map((q) => ({ x: q.x + Math.cos(q.r) * L.tete[0], z: q.z - Math.sin(q.r) * L.tete[0], r: 0 }));
+  const L = lampadaire(monde), froid = monde === 'tokyo', teinte = froid ? [1, 0.93, 0.8] : monde === 'rio' ? [1, 0.82, 0.56] : [1, 0.68, 0.36], tetes = mats.map((q) => ({ x: q.x + Math.cos(q.r) * L.tete[0], z: q.z - Math.sin(q.r) * L.tete[0], r: 0 }));
   lot(L.geo, objets, mats, fin ? 190 : 90, fin ? 360 : 210); { const f = faisceau(U, L.tete[1], teinte); lot(f.geo, f.mat, tetes, fin ? 40 : 16, fin ? 110 : 70, { ombre: false, lumiere: true }); }
-  for (const q of tetes) lampes.push({ x: q.x, z: q.z, r: 15, c: froid ? [1.15, 1.25, 1.35] : monde === 'rio' ? [3.2, 2.45, 1.5] : [3.4, 2.1, 0.95] });
+  for (const q of tetes) lampes.push({ x: q.x, z: q.z, r: 15, c: froid ? [1.5, 1.36, 1.12] : monde === 'rio' ? [3.2, 2.45, 1.5] : [3.1, 2.1, 1.1] });
   lot(banc(), objets, bancs, fin ? 40 : 18, fin ? 110 : 60); lot(corbeille(), objets, poubelles, fin ? 40 : 18, fin ? 90 : 50); lot(potelet(), objets, bornes, fin ? 160 : 70, fin ? 90 : 50);
   // les panneaux d'affichage : quatre affiches, éclairées la nuit
   { const cadre = [0.5, 0.06], A = matiereImage(affiches(), 'affiches', { choix: 4, jour: 0.1, nuit: 1.15 }), g = sansCouleur([plaque(1.3, 1.94, 0.16, 1.72, [0.01, 0.252, 0.99, 0.994], cadre), plaque(1.42, 2.1, 0.12, 1.72, [0.5, 0.06, 0.5, 0.06], cadre), plaque(0.34, 0.7, 0.12, 0.35, [0.5, 0.06, 0.5, 0.06], cadre)]); lot(g, A, panneaux, fin ? 40 : 18, fin ? 220 : 120, { sansCouleur: true }); for (const q of panneaux) lampes.push({ x: q.x, z: q.z, r: 4.6, c: [0.9, 0.86, 0.8] }); }

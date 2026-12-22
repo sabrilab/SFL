@@ -247,15 +247,15 @@ export function matiereBatiments(Sol, monde, demi) {
         if (bou > .5 && y < 3.35) {
           float k = bou - 1.; vec2 cel = vec2(mod(k, 2.), floor(k * .5)); float dv = min(L * .5 - .22, 6.5), x = u - L * .5; vec3 fond = texture2D(tMots, vec2((cel.x + .02) * .5, 1. - (cel.y + .5) / 8.)).rgb;
           vec3 cadreV = h1(a * 19.) < .5 ? fond * .8 : vec3(.045, .045, .05); c = mix(c, cadreV, step(abs(x), dv + .14)); if (abs(x) < dv + .14) gBo = vec2(0.);
-          if (y > 2.62 && y < 3.2 && abs(x) < dv + .14) { float ux = clamp(x / 4.64, -.49, .49) + .5; vec3 e = texture2D(tMots, vec2((cel.x + ux) * .5, 1. - (cel.y + 1. - (y - 2.62) / .58) / 8.)).rgb; c = e; gEm += e * (uAllume * 2.1 + .06); c *= 1. - .4 * bande(y, 3.14, 3.3, .02); }
+          if (y > 2.62 && y < 3.2 && abs(x) < dv + .14) { float ux = clamp(x / 4.64, -.49, .49) + .5; vec3 e = texture2D(tMots, vec2((cel.x + ux) * .5, 1. - (cel.y + 1. - (y - 2.62) / .58) / 8.)).rgb; c = e; gEm += e * (uAllume * 1.35 + .05); c *= 1. - .4 * bande(y, 3.14, 3.3, .02); }
           else if (y < 2.52 && y > .32) { // la vitrine, ses montants, la boutique derrière
             float w = max(dv * 2. / max(1., floor(dv * 2. / 1.7 + .5)), .4), i = floor((x + dv) / w); vec2 p = vec2(x + dv - (i + .5) * w, y - 1.42), d = vec2(w * .5 - .045, 1.08); float dehors = bt(p, d, aa);
             if (dehors > .001) { float co; vec3 q = creux(p, d, .16, pl, co); vec3 o;
               if (co > .5) o = cadreV * (co > 1.5 && co < 2.5 ? .3 : .6);
               else { vec2 g = vec2(q.x + p.x * 0. + x - p.x, q.y); vec3 B = vec3(dv, 1.3, 3.6), s = vec3(v.x < 0. ? -1. : 1., v.y < 0. ? -1. : 1., 1.), t = vec3((B.xy - s.xy * clamp(g, -B.xy + .05, B.xy - .05)) / max(abs(v.xy), vec2(.001)), B.z / v.z); float z = min(t.x, min(t.y, t.z)); vec3 f = vec3(g, 0.) + v * z;
-                vec3 ton = lampeDe(.65 + .2 * h1(a * 3.)), cc = mix(vec3(.66, .60, .52), fond + .18, .35); vec2 et = z >= t.z ? f.xy : f.zy;
-                if (z >= t.y) cc = v.y > 0. ? vec3(.9) : vec3(.34, .28, .22); else { vec2 r = et / vec2(.17, .36), ir = floor(r), fr2 = fract(r); float hh = h2(ir + a * 91.); vec3 obj = vec3(h2(ir + 1.3), h2(ir + 4.1), h2(ir + 7.7)); obj = mix(vec3(dot(obj, vec3(.33))), obj, .42) * vec3(.92, .84, .74); cc = mix(cc * .5, obj, step(fr2.y, .30 + hh * .5) * step(abs(fr2.x - .5), .40) * step(.12, hh)); cc = mix(cc, vec3(.55, .44, .32), step(.90, fr2.y)); }
-                float fr3 = .05 + .95 * pow(1. - v.z, 5.), force = .16 * gJour + .20 + uAllume * .95; vec3 dd = cc * ton * force * (1.15 - .14 * f.z); if (z >= t.y && v.y > 0.) dd += ton * (.5 + uAllume * 2.2) * step(.72, fract(f.x / 1.4)) * step(abs(fract(f.z / 1.8) - .5), .06);
+                vec3 ton = lampeDe(.65 + .2 * h1(a * 3.)), cc = mix(vec3(.60, .54, .46), fond + .10, .16); vec2 et = z >= t.z ? f.xy : f.zy;
+                if (z >= t.y) cc = v.y > 0. ? vec3(.9) : vec3(.34, .28, .22); else { vec2 r = et / vec2(.115, .34), ir = floor(r), fr2 = fract(r); float hh = h2(ir + a * 91.); vec3 obj = vec3(h2(ir + 1.3), h2(ir + 4.1), h2(ir + 7.7)); obj = mix(vec3(dot(obj, vec3(.33))), obj, .34) * vec3(.80, .70, .60) * (.45 + .75 * hh); cc = mix(cc * .5, obj, step(fr2.y, .30 + hh * .5) * step(abs(fr2.x - .5), .40) * step(.12, hh)); cc = mix(cc, vec3(.55, .44, .32), step(.90, fr2.y)); }
+                float fr3 = .05 + .95 * pow(1. - v.z, 5.), force = .16 * gJour + .18 + uAllume * .62; vec3 dd = cc * ton * force * (1.15 - .14 * f.z); if (z >= t.y && v.y > 0.) dd += ton * (.5 + uAllume * 1.7) * step(.72, fract(f.x / 1.4)) * step(abs(fract(f.z / 1.8) - .5), .06);
                 o = vec3(0.); gEm += mix(mix(dd, vec3(.55, .48, .38) * ton * force, smoothstep(50., 110., dist)), reflete(V, N0, h1(a + i)), fr3) * dehors; }
               c = mix(c, o, dehors); noirV = 1. - dehors * step(co, .5); vit = 1.; } }
           else if (y <= .32) c = mix(c, cadreV * .7, step(abs(x), dv + .14));
@@ -326,7 +326,7 @@ export function matiereBatiments(Sol, monde, demi) {
           // des bureaux : des bandeaux de verre ; ou un mur-rideau entier
           bool rideau = st > 6.; float tr = L / nT, et = H / nE; vec2 id = vec2(floor(u / tr), min(floor(y / et), nE - 1.)), p = vec2(u - (id.x + .5) * tr, y - (id.y + .5) * et), d = rideau ? vec2(tr * .5 - .035, et * .5 - .045) : vec2(tr * .5 - .05, et * .29), q = vec2(p.x, p.y - (rideau ? 0. : .12)); gs = h2(id + a * 71.);
           if (!rideau) { c *= 1. - .28 * bande(p.y, -.02 - d.y - .10, .12 - d.y, .04) * moy; c = mix(c, c * .75, step(abs(abs(p.x) - tr * .5), .012) * fin); } else c = vec3(.055, .06, .065);
-          float e = bt(q, d, aa); if (e > .001) { float co; vec3 r = creux(q, d, rideau ? .04 : .12, pl, co), o = vec3(.06); float cl = 0.; if (co < .5) { cl = 1.; o = vec3(0.); float al = step(h2(vec2(floor(id.x / 4.), id.y) + a * 17.), uFenetres * .80) * .999; // (les bureaux s'allument par plateaux)
+          float e = bt(q, d, aa); if (e > .001) { float co; vec3 r = creux(q, d, rideau ? .04 : .12, pl, co), o = vec3(.06); float cl = 0.; if (co < .5) { cl = 1.; o = vec3(0.); float al = step(h2(vec2(floor(id.x / 4.), id.y) + a * 17.), uFenetres * .62) * (.55 + .449 * h1(id.y * 7. + a * 9.)); // (les bureaux s'allument par plateaux)
               if (rideau && r.y < -d.y + .85) { cl = .35; o = vec3(.075, .095, .105); gEm += reflete(V, N0, gs) * (.10 + .7 * pow(1. - v.z, 4.)) * e; } else { vec3 g3 = vitre(r.xy, d, v, V, N0, gs, dist, al, 1.); if (rideau) g3 = mix(g3, reflete(V, N0, gs) * vec3(.80, .95, 1.), .26); gEm += g3 * e; } } c = mix(c, o, e); noirV = 1. - cl * e; vit = e; }
         } else if (st > 4.5 && st < 5.5 && nT > .5) {
           // une église : des lancettes entre les contreforts, des vitraux

@@ -29,7 +29,7 @@ export function soleilA(h, monde = 'nord') {
 
 // ── les couleurs du ciel selon la hauteur du soleil (degrés) : zénith, horizon, lueur autour du soleil ──
 const PALIERS = [
-  { e: -14, z: '#0a1633', h: '#1c2d4e', l: '#000000', c: '#ff5a24', i: 0, amb: 0.95 },
+  { e: -14, z: '#091226', h: '#1a263f', l: '#000000', c: '#ff5a24', i: 0, amb: 0.8 },
   { e: -6, z: '#1b3a78', h: '#7a6f96', l: '#8a3a2c', c: '#ff5a24', i: 0, amb: 1.15 },
   { e: -1.5, z: '#365f9f', h: '#f09a6a', l: '#ff7434', c: '#ff5a24', i: 0, amb: 1.5 },
   { e: 2, z: '#4a7ab6', h: '#ffb77c', l: '#ff8a40', c: '#ff7d3c', i: 2.2, amb: 1.75 },
@@ -42,9 +42,9 @@ function palier(e) {
   let k = 1; while (PALIERS[k].e < e) k++; const A = PALIERS[k - 1], B = PALIERS[k], t = (e - A.e) / (B.e - A.e);
   return { z: mel(A.z, B.z, t), h: mel(A.h, B.h, t), l: mel(A.l, B.l, t), c: mel(A.c, B.c, t), i: A.i + (B.i - A.i) * t, amb: A.amb + (B.amb - A.amb) * t };
 }
-const GRIS = { jour: [lin('#8b959d'), lin('#b6bdc2')], nuit: [lin('#10151f'), lin('#232a38')] }, LUNE = lin('#8fb0ff');
+const GRIS = { jour: [lin('#8b959d'), lin('#b6bdc2')], nuit: [lin('#10151f'), lin('#232a38')] }, LUNE = lin('#a3b6ea');
 // la ville éclaire les nuages par-dessous, la nuit : orange au Nord, doré à Rio, rose à Tokyo
-const HALO_VILLE = { nord: lin('#5e4a2e'), rio: lin('#6b4c2c'), tokyo: lin('#554460') };
+const HALO_VILLE = { nord: lin('#463c30'), rio: lin('#6b4c2c'), tokyo: lin('#40394a') };
 
 /**
  * Tout ce que la scène doit savoir d'un instant. h : l'heure ; couvert, pluie, mouille : 0 à 1.
@@ -58,7 +58,7 @@ export function ambiance({ h, couvert = 0, pluie = 0, mouille = 0, monde = 'nord
   const lune = e < -2.2, disque = dir(e, a), soleil = lune ? dir(48, -38) : dir(Math.max(7, e), a), n = couvert * 0.94;
   const gz = mel(GRIS.nuit[0], GRIS.jour[0], jour), gh = mel(GRIS.nuit[1], GRIS.jour[1], jour), ville = HALO_VILLE[monde];
   const zenith = mel(p.z, gz, n), horizon = mel(p.h, gh, n * 0.92).map((v, k) => v + ville[k] * nuit * (0.32 + 0.9 * couvert));
-  const force = lune ? 1.0 * lisse(-2.2, -9, e) * (1 - 0.85 * couvert) : p.i * (1 - 0.95 * lisse(0.25, 1, couvert) - 0.2 * lisse(0, 0.4, couvert) * (couvert < 0.25 ? 1 : 0.0));
+  const force = lune ? 0.62 * lisse(-2.2, -9, e) * (1 - 0.85 * couvert) : p.i * (1 - 0.95 * lisse(0.25, 1, couvert) - 0.2 * lisse(0, 0.4, couvert) * (couvert < 0.25 ? 1 : 0.0));
   const allume = Math.max(1 - lisse(-3, 5, e), lisse(0.8, 1, couvert) * lisse(26, 12, e) * 0.8);
   // le soir, deux fenêtres sur trois ; après minuit, une sur six ; par temps gris, quelques-unes
   const tard = h > 12 ? lisse(24.4, 21.8, h) : lisse(5.6, 7, h), fenetres = allume * (0.15 + 0.5 * tard);

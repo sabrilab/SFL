@@ -20,6 +20,7 @@ import { creerSol } from './sol.js';
 import { monterVille } from './ville.js';
 import { toile } from './matieres.js';
 import { creerLumiere, appliquer, eclairerCorps, creerPres, creerOmbreLoin, creerReflet, creerPieds } from './lumiere.js';
+import { creerMeteo } from './meteo.js';
 import { creerTemps, ambiance, DEPARTS_TEMPS, NOMS_TEMPS } from './temps.js';
 import { VILLES, villesDe } from './geo.js';
 import { creerVoute, creerNuages, creerVent, creerColonne, creerVoile, NUAGES_Y } from './ciel.js';
@@ -59,12 +60,12 @@ export async function creerAventure(boite, { apparence = null, progression, mond
   if (NOMS_TEMPS[tempsVoulu]) { temps.regler(...NOMS_TEMPS[tempsVoulu]); temps.T.vitesse = 0; } else if (!depart || !(monde in CHUTES)) reveil();
   const hemi = new THREE.HemisphereLight(), soleil = new THREE.DirectionalLight(); scene.add(hemi, soleil, soleil.target); hemi.layers.enable(1); soleil.layers.enable(1);
   const OMBRE = fin ? 46 : 30, RECUL = 210; soleil.castShadow = true; soleil.shadow.mapSize.setScalar(fin ? 2048 : 1024); Object.assign(soleil.shadow.camera, { left: -OMBRE, right: OMBRE, top: OMBRE, bottom: -OMBRE, near: 1, far: 430 }); soleil.shadow.bias = -0.0005; soleil.shadow.normalBias = 0.06;
-  const voute = creerVoute(U), sol = creerSol(monde, U), vent = creerVent(), nuages = creerNuages(DEPART.x, DEPART.z, fin ? 90 : 60, U); scene.add(voute.mesh, sol.mesh, vent.mesh, nuages.mesh);
+  const voute = creerVoute(U), sol = creerSol(monde, U), vent = creerVent(), nuages = creerNuages(DEPART.x, DEPART.z, fin ? 90 : 60, U), meteo = creerMeteo(U, { monde, fin, reduit }); scene.add(voute.mesh, sol.mesh, vent.mesh, nuages.mesh, meteo.groupe);
   // ce qui suit le joueur : la lumière des lampes autour de lui, les longues ombres, ce que montrent les flaques
   const pres = creerPres(renderer, U), ombreLoin = creerOmbreLoin(renderer, U, { taille: fin ? 2048 : 1024, demi: fin ? 260 : 190 }), reflet = creerReflet(renderer, U, { largeur: fin ? 720 : 400 }); let qualite = 2; // (2 : tout ; 1 : sans reflets ; 0 : sans lueurs)
   // l'image finie : la même que celle des matchs (rendu/image.js), réglée sur l'heure
   const image = creerImage(renderer, { msaa: fin ? 4 : 0, lissage: !fin }); let gradue = '';
-  function graduer(nuit, gris, dedans) { const k = `${nuit.toFixed(2)}|${gris.toFixed(2)}|${dedans}`; if (k === gradue) return; gradue = k; const m = (a, b) => a + (b - a) * nuit; image.regler({ halo: dedans ? 0.4 : m(0.46, 0.85), seuil: m(1.3, 1.05), contraste: m(0.42, 0.3), couleur: m(0.16 - 0.1 * gris, 0.1), froid: [m(0.97, 0.93), m(0.99, 0.985), m(1.045, 1.1)], chaud: [1.03, 1.0, 0.96], vignette: 0.16, nettete: 0.3 }); }
+  function graduer(nuit, gris, dedans) { const k = `${nuit.toFixed(2)}|${gris.toFixed(2)}|${dedans}`; if (k === gradue) return; gradue = k; const m = (a, b) => a + (b - a) * nuit; image.regler({ halo: dedans ? 0.4 : m(0.46, 0.85), seuil: m(1.3, 1.05), contraste: m(0.42, 0.3), couleur: m(0.16 - 0.1 * gris, 0.1), froid: [m(0.99, 0.955), m(0.997, 0.99), m(1.02, 1.07)], chaud: [1.03, 1.0, 0.965], vignette: 0.16, nettete: 0.3 }); }
 
   let prog = progression, fini = false, phase = depart ? 'sol' : 'chute', cible = null, proche = null, T = 0, ville = null, monteEnCours = null, jeu = null, boutique = null, dansBoutique = null, message = null, charge = 0, pause = false;
   const porte = () => ({ tenue: objet(prog.porte.maillot)?.tenue ?? 'noirs', crampons: objet(prog.porte.crampons)?.couleur ?? '#1b1b1e' });
@@ -79,7 +80,7 @@ export async function creerAventure(boite, { apparence = null, progression, mond
   villes.reduce((p, n) => p.then(() => (fini ? null : sol.autour(n))), Promise.resolve()).catch(() => {});
 
   // ── les missions : leur colonne de lumière, leur place exacte une fois la ville montée ──
-  const missions = MISSIONS.map((m) => { const v = VILLES[m.ville], c = creerColonne(m.or ? '#ffce6a' : m.type === 'boutique' ? '#9fd6ff' : estRue(m) ? '#ffffff' : '#ff8a4c', m.or); const loc = { x: v.x + (m.lon - v.lon) * v.kx, z: v.z - (m.lat - v.lat) * 111240 }; c.position.set(loc.x, 0, loc.z); scene.add(c); return { m, x: loc.x, z: loc.z, colonne: c, place: null, gens: null, vu: { id: m.id, x: 0, y: 0, d: 0, e: 0, on: false } }; });
+  const missions = MISSIONS.map((m) => { const v = VILLES[m.ville], c = creerColonne(m.or ? '#ffce6a' : m.type === 'boutique' ? '#9fd6ff' : estRue(m) ? '#ffffff' : '#ff8a4c', m.or, U); const loc = { x: v.x + (m.lon - v.lon) * v.kx, z: v.z - (m.lat - v.lat) * 111240 }; c.position.set(loc.x, 0, loc.z); scene.add(c); return { m, x: loc.x, z: loc.z, colonne: c, place: null, gens: null, vu: { id: m.id, x: 0, y: 0, d: 0, e: 0, on: false } }; });
   const parId = new Map(missions.map((q) => [q.m.id, q]));
   /** La prochaine mission de l'histoire : la première, dans l'ordre, qui n'est pas faite (hors boutiques). */
   const prochaine = () => missions.find((q) => q.m.type !== 'boutique' && !prog.faites[q.m.id]) ?? parId.get('finale') ?? missions[0];
@@ -229,7 +230,7 @@ export async function creerAventure(boite, { apparence = null, progression, mond
     // (il s'envole loin : ils sont déjà là où il va tomber)
     if (V && V !== seme && V.monte && V.u > 0.3) { seme = V; if (V.a.d > 55) foule.semer(V.a.x1, V.a.z1); }
     if (foule && !dansBoutique && (!air || pos.y < 400)) { J.x = pos.x; J.y = air ? 99 : pos.y; J.z = pos.z; J.vx = jeu ? 0 : vit.x; J.vz = jeu ? 0 : vit.z; foule.avancer(dt, J, sousLesYeux); }
-    vueP.maj(foule, dt, cam, { actif: !dansBoutique && pos.y < 260, charger: !!ville && !V && !balade?.charge });
+    vueP.maj(foule, dt, cam, { actif: !dansBoutique && pos.y < 260, charger: !!ville && !V && !balade?.charge, pluie: A?.pluie ?? 0 }); meteo.abriter(vueP.abris);
   }
 
   function autour() { // au sol : les gens s'approchent quand on s'approche ; la mission à portée
@@ -298,7 +299,7 @@ export async function creerAventure(boite, { apparence = null, progression, mond
     if (!dansBoutique) for (const q of missions) if (q.gens && q !== jeu?.q) for (const g of q.gens) { const d = Math.hypot(g.racine.position.x - pos.x, g.racine.position.z - pos.z); g.racine.visible = d < 90; if (d < 60) { if (g.bravo > 0 && (g.bravo -= dt) <= 0) g.boucle(g.repos, 0.4); g.update(dt); } if (q.m.type !== 'jongles' && d < 9) g.racine.rotation.y += angle(Math.atan2(pos.x - g.racine.position.x, pos.z - g.racine.position.z) - g.racine.rotation.y) * Math.min(1, dt * 2.5); }
     const y = cam.position.y; cam.near = phase === 'chute' ? 1.2 : phase === 'voile' ? 0.5 : 0.18; cam.far = air ? 42000 : 7000; cam.updateProjectionMatrix();
     temps.avancer(dt); A = temps.lire(); appliquer(U, A, { soleil, hemi, brouillard: scene.fog, haut: y }); U.uT.value = T; const dansNuage = Math.max(0, 1 - Math.abs(y - NUAGES_Y) / 230) * (phase === 'chute' ? 1 : 0); if (dansNuage) { U.uBrume.value.x *= 1 - dansNuage * 0.99; U.uBrume.value.y *= 1 - dansNuage * 0.86; }
-    voute.maj(cam); nuages.maj(y); // le vent de la chute, et celui de la frappe : ses filets filent à l'envers de la course
+    voute.maj(cam); nuages.maj(y); meteo.maj(cam, dt, A, { dehors: !dansBoutique, muet: son.muet }); // le vent de la chute, et celui de la frappe : ses filets filent à l'envers de la course
     const V = !air && !jeu && !dansBoutique ? balade?.vol : null; if (V?.monte) vent.mesh.quaternion.setFromUnitVectors(HAUT, tmp.set(-V.dx * Math.cos(V.pente), -Math.sin(V.pente), -V.dz * Math.cos(V.pente))); else vent.mesh.quaternion.identity();
     vent.maj(moi.racine.position, dt, reduit ? 0 : phase === 'chute' ? Math.min(1, Math.abs(corps.vy) / 160) : V?.monte ? borne((V.v - 24) / 60, 0, 1) : 0);
     sol.uniformes.aVille.value = ville ? vers(sol.uniformes.aVille.value, 1, dt, 2) : 0; if (ville) ville.maj(pos.x - ville.o.x, pos.z - ville.o.z, pos.y);
@@ -346,7 +347,7 @@ export async function creerAventure(boite, { apparence = null, progression, mond
     majProgression(p) { const a = prog.porte; prog = p; if (a.crampons !== p.porte.crampons) moi.chausser(porte().crampons); if (a.maillot !== p.porte.maillot) return rhabiller(); return null; },
     retomber() { quitterRue(); sortir(); if (temps.T.vitesse) reveil(); vueB.rendre(); phase = 'chute'; cible = prochaine(); foule?.semer(cible.x, cible.z); pos.set(DEPART.x, DEPART.y, DEPART.z); vit.set(0, 0, 0); corps.vy = -260; ballon.visible = false; vueCam.a = Math.atan2(cible.x - pos.x, cible.z - pos.z); vueCam.manuel = 0; etat(); },
     pauser(v) { pause = v; avant = performance.now(); etat(); },
-    detruire() { fini = true; cancelAnimationFrame(raf); clearTimeout(fermer); ro.disconnect(); document.removeEventListener('visibilitychange', cache); jeu?.finir(); son.detruire(); vueB.liberer(); vueP.liberer(); for (const q of missions) oublierGens(q); ville?.liberer(); for (const b of boutiques.values()) b.liberer(); sol.liberer(); nuages.liberer(); pres.liberer(); ombreLoin.liberer(); reflet.liberer(); pieds.liberer(); image.dispose(); renderer.dispose(); renderer.forceContextLoss(); toileEl.remove(); },
-    _test: { pas, geler(v) { gele = v; avant = performance.now(); }, avancer(n, dt = 1 / 30) { for (let k = 0; k < n; k++) pas(dt); dessiner(); surImage?.(vue); }, dessiner, pos, corps, vueCam, cam, scene, renderer, U, temps, voute, image, presCarte: pres, ombreLoin, get A() { return A; }, get moi() { return moi; }, parId, charger, get ville() { return ville; }, get phase() { return phase; }, set phase(p) { phase = p; }, get jeu() { return jeu; }, poser(id) { const q = parId.get(id); cible = q; poserAuSol(q); etat(); }, pres(id, d = 0) { const q = parId.get(id); poserLa(q.x + d, q.z, 0); }, get balade() { return dansBoutique ? balLa : balade; }, vueB, get foule() { return foule; }, vueP, get boutique() { return boutique; } },
+    detruire() { fini = true; cancelAnimationFrame(raf); clearTimeout(fermer); ro.disconnect(); document.removeEventListener('visibilitychange', cache); jeu?.finir(); son.detruire(); vueB.liberer(); vueP.liberer(); for (const q of missions) oublierGens(q); ville?.liberer(); for (const b of boutiques.values()) b.liberer(); sol.liberer(); nuages.liberer(); meteo.liberer(); pres.liberer(); ombreLoin.liberer(); reflet.liberer(); pieds.liberer(); image.dispose(); renderer.dispose(); renderer.forceContextLoss(); toileEl.remove(); },
+    _test: { pas, geler(v) { gele = v; avant = performance.now(); }, avancer(n, dt = 1 / 30) { for (let k = 0; k < n; k++) pas(dt); dessiner(); surImage?.(vue); }, dessiner, pos, corps, vueCam, cam, scene, renderer, U, temps, voute, image, meteo, presCarte: pres, ombreLoin, get A() { return A; }, get moi() { return moi; }, parId, charger, get ville() { return ville; }, get phase() { return phase; }, set phase(p) { phase = p; }, get jeu() { return jeu; }, poser(id) { const q = parId.get(id); cible = q; poserAuSol(q); etat(); }, pres(id, d = 0) { const q = parId.get(id); poserLa(q.x + d, q.z, 0); }, get balade() { return dansBoutique ? balLa : balade; }, vueB, get foule() { return foule; }, vueP, get boutique() { return boutique; } },
   };
 }

@@ -48,7 +48,7 @@ export function placer(ville, { donnees, solide }) {
       if (f) { places[m.id] = { x: f.x + f.nx * 1.5, z: f.z + f.nz * 1.5, r: 5, porte: f, ux: f.nz, uz: -f.nx }; continue; }
     }
     const { t, s } = terrainDe(p, { donnees, solide }), C = (a, b) => [t.x + t.ux * a - t.uz * b, t.z + t.uz * a + t.ux * b];
-    if (!s) donnees.surfaces.push({ genre: SURFACE.PETIT_TERRAIN, p: Float32Array.from([C(-t.a, -t.b), C(t.a, -t.b), C(t.a, t.b), C(-t.a, t.b)].flat()) });
+    if (!s) donnees.surfaces.push({ genre: SURFACE.PETIT_TERRAIN, sable: m.id === 'rio-rua', p: Float32Array.from([C(-t.a, -t.b), C(t.a, -t.b), C(t.a, t.b), C(-t.a, t.b)].flat()) });
     // l'entrée : au bord, du côté où l'on arrive le mieux ; à défaut, au milieu
     const bords = [[0, t.b + 1.6], [0, -t.b - 1.6], [t.a + 1.6, 0], [-t.a - 1.6, 0], [0, 0]].map(([a, b]) => C(a, b)), l = bords.find(([a, b]) => !solide.hauteur(a, b) && !solide.glisser({ x: a, z: b }, 1.2)) ?? bords[4];
     places[m.id] = { x: l[0], z: l[1], r: s ? 4 : 21, ux: t.ux, uz: t.uz, terrain: t };

@@ -59,11 +59,12 @@ export function creerVent(n = 46) {
 }
 
 /** La colonne de lumière d'une mission, plantée à sa place. */
-export function creerColonne(couleur, or = false) {
+export function creerColonne(couleur, or = false, U = null) {
   const g = new THREE.CylinderGeometry(1, 1, 1, 20, 1, true).translate(0, 0.5, 0);
-  const mat = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, uniforms: { c: { value: new THREE.Color(couleur) }, o: { value: 1 }, t: { value: 0 } },
+  const mat = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, uniforms: { c: { value: new THREE.Color(couleur) }, o: { value: 1 }, t: { value: 0 }, uNuit: U?.uNuit ?? { value: 0 } },
     vertexShader: 'varying vec2 vU; varying vec3 vN, vV; void main() { vU = uv; vN = normalize(normalMatrix * normal); vec4 p = modelViewMatrix * vec4(position, 1.); vV = normalize(p.xyz); gl_Position = projectionMatrix * p; }',
-    fragmentShader: `varying vec2 vU; varying vec3 vN, vV; uniform vec3 c; uniform float o, t; void main() { float f = pow(abs(dot(vN, vV)), 1.6), h = pow(1. - vU.y, 1.5); float a = o * f * h * (${or ? '.75' : '.5'} + .12 * sin(vU.y * 60. - t * 4.)); gl_FragColor = vec4(c * 1.5, a); }` });
+    // un cœur fin et un halo large, qui s'effacent en montant ; la nuit, moins fort
+    fragmentShader: `varying vec2 vU; varying vec3 vN, vV; uniform vec3 c; uniform float o, t, uNuit; void main() { float b = abs(dot(vN, vV)), h = 1. - vU.y; float a = o * (pow(b, 7.) * .50 * pow(h, 2.4) + pow(b, 1.9) * .20 * pow(h, 1.2)) * (.93 + .07 * sin(t * 1.7)) * mix(1., .5, uNuit) * ${or ? '1.5' : '1.'}; gl_FragColor = vec4(c * 1.4, a); }` });
   const m = new THREE.Mesh(g, mat); m.frustumCulled = false; m.renderOrder = 5; return m;
 }
 

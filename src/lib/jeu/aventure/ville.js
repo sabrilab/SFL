@@ -12,12 +12,13 @@
 //                   terrains de sport, l'eau, et ce qui ne se voit que de près (semis : voitures, réverbères, arbres
 //                   pleins), redistribué autour du joueur.
 import * as THREE from 'three';
-import { lireVille, creerSolide, rectangle, rueProche, dedans, planRues, sensRues, REGIONS, VILLES, SURFACE } from './geo.js';
-import { BASE, respirer, alea, toile, image, colorer, souder } from './matieres.js';
+import { lireVille, creerSolide, rueProche, dedans, planRues, sensRues, REGIONS, VILLES, SURFACE } from './geo.js';
+import { BASE, respirer, alea, toile, image } from './matieres.js';
 import { eclairer } from './lumiere.js';
 import { tisser, matiereBatiments } from './facades.js';
 import { essences, matiereArbres } from './arbres.js';
 import { meubler } from './mobilier.js';
+import { creerTerrains } from './terrains.js';
 
 // ───────────────────────────────────────────────────────────────── les bâtiments
 const CARRE = 300; // m
@@ -43,43 +44,6 @@ class Semis {
     this.suite?.maj(x, z, true);
   }
 }
-/** Un terrain de sport posé sur le sol : gazon ou synthétique, ses lignes, ses buts, sa barrière (petit terrain). */
-function terrains(surfaces, groupe, mer) {
-  const l = [], mats = { [SURFACE.GRAND_TERRAIN]: '#4a7a34', [SURFACE.PETIT_TERRAIN]: '#36503f', [SURFACE.PISTE]: '#8c4a34', [SURFACE.EAU]: '#26343a' }, lignes = [], fers = [];
-  for (const s of surfaces) {
-    if (s.genre > SURFACE.PISTE || (mer && s.genre === SURFACE.EAU)) continue; // (la mer de Rio est peinte dans le sol)
-    const n = s.p.length / 2, poly = Array.from({ length: n }, (_, k) => new THREE.Vector2(s.p[k * 2], s.p[k * 2 + 1])); if (THREE.ShapeUtils.isClockWise(poly)) poly.reverse();
-    const pos = [], y = s.genre === SURFACE.EAU ? 0.02 : 0.04; for (const [i, j, k] of THREE.ShapeUtils.triangulateShape(poly, [])) for (const q of [i, k, j]) pos.push(poly[q].x, y, poly[q].y);
-    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(pos.map((_, i) => (i % 3 === 1 ? 1 : 0)), 3)); l.push(colorer(g, mats[s.genre]));
-    if (s.genre !== SURFACE.GRAND_TERRAIN && s.genre !== SURFACE.PETIT_TERRAIN) continue;
-    const r = rectangle(s.p); if (!r || r.b < 5) continue;
-    const m = s.genre === SURFACE.PETIT_TERRAIN ? 0.8 : 3, A = r.a - m, B = r.b - m, e = s.genre === SURFACE.PETIT_TERRAIN ? 0.08 : 0.12, w = (a, b) => [r.x + r.ux * a - r.uz * b, r.z + r.uz * a + r.ux * b], ang = -Math.atan2(r.uz, r.ux);
-    const trait = (a, b, la, lb) => { const [x, z] = w(a, b); lignes.push(colorer(new THREE.PlaneGeometry(la, lb).rotateX(-Math.PI / 2).rotateY(ang).translate(x, 0.055, z), '#e8e8e2')); };
-    trait(0, B, 2 * A, e); trait(0, -B, 2 * A, e); trait(A, 0, e, 2 * B); trait(-A, 0, e, 2 * B); trait(0, 0, e, 2 * B);
-    { const [x, z] = w(0, 0); lignes.push(colorer(new THREE.RingGeometry(Math.min(B * 0.33, 9.15) - e / 2, Math.min(B * 0.33, 9.15) + e / 2, 40).rotateX(-Math.PI / 2).translate(x, 0.055, z), '#e8e8e2')); }
-    const L = s.genre === SURFACE.PETIT_TERRAIN ? 1.5 : 3.66, Hh = s.genre === SURFACE.PETIT_TERRAIN ? 2 : 2.44, barre = (a, b, y2, da, dy, db, c = '#f2f2ef') => { const [x, z] = w(a, b); fers.push(colorer(new THREE.BoxGeometry(da, dy, db).rotateY(ang).translate(x, y2, z), c)); };
-    for (const s2 of [-1, 1]) { barre(s2 * A, L, Hh / 2, 0.1, Hh, 0.1); barre(s2 * A, -L, Hh / 2, 0.1, Hh, 0.1); barre(s2 * A, 0, Hh, 0.1, 0.1, 2 * L + 0.1); }
-    if (s.genre === SURFACE.PETIT_TERRAIN) { // la barrière du city : deux lisses et des poteaux, une ouverture au milieu d'un long côté
-      const g2 = '#3b4045'; for (const y2 of [0.12, 1.05]) { for (const c of [-1, 1]) { barre(c * r.a, 0, y2, 0.05, 0.05, 2 * r.b, g2); barre(c * (r.a / 2 + 0.8), r.b, y2, r.a - 1.6, 0.05, 0.05, g2); } barre(0, -r.b, y2, 2 * r.a, 0.05, 0.05, g2); }
-      for (let a = -r.a; a <= r.a + 0.01; a += (2 * r.a) / Math.round(r.a)) for (const c of [-1, 1]) if (c < 0 || Math.abs(a) > 1.5) barre(a, c * r.b, 0.55, 0.05, 1.1, 0.05, g2);
-    }
-  }
-  if (!l.length) return; const mat = new THREE.MeshLambertMaterial({ vertexColors: true, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
-  // le grain du synthétique et les traces d'usage, sinon le terrain est un aplat
-  mat.onBeforeCompile = (c) => {
-    c.vertexShader = c.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vS;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvS = position.xz;');
-    c.fragmentShader = c.fragmentShader.replace('#include <common>', `#include <common>
-      varying vec2 vS; float hs(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
-      float ns(vec2 p) { vec2 i = floor(p), f = fract(p); f *= f * (3. - 2. * f); return mix(mix(hs(i), hs(i + vec2(1, 0)), f.x), mix(hs(i + vec2(0, 1)), hs(i + vec2(1, 1)), f.x), f.y); }`)
-      .replace('#include <color_fragment>', `#include <color_fragment>
-      float net = 1. - smoothstep(.05, .35, fwidth(vS.x) + fwidth(vS.y)); diffuseColor.rgb *= .80 + .22 * ns(vS * .22) + .14 * ns(vS * 1.1) + (hs(floor(vS * 28.)) - .5) * .20 * net;`);
-  };
-  mat.customProgramCacheKey = () => 'bola-terrain-v1';
-  const a = new THREE.Mesh(souder(l), mat); a.receiveShadow = true; groupe.add(a);
-  if (lignes.length) { const b = new THREE.Mesh(souder(lignes.map((g) => (g.index ? g.toNonIndexed() : g))), new THREE.MeshLambertMaterial({ vertexColors: true, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 })); b.receiveShadow = true; groupe.add(b); }
-  if (fers.length) { const c = new THREE.Mesh(souder(fers.map((g) => (g.index ? g.toNonIndexed() : g))), new THREE.MeshLambertMaterial({ vertexColors: true })); c.castShadow = true; groupe.add(c); }
-}
-
 /** La peinture des rues : les tirets de l'axe (rues passantes à double sens), les passages piétons aux carrefours. */
 function marquage(routes, passages) {
   const P = [], quad = (x, z, ux, uz, a, b) => { const c = [[-a, -b], [a, -b], [a, b], [-a, b]].map(([i, j]) => [x + ux * i - uz * j, z + uz * i + ux * j]); for (const k of [0, 2, 1, 0, 3, 2]) P.push(c[k][0], 0.03, c[k][1]); };
@@ -147,7 +111,7 @@ export async function monterVille(nom, sol, { fin = false, surProgres = () => {}
   const mat = eclairer(matiereBatiments(sol.uniformes, v.monde, v.demi), U, { recul: 0.7, ombrage: 0.3, mur: true }), carres = new Map();
   for (const b of donnees.bats) { const k = `${Math.floor(b.p[0] / CARRE)},${Math.floor(b.p[1] / CARRE)}`; if (!carres.has(k)) carres.set(k, []); carres.get(k).push(b); }
   const geos = []; let fait = 0; for (const l of carres.values()) { const geo = tisser(l, { monde: v.monde, rueA, passanteA, vitrines, portes }); if (geo.attributes.position.count) { const m = new THREE.Mesh(geo, mat); m.castShadow = m.receiveShadow = true; m.matrixAutoUpdate = false; m.layers.enable(1); groupe.add(m); geos.push(geo); } if (++fait % 6 === 0) { surProgres(0.4 + (0.5 * fait) / carres.size); await respirer(); } }
-  terrains(donnees.surfaces, groupe, REGIONS[v.monde].mer); await respirer();
+  const sportifs = creerTerrains(donnees.surfaces, { monde: v.monde, mer: REGIONS[v.monde].mer, U, fin, libre: (x, z) => !solide.hauteur(x, z) }); groupe.add(sportifs.groupe); await respirer();
   // les arbres : chaque essence, pleine de près, simplifiée plus loin
   const r = alea(27), sports = donnees.surfaces.filter((s) => s.genre && s.genre <= SURFACE.PISTE), lignes = (g) => donnees.surfaces.filter((s) => s.genre === g), semis = [], matA = matiereArbres(U, v.monde, { decoupe: fin }), portee = fin ? 460 : 280, PRES = fin ? 80 : 50;
   const especes = essences(v.monde, fin).map((q) => ({ ...q, l: [], c: q.teintes.map((t) => new THREE.Color(t)) })), choisir = (genre) => { const h = genre ? especes.find((q) => q.haut) : null; if (h) return h; let t = r(); for (const q of especes) if ((t -= q.part) < 0) return q; return especes[0]; };
@@ -155,7 +119,7 @@ export async function monterVille(nom, sol, { fin = false, surProgres = () => {}
   for (const q of especes) if (q.l.length) { const n = Math.ceil((fin ? 130 : 60) * Math.max(0.3, q.l.length / arbres.length * 1.6)), a = new Semis(q.pres(), matA, n, PRES, q.l), b = new Semis(q.loin(), matA, Math.ceil((fin ? 1300 : 420) * Math.max(0.2, q.l.length / arbres.length * 1.4)), portee, q.l, false, a); semis.push(a, b); }
   // la rue : voitures garées, lampadaires, mobilier (mobilier.js)
   const meubles = meubler({ d: donnees, monde: v.monde, solide, hors, pres: places, vitrines, portes, fin, U, r, promenade: lignes(SURFACE.PROMENADE) }), { autos, mats } = meubles;
-  solide.garer(autos); solide.planter(arbres, 0.2, 3.2); solide.planter(mats, 0.09, 5); for (const [l, r2, h] of meubles.obstacles) solide.planter(l, r2, h);
+  solide.garer(autos); solide.planter(arbres, 0.2, 3.2); solide.planter(mats, 0.09, 5); for (const [l, r2, h] of [...meubles.obstacles, ...sportifs.murs]) solide.planter(l, r2, h);
   groupe.add(marquage(donnees.routes, lignes(SURFACE.PASSAGE)), meubles.extra); if (lignes(SURFACE.PROMENADE).length) groupe.add(promenade(lignes(SURFACE.PROMENADE)));
   for (const q of meubles.lots) { if (q.vernis) eclairer(q.mat, U, { vernis: q.vernis, ombrage: 0.2 }); const a = new Semis(q.geo, q.mat, q.max, q.rayon, q.l, q.ombre); if (q.lumiere) { a.mesh.receiveShadow = false; a.mesh.renderOrder = 4; } semis.push(a); if (q.loin) semis.push(new Semis(q.loin.geo, q.mat, q.loin.max, q.loin.rayon, q.l, false, a)); }
   for (const s of semis) { s.mesh.visible = false; s.mesh.layers.enable(1); groupe.add(s.mesh); }
@@ -164,10 +128,10 @@ export async function monterVille(nom, sol, { fin = false, surProgres = () => {}
   return {
     nom, groupe, donnees, solide, autos, ombres: [...geos, ...semis.filter((q) => q.mesh.castShadow && q.loin !== false).map((q) => q.mesh)], geos,
     // ce qui éclaire et ce qui assombrit le sol, vu du ciel (lumiere.js, creerPres)
-    lampes: [...meubles.lampes, ...vitrines.map((q) => ({ x: q.x + q.nx * 0.2, z: q.z + q.nz * 0.2, r: 5 + Math.min(4, q.l * 0.35), c: [1.15, 0.88, 0.55], nx: q.nx, nz: q.nz }))], vitrines, portes, taches: [...arbres.map((q) => ({ x: q.x, z: q.z, r: 1.5 + q.e * 0.12, a: 0.42 })), ...autos.map((q) => ({ x: q.x, z: q.z, r: 2.6, a: 0.8 }))],
+    lampes: [...meubles.lampes, ...sportifs.lampes, ...vitrines.map((q) => ({ x: q.x + q.nx * 0.2, z: q.z + q.nz * 0.2, r: 5 + Math.min(4, q.l * 0.35), c: [1.15, 0.88, 0.55], nx: q.nx, nz: q.nz }))], vitrines, portes, taches: [...arbres.map((q) => ({ x: q.x, z: q.z, r: 1.5 + q.e * 0.12, a: 0.42 })), ...autos.map((q) => ({ x: q.x, z: q.z, r: 2.6, a: 0.8 }))],
     rue: (x, z, l) => rueProche(donnees.routes, x, z, l),
     /** (x, z) dans le repère de la ville ; de haut, les petits objets ne se voient pas. */
-    maj(x, z, altitude) { const bas = altitude < 260; for (const s of semis) { s.mesh.visible = bas; if (bas) s.maj(x, z); } },
+    maj(x, z, altitude) { const bas = altitude < 260; for (const s of semis) { s.mesh.visible = bas; if (bas) s.maj(x, z); } sportifs.maj(x, z, bas); },
     liberer() { groupe.traverse((o) => { o.geometry?.dispose(); if (o.isInstancedMesh) o.dispose(); }); mat.dispose(); },
   };
 }
