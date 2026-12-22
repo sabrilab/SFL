@@ -230,7 +230,7 @@ import { JeVeuxJouer } from "@/components/sfl/compte/je-veux-jouer";
 import "./animations.css";
 import "@/components/sfl/map/contrats-map.css";
 import "@/components/sfl/map/fiche-or.css";
-import { ficheEnOr } from "@/lib/sfl/finale";
+import { FINALE, ficheEnOr } from "@/lib/sfl/finale";
 
 /** Les terrains enregistrés ne s'affichent plus sur le plan : seuls les matchs. */
 const AUCUN_POINT: PointPlan[] = [];
@@ -1105,10 +1105,16 @@ export default function MapPage() {
     const calme = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     el.scrollIntoView({ inline: "center", block: "nearest", behavior: calme ? "auto" : "smooth" });
   }, [cleChoisie, surProposition]);
-  // La finale (lib/sfl/finale.ts) : son sticker et sa carte en or.
+  // La finale (lib/sfl/finale.ts) : son sticker, sa carte et sa page en or. Tant que
+  // l'admin compose la J12 en brouillon, la saison des joueurs ne l'a pas : la
+  // convocation du même dimanche prend sa place, sans numéro, et reste en or (Bola, 22/12).
+  const jOr = useCallback(
+    (m: MatchMap) => m.j ?? (m.cle === "convocation" && lireDate(m.dateLabel, aujourdhui)?.toISOString().slice(0, 10) === FINALE.date ? FINALE.j : null),
+    [aujourdhui]
+  );
   const estOr = useCallback(
-    (m: MatchMap) => m.ligue === "sfl" && !m.partie && !m.team && !m.joue && ficheEnOr(m.j, instant.getTime()),
-    [instant]
+    (m: MatchMap) => m.ligue === "sfl" && !m.partie && !m.team && !m.joue && ficheEnOr(jOr(m), instant.getTime()),
+    [instant, jOr]
   );
   const stickers = useMemo<StickerPlan[]>(
     () =>
@@ -2096,7 +2102,7 @@ export default function MapPage() {
         <SheetContent
           side="bottom"
           showCloseButton={false}
-          data-or={choisi && choisi.ligue === "sfl" && !choisi.partie && !choisi.team && ficheEnOr(choisi.j, instant.getTime()) ? "" : undefined}
+          data-or={choisi && choisi.ligue === "sfl" && !choisi.partie && !choisi.team && ficheEnOr(jOr(choisi), instant.getTime()) ? "" : undefined}
           className="page-lieu top-0 duration-[380ms] ease-[cubic-bezier(0.2,0.85,0.25,1)] h-[100dvh] origin-[var(--lieu-x,50%)_var(--lieu-y,50%)] max-h-none gap-0 overflow-y-auto rounded-none border-0 bg-background data-starting-style:scale-[0.55] data-ending-style:scale-[0.55] data-[side=bottom]:data-starting-style:translate-y-0 data-[side=bottom]:data-ending-style:translate-y-0"
         >
           <SheetHeader className="sr-only">
