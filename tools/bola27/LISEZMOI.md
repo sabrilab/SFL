@@ -526,7 +526,7 @@ pas(m, [intention, null]);       // 1/120 s ; les mêmes intentions que le match
 - Les cotes (`LB`, `BX`, `BUT_DL`…) sont des liaisons vives reposées à chaque `pas(m)` : deux mondes de tailles différentes
   peuvent vivre dans la même page. Un calcul fait au chargement d'un module à partir d'elles passe par `suivreTerrain`.
 - `rendu/petit-but.js` (`creerPetitBut`) : le petit but, aux cotes de la simulation.
-- Banc : `npx tsx tools/jeu-banc-rue.ts` (12 duels, trois niveaux, deux terrains dans la même page). L'empreinte du match n'a pas bougé.
+- Banc : `npx tsx tools/jeu-banc-rue.ts` (12 duels, puis 60 par niveau, deux terrains dans la même page). L'empreinte du match n'a pas bougé.
 
 ## Les dribbles et les tacles, dessinés à la main (22/12/2026)
 
@@ -590,16 +590,26 @@ d'avoir un bug de physique bizarre », « améliore le délire de passe ». Aucu
   ballon 0,07 à 0,16 s avant le contact ; la balle roule librement jusqu'au pied, elle n'est plus tirée vers lui.
 - **La touche** (`sim/gestes.js`, `pasDemande`) : tenue, il continue de courir et de conduire ; arrêté, sa jambe s'arme et attend
   le doigt (`armer`) ; si la balle est encore loin devant, il court après tout de suite. Lancé, il ne bondit plus (8 m/s au plus au
-  contact, 10 avant). Du doigt au ballon : 0,2 à 0,35 s, 0,55 au pire en plein sprint.
-- **En l'air** (`reprendre`) : un tir demandé trop tôt n'est plus perdu quand la balle lui arrive dessus (il contrôle, puis frappe) ;
+  contact, 10 avant). Du doigt au ballon, sur 24 matchs joués au pouce : la moitié des passes sous 0,27 s, 9 sur 10 sous 0,45 s ;
+  les tirs, 0,53 et 0,8 s.
+- **La passe du tac au tac** (`passeVive`, `garderCourse`, `seFendre`) : la cible est courte et dans son dos ou sur son côté, il ne se
+  retourne pas : talon, extérieur ou intérieur du pied, en 0,1 à 0,2 s, sans quitter sa course. Une passe sur trois environ ; 88 %
+  arrivent. Rendu : `VIF` de `rendu/jambes.js` (l'élan au-dessus de la balle, le claquement, la jambe qui accompagne) et la couche
+  `tac` de `rendu/animateur.js` (le buste se penche, l'épaule suit).
+- **Sous pression** : un adversaire sur lui, il joue au plus vite (`presse`, `choisirTir`) ; collé à la balle dans l'axe de la passe, il
+  l'ouvre jusqu'à passer à côté de lui (`ouvrirCouloir`) ; bousculé, la jambe tendue, il la pique de la pointe (`bout`). Sur 24 matchs
+  au pouce, toujours pressé : 82 % des passes arrivent.
+- **En l'air** (`reprendre`) : un tir demandé trop tôt n'est plus perdu quand la balle lui arrive dessus (il contrôle, puis frappe :
+  84 sur 96 balles d'essai partent au but, 66 avant) ;
   il attend la balle face à ce qu'il vise, et se tourne pendant son élan au lieu de se retourner d'un coup.
 - **Le rendu** (`rendu/frappes.js`, `STYLES`) : la cuisse part derrière, revient la première et tire le tibia, qui se détend le
   dernier ; le bassin et les épaules se croisent, le bras d'en face s'ouvre, la jambe accompagne puis la course la reprend.
   `rendu/figures.js` pose l'appui hors du chemin de la balle (`aCote`) et `rendu/jambes.js` fait enjamber un ballon sur la route.
 - **Régler un geste** : ses deux lignes (`TIRS`, `STYLES`), puis `BANC_FIGURE=nom BANC_DETAIL=1 npx tsx tools/jeu-banc-anim.ts
-  --figures` : pied sur la balle, appui posé au contact, rien dans le ballon, os qui saute, à trois allures et deux angles.
+  --figures` : pied sur la balle, appui posé au contact, rien dans le ballon, os qui saute, à trois allures et deux angles. Les
+  passes du tac au tac : `npx tsx tools/jeu-banc-contacts.ts --vives --ballon=1.38` (144 scènes, 4 s ; `--detail` les liste).
 - `aventure/balade.js` (la frappe qui emmène le joueur en ville) garde les clips `strike_run`, `kickup` et `saut`.
-- Empreinte de la graine 7 : `4fac08e6`.
+- Empreinte de la graine 7 : `dbc0223d`.
 
 ## Les jongles avec le ballon du match (22/12/2026)
 

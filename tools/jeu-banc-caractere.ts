@@ -9,7 +9,7 @@
 //   · un changement et un dispositif donnés par un ordre tombent pareil dans deux mondes (la partie en ligne) ;
 //   · chaque dispositif se voit (où sont les quatre joueurs quand l'équipe attaque) et aucun n'écrase les autres.
 //
-//   npx tsx tools/jeu-banc-caractere.ts [--matchs=24] [--partie=mesures|niveaux|gouts|dispositif-<losange|carre|trois|deux>]
+//   npx tsx tools/jeu-banc-caractere.ts [--matchs=24, 72 pour les goûts] [--partie=mesures|niveaux|gouts|dispositif-<losange|carre|trois|deux>]
 //
 // (sans --partie, les sept parties tournent, trois à la fois, chacune dans son processus)
 import fs from 'node:fs';
@@ -46,7 +46,8 @@ if (!PARTIE) void (async () => {
   process.exit(codes.some(Boolean) ? 1 : 0);
 })();
 (Clp as Any).chargerMesures(fs.readFileSync(path.join(RACINE, 'public/jeu/anims/mesures.pak')));
-const N = Number(process.argv.find((a) => a.startsWith('--matchs='))?.slice(9) ?? 24);
+// (22/12 : 72 matchs pour les goûts : à 24, quarante frappes et vingt tacles par camp, le hasard suffisait à cacher la différence)
+const N = Number(process.argv.find((a) => a.startsWith('--matchs='))?.slice(9) ?? (PARTIE === 'gouts' ? 72 : 24));
 const REF = /REF = '([0-9a-f]+)'/.exec(fs.readFileSync(path.join(RACINE, 'tools/jeu-banc-manettes.ts'), 'utf8'))?.[1];
 let echecs = 0;
 const verifier = (nom: string, ok: boolean, detail: string) => { console.log(`${ok ? 'ok   ' : 'ÉCHEC'} ${nom} : ${detail}`); if (!ok) echecs++; };

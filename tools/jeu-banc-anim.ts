@@ -371,7 +371,7 @@ function mesurerTirs() {
     ras: { type: 'frappe', ras: true }, exterieur: { type: 'exterieur' }, centre: { type: 'centre' }, centreLobe: { type: 'centre', haut: true }, centreTendu: { type: 'centre', tendu: true },
     profondeur: { type: 'profondeur' }, profondeurLobee: { type: 'profondeur', lobe: true }, profondeurTendue: { type: 'profondeur', puissante: true },
   };
-  const T: Any = { essais: 0, joue: 0, contact: [], appui: 0, vus: 0, avant: 0, apres: 0, tibia: 0, saut: 0, ou: {} };
+  const T: Any = { essais: 0, joue: 0, vives: 0, contact: [], appui: 0, vus: 0, avant: 0, apres: 0, tibia: 0, saut: 0, ou: {} };
   const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(), g = new THREE.Vector3(), w = new THREE.Vector3(), q = new THREE.Quaternion();
   // (la chaussure s'affine vers la pointe : 4,2 cm de demi-épaisseur jusqu'à la plante, 2,6 au bout des orteils ; hors de la balle si > 0)
   const auSegment = (p: Any, u: Any, v: Any, fin = 0) => { g.copy(v).sub(u); const k = Math.max(0, Math.min(1, w.copy(p).sub(u).dot(g) / g.lengthSq())); return w.copy(u).addScaledVector(g, k).distanceTo(p) + fin * Math.max(0, (k - 0.55) / 0.45); };
@@ -405,6 +405,7 @@ function mesurerTirs() {
         const qp = qPrec.get(kb); q.copy(ob.obj.quaternion);
         if (qp) { const an = 2 * Math.acos(Math.min(1, Math.abs(qp.dot(q)))); if (an > x0) { x0 = an; os = kb; } qp.copy(q); } else qPrec.set(kb, q.clone());
       }
+      if (!vu && j.ct?.vif) { T.essais--; T.vives++; break; } // (la cible est passée sur son côté : du tac au tac, mesuré par jeu-banc-contacts.ts --vives)
       const D = e.fig?.D; if (!D?.tir) { if (vu && k > 2) pire('saut', x0, `${nom} v=${v} ${ang}° ${os}, après`); continue; }
       if (!vu) { vu = true; if (D.nom === nom) T.joue++; else if (process.env.BANC_DETAIL) console.log('  joué', D.nom, 'pour', nom, v, ang); }
       const h = e.fig.t - D.F.T; manque = touche ? Infinity : -h; const f = D.pied, ici = `${nom} v=${v} ${ang}° ${(h * 1000).toFixed(0)} ms`;
@@ -424,7 +425,7 @@ function mesurerTirs() {
     }
   }
   const cm = (x: number) => (x * 100).toFixed(1), M2 = quantile(T.contact, 0.5), M9 = quantile(T.contact, 0.9);
-  verifier('Passes et frappes dessinées jouées', T.joue === T.essais && T.vus === T.essais, `${T.joue} sur ${T.essais}, ${T.vus} jusqu'au contact`);
+  verifier('Passes et frappes dessinées jouées', T.joue === T.essais && T.vus === T.essais, `${T.joue} sur ${T.essais}, ${T.vus} jusqu'au contact (et ${T.vives} du tac au tac)`);
   verifier('Passes et frappes : le pied sur le ballon', M2 < 0.015 && M9 < 0.04, `écart médian ${cm(M2)} cm, 90e centile ${cm(M9)} cm`);
   verifier("Passes et frappes : le pied d'appui posé au contact", T.appui >= T.vus * 0.95, `${T.appui} sur ${T.vus}`);
   verifier('Passes et frappes : rien dans le ballon', Math.max(T.avant, T.apres, T.tibia) < 0.045, `avant ${cm(T.avant)} cm (${T.ou.avant}), après ${cm(T.apres)} cm (${T.ou.apres}), tibia ${cm(T.tibia)} cm (${T.ou.tibia})`);
@@ -473,8 +474,8 @@ scene('poitrine', [], (M) => { loin(M); M.arrete = true; poser(M.joueurs[4], 0, 
 // lot ont changés ; une balle à hauteur de genou vers un joueur arrêté le joue à coup sûr)
 scene('pied-leve', [], (M) => { loin(M); M.arrete = true; poser(M.joueurs[4], 0, 0, Math.PI); const b = M.balle; b.p.x = 0.05; b.p.y = 0.55; b.p.z = -4; b.v.x = 0; b.v.y = 2.2; b.v.z = 7; b.possesseur = null; b.dernier = 6; b.dernierT = M.t - 1; b.recepteur = 4; }, 2.5);
 scene('tete', [], (M) => { loin(M); poser(M.joueurs[4], 0, 0, Math.PI); const b = M.balle; b.p.x = 0; b.p.y = 1.5; b.p.z = -5; b.v.x = 0; b.v.y = 3.0; b.v.z = 7; b.possesseur = null; b.dernier = 6; b.dernierT = M.t - 1; b.recepteur = 4; }, 2.5);
-// (22/12) la cuisse : une balle qui retombe à 80 cm du sol sur un joueur arrêté
-scene('cuisse', [], (M) => { loin(M); M.arrete = true; poser(M.joueurs[4], 0, 0, Math.PI); const b = M.balle; b.p.x = 0.05; b.p.y = 1.0; b.p.z = -3; b.v.x = 0; b.v.y = 1.5; b.v.z = 7; b.possesseur = null; b.dernier = 6; b.dernierT = M.t - 1; b.recepteur = 4; }, 2);
+// (22/12) la cuisse : une balle qui retombe à 80 cm du sol sur un joueur arrêté (plus bas, il lève le pied)
+scene('cuisse', [], (M) => { loin(M); M.arrete = true; poser(M.joueurs[4], 0, 0, Math.PI); const b = M.balle; b.p.x = 0.05; b.p.y = 1.35; b.p.z = -3; b.v.x = 0; b.v.y = 1.7; b.v.z = 7; b.possesseur = null; b.dernier = 6; b.dernierT = M.t - 1; b.recepteur = 4; }, 2);
 // (22/12) un but et ses fêtes : le buteur, et le coéquipier le plus proche qui lève le pouce
 {
   const M: Any = creerMonde({ graine: 77, humains: [true, false], aides: [0.5, 0], presents: [0, 2, 4, 5] });

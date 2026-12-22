@@ -8,7 +8,7 @@
 //   · un match de rue et un match à cinq avancés tour à tour, dans la même page : chacun garde l'empreinte qu'il a tout seul
 //     (la taille du terrain est reposée à chaque pas).
 //
-//   npx tsx tools/jeu-banc-rue.ts [--duels=12]
+//   npx tsx tools/jeu-banc-rue.ts [--duels=12]        ~30 s (le niveau est mesuré sur 60 duels par force)
 import fs from 'node:fs';
 import path from 'node:path';
 import * as Clp from '../src/lib/jeu/sim/clips.js';
@@ -91,9 +91,11 @@ function essai() {
     return it;
   };
 }
+// (22/12 : 60 duels par niveau ; sur 12, une cinquantaine de buts, la part des buts bougeait de ±0,09 d'un tirage à l'autre)
+const NIVEAUX = Math.max(60, N / 2);
 const parNiveau = [0.75, 1, 1.45].map((force) => {
   let pour = 0, contre = 0;
-  for (let g = 1; g <= Math.max(12, N / 2); g++) { const B = duel(100 + g, force, essai()); pour += B.score[0]; contre += B.score[1]; if (B.hors || B.fous) echecs++; }
+  for (let g = 1; g <= NIVEAUX; g++) { const B = duel(100 + g, force, essai()); pour += B.score[0]; contre += B.score[1]; if (B.hors || B.fous) echecs++; }
   return { force, part: pour / (pour + contre || 1), pour, contre };
 });
 verifier('Le niveau se sent', parNiveau[0].part > parNiveau[2].part + 0.08, parNiveau.map((x) => `force ${x.force} : ${x.pour} à ${x.contre}`).join(' ; '));

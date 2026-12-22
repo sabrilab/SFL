@@ -50,7 +50,7 @@ import { creerEffectifs, poserJoueur, pasSouffle, souffler, entraineur, ordonner
 import { majPhases } from './phases.js';
 import { creerCorps, pasCorps, libre, lancerGeste, finirGeste, clamp, impactDe, duree, enrouler, racineA, versMonde } from './corps.js';
 import { creerBalle, pasBalle, antiBlocage, poserBalle } from './ballon.js';
-import { attendreControle, oublierControles, pasConduite, pasControle, peutControler, demanderFrappe, pasDemande, conduitEncore, feindreTir, pasFrappe, porteur, vaJouer, pasAnticipation, estFrappe, gestePrise, prendreBalle, rouler, programmer, pasProgramme, marquerTouche, vitesseTouche, amortir, poserPied, noterVeut, annulerTouche, chasser, rencontre } from './gestes.js';
+import { attendreControle, oublierControles, pasConduite, pasControle, peutControler, demanderFrappe, pasDemande, conduitEncore, feindreTir, pasFrappe, porteur, vaJouer, pasAnticipation, estFrappe, gestePrise, prendreBalle, rouler, programmer, pasProgramme, marquerTouche, vitesseTouche, amortir, poserPied, noterVeut, annulerTouche, chasser, rencontre, donnerVif } from './gestes.js';
 import { pasCorpsACorps, desequilibrer, demeler, balleCorps, preparerContres } from './contacts.js';
 import { demanderTacle, pasTacle } from './tacles.js';
 import { pasGardien, pasCorpsGardien, contactGardien, tenirBalle, donnerAuGardien } from './gardien.js';
@@ -670,7 +670,8 @@ function jouerTouche(m, j) {
     b.possesseur = null; b.recepteur = null; j.recup = 0.35;
     j.ouvertT = m.t + 0.45; // (elle passe à côté de sa jambe d'appui, elle n'y rebondit pas)
     rouler(b); m.ev('talonnade', { j: j.i, cote: a.cote });
-  } else if (T.type === 'amorti') poserPied(m, j, T);
+  } else if (T.type === 'passeVive') donnerVif(m, j, T);
+  else if (T.type === 'amorti') poserPied(m, j, T);
   else if (T.type === 'sombrero') leverBalle(m, j);
   else if (T.type === 'jongle') {
     // (la balle remonte au-dessus du pied, un peu devant : elle retombe dans sa portée)

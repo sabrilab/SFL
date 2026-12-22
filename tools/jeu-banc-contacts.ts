@@ -14,6 +14,8 @@
 //   npx tsx tools/jeu-banc-contacts.ts --graines=31    un seul
 //   npx tsx tools/jeu-banc-contacts.ts --ballon=1.38   le ballon affiché plus gros (téléphone) ; 1.2 par défaut
 //   npx tsx tools/jeu-banc-contacts.ts --mesurer       sans critère (pour comparer une ancienne version)
+//   npx tsx tools/jeu-banc-contacts.ts --vives         les passes du tac au tac d'un humain (talon, extérieur, intérieur), que les
+//                                                      matchs de l'IA ne montrent pas : à l'arrêt et en course, tout autour (4 s)
 import fs from 'node:fs';
 import path from 'node:path';
 import * as THREE from 'three';
@@ -48,6 +50,8 @@ Clp.chargerMesures(fs.readFileSync(path.join(RACINE, 'public/jeu/anims/mesures.p
 const avert = console.warn; console.warn = (...a: unknown[]) => { if (!String(a[0]).startsWith('THREE.')) avert(...a); };
 const quantile = (t: number[], q: number) => { const s = [...t].sort((a, b) => a - b); return s.length ? s[Math.min(s.length - 1, Math.floor(s.length * q))] : 0; };
 
+/** Les scènes de --vives : l'allure (m/s), l'angle de la cible (degrés, + à sa gauche), où en est la foulée. */
+const SCENES_V = { vitesses: [0, 1.5, 3, 4.5], angles: [180, 150, -150, 120, -120, 90, -90, 70, -70], phases: [0.1, 0.35, 0.6, 0.85] };
 let echecs = 0;
 function verifier(nom: string, ok: boolean, dit: string) { console.log(`${mesurer ? '     ' : ok ? 'ok   ' : 'ÉCHEC'} ${nom} : ${dit}`); if (!ok && !mesurer) echecs++; }
 
@@ -87,8 +91,58 @@ async function principal() {
     return { racine, corps, rig, os, actions, mixer, pieds };
   }
   const v = new THREE.Vector3(), w = new THREE.Vector3(), q = new THREE.Quaternion();
+  /** Les pieds d'un joueur tels qu'ils sont affichés : la cheville, le genou, la semelle, et la capsule qui touche la balle. */
+  const lirePieds = (P: Any) => {
+    for (const F of P.pieds) {
+      F.os.getWorldPosition(F.A); F.genou.getWorldPosition(F.G); F.os.getWorldQuaternion(F.q).multiply(F.inv);
+      for (const [n, s] of [[0, F.talon], [1, F.avant]] as Array<[number, number]>) F.pts[n].copy(F.f).multiplyScalar(s).setY(-F.h).applyQuaternion(F.q).add(F.A);
+      F.a.copy(F.f).multiplyScalar(-0.045).setY(-0.082).applyQuaternion(F.q).add(F.A); F.b.copy(F.f).multiplyScalar(0.2).setY(-0.082).applyQuaternion(F.q).add(F.A);
+    }
+  };
   const distSeg = (p: Any, a: THREE.Vector3, b: THREE.Vector3) => { v.copy(b).sub(a); const l = v.lengthSq() || 1, t = Math.max(0, Math.min(1, ((p.x - a.x) * v.x + (p.y - a.y) * v.y + (p.z - a.z) * v.z) / l)); w.copy(a).addScaledVector(v, t); return Math.hypot(p.x - w.x, p.y - w.y, p.z - w.z); };
   const R = Cst.BALLON.R, RA = R * kB, dy = R * (kB - 1), RP = 0.042;
+  if (process.argv.includes('--vives')) {
+    // ── les passes du tac au tac (sim/gestes.js, passeVive) : un humain, un partenaire à neuf mètres, tout autour ──
+    const V = SCENES_V, touche: Record<string, number[]> = {}, dans: Record<string, number[]> = {}; let lancees = 0, scenes = 0, saute = 0, pireSaut = 0;
+    for (const vit of V.vitesses) for (const ang of V.angles) for (const phase of V.phases) {
+      const M: Any = creerMonde({ graine: 130, presents: [3, 4], humains: [true, false], aides: [1, 0], duree: 60 }); demarrer(M, { intro: false }); scenes++;
+      M.controleFixe = [4, null];
+      const poser = (j: Any, x: number, z: number, cap: number, vz = 0) => { j.p.x = x; j.p.z = z; j.cap = cap; j.v.x = 0; j.v.z = vz; };
+      const j = M.joueurs[4], o = M.joueurs[3], b = M.balle, a = Math.PI + (ang * Math.PI) / 180;
+      poser(j, 0, 4, Math.PI, -vit); j.phase = phase; poser(o, Math.sin(a) * 9, 4 + Math.cos(a) * 9 - vit * 0.4, a + Math.PI);
+      b.p.x = 0; b.p.y = R; b.p.z = 4 - 0.45; b.v.x = 0; b.v.z = -vit; b.w.x = -vit / R; b.possesseur = 4; b.dernier = 4; b.dernierT = M.t;
+      const P = creerPerso(false), A = creerAnimateur(P, { gardien: false, versMonde3: (x: Any, r: Any) => r.set(x.x, x.y ?? 0, x.z) }), cache: Any = {}, I: Any = { x: 0, z: 0, cap: 0 }, bI = { x: 0, y: 0, z: 0 }, bA = { x: 0, y: 0, z: 0 }, bc = creerBoucle(M), qP = new Map<string, THREE.Quaternion>();
+      let n = 0, c: Any = null, depuis = 0, sorte = '', e0 = 0, e1 = 9, p0 = 0, ou = '';
+      for (let k = 0; k < 75 && depuis < 30; k++) {
+        for (let s = 0; s < 2; s++) {
+          const x = b.p.x, y = b.p.y, z = b.p.z; n++;
+          avancerPas(bc, 1, () => { const q1: Any = { dx: 0, dz: vit > 0 ? -1 : 0, allure: vit > 0 ? Math.min(1, vit / 5.5) : 0, sprint: 0, stickHumain: 1, action: null }; if (n === 24) q1.action = { type: 'passe', commande: 'passe', p: null, humain: true }; return [q1, null]; });
+          for (const ev of M.evts) if (ev.type === 'elan' && String(ev.nom).startsWith('vive_')) sorte = ev.nom.slice(5); else if (ev.type === 'passe' && ev.vive) c = { x, y: y + dy, z, pied: j.ct.pied };
+          M.evts.length = 0;
+        }
+        joueurInterpole(bc, 4, I); balleInterpolee(bc, bI); bA.x = bI.x; bA.y = bI.y + dy; bA.z = bI.z;
+        P.racine.position.set(I.x, 0, I.z); P.racine.rotation.y = I.cap;
+        A.maj(etatAnim(M, j, I, porteur(M), bA, cache, RA, dy), 1 / 60); P.racine.updateMatrixWorld(true); lirePieds(P);
+        for (const [kb, bo] of P.rig.bones as Map<string, Any>) { if (kb === 'root' || kb === 'hips') continue; const qp = qP.get(kb); if (qp) { const t = 2 * Math.acos(Math.min(1, Math.abs(qp.dot(bo.obj.quaternion)))); if (sorte && t > pireSaut) pireSaut = t; if (sorte && t > (40 * Math.PI) / 180) saute++; qp.copy(bo.obj.quaternion); } else qP.set(kb, bo.obj.quaternion.clone()); }
+        if (!sorte) continue;
+        P.pieds.forEach((F: Any, i: number) => { const f = RA + RP - distSeg(bA, F.a, F.b), t = RA + 0.05 - distSeg(bA, F.G, F.A), e = Math.max(f, t); if (e > p0) { p0 = e; ou = `${i === j.ct.pied ? 'pied qui joue' : 'appui'}, ${f > t ? 'chaussure' : 'tibia'}, ${((M.t - j.ct.t) * 1000).toFixed(0)} ms`; } });
+        // (l'image du contact, ou celle d'avant : la plus près ; après, le pied traverse l'endroit que la balle vient de quitter)
+        const F = P.pieds[j.ct.pied], d = distSeg(c ?? { x: j.ct.x, y: j.ct.y + dy, z: j.ct.z }, F.a, F.b) - RA - RP;
+        if (c && depuis++ === 0) e0 = Math.abs(d) < Math.abs(e1) ? d : e1;
+        if (!c) e1 = d;
+      }
+      if (!sorte || !c) continue;
+      lancees++; (touche[sorte] ??= []).push(Math.abs(e0)); (dans[sorte] ??= []).push(p0);
+      if (detail) console.log(`  ${sorte.padEnd(9)} ${vit} m/s ${String(ang).padStart(4)}° phase ${phase} : au contact ${(e0 * 100).toFixed(1)} cm, dans la balle ${(p0 * 100).toFixed(1)} cm (${ou})`);
+    }
+    const cm = (x: number) => (x * 100).toFixed(1).replace('.', ',') + ' cm';
+    console.log(`      ${lancees} passes du tac au tac sur ${scenes} scènes : ${Object.entries(touche).map(([n, t]) => `${n} ${t.length}`).join(', ')}`);
+    const T = Object.values(touche).flat(), D = Object.values(dans).flat();
+    verifier('Le pied à la balle', quantile(T, 0.9) < 0.04, `médiane ${cm(quantile(T, 0.5))}, 90 % sous ${cm(quantile(T, 0.9))}, au pire ${cm(Math.max(...T))}`);
+    verifier('Aucun pied dans la balle', quantile(D, 0.9) < 0.05, `au pire de chaque passe : médiane ${cm(quantile(D, 0.5))}, 90 % sous ${cm(quantile(D, 0.9))}, au pire ${cm(Math.max(...D))} (${Object.entries(dans).map(([n, t]) => `${n} ${cm(quantile(t, 0.9))}`).join(', ')})`);
+    verifier('Aucune pose ne saute', saute <= lancees * 0.15, `${saute} os à plus de 40° en une image sur ${lancees} passes, au pire ${((pireSaut * 180) / Math.PI).toFixed(0)}°`);
+    return;
+  }
   const ecarts: Record<string, number[]> = {}, seuls: Any[] = [];
   let vSeul = 0, vTotal = 0, dedans = 0, dedansMax = 0, images = 0, secondes = 0, glisse = 0, couru = 0, sousSol = 0, sauts = 0, sautMax = 0, sautOu = '';
   const dedansEtat: Record<string, number> = {}, glisseEtat: Record<string, number> = {}, sautsOs: Record<string, number> = {};
@@ -129,11 +183,7 @@ async function principal() {
         P.racine.position.set(I.x, 0, I.z); P.racine.rotation.y = I.cap; caches[i].saut = saut;
         anims[i].maj(etatAnim(M, j, I, p, bA, caches[i], RA, dy), 1 / 60);
         P.racine.updateMatrixWorld(true);
-        for (const F of P.pieds) {
-          F.os.getWorldPosition(F.A); F.genou.getWorldPosition(F.G); F.os.getWorldQuaternion(F.q).multiply(F.inv);
-          for (const [n, s] of [[0, F.talon], [1, F.avant]] as Array<[number, number]>) F.pts[n].copy(F.f).multiplyScalar(s).setY(-F.h).applyQuaternion(F.q).add(F.A);
-          F.a.copy(F.f).multiplyScalar(-0.045).setY(-0.082).applyQuaternion(F.q).add(F.A); F.b.copy(F.f).multiplyScalar(0.2).setY(-0.082).applyQuaternion(F.q).add(F.A);
-        }
+        lirePieds(P);
         if (j.gardien || M.phase !== 'jeu') { qPrec[i].clear(); for (const F of P.pieds) for (let n = 0; n < 2; n++) F.prec[n].copy(F.pts[n]); continue; }
         // le pied qui glisse : le point le plus bas de la semelle, au sol deux images de suite
         const debout = !['tacle', 'chute', 'releve', 'fete'].includes(anims[i].diag.etat);

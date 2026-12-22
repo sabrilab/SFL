@@ -614,7 +614,7 @@ export function creerAnimateur(perso, { gardien = false, reduit = false, versMon
 
   // ── (21/12) le joueur de champ : le corps entier s'incline comme un corps qui pousse, freine et vire ──
   const ctx = { W: 0, loco: w, phase: 0, vitesse: 0, a: new THREE.Vector3(), dir: new THREE.Vector3(0, 0, 1), geste: null, libre: 1, saut: false, balle: new THREE.Vector3(), rayon: 0, contact: null };
-  const contactMonde = { pied: 0, tau: 0, avant: 0.1, apres: 0.13, surface: 'avant', b: new THREE.Vector3(), d: new THREE.Vector3(), v: new THREE.Vector3() };
+  const contactMonde = { pied: 0, tau: 0, avant: 0.1, apres: 0.13, surface: 'avant', vif: false, b: new THREE.Vector3(), d: new THREE.Vector3(), v: new THREE.Vector3() };
   const appuisGeste = {
     jeu: Math.PI, // de combien le corps peut tourner au-dessus d'un pied planté (demi-tour lancé : 6°, puis le pied tourne avec lui)
     u: () => clamp(active.t / active.a.getClip().duration, 0, 1),
@@ -756,6 +756,12 @@ export function creerAnimateur(perso, { gardien = false, reduit = false, versMon
     const kA = ressort(etat, 'ar', e.arme != null && debout ? 1 : 0, dt, 11) * (1 - W), cA = etat.armeP === 0 ? 1 : -1;
     corps.position.z = 0.05 * kA;
     if (kA > 0.002) { (ctx.arme ??= { pied: 0, k: 0 }).pied = etat.armeP; ctx.arme.k = kA; } else ctx.arme = null;
+    // (22/12) la passe du tac au tac : tout le corps la donne. Du talon, il se penche sur la balle, l'épaule du même côté part devant ;
+    // de l'extérieur ou de l'intérieur, il se couche à l'opposé de la balle et s'ouvre vers elle ; les bras s'écartent
+    const Kv = e.contact?.vif ? e.contact : null;
+    if (Kv) { etat.vfC = Kv.pied === 0 ? 1 : -1; etat.vfT = Kv.surface === 'talon' ? 1 : 0; const l = Kv.d.x * cv - Kv.d.z * sv; etat.vfL = l > 0 ? 1 : -1; }
+    const kV = ressort(etat, 'tac', Kv && debout && Kv.tau < 0.13 ? 1 : 0, dt, 17) * kG, cV = etat.vfC ?? 1, tV = etat.vfT ?? 0, lV = etat.vfL ?? 1;
+    if (kV > 0.002) corps.rotation.z += lV * (1 - tV) * 5 * DEG * kV * amp;
     // le repère du corps affiché, dans le monde
     avant.set(Math.sin(capV), 0, Math.cos(capV)); if (versMonde3) versMonde3(avant, avant);
     lateral.crossVectors(haut, avant).normalize();
@@ -768,7 +774,7 @@ export function creerAnimateur(perso, { gardien = false, reduit = false, versMon
     // les épaules devancent le bassin dans un demi-tour
     const devance = debout ? clamp(angle(e.cap - capV), -50 * DEG, 50 * DEG) * kG : 0;
     const dos = dosV * amp + poitrine * amp + clamp(hAv, -0.45, 0.7) * amp, flanc = clamp(hCote, -0.5, 0.5) * amp;
-    for (const o of [os.spine, os.spine1]) if (o) { tournerMonde(o, lateral, dos * 0.5); if (Math.abs(flanc) > 0.005) tournerMonde(o, avant, -flanc * 0.5); if (Math.abs(devance) > 0.01) tournerMonde(o, haut, devance * 0.3); if (kA > 0.002) { tournerMonde(o, lateral, 4 * DEG * kA); tournerMonde(o, haut, cA * 8 * DEG * kA); } }
+    for (const o of [os.spine, os.spine1]) if (o) { tournerMonde(o, lateral, dos * 0.5); if (Math.abs(flanc) > 0.005) tournerMonde(o, avant, -flanc * 0.5); if (Math.abs(devance) > 0.01) tournerMonde(o, haut, devance * 0.3); if (kA > 0.002) { tournerMonde(o, lateral, 4 * DEG * kA); tournerMonde(o, haut, cA * 8 * DEG * kA); } if (kV > 0.002) { tournerMonde(o, lateral, (tV ? 8 : 2) * DEG * kV * amp); tournerMonde(o, haut, (tV ? -cV * 9 : lV * 8) * DEG * kV * amp); } }
     const Cg = posture(e, W);
     if (Cg) {
       const k = Cg.envB * amp;
@@ -801,6 +807,11 @@ export function creerAnimateur(perso, { gardien = false, reduit = false, versMon
       if (meme) { tournerMonde(meme, avant, cA * 14 * DEG * kA); tournerMonde(meme, lateral, 20 * DEG * kA); }
       for (const o of [os.neck, os.head]) if (o) tournerMonde(o, haut, -cA * 6 * DEG * kA);
     }
+    if (kV > 0.002) {
+      const face = cV > 0 ? os.rightarm : os.leftarm, meme = cV > 0 ? os.leftarm : os.rightarm;
+      if (face) { tournerMonde(face, avant, -cV * (tV ? 26 : 30) * DEG * kV * amp); tournerMonde(face, lateral, (tV ? 16 : -6) * DEG * kV * amp); }
+      if (meme) { tournerMonde(meme, avant, cV * (tV ? 12 : 20) * DEG * kV * amp); tournerMonde(meme, lateral, (tV ? -18 : 10) * DEG * kV * amp); }
+    }
     racine.updateMatrixWorld(true);
     if (Cg) { if (Cg.envJ > 0.001) jambeCommande(Cg, e); suiviCommande(Cg); }
     if (elanP.neuf) ctx.libreT = 0; // (les jambes aussi : leur pose d'avant est dans l'inertie)
@@ -827,7 +838,7 @@ export function creerAnimateur(perso, { gardien = false, reduit = false, versMon
     const Kt = e.contact;
     if (Kt && versMonde3) {
       const K = contactMonde;
-      K.pied = Kt.pied; K.tau = Kt.tau; K.avant = Kt.avant; K.apres = Kt.apres; K.surface = Kt.surface;
+      K.pied = Kt.pied; K.tau = Kt.tau; K.avant = Kt.avant; K.apres = Kt.apres; K.surface = Kt.surface; K.vif = !!Kt.vif;
       versMonde3(Kt.b, K.b); versMonde3(Kt.d, K.d); versMonde3(Kt.v, K.v);
       ctx.contact = K;
     } else ctx.contact = null;

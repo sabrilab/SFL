@@ -62,7 +62,7 @@ export function etatAnim(M, j, I, porteur, balle, cache, rayon = 0.11, dy = 0) {
     // (le temps qu'il a eu pour y venir : de 0,05 à 0,2 s)
     if (cache.ctP !== ct.pied || Math.abs((cache.ctT ?? -9) - ct.t) > 0.06) cache.ctA = Math.max(0.05, Math.min(0.2, tau));
     cache.ctT = ct.t; cache.ctP = ct.pied; cache.ctVu = tau;
-    K.pied = ct.pied; K.tau = tau; K.avant = cache.ctA; K.apres = 0.16; K.surface = ct.surface;
+    K.pied = ct.pied; K.tau = tau; K.avant = cache.ctA; K.apres = ct.vif ? 0.3 : 0.16; K.surface = ct.surface; K.vif = !!ct.vif; // (vif : une passe du tac au tac, le pied frappe et accompagne)
     K.b.x = ct.x; K.b.y = ct.y + (e.dy ?? 0); K.b.z = ct.z; K.d.x = ct.dx; K.d.z = ct.dz; K.v.x = ct.vx; K.v.z = ct.vz;
     e.contact = K;
   } else { e.contact = null; cache.ctVu = 0; if (tau < -0.14) cache.ctP = null; }

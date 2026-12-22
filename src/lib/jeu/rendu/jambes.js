@@ -55,6 +55,18 @@ export const PAS = {
   elan: 420, elanGeste: 900,        // m/s² : ce qu'un pied en l'air accélère ou freine au plus, en course ; dans un geste, vers la balle
 };
 
+/**
+ * (22/12) La passe du tac au tac (sim/gestes.js, passeVive) : le pied ne va pas seulement se poser contre la balle, il la frappe.
+ * Il prend son élan de l'autre côté (recul : m), en passant au-dessus d'elle (par : m), et revient ; puis il file avec la balle, sur sa
+ * lancée (suite : m/s, amorti : s), monte (haut : m) la pointe vers le bas (tangage), et rend la main à la foulée (tient, puis rend :
+ * s). Plus il court, moins il monte : il lui reste juste le temps de se poser.
+ */
+const VIF = {
+  talon: { recul: 0.17, par: 0.2, suite: 6.4, amorti: 0.09, haut: 0.2, tangage: 46, tient: 0.09, rend: 0.2 },
+  exterieur: { recul: 0.1, par: 0.03, suite: 5, amorti: 0.07, haut: 0.1, tangage: 14, tient: 0.07, rend: 0.17 },
+  interieur: { recul: 0.12, par: 0.03, suite: 5, amorti: 0.07, haut: 0.1, tangage: 8, tient: 0.07, rend: 0.17 },
+};
+
 /** (22/12) L'élan pris à l'arrêt : où attend le pied qui va frapper, vu de sa hanche (derrière, sur le côté : m), et son talon levé. */
 const ARME = { derriere: 0.3, cote: 0.05, talon: 24 * DEG };
 
@@ -156,10 +168,11 @@ export function creerJambes(perso) {
       talon: -0.48 * long, avant: 1.03 * long, pointe: 1.6 * long,
       // l'état
       sol: true, x: 0, z: 0, lacet: 0, tPose: 0, a0: 0, reste: Q(), lc0: 0, tc0: 0, rho: Q(), // l'appui ; la pose du clip
-      dirG: V().copy(f), vif: false, tourne: 0, nA: 0, nT: 1, nOk: false, // la direction du genou, à l'image d'avant
+      dirG: V().copy(f), vif: false, tourne: 0, nA: 0, nT: 1, nOk: false, ec: 0, ecx: 0, ecz: 0, // la direction du genou, à l'image d'avant
       u: 1, tAir: 1, duree: 0.2, tMin: 0.13, c0: V(), dL: 0, dT: 0, kR: 1, lv: 0, tv: 0, petit: false, saute: false, pose: 0, rase: false, // le pas en l'air
       A: V(), Qf: Q(), out: V(), qOut: Q(), alpha: 0, plie: 0, H: V(), K: V(), neuf: true, tSol: 0, prec: V(), vit: 0, vA: V(), vise: V(), viseOk: false, // la cheville affichée à l'image d'avant, sa vitesse ; où le pas la voulait
       base: V(), vb: V(), pousse: 0, manque2: 0, wC: 0, cur: V(), cL: 0, cT: 0, cR: 0, off0: V(), oL: 0, oT: 0, oR: 0, offT: 1, apres: 0.13, enTouche: false, kGenou: 0.12, // l'écart vers la balle (toucher)
+      fouet: null, fT: 0, fk: 0, fx: 0, fz: 0, fP: V(), // la jambe qui accompagne une passe du tac au tac (d'où elle part)
     };
   });
   const diag = { tenus: [false, false], pas: [0, 0], bassin: 0, ecartBalle: null, contact: 0, semelle: [0, 0] };
@@ -347,6 +360,7 @@ export function creerJambes(perso) {
     // plantait d'un coup, de 30 cm de haut
     const enHaut = (P) => {
       if (diag.semelle[P.i] < 0.025) return false;
+      if (P.fouet && P.fk > 0.7 && P.fT < P.fouet.tient + 0.6 * P.fouet.rend) { P.u = Math.min(P.u, 0.98); return true; } // (la jambe accompagne encore la balle)
       if (P.enTouche || P.offT < P.apres) P.apres = P.enTouche ? 0.09 : Math.max(P.offT + dt, Math.min(P.apres, 0.09));
       P.u = Math.min(P.u, 0.98);
       return true;
@@ -395,6 +409,8 @@ export function creerJambes(perso) {
           const ec = Math.hypot(P.A.x - P.x, P.A.z - P.z), to = Math.abs(angle(P.lc0 - P.lacet));
           P.manque = ec / PAS.ecart + to / PAS.tour;
           if (touche) lever(P, PAS.petit, true);
+          // (22/12) un talon, arrêté : un petit saut d'appui, l'autre pied se repose à côté de la balle avant le contact
+          else if (C?.vif && C.pied !== P.i && C.tau > 0.07) lever(P, clamp(0.55 * C.tau, 0.07, 0.12), true);
         } else { P.manque = 0; P.u += dt / P.duree; if (P.u >= 1 && !touche && !enHaut(P)) planter(P, y0); }
       }
     }
@@ -483,6 +499,7 @@ export function creerJambes(perso) {
         P.lv = P.lc0 + P.dL * (1 - k); P.tv = P.tc0 + P.dT * (1 - k); P.kR = Math.min(1, P.tAir / 0.08);
         composer(P, P.lv, P.tv, P.kR, P.qOut);
         if (G && C && C.pied !== P.i && C.tau > 0 && C.b.y < 0.5 && ctx.rayon > 0) appuiLibre(P, C, ctx.rayon, kf);
+        if (!G) laisserPasser(P, C, ctx, dt);
         // (le genou ne claque pas : une jambe qui se tend ralentit avant d'être droite)
         detendre(P, Math.min(1, P.tAir / 0.05) * (1 - lisse((u - 0.8) / 0.2)));
         // l'arrivée au sol : la semelle descend jusqu'à l'herbe ; jamais dessous
@@ -667,7 +684,7 @@ export function creerJambes(perso) {
     if (vers !== P.enTouche) { P.enTouche = vers; P.off0.copy(P.cur); P.oL = P.cL; P.oT = P.cT; P.oR = P.cR; P.offT = 0; }
     P.offT += dt;
     const k = P.sol || ctx.saut ? 0 : 1 - lisse(P.offT / (vers ? 0.1 : P.apres)); // (posé : l'écart est dans sa place)
-    if (k <= 0 && !vers) { P.offT = 1; P.wC = 0; P.cL = P.cT = P.cR = P.oL = P.oT = P.oR = 0; P.cur.set(0, 0, 0); P.off0.set(0, 0, 0); return; }
+    if (k <= 0 && !vers) { P.fouet = null; P.offT = 1; P.wC = 0; P.cL = P.cT = P.cR = P.oL = P.oT = P.oR = 0; P.cur.set(0, 0, 0); P.off0.set(0, 0, 0); return; }
     P.cur.copy(P.off0).multiplyScalar(k); P.cL = P.oL * k; P.cT = P.oT * k; P.cR = P.oR * k;
     if (vers) {
       P.apres = C.apres;
@@ -676,12 +693,32 @@ export function creerJambes(perso) {
       poseContact(P, C.surface, C.b, C.d.x, C.d.z, ctx.rayon, ctx.cap, but);
       // (la portée : la hanche, la jambe tendue, le bassin qui descend ; la semelle au-dessus de l'herbe)
       v3.copy(but.A).sub(P.H); const lm = (P.lc + P.lt) * 0.995 + 0.05, D = v3.length(); if (D > lm) but.A.copy(P.H).addScaledVector(v3, lm / D);
+      if (C.vif) {
+        // (l'élan : de l'autre côté de la balle à mi-temps, contre elle à la fin, avec sa vitesse)
+        const V = P.fouet = VIF[C.surface] ?? VIF.interieur, r = clamp(C.tau / C.avant, 0, 1), a = 4 * r * (1 - r);
+        const rec = V.recul * a * (0.4 + 0.6 * P.fk);
+        but.A.x -= C.d.x * rec; but.A.z -= C.d.z * rec; but.A.y += V.par * a * r * 1.4;
+        P.fT = 0; P.fx = C.d.x; P.fz = C.d.z; P.fk = 1 - 0.85 * lisse((ctx.vitesse - 1.8) / 2.4);
+      } else P.fouet = null;
       const b = bas(P, but.A, but.q) - y0; if (b < 0.01) but.A.y += 0.01 - b;
       v2.copy(P.vb).multiplyScalar(Math.max(0, Math.min(C.tau, 0.1))); const l = v2.length(); if (l > 0.45) v2.multiplyScalar(0.45 / l);
       v3.copy(but.A).sub(P.out).sub(v2); P.cur.lerp(v3, w);
       P.cL += (angle(but.lacet - P.lv) - P.cL) * w; P.cT += (angle(but.tangage - P.tv) - P.cT) * w; P.cR += (1 - P.cR) * w;
       diag.contact = w;
-    } else { P.wC = 0; P.butee = 0; }
+    } else {
+      P.wC = 0; P.butee = 0;
+      const V = P.sol || ctx.saut ? (P.fouet = null) : P.fouet;
+      if (V) {
+        // (l'accompagnement, dans le monde : de l'endroit du contact, vers où la balle est partie, à la vitesse du pied qui s'amortit ;
+        // puis la foulée reprend cette jambe)
+        if (P.fT === 0) P.fP.copy(P.prec);
+        P.fT += dt; const w = 1 - lisse((P.fT - V.tient) / V.rend), l = V.suite * V.amorti * (1 - Math.exp(-P.fT / V.amorti)), h = lisse(P.fT / 0.13) * P.fk;
+        if (w <= 0) P.fouet = null;
+        v3.copy(P.fP); v3.x += P.fx * l; v3.z += P.fz * l; v3.y += V.haut * h;
+        v2.copy(v3).sub(P.H); const lm = (P.lc + P.lt) * 0.97, D = v2.length(); if (D > lm) v3.copy(P.H).addScaledVector(v2, lm / D);
+        P.cur.copy(v3).sub(P.out).multiplyScalar(w); P.cL = P.oL * w; P.cR = P.oR * w; P.cT = (P.oT + V.tangage * DEG * h) * w;
+      }
+    }
     P.out.add(P.cur); composer(P, P.lv + P.cL, P.tv + P.cT, P.kR * (1 - P.cR), P.qOut);
     const b = bas(P, P.out, P.qOut) - y0; if (b < 0.004) P.out.y += 0.004 - b;
   }
@@ -738,6 +775,19 @@ export function creerJambes(perso) {
     // (de côté par rapport au départ de la balle : à gauche pour le pied gauche)
     const lat = (dx * C.d.z - dz * C.d.x) * P.sg, m = clamp(besoin - lat, 0, 0.16) * part * P.sg;
     P.out.x += C.d.z * m; P.out.z -= C.d.x * m;
+  }
+  /**
+   * (22/12) Une talonnade en course part derrière lui, là où l'autre jambe traîne encore : elle s'écarte de son chemin (12 cm au
+   * plus), le temps que la balle passe.
+   */
+  function laisserPasser(P, C, ctx, dt) {
+    let m = 0;
+    if (C?.vif && C.surface === 'talon' && C.pied !== P.i && C.tau > -0.09 && ctx.rayon > 0) {
+      const dx = P.out.x - C.b.x, dz = P.out.z - C.b.z, cote = P.sg * (Math.cos(ctx.cap) * C.d.z + Math.sin(ctx.cap) * C.d.x) < 0 ? -1 : 1;
+      m = clamp(ctx.rayon + 0.085 - (dx * C.d.z - dz * C.d.x) * cote, 0, 0.12) * lisse(1 - C.tau / 0.13); P.ecx = C.d.z * cote; P.ecz = -C.d.x * cote;
+    }
+    P.ec += clamp(m - P.ec, -1.2 * dt, 2.4 * dt);
+    P.out.x += P.ecx * P.ec; P.out.z += P.ecz * P.ec;
   }
   /** Le tibia non plus : un pied en l'air passe à côté de la balle, pas la jambe au travers. */
   function degagerTibia(P, ctx) {

@@ -8,8 +8,11 @@
 // Toute action d'un humain part à l'appui : (22/12) au sol, son coup de pied est le pas d'après (frappes.js), dessiné à la main :
 // il part au premier moment où ce pied tombe juste, 0,2 à 0,35 s en général, la balle roule librement jusqu'au pied, et la jauge
 // règle la puissance, le stick la visée jusqu'au contact (avant : 0,13 s après l'appui, la balle tirée vers le pied). Tant que la
-// touche est tenue, il court et conduit ; arrêté, sa jambe s'arme et attend le doigt (pasDemande, armer). Les passes au sol sont dosées sur la distance (vitessePasse) ; le receveur vient
-// au-devant (ia.js auDevant) et la balle lui vient au pied (monde.js).
+// touche est tenue, il court et conduit ; arrêté, sa jambe s'arme et attend le doigt (pasDemande, armer). Les passes au sol sont
+// dosées sur la distance (vitessePasse) ; le receveur vient au-devant (ia.js auDevant) et la balle lui vient au pied (monde.js).
+//   · (22/12) la passe du tac au tac (passeVive), comme au five : la cible est courte et dans son dos ou sur son côté, il ne se retourne
+//     pas pour la servir ; du talon, de l'extérieur ou de l'intérieur du pied, en 0,1 à 0,2 s, sans quitter sa course (garderCourse).
+//     Ce n'est pas un geste à part : une touche de conduite (programmer) qui part vers le coéquipier (donnerVif).
 //   · contrôle orienté (à portée : 0,35 m du pied prévu, de la cuisse ou du buste ; une balle qui vient de changer de
 //     camp ne se reprend pas avant 0,25 s) : la qualité q baisse avec la vitesse d'arrivée, l'angle de rotation, la pression, le
 //     déséquilibre et la surface (pied, cuisse, poitrine, tête) ; la balle sortante mêle la sortie voulue (q) et le
@@ -261,13 +264,20 @@ export function pasProgramme(m, j) {
   balleDans(b, j, Math.max(0, h), 0, 1, pr1);
   const D = hypot(pr1.x, pr1.z), geste = !!j.g;
   if (D > C.portee + 0.1) { annulerTouche(m, j); j.tp = null; return false; }
+  if (T.type === 'passeVive') {
+    const spec = T.a.spec; syncCharge(j, spec); publierVisee(m, j, spec, viser(m, j, spec, true));
+    // (la touche encore tenue : elle se charge, comme les autres passes)
+    if (spec.charge && spec.tenu && h < 0.03) { annulerTouche(m, j); if (j.ct) j.ct.t = -9; j.tp = null; j.demande = { spec, t0: m.t, tient: T.a.tient, elan: true, tenue: true }; return false; }
+  }
   if (h <= 1e-9) return true;
   // (encore trop loin de la jambe : la touche attend que le corps y soit, un tiers de seconde au plus)
   if (D > C.jambe + 0.03 && h < 2.5 * PAS && m.t - T.t0 < 0.33) { T.t += PAS; j.toucheT = T.t; }
   j.ct.t = T.t; j.ct.x = pB0.x; j.ct.y = hauteurApres(b, h); j.ct.z = pB0.z;
   const s = hypot(j.v.x, j.v.z);
   if (!geste && s > 0.9) reglerPas(j, Math.max(h, PAS), s, true, 0, T.pied, 0.6);
-  if (!geste && D > 0.56) { const k = Math.min(C.fente, (D - 0.56) / Math.max(h, 0.04)) * PAS / D; j.p.x += pr1.z * k; j.p.z += pr1.x * k; }
+  if (T.a?.talon && !geste) seFendre(j, T, h, pr1.z, pr1.x);
+  // (la jambe tendue, il se fend)
+  else if (!geste && D > 0.56) { const k = Math.min(C.fente, (D - 0.56) / Math.max(h, 0.04)) * PAS / D; j.p.x += pr1.z * k; j.p.z += pr1.x * k; }
   return false;
 }
 /** Dans combien de temps la balle en l'air repassera sous la hauteur y en redescendant (s) ; 0 si elle est déjà dessous et n'y montera pas. */
@@ -671,7 +681,7 @@ const armeBalle = (p) => p.mode === 'geste' && !!p.g && !p.g.fait && (estFrappe(
  * Le pied part maintenant quand il peut vraiment être à la balle, donc un peu plus tard qu'avant ; sans cette garde, une passe
  * sur deux d'un humain était ramassée entre l'appui et le coup de pied.
  */
-export const vaJouer = (p) => !!p.demande || !!p.file || armeBalle(p);
+export const vaJouer = (p) => !!p.demande || !!p.file || armeBalle(p) || p.tp?.type === 'passeVive';
 
 /** (22/12) Une balle en l'air sur la cuisse, la poitrine ou la tête : devant l'axe du corps (m), et du ballon à cet endroit (m). */
 const CORPS_AIR = { cuisse: { devant: 0.26, pres: 0.17, loin: 0.42 }, poitrine: { devant: 0.1, pres: 0.2, loin: 0.36 }, tete: { devant: 0.1, pres: 0.2, loin: 0.34 } };
@@ -1151,10 +1161,15 @@ export function pasDemande(m, j) {
   const dm = j.demande;
   if (j.int) j.int.tourne = null;
   j.arme = null;
+  if (j.vif) garderCourse(m, j);
   if (!dm) return;
   const b = m.balle, spec = dm.spec, p = porteur(m), prise = p && p.e !== j.e && p !== j;
-  // (22/12) la balle qu'il voulait frapper vient d'arriver à lui : il a de nouveau le temps de se tourner et de la frapper
-  if (spec.humain && p === j && !dm.prise) { dm.prise = true; dm.t0 = Math.max(dm.t0, m.t - 0.4); }
+  // (22/12) la balle qu'il voulait frapper vient d'arriver à lui : il a de nouveau le temps de se tourner et de la frapper. Contrôlée
+  // au passage, elle file encore : sa demande tient tant qu'il court après (2 s au plus)
+  if (spec.humain && p === j) {
+    const neuve = dm.prise == null; dm.prise ??= m.t;
+    if (neuve || (m.t - dm.prise < 2 && hypot(b.p.x - j.p.x, b.p.z - j.p.z) > 0.7)) dm.t0 = Math.max(dm.t0, m.t - 0.4);
+  }
   // (tenue pendant un contrôle, un demi-tour, un geste : elle attend qu'il ait fini, la visée reste affichée)
   if (dm.tenue && !libre(j) && j.mode !== 'sol' && j.mode !== 'releve' && b.garde == null && !prise) {
     syncCharge(j, spec); dm.t0 = m.t;
@@ -1224,7 +1239,7 @@ export function pasDemande(m, j) {
     m.ev('elan', { j: j.i, nom: c.nom, pied: c.pied, cote: c.cote, y: b.p.y, aerien, geste: spec.type, commande: spec.commande ?? null });
     return;
   }
-  placer(j, sx, sz); j.int.tourne = hc; j.int.regard = null;
+  placer(j, sx, sz); orienter(j, hc, sx - j.p.x, sz - j.p.z, hypot(sx - j.p.x, sz - j.p.z) || 1);
 }
 
 const RJ = { x: 0, z: 0, t: 0, v: 0 };
@@ -1234,8 +1249,9 @@ const RJ = { x: 0, z: 0, t: 0, v: 0 };
  */
 function frapperAuSol(m, j, dm, cible, sienne) {
   const b = m.balle, spec = dm.spec, commande = commandeDe(spec), att = m.t - dm.t0;
+  if (sienne && passeVive(m, j, dm, cible, true)) return;
   // (la touche encore tenue : assez de temps pour que le doigt se lève avant que la jambe parte. L'élan déjà pris : elle part plus vite.)
-  const C = choisirTir(j, b, cible, commande, !!spec.humain, att, spec.tenu ? CHARGE + 0.125 : 0, dm.pied);
+  const C = choisirTir(j, b, cible, commande, !!spec.humain, att, spec.tenu ? CHARGE + 0.125 : 0, dm.pied, clamp((1.5 - adversaireProche(m, j).d) / 0.7, 0, 1));
   if (C.ok) {
     spec.commande ??= commande;
     const D = lancerTir(m, j, C, commande, spec); D.aimant = sienne; D.tient = dm.tient;
@@ -1243,13 +1259,87 @@ function frapperAuSol(m, j, dm, cible, sienne) {
     m.ev('elan', { j: j.i, nom: j.g.nom, pied: C.pied, cote: D.c * D.F.touches[0].ici[0], y: b.p.y, aerien: false, geste: spec.type, commande: spec.commande });
     return;
   }
+  if (sienne && passeVive(m, j, dm, cible, false)) return;
   if (att > 1.2 && !j.aide) { j.demande = null; return; }
   if (!sienne) {
     // une balle qui n'est pas à lui : le point de frappe hors du terrain (collée à un panneau), l'IA renonce
     if (!rejoindreTir(j, b, cible, commande, RJ)) { RJ.x = C.x; RJ.z = C.z; RJ.t = C.T; }
     if ((Math.abs(RJ.x) > BX - 0.3 || Math.abs(RJ.z) > BZ - 0.3) && !j.aide) { j.demande = null; j.decision = 0.8; return; }
     approcher(j, RJ.x, RJ.z, RJ.t, C.hc, false);
-  } else dm.tourne = approcher(j, C.x, C.z, C.T, C.hc, true);
+  } else dm.tourne = approcher(j, C.x, C.z, C.T, C.hc, hypot(b.p.x - j.p.x, b.p.z - j.p.z) < 1.1);
+}
+
+/**
+ * La passe du tac au tac : jusqu'où (m), et à partir de quel angle entre son corps et la cible (rad) le talon, puis l'extérieur ou
+ * l'intérieur, y suffisent. Le talon : la balle à « devant » m de lui au contact, et « libre » m entre son chemin et la jambe d'appui.
+ */
+const VIVE = { loin: 9.5, dos: 2.27, cote: 1.05, devant: 0.3, libre: 0.23 };
+const pA = { l: 0, x: 0, z: 0 };
+/** La balle, en (ex, ez) du corps, repart vers (dx, dz) : à combien de la jambe d'appui passe-t-elle (l), et de quel côté s'écarter (x, z). */
+function placeAppui(cap, pied, ex, ez, dx, dz) {
+  const s = sin(cap), c = cos(cap), S = pied === 0 ? -1 : 1, k = S * (dx * s + dz * c) < 0 ? -1 : 1;
+  pA.x = dz * k; pA.z = -dx * k; pA.l = (0.09 * S * c - ex) * pA.x + (-0.09 * S * s - ez) * pA.z;
+  return pA;
+}
+/**
+ * Pendant un talon, un pas vif : la balle, en (ex, ez) du corps à l'instant du contact, doit être juste devant lui (sinon la jambe
+ * tendue n'en fait pas le tour), et repartir à côté de sa jambe d'appui, pas au travers.
+ */
+function seFendre(j, T, h, ex, ez) {
+  const s = sin(j.cap), c = cos(j.cap), g = clamp(ex * c - ez * s, -0.2, 0.2);
+  let x = ex - VIVE.devant * s - g * c, z = ez - VIVE.devant * c + g * s; // (ce que le corps avance)
+  const A = placeAppui(j.cap, T.pied, ex - x, ez - z, T.a.dx, T.a.dz), m = clamp(VIVE.libre + (hypot(j.v.x, j.v.z) > 1 ? 0.06 : 0) - A.l, 0, 0.22); // (en course, les pieds se posent plus près de l'axe)
+  x += A.x * m; z += A.z * m;
+  const L = hypot(x, z); if (L < 1e-4) return;
+  const k = Math.min(JEU.conduite.fente, L / Math.max(0.6 * h, 0.03)) * PAS / L; j.p.x += x * k; j.p.z += z * k;
+}
+/**
+ * (22/12) La passe du tac au tac, celle du five : la cible est dans son dos, la balle devant lui, il la donne du talon ; elle est sur
+ * le côté, l'extérieur ou l'intérieur du pied l'y envoie au passage, sans tourner le corps. Le pied y va comme pour une touche de
+ * balle (programmer), la course ne s'arrête pas. Avant, il se retournait d'abord : une demi-seconde. net : seulement le talon,
+ * franchement dos à la cible (préféré à un demi-tour) ; sinon, dès que rien d'autre ne part tout de suite. Vrai si elle est lancée.
+ */
+function passeVive(m, j, dm, cible, net) {
+  const b = m.balle, spec = dm.spec;
+  if (!spec.humain || spec.type !== 'passe' || spec.puissante || spec.lobe || b.p.y > R + 0.08) return false;
+  const dx = cible.x - b.p.x, dz = cible.z - b.p.z, L = hypot(dx, dz);
+  if (L > VIVE.loin || L < 1.2) return false;
+  const rx = b.p.x - j.p.x, rz = b.p.z - j.p.z, s = sin(j.cap), c = cos(j.cap), av = rx * s + rz * c, g = rx * c - rz * s, a = enrouler(atan2(dx, dz) - j.cap), A = Math.abs(a);
+  if (hypot(rx, rz) > 0.78 || A < VIVE.cote) return false;
+  const dos = A > VIVE.dos;
+  if (dos ? av < 0.18 || Math.abs(g) > 0.34 : net || av < 0.05) return false;
+  // (le talon : du pied qui laisse la balle passer le plus loin de l'autre jambe)
+  const ex = VIVE.devant * s + clamp(g, -0.2, 0.2) * c, ez = VIVE.devant * c - clamp(g, -0.2, 0.2) * s, ux = dx / L, uz = dz / L;
+  const pied = dos ? (placeAppui(j.cap, 0, ex, ez, ux, uz).l + (g > 0 ? 0.04 : -0.04) > placeAppui(j.cap, 1, ex, ez, ux, uz).l ? 0 : 1) : (Math.abs(g) < 0.1 ? a : g) > 0 ? 0 : 1;
+  const surface = dos ? 'talon' : (pied === 0) === (a > 0) ? 'exterieur' : 'interieur';
+  j.demande = null;
+  // (le talon passe d'abord devant la balle : il lui faut un peu plus de temps, surtout arrêté, où c'est un petit saut d'appui)
+  const s0 = hypot(j.v.x, j.v.z), lent = s0 < 1.5;
+  programmer(m, j, 'passeVive', ux, uz, { spec, tient: dm.tient, talon: dos, dx: ux, dz: uz }, { min: dos ? (lent ? 0.18 : 0.13) : 0.1, max: dos ? (lent ? 0.23 : 0.2) : 0.18, surface, pied });
+  j.ct.vif = true; j.vif = { cap: j.cap, dx: s0 > 0.6 ? j.v.x / s0 : 0, dz: s0 > 0.6 ? j.v.z / s0 : 0, s: s0, fin: 9e9 };
+  spec.commande ??= commandeDe(spec);
+  m.ev('elan', { j: j.i, nom: 'vive_' + surface, pied, cote: g, y: b.p.y, aerien: false, geste: spec.type, commande: spec.commande });
+  return true;
+}
+/**
+ * Pendant une passe du tac au tac, et un dixième de seconde après, il garde sa course et son cap : le stick montre à qui il la donne,
+ * pas où il court. En tournant déjà, il laissait la balle derrière lui, et son pied la cherchait de travers.
+ */
+function garderCourse(m, j) {
+  const V = j.vif, it = j.int;
+  if (m.t > V.fin || j.mode !== 'loco' || (V.fin > 1e9 && j.tp?.type !== 'passeVive')) { j.vif = null; return; }
+  if (!it) return;
+  it.dx = V.dx; it.dz = V.dz; it.tourne = V.cap; it.regard = null;
+  it.allure = V.dx || V.dz ? clamp(V.s / CORPS.vTrot, 0.15, 1) : 0; it.sprint = clamp((V.s - CORPS.vTrot) / (CORPS.vSprint - CORPS.vTrot), 0, 1);
+}
+/** Le contact d'une passe du tac au tac (monde.js, jouerTouche) : elle part comme une autre passe, et file à côté de ses jambes. */
+export function donnerVif(m, j, T) {
+  const spec = T.a.spec, cible = viser(m, j, spec, false);
+  if (spec.charge) spec.p = spec.bref || spec.pCharge == null ? null : spec.pCharge;
+  j.vise = null; j.ouvertT = m.t + 0.45;
+  if (j.vif) j.vif.fin = m.t + 0.1;
+  lancer(m, j, spec, cible, false, T.pied, 'vive');
+  m.ev('passe', { j: j.i, p: spec.p, portee: 0.1, effleure: false, vive: true });
 }
 
 /**
@@ -1265,9 +1355,9 @@ function armer(m, j, dm, cible) {
 
 /** Le coup de pied choisi (C : choisirTir) part : son trajet, et le geste qui le suit. Renvoie ses données. */
 function lancerTir(m, j, C, commande, spec) {
-  j.demande = null; annulerTouche(m, j);
+  const t1 = j.demande?.t1; j.demande = null; annulerTouche(m, j);
   const D = tracerTir(j, C, commande, spec), F = D.F;
-  D.t0 = m.t;
+  D.t0 = m.t; D.t1 = t1;
   lancerGeste(j, 'tir_' + commande, { type: 'frappe', fin: F.duree, finApresImpact: F.duree - F.T, impact: F.T, donnees: D });
   return D;
 }
@@ -1300,17 +1390,24 @@ export function feindreTir(m, j) {
 }
 
 /**
- * (22/12) En attendant de pouvoir frapper, il fait ce que ferait un joueur. La balle doit partir dans son dos : il tourne avec elle,
- * jusqu'au cap d'où il pourra la donner. Sinon, il va là où son corps doit être (x, z), à l'allure qui l'y mène dans T s, et il
- * se tourne déjà comme il le sera au contact. Renvoie s'il tourne avec elle (il la conduit encore : conduitEncore).
+ * (22/12) En attendant de pouvoir frapper, il fait ce que ferait un joueur. La balle est à ses pieds (pied) et doit partir dans son dos :
+ * il tourne avec elle, jusqu'au cap d'où il pourra la donner. Sinon, il va là où son corps doit être (x, z), à l'allure qui l'y mène
+ * dans T s, et il se tourne déjà comme il le sera au contact. Renvoie s'il tourne avec elle (il la conduit encore : conduitEncore).
  */
-function approcher(j, x, z, T, hc, sienne) {
+function approcher(j, x, z, T, hc, pied) {
   const it = j.int, s = hypot(j.v.x, j.v.z), hv = s > 0.3 ? atan2(j.v.x, j.v.z) : j.cap;
-  it.tourne = hc; it.regard = null;
-  if (sienne && s > 1.4 && Math.abs(enrouler(hc - hv)) > 0.8) { it.dx = sin(hc); it.dz = cos(hc); it.allure = 0.55; it.sprint = 0; return true; }
-  const dx = x - j.p.x, dz = z - j.p.z, L = hypot(dx, dz) || 1, vm = L / Math.max(0.15, T), v = vm + 0.6 * Math.max(0, vm - s); // (le temps de prendre son allure : il vise un peu plus)
+  const dx = x - j.p.x, dz = z - j.p.z, L = hypot(dx, dz) || 1, vm = L / Math.max(0.15, T), v = Math.max(vm + 0.6 * Math.max(0, vm - s), Math.min(Math.sqrt(14 * L), 3.4)); // (le temps de prendre son allure : il vise un peu plus)
+  orienter(j, hc, dx, dz, L);
+  if (pied && s > 1.4 && Math.abs(enrouler(hc - hv)) > 0.8) { it.dx = sin(hc); it.dz = cos(hc); it.allure = 0.55; it.sprint = 0; return true; }
   it.dx = dx / L; it.dz = dz / L; it.allure = clamp(v / CORPS.vTrot, 0.15, 1); it.sprint = clamp((v - CORPS.vTrot) / (CORPS.vSprint - CORPS.vTrot), 0, 1);
   return false;
+}
+/**
+ * (22/12) Pendant qu'il se place, son corps se tourne déjà vers ce qu'il va faire (hc). Mais si la balle file dans son dos, il court
+ * d'abord après elle : face au but, il reculait à petits pas et ne la rattrapait jamais.
+ */
+function orienter(j, hc, dx, dz, L) {
+  j.int.tourne = L > 0.9 && dx * sin(hc) + dz * cos(hc) < 0.35 * L ? null : hc; j.int.regard = null;
 }
 /** (22/12) Une demande en attente pendant laquelle il conduit encore sa balle : la touche est tenue, ou il tourne vers sa cible. */
 export const conduitEncore = (dm) => !!(dm.tenue || dm.tourne);
@@ -1321,7 +1418,16 @@ function pasTir(m, j, cible) {
   const d = recalerTir(j, g, b), S = TIRS[D.nom]?.surface ?? 'coudepied';
   balleApres(b, reste, pB0);
   const hc = atan2(cible.x - pB0.x, cible.z - pB0.z), hx = sin(hc), hz = cos(hc);
-  if (reste < 0.1 && d > PORTEE_JAMBE + 3 * reste) { if (j.ct) j.ct.t = -9; return; }
+  // (22/12) un adversaire vient de la lui prendre, ou le retient, ou elle a été déviée : son pied n'y sera pas. Avant que la jambe ne
+  // parte, il s'en rend compte et garde sa course (la demande d'un humain attend encore) ; plus tard, il frappe dans le vide.
+  const prise = D.perdue || (b.dernier !== j.i && b.dernierT > D.t0 && b.possesseur != null && b.possesseur !== j.i);
+  if (reste > 0.1 && (prise || (reste < 0.19 && D.manque > PORTEE_JAMBE + 0.12 && m.t - (D.t1 ?? D.t0) < 1.2))) {
+    if (j.ct) j.ct.t = -9;
+    j.vise = null; finirGeste(j);
+    if (!prise && (D.spec.humain || j.aide)) j.demande = { spec: D.spec, t0: m.t - 0.2, t1: D.t1 ?? D.t0, prise: m.t };
+    return;
+  }
+  if (reste < 0.1 && d > PORTEE_JAMBE + POINTE + 3 * reste) { if (j.ct) j.ct.t = -9; return; }
   // (la vitesse du pied va avec celle que la balle va prendre : une passe de cinq mètres n'est pas une frappe)
   const loin = hypot(cible.x - pB0.x, cible.z - pB0.z), vh = (D.vb = vitesseDepart(D.spec, loin)) * (enLair(D.spec) ? cos(angleVol(D.spec, loin)) : 1);
   annoncer(j, m.t + reste, D.pied, S, pB0.x, Math.max(R, hauteurApres(b, reste)), pB0.z, hx, hz, hx * vh, hz * vh);
@@ -1393,7 +1499,7 @@ function reprendre(m, j, dm, cible) {
   // le point de rencontre : là où le corps doit être pour que la surface touche la balle
   const hc = atan2(cible.x - P.x, cible.z - P.z);
   const it = j.int;
-  it.tourne = hc; it.regard = null; // (22/12 : il se place déjà face à ce qu'il vise, à petits pas ; il tournait le dos au but jusqu'à l'élan)
+  orienter(j, hc, P.x - j.p.x, P.z - j.p.z, hypot(P.x - j.p.x, P.z - j.p.z) || 1); // (22/12 : il se place déjà face à ce qu'il vise ; il tournait le dos au but jusqu'à l'élan)
   if (g && g.err < 0.35) {
     surfaceA(g.nom, g.impact, g.pied, t1);
     versMonde(hc, t1.x, t1.z, t2);
@@ -1523,6 +1629,8 @@ export function pasFrappe(m, j, dt) {
   frapper(m, j, cible);
 }
 
+/** Au bout de la jambe tendue, ce que gagne la pointe du pied (m). */
+const POINTE = 0.1;
 /** L'impact : le pied est à la balle, elle part ; ou il ne l'est pas, et la frappe est manquée ou effleurée. */
 function frapper(m, j, cible) {
   const g = j.g, b = m.balle, D = g.donnees, spec = D.spec;
@@ -1534,8 +1642,9 @@ function frapper(m, j, cible) {
   let portee;
   if (D.perdue) portee = 9; // (un adversaire vient de la lui prendre du pied, contacts.js)
   // (22/12) au sol : la jambe va la chercher là où elle est, jusqu'où elle peut aller ; bousculé pendant l'élan, il touche encore
-  // la balle que son pied atteint à l'écran ; au-delà, le pied ne la vise plus (l'annonce est retirée) et la frappe est manquée
-  else if (D.tir) { const d = hypot(b.p.x - j.p.x, b.p.z - j.p.z); portee = b.p.y > 0.6 ? 9 : d < PORTEE_JAMBE ? 0.1 : d < PORTEE_JAMBE + 0.08 ? 0.4 : 9; D.k = portee > 0.6 ? 0 : 1; }
+  // la balle que son pied atteint à l'écran, au bout de la jambe il ne la joue plus que de la pointe (bout : moins fort, moins juste) ;
+  // au-delà, le pied ne la vise plus (l'annonce est retirée) et la frappe est manquée
+  else if (D.tir) { const d = hypot(b.p.x - j.p.x, b.p.z - j.p.z); portee = b.p.y > 0.6 || d > PORTEE_JAMBE + POINTE ? 9 : 0.1; D.k = portee > 0.6 ? 0 : 1; D.bout = clamp((d - PORTEE_JAMBE) / POINTE, 0, 1); }
   else {
     surfaceA(g.nom, g.impact, D.pied, t1);
     versMonde(j.cap, t1.x, t1.z, t2);
@@ -1747,6 +1856,12 @@ function lancer(m, j, spec, cible, effleure, pied = 1, nom = '') {
     const nx = vx * c + vz * sn, nz = -vx * sn + vz * c;
     vx = nx * 0.4; vz = nz * 0.4; vy *= 0.3;
   }
+  // (au bout de la jambe, de la pointe : un quart de moins, à neuf degrés près)
+  const bout = j.g?.donnees?.bout ?? 0;
+  if (bout > 0) {
+    const dev = (rng.u() * 2 - 1) * 9 * DEG * bout, c = cos(dev), sn = sin(dev), k = 1 - 0.25 * bout, nx = vx * c + vz * sn;
+    vz = (-vx * sn + vz * c) * k; vx = nx * k; vy *= k;
+  }
   const n = hypot(vx, vy, vz);
   if (n > BALLON.vMax) { vx *= BALLON.vMax / n; vy *= BALLON.vMax / n; vz *= BALLON.vMax / n; }
   b.v.x = vx; b.v.y = vy; b.v.z = vz;
@@ -1787,7 +1902,14 @@ function ouvrirCouloir(m, j, b, h, dist, v0) {
   };
   let mieux = h, note = gene(h);
   if (note <= 0) return h;
-  const max = Math.min(C.angle, C.pas / Math.max(1, dist));
+  // (collé à la balle, dans l'axe : elle partirait dans ses tibias, une passe sur treize ; il l'ouvre davantage, jusqu'à passer à côté
+  // de lui, et son receveur fait un pas de plus)
+  const colle = m.joueurs.some((o) => {
+    if (o.absent || o.e === j.e || o.mode === 'sol' || o.gardien) return false;
+    const x = o.p.x - b.p.x, z = o.p.z - b.p.z, l = x * sin(h) + z * cos(h);
+    return l > 0 && l < 0.6 && Math.abs(x * cos(h) - z * sin(h)) < 0.27;
+  });
+  const max = Math.min(C.angle * (colle ? 2.5 : 1), C.pas * (colle ? 2.2 : 1) / Math.max(1, dist));
   for (let k = 1; k <= 4; k++) for (const c of [1, -1]) {
     const a = h + (c * k * max) / 4, n = gene(a) + 0.06 * k;
     if (n < note - 0.02) { note = n; mieux = a; }
