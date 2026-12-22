@@ -81,7 +81,7 @@ async function paquet(nom: string) {
   return { scene: g.scene, rig: makeRig(g.scene, false), clips: g.animations };
 }
 const PAQ: Record<string, Any> = {};
-for (const n of ['player', 'player2', 'player3', 'player4', 'keeper', 'keeper2', 'celeb', 'celeb2']) PAQ[n] = await paquet(n);
+for (const n of ['player', 'player2', 'player3', 'player4', 'player5', 'keeper', 'keeper2', 'celeb', 'celeb2']) PAQ[n] = await paquet(n);
 
 /** Un joueur sans maillage : le squelette canonique, à la taille du jeu, avec les clips de ses paquets. */
 function creerPerso(gardien: boolean) {
@@ -92,7 +92,7 @@ function creerPerso(gardien: boolean) {
   const mixer = new THREE.AnimationMixer(corps);
   const actions: Record<string, Any> = {};
   // (bola-app#32, lot A2 : le gardien a aussi les cycles de course du joueur, comme dans la page, match.js)
-  for (const p of gardien ? ['keeper', 'keeper2', 'player', 'celeb', 'celeb2'] : ['player', 'player2', 'player3', 'player4', 'celeb', 'celeb2']) {
+  for (const p of gardien ? ['keeper', 'keeper2', 'player', 'celeb', 'celeb2'] : ['player', 'player2', 'player3', 'player4', 'player5', 'celeb', 'celeb2']) {
     for (const c of PAQ[p].clips) {
       const b = bindClip(c, PAQ[p].rig, rig);
       const a = mixer.clipAction(b);

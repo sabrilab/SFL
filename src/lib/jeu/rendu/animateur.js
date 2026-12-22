@@ -45,7 +45,7 @@ const ATTENTES = new Set(['idle', 'k_idle', 'pret', 'repos']);
 const bande = (x, a, b) => { const u = x <= a ? 0 : x >= b ? 1 : (x - a) / (b - a); return u * u * (3 - 2 * u); };
 // les gestes dont le corps quitte ses appuis (au sol, en l'air, en fête) : les jambes suivent la capture
 const HORS_APPUIS = new Set(['chute', 'tacle', 'sol', 'releve', 'fete', 'gardien']);
-const CLIPS_LIBRES = /^(volley|bicycle|slide|saut|stagger|trip)/;
+const CLIPS_LIBRES = /^(volley|bicycle|slide|saut|trip)/; // (22/12 : plus le trébuchement, ses pas se posent)
 // (bola-app#32, lot A2) le gardien marche et court aussi : les cycles du joueur (paquet player) quand il avance ou recule
 const LOCO_G = ['k_idle', 'k_side_l', 'k_side_r', 'jog', 'run', 'back'];
 const clamp = THREE.MathUtils.clamp;
@@ -606,7 +606,7 @@ export function creerAnimateur(perso, { gardien = false, reduit = false, versMon
   let total = 0;
 
   // ── (21/12) le joueur de champ : le corps entier s'incline comme un corps qui pousse, freine et vire ──
-  const ctx = { W: 0, loco: w, phase: 0, vitesse: 0, a: new THREE.Vector3(), geste: null, libre: 1, saut: false, balle: new THREE.Vector3(), rayon: 0, contact: null };
+  const ctx = { W: 0, loco: w, phase: 0, vitesse: 0, a: new THREE.Vector3(), dir: new THREE.Vector3(0, 0, 1), geste: null, libre: 1, saut: false, balle: new THREE.Vector3(), rayon: 0, contact: null };
   const contactMonde = { pied: 0, tau: 0, avant: 0.1, apres: 0.13, surface: 'avant', b: new THREE.Vector3(), d: new THREE.Vector3(), v: new THREE.Vector3() };
   const appuisGeste = {
     jeu: Math.PI, // de combien le corps peut tourner au-dessus d'un pied planté (demi-tour lancé : 6°, puis le pied tourne avec lui)
@@ -704,7 +704,7 @@ export function creerAnimateur(perso, { gardien = false, reduit = false, versMon
     // l'accélération, dans le repère du cap affiché : al vers l'avant, at vers sa gauche
     const sc = Math.sin(e.cap), cc = Math.cos(e.cap), sv = Math.sin(capV), cv = Math.cos(capV);
     const ax = (e.aLong ?? 0) * sc + (e.aLat ?? 0) * cc, az = (e.aLong ?? 0) * cc - (e.aLat ?? 0) * sc;
-    const al = ax * sv + az * cv, at = ax * cv - az * sv, am = Math.hypot(al, at);
+    const al = ax * sv + az * cv, at = ax * cv - az * sv;
     const kG = 1 - 0.75 * W, debout = !HORS_APPUIS.has(diag.etat) && !(active && CLIPS_LIBRES.test(active.nom));
     // (22/12) heurté : son buste continue où il allait (av vers l'avant, cote vers sa gauche), ses bras s'ouvrent, ses genoux plient
     heurt.maj(e.vx, e.vz, dt, !!e.saut || !debout, e.heurte);
@@ -803,6 +803,7 @@ export function creerAnimateur(perso, { gardien = false, reduit = false, versMon
   function poserJambes(e, dt, W, ax, az) {
     ctx.W = W; ctx.phase = e.phase; ctx.vitesse = Math.hypot(e.vx, e.vz); ctx.saut = !!e.saut;
     ctx.a.set(ax, 0, az); if (versMonde3) versMonde3(ctx.a, ctx.a);
+    if (ctx.vitesse > 0.2) { ctx.dir.set(e.vx / ctx.vitesse, 0, e.vz / ctx.vitesse); if (versMonde3) versMonde3(ctx.dir, ctx.dir); }
     ctx.rayon = e.rayon ?? 0; if (e.boule && versMonde3) versMonde3(e.boule, ctx.balle);
     const Kt = e.contact;
     if (Kt && versMonde3) {

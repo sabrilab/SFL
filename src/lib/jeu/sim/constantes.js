@@ -87,7 +87,7 @@ export const CORPS = {
   // miroir) : il s'ouvre de côté, plante le pied loin devant, le bassin bas, la main au ras du sol, et repart. phase : celle de
   // son pied d'appel quand la capture commence (tol : à combien près) ; tient, mort : parts du clip où il court encore, où il
   // est arrêté
-  volte: { v: 4.4, taux: 1.85, phase: 0.37, tol: 0.08, tient: 0.1, mort: 0.565 },
+  volte: { v: 4.4, taux: 1.85, phase: 0.37, tol: 0.08, tient: 0.1, mort: 0.565, reprend: 0.58 },
   balleV: 0.90, balleLat: 0.85,     // pénalités balle au pied (vitesse max, accélération latérale)
   retourDes: 1.5,                   // 1/s : le déséquilibre revient vers 0
   impDes: 1.6,                      // m/s : impulsion (par unité de masse) d'un déséquilibre complet

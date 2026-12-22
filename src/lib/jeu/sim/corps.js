@@ -162,7 +162,8 @@ function cadenceAppuis(j, s, f) {
   if (j.coupeP >= 0) {
     const x = phaseDe(j.phase, j.coupeP);
     if (!j.coupeE) { if (x < 0.14) j.coupeE = 1; else f = Math.max(f, Math.min(APPUIS.presse, (1 - x) / 0.12)); }
-    if (j.coupeE) { if (x > 0.3 && x < 0.9) j.coupeP = -1; else f *= APPUIS.tient; }
+    // (lancé, il n'a pas le temps d'attendre dessus : le corps ne fait pas plus de 0,85 m au-dessus d'un pied posé)
+    if (j.coupeE) { if (x > 0.3 && x < 0.9) j.coupeP = -1; else f = Math.max(f * APPUIS.tient, Math.min(f, 0.36 * s)); }
   }
   return f;
 }
@@ -214,6 +215,8 @@ export function lancerGeste(j, nom, { taux = 1, depuis = 0, rm = false, echelle 
 /** Fin d'un geste : retour à la course (la vitesse reste celle du moment), du pied où le geste le laisse. */
 export function finirGeste(j) {
   if (j.g?.donnees?.plan) j.phase = phaseFigure(j.g.donnees.F, j.g.donnees.c, j.g.t);
+  // (22/12 : après un demi-tour en pleine course, le pied qui vient de se poser porte tout le premier pas, l'autre a le temps de monter)
+  else if (j.g && estVolte(j.g.nom)) j.phase = (Math.floor(j.phase) + C.volte.reprend + (j.g.nom === 'volte_r' ? 0.5 : 0)) % 2;
   else if (j.g) j.phase = phaseApres(j.g.nom, j.g.t, hypot(j.v.x, j.v.z), j.phase);
   j.g = null;
   if (j.mode === 'geste') j.mode = 'loco';

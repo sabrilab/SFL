@@ -53,7 +53,7 @@ function verifier(nom: string, ok: boolean, dit: string) { console.log(`${mesure
 async function principal() {
   await MeshoptDecoder.ready;
   const PAQ: Record<string, Any> = {};
-  for (const nom of ['player', 'player2', 'player3', 'player4', 'keeper', 'keeper2', 'celeb', 'celeb2']) {
+  for (const nom of ['player', 'player2', 'player3', 'player4', 'player5', 'keeper', 'keeper2', 'celeb', 'celeb2']) {
     const f = path.join(RACINE, `public/jeu/anims/${nom}.pak`);
     if (!fs.existsSync(f)) continue; // (une ancienne version n'a pas player4)
     const glb = unpak(new Uint8Array(fs.readFileSync(f)), nom);
@@ -67,7 +67,7 @@ async function principal() {
     const corps = PAQ.player.scene.clone(true); corps.scale.setScalar(Clp.HANCHE);
     const racine = new THREE.Group(); racine.add(corps); racine.updateMatrixWorld(true);
     const rig = makeRig(corps, false), mixer = new THREE.AnimationMixer(corps), actions: Record<string, Any> = {};
-    for (const p of gardien ? ['keeper', 'keeper2', 'player', 'celeb', 'celeb2'] : ['player', 'player2', 'player3', 'player4', 'celeb', 'celeb2']) {
+    for (const p of gardien ? ['keeper', 'keeper2', 'player', 'celeb', 'celeb2'] : ['player', 'player2', 'player3', 'player4', 'player5', 'celeb', 'celeb2']) {
       for (const c of PAQ[p]?.clips ?? []) {
         if (actions[c.name]) continue;
         const b = bindClip(c, PAQ[p].rig, rig), a = mixer.clipAction(b);
