@@ -30,6 +30,7 @@ import { CLIPS } from '../sim/clips.js';
 import { BALLON, CORPS, JEU, PAS } from '../sim/constantes.js';
 
 const R = BALLON.R, { hypot, atan2, sin, cos } = Math;
+export const MARCHE = 0.25;                 // m : une marche se monte sans s'arrêter, la balle aussi
 export const CORPS_R = 0.42;                 // m : la place du corps contre un mur
 export const GRAVITE = 15, SAUT = 5.2;       // m/s², m/s : un saut de 0,9 m, plus nerveux qu'un vrai
 export const SPRINT = { v: 7.6, vMax: 10.5, sans: 8.4, touche: 0.34, fusee: 9, fuseeT: 0.38 }; // m/s ; ce que donne une touche ; la poussée du départ (m/s², s)
@@ -86,6 +87,7 @@ export function creerBalade(solide, { ox = 0, oz = 0, demi = 1e6, places = () =>
     main: 'pied',                     // pied | main | sans : où est le ballon
     y: 0, vy: 0, auSol: true, air: 0, // les semelles ; air : depuis combien de temps il a quitté le sol
     hb: 0,                            // ce qui porte la balle
+    yv: 0,                            // la hauteur qu'on voit : une marche se monte en douceur
     pousse: 0,                        // 0 à 1 : l'élan du grand sprint
     grand: false,                     // en grand sprint, la balle poussée loin devant
     charge: null, vise: null, vol: null, prise: null,
@@ -98,7 +100,7 @@ export function creerBalade(solide, { ox = 0, oz = 0, demi = 1e6, places = () =>
   const dansVille = (x, z) => Math.abs(x - ox) < bord - 5 && Math.abs(z - oz) < bord - 5;
   const prec = { x: 0, y: 0, z: 0, cap: 0, bx: 0, by: R, bz: 0 };
   let acc = 0, alpha = 1, loin = 0, tour = 0, tPousse = -9, avantSprint = false, fusee = 0, tampon = null, recus = 0;
-  const garder = () => { prec.x = j.p.x; prec.y = B.y; prec.z = j.p.z; prec.cap = j.cap; prec.bx = b.p.x; prec.by = B.hb + b.p.y; prec.bz = b.p.z; };
+  const garder = () => { prec.x = j.p.x; prec.y = B.yv; prec.z = j.p.z; prec.cap = j.cap; prec.bx = b.p.x; prec.by = B.hb + b.p.y; prec.bz = b.p.z; };
 
   // ── le ballon, à sa place ──
   /** Le ballon au pied, tout de suite (en arrivant, ou quand il s'est perdu derrière un mur). */
@@ -319,10 +321,10 @@ export function creerBalade(solide, { ox = 0, oz = 0, demi = 1e6, places = () =>
   function pasLibre() {
     // (les panneaux et les buts du moteur sont autour de l'origine : la balle y est ramenée le temps du pas)
     const x = b.p.x, z = b.p.z; b.p.x = 0; b.p.z = 0; pasBalle(b, (type, f) => { if (type === 'rebond') M.ev('rebond', { f }); }); b.p.x += x; b.p.z += z; b.filet = null;
-    const y = B.hb + b.p.y; g.x = clamp(b.p.x - ox, -bord, bord); g.z = clamp(b.p.z - oz, -bord, bord); solide.glisser(g, R + 0.02, y - 0.35);
+    const y = B.hb + b.p.y; g.x = clamp(b.p.x - ox, -bord, bord); g.z = clamp(b.p.z - oz, -bord, bord); solide.glisser(g, R + 0.02, y - 0.35 + MARCHE); // (une marche ne l'arrête pas)
     const nx = g.x + ox - b.p.x, nz = g.z + oz - b.p.z, l = hypot(nx, nz);
     if (l > 1e-7) { b.p.x += nx; b.p.z += nz; const vn = (b.v.x * nx + b.v.z * nz) / l; if (vn < 0) { b.v.x -= (1.55 * vn * nx) / l; b.v.z -= (1.55 * vn * nz) / l; if (vn < -2.5) M.ev('murBalle', { f: -vn }); } }
-    const h = hauteur(b.p.x, b.p.z), s = h <= y + 0.05 ? h : B.hb; if (s !== B.hb) { b.p.y = y - s; B.hb = s; }
+    const h = hauteur(b.p.x, b.p.z), s = h <= y + MARCHE ? h : B.hb; if (s !== B.hb) { b.p.y = Math.max(R, y - s); B.hb = s; }
   }
   /** Le ballon est trop loin de ses pieds : il lui revient en roulant. */
   function rappeler(d) {
@@ -390,11 +392,11 @@ export function creerBalade(solide, { ox = 0, oz = 0, demi = 1e6, places = () =>
     /** Le pose là, debout, arrêté. */
     poser(x, z, cap, y = 0, main = B.main) {
       j.p.x = x; j.p.z = z; j.cap = cap; j.v.x = j.v.z = 0; j.mode = 'loco'; j.g = null; j.tp = null; j.d = 0; B.y = y; B.vy = 0; B.auSol = true; B.air = 0; B.etat = 'libre'; B.charge = B.vise = B.tir = B.vol = B.prise = B.pret = B.recoit = null; B.pousse = 0; B.grand = false; B.chaine = 0; tampon = null; cmd.l = 0;
-      B.main = main; auPied(); B.apparaitT = -9; B.saute = true; garder(); acc = 0; alpha = 1;
+      B.main = main; auPied(); B.apparaitT = -9; B.saute = true; B.yv = B.y; garder(); acc = 0; alpha = 1;
     },
-    avancer(dt) { acc += Math.min(0.1, dt > 0 ? dt : 0); let n = 0; while (acc >= PAS) { garder(); pas(); acc -= PAS; n++; } alpha = acc / PAS; return n; },
+    avancer(dt) { acc += Math.min(0.1, dt > 0 ? dt : 0); let n = 0; while (acc >= PAS) { garder(); pas(); const e = B.y - B.yv; B.yv = B.auSol && Math.abs(e) < 0.6 ? B.yv + e * Math.min(1, PAS * 15) : B.y; acc -= PAS; n++; } alpha = acc / PAS; return n; },
     /** Le joueur à l'écran, entre les deux derniers pas : { x, y, z, cap }. */
-    joueur(o) { const c = enrouler(j.cap - prec.cap), sauteLoin = hypot(j.p.x - prec.x, j.p.z - prec.z) > 3; if (sauteLoin) { o.x = j.p.x; o.y = B.y; o.z = j.p.z; o.cap = j.cap; return o; } o.x = prec.x + (j.p.x - prec.x) * alpha; o.y = prec.y + (B.y - prec.y) * alpha; o.z = prec.z + (j.p.z - prec.z) * alpha; o.cap = Math.abs(c) > 1.2 ? j.cap : prec.cap + c * alpha; return o; },
+    joueur(o) { const c = enrouler(j.cap - prec.cap), sauteLoin = hypot(j.p.x - prec.x, j.p.z - prec.z) > 3; if (sauteLoin) { o.x = j.p.x; o.y = B.y; o.z = j.p.z; o.cap = j.cap; return o; } o.x = prec.x + (j.p.x - prec.x) * alpha; o.y = prec.y + (B.yv - prec.y) * alpha; o.z = prec.z + (j.p.z - prec.z) * alpha; o.cap = Math.abs(c) > 1.2 ? j.cap : prec.cap + c * alpha; return o; },
     balle(o) { const y = B.hb + b.p.y; if (hypot(b.p.x - prec.bx, y - prec.by, b.p.z - prec.bz) > 3) { o.x = b.p.x; o.y = y; o.z = b.p.z; return o; } o.x = prec.bx + (b.p.x - prec.bx) * alpha; o.y = prec.by + (y - prec.by) * alpha; o.z = prec.bz + (b.p.z - prec.bz) * alpha; return o; },
     vitesse,
   });
