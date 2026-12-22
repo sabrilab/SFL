@@ -16,4 +16,4 @@ for (const [k, [fond, lisere, num, short]] of Object.entries(COULEURS)) {
 ajouterKits(kits);
 
 /** Une joueuse : la même tête tirée au hasard, les traits plus fins, les cheveux longs ou attachés, et sa silhouette (personnage.js). */
-export const auFeminin = (a, k) => Object.assign(a, { elle: true, forme: ['ovale', 'coeur', 'losange'][k % 3], machoire: -1, menton: -0.8, joues: 0.25, nez: -0.9, sourcils: -1, levres: 0.75, oreilles: -0.6, cheveux: ['locks', 'long'][k % 2], barbe: 'aucune', carrure: -0.6, taille: -0.75 + 0.25 * (k % 3) });
+export const auFeminin = (a, k) => Object.assign(a, { elle: 1, forme: ['ovale', 'coeur', 'losange'][k % 3], machoire: -1, menton: -0.8, joues: 0.25, nez: -0.9, sourcils: -1, levres: 0.75, oreilles: -0.6, cheveux: ['locks', 'long'][k % 2], barbe: 'aucune', carrure: -0.6, taille: -0.75 + 0.25 * (k % 3) });

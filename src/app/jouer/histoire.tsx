@@ -151,7 +151,7 @@ function Stick({ a }: { a: Aventure }) {
 }
 
 /** Un bouton rond, à la place donnée (en centièmes du petit côté de l'écran, depuis le coin bas droit). */
-function Rond({ nom, mot, d, x, y, couleur = COULEUR.neutre, onBas, onHaut }: { nom: string; mot: string; d: number; x: number; y: number; couleur?: string; onBas: () => void; onHaut?: () => void }) {
+function Rond({ nom, mot, touche, d, x, y, couleur = COULEUR.neutre, onBas, onHaut }: { nom: string; mot: string; touche?: string | false; d: number; x: number; y: number; couleur?: string; onBas: () => void; onHaut?: () => void }) {
   return (
     <div className="absolute flex flex-col items-center" style={{ width: `min(${d}vmin, ${d * 5.4}px)`, right: `calc(env(safe-area-inset-right) + min(${x}vmin, ${x * 5.4}px))`, bottom: `calc(env(safe-area-inset-bottom) + min(${y}vmin, ${y * 5.4}px))` }}>
       <button
@@ -164,35 +164,36 @@ function Rond({ nom, mot, d, x, y, couleur = COULEUR.neutre, onBas, onHaut }: { 
       >
         <span className="h-[54%] w-[54%]"><Icone nom={nom} /></span>
       </button>
-      <span className="mt-1 whitespace-nowrap text-[10px] font-semibold leading-none text-white [text-shadow:0_1px_3px_rgba(0,0,0,.8)]">{mot}</span>
+      <span className="mt-1 whitespace-nowrap text-[10px] font-semibold leading-none text-white [text-shadow:0_1px_3px_rgba(0,0,0,.8)]">{mot}{touche && <kbd className="ml-1 rounded-[4px] bg-white/90 px-1 py-px font-sans text-[9px] font-bold text-black [text-shadow:none]">{touche}</kbd>}</span>
     </div>
   );
 }
 
-function Boutons({ a, etat }: { a: Aventure; etat: EtatMonde }) {
+/** Les boutons du moment ; au clavier, chacun porte sa touche. */
+function Boutons({ a, etat, clavier }: { a: Aventure; etat: EtatMonde; clavier: boolean }) {
   useEffect(() => () => a.commander({ sprint: false, piquer: false }), [a, etat.phase]);
-  if (etat.phase === "chute" || etat.phase === "voile") return <Rond nom="piquer" mot="Piquer" d={19} x={6} y={12} onBas={() => a.commander({ piquer: true })} onHaut={() => a.commander({ piquer: false })} />;
+  if (etat.phase === "chute" || etat.phase === "voile") return <Rond nom="piquer" mot="Piquer" touche={clavier && "Maj"} d={19} x={6} y={12} onBas={() => a.commander({ piquer: true })} onHaut={() => a.commander({ piquer: false })} />;
   if (etat.jeu?.type === "jongles") return (
     <>
-      <Rond nom="passe" mot="Passe" d={22} x={6} y={11} couleur={COULEUR.passe} onBas={() => a.toucher("passe")} />
-      <Rond nom="equilibre" mot="Équilibre" d={13.5} x={32} y={9} couleur={COULEUR.geste} onBas={() => a.toucher("equilibre")} />
-      <Rond nom="genou" mot="Genou" d={13.5} x={35} y={29} couleur={COULEUR.geste} onBas={() => a.toucher("genou")} />
-      <Rond nom="poitrine" mot="Poitrine" d={13.5} x={22} y={42} couleur={COULEUR.geste} onBas={() => a.toucher("poitrine")} />
-      <Rond nom="tete" mot="Tête" d={13.5} x={5} y={44} couleur={COULEUR.geste} onBas={() => a.toucher("tete")} />
+      <Rond nom="passe" mot="Passe" touche={clavier && "Espace"} d={22} x={6} y={11} couleur={COULEUR.passe} onBas={() => a.toucher("passe")} />
+      <Rond nom="equilibre" mot="Équilibre" touche={clavier && "K"} d={13.5} x={32} y={9} couleur={COULEUR.geste} onBas={() => a.toucher("equilibre")} />
+      <Rond nom="genou" mot="Genou" touche={clavier && "J"} d={13.5} x={35} y={29} couleur={COULEUR.geste} onBas={() => a.toucher("genou")} />
+      <Rond nom="poitrine" mot="Poitrine" touche={clavier && "L"} d={13.5} x={22} y={42} couleur={COULEUR.geste} onBas={() => a.toucher("poitrine")} />
+      <Rond nom="tete" mot="Tête" touche={clavier && "I"} d={13.5} x={5} y={44} couleur={COULEUR.geste} onBas={() => a.toucher("tete")} />
     </>
   );
   if (etat.jeu?.type === "duel") return (
     <>
-      <Rond nom="tir" mot="Tir" d={20} x={6} y={11} couleur={COULEUR.tir} onBas={() => a.toucher("tir")} />
-      <Rond nom="geste" mot="Dribble" d={14.5} x={30} y={10} couleur={COULEUR.geste} onBas={() => a.toucher("feinte")} />
-      <Rond nom="passe" mot="Tacle" d={14.5} x={26} y={32} couleur={COULEUR.passe} onBas={() => a.toucher("passe")} />
-      <Rond nom="sprint" mot="Sprint" d={14.5} x={6} y={40} onBas={() => a.commander({ sprint: true })} onHaut={() => a.commander({ sprint: false })} />
+      <Rond nom="tir" mot="Tir" touche={clavier && "Espace"} d={20} x={6} y={11} couleur={COULEUR.tir} onBas={() => a.toucher("tir")} />
+      <Rond nom="geste" mot="Dribble" touche={clavier && "K"} d={14.5} x={30} y={10} couleur={COULEUR.geste} onBas={() => a.toucher("feinte")} />
+      <Rond nom="passe" mot="Tacle" touche={clavier && "E"} d={14.5} x={26} y={32} couleur={COULEUR.passe} onBas={() => a.toucher("passe")} />
+      <Rond nom="sprint" mot="Sprint" touche={clavier && "Maj"} d={14.5} x={6} y={40} onBas={() => a.commander({ sprint: true })} onHaut={() => a.commander({ sprint: false })} />
     </>
   );
   return (
     <>
-      <Rond nom="sprint" mot="Sprint" d={18} x={6} y={11} onBas={() => a.commander({ sprint: true })} onHaut={() => a.commander({ sprint: false })} />
-      {!etat.boutique && !etat.proche && <Rond nom="saut" mot="Saut" d={13.5} x={28} y={9} onBas={() => a.sauter()} />}
+      <Rond nom="sprint" mot="Sprint" touche={clavier && "Maj"} d={18} x={6} y={11} onBas={() => a.commander({ sprint: true })} onHaut={() => a.commander({ sprint: false })} />
+      {!etat.boutique && !etat.proche && <Rond nom="saut" mot="Saut" touche={clavier && "Espace"} d={13.5} x={28} y={9} onBas={() => a.sauter()} />}
     </>
   );
 }
@@ -576,8 +577,8 @@ export function Histoire({ apparence, photo, nom, match, charge, erreur: echec, 
               <CarteMission key={m.id} m={m} faite={!!prog.faites[m.id]} refs={(el) => { if (el) cartes.current.set(m.id, el); else cartes.current.delete(m.id); }} onViser={() => a.viser(m.id)} />
             ))}
           </div>
-          {!(etat.jeu?.type === "jongles") && <Stick a={a} />}
-          <div className="pointer-events-none absolute inset-0"><Boutons a={a} etat={etat} /></div>
+          {!(etat.jeu?.type === "jongles") && !clavier && <Stick a={a} />}
+          <div className="pointer-events-none absolute inset-0"><Boutons a={a} etat={etat} clavier={clavier} /></div>
           {etat.jeu && <ScoreRue j={etat.jeu} />}
 
           {/* en haut : quitter, ta note, tes pièces ; à droite, l'altitude ou la petite carte */}

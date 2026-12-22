@@ -121,7 +121,7 @@ il ne servirait à rien.)
 - Le cloud de l'agent n'a pas de GPU : la fluidité, les images par seconde et le toucher réel sont à juger sur un vrai
   téléphone, sur l'adresse en ligne.
 - Les manettes : le site les lit comme l'app (Gamepad API) ; non essayé avec une vraie manette dans le cloud.
-- Le jeu ne garde rien et n'envoie rien : pas de score enregistré, pas de compte.
+- Le jeu n’envoie rien : pas de compte. Seule la progression du mode histoire est gardée, sur l’appareil.
 
 ## L'élan (18/11/2026)
 
@@ -355,3 +355,40 @@ téléphone, mieux gérer la pression (lecture : la durée d'appui) des passes, 
   chute (`repere_chute`, `majReperes`), jamais dans les cinématiques.
 - Dosage : `passeDose` [0,8 ; 0,55] (0,8 à 1,35 fois la dose juste, 0,6 à 1,6 avant), `frappeV0` [16,5 ; 13,5].
 - Empreinte de la graine 7 : `a2b73e30`.
+
+## Le mode histoire (22/12/2026)
+
+Demandes d'Ilyes et Sabri (vocal, 22/12, 1 h) : on est projeté du ciel « comme dans Fortnite », au-dessus de cartes de
+match comme sur l'onglet Map de l'app ; on se dirige vers celle qu'on veut, on tombe dans une ville en 3D « comme GTA »
+(Roubaix, Marcq-en-Barœul, Péronne, avec les vrais stades de l'app) ; des missions de rue (trois gars qui jonglent devant
+le lycée Baudelaire, 30 passes sans que la balle tombe ; des un contre un) et de grosses missions en 5 contre 5, qui
+seules donnent les « vrais XP » ; un tournoi Afrique 27 où l'on choisit son pays ; une équipe de futsal « trop forte » ;
+du foot féminin ; un mode voyage (Brésil, Japon) ; des boutiques où l'on entre à pied ; et, sur le vrai terrain, la caméra
+et des artefacts à trouver, « comme Pokémon Go ».
+
+- **Entrée** : le bouton « Histoire » de l'accueil, ou `?histoire` (le choix du monde), `?histoire=<mission>` (posé devant
+  elle). Le vrai terrain est dans « Ta carte », la pastille en haut à gauche. Au clavier : ZQSD ou les flèches, Maj pour
+  courir ou piquer, Espace pour sauter, frapper ou passer, E ou Entrée pour agir.
+- **Pour les bancs** : `?banc` expose `window.__bolaMonde._test`, `__bolaJeu._test` et `__bolaChasse._test` (`geler`,
+  `pres(id, m)`, `pas(dt)`, `avancer(n)`…).
+- **Le code** : `src/lib/jeu/aventure/` (`missions.js` les 19 missions et les 2 boutiques, `places.js` où elles tiennent
+  dans la ville, `ville.js` la ville, `ciel.js`, `aventure.js` la chute, la marche et la caméra, `jongles.js` et
+  `duel.js` les règles pures des petites missions, `rue.js` leur rendu, `boutique.js`, `objets.js`, `progression.js`, `artefacts.js`,
+  `chasse.js`) ; côté page `src/app/jouer/histoire.tsx` et `vrai-terrain.tsx`. Un 5 contre 5 est le match de toujours :
+  `creerMatch(…, { mission: { ville, lat, lon, tenues, force, feminine, camps } })`. `force` (1 = comme toujours) règle
+  les adversaires (`sim/monde.js`, `ia.js`, `gardien.js`) ; sans mission, l'empreinte du banc ne bouge pas.
+- **Les joueuses** : `apparence.elle` (silhouette dans `personnage.js`, traits et queue de cheval dans `tete-kit.js`).
+- **Ce qui rapporte** : les petites missions des pièces, les 5 contre 5 de l'XP, qui fait monter la note de la carte
+  (76 au départ). Les boutiques se paient en pièces du jeu, jamais en argent. Tout est gardé sur l'appareil
+  (`localStorage`, `progression.js`) : ni compte, ni serveur.
+- **Le vrai terrain** : les terrains de l'app (`public/terrains/c`, copiés par `construire.mjs`) ; trois artefacts par
+  terrain et par jour, à prendre à moins de quelques mètres, position du téléphone à l'appui ; « Essayer sans bouger »
+  montre le principe et ne rapporte rien.
+- **Les données** (`public/jeu/aventure/`, 14 Mo, chargées ville par ville) :
+  - le Nord, `tools/bola27/aventure/donnees.py` : BD TOPO et photos aériennes de l'IGN (Licence Ouverte 2.0) ;
+  - Rio et Tokyo, `voyage.py` : © OpenStreetMap (ODbL) ; Tokyo : photos 国土地理院 ; Rio : Sentinel-2 cloudless 2016, EOX
+    (CC BY 4.0, données Copernicus). La mention est au bas de l'écran.
+- **Rien de réel sans accord** : les équipes, les gens et les marques sont inventés (« Les Rois » pour la salle Dubly,
+  les paires des boutiques) ; Afrique 27 n'emploie ni le nom ni les signes de la compétition officielle.
+- **Banc** : `npx tsx tools/bola27/aventure/banc.ts` (chaque mission a sa place, atteinte à pied ; l'XP réservée au 5
+  contre 5 ; les tableaux du tournoi ; les artefacts).

@@ -66,7 +66,7 @@ export function normaliserApparence(a = {}) {
     taille: borne(a.taille, -1, 1), carrure: borne(a.carrure, -1, 1),
     // (15/12) la tête 3D de Tripo du joueur (tete-tripo.js), par son identifiant sur l'appareil : gardée telle quelle
     ...(typeof a.tete3d === 'string' && a.tete3d ? { tete3d: a.tete3d } : {}),
-    ...(a.elle ? { elle: true } : {}), // (22/12) une joueuse : la silhouette de son corps (personnage.js)
+    ...(a.elle ? { elle: 1 } : {}), // (22/12) une joueuse : la silhouette de son corps (personnage.js)
   };
 }
 
