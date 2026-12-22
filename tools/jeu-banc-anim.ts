@@ -112,7 +112,8 @@ function creerPerso(gardien: boolean) {
 const ATTENDUS_ETATS = ['loco', 'geste', 'chute', 'tacle', 'releve', 'pivot', 'fete', 'gardien'];
 // (« a|b » : l'un ou l'autre côté suffit)
 const ATTENDUS_CLIPS = ['slide', 'getup_dos', 'getup_ventre', 'trap', 'trap_l', 'stall|stall_l', 'knee|knee_l', 'head_std', 'stagger', 'fall_side', 'fall_back', 'fall_sweep', 'fall_trip',
-  'feint_r', 'feint_l', 'kickup|kickup_l', 'k_catch_std', 'k_high', 'k_low_l|k_low_r', 'k_roll', 'c_thumbs', 'shoot2|shoot2_l', 'volley|header2|head_std',
+  // (22/12 : k_roll n'en est plus, le ballon lui traversait le corps ; le gardien relance à la main ou au pied, gardien.js)
+  'feint_r', 'feint_l', 'kickup|kickup_l', 'k_catch_std', 'k_high', 'k_low_l|k_low_r', 'c_thumbs', 'shoot2|shoot2_l', 'volley|header2|head_std',
   // (gestes trouvés dans aeriea) la roulette des deux côtés, la poitrine, la feinte de frappe en course
   'roulette', 'roulette_l', 'chest', 'strike_run|strike_run_l'];
 const vus = new Set<string>(), clipsVus = new Set<string>(), figuresVues = new Set<string>();
@@ -265,7 +266,8 @@ for (const [nom, act] of [['feinte', { type: 'feinte', dx: 1, dz: 0 }], ['feinte
 const loin = (M: Any) => poser(M.joueurs[6], 6, 12, 0);
 // (bola-app#32 : le receveur vient au-devant de la passe et court plus vite ; arrêté, stick au repos, la balle part de 3,5 m pour
 // arriver à hauteur de poitrine ; avant, elle partait de 6 m vers un joueur qui avançait à 0,6 d'allure)
-scene('poitrine', [], (M) => { loin(M); M.arrete = true; poser(M.joueurs[4], 0, 0, Math.PI); const b = M.balle; b.p.x = 0; b.p.y = 1.25; b.p.z = -3.5; b.v.x = 0; b.v.y = 2; b.v.z = 8; b.possesseur = null; b.dernier = 6; b.dernierT = M.t - 1; b.recepteur = 4; }, 2.5);
+// (22/12 : seul, il attend que la balle lui tombe sur le pied, ia.js ; un adversaire là où elle retombe : il la prend de la poitrine)
+scene('poitrine', [], (M) => { loin(M); M.arrete = true; poser(M.joueurs[4], 0, 0, Math.PI); poser(M.joueurs[6], 0.3, 2.6, Math.PI); const b = M.balle; b.p.x = 0; b.p.y = 1.25; b.p.z = -3.5; b.v.x = 0; b.v.y = 2; b.v.z = 8; b.possesseur = null; b.dernier = 6; b.dernierT = M.t - 1; b.recepteur = 4; }, 2.5);
 // (bola-app#32, lot A2 : le pied levé (stall) ne venait que par hasard dans les matchs IA, que les gestes et les tacles du
 // lot ont changés ; une balle à hauteur de genou vers un joueur arrêté le joue à coup sûr)
 scene('pied-leve', [], (M) => { loin(M); M.arrete = true; poser(M.joueurs[4], 0, 0, Math.PI); const b = M.balle; b.p.x = 0.05; b.p.y = 0.55; b.p.z = -4; b.v.x = 0; b.v.y = 2.2; b.v.z = 7; b.possesseur = null; b.dernier = 6; b.dernierT = M.t - 1; b.recepteur = 4; }, 2.5);

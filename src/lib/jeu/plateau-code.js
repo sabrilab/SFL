@@ -42,14 +42,8 @@
 // télé autour du terrain ; l'étalonnage est presque neutre (vignette, grain et aberration réduits).
 /* eslint-disable -- copie du plateau, gardée telle quelle pour suivre ses jets */
 import * as THREE from "three";
-import { EffectComposer } from "three/examples/jsm/postprocessing/EffectComposer.js";
-import { RenderPass } from "three/examples/jsm/postprocessing/RenderPass.js";
-import { UnrealBloomPass } from "three/examples/jsm/postprocessing/UnrealBloomPass.js";
-import { ShaderPass } from "three/examples/jsm/postprocessing/ShaderPass.js";
-import { OutputPass } from "three/examples/jsm/postprocessing/OutputPass.js";
-import { GTAOPass } from "three/examples/jsm/postprocessing/GTAOPass.js";
-import { FXAAPass } from "three/examples/jsm/postprocessing/FXAAPass.js";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
+import { creerImage, poserTon } from "./rendu/image.js";
 
 // ---------------------------------------------------------------- dimensions
 export const DIM = {
@@ -178,33 +172,12 @@ const V_CONE = `varying vec3 vN; varying vec3 vV; varying float vH; uniform floa
   void main() { vH = -position.y / uLong + 0.5; vec4 w = modelMatrix * vec4(position, 1.0); vN = normalize(mat3(modelMatrix) * normal); vV = cameraPosition - w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`;
 const F_CONE = `uniform vec3 uCouleur; uniform float uForce; varying vec3 vN; varying vec3 vV; varying float vH;
   void main() { float bord = pow(abs(dot(normalize(vN), normalize(vV))), 2.2); float a = bord * pow(1.0 - clamp(vH, 0.0, 1.0), 1.6) * uForce * smoothstep(2.0, 9.0, length(vV)); gl_FragColor = vec4(uCouleur * a, 1.0); }`;
-// le dernier passage : étalonnage chaud, vignette, aberration légère, grain de pellicule
-const ETALON = {
-  uniforms: { tDiffuse: { value: null }, uTemps: { value: 0 }, uGrain: { value: 0.018 }, uVignette: { value: 0.045 }, uAberr: { value: 0.00015 }, uChaud: { value: 0.45 } },
-  vertexShader: `varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
-  fragmentShader: `uniform sampler2D tDiffuse; uniform float uTemps; uniform float uGrain; uniform float uVignette; uniform float uAberr; uniform float uChaud; varying vec2 vUv;
-    float h(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
-    void main() {
-      vec2 d = vUv - 0.5; float r2 = dot(d, d);
-      vec3 c = vec3(texture2D(tDiffuse, vUv - d * uAberr * r2 * 4.0).r, texture2D(tDiffuse, vUv).g, texture2D(tDiffuse, vUv + d * uAberr * r2 * 4.0).b);
-      float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
-      vec3 ombres = vec3(0.92, 0.97, 1.04), hautes = vec3(1.05, 1.0, 0.92);
-      c *= mix(vec3(1.0), mix(ombres, hautes, smoothstep(0.1, 0.7, l)), uChaud);
-      c = mix(vec3(l), c, 0.97);
-      c = (c - 0.5) * 0.9 + 0.5;
-      c = c * 0.93 + vec3(0.032, 0.03, 0.028); // des noirs débouchés, comme une image de télé (Sabri 02/11 : trop contrasté)
-      c *= 1.0 - uVignette * smoothstep(0.08, 0.6, r2 * 1.6);
-      c += (h(vUv * 1013.0 + fract(uTemps * 7.13)) - 0.5) * uGrain;
-      gl_FragColor = vec4(clamp(c, 0.0, 1.0), 1.0);
-    }`,
-};
-
 // ---------------------------------------------------------------- la scène
 export async function creerPlateau(renderer, { qualite = "film", base = "./", largeur = 1080, hauteur = 1920 } = {}) {
   const Q = QUALITES[qualite] || QUALITES.film;
   const scene = new THREE.Scene();
   const brume = new THREE.Color(0x0e0b09); scene.background = new THREE.Color(0x050403); scene.fog = new THREE.FogExp2(brume, 0.0052);
-  renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.12; renderer.outputColorSpace = THREE.SRGBColorSpace;
+  poserTon(renderer, 1.25);
   renderer.shadowMap.enabled = Q.ombres; renderer.shadowMap.type = THREE.VSMShadowMap; renderer.shadowMap.autoUpdate = false;
   const temps = { value: 0 };
   const majTemps = []; // fonctions (t) appelées à chaque image
@@ -719,29 +692,9 @@ export async function creerPlateau(renderer, { qualite = "film", base = "./", la
   const envTex = pm.fromCubemap(cubeRT.texture).texture; scene.environment = envTex; scene.environmentIntensity = 0.55;
   renderer.shadowMap.needsUpdate = true;
 
-  // ---- la caméra et la post-production
+  // ---- la caméra et l'image finale
   const camera = new THREE.PerspectiveCamera(35, largeur / hauteur, 0.05, 200);
-  const rt = new THREE.WebGLRenderTarget(largeur, hauteur, { type: THREE.HalfFloatType, samples: Q.msaa });
-  const composer = new EffectComposer(renderer, rt); composer.setPixelRatio(Q.pr); composer.setSize(largeur, hauteur);
-  composer.addPass(new RenderPass(scene, camera));
-  // l'occlusion ambiante (GTAO) : ce qui ancre les objets (cartes posées, sièges, poteaux) dans la salle
-  // (GTAO essayé le 02/11 : il voit les filets et les couches du gazon comme des surfaces pleines → halos sombres ; coupé)
-  let ao = null; if (false) { ao = new GTAOPass(scene, camera, largeur, hauteur); ao.output = GTAOPass.OUTPUT.Default; ao.blendIntensity = 0.85;
-    ao.updateGtaoMaterial({ radius: 0.6, distanceExponent: 1.4, thickness: 1.2, scale: 1.0, samples: 12 }); composer.addPass(ao); }
-  const bloom = new UnrealBloomPass(new THREE.Vector2(largeur * Q.bloom, hauteur * Q.bloom), 0.38, 0.5, 1.7); composer.addPass(bloom);
-  // les traînées horizontales d'un objectif anamorphique sur les sources très fortes (projecteurs, LED)
-  const trainees = new ShaderPass({ uniforms: { tDiffuse: { value: null }, uSeuil: { value: 2.2 }, uForce: { value: 0.09 }, uLong: { value: 0.22 } },
-    vertexShader: ETALON.vertexShader,
-    fragmentShader: `uniform sampler2D tDiffuse; uniform float uSeuil; uniform float uForce; uniform float uLong; varying vec2 vUv;
-      void main() { vec3 c = texture2D(tDiffuse, vUv).rgb; vec3 s = vec3(0.0); float tot = 0.0;
-        for (int i = -24; i <= 24; i++) { float f = float(i) / 24.0; vec3 e = texture2D(tDiffuse, vUv + vec2(f * uLong, 0.0)).rgb; float w = exp(-abs(f) * 4.0);
-          s += max(e - vec3(uSeuil), vec3(0.0)) * w; tot += w; }
-        gl_FragColor = vec4(c + s / tot * uForce * 24.0 * vec3(0.85, 0.92, 1.0), 1.0); }` });
-  if (Q.ao) composer.addPass(trainees);
-  composer.addPass(new OutputPass());
-  // sans MSAA (téléphone), un FXAA après le passage en sRGB, avant le grain
-  let fxaa = null; if (Q.fxaa) { fxaa = new FXAAPass(); composer.addPass(fxaa); }
-  const etalon = new ShaderPass(ETALON); composer.addPass(etalon);
+  const image = creerImage(renderer, { largeur, hauteur, msaa: Q.msaa, lissage: Q.fxaa }); // (22/12) rendu/image.js, comme les autres décors
 
   // ---- les plans de caméra tout faits : des courbes (Catmull-Rom) de positions et de visées, et une focale
   const V3 = (x, y, z) => new THREE.Vector3(x, y, z);
@@ -768,13 +721,14 @@ export async function creerPlateau(renderer, { qualite = "film", base = "./", la
   }
 
   const pc = new THREE.Vector3();
-  function rendre(t) {
-    temps.value = t; etalon.uniforms.uTemps.value = t; for (const f of majTemps) f(t);
+  function rendre(t, vue = null) {
+    temps.value = t; for (const f of majTemps) f(t);
     for (const c of cones) { c.m.updateWorldMatrix(true, false); c.m.worldToLocal(pc.copy(camera.position)); const u = THREE.MathUtils.clamp((c.h / 2 - pc.y) / c.h, 0, 1), rr = c.r0 + (c.r1 - c.r0) * u;
       const dedans = Math.abs(pc.y) < c.h / 2 + 1 ? THREE.MathUtils.smoothstep(Math.hypot(pc.x, pc.z), rr * 0.9, rr * 2.2) : 1; c.m.material.uniforms.uForce.value = c.f * dedans; }
-    composer.render();
+    if (vue) { renderer.setRenderTarget(null); renderer.render(scene, vue); return; }
+    image.rendre(scene, camera, t);
   }
-  return { scene, camera, renderer, composer, emplacements, envCube, ao, trainees, points, plans, cadrer, rendre, majTemps, temps, bloom, etalon, DIM, fxaa,
+  return { scene, camera, renderer, image, emplacements, envCube, points, plans, cadrer, rendre, majTemps, temps, DIM,
     lyres: lyresObj, flashs: flashsObj,
     majOmbres() { renderer.shadowMap.needsUpdate = true; },
     majReflets() { cubeCam.update(renderer, scene); }, logos: { bola: logoBola, sfl: sigleSfl, symbole: logoSymbole } };

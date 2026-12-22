@@ -1,0 +1,203 @@
+// L'image finale du match (22/12/2026, Sabri : « un réalisme digne de Unreal Engine avec Fortnite […] il faut que tu
+// rebosses les shaders »). Un seul module pour tous les décors (plateau.js, plateau-hippodrome.js, plateau-code.js) : la
+// scène dans une cible à grande dynamique, un halo, puis UN passage qui fait tout le reste.
+//
+// Avant, trois passages plein écran se suivaient (OutputPass, FXAAPass, un étalonnage), après un UnrealBloomPass de treize
+// passages : sur un téléphone, chaque passage plein écran relit et réécrit toute l'image en mémoire. Ici :
+//   halo     : la part brillante de la scène, moyennée tout de suite au quart (16 pixels par lecture, pondérés pour qu'un
+//              point très fort ne scintille pas), puis descendue et remontée d'une taille à l'autre (le « dual filter » des
+//              téléphones) : un halo large et doux pour moins d'un dixième du prix de l'ancien ;
+//   final    : l'anticrénelage (FXAA, sur la clarté que l'œil verra), une pointe de netteté prise dans les mêmes lectures,
+//              le halo, l'exposition, la courbe de ton, l'étalonnage, le vignettage et un tramage d'un demi-ton (plus de
+//              bandes dans les dégradés sombres de la salle).
+//
+// La courbe de ton (TON) : les couleurs restent franches et ne virent pas (la base est celle de Khronos PBR Neutral : on
+// comprime le canal le plus fort et les deux autres suivent), avec un genou plus long, une courbe en S en clarté perçue, des
+// ombres légèrement froides et des lumières légèrement chaudes. ACES, la courbe d'avant, écrasait les noirs de la salle et
+// jaunissait les peaux. La même courbe sert à la réalité augmentée, dessinée sans ce passage (poserTon).
+import * as THREE from 'three';
+import { FullScreenQuad } from 'three/examples/jsm/postprocessing/Pass.js';
+
+const V = 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4( position.xy, 1.0, 1.0 ); }';
+
+/** La courbe de ton : de la lumière (linéaire, déjà multipliée par l'exposition) à l'écran (linéaire, 0 à 1). */
+export const TON = `
+vec3 tonBola( vec3 c ) {
+  c = max( c, vec3( 0.0 ) );
+  float pic = max( c.r, max( c.g, c.b ) );
+  const float D = 0.5;
+  if ( pic > D ) {
+    float r = 1.0 - D, n = 1.0 - r * r / ( pic + r - D );
+    c *= n / pic;
+    c = mix( c, vec3( n ), 1.0 - 1.0 / ( 0.16 * ( pic - n ) + 1.0 ) );
+  }
+  return c;
+}`;
+
+// (les matières dessinées droit à l'écran, sans ce passage : la réalité augmentée) CustomToneMapping de three prend la même
+// courbe ; three n'offre pas d'autre porte que son morceau de shader
+const TROU = 'vec3 CustomToneMapping( vec3 color ) { return color; }';
+/** Règle un renderer : la courbe de ton du jeu, l'exposition, la sortie en sRGB. */
+export function poserTon(renderer, exposition = 1) {
+  const S = THREE.ShaderChunk;
+  if (S.tonemapping_pars_fragment.includes(TROU)) S.tonemapping_pars_fragment = S.tonemapping_pars_fragment.replace(TROU, `${TON}\nvec3 CustomToneMapping( vec3 color ) { return tonBola( color * toneMappingExposure ); }`);
+  renderer.toneMapping = THREE.CustomToneMapping;
+  renderer.toneMappingExposure = exposition;
+  renderer.outputColorSpace = THREE.SRGBColorSpace;
+}
+
+/** Les réglages de l'étalonnage (valeurs de départ ; chaque décor pose les siens : image.regler). */
+const REGLAGES = {
+  halo: 0.5, seuil: 1.1, // le halo : sa force, et la clarté (après exposition) d'où il part
+  contraste: 0.22, // la courbe en S, en clarté perçue (0 : aucune)
+  couleur: 0.16, // l'éclat des teintes sourdes (les teintes déjà vives et les peaux bougent peu)
+  froid: [0.965, 0.99, 1.05], chaud: [1.02, 1.0, 0.965], // les ombres et les lumières
+  noir: [0, 0, 0], // le pied des noirs
+  vignette: 0.16, nettete: 0.35,
+};
+
+const F_CLAIR = `uniform sampler2D tSource; uniform vec2 uPas; uniform float uSeuil; uniform float uExpo; varying vec2 vUv;
+vec4 clair( vec2 o ) {
+  vec3 c = min( texture2D( tSource, vUv + o * uPas ).rgb * uExpo, vec3( 40.0 ) );
+  float l = max( c.r, max( c.g, c.b ) ), g = 0.5 * uSeuil, k = clamp( l - uSeuil + g, 0.0, 2.0 * g );
+  c *= max( l - uSeuil, k * k / ( 4.0 * g + 1e-4 ) ) / max( l, 1e-4 );
+  return vec4( c, 1.0 ) / ( 1.0 + max( c.r, max( c.g, c.b ) ) );
+}
+void main() {
+  vec4 s = clair( vec2( -1.0, -1.0 ) ) + clair( vec2( 1.0, -1.0 ) ) + clair( vec2( -1.0, 1.0 ) ) + clair( vec2( 1.0, 1.0 ) );
+  gl_FragColor = vec4( s.rgb / s.a, 1.0 );
+}`;
+const F_BAS = `uniform sampler2D tSource; uniform vec2 uPas; varying vec2 vUv;
+void main() {
+  vec3 s = texture2D( tSource, vUv ).rgb * 4.0;
+  s += texture2D( tSource, vUv - uPas ).rgb + texture2D( tSource, vUv + uPas ).rgb
+    + texture2D( tSource, vUv + vec2( uPas.x, - uPas.y ) ).rgb + texture2D( tSource, vUv - vec2( uPas.x, - uPas.y ) ).rgb;
+  gl_FragColor = vec4( s / 8.0, 1.0 );
+}`;
+const F_HAUT = `uniform sampler2D tSource; uniform vec2 uPas; uniform float uPoids; varying vec2 vUv;
+void main() {
+  vec2 h = uPas * 0.5;
+  vec3 s = texture2D( tSource, vUv + vec2( -2.0 * h.x, 0.0 ) ).rgb + texture2D( tSource, vUv + vec2( 2.0 * h.x, 0.0 ) ).rgb
+    + texture2D( tSource, vUv + vec2( 0.0, 2.0 * h.y ) ).rgb + texture2D( tSource, vUv + vec2( 0.0, -2.0 * h.y ) ).rgb
+    + 2.0 * ( texture2D( tSource, vUv + vec2( -h.x, h.y ) ).rgb + texture2D( tSource, vUv + h ).rgb
+    + texture2D( tSource, vUv + vec2( h.x, -h.y ) ).rgb + texture2D( tSource, vUv - h ).rgb );
+  gl_FragColor = vec4( s / 12.0 * uPoids, 1.0 );
+}`;
+const F_FINAL = `uniform sampler2D tScene; uniform sampler2D tHalo; uniform vec2 uPas; uniform float uExpo; uniform float uHalo; uniform float uLissage;
+uniform float uContraste; uniform float uCouleur; uniform float uVignette; uniform float uNettete; uniform float uTemps;
+uniform vec3 uFroid; uniform vec3 uChaud; uniform vec3 uNoir; varying vec2 vUv;
+${TON}
+const vec3 LUMA = vec3( 0.2126, 0.7152, 0.0722 );
+vec3 lire( vec2 p ) { return texture2D( tScene, p ).rgb * uExpo; }
+// la clarté perçue d'un pixel (une courbe de ton approchée : elle ne sert qu'à trouver les bords)
+float clarte( vec3 c ) { float l = max( dot( c, vec3( 0.299, 0.587, 0.114 ) ), 0.0 ); return sqrt( l / ( l + 0.6 ) * 1.6 ); }
+float cl( vec2 p ) { return clarte( lire( p ) ); }
+vec3 versEcran( vec3 c ) { return mix( 1.055 * pow( max( c, vec3( 0.0 ) ), vec3( 0.41666 ) ) - 0.055, c * 12.92, step( c, vec3( 0.0031308 ) ) ); }
+// un pixel de la scène, tel qu'il sera vu : ton, S, teintes (en clarté perçue)
+vec3 developper( vec3 c, vec3 halo ) {
+  c = versEcran( tonBola( c + halo ) );
+  c = mix( c, c * c * ( 3.0 - 2.0 * c ), uContraste );
+  float l = dot( c, LUMA ), s = max( c.r, max( c.g, c.b ) ) - min( c.r, min( c.g, c.b ) );
+  float peau = smoothstep( 0.02, 0.2, c.r - c.g ) * smoothstep( 0.0, 0.12, c.g - c.b );
+  c = mix( vec3( l ), c, 1.0 + uCouleur * ( 1.0 - s ) * ( 1.0 - 0.6 * peau ) );
+  c *= mix( uFroid, uChaud, smoothstep( 0.08, 0.75, l ) );
+  return c;
+}
+void main() {
+  vec3 centre = lire( vUv ), halo = texture2D( tHalo, vUv ).rgb * uHalo;
+  vec3 c = developper( centre, halo );
+  if ( uLissage + uNettete > 0.0 ) {
+    float M = clarte( centre ), N = cl( vUv + vec2( 0.0, uPas.y ) ), S = cl( vUv - vec2( 0.0, uPas.y ) ), E = cl( vUv + vec2( uPas.x, 0.0 ) ), W = cl( vUv - vec2( uPas.x, 0.0 ) );
+    float haut = max( M, max( max( N, S ), max( E, W ) ) ), bas = min( M, min( min( N, S ), min( E, W ) ) ), ecart = haut - bas;
+    if ( uLissage > 0.0 && ecart > max( 0.04, haut * 0.1 ) ) {
+      // un bord : FXAA. Le pixel voisin est lu à part et développé lui aussi : un bord entre un projecteur et le noir se
+      // mélange tel qu'on le voit, pas en lumière (il resterait en escalier)
+      float NE = cl( vUv + uPas ), NW = cl( vUv + vec2( -uPas.x, uPas.y ) ), SE = cl( vUv + vec2( uPas.x, -uPas.y ) ), SW = cl( vUv - uPas );
+      float flou = smoothstep( 0.0, 1.0, clamp( abs( ( 2.0 * ( N + S + E + W ) + NE + NW + SE + SW ) / 12.0 - M ) / ecart, 0.0, 1.0 ) ); flou = flou * flou * 0.7;
+      float h = abs( N + S - 2.0 * M ) * 2.0 + abs( NE + SE - 2.0 * E ) + abs( NW + SW - 2.0 * W ), v = abs( E + W - 2.0 * M ) * 2.0 + abs( NE + NW - 2.0 * N ) + abs( SE + SW - 2.0 * S );
+      bool couche = h >= v;
+      float un = couche ? N : E, deux = couche ? S : W, g1 = abs( un - M ), g2 = abs( deux - M ), sens = g1 >= g2 ? 1.0 : -1.0, autre = g1 >= g2 ? un : deux;
+      vec2 trav = ( couche ? vec2( 0.0, uPas.y ) : vec2( uPas.x, 0.0 ) ) * sens, axe = couche ? vec2( uPas.x, 0.0 ) : vec2( 0.0, uPas.y );
+      float mil = ( M + autre ) * 0.5, seuil = max( g1, g2 ) * 0.25;
+      vec2 p = vUv + trav * 0.5; float dA = 1.0, dB = 1.0, eA = 0.0, eB = 0.0; bool fA = false, fB = false;
+      for ( int i = 0; i < 6; i ++ ) {
+        float saut = i < 2 ? 1.0 : i < 4 ? 2.0 : 4.0;
+        if ( ! fA ) { eA = cl( p + axe * dA ) - mil; fA = abs( eA ) >= seuil; if ( ! fA ) dA += saut; }
+        if ( ! fB ) { eB = cl( p - axe * dB ) - mil; fB = abs( eB ) >= seuil; if ( ! fB ) dB += saut; }
+        if ( fA && fB ) break;
+      }
+      bool bon = ( ( dA < dB ? eA : eB ) >= 0.0 ) != ( M - mil >= 0.0 );
+      float f = max( flou, bon ? 0.5 - min( dA, dB ) / ( dA + dB ) : 0.0 );
+      c = mix( c, developper( lire( vUv + trav ), halo ), f );
+    } else {
+      // pas un bord : un peu de netteté (ce que le pixel a de plus que ses voisins), bornée
+      c += clamp( ( M - ( N + S + E + W ) * 0.25 ) * uNettete, -0.05, 0.05 );
+    }
+  }
+  vec2 d = vUv - 0.5;
+  c *= 1.0 - uVignette * smoothstep( 0.12, 0.62, dot( d, d ) * 1.5 );
+  c = c * ( 1.0 - uNoir ) + uNoir;
+  // le tramage : un demi-ton de bruit, contre les bandes
+  c += ( fract( 52.9829189 * fract( dot( gl_FragCoord.xy + fract( uTemps ) * 61.0, vec2( 0.06711056, 0.00583715 ) ) ) ) - 0.5 ) / 255.0;
+  gl_FragColor = vec4( clamp( c, 0.0, 1.0 ), 1.0 );
+}`;
+
+const passage = (fragmentShader, uniforms, plus = {}) => new THREE.ShaderMaterial({ vertexShader: V, fragmentShader, uniforms, depthTest: false, depthWrite: false, toneMapped: false, ...plus });
+
+/** L'image finale d'un décor. options : { largeur, hauteur, msaa (0 ou 4), lissage (FXAA), etages (tailles du halo) }.
+ *  Rend { regler(reglages), reglages, halo: { enabled }, lissage: { enabled }, setSize, rendre(scene, camera, t), chauffer, dispose }. */
+export function creerImage(renderer, { largeur = 1, hauteur = 1, msaa = 0, lissage = true, etages = 5 } = {}) {
+  const options = { type: THREE.HalfFloatType, depthBuffer: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: false };
+  const scene = new THREE.WebGLRenderTarget(1, 1, { ...options, depthBuffer: true, samples: msaa });
+  scene.texture.name = 'image_scene';
+  const tailles = Array.from({ length: etages }, (_, i) => { const r = new THREE.WebGLRenderTarget(1, 1, options); r.texture.name = `image_halo_${i}`; return r; });
+  const source = () => ({ value: null }), pas = () => ({ value: new THREE.Vector2() });
+  const uExpo = { value: 1 };
+  const mClair = passage(F_CLAIR, { tSource: source(), uPas: pas(), uSeuil: { value: 1 }, uExpo });
+  const mBas = passage(F_BAS, { tSource: source(), uPas: pas() });
+  const mHaut = passage(F_HAUT, { tSource: source(), uPas: pas(), uPoids: { value: 1 } }, { transparent: true, blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor });
+  const u = { tScene: { value: scene.texture }, tHalo: { value: tailles[0].texture }, uPas: pas(), uExpo, uHalo: { value: 0 }, uLissage: { value: 1 }, uTemps: { value: 0 },
+    uContraste: { value: 0 }, uCouleur: { value: 0 }, uVignette: { value: 0 }, uNettete: { value: 0 }, uFroid: { value: new THREE.Vector3(1, 1, 1) }, uChaud: { value: new THREE.Vector3(1, 1, 1) }, uNoir: { value: new THREE.Vector3() } };
+  const mFinal = passage(F_FINAL, u);
+  const plan = new FullScreenQuad(mFinal);
+  const reglages = { ...REGLAGES };
+  const halo = { enabled: true }, lisse = { enabled: lissage };
+  const dessiner = (m, cible, vider = true) => { plan.material = m; renderer.autoClear = vider; renderer.setRenderTarget(cible); plan.render(renderer); };
+
+  function regler(r = {}) {
+    Object.assign(reglages, r);
+    mClair.uniforms.uSeuil.value = reglages.seuil;
+    u.uContraste.value = reglages.contraste; u.uCouleur.value = reglages.couleur; u.uVignette.value = reglages.vignette; u.uNettete.value = reglages.nettete;
+    u.uFroid.value.fromArray(reglages.froid); u.uChaud.value.fromArray(reglages.chaud); u.uNoir.value.fromArray(reglages.noir);
+  }
+  function setSize(w, h) {
+    scene.setSize(w, h); u.uPas.value.set(1 / w, 1 / h);
+    // le premier étage du halo au quart, puis de moitié en moitié
+    let a = Math.max(1, Math.round(w / 4)), b = Math.max(1, Math.round(h / 4));
+    for (const t of tailles) { t.setSize(a, b); a = Math.max(1, Math.round(a / 2)); b = Math.max(1, Math.round(b / 2)); }
+  }
+  /** Le halo de la cible de scène, dans tailles[0]. */
+  function passerHalo() {
+    mClair.uniforms.tSource.value = scene.texture; mClair.uniforms.uPas.value.set(1 / scene.width, 1 / scene.height);
+    dessiner(mClair, tailles[0]);
+    for (let i = 1; i < tailles.length; i++) { const s = tailles[i - 1]; mBas.uniforms.tSource.value = s.texture; mBas.uniforms.uPas.value.set(1 / s.width, 1 / s.height); dessiner(mBas, tailles[i]); }
+    // la remontée : chaque étage s'ajoute au précédent (le plus large pèse autant que les autres : un voile, pas un anneau)
+    for (let i = tailles.length - 1; i > 0; i--) { const s = tailles[i]; mHaut.uniforms.tSource.value = s.texture; mHaut.uniforms.uPas.value.set(1 / s.width, 1 / s.height); mHaut.uniforms.uPoids.value = 0.85; dessiner(mHaut, tailles[i - 1], false); }
+  }
+  function rendre(sc, camera, t = 0) {
+    const auto = renderer.autoClear; renderer.autoClear = true;
+    renderer.setRenderTarget(scene); renderer.render(sc, camera);
+    uExpo.value = renderer.toneMappingExposure; u.uTemps.value = t % 64;
+    u.uLissage.value = lisse.enabled ? 1 : 0; u.uHalo.value = halo.enabled ? reglages.halo / tailles.length : 0;
+    if (halo.enabled) passerHalo();
+    dessiner(mFinal, null);
+    renderer.autoClear = auto;
+  }
+  regler(); setSize(largeur, hauteur);
+  return {
+    regler, reglages, halo, lissage: lisse, setSize, rendre,
+    /** La chauffe : les programmes des passages, liés hors du premier match. */
+    chauffer() { const auto = renderer.autoClear; passerHalo(); dessiner(mFinal, tailles[tailles.length - 1]); renderer.setRenderTarget(null); renderer.autoClear = auto; },
+    dispose() { scene.dispose(); for (const t of tailles) t.dispose(); for (const m of [mClair, mBas, mHaut, mFinal]) m.dispose(); plan.dispose(); },
+  };
+}

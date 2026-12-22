@@ -392,6 +392,24 @@ export function predire(b, test, tMax = 2.5) {
   return null;
 }
 
+/**
+ * (22/12, « quand la balle, elle retombe surtout, on voit pas où elle va arriver ») Où et quand un ballon en l'air retombe :
+ * { t (s), x, z, sommet (m, le plus haut d'ici là) }, ou null s'il est tenu, au sol, ou s'il ne retombe pas avant tMax. C'est
+ * la physique du jeu qui le dit (traînée, effet, barrières, poteaux) : l'anneau que la vue pose au sol tombe juste.
+ */
+export function pointChute(b, tMax = 3.2) {
+  if (b.garde != null || (b.p.y <= R + 0.02 && b.v.y < 0.5)) return null;
+  const q = copierBalle(b, prediction);
+  let sommet = q.p.y;
+  for (let t = PAS; t <= tMax; t += PAS) {
+    const vy = q.v.y;
+    pasBalle(q, null);
+    if (q.p.y > sommet) sommet = q.p.y;
+    if (vy < 0 && q.p.y < R + 0.12 && (q.v.y >= 0 || q.p.y <= R + 1e-4)) return { t, x: q.p.x, z: q.p.z, sommet };
+  }
+  return null;
+}
+
 /** La position du ballon dans t secondes (prédiction complète). */
 export function positionDans(b, t) {
   const q = copierBalle(b, prediction);

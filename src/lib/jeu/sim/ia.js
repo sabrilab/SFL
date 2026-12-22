@@ -38,7 +38,7 @@ import { PAS, CORPS as C, LB, BUT_DL, JEU, butDe, sens, ELAN, TERRAIN } from './
 const BX = TERRAIN.l / 2 + 1, BZ = LB - 0.3;
 import { av, zDe, planDe, styleDe, phaseDe, cibleAttaque, chanceBut } from './tactique.js';
 import { clamp, libre } from './corps.js';
-import { porteur, adversaireProche, aimantee, vaJouer } from './gestes.js';
+import { porteur, adversaireProche, aimantee, vaJouer, suivreChute } from './gestes.js';
 import { predire } from './ballon.js';
 import { courseCombi, porteurCombi, passeCombi, uneTouche, espacer, espacerPlaces } from './phases.js';
 import { cos, exp, hypot, sin } from './maths.js';
@@ -246,7 +246,7 @@ export function pasIA(m, j) {
   ecarterCoequipiers(m, j, it);
   if (!it.vaBalle && !it.contenir) contourner(m, j, it);
   // (bola-app#26, lot 2) une balle aérienne qui arrive à sa portée : reprise de volée ou de la tête, ou dégagement
-  reprise(m, j, it, notre);
+  reprise(m, j, it, nousAvons);
   // le tacle, sur le porteur d'en face
   if (p && p.e !== j.e && j.essai <= 0) tacleIA(m, j, it, p);
   if (p && p.e !== j.e && m.t < (j.tireJusque ?? -9)) {
@@ -432,25 +432,56 @@ function defenseEquipe(m, e, p, notre) {
   return D;
 }
 
+// (22/12) les trois hauteurs où prendre une balle qui retombe : de la tête, de la poitrine, du pied ; recul : du corps au
+// ballon à ce moment-là (m)
+const PRISES_AIR = [{ y: 1.55, recul: 0.12 }, { y: 1.2, recul: 0.24 }, { y: 0.3, recul: 0.4 }];
 /**
- * (lot 2) Le rendez-vous avec une balle en l'air (un centre, une balle levée) : le point où elle redescend à hauteur
- * de tête (1,55 m), revu toutes les 0,1 s ; null si la balle est au sol.
+ * (lot 2) Le rendez-vous avec une balle en l'air (un centre, une balle levée) : là où son corps doit être quand elle
+ * redescend, revu toutes les 0,1 s et à chaque touche ; null si la balle est au sol.
+ * (22/12, « quand la balle, elle retombe surtout ») Celui pour qui elle est la prenait de la tête, à hauteur de tête : elle
+ * repartait à 5 m/s, et quatre passes en l'air sur cinq étaient reperdues dans la seconde. Il la laisse maintenant descendre
+ * jusqu'à son pied ; si un adversaire peut l'y prendre, il l'amortit de la poitrine ; la tête, seulement quand elle est disputée.
  */
 function rdv(m, j) {
   const b = m.balle;
   if (b.garde != null || (b.p.y < 0.5 && b.v.y < 1)) { j.rdv = null; return null; }
-  if (m.t >= (j.rdvT ?? -9)) {
-    j.rdvT = m.t + 0.1;
-    const r = predire(b, (q) => q.v.y < 0 && q.p.y < 1.55, 2);
-    j.rdv = r ? { x: r.p.x, z: r.p.z } : null;
+  if (m.t >= (j.rdvT ?? -9) || j.rdvB !== b.dernierT) {
+    j.rdvT = m.t + 0.1; j.rdvB = b.dernierT;
+    const P = (j._prises ??= PRISES_AIR.map(() => ({ x: 0, z: 0, ux: 0, uz: 0, t: 0 })));
+    let n = 0;
+    predire(b, (q, t) => {
+      while (n < 3 && q.v.y < 0 && q.p.y < PRISES_AIR[n].y) { const c = P[n++], v = hypot(q.v.x, q.v.z) || 1; c.x = q.p.x; c.z = q.p.z; c.ux = q.v.x / v; c.uz = q.v.z / v; c.t = t; }
+      return n === 3;
+    }, 2.2);
+    if (!n) j.rdv = null;
+    else {
+      const k = Math.min(n - 1, prisePossible(m, j, P, n)), c = P[k], r = PRISES_AIR[k].recul;
+      j.rdv = { x: clamp(c.x + c.ux * r, -BX + 0.4, BX - 0.4), z: clamp(c.z + c.uz * r, -BZ + 0.4, BZ - 0.4), k };
+    }
   }
   return j.rdv;
+}
+/** La hauteur où il prend la balle qui retombe (0 : tête, 1 : poitrine, 2 : pied). */
+function prisePossible(m, j, P, n) {
+  const b = m.balle, humain = m.humains[j.e] && m.controle[j.e] === j.i;
+  const pourLui = b.recepteur === j.i && b.dernier != null && m.joueurs[b.dernier].e === j.e;
+  if (!pourLui && !humain) return 0;
+  // (devant le but adverse, l'IA la reprend de la tête ou de volée, voir reprise ; l'humain l'attend à hauteur de poitrine :
+  // la volée reste possible s'il la demande)
+  const but = hypot(j.p.x, butDe(1 - j.e) - j.p.z), K = humain && but < 12 ? Math.min(n, 2) : n;
+  if (!humain && but < 9) return 0;
+  for (let k = 0; k < K; k++) for (const o of m.joueurs) {
+    if (o.absent || o.e === j.e || o.mode === 'sol' || o.mode === 'releve') continue;
+    const t = Math.min(P[k].t, 0.5);
+    if (hypot(o.p.x + o.v.x * t - P[k].x, o.p.z + o.v.z * t - P[k].z) < 1) return Math.max(0, k - 1);
+  }
+  return K - 1;
 }
 
 /**
  * (bola-app#32, lot A) Au-devant de la passe : le premier point de la course prédite de la balle au sol (roulement
- * JEU.passeRoule) que le receveur atteint avant elle, en 0,05 à 2,5 s ; une balle en l'air : son point de chute à
- * hauteur de tête (rdv). null si la balle ne roule plus vers lui.
+ * JEU.passeRoule) que le receveur atteint avant elle, en 0,05 à 2,5 s ; une balle en l'air : là où il la prendra en
+ * retombant (rdv). null si la balle ne roule plus vers lui.
  */
 export function auDevant(m, j) {
   const b = m.balle;
@@ -947,8 +978,9 @@ function appel(m, j, cx0, cz0, p, fixo = false, largeur = false) {
  * La reprise d'une balle aérienne (bola-app#26, lot 2) : si la balle va passer à sa portée (1 m) entre 0,45 et 2 m de
  * haut dans 0,15 à 0,55 s, il la reprend de volée ou de la tête (le geste est choisi par la hauteur, gestes.js) : vers
  * le but s'il en est à moins de 12 m, en dégagement devant son but ; ailleurs, il la contrôle.
+ * (22/12) La passe en l'air d'un coéquipier devant notre but (la relance du gardien) : il la contrôle, il ne la dégage plus.
  */
-function reprise(m, j, it, notre) {
+function reprise(m, j, it, nousAvons) {
   const b = m.balle;
   if (b.garde != null || j.demande || m.t < (j.airT ?? -9)) return;
   if (b.p.y < 0.5 && b.v.y < 1) return;
@@ -962,7 +994,7 @@ function reprise(m, j, it, notre) {
     const g = m.joueurs.find((o) => o.gardien && o.e !== j.e);
     const cote = g ? (g.p.x > 0 ? -1 : 1) : 1;
     it.action = { type: 'frappe', p: 0.55 + col.u() * 0.3, x: cote * (0.5 + col.u() * 0.7), y: 0.4 + col.u() * 0.9 };
-  } else if (hypot(j.p.x, zn - j.p.z) < 10 && notre !== true) {
+  } else if (hypot(j.p.x, zn - j.p.z) < 10 && !nousAvons) {
     it.action = { type: 'passe', p: 0.95, dx: j.p.x > 0 ? 0.6 : -0.6, dz: sens(j.e) };
   }
 }
@@ -1042,6 +1074,7 @@ export function contourner(m, j, it) {
 /** Aide de conduite (IA et humains) : la course se règle sur la balle qui file devant, pour la rattraper. */
 export function conduire(m, j, it) {
   const b = m.balle;
+  if (suivreChute(m, j, it)) return; // (22/12 : elle est en l'air, il va là où elle retombe)
   if (!(it.dx || it.dz)) return;
   const rx = b.p.x - j.p.x, rz = b.p.z - j.p.z, d = hypot(rx, rz);
   if (d > 5) return;

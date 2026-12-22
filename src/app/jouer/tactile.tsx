@@ -7,6 +7,7 @@
 // manette. Noir et blanc, comme le reste du jeu ; le dessin des boutons et des icônes est le nôtre.
 //
 //   avec la balle   Passe (✕ ; glissé vers le haut : lobée)      Tir (○ ; vers le haut : piqué ; de côté : enroulée)
+//                   Centre (□ : la passe en l'air, tenu : plus loin)
 //                   Profondeur (△ ; vers le haut : lobée)         Sprint (R2 ; glissé : un dribble ; deux fois : roulette)
 //   sans la balle   Changer (L1)   Renfort (R1 tenu)   Glisser (□)   Sprint (R2 + ✕ tenus : il presse ; touché : ○)
 
@@ -40,12 +41,15 @@ const BREF = 190;      // ms : en dessous, un toucher
 // passe de 13 à 10,5 ; chaque bouton a sa couleur et son symbole, n'est qu'un anneau fin au repos et se remplit de sa
 // couleur sous le doigt. Les symboles sont des formes simples dessinées ici, les couleurs sont les nôtres.
 const P = 10.5, M = +(P * Math.sqrt(PHI)).toFixed(1), G = +(P * PHI).toFixed(1);
-const COULEUR: Record<string, string> = { passe: "#63E6A6", profondeur: "#FFD24A", tir: "#FF8A4C", sprint: "#FFFFFF", changer: "#6FC3FF", renfort: "#FFD24A", glisser: "#B79CFF" };
+const COULEUR: Record<string, string> = { passe: "#63E6A6", centre: "#B79CFF", profondeur: "#FFD24A", tir: "#FF8A4C", sprint: "#FFFFFF", changer: "#6FC3FF", renfort: "#FFD24A", glisser: "#B79CFF" };
 const u = (n: number) => `calc(env(safe-area-inset-right) + ${n.toFixed(2)}vh)`;
 const bas = (n: number) => `calc(env(safe-area-inset-bottom) + ${n.toFixed(2)}vh)`;
 const CX = 3.5 + G / 2, CY = 9 + G / 2, ARC = G + P / 2.6;
 const surArc = (deg: number, d: number, r = ARC) => ({ right: u(CX - Math.cos((deg * Math.PI) / 180) * r - d / 2), bottom: bas(CY + Math.sin((deg * Math.PI) / 180) * r - d / 2) });
-const PLACE = { gauche: surArc(180, P), biais: surArc(135, P), haut: surArc(90, M, ARC + P / 3) };
+// (22/12, « comment pouvoir faire une passe en hauteur, comme un petit centre ») quatre boutons balle au pied : le carré, qui
+// manquait au doigt, entre la passe et la profondeur. L'arc s'ouvre un peu pour que chacun garde son nom dessous.
+const ARC4 = ARC + P * 0.72;
+const PLACE = { gauche: surArc(180, P, ARC4), mi: surArc(152, P, ARC4), biais: surArc(122, P, ARC4), milieu: surArc(135, P, ARC4), haut: surArc(90, M, ARC4) };
 // le socle du stick au repos (son centre)
 const REPOS = { left: "calc(env(safe-area-inset-left) + 19vh)", top: "72%" };
 const DOUBLE = 340;    // ms : deux touchers font la roulette
@@ -56,7 +60,7 @@ const DOUBLE = 340;    // ms : deux touchers font la roulette
 // est de 5. Le glyphe occupe le bouton ÷ φ ; le trait est plein et rond, les ballons sont pleins : la même main partout.
 const trait = { fill: "none", stroke: "currentColor", strokeWidth: 2.6, strokeLinecap: "round" as const, strokeLinejoin: "round" as const };
 const plein = { fill: "currentColor" };
-const FORMES = new Set(["passe", "profondeur", "tir", "glisser"]);
+const FORMES = new Set(["passe", "centre", "profondeur", "tir", "glisser"]);
 function Icone({ nom }: { nom: string }) {
   const corps: Record<string, ReactNode> = {
     // (15/12) les formes d'une manette, tracées sur la grille de Fibonacci : la croix (passe), le triangle (profondeur),
@@ -84,6 +88,7 @@ function Icone({ nom }: { nom: string }) {
       </>
     ),
     glisser: <rect x="7.5" y="7.5" width="19" height="19" rx="2.5" {...trait} strokeWidth={3} />,
+    centre: <rect x="7.5" y="7.5" width="19" height="19" rx="2.5" {...trait} strokeWidth={3} />,
     pause: <path d="M12 9v16M22 9v16" {...trait} strokeWidth={3.4} />,
   };
   return (
@@ -226,7 +231,8 @@ export function CommandesTactiles({ match, phase }: { match: MatchTactile; phase
   const anneauTir = useRef<HTMLSpanElement>(null);
   const anneauPasse = useRef<HTMLSpanElement>(null);
   const anneauProf = useRef<HTMLSpanElement>(null);
-  const charge = useRef<"tir" | "passe" | "prof" | null>(null);
+  const anneauCentre = useRef<HTMLSpanElement>(null);
+  const charge = useRef<"tir" | "passe" | "prof" | "centre" | null>(null);
   const dernierToucher = useRef(-1e9);
   const enAttaque = useRef(attaque);
   useEffect(() => {
@@ -291,11 +297,11 @@ export function CommandesTactiles({ match, phase }: { match: MatchTactile; phase
     const dessiner = () => {
       raf = requestAnimationFrame(dessiner);
       const j = match.jaugeTactile();
-      const cible = charge.current === "tir" ? anneauTir.current : charge.current === "passe" ? anneauPasse.current : charge.current === "prof" ? anneauProf.current : null;
+      const cible = charge.current === "tir" ? anneauTir.current : charge.current === "passe" ? anneauPasse.current : charge.current === "prof" ? anneauProf.current : charge.current === "centre" ? anneauCentre.current : null;
       const v = cible ? `${Math.round(j * 100)}` : "";
       if (v !== vue) {
         vue = v;
-        for (const a of [anneauTir.current, anneauPasse.current, anneauProf.current]) if (a) a.style.background = a === cible && j > 0.02 ? `conic-gradient(#fff ${j * 360}deg, transparent 0)` : "";
+        for (const a of [anneauTir.current, anneauPasse.current, anneauProf.current, anneauCentre.current]) if (a) a.style.background = a === cible && j > 0.02 ? `conic-gradient(#fff ${j * 360}deg, transparent 0)` : "";
       }
       const c = carte.current;
       if (!c) return;
@@ -333,7 +339,7 @@ export function CommandesTactiles({ match, phase }: { match: MatchTactile; phase
 
   // ── les boutons ──
   // une touche chargée : la jauge autour du bouton tant qu'il est tenu
-  const charger = (q: "tir" | "passe" | "prof", ks: number[]) => {
+  const charger = (q: "tir" | "passe" | "prof" | "centre", ks: number[]) => {
     charge.current = q;
     for (const k of ks) tenir(T, k, true);
   };
@@ -423,6 +429,12 @@ export function CommandesTactiles({ match, phase }: { match: MatchTactile; phase
             onHaut={() => lacher([A, X])}
           />
           <Bouton
+            key="centre" nom="centre" mot="Centre" taille={`${P}vh`} anneau={anneauCentre}
+            style={PLACE.mi}
+            onBas={() => charger("centre", [X])}
+            onHaut={() => lacher([X])}
+          />
+          <Bouton
             key="prof" nom="profondeur" mot="Profondeur" taille={`${P}vh`} attendre anneau={anneauProf}
             style={PLACE.biais}
             onBas={(g) => charger("prof", g === "haut" ? [LB, Y] : [Y])}
@@ -441,7 +453,7 @@ export function CommandesTactiles({ match, phase }: { match: MatchTactile; phase
       ) : (
         <>
           <Bouton key="changer" nom="changer" mot="Changer" taille={`${P}vh`} style={PLACE.gauche} onBas={() => frapperBoutons(T, [LB])} onHaut={() => {}} />
-          <Bouton key="renfort" nom="renfort" mot="Renfort" taille={`${P}vh`} style={PLACE.biais} onBas={() => tenir(T, RB, true)} onHaut={() => tenir(T, RB, false)} />
+          <Bouton key="renfort" nom="renfort" mot="Renfort" taille={`${P}vh`} style={PLACE.milieu} onBas={() => tenir(T, RB, true)} onHaut={() => tenir(T, RB, false)} />
           <Bouton key="glisser" nom="glisser" mot="Glisser" taille={`${M}vh`} style={PLACE.haut} onBas={() => frapperBoutons(T, [X])} onHaut={() => {}} />
         </>
       )}

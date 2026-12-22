@@ -20,16 +20,17 @@
 //     bord : déviée de 5 à 20°. Plus de tirage au sort de l'arrêt : c'est la géométrie qui décide.
 //   · (bola-app#26) Dans l'axe : parade couchée (k_block), arrêt face (k_catch_std), saut (k_high) ; balle basse loin
 //     de lui : le plongeon bas sur le côté (k_low_l / k_low_r) concourt avec le plongeon haut ; trop tard : battu
-//     (k_miss). Relance roulée (k_roll) pour un partenaire à moins de 8 m.
+//     (k_miss).
 //   · (bola-app#26, lot 2) Placement sur l'angle (surAngle) : sur la bissectrice balle-poteaux ; sortie face à un
 //     porteur seul à moins de 9 m (jusqu'à 3,2 m de la ligne).
-//   · Après : relance à la main (k_throw, avec son root motion) ou au pied (k_kick) au bout de 0,9 à 3 s ; sortie sur
-//     une balle libre de sa surface s'il y arrive le premier.
+//   · Après : la balle contre la poitrine, deux pas en avant, tourné vers un partenaire (tenir) ; puis à la main (k_throw,
+//     avec son root motion) ou au pied (k_kick, au-delà de 14 m) : la balle suit la main qui la porte (TRAJETS) et part
+//     quand elle la lâche ; sortie sur une balle libre de sa surface s'il y arrive le premier.
 import { PAS, BALLON, BUT_DL, BUT_H, TERRAIN, butDe, LB } from './constantes.js';
-import { lancerGeste, mainsA, piedA, versMonde, clamp, enrouler, duree, finirGeste, impactDe } from './corps.js';
+import { lancerGeste, mainsA, piedA, versMonde, clamp, enrouler, duree, finirGeste } from './corps.js';
 import { CLIPS, FPS_CLIPS } from './clips.js';
 import { predire } from './ballon.js';
-import { choisirPartenaire, rouler } from './gestes.js';
+import { choisirPartenaire } from './gestes.js';
 import { atan2, cos, hypot, sin } from './maths.js';
 
 const R = BALLON.R;
@@ -72,15 +73,13 @@ export function pasGardien(m, k) {
   it.dx = 0; it.dz = 0; it.allure = 0; it.sprint = 0; it.contenir = true; it.regard = b.p; it.protege = false; it.charge = false; it.vaBalle = false; it.cherche = false; it.action = null;
   k.lecture ??= null;
 
-  // il tient la balle : il attend, puis relance
+  // il tient la balle : il se relève, la serre contre lui, avance d'un ou deux pas en cherchant un partenaire, puis relance
   if (b.garde === k.i) {
-    it.contenir = false;
     finPlongeon(m, k);
-    k.attente = (k.attente ?? 1.5) - PAS;
-    if (!k.g && k.attente <= 0) relancer(m, k);
-    if (k.g?.type === 'relance') pasRelance(m, k);
+    tenir(m, k);
     return;
   }
+  k.vers = null; if (k.tenue) k.tenue.cle = null;
   k.attente = m.rng.gardiens.entre(0.7, 1.5);
 
   // un plongeon ou un arrêt en cours : rien d'autre
@@ -123,6 +122,9 @@ export function pasGardien(m, k) {
     if (!L.fait && L.pred) { it.dx = clamp(L.pred.p.x - k.p.x, -1, 1); it.allure = 0.6; }
     return;
   }
+
+  // une balle libre qui vient sur lui : il la cueille
+  if (b.garde == null && b.possesseur == null && cueillir(m, k, zb)) return;
 
   // la balle libre dans sa surface, s'il y arrive le premier : il sort
   const dBut = hypot(b.p.x, b.p.z - zb);
@@ -192,6 +194,30 @@ export function surAngle(bx, bz, zb, prof) {
   return { x: clamp(bx + vx * t, -BUT_DL + 0.2, BUT_DL - 0.2), z: zk };
 }
 
+/**
+ * (22/12, Bola : « quand ils arrêtent la balle, ils tournent en rond ») La balle dans les mains. Avant, il se tournait vers
+ * la balle qu'il tenait : elle tournait avec lui, il lui courait après (deux tours sur lui-même par arrêt, mesuré). Il
+ * cherche maintenant un partenaire des yeux et se tourne vers lui, à 3,5 rad/s au plus, la balle contre la poitrine
+ * (tenirBalle) ; personne près de lui : deux pas en avant. Il ne lance que tourné vers celui à qui il la donne.
+ */
+function tenir(m, k) {
+  const it = k.int, dedans = dedansDe(k.e), face = dedans > 0 ? 0 : Math.PI;
+  it.contenir = false; it.lacet = 3.5; it.dx = 0; it.dz = 0; it.allure = 0;
+  if (k.g?.type === 'relance') { pasRelance(m, k); return; }
+  if (k.g) { it.regard = null; return; }
+  k.attente = (k.attente ?? 1.5) - PAS;
+  if (k.vers == null || m.t >= k.versT) {
+    const c = choisirPartenaire(m, k, 0, dedans, Math.PI, PRES);
+    k.versT = m.t + 0.4; k.versJ = c ? c.i : null;
+    k.vers = c ? atan2(c.p.x - k.p.x, c.p.z - k.p.z) : face;
+  }
+  let pres = 9;
+  for (const o of m.joueurs) if (!o.absent && o.e !== k.e) pres = Math.min(pres, hypot(o.p.x - k.p.x, o.p.z - k.p.z));
+  if (k.attente > 0.35 && pres > 3 && Math.abs(k.p.z - butDe(k.e)) < 2.6) { it.dz = dedans; it.allure = 0.26; }
+  it.regard = { x: k.p.x + sin(k.vers) * 6, z: k.p.z + cos(k.vers) * 6, y: 1.2 };
+  if (k.attente <= 0 && (Math.abs(enrouler(k.vers - k.cap)) < 0.3 || k.attente < -1.2)) relancer(m, k);
+}
+
 /** La fin d'un plongeon : debout à côté de sa racine, la racine le rejoint (les pieds de la dernière image). */
 function finPlongeon(m, k) {
   if (k.g?.type !== 'plongeon' || k.g.t < duree(k.g.nom) - 1e-6) return;
@@ -211,6 +237,51 @@ function finPlongeon(m, k) {
   k.sauts = (k.sauts ?? 0) + 1;
 }
 
+/**
+ * (22/12) Les prises debout : où commence le clip (s, l'attente du début sautée), où il finit, et entre quelles images les
+ * mains passent de la hauteur basse à la hauteur haute de la prise.
+ */
+const PRISES = {
+  k_scoop: { depuis: 0.36, de: 0.55, a: 0.75, fin: 1.15 },
+  k_block: { depuis: 0.2, de: 0.3, a: 1.3, fin: 9 },
+  k_catch_std: { depuis: 0, de: 0.1, a: 0.42, fin: 0.95 },
+  k_high: { depuis: 0.3, de: 0.45, a: 0.95, fin: 1.3 },
+  k_catch: { depuis: 1.05, de: 1.15, a: 1.65, fin: 2.1 },
+};
+/** Une prise debout, mains sur la balle à l'instant reste (s), à la hauteur y ; appel : le pas de côté (m). */
+function prendre(k, nom, y, reste, appel, tauxMax = 3) {
+  const c = CLIPS[nom], P = PRISES[nom];
+  let f = Math.round(P.de * FPS_CLIPS), best = Infinity;
+  for (let i = f; i <= Math.min(c.n - 1, P.a * FPS_CLIPS); i++) { const e = Math.abs(c.mains[i * 3 + 1] / 100 - y); if (e < best) { best = e; f = i; } }
+  const taux = clamp((f / FPS_CLIPS - P.depuis) / Math.max(0.08, reste), 0.8, tauxMax);
+  const g = lancerGeste(k, nom, { taux, depuis: P.depuis / duree(nom), type: 'arret', fin: Math.min(duree(nom), P.fin, f / FPS_CLIPS + 0.9 * taux) });
+  g.donnees = { appel: { x: appel.x / Math.max(0.15, reste), z: appel.z / Math.max(0.15, reste), t: Math.min(reste, 0.3) }, dy: clamp(y - c.mains[f * 3 + 1] / 100, -0.4, 0.4), tVise: f / FPS_CLIPS };
+  return g;
+}
+/**
+ * (22/12, Bola : « améliore les capacités des gardiens ») Une balle libre qui vient sur lui sans être une frappe (une passe
+ * trop longue, un centre, un rebond) : il la cueille, au ras du sol, à la poitrine ou au-dessus de la tête, un pas de côté
+ * s'il le faut. Avant, elle rebondissait sur ses tibias et il courait après.
+ */
+function cueillir(m, k, zb) {
+  const b = m.balle, v = hypot(b.v.x, b.v.z);
+  if (k.g || v < 2 || hypot(b.p.x, b.p.z - zb) > TERRAIN.surface + 1.5 || (b.dernier === k.i && m.t - b.dernierT < 0.8)) return false;
+  const dx = k.p.x - b.p.x, dz = k.p.z - b.p.z, d = hypot(dx, dz);
+  if (d > 6 || b.v.x * dx + b.v.z * dz < 0.55 * v * d) return false;
+  const ux = b.v.x / v, uz = b.v.z / v;
+  const r = predire(b, (q) => (k.p.x - q.p.x) * ux + (k.p.z - q.p.z) * uz <= 0.45, 0.5);
+  if (!r || r.p.y > 2.25 || hypot(r.p.x, r.p.z - zb) > TERRAIN.surface) return false;
+  // de côté : ce qui lui manque pour l'avoir dans l'axe de ses mains (0,6 m au plus, en un pas)
+  const lat = (r.p.x - k.p.x) * -uz + (r.p.z - k.p.z) * ux;
+  if (Math.abs(lat) > 0.75) return false;
+  const nom = r.p.y < 0.55 ? 'k_scoop' : r.p.y < 1.5 ? 'k_catch_std' : 'k_high';
+  if (r.t > (nom === 'k_high' ? 0.36 : 0.28)) return false; // (pas encore : il finit de se placer)
+  const pas = clamp(lat, -0.6, 0.6);
+  prendre(k, nom, r.p.y, r.t, { x: -uz * pas, z: ux * pas });
+  m.ev('cueille', { j: k.i, nom });
+  return true;
+}
+
 /** Le choix de l'arrêt, sur la trajectoire prédite r = { t, p, v }. */
 function decider(m, k, r) {
   const T = r.p, reste = r.t;
@@ -221,15 +292,11 @@ function decider(m, k, r) {
   if ((Math.abs(lat) < 0.6 && T.y < 2.1) || haute) {
     // (bola-app#26) dans l'axe : la parade couchée en bas (k_block), l'arrêt face à hauteur de poitrine
     // (k_catch_std), le saut sur une balle haute (k_high, sinon k_catch)
-    const nom = haute ? 'k_high' : T.y <= 0.9 ? 'k_block' : T.y <= 1.55 && CLIPS.k_catch_std ? 'k_catch_std' : CLIPS.k_high ? 'k_high' : 'k_catch';
-    // l'image où les mains sont les plus proches de la hauteur visée, dans la première moitié du clip
-    const c = CLIPS[nom];
-    let f = 10, best = Infinity;
-    for (let i = 6; i < c.n / 2; i++) { const e = Math.abs(c.mains[i * 3 + 1] / 100 - T.y); if (e < best) { best = e; f = i; } }
-    const taux = clamp(f / FPS_CLIPS / Math.max(0.1, reste), 0.8, 3);
+    // (22/12) une balle au ras du sol et pas trop forte : il la ramasse genou plié (k_scoop) au lieu de se coucher dessus
+    const vr = hypot(m.balle.v.x, m.balle.v.z), douce = vr < 13 && T.y < 0.5 && reste > 0.16;
+    const nom = haute ? 'k_high' : douce ? 'k_scoop' : T.y <= 0.9 ? 'k_block' : T.y <= 1.55 && CLIPS.k_catch_std ? 'k_catch_std' : CLIPS.k_high ? 'k_high' : 'k_catch';
     k.cap = dedansDe(k.e) > 0 ? 0 : Math.PI;
-    const g = lancerGeste(k, nom, { taux, type: 'arret', fin: Math.min(duree(nom), (f / FPS_CLIPS) + 0.9 * taux) });
-    g.donnees = { appel: { x: lat / Math.max(0.15, reste), z: 0, t: Math.min(reste, 0.3) }, dy: clamp(T.y - c.mains[f * 3 + 1] / 100, -0.4, 0.4), tVise: f / FPS_CLIPS };
+    prendre(k, nom, T.y, reste, { x: lat, z: 0 });
     m.ev('arret', { j: k.i, nom });
     return;
   }
@@ -373,7 +440,11 @@ export function contactGardien(m, k, p0) {
     }
   }
   const centre = dl < 0.12 + R * 0.5;
-  if (mains && centre && vr < 18.5 && cy < 1.6) { capter(m, k, null); return true; } // (17/12 soir : 16 avant, il relâchait trop)
+  // (22/12) une balle haute et douce (un centre, une cloche) se prend aussi au-dessus de la tête ; molle, elle ne s'échappe pas
+  // (et pendant une prise debout, une balle pas trop forte à moins de 45 cm de ses mains est à lui : ses mains y vont, le
+  // corps est derrière ; avant, elle rebondissait sur ses pieds et repartait)
+  const prise = k.g?.type === 'arret' && vr < 13 && d < 0.45;
+  if (prise || (mains && ((centre && vr < 18.5 && cy < (vr < 13 ? 2.3 : 1.6)) || vr < 9))) { capter(m, k, null); return true; } // (17/12 soir : 16 avant, il relâchait trop)
   // repoussée : la normale des gants (ou du corps), vers l'extérieur du but
   let nx = cx - h.x, ny = cy - h.y, nz = cz - h.z;
   const nl = hypot(nx, ny, nz) || 1; nx /= nl; ny /= nl; nz /= nl;
@@ -408,7 +479,7 @@ function capter(m, k, nom) {
   const tir = !!b.tir;
   b.garde = k.i; b.v.x = b.v.y = b.v.z = 0; b.w.x = b.w.y = b.w.z = 0;
   b.possesseur = null; b.tir = null; b.recepteur = null; b.dernier = k.i; b.dernierT = m.t;
-  if (nom) { lancerGeste(k, nom, { taux: 1.6, type: 'arret', fin: duree(nom) * 0.42 }); }
+  if (nom) { lancerGeste(k, nom, { taux: 1.5, depuis: PRISES[nom].depuis / duree(nom), type: 'arret', fin: PRISES[nom].fin }); }
   k.attente = m.rng.gardiens.entre(0.7, 1.5);
   if (tir) m.stats.arrets++;
   m.ev('capte', { j: k.i, tir });
@@ -422,47 +493,90 @@ export function donnerAuGardien(m, k) {
   k.attente = m.rng.gardiens.entre(0.9, 1.6);
 }
 
-/** Tenue de balle : la balle suit les mains du gardien. */
+/**
+ * (22/12) La place de la balle dans les mains pendant une relance, relevée paume par paume sur les captures : [temps du
+ * clip, x (à sa gauche), y, z (devant)], en cm. Le lancer : la main droite passe derrière la tête et lâche devant, haut ; le
+ * coup de pied : tendue de la main gauche, lâchée, frappée du droit en retombant. Avant, la balle suivait le milieu des
+ * deux mains : bras écartés, elle passait à travers le corps, et partait bien avant le geste.
+ */
+const TRAJETS = {
+  k_throw: [[0, 2, 95, 38], [0.3, -12, 102, 40], [0.5, -38, 111, 11], [0.6, -39, 114, 3], [0.8, -24, 143, 3], [0.9, -33, 145, -4], [1, -44, 126, -24], [1.1, -28, 92, -45], [1.2, -4, 86, -62], [1.3, -2, 118, -75], [1.4, -25, 178, -26], [1.45, -26, 189, 24], [1.5, -22, 181, 66]],
+  k_kick: [[0, 2, 95, 38], [0.7, -14, 96, 38], [0.9, -20, 92, 42], [1, -25, 86, 45], [1.2, -27, 66, 54], [1.4, -33, 62, 60], [1.6, -36, 64, 62], [1.8, -40, 57, 62], [1.95, -43, 44, 61], [2.08, -44, 27, 60]],
+};
+/** Quand la balle quitte la main ou le pied (s de clip), et où commence le clip. */
+const RELANCES = { k_throw: { depart: 1.47, depuis: 0.42, taux: 1.55, fin: 2.1 }, k_kick: { depart: 2.08, depuis: 0.75, taux: 1.6, fin: 2.75 } };
+/** La balle tenue contre la poitrine (m, repère du joueur). */
+const POITRINE = { x: 0, y: 1.12, z: 0.3 };
+function surTrajet(T, t, out) {
+  let i = 0; while (i < T.length - 2 && t >= T[i + 1][0]) i++;
+  const a = T[i], c = T[i + 1], u = clamp((t - a[0]) / (c[0] - a[0]), 0, 1);
+  out.x = (a[1] + (c[1] - a[1]) * u) / 100; out.y = (a[2] + (c[2] - a[2]) * u) / 100; out.z = (a[3] + (c[3] - a[3]) * u) / 100;
+  return out;
+}
+/**
+ * Tenue de balle : dans les mains de l'arrêt (le clip), puis contre la poitrine ; pendant une relance, dans la main qui
+ * lance. D'une place à la suivante, l'écart se referme en 0,23 s (le temps que ses mains
+ * descendent à une balle au sol) : la balle ne saute jamais. k.tenue : { cle, x, y, z (l'écart,
+ * repère du joueur), t }.
+ */
 export function tenirBalle(m) {
   const b = m.balle;
   if (b.garde == null) return;
-  const k = m.joueurs[b.garde];
-  mainsMonde(k, t1);
-  b.p.x = t1.x; b.p.y = Math.max(R, t1.y); b.p.z = t1.z;
+  const k = m.joueurs[b.garde], g = k.g;
+  const cle = g?.type === 'relance' && TRAJETS[g.nom] ? g.nom : g && CLIPS[g.nom]?.mains ? 'mains' : 'poitrine';
+  if (cle === 'poitrine') { t1.x = POITRINE.x; t1.y = POITRINE.y; t1.z = POITRINE.z; } else if (cle === 'mains') {
+    mainsMonde(k, t3); versLocal(k, t3.x, t3.z, t1); t1.y = t3.y;
+  } else surTrajet(TRAJETS[cle], g.t, t1);
+  const T = (k.tenue ??= { cle: null, x: 0, y: 0, z: 0, t: 0 });
+  if (T.cle !== cle) { versLocal(k, b.p.x, b.p.z, t2); T.cle = cle; T.x = t2.x - t1.x; T.y = b.p.y - t1.y; T.z = t2.z - t1.z; T.t = 0; }
+  T.t += PAS;
+  const u = clamp(T.t / 0.23, 0, 1), f = 1 - u * u * (3 - 2 * u);
+  versMonde(k.cap, t1.x + T.x * f, t1.z + T.z * f, t2);
+  b.p.x = k.p.x + t2.x; b.p.y = Math.max(R, t1.y + T.y * f); b.p.z = k.p.z + t2.z;
   b.v.x = k.v.x; b.v.y = 0; b.v.z = k.v.z;
 }
-
-function relancer(m, k) {
-  const dedans = dedansDe(k.e);
-  const cible = choisirPartenaire(m, k, 0, dedans);
-  if (!cible) { k.attente = 0.5; return; }
-  const d = hypot(cible.p.x - k.p.x, cible.p.z - k.p.z);
-  const pied = d > 14;
-  k.cap = atan2(cible.p.x - k.p.x, cible.p.z - k.p.z);
-  // k_throw : la balle part à 0,98 s de clip ; k_kick : à 1,25 s (mesuré à l'œil sur le clip) ; (bola-app#26) la
-  // relance roulée à la main pour un partenaire à moins de 8 m (k_roll, goalie_throw : la main lâche à l'impact mesuré)
-  const roule = !pied && d < 8 && CLIPS.k_roll;
-  const nom = pied ? 'k_kick' : roule ? 'k_roll' : 'k_throw';
-  const depart = roule ? impactDe('k_roll') : pied ? 1.25 : 0.98;
-  const g = lancerGeste(k, nom, { taux: roule ? 1.5 : 1.4, rm: !roule, echelle: 0.45, type: 'relance', fin: roule ? depart + 0.6 : pied ? 1.9 : 1.6, donnees: { cible: cible.i, depart, roule } });
-  void g;
+/** Un point du monde dans le repère d'un joueur (x : à sa gauche, z : devant lui). */
+function versLocal(k, x, z, out) {
+  const dx = x - k.p.x, dz = z - k.p.z, c = cos(k.cap), s = sin(k.cap);
+  out.x = dx * c - dz * s; out.z = dx * s + dz * c;
+  return out;
+}
+/** Quelles mains tiennent la balle (rendu : les deux, la droite qui lance, la gauche qui la tend au pied). */
+export function mainsSurBalle(k, b) {
+  if (b.garde !== k.i) return null;
+  const g = k.g;
+  if (g?.type !== 'relance') return 'deux';
+  if (g.nom === 'k_kick') return g.t < 0.92 ? 'deux' : g.t < 1.62 ? 'gauche' : null;
+  return g.t < 0.52 ? 'deux' : 'droite';
 }
 
+const PRES = 4; // m : pas de relance à celui qui est plus près
+function relancer(m, k) {
+  const dedans = dedansDe(k.e);
+  const cible = (k.versJ != null && !m.joueurs[k.versJ].absent ? m.joueurs[k.versJ] : null) ?? choisirPartenaire(m, k, 0, dedans, Math.PI, PRES);
+  if (!cible) { k.attente = 0.5; return; }
+  const d = hypot(cible.p.x - k.p.x, cible.p.z - k.p.z), nom = d > 14 ? 'k_kick' : 'k_throw', P = RELANCES[nom];
+  lancerGeste(k, nom, { taux: P.taux, depuis: P.depuis / duree(nom), rm: true, echelle: 0.45, type: 'relance', fin: P.fin, donnees: { cible: cible.i, depart: P.depart } });
+}
+
+/** Le lancer ou le coup de pied : il finit de se tourner vers sa cible pendant l'élan, et la balle part quand la main la lâche. */
 function pasRelance(m, k) {
-  const g = k.g, b = m.balle;
-  if (g.donnees.parti || g.t < g.donnees.depart) return;
+  const g = k.g, b = m.balle, c = m.joueurs[g.donnees.cible];
+  if (g.donnees.parti) return;
+  k.int.regard = { x: c.p.x, z: c.p.z, y: 1.2 };
+  const pied = g.nom === 'k_kick', reste = Math.max(PAS, (g.donnees.depart - g.t) / g.taux);
+  const dc = enrouler(atan2(c.p.x + c.v.x * 0.5 - k.p.x, c.p.z + c.v.z * 0.5 - k.p.z) - k.cap);
+  k.cap = enrouler(k.cap + clamp(dc / Math.max(3, reste / PAS), -3 * PAS, 3 * PAS)); g.cap0 = k.cap;
+  if (g.t < g.donnees.depart) return;
   g.donnees.parti = true;
-  const c = m.joueurs[g.donnees.cible];
-  const d = hypot(c.p.x - b.p.x, c.p.z - b.p.z);
-  const tx = c.p.x + c.v.x * 0.6 - b.p.x, tz = c.p.z + c.v.z * 0.6 - b.p.z, L = hypot(tx, tz) || 1;
-  const pied = g.nom === 'k_kick';
-  const roule = !!g.donnees.roule;
-  const v = pied ? clamp(8 + d * 0.45, 10, 18) : roule ? clamp(4 + d * 0.55, 5, 9) : clamp(Math.sqrt(4.5 * 4.5 + 2 * 1.3 * d), 7, 15);
+  const d = hypot(c.p.x - b.p.x, c.p.z - b.p.z), v = pied ? clamp(8 + d * 0.45, 10, 18) : clamp(4.6 + d * 0.46, 6, 11);
+  // le vol jusqu'au premier rebond : juste devant le partenaire (le lancer), ou un long ballon à hauteur d'homme (le pied)
+  const vol = pied ? 0 : Math.max(0.3, (d - 1.4) / v), av = pied ? 0.6 : vol * 0.8;
+  const tx = c.p.x + c.v.x * av - b.p.x, tz = c.p.z + c.v.z * av - b.p.z, L = hypot(tx, tz) || 1;
   b.garde = null;
-  if (roule) b.p.y = R;
-  b.v.x = (tx / L) * v; b.v.z = (tz / L) * v; b.v.y = pied ? 5 + d * 0.12 : roule ? 0 : 2.2;
-  b.w.x = b.w.y = b.w.z = 0;
-  if (!pied) rouler(b);
+  b.v.x = (tx / L) * v; b.v.z = (tz / L) * v;
+  b.v.y = pied ? 5 + d * 0.12 : clamp(0.5 * 9.81 * vol - (b.p.y - R) / vol, -4.5, 3.6);
+  b.w.x = (b.v.z / R) * 0.4; b.w.y = 0; b.w.z = (-b.v.x / R) * 0.4;
   b.dernier = k.i; b.dernierT = m.t; b.recepteur = c.i; b.possesseur = null;
   m.stats.passes++;
   m.ev('relance', { j: k.i, pied });

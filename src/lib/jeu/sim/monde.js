@@ -45,7 +45,7 @@ import { creerTactique, tactiqueTiree, majTactiques, choisirPlan } from './tacti
 import { majPhases } from './phases.js';
 import { creerCorps, pasCorps, libre, lancerGeste, finirGeste, clamp, impactDe, duree, enrouler, racineA, versMonde } from './corps.js';
 import { creerBalle, pasBalle, antiBlocage, poserBalle } from './ballon.js';
-import { attendreControle, pasConduite, pasControle, peutControler, demanderFrappe, pasDemande, pasFrappe, porteur, vaJouer, pasAnticipation, estFrappe, gestePrise, prendreBalle, rouler, programmer, pasProgramme, marquerTouche, vitesseTouche } from './gestes.js';
+import { attendreControle, pasConduite, pasControle, peutControler, demanderFrappe, pasDemande, pasFrappe, porteur, vaJouer, pasAnticipation, estFrappe, gestePrise, prendreBalle, rouler, programmer, pasProgramme, marquerTouche, vitesseTouche, amortir, poserPied, noterVeut } from './gestes.js';
 import { pasCorpsACorps, demanderTacle, pasTacle, desequilibrer, demeler, balleCorps, preparerContres } from './contacts.js';
 import { pasGardien, pasCorpsGardien, contactGardien, tenirBalle, donnerAuGardien } from './gardien.js';
 import { pasIA, intentionVide, conduire, aller, contourner, auDevant } from './ia.js';
@@ -319,6 +319,8 @@ const GESTES = new Set(['roulette', 'crochet', 'semelle', 'feinte', 'passement',
 const COUPABLES = new Set(['roulette', 'feinte', 'semelle', 'controle', 'feinteFrappe']);
 // (bola-app#32, lot A : une touche coupe un geste coupable dès 30 % au lieu de 60 % ; la réactivité avant la beauté du clip)
 const COUPE = 0.3;
+// (22/12) une touche programmée occupe le pied ; pas la balle qui retombe (gestes.js amortir) : elle se passe ou se frappe avant
+const prisPied = (j) => !!j.tp && j.tp.type !== 'amorti';
 const enFile = (a) => GESTES.has(a.type) || a.type === 'passe' || a.type === 'lob' || a.type === 'profondeur' || a.type === 'centre' || estFrappe(a.type);
 
 /** Exécute l'action demandée par l'intention (passe, frappe, tacle, gestes) ; celle d'un humain attend en file pendant un geste. */
@@ -334,11 +336,12 @@ function agir(m, j) {
     // (22/12 : un tacle debout qui vient de gagner la balle aussi : sa passe part tout de suite)
     const coupable = j.g && (j.mode === 'geste' ? (COUPABLES.has(j.g.type) && j.g.t >= COUPE * j.g.fin) || (j.g.type === 'tacleDebout' && j.g.fait && j.g.age - j.g.impactAge > 0.05 && porteur(m) === j) : j.mode === 'pivot' && j.g.t >= COUPE * j.g.fin);
     if (m.t - F.t > (F.attend ? 1.4 : 0.9)) j.file = null;
-    else if ((libre(j) && !j.tp) || coupable) {
+    else if ((libre(j) && !prisPied(j)) || coupable) {
       if (!libre(j)) { const piv = j.mode === 'pivot'; finirGeste(j); if (piv) j.mode = 'loco'; j.recup = 0; }
       a = F.a; j.file = null;
       // (une frappe enchaînée sur un geste : frappée sur appuis, la balle est contre le pied, pas de course d'élan)
-      if (!F.attend && (estFrappe(a.type) || a.type === 'passe')) a = { ...a, enchaine: true };
+      // (22/12 : les passes en l'air aussi ; elles prenaient leur course d'élan, et la balle était repartie avant)
+      if (!F.attend && !GESTES.has(a.type)) a = { ...a, enchaine: true };
       m.ev('enchaine', { j: j.i, action: a.type });
     }
   }
@@ -359,8 +362,8 @@ function agir(m, j) {
   // (un humain balle au pied, dans un geste, un pivot ou la reprise d'appuis après une touche : l'action attend son tour ;
   // correctifs #32, D8 : avant, seulement dans un geste, l'appui pendant un demi-tour ou juste après une passe était perdu)
   // (22/12 : pendant une touche programmée aussi, le pied est déjà parti vers la balle)
-  if (humain && (!libre(j) || j.tp) && j.mode !== 'sol' && j.mode !== 'releve' && enFile(a) && (p === j || p == null)) { j.file = { a, t: m.t }; return; }
-  if (j.tp) return;
+  if (humain && (!libre(j) || prisPied(j)) && j.mode !== 'sol' && j.mode !== 'releve' && enFile(a) && (p === j || p == null)) { j.file = { a, t: m.t }; return; }
+  if (prisPied(j)) return;
   // (lot A, profondeur technique) un geste technique raté coûte la balle : deux gestes à moins de 0,25 s, ou un geste
   // lancé à pleine vitesse (plus de 6,8 m/s) avec un défenseur à moins de 1,5 m
   if (humain && GESTES.has(a.type) && a.type !== 'jongle' && a.type !== 'feinteFrappe' && p === j) {
@@ -687,7 +690,8 @@ function jouerTouche(m, j) {
     b.possesseur = null; b.recepteur = null; j.recup = 0.35;
     j.ouvertT = m.t + 0.45; // (elle passe à côté de sa jambe d'appui, elle n'y rebondit pas)
     rouler(b); m.ev('talonnade', { j: j.i, cote: a.cote });
-  } else if (T.type === 'sombrero') leverBalle(m, j);
+  } else if (T.type === 'amorti') poserPied(m, j, T);
+  else if (T.type === 'sombrero') leverBalle(m, j);
   else if (T.type === 'jongle') {
     // (la balle remonte au-dessus du pied, un peu devant : elle retombe dans sa portée)
     const fx = sin(j.cap), fz = cos(j.cap);
@@ -1143,6 +1147,7 @@ export function pas(m, entrees = null) {
     if (j.gardien) pasGardien(m, j);
     else if (m.humains[e] && m.controle[e] === j.i && entrees?.[e]) {
       copierIntention(j, entrees[e]);
+      noterVeut(m, j, j.int);
       const p = porteur(m);
       if (entrees[e].presse && (!p || p.e !== e)) presser(m, j);
       // (17/12 soir, l'aide à la récupération) le porteur d'en face à portée, la balle devant son pied : il la reprend
@@ -1162,6 +1167,11 @@ export function pas(m, entrees = null) {
         const it0 = entrees[e];
         if ((it0.allure ?? 0) > 0.5 && d > 1e-6 && (it0.dx * dx + it0.dz * dz) / d < -0.3) j.prendreT = 0;
         else if (d < JEU.aimant.prendre + 1.5 && d > 1e-6) { j.int.dx = dx / d; j.int.dz = dz / d; j.int.allure = clamp(d / 1.6, 0.45, 1); j.int.sprint = Math.max(j.int.sprint, d > 1.8 ? 0.5 : 0); }
+      }
+      // (22/12) son gardien a la balle et il est resté contre lui, stick au repos : il s'écarte et se propose, à 7 m
+      if (b.garde != null && m.joueurs[b.garde].e === e && (entrees[e].allure ?? 0) < 0.03 && m.aides[e] >= 1) {
+        const k = m.joueurs[b.garde], dx = j.p.x - k.p.x;
+        if (hypot(dx, j.p.z - k.p.z) < 6) { aller(j, j.int, clamp(k.p.x + (dx < 0 ? -5 : 5), -BX + 1.2, BX - 1.2), k.p.z + sens(e) * 5, 4.5); j.int.regard = k.p; }
       }
       // (lot A) le receveur d'une passe de son équipe vient au-devant de la balle, comme sur console, tant que le stick
       // est au repos (le joueur reprend la main en le poussant)
@@ -1247,7 +1257,7 @@ export function pas(m, entrees = null) {
     }
     if (q?.tp) { if (pasProgramme(m, q)) jouerTouche(m, q); }
     else if (q && !q.demande) {
-      pasConduite(m, q);
+      if (!amortir(m, q)) pasConduite(m, q);
       // (correctifs #32) la prise sur ○ d'un humain se voit : l'amorti du pied, lancé quand la balle arrive (0,6 m), pour
       // que son contact tombe sur elle ; passé 0,8 s, plus d'amorti (la balle est déjà au pied)
       if (q.priseGeste != null) {

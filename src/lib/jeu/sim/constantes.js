@@ -54,6 +54,7 @@ export const CORPS = {
   aLat: 18,                         // m/s² : accélération latérale max ; rayon r(v) = v² / aLat
   lacetMax: 16,                     // rad/s : rotation de la course à l'arrêt ; ω = min(16, aLat / v)
   capMax: 12,                       // rad/s : rotation du buste (orientation), indépendante de la vitesse
+  capGardien: 7,                    // (22/12) rad/s : celle du gardien, qui va de côté et en arrière sans se retourner
   pivotAngle: (110 * Math.PI) / 180, pivotVitesse: 2.8, pivotEntree: 3.4,
   // (21/12) le demi-tour lancé : la capture jouée 1,9 fois (0,35 s) ; l'élan meurt jusqu'à pivotMort (part du clip), le corps
   // passe au-dessus de l'appui planté, puis repart dans la direction voulue, jusqu'à 3,8 m/s. Avant : arrêté net en 0,09 s,
