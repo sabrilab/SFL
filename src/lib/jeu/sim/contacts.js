@@ -337,7 +337,7 @@ export function preparerContres(m) {
     // (le même pied d'un pas à l'autre : la jambe lancée ne laisse pas sa place à l'autre au dernier moment)
     const pied = j.ctControle === b.dernierT && Math.abs(j.ct.t - m.t - t) < 0.06 ? j.ct.pied : rx * cos(j.cap) - rz * sin(j.cap) > 0 ? 0 : 1;
     annoncer(j, m.t + t, pied, 'interieur', R0.x, R0.y, R0.z, rx / L, rz / L);
-    j.ctControle = b.dernierT; // (s'il la contrôle au lieu de la contrer : le même pied, la même surface)
+    j.ctControle = b.dernierT; j.ctN = j.ct.n; // (s'il la contrôle au lieu de la contrer : le même pied, la même surface)
   }
 }
 const pc = { x: 0, y: 0, z: 0 };

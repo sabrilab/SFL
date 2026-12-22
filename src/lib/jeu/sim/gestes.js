@@ -26,7 +26,7 @@
 //     qui arrive : il la reprend de volée ou de la tête. Les deux dernières passes sont gardées (m.passes) : la
 //     remise du receveur au passeur, reprise par lui, est un une-deux (m.stats.uneDeux).
 import { PAS, G, BALLON, JEU, CORPS, BUT_DL, BUT_H, butDe, sens, LB, BX, BZ, ELAN } from './constantes.js';
-import { piedA, teteA, piedLoco, racineA, versMonde, lancerGeste, impactDe, libre, clamp, enrouler, duree, trebucher, cadence, balleIgnore, ARRETE, corpsApres, cotePivot } from './corps.js';
+import { piedA, teteA, piedLoco, racineA, versMonde, lancerGeste, impactDe, libre, clamp, enrouler, duree, trebucher, cadence, balleIgnore, ARRETE, corpsApres, cotePivot, premierPasBalle } from './corps.js';
 import { annoncer, arrivee, avancee, phasePied, surfaceControle, surfacePour, tempsPhase, BOUT, RC } from './foulee.js';
 import { predire } from './ballon.js';
 import { CLIPS, FPS_CLIPS } from './clips.js';
@@ -142,7 +142,7 @@ export function rencontre(b, j, h, out) {
   out.x = pB0.x; out.z = pB0.z; out.y = hauteurApres(b, h); out.d = hypot(pB0.x - pC0.x, pB0.z - pC0.z);
   return out;
 }
-const pr1 = { x: 0, z: 0 }, pr2 = { x: 0, z: 0 }, prP = { x: 0, z: 0 }, choixP = { pied: 0, dans: 0 };
+const pr1 = { x: 0, z: 0 }, pr2 = { x: 0, z: 0 }, prP = { x: 0, z: 0 }, prR = { x: 0, y: 0, z: 0, d: 0 }, choixP = { pied: 0, dans: 0 };
 
 /**
  * Le pied qui peut aller à la balle le plus vite, et dans combien de temps (s) : en course, celui qui est en l'air ; arrêté,
@@ -169,6 +169,8 @@ function piedPour(j, b, s, hx, hz, out, ix = 0, iz = 0) {
  * Il règle ses pas : dans t s, un pied doit passer devant (la balle y sera). La cadence change de 22 % au plus (lim ;
  * j.rythme, corps.js) ; le pied le moins loin de la bonne phase, plutôt celui du côté de la balle (cote > 0 : à gauche) ;
  * seul : ce pied-là, déjà annoncé. Rend ce pied.
+ * (22/12) Lancé, il les presse, il ne les retient presque pas : de petits pas vifs, comme en vrai ; un pas retenu de 40 % à 5,5 m/s
+ * faisait planer les deux jambes un quart de seconde.
  */
 function reglerPas(j, t, s, balle, cote, seul = -1, lim = 0.22) {
   const cad = cadence(s, balle);
@@ -176,10 +178,10 @@ function reglerPas(j, t, s, balle, cote, seul = -1, lim = 0.22) {
   for (let p = 0; p < 2; p++) {
     if (seul >= 0 && p !== seul) continue;
     let e = 0.84 - phasePied(j.phase, p) - cad * t; e -= Math.floor(e + 0.5);
-    const c = Math.abs(e) + ((p === 0) === (cote > 0) ? 0 : 0.6 * Math.min(0.25, Math.abs(cote)));
+    const c = (e < 0 && s > 3 ? 1.5 : 1) * Math.abs(e) + ((p === 0) === (cote > 0) ? 0 : 0.6 * Math.min(0.25, Math.abs(cote)));
     if (c < mieux) { mieux = c; ecart = e; pied = p; }
   }
-  j.rythme = clamp(ecart / Math.max(0.05, cad * t), -lim, lim);
+  j.rythme = clamp(ecart / Math.max(0.05, cad * t), -lim * clamp((5.2 - s) / 3, 0.35, 1), lim);
   return pied;
 }
 
@@ -246,7 +248,9 @@ function suivreTouche(m, j, s) {
   if (D > C.jambe + 0.03 && h < 2.5 * PAS) { j.cdPrevu += PAS; j.toucheT = j.cdPrevu; j.ct.t = j.cdPrevu; }
   j.ct.x = bx; j.ct.y = b.p.y; j.ct.z = bz;
   // (le pied annoncé passe devant à cet instant : le pas se presse ou se retient)
-  if (s > 0.9 && j.cdRaison !== 'pied') reglerPas(j, Math.max(h, PAS), s, true, 0, j.cdPied, 0.5);
+  // (22/12 : arrêté, c'est la touche qui lance le premier pas : le pied va à la balle, la pousse et se pose devant)
+  if (s <= 0.9 && j.cdRaison === 'depart') j.pasF = clamp((0.86 - phasePied(j.phase, j.cdPied)) / Math.max(h, PAS), 0, 3.4);
+  else if (s > 0.9 && j.cdRaison !== 'pied') reglerPas(j, Math.max(h, PAS), s, true, 0, j.cdPied, 0.5);
   // (la jambe tendue : il se fend, le bassin va vers elle)
   if (D > 0.56) { const k = Math.min(C.fente, (D - 0.56) / Math.max(h, 0.04)) * PAS / D; j.p.x += pr1.z * k; j.p.z += pr1.x * k; }
   return true;
@@ -446,6 +450,7 @@ function conduireParTouches(m, j, ux, uz, s, d) {
       if (hypot(pr1.x, pr1.z) > long + 0.6 * C.fente * dans + (change ? 0.7 * dans : 0) || pr1.x < -0.35) { chasser(m, j, ux, uz, s, d, veut); return false; }
     }
     j.cdPrevu = m.t + dans; j.cdDebut = m.t; j.cdPied = pied; j.cdRaison = raison; j.toucheT = j.cdPrevu;
+    if (raison === 'depart') premierPasBalle(j, pied);
     if (change) chasser(m, j, ux, uz, s, d, veut);
     // (le pied est du côté opposé à l'impulsion : la vitesse voulue moins celle de la balle ; pour la retenir ou la
     // ramener, il ne peut pas être devant elle : la semelle, dessus)
@@ -649,6 +654,9 @@ export function attendreControle(m, j) {
   const b = m.balle, t = arrivee(b, j, JEU.controleA);
   if (t <= 1.01 * PAS) return t < 0 ? -1 : 0;
   if (t > 0.6 || (j.g && j.g.type !== 'amorti')) return t;
+  // (22/12 : au plus près, elle passera hors de sa jambe : ni ses pas ni son pied ne sont pour elle. Un pied sur sept partait frapper
+  // dans le vide, vers une balle à deux mètres)
+  if (rencontre(b, j, t, prR).d > JEU.controleA + 0.3) { oublierControle(m, j); return t; }
   const s = hypot(j.v.x, j.v.z), k = t < 0.3 && j.ctControle === b.dernierT;
   let pied = k ? j.ct.pied : -1;
   if (s > 1 && !j.g) pied = reglerPas(j, t, s, false, (b.p.x + b.v.x * t - j.p.x - j.v.x * t) * cos(j.cap) - (b.p.z + b.v.z * t - j.p.z - j.v.z * t) * sin(j.cap), pied, t < 0.3 ? 0.4 : 0.22);
@@ -657,9 +665,18 @@ export function attendreControle(m, j) {
     const L = hypot(b.v.x - j.v.x, b.v.z - j.v.z) || 1, dx = (j.v.x - b.v.x) / L, dz = (j.v.z - b.v.z) / L;
     const surf = k ? j.ct.surface : surfaceControle(j, pied, dx, dz, sin(j.cap), cos(j.cap));
     annoncer(j, m.t + t, pied, surf, b.p.x + b.v.x * t, hauteurApres(b, t), b.p.z + b.v.z * t, dx, dz, b.v.x * 0.3, b.v.z * 0.3);
-    j.ctControle = b.dernierT; j.toucheT = m.t + t;
+    j.ctControle = b.dernierT; j.ctN = j.ct.n; j.toucheT = m.t + t;
   }
   return t;
+}
+/** (22/12) Le pied annoncé pour une balle qui arrivait reprend sa foulée : un autre vient de la dévier, ou elle passera trop loin. */
+function oublierControle(m, j) {
+  const c = j.ct;
+  if (c && c.t > m.t && j.ctN === c.n) { c.t = -9; j.toucheT = m.t - 9; }
+}
+/** Les pieds annoncés pour une balle qu'un autre a jouée entre-temps. */
+export function oublierControles(m) {
+  for (const j of m.joueurs) if (j.ctN != null && j.ctControle !== m.balle.dernierT) { oublierControle(m, j); j.ctN = null; }
 }
 /**
  * (17/12, la grosse passe) Le porteur arme une frappe ou une passe (geste lancé, balle pas encore partie) : au doigt,

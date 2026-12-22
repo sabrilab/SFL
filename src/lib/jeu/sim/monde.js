@@ -48,7 +48,7 @@ import { creerEffectifs, poserJoueur, pasSouffle, souffler, entraineur, ordonner
 import { majPhases } from './phases.js';
 import { creerCorps, pasCorps, libre, lancerGeste, finirGeste, clamp, impactDe, duree, enrouler, racineA, versMonde } from './corps.js';
 import { creerBalle, pasBalle, antiBlocage, poserBalle } from './ballon.js';
-import { attendreControle, pasConduite, pasControle, peutControler, demanderFrappe, pasDemande, pasFrappe, porteur, vaJouer, pasAnticipation, estFrappe, gestePrise, prendreBalle, rouler, programmer, pasProgramme, marquerTouche, vitesseTouche, amortir, poserPied, noterVeut } from './gestes.js';
+import { attendreControle, oublierControles, pasConduite, pasControle, peutControler, demanderFrappe, pasDemande, pasFrappe, porteur, vaJouer, pasAnticipation, estFrappe, gestePrise, prendreBalle, rouler, programmer, pasProgramme, marquerTouche, vitesseTouche, amortir, poserPied, noterVeut } from './gestes.js';
 import { pasCorpsACorps, desequilibrer, demeler, balleCorps, preparerContres } from './contacts.js';
 import { demanderTacle, pasTacle } from './tacles.js';
 import { pasGardien, pasCorpsGardien, contactGardien, tenirBalle, donnerAuGardien } from './gardien.js';
@@ -1290,6 +1290,7 @@ export function pas(m, entrees = null) {
       if (best && bd < 1) touche = pasControle(m, best);
       break;
     }
+    oublierControles(m);
     if (!q) preparerContres(m);
     const p0 = m._p0; p0.x = b.p.x; p0.y = b.p.y; p0.z = b.p.z;
     const marque = pasBalle(b, (type, f) => { if (type === 'poteau') m.ev('poteau', { force: f }); else if (type === 'panneau' && f > 6) m.ev('panneau', { force: f }); chocBalle(m, type, f); });

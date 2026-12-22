@@ -39,7 +39,7 @@ let BX, BZ;
 suivreTerrain(() => { BX = TERRAIN.l / 2 + 1; BZ = LB - 0.3; });
 import { av, zDe, planDe, styleDe, phaseDe, cibleAttaque, chanceBut } from './tactique.js';
 import { clamp, libre } from './corps.js';
-import { porteur, adversaireProche, aimantee, vaJouer, suivreChute } from './gestes.js';
+import { porteur, adversaireProche, aimantee, vaJouer, suivreChute, hauteurApres } from './gestes.js';
 import { predire } from './ballon.js';
 import { courseCombi, porteurCombi, passeCombi, uneTouche, espacer, espacerPlaces } from './phases.js';
 import { cos, exp, hypot, sin } from './maths.js';
@@ -285,6 +285,8 @@ export function tacleIA(m, j, it, p) {
   if (d >= 2.4) return;
   const T = (m._tacleT ??= [-9, -9]);
   if (m.t - T[j.e] < 0.7) return;
+  // (22/12) on ne tacle pas une balle en l'air (le pied montait à 84 cm)
+  if (b.p.y > 0.4 && hauteurApres(b, 0.2) > 0.3) return;
   // (17/12 soir, « tir demandé, balle perdue avant » : 2 à 4 fois par match au doigt) l'humain qui arme sa passe ou sa
   // frappe ne se fait plus prendre la balle par un tacle de l'IA lancé pendant l'armé
   // (22/12 : dès l'appui, le temps qu'il règle son pas)

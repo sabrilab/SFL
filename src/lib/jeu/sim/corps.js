@@ -111,9 +111,14 @@ export function longueurFoulee(v) {
   // (21/12) au sprint, la foulée s'allonge encore : 3,9 m à 7,8 m/s ; avant, seule la cadence montait, les jambes moulinaient
   return L_RUN + 0.22 * (v - 5.39);
 }
-/** Les foulées par seconde à la vitesse v ; balle au pied sous 4,4 m/s, celles du clip de conduite. */
+/**
+ * Les foulées par seconde à la vitesse v. (22/12) Balle au pied, des pas plus courts et plus vifs que sans elle, comme en vrai :
+ * un pied n'est jamais loin d'elle (avant, c'était l'inverse : 10 % plus longs, la cadence du clip de conduite, et la jambe de
+ * derrière traînait).
+ */
 export function cadence(v, balle) {
-  return v / (longueurFoulee(v) * (balle && v < 4.4 ? 2.2 / longueurFoulee(2.54) : 1));
+  const f = v / longueurFoulee(v);
+  return balle && v < 6 ? f * (1 + 0.32 * Math.min(1, (6 - v) / 4.5)) : f;
 }
 
 /**
@@ -154,6 +159,11 @@ function premierPas(j, h) {
   const d = enrouler(h - j.cap), pied = d > 0.6 ? 0 : d < -0.6 ? 1 : phaseDe(j.phase, 0) > phaseDe(j.phase, 1) ? 0 : 1;
   j.phase = (APPUIS.leve + (pied ? 0.5 : 0)) % 2; j.immobile = 0;
 }
+/** (22/12) Il part balle au pied : le pied qui la pousse (0 gauche, 1 droit) est celui qui se lève, l'autre reste au sol et pousse le corps. */
+export function premierPasBalle(j, pied) {
+  if (j.immobile <= APPUIS.repos || j.mode !== 'loco') return;
+  j.phase = (APPUIS.leve + (pied ? 0.5 : 0)) % 2; j.immobile = 0;
+}
 /** Les foulées par seconde de ce pas, f étant celles de la course lancée à cette vitesse. */
 function cadenceAppuis(j, s, f) {
   const a = j.aLong;
@@ -178,7 +188,7 @@ export function creerCorps(i, e, role) {
     g: null,               // le geste en cours (voir lancerGeste)
     cible: 0,              // direction visée pendant un freinage avant pivot
     phase: 0,              // foulée, [0 ; 2)
-    immobile: 0, coupeP: -1, coupeE: 0, // (22/12) arrêté depuis (s) ; la coupe en cours : le pied à planter (-1 : aucune), planté ou pas
+    immobile: 0, coupeP: -1, coupeE: 0, pasF: 0, // (22/12) arrêté depuis (s) ; la coupe en cours : le pied à planter (-1 : aucune), planté ou pas
     d: 0,                  // déséquilibre
     aLong: 0, aLat: 0,     // accélérations (m/s²), filtrées, pour le buste et le roulis
     solT: 0,               // temps passé au sol
@@ -581,10 +591,12 @@ export function pasCorps(j, dt, balle) {
   const s = hypot(j.v.x, j.v.z);
   if (j.mode === 'loco' || j.mode === 'frein') {
     // (j.rythme : ses derniers pas réglés sur la balle qui arrive, gestes.js attendreControle ; il ne vaut que pour ce pas)
-    // (22/12 : sans balle, ce sont les appuis du départ, du freinage ou de la coupe qui la règlent)
+    // (22/12 : sinon, ce sont les appuis du départ, du freinage ou de la coupe qui la règlent ; j.pasF : la cadence de ce pas, imposée
+    // par la touche qui le lance, gestes.js suivreTouche)
     const f = cadence(s, balle), r = j.rythme ?? 0;
-    j.phase = (j.phase + dt * (r || balle || j.gardien || j.mode !== 'loco' ? f * (1 + r) : cadenceAppuis(j, s, f))) % 2;
+    j.phase = (j.phase + dt * (j.pasF > 0 ? j.pasF : r || j.gardien || j.mode !== 'loco' ? f * (1 + r) : cadenceAppuis(j, s, f))) % 2;
   }
+  j.pasF = 0;
   if (j.mode !== 'loco') j.coupeP = -1;
   j.immobile = s < 0.3 ? j.immobile + dt : 0;
   j.rythme = 0;

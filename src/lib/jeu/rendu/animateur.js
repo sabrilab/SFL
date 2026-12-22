@@ -276,9 +276,10 @@ export function creerAnimateur(perso, { gardien = false, reduit = false, versMon
       // sous 0,95 m/s, la marche se mêle à l'attente (des pas plus petits, à la cadence de la foulée)
       const marche0 = clamp(s / 0.95, 0, 1);
       // (22/12) il pousse : la capture du départ, buste engagé, genoux hauts, bras qui tirent, dès le premier pas et tant que
-      // la poussée dure (la conduite de balle garde son allure) ; « run » et « sprint » sont la même capture : au-delà de
-      // 6 m/s, c'est elle aussi, redressée (elanCorps)
-      const pousse = 'start' in w ? clamp(((e.aLong ?? 0) - 2.2) / 3.4, 0, 1) * (1 - bande(etat.wb ?? 0, 0, 1) * (1 - bande(s, 4.4, 5.4))) : 0;
+      // la poussée dure, balle au pied aussi (il part avec elle comme sans elle, un peu moins couché) ; « run » et « sprint »
+      // sont la même capture : au-delà de 6 m/s, c'est elle aussi, redressée (elanCorps)
+      const wB = bande(etat.wb ?? 0, 0, 1) * (1 - bande(s, 4.4, 5.4));
+      const pousse = 'start' in w ? clamp(((e.aLong ?? 0) - 2.2 - 0.8 * wB) / 3.4, 0, 1) * (1 - 0.2 * wB) : 0;
       const marche = Math.max(marche0, pousse * clamp(s / 0.3, 0, 1)), av0 = (fw * fw / q) * marche;
       // la conduite de balle a son allure (genoux plus hauts, buste droit, bras ouverts), de 1,6 à 4,4 m/s
       etat.wb = clamp((etat.wb ?? 0) + (e.balle ? dt : -dt) / 0.25, 0, 1);

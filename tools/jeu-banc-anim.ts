@@ -84,6 +84,14 @@ const PAQ: Record<string, Any> = {};
 for (const n of ['player', 'player2', 'player3', 'player4', 'player5', 'keeper', 'keeper2', 'celeb', 'celeb2']) PAQ[n] = await paquet(n);
 
 /** Un joueur sans maillage : le squelette canonique, à la taille du jeu, avec les clips de ses paquets. */
+const qP = new THREE.Quaternion(), aP = new THREE.Vector3();
+/** (22/12) Le bout des orteils (F.pts[2]), dans le monde ; rend le point qui porte : la pointe seulement quand l'avant du pied est levé. */
+function pointe(F: Any) {
+  F.orteil.getWorldPosition(aP); F.orteil.getWorldQuaternion(qP).multiply(F.oInv);
+  F.pts[2].copy(F.oBout).applyQuaternion(qP).add(aP);
+  const n = F.pts[0].y < F.pts[1].y ? 0 : 1;
+  return F.pts[n].y > 0.01 && F.pts[2].y < F.pts[n].y ? 2 : n;
+}
 function creerPerso(gardien: boolean) {
   const corps = PAQ.player.scene.clone(true);
   corps.scale.setScalar(Clp.HANCHE);
@@ -102,12 +110,14 @@ function creerPerso(gardien: boolean) {
   }
   const os: Record<string, Any> = {};
   for (const [k, b] of rig.bones) os[k] = b.obj;
-  // la semelle de chaque pied, dans le repère du pied au repos : le talon et l'avant (comme rendu/jambes.js)
+  // la semelle de chaque pied, dans le repère du pied au repos : le talon, l'avant (comme rendu/jambes.js) et (22/12) la pointe, au bout
+  // des orteils pliés : un coureur finit de pousser dessus, l'avant du pied déjà levé
   const S = corps.scale.x, sol0 = (rig.ground ?? 0) * S;
   const semelles = ['left', 'right'].map((c) => {
     const P = rig.bones.get(`${c}foot`), T = rig.bones.get(`${c}toebase`), dx = (T.wp.x - P.wp.x) * S, dz = (T.wp.z - P.wp.z) * S, long = Math.hypot(dx, dz);
     return { os: os[`${c}foot`], inv: P.wq.clone().invert(), f: new THREE.Vector3(dx / long, 0, dz / long), h: Math.max(0.05, P.wp.y * S - sol0), bouts: [-0.48 * long, 1.03 * long],
-      pts: [new THREE.Vector3(), new THREE.Vector3()], prec: [new THREE.Vector3(0, 9, 0), new THREE.Vector3(0, 9, 0)] };
+      orteil: os[`${c}toebase`], oInv: T.wq.clone().invert(), oBout: new THREE.Vector3((dx / long) * 0.6 * long, sol0 - T.wp.y * S, (dz / long) * 0.6 * long),
+      pts: [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()], prec: [new THREE.Vector3(0, 9, 0), new THREE.Vector3(0, 9, 0), new THREE.Vector3(0, 9, 0)] };
   });
   return { racine, corps, rig, os, actions, mixer, semelles };
 }
@@ -194,13 +204,13 @@ function suivre(M: Any, nom: string, duree: number, entrees: ((m: Any) => Any) |
         const F = P.semelles[f];
         F.os.getWorldPosition(w); F.os.getWorldQuaternion(q).multiply(F.inv);
         for (let n = 0; n < 2; n++) F.pts[n].copy(F.f).multiplyScalar(F.bouts[n]).setY(-F.h).applyQuaternion(q).add(w);
-        const n = F.pts[0].y < F.pts[1].y ? 0 : 1;
+        const n = pointe(F);
         if (A.diag.tenus[f] && tenusPrec[i][f] && !saut) {
           const v = Math.hypot(F.pts[n].x - F.prec[n].x, F.pts[n].z - F.prec[n].z) / dt; glisse.push(v);
           const k = A.diag.etat + (A.diag.lent ? ':lent' : ':' + A.diag.dom + ':' + Math.round(Math.hypot(j.v.x, j.v.z)));
           (glisseParEtat[k] ??= []).push(v);
         }
-        for (let n2 = 0; n2 < 2; n2++) F.prec[n2].copy(F.pts[n2]);
+        for (let n2 = 0; n2 < 3; n2++) F.prec[n2].copy(F.pts[n2]);
         tenusPrec[i][f] = A.diag.tenus[f];
       }
       // les sauts de pose : la rotation locale de chaque os d'une image à l'autre (hors racine et hanches, que la
@@ -296,9 +306,9 @@ function mesurerFigures() {
           const F = P.semelles[f];
           F.os.getWorldPosition(a); F.os.getWorldQuaternion(q).multiply(F.inv);
           for (let n = 0; n < 2; n++) F.pts[n].copy(F.f).multiplyScalar(F.bouts[n]).setY(-F.h).applyQuaternion(q).add(a);
-          const n = F.pts[0].y < F.pts[1].y ? 0 : 1;
+          const n = pointe(F);
           if (fig) {
-            if (A.diag.tenus[f] && tenu[f]) { const vv = Math.hypot(F.pts[n].x - F.prec[n].x, F.pts[n].z - F.prec[n].z) / dt; N.glisse.push(vv); N.sol.push(Math.abs(F.pts[n].y)); if (process.env.BANC_GLISSE && (vv > 0.3 || Math.abs(F.pts[n].y) > 0.02)) console.log('    glisse', nom, ici, f ? 'droit' : 'gauche', (vv * 100).toFixed(0) + ' cm/s', 'semelle', (F.pts[n].y * 100).toFixed(1), n ? 'pointe' : 'talon', 'alpha', (A.jambes?.pieds?.[f]?.alpha * 180 / Math.PI).toFixed(0)); }
+            if (A.diag.tenus[f] && tenu[f]) { const vv = Math.hypot(F.pts[n].x - F.prec[n].x, F.pts[n].z - F.prec[n].z) / dt; N.glisse.push(vv); N.sol.push(Math.abs(F.pts[n].y)); if (process.env.BANC_GLISSE && (vv > 0.3 || Math.abs(F.pts[n].y) > 0.02)) console.log('    glisse', nom, ici, f ? 'droit' : 'gauche', (vv * 100).toFixed(0) + ' cm/s', 'semelle', (F.pts[n].y * 100).toFixed(1), ['talon', 'avant', 'pointe'][n], 'alpha', (A.jambes?.pieds?.[f]?.alpha * 180 / Math.PI).toFixed(0)); }
             // le pied : une capsule de 4,2 cm autour de son axe
             const po = A.jambes.pieds[f].pousse; if (po > N.pousse) { N.pousse = po; N.ouPousse = ici + (f ? ' droit' : ' gauche') + (A.jambes.pieds[f].sol ? ' posé' : ''); }
             const u = b.copy(F.f).multiplyScalar(-0.045).setY(-F.h + SOULIER).applyQuaternion(q).add(a).clone(), z = b.copy(F.f).multiplyScalar(0.2).setY(-F.h + SOULIER).applyQuaternion(q).add(a).clone();
@@ -310,7 +320,7 @@ function mesurerFigures() {
             const gen = P.os[f ? 'rightleg' : 'leftleg'].getWorldPosition(b).clone(), dt2 = auSegment(c, a, gen) - RC - TIBIA;
             if (-dt2 > N.tibia) { N.tibia = -dt2; N.ouTibia = ici + (f ? ' droit' : ' gauche'); }
           }
-          for (let n2 = 0; n2 < 2; n2++) F.prec[n2].copy(F.pts[n2]);
+          for (let n2 = 0; n2 < 3; n2++) F.prec[n2].copy(F.pts[n2]);
           tenu[f] = fig && A.diag.tenus[f];
         }
         kPrec = k;
