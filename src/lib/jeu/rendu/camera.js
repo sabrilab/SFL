@@ -62,8 +62,8 @@ export const CAMERA_TELE = {
 // proportion ») Le cadre se mesure en mètres de terrain vus, pas en mètres de recul : un écran large et bas (un téléphone
 // couché) et un écran presque carré (une tablette) n'ont pas besoin de la même distance. Avant : 26 m vus presque partout en
 // largeur, un joueur ne faisait qu'un dixième de l'écran. Maintenant : 22 m sur un ordinateur ou un téléphone couché, 19 sur
-// une tablette ; moins encore sur un petit téléphone, pour qu'un mètre y fasse au moins 35 points. Autant de partenaires
-// restent à l'image (neuf sur dix), parce que la caméra vise un peu plus près d'elle.
+// une tablette ; moins encore sur un petit téléphone, pour qu'un mètre y fasse au moins 35 points. Presque autant de partenaires
+// restent à l'image (huit à neuf sur dix), parce que la caméra vise un peu plus près d'elle.
 /** La largeur de terrain vue au milieu de l'image (m) : aspect = largeur / hauteur ; px : la largeur de l'écran (points), si on la connaît. */
 export function largeurVue(aspect, px = 1e9) {
   return Math.max(18, Math.min(19 + 3 * smooth(aspect, 1.33, 1.75) + smooth(aspect, 2, 2.5), px / 35.5));
