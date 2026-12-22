@@ -17,9 +17,9 @@ import { creerLumiere, eclairer } from './lumiere.js';
 const TROTTOIRS = {
   nord: `vec3 trottoir(vec2 q, vec2 p, float s, float dist, float t) {
       float net = 1. - smoothstep(8., 30., dist), k0 = texture2D(tBruit, p / 57.).g; vec2 g = q / vec2(.6, .45), i = floor(g), f = abs(fract(g) - .5) * vec2(.6, .45);
-      float joint = smoothstep(.016, .004, min(.3 - f.x, .225 - f.y)) * net; vec3 c = mix(vec3(.225, .216, .20), vec3(.30, .285, .258), t) * (1. + (h2(i) - .5) * .20 * net);
-      c = mix(c, vec3(.075, .072, .066), joint * .8);
-      c = mix(c, vec3(.128, .127, .128) * (.8 + t * .5), smoothstep(.56, .575, k0)); // par endroits, refait en enrobé
+      float joint = smoothstep(.016, .004, min(.3 - f.x, .225 - f.y)) * net; vec3 c = mix(vec3(.158, .152, .143), vec3(.222, .212, .195), t) * (1. + (h2(i) - .5) * .24 * net);
+      c = mix(c, vec3(.055, .053, .049), joint * .8);
+      c = mix(c, vec3(.098, .097, .099) * (.8 + t * .5) * (1. + (texture2D(tBruit, p / 1.7).r - .5) * .5 * net), smoothstep(.50, .515, k0)); // par endroits, refait en enrobé
       return c; }`,
   rio: `vec3 trottoir(vec2 q, vec2 p, float s, float dist, float t) {
       float net = 1. - smoothstep(6., 24., dist); vec4 v = texture2D(tBruit, p / 1.35); float onde = sin(q.x * 1.45 + sin(q.x * .5) * .4) * .32 + q.y;
@@ -84,7 +84,7 @@ export function creerSol(monde = 'nord', U = creerLumiere()) {
           vec3 c = mix(vec3(.26, .105, .02), vec3(.44, .27, .045), fract(h.x * 57.)); c = mix(c, vec3(.10, .055, .022), step(.72, fract(h.y * 13.)) * .8); o = mix(o, vec4(c * (.72 + .5 * step(0., f.y)), 1.), smoothstep(.03, -.01, abs(f.y) - w) * step(abs(f.x), .40)); }
         return o; }
       // les ronds que font les gouttes : la pente de l'eau
-      vec2 ronds(vec2 p) { vec2 n = vec2(0.); for (int k = 0; k < 2; k++) { vec2 g = p / .31 + float(k) * 5.7, i = floor(g), h = r2(i + float(k) * 17.); float t = fract(uT * (1.1 + h.x * .5) + h.y); vec2 f = fract(g) - .5 - (h - .5) * .35; float r = length(f), e = r - t * .42; n += f / max(r, .001) * sin(clamp(e * 26., -3.14, 3.14)) * (1. - t) * smoothstep(.5, .3, r); } return n; }`)
+      vec2 ronds(vec2 p) { vec2 n = vec2(0.); for (int k = 0; k < 2; k++) { vec2 g = p / .31 + float(k) * 5.7, i = floor(g), h = r2(i + float(k) * 17.); float t = fract(uT * (1.1 + h.x * .5) + h.y); vec2 f = fract(g) - .5 - (h - .5) * .35; float r = length(f), e = r - t * .42; n += f / max(r, .001) * sin(clamp(e * 26., -3.14, 3.14)) * (1. - t) * (1. - t) * smoothstep(.5, .3, r) * step(.42, fract(h.x * 7. + h.y * 3.)); } return n; }`)
       .replace('#include <color_fragment>', `
       vec2 m = (uRepere * vec4(vMo, 1.)).xz; vec3 vue = vMo - cameraPosition; float dist = length(vue); vue /= dist;
       vec3 c = texture2D(tMetro, enUv(m, ${R.demi}.)).rgb, q; vec2 l; float mouil = 0., flaque = 0.; vec2 pente = vec2(0.);
@@ -97,7 +97,7 @@ export function creerSol(monde = 'nord', U = creerLumiere()) {
       float eau = smoothstep(.002, .012, c.b - c.g) * smoothstep(.006, .016, c.g - c.r); vec3 eauC = mix(vec3(.006, .075, .125), vec3(.030, .255, .255), smoothstep(.009, .05, c.r));
       if (eau > .001) { vec2 h1 = texture2D(tBruit, m / 17. + vec2(uT * .010, uT * .016)).gr, h3 = texture2D(tBruit, m / 61. - vec2(uT * .005, 0.)).gr; float clapot = h1.x * .55 + h3.x * .45; pente = (vec2(clapot, texture2D(tBruit, m / 23. + uT * .011).g) - .5) * .5 * (1. - smoothstep(200., 3000., dist) * .8);
         eauC *= .70 + clapot * .6; eauC += vec3(.42, .42, .38) * smoothstep(.66, .80, clapot) * .30 * (1. - smoothstep(200., 1500., dist)); }` : ''}
-      c = pow(c, vec3(.80)) * vec3(.95, .90, .82); // la photo, ombres relevées
+      c = pow(c, vec3(.90)) * vec3(.88, .86, .80); // la photo, ombres relevées
       // sous les pieds : la rue redessinée
       float pres = ici * (1. - smoothstep(60., 260., dist));
       if (pres > .001) {
@@ -110,17 +110,17 @@ export function creerSol(monde = 'nord', U = creerLumiere()) {
         float brin = texture2D(tBruit, l * vec2(.62, .21)).r * .5 + texture2D(tBruit, l.yx * vec2(.55, .24) + .3).r * .5; vec3 herbe = mix(vec3(${HERBE[monde][0]}), vec3(${HERBE[monde][1]}), clamp(tache * .75 + (brin - .5) * .9 * net + (n1.g - .5) * .5, 0., 1.)); herbe = mix(herbe, vec3(.155, .135, .062), smoothstep(.58, .85, texture2D(tBruit, l / 17. + .2).g) * .55);
         // le reste, d'après la photo : l'enrobé clair des parkings, le béton des cours, le gravier
         float ton = dot(texture2D(tSol, enUv(l, dVille), 2.).rgb, vec3(.3, .5, .2)); vec2 dalle = abs(fract(ru / 2.6) - .5) * 2.6; float joint = smoothstep(.03, .008, 1.3 - max(dalle.x, dalle.y)) * net;
-        vec3 vieux = vec3(.135, .133, .131) * (.70 + tache * .62) * (1. + grain * .42) * (1. - .34 * texture2D(tBruit, l / 27. + .6).b * net * smoothstep(.55, .72, texture2D(tBruit, l / 37.).g)), beton = vec3(.285, .272, .248) * (.74 + tache * .46) * (1. + grain * .14) * (1. - joint * .5);
-        beton = mix(beton, herbe * .9, joint * smoothstep(.45, .7, n2.g) * .8); vec3 cour = mix(vieux, beton, smoothstep(.09, .25, ton)); vec3 qn = mix(q, vec3(dot(q, vec3(.34, .48, .18))), mix(.35, .95, smoothstep(-.02, .12, (q.b - q.r) / max(q.g, .02)))); cour = mix(cour, cour * (qn / max(ton, .02)), .30); cour *= 1. - .22 * smoothstep(.60, .74, texture2D(tBruit, l / 9.).g);
-        cour = mix(cour, pow(qn, vec3(.85)) * .95, .5 * smoothstep(40., 200., dist));
+        vec3 vieux = vec3(.092, .091, .092) * (.66 + tache * .70) * (1. + grain * .42) * (1. - .34 * texture2D(tBruit, l / 27. + .6).b * net * smoothstep(.55, .72, texture2D(tBruit, l / 37.).g)), beton = vec3(.188, .179, .163) * (.68 + tache * .60) * (1. + grain * .20) * (1. - joint * .5);
+        beton = mix(beton, herbe * .9, joint * smoothstep(.45, .7, n2.g) * .8); vec3 cour = mix(vieux, beton, smoothstep(.13, .38, ton)); vec3 qn = mix(q, vec3(dot(q, vec3(.34, .48, .18))), mix(.35, .95, smoothstep(-.02, .12, (q.b - q.r) / max(q.g, .02)))); cour = mix(cour, cour * (qn / max(ton, .02)), .30); cour *= 1. - .22 * smoothstep(.60, .74, texture2D(tBruit, l / 9.).g);
+        cour = mix(cour, pow(qn, vec3(.92)) * .84, .5 * smoothstep(40., 200., dist));
         ${mer ? `float sable = smoothstep(.09, .17, q.r - q.b) * smoothstep(.22, .32, q.r), ride = texture2D(tBruit, l * vec2(.16, .5) + n1.g * .15).g; cour = mix(cour, vec3(.56, .455, .315) * (.78 + tache * .30 + (ride - .5) * .34 * net) * mix(.55, 1., smoothstep(.32, .66, q.r)) * (1. + grain * .20), sable);` : 'float sable = 0.;'}
         vec3 z = mix(cour, herbe, vert);
         // une place pavée : des rangs de grès, bombés
         float pave = max(1. - smoothstep(uPaves[0].z - 2., uPaves[0].z, distance(l, uPaves[0].xy)), 1. - smoothstep(uPaves[1].z - 2., uPaves[1].z, distance(l, uPaves[1].xy))) * (1. - vert);
-        if (pave > .001) { float rang = floor(ru.y / .16); vec2 g = vec2(ru.x / .23 + mod(rang, 2.) * .5, ru.y / .16), f = abs(fract(g) - .5); float b = smoothstep(.5, .36, max(f.x, f.y)); vec3 k = mix(vec3(.17, .16, .15), vec3(.33, .305, .275), h2(floor(g))) * (.8 + tache * .35); z = mix(z, mix(mix(k, vec3(.23, .215, .195) * (.8 + tache * .35), smoothstep(14., 50., dist)), vec3(.06, .055, .048), (1. - b) * (1. - smoothstep(10., 32., dist))), pave); }
+        if (pave > .001) { float rang = floor(ru.y / .16); vec2 g = vec2(ru.x / .23 + mod(rang, 2.) * .5, ru.y / .16), f = abs(fract(g) - .5); float b = smoothstep(.5, .36, max(f.x, f.y)); vec3 k = mix(vec3(.125, .119, .113), vec3(.245, .228, .206), h2(floor(g))) * (.8 + tache * .35); z = mix(z, mix(mix(k, vec3(.178, .167, .152) * (.8 + tache * .35), smoothstep(14., 50., dist)), vec3(.048, .044, .039), (1. - b) * (1. - smoothstep(10., 32., dist))), pave); }
         z = mix(z, trottoir(ru, l, s, dist, tache), smoothstep(-2.7, -2.55, s) * (1. - smoothstep(.30, .55, texture2D(tSol, enUv(l, dVille), 3.).g / max(max(texture2D(tSol, enUv(l, dVille), 3.).r, texture2D(tSol, enUv(l, dVille), 3.).b), .02) * 4. - 4.2)) * (1. - sable));
         float aa = clamp(dist * .010, .02, .5), bordure = smoothstep(-.17 - aa, -.17 + aa, s), pierre = 1. - .5 * smoothstep(.485, .497, abs(fract(ru.x) - .5)) * net;
-        vec3 granit = vec3(.36, .35, .335) * (.80 + n1.g * .30 + grain * .3) * pierre; z = mix(z, granit, bordure);
+        vec3 granit = vec3(.27, .262, .25) * (.74 + n1.g * .40 + grain * .3) * pierre; z = mix(z, granit, bordure);
         // le caniveau (deux rangs de pavés), puis la chaussée, plus sale au bord
         vec3 rue = bitume(ru, l, s, dist); float can = smoothstep(.30, .27, s) * near; vec2 cg = vec2(ru.x / .2, s / .14); rue = mix(rue, vec3(.17, .165, .155) * (.75 + .45 * h2(floor(cg))) * (1. - .5 * smoothstep(.40, .48, max(abs(fract(cg.x) - .5), abs(fract(cg.y) - .5)))), can * .85); rue *= 1. - .30 * bosse(s, .0, .45);
         z = mix(z, rue, smoothstep(-aa, aa, s0)); z = mix(z, granit * mix(.50, .80, smoothstep(-.06, .0, plan(l + vue.xz / max(-vue.y, .05) * .05))), face);
@@ -129,7 +129,7 @@ export function creerSol(monde = 'nord', U = creerLumiere()) {
         if (uMouille > .01) {
           float creux = texture2D(tBruit, l / 21. + .11).g * .64 + texture2D(tBruit, l / 5.3).g * .36 - .10 * bosse(s, .15, .7) * step(0., s) + vert * .10; flaque = (1. - smoothstep(.36, .42, creux)) * smoothstep(.25, 1., uMouille) * (1. - sable) * (1. - face);
           z *= mix(1., .56 + vert * .18, uMouille); z = mix(z, z * .5 + vec3(.004, .005, .006), flaque); mouil = max(uMouille * (.50 - vert * .40) * (1. - sable), flaque);
-          pente = (texture2D(tBruit, l / 2.3 + uT * .02).rg - .5) * mix(.10, .018, flaque); if (uPluie > .05 && dist < 20.) pente += ronds(l) * .16 * uPluie * mix(.35, 1., flaque) * (1. - smoothstep(9., 20., dist)); }
+          pente = (texture2D(tBruit, l / 2.3 + uT * .02).rg - .5) * mix(.10, .018, flaque); if (uPluie > .05 && dist < 20.) pente += ronds(l) * .10 * uPluie * mix(.35, 1., flaque) * (1. - smoothstep(9., 20., dist)); }
         z *= 1. - pr4.a * .38; c = mix(c, z, pres * .96);
         ${mer ? `// les vagues : une frange d'écume qui va et vient sur le sable, deux autres plus loin
         { float w = sqrt(q.r), l2 = sqrt(texture2D(tSol, enUv(l, dVille), 4.).r), va = sin(uT * .55 + n2.g * 5.) * .07;
@@ -148,7 +148,7 @@ export function creerSol(monde = 'nord', U = creerLumiere()) {
         totalEmissiveRadiance += ce * fE * mouil * mix(.62, 1., flaque) + uCSoleil * pow(max(dot(rE, uSoleil), 0.), mix(70., 420., flaque)) * mouil * .8 * (1. - uCouvert);
       }`);
   };
-  mat.customProgramCacheKey = () => `bola-sol-v2-${monde}`; eclairer(mat, U, { ombrage: 0.42 });
+  mat.customProgramCacheKey = () => `bola-sol-v3-${monde}`; eclairer(mat, U, { ombrage: 0.42 });
   const mesh = new THREE.Mesh(disque(), mat); mesh.receiveShadow = true; mesh.frustumCulled = false; mesh.name = 'sol';
   const rang = Object.fromEntries(noms.map((n, k) => [n, k]));
   return {

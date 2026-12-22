@@ -179,18 +179,19 @@ export function outils(monde) {
         float k = floor(a * 7.99); vec3 b;
         if (m > 2.5) b = mix(vec3(.46, .42, .355), vec3(.34, .315, .28), fract(a * 13.));
         else if (m > 1.5) b = mix(vec3(.40, .39, .37), vec3(.27, .27, .275), fract(a * 13.));
-        else if (m > .5) b = k < 3. ? vec3(.58, .54, .46) : k < 5. ? vec3(.50, .47, .43) : k < 6. ? vec3(.43, .36, .27) : k < 7. ? vec3(.31, .35, .38) : vec3(.56, .42, .32);
-        else b = k < 2. ? vec3(.285, .135, .096) : k < 4. ? vec3(.235, .115, .086) : k < 5. ? vec3(.33, .180, .120) : k < 6. ? vec3(.195, .105, .085) : k < 7. ? vec3(.37, .262, .185) : vec3(.31, .150, .102);
+        else if (m > .5) b = k < 3. ? vec3(.50, .465, .395) : k < 5. ? vec3(.42, .395, .355) : k < 6. ? vec3(.37, .305, .225) : k < 7. ? vec3(.26, .295, .315) : vec3(.46, .345, .26);
+        else b = k < 2. ? vec3(.235, .104, .073) : k < 4. ? vec3(.186, .086, .064) : k < 5. ? vec3(.262, .136, .090) : k < 6. ? vec3(.150, .078, .062) : k < 7. ? vec3(.315, .220, .150) : vec3(.250, .112, .074);
         ${BASES[monde]}
         return b; }
       /** La brique : ses rangs, ses joints creux, une plus cuite que les autres. */
       vec3 brique(vec3 b, vec2 p, float net, float a) {
         float r = floor(p.y / .075); vec2 q = vec2(p.x / .23 + mod(r, 2.) * .5, p.y / .075), i = floor(q), f = fract(q) - .5, e = (.5 - abs(f)) * vec2(.23, .075); float h = h2(i + a * 57.), j = 1. - smoothstep(.002, .009, min(e.x, e.y));
         gBo += sign(f) * (1. - smoothstep(0., .013, e)) * .60 * net; vec3 c = b * mix(1., .72 + .54 * h, net); c = mix(c, c * .48, step(.93, fract(h * 17.)) * net);
-        // de plus loin, on ne compte plus les briques : des paquets plus clairs ou plus cuits, des reprises, les rangs qui filent
-        float d2 = distance(vMo, cameraPosition), m1 = (1. - net) * (1. - smoothstep(26., 85., d2)), m2 = 1. - smoothstep(90., 260., d2); vec2 g1 = p / vec2(.46, .225), g2 = p / vec2(1.38, .675); g1.x += mod(floor(g1.y), 2.) * .5; g2.x += h1(floor(g2.y) + a * 7.);
-        c *= 1. + (h2(floor(g1) + a * 13.) - .5) * .32 * m1 + (h2(floor(g2) + a * 29.) - .5) * .17 * m2 - .10 * m1 * step(fract(g1.y), .30);
-        return mix(c, vec3(.30, .275, .24), j * .72 * net + (1. - net) * .12); }
+        // de plus loin, on ne compte plus les briques : le mur garde son moucheté (un grain du bruit par brique, puis par paquet de
+        // deux rangs, que les petites tailles de la texture fondent d'elles-mêmes) et de longues reprises couchées sur les rangs
+        float g1 = texture2D(tBruit, p / vec2(117.76, 38.4) + a).r, g2 = texture2D(tBruit, p / vec2(263., 77.) + a * 3.).r, g3 = texture2D(tBruit, p / vec2(9.7, 3.1) + a * 5.).g;
+        c *= 1. + ((g1 - .5) * .62 + (g2 - .5) * .40) * (1. - net) + (g3 - .5) * .26;
+        return mix(c, vec3(.27, .245, .21), j * .66 * net + (1. - net) * .10); }
       vec3 enduit(vec3 b, vec2 p, float net, float a) { vec4 n = texture2D(tBruit, p / 1.7 + a); gBo += (n.ra - .5) * vec2(.13, .10) * net; return b * (1. + (n.r - .5) * .13 * net); }
       vec3 carreaux(vec3 b, vec2 p, float net, float a) { vec2 t = vec2(.227, .06), g = p / t; g.x += mod(floor(g.y), 2.) * .5; vec2 e = (.5 - abs(fract(g) - .5)) * t; float h = h2(floor(g) + a * 31.); gBo += (vec2(h, fract(h * 7.)) - .5) * .05 * net; return mix(b * (.90 + .20 * h * net), b * .55, (1. - smoothstep(.002, .007, min(e.x, e.y))) * net); }
       /** Un trou de profondeur z dans le mur : ce que le regard touche. Rend le point (au fond ou sur un côté) et sa profondeur ; cote : 0 le fond, 1 un tableau, 2 le linteau (vu par-dessous), 3 l'appui. */
@@ -245,7 +246,8 @@ export function matiereBatiments(Sol, monde, demi) {
           c = mix(ph * 1.25, t, .55 + .25 * k); c *= mix(1., .76 + .48 * h, net); if (tuile) { gBo.x = cos(f.x * 6.283) * .62 * net; c *= 1. - .35 * net * smoothstep(.72, 1., sin(f.x * 6.283) * -.5 + .5); } else c *= 1. - .5 * net * (1. - smoothstep(.02, .07, min(f.x, 1. - f.x)));
           c *= 1. - .52 * net * smoothstep(.80, 1., f.y); gBo.y = -.22 * net; c = mix(c, vec3(.11, .125, .05), smoothstep(.60, .80, texture2D(tBruit, q / 6.1).g) * .55); // de la mousse
           c = mix(c, vec3(.30, .31, .32), bande(vF.y, vF.w - .04, vF.w + .09, .02) * k); }
-        c *= .84 + su.g * .32;
+        c *= (.84 + su.g * .32) * (1. - .34 * uMouille);
+        if (uMouille > .01) { vec3 rT = reflect(V, N0); gEm += cielVers(vec3(rT.x, abs(rT.y), rT.z)) * (.03 + .55 * pow(1. - clamp(-dot(V, N0), 0., 1.), 4.)) * uMouille; } // (le toit mouillé renvoie le ciel)
       } else {
         // ── un mur ──
         float u = vF.x, y = vF.y, L = vF.z, H = vF.w, st = vG.y, chez = step(200., vG.w), bou = vG.w * (1. - chez), nT = vH.x, nE = vH.y, porte = vH.w; T0 = vec3(-N0.z, 0., N0.x); B0 = vec3(0., 1., 0.);
@@ -254,7 +256,7 @@ export function matiereBatiments(Sol, monde, demi) {
         ${tokyo ? 'if (m > .5 && h1(a * 23.) < .55) nu = carreaux(base, vec2(u, y), 1. - smoothstep(.008, .024, fwidth(y) + fwidth(u) * .3), a); else' : ''} nu = m < .5 ? brique(base, vec2(u, y), net, a) : enduit(base, vec2(u, y), fin, a);
         ${nord ? 'if (m < .5 && !peinte && st < .5 && h1(a * 3.7) < .24) nu = mix(nu, nu * vec3(1.55, 1.75, 1.8), step(mod(floor(y / .075), 9.), .5) * moy);' : ''}
         // l'eau qui a coulé, la rue qui a sali
-        float coule = texture2D(tBruit, vec2(u / 2.3 + a * 7., y / 21.)).g; nu *= (.80 + su.g * .36) * (1. - .22 * smoothstep(.52, .78, coule)); c = nu;
+        float coule = texture2D(tBruit, vec2(u / 2.3 + a * 7., y / 21.)).g; nu *= (.80 + su.g * .36) * (1. - .22 * smoothstep(.52, .78, coule)) * (1. - uMouille * (.14 + .30 * smoothstep(.34, .66, coule + .12 * smoothstep(3., 0., H - y)))); c = nu; // (la pluie fonce le mur par coulures)
         bool ouvert = y < H - .3; float gs = 0.; vec2 bo0 = gBo;
         float vit = 0.; // (1 : le pixel est pris par une ouverture)
         // le rez-de-chaussée d'une boutique
@@ -367,5 +369,5 @@ export function matiereBatiments(Sol, monde, demi) {
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nnormal = normalize(normal + mat3(viewMatrix) * (T0 * gBo.x + B0 * gBo.y));')
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += gEm;');
   };
-  mat.customProgramCacheKey = () => `bola-facades-v1b-${monde}`; return mat;
+  mat.customProgramCacheKey = () => `bola-facades-v3-${monde}`; return mat;
 }
