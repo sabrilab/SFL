@@ -96,7 +96,7 @@ export function eclairer(mat, U, { recul = 0, ombrage = 0, mur = false, vernis =
       { vec4 prV = dePres(vMo.xz + nMo.xz * ${recul.toFixed(2)});
         ${ombrage ? `reflectedLight.indirectDiffuse *= 1. - prV.a * ${ombrage.toFixed(2)};` : ''}
         float hV = ${mur ? 'mix(.6, 1., smoothstep(0., 3., vMo.y)) * exp(-max(vMo.y - 5., 0.) * .26)' : 'exp(-max(vMo.y - 5., 0.) * .2)'};
-        reflectedLight.indirectDiffuse += diffuseColor.rgb * prV.rgb * uAllume * hV; }
+        vec3 lV = prV.rgb * uAllume * hV; reflectedLight.indirectDiffuse += diffuseColor.rgb * lV / (1. + .32 * max(lV.r, max(lV.g, lV.b))); } // (une carrosserie claire sous un réverbère ne brûle pas)
       ${vernis ? `{ vec3 vV = normalize(vMo - cameraPosition), rV = reflect(vV, nMo); float fV = .05 + .95 * pow(1. - clamp(-dot(vV, nMo), 0., 1.), 4.);
         totalEmissiveRadiance += (cielVers(rV) * (rV.y > 0. ? 1. : .25) + dePres(vMo.xz + rV.xz * 5.).rgb * uAllume * .5) * fV * ${typeof vernis === 'string' ? vernis : vernis.toFixed(2)}; }` : ''}`)
       .replace('#include <fog_fragment>', `
@@ -104,7 +104,7 @@ export function eclairer(mat, U, { recul = 0, ombrage = 0, mur = false, vernis =
       { vec3 dB = vMo - cameraPosition; float lB = length(dB); gl_FragColor.rgb = mix(gl_FragColor.rgb, brumeVers(dB / lB), smoothstep(uBrume.x, uBrume.y, lB)); }
       #endif`);
   };
-  mat.customProgramCacheKey = () => `${sienne ?? cle.call(mat)}|lum1:${recul}:${ombrage}:${mur}:${vernis}`;
+  mat.customProgramCacheKey = () => `${sienne ?? cle.call(mat)}|lum2:${recul}:${ombrage}:${mur}:${vernis}`;
   return mat;
 }
 /** Éclaire tout ce qu'un corps porte, sur des copies : ses matières servent aussi aux matchs, qui ont leur propre lumière. */

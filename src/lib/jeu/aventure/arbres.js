@@ -155,7 +155,10 @@ export function matiereArbres(U, monde, { decoupe = false } = {}) {
         float b = color.g * uVent; transformed.xz += (vec2(sin(uT * 1.1 + ph) + .5 * sin(uT * 2.3 + ph * 1.9), cos(uT * .9 + ph * 1.3)) * .011 * position.y + vec2(sin(uT * 4.6 + position.y * 60. + ph), cos(uT * 4. + position.x * 55. + ph)) * .0024) * b; }`);
     s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vFe, vTe;')
       // (la découpe reste nette de près : on resserre le bord de la feuille à la largeur d'un pixel)
-      .replace('#include <map_fragment>', `vec4 fe = texture2D(map, vMapUv); diffuseColor.a = ${decoupe ? 'fe.a' : 'clamp((fe.a - .5) / max(fwidth(fe.a), .001) + .5, 0., 1.)'};
+      .replace('#include <map_fragment>', `
+      // tout contre l'œil, l'arbre s'efface en pointillé : il ne cache jamais le joueur
+      { float dO = length(vMo - cameraPosition); if (dO < 3.) { vec2 g = floor(mod(gl_FragCoord.xy, 4.)); float s4 = mod(g.x * 5. + g.y * 7. + floor(g.x * .5) * 3. + floor(g.y * .5) * 6., 16.) / 16.; if (smoothstep(1.5, 3., dO) <= s4) discard; } }
+      vec4 fe = texture2D(map, vMapUv); diffuseColor.a = ${decoupe ? 'fe.a' : 'clamp((fe.a - .5) / max(fwidth(fe.a), .001) + .5, 0., 1.)'};
       if (vFe.b > .5) { diffuseColor.a = vFe.r > .999 && vMapUv.x > .5 && vMapUv.x < .75 && vMapUv.y < .5 ? diffuseColor.a : 1.; diffuseColor.rgb = vec3(${E}) * (.45 + fe.r) * vFe.r; }
       else { vec3 f = vTe * mix(.42, 1.42, fe.r); f = mix(f, f * vec3(1.42, 1.02, .50), fe.g * .55); f = mix(vec3(dot(f, vec3(.3, .55, .15))), f, .84) * .93; diffuseColor.rgb = f * (.30 + .86 * vFe.r); }`)
       .replace('#include <color_fragment>', '')
@@ -164,5 +167,5 @@ export function matiereArbres(U, monde, { decoupe = false } = {}) {
       .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
       if (vFe.b < .5) { float tr = pow(max(dot(normalize(vMo - cameraPosition), uSoleil), 0.), 3.); reflectedLight.directDiffuse += diffuseColor.rgb * vec3(1.18, 1., .52) * uCSoleil * (.05 + .30 * tr) * vFe.r * ombreV; }`);
   };
-  mat.customProgramCacheKey = () => `bola-arbre-v3-${monde}-${decoupe}`; return mat;
+  mat.customProgramCacheKey = () => `bola-arbre-v4-${monde}-${decoupe}`; return mat;
 }
