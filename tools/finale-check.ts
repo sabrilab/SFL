@@ -1,7 +1,7 @@
 // Vérifie lib/sfl/finale.ts : la fenêtre de l'annonce et le match de chacun.
 // npx tsx tools/finale-check.ts
 import assert from "node:assert/strict";
-import { fenetreFinale, maFinale } from "../src/lib/sfl/finale";
+import { fenetreFinale, heuresFinale, maFinale } from "../src/lib/sfl/finale";
 import type { Player } from "../src/lib/sfl/engine";
 
 const j = (name: string, pp: number) => ({ name, pp }) as unknown as Player;
@@ -57,3 +57,13 @@ assert.equal(entryPP({ ...ligne(12, "F", "Noirs 3", "Défaite"), statut: "Absenc
 assert.equal(coefsPepite({ ...s, numero: 2 })(s.entries.find((x) => x.player === "F")!), 1);
 assert.equal(coefsPepite({ entries: [], journees: [] })(s.entries[0]), 1);
 console.log("finale ×1,5 ×2 ×3 : ok");
+
+// Les heures de l'annonce sont celles de la J12, match par match, même si le haut du classement est en Noirs 1.
+const heures = (hs: (string | undefined)[], entries = inverse.entries) =>
+  heuresFinale({ entries, journees: [{ j: 12, date: "27 déc.", sflTime: true, matchsDuJour: [1, 2, 3].map((n, i) => ({ equipes: [`Noirs ${n}`, `Blancs ${n}`] as [string, string], heure: hs[i] })) }] });
+assert.deepEqual(heures(["14h40", "13h20", "12h00"]), ["12 h", "13 h 20", "14 h 40"]);
+assert.deepEqual(heures(["12h00", "13h20", "14h40"]), ["14 h 40", "13 h 20", "12 h"]); // elles suivent les joueurs
+assert.deepEqual(heures(["14h40", "13h20", "12h00"], []), ["12 h", "13 h 20", "14 h 40"]); // sans équipes : l'ordre des heures
+assert.equal(heures(["14h40", undefined, "12h00"]), null);
+assert.equal(heuresFinale({ entries: [], journees: [] }), null);
+console.log("heures de la finale : ok");

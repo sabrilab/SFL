@@ -44,6 +44,7 @@ import { sansBrouillons } from "./saisie/brouillon";
 import { appliquerVotes, titresFaibles, type VoteFigure } from "./votes";
 import { figer, journeesComptees, prochaineTransition } from "./revelation";
 import { etatDivisions, type EtatDivisions } from "./divisions";
+import { heuresFinale } from "./finale";
 
 /** Toutes les lignes d'une requête, page par page (la base en rend 1 000 au plus d'un coup). */
 export async function toutesLesLignes<T>(
@@ -154,4 +155,15 @@ export async function lireEffectifServeur(sb: SupabaseClient): Promise<RosterEnt
   if (error) return null;
   const roster = (data as { data?: { roster?: RosterEntry[] } } | null)?.data?.roster;
   return Array.isArray(roster) ? roster : null;
+}
+
+/**
+ * Les heures des trois matchs de la finale, brouillon compris : l'annonce les
+ * montre avant la publication (Bola, 22/12). Rien d'autre du brouillon ne sort
+ * d'ici, ni équipe ni joueur. null si elles ne sont pas lisibles.
+ */
+export async function lireHeuresFinale(sb: SupabaseClient): Promise<string[] | null> {
+  const { data, error } = await sb.from("saison").select("data").eq("id", 1).maybeSingle();
+  const document = error ? null : (data as { data?: Saison } | null)?.data;
+  return document ? heuresFinale(document) : null;
 }

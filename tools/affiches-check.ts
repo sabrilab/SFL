@@ -12,7 +12,7 @@ import { PENTE, rangee } from "../src/lib/sfl/perspective";
 
 assert.equal(nomDuMatch({ nom: "La finale" }, 0), "La finale");
 assert.equal(nomDuMatch({}, 2), "Match 3");
-assert.equal(heureParDefaut({ nom: "La finale" }), "15h00");
+assert.equal(heureParDefaut({ nom: "La finale" }), "14h40");
 assert.equal(heureParDefaut({}), null);
 
 // La finale se reconnaît à ses joueurs, pas à son numéro : ici composée en premier.
@@ -37,7 +37,7 @@ assert.deepEqual(j12(2), ["Match 1", "Match 2", "Match 3"], "la J12 d'une autre 
 const equipe = (name: string) => ({ name, score: 0, players: [] });
 const match = (n: number, nom: string, heure?: string) => ({ id: `m${n}`, label: "", nom, teamA: equipe(`Noirs ${n}`), teamB: equipe(`Blancs ${n}`), ...(heure ? { heure } : {}) });
 const jour = matchsDeJournee({ matches: [match(1, "Le Bronze"), match(2, "La petite finale", "14h00"), match(3, "La finale")] } as never, [], { heure: "12h00", lieu: null });
-assert.deepEqual(jour.map((m) => m.heure), ["12h00", "14h00", "15h00"], "l'heure de l'admin passe avant celle de la finale");
+assert.deepEqual(jour.map((m) => m.heure), ["12h00", "14h00", "14h40"], "l'heure de l'admin passe avant celle de la finale");
 
 for (let n = 1; n <= 8; n++) {
   const places = rangee(n, { x: 59.5, y: 18.4, f: 15 }, { sens: 1, pas: 0.76, raison: 0.86 });

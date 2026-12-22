@@ -26,13 +26,13 @@ const MATCHS: MatchAffiche[] = [
   },
   {
     nom: "La petite finale",
-    heure: "13 h 30",
+    heure: "13 h 20",
     blancs: ["Jouneid", "Miken", "Zakaria", "Ibrahim", "Ahmed"],
     noirs: ["Souley", "Gaïl", "Massi Sidali", "Ryad", "Ayman"],
   },
   {
     nom: "La finale",
-    heure: "15 h",
+    heure: "14 h 40",
     blancs: ["Zakary", "Sidali", "Abdel", "Yacine", "Selim laouadi"],
     noirs: ["Anas", "Kamil", "Ilyes", "Adel", "Youss"],
   },
@@ -68,7 +68,7 @@ function Atelier() {
                 aria-label="Ouvrir la journée"
                 className="rounded-[24px] bg-[#F4F5F2] p-[5px] text-left shadow-[0_8px_12px_rgba(0,0,0,0.22)] transition-transform active:scale-[0.97]"
               >
-                <VignetteDuel m={MATCHS[2]} jour="Dimanche" ligne="15 h · La finale" reste="dans 5 j" />
+                <VignetteDuel m={MATCHS[2]} jour="Dimanche" ligne="14 h 40 · La finale" reste="dans 5 j" />
               </button>
             </div>
           </div>
