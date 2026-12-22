@@ -154,7 +154,7 @@ function viserEncore(m, j, D, t) {
   rencontre(m.balle, j, h, eR); versDepart(D, eR.x, eR.z, eA); auPlan(D.plan, N.impact, eB);
   essais.N = N; viser(essais, eA.x - eB.x, eA.z - eB.z);
   let deja = 0; for (const k of D.rattrape) deja += hypot(k[2], k[3]);
-  const l = hypot(essais.ex, essais.ez), k = Math.max(0, Math.min(1, (N.pas + 0.12 - deja) / (l || 1)));
+  const l = hypot(essais.ex, essais.ez), k = Math.max(0, Math.min(1, (N.pas + 0.12 + j.k.portee - deja) / (l || 1)));
   if (l * k > 0.02) { D.rattrape.push([t, N.impact, essais.ex * k, essais.ez * k]); tracer(D); }
   // (le pied, là où sera la balle ; hors de portée, au bout de la jambe, de son côté)
   vuDuCorps(D.plan, N.impact, essais.x + essais.ex * (1 - k), essais.z + essais.ez * (1 - k), eB); duDepart(D, eB.x, eB.z, eB);
@@ -168,7 +168,7 @@ const PIED = 0.17;
 function pasDebout(m, j) {
   const g = j.g, D = g.donnees, N = D.N, b = m.balle, h = N.impact - g.t, pied = D.c > 0 ? 0 : 1;
   if (!g.fait) {
-    if (b.garde == null && h > N.engage) viserEncore(m, j, D, g.t);
+    if (b.garde == null && h > N.engage * j.k.suit) viserEncore(m, j, D, g.t); // (22/12 : un bon défenseur la suit plus tard, et son pas va plus loin)
     const T = D.F.touches[0], sn = sin(j.cap), cs = cos(j.cap);
     // (l'intérieur du pied fait face à la balle ; la pointe va droit dessus)
     let dx = sn, dz = cs; if (T.surface === 'pointe') { dx = D.but.x - j.p.x; dz = D.but.z - j.p.z; const l = hypot(dx, dz) || 1; dx /= l; dz /= l; }

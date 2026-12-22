@@ -274,7 +274,7 @@ function tromper(m, j, D) {
     const deja = o.trompeNom === D.nom && m.t - o.trompeT < 4, mefiant = m.t - (o.trompeT ?? -9) < 3 ? 0.65 : 1;
     o.trompeNom = D.nom; o.trompeT = m.t;
     // (une équipe forte s'y laisse moins prendre : m.force, 1,45 au plus dur)
-    o.plante = Math.max(o.plante, T.plante * (deja ? 0.35 : mefiant) * clamp(1.6 - 0.6 * m.force[o.e], 0.6, 1.15));
+    o.plante = Math.max(o.plante, T.plante * (deja ? 0.35 : mefiant) * clamp(1.6 - 0.6 * m.force[o.e], 0.6, 1.15) * j.k.ruse * o.k.lecture);
     if (!deja) { desequilibrer(m, o, T.des, { x: -D.c * cs, z: D.c * sn }); n++; }
   }
   if (n) m.ev('trompe', { j: j.i, n, nom: D.nom });
