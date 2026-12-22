@@ -92,7 +92,7 @@ import { creerCommande, lireManette, intentionDe, oublier, enAttaque, modificate
 import { creerClavier, creerEtatClavier, etatDepuisTouches } from './entrees/clavier.js';
 import { creerTactile, etatTactile, relacher } from './entrees/tactile.js';
 import { creerLecteur, oublierLecteur, lireGesteStick } from './entrees/geste-stick.js';
-import { creerCameraTele, majCameraTele, poserFoyer, duelPresDuBut } from './rendu/camera.js';
+import { creerCameraTele, majCameraTele, poserFoyer, duelPresDuBut, tailleBallon } from './rendu/camera.js';
 import { creerTampon, enregistrer, lireTampon, creerRalenti, armerRalenti, suivreRalenti, lancerRalenti, simGelee, passerRalenti, avancerRalenti, cameraPlan, viderTampon } from './rendu/ralenti.js';
 import { creerOmbres, creerMarques, creerFilet, creerImpacts } from './rendu/effets.js';
 import { creerChute } from './rendu/chute.js';
@@ -126,13 +126,6 @@ function creerBallon(fin = true, logos = null) {
   balle.userData.etire = etire; balle.userData.peau = peau; balle.userData.k = 0;
   return balle;
 }
-/**
- * (22/12, Sabri : « sur téléphone, le ballon est trop petit ») La taille affichée du ballon, en fois sa vraie taille : mesuré
- * sur sa vidéo de FC Mobile, le ballon y fait 17 % de la hauteur d'un joueur ; le nôtre, 12 %, soit 6 pixels sur un
- * téléphone. L'affichage seul change : la physique, les contacts et le jeu en ligne gardent le vrai ballon (11 cm), et les
- * pieds visent la surface du ballon affiché (rendu/etat.js, rayon et dy).
- */
-export const tailleBallon = (cw, ch) => (Math.min(cw, ch) <= 500 ? 1.38 : 1.2);
 const qAxe = new THREE.Quaternion(), qInv = new THREE.Quaternion(), axeZ = new THREE.Vector3(0, 0, 1), dirB = new THREE.Vector3();
 /**
  * L'étirement du ballon le long de sa course, sur les frappes seulement (au-delà de 13 m/s, 20 % au plus, le volume
@@ -460,7 +453,7 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, equ
   // sur le sol qu'elles recouvrent : sans cela, ses trois centimètres du bas disparaissent dans l'herbe
   const LEVE = pl.pelouse || pl.scene.getObjectByName('gazon_fibres') ? 0.03 : 0;
   monde.add(balle);
-  let kBalle = 1; // la taille affichée du ballon (taille(), tailleBallon)
+  let kBalle = 1; // la taille affichée du ballon (taille(), rendu/camera.js tailleBallon)
   const bVue = { x: 0, y: R, z: 0 }; // le centre du ballon affiché (repère du jeu)
   // (lot 4) les ombres de contact (un seul maillage instancié), l'herbe qui marque, le filet qui bouge, le son
   const ombres = creerOmbres(monde, vus.length);
@@ -1272,7 +1265,7 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, equ
     // la caméra de la télé (rendu/camera.js : elle anticipe la balle, par un ressort critique ; aucun tremblement)
     const b = M.balle;
     const E = entreeCam;
-    E.large = cw > ch; E.petit = cw > ch && ch <= 500; E.tactile = tactile.actif; E.fov = camera.fov; E.aspect = camera.aspect; E.intro = ph === 'intro' || ph === 'attente';
+    E.large = cw > ch; E.petit = cw > ch && ch <= 500; E.px = cw; E.tactile = tactile.actif; E.fov = camera.fov; E.aspect = camera.aspect; E.intro = ph === 'intro' || ph === 'attente';
     E.celebre = face ? vus[ph === 'but' && cam.buteur != null ? cam.buteur : placeDe(moi)].interp : null;
     E.balle.x = bInterp.x; E.balle.y = bInterp.y; E.balle.z = bInterp.z; E.balle.vx = b.v.x; E.balle.vz = b.v.z;
     E.zBut = b.tir ? butDe(1 - b.tir.e) : ph === 'but' && M.butEquipe != null ? butDe(1 - M.butEquipe) : null;

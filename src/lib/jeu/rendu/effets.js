@@ -103,7 +103,7 @@ export function creerOmbres(parent, n) {
     /**
      * vus : les joueurs (perso, visibles) ; balle {x,y,z} ; après la pose des os de l'image. Les matrices des os sont
      * celles que l'animateur vient de calculer (il les remet à jour pour ses IK) ; majMatrices : les recalculer d'abord
-     * (le ralenti, qui pose les os lui-même) ; k : la taille affichée du ballon (match.js tailleBallon).
+     * (le ralenti, qui pose les os lui-même) ; k : la taille affichée du ballon (camera.js tailleBallon).
      */
     maj(vus, balle, majMatrices = false, k = 1) {
       for (let n = 0; n < vus.length; n++) {

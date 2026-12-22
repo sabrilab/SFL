@@ -679,6 +679,41 @@ qui se lisent, pas deux aimants qui se repoussent.
   `npx tsx tools/jeu-banc.ts --vite --partie=reste`.
 - Empreinte de la graine 7 : `fd0d65c3`.
 
+### Le cou (22/12/2026)
+
+« Une passe aussi sur le cou, parce que le cou pose encore problème sur les joueurs actuels. »
+
+- La cause : le bord du col du maillot tenait à l'os de la tête (poids 0,38). Plié ou tourné, il étranglait le cou (72 mm de
+  profondeur) et suivait le regard. `src/lib/jeu/cou.js`, `colDuBuste` : le col tient au buste.
+- `bordCol` relève le bord du col angle par angle sur ce maillot-là ; `faireCou` y remodèle le cou de n'importe quelle tête (kit,
+  maison, Tripo) et ajoute quatre rangs de peau dessous. L'attribut `aCou` dit de quoi chaque point dépend (buste, nuque, peau du
+  corps) ; `rendu/materiaux.js plierCou` le plie sur la carte graphique, avec deux matrices. Copier un matériau de tête : garder
+  son `onBeforeCompile`.
+- `personnage.js` : la tête 8 mm plus haut et 11 mm plus en avant ; le cou du corps est retiré quand la tête apporte le sien.
+- Coût : 7 ms par joueur au chargement, rien ensuite.
+
+### Les tailles à l'écran (22/12/2026)
+
+« Une réelle passe sur le ballon. Ça veut dire sa taille selon les écrans, et aussi la taille des joueurs selon les écrans, et
+selon le terrain. Si c'est bien en proportion. »
+
+- Le cadre se règle en mètres de terrain vus au milieu de l'image (`rendu/camera.js largeurVue`) : 22 m sur un ordinateur ou un
+  téléphone couché, 19 sur une tablette, moins sur un petit téléphone (un mètre fait au moins 35 points). Debout, rien ne change.
+- `tailleBallon(l, h)` : douze points de large, de 1,2 à 1,42 fois sa vraie taille ; jamais plus du cinquième d'un joueur. Sur la
+  vidéo de FC Mobile de Sabri, il en fait 17 %.
+- Les deux terrains ont les mêmes cotes (30 × 18 m, buts de 3 × 2 m, joueurs de 1,80 m) et la même caméra : les tailles y sont
+  les mêmes.
+
+| Écran | Joueur (hauteur de l'image) | Ballon | Partenaires à l'image |
+| --- | --- | --- | --- |
+| Téléphone couché 844 × 390 | 13,2 → 15,6 % | 9,9 → 11,5 points | 88 → 86 % |
+| Petit téléphone 667 × 375 | 13,2 → 15,1 % | 9,5 → 10,8 | 83 → 81 % |
+| Tablette 1180 × 820 | 10,9 → 12,2 % | 15,1 → 16,5 | 88 → 86 % |
+| Ordinateur 16:9 | 10,9 → 13,3 % | + 20 % | 95 → 92 % |
+| Téléphone debout | 7,2 % | 12,2 points | 59 % |
+
+Banc : `tools/jeu-banc.ts --partie=reste`, « Les tailles à l'écran ».
+
 ## Les jongles avec le ballon du match (22/12/2026)
 
 Sabri : « le gameplay, il doit être unifié partout […] aussi dans les mini-jeux ». `src/lib/jeu/sim/jongle.js` (pur) dit où le
