@@ -97,13 +97,13 @@ const RARETE: Record<BoostType, number> = { mvp: 0, impact: 1, def: 2 };
 export function titresDuDimanche(
   saison: Saison,
   j: number,
-  meta?: Pick<Journee, "matches"> & Partial<Pick<Journee, "j" | "date">>,
+  meta?: Pick<Journee, "matches">,
 ): { match: string; score: string | null; titres: Titre[] }[] {
   const lignes = saison.entries.filter((e) => e.j === j && e.statut === "Présent" && !e.extraTime && !isHidden(e.player));
   const matchs = meta?.matches ?? [];
   const groupes: { match: string; score: string | null; noms: Set<string> | null }[] = matchs.length
     ? matchs.map((m, i) => ({
-        match: matchs.length > 1 ? nomDuMatch(meta, i) : "Le match",
+        match: matchs.length > 1 ? nomDuMatch(m, i) : "Le match",
         score: `${m.teamA.score}–${m.teamB.score}`,
         noms: new Set([...m.teamA.players, ...m.teamB.players].filter((p) => !p.extraTime).map((p) => p.name)),
       }))

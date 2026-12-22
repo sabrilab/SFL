@@ -64,7 +64,7 @@ export function campDuJour(journee: Journee | undefined, equipe: string | null |
   if (i < 0) return null;
   const match = matches[i];
   const camp = campDansLeMatch(match, equipe);
-  return { camp, maillot: MAILLOTS[camp], match, numero: matches.length > 1 ? nomDuMatch(journee, i) : null };
+  return { camp, maillot: MAILLOTS[camp], match, numero: matches.length > 1 ? nomDuMatch(match, i) : null };
 }
 
 /** Le numéro d'un match quand la journée en a plusieurs (« Match 2 »), sinon null. */
@@ -72,7 +72,7 @@ export function numeroDu(journee: Journee | undefined, match: JourneeMatch): str
   const matches = journee?.matches ?? [];
   if (matches.length < 2) return null;
   const i = matches.findIndex((m) => m.id === match.id);
-  return i < 0 ? null : nomDuMatch(journee, i);
+  return i < 0 ? null : nomDuMatch(matches[i], i);
 }
 
 /**

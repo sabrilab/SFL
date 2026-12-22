@@ -7,18 +7,36 @@ import fs from "node:fs";
 import { buste } from "../src/lib/sfl/bustes";
 import { matchsDeJournee } from "../src/lib/sfl/matchs-du-jour";
 import { heureParDefaut, nomDuMatch } from "../src/lib/sfl/noms-des-matchs";
+import { computeJournees } from "../src/lib/sfl/saisie/engine";
 import { PENTE, rangee } from "../src/lib/sfl/perspective";
 
-const finale = { j: 12, date: "27 déc." };
-assert.deepEqual([0, 1, 2].map((i) => nomDuMatch(finale, i)), ["Le Bronze", "La petite finale", "La finale"]);
-assert.equal(nomDuMatch({ j: 12, date: "9 mai" }, 2), "Match 3", "la J12 d'une autre saison");
-assert.equal(nomDuMatch({ j: 11, date: "20 déc." }, 0), "Match 1");
-assert.equal(heureParDefaut(finale, 2), "15h00");
-assert.equal(heureParDefaut({ j: 11, date: "20 déc." }, 0), null);
+assert.equal(nomDuMatch({ nom: "La finale" }, 0), "La finale");
+assert.equal(nomDuMatch({}, 2), "Match 3");
+assert.equal(heureParDefaut({ nom: "La finale" }), "15h00");
+assert.equal(heureParDefaut({}), null);
+
+// La finale se reconnaît à ses joueurs, pas à son numéro : ici composée en premier.
+const ligne = (j: number, player: string, team: string, buts: number) => ({ j, player, team, statut: "Présent", buts, passes: 0, arrets: 0, interceptions: 0 });
+const saison = (numero: number) =>
+  ({
+    numero,
+    roster: [],
+    journees: [
+      { j: 11, date: "20 déc." },
+      { j: 12, date: "27 déc.", matchsDuJour: [1, 2, 3].map((n) => ({ equipes: [`Noirs ${n}`, `Blancs ${n}`] })) },
+    ],
+    entries: ["A", "B", "C", "D", "E", "F"].flatMap((nom, i) => [
+      ligne(11, nom, i % 2 ? "Blancs 1" : "Noirs 1", 12 - 2 * i),
+      ligne(12, nom, `${i % 2 ? "Blancs" : "Noirs"} ${1 + (i >> 1)}`, 0),
+    ]),
+  }) as never;
+const j12 = (numero: number) => computeJournees(saison(numero)).find((x) => x.j === 12)!.matches!.map((m, i) => nomDuMatch(m, i));
+assert.deepEqual(j12(1), ["La finale", "La petite finale", "Le Bronze"]);
+assert.deepEqual(j12(2), ["Match 1", "Match 2", "Match 3"], "la J12 d'une autre saison");
 
 const equipe = (name: string) => ({ name, score: 0, players: [] });
-const match = (n: number, heure?: string) => ({ id: `m${n}`, label: "", teamA: equipe(`Noirs ${n}`), teamB: equipe(`Blancs ${n}`), ...(heure ? { heure } : {}) });
-const jour = matchsDeJournee({ ...finale, matches: [match(1), match(2, "14h00"), match(3)] } as never, [], { heure: "12h00", lieu: null });
+const match = (n: number, nom: string, heure?: string) => ({ id: `m${n}`, label: "", nom, teamA: equipe(`Noirs ${n}`), teamB: equipe(`Blancs ${n}`), ...(heure ? { heure } : {}) });
+const jour = matchsDeJournee({ matches: [match(1, "Le Bronze"), match(2, "La petite finale", "14h00"), match(3, "La finale")] } as never, [], { heure: "12h00", lieu: null });
 assert.deepEqual(jour.map((m) => m.heure), ["12h00", "14h00", "15h00"], "l'heure de l'admin passe avant celle de la finale");
 
 for (let n = 1; n <= 8; n++) {

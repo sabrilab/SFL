@@ -56,7 +56,7 @@ export function feuilleDeJournee(journee: Journee | undefined): TerrainFeuille[]
   if (!journee?.matches?.length) return [];
   const plusieurs = journee.matches.length > 1;
   return journee.matches.map((m, i) => ({
-    label: plusieurs ? nomDuMatch(journee, i) : "Le match",
+    label: plusieurs ? nomDuMatch(m, i) : "Le match",
     a: { ...noirs(m.teamA.players.map((p) => p.name)), extraTime: m.teamA.players.map((p) => !!p.extraTime) },
     b: { ...blancs(m.teamB.players.map((p) => p.name)), extraTime: m.teamB.players.map((p) => !!p.extraTime) },
     equipes: [m.teamA.name, m.teamB.name],

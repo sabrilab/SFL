@@ -232,6 +232,7 @@ import "./animations.css";
 import "@/components/sfl/map/contrats-map.css";
 import "@/components/sfl/map/fiche-or.css";
 import { FINALE, fenetreFinale, ficheEnOr } from "@/lib/sfl/finale";
+import { MATCHS_DE_LA_FINALE } from "@/lib/sfl/noms-des-matchs";
 
 /** Les terrains enregistrés ne s'affichent plus sur le plan : seuls les matchs. */
 const AUCUN_POINT: PointPlan[] = [];
@@ -1566,6 +1567,8 @@ export default function MapPage() {
           return h ? { ...t, heure: h.heure, ou: h.lieu?.nom ?? null, terrain: h.terrain } : t;
         })
         .filter((_, i) => !m.matchsIci || m.matchsIci.includes(i));
+      // Avant de jouer, dans l'ordre des coups d'envoi : la finale est composée en premier et se joue en dernier.
+      if (!m.joue) deJournee.sort((a, b) => (minutesDeLHeure(a.heure ?? "") ?? 0) - (minutesDeLHeure(b.heure ?? "") ?? 0));
       if (deJournee.length || (m.j != null && !m.convoquee)) return deJournee;
       return p.equipesVisibles || admin ? feuilleDeConvocation(p.teams) : [];
     },
@@ -1588,7 +1591,8 @@ export default function MapPage() {
   const demiCarte = (m: MatchMap | undefined) => (m?.joue ? LARGEUR_JOUE / 2 + 5 : m && duelDe(m) ? LARGEUR_VIGNETTE / 2 + 5 : 103);
   const enGrand = (choisi && matchsEnGrand.get(choisi.cle)) ?? [];
   // La finale est la une de son dimanche, même pour celui qui joue le Bronze.
-  const fort = choisi && estOr(choisi) ? enGrand.length - 1 : laUne(enGrand, player.name, joueurParNom);
+  const laFinale = enGrand.findIndex((m) => m.nom === MATCHS_DE_LA_FINALE[2].nom);
+  const fort = laFinale >= 0 ? laFinale : laUne(enGrand, player.name, joueurParNom);
   /** Un match du lieu dans sa page : le toucher le choisit, la page repart d'en haut. */
   const carteDuLieu = (m: MatchMap) => (
     <div key={m.cle} data-lieu-choisi={m.cle === choisi?.cle || undefined} className="shrink-0 snap-center">
