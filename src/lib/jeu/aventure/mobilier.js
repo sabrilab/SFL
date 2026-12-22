@@ -10,7 +10,7 @@
 // Une couleur par sommet. Au-delà de 1, ce qui dépasse est de la lumière : elle s'allume avec la nuit. Le blanc exact
 // (1, 1, 1) prend la couleur de l'objet (la peinture d'une voiture, la toile d'un parasol).
 import * as THREE from 'three';
-import { alea, toile, souder } from './matieres.js';
+import { toile, souder } from './matieres.js';
 
 const lin = (c) => { const k = new THREE.Color(c); return [k.r, k.g, k.b]; }, enC = (c) => (typeof c === 'string' ? lin(c) : c), PEINT = [1, 1, 1];
 const teindre = (g, c) => { const k = enC(c), n = g.attributes.position.count, a = new Float32Array(n * 3); for (let i = 0; i < n; i++) a.set(k, i * 3); g.setAttribute('color', new THREE.BufferAttribute(a, 3)); return g.index ? g.toNonIndexed() : g; };
@@ -150,7 +150,7 @@ const enseigneFrites = () => unefois('frites', () => { const [c, x] = toile(512,
  * Meuble une ville. d : les données ; hors(x, z) : hors des places de jeu ; pres : les places ({ x, z, r }).
  * Rend { lots: [{ geo, mat, l, max, rayon, ombre, loin?, vernis?, lumiere? }], autos, mats, obstacles: [[l, r, h]], groupe, lampes }.
  */
-export function meubler({ d, monde, solide, hors, pres, vitrines, portes, fin, U, r, promenade }) {
+export function meubler({ d, monde, solide, hors, pres, vitrines, portes, fin, U, r, promenade, terrain = () => false }) {
   const lots = [], obstacles = [], extra = new THREE.Group(), lampes = [], vide = (x, z, e) => !solide.hauteur(x, z) && !solide.hauteur(x + e, z) && !solide.hauteur(x - e, z) && !solide.hauteur(x, z + e) && !solide.hauteur(x, z - e), tirer = (l) => l[Math.floor(r() * l.length)], couleurs = (l, k = 1) => l.map((c) => new THREE.Color(c).multiplyScalar(k));
   const objets = matiereObjets(), laque = matiereObjets(), T = couleurs(PEINTURES[monde], 0.66), autos = [], mats = [], bancs = [], poubelles = [], bornes = [], panneaux = [], lot = (geo, mat, l, max, rayon, plus = {}) => { if (l.length) lots.push({ geo, mat, l, max, rayon, ombre: true, ...plus }); };
   const quel = () => { let t = r(); for (const [n, p] of PARC[monde]) if ((t -= p) < 0) return n; return PARC[monde][0][0]; };
@@ -158,7 +158,7 @@ export function meubler({ d, monde, solide, hors, pres, vitrines, portes, fin, U
     if (q.l < 4.5) continue; let reste = 4, total = 0; for (let k = 2; k < q.p.length; k += 2) total += Math.hypot(q.p[k] - q.p[k - 2], q.p[k + 1] - q.p[k - 1]); let fait = 0;
     for (let k = 2; k < q.p.length; k += 2) {
       const ax = q.p[k - 2], az = q.p[k - 1], dx = q.p[k] - ax, dz = q.p[k + 1] - az, l = Math.hypot(dx, dz); if (l < 0.5) continue; const ux = dx / l, uz = dz / l, bord = (t, e, c) => [ax + ux * t - uz * e * c, az + uz * t + ux * e * c];
-      for (let t = 6; t < l - 6; t += 5.6) { if (q.rang <= 3 || r() < 0.38) continue; const c = r() < 0.5 ? -1 : 1, [x, z] = bord(t, q.l / 2 - 1, c); if (q.l >= 5 && vide(x, z, 1.6) && hors(x, z)) autos.push({ x, z, r: -Math.atan2(uz * c, ux * c), c: tirer(T), type: quel() }); }
+      for (let t = 6; t < l - 6; t += 5.6) { if (q.rang <= 3 || r() < 0.38) continue; const c = r() < 0.5 ? -1 : 1, [x, z] = bord(t, q.l / 2 - 1, c); if (q.l >= 5 && vide(x, z, 1.6) && hors(x, z) && !terrain(x, z)) autos.push({ x, z, r: -Math.atan2(uz * c, ux * c), c: tirer(T), type: quel() }); }
       for (let t = reste; t < l; t += 27) { const c = Math.floor(t / 27) % 2 ? 1 : -1, [x, z] = bord(t, q.l / 2 + 0.6, c); if (!solide.hauteur(x, z) && hors(x, z)) mats.push({ x, z, r: Math.atan2(ux * c, uz * c) + Math.PI / 2, u: [ux, uz] }); }
       // de temps en temps, sur le trottoir : un banc, une corbeille, un panneau
       if (q.rang <= 5) for (let t = 11 + r() * 20; t < l - 5; t += 26 + r() * 40) {
@@ -183,9 +183,9 @@ export function meubler({ d, monde, solide, hors, pres, vitrines, portes, fin, U
     for (const q of vitrines) { const t = r(), l = Math.min(q.l - 0.44, 13), a = Math.atan2(q.nx, q.nz); if (t < 0.5) stores.push({ x: q.x + q.nx * 0.04, z: q.z + q.nz * 0.04, r: a, ex: l, c: tirer(TOILES) }); if (r() < 0.4) { const n = Math.min(3, Math.floor(l / 2.4)), c = tirer(H); for (let k = 0; k < n; k++) { const e = (k - (n - 1) / 2) * 2.2, x = q.x + q.nx * 1.5 - q.nz * e, z = q.z + q.nz * 1.5 + q.nx * e; if (vide(x, z, 0.5) && hors(x, z)) tables.push({ x, z, r: a + (r() - 0.5) * 0.5, c }); } } }
     lot(store(), objets, stores, fin ? 60 : 24, fin ? 170 : 90); lot(terrasse(), objets, tables, fin ? 46 : 18, fin ? 90 : 45); obstacles.push([tables, 0.42, 0.8]);
   }
-  if (monde === 'nord') { // la baraque à frites, à côté des trois premières places
-    const f = []; for (const p of pres.filter((q) => !q.porte).slice(0, 6)) for (let k = 0; k < 40 && f.length < 5; k++) { const a = k * 2.4, e = p.r + 7 + k * 0.5, x = p.x + Math.sin(a) * e, z = p.z + Math.cos(a) * e; if (vide(x, z, 3.4) && vide(x, z, 1.5) && !autos.some((q) => (q.x - x) ** 2 + (q.z - z) ** 2 < 25) && !f.some((q) => (q.x - x) ** 2 + (q.z - z) ** 2 < 2500) && hors(x, z)) { f.push({ x, z, r: Math.atan2(p.x - x, p.z - z) }); break; } }
-    lot(friterie(), objets, f, 5, 260); const g = new THREE.BoxGeometry(2.6, 0.62, 0.08).translate(0, 3.26, 1.1); lot(g, matiereImage(enseigneFrites(), 'frites', { jour: 0.12, nuit: 1.5 }), f, 5, 260, { sansCouleur: true }); obstacles.push([f.flatMap((q) => [-1.7, 0, 1.7].map((e) => ({ x: q.x + Math.cos(q.r) * e, z: q.z - Math.sin(q.r) * e }))), 1.25, 2.9]); for (const q of f) lampes.push({ x: q.x + Math.sin(q.r) * 1.6, z: q.z + Math.cos(q.r) * 1.6, r: 8, c: [4, 2.9, 1.5] });
+  if (monde === 'nord') { // une ou trois baraques à frites, près des premières places
+    const f = []; for (const p of pres.filter((q) => !q.porte && !q.sol).slice(0, 6)) for (let k = 0; k < 40 && f.length < (d.routes.length > 700 ? 3 : 1); k++) { const a = k * 2.4, e = p.r + 7 + k * 0.5, x = p.x + Math.sin(a) * e, z = p.z + Math.cos(a) * e; if (vide(x, z, 3.4) && vide(x, z, 1.5) && ![[0, 0], [3.4, 0], [-3.4, 0], [0, 3.4], [0, -3.4]].some(([i, j]) => terrain(x + i, z + j)) && !autos.some((q) => (q.x - x) ** 2 + (q.z - z) ** 2 < 25) && !f.some((q) => (q.x - x) ** 2 + (q.z - z) ** 2 < 2500) && hors(x, z)) { f.push({ x, z, r: Math.atan2(p.x - x, p.z - z) }); break; } }
+    lot(friterie(), objets, f, 5, 260); const g = new THREE.BoxGeometry(2.6, 0.62, 0.08).translate(0, 3.26, 1.1); lot(g, matiereImage(enseigneFrites(), 'frites', { jour: 0.12, nuit: 1.5 }), f, 5, 260, { sansCouleur: true }); obstacles.push([f.flatMap((q) => [-1.7, 0, 1.7].map((e) => ({ x: q.x + Math.cos(q.r) * e, z: q.z - Math.sin(q.r) * e }))), 1.25, 2.9]); for (const q of f) lampes.push({ x: q.x + Math.sin(q.r) * 1.6, z: q.z + Math.cos(q.r) * 1.6, r: 8, c: [1.5, 1.08, 0.58] });
   }
   if (monde === 'rio' && promenade?.length) { // la plage : des parasols par grappes, des filets, les kiosques de la promenade
     const P = [], K = [], F = [], C = couleurs(['#d8352a', '#f0b41c', '#1f7fc0', '#2b8a4b', '#e8702a', '#c93a78']);
@@ -195,7 +195,7 @@ export function meubler({ d, monde, solide, hors, pres, vitrines, portes, fin, U
   }
   if (monde === 'tokyo') {
     // les enseignes debout, en drapeau sur les façades
-    const E = [], M = [], V = []; for (const q of vitrines) { const t = r(), l = q.l, tx = -q.nz, tz = q.nx, a = Math.atan2(tx, tz); if (t < 0.72 && q.h > 7) { const s = r() < 0.5 ? -1 : 1, e = Math.max(0, l / 2 - 0.45) * s, h = Math.min(6.4, q.h - 4.4) * (0.62 + r() * 0.38); if (h > 1.6) E.push({ x: q.x + tx * e + q.nx * 0.62, z: q.z + tz * e + q.nz * 0.62, y: 3.6 + h / 2, r: a, ey: h, e: 1 }); }
+    const E = [], M = []; for (const q of vitrines) { const t = r(), l = q.l, tx = -q.nz, tz = q.nx, a = Math.atan2(tx, tz); if (t < 0.72 && q.h > 7) { const s = r() < 0.5 ? -1 : 1, e = Math.max(0, l / 2 - 0.45) * s, h = Math.min(6.4, q.h - 4.4) * (0.62 + r() * 0.38); if (h > 1.6) E.push({ x: q.x + tx * e + q.nx * 0.62, z: q.z + tz * e + q.nz * 0.62, y: 3.6 + h / 2, r: a, ey: h, e: 1 }); }
       if (r() < 0.34) { const e = (l / 2 + 0.62) * (r() < 0.5 ? -1 : 1), x = q.x + tx * e + q.nx * 0.42, z = q.z + tz * e + q.nz * 0.42; if (!solide.hauteur(x, z) && !solide.hauteur(x + q.nx * 0.6, z + q.nz * 0.6) && hors(x, z)) M.push({ x, z, r: Math.atan2(q.nx, q.nz), c: new THREE.Color(tirer(['#b81f1b', '#e9eaea', '#1c4f9c', '#1f2226', '#e9eaea'])) }); } }
     lot(sansCouleur([plaque(1, 1, 0.2, 0, [0.02, 0.01, 0.98, 0.99], [0.03, 0.02])]), matiereImage(enseignes(), 'debout', { choix: 8, jour: 0.16, nuit: 1.7 }), E, fin ? 200 : 90, fin ? 330 : 190, { sansCouleur: true, ombre: false }); lot(distributeur(), objets, M, fin ? 60 : 24, fin ? 120 : 70); obstacles.push([M, 0.5, 1.9]);
     for (const q of E) lampes.push({ x: q.x, z: q.z, r: 5, c: [0.8, 0.44, 0.52] }); for (const q of M) lampes.push({ x: q.x + Math.sin(q.r) * 0.7, z: q.z + Math.cos(q.r) * 0.7, r: 4, c: [0.8, 0.9, 1.0] });

@@ -14,7 +14,7 @@ import { alea, toile } from './matieres.js';
 const C = 256, CASES = { feuilles: 0, claires: 1, rameaux: 2, ecorce: 3, palme: 4, fines: 5, herbe: 6, ginkgo: 7 };
 let PLANCHE = null;
 export function planche() {
-  if (PLANCHE) return PLANCHE; const L = C * 4, H = C * 2, [c, x] = toile(L, H), r = alea(41);
+  if (PLANCHE) return PLANCHE; const L = C * 4, H = C * 2, [, x] = toile(L, H), r = alea(41);
   const encre = (clair, jaune) => `rgb(${Math.round(clair * 255)},${Math.round(jaune * 255)},0)`;
   const case_ = (k, f) => { x.save(); x.beginPath(); x.rect((k % 4) * C, (k >> 2) * C, C, C); x.clip(); x.translate((k % 4) * C + C / 2, (k >> 2) * C + C / 2); f(); x.restore(); };
   /** Une feuille : pointue, une nervure claire, une moitié plus sombre que l'autre. */
@@ -157,12 +157,12 @@ export function matiereArbres(U, monde, { decoupe = false } = {}) {
       // (la découpe reste nette de près : on resserre le bord de la feuille à la largeur d'un pixel)
       .replace('#include <map_fragment>', `vec4 fe = texture2D(map, vMapUv); diffuseColor.a = ${decoupe ? 'fe.a' : 'clamp((fe.a - .5) / max(fwidth(fe.a), .001) + .5, 0., 1.)'};
       if (vFe.b > .5) { diffuseColor.a = vFe.r > .999 && vMapUv.x > .5 && vMapUv.x < .75 && vMapUv.y < .5 ? diffuseColor.a : 1.; diffuseColor.rgb = vec3(${E}) * (.45 + fe.r) * vFe.r; }
-      else { vec3 f = vTe * mix(.42, 1.42, fe.r); f = mix(f, f * vec3(1.42, 1.02, .50), fe.g * .55); diffuseColor.rgb = f * (.30 + .86 * vFe.r); }`)
+      else { vec3 f = vTe * mix(.42, 1.42, fe.r); f = mix(f, f * vec3(1.42, 1.02, .50), fe.g * .55); f = mix(vec3(dot(f, vec3(.3, .55, .15))), f, .84) * .93; diffuseColor.rgb = f * (.30 + .86 * vFe.r); }`)
       .replace('#include <color_fragment>', '')
       .replace('#include <normal_fragment_begin>', 'float faceDirection = 1.; vec3 normal = normalize(vNormal); vec3 nonPerturbedNormal = normal;')
       // la lumière passe au travers des feuilles, surtout quand on regarde vers le soleil
       .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
       if (vFe.b < .5) { float tr = pow(max(dot(normalize(vMo - cameraPosition), uSoleil), 0.), 3.); reflectedLight.directDiffuse += diffuseColor.rgb * vec3(1.18, 1., .52) * uCSoleil * (.05 + .30 * tr) * vFe.r * ombreV; }`);
   };
-  mat.customProgramCacheKey = () => `bola-arbre-v2-${monde}-${decoupe}`; return mat;
+  mat.customProgramCacheKey = () => `bola-arbre-v3-${monde}-${decoupe}`; return mat;
 }

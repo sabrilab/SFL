@@ -385,6 +385,20 @@ et des artefacts à trouver, « comme Pokémon Go ».
 - **Les gens** : `passants.js` (pur : trottoirs, groupes, passes à deux, joggeurs ; ils s'écartent, applaudissent, font le cercle
   autour d'une mission de rue) et `passants-vue.js` (14 corps sur téléphone, 22 sinon ; le pantalon est taillé dans le short, les
   jambes et les chaussettes du footballeur). Troncs, réverbères et voitures sont solides (`solide.planter`, `garer`, `geo.js`).
+- **Le temps qu'il fait** (22/12, écrit : « ajoute des fois de la pluie, change le temps ») : `temps.js`, pur. Un jour dure une
+  douzaine de minutes ; ciel clair, voilé, couvert, pluie se suivent. `ambiance()` en tire le soleil, le ciel, la brume, les
+  réverbères, les fenêtres allumées, le sol mouillé. `?temps=nuit` (matin, jour, soir, couchant, couvert, pluie, nuit,
+  nuit-pluie) fige un instant. « Réduire les animations » : le temps ne bouge plus et rien ne tombe.
+- **La lumière de la ville** : `lumiere.js`. Les mêmes uniformes entrent dans toutes les matières (`eclairer`), sur des copies pour
+  les corps (`eclairerCorps`), qui servent aussi aux matchs. Les réverbères et les vitrines n'ont aucune lumière de three : ils
+  sont peints, vus du ciel, dans une petite image qui suit le joueur (`creerPres`), avec l'ombre douce au pied des choses.
+  Loin, une seconde carte d'ombre (`creerOmbreLoin`) ; sous la pluie, la rue redessinée à l'envers pour les flaques
+  (`creerReflet`, appareils solides). Les lueurs et les couleurs passent par l'image des matchs (`rendu/image.js`, `graduer`).
+- **Le décor** : `facades.js` (briques, fenêtres et leurs pièces, vitrines, portes, au pixel), `sol.js` (chaussée, trottoirs, pavés,
+  passages, flaques, feuilles mortes), `arbres.js` (les essences de chaque monde), `mobilier.js` (voitures, réverbères, bancs,
+  stores, terrasses, enseignes, baraques à frites, parasols), `terrains.js` (les terrains de sport de la carte), `ciel.js`,
+  `meteo.js` (pluie, éclats, feuilles, parapluies, bruit de la pluie synthétisé). Autour d'un match : `decor-match.js`, à la
+  lumière du plateau. Coût mesuré : 110 à 305 appels et 0,3 à 1 million de triangles par image, pas plus qu'avant la refonte.
 - **Les joueuses** : `apparence.elle` (silhouette dans `personnage.js` ; traits, cils, lèvres, queue de cheval, cheveux
   longs ou chignons dans `tete-kit.js`).
 - **La photo de ta carte** : `portrait()` (`aventure.js`) prend ton joueur de face, dans le maillot qu'il porte, ciel
@@ -403,7 +417,7 @@ et des artefacts à trouver, « comme Pokémon Go ».
 - **Rien de réel sans accord** : les équipes, les gens et les marques sont inventés (« Les Rois » pour la salle Dubly,
   les paires des boutiques) ; Afrique 27 n'emploie ni le nom ni les signes de la compétition officielle.
 - **Banc** : `npx tsx tools/bola27/aventure/banc.ts` (chaque mission a sa place, atteinte à pied ; l'XP réservée au 5
-  contre 5 ; les tableaux du tournoi ; les artefacts).
+  contre 5 ; les tableaux du tournoi ; les artefacts ; les gens ; le temps qu'il fait).
 
 ## Les corps et le ballon : le nouveau rig (22/12/2026)
 

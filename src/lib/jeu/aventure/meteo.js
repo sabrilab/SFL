@@ -13,20 +13,20 @@ import { alea, souder } from './matieres.js';
 import { matiereObjets, tuyau } from './mobilier.js';
 import { eclairer } from './lumiere.js';
 
-const PRES_V = 'uniform sampler2D tPres; uniform vec2 oPres; uniform float dPres, aPres, uAllume; uniform vec3 uHorizon, uZenith; vec3 lueurEn(vec3 p) { vec2 q = (p.xz - oPres) / dPres; float b = aPres * step(max(abs(q.x), abs(q.y)), .95); return (uHorizon + uZenith) * .5 + (b > 0. ? texture2D(tPres, q * vec2(.5, -.5) + .5).rgb * uAllume * exp(-max(p.y - 4., 0.) * .22) * 1.1 : vec3(0.)); }';
+const PRES_V = 'uniform sampler2D tPres; uniform vec2 oPres; uniform float dPres, aPres, uAllume; uniform vec3 uHorizon, uZenith; vec3 lueurEn(vec3 p) { vec2 q = (p.xz - oPres) / dPres; float b = aPres * step(max(abs(q.x), abs(q.y)), .95); return (uHorizon + uZenith) * .5 + (b > 0. ? texture2D(tPres, q * vec2(.5, -.5) + .5).rgb * uAllume * exp(-max(p.y - 4., 0.) * .22) * .72 : vec3(0.)); }';
 const lot = (n, r, plus = {}) => { const g = new THREE.InstancedBufferGeometry(), p = new THREE.PlaneGeometry(2, 2), S = Float32Array.from({ length: n * 4 }, r); g.index = p.index; g.setAttribute('position', p.attributes.position); g.setAttribute('aS', new THREE.InstancedBufferAttribute(S, 4)); g.instanceCount = n; return Object.assign(g, plus); };
 
 /** U : la lumière (lumiere.js) ; dose : 1, un ordinateur ; 0,5, un téléphone. */
 export function creerMeteo(U, { monde = 'nord', fin = false, reduit = false } = {}) {
   const groupe = new THREE.Group(), r = alea(77), oeil = { value: new THREE.Vector3() }, force = { value: 0 }, vent = { value: new THREE.Vector2(1, 0.4) }, uniformes = { ...U, oeil, force, vent }; groupe.name = 'meteo';
   // ── les traits de pluie : une boîte de 26 m autour de l'œil, qui se répète ──
-  const traits = new THREE.Mesh(lot(fin ? 3600 : 2000, r), new THREE.ShaderMaterial({ uniforms: uniformes, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false,
+  const traits = new THREE.Mesh(lot(fin ? 3600 : 2000, r), new THREE.ShaderMaterial({ uniforms: uniformes, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, fog: false,
     vertexShader: `attribute vec4 aS; uniform vec3 oeil; uniform float force, uT; uniform vec2 vent; varying float vA; varying vec2 vQ; varying vec3 vL; ${PRES_V}
       void main() {
         vec3 B = vec3(26., 14., 26.), v = vec3(vent.x * 1.4, -10.5 - aS.w * 4., vent.y * 1.4), p = aS.xyz * B + v * uT; p = mod(p - oeil + B * .5, B) - B * .5 + oeil; float d = distance(p, oeil), l = .34 + .34 * fract(aS.w * 7.3);
-        vec3 f = normalize(v), w = normalize(cross(f, p - oeil)); vec3 q = p + f * position.y * l + w * position.x * (.0036 + .0013 * d); vQ = position.xy; vL = lueurEn(p);
-        vA = step(aS.w, force) * smoothstep(.7, 2.2, d) * (1. - smoothstep(9., 13., d)) * step(.02, q.y); gl_Position = vA > 0. ? projectionMatrix * viewMatrix * vec4(q, 1.) : vec4(2., 2., 2., 1.); }`,
-    fragmentShader: 'varying float vA; varying vec2 vQ; varying vec3 vL; void main() { float a = (1. - vQ.x * vQ.x) * (1. - abs(vQ.y)) * vA; gl_FragColor = vec4(vL * a * .92, 1.); }' })); traits.frustumCulled = false; traits.renderOrder = 6;
+        vec3 f = normalize(v), w = normalize(cross(f, p - oeil)); vec3 q = p + f * position.y * l + w * position.x * (.0026 + .0009 * d); vQ = position.xy; vL = lueurEn(p);
+        q.y = max(q.y, .02); vA = step(aS.w, force) * smoothstep(.7, 2.2, d) * (1. - smoothstep(9., 13., d)) * step(.02, p.y); gl_Position = vA > 0. ? projectionMatrix * viewMatrix * vec4(q, 1.) : vec4(2., 2., 2., 1.); }`,
+    fragmentShader: 'varying float vA; varying vec2 vQ; varying vec3 vL; void main() { float a = (1. - vQ.x * vQ.x) * (1. - abs(vQ.y)) * vA; gl_FragColor = vec4(vL * a * .5, 1.); }' })); traits.frustumCulled = false; traits.renderOrder = 6;
   // ── les gouttes qui éclatent : une petite couronne, là où la goutte est tombée ──
   const eclats = new THREE.Mesh(lot(fin ? 420 : 200, r), new THREE.ShaderMaterial({ uniforms: uniformes, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false,
     vertexShader: `attribute vec4 aS; uniform vec3 oeil; uniform float force, uT; varying float vT, vA; varying vec2 vQ; varying vec3 vL; ${PRES_V}

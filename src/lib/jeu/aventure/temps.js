@@ -31,9 +31,9 @@ export function soleilA(h, monde = 'nord') {
 const PALIERS = [
   { e: -14, z: '#091226', h: '#1a263f', l: '#000000', c: '#ff5a24', i: 0, amb: 0.8 },
   { e: -6, z: '#1b3a78', h: '#7a6f96', l: '#8a3a2c', c: '#ff5a24', i: 0, amb: 1.15 },
-  { e: -1.5, z: '#365f9f', h: '#f09a6a', l: '#ff7434', c: '#ff5a24', i: 0, amb: 1.5 },
-  { e: 2, z: '#4a7ab6', h: '#ffb77c', l: '#ff8a40', c: '#ff7d3c', i: 2.2, amb: 1.75 },
-  { e: 9, z: '#4384c8', h: '#f6d2a0', l: '#ffb464', c: '#ffb06a', i: 4.1, amb: 2.3 },
+  { e: -1.5, z: '#365f9f', h: '#eda076', l: '#ff7f42', c: '#ff7a44', i: 0, amb: 1.5 },
+  { e: 2, z: '#4a7ab6', h: '#fbbc88', l: '#ff9450', c: '#ff9a5e', i: 2.2, amb: 1.75 },
+  { e: 9, z: '#4384c8', h: '#f6d2a0', l: '#ffb86c', c: '#ffbf84', i: 4.1, amb: 2.3 },
   { e: 20, z: '#3a80cc', h: '#dfe2dc', l: '#ffd9a0', c: '#ffd9a8', i: 4.8, amb: 2.7 },
   { e: 40, z: '#3079cc', h: '#c9dfee', l: '#fff0d2', c: '#fff0da', i: 5.0, amb: 3.0 },
 ].map((p) => ({ ...p, z: lin(p.z), h: lin(p.h), l: lin(p.l), c: lin(p.c) }));
@@ -43,8 +43,8 @@ function palier(e) {
   return { z: mel(A.z, B.z, t), h: mel(A.h, B.h, t), l: mel(A.l, B.l, t), c: mel(A.c, B.c, t), i: A.i + (B.i - A.i) * t, amb: A.amb + (B.amb - A.amb) * t };
 }
 const GRIS = { jour: [lin('#8b959d'), lin('#b6bdc2')], nuit: [lin('#10151f'), lin('#232a38')] }, LUNE = lin('#a3b6ea');
-// la ville éclaire les nuages par-dessous, la nuit : orange au Nord, doré à Rio, rose à Tokyo
-const HALO_VILLE = { nord: lin('#463c30'), rio: lin('#6b4c2c'), tokyo: lin('#40394a') };
+// la ville éclaire les nuages par-dessous, la nuit : orange au Nord, doré à Rio, un gris chaud à Tokyo
+const HALO_VILLE = { nord: lin('#463c30'), rio: lin('#5e5136'), tokyo: lin('#453f3b') };
 
 /**
  * Tout ce que la scène doit savoir d'un instant. h : l'heure ; couvert, pluie, mouille : 0 à 1.

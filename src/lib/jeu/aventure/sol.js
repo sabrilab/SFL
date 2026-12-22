@@ -113,7 +113,7 @@ export function creerSol(monde = 'nord', U = creerLumiere()) {
         // le caniveau (deux rangs de pavés), puis la chaussée, plus sale au bord
         vec3 rue = bitume(ru, l, s, dist); float can = smoothstep(.30, .27, s) * near; vec2 cg = vec2(ru.x / .2, s / .14); rue = mix(rue, vec3(.17, .165, .155) * (.75 + .45 * h2(floor(cg))) * (1. - .5 * smoothstep(.40, .48, max(abs(fract(cg.x) - .5), abs(fract(cg.y) - .5)))), can * .85); rue *= 1. - .30 * bosse(s, .0, .45);
         z = mix(z, rue, smoothstep(-aa, aa, s0)); z = mix(z, granit * mix(.50, .80, smoothstep(-.06, .0, plan(l + vue.xz / max(-vue.y, .05) * .05))), face);
-        ${monde === 'rio' ? '' : `if (dist < 26.) { float dose = (.20 * bosse(s, .10, .30) + smoothstep(.16, .6, pr4.a) * .20 + vert * .030) * smoothstep(.46, .84, n2.g + n1.g * .25); vec4 fe = feuilles(l, dose${monde === 'tokyo' ? ' * .6' : ''}); z = mix(z, fe.rgb, fe.a * (1. - smoothstep(12., 26., dist))); }`}
+        ${monde === 'rio' ? '' : `if (dist < 26.) { float dose = (.15 * bosse(s, .10, .30) + smoothstep(.16, .6, pr4.a) * .17 + vert * .028) * smoothstep(.46, .84, n2.g + n1.g * .25); vec4 fe = feuilles(l, dose${monde === 'tokyo' ? ' * .6' : ''}); z = mix(z, fe.rgb, fe.a * (1. - smoothstep(12., 26., dist))); }`}
         // la pluie : le sol fonce, les creux se remplissent
         if (uMouille > .01) {
           float creux = texture2D(tBruit, l / 21. + .11).g * .64 + texture2D(tBruit, l / 5.3).g * .36 - .10 * bosse(s, .15, .7) * step(0., s) + vert * .10; flaque = (1. - smoothstep(.36, .42, creux)) * smoothstep(.25, 1., uMouille) * (1. - sable) * (1. - face);

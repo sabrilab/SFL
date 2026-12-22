@@ -5,7 +5,9 @@
 //     artefacts (trois par terrain et par jour, une seule prise chacun, seulement à portée) ;
 //   la balade : les allures, la portée des frappes, et, dans chaque ville, des frappes au hasard qui ne finissent ni dans un
 //     mur, ni dans l'eau ;
-//   les gens : ils marchent, jamais dans un mur, et le joueur ne les traverse pas.
+//   les gens : ils marchent, jamais dans un mur, et le joueur ne les traverse pas ;
+//   le temps : chaque heure et chaque météo de chaque monde donnent une lumière saine, il pleut sans y rester, et les
+//     morceaux de shader de three que la ville corrige sont toujours là.
 import { readFileSync } from "node:fs";
 import { VILLES, creerSolide, lireVille, rueProche } from "../../../src/lib/jeu/aventure/geo.js";
 import { MISSIONS, NATIONS, estRue, tableau } from "../../../src/lib/jeu/aventure/missions.js";
@@ -17,6 +19,8 @@ import { couleur, tenuesDuMatch } from "../../../src/lib/jeu/aventure/couleurs.j
 import { creerBalade, porteeDe } from "../../../src/lib/jeu/aventure/balade.js";
 import { creerPassants } from "../../../src/lib/jeu/aventure/passants.js";
 import { chargerMesures } from "../../../src/lib/jeu/sim/clips.js";
+import { ambiance, creerTemps, DEPARTS_TEMPS, METEOS } from "../../../src/lib/jeu/aventure/temps.js";
+import { MORCEAUX } from "../../../src/lib/jeu/aventure/lumiere.js";
 
 let rates = 0, bons = 0;
 const dire = (ok: boolean, quoi: string) => { if (ok) bons++; else { rates++; console.log("RATÉ ", quoi); } };
@@ -74,4 +78,17 @@ dire(l.length === 3 && new Set(l.map((a) => a.id)).size === 3, "trois artefacts 
 const un = ramasser(neuf as never, T.id, l[0] as never, "2026-12-27"); dire(!!un && ramasser(un as never, T.id, l[0] as never, "2026-12-27") === null && ramasser(un as never, T.id, l[0] as never, "2026-12-28") !== null, "un artefact se prend une fois par jour");
 const F = TERRAINS_LIGUE.find((t) => t.id === "ligue-peronne")!, plus = (jour: string) => { const a = (artefactsDe(F as never, jour) as { stat: string; mot: string; pieces: number }[])[0], p = ramasser(neuf as never, F.id, a as never, jour) as { stats: Record<string, number>; pieces: number }; return `${a.mot.split(" ")[0]} ${p.stats[a.stat]} ${p.pieces - neuf.pieces}`; };
 dire(TERRAINS_LIGUE.length === 2 && plus("2026-12-26") === "+1 1 30" && plus("2026-12-27") === "+3 3 90", "les deux terrains de la ligue, et la finale qui compte triple le 27 décembre");
+// ── le temps qu'il fait ──
+for (const monde of ["nord", "rio", "tokyo"] as const) {
+  let sain = true, midi = 0, minuit = 9;
+  for (let h = 0; h < 24; h += 0.25) for (const m of Object.values(METEOS)) {
+    const a = ambiance({ h, couvert: m.couvert, pluie: m.pluie, mouille: m.pluie, monde }) as { soleil: number[]; couleur: number[]; force: number; zenith: number[]; horizon: number[]; ambiance: { couleur: number[]; force: number }; allume: number; fenetres: number; brume: number[]; expo: number };
+    const v = [...a.soleil, ...a.couleur, a.force, ...a.zenith, ...a.horizon, ...a.ambiance.couleur, a.ambiance.force, a.allume, a.fenetres, ...a.brume, a.expo]; if (!v.every(Number.isFinite) || Math.abs(Math.hypot(...a.soleil) - 1) > 1e-6 || a.soleil[1] < 0.1 || a.force < 0 || a.allume < 0 || a.allume > 1 || a.brume[0] >= a.brume[1]) sain = false;
+    if (h === 12) midi = Math.max(midi, a.allume); if (h === 0) minuit = Math.min(minuit, a.allume);
+  }
+  dire(sain, `${monde} : une heure ou une météo donne une lumière impossible`); dire(midi < 0.05 && minuit > 0.95, `${monde} : les réverbères s'allument la nuit, pas à midi`);
+  for (let g = 0; g < DEPARTS_TEMPS[monde].length; g++) { const [h, m] = DEPARTS_TEMPS[monde][g] as [number, string], t = creerTemps({ monde, graine: g + 1, heure: h, meteo: m }); let pluie = 0, sec = 0, n = 0; for (let k = 0; k < 40 * 60 * 4; k++) { t.avancer(0.25); n++; if (t.T.pluie > 0.5) pluie++; if (t.T.couvert < 0.2) sec++; } dire(pluie / n > 0.05 && pluie / n < 0.45 && sec / n > 0.1, `${monde}, départ ${g} : en quarante minutes, il pleut ${Math.round((pluie / n) * 100)} % du temps, il fait beau ${Math.round((sec / n) * 100)} %`); }
+}
+dire(MORCEAUX.lumieres, "three a changé ses lumières : lumiere.js n'y pose plus l'ombre des maisons");
+
 console.log(`${bons} bons, ${rates} ratés`); process.exit(rates ? 1 : 0);

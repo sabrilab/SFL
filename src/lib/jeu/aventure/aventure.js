@@ -98,7 +98,7 @@ export async function creerAventure(boite, { apparence = null, progression, mond
   async function charger(nom) {
     if (ville?.nom === nom || monteEnCours === nom) return; monteEnCours = nom; charge = 0; const vieille = ville;
     if (vieille) { ville = balade = foule = null; pres.vider(); ombreLoin.vider(); for (const q of missions) { q.place = null; oublierGens(q); } scene.remove(vieille.groupe); vieille.liberer(); sol.uniformes.aVille.value = 0; }
-    const v = await monterVille(nom, sol, { fin, surProgres: (p) => { charge = p; }, preparer: (d) => { const P = placer(nom, d), v0 = VILLES[nom]; for (const q of missions) if (P[q.m.id]) q.place = { ...P[q.m.id], X: v0.x + P[q.m.id].x, Z: v0.z + P[q.m.id].z }; return Object.entries(P).map(([id, p]) => ({ ...p, id })); } });
+    const v = await monterVille(nom, sol, { fin, surProgres: (p) => { charge = p; }, preparer: (d) => { const P = placer(nom, d), v0 = VILLES[nom]; for (const q of missions) if (P[q.m.id]) q.place = { ...P[q.m.id], X: v0.x + P[q.m.id].x, Z: v0.z + P[q.m.id].z }; return [...Object.entries(P).map(([id, p]) => ({ ...p, id })), ...Object.values(P).map((p) => ({ ...atterrir(p, d), r: 3.2, sol: true }))]; } });
     if (fini || monteEnCours !== nom) { v.liberer(); return; }
     panneau.v = v; for (const q of missions) if (q.place) { q.x = q.place.X; q.z = q.place.Z; q.colonne.position.set(q.x, 0, q.z); v.groupe.add((q.enseigne = q.place.porte ? devanture(q.m, q.place.porte) : panneau(q))); }
     scene.add(v.groupe); ville = v; v.o = VILLES[nom]; monteEnCours = null; pres.charger({ geos: v.geos, origine: v.o, lampes: v.lampes, taches: v.taches }); ombreLoin.charger(v.ombres, v.o);
