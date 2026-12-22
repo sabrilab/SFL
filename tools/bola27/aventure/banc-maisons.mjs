@@ -32,6 +32,8 @@ for (const [id, P] of Object.entries(PLANS)) {
     // par la porte, oui ; à travers le mur, ou la porte fermée, non ; et l'on ressort
     const B = (x, z) => { const w = versVille(q, x, z, {}); return [w.x, w.z]; }, bat = { h: 8, genre: 0, p: Float32Array.from([B(-9, 0), B(9, 0), B(9, -16), B(-9, -16)].flat()) }, marcher = (s, l) => { const w = versVille(q, ...l[0], {}), o = {}; for (const but of l.slice(1)) for (let k = 0; k < 900; k++) { versPorte(q, w.x, w.z, o); const dx = but[0] - o.x, dz = but[1] - o.z, d = hypot(dx, dz); if (d < 0.1) break; versVille(q, o.x + (dx / d) * 0.13, o.z + (dz / d) * 0.13, w); s.glisser(w, 0.42, 0); } return versPorte(q, w.x, w.z, o); };
     const s = creerSeuils(creerSolide([bat], []), [q]), a = marcher(s, [[0.2, 4], [0, 0.6], [0, -0.7]]), dedans = s.dedans === q, b = marcher(s, [[0, -0.7], [0.1, 3]]), dehors = s.dedans === null; s.oublier(); const mur = marcher(s, [[2.6, 4], [2.6, -3]]), pasLa = s.dedans === null; q.ouvert = false; s.oublier(); const close = marcher(s, [[0, 4], [0, -3]]);
+    // on entre tout droit : rien ne barre le passage avant que la caméra ait passé la porte à son tour
+    if (!magasin) { q.ouvert = true; s.oublier(); const t = marcher(s, [[0, 2], [0, -2.7]]); dire(t.z < -2.55 && abs(t.x) < 0.35, `${id} (${m}) : un meuble barre l'entrée (arrêté à ${t.z.toFixed(2)}, ${t.x.toFixed(2)})`); q.ouvert = false; s.oublier(); }
     dire(a.z < -0.55 && dedans && b.z > 2.8 && dehors && mur.z > 0.35 && pasLa && close.z > 0.35 && s.dedans === null, `${id} (${m}) : le seuil (entré ${a.z.toFixed(2)} ${dedans}, sorti ${b.z.toFixed(2)} ${dehors}, mur ${mur.z.toFixed(2)}, fermée ${close.z.toFixed(2)})`);
   } dire(h > 2.2, `${id} : trop bas de plafond`);
 }
