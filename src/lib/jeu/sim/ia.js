@@ -245,6 +245,7 @@ export function pasIA(m, j) {
     if (d < 0.9 && d > 1e-6) { it.dx = dx / d; it.dz = dz / d; it.allure = Math.max(it.allure, 0.35); }
   }
   ecarterCoequipiers(m, j, it);
+  croiser(m, j, it);
   if (!it.vaBalle && !it.contenir) contourner(m, j, it);
   // (bola-app#26, lot 2) une balle aérienne qui arrive à sa portée : reprise de volée ou de la tête, ou dégagement
   reprise(m, j, it, nousAvons);
@@ -1070,7 +1071,8 @@ export function contourner(m, j, it) {
   const { ux, uz, d } = best;
   // le côté : choisi au début du contournement (celui de la course voulue), gardé tant que l'obstacle est là (et 0,4 s
   // après) : pas d'hésitation d'un côté à l'autre
-  if (m.t > (j.contourneT ?? -9)) j.contourneCote = (uz * it.dx - ux * it.dz) >= 0 ? 1 : -1;
+  // (22/12 : celui qu'il a déjà pris de loin, croiser)
+  if (m.t > (j.contourneT ?? -9)) j.contourneCote = m.t < (j.croiseT ?? -9) ? -j.croiseCote : (uz * it.dx - ux * it.dz) >= 0 ? 1 : -1;
   j.contourneT = m.t + 0.4;
   const s = j.contourneCote ?? 1;
   const tx = -uz * s, tz = ux * s;
@@ -1078,6 +1080,49 @@ export function contourner(m, j, it) {
   let nx = tx - ux * k, nz = tz - uz * k; const L = hypot(nx, nz) || 1; nx /= L; nz /= L;
   const vx = it.dx * (1 - bw) + nx * bw, vz = it.dz * (1 - bw) + nz * bw, V = hypot(vx, vz) || 1;
   it.dx = vx / V; it.dz = vz / V; it.allure = Math.max(it.allure, 0.6);
+}
+
+/**
+ * Se croiser sans se heurter : jusqu'où il regarde (s), la place qu'il veut entre deux corps (m), le retard de sa course sur
+ * ce qu'il veut (s), les écarts essayés (rad, vers sa droite puis vers sa gauche), combien de temps il garde son côté (s).
+ */
+const CROISE = { horizon: 1, marge: 1.05, retard: 0.1, ecarts: [0, 0.2, 0.4, 0.62, 0.85], garde: 0.35 };
+/**
+ * (22/12) Il regarde où il va : deux courses qui vont se rencontrer s'évitent une seconde avant, d'un petit angle. Avant,
+ * 29 fois par minute, deux joueurs lancés se rentraient dedans (la moitié à plus de 2,5 m/s) et s'arrêtaient net. Neuf
+ * directions autour de la sienne ; pour chacune, l'autre corps qui y gêne le plus (celui qui passera à moins de
+ * CROISE.marge, d'autant plus que c'est bientôt) ; il prend la moins gênée, la plus proche de son idée. À égalité, à
+ * droite : de face, chacun serre à sa droite. Ceux qui se disputent la balle ne s'évitent pas : c'est un duel (contacts.js).
+ */
+export function croiser(m, j, it) {
+  if (!(it.dx || it.dz) || it.allure < 0.2) return;
+  const p = m.balle.possesseur, ux = it.dx, uz = it.dz, s = Math.max(1.5, hypot(j.v.x, j.v.z)), tient = m.t < (j.croiseT ?? -9);
+  let mieux = Infinity, A = 0, gene0 = 0;
+  for (let k = 0; k < 2 * CROISE.ecarts.length - 1; k++) {
+    const a = k ? CROISE.ecarts[(k + 1) >> 1] * (k & 1 ? -1 : 1) : 0, c = cos(a), n = sin(a);
+    const vx = (ux * c + uz * n) * s, vz = (uz * c - ux * n) * s;
+    let gene = 0;
+    for (const o of m.joueurs) {
+      if (o === j || o.absent || o.mode === 'sol') continue;
+      if ((it.vaBalle || it.contenir) && o.e !== j.e && (o.i === p || o.int?.vaBalle)) continue;
+      const rx = o.p.x - j.p.x - (j.v.x - vx) * CROISE.retard, rz = o.p.z - j.p.z - (j.v.z - vz) * CROISE.retard;
+      if (rx * rx + rz * rz > 90) continue;
+      const wx = o.v.x - vx, wz = o.v.z - vz, W2 = wx * wx + wz * wz;
+      if (W2 < 1) continue;
+      const t = -(rx * wx + rz * wz) / W2;
+      if (t < 0.03 || t > CROISE.horizon) continue;
+      const dm = hypot(rx + wx * t, rz + wz * t);
+      if (dm < CROISE.marge) gene = Math.max(gene, (1 - dm / CROISE.marge) * (1.15 - t / CROISE.horizon));
+    }
+    if (!k) { gene0 = gene; if (!gene) return; }
+    const cout = gene * 2.4 + Math.abs(a) * 0.45 + (tient && a * j.croiseCote < 0 ? 0.12 : 0) + (a > 0 ? 0.01 : 0);
+    if (cout < mieux) { mieux = cout; A = a; }
+  }
+  if (!A || !gene0) return;
+  j.croiseCote = Math.sign(A); j.croiseT = m.t + CROISE.garde;
+  // (tourner de A vers sa gauche)
+  const c = cos(A), n = sin(A);
+  it.dx = ux * c + uz * n; it.dz = uz * c - ux * n;
 }
 
 /** Aide de conduite (IA et humains) : la course se règle sur la balle qui file devant, pour la rattraper. */

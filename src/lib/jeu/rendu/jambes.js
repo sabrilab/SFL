@@ -99,7 +99,9 @@ function entreReperes(u, n, u2, n2, out) {
  * Les jambes d'un joueur. perso : creerPersonnage ; versMonde3 : repère du jeu → monde de three.
  * maj(ctx, dt) après la pose du clip et du buste (matrices du monde à jour) ; ctx :
  *   { W (poids des gestes), loco: { poids par cycle }, phase, vitesse, a: Vector3 (accélération, monde), cap (monde),
- *     geste: { appui(pied) → bool, reste(pied) → s } | null, libre (0 → 1 : la part des jambes tenue par ce module),
+ *     geste: { appui(pied) → bool, reste(pied) → s, jeu (rad : ce que le corps peut tourner au-dessus d'un pied posé) } | null,
+ *     libre (0 → 1 : la part des jambes tenue par ce module), pousse (0 → 1 : la part d'un départ) et appuiMin (la part du temps
+ *     au sol qu'il demande), suite: Vector3 | null (l'arrêt : de combien poser le pied plus loin, monde),
  *     saut, balle: { x, y, z } (centre affiché, monde), rayon, contact: { pied, tau, surface, b, d, v } | null,
  *     figure: creerPiedsFigure | null, fig: ce qu'elle lit (le dribble en cours) }.
  */
@@ -216,7 +218,8 @@ export function creerJambes(perso) {
     }
     // ── 2. qui commande les appuis : la foulée, le geste, ou l'arrêt ──
     const s = ctx.vitesse;
-    if (e.bouge ? s < PAS.arret : s > PAS.marche) e.bouge = !e.bouge;
+    const part = !e.bouge && s > PAS.marche;
+    if (part || (e.bouge && s < PAS.arret)) e.bouge = !e.bouge;
     e.immobile = e.bouge ? 0 : e.immobile + dt;
     const FG = ctx.figure ?? null, G = !FG && ctx.W > 0.5 ? ctx.geste : null;
     let g = 0, d = 0, rC = 0, rS = 0, w = 0;
@@ -226,6 +229,8 @@ export function creerJambes(perso) {
       g += p * c.g; d += p * c.d; rC += p * Math.cos(2 * Math.PI * c.r); rS += p * Math.sin(2 * Math.PI * c.r); w += p;
     }
     if (w > 0) { g /= w; d /= w; } else { g = d = 0.4; rC = -1; rS = 0; }
+    // (22/12) au départ, le pied qui pousse reste au sol plus longtemps que dans une course lancée
+    if (ctx.pousse > 0) { const m = ctx.appuiMin; g += (Math.max(g, m) - g) * ctx.pousse; d += (Math.max(d, m) - d) * ctx.pousse; }
     const r = mod1(Math.atan2(rS, rC) / (2 * Math.PI));
     const phase = ctx.phase;
     let dPhase = e.phase == null ? 0 : phase - e.phase; if (dPhase < -1) dPhase += 2; if (dPhase < 0 || dPhase > 0.5) dPhase = 0;
@@ -240,8 +245,15 @@ export function creerJambes(perso) {
     }
     const autre = (P) => pieds[1 - P.i];
     // (22/12) la fiche vient de finir : le pied qu'elle laisse en l'air finit son pas dans la foulée
-    if (e.figure && !FG) for (const P of pieds) { P.saute = false; if (!P.sol) lever(P, 0.24, false); }
-    e.figure = !!FG;
+    // (et celui qu'un geste laisse en l'air : un demi-tour, une frappe ; il se posait là où il était, derrière le corps qui repart)
+    if ((e.figure && !FG) || (e.capture && !G && !FG)) for (const P of pieds) { P.saute = false; if (!P.sol) lever(P, 0.24, false); }
+    e.figure = !!FG; e.capture = !!G;
+    // (22/12) il démarre : le pied que la foulée tient déjà en l'air se lève à cette image, pas au tour d'après (il restait planté
+    // jusqu'à 0,3 s, le corps partait comme une planche) ; un seul : l'autre pousse
+    if (part) {
+      const xg = mod1(phase), xd = mod1(phase - r), lg = xg >= g && Math.abs(xg - 0.5) <= (xd >= d ? Math.abs(xd - 0.5) : 9);
+      pieds[0].saute = !lg; pieds[1].saute = lg || xd < d;
+    }
     // (22/12) un pied qui sort d'un contact en hauteur redescend d'abord (l'écart s'efface en moins d'un dixième de seconde) ; il se
     // plantait d'un coup, de 30 cm de haut
     const enHaut = (P) => {
@@ -301,7 +313,7 @@ export function creerJambes(perso) {
     }
 
     // ── 3. où sont les pieds ──
-    const lg = Math.hypot(ctx.a.x, ctx.a.z), kd = Math.min(PAS.devant, lg > 0 ? PAS.devantMax / lg : 0) * clamp(s / 1.2, 0, 1);
+    const lg = Math.hypot(ctx.a.x, ctx.a.z), kd = ctx.suite ? 0 : Math.min(PAS.devant, lg > 0 ? PAS.devantMax / lg : 0) * clamp(s / 1.2, 0, 1);
     let baisse = 0;
     for (const P of pieds) {
       const longueur = (P.lc + P.lt) * PAS.tendue;
@@ -309,7 +321,7 @@ export function creerJambes(perso) {
         P.tPose += dt;
         // le corps tourne au-dessus de lui : le pied pivote sur l'avant, sans quitter sa place (un demi-tour tout de suite,
         // une course dès que la jambe se tord)
-        const tw = angle(P.lc0 - P.lacet), jeu = FG ? 1.5 * DEG : G ? (G.pivote ? 6 * DEG : 180 * DEG) : e.bouge ? 24 * DEG : PAS.tour * 1.5;
+        const tw = angle(P.lc0 - P.lacet), jeu = FG ? 1.5 * DEG : G ? G.jeu : e.bouge ? 24 * DEG : PAS.tour * 1.5;
         P.tourne = Math.max(0, P.tourne - dt);
         if (Math.abs(tw) > jeu) {
           P.tourne = 0.08;
@@ -354,6 +366,7 @@ export function creerJambes(perso) {
         // la pose visée : celle du clip, plus loin à l'opposé de l'accélération (freinage : devant ; virage : à l'extérieur)
         P.out.copy(P.A);
         P.out.x += P.c0.x * (1 - k) - ctx.a.x * kd * kf; P.out.z += P.c0.z * (1 - k) - ctx.a.z * kd * kf; P.out.y += P.c0.y * (1 - k) * (1 - k);
+        if (ctx.suite) P.out.addScaledVector(ctx.suite, kf); // (22/12, l'arrêt : là où le corps s'arrêtera, pas là où s'arrête la capture)
         if (P.petit) P.out.y += (0.055 + 0.12 * Math.min(0.5, Math.hypot(P.c0.x, P.c0.z))) * 4 * u * (1 - u);
         P.lv = P.lc0 + P.dL * (1 - k); P.tv = P.tc0 + P.dT * (1 - k); P.kR = Math.min(1, P.tAir / 0.08);
         composer(P, P.lv, P.tv, P.kR, P.qOut);
@@ -403,7 +416,7 @@ export function creerJambes(perso) {
     for (const P of pieds) {
       if (ctx.libre < 1) { P.out.lerp(P.A, 1 - ctx.libre); P.qOut.slerp(P.Qf, 1 - ctx.libre); }
       P.kGenou += clamp((FG ? (P.sol ? 0.4 : 0.5) : P.sol ? 0.3 : 0.12) - P.kGenou, -dt * 1.5, dt * (FG ? 4 : 1.5));
-      P.vif = P.enTouche || P.wC > 0 || !!FG || (!!G && !G.pivote);
+      P.vif = P.enTouche || P.wC > 0 || !!FG || (!!G && G.jeu > 90 * DEG);
       jambe(P, qHanches, dt);
       if (P.rase && !P.sol && P.wC <= 0) { planter(P, y0); P.saute = P.xPhase >= (P.i ? d : g); }
       P.vit = dt > 0 ? Math.hypot(P.out.x - P.prec.x, P.out.z - P.prec.z) / dt : 0; P.prec.copy(P.out);

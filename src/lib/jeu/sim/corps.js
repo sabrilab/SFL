@@ -135,6 +135,38 @@ export function piedLoco(j, balle, pied, out) {
   return out;
 }
 
+// ── les appuis d'un départ, d'un freinage, d'une coupe (22/12, Bola : « atteindre un niveau FIFA ») ──
+// Un corps ne démarre, ne freine et ne tourne que par ses pieds, et la foulée le dit : au départ arrêté, un pied se lève à
+// l'instant (celui du côté où il part ; l'autre pousse) et les premiers pas sont courts et vifs, comme les derniers d'un
+// freinage ; quand il coupe sa course, il presse le pas jusqu'à poser le pied extérieur, puis reste un instant de plus dessus,
+// le temps de pousser. Avant, la cadence ne suivait que la vitesse : à l'arrêt, elle était nulle, et le corps partait tout
+// droit, les deux pieds au sol pendant 0,3 s.
+export const APPUIS = {
+  repos: 0.12,             // s : arrêté depuis ce temps-là, il repart d'un vrai premier pas
+  leve: 0.5,               // la phase du pied qui se lève au départ : le milieu de son pas, l'autre vient de se poser
+  depart: 1.95, frein: 2.2, // foulées par seconde des pas d'un départ et d'un freinage francs
+  coupe: 2.4, angle: 0.6,  // m/s, rad : au-delà, un changement de direction se prend sur le pied extérieur
+  presse: 3.1, tient: 0.6, // foulées par seconde au plus pour aller le poser ; la part de la cadence tant qu'il pousse
+};
+const phaseDe = (phase, pied) => { const x = phase - (pied ? 0.5 : 0); return x - Math.floor(x); };
+/** Il part d'un arrêt vers le cap h : le pied du côté où il va se lève tout de suite ; tout droit, celui qui était posé depuis le plus longtemps. */
+function premierPas(j, h) {
+  const d = enrouler(h - j.cap), pied = d > 0.6 ? 0 : d < -0.6 ? 1 : phaseDe(j.phase, 0) > phaseDe(j.phase, 1) ? 0 : 1;
+  j.phase = (APPUIS.leve + (pied ? 0.5 : 0)) % 2; j.immobile = 0;
+}
+/** Les foulées par seconde de ce pas, f étant celles de la course lancée à cette vitesse. */
+function cadenceAppuis(j, s, f) {
+  const a = j.aLong;
+  if (a > 2.5 && s < 5.6) f += (Math.max(f, APPUIS.depart) - f) * clamp((a - 2.5) / 3, 0, 1);
+  else if (a < -5 && s > 0.9) f += (Math.max(f, APPUIS.frein) - f) * clamp((-a - 5) / 5, 0, 1);
+  if (j.coupeP >= 0) {
+    const x = phaseDe(j.phase, j.coupeP);
+    if (!j.coupeE) { if (x < 0.14) j.coupeE = 1; else f = Math.max(f, Math.min(APPUIS.presse, (1 - x) / 0.12)); }
+    if (j.coupeE) { if (x > 0.3 && x < 0.9) j.coupeP = -1; else f *= APPUIS.tient; }
+  }
+  return f;
+}
+
 // ── un joueur ──
 export function creerCorps(i, e, role) {
   const gardien = role === 'G';
@@ -145,6 +177,7 @@ export function creerCorps(i, e, role) {
     g: null,               // le geste en cours (voir lancerGeste)
     cible: 0,              // direction visée pendant un freinage avant pivot
     phase: 0,              // foulée, [0 ; 2)
+    immobile: 0, coupeP: -1, coupeE: 0, // (22/12) arrêté depuis (s) ; la coupe en cours : le pied à planter (-1 : aucune), planté ou pas
     d: 0,                  // déséquilibre
     aLong: 0, aLat: 0,     // accélérations (m/s²), filtrées, pour le buste et le roulis
     solT: 0,               // temps passé au sol
@@ -347,8 +380,26 @@ export function cotePivot(j, delta, s, balle) {
   return cote;
 }
 
+/** (22/12) Le demi-tour en pleine course : son clip, et combien de tours de foulée avant que le pied d'appel soit à sa place. */
+const estVolte = (nom) => nom === 'volte_l' || nom === 'volte_r';
+const attenteVolte = (j, cote) => { const e = C.volte.phase - (j.phase - (cote > 0 ? 0 : 0.5)); return e - Math.floor(e + C.volte.tol); };
+/** Son côté : celui dont le pied d'appel arrive le plus tôt, et le chemin le plus court. */
+function coteVolte(j, delta) {
+  let mieux = Infinity, cote = 1;
+  for (let c = -1; c < 2; c += 2) {
+    const long = delta * c > 0 ? Math.abs(delta) : TAU - Math.abs(delta), k = Math.max(0, attenteVolte(j, c)) + Math.max(0, long - Math.PI) * 0.6;
+    if (k < mieux) { mieux = k; cote = c; }
+  }
+  return cote;
+}
 /** L'allure d'un pivot à la part u du clip : k > 0, l'élan qui reste (part de l'entrée) ; k < 0, la relance (part de la sortie). */
-const allurePivot = (u) => { if (u < C.pivotMort) return 1 - u / C.pivotMort; const k = (u - C.pivotMort) / (1 - C.pivotMort); return -k * (0.5 + 0.5 * k); };
+function allurePivot(u, volte) {
+  const mort = volte ? C.volte.mort : C.pivotMort, tient = volte ? C.volte.tient : 0;
+  if (u < mort) { const x = Math.max(0, (u - tient) / (mort - tient)); return volte ? 1 - x * (0.85 + 0.15 * x) : 1 - x; }
+  // (22/12 : la relance pousse d'abord fort, sur le pied planté ; avant, elle poussait de plus en plus fort jusqu'au bout)
+  const k = (u - mort) / (1 - mort);
+  return -k * (1.35 - 0.35 * k);
+}
 /** Où sera le corps dans h s s'il finit ce qu'il fait : tout droit, à la même vitesse ; en freinant, moins loin ; en pivot, retourné. */
 export function corpsApres(j, h, out) {
   out.x = j.p.x + j.v.x * h; out.z = j.p.z + j.v.z * h;
@@ -356,10 +407,10 @@ export function corpsApres(j, h, out) {
     const s = hypot(j.v.x, j.v.z), t = Math.min(h, Math.max(0, s - C.pivotEntree) / C.freinPlante), k = s > 0.1 ? (0.5 * C.freinPlante * t * t + C.freinPlante * t * (h - t)) / s : 0;
     out.x -= j.v.x * k; out.z -= j.v.z * k;
   } else if (j.mode === 'pivot' && j.g) {
-    const g = j.g, D = g.donnees, n = 6, dt = h / n;
+    const g = j.g, D = g.donnees, n = 6, dt = h / n, volte = estVolte(g.nom);
     out.x = j.p.x; out.z = j.p.z;
     for (let i = 0; i < n; i++) {
-      const k = allurePivot(Math.min(1, (g.t + (i + 0.5) * dt * g.taux) / g.fin)), s = (k > 0 ? D.s0 * k : -D.sortie * k) * dt, a = k > 0 ? D.h0 : D.cible;
+      const k = allurePivot(Math.min(1, (g.t + (i + 0.5) * dt * g.taux) / g.fin), volte), s = (k > 0 ? D.s0 * k : -D.sortie * k) * dt, a = k > 0 ? D.h0 : D.cible;
       out.x += sin(a) * s; out.z += cos(a) * s;
     }
   }
@@ -386,6 +437,7 @@ export function pasCorps(j, dt, balle) {
   if (j.tireF > 0) { j.tireF = Math.max(0, j.tireF - dt); if (j.tireF === 0) j.tirePar = null; }
   if (j.leve > 0) j.leve = Math.max(0, j.leve - dt); // (lot 2) vient de se relever : il se dégage seul des autres
   j.d = Math.max(0, j.d - C.retourDes * dt);
+  if (j.heurt > 0) j.heurt = Math.max(0, j.heurt - dt);
 
   if (j.mode === 'geste' || j.mode === 'sol' || j.mode === 'releve' || j.mode === 'pivot') pasGeste(j, dt);
   else {
@@ -400,8 +452,18 @@ export function pasCorps(j, dt, balle) {
       // (gestes.js décide au même pas : il va la chercher, ou son pied la tourne)
     } else if (j.mode === 'frein') {
       // freinage planté avant le pivot
-      s = Math.max(0, s - C.freinPlante * dt);
-      if (s <= C.pivotEntree) {
+      // (22/12 : assez lancé, et le pied d'appel à sa place : le demi-tour en pleine course)
+      const volte = j.volte && s >= C.volte.v && !balle, attente = volte ? attenteVolte(j, j.pivotCote ?? 1) : 1;
+      if (volte && attente <= C.volte.tol) {
+        const cote = j.pivotCote ?? 1, dd = enrouler(j.cible - h), tour = dd * cote > 0 ? dd : dd + cote * TAU;
+        const g = lancerGeste(j, cote > 0 ? 'volte_l' : 'volte_r', { taux: C.volte.taux, type: 'pivot', donnees: { s0: s, h0: h, tour, cible: j.cible, sortie: Math.min(C.pivotSortie, vc || C.pivotSortie) } });
+        j.mode = 'pivot'; g.cap0 = h; j.cap = h; j.volte = false;
+        s = 0;
+      } else s = Math.max(0, s - C.freinPlante * dt);
+      if (j.mode === 'pivot') { /* (sa vitesse est celle du geste, dès le prochain pas) */ } else if (volte) {
+        j.v.x = sin(h) * s; j.v.z = cos(h) * s; j.cap = h;
+        j.rythme = 0.3; // (il presse son dernier pas pour la prendre)
+      } else if (s <= C.pivotEntree) {
         j.v.x = sin(h) * s; j.v.z = cos(h) * s;
         j.cap = h;
         // (21/12) il tourne du côté du pied qu'il plante : le gauche pour tourner à droite (turn180), le droit pour tourner
@@ -416,8 +478,17 @@ export function pasCorps(j, dt, balle) {
         const t = (s - C.pivotEntree) / C.freinPlante, x = 0.55 - (j.phase - ((j.pivotCote ?? 1) > 0 ? 0.5 : 0)) - cadence(s, balle) * t, e = x - Math.floor(x + 0.5);
         j.rythme = clamp(e / Math.max(0.05, cadence(s, balle) * t), -0.35, 0.5);
       }
+    } else if (j.percee > 0 && j.perceeV > 0) {
+      // (22/12) la poussée de la percée (monde.js) : ses jambes y mettent cinq images
+      const hp = atan2(j.perceeX, j.perceeZ), om = Math.min(C.lacetMax, (2 * aLat) / Math.max(0.1, s));
+      h = s < 0.4 ? hp : h + clamp(enrouler(hp - h), -om * dt, om * dt);
+      s = Math.min(j.perceeV, s + ELAN.percee.a * dt);
+      if (s >= j.perceeV - 1e-6) j.perceeV = 0;
+      j.v.x = sin(h) * s; j.v.z = cos(h) * s;
     } else if (!veut) {
-      s = Math.max(0, s - C.frein * dt);
+      j.coupeP = -1;
+      // (22/12 : le stick lâché, il s'arrête net ; un joueur sans maître, qui regarde le jeu, finit sa course en deux appuis)
+      s = Math.max(0, s - (it?.regard && !balle && !j.gardien ? C.freinIA : C.frein) * dt);
       j.v.x = sin(h) * s; j.v.z = cos(h) * s;
     } else {
       // (le crochet : la course va vers crochetH, quoi que dise le stick, le temps de virer)
@@ -438,11 +509,18 @@ export function pasCorps(j, dt, balle) {
       } else if (!va && !it.contenir && !it.protege && s > C.pivotVitesse && ad > (150 * Math.PI) / 180) {
         j.mode = 'frein';
         j.cible = hv;
-        j.pivotCote = cotePivot(j, enrouler(hv - h), s, balle);
+        // (le temps d'attendre son pied d'appel en freinant, il doit encore être lancé)
+        j.volte = !balle && !j.gardien && s >= C.volte.v && !!CLIPS.volte_l && !!CLIPS.volte_r;
+        if (j.volte) { j.pivotCote = coteVolte(j, enrouler(hv - h)); j.volte = s - (C.freinPlante * Math.max(0, attenteVolte(j, j.pivotCote))) / (1.3 * cadence(s, balle)) >= C.volte.v; }
+        if (!j.volte) j.pivotCote = cotePivot(j, enrouler(hv - h), s, balle);
       } else {
         let vt = vc, freinage = C.frein;
-        if (s < 0.4) h = hv; // au départ arrêté : on part dans la direction voulue
-        else {
+        if (s < 0.4) {
+          h = hv; // au départ arrêté : on part dans la direction voulue
+          if (j.immobile > APPUIS.repos && !balle && !j.gardien) premierPas(j, hv);
+        } else {
+          if (balle || j.gardien || (j.coupeP >= 0 && !j.coupeE && ad < 0.15)) j.coupeP = -1;
+          else if (j.coupeP < 0 && s > APPUIS.coupe && ad > APPUIS.angle) { j.coupeP = delta > 0 ? 1 : 0; j.coupeE = 0; }
           if (ad > Math.PI / 2) { vt = Math.min(vc, 0.5 * s); freinage = C.freinPlante; }
           else if (ad > Math.PI / 4) vt = vc * (1 - (0.35 * (ad - Math.PI / 4)) / (Math.PI / 4));
           const om = Math.min(C.lacetMax, aLat / Math.max(0.1, s));
@@ -453,7 +531,7 @@ export function pasCorps(j, dt, balle) {
         // 5e ; l'élan d'ensemble ne change presque pas ; l'IA et les courses automatiques (au-devant d'une passe) gardent le
         // leur
         const premier = s < 1.4 && vt > 2 && (it.stickHumain ?? 0) > 0.5 ? 2.4 : 1;
-        if (s < vt) s = Math.min(vt, s + C.a0 * j.k.vif * premier * accF * Math.max(0.15, 1 - s / (1.08 * vt)) * dt);
+        if (s < vt) s = Math.min(vt, s + C.a0 * j.k.vif * (j.heurt > 0 ? C.heurt.a : premier) * accF * Math.max(0.15, 1 - s / (1.08 * vt)) * dt);
         else s = Math.max(vt, s - freinage * dt);
         j.v.x = sin(h) * s; j.v.z = cos(h) * s;
       }
@@ -463,7 +541,10 @@ export function pasCorps(j, dt, balle) {
       const sp = hypot(j.v.x, j.v.z);
       let capVoulu = j.cap;
       const r = it?.regard;
-      if ((it?.contenir || it?.protege || sp < 0.6) && r) capVoulu = atan2(r.x - j.p.x, r.z - j.p.z);
+      // (22/12) il s'arrête et le jeu est ailleurs : il ouvre les hanches vers lui en freinant, et finit de côté sur ses appuis ;
+      // avant, il s'arrêtait dans l'axe de sa course, puis pivotait d'un bloc
+      const finit = !!r && sp >= 0.6 && sp < 4.2 && !balle && !j.gardien && !it.contenir && !it.protege && (!veut || vc < 1.6);
+      if ((it?.contenir || it?.protege || sp < 0.6 || finit) && r) capVoulu = atan2(r.x - j.p.x, r.z - j.p.z);
       else if (sp >= 0.6) {
         capVoulu = atan2(j.v.x, j.v.z);
         // (21/12) il va encore chercher sa balle pour tourner : ses épaules et ses hanches s'ouvrent déjà vers où il ira
@@ -477,7 +558,9 @@ export function pasCorps(j, dt, balle) {
       j.ouvre = 0; // (posé par monde.js à chaque pas de jeu ; jamais gardé d'un pas à l'autre : un tireur de corner restait planté)
       const dc = enrouler(capVoulu - j.cap);
       // en course, le buste suit la course (sinon le pied glisse) ; ailleurs, 6 rad/s au plus
-      const maxc = j.gardien ? it?.lacet ?? C.capGardien : j.crochetT > 0 ? 10 : sp >= 0.6 && !(it?.contenir || it?.protege) ? Math.max(C.capMax, Math.min(C.lacetMax, aLat / Math.max(0.1, sp)) * 1.5) : C.capMax;
+      // (22/12 : arrêté sans balle, il se tourne vers le jeu sans se jeter ; heurté, il reprend d'abord son équilibre)
+      const pose = r && sp < 0.6 && !balle && !it.contenir && !it.protege;
+      const maxc = j.gardien ? it?.lacet ?? C.capGardien : j.heurt > 0 ? C.heurt.cap : finit ? C.capArret : pose ? C.capPlace : j.crochetT > 0 ? 10 : sp >= 0.6 && !(it?.contenir || it?.protege) ? Math.max(C.capMax, Math.min(C.lacetMax, aLat / Math.max(0.1, sp)) * 1.5) : C.capMax;
       j.cap = enrouler(j.cap + clamp(dc, -maxc * dt, maxc * dt));
     }
   }
@@ -495,9 +578,43 @@ export function pasCorps(j, dt, balle) {
   const s = hypot(j.v.x, j.v.z);
   if (j.mode === 'loco' || j.mode === 'frein') {
     // (j.rythme : ses derniers pas réglés sur la balle qui arrive, gestes.js attendreControle ; il ne vaut que pour ce pas)
-    j.phase = (j.phase + dt * cadence(s, balle) * (1 + (j.rythme ?? 0))) % 2;
+    // (22/12 : sans balle, ce sont les appuis du départ, du freinage ou de la coupe qui la règlent)
+    const f = cadence(s, balle), r = j.rythme ?? 0;
+    j.phase = (j.phase + dt * (r || balle || j.gardien || j.mode !== 'loco' ? f * (1 + r) : cadenceAppuis(j, s, f))) % 2;
   }
+  if (j.mode !== 'loco') j.coupeP = -1;
+  j.immobile = s < 0.3 ? j.immobile + dt : 0;
   j.rythme = 0;
+}
+
+/** Le raccord d'un geste à la course : au plus long (s), et ceux qui ont le leur. */
+const RACCORD = 0.3, SANS_RACCORD = new Set(['chute', 'roulette', 'semelle', 'saut']);
+/**
+ * (22/12) Un geste qui avance (une frappe, une passe dans la course) prend la vitesse de sa capture sans saut : l'écart avec la
+ * course d'avant s'éteint avant le contact, et se rend en route (la jambe d'appui freine plus, puis moins) ; à l'instant du
+ * contact, le corps est exactement où la capture l'aurait mis, donc le pied aussi. Avant : de 7,3 à 4,9 m/s en trois images.
+ */
+function raccorder(g, dt) {
+  if (g.rac === undefined) {
+    const T = g.impact != null && g.impact > g.debut ? Math.min(RACCORD, (g.impact - g.debut) / g.taux) : 0.16;
+    if (SANS_RACCORD.has(g.type) || T < 0.03) g.rac = null;
+    else g.rac = { T, t: 0, x: g.vx0 - tmp.x, z: g.vz0 - tmp.z };
+  }
+  const R = g.rac;
+  if (!R || R.t >= R.T) return;
+  // (u (1 − u)² : part de l'écart au début, nul au bout)
+  const u0 = R.t / R.T; R.t += dt; const u1 = Math.min(1, R.t / R.T), k = (R.T * (u1 * (1 - u1) * (1 - u1) - u0 * (1 - u0) * (1 - u0))) / dt;
+  tmp.x += R.x * k; tmp.z += R.z * k;
+}
+
+/**
+ * Un autre corps devant (contacts.js) : le geste ne le traverse pas ; il s'en approche de moins en moins vite (22/12 : il
+ * s'arrêtait dessus, repartait et s'arrêtait encore, soixante fois par seconde).
+ */
+function retenir(j) {
+  if (!(j.bloqueT > 0)) return;
+  const B = j.bloque, vn = j.v.x * B.x + j.v.z * B.z - B.v;
+  if (vn > 0) { j.v.x -= vn * B.x; j.v.z -= vn * B.z; }
 }
 
 /** Avance le geste en cours (et la chute, le relevé, le pivot). */
@@ -511,6 +628,7 @@ function pasGeste(j, dt) {
   if (g.rm && !g.gel) {
     vitesseRacine(g.nom, g.t, tmp);
     versMonde(g.cap0, tmp.x * g.taux * g.echelle, tmp.z * g.taux * g.echelle, tmp);
+    raccorder(g, dt);
     if (g.age < 0.12 && (g.type === 'roulette' || g.type === 'semelle' || g.type === 'saut')) { const f = g.age / 0.12; tmp.x = g.vx0 + (tmp.x - g.vx0) * f; tmp.z = g.vz0 + (tmp.z - g.vz0) * f; }
     j.v.x = tmp.x; j.v.z = tmp.z;
     // une chute (ou un trébuchement) : bornée à la vitesse d'avant le contact (+ 1 m/s), et jamais de réaccélération
@@ -522,23 +640,26 @@ function pasGeste(j, dt) {
       g.donnees.vLim = Math.max(0, Math.min(lim, sv) - 4 * dt);
     }
     // un autre corps devant (contacts.js) : le geste ne passe pas au travers
-    if (j.bloqueT > 0) {
-      const vn = j.v.x * j.bloque.x + j.v.z * j.bloque.z;
-      if (vn > 0) { j.v.x -= vn * j.bloque.x; j.v.z -= vn * j.bloque.z; }
-    }
+    retenir(j);
   } else if (g.donnees?.glisse) {
     // une chute (ou une glissade de tacle) sans root motion : le corps file dans sa direction, freiné de 4 m/s², de
     // 7 m/s² (5 pour la glissade, sur le dos) une fois les hanches au sol ; jamais de réaccélération
     const G = g.donnees.glisse, auSol = hancheDe(g) < (g.type === 'tacle' ? 0.55 : 0.4); // (en tacle, la jambe et la main freinent déjà)
-    const sv = Math.max(0, Math.min(g.donnees.vLim, hypot(j.v.x, j.v.z)) - (auSol ? (g.type === 'tacle' ? C.freinGlissade : 7) : 4) * dt);
-    g.donnees.vLim = sv;
-    j.v.x = G.x * sv; j.v.z = G.z * sv;
+    const R = g.donnees.raccord;
+    if (R && g.t < R.T) {
+      // (22/12) il se jette : la course tourne et s'allonge vers la glissade en quelques images (sim/tacles.js, lancerGlisse)
+      const u = g.t / R.T, k = (1 - u) * (1 - u), a = R.h + R.d * k, v = Math.max(0, g.donnees.v0 - 4 * g.t) + R.dv * k;
+      j.v.x = sin(a) * v; j.v.z = cos(a) * v; j.cap = enrouler(R.h + R.dc * k);
+      g.donnees.vLim = Math.max(v, g.donnees.v0 - 4 * g.t);
+    } else {
+      const sv = Math.max(0, Math.min(g.donnees.vLim, hypot(j.v.x, j.v.z)) - (auSol ? (g.type === 'tacle' ? C.freinGlissade : 7) : 4) * dt);
+      g.donnees.vLim = sv;
+      j.v.x = G.x * sv; j.v.z = G.z * sv;
+      if (R) j.cap = R.h;
+    }
     // (une chute ne passe pas à travers un corps debout ; la glissade du tacle, elle, passe dessous : ce sont ses
     // jambes qui touchent, contacts.js)
-    if (j.bloqueT > 0 && g.type !== 'tacle') {
-      const vn = j.v.x * j.bloque.x + j.v.z * j.bloque.z;
-      if (vn > 0) { j.v.x -= vn * j.bloque.x; j.v.z -= vn * j.bloque.z; }
-    }
+    if (g.type !== 'tacle') retenir(j);
   } else if (g.donnees?.plan) {
     // (22/12) un dribble (figures.js) ou un tacle debout (tacles.js) dessiné à la main : le corps suit son trajet, écrit avec les
     // pieds et le ballon
@@ -548,18 +669,16 @@ function pasGeste(j, dt) {
     j.v.x = tmp.x; j.v.z = tmp.z;
     const u = Math.min(1, t1 / 0.16);
     j.cap = enrouler(D.h0 + D.c * fB.cap + D.dcap * (1 - u * u * (3 - 2 * u)));
-    if (j.bloqueT > 0) {
-      const vn = j.v.x * j.bloque.x + j.v.z * j.bloque.z;
-      if (vn > 0) { j.v.x -= vn * j.bloque.x; j.v.z -= vn * j.bloque.z; }
-    }
+    retenir(j);
   } else if (g.type === 'pivot') {
     // le pivot : l'élan meurt sur l'appui planté devant, le corps se retourne au-dessus, puis repart (21/12 : dans la
     // direction voulue ; le rythme de la capture, dont la racine freine puis repart sans jamais s'arrêter net)
     const u = clamp(g.t / duree(g.nom), 0, 1), s0 = g.donnees.s0, h0 = g.donnees.h0;
     // (la courbe du lacet, lue sur le clip qui tourne à droite, 0 → -π ; son miroir tourne pareil, de l'autre côté)
-    const T = CLIPS.turn180?.turn, part = T ? -echantillon(T, T.length, 1, 0, u, 1) / Math.PI : u;
+    const volte = estVolte(g.nom), T = volte ? CLIPS.volte_l.turn : CLIPS.turn180?.turn;
+    const part = !T ? u : volte ? echantillon(T, T.length, 1, 0, u, 1) / T[T.length - 1] : -echantillon(T, T.length, 1, 0, u, 1) / Math.PI;
     j.cap = enrouler(g.cap0 + (g.donnees.tour ?? -Math.PI) * part);
-    const k = allurePivot(u), s = k > 0 ? s0 * k : -g.donnees.sortie * k, a = k > 0 ? h0 : g.donnees.cible;
+    const k = allurePivot(u, volte), s = k > 0 ? s0 * k : -g.donnees.sortie * k, a = k > 0 ? h0 : g.donnees.cible;
     j.v.x = sin(a) * s; j.v.z = cos(a) * s;
   } else {
     // geste sur place (passe arrêtée, frappe arrêtée, contrôle) : le joueur s'arrête sur ses appuis (bola-app#32 : son
@@ -596,7 +715,7 @@ function pasGeste(j, dt) {
       // (22/12) dessiné : ce qui lui reste d'élan le porte par-dessus ses appuis ; un corps devant l'arrête
       const v = g.donnees.v0 * courbe(Rl.vitesse, g.t);
       j.v.x = sin(j.cap) * v; j.v.z = cos(j.cap) * v;
-      if (j.bloqueT > 0) { const vn = j.v.x * j.bloque.x + j.v.z * j.bloque.z; if (vn > 0) { j.v.x -= vn * j.bloque.x; j.v.z -= vn * j.bloque.z; } }
+      retenir(j);
     } else { j.v.x = 0; j.v.z = 0; }
     if (g.t >= (Rl ? g.donnees.debout : (g.donnees?.debout ?? 0.9) * duree(g.nom))) j.recup = Math.min(j.recup, 0.05);
     if (g.t >= g.fin - 1e-6) { if (Rl) j.phase = Rl.phase + (g.donnees.c > 0 ? 0 : 0.5); j.g = null; j.mode = 'loco'; j.leve = 0.5; }

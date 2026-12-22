@@ -166,6 +166,13 @@ function tirages(m, dt) {
   }
 }
 
+/** Le corps le plus gênant autour de j : vers lui (x, z), et à quelle vitesse au plus il s'en approche encore (v). */
+function bloquer(j, x, z, v) {
+  const B = (j.bloque ??= { x: 0, z: 0, v: 0 });
+  if (j.bloqueT > 0 && B.v <= v) return;
+  B.x = x; B.z = z; B.v = v; j.bloqueT = 1;
+}
+
 function pasPaires(m, dt) {
   const J = m.joueurs, rr = 2 * C.rayon;
   for (let a = 0; a < J.length; a++) for (let c = a + 1; c < J.length; c++) {
@@ -175,20 +182,25 @@ function pasPaires(m, dt) {
     if (A.mode === 'sol' || B.mode === 'sol' || A.mode === 'releve' || B.mode === 'releve') continue;
     let nx = B.p.x - A.p.x, nz = B.p.z - A.p.z;
     const d = hypot(nx, nz);
-    if (d >= rr + 0.15 || d < 1e-6) continue;
+    if (d >= rr + C.amortiZone || d < 1e-6) continue;
     nx /= d; nz /= d;
-    epaule(m, A, B, nx, nz, d, dt);
-    dos(m, A, B, nx, nz, d, dt);
-    if (d >= rr + 0.01) continue;
+    if (d < rr + 0.15) { epaule(m, A, B, nx, nz, d, dt); dos(m, A, B, nx, nz, d, dt); }
     // (22/12) qui protège sa balle est campé sur ses appuis : il pèse trois fois plus lourd dans la poussée
     const ia = 1 / (A.m * campe(m, A)), ib = 1 / (B.m * campe(m, B));
-    const pen = rr - d, corr = Math.max(0, Math.min((A.leve ?? 0) > 0 || (B.leve ?? 0) > 0 ? 0.02 : 0.06, 0.95 * pen));
-    // (un corps collé à un panneau ne recule pas : l'autre prend toute la correction)
-    const murA = contreMur(A, -nx, -nz), murB = contreMur(B, nx, nz);
-    const [pa, pb] = parts(A, B, murA, murB, ia, ib);
-    ecarter(A, B, nx, nz, corr, pa, pb);
-    // (le prochain pas d'un geste à root motion ne poussera plus dans l'autre corps)
-    if (pen > 0) { A.bloque = A.bloque ?? { x: 0, z: 0 }; A.bloque.x = nx; A.bloque.z = nz; B.bloque = B.bloque ?? { x: 0, z: 0 }; B.bloque.x = -nx; B.bloque.z = -nz; A.bloqueT = B.bloqueT = 1; }
+    const pen = rr - d, touche = pen > -0.01;
+    if (touche) {
+      const corr = Math.max(0, Math.min((A.leve ?? 0) > 0 || (B.leve ?? 0) > 0 ? 0.02 : 0.06, 0.95 * pen));
+      // (un corps collé à un panneau ne recule pas : l'autre prend toute la correction)
+      const murA = contreMur(A, -nx, -nz), murB = contreMur(B, nx, nz);
+      const [pa, pb] = parts(A, B, murA, murB, ia, ib);
+      ecarter(A, B, nx, nz, corr, pa, pb);
+    }
+    // (le prochain pas d'un geste à root motion ne poussera plus dans l'autre corps : corps.js, retenir)
+    if (pen > -0.3) {
+      const g = Math.max(0, -pen) * C.amorti;
+      bloquer(A, nx, nz, Math.max(0, B.v.x * nx + B.v.z * nz) + g);
+      bloquer(B, -nx, -nz, Math.max(0, -(A.v.x * nx + A.v.z * nz)) + g);
+    }
     const rvx = B.v.x - A.v.x, rvz = B.v.z - A.v.z;
     const vn = rvx * nx + rvz * nz;
     // deux joueurs qui se poussent sur place (chacun voudrait passer) : ils se contournent, l'un de chaque côté
@@ -196,8 +208,10 @@ function pasPaires(m, dt) {
       if ((A.int?.allure ?? 0) > 0.3) { A.v.x += -nz * 18 * dt; A.v.z += nx * 18 * dt; }
       if ((B.int?.allure ?? 0) > 0.3) { B.v.x -= -nz * 18 * dt; B.v.z -= nx * 18 * dt; }
     }
-    if (vn >= 0) continue;
-    const jn = (-(1 + C.restitution) * vn) / (ia + ib);
+    // (22/12) l'approche s'amortit sur les derniers centimètres ; avant, tout s'arrêtait en une image, de 5,7 à 1,1 m/s
+    const trop = -vn - Math.max(0, -pen) * C.amorti;
+    if (trop <= 0) continue;
+    const jn = ((touche ? 1 + C.restitution : 1) * trop) / (ia + ib);
     A.v.x -= jn * nx * ia; A.v.z -= jn * nz * ia;
     B.v.x += jn * nx * ib; B.v.z += jn * nz * ib;
     // frottement tangent
@@ -205,18 +219,28 @@ function pasPaires(m, dt) {
     const jt = clamp(-vt / (ia + ib), -C.frottementCorps * jn, C.frottementCorps * jn);
     A.v.x -= jt * tx * ia; A.v.z -= jt * tz * ia;
     B.v.x += jt * tx * ib; B.v.z += jt * tz * ib;
-    // un choc fort déséquilibre (impulsion par unité de masse)
+    // le choc entier, somme de ses instants : c'est lui qui déséquilibre (impulsion par unité de masse)
+    const K = (m.chocs ??= new Map()), cle = a * 16 + c;
+    let H = K.get(cle);
+    if (!H) K.set(cle, (H = { t: -9, j: 0, a: 0, b: 0, dit: false }));
+    if (m.t - H.t > 0.12) { H.j = H.a = H.b = 0; H.dit = false; }
+    H.t = m.t; H.j += jn;
+    A.corpsT = B.corpsT = m.t; // (pour le rendu : c'est l'autre qui l'arrête, pas ses jambes)
+    // un choc fort déséquilibre
     // (entre coéquipiers, on s'évite : moitié moins)
     const f = A.e === B.e ? 0.5 : 1;
-    const dva = jn * ia, dvb = jn * ib;
+    const dva = (1 + C.restitution) * H.j * ia, dvb = (1 + C.restitution) * H.j * ib;
     // (un joueur lancé dans sa percée tient debout : sim/monde.js, percee)
     // (17/12, la grosse passe : sur six matchs IA, 8 chutes et 11 trébuchements par match venaient de simples chocs de
     // course, un toutes les 8 s de jeu, ce qui fait brouillon) le seuil monte de 1,4 à C.chocSeuil m/s, et un seul
     // choc ne donne jamais plus de C.chocMax de déséquilibre : on trébuche sur un gros choc, on ne tombe que sur deux
     // chocs rapprochés, un tacle ou une charge
-    if (dva > C.chocSeuil && !(A.percee > 0)) desequilibrer(m, A, Math.min(C.chocMax, (f * (dva - C.chocSeuil)) / (2 * C.impDes)), { x: -nx, z: -nz });
-    if (dvb > C.chocSeuil && !(B.percee > 0)) desequilibrer(m, B, Math.min(C.chocMax, (f * (dvb - C.chocSeuil)) / (2 * C.impDes)), { x: nx, z: nz });
-    if (jn * Math.max(ia, ib) > 1.2) m.ev('choc', { a: A.i, b: B.i, force: jn });
+    const desA = Math.min(C.chocMax, (f * (dva - C.chocSeuil)) / (2 * C.impDes)), desB = Math.min(C.chocMax, (f * (dvb - C.chocSeuil)) / (2 * C.impDes));
+    if (desA > H.a && !(A.percee > 0)) { desequilibrer(m, A, desA - H.a, { x: -nx, z: -nz }); H.a = desA; }
+    if (desB > H.b && !(B.percee > 0)) { desequilibrer(m, B, desB - H.b, { x: nx, z: nz }); H.b = desB; }
+    if (!H.dit && Math.max(dva, dvb) > 1.2) { H.dit = true; m.ev('choc', { a: A.i, b: B.i, force: (1 + C.restitution) * H.j }); }
+    // (22/12) heurté, il encaisse avant de repartir : le temps d'un appui (corps.js), la moitié pour celui qu'une main dirige
+    for (const [j, dv] of [[A, dva], [B, dvb]]) if (dv > C.heurt.seuil && !(j.percee > 0)) j.heurt = Math.max(j.heurt ?? 0, Math.min(C.heurt.max, C.heurt.base + C.heurt.par * dv) * (m.humains[j.e] && m.controle[j.e] === j.i ? 0.5 : 1));
   }
 }
 

@@ -368,8 +368,8 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, equ
       // (bola-app#26 : player2, keeper2, celeb2, les clips de tools/jeu-anims.mjs)
       // (bola-app#32, lot A2 : le gardien prend aussi les cycles de course du joueur, pour marcher et courir quand il sort
       // ou revient sur sa ligne ; le paquet est déjà chargé pour les joueurs de champ ; player3 : le saut par-dessus un tacle ;
-      // player4 : la marche, le trot, les attentes)
-      packs: gardien ? ['keeper', 'keeper2', 'player', 'celeb', 'celeb2'] : ['player', 'player2', 'player3', 'player4', 'celeb', 'celeb2'],
+      // player4 : la marche, le trot, les attentes ; player5 : le demi-tour en pleine course, l'arrêt de l'autre pied)
+      packs: gardien ? ['keeper', 'keeper2', 'player', 'celeb', 'celeb2'] : ['player', 'player2', 'player3', 'player4', 'player5', 'celeb', 'celeb2'],
     });
     // (22/12 : leur ombre vient des capsules, rendu/capsules.js, dans les deux stades ; la carte d'ombre est au décor seul)
     perso.racine.traverse((o) => { o.castShadow = false; });

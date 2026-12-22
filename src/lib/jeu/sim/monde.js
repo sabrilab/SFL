@@ -160,7 +160,8 @@ function percee(m, j) {
   // (un demi-tour ne se fait pas d'une poussée : la percée part dans l'axe de la course si l'écart dépasse 100°)
   if (s > 2 && (ux * j.v.x + uz * j.v.z) / s < -0.17) { ux = j.v.x / s; uz = j.v.z / s; }
   const v = Math.max(s, (balle ? P.vBalle : P.v) * 0.8);
-  j.v.x = ux * v; j.v.z = uz * v;
+  // (22/12 : la poussée prend cinq images, corps.js ; avant, de 4,7 à 8,2 m/s et de 100° en une seule)
+  j.perceeX = ux; j.perceeZ = uz; j.perceeV = v;
   j.percee = P.duree; j.perceeT = m.t + P.duree + P.repos; j.perceeTouche = false;
   m.elan[j.e] -= P.cout;
   m.ev('percee', { j: j.i, e: j.e, balle });

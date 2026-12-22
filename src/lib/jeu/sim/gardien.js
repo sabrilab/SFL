@@ -26,7 +26,7 @@
 //   · Après : la balle contre la poitrine, deux pas en avant, tourné vers un partenaire (tenir) ; puis à la main (k_throw,
 //     avec son root motion) ou au pied (k_kick, au-delà de 14 m) : la balle suit la main qui la porte (TRAJETS) et part
 //     quand elle la lâche ; sortie sur une balle libre de sa surface s'il y arrive le premier.
-import { PAS, BALLON, BUT_DL, BUT_H, TERRAIN, butDe, LB } from './constantes.js';
+import { PAS, CORPS as C, BALLON, BUT_DL, BUT_H, TERRAIN, butDe, LB } from './constantes.js';
 import { lancerGeste, mainsA, piedA, versMonde, clamp, enrouler, duree, finirGeste } from './corps.js';
 import { CLIPS, FPS_CLIPS } from './clips.js';
 import { predire } from './ballon.js';
@@ -255,7 +255,9 @@ function prendre(k, nom, y, reste, appel, tauxMax = 3) {
   for (let i = f; i <= Math.min(c.n - 1, P.a * FPS_CLIPS); i++) { const e = Math.abs(c.mains[i * 3 + 1] / 100 - y); if (e < best) { best = e; f = i; } }
   const taux = clamp((f / FPS_CLIPS - P.depuis) / Math.max(0.08, reste), 0.8, tauxMax);
   const g = lancerGeste(k, nom, { taux, depuis: P.depuis / duree(nom), type: 'arret', fin: Math.min(duree(nom), P.fin, f / FPS_CLIPS + 0.9 * taux) });
-  g.donnees = { appel: { x: appel.x / Math.max(0.15, reste), z: appel.z / Math.max(0.15, reste), t: Math.min(reste, 0.3) }, dy: clamp(y - c.mains[f * 3 + 1] / 100, -0.4, 0.4), tVise: f / FPS_CLIPS };
+  // (22/12 : son pas de côté dure jusqu'à la balle ; en un dixième de seconde, un pas ne fait pas plus de 35 cm)
+  const t = clamp(reste, 0.12, 0.34), L = hypot(appel.x, appel.z), kp = L > 3.2 * t ? (3.2 * t) / L : 1;
+  g.donnees = { appel: { x: appel.x * kp, z: appel.z * kp, t }, dy: clamp(y - c.mains[f * 3 + 1] / 100, -0.4, 0.4), tVise: f / FPS_CLIPS };
   return g;
 }
 /**
@@ -321,8 +323,8 @@ function decider(m, k, r) {
   }
   k.cap = meilleur.cap;
   const g = lancerGeste(k, meilleur.nom, { taux: meilleur.taux, type: 'plongeon', depuis: meilleur.elan / duree(meilleur.nom) });
-  const appel = clamp(meilleur.appel, -0.5, 0.5), ta = 0.15;
-  g.donnees = { appel: { x: (meilleur.tx / meilleur.rt) * appel / ta, z: (meilleur.tz / meilleur.rt) * appel / ta, t: ta }, err: meilleur.err, dy: meilleur.dy, tVise: meilleur.i / FPS_CLIPS };
+  const appel = clamp(meilleur.appel, -0.5, 0.5);
+  g.donnees = { appel: { x: (meilleur.tx / meilleur.rt) * appel, z: (meilleur.tz / meilleur.rt) * appel, t: clamp(reste * 0.9, 0.15, 0.28) }, err: meilleur.err, dy: meilleur.dy, tVise: meilleur.i / FPS_CLIPS };
   m.ev('plongeon', { j: k.i, nom: meilleur.nom, err: meilleur.err, tard, x: T.x, y: T.y, t: reste });
   m.stats.plongeons++;
 }
@@ -361,14 +363,21 @@ function chercherPlongeon(k, T, reste, tard = false) {
   return meilleur;
 }
 
-/** Le gardien pendant un arrêt : l'appel de départ (seul déplacement de la racine), puis immobile. */
+/** Le chemin d'un appel à la part u de sa durée : parti à la vitesse d'avant (v0 : m sur toute la durée), arrêté D m plus loin. */
+const chemin = (u, v0, D) => v0 * u * (1 - u) * (1 - u) + D * u * u * (3 - 2 * u);
+/**
+ * Le gardien pendant un arrêt : l'appel de départ (seul déplacement de la racine), puis immobile. (22/12 : il part de sa course
+ * et s'arrête en douceur ; avant, de 0 à 3,3 m/s en une image, puis arrêté net 0,15 s plus tard.)
+ */
 export function pasCorpsGardien(k, dt) {
   const g = k.g;
   if (!g || (g.type !== 'plongeon' && g.type !== 'arret' && g.type !== 'battu')) return false;
   g.age += dt; g.t += dt * g.taux;
   const a = g.donnees?.appel;
-  if (a && g.age <= a.t) { k.v.x = a.x; k.v.z = a.z; }
-  else { k.v.x = 0; k.v.z = 0; }
+  if (a) {
+    const u0 = Math.min(1, (g.age - dt) / a.t), u1 = Math.min(1, g.age / a.t);
+    k.v.x = (chemin(u1, g.vx0 * a.t, a.x) - chemin(u0, g.vx0 * a.t, a.x)) / dt; k.v.z = (chemin(u1, g.vz0 * a.t, a.z) - chemin(u0, g.vz0 * a.t, a.z)) / dt;
+  } else { const s = hypot(k.v.x, k.v.z), f = s > 0 ? Math.max(0, s - C.freinPlante * dt) / s : 0; k.v.x *= f; k.v.z *= f; }
   k.p.x += k.v.x * dt; k.p.z += k.v.z * dt;
   if ((g.type === 'arret' || g.type === 'battu') && g.t >= g.fin) finirGeste(k);
   return true;

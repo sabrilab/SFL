@@ -70,26 +70,39 @@ export const CORPS = {
   vProtege: 2.4,                    // m/s : en protégeant la balle
   a0: 9,                            // m/s² : poussée d'accélération à l'arrêt, a(v) = a0 (1 − v / (1,08 v_cible))
   frein: 16, freinPlante: 16,       // m/s² : arrêt au relâché du stick (net), freinage sur appuis plantés (coupe, demi-tour)
+  freinIA: 11,                      // (22/12) m/s² : celui d'un joueur que personne ne tient au stick, sans balle : il s'arrête en deux appuis, pas d'un coup
+  capArret: 5.5,                    // (22/12) rad/s : il freine et regarde ailleurs : ses hanches s'ouvrent pendant qu'il freine
   freinGeste: 9,                    // m/s² : un geste sur place (passe, frappe, contrôle arrêtés) : l'ancien freinage planté
   aLat: 18,                         // m/s² : accélération latérale max ; rayon r(v) = v² / aLat
   lacetMax: 16,                     // rad/s : rotation de la course à l'arrêt ; ω = min(16, aLat / v)
   capMax: 12,                       // rad/s : rotation du buste (orientation), indépendante de la vitesse
+  capPlace: 7,                      // rad/s : arrêté, sans balle, il se tourne vers le jeu (22/12 : 12 avant, un demi-tour en deux dixièmes)
   capGardien: 7,                    // (22/12) rad/s : celle du gardien, qui va de côté et en arrière sans se retourner
   pivotAngle: (110 * Math.PI) / 180, pivotVitesse: 2.8, pivotEntree: 3.4,
   // (21/12) le demi-tour lancé : la capture jouée 1,9 fois (0,35 s) ; l'élan meurt jusqu'à pivotMort (part du clip), le corps
   // passe au-dessus de l'appui planté, puis repart dans la direction voulue, jusqu'à 3,8 m/s. Avant : arrêté net en 0,09 s,
   // immobile 0,09 s, puis relancé de 0 à 4,2 m/s en 0,12 s, les deux pieds en l'air
   pivotTaux: 1.9, pivotMort: 0.42, pivotSortie: 3.8,
+  // (22/12) lancé à plus de v m/s, sans balle : le demi-tour en pleine course (capture « change_direction », volte_l et son
+  // miroir) : il s'ouvre de côté, plante le pied loin devant, le bassin bas, la main au ras du sol, et repart. phase : celle de
+  // son pied d'appel quand la capture commence (tol : à combien près) ; tient, mort : parts du clip où il court encore, où il
+  // est arrêté
+  volte: { v: 4.4, taux: 1.85, phase: 0.37, tol: 0.08, tient: 0.1, mort: 0.565 },
   balleV: 0.90, balleLat: 0.85,     // pénalités balle au pied (vitesse max, accélération latérale)
   retourDes: 1.5,                   // 1/s : le déséquilibre revient vers 0
   impDes: 1.6,                      // m/s : impulsion (par unité de masse) d'un déséquilibre complet
   trebuche: 0.75, chute: 1.0,       // seuils de déséquilibre
   chocSeuil: 1.9, chocMax: 0.8,     // un choc de course : m/s reçus avant de déséquilibrer, et le plus qu'un seul choc donne (17/12)
+  // (22/12) heurté à plus de seuil m/s : base + par × m/s reçus, max s au plus, où il pousse (a) et se tourne (cap, rad/s) moins
+  heurt: { seuil: 1.5, base: 0.1, par: 0.05, max: 0.32, a: 0.35, cap: 4 },
   solChute: 0.6,                    // s au sol après une chute, avant le relevé (correctifs #32 : 0,9 ; relevé rapide)
   freinGlissade: 7.5,               // m/s² : le tacle glissé sur le gazon (bola-app#26 ; correctifs : 4,5 → 7,5, ~0,9 s et ~3 m au lieu de 1,3 s et 5,4 m)
   vGlissade: [3.2, 7.6],               // m/s : la vitesse de la glissade au départ (bornes ; bola-app#32, lot A2 : 1,2 + 0,95 × la course, 7 avant)
   forceEpaule: 900,                 // N
   restitution: 0.15, frottementCorps: 0.3,
+  // (22/12) deux corps ne s'arrêtent pas net l'un contre l'autre : à g m de se toucher, ils ne s'approchent pas plus vite que
+  // amorti × g m/s (les bras, le buste et un appui prennent le choc en un dixième de seconde) ; zone : d'où on le regarde (m)
+  amorti: 14, amortiZone: 0.6,
   hanche: 0.957,                    // m : hanche du footballeur Ch38 (clips en hanches)
 };
 
@@ -218,7 +231,7 @@ export const ELAN = {
   parSeconde: 0.012,                // la jauge monte seule : pleine en 83 s sans rien faire
   gains: { controle: 0.04, vol: 0.16, epaule: 0.10, arret: 0.10, contre: 0.06, geste: 0.10, uneDeux: 0.10, butEncaisse: 0.30, charge: 0.08 },
   vitesse: 0.09,                    // part de vitesse de pointe en plus, jauge pleine (7,4 → 8,1 m/s)
-  percee: { cout: 1 / 3, duree: 0.32, v: 10.2, vBalle: 8.6, portee: 1.05, desequilibre: 0.8, balle: 6.5, repos: 0.9 },
+  percee: { cout: 1 / 3, duree: 0.32, a: 48, v: 10.2, vBalle: 8.6, portee: 1.05, desequilibre: 0.8, balle: 6.5, repos: 0.9 },
   frappe: { cout: 2 / 3, seuil: 0.85, v: 1.26, erreur: 0.5 }, // la frappe surpuissante : 26 % plus vite, deux fois plus droite
 };
 

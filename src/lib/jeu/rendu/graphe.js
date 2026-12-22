@@ -20,14 +20,18 @@
 //     dernière pose du geste est aussi en appui dans le cycle de course (dureeSortie), entre 0,12 et 0,35 s (0,6 à
 //     0,8 s au trot lent) ;
 //   · pendant son fondu de sortie, un clip continue à son rythme (le geste se termine, il ne se fige pas).
+//
+// (22/12) Un joueur de champ, lui, a ses jambes (rendu/jambes.js) : son départ est un cycle de course (start, animateur.js) et
+// son seul état de rendu est l'arrêt (rendu/elan.js creerArrets) ; ce qui suit ne vaut que sans elles (pas : false).
 import { CLIPS } from '../sim/clips.js';
 import { longueurFoulee } from '../sim/corps.js';
+import { creerArrets } from './elan.js';
 
 const clamp = (x, a, b) => (x < a ? a : x > b ? b : x);
 
 /** Les durées de fondu (s) d'une catégorie à l'autre ; « * » : toute autre. */
 export const FONDUS = {
-  loco: { geste: 0.1, chute: 0.11, tacle: 0.1, pivot: 0.1, depart: 0.12, arret: 0.15, demitour: 0.12, fete: 0.3, gardien: 0.12, '*': 0.12 },
+  loco: { geste: 0.1, chute: 0.11, tacle: 0.1, pivot: 0.1, depart: 0.12, arret: 0.12, demitour: 0.12, fete: 0.3, gardien: 0.12, '*': 0.12 },
   depart: { loco: 0.22, '*': 0.1 },
   arret: { loco: 0.25, depart: 0.15, '*': 0.1 },
   demitour: { loco: 0.2, depart: 0.15, '*': 0.1 },
@@ -65,8 +69,9 @@ export function calage(nom) {
   return CLIPS[nom]?.appuis?.[0]?.[0]?.[0] ?? 0;
 }
 /** La part du cycle nom à la phase de foulée φ (comme corps.js, piedLoco). */
+const DEUX = new Set(['drib', 'start']); // (ces captures font deux foulées)
 export function partCycle(nom, phase) {
-  return nom === 'drib' ? (((phase / 2) + calage(nom)) % 1 + 1) % 1 : ((phase % 1) + calage(nom)) % 1;
+  return DEUX.has(nom) ? (((phase / 2) + calage(nom)) % 1 + 1) % 1 : ((phase % 1) + calage(nom)) % 1;
 }
 /** La hauteur (m) du pied p d'un clip au temps t (table des pieds). */
 export function hauteurPied(nom, t, p) {
@@ -135,7 +140,8 @@ function inverser(tab, n, stride, off, v, dur) {
  */
 export function creerGraphe({ gardien = false, pas = false } = {}) {
   const g = { etat: 'loco', depuis: 0, clip: null, d0: 0, cap0: 0, tour: 0, dist: 0, repos: 9 };
-  let sPrec = 0, capPrec = null;
+  let sPrec = 0, capPrec = null, phPrec = null;
+  const arrets = pas ? creerArrets() : null;
   // (correctifs #26) repos : le temps depuis la sortie d'un état autre que la course (geste, départ, arrêt…) ; on n'y
   // rentre (départ, arrêt, demi-tour) pas avant 0,3 s, et on y reste 0,12 à 0,15 s au moins (sinon six états en
   // 0,12 s entre 0,3 et 0,9 m/s : le graphe hésitait)
@@ -149,12 +155,14 @@ export function creerGraphe({ gardien = false, pas = false } = {}) {
     if (capPrec != null) { dcap = e.cap - capPrec; while (dcap > Math.PI) dcap -= 2 * Math.PI; while (dcap < -Math.PI) dcap += 2 * Math.PI; }
     capPrec = e.cap;
     const sP = sPrec; sPrec = s;
+    let dph = phPrec == null ? 0 : e.phase - phPrec; if (dph < -1) dph += 2; phPrec = e.phase;
     // un geste de la simulation : il commande
+    if (e.geste && arrets) arrets.etat.nom = null;
     if (e.geste) return rend(categorie(e.mode, e.geste.type), { nom: e.geste.nom, t: e.geste.t });
     if (gardien) return rend('loco', null);
     // (21/12) avec le rig des jambes (rendu/jambes.js), le départ, l'arrêt, le demi-tour et le freinage avant le pivot sont
     // de vrais pas posés dans le monde, à la vitesse et à l'accélération du moment : plus de clip à caler dessus
-    if (pas) return rend('loco', null);
+    if (pas) { const c = arrets.maj(e, s, dt > 0 ? dph / dt : 0, dt); return c ? rend('arret', c) : rend('loco', null); }
     // (bola-app#32, lot A) le freinage planté avant le demi-tour lancé (mode « frein », 0,1 à 0,3 s désormais) est déjà le
     // début du pivot : le clip turn180 posé à son début (appuis écartés), puis le pivot de la simulation le joue ; avant,
     // un bref état « course » s'intercalait entre l'arrêt et le pivot
@@ -204,5 +212,5 @@ export function creerGraphe({ gardien = false, pas = false } = {}) {
     }
     return rend('loco', null);
   }
-  return { maj, get etat() { return g.etat; } };
+  return { maj, arret: arrets?.etat ?? null, get etat() { return g.etat; } };
 }

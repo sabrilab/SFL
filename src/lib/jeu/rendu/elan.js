@@ -1,0 +1,126 @@
+// L'élan d'un corps : de combien il se penche, s'assied et ouvre les bras quand il pousse, quand il freine et quand il
+// coupe sa course (22/12, Bola : « atteindre un niveau FIFA », « avoir la même structure et même meilleur »).
+//
+// Un corps qui accélère tient en équilibre parce qu'il penche : à l'équilibre, la ligne de ses appuis à son bassin fait
+// avec la verticale un angle de atan(a / g), 42° pour les 9 m/s² d'un départ, 58° pour les 16 m/s² d'un arrêt net. Un vrai
+// joueur en prend un tiers à la moitié avec le corps entier, le reste avec ses pieds (posés loin, à l'opposé) et avec son
+// bassin, qui descend. Avant, le corps ne prenait que 13 à 18° et ne descendait que de 6 cm : il démarrait debout et
+// s'arrêtait comme une planche.
+//
+//   · elanCorps : ces lois, sans ressort (rendu/animateur.js les filtre) ;
+//   · creerChoc : le buste qui continue sa course quand un autre corps arrête le bassin ;
+//   · creerArrets : l'arrêt d'un joueur lancé, joué par une vraie capture (stop, et son miroir stop_r pour l'autre pied) :
+//     le pied qui est en l'air se plante loin devant, le bassin s'assied, le buste passe par-dessus, puis il se relève. Le
+//     corps, lui, avance comme la simulation le veut : la capture dit seulement la pose, et le pied se plante là où il
+//     faudra que le corps s'arrête (suite, lu par rendu/jambes.js).
+//
+// Sans three ni DOM ; aucune allocation par image.
+import { CLIPS } from '../sim/clips.js';
+import { CORPS } from '../sim/constantes.js';
+
+const DEG = Math.PI / 180, G = 9.81;
+const clamp = (x, a, b) => (x < a ? a : x > b ? b : x);
+const part = (x, a, b) => clamp((x - a) / (b - a), 0, 1);
+const ecartCap = (a) => { let d = a; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI; return d; };
+
+/** Les parts de l'angle d'équilibre que prend le corps, et ce que prennent les genoux et les bras. */
+export const PENTES = {
+  pousse: 0.42, frein: 0.3, coupe: 0.37,        // le corps entier : vers l'avant, en arrière, dans le virage
+  dosPousse: 0.22, dosFrein: 0.24,              // le buste, au-dessus : il s'engage au départ ; il se replie quand les jambes freinent
+  depart: 40 * DEG, course: 12 * DEG, engage: 0.55, // le buste dans la capture du départ ; ce qu'on en garde lancé ; et de plus, par rad d'équilibre
+  assisCoupe: 0.11, assisFrein: 0.12, assisDepart: 0.03, // m : le bassin qui descend
+  brasCoupe: 40 * DEG, brasFrein: 26 * DEG,     // les bras qui s'ouvrent
+};
+
+/**
+ * Les cibles du corps. al (vers l'avant), at (vers sa gauche) : m/s² ; start : la part du cycle de départ, qui porte déjà sa
+ * propre pente (rendu/animateur.js). Écrit out : bascule (+ en avant), roule (+ vers sa droite), dos (le buste sur le bassin),
+ * redresse (de combien relever la capture du départ), assis (m), gauche et droite (les bras).
+ */
+export function elanCorps(al, at, start, out) {
+  const P = PENTES, av = al > 0 ? Math.atan(al / G) : 0, ar = al < 0 ? Math.atan(-al / G) : 0, lat = Math.atan(Math.abs(at) / G);
+  out.bascule = av * P.pousse * (1 - start) - ar * P.frein;
+  out.roule = -Math.sign(at) * lat * P.coupe;
+  out.dos = av * P.dosPousse * (1 - start) + ar * P.dosFrein;
+  out.redresse = start * Math.max(0, P.depart - P.course - P.engage * av);
+  out.assis = Math.max(P.assisCoupe * part(Math.abs(at), 4, 15), P.assisFrein * part(-al, 4, 14), P.assisDepart * part(al, 3, 9));
+  const f = P.brasFrein * part(-al, 3, 13);
+  out.gauche = P.brasCoupe * part(-at, 2, 13) + f; out.droite = P.brasCoupe * part(at, 2, 13) + f;
+  return out;
+}
+
+/** Le choc : ce qu'une vitesse perdue d'un coup (un corps en heurte un autre) donne au buste. */
+export const CHOC = {
+  jambes: 8,              // m/s² : ce que ses jambes prennent pendant le choc ; le reste, c'est le buste
+  levier: 0.45, w: 9.5, zeta: 0.6, // m : la hauteur du buste ; rad/s, sans unité : le ressort du dos, qui dépasse une fois
+  bras: 0.9, genoux: 0.16, // rad de bras par rad de buste ; m de bassin par rad de buste
+};
+/**
+ * Le buste continue sa course quand le bassin est arrêté (22/12 : deux joueurs lancés s'arrêtaient l'un contre l'autre debout
+ * et droits, de 5,6 à 1,1 m/s en une image). maj(vx, vz, dt, saut, touche) : la vitesse du corps (repère du jeu), et si un autre
+ * corps le touche → c.x, c.z : de combien (rad) le buste part vers x et vers z.
+ */
+export function creerChoc() {
+  const c = { x: 0, z: 0, vx: 0, vz: 0, px: null, pz: 0 };
+  c.maj = (vx, vz, dt, saut, touche) => {
+    if (saut || dt <= 0) { if (saut) { c.x = c.z = c.vx = c.vz = 0; } c.px = vx; c.pz = vz; return c; }
+    if (c.px != null && touche) {
+      const dx = c.px - vx, dz = c.pz - vz, d = Math.hypot(dx, dz), e = d - CHOC.jambes * dt;
+      if (e > 0) { c.vx += ((dx / d) * e) / CHOC.levier; c.vz += ((dz / d) * e) / CHOC.levier; }
+    }
+    c.px = vx; c.pz = vz;
+    if (!c.x && !c.z && !c.vx && !c.vz) return c;
+    const n = Math.max(1, Math.ceil(dt * 120)), h = dt / n, k = CHOC.w * CHOC.w, a = 2 * CHOC.zeta * CHOC.w;
+    for (let i = 0; i < n; i++) { c.vx += (-k * c.x - a * c.vx) * h; c.vz += (-k * c.z - a * c.vz) * h; c.x += c.vx * h; c.z += c.vz * h; }
+    if (Math.abs(c.x) + Math.abs(c.z) < 1e-3 && Math.abs(c.vx) + Math.abs(c.vz) < 1e-2) c.x = c.z = c.vx = c.vz = 0;
+    return c;
+  };
+  return c;
+}
+
+/** La part du temps qu'un pied reste au sol pendant un départ, à la vitesse s : il pousse longtemps, puis de moins en moins. */
+export const appuiDepart = (s) => clamp(0.5 - 0.05 * s, 0.2, 0.48);
+
+/** Les réglages de l'arrêt. */
+export const ARRET = {
+  vMin: 1.7, vMax: 4.9,   // m/s : entre ces vitesses, la capture prend la main (au-dessus, les derniers pas de course freinent encore)
+  frein: 5,               // m/s² : il freine pour de bon
+  axe: 35 * DEG,          // sa course et son cap : la même direction, à cet angle près
+  face: 45 * DEG,         // ce qu'il regarde est devant lui, à cet angle près (sinon il s'arrête de côté, sim/corps.js)
+  tot: 0.045, tard: 0.02, // s : le pied qui va se planter doit avoir encore ce temps-là ; et la capture l'attend de tant au plus
+  tourne: 38 * DEG,       // au-delà, il se tourne déjà vers autre chose : la course reprend la main
+  sortie: 0.96,           // la part de la capture où il est de nouveau debout
+};
+/** Le premier appui d'un clip pour ce pied (part du clip) : là où il se plante. */
+const plante = (nom, pied) => CLIPS[nom]?.appuis?.[pied]?.find(([a]) => a > 0.05)?.[0] ?? 0.2;
+
+/**
+ * L'arrêt d'un joueur de champ. maj(e, s, dPhase, dt) → null, ou { nom, t } (le clip et son temps) ; suite : de combien (m) le pied
+ * qui se plante doit aller plus loin (+) ou moins loin (−) que dans la capture, le long de la course (dx, dz).
+ */
+export function creerArrets() {
+  const A = { nom: null, t: 0, cap: 0, suite: 0, dx: 0, dz: 1, clip: { nom: null, t: 0 } };
+  function maj(e, s, dPhase, dt) {
+    if (A.nom) {
+      A.t += dt;
+      const c = CLIPS[A.nom];
+      const reparti = !e.stoppe && (s > 0.5 || (e.aLong ?? 0) > 1.5);
+      if (e.saut || e.balle || e.mode !== 'loco' || reparti || Math.abs(ecartCap(e.cap - A.cap)) > ARRET.tourne || A.t >= c.dur * ARRET.sortie) { A.nom = null; A.suite = 0; return null; }
+    } else {
+      if (e.saut || e.balle || !e.stoppe || e.mode !== 'loco' || s < ARRET.vMin || s > ARRET.vMax || (e.aLong ?? 0) > -ARRET.frein || !CLIPS.stop) return null;
+      if (Math.abs(ecartCap(Math.atan2(e.vx, e.vz) - e.cap)) > ARRET.axe || Math.abs(ecartCap(e.ecartR ?? 0)) > ARRET.face) return null;
+      // le pied qui se plantera : celui qui est en l'air et se pose le premier, s'il a encore le temps d'aller loin devant
+      const x = e.phase - Math.floor(e.phase), xg = x < 0.5 ? x + 0.5 : x, pied = x < 0.5 && CLIPS.stop_r ? 1 : 0, nom = pied ? 'stop_r' : 'stop';
+      const reste = (1 - (pied || x >= 0.5 ? xg : x)) / Math.max(1, dPhase), tp = plante(nom, pied) * CLIPS[nom].dur;
+      if (reste < ARRET.tot || reste > tp + ARRET.tard) return null;
+      A.nom = nom; A.t = Math.max(0, tp - reste); A.cap = e.cap; A.pied = pied; A.dx = e.vx / s; A.dz = e.vz / s;
+    }
+    // où le corps s'arrêtera, et où la capture s'arrête : le pied se plante de la différence plus loin
+    const c = CLIPS[A.nom], tp = plante(A.nom, A.pied) * c.dur, av = Math.max(0, tp - A.t);
+    const vp = Math.max(0, s - CORPS.frein * av), n = c.n - 1, i = Math.round((tp / c.dur) * n);
+    A.suite = clamp((vp * vp) / (2 * CORPS.frein) - (c.root[n * 2 + 1] - c.root[i * 2 + 1]), -0.4, 0.3) * (A.t < tp + 0.05 ? 1 : 0);
+    A.clip.nom = A.nom; A.clip.t = A.t;
+    return A.clip;
+  }
+  return { maj, etat: A };
+}

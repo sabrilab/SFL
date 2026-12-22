@@ -74,6 +74,14 @@ export const PACKS = {
     // le demi-tour lancé vers la gauche (turn180, du paquet player, tourne vers la droite, planté sur le pied gauche)
     turn180_l: O('running_turn_180', { unturn: true, mirror: true }),
   },
+  // (22/12, Bola : « atteindre un niveau FIFA » ; les départs, les freinages et les coupes, à gauche comme à droite) le
+  // demi-tour en pleine course : change_direction, il s'assied sur ses appuis, une jambe plantée loin, la main au ras du sol,
+  // et repart (0,3 à 1,5 s ; par sa gauche, son miroir par sa droite) ; et l'arrêt de run_to_stop, l'autre pied devant
+  player5: {
+    volte_l: O('change_direction', { from: 0.3, to: 1.5, unturn: true }),
+    volte_r: O('change_direction', { from: 0.3, to: 1.5, unturn: true, mirror: true }),
+    stop_r: O('run_to_stop', { mirror: true }),
+  },
   keeper2: {
     k_catch_std: O('goalkeeper_catch (1)'),
     k_high: O('goalkeeper_catch (2)'),

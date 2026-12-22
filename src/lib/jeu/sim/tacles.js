@@ -327,23 +327,31 @@ function lancerGlisse(m, j) {
     const e = porte + 0.4 * clamp((cote * k) / 0.4, -1, 1) + (k > 0 ? 0.05 : 0);
     if (e < mieux) { mieux = e; c = k; }
   }
-  let bx = b.p.x, bz = b.p.z, hb = j.cap;
-  for (let k = 0; k < 3; k++) {
+  // (22/12) il ne tourne pas d'un coup : sa course (hc, s) rejoint la glissade en RAC.T s, et la visée en tient compte ; avant, de
+  // 48° en une image à 7 m/s
+  const hc = s > 0.6 ? atan2(j.v.x, j.v.z) : j.cap;
+  let bx = b.p.x, bz = b.p.z, hb = j.cap, ox = 0, oz = 0;
+  for (let k = 0; k < 4; k++) {
     // (le corps vise à côté de la balle : c'est le pied, décalé de côté, qui doit passer dessus ; la direction vise où sera la
     // balle quand le pied y arrive)
     const d0 = hypot(bx - j.p.x, bz - j.p.z), T0 = clamp(d0 / v0, 0.2, 0.6); chevilleS(T0, t1);
-    const dec = c * (t1.x - 0.03), cx = bx - dec * cos(hb), cz = bz + dec * sin(hb);
+    const dec = c * (t1.x - 0.03), cx = bx - dec * cos(hb) - ox, cz = bz + dec * sin(hb) - oz;
     hb = atan2(cx - j.p.x, cz - j.p.z);
+    if (Math.abs(enrouler(hb - hc)) >= RAC.max && s >= 2) hb = enrouler(hc + RAC.max * Math.sign(enrouler(hb - hc)));
     const L = Math.max(0, hypot(cx - j.p.x, cz - j.p.z) - t1.z - GLISSE.touche);
     // le temps pour couvrir L en glissant (v0 t − a t² / 2 = L), sinon le bout de la glissade
     const disc = v0 * v0 - 2 * a * L, T = disc > 0 ? (v0 - Math.sqrt(disc)) / a : v0 / a;
     rencontre(b, j, T, eR); bx = eR.x; bz = eR.z;
+    // (où le raccord l'emmène de travers)
+    ox = oz = 0; const d = enrouler(hc - hb);
+    for (let q = 0; q < 6; q++) { const w = 1 - (q + 0.5) / 6, a = hb + d * w * w, v = v0 + (s - v0) * w * w; ox += ((sin(a) * v - sin(hb) * v0) * RAC.T) / 6; oz += ((cos(a) * v - cos(hb) * v0) * RAC.T) / 6; }
   }
-  j.cap = Math.abs(enrouler(hb - j.cap)) < 1.4 || s < 2 ? hb : j.cap;
-  lancerGeste(j, 'slide', { type: 'tacle', fin: 9, impact: GLISSE.balaie, donnees: { F: GLISSE, c, vLim: v0, v0, glisse: { x: sin(j.cap), z: cos(j.cap) }, commande: 'tacle' } });
+  const raccord = { T: RAC.T, h: hb, d: enrouler(hc - hb), dc: enrouler(j.cap - hb), dv: s - v0 };
+  lancerGeste(j, 'slide', { type: 'tacle', fin: 9, impact: GLISSE.balaie, donnees: { F: GLISSE, c, vLim: v0, v0, raccord, glisse: { x: sin(hb), z: cos(hb) }, commande: 'tacle' } });
   j.mode = 'sol'; j.solT = 0; j.recup = 3;
-  j.v.x = sin(j.cap) * v0; j.v.z = cos(j.cap) * v0;
 }
+/** Le raccord de la course à la glissade : sa durée (s), et de combien elle peut se détourner (rad). */
+const RAC = { T: 0.16, max: 1.05 };
 
 /** Le balayage d'un tacle glissé : la jambe tendue, du genou à la semelle, prend la balle et les jambes ; le genou replié aussi. */
 function pasGlisse(m, j) {
