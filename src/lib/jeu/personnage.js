@@ -17,6 +17,7 @@ import { makeRig, clipsFor, boneKey } from './library.js';
 import { matiere, plierCou } from './rendu/materiaux.js';
 import { preparerOs } from './rendu/lumiere.js';
 import { maillotPour } from './maillot.js';
+import { prolongerCou } from './cou.js';
 
 const HAUTEUR = 1.8; // taille d'un joueur (m)
 const RAYON_TETE_KIT = 0.127; // m : la demi-hauteur (menton → sommet) de la tête du kit : 27,6 cm, 15 % de plus que nature (le style de la jaquette)
@@ -474,10 +475,19 @@ export async function creerPersonnage({ modele = 'homme', tenue = 'noirs', tete 
     // (22/12) la tête vit : elle suit l'os de la tête, son cou plie (materiaux.js plierCou) ; des matières à elle, le pli
     // est propre à chaque joueur (les têtes Tripo et maison partagent les leurs)
     if (tete.userData.kit) {
-      const q0 = pivot.quaternion.clone(), tq = tete.quaternion.clone(), tqi = tq.clone().invert(), q = new THREE.Quaternion(), qi = new THREE.Quaternion();
-      const pli = { value: new THREE.Vector4(0, 0, 0, 1) }, propres = [];
-      tete.traverse((o) => { if (o.isMesh && o.material?.isMeshStandardMaterial) { o.material = plierCou(matiere(o.material.clone(), o.userData.genre ?? 'peau', { tete: true }), pli); propres.push(o.material); } });
-      pli.poser = () => { q.copy(tqi).multiply(qi.copy(pivot.quaternion).invert()).multiply(q0).multiply(tq); if (q.w < 0) q.set(-q.x, -q.y, -q.z, -q.w); pli.value.set(q.x, q.y, q.z, q.w); };
+      const q0 = pivot.quaternion.clone(), tq = tete.quaternion.clone(), tqi = tq.clone().invert(), fixe = q0.clone().multiply(tq), fixei = fixe.clone().invert(), cou0 = cou.quaternion.clone(), q = new THREE.Quaternion(), qi = new THREE.Quaternion(), propres = [];
+      const pli = { tete: { value: new THREE.Vector4(0, 0, 0, 1) }, buste: { value: new THREE.Vector4(0, 0, 0, 1) }, base: { value: new THREE.Vector3(0, -1, 0) } };
+      const noter = (u) => { const s = q.w < 0 ? -1 : 1; u.value.set(q.x * s, q.y * s, q.z * s, q.w * s); };
+      tete.traverse((o) => {
+        if (!o.isMesh || !o.material?.isMeshStandardMaterial) return; const genre = o.userData.genre ?? 'peau';
+        if (genre === 'peau') { const g = prolongerCou(o.geometry); if (g !== o.geometry && !tete.userData.tripo) propres.push(g); o.geometry = g; } // (les têtes d'un joueur scanné partagent la leur)
+        o.material = plierCou(matiere(o.material.clone(), genre, { tete: true }), pli); propres.push(o.material);
+      });
+      pli.poser = () => {
+        q.copy(tqi).multiply(qi.copy(pivot.quaternion).invert()).multiply(q0).multiply(tq); noter(pli.tete);
+        q.copy(fixei).multiply(qi.copy(cou.quaternion).invert()).multiply(cou0).multiply(fixe); noter(pli.buste);
+        pli.base.value.copy(contre.position).divide(contre.scale).negate().applyQuaternion(fixei).divideScalar(tete.scale.x);
+      };
       pli.liberer = () => { for (const m of propres) m.dispose(); };
       pivot.userData.pli = pli;
     }

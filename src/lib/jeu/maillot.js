@@ -258,7 +258,9 @@ export async function maillotPour(o, base, { tenue, peau = null, numero = null, 
   const [logos, police] = await Promise.all([chargerLogos(), chargerPolice()]);
   const r = rasteriser(o.geometry);
   if (!textures.has(tenue)) textures.set(tenue, peindre(o.geometry, tenue, logos));
-  const m = base.clone();
+  // (three oublie, en copiant une matière, sa marque LAMPES_JEU et l'appel qui pose les lampes, rendu/lumiere.js : sans eux, le
+  // maillot seul gardait les vieilles lumières chaudes de la salle, et le blanc y virait au crème)
+  const m = base.clone(); m.defines = { ...base.defines }; m.onBeforeRender = base.onBeforeRender;
   m.map = textures.get(tenue); m.color.set(0xffffff); m.transparent = false; m.alphaTest = 0;
   const U = {
     uPeau: { value: new THREE.Color(peau ?? '#b98a6a') },
