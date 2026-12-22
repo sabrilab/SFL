@@ -571,7 +571,8 @@ export function pasCorps(j, dt, balle) {
       // (22/12) il s'arrête et le jeu est ailleurs : il ouvre les hanches vers lui en freinant, et finit de côté sur ses appuis ;
       // avant, il s'arrêtait dans l'axe de sa course, puis pivotait d'un bloc
       const finit = !!r && sp >= 0.6 && sp < 4.2 && !balle && !j.gardien && !it.contenir && !it.protege && (!veut || vc < 1.6);
-      if ((it?.contenir || it?.protege || sp < 0.6 || finit) && r) capVoulu = atan2(r.x - j.p.x, r.z - j.p.z);
+      if (it?.protege) capVoulu = j.bq ? j.bq.cap : j.cap; // (22/12) de profil, le corps entre l'autre et la balle (bouclier.js)
+      else if ((it?.contenir || sp < 0.6 || finit) && r) capVoulu = atan2(r.x - j.p.x, r.z - j.p.z);
       else if (sp >= 0.6) {
         capVoulu = atan2(j.v.x, j.v.z);
         // (21/12) il va encore chercher sa balle pour tourner : ses épaules et ses hanches s'ouvrent déjà vers où il ira
@@ -580,7 +581,6 @@ export function pasCorps(j, dt, balle) {
       // (22/12) il va frapper : ses pas le mènent à la balle, son corps se tourne déjà vers ce qu'il va faire (gestes.js approcher)
       const tourne = it?.tourne != null && sp < 1.8;
       if (tourne) capVoulu = it.tourne;
-      else if (it?.protege && r) capVoulu = enrouler(capVoulu + Math.PI); // dos à l'adversaire
       else if (j.ouvre && r && sp < 0.6) capVoulu = enrouler(capVoulu + j.ouvre); // (17/12) le receveur ouvert vers sa suite
       // (22/12) un gardien qui regarde une balle à ses pieds ne tourne pas sur lui-même pour la suivre ; il se tourne à 7 rad/s
       // au plus (il va de côté et en arrière sans se retourner), et sans hâte quand il a la balle en main (it.lacet, gardien.js)
@@ -590,7 +590,7 @@ export function pasCorps(j, dt, balle) {
       // en course, le buste suit la course (sinon le pied glisse) ; ailleurs, 6 rad/s au plus
       // (22/12 : arrêté sans balle, il se tourne vers le jeu sans se jeter ; heurté, il reprend d'abord son équilibre)
       const pose = r && sp < 0.6 && !balle && !it.contenir && !it.protege;
-      const maxc = j.gardien ? it?.lacet ?? C.capGardien : j.heurt > 0 ? C.heurt.cap : tourne ? C.capPlace : finit ? C.capArret : pose ? C.capPlace : j.crochetT > 0 ? 10 : sp >= 0.6 && !(it?.contenir || it?.protege) ? Math.max(C.capMax, Math.min(C.lacetMax, aLat / Math.max(0.1, sp)) * 1.5) : C.capMax;
+      const maxc = j.gardien ? it?.lacet ?? C.capGardien : j.heurt > 0 ? C.heurt.cap : tourne ? C.capPlace : it?.protege ? C.capBouclier : finit ? C.capArret : pose ? C.capPlace : j.crochetT > 0 ? 10 : sp >= 0.6 && !(it?.contenir || it?.protege) ? Math.max(C.capMax, Math.min(C.lacetMax, aLat / Math.max(0.1, sp)) * 1.5) : C.capMax;
       j.cap = enrouler(j.cap + clamp(dc, -maxc * dt, maxc * dt));
     }
   }

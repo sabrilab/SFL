@@ -40,7 +40,7 @@ import { creerJambes } from './jambes.js';
 import { creerPiedsFigure, creerCorpsFigure } from './figures.js';
 import { creerCorpsTir, styleTir } from './frappes.js';
 import { creerCorpsControle } from './controles.js';
-import { creerCorpsContact, creerCorpsGarde } from './duels.js';
+import { creerCorpsBouclier, creerCorpsContact, creerCorpsGarde } from './duels.js';
 import { creerCorpsGlisse } from './glissade.js';
 import { CHOC, appuiDepart, creerChoc, elanCorps } from './elan.js';
 import { courbe, lacetFigure } from '../sim/figures.js';
@@ -178,7 +178,7 @@ export function creerAnimateur(perso, { gardien = false, reduit = false, versMon
   // (21/12) les jambes d'un joueur de champ : des pas posés dans le monde, le pied à la balle (rendu/jambes.js)
   const jambes = gardien ? null : creerJambes(perso);
   // (22/12) les dribbles dessinés à la main : aucun clip, les pieds et le haut du corps viennent de leur fiche
-  const dessin = jambes && versMonde3 ? { corps: creerCorpsFigure(perso), tir: creerCorpsTir(perso), controle: creerCorpsControle(perso), garde: creerCorpsGarde(perso), contact: creerCorpsContact(perso), pieds: creerPiedsFigure(versMonde3), glisse: null } : null;
+  const dessin = jambes && versMonde3 ? { corps: creerCorpsFigure(perso), tir: creerCorpsTir(perso), controle: creerCorpsControle(perso), garde: creerCorpsGarde(perso), contact: creerCorpsContact(perso), bouclier: creerCorpsBouclier(perso), pieds: creerPiedsFigure(versMonde3), glisse: null } : null;
   if (dessin?.corps) dessin.glisse = creerCorpsGlisse(dessin.corps.pose); // le tacle glissé, sur la hanche, et son relevé
   corps.rotation.order = 'YXZ'; // le lacet du corps, puis son inclinaison
   // les doubles des clips (un contrôle qui suit un contrôle : deux couches du même clip, fondues l'une dans l'autre)
@@ -831,6 +831,7 @@ export function creerAnimateur(perso, { gardien = false, reduit = false, versMon
       I.capV = capV; I.al = al; I.at = at; I.libre = debout ? 1 - W : 0; I.net = etat.net;
       I.devantD = (B.out.x - A.out.x) * avant.x + (B.out.z - A.out.z) * avant.z > 0; I.tete.lacet = lacetT; I.tete.tangage = basT;
       ctx.garde = dessin.garde.maj(e, dt, I);
+      const Bq = dessin.bouclier?.maj(e, dt, I); if (Bq && !(ctx.garde?.k > Bq.k)) ctx.garde = Bq; // (de profil, il protège sa balle)
       if (ctx.garde) racine.updateMatrixWorld(true);
       if (dessin.contact?.maj(e, dt, I)) racine.updateMatrixWorld(true);
     }

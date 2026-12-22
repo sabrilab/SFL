@@ -67,7 +67,7 @@ export const CORPS = {
   vMarche: 1.8, vTrot: 5.0, vCourse: 6.2, vSprint: 7.8, // m/s
   vSprintBalle: 7.1,                // m/s : balle au pied, au plus
   vArriere: 3.4, vChasse: 3.6,      // m/s : course arrière, pas chassés (contenir)
-  vProtege: 2.4,                    // m/s : en protégeant la balle
+  vProtege: 2.4, capBouclier: 7.5,  // m/s, rad/s : en protégeant la balle
   a0: 9,                            // m/s² : poussée d'accélération à l'arrêt, a(v) = a0 (1 − v / (1,08 v_cible))
   frein: 16, freinPlante: 16,       // m/s² : arrêt au relâché du stick (net), freinage sur appuis plantés (coupe, demi-tour)
   freinIA: 11,                      // (22/12) m/s² : celui d'un joueur que personne ne tient au stick, sans balle : il s'arrête en deux appuis, pas d'un coup

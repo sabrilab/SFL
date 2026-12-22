@@ -32,8 +32,8 @@ export const cadenceGarde = (v) => (1.7 + 0.42 * v) * Math.min(1, v / 0.4);
 /** La pose du pied droit dans la foulée (0 : celle du gauche) ; lat : 1 quand il va vers sa gauche, -1 vers sa droite, 0 droit. */
 export const decalageGarde = (lat) => 0.5 - 0.12 * lat * Math.abs(lat);
 
-/** Est-il en garde ? (La même réponse pour la simulation et pour le rendu ; le gardien a la sienne.) */
-export const enGarde = (j, balle) => j.mode === 'loco' && !j.gardien && !balle && !!j.int?.contenir && !(j.crochetT > 0);
+/** Est-il en garde ? (La même réponse pour la simulation et pour le rendu ; le gardien a la sienne.) Un porteur, quand il protège sa balle : bouclier.js. */
+export const enGarde = (j, balle) => j.mode === 'loco' && !j.gardien && !(j.crochetT > 0) && (balle ? !!j.bq : !!j.int?.contenir);
 
 const phaseDe = (j, pied) => { const x = j.phase - (pied ? decalageGarde(j.gLat) : 0); return x - Math.floor(x); };
 /** Le pied du côté du cap h (0 gauche, 1 droit) : vers l'avant, celui de devant ; en arrière, celui de derrière. */

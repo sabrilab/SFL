@@ -31,6 +31,7 @@
 //     remise du receveur au passeur, reprise par lui, est un une-deux (m.stats.uneDeux).
 import { PAS, G, BALLON, JEU, CORPS, BUT_DL, BUT_H, butDe, sens, LB, BX, BZ, ELAN } from './constantes.js';
 import { piedA, teteA, piedLoco, racineA, versMonde, lancerGeste, finirGeste, impactDe, libre, clamp, enrouler, duree, trebucher, cadence, balleIgnore, ARRETE, corpsApres, cotePivot, premierPasBalle } from './corps.js';
+import { BOUCLIER } from './bouclier.js';
 import { annoncer, arrivee, avancee, phasePied, surfaceControle, surfacePour, tempsPhase, BOUT, RC } from './foulee.js';
 import { balleApres, hauteurApres, predire } from './ballon.js';
 import { CLIPS, FPS_CLIPS } from './clips.js';
@@ -562,14 +563,15 @@ function conduireParTouches(m, j, ux, uz, s, d) {
 }
 
 /**
- * (22/12) Protéger : dos au défenseur, la balle de l'autre côté du corps, à C.garde m, tenue là par de petites touches de la
- * semelle ou de l'intérieur du pied, une tous les cinquièmes de seconde au plus. Elle passe d'un côté à l'autre du corps par
+ * (22/12) Protéger : de profil (bouclier.js), la balle de l'autre côté du corps, à BOUCLIER.balle m, sur le pied éloigné, tenue là
+ * par de petites touches de la semelle ou du pied, une tous les cinquièmes de seconde au plus ; tant que rien ne se passe, il la fait
+ * rouler sous sa semelle, d'avant en arrière. Elle passe d'un côté à l'autre du corps par
  * étapes, autour de lui, pas à travers ses jambes. (Avant, un ressort l'y aspirait, jusqu'à 10 m/s en une image.)
  * (ux, uz) : du défenseur vers lui.
  */
 function protegerParTouches(m, j, ux, uz, s, d) {
-  const b = m.balle, C = JEU.conduite, garde = 0.42;
-  j.conduit = 1; j.aimA = atan2(ux, uz);
+  const b = m.balle, C = JEU.conduite, garde = BOUCLIER.balle, B = j.bq, loin = B ? (B.c > 0 ? 1 : 0) : -1, place = !!B && Math.abs(enrouler(j.cap - B.cap)) < 0.7;
+  j.conduit = 1; j.aimA = atan2(ux, uz) + (place ? BOUCLIER.roule * B.c * (Math.floor((m.t - B.t) / BOUCLIER.temps) % 2 ? -1 : 1) : 0);
   if (b.p.y > R + 0.14) { annulerTouche(m, j); return; }
   if (j.cdPrevu != null && m.t < j.cdPrevu - 1e-9) { suivreTouche(m, j, s); return; }
   // sa place : dans l'axe, ou un tiers de tour plus loin si elle est de l'autre côté du corps
@@ -577,15 +579,16 @@ function protegerParTouches(m, j, ux, uz, s, d) {
   if (j.cdPrevu == null) {
     if (m.t - (j.cdT ?? -9) < 0.2) return;
     balleDans(b, j, 0.12, sa, ca, pr1);
-    const ex = pr1.x - garde, ez = pr1.z - clamp(pr1.z, -0.12, 0.12);
-    if (hypot(ex, ez) < 0.15 && hypot(b.v.x - j.v.x, b.v.z - j.v.z) < 0.8) return;
+    const zone = place ? 0.03 : 0.12, ex = pr1.x - garde, ez = pr1.z - clamp(pr1.z, -zone, zone);
+    if (hypot(ex, ez) < (place ? 0.07 : 0.15) && hypot(b.v.x - j.v.x, b.v.z - j.v.z) < 0.8) return;
     if (hypot(pr1.x, pr1.z) > C.jambe + 0.12) { chasser(m, j, ux, uz, s, d, false); return; }
     // (l'impulsion : de là où elle va vers sa place)
     let ix = -ex * sa * 3 - ez * ca * 3 - (b.v.x - j.v.x), iz = -ex * ca * 3 + ez * sa * 3 - (b.v.z - j.v.z); const iL = hypot(ix, iz) || 1; ix /= iL; iz /= iL;
     piedPour(j, b, s, s > 0.6 ? j.v.x / s : sin(j.cap), s > 0.6 ? j.v.z / s : cos(j.cap), choixP, ix, iz);
+    if (place) choixP.pied = loin; // (de profil : toujours le pied éloigné)
     j.cdPied = choixP.pied; j.cdPrevu = m.t + clamp(choixP.dans, 0.1, 0.18); j.cdDebut = m.t; j.cdRaison = 'protege'; j.toucheT = j.cdPrevu;
     balleDans(b, j, j.cdPrevu - m.t, 0, 1, pr1);
-    annoncer(j, j.cdPrevu, j.cdPied, surfacePour(j, j.cdPied, ix, iz, sin(j.cap), cos(j.cap)), pB0.x, b.p.y, pB0.z, ix, iz, b.v.x, b.v.z);
+    annoncer(j, j.cdPrevu, j.cdPied, place && hypot(b.v.x - j.v.x, b.v.z - j.v.z) < 1 ? 'semelle' : surfacePour(j, j.cdPied, ix, iz, sin(j.cap), cos(j.cap)), pB0.x, b.p.y, pB0.z, ix, iz, b.v.x, b.v.z);
     return;
   }
   // le contact
