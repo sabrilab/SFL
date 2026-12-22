@@ -32,10 +32,11 @@
 //     utilise les commandes de la table (piqué, enroulée, ras de terre, passe puissante, profondeur lobée, centre lobé,
 //     centre tendu) ; la variété vient d'un bruit borné à graine ;
 //   · le tacle à bon escient (point 15) : pas en série, la récupération au pied de face, le glissé de côté (tacleIA).
-import { PAS, CORPS as C, LB, BUT_DL, JEU, butDe, sens, ELAN, TERRAIN } from './constantes.js';
+import { PAS, CORPS as C, LB, BUT_DL, JEU, butDe, sens, ELAN, TERRAIN, suivreTerrain } from './constantes.js';
 // (14/12, sorties de terrain) pour l'IA, le fond est la ligne de but (à 30 cm près), plus le panneau 1 m derrière ; sur
 // les côtés, ses repères étaient déjà à l'intérieur des lignes de touche (BX = le panneau)
-const BX = TERRAIN.l / 2 + 1, BZ = LB - 0.3;
+let BX, BZ;
+suivreTerrain(() => { BX = TERRAIN.l / 2 + 1; BZ = LB - 0.3; });
 import { av, zDe, planDe, styleDe, phaseDe, cibleAttaque, chanceBut } from './tactique.js';
 import { clamp, libre } from './corps.js';
 import { porteur, adversaireProche, aimantee, vaJouer, suivreChute } from './gestes.js';
@@ -277,7 +278,7 @@ const COMBI = new Set(['dedoublement', 'decroche', 'appelCroise', 'appui', 'larg
  * seulement de côté ou de dos, la balle à 1,2-2,2 m, et jamais dans sa propre surface (le coup franc y serait trop cher).
  * La part de hasard est celle d'avant (le flux « ia »), sur ces seules situations.
  */
-function tacleIA(m, j, it, p) {
+export function tacleIA(m, j, it, p) {
   const b = m.balle, rng = m.rng.ia;
   const d = hypot(p.p.x - j.p.x, p.p.z - j.p.z);
   if (d >= 2.4) return;
@@ -733,7 +734,7 @@ function decider(m, j, it, proche, dp, coin) {
  */
 function frapperIA(m, j, it, xg) {
   const rng = m.rng.ia, zb = butDe(1 - j.e);
-  const g = m.joueurs.find((o) => o.gardien && o.e !== j.e);
+  const g = m.joueurs.find((o) => o.gardien && !o.absent && o.e !== j.e);
   const dBut = hypot(j.p.x, zb - j.p.z);
   const cote = g ? (g.p.x > 0 ? -1 : 1) : rng.u() < 0.5 ? -1 : 1;
   const x = (rng.u() < 0.75 ? cote : -cote) * (0.6 + rng.u() * (BUT_DL - 0.95));
@@ -991,7 +992,7 @@ function reprise(m, j, it, nousAvons) {
   if (!r || r.t < 0.15 || r.t > 0.55) return;
   const zg = butDe(1 - j.e), zn = butDe(j.e), col = m.rng.collectif;
   if (hypot(j.p.x, zg - j.p.z) < 12) {
-    const g = m.joueurs.find((o) => o.gardien && o.e !== j.e);
+    const g = m.joueurs.find((o) => o.gardien && !o.absent && o.e !== j.e);
     const cote = g ? (g.p.x > 0 ? -1 : 1) : 1;
     it.action = { type: 'frappe', p: 0.55 + col.u() * 0.3, x: cote * (0.5 + col.u() * 0.7), y: 0.4 + col.u() * 0.9 };
   } else if (hypot(j.p.x, zn - j.p.z) < 10 && !nousAvons) {

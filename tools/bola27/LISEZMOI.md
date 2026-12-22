@@ -453,3 +453,22 @@ Bola (22/12) : « quand la balle retombe, on voit pas où elle va arriver », «
   avec la pose d'avant se résorbe en 0,15 s ; plus de fondu entre deux corps tournés dos à dos.
 - **L'image finale** (`rendu/image.js`) : un seul passage (halo, étalonnage, netteté, vignette) pour toutes les scènes.
 - Empreinte de la graine 7 : `cb74d363`.
+
+## Le terrain de rue, dans le moteur des matchs (22/12/2026)
+
+« Le gameplay, il doit être unifié partout […] aussi dans les mini-jeux. » Un seul moteur, deux tailles de terrain
+(`sim/constantes.js`, `TERRAINS`) : celle du match et celle de la rue, 18 m sur 9,2 m, deux petits buts (2,3 × 1,5 m), pas de
+gardien, des murs qui renvoient au ras du jeu, ni touche, ni corner, ni faute.
+
+```js
+const m = creerMonde({ terrain: 'rue', graine, humains: [true, false], aides: [1, 0], force: 1, premier: 3 });
+demarrer(m, { intro: false });   // joueur 4 : l'humain (Noirs, il attaque vers −z) ; joueur 9 : l'adversaire
+pas(m, [intention, null]);       // 1/120 s ; les mêmes intentions que le match (entrees/) ; m.evts : 'but', 'fin'…
+```
+
+- `presents` (défaut `[4, 9]`) : à deux contre deux ou plus, c'est l'IA d'équipe du match qui joue ; seul contre un, `sim/duel.js`.
+- `force` : le niveau d'en face, de 0,75 (débutant) à 1,45 (très fort). `premier` : le nombre de buts qui arrête la partie.
+- Les cotes (`LB`, `BX`, `BUT_DL`…) sont des liaisons vives reposées à chaque `pas(m)` : deux mondes de tailles différentes
+  peuvent vivre dans la même page. Un calcul fait au chargement d'un module à partir d'elles passe par `suivreTerrain`.
+- `rendu/petit-but.js` (`creerPetitBut`) : le petit but, aux cotes de la simulation.
+- Banc : `npx tsx tools/jeu-banc-rue.ts` (12 duels, trois niveaux, deux terrains dans la même page). L'empreinte du match n'a pas bougé.

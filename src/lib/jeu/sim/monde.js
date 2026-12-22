@@ -39,7 +39,7 @@
 // contacts entre corps → balle (conduite, contrôle, intégration, corps qui la bloquent, gardiens, but) → horloge.
 // Pendant le but et la fin, les corps se démêlent aussi. Une intention NaN ou infinie est remise à zéro à l'entrée. Le monde publie la liste des événements du pas (ev) pour le rendu, le son et
 // les vibrations ; la simulation n'en dépend pas.
-import { PAS, JEU, ROLES, ENGAGEMENT, BX, BZ, LB, BUT_DL, butDe, sens, BALLON, TERRAIN, ELAN, BARRIERE } from './constantes.js';
+import { PAS, JEU, ROLES, ENGAGEMENT, BX, BZ, LB, BUT_DL, butDe, sens, BALLON, TERRAIN, ELAN, BARRIERE, poserTerrain } from './constantes.js';
 import { creerHasard, creerFlux } from './hasard.js';
 import { creerTactique, tactiqueTiree, majTactiques, choisirPlan } from './tactique.js';
 import { majPhases } from './phases.js';
@@ -49,14 +49,19 @@ import { attendreControle, pasConduite, pasControle, peutControler, demanderFrap
 import { pasCorpsACorps, demanderTacle, pasTacle, desequilibrer, demeler, balleCorps, preparerContres } from './contacts.js';
 import { pasGardien, pasCorpsGardien, contactGardien, tenirBalle, donnerAuGardien } from './gardien.js';
 import { pasIA, intentionVide, conduire, aller, contourner, auDevant } from './ia.js';
+import { pasIADuel } from './duel.js';
 import { acos, atan2, cos, hypot, sin } from './maths.js';
 import { exigerMesures, CLIPS } from './clips.js';
 
 /**
  * Crée un match. humains : [bool, bool] (une équipe jouée par un humain) ; aides : [aide0, aide1] (1 = pouce,
  * 0,5 = manette, 0 = IA) ; journal : une fonction (type, ...valeurs) pour le banc.
+ * (22/12) terrain : 'salle', 'hippodrome', ou 'rue' (18 × 9,2 m, deux petits buts sans gardien, ni sortie ni faute ; un contre
+ * un par défaut, presents: [4, 9]) ; premier : le match s'arrête au premier qui a ce nombre de buts (0 : au temps).
  */
-export function creerMonde({ graine = 1, duree = JEU.duree, humains = [true, false], aides = [1, 0], journal = null, presents = null, tactiques = null, terrain = null, force = 1 } = {}) {
+export function creerMonde({ graine = 1, duree = JEU.duree, humains = [true, false], aides = [1, 0], journal = null, presents = null, tactiques = null, terrain = null, force = 1, premier = 0 } = {}) {
+  const lieu = terrain === 'hippodrome' || terrain === 'rue' ? terrain : 'salle';
+  poserTerrain(lieu);
   // (les mesures des clips, public/jeu/anims/mesures.pak, doivent être chargées : sim/clips.js)
   exigerMesures();
   const joueurs = [];
@@ -98,9 +103,12 @@ export function creerMonde({ graine = 1, duree = JEU.duree, humains = [true, fal
     _p0: { x: 0, y: 0, z: 0 },
   };
   // (banc et scènes : les joueurs absents ne jouent pas, ne touchent rien et ne gênent personne)
-  if (presents) for (const j of joueurs) j.absent = !presents.includes(j.i);
+  // (22/12) dans la rue : un contre un si on ne dit rien, et jamais de gardien
+  const la = presents ?? (lieu === 'rue' ? [4, 9] : null);
+  if (la) for (const j of joueurs) j.absent = !la.includes(j.i) || (lieu === 'rue' && j.gardien);
   // (15/12) le city de l'hippodrome de Marcq : des barrières basses, sans filet au-dessus (ballon.js, barriere)
-  m.terrain = terrain === 'hippodrome' ? 'hippodrome' : 'salle';
+  m.terrain = lieu; m.premier = premier;
+  m.duel = lieu === 'rue' && [0, 1].every((e) => joueurs.filter((j) => j.e === e && !j.absent).length === 1);
   // (22/12, le mode histoire) la force de l'équipe d'en face, 1 : l'adversaire normal. Plus fort, il tacle plus souvent, son
   // gardien lit plus vite et il court un peu plus vite (1,45 : + 7 %)
   m.force = [1, force]; for (const j of joueurs) j.vite = j.e === 1 ? 1 + (force - 1) * 0.16 : 1;
@@ -189,11 +197,12 @@ function perceeIA(m, j) {
 
 /** Place les deux équipes pour un engagement ; l'équipe e engage. */
 export function engagement(m, e) {
+  poserTerrain(m.terrain);
   for (const j of m.joueurs) {
     j.v.x = 0; j.v.z = 0; j.mode = 'loco'; j.g = null; j.d = 0; j.recup = 0; j.plante = 0; j.decision = 0.3; j.essai = 0.6; j.percee = 0; j.perceeT = -9;
     j.cap = sens(j.e) < 0 ? Math.PI : 0;
     if (j.gardien) { j.p.x = 0; j.p.z = butDe(j.e) - Math.sign(butDe(j.e)) * 0.7; }
-    else { const [x, f] = ENGAGEMENT[j.role]; j.p.x = x; j.p.z = sens(j.e) * f * LB; }
+    else { const [x, f] = ENGAGEMENT[j.role]; j.p.x = (x * TERRAIN.l) / 18; j.p.z = sens(j.e) * f * LB; }
   }
   const porteurE = m.joueurs.find((j) => j.e === e && j.role === 'A');
   porteurE.p.x = 0; porteurE.p.z = -sens(e) * 0.4;
@@ -832,7 +841,7 @@ function coupFranc(m, A) {
  */
 function horsJeu(m) {
   const b = m.balle, p = b.p;
-  if (m.phase !== 'jeu' || b.garde != null || b.filet != null) return;
+  if (m.phase !== 'jeu' || b.garde != null || b.filet != null || m.terrain === 'rue') return;
   const R = BALLON.R, lx = TERRAIN.l / 2, coteX = Math.abs(p.x) > lx + R, coteZ = Math.abs(p.z) > LB + R;
   if (!coteX && !coteZ) return;
   // balle conduite : elle roule 40 cm devant le pied ; elle n'est sortie que si son porteur a lui-même franchi la ligne
@@ -883,7 +892,7 @@ function longerLigne(j) {
  */
 function lisiere(m) {
   const b = m.balle, C = JEU.regul;
-  if (!C.bande || b.possesseur != null || b.tir || b.garde != null || b.filet != null || b.p.y > 0.5 || Math.abs(b.v.y) > 2.5) return;
+  if (!C.bande || m.terrain === 'rue' || b.possesseur != null || b.tir || b.garde != null || b.filet != null || b.p.y > 0.5 || Math.abs(b.v.y) > 2.5) return;
   const lx = TERRAIN.l / 2;
   let f = 1;
   const freiner = (dist, vout) => {
@@ -1073,6 +1082,7 @@ function chocBalle(m, genre, f) {
 
 /** Un pas de simulation. entrees : [intention | null, intention | null] pour les humains des deux équipes. */
 export function pas(m, entrees = null) {
+  poserTerrain(m.terrain);
   m.t += PAS; m.pas++;
   const b = m.balle;
   if (m.phase === 'attente') return;
@@ -1106,7 +1116,7 @@ export function pas(m, entrees = null) {
         if (q && q.mode === 'loco') lancerGeste(q, 'c_thumbs', { type: 'fete', fin: 1e9, depuis: 0.05 });
       }
       if (m.phaseT <= 0) {
-        if (m.reste <= 0) fin(m);
+        if (m.reste <= 0 || (m.premier && Math.max(m.score[0], m.score[1]) >= m.premier)) fin(m);
         else { engagement(m, 1 - m.butEquipe); m.phase = 'engagement'; m.phaseT = JEU.engagement; m.ev('engagement', {}); }
       }
     }
@@ -1157,7 +1167,7 @@ export function pas(m, entrees = null) {
         const bx = m.balle.p.x - j.p.x, bz = m.balle.p.z - j.p.z, db = hypot(bx, bz), dp = hypot(p.p.x - j.p.x, p.p.z - j.p.z);
         if (db < AH.recup && db < dp - 0.1 && (bx * sin(j.cap) + bz * cos(j.cap)) / (db || 1) > AH.recupAxe) { j.int.action = { type: 'tacle', glisse: false, commande: 'recuperer' }; j.recupAutoT = m.t; }
       }
-      if (p === j && m.aides[e] >= 1) longerLigne(j);
+      if (p === j && m.aides[e] >= 1 && m.terrain !== 'rue') longerLigne(j);
       if (p === j && !j.int.protege) conduire(m, j, j.int);
       // (bola-app#32, lot A) ○ sur une balle libre : il va la chercher (elle vient au pied à 1,2 m, plus bas) ; (lot A2) il
       // ralentit en arrivant, pour l'amorti du pied (gestes.js gestePrise)
@@ -1211,7 +1221,7 @@ export function pas(m, entrees = null) {
         }
       }
       j.aide = m.aides[e];
-    } else { pasIA(m, j); j.aide = 0; perceeIA(m, j); if (m.balle.possesseur === j.i) longerLigne(j); }
+    } else { if (m.duel) pasIADuel(m, j); else pasIA(m, j); j.aide = 0; perceeIA(m, j); if (m.balle.possesseur === j.i && m.terrain !== 'rue') longerLigne(j); }
   }
   if (ELAN.actif) for (const e of [0, 1]) m.elan[e] = Math.min(1, m.elan[e] + ELAN.parSeconde * PAS);
   for (const j of m.joueurs) j.elan = ELAN.actif ? m.elan[j.e] : 0;

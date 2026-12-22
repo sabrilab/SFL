@@ -10,25 +10,45 @@ export const PAS = 1 / 120;
 export const G = 9.81;
 
 // ── le terrain (repris de plateau.js, DIM ; recopié ici pour que la simulation tourne sans three) ──
-export const TERRAIN = {
-  L: 30, l: 18,          // aire de jeu
-  TL: 32, Tl: 20,        // gazon jusqu'aux panneaux
-  panneau: 0.95,         // hauteur des panneaux
-  filet: 5.2,            // hauteur du filet au-dessus des panneaux
-  but: [3, 2, 0.9],      // largeur, hauteur, profondeur du but
-  surface: 6,            // rayon de la surface du gardien (l'arc peint)
+// (22/12, Bola : « le gameplay, il doit être unifié partout […] aussi dans les mini-jeux ») deux tailles pour un seul moteur :
+// celle du match (la salle et le city de l'hippodrome) et celle de la rue (le un contre un du mode histoire : 18 m sur 9,2 m,
+// deux petits buts sans gardien, des murs qui renvoient au ras du jeu, jamais de sortie). Tout ce qui se déduit du terrain
+// (LB, BX, BUT_DL…) suit : ce sont des liaisons vives, reposées par poserTerrain. monde.js l'appelle à la création d'un monde
+// puis à chaque pas : deux mondes de tailles différentes peuvent vivre dans la même page.
+export const TERRAINS = {
+  match: {
+    L: 30, l: 18,          // aire de jeu
+    TL: 32, Tl: 20,        // gazon jusqu'aux panneaux
+    panneau: 0.95,         // hauteur des panneaux
+    filet: 5.2,            // hauteur du filet au-dessus des panneaux
+    but: [3, 2, 0.9],      // largeur, hauteur, profondeur du but
+    surface: 6,            // rayon de la surface du gardien (l'arc peint)
+  },
+  rue: { L: 18, l: 9.2, TL: 19.8, Tl: 9.2, panneau: 1.6, filet: 3.4, but: [2.3, 1.5, 0.75], surface: 0 },
 };
-export const LB = TERRAIN.L / 2;          // ligne de but : 15 m
-export const BX = TERRAIN.Tl / 2;         // panneaux de côté : 10 m
-export const BZ = TERRAIN.TL / 2;         // panneaux du fond : 16 m
-export const BUT_DL = TERRAIN.but[0] / 2; // demi-largeur du but
-export const BUT_H = TERRAIN.but[1];
-export const BUT_P = TERRAIN.but[2];
+/** Le terrain en cours (les cotes de TERRAINS, et cle : 'match' ou 'rue'). */
+export const TERRAIN = { cle: '', L: 0, l: 0, TL: 0, Tl: 0, panneau: 0, filet: 0, but: [0, 0, 0], surface: 0 };
+export let LB, BX, BZ;                    // ligne de but (15 m) ; panneaux de côté (10 m) ; panneaux du fond (16 m)
+export let BUT_DL, BUT_H, BUT_P;          // demi-largeur, hauteur et profondeur du but
 // (bola-app#32, lot C) le cadre du filet, vu de côté (celui des tubes du plateau, plateau-code.js, mesuré sur le GLB) :
 // le toit part de la barre (0 ; 2 m) et descend jusqu'au coin (0,54 m derrière la ligne ; 1,6 m), le fond descend de ce
 // coin jusqu'au sol, à 0,9 m derrière la ligne
-export const BUT_COIN = [TERRAIN.but[2] * 0.6, TERRAIN.but[1] * 0.8];
-export const HAUT_FILET = TERRAIN.panneau + TERRAIN.filet; // 6,15 m
+export let BUT_COIN;
+export let HAUT_FILET;                    // 6,15 m
+const suiveurs = [];
+/** Ce qui se déduit du terrain hors d'ici : f est appelée tout de suite, puis à chaque changement de taille. */
+export function suivreTerrain(f) { suiveurs.push(f); f(); }
+/** Pose la taille du terrain : 'rue', ou celle du match pour tout autre nom. Ne fait rien si elle y est déjà. */
+export function poserTerrain(nom) {
+  const cle = nom === 'rue' ? 'rue' : 'match';
+  if (TERRAIN.cle === cle) return;
+  Object.assign(TERRAIN, TERRAINS[cle], { cle });
+  LB = TERRAIN.L / 2; BX = TERRAIN.Tl / 2; BZ = TERRAIN.TL / 2;
+  BUT_DL = TERRAIN.but[0] / 2; BUT_H = TERRAIN.but[1]; BUT_P = TERRAIN.but[2];
+  BUT_COIN = [BUT_P * 0.6, BUT_H * 0.8]; HAUT_FILET = TERRAIN.panneau + TERRAIN.filet;
+  for (const f of suiveurs) f();
+}
+poserTerrain('match');
 // (15/12, Sabri : le city de l'hippodrome de Marcq, « tu mets les barricades, c'est tout. Et la balle, elle sort ») le
 // terrain en plein air : les mêmes lignes, des barrières basses à la place des panneaux et des filets (au même endroit,
 // ±10 m et ±16 m, h m de haut) ; une balle qui passe au-dessus est dehors pour de bon, et roule dans l'herbe jusqu'à

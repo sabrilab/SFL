@@ -20,7 +20,7 @@
 //
 // Rien ici ne dépend de three ni du DOM : le même code tourne dans la page, dans le banc node et dans la prédiction du
 // gardien (predire), qui rejoue l'intégrateur sur une copie.
-import { PAS, G, BALLON as B, BX, BZ, LB, BUT_DL, BUT_H, BUT_P, BUT_COIN, HAUT_FILET, TERRAIN, BARRIERE } from './constantes.js';
+import { PAS, G, BALLON as B, BX, BZ, LB, BUT_DL, BUT_H, BUT_P, BUT_COIN, HAUT_FILET, TERRAIN, BARRIERE, suivreTerrain } from './constantes.js';
 import { exp, hypot } from './maths.js';
 
 const R = B.R;
@@ -159,8 +159,8 @@ function mur(b, axe, lim, ev) {
 // Vu de côté (d = profondeur derrière la ligne, y = hauteur), le filet suit le cadre des tubes : le toit, de la barre
 // (0 ; BUT_H) au coin BUT_COIN, et le fond, du coin au sol à BUT_P. Les normales sortantes (vers l'extérieur du but) :
 const plan = (d0, y0, d1, y1) => { const dd = d1 - d0, dy = y1 - y0, l = hypot(dd, dy); return { d0, y0, nd: -dy / l, ny: dd / l }; };
-export const TOIT_FILET = plan(0, BUT_H, BUT_COIN[0], BUT_COIN[1]);
-export const FOND_FILET = plan(BUT_COIN[0], BUT_COIN[1], BUT_P, 0);
+export let TOIT_FILET, FOND_FILET;
+suivreTerrain(() => { TOIT_FILET = plan(0, BUT_H, BUT_COIN[0], BUT_COIN[1]); FOND_FILET = plan(BUT_COIN[0], BUT_COIN[1], BUT_P, 0); });
 
 /**
  * Un pan du filet (normale sortante n, dans le repère du jeu) dans lequel la balle s'enfonce de pen (m) : il cède comme
