@@ -36,7 +36,7 @@ import { instantParis, jourMoisDuLibelle, labelDateFr, prochainDimanche } from "
 import { aParis } from "./divisions";
 import { findPlayerMatch } from "./engine";
 import { isHidden } from "./hidden";
-import { computeJournees, entryPP } from "./saisie/engine";
+import { computeJournees, pointsPepite } from "./saisie/engine";
 import { appliquerMvpAuto } from "./saisie/mvp";
 import { journeeJouee, terrainDeJournee } from "./saisie/mutations";
 import { journeeRattrapee } from "./saisie/suspens";
@@ -177,8 +177,9 @@ export function repriseAAnnoncer(saison: Saison, maintenant: Date): AnnonceResul
 /** Ce qu'une journée a donné à un joueur : ses points, ses buts, ses passes ; null s'il n'y était pas. */
 export function gainDeJournee(saison: Saison, j: number, joueur: string): { points: number; buts: number; passes: number } | null {
   if (isHidden(joueur)) return null;
-  const e = appliquerMvpAuto(saison).entries.find((x) => x.j === j && x.player === joueur && x.statut === "Présent" && !x.extraTime);
-  return e ? { points: entryPP(e), buts: e.buts, passes: e.passes } : null;
+  const jugee = appliquerMvpAuto(saison);
+  const e = jugee.entries.find((x) => x.j === j && x.player === joueur && x.statut === "Présent" && !x.extraTime);
+  return e ? { points: pointsPepite(jugee)(e), buts: e.buts, passes: e.passes } : null;
 }
 
 /** Le texte d'une journée rattrapée pour un joueur (son nom de saison). */

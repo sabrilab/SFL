@@ -14,7 +14,7 @@ import { MiniCarte, FORMAT_CARTE } from "@/components/sfl/mini-carte";
 import { carteNeutre } from "@/components/sfl/qui-vient";
 import { useSeason } from "@/components/sfl/season-provider";
 import { ChoisirJoueurs } from "@/components/sfl/admin/choisir-joueurs";
-import { entryPP } from "@/lib/sfl/saisie/engine";
+import { pointsPepite } from "@/lib/sfl/saisie/engine";
 import type { EquipeDuJour } from "@/lib/sfl/saisie/equipes";
 import { changerEquipeAt, remplacerJoueurAt, updateEntryAt } from "@/lib/sfl/saisie/mutations";
 import type { MatchEntry, MatchResult, PlayerStatutSaisie, Saison } from "@/lib/sfl/saisie/types";
@@ -119,7 +119,7 @@ export function FeuilleLigne({
         open={open}
         onOpenChange={(o) => !o && onClose()}
         titre={e.player}
-        etat={<span className="mono-label text-encre-3">J{e.j} · {entryPP(e)} PP</span>}
+        etat={<span className="mono-label text-encre-3">J{e.j} · {pointsPepite(saison)(e)} PP</span>}
         bas={
           <div className="grid grid-cols-2 gap-2">
             <button type="button" onClick={() => setRemplacer(true)} className="bouton-secondaire h-12 text-lecture font-semibold">

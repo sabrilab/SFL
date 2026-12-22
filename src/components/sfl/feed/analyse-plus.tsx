@@ -23,7 +23,7 @@ import {
   type Player,
   type StatKey,
 } from "@/lib/sfl/engine";
-import { computeStandings, entryPP } from "@/lib/sfl/saisie/engine";
+import { computeStandings, pointsPepite } from "@/lib/sfl/saisie/engine";
 import type { MatchEntry, MatchEvent, Saison } from "@/lib/sfl/saisie/types";
 import { cn } from "@/lib/utils";
 import { CarteDe } from "@/components/sfl/mini-carte";
@@ -97,6 +97,7 @@ export function useAnalysePlus(
     const matches = lastJ.matches ?? [];
     const present = (e: MatchEntry) => e.statut === "Présent" && !e.extraTime;
     const allEntries = saison.entries.filter(present);
+    const points = pointsPepite(saison);
     const jEntries = allEntries.filter((e) => e.j === j);
     const byName = new Map(players.map((p) => [p.name, p]));
     const ranked = rankPlayers(players);
@@ -261,7 +262,7 @@ export function useAnalysePlus(
         played: mineJ.length > 0,
         buts: mineJ.reduce((t, e) => t + e.buts, 0),
         passes: mineJ.reduce((t, e) => t + e.passes, 0),
-        pp: mineJ.reduce((t, e) => t + entryPP(e), 0),
+        pp: mineJ.reduce((t, e) => t + points(e), 0),
         result: mineJ[0]?.result ?? null,
         titres: [
           mineJ.some((e) => e.mvp) && "MVP",
@@ -298,7 +299,7 @@ export function useAnalysePlus(
     const myByJ = new Map<number, { pp: number; buts: number }>();
     for (const e of allEntries.filter((x) => x.player === me)) {
       const cur = myByJ.get(e.j) ?? { pp: 0, buts: 0 };
-      cur.pp += entryPP(e);
+      cur.pp += points(e);
       cur.buts += e.buts;
       myByJ.set(e.j, cur);
     }
@@ -455,7 +456,7 @@ export function useAnalysePlus(
     /* --- 20 · Le classement alternatif de la semaine ------------- */
     const ppByPlayerJ = new Map<string, number[]>();
     for (const e of allEntries) {
-      ppByPlayerJ.set(e.player, [...(ppByPlayerJ.get(e.player) ?? []), entryPP(e)]);
+      ppByPlayerJ.set(e.player, [...(ppByPlayerJ.get(e.player) ?? []), points(e)]);
     }
     const eligible = players.filter((p) => p.matchs >= 3);
     const variants: AnalysePlus["alternatif"][] = [

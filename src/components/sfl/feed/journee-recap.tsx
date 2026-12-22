@@ -31,7 +31,7 @@ import {
   type JourneeMatch,
   type Player,
 } from "@/lib/sfl/engine";
-import { computeStandings, entryPP } from "@/lib/sfl/saisie/engine";
+import { computeStandings, pointsPepite } from "@/lib/sfl/saisie/engine";
 import { cartesDeLaJournee, motsDuTop, repartAvec } from "@/lib/sfl/titres-ecrans";
 import { isHidden, publicOnly } from "@/lib/sfl/hidden";
 import {
@@ -274,8 +274,9 @@ function JourneeRecapComplet({ j }: { j: number }) {
   const jEntries = saisonAtJ.entries.filter(
     (e) => e.j === lastJ.j && e.statut === "Présent" && !e.extraTime && !isHidden(e.player)
   );
+  const points = pointsPepite(saisonAtJ);
   const tops = [...jEntries]
-    .map((e) => ({ e, pp: entryPP(e) }))
+    .map((e) => ({ e, pp: points(e) }))
     .sort((a, b) => b.pp - a.pp)
     .slice(0, 3);
   // Record : la journée la plus prolifique de la saison jusqu'ici ?
@@ -309,7 +310,7 @@ function JourneeRecapComplet({ j }: { j: number }) {
     team: e.team,
     buts: e.buts,
     passes: e.passes,
-    pp: entryPP(e),
+    pp: points(e),
     mvp: e.mvp,
     impact: e.impact,
     def: e.def,

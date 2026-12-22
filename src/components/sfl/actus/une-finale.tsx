@@ -16,7 +16,7 @@ const VISUELS = [
   { src: "/sfl/finale/une-1.webp", alt: "La finale. Dimanche 27 décembre." },
   {
     src: "/sfl/finale/une-2.webp",
-    alt: "Trois matchs, trois médailles : le Bronze à 12 h, la petite finale à 13 h 30, la finale à 15 h, les points comptent triple.",
+    alt: "Trois matchs, trois médailles : le Bronze à 12 h, points ×1,5 ; la petite finale à 13 h 30, points ×2 ; la finale à 15 h, points ×3.",
   },
   {
     src: "/sfl/finale/une-3.webp",

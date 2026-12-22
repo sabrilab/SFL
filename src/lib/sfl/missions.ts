@@ -45,7 +45,7 @@
 //
 // Pur : ni React ni réseau. Les réponses et les votes arrivent en paramètres.
 
-import { computeJournees, computeStandings, entryPP } from "./saisie/engine";
+import { computeJournees, computeStandings, pointsPepite } from "./saisie/engine";
 import { anneeProche, dateDeParis } from "./convocation-temps";
 import { revelation, verdictDeJournee } from "./revelation";
 import { journeeJouee } from "./saisie/mutations";
@@ -390,9 +390,10 @@ export function missionsDeJournee(
   const historique = [...passe, ...s.entries.filter((e) => e.j < j)].filter(joue);
   const bpd = new Map<string, number[]>();
   const record = new Map<string, number>();
+  const points = pointsPepite(s);
   for (const e of historique) {
     bpd.set(e.player, [...(bpd.get(e.player) ?? []), e.buts + e.passes]);
-    record.set(e.player, Math.max(record.get(e.player) ?? -Infinity, entryPP(e)));
+    record.set(e.player, Math.max(record.get(e.player) ?? -Infinity, points(e)));
   }
 
   // Les duels, match par match, du haut vers le bas.
@@ -528,8 +529,8 @@ export function juger(
       const r = ligne(m.cibles[0]);
       if (!r) return { etat: "annulee", detail: `${prenom(m.cibles[0])} n'a pas joué` };
       if (!saisie(moi) || !saisie(r)) return { etat: "en-jeu", detail: "" };
-      const a = entryPP(moi);
-      const b = entryPP(r);
+      const a = pointsPepite(s)(moi);
+      const b = pointsPepite(s)(r);
       return { etat: a > b ? "reussie" : "ratee", detail: `${pl(a, "point", "points")} contre ${b}` };
     }
     case "tiens-le": {
@@ -567,7 +568,7 @@ export function juger(
     }
     case "record": {
       if (!saisie(moi)) return { etat: "en-jeu", detail: "" };
-      const a = entryPP(moi);
+      const a = pointsPepite(s)(moi);
       return { etat: a > (m.seuil ?? 0) ? "reussie" : "ratee", detail: `${pl(a, "point", "points")}, record ${m.seuil}` };
     }
     case "vote": {
