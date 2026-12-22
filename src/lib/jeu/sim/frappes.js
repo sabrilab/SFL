@@ -107,7 +107,7 @@ function dansIci(F, x, z, s) {
  * que ça demande à la foulée (cout). x : sa phase ; cad : la cadence ; app : la part d'appui ; ecart : posé, à combien de sa
  * hanche il sera au contact (m).
  */
-function appuiPour(x, cad, app, v, T, ecart) {
+export function appuiPour(x, cad, app, v, T, ecart) {
   const loin = Math.max(0.1, (POSE.avance + POSE.recule) / Math.max(0.5, v)); // le temps qu'il porte sans rester derrière
   if (x < app) {
     // il porte déjà : il peut porter encore, si le corps n'est pas trop loin de lui au contact

@@ -23,7 +23,7 @@
 //     sinon coup franc au point de la faute.
 import { CORPS as C, BALLON, BALLE_CORPS as BC, BX, BZ, JEU, DUELS } from './constantes.js';
 import { tomber, trebucher, genreChute, clamp, libre } from './corps.js';
-import { pasControle, aimantee, rencontre, vaJouer } from './gestes.js';
+import { enPrise, pasControle, aimantee, rencontre, vaJouer } from './gestes.js';
 import { annoncer, arrivee } from './foulee.js';
 import { sortirBalle } from './ballon.js';
 import { cos, hypot, sin } from './maths.js';
@@ -328,7 +328,7 @@ export function preparerContres(m) {
   if (b.garde != null || b.p.y > 0.6) return;
   for (const j of m.joueurs) {
     if (j.absent || j.gardien || j.mode === 'sol' || j.mode === 'releve' || (j.ct && j.ct.t > m.t && j.ct.t - m.t > 0.02)) continue;
-    if ((j.demande && !j.demande.tenue) || (j.g && j.g.type !== 'controle') || (b.dernier === j.i && m.t - b.dernierT < 0.3)) continue;
+    if ((j.demande && !j.demande.tenue) || (j.g && (j.g.type !== 'controle' || enPrise(j))) || (b.dernier === j.i && m.t - b.dernierT < 0.3)) continue;
     if (Math.abs(b.p.x - j.p.x) > 1.9 || Math.abs(b.p.z - j.p.z) > 1.9) continue;
     if (b.recepteur != null && b.dernier != null && j.e === m.joueurs[b.dernier].e) continue;
     const t = arrivee(b, j, BC.jambes[2] + BALLON.R + 0.02);
@@ -361,7 +361,7 @@ export function balleCorps(m) {
   // jambes d'un défenseur planté devant : poussée dans ses tibias (plus de BC.vTibia), elle y bute et revient mollement au
   // porteur, qui l'a toujours. Un coéquipier s'écarte
   const P = b.possesseur != null ? m.joueurs[b.possesseur] : null;
-  const tenue = !!P && P.mode !== 'sol' && P.mode !== 'releve' && (libre(P) || P.mode === 'frein' || P.mode === 'pivot' || P.g?.type === 'figure' || (P.g?.type === 'controle' && P.g.donnees?.prise) || (P.g?.type === 'tacleDebout' && P.g.fait) || vaJouer(P)) && aimantee(m, P);
+  const tenue = !!P && P.mode !== 'sol' && P.mode !== 'releve' && (libre(P) || P.mode === 'frein' || P.mode === 'pivot' || P.g?.type === 'figure' || (P.g?.type === 'controle' && (P.g.donnees?.prise || P.g.donnees?.ctl)) || (P.g?.type === 'tacleDebout' && P.g.fait) || vaJouer(P)) && aimantee(m, P);
   const R = BALLON.R;
   for (const j of m.joueurs) {
     if (j.absent || j.gardien) continue;
@@ -372,6 +372,8 @@ export function balleCorps(m) {
     if (b.dernier === j.i && m.t - b.dernierT < BC.ignore) continue;
     // (un petit pont réussi : ses jambes écartées laissent passer la balle, monde.js)
     if ((j.ouvertT ?? -9) > m.t) continue;
+    // (22/12 : il va la prendre du pied, le contact est prévu ; ses tibias ne la renvoient pas avant)
+    if (enPrise(j) && !j.g.donnees.fait) continue;
     // (17/12 soir, Sabri : « la balle revient et rebondit sur lui […] ça devient la base du jeu ») une passe ne rebondit
     // plus sur le corps de celui qui la reçoit ni sur ses coéquipiers debout : c'est le contrôle (gestes.js) qui la prend
     if (b.recepteur != null && b.dernier != null && j.e === m.joueurs[b.dernier].e && j.mode !== 'sol' && j.mode !== 'releve') continue;

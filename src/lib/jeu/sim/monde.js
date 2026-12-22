@@ -50,7 +50,7 @@ import { creerEffectifs, poserJoueur, pasSouffle, souffler, entraineur, ordonner
 import { majPhases } from './phases.js';
 import { creerCorps, pasCorps, libre, lancerGeste, finirGeste, clamp, impactDe, duree, enrouler, racineA, versMonde } from './corps.js';
 import { creerBalle, pasBalle, antiBlocage, poserBalle } from './ballon.js';
-import { attendreControle, oublierControles, pasConduite, pasControle, peutControler, demanderFrappe, pasDemande, conduitEncore, feindreTir, pasFrappe, porteur, vaJouer, pasAnticipation, estFrappe, gestePrise, prendreBalle, rouler, programmer, pasProgramme, marquerTouche, vitesseTouche, amortir, poserPied, noterVeut, annulerTouche, chasser, rencontre, donnerVif } from './gestes.js';
+import { attendreControle, enPrise, lacherPrise, laisserVenir, oublierControles, pasPrise, preparerPrises, pasConduite, pasControle, peutControler, demanderFrappe, pasDemande, conduitEncore, feindreTir, pasFrappe, porteur, vaJouer, pasAnticipation, estFrappe, gestePrise, prendreBalle, rouler, programmer, pasProgramme, marquerTouche, vitesseTouche, amortir, poserPied, noterVeut, annulerTouche, chasser, rencontre, donnerVif } from './gestes.js';
 import { pasCorpsACorps, desequilibrer, demeler, balleCorps, preparerContres } from './contacts.js';
 import { demanderTacle, pasTacle } from './tacles.js';
 import { pasGardien, pasCorpsGardien, contactGardien, tenirBalle, donnerAuGardien } from './gardien.js';
@@ -343,7 +343,8 @@ const COUPABLES = new Set(['semelle', 'controle', 'feinteFrappe']);
 // (22/12 : les gestes qui ne se jouent qu'avec la balle à portée de jambe)
 const ATTEND_BALLE = new Set(['crochet', 'talonnade', 'petitPont', 'pousser', 'tirerArriere']);
 // (22/12 : un dribble dessiné se coupe quand sa dernière touche a eu lieu ou presque, sim/figures.js, coupe)
-const coupable = (g) => (g.type === 'figure' ? g.t >= g.donnees.F.coupe : COUPABLES.has(g.type) && g.t >= COUPE * g.fin);
+// (un contrôle dessiné, sim/controles.js : tant qu'il reste le temps de la jouer en une touche, ou dès que son pied se repose)
+const coupable = (g) => (g.type === 'figure' ? g.t >= g.donnees.F.coupe : g.donnees?.ctl ? g.t < g.donnees.F.T - 0.15 || g.t > g.donnees.F.T + g.donnees.F.touches[0].tient + 0.05 : COUPABLES.has(g.type) && g.t >= COUPE * g.fin);
 // (bola-app#32, lot A : une touche coupe un geste coupable dès 30 % au lieu de 60 % ; la réactivité avant la beauté du clip)
 const COUPE = 0.3;
 // (22/12) une touche programmée occupe le pied ; pas la balle qui retombe (gestes.js amortir) : elle se passe ou se frappe avant
@@ -364,7 +365,7 @@ function agir(m, j) {
     const coupe = j.g && (j.mode === 'geste' ? coupable(j.g) || (j.g.type === 'tacleDebout' && j.g.fait && j.g.age - j.g.impactAge > 0.05 && porteur(m) === j) : j.mode === 'pivot' && j.g.t >= COUPE * j.g.fin);
     if (m.t - F.t > (F.attend ? 1.4 : 0.9)) j.file = null;
     else if ((libre(j) && !prisPied(j)) || coupe) {
-      if (!libre(j)) { const piv = j.mode === 'pivot'; finirGeste(j); if (piv) j.mode = 'loco'; j.recup = 0; }
+      if (!libre(j)) { const piv = j.mode === 'pivot'; if (enPrise(j) && !j.g.donnees.fait) lacherPrise(m, j); else finirGeste(j); if (piv) j.mode = 'loco'; j.recup = 0; }
       a = F.a; j.file = null;
       // (une frappe enchaînée sur un geste : frappée sur appuis, la balle est contre le pied, pas de course d'élan)
       // (22/12 : les passes en l'air aussi ; elles prenaient leur course d'élan, et la balle était repartie avant)
@@ -1179,7 +1180,9 @@ export function pas(m, entrees = null) {
           const dx = r.x - j.p.x, dz = r.z - j.p.z, d = hypot(dx, dz);
           const contre = !repos && (d < 1e-6 || ((itE.dx ?? 0) * dx + (itE.dz ?? 0) * dz) / d < -0.35 || m.aides[e] < 1);
           if (!contre) j.recuT = m.t;
-          if (repos || m.t - (j.recuT ?? -9) < JEU.regul.reprendre) {
+          // (22/12) la balle arrive et le stick lui tourne le dos : il ne la fuit pas, il veut partir avec elle (gestes.js laisserVenir)
+          if (contre && m.aides[e] >= 1 && laisserVenir(m, j, itE)) j.recuT = m.t;
+          else if (repos || m.t - (j.recuT ?? -9) < JEU.regul.reprendre) {
             const sp = itE.sprint ?? 0;
             aller(j, j.int, r.x, r.z, 7); j.int.regard = b.p; j.int.vaBalle = true;
             if (!repos) j.int.sprint = Math.max(j.int.sprint ?? 0, sp);
@@ -1254,6 +1257,9 @@ export function pas(m, entrees = null) {
     // (bola-app#32, lot A) la balle libre au sol, lente (moins de 4 m/s, pas une passe en route) : elle vient au pied du
     // joueur de l'IA le plus proche à 1,2 m (prise automatique), ou de l'humain qui a appuyé sur ○ (6 m/s au plus) ; et
     // la passe vient au pied de son receveur, humain ou IA, qui est venu au-devant (10 m/s au plus) : elle arrive
+    // (22/12) ceux qui prennent la balle qui leur arrive : le pied y va, elle s'amortit dessus, elle repart (controles.js)
+    for (const j of m.joueurs) if (enPrise(j)) pasPrise(m, j);
+    if (!q) preparerPrises(m);
     let touche = false;
     // (correctifs #32, D6 du contrôle du jeu) le receveur désigné tombé, en train de se relever, ou que la balle lente
     // n'atteint plus (arrêtée à plus de 0,8 m de lui) : elle n'est plus à lui, l'IA la reprend ; avant, une balle arrêtée

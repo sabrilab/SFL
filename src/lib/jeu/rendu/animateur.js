@@ -39,6 +39,7 @@ import { GESTES } from '../sim/gestes-commandes.js';
 import { creerJambes } from './jambes.js';
 import { creerPiedsFigure, creerCorpsFigure } from './figures.js';
 import { creerCorpsTir, styleTir } from './frappes.js';
+import { creerCorpsControle } from './controles.js';
 import { creerCorpsGlisse } from './glissade.js';
 import { CHOC, appuiDepart, creerChoc, elanCorps } from './elan.js';
 import { courbe, lacetFigure } from '../sim/figures.js';
@@ -176,7 +177,7 @@ export function creerAnimateur(perso, { gardien = false, reduit = false, versMon
   // (21/12) les jambes d'un joueur de champ : des pas posés dans le monde, le pied à la balle (rendu/jambes.js)
   const jambes = gardien ? null : creerJambes(perso);
   // (22/12) les dribbles dessinés à la main : aucun clip, les pieds et le haut du corps viennent de leur fiche
-  const dessin = jambes && versMonde3 ? { corps: creerCorpsFigure(perso), tir: creerCorpsTir(perso), pieds: creerPiedsFigure(versMonde3), glisse: null } : null;
+  const dessin = jambes && versMonde3 ? { corps: creerCorpsFigure(perso), tir: creerCorpsTir(perso), controle: creerCorpsControle(perso), pieds: creerPiedsFigure(versMonde3), glisse: null } : null;
   if (dessin?.corps) dessin.glisse = creerCorpsGlisse(dessin.corps.pose); // le tacle glissé, sur la hanche, et son relevé
   corps.rotation.order = 'YXZ'; // le lacet du corps, puis son inclinaison
   // les doubles des clips (un contrôle qui suit un contrôle : deux couches du même clip, fondues l'une dans l'autre)
@@ -675,6 +676,8 @@ export function creerAnimateur(perso, { gardien = false, reduit = false, versMon
     if (os.hips) os.hips.position.addScaledVector(elanP.he, k);
   }
   const tanh = Math.tanh, elanE = {}, suiteV = new THREE.Vector3(), heurt = creerChoc();
+  /** Le corps qui dessine cette fiche : un coup de pied, un contrôle, ou un dribble. */
+  const corpsDe = (D) => (D.tir ? dessin.tir : D.ctl ? dessin.controle : dessin.corps);
   /** Un dribble dessiné commence, change ou finit : la pose affichée se résorbe dans la nouvelle (retenirPose), sans fondu. */
   function changerDessin(FG) {
     retenirPose();
@@ -682,7 +685,7 @@ export function creerAnimateur(perso, { gardien = false, reduit = false, versMon
     for (const c of couches) { c.poids = c.cible = 0; }
     active = null; etat.ar = etat.arV = 0; ctx.arme = null;
     if (FG && FG === dessin.gl) dessin.glisse.commencer();
-    else if (FG) { (FG.D.tir ? dessin.tir : dessin.corps).commencer(); dessin.pieds.commencer(FG.D); } else { capPV = capVV = clamp(etat.vDessin ?? 0, -9.5, 9.5); capP = null; }
+    else if (FG) { corpsDe(FG.D).commencer(); dessin.pieds.commencer(FG.D); } else { capPV = capVV = clamp(etat.vDessin ?? 0, -9.5, 9.5); capP = null; }
   }
   function majChamp(e, dt) {
     total += dt;
@@ -880,12 +883,12 @@ export function creerAnimateur(perso, { gardien = false, reduit = false, versMon
     // (un coup de pied : la balle, avant et après, elle part là où il l'envoie ; en profondeur, d'abord celui qui court)
     const tir = FG.D.tir, versLa = tir ? styleTir(F.tir).regard && FG.t < T.t - 0.12 : FG.t >= quitte;
     if (!versLa && e.regard) { dx = e.regard.x - e.pos.x; dz = e.regard.z - e.pos.z; y = e.regard.y ?? 0; }
-    else { const h = h0 + c * (tir ? F.cap : out); dx = Math.sin(h) * 5; dz = Math.cos(h) * 5; y = 0.9; }
+    else { const h = FG.D.ctl ? FG.D.vers : h0 + c * (tir ? F.cap : out); dx = Math.sin(h) * 5; dz = Math.cos(h) * 5; y = 0.9; }
     const Dd = Math.hypot(dx, dz);
     tetD.lacet = Dd > 0.12 ? angle(Math.atan2(dx, dz) - capV) * clamp(Dd / 0.5, 0.25, 1) : 0;
     tetD.tangage = clamp((Math.atan2(1.55 - y, Math.max(0.45, Dd)) - 12 * DEG) * 0.58, -4 * DEG, 36 * DEG);
     infosD.amp = amp;
-    (tir ? dessin.tir : dessin.corps).maj(FG, infosD, dt);
+    corpsDe(FG.D).maj(FG, infosD, dt);
     racine.updateMatrixWorld(true);
     resorber(dt);
     garderPose(!!e.saut, dt);
