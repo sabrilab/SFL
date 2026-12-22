@@ -349,6 +349,8 @@ try {
   cpSync(join(RACINE, "public", "jeu"), join(SORTIE, "jeu"), { recursive: true });
   // (22/12) la liste des vrais terrains, par carré d'un degré : la chasse aux artefacts du mode histoire la lit sur place
   cpSync(join(RACINE, "public", "terrains", "c"), join(SORTIE, "terrains", "c"), { recursive: true });
+  // les marques de la carte de l'app (sigle SFL, symbole) : BolaCard les lit à /bola/, sans elles la carte sort sans sigle
+  cpSync(join(RACINE, "public", "bola"), join(SORTIE, "bola"), { recursive: true });
   cpSync(join(RACINE, "src", "app", "favicon.ico"), join(SORTIE, "favicon.ico"));
   const html = page({ js, css: `/bola27/${nomCss}`, cssPaquet, police: police?.chemin });
   writeFileSync(join(SORTIE, "index.html"), html);
