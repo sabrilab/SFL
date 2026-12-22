@@ -55,7 +55,7 @@ export function planche(monde = 'nord') {
   const d = x.getImageData(0, 0, L, H).data, moyenne = Array.from({ length: 8 }, () => [0, 0, 1e-6]), ou = (i, l) => ((i / l | 0) < l / 4 ? 0 : 4) + ((i % l) / (l / 4) | 0);
   for (let i = 0; i < L * H; i++) if (d[i * 4 + 3] > 200) { const m = moyenne[ou(i, L)]; m[0] += d[i * 4]; m[1] += d[i * 4 + 1]; m[2]++; }
   let A = new Uint8Array(L * H * 4); for (let i = 0; i < L * H; i++) { const m = moyenne[ou(i, L)], a = d[i * 4 + 3], k = a / 255; A[i * 4] = d[i * 4] * k + (m[0] / m[2]) * (1 - k); A[i * 4 + 1] = d[i * 4 + 1] * k + (m[1] / m[2]) * (1 - k); A[i * 4 + 3] = a; }
-  const SEUIL = 128, part = (B, l, h, k, s) => { const w = l / 4, o = (k >> 2) * w * l + (k % 4) * w; let n = 0; for (let j = 0; j < w; j++) for (let i = 0; i < w; i++) if (B[(o + j * l + i) * 4 + 3] * s >= SEUIL) n++; return n / (w * w); }, voulu = Array.from({ length: 8 }, (_, k) => part(A, L, H, k, 1) * (k === CASES.rameaux ? 0.52 : 1)); // (de loin, des rameaux nus ne font pas un paquet : le ciel passe entre eux)
+  const SEUIL = 128, part = (B, l, h, k, s) => { const w = l / 4, o = (k >> 2) * w * l + (k % 4) * w; let n = 0; for (let j = 0; j < w; j++) for (let i = 0; i < w; i++) if (B[(o + j * l + i) * 4 + 3] * s >= SEUIL) n++; return n / (w * w); }, voulu = Array.from({ length: 8 }, (_, k) => part(A, L, H, k, 1) * (k === CASES.rameaux ? 0.60 : 1)); // (de loin, des rameaux nus ne font pas un paquet : le ciel passe entre eux)
   const tailles = [{ data: A, width: L, height: H }]; let l = L, h = H;
   while (l > 1) {
     const l2 = Math.max(1, l >> 1), h2 = Math.max(1, h >> 1), B = new Uint8Array(l2 * h2 * 4);
@@ -144,10 +144,10 @@ function conifere(graine, { etages = 11, tour = 6, bois = 6 } = {}) {
 }
 /** Un arbre nu : la charpente, des branches qui se divisent, et de fins rameaux au bout. */
 function nu(graine, n = 7, port = 'rond') {
-  const r = alea(graine), E = new Plant(), P = PORTS[port], T = touffes(r, P, n > 5 ? 15 : 9, 1), bouts = [], O = v3(0, 1, 0); charpente(E, r, P, T, n);
+  const r = alea(graine), E = new Plant(), P = PORTS[port], T = touffes(r, P, n > 5 ? 15 : 9, 1), bouts = [], O = v3(0, 1, 0), gros = n > 5 ? 1 : 1.9; charpente(E, r, P, T, n, { gros }); // (de loin, des branches plus grosses : fines comme de près, elles disparaîtraient et les rameaux flotteraient)
   const pousser = (a, dir, l, e, k) => { const b = a.clone().addScaledVector(dir, l), m = a.clone().lerp(b, 0.5).add(v3((r() - 0.5) * l * 0.3, (r() - 0.3) * l * 0.2, (r() - 0.5) * l * 0.3)); if (n > 5 || k) E.tube([a, m, b], [e, e * 0.72, e * 0.40], 3, 0.7); bouts.push([a, b, dir]); if (k) for (let i = 0; i < 2; i++) pousser(a.clone().lerp(b, 0.45 + r() * 0.4), dir.clone().add(v3((r() - 0.5) * 1.6, (r() - 0.25) * 0.8, (r() - 0.5) * 1.6)).normalize(), l * 0.66, e * 0.6, k - 1); };
   for (const [x, y, z, t] of T) { const b = v3(x * 0.92, y - t * 0.12, z * 0.92); pousser(b, v3(x * 2.6 + (r() - 0.5) * 0.7, 0.55 + r() * 0.5, z * 2.6 + (r() - 0.5) * 0.7).normalize(), 0.085 + r() * 0.04, 0.0036, n > 5 ? 1 : 0); }
-  for (const [a, b, dir] of bouts) for (const s of n > 5 ? [0, 1] : [0]) { const d = new THREE.Vector3().crossVectors(dir, O); if (d.lengthSq() < 1e-4) d.set(1, 0, 0); d.normalize().applyAxisAngle(dir, s * 1.57 + r()); const l = (n > 5 ? 0.088 : 0.118) + r() * 0.03, c = a.clone().lerp(b, 0.4).addScaledVector(dir, l * 0.86); E.carte(c, d.multiplyScalar(l * 0.92), dir.clone().multiplyScalar(l), CASES.rameaux, () => dir.clone().add(O).normalize(), () => 1, 1); }
+  for (const [a, b, dir] of bouts) for (const s of n > 5 ? [0, 1] : [0]) { const d = new THREE.Vector3().crossVectors(dir, O); if (d.lengthSq() < 1e-4) d.set(1, 0, 0); d.normalize().applyAxisAngle(dir, s * 1.57 + r()); const l = (n > 5 ? 0.088 : 0.150) + r() * 0.03, c = a.clone().lerp(b, 0.4).addScaledVector(dir, l * 0.86); E.carte(c, d.multiplyScalar(l * 0.92), dir.clone().multiplyScalar(l), CASES.rameaux, () => dir.clone().add(O).normalize(), () => 1, 1); }
   // (les rameaux sont du bois : la couleur des feuilles ne les regarde pas)
   for (let k = 2; k < E.K.length; k += 3) E.K[k] = 1; return E.geometrie();
 }
