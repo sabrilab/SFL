@@ -5,7 +5,7 @@
 // appareils confondus (rangements.ts), du lundi 21/12 au soir de la finale
 // (lib/sfl/finale.ts) : la date et le lieu, puis les trois matchs, chacun
 // avec ses dix places du Pépite d'Or ; celui du joueur s'allume, avec sa place.
-// La finale porte son ×3 (FINALE_PEPITE, saisie/engine.ts).
+// Chaque match porte son coefficient, ×1,5, ×2, ×3 (FINALE_PEPITE, saisie/engine.ts).
 // C'est aussi la convocation (Bola, 21/12 : « Je veux que ça soit la
 // convocation et que le mec il mette je viens pour ça ») : sous les trois
 // matchs, le même geste scellé que la convocation de la Map (presence-panel),
@@ -98,9 +98,7 @@ export function AnnonceFinale({ nom, onFermer }: { nom: string; onFermer: () => 
               <span className={cn("mono-label w-[58px] text-etiquette", mien ? "text-black/50" : "text-white/40")}>{m.heure}</span>
               <span className="flex flex-1 items-center gap-2 text-lecture font-bold">
                 {m.nom}
-                {m.n === FINALE_PEPITE.match && (
-                  <span className={cn("rounded-md px-1.5 py-0.5 text-petit font-extrabold", mien ? "bg-black text-white" : "bg-white text-black")}>×{FINALE_PEPITE.coef}</span>
-                )}
+                <span className={cn("rounded-md px-1.5 py-0.5 text-petit font-extrabold", mien ? "bg-black text-white" : "bg-white text-black")}>×{String(FINALE_PEPITE.coefs[i]).replace(".", ",")}</span>
               </span>
               <span className={cn("text-ligne font-semibold tabular-nums", mien ? "text-black" : "text-white/50")}>
                 {mien && moi ? `Toi · ${rang(moi.place)}` : `${rang(m.de)} → ${rang(m.a)}`}
@@ -116,7 +114,7 @@ export function AnnonceFinale({ nom, onFermer }: { nom: string; onFermer: () => 
       </div>
 
       <motion.p {...entre(0.45)} className="w-full max-w-[340px] text-ligne leading-snug text-white/60">
-        La finale : les points comptent triple. Le Bronze et la petite finale se jouent normalement.
+        Tous les points Pépite du jour comptent triple en finale, double en petite finale, et une fois et demie au Bronze.
       </motion.p>
 
       {/* La convocation : le geste scellé, comme sur la Map. */}

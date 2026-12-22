@@ -14,7 +14,7 @@
 import { departageDe, pepite, type Player } from "./engine";
 import { ordinal } from "./fin-de-saison";
 import { ORDRE_TITRES } from "./puces-titres";
-import { entryPP } from "./saisie/engine";
+import { pointsPepite } from "./saisie/engine";
 import { classables, rangDans } from "./rangs";
 import { journeeJouee } from "./saisie/mutations";
 import type { MatchEntry, PlayerStatutSaisie, Saison } from "./saisie/types";
@@ -240,10 +240,11 @@ export function dimanchesDe(saison: Saison, nom: string): Dimanche[] {
     if (e.player === nom) parJour.set(e.j, [...(parJour.get(e.j) ?? []), e]);
   }
   const out: Dimanche[] = [];
+  const pp = pointsPepite(saison);
   for (const [j, lignes] of parJour) {
     const matchs = lignes.filter((e) => !e.extraTime && e.statut === "Présent");
     // Les points du moteur, extra time compris (son +1 quand il marque ou passe).
-    const points = lignes.reduce((n, e) => n + entryPP(e), 0);
+    const points = lignes.reduce((n, e) => n + pp(e), 0);
     if ((!matchs.length && !points) || !journeeJouee(saison, j)) continue;
     const absence = lignes.find((e) => !e.extraTime && e.statut !== "Présent");
     out.push({

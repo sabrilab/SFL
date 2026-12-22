@@ -150,33 +150,59 @@ const emptyAgg = (): Agg => ({
 });
 
 /**
- * La finale de la saison (Bola, 21/12 : « Fais x3 ») : à la J12, tous les
- * points Pépite du Match 3, la finale du top 10, comptent triple. Le Bronze et
- * la petite finale comptent normalement. Avec ×2, l'écart maximal d'un match
- * (≈ 16 points) ne rattrapait pas les 38 points entre le 1er et le 10e.
+ * La dernière journée de la saison 1 (Bola, 21/12 : « Fais x3 » ; 22/12 :
+ * « double pour la petite, et pour la bronze x 1,5 ») : à la J12, tous les
+ * points Pépite gagnés sont multipliés selon le match joué. Dans l'ordre des
+ * matchs de FINALE (lib/sfl/finale.ts) : le Bronze, la petite finale, la finale.
  */
-export const FINALE_PEPITE = { j: 12, match: 3, coef: 3 } as const;
+export const FINALE_PEPITE = { saison: 1, j: 12, coefs: [1.5, 2, 3] } as const;
 
 /**
- * Le coefficient de chaque ligne : 3 pour une ligne du Match 3 de la J12,
- * 1 sinon. Les matchs dans l'ordre où le moteur les numérote (apparierEquipes).
+ * Le coefficient de chaque ligne ; 1 hors de la J12. Un match se reconnaît à ses
+ * joueurs, pas à son numéro ni à son heure, qui bougent pendant la composition :
+ * la finale est celui dont les joueurs ont le plus de points avant la J12 (en
+ * moyenne), le Bronze celui qui en a le moins. À égalité, l'ordre des matchs.
  */
-export function coefsPepite(saison: Pick<Saison, "entries" | "journees">): (e: MatchEntry) => number {
-  const meta = saison.journees.find((m) => m.j === FINALE_PEPITE.j);
-  if (!meta) return () => 1;
-  const order: string[] = [];
-  for (const e of saison.entries)
-    if (e.j === FINALE_PEPITE.j && e.team && (e.statut === "Présent" || e.extraTime) && !e.vitrine && !neJouePas(e.player) && !order.includes(e.team))
-      order.push(e.team);
-  const finale = apparierEquipes(order, meta.matchsDuJour)[FINALE_PEPITE.match - 1];
-  if (!finale) return () => 1;
-  const equipes = new Set([finale.a, finale.b]);
-  return (e) => (e.j === FINALE_PEPITE.j && e.team && equipes.has(e.team) ? FINALE_PEPITE.coef : 1);
+export function coefsPepite(saison: Pick<Saison, "entries" | "journees" | "numero">): (e: MatchEntry) => number {
+  const { j, coefs } = FINALE_PEPITE;
+  const meta = saison.journees.find((m) => m.j === j);
+  if (!meta || (saison.numero ?? FINALE_PEPITE.saison) !== FINALE_PEPITE.saison) return () => 1;
+  const joueurs = new Map<string, string[]>();
+  const avant = new Map<string, number>();
+  for (const e of saison.entries) {
+    if (e.j < j) avant.set(e.player, (avant.get(e.player) ?? 0) + ppBrut(e));
+    if (e.j !== j || !e.team || (e.statut !== "Présent" && !e.extraTime) || e.vitrine || neJouePas(e.player)) continue;
+    const equipe = joueurs.get(e.team) ?? [];
+    // Un renfort d'extra time ne dit rien du niveau de son match.
+    if (!e.extraTime) equipe.push(e.player);
+    joueurs.set(e.team, equipe);
+  }
+  const niveau = (noms: string[]) => noms.reduce((t, n) => t + (avant.get(n) ?? 0), 0) / (noms.length || 1);
+  const matchs = apparierEquipes([...joueurs.keys()], meta.matchsDuJour)
+    .map(({ a, b }, i) => ({ a, b, i, niveau: niveau([...(joueurs.get(a) ?? []), ...(joueurs.get(b) ?? [])]) }))
+    .sort((x, y) => y.niveau - x.niveau || y.i - x.i);
+  const parEquipe = new Map<string, number>();
+  matchs.slice(0, coefs.length).forEach(({ a, b }, rang) => {
+    const coef = coefs[coefs.length - 1 - rang];
+    parEquipe.set(a, coef).set(b, coef);
+  });
+  return (e) => (e.j === j && e.team ? (parEquipe.get(e.team) ?? 1) : 1);
 }
 
-/** Les points Pépite d'une ligne ; `coef` : celui de son match (coefsPepite), 1 par défaut. */
+/**
+ * Les points Pépite d'une ligne ; `coef` : celui de son match (coefsPepite), 1 par
+ * défaut. Seuls les points gagnés sont multipliés, pas une pénalité, et un demi-point
+ * (×1,5) monte au point entier : le classement ne connaît que des points entiers.
+ */
 export function entryPP(e: MatchEntry, coef = 1): number {
-  return coef * ppBrut(e);
+  const pp = ppBrut(e);
+  return pp > 0 ? Math.ceil(coef * pp) : pp;
+}
+
+/** Les points de chaque ligne tels que le classement les compte, coefficient de la J12 compris. */
+export function pointsPepite(saison: Pick<Saison, "entries" | "journees" | "numero">): (e: MatchEntry) => number {
+  const coef = coefsPepite(saison);
+  return (e) => entryPP(e, coef(e));
 }
 
 function ppBrut(e: MatchEntry): number {

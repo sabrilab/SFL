@@ -18,7 +18,7 @@ import { dernierBilan, nomDivision } from "@/lib/sfl/divisions";
 import { rankPlayers } from "@/lib/sfl/engine";
 import { isHidden } from "@/lib/sfl/hidden";
 import { MAILLOTS } from "@/lib/sfl/maillots";
-import { entryPP } from "@/lib/sfl/saisie/engine";
+import { pointsPepite } from "@/lib/sfl/saisie/engine";
 import { rangPepiteApres } from "@/lib/sfl/rangs";
 import { journeeJouee } from "@/lib/sfl/saisie/mutations";
 import { TROPHEES, NOM_METAL, metal } from "@/lib/sfl/trophees";
@@ -437,7 +437,8 @@ export function TonDimanche({ j, date }: { j: number; date: string }) {
   if (!joue || !player) return null;
   const buts = lignes.reduce((t, e) => t + e.buts, 0);
   const passes = lignes.reduce((t, e) => t + e.passes, 0);
-  const pp = lignes.reduce((t, e) => t + entryPP(e), 0);
+  const points = pointsPepite(saison);
+  const pp = lignes.reduce((t, e) => t + points(e), 0);
   return (
     <Publication
       j={j}

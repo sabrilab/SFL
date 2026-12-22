@@ -53,7 +53,7 @@ import { isHidden } from "./hidden";
 import { estLeJour, jourMoisDuLibelle, ordreDuCalendrier } from "./convocation-temps";
 import { heureMin } from "./ligue-vierge";
 import { matchsDeJournee, premierCoupDEnvoi } from "./matchs-du-jour";
-import { computeJournees, entryPP } from "./saisie/engine";
+import { computeJournees, pointsPepite } from "./saisie/engine";
 import { journeeJouee } from "./saisie/mutations";
 import { journeesEnSuspens } from "./saisie/suspens";
 import { numeroSaison, type Saison } from "./saisie/types";
@@ -206,6 +206,7 @@ export function etatDivisions(saison: Saison): EtatDivisions | null {
     return decouper({ ...saison, entries: saison.entries.filter((e) => garde.has(e.j)) });
   };
   const premiere = ordre.findIndex((j) => j >= REGLES_DIVISIONS.depuis);
+  const pp = pointsPepite(saison);
   let avant = premiere >= 0 ? jusquA(premiere - 1) : decoupage;
   for (let i = Math.max(0, premiere); premiere >= 0 && i < ordre.length; i++) {
     const j = ordre[i];
@@ -217,7 +218,7 @@ export function etatDivisions(saison: Saison): EtatDivisions | null {
     for (const e of saison.entries) {
       if (e.j !== j) continue;
       if ((e.statut === "Présent" && !e.extraTime) || e.statut === "Absence injustifiée") joue.add(e.player);
-      points.set(e.player, (points.get(e.player) ?? 0) + entryPP(e));
+      points.set(e.player, (points.get(e.player) ?? 0) + pp(e));
     }
     // Tous les classés, qu'ils aient joué ou non : ceux qui marquent passent les autres.
     const mouvements: Mouvement[] = [...apres.parNom.values()].map((p) => ({
