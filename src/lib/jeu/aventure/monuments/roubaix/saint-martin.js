@@ -5,7 +5,7 @@
 // pinacles, puis le porche, sa rose, ses deux tourelles et sa flèche à jour. À l'ouest, la vieille tour sous sa jupe d'ardoise.
 import { T, Macon } from '../macon.js';
 
-const P = '#c9c0ae', P2 = '#a49b8a', VIEUX = '#968d7e', ARD = '#4a4f57', ROUGE = '#5e2328';
+const P = '#cecbc6', P2 = '#a9a6a0', VIEUX = '#99958e', ARD = '#4a4f57', ROUGE = '#5e2328';
 const A = [-431.6, -269.9], B = [-380.1, -268.9], X = (x) => x + 431.6, MUR = 10.15;
 const o = { c: P }, og = (x, y, l, h, q = {}) => ({ x, y, l, h, haut: 'ogive', prof: 0.55, ct: P2, fond: (M, b, z) => M.verriere(b, z, T.PIERRE, { c: P, ...q }), ...q });
 /** L'archivolte d'une baie : un larmier qui suit l'ogive. */
