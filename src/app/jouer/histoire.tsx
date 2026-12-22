@@ -338,9 +338,9 @@ function Album({ prog, photos, onPorter, onFermer }: { prog: Progression; photos
       {MONDES_ALBUM.map((m) => {
         const o = prime(m) as Objet | null, n = combien(prog, m), fait = !!o && prog.objets.includes(o.id);
         return (
-          <div key={m} className="mt-3.5">
+          <div key={m} className="mt-3.5 landscape:mt-2">
             <div className="flex items-baseline gap-2 text-[13px] font-bold leading-none">{(MONDES as { id: string; nom: string }[]).find((x) => x.id === m)?.nom}<span className="font-semibold tabular-nums text-black/45">{n}/{TRESORS[m as keyof typeof TRESORS].length}</span></div>
-            <div className="mt-1.5 grid grid-cols-5 gap-1.5 landscape:grid-cols-9">
+            <div className="mt-1.5 grid grid-cols-5 gap-1.5 landscape:mt-1 landscape:grid-cols-9">
               {TRESORS[m as keyof typeof TRESORS].map((t) => {
                 const eu = possede(prog, t.id);
                 return (
