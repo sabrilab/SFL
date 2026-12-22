@@ -48,6 +48,8 @@ import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
 import { creerImage, poserTon } from "./rendu/image.js";
+import { creerCapsules } from "./rendu/capsules.js";
+import { creerPelouse, eclatsPour, POTEAUX } from "./rendu/pelouse.js";
 
 // ---------------------------------------------------------------- dimensions (celles du jet 7 ; verifier.py contrôle le .blend contre elles)
 export const DIM = {
@@ -63,7 +65,10 @@ export const DIM = {
 };
 // Dans le jeu, la caméra de télé regarde la tribune de face, sièges posés : avec les réglages du viewer elle sortait
 // presque deux fois plus claire qu'au jet 7 (contrôle du 13/11). Ces niveaux-là ne valent que pour jeuTel et jeuPlein.
-const NIVEAUX_JEU = { places: 1.1, LM_tribunes: 0.6 };
+// (22/12, Bola : « un réalisme digne de Unreal Engine avec Fortnite ») les tribunes étaient presque noires : le haut de
+// l'image ne disait rien. On les lit maintenant, sièges et escaliers, dans une brume de salle un peu froide ; la lumière
+// cuite, chaude, est ramenée au blanc (teinte), et les panneaux n'ont plus l'air jaunis.
+const NIVEAUX_JEU = { places: 2.6, LM_tribunes: 1.7, LM_ouest: 1.25, st_ouest: 1.1, LM_salle: 1.5, st_charpente: 1.4, st_mobilier: 1.3, filets: 0.8, teinte: [0.9, 0.99, 1.17], brume: [0.03, 0.038, 0.052], densite: 0.0135 };
 // glb : le fichier chargé ; ombres : l'ombre des objets posés ; couches : fibres du gazon ; foule : part des places
 // occupées (× 0,8) ; fouleFine : gabarit détaillé du spectateur ; le reste comme au jet 7
 const QUALITES = {
@@ -72,14 +77,14 @@ const QUALITES = {
   // (14/12 au soir, Sabri : « pour l'instant, mets pas de public, vide tout ») foule: 0 dans les trois réglages du jeu :
   // les gradins gardent leurs sièges, sans spectateurs ni flashs. Pour les remettre : 1, 0.95 et 0.3.
   // le jeu (SFL /jouer) sur ordinateur : le plateau entier (sièges, foule fine, gazon épais), sans le MSAA
-  jeuPlein: { glb: "film", ombres: true, tailleOmbre: 2048, couches: 10, foule: 0, fouleFine: true, bloom: 0.8, msaa: 0, pr: 1, trainees: false, sieges: true, fxaa: true, flashs: 520, niveaux: NIVEAUX_JEU },
+  jeuPlein: { glb: "film", ombres: false, carte: 1536, couches: 8, foule: 0, fouleFine: true, bloom: 0.8, msaa: 0, pr: 1, trainees: false, sieges: true, fxaa: true, flashs: 520, niveaux: NIVEAUX_JEU },
   // (14/12, Sabri : « un très beau réalisme quand la machine le permet ») le jeu sur un ordinateur puissant : le plateau
   // entier, l'anticrénelage vrai (MSAA × 4), le gazon le plus épais et des ombres deux fois plus fines
-  jeuUltra: { glb: "film", ombres: true, tailleOmbre: 4096, couches: 14, foule: 0, fouleFine: true, bloom: 1, msaa: 4, pr: 1, trainees: false, sieges: true, fxaa: false, flashs: 520, niveaux: NIVEAUX_JEU },
+  jeuUltra: { glb: "film", ombres: false, carte: 2048, couches: 12, foule: 0, fouleFine: true, bloom: 1, msaa: 4, pr: 1, trainees: false, sieges: true, fxaa: false, flashs: 520, niveaux: NIVEAUX_JEU },
   // le jeu sur téléphone : le plateau du téléphone, avec ses sièges et un gazon plus épais
-  jeuTel: { glb: "telephone", ombres: true, tailleOmbre: 1024, couches: 7, foule: 0, fouleFine: false, bloom: 0.6, msaa: 0, pr: 1, trainees: false, sieges: true, fxaa: true, flashs: 300, niveaux: NIVEAUX_JEU },
+  jeuTel: { glb: "telephone", ombres: false, carte: 1152, couches: 6, foule: 0, fouleFine: false, bloom: 0.6, msaa: 0, pr: 1, trainees: false, sieges: true, fxaa: true, flashs: 300, niveaux: NIVEAUX_JEU },
   // l'ancien réglage du jeu, gardé pour les appareils faibles
-  jeu: { glb: "telephone", ombres: true, tailleOmbre: 1024, couches: 3, foule: 0, fouleFine: false, bloom: 0.5, msaa: 0, pr: 1, trainees: false, sieges: false, fxaa: true, flashs: 140 },
+  jeu: { glb: "telephone", ombres: false, carte: 768, couches: 0, foule: 0, fouleFine: false, bloom: 0.5, msaa: 0, pr: 1, trainees: false, sieges: false, fxaa: true, flashs: 140 },
 };
 // Réglages de l'éclairage cuit, faits en comparant les six plans aux captures du jet 7 (voir le compte rendu) :
 // un facteur par atlas (ou par maillage, quand il porte son nom : st_ouest) et par lot de sommets, sans toucher aux fichiers cuits.
@@ -90,6 +95,8 @@ const QUALITES = {
 const NIVEAUX = { LM_sols: 1, LM_tribunes: 0.8, LM_ouest: 1, st_ouest: 0.8, LM_salle: 1, st_charpente: 1, st_mobilier: 1, places: 1.7, filets: 0.55, gazon: 1.2, voileGazon: 0.024, ombre: 0.22 };
 // les deux projecteurs en temps réel : au-dessus des lignes de touche nord et sud, visés comme les grappes du centre
 const PROJECTEURS = { intensite: 2800, portee: 60, angle: 0.95, penombre: 0.7 };
+// les quatre lampes de la pelouse et de ses ombres (repère du plateau) : les coins du portique
+const LAMPES = [[-9, 15.6, -12, 1], [9, 15.6, -12, 1], [-9, 15.6, 12, 1], [9, 15.6, 12, 1]];
 
 const cl = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
 function alea(graine) { let s = graine >>> 0; return () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296); }
@@ -158,7 +165,8 @@ export async function creerPlateau(renderer, options = {}) {
 
 async function monter(renderer, gltf, Q, { base = "./", largeur = 1080, hauteur = 1920 } = {}) {
   const scene = new THREE.Scene();
-  const brume = new THREE.Color(0x0e0b09); scene.background = new THREE.Color(0x050403); scene.fog = new THREE.FogExp2(brume, 0.0052);
+  const N = { ...NIVEAUX, ...(Q.niveaux || {}) }, teinte = new THREE.Color(...(N.teinte ?? [1, 1, 1]));
+  const brume = N.brume ? new THREE.Color(...N.brume) : new THREE.Color(0x0e0b09); scene.background = N.brume ? brume.clone().multiplyScalar(0.5) : new THREE.Color(0x050403); scene.fog = new THREE.FogExp2(brume, N.densite ?? 0.0052);
   poserTon(renderer, 1.25);
   renderer.shadowMap.enabled = Q.ombres; renderer.shadowMap.type = THREE.VSMShadowMap; renderer.shadowMap.autoUpdate = false;
   const temps = { value: 0 };
@@ -167,7 +175,6 @@ async function monter(renderer, gltf, Q, { base = "./", largeur = 1080, hauteur 
   const envCube = { value: null };
   const decor = gltf.scene; decor.name = "plateau"; scene.add(decor); decor.updateMatrixWorld(true);
   const infos = gltf.scene.userData.plateau || {};
-  const N = { ...NIVEAUX, ...(Q.niveaux || {}) };
   // un GLB lisible mais incomplet ne doit pas donner une salle à trous : sans ses pièces maîtresses, on passe au repli
   for (const n of ["plan_sol", "st_sol", "st_salle", "st_charpente", "st_mobilier", "gab_siege", "gab_spectateur", "emplacement_sol", "emplacement_ecranN"]) if (!decor.getObjectByName(n)) throw new Error("GLB incomplet : « " + n + " » manque");
 
@@ -253,6 +260,18 @@ async function monter(renderer, gltf, Q, { base = "./", largeur = 1080, hauteur 
     const cleAvant = m.customProgramCacheKey ? m.customProgramCacheKey() : ""; m.customProgramCacheKey = () => cleAvant + "|" + cle; };
   const NORMALE_PLATE = "normalize(cross(dFdx(vMondeT), dFdy(vMondeT)))", NORMALE_MATIERE = "inverseTransformDirection(normal, viewMatrix)";
   const FACE = THREE.FrontSide; // le GLB sort de Blender en double face ; le décor fusionné n'a que des faces tournées vers la salle
+  // (22/12) les poteaux ont été cuits sous les projecteurs chauds du film : crème à côté des lignes et des maillots, blancs
+  // sous les lampes neutres d'aujourd'hui. Leur couleur garde ses ombres, sans sa teinte.
+  const blanchirButs = (o) => {
+    const P = o.geometry.attributes.position, C = o.geometry.attributes.color; if (!P || !C) return;
+    o.updateWorldMatrix(true, false); const p = new THREE.Vector3(); // (positions quantifiées : l'échelle est dans le nœud)
+    for (let i = 0; i < P.count; i++) {
+      p.fromBufferAttribute(P, i).applyMatrix4(o.matrixWorld);
+      const x = Math.abs(p.x); if (x < 14.85 || x > 16 || Math.abs(p.z) > 1.62 || p.y > 2.12) continue;
+      const v = Math.max(C.getX(i), C.getY(i), C.getZ(i)); if (v > 0.06) C.setXYZ(i, v / teinte.r, v / teinte.g, v / teinte.b);
+    }
+    C.needsUpdate = true;
+  };
   const plansEcran = {}; const gabarits = {}; const lotsPlaces = []; const aRetirer = [];
   let planSol = null;
   decor.traverse((o) => {
@@ -262,11 +281,11 @@ async function monter(renderer, gltf, Q, { base = "./", largeur = 1080, hauteur 
     if (o.name.startsWith("places_")) { lotsPlaces.push(o); aRetirer.push(o); return; }
     if (genre === "ecran") { const d = o.userData; const mat = matEcran(d.pix || [100, 100], d.lum ?? 1.6, d.defile || [0, 0], d.aEnv || 0); o.material = mat; (plansEcran[d.emplacement] ||= []).push({ o, mat, format: d.format }); return; }
     if (genre === "gazon") { planSol = o; return; }
-    if (genre === "cuit") o.material = une("cuit:" + ex.lumiere, () => { const mat = new THREE.MeshBasicMaterial({ color: 0xffffff, side: FACE, ...lumiereDe(m, ex.lumiere, o.name) });
+    if (genre === "cuit") o.material = une("cuit:" + ex.lumiere, () => { const mat = new THREE.MeshBasicMaterial({ color: teinte, side: FACE, ...lumiereDe(m, ex.lumiere, o.name) });
       if (ex.lumiere === "LM_ouest") eclat(mat, TUNNEL, 0.45, 0.04, NORMALE_PLATE, "bola-plateau-tunnel-couloir-v2"); return mat; });
-    else if (genre === "cuit_sommets") o.material = une("sommets:" + o.name, () => { const mat = new THREE.MeshBasicMaterial({ vertexColors: true, side: FACE, color: new THREE.Color().setScalar((o.userData.echelle || 1) * (N[o.name] ?? 1)) });
-      if (o.name === "st_mobilier") eclat(mat, HALO, 0.42, 0.012, NORMALE_PLATE, "bola-plateau-halo-mobilier-v1"); return mat; }); // (l'acier du gril sous le cube : rugosité 0,42, métal sombre)
-    else if (genre === "emissif") o.material = une("emissif", () => new THREE.MeshBasicMaterial({ vertexColors: true, side: FACE, color: new THREE.Color().setScalar(ex.facteur || 1) }));
+    else if (genre === "cuit_sommets") o.material = une("sommets:" + o.name, () => { const mat = new THREE.MeshBasicMaterial({ vertexColors: true, side: FACE, color: teinte.clone().multiplyScalar((o.userData.echelle || 1) * (N[o.name] ?? 1)) });
+      if (o.name === "st_mobilier") { blanchirButs(o); eclat(mat, HALO, 0.42, 0.012, NORMALE_PLATE, "bola-plateau-halo-mobilier-v1"); } return mat; }); // (l'acier du gril sous le cube : rugosité 0,42, métal sombre)
+    else if (genre === "emissif") o.material = une("emissif", () => new THREE.MeshBasicMaterial({ vertexColors: true, side: FACE, color: teinte.clone().multiplyScalar(ex.facteur || 1) }));
     else if (genre === "emissif_tex") o.material = une("emissif_tex", () => { m.map.anisotropy = 8; return new THREE.MeshBasicMaterial({ map: m.map, vertexColors: true, side: FACE, color: new THREE.Color().setScalar(ex.facteur || 1) }); });
     else if (genre === "alpha") o.material = une("alpha:" + m.name, () => ex.coupe
       ? new THREE.MeshBasicMaterial({ map: m.map, color: new THREE.Color(...ex.couleur).multiplyScalar(N.filets), alphaTest: ex.coupe, side: THREE.DoubleSide })
@@ -277,7 +296,7 @@ async function monter(renderer, gltf, Q, { base = "./", largeur = 1080, hauteur 
       m.onBeforeCompile = (s) => { s.fragmentShader = s.fragmentShader.replace("#include <lights_fragment_end>", "#include <lights_fragment_end>\nreflectedLight.directDiffuse = vec3(0.0); reflectedLight.directSpecular = vec3(0.0);"); };
       m.customProgramCacheKey = () => "bola-plateau-verre-v1"; }
     else if (genre === "brillant") { m.side = FACE; if (ex.env != null) m.envMapIntensity = ex.env;
-      if (ex.lumiere && m.aoMap) { Object.assign(m, lumiereDe(m, ex.lumiere)); m.aoMap = null; diffusCuit(m); if (m.map) m.map.anisotropy = 8; }
+      if (ex.lumiere && m.aoMap) { Object.assign(m, lumiereDe(m, ex.lumiere)); m.aoMap = null; m.color.multiply(teinte); diffusCuit(m); if (m.map) m.map.anisotropy = 8; }
       if (o.name === "st_sol") eclat(m, TUNNEL, m.roughness, 0.04, NORMALE_MATIERE, "bola-plateau-tunnel-sol-v2");
       if (o.name === "st_noir_brillant") { eclat(m, TUNNEL, m.roughness, 0.04, NORMALE_MATIERE, "bola-plateau-tunnel-laque-v2");
         // hors du plateau (tribunes nord, sud et est), la laque ne reçoit pas les deux projecteurs en temps réel : plus larges
@@ -302,49 +321,30 @@ async function monter(renderer, gltf, Q, { base = "./", largeur = 1080, hauteur 
   await pause();
   marque("ecrans");
 
-  // ---- le gazon : la base cuite du GLB, et des couches (shell texturing) qui donnent le relief des fibres,
-  // toutes dans un seul maillage instancié (le rang de la couche est un attribut d'instance)
-  const hauteurFibre = 0.032;
-  let texGazon = null, imageGazon = null;
-  if (planSol) {
-    const mg = planSol.material; texGazon = mg.map; imageGazon = texGazon.image; texGazon.anisotropy = 8;
-    const lm = lumiereDe(mg, "LM_sols"); lm.lightMapIntensity *= N.gazon; const teinte = new THREE.Color(...(mg.userData.couleur || [0.323, 0.323, 0.323]));
-    // le gazon du jet 7 était une matière éclairée : le reflet mat de la salle le blanchissait un peu. Sans éclairage au
-    // pixel, ce voile est rendu par une part de lumière non teintée (divisée par le niveau du gazon : elle ne le suit pas).
-    const VOILE = "reflectedLight.indirectDiffuse *= diffuseColor.rgb + vec3(" + (N.voileGazon / N.gazon).toFixed(4) + ");";
-    planSol.material = new THREE.MeshBasicMaterial({ map: texGazon, color: teinte, side: THREE.DoubleSide, ...lm });
-    planSol.material.onBeforeCompile = (s) => { s.fragmentShader = s.fragmentShader.replace("reflectedLight.indirectDiffuse *= diffuseColor.rgb;", VOILE); }; planSol.material.customProgramCacheKey = () => "bola-plateau-gazon-v2";
-    const geo = planSol.geometry.clone().applyMatrix4(planSol.matrixWorld);
-    const fibres = new THREE.MeshBasicMaterial({ map: texGazon, side: THREE.DoubleSide, ...lm });
-    fibres.onBeforeCompile = (s) => {
-      s.vertexShader = s.vertexShader.replace("#include <common>", "#include <common>\nattribute float aCouche; varying float vCouche; varying vec2 vMonde;")
-        .replace("#include <project_vertex>", "#include <project_vertex>\nvCouche = aCouche; vMonde = (modelMatrix * instanceMatrix * vec4(transformed, 1.0)).xz;");
-      s.fragmentShader = s.fragmentShader.replace("#include <common>", `#include <common>
-        varying float vCouche; varying vec2 vMonde;
-        float hh(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }`)
-        .replace("#include <clipping_planes_fragment>", `#include <clipping_planes_fragment>
-        { vec2 p = vMonde * 260.0; vec2 ip = floor(p), fp = fract(p) - 0.5; float hb = 0.55 + 0.45 * hh(ip); vec2 o = vec2(hh(ip + 3.1), hh(ip + 7.7)) - 0.5;
-          float rr = length(fp - o * 0.5) / (0.5 * (1.0 - vCouche * 0.85));
-          // (14/12, Sabri : « un pattern rayé qui revient » sur la pelouse) vus de la caméra du match, les brins sont plus
-          // fins qu'un pixel : leur grille battait avec celle de l'écran (un moiré). Dès qu'un brin passe sous le pixel,
-          // la couche devient un aplat à la hauteur moyenne des brins : plus aucun motif, la même teinte.
-          vec2 dp = fwidth(p); float loin = smoothstep(0.3, 0.75, max(dp.x, dp.y));
-          if (vCouche > mix(hb, 0.66, loin) || rr * (1.0 - loin) > 1.0) discard; }`).replace("reflectedLight.indirectDiffuse *= diffuseColor.rgb;", VOILE);
-    };
-    fibres.customProgramCacheKey = () => "bola-plateau-fibres-v3";
-    const im = new THREE.InstancedMesh(geo, fibres, Q.couches); const M = new THREE.Matrix4(), rangs = new Float32Array(Q.couches), col = new THREE.Color();
-    for (let i = 1; i <= Q.couches; i++) { const u = i / Q.couches; im.setMatrixAt(i - 1, M.makeTranslation(0, u * hauteurFibre, 0)); rangs[i - 1] = u; im.setColorAt(i - 1, col.setScalar(0.42 + 0.42 * u)); }
-    geo.setAttribute("aCouche", new THREE.InstancedBufferAttribute(rangs, 1)); im.name = "gazon_fibres"; im.frustumCulled = false; im.renderOrder = -1; scene.add(im);
-  }
-  // le marquage du rond central : le logo posé sur l'image du gazon (un drawImage, plus de peinture pixel par pixel)
-  emplacements.sol = { nom: "sol", ancre: noeuds.emplacement_sol || scene, texture: texGazon,
-    poser(src) { if (!texGazon || !imageGazon) return this;
-      const [c, g] = toile(imageGazon.width, imageGazon.height); g.drawImage(imageGazon, 0, 0); const m = c.width / DIM.TL;
-      if (src) { const w = 4.2 * m, h = w * src.height / src.width; g.globalAlpha = 0.5; g.drawImage(src, c.width / 2 - w / 2, c.height / 2 - h / 2, w, h); g.globalAlpha = 1; }
-      texGazon.image = c; texGazon.needsUpdate = true; return this; } };
-  // l'ombre des objets posés sur le terrain (cartes) : un plan transparent qui ne reçoit que l'ombre
+  // ---- la pelouse (22/12, Bola : « un réalisme digne de Unreal Engine avec Fortnite ») : le plan et le shader de
+  // rendu/pelouse.js, à la place de l'image de gazon du GLB et de ses couches de brins ; la lumière vient de quatre des
+  // grappes du portique, chacune avec son ombre de chaque joueur (rendu/capsules.js) et la lueur des panneaux LED
+  if (planSol) planSol.removeFromParent();
+  const capsules = creerCapsules(renderer, { lampes: LAMPES, tan: 0.05, px: Q.carte ?? 1152, fixes: POTEAUX });
+  const cotes = ["panneauxN", "panneauxS", "panneauxO", "panneauxE"].map((nom, i) => {
+    // (la place d'un point du bord sur l'image du panneau : u = pente × s + décalage, lue sur le maillage du GLB)
+    const { o, mat } = plansEcran[nom][0], P = o.geometry.attributes.position, uv = o.geometry.attributes.uv, v = new THREE.Vector3(), pts = [];
+    for (let k = 0; k < P.count; k++) { v.fromBufferAttribute(P, k).applyMatrix4(o.matrixWorld); pts.push([i < 2 ? v.x : v.z, uv.getX(k)]); }
+    pts.sort((p, q) => p[0] - q[0]); const [d, f] = [pts[0], pts[pts.length - 1]], pente = (f[1] - d[1]) / (f[0] - d[0]);
+    return { mat, pente, decal: d[1] - d[0] * pente };
+  });
+  const panneaux = { textures: cotes.map((c) => c.mat.uniforms.map.value), reperes: cotes.map(() => new THREE.Vector4()) };
+  majTemps.push((t) => cotes.forEach(({ mat, pente, decal }, i) => { const u = mat.uniforms, im = u.map.value; panneaux.textures[i] = im;
+    panneaux.reperes[i].set(pente, (decal + u.uDefile.value.x * t) % 1, (im.image?.width || 1024) * Math.abs(pente), 0.8 * u.uLum.value * u.uOn.value); }));
+  const eclats = eclatsPour(LAMPES, [0.985, 1.0, 1.02]); // (des projecteurs de stade : un blanc neutre)
+  const pelouse = creerPelouse({ lampes: LAMPES, eclats, ciel: [0.15, 0.165, 0.2], ombres: capsules.uniforme, panneaux, logo: logoSymbole, teinte: "stade", usure: 0.12, couches: Q.couches });
+  scene.add(pelouse.groupe);
+  // les joueurs et le ballon prennent la lumière des mêmes lampes (rendu/lumiere.js) ; la pelouse leur renvoie un peu de vert
+  scene.userData.lumiere = { lampes: LAMPES, eclats, ciel: [0.2, 0.215, 0.245], rebond: [0.07, 0.15, 0.05] };
+  emplacements.sol = { nom: "sol", ancre: noeuds.emplacement_sol || scene, texture: null, poser(src) { pelouse.poserLogo(src); return this; } };
+  // l'ombre des objets posés sur le terrain (les cartes du viewer) : un plan transparent qui ne reçoit que l'ombre
   if (Q.ombres) { const g = new THREE.PlaneGeometry(DIM.TL, DIM.Tl); g.rotateX(-Math.PI / 2); const o = new THREE.Mesh(g, new THREE.ShadowMaterial({ opacity: N.ombre, depthWrite: false }));
-    o.position.y = hauteurFibre + 0.004; o.receiveShadow = true; o.name = "ombre_terrain"; scene.add(o); }
+    o.position.y = 0.036; o.receiveShadow = true; o.name = "ombre_terrain"; scene.add(o); }
   marque("gazon");
 
   // ---- les places : sièges, foule, flashs. Le GLB porte les 6 820 places (dans l'ordre du jet 7) et la lumière cuite
@@ -400,11 +400,16 @@ async function monter(renderer, gltf, Q, { base = "./", largeur = 1080, hauteur 
           float lisere = smoothstep(0.35, 0.95, vCorps.z) * (0.35 + 0.65 * tete);
           diffuseColor.rgb = diffuseColor.rgb * (teinte * 2.1 + 0.1) + (teinte * 0.05 + 0.012) + vec3(0.07, 0.068, 0.062) * lisere; }` : "")); };
       m.customProgramCacheKey = () => cle; return m; };
+    // (22/12) un maillage par tribune : celles que la caméra ne voit pas ne coûtent plus rien ; et sur téléphone, un siège n'est
+    // plus que ses faces tournées vers le terrain ou vers le haut (le tiers des triangles)
     if (Q.sieges && gabarits.gab_siege && sieges.length) {
-      const g = gabarits.gab_siege, c0 = g.material.color;
-      const im = new THREE.InstancedMesh(g.geometry, modele(new THREE.MeshBasicMaterial({ color: 0xffffff }), "bola-plateau-siege-v1", false), sieges.length);
-      sieges.forEach((p, i) => { v.set(p.x, p.y, p.z).applyMatrix4(p.mw); M.compose(v, p.qt, un); im.setMatrixAt(i, M); im.setColorAt(i, col.setRGB(c0.r * p.lum[0], c0.g * p.lum[1], c0.b * p.lum[2])); });
-      im.name = "sieges"; im.frustumCulled = false; scene.add(im);
+      const g = gabarits.gab_siege, c0 = g.material.color, geo = Q.fouleFine ? g.geometry : facesUtiles(g.geometry), mat = modele(new THREE.MeshBasicMaterial({ color: 0xffffff }), "bola-plateau-siege-v1", false);
+      const groupe = new THREE.Group(); groupe.name = "sieges"; scene.add(groupe);
+      for (const mw of new Set(sieges.map((p) => p.mw))) {
+        const l = sieges.filter((p) => p.mw === mw), im = new THREE.InstancedMesh(geo, mat, l.length);
+        l.forEach((p, i) => { v.set(p.x, p.y, p.z).applyMatrix4(p.mw); M.compose(v, p.qt, un); im.setMatrixAt(i, M); im.setColorAt(i, col.setRGB(c0.r * p.lum[0] * teinte.r, c0.g * p.lum[1] * teinte.g, c0.b * p.lum[2] * teinte.b)); });
+        im.name = "sieges_tribune"; im.computeBoundingSphere(); groupe.add(im);
+      }
     }
     const gab = (Q.fouleFine ? gabarits.gab_spectateur_fin : gabarits.gab_spectateur) || gabarits.gab_spectateur;
     if (gab && personnes.length) {
@@ -473,6 +478,7 @@ async function monter(renderer, gltf, Q, { base = "./", largeur = 1080, hauteur 
 
   // ---- l'image finale (rendu/image.js) : l'anticrénelage, le halo, la courbe de ton et l'étalonnage, en un passage
   const image = creerImage(renderer, { largeur, hauteur, msaa: Q.msaa, lissage: Q.fxaa });
+  if (Q.niveaux) image.regler({ chaud: [1.0, 1.0, 0.99], froid: [0.955, 0.99, 1.06] });
 
   // ---- la chauffe, par petites tâches : textures une à une, puis chaque matière dessinée seule dans une petite cible
   // (son programme se lie et ses tampons montent dans sa propre tâche), les reflets, et les passes une à une
@@ -546,12 +552,23 @@ async function monter(renderer, gltf, Q, { base = "./", largeur = 1080, hauteur 
     for (const c of cones) { pc.copy(oeil).applyMatrix4(c.inv); const u = THREE.MathUtils.clamp((c.h / 2 - pc.y) / c.h, 0, 1), rr = c.r0 + (c.r1 - c.r0) * u;
       const dedans = Math.abs(pc.y) < c.h / 2 + 1 ? THREE.MathUtils.smoothstep(Math.hypot(pc.x, pc.z), rr * 0.9, rr * 2.2) : 1; const f = c.f * dedans;
       if (c.lot.forces[c.i] !== f) { c.lot.forces[c.i] = f; c.lot.aF.needsUpdate = true; } }
+    capsules.dessiner(); pelouse.regarder(vue ?? camera);
     if (vue) { renderer.setRenderTarget(null); renderer.render(scene, vue); return; }
     image.rendre(scene, camera, t);
   }
   marque("pret");
-  return { scene, camera, renderer, image, emplacements, envCube, points, plans, cadrer, rendre, majTemps, temps, DIM,
+  return { scene, camera, renderer, image, emplacements, pelouse, capsules, envCube, points, plans, cadrer, rendre, majTemps, temps, DIM,
     lyres: lyresObj, flashs: flashsObj, infos,
     majOmbres() { renderer.shadowMap.needsUpdate = true; },
     majReflets() { cubeCam.update(renderer, scene); }, logos: { bola: logoBola, sfl: sigleSfl, symbole: logoSymbole } };
 }
+/** Un gabarit sans ses faces de dos, de dessous et de côté (repère du gabarit : +z vers le terrain, +y vers le haut). */
+function facesUtiles(g) {
+  const p = g.attributes.position, ix = g.index, n = ix ? ix.count : p.count, garde = [], a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(), vi = (k) => (ix ? ix.getX(k) : k);
+  for (let t = 0; t < n; t += 3) {
+    const [i, j, k] = [vi(t), vi(t + 1), vi(t + 2)]; a.fromBufferAttribute(p, i); b.fromBufferAttribute(p, j).sub(a); c.fromBufferAttribute(p, k).sub(a); b.cross(c).normalize();
+    if (b.y > 0.4 || b.z > 0.4) garde.push(i, j, k);
+  }
+  const o = g.clone(); o.setIndex(garde); return o;
+}
+

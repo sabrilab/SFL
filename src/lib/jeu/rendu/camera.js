@@ -126,12 +126,39 @@ function repere(c, nom, but, y, B, F, dt) {
   return p;
 }
 
+// ── (22/12) un visage se filme depuis la pelouse ──
+// Un buteur tourné vers le but était filmé de derrière les filets, la barre en travers de l'image. L'angle voulu est décalé
+// du moins possible pour que la caméra reste sur le terrain (aussi pour le gros plan du ralenti), et pour que personne ne
+// se tienne devant elle.
+const ECARTS_FACE = [0, 0.3, -0.3, 0.6, -0.6, 0.9, -0.9, 1.25, -1.25, 1.6, -1.6, 2, -2, 2.5, -2.5, Math.PI];
+const surPelouse = (I, a, d, marge = 0) => Math.abs(I.x + Math.sin(a) * d) < 9.2 + marge && Math.abs(I.z + Math.cos(a) * d) < 13.4 + marge;
+/** Ce que les autres [{ x, z }] cachent à une caméra à la distance d de I, à l'angle a ; demi : la tangente de son demi-champ. */
+function gene(I, a, d, autres, demi) {
+  const s = Math.sin(a), c = Math.cos(a);
+  let g = 0;
+  for (const o of autres) {
+    const dx = o.x - I.x, dz = o.z - I.z, u = dx * s + dz * c; // u : de combien il est plus près de la caméra que I
+    if (u > 0.4 && u < d + 0.4 && Math.abs(dx * c - dz * s) < demi * Math.max(0, d - u) + 0.5) g += 1 + u / d;
+  }
+  return g;
+}
+/** De combien tourner autour de I { x, z } (rad) pour qu'une caméra à la distance d, à l'angle a, soit sur la pelouse, la vue dégagée. */
+export function ecartPelouse(I, a, d, autres = null, demi = 0.5) {
+  let mieux = 0, cout = Infinity;
+  for (const e of ECARTS_FACE) {
+    if (!surPelouse(I, a + e, d)) continue;
+    const k = Math.abs(e) * 0.5 + (autres ? gene(I, a + e, d, autres, demi) : 0);
+    if (k < cout - 1e-9) { cout = k; mieux = e; }
+  }
+  return mieux;
+}
+
 export function creerCameraTele() {
   return {
     pos: { x: 0, y: 8.5, z: 12 }, regard: { x: 0, y: 0, z: 0 }, dernierBut: null,
     f: { x: 0, xv: 0, z: 0, zv: 0 }, // le foyer (sol) et sa vitesse
     vb: { x: 0, z: 0 },               // la vitesse de la balle, lissée
-    recul: 0, zoom: { s: 1, sv: 0 },
+    recul: 0, zoom: { s: 1, sv: 0 }, face: false, faceIntro: false, faceT: 0, faceCap: 0, ecartFace: 0, coupe: false,
     _v: { x: 0, y: 0, z: 0 }, _r: { x: 0, y: 0, z: 0 }, _b: { x: 0, y: 0, z: 0 }, reperes: {}, _P: [null, null, null],
   };
 }
@@ -142,21 +169,34 @@ export function poserFoyer(c, x, z) { c.f.x = x; c.f.z = z; c.f.xv = 0; c.f.zv =
 /**
  * Une image. E : { phase, phaseT, butPause, balle {x,y,z,vx,vz}, zBut (le but visé par une frappe, ou null),
  * large (paysage), petit (un téléphone tenu en largeur), tactile (les commandes au doigt sont à l'écran), fov (degrés, vertical), aspect, celebre {x,z,cap} (le joueur filmé en pied, ou null : plan de la télé),
- * intro (plan de l'intro et de l'attente), duel (un porteur pressé près d'un but), moi { x, z, part } (le joueur que le seul
+ * autres (la place des autres joueurs [{ x, z }], ou null : la caméra d'un visage évite de les avoir devant elle), intro (plan de l'intro et de l'attente), duel (un porteur pressé près d'un but), moi { x, z, part } (le joueur que le seul
  * humain tient, ou null ; part, 0 à 1 : ce qu'il compte), chute { x, z } (là où une balle en l'air retombe, ou null) }.
  * Écrit c.pos et c.regard (repère du jeu).
  */
 export function majCameraTele(c, E, dt, P = CAMERA_TELE) {
   let voulu = c._v, regard = c._r;
   const face = !!E.celebre;
+  // (22/12) le plan d'un buteur, ou de la fin, arrive et repart par une coupe, comme à la télé : en y volant, la caméra passait à
+  // travers les joueurs. L'intro, elle, garde son envol vers la caméra de la télé.
+  const coupe = face !== c.face && !(face ? E.intro : c.faceIntro);
+  c.coupe = coupe; c.face = face; if (face) c.faceIntro = !!E.intro;
   if (face) {
     const I = E.celebre;
-    const ang = I.cap + (E.intro ? 0.35 : -0.5);
-    const d = E.intro ? 3.4 : 4.6; // la célébration : en pied
-    voulu.x = I.x + Math.sin(ang) * d; voulu.y = 1.7; voulu.z = I.z + Math.cos(ang) * d;
-    regard.x = I.x; regard.y = 1.45; regard.z = I.z;
+    if (coupe) { c.faceT = 0; c.faceCap = I.cap; }
+    c.faceT += dt;
+    // son cap, suivi de loin : il se retourne, la caméra ne tourne pas avec lui
+    if (E.intro) c.faceCap = I.cap; else c.faceCap += Math.atan2(Math.sin(I.cap - c.faceCap), Math.cos(I.cap - c.faceCap)) * (1 - Math.exp(-dt * 1.2));
+    const d = E.intro ? 3.4 : Math.max(3.6, 4.6 - 0.4 * c.faceT); // la célébration : en pied, puis la caméra s'approche doucement
+    let ang = c.faceCap + (E.intro ? 0.35 : -0.5 + 0.1 * c.faceT);
+    if (coupe || !surPelouse(I, ang + c.ecartFace, d, 0.5)) c.ecartFace = ecartPelouse(I, ang, d, E.autres, Math.tan((E.fov * Math.PI) / 360) * E.aspect);
+    ang += c.ecartFace;
+    voulu.x = I.x + Math.sin(ang) * d; voulu.y = E.intro ? 1.7 : 1.2; voulu.z = I.z + Math.cos(ang) * d;
+    regard.x = I.x; regard.y = E.intro ? 1.45 : 1.25; regard.z = I.z;
+    // en largeur, « BUT » est au milieu de l'écran et la carte du buteur à gauche : lui se tient au tiers droit
+    if (E.large && !E.intro) { const l = 0.34 * d * Math.tan((E.fov * Math.PI) / 360) * E.aspect; for (const q of [voulu, regard]) { q.x -= Math.cos(ang) * l; q.z += Math.sin(ang) * l; } }
   } else {
     const b = E.balle, large = E.large, zBut = E.zBut;
+    if (coupe) poserFoyer(c, b.x, b.z);
     // la cible du foyer : la balle et le but visé (une frappe), sinon là où va la balle
     let cx, cz;
     const kv = 1 - Math.exp(-dt / P.lisse);
@@ -219,6 +259,7 @@ export function majCameraTele(c, E, dt, P = CAMERA_TELE) {
     c._P[n++] = B;
     tenirReperes(voulu, regard, c._P, n, Math.tan((E.fov * Math.PI) / 360), E.aspect);
   }
+  if (coupe) { for (const k of AXES) { c.pos[k] = voulu[k]; c.regard[k] = regard[k]; c.pos[VITESSE[k]] = c.regard[VITESSE[k]] = 0; } return c; }
   // la place et le regard de la caméra : des ressorts critiques aussi (une frappe : le cadre rejoint le but plus vite) ;
   // la vitesse du cadre ne casse jamais, même quand la cible change d'un coup (frappe, but, célébration)
   const w = face ? P.wFace : c.recul > 0.05 ? P.wCadreTir : P.wCadre;

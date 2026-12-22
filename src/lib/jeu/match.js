@@ -69,7 +69,9 @@
 // enregistré.
 import * as THREE from 'three';
 import { creerPlateau, DIM } from './plateau.js';
-import { creerPersonnage } from './personnage.js';
+import { creerPersonnage, corpsEntier } from './personnage.js';
+import { matiere } from './rendu/materiaux.js';
+import { reglerCapsules } from './rendu/lumiere.js';
 import { creerPouce } from './pouce.js';
 import { creerAnimateur } from './rendu/animateur.js';
 import { etatAnim } from './rendu/etat.js';
@@ -118,7 +120,7 @@ function creerBallon(fin = true, logos = null) {
   const c = toileBallonBola(fin ? 1024 : 512, logos);
   const t = new THREE.CanvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
-  const peau = new THREE.Mesh(new THREE.SphereGeometry(R, fin ? 40 : 28, fin ? 28 : 18), new THREE.MeshStandardMaterial({ map: t, roughness: 0.55, metalness: 0 }));
+  const peau = new THREE.Mesh(new THREE.SphereGeometry(R, fin ? 40 : 28, fin ? 28 : 18), matiere(new THREE.MeshStandardMaterial({ map: t, metalness: 0 }), 'ballon'));
   const etire = new THREE.Group(), balle = new THREE.Group();
   etire.add(peau); balle.add(etire);
   balle.userData.etire = etire; balle.userData.peau = peau; balle.userData.k = 0;
@@ -369,8 +371,8 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, equ
       // player4 : la marche, le trot, les attentes)
       packs: gardien ? ['keeper', 'keeper2', 'player', 'celeb', 'celeb2'] : ['player', 'player2', 'player3', 'player4', 'celeb', 'celeb2'],
     });
-    // (le city de l'hippodrome : les joueurs projettent leur ombre au soleil, plateau.ombresJoueurs)
-    perso.racine.traverse((o) => { o.castShadow = !!pl.ombresJoueurs && !!o.isMesh; });
+    // (22/12 : leur ombre vient des capsules, rendu/capsules.js, dans les deux stades ; la carte d'ombre est au décor seul)
+    perso.racine.traverse((o) => { o.castShadow = false; });
     const os = [];
     perso.corps.traverse((o) => { if (o.isBone) os.push(o); });
     perso.racine.visible = false;
@@ -448,7 +450,7 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, equ
   const placeDe = (e) => { const k = m().effectif?.[e].place.indexOf(4) ?? 4; return e * 5 + (k >= 0 && k < 5 ? k : 4); };
   // (15/12) au city de l'hippodrome : des groupes de spectateurs autour et l'arbitre en jaune (rendu/figurants.js)
   const figurants = hippodrome ? await creerFigurants({ scene: pl.scene, qualite, reduit }).catch(() => null) : null;
-  if (figurants) figurants.groupe.traverse((o) => { if (o.isMesh) o.castShadow = !!pl.ombresJoueurs; });
+  if (figurants) figurants.groupe.traverse((o) => { o.castShadow = false; });
   const vFigurants = new THREE.Vector3();
   // les ombres du décor, une fois pour toutes, avant que les joueurs ne bougent
   pl.majOmbres();
@@ -456,7 +458,7 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, equ
   const balle = creerBallon(qualite !== 'jeu', pl.logos);
   // (15/12, Sabri : « au-dessus de la pelouse, pas croppé ») le ballon repose sur la pointe des fibres du gazon, pas
   // sur le sol qu'elles recouvrent : sans cela, ses trois centimètres du bas disparaissent dans l'herbe
-  const LEVE = pl.scene.getObjectByName('gazon_fibres') ? 0.03 : 0;
+  const LEVE = pl.pelouse || pl.scene.getObjectByName('gazon_fibres') ? 0.03 : 0;
   monde.add(balle);
   let kBalle = 1; // la taille affichée du ballon (taille(), tailleBallon)
   const bVue = { x: 0, y: R, z: 0 }; // le centre du ballon affiché (repère du jeu)
@@ -913,7 +915,7 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, equ
           }
           if (!reduit) { ralenti = 0.3; ralentiFin = 1.1; }
           // (lot 4) le ralenti du but en plusieurs angles, joué quand la célébration a été vue (rendu/ralenti.js)
-          if (!banc.auto || banc.ralenti) { const B = M.joueurs[e.j]; armerRalenti(RL, M.t, { zBut: butDe(1 - e.e), xBut: M.balle.p.x, buteur: { x: B.p.x, z: B.p.z }, j: e.j, cible: { x: B.p.x, z: B.p.z, fx: 0, fz: 0 }, tir: dernierTir && dernierTir.j === e.j && M.t - dernierTir.t < 3 ? { x: dernierTir.x, z: dernierTir.z } : null }); }
+          if (!banc.auto || banc.ralenti) { const B = M.joueurs[e.j]; armerRalenti(RL, M.t, { plafond: hippodrome ? 0 : 7.8, zBut: butDe(1 - e.e), xBut: M.balle.p.x, buteur: { x: B.p.x, z: B.p.z }, j: e.j, cible: { x: B.p.x, z: B.p.z, fx: 0, fz: 0 }, tir: dernierTir && dernierTir.j === e.j && M.t - dernierTir.t < 3 ? { x: dernierTir.x, z: dernierTir.z } : null }); }
           secouer(e.e, EFFETS.but(), [30, 40, 60]);
           break;
         case 'engagement': etat.message = null; etat.buteur = null; break;
@@ -1108,6 +1110,7 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, equ
     balle.visible = true;
     if (vitrineActive()) poserVitrine();
     ombres.maj(vus, bInterp, false, kBalle);
+    pl.capsules?.maj(vus, balle.visible ? versMondeJeu(bVue, w) : null, R * kBalle);
     // l'herbe qui marque : les corps qui glissent, et les crampons d'un appui fort (un nouvel appui de la sim)
     appuis.length = 0;
     for (let i = 0; i < vus.length; i++) {
@@ -1139,6 +1142,13 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, equ
     }
     balle.visible = false;
   }
+  // (22/12, Bola : « un réalisme digne de Unreal Engine avec Fortnite ») la lumière du salon : le soleil ou les projecteurs du
+  // fond passent derrière toi et dessinent ton contour ; une grande lampe chaude, à gauche de la caméra, éclaire ton visage, une
+  // petite, froide, son ombre. Seulement sur les joueurs (rendu/lumiere.js) : le décor garde la sienne.
+  const lumiereDecor = pl.scene.userData.lumiere ?? null, lumiereSalon = lumiereDecor && (() => {
+    const dos = lumiereDecor.lampes.map((l, i) => [l, lumiereDecor.eclats[i], l[3] ? 1.7 : 1]).filter(([l]) => l[0] < 0).slice(0, 2);
+    return { ...lumiereDecor, lampes: [[2.8, 2.9, 1.8, 1], [2.6, 1, -2.4, 1], ...dos.map(([l]) => l)], eclats: [[12.4, 11.9, 11.1], [2.1, 2.7, 3.7], ...dos.map(([, e, k]) => e.map((c) => c * k))] };
+  })();
   /** La caméra du salon (repère du jeu, posée par versMondeJeu) ; la place du « + » à l'écran, pour la page. */
   function cameraVitrine() {
     const t = Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2), asp = camera.aspect;
@@ -1150,6 +1160,7 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, equ
     const ox = asp <= 1.3 ? 0 : milieu + Math.min(0.42, 360 / cw) * demi, oy = asp < 0.9 ? -0.55 * d * t : 0;
     camera.position.copy(versMondeJeu({ x: ox, y: 1.15, z: d }, w));
     camera.lookAt(versMondeJeu({ x: ox, y: 0.98 + oy, z: 0 }, w));
+    flou.force = 1; flou.net = d + 0.55; flou.ouverture = 0.55; // (les enseignes du fond se lisent encore)
     for (const v of vus) if (v.perso.racine.visible) regarder(v.perso, camera.position, 0.85);
     const px = vitrine.pote ? ECART_V : PLACE_V;
     const v = versMondeJeu({ x: px, y: 0.95, z: 0 }, new THREE.Vector3()).project(camera);
@@ -1229,14 +1240,29 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, equ
 
   const horlogeTexte = (s) => { const t = Math.max(0, Math.ceil(s)); return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`; };
 
+  const autresVus = vus.map(() => ({ x: 0, z: 0 }));
+  /** Un joueur entre la caméra et celui qu'elle filme (la place j), ou collé à elle, est caché le temps de l'image (pos et cible : repère du jeu, ou vu : sens −1). */
+  function degagerVue(pos, cible, j, sens = 1) {
+    const bx = cible.x - pos.x, bz = cible.z - pos.z, L2 = bx * bx + bz * bz || 1;
+    for (let k = 0; k < vus.length; k++) {
+      const r = vus[k].perso.racine;
+      if (k === j || !r.visible) continue;
+      const px = r.position.x * sens - pos.x, pz = r.position.z * sens - pos.z, u = (px * bx + pz * bz) / L2;
+      if (u < 0.92 && Math.hypot(px - bx * Math.max(0, u), pz - bz * Math.max(0, u)) < 0.7) r.visible = false;
+    }
+  }
+
   function majCamera(dt) {
     const M = m();
-    if (vitrineActive()) { cameraVitrine(); return; }
+    const salon = vitrineActive(); if (lumiereDecor) pl.scene.userData.lumiere = salon ? lumiereSalon : lumiereDecor;
+    if (salon) { cameraVitrine(); return; }
+    flou.force = 0; flou.ouverture = 1;
     // le banc peut poser la caméra (plan serré, immobile pendant la pose : aucun tremblement)
     if (cam.fixe) {
       cam.pos.set(...cam.fixe.pos); cam.regard.set(...cam.fixe.regard);
       versMonde(cam.pos, camera.position);
       camera.lookAt(versMonde(cam.regard, w));
+      if (cam.fixe.net) { flou.force = 1; flou.net = cam.fixe.net; }
       return;
     }
     const ph = M.phase;
@@ -1262,7 +1288,11 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, equ
     E.moi = null; E.chute = seul && chute.point ? chute.point : null;
     if (jh) { const d = Math.hypot(jh.x - bInterp.x, jh.z - bInterp.z); if (d < 13) { moiVu.x = jh.x; moiVu.z = jh.z; moiVu.part = Math.min(1, (13 - d) / 3); E.moi = moiVu; } }
     E.duel = ph === 'jeu' && duelPresDuBut(M, porteur(M));
+    const filme = face ? ph === 'but' && cam.buteur != null ? cam.buteur : placeDe(moi) : -1, sens = miroir ? -1 : 1;
+    if (face) for (let i = 0; i < vus.length; i++) { const v = vus[i].interp, a = autresVus[i]; a.x = i === filme || M.joueurs[i].absent ? 1e3 : v.x * sens; a.z = v.z * sens; }
+    E.autres = face ? autresVus : null;
     majCameraTele(tele, E, dt);
+    if (face && ph !== 'intro' && !reduit) degagerVue(tele.pos, E.celebre, filme, sens);
     cam.pos.set(tele.pos.x, tele.pos.y, tele.pos.z); cam.regard.set(tele.regard.x, tele.regard.y, tele.regard.z);
     cam.recul = tele.recul;
     versMonde(cam.pos, camera.position);
@@ -1279,7 +1309,15 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, equ
       if (Math.abs(camera.fov - fov) > 0.01) { camera.fov = fov; camera.updateProjectionMatrix(); }
       arrFov = true;
     } else if (arrFov) { arrFov = false; camera.fov = cw > ch ? 34 : 60; camera.updateProjectionMatrix(); }
+    // (22/12) un joueur filmé en pied (la présentation, le but, la fin) : le décor se floute derrière lui à mesure que la caméra
+    // arrive, et redevient net quand elle repart
+    flouT = tele.coupe ? (face ? 1 : 0) : flouT + ((face ? 1 : 0) - flouT) * (1 - Math.exp(-dt * 6));
+    if (face) flouQui = vus[ph === 'but' && cam.buteur != null ? cam.buteur : placeDe(moi)].interp;
+    if (flouQui && flouT > 0.02) { const d = camera.position.distanceTo(versMondeJeu({ x: flouQui.x, y: 1.2, z: flouQui.z }, w)); flou.force = flouT * clamp((9 - d) / 3.5, 0, 1); flou.net = d + 0.7; }
   }
+  // (22/12) le flou d'arrière-plan (rendu/image.js) : l'accueil, un joueur filmé en pied et les ralentis ; jamais en jeu
+  const flou = pl.image.flou;
+  let flouT = 0, flouQui = null;
   const arrPos = new THREE.Vector3(), arrVise = new THREE.Vector3();
   let arrFov = false;
 
@@ -1354,21 +1392,15 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, equ
     cameraPlan(camR, o.plan, RL.info, balle.position, dtReel, premier);
     // (15/12, reste : « un joueur passe parfois devant la caméra du gros plan ») au gros plan et au plan de la frappe, un
     // joueur entre la caméra et le buteur est caché le temps de l'image (la suivante le repose depuis le tampon)
-    if ((o.plan.nom === 'celebration' || o.plan.nom === 'frappe') && RB) {
-      const ax = camR.pos.x, az = camR.pos.z, bx = RB.position.x - ax, bz = RB.position.z - az, L2 = bx * bx + bz * bz || 1;
-      for (let k = 0; k < vus.length; k++) {
-        const r = vus[k].perso.racine;
-        if (k === RL.info.j || !r.visible) continue;
-        const px = r.position.x - ax, pz = r.position.z - az, u = (px * bx + pz * bz) / L2;
-        if (u < 0.92 && Math.hypot(px - bx * Math.max(0, u), pz - bz * Math.max(0, u)) < 0.7) r.visible = false;
-      }
-    }
+    if ((o.plan.nom === 'celebration' || o.plan.nom === 'frappe') && RB) degagerVue(camR.pos, RB.position, RL.info.j);
     const f = cw > ch ? camR.fov * 0.62 : camR.fov;
     if (camera.fov !== f) { camera.fov = f; camera.updateProjectionMatrix(); }
     versMondeJeu(camR.pos, camera.position);
     camera.lookAt(versMondeJeu(camR.regard, w));
     renderer.toneMappingExposure = expoBase * (1 - o.noir);
+    flou.force = camR.net ? 1 : 0; flou.net = camR.net || 4;
     ombres.maj(vus, balle.position, true, kBalle);
+    pl.capsules?.maj(vus, versMondeJeu(balle.position, w), R * kBalle);
     filet?.suivre(balle.position, o.t);
     peindreEcran(`${etat.noirs}-${etat.blancs}-${horlogeTexte(etat.reste)}`, etat.noirs, etat.blancs, horlogeTexte(etat.reste));
     if (banc.rendu) dessiner(performance.now() / 1000);
@@ -1387,8 +1419,8 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, equ
 
   // ── la qualité adaptative : d'abord la définition (0,7 au plus bas), puis, si les images restent lentes, le halo,
   // puis les fibres du gazon et les flashs, puis les sièges vides ; tout revient quand les images redeviennent rapides ──
-  const fibres = pl.scene.getObjectByName('gazon_fibres'), sieges = pl.scene.getObjectByName('sieges');
-  const couches0 = fibres?.count ?? 0, lissage0 = pl.image.lissage.enabled;
+  const sieges = pl.scene.getObjectByName('sieges');
+  const lissage0 = pl.image.lissage.enabled;
   // (14/12 nuit) deux crans de plus pour les machines lentes : 4 = plus d'anticrénelage et la définition peut descendre à
   // la moitié ; 5 = une image dessinée sur deux (la simulation, elle, ne ralentit jamais). Le mode borne les crans :
   // leger part du cran 4 et n'en remonte pas, eleve reste au cran 0 en pleine définition.
@@ -1398,11 +1430,11 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, equ
   const echelleMin = () => (niveau >= 4 ? 0.5 : 0.7);
   function poserNiveau(n) {
     niveau = clamp(n, 0, NIVEAU_MAX);
-    pl.image.halo.enabled = niveau < 3;
-    if (fibres) fibres.count = niveau >= 2 ? Math.min(3, couches0) : couches0;
+    pl.image.halo.enabled = niveau < 3; pl.image.flou.permis = niveau < 3;
     if (pl.flashs) pl.flashs.visible = niveau < 2;
     if (sieges) sieges.visible = niveau < 3;
     pl.image.lissage.enabled = lissage0 && niveau < 4;
+    reglerCapsules(niveau < 2 ? 10 : niveau < 4 ? 6 : 0); // (l'ombre du corps sur lui-même, rendu/lumiere.js)
   }
   /** Le mode d'affichage : auto, leger, normal, eleve. Appliqué tout de suite pour ce qui peut l'être ; le plateau lui-même (gazon, ombres) change au prochain chargement. */
   function poserMode(v) {
@@ -1742,8 +1774,9 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, equ
         return { pas: S.pas ?? 0 };
       },
       /** un plan fixe (repère du jeu) pour les captures ; camera(null) rend la caméra de la télé */
-      camera: (pos, regard) => { cam.fixe = pos ? { pos, regard } : null; },
+      camera: (pos, regard, net = 0) => { cam.fixe = pos ? { pos, regard, net } : null; }, // (net : la distance où le flou commence, en m)
       /** (bola-app#32, lot B) un point du jeu (x, y, z) à l'écran (px CSS du conteneur), pour annoter les captures */
+      corpsEntier,
       projeter: (x, y, z) => { const v = versMondeJeu({ x, y, z }, new THREE.Vector3()).project(camera); return { x: ((v.x + 1) / 2) * cw, y: ((1 - v.y) / 2) * ch, devant: v.z < 1 }; },
     },
     detruire() {

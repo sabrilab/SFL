@@ -111,15 +111,20 @@ function rasteriser(geo) {
     }
   }
   // le col : sur le footballeur Ch38, l'intérieur du col est une petite bande à part dans l'atlas (en bas à gauche,
-  // u < 0,1, v > 0,93), qui ferme l'encolure ; on la reconnaît à cela et à sa hauteur. Ses sommets servent aussi à
-  // border le col rond au dos (le liseré suit le bord de l'encolure).
-  const cou = [];
+  // u < 0,1, v > 0,93), qui ferme l'encolure ; on la reconnaît à cela et à sa hauteur. (22/12) L'encolure elle-même est le bord
+  // que cette bande partage avec le maillot : le liseré suit ce tracé, segment par segment (avant, il était à moins de deux
+  // centimètres d'un sommet : une suite de ronds, l'air d'un papier déchiré).
+  const cle = (k) => [0, 1, 2].map((c) => Math.round(pos.getComponent(k, c) * 5000)).join(), dehors = new Set(), aretes = new Map();
   for (let t = 0; t < n; t += 3) {
     const v = [vi(t), vi(t + 1), vi(t + 2)];
     const uc = (uv.getX(v[0]) + uv.getX(v[1]) + uv.getX(v[2])) / 3, vc = (uv.getY(v[0]) + uv.getY(v[1]) + uv.getY(v[2])) / 3;
     const yc = (pos.getY(v[0]) + pos.getY(v[1]) + pos.getY(v[2])) / 3;
-    if (uc < 0.1 && vc > 0.93 && yc > 1.44) for (const k of v) cou.push(pos.getX(k), pos.getY(k), pos.getZ(k));
+    if (yc < 1.4) continue;
+    if (!(uc < 0.1 && vc > 0.93 && yc > 1.44)) { for (const k of v) dehors.add(cle(k)); continue; }
+    for (let e = 0; e < 3; e++) { const a = v[e], b = v[(e + 1) % 3], q = [cle(a), cle(b)].sort().join('|'); aretes.set(q, aretes.has(q) ? null : [a, b]); }
   }
+  const cou = [];
+  for (const q of aretes.values()) if (q && q.every((k) => dehors.has(cle(k)))) for (const k of q) cou.push(pos.getX(k), pos.getY(k), pos.getZ(k));
   // le plan du dos → UV (moindres carrés, sur les sommets du dos autour du numéro), pour poser le numéro au shader
   const A = [], Bu = [], Bv = [];
   for (let k = 0; k < pos.count; k++) {
@@ -160,39 +165,39 @@ function peindre(geo, kit, logos) {
   };
   const u0 = (i) => ((i % T) + 0.5) / T, v0 = (i) => (Math.floor(i / T) + 0.5) / T;
   const [vx, vy] = M.vBord, pente = (vy - M.vPointe) / vx, norme = Math.hypot(1, pente);
+  // un bord adouci sur deux millimètres (un pixel de la toile) : 0 d'un côté, 1 de l'autre
+  const bord = (d) => { const t = Math.min(1, Math.max(0, d / 0.0024 + 0.5)); return t * t * (3 - 2 * t); }, vers = (a, b, k) => [0, 1, 2].map((q) => a[q] + (b[q] - a[q]) * k);
+  /** La distance au tracé de l'encolure. */
+  const auCou = (x, y, z) => { let m = 1; for (let k = 0; k < cou.length; k += 6) { const ex = cou[k + 3] - cou[k], ey = cou[k + 4] - cou[k + 1], ez = cou[k + 5] - cou[k + 2], dx = x - cou[k], dy = y - cou[k + 1], dz = z - cou[k + 2], t = Math.min(1, Math.max(0, (dx * ex + dy * ey + dz * ez) / (ex * ex + ey * ey + ez * ez || 1))), d = (dx - ex * t) ** 2 + (dy - ey * t) ** 2 + (dz - ez * t) ** 2; if (d < m) m = d; } return Math.sqrt(m); };
   for (let i = 0; i < T * T; i++) {
     if (!plein[i]) continue;
     const x = P[i * 3], y = P[i * 3 + 1], z = P[i * 3 + 2], ax = Math.abs(x), o = i * 4;
-    let c = null, peau = false;
+    let c = null, peau = 0; // (peau : de 0, le tissu, à 1, la peau du joueur)
     if (ax > M.epaule) {
       // la manche : courte ; au bout, les deux bandes
-      const d = M.manche - ax;
-      if (d < 0) peau = true;
-      else { const b = M.bandes.find(([d0, d1]) => d >= d0 && d < d1); c = K[b ? b[2] : 'fond']; }
+      const d = M.manche - ax; c = K.fond;
+      for (const [d0, d1, t] of M.bandes) c = vers(c, K[t], bord(d - d0) * bord(d1 - d));
+      peau = bord(-d);
     } else {
       // le torse : les rayures ton sur ton (centrées sur le milieu du torse)
       c = K[Math.floor(x / M.rayure + 0.5) & 1 ? 'rayure' : 'fond'];
       const anneau = u0(i) < 0.1 && v0(i) > 0.93 && y > 1.44; // l'intérieur du col
-      if (anneau) { if (z > 0 && ax < vx) peau = true; else c = K.lisere; }
-      else if (front[i] > 0 && ax < vx + 0.02) {
-        // le col en V : au-dessus de la ligne intérieure, la peau ; puis le liseré
-        const dV = (y - (M.vPointe + pente * ax)) / norme;
-        if (dV > M.vLisere) peau = true; else if (dV > 0) c = K.lisere;
-      }
-      if (!peau && !anneau && front[i] < 0) {
-        // au dos (et sur les côtés du cou), le col rond : le liseré le long du bord
-        let dmin = 1;
-        if (y > 1.4) for (let k = 0; k < cou.length; k += 3) { const dx = cou[k] - x, dy = cou[k + 1] - y, dz = cou[k + 2] - z; const d = dx * dx + dy * dy + dz * dz; if (d < dmin) dmin = d; }
-        if (Math.sqrt(dmin) < M.colDos) c = K.lisere;
-      }
-      if (!peau && !anneau && front[i] > 0) {
-        const s = logo(sfl, M.sfl.x, M.sfl.l, x, y) ?? null, bl = s ? null : logo(bola, M.bola.x, M.bola.l, x, y);
-        const L = s ?? bl;
-        if (L && L[3] > 0) c = [0, 1, 2].map((k) => c[k] + (L[k] - c[k]) * L[3]);
+      if (anneau) { c = K.lisere; if (z > 0 && ax < vx) peau = 1; }
+      else {
+        if (front[i] > 0) {
+          const L = logo(sfl, M.sfl.x, M.sfl.l, x, y) ?? logo(bola, M.bola.x, M.bola.l, x, y);
+          if (L && L[3] > 0) c = vers(c, L, L[3]);
+        }
+        // le col rond, au dos et sur les côtés du cou : le liseré suit l'encolure
+        if (y > 1.4 && ax < 0.17) c = vers(c, K.lisere, bord(M.colDos - auCou(x, y, z)));
+        if (front[i] > 0 && ax < vx + 0.02) {
+          // le col en V : au-dessus de la ligne intérieure, la peau ; puis le liseré
+          const dV = (y - (M.vPointe + pente * ax)) / norme;
+          c = vers(c, K.lisere, bord(dV)); peau = bord(dV - M.vLisere);
+        }
       }
     }
-    if (peau) { data[o + 3] = 0; continue; }
-    data[o] = c[0]; data[o + 1] = c[1]; data[o + 2] = c[2]; data[o + 3] = 255;
+    data[o] = c[0]; data[o + 1] = c[1]; data[o + 2] = c[2]; data[o + 3] = 255 * (1 - peau);
   }
   // les bords des îles d'UV : quelques pixels de plus, recopiés du voisin, pour le filtrage et les mipmaps
   for (let passe = 0; passe < 6; passe++) {
@@ -203,6 +208,9 @@ function peindre(geo, kit, logos) {
       for (const j of [i - 1, i + 1, i - T, i + T]) if (vu[j]) { data.copyWithin(i * 4, j * 4, j * 4 + 4); plein[i] = 1; break; }
     }
   }
+  // (22/12) le vide entre les îles prend la couleur du tissu : de loin, la carte réduite y mélangeait du transparent, donc de
+  // la peau, et les maillots blancs viraient au crème, les noirs au brun
+  for (let i = 0; i < T * T; i++) if (!plein[i]) { const o = i * 4; data[o] = K.fond[0]; data[o + 1] = K.fond[1]; data[o + 2] = K.fond[2]; data[o + 3] = 255; }
   const tex = new THREE.DataTexture(data, T, T, THREE.RGBAFormat);
   tex.colorSpace = THREE.SRGBColorSpace; tex.flipY = false; // les UV du glTF : v vers le bas, comme la texture d'origine
   tex.generateMipmaps = true; tex.minFilter = THREE.LinearMipmapLinearFilter; tex.magFilter = THREE.LinearFilter; tex.anisotropy = 4;
@@ -250,7 +258,9 @@ export async function maillotPour(o, base, { tenue, peau = null, numero = null, 
   const [logos, police] = await Promise.all([chargerLogos(), chargerPolice()]);
   const r = rasteriser(o.geometry);
   if (!textures.has(tenue)) textures.set(tenue, peindre(o.geometry, tenue, logos));
-  const m = base.clone();
+  // (three oublie, en copiant une matière, sa marque LAMPES_JEU et l'appel qui pose les lampes, rendu/lumiere.js : sans eux, le
+  // maillot seul gardait les vieilles lumières chaudes de la salle, et le blanc y virait au crème)
+  const m = base.clone(); m.defines = { ...base.defines }; m.onBeforeRender = base.onBeforeRender;
   m.map = textures.get(tenue); m.color.set(0xffffff); m.transparent = false; m.alphaTest = 0;
   const U = {
     uPeau: { value: new THREE.Color(peau ?? '#b98a6a') },
@@ -270,7 +280,8 @@ export async function maillotPour(o, base, { tenue, peau = null, numero = null, 
       .replace('#include <map_fragment>', `
         vec4 texelColor = texture2D( map, vMapUv );
         // alpha 0 : la peau du joueur (le V du col, les avant-bras)
-        vec3 cM = mix( uPeau, texelColor.rgb, smoothstep( 0.35, 0.65, texelColor.a ) );
+        partPeau = 1.0 - smoothstep( 0.35, 0.65, texelColor.a ); // (rendu/lumiere.js éclaire cette part comme de la peau)
+        vec3 cM = mix( texelColor.rgb, uPeau, partPeau );
         if ( uNumOn > 0.5 ) {
           vec3 q = uDos * vec3( vMapUv, 1.0 ); // (x, y) du dos, en mètres
           vec2 n = vec2( 0.5 - q.x / uNumY.y, 0.5 - ( q.y - uNumY.x ) / uNumY.z );
@@ -282,7 +293,7 @@ export async function maillotPour(o, base, { tenue, peau = null, numero = null, 
         diffuseColor.rgb *= cM;`);
   };
   const cle = base.customProgramCacheKey?.() ?? '';
-  m.customProgramCacheKey = () => cle + '|bola-maillot-v3';
+  m.customProgramCacheKey = () => cle + '|bola-maillot-v4';
   m.needsUpdate = true;
   return m;
 }

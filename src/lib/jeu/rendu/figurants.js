@@ -19,19 +19,21 @@
 import * as THREE from "three";
 import { creerPersonnage, TEINTE } from "../personnage.js";
 import { hasard, tirerApparence } from "../tete-pate.js";
+import { ecrireJoints } from "./lumiere.js";
 
 // les tenues des spectateurs (teintes multipliées sur le maillot blanc du footballeur) et celle de l'arbitre
 const KITS = {
   // (17/12, Sabri : « habillés en mode supporter […] des espèces de manteaux longs, capuchés, vu que c'est l'hiver »)
   // des teintes sobres d'hiver sur le haut à manches longues ; rien n'est posé sur le corps (son retour du 17/12)
-  sp_noir: { maillot: 0x1d1d20, short: 0x16161a, chaussettes: 0x16161a },
-  sp_marine: { maillot: 0x222c44, short: 0x1a1c22, chaussettes: 0x1a1c22 },
-  sp_kaki: { maillot: 0x4b4d37, short: 0x1c1c1e, chaussettes: 0x1c1c1e },
-  sp_anthracite: { maillot: 0x4a4c50, short: 0x232a3a, chaussettes: 0x232a3a },
-  sp_bordeaux: { maillot: 0x5c1f29, short: 0x1a1a1d, chaussettes: 0x1a1a1d },
-  sp_camel: { maillot: 0x6e5334, short: 0x232a3a, chaussettes: 0x232a3a },
-  sp_gris: { maillot: 0x34363b, short: 0x1c1c1e, chaussettes: 0x1c1c1e },
-  sp_foret: { maillot: 0x24382d, short: 0x16161a, chaussettes: 0x16161a },
+  // (22/12 : plus claires et plus distinctes, sous la nouvelle lumière elles viraient toutes au brun)
+  sp_noir: { maillot: 0x2a2a2e, short: 0x1c1c20, chaussettes: 0x1c1c20 },
+  sp_marine: { maillot: 0x2f4270, short: 0x20222a, chaussettes: 0x20222a },
+  sp_kaki: { maillot: 0x6d7050, short: 0x232325, chaussettes: 0x232325 },
+  sp_anthracite: { maillot: 0x62666e, short: 0x2a3348, chaussettes: 0x2a3348 },
+  sp_bordeaux: { maillot: 0x7d2a38, short: 0x202024, chaussettes: 0x202024 },
+  sp_camel: { maillot: 0xb29468, short: 0x2a3348, chaussettes: 0x2a3348 },
+  sp_gris: { maillot: 0x9a9da3, short: 0x232325, chaussettes: 0x232325 },
+  sp_foret: { maillot: 0x345242, short: 0x1c1c20, chaussettes: 0x1c1c20 },
   arbitre: { maillot: 0xf2cf1d, short: 0x121214, chaussettes: 0x121214 },
 };
 Object.assign(TEINTE, KITS);
@@ -50,6 +52,24 @@ const CELEB = ["cheering", "fist_pump", "clapping", "victory", "cheering", "clap
 
 const angleVers = (dx, dz) => Math.atan2(dx, dz);
 const ecart = (a, b) => { let d = a - b; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI; return d; };
+
+/**
+ * (22/12) L'ombre des figurants, qui sont hors de la carte des capsules (rendu/capsules.js) : pour chacun, une tache serrée
+ * sous les pieds et une autre, longue, qui part à l'opposé du soleil. Un seul appel de dessin ; poser(i, x, z) : le i-ème a bougé.
+ */
+function creerTaches(scene, n) {
+  const [x, y, z] = scene.userData.lumiere?.lampes?.[0] ?? [-0.5, 0.6, -0.6], h = Math.hypot(x, z) || 1, dx = -x / h, dz = -z / h, long = Math.min(4, (1.72 * h) / Math.max(0.2, y));
+  const g = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), m = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -9, polygonOffsetUnits: -18,
+    vertexShader: "varying vec2 vUv; void main() { vUv = uv * 2.0 - 1.0; gl_Position = projectionMatrix * viewMatrix * modelMatrix * instanceMatrix * vec4( position, 1.0 ); }",
+    // (plus nette et plus sombre aux pieds, floue et pâle à la tête : y va de la tête, 1, aux pieds, -1)
+    fragmentShader: "varying vec2 vUv; void main() { float k = 0.5 + 0.5 * vUv.y, l = mix( 0.62, 0.95, k ), a = ( 1.0 - smoothstep( l * mix( 0.45, 0.1, k ), l, abs( vUv.x ) ) ) * smoothstep( 1.0, 0.35, vUv.y ) * smoothstep( -1.0, -0.82, vUv.y ) * mix( 0.6, 0.34, k ); gl_FragColor = vec4( 0.0, 0.0, 0.0, a ); }" });
+  const im = new THREE.InstancedMesh(g, m, n * 2); im.name = "ombres_figurants"; im.frustumCulled = false; im.renderOrder = 1; im.castShadow = false;
+  const M = new THREE.Matrix4(), q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.atan2(-dx, -dz)), p = new THREE.Vector3(), e = new THREE.Vector3();
+  return { im, poser(i, px, pz) {
+    im.setMatrixAt(i * 2, M.compose(p.set(px + dx * long * 0.47, SOL + 0.03, pz + dz * long * 0.47), q, e.set(0.62, 1, long * 1.06)));
+    im.setMatrixAt(i * 2 + 1, M.compose(p.set(px + dx * 0.05, SOL + 0.032, pz + dz * 0.05), q, e.set(0.62, 1, 0.5))); im.instanceMatrix.needsUpdate = true;
+  } };
+}
 
 /**
  * Crée les figurants dans scene (repère du plateau). Renvoie { maj(dt, M, bx, bz), groupe } : maj suit la simulation M
@@ -89,6 +109,9 @@ export async function creerFigurants({ scene, qualite = "jeuTel", reduit = false
   const arb = { p: arbitreP, x: 0, v: 0, cap: Math.PI, mode: "" };
   arbitreP.racine.position.set(0, SOL, ARBITRE_Z); arbitreP.racine.rotation.y = Math.PI; groupe.add(arbitreP.racine); arbitreP.loco(0);
 
+  const taches = creerTaches(scene, spectateurs.length + 1); groupe.add(taches.im);
+  spectateurs.forEach((q, i) => taches.poser(i + 1, q.p.racine.position.x, q.p.racine.position.z)); taches.poser(0, 0, ARBITRE_Z);
+
   let phasePrec = null, tirPrec = false;
   const balle = new THREE.Vector2();
 
@@ -116,7 +139,7 @@ export async function creerFigurants({ scene, qualite = "jeuTel", reduit = false
         else if ((s.reaction.reste -= dt) <= 0) { s.reaction = null; p.boucle(s.repos, 0.6); }
       }
       // (leur animation avance à 45 images par seconde au plus, décalée d'un spectateur à l'autre)
-      s.accu += dt; if (s.accu >= 1 / 45) { p.update(s.accu); s.accu = 0; }
+      s.accu += dt; if (s.accu >= 1 / 45) { p.update(s.accu); ecrireJoints(p); s.accu = 0; }
     }
 
     // l'arbitre : à la hauteur du ballon (un peu en retrait vers le centre), dehors, le long de la barrière d'en face
@@ -124,7 +147,7 @@ export async function creerFigurants({ scene, qualite = "jeuTel", reduit = false
     const vVoulue = THREE.MathUtils.clamp(d * 1.6, -6.8, 6.8), acc = 6 * dt;
     arb.v += THREE.MathUtils.clamp(vVoulue - arb.v, -acc, acc); if (Math.abs(d) < 0.25 && Math.abs(arb.v) < 0.6) arb.v *= Math.max(0, 1 - dt * 6);
     arb.x += arb.v * dt; const vit = Math.abs(arb.v), P = arb.p;
-    P.racine.position.set(arb.x, SOL, ARBITRE_Z);
+    P.racine.position.set(arb.x, SOL, ARBITRE_Z); taches.poser(0, arb.x, ARBITRE_Z);
     // lent : face au jeu, en pas chassés ; vite : il court dans le sens de sa course
     let capVoulu, force = null;
     if (vit < 0.45) capVoulu = angleVers(balle.x - arb.x, balle.y - ARBITRE_Z);
@@ -134,7 +157,7 @@ export async function creerFigurants({ scene, qualite = "jeuTel", reduit = false
     arb.cap += ecart(capVoulu, arb.cap) * Math.min(1, dt * 5); P.racine.rotation.y = arb.cap;
     const mode = force ?? (vit < 0.45 ? "idle" : "loco");
     P.loco(vit, { force: force && P.actions[force] ? force : null, fade: mode !== arb.mode ? 0.3 : 0.25 }); arb.mode = mode;
-    P.update(dt);
+    P.update(dt); ecrireJoints(P);
   }
 
   return { maj, groupe };
