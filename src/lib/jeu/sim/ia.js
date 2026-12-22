@@ -453,15 +453,18 @@ function defenseEquipe(m, e, p, notre) {
   return D;
 }
 
-// (22/12) les trois hauteurs où prendre une balle qui retombe : de la tête, de la poitrine, du pied ; recul : du corps au
-// ballon à ce moment-là (m)
-const PRISES_AIR = [{ y: 1.55, recul: 0.12 }, { y: 1.2, recul: 0.24 }, { y: 0.3, recul: 0.4 }];
+// (22/12) les hauteurs où prendre une balle qui retombe : de la tête, de la poitrine, de la cuisse, du pied levé, du pied au rebond ;
+// recul : du corps au ballon à ce moment-là (m) ; cout : ce qu'il préfère, à distance égale (sim/aeriens.js dessine chacune)
+const PRISES_AIR = [{ y: 1.55, recul: 0.12, cout: 1.2 }, { y: 1.27, recul: 0.2, cout: 0.2 }, { y: 0.95, recul: 0.28, cout: 0.35 }, { y: 0.5, recul: 0.44, cout: 0.3 }, { y: 0.3, recul: 0.4, cout: 0.45 }];
+const NP = PRISES_AIR.length;
 /**
  * (lot 2) Le rendez-vous avec une balle en l'air (un centre, une balle levée) : là où son corps doit être quand elle
  * redescend, revu toutes les 0,1 s et à chaque touche ; null si la balle est au sol.
  * (22/12, « quand la balle, elle retombe surtout ») Celui pour qui elle est la prenait de la tête, à hauteur de tête : elle
  * repartait à 5 m/s, et quatre passes en l'air sur cinq étaient reperdues dans la seconde. Il la laisse maintenant descendre
  * jusqu'à son pied ; si un adversaire peut l'y prendre, il l'amortit de la poitrine ; la tête, seulement quand elle est disputée.
+ * (22/12, lot 7) Entre les deux, celle qui lui demande le moins de chemin : la poitrine si elle lui passe à cette hauteur, la cuisse,
+ * le pied qui monte la chercher, ou le rebond ; à distance égale, l'une ou l'autre, une fois pour chaque balle.
  */
 function rdv(m, j) {
   const b = m.balle;
@@ -471,18 +474,24 @@ function rdv(m, j) {
     const P = (j._prises ??= PRISES_AIR.map(() => ({ x: 0, z: 0, ux: 0, uz: 0, t: 0 })));
     let n = 0;
     predire(b, (q, t) => {
-      while (n < 3 && q.v.y < 0 && q.p.y < PRISES_AIR[n].y) { const c = P[n++], v = hypot(q.v.x, q.v.z) || 1; c.x = q.p.x; c.z = q.p.z; c.ux = q.v.x / v; c.uz = q.v.z / v; c.t = t; }
-      return n === 3;
+      while (n < NP && q.v.y < 0 && q.p.y < PRISES_AIR[n].y) { const c = P[n++], v = hypot(q.v.x, q.v.z) || 1; c.x = q.p.x; c.z = q.p.z; c.ux = q.v.x / v; c.uz = q.v.z / v; c.t = t; }
+      return n === NP;
     }, 2.2);
     if (!n) j.rdv = null;
     else {
-      const k = Math.min(n - 1, prisePossible(m, j, P, n)), c = P[k], r = PRISES_AIR[k].recul;
-      j.rdv = { x: clamp(c.x + c.ux * r, -BX + 0.4, BX - 0.4), z: clamp(c.z + c.uz * r, -BZ + 0.4, BZ - 0.4), k };
+      const kM = Math.min(n - 1, prisePossible(m, j, P, n)), avant = j.rdv?.b === b.dernierT ? j.rdv.k : -1; let bc = Infinity, R = null;
+      for (let k = kM > 0 ? 1 : 0; k <= kM; k++) {
+        const c = P[k], A = PRISES_AIR[k], x = clamp(c.x + c.ux * A.recul, -BX + 0.4, BX - 0.4), z = clamp(c.z + c.uz * A.recul, -BZ + 0.4, BZ - 0.4);
+        const gout = (Math.abs(Math.round(b.dernierT * 120) * 7919 + j.i * 104729 + k * 15485863) % 997) / 997;
+        const v = A.cout + 0.5 * gout + 0.35 * hypot(x - j.p.x, z - j.p.z) + 5 * Math.max(0, tempsArrivee(j, x, z) - c.t) - (k === avant ? 0.35 : 0);
+        if (v < bc) { bc = v; R = { x, z, k, b: b.dernierT }; }
+      }
+      j.rdv = R;
     }
   }
   return j.rdv;
 }
-/** La hauteur où il prend la balle qui retombe (0 : tête, 1 : poitrine, 2 : pied). */
+/** Jusqu'où il peut la laisser descendre (0 : tête, 1 : poitrine… 4 : pied, au rebond) avant qu'un adversaire ne la lui prenne. */
 function prisePossible(m, j, P, n) {
   const b = m.balle, humain = m.humains[j.e] && m.controle[j.e] === j.i;
   const pourLui = b.recepteur === j.i && b.dernier != null && m.joueurs[b.dernier].e === j.e;

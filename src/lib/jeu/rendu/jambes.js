@@ -83,6 +83,7 @@ export const SURFACES_PIED = {
   pointe: { s: 0.2, tangage: 14, lacet: 0, pente: 10 },
   talon: { s: -0.045, tangage: 8, lacet: 180, pente: 8 },
   semelle: { s: 0.1, tangage: -8, lacet: 0, pente: -90 },
+  plat: { s: 0.125, tangage: 4, lacet: 8, pente: 64 }, // (22/12) le dessus du pied, à plat sous une balle qui retombe (sim/aeriens.js)
 };
 
 // (22/12) la part du temps où un pied est au sol, à chaque vitesse (m/s) : celle d'un homme qui marche, trottine, court. Les captures

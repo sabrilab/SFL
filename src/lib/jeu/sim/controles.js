@@ -57,6 +57,8 @@ const B = { x: 0, z: 0 }, B2 = { x: 0, z: 0 };
 const neuf = () => ({ type: '', pied: 0, c: 1, T: 0, hc: 0, qx: 0, qz: 0, bx: 0, bz: 0, tp: 0, garde: false, ox: 0, oz: 0, v1x: 0, v1z: 0, vr: 0, lance: false, cout: Infinity });
 const mieux = neuf();
 const NOMS = Object.keys(PRISES);
+/** La fiche d'une prise, au sol ou en l'air (aeriens.js y ajoute les siennes). */
+export const FICHES = { ...PRISES };
 
 /** La place qu'il faut entre la jambe d'appui et la balle qui passe (m, d'un centre à l'autre). */
 const LARGE = 0.235;
@@ -173,6 +175,8 @@ export function choisirPrise(j, b, V, gene = null, gout = 0) {
   return mieux.cout < Infinity ? mieux : null;
 }
 
+export { POUSSEE, TOURNE };
+
 /** De 0 à 1 : une poussée franche, aux bouts arrondis (moins d'à-coup qu'un départ tout doux : la force d'un corps, pas d'un ressort). */
 const rampe = (u) => (u <= 0 ? 0 : u >= 1 ? 1 : u < 0.25 ? (u * u) / 0.375 : u > 0.75 ? 1 - ((1 - u) * (1 - u)) / 0.375 : (u - 0.125) / 0.75);
 const e0 = { x: 0, z: 0, cap: 0 }, e1 = { x: 0, z: 0, cap: 0 };
@@ -183,15 +187,17 @@ function vers(c, h, x, z, out) { const s = sin(h), k = cos(h); out.x = c * (k * 
 const apresPour = (stop, reste, tient) => (stop ? 0.2 : clamp(0.13 + 0.14 * Math.abs(reste), 0.13, 0.4)) + tient;
 
 /**
- * La fiche et le trajet d'une prise choisie : les données du geste (D : { F, c, x0, z0, h0, plan… }, comme un dribble ou une frappe).
+ * Le trajet du corps d'une prise choisie : les données du geste (D : { F, c, x0, z0, h0, plan… }, comme un dribble ou une frappe), sans
+ * encore de fiche (F). D.reste : ce qu'il lui restera à tourner après le contact. C.pose (0 à 1) : la part de son allure qu'il a encore
+ * au contact ; à moins de 1, il fait son petit pas avant et la reçoit presque immobile (une balle en l'air, sim/aeriens.js).
  */
-export function tracerPrise(j, C, V) {
-  const P0 = PRISES[C.type], { T, c, hc } = C, n = Math.round((T + ECRIT) / PAS), nT = Math.round(T / PAS);
+export function trajetPrise(j, C, V) {
+  const { T, c, hc } = C, n = Math.round((T + ECRIT) / PAS), nT = Math.round(T / PAS);
   const D = { F: null, nom: C.type, ctl: true, type: C.type, pied: C.pied, c, x0: j.p.x, z0: j.p.z, h0: hc, dcap: 0, out: 0, s0: hypot(j.v.x, j.v.z), plan: null, dit: -1, k: 0, tenu: null, perdu: null, bouge: 0, fait: false, b0: 0, lx: null, vr: C.vr, vers: V.h, gene: null };
   const P = { n, out: 0, s0: D.s0, x: new Float64Array(n + 1), z: new Float64Array(n + 1), cap: new Float64Array(n + 1) };
   vers(c, hc, j.v.x, j.v.z, e0); const v0x = e0.x, v0z = e0.z;
   vers(c, hc, C.bx - j.p.x, C.bz - j.p.z, e0); const bx = e0.x, bz = e0.z;
-  const v1x = (2 * (bx - C.qx)) / T - v0x, v1z = (2 * (bz - C.qz)) / T - v0z;
+  const kP = C.pose ?? 1, lx = (2 * (bx - C.qx)) / T - v0x, lz = (2 * (bz - C.qz)) / T - v0z, v1x = lx * kP, v1z = lz * kP, dx = 0.5 * (lx - v1x), dz = 0.5 * (lz - v1z);
   // le corps tourne d'un seul mouvement, du cap d'avant à celui de la sortie, et passe par celui du contact
   const cap0 = c * enrouler(j.cap - hc), reste = V.stop ? 0 : c * enrouler(V.h - hc), w1 = cap0 * reste < 0 ? Math.sign(reste) * Math.min(1.4 * Math.abs(cap0) / T, 2.8 * Math.abs(reste), 6) : 0;
   let x = 0, z = 0;
@@ -199,15 +205,21 @@ export function tracerPrise(j, C, V) {
     const u = i / nT, u2 = u * u, u3 = u2 * u;
     P.x[i] = x; P.z[i] = z;
     P.cap[i] = cap0 * (2 * u3 - 3 * u2 + 1) + w1 * T * (u3 - u2);
-    const f = rampe(Math.min(1, (i + 0.5) / nT));
-    x += (v0x + (v1x - v0x) * f) * PAS; z += (v0z + (v1z - v0z) * f) * PAS;
+    const w = Math.min(1, (i + 0.5) / nT), f = rampe(w), e = 30 * w * w * (1 - w) * (1 - w); // (e : l'élan du petit pas, nul aux deux bouts)
+    x += (v0x + (v1x - v0x) * f + dx * e) * PAS; z += (v0z + (v1z - v0z) * f + dz * e) * PAS;
   }
   D.plan = P; D.v1x = v1x; D.v1z = v1z; D.w1 = w1;
   ecrireSuite(D, nT, v1x, v1z, w1, V);
   auPlan(P, T, e1); corriger(P, 0, T, bx - C.qx - e1.x, bz - C.qz - e1.z);
+  D.reste = reste;
+  return D;
+}
 
+/** La fiche et le trajet d'une prise au sol. */
+export function tracerPrise(j, C, V) {
+  const P0 = PRISES[C.type], D = trajetPrise(j, C, V), { T } = C, reste = D.reste;
   // ── les pieds ──
-  const vT = hypot(v1x, v1z), tient = P0.tient, apres = apresPour(V.stop, reste, tient), duree = T + apres;
+  const vT = hypot(D.v1x, D.v1z), tient = P0.tient, apres = apresPour(V.stop, reste, tient), duree = T + apres;
   // l'appui : sous le corps, hors du chemin de la balle (placeAppui) ; il porte jusqu'à ce que l'autre se repose
   const tS = T + tient + (V.stop ? 0.15 : 0.115);
   const quitteO = V.stop ? 9 : tS + (vT < 2 ? 0.05 : -0.03), po = clamp((reste / DEG) * 0.35, -30, 30);
@@ -266,7 +278,7 @@ const Q0 = { x: 0, z: 0 };
  * un petit écart, la jambe s'en charge. Renvoie la distance du corps à la balle au contact (m) si rien ne change plus.
  */
 export function recalerPrise(j, g, b) {
-  const D = g.donnees, F = PRISES[D.type], T = D.F.T, reste = T - g.t;
+  const D = g.donnees, F = FICHES[D.type], T = D.F.T, reste = T - g.t;
   balleApres(b, reste, B);
   auPlan(D.plan, g.t, e0); auPlan(D.plan, T, e1);
   vers(D.c, D.h0, B.x - j.p.x, B.z - j.p.z, Q0); Q0.x -= e1.x - e0.x; Q0.z -= e1.z - e0.z;

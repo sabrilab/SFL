@@ -313,10 +313,12 @@ export function creerPiedsFigure(versMonde3) {
       if (F.tir && t < u) { versMonde3(v.set(fig.v.x, 0, fig.v.z), v); Z.vp = Math.max(0, Math.max(D.vb ?? 0, v2.length()) + 0.3 * (v.x * dx + v.z * dz)) / 1.25; }
     } else {
       ballonA(u, b); const vx = v.x, vz = v.z; vitesseApres(S.k, v2);
+      if (F.air) b.y = o.y0 + D.y + fig.dy;
+      if (D.type === 'volee') { duCorps(u, 0, 0, v3); duCorps(u, 0, 1, v); Z.dx = v.x - v3.x; Z.dz = v.z - v3.z; return; } // (prise par-dessous, face à elle)
       const l = Math.hypot(v2.x - vx, v2.z - vz) || 1; dx = (v2.x - vx) / l; dz = (v2.z - vz) / l;
     }
     // (le ballon n'est plus là : le pied fait quand même son geste, là où il devait être)
-    if (D.perdu != null || Math.hypot(b.x - P.H.x, b.z - P.H.z) > (F.portee ?? 1.25)) { o0.copy(v2); duCorps(u, T.ici[0], T.ici[1], b).setY(o.y0 + o.rayon); v2.copy(o0); }
+    if (D.perdu != null || Math.hypot(b.x - P.H.x, b.z - P.H.z) > (F.portee ?? 1.25)) { o0.copy(v2); duCorps(u, T.ici[0], T.ici[1], b).setY(F.air ? o.y0 + D.y + fig.dy : o.y0 + o.rayon); v2.copy(o0); }
     Z.dx = dx; Z.dz = dz;
   }
 
@@ -329,6 +331,7 @@ export function creerPiedsFigure(versMonde3) {
       if (!F.tir) rapprocher(Z, S, u, a); else aPortee(Z, u, a);
       N.t = u; N.x = a.x; N.z = a.z; N.h = 0; N.l = pres(capCourse(u) + D.c * A[4] * DEG, capCorps(u)); N.g = (A[3] > 0.24 ? -7 : 8) * DEG;
       N.vx = N.vz = N.vl = 0; N.vh = -0.55; N.vg = 0;
+      if (F.air) return N; // (elle passe au-dessus)
       if (F.ctl) degager(Z, P, S, N); else ecarter(Z, P, S, N);
       return N;
     }
@@ -338,7 +341,7 @@ export function creerPiedsFigure(versMonde3) {
     Z.s0 = 0.125;
     noeudContact(Z, P, S, b, dx, dz, u, N);
     if (T.surface === 'semelle') { versMonde3(v.set(fig.v.x, 0, fig.v.z), v); N.vx = v.x * 0.8; N.vz = v.z * 0.8; N.vh = -0.5; } // elle se pose dessus, à sa vitesse
-    else { N.vx = ax * 0.85; N.vz = az * 0.85; N.vh = 0; }
+    else { N.vx = ax * 0.85; N.vz = az * 0.85; N.vh = F.air ? -0.7 : 0; } // (en l'air : il redescend déjà avec elle)
     N.vl = N.vg = 0;
     return N;
   }
@@ -520,7 +523,7 @@ export function creerPiedsFigure(versMonde3) {
           }
         } else { Z.mode = P.sol ? 'sol' : 'air'; decoller(Z, P, dt, true); }
       }
-      if (F.ctl && neufs) replacer(D.c > 0 ? 1 : 0);
+      if (F.ctl && !F.air && neufs) replacer(D.c > 0 ? 1 : 0);
       pied(0, dt); pied(1, dt);
     },
   };

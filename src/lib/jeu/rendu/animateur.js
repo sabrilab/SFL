@@ -832,6 +832,39 @@ export function creerAnimateur(perso, { gardien = false, reduit = false, versMon
     if (Ar?.nom) { ctx.suite = suiteV.set(Ar.dx * Ar.suite, 0, Ar.dz * Ar.suite); if (versMonde3) versMonde3(ctx.suite, ctx.suite); } else ctx.suite = null;
     poserJambes(e, dt, W, ax, az);
   }
+  const boulePrec = new THREE.Vector3(), bouleV = new THREE.Vector3(), mainP = new THREE.Vector3(), brasU = [new THREE.Vector3(), new THREE.Vector3()];
+  /**
+   * (22/12) Une balle qui retombe devant lui (la poitrine, la cuisse, une balle levée) : les mains et les avant-bras lui laissent la
+   * place, un peu avant qu'elle ne passe à leur hauteur. Ils la traversaient en revenant à la course.
+   */
+  function ecarterBras(e, dt) {
+    const R = ctx.rayon, B = ctx.balle, pres = R > 0 && !e.saut && !gardien && B.y > 0.55 && B.y < 1.9 && Math.hypot(B.x - racine.position.x, B.z - racine.position.z) < 1;
+    if (pres && dt > 0) { if (etat.boulePres) { bouleV.copy(B).sub(boulePrec).multiplyScalar(1 / dt); if (bouleV.lengthSq() > 400) bouleV.set(0, 0, 0); } else bouleV.set(0, 0, 0); }
+    if (pres) boulePrec.copy(B);
+    etat.boulePres = pres;
+    if (!pres && !((etat.eb0 ?? 0) > 1e-3) && !((etat.eb1 ?? 0) > 1e-3)) return;
+    if (pres) racine.updateMatrixWorld(true);
+    for (let i = 0; i < 2; i++) {
+      const A = bras[i], sg = i ? -1 : 1; let trop = 0;
+      if (!A.haut || !A.milieu || !A.bout) continue;
+      if (pres) {
+        A.bout.getWorldPosition(mainP); A.milieu.getWorldPosition(cible);
+        for (let k = 0; k < 6; k++) {
+          // la main (un peu plus loin que le poignet), puis le milieu de l'avant-bras ; maintenant, puis dans 0,05 et 0,1 s
+          const u = k % 2 ? 0.5 : 1.35, h = 0.05 * (k >> 1), x = cible.x + (mainP.x - cible.x) * u, y = cible.y + (mainP.y - cible.y) * u, z = cible.z + (mainP.z - cible.z) * u;
+          const dx = x - B.x - bouleV.x * h, dy = y - B.y - bouleV.y * h, dz = z - B.z - bouleV.z * h, r = R + (k % 2 ? 0.075 : 0.1), h2 = r * r - dy * dy;
+          if (h2 <= 0) continue;
+          // (de combien l'écarter sur le côté pour qu'elle passe)
+          const l = (dx * lateral.x + dz * lateral.z) * sg, f = dx * avant.x + dz * avant.z, w2 = h2 - f * f;
+          if (w2 > 0) trop = Math.max(trop, (Math.sqrt(w2) - l) / u);
+        }
+      }
+      const d = ressort(etat, `eb${i}`, Math.min(trop, 0.3), dt, 60);
+      if (d < 1e-3) continue;
+      A.bout.getWorldPosition(mainP); brasU[i].copy(lateral).multiplyScalar(sg * d);
+      ik2(A.haut, A.milieu, A.bout, mainP.add(brasU[i]));
+    }
+  }
   /** Les jambes, puis ce qui les suit : le maillot qu'on tire, la tête à part. ax, az : l'accélération (jeu). */
   function poserJambes(e, dt, W, ax, az) {
     ctx.W = W; ctx.phase = e.phase; ctx.vitesse = Math.hypot(e.vx, e.vz); ctx.saut = !!e.saut;
@@ -851,6 +884,7 @@ export function creerAnimateur(perso, { gardien = false, reduit = false, versMon
     diag.tenus[0] = jambes.diag.tenus[0]; diag.tenus[1] = jambes.diag.tenus[1]; diag.pose[0] = jambes.diag.bassin;
     diag.lent = !jambes.etat.bouge && W < 0.05; diag.dom = dom?.nom ?? null;
     diag.appuiLoco[0] = diag.tenus[0]; diag.appuiLoco[1] = diag.tenus[1];
+    ecarterBras(e, dt);
     tirerMaillot(e, dt);
     if (perso.majTete) perso.majTete();
   }
@@ -886,7 +920,7 @@ export function creerAnimateur(perso, { gardien = false, reduit = false, versMon
     else { const h = FG.D.ctl ? FG.D.vers : h0 + c * (tir ? F.cap : out); dx = Math.sin(h) * 5; dz = Math.cos(h) * 5; y = 0.9; }
     const Dd = Math.hypot(dx, dz);
     tetD.lacet = Dd > 0.12 ? angle(Math.atan2(dx, dz) - capV) * clamp(Dd / 0.5, 0.25, 1) : 0;
-    tetD.tangage = clamp((Math.atan2(1.55 - y, Math.max(0.45, Dd)) - 12 * DEG) * 0.58, -4 * DEG, 36 * DEG);
+    tetD.tangage = clamp((Math.atan2(1.55 - y, Math.max(0.45, Dd)) - 12 * DEG) * 0.58, (F.air ? -26 : -4) * DEG, 36 * DEG); // (en l'air, il lève les yeux vers elle)
     infosD.amp = amp;
     corpsDe(FG.D).maj(FG, infosD, dt);
     racine.updateMatrixWorld(true);
