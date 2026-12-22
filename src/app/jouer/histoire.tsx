@@ -33,7 +33,7 @@ type Objet = { id: string; rayon: string; nom: string; prix: number; couleur?: s
 type Tournoi = { nation: string; tour: number; graine: number };
 export type Progression = { pieces: number; xp: number; faites: Record<string, number>; objets: string[]; porte: { crampons: string; maillot: string }; stats: Record<string, number>; artefacts: Record<string, string>; tournoi: Tournoi | null };
 type Vu = { id: string; x: number; y: number; d: number; e: number; on: boolean; cible?: boolean; z?: number };
-type Vue = { t: number; altitude: number; cartes: Vu[]; x: number; z: number; cap: number; camera: number; distance: number };
+type Vue = { t: number; l: number; altitude: number; cartes: Vu[]; x: number; z: number; cap: number; camera: number; distance: number };
 type JeuRue = { type: "jongles" | "duel"; n: number; but: number; a: number; b: number; style: number; no: number; ev: { type: string; note?: string; geste?: string } | null };
 type EtatMonde = { phase: "chute" | "voile" | "sol" | "rue"; cible: string | null; proche: string | null; ville: string | null; message: string | null; jeu: JeuRue | null; boutique: { mission: string; objet: string | null } | null; charge: number; pause: boolean };
 type Routes = { nom: string; o: { x: number; z: number; demi: number }; routes: { p: ArrayLike<number>; l: number }[]; places: { m: Mission; x: number; z: number }[] };
@@ -517,13 +517,15 @@ export function Histoire({ apparence, photo, nom, match, charge, erreur: echec, 
     const poids = new Map(missions.map((m) => [m.id, m.or ? 0 : m.type === "match" ? 1 : m.type === "boutique" ? 3 : 2]));
     a.surImage((v) => {
       if (alti.current) alti.current.textContent = nombre(v.altitude);
-      const air = v.altitude > 3, prises: number[][] = [], l = v.cartes.filter((c) => poids.has(c.id)).sort((p, q) => Number(q.cible ?? 0) - Number(p.cible ?? 0) || poids.get(p.id)! - poids.get(q.id)! || p.d - q.d);
+      // les coins déjà pris : la carte et les pièces à gauche, l'altitude ou le plan à droite
+      const air = v.altitude > 3, coins = [[128, 28, 256, 60], air ? [v.l - 62, 26, 124, 56] : [v.l - 62, 66, 124, 132]], prises: number[][] = [...coins], l = v.cartes.filter((c) => poids.has(c.id)).sort((p, q) => Number(q.cible ?? 0) - Number(p.cible ?? 0) || poids.get(p.id)! - poids.get(q.id)! || p.d - q.d);
       for (const c of l) {
         const el = cartes.current.get(c.id); if (!el) continue; if (!c.on) { if (el.style.opacity !== "0") { el.style.opacity = "0"; el.style.pointerEvents = "none"; } continue; }
         const e = c.cible ? Math.max(0.82, c.e) : c.e * 0.92, w = 150 * e, h = 48 * e, gene = (L: number) => prises.some((r) => Math.abs(r[0] - c.x) < (r[2] + L) / 2 + 4 && Math.abs(r[1] - (c.y - h / 2)) < (r[3] + h) / 2 + 3), petite = !c.cible && (gene(w) || (!air && c.d > 160));
         if (petite && gene(h)) { el.style.opacity = "0"; el.style.pointerEvents = "none"; continue; }
-        prises.push([c.x, c.y - h / 2, petite ? h : w, h]); el.dataset.petite = petite ? "1" : "0"; el.dataset.cible = c.cible ? "1" : "0"; el.style.opacity = "1"; el.style.pointerEvents = air ? "auto" : "none"; el.style.zIndex = c.cible ? "9" : "1";
-        el.style.transform = `translate(${c.x.toFixed(1)}px, ${c.y.toFixed(1)}px) translate(-50%, -100%) scale(${e.toFixed(3)})`; const q = el.querySelector("[data-loin]"); if (q) { const t = c.cible ? (c.d > 950 ? `${(c.d / 1000).toFixed(1).replace(".", ",")} km` : `${Math.round(c.d / 5) * 5} m`) : ""; if (q.textContent !== t) q.textContent = t; }
+        const x = c.cible ? Math.min(v.l - w / 2 - 8, Math.max(w / 2 + 8, c.x)) : c.x, y = coins.reduce((b, r) => (Math.abs(r[0] - x) < (r[2] + w) / 2 && b - h < r[1] + r[3] / 2 ? r[1] + r[3] / 2 + h + 4 : b), c.y);
+        prises.push([x, y - h / 2, petite ? h : w, h]); el.dataset.petite = petite ? "1" : "0"; el.dataset.cible = c.cible ? "1" : "0"; el.style.opacity = "1"; el.style.pointerEvents = air ? "auto" : "none"; el.style.zIndex = c.cible ? "9" : "1";
+        el.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) translate(-50%, -100%) scale(${e.toFixed(3)})`; const q = el.querySelector("[data-loin]"); if (q) { const t = c.cible ? (c.d > 950 ? `${(c.d / 1000).toFixed(1).replace(".", ",")} km` : `${Math.round(c.d / 5) * 5} m`) : ""; if (q.textContent !== t) q.textContent = t; }
       }
     });
     return () => a.surImage(null);

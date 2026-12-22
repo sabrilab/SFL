@@ -341,9 +341,12 @@ export async function creerPersonnage({ modele = 'homme', tenue = 'noirs', tete 
   // silhouette de base s'affine : la taille et les cuisses plus minces, les épaules gardées par le haut du buste (un V)
   // (15/12, Sabri : « bien sportifs, un peu minces et musclés », comme sur la jaquette) la taille encore resserrée, les
   // épaules plus larges, les bras et les mollets plus pleins (mains et pieds gardés à leur taille), la tête moins grosse
-  const FIN = { taille: 0.86, ventre: 0.8, epaules: 1.13, poitrine: 1.04, cuisse: 0.95, bras: 1.16, avantBras: 1.1, mollet: 1.07 };
+  // (22/12) une joueuse (apparence.elle) : les épaules et les bras plus fins, la taille marquée, les hanches un peu plus larges
+  const FIN = morph?.elle ? { taille: 0.8, ventre: 0.82, epaules: 1.06, poitrine: 1.16, cuisse: 0.95, bras: 0.98, avantBras: 0.92, mollet: 0.98, hanches: 1.1 }
+    : { taille: 0.86, ventre: 0.8, epaules: 1.13, poitrine: 1.04, cuisse: 0.95, bras: 1.16, avantBras: 1.1, mollet: 1.07, hanches: 1 };
   const carrure = morph ? () => {
     const lx = morph.largeur * FIN.taille, lz = morph.epaisseur * FIN.ventre, haut = os.spine2 ? 1 : 0;
+    if (FIN.hanches !== 1) os.hips?.scale.set(FIN.hanches, 1, 1);
     os.spine?.scale.set(lx, 1, lz);
     if (haut) os.spine2.scale.set(FIN.epaules, 1, FIN.poitrine);
     const c = morph.epaisseur * FIN.cuisse;

@@ -114,6 +114,22 @@ def photo(la, lo, d, px, cache, nom, zmax=None):
     os.makedirs(cache, exist_ok=True); im.save(f); print(nom, 'zoom', z, (x1 - x0 + 1) * (y1 - y0 + 1), 'tuiles'); return im
 
 
+GRAINES = [(-22.9733, -43.2110), (-22.90, -43.155), (-23.02, -43.18), (-22.93, -43.17), (-22.95, -43.12), (-23.03, -43.33), (-22.84, -43.10)]  # la lagune, la baie, l'océan
+
+
+def baie(im, la, lo, d):
+    """L'image satellite de Rio, l'eau repeinte (la forêt de Tijuca y est presque du même bleu que la mer) et la forêt éclaircie."""
+    p = im.width; q = im.resize((p // 2, p // 2), Image.BILINEAR).filter(ImageFilter.GaussianBlur(1.2)); a = np.asarray(q).astype(np.int16); m = (a[..., 2] - a[..., 1] > 7) & (a[..., 0] < 72) & (a[..., 2] < 120); f = q.copy()
+    for y, x in GRAINES:
+        c = (int(((x - lo) * D.kx(la) + d) / (2 * d) * q.width), int((-(y - la) * D.KY + d) / (2 * d) * q.width))
+        if 0 <= min(c) and max(c) < q.width: ImageDraw.floodfill(f, c, (255, 0, 255), thresh=26)
+    b = np.asarray(f); m |= (b[..., 0] == 255) & (b[..., 1] == 0) & (b[..., 2] == 255)
+    m = Image.fromarray((m * 255).astype(np.uint8)).filter(ImageFilter.MedianFilter(7)).resize((p, p), Image.BILINEAR); a = np.asarray(im.filter(ImageFilter.GaussianBlur(2))).astype(np.int16)
+    foret = Image.fromarray((((a[..., 0] < 66) & (a[..., 1] > a[..., 0])) * 130).astype(np.uint8)).filter(ImageFilter.GaussianBlur(2)); im = im.copy(); im.paste(Image.blend(im.point(lambda v: min(255, int(v * 1.5))), Image.new('RGB', im.size, (70, 98, 50)), 0.45), mask=foret)
+    rive = np.stack([np.interp(np.arange(256), [0, 128, 172, 232, 255], [c[k] for c in ((70, 158, 158), (62, 150, 154), (30, 114, 134), (15, 80, 112), (15, 80, 112))]) for k in range(3)], 1).astype(np.uint8)
+    im.paste(Image.fromarray(rive[np.asarray(m.filter(ImageFilter.GaussianBlur(7)))]), mask=m.filter(ImageFilter.GaussianBlur(1))); return im
+
+
 def mer(cote, la, lo, d):
     """La mer dans le carré : le trait de côte (la terre à gauche), refermé par le bord du carré, du côté sans la ville."""
     X = D.kx(la); loc = lambda q: ((q[0] - lo) * X, -(q[1] - la) * D.KY); l = [list(map(loc, c)) for c in cote]; fil = []
@@ -160,12 +176,13 @@ def lieu(nom, cache):
     D.VILLES[nom] = (la, lo, d); D.wfs = lambda couche, ville, c: S[couche]
     def image(a, o, q, px, c, n):
         im = photo(a, o, q, px, c, n)
-        if nom != 'rio' or not n.endswith('-sol'): return im
+        if nom != 'rio': return im
+        if not n.endswith('-sol'): return baie(im, a, o, q)
         # le quartier de Rio, peint d'après la carte : les cours, les parcs, les trottoirs et les chaussées, la plage jusqu'à la
         # promenade, puis le rivage (sable mouillé, eau claire, mer) d'après la distance au trait de côte
         g = Image.blend(im.filter(ImageFilter.GaussianBlur(6)), Image.new('RGB', im.size, (134, 126, 114)), 0.72); dr = ImageDraw.Draw(g); e = px / (2 * q); en = lambda l: [((x + q) * e, (z + q) * e) for x, z in l]
         for p in verts: dr.polygon(en(map(loc, p)), fill=(74, 96, 50))
-        for marge, teinte in ((5.4, (158, 150, 138)), (0, (88, 88, 92))):
+        for marge, teinte in ((5.4, (158, 150, 138)), (0, (95, 91, 87))):
             for r in S['troncon_de_route']:
                 w = r['properties']['largeur_de_chaussee']
                 if w >= 4.5: dr.line(en(map(loc, r['geometry']['coordinates'])), fill=teinte, width=max(1, round((w + marge) * e)), joint='curve')
@@ -173,11 +190,11 @@ def lieu(nom, cache):
         for p in plage: dr.polygon(en(map(loc, p)), fill=(222, 196, 148))
         if M:
             masque = Image.new('L', im.size); ImageDraw.Draw(masque).polygon(en(M), fill=255); v = np.asarray(masque.filter(ImageFilter.GaussianBlur(20))); paliers = [0, 84, 112, 122, 132, 160, 205, 255]
-            rive = np.stack([np.interp(np.arange(256), paliers, [c[k] for c in ((222, 196, 148), (222, 196, 148), (178, 148, 106), (158, 140, 108), (112, 172, 160), (52, 140, 146), (22, 100, 126), (15, 80, 112))]) for k in range(3)], 1).astype(np.uint8)
+            rive = np.stack([np.interp(np.arange(256), paliers, [c[k] for c in ((222, 196, 148), (222, 196, 148), (178, 148, 106), (158, 140, 108), (96, 160, 164), (52, 140, 146), (22, 100, 126), (15, 80, 112))]) for k in range(3)], 1).astype(np.uint8)
             g.paste(Image.fromarray(rive[v]), mask=Image.fromarray(((v > 84) * 255).astype(np.uint8)))
         bruit = Image.effect_noise((px // 2, px // 2), 26).resize((px, px)); return Image.blend(g, Image.merge('RGB', (bruit,) * 3), 0.06)
     D.photo = image; D.ville(nom, cache)
-    photo(la, lo, region, 2048, cache, nom + '-loin').save(os.path.join(D.SORTIE, nom + '-loin.webp'), quality=62, method=6)
+    image(la, lo, region, 2048, cache, nom + '-loin').save(os.path.join(D.SORTIE, nom + '-loin.webp'), quality=62, method=6)
 
 
 if __name__ == '__main__':

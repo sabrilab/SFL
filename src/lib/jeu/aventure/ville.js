@@ -62,8 +62,8 @@ export function creerSol(monde = 'nord') {
       l = m - oA[2]; q = texture2D(tA2, enUv(l, ${AUTOUR}.)).rgb; c = mix(c, q, bord(l, ${AUTOUR}., .12) * aA[2]);
       l = m - oVille; float ici = bord(l, dVille, .04) * aVille;
       q = texture2D(tSol, enUv(l, dVille)).rgb; c = mix(c, q, ici);
-      // (Rio) la mer : là où la photo est plus bleue que rouge ; turquoise au bord, profonde au large
-      float eau = uSable * smoothstep(.0, .010, c.b - c.r * .95) * smoothstep(.003, .012, c.g - c.r);
+      // (Rio) la mer : là où la photo est plus bleue que verte (voyage.py la peint) ; turquoise au bord, profonde au large
+      float eau = uSable * smoothstep(.002, .012, c.b - c.g) * smoothstep(.006, .016, c.g - c.r);
       vec3 mer = mix(vec3(.010, .105, .165), vec3(.035, .30, .30), smoothstep(.009, .05, c.r));
       if (eau > .001) { vec2 h1 = texture2D(tBruit, m / 9. + vec2(uT * .012, uT * .019)).rg, h2 = texture2D(tBruit, m / 31. - vec2(uT * .006, 0.)).rg; float clapot = h1.g * .6 + h2.g * .4;
         mer *= .72 + clapot * .62; mer += vec3(.75, .72, .62) * smoothstep(.60, .74, clapot) * .16 * (1. - smoothstep(200., 1500., dist)); }
@@ -94,7 +94,7 @@ export function creerSol(monde = 'nord') {
         c = mix(c, z, pres * .94);
         // les vagues : une frange d'écume qui va et vient sur le sable, deux autres plus loin
         if (uSable > .5) { float w = sqrt(q.r), l2 = sqrt(texture2D(tSol, enUv(l, dVille), 4.).r), va = sin(uT * .55 + n2.g * 5.) * .07;
-          float ecume = (smoothstep(.07, .0, abs(w - .46 - va)) + .6 * smoothstep(.022, .0, abs(l2 - .30 - va * .4)) + .45 * smoothstep(.016, .0, abs(l2 - .21 - va * .3))) * smoothstep(.28, .52, n1.g * .5 + n2.g * .5) * step(.0, q.g - q.r * .93);
+          float ecume = (smoothstep(.07, .0, abs(w - .46 - va)) + .6 * smoothstep(.022, .0, abs(l2 - .30 - va * .4)) + .45 * smoothstep(.016, .0, abs(l2 - .21 - va * .3))) * smoothstep(.28, .52, n1.g * .5 + n2.g * .5) * max(max(sable, eau), smoothstep(1.08, 1.25, q.g / max(q.r, .01)) * smoothstep(.5, .65, q.b / max(q.g, .01)));
           eau *= 1. - .5 * smoothstep(.3, .6, w); c = mix(c, mer, eau); eau = 0.; c = mix(c, vec3(.80, .82, .80), clamp(ecume, 0., 1.) * pres * .85); }
       }
       c = mix(c, mer, eau);
@@ -196,7 +196,7 @@ function texEnseignes() {
 /** La matière des bâtiments : briques, enduits, fenêtres et portes dessinées au pixel ; les toits prennent la photo. */
 function matiereBatiments(U, centre, demi) {
   const mat = new THREE.MeshLambertMaterial({ side: THREE.FrontSide });
-  const tokyo = centre.monde === 'tokyo', u = { tSol: U.tSol, tBruit: U.tBruit, dVille: { value: demi }, ...(tokyo ? { tEnseignes: { value: texEnseignes() } } : {}) };
+  const tokyo = centre.monde === 'tokyo', rio = centre.monde === 'rio', u = { tSol: U.tSol, tBruit: U.tBruit, dVille: { value: demi }, ...(tokyo ? { tEnseignes: { value: texEnseignes() } } : {}) };
   mat.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, u);
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 aF, aG; varying vec4 vF; flat varying vec3 vG; varying vec3 vL; varying vec3 vMo; varying vec3 vNo;')
@@ -228,6 +228,7 @@ function matiereBatiments(U, centre, demi) {
         if (vG.x < .5) { // (le détail s'efface dès qu'un rang couvre moins de deux pixels et demi : pas de moiré)
           float net = fin * (1. - smoothstep(.010, .030, fwidth(y))), rang = floor(y / .075); vec2 q = vec2(fract(u / .23 + mod(rang, 2.) * .5), fract(y / .075)); float j = max(smoothstep(.93, .97, q.x), smoothstep(.80, .9, q.y));
           base *= mix(1.01, .86 + .3 * h1(rang * 7.1 + floor(u / .23 + mod(rang, 2.) * .5)), net); base = mix(base, vec3(.40, .37, .33), j * .55 * net + (1. - net) * .10); }
+        ${rio ? 'float k9 = h1(a * 41.3); base = k9 < .34 ? vec3(.70, .69, .66) : k9 < .52 ? vec3(.66, .60, .49) : k9 < .64 ? vec3(.64, .47, .40) : k9 < .76 ? vec3(.44, .55, .60) : k9 < .86 ? vec3(.62, .55, .30) : k9 < .94 ? vec3(.47, .56, .46) : vec3(.50, .33, .27);' : ''}
         base *= .82 + br.g * .34; c = base;
         c = mix(c, c * .62, (1. - smoothstep(.0, 1.6, y)) * .5);           // le bas des murs, sali
         float egout = H; c = mix(c, vG.x < .5 ? vec3(.44, .41, .36) : c * .8, boite(vec2(0., y), vec2(0., egout - .14), vec2(9., .13), .03) * moy * step(3.2, L)); // la corniche
@@ -257,6 +258,8 @@ function matiereBatiments(U, centre, demi) {
             vec3 inter = mix(vec3(.10, .085, .065), vec3(.62, .50, .34), smoothstep(.2, 2.4, y) * (.45 + .55 * h1(floor(u / w) + a * 5.)));
             vec3 b2 = mix(ens, ens * 1.4 + .02, step(2.72, y) * step(y, 3.12)); c = mix(b2, mix(inter, verre, .45), vit2); }
         }
+        ${rio ? `// Rio : une bande de couleur à chaque dalle, des balcons à l'ombre un immeuble sur deux
+        if (H > 14. && L > 6.) { float et2 = H / max(1., floor(H / 3.3 + .3)), f2 = fract(y / et2), b1 = h1(a * 23.7); if (b1 > .45) c = mix(c, base * 1.32, smoothstep(.86, .90, f2) * moy); if (b1 > .55) c *= 1. - .34 * smoothstep(.86, .70, f2) * smoothstep(.2, .5, f2) * step(.5, fract(u / 5.6 + b1)) * moy; }` : ''}
         ${tokyo ? `// Tokyo : des murs plus froids, une enseigne verticale au bord d'une façade sur deux, un panneau en haut des grands murs
         c = mix(c, vec3(dot(c, vec3(.3, .55, .15))) * vec3(.93, 1., 1.08), .62);
         float g3 = h1(a * 5.7 + floor(L * 2.) * .37), g4 = h1(a * 8.1 + floor(L * 3.) * .53);
@@ -266,7 +269,7 @@ function matiereBatiments(U, centre, demi) {
       diffuseColor.rgb = c;`)
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * eclat;');
   };
-  mat.customProgramCacheKey = () => `bola-ville-v3${tokyo ? 't' : ''}`;
+  mat.customProgramCacheKey = () => `bola-ville-v3${tokyo ? 't' : rio ? 'r' : ''}`;
   return mat;
 }
 

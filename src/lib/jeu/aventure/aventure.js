@@ -177,7 +177,7 @@ export async function creerAventure(boite, { apparence = null, progression, mond
       tmp.set(q.x, haut, q.z).project(cam); u.on = !jeu && !dansBoutique && tmp.z < 1 && Math.abs(tmp.x) < 1.25 && Math.abs(tmp.y) < 1.25 && (air ? d < 11000 : d < 420 || q === cible); u.x = (tmp.x * 0.5 + 0.5) * L; u.y = (0.5 - tmp.y * 0.5) * H; u.e = air ? borne(1.15 - d3 / 14000, 0.5, 1) : borne(1.12 - d / 420, 0.5, 1); u.cible = q === cible; u.z = tmp.z;
       const r = air ? borne(d3 * 0.0032, 1.2, 26) : 1.2; q.colonne.scale.set(r, air ? haut * 1.9 : 26, r); q.colonne.visible = !dansBoutique && !(jeu && d < 30) && (air || (d > 3 && d < 700)); q.colonne.material.uniforms.t.value = T; q.colonne.material.uniforms.o.value = q === cible ? 1 : 0.55;
     }
-    vue.altitude = pos.y; vue.x = pos.x; vue.z = pos.z; vue.cap = corps.cap; vue.camera = vueCam.a; vue.distance = cible ? Math.hypot(cible.x - pos.x, cible.z - pos.z) : 0; vue.t = T;
+    vue.l = L; vue.altitude = pos.y; vue.x = pos.x; vue.z = pos.z; vue.cap = corps.cap; vue.camera = vueCam.a; vue.distance = cible ? Math.hypot(cible.x - pos.x, cible.z - pos.z) : 0; vue.t = T;
   }
 
   function autour() { // au sol : les gens s'approchent quand on s'approche ; la mission à portée

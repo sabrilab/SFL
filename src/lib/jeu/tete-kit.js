@@ -86,13 +86,29 @@ function deformer(A) {
   };
 }
 
+/** (22/12) Une joueuse : les sourcils du kit affinés autour de leur ligne. */
+function affiner(p, k) {
+  const n = p.length / 3, B = 12, bas = Array(B).fill(9), haut = Array(B).fill(-9), c = (i) => Math.min(B - 1, Math.floor((Math.abs(p[i * 3]) / 0.063) * B)), q = Float32Array.from(p);
+  for (let i = 0; i < n; i++) { const b = c(i); bas[b] = Math.min(bas[b], p[i * 3 + 1]); haut[b] = Math.max(haut[b], p[i * 3 + 1]); }
+  for (let i = 0; i < n; i++) { const m = (bas[c(i)] + haut[c(i)]) / 2; q[i * 3 + 1] = m + (p[i * 3 + 1] - m) * k + 0.003; }
+  return q;
+}
+/** Une queue de cheval : un fuseau qui part du haut de la nuque et retombe derrière, l'élastique compris dans le fuseau. */
+function queue() {
+  const T = 14, R = 9, P = [], N = [], U = [], I = [], v = new THREE.Vector3(), c = new THREE.CatmullRomCurve3([[0, 0.168, -0.075], [0, 0.176, -0.118], [0, 0.135, -0.158], [0, 0.066, -0.166], [0, -0.012, -0.142]].map((q) => new THREE.Vector3(...q))), ray = [0.016, 0.017, 0.025, 0.032, 0.036, 0.037, 0.036, 0.034, 0.031, 0.027, 0.022, 0.016, 0.009, 0.001, 0.001];
+  for (let k = 0; k <= T; k++) { const o = c.getPoint(k / T), t = c.getTangent(k / T), b = v.set(0, t.z, -t.y).normalize().clone();
+    for (let j = 0; j <= R; j++) { const a = (j / R) * Math.PI * 2, r = ray[k] * (1 + 0.1 * Math.sin(a * 5)), nx = Math.cos(a), nb = Math.sin(a); P.push(o.x + nx * r * 1.1, o.y + b.y * nb * r * 0.8, o.z + b.z * nb * r * 0.8); N.push(nx, b.y * nb, b.z * nb); U.push(0.3 + (0.4 * j) / R, 0.3 + (0.4 * k) / T); if (k && j) { const q = k * (R + 1) + j; I.push(q - R - 2, q - 1, q - R - 1, q - 1, q, q - R - 1); } } }
+  return { p: Float32Array.from(P), nm: Float32Array.from(N), uv: Float32Array.from(U), ix: I };
+}
+
 function geometrie(noms, def, filtre = null) {
   let n = 0;
-  for (const nom of noms) n += KIT.pieces[nom].p.length / 3;
+  const pieceDe = (q) => (typeof q === 'string' ? KIT.pieces[q] : q); // (un nom du kit, ou une pièce faite ici)
+  for (const nom of noms) n += pieceDe(nom).p.length / 3;
   const P = new Float32Array(n * 3), N = new Float32Array(n * 3), UV = new Float32Array(n * 2), IX = [];
   let b = 0;
   for (const nom of noms) {
-    const q = KIT.pieces[nom], k = q.p.length / 3;
+    const q = pieceDe(nom), k = q.p.length / 3;
     P.set(q.p, b * 3); N.set(q.nm, b * 3); UV.set(q.uv, b * 2);
     for (let i = 0; i < q.ix.length; i += 3) {
       const a = q.ix[i], c = q.ix[i + 1], d = q.ix[i + 2];
@@ -154,8 +170,10 @@ export function creerTeteKit(apparence) {
   const poil = lin(TEINTES_CHEVEUX[A.teinteCheveux]);
   const matPoil = (nomTex, c) => { const m = KIT.meta.teintes[nomTex], mm = new THREE.Color().setRGB(m[0], m[1], m[2], THREE.SRGBColorSpace);
     return new THREE.MeshStandardMaterial({ map: KIT.tex[nomTex], color: new THREE.Color(c.r / mm.r, c.g / mm.g, c.b / mm.b), roughness: 0.7, metalness: 0, side: THREE.DoubleSide }); };
-  const coupe = COUPE[A.cheveux] ?? null;
-  const un = ['sourcils'], deux = [];
+  // (22/12) une joueuse aux cheveux attachés : la coupe courte plaquée et une queue de cheval ; ses sourcils sont plus fins
+  const attaches = A.elle && A.cheveux === 'locks', coupe = attaches ? 'Hair_Buzzed' : COUPE[A.cheveux] ?? null, S = KIT.pieces.sourcils;
+  const un = [A.elle ? { ...S, p: (KIT.finS ??= affiner(S.p, 0.5)) } : 'sourcils'], deux = [];
+  if (attaches) un.push((KIT.queue ??= queue()));
   if (coupe) (KIT.pieces[coupe].tex === 'cheveux1' ? un : deux).push(coupe);
   // (les cheveux longs et le chignon du kit laissent voir le crâne entre leurs mèches : la coupe rase dessous le couvre)
   if (coupe === 'Hair_Long' || coupe === 'Hair_Buns') un.push('Hair_Buzzed');

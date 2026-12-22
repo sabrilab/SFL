@@ -66,6 +66,7 @@ export function normaliserApparence(a = {}) {
     taille: borne(a.taille, -1, 1), carrure: borne(a.carrure, -1, 1),
     // (15/12) la tête 3D de Tripo du joueur (tete-tripo.js), par son identifiant sur l'appareil : gardée telle quelle
     ...(typeof a.tete3d === 'string' && a.tete3d ? { tete3d: a.tete3d } : {}),
+    ...(a.elle ? { elle: true } : {}), // (22/12) une joueuse : la silhouette de son corps (personnage.js)
   };
 }
 
@@ -346,6 +347,6 @@ export function corpsDe(apparence) {
     taille: 1 + (A.taille >= 0 ? 0.06 : 0.05) * A.taille,              // de 1,71 m à 1,91 m
     largeur: 1 + (A.carrure >= 0 ? 0.11 : 0.07) * A.carrure,           // les épaules
     epaisseur: 1 + (A.carrure >= 0 ? 0.13 : 0.06) * A.carrure,         // le buste, les bras, les cuisses
-    peau: new THREE.Color(PEAUX[A.peau]),
+    peau: new THREE.Color(PEAUX[A.peau]), elle: !!A.elle,
   };
 }
