@@ -55,8 +55,10 @@ export const CORPS = {
   lacetMax: 16,                     // rad/s : rotation de la course à l'arrêt ; ω = min(16, aLat / v)
   capMax: 12,                       // rad/s : rotation du buste (orientation), indépendante de la vitesse
   pivotAngle: (110 * Math.PI) / 180, pivotVitesse: 2.8, pivotEntree: 3.4,
-  pivotPlante: 0.3, pivotRepart: 0.6,
-  pivotTaux: 2.2, pivotSortie: 4.2, // le demi-tour lancé : turn180 joué 2,2 fois (0,3 s), reparti à 4,2 m/s (avant 1,3 et 2,5)
+  // (21/12) le demi-tour lancé : la capture jouée 1,9 fois (0,35 s) ; l'élan meurt jusqu'à pivotMort (part du clip), le corps
+  // passe au-dessus de l'appui planté, puis repart dans la direction voulue, jusqu'à 3,8 m/s. Avant : arrêté net en 0,09 s,
+  // immobile 0,09 s, puis relancé de 0 à 4,2 m/s en 0,12 s, les deux pieds en l'air
+  pivotTaux: 1.9, pivotMort: 0.42, pivotSortie: 3.8,
   balleV: 0.90, balleLat: 0.85,     // pénalités balle au pied (vitesse max, accélération latérale)
   retourDes: 1.5,                   // 1/s : le déséquilibre revient vers 0
   impDes: 1.6,                      // m/s : impulsion (par unité de masse) d'un déséquilibre complet
@@ -104,6 +106,7 @@ export const BALLE_CORPS = {
   e: 0.3, mu: 0.5,                  // restitution, frottement tangent (part de l'impulsion normale)
   sortPasse: 0.28, axe: 0.16,       // (17/12) la passe sort du pressing : ce temps-là, un adversaire ne la contre que si elle vient droit sur lui (m de son axe)
   ignore: 0.15,                     // s : le joueur qui vient de toucher la balle ne la gêne pas
+  vTibia: 0.6, eTibia: 0.15, vPerdue: 4,       // (22/12) la balle conduite poussée dans les jambes d'un adversaire (au moins vTibia m/s) y rebondit, mollement (restitution eTibia), sans changer de porteur
 };
 
 // ── le jeu de balle ──
@@ -127,12 +130,11 @@ export const JEU = {
   // (lot A) les passes au sol dosées sur la distance : elles arrivent au receveur à 9 m/s (v0 = √(va² + 2 a d), a le
   // roulement et l'air) ; chargées, la jauge règle la dose de 0,6 à 1,6 fois ; la passe puissante 1,4 fois
   passeArrivee: 9, passeRoule: 1.35, passeDose: [0.8, 0.55], passePuissante: 1.4,
-  // (lot A) la balle aimantée : tenue à un point devant le pied (0,36 m arrêté + 0,06 s × v), dans la direction du
-  // stick ; ce point tourne autour du joueur à 14 rad/s au plus, la balle y est ramenée par un ressort (16/s) ; elle se
-  // perd au-delà de 1,4 m ; une balle libre au sol se prend à 1,2 m par l'humain qui a appuyé sur ○ / B (qui va la
-  // chercher jusqu'à 2,5 m, pendant 1 s : prendreT), à la portée du pied par l'IA (priseIA, correctifs #32 : avant 1,2 m,
-  // la balle semblait aspirée)
-  aimant: { pres: 0.36, loin: 0.06, rotation: 14, raideur: 16, ecart: 5, rayon: 1.4, prise: 1.2, priseIA: 0.8, vPasse: 12.5, vLibreIA: 5.5, prendre: 2.5, prendreT: 1.0, garde: 1.0, gardeArme: 1.6 },
+  // (lot A, 22/12) la balle au pied : « aimantee » (gestes.js) jusqu'à rayon m du porteur, elle ne se prend alors qu'au tacle
+  // ou à la récupération au pied. Une balle libre au sol se prend à 1,2 m par l'humain qui a appuyé sur ○ / B (qui va la
+  // chercher jusqu'à 2,5 m, pendant 1 s : prendreT), à la portée du pied par l'IA (priseIA, correctifs #32). Le ressort qui
+  // la ramenait au pied a disparu : la conduite et la protection se font par touches (conduite, plus bas)
+  aimant: { rayon: 1.4, prise: 1.2, passe: 0.72, priseIA: 0.8, vPasse: 12.5, vLibreIA: 5.5, prendre: 2.5, prendreT: 1.0, garde: 1.0, gardeArme: 1.6 },
   // (15/12 nuit, Sabri : « un système qui contrôle bien le gameplay », passes plus faciles à recevoir, moins de sorties)
   // la régulation, pour l'équipe qui a les aides (le receveur, la ligne) et pour toute balle libre (la lisière) :
   //   reprendre s : le receveur humain vient au ballon même stick poussé ; il reprend la main en poussant à l'opposé ce temps-là ;
@@ -147,8 +149,12 @@ export const JEU = {
   //   à moins de recup (cos de l'angle : recupAxe), au plus une fois toutes les recupT ; recup: 0 coupe l'aide
   //   tir : la part d'erreur retirée à ses frappes ; tropCharge : la jauge au-delà de laquelle sa frappe monte (0,88 sans aide) ;
   //   pendant l'armé de sa passe ou de sa frappe, l'IA ne lance pas de tacle (ia.js)
-  aideHumain: { tacleIA: 0.15, recup: 1.05, recupAxe: 0.6, recupT: 1.1, tir: 0.5, tropCharge: 0.94 },
+  aideHumain: { tacleIA: 0.08, recup: 1.05, recupAxe: 0.6, recupT: 1.1, tir: 0.5, tropCharge: 0.94 },
+  // (22/12) la passe cherche le couloir (gestes.js, ouvrirCouloir) : angle au plus (rad), pas que son receveur peut faire de
+  // côté (m), ce qu'un adversaire couvre debout (corps, m) et en tendant la jambe (jambe, m) une fois qu'il a réagi (s)
+  couloir: { angle: 0.3, pas: 1.7, corps: 0.45, jambe: 0.5, reaction: 0.12 },
   receveur: { portee: 0.2, q: 0.8, vMax: 17 }, // (17/12 soir) le contrôle de celui que la passe vise : portée en plus (m), qualité plancher, jusqu'à cette vitesse (m/s)
+  controleA: 0.58, // (21/12) m, du corps à la balle : où le pied d'un contrôle la rencontre
   ouverture: 0.7, // (17/12) rad : l'angle dont le receveur d'une passe s'ouvre vers sa suite, au lieu de l'attendre de face
   aerien: { haut: 1.5, rayon: 4.5 },
   regul: { reprendre: 0.3, ligne: 0.9, bande: 3.5, vBande: 9, aBande: 12 },
@@ -156,14 +162,19 @@ export const JEU = {
   // partir le ballon, peut-être un autre qui le reprend ») la conduite par touches (gestes.js, conduireParTouches) : entre
   // deux touches la balle est libre (elle glisse puis roule, ballon.js). touches: false rend l'aimant de #32.
   //   portee  m : le pied atteint la balle jusque-là (au-delà, jusqu'à aimant.rayon, il ne la touche que pour la ramener) ; pres + presV × v : où le joueur la reprend, devant lui ;
-  //   min     s entre deux touches, elan : s, le temps que met le pied à venir (la touche se décide, puis a lieu) ; rot : part de rotation de roulement donnée par le pied (0 = elle glisse d'abord,
+  //   jambe   m, du corps à la balle : la jambe tendue, il n'y a pas de touche plus loin ; fente m/s : il se fend vers elle ;
+  //   tour    m : (22/12) jusque-là le pied passe à côté de la balle et la pousse de l'intérieur ou de l'extérieur ; plus loin, du dessus ;
+  //   change  rad : le stick a tourné d'autant depuis la dernière touche, la balle doit l'apprendre (le corps va à elle) ;
+  //   retient m/s² : pendant ce temps, une balle qui file plus vite que lui freine d'autant de plus ;
+  //   relance s : après un demi-tour, le pied qui vient de pousser repasse devant et emmène la balle ;
+  //   vue s, largeur m : (21/12) un pied qui passera sur la balle dans ce temps, à cet écart de côté, la touche (foulee.js) ;
+  //   min     s entre deux touches ; rot : part de rotation de roulement donnée par le pied (0 = elle glisse d'abord,
   //   freine vite et le joueur la rattrape ; 1 = elle roule tout de suite) ; lat : m, de part et d'autre de l'axe (un
-  //   pied puis l'autre au trot) ; zoneLat, loin : m, la zone devant lui hors de laquelle il la corrige tout de suite ;
-  //   tau     s : le temps que met le joueur à prendre la vitesse voulue, pour prévoir où il sera à la touche suivante
+  //   pied puis l'autre au trot) ; zoneLat m : au-delà, de côté, il la corrige ; dv m/s : l'écart de vitesse au plus
   //   (15/12 nuit, Sabri : « il colle encore un peu ») en ligne droite : une touche toutes les pasTrot foulées (pasSprint en
   //   sprint), tMax s au plus, sans rotation donnée (rotDroit), et dvDroit m/s de plus que le joueur au plus : la balle
   //   va de ~0,45 à ~0,85 m devant lui au trot (0,55 à 1 m en sprint), au lieu de rester à 0,5 m à 10 cm près
-  conduite: { touches: true, portee: 1.3, pres: 0.33, presV: 0.03, min: 0.08, elan: 0.07, rot: 0.2, rotDroit: 0, pasTrot: 2, pasSprint: 3.5, tMax: 0.9, dvDroit: 2.5, lat: 0.11, zoneLat: 0.27, loin: 0.78, tau: 0.7 },
+  conduite: { touches: true, portee: 1.15, jambe: 0.66, tour: 0.58, fente: 2.2, pres: 0.33, presV: 0.03, min: 0.08, vue: 0.1, largeur: 0.29, rot: 0.2, rotDroit: 0, pasTrot: 2, pasSprint: 2.5, tMax: 0.75, dvDroit: 2.3, dv: 6, lat: 0.11, zoneLat: 0.27, change: 0.5, retient: 7, relance: 0.12 },
   aide: { pouce: 1, manette: 0.5, ia: 0 },
   coneAide: { pouce: (45 * Math.PI) / 180, manette: (30 * Math.PI) / 180 },
   duree: 150,                       // s : un match

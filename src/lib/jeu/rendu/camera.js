@@ -60,7 +60,7 @@ export function poserFoyer(c, x, z) { c.f.x = x; c.f.z = z; c.f.xv = 0; c.f.zv =
 
 /**
  * Une image. E : { phase, phaseT, butPause, balle {x,y,z,vx,vz}, zBut (le but visé par une frappe, ou null),
- * large (paysage), fov (degrés, vertical), aspect, celebre {x,z,cap} (le joueur filmé en pied, ou null : plan de la télé),
+ * large (paysage), petit (un téléphone tenu en largeur), fov (degrés, vertical), aspect, celebre {x,z,cap} (le joueur filmé en pied, ou null : plan de la télé),
  * intro (plan de l'intro et de l'attente), duel (un porteur pressé près d'un but) }.
  * Écrit c.pos et c.regard (repère du jeu).
  */
@@ -93,10 +93,13 @@ export function majCameraTele(c, E, dt, P = CAMERA_TELE) {
     // frappe finit (arrêt, contre) : tout suit c.recul, jamais l'interrupteur « frappe en cours »
     c.recul += ((zBut != null ? 1 : 0) - c.recul) * (1 - Math.exp(-dt * 2.5));
     if (zBut != null) c.dernierBut = zBut;
-    const lim = large ? 6 + 2 * c.recul : 11 + 2.5 * c.recul;
+    // (22/12, « sur téléphone, le ballon est trop petit ») le téléphone en largeur : la caméra 17 % plus près ; elle suit
+    // davantage la balle, vers la touche proche comme vers les corners, qui restent à l'image
+    const petit = large && E.petit;
+    const lim = large ? (petit ? 8 : 6) + 2 * c.recul : 11 + 2.5 * c.recul;
     const fx = clamp(c.f.x, -6, 6), fz = clamp(c.f.z, -lim, lim);
-    voulu.x = large ? 21 : 15.5; voulu.y = large ? 12.5 : 11; voulu.z = fz;
-    let rx = fx * 0.3 + (large ? -1 : 0.6);
+    voulu.x = petit ? 17.4 + 0.3 * Math.max(0, fx) : large ? 21 : 15.5; voulu.y = petit ? 10.4 : large ? 12.5 : 11; voulu.z = fz;
+    let rx = fx * (petit ? 0.5 : 0.3) + (large ? -1 : 0.6);
     if (!large) {
       // au téléphone, le panneau proche (x = +10) reste au-dessus de 72 % de la hauteur de l'écran (au-dessus du
       // pouce) quand la balle s'en approche : le foyer glisse vers lui, au même ressort (aucune secousse)

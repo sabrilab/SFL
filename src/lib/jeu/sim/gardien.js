@@ -69,7 +69,7 @@ const dedansDe = (e) => -Math.sign(butDe(e)); // vers le terrain
 export function pasGardien(m, k) {
   const b = m.balle, zb = butDe(k.e);
   const it = k.int;
-  it.dx = 0; it.dz = 0; it.allure = 0; it.sprint = 0; it.contenir = true; it.regard = b.p; it.protege = false; it.charge = false; it.vaBalle = false; it.action = null;
+  it.dx = 0; it.dz = 0; it.allure = 0; it.sprint = 0; it.contenir = true; it.regard = b.p; it.protege = false; it.charge = false; it.vaBalle = false; it.cherche = false; it.action = null;
   k.lecture ??= null;
 
   // il tient la balle : il attend, puis relance
@@ -101,7 +101,7 @@ export function pasGardien(m, k) {
       // frappe à 7 m (0,32 s de vol) arrivait avant la fin de sa réaction : 0 plongeon sur 45, 45 buts. De plus loin, rien
       // ne change (0,26 à 0,36 s)
       const vol = (predire(b, (q) => (q.p.z - zb) * Math.sign(zb) >= 0, 2.2)?.t ?? 9) + (m.t - t.t0);
-      const base = (m.rng.gardiens.entre(0.22, 0.31) + pres) / m.force[k.e]; // (17/12 soir, « améliore le gardien » : 0,26 à 0,36 avant)
+      const base = (m.rng.gardiens.entre(0.23, 0.32) + pres) / m.force[k.e]; // (17/12 soir, « améliore le gardien » : 0,26 à 0,36 avant)
       k.lecture = { t0: t.t0, reaction: Math.min(base, Math.max(0.12, vol - 0.15)), prochaine: 0, fait: false, pred: null };
     }
     const L = k.lecture;

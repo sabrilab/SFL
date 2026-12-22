@@ -103,12 +103,12 @@ export function creerOmbres(parent, n) {
     /**
      * vus : les joueurs (perso, visibles) ; balle {x,y,z} ; après la pose des os de l'image. Les matrices des os sont
      * celles que l'animateur vient de calculer (il les remet à jour pour ses IK) ; majMatrices : les recalculer d'abord
-     * (le ralenti, qui pose les os lui-même).
+     * (le ralenti, qui pose les os lui-même) ; k : la taille affichée du ballon (match.js tailleBallon).
      */
-    maj(vus, balle, majMatrices = false) {
-      for (let k = 0; k < vus.length; k++) {
-        const v = vus[k], os = v.perso.os, i = k * 3;
-        if (!v.perso.racine.visible || !os.hips) { op[i] = op[i + 1] = op[i + 2] = 0; bassins[k] = null; pieds[k] = null; continue; }
+    maj(vus, balle, majMatrices = false, k = 1) {
+      for (let n = 0; n < vus.length; n++) {
+        const v = vus[n], os = v.perso.os, i = n * 3;
+        if (!v.perso.racine.visible || !os.hips) { op[i] = op[i + 1] = op[i + 2] = 0; bassins[n] = null; pieds[n] = null; continue; }
         if (majMatrices) v.perso.racine.updateMatrixWorld(true);
         versJeu(w.setFromMatrixPosition(os.hips.matrixWorld), h);
         versJeu(w.setFromMatrixPosition((os.head ?? os.neck ?? os.hips).matrixWorld), tete);
@@ -119,14 +119,14 @@ export function creerOmbres(parent, n) {
           if (orteil) { versJeu(w2.setFromMatrixPosition(orteil.matrixWorld), bout); const dx = bout.x - P.x, dz = bout.z - P.z, l = Math.hypot(dx, dz) || 1; P.ax = dx / l; P.az = dz / l; P.y = Math.min(P.y, bout.y); }
         }
         formeOmbres(h, pg, pd, tete, forme);
-        const B = (bassins[k] ??= { x: 0, y: 0, z: 0 }); B.x = h.x; B.y = h.y; B.z = h.z;
-        const bas = pg.y <= pd.y ? pg : pd, Pd = (pieds[k] ??= { x: 0, z: 0, ang: 0 }); Pd.x = bas.x; Pd.z = bas.z; Pd.ang = Math.atan2(bas.ax, bas.az);
+        const B = (bassins[n] ??= { x: 0, y: 0, z: 0 }); B.x = h.x; B.y = h.y; B.z = h.z;
+        const bas = pg.y <= pd.y ? pg : pd, Pd = (pieds[n] ??= { x: 0, z: 0, ang: 0 }); Pd.x = bas.x; Pd.z = bas.z; Pd.ang = Math.atan2(bas.ax, bas.az);
         poser(i, forme[0], forme[1], forme[2], forme[3], forme[4], forme[5], 0.04);
         poser(i + 1, forme[6], forme[7], forme[8], forme[9], forme[10], forme[11], 0.041);
         poser(i + 2, forme[12], forme[13], forme[14], forme[15], forme[16], forme[17], 0.041);
       }
       const j = vus.length * 3, hb = Math.max(0, balle.y - 0.11);
-      poser(j, balle.x, balle.z, 0.36 + hb * 0.12, 0.36 + hb * 0.12, 0, 0.75 * Math.max(0.15, 1 - hb / 3), 0.045);
+      poser(j, balle.x, balle.z, 0.36 * k + hb * 0.12, 0.36 * k + hb * 0.12, 0, 0.75 * Math.max(0.15, 1 - hb / 3), 0.045);
       im.instanceMatrix.needsUpdate = true; attr.needsUpdate = true;
     },
     liberer() { geo.dispose(); mat.uniforms.map.value.dispose(); mat.dispose(); im.removeFromParent(); },

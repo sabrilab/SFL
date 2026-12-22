@@ -1,0 +1,585 @@
+// Les jambes des joueurs de champ : des pas posés dans le monde, un pied qui se déroule, une jambe qui va à la balle
+// (21/12, Sabri : « des rigs animés qui se rapprochent le plus possible du mouvement naturel humain », « une grosse
+// compréhension du ballon et de l'impact que chaque pied a sur le ballon »).
+//
+// Avant, la jambe rejouait le clip et un verrou tirait le pied vers sa place au sol pendant l'appui : la semelle flottait
+// ou s'enfonçait de quelques centimètres, un arrêt gelait la foulée en l'air, un virage tordait la jambe posée. Ici, le
+// clip (la capture de mouvement) donne le style du pas, et ce module décide où chaque pied est dans le monde :
+//
+//   · en appui, le pied est planté : sa semelle ne bouge plus sur l'herbe. Il se déroule autour du talon (pose), puis
+//     de l'avant du pied (poussée, le talon se lève, les orteils plient). Quand la jambe devient trop courte pour le
+//     suivre, le talon se lève davantage, puis le bassin descend, puis le pied quitte le sol ;
+//   · en l'air, il part exactement de l'endroit où il était posé et rejoint le trajet du clip en douceur ; il se repose
+//     là où le corps en aura besoin : plus loin devant au freinage, à l'extérieur du virage, sous le corps au départ ;
+//   · à l'arrêt, il se replace par de vrais petits pas, un pied à la fois, au lieu de glisser ou de pivoter sur place ;
+//   · pour toucher la balle, le pied choisi par la simulation (sim/gestes.js) quitte son trajet : la bonne surface
+//     (intérieur, cou-de-pied, extérieur, semelle, talon) arrive contre la peau du ballon à l'instant du contact, avec
+//     l'orientation de la cheville qui va avec, puis accompagne la balle avant de reprendre le pas ;
+//   · hors contact, ni le pied ni le tibia n'entrent dans le ballon.
+//
+// Tout se calcule dans le repère du monde, sur les os (aucun maillage), sans allocation par image. Rien ici ne change une
+// position de jeu.
+import * as THREE from 'three';
+import { CLIPS } from '../sim/clips.js';
+
+const clamp = THREE.MathUtils.clamp;
+const DEG = Math.PI / 180;
+const lisse = (u) => (u <= 0 ? 0 : u >= 1 ? 1 : u * u * (3 - 2 * u));
+const mod1 = (x) => ((x % 1) + 1) % 1;
+const angle = (a) => { let d = a; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI; return d; };
+
+/** Les réglages des pas (mètres, secondes, radians). */
+export const PAS = {
+  marche: 0.42, arret: 0.24,        // m/s : au-dessus, la foulée commande ; en dessous, les pieds tiennent leur place
+  ecart: 0.13, tour: 32 * DEG,      // à l'arrêt, un pied se replace au-delà de cet écart ou de cet angle
+  petit: 0.23, petitMax: 0.34,      // durée d'un petit pas sur place
+  airMin: 0.13, airMax: 0.4,        // durée d'un pas en l'air, au plus court et au plus long
+  devant: 0.0135, devantMax: 0.24,  // la pose à l'opposé de l'accélération (m par m/s²) : freinage, virage
+  talonMax: 62 * DEG,               // le talon se lève jusque-là avant que le pied ne quitte le sol
+  bassin: 0.085,                    // la descente du bassin au plus
+  tendue: 0.985,                    // la part de la longueur de jambe qu'on s'autorise
+  tordu: 58 * DEG,                  // l'angle entre le pied posé et le corps au-delà duquel le pied se relève
+  genou: 1250 * DEG,                // rad/s : l'ouverture ou la flexion la plus vive du genou, en course et dans un virage…
+  genouGeste: 1750 * DEG,           // … et dans une frappe, une passe ou un contact avec la balle
+  cheville: 1300 * DEG,             // rad/s : la rotation la plus vive de la cheville
+  vrille: 1400 * DEG,               // rad/s : le genou autour de la jambe
+};
+
+// Les surfaces du pied, le pied vu comme une capsule du talon à la pointe (rayon PIED.r) : où elle touche (s, le long du
+// pied depuis la cheville), le tangage au contact (pointe vers le bas : +), l'angle de la pointe par rapport à la
+// direction de la balle (vers l'extérieur de la jambe : +) et la pente du contact (la balle prise sous son centre : +).
+const PIED = { r: 0.042, bas: 0.082, talon: -0.045, pointe: 0.2 };
+export const SURFACES_PIED = {
+  avant: { s: 0.19, tangage: 24, lacet: -8, pente: 24 },
+  exterieur: { s: 0.14, tangage: 20, lacet: -42, pente: 18 },
+  interieur: { s: 0.062, tangage: 4, lacet: 78, pente: 12 },
+  coudepied: { s: 0.1, tangage: 50, lacet: 6, pente: 6 },
+  sous: { s: 0.17, tangage: 12, lacet: 14, pente: 40 },
+  pointe: { s: 0.2, tangage: 14, lacet: 0, pente: 10 },
+  talon: { s: -0.045, tangage: 8, lacet: 180, pente: 8 },
+  semelle: { s: 0.1, tangage: -8, lacet: 0, pente: -90 },
+};
+
+// les appuis d'un cycle, comptés depuis la pose du pied gauche : { g, d } durées d'appui, r : la pose du pied droit
+const cycles = new Map();
+export function appuisCycle(nom) {
+  if (cycles.has(nom)) return cycles.get(nom);
+  const A = CLIPS[nom]?.appuis;
+  let c = null;
+  if (A?.[0]?.length && A?.[1]?.length) {
+    const tours = A[0].length; // (le clip de conduite fait deux foulées)
+    const cal = A[0][0][0];
+    const dur = ([a, b]) => mod1(b - a) * tours || 0.3;
+    let g = 0, d = 0; for (const iv of A[0]) g += dur(iv); for (const iv of A[1]) d += dur(iv);
+    let r = mod1((A[1][0][0] - cal)) * tours; r = mod1(r);
+    c = { g: g / A[0].length, d: d / A[1].length, r };
+  }
+  if (c) cycles.set(nom, c);
+  return c;
+}
+
+const Y = new THREE.Vector3(0, 1, 0);
+const V = () => new THREE.Vector3(), Q = () => new THREE.Quaternion();
+const v0 = V(), v1 = V(), v2 = V(), v3 = V(), v4 = V(), vP = V(), vN = V(), vC = V();
+const q0 = Q(), q1 = Q(), q2 = Q(), q3 = Q(), qY = Q(), qX = Q();
+const mA = new THREE.Matrix4(), mB = new THREE.Matrix4();
+const b1 = V(), b2 = V(), b3 = V();
+
+/** La rotation qui mène le repère (u, n) au repère (u2, n2), vecteurs unitaires et perpendiculaires deux à deux. */
+function entreReperes(u, n, u2, n2, out) {
+  b1.crossVectors(u, n); mA.makeBasis(u, n, b1);
+  b2.crossVectors(u2, n2); mB.makeBasis(u2, n2, b2);
+  mA.transpose(); mB.multiply(mA);
+  return out.setFromRotationMatrix(mB);
+}
+
+/**
+ * Les jambes d'un joueur. perso : creerPersonnage ; versMonde3 : repère du jeu → monde de three.
+ * maj(ctx, dt) après la pose du clip et du buste (matrices du monde à jour) ; ctx :
+ *   { W (poids des gestes), loco: { poids par cycle }, phase, vitesse, a: Vector3 (accélération, monde), cap (monde),
+ *     geste: { appui(pied) → bool, reste(pied) → s } | null, libre (0 → 1 : la part des jambes tenue par ce module),
+ *     saut, balle: { x, y, z } (centre affiché, monde), rayon, contact: { pied, tau, surface, b, d, v } | null }.
+ */
+export function creerJambes(perso) {
+  const { os, racine, corps } = perso;
+  const bones = perso.rig?.bones;
+  if (!os.hips || !os.leftupleg || !os.leftleg || !os.leftfoot || !os.rightupleg || !os.rightleg || !os.rightfoot || !bones) return null;
+  const S = corps.scale.x;
+  const sol0 = (perso.rig.ground ?? 0) * S;
+  // du corps aux hanches : les nœuds dont les rotations s'enchaînent
+  const chaine = []; for (let o = os.hips; o && o !== racine; o = o.parent) chaine.unshift(o);
+
+  const pieds = ['left', 'right'].map((cote, i) => {
+    const P = bones.get(`${cote}foot`), T = bones.get(`${cote}toebase`);
+    const dx = T ? (T.wp.x - P.wp.x) * S : 0, dz = T ? (T.wp.z - P.wp.z) * S : 0.14;
+    const eps = Math.atan2(dx, dz), long = Math.hypot(dx, dz); // l'axe du pied (il s'ouvre d'une dizaine de degrés)
+    const h = Math.max(0.05, P.wp.y * S - sol0); // la cheville au-dessus de la semelle
+    const f = V().set(Math.sin(eps), 0, Math.cos(eps)), l = V().set(Math.cos(eps), 0, -Math.sin(eps));
+    const liaison = P.wq.clone(), inv = liaison.clone().invert();
+    return {
+      i, sg: i === 0 ? 1 : -1, // vers l'extérieur de la jambe : + l pour la gauche, − l pour la droite
+      haut: os[`${cote}upleg`], milieu: os[`${cote}leg`], bout: os[`${cote}foot`], orteil: os[`${cote}toebase`] ?? null,
+      eps, f, l, h, liaison, inv,
+      axeOrteil: l.clone().applyQuaternion(inv),
+      axeGenou: V().set(0, 0, 1).applyQuaternion(bones.get(`${cote}upleg`).wq.clone().invert()), // l'avant de la cuisse, dans son repère
+      talon: -0.48 * long, avant: 1.03 * long, pointe: 1.6 * long,
+      // l'état
+      sol: true, x: 0, z: 0, lacet: 0, tPose: 0, a0: 0, reste: Q(), lc0: 0, tc0: 0, rho: Q(), // l'appui ; la pose du clip
+      dirG: V().copy(f), vif: false, tourne: 0, nA: 0, nT: 1, nOk: false, // la direction du genou, à l'image d'avant
+      u: 1, tAir: 1, duree: 0.2, c0: V(), dL: 0, dT: 0, kR: 1, lv: 0, tv: 0, petit: false, saute: false, pose: 0, rase: false, // le pas en l'air
+      A: V(), Qf: Q(), out: V(), qOut: Q(), alpha: 0, plie: 0, H: V(), K: V(), neuf: true, tSol: 0, prec: V(), vit: 0,
+      base: V(), vb: V(), wC: 0, cur: V(), cL: 0, cT: 0, cR: 0, off0: V(), oL: 0, oT: 0, oR: 0, offT: 1, apres: 0.13, enTouche: false, kGenou: 0.12, // l'écart vers la balle (toucher)
+    };
+  });
+  const diag = { tenus: [false, false], pas: [0, 0], bassin: 0, ecartBalle: null, contact: 0, semelle: [0, 0] };
+  const e = { bassin: 0, bassinV: 0, immobile: 0, bouge: false, phase: null, premier: true, dernierPas: 0 };
+
+  /** L'orientation d'un pied posé : lacet (monde) et tangage (pointe vers le bas : +), à plat sinon. */
+  function orienter(P, lacet, tangage, out) {
+    qY.setFromAxisAngle(Y, lacet); qX.setFromAxisAngle(P.l, tangage);
+    return out.copy(qY).multiply(qX);
+  }
+  /** Le lacet et le tangage d'une orientation de pied. */
+  function lire(P, q, out) {
+    v0.copy(P.l).applyQuaternion(q); out.lacet = angle(Math.atan2(-v0.z, v0.x) - P.eps);
+    // (le tangage sur un tour complet : en course, le pied qui passe derrière la fesse pointe au-delà de la verticale)
+    const a = out.lacet + P.eps; v0.copy(P.f).applyQuaternion(q); out.tangage = Math.atan2(-v0.y, v0.x * Math.sin(a) + v0.z * Math.cos(a));
+    return out;
+  }
+  const L = { lacet: 0, tangage: 0 };
+  /** Un point du pied (le long de son axe, au niveau de la semelle), dans le monde, depuis la cheville. */
+  const point = (P, s, y, q, out) => out.copy(P.f).multiplyScalar(s).addScaledVector(Y, y).applyQuaternion(q);
+  /** La hauteur du point le plus bas de la semelle. */
+  function bas(P, A, q) {
+    let y = point(P, P.talon, -P.h, q, v0).y;
+    y = Math.min(y, point(P, P.avant, -P.h, q, v0).y, point(P, P.pointe, -P.h + 0.012, q, v0).y);
+    v0.copy(P.l).applyQuaternion(q);
+    return A.y + y - Math.abs(v0.y) * 0.035;
+  }
+  /** La cheville d'un pied planté en (x, z), au lacet et au tangage donnés : il roule sur le talon ou sur l'avant. */
+  function chevillePosee(P, x, z, lacet, tangage, y0, out) {
+    const s = tangage > 0 ? P.avant : P.talon;
+    orienter(P, lacet, 0, q0); point(P, s, -P.h, q0, v1); // le pivot, pied à plat
+    out.set(x + v1.x, y0, z + v1.z);
+    orienter(P, lacet, tangage, q0); point(P, s, -P.h, q0, v1);
+    return out.sub(v1);
+  }
+  /** Pose le pied là où il est (sortie du pas) : l'endroit de la semelle à plat qui donne la même cheville. */
+  function planter(P, y0) {
+    lire(P, P.qOut, L);
+    P.lacet = L.lacet; P.a0 = clamp(L.tangage, -40 * DEG, 60 * DEG);
+    chevillePosee(P, 0, 0, P.lacet, P.a0, y0, v2);
+    P.x = P.out.x - v2.x; P.z = P.out.z - v2.z;
+    orienter(P, P.lacet, P.a0, q1);
+    P.reste.copy(q1.invert()).multiply(P.qOut);
+    P.sol = true; P.tPose = 0; P.u = 1; P.petit = false;
+  }
+  /** Le pied quitte le sol : le pas part de la pose tenue, et rejoint celle du clip. */
+  function lever(P, duree, petit) {
+    P.sol = false; P.u = 0; P.tAir = 0; P.duree = duree; P.petit = petit; P.pose = 0;
+    P.c0.copy(P.out).sub(P.A);
+    lire(P, P.qOut, L); P.dL = angle(L.lacet - P.lc0); P.dT = angle(L.tangage - P.tc0);
+    e.dernierPas = P.i;
+  }
+
+  /** L'orientation d'un pied en l'air : lacet et tangage, et la part kR du pied qui verse dans le clip. */
+  function composer(P, lacet, tangage, kR, out) {
+    orienter(P, lacet, tangage, out);
+    return kR > 0.001 ? out.multiply(q3.identity().slerp(P.rho, kR)) : out;
+  }
+  /** La jambe en l'air ne se tend jamais d'un coup : au-delà de 90 % de sa longueur, elle s'allonge de moins en moins. */
+  function detendre(P, part) {
+    v3.copy(P.out).sub(P.H); const D = v3.length(), Lj = P.lc + P.lt, d0 = 0.9 * Lj, m = 0.085 * Lj;
+    if (D > d0 && part > 0) { const D2 = d0 + m * (1 - Math.exp(-(D - d0) / m)); P.out.addScaledVector(v3, ((D2 - D) / D) * part); }
+  }
+
+  function maj(ctx, dt) {
+    const y0 = racine.matrixWorld.elements[13];
+    // ── 1. la pose du clip : hanche, genou, cheville, orientation du pied ──
+    racine.getWorldQuaternion(q2);
+    for (const o of chaine) q2.multiply(o.quaternion);
+    const qHanches = ctx.qH ??= Q(); qHanches.copy(q2);
+    for (const P of pieds) {
+      P.H.setFromMatrixPosition(P.haut.matrixWorld); P.K.setFromMatrixPosition(P.milieu.matrixWorld); P.A.setFromMatrixPosition(P.bout.matrixWorld);
+      P.qCuisse ??= Q(); P.qTibia ??= Q();
+      P.qCuisse.copy(qHanches).multiply(P.haut.quaternion);
+      P.qTibia.copy(P.qCuisse).multiply(P.milieu.quaternion);
+      P.Qf.copy(P.qTibia).multiply(P.bout.quaternion).multiply(P.inv);
+      P.lc = P.H.distanceTo(P.K); P.lt = P.K.distanceTo(P.A);
+      // l'orientation du pied dans le clip : lacet, tangage, et ce qui reste (le pied qui verse d'un côté)
+      lire(P, P.Qf, L); P.lc0 = L.lacet; P.tc0 = L.tangage;
+      orienter(P, P.lc0, P.tc0, q0); P.rho.copy(q0.invert()).multiply(P.Qf);
+    }
+    // ── 2. qui commande les appuis : la foulée, le geste, ou l'arrêt ──
+    const s = ctx.vitesse;
+    if (e.bouge ? s < PAS.arret : s > PAS.marche) e.bouge = !e.bouge;
+    e.immobile = e.bouge ? 0 : e.immobile + dt;
+    const G = ctx.W > 0.5 ? ctx.geste : null;
+    let g = 0, d = 0, rC = 0, rS = 0, w = 0;
+    for (const n in ctx.loco) {
+      const p = ctx.loco[n]; if (!(p > 0.001)) continue;
+      const c = appuisCycle(n); if (!c || n === 'idle') continue;
+      g += p * c.g; d += p * c.d; rC += p * Math.cos(2 * Math.PI * c.r); rS += p * Math.sin(2 * Math.PI * c.r); w += p;
+    }
+    if (w > 0) { g /= w; d /= w; } else { g = d = 0.4; rC = -1; rS = 0; }
+    const r = mod1(Math.atan2(rS, rC) / (2 * Math.PI));
+    const phase = ctx.phase;
+    let dPhase = e.phase == null ? 0 : phase - e.phase; if (dPhase < -1) dPhase += 2; if (dPhase < 0 || dPhase > 0.5) dPhase = 0;
+    e.phase = phase;
+    const C = ctx.contact;
+    if (ctx.saut || e.premier || ctx.libre <= 0) {
+      // (la racine a sauté, ou le corps est au sol, en glissade, en fête : les pieds suivent le clip, prêts à reprendre)
+      for (const P of pieds) { P.out.copy(P.A); P.qOut.copy(P.Qf); P.alpha = 0; planter(P, y0); P.reste.identity(); P.a0 = clamp(P.tc0, -40 * DEG, 60 * DEG); P.saute = false; P.tSol = 1; }
+      for (const P of pieds) { P.genou = null; P.qBout = null; }
+      e.premier = false; e.bassin = 0; e.bassinV = 0;
+      if (ctx.libre <= 0) { diag.tenus[0] = diag.tenus[1] = false; diag.bassin = 0; diag.contact = 0; return; }
+    }
+    const autre = (P) => pieds[1 - P.i];
+    // (22/12) un pied qui sort d'un contact en hauteur redescend d'abord (l'écart s'efface en moins d'un dixième de seconde) ; il se
+    // plantait d'un coup, de 30 cm de haut
+    const enHaut = (P) => {
+      if ((!P.enTouche && P.offT >= P.apres) || diag.semelle[P.i] < 0.03) return false;
+      P.apres = P.enTouche ? 0.09 : Math.max(P.offT + dt, Math.min(P.apres, 0.09)); P.u = Math.min(P.u, 0.98);
+      return true;
+    };
+    for (const P of pieds) {
+      const x = mod1(phase - (P.i ? r : 0)), appui = P.i ? d : g;
+      P.xPhase = x; P.tSol = P.sol ? P.tSol + dt : 0;
+      const touche = !!C && C.pied === P.i && C.tau > -0.012 && C.tau < C.avant;
+      P.veutTouche = touche;
+      if (G) {
+        // un geste : ses appuis sont ceux de la capture ; le pied qui frappe ou contrôle est en l'air
+        const tient = G.appui(P.i) && !touche, reste = tient ? 0 : G.reste(P.i);
+        // (un pied qui se repose dans moins d'un dixième de seconde n'a pas quitté le sol : il pivote sur place)
+        if (P.sol && !tient && (touche || reste > 0.1)) lever(P, clamp(reste, PAS.airMin, 0.5), false);
+        else if (!P.sol) {
+          // (en l'air tant que la capture l'y garde ; il descend à temps pour être posé quand elle le pose)
+          if (tient) { P.u = Math.min(1, Math.max(P.u, 0.5) + dt / 0.075); P.pose = Math.max(P.pose, lisse((P.u - 0.5) / 0.5)); }
+          else { P.u = Math.min(0.97, P.u + ((1 - P.u) * dt) / (reste + dt)); P.pose = lisse(1 - reste / 0.12); }
+          if (P.u >= 1 && !touche && tient && !enHaut(P)) planter(P, y0);
+        }
+        P.saute = false;
+      } else if (e.bouge) {
+        if (x < appui) P.saute = false;
+        if (P.sol) {
+          if ((x >= appui && !P.saute) || touche) {
+            const reste = Math.max(0.02, 1 - x), vPhase = dt > 0 ? Math.max(1e-3, dPhase / dt) : 1.5;
+            lever(P, clamp(reste / vPhase, PAS.airMin, PAS.airMax), false);
+          }
+        } else {
+          // (le pas se finit quand la foulée le pose, x = 1, d'où qu'il parte : après un geste ou un pivot, les deux pieds
+          // reprennent leur place dans la foulée au lieu de se poser au milieu de leur vol. La foulée le voudrait déjà au
+          // sol : il descend tout de suite. Elle ne tourne plus : un pas entamé se finit quand même)
+          const reste = 1 - x + dPhase, vite = dt / PAS.airMin;
+          const du = x < appui ? vite : dPhase > 1e-5 ? ((1 - P.u) * dPhase) / Math.max(dPhase, reste) : dt / PAS.airMax;
+          P.u += Math.min(du, vite);
+          if (P.u >= 0.999 && !touche && !enHaut(P)) { planter(P, y0); P.saute = x >= appui; }
+        }
+      } else {
+        // à l'arrêt : le pied tient sa place ; il se replace par un petit pas, l'un après l'autre
+        P.saute = true;
+        if (P.sol) {
+          const ec = Math.hypot(P.A.x - P.x, P.A.z - P.z), to = Math.abs(angle(P.lc0 - P.lacet));
+          P.manque = ec / PAS.ecart + to / PAS.tour;
+          if (touche) lever(P, PAS.petit, true);
+        } else { P.manque = 0; P.u += dt / P.duree; if (P.u >= 1 && !touche && !enHaut(P)) planter(P, y0); }
+      }
+    }
+    if (!G && !e.bouge) {
+      const [a, b] = pieds, P = (a.manque ?? 0) >= (b.manque ?? 0) ? a : b, O = autre(P);
+      if (P.sol && O.sol && P.manque > 1 && O.tSol > 0.04 && (e.immobile > 0.1 || P.manque > 2.2)) {
+        lever(P, clamp(PAS.petit + 0.035 * (P.manque - 1), PAS.petit, PAS.petitMax) * (P.manque > 3 ? 0.8 : 1), true);
+      }
+    }
+
+    // ── 3. où sont les pieds ──
+    const lg = Math.hypot(ctx.a.x, ctx.a.z), kd = Math.min(PAS.devant, lg > 0 ? PAS.devantMax / lg : 0) * clamp(s / 1.2, 0, 1);
+    let baisse = 0;
+    for (const P of pieds) {
+      const longueur = (P.lc + P.lt) * PAS.tendue;
+      if (P.sol) {
+        P.tPose += dt;
+        // le corps tourne au-dessus de lui : le pied pivote sur l'avant, sans quitter sa place (un demi-tour tout de suite,
+        // une course dès que la jambe se tord)
+        const tw = angle(P.lc0 - P.lacet), jeu = G ? (G.pivote ? 6 * DEG : 180 * DEG) : e.bouge ? 24 * DEG : PAS.tour * 1.5;
+        P.tourne = Math.max(0, P.tourne - dt);
+        if (Math.abs(tw) > jeu) {
+          P.tourne = 0.08;
+          const dl = clamp(tw - Math.sign(tw) * jeu, -16 * dt, 16 * dt), a0 = P.lacet + P.eps, a1 = a0 + dl;
+          P.x += P.avant * (Math.sin(a0) - Math.sin(a1)); P.z += P.avant * (Math.cos(a0) - Math.cos(a1)); P.lacet = angle(P.lacet + dl);
+        }
+        // le déroulé : le tangage du clip, sans ses petites erreurs autour du plat ; à la pose, on part de celui du pas
+        const zone = 7 * DEG, t = P.tc0;
+        let al = t > zone ? t - zone : t < -zone ? t + zone : 0;
+        al = clamp(al, -28 * DEG, PAS.talonMax);
+        if (!e.bouge && !G) al = 0;
+        if (P.tourne > 0) al = Math.max(al, 8 * DEG); // (il pivote sur l'avant du pied, le talon décolle)
+        const k = Math.exp(-P.tPose / 0.045);
+        al = al * (1 - k) + P.a0 * k;
+        // la jambe trop courte : le talon se lève encore
+        chevillePosee(P, P.x, P.z, P.lacet, al, y0, P.out);
+        if (P.H.distanceTo(P.out) > longueur) {
+          let lo = Math.max(al, 0), hi = PAS.talonMax;
+          for (let i = 0; i < 5; i++) { const m = (lo + hi) / 2; chevillePosee(P, P.x, P.z, P.lacet, m, y0, v3); if (P.H.distanceTo(v3) > longueur) lo = m; else hi = m; }
+          al = hi; chevillePosee(P, P.x, P.z, P.lacet, al, y0, P.out);
+        }
+        // (d'une image à l'autre, le talon ne claque pas : 14 rad/s au plus)
+        const lim = 14 * dt; al = clamp(al, P.alpha - lim, P.alpha + lim); if (P.tPose <= dt) al = P.a0;
+        P.alpha = al; chevillePosee(P, P.x, P.z, P.lacet, al, y0, P.out);
+        orienter(P, P.lacet, al, P.qOut);
+        P.qOut.multiply(q0.identity().slerp(P.reste, Math.exp(-P.tPose / 0.05)));
+        P.plie += clamp(clamp(al, 0, 55 * DEG) - P.plie, -9 * dt, 9 * dt);
+        const manque = P.H.distanceTo(P.out) - longueur;
+        const O = autre(P);
+        // trop loin, ou trop tordu : il se relève (en course tout de suite ; à l'arrêt, quand l'autre pied porte)
+        const tordu = Math.abs(angle(P.lc0 - P.lacet)) > PAS.tordu && !G;
+        if ((manque > (G ? 0.07 : e.bouge ? 0.02 : 0.05) || tordu) && (e.bouge || G || O.sol) && P.tPose > 0.05) {
+          lever(P, e.bouge && !G ? clamp((1 - P.xPhase) / Math.max(1e-3, dt > 0 ? dPhase / dt : 1.5), PAS.airMin, PAS.airMax) : PAS.petit, !e.bouge && !G);
+          P.saute = false;
+        } else if (manque > 0) baisse = Math.max(baisse, manque);
+      }
+      if (!P.sol) {
+        P.tAir += dt;
+        // l'écart avec le clip au départ du pas s'efface dans la première moitié du pas ; en hauteur, tout de suite
+        const u = clamp(P.u, 0, 1), k = lisse(G ? P.tAir / (0.6 * P.duree) : u / 0.62), kf = lisse(u);
+        // la pose visée : celle du clip, plus loin à l'opposé de l'accélération (freinage : devant ; virage : à l'extérieur)
+        P.out.copy(P.A);
+        P.out.x += P.c0.x * (1 - k) - ctx.a.x * kd * kf; P.out.z += P.c0.z * (1 - k) - ctx.a.z * kd * kf; P.out.y += P.c0.y * (1 - k) * (1 - k);
+        if (P.petit) P.out.y += (0.055 + 0.12 * Math.min(0.5, Math.hypot(P.c0.x, P.c0.z))) * 4 * u * (1 - u);
+        P.lv = P.lc0 + P.dL * (1 - k); P.tv = P.tc0 + P.dT * (1 - k); P.kR = Math.min(1, P.tAir / 0.08);
+        composer(P, P.lv, P.tv, P.kR, P.qOut);
+        if (G && C && C.pied !== P.i && C.tau > 0 && C.b.y < 0.5 && ctx.rayon > 0) appuiLibre(P, C, ctx.rayon, kf);
+        // (le genou ne claque pas : une jambe qui se tend ralentit avant d'être droite)
+        detendre(P, Math.min(1, P.tAir / 0.05) * (1 - lisse((u - 0.8) / 0.2)));
+        // l'arrivée au sol : la semelle descend jusqu'à l'herbe ; jamais dessous
+        const b = bas(P, P.out, P.qOut) - y0, pres = G ? P.pose : lisse((u - 0.62) / 0.38);
+        const garde = 0.026 * Math.min(1, u / 0.12, G ? 1 - pres : (1 - u) / 0.16);
+        let hs = b;
+        if (b < garde) { P.out.y += garde - b; hs = garde; }
+        else if (pres > 0) { P.out.y -= (b - garde) * pres; hs = b - (b - garde) * pres; }
+        // (la semelle frôle l'herbe en fin de pas : le pied y est, il se plante là, il ne rase pas le sol sur dix centimètres)
+        P.rase = !G && !P.petit && e.bouge && u > 0.8 && hs < 0.013 && !P.veutTouche;
+        P.plie *= Math.exp(-dt / 0.05);
+        P.alpha = 0;
+      }
+    }
+
+    // ── 4. le pied qui touche la balle, puis aucun pied dans la balle ──
+    diag.contact = 0;
+    for (const P of pieds) toucher(P, ctx, C, y0, dt);
+    if (ctx.balle && ctx.rayon > 0) for (const P of pieds) { degagerTibia(P, ctx); degager(P, ctx, C, y0, dt); }
+
+    // ── 5. le bassin descend si une jambe est trop courte ──
+    for (const P of pieds) if (P.sol || P.wC > 0.5) baisse = Math.max(baisse, P.H.distanceTo(P.out) - (P.lc + P.lt) * PAS.tendue);
+    const cb = clamp(baisse * 1.25, 0, PAS.bassin), n = Math.max(1, Math.ceil(dt * 120)), h = dt / n, om = cb > e.bassin ? 26 : 13;
+    for (let i = 0; i < n; i++) { e.bassinV += (om * om * (cb - e.bassin) - 2 * om * e.bassinV) * h; e.bassin += e.bassinV * h; }
+    const db = e.bassin * ctx.libre;
+    // (la jambe rendue au clip en 0,1 s : ce qui la retient — genou, cheville, vrille — cède d'une part égale à chaque image, au lieu
+    // de tout lâcher à la dernière)
+    e.lache = ctx.libre < 1 ? Math.min(1, dt / Math.max(dt, ctx.libre * 0.1)) : 0;
+    if (db > 1e-4) { corps.position.y -= db; for (const P of pieds) { P.H.y -= db; P.K.y -= db; P.A.y -= db; } }
+    // (matrices : le corps entier descend, une seule mise à jour)
+    corps.updateMatrixWorld(true);
+
+    // ── 6. la jambe : cinématique inverse, orientation du pied, orteils ──
+    for (const P of pieds) {
+      if (ctx.libre < 1) { P.out.lerp(P.A, 1 - ctx.libre); P.qOut.slerp(P.Qf, 1 - ctx.libre); }
+      P.kGenou += clamp((P.sol ? 0.3 : 0.12) - P.kGenou, -dt * 1.5, dt * 1.5);
+      P.vif = P.enTouche || P.wC > 0 || (!!G && !G.pivote);
+      jambe(P, qHanches, dt);
+      if (P.rase && !P.sol && P.wC <= 0) { planter(P, y0); P.saute = P.xPhase >= (P.i ? d : g); }
+      P.vit = dt > 0 ? Math.hypot(P.out.x - P.prec.x, P.out.z - P.prec.z) / dt : 0; P.prec.copy(P.out);
+      diag.tenus[P.i] = P.sol; diag.pas[P.i] = P.u; diag.semelle[P.i] = bas(P, P.out, P.qOut) - y0;
+    }
+    diag.bassin = e.bassin;
+  }
+
+  /** La cinématique inverse d'une jambe : la cheville en P.out, le pied orienté en P.qOut ; le genou garde son plan. */
+  function jambe(P, qH, dt) {
+    const H = P.H, K = P.K, A = P.A, lc = P.lc, lt = P.lt;
+    // le plan du genou dans le clip ; presque tendue (ou le genou un peu en arrière, dans certaines captures), il se lit sur
+    // l'avant de la cuisse (22/12 : sur l'avant du pied, la cuisse vrillait de 140° en une image au départ d'un trébuchement)
+    const a = v0.copy(A).sub(H); const la = a.length() || 1; a.multiplyScalar(1 / la);
+    const p = v1.copy(K).sub(H); p.addScaledVector(a, -p.dot(a));
+    const fw = v2.copy(P.axeGenou).applyQuaternion(P.qCuisse); fw.addScaledVector(a, -fw.dot(a)).normalize();
+    const lp = p.length();
+    if (lp < 0.06) p.lerp(fw.multiplyScalar(0.06), 1 - lp / 0.06);
+    p.normalize();
+    const nv = v3.copy(P.out).sub(H); let D = nv.length() || 1; nv.multiplyScalar(1 / D);
+    D = clamp(D, Math.abs(lc - lt) + 0.02, (lc + lt) * 0.9992);
+    // (le genou d'un footballeur ne s'ouvre ni ne se plie à plus de 1 700° par seconde : une cible qui saute, il la rejoint en
+    // deux ou trois images)
+    const suite = P.genou != null && dt > 0;
+    let g = Math.acos(clamp((lc * lc + lt * lt - D * D) / (2 * lc * lt), -1, 1));
+    if (suite) {
+      // (se plier plus vite que ça, il le peut : sinon la semelle passerait sous l'herbe)
+      const m = Math.max((P.vif ? PAS.genouGeste : PAS.genou) * dt, Math.abs(g - P.genou) * e.lache), g2 = clamp(g, P.genou - Math.max(m, 1850 * DEG * dt), P.genou + m);
+      if (g2 !== g) { g = g2; D = Math.sqrt(lc * lc + lt * lt - 2 * lc * lt * Math.cos(g)); }
+    }
+    P.genou = g;
+    // le genou suit la jambe qui tourne, et regarde un peu où regarde le pied
+    q0.setFromUnitVectors(a, nv);
+    const p2 = v4.copy(p).applyQuaternion(q0);
+    const f2 = v2.copy(P.f).applyQuaternion(P.qOut); f2.y = 0; const lf = f2.length();
+    if (lf > 0.3) {
+      // (sans marche : la part du pied s'efface quand il pointe vers le bas ou à l'opposé du genou ; plus de saut de 40°)
+      f2.multiplyScalar(1 / lf); f2.addScaledVector(nv, -f2.dot(nv)).normalize();
+      p2.lerp(f2, P.kGenou * lisse((lf - 0.3) / 0.4) * lisse((f2.dot(p2) + 0.2) / 0.7));
+    }
+    p2.addScaledVector(nv, -p2.dot(nv)).normalize();
+    // (22/12) la cuisse ne vrille pas : presque tendue, la jambe n'a plus de plan net et le genou changeait de côté en une image
+    // (110° au départ d'un trébuchement) ; il tourne autour de la jambe à 1 400° par seconde au plus
+    if (suite) {
+      const avant = f2.copy(P.dirG); avant.addScaledVector(nv, -avant.dot(nv)); const la2 = avant.length();
+      if (la2 > 0.25) {
+        avant.multiplyScalar(1 / la2);
+        const an = Math.acos(clamp(avant.dot(p2), -1, 1)), m = Math.max(PAS.vrille * dt, an * e.lache);
+        if (an > m) { const sens = vN.crossVectors(avant, p2).dot(nv) < 0 ? -1 : 1; p2.copy(avant).applyAxisAngle(nv, sens * m); }
+      }
+    }
+    const cA = clamp((lc * lc + D * D - lt * lt) / (2 * lc * D), -1, 1), sA = Math.sqrt(1 - cA * cA);
+    const K2 = vP.copy(H).addScaledVector(nv, lc * cA).addScaledVector(p2, lc * sA);
+    const A2 = vC.copy(H).addScaledVector(nv, D);
+    P.out.copy(A2); // (22/12) hors de portée, la cheville s'arrête où la jambe finit : le pied se plantera là, pas plus loin
+    // les deux repères (os, normale du plan du genou), avant et après
+    const n1 = vN.crossVectors(a, p).normalize(), n2 = b3.crossVectors(nv, p2).normalize();
+    const u1 = P.t1 ??= V(), u2 = P.t2 ??= V();
+    u1.copy(K).sub(H).multiplyScalar(1 / lc); u1.addScaledVector(n1, -u1.dot(n1)).normalize();
+    u2.copy(K2).sub(H).multiplyScalar(1 / lc);
+    entreReperes(u1, n1, u2, n2, q0); q1.copy(q0).multiply(P.qCuisse); // la cuisse, dans le monde
+    u1.copy(A).sub(K).multiplyScalar(1 / lt); u1.addScaledVector(n1, -u1.dot(n1)).normalize();
+    u2.copy(A2).sub(K2).multiplyScalar(1 / lt);
+    entreReperes(u1, n1, u2, n2, q0); q3.copy(q0).multiply(P.qTibia); // le tibia
+    P.haut.quaternion.copy(qH).invert().multiply(q1);
+    P.milieu.quaternion.copy(q1).invert().multiply(q3);
+    q0.copy(P.qOut).multiply(P.liaison); // le pied
+    q1.copy(q3).invert().multiply(q0);
+    if (P.qBout && dt > 0) { const an = 2 * Math.acos(Math.min(1, Math.abs(P.qBout.dot(q1)))), m = Math.max(PAS.cheville * dt, an * e.lache); if (an > m) q1.copy(P.qBout.slerp(q1, m / an)); }
+    (P.qBout ??= Q()).copy(q1); P.bout.quaternion.copy(q1);
+    P.dirG.copy(p2);
+    if (P.orteil && P.plie > 0.01) P.orteil.quaternion.premultiply(q0.setFromAxisAngle(P.axeOrteil, -P.plie * 0.9));
+  }
+
+  const but = { A: V(), q: Q(), lacet: 0, tangage: 0 };
+  /**
+   * La pose du pied (cheville, orientation) qui met la surface contre la balle, dont le centre est en c, pour la pousser
+   * vers (dx, dz). corpsCap : le cap du corps (monde) ; la hanche tourne au plus de 85° vers l'extérieur, 45° vers l'intérieur.
+   */
+  function poseContact(P, surface, c, dx, dz, rayon, corpsCap, out) {
+    const F = SURFACES_PIED[surface] ?? SURFACES_PIED.avant;
+    // (lacet + : la pointe vers l'extérieur de la jambe, à gauche pour la gauche)
+    let lac = Math.atan2(dx, dz) + P.sg * F.lacet * DEG;
+    // (la semelle se pose sur la balle, le pied droit devant la hanche : la direction où elle la ramène ne le tourne pas)
+    if (surface === 'semelle') lac = Math.atan2(c.x - P.H.x, c.z - P.H.z);
+    if (corpsCap != null) {
+      // (au-delà des deux butées, la plus proche ; et la même tant que dure le contact : la cheville ne passe pas de l'une à
+      // l'autre en une image)
+      let x = angle(lac - corpsCap) * P.sg;
+      if (x > 85 * DEG || x < -45 * DEG) { const dehors = P.butee ? P.butee > 0 : x > 0 || x < -160 * DEG; P.butee = dehors ? 1 : -1; x = dehors ? 85 * DEG : -45 * DEG; } else P.butee = 0;
+      lac = corpsCap + P.sg * x;
+    }
+    out.lacet = angle(lac - P.eps); out.tangage = F.tangage * DEG;
+    orienter(P, out.lacet, out.tangage, out.q);
+    const pe = F.pente * DEG, R = rayon + PIED.r;
+    vP.set(c.x - dx * Math.cos(pe) * R, c.y - Math.sin(pe) * R, c.z - dz * Math.cos(pe) * R);
+    point(P, F.s, -PIED.bas, out.q, v0);
+    out.A.copy(vP).sub(v0);
+    return out;
+  }
+  /**
+   * Le pied à la balle : un écart ajouté au trajet du pas (ou du geste), jamais à sa place. Avant le contact, l'écart vise
+   * l'endroit où le trajet aura mené le pied à cet instant : le pied y arrive avec sa vitesse, il ne freine pas devant la
+   * balle ; après, l'écart s'efface et le pied poursuit son mouvement (l'accompagnement de la passe et de la frappe).
+   */
+  function toucher(P, ctx, C, y0, dt) {
+    // la vitesse du pied sur son trajet (monde), pour savoir où il sera au contact
+    if (dt > 0 && !ctx.saut) { v1.copy(P.out).sub(P.base).multiplyScalar(1 / dt); const l = v1.length(); if (l > 16) v1.multiplyScalar(16 / l); P.vb.lerp(v1, 1 - Math.exp(-dt / 0.02)); } else P.vb.set(0, 0, 0);
+    P.base.copy(P.out);
+    const vers = P.veutTouche && ctx.rayon > 0;
+    // (un écart encore en cours — le contact d'avant — s'efface pendant que le nouveau monte : pas de saut)
+    if (vers !== P.enTouche) { P.enTouche = vers; P.off0.copy(P.cur); P.oL = P.cL; P.oT = P.cT; P.oR = P.cR; P.offT = 0; }
+    P.offT += dt;
+    const k = P.sol || ctx.saut ? 0 : 1 - lisse(P.offT / (vers ? 0.1 : P.apres)); // (posé : l'écart est dans sa place)
+    if (k <= 0 && !vers) { P.offT = 1; P.wC = 0; P.cL = P.cT = P.cR = P.oL = P.oT = P.oR = 0; P.cur.set(0, 0, 0); P.off0.set(0, 0, 0); return; }
+    P.cur.copy(P.off0).multiplyScalar(k); P.cL = P.oL * k; P.cT = P.oT * k; P.cR = P.oR * k;
+    if (vers) {
+      P.apres = C.apres;
+      // (un contact annoncé trop tard : le pied y va en 0,05 s, il ne saute pas)
+      const w = P.wC = Math.min(lisse(1 - Math.max(0, C.tau) / C.avant), P.wC + dt / 0.05);
+      poseContact(P, C.surface, C.b, C.d.x, C.d.z, ctx.rayon, ctx.cap, but);
+      // (la portée : la hanche, la jambe tendue, le bassin qui descend ; la semelle au-dessus de l'herbe)
+      v3.copy(but.A).sub(P.H); const lm = (P.lc + P.lt) * 0.995 + 0.05, D = v3.length(); if (D > lm) but.A.copy(P.H).addScaledVector(v3, lm / D);
+      const b = bas(P, but.A, but.q) - y0; if (b < 0.01) but.A.y += 0.01 - b;
+      v2.copy(P.vb).multiplyScalar(Math.max(0, Math.min(C.tau, 0.1))); const l = v2.length(); if (l > 0.45) v2.multiplyScalar(0.45 / l);
+      v3.copy(but.A).sub(P.out).sub(v2); P.cur.lerp(v3, w);
+      P.cL += (angle(but.lacet - P.lv) - P.cL) * w; P.cT += (angle(but.tangage - P.tv) - P.cT) * w; P.cR += (1 - P.cR) * w;
+      diag.contact = w;
+    } else { P.wC = 0; P.butee = 0; }
+    P.out.add(P.cur); composer(P, P.lv + P.cL, P.tv + P.cT, P.kR * (1 - P.cR), P.qOut);
+    const b = bas(P, P.out, P.qOut) - y0; if (b < 0.004) P.out.y += 0.004 - b;
+  }
+  /**
+   * Hors du contact, le pied reste hors de la balle : il en fait le tour. Le côté par où il l'évite (P.nA, un angle dans le
+   * plan du sol) est gardé d'une image à l'autre et tourne à 900° par seconde au plus : un pied dont le trajet passe par le
+   * milieu de la balle la contourne, il ne saute pas d'un bord à l'autre. Quand il va la toucher, il la contourne vers le côté
+   * d'où il la pousse ; la semelle, elle, passe par-dessus.
+   */
+  function degager(P, ctx, C, y0, dt) {
+    const c = ctx.balle, L0 = ctx.rayon + PIED.r - 0.006;
+    P.nT += dt; if (P.nT > 0.08) P.nOk = false;
+    if (c.y > 1.2) return;
+    const dx0 = P.out.x - c.x, dz0 = P.out.z - c.z; if (dx0 * dx0 + dz0 * dz0 > 0.5) return;
+    const dessus = P.veutTouche && C.surface === 'semelle';
+    for (let n = 0; n < 2; n++) {
+      // le segment du pied, du talon à la pointe, et son point le plus proche du centre
+      point(P, PIED.talon, -PIED.bas, P.qOut, v0).add(P.out); point(P, PIED.pointe, -PIED.bas, P.qOut, v1).add(P.out);
+      v2.copy(v1).sub(v0); const l2 = v2.lengthSq() || 1;
+      const t = clamp(((c.x - v0.x) * v2.x + (c.y - v0.y) * v2.y + (c.z - v0.z) * v2.z) / l2, 0, 1);
+      v3.copy(v0).addScaledVector(v2, t).sub(c);
+      const qh2 = v3.x * v3.x + v3.z * v3.z;
+      if (dessus) {
+        // (22/12) elle monte avant d'arriver au-dessus : une cloche plus large que la balle, qui se resserre sur elle au contact
+        const L1 = L0 + 0.1 * clamp(C.tau / 0.06, 0, 1), monte = L0 * Math.sqrt(Math.max(0, 1 - qh2 / (L1 * L1))) - v3.y;
+        if (monte > 0) P.out.y += Math.min(9 * dt, monte);
+        break;
+      }
+      if (v3.lengthSq() >= L0 * L0) break;
+      if (n === 0) {
+        const vise = P.veutTouche ? Math.atan2(-C.d.x, -C.d.z) : qh2 > 0.0009 ? Math.atan2(v3.x, v3.z) : null;
+        if (!P.nOk) P.nA = qh2 > 0.0009 ? Math.atan2(v3.x, v3.z) : vise ?? P.lv + P.eps + P.sg * Math.PI / 2;
+        else if (vise != null) { const m = (P.veutTouche ? 26 : 15.7) * dt; P.nA = angle(P.nA + clamp(angle(vise - P.nA), -m, m)); }
+        P.nOk = true; P.nT = 0;
+      }
+      const sx = Math.sin(P.nA), sz = Math.cos(P.nA), qn = v3.x * sx + v3.z * sz;
+      const k = -qn + Math.sqrt(Math.max(0, qn * qn - qh2 + L0 * L0 - v3.y * v3.y));
+      P.out.x += sx * k; P.out.z += sz * k;
+    }
+    const b = bas(P, P.out, P.qOut) - y0; if (b < 0) P.out.y -= b;
+  }
+  /** (22/12) Le pied d'appui d'une passe ou d'une frappe se pose à côté de l'endroit où l'autre va jouer la balle, pas dedans. */
+  function appuiLibre(P, C, rayon, part) {
+    const dx = P.out.x - C.b.x, dz = P.out.z - C.b.z, besoin = rayon + 0.11;
+    if (Math.abs(dx * C.d.x + dz * C.d.z) > besoin + 0.12) return;
+    // (de côté par rapport au départ de la balle : à gauche pour le pied gauche)
+    const lat = (dx * C.d.z - dz * C.d.x) * P.sg, m = clamp(besoin - lat, 0, 0.16) * part * P.sg;
+    P.out.x += C.d.z * m; P.out.z -= C.d.x * m;
+  }
+  /** Le tibia non plus : un pied en l'air passe à côté de la balle, pas la jambe au travers. */
+  function degagerTibia(P, ctx) {
+    const c = ctx.balle, R = ctx.rayon + 0.045;
+    if (P.sol || P.wC > 0.4 || c.y > 0.9) return;
+    if (Math.abs(P.out.x - c.x) > 0.6 || Math.abs(P.out.z - c.z) > 0.6) return;
+    // le genou, là où la cinématique inverse le mettra (avec la direction de l'image d'avant)
+    v0.copy(P.out).sub(P.H); const D = clamp(v0.length(), Math.abs(P.lc - P.lt) + 0.02, (P.lc + P.lt) * 0.999); v0.normalize();
+    const cA = clamp((P.lc * P.lc + D * D - P.lt * P.lt) / (2 * P.lc * D), -1, 1), sA = Math.sqrt(1 - cA * cA);
+    v1.copy(P.H).addScaledVector(v0, P.lc * cA).addScaledVector(P.dirG, P.lc * sA);
+    v2.copy(v1).sub(P.out); const l2 = v2.lengthSq() || 1, t = clamp(((c.x - P.out.x) * v2.x + (c.y - P.out.y) * v2.y + (c.z - P.out.z) * v2.z) / l2, 0, 1);
+    v3.copy(P.out).addScaledVector(v2, t);
+    const nx = v3.x - c.x, ny = v3.y - c.y, nz = v3.z - c.z, e = R - Math.hypot(nx, ny, nz);
+    if (e <= 0.01) return;
+    const nh = Math.hypot(nx, nz) || 1, k = Math.min(0.16, (e - 0.01) / Math.max(0.4, 1 - t));
+    P.out.x += (nx / nh) * k; P.out.z += (nz / nh) * k;
+  }
+
+  return { maj, pieds, diag, etat: e, SURFACES: SURFACES_PIED, poseContact };
+}

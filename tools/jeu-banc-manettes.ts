@@ -176,7 +176,8 @@ function appui(P: Any, bouton: number, n: number, autres?: (e: Any[]) => void) {
   P.images(120);
   engagement(P.m, 0); P.m.phase = 'jeu'; ecarter();
   P.images(60, (e) => { e[0].ax[0] = 1; });
-  for (let i = 0; i < 4; i++) P.image((e) => { e[0].ax[0] = 1; e[0].b[K.R3] = i < 2 ? 1 : 0; });
+  // (22/12 : la balle meurt quand la semelle y est, un dixième de seconde après l'appui)
+  for (let i = 0; i < 20; i++) P.image((e) => { e[0].ax[0] = 1; e[0].b[K.R3] = i < 2 ? 1 : 0; });
   const semelle = evt('semelle');
   verifier('gestes du stick droit', crochet && roulette && semelle, `crochet ${crochet}, roulette ${roulette}, semelle ${semelle}`);
 }
@@ -294,7 +295,7 @@ function deuxManettes(graine: number) {
   // les chutes plus courtes, les alas qui tiennent la largeur et le bloc bas plus bas changent le match de l'IA ; f0095cf5
   // au lot C ; la même que celle du banc physique, npx tsx tools/jeu-banc.ts --graine=7)
   // (14/12 : l'élan de Bola 27 réuni avec la passe #32 ; 72b56bf5 à la passe #32 seule, bac69fd2 à l'élan seul)
-  const REF = '0d8f5b60'; // (15/12 : les phases de jeu et l'espacement, sim/phases.js ; avant, 9e797331)
+  const REF = '56a4845e'; // (22/12 : la balle jouée par de vraies touches, sim/foulee.js ; avant, 0d8f5b60)
   verifier('IA contre IA inchangée (graine 7)', empreinte(m) === REF, `${empreinte(m)} (attendu ${REF}, celle du banc physique)`);
 }
 

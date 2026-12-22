@@ -8,10 +8,15 @@ const GESTES = new Set(['geste', 'sol', 'releve', 'pivot']);
 
 /**
  * M : le monde ; j : le joueur ; I : sa position interpolée { x, z, cap } ; porteur : le porteur (ou null) ;
- * balle : la balle interpolée { x, y, z } ; cache : un objet propre au joueur.
+ * balle : la balle affichée { x, y, z } (son centre), rayon : son rayon affiché, dy : la hauteur en plus de son centre par
+ * rapport à la simulation (match.js) ; cache : un objet propre au joueur.
  */
-export function etatAnim(M, j, I, porteur, balle, cache) {
-  const e = (cache.e ??= { geste: null, appui: null, touche: null, choc: null, figure: null });
+/** La demi-épaisseur d'un buste dans une direction : 25 cm d'une épaule à l'axe, 15 cm de la poitrine à l'axe. */
+const demiCorps = (cap, nx, nz) => Math.hypot(0.25 * (nx * Math.cos(cap) - nz * Math.sin(cap)), 0.15 * (nx * Math.sin(cap) + nz * Math.cos(cap)));
+
+export function etatAnim(M, j, I, porteur, balle, cache, rayon = 0.11, dy = 0) {
+  const e = (cache.e ??= { geste: null, appui: null, touche: null, choc: null, figure: null, contact: null });
+  e.rayon = rayon; e.dy = dy;
   const g = j.g;
   e.vx = j.v.x; e.vz = j.v.z; e.cap = I.cap; e.phase = j.phase; e.balle = porteur === j; e.mode = j.mode;
   e.aLong = j.aLong; e.aLat = j.aLat; e.d = j.d; e.regard = M.balle.p; e.pos = I; e.boule = balle;
@@ -37,10 +42,33 @@ export function etatAnim(M, j, I, porteur, balle, cache) {
     const bl = M.balle, dx = I.x - balle.x, dz = I.z - balle.z, d = Math.hypot(dx, dz), vr = d > 0.01 ? ((bl.v.x - j.v.x) * dx + (bl.v.z - j.v.z) * dz) / d : 0;
     if (d < 2.6 && vr > 2 && (bl.recepteur === j.i || d < 1.2)) { const ta = Math.max(0, d - 0.3) / vr; if (ta < 0.16) e.touche = Object.assign((cache.touche ??= {}), { age: -Math.max(0.001, ta) * (0.09 / 0.16), b: balle, dur: 0.22, ctl: true }); }
   }
+  // (21/12, Sabri : « l'impact que chaque pied a sur le ballon ») le contact d'un pied avec la balle, annoncé par la simulation
+  // (sim/foulee.js) : le pied, la surface, l'instant (tau : dans combien de temps ; négatif, il y a combien de temps),
+  // l'endroit. Le rendu y mène ce pied (rendu/jambes.js) : « avant » s pour y venir, « apres » s pour la quitter
+  const ct = j.ct, tau = ct ? ct.t - M.t : -9;
+  // (un contact qui vient d'avoir lieu et dont le suivant est déjà annoncé : cette image montre d'abord le premier)
+  if (cache.ctVu > 0.004 && cache.ctT <= M.t + 1e-6 && ct && Math.abs(ct.t - cache.ctT) > 0.03 && ct.t > M.t) { e.contact = cache.ct; e.contact.tau = 0; cache.ctVu = 0; }
+  else if (ct && tau > -0.14 && tau < 0.3 && !j.gardien) {
+    const K = (cache.ct ??= { b: { x: 0, y: 0, z: 0 }, d: { x: 0, y: 0, z: 0 }, v: { x: 0, y: 0, z: 0 } });
+    // (le temps qu'il a eu pour y venir : de 0,05 à 0,2 s)
+    if (cache.ctP !== ct.pied || Math.abs((cache.ctT ?? -9) - ct.t) > 0.06) cache.ctA = Math.max(0.05, Math.min(0.2, tau));
+    cache.ctT = ct.t; cache.ctP = ct.pied; cache.ctVu = tau;
+    K.pied = ct.pied; K.tau = tau; K.avant = cache.ctA; K.apres = 0.16; K.surface = ct.surface;
+    K.b.x = ct.x; K.b.y = ct.y + (e.dy ?? 0); K.b.z = ct.z; K.d.x = ct.dx; K.d.z = ct.dz; K.v.x = ct.vx; K.v.z = ct.vz;
+    e.contact = K;
+  } else { e.contact = null; cache.ctVu = 0; if (tau < -0.14) cache.ctP = null; }
+  // le calme : 0 près de la balle, en jeu ; 1 loin de l'action, ou quand le jeu est arrêté (l'attente debout, détendue)
+  const db = Math.hypot(I.x - M.balle.p.x, I.z - M.balle.p.z), calme = M.phase !== 'jeu' || M.hors || M.arret ? 1 : Math.max(0, Math.min(1, (db - 7) / 5));
+  e.calme = calme;
   e.choc = j.chocT != null && M.t - j.chocT < 0.9 ? Object.assign((cache.choc ??= {}), { age: M.t - j.chocT, x: j.chocX, z: j.chocZ, f: j.chocF, t0: j.chocT }) : null;
   // (bola-app#26, lot 2) le tirage de maillot : le dos du porteur que le défenseur tient (repère du jeu)
   const tc = j.tireCible != null ? M.joueurs[j.tireCible] : null;
   e.tire = tc ? Object.assign((cache.tire ??= {}), { x: tc.p.x, y: 1.15, z: tc.p.z }) : null;
+  // (22/12) le joueur le plus proche, debout, à moins de 1,2 m : dans un duel, le corps ne se penche pas au travers de
+  // l'autre (rendu/animateur.js) ; nx, nz : vers lui, libre : la place entre les deux bustes (m)
+  let V = null, dV = 1.2;
+  for (const o of M.joueurs) if (o !== j && !o.absent && o.mode !== 'sol' && o.mode !== 'releve') { const d = Math.hypot(o.p.x - I.x, o.p.z - I.z); if (d < dV && d > 0.05) { dV = d; V = o; } }
+  if (V) { const W = (cache.voisin ??= {}); W.nx = (V.p.x - I.x) / dV; W.nz = (V.p.z - I.z) / dV; W.libre = dV - demiCorps(I.cap, W.nx, W.nz) - demiCorps(V.cap, W.nx, W.nz); e.voisin = W; } else e.voisin = null;
   const F = j.figure;
   e.figure = F && M.t - F.t0 < F.duree ? Object.assign((cache.figure ??= {}), { type: F.type, age: M.t - F.t0, duree: F.duree, cote: F.cote, double: !!F.double }) : null;
   return e;

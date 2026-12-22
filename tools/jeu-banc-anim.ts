@@ -76,7 +76,7 @@ async function paquet(nom: string) {
   return { scene: g.scene, rig: makeRig(g.scene, false), clips: g.animations };
 }
 const PAQ: Record<string, Any> = {};
-for (const n of ['player', 'player2', 'player3', 'keeper', 'keeper2', 'celeb', 'celeb2']) PAQ[n] = await paquet(n);
+for (const n of ['player', 'player2', 'player3', 'player4', 'keeper', 'keeper2', 'celeb', 'celeb2']) PAQ[n] = await paquet(n);
 
 /** Un joueur sans maillage : le squelette canonique, à la taille du jeu, avec les clips de ses paquets. */
 function creerPerso(gardien: boolean) {
@@ -87,7 +87,7 @@ function creerPerso(gardien: boolean) {
   const mixer = new THREE.AnimationMixer(corps);
   const actions: Record<string, Any> = {};
   // (bola-app#32, lot A2 : le gardien a aussi les cycles de course du joueur, comme dans la page, match.js)
-  for (const p of gardien ? ['keeper', 'keeper2', 'player', 'celeb', 'celeb2'] : ['player', 'player2', 'player3', 'celeb', 'celeb2']) {
+  for (const p of gardien ? ['keeper', 'keeper2', 'player', 'celeb', 'celeb2'] : ['player', 'player2', 'player3', 'player4', 'celeb', 'celeb2']) {
     for (const c of PAQ[p].clips) {
       const b = bindClip(c, PAQ[p].rig, rig);
       const a = mixer.clipAction(b);
@@ -97,14 +97,22 @@ function creerPerso(gardien: boolean) {
   }
   const os: Record<string, Any> = {};
   for (const [k, b] of rig.bones) os[k] = b.obj;
-  return { racine, corps, rig, os, actions, mixer };
+  // la semelle de chaque pied, dans le repère du pied au repos : le talon et l'avant (comme rendu/jambes.js)
+  const S = corps.scale.x, sol0 = (rig.ground ?? 0) * S;
+  const semelles = ['left', 'right'].map((c) => {
+    const P = rig.bones.get(`${c}foot`), T = rig.bones.get(`${c}toebase`), dx = (T.wp.x - P.wp.x) * S, dz = (T.wp.z - P.wp.z) * S, long = Math.hypot(dx, dz);
+    return { os: os[`${c}foot`], inv: P.wq.clone().invert(), f: new THREE.Vector3(dx / long, 0, dz / long), h: Math.max(0.05, P.wp.y * S - sol0), bouts: [-0.48 * long, 1.03 * long],
+      pts: [new THREE.Vector3(), new THREE.Vector3()], prec: [new THREE.Vector3(0, 9, 0), new THREE.Vector3(0, 9, 0)] };
+  });
+  return { racine, corps, rig, os, actions, mixer, semelles };
 }
 
 // ── la mesure ──
-const ATTENDUS_ETATS = ['loco', 'depart', 'arret', 'demitour', 'geste', 'chute', 'tacle', 'releve', 'pivot', 'fete', 'gardien'];
+// (22/12 : le départ, l'arrêt et le demi-tour ne sont plus des clips mais de vrais pas, rendu/jambes.js ; graphe.js)
+const ATTENDUS_ETATS = ['loco', 'geste', 'chute', 'tacle', 'releve', 'pivot', 'fete', 'gardien'];
 // (« a|b » : l'un ou l'autre côté suffit)
 const ATTENDUS_CLIPS = ['slide', 'getup_dos', 'getup_ventre', 'trap', 'trap_l', 'stall|stall_l', 'knee|knee_l', 'head_std', 'stagger', 'fall_side', 'fall_back', 'fall_sweep', 'fall_trip',
-  'start', 'stop', 'turn180_std|turn180_std_l', 'feint_r', 'feint_l', 'kickup|kickup_l', 'k_catch_std', 'k_high', 'k_low_l|k_low_r', 'k_roll', 'c_thumbs', 'shoot2|shoot2_l', 'volley|header2|head_std',
+  'feint_r', 'feint_l', 'kickup|kickup_l', 'k_catch_std', 'k_high', 'k_low_l|k_low_r', 'k_roll', 'c_thumbs', 'shoot2|shoot2_l', 'volley|header2|head_std',
   // (gestes trouvés dans aeriea) la roulette des deux côtés, la poitrine, la feinte de frappe en course
   'roulette', 'roulette_l', 'chest', 'strike_run|strike_run_l'];
 const vus = new Set<string>(), clipsVus = new Set<string>(), figuresVues = new Set<string>();
@@ -131,7 +139,6 @@ function suivre(M: Any, nom: string, duree: number, entrees: ((m: Any) => Any) |
   const prec = M.joueurs.map(() => ({ x: 0, z: 0 }));
   const bc = creerBoucle(M);
   const bI = { x: 0, y: 0, z: 0 };
-  const piedsPrec = M.joueurs.map(() => [new THREE.Vector3(), new THREE.Vector3()]);
   const tenusPrec = M.joueurs.map(() => [false, false]);
   const qPrec = M.joueurs.map(() => new Map<string, THREE.Quaternion>());
   const sortiePrec = M.joueurs.map(() => null as Any);
@@ -175,12 +182,20 @@ function suivre(M: Any, nom: string, duree: number, entrees: ((m: Any) => Any) |
       bassinMax = Math.max(bassinMax, A.diag.pose[0]);
       if (e.choc && e.choc.age < 0.02) { cocs++; }
       if (process.env.BANC_TRACE) { const [tn, ti, ta, tb] = process.env.BANC_TRACE.split(':'); if (tn === nom && +ti === i && M.t >= +ta && M.t <= +tb) { const nq = P.os.neck.quaternion; console.log('  trace', M.t.toFixed(3), A.diag.etat, 'tg', A.diag.tGraphe, A.diag.noms?.join('+'), 'neck', [nq.x, nq.y, nq.z, nq.w].map((x: number) => x.toFixed(2)).join(','), 'cap', I.cap.toFixed(2), 'v', Math.hypot(j.v.x, j.v.z).toFixed(2), 'mode', j.mode); } }
-      // les pieds tenus : leur vitesse au sol
+      // les pieds tenus : la vitesse au sol du point le plus bas de la semelle (la cheville, elle, avance quand le pied
+      // déroule du talon à la pointe)
       for (let f = 0; f < 2; f++) {
-        const os = f ? P.os.rightfoot : P.os.leftfoot;
-        os.getWorldPosition(w);
-        if (A.diag.tenus[f] && tenusPrec[i][f] && !saut) { const v = Math.hypot(w.x - piedsPrec[i][f].x, w.z - piedsPrec[i][f].z) / dt; glisse.push(v); const k = A.diag.etat + (A.diag.lent ? ':lent' : ':' + A.diag.dom + ':' + Math.round(Math.hypot(j.v.x, j.v.z))); (glisseParEtat[k] ??= []).push(v); }
-        piedsPrec[i][f].copy(w); tenusPrec[i][f] = A.diag.tenus[f];
+        const F = P.semelles[f];
+        F.os.getWorldPosition(w); F.os.getWorldQuaternion(q).multiply(F.inv);
+        for (let n = 0; n < 2; n++) F.pts[n].copy(F.f).multiplyScalar(F.bouts[n]).setY(-F.h).applyQuaternion(q).add(w);
+        const n = F.pts[0].y < F.pts[1].y ? 0 : 1;
+        if (A.diag.tenus[f] && tenusPrec[i][f] && !saut) {
+          const v = Math.hypot(F.pts[n].x - F.prec[n].x, F.pts[n].z - F.prec[n].z) / dt; glisse.push(v);
+          const k = A.diag.etat + (A.diag.lent ? ':lent' : ':' + A.diag.dom + ':' + Math.round(Math.hypot(j.v.x, j.v.z)));
+          (glisseParEtat[k] ??= []).push(v);
+        }
+        for (let n2 = 0; n2 < 2; n2++) F.prec[n2].copy(F.pts[n2]);
+        tenusPrec[i][f] = A.diag.tenus[f];
       }
       // les sauts de pose : la rotation locale de chaque os d'une image à l'autre (hors racine et hanches, que la
       // simulation déplace), seulement quand une couche entre ou sort (un fondu) et hors racine qui saute
@@ -255,6 +270,16 @@ scene('poitrine', [], (M) => { loin(M); M.arrete = true; poser(M.joueurs[4], 0, 
 // lot ont changés ; une balle à hauteur de genou vers un joueur arrêté le joue à coup sûr)
 scene('pied-leve', [], (M) => { loin(M); M.arrete = true; poser(M.joueurs[4], 0, 0, Math.PI); const b = M.balle; b.p.x = 0.05; b.p.y = 0.55; b.p.z = -4; b.v.x = 0; b.v.y = 2.2; b.v.z = 7; b.possesseur = null; b.dernier = 6; b.dernierT = M.t - 1; b.recepteur = 4; }, 2.5);
 scene('tete', [], (M) => { loin(M); poser(M.joueurs[4], 0, 0, Math.PI); const b = M.balle; b.p.x = 0; b.p.y = 1.5; b.p.z = -5; b.v.x = 0; b.v.y = 3.0; b.v.z = 7; b.possesseur = null; b.dernier = 6; b.dernierT = M.t - 1; b.recepteur = 4; }, 2.5);
+// (22/12) la cuisse : une balle qui retombe à 80 cm du sol sur un joueur arrêté
+scene('cuisse', [], (M) => { loin(M); M.arrete = true; poser(M.joueurs[4], 0, 0, Math.PI); const b = M.balle; b.p.x = 0.05; b.p.y = 1.0; b.p.z = -3; b.v.x = 0; b.v.y = 1.5; b.v.z = 7; b.possesseur = null; b.dernier = 6; b.dernierT = M.t - 1; b.recepteur = 4; }, 2);
+// (22/12) un but et ses fêtes : le buteur, et le coéquipier le plus proche qui lève le pouce
+{
+  const M: Any = creerMonde({ graine: 77, humains: [true, false], aides: [0.5, 0], presents: [0, 2, 4, 5] });
+  demarrer(M, { intro: false });
+  poser(M.joueurs[4], 0, -Cst.LB + 5, Math.PI); poser(M.joueurs[2], 3, -Cst.LB + 7, Math.PI); poser(M.joueurs[5], 5, -Cst.LB + 3, 0);
+  balleA(M, 0, -Cst.LB + 1.5, -9, null); M.balle.dernier = 4;
+  suivre(M, 'but', 3, () => [{ dx: 0, dz: 0, allure: 0 }, null]);
+}
 // une volée : balle aérienne devant le joueur, frappe demandée
 scene('volee', [[0.05, { type: 'frappe', p: 0.7, x: 0.5, y: 1 }]], (M) => { loin(M); poser(M.joueurs[4], 0, -2, Math.PI); const b = M.balle; b.p.x = 0.1; b.p.y = 1.7; b.p.z = -3.3; b.v.x = 0; b.v.y = 0.8; b.v.z = 2.5; b.possesseur = 4; b.dernier = 4; b.dernierT = M.t; }, 2.5);
 // un tacle glissé humain sur le porteur adverse (les Blancs ont la balle)
@@ -309,7 +334,8 @@ verifier('Sortie des gestes sur un appui', sorties >= 30 && sortiesAppui / sorti
   // que la simulation fait avancer ou tourner le corps, le verrou des pieds plafonné à 22 cm ne suffit pas)
   console.log(`mesure Orteils posés qui patinent (arrêt, demi-tour ; laissé ouvert) : images d'orteil posé qui glisse à plus de 1,5 m/s : ${lignes.join(', ')} ; pire de l'arrêt et du demi-tour ${(pire * 100).toFixed(0)} %`);
 }
-verifier('Coups reçus et bassin', cocs > 5 && bassinMax <= 0.06 + 1e-6, `${cocs} chocs joués en couche additive ; bassin descendu de ${(bassinMax * 100).toFixed(1)} cm au plus (6 au plus)`);
+// (22/12 : le bassin descend autant qu'il faut pour que les deux pieds posés tiennent, rendu/jambes.js ; 6 cm au plus avant)
+verifier('Coups reçus et bassin', cocs > 5 && bassinMax <= 0.12, `${cocs} chocs joués en couche additive ; bassin descendu de ${(bassinMax * 100).toFixed(1)} cm au plus (12 au plus)`);
 
 console.log(`\n${echecs ? `${echecs} critère(s) manqué(s)` : "banc d'animation : tout est vert"} (${resume.length} contrôles)`);
 process.exit(echecs ? 1 : 0);

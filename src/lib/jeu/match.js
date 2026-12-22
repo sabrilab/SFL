@@ -119,6 +119,13 @@ function creerBallon(fin = true, logos = null) {
   balle.userData.etire = etire; balle.userData.peau = peau; balle.userData.k = 0;
   return balle;
 }
+/**
+ * (22/12, Sabri : « sur téléphone, le ballon est trop petit ») La taille affichée du ballon, en fois sa vraie taille : mesuré
+ * sur sa vidéo de FC Mobile, le ballon y fait 17 % de la hauteur d'un joueur ; le nôtre, 12 %, soit 6 pixels sur un
+ * téléphone. L'affichage seul change : la physique, les contacts et le jeu en ligne gardent le vrai ballon (11 cm), et les
+ * pieds visent la surface du ballon affiché (rendu/etat.js, rayon et dy).
+ */
+export const tailleBallon = (cw, ch) => (Math.min(cw, ch) <= 500 ? 1.38 : 1.2);
 const qAxe = new THREE.Quaternion(), qInv = new THREE.Quaternion(), axeZ = new THREE.Vector3(0, 0, 1), dirB = new THREE.Vector3();
 /**
  * L'étirement du ballon le long de sa course, sur les frappes seulement (au-delà de 13 m/s, 20 % au plus, le volume
@@ -345,8 +352,9 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, app
       apparence: apparencesMatch[e * ROLES.length + ROLES.indexOf(role)], teteFine: qualite !== 'jeuTel' && qualite !== 'jeu',
       // (bola-app#26 : player2, keeper2, celeb2, les clips de tools/jeu-anims.mjs)
       // (bola-app#32, lot A2 : le gardien prend aussi les cycles de course du joueur, pour marcher et courir quand il sort
-      // ou revient sur sa ligne ; le paquet est déjà chargé pour les joueurs de champ ; player3 : le saut par-dessus un tacle)
-      packs: role === 'G' ? ['keeper', 'keeper2', 'player', 'celeb', 'celeb2'] : ['player', 'player2', 'player3', 'celeb', 'celeb2'],
+      // ou revient sur sa ligne ; le paquet est déjà chargé pour les joueurs de champ ; player3 : le saut par-dessus un tacle ;
+      // player4 : la marche, le trot, les attentes)
+      packs: role === 'G' ? ['keeper', 'keeper2', 'player', 'celeb', 'celeb2'] : ['player', 'player2', 'player3', 'player4', 'celeb', 'celeb2'],
     });
     // (le city de l'hippodrome : les joueurs projettent leur ombre au soleil, plateau.ombresJoueurs)
     perso.racine.traverse((o) => { o.castShadow = !!pl.ombresJoueurs && !!o.isMesh; });
@@ -367,6 +375,8 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, app
   // sur le sol qu'elles recouvrent : sans cela, ses trois centimètres du bas disparaissent dans l'herbe
   const LEVE = pl.scene.getObjectByName('gazon_fibres') ? 0.03 : 0;
   monde.add(balle);
+  let kBalle = 1; // la taille affichée du ballon (taille(), tailleBallon)
+  const bVue = { x: 0, y: R, z: 0 }; // le centre du ballon affiché (repère du jeu)
   // (lot 4) les ombres de contact (un seul maillage instancié), l'herbe qui marque, le filet qui bouge, le son
   const ombres = creerOmbres(monde, vus.length);
   const marques = creerMarques(monde);
@@ -910,6 +920,10 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, app
   function poserTout(dt) {
     const M = m(), bc = boucleSim;
     const p = porteur(M);
+    // (22/12) le ballon d'abord : les pieds visent celui de cette image, pas celui de la précédente (à 10 m/s, 17 cm d'écart)
+    balleInterpolee(bc, bInterp);
+    const dyB = LEVE + R * (kBalle - 1);
+    bVue.x = bInterp.x; bVue.y = bInterp.y + dyB; bVue.z = bInterp.z;
     for (let i = 0; i < vus.length; i++) {
       const v = vus[i], j = M.joueurs[i], I = v.interp;
       joueurInterpole(bc, i, I);
@@ -920,17 +934,17 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, app
       v.perso.racine.rotation.y = I.cap;
       v.perso.racine.visible = !j.absent;
       v.cache.saut = saut;
-      v.anim.maj(etatAnim(M, j, I, p, bInterp, v.cache), dt);
+      v.anim.maj(etatAnim(M, j, I, p, bVue, v.cache, R * kBalle, dyB), dt);
     }
-    balleInterpolee(bc, bInterp);
-    balle.position.set(bInterp.x, bInterp.y + LEVE, bInterp.z);
-    // la rotation affichée est celle de la simulation (ω), dans le repère du jeu (le parent du ballon)
+    balle.position.set(bVue.x, bVue.y, bVue.z);
+    // la rotation affichée est celle de la simulation (ω), dans le repère du jeu (le parent du ballon) ; un ballon plus gros
+    // tourne d'autant moins vite pour rouler sur l'herbe sans patiner
     const wv = M.balle.w, wn = Math.hypot(wv.x, wv.y, wv.z);
-    if (wn > 1e-4 && dt > 0) { axeB.set(wv.x / wn, wv.y / wn, wv.z / wn); qBalle.setFromAxisAngle(axeB, wn * dt * ralenti); balle.quaternion.premultiply(qBalle); }
+    if (wn > 1e-4 && dt > 0) { axeB.set(wv.x / wn, wv.y / wn, wv.z / wn); qBalle.setFromAxisAngle(axeB, (wn * dt * ralenti) / kBalle); balle.quaternion.premultiply(qBalle); }
     { const bv = M.balle.v; void bv; etirerBalle(balle, 0, 0, 0); /* (17/12) le ballon reste rond, même sur une frappe : plus d'étirement de dessin animé */ }
     balle.visible = true;
     if (vitrineActive()) poserVitrine();
-    ombres.maj(vus, bInterp);
+    ombres.maj(vus, bInterp, false, kBalle);
     // l'herbe qui marque : les corps qui glissent, et les crampons d'un appui fort (un nouvel appui de la sim)
     appuis.length = 0;
     for (let i = 0; i < vus.length; i++) {
@@ -1072,7 +1086,7 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, app
     // la caméra de la télé (rendu/camera.js : elle anticipe la balle, par un ressort critique ; aucun tremblement)
     const b = M.balle;
     const E = entreeCam;
-    E.large = cw > ch; E.fov = camera.fov; E.aspect = camera.aspect; E.intro = ph === 'intro' || ph === 'attente';
+    E.large = cw > ch; E.petit = cw > ch && ch <= 500; E.fov = camera.fov; E.aspect = camera.aspect; E.intro = ph === 'intro' || ph === 'attente';
     E.celebre = face ? vus[ph === 'but' && cam.buteur != null ? cam.buteur : MOI].interp : null;
     E.balle.x = bInterp.x; E.balle.y = bInterp.y; E.balle.z = bInterp.z; E.balle.vx = b.v.x; E.balle.vz = b.v.z;
     E.zBut = b.tir ? butDe(1 - b.tir.e) : ph === 'but' && M.butEquipe != null ? butDe(1 - M.butEquipe) : null;
@@ -1135,6 +1149,7 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, app
       r.visible = D[o++] > 0.5; r.position.set(D[o++], 0, D[o++]); r.rotation.y = D[o++];
       c.position.set(D[o], D[o + 1], D[o + 2]); c.quaternion.set(D[o + 3], D[o + 4], D[o + 5], D[o + 6]); o += 7;
       for (const b of osDe[k]) { b.position.set(D[o], D[o + 1], D[o + 2]); b.quaternion.set(D[o + 3], D[o + 4], D[o + 5], D[o + 6]); o += 7; }
+      vus[k].perso.majTete?.();
     }
     balle.position.set(D[o], D[o + 1], D[o + 2]); balle.quaternion.set(D[o + 3], D[o + 4], D[o + 5], D[o + 6]);
     etirerBalle(balle, 0, 0, 0); // (le ralenti montre le ballon rond)
@@ -1189,7 +1204,7 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, app
     versMondeJeu(camR.pos, camera.position);
     camera.lookAt(versMondeJeu(camR.regard, w));
     renderer.toneMappingExposure = expoBase * (1 - o.noir);
-    ombres.maj(vus, balle.position, true);
+    ombres.maj(vus, balle.position, true, kBalle);
     filet?.suivre(balle.position, o.t);
     peindreEcran(`${etat.noirs}-${etat.blancs}-${horlogeTexte(etat.reste)}`, etat.noirs, etat.blancs, horlogeTexte(etat.reste));
     if (banc.rendu) dessiner(performance.now() / 1000);
@@ -1335,6 +1350,7 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, app
     camera.aspect = cw / ch;
     camera.fov = cw > ch ? 34 : 60;
     camera.updateProjectionMatrix();
+    kBalle = tailleBallon(cw, ch); balle.scale.setScalar(kBalle);
   }
   const ro = new ResizeObserver(taille);
   ro.observe(conteneur);

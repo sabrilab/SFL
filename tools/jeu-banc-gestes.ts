@@ -78,7 +78,7 @@ async function paquet(nom: string) {
   return { scene: g.scene, rig: makeRig(g.scene, false), clips: g.animations };
 }
 const PAQ: Record<string, Any> = {};
-const PAQUETS_CHAMP = ['player', 'player2', 'player3', 'celeb', 'celeb2'];
+const PAQUETS_CHAMP = ['player', 'player2', 'player3', 'player4', 'celeb', 'celeb2'];
 const PAQUETS_GARDIEN = ['keeper', 'keeper2', 'player', 'celeb', 'celeb2'];
 
 function lier(corps: Any, rig: Any, paquets: string[]) {
@@ -519,7 +519,7 @@ function bancTacles() {
 
 async function principal() {
   await MeshoptDecoder.ready;
-  for (const n of ['player', 'player2', 'player3', 'keeper', 'keeper2', 'celeb', 'celeb2']) PAQ[n] = await paquet(n);
+  for (const n of ['player', 'player2', 'player3', 'player4', 'keeper', 'keeper2', 'celeb', 'celeb2']) PAQ[n] = await paquet(n);
 
   if (faire('gestes')) {
     const G = scenesGestes();

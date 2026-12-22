@@ -396,3 +396,31 @@ et des artefacts à trouver, « comme Pokémon Go ».
   les paires des boutiques) ; Afrique 27 n'emploie ni le nom ni les signes de la compétition officielle.
 - **Banc** : `npx tsx tools/bola27/aventure/banc.ts` (chaque mission a sa place, atteinte à pied ; l'XP réservée au 5
   contre 5 ; les tableaux du tournoi ; les artefacts).
+
+## Les corps et le ballon : le nouveau rig (22/12/2026)
+
+Sabri (21/12) : « des rigs animés qui se rapprochent le plus possible du mouvement naturel humain », « une grosse
+compréhension du ballon et de l'impact que chaque pied a sur le ballon », « pas d'angle mort où on a l'impression d'avoir
+un bug de physique ». Et : « sur téléphone, le ballon est trop petit ». Le pack mocap de 308 animations n'est pas dans le
+projet (seule la liste y est) : tout s'appuie sur la bibliothèque Mixamo de Sabri (de vraies captures de mouvement).
+
+- **Une touche n'a lieu que si un pied est dessus** (`sim/foulee.js`, `sim/gestes.js`) : la foulée dit quel pied croise la
+  balle et quand ; le contact est annoncé d'avance (`j.ct` : pied, surface, instant, endroit, direction), la foulée
+  s'allonge ou se raccourcit pour y arriver (`sim/corps.js`), et passe, frappe, crochet, demi-tour, tacle partent tous de
+  là. La balle ne bouge jamais seule. Le ballon affiché est plus gros que celui du calcul (`tailleBallon`, `match.js` :
+  1,38 sur téléphone, 1,2 ailleurs) et les contacts se calculent sur celui qu'on voit (`RC`).
+- **Les jambes** (`rendu/jambes.js`, l'en-tête fait référence) : le clip donne le style, ce module plante les pieds dans le
+  monde, déroule talon et pointe, amène la bonne surface du pied sur le ballon, contourne la balle. Il se met en retrait
+  (`ctx.libre`) quand le geste appartient au clip : volée, retourné, tacle glissé, chute, trébuchement.
+- **Le haut du corps** : buste et bassin qui s'engagent dans la passe et la frappe, mains et cou assouplis
+  (`personnage.js`, `plierDoigts`, `plierCou`), duels épaule contre épaule, freinages (`player4.pak`).
+- **Les passes s'ouvrent** (`ouvrirCouloir`, `JEU.couloir`) : jusqu'à 17° pour contourner un adversaire sur la ligne,
+  humain et ordinateur ; couloir libre, rien ne change.
+- **Refaire les clips** : `JEU_MIXAMO="…/Mixamo Animations" node tools/jeu-anims.mjs player4`, puis `node tools/jeu-clips.mjs`
+  (mesures : pieds, hanches, appuis). Les FBX bruts ne vont jamais dans un dépôt public.
+- **Les bancs** : `npx tsx tools/jeu-banc-contacts.ts --graines=7 --ballon=1.38 --duree=60 --detail` rejoue un match et
+  mesure, à chaque touche, l'écart entre la peau du ballon et le pied, les pieds dans la balle, la balle qui bouge seule,
+  la glisse des appuis et les poses qui sautent ; `--trace=joueur:t0:t1` suit un joueur image par image.
+  `tools/jeu-mesures.ts` donne les chiffres d'allure. Relevé sur trois graines : 96 % des touches à moins de 5 cm du pied
+  (51 % avant), balle seule sur moins de 1 % des images (31 % avant), 2,5 cm de glisse par mètre (51 avant).
+- Empreinte de la graine 7 : `56a4845e`.

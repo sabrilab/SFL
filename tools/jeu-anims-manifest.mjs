@@ -61,6 +61,19 @@ export const PACKS = {
   player3: {
     saut: O('jump (1)'),
   },
+  // (21/12, le rig des jambes, rendu/jambes.js) les allures qui manquaient entre l'arrêt et la course : sous 2,8 m/s, le
+  // trot rejoué au ralenti faisait marcher les joueurs « au ralenti ». Une vraie marche (1,42 m/s), un trot droit
+  // (2,34 m/s), une course moyenne (4,25 m/s), et deux attentes debout aux mêmes appuis (les pieds à la largeur des
+  // épaules) : prêt à partir (genoux pliés, buste en avant), au repos ; l'animateur les mêle selon la distance au jeu.
+  player4: {
+    marche: L('standard_walk'),
+    trot: L('running'),
+    allure: L('medium_run'),
+    pret: L('goalkeeper_idle (1)', { fps: 15 }),
+    repos: L('idle (6)', { fps: 15 }),
+    // le demi-tour lancé vers la gauche (turn180, du paquet player, tourne vers la droite, planté sur le pied gauche)
+    turn180_l: O('running_turn_180', { unturn: true, mirror: true }),
+  },
   keeper2: {
     k_catch_std: O('goalkeeper_catch (1)'),
     k_high: O('goalkeeper_catch (2)'),

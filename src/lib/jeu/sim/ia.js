@@ -38,15 +38,15 @@ import { PAS, CORPS as C, LB, BUT_DL, JEU, butDe, sens, ELAN, TERRAIN } from './
 const BX = TERRAIN.l / 2 + 1, BZ = LB - 0.3;
 import { av, zDe, planDe, styleDe, phaseDe, cibleAttaque, chanceBut } from './tactique.js';
 import { clamp, libre } from './corps.js';
-import { porteur, adversaireProche, aimantee } from './gestes.js';
+import { porteur, adversaireProche, aimantee, vaJouer } from './gestes.js';
 import { predire } from './ballon.js';
 import { courseCombi, porteurCombi, passeCombi, uneTouche, espacer, espacerPlaces } from './phases.js';
-import { cos, hypot, sin } from './maths.js';
+import { cos, exp, hypot, sin } from './maths.js';
 
 /** Remet une intention à zéro. */
 export function intentionVide(it = {}) {
   it.dx = 0; it.dz = 0; it.allure = 0; it.sprint = 0; it.regard = null;
-  it.contenir = false; it.protege = false; it.charge = false; it.vaBalle = false; it.action = null; it.recupere = false;
+  it.contenir = false; it.protege = false; it.charge = false; it.vaBalle = false; it.action = null; it.recupere = false; it.cherche = false;
   it.tire = false;
   // (correctifs #32, D6 du contrôle du code) la charge d'un humain : sans cela, un joueur repris par l'IA pendant qu'on
   // chargeait (manette débranchée, « IA contre IA » depuis la pause) gardait la touche « tenue » et l'élan armé 1,25 s
@@ -62,6 +62,28 @@ export function aller(j, it, cx, cz, vmax) {
   it.dx = dx / d; it.dz = dz / d;
   if (v <= C.vTrot) { it.allure = v / C.vTrot; it.sprint = 0; }
   else { it.allure = 1; it.sprint = clamp((v - C.vTrot) / (C.vSprint - C.vTrot), 0, 1); }
+}
+
+/**
+ * (22/12) Rejoindre sa place comme un corps, pas comme un curseur : une place qui bouge d'un mètre ne fait pas repartir tout
+ * le monde en sens inverse. La place visée est suivie avec un quart de seconde de retard (le temps de réagir) ; quand elle
+ * est derrière lui à quelques mètres, il freine et recule ou part en pas chassés, face au jeu, au lieu de lancer un
+ * demi-tour à pleine vitesse ; deux demi-tours ne se suivent pas à moins de 1,3 s. Mesuré sur quatre matchs : 78 demi-tours
+ * lancés par minute avant, 31 après, et plus de doubles demi-tours (23 par minute avant). presse : celui qui va à la balle (il réagit tout de suite, et se retourne s'il le faut).
+ */
+const SUIT = 1 - exp(-PAS / 0.25), VITE = new Set(['presse', 'coupe', 'recoit', 'uneDeux', 'profondeur', 'poteau', 'penalty']);
+function rejoindre(m, j, it, cx, cz, vmax, presse) {
+  const B = (j._but ??= { x: cx, z: cz, t: -9, r: -9 });
+  if (presse || m.t - B.t > 0.1 || hypot(cx - B.x, cz - B.z) > 6) { B.x = cx; B.z = cz; } else { B.x += (cx - B.x) * SUIT; B.z += (cz - B.z) * SUIT; }
+  B.t = m.t;
+  const x = B.x, z = B.z, dx = x - j.p.x, dz = z - j.p.z, d = hypot(dx, dz), s = hypot(j.v.x, j.v.z);
+  aller(j, it, x, z, vmax);
+  if (it.contenir || d < 0.25) return;
+  const dos = s > 1 ? (j.v.x * dx + j.v.z * dz) / (s * d) : sin(j.cap) * (dx / d) + cos(j.cap) * (dz / d); // cos de l'écart avec sa course
+  const loin = presse ? 1.6 : vmax > 6.9 ? 5 : 7, tot = m.t - (j._pivT ?? -9) < 1.3;
+  // (il recule ou se décale tant que sa place reste derrière lui ; dès qu'il lui fait face, ou qu'elle s'éloigne, il court)
+  if (dos < -0.35 && s > 1.2 && (d < loin || tot)) B.r = m.t + (presse ? 0.12 : 0.3);
+  if (B.r > m.t && (d < loin + 1 || tot)) { it.contenir = true; it.regard = m.balle.p; }
 }
 
 /** Temps pour qu'un joueur arrive au point (x, z), compte tenu de son élan (approché). */
@@ -99,6 +121,7 @@ export function pasIA(m, j) {
   const it = intentionVide(j.int);
   const b = m.balle, rng = m.rng.ia;
   it.regard = b.p;
+  if (j.mode === 'pivot' || j.mode === 'frein') j._pivT = m.t;
   if (!libre(j) && j.mode !== 'frein') return;
   const p = porteur(m);
   const notre = p ? p.e === j.e : b.garde != null ? m.joueurs[b.garde].e === j.e : null;
@@ -214,7 +237,7 @@ export function pasIA(m, j) {
   // (le chasseur va jusqu'au panneau : une balle collée au panneau du fond se joue aussi)
   const bord = it.vaBalle ? 0.38 : 0.5;
   cx = clamp(cx, -BX + bord, BX - bord); cz = clamp(cz, -BZ + bord + 0.1 * (bord === 0.5 ? 1 : 0), BZ - bord - 0.1 * (bord === 0.5 ? 1 : 0));
-  aller(j, it, cx, cz, vmax);
+  rejoindre(m, j, it, cx, cz, vmax, it.vaBalle || VITE.has(j.intention) || COMBI.has(j.intention));
   // tout près de la balle, il va dessus (au lieu de s'arrêter à côté) : son pied doit l'atteindre
   if (it.vaBalle) {
     const dx = b.p.x - j.p.x, dz = b.p.z - j.p.z, d = hypot(dx, dz);
@@ -262,11 +285,12 @@ function tacleIA(m, j, it, p) {
   if (m.t - T[j.e] < 0.7) return;
   // (17/12 soir, « tir demandé, balle perdue avant » : 2 à 4 fois par match au doigt) l'humain qui arme sa passe ou sa
   // frappe ne se fait plus prendre la balle par un tacle de l'IA lancé pendant l'armé
-  if (m.humains[p.e] && m.controle[p.e] === p.i && p.mode === 'geste' && p.g && !p.g.fait && (p.g.type === 'passe' || p.g.type === 'frappe' || p.g.type === 'lobFrappe')) return;
+  // (22/12 : dès l'appui, le temps qu'il règle son pas)
+  if (m.humains[p.e] && m.controle[p.e] === p.i && vaJouer(p)) return;
   const db = hypot(b.p.x - j.p.x, b.p.z - j.p.z);
   // (correctifs #26) un porteur coincé dans un coin, presque à l'arrêt : on va au contact franchement
   const coince = hypot(p.v.x, p.v.z) < 1.2 && (Math.abs(p.p.x) > BX - 2.5 || Math.abs(p.p.z) > LB - 0.5) && Math.abs(p.p.z) > LB - 3;
-  const ch = (m.controle[p.e] === p.i ? (m.humains[p.e] ? JEU.aideHumain.tacleIA : 0.3) : 0.2) * (coince ? 2.5 : 1) * m.force[j.e] ** 3;
+  const ch = (m.controle[p.e] === p.i ? (m.humains[p.e] ? JEU.aideHumain.tacleIA : 0.16) : 0.1) * (coince ? 2.5 : 1) * m.force[j.e] ** 3;
   // le tacle debout : la balle devant lui, pas derrière les jambes du porteur
   const devant = (b.p.x - j.p.x) * sin(j.cap) + (b.p.z - j.p.z) * cos(j.cap) > 0.3;
   // la course (ou le cap) du porteur, et d'où vient le défenseur : de face, de côté, de dos
@@ -602,7 +626,7 @@ function decider(m, j, it, proche, dp, coin) {
     if (d < (bonus > 0.5 ? 2.5 : 4)) continue;
     let libreO = 9;
     for (const a of m.joueurs) if (!a.absent && a.e !== e && !a.gardien) libreO = Math.min(libreO, hypot(a.p.x - o.p.x, a.p.z - o.p.z));
-    const ouvert = couloirLibre(m, e, j.p.x, j.p.z, o.p.x, o.p.z, 1.0);
+    const ouvert = couloirLibre(m, e, m.balle.p.x, m.balle.p.z, o.p.x, o.p.z, 1.0);
     const dA = av(e, o.p.z) - aJ;
     const xgO = chanceBut(m, e, o.p.x, o.p.z);
     let v = clamp(dA, -8, 10) * 0.05 * T.progression + xgO * 2.5 + 0.11 * Math.min(libreO, 4) + presse * 0.25 + T.garder + (ouvert || bonus < 0.5 ? bonus : bonus * 0.3);

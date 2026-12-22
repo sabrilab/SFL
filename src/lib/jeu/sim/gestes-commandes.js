@@ -45,8 +45,8 @@ export const GESTES = {
   exterieur: { arrete: 'shoot', course: 'strike_run', elanA: null, elanC: null, t: 0.15, apres: 0.25, surface: 'exterieur', buste: 0, roulis: -10, suivi: 0.6 },
   // □ : le centre, cou-de-pied sous la balle, buste en arrière, bras ouvert
   centre: { arrete: 'shoot', course: 'strike_run', elanA: null, elanC: null, t: 0.16, apres: 0.25, surface: 'sous', buste: -14, roulis: 8, suivi: null, bras: 45 },
-  // L1 + □ : le centre lobé, la jambe tendue sous la balle, buste très en arrière, plus lent
-  centreLobe: { arrete: 'shoot2', course: 'strike_run', elanA: null, elanC: null, t: 0.2, apres: 0.3, surface: 'dessous', buste: -26, roulis: 10, suivi: null, bras: 60 },
+  // L1 + □ : le centre lobé, la jambe tendue sous la balle, buste très en arrière et couché du côté de l'appui, plus lent
+  centreLobe: { arrete: 'shoot2', course: 'strike_run', elanA: null, elanC: null, t: 0.2, apres: 0.3, surface: 'dessous', buste: -26, roulis: 17, suivi: null, bras: 60 },
   // R1 + □ : le centre tendu, coup sec du cou-de-pied, buste droit ; (correctifs #32, D5 du contrôle du jeu) arrêté, le
   // pas d'élan de la frappe en course (le centre arrêté joue shoot : les deux se confondaient)
   centreTendu: { arrete: 'strike_run', course: 'strike_run', elanA: 0.15, elanC: 0.25, pas: true, t: 0.12, apres: 0.2, surface: 'coudepied', buste: 4, roulis: -4, suivi: 0.6, bras: 20 },

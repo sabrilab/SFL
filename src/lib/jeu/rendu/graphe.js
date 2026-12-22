@@ -130,9 +130,10 @@ function inverser(tab, n, stride, off, v, dur) {
 
 /**
  * Crée la machine d'un joueur. maj(e, dt) → { etat, clip: { nom, t } | null, saut } : l'état de rendu choisi et le clip
- * à jouer à ce temps (null : la locomotion seule). e : l'état d'animation (rendu/etat.js).
+ * à jouer à ce temps (null : la locomotion seule). e : l'état d'animation (rendu/etat.js). pas : les jambes ont leur rig
+ * (rendu/jambes.js), qui fait lui-même les départs, les arrêts et les demi-tours.
  */
-export function creerGraphe({ gardien = false } = {}) {
+export function creerGraphe({ gardien = false, pas = false } = {}) {
   const g = { etat: 'loco', depuis: 0, clip: null, d0: 0, cap0: 0, tour: 0, dist: 0, repos: 9 };
   let sPrec = 0, capPrec = null;
   // (correctifs #26) repos : le temps depuis la sortie d'un état autre que la course (geste, départ, arrêt…) ; on n'y
@@ -151,6 +152,9 @@ export function creerGraphe({ gardien = false } = {}) {
     // un geste de la simulation : il commande
     if (e.geste) return rend(categorie(e.mode, e.geste.type), { nom: e.geste.nom, t: e.geste.t });
     if (gardien) return rend('loco', null);
+    // (21/12) avec le rig des jambes (rendu/jambes.js), le départ, l'arrêt, le demi-tour et le freinage avant le pivot sont
+    // de vrais pas posés dans le monde, à la vitesse et à l'accélération du moment : plus de clip à caler dessus
+    if (pas) return rend('loco', null);
     // (bola-app#32, lot A) le freinage planté avant le demi-tour lancé (mode « frein », 0,1 à 0,3 s désormais) est déjà le
     // début du pivot : le clip turn180 posé à son début (appuis écartés), puis le pivot de la simulation le joue ; avant,
     // un bref état « course » s'intercalait entre l'arrêt et le pivot

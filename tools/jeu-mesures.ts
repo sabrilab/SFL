@@ -99,7 +99,7 @@ function scene(presents: number[], { balle = false, x = 0, z = 6, cap = Math.PI 
   j.p.x = x; j.p.z = z; j.v.x = 0; j.v.z = 0; j.cap = cap;
   const b = M.balle;
   if (balle) { b.p.x = x + Math.sin(cap) * 0.4; b.p.z = z + Math.cos(cap) * 0.4; b.possesseur = 4; b.dernier = 4; b.dernierT = 0; }
-  else { b.p.x = 9; b.p.z = 15.5; b.possesseur = null; }
+  else { b.p.x = 8; b.p.z = 13.5; b.possesseur = null; }
   b.v.x = b.v.y = b.v.z = 0;
   return M;
 }
@@ -129,8 +129,8 @@ function image(M: Any, cmd: Any, etat: Any, P: Pilote, clavier: boolean) {
 function nouvelEtat(clavier: boolean) { return clavier ? creerEtatClavier() : { b: new Float64Array(17), ax: new Float64Array(4) }; }
 
 /** Une manœuvre de déplacement. avant : la course d'élan (stick, sprint, durée), puis le changement, observé. */
-function manoeuvre(nom: string, { balle, clavier, elan, apres, duree = 2.5 }: Any) {
-  const M = scene(balle ? [4] : [4], { balle, x: 0, z: 10, cap: Math.PI });
+function manoeuvre(nom: string, { balle, clavier, elan, apres, duree = 2.5, x = 0 }: Any) {
+  const M = scene([4], { balle, x, z: 10, cap: Math.PI });
   const cmd = creerCommande(), etat = nouvelEtat(clavier);
   const j = M.joueurs[4];
   const P: Pilote = { stick: [0, 0], boutons: new Set(), sprint: 0 };
@@ -192,7 +192,8 @@ function mesuresDeplacement(clavier: boolean) {
     }
     // virage à 90° : lancé à pleine course vers -z, stick vers +x
     {
-      const r = manoeuvre('virage', { balle, clavier, elan: { stick: [0, -1], sprint: 1, duree: 3 }, apres: { stick: [1, 0], sprint: 1 }, duree: 2.5 });
+      // (22/12) depuis la gauche du terrain : la balle reste dedans, le joueur est seul (personne pour faire la touche)
+      const r = manoeuvre('virage', { balle, clavier, x: -8, elan: { stick: [0, -1], sprint: 1, duree: 3 }, apres: { stick: [1, 0], sprint: 1 }, duree: 2.5 });
       const cible = Math.PI / 2;
       const head = (q: Any) => (Math.hypot(q.vx, q.vz) > 0.3 ? Math.atan2(q.vx, q.vz) : q.cap);
       const vu = r.serie.find((q: Any) => Math.abs(enr(head(q) - r.h0)) > (3 * Math.PI) / 180);

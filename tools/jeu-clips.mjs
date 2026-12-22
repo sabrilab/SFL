@@ -4,7 +4,8 @@
 // La simulation ne lit jamais le squelette animé (elle tourne aussi sans navigateur, dans le banc) : ce qu'elle doit
 // savoir des clips Mixamo est mesuré ici, une fois, hors navigateur. Le .pak est débrouillé en mémoire (pakcodec.js),
 // le GLB n'est jamais écrit sur disque, aucun FBX n'est lu. Pour chaque clip des paquets « player », « keeper »,
-// « player2 », « keeper2 », « celeb2 » (bola-app#26, tools/jeu-anims.mjs) et « player3 » (bola-app#32, le saut) :
+// « player2 », « keeper2 », « celeb2 » (bola-app#26, tools/jeu-anims.mjs), « player3 » (bola-app#32, le saut) et
+// « player4 » (21/12, la marche, le trot, les attentes) :
 //   dur, hit (part du clip à l'impact, index.json), turn (courbe de lacet fournie, index.json) ;
 //   root : le déplacement horizontal de la racine (root motion), en mètres, à 30 images/s (x, z alternés) ;
 //   pieds : la position du milieu de chaque pied (entre cheville et orteil) dans le repère du joueur, sans le root
@@ -42,7 +43,7 @@ const voir = process.argv.includes('--voir');
 
 await MeshoptDecoder.ready;
 const sortie = {}, sources = {};
-const PAQUETS = ['player', 'keeper', 'player2', 'keeper2', 'celeb2', 'player3'];
+const PAQUETS = ['player', 'keeper', 'player2', 'keeper2', 'celeb2', 'player3', 'player4'];
 for (const pack of PAQUETS) {
   const brut = fs.readFileSync(path.join(racine, `public/jeu/anims/${pack}.pak`));
   sources[pack] = empreinteOctets(brut);
@@ -96,13 +97,15 @@ for (const pack of PAQUETS) {
       if (meta.loop) e.vitesse = +v.toFixed(3);
       e.appuis = [0, 1].map((p) => {
         const pose = [];
+        // (21/12, un clip dont le lacet est rendu à part, turn : le pied est mesuré dans le monde, corps retourné ; sans quoi
+        // un pied planté pendant que le corps tourne passait pour un pied qui file, et le demi-tour n'avait aucun appui)
+        const lacet = (i) => { if (!e.turn) return 0; const f = (i / (n - 1)) * (e.turn.length - 1), k = Math.min(e.turn.length - 2, Math.floor(f)); let d = e.turn[k + 1] - e.turn[k]; d -= Math.round(d / (2 * Math.PI)) * 2 * Math.PI; return e.turn[k] + d * (f - k); };
+        const monde = (i) => { const x = pd[i * 6 + p * 3] / 100, z = pd[i * 6 + p * 3 + 2] / 100, a = lacet(i), c = Math.cos(a), s = Math.sin(a); return [x * c + z * s + root[i * 2], -x * s + z * c + root[i * 2 + 1]]; };
         for (let i = 0; i < n - 1; i++) {
           const y = pd[i * 6 + p * 3 + 1] / 100;
           // vitesse du pied dans le monde : son mouvement propre plus l'avance de la racine
-          const j = i + 1;
-          const wx = (pd[j * 6 + p * 3] - pd[i * 6 + p * 3]) / 100 + (root[j * 2] - root[i * 2]);
-          const wz = (pd[j * 6 + p * 3 + 2] - pd[i * 6 + p * 3 + 2]) / 100 + (root[j * 2 + 1] - root[i * 2 + 1]);
-          pose.push(y < 0.085 && Math.hypot(wx, wz) * FPS < 1.2);
+          const a = monde(i), b = monde(i + 1);
+          pose.push(y < (e.turn ? 0.115 : 0.085) && Math.hypot(b[0] - a[0], b[1] - a[1]) * FPS < (e.turn ? 2.2 : 1.2));
         }
         const iv = [];
         const L = pose.length, cyc = !!meta.loop;

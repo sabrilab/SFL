@@ -1,11 +1,13 @@
 // un « humain » simple joue des matchs entiers par les commandes tactiles ; on mesure ce qui gêne la main
 import { createRequire } from 'node:module';
 const { chromium } = createRequire(import.meta.url)('playwright');
-const nav = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
+// (BOLA27_CHROMIUM : un Chromium déjà présent, comme verifier.mjs)
+const nav = await chromium.launch({ executablePath: process.env.BOLA27_CHROMIUM || undefined, args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
 const ctx = await nav.newContext({ viewport: { width: 844, height: 390 }, deviceScaleFactor: 1, isMobile: true, hasTouch: true });
 const p = await ctx.newPage();
 p.on('pageerror', (e) => console.log('ERR', String(e)));
-await p.goto('http://localhost:3957/?banc&graine=7', { waitUntil: 'load' });
+// (BOLA27_PORT : une autre version servie à côté, pour comparer)
+await p.goto(`http://localhost:${process.env.BOLA27_PORT ?? 3957}/?banc&graine=7`, { waitUntil: 'load' });
 await p.waitForFunction(() => window.__bolaJeu, null, { timeout: 180000, polling: 500 });
 const FEN = process.argv[4] ? process.argv[4].split('-').map(Number) : null;
 const graines = (process.argv[2] ?? '7,11,23').split(',').map(Number), prendre = process.argv[3] === 'B';
@@ -24,12 +26,18 @@ for (const g of graines) {
     const stickVers = (dx, dz) => { const l = H(dx, dz) || 1; K.stick.x = -dz / l; K.stick.y = dx / l; };
     const snap = (j) => JSON.stringify({ i: j.i, g: j.g?.type, gf: j.g?.fait, fig: j.figure?.type, dem: j.demande?.spec?.type, d: +(j.d ?? 0).toFixed(2), sol: j.sol ?? j.chute ?? null, act: j.int?.action?.type, v: +H(j.v.x, j.v.z).toFixed(1), dB: +H(j.p.x - M.balle.p.x, j.p.z - M.balle.p.z).toFixed(2), garde: M.balle.garde });
     let decide = 0, colle = 0, attente = null, relache = {}, possPrec = null, tDef = null;
-    const appui = (k, d) => { K.tenus[k] = 1; relache[k] = M.t + d; };
+    // (22/12 : un vrai doigt relâche avant de rappuyer ; une touche encore tenue se relâche 0,06 s, sinon le jeu ne voit aucun appui)
+    const plusTard = [], tenuPrec = new Array(20).fill(0);
+    const appui = (k, d) => {
+      if (K.tenus[k] || tenuPrec[k]) { K.tenus[k] = 0; relache[k] = M.t + 0.06 + d; plusTard.push({ k, t: M.t + 0.06, d }); }
+      else { K.tenus[k] = 1; relache[k] = M.t + d; }
+    };
     for (let i = 0; i < 30000; i++) {
       if (T.monde !== M) { M = T.monde; brancher(); }
       if (M.phase === 'fin' || M.fini) break;
       const b = M.balle, moi = M.controle[0] != null ? M.joueurs[M.controle[0]] : null;
       for (const k in relache) if (M.t >= relache[k]) { K.tenus[k] = 0; delete relache[k]; }
+      for (let q = plusTard.length - 1; q >= 0; q--) if (M.t >= plusTard[q].t) { const u = plusTard[q]; K.tenus[u.k] = 1; relache[u.k] = M.t + u.d; plusTard.splice(q, 1); }
       const por = b.possesseur != null ? M.joueurs[b.possesseur] : null;
       S.pas++; S.poss[por ? por.e : 2]++;
       if (M.phase === 'jeu' && moi) {
@@ -86,6 +94,7 @@ for (const g of graines) {
       } else { K.stick.x = 0; K.stick.y = 0; }
       possPrec = b.possesseur;
       if (FEN && M.t >= FEN[0] && M.t <= FEN[1] && moi) { const c = T.cmdTactile; S.journal.push(`    ${M.t.toFixed(3)} A=${K.tenus[0]} B=${K.tenus[1]} mode=${moi.mode} recup=${(moi.recup ?? 0).toFixed(2)} g=${moi.g?.type ?? ''} file=${moi.file?.a?.type ?? ''} dem=${moi.demande?.spec?.type ?? ''} jauge=${c.jauge?.type ?? ''} att=${c.attente?.type ?? ''} fT=${(M.t - c.frappeT).toFixed(2)} por=${b.possesseur} rec=${b.recepteur} dB=${H(moi.p.x-b.p.x,moi.p.z-b.p.z).toFixed(2)} by=${b.p.y.toFixed(2)} vb=${H(b.v.x,b.v.z).toFixed(1)} v=${H(moi.v.x,moi.v.z).toFixed(1)} garde=${b.garde} i=${moi.i} act=${moi.int?.action?.type ?? ''}`); }
+      for (let k = 0; k < tenuPrec.length; k++) tenuPrec[k] = K.tenus[k];
       T.lireTactile(M.t); T.avancer(1);
     }
     const moy = (a) => a.length ? +(a.reduce((x, y) => x + y, 0) / a.length).toFixed(2) : null;

@@ -14,7 +14,7 @@ import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { loadPak } from './pak.js';
 import { makeRig, clipsFor, boneKey } from './library.js';
-import { matiere } from './rendu/materiaux.js';
+import { matiere, plierCou } from './rendu/materiaux.js';
 import { maillotPour } from './maillot.js';
 
 const HAUTEUR = 1.8; // taille d'un joueur (m)
@@ -33,7 +33,15 @@ for (const [m, s] of [['Left', 'l'], ['Right', 'r']]) {
 let glbLoader = null;
 const glbCache = new Map();
 function chargerCorps(modele) {
-  if (modele === 'xbot' || modele === 'ybot' || modele === 'footballeur') return loadPak(`/jeu/chars/${modele}.pak`);
+  if (modele === 'footballeur') {
+    if (!glbCache.has(modele)) {
+      const p = loadPak(`/jeu/chars/${modele}.pak`).then((g) => { g.scene.traverse((o) => { if (o.isSkinnedMesh) detacherDoigts(o); }); return g; });
+      p.catch(() => glbCache.delete(modele));
+      glbCache.set(modele, p);
+    }
+    return glbCache.get(modele);
+  }
+  if (modele === 'xbot' || modele === 'ybot') return loadPak(`/jeu/chars/${modele}.pak`);
   glbLoader ??= new GLTFLoader();
   if (!glbCache.has(modele)) {
     const p = glbLoader.loadAsync(`/jeu/chars/${modele}.glb`).then((g) => {
@@ -63,6 +71,82 @@ const ZONE = {
   neck: 'peau', head: 'peau', headtopend: 'peau', leftforearm: 'peau', rightforearm: 'peau',
 };
 const zoneDe = (k) => ZONE[k] ?? (/hand|thumb|index|middle|ring|pinky/.test(k) ? 'peau' : 'maillot');
+
+/**
+ * (22/12) Les doigts du footballeur : son maillage les tient en bloc (trois doigts sur une seule phalange, l'auriculaire
+ * sur la paume), sa main ne peut pas se fermer. Chaque sommet de la main rejoint, d'après sa place à la pose de liaison, la
+ * paume ou la phalange la plus proche, avec un fondu aux articulations ; la part du poignet est gardée. Une seule fois :
+ * la géométrie est commune à tous les joueurs.
+ */
+function detacherDoigts(mesh) {
+  const poids = mesh.geometry.attributes.skinWeight, quels = mesh.geometry.attributes.skinIndex, pos = mesh.geometry.attributes.position;
+  if (!poids || !quels || !pos) return;
+  const cles = mesh.skeleton.bones.map((b) => boneKey(b.name)), m = new THREE.Matrix4(), v = new THREE.Vector3(), ab = new THREE.Vector3(), ap = new THREE.Vector3();
+  const place = (i) => new THREE.Vector3().setFromMatrixPosition(m.copy(mesh.skeleton.boneInverses[i]).invert());
+  // les chaînes : la paume puis les trois phalanges { cote, os: [4 indices], pts: [4 points, de la base au bout] }
+  const chaines = [];
+  for (const cote of ['left', 'right']) for (const doigt of Object.keys(DOIGTS)) {
+    const os = [`${cote}hand`, ...[1, 2, 3].map((k) => `${cote}hand${doigt}${k}`)].map((c) => cles.indexOf(c)), bout = cles.indexOf(`${cote}hand${doigt}4`);
+    if (os.some((i) => i < 0)) continue;
+    const pts = os.slice(1).map(place);
+    pts.push(bout >= 0 ? place(bout) : pts[2].clone().multiplyScalar(2).sub(pts[1]));
+    chaines.push({ cote, os, pts });
+  }
+  if (!chaines.length) return;
+  const FONDU = 0.3; // part de phalange, de chaque côté d'une articulation
+  for (let i = 0; i < pos.count; i++) {
+    let part = 0, cote = null, autre = -1, wAutre = 0;
+    for (let k = 0; k < 4; k++) {
+      const w = poids.getComponent(i, k), t = w > 0 ? /^(left|right)hand/.exec(cles[quels.getComponent(i, k)]) : null;
+      if (t) { part += w; cote = t[1]; } else if (w > wAutre) { wAutre = w; autre = quels.getComponent(i, k); }
+    }
+    if (part < 0.5) continue;
+    v.fromBufferAttribute(pos, i);
+    let C = null, seg = 0, u = 0, dMin = Infinity;
+    for (const c of chaines) if (c.cote === cote) for (let k = 0; k < 3; k++) {
+      ab.copy(c.pts[k + 1]).sub(c.pts[k]); ap.copy(v).sub(c.pts[k]);
+      const t = ap.dot(ab) / ab.lengthSq(), d = ap.addScaledVector(ab, -THREE.MathUtils.clamp(t, 0, 1)).lengthSq();
+      if (d < dMin) { dMin = d; C = c; seg = k; u = t; }
+    }
+    if (!C) continue;
+    // (os[seg + 1] : la phalange ; os[seg] : la précédente, la paume pour la première)
+    let a = C.os[seg + 1], b = a, wb = 0;
+    if (u < FONDU) { b = C.os[seg]; wb = THREE.MathUtils.clamp(0.5 * (1 - u / FONDU), 0, 1); } else if (u > 1 - FONDU && seg < 2) { b = C.os[seg + 2]; wb = 0.5 * Math.min(1, (u - 1 + FONDU) / FONDU); }
+    const tot = part + wAutre;
+    quels.setXYZW(i, a, b, autre >= 0 ? autre : 0, 0);
+    poids.setXYZW(i, (part * (1 - wb)) / tot, (part * wb) / tot, wAutre / tot, 0);
+  }
+  quels.needsUpdate = poids.needsUpdate = true;
+}
+
+// (22/12) les mains : les clips n'animent pas les doigts, qui restaient raides, la main à plat, dans tout le jeu. Ils
+// prennent une fois pour toutes la main détendue de celui qui court, à demi fermée (degrés de flexion des trois phalanges)
+const DOIGTS = { index: [30, 44, 22], middle: [34, 48, 24], ring: [38, 50, 25], pinky: [42, 52, 26], thumb: [12, 18, 24] };
+/** Plie les doigts du squelette, à la part donnée (1 : la main détendue ; moins : plus ouverte, le gardien). */
+function plierDoigts(rig, part = 1) {
+  const d = new THREE.Vector3(), axe = new THREE.Vector3(), q = new THREE.Quaternion();
+  // à la pose de liaison, bras écartés, la paume regarde le sol et le pouce l'avant : les doigts plient vers le bas, le
+  // pouce vers l'auriculaire
+  const paume = new THREE.Vector3(0, -1, 0), travers = new THREE.Vector3(0, 0, -1);
+  for (const cote of ['left', 'right']) for (const [doigt, angles] of Object.entries(DOIGTS)) for (let k = 1; k <= 3; k++) {
+    const os = rig.bones.get(`${cote}hand${doigt}${k}`), suite = rig.bones.get(`${cote}hand${doigt}${k + 1}`), avant = rig.bones.get(`${cote}hand${doigt}${k - 1}`);
+    if (!os || (!suite && !avant)) continue;
+    if (suite) d.copy(suite.wp).sub(os.wp); else d.copy(os.wp).sub(avant.wp);
+    d.normalize();
+    // les doigts, écartés à la pose de liaison, se rapprochent du majeur
+    const m1 = rig.bones.get(`${cote}handmiddle1`), m2 = rig.bones.get(`${cote}handmiddle2`);
+    if (k === 1 && m1 && m2 && doigt !== 'thumb' && doigt !== 'middle') {
+      axe.copy(m2.wp).sub(m1.wp).normalize();
+      const e = Math.acos(THREE.MathUtils.clamp(axe.dot(d), -1, 1)) * 0.8;
+      axe.crossVectors(d, axe);
+      if (axe.lengthSq() > 1e-12) os.obj.quaternion.multiply(q.setFromAxisAngle(axe.normalize().applyQuaternion(q.copy(os.wq).invert()), e));
+    }
+    axe.crossVectors(d, doigt === 'thumb' ? travers : paume);
+    if (axe.lengthSq() < 1e-12) continue;
+    axe.normalize().applyQuaternion(q.copy(os.wq).invert());
+    os.obj.quaternion.multiply(q.setFromAxisAngle(axe, angles[k - 1] * part * THREE.MathUtils.DEG2RAD));
+  }
+}
 
 /**
  * Prépare la tenue d'un corps : pour chaque sommet, la part de chaque morceau du corps (torse, bassin, mollet, pied,
@@ -297,12 +381,13 @@ export async function creerPersonnage({ modele = 'homme', tenue = 'noirs', tete 
   const clips = {};
   for (const p of packs) Object.assign(clips, await clipsFor(rig, p));
 
+  if (!statue) plierDoigts(rig, packs.includes('keeper') ? 0.5 : 1);
   const os = {};
   for (const [k, b] of rig.bones) os[k] = b.obj;
 
   // la grosse tête : sur le cou, à l'endroit de l'os de la tête, qui est replié
   const osTete = os.head, cou = os.neck;
-  let pivot = null;
+  let pivot = null, contre = null; // contre : défait la carrure du buste avant que la tête ne tourne (sinon elle se cisaille)
   if (osTete && cou && tete && !footballeur) {
     pivot = new THREE.Group();
     pivot.position.copy(osTete.position);
@@ -323,9 +408,9 @@ export async function creerPersonnage({ modele = 'homme', tenue = 'noirs', tete 
     await chargerKit();
     // (15/12) la tête 3D faite par Tripo (tete-tripo.js, posée par la page avant le match) passe avant
     tete = teteTripoPour(apparence.tete3d) ?? creerTeteKit(apparence) ?? creerTetePate(apparence, { fin: teteFine });
-    pivot = new THREE.Group();
-    pivot.position.copy(osTete.position);
-    cou.add(pivot);
+    pivot = new THREE.Group(); contre = new THREE.Group();
+    contre.position.copy(osTete.position);
+    contre.add(pivot); cou.add(contre);
     racine.updateMatrixWorld(true);
     const sw = cou.getWorldScale(new THREE.Vector3()).x || 1;
     tete.scale.setScalar((tete.userData.kit ? RAYON_TETE_KIT : RAYON_TETE_PATE) / sw);
@@ -335,7 +420,24 @@ export async function creerPersonnage({ modele = 'homme', tenue = 'noirs', tete 
     racine.updateMatrixWorld(true);
     tete.quaternion.copy(pivot.getWorldQuaternion(new THREE.Quaternion()).invert());
     osTete.scale.setScalar(0.0001);
+    // (22/12) la tête vit : elle suit l'os de la tête, son cou plie (materiaux.js plierCou) ; des matières à elle, le pli
+    // est propre à chaque joueur (les têtes Tripo et maison partagent les leurs)
+    if (tete.userData.kit) {
+      const q0 = pivot.quaternion.clone(), tq = tete.quaternion.clone(), tqi = tq.clone().invert(), q = new THREE.Quaternion(), qi = new THREE.Quaternion();
+      const pli = { value: new THREE.Vector4(0, 0, 0, 1) }, propres = [];
+      tete.traverse((o) => { if (o.isMesh && o.material?.isMeshStandardMaterial) { o.material = plierCou(o.material.clone(), pli); propres.push(o.material); } });
+      pli.poser = () => { q.copy(tqi).multiply(qi.copy(pivot.quaternion).invert()).multiply(q0).multiply(tq); if (q.w < 0) q.set(-q.x, -q.y, -q.z, -q.w); pli.value.set(q.x, q.y, q.z, q.w); };
+      pli.liberer = () => { for (const m of propres) m.dispose(); };
+      pivot.userData.pli = pli;
+    }
   }
+  /** La tête affichée suit l'os de la tête (l'animateur l'appelle après avoir posé le corps ; les ralentis aussi). */
+  const majTete = () => {
+    if (!osTete || !pivot) return;
+    pivot.quaternion.copy(osTete.quaternion);
+    osTete.scale.setScalar(0.0001);
+    pivot.userData.pli?.poser();
+  };
   // la carrure : le buste plus large et plus épais (les bras suivent), les cuisses plus épaisses ; reposée à chaque image.
   // (14/12 nuit, Sabri : « des corps sportifs, un peu simplifiés et plus élancés », comme sur la jaquette Bola 27) la
   // silhouette de base s'affine : la taille et les cuisses plus minces, les épaules gardées par le haut du buste (un V)
@@ -358,7 +460,7 @@ export async function creerPersonnage({ modele = 'homme', tenue = 'noirs', tete 
       os[cote + 'leg']?.scale.set(FIN.mollet / c, 1, FIN.mollet / c);
       os[cote + 'foot']?.scale.set(1 / FIN.mollet, 1, 1 / FIN.mollet);
     }
-    if (pivot) pivot.scale.set(1 / (lx * (haut ? FIN.epaules : 1)), 1, 1 / (lz * (haut ? FIN.poitrine : 1)));
+    if (contre) contre.scale.set(1 / (lx * (haut ? FIN.epaules : 1)), 1, 1 / (lz * (haut ? FIN.poitrine : 1)));
   } : null;
   carrure?.();
 
@@ -398,7 +500,7 @@ export async function creerPersonnage({ modele = 'homme', tenue = 'noirs', tete 
   }
 
   const p = {
-    racine, corps, rig, os, clips, actions, mixer, scale, tete,
+    racine, corps, rig, os, clips, actions, mixer, scale, tete, majTete,
     get occupe() { return !!ponctuel; },
     get ponctuelNom() { return ponctuel?.name ?? null; },
     vitesseClip,
@@ -442,10 +544,7 @@ export async function creerPersonnage({ modele = 'homme', tenue = 'noirs', tete 
     update(dt) {
       mixer.update(dt);
       carrure?.();
-      if (osTete && pivot) {
-        pivot.quaternion.copy(osTete.quaternion);
-        osTete.scale.setScalar(0.0001);
-      }
+      majTete();
       if (!ponctuel) return;
       const s = ponctuel, t = s.action.time, dur = clips[s.name].duration;
       if (s.hitT != null && !s.fait && t >= s.hitT) {
@@ -469,6 +568,7 @@ export async function creerPersonnage({ modele = 'homme', tenue = 'noirs', tete 
       mixer.stopAllAction();
       corps.traverse((o) => { if (o.isSkinnedMesh) o.material.dispose(); }); // la géométrie est partagée (geometriesPeintes)
       tete?.userData.dispose?.();
+      pivot?.userData.pli?.liberer();
     },
   };
   p.loco(0);

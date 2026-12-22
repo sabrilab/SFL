@@ -30,7 +30,8 @@
 //     sinon coup franc au point de la faute.
 import { CORPS as C, BALLON, BALLE_CORPS as BC, BX, BZ, JEU, DUELS } from './constantes.js';
 import { lancerGeste, tomber, trebucher, genreChute, piedA, hancheA, duree, versMonde, clamp, enrouler, libre } from './corps.js';
-import { rouler, pasControle, aimantee } from './gestes.js';
+import { rouler, pasControle, aimantee, rencontre, vaJouer } from './gestes.js';
+import { annoncer, arrivee } from './foulee.js';
 import { sortirBalle } from './ballon.js';
 import { atan2, cos, hypot, sin } from './maths.js';
 import { CLIPS } from './clips.js';
@@ -190,7 +191,8 @@ function pasPaires(m, dt) {
     epaule(m, A, B, nx, nz, d, dt);
     dos(m, A, B, nx, nz, d, dt);
     if (d >= rr + 0.01) continue;
-    const ia = 1 / A.m, ib = 1 / B.m;
+    // (22/12) qui protège sa balle est campé sur ses appuis : il pèse trois fois plus lourd dans la poussée
+    const ia = 1 / (A.m * campe(m, A)), ib = 1 / (B.m * campe(m, B));
     const pen = rr - d, corr = Math.max(0, Math.min((A.leve ?? 0) > 0 || (B.leve ?? 0) > 0 ? 0.02 : 0.06, 0.95 * pen));
     // (un corps collé à un panneau ne recule pas : l'autre prend toute la correction)
     const murA = contreMur(A, -nx, -nz), murB = contreMur(B, nx, nz);
@@ -229,6 +231,9 @@ function pasPaires(m, dt) {
   }
 }
 
+/** Le poids en plus d'un porteur qui protège sa balle, jambes fléchies, contre celui qui le pousse. */
+const campe = (m, j) => (j.int?.protege && m.balle.possesseur === j.i ? 3 : 1);
+
 /**
  * La poussée de dos (bola-app#26, lot 2) : le porteur qui protège la balle (dos à l'adversaire) recule dans le
  * défenseur collé derrière lui : le défenseur est repoussé (420 N) et perd un peu d'équilibre ; le porteur, lui, tient.
@@ -244,6 +249,9 @@ function dos(m, A, B, nx, nz, d, dt) {
     if (contreMur(D, ux, uz)) continue;
     const F = DUELS.dos.force;
     D.v.x += (F / D.m) * ux * dt; D.v.z += (F / D.m) * uz * dt;
+    // (22/12 : il ne recule pas de plus d'un demi-mètre par seconde sous la poussée, le défenseur bute contre lui)
+    const vr = -(P.v.x * ux + P.v.z * uz) - 0.5;
+    if (vr > 0) { P.v.x += vr * ux; P.v.z += vr * uz; }
     if (D.d < 0.5) desequilibrer(m, D, DUELS.dos.des * dt);
     if (m.t - (P.dosT ?? -9) > 0.8) { P.dosT = m.t; m.ev('dos', { j: P.i, o: D.i }); }
     P.appuiX = ux; P.appuiZ = uz; P.appuiF = 0.6; P.appuiT = m.t;
@@ -363,15 +371,25 @@ export function pasTacle(m, j) {
     const sv = hypot(j.v.x, j.v.z);
     if (hancheA(g.nom, g.t) > 0.25) { if (g.t > duree(g.nom) * 0.5) { g.donnees.fini = true; finTacle(m, j); } return; }
     if (sv < 0.6) { g.donnees.fini = true; finTacle(m, j); return; }
+    // (22/12) prise sans partenaire devant : son pied crochète la balle et l'emmène jusqu'au bout de la glissade (elle
+    // repartait moins vite que lui, il lui passait dessus)
+    if (g.donnees.emmene && b.dernier === j.i && b.possesseur == null && b.garde == null) {
+      const v = sv + 0.2;
+      b.v.x = sin(j.cap) * v; b.v.z = cos(j.cap) * v; rouler(b);
+    }
     const rr = C.rayonJambes;
     for (let pied = 0; pied < 2; pied++) {
       piedA(g.nom, g.t, pied, t1);
       versMonde(j.cap, t1.x, t1.z, t2);
       const fx = j.p.x + t2.x, fz = j.p.z + t2.z;
-      // la balle
-      if (!g.donnees.balle && b.garde == null && b.p.y < 0.5 && hypot(b.p.x - fx, b.p.z - fz) < rr + BALLON.R) {
-        g.donnees.balle = m.t; g.donnees.impactH = hancheA(g.nom, g.t);
-        issueBalle(m, j, g, sv);
+      // la balle (22/12 : au pied, ou contre le tibia ; elle passait à travers la jambe quand le pied la manquait de peu)
+      if (!g.donnees.balle && b.garde == null && b.p.y < 0.5) {
+        const kx = j.p.x + sin(j.cap) * 0.35, kz = j.p.z + cos(j.cap) * 0.35, ex = fx - kx, ez = fz - kz;
+        const u = clamp(((b.p.x - kx) * ex + (b.p.z - kz) * ez) / (ex * ex + ez * ez || 1), 0, 1);
+        if (hypot(b.p.x - fx, b.p.z - fz) < rr + BALLON.R || hypot(b.p.x - kx - ex * u, b.p.z - kz - ez * u) < 0.07 + BALLON.R) {
+          g.donnees.balle = m.t; g.donnees.impactH = hancheA(g.nom, g.t);
+          issueBalle(m, j, g, sv);
+        }
       }
       // les jambes des adversaires
       for (const o of m.joueurs) {
@@ -395,6 +413,14 @@ export function pasTacle(m, j) {
           m.ev('tacleJambes', { j: j.i, o: o.i, balleAvant: !!balleAvant, h: hancheA(g.nom, g.t) });
         }
       }
+    }
+  } else if (g.type === 'tacleDebout' && !g.fait && g.t < g.impact) {
+    // (22/12) son pied vise la balle, là où elle sera à l'impact
+    const h = (g.impact - g.t) / g.taux;
+    if (h < 0.24 && b.garde == null) {
+      rencontre(b, j, h, R0);
+      const L = R0.d || 1, al = ((R0.x - j.p.x - j.v.x * h) * sin(j.cap) + (R0.z - j.p.z - j.v.z * h) * cos(j.cap)) / L;
+      if (R0.d < 0.9 + BALLON.R && al > 0.6 && R0.y < 0.6) annoncer(j, m.t + h, CLIPS[g.nom]?.piedImpact?.pied === 'd' ? 1 : 0, 'interieur', R0.x, R0.y, R0.z, sin(j.cap), cos(j.cap));
     }
   } else if (g.type === 'tacleDebout' && !g.fait && g.t >= g.impact) {
     g.fait = true; g.impactAge = g.age;
@@ -423,13 +449,17 @@ export function pasTacle(m, j) {
       desequilibrer(m, j, 0.15, { x: -fx, z: -fz });
       m.ev('tacleContre', { j: j.i, o: p.i, dbp });
       m.stats.contresTacle++;
-    } else if (b.garde == null && b.p.y < 0.6 && d < 0.9 + BALLON.R && al > 0.64 && d < dp - 0.05) {
-      // (prise : le pied tendu la ramène devant le défenseur, dans sa direction)
-      const h = atan2(fx, fz);
-      const sv = 3.5;
-      b.v.x = sin(h) * sv + j.v.x * 0.3; b.v.z = cos(h) * sv + j.v.z * 0.3; b.v.y = 0.2;
+    } else if (b.garde == null && b.p.y < 0.6 && d < 0.9 + BALLON.R && al > 0.64 && d < dp - 0.05 && !vientDePrendre(m, p)) {
+      // (prise : le pied tendu la ramène devant le défenseur ; 22/12 : elle l'attend à un demi-mètre quand il reprend ses
+      // appuis, au lieu de filer à 3,5 m/s vers le premier venu)
+      const T = 0.32, cx = j.p.x + fx * 0.5 + j.v.x * T * 0.6 - b.p.x, cz = j.p.z + fz * 0.5 + j.v.z * T * 0.6 - b.p.z;
+      const k = Math.min(1 / T, 4 / (hypot(cx, cz) || 1));
+      b.v.x = cx * k; b.v.z = cz * k; b.v.y = 0.2;
       rouler(b);
       b.dernier = j.i; b.dernierT = m.t; b.possesseur = j.i; b.recepteur = null; b.tir = null;
+      b.priseT = m.t;
+      // (sa passe ou sa frappe déjà armée : la jambe est partie, la balle n'y est plus)
+      if (p && p.g?.type === 'frappe' && !p.g.fait) p.g.donnees.perdue = true;
       m.ev('tacleBalle', { j: j.i, debout: true, dbp });
       m.stats.vols++;
     } else if (p && dp < 0.95) {
@@ -448,6 +478,9 @@ export function pasTacle(m, j) {
     }
   }
 }
+
+/** (22/12) Il vient de gagner la balle au tacle : elle ne se reprend pas dans l'instant (les tacles se répondaient en 0,1 s). */
+const vientDePrendre = (m, p) => !!p && m.balle.dernier === p.i && m.t - m.balle.priseT < 0.4;
 
 function finTacle(m, j) {
   const g = j.g;
@@ -502,8 +535,9 @@ function issueBalle(m, j, g, sv) {
     b.v.x = (rx / L) * v; b.v.z = (rz / L) * v; b.v.y = 0.1;
     b.recepteur = vers.i;
   } else {
-    const v = clamp(0.35 * sv, 1, 2.5);
+    const v = sv + 0.2;
     b.v.x = gx * v; b.v.z = gz * v; b.v.y = 0;
+    g.donnees.emmene = true;
   }
   rouler(b);
   g.donnees.issue = 'prise';
@@ -514,6 +548,9 @@ function issueBalle(m, j, g, sv) {
 function sauter(m, o, j) {
   const s = hypot(o.v.x, o.v.z);
   if (s < 3 || o.mode !== 'loco' || !CLIPS.saut || o.gardien) return false;
+  // (22/12) il ne saute que la glissade qu'il voit venir : pas celle qui arrive dans son dos
+  const rx = j.p.x - o.p.x, rz = j.p.z - o.p.z;
+  if ((rx * o.v.x + rz * o.v.z) / s < -0.35 * hypot(rx, rz)) return false;
   // (il saute dans sa course, au-dessus des jambes du tacleur)
   o.cap = atan2(o.v.x, o.v.z);
   lancerGeste(o, 'saut', { taux: 1.35, rm: true, echelle: clamp(s / (4 * 1.35), 0.6, 1.6), type: 'saut', fin: duree('saut') * 0.92 });
@@ -522,6 +559,31 @@ function sauter(m, o, j) {
 }
 
 // ── le ballon contre les corps ──
+const R0 = { x: 0, y: 0, z: 0, d: 0 };
+/**
+ * (22/12) La balle qui va heurter les jambes d'un joueur debout : il met le pied. Un dixième de seconde avant le choc
+ * (balleCorps), le pied du côté de la balle est annoncé, le rendu l'y mène ; avant, elle rebondissait dans le vide, à 25 cm
+ * d'une jambe qui courait ailleurs.
+ */
+export function preparerContres(m) {
+  const b = m.balle;
+  if (b.garde != null || b.p.y > 0.6) return;
+  for (const j of m.joueurs) {
+    if (j.absent || j.gardien || j.mode === 'sol' || j.mode === 'releve' || (j.ct && j.ct.t > m.t && j.ct.t - m.t > 0.02)) continue;
+    if (j.demande || (j.g && j.g.type !== 'controle') || (b.dernier === j.i && m.t - b.dernierT < 0.3)) continue;
+    if (Math.abs(b.p.x - j.p.x) > 1.9 || Math.abs(b.p.z - j.p.z) > 1.9) continue;
+    if (b.recepteur != null && b.dernier != null && j.e === m.joueurs[b.dernier].e) continue;
+    const t = arrivee(b, j, BC.jambes[2] + BALLON.R + 0.02);
+    if (!(t > 0.02 && t < 0.13)) continue;
+    rencontre(b, j, t, R0);
+    if (R0.d > BC.jambes[2] + BALLON.R + 0.05 || R0.y > 0.45) continue;
+    const rx = R0.x - j.p.x - j.v.x * t, rz = R0.z - j.p.z - j.v.z * t, L = hypot(rx, rz) || 1;
+    // (le même pied d'un pas à l'autre : la jambe lancée ne laisse pas sa place à l'autre au dernier moment)
+    const pied = j.ctControle === b.dernierT && Math.abs(j.ct.t - m.t - t) < 0.06 ? j.ct.pied : rx * cos(j.cap) - rz * sin(j.cap) > 0 ? 0 : 1;
+    annoncer(j, m.t + t, pied, 'interieur', R0.x, R0.y, R0.z, rx / L, rz / L);
+    j.ctControle = b.dernierT; // (s'il la contrôle au lieu de la contrer : le même pied, la même surface)
+  }
+}
 const pc = { x: 0, y: 0, z: 0 };
 /**
  * La balle ne traverse personne : jambes (capsule du sol à 0,9 m, r 0,14), buste (0,9 à 1,6 m, r 0,2), corps couché
@@ -537,13 +599,18 @@ export function balleCorps(m) {
   // (correctifs #32, D11 du contrôle du jeu) la balle aimantée au pied d'un porteur debout ne rebondit sur aucun autre
   // corps : un coéquipier ou un adversaire qui la frôle ne la libère pas (avant : trois pertes en une seconde contre un
   // coéquipier collé, 4 pertes par match « au contact ») ; on la prend au tacle ou à la récupération (tacle debout)
+  // (22/12, Sabri : « pas d'angle mort où on a l'impression d'avoir un bug de physique bizarre ») elle traversait pourtant les
+  // jambes d'un défenseur planté devant : poussée dans ses tibias (plus de BC.vTibia), elle y bute et revient mollement au
+  // porteur, qui l'a toujours. Un coéquipier s'écarte
   const P = b.possesseur != null ? m.joueurs[b.possesseur] : null;
-  if (P && P.mode !== 'sol' && P.mode !== 'releve' && (libre(P) || P.mode === 'frein' || P.mode === 'pivot' || (P.g?.type === 'controle' && P.g.donnees?.prise)) && aimantee(m, P)) return -1;
+  const tenue = !!P && P.mode !== 'sol' && P.mode !== 'releve' && (libre(P) || P.mode === 'frein' || P.mode === 'pivot' || (P.g?.type === 'controle' && P.g.donnees?.prise) || (P.g?.type === 'tacleDebout' && P.g.fait) || vaJouer(P)) && aimantee(m, P);
   const R = BALLON.R;
   for (const j of m.joueurs) {
     if (j.absent || j.gardien) continue;
+    if (tenue && (j.e === P.e || j.mode === 'sol' || j.mode === 'releve')) continue;
     if (j.i === b.possesseur && j.mode !== 'sol' && j.mode !== 'releve') continue;
-    if (j.demande || j.g?.type === 'frappe' || j.g?.type === 'tacle' || j.g?.type === 'tacleDebout') continue;
+    // (22/12 : le coup de pied parti, ses jambes arrêtent de nouveau une balle qui lui revient)
+    if (j.demande || (j.g?.type === 'frappe' && (!j.g.fait || j.g.age - j.g.impactAge < 0.2)) || j.g?.type === 'tacle' || j.g?.type === 'tacleDebout') continue;
     if (b.dernier === j.i && m.t - b.dernierT < BC.ignore) continue;
     // (un petit pont réussi : ses jambes écartées laissent passer la balle, monde.js)
     if ((j.ouvertT ?? -9) > m.t) continue;
@@ -578,8 +645,9 @@ export function balleCorps(m) {
     let nx = b.p.x - pc.x, ny = b.p.y - pc.y, nz = b.p.z - pc.z;
     const d = hypot(nx, ny, nz);
     if (d >= r + R || d < 1e-6) continue;
+    if (tenue && -((b.v.x - j.v.x) * nx + (b.v.z - j.v.z) * nz) / d < BC.vTibia) continue;
     // un joueur debout et libre qui la reçoit dans les jambes ou le buste : un contrôle (moins bon), pas un rebond
-    if (j.mode !== 'sol' && j.mode !== 'releve' && b.p.y < 1.45 && pasControle(m, j, true)) return j.i;
+    if (!tenue && j.mode !== 'sol' && j.mode !== 'releve' && b.p.y < 1.45 && pasControle(m, j, true)) return j.i;
     nx /= d; ny /= d; nz /= d;
     // hors de la capsule
     sortirBalle(b, pc.x, pc.y, pc.z, nx, ny, nz, r + R);
@@ -587,7 +655,7 @@ export function balleCorps(m) {
     const rx = b.v.x - j.v.x, ry = b.v.y, rz = b.v.z - j.v.z;
     const vn = rx * nx + ry * ny + rz * nz;
     if (vn >= 0) continue;
-    const jn = -(1 + BC.e) * vn;
+    const jn = -(1 + (tenue ? BC.eTibia : BC.e)) * vn;
     let ox = rx + jn * nx, oy = ry + jn * ny, oz = rz + jn * nz;
     const tn = ox * nx + oy * ny + oz * nz;
     const tx = ox - tn * nx, ty = oy - tn * ny, tz = oz - tn * nz, tl = hypot(tx, ty, tz);
@@ -595,6 +663,10 @@ export function balleCorps(m) {
     b.v.x = ox + j.v.x; b.v.y = oy; b.v.z = oz + j.v.z;
     b.w.x *= 0.4; b.w.y *= 0.4; b.w.z *= 0.4;
     const vin = -vn;
+    // (22/12) la balle conduite bute dans ses tibias et revient mollement : elle est toujours au porteur ; pour la lui
+    // prendre, il faut jouer la balle, du pied
+    // (lancé droit dans ses jambes, plus vite que BC.vPerdue : la balle est perdue, elle traîne entre eux, au premier qui la joue)
+    if (tenue && (vin < BC.vPerdue || vaJouer(P))) return j.i;
     // (un frôlement lent, une balle calée entre un corps et un panneau : le corps ne « joue » pas la balle, il reste
     // libre de la contrôler au pas suivant)
     if (vin < 1.5) continue;
@@ -603,6 +675,7 @@ export function balleCorps(m) {
     b.tir = null;
     if (b.recepteur != null && b.recepteur !== j.i) b.recepteur = null;
     b.dernier = j.i; b.dernierT = m.t;
+    if (b.p.y < 0.45 && j.mode !== 'sol' && j.mode !== 'releve') annoncer(j, m.t, j.ct && Math.abs(j.ct.t - m.t) < 0.06 ? j.ct.pied : dx0 * cos(j.cap) - dz0 * sin(j.cap) > 0 ? 0 : 1, 'interieur', b.p.x, b.p.y, b.p.z, nx, nz, b.v.x, b.v.z);
     m.stats.contres = (m.stats.contres ?? 0) + 1;
     if (vin > 6) m.ev('balleCorps', { j: j.i, v: vin });
     return j.i;

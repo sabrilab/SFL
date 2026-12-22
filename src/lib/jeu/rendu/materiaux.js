@@ -48,3 +48,27 @@ export function matiere(m, genre) {
   m.needsUpdate = true;
   return m;
 }
+
+// ── le cou qui plie (22/12) ──
+// La tête tourne sur l'os de la tête, le bas du cou reste dans le col : les sommets du cou suivent d'autant moins la tête
+// qu'ils sont bas et en arrière (le menton, bas lui aussi mais en avant, suit la tête ; le maillage de la tête et du cou est
+// d'un seul tenant, coupé 3 cm sous la base du crâne). uPli : la rotation qui ramène le cou à sa place (repère de la
+// tête, posée à chaque image par personnage.js majTete).
+const PLI = `
+uniform vec4 uPli;
+vec4 quatPli( vec3 p ) { float w = smoothstep( 0.24, -0.08, p.y + 0.55 * p.z ) * smoothstep( 0.5, 0.3, p.y ); return normalize( vec4( uPli.xyz * w, mix( 1.0, uPli.w, w ) ) ); }
+vec3 plier( vec3 v, vec4 q ) { return v + 2.0 * cross( q.xyz, cross( q.xyz, v ) + q.w * v ); }`;
+/** Fait plier le cou d'une matière de tête (kit, maison ou Tripo) ; pli : { value: Vector4 }, partagé par ses pièces. */
+export function plierCou(m, pli) {
+  const avant = m.onBeforeCompile, cle = m.customProgramCacheKey?.() ?? '';
+  m.onBeforeCompile = (s, r) => {
+    avant?.call(m, s, r);
+    s.uniforms.uPli = pli;
+    s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>${PLI}`)
+      .replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\n\tobjectNormal = plier( objectNormal, quatPli( position ) );')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\n\ttransformed = plier( transformed, quatPli( position ) );');
+  };
+  m.customProgramCacheKey = () => `${cle}|bola-cou-v2`;
+  m.needsUpdate = true;
+  return m;
+}

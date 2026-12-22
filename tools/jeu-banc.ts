@@ -290,6 +290,15 @@ const ignoree = { max: 0, ou: '', n: 0 };
 // joueur derrière la balle, de la largeur des deux côtés (à ±4,5 m), un pivot devant ; mesurée toutes les 0,05 s
 const forme = { n: 0, largeur: 0, tout: 0 };
 let cfPoses = 0, cfSous = 0;
+const releverCoupFranc = (m: Any) => {
+  if (!m.evts.some((e: Any) => e.type === 'coupFranc')) return;
+  cfPoses++;
+  const bp = m.balle.p;
+  for (const j of m.joueurs) if (!j.absent && (j.mode === 'sol' || j.mode === 'releve')) {
+    const ux = Math.sin(j.cap), uz = Math.cos(j.cap), u = Math.max(-0.8, Math.min(0.8, (bp.x - j.p.x) * ux + (bp.z - j.p.z) * uz));
+    if (Math.hypot(bp.x - j.p.x - ux * u, bp.z - j.p.z - uz * u) < 0.45) cfSous++;
+  }
+};
 // (15/12, phases de jeu) deux coéquipiers debout à moins de 1,5 m l'un de l'autre (relevé toutes les 0,1 s), les chocs
 // entre coéquipiers, et les combinaisons lancées et jouées jusqu'à la passe au coureur (sim/phases.js)
 const ecart = { n: 0, colles: 0, chocsEq: 0 };
@@ -357,7 +366,7 @@ for (let g = 1; g <= N; g++) {
       }
     }
     // (correctifs #26) la balle du coup franc n'est jamais posée sous un corps au sol
-    if (m.evts.some((e: Any) => e.type === 'coupFranc')) { cfPoses++; const bp = m.balle.p; for (const j of m.joueurs) if (!j.absent && (j.mode === 'sol' || j.mode === 'releve')) { const ux = Math.sin(j.cap), uz = Math.cos(j.cap); const u = Math.max(-0.8, Math.min(0.8, (bp.x - j.p.x) * ux + (bp.z - j.p.z) * uz)); if (Math.hypot(bp.x - j.p.x - ux * u, bp.z - j.p.z - uz * u) < 0.45) cfSous++; } }
+    releverCoupFranc(m);
     if (m.phase === 'jeu' && m.pas % 12 === 0) for (const e of [0, 1]) {
       ecart.n++;
       const js = m.joueurs.filter((j: Any) => j.e === e && !j.gardien && !j.absent && j.mode !== 'sol' && j.mode !== 'releve');
@@ -402,7 +411,16 @@ for (let g = 1; g <= N; g++) {
   const mb = moy(buts);
   verifier(`Matchs IA contre IA (${N} × 150 s)`, nan === 0 && blocages === 0 && dehorsCorps === 0 && mb >= 1.5 && mb <= 10 && sansBut <= 0.25,
     `NaN ${nan}, blocages ${blocages}${detailsBlocage.length ? ' (' + detailsBlocage.slice(0, 4).join(', ') + ')' : ''}, corps hors du terrain ${dehorsCorps}, buts par match ${f2(mb)} (de ${Math.min(...buts)} à ${Math.max(...buts)}, ${(sansBut * 100).toFixed(0)} % sans but), relances de coin ${antiBlocages}`);
-  verifier('Coup franc : balle à côté du joueur au sol', cfPoses >= 2 && cfSous === 0 /* (17/12 soir : 2 au lieu de 3, le contrôle propre du receveur fait encore moins de fautes ; 14/12 : 3 au lieu de 5, les sorties de terrain hachent le jeu, moins de fautes dans l'échantillon) */, `${cfPoses} coups francs, ${cfSous} balle(s) posée(s) à moins de 0,45 m d'un corps au sol (31 sur 58 avant le correctif)`);
+  // (22/12 : les matchs de l'échantillon n'ont plus qu'une ou deux fautes ; six fautes sont provoquées, le porteur fauché par
+  // derrière et de trois quarts, à deux allures, pour que le critère porte toujours sur de vrais coups francs)
+  for (const [dx, dz, cap, v] of [[-0.1, 6, Math.PI, 6.5], [-0.1, 6, Math.PI, 6], [0.1, 6, Math.PI, 6.5], [0.7, 5.9, Math.PI + 0.3, 6.5], [-0.7, 5.9, Math.PI - 0.3, 6.5], [0.7, 5.9, Math.PI + 0.3, 6]]) {
+    const S = (Scn as Any).SCENARIOS.tacleFaute, m: Any = creerMonde({ graine: S.graine, humains: [false, false], aides: [0, 0], presents: S.presents });
+    demarrer(m, { intro: false });
+    const sc = S.creer(m), T = m.joueurs[4];
+    T.p.x = dx; T.p.z = dz; T.cap = cap; T.v.x = Math.sin(cap) * v; T.v.z = Math.cos(cap) * v;
+    for (let i = 0; i < 360; i++) { pas(m, sc.entrees(m)); releverCoupFranc(m); m.evts.length = 0; }
+  }
+  verifier('Coup franc : balle à côté du joueur au sol', cfPoses >= 5 && cfSous === 0, `${cfPoses} coups francs, ${cfSous} balle(s) posée(s) à moins de 0,45 m d'un corps au sol (31 sur 58 avant le correctif)`);
   verifier('Balle jamais coincée (correctifs #26)', surPlaceMax.d <= 15, `au plus ${surPlaceMax.d.toFixed(1)} s dans un rond de 2 m en jeu (${surPlaceMax.ou}) ; borne 15 s`);
   // (l'objectif du contrôle, la forme complète la moitié du temps, n'est pas encore atteint : on garde la largeur, 47 % avant
   // ces correctifs, au-dessus de 50 % ; la forme complète, 19 % avant, est relevée pour la suite)
@@ -426,7 +444,7 @@ for (let g = 1; g <= N; g++) {
     const pm = (k: string) => SM[k] / N, pr = SM.passesOk / (SM.passes || 1), bis = bisSomme / (bisN || 1);
     // (les fautes notées sont toutes réglées : avantage ou coup franc, sauf celles qu'un but ou la fin a coupées)
     const reglees = SM.avantages + SM.coupsFrancs;
-    verifier('Statistiques de match (lot 2)', pm('arrets') >= 0.8 && pm('arrets') <= 8 && pm('fautes') >= 0.3 /* (15/12, conduite par touches : 0,4 faute par match, les tacles prennent plus souvent la balle d'abord ; 0,5 avec l'aimant) */ && pm('fautes') <= 5 && pm('vols') >= 1.5 && pm('vols') <= 12 && pm('uneDeux') >= 1 && pr >= 0.55 && pr <= 0.92 && pm('aeriens') >= 0.3 && reglees >= SM.fautes - fautesOuvertes - N && reglees <= SM.fautes && bis <= 0.4 && ecartMin >= 2.4 && pm('appels') > 5,
+    verifier('Statistiques de match (lot 2)', pm('arrets') >= 0.8 && pm('arrets') <= 8 && pm('fautes') >= 0.1 /* (22/12 : l'IA tacle deux fois moins, une faute tous les deux à cinq matchs selon les graines ; 0,3 avant. 15/12, conduite par touches : 0,4 faute par match, les tacles prennent plus souvent la balle d'abord ; 0,5 avec l'aimant) */ && pm('fautes') <= 5 && pm('vols') >= 1.5 && pm('vols') <= 12 && pm('uneDeux') >= 1 && pr >= 0.55 && pr <= 0.92 && pm('aeriens') >= 0.3 && reglees >= SM.fautes - fautesOuvertes - N && reglees <= SM.fautes && bis <= 0.4 && ecartMin >= 2.4 && pm('appels') > 5,
       `par match : arrêts ${f2(pm('arrets'))}, fautes ${f2(pm('fautes'))} (avantage ${f2(pm('avantages'))}, coup franc ${f2(pm('coupsFrancs'))} ; tirages ${f2(pm('tirages'))}), tacles réussis ${f2(pm('vols'))} (contrés ${f2(pm('contresTacle'))}), une-deux ${f2(pm('uneDeux'))}, reprises aériennes ${f2(pm('aeriens'))}, appels ${f2(pm('appels'))} ; passes réussies ${(pr * 100).toFixed(0)} % (${SM.passes}) ; gardien à ${(bis * 100).toFixed(0)} cm de la bissectrice en moyenne (${bisN} pas) ; adversaires au coup franc à ${f2(ecartMin)} m au moins`);
   }
   verifier('Contacts', penMax <= 0.05 + 1e-6, `pénétration maximale après un pas ${(penMax * 100).toFixed(1)} cm (${penOu})`);
@@ -773,8 +791,9 @@ function tacle(graine: number, deFace: boolean) {
   const coteClip = (nom: string) => (Clp.CLIPS as Any)[nom]?.piedImpact?.pied;
   for (let g = 1; g <= (vite ? 4 : 10); g++) matchIA(400 + g, 150, (m: Any) => {
     for (const e of m.evts) {
-      // (une balle dans l'axe, à 8 cm près : l'un ou l'autre pied convient)
-      if (e.type === 'elan' && e.pied !== 'tete') { elans++; if (Math.abs(e.cote) < 0.08 || (e.pied === 0) === (e.cote > 0)) bonPied++; }
+      // (une balle devant lui, à 22 cm près de l'axe : le pied suit la cible, gestes.js clipFrappe ; la gauche joue l'intérieur vers
+      // la droite, comme en vrai. Plus loin sur le côté : le pied de ce côté ; 8 cm avant le 22/12)
+      if (e.type === 'elan' && e.pied !== 'tete') { elans++; if (Math.abs(e.cote) < 0.22 || (e.pied === 0) === (e.cote > 0)) bonPied++; }
       if (e.type === 'controle' && e.clip) {
         vusClips.add(e.clip);
         if (e.clip === 'receive') { if (e.sj < 1) receiveArret++; continue; }
@@ -817,7 +836,14 @@ function tacle(graine: number, deFace: boolean) {
   essai('sombrero en course', { type: 'sombrero' }, (m) => poserJ(m, -3, 2.2), (_m, d) => d.y >= 1.4);
   essai('feinte', { type: 'feinte', dx: 1, dz: 0 }, (m) => poserJ(m, 0, 1.6), (_m, d) => d.plante >= 0.3);
   essai('passement', { type: 'passement', dx: 1, dz: 0 }, (m) => poserJ(m, -3, 1.9), (m, d) => d.plante >= 0.3 && !!m.joueurs[4].figure);
-  essai('petit pont', { type: 'petitPont' }, (m) => { poserJ(m, -2, 1.1); m.joueurs[6].phase = 0.25; m.joueurs[6].v.z = 2; m.joueurs[6].int = { ...m.joueurs[6].int }; }, (m, d) => d.passe === true && m.balle.p.z < m.joueurs[6].p.z);
+  // (22/12 : la touche part quand le pied y est, 0,1 à 0,2 s après la commande ; le petit pont se juge donc sur toute la foulée du
+  // défenseur : jambes écartées, la balle passe derrière lui ; jambes serrées, il l'arrête)
+  let ponts = 0;
+  const foulees = [0, 0.125, 0.25, 0.375, 0.5, 0.75];
+  for (const ph of foulees) essai(`petit pont (foulée ${ph})`, { type: 'petitPont' }, (m) => { poserJ(m, -2, 1.3); m.joueurs[6].phase = ph; m.joueurs[6].v.z = 2; m.joueurs[6].int = { ...m.joueurs[6].int }; },
+    (m, d) => { if (d.passe) ponts++; return d.passe === false || (d.passe === true && m.balle.p.z < m.joueurs[6].p.z); });
+  ok &&= ponts >= foulees.length / 2 && ponts < foulees.length;
+  res['petits ponts passés'] = `${ponts}/${foulees.length}`;
   verifier('Gestes techniques', ok, Object.entries(res).map(([k, v]) => `${k} ${v}`).join(' ; '));
 }
 
@@ -1184,7 +1210,13 @@ const balleA = (m: Any, x: number, z: number, vx = 0, vz = 0, pos: number | null
   const suivis = execSync('git ls-files public', { cwd: RACINE, encoding: 'utf8' }).split('\n').filter(Boolean);
   // (les seuls modèles en clair autorisés : décors et corps Quaternius CC0, et le neutral_idle.fbx signalé dans #25)
   const permis = /^public\/jeu\/(plateau|chars\/(homme|femme))|^public\/assets\/mixamo\/neutral_idle\.fbx$|^public\/sponsoring\//;
-  const clairs = suivis.filter((f) => /\.(fbx|glb|gltf)$/i.test(f) && !permis.test(f) && /anim|mixamo|jeu/i.test(f));
+  // (22/12) les têtes des joueurs sont des GLB sans aucune animation : on lit leur en-tête, seul un GLB animé est refusé
+  const anime = (f: string) => {
+    if (!/\.glb$/i.test(f)) return true;
+    const o = fs.readFileSync(path.join(RACINE, f));
+    return (JSON.parse(o.toString('utf8', 20, 20 + o.readUInt32LE(12))).animations ?? []).length > 0;
+  };
+  const clairs = suivis.filter((f) => /\.(fbx|glb|gltf)$/i.test(f) && !permis.test(f) && /anim|mixamo|jeu/i.test(f) && anime(f));
   const nouveaux = ['slide', 'getup_dos', 'trap', 'stall', 'kickup', 'head_std', 'fall_side', 'k_low_l', 'k_low_r', 'k_high'];
   const manque = nouveaux.filter((k) => !CLIPS[k]);
   verifier('Mesures des clips en .pak', !enClair && refuse && abimeRefuse && perimes.length === 0 && clairs.length === 0 && manque.length === 0,

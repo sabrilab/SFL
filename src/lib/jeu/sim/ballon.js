@@ -32,6 +32,7 @@ export function creerBalle() {
     p: { x: 0, y: R, z: 0 }, v: { x: 0, y: 0, z: 0 }, w: { x: 0, y: 0, z: 0 },
     garde: null,          // le gardien qui la tient (index), ou null
     dernier: null, dernierT: -9, // le dernier joueur à l'avoir touchée, et quand
+    priseT: -9,           // (22/12) quand un tacle debout l'a prise au porteur (contacts.js, vientDePrendre)
     possesseur: null,     // le joueur qui la conduit (dernier toucher contrôlé), ou null
     recepteur: null,      // le destinataire d'une passe en cours
     tir: null,            // la frappe en cours vers un but : { e (équipe qui frappe), t0 }
