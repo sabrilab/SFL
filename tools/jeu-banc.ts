@@ -1510,12 +1510,12 @@ const balleA = (m: Any, x: number, z: number, vx = 0, vz = 0, pos: number | null
     const pres = niveauFoule({ balle: { p: { z: 14 }, tir: null } }), loin = niveauFoule({ balle: { p: { z: 0 }, tir: null } }), tir = niveauFoule({ balle: { p: { z: 10 }, tir: { e: 0 } } });
     verifier('Son : chaque événement a son son', cpt.frappe === frappes && (cpt.clameur ?? 0) === buts && fins === 1 && (cpt.rebond ?? 0) > 0 && (cpt.panneau ?? 0) > 0 && (cpt.filet ?? 0) > 0 && borne && pres > loin && tir > pres,
       `${Object.entries(cpt).map(([k, v]) => `${k} ${v}`).join(', ')} ; ${frappes} frappes, ${buts} buts → clameurs ; sifflet de fin ${fins} ; volumes dans [0, 1] : ${borne ? 'oui' : 'NON'} ; rumeur loin ${f2(loin)} < près d'un but ${f2(pres)} < frappe ${f2(tir)}`);
-    // (17/12) l'habillage de la diffusion (diffusion.tsx) se compte avec la page
-    const page = fs.readFileSync(path.join(RACINE, 'src/app/jouer/page.tsx'), 'utf8') + fs.readFileSync(path.join(RACINE, 'src/app/jouer/diffusion.tsx'), 'utf8');
+    // (17/12) l'habillage de la diffusion (diffusion.tsx) se compte avec la page ; (22/12) l'écran des compositions aussi
+    const page = fs.readFileSync(path.join(RACINE, 'src/app/jouer/page.tsx'), 'utf8') + fs.readFileSync(path.join(RACINE, 'src/app/jouer/diffusion.tsx'), 'utf8') + fs.readFileSync(path.join(RACINE, 'src/app/jouer/compo.tsx'), 'utf8');
     const match = fs.readFileSync(path.join(RACINE, 'src/lib/jeu/match.js'), 'utf8');
     const { POLICE_SCORE, POLICES, CLASSE_SCORE }: Any = Pol;
     const restes = (page.match(/var\(--font-anton\)/g) ?? []).length;
-    verifier('Police du score en un seul endroit', POLICE_SCORE === 'anton' && CLASSE_SCORE === POLICES.anton.classe && (page.match(/CLASSE_SCORE\)/g) ?? []).length === 19 /* (17/12 : 10 dans la page, dont les 5 de l'arrivée de l'hippodrome, + les 9 de l'habillage de la diffusion) */ && restes === 0 && /POLICES\[POLICE_SCORE\]/.test(match) && !!POLICES.inter,
+    verifier('Police du score en un seul endroit', POLICE_SCORE === 'anton' && CLASSE_SCORE === POLICES.anton.classe && (page.match(/CLASSE_SCORE\)/g) ?? []).length === 21 /* (22/12 : 9 dans la page, dont les 5 de l'arrivée de l'hippodrome, 10 dans diffusion.tsx, 2 dans compo.tsx) */ && restes === 0 && /POLICES\[POLICE_SCORE\]/.test(match) && !!POLICES.inter,
       `police.js : « ${POLICE_SCORE} » (Inter 800 prête : « inter ») ; page.tsx et diffusion.tsx : ${(page.match(/CLASSE_SCORE\)/g) ?? []).length} usages de CLASSE_SCORE, ${restes} font-anton en dur ; le cube lit POLICES[POLICE_SCORE]`);
   }
 }
