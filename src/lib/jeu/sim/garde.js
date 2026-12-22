@@ -22,7 +22,7 @@ const enrouler = (a) => { let d = a; while (d > Math.PI) d -= 2 * Math.PI; while
 
 export const GARDE = {
   pousse: 11, frein: 13,       // m/s² : il se lance, il s'arrête ou repart de l'autre côté
-  premier: 1.9,                // et le premier appui, pour celui qu'une main dirige : autant de fois plus fort, jusqu'à 1,4 m/s
+  premier: 1.9, main: 1.35,    // pour celui qu'une main dirige : son premier appui, autant de fois plus fort jusqu'à 1,4 m/s ; et son freinage
   leve: 0.66,                  // la phase du pied qui se lève au départ…
   pied: 0.5, lance: 1.2,       // … et celle du pied qui va prendre un freinage de plus de 1,2 m/s
 };
@@ -75,8 +75,8 @@ export function pasGarde(j, hv, vc, acc, repos, dt) {
   if (d < 1e-6) return s0;
   // (il freine plus fort qu'il ne pousse : la part de son élan qui s'oppose à ce qu'il veut)
   const contre = s0 > 0.05 ? clamp(-(dx * j.v.x + dz * j.v.z) / (d * s0), 0, 1) : 0;
-  const main = s0 < 1.4 && (j.int?.stickHumain ?? 0) > 0.5 ? GARDE.premier : 1;
-  const a = j.gA = (GARDE.pousse * j.k.vif * (j.heurt > 0 ? C.heurt.a : main) * (1 - contre) + GARDE.frein * contre) * acc, k = Math.min(1, (a * dt) / d);
+  const main = (j.int?.stickHumain ?? 0) > 0.5;
+  const a = j.gA = (GARDE.pousse * j.k.vif * (j.heurt > 0 ? C.heurt.a : main && s0 < 1.4 ? GARDE.premier : 1) * (1 - contre) + GARDE.frein * (main ? GARDE.main : 1) * contre) * acc, k = Math.min(1, (a * dt) / d);
   j.v.x += dx * k; j.v.z += dz * k;
   return hypot(j.v.x, j.v.z);
 }

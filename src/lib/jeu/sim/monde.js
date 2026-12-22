@@ -56,6 +56,7 @@ import { demanderTacle, pasTacle } from './tacles.js';
 import { pasGardien, pasCorpsGardien, contactGardien, tenirBalle, donnerAuGardien } from './gardien.js';
 import { pasIA, intentionVide, conduire, aller, contourner, auDevant } from './ia.js';
 import { pasIADuel } from './duel.js';
+import { gardeAuto } from './defense.js';
 import { demanderFigure, pasDribble, pasFigure, finFigure, figurePerdue, credule } from './dribbles.js';
 import { acos, atan2, cos, hypot, sin } from './maths.js';
 import { exigerMesures, CLIPS } from './clips.js';
@@ -1136,6 +1137,8 @@ export function pas(m, entrees = null) {
       noterVeut(m, j, j.int);
       const p = porteur(m);
       if (entrees[e].presse && (!p || p.e !== e)) presser(m, j);
+      // (22/12) près d'un porteur lent, il se met en garde tout seul (sim/defense.js)
+      else if (p && p.e !== e && !j.int.contenir && m.aides[e] >= 1 && !p.gardien) gardeAuto(m, j, p);
       // (17/12 soir, l'aide à la récupération) le porteur d'en face à portée, la balle devant son pied : il la reprend
       // debout sans qu'on appuie (le bouton reste : il la tente de plus loin et quand on veut)
       const AH = JEU.aideHumain;
