@@ -58,7 +58,7 @@ const matEtoile = (uT, uH) => new THREE.ShaderMaterial({ transparent: true, dept
   vertexShader: `attribute vec2 aK; uniform float uT, uH; varying float vA;
 void main() {
   vec4 p = modelViewMatrix * vec4(position, 1.); float b = .5 + .5 * sin(uT * 2.7 + aK.x * 6.283); vA = min(aK.y, 1.) * (.5 + .5 * b); p.xyz *= 1. - min(.3, .28 * length(p.xyz)) / max(length(p.xyz), .01);
-  gl_Position = projectionMatrix * p; gl_PointSize = aK.y < .01 ? 0. : uH * projectionMatrix[1][1] * (.17 + .05 * b) * aK.y / max(.35, -p.z);
+  gl_Position = projectionMatrix * p; gl_PointSize = aK.y < .01 ? 0. : uH * projectionMatrix[1][1] * (.22 + .07 * b) * aK.y / max(.35, -p.z);
 }`,
   fragmentShader: `varying float vA;
 void main() {
@@ -81,7 +81,7 @@ export function creerVueTresors({ reduit = false, reste }) {
     }
     geo.setAttribute('position', new THREE.BufferAttribute(P, 3)); t.attr = new THREE.BufferAttribute(K, 2); t.attr.setUsage(THREE.DynamicDrawUsage); geo.setAttribute('aK', t.attr); t.points = new THREE.Points(geo, etoile); t.points.frustumCulled = false; t.points.renderOrder = 6; g.add(t.points); vues.set(q, t); regler(q); t.voulu.forEach((v, k) => { K[k * 2 + 1] = v; });
   }
-  function demonter(q) { const t = vues.get(q); if (!t) return; vues.delete(q); if (gerbe?.t0 === t) { gerbe = null; pieces.visible = false; } pieces.parent === t.g && pieces.removeFromParent(); t.points.geometry.dispose(); t.points.removeFromParent(); t.mesh?.material.dispose(); t.mesh?.removeFromParent(); t.pose?.removeFromParent(); }
+  function demonter(q) { const t = vues.get(q); if (!t) return; vues.delete(q); if (gerbe?.t0 === t) { gerbe = null; pieces.visible = false; } if (pieces.parent === t.g) pieces.removeFromParent(); t.points.geometry.dispose(); t.points.removeFromParent(); t.mesh?.material.dispose(); t.mesh?.removeFromParent(); t.pose?.removeFromParent(); }
   /** Relit ce qu'il reste chez q. */
   function regler(q) {
     const t = vues.get(q); if (!t) return; const R = reste(q), F = q.atelier.fouilles; F.forEach((f, k) => { t.voulu[k] = R.endroits.includes(f.id) ? 1 : 0; }); t.voulu[F.length] = R.tresor && t.mesh ? 0.8 : 0; if (t.mesh && !t.envol) t.mesh.visible = t.pose.visible = !!R.tresor;
@@ -99,7 +99,7 @@ export function creerVueTresors({ reduit = false, reste }) {
     gerbe = { t0: t, t: 0, f, v, x: f.ox * m, y: f.y + 0.05, z: f.oz, k, grand: n === 0 }; t.g.add(pieces); pieces.visible = nb > 0; pieces.count = nb;
   }
   /** Le trésor quitte sa place et vient dans la main. */
-  function envoler(q) { const t = vues.get(q); if (!t?.mesh) return; t.envol = { u: 0, x: t.mesh.position.x, y: t.mesh.position.y, z: t.mesh.position.z }; t.pose.visible = false; if (reduit) t.envol.u = 0.98; }
+  function envoler(q) { const t = vues.get(q); if (!t?.mesh) return; t.envol = { u: 0, x: t.mesh.position.x, y: t.mesh.position.y, z: t.mesh.position.z }; t.mesh.visible = true; t.pose.visible = false; if (reduit) t.envol.u = 0.98; }
 
   /** Une image. main : la main du joueur ; coeur : sa poitrine (dans le monde). */
   function maj(dt, main, coeur) {

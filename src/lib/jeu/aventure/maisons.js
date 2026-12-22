@@ -5,7 +5,7 @@
 // garde son intérieur et ses couleurs d'une visite à l'autre.
 import { atterrir } from './places.js';
 import { tresorDe } from './collection.js';
-import { PORTE } from './pieces/plans.js';
+import { PORTE } from './pieces/murs.js';
 
 /** Combien de maisons s'ouvrent dans chaque ville, et leurs plans (pieces/plans.js). */
 export const OUVERTES = { roubaix: 18, marcq: 5, peronne: 5, rio: 8, tokyo: 8 };

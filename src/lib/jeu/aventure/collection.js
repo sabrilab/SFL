@@ -38,6 +38,11 @@ export const tresorDe = (ville, monde, k) => TRESORS[monde][(k + (DECALE[ville] 
 
 /** Un tirage entre 0 et 1, toujours le même pour le même texte. */
 function part(s) { let h = 2166136261; for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619); h = Math.imul(h ^ (h >>> 15), 2246822519); h = Math.imul(h ^ (h >>> 13), 3266489917); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; }
+/** Les endroits à fouiller de chaque pièce (pieces/plans.js ; le banc vérifie que ce sont bien les mêmes). */
+export const ENDROITS = {
+  sejour: ['vide-poche', 'meuble-tele', 'canape', 'cheminee'], cuisine: ['boite', 'frigo', 'buffet', 'panier'], garage: ['babyfoot', 'etabli', 'caisse', 'casier'],
+  sala: ['canape', 'meuble-tele', 'hamac', 'surdo', 'glaciere'], washitsu: ['geta', 'table', 'tokonoma', 'tansu'], studio: ['bureau', 'borne', 'lit', 'etagere'],
+};
 export const PLAFOND = 2; // (points d'artefact par statistique, toutes maisons confondues)
 /** Ce que cache un endroit ce jour-là : { type: 'pieces', n } ou { type: 'artefact', artefact }. */
 export function contenu(lieu, endroit, jour) {
@@ -62,5 +67,5 @@ export function prendre(p, id, jour) {
   const t = tresor(id); if (!t || possede(p, id)) return null; let q = { ...p, tresors: { ...p.tresors, [id]: jour } }; const n = combien(q, t.monde), sur = TRESORS[t.monde].length, o = n === sur ? prime(t.monde) : null;
   if (o && !q.objets.includes(o.id)) q = { ...q, objets: [...q.objets, o.id] }; return { p: q, trouve: { type: 'tresor', tresor: t, n, sur, prime: o } };
 }
-/** Ce qu'il reste dans une maison ({ id, tresor, atelier }) : combien d'endroits à fouiller, et le trésor s'il y est encore. */
-export const reste = (p, lieu, jour, endroits) => ({ endroits: endroits.filter((e) => !vide(p, lieu.id, e, jour)), tresor: lieu.tresor && !possede(p, lieu.tresor) ? lieu.tresor : null });
+/** Ce qu'il reste dans une maison ({ id, plan, tresor }) : les endroits à fouiller, et le trésor s'il y est encore. */
+export const reste = (p, lieu, jour) => ({ endroits: (ENDROITS[lieu.plan] ?? []).filter((e) => !vide(p, lieu.id, e, jour)), tresor: lieu.tresor && !possede(p, lieu.tresor) ? lieu.tresor : null });

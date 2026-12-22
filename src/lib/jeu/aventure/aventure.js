@@ -85,7 +85,7 @@ export async function creerAventure(boite, { apparence = null, progression, mond
   // les gens de la ville : ceux de la ville montée (foule), et leurs corps, gardés d'une ville à l'autre
   const vueP = creerVuePassants({ scene, monde, eclaire }); let foule = null, seme = null;
   // les maisons où l'on entre (maisons.js) : leurs portes, leurs pièces (maisons-vue.js) ; la ville percée de ces portes (seuils.js)
-  const vueM = creerVueMaisons({ renderer, scene, U, monde, fin, reduit, reste: (q) => reste(prog, q, jourDe(), q.atelier.fouilles.map((f) => f.id)) }); let seuils = null, jour = { expo: 1, part: 0 };
+  const vueM = creerVueMaisons({ renderer, scene, U, monde, fin, reduit, reste: (q) => reste(prog, q, jourDe()) }); let seuils = null, jour = { expo: 1, part: 0 };
   // les photos des environs arrivent pendant la chute, la plus utile d'abord
   villes.reduce((p, n) => p.then(() => (fini ? null : sol.autour(n))), Promise.resolve()).catch(() => {});
 
