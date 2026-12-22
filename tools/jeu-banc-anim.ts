@@ -133,7 +133,8 @@ const ATTENDUS_CLIPS = ['getup_dos', 'getup_ventre', 'trap|trap_l', 'stall|stall
   'kickup|kickup_l', 'k_catch_std', 'k_high', 'k_low_l|k_low_r', 'c_thumbs', 'shoot2|shoot2_l', 'volley|header2|head_std',
   // (gestes trouvés dans aeriea) la poitrine (22/12 : la roulette, la feinte de corps, les passes et les frappes au sol sont dessinées,
   // sim/frappes.js ; strike_run ne sert plus qu'à la frappe qui emmène le joueur en ville, aventure/balade.js)
-  'chest', 'start', 'stop_r', 'volte_l|volte_r'];
+  // (22/12, au soir : la poitrine aussi est dessinée, sim/aeriens.js ; son clip « chest » n'est plus qu'un dernier recours)
+  'start', 'stop_r', 'volte_l|volte_r'];
 const vus = new Set<string>(), clipsVus = new Set<string>(), figuresVues = new Set<string>();
 const glisse: number[] = [];       // vitesse au sol d'un pied tenu (m/s)
 const glisseParEtat: Record<string, number[]> = {};
