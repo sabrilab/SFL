@@ -36,7 +36,7 @@ export function geometrieTete(geo, mesures, G = GABARIT) {
     if (D.oeil[k]) { const c = x < 0 ? 0 : 1; p.set(place(x, y, z), k * 3); uv[k * 2] = (c * (TAILLE.oeil + 8) + (((x - (c ? 1 : -1) * OEIL.x) / OEIL.r) * 0.5 + 0.5) * TAILLE.oeil) / TAILLE.l; uv[k * 2 + 1] = (TAILLE.tete + (0.5 - ((y - OEIL.y) / OEIL.r) * 0.5) * TAILLE.oeil) / TAILLE.h; }
     else {
       // la barbe : un relief, plus épais au menton
-      const b = mesures.barbe ? barbe(x, y, z) * mesures.barbe * 0.42 * (0.5 + 0.7 * Math.max(0, z) / 0.12) : 0;
+      const b = mesures.barbe ? barbe(x, y, z) * mesures.barbe * 0.24 * (0.5 + 0.7 * Math.max(0, z) / 0.12) : 0;
       place(x, y, z); p.set([q[0] + N[k * 3] * b, q[1] + N[k * 3 + 1] * b, q[2] + N[k * 3 + 2] * b], k * 3); uv[k * 2] = TX(u); uv[k * 2 + 1] = TY(v);
     }
     uv1[k * 2] = u; uv1[k * 2 + 1] = v;
@@ -60,11 +60,11 @@ export function geometrieTete(geo, mesures, G = GABARIT) {
 //   pas : l'écart entre deux mèches ; long, large : leur taille (m) ; leve : ce qu'elles montent ; tour : de combien elles
 //   s'enroulent (rad) ; sens : d'où elles vont ; brins : combien de pas le long.
 const MECHES = {
-  boucles: { pas: 0.0096, long: 0.028, large: 0.0088, leve: 0.006, tour: 3.4, sens: 'hasard' },
+  boucles: { pas: 0.0118, long: 0.034, large: 0.0118, leve: 0.007, tour: 2.7, sens: 'hasard' },
   touffe: { pas: 0.012, long: 0.036, large: 0.0088, leve: 0.012, tour: 3.4, sens: 'avant' },
   criniere: { pas: 0.0135, long: 0.05, large: 0.0095, leve: 0.012, tour: 2.8, sens: 'bas' },
   afro: { pas: 0.0105, long: 0.018, large: 0.0078, leve: 0.006, tour: 4, sens: 'hasard' },
-  meche: { pas: 0.0125, long: 0.075, large: 0.0098, leve: 0.008, tour: 0.35, sens: 'arriere' },
+  meche: { pas: 0.0145, long: 0.085, large: 0.0135, leve: 0.008, tour: 0.35, sens: 'arriere' },
   court: { pas: 0.0095, long: 0.03, large: 0.0066, leve: 0.004, tour: 0.4, sens: 'avant' },
   long: { pas: 0.013, long: 0.12, large: 0.0095, leve: 0.004, tour: 0.3, sens: 'bas' },
 };
@@ -86,7 +86,7 @@ function coiffer({ B, N, uv, si, sw, cuir, place, q, mesures }) {
     cand.sort((a, b) => a[2] - b[2]); const pris = [], P3 = [0, 0, 0], N3 = [0, 0, 0], T3 = [0, 0, 0], K3 = [0, 0, 0]; let pres = 0;
     // le crâne au plus près d'un point : sa surface (moyenne de ses voisins), sa normale
     const coller = (x, y, z) => { let w = 0, best = 9; P3.fill(0); N3.fill(0); for (const k of de.keys()) { const dx = B[k * 3] - x, dy = B[k * 3 + 1] - y, dz = B[k * 3 + 2] - z, d = dx * dx + dy * dy + dz * dz; if (d < best) { best = d; pres = k; } if (d > 4e-4) continue; const v = Math.exp(-d / 4e-5); w += v; for (let j = 0; j < 3; j++) { P3[j] += v * B[k * 3 + j]; N3[j] += v * N[k * 3 + j]; } } if (w < 1e-6) return false; for (let j = 0; j < 3; j++) P3[j] /= w; const l = Math.hypot(...N3) || 1; for (let j = 0; j < 3; j++) N3[j] /= l; const d = (x - P3[0]) * N3[0] + (y - P3[1]) * N3[1] + (z - P3[2]) * N3[2]; P3[0] = x - d * N3[0]; P3[1] = y - d * N3[1]; P3[2] = z - d * N3[2]; return true; };
-    const SEG = 6, TR = 6;
+    const SEG = 8, TR = 10; // (la section est striée : des brins peignés dans la mèche)
     for (const [k, , r] of cand) {
       const x0 = B[k * 3], y0 = B[k * 3 + 1], z0 = B[k * 3 + 2]; if (pris.some((a) => (a[0] - x0) ** 2 + (a[1] - y0) ** 2 + (a[2] - z0) ** 2 < S.pas * S.pas)) continue; pris.push([x0, y0, z0]);
       let x = x0, y = y0, z = z0; const L = S.long * (0.8 + 0.45 * alea(k + 5)), tour = S.tour * (alea(k + 9) < 0.5 ? -1 : 1) * (0.75 + 0.5 * alea(k + 3)), V0 = SENS[S.sens](x0, y0, z0, r), rangs = [];
@@ -98,7 +98,7 @@ function coiffer({ B, N, uv, si, sw, cuir, place, q, mesures }) {
         const a = tour * (t - 0.2), ca = Math.cos(a), sa = Math.sin(a); K3[0] = N3[1] * T3[2] - N3[2] * T3[1]; K3[1] = N3[2] * T3[0] - N3[0] * T3[2]; K3[2] = N3[0] * T3[1] - N3[1] * T3[0];
         for (let j = 0; j < 3; j++) { const v = T3[j]; T3[j] = v * ca + K3[j] * sa; K3[j] = K3[j] * ca - v * sa; }
         const { h } = haut(P3[0], P3[1], P3[2]), w = S.large * Math.sqrt(Math.max(0.02, Math.sin(Math.PI * Math.min(0.985, 0.14 + 0.85 * t)))) * (0.85 + 0.3 * alea(k + 1)), e = Math.max(h, 0.002) * 0.62 + S.leve * Math.sin(Math.PI * Math.min(1, 0.15 + 0.85 * t)) * (0.7 + 0.6 * alea(k + 2)) - 0.0012, rang = [];
-        for (let c = 0; c <= TR; c++) { const b = (Math.PI * c) / TR, cote = Math.cos(b) * w, sur = Math.sin(b) * w * 0.8; rang.push(point(P3[0], P3[1], P3[2], [N3[0] * (e + sur) + K3[0] * cote, N3[1] * (e + sur) + K3[1] * cote, N3[2] * (e + sur) + K3[2] * cote], 1, pres, 0.62 + 0.75 * Math.sin(b) * (0.75 + 0.25 * t) + 0.12 * (alea(k + 4) - 0.5), plein)); }
+        for (let c = 0; c <= TR; c++) { const b = (Math.PI * c) / TR, cote = Math.cos(b) * w, strie = 0.5 + 0.5 * Math.cos(b * 6 + alea(k) * 6 + t * 1.5), sur = Math.sin(b) * w * (0.76 + 0.06 * strie); rang.push(point(P3[0], P3[1], P3[2], [N3[0] * (e + sur) + K3[0] * cote, N3[1] * (e + sur) + K3[1] * cote, N3[2] * (e + sur) + K3[2] * cote], 1, pres, (0.4 + 0.95 * Math.sin(b) * (0.55 + 0.45 * t)) * (0.72 + 0.42 * strie) + 0.12 * (alea(k + 4) - 0.5), plein)); }
         rangs.push(rang); x = P3[0] + (T3[0] * L) / SEG; y = P3[1] + (T3[1] * L) / SEG; z = P3[2] + (T3[2] * L) / SEG;
       }
       if (ok) for (let i = 1; i < rangs.length; i++) for (let c = 0; c < TR; c++) { const a = rangs[i - 1][c], b = rangs[i - 1][c + 1], e = rangs[i][c], f = rangs[i][c + 1]; X.push(a, b, e, b, f, e); }

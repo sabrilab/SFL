@@ -31,7 +31,7 @@ partPeau = V * net( dV - 0.0185 );
 // les coutures : l'emmanchure, le côté, l'ourlet du bas et des manches
 float cE = creux( pX - ( 0.186 - 0.35 * ( pY - 1.42 ) * step( pY, 1.42 ) ), 0.0016 ) * step( 1.2, pY ), cC = creux( vPose.z + 0.012, 0.0014 ) * step( pX, 0.2 ) * step( pY, 1.27 ) * step( 0.08, pX ), cO = creux( pY - uBas - 0.02, 0.0011 ), cS = creux( dM - 0.0475, 0.0011 );
 float couture = max( max( cE, cC ), max( cO, cS ) ) * ( 1.0 - col );
-hTissu = 0.0019 * smoothstep( - 0.0012, 0.0022, dC ) * ( 1.0 - V * smoothstep( 0.0165, 0.0195, dV ) ) - 0.0011 * couture + 0.0007 * smoothstep( 0.02, 0.018, pY - uBas ) + 0.0007 * smoothstep( 0.0475, 0.0455, dM );
+hTissu = 0.00004 * sin( vPose.x * 2600.0 ) * sin( pY * 2600.0 ) * smoothstep( 0.0007, 0.0003, fwidth( pY ) + fwidth( vPose.x ) ) + 0.0019 * smoothstep( - 0.0012, 0.0022, dC ) * ( 1.0 - V * smoothstep( 0.0165, 0.0195, dV ) ) - 0.0011 * couture + 0.0007 * smoothstep( 0.02, 0.018, pY - uBas ) + 0.0007 * smoothstep( 0.0475, 0.0455, dM );
 cT *= 1.0 - 0.4 * couture - 0.35 * creux( dC, 0.0012 ) * ( 1.0 - partPeau );
 if ( vPose.z > 0.0 && manche < 0.5 ) {
   vec2 q = vec2( ( vPose.x - ${M.sfl.x.toFixed(3)} ) / ${M.sfl.l.toFixed(3)} + 0.5, 0.5 - ( pY - ${M.poitrine.toFixed(3)} ) / uTailles.x ); vec4 L = texture2D( uSfl, q ); float dq = step( abs( q.x - 0.5 ), 0.5 ) * step( abs( q.y - 0.5 ), 0.5 ); cT = mix( cT, L.rgb, L.a * dq ); hTissu += 0.0005 * L.a * dq;
@@ -39,7 +39,7 @@ if ( vPose.z > 0.0 && manche < 0.5 ) {
 }
 if ( uNumOn > 0.5 && dos > 0.5 && manche < 0.5 ) { vec2 n = vec2( 0.5 - vPose.x / uNumY.y, 0.5 - ( pY - uNumY.x ) / uNumY.z ); if ( n.x > 0.0 && n.x < 1.0 && n.y > 0.0 && n.y < 1.0 ) cT = mix( cT, cNum, texture2D( uNum, n ).a ); }
 cT = mix( cT, uPeau * ( 1.0 - 0.45 * smoothstep( 0.008, 0.0, V * dV - 0.0185 ) ), partPeau );
-if ( ! gl_FrontFacing ) { cT = mix( cT, cFond, partPeau ) * 0.4; partPeau = 0.0; }
+if ( ! gl_FrontFacing ) { cT = mix( cT, cFond, partPeau ) * mix( 1.0, 0.4, smoothstep( 0.045, 0.07, pY - uBas ) ); partPeau = 0.0; }
 diffuseColor.rgb = cT;`;
 
 const SHORT = `
@@ -50,7 +50,7 @@ diffuseColor.rgb = cFond * ( 1.0 - 0.35 * couture ); if ( ! gl_FrontFacing ) dif
 
 /** Coud une pièce : la matière (à ce joueur seul) reçoit ses couleurs et son relief. genre : maillot ou short ; bas : la hauteur de son ourlet. */
 async function coudre(m, genre, { kit, peau, numero, bas }) {
-  const K = KITS[kit] ?? KITS.noirs, U = { cFond: { value: genre === 'short' ? lin([20, 20, 22]) : lin(K.fond) }, uBas: { value: bas } };
+  const K = KITS[kit] ?? KITS.noirs, U = { cFond: { value: genre === 'short' ? lin([34, 34, 37]) : lin(K.fond) }, uBas: { value: bas } };
   if (genre === 'maillot') {
     const L = await chargerLogos(), b = L.bola[K.logo ?? kit] ?? L.bola.noirs;
     Object.assign(U, { cRaie: { value: lin(K.rayure) }, cLis: { value: lin(K.lisere) }, cNum: { value: new THREE.Color(K.num) }, uPeau: { value: peau }, uSfl: { value: await toileLogo('sfl', () => L.sfl) }, uBola: { value: await toileLogo('bola-' + (K.logo ?? kit), () => b) },
@@ -65,7 +65,7 @@ async function coudre(m, genre, { kit, peau, numero, bas }) {
       .replace('#include <map_fragment>', genre === 'maillot' ? MAILLOT : SHORT)
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nnormal = relief( normal, hTissu, faceDirection );');
   };
-  m.customProgramCacheKey = () => `${cle}|bola-couture-v3:${genre}`; m.needsUpdate = true; return m;
+  m.customProgramCacheKey = () => `${cle}|bola-couture-v6:${genre}`; m.needsUpdate = true; return m;
 }
 
 /** Ce que la couture lit : la place de chaque point à la pose de liaison, et sa distance à l'encolure. */

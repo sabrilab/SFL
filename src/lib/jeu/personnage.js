@@ -14,7 +14,7 @@ import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { loadPak } from './pak.js';
 import { makeRig, clipsFor, boneKey } from './library.js';
-import { GABARIT, sculpter, couper, carrer, defroisser } from './silhouette.js';
+import { GABARIT, sculpter, couper, carrer, defroisser, affiner } from './silhouette.js';
 import { creerTissu, poidsTissu } from './tissu.js';
 import { coudreTenue } from './couture.js';
 import { decouper, geometrieTete } from './tete-joueur.js';
@@ -371,6 +371,12 @@ function habiller(o, tenue, peau = null) {
 }
 
 /** Le nouveau modèle (23/12) : chaque pièce resculptée au gabarit G ; le bras sort de la manche ; la tête et les cheveux du joueur sont cousus au même squelette. */
+/** Sur la tête peinte, ce qui est sombre (barbe, sourcils, cheveux ras) est du poil : mat, sans le reflet de la peau. */
+function poilMat(m) {
+  const avant = m.onBeforeCompile, cle = m.customProgramCacheKey?.() ?? '';
+  m.onBeforeCompile = (s, r) => { avant?.call(m, s, r); s.fragmentShader = s.fragmentShader.replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n\troughnessFactor = mix( 1.0, roughnessFactor, smoothstep( 0.012, 0.09, dot( diffuseColor.rgb, vec3( 0.3, 0.59, 0.11 ) ) ) );'); };
+  m.customProgramCacheKey = () => `${cle}|bola-poil-v1`; m.needsUpdate = true; return m;
+}
 function habillerNeuf(corps, neuf, G, peau, squelette) {
   const pieces = [], vets = { sources: {} }; corps.traverse((o) => { if (o.isSkinnedMesh && o.visible) pieces.push(o); });
   const ajouter = (geo, mat, modele, nom) => { const m = new THREE.SkinnedMesh(geo, mat); m.name = nom; m.castShadow = true; m.frustumCulled = false; modele.parent.add(m); m.position.copy(modele.position); m.quaternion.copy(modele.quaternion); m.scale.copy(modele.scale); m.bind(squelette, modele.bindMatrix); return m; };
@@ -382,9 +388,9 @@ function habillerNeuf(corps, neuf, G, peau, squelette) {
     } else if (/body/.test(n)) {
       const D = decouper(source), t = geometrieTete(source, neuf.mesures, G), map = neuf.image; map.colorSpace = THREE.SRGBColorSpace; map.flipY = false; map.anisotropy = 4;
       const reste = new THREE.BufferGeometry(); for (const [k, a] of Object.entries(source.attributes)) reste.setAttribute(k, a); reste.setIndex(D.corps);
-      ajouter(t.tete, matiere(new THREE.MeshStandardMaterial({ map }), 'peau'), o, 'neuf_tete');
+      ajouter(t.tete, poilMat(matiere(new THREE.MeshStandardMaterial({ map }), 'peau')), o, 'neuf_tete');
       if (t.cheveux) ajouter(t.cheveux, matiere(new THREE.MeshStandardMaterial({ map, vertexColors: true }), 'cheveux'), o, 'neuf_cheveux');
-      const nu = matiere(o.material.clone(), 'peau'); nu.map = null; nu.color.copy(peau); o.material = nu; o.geometry = sculpter(reste, (x, y) => (y > 1 ? 'bras' : 'jambe'), G);
+      const nu = matiere(o.material.clone(), 'peau'); nu.map = nu.normalMap = nu.aoMap = nu.roughnessMap = null; nu.color.copy(peau); o.material = nu; o.geometry = sculpter(reste, (x, y) => (y > 1 ? 'bras' : 'jambe'), G);
     } else if (/short/.test(n)) { o.geometry = poidsTissu(sculpter(shortLisse(source), 'short', G), source, 'short'); vets.short = o; vets.sources.short = shortLisse(source); }
     else o.geometry = sculpter(source, /sock/.test(n) ? 'jambe' : 'pied', G);
   }
@@ -394,7 +400,7 @@ const decoupes = new WeakMap(), shorts = new WeakMap();
 const shortLisse = (geo) => { if (!shorts.has(geo)) shorts.set(geo, defroisser(geo, 16, 0.63)); return shorts.get(geo); };
 /** Le maillot du modèle coupé en deux : le vêtement à manches courtes, et le bras nu, qui commence sous la manche. */
 function decoupeMaillot(geo) {
-  if (!decoupes.has(geo)) { const vetement = couper(geo, (x) => 0.37 - Math.abs(x)); decoupes.set(geo, { vetement, lisse: defroisser(vetement, 60, 0.95), bras: couper(geo, (x) => Math.abs(x) - 0.3) }); }
+  if (!decoupes.has(geo)) { const vetement = couper(geo, (x) => 0.37 - Math.abs(x)); decoupes.set(geo, { vetement: affiner(vetement), lisse: affiner(defroisser(vetement, 60, 0.95)), bras: affiner(couper(geo, (x) => Math.abs(x) - 0.3)) }); }
   return decoupes.get(geo);
 }
 
