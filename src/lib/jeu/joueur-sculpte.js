@@ -28,7 +28,7 @@ float hash( vec3 p ) { return fract( sin( dot( p, vec3( 127.1, 311.7, 74.7 ) ) )
 float grain( vec3 p ) { vec3 i = floor( p ), f = fract( p ); f = f * f * ( 3.0 - 2.0 * f ); return mix( mix( mix( hash( i ), hash( i + vec3( 1, 0, 0 ) ), f.x ), mix( hash( i + vec3( 0, 1, 0 ) ), hash( i + vec3( 1, 1, 0 ) ), f.x ), f.y ), mix( mix( hash( i + vec3( 0, 0, 1 ) ), hash( i + vec3( 1, 0, 1 ) ), f.x ), mix( hash( i + vec3( 0, 1, 1 ) ), hash( i + vec3( 1, 1, 1 ) ), f.x ), f.y ), f.z ); }
 float proche( float a ) { return smoothstep( 0.0009, 0.0003, a ); }`;
 const LOGO = `vec4 poseLogo( sampler2D t, vec2 p, vec2 c, vec2 l ) { vec2 q = vec2( ( p.x - c.x ) / l.x + 0.5, 0.5 - ( p.y - c.y ) / l.y ); vec4 L = texture2D( t, q ); L.a *= step( abs( q.x - 0.5 ), 0.5 ) * step( abs( q.y - 0.5 ), 0.5 ); return L; }
-float encolure( vec3 p ) { float ax = abs( p.x ), r = p.y < 1.36 ? 0.5 : ( length( vec2( ax / 0.076, ( p.z + 0.013 ) / ( p.z > - 0.013 ? 0.073 : 0.063 ) ) ) - 1.0 ) * 0.068; return min( r, ( 1.414 + 1.15 * sqrt( ax * ax + 1e-5 ) - p.y ) / 1.52 + 0.12 * ( 1.0 - smoothstep( - 0.025, 0.015, p.z ) ) ); }`;
+float encolure( vec3 p ) { float ax = abs( p.x ), r = p.y < 1.36 ? 0.5 : ( length( vec2( ax / 0.076, ( p.z + 0.013 ) / ( p.z > - 0.013 ? 0.073 : 0.063 ) ) ) - 1.0 ) * 0.068; return min( r, ( 1.4175 + 1.00 * sqrt( ax * ax + 1e-5 ) - p.y ) / 1.414 + 0.12 * ( 1.0 - smoothstep( - 0.025, 0.015, p.z ) ) ); }`;
 
 const PEAU = `
 vec3 c = uPeau; float pr = fwidth( vPose.x ) + fwidth( vPose.y ) + fwidth( vPose.z );
@@ -61,20 +61,20 @@ float pX = abs( vPose.x ), pY = vPose.y, dos = step( vPose.z, 0.0 ), pr = fwidth
 float manche = step( 1.30, pY ) * smoothstep( 0.0, 0.003, pX - bE ), dC = encolure( vPose ), dM = 0.338 - pX, l = ${(M.rayure * 2).toFixed(4)};
 vec3 c = mix( cFond, mix( cFond, cRaie, net( abs( fract( vPose.x / l ) - 0.5 ) * l - l * 0.25 ) ), 1.0 - manche );
 c = mix( c, cLis, manche * ( net( dM - 0.013 ) * net( 0.024 - dM ) + net( dM - 0.032 ) * net( 0.043 - dM ) ) );
-float col = net( 0.0125 - dC ); c = mix( c, cLis, col );
+float col = net( 0.0150 - dC ); c = mix( c, cLis, col );
 float cE = creux( pX - bE, 0.0014 ) * step( 1.30, pY ), cC = creux( vPose.z + 0.006, 0.0013 ) * step( pY, 1.33 ) * step( 0.11, pX ), pts = 0.55 + 0.45 * smoothstep( 0.35, 0.65, abs( fract( ( pX + pY + vPose.z ) * 330.0 ) - 0.5 ) * 2.0 );
-float cO = ( creux( pY - 0.9110, 0.0008 ) + creux( pY - 0.9140, 0.0008 ) ) * pts, cS = manche * ( creux( dM - 0.0100, 0.0008 ) ) * pts, cK = creux( dC - 0.0150, 0.0007 ) * pts;
-float co = max( max( cE, cC ), max( cO, max( cS, cK ) ) ); c *= 1.0 - 0.24 * co - 0.25 * creux( dC - 0.0128, 0.0008 );
-hR += - 0.0009 * co + 0.00007 * sin( vPose.x * 2300.0 ) * sin( pY * 2300.0 ) * proche( pr );
+float cO = creux( pY - 0.9130, 0.0011 ), cS = manche * creux( dM - 0.0115, 0.0011 ), cK = creux( dC - 0.0150, 0.0011 );
+float co = max( max( cE, cC ), max( cO, max( cS, cK ) ) ); c *= 1.0 - 0.24 * co - 0.0 * pts;
+float serge = 0.0; serge = sin( ( pX + pY ) * 1900.0 ) * proche( pr * 0.45 ); c *= 1.0 + 0.030 * serge; c *= vec3( 0.965, 0.99, 1.03 ); hR += - 0.0006 * co * ( 1.0 - col ) + 0.00003 * serge;
 if ( dos < 0.5 && manche < 0.5 ) { vec4 L = poseLogo( uSfl, vPose.xy, vec2( ${M.sfl.x.toFixed(3)}, 1.335 ), uT.xy ); c = mix( c, L.rgb, L.a ); hR += 0.0004 * L.a; L = poseLogo( uBola, vPose.xy, vec2( ${M.bola.x.toFixed(3)}, 1.335 ), uT.zw ); c = mix( c, L.rgb, L.a ); }
 if ( uNumOn > 0.5 && dos > 0.5 && manche < 0.5 ) { vec2 n = vec2( 0.5 - vPose.x / uNumY.y, 0.5 - ( pY - uNumY.x ) / uNumY.z ); if ( n.x > 0.0 && n.x < 1.0 && n.y > 0.0 && n.y < 1.0 ) c = mix( c, cNum, texture2D( uNum, n ).a ); }
-float o = clamp( vOmbre, 0.0, 1.0 ); c *= vec3( pow( o, 0.9 ), pow( o, 0.92 ), pow( o, 0.85 ) ); if ( ! gl_FrontFacing ) c *= 0.35; diffuseColor.rgb = c;`;
+float o = clamp( vOmbre, 0.0, 1.0 ); c *= vec3( pow( o, 0.9 ), pow( o, 0.92 ), pow( o, 0.85 ) ); if ( ! gl_FrontFacing ) c *= ( pX > 0.29 || pY < 0.93 || dC < 0.03 ) ? 0.35 : 0.72; diffuseColor.rgb = c;`;
 const SHORT = `
 float pX = abs( vPose.x ), pY = vPose.y, pr = fwidth( vPose.x ) + fwidth( pY ) + fwidth( vPose.z ), pts = 0.55 + 0.45 * smoothstep( 0.35, 0.65, abs( fract( ( pX + pY + vPose.z ) * 330.0 ) - 0.5 ) * 2.0 );
-float co = max( max( creux( vPose.z - 0.010, 0.0013 ) * step( 0.13, pX ), creux( vPose.x, 0.0013 ) * smoothstep( 0.74, 0.78, pY ) ), ( creux( pY - 0.5960, 0.0008 ) + creux( pY - 0.5990, 0.0008 ) ) * pts ); vec3 c = cFond;
-float bord = net( 0.0055 - abs( pX - 0.196 + 0.0 ) ) * 0.0; c *= 1.0 - 0.5 * co; hR += - 0.0009 * co + 0.00007 * sin( vPose.x * 2100.0 ) * sin( pY * 2100.0 ) * proche( pr );
+float co = max( max( creux( vPose.z - 0.010, 0.0013 ) * step( 0.13, pX ), creux( vPose.x, 0.0013 ) * smoothstep( 0.74, 0.78, pY ) ), creux( pY - 0.5985, 0.0011 ) + 0.0 * pts ); vec3 c = cFond;
+float bord = net( 0.0055 - abs( pX - 0.196 + 0.0 ) ) * 0.0; c *= 1.0 - 0.5 * co; float serge = sin( ( pX + pY ) * 1900.0 ) * proche( pr * 0.45 ); c *= 1.0 + 0.06 * serge; hR += - 0.0006 * co + 0.00003 * serge; c *= mix( 1.0, 0.45, smoothstep( 0.862, 0.892, pY ) );
 if ( vPose.z > 0.0 ) { vec4 L = poseLogo( uSfl, vPose.xy, vec2( 0.150, 0.640 ), uT.xy * 0.75 ); c = mix( c, L.rgb, L.a ); hR += 0.0004 * L.a; }
-float o = clamp( vOmbre, 0.0, 1.0 ); c *= 0.45 + 0.75 * o; if ( ! gl_FrontFacing ) c *= 0.3; diffuseColor.rgb = c;`;
+float o = clamp( vOmbre, 0.0, 1.0 ); c *= 0.62 + 0.55 * o; if ( ! gl_FrontFacing ) c *= pY < 0.63 ? 0.3 : 0.9; diffuseColor.rgb = c;`;
 const BAS = `
 float pr = fwidth( vPose.x ) + fwidth( vPose.y ) + fwidth( vPose.z ), a = atan( vPose.z + 0.02, abs( vPose.x ) - 0.137 ), bande = net( 0.0040 - abs( vPose.y - 0.392 ) ) + net( 0.0040 - abs( vPose.y - 0.378 ) );
 vec3 c = mix( cFond, cLis, bande ); float maille = sin( a * 90.0 ); hR += 0.00016 * maille * smoothstep( 0.0016, 0.0005, pr ); c *= 0.95 + 0.05 * maille * proche( pr );
@@ -96,7 +96,7 @@ function matiere(genre, code, U, { rugueux, tete = false, double = false, douceu
     s.fragmentShader = s.fragmentShader.replace('#include <map_pars_fragment>', `#include <map_pars_fragment>\n${types}${COMMUN}${LOGO}`).replace('#include <map_fragment>', code)
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nif ( hR != 0.0 ) normal = relief( normal, hR, faceDirection );').replace('#include <roughnessmap_fragment>', 'float roughnessFactor = clamp( roughness * brillant, 0.05, 1.0 );');
   };
-  m.customProgramCacheKey = () => `bola-sculpte-v1:${genre}:${tete}`; return m;
+  m.customProgramCacheKey = () => `bola-sculpte-v3:${genre}:${tete}`; return m;
 }
 
 /** Les pièces du joueur, posées sur le squelette ; les anciennes disparaissent, sauf les crampons. */
@@ -109,7 +109,7 @@ export async function sculpterJoueur(corps, squelette, { dossier, peau, poil, ir
     tete: matiere('peau', PEAU, chair, { rugueux: 0.58, tete: true, douceur: 0.16 }), bras: matiere('peau', PEAU, { uPeau }, { rugueux: 0.50, douceur: 0.16 }),
     cheveux: matiere('cheveux', CHEVEUX, { uPoil: u(new THREE.Color(poil)) }, { rugueux: 0.62 }),
     maillot: matiere('maillot', MAILLOT, { cFond: u(lin(K.fond)), cRaie: u(lin(K.rayure)), cLis: u(lin(K.lisere)), cNum: u(new THREE.Color(K.num)), uSfl, uBola: u(logo('bola-' + (K.logo ?? kit), b)), uT, uNum: u(numero?.toile ?? null), uNumOn: u(numero?.toile ? 1 : 0), uNumY: u(numero?.place ?? new THREE.Vector3(1, 1, 1)) }, { rugueux: 0.56, double: true, douceur: 0.25 }),
-    short: matiere('short', SHORT, { cFond: u(lin([33, 33, 37])), uSfl, uT }, { rugueux: 0.78, double: true, douceur: 0.12 }), bas: matiere('bas', BAS, { cFond: u(lin(K.fond)), cLis: u(lin(K.lisere)) }, { rugueux: 0.8, double: true }),
+    short: matiere('short', SHORT, { cFond: u(lin([38, 40, 47])), uSfl, uT }, { rugueux: 0.70, double: true, douceur: 0.30 }), bas: matiere('bas', BAS, { cFond: u(lin(K.fond)), cLis: u(lin(K.lisere)) }, { rugueux: 0.8, double: true }),
     yeux: matiere('yeux', YEUX, { uIris: u(new THREE.Color(iris)) }, { rugueux: 0.12 }),
   };
   T.jambe = T.bras; G.yeux ??= globes(squelette); void blanc;

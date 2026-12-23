@@ -23,7 +23,7 @@ for nom, f in PIECES.items():
         for c in coupes: M = trancher(M, c)
         if ourlet: M = ourler(M, ourlet, .004)
         if mir: M = mir(M)
-        V, X, N, ao = M; si, sw = os_de(V, src, .020 if nom in ('maillot', 'short') else .010); np.savez(cache, V=V, X=X, N=N, ao=ao, si=si, sw=sw); print(nom, len(V), len(X), round(time.time() - t0, 1), flush=True)
+        V, X, N, ao = M; si, sw = os_de(V, src, .030 if nom in ('maillot', 'short') else .010); np.savez(cache, V=V, X=X, N=N, ao=ao, si=si, sw=sw); print(nom, len(V), len(X), round(time.time() - t0, 1), flush=True)
     entete[nom] = [o, len(V), len(X)]
     for q, t in ((V, F), (N, F), (ao, F), (si, np.uint8), (sw, F), (X, np.uint32)): q = np.ascontiguousarray(q, t).tobytes(); blocs.append(q); o += len(q)
 j = json.dumps(entete).encode(); j += b' ' * (-len(j) % 4)
