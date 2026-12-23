@@ -46,6 +46,9 @@ H = {k: f(t3) for k, f in COUPES.items()}; seule = lambda x, y, z: 1 - lisse(np.
 H.update({'courte': barbe_nette(t3, 'courte', .0030, 900), 'pleine': barbe_nette(t3, 'pleine', .0072, 1000), 'bouc': barbe_nette(t3, 'bouc', .0052, 600, seule)}); OM, PO = ombre_barbe(t3)
 LU = {'lunettes-epaisses': lunettes('le', .0285, .0215, .0026, 3.), 'lunettes-rondes': lunettes('lr', .0255, .0245, .0011, 2.), 'lunettes-fines': lunettes('lf', .0290, .0225, .0011, 2.6)}
 gr = {k: np.ones((len(o.data.vertices), 3)) for k, o in (('sourcils', S), ('cils', K), *H.items(), *LU.items())}
+for k, o in H.items():                                                      # le travers de la mèche, dans le bleu (coupes.py, peigner)
+    a = o.data.attributes.get('brin')
+    if a: b = np.empty(len(o.data.vertices)); a.data.foreach_get('value', b); gr[k][:, 2] = 1.6 * b ** 2
 alleger(t3, 5200); C = np.empty(len(t3.data.vertices) * 4); t3.data.color_attributes['Col'].data.foreach_get('color', C); C = C.reshape(-1, 4)[:, :3] / peau
 garder('tete', t3, C, None)
 for k, o in (('sourcils', S), ('cils', K), *H.items(), *LU.items()): garder(k, o, gr[k], None)

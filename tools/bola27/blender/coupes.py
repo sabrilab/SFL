@@ -18,6 +18,22 @@ def reduire(o, k, **options):
     for p, q in zip(points(o), m):
         h, _, f, _ = T.find_nearest(Vector(p)); s = X[f]; w = 1 / (np.linalg.norm(Q[list(s)] - np.array(h), axis=1) + 1e-6); v = w @ n[list(s)]; v /= np.linalg.norm(v) + 1e-12; r.append(v if v @ q > .2 else q)
     a = o.data.attributes.get('fine') or o.data.attributes.new('fine', 'FLOAT_VECTOR', 'POINT'); a.data.foreach_set('vector', np.array(r, 'f').ravel()); return o
+def peigner(o, t, L):
+    """Où chaque point se trouve en travers de sa mèche (0 à 1, 0,5 au milieu) : le jeu y peint des brins qui suivent la mèche."""
+    A, B, R = [], [], []
+    for v, f in L:
+        c = max(len(q) for q in f); n = len(v) // c
+        if len(v) % c or c not in (7, 8) or n > 40: continue                # (la calotte n'a pas de sens)
+        W = np.array([tuple(p) for p in v]).reshape(n, c, 3); m = W.mean(1); r = np.linalg.norm(W - m[:, None], axis=2).mean(1); A.append(m[:-1]); B.append(m[1:]); R.append((r[:-1] + r[1:]) / 2)
+    P = points(o); b = np.full(len(P), .5); T = arbre(t)
+    if A:
+        A, B, R = np.concatenate(A), np.concatenate(B), np.concatenate(R); D = B - A; l = (D * D).sum(1) + 1e-12
+        for i, p in enumerate(P):
+            q = np.clip(((p - A) * D).sum(1) / l, 0, 1); e = p - A - D * q[:, None]; k = int(np.argmin(np.linalg.norm(e, axis=1) - R)); N = np.array(T.find_nearest(Vector(p))[1]); w = np.cross(D[k] / math.sqrt(l[k]), N); w /= np.linalg.norm(w) + 1e-9; b[i] = .5 + .5 * np.clip((e[k] @ w) / (R[k] * 1.25), -1, 1)
+    E = np.array([e.vertices[:] for e in o.data.edges])                        # adouci d'un voisin à l'autre : pas de zigzag d'un triangle à l'autre
+    for _ in range(2):
+        s, k = np.zeros(len(b)), np.zeros(len(b)); [(np.add.at(s, E[:, i], b[E[:, 1 - i]]), np.add.at(k, E[:, i], 1)) for i in (0, 1)]; b = .5 * b + .5 * s / np.maximum(k, 1)
+    a = o.data.attributes.new('brin', 'FLOAT', 'POINT'); a.data.foreach_set('value', b.astype('f')); return o
 def masse(nom, t, L, n, grain=.0021, poli=4, ras_=-.0016, ile=60):
     """Tout fondre en un volume, le polir, retirer ce qui est sous la peau, alléger à n points."""
     V, F = [], []
@@ -40,7 +56,7 @@ def masse(nom, t, L, n, grain=.0021, poli=4, ras_=-.0016, ile=60):
         iles.append(bloc)
     bmesh.ops.delete(b, geom=[v for i in iles if len(i) < ile for v in i], context='VERTS'); b.to_mesh(o.data); b.free(); o.data.update(); o.data.polygons.foreach_set('use_smooth', [True] * len(o.data.polygons))
     k = n / len(o.data.vertices)
-    reduire(o, k)
+    reduire(o, k); peigner(o, t, L)
     o.data.materials.append(bpy.data.materials.get('x') or matiere('x', '#101010')); return o
 
 SOMMET = np.array([0, .205, -.020])
