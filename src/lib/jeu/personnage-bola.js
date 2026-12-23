@@ -74,6 +74,9 @@ function traits(A, globe = false) {
     const touffe = A.photo && !globe && !A.photo.autreBarbe ? (EPAIS[A.barbe] ?? 0) * (A.photo.longue ? 1.9 : 1) : 0; // la barbe : la mâchoire et le menton s'épaississent, la peinture suit
     if (touffe) { const X = Math.abs(p[0]), t = touffe * lisse(0.046 - p[1], 0, 0.030) * (0.30 * lisse(p[2], 0.0, 0.030) + 0.70 * lisse(p[2], 0.035, 0.080)) * lisse(p[1], -0.055, -0.020) * (1 - Math.exp(-((X / 0.024) ** 2 + ((p[1] - 0.0235) / 0.013) ** 2)));
       const nx = p[0] * 1.1, nz = p[2] - 0.035, ny = (p[1] - 0.020) * 0.9, L = Math.hypot(nx, ny, nz) || 1; p[0] += (t * nx) / L; p[1] += (t * ny) / L; p[2] += (t * nz) / L; if (A.photo.longue) { const b = lisse(0.012 - p[1], 0, 0.030) * lisse(p[2], 0.030, 0.075) * lisse(p[1], -0.075, -0.040); p[1] -= 0.026 * b; p[2] += 0.006 * b; } }
+    if (A.photo && !globe) { // au repos, l'air vivant de ses images : les coins de la bouche à peine relevés, l'œil un peu plus ouvert
+      const X = Math.abs(p[0]), av = lisse(p[2], 0.050, 0.075), coin = Math.exp(-(((X - 0.0275) / 0.0095) ** 2 + ((p[1] - 0.0255) / 0.0100) ** 2)) * av, o = Math.exp(-(((X - 0.0338) / 0.020) ** 2 + ((p[1] - 0.0985) / 0.012) ** 2)) * av;
+      p[1] += 0.0027 * coin + (p[1] - 0.0975) * 0.17 * o; p[0] += Math.sign(p[0]) * 0.0012 * coin; }
     mesure?.(p); let [x, y, z] = p; const c = lisse(y, -0.075, -0.030); if (!c) return; const s = Math.sign(x), X0 = x, Y0 = y, Z0 = z;
     const boule = (cx, cy, cz, rx, ry, rz) => 1 - lisse(Math.hypot((Math.abs(x) - cx) / rx, (y - cy) / ry, (z - cz) / rz), 0.25, 1);
     let k = boule(0, 0.054, 0.120, 0.027, 0.034, 0.034); x *= 1 + 0.26 * A.nez * k; z += 0.0035 * A.nez * k; y -= 0.0018 * A.nez * k * lisse(0.06 - y, 0, 0.02);      // le nez

@@ -147,18 +147,30 @@ vec3 teint( vec3 q, inout float h ) { vec2 p = vec2( abs( q.x ), q.y ); float av
   float corde = trait2( p, vec2( 0.056, -0.020 ), vec2( 0.012, -0.112 ), 0.0075 ) * cou * smoothstep( -0.02, 0.0, q.z ), bord = trait2( p, vec2( 0.044, -0.026 ), vec2( 0.000, -0.108 ), 0.0100 ) * cou * smoothstep( -0.02, 0.0, q.z );
   k *= 1.0 - 0.36 * bord * vec3( 0.8, 1.0, 1.0 ); k *= 1.0 + 0.08 * corde; h += av * ( - 0.0006 * pli - 0.0009 * creuse ) + 0.0034 * corde; return k; }`;
 const PEAU_BASE = `${PART}
-float zPhoto = 1.0; vec3 c = uPeau * part; { float levre = 1.0 - smoothstep( 0.62, 0.80, part.g / max( part.r, 0.001 ) ); float fv = 0.0;
+float zPhoto = 1.0, pat = 1.0, poilP = 0.0; vec3 c = uPeau * part; { float levre = 1.0 - smoothstep( 0.62, 0.80, part.g / max( part.r, 0.001 ) ); float fv = 0.0;
 #ifdef VISAGE_PHOTO
   // (23/12) son vrai visage, peint d'après la photo (visage-photo.js) ; sur les côtés et sous le menton il se fond dans la peau
   vec2 kv = vec2( vRepos.x, max( vRepos.y, - 0.0200 ) ); vec3 vrai = texture2D( uVisage, vec2( ( kv.x + 0.08 ) / 0.16, ( kv.y + 0.045 ) / 0.2 ) ).rgb / 0.36;
   fv = ( 1.0 - smoothstep( 0.057, 0.071, abs( vRepos.x ) ) ) * ( 1.0 - smoothstep( 0.128, 0.146, vRepos.y ) ) * smoothstep( 0.008, 0.044, vRepos.z ) * mix( smoothstep( 0.044, 0.066, vRepos.z ), 1.0, smoothstep( - 0.030, - 0.004, vRepos.y ) );
   fv *= 1.0 - uAutreBarbe * ( 1.0 - smoothstep( 0.044, 0.054, vRepos.y ) );
-  c = mix( c * teint( vRepos, hR ) * mix( vec3( 1.0 ), vec3( 0.86, 0.78, 0.80 ), levre ), uPeau * vrai, fv ); zPhoto = 1.0 - fv;
+  // (23/12, passe 7) la barbe et les sourcils : un bord net, comme sculpté, à la place du flou de la photo
+  { float X = abs( vRepos.x ), Y = vRepos.y, Lv = dot( vrai, vec3( 0.30, 0.59, 0.11 ) ), g2 = grain( vRepos * vec3( 1100.0, 500.0, 1100.0 ) ); vec2 le = vec2( vRepos.x / 0.0290, ( Y - 0.0232 ) / 0.0098 );
+    float zs = smoothstep( 0.1035, 0.1070, Y ) * smoothstep( 0.0050, 0.0090, X ) * smoothstep( 0.1300, 0.1260, Y + 0.0080 * smoothstep( 0.042, 0.053, X ) ) * smoothstep( 0.0600, 0.0560, X ), zm = smoothstep( 0.0475, 0.0430, Y ) * smoothstep( 0.80, 1.15, dot( le, le ) ) * ( 1.0 - uAutreBarbe );
+    float mach = dot( texture2D( uVisage, vec2( ( sign( vRepos.x ) * 0.0540 + 0.08 ) / 0.16, ( 0.0240 + 0.045 ) / 0.2 ) ).rgb / 0.36, vec3( 0.30, 0.59, 0.11 ) );
+    float dru = smoothstep( 0.80, 0.45, mach ), fournie = step( 0.6, uRase.z ) * step( uRase.w, 0.5 ) * smoothstep( 0.25, 0.60, dru ), sous = smoothstep( 0.040, 0.050, X ) * smoothstep( 0.004, -0.008, Y ); zm *= mix( 1.0, fournie, smoothstep( 0.028, 0.040, X ) ) * ( 0.62 + 0.38 * step( 0.6, uRase.z ) ) * ( 1.0 - sous ); // (peu de barbe : l'ombre de la mâchoire n'en est pas une)
+    { float sale = max( sous, max( ( 1.0 - fournie ) * smoothstep( 0.028, 0.040, X ) * smoothstep( 0.060, 0.048, Y ), smoothstep( 0.028, 0.036, X ) * smoothstep( 0.040, 0.047, Y ) * smoothstep( 0.090, 0.082, Y ) ) ); vrai = mix( vrai, vec3( 1.0, 0.97, 0.95 ) * mix( 1.0, min( Lv, 1.0 ), 0.22 ), 0.9 * sale ); }
+    float dens = smoothstep( 0.70, 0.40, Lv + 0.10 * ( g2 - 0.5 ) ), zp = max( zs, zm ); vrai = mix( mix( vrai, vec3( 1.0, 0.97, 0.95 ) * min( 1.0, Lv + 0.35 ), 0.75 * zp * dens ), vrai, 1.0 - zp );
+    c = mix( c * teint( vRepos, hR ) * mix( vec3( 1.0 ), vec3( 0.86, 0.78, 0.80 ), levre ), mix( uPeau * vrai, uPoil * ( 0.75 + 0.5 * g2 ), 0.94 * zp * dens ), fv ); hR += 0.00015 * fv * zp * dens;
+    // la patte : de la tempe à la barbe, aussi fournie que la barbe de la photo l'est à la mâchoire
+    pat = dru * max( fournie, 0.55 ); poilP = fv * zp * dens; zPhoto = 1.0 - fv * ( 1.0 - smoothstep( 0.0, 0.010, X - mix( 0.030, 0.044, fournie ) ) * smoothstep( -0.030, -0.010, Y ) * smoothstep( 0.125, 0.105, Y ) ); }
 #else
   c *= teint( vRepos, hR ) * mix( vec3( 1.0 ), vec3( 0.86, 0.78, 0.80 ), levre );
 #endif
-} float s = grain( vRepos * vec3( 1500.0, 700.0, 1500.0 ) ), rase = rasC( vRepos, uRase.y ) * uRase.x, zb = zoneB( vRepos ) * ( uRase.w < 0.5 ? 1.0 : uRase.w < 1.5 ? smoothstep( 0.027, 0.018, abs( vRepos.x ) - 0.013 * smoothstep( -0.022, 0.022, vRepos.y ) ) : max( smoothstep( 0.024, 0.029, vRepos.y ) * smoothstep( 0.036, 0.026, abs( vRepos.x ) ), 0.62 * smoothstep( 0.013, 0.004, abs( vRepos.x ) - 0.25 * vRepos.y ) * smoothstep( 0.014, 0.009, vRepos.y ) ) ) * uRase.z * zPhoto; rase *= zPhoto;
-c *= 0.97 + 0.06 * grain( vPose * 80.0 ); c *= vec3( pow( o, 0.45 ), pow( o, 0.58 ), pow( o, 0.62 ) ); float poilu = max( rase, zb ); c = mix( c, uPoil * ( 0.7 + 0.5 * s ), clamp( poilu * ( 0.86 + 0.28 * s ), 0.0, 1.0 ) ); diffuseColor.rgb = c; brillant = 1.0 + 0.7 * poilu + 2.0 * ( 1.0 - smoothstep( 0.30, 0.55, part.g / max( part.r, 0.001 ) ) );`; // (le dedans de la bouche ne luit pas)
+} float s = grain( vRepos * vec3( 1500.0, 700.0, 1500.0 ) ), rase = rasC( vRepos, uRase.y ) * uRase.x, zone = zoneB( vRepos ), zb; { // la patte touche l'oreille et rejoint les cheveux
+  float Y = vRepos.y, zv = mix( 0.058, 0.0335, smoothstep( 0.036, 0.078, Y ) ) + 0.10 * ( 0.09 - Y ) * step( 0.09, Y ), zr = mix( 0.022, 0.0055, smoothstep( -0.012, 0.050, Y ) );
+  float cote = smoothstep( zr - 0.003, zr + 0.004, vRepos.z ) * smoothstep( zv + 0.0025, zv - 0.0045, vRepos.z ) * smoothstep( 0.130, 0.120, Y ) * smoothstep( -0.016, -0.006, Y - 0.35 * max( 0.030 - vRepos.z, 0.0 ) ) * step( 0.040, abs( vRepos.x ) ) * smoothstep( 0.0775, 0.0745, abs( vRepos.x ) );
+  zone = max( zone * ( 1.0 - smoothstep( 0.040, 0.056, Y ) ), cote ); } zb = zone * ( uRase.w < 0.5 ? 1.0 : uRase.w < 1.5 ? smoothstep( 0.027, 0.018, abs( vRepos.x ) - 0.013 * smoothstep( -0.022, 0.022, vRepos.y ) ) : max( smoothstep( 0.024, 0.029, vRepos.y ) * smoothstep( 0.036, 0.026, abs( vRepos.x ) ), 0.62 * smoothstep( 0.013, 0.004, abs( vRepos.x ) - 0.25 * vRepos.y ) * smoothstep( 0.014, 0.009, vRepos.y ) ) ) * uRase.z * zPhoto * pat; rase *= zPhoto;
+c *= 0.97 + 0.06 * grain( vPose * 80.0 ); c *= vec3( pow( o, 0.45 ), pow( o, 0.58 ), pow( o, 0.62 ) ); float poilu = max( rase, zb ); c = mix( c, uPoil * ( 0.7 + 0.5 * s ), clamp( poilu * ( 0.86 + 0.28 * s ), 0.0, 1.0 ) ); diffuseColor.rgb = c; brillant = 1.0 + 0.7 * max( poilu, poilP ) + 2.0 * ( 1.0 - smoothstep( 0.30, 0.55, part.g / max( part.r, 0.001 ) ) );`; // (le dedans de la bouche ne luit pas)
 // (23/12, Bola : « juste la forme ») des masses unies : la lumière et les creux font le dessin, à peine un fil dans le sens de la mèche
 const POIL_BASE = `${PART}
 float fil = grain( vPose * vec3( 420.0, 110.0, 420.0 ) ); vec3 c = uPoil * ( 0.34 + 0.86 * o * o ) * ( 0.88 + 0.24 * fil ); brillant = 1.18 + 0.20 * fil;
@@ -168,7 +180,7 @@ const MONTURE = `${PART}
 diffuseColor.rgb = uTeinte * ( 0.4 + 0.6 * o );`;
 const OEIL_BASE = `${PART}
 float blanc = step( 0.5, vPart.b ) * step( 0.42, vPart.r ); diffuseColor.rgb = mix( uIris * part.r, vec3( 1.0, 0.95, 0.91 ) * part.r, blanc ) * ( 0.25 + 0.75 * o );
-if ( vOeil > 0.5 ) { vec2 q = vNPose.xy - vec2( 0.17, 0.17 ); diffuseColor.rgb += 0.9 * smoothstep( 0.075, 0.055, length( q ) ) * step( 0.0, vNPose.z ); }
+if ( vOeil > 0.5 ) { vec2 q = vNPose.xy - vec2( 0.16, 0.17 ); float dv = step( 0.0, vNPose.z ); diffuseColor.rgb *= 1.0 + 0.9 * ( 1.0 - blanc ) * smoothstep( 0.10, - 0.30, vNPose.y ); diffuseColor.rgb += 0.95 * dv * smoothstep( 0.092, 0.070, length( q ) ) + 0.22 * dv * smoothstep( 0.070, 0.030, length( vNPose.xy + vec2( 0.17, 0.19 ) ) ); }
 else { float langue = step( 0.05, part.r - part.g ); diffuseColor.rgb = mix( vec3( 0.93, 0.90, 0.85 ) * part.r, vec3( 0.52, 0.13, 0.12 ) * part.r, langue ) * o; brillant = mix( 3.6, 7.0, langue ); }`; // (hors de l'œil : les dents, la langue, visage-bola.js)
 
 const LUMIERE = { peau: 'peau', crampons: 'crampons', cheveux: 'cheveux', yeux: 'oeil' }; // le reste : du tissu
@@ -188,7 +200,7 @@ function matiere(genre, code, U, { rugueux, tete = false, base = false, double =
     s.fragmentShader = s.fragmentShader.replace('#include <map_pars_fragment>', `#include <map_pars_fragment>\n${types}${base ? ' varying vec4 vPart; varying vec3 vRepos;' : ''}${COMMUN}${LOGO}${base ? POILS + TEINT : ''}`).replace('#include <map_fragment>', code)
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nif ( hR != 0.0 ) normal = relief( normal, hR, faceDirection );').replace('#include <roughnessmap_fragment>', 'float roughnessFactor = clamp( roughness * brillant, 0.05, 1.0 );');
   };
-  m.customProgramCacheKey = () => `bola-sculpte-v17:${genre}:${tete}:${base}:${visage ? 'v' : ''}${U.uVisage ? 'p' : ''}|${cle}`; return m;
+  m.customProgramCacheKey = () => `bola-sculpte-v18:${genre}:${tete}:${base}:${visage ? 'v' : ''}${U.uVisage ? 'p' : ''}|${cle}`; return m;
 }
 
 /** La sculpture légère, chargée une fois ; à attendre avant de bâtir un joueur (elle échoue : le modèle d'avant). */
