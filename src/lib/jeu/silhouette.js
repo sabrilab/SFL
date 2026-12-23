@@ -25,7 +25,7 @@ export const GABARIT = { taille: 1, fin: 0, gras: 0, muscle: 0.5, trait: 0 }; //
 
 const Y = [0.88, 0.98, 1.07, 1.17, 1.27, 1.37, 1.46];
 const T = {
-  large: table(Y, [0.92, 0.87, 0.85, 0.91, 1.0, 1.02, 1.0]), devant: table(Y, [0.95, 0.86, 0.82, 0.94, 1.08, 1.08, 1.0]), dos: table(Y, [1.02, 0.94, 0.88, 0.95, 1.05, 1.08, 1.02]),
+  large: table(Y, [0.84, 0.8, 0.79, 0.88, 1.0, 1.025, 1.0]), devant: table(Y, [0.93, 0.81, 0.77, 0.92, 1.08, 1.08, 1.0]), dos: table(Y, [1.04, 0.9, 0.82, 0.92, 1.05, 1.08, 1.02]),
   grasL: table(Y, [0.34, 0.4, 0.38, 0.3, 0.18, 0.07, 0.02]), grasDevant: table(Y, [0.62, 0.88, 0.92, 0.66, 0.34, 0.14, 0.02]), grasDos: table(Y, [0.25, 0.28, 0.26, 0.22, 0.16, 0.1, 0.05]),
   fin: table(Y, [0.93, 0.91, 0.9, 0.89, 0.88, 0.91, 0.94]),
   bras: table([0.19, 0.24, 0.33, 0.42, 0.468, 0.53, 0.6, 0.67, 0.71], [1.06, 1.14, 1.16, 1.08, 1.05, 1.18, 1.12, 1.08, 1.14]),
@@ -43,16 +43,18 @@ export function modeler(x, y, z, genre, G, o) {
   if (genre === 'maillot' || genre === 'bras' || genre === 'short') {
     // le buste
     const f = mele(1, T.fin(y), G.fin) * (1 + G.trait * (0.07 * doux(1.18, 1.32, y) - 0.09 * doux(1.24, 1.12, y) * doux(0.9, 1.0, y))), kx = T.large(y) * f * (1 + 0.035 * G.muscle * doux(1.15, 1.3, y)) + T.grasL(y) * G.gras;
-    const kz = (z > 0.005 ? T.devant(y) + T.grasDevant(y) * G.gras : T.dos(y) + T.grasDos(y) * G.gras) * f, cache = genre === 'short' ? 0.975 - 0.13 * doux(0.86, 0.93, y) : 1; // (sous le maillot, le short se serre : il ne perce pas)
+    const kz = (z > 0.005 ? T.devant(y) + T.grasDevant(y) * G.gras : T.dos(y) + T.grasDos(y) * G.gras) * f, cache = genre === 'short' ? 0.95 - 0.15 * doux(0.76, 0.88, y) : 1; // (sous le maillot, le short se serre : il ne perce pas)
     X = ax * kx * cache; const pec = genre === 'maillot' && z > 0 ? (1 - 0.5 * G.gras) * (0.4 + 0.7 * G.muscle) * (0.013 * Math.exp(-(((ax - 0.08) / 0.05) ** 2) - ((y - 1.33) / 0.045) ** 2) - 0.004 * Math.exp(-((ax / 0.012) ** 2) - ((y - 1.32) / 0.06) ** 2) - 0.005 * Math.exp(-(((ax - 0.07) / 0.06) ** 2) - ((y - 1.255) / 0.025) ** 2)) : 0; Z = pec + 0.005 + (z - 0.005) * kz * cache;
     if (G.gras > 0 && z > 0) Y1 = y - 0.03 * G.gras * doux(0.88, 0.98, y) * doux(1.2, 1.02, y) * doux(0.05, 0.11, z); // le ventre tombe un peu
+    if (genre === 'maillot') { Y1 -= 0.04 * doux(1.12, 0.93, y);  Z *= 1 + 0.05 * doux(1.0, 0.92, y); } // le maillot descend sur les hanches
     // le bras, autour de son os
     const a = genre === 'bras' ? 1 : genre === 'maillot' ? doux(0.15, 0.225, ax) * doux(1.24, 1.32, y) : 0;
     if (a > 0) {
       const [A, B, u] = ax < CD[0] ? [EP, CD, (ax - EP[0]) / (CD[0] - EP[0])] : [CD, PO, (ax - CD[0]) / (PO[0] - CD[0])], cy = SEG(A, B, u, 1), cz = SEG(A, B, u, 2);
-      let k = T.bras(ax) * mele(1, 0.87, G.fin) + T.muscleBras(ax) * G.muscle + T.grasBras(ax) * G.gras + 0.12 * G.trait * doux(0.48, 0.54, ax); if (genre === 'bras') { // les muscles : le biceps devant, le triceps derrière, le creux entre les deux, l'avant-bras et ses tendons
-        const an = Math.atan2(y - cy, z - cz), F = (0.5 + 0.7 * G.muscle) * (1 - 0.7 * G.gras), lobe = (a0, e) => { const v = Math.cos(an - a0); return v > 0 ? Math.pow(v, e) : 0; }, b = (m, l) => Math.exp(-(((ax - m) / l) ** 2));
+      let k = T.bras(ax) * mele(1, 0.87, G.fin) * (genre === 'bras' ? 0.92 : 0.96) + T.muscleBras(ax) * G.muscle + T.grasBras(ax) * G.gras + 0.12 * G.trait * doux(0.48, 0.54, ax); if (genre === 'bras') { // les muscles : le biceps devant, le triceps derrière, le creux entre les deux, l'avant-bras et ses tendons
+        const an = Math.atan2(y - cy, z - cz), F = 1.55 * (0.5 + 0.7 * G.muscle) * (1 - 0.7 * G.gras), lobe = (a0, e) => { const v = Math.cos(an - a0); return v > 0 ? Math.pow(v, e) : 0; }, b = (m, l) => Math.exp(-(((ax - m) / l) ** 2));
         k *= 1 + F * (0.13 * b(0.345, 0.045) * lobe(0.5, 2) + 0.1 * b(0.325, 0.05) * lobe(-2.5, 2) - 0.07 * b(0.35, 0.06) * (lobe(1.9, 8) + lobe(-1, 8)) + 0.12 * b(0.525, 0.04) * lobe(1.1, 2) + 0.08 * b(0.53, 0.045) * lobe(-1.7, 2) - 0.05 * b(0.55, 0.05) * lobe(2.6, 8) + 0.05 * b(0.655, 0.025) * (lobe(-0.9, 14) + lobe(-1.7, 14)));
+        k *= 1 - 0.13 * doux(0.375, 0.345, ax); // (sous la manche, le bras se serre)
       } if (genre === 'maillot') k = Math.max(k, 1.04) + 0.17 * doux(0.26, 0.37, ax);
       // le poignet : l'avant-bras et la main se rejoignent sur la même ellipse
       const pg = genre === 'bras' ? 0.92 * doux(0.62, 0.675, ax) * doux(0.745, 0.7, ax) : 0; if (pg > 0) { const r = Math.hypot(y - cy, z - cz) || 1, c = (z - cz) / r, s1 = (y - cy) / r, R = (mele(1, 0.93, G.fin) + 0.1 * G.gras) / Math.hypot(c / 0.0325, s1 / 0.0245); k = mele(k, R / r, pg); }
@@ -83,8 +85,7 @@ export function plis(x, y, z, genre) {
   const ax = Math.abs(x);
   if (genre === 'maillot') {
     if (ax > 0.2) { const a = Math.atan2(z + 0.03, y - 1.42); return 0.0022 * crete(ax * 11 + a * 0.35 + 0.2) * doux(0.2, 0.26, ax) * doux(0.375, 0.34, ax); }
-    const cote = doux(0.05, 0.15, ax), taille = doux(1.24, 1.1, y) * doux(0.9, 0.96, y), aisselle = doux(1.16, 1.27, y) * doux(1.38, 1.3, y);
-    return 0.0024 * doux(0.03, 0.12, ax) * crete(y * 7 - ax * 9 + 0.15) * doux(1.36, 1.2, y) * doux(0.92, 1.02, y) + 0.0032 * crete(y * 11 + ax * 7.5 + (z > 0 ? 0 : 0.4)) * taille * (0.35 + 0.65 * cote) + 0.003 * crete(y * 12 - ax * 13 + 0.3) * aisselle * cote;
+    return 0.0016 * crete(y * 7 - ax * 9 + 0.15) * doux(0.06, 0.13, ax) * doux(1.3, 1.15, y) * doux(0.94, 1.02, y);
   }
   if (genre === 'short') { const a = Math.atan2(z - 0.01, ax - 0.11); return 0.0038 * crete((a / (2 * Math.PI)) * 7 + y * 2.2) * doux(0.82, 0.62, y) + 0.0018 * crete(y * 14 + ax * 9) * doux(0.7, 0.8, y); }
   return 0;
@@ -156,7 +157,7 @@ export function affiner(geo) {
       if (nom === 'position' && !libre) { const d = [0, 1, 2].map((e) => A[b * 3 + e] - A[a * 3 + e]), da = d[0] * N[a * 3] + d[1] * N[a * 3 + 1] + d[2] * N[a * 3 + 2], db = -(d[0] * N[b * 3] + d[1] * N[b * 3 + 1] + d[2] * N[b * 3 + 2]); for (let e = 0; e < 3; e++) A[c * 3 + e] -= 0.17 * (da * N[a * 3 + e] + db * N[b * 3 + e]) * 0.75; }
     });
     // les os : les quatre qui pèsent le plus, des deux bouts réunis
-    if (iS >= 0) { const O = new Map(); for (const v of [a, b]) for (let e = 0; e < 4; e++) { const p = src[iP][1].normalized ? src[iP][1].getComponent(0, 0) * 0 + V[iP][v * 4 + e] : V[iP][v * 4 + e]; if (p) O.set(V[iS][v * 4 + e], (O.get(V[iS][v * 4 + e]) ?? 0) + p); } const L = [...O].sort((u, v) => v[1] - u[1]).slice(0, 4), s = L.reduce((u, v) => u + v[1], 0) || 1, un = [0, 1, 2, 3].reduce((u, e) => u + V[iP][a * 4 + e], 0); for (let e = 0; e < 4; e++) { V[iS].push(L[e]?.[0] ?? 0); V[iP].push(((L[e]?.[1] ?? 0) / s) * un); } }
+    if (iS >= 0) { const O = new Map(); for (const v of [a, b]) for (let e = 0; e < 4; e++) { const p = src[iP][1].normalized ? src[iP][1].getComponent(0, 0) * 0 + V[iP][v * 4 + e] : V[iP][v * 4 + e]; if (p) O.set(V[iS][v * 4 + e], (O.get(V[iS][v * 4 + e]) ?? 0) + p); } const L = [...O].sort((u, v) => v[1] - u[1]).slice(0, 4), s = L.reduce((u, v) => u + v[1], 0) || 1, un = [0, 1, 2, 3].reduce((u, e) => u + V[iP][a * 4 + e], 0); /* des poids entiers dont la somme reste pleine : sinon le point glisse vers l'origine */ const E = !(src[iP][1].array instanceof Float32Array), Q = [0, 1, 2, 3].map((e) => { const v = ((L[e]?.[1] ?? 0) / s) * un; return E ? Math.round(v) : v; }); Q[0] += un - Q[0] - Q[1] - Q[2] - Q[3]; for (let e = 0; e < 4; e++) { V[iS].push(L[e]?.[0] ?? 0); V[iP].push(Q[e]); } }
     M.set(k, c); return c++;
   };
   for (let t = 0; t < x.count; t += 3) { const a = x.getX(t), b = x.getX(t + 1), d = x.getX(t + 2), ab = milieu(a, b), bd = milieu(b, d), da = milieu(d, a); I.push(a, ab, da, ab, b, bd, da, bd, d, ab, bd, da); }
