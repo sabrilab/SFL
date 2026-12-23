@@ -11,7 +11,11 @@ def piece(nom):
     """(points posés, points au repos, triangles), repère du jeu, les points confondus recousus."""
     i = [l[0] for l in OS['L']].index(nom); P = np.fromfile(f'{POSE}{i}.p', '<f4').reshape(-1, 3).astype(float); X = np.fromfile(f'{POSE}{i}.x', '<u4').reshape(-1, 3)
     R = au_repos(nom[5:]) if nom.startswith('Bola_') and nom != 'Bola_yeux' else P
-    _, u, inv = np.unique(np.round(R * 2e5).astype(np.int64), axis=0, return_index=True, return_inverse=True); X = inv.ravel()[X]; X = X[(X[:, 0] != X[:, 1]) & (X[:, 1] != X[:, 2]) & (X[:, 0] != X[:, 2])]; return P[u], R[u], X
+    _, u, inv = np.unique(np.round(R * 2e5).astype(np.int64), axis=0, return_index=True, return_inverse=True); X = inv.ravel()[X]; X = X[(X[:, 0] != X[:, 1]) & (X[:, 1] != X[:, 2]) & (X[:, 0] != X[:, 2])]; P, R = P[u], R[u]
+    if nom in ('Bola_bras', 'Bola_maillot'):  # la carrure : les bras s'écartent, la manche et l'épaule suivent
+        PO = {k.lower(): np.array(v) for k, v in OS['PO'].items()}; g = next(v for k, v in PO.items() if k.endswith('leftarm')) - next(v for k, v in PO.items() if k.endswith('rightarm')); P = P + g / np.linalg.norm(g) * (CARRURE * np.sign(R[:, 0]) * lisse(np.abs(R[:, 0]), .06, .20) * lisse(R[:, 1], 1.20, 1.36))[:, None]
+    return P, R, X
+CARRURE = .019
 def os_(nom): k = next(k for k in OS['M'] if k.lower().endswith(nom.lower())); return np.array([OS['M'][k][i] for i in range(16)]).reshape(4, 4).T
 def bouger(J, M): return J @ M[:3, :3].T + M[:3, 3]
 GRAND, BAISSE = 1.25, .030
@@ -125,7 +129,7 @@ def base(peau='#b9774c', poil='#1a1210', iris='#5a3418', coiffure=boucles, barbe
     """Le joueur de base ; rend toutes ses pièces."""
     mp = matiere_peau(); t = tete(3, gorge()); teindre(t, peau, coupe=degrade()); t.data.materials.append(mp); G = yeux(); mo = matiere_oeil(iris)
     for o in G: o.data.materials.append(mo)
-    H = [t, *G]; H += sourcils(t, matiere_brins(poil)); H += cils(t, G, matiere('cil', '#0a0706', .6)); H.append(coiffure(t, matiere_poil(poil)))
+    H = [t, *G]; H += sourcils(t, matiere_brins(poil), epais=.0010); H.append(poils_sourcils(t, matiere_poil(poil))); H += cils(t, G, matiere('cil', '#0a0706', .6)); H.append(coiffure(t, matiere_poil(poil)))
     if barbe: H += barbe(t, poil)
     for o in H: 
         if o.modifiers: appliquer(o)

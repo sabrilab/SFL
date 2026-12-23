@@ -35,6 +35,18 @@ def reunir(nom, L, mat, sub=1):
     for v, f in L: o = len(V); V += v; F += [tuple(i + o for i in g) for g in f]
     o = objet(nom, V, F); o.data.materials.append(mat); subdiviser(o, sub); return o
 
+def poils_sourcils(t, mat, n=210, graine=9):
+    """Des poils fins sur le sourcil : debout près du nez, couchés vers la tempe."""
+    from scipy.interpolate import PchipInterpolator as I; T = arbre(t); r = np.random.default_rng(graine); f = I(np.linspace(0, 1, len(SOURCIL)), np.array(SOURCIL)); L = []
+    for s in (1, -1):
+        for q, v in zip(np.linspace(-.01, .97, n), r.uniform(-1, 1, n)):
+            x, y, d = f(np.clip(q, 0, 1)); dx, dy, _ = f(np.clip(q, 0, 1), 1); a = math.atan2(dy, dx); e = math.radians(68) * (1 - lisse(q, 0, .30)) + math.radians(20) * (1 - q) - math.radians(16) * v * lisse(q, .15, .5); a += e + r.normal(0, .10)
+            l = (.0072 - .0022 * q) * r.uniform(.75, 1.1); x0, y0 = x + .001 * r.normal() , y + v * d * .92; C = []
+            for k in np.linspace(0, 1, 5):
+                h, N = devant(T, s * (x0 + math.cos(a - .35 * k) * l * k), y0 + math.sin(a - .35 * k) * l * k)
+                if h is not None: C.append(h + N * (.0007 + .0016 * math.sin(math.pi * (.15 + .75 * k))))
+            if len(C) == 5: L.append(tube(C, r.uniform(.00042, .00062) * np.array([.7, 1, .95, .7, .2]), 5))
+    return reunir('sourcils_poils', L, mat)
 def boucles(t, mat, n=620, graine=5):
     """Courts et bouclés, dégradé sur les côtés."""
     r = np.random.default_rng(graine)
