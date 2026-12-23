@@ -167,7 +167,11 @@ float zPhoto = 1.0, pat = 1.0, poilP = 0.0; vec3 c = uPeau * part; { float levre
     float dru = smoothstep( 0.80, 0.45, mach ), fournie = step( 0.6, uRase.z ) * step( uRase.w, 0.5 ) * smoothstep( 0.25, 0.60, dru ), sous = smoothstep( 0.040, 0.050, X ) * smoothstep( 0.004, -0.008, Y ); zm *= mix( 1.0, fournie, smoothstep( 0.028, 0.040, X ) ) * ( 0.62 + 0.38 * step( 0.6, uRase.z ) ) * ( 1.0 - sous ); // (peu de barbe : l'ombre de la mâchoire n'en est pas une)
     { float sale = max( sous, max( ( 1.0 - fournie ) * smoothstep( 0.028, 0.040, X ) * smoothstep( 0.060, 0.048, Y ), smoothstep( 0.028, 0.036, X ) * smoothstep( 0.040, 0.047, Y ) * smoothstep( 0.090, 0.082, Y ) ) ); vrai = mix( vrai, vec3( 1.0, 0.97, 0.95 ) * mix( 1.0, min( Lv, 1.0 ), 0.22 ), 0.9 * sale ); }
     float dens = smoothstep( 0.70, 0.40, Lv + 0.10 * ( g2 - 0.5 ) ), zp = max( zs, zm ); vrai = mix( mix( vrai, vec3( 1.0, 0.97, 0.95 ) * min( 1.0, Lv + 0.35 ), 0.75 * zp * dens ), vrai, 1.0 - zp );
-    c = mix( c * teint( vRepos, hR ) * mix( vec3( 1.0 ), vec3( 0.86, 0.78, 0.80 ), levre ), mix( uPeau * vrai, uPoil * ( 0.75 + 0.5 * g2 ), 0.94 * zp * dens ), fv ); hR += 0.00015 * fv * zp * dens;
+    vec3 kt = teint( vRepos, hR ); vec2 pf = vec2( X, Y ); // (passe 8) la photo garde ses couleurs, le peintre repasse les plans : creux des joues, orbites, paupière, dessous du nez et des lèvres
+    float creuxP = 0.20 * tache( pf, vec2( 0.050, 0.042 ), vec2( 0.012, 0.014 ) ) + 0.24 * tache( pf, vec2( 0.0165, 0.1000 ), vec2( 0.0055, 0.0075 ) ) + 0.24 * trait2( pf, vec2( 0.0200, 0.1070 ), vec2( 0.0480, 0.1080 ), 0.0028 ) + 0.26 * trait2( pf, vec2( 0.0, 0.0425 ), vec2( 0.0130, 0.0440 ), 0.0034 ) + 0.24 * tache( pf, vec2( 0.0, 0.0100 ), vec2( 0.0170, 0.0036 ) ) + 0.12 * trait2( pf, vec2( 0.0130, 0.0900 ), vec2( 0.0155, 0.0620 ), 0.0038 );
+    float clairP = 0.10 * tache( pf, vec2( 0.050, 0.0745 ), vec2( 0.012, 0.0055 ) ) + 0.12 * tache( pf, vec2( 0.0, 0.0820 ), vec2( 0.0034, 0.0200 ) ) + 0.08 * tache( pf, vec2( 0.0, 0.132 ), vec2( 0.030, 0.012 ) ) + 0.10 * tache( pf, vec2( 0.0, 0.0165 ), vec2( 0.0110, 0.0024 ) );
+    vrai *= mix( vec3( 1.0 ), kt, 0.60 ) * ( 1.0 - creuxP * vec3( 0.72, 1.0, 1.04 ) ) * ( 1.0 + clairP );
+    c = mix( c * kt * mix( vec3( 1.0 ), vec3( 0.86, 0.78, 0.80 ), levre ), mix( uPeau * vrai, uPoil * ( 0.75 + 0.5 * g2 ), 0.94 * zp * dens ), fv ); hR += 0.00015 * fv * zp * dens;
     // la patte : de la tempe à la barbe, aussi fournie que la barbe de la photo l'est à la mâchoire
     pat = dru * max( fournie, 0.55 ); poilP = fv * zp * dens; zPhoto = 1.0 - fv * ( 1.0 - smoothstep( 0.0, 0.010, X - mix( 0.030, 0.044, fournie ) ) * smoothstep( -0.030, -0.010, Y ) * smoothstep( 0.125, 0.105, Y ) ); }
 #else
@@ -208,9 +212,9 @@ function matiere(genre, code, U, { rugueux, tete = false, base = false, double =
     s.fragmentShader = s.fragmentShader.replace('#include <map_pars_fragment>', `#include <map_pars_fragment>\n${types}${base ? ' varying vec4 vPart; varying vec3 vRepos;' : ''}${COMMUN}${LOGO}${base ? POILS + TEINT : ''}`).replace('#include <map_fragment>', code)
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nif ( hR != 0.0 ) normal = relief( normal, hR, faceDirection );').replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
 { float bordL = 1.0 - clamp( dot( normal, normalize( vViewPosition ) ), 0.0, 1.0 ); vec3 hautV = normalize( ( viewMatrix * vec4( 0.0, 1.0, 0.0, 0.0 ) ).xyz ); // le liseré de lumière des studios : il détache le joueur du fond
-  totalEmissiveRadiance += ( 0.35 * diffuseColor.rgb + vec3( 0.040, 0.046, 0.058 ) ) * ${genre === 'yeux' ? '0.0' : genre === 'cheveux' ? '0.9' : '1.25'} * bordL * bordL * bordL * smoothstep( - 0.35, 0.55, dot( normal, hautV ) + 0.45 * abs( normal.x ) ) * faceDirection; }`).replace('#include <roughnessmap_fragment>', 'float roughnessFactor = clamp( roughness * brillant, 0.05, 1.0 );');
+  totalEmissiveRadiance += ( 0.35 * diffuseColor.rgb + vec3( 0.040, 0.046, 0.058 ) ) * ${genre === 'yeux' ? '0.0' : genre === 'cheveux' ? '0.35' : '1.25'} * bordL * bordL * bordL * smoothstep( - 0.35, 0.55, dot( normal, hautV ) + 0.45 * abs( normal.x ) ) * faceDirection; }`).replace('#include <roughnessmap_fragment>', 'float roughnessFactor = clamp( roughness * brillant, 0.05, 1.0 );');
   };
-  m.customProgramCacheKey = () => `bola-sculpte-v19:${genre}:${tete}:${base}:${visage ? 'v' : ''}${U.uVisage ? 'p' : ''}|${cle}`; return m;
+  m.customProgramCacheKey = () => `bola-sculpte-v20:${genre}:${tete}:${base}:${visage ? 'v' : ''}${U.uVisage ? 'p' : ''}|${cle}`; return m;
 }
 
 /** La sculpture légère, chargée une fois ; à attendre avant de bâtir un joueur (elle échoue : le modèle d'avant). */

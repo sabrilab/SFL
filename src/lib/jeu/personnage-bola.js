@@ -67,6 +67,22 @@ function moule(G, globe) {
     const av = lisse(p[2], -0.055, 0.045); lire(p[0], p[1], d); p[0] += d[0] * (0.35 + 0.65 * av); p[1] += d[1] * lisse(p[2], -0.03, 0.05); p[2] += d[2] * lisse(p[2], 0.0, 0.06); };
 }
 const EPAIS = { pleine: 0.0080, courte: 0.0030, bouc: 0.0025 };
+/**
+ * (23/12, passe 8) Les plans du visage, comme sur ses images : pommette en avant, joue creusée dessous, arcade et orbite, arête du nez,
+ * pli sous la lèvre, menton. Une bosse par ligne : où (x, y), sur combien (x, y), de combien (x, y, z), en millimètres. Le même modelé pour
+ * tous, posé avant la forme de la photo : la ressemblance ne change pas.
+ */
+const PLANS = [
+  [54, 71, 15, 10, 1.6, 0.6, 3.0], [50, 43, 14, 13, -4.2, 0, -3.0], // la pommette, le creux de la joue
+  [31, 118, 17, 6, 0, -0.5, 2.6], [15.5, 101, 5.5, 8, 0, 0, -2.6], [66, 116, 9, 16, -2.4, 0, -0.6], // l'arcade, le coin de l'œil, la tempe
+  [11.5, 80, 4.5, 14, -0.9, 0, -2.0], [0, 80, 5, 17, 0, 0, 1.4], [22, 55, 5, 6, 0, 0, -1.8], // les flancs du nez, son arête, le pli de l'aile
+  [0, 9.5, 17, 5, 0, 0, -2.0], [0, -14, 15, 11, 0, -1.2, 2.6], [30, -13, 11, 11, -1.4, 0, -1.2], [60, 4, 10, 14, 2.0, -0.6, 0.6], // sous la lèvre, le menton, l'angle de la mâchoire
+].map((l) => l.map((v) => v / 1000));
+function sculpter(p) {
+  const X = Math.abs(p[0]), Y = p[1], av = lisse(p[2], 0.0, 0.045), s = Math.sign(p[0]); if (!av) return; let a = 0, b = 0, c = 0;
+  for (const [cx, cy, rx, ry, dx, dy, dz] of PLANS) { const k = Math.exp(-(((X - cx) / rx) ** 2) - ((Y - cy) / ry) ** 2); a += k * dx; b += k * dy; c += k * dz; }
+  p[0] += s * a * av * lisse(X, 0, 0.006); p[1] += b * av; p[2] += c * av;
+}
 /** Les traits : la même déformation pour la peau, les cheveux, la barbe, les sourcils et les lunettes. p : un point du repère de la tête. */
 function traits(A, globe = false) {
   const mesure = A.photo ? moule(A.photo.forme, globe) : A.portrait ? mesures(A.portrait, globe) : null, V = VISAGES[A.forme] ?? VISAGES.ovale, mach = V.mach * (1 + 0.085 * A.machoire), ment = V.menton * (1 + 0.13 * A.menton), joues = V.joues * 0.5 + 0.7 * A.joues;
@@ -76,7 +92,7 @@ function traits(A, globe = false) {
       const nx = p[0] * 1.1, nz = p[2] - 0.035, ny = (p[1] - 0.020) * 0.9, L = Math.hypot(nx, ny, nz) || 1; p[0] += (t * nx) / L; p[1] += (t * ny) / L; p[2] += (t * nz) / L; if (A.photo.longue) { const b = lisse(0.012 - p[1], 0, 0.030) * lisse(p[2], 0.030, 0.075) * lisse(p[1], -0.075, -0.040); p[1] -= 0.026 * b; p[2] += 0.006 * b; } }
     if (A.photo && !globe) { // au repos, l'air vivant de ses images : les coins de la bouche à peine relevés, l'œil un peu plus ouvert
       const X = Math.abs(p[0]), av = lisse(p[2], 0.050, 0.075), coin = Math.exp(-(((X - 0.0275) / 0.0095) ** 2 + ((p[1] - 0.0255) / 0.0100) ** 2)) * av, o = Math.exp(-(((X - 0.0338) / 0.020) ** 2 + ((p[1] - 0.0985) / 0.012) ** 2)) * av;
-      p[1] += 0.0027 * coin + (p[1] - 0.0975) * 0.17 * o; p[0] += Math.sign(p[0]) * 0.0012 * coin; }
+      sculpter(p); p[1] += 0.0027 * coin + (p[1] - 0.0975) * 0.17 * o; p[0] += Math.sign(p[0]) * 0.0012 * coin; }
     mesure?.(p); let [x, y, z] = p; const c = lisse(y, -0.075, -0.030); if (!c) return; const s = Math.sign(x), X0 = x, Y0 = y, Z0 = z;
     const boule = (cx, cy, cz, rx, ry, rz) => 1 - lisse(Math.hypot((Math.abs(x) - cx) / rx, (y - cy) / ry, (z - cz) / rz), 0.25, 1);
     let k = boule(0, 0.054, 0.120, 0.027, 0.034, 0.034); x *= 1 + 0.26 * A.nez * k; z += 0.0035 * A.nez * k; y -= 0.0018 * A.nez * k * lisse(0.06 - y, 0, 0.02);      // le nez
