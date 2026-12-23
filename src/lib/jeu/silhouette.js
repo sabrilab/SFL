@@ -43,7 +43,7 @@ export function modeler(x, y, z, genre, G, o) {
   if (genre === 'maillot' || genre === 'bras' || genre === 'short') {
     // le buste
     const f = mele(1, T.fin(y), G.fin) * (1 + G.trait * (0.07 * doux(1.18, 1.32, y) - 0.09 * doux(1.24, 1.12, y) * doux(0.9, 1.0, y))), kx = T.large(y) * f * (1 + 0.035 * G.muscle * doux(1.15, 1.3, y)) + T.grasL(y) * G.gras;
-    const kz = (z > 0.005 ? T.devant(y) + T.grasDevant(y) * G.gras : T.dos(y) + T.grasDos(y) * G.gras) * f, cache = genre === 'short' ? 0.975 : 1;
+    const kz = (z > 0.005 ? T.devant(y) + T.grasDevant(y) * G.gras : T.dos(y) + T.grasDos(y) * G.gras) * f, cache = genre === 'short' ? 0.975 - 0.07 * doux(0.9, 0.95, y) : 1; // (sous le maillot, le short se serre : il ne perce pas)
     X = ax * kx * cache; Z = 0.005 + (z - 0.005) * kz * cache;
     if (G.gras > 0 && z > 0) Y1 = y - 0.03 * G.gras * doux(0.88, 0.98, y) * doux(1.2, 1.02, y) * doux(0.05, 0.11, z); // le ventre tombe un peu
     // le bras, autour de son os

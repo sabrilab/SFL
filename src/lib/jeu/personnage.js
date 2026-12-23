@@ -15,6 +15,7 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { loadPak } from './pak.js';
 import { makeRig, clipsFor, boneKey } from './library.js';
 import { GABARIT, sculpter, couper, carrer } from './silhouette.js';
+import { creerTissu, poidsTissu } from './tissu.js';
 import { decouper, geometrieTete } from './tete-joueur.js';
 import { matiere, plierCou } from './rendu/materiaux.js';
 import { preparerOs } from './rendu/lumiere.js';
@@ -370,21 +371,23 @@ function habiller(o, tenue, peau = null) {
 
 /** Le nouveau modèle (23/12) : chaque pièce resculptée au gabarit G ; le bras sort de la manche ; la tête et les cheveux du joueur sont cousus au même squelette. */
 function habillerNeuf(corps, neuf, G, peau, squelette) {
-  const pieces = []; corps.traverse((o) => { if (o.isSkinnedMesh && o.visible) pieces.push(o); });
+  const pieces = [], vets = {}; corps.traverse((o) => { if (o.isSkinnedMesh && o.visible) pieces.push(o); });
   const ajouter = (geo, mat, modele, nom) => { const m = new THREE.SkinnedMesh(geo, mat); m.name = nom; m.castShadow = true; m.frustumCulled = false; modele.parent.add(m); m.position.copy(modele.position); m.quaternion.copy(modele.quaternion); m.scale.copy(modele.scale); m.bind(squelette, modele.bindMatrix); return m; };
   for (const o of pieces) {
     const n = o.name.toLowerCase(), source = o.geometry;
     if (/shirt/.test(n)) {
       const { vetement, bras } = decoupeMaillot(source), chair = matiere(new THREE.MeshStandardMaterial({ color: peau }), 'peau');
-      o.geometry = sculpter(vetement, 'maillot', G); o.material.side = THREE.DoubleSide; ajouter(sculpter(bras, 'bras', G), chair, o, 'neuf_bras');
+      o.geometry = poidsTissu(sculpter(vetement, 'maillot', G), vetement, 'maillot'); o.material.side = THREE.DoubleSide; vets.maillot = o; ajouter(sculpter(bras, 'bras', G), chair, o, 'neuf_bras');
     } else if (/body/.test(n)) {
       const D = decouper(source), t = geometrieTete(source, neuf.mesures, G), map = neuf.image; map.colorSpace = THREE.SRGBColorSpace; map.flipY = false; map.anisotropy = 4;
       const reste = new THREE.BufferGeometry(); for (const [k, a] of Object.entries(source.attributes)) reste.setAttribute(k, a); reste.setIndex(D.corps);
       ajouter(t.tete, matiere(new THREE.MeshStandardMaterial({ map }), 'peau'), o, 'neuf_tete');
       if (t.cheveux) ajouter(t.cheveux, matiere(new THREE.MeshStandardMaterial({ map }), 'cheveux'), o, 'neuf_cheveux');
       o.geometry = sculpter(reste, (x, y) => (y > 1 ? 'bras' : 'jambe'), G);
-    } else o.geometry = sculpter(source, /short/.test(n) ? 'short' : /sock/.test(n) ? 'jambe' : 'pied', G);
+    } else if (/short/.test(n)) { o.geometry = poidsTissu(sculpter(source, 'short', G), source, 'short'); vets.short = o; }
+    else o.geometry = sculpter(source, /sock/.test(n) ? 'jambe' : 'pied', G);
   }
+  return vets;
 }
 const decoupes = new WeakMap();
 /** Le maillot du modèle coupé en deux : le vêtement à manches courtes, et le bras nu, qui commence sous la manche. */
@@ -444,7 +447,7 @@ export async function creerPersonnage({ modele = 'homme', tenue = 'noirs', tete 
     const m = await maillotPour(o, o.material, { tenue, peau: peauJ, numero, nom }).catch(() => null);
     if (m) o.material = m;
   }
-  if (neuf) habillerNeuf(corps, neuf, G, morph.peau, squelette);
+  const vets = neuf ? habillerNeuf(corps, neuf, G, morph.peau, squelette) : null; // ses vêtements, pour le tissu qui bouge
 
   const racine = new THREE.Group(); // déplacée et tournée par le jeu, à l'échelle du mètre
   racine.add(corps);
@@ -672,8 +675,11 @@ export async function creerPersonnage({ modele = 'homme', tenue = 'noirs', tete 
       corps.traverse((o) => { if (o.isSkinnedMesh) o.material.dispose(); }); // la géométrie est partagée (geometriesPeintes)
       tete?.userData.dispose?.();
       pivot?.userData.pli?.liberer();
+      tissu?.liberer();
     },
   };
+  const tissu = vets ? creerTissu({ os, racine, ...vets }) : null;
+  if (tissu) p.majTissu = tissu.maj; // (23/12) à appeler une fois les os posés ; 0 : le tissu se repose
   p.loco(0);
   return p;
 }

@@ -289,13 +289,18 @@ export async function maillotPour(o, base, { tenue, peau = null, numero = null, 
         }
         // l'envers du tissu (le maillot est à double face) : vu par l'encolure, derrière la nuque, c'est le cou qu'on
         // croit voir, pas l'envers du V ; la peau, dans l'ombre
+        // (23/12, le nouveau modèle : le vrai cou est là, l'envers est du tissu)
+        #ifdef ENVERS_TISSU
+        if ( ! gl_FrontFacing ) cM = texelColor.rgb * 0.45;
+        #else
         if ( ! gl_FrontFacing ) cM = uPeau * 0.55;
+        #endif
         diffuseColor.rgb *= cM;`)
       // (22/12) la peau du V n'a pas les coutures du tissu : le vieux col rond du modèle s'y voyait comme un collier
       .replace('#include <normal_fragment_maps>', THREE.ShaderChunk.normal_fragment_maps.replace('mapN.xy *= normalScale;', 'mapN.xy *= normalScale * ( 1.0 - partPeau );'));
   };
   const cle = base.customProgramCacheKey?.() ?? '';
-  m.customProgramCacheKey = () => cle + '|bola-maillot-v5';
+  m.customProgramCacheKey = () => cle + '|bola-maillot-v6';
   m.needsUpdate = true;
   return m;
 }
