@@ -16,13 +16,13 @@ import { loadPak } from './pak.js';
 import { makeRig, clipsFor, boneKey } from './library.js';
 import { GABARIT, sculpter, couper, carrer, defroisser, affiner } from './silhouette.js';
 import { creerTissu, poidsTissu } from './tissu.js';
-import { sculpterJoueur } from './joueur-sculpte.js';
+import { chargerSculpte, sculpterJoueur, TETES_SCULPTEES, tourDuCou } from './joueur-sculpte.js';
 import { coudreTenue } from './couture.js';
 import { decouper, geometrieTete } from './tete-joueur.js';
 import { matiere, plierCou } from './rendu/materiaux.js';
 import { preparerOs } from './rendu/lumiere.js';
 import { KITS, maillotPour, plaqueDos } from './maillot.js';
-import { bordCol, colDuBuste, faireCou } from './cou.js';
+import { ANGLES, AXE, bordCol, colDuBuste, faireCou } from './cou.js';
 
 const HAUTEUR = 1.8; // taille d'un joueur (m)
 const RAYON_TETE_KIT = 0.127; // m : la demi-hauteur (menton → sommet) de la tête du kit : 27,6 cm, 15 % de plus que nature (le style de la jaquette)
@@ -447,7 +447,7 @@ function decoupeMaillot(geo) {
  * apparence (tete-pate.js, footballeur seulement) : la tête du modèle est repliée et remplacée par une tête « pâte à
  * modeler », la peau du corps prend sa teinte, le corps sa taille et sa carrure ; teteFine : false sur téléphone.
  */
-export async function creerPersonnage({ modele = 'homme', tenue = 'noirs', tete = null, peau = null, packs = ['player'], echelleTete = 1.55, apparence = null, teteFine = true, numero = null, nom = null }) {
+export async function creerPersonnage({ modele = 'homme', tenue = 'noirs', tete = null, peau = null, packs = ['player'], echelleTete = 1.55, apparence = null, teteFine = true, numero = null, nom = null, nouveau = false }) {
   const gltf = await chargerCorps(modele);
   const corps = cloneSkinned(gltf.scene);
   const t = TENUES[tenue] ?? TENUES.noirs;
@@ -463,7 +463,12 @@ export async function creerPersonnage({ modele = 'homme', tenue = 'noirs', tete 
   if (morph) morph.peau = teinteTete3d(apparence.tete3d)?.clone().multiplyScalar(0.84) ?? morph.peau.clone().multiplyScalar(0.82); // (0,82 : comme la tête du kit, tete-kit.js)
   // (23/12) le nouveau modèle : le corps resculpté au gabarit du joueur (silhouette.js), sa tête à lui, d'une pièce avec le
   // corps (tete-joueur.js)
-  const neuf = footballeur ? apparence?.visage ?? null : null, G = neuf ? { ...GABARIT, ...neuf.gabarit } : null;
+  // (nouveau, 23/12, le match : « publie […] les nouveaux joueurs ») le corps et la tenue sculptés de zéro, pour tous ; la tête
+  // sculptée pour ceux qui l'ont, les autres gardent la leur sur le cou neuf. Une joueuse, une tenue hors de la ligue, ou une
+  // sculpture qui ne se charge pas : le modèle d'avant
+  const sculpte = footballeur && nouveau && morph && !morph.elle && KITS[tenue] && !apparence.visage ? await chargerSculpte().then(() => true, () => false) : false;
+  const teteS = sculpte ? TETES_SCULPTEES[apparence.tete3d] ?? null : null;
+  const neuf = footballeur ? apparence?.visage ?? (teteS && { gabarit: {}, peau: teteS.peau, sculpte: { ...teteS, jeu: true } }) : null, G = neuf ? { ...GABARIT, ...neuf.gabarit } : null;
   if (neuf) { morph.taille = G.taille; morph.peau = new THREE.Color(neuf.peau); }
   const maillots = [];
   let squelette = null; // (22/12) un seul par footballeur : la copie en a refait un par pièce
@@ -490,7 +495,7 @@ export async function creerPersonnage({ modele = 'homme', tenue = 'noirs', tete 
   // peau du joueur dans le V et sur les avant-bras (manches courtes). Sans lui (tenue d'arbitre ou de spectateur, ou
   // logos introuvables), la tenue teintée reste.
   const tissuNu = maillots[0]?.material ?? null; // la matière du tissu, avant le maillot peint
-  for (const o of maillots) {
+  if (!sculpte) for (const o of maillots) {
     const peauJ = morph?.peau ?? new THREE.Color(PEAU_BASE);
     const m = await maillotPour(o, o.material, { tenue, peau: peauJ, numero, nom }).catch(() => null);
     if (m) o.material = m;
@@ -501,6 +506,7 @@ export async function creerPersonnage({ modele = 'homme', tenue = 'noirs', tete 
 
   // (23/12) le joueur sculpté de zéro (joueur-sculpte.js) : du modèle, il garde le squelette et les crampons
   if (neuf?.sculpte) await sculpterJoueur(corps, squelette, { ...neuf.sculpte, peau: neuf.peau, kit: tenue, numero: await plaqueDos(numero, nom) });
+  const pieces = sculpte && !teteS ? await sculpterJoueur(corps, squelette, { jeu: true, tete: false, peau: morph.peau, kit: tenue, numero: await plaqueDos(numero, nom) }) : null;
 
   const racine = new THREE.Group(); // déplacée et tournée par le jeu, à l'échelle du mètre
   racine.add(corps);
@@ -562,7 +568,7 @@ export async function creerPersonnage({ modele = 'homme', tenue = 'noirs', tete 
     // (22/12) la tête est portée en avant du cou, comme chez tout le monde : posée d'aplomb, elle reculait dans les épaules
     if (tete.userData.kit) {
       tete.position.set(0, 0.008 / sw, 0.011 / sw).applyQuaternion(tete.quaternion);
-      for (const o of maillots) o.geometry = colDuBuste(o, (b) => boneKey(b.name));
+      for (const o of pieces ? [pieces.maillot, pieces.gorge] : maillots) o.geometry = colDuBuste(o, (b) => boneKey(b.name));
     }
     osTete.scale.setScalar(0.0001);
   }
@@ -579,7 +585,8 @@ export async function creerPersonnage({ modele = 'homme', tenue = 'noirs', tete 
   // (15/12, Sabri : « bien sportifs, un peu minces et musclés », comme sur la jaquette) la taille encore resserrée, les
   // épaules plus larges, les bras et les mollets plus pleins (mains et pieds gardés à leur taille), la tête moins grosse
   // (22/12) une joueuse (apparence.elle) : les épaules et les bras plus fins, la taille marquée, les hanches un peu plus larges
-  const FIN = morph?.elle ? { taille: 0.8, ventre: 0.82, epaules: 1.06, poitrine: 1.16, cuisse: 0.95, bras: 0.98, avantBras: 0.92, mollet: 0.98, hanches: 1.1 }
+  const FIN = pieces ? { taille: 1, ventre: 1, epaules: 1, poitrine: 1, cuisse: 1, bras: 1, avantBras: 1, mollet: 1, hanches: 1 } // (le corps sculpté a déjà ses formes)
+    : morph?.elle ? { taille: 0.8, ventre: 0.82, epaules: 1.06, poitrine: 1.16, cuisse: 0.95, bras: 0.98, avantBras: 0.92, mollet: 0.98, hanches: 1.1 }
     : { taille: 0.86, ventre: 0.8, epaules: 1.13, poitrine: 1.04, cuisse: 0.95, bras: 1.16, avantBras: 1.1, mollet: 1.07, hanches: 1 };
   if (neuf && !neuf.sculpte) carrer(os, G);
   const carrure = morph && !neuf ? () => {
@@ -604,8 +611,8 @@ export async function creerPersonnage({ modele = 'homme', tenue = 'noirs', tete 
   // corps-là ; des matières et une peau à lui, le pli est propre à chaque joueur (les têtes Tripo et maison partagent les leurs)
   if (contre && tete?.userData.kit) {
     racine.updateMatrixWorld(true);
-    const col = maillots.length ? bordCol(maillots[0]) : null, propres = [], M4 = () => new THREE.Matrix4(), UN = new THREE.Quaternion();
-    const pli = { buste: { value: M4() }, nuque: { value: M4() }, peau: { value: morph?.peau ?? new THREE.Color(PEAU_BASE) } };
+    const col = pieces ? tourDuCou(pieces.gorge, { angles: ANGLES, axe: AXE }) : maillots.length ? bordCol(maillots[0]) : null, propres = [], M4 = () => new THREE.Matrix4(), UN = new THREE.Quaternion();
+    const pli = { buste: { value: M4() }, nuque: { value: M4() }, peau: { value: morph?.peau ?? new THREE.Color(PEAU_BASE) }, nu: !!pieces };
     let plie = false;
     tete.traverse((o) => {
       if (!o.isMesh || !o.material?.isMeshStandardMaterial) return; const genre = o.userData.genre ?? 'peau';
@@ -619,7 +626,7 @@ export async function creerPersonnage({ modele = 'homme', tenue = 'noirs', tete 
     lire(); A0.copy(A); D0.copy(D);
     pli.poser = () => { if (!plie) return; lire(); pli.nuque.value.copy(A.invert()).multiply(A0); pli.buste.value.copy(D.invert()).multiply(D0); };
     pli.liberer = () => { for (const m of propres) m.dispose(); };
-    if (plie) corps.traverse((o) => { if (o.isSkinnedMesh && /body/i.test(o.name)) o.geometry = corpsSansTete(o, true); });
+    if (plie && !pieces) corps.traverse((o) => { if (o.isSkinnedMesh && /body/i.test(o.name)) o.geometry = corpsSansTete(o, true); });
     pivot.userData.pli = pli;
   }
 

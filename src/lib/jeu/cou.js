@@ -15,10 +15,11 @@
 // monde au repos, en mètres, le joueur face à +z.
 import * as THREE from 'three';
 
-const ANGLES = 48, AXE = -0.006; // le bord du col, tous les 7,5° ; l'axe du cou (z, m)
+export const ANGLES = 48, AXE = -0.006; // le bord du col, tous les 7,5° ; l'axe du cou (z, m)
 const JEU = 0.003;               // m : entre la peau et le bord du col
 const VE = [0.84, 0.95];         // (cosinus) l'ouverture du V : la peau du cou y passe devant le bord et rejoint celle de la poitrine
 const CREUX = [0.005, 0.011, 0.026]; // m : le cou se resserre d'autant au-dessus du col (devant et derrière, sur les côtés), sur cette hauteur : il naît de l'épaule, il n'y est pas planté
+const NU = [0.056, 0.05];         // m : le cou sculpté quitte les épaules et s'affine à ce rayon, sur cette hauteur
 const FOND = 0.05;               // m : ce que le cou descend sous le bord du col
 const DESSOUS = [0.12, 0.3, 0.6, 1]; // les rangs de peau ajoutés sous le bord de la tête (parts de cette descente)
 const lisse = (x, a, b) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); }; // (a > b : à l'envers)
@@ -143,7 +144,8 @@ export function faireCou(g, col, versMonde) {
     if (sous) { y = mel(y, K.y - FOND, sous); u = (y - K.y) / h; } // (les rangs ajoutés finissent la descente, dans le maillot)
     const tete = Math.max(lisse(u, 0.45, 1), menton), moule = 1 - Math.max(lisse(u, 0.4, 1.05), menton);
     part[i] = moule;
-    const mt = Math.min(1, Math.max(0, (y - K.y) / CREUX[2])), cx = mel(CREUX[1], CREUX[0], ca * ca), ve = lisse(ca, ...VE), f = Math.max(0, K.y - y);
+    const mt = Math.min(1, Math.max(0, (y - K.y) / (col.nu ? NU[1] : CREUX[2]))), cx = col.nu ? Math.max(0, K.r - NU[0]) : mel(CREUX[1], CREUX[0], ca * ca), // (nu : le cou sculpté monte déjà du col, joueur-sculpte.js ; il se prolonge)
+      ve = col.nu ? 1 : lisse(ca, ...VE), f = Math.max(0, K.y - y);
     // au-dessus du col, le cou se creuse ; dessous, il rentre dans le maillot. Dans le V, il coule sur la poitrine d'un rien
     // plus haut qu'elle, et n'y plonge qu'un centimètre et demi plus bas, à la même pente : le raccord ne se voit pas
     const r1 = K.r - cx * mt * (2 - mt) + mel(-JEU - 0.12 * f, 0.001 + Math.min(f, 0.016) * (K.p - 0.14) - Math.max(0, f - 0.016), ve), r = mel(r0, r1, moule);
