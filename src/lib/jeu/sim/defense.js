@@ -68,10 +68,10 @@ export function marquer(j, o, bx, bz, out) {
  * La garde ne clignote pas : prise ou quittée, elle tient au moins un tiers de seconde (mesuré avant : une sur trois durait moins de
  * 0,3 s, la balle passant et repassant un seuil à chaque touche). coupe : il va à la balle ou tente un geste, elle cesse tout de suite.
  */
-export function tientGarde(m, j, veut, coupe) {
+export function tientGarde(m, j, veut, coupe, vite = false) {
   const G = (j._gd ??= { on: false, t: -9 });
   if (coupe) { G.on = false; G.t = -9; return false; }
-  if (veut !== G.on && m.t - G.t > 0.35) { G.on = veut; G.t = m.t; }
+  if (veut !== G.on && (m.t - G.t > 0.35 || (veut && vite))) { G.on = veut; G.t = m.t; }
   return G.on;
 }
 

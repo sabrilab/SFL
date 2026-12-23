@@ -79,7 +79,8 @@ async function paquet(nom: string) {
 }
 const PAQ: Record<string, Any> = {};
 const PAQUETS_CHAMP = ['player', 'player2', 'player3', 'player4', 'player5', 'celeb', 'celeb2'];
-const PAQUETS_GARDIEN = ['keeper', 'keeper2', 'player', 'celeb', 'celeb2'];
+// (les mêmes que la page, match.js ; 23/12 : il lui manquait ici player2 à player5, donc la marche et le trot, et il courait de côté en avançant)
+const PAQUETS_GARDIEN = ['keeper', 'keeper2', ...PAQUETS_CHAMP];
 
 function lier(corps: Any, rig: Any, paquets: string[]) {
   const mixer = new THREE.AnimationMixer(corps);
@@ -170,6 +171,7 @@ function jouer(M: Any, persos: Any[], images: number, entrees: ((m: Any) => Any)
       const P = persos[i]; if (!P || M.joueurs[i].absent) continue;
       const j = M.joueurs[i], I = interp[i];
       joueurInterpole(bc, i, I);
+      (caches[i] as Any).saut = k > 0 && Math.hypot(I.x - P.racine.position.x, I.z - P.racine.position.z) > 0.4; // (reposé ailleurs : match.js le lui dit aussi)
       P.racine.position.set(I.x, 0, I.z); P.racine.rotation.y = I.cap;
       anims[i].maj(etatAnim(M, j, I, p, bI, caches[i]), 1 / 60);
       P.racine.updateMatrixWorld(true);
@@ -336,9 +338,12 @@ async function bancGardien() {
   for (let g = 1; g <= 2; g++) {
     const M: Any = creerMonde({ graine: 40 + g, duree: 90, humains: [false, false], aides: [0, 0] });
     demarrer(M, { intro: false });
-    const persos = M.joueurs.map((j: Any) => (j.gardien ? persoReel(modele, true) : null)), courait: number[] = [];
+    const persos = M.joueurs.map((j: Any) => (j.gardien ? persoReel(modele, true) : null)), courait: number[] = [], lance: { t: number; lo: number; i: number; ou: string }[] = [];
+    // (23/12, au soir : la même règle des deux côtés. Un pas qui le décolle moins de 0,2 s avant qu'il ne coure, c'est sa course qui part : 5,2 cm à 1,34 m/s, en se retournant)
+    const compter = (t: number) => { while (lance.length && t - lance[0].t >= 0.2) { const a = lance.shift()!; if ((courait[a.i] ?? -9) > a.t) envol = Math.max(envol, a.lo); else if (a.lo > pire) { pire = a.lo; pireOu = a.ou; } } };
     jouer(M, persos, 100 * 60, null, (k, Mm, anims) => {
       if (Mm.phase !== 'jeu' || k < 30 || k % 2) return;
+      compter(Mm.t);
       for (const j of Mm.joueurs) {
         if (!j.gardien || AU_SOL(j)) continue;
         persos[j.i].semelle(sem);
@@ -348,10 +353,12 @@ async function bancGardien() {
         if (j.saute || Mm.t - (courait[j.i] ?? -9) < 0.2) { if (process.env.BANC_DETAIL && lo > 0.055) console.log('  envol', g, Mm.t.toFixed(2), j.i, (100 * lo).toFixed(1), 'cm à', Math.hypot(j.v.x, j.v.z).toFixed(2), 'm/s', anims[j.i].diag.etat, anims[j.i].geste ?? '', j.saute ? 'saut ' + (Mm.t - j.saute.t).toFixed(2) : ''); envol = Math.max(envol, lo); enfonce = Math.min(enfonce, lo); continue; } // (il court, ou il ralentit : la foulée a encore une phase en l'air)
         bas.push(lo); haut.push(hi); enfonce = Math.min(enfonce, lo);
         (parGeste[j.g?.nom ?? (Math.hypot(j.v.x, j.v.z) > 0.3 ? 'en mouvement' : 'en place')] ??= []).push(lo);
-        if (lo > pire) { pire = lo; pireOu = `graine ${40 + g}, ${Mm.t.toFixed(1)} s, ${j.g?.nom ?? 'course'}`; }
+        const ou = `graine ${40 + g}, ${Mm.t.toFixed(1)} s, ${j.g?.nom ?? 'course'}`;
+        if (lo > 0.02 && !j.g) lance.push({ t: Mm.t, lo, i: j.i, ou }); else if (lo > pire) { pire = lo; pireOu = ou; }
         if (process.env.BANC_DETAIL && (lo > 0.02 || lo < -0.02)) console.log('  semelle', g, Mm.t.toFixed(2), j.i, j.g?.nom, j.g?.type, j.mode, (100 * lo).toFixed(1), Math.hypot(j.v.x, j.v.z).toFixed(2), anims[j.i].diag.etat, anims[j.i].geste, j.saute ? 'saut ' + (Mm.t - j.saute.t).toFixed(2) : '');
       }
     });
+    compter(Infinity);
   }
   const pg = Object.entries(parGeste).map(([k, v]) => `${k} ${(100 * moy(v)).toFixed(1)}/${(100 * Math.max(...v)).toFixed(1)}`).join(', ');
   RES.gardienPieds = { images: bas.length, moy_cm: 100 * moy(bas), p90_cm: 100 * q(bas, 0.9), max_cm: 100 * pire, min_cm: 100 * enfonce, ou: pireOu, autre_moy_cm: 100 * moy(haut), autre_p90_cm: 100 * q(haut, 0.9) };

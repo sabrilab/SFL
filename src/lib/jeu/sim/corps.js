@@ -199,6 +199,7 @@ export function creerCorps(i, e, role) {
     cible: 0,              // direction visée pendant un freinage avant pivot
     phase: 0,              // foulée, [0 ; 2)
     immobile: 0, coupeP: -1, coupeE: 0, pasF: 0, // (22/12) arrêté depuis (s) ; la coupe en cours : le pied à planter (-1 : aucune), planté ou pas
+    courbe: 0, capV: 0,    // (23/12) à quelle vitesse sa course s'incurve, son corps se tourne (rad/s) : CORPS.souple
     gCote: 0, gLat: 0, gX: 0, gZ: 0, gA: 11, gFrein: 0, // (22/12) en garde (garde.js) : son côté ouvert, où il va, la vitesse qu'il veut, ce qu'il y met, son pas de freinage
     d: 0,                  // déséquilibre
     aLong: 0, aLat: 0,     // accélérations (m/s²), filtrées, pour le buste et le roulis
@@ -444,6 +445,12 @@ export function corpsApres(j, h, out) {
 }
 
 /**
+ * (23/12) À quelle vitesse il se tourne quand il lui reste l'angle a à faire (rad/s, max au plus) : il freine assez tôt pour ne pas
+ * dépasser, avec la moitié de ce que son corps peut (acc), puis de moins en moins.
+ */
+const virage = (a, max, acc) => { const b = Math.abs(a); return Math.sign(a) * Math.min(max, b * C.souple.raide, Math.sqrt(acc * b)); };
+
+/**
  * La locomotion d'un pas : l'intention devient une vitesse et un cap, dans les limites du corps.
  * balle : le joueur conduit la balle (pénalités).
  */
@@ -473,6 +480,8 @@ export function pasCorps(j, dt, balle) {
     const vc = veut ? vitesseVoulue(j, it, balle) : 0;
     const accF = 1 - 0.6 * clamp(j.d, 0, 1);
     const aLat = C.aLat * (balle ? C.balleLat : 1) * accF;
+    const S = C.souple, souple = !balle && !j.gardien && !!it?.souple, h0 = h, s0 = s, suivi = j.courbe;
+    j.courbe = 0;
     if (conduit && !va && j.mode === 'loco' && s > 0.35 && balleIgnore(j, veut ? atan2(it.dx, it.dz) : null)) {
       // (21/12) le stick vient de changer, la balle ne le sait pas encore : ce pas-ci, il court comme au précédent
       // (gestes.js décide au même pas : il va la chercher, ou son pied la tourne)
@@ -542,8 +551,16 @@ export function pasCorps(j, dt, balle) {
           else if (j.coupeP < 0 && s > APPUIS.coupe && ad > APPUIS.angle) { j.coupeP = delta > 0 ? 1 : 0; j.coupeE = 0; }
           if (ad > Math.PI / 2) { vt = Math.min(vc, 0.5 * s); freinage = C.freinPlante; }
           else if (ad > Math.PI / 4) vt = vc * (1 - (0.35 * (ad - Math.PI / 4)) / (Math.PI / 4));
-          const om = Math.min(C.lacetMax, aLat / Math.max(0.1, s));
-          h += clamp(delta, -om * dt, om * dt);
+          if (souple) {
+            const om = Math.min(S.course, (aLat * (it.vaBalle ? S.vif : S.lat)) / Math.max(0.1, s));
+            j.courbe = suivi + clamp(virage(delta, om, S.accCourse) - suivi, -S.accCourse * dt, S.accCourse * dt);
+            h += j.courbe * dt;
+          } else {
+            const om = Math.min(C.lacetMax, aLat / Math.max(0.1, s));
+            h += clamp(delta, -om * dt, om * dt);
+          }
+          // (parti dos à sa course, il se tourne avant de se lancer)
+          if (souple && s < 4) { const dos = Math.abs(enrouler(h - j.cap)); if (dos > 0.7) vt *= 1 - 0.75 * Math.min(1, (dos - 0.7) / 1.7); }
         }
         // (correctifs #32, D10 du contrôle du jeu) le premier appui d'un départ arrêté, quand un humain pousse lui-même le
         // stick, pousse fort (2,4 fois l'accélération jusqu'à 1,4 m/s) : le corps bouge de 3 cm dès la 3e image au lieu de la
@@ -551,8 +568,9 @@ export function pasCorps(j, dt, balle) {
         // leur
         // (le petit pont passé, il jaillit : sim/pont.js)
         const premier = s < 1.4 && vt > 2 && (it.stickHumain ?? 0) > 0.5 ? 2.4 : j.pont ? 1.7 : 1;
-        if (s < vt) s = Math.min(vt, s + C.a0 * j.k.vif * (j.heurt > 0 ? C.heurt.a : premier) * accF * Math.max(0.15, 1 - s / (1.08 * vt)) * dt);
-        else s = Math.max(vt, s - freinage * dt);
+        const doux = souple && it.doux ? S.doux : 1; // (23/12) sans hâte, il se lance et freine en douceur (sim/ia.js, ALLURES)
+        if (s < vt) s = Math.min(vt, s + C.a0 * doux * j.k.vif * (j.heurt > 0 ? C.heurt.a : premier) * accF * Math.max(0.15, 1 - s / (1.08 * vt)) * dt);
+        else s = Math.max(vt, s - freinage * doux * dt);
         j.v.x = sin(h) * s; j.v.z = cos(h) * s;
       }
     }
@@ -563,9 +581,15 @@ export function pasCorps(j, dt, balle) {
       const r = it?.regard;
       // (22/12) il s'arrête et le jeu est ailleurs : il ouvre les hanches vers lui en freinant, et finit de côté sur ses appuis ;
       // avant, il s'arrêtait dans l'axe de sa course, puis pivotait d'un bloc
-      const finit = !!r && sp >= 0.6 && sp < 4.2 && !balle && !j.gardien && !it.contenir && !it.protege && (!veut || vc < 1.6);
+      // (23/12 : et à petits pas, il reste face au jeu)
+      const finit = !!r && (sp >= 0.6 || (souple && veut)) && sp < 4.2 && !balle && !j.gardien && !it.contenir && !it.protege && (!veut || vc < (souple ? 2 : 1.6));
       if (it?.protege) capVoulu = j.bq ? j.bq.cap : j.cap; // (22/12) de profil, le corps entre l'autre et la balle (bouclier.js)
-      else if ((it?.contenir || sp < 0.6 || finit) && r) capVoulu = atan2(r.x - j.p.x, r.z - j.p.z);
+      else if (it?.contenir && r) capVoulu = atan2(r.x - j.p.x, r.z - j.p.z);
+      else if (souple && veut && !finit) {
+        // (23/12) il part : son corps se tourne vers où il va, pas vers ce qui lui reste d'élan ; lancé, il suit sa course
+        const hv = autour ? j.autourH : atan2(it.dx, it.dz), u = clamp((sp - 0.8) / 1.6, 0, 1);
+        capVoulu = u > 0 ? enrouler(hv + u * enrouler(atan2(j.v.x, j.v.z) - hv)) : hv;
+      } else if ((sp < 0.6 || finit) && r) capVoulu = atan2(r.x - j.p.x, r.z - j.p.z);
       else if (sp >= 0.6) {
         capVoulu = atan2(j.v.x, j.v.z);
         // (21/12) il va encore chercher sa balle pour tourner : ses épaules et ses hanches s'ouvrent déjà vers où il ira
@@ -582,11 +606,16 @@ export function pasCorps(j, dt, balle) {
       const dc = enrouler(capVoulu - j.cap);
       // en course, le buste suit la course (sinon le pied glisse) ; ailleurs, 6 rad/s au plus
       // (22/12 : arrêté sans balle, il se tourne vers le jeu sans se jeter ; heurté, il reprend d'abord son équilibre)
-      const pose = r && sp < 0.6 && !balle && !it.contenir && !it.protege;
+      const pose = r && sp < 0.6 && !balle && !it.contenir && !it.protege && !(souple && veut);
       const maxc = j.gardien ? it?.lacet ?? C.capGardien : j.heurt > 0 ? C.heurt.cap : tourne ? C.capPlace : it?.protege ? C.capBouclier : finit ? C.capArret : pose ? C.capPlace : sp >= 0.6 && !(it?.contenir || it?.protege) ? Math.max(C.capMax, Math.min(C.lacetMax, aLat / Math.max(0.1, sp)) * 1.5) : C.capMax;
-      j.cap = enrouler(j.cap + clamp(dc, -maxc * dt, maxc * dt));
-    }
-  }
+      if (souple && !tourne) {
+        // (son corps suit sa course : la même courbe, plus ce qu'il lui reste à rattraper ; il freine sa rotation avant d'arriver)
+        const suit = sp >= 2 && s0 > 0.4 && !it?.contenir && !it?.protege && !finit ? clamp(enrouler(atan2(j.v.x, j.v.z) - h0) / dt, -S.course, S.course) : 0;
+        j.capV += clamp(suit + virage(dc, Math.min(maxc, S.cap), S.accCap) - j.capV, -S.accCap * dt, S.accCap * dt);
+        j.cap = enrouler(j.cap + j.capV * dt);
+      } else { const av = j.cap; j.cap = enrouler(av + clamp(dc, -maxc * dt, maxc * dt)); j.capV = clamp(enrouler(j.cap - av) / dt, -S.cap, S.cap); }
+    } else j.capV = 0;
+  } // (un geste en cours : pasGeste)
 
   j.bloqueT = 0;
   // l'intégration (semi-implicite : vitesse puis position)

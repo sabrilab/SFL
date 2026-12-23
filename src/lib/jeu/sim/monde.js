@@ -56,7 +56,7 @@ import { adversaireProche, attendreControle, enPrise, lacherPrise, laisserVenir,
 import { pasCorpsACorps, desequilibrer, demeler, balleCorps, preparerContres } from './contacts.js';
 import { demanderTacle, pasTacle } from './tacles.js';
 import { pasGardien, pasCorpsGardien, contactGardien, tenirBalle, donnerAuGardien } from './gardien.js';
-import { pasIA, intentionVide, conduire, aller, contourner, auDevant, jouerArret, presseurDe } from './ia.js';
+import { pasIA, intentionVide, conduire, aller, contourner, eviter, auDevant, jouerArret, presseurDe } from './ia.js';
 import { ouvrirArret, placerCorner, placerGardienCorner, placerTireur, viserArret } from './arrets.js';
 import { PLAN, fermerCoupe, laisserVoir, ouvrirCoupe, pasCoupe, pasFilme } from './coupe.js';
 import { pasIADuel } from './duel.js';
@@ -356,6 +356,8 @@ export function changerJoueur(m, e, dir = null) {
 function laisseFaire(m, e, src) {
   if (!src || m.aides[e] < 1 || m.controle[e] == null || m.joueurs[m.controle[e]].gardien) return false;
   if ((src.allure ?? 0) > AUTO.repos || src.sprint > 0.2 || src.action || src.presse || src.contenir || src.charge || src.tire || src.protege) { m.lacheT[e] = m.t; return false; }
+  // (sans gardien, ce n'est pas un match : deux qui se font des passes dans la rue n'ont rien à défendre)
+  if (!m.duel && !m.joueurs.some((j) => j.gardien && !j.absent)) return false;
   const b = m.balle, p = porteur(m), q = p ?? (b.garde != null ? m.joueurs[b.garde] : b.recepteur != null ? m.joueurs[b.recepteur] : null);
   return (q ? q.e !== e : m.possession?.e !== e) && m.t - m.lacheT[e] >= AUTO.attend;
 }
@@ -379,7 +381,7 @@ function copierIntention(j, src) {
   if (L > 1e-6 && Number.isFinite(L)) { it.dx /= L; it.dz /= L; } else { it.dx = 0; it.dz = 0; }
   it.allure = clamp(fini(src.allure), 0, 1); it.sprint = clamp(fini(src.sprint), 0, 1);
   // (correctifs #32 : l'allure que donne le stick lui-même, avant les courses automatiques ; corps.js, le premier appui)
-  it.stickHumain = it.allure;
+  it.stickHumain = it.allure; it.souple = false;
   it.recupere = false;
   it.regard = src.regard ?? null; it.contenir = !!src.contenir; it.protege = !!src.protege; it.charge = !!src.charge; it.vaBalle = true; it.cherche = false;
   it.tire = !!src.tire;
@@ -971,7 +973,7 @@ function pasArret(m, entrees) {
     if (m.coupe?.j === j.i) { pasFilme(m, j); continue; }
     if (j === T) { pasTireur(m, A, T, src); continue; }
     const it = intentionVide(j.int);
-    it.regard = b.p;
+    it.regard = b.p; it.souple = true;
     if (j.gardien) { pasGardien(m, j); if (A.genre === 'corner' && j.e !== A.e) placerGardienCorner(A, j); continue; }
     const d = hypot(j.p.x - A.x, j.p.z - A.z);
     if (j.e !== A.e) {
@@ -982,7 +984,7 @@ function pasArret(m, entrees) {
         // (bola-app#32 : le point de recul est gardé 0,6 s ; recalculé à chaque pas, il sautait d'un côté à l'autre pour
         // quelques millimètres et le joueur, plus vif, oscillait sur place)
         if (!j.recul || j.recul.arret !== A || m.t > j.recul.t + 0.6) j.recul = { ...pointRecul(m, j, A.x, A.z, dist + 0.6), t: m.t, arret: A };
-        const q = j.recul; aller(j, it, q.x, q.z, 5); contourner(m, j, it);
+        const q = j.recul; aller(j, it, q.x, q.z, 5); eviter(m, j, it, true);
         // (bola-app#32 : il recule face à la balle, en pas chassés ; avec les demi-tours rapides du lot A, un recul qui
         // hésitait enchaînait les pivots sur place, collé à 1,5 m de la balle jusqu'à la reprise forcée de 6 s)
         it.contenir = true; it.regard = b.p;
@@ -998,10 +1000,10 @@ function pasArret(m, entrees) {
           const rx = (it.dx ?? 0) + sx * 1.2, rz = (it.dz ?? 0) + sz * 1.2, RL = hypot(rx, rz) || 1;
           it.dx = rx / RL; it.dz = rz / RL; it.allure = Math.max(it.allure ?? 0, 0.8);
         }
-      } else if (A.genre === 'corner') { contourner(m, j, it); }
+      } else if (A.genre === 'corner') { eviter(m, j, it); }
       continue;
     }
-    if (placerCorner(m, A, j)) { contourner(m, j, it); continue; }
+    if (placerCorner(m, A, j)) { eviter(m, j, it); continue; }
     pasIA(m, j);
     j.int.action = null;
   }

@@ -78,6 +78,11 @@ export const CORPS = {
   capMax: 12,                       // rad/s : rotation du buste (orientation), indépendante de la vitesse
   capPlace: 7,                      // rad/s : arrêté, sans balle, il se tourne vers le jeu (22/12 : 12 avant, un demi-tour en deux dixièmes)
   capGardien: 7,                    // (22/12) rad/s : celle du gardien, qui va de côté et en arrière sans se retourner
+  // (23/12, « une grosse passe globale de naturalité, d'humain ») un corps a du poids : sans balle et sans stick, sa course s'incurve au
+  // lieu de casser (lat : sa part d'aLat ; vif : celle de qui va à la balle), et il ne tourne jamais d'un coup : il se lance dans le virage
+  // et il en sort (accCourse, accCap : rad/s² ; course, cap : rad/s au plus ; raide : 1/s, ce qu'il rattrape de son écart) ; doux : la part
+  // de son accélération et de son freinage quand rien ne presse (sim/ia.js, ALLURES)
+  souple: { lat: 0.67, vif: 0.85, course: 9, accCourse: 90, cap: 9, accCap: 90, raide: 13, doux: 0.55 },
   pivotAngle: (110 * Math.PI) / 180, pivotVitesse: 2.8, pivotEntree: 3.4,
   // (21/12) le demi-tour lancé : la capture jouée 1,9 fois (0,35 s) ; l'élan meurt jusqu'à pivotMort (part du clip), le corps
   // passe au-dessus de l'appui planté, puis repart dans la direction voulue, jusqu'à 3,8 m/s. Avant : arrêté net en 0,09 s,

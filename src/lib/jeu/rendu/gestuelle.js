@@ -243,7 +243,7 @@ export function creerGestuelle(perso, { fiches = null, bassin = true } = {}) {
   const A = {}; // (la fiche, vue du côté c, puis rangée à gauche et à droite)
   const mains = [{ ou: null, w: 0, v: 0 }, { ou: null, w: 0, v: 0 }];
   const S = { k: 0, kV: 0, nom: null, c: 1, bas: 0, doigts: [0, 0], index: [0, 0] }, jambes = [0, 1].map(() => ({ A: V(), K: V(), q: Q() }));
-  let F = null, c = 1, t = 0, tDec = 9, t0 = null, autre = null, temps = 0;
+  let F = null, c = 1, t = 0, tDec = 9, t0 = null, autre = null, temps = 0, regard = 1;
   // les endroits du corps
   const H = V(), G = V(), D = V(), C = V(), N = V(), d = V(), pole = V(), M = V(), w = V(), RT = Q(), RH = Q(), RB = Q(), qM = Q(), av = V(), la = V();
 
@@ -396,7 +396,9 @@ export function creerGestuelle(perso, { fiches = null, bassin = true } = {}) {
     }
     if (!F) return null;
     if (Hu && Hu.nom === S.nom) { t = Hu.age; autre = Hu.autre ?? null; } else t += dt; // (elle s'en va : il finit son mouvement)
-    const regard = lire(e); tDec += dt;
+    const vise = lire(e); tDec += dt;
+    // (la part du regard : d'une attitude à l'autre, elle glisse ; ses yeux sautaient de 36° d'une image à l'autre)
+    regard = S.k < 0.05 ? vise : regard + (vise - regard) * (1 - Math.exp(-dt * 11));
     const ex = Math.exp(-OMEGA * tDec);
     for (const k of CLES) { const v = X[k] + (dec[k] + (decV[k] + OMEGA * dec[k]) * tDec) * ex; affV[k] = dt > 0 && !neuf ? clamp((v - affX[k]) / dt, -1500, 1500) : affV[k]; affX[k] = v; }
     // un partenaire à genoux : il se penche vers lui

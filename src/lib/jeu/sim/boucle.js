@@ -71,7 +71,7 @@ export function joueurInterpole(b, i, out) {
   while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI;
   // un saut de cap (fin de plongeon, engagement) ne s'interpole pas
   out.cap = Math.abs(d) > 1.2 ? j.cap : P[i * 3 + 2] + d * a;
-  if (hypot(j.p.x - P[i * 3], j.p.z - P[i * 3 + 1]) > 1) { out.x = j.p.x; out.z = j.p.z; }
+  if (hypot(j.p.x - P[i * 3], j.p.z - P[i * 3 + 1]) > 0.4) { out.x = j.p.x; out.z = j.p.z; } // (reposé ailleurs : aucun pas ne fait 40 cm)
   out.retard = (1 - a) * Math.max(0, Math.min(0.05, b.m.t - b.tPrec));
   return out;
 }

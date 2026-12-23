@@ -76,6 +76,11 @@ export function creerCorpsGardien(perso, pose) {
       if (F.y > 0.05) lever(F, F.x, F.z, F.cap, 0.12, 0.02);
     }
   }
+  /** Reposé ailleurs d'un coup (l'engagement, la balle rendue) : debout dans sa garde, les deux pieds sous lui. Ceux d'avant sont restés là-bas. */
+  function replacer(ici) {
+    R = {}; pret = true; D = null; pos = ici;
+    for (let i = 0; i < 2; i++) { const F = pieds[i], c = L[i].sg; versJeu(c * LOIN.large, 0.075, pt); F.x = pt.x; F.z = pt.z; F.cap = pos.cap + c * 15 * DEG; F.y = F.tang = 0; F.v = null; }
+  }
   function lever(F, x, z, cap, T, h) {
     const w = F.v = F.V; w.t = 0; w.T = Math.max(0.05, T); w.x0 = F.x; w.z0 = F.z; w.c0 = F.cap; w.x1 = x; w.z1 = z; w.c1 = F.cap + angle(cap - F.cap); w.h = h; w.y0 = F.y;
   }
@@ -357,7 +362,7 @@ export function creerCorpsGardien(perso, pose) {
   }
 
   return {
-    P, pieds, mains, commencer,
+    P, pieds, mains, commencer, replacer,
     get pret() { return pret; },
     /** Il ne dessine plus : la course ou une capture prend la main. */
     lacher() { pret = false; D = null; if (doigts) for (let i = 0; i < 2; i++) doigts.vers(i, 0, 0, 0); },

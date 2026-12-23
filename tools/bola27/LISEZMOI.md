@@ -872,10 +872,92 @@ au tableau du score à l'instant même.
   7 s environ ; un toucher va au score (`passerFinal`). Dans la rue, `m.final` reste null et les gestes sur place d'avant.
 - **Attaquer un centre** (`sim/reprises.js`, `course`) : avant de choisir une reprise loin de lui, il compte ce que ses jambes peuvent faire
   (accélérer, puis freiner). Avant, 15 centres sur 100, il courait avec la balle à côté de lui et ne la reprenait jamais ; un retourné ne part
-  plus que dos au but (`DOS`). Mesuré sur 120 centres : 120 repris (102 avant).
+  plus que dos au but (`DOS`). Mesuré sur 120 centres : 120 repris (106 avant).
 - **Pour la page**, `etat.phase` vaut `sifflet` pendant ces plans, puis `fin` : ce qui attend la fin du match (boutons, tableau, mission payée)
   n'a rien à savoir de plus.
 - Empreinte de la graine 7 à cette passe : `d4027890`.
+
+## Les courses des joueurs de l'ordinateur (23/12/2026)
+
+Demande de Bola (vocal, 23/12) : « une grosse passe globale de naturalité, d'humain, de mocap humain ». Un match, c'est neuf dixièmes de
+course, et l'ordinateur courait nerveux : ses joueurs se retournaient 34 fois par minute, changeaient d'avis avant d'être arrivés, et leur
+corps partait d'un bord à l'autre sans élan. Rien n'est dessiné en plus : c'est la décision et le poids du corps qui changent.
+
+- **Le poids** (`CORPS.souple`, sim/corps.js) : sans ballon et sans stick, la course et le corps ont une vitesse de rotation, avec un élan :
+  ils entrent dans le virage et en sortent en douceur (`virage` : freiner avec la moitié de ce qu'on a, donc jamais d'aller-retour). Le corps
+  suit la course dès 2,4 m/s et regarde où il veut aller en dessous. Une main sur le stick, ou la balle au pied : rien ne change.
+- **L'idée tenue** (`rejoindre`, sim/ia.js) : une place qui saute de plus de 2,5 m ne compte que si elle y reste, le temps de la voir (0,14 s
+  et 0,03 s par mètre, 0,4 s au plus ; 0,2 s de plus s'il vient déjà de changer d'avis ; 0,22 s pour celui qui presse). Arrivé, il y reste
+  tant qu'elle ne s'est pas éloignée (`TIENT`), sauf un coéquipier tout près. À deux ou trois pas, il y va en pas chassés, les yeux sur la
+  balle, au lieu de lui tourner le dos.
+- **La garde** (`tientGarde`, sim/defense.js) : d'où qu'elle vienne (un duel, un recul, un pas de côté), prise, elle tient un tiers de seconde.
+- **La passe qui voyage** : pendant le trajet, il n'y avait plus de porteur, donc plus de rôles : la défense les lâchait et les reprenait à la
+  réception, et le presseur s'enfuyait à 7 m (`ANNEAU`) puis revenait. Elle joue maintenant le receveur, 0,25 s après le départ (`LIT`). Une
+  balle libre a un porteur fictif (`balleLibre`).
+- **Les détours** (`devier`) : ce que les trois évitements décident est borné (`DEVIE`) et pris en douceur ; s'il en faut plus, il ralentit et
+  laisse passer. Quelqu'un juste devant lui (0,95 m un adversaire, 1,6 m un coéquipier), il tourne plus vite et plus loin : borné partout
+  pareil, il se collait à l'autre et poussait. À sa place, il s'écarte en pas chassés. Les mêmes pendant une balle arrêtée (`eviter`).
+- **Sous une balle haute** (`dessous`), le second arrivé ne pousse pas le premier : il se met contre lui, les yeux en l'air.
+- **Les postes d'attaque** se redonnent au moment où la balle change de camp, pas 0,3 s après (`postesAttaque`, sim/tactique.js) ; un appel
+  dans le dos lancé va au bout de sa course ; et quand l'ala de la balle rentre dans l'axe avec elle, le pivot s'ouvre dans le couloir
+  qu'elle a laissé (`ouvre`).
+- La défense automatique (`laisseFaire`, sim/monde.js) ne joue que s'il y a un gardien : les deux passeurs de la ville n'en ont pas.
+- Mesuré sur les mêmes matchs (huit joueurs de champ, par minute) : demi-tours 34 → 11, deux de suite 2,8 → 0,1, à-coups du corps de plus de
+  60° 41 → 11, places qui sautent et reviennent 53 → 22. Équilibre sur douze matchs : 3,4 → 4,4 buts, 16 → 12 tirs, 84 → 81 % de passes
+  réussies.
+- Le banc du gardien (`tools/jeu-banc-gestes.ts --gardien`) lui donnait moins de paquets de captures que la page : sans marche ni trot, il
+  avançait en pas de côté. Il a maintenant les mêmes que match.js.
+- Empreinte de la graine 7 à cette passe : `8477d3e6`.
+
+## Chacun sa course, et les yeux sur la balle (23/12/2026)
+
+Suite de la même demande. Rendu seulement : la simulation n'en sait rien, l'empreinte ne bouge pas.
+
+- **Sa démarche** (`rendu/demarche.js`) : les dix joueurs couraient la même capture, au même degré près. Six façons de courir (`FACONS` :
+  sprinteur, costaud, technicien, fond, échassier, teigneux) se mélangent d'après la carte (`crans`, sim/caractere.js), la taille et le nom ;
+  une façon l'emporte. Le même joueur court donc pareil à chaque match et sur chaque écran. Rien n'est ajouté par-dessus : on amplifie ou
+  on retient ce que fait déjà la capture (le balancier d'un bras se compte depuis sa moyenne, `MOYENNES`, relevée sur chaque allure), ou on
+  décale une posture. À 5,6 m/s, d'une façon à l'autre : balancier du bras gauche de ±37 à ±88°, buste de 9 à 24°, main gauche à 93 à 110 cm du sol en moyenne.
+  - Balle au pied, les jambes ne changent pas : le contact est réglé dessus. Le genou ne monte plus passé 50° de cuisse, ni quand la jambe se
+    tend pour se poser (`libre`) : sans ces bornes, un sprinteur courait en donnant des coups de pied.
+  - `creerAnimateur(perso, { demarche })`, facultatif : sans elle, la démarche vient du numéro de l'animateur (la ville, la rue, les bancs).
+  - Une allure de plus dans `LOCO` : relever sa moyenne de bras et l'ajouter à `MOYENNES`, sinon son balancier n'est pas compté.
+- **Ses yeux** (`rendu/yeux.js`) : la tête tournait d'un angle ajouté à la capture ; comme chaque allure porte la tête à sa façon, les
+  visages pointaient 10 à 15° au-dessus de la balle et 11 à 19° à côté. Le visage est posé sur ce qu'il regarde, d'après la pose de liaison.
+  - La tête vit dans le monde, pas dans le corps : il pivote dessous, les yeux restent sur la balle (demi-tour, freinage, arrêt compris).
+    Elle suit une balle qui passe sans retard (la vitesse de la cible entre dans le ressort) et change de cible en un quart de seconde.
+  - 34° vers le bas au plus, 76° de côté ; au-delà de 38°, les épaules s'ouvrent. La balle dans le dos, en courant : un coup d'œil, puis
+    devant lui, sauf si elle vient à lui (`e.vient`).
+  - Les gestes dessinés (dribbles, passes, contrôles, frappes) passent par les mêmes yeux (`vuD`) : ils ne sautent plus d'un geste à
+    l'autre. Par-dessus la capture d'un geste, et au sol, l'angle ajouté d'avant reste (`kT`). Le gardien a les mêmes quand
+    il court ; dans sa garde et ses parades, les siens (rendu/gardien-corps.js).
+  - Mesuré en match : le visage à 1 à 3° de la balle en hauteur, 4 à 9° de côté ; la tête tourne deux fois moins par à-coups.
+- Essais : `?banc`, puis `window.__bolaJeu._test.vus[i].anim.demarche` rend celle d'un joueur (`facon` : la dominante).
+
+
+## Les allures et les réflexes (23/12/2026)
+
+Demande de Bola (vocal, 23/12) : « des animations similaires à FC Mobile et à FIFA 27 », « une grosse passe globale de naturalité, d'humain ».
+
+- **Les allures** (`ALLURES`, `tempo`, sim/ia.js) : sans la balle, un joueur de l'ordinateur marche, trottine ou court. Il choisit une allure
+  selon la distance et le temps qu'il se donne (0,7 s pour celui qui couvre ou qui cadre, 1,3 s en défense, 1,6 s en attaque, plus loin de la
+  balle un peu plus) et la garde un moment ; avant, il filait à fond vers sa place et pilait dessus, pour deux mètres comme pour dix. Sans hâte
+  (`it.doux`), il se lance et freine en douceur (`CORPS.souple.doux`, sim/corps.js). Celui qui presse, celui qui double et celui qui court à fond
+  (`urgent`) ne calculent pas. Chaque allure est celle d'une capture (`poserLoco`, rendu/animateur.js).
+- Mesuré sur trois matchs (joueurs de champ, par minute) : 186 → 166 m parcourus, 93 → 79 changements d'allure, 22 → 20 courses. Équilibre sur
+  douze matchs : 4,4 → 3,5 buts, 12,2 → 14,3 tirs, 81 → 83 % de passes réussies, 6,5 → 4,9 interceptions.
+- **Les réflexes** (`rendu/reflexes.js`, `REFLEXE`) : du dessin seulement, rien ne revient à la simulation. Une passe adverse file à moins de
+  1,5 m d'un joueur vingt-cinq fois par match, et neuf fois sur dix il ne bougeait pas.
+  - **Il tend la jambe** : il voit partir le coup de pied (`trajet` : la balle qui file, ou le contact annoncé dans moins de 0,13 s), et son pied
+    va au bord du chemin de la balle ; elle passe au bout de sa pointe, il finit là où elle vient de passer. Arrêté ou en garde, c'est une
+    fente ; en course, le pied déjà en l'air va se poser plus loin, et la foulée affichée avance ou attend d'autant (`foulee`, lue par
+    rendu/etat.js : `e.phase`), puis rend ce qu'elle a pris en 0,9 s.
+  - **Il se protège** : une frappe lui arrive dessus, plus haut que le genou ; il tourne l'épaule, rentre la tête, un avant-bras devant le visage.
+  - Un geste, un contrôle annoncé, une balle pour lui : le réflexe s'efface (`pris`). Hors d'un vrai match (la ville, un duel) : aucun.
+  - Dans les jambes : `ctx.tend` et `tendre` (rendu/jambes.js) ; `P.jete` : le pied en route ; `P.jId` : le réflexe déjà fini pour ce pied.
+- **Le gardien** (l'autre fil) : reposé ailleurs d'un coup, il a les deux pieds sous lui (`replacer`, rendu/gardien-corps.js ; l'engagement met
+  `tousSautent`, match.js) ; quand il court, ses yeux sont ceux des joueurs de champ (`creerYeux`).
+- Empreinte de la graine 7 à cette passe : `98719f74`.
 
 ## Les jongles avec le ballon du match (22/12/2026)
 
