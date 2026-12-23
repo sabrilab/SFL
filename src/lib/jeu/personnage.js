@@ -14,6 +14,8 @@ import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { loadPak } from './pak.js';
 import { makeRig, clipsFor, boneKey } from './library.js';
+import { GABARIT, sculpter, couper, carrer } from './silhouette.js';
+import { decouper, geometrieTete } from './tete-joueur.js';
 import { matiere, plierCou } from './rendu/materiaux.js';
 import { preparerOs } from './rendu/lumiere.js';
 import { maillotPour } from './maillot.js';
@@ -366,6 +368,31 @@ function habiller(o, tenue, peau = null) {
   o.material = materiauxEquipe.get(cle);
 }
 
+/** Le nouveau modèle (23/12) : chaque pièce resculptée au gabarit G ; le bras sort de la manche ; la tête et les cheveux du joueur sont cousus au même squelette. */
+function habillerNeuf(corps, neuf, G, peau, squelette) {
+  const pieces = []; corps.traverse((o) => { if (o.isSkinnedMesh && o.visible) pieces.push(o); });
+  const ajouter = (geo, mat, modele, nom) => { const m = new THREE.SkinnedMesh(geo, mat); m.name = nom; m.castShadow = true; m.frustumCulled = false; modele.parent.add(m); m.position.copy(modele.position); m.quaternion.copy(modele.quaternion); m.scale.copy(modele.scale); m.bind(squelette, modele.bindMatrix); return m; };
+  for (const o of pieces) {
+    const n = o.name.toLowerCase(), source = o.geometry;
+    if (/shirt/.test(n)) {
+      const { vetement, bras } = decoupeMaillot(source), chair = matiere(new THREE.MeshStandardMaterial({ color: peau }), 'peau');
+      o.geometry = sculpter(vetement, 'maillot', G); o.material.side = THREE.DoubleSide; ajouter(sculpter(bras, 'bras', G), chair, o, 'neuf_bras');
+    } else if (/body/.test(n)) {
+      const D = decouper(source), t = geometrieTete(source, neuf.mesures, G), map = neuf.image; map.colorSpace = THREE.SRGBColorSpace; map.flipY = false; map.anisotropy = 4;
+      const reste = new THREE.BufferGeometry(); for (const [k, a] of Object.entries(source.attributes)) reste.setAttribute(k, a); reste.setIndex(D.corps);
+      ajouter(t.tete, matiere(new THREE.MeshStandardMaterial({ map }), 'peau'), o, 'neuf_tete');
+      if (t.cheveux) ajouter(t.cheveux, matiere(new THREE.MeshStandardMaterial({ map }), 'cheveux'), o, 'neuf_cheveux');
+      o.geometry = sculpter(reste, (x, y) => (y > 1 ? 'bras' : 'jambe'), G);
+    } else o.geometry = sculpter(source, /short/.test(n) ? 'short' : /sock/.test(n) ? 'jambe' : 'pied', G);
+  }
+}
+const decoupes = new WeakMap();
+/** Le maillot du modèle coupé en deux : le vêtement à manches courtes, et le bras nu, qui commence sous la manche. */
+function decoupeMaillot(geo) {
+  if (!decoupes.has(geo)) decoupes.set(geo, { vetement: couper(geo, (x) => 0.37 - Math.abs(x)), bras: couper(geo, (x) => Math.abs(x) - 0.3) });
+  return decoupes.get(geo);
+}
+
 /**
  * apparence (tete-pate.js, footballeur seulement) : la tête du modèle est repliée et remplacée par une tête « pâte à
  * modeler », la peau du corps prend sa teinte, le corps sa taille et sa carrure ; teteFine : false sur téléphone.
@@ -384,13 +411,17 @@ export async function creerPersonnage({ modele = 'homme', tenue = 'noirs', tete 
   // (22/12) tête « maison » : le corps prend exactement la peau de la tête
   // (0,84 : la texture du corps est plus claire que celle de la tête sous les mêmes projecteurs)
   if (morph) morph.peau = teinteTete3d(apparence.tete3d)?.clone().multiplyScalar(0.84) ?? morph.peau.clone().multiplyScalar(0.82); // (0,82 : comme la tête du kit, tete-kit.js)
+  // (23/12) le nouveau modèle : le corps resculpté au gabarit du joueur (silhouette.js), sa tête à lui, d'une pièce avec le
+  // corps (tete-joueur.js)
+  const neuf = footballeur ? apparence?.visage ?? null : null, G = neuf ? { ...GABARIT, ...neuf.gabarit } : null;
+  if (neuf) { morph.taille = G.taille; morph.peau = new THREE.Color(neuf.peau); }
   const maillots = [];
   let squelette = null; // (22/12) un seul par footballeur : la copie en a refait un par pièce
   corps.traverse((o) => {
     if (!o.isSkinnedMesh) return;
     if (footballeur) {
       if (!squelette) squelette = preparerOs(o.skeleton); else o.bind(squelette, o.bindMatrix);
-      if (morph) { if (/body/i.test(o.name)) o.geometry = corpsSansTete(o); else if (/hair|eyelash/i.test(o.name)) o.visible = false; }
+      if (morph) { if (/body/i.test(o.name)) { if (!neuf) o.geometry = corpsSansTete(o); } else if (/hair|eyelash/i.test(o.name)) o.visible = false; }
       habiller(o, tenue, morph?.peau ?? null);
       if (/shirt/i.test(o.name)) maillots.push(o);
       return;
@@ -413,6 +444,7 @@ export async function creerPersonnage({ modele = 'homme', tenue = 'noirs', tete 
     const m = await maillotPour(o, o.material, { tenue, peau: peauJ, numero, nom }).catch(() => null);
     if (m) o.material = m;
   }
+  if (neuf) habillerNeuf(corps, neuf, G, morph.peau, squelette);
 
   const racine = new THREE.Group(); // déplacée et tournée par le jeu, à l'échelle du mètre
   racine.add(corps);
@@ -455,7 +487,7 @@ export async function creerPersonnage({ modele = 'homme', tenue = 'noirs', tete 
   }
 
   // (14/12) la tête « pâte à modeler » du footballeur : posée à la base du crâne, la vraie tête (et ses cheveux) repliée
-  if (osTete && cou && footballeur && apparence) {
+  if (osTete && cou && footballeur && apparence && !neuf) {
     // (15/12) la tête du kit Quaternius (tete-kit.js) ; s'il manque, la tête « pâte à modeler »
     await chargerKit();
     // (15/12) la tête 3D faite par Tripo (tete-tripo.js, posée par la page avant le match) passe avant
@@ -493,7 +525,8 @@ export async function creerPersonnage({ modele = 'homme', tenue = 'noirs', tete 
   // (22/12) une joueuse (apparence.elle) : les épaules et les bras plus fins, la taille marquée, les hanches un peu plus larges
   const FIN = morph?.elle ? { taille: 0.8, ventre: 0.82, epaules: 1.06, poitrine: 1.16, cuisse: 0.95, bras: 0.98, avantBras: 0.92, mollet: 0.98, hanches: 1.1 }
     : { taille: 0.86, ventre: 0.8, epaules: 1.13, poitrine: 1.04, cuisse: 0.95, bras: 1.16, avantBras: 1.1, mollet: 1.07, hanches: 1 };
-  const carrure = morph ? () => {
+  if (neuf) carrer(os, G);
+  const carrure = morph && !neuf ? () => {
     const lx = morph.largeur * FIN.taille, lz = morph.epaisseur * FIN.ventre, haut = os.spine2 ? 1 : 0;
     if (FIN.hanches !== 1) os.hips?.scale.set(FIN.hanches, 1, 1);
     os.spine?.scale.set(lx, 1, lz);
