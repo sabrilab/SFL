@@ -870,7 +870,10 @@ million de triangles, le Stade BOLA de 141 à 114 appels et de 0,87 à 0,46 mill
 - **Marcq** : `plateau-hippodrome.js` (soleil, `SOLEIL`, `CIEL`, `REBOND`) ; le ciel est une image peinte par
   `hippodrome/ciel.mjs`, avec le même soleil ; les arbres viennent du mode histoire (`aventure/arbres.js`).
 - **L'accueil** : la lumière de studio est `lumiereSalon` (match.js) ; les vignettes des terrains sont `public/jeu/menu/`.
-- **L'arrière-plan flou** : `image.flou = { force, net, ouverture, permis }` (rendu/image.js), à l'accueil, sur un joueur filmé
-  en pied et aux ralentis ; jamais en jeu, rien ne coûte quand `force` vaut 0, et la qualité 3 et plus l'éteint.
+- **L'arrière-plan flou** : `image.flou = { force, net, rayon, permis }` (rendu/image.js), à l'accueil, sur un joueur filmé
+  en pied et aux ralentis ; jamais en jeu, rien ne coûte quand `force` vaut 0, et la qualité 3 et plus l'éteint. (23/12, Bola : « trop
+  puissant, donc ça fait pas réaliste ») Il suit une optique de caméra de match : 1 % de la hauteur de l'image au plus loin derrière un
+  visage, 0,4 % derrière une action (`FLOU_PLAN`, rendu/ralenti.js), au lieu de 3,4 % partout.
+- **Le tissu** : `perso.majTissu?.(dt)`, appelé une fois les os posés, dans le match et dans la lecture du ralenti (dt nul : au repos).
 - **Après un but** : `rendu/camera.js` coupe sur le buteur au lieu d'y voler, depuis la pelouse (`ecartPelouse`), du côté où
   personne ne passe devant ; en largeur, il se tient au tiers droit, à côté du titre et de sa carte.

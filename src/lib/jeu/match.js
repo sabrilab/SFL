@@ -1109,12 +1109,13 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, equ
       v.perso.racine.visible = !j.absent;
       v.cache.saut = saut;
       v.anim.maj(etatAnim(M, j, I, p, bVue, v.cache, R * kBalle, dyB), dt);
+      v.perso.majTissu?.(saut ? 0 : dt); // (23/12) le maillot et le short suivent le corps, une fois ses os posés (personnage.js)
     }
     balle.position.set(bVue.x, bVue.y, bVue.z);
     // la rotation affichée est celle de la simulation (ω), dans le repère du jeu (le parent du ballon) ; un ballon plus gros
     // tourne d'autant moins vite pour rouler sur l'herbe sans patiner
     const wv = M.balle.w, wn = Math.hypot(wv.x, wv.y, wv.z);
-    if (wn > 1e-4 && dt > 0) { axeB.set(wv.x / wn, wv.y / wn, wv.z / wn); qBalle.setFromAxisAngle(axeB, (wn * dt * ralenti) / kBalle); balle.quaternion.premultiply(qBalle); }
+    if (wn > 1e-4 && dt > 0) { axeB.set(wv.x / wn, wv.y / wn, wv.z / wn); qBalle.setFromAxisAngle(axeB, (wn * dt) / kBalle); balle.quaternion.premultiply(qBalle); }
     { const bv = M.balle.v; void bv; etirerBalle(balle, 0, 0, 0); /* (17/12) le ballon reste rond, même sur une frappe : plus d'étirement de dessin animé */ }
     balle.visible = true;
     if (vitrineActive()) poserVitrine();
@@ -1169,7 +1170,7 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, equ
     const ox = asp <= 1.3 ? 0 : milieu + Math.min(0.42, 360 / cw) * demi, oy = asp < 0.9 ? -0.55 * d * t : 0;
     camera.position.copy(versMondeJeu({ x: ox, y: 1.15, z: d }, w));
     camera.lookAt(versMondeJeu({ x: ox, y: 0.98 + oy, z: 0 }, w));
-    flou.force = 1; flou.net = d + 0.55; flou.ouverture = 0.55; // (les enseignes du fond se lisent encore)
+    flou.force = 1; flou.net = d + 0.55; flou.rayon = 0.0105; // (les enseignes du fond se lisent encore)
     for (const v of vus) if (v.perso.racine.visible) regarder(v.perso, camera.position, 0.85);
     const px = vitrine.pote ? ECART_V : PLACE_V;
     const v = versMondeJeu({ x: px, y: 0.95, z: 0 }, new THREE.Vector3()).project(camera);
@@ -1269,7 +1270,7 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, equ
     const M = m();
     const salon = vitrineActive(); if (lumiereDecor) pl.scene.userData.lumiere = salon ? lumiereSalon : lumiereDecor;
     if (salon) { cameraVitrine(); return; }
-    flou.force = 0; flou.ouverture = 1;
+    flou.force = 0; flou.rayon = 0.0045;
     // le banc peut poser la caméra (plan serré, immobile pendant la pose : aucun tremblement)
     if (cam.fixe) {
       cam.pos.set(...cam.fixe.pos); cam.regard.set(...cam.fixe.regard);
@@ -1400,6 +1401,7 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, equ
   }
   function finirRalenti() {
     poserImage(sauveR);
+    for (const v of vus) v.perso.majTissu?.(0);
     renderer.toneMappingExposure = expoBase;
     camera.fov = cw > ch ? 34 : 60; camera.updateProjectionMatrix();
     etat.ralenti = false; signaler();
@@ -1410,6 +1412,7 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, equ
     lireTampon(tampon, o.t, imageR);
     poserImage(imageR);
     const premier = o.plan !== planR; planR = o.plan;
+    for (const v of vus) v.perso.majTissu?.(premier ? 0 : dtReel * o.plan.vitesse);
     // (15/12) le gros plan de la célébration : où est le buteur à cette image, et vers où il regarde (repère du jeu)
     const RB = RL.info.j != null ? vus[RL.info.j]?.perso.racine : null;
     if (RB && RL.info.cible) {
@@ -1427,7 +1430,7 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, equ
     versMondeJeu(camR.pos, camera.position);
     camera.lookAt(versMondeJeu(camR.regard, w));
     renderer.toneMappingExposure = expoBase * (1 - o.noir);
-    flou.force = camR.net ? 1 : 0; flou.net = camR.net || 4;
+    flou.force = camR.net ? 1 : 0; flou.net = camR.net || 4; flou.rayon = camR.flou;
     ombres.maj(vus, balle.position, true, kBalle);
     pl.capsules?.maj(vus, versMondeJeu(balle.position, w), R * kBalle);
     filet?.suivre(balle.position, o.t);

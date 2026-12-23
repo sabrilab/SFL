@@ -22,7 +22,9 @@
 // derrière l'épaule du buteur, et le gros plan qui tourne autour de lui : VARIANTES_RALENTI ci-dessous. (22/12) en salle, le
 // plan aérien passe sous la charpente (info.plafond : la hauteur libre) ; le gros plan reste sur la pelouse ; chaque plan dit
 // ce qui est net (c.net, en m ; 0 : tout), l'arrière-plan se floute derrière (rendu/image.js, flou). (22/12) Un but d'une volée, d'un
-// ciseau, d'un retourné ou d'une tête commence par le geste, filmé de tout près : planGeste.
+// ciseau, d'un retourné ou d'une tête commence par le geste, filmé de tout près : planGeste. (23/12, Bola : « le flou d'optique, il est trop
+// puissant, donc ça fait pas réaliste ») c.flou : ce que cette optique-là floute, comme les caméras d'un match : un peu derrière un visage,
+// presque rien derrière une action, où l'on veut voir le but et les autres joueurs.
 import { ecartPelouse } from './camera.js';
 
 const RAD = Math.PI / 180;
@@ -53,6 +55,8 @@ export const VARIANTES_RALENTI = [
  * (négatif) ; hb : vers où il l'envoie ; vient : d'où elle arrivait (rad) ; c : de quel côté est son pied (±1) ; sol : il finit au sol }.
  */
 export const planGeste = (G) => ({ nom: 'geste', de: G.t - 0.6, a: G.t + 0.55, vitesse: 0.36 });
+/** Le flou de l'arrière-plan de chaque plan : le rayon d'un point à l'infini, en part de la hauteur de l'image. */
+export const FLOU_PLAN = { celebration: 0.0048, geste: 0.0036, frappe: 0.0018, rasant: 0.0018 };
 export const RALENTI = { duree: 4.6, frequence: 30, apres: 1.4, fondu: 0.18 };
 
 // ─────────────────────────── le tampon ───────────────────────────
@@ -278,5 +282,6 @@ export function cameraPlan(c, plan, info, balle, dt, premier) {
   c.net = plan.nom === 'celebration' || plan.nom === 'geste' ? Math.hypot(pos.x - regard.x, pos.z - regard.z) + 0.5
     : plan.nom === 'frappe' ? Math.max(4.2, Math.hypot(pos.x - suivi.x, pos.z - suivi.z) + 0.6)
       : plan.nom === 'rasant' ? Math.max(3.5, Math.hypot(pos.x - suivi.x, pos.z - suivi.z) + 0.8) : 0;
+  c.flou = FLOU_PLAN[plan.nom] ?? 0;
   return c;
 }

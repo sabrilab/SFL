@@ -12,9 +12,14 @@
 //              bandes dans les dégradés sombres de la salle).
 //
 // Le flou d'arrière-plan (22/12, l'accueil, les célébrations et les ralentis ; jamais en jeu) : l'image nette garde ce qui est à
-// portée, le reste passe par une copie au quart, où seuls les pixels lointains comptent (un joueur net ne bave pas sur le
-// décor), brassée sur un disque comme dans une optique (les projecteurs deviennent des ronds). Deux passages au quart et deux
+// portée, le reste passe par une copie réduite, où seuls les pixels lointains comptent (un joueur net ne bave pas sur le
+// décor), brassée sur un disque comme dans une optique (les projecteurs deviennent des ronds). Deux passages réduits et deux
 // lectures de plus au final ; rien du tout quand `flou.force` vaut 0.
+// (23/12, Bola : « le flou d'optique, il est trop puissant, donc ça fait pas réaliste ») Le disque d'un point suit maintenant celui d'une
+// vraie caméra de match : il grandit comme 1 − net / distance, jusqu'à `flou.rayon` (une part de la hauteur de l'image) à l'infini. Avant,
+// 3,4 % de l'image dès quatre fois la distance de mise au point : une maquette vue de près ; maintenant, 1 % au plus, et le fond se lit.
+// `force` ouvre l'optique peu à peu (le disque grandit), au lieu de fondre deux images. Un flou léger passe par une copie à la moitié ;
+// au quart, elle serait déjà plus floue que lui.
 //
 // La courbe de ton (TON) : les couleurs restent franches et ne virent pas (la base est celle de Khronos PBR Neutral : on
 // comprime le canal le plus fort et les deux autres suivent), avec un genou plus long, une courbe en S en clarté perçue, des
@@ -61,20 +66,20 @@ const REGLAGES = {
   vignette: 0.16, nettete: 0.35,
 };
 
-// ce qu'un pixel a de flou (0 : net, 1 : au loin), d'après sa distance à la caméra ; uOptique : proche × loin, loin, loin − proche
+// ce qu'un pixel a de flou (0 : net, 1 : à l'infini), d'après sa distance à la caméra ; uOptique : proche × loin, loin, loin − proche
 const NETTETE = `
 uniform sampler2D tProf; uniform vec3 uOptique; uniform float uNet;
-float part( vec2 p ) { float z = uOptique.x / ( uOptique.y - texture2D( tProf, p ).r * uOptique.z ); return clamp( ( z - uNet ) / z * 1.3, 0.0, 1.0 ); }`;
-// au quart : la moyenne de ce qui est flou seulement (la couleur multipliée par sa part, et la part)
+float part( vec2 p ) { float z = uOptique.x / ( uOptique.y - texture2D( tProf, p ).r * uOptique.z ); return clamp( ( z - uNet ) / z, 0.0, 1.0 ); }`;
+// la copie réduite : la moyenne de ce qui est flou seulement (la couleur multipliée par sa part, et la part)
 const F_LOIN = `uniform sampler2D tSource; uniform vec2 uPas; varying vec2 vUv;
 ${NETTETE}
-vec4 loin( vec2 o ) { vec2 p = vUv + o * uPas; float k = smoothstep( 0.02, 0.2, part( p ) ); return vec4( min( texture2D( tSource, p ).rgb, vec3( 30.0 ) ) * k, k ); }
+vec4 loin( vec2 o ) { vec2 p = vUv + o * uPas; float k = smoothstep( 0.015, 0.15, part( p ) ); return vec4( min( texture2D( tSource, p ).rgb, vec3( 30.0 ) ) * k, k ); }
 void main() { gl_FragColor = ( loin( vec2( -1.0, -1.0 ) ) + loin( vec2( 1.0, -1.0 ) ) + loin( vec2( -1.0, 1.0 ) ) + loin( vec2( 1.0, 1.0 ) ) ) * 0.25; }`;
 // puis le disque : vingt lectures en spirale, d'autant plus large que le pixel est loin
 const F_DISQUE = `uniform sampler2D tSource; uniform vec2 uRayon; varying vec2 vUv;
 ${NETTETE}
 void main() {
-  float r = max( part( vUv ), 0.45 ); vec4 s = texture2D( tSource, vUv );
+  float r = max( part( vUv ), 0.35 ); vec4 s = texture2D( tSource, vUv );
   for ( int i = 0; i < 20; i ++ ) { float k = float( i ), a = k * 2.39996; s += texture2D( tSource, vUv + vec2( cos( a ), sin( a ) ) * sqrt( ( k + 0.6 ) / 20.0 ) * r * uRayon ); }
   gl_FragColor = vec4( s.rgb / max( s.a, 1e-3 ), 1.0 );
 }`;
@@ -109,7 +114,7 @@ const F_FINAL = `uniform sampler2D tScene; uniform sampler2D tHalo; uniform vec2
 uniform float uContraste; uniform float uCouleur; uniform float uVignette; uniform float uNettete; uniform float uTemps;
 uniform vec3 uFroid; uniform vec3 uChaud; uniform vec3 uNoir; varying vec2 vUv;
 #ifdef FLOU
-uniform sampler2D tFlou; uniform float uForce;
+uniform sampler2D tFlou; uniform float uDisque;
 ${NETTETE}
 #endif
 ${TON}
@@ -161,9 +166,10 @@ void main() {
     }
   }
   #ifdef FLOU
-  // (la part floue, moyennée sur les voisins : le bord d'un joueur reste lissé)
+  // (la part floue, moyennée sur les voisins : le bord d'un joueur reste lissé ; uDisque : le rayon du flou à l'infini, en pixels de la
+  // copie : tant que le disque tient dans un pixel d'elle, c'est l'image nette)
   float loin = ( 2.0 * part( vUv ) + part( vUv + vec2( uPas.x, 0.0 ) ) + part( vUv - vec2( uPas.x, 0.0 ) ) + part( vUv + vec2( 0.0, uPas.y ) ) + part( vUv - vec2( 0.0, uPas.y ) ) ) / 6.0;
-  c = mix( c, developper( texture2D( tFlou, vUv ).rgb * uExpo, halo ), smoothstep( 0.04, 0.5, loin ) * uForce );
+  c = mix( c, developper( texture2D( tFlou, vUv ).rgb * uExpo, halo ), smoothstep( 0.1, 0.55, loin * uDisque ) );
   #endif
   vec2 d = vUv - 0.5;
   c *= 1.0 - uVignette * smoothstep( 0.12, 0.62, dot( d, d ) * 1.5 );
@@ -176,7 +182,7 @@ void main() {
 const passage = (fragmentShader, uniforms, plus = {}) => new THREE.ShaderMaterial({ vertexShader: V, fragmentShader, uniforms, depthTest: false, depthWrite: false, toneMapped: false, ...plus });
 
 /** L'image finale d'un décor. options : { largeur, hauteur, msaa (0 ou 4), lissage (FXAA), etages (tailles du halo) }.
- *  Rend { regler(reglages), reglages, halo: { enabled }, lissage: { enabled }, flou: { force, net, ouverture, permis }, setSize, rendre(scene, camera, t), chauffer, dispose }. */
+ *  Rend { regler(reglages), reglages, halo: { enabled }, lissage: { enabled }, flou: { force, net, rayon, permis }, setSize, rendre(scene, camera, t), chauffer, dispose }. */
 export function creerImage(renderer, { largeur = 1, hauteur = 1, msaa = 0, lissage = true, etages = 5 } = {}) {
   const options = { type: THREE.HalfFloatType, depthBuffer: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: false };
   const scene = new THREE.WebGLRenderTarget(1, 1, { ...options, depthBuffer: true, samples: msaa });
@@ -190,15 +196,20 @@ export function creerImage(renderer, { largeur = 1, hauteur = 1, msaa = 0, lissa
   const u = { tScene: { value: scene.texture }, tHalo: { value: tailles[0].texture }, uPas: pas(), uExpo, uHalo: { value: 0 }, uLissage: { value: 1 }, uTemps: { value: 0 },
     uContraste: { value: 0 }, uCouleur: { value: 0 }, uVignette: { value: 0 }, uNettete: { value: 0 }, uFroid: { value: new THREE.Vector3(1, 1, 1) }, uChaud: { value: new THREE.Vector3(1, 1, 1) }, uNoir: { value: new THREE.Vector3() } };
   const mFinal = passage(F_FINAL, u);
-  // le flou d'arrière-plan : force (0 à 1), net (la distance où l'image cesse d'être nette, en m), ouverture (la taille du flou)
-  const flou = { force: 0, net: 4, ouverture: 1, permis: true }, optique = { tProf: { value: null }, uOptique: { value: new THREE.Vector3(1, 1, 0) }, uNet: { value: 4 } };
-  let loins = null, mLoin = null, mDisque = null, mFlou = null;
+  // le flou d'arrière-plan : force (0 à 1), net (la distance où l'image cesse d'être nette, en m), rayon (celui d'un point à l'infini, en
+  // part de la hauteur de l'image)
+  const flou = { force: 0, net: 4, rayon: 0.0045, permis: true }, optique = { tProf: { value: null }, uOptique: { value: new THREE.Vector3(1, 1, 0) }, uNet: { value: 4 } };
+  let loins = null, mLoin = null, mDisque = null, mFlou = null, reduit = 4;
+  const taillerFlou = () => { for (const t of loins) t.setSize(Math.max(1, Math.round(scene.width / reduit)), Math.max(1, Math.round(scene.height / reduit))); };
   function preparerFlou() {
-    if (loins) return;
-    loins = [0, 1].map((i) => { const r = new THREE.WebGLRenderTarget(tailles[0].width, tailles[0].height, options); r.texture.name = `image_flou_${i}`; return r; });
+    const r = flou.rayon * scene.height < 8 ? 2 : 4;
+    if (loins) { if (r !== reduit) { reduit = r; taillerFlou(); } return; }
+    reduit = r;
+    loins = [0, 1].map((i) => { const t = new THREE.WebGLRenderTarget(1, 1, options); t.texture.name = `image_flou_${i}`; return t; });
+    taillerFlou();
     mLoin = passage(F_LOIN, { tSource: { value: scene.texture }, uPas: pas(), ...optique });
     mDisque = passage(F_DISQUE, { tSource: { value: loins[0].texture }, uRayon: pas(), ...optique });
-    mFlou = passage(F_FINAL, { ...u, ...optique, tFlou: { value: loins[1].texture }, uForce: { value: 0 } }, { defines: { FLOU: 1 } });
+    mFlou = passage(F_FINAL, { ...u, ...optique, tFlou: { value: loins[1].texture }, uDisque: { value: 0 } }, { defines: { FLOU: 1 } });
   }
   /** La profondeur de la scène en texture, seulement tant que le flou la lit. */
   function profondeur(oui) {
@@ -208,9 +219,9 @@ export function creerImage(renderer, { largeur = 1, hauteur = 1, msaa = 0, lissa
   }
   function passerFlou(camera) {
     const n = camera.near, f = camera.far; optique.uOptique.value.set(n * f, f, f - n); optique.uNet.value = flou.net;
-    mLoin.uniforms.uPas.value.set(1 / scene.width, 1 / scene.height); dessiner(mLoin, loins[0]);
-    const r = 0.017 * flou.ouverture; mDisque.uniforms.uRayon.value.set((r * scene.height) / scene.width, r); dessiner(mDisque, loins[1]);
-    mFlou.uniforms.uForce.value = flou.force;
+    mLoin.uniforms.uPas.value.set(reduit / 4 / scene.width, reduit / 4 / scene.height); dessiner(mLoin, loins[0]);
+    const r = flou.rayon * flou.force; mDisque.uniforms.uRayon.value.set((r * scene.height) / scene.width, r); dessiner(mDisque, loins[1]);
+    mFlou.uniforms.uDisque.value = (r * scene.height) / reduit;
   }
   const plan = new FullScreenQuad(mFinal);
   const reglages = { ...REGLAGES };
@@ -227,7 +238,7 @@ export function creerImage(renderer, { largeur = 1, hauteur = 1, msaa = 0, lissa
     scene.setSize(w, h); u.uPas.value.set(1 / w, 1 / h);
     // le premier étage du halo au quart, puis de moitié en moitié
     let a = Math.max(1, Math.round(w / 4)), b = Math.max(1, Math.round(h / 4));
-    if (loins) for (const t of loins) t.setSize(a, b);
+    if (loins) taillerFlou();
     for (const t of tailles) { t.setSize(a, b); a = Math.max(1, Math.round(a / 2)); b = Math.max(1, Math.round(b / 2)); }
   }
   /** Le halo de la cible de scène, dans tailles[0]. */
