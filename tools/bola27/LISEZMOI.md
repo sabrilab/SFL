@@ -872,10 +872,42 @@ au tableau du score à l'instant même.
   7 s environ ; un toucher va au score (`passerFinal`). Dans la rue, `m.final` reste null et les gestes sur place d'avant.
 - **Attaquer un centre** (`sim/reprises.js`, `course`) : avant de choisir une reprise loin de lui, il compte ce que ses jambes peuvent faire
   (accélérer, puis freiner). Avant, 15 centres sur 100, il courait avec la balle à côté de lui et ne la reprenait jamais ; un retourné ne part
-  plus que dos au but (`DOS`). Mesuré sur 120 centres : 120 repris (102 avant).
+  plus que dos au but (`DOS`). Mesuré sur 120 centres : 120 repris (106 avant).
 - **Pour la page**, `etat.phase` vaut `sifflet` pendant ces plans, puis `fin` : ce qui attend la fin du match (boutons, tableau, mission payée)
   n'a rien à savoir de plus.
 - Empreinte de la graine 7 à cette passe : `d4027890`.
+
+## Les courses des joueurs de l'ordinateur (23/12/2026)
+
+Demande de Bola (vocal, 23/12) : « une grosse passe globale de naturalité, d'humain, de mocap humain ». Un match, c'est neuf dixièmes de
+course, et l'ordinateur courait nerveux : ses joueurs se retournaient 34 fois par minute, changeaient d'avis avant d'être arrivés, et leur
+corps partait d'un bord à l'autre sans élan. Rien n'est dessiné en plus : c'est la décision et le poids du corps qui changent.
+
+- **Le poids** (`CORPS.souple`, sim/corps.js) : sans ballon et sans stick, la course et le corps ont une vitesse de rotation, avec un élan :
+  ils entrent dans le virage et en sortent en douceur (`virage` : freiner avec la moitié de ce qu'on a, donc jamais d'aller-retour). Le corps
+  suit la course dès 2,4 m/s et regarde où il veut aller en dessous. Une main sur le stick, ou la balle au pied : rien ne change.
+- **L'idée tenue** (`rejoindre`, sim/ia.js) : une place qui saute de plus de 2,5 m ne compte que si elle y reste, le temps de la voir (0,14 s
+  et 0,03 s par mètre, 0,4 s au plus ; 0,2 s de plus s'il vient déjà de changer d'avis ; 0,22 s pour celui qui presse). Arrivé, il y reste
+  tant qu'elle ne s'est pas éloignée (`TIENT`), sauf un coéquipier tout près. À deux ou trois pas, il y va en pas chassés, les yeux sur la
+  balle, au lieu de lui tourner le dos.
+- **La garde** (`tientGarde`, sim/defense.js) : d'où qu'elle vienne (un duel, un recul, un pas de côté), prise, elle tient un tiers de seconde.
+- **La passe qui voyage** : pendant le trajet, il n'y avait plus de porteur, donc plus de rôles : la défense les lâchait et les reprenait à la
+  réception, et le presseur s'enfuyait à 7 m (`ANNEAU`) puis revenait. Elle joue maintenant le receveur, 0,25 s après le départ (`LIT`). Une
+  balle libre a un porteur fictif (`balleLibre`).
+- **Les détours** (`devier`) : ce que les trois évitements décident est borné (`DEVIE`) et pris en douceur ; s'il en faut plus, il ralentit et
+  laisse passer. Quelqu'un juste devant lui (0,95 m un adversaire, 1,6 m un coéquipier), il tourne plus vite et plus loin : borné partout
+  pareil, il se collait à l'autre et poussait. À sa place, il s'écarte en pas chassés. Les mêmes pendant une balle arrêtée (`eviter`).
+- **Sous une balle haute** (`dessous`), le second arrivé ne pousse pas le premier : il se met contre lui, les yeux en l'air.
+- **Les postes d'attaque** se redonnent au moment où la balle change de camp, pas 0,3 s après (`postesAttaque`, sim/tactique.js) ; un appel
+  dans le dos lancé va au bout de sa course ; et quand l'ala de la balle rentre dans l'axe avec elle, le pivot s'ouvre dans le couloir
+  qu'elle a laissé (`ouvre`).
+- La défense automatique (`laisseFaire`, sim/monde.js) ne joue que s'il y a un gardien : les deux passeurs de la ville n'en ont pas.
+- Mesuré sur les mêmes matchs (huit joueurs de champ, par minute) : demi-tours 34 → 11, deux de suite 2,8 → 0,1, à-coups du corps de plus de
+  60° 41 → 11, places qui sautent et reviennent 53 → 22. Équilibre sur douze matchs : 3,4 → 4,4 buts, 16 → 12 tirs, 84 → 81 % de passes
+  réussies.
+- Le banc du gardien (`tools/jeu-banc-gestes.ts --gardien`) lui donnait moins de paquets de captures que la page : sans marche ni trot, il
+  avançait en pas de côté. Il a maintenant les mêmes que match.js.
+- Empreinte de la graine 7 à cette passe : `8477d3e6`.
 
 ## Les jongles avec le ballon du match (22/12/2026)
 

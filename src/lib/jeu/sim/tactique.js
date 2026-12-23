@@ -196,7 +196,7 @@ export function placePoste(m, e, poste, xB, aB, out = { x: 0, z: 0 }) {
     // (près du but, il s'écarte de l'axe d'un porteur central, côté faible : il ouvre l'angle de passe et l'espace de la
     // frappe ; le porteur sur un côté, il attaque le second poteau, pour le centre)
     const k = clamp((aB - 4) / 4, 0, 1), flanc = clamp((Math.abs(xB) - 2.5) / 2.5, 0, 1);
-    a = clamp(aB + 6.5, 4.5, 11.5) + k * flanc; x = clamp(-xB * 0.25 * (1 - k) - s * k * (2.8 - 1.8 * flanc), -4, 4);
+    a = clamp(aB + 6.5, 4.5, 11.5) + k * flanc; x = m._postes?.[e].ouvre ? s * 5.6 : clamp(-xB * 0.25 * (1 - k) - s * k * (2.8 - 1.8 * flanc), -4, 4);
   }
   else if (poste === 'aileBalle') { a = clamp(aB + 2, -7, 10.5); x = s * 7.2; }
   else {
@@ -216,10 +216,12 @@ export function placePoste(m, e, poste, xB, aB, out = { x: 0, z: 0 }) {
  * rotations, sans hésitation). j.poste est le poste de chaque joueur de champ.
  */
 export function postesAttaque(m, e, p) {
-  const S = (m._postes ??= [{ t: -9 }, { t: -9 }])[e];
-  if (m.t < S.t) return;
-  S.t = m.t + 0.3;
-  const B = balleVue(m, e, p);
+  const S = (m._postes ??= [{ t: -9, s: 0 }, { t: -9, s: 0 }])[e];
+  const B = balleVue(m, e, p), s = coteBalle(m, e, B.x);
+  // (23/12 : tout de suite quand la balle change de côté ; avant, jusqu'à 0,3 s après, et les deux ailiers partaient l'un vers l'autre avant de
+  // faire demi-tour)
+  if (m.t < S.t && S.s === s) return;
+  S.t = m.t + 0.3; S.s = s;
   const js = [];
   for (const j of m.joueurs) if (j.e === e && !j.gardien && !j.absent) js.push(j);
   let postes = POSTES;
@@ -243,6 +245,9 @@ export function postesAttaque(m, e, p) {
     j.poste = pp;
     postes = POSTES.filter((k) => k !== pp);
   }
+  // (23/12) l'ailier de la balle rentre dans l'axe avec elle : le pivot s'ouvre dans le couloir qu'il a laissé, toujours devant lui ; avant,
+  // personne ne tenait plus ce côté
+  S.ouvre = !!porteurE && porteurE.poste === 'aileBalle' && Math.abs(porteurE.p.x) < (S.ouvre ? 4.8 : 3.8);
   if (!autres.length) return;
   // les places des postes restants, puis la répartition la plus courte (au plus 4! = 24 permutations)
   const places = postes.map((k) => { const o = placePoste(m, e, k, B.x, B.a, { x: 0, z: 0 }); return { k, x: o.x, z: o.z }; });

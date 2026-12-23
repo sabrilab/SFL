@@ -147,6 +147,7 @@ export function placerCorner(m, A, j) {
     if (A.part != null) { aller(j, it, Q.x, Q.z, 5.6); return true; }
     const b = A.pret != null ? 0.55 * sin(2.6 * A.age + 2.1 * Q.n) : 0;
     aller(j, it, Q.ax + b * 0.8, Q.az + b * 0.5, A.pret != null ? 2.4 : 5.6);
+    it.contenir = hypot(Q.ax - j.p.x, Q.az - j.p.z) < 1.4 && hypot(j.v.x, j.v.z) < 3; // (23/12 : ces petits pas-là, face à la balle)
     return true;
   }
   if (Q.sur == null) { aller(j, it, Q.x, Q.z, 5.2); it.contenir = hypot(Q.x - j.p.x, Q.z - j.p.z) < 1.5; return true; }

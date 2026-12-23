@@ -48,7 +48,7 @@ import { predire } from './ballon.js';
 import { courseCombi, porteurCombi, passeCombi, uneTouche, espacer, espacerPlaces } from './phases.js';
 import { placerCorner } from './arrets.js';
 import { tenir, tientGarde } from './defense.js';
-import { cos, exp, hypot, sin } from './maths.js';
+import { atan2, cos, exp, hypot, sin } from './maths.js';
 import { USURE } from './usure.js';
 import { allerLaPrendre, avanceSur, rouleAuSol } from './vision.js';
 import { appelVu, passeEtVa } from './appels.js';
@@ -61,6 +61,7 @@ export function intentionVide(it = {}) {
   // (correctifs #32, D6 du contrôle du code) la charge d'un humain : sans cela, un joueur repris par l'IA pendant qu'on
   // chargeait (manette débranchée, « IA contre IA » depuis la pause) gardait la touche « tenue » et l'élan armé 1,25 s
   it.tenir = false; it.bref = false; it.puissance = null; it.viseX = null; it.viseAuto = false; it.stickHumain = 0;
+  it.souple = false; // (23/12) mené par l'ordinateur : le poids du corps, CORPS.souple
   return it;
 }
 
@@ -80,22 +81,45 @@ export function aller(j, it, cx, cz, vmax) {
  * est derrière lui à quelques mètres, il freine et recule ou part en pas chassés, face au jeu, au lieu de lancer un
  * demi-tour à pleine vitesse ; deux demi-tours ne se suivent pas à moins de 1,3 s. Mesuré sur quatre matchs : 78 demi-tours
  * lancés par minute avant, 31 après, et plus de doubles demi-tours (23 par minute avant). presse : celui qui va à la balle (il réagit tout de suite, et se retourne s'il le faut).
+ * Rend vrai s'il y va à reculons ou de côté (23/12 : la garde qui ne clignote pas, defense.js, le lui refusait une fois sur trois).
+ * (23/12, « une grosse passe globale de naturalité ») Une place qui saute ailleurs d'un coup (la balle change de camp, une autre
+ * répartition) ne compte que si elle y reste : le temps de la voir, plus long quand elle est loin (0,14 s et 0,03 s par mètre) et quand
+ * il vient déjà de changer d'avis (AVIS s de plus) ; en attendant, il finit ce qu'il a commencé. Celui qui presse ou qui rentre réagit en
+ * un dixième de seconde. Avant : 351 places qui sautaient par minute, dont 53 qui revenaient d'où elles venaient, et le corps suivait.
+ * Arrivé, il y reste : il ne repart que quand sa place s'est vraiment éloignée (TIENT m).
  */
-const SUIT = 1 - exp(-PAS / 0.25), VITE = new Set(['appel', 'presse', 'coupe', 'recoit', 'uneDeux', 'profondeur', 'poteau', 'penalty']);
+const SUIT = 1 - exp(-PAS / 0.25), SAUTE = 2.5, VOIT = 0.4, AVIS = 0.2, TIENT = [0.7, 1.2], VITE = new Set(['appel', 'presse', 'coupe', 'recoit', 'uneDeux', 'profondeur', 'poteau', 'penalty']);
 function rejoindre(m, j, it, cx, cz, vmax, presse) {
-  const B = (j._but ??= { x: cx, z: cz, t: -9, r: -9 });
-  if (presse || m.t - B.t > 0.1 || hypot(cx - B.x, cz - B.z) > 6) { B.x = cx; B.z = cz; } else { B.x += (cx - B.x) * SUIT; B.z += (cz - B.z) * SUIT; }
+  const B = (j._but ??= { x: cx, z: cz, t: -9, r: -9, nx: 0, nz: 0, nt: -9, n0: -9, t1: -9, la: false }), saut = hypot(cx - B.x, cz - B.z);
+  if (m.t - B.t > 0.1) { B.x = cx; B.z = cz; B.n0 = -9; B.la = false; }
+  else if (saut > SAUTE) {
+    if (B.n0 < 0) B.n0 = B.nt = m.t; else if (hypot(cx - B.nx, cz - B.nz) > SAUTE) B.nt = m.t;
+    B.nx = cx; B.nz = cz;
+    const voit = presse ? 0.22 : j.intention === 'repli' ? 0.15 : Math.min(VOIT, 0.14 + 0.03 * saut) + (m.t - B.t1 < 1 ? AVIS : 0);
+    if (m.t - B.nt >= voit || m.t - B.n0 >= voit + (presse ? 0.1 : 0.35)) { B.x = cx; B.z = cz; B.n0 = -9; B.t1 = m.t; }
+  } else { B.n0 = -9; const k = presse ? 1 : SUIT; B.x += (cx - B.x) * k; B.z += (cz - B.z) * k; }
   B.t = m.t;
   const x = B.x, z = B.z, dx = x - j.p.x, dz = z - j.p.z, d = hypot(dx, dz), s = hypot(j.v.x, j.v.z);
+  if (!presse && !it.contenir) {
+    // (sur un côté, il tient la largeur : rentré d'un demi-mètre, il y retourne ; un coéquipier tout près, il va jusqu'à sa place)
+    const pres = d > 0.4 && m.joueurs.some((o) => o !== j && o.e === j.e && !o.absent && hypot(o.p.x - j.p.x, o.p.z - j.p.z) < 2.2);
+    if (d < 0.35) B.la = true;
+    else if (pres || d > (hypot(m.balle.p.x - j.p.x, m.balle.p.z - j.p.z) < 7 ? TIENT[0] : TIENT[1]) || (Math.abs(x) > 4.5 && Math.abs(j.p.x) < Math.abs(x) - 0.5)) B.la = false;
+    if (B.la) { it.dx = it.dz = 0; it.allure = it.sprint = 0; return false; }
+  } else B.la = false;
   aller(j, it, x, z, vmax);
-  if (it.contenir || d < 0.25) return;
+  if (it.contenir || d < 0.25) return false;
   const dos = s > 1 ? (j.v.x * dx + j.v.z * dz) / (s * d) : sin(j.cap) * (dx / d) + cos(j.cap) * (dz / d); // cos de l'écart avec sa course
   const loin = presse ? 1.6 : vmax > 6.9 ? 5 : 7, tot = m.t - (j._pivT ?? -9) < 1.3;
   // (il recule ou se décale tant que sa place reste derrière lui ; dès qu'il lui fait face, ou qu'elle s'éloigne, il court)
   if (dos < -0.35 && s > 1.2 && (d < loin || tot)) B.r = m.t + (presse ? 0.12 : 0.3);
   // (22/12) parti à reculons ou de côté vers une place toute proche, il y va comme ça jusqu'au bout, face au jeu, au lieu de se retourner en route
-  else if (!presse && B.r > m.t && d < 3.2 && d > 0.6 && sin(j.cap) * (dx / d) + cos(j.cap) * (dz / d) < 0.35) B.r = m.t + 0.2;
-  if (B.r > m.t && (d < loin + 1 || tot)) { it.contenir = true; it.regard = m.balle.p; }
+  // (23/12) à l'arrêt aussi : sa place est à deux pas derrière lui ou sur le côté, il y va en pas chassés, les yeux sur la balle ; avant, il
+  // lui tournait le dos, faisait ses deux pas et se retournait
+  else if (!it.vaBalle && (B.r > m.t || s < 1.2) && d < (presse ? 1.5 : 3.2) && sin(j.cap) * (dx / d) + cos(j.cap) * (dz / d) < 0.35) B.r = m.t + 0.2;
+  if (!(B.r > m.t && (d < loin + 1 || tot))) return false;
+  it.contenir = true; it.regard = m.balle.p;
+  return true;
 }
 
 /** Temps pour qu'un joueur arrive au point (x, z), compte tenu de son élan (approché). */
@@ -132,7 +156,7 @@ function coinDe(j) {
 export function pasIA(m, j) {
   const it = intentionVide(j.int);
   const b = m.balle, rng = m.rng.ia;
-  it.regard = b.p;
+  it.regard = b.p; it.souple = true;
   if (j.mode === 'pivot' || j.mode === 'frein') j._pivT = m.t;
   if (!libre(j) && j.mode !== 'frein') return;
   const p = porteur(m);
@@ -151,25 +175,28 @@ export function pasIA(m, j) {
   // tournent) quand l'équipe a la balle, ou l'a eue en dernier (balle libre) ; la place du bloc de zone sinon
   const enAttaqueE = nousAvons || (notre == null && b.recepteur == null && m.possession?.e === j.e);
   const phase = phaseDe(m, j.e), plan = planDe(m, j.e);
+  // (23/12) une passe voyage : chacun joue déjà celui qui va la recevoir. Avant, le temps du trajet, il n'y avait plus de porteur : la défense
+  // lâchait ses rôles, revenait en zone, et les reprenait à la réception ; quatre joueurs changeaient d'avis deux fois à chaque passe
+  const vers = !p && b.garde == null && b.recepteur != null ? m.joueurs[b.recepteur] : null, tenant = p ?? vers ?? (enAttaqueE || notre != null ? null : balleLibre(m, 1 - j.e)), notreT = tenant ? tenant.e === j.e : notre;
   let cx, cz, vmax = 5.4, tient = false;
-  if (enAttaqueE) { const c = cibleAttaque(m, j, p, (j._cible ??= { x: 0, z: 0 })); cx = c.x; cz = c.z; j.intention = 'poste'; }
+  if (enAttaqueE) { const c = cibleAttaque(m, j, tenant, (j._cible ??= { x: 0, z: 0 })); cx = c.x; cz = c.z; j.intention = 'poste'; }
   else {
-    const D = defenseEquipe(m, j.e, p, notre);
+    const D = defenseEquipe(m, j.e, tenant, notreT);
     const c = D.poste[j.i];
     if (c) { cx = c.x; cz = c.z; j.intention = c.nom; vmax = hypot(c.x - j.p.x, c.z - j.p.z) > 4 ? 6.4 : 5.4; }
     else { cx = j.p.x; cz = j.p.z; }
   }
   if (notre !== true && b.garde == null) {
-    const R = rolesDefense(m, j.e, p, notre);
-    if (j.i === R.chasseur && R.attente) {
+    const R = rolesDefense(m, j.e, tenant, notreT), coupe = vers && vers.e !== j.e && j.i === R.chasseur ? couper(m, j) : null;
+    if (j.i === R.chasseur && R.attente && !coupe) {
       // (lot B) hors de sa zone de sortie (le plan), le presseur attend en haut du bloc, sur la ligne balle → but : il
       // cadre le porteur, il ne court pas après lui
       cx = R.attente.x; cz = R.attente.z; vmax = 6.2; j.intention = 'cadre';
-      if (p && hypot(p.p.x - j.p.x, p.p.z - j.p.z) < 4.5 && hypot(p.v.x, p.v.z) < 3) { it.contenir = true; it.regard = p.p; }
+      if (tenant && hypot(tenant.p.x - j.p.x, tenant.p.z - j.p.z) < 4.5 && hypot(tenant.v.x, tenant.v.z) < 3) { it.contenir = true; it.regard = tenant.p; }
     } else if (j.i === R.chasseur) {
       const t = Math.min(0.7, hypot(b.p.x - j.p.x, b.p.z - j.p.z) / 6.5);
       cx = b.p.x + b.v.x * t; cz = b.p.z + b.v.z * t;
-      vmax = notre === false ? plan.vPresse : 6.6; it.vaBalle = true; j.intention = notre === false ? 'presse' : 'balle';
+      vmax = notre === false || (vers && vers.e !== j.e) ? plan.vPresse : 6.6; it.vaBalle = true; j.intention = notre === false ? 'presse' : 'balle';
       // (22/12) près du porteur, il se met entre la balle et son but, tient sa distance en garde, ferme par à-coups, et ne va à la
       // balle que quand elle échappe au porteur (sim/defense.js) ; avant, il courait droit dessus et finissait dans ses pieds
       if (p && notre === false && !p.gardien) {
@@ -182,41 +209,40 @@ export function pasIA(m, j) {
       // receveur à la réception, côté but (il arrive avec la balle, pas derrière elle)
       const R2 = b.recepteur != null ? m.joueurs[b.recepteur] : null;
       if (!r && R2 && R2.e !== j.e && !p) {
-        const c = couper(m, j);
-        if (c) { cx = c.x; cz = c.z; j.intention = 'coupe'; }
+        if (coupe) { cx = coupe.x; cz = coupe.z; j.intention = 'coupe'; }
         else { const zg = butDe(j.e), L = hypot(-R2.p.x, zg - R2.p.z) || 1; cx = R2.p.x - (R2.p.x / L) * 1.4; cz = R2.p.z + ((zg - R2.p.z) / L) * 1.4; it.vaBalle = false; j.intention = 'presse'; }
       }
       // (la remise du une-deux en une touche, si la passe est pour lui)
       if (j.i === b.recepteur && !j.demande) remise(m, j, it, true);
-    } else if (j.i === R.couvreur && notre === false) {
+    } else if (j.i === R.couvreur && notreT === false && R.cov) {
       // la couverture : entre la balle et son but, à une marge qui grandit avec la vitesse du porteur, face à lui
       cx = R.cov.x; cz = R.cov.z; j.intention = 'couvre';
       // (lot B : en pas chassés seulement tout près, ou face à un porteur lent ; sinon il recule en courant pour tenir sa
       // distance de couverture)
-      const dB = hypot(b.p.x - j.p.x, b.p.z - j.p.z), sp = p ? hypot(p.v.x, p.v.z) : 0;
+      const dB = hypot(tenant.p.x - j.p.x, tenant.p.z - j.p.z), sp = p ? hypot(p.v.x, p.v.z) : 0;
       if (dB < 3 || (dB < 5 && sp < 3)) { it.contenir = true; it.regard = b.p; }
-    } else if (j.i === R.double && p) {
+    } else if (j.i === R.double && tenant) {
       // le pressing à deux (mauvais contrôle, dos au but, contre un panneau ; en pressing haut, une passe en retrait) :
       // il ferme le côté du milieu
-      cx = p.p.x + R.ferme.x * 0.85; cz = p.p.z + R.ferme.z * 0.85; vmax = 6.4; j.intention = 'double';
-      it.regard = p.p;
-      if (hypot(p.p.x - j.p.x, p.p.z - j.p.z) < 1.2) it.charge = true;
-    } else if (j.i === R.ligne && notre === false) {
+      cx = tenant.p.x + R.ferme.x * 0.85; cz = tenant.p.z + R.ferme.z * 0.85; vmax = 6.4; j.intention = 'double';
+      it.regard = tenant.p;
+      if (p && hypot(p.p.x - j.p.x, p.p.z - j.p.z) < 1.2) it.charge = true;
+    } else if (j.i === R.ligne && notreT === false && R.lane) {
       // il coupe la ligne de passe la plus dangereuse
       cx = R.lane.x; cz = R.lane.z; vmax = 5.8; it.regard = b.p; j.intention = 'ligne';
     }
-    if (nousAvons && j.i !== R.chasseur) ({ cx, cz, vmax } = attaque(m, j, it, cx, cz, vmax, p));
+    if (nousAvons && j.i !== R.chasseur) ({ cx, cz, vmax } = attaque(m, j, it, cx, cz, vmax, tenant));
   } else if (b.recepteur === j.i) {
     // une passe arrive : à sa rencontre (bola-app#32, lot A : au-devant, au premier point de sa course qu'il atteint
     // avant elle ; avant : la balle dans 0,3 s)
     cx = b.p.x + b.v.x * 0.3; cz = b.p.z + b.v.z * 0.3; vmax = 6; it.vaBalle = true; j.intention = 'recoit';
     const r = auDevant(m, j);
     if (r) { cx = r.x; cz = r.z; vmax = 7; }
-  } else if (nousAvons) ({ cx, cz, vmax } = attaque(m, j, it, cx, cz, vmax, p));
+  } else if (nousAvons) ({ cx, cz, vmax } = attaque(m, j, it, cx, cz, vmax, tenant));
   // (lot B) la transition défensive : celui qui est devant la balle rentre au sprint derrière elle (le repli), en la
   // contournant (il ne repasse pas sur le porteur : si sa course passe à moins de 5,5 m de la balle, il fait le tour à
   // 7,5 m de côté)
-  const q = p ?? b;
+  const q = tenant ?? b;
   if (!nousAvons && phase === 'transDef' && !it.vaBalle && !tient && j.intention !== 'cadre' && j.intention !== 'couvre' && j.intention !== 'double') {
     const aB = av(j.e, q.p.z);
     // (en équilibre et en bloc bas, celui dont la place est à plus de 4 m derrière lui rentre aussi au sprint)
@@ -228,7 +254,8 @@ export function pasIA(m, j) {
   }
   // (lot B) pas de ruée : sans rôle sur la balle (presseur, couvreur, second presseur, receveur, une-deux), on ne vient
   // pas à moins de 7 m d'elle (ANNEAU) ; la place visée est repoussée hors de ce rond
-  const surBalle = it.vaBalle || tient || j.intention === 'couvre' || j.intention === 'double' || j.intention === 'cadre' || j.intention === 'uneDeux' || j.intention === 'ligne' || j.intention === 'poteau' || j.intention === 'penalty' || COMBI.has(j.intention);
+  // (23/12 : celui qui presse le receveur aussi ; le temps de la passe, il s'enfuyait à 7 m et revenait)
+  const surBalle = it.vaBalle || tient || j.intention === 'presse' || j.intention === 'coupe' || j.intention === 'couvre' || j.intention === 'double' || j.intention === 'cadre' || j.intention === 'uneDeux' || j.intention === 'ligne' || j.intention === 'poteau' || j.intention === 'penalty' || COMBI.has(j.intention);
   if (!surBalle) {
     const rx = cx - q.p.x, rz = cz - q.p.z, d = hypot(rx, rz);
     // (déjà dans le rond : il en sort vite, en visant plus loin que son bord, sans ralentir avant d'en être sorti)
@@ -248,20 +275,23 @@ export function pasIA(m, j) {
   // (15/12, phases de jeu) l'espacement : deux coéquipiers ne visent jamais le même endroit (sim/phases.js) ; ceux qui
   // jouent la balle ou une combinaison gardent leur place, les autres s'écartent d'eux, de côté
   const prio = it.vaBalle || PRIO.has(j.intention) || COMBI.has(j.intention);
-  ({ x: cx, z: cz } = espacer(m, j, cx, cz, prio, (j._esp ??= { x: 0, z: 0 })));
+  // (23/12 : celui qui va à la balle va jusqu'à elle, où qu'elle soit ; arrêtée sur la ligne dans un coin, il l'attendait à 90 cm)
+  const E = espacer(m, j, cx, cz, prio, (j._esp ??= { x: 0, z: 0 }));
+  if (!it.vaBalle) { cx = E.x; cz = E.z; }
   // (le chasseur va jusqu'au panneau : une balle collée au panneau du fond se joue aussi)
   const bord = it.vaBalle || tient ? 0.38 : 0.5;
   cx = clamp(cx, -BX + bord, BX - bord); cz = clamp(cz, -BZ + bord + 0.1 * (bord === 0.5 ? 1 : 0), BZ - bord - 0.1 * (bord === 0.5 ? 1 : 0));
-  rejoindre(m, j, it, cx, cz, vmax, it.vaBalle || VITE.has(j.intention) || COMBI.has(j.intention));
+  const recule = rejoindre(m, j, it, cx, cz, vmax, it.vaBalle || VITE.has(j.intention) || COMBI.has(j.intention));
   // tout près de la balle, il va dessus (au lieu de s'arrêter à côté) : son pied doit l'atteindre
   if (it.vaBalle) {
     const dx = b.p.x - j.p.x, dz = b.p.z - j.p.z, d = hypot(dx, dz);
     if (d < 0.9 && d > 1e-6) { it.dx = dx / d; it.dz = dz / d; it.allure = Math.max(it.allure, 0.35); }
   }
-  it.contenir = tientGarde(m, j, it.contenir, it.vaBalle);
+  it.contenir = tientGarde(m, j, it.contenir || recule, it.vaBalle, recule) || (recule && it.vaBalle);
+  const vx = it.dx, vz = it.dz;
   ecarterCoequipiers(m, j, it);
   croiser(m, j, it);
-  if (!it.vaBalle && !it.contenir) contourner(m, j, it);
+  if (it.vaBalle) dessous(m, j, it); else { contourner(m, j, it); devier(m, j, it, vx, vz); if (it.contenir) tientGarde(m, j, true, false, true); }
   // (bola-app#26, lot 2) une balle aérienne qui arrive à sa portée : reprise de volée ou de la tête, ou dégagement
   reprise(m, j, it, nousAvons);
   // (23/12) une passe au sol est pour lui : il va la prendre là où elle est servie, à l'allure qui l'y met à l'heure (vision.js)
@@ -866,6 +896,15 @@ function auCoin(m, j, it, p) {
 /** (lot B) Les choix du porteur de l'IA, comptés pour le banc (m.choixIA, hors de m.stats : rien n'y est sommé). */
 function compter(m, cle) { m.choixIA ??= {}; m.choixIA[cle] = (m.choixIA[cle] ?? 0) + 1; }
 
+/** (23/12) Une balle que personne n'a, perdue par l'équipe e : pour la défense d'en face, un porteur sans jambes, là où elle est. */
+function balleLibre(m, e) {
+  const L = (m._libre ??= { i: -1, e: 0, p: null, v: null, cap: 0, usure: 0, controleQ: 1, controleT: -9, gardien: false });
+  L.e = e; L.p = m.balle.p; L.v = m.balle.v; L.cap = e ? 0 : Math.PI;
+  return L;
+}
+
+/** Le temps qu'une défense met à lire une passe adverse (s). */
+const LIT = 0.25;
 /** (23/12) Celui de l'équipe e qui va au porteur p d'en face (ou null). */
 export const presseurDe = (m, e, p) => rolesDefense(m, e, p, false).chasseur;
 
@@ -885,12 +924,17 @@ function rolesDefense(m, e, p, notre) {
   if (R.pas === m.pas) return R;
   R.pas = m.pas;
   const b = m.balle, plan = planDe(m, e);
+  // (23/12) une passe adverse vient de partir : le temps de la lire, chacun garde son rôle
+  if (p && notre === false && b.possesseur == null && b.recepteur === p.i && m.t - b.dernierT < LIT && R.chasseur != null && m.joueurs[R.chasseur].e === e) return R;
   // qui va chercher la balle : celui de l'équipe qui y arrive le premier (sauf le joueur humain, qui choisit)
   // (23/12 : stick lâché en défense, le joueur tenu joue son rôle comme les autres ; m.mainLibre, monde.js)
   // (et quand il tient son gardien, les quatre défendent seuls)
   const auto = !!m.mainLibre?.[e], humain = auto || (m.controle[e] != null && m.joueurs[m.controle[e]].gardien) ? null : m.controle[e];
   const ia = m.joueurs.filter((o) => o.e === e && !o.gardien && !o.absent && o.i !== humain);
-  const tb = (o) => tempsArrivee(o, b.p.x + b.v.x * 0.3, b.p.z + b.v.z * 0.3);
+  // (23/12) une passe adverse en route : le plus près de celui qui va la recevoir, ou celui qui peut la couper ; une balle libre : elle
+  const vol = !!p && notre === false && b.possesseur == null && b.recepteur === p.i;
+  const T = (m._tb ??= m.joueurs.map(() => 0)), tb = (o) => T[o.i];
+  for (const o of m.joueurs) if (o.e === e && !o.gardien) T[o.i] = vol ? tempsArrivee(o, p.p.x, p.p.z) - (couper(m, o) ? 9 : 0) : tempsArrivee(o, b.p.x + b.v.x * 0.3, b.p.z + b.v.z * 0.3);
   ia.sort((a, c) => tb(a) - tb(c));
   const prochain = b.recepteur != null && m.joueurs[b.recepteur].e === e ? b.recepteur : null;
   const hj = humain != null ? m.joueurs[humain] : null;
@@ -939,8 +983,8 @@ function rolesDefense(m, e, p, notre) {
     // (un déclencheur ne fait sortir le presseur que près de sa zone : partout en pressing haut, 4 m au-delà de la ligne
     // de sortie en équilibre, au haut du bloc en bloc bas)
     const portee = plan.id === 'pressing' || p.usure > USURE.presse ? 99 : plan.id === 'equilibre' ? plan.sortie + 4 : plan.haut;
-    const sort = aB < plan.sortie || (declencheur && aB < portee) || fige > FIGE.sort || p.usure > USURE.presse || contre || surLui || tirable || prochain != null;
-    let px = b.p.x, pz = b.p.z;
+    const sort = p.i < 0 || aB < plan.sortie || (declencheur && aB < portee) || fige > FIGE.sort || p.usure > USURE.presse || contre || surLui || tirable || prochain != null;
+    let px = vol ? p.p.x : b.p.x, pz = vol ? p.p.z : b.p.z;
     if (!sort && c0) {
       const aH = Math.min(aB - 3.5, plan.haut), t = clamp((aB - aH) / (aB + LB || 1), 0.05, 0.9);
       R.attente = { x: p.p.x + (0 - p.p.x) * t, z: p.p.z + (zb - p.p.z) * t };
@@ -1004,7 +1048,9 @@ function attaque(m, j, it, cx, cz, vmax, p) {
   if (U && m.t - U.t >= 3) j.uneDeux = null;
   // (15/12) une combinaison en cours (sim/phases.js : dédoublement, décrochage, renversement, remise en triangle) : sa
   // course passe avant l'appel libre
-  const K = courseCombi(m, j);
+  // (23/12) lancé dans le dos de la défense, il va au bout de sa course : rappelé au bout d'une demi-seconde pour une combinaison, il se
+  // retournait, puis se retournait encore quand la balle partait devant lui
+  const K = j.prof && m.t < j.prof.t && p && p.e === j.e ? null : courseCombi(m, j);
   if (K) { it.regard = m.balle.p; j.intention = K.nom; return { cx: K.x, cz: K.z, vmax: K.vmax }; }
   const phase = phaseDe(m, j.e), poste = j.poste;
   // (lot B) le porteur sur un côté, près du but (là d'où il centre) : le pivot attaque le second poteau, l'ala côté
@@ -1191,7 +1237,8 @@ export function contourner(m, j, it) {
   let best = null, bw = 0;
   for (const o of m.joueurs) {
     // (15/12) un coéquipier devant soi se contourne aussi, et de plus loin (1,6 m) : on ne se rentre plus dedans
-    if (o.absent || o === j || o.mode === 'sol') continue;
+    // (23/12 : en garde, il ne fait pas le tour du porteur, il lui fait face ; mais un autre sur son chemin, si)
+    if (o.absent || o === j || o.mode === 'sol' || (it.contenir && o.i === m.balle.possesseur)) continue;
     const ami = o.e === j.e, r0 = ami ? 1.6 : 1.1;
     const rx = o.p.x - j.p.x, rz = o.p.z - j.p.z, d = hypot(rx, rz);
     if (d > r0 || d < 1e-6) continue;
@@ -1212,6 +1259,52 @@ export function contourner(m, j, it) {
   let nx = tx - ux * k, nz = tz - uz * k; const L = hypot(nx, nz) || 1; nx /= L; nz /= L;
   const vx = it.dx * (1 - bw) + nx * bw, vz = it.dz * (1 - bw) + nz * bw, V = hypot(vx, vz) || 1;
   it.dx = vx / V; it.dz = vz / V; it.allure = Math.max(it.allure, 0.6);
+}
+
+/**
+ * Un détour : au plus max rad, pris et rendu à vite rad/s ; au-delà, il attend que l'autre passe (lent : ce qui reste de son allure).
+ * Quelqu'un juste devant lui (contact : m, un adversaire, un coéquipier), il le contourne plus vite et plus loin, au lieu de pousser.
+ */
+const DEVIE = { max: 1.15, vite: 7, lent: 0.35, contact: [0.95, 1.6], maxC: 1.75, viteC: 14 };
+/** (23/12) Sous une balle haute, il ne pousse pas celui qui est déjà dessous : il se met contre lui, les yeux en l'air, et saute avec lui. */
+function dessous(m, j, it) {
+  const b = m.balle;
+  if (b.p.y < 1.7 || it.charge || !(it.dx || it.dz)) return;
+  const attend = m.t - (j._sousT ?? -9) < 0.05; // (il y est déjà : il y reste tant que l'autre n'a pas bougé pour de bon)
+  for (const o of m.joueurs) {
+    if (o === j || o.absent || o.mode === 'sol') continue;
+    const rx = o.p.x - j.p.x, rz = o.p.z - j.p.z, d = hypot(rx, rz);
+    if (d > (attend ? 1.2 : 0.95) || d < 1e-6 || (rx * it.dx + rz * it.dz) / d < (attend ? 0.2 : 0.5)) continue;
+    j._sousT = m.t;
+    it.dx = it.dz = 0; it.allure = it.sprint = 0; it.contenir = true; it.regard = b.p;
+    return;
+  }
+}
+/**
+ * (23/12) Ce que les trois évitements ont décidé, comme un corps le ferait : il se décale un peu, sans à-coup, et si ça ne suffit pas, il
+ * ralentit et laisse passer. Avant, un coéquipier sur son chemin l'envoyait presque à l'opposé pour un dixième de seconde. (vx, vz) : où il allait.
+ */
+function devier(m, j, it, vx, vz) {
+  if (!(vx || vz) || !(it.dx || it.dz)) {
+    j._dev = 0;
+    // (il était à sa place, un coéquipier passe tout près : il lui fait de la place en pas chassés, sans lui tourner le dos)
+    if (it.dx || it.dz) { it.contenir = true; it.allure = Math.min(it.allure, 0.45); it.sprint = 0; }
+    return;
+  }
+  let contre = false;
+  for (const o of m.joueurs) if (o !== j && !o.absent && o.mode !== 'sol') { const rx = o.p.x - j.p.x, rz = o.p.z - j.p.z, d = hypot(rx, rz); if (d < DEVIE.contact[o.e === j.e ? 1 : 0] && rx * vx + rz * vz > 0.2 * d) contre = true; }
+  const max = contre ? DEVIE.maxC : DEVIE.max, sn = it.dx * vz - it.dz * vx, cs = it.dx * vx + it.dz * vz, voulu = atan2(sn, cs), force = Math.abs(voulu) - max;
+  const D = m.t - (j._devT ?? -9) < 0.1 ? j._dev ?? 0 : 0, pas = (contre ? DEVIE.viteC : DEVIE.vite) * PAS, d = D + clamp(clamp(voulu, -max, max) - D, -pas, pas), c = cos(d), n = sin(d);
+  j._dev = d; j._devT = m.t;
+  it.dx = vx * c + vz * n; it.dz = vz * c - vx * n;
+  if (force > 0) { it.allure *= Math.max(DEVIE.lent, 1 - 0.6 * force); it.sprint = 0; }
+}
+
+/** (23/12) Contourner sans à-coup, et une garde qui tient : ceux qui se placent pendant une balle arrêtée (monde.js). */
+export function eviter(m, j, it, garde = it.contenir) {
+  const vx = it.dx, vz = it.dz;
+  contourner(m, j, it); devier(m, j, it, vx, vz);
+  it.contenir = tientGarde(m, j, garde || it.contenir, false, true);
 }
 
 /**
