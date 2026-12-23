@@ -61,7 +61,8 @@ def fondre(t, o, mat, leger=False):
     """Une masse sombre sous les mèches : on ne voit pas le crâne."""
     h = .0042 if leger else .0016; s0 = .137 if leger else .140; f = lambda x, y, z: h * lisse(y, ligne(x, z) + np.where(z > .05, .004, .022), ligne(x, z) + np.where(z > .05, .010, .050)) * lisse(y, s0, s0 + .016)
     c = coque('fond', t, f, mat); appliquer(c)
-    if leger: m = c.modifiers.new('d', 'DECIMATE'); m.ratio = 420 / len(c.data.vertices); appliquer(c); appliquer(o); o['fond'] = len(c.data.vertices); actif(o); c.select_set(True); bpy.ops.object.join(); return o
+    if leger: m = c.modifiers.new('d', 'DECIMATE'); m.ratio = 420 / len(c.data.vertices); appliquer(c)
+    appliquer(o); o['fond'] = len(c.data.vertices); actif(o); c.select_set(True); bpy.ops.object.join(); return o
 def matiere_poil(c='#1a1210', c2='#3a271c'):
     m = matiere('cheveux', c, .52, Specular_IOR_Level=.35); nt = m.node_tree; p = nt.nodes['Principled BSDF']; n = noeud(nt, 'ShaderNodeTexNoise', Scale=60.); ra = noeud(nt, 'ShaderNodeValToRGB'); nt.links.new(n.outputs[0], ra.inputs[0]); e = ra.color_ramp.elements; e[0].position = .35; e[0].color = lin(c); e[1].position = .75; e[1].color = lin(c2); nt.links.new(ra.outputs[0], p.inputs['Base Color'])
     w = noeud(nt, 'ShaderNodeTexNoise', Scale=420., Detail=3.); b = noeud(nt, 'ShaderNodeBump', Strength=.35, Distance=.0006); nt.links.new(w.outputs[0], b.inputs['Height']); nt.links.new(b.outputs[0], p.inputs['Normal']); return m
