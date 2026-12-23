@@ -74,6 +74,7 @@ import { matiere } from './rendu/materiaux.js';
 import { reglerCapsules } from './rendu/lumiere.js';
 import { creerPouce } from './pouce.js';
 import { creerAnimateur } from './rendu/animateur.js';
+import { demarcheDe } from './rendu/demarche.js';
 import { etatAnim } from './rendu/etat.js';
 import { creerMonde, demarrer as demarrerMonde, empreinte } from './sim/monde.js';
 import { creerBoucle, avancer, avancerPas, pasSuivant, joueurInterpole, balleInterpolee, instantAffiche } from './sim/boucle.js';
@@ -351,7 +352,7 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, equ
     perso.corps.traverse((o) => { if (o.isBone) os.push(o); });
     perso.racine.visible = false;
     monde.add(perso.racine);
-    return { i, perso, os, anim: creerAnimateur(perso, { gardien, reduit, versMonde3: (v, out) => versMondeDir(v, out) }) };
+    return { i, perso, os, anim: creerAnimateur(perso, { gardien, reduit, versMonde3: (v, out) => versMondeDir(v, out), demarche: P ? demarcheDe({ nom: `${P.nom} ${P.numero}`, stats: P.jeu ?? P.stats, taille: perso.taille ?? 1 }) : null }) };
   }
   // les corps faits : « équipe:joueur:métier » → le corps, ou null pendant qu'il se fait
   let corpsFaits = new Map();

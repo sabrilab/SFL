@@ -49,7 +49,9 @@ export function etatAnim(M, j, I, porteur, balle, cache, rayon = 0.11, dy = 0) {
   e.rayon = rayon; e.dy = dy;
   const g = j.g;
   e.vx = j.v.x; e.vz = j.v.z; e.cap = I.cap; e.phase = j.phase; e.balle = porteur === j; e.mode = j.mode;
+  e.las = M.effectif && !j.gardien ? Math.max(0, Math.min(1, (0.7 - j.souffle) / 0.5)) : 0; // (23/12) le souffle court se voit (demarche.js)
   e.aLong = j.aLong; e.aLat = j.aLat; e.d = j.d; e.regard = M.balle.p; e.pos = I; e.boule = balle;
+  e.vient = porteur === j || M.balle.recepteur === j.i; // (23/12) elle est à lui, ou elle vient : il ne la quitte pas des yeux (yeux.js)
   // (22/12) le gardien qui tient la balle : quelles mains la tiennent ; il regarde celui à qui il va la donner
   e.mains = j.gardien ? mainsSurBalle(j, M.balle) : null;
   if (e.mains && j.int?.regard) e.regard = j.int.regard;

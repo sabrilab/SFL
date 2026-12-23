@@ -909,6 +909,30 @@ corps partait d'un bord à l'autre sans élan. Rien n'est dessiné en plus : c'e
   avançait en pas de côté. Il a maintenant les mêmes que match.js.
 - Empreinte de la graine 7 à cette passe : `8477d3e6`.
 
+## Chacun sa course, et les yeux sur la balle (23/12/2026)
+
+Suite de la même demande. Rendu seulement : la simulation n'en sait rien, l'empreinte ne bouge pas.
+
+- **Sa démarche** (`rendu/demarche.js`) : les dix joueurs couraient la même capture, au même degré près. Six façons de courir (`FACONS` :
+  sprinteur, costaud, technicien, fond, échassier, teigneux) se mélangent d'après la carte (`crans`, sim/caractere.js), la taille et le nom ;
+  une façon l'emporte. Le même joueur court donc pareil à chaque match et sur chaque écran. Rien n'est ajouté par-dessus : on amplifie ou
+  on retient ce que fait déjà la capture (le balancier d'un bras se compte depuis sa moyenne, `MOYENNES`, relevée sur chaque allure), ou on
+  décale une posture. À 5,6 m/s, d'une façon à l'autre : balancier du bras gauche de ±37 à ±88°, buste de 9 à 24°, main gauche à 93 à 110 cm du sol en moyenne.
+  - Balle au pied, les jambes ne changent pas : le contact est réglé dessus. Le genou ne monte plus passé 50° de cuisse, ni quand la jambe se
+    tend pour se poser (`libre`) : sans ces bornes, un sprinteur courait en donnant des coups de pied.
+  - `creerAnimateur(perso, { demarche })`, facultatif : sans elle, la démarche vient du numéro de l'animateur (la ville, la rue, les bancs).
+  - Une allure de plus dans `LOCO` : relever sa moyenne de bras et l'ajouter à `MOYENNES`, sinon son balancier n'est pas compté.
+- **Ses yeux** (`rendu/yeux.js`) : la tête tournait d'un angle ajouté à la capture ; comme chaque allure porte la tête à sa façon, les
+  visages pointaient 10 à 15° au-dessus de la balle et 11 à 19° à côté. Le visage est posé sur ce qu'il regarde, d'après la pose de liaison.
+  - La tête vit dans le monde, pas dans le corps : il pivote dessous, les yeux restent sur la balle (demi-tour, freinage, arrêt compris).
+    Elle suit une balle qui passe sans retard (la vitesse de la cible entre dans le ressort) et change de cible en un quart de seconde.
+  - 34° vers le bas au plus, 76° de côté ; au-delà de 38°, les épaules s'ouvrent. La balle dans le dos, en courant : un coup d'œil, puis
+    devant lui, sauf si elle vient à lui (`e.vient`).
+  - Les gestes dessinés (dribbles, passes, contrôles, frappes) passent par les mêmes yeux (`vuD`) : ils ne sautent plus d'un geste à
+    l'autre. Par-dessus la capture d'un geste, et au sol, l'angle ajouté d'avant reste (`kT`). Le gardien garde les siens.
+  - Mesuré en match : le visage à 1 à 3° de la balle en hauteur, 4 à 9° de côté ; la tête tourne deux fois moins par à-coups.
+- Essais : `?banc`, puis `window.__bolaJeu._test.vus[i].anim.demarche` rend celle d'un joueur (`facon` : la dominante).
+
 ## Les jongles avec le ballon du match (22/12/2026)
 
 Sabri : « le gameplay, il doit être unifié partout […] aussi dans les mini-jeux ». `src/lib/jeu/sim/jongle.js` (pur) dit où le

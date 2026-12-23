@@ -33,7 +33,8 @@
 //   · Le gardien (23/12) : sa garde, ses parades, la balle contre lui et ses réactions sont dessinées de la tête aux doigts
 //     (rendu/gardien-corps.js, d'après sim/gardien-parades.js ; ancrerGardien, majGardien). Des captures ne lui restent que la course,
 //     le relevé d'un plongeon (k_low) et les deux relances (k_throw, k_kick). Aucune semelle sous l'herbe (semellesAuSol).
-// Les bras de course viennent des clips, sans retouche.
+//   · La démarche (23/12, rendu/demarche.js) : la capture de course est la même pour tous, ce qu'il en fait est à lui (ses bras, ses
+//     épaules, son dos, sa tête, ses genoux), d'après sa carte, sa taille et son nom.
 import * as THREE from 'three';
 import { CLIPS } from '../sim/clips.js';
 import { creerGraphe, fondu, dureeSortie, enAppui, partCycle, vitessePhase } from './graphe.js';
@@ -49,6 +50,8 @@ import { creerCorpsGlisse } from './glissade.js';
 import { creerCorpsReprise } from './reprises.js';
 import { creerDoigts } from './doigts.js';
 import { creerGestuelle } from './gestuelle.js';
+import { creerYeux, baisser } from './yeux.js';
+import { creerDemarche, demarcheDe } from './demarche.js';
 import { creerCorpsFete } from './fetes.js';
 import { CHOC, appuiDepart, creerChoc, elanCorps } from './elan.js';
 import { courbe, lacetFigure } from '../sim/figures.js';
@@ -60,6 +63,7 @@ const LOCO = ['pret', 'repos', 'marche', 'trot', 'allure', 'run', 'sprint', 'sta
 const ATTENTES = new Set(['idle', 'k_idle', 'pret', 'repos']);
 const bande = (x, a, b) => { const u = x <= a ? 0 : x >= b ? 1 : (x - a) / (b - a); return u * u * (3 - 2 * u); };
 // les gestes dont le corps quitte ses appuis (au sol, en l'air, en fête) : les jambes suivent la capture
+const YEUX_LIBRES = new Set(['loco', 'pivot', 'arret', 'frein']); // (là, la capture ne dit rien de la tête : elle est à ses yeux)
 const HORS_APPUIS = new Set(['chute', 'tacle', 'sol', 'releve', 'fete', 'gardien']);
 const CLIPS_LIBRES = /^(volley|bicycle|slide|saut|trip)/; // (22/12 : plus le trébuchement, ses pas se posent)
 const clamp = THREE.MathUtils.clamp;
@@ -171,11 +175,12 @@ let numero = 0; // (chaque animateur a le sien : son décalage de respiration)
 
 /**
  * L'animateur d'un joueur. perso : creerPersonnage (personnage.js) ; gardien : bool ; reduit : mouvement réduit.
+ * demarche : sa façon de courir (demarcheDe, demarche.js) ; sans elle, il en tire une de son numéro.
  * maj(e, dt) avec e = l'état d'animation (rendu/etat.js : vitesse, cap, phase, geste { nom, t, type, taux, surface },
  * appui, touche, choc, figure, balle…) ; versMonde3(jeu → monde three) pour la tête, la balle et les pieds.
  * diag : ce que le banc d'animation mesure (état du graphe, appuis tenus, couches).
  */
-export function creerAnimateur(perso, { gardien = false, reduit = false, versMonde3 } = {}) {
+export function creerAnimateur(perso, { gardien = false, reduit = false, versMonde3, demarche = null } = {}) {
   const { actions, mixer, os, corps, racine } = perso;
   const noms = LOCO.filter((n) => actions[n]);
   for (const n of Object.keys(actions)) { const a = actions[n]; a.stop(); a.enabled = true; a.setEffectiveTimeScale(0); a.setEffectiveWeight(0); }
@@ -239,6 +244,10 @@ export function creerAnimateur(perso, { gardien = false, reduit = false, versMon
   // (correctifs #26 : objets gardés d'une image à l'autre, aucune allocation par image)
   const w = {}, wl = {}, domT = { nom: '', u: 0, w: 0 }, retourLoco = { dom: null, s: 0, start: 0 };
   // (chaque joueur respire à son rythme : dix attentes jamais ensemble)
+  const allure = jambes && versMonde3 ? creerDemarche(perso, demarche ?? demarcheDe({ graine: 1 + numero, taille: perso.taille ?? 1 })) : null; // (23/12) chacun la sienne
+  const yeux = jambes && versMonde3 && !gardien ? creerYeux(perso, 1 + numero * 7) : null; // (23/12) le visage sur ce qu'il regarde
+  const vuD = { regard: { x: 0, y: 0, z: 0 }, pos: null, balle: false, vient: true, saut: false }; // (ce que vise un geste dessiné)
+  const infosA = { k: 0, w, s: 0, phase: 0, balle: 0, las: 0, amp, t: 0, dt: 0, saut: false };
   const decalage = (numero * 2.39) % 9, rythme = 0.92 + ((numero++ * 0.618) % 1) * 0.16;
   // (21/12) le cap affiché : le corps ne pivote pas d'un bloc à 12 rad/s ; il suit le cap de la simulation comme un ressort
   // amorti qui connaît sa vitesse (aucun retard dans un virage tenu), à 9,5 rad/s au plus
@@ -766,15 +775,22 @@ export function creerAnimateur(perso, { gardien = false, reduit = false, versMon
     avant.set(Math.sin(capV), 0, Math.cos(capV)); if (versMonde3) versMonde3(avant, avant);
     lateral.crossVectors(haut, avant).normalize();
     racine.updateMatrixWorld(true);
+    // (23/12) sa démarche, sur la capture de course, avant tout ce que le jeu demande à son corps
+    if (allure) {
+      const D = infosA; D.k = debout ? 1 - W : 0; D.s = s; D.phase = e.phase; D.balle = bande(etat.wb ?? 0, 0, 1); D.las = e.las ?? 0; D.t = total; D.dt = dt; D.saut = !!e.saut;
+      corps.position.y += allure.maj(D);
+    }
     // (22/12) la capture du départ, relevée une fois lancé : le bassin d'abord (les genoux montent, le pied se pose devant), puis le dos
     if (redresse0 > 0.002 && os.hips) {
       tournerMonde(os.hips, lateral, -redresse0 * 0.6); os.hips.updateMatrixWorld(true);
       for (const o of [os.spine, os.spine1]) if (o) tournerMonde(o, lateral, -redresse0 * 0.2);
     }
+    // (23/12) ce qu'il regarde (yeux.js) : la nuque et la tête s'y posent plus bas, le buste s'ouvre un peu pour les aider
+    const Vu = yeux ? yeux.viser(e, capV, s, dt, 1.6 * (perso.taille ?? 1)) : null, kY = !Vu || !debout ? 0 : YEUX_LIBRES.has(diag.etat) ? 1 : 1 - W, ouvre = Vu ? Vu.epaules * kY * amp : 0;
     // les épaules devancent le bassin dans un demi-tour
     const devance = debout ? clamp(angle(e.cap - capV), -50 * DEG, 50 * DEG) * kG : 0;
     const dos = dosV * amp + poitrine * amp + clamp(hAv, -0.45, 0.7) * amp, flanc = clamp(hCote, -0.5, 0.5) * amp;
-    for (const o of [os.spine, os.spine1]) if (o) { tournerMonde(o, lateral, dos * 0.5); if (Math.abs(flanc) > 0.005) tournerMonde(o, avant, -flanc * 0.5); if (Math.abs(devance) > 0.01) tournerMonde(o, haut, devance * 0.3); if (kA > 0.002) { tournerMonde(o, lateral, 4 * DEG * kA); tournerMonde(o, haut, cA * 8 * DEG * kA); } if (kV > 0.002) { tournerMonde(o, lateral, (tV ? 8 : 2) * DEG * kV * amp); tournerMonde(o, haut, (tV ? -cV * 9 : lV * 8) * DEG * kV * amp); } }
+    for (const o of [os.spine, os.spine1]) if (o) { tournerMonde(o, lateral, dos * 0.5); if (Math.abs(flanc) > 0.005) tournerMonde(o, avant, -flanc * 0.5); if (Math.abs(devance) > 0.01) tournerMonde(o, haut, devance * 0.3); if (Math.abs(ouvre) > 0.005) tournerMonde(o, haut, ouvre * 0.5); if (kA > 0.002) { tournerMonde(o, lateral, 4 * DEG * kA); tournerMonde(o, haut, cA * 8 * DEG * kA); } if (kV > 0.002) { tournerMonde(o, lateral, (tV ? 8 : 2) * DEG * kV * amp); tournerMonde(o, haut, (tV ? -cV * 9 : lV * 8) * DEG * kV * amp); } }
     const Cg = posture(e, W);
     if (Cg) {
       const k = Cg.envB * amp;
@@ -791,12 +807,14 @@ export function creerAnimateur(perso, { gardien = false, reduit = false, versMon
       lacet = clamp(angle(Math.atan2(dx, dz) - capV), -65 * DEG, 65 * DEG) * clamp(D / 0.5, 0.2, 1);
       bas = clamp(Math.atan2(1.55 - (e.regard.y ?? 0), Math.max(0.5, D)) - 14 * DEG, -20 * DEG, 30 * DEG) * (e.balle ? 0.62 : 1);
     }
-    infosG.tete.lacet = lacet; infosG.tete.tangage = bas; infosG.libre = debout ? 1 - W : 0; // (ce que lisent la garde, le bouclier et la gestuelle)
-    const kT = debout ? 1 - W * 0.55 : 0.2;
+    infosG.tete.lacet = Vu ? Vu.lacet : lacet; infosG.tete.tangage = Vu ? Vu.tangage : bas; infosG.libre = debout ? 1 - W : 0; // (ce que lisent la garde, le bouclier et la gestuelle)
+    // (le joueur de champ : cet angle ajouté ne sert plus que par-dessus la capture d'un geste, ou au sol ; le reste, ses yeux)
+    const kT = !debout ? 0.2 : Vu ? 0.45 * W : 1 - W * 0.55;
     lacet = ressort(etat, 'lc', lacet * amp * kT, dt, 8); bas = ressort(etat, 'lb', bas * amp * kT, dt, 8);
     const redresse = -(corps.rotation.x + dos * 0.8) * 0.55 * kT, penche = -corps.rotation.z * 0.6 * kT;
     // (22/12) le lacet se prend surtout en haut du cou : la base reste dans le col
     for (const [o, kl] of [[os.neck, 0.25], [os.head, 0.75]]) if (o) { tournerMonde(o, lateral, (bas + redresse) * 0.5); tournerMonde(o, avant, penche * 0.5); tournerMonde(o, haut, lacet * kl); }
+    if (kY > 0.002) yeux.poser(0.92 * kY, avant, 0.25 * corps.rotation.z + (allure ? allure.D.nuque * DEG : 0), allure ? (0.6 * allure.D.tete + 4 * (e.las ?? 0)) * DEG : 0);
     // les bras s'écartent pour l'équilibre : celui de l'extérieur dans un virage, les deux au freinage
     const bg = ressort(etat, 'bg', E.gauche * kG * kD, dt, 11), bd = ressort(etat, 'bd', E.droite * kG * kD, dt, 11);
     const bH = Math.min(0.75, CHOC.bras * hM);
@@ -806,7 +824,7 @@ export function creerAnimateur(perso, { gardien = false, reduit = false, versMon
       const face = cA > 0 ? os.rightarm : os.leftarm, meme = cA > 0 ? os.leftarm : os.rightarm;
       if (face) { tournerMonde(face, avant, -cA * 24 * DEG * kA); tournerMonde(face, lateral, -16 * DEG * kA); }
       if (meme) { tournerMonde(meme, avant, cA * 14 * DEG * kA); tournerMonde(meme, lateral, 20 * DEG * kA); }
-      for (const o of [os.neck, os.head]) if (o) tournerMonde(o, haut, -cA * 6 * DEG * kA);
+      if (!Vu) for (const o of [os.neck, os.head]) if (o) tournerMonde(o, haut, -cA * 6 * DEG * kA);
     }
     if (kV > 0.002) {
       const face = cV > 0 ? os.rightarm : os.leftarm, meme = cV > 0 ? os.leftarm : os.rightarm;
@@ -933,8 +951,11 @@ export function creerAnimateur(perso, { gardien = false, reduit = false, versMon
     if (!versLa && e.regard) { dx = e.regard.x - e.pos.x; dz = e.regard.z - e.pos.z; y = e.regard.y ?? 0; }
     else { const h = FG.D.ctl ? FG.D.vers : h0 + c * (tir ? F.cap : out); dx = Math.sin(h) * 5; dz = Math.cos(h) * 5; y = 0.9; }
     const Dd = Math.hypot(dx, dz);
-    tetD.lacet = Dd > 0.12 ? angle(Math.atan2(dx, dz) - capV) * clamp(Dd / 0.5, 0.25, 1) : 0;
-    tetD.tangage = clamp((Math.atan2(1.55 - y, Math.max(0.45, Dd)) - 12 * DEG) * 0.58, (F.air ? -26 : -4) * DEG, 36 * DEG); // (en l'air, il lève les yeux vers elle)
+    if (yeux) {
+      const R = vuD.regard; R.x = e.pos.x + dx; R.y = y; R.z = e.pos.z + dz; vuD.pos = e.pos; vuD.saut = e.saut;
+      const Vu = yeux.viser(vuD, capV, 0, dt, 1.6 * (perso.taille ?? 1)); tetD.lacet = Vu.lacet; tetD.tangage = Vu.tangage; // (les mêmes yeux qu'en courant : ils ne sautent pas d'un geste à l'autre)
+    } else { tetD.lacet = Dd > 0.12 ? angle(Math.atan2(dx, dz) - capV) * clamp(Dd / 0.5, 0.25, 1) : 0; tetD.tangage = baisser(y, Dd); }
+    tetD.tangage = clamp(tetD.tangage, (F.air ? -30 : -8) * DEG, 34 * DEG); // (en l'air, il lève les yeux vers elle)
     infosD.amp = amp;
     corpsDe(FG.D).maj(FG, infosD, dt);
     racine.updateMatrixWorld(true);
@@ -950,7 +971,8 @@ export function creerAnimateur(perso, { gardien = false, reduit = false, versMon
     if (!gestuelle) return;
     I.pieds = jambes ? [jambes.pieds[0].out, jambes.pieds[1].out] : null;
     const S = gestuelle.maj(e, dt, I), k = gestuelle.prendre(e.prend?.qui, dt);
-    for (let i = 0; i < 2; i++) { const p = gestuelle.prise(i); doigts.vers(i, (S ? S.doigts[i] : 0) * (1 - p) - 0.25 * p, (S ? S.index[i] : 0) * (1 - p), dt); }
+    const repos = allure ? allure.main(Math.hypot(e.vx, e.vz), 1 - (S ? S.k : 0)) : 0; // (ses mains, quand elles ne disent rien : demarche.js)
+    for (let i = 0; i < 2; i++) { const p = gestuelle.prise(i); doigts.vers(i, ((S ? S.doigts[i] : 0) + repos) * (1 - p) - 0.25 * p, (S ? S.index[i] : 0) * (1 - p), dt); }
     if (S || k > 0) racine.updateMatrixWorld(true);
   }
 
@@ -989,6 +1011,7 @@ export function creerAnimateur(perso, { gardien = false, reduit = false, versMon
     lateral.crossVectors(haut, avant).normalize();
     // le regard : la balle
     const dx = (e.regard?.x ?? 0) - e.pos.x, dz = (e.regard?.z ?? 0) - e.pos.z, Dd = Math.hypot(dx, dz);
+    if (yeux) yeux.viser(e, e.cap, 0, dt); // (ils suivent aussi : la course les reprendra là)
     GL.tete.lacet = Dd > 0.2 ? clamp(angle(Math.atan2(dx, dz) - e.cap), -70 * DEG, 70 * DEG) : 0;
     GL.tete.tangage = clamp(Math.atan2(0.75 - (e.regard?.y ?? 0), Math.max(0.6, Dd)), -5 * DEG, 40 * DEG);
     if (GL.D.fete || (GL.D.rep && !GL.D.releve)) {
@@ -1111,5 +1134,5 @@ export function creerAnimateur(perso, { gardien = false, reduit = false, versMon
   }
 
   diag.commande = cmd.diag; diag.sol = solG.diag;
-  return { maj, diag, jambes, poids: w, get geste() { return active?.nom ?? null; }, get etat() { return diag.etat; } };
+  return { maj, diag, jambes, poids: w, demarche: allure?.D ?? null, get geste() { return active?.nom ?? null; }, get etat() { return diag.etat; } };
 }
