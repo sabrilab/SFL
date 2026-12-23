@@ -52,6 +52,7 @@ import { creerCorpsReprise } from './reprises.js';
 import { creerDoigts } from './doigts.js';
 import { creerGestuelle } from './gestuelle.js';
 import { creerYeux, baisser } from './yeux.js';
+import { creerExpression } from './visage.js';
 import { creerDemarche, demarcheDe } from './demarche.js';
 import { creerCorpsFete } from './fetes.js';
 import { CHOC, appuiDepart, creerChoc, elanCorps } from './elan.js';
@@ -248,6 +249,7 @@ export function creerAnimateur(perso, { gardien = false, reduit = false, versMon
   // (chaque joueur respire à son rythme : dix attentes jamais ensemble)
   const allure = jambes && versMonde3 ? creerDemarche(perso, demarche ?? demarcheDe({ graine: 1 + numero, taille: perso.taille ?? 1 })) : null; // (23/12) chacun la sienne
   const yeux = jambes && versMonde3 ? creerYeux(perso, 1 + numero * 7) : null; // (23/12) le visage sur ce qu'il regarde (le gardien aussi, quand il court)
+  const visage = jambes && versMonde3 ? creerExpression(perso, 5 + numero * 11, versMonde3) : null; // (23/12) et ce que dit son visage
   const vuD = { regard: { x: 0, y: 0, z: 0 }, pos: null, balle: false, vient: true, saut: false }; // (ce que vise un geste dessiné)
   const infosA = { k: 0, w, s: 0, phase: 0, balle: 0, las: 0, amp, t: 0, dt: 0, saut: false };
   const decalage = (numero * 2.39) % 9, rythme = 0.92 + ((numero++ * 0.618) % 1) * 0.16;
@@ -1067,7 +1069,7 @@ export function creerAnimateur(perso, { gardien = false, reduit = false, versMon
     }
   }
 
-  const maj = majChamp;
+  const maj = (e, dt) => { majChamp(e, dt); visage?.maj(e, dt); }; // (le visage en dernier : ses yeux partent de là où la tête est vraiment)
 
   // (22/12) les mains du gardien sur la balle qu'il tient : la paume contre la balle, les doigts autour. Les deux au repos,
   // la droite pendant le lancer, la gauche qui la tend au pied (sim/gardien.js : mainsSurBalle). La paume (n) et les doigts

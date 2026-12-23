@@ -2,6 +2,7 @@
 // pour le portrait de sa carte. Sans cela, la pose d'attente baisse la tête et le visage part dans l'ombre. La nuque prend
 // une part du mouvement, comme un vrai cou ; l'animation d'avant reste dessous (part < 1), la tête ne se fige pas.
 import * as THREE from 'three';
+import { yeuxVers } from './visage.js';
 
 const X = new THREE.Vector3(1, 0, 0), Y = new THREE.Vector3(0, 1, 0);
 const p = new THREE.Vector3(), d = new THREE.Vector3();
@@ -25,5 +26,5 @@ export function regarder(perso, cible, part = 1) {
     b.obj.quaternion.copy(b.obj.parent.getWorldQuaternion(qp).invert().multiply(qv));
     b.obj.updateWorldMatrix(false, true);
   }
-  perso.majTete?.();
+  perso.majTete?.(); yeuxVers(perso, cible); // (23/12) les yeux font le reste du chemin
 }

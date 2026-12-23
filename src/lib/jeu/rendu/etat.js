@@ -63,6 +63,8 @@ export function etatAnim(M, j, I, porteur, balle, cache, rayon = 0.11, dy = 0) {
   // (23/12) la vie sans ballon (rendu/vie.js) : ses yeux qui quittent la balle une demi-seconde, puis ce que disent ses bras
   const vie = j.gardien ? null : vieDe(M), loin = vie && j.mode === 'loco' ? ailleurs(vie, M, j) : null;
   if (loin) e.regard = loin;
+  // (23/12) ce que le score lui fait, pour son visage (rendu/visage.js) : 1 content, −1 abattu
+  e.moral = M.phase === 'but' || M.fete ? (M.butEquipe === j.e ? 1 : -1) : M.phase === 'fin' && M.final && M.final.e >= 0 ? (M.final.e === j.e ? 1 : -1) : 0;
   e.saut = !!cache.saut;
   if (g && GESTES.has(j.mode)) {
     const G = (cache.g ??= {});

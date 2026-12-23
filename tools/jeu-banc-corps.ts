@@ -8,7 +8,8 @@
 //   · debout, au repos : les deux talons au sol (l'accueil, les arrêts de jeu) ;
 //   · les corps qui se touchent, dans des matchs : treize capsules par joueur, combien d'images où l'un entre dans l'autre ;
 //   · un joueur couché sur le chemin : celui qui marche en fait le tour, celui qui court passe par-dessus ;
-//   · l'accolade du but : les mains du buteur sur le dos du partenaire, pas dans le vide.
+//   · l'accolade du but : les mains du buteur sur le dos du partenaire, pas dans le vide ;
+//   · les visages (rendu/visage.js) : ils clignent, leurs yeux sont sur ce qu'ils regardent, rien n'y saute ; le buteur crie, l'autre camp non.
 //
 //   npx tsx tools/jeu-banc-corps.ts            environ 20 s
 //   npx tsx tools/jeu-banc-corps.ts --detail   et les pires cas, un par un
@@ -29,6 +30,7 @@ import * as Eta from '../src/lib/jeu/rendu/etat.js';
 import * as Enj from '../src/lib/jeu/rendu/enjamber.js';
 import * as Cac from '../src/lib/jeu/rendu/corps-a-corps.js';
 import { CORPS } from '../src/lib/jeu/rendu/capsules.js';
+import { creerVisage } from '../src/lib/jeu/visage-bola.js';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type Any = any;
@@ -66,7 +68,7 @@ function creerPerso(gardien: boolean) {
   return { racine, corps, rig, mixer, actions, os };
 }
 
-type Vue = { m: Any; k: number; persos: Any[]; anims: Any[] };
+type Vue = { m: Any; k: number; persos: Any[]; anims: Any[]; etats: Any[] };
 /** Les corps gardés d'une scène à l'autre : les construire coûte plus cher que les animer. */
 const garde: { champ: Any[]; cage: Any[] } = { champ: [], cage: [] };
 /** Joue le monde `m` image par image, les corps des joueurs `qui` ; `voir` après chaque image, `apres` chaque pas de jeu. */
@@ -75,10 +77,10 @@ function filmer(m: Any, secondes: number, qui: number[], voir: (v: Vue) => boole
   const persos = m.joueurs.map((j: Any) => {
     if (j.absent || !qui.includes(j.i)) return null;
     const T = j.gardien ? garde.cage : garde.champ, n = j.gardien ? nG++ : nC++;
-    const P = (T[n] ??= creerPerso(j.gardien)); P.mixer.stopAllAction(); return P;
+    const P = (T[n] ??= creerPerso(j.gardien)); P.mixer.stopAllAction(); P.corps.userData.visage = creerVisage([0.036, 1.654, 0.089]); return P;
   });
   const anims = persos.map((P: Any, i: number) => P && creerAnimateur(P, { gardien: m.joueurs[i].gardien, versMonde3: (q: Any, o: Any) => o.set(q.x, q.y ?? 0, q.z) }));
-  const caches = m.joueurs.map(() => ({})), I = m.joueurs.map(() => ({ x: 0, z: 0, cap: 0 })), bI = { x: 0, y: 0, z: 0 }, boucle = creerBoucle(m);
+  const caches: Any[] = m.joueurs.map(() => ({})), etats: Any[] = [], I = m.joueurs.map(() => ({ x: 0, z: 0, cap: 0 })), bI = { x: 0, y: 0, z: 0 }, boucle = creerBoucle(m);
   const enjamber = creerEnjamber(), corpsACorps = creerCorpsACorps(), vusE = persos.map((p: Any) => p && { perso: p }), vusC = persos.map((p: Any, i: number) => p && { perso: p, anim: anims[i] }).filter(Boolean);
   for (let k = 0; k < secondes * 60; k++) {
     avancer(boucle, 1 / 60, entrees, 1, () => { m.evts.length = 0; apres?.(m); });
@@ -92,10 +94,10 @@ function filmer(m: Any, secondes: number, qui: number[], voir: (v: Vue) => boole
       if (e.humeur) e.humeur.autre = e.humeur.i != null ? (persos[e.humeur.i] ?? null) : null;
       if (e.prend) for (let q = 0; q < 2; q++) e.prend.qui[q] = persos[e.prend.i[q]] ?? null;
       e.enjambe = enjamber.pour(i, h[12], h[14]);
-      anims[i].maj(e, 1 / 60);
+      anims[i].maj(e, 1 / 60); etats[i] = e;
     }
     corpsACorps.maj(vusC, 1 / 60, null);
-    if (voir({ m, k, persos, anims }) === false) return;
+    if (voir({ m, k, persos, anims, etats }) === false) return;
   }
 }
 
@@ -116,18 +118,38 @@ function entre(A: number[][], i: number, B: number[][], j: number) {
   return R0[i] + (R1[i] - R0[i]) * s + R0[j] + (R1[j] - R0[j]) * t - H(rx + p[3] * s - q[3] * t, ry + p[4] * s - q[4] * t, rz + p[5] * s - q[5] * t);
 }
 
+/** L'angle entre l'axe des yeux d'un joueur et ce qu'il regarde, et entre sa tête et ce point (degrés). */
+const qT = new THREE.Quaternion(), vT = new THREE.Vector3(), vO = new THREE.Vector3(), vC = new THREE.Vector3(), mT = new THREE.Matrix4();
+function regardDe(P: Any, e: Any) {
+  const T = P.rig.bones.get('head'), f = P.corps.userData.visage.v; T.obj.updateWorldMatrix(true, false);
+  qT.setFromRotationMatrix(mT.extractRotation(T.obj.matrixWorld)).multiply(T.wq.clone().invert());
+  vO.setFromMatrixPosition(T.obj.matrixWorld).add(vT.set(0, 0.106, 0.09).applyQuaternion(qT)); vC.set(e.regard.x, e.regard.y ?? 0, e.regard.z).sub(vO);
+  const tete = vT.set(0, 0, 1).applyQuaternion(qT).angleTo(vC) / DEG;
+  vT.set(Math.sin(f[7]) * Math.cos(f[8]), Math.sin(f[8]), Math.cos(f[7]) * Math.cos(f[8])).applyQuaternion(qT); return { yeux: vT.angleTo(vC) / DEG, tete };
+}
+
 async function principal() {
 await MeshoptDecoder.ready;
 for (const n of CAGE) PAQ[n] = await paquet(n);
 
 // ── les os à jour, et les corps qui se touchent, dans deux matchs de l'IA ──
+const V = { images: 0, clins: 0, ferme: new Map<Any, boolean>(), yeux: [] as number[], tetes: [] as number[], saut: 0, bouche: 0, calmes: 0, mal: 0, avant: new Map<Any, number[]>() };
 {
   let images = 0, dedans = 0, gros = 0, retard = 0, pireRetard = 0, osVus = 0; const cas: { t: number; n: number; max: number; ou: string }[] = [];
   for (const graine of [1, 4]) {
     const m = creerMonde({ graine, humains: [false, false], duree: 180 }), cours: Record<number, Any> = {}; demarrer(m, { intro: false });
-    filmer(m, 22, [1, 2, 3, 4, 6, 7, 8, 9], ({ k, persos }) => {
+    V.avant.clear();
+    filmer(m, 22, [1, 2, 3, 4, 6, 7, 8, 9], ({ k, persos, etats }) => {
       if (m.phase !== 'jeu') return;
       images++;
+      persos.forEach((P: Any, i: number) => {
+        if (!P) return; const f: Float32Array = P.corps.userData.visage.v, e = etats[i], ferme = f[5] > 0.8; V.images++;
+        if (ferme && !V.ferme.get(P)) V.clins++; V.ferme.set(P, ferme);
+        if (![...f].every(Number.isFinite) || f[0] < 0 || f[0] > 0.32 || Math.abs(f[1]) > 1 || f[5] > 1 || Math.abs(f[7]) > 0.5 || Math.abs(f[8]) > 0.4) V.mal++;
+        const av = V.avant.get(P); if (av && !e.saut) V.saut = Math.max(V.saut, Math.abs(f[0] - av[0]) / 0.27, ...[1, 2, 3, 4].map((q) => Math.abs(f[q] - av[q]) / 1.5)); V.avant.set(P, [...f]);
+        if (e.regard && k % 3 === 0) { const r = regardDe(P, e); if (r.tete < 24) { V.yeux.push(r.yeux); V.tetes.push(r.tete); } }
+        if (!e.geste && !e.humeur && H(e.vx, e.vz) < 1.5) { V.calmes++; if (f[0] > 0.05) V.bouche++; }
+      });
       if (k % 7 === 0) for (const P of persos) {
         if (!P) continue;
         const avant = Object.values(P.os).map((o: Any) => [o.matrixWorld.elements[12], o.matrixWorld.elements[13], o.matrixWorld.elements[14]]); P.racine.updateMatrixWorld(true);
@@ -150,6 +172,11 @@ for (const n of CAGE) PAQ[n] = await paquet(n);
   verifier('Les os à jour', retard === 0, `${osVus} os relus après la pose, ${retard} en retard${retard ? `, jusqu'à ${cm(pireRetard)} cm` : ''} (0 voulu ; 23 714 avant, jusqu'à 1,4 m)`);
   verifier('Les corps qui se touchent', dedans / images <= 0.02 && gros / images <= 0.005, `${images} images de match : l'un entre de plus de 5 cm dans l'autre ${((100 * dedans) / images).toFixed(1)} % du temps (2 au plus ; 2,4 avant), de plus de 10 cm ${((100 * gros) / images).toFixed(1)} % (0,5 au plus ; 0,6 avant) ; ${((3600 * cas.length) / images).toFixed(1)} fois par minute (17,7 avant)`);
   if (detail) for (const c of cas.slice(0, 12)) console.log(`       ${c.t.toFixed(2)} s, ${c.n} images, ${cm(c.max)} cm : ${c.ou}`);
+}
+{
+  const med = (L: number[], q = 0.5) => [...L].sort((a, b) => a - b)[Math.floor(q * (L.length - 1))] ?? 99, clins = (3600 * V.clins) / V.images;
+  verifier('Les visages', V.mal === 0 && clins >= 8 && clins <= 30 && med(V.yeux) < 2.5 && med(V.yeux, 0.9) < 6 && V.saut < 0.3 && V.bouche / V.calmes < 0.12,
+    `${clins.toFixed(0)} clignements par minute (8 à 30) ; les yeux à ${med(V.yeux).toFixed(1)}° de ce qu'ils regardent, 9 fois sur 10 à moins de ${med(V.yeux, 0.9).toFixed(1)}° (2,5 et 6 au plus ; la tête, elle, à ${med(V.tetes).toFixed(0)}°) ; d'une image à l'autre, un trait bouge au plus de ${(100 * V.saut).toFixed(0)} % de sa course (30) ; au calme, la bouche ouverte ${((100 * V.bouche) / V.calmes).toFixed(0)} % du temps (12 au plus) ; ${V.mal} hors bornes (0)`);
 }
 
 // ── debout, au repos : les talons au sol ──
@@ -193,13 +220,17 @@ for (const n of CAGE) PAQ[n] = await paquet(n);
 // ── l'accolade du but : les poignets du buteur chez le partenaire (sa gauche, devant, haut, du milieu de ses épaules) ──
 {
   const place = (P: Any, n: string) => { const w = P.os[n].matrixWorld.elements; return [w[12], w[13], w[14]]; }; const mains: { la: number; av: number; ht: number; dit: string }[] = [], axes: number[] = [];
+  const fete = { cri: 1, sourire: 1, battu: -1, vus: 0 }; // le cri le plus faible des buteurs, leur sourire le plus faible une fois partis, le visage le moins triste des battus
   for (const nom of ['poing', 'bras']) {
     const m = creerMonde({ graine: 41, humains: [false, false], duree: 180 }); m.feteVoulue = nom; demarrer(m, { intro: false });
     for (let i = 0; i < 60000 && !(m.phase === 'but' && m.fete); i++) { pas(m); m.evts.length = 0; }
     if (!m.fete) continue;
-    const b = m.fete.j, eux = m.joueurs.filter((j: Any) => j.e === m.joueurs[b].e && !j.gardien && !j.absent).map((j: Any) => j.i);
-    filmer(m, 9, eux, ({ k, persos, anims }) => {
-      if (!m.fete) return false; if (k % 6 || m.fete.t < 2.8) return;
+    const b = m.fete.j, eux = m.joueurs.filter((j: Any) => j.e === m.joueurs[b].e && !j.gardien && !j.absent).map((j: Any) => j.i), battu = m.joueurs.find((j: Any) => j.e !== m.joueurs[b].e && !j.gardien && !j.absent).i;
+    let cri = 0; fete.vus++;
+    filmer(m, 9, [...eux, battu], ({ k, persos, anims }) => {
+      if (!m.fete) return false;
+      const f = persos[b].corps.userData.visage.v, t = m.fete.t; if (t < 2.5) cri = Math.max(cri, f[0]); if (t > 0.9 && t < 4) { fete.sourire = Math.min(fete.sourire, f[1]); fete.battu = Math.max(fete.battu, persos[battu].corps.userData.visage.v[1]); }
+      if (k % 6 || m.fete.t < 2.8) return;
       for (const C of m.fete.copains ?? []) {
         if (!C.la) continue;
         const Q = persos[C.i], G = place(Q, 'leftarm'), D = place(Q, 'rightarm'), l = [G[0] - D[0], G[2] - D[2]], n = H(l[0], l[1]); l[0] /= n; l[1] /= n;
@@ -212,9 +243,11 @@ for (const n of CAGE) PAQ[n] = await paquet(n);
         });
       }
     });
+    fete.cri = Math.min(fete.cri, cri);
   }
   const vide = mains.filter((q) => q.av > 0.02 || q.av < -0.24 || q.ht < -0.12 || q.ht > 0.24), axe = axes.sort((a, b) => a - b)[axes.length >> 1];
   verifier("L'accolade du but", mains.length >= 10 && vide.length / mains.length <= 0.1 && axe < 0.58, `${mains.length} poignets du buteur relevés sur ses partenaires, ${vide.length} hors de leur dos ou de leur nuque (un sur dix au plus) ; les corps à ${cm(axe)} cm d'axe en axe (58 au plus ; avant, 22 poignets sur 35 dans le vide, à 66 cm)`);
+  verifier('Le visage du but', fete.vus === 2 && fete.cri > 0.2 && fete.sourire > 0.25 && fete.battu < 0.1, `${fete.vus} buteurs : la mâchoire ouverte de ${(fete.cri / DEG).toFixed(0)}° au moins quand ils crient (11° au moins), jamais sans sourire (${fete.sourire.toFixed(2)}, 0,25 au moins) ; celui qui l'encaisse ne sourit pas (${fete.battu.toFixed(2)}, 0,10 au plus)`);
   if (detail) for (const q of vide.slice(0, 8)) console.log(`       ${q.dit} : à sa gauche ${cm(q.la)}, devant ${cm(q.av)}, haut ${cm(q.ht)}`);
 }
 

@@ -88,6 +88,8 @@ import { intentionVide } from './sim/ia.js';
 import { temperament } from './sim/caractere.js';
 import { SCENARIOS } from './sim/scenarios.js';
 import { regarder } from './rendu/regard.js';
+import { poserVisage } from './rendu/visage.js';
+import { VISAGE } from './visage-bola.js';
 import { chargerMesuresUrl } from './sim/clips.js';
 import { changerHumains } from './sim/monde.js';
 import { creerManettes, EFFETS } from './entrees/manettes.js';
@@ -524,7 +526,7 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, equ
         camera.position.set(pt.x + av.x * 1.25 + av.z * 0.16, pt.y + 0.05, pt.z + av.z * 1.25 - av.x * 0.16);
         camera.lookAt(pt.x, pt.y - 0.02, pt.z);
         camera.updateMatrixWorld();
-        regarder(perso, camera.position, 0.92);
+        poserVisage(perso); regarder(perso, camera.position, 0.92); // (23/12) la photo de sa carte : un sourire à peine, les yeux ouverts, sur l'objectif
         fond.position.copy(pt).addScaledVector(av, -0.6); fond.quaternion.copy(camera.quaternion); fond.visible = true;
         pl.rendre(performance.now() / 1000);
         toile.getContext('2d').drawImage(dom, (dom.width - D) / 2, (dom.height - D) / 2, D, D, 0, 0, 300, 300);
@@ -1111,6 +1113,7 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, equ
     bVue.x = bInterp.x; bVue.y = bInterp.y + dyB; bVue.z = bInterp.z;
     // (23/12) frappé, il s'écrase sur le pied et y reste un centième de seconde (rendu/ballon-choc.js)
     choc.retenir(E, tB, R * kBalle, bVue); bVue.y = Math.max(R + dyB, bVue.y);
+    const salon = vitrineActive();
     couches.maj(vus, M.joueurs); // (23/12) ceux qui sont au sol : les autres les enjambent (rendu/enjamber.js)
     for (let i = 0; i < vus.length; i++) {
       const v = vus[i], j = M.joueurs[i], I = v.interp;
@@ -1127,6 +1130,7 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, equ
       if (e.prend) for (let q = 0; q < 2; q++) e.prend.qui[q] = vus[e.prend.i[q]]?.perso ?? null;
       if (e.bouclier) e.bouclier.autre = vus[e.bouclier.i]?.perso ?? null; // (23/12) … celui qu'il tient à distance, et celui dont il touche le dos
       if (e.contreDos) e.contreDos.autre = vus[e.contreDos.i]?.perso ?? null;
+      e.salon = salon; // (23/12) à l'accueil, il te sourit (rendu/visage.js)
       { const h = v.perso.os.hips.matrixWorld.elements; e.enjambe = couches.pour(i, h[12], h[14]); }
       v.anim.maj(e, dt);
     }
@@ -1142,7 +1146,7 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, equ
     if (wn > 1e-4 && dt > 0) { axeB.set(wv.x / wn, wv.y / wn, wv.z / wn); qBalle.setFromAxisAngle(axeB, (wn * dt) / kBalle); balle.quaternion.premultiply(qBalle); }
     balle.userData.peau.maj(choc.forme, balle.quaternion);
     balle.visible = true;
-    if (vitrineActive()) poserVitrine();
+    if (salon) poserVitrine();
     ombres.maj(vus, bInterp, false, kBalle, pl.pelouse?.hauteur);
     pl.capsules?.maj(vus, balle.visible ? versMondeJeu(bVue, w) : null, R * kBalle);
     // l'herbe qui marque : les corps qui glissent, et les crampons d'un appui fort (un nouvel appui de la sim)
@@ -1415,11 +1419,11 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, equ
   let arrFov = false, zoomee = false;
 
   // ── le ralenti du but (rendu/ralenti.js) : le tampon de ce que l'écran a montré, relu sans faire avancer la sim ──
-  // une image = pour chaque joueur : visible, x, z, cap, le corps (position, quaternion), chaque os (position,
-  // quaternion) ; puis le ballon (position, quaternion). RALENTI.frequence images par seconde de jeu (rendu/ralenti.js).
+  // une image = pour chaque joueur : visible, x, z, cap, le corps (position, quaternion), son visage (23/12, visage-bola.js), chaque os
+  // (position, quaternion) ; puis le ballon (position, quaternion). RALENTI.frequence images par seconde de jeu (rendu/ralenti.js).
   const genres = [];
   const pousser = (g, n = 1) => { for (let i = 0; i < n; i++) genres.push(i === 0 ? g : 0); };
-  for (const { os: l } of vus) { pousser(3); pousser(0, 2); pousser(2); pousser(0, 3); pousser(1, 4); for (let i = 0; i < l.length; i++) { pousser(0, 3); pousser(1, 4); } }
+  for (const { os: l } of vus) { pousser(3); pousser(0, 2); pousser(2); pousser(0, 3); pousser(1, 4); pousser(0, VISAGE.length); for (let i = 0; i < l.length; i++) { pousser(0, 3); pousser(1, 4); } }
   pousser(0, 3); pousser(1, 4);
   const tampon = creerTampon(genres.length, Uint8Array.from(genres));
   const RL = creerRalenti({ reduit });
@@ -1433,6 +1437,7 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, equ
       const r = vus[k].perso.racine, c = vus[k].perso.corps;
       D[o++] = r.visible ? 1 : 0; D[o++] = r.position.x; D[o++] = r.position.z; D[o++] = r.rotation.y;
       o = ecrireV(D, o, c.position); o = ecrireQ(D, o, c.quaternion);
+      const f = c.userData.visage?.v; for (let i = 0; i < VISAGE.length; i++) D[o++] = f ? f[i] : 0;
       for (const b of vus[k].os) { o = ecrireV(D, o, b.position); o = ecrireQ(D, o, b.quaternion); }
     }
     o = ecrireV(D, o, balle.position); ecrireQ(D, o, balle.quaternion);
@@ -1443,6 +1448,7 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, equ
       const r = vus[k].perso.racine, c = vus[k].perso.corps;
       r.visible = D[o++] > 0.5; r.position.set(D[o++], 0, D[o++]); r.rotation.y = D[o++];
       c.position.set(D[o], D[o + 1], D[o + 2]); c.quaternion.set(D[o + 3], D[o + 4], D[o + 5], D[o + 6]); o += 7;
+      const F = c.userData.visage; if (F) { for (let i = 0; i < VISAGE.length; i++) F.v[i] = D[o + i]; F.maj(); } o += VISAGE.length;
       for (const b of vus[k].os) { b.position.set(D[o], D[o + 1], D[o + 2]); b.quaternion.set(D[o + 3], D[o + 4], D[o + 5], D[o + 6]); o += 7; }
       vus[k].perso.majTete?.();
     }
@@ -1883,8 +1889,8 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, equ
       toucher: () => pouce.surTouche(),
       /** le coup d'envoi tout de suite, sans l'intro ; avec une graine (et l'IA des deux côtés si banc.auto) */
       lancer: (g = graine) => { nouveauMonde(g); demarrerMonde(m(), { intro: false }); etat.message = null; derniereSeconde = -1; majEtat(); signaler(); },
-      /** n pas exacts de simulation, puis un rendu ; la boucle n'avance plus seule tant que geler(true) */
-      avancer: (n = 1) => { sauter = false; avancerPas(boucleSim, n, lireEntrees); evenements(); majEtat(); rendre(n * PAS); return m().pas; },
+      /** n pas exacts de simulation, puis un rendu (d'un quart de seconde au plus, comme la boucle) ; la boucle n'avance plus seule tant que geler(true) */
+      avancer: (n = 1) => { sauter = false; avancerPas(boucleSim, n, lireEntrees); evenements(); majEtat(); rendre(Math.min(0.25, n * PAS)); return m().pas; },
       geler: (v = true) => { gele = v; },
       empreinte: () => empreinte(m()),
       /** (lot 4) le ralenti du but, la qualité adaptative, les effets */

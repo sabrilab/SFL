@@ -23,9 +23,11 @@ const VISAGES = {
   long: { l: 0.955, L: 1.09, mach: 0.97, menton: 0.97, joues: -0.5 }, coeur: { l: 1.02, L: 1.01, mach: 0.90, menton: 0.84, joues: -0.1 }, losange: { l: 1.0, L: 1.03, mach: 0.93, menton: 0.88, joues: -0.5 },
 };
 // du repère de la tête (m, l'origine à l'os, les yeux à 9,8 cm) à la pose de liaison du corps : les mesures de tools/bola27/blender/joueur.py
-const ECHELLE = 0.86 * 1.25, HAUT = 1.50 + (1.5625 - 1.50) * 1.25 - 0.030, AVANT = 0.012 * 0.25;
+export const ECHELLE = 0.86 * 1.25, HAUT = 1.50 + (1.5625 - 1.50) * 1.25 - 0.030, AVANT = 0.012 * 0.25;
 const YEUX_Y = 0.098, MENTON_Y = -0.028;
 
+/** Le centre de l'œil, de son côté (repère de la tête) : il y tourne (visage-bola.js). */
+export const OEIL = [0.0338, 0.0985, 0.0800];
 /**
  * Le vrai visage (23/12, Bola : « on reconnaît même pas la vraie tête des gens »). Ce que la photo mesure, en écarts au visage moyen de la
  * SFL, en millièmes de l'écart entre les yeux ; l'ordre est celui de MESURES (tete-pate.js). Les hauteurs vont vers le haut depuis les
@@ -94,8 +96,9 @@ export function teteBola(base, A) {
     const S = base.sourcils, B = 14, bas = Array(B).fill(9), haut = Array(B).fill(-9), c = (x) => Math.min(B - 1, Math.floor(((Math.abs(x) / ECHELLE - 0.010) / 0.052) * B)), k = 1 + (A.sourcils >= 0 ? 0.55 : 0.42) * A.sourcils; // les sourcils : plus ou moins épais, autour de leur ligne
     for (let i = 0; i < S.attributes.position.count; i++) { const b = Math.max(0, c(S.attributes.position.getX(i))), y = (S.attributes.position.getY(i) - HAUT) / ECHELLE; bas[b] = Math.min(bas[b], y); haut[b] = Math.max(haut[b], y); }
     const sourcils = poser(S, (p) => { const b = Math.max(0, c(p[0] * ECHELLE)); if (haut[b] > bas[b]) { const m = (bas[b] + haut[b]) / 2; p[1] = m + (p[1] - m) * k; } t(p); });
-        return {
-      tete: poser(base.tete), yeux: poser(base.yeux, traits(A, true)),
+    const yeux = poser(base.yeux, traits(A, true)), oeil = [OEIL[0] * ECHELLE, OEIL[1] * ECHELLE + HAUT, OEIL[2] * ECHELLE + AVANT]; dans(traits(A, true))(oeil); yeux.userData = { oeil }; // (le centre du sien, autour duquel il tourne ; un objet neuf : clone() partage celui de la base)
+    return {
+      tete: poser(base.tete), yeux,
       poils: souder([sourcils, poser(base.cils), ...(base[A.cheveux] && A.cheveux !== 'rase' ? [poser(base[A.cheveux])] : []), ...(VOLUMES.has(A.barbe) ? [barbu(poser(base[A.barbe]))] : [])]),
       ...(A.lunettes !== 'aucune' && base['lunettes-' + A.lunettes] ? { lunettes: poser(base['lunettes-' + A.lunettes]) } : {}),
     };
