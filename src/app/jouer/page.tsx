@@ -249,31 +249,41 @@ function Cinematique({ match }: { match: MatchCine }) {
   useEffect(() => {
     const o = { on: false, x: 0, y: 0, e: 0, j: -1 };
     let raf = 0, vu = -1, mot: HTMLElement | null = null, zone: { x: number; haut: number; bas: number } | null = null;
+    let bandeau: HTMLElement | null = null, score: { g: number; d: number; bas: number } | null = null;
     const image = () => {
       match.etiquette(o);
-      const el = etiq.current;
-      if (el) {
-        const x = Math.max(9, Math.min(91, o.x * 100)), y = Math.max(9, Math.min(92, o.y * 100));
+      const el = etiq.current, B = el?.parentElement;
+      if (el && B) {
+        const change = o.on && vu !== o.j;
+        if (change) {
+          vu = o.j;
+          // (17/12) le nom du joueur filmé (sa fiche de carte), plus celui de son camp ; (22/12) et son tempérament
+          const P = match.joueursProfils[o.j], Q = match.profils[o.e];
+          if (nom.current) nom.current.textContent = P?.nom ?? Q.nom;
+          if (niv.current) niv.current.textContent = P?.temperament ?? `Niv. ${Q.niveau} · ${Q.grade}`;
+          el.dataset.camp = o.e === 0 ? "noir" : "blanc";
+        }
         // (22/12) le nom ne passe pas sur le mot du résultat (BUT) : la place du mot n'est relue que quand il change
-        const M = document.querySelector<HTMLElement>(".jeu-mot"), B = el.parentElement;
-        if (M !== mot || (o.on && vu !== o.j)) {
+        const M = document.querySelector<HTMLElement>(".jeu-mot"), S = document.querySelector<HTMLElement>(".dif-bandeau");
+        if (M !== mot || change) {
           mot = M;
           const P = M?.parentElement;
-          zone = M && P && B ? { x: ((M.offsetWidth + el.offsetWidth) / 2 / B.clientWidth) * 100 + 1.5, haut: (P.offsetTop / B.clientHeight) * 100 - 1, bas: ((P.offsetTop + P.offsetHeight + el.offsetHeight) / B.clientHeight) * 100 + 1 } : null;
+          zone = M && P ? { x: ((M.offsetWidth + el.offsetWidth) / 2 / B.clientWidth) * 100 + 1.5, haut: (P.offsetTop / B.clientHeight) * 100 - 1, bas: ((P.offsetTop + P.offsetHeight + el.offsetHeight) / B.clientHeight) * 100 + 1 } : null;
         }
+        // (23/12) ni sur le score : filmé de près, le joueur a la tête juste sous le bandeau ; le nom se glisse entre les deux
+        if (S !== bandeau || change) {
+          bandeau = S;
+          const R = S?.getBoundingClientRect(), C = B.getBoundingClientRect(), l = el.offsetWidth / 2;
+          score = R ? { g: ((R.left - C.left - l) / C.width) * 100 - 1, d: ((R.right - C.left + l) / C.width) * 100 + 1, bas: ((R.bottom - C.top + el.offsetHeight) / C.height) * 100 + 1 } : null;
+        }
+        const x = Math.max(9, Math.min(91, o.x * 100));
+        let y = Math.max(9, Math.min(92, o.y * 100));
+        if (score) y += Math.max(0, score.bas - y) * Math.max(0, Math.min(1, 1 + Math.min(x - score.g, score.d - x) / 4));
         const dessus = zone != null && Math.abs(x - 50) < zone.x && y > zone.haut && y < zone.bas && +getComputedStyle(M!).opacity > 0.1;
         el.style.opacity = o.on && !dessus ? "1" : "0";
         if (o.on) {
           el.style.left = `${x}%`;
           el.style.top = `${y}%`;
-          if (vu !== o.j) {
-            vu = o.j;
-            // (17/12) le nom du joueur filmé (sa fiche de carte), plus celui de son camp ; (22/12) et son tempérament
-            const P = match.joueursProfils[o.j], Q = match.profils[o.e];
-            if (nom.current) nom.current.textContent = P?.nom ?? Q.nom;
-            if (niv.current) niv.current.textContent = P?.temperament ?? `Niv. ${Q.niveau} · ${Q.grade}`;
-            el.dataset.camp = o.e === 0 ? "noir" : "blanc";
-          }
         }
       }
       raf = requestAnimationFrame(image);
