@@ -16,6 +16,7 @@ import { loadPak } from './pak.js';
 import { makeRig, clipsFor, boneKey } from './library.js';
 import { GABARIT, sculpter, couper, carrer, defroisser, affiner } from './silhouette.js';
 import { creerTissu, poidsTissu } from './tissu.js';
+import { sculpterJoueur } from './joueur-sculpte.js';
 import { coudreTenue } from './couture.js';
 import { decouper, geometrieTete } from './tete-joueur.js';
 import { matiere, plierCou } from './rendu/materiaux.js';
@@ -494,9 +495,12 @@ export async function creerPersonnage({ modele = 'homme', tenue = 'noirs', tete 
     const m = await maillotPour(o, o.material, { tenue, peau: peauJ, numero, nom }).catch(() => null);
     if (m) o.material = m;
   }
-  const vets = neuf ? habillerNeuf(corps, neuf, G, morph.peau, squelette) : null; // ses vêtements, pour le tissu qui bouge
+  const vets = neuf && !neuf.sculpte ? habillerNeuf(corps, neuf, G, morph.peau, squelette) : null; // ses vêtements, pour le tissu qui bouge
 
   if (vets && KITS[tenue]) await coudreTenue({ ...vets, base: { maillot: tissuNu, short: vets.short.material } }, vets.sources, { kit: tenue, peau: morph.peau, numero: await plaqueDos(numero, nom) }).catch((e) => console.warn('couture', e));
+
+  // (23/12) le joueur sculpté de zéro (joueur-sculpte.js) : du modèle, il garde le squelette et les crampons
+  if (neuf?.sculpte) await sculpterJoueur(corps, squelette, { ...neuf.sculpte, peau: neuf.peau, kit: tenue, numero: await plaqueDos(numero, nom) });
 
   const racine = new THREE.Group(); // déplacée et tournée par le jeu, à l'échelle du mètre
   racine.add(corps);
@@ -577,7 +581,7 @@ export async function creerPersonnage({ modele = 'homme', tenue = 'noirs', tete 
   // (22/12) une joueuse (apparence.elle) : les épaules et les bras plus fins, la taille marquée, les hanches un peu plus larges
   const FIN = morph?.elle ? { taille: 0.8, ventre: 0.82, epaules: 1.06, poitrine: 1.16, cuisse: 0.95, bras: 0.98, avantBras: 0.92, mollet: 0.98, hanches: 1.1 }
     : { taille: 0.86, ventre: 0.8, epaules: 1.13, poitrine: 1.04, cuisse: 0.95, bras: 1.16, avantBras: 1.1, mollet: 1.07, hanches: 1 };
-  if (neuf) carrer(os, G);
+  if (neuf && !neuf.sculpte) carrer(os, G);
   const carrure = morph && !neuf ? () => {
     const lx = morph.largeur * FIN.taille, lz = morph.epaisseur * FIN.ventre, haut = os.spine2 ? 1 : 0;
     if (FIN.hanches !== 1) os.hips?.scale.set(FIN.hanches, 1, 1);
