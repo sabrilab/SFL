@@ -14,7 +14,7 @@ export const DOSSIER_JEU = '/jeu/chars/sculpte';
 /** La tête du personnage Bola, modelée dans Blender (tools/bola27/blender/jeu.py) : une seule pour tous, avec ses coupes, ses barbes et ses lunettes ; personnage-bola.js en fait quelqu'un. */
 const TETE = DOSSIER_JEU + '/tete.bin';
 /** Les épaules du personnage : la clavicule s'allonge d'autant, et l'épaule tombe (m) : la ligne descend du cou au bras, comme sous un vrai maillot. */
-const CARRURE = 1.05, EPAULE = 0.028;
+const CARRURE = 1.05, EPAULE = 0.042;
 /** (23/12, « encore caricatural ») la tête, un peu plus petite sur le corps : un adulte, comme sur ses images. L'os la porte : traits, cheveux et expressions suivent. */
 const TAILLE_TETE = 0.91;
 
@@ -52,7 +52,7 @@ const LOGO = `vec4 poseLogo( sampler2D t, vec2 p, vec2 c, vec2 l ) { vec2 q = ve
 float encolure( vec3 p ) { float ax = abs( p.x ), r = p.y < 1.36 ? 0.5 : ( length( vec2( ax / 0.076, ( p.z + 0.013 ) / ( p.z > - 0.013 ? 0.073 : 0.063 ) ) ) - 1.0 ) * 0.068; return min( r, ( 1.4175 + 1.00 * sqrt( ax * ax + 1e-5 ) - p.y ) / 1.414 + 0.12 * ( 1.0 - smoothstep( - 0.025, 0.015, p.z ) ) ); }`;
 
 const PEAU = `
-vec3 c = uPeau; float pr = fwidth( vPose.x ) + fwidth( vPose.y ) + fwidth( vPose.z );
+float brillantM = 1.0; vec3 c = uPeau; float pr = fwidth( vPose.x ) + fwidth( vPose.y ) + fwidth( vPose.z );
 #ifdef TETE
   vec3 cou = uPeau; vec2 a = vec2( ( vPose.x + 0.10 ) / 0.20, ( vPose.y - 1.49 ) / 0.30 ), b = vec2( ( mix( vPose.z, - 0.058 - 0.4 * abs( vPose.x ), smoothstep( - 0.45, - 0.75, vNPose.z ) ) + 0.11 ) / 0.27, a.y );
   float cote = smoothstep( 0.60, 0.80, abs( vNPose.x ) + 0.30 * smoothstep( 0.05, 0.0, vPose.z ) ); cote = max( cote, smoothstep( 0.02, -0.01, vPose.z ) ); cote = min( cote, smoothstep( 0.055, 0.068, abs( vPose.x ) ) + smoothstep( 0.06, 0.03, vPose.z ) );
@@ -63,6 +63,14 @@ vec3 c = uPeau; float pr = fwidth( vPose.x ) + fwidth( vPose.y ) + fwidth( vPose
   c = mix( uPeau, c, smoothstep( 1.500, 1.530, vPose.y ) * smoothstep( -0.105, -0.095, vPose.z ) );
 #else
   c = mix( c, uPeau * vec3( 0.98, 0.78, 0.71 ), 0.55 * smoothstep( 0.745, 0.86, abs( vPose.x ) ) + 0.35 * creux( vPose.y - 0.515, 0.04 ) * step( vPose.y, 0.8 ) + 0.35 * creux( abs( vPose.x ) - 0.462, 0.025 ) );
+  // (24/12) les mains, là où elles sont sculptées (tools/bola27/modele/corps.py, DOIGTS) : l'ombre entre les doigts, le pli des phalanges, l'ongle
+  if ( abs( vPose.x ) > 0.755 && vPose.y > 1.2 ) { float X = abs( vPose.x ), Z = vPose.z, dos = smoothstep( 0.15, 0.6, vNPose.y ), pli = 0.0, ongle = 0.0, bordO = 0.0, fd = smoothstep( 0.783, 0.806, X );
+    float entre = max( creux( Z - 0.0015 - 0.06 * ( X - 0.80 ), 0.0030 ), max( creux( Z + 0.0235, 0.0030 ), creux( Z + 0.0468, 0.0028 ) ) ) * fd;
+    #define DOIGT( zd, a, b, o ) { float l = smoothstep( 0.0115, 0.0075, abs( Z - zd ) ); pli += l * ( 0.8 * creux( X - a, 0.0016 ) + creux( X - b, 0.0014 ) ); float e = length( vec2( ( X - o ) / 0.0062, ( Z - zd ) / 0.0064 ) ), n = smoothstep( 0.30, 0.55, dot( vNPose, vec3( 0.54 * sign( vPose.x ), 0.84, 0.0 ) ) ); ongle += n * smoothstep( 1.05, 0.90, e ); bordO += n * creux( e - 1.08, 0.16 ); }
+    DOIGT( 0.0195, 0.822, 0.849, 0.8680 ) DOIGT( -0.0095, 0.831, 0.861, 0.8820 ) DOIGT( -0.0345, 0.826, 0.853, 0.8720 ) DOIGT( -0.0582, 0.813, 0.834, 0.8490 )
+    { float e = length( vec2( ( X - 0.7890 ) / 0.0075, ( vPose.y - 1.3690 ) / 0.0078 ) ), n = smoothstep( 0.40, 0.65, dot( vNPose, normalize( vec3( 0.25 * sign( vPose.x ), 0.50, 0.83 ) ) ) ); ongle += n * smoothstep( 1.05, 0.90, e ); bordO += n * creux( e - 1.08, 0.16 ); }
+    c *= 1.0 - vec3( 0.62, 1.0, 1.06 ) * min( 0.7, 0.55 * entre + 0.30 * pli * dos + 0.34 * bordO + 0.22 * smoothstep( 0.1, -0.7, vNPose.y ) ); c = mix( c, uPeau * vec3( 1.20, 1.10, 1.08 ) + 0.07, 0.90 * clamp( ongle, 0.0, 1.0 ) ); brillantM = mix( 1.0, 0.62, clamp( ongle, 0.0, 1.0 ) );
+    c = mix( c, c * vec3( 1.06, 0.88, 0.84 ), dos * creux( X - 0.792, 0.010 ) * 0.7 ); hR -= 0.0010 * entre + 0.0004 * pli * dos + 0.0004 * bordO; }
   // les muscles peints : le sillon du biceps, le pli du coude, le long de l'avant-bras ; le dessous du bras plus sombre
   { float X = abs( vPose.x ), an = atan( vPose.y - 1.419, vPose.z + 0.037 ), br = step( 1.2, vPose.y ), ht = smoothstep( 0.31, 0.34, X ) * smoothstep( 0.455, 0.42, X ), av = smoothstep( 0.465, 0.495, X ) * smoothstep( 0.66, 0.58, X );
     float s = ht * ( 0.20 * creux( an - 1.45, 0.30 ) + 0.22 * creux( an + 1.05, 0.40 ) ) + av * ( 0.18 * creux( an - 1.70 - 1.2 * ( X - 0.52 ), 0.20 ) + 0.16 * creux( an + 0.55, 0.28 ) ) + 0.18 * creux( X - 0.452, 0.007 ) * creux( an - 0.15, 0.8 ) + 0.20 * creux( X - 0.462, 0.020 ) * creux( an - 1.5, 0.5 ) + 0.26 * smoothstep( 0.385, 0.325, X );
@@ -78,7 +86,7 @@ c *= 0.94 + 0.12 * grain( vPose * 90.0 ); hR += 0.00007 * ( grain( vPose * 1500.
   c *= mix( 1.0, 0.55 + 0.95 * brin, noir ); hR += 0.00035 * brin * noir * proche( pr * 0.5 );
 #endif
 float o = clamp( vOmbre, 0.0, 1.0 ); c *= vec3( pow( o, 0.32 ), pow( o, 0.62 ), pow( o, 0.74 ) );
-diffuseColor.rgb = c;
+diffuseColor.rgb = c; brillant = brillantM;
 #ifndef JEU
   brillant = 0.9 + 0.2 * grain( vPose * 300.0 ); // (le grain de la peau : la sculpture fine seulement, un téléphone ne le montre pas)
 #endif
@@ -232,7 +240,7 @@ function matiere(genre, code, U, { rugueux, tete = false, base = false, double =
 { float bordL = 1.0 - clamp( dot( normal, normalize( vViewPosition ) ), 0.0, 1.0 ); vec3 hautV = normalize( ( viewMatrix * vec4( 0.0, 1.0, 0.0, 0.0 ) ).xyz ); // le liseré de lumière des studios : il détache le joueur du fond
   totalEmissiveRadiance += ( 0.35 * diffuseColor.rgb + vec3( 0.040, 0.046, 0.058 ) ) * ${genre === 'yeux' ? '0.0' : genre === 'cheveux' ? '0.35' : '1.25'} * bordL * bordL * bordL * smoothstep( - 0.35, 0.55, dot( normal, hautV ) + 0.45 * abs( normal.x ) ) * faceDirection; }`).replace('#include <roughnessmap_fragment>', 'float roughnessFactor = clamp( roughness * brillant, 0.05, 1.0 );');
   };
-  m.customProgramCacheKey = () => `bola-sculpte-v37:${genre}:${tete}:${base}:${visage ? 'v' : ''}${U.uVisage ? 'p' : ''}|${cle}`; return m;
+  m.customProgramCacheKey = () => `bola-sculpte-v40:${genre}:${tete}:${base}:${visage ? 'v' : ''}${U.uVisage ? 'p' : ''}|${cle}`; return m;
 }
 
 /** La sculpture légère, chargée une fois ; à attendre avant de bâtir un joueur (elle échoue : le modèle d'avant). */
