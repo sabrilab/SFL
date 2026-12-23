@@ -219,7 +219,17 @@ export const JEU = {
   // faute sifflée, décision de #23). false = plus aucune faute (le jeu redevient celui de #23 : la chute suffit).
   fautes: true,
   avantage: 2.5,                    // s : l'équipe fautée garde (ou reprend) la balle dans ce délai : l'avantage joue
-  coupFranc: { pause: 1.2, distance: 3, garde: 2.5 }, // s de pause balle posée ; m des adversaires ; s au plus pour les tenir à distance
+  coupFranc: { distance: 3 }, // m : les adversaires, tant que la balle posée n'est pas jouée
+  // (23/12, Bola : « marquer un temps de pause avant de jouer les corners […] que le joueur se retrouve derrière la balle ») la balle arrêtée
+  // (sim/arrets.js) : pause s, au moins, avant qu'on puisse la jouer ; recul m, du tireur à la balle ; va m/s : il y va ; regarde s : l'IA lève
+  // la tête, puis la joue ; tour m/s : ses pas autour d'elle ; patience s : au bout, l'IA la joue pour un humain qui ne fait rien ; rentre m :
+  // la balle du corner, dans le terrain
+  arrets: {
+    corner: { pause: 1.6, recul: 1.0, va: 4.6, regarde: [0.8, 1.5] },
+    touche: { pause: 0.7, recul: 0.9, va: 5, regarde: [0.25, 0.6] },
+    coupFranc: { pause: 1.2, recul: 1.3, va: 4.6, regarde: [0.5, 1.1] },
+    tour: 2.4, patience: 8, rentre: 0.3,
+  },
 };
 
 // ── l'élan (Sabri, 17-18/11/2026 : « le gameplay du jeu est celui ressenti de super pouvoirs », « comme si c'était un jeu

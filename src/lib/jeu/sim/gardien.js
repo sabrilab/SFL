@@ -2,11 +2,12 @@
 //
 //   · Placement : sur la bissectrice entre la balle et les deux poteaux, à 0,7-1,6 m de sa ligne selon la distance de
 //     la balle, face au jeu, en pas chassés (contenir, 2-3 m/s).
-//   · Lecture : après un temps de réaction à graine (0,26-0,36 s, plus lent sur une frappe de près ; le plongeon, lui, part sans élan). Trop
-//     tard pour aller chercher une balle loin de lui (moins de 0,2 s avant qu'elle ne passe) : il ne plonge pas dans le
-//     vide, il est battu sur ses appuis, la trajectoire
-//     est PRÉDITE toutes les 30 ms avec le même intégrateur que le ballon (traînée, effet, rebonds), sans hasard,
-//     jusqu'à la ligne : on obtient le point de passage et l'instant. À côté ou au-dessus : il regarde passer.
+//   · Lecture : après un temps de réaction à graine (0,23-0,32 s, un peu plus de près ; il laisse toujours 0,14 s de vol à la
+//     balle, et 0,12 s au moins de réaction ; une balle enroulée se lit 0,07 s plus tard), la trajectoire est PRÉDITE toutes
+//     les 30 ms avec le même intégrateur que le ballon (traînée, effet, rebonds), sans hasard, jusqu'à la ligne : on obtient
+//     le point de passage et l'instant. À côté ou au-dessus : il regarde passer. La balle est encore loin : il attend le
+//     dernier moment pour partir (tropTot). Trop tard : il plonge quand même, et ses mains n'ont que le temps qu'il a (23/12 :
+//     un tir placé près du poteau passe au bout de ses gants, un tir sur lui, jamais ; avant, c'était l'inverse).
 //   · Choix : près du corps et sous 1,9 m, arrêt debout (k_block en bas, k_catch à hauteur) ; sinon plongeon. La table
 //     des mains du clip (sim/clips.js) donne, image par image, où sont les mains : on choisit l'image, le côté
 //     (k_dive_r ou k_dive_l, joué depuis 0,45 s : l'élan de la capture est sauté), le cap et le rythme (0,8-1,3)
@@ -18,6 +19,7 @@
 //     son segment du pas (rien ne passe à travers à 30 m/s). Captée sous 16 m/s de vitesse relative, au centre des
 //     mains, sous 1,6 m ; repoussée sinon (restitution 0,35-0,5, vers l'extérieur du but) ; du bout des doigts au
 //     bord : déviée de 5 à 20°. Plus de tirage au sort de l'arrêt : c'est la géométrie qui décide.
+//     (23/12) Du corps aussi : la balle rebondit du point touché (surCorps) ; elle glissait sur un gardien couché et entrait.
 //   · (bola-app#26) Dans l'axe : parade couchée (k_block), arrêt face (k_catch_std), saut (k_high) ; balle basse loin
 //     de lui : le plongeon bas sur le côté (k_low_l / k_low_r) concourt avec le plongeon haut ; trop tard : battu
 //     (k_miss).
@@ -26,11 +28,15 @@
 //   · Après : la balle contre la poitrine, deux pas en avant, tourné vers un partenaire (tenir) ; puis à la main (k_throw,
 //     avec son root motion) ou au pied (k_kick, au-delà de 14 m) : la balle suit la main qui la porte (TRAJETS) et part
 //     quand elle la lâche ; sortie sur une balle libre de sa surface s'il y arrive le premier.
+//   · (23/12) En main (main-gardien.js) : src, l'intention de celui qui le tient. Le stick le place ; « plonger » le fait partir
+//     de son côté dès que la balle est frappée, un pas d'appel avant (prendreAppel, devancer) ; la balle dans les mains, il
+//     choisit à qui il la donne (tenirMain).
 import { PAS, CORPS as C, BALLON, BUT_DL, BUT_H, TERRAIN, butDe, LB } from './constantes.js';
 import { lancerGeste, mainsA, piedA, versMonde, clamp, enrouler, duree, finirGeste } from './corps.js';
 import { CLIPS, FPS_CLIPS } from './clips.js';
-import { predire } from './ballon.js';
-import { choisirPartenaire } from './gestes.js';
+import { balleApres, hauteurApres, predire } from './ballon.js';
+import { choisirPartenaire, partenaireVise } from './gestes.js';
+import { GARDIEN, deplacer, lanceDe, pousse } from './main-gardien.js';
 import { atan2, cos, hypot, sin } from './maths.js';
 
 const R = BALLON.R;
@@ -41,7 +47,10 @@ const TAUX_MAX = 1.3;
 // la balle au fond)
 // (bola-app#26) la parade couchée sur le côté (goalkeeper_body_block, hanches gardées) : ses mains partent à 0,4 s
 const ELANS = { k_dive_r: 0.45, k_dive_l: 0.45, k_low_r: 0.35, k_low_l: 0.35 };
-const t1 = { x: 0, y: 0, z: 0 }, t2 = { x: 0, y: 0, z: 0 }, t3 = { x: 0, y: 0, z: 0 };
+// (23/12) l'erreur de lecture d'une frappe (seTromper), en mètres, sur une balle à 20 m/s et à 10 m de lui : presque rien de près, où il
+// se jette sans lire, et de moins en moins au-delà de 10,5 m, où il a le temps de corriger ; jamais plus de la moitié de l'écart
+const LECTURE = { erreur: 0.34, pres: 7, plein: 10, corrige: 10.5, loin: 16, part: 0.5 };
+const t1 = { x: 0, y: 0, z: 0 }, t2 = { x: 0, y: 0, z: 0 }, t3 = { x: 0, y: 0, z: 0 }, t4 = { x: 0, y: 0, z: 0 };
 
 /** Les mains du gardien dans le monde (x, y, z), d'après le clip qu'il joue. */
 export function mainsMonde(k, out) {
@@ -51,23 +60,24 @@ export function mainsMonde(k, out) {
   versMonde(k.cap, t1.x, t1.z, t2);
   out.x = k.p.x + t2.x; out.y = t1.y; out.z = k.p.z + t2.z;
   // l'allonge des bras (IK, ± 0,4 m en hauteur) vers la balle, qui monte jusqu'à l'image visée et y reste
-  const dy = g?.donnees?.dy;
-  if (dy) out.y += dy * clamp(g.t / Math.max(0.05, g.donnees.tVise), 0, 1);
+  out.y += allongeBras(k);
   // sur sa ligne, les gants s'arrêtent au poteau (le plongeon plus tôt les y menait : ils ne le traversent pas)
   const zb = butDe(k.e);
   if (Math.abs(out.z - zb) < 0.35 && out.y < BUT_H + 0.1) { const lim = BUT_DL - BALLON.poteauR - 0.08; if (out.x > lim) out.x = lim; else if (out.x < -lim) out.x = -lim; }
   return out;
 }
-/** L'allonge des bras du gardien pendant un arrêt (m), pour le rendu (IK des bras). */
+/** L'allonge des bras du gardien pendant un arrêt (m), pour le rendu (IK des bras). dy0 : où elle en était à t0, quand il l'a corrigée (devancer). */
 export function allongeBras(k) {
-  const g = k.g, dy = g?.donnees?.dy;
-  return dy ? dy * clamp(g.t / Math.max(0.05, g.donnees.tVise), 0, 1) : 0;
+  const g = k.g, D = g?.donnees;
+  if (!D || (!D.dy && !D.dy0)) return 0;
+  const a = D.dy0 ?? 0, t0 = D.dy0 != null ? D.t0 : 0;
+  return a + (D.dy - a) * clamp((g.t - t0) / Math.max(0.05, D.tVise - t0), 0, 1);
 }
 
 const dedansDe = (e) => -Math.sign(butDe(e)); // vers le terrain
 
-/** L'intention du gardien, et ses décisions (appelé avant la locomotion). */
-export function pasGardien(m, k) {
+/** L'intention du gardien, et ses décisions (appelé avant la locomotion). src : l'intention de celui qui le tient en main, ou null. */
+export function pasGardien(m, k, src = null) {
   const b = m.balle, zb = butDe(k.e);
   const it = k.int;
   it.dx = 0; it.dz = 0; it.allure = 0; it.sprint = 0; it.contenir = true; it.regard = b.p; it.protege = false; it.charge = false; it.vaBalle = false; it.cherche = false; it.action = null;
@@ -76,18 +86,28 @@ export function pasGardien(m, k) {
   // il tient la balle : il se relève, la serre contre lui, avance d'un ou deux pas en cherchant un partenaire, puis relance
   if (b.garde === k.i) {
     finPlongeon(m, k);
-    tenir(m, k);
+    tenir(m, k, src);
     return;
   }
-  k.vers = null; if (k.tenue) k.tenue.cle = null;
+  k.enMain = null; k.vers = null; if (k.tenue) k.tenue.cle = null;
   k.attente = m.rng.gardiens.entre(0.7, 1.5);
 
   // un plongeon ou un arrêt en cours : rien d'autre
   if (k.g && (k.g.type === 'plongeon' || k.g.type === 'arret' || k.g.type === 'battu')) {
+    if (k.g.donnees?.devine) devancer(m, k);
     finPlongeon(m, k);
     return;
   }
   if (k.g && k.g.type !== 'relance') return;
+  // (23/12) en main : plonger, tout de suite si la balle est frappée, sinon il prend son appel et part avec elle
+  const main = pousse(src);
+  if (src?.action?.type === 'plonger' && !k.g) {
+    const x = src.action.dx ?? 0, cote = Math.abs(x) > 0.3 ? Math.sign(x) : 0;
+    if (!k.appel) k.appel = { cote, t: 0 };
+    else if (cote) k.appel.cote = cote; // (le côté arrive après l'appui : le doigt qui glisse depuis le bouton)
+  }
+  if (k.appel && (k.g || !src)) k.appel = null;
+  if (k.appel && prendreAppel(m, k)) return;
 
   // un tir vers son but : lecture puis action
   const t = b.tir;
@@ -95,13 +115,15 @@ export function pasGardien(m, k) {
     if (!k.lecture || k.lecture.t0 !== t.t0) {
       const tireur = m.joueurs[t.j];
       const pres = hypot(tireur.p.x - k.p.x, tireur.p.z - k.p.z) < 6 ? 0.06 : 0;
-      // (correctifs #32, D1 du contrôle du jeu) le temps de réaction laisse au moins 0,15 s de vol à la balle (0,12 s de
+      // (correctifs #32, D1 du contrôle du jeu) le temps de réaction laisse au moins 0,14 s de vol à la balle (0,12 s de
       // réaction au moins) : sur une frappe de près, le gardien lit le geste du tireur et plonge, même court ; avant, une
       // frappe à 7 m (0,32 s de vol) arrivait avant la fin de sa réaction : 0 plongeon sur 45, 45 buts. De plus loin, rien
       // ne change (0,26 à 0,36 s)
-      const vol = (predire(b, (q) => (q.p.z - zb) * Math.sign(zb) >= 0, 2.2)?.t ?? 9) + (m.t - t.t0);
-      const base = (m.rng.gardiens.entre(0.23, 0.32) + pres) / (m.force[k.e] * k.k.reflexe); // (17/12 soir, « améliore le gardien » : 0,26 à 0,36 avant)
-      k.lecture = { t0: t.t0, reaction: Math.min(base, Math.max(0.12, vol - 0.15)), prochaine: 0, fait: false, pred: null };
+      // (23/12) une balle enroulée part à côté avant de rentrer : il la lit un peu plus tard (0,07 s pour 60 cm de courbe)
+      const fin = predire(b, (q) => (q.p.z - zb) * Math.sign(zb) >= 0, 2.2);
+      const courbe = fin ? 0.07 * clamp(Math.abs(b.p.x + (b.v.x / Math.max(1, Math.abs(b.v.z))) * Math.abs(zb - b.p.z) - fin.p.x) / 0.6, 0, 1) : 0;
+      const vol = (fin?.t ?? 9) + (m.t - t.t0), base = (m.rng.gardiens.entre(0.23, 0.32) + pres) / (m.force[k.e] * k.k.reflexe); // (17/12 soir, « améliore le gardien » : 0,26 à 0,36 avant)
+      k.lecture = { t0: t.t0, reaction: Math.min(base, Math.max(0.12, vol - 0.14)) + courbe, erreur: seTromper(m, k), prochaine: 0, fait: false, pred: null };
     }
     const L = k.lecture;
     const age = m.t - t.t0;
@@ -116,15 +138,17 @@ export function pasGardien(m, k) {
         const cadre = Math.abs(r.p.x) < BUT_DL + 0.15 && r.p.y < BUT_H + 0.15;
         const zk = k.p.z;
         const rk = (b.p.z - zk) * s < 0 ? predire(b, (q) => (q.p.z - zk) * s >= 0, 2.2) : null;
-        if (cadre) { decider(m, k, rk ?? r); L.fait = true; }
+        if (cadre) { if (tropTot(k, rk ?? r)) L.prochaine = 0; else { decider(m, k, unPeuCourt(k, rk ?? r, L.erreur)); L.fait = true; } }
       } else L.pred = null;
     }
-    if (!L.fait && L.pred) { it.dx = clamp(L.pred.p.x - k.p.x, -1, 1); it.allure = 0.6; }
+    if (main) deplacer(k, src, GARDIEN.v);
+    else if (!L.fait && L.pred) { it.dx = clamp(L.pred.p.x - k.p.x, -1, 1); it.allure = 0.6; }
     return;
   }
 
   // une balle libre qui vient sur lui : il la cueille
   if (b.garde == null && b.possesseur == null && cueillir(m, k, zb)) return;
+  if (!main && m.coin && m.coin.e !== k.e && b.garde == null && b.possesseur == null && sortirCentre(m, k, zb)) return;
 
   // la balle libre dans sa surface, s'il y arrive le premier : il sort
   const dBut = hypot(b.p.x, b.p.z - zb);
@@ -164,7 +188,8 @@ export function pasGardien(m, k) {
   // la sortie demandée par l'humain (Y / △ maintenu) : au porteur ou à la balle, dans les 10 m de son but
   if (m.sortie?.[k.e] && dBut < 10 && b.p.y < 1.5) { cx = b.p.x + b.v.x * 0.2; cz = b.p.z + b.v.z * 0.2; vise = true; }
   const dx = cx - k.p.x, dz = cz - k.p.z, d = hypot(dx, dz);
-  if (d > 0.15) {
+  // (23/12) en main : le stick le place (la sortie tenue l'emporte)
+  if (main && !m.sortie?.[k.e]) { deplacer(k, src, src.sprint > 0.3 ? GARDIEN.course : GARDIEN.v); it.contenir = src.sprint <= 0.3; } else if (d > 0.15) {
     it.dx = dx / d; it.dz = dz / d;
     it.allure = clamp(d / 1.5, 0.2, 1); it.sprint = vise ? 0.3 : 0;
     it.contenir = !vise;
@@ -200,11 +225,12 @@ export function surAngle(bx, bz, zb, prof) {
  * cherche maintenant un partenaire des yeux et se tourne vers lui, à 3,5 rad/s au plus, la balle contre la poitrine
  * (tenirBalle) ; personne près de lui : deux pas en avant. Il ne lance que tourné vers celui à qui il la donne.
  */
-function tenir(m, k) {
+function tenir(m, k, src) {
   const it = k.int, dedans = dedansDe(k.e), face = dedans > 0 ? 0 : Math.PI;
   it.contenir = false; it.lacet = 3.5; it.dx = 0; it.dz = 0; it.allure = 0;
   if (k.g?.type === 'relance') { pasRelance(m, k); return; }
-  if (k.g) { it.regard = null; return; }
+  if (k.g) { if (src?.action) garderLance(m, k, src, face); it.regard = null; return; }
+  if (src && tenirMain(m, k, src, face)) return;
   k.attente = (k.attente ?? 1.5) - PAS;
   if (k.vers == null || m.t >= k.versT) {
     const c = choisirPartenaire(m, k, 0, dedans, Math.PI, PRES);
@@ -216,6 +242,107 @@ function tenir(m, k) {
   if (k.attente > 0.35 && pres > 3 && Math.abs(k.p.z - butDe(k.e)) < 2.6) { it.dz = dedans; it.allure = 0.26; }
   it.regard = { x: k.p.x + sin(k.vers) * 6, z: k.p.z + cos(k.vers) * 6, y: 1.2 };
   if (k.attente <= 0 && (Math.abs(enrouler(k.vers - k.cap)) < 0.3 || k.attente < -1.2)) relancer(m, k);
+}
+
+/** (23/12) En main, la balle dans les mains : la touche de la passe ou du dégagement, gardée jusqu'à ce qu'il soit debout. */
+function garderLance(m, k, src, face) {
+  const comment = lanceDe(src.action.type), E = (k.enMain ??= { t: 0, seul: 0, vers: null, lance: null });
+  if (comment) E.lance = { comment, vers: pousse(src) ? atan2(src.dx, src.dz) : E.vers ?? face, t: m.t, libre: !pousse(src) && E.vers == null };
+}
+/**
+ * (23/12) En main, la balle dans les mains : le stick le fait marcher et le tourne ; une touche la lance au partenaire de ce côté. Faux :
+ * il ne fait rien depuis un moment, ou il la garde depuis trop longtemps ; il relance tout seul.
+ */
+function tenirMain(m, k, src, face) {
+  const it = k.int, G = GARDIEN, stick = pousse(src);
+  if (src.action) garderLance(m, k, src, face);
+  const E = (k.enMain ??= { t: 0, seul: 0, vers: null, lance: null });
+  E.t += PAS; E.seul = stick ? 0 : E.seul + PAS;
+  if (stick) E.vers = atan2(src.dx, src.dz);
+  it.lacet = 7;
+  const L = E.lance;
+  if (L) {
+    // celui du côté du stick (à 40° près, puis à 80°) ; sans stick, le meilleur devant lui ; au pied, pas quelqu'un de tout près
+    const sx = sin(L.vers), sz = cos(L.vers), loin = L.comment === 'pied' ? 8 : 0;
+    const c = (L.libre ? null : partenaireVise(m, k, sx, sz, 0.7) ?? choisirPartenaire(m, k, sx, sz, 1.4, loin)) ?? choisirPartenaire(m, k, L.libre ? 0 : sx, L.libre ? dedansDe(k.e) : sz, Math.PI, loin || 1.5);
+    if (!c) { E.lance = null; return true; }
+    const cap = atan2(c.p.x - k.p.x, c.p.z - k.p.z);
+    it.regard = { x: c.p.x, z: c.p.z, y: 1.2 };
+    if (Math.abs(enrouler(cap - k.cap)) < 0.75 || m.t - L.t > 0.6) { E.lance = null; lancer(m, k, c, L.comment === 'pied'); }
+    return true;
+  }
+  if (E.t > G.tient || E.seul > G.seul) { k.attente = Math.min(k.attente ?? 0, 0); return false; }
+  const cap = E.vers ?? face;
+  it.regard = { x: k.p.x + sin(cap) * 6, z: k.p.z + cos(cap) * 6, y: 1.2 };
+  if (stick) deplacer(k, src, G.marche);
+  return true;
+}
+
+/** (23/12) Ce qu'il se trompe en lisant cette frappe (m), tiré une fois par tir : une balle qui va vite le trompe plus, un gardien vif moins. */
+function seTromper(m, k) {
+  const b = m.balle, L = LECTURE, v = hypot(b.v.x, b.v.z) / 20, d = hypot(b.p.x - k.p.x, b.p.z - k.p.z);
+  const loin = clamp((d - L.pres) / (L.plein - L.pres), 0.1, 1) * clamp((L.loin - d) / (L.loin - L.corrige), 0.2, 1);
+  return Math.abs(m.rng.gardiens.normal()) * L.erreur * v * v * loin / (m.force[k.e] * k.k.reflexe);
+}
+/**
+ * (23/12) La frappe telle qu'il la voit : il la juge plus près de lui qu'elle n'est, et plonge un peu court. Sur lui, il ne se trompe pas.
+ * Sans ça, de onze mètres, il sortait neuf tirs sur dix, dans les coins comme au milieu.
+ */
+function unPeuCourt(k, r, erreur) {
+  const dx = r.p.x - k.p.x;
+  return { t: r.t, p: { x: r.p.x - Math.sign(dx) * Math.min(LECTURE.part * Math.abs(dx), erreur), y: r.p.y, z: r.p.z } };
+}
+
+/** Où la balle frappée passe à sa hauteur : la trajectoire prédite, si elle est cadrée ou presque. */
+function passage(m, k) {
+  const b = m.balle, zb = butDe(k.e), s = Math.sign(zb), zk = k.p.z;
+  const r = predire(b, (q) => (q.p.z - zb) * s >= 0 || (q.v.z * s <= 0 && Math.abs(q.p.z - zb) > 1), 2.2);
+  if (!r || (r.p.z - zb) * s < 0 || Math.abs(r.p.x) > BUT_DL + 0.25 || r.p.y > BUT_H + 0.2) return null;
+  return ((b.p.z - zk) * s < 0 ? predire(b, (q) => (q.p.z - zk) * s >= 0, 2.2) : null) ?? r;
+}
+/**
+ * (23/12) En main, « plonger », du côté du stick (k.appel.cote, repère du jeu ; 0 : au milieu, il se couche devant lui).
+ *   · La balle est déjà frappée : il part sans temps de réaction (d'une balle encore loin, il s'approche d'abord : tropTot).
+ *   · Pas encore : il prend son appel, un pas poussé de ce côté, et part à l'instant où elle l'est, avec ce pas d'avance.
+ *   · Toujours rien au bout de GARDIEN.plonge.attend : il plonge quand même, et le tireur n'a plus qu'à le contourner.
+ * Du bon côté, ses mains vont à la balle ; de l'autre, il est parti pour rien.
+ */
+function prendreAppel(m, k) {
+  const A = k.appel, P = GARDIEN.plonge, t = m.balle.tir, frappee = !!t && t.e !== k.e && m.balle.garde == null, it = k.int;
+  const r = frappee ? passage(m, k) : null, lat = r ? r.p.x - k.p.x : 0, bon = !!r && (A.cote ? lat * A.cote > -0.25 : Math.abs(lat) < 0.8);
+  if (frappee ? bon && tropTot(k, r) : A.t < P.attend) {
+    A.t += PAS;
+    it.dx = A.cote; it.allure = A.cote ? P.pousse / C.vTrot : 0; it.contenir = true;
+    return true;
+  }
+  k.appel = null;
+  decider(m, k, bon ? r : { p: { x: k.p.x + A.cote * P.x, y: P.y, z: k.p.z }, t: P.t });
+  if (!k.g) return false;
+  if (bon) { if (k.lecture) k.lecture.fait = true; } else k.g.donnees.devine = A.cote || 2;
+  m.ev('plongeMain', { j: k.i, cote: A.cote, tir: frappee });
+  return true;
+}
+/** Il est parti avant le tir : du bon côté, ses mains vont à la hauteur de la balle et son plongeon se cale sur elle ; sinon il est battu. */
+function devancer(m, k) {
+  const g = k.g, D = g.donnees, t = m.balle.tir, c = CLIPS[g.nom];
+  if (!t || t.e === k.e || t.t0 === D.vu || m.t - t.t0 < 0.04 || !c?.mains) return;
+  D.vu = t.t0;
+  const r = passage(m, k);
+  if (!r || r.t < 0.03 || (r.p.x - k.p.x) * (D.devine === 2 ? 0 : D.devine) < -0.1) return; // (de l'autre côté : il est parti, il ne revient pas)
+  let best = null;
+  for (let i = Math.ceil(g.t * FPS_CLIPS); i < Math.min(c.n, 46); i++) {
+    versMonde(k.cap, c.mains[i * 3] / 100, c.mains[i * 3 + 2] / 100, t2);
+    const dx = r.p.x - k.p.x - t2.x, y = c.mains[i * 3 + 1] / 100, dy = clamp(r.p.y - y, -0.4, 0.5), taux = (i / FPS_CLIPS - g.t) / r.t;
+    const err = Math.max(0, Math.abs(dx) - 0.35) + Math.abs(y + dy - r.p.y) * 0.8 + (taux > 1.7 ? (taux - 1.7) * 2 : taux < 0.35 ? (0.35 - taux) : 0);
+    if (!best || err < best.err) best = { err, i, dx, dy, taux };
+  }
+  if (!best || best.err > 0.8) return;
+  D.dy0 = allongeBras(k); D.t0 = g.t; D.dy = best.dy; D.tVise = best.i / FPS_CLIPS;
+  g.taux = clamp(best.taux, 0.35, 1.7);
+  // le reste de l'écart, en glissant d'autant (son appel, prolongé jusqu'à la balle)
+  const pas = clamp(best.dx, -0.35, 0.35);
+  D.appel = { x: pas, z: 0, t: clamp(r.t, 0.12, 0.4), de: g.age };
+  g.vx0 = 0; g.vz0 = 0;
 }
 
 /** La fin d'un plongeon : debout à côté de sa racine, la racine le rejoint (les pieds de la dernière image). */
@@ -284,6 +411,44 @@ function cueillir(m, k, zb) {
   return true;
 }
 
+const vol = { x: 0, y: 0, z: 0 };
+/**
+ * (23/12) Le centre d'un corner est en l'air : une fois sur deux, il lit sa course et sort le prendre au-dessus des têtes (cueillir), au premier
+ * point qu'il atteint avant les attaquants, à quatre mètres de sa ligne au plus ; sinon il reste dans son but. Un centre lobé passe au-dessus
+ * de lui, un centre tendu au premier poteau arrive trop vite. Vrai s'il y va.
+ */
+function sortirCentre(m, k, zb) {
+  const K = m.coin, b = m.balle, it = k.int;
+  if (K.sortie === undefined) {
+    K.sortie = null; K.lu = m.t + 0.16;
+    if (m.rng.gardiens.u() < 0.55 * m.force[k.e]) for (let t = 0.36; t <= 1.1; t += 0.04) {
+      balleApres(b, t, vol); vol.y = hauteurApres(b, t);
+      if (vol.y > 2.2 || vol.y < 1.15 || Math.abs(vol.z - zb) > 4 || Math.abs(vol.z - zb) < 0.4) continue;
+      if (0.3 + Math.max(0, hypot(vol.x - k.p.x, vol.z - k.p.z) - 0.4) / 4.6 > t) continue;
+      if (m.joueurs.some((o) => !o.absent && o.e === K.e && hypot(o.p.x + 0.4 * t * o.v.x - vol.x, o.p.z + 0.4 * t * o.v.z - vol.z) < 0.7)) continue;
+      K.sortie = { x: vol.x, z: vol.z, t: m.t + t }; m.ev('sortieCentre', { j: k.i }); break;
+    }
+  }
+  const S = K.sortie;
+  if (!S || m.t < K.lu || m.t > S.t + 0.1) return false;
+  const dx = S.x - k.p.x, dz = S.z - k.p.z, d = hypot(dx, dz), v = d / Math.max(0.12, S.t - m.t - 0.12);
+  it.regard = b.p; it.contenir = d < 0.8;
+  if (d > 0.12) { it.dx = dx / d; it.dz = dz / d; it.allure = clamp(v / C.vTrot, 0.3, 1); it.sprint = clamp((v - C.vTrot) / (C.vSprint - C.vTrot), 0, 0.6); }
+  return true;
+}
+
+/**
+ * (23/12) Il a plus de temps qu'il n'en faut à ses mains pour être sur la balle r : il fait encore un pas vers elle. Parti trop tôt, elles
+ * passaient devant, et tout son corps reculait en l'air pour les y ramener.
+ */
+function tropTot(k, r) {
+  if (Math.abs(r.p.x - k.p.x) < 0.75) return false;
+  const c = CLIPS.k_dive_l, e = ELANS.k_dive_l, D = 100 * (hypot(r.p.x - k.p.x, r.p.z - k.p.z) - 0.1);
+  let i = Math.ceil(e * FPS_CLIPS) + 2;
+  while (i < 45 && hypot(c.mains[i * 3], c.mains[i * 3 + 2]) < D) i++;
+  return r.t > i / FPS_CLIPS - e + 0.05;
+}
+
 /** Le choix de l'arrêt, sur la trajectoire prédite r = { t, p, v }. */
 function decider(m, k, r) {
   const T = r.p, reste = r.t;
@@ -302,14 +467,13 @@ function decider(m, k, r) {
     m.ev('arret', { j: k.i, nom });
     return;
   }
-  // trop tard : la balle passe dans moins de 0,2 s loin de lui. (bola-app#32, lot A2) Il plonge quand même, plus vite et
-  // sans sa prise d'élan (un vrai plongeon, souvent trop court) ; battu sur ses appuis (k_miss) seulement si même ce
-  // plongeon-là ne mène pas ses mains vers la balle. Avant : battu à chaque fois, plus de la moitié des tirs cadrés.
+  // trop tard : la balle passe dans moins de 0,2 s loin de lui. (bola-app#32, lot A2) Il plonge quand même (un vrai plongeon,
+  // souvent trop court) ; battu sur ses appuis (k_miss) seulement si même ce plongeon-là ne mène pas ses mains vers la balle.
+  // (23/12 : il part comme les autres, vers la balle, sans avoir déjà les bras à moitié tendus. Ses mains n'ont que le temps
+  // qu'il a : un tir placé loin de lui passe au bout de ses gants, un tir sur lui, jamais. Avant, les coins étaient mieux
+  // gardés que son propre corps)
   const tard = reste < 0.2;
-  // le plongeon : le côté, l'image, le cap, le rythme (parti trop tard, il ne couvre qu'un peu plus de la moitié du chemin : le
-  // plongeon est vrai, mais court)
-  const Tp = tard ? { x: k.p.x + (T.x - k.p.x) * 0.55, y: T.y, z: T.z } : T;
-  const meilleur = chercherPlongeon(k, Tp, reste, tard);
+  const meilleur = chercherPlongeon(k, T, reste);
   // (correctifs #32, D1 du contrôle du jeu) parti tard, il plonge quand même du côté de la balle, même court (un vrai
   // plongeon, qui peut la manquer) ; battu debout (k_miss) seulement s'il n'a aucun plongeon de ce côté. Avant : k_miss
   // dès que le plongeon ne menait pas les mains à 1,2 m de la balle, c'est-à-dire sur presque toutes les frappes proches
@@ -332,18 +496,17 @@ function decider(m, k, r) {
 /**
  * Le plongeon qui amène les mains au point de passage T à l'instant prédit (reste, s) : le clip (haut k_dive, ou bas
  * k_low pour une balle sous 0,75 m), l'image où les mains y sont, le cap (le gardien reste face au jeu, 75° au plus), le
- * rythme (0,8 à 1,3 fois la capture) et l'appel (0,5 m au plus) ; chaque clip saute sa prise d'élan (ELANS). tard : la
- * balle passe dans moins de 0,2 s, le plongeon part de plus loin dans le clip (0,12 s d'élan en moins) et peut aller
- * au même rythme. Renvoie le meilleur, ou null.
+ * rythme (0,8 à 1,3 fois la capture) et l'appel (0,5 m au plus) ; chaque clip saute sa prise d'élan (ELANS). Renvoie le
+ * meilleur, ou null.
  */
-function chercherPlongeon(k, T, reste, tard = false) {
+function chercherPlongeon(k, T, reste) {
   let meilleur = null;
   const face = dedansDe(k.e) > 0 ? 0 : Math.PI;
   const tmax = TAUX_MAX;
   const noms = T.y < 0.75 && CLIPS.k_low_l ? ['k_dive_r', 'k_dive_l', 'k_low_r', 'k_low_l'] : ['k_dive_r', 'k_dive_l'];
   for (const nom of noms) {
     const c = CLIPS[nom];
-    const ELAN = (ELANS[nom] ?? ELANS.k_dive_r) + (tard ? 0.12 : 0);
+    const ELAN = ELANS[nom] ?? ELANS.k_dive_r;
     for (let i = nom.startsWith('k_low') ? Math.ceil(ELAN * FPS_CLIPS) + 2 : Math.max(9, Math.ceil(ELAN * FPS_CLIPS) + 2); i < Math.min(c.n, 46); i++) {
       const hx = c.mains[i * 3] / 100, hy = c.mains[i * 3 + 1] / 100, hz = c.mains[i * 3 + 2] / 100;
       const rho = hypot(hx, hz);
@@ -375,12 +538,33 @@ export function pasCorpsGardien(k, dt) {
   g.age += dt; g.t += dt * g.taux;
   const a = g.donnees?.appel;
   if (a) {
-    const u0 = Math.min(1, (g.age - dt) / a.t), u1 = Math.min(1, g.age / a.t);
+    const de = a.de ?? 0, u0 = clamp((g.age - dt - de) / a.t, 0, 1), u1 = clamp((g.age - de) / a.t, 0, 1);
     k.v.x = (chemin(u1, g.vx0 * a.t, a.x) - chemin(u0, g.vx0 * a.t, a.x)) / dt; k.v.z = (chemin(u1, g.vz0 * a.t, a.z) - chemin(u0, g.vz0 * a.t, a.z)) / dt;
   } else { const s = hypot(k.v.x, k.v.z), f = s > 0 ? Math.max(0, s - C.freinPlante * dt) / s : 0; k.v.x *= f; k.v.z *= f; }
   k.p.x += k.v.x * dt; k.p.z += k.v.z * dt;
   if ((g.type === 'arret' || g.type === 'battu') && g.t >= g.fin) finirGeste(k);
   return true;
+}
+
+/** Le point du corps le plus près de (x, y, z), dans out, et à combien il en est (m). h : ses mains. */
+function surCorps(k, h, x, y, z, out) {
+  const g = k.g;
+  let ax = k.p.x, ay = 0.25, az = k.p.z;
+  if (g && CLIPS[g.nom]?.pieds) {
+    piedA(g.nom, g.t, 0, t2); const lx = t2.x, ly = t2.y, lz = t2.z;
+    piedA(g.nom, g.t, 1, t2);
+    versMonde(k.cap, (lx + t2.x) / 2, (lz + t2.z) / 2, t3);
+    ax = k.p.x + t3.x; ay = Math.max(0.15, (ly + t2.y) / 2); az = k.p.z + t3.z;
+  }
+  const ex = h.x - ax, ey = h.y - ay, ez = h.z - az, E2 = ex * ex + ey * ey + ez * ez;
+  const w = E2 > 1e-9 ? clamp(((x - ax) * ex + (y - ay) * ey + (z - az) * ez) / E2, 0, 1) : 0;
+  out.x = ax + ex * w; out.y = ay + ey * w; out.z = az + ez * w;
+  let d = hypot(x - out.x, y - out.y, z - out.z);
+  if (!g || g.type !== 'plongeon') {
+    const yb = clamp(y, 0.3, 1.65), dt = hypot(x - k.p.x, y - yb, z - k.p.z) - 0.04;
+    if (dt < d) { d = dt; out.x = k.p.x; out.y = yb; out.z = k.p.z; }
+  }
+  return d;
 }
 
 /** Le contact du ballon avec les mains et le corps du gardien, sur le segment du pas. */
@@ -399,26 +583,9 @@ export function contactGardien(m, k, p0) {
   const u = L2 > 1e-9 ? clamp(((h.x - p0.x) * sx + (h.y - p0.y) * sy + (h.z - p0.z) * sz) / L2, 0, 1) : 1;
   let cx = p0.x + sx * u, cy = p0.y + sy * u, cz = p0.z + sz * u;
   const d = hypot(cx - h.x, cy - h.y, cz - h.z);
-  // le corps : une capsule des pieds aux mains (0,18 m de rayon ; en plongeon, c'est le corps étendu), et debout le
+  // le corps : une capsule des pieds aux mains (0,15 m de rayon ; en plongeon, c'est le corps étendu), et debout le
   // buste, une capsule verticale de 0,3 à 1,65 m
-  let dc = Infinity;
-  {
-    const g = k.g;
-    let ax = k.p.x, ay = 0.25, az = k.p.z;
-    if (g && CLIPS[g.nom]?.pieds) {
-      piedA(g.nom, g.t, 0, t2); const lx = t2.x, ly = t2.y, lz = t2.z;
-      piedA(g.nom, g.t, 1, t2);
-      versMonde(k.cap, (lx + t2.x) / 2, (lz + t2.z) / 2, t3);
-      ax = k.p.x + t3.x; ay = Math.max(0.15, (ly + t2.y) / 2); az = k.p.z + t3.z;
-    }
-    const ex = h.x - ax, ey = h.y - ay, ez = h.z - az, E2 = ex * ex + ey * ey + ez * ez;
-    const w = E2 > 1e-9 ? clamp(((cx - ax) * ex + (cy - ay) * ey + (cz - az) * ez) / E2, 0, 1) : 0;
-    dc = hypot(cx - (ax + ex * w), cy - (ay + ey * w), cz - (az + ez * w));
-    if (!g || g.type !== 'plongeon') {
-      const yb = clamp(cy, 0.3, 1.65);
-      dc = Math.min(dc, hypot(cx - k.p.x, cy - yb, cz - k.p.z) - 0.04);
-    }
-  }
+  const dc = surCorps(k, h, cx, cy, cz, t4), qx = t4.x, qy = t4.y, qz = t4.z; // (le point de son corps le plus près de la balle : elle rebondit sur lui)
   const RM = 0.14; // le rayon des gants (les deux mains ensemble)
   if (d > RM + R && dc > 0.15 + R) return false;
   let dejaDedans = false; // les gants sont venus sur la balle (elle était déjà dans leur sphère au début du pas)
@@ -432,8 +599,9 @@ export function contactGardien(m, k, p0) {
     dejaDedans = c <= 0;
   }
   const vr = hypot(b.v.x - k.v.x, b.v.y, b.v.z - k.v.z);
-  // une balle lente qui vient dans ses jambes : il la ramasse
-  if (vr < 4) { if (b.p.y < 1.6) { capter(m, k, b.p.y < 0.5 ? 'k_scoop' : null); return true; } return false; }
+  // une balle lente qui vient dans ses jambes : il la ramasse (23/12 : s'il est déjà dans un geste, il la garde et finit ce geste ; avant, un
+  // gardien en plein plongeon se retrouvait debout d'un coup, courbé pour la ramasser)
+  if (vr < 4) { if (b.p.y < 1.6) { capter(m, k, b.p.y < 0.5 && !k.g ? 'k_scoop' : null); return true; } return false; }
   // la balle est ramenée au point de contact du segment (elle ne traverse pas les gants)
   b.p.x = cx; b.p.y = Math.max(R, cy); b.p.z = cz;
   const mains = d <= RM + R;
@@ -454,12 +622,20 @@ export function contactGardien(m, k, p0) {
   // corps est derrière ; avant, elle rebondissait sur ses pieds et repartait)
   const prise = k.g?.type === 'arret' && vr < 13 && d < 0.45;
   if (prise || (mains && ((centre && vr < 18.5 && cy < (vr < 13 ? 2.3 : 1.6)) || vr < 9))) { capter(m, k, null); return true; } // (17/12 soir : 16 avant, il relâchait trop)
+  // (23/12) du bout des doigts, mais elle va droit sur son buste, derrière ses gants : c'est lui qui l'arrête (elle lui passait au travers)
+  let doigts = mains && dl > RM + R * 0.4, corps = !mains;
+  if (doigts) {
+    const vl = hypot(b.v.x, b.v.y, b.v.z) || 1;
+    for (let a = 0.1; a < 0.55 && doigts; a += 0.09) if (surCorps(k, h, cx + (b.v.x / vl) * a, cy + (b.v.y / vl) * a, cz + (b.v.z / vl) * a, t4) < 0.18) { doigts = false; corps = true; }
+  }
   // repoussée : la normale des gants (ou du corps), vers l'extérieur du but
-  let nx = cx - h.x, ny = cy - h.y, nz = cz - h.z;
+  // (23/12 : du corps, le point touché ; avant, toujours celle des gants : une balle dans le ventre d'un gardien couché glissait dessus et
+  // entrait à la même vitesse)
+  let nx = cx - (!corps ? h.x : mains ? t4.x : qx), ny = cy - (!corps ? h.y : mains ? t4.y : qy), nz = cz - (!corps ? h.z : mains ? t4.z : qz);
   const nl = hypot(nx, ny, nz) || 1; nx /= nl; ny /= nl; nz /= nl;
   const dedans = dedansDe(k.e);
   const rng = m.rng.gardiens;
-  if (mains && dl > RM + R * 0.4) {
+  if (doigts) {
     // du bout des doigts : la balle est déviée de 5 à 20°, presque sans perte
     const dev = (5 + 15 * rng.u()) * (Math.PI / 180) * Math.sign(cx - k.p.x || 1) * -dedans;
     const c = cos(dev), s = sin(dev);
@@ -564,7 +740,11 @@ function relancer(m, k) {
   const dedans = dedansDe(k.e);
   const cible = (k.versJ != null && !m.joueurs[k.versJ].absent ? m.joueurs[k.versJ] : null) ?? choisirPartenaire(m, k, 0, dedans, Math.PI, PRES);
   if (!cible) { k.attente = 0.5; return; }
-  const d = hypot(cible.p.x - k.p.x, cible.p.z - k.p.z), nom = d > 14 ? 'k_kick' : 'k_throw', P = RELANCES[nom];
+  lancer(m, k, cible, false);
+}
+/** À la main, ou au pied (demandé, ou quand le partenaire est loin). */
+function lancer(m, k, cible, auPied) {
+  const d = hypot(cible.p.x - k.p.x, cible.p.z - k.p.z), nom = auPied || d > 14 ? 'k_kick' : 'k_throw', P = RELANCES[nom];
   lancerGeste(k, nom, { taux: P.taux, depuis: P.depuis / duree(nom), rm: true, echelle: 0.45, type: 'relance', fin: P.fin, donnees: { cible: cible.i, depart: P.depart } });
 }
 
@@ -578,13 +758,15 @@ function pasRelance(m, k) {
   k.cap = enrouler(k.cap + clamp(dc / Math.max(3, reste / PAS), -3 * PAS, 3 * PAS)); g.cap0 = k.cap;
   if (g.t < g.donnees.depart) return;
   g.donnees.parti = true;
-  const d = hypot(c.p.x - b.p.x, c.p.z - b.p.z), v = pied ? clamp(8 + d * 0.45, 10, 18) : clamp(4.6 + d * 0.46, 6, 11);
+  // (23/12 : en main, il peut dégager au pied vers quelqu'un de plus près que 14 m : une cloche qui retombe sur lui)
+  const d = hypot(c.p.x - b.p.x, c.p.z - b.p.z), cloche = pied && d < 14 ? clamp(0.62 + d * 0.045, 0.9, 1.3) : 0;
+  const v = cloche ? d / cloche : pied ? clamp(8 + d * 0.45, 10, 18) : clamp(4.6 + d * 0.46, 6, 11);
   // le vol jusqu'au premier rebond : juste devant le partenaire (le lancer), ou un long ballon à hauteur d'homme (le pied)
-  const vol = pied ? 0 : Math.max(0.3, (d - 1.4) / v), av = pied ? 0.6 : vol * 0.8;
+  const vol = pied ? 0 : Math.max(0.3, (d - 1.4) / v), av = cloche ? cloche * 0.7 : pied ? 0.6 : vol * 0.8;
   const tx = c.p.x + c.v.x * av - b.p.x, tz = c.p.z + c.v.z * av - b.p.z, L = hypot(tx, tz) || 1;
   b.garde = null;
   b.v.x = (tx / L) * v; b.v.z = (tz / L) * v;
-  b.v.y = pied ? 5 + d * 0.12 : clamp(0.5 * 9.81 * vol - (b.p.y - R) / vol, -4.5, 3.6);
+  b.v.y = cloche ? 0.5 * 9.81 * cloche - (b.p.y - R) / cloche : pied ? 5 + d * 0.12 : clamp(0.5 * 9.81 * vol - (b.p.y - R) / vol, -4.5, 3.6);
   b.w.x = (b.v.z / R) * 0.4; b.w.y = 0; b.w.z = (-b.v.x / R) * 0.4;
   b.dernier = k.i; b.dernierT = m.t; b.recepteur = c.i; b.possesseur = null;
   m.stats.passes++;

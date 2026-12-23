@@ -1630,9 +1630,10 @@ if (fait('ciseaux')) {
     let fins = 0, solOk = 0;
     // (30 matchs depuis l'élan : les ciseaux sont rares, 2 en 30 matchs IA, et il en faut au moins un à juger ; 12 avant)
     // (22/12 : un ciseau parti au coup de sifflet final, coupé 0,02 s plus tard avec le match, n'en est pas un)
+    // (23/12 : ni celui qu'il laisse, ses deux pieds encore au sol, parce qu'un autre vient de prendre la balle : gestes.js, pasReprise)
     for (let g = 1; g <= 30; g++) {
       const prev: string[] = [];
-      matchIA(g, 150, (m: Any) => { for (const j of m.joueurs) { const k = j.mode + ':' + (j.g?.nom ?? ''); if (m.phase !== 'fin' && /^geste:rep_(ciseau|retourne|tetePlongeante)/.test(prev[j.i] ?? '') && !k.startsWith('geste:')) { fins++; if (j.mode === 'sol') solOk++; } prev[j.i] = k; } });
+      matchIA(g, 150, (m: Any) => { for (const j of m.joueurs) { const k = j.mode + ':' + (j.g?.nom ?? ''); if (m.phase !== 'fin' && /^geste:rep_(ciseau|retourne|tetePlongeante)/.test(prev[j.i] ?? '') && !k.startsWith('geste:')) { fins++; if (j.mode === 'sol') solOk++; } prev[j.i] = j.g?.donnees?.saut != null && !j.g.fait && j.g.impact - j.g.t > j.g.donnees.saut + 0.1 ? 'appel' : k; } });
     }
     verifier('Ciseau : seulement pour frapper, et suivi du relevé', !choix.some((n) => /ciseau|retourne|Plongeante/.test(n)) && choix.length > 0 && fins > 0 && solOk === fins,
       `dégagement du défenseur (scène centre) : ${choix.join(', ') || 'aucun'} ; 30 matchs : ${solOk}/${fins} ciseaux, retournés ou têtes plongeantes finis au sol puis relevés`);

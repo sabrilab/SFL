@@ -16,6 +16,9 @@
 //   sans la balle   Changer = L1 ; 2e défenseur = R1 tenu (un coéquipier presse) ; Glisser = □ (tacle glissé)
 //                   Sprint et tacle = R2 + ✕ tenus (il sprinte et presse le porteur) ; touché : ○ (il récupère du
 //                   pied, ou prend la balle libre)
+//                   Gardien = R3 (23/12 : seulement quand l'autre équipe approche)
+//   son gardien     Plonger = ✕ (touché : du côté du stick ; glissé vers le haut ou le bas : de ce côté) ; Sortir = △ tenu ;
+//                   Rendre = L1 ; la balle dans ses mains, les boutons de l'attaque
 //
 // La page ne tient que des drapeaux (tenu, coup) ; etatTactile les change en boutons à chaque image, avec l'heure : un
 // « coup » (un toucher) tient sa touche COUP secondes, le temps que la commande le voie. Un dribble est un numéro : la

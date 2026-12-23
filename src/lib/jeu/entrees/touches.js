@@ -15,8 +15,8 @@
 // Une ligne : { id, partie ('attaque' | 'libre' | 'gestes' | 'defense' | 'jeu'), action, xbox, ps, clavier, pouce,
 // attendu, geste } ; (bola-app#32, lot C) et pour le panneau des touches du match (src/app/jouer/panneau-touches.tsx) :
 // court (le nom court de l'action), panneau (les phases où elle s'affiche et son rang dans chacune : 'attaque' balle au
-// pied, 'libre' balle libre, 'defense' ; rang 0 : au pouce seulement, le stick qui fait courir allant de soi à la
-// manette), charge (la touche se charge : tenue, la jauge monte), pied (en bas du panneau). Une ligne « L1 + ○ » listée
+// pied, 'libre' balle libre, 'defense', et depuis le 23/12 'gardien', le sien en main ; rang 0 : au pouce seulement, le stick
+// qui fait courir allant de soi à la manette), charge (la touche se charge : tenue, la jauge monte), pied (en bas du panneau). Une ligne « L1 + ○ » listée
 // dans une phase n'y est pas une ligne à part : c'est la variante de ○ que le panneau montre quand L1 est tenu. id est aussi la `commande` que portent les actions de la simulation (le rendu y lit le geste à
 // jouer, bola-app#32 lot A2) ; geste : le geste attendu à l'écran. Les noms des boutons sont ceux de la manette (A B X Y,
 // LB RB LT RT, LS RS = sticks, R3 = stick droit cliqué ; ✕ ○ □ △, L1 R1 L2 R2) ; « RS ↑ » est un coup sec du stick
@@ -33,7 +33,9 @@
 // Espace récupère (#27 : Espace tacle glissé, S tacle debout).
 // Le pouce : un doigt, le stick qui naît sous lui (courir, loin = sprint), toucher = passe (balle libre : la prendre ;
 // en défense : récupérer), coup sec vers le but = frappe (en défense : tacle) ; un second doigt posé dans le bas de
-// l'écran est le stick droit (mêmes motifs) et, touché sans bouger, R3 : un dribble au hasard.
+// l'écran est le stick droit (mêmes motifs) et, touché sans bouger, R3 : un dribble au hasard ; en défense, son gardien.
+// (23/12, Bola : « la possibilité aussi de contrôler le gardien ») R3 en défense, quand l'autre équipe approche : on tient son
+// gardien (sim/main-gardien.js), le stick le place, ✕ le fait plonger du côté du stick, △ tenu le fait sortir, L1 le rend.
 
 export const BOUTONS_CLAVIER = {
   A: 'D', B: 'Espace', X: 'S', Y: 'F', LB: 'Q', RB: 'R', LT: 'C', RT: 'Maj', L3: 'V', R3: 'U', RS: 'I J K L', LS: 'flèches', MENU: 'Échap', CROIX: '1 2 3',
@@ -97,6 +99,11 @@ export const TOUCHES = [
   { id: 'renfort', partie: 'defense', action: 'Pressing d\'un coéquipier', xbox: 'RB tenu', ps: 'R1 tenu', clavier: 'R tenu', pouce: '—', attendu: null, geste: null },
   { id: 'sortie', partie: 'defense', action: 'Sortie du gardien', xbox: 'Y tenu', ps: '△ tenu', clavier: 'F tenu', pouce: '—', attendu: null, geste: 'sortie du gardien, bras ouverts' },
   { id: 'choisir', partie: 'defense', action: 'Prendre celui de ce côté', xbox: 'RS', ps: 'RS', clavier: 'I J K L', pouce: '—', attendu: 'changer', geste: null },
+  { id: 'gardien', partie: 'defense', action: 'Prendre son gardien', xbox: 'R3', ps: 'R3', clavier: 'U', pouce: 'toucher à deux doigts', attendu: 'gardien', geste: null, court: 'Gardien', panneau: { defense: 7 } },
+  { id: 'gardienPlace', partie: 'defense', action: 'Gardien : se placer', xbox: 'LS', ps: 'LS', clavier: 'flèches', pouce: 'glisser', attendu: null, geste: 'pas chassés face à la balle', court: 'Se placer', panneau: { gardien: 0 } },
+  { id: 'gardienPlonge', partie: 'defense', action: 'Gardien : plonger (du côté du stick)', xbox: 'A', ps: '✕', clavier: 'D', pouce: 'coup sec', attendu: 'plonger', geste: 'un appui de côté, puis il plonge avec la frappe', court: 'Plonger', panneau: { gardien: 1 } },
+  { id: 'gardienSort', partie: 'defense', action: 'Gardien : sortir', xbox: 'Y tenu', ps: '△ tenu', clavier: 'F tenu', pouce: '—', attendu: null, geste: 'il sort dans les pieds, bras ouverts', court: 'Sortir', panneau: { gardien: 2 } },
+  { id: 'gardienRend', partie: 'defense', action: 'Gardien : rendre la main', xbox: 'LB', ps: 'L1', clavier: 'Q', pouce: 'toucher à deux doigts', attendu: 'changer', geste: null, court: 'Rendre', panneau: { gardien: 3 } },
   { id: 'perceeD', partie: 'defense', action: 'Percée sur le porteur', xbox: 'L3', ps: 'L3', clavier: 'V', pouce: '—', attendu: 'percee', geste: 'charge de l\'épaule' },
   // ── le jeu ──
   // (bola-app#32, lot B) la tactique de l'équipe, à la croix (sim/tactique.js) : un court libellé noir et blanc la montre
@@ -108,9 +115,9 @@ export const TOUCHES = [
   // touche qui masque le panneau (au pouce : toucher le panneau ; un petit bouton le rouvre)
   { id: 'variantes', partie: 'jeu', action: 'Variantes : L1, R1 ou R2 tenu, puis une touche', xbox: 'LB RB RT', ps: 'L1 R1 R2', clavier: 'Q R Maj', pouce: '—', attendu: null, geste: null, court: 'Variantes', panneau: { attaque: 7 } },
   { id: 'dribbles', partie: 'jeu', action: 'Dribbles au stick droit (Gestes)', xbox: 'RS', ps: 'RS', clavier: 'I J K L', pouce: '2e doigt', attendu: null, geste: null, court: 'Dribbles', panneau: { attaque: 8 } },
-  { id: 'tactique', partie: 'jeu', action: 'Tactique : pressing haut, équilibre, bloc bas', xbox: 'croix', ps: 'croix', clavier: '1 2 3', pouce: '—', attendu: null, geste: null, court: 'Tactique', panneau: { attaque: 1, libre: 1, defense: 1 }, pied: true },
+  { id: 'tactique', partie: 'jeu', action: 'Tactique : pressing haut, équilibre, bloc bas', xbox: 'croix', ps: 'croix', clavier: '1 2 3', pouce: '—', attendu: null, geste: null, court: 'Tactique', panneau: { attaque: 1, libre: 1, defense: 1, gardien: 1 }, pied: true },
   { id: 'pause', partie: 'jeu', action: 'Pause', xbox: 'Menu', ps: 'Options', clavier: 'Échap', pouce: 'toucher le voile', attendu: null, geste: null },
-  { id: 'touches', partie: 'jeu', action: 'Les touches (masquer le panneau)', xbox: 'Vue', ps: 'Share', clavier: 'H', pouce: 'toucher le panneau', attendu: null, geste: null, court: 'Masquer', panneau: { attaque: 2, libre: 2, defense: 2 }, pied: true },
+  { id: 'touches', partie: 'jeu', action: 'Les touches (masquer le panneau)', xbox: 'Vue', ps: 'Share', clavier: 'H', pouce: 'toucher le panneau', attendu: null, geste: null, court: 'Masquer', panneau: { attaque: 2, libre: 2, defense: 2, gardien: 2 }, pied: true },
 ];
 
 export const PARTIES = [

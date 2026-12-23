@@ -88,6 +88,7 @@ import { regarder } from './rendu/regard.js';
 import { chargerMesuresUrl } from './sim/clips.js';
 import { changerHumains } from './sim/monde.js';
 import { creerManettes, EFFETS } from './entrees/manettes.js';
+import { gardienPossible } from './sim/main-gardien.js';
 import { creerCommande, lireManette, intentionDe, oublier, enAttaque, modificateur, modificateursDe, phaseDe, libreSol } from './entrees/commande.js';
 import { creerClavier, creerEtatClavier, etatDepuisTouches } from './entrees/clavier.js';
 import { creerTactile, etatTactile, relacher } from './entrees/tactile.js';
@@ -564,7 +565,7 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, equ
   // numéro de la manette à côté quand deux humains jouent ; et, au sol, la flèche de la charge dessinée de même (pointe
   // en chevron, bord contrasté). Noirs : blanc bordé de noir ; Blancs : noir bordé de blanc. Les repères au-dessus des
   // têtes sont des sprites sans perspective (taille constante à l'écran, en px, quel que soit le cadre) et sans test de
-  // profondeur (un joueur devant ne les cache pas).
+  // profondeur (un joueur devant ne les cache pas). (23/12) Le chevron se vide quand on garde la balle trop longtemps.
   const TEINTES = [{ plein: '#ffffff', bord: '#000000', fond: 0x000000 }, { plein: '#0b0b0b', bord: '#ffffff', fond: 0xffffff }];
   const toileRepere = (w, h, dessin) => {
     const c = document.createElement('canvas'); c.width = w; c.height = h; dessin(c.getContext('2d'));
@@ -576,8 +577,10 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, equ
     // (un bord épais, plein : le chevron blanc se lit aussi sur les panneaux LED blancs, le noir sur le gazon sombre)
     g.beginPath(); g.moveTo(10, 12); g.lineTo(32, 22); g.lineTo(54, 12); g.lineTo(32, 53); g.closePath();
     g.lineWidth = creux ? 13 : 12; g.strokeStyle = T.bord; g.stroke();
-    if (creux) { g.lineWidth = 5; g.strokeStyle = T.plein; g.stroke(); } else { g.fillStyle = T.plein; g.fill(); }
+    if (creux) { g.lineWidth = 5; g.strokeStyle = T.plein; g.stroke(); if (creux === 'vide') { g.fillStyle = T.bord; g.globalAlpha = 0.45; g.fill(); } } else { g.fillStyle = T.plein; g.fill(); }
   };
+  // (23/12) la part du dessin qui reste au chevron de celui qui garde la balle trop longtemps (sim/usure.js) : il se vide par le haut
+  const niveauChevron = (u) => (u > 0.004 ? 1 - (12 + 41 * u) / 64 : 1);
   const blanc = toileRepere(8, 8, (g) => { g.fillStyle = '#fff'; g.fillRect(0, 0, 8, 8); });
   const matSprite = (map, opts = {}) => new THREE.SpriteMaterial({ map, transparent: true, depthTest: false, depthWrite: false, toneMapped: false, sizeAttenuation: false, ...opts });
   const sprite = (mat) => { const o = new THREE.Sprite(mat); o.renderOrder = 20; o.visible = false; o.frustumCulled = false; monde.add(o); return o; };
@@ -594,6 +597,8 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, equ
     const T = TEINTES[e];
     const chevron = sprite(matSprite(toileRepere(64, 64, dessinChevron(T, false))));
     chevron.center.set(0.5, 0);
+    const vide = sprite(matSprite(toileRepere(64, 64, dessinChevron(T, 'vide'))));
+    vide.center.set(0.5, 0); vide.renderOrder = 19;
     const receveur = sprite(matSprite(toileRepere(64, 64, dessinChevron(T, true))));
     receveur.center.set(0.5, 0);
     const numero = sprite(matSprite(null));
@@ -602,9 +607,9 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, equ
     // (17/12, « un deuxième curseur, jaune : on voit le renfort arriver ») le coéquipier qui vient presser sur le bouton Renfort
     const renfort = sprite(matSprite(toileRepere(64, 64, dessinChevron({ plein: '#ffd21f', bord: '#000000' }, false))));
     renfort.center.set(0.5, 0);
-    return { chevron, receveur, renfort, numero, piste, rempli, n: 0, hauteur: 1.75 };
+    return { chevron, vide, receveur, renfort, numero, piste, rempli, n: 0, hauteur: 1.75 };
   });
-  const objetsReperes = reperes.flatMap((r) => [r.chevron, r.receveur, r.renfort, r.numero, r.piste, r.rempli]);
+  const objetsReperes = reperes.flatMap((r) => [r.chevron, r.vide, r.receveur, r.renfort, r.numero, r.piste, r.rempli]);
   // les tailles à l'écran (px CSS) : chevron, receveur, jauge (le plein ; sa piste le borde d'1 px), numéro
   const TAILLES = { chevron: 26, receveur: 17, jaugeL: 30, jaugeH: 5, numero: 16 };
   const teteY = (k) => { const os = vus[k].perso.os; const o = os.head ?? os.neck; return o ? w.setFromMatrixPosition(o.matrixWorld).y : 1.75; };
@@ -830,13 +835,17 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, equ
     aidesVoulues[0] = eq[0] ? 0.5 : 1; aidesVoulues[1] = eq[1] ? 0.5 : 0;
     if (M.humains[0] !== humainsVoulus[0] || M.humains[1] !== humainsVoulus[1] || M.aides[0] !== aidesVoulues[0] || M.aides[1] !== aidesVoulues[1]) changerHumains(M, humainsVoulus, aidesVoulues);
   }
+  // (23/12) son gardien en main au pouce : un coup sec le fait plonger de ce côté (touché : du côté du stick), deux doigts le
+  // prennent ou le rendent ; la balle dans ses mains, toucher la lance au partenaire visé, un coup sec la dégage au pied
+  const gardienTenu = () => m().mainG[moi].on && m().balle.garde == null;
   pouce.surTouche = () => {
     if (m().phase !== 'jeu') return;
     const j = m().joueurs[m().controle[moi] ?? MOI];
     const p = porteur(m());
-    if (p === j) {
+    const st = pouce.stick, a = Math.hypot(st.x, st.y) > 0.3, g = ecranVersJeu(st.x, st.y);
+    if (gardienTenu()) { actionPouce = { type: 'plonger', commande: 'plonger', dx: a ? g.x : 0, dz: a ? g.z : 0 }; return; }
+    if (p === j || m().balle.garde === j.i) {
       // (bola-app#32 : la passe dosée sur le receveur, comme l'appui bref de la manette)
-      const st = pouce.stick, a = Math.hypot(st.x, st.y) > 0.3, g = ecranVersJeu(st.x, st.y);
       actionPouce = { type: 'passe', p: null, commande: 'passe', dx: a ? g.x : Math.sin(j.cap), dz: a ? g.z : Math.cos(j.cap) };
       return;
     }
@@ -849,6 +858,7 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, equ
   pouce.surDribble = () => {
     if (m().phase !== 'jeu') return;
     const j = m().joueurs[m().controle[moi] ?? MOI], st = pouce.stick, a = Math.hypot(st.x, st.y) > 0.3, g = ecranVersJeu(st.x, st.y);
+    if (m().mainG[moi].on || (porteur(m()) !== j && gardienPossible(m(), moi, vuPanneau[moi].gardien))) { actionPouce = { type: 'gardien', commande: 'gardien' }; return; }
     if (porteur(m()) === j) actionPouce = { type: 'dribble', commande: 'dribble', dx: a ? g.x : 0, dz: a ? g.z : 0 };
   };
   pouce.surLancer = (dx, dy, force) => {
@@ -859,6 +869,8 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, equ
     // uz > 0 = vers le but attaqué (la droite de l'écran : z = -15 pour les Noirs, +15 pour les Blancs de l'invité)
     const ux = g.x, uz = moi === 0 ? -g.z : g.z;
     const p = porteur(m());
+    if (gardienTenu()) { actionPouce = { type: 'plonger', commande: 'plonger', dx: g.x, dz: g.z }; return; }
+    if (m().balle.garde === j.i) { actionPouce = { type: 'centre', commande: 'centre', p: clamp(force, 0, 1), dx: g.x, dz: g.z }; return; }
     if (p !== j) {
       if (p && p.e !== j.e && Math.hypot(p.p.x - j.p.x, p.p.z - j.p.z) < 3) actionPouce = { type: 'tacle', glisse: true, commande: 'tacle' };
       return;
@@ -1003,7 +1015,8 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, equ
   const ecranTactile = typeof matchMedia !== 'undefined' && (matchMedia('(pointer: coarse)').matches || matchMedia('(any-pointer: coarse)').matches || (navigator.maxTouchPoints ?? 0) > 0);
   const phasesPanneau = [{ ph: null, cand: null, depuis: 0 }, { ph: null, cand: null, depuis: 0 }];
   const etatPanneau = creerEtatClavier();
-  const vuPanneau = [{ on: false, appareil: null, phase: null, mod: null, numero: null }, { on: false, appareil: null, phase: null, mod: null, numero: null }];
+  // (23/12) gardien : l'autre équipe approche, le sien peut se prendre ; la touche ne clignote pas (gardienPossible garde une marge)
+  const vuPanneau = [0, 1].map(() => ({ on: false, appareil: null, phase: null, mod: null, numero: null, gardien: false }));
   function majPanneau() {
     const M = m();
     let change = false;
@@ -1012,7 +1025,7 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, equ
     const now = performance.now();
     for (const e of [0, 1]) {
       const V = vuPanneau[e];
-      let on = false, appareil = null, phase = null, mod = null, numero = null;
+      let on = false, appareil = null, phase = null, mod = null, numero = null, gardien = false;
       if (actif && M.humains[e]) {
         const pad = eq[e];
         appareil = pad ? (pad.marque === 'playstation' ? 'playstation' : 'xbox')
@@ -1029,17 +1042,19 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, equ
           if (mod === 'R2' && ph === 'libre' && libreSol(M, j, 0)) mod = null;
           const H = phasesPanneau[e];
           if (ph !== H.cand) { H.cand = ph; H.depuis = now; }
-          if (H.ph == null || (H.ph !== ph && now - H.depuis > 180)) H.ph = ph;
+          // (23/12) le gardien se prend et se rend d'une touche : là, rien à attendre
+          if (H.ph == null || (H.ph !== ph && (now - H.depuis > 180 || ph === 'gardien' || H.ph === 'gardien'))) H.ph = ph;
           phase = H.ph; numero = deux && pad ? pad.index + 1 : null;
+          gardien = !M.mainG[e].on && gardienPossible(M, e, V.gardien);
         }
       }
       if (!on) phasesPanneau[e].ph = null;
-      if (V.on !== on || V.appareil !== appareil || V.phase !== phase || V.mod !== mod || V.numero !== numero) {
-        V.on = on; V.appareil = appareil; V.phase = phase; V.mod = mod; V.numero = numero; change = true;
+      if (V.on !== on || V.appareil !== appareil || V.phase !== phase || V.mod !== mod || V.numero !== numero || V.gardien !== gardien) {
+        V.on = on; V.appareil = appareil; V.phase = phase; V.mod = mod; V.numero = numero; V.gardien = gardien; change = true;
       }
     }
     if (change) {
-      etat.panneau = vuPanneau.flatMap((V, e) => (V.on ? [{ e, appareil: V.appareil, phase: V.phase, mod: V.mod, numero: V.numero }] : []));
+      etat.panneau = vuPanneau.flatMap((V, e) => (V.on ? [{ e, appareil: V.appareil, phase: V.phase, mod: V.mod, numero: V.numero, gardien: V.gardien }] : []));
       signaler();
     }
   }
@@ -1180,13 +1195,17 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, equ
       R.piste.visible = jauge; R.rempli.visible = jauge;
       const nm = voit && deux && eq[e] ? eq[e].index + 1 : 0;
       R.numero.visible = nm > 0;
+      const us = voit ? M.joueurs[q].usure : 0;
+      R.vide.visible = us > 0.004;
       if (voit) {
         const I = vus[q].interp;
         // au-dessus de la tête (au sol, un tacle, une chute : plus bas, jamais sous 0,95 m), sans suivre le balancement
         const cible = clamp(teteY(q) + 0.24, 0.95, 2.35);
         R.hauteur += (cible - R.hauteur) * (Math.abs(cible - R.hauteur) > 0.5 ? 1 : 0.25);
         const hC = TAILLES.chevron * u;
-        R.chevron.position.set(I.x, R.hauteur, I.z); R.chevron.scale.set(hC, hC, 1);
+        const part = niveauChevron(us);
+        R.chevron.position.set(I.x, R.hauteur, I.z); R.chevron.scale.set(hC, hC * part, 1); R.chevron.material.map.repeat.y = part;
+        if (us > 0.004) { R.vide.position.copy(R.chevron.position); R.vide.scale.set(hC, hC, 1); }
         if (jauge) {
           // au-dessus du chevron (son sommet est à 0,81 de sa hauteur), 3 px plus haut ; la piste déborde d'1 px
           const bas = TAILLES.chevron * 0.81 + 3, L = TAILLES.jaugeL, H = TAILLES.jaugeH;
@@ -1230,7 +1249,7 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, equ
   }
 
   function versMondeDir(v, out) { return miroir ? out.set(-v.z, v.y, v.x) : out.set(v.z, v.y, -v.x); }
-  const celebreVu = { x: 0, z: 0, cap: 0 }, moiVu = { x: 0, z: 0, part: 1 };
+  const celebreVu = { x: 0, z: 0, cap: 0 }, moiVu = { x: 0, z: 0, part: 1 }, fondVu = { x: 0, z: 0 };
 
   const horlogeTexte = (s) => { const t = Math.max(0, Math.ceil(s)); return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`; };
 
@@ -1281,8 +1300,17 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, equ
     const seul = ph === 'jeu' && !miroir && (M.humains[0] ? 1 : 0) + (M.humains[1] ? 1 : 0) === 1, eh = M.humains[0] ? 0 : 1;
     const jh = seul && M.controle[eh] != null ? vus[M.controle[eh]].interp : null;
     E.moi = null; E.chute = seul && chute.point ? chute.point : null;
-    if (jh) { const d = Math.hypot(jh.x - bInterp.x, jh.z - bInterp.z); if (d < 13) { moiVu.x = jh.x; moiVu.z = jh.z; moiVu.part = Math.min(1, (13 - d) / 3); E.moi = moiVu; } }
+    // (23/12) son gardien en main : lui et le ballon dans le même cadre, d'aussi loin qu'il se prend
+    if (jh) { const d = Math.hypot(jh.x - bInterp.x, jh.z - bInterp.z), loin = M.mainG[eh].on ? 18 : 13; if (d < loin) { moiVu.x = jh.x; moiVu.z = jh.z; moiVu.part = Math.min(1, (loin - d) / 3); E.moi = moiVu; } }
     E.duel = ph === 'jeu' && duelPresDuBut(M, porteur(M));
+    // (23/12) une balle arrêtée, jusqu'à la frappe : au corner, le ballon et le second poteau dans le même cadre ; à la touche et
+    // au coup franc, le ballon et le milieu du terrain un peu plus haut (du côté de la caméra, ses partenaires sortaient par le haut)
+    const arret = ph === 'jeu' ? M.arret : null;
+    E.fond = arret ? fondVu : null;
+    if (arret) {
+      const s = miroir ? -1 : 1, zb = butDe(1 - arret.e), v = Math.sign(zb);
+      fondVu.x = arret.places ? -2.3 * Math.sign(arret.x) * s : -2; fondVu.z = (arret.places ? zb - 2.6 * v : clamp(arret.z + 3 * v, -13, 13)) * s;
+    }
     const filme = face ? ph === 'but' && cam.buteur != null ? cam.buteur : placeDe(moi) : -1, sens = miroir ? -1 : 1;
     if (face) for (let i = 0; i < vus.length; i++) { const v = vus[i].interp, a = autresVus[i]; a.x = i === filme || M.joueurs[i].absent ? 1e3 : v.x * sens; a.z = v.z * sens; }
     E.autres = face ? autresVus : null;
@@ -1290,6 +1318,11 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, equ
     if (face && ph !== 'intro' && !reduit) degagerVue(tele.pos, E.celebre, filme, sens);
     cam.pos.set(tele.pos.x, tele.pos.y, tele.pos.z); cam.regard.set(tele.regard.x, tele.regard.y, tele.regard.z);
     cam.recul = tele.recul;
+    // (23/12) la barrière du côté de la caméra s'efface autour d'un ballon bas joué contre elle (plateau-hippodrome.js, effacer)
+    if (pl.effacer) {
+      const bas = face ? 0 : THREE.MathUtils.smoothstep(E.balle.x, 6.2, 7.8) * (1 - THREE.MathUtils.smoothstep(E.balle.y, 1.1, 2));
+      barriereVue += (bas - barriereVue) * (1 - Math.exp(-dt / 0.14)); pl.effacer(E.balle.z, 0.8 * barriereVue);
+    }
     versMonde(cam.pos, camera.position);
     camera.lookAt(versMonde(cam.regard, w));
     // (15/12) l'arrivée au city de l'hippodrome (pl.arrivee, dans le repère du plateau) : du parking, par le passage de la
@@ -1312,7 +1345,7 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, equ
   }
   // (22/12) le flou d'arrière-plan (rendu/image.js) : l'accueil, un joueur filmé en pied et les ralentis ; jamais en jeu
   const flou = pl.image.flou;
-  let flouT = 0, flouQui = null;
+  let flouT = 0, flouQui = null, barriereVue = 0;
   const arrPos = new THREE.Vector3(), arrVise = new THREE.Vector3();
   let arrFov = false;
 
@@ -1361,7 +1394,7 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, equ
   function commencerRalenti() {
     if (!lancerRalenti(RL, tampon)) return;
     ecrireImage(sauveR, 0);
-    planR = null;
+    planR = null; barriereVue = 0; pl.effacer?.(0, 0);
     etat.ralenti = true; etat.message = null; signaler();
     for (const o of [...objetsReperes, ...fleches]) o.visible = false;
   }

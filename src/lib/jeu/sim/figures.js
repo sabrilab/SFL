@@ -12,13 +12,22 @@
 //   duree      le temps du geste ; il rend la main au pied qui vient de se poser (fin : ce pied, et sa phase)
 //   entree     où en est la foulée quand il commence : la phase du pied S (0 : il se pose), et le jeu qu'on accepte
 //   vitesse    [t, k, v] : son allure, k × l'allure d'entrée + v
+//   sort       (22/12) un vrai changement de direction, pas un virage : « vitesse » ne va plus que dans l'axe de départ (il freine,
+//              jusqu'à 0), et « sort » [t, k, v] grandit dans l'axe de sortie (il repart) ; entre les deux, son corps se tourne
+//              (tourne) pendant qu'il glisse encore dans l'autre sens
 //   cote       [t, m/s] : son pas de côté, vers S
 //   tourne     [t, 0 → 1] : quand sa course tourne vers la sortie ; sortie : [min, max, sans stick] l'angle de sortie
 //   lacet      [t, angle] : son corps, en plus de sa course (la roulette : un tour complet)
 //   touches    le ballon : t ; pied ; surface ; ici : où il est au contact, du corps ; tient : combien de temps le pied reste
 //              dessus (la semelle l'arrête, le tire, l'emmène) ; puis « va » : [t2, x, z] où il sera à t2, vu du corps ; ou
 //              « v » : [k, x, z] sa vitesse après (k × l'allure d'entrée devant, plus x et z)
+//              (23/12) « leve » : { vol, haut } il s'envole, passe au-dessus du défenseur, et il est à « haut » m de l'herbe au bout de
+//              « vol » s (dribbles.js, lever) ; « guide » : [dt, x, hauteur, z] le pied le roule le long de l'autre jambe, plantée devant lui
+//              (x et z depuis l'endroit où il l'a pris) ; « y » : sa hauteur au contact, s'il n'est plus au sol
 //   trompe     { t, rayon, plante, des } ce que ça fait aux défenseurs qui y croient
+//   elan       (22/12) m : ce que le corps rattrape au plus avant la première touche ; au-delà, il attend que le ballon soit plus près
+//              (un crochet joué tout de suite sur un ballon loin devant : il bondissait de 4 à 6 m/s avant de freiner)
+//   vmin       m/s : un geste d'élan ne se fait pas à l'arrêt
 //   vmax       m/s : un geste qui s'arrête ou repart en arrière ne se fait pas plus vite que ça (dribbles.js en choisit un autre)
 //   coupe      à partir de quand une passe ou une frappe demandée peut l'interrompre
 //   appuis     par pied : [pose, départ, x, z, lacet, lacet au départ, instant dont on part (la pose)] ; un appui déjà en
@@ -204,9 +213,10 @@ export const FIGURES = {
   },
 
   // Le crochet derrière la jambe d'appui : l'élan d'une frappe, puis l'intérieur du pied O tire le ballon derrière l'autre
-  // jambe ; il repart dans l'autre sens.
+  // jambe ; il repart dans l'autre sens. (23/12 : un geste à l'arrêt ; en marchant, son corps rattrapait la balle et elle passait dans sa
+  // jambe d'appui : lancé, il fait le dribble derrière la jambe)
   virgule: {
-    duree: 1.16, entree: { phase: 0.62, jeu: 0.3 }, vmax: 1.6, coupe: 0.94, fin: { pied: 'S', phase: 0.16 },
+    duree: 1.16, entree: { phase: 0.62, jeu: 0.3 }, vmax: 0.5, coupe: 0.94, fin: { pied: 'S', phase: 0.16 },
     vitesse: [[0, 1, 0.5], [0.2, 0.7, 1.25], [0.36, 0.15, 0.5], [0.5, 0, 0.1], [0.76, 0, 0.5], [1.16, 0.5, 1.8]],
     cote: [[0, 0], [0.5, 0.368], [0.74, 0.009], [0.92, 1.356], [1.16, -0.217]],
     tourne: [[0.52, 0], [1.08, 1]], sortie: [100, 150, 125],
@@ -275,6 +285,160 @@ export const FIGURES = {
     epaules: [[0.0, 0], [0.36, -14], [0.62, 22], [1.12, 0]],
   },
 
+  // ── (22/12, Bola : « des vrais gestes techniques différents comme des crochets […] ou des trucs stylés ») les changements de direction ──
+  // Le crochet intérieur : le pied S se plante devant, le corps freine et bascule vers la sortie ; le pied O fait le tour du ballon
+  // et le ramène de l'intérieur devant l'autre jambe ; il se pose là, pousse, et le pied S repart dans la nouvelle direction.
+  crochet: {
+    duree: 0.58, entree: { phase: 0.93, jeu: 0.16 }, coupe: 0.3, elan: 0.18, fin: { pied: 'S', phase: 0.17 },
+    vitesse: [[0, 1, 0], [0.08, 0.97, 0], [0.24, 0.42, 0], [0.42, 0, 0]],
+    sort: [[0.14, 0, 0], [0.34, 0.3, 0.9], [0.58, 0.72, 1.5]],
+    cote: [[0, 0], [0.28, -0.31], [0.58, -0.147]],
+    tourne: [[0.1, 0], [0.46, 1]], sortie: [35, 125, 80],
+    touches: [{ t: 0.2, pied: 'O', surface: 'interieur', ici: [-0.053, 0.338], tient: 0.03, va: [0.72, 0.018, 0.531] }],
+    trompe: { t: 0.16, rayon: 2.4, plante: 0.45, des: 0.16 },
+    appuis: { S: [[0.064, 0.241, 0.229, 0.184, 2, 26], [0.447, 9, 0.126, 0.146, 2]], O: [[0.304, 0.47, -0.213, 0.199, -13, 30]] },
+    passages: { O: [[0.11, -0.24, -0.101, 0.1, 'balle', -6, 20]] },
+    haut: [[0, -0.03], [0.18, -0.12], [0.32, -0.1], [0.58, -0.02]],
+    ecart: [[0, 0], [0.2, 0.08], [0.34, 0.07], [0.58, 0]],
+    tourneB: [[0, 0], [0.09, -10], [0.24, 20], [0.4, 10], [0.58, 0]],
+    penche: [[0, 8], [0.14, 3], [0.3, 15], [0.58, 11]],
+    roulis: [[0, 0], [0.14, 17], [0.3, 24], [0.44, 14], [0.58, 3]],
+    epaules: [[0, 0], [0.1, -12], [0.28, 20], [0.58, 0]],
+    bras: { S: [[0, 0, 0, 0], [0.18, 14, 16, -6], [0.4, 8, -10, 0], [0.58, 0, 0, 0]], O: [[0, 0, 0, 0], [0.2, 26, -12, -14], [0.4, 14, 12, 0], [0.58, 0, 0, 0]] },
+  },
+
+  // Le crochet extérieur : le pied O se plante loin de l'autre côté, tout le corps tombe vers la sortie ; l'extérieur du pied S
+  // attrape le ballon par devant et l'emmène.
+  crochetExt: {
+    duree: 0.52, entree: { phase: 0.42, jeu: 0.16 }, coupe: 0.3, elan: 0.18, fin: { pied: 'S', phase: 0.26 },
+    vitesse: [[0, 1, 0], [0.08, 0.95, 0], [0.24, 0.4, 0], [0.42, 0, 0]],
+    sort: [[0.1, 0, 0], [0.32, 0.3, 1.1], [0.52, 0.72, 1.5]],
+    cote: [[0, 0], [0.26, -0.125], [0.52, -0.201]],
+    tourne: [[0.12, 0], [0.46, 1]], sortie: [35, 110, 70],
+    touches: [{ t: 0.22, pied: 'S', surface: 'exterieur', ici: [0.129, 0.395], tient: 0.03, va: [0.68, 0.019, 0.573] }],
+    trompe: { t: 0.16, rayon: 2.4, plante: 0.45, des: 0.16 },
+    appuis: { S: [[0.37, 9, 0.12, 0.109, 1]], O: [[0.068, 0.251, -0.235, 0.255, -10, 10]] },
+    passages: { S: [[0.127, -0.21, -0.048, 0.1, 'balle', 0, 20]] },
+    haut: [[0, -0.03], [0.18, -0.12], [0.32, -0.08], [0.52, -0.02]],
+    ecart: [[0, 0], [0.12, -0.05], [0.3, 0.09], [0.52, 0]],
+    tourneB: [[0, 0], [0.14, -14], [0.3, 16], [0.52, 0]],
+    penche: [[0, 8], [0.15, 6], [0.3, 16], [0.52, 11]],
+    roulis: [[0, 0], [0.09, -9], [0.24, 25], [0.38, 18], [0.52, 4]],
+    epaules: [[0, 0], [0.12, -20], [0.3, 18], [0.52, 0]],
+  },
+
+  // Le crochet du talon, en pleine course : il passe par-dessus le ballon ; pendant que la jambe S file devant, l'intérieur du
+  // pied O le rabat derrière elle ; il se reçoit, pivote sur ce pied, et repart de ce côté.
+  crochetTalon: {
+    duree: 0.68, entree: { phase: 0.62, jeu: 0.13 }, vmin: 2.4, coupe: 0.44, elan: 0.2, fin: { pied: 'O', phase: 0.2 },
+    vitesse: [[0, 1, 0], [0.22, 0.95, 0.1], [0.42, 0.3, 0], [0.56, 0, 0]],
+    sort: [[0.26, 0, 0], [0.46, 0.3, 0.9], [0.68, 0.72, 1.5]],
+    cote: [[0, 0], [0.3, 0.088], [0.68, -0.067]],
+    tourne: [[0.2, 0], [0.56, 1]], sortie: [60, 130, 95],
+    touches: [{ t: 0.24, pied: 'O', surface: 'interieur', ici: [-0.062, 0.097], tient: 0.03, va: [0.82, 0.02, 0.51] }],
+    trompe: { t: 0.2, rayon: 2.5, plante: 0.55, des: 0.18 },
+    appuis: { S: [[0.25, 0.532, 0.086, 0.399, 9, 57]], O: [[-1, 0.1, -0.209, -0.013, -5], [0.514, 9, -0.118, 0.195, 0]] },
+    passages: { O: [[0.17, -0.239, -0.061, 0.15, 'balle', 10, 20]] },
+    haut: [[0, -0.02], [0.17, 0.02], [0.36, -0.12], [0.5, -0.08], [0.68, -0.02]],
+    ecart: [[0, 0], [0.24, -0.03], [0.4, 0.07], [0.68, 0]],
+    tourneB: [[0, 0], [0.16, -10], [0.3, 18], [0.5, 8], [0.68, 0]],
+    penche: [[0, 8], [0.2, 2], [0.34, 14], [0.68, 11]],
+    roulis: [[0, 0], [0.18, -6], [0.36, 20], [0.5, 14], [0.68, 3]],
+    epaules: [[0, 0], [0.16, -14], [0.34, 20], [0.68, 0]],
+    bras: { S: [[0, 0, 0, 0], [0.2, 24, 16, -8], [0.4, 14, -12, 0], [0.68, 0, 0, 0]], O: [[0, 0, 0, 0], [0.2, 30, -16, -10], [0.4, 18, 14, 0], [0.68, 0, 0, 0]] },
+  },
+
+  // Le râteau : la semelle du pied S monte sur le ballon et le ramène en arrière pendant qu'il freine sur l'autre pied ; il
+  // s'ouvre de ce côté, le ballon passe devant lui, et il repart d'où il vient.
+  rateau: {
+    duree: 1.0, entree: { phase: 0.6, jeu: 0.3 }, vmax: 4.5, coupe: 0.72, elan: 0.2, fin: { pied: 'S', phase: 0.14 },
+    vitesse: [[0, 1, 0], [0.14, 0.75, 0], [0.34, 0.15, 0], [0.48, 0, 0]],
+    sort: [[0.44, 0, 0], [0.7, 0.2, 0.9], [1.0, 0.6, 1.8]],
+    cote: [[0, 0], [0.4, -0.004], [0.7, -0.016], [1, 0]],
+    tourne: [[0.3, 0], [0.74, 1]], sortie: [140, 180, 165],
+    touches: [
+      { t: 0.15, pied: 'S', surface: 'semelle', ici: [0.148, 0.443], tient: 0.24, va: [0.7, -0.167, 0.351] },
+      { t: 0.7, pied: 'O', surface: 'avant', ici: [-0.16, 0.36], va: [1.2, 0, 0.66] },
+    ],
+    trompe: { t: 0.16, rayon: 2.4, plante: 0.5, des: 0.16 },
+    appuis: { O: [[0.084, 0.599, -0.191, 0.281, -2, 91], [0.85, 9.1, -0.1, 0.099, 0]], S: [[0.511, 0.861, 0.139, -0.206, 5, 30]] },
+    passages: { S: [[0.454, 0.08, -0.362, 0.2, 'balle', 10, 10]] },
+    haut: [[0, -0.03], [0.15, -0.04], [0.34, -0.1], [0.56, -0.1], [0.8, -0.06], [1.0, -0.02]],
+    ecart: [[0, 0], [0.2, -0.05], [0.4, -0.04], [0.6, 0.03], [1.0, 0]],
+    tourneB: [[0, 0], [0.26, 6], [0.48, 20], [0.74, 8], [1.0, 0]],
+    penche: [[0, 8], [0.16, 0], [0.36, 13], [0.6, 16], [1.0, 11]],
+    roulis: [[0, 0], [0.2, -5], [0.46, 8], [0.7, 8], [1.0, 2]],
+    epaules: [[0, 0], [0.2, -6], [0.42, 24], [0.7, 12], [1.0, 0]],
+    bras: { S: [[0, 0, 0, 0], [0.2, 20, 14, -6], [0.46, 26, -16, 0], [0.9, 0, 0, 0]], O: [[0, 0, 0, 0], [0.2, 26, -6, -6], [0.46, 18, 20, 0], [0.9, 0, 0, 0]] },
+  },
+
+  // Le Cruyff, lancé : il arme une frappe, le pied S se plante plus loin que le ballon ; le pied O passe devant, et son intérieur
+  // le ramène derrière la jambe d'appui ; il pivote dessus et repart derrière lui.
+  cruyff: {
+    duree: 1.0, entree: { phase: 0.55, jeu: 0.2 }, vmax: 5.5, coupe: 0.7, elan: 0.3, fin: { pied: 'S', phase: 0.14 },
+    vitesse: [[0, 1, 0.2], [0.26, 0.92, 0.6], [0.46, 0.35, 0.3], [0.64, 0, 0]],
+    sort: [[0.5, 0, 0], [0.76, 0.2, 0.9], [1.0, 0.6, 1.7]],
+    cote: [[0, 0], [0.46, 0.041], [0.74, -0.034], [1, 0.088]],
+    tourne: [[0.34, 0], [0.86, 1]], sortie: [120, 180, 160],
+    touches: [{ t: 0.46, pied: 'O', surface: 'interieur', ici: [-0.11, 0.126], tient: 0.05, va: [1.14, 0.026, 0.533] }],
+    trompe: { t: 0.27, rayon: 2.8, plante: 0.65, des: 0.2 },
+    appuis: { S: [[0.316, 0.699, 0.291, 0.163, 13, 39], [0.904, 9, 0.116, -0.021, -15]], O: [[-1, 0.15, -0.218, 0.266, -4], [0.648, 0.88, -0.091, 0.117, 0, 20]] },
+    passages: { O: [[0.273, -0.207, -0.421, 0.42, 'corps', 0, 60], [0.386, -0.24, 0.078, 0.16, 'balle', 25, 10]] },
+    haut: [[0, -0.02], [0.28, -0.04], [0.46, -0.12], [0.66, -0.1], [0.86, -0.06], [1.0, -0.02]],
+    ecart: [[0, 0], [0.3, -0.02], [0.5, 0.05], [0.75, 0.03], [1.0, 0]],
+    tourneB: [[0, 0], [0.27, -16], [0.48, 18], [0.76, 10], [1.0, 0]],
+    penche: [[0, 8], [0.27, 1], [0.48, 18], [0.76, 15], [1.0, 11]],
+    roulis: [[0, 0], [0.3, 5], [0.54, 14], [0.78, 8], [1.0, 2]],
+    epaules: [[0, 0], [0.27, -22], [0.48, 22], [0.78, 10], [1.0, 0]],
+    bras: { S: [[0, 0, 0, 0], [0.27, 36, 18, -10], [0.48, 24, -20, 0], [0.9, 0, 0, 0]], O: [[0, 0, 0, 0], [0.27, 12, -28, 0], [0.48, 22, 18, 0], [0.9, 0, 0, 0]] },
+  },
+
+  // ── (23/12) le ballon levé ──
+  // Le sombrero : le pied S se plante à côté du ballon, le pied O glisse dessous et l'enlève d'un coup de cheville, le genou monte ; le
+  // ballon passe au-dessus du défenseur, lui pousse sur le pied O et le contourne.
+  sombrero: {
+    duree: 0.66, entree: { phase: 0.92, jeu: 0.16 }, vmax: 5.8, coupe: 0.36, elan: 0.14, fin: { pied: 'O', phase: 0.16 },
+    vitesse: [[0, 1, 0], [0.2, 0.72, 0.25], [0.36, 0.66, 0.6], [0.66, 0.85, 1.5]],
+    cote: [[0, 0], [0.3, 0.1], [0.52, 0.9], [0.66, 1.2]],
+    tourne: [[0.3, 0], [0.66, 1]], sortie: [0, 45, 20],
+    touches: [{ t: 0.2, pied: 'O', surface: 'sous', ici: [-0.069, 0.562], tient: 0.05, leve: { vol: 1.12, haut: 0.95, loin: 1.6 } }],
+    trompe: { t: 0.2, rayon: 2.6, plante: 0.3, des: 0.12 },
+    appuis: { S: [[0.065, 0.44, 0.14, 0.3, 4, 12]], O: [[0.5, 9, -0.16, 0.2, 4]] },
+    passages: { O: [[0.1, -0.058, -0.432, 0.093, 'balle', 0, 25], [0.318, 0.003, 0.361, 0.417, 'corps', 2, 4]] },
+    haut: [[0, -0.03], [0.17, -0.1], [0.32, -0.03], [0.52, -0.07], [0.66, -0.02]],
+    ecart: [[0, 0], [0.2, 0.04], [0.5, -0.03], [0.66, 0]],
+    tourneB: [[0, 0], [0.14, -10], [0.3, 12], [0.66, 0]],
+    penche: [[0, 9], [0.15, 13], [0.31, 1], [0.5, 8], [0.66, 10]],
+    roulis: [[0, 0], [0.2, 4], [0.52, 9], [0.66, 4]],
+    epaules: [[0, 0], [0.15, 12], [0.31, -14], [0.66, 0]],
+    bras: { S: [[0, 0, 0, 0], [0.31, 30, 16, -12], [0.66, 0, 0, 0]], O: [[0, 0, 0, 0], [0.31, 26, -22, -8], [0.66, 0, 0, 0]] },
+    regard: 9,
+  },
+
+  // L'arc-en-ciel : il enjambe le ballon ; le pied O le coince contre le talon S et le roule le long du mollet ; il repose le pied O,
+  // et le talon S, en remontant, l'envoie par-dessus son dos et la tête du défenseur.
+  arcEnCiel: {
+    duree: 1.08, entree: { phase: 0.76, jeu: 0.3 }, vmax: 3.2, coupe: 0.74, fin: { pied: 'S', phase: 0.12 },
+    vitesse: [[0, 1, 0.3], [0.26, 0.25, 1.5], [0.5, 0.1, 1.9], [0.68, 0.1, 2.2], [0.85, 0.15, 2.9], [1.08, 0.3, 2.7]],
+    cote: [[0, 0], [0.7, 0], [0.9, 0.8], [1.08, 0.9]],
+    tourne: [[0.64, 0], [1.08, 1]], sortie: [0, 40, 16],
+    touches: [
+      { t: 0.28, pied: 'O', surface: 'enroule', ici: [-0.011, 0.052], tient: 0.17, guide: [[0, 0, 0.11, 0], [0.05, 0, 0.125, 0.02], [0.1, 0, 0.18, 0.05], [0.17, 0.01, 0.29, 0.12], [0.22, 0.02, 0.36, 0.18], [0.28, 0.03, 0.41, 0.26], [0.34, 0.04, 0.435, 0.34], [0.38, 0.04, 0.43, 0.39]] },
+      { t: 0.66, pied: 'S', surface: 'talonHaut', ici: [0.04, -0.22], y: 0.43, tient: 0.03, leve: { vol: 1.25, haut: 0.95, mini: 3.1, plus: 0.9, loin: 2.1 } },
+    ],
+    trompe: { t: 0.66, rayon: 3, plante: 0.3, des: 0.14 },
+    appuis: { S: [[0.23, 0.55, 0.062, 0.251, 0, 0, 0.28, null, 'balle'], [0.96, 9, 0.1, 0.18, 0]], O: [[-1, 0.15, -0.12, 0, 0], [0.61, 0.95, -0.09, 0.08, 0, 6]] },
+    passages: { S: [[0.12, 0.22, -0.02, 0.17, 'balle', 6, 10], [0.75, 0.06, -0.36, 0.5, 'corps', 0, 74]], O: [[0.22, -0.068, -0.367, 0.077, 'balle', 41, 20], [0.53, -0.261, -0.117, 0.294, 'corps', 9, 14]] },
+    haut: [[0, -0.02], [0.28, -0.048], [0.45, -0.027], [0.67, 0], [0.82, -0.08], [1.08, -0.02]],
+    ecart: [[0, 0], [0.42, 0.071], [0.66, -0.03], [1.08, 0]],
+    penche: [[0, 9], [0.3, 12], [0.54, 18], [0.68, 25], [0.85, 14], [1.08, 10]],
+    roulis: [[0, 0], [0.4, 2.939], [0.66, -3], [0.9, 6], [1.08, 2]],
+    epaules: [[0, 0], [0.4, -8], [0.66, 10], [1.08, 0]],
+    bras: { S: [[0, 0, 0, 0], [0.4, 22, 8, 0], [0.67, 40, -12, -14], [1.08, 0, 0, 0]], O: [[0, 0, 0, 0], [0.4, 26, -4, 0], [0.67, 40, 14, -14], [1.08, 0, 0, 0]] },
+    regard: 9,
+  },
+
+
   // Les touches de semelle, sur place : un pied, l'autre, encore un, et il part.
   pianote: {
     duree: 1.0, entree: { phase: 0.9, jeu: 0.5 }, coupe: 0.76, fin: { pied: 'S', phase: 0.14 },
@@ -315,6 +479,7 @@ export const allureFigure = (s) => (s <= 3 ? s : 3 + 2 * (1 - exp(-(s - 3) / 2.6
 export function planifier(F, { s0, vx = 0, vz = 0, out = 0 }, jusqua = F.duree) {
   const n = Math.min(Math.round(F.duree / PAS), Math.ceil(jusqua / PAS) + 1), P = { n, out, s0, x: new Float64Array(n + 1), z: new Float64Array(n + 1), cap: new Float64Array(n + 1) };
   const s = allureFigure(s0), pris = Math.min(0.2, Math.max(0.1, (s0 - s) / 13)); // (le temps de prendre cette allure)
+  const so = sin(out), co = cos(out);
   let x = 0, z = 0;
   for (let i = 0; i <= n; i++) {
     const t = i * PAS, a = out * courbe(F.tourne, t);
@@ -322,6 +487,7 @@ export function planifier(F, { s0, vx = 0, vz = 0, out = 0 }, jusqua = F.duree) 
     const tm = t + PAS / 2, sa = sin(a), ca = cos(a);
     const vf = s * courbe(F.vitesse, tm, 1) + courbe(F.vitesse, tm, 2), vl = courbe(F.cote, tm);
     let wx = sa * vf + ca * vl, wz = ca * vf - sa * vl;
+    if (F.sort) { const v2 = s * courbe(F.sort, tm, 1) + courbe(F.sort, tm, 2); wx = so * v2 + ca * vl; wz = vf + co * v2 - sa * vl; }
     if (tm < pris) { const f = tm / pris; wx = vx + (wx - vx) * f; wz = vz + (wz - vz) * f; }
     x += wx * PAS; z += wz * PAS;
   }

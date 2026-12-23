@@ -76,6 +76,7 @@ const pression = (m, j) => (adversaireProche(m, j).d < 1.2 ? 1 : 0);
 /** Le porteur : le dernier à avoir contrôlé la balle, tant qu'elle reste à sa portée de course. */
 export function porteur(m) {
   const b = m.balle;
+  if (m.arret) return m.joueurs[m.arret.tireur]; // (23/12 : la balle arrêtée est à son tireur, d'où qu'il vienne)
   if (b.garde != null) return null;
   const j = b.possesseur != null ? m.joueurs[b.possesseur] : null;
   if (!j) return null;
@@ -739,7 +740,7 @@ export function peutControler(m, j, contact = false, haut = 2) {
   const b = m.balle;
   // (un amorti lancé d'avance, pasAnticipation, attend la balle : il peut la contrôler)
   if (!(libre(j) || (j.g?.type === 'amorti' && j.recup <= 0)) || b.garde != null) return false;
-  if (b.dernier === j.i && m.t - b.dernierT < 0.3) return false;
+  if (b.dernier === j.i && (m.t - b.dernierT < 0.3 || m.t < (j.leveT ?? -9))) return false; // (23/12 : levée par-dessus l'autre, il la laisse redescendre)
   if (b.possesseur === j.i) return false;
   const pos = b.possesseur != null ? m.joueurs[b.possesseur] : null;
   // la balle d'un porteur qui la conduit de près : c'est l'affaire du tacle, pas d'un contrôle
@@ -1030,6 +1031,8 @@ function longerLigne(m, j, out, h) {
   out.h = atan2(s, k); out.v = Math.max(1.2, Math.min(v, out.v * n));
 }
 
+/** Cette balle qui retombe, a-t-il envie de la cueillir du pied plutôt que de la poitrine ou de la cuisse ? Tiré une fois pour chaque balle. */
+export const envieDuPied = (b, j) => (Math.abs(Math.round(b.dernierT * 120) * 104729 + j.i * 7919) % 997) / 997 < 0.45;
 /** Au-delà, aucune prise ne tient vraiment : la balle lui arrive dessus et il s'arrange (pasControle). */
 const SEUIL_PRISE = 5.2;
 /**
@@ -1044,8 +1047,7 @@ function lancerPrise(m, j) {
   const tire = (Math.abs(Math.round(b.dernierT * 120) * 7919 + j.i * 104729) % 997) / 997, gout = tire < (VP.stop ? 0.5 : 0.22) ? 0.9 : 0;
   let C = choisirPrise(j, b, VP, GP, gout);
   // (elle vole : la poitrine, la cuisse, le pied qui monte la chercher, sim/aeriens.js)
-  const envie = (Math.abs(Math.round(b.dernierT * 120) * 104729 + j.i * 7919) % 997) / 997;
-  const A = b.p.y > 0.4 || b.v.y > 1 ? choisirAir(j, b, VP, envie < 0.45 ? 0.7 : 0) : null, air = !!A && (!C || A.cout < C.cout);
+  const A = b.p.y > 0.4 || b.v.y > 1 ? choisirAir(j, b, VP, envieDuPied(b, j) ? 0.7 : 0) : null, air = !!A && (!C || A.cout < C.cout);
   if (air) C = A;
   // (il attend le dernier moment pour choisir ; une balle qui se traîne jusqu'à lui, elle, est déjà là)
   if (!C || C.cout > SEUIL_PRISE || (C.T > (air ? TEMPS_AIR : TEMPS_PRISE).part && (air || arrivee(b, j, 0.62) > 0.12))) return false;
@@ -1291,7 +1293,7 @@ function toucherPrise(m, j, g, D, t) {
  */
 export function pasAnticipation(m, j) {
   const b = m.balle;
-  if (b.recepteur !== j.i || !libre(j) || b.garde != null || j.gardien || (j.demande && !j.demande.tenue)) return;
+  if (b.recepteur !== j.i || !libre(j) || b.garde != null || j.gardien || (j.demande && !j.demande.tenue) || m.t < (j.leveT ?? -9)) return;
   const sj = hypot(j.v.x, j.v.z);
   if (sj > 1.6 || m.t < (j.anticipeT ?? 0)) return;
   j.anticipeT = m.t + 0.05;
@@ -1502,7 +1504,7 @@ function seFendre(j, T, h, ex, ez) {
  */
 function passeVive(m, j, dm, cible, net) {
   const b = m.balle, spec = dm.spec;
-  if (!spec.humain || spec.type !== 'passe' || spec.puissante || spec.lobe || b.p.y > R + 0.08) return false;
+  if (!spec.humain || spec.type !== 'passe' || spec.puissante || spec.lobe || b.p.y > R + 0.08 || m.arret) return false;
   const dx = cible.x - b.p.x, dz = cible.z - b.p.z, L = hypot(dx, dz);
   if (L > VIVE.loin || L < 1.2) return false;
   const rx = b.p.x - j.p.x, rz = b.p.z - j.p.z, s = sin(j.cap), c = cos(j.cap), av = rx * s + rz * c, g = rx * c - rz * s, a = enrouler(atan2(dx, dz) - j.cap), A = Math.abs(a);
@@ -1790,6 +1792,12 @@ function viser(m, j, spec, provisoire) {
     return out;
   }
   let o = spec.cible != null ? m.joueurs[spec.cible] : null;
+  if (!o && m.arret?.places) {
+    // (une passe au sol, sans viser personne : à celui qui attend à l'entrée de la surface ; dans le paquet, elle était prise deux fois sur trois)
+    if (enLair(spec)) o = servirCorner(m, j, spec);
+    else if (!m.arret.choisi) for (const q of m.joueurs) if (!q.absent && q.e === j.e && m.arret.places[q.i]?.n === 2) o = q;
+    if (o && !provisoire) spec.cible = o.i;
+  }
   if (!o) {
     const cone = j.aide >= 1 ? JEU.coneAide.pouce : j.aide > 0 ? JEU.coneAide.manette : Math.PI / 3;
     // (14/12, parties jouées au doigt : une passe visée à moins de 3° d'un coéquipier partait une fois sur dix vers un
@@ -1809,11 +1817,39 @@ function viser(m, j, spec, provisoire) {
     for (let k = 0; k < 2; k++) t = clamp(tempsVol(spec, hypot(o.p.x + o.v.x * t - b.p.x, o.p.z + o.v.z * t - b.p.z)), 0.3, 1.7);
   } else t = clamp(d0 / Math.max(5, vitessePasse(spec, d0) * 0.85), 0.2, 2);
   out.x = o.p.x + o.v.x * t; out.z = o.p.z + o.v.z * t;
+  // (23/12) au corner, elle est mise là où il attaque sa place, pas là où il l'attend
+  const Q = m.arret?.places?.[o.i];
+  if (Q) { out.x = Q.x; out.z = Q.z; }
   if (spec.type === 'profondeur') { const fwd = 4 + 6 * (spec.p ?? 0); out.z += sens(o.e) * fwd * 0.8; out.x += (o.v.x / (hypot(o.v.x, o.v.z) || 1)) * fwd * 0.2; }
   // (14/12, sorties de terrain) la passe vise dans l'aire de jeu, à 80 cm des lignes au moins
   out.x = clamp(out.x, -BX + 1.8, BX - 1.8); out.z = clamp(out.z, -LB + 0.8, LB - 0.8);
   out.y = 0; out.t = t;
   return out;
+}
+
+/**
+ * (23/12) Le centre d'un corner (arrets.js : chacun attaque sa place). Le stick vers l'entrée de la surface : elle y va. Vers le but, la jauge
+ * choisit : courte, le premier poteau ; longue, le second. Un appui bref : le plus libre.
+ */
+function servirCorner(m, j, spec) {
+  const A = m.arret, p = spec.bref || !spec.charge ? null : spec.pCharge ?? null, L = [null, null, null];
+  for (const o of m.joueurs) if (!o.absent && o.e === j.e && A.places[o.i]) L[A.places[o.i].n] = o;
+  const [pres, loin, bord] = L;
+  if (A.choisi && bord) {
+    // (à quel point le stick vise l'entrée de la surface plutôt que le but)
+    const vers = (o) => { const Q = A.places[o.i], x = Q.x - A.x, z = Q.z - A.z; return (x * A.ux + z * A.uz) / hypot(x, z); };
+    if (vers(bord) > vers(pres ?? loin ?? bord) || !(pres ?? loin)) return bord;
+  }
+  if (p != null) return (p < 0.5 ? pres ?? loin : loin ?? pres) ?? bord;
+  let best = null, bv = -Infinity;
+  for (const o of L) {
+    if (!o || (A.choisi && o === bord)) continue;
+    const Q = A.places[o.i]; let libreO = 3;
+    for (const a of m.joueurs) if (!a.absent && a.e !== j.e && !a.gardien) libreO = Math.min(libreO, hypot(a.p.x - Q.x, a.p.z - Q.z));
+    const v = libreO - 0.35 * Q.n;
+    if (v > bv) { bv = v; best = o; }
+  }
+  return best;
 }
 
 /** Une passe qui quitte le sol : le centre, la passe lobée, la profondeur lobée. */
@@ -1934,7 +1970,9 @@ function lancer(m, j, spec, cible, effleure, pied = 1) {
     // (lot A : trop chargée, au-delà de 88 % de la jauge, elle monte au-dessus de la barre ; avant : au-delà de 95 %)
     let sig = (0.6 + 5 * p * p + 4 * pr + 3 * (s / CORPS.vSprint) + 4 * (Math.min(angleCorps, Math.PI / 2) / (Math.PI / 2))) * DEG;
     if (finesse) sig *= 0.5; else if (ext) sig *= 0.8;
-    if (rep) sig += rep.erreur;
+    // (23/12, mesuré sur les corners : une volée de près entrait deux fois sur trois) reprise en l'air, elle est plus dure à cadrer un
+    // défenseur contre lui, ou quand la balle arrive fort (au-delà de 9 m/s), et l'IA la cadre moins bien
+    if (rep) sig += rep.erreur + (5 * pr + 6 * clamp((hypot(b.v.x, b.v.y, b.v.z) - 9) / 6, 0, 1.2) + (spec.humain ? 0 : 3)) * DEG;
     if (sur) sig *= ELAN.frappe.erreur;
     sig *= (1 - JEU.aideHumain.tir * aide) * j.k.visee; // (17/12 soir : 0,3 avant ; « que les tirs soient mieux gérables »)
     // (lot A, profondeur technique) la frappe parfaite : un second appui à 0,07 s de l'impact ; raté : plus d'erreur
@@ -2127,6 +2165,22 @@ function resoudreR2(b, spec) {
   spec.r2Fait = true;
   if (b.p.y > 0.45 || b.v.y > 1.5) { spec.acro = true; spec.commande = 'acrobatique'; }
   else { spec.ras = true; spec.y = 0.15; spec.commande = 'ras'; }
+}
+/**
+ * (23/12) La balle arrêtée (A : m.arret, sim/arrets.js) : la touche tenue charge, la visée suit le stick, et tout se fige au relâché. Au
+ * corner, le but est sur la même ligne que la balle : la frappe devient un centre tendu, la profondeur une passe.
+ */
+export function chargerArret(m, j, spec, A) {
+  if (A.genre === 'corner' && estFrappe(spec.type)) {
+    const haut = spec.type === 'lobFrappe';
+    Object.assign(spec, { type: 'centre', haut, tendu: !haut, commande: haut ? 'centreLobe' : 'centreTendu', ras: false, r2: false, auto: false, x: undefined, y: undefined });
+  } else if (A.genre === 'corner' && spec.type === 'profondeur') Object.assign(spec, { type: 'passe', puissante: false, commande: 'passe', lobe: false });
+  if (spec.lache) return;
+  spec.tient ??= m.t;
+  syncCharge(j, spec);
+  if (spec.tenu && A.pret != null && m.t - Math.max(spec.tient, A.pret) > JEU.tenue) { spec.tenu = false; spec.lache = true; }
+  if (!estFrappe(spec.type)) { spec.dx = A.ux; spec.dz = A.uz; }
+  publierVisee(m, j, spec, viser(m, j, spec, true));
 }
 /** Pour le rendu : où part la balle d'une charge en cours (la flèche) et la jauge. */
 function publierVisee(m, j, spec, cible) {

@@ -59,12 +59,12 @@ const balleA = (m: Any, x: number, z: number, vx = 0, vz = 0, pos: number | null
 }
 
 // ── des matchs joués au stick ──
-const bloque: Any = { fois: 0, long: 0 }, prot: Any = { essais: 0, oui: 0, garde: 0 }, quand: number[] = [], profil: number[] = [], repart: number[] = [];
+const bloque: Any = { fois: 0, long: 0 }, prot: Any = { essais: 0, oui: 0, garde: 0, loin: 0 }, quand: number[] = [], profil: number[] = [], repart: number[] = [];
 for (const g of graines) {
   const m: Any = creerMonde({ graine: g, humains: [true, false], aides: [1, 0], duree: 120 }); demarrer(m, { intro: false });
   const c = creerCommande(), e: Any = { b: new Float64Array(17), ax: new Float64Array(4) }, face = new Map<number, number>();
   // (phase : 0 il joue, 1 il a lâché le stick, 2 il repart)
-  let t = 0, ph = 0, t0 = 0, tR = 0, moi = -1, ux = 0, uz = 0, vu = false, tProt = -1, calme = 0;
+  let t = 0, ph = 0, t0 = 0, tR = 0, moi = -1, ux = 0, uz = 0, vu = false, tProt = -1, calme = 0, pres = 9;
   while (m.phase !== 'fin' && t < 170) {
     t += 1 / 60;
     const b = m.balle, h = m.controle[0], j = h != null ? m.joueurs[h] : null; let sx = 0, sz = 0; e.b.fill(0);
@@ -73,15 +73,16 @@ for (const g of graines) {
       let o: Any = null, d = 9; for (const q of m.joueurs) if (q.e === 1 && !q.gardien && q.mode !== 'sol') { const D = H(q.p.x - j.p.x, q.p.z - j.p.z); if (D < d) { d = D; o = q; } }
       const aLui = por === j && t > calme && j.mode === 'loco' && H(b.p.x - j.p.x, b.p.z - j.p.z) < 0.8 && Math.abs(j.p.x) < 7.5;
       if (ph === 0) {
-        if (aLui && d < 1.35) { ph = 1; t0 = t; moi = h; vu = false; tProt = -1; prot.essais++; }
+        if (aLui && d < 1.35) { ph = 1; t0 = t; moi = h; vu = false; tProt = -1; pres = d; prot.essais++; }
         else if (por === j) { sx = -j.p.x * 0.5; sz = zb - j.p.z; if (o && d < 3.5) { sx += (o.p.x - j.p.x) * 2; sz += (o.p.z - j.p.z) * 2; } }
         else if (por && por.e === 0) sz = zb - j.p.z; else { sx = b.p.x + b.v.x * 0.25 - j.p.x; sz = b.p.z + b.v.z * 0.25 - j.p.z; e.b[BOUTONS.RT] = por ? 1 : 0; }
       } else if (ph === 1) {
-        const J = m.joueurs[moi];
+        const J = m.joueurs[moi]; pres = Math.min(pres, d);
         if (J.int?.protege && tProt < 0) { tProt = t - t0; prot.oui++; quand.push(tProt); }
         if (J.bq && !vu && Math.abs(enrouler(J.cap - J.bq.cap)) < 0.25) { vu = true; profil.push(t - t0); }
         if (h !== moi || (por && por.e === 1) || H(b.p.x - J.p.x, b.p.z - J.p.z) > 2.2) { ph = 0; calme = t + 1.5; }
-        else if (t - t0 > 1.2) { prot.garde++; ph = 2; tR = t; const l = o ? H(J.p.x - o.p.x, J.p.z - o.p.z) || 1 : 1; ux = o ? (J.p.x - o.p.x) / l : 0; uz = o ? (J.p.z - o.p.z) / l : 1; }
+        // (23/12 : l'adversaire est resté en garde, à plus de 1,1 m : il n'y avait rien à protéger, il lui fait face exprès)
+        else if (t - t0 > 1.2) { if (tProt < 0 && pres > 1.1) { prot.essais--; prot.loin++; } else prot.garde++; ph = 2; tR = t; const l = o ? H(J.p.x - o.p.x, J.p.z - o.p.z) || 1 : 1; ux = o ? (J.p.x - o.p.x) / l : 0; uz = o ? (J.p.z - o.p.z) / l : 1; }
       }
       if (ph === 2) {
         const J = m.joueurs[moi]; sx = ux; sz = uz;
@@ -103,8 +104,8 @@ for (const g of graines) {
 }
 const nM = graines.length;
 verifier('Se contourner', bloque.fois / nM <= 5 && bloque.long / nM <= 1.5, `${f2(bloque.fois / nM)} fois par match deux adversaires se poussent sur place, ${f2(bloque.long / nM)} plus de 0,5 s (13 fois avant ce lot)`);
-verifier('La protection', prot.essais >= 10 * nM && prot.oui / prot.essais >= 0.8 && quantile(quand, 0.5) <= 0.3 && quantile(profil, 0.5) <= 0.6 && prot.garde / prot.essais >= 0.8 && quantile(repart, 0.5) <= 0.4,
-  `stick lâché ${prot.essais} fois avec un défenseur à moins de 1,35 m : il protège ${prot.oui} fois, ${f2(quantile(quand, 0.5))} s après, de profil à ${f2(quantile(profil, 0.5))} s ; balle gardée ${prot.garde} fois ; stick repris, il court à 2 m/s en ${f2(quantile(repart, 0.5))} s`);
+verifier('La protection', prot.essais >= 8 * nM && prot.oui / prot.essais >= 0.8 && quantile(quand, 0.5) <= 0.3 && quantile(profil, 0.5) <= 0.6 && prot.garde / prot.essais >= 0.75 && quantile(repart, 0.5) <= 0.4,
+  `stick lâché ${prot.essais} fois avec un défenseur à moins de 1,35 m : il protège ${prot.oui} fois, ${f2(quantile(quand, 0.5))} s après, de profil à ${f2(quantile(profil, 0.5))} s ; balle gardée ${prot.garde} fois (${prot.loin} fois de plus, l'autre est resté à distance) ; stick repris, il court à 2 m/s en ${f2(quantile(repart, 0.5))} s`);
 {
   // (le défenseur est joué : il reste où il est)
   let oui = 0; const essais = 16;

@@ -10,6 +10,10 @@
 //                   Centre (□ : la passe en l'air, tenu : plus loin)
 //                   Profondeur (△ ; vers le haut : lobée)         Sprint (R2) ; touché : un dribble au hasard ; glissé : de ce côté
 //   sans la balle   Changer (L1)   Renfort (R1 tenu)   Glisser (□)   Sprint (R2 + ✕ tenus : il presse ; touché : ○)
+//                   Gardien (R3), seulement quand l'autre équipe approche (23/12, Bola : « la possibilité aussi de contrôler
+//                   le gardien »)
+//   son gardien     Plonger, le gros bouton (touché : du côté du stick ; glissé vers le haut ou le bas : de ce côté)
+//                   Sortir (△ tenu)   Changer (L1 : la main revient à un joueur de champ)
 
 import { useEffect, useRef, type PointerEvent as EvenementPointeur, type ReactNode } from "react";
 import { tenir, frapperBoutons, dribbler, pousser, relacher, viserTir } from "@/lib/jeu/entrees/tactile.js";
@@ -29,7 +33,7 @@ export type MatchTactile = {
 
 const PHI = 1.618; // le nombre d'or
 // les boutons de la manette (entrees/commande.js, BOUTONS)
-const A = 0, B = 1, X = 2, Y = 3, LB = 4, RB = 5, RT = 7;
+const A = 0, B = 1, X = 2, Y = 3, LB = 4, RB = 5, RT = 7, R3 = 11;
 const ATTENTE = 60;    // ms : le temps laissé à un glissé pour se déclarer avant que la touche parte
 const GLISSE = 16;     // px : au-delà, c'est un glissé
 const BREF = 190;      // ms : en dessous, un toucher
@@ -41,7 +45,7 @@ const BREF = 190;      // ms : en dessous, un toucher
 // passe de 13 à 10,5 ; chaque bouton a sa couleur et son symbole, n'est qu'un anneau fin au repos et se remplit de sa
 // couleur sous le doigt. Les symboles sont des formes simples dessinées ici, les couleurs sont les nôtres.
 const P = 10.5, M = +(P * Math.sqrt(PHI)).toFixed(1), G = +(P * PHI).toFixed(1);
-const COULEUR: Record<string, string> = { passe: "#63E6A6", centre: "#B79CFF", profondeur: "#FFD24A", tir: "#FF8A4C", sprint: "#FFFFFF", changer: "#6FC3FF", renfort: "#FFD24A", glisser: "#B79CFF" };
+const COULEUR: Record<string, string> = { passe: "#63E6A6", centre: "#B79CFF", profondeur: "#FFD24A", tir: "#FF8A4C", sprint: "#FFFFFF", changer: "#6FC3FF", renfort: "#FFD24A", glisser: "#B79CFF", gardien: "#63E6A6", plonger: "#63E6A6", sortir: "#FFD24A" };
 // (22/12) l'unité des boutons : un centième de la hauteur de l'écran ; le mode histoire, qui se joue aussi debout, la donne (--uj)
 const cote = (n: number) => `calc(${n.toFixed(2)} * var(--uj, 1vh))`;
 const u = (n: number) => `calc(env(safe-area-inset-right) + ${n.toFixed(2)} * var(--uj, 1vh))`;
@@ -51,7 +55,7 @@ const surArc = (deg: number, d: number, r = ARC) => ({ right: u(CX - Math.cos((d
 // (22/12, « comment pouvoir faire une passe en hauteur, comme un petit centre ») quatre boutons balle au pied : le carré, qui
 // manquait au doigt, entre la passe et la profondeur. L'arc s'ouvre un peu pour que chacun garde son nom dessous.
 const ARC4 = ARC + P * 0.72;
-const PLACE = { gauche: surArc(180, P, ARC4), mi: surArc(152, P, ARC4), biais: surArc(122, P, ARC4), milieu: surArc(135, P, ARC4), haut: surArc(90, M, ARC4) };
+const PLACE = { gauche: surArc(180, P, ARC4), mi: surArc(152, P, ARC4), biais: surArc(122, P, ARC4), haut: surArc(90, M, ARC4) };
 // le socle du stick au repos (son centre)
 const REPOS = { left: "calc(env(safe-area-inset-left) + 19vh)", top: "72%" };
 
@@ -61,7 +65,7 @@ const REPOS = { left: "calc(env(safe-area-inset-left) + 19vh)", top: "72%" };
 // est de 5. Le glyphe occupe le bouton ÷ φ ; le trait est plein et rond, les ballons sont pleins : la même main partout.
 const trait = { fill: "none", stroke: "currentColor", strokeWidth: 2.6, strokeLinecap: "round" as const, strokeLinejoin: "round" as const };
 const plein = { fill: "currentColor" };
-const FORMES = new Set(["passe", "centre", "profondeur", "tir", "glisser"]);
+const FORMES = new Set(["passe", "centre", "profondeur", "tir", "glisser", "sortir"]);
 function Icone({ nom }: { nom: string }) {
   const corps: Record<string, ReactNode> = {
     // (15/12) les formes d'une manette, tracées sur la grille de Fibonacci : la croix (passe), le triangle (profondeur),
@@ -88,6 +92,23 @@ function Icone({ nom }: { nom: string }) {
         <path d="M24 19.5c3.5.3 5.7 3.2 6 8.5" {...trait} strokeWidth={2.1} />
       </>
     ),
+    // (23/12) le gardien : un gant ouvert ; plonger : le corps couché en l'air, les bras vers la balle ; sortir : le triangle
+    gardien: (
+      <path
+        d="M11.200 28.500c-2.300-1.700-3.700-4.300-4.700-7.700l-1.300-4.300a1.950 1.950 0 0 1 3.600-1.400l1.900 3.300V8.200a1.950 1.950 0 0 1 3.900 0v6.300V5.900a1.950 1.950 0 0 1 3.900 0v8.600V7.200a1.950 1.950 0 0 1 3.900 0v7.900v-4.200a1.950 1.950 0 0 1 3.900 0v9.500c0 5-3.300 8.100-8.300 8.100z"
+        {...plein}
+      />
+    ),
+    plonger: (
+      <>
+        <circle cx="28.4" cy="7" r="3.3" {...trait} strokeWidth={2.2} />
+        <circle cx="17.4" cy="11.6" r="3.1" {...plein} />
+        <path d="M18.6 17.4 9.8 22.6" {...trait} strokeWidth={5.4} />
+        <path d="M19.4 16.9 25 11.6" {...trait} strokeWidth={2.9} />
+        <path d="M9.6 22.2 3.4 22.8M10.4 23.6 8.6 28.6 3.8 30" {...trait} strokeWidth={3} />
+      </>
+    ),
+    sortir: <path d="M17 6.5 28.5 26.500h-23z" {...trait} strokeWidth={3} />,
     glisser: <rect x="7.5" y="7.5" width="19" height="19" rx="2.5" {...trait} strokeWidth={3} />,
     centre: <rect x="7.5" y="7.5" width="19" height="19" rx="2.5" {...trait} strokeWidth={3} />,
     pause: <path d="M12 9v16M22 9v16" {...trait} strokeWidth={3.4} />,
@@ -227,10 +248,10 @@ function Bouton({
  * dans un match, moins ceux qui demandent un coéquipier, la mini-carte et la pause ; touches : le clavier est en main, chaque
  * bouton porte sa touche et le stick s'efface.
  */
-export function CommandesTactiles({ match, phase, seul = null }: { match: MatchTactile; phase: "attaque" | "libre" | "defense" | null; seul?: { touches: { dribble: string; tacle: string; tir: string; glisser: string } | null } | null }) {
+export function CommandesTactiles({ match, phase, gardien = false, seul = null }: { match: MatchTactile; phase: "attaque" | "libre" | "defense" | "gardien" | null; /** (23/12) l'autre équipe approche : son gardien peut se prendre */ gardien?: boolean; seul?: { touches: { dribble: string; tacle: string; tir: string; glisser: string } | null } | null }) {
   const touches = seul?.touches ?? null;
   const T = match.tactile;
-  const attaque = phase === "attaque";
+  const attaque = phase === "attaque", enMain = phase === "gardien";
   const zone = useRef<HTMLDivElement>(null);
   const socle = useRef<HTMLDivElement>(null);
   const tete = useRef<HTMLDivElement>(null);
@@ -405,9 +426,12 @@ export function CommandesTactiles({ match, phase, seul = null }: { match: MatchT
         <Icone nom="pause" />
       </div>}
 
+      {/* (23/12) son gardien en main : le gros bouton le fait plonger. L'appui part tout de suite, du côté du stick ; le doigt qui
+          glisse ensuite vers le haut ou le bas de l'écran donne le côté */}
+      {enMain && <Bouton key="plonger" nom="plonger" mot="Plonger" taille={cote(G)} style={{ right: u(3.5), bottom: bas(9) }} onBas={() => dribbler(T)} onGlisse={(dx, dy) => dribbler(T, dx, dy)} onHaut={() => {}} />}
       {/* le gros bouton, en bas à droite : le sprint, avec ou sans la balle */}
-      <Bouton
-        nom="sprint"
+      {!enMain && <Bouton
+        key="sprint" nom="sprint"
         mot={attaque ? "Sprint · dribble" : "Sprint · tacle"} touche={attaque ? touches?.dribble : touches?.tacle}
         taille={cote(G)}
         style={{ right: u(3.5), bottom: bas(9) }}
@@ -426,8 +450,13 @@ export function CommandesTactiles({ match, phase, seul = null }: { match: MatchT
           // (22/12, Sabri : « lorsqu'on clique sur dribble […] des dribbles choisis aléatoirement ») le jeu choisit (sim/dribbles.js)
           dribbler(T);
         }}
-      />
-      {attaque ? (
+      />}
+      {enMain ? (
+        <>
+          <Bouton key="changer" nom="changer" mot="Changer" taille={cote(P)} style={PLACE.gauche} onBas={() => frapperBoutons(T, [LB])} onHaut={() => {}} />
+          <Bouton key="sortir" nom="sortir" mot="Sortir" taille={cote(M)} style={PLACE.haut} onBas={() => tenir(T, Y, true)} onHaut={() => tenir(T, Y, false)} />
+        </>
+      ) : attaque ? (
         <>
           {!seul && <><Bouton
             key="passe" nom="passe" mot="Passe" taille={cote(P)} attendre anneau={anneauPasse}
@@ -460,7 +489,9 @@ export function CommandesTactiles({ match, phase, seul = null }: { match: MatchT
       ) : (
         <>
           {!seul && <><Bouton key="changer" nom="changer" mot="Changer" taille={cote(P)} style={PLACE.gauche} onBas={() => frapperBoutons(T, [LB])} onHaut={() => {}} />
-          <Bouton key="renfort" nom="renfort" mot="Renfort" taille={cote(P)} style={PLACE.milieu} onBas={() => tenir(T, RB, true)} onHaut={() => tenir(T, RB, false)} /></>}
+          {/* (sa place ne bouge pas : celle du gardien, à côté, reste vide tant que l'autre équipe n'approche pas) */}
+          <Bouton key="renfort" nom="renfort" mot="Renfort" taille={cote(P)} style={PLACE.mi} onBas={() => tenir(T, RB, true)} onHaut={() => tenir(T, RB, false)} />
+          {gardien && <Bouton key="gardien" nom="gardien" mot="Gardien" taille={cote(P)} style={PLACE.biais} onBas={() => frapperBoutons(T, [R3])} onHaut={() => {}} />}</>}
           <Bouton key="glisser" nom="glisser" mot="Glisser" touche={touches?.glisser} taille={cote(M)} style={PLACE.haut} onBas={() => frapperBoutons(T, [X])} onHaut={() => {}} />
         </>
       )}

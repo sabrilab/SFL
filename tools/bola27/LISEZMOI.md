@@ -713,7 +713,7 @@ qui se lisent, pas deux aimants qui se repoussent.
 - **Le dessin** : `rendu/duels.js` (garde, épaule, bousculé, protection, main dans le dos, petit pont), par-dessus la course.
 - **Le banc** : `npx tsx tools/jeu-banc-duels.ts` (15 s) ; « Épaule contre épaule », « Petit pont », « Protection et poussée de dos » dans
   `npx tsx tools/jeu-banc.ts --vite --partie=reste`.
-- Empreinte de la graine 7 : `8e6b5083`.
+- Empreinte de la graine 7 : `bb8119fc`.
 
 ### Le cou (22/12/2026)
 
@@ -749,6 +749,40 @@ selon le terrain. Si c'est bien en proportion. »
 | Téléphone debout | 7,2 % | 12,2 points | 59 % |
 
 Banc : `tools/jeu-banc.ts --partie=reste`, « Les tailles à l'écran ».
+
+## Balle arrêtée, défense automatique, balle gardée, gardien en main (23/12/2026)
+
+Quatre demandes de Bola dans la nuit : « marquer un temps de pause avant de jouer les corners […] que le joueur se retrouve derrière la
+balle », « une défense automatique […] un joueur qui reste aux abords d'un autre joueur qui a la balle », « quand la personne garde trop
+longtemps la balle avec le même joueur, rendre plus facile à l'équipe adverse de récupérer », « la possibilité de contrôler le gardien ».
+
+- **La balle arrêtée** (`sim/arrets.js`, l'en-tête fait référence ; `m.arret`) : corner, touche, coup franc. La balle est posée et ne
+  bouge plus ; le tireur vient se placer derrière elle, face au jeu, pendant que les autres prennent leur place (`JEU.arrets` : pause de
+  1,6 s au corner, 0,7 s à la touche, 1,2 s au coup franc). Le stick ne le fait plus courir : il vise. La touche (passe, centre, tir)
+  se garde si elle vient trop tôt et part dès qu'il est prêt ; personne ne joue pendant 8 s, il joue seul. Événements `pret`,
+  `reprise`, `sortieCentre`. Au corner : le premier poteau, le second et l'entrée de la surface ; le gardien sort sur les ballons à sa portée
+  (`sortirCentre`), la caméra garde le ballon et le second poteau dans le même cadre (repère `fond`), la barrière du premier plan
+  s'efface (`barriereVue`).
+- **La défense automatique** (`sim/defense.js`, `AUTO`, `suivreSeul`) : le stick lâché, le joueur tenu suit le porteur, entre lui et le
+  but, à un mètre, à sa vitesse ; il ne tacle pas. Le stick poussé à peu près vers le porteur (`cadrer`) : il l'accroche, comme une
+  visée automatique. Le stick ailleurs reprend tout de suite la main. Il suit l'aide du niveau (aides ≥ 1).
+- **La balle gardée trop longtemps** (`sim/usure.js`, `USURE`) : 3,5 s sans rien, puis il s'use jusqu'à 7,5 s : il perd un peu de
+  vitesse, on vient le presser à deux et de plus près, le tacle porte plus loin, ses dribbles trompent moins. Une passe, et c'est
+  oublié. À l'écran, la flèche au-dessus de sa tête se vide. La même règle pour les deux équipes (l'IA, elle, passe avant).
+- **Le gardien en main** (`sim/main-gardien.js`, `GARDIEN` ; `sim/gardien.js`) : la balle à moins de 12 m du but, la touche
+  « Gardien » (R3, U, deux doigts) le donne ; le stick le déplace, « Plonger » (✕, D, coup sec) le lance du côté du stick, « Sortir »
+  (△, F, tenus) l'envoie sur la balle, « Changer » le rend. Une balle dans ses mains : on marche avec, on choisit à qui la donner.
+  Sans rien faire, il arrête comme d'habitude. Son corps arrête la balle (elle glissait sur lui) ; un tir près du poteau passe.
+- **Les commandes** : `entrees/commande.js` (phase `gardien` de `phaseDe`), `entrees/touches.js`, `src/app/jouer/tactile.tsx`.
+- **Mesuré** : balle déplacée par le tireur avant de jouer, 0 fois sur tous les côtés du stick ; au corner, prêt en 2,6 s ; stick lâché en
+  défense, 2,4 m du porteur en médiane, 1,8 tir contre par minute (2,1 avant) ; un porteur qui fuit sans passer la perd en 9 s (25 s
+  avant) ; plongeon du bon côté au bon moment, 5 % de buts, du mauvais, 80 % et plus, rien du tout, 15 à 20 %.
+- **Il se trompe un peu** (`LECTURE`, `seTromper`) : son corps arrêtant enfin la balle, il sortait neuf tirs cadrés sur dix de onze mètres. Il
+  lit maintenant la frappe un peu plus près de lui qu'elle n'est : 71 % d'arrêts à onze mètres (78 au milieu, 62 dans les coins), 64 % à
+  huit, 83 % à quatorze ; 4 buts par match entre deux équipes de l'IA.
+- **Une balle molle dans un plongeon** (`contactGardien`) : il la garde et finit son geste ; il se retrouvait debout d'un coup, courbé pour la
+  ramasser. **La virgule** (`sim/figures.js`) se fait à l'arrêt : en marchant, la balle passait dans sa jambe d'appui.
+- **À deux en ligne** : tout est dans la simulation et ses intentions (`gardien`, `plonger` sont des actions), rien à synchroniser de plus.
 
 ## Les jongles avec le ballon du match (22/12/2026)
 

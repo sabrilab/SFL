@@ -182,7 +182,7 @@ export function creerCameraTele() {
     f: { x: 0, xv: 0, z: 0, zv: 0 }, // le foyer (sol) et sa vitesse
     vb: { x: 0, z: 0 },               // la vitesse de la balle, lissée
     recul: 0, zoom: { s: 1, sv: 0 }, face: false, faceIntro: false, faceT: 0, faceCap: 0, faceBas: 0, ecartFace: 0, coupe: false,
-    _v: { x: 0, y: 0, z: 0 }, _r: { x: 0, y: 0, z: 0 }, _b: { x: 0, y: 0, z: 0 }, _o: { x: 0, z: 0 }, reperes: {}, _P: [null, null, null, null],
+    _v: { x: 0, y: 0, z: 0 }, _r: { x: 0, y: 0, z: 0 }, _b: { x: 0, y: 0, z: 0 }, _o: { x: 0, z: 0 }, reperes: {}, _P: [null, null, null, null, null],
   };
 }
 
@@ -193,7 +193,7 @@ export function poserFoyer(c, x, z) { c.f.x = x; c.f.z = z; c.f.xv = 0; c.f.zv =
  * Une image. E : { phase, phaseT, butPause, balle {x,y,z,vx,vz}, zBut (le but visé par une frappe, ou null),
  * large (paysage), petit (un téléphone tenu en largeur), px (la largeur de l'écran, en points), tactile (les commandes au doigt sont à l'écran), fov (degrés, vertical), aspect, celebre {x,z,cap} (le joueur filmé en pied, ou null : plan de la télé),
  * autres (la place des autres joueurs [{ x, z }], ou null : la caméra d'un visage évite de les avoir devant elle), intro (plan de l'intro et de l'attente), duel (un porteur pressé près d'un but), moi { x, z, part } (le joueur que le seul
- * humain tient, ou null ; part, 0 à 1 : ce qu'il compte), chute { x, z } (là où une balle en l'air retombe, ou null) }.
+ * humain tient, ou null ; part, 0 à 1 : ce qu'il compte), chute { x, z } (là où une balle en l'air retombe, ou null), fond { x, z } (balle arrêtée : là où ses partenaires attendent, ou null) }.
  * Écrit c.pos et c.regard (repère du jeu).
  */
 export function majCameraTele(c, E, dt, P = CAMERA_TELE) {
@@ -286,6 +286,10 @@ export function majCameraTele(c, E, dt, P = CAMERA_TELE) {
     // terrain, son receveur et l'endroit où elle retombait étaient hors de l'écran, ou sous les pouces
     let n = 0;
     const moi = repere(c, 'moi', E.moi, 0.9, B, F.moi, dt), chute = repere(c, 'chute', E.chute, 0.05, B, F.chute, dt);
+    // (23/12) une balle arrêtée : la caméra tient aussi l'endroit où ses partenaires attendent (E.fond : le second poteau au corner, le
+    // milieu du terrain à la touche). Du côté de la caméra, le ballon en bas de l'image, ils sortaient par le haut
+    const fond = repere(c, 'fond', E.fond ?? null, 1.75, B, F.fond ?? F.chute, dt);
+    if (fond) c._P[n++] = fond;
     if (moi) c._P[n++] = moi;
     if (chute) c._P[n++] = chute;
     // (22/12) une chandelle : elle recule pour garder ensemble le ballon et son ombre. À deux, ou en ligne, elle n'a ni joueur ni

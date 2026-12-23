@@ -86,6 +86,10 @@ export const SURFACES_PIED = {
   talon: { s: -0.045, tangage: 8, lacet: 180, pente: 8 },
   semelle: { s: 0.1, tangage: -8, lacet: 0, pente: -90 },
   plat: { s: 0.125, tangage: 4, lacet: 8, pente: 64 }, // (22/12) le dessus du pied, à plat sous une balle qui retombe (sim/aeriens.js)
+  // (23/12) l'arc-en-ciel : l'intérieur du pied, la pointe basse et le genou ouvert (« genou » : la part du pied dans le plan de la jambe),
+  // qui roule la balle le long du mollet de l'autre jambe ; puis le talon de celle-ci, qui remonte sous elle
+  enroule: { s: 0.05, tangage: 30, lacet: 74, pente: 4, genou: 0.95 },
+  talonHaut: { s: -0.03, tangage: 72, lacet: 0, pente: 78 },
 };
 
 // (22/12) la part du temps où un pied est au sol, à chaque vitesse (m/s) : celle d'un homme qui marche, trottine, court. Les captures
@@ -627,7 +631,9 @@ export function creerJambes(perso) {
     // ── 6. la jambe : cinématique inverse, orientation du pied, orteils ──
     for (const P of pieds) {
       if (ctx.libre < 1) { P.out.lerp(P.A0, 1 - ctx.libre); P.qOut.slerp(P.Qf, 1 - ctx.libre); }
-      P.kGenou += clamp((FG ? (P.sol ? 0.4 : 0.5) : Ga && Ga.k > 0.5 ? 0.6 : P.sol ? 0.3 : 0.12) - P.kGenou, -dt * 1.5, dt * (FG ? 4 : 1.5));
+      // (23/12 : une surface peut ouvrir le genou du côté où regarde le pied : la jambe qui roule la balle d'un arc-en-ciel)
+      const ouvre = FG && FG.contact(P.i) ? SURFACES_PIED[FG.contact(P.i).surface]?.genou : null;
+      P.kGenou += clamp((ouvre ?? (FG ? (P.sol ? 0.4 : 0.5) : Ga && Ga.k > 0.5 ? 0.6 : P.sol ? 0.3 : 0.12)) - P.kGenou, -dt * 1.5, dt * (ouvre ? 8 : FG ? 4 : 1.5));
       P.vif = P.enTouche || P.wC > 0 || !!FG || (!!G && G.jeu > 90 * DEG);
       jambe(P, qHanches, dt);
       if (P.rase && !P.sol && P.wC <= 0 && bas(P, P.out, P.qOut) - y0 < 0.02) { planter(P, y0); P.saute = P.xPhase >= (P.i ? d : g); }

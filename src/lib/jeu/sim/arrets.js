@@ -1,0 +1,168 @@
+// La balle arrêtée : le corner, la touche, le coup franc (23/12, Bola : « marquer un temps de pause avant de jouer les corners. Parce que
+// des fois, quand la balle est au corner, le joueur il se dirige vers la balle et il la sort sans faire exprès […] changer l'animation, que
+// le joueur se retrouve derrière la balle »). Avant, le jeu reprenait la balle contre le pied du tireur, tourné vers la ligne : le stick
+// tenu la faisait rouler dehors en deux dixièmes de seconde.
+//
+// Maintenant, la balle posée ne bouge plus tant qu'un pied ne l'a pas frappée (monde.js, pasArret) :
+//   1. chacun se place. Le tireur passe derrière la balle, face au jeu, un pas de côté pour la jouer du pied qui va (placeTireur) ; au
+//      corner, ses partenaires prennent le premier poteau, le second et l'entrée de la surface, chaque défenseur le sien côté but, un de plus
+//      devant le premier poteau (placesCorner) ;
+//   2. prêt (A.pret) : le stick ne fait plus courir le tireur, il tourne autour de la balle et montre où elle partira (viserArret), jamais
+//      vers dehors. La passe, le centre ou la frappe part de là, avec son élan ; un humain a le temps de choisir (JEU.arrets.patience), et
+//      l'horloge du match attend avec lui : personne ne gagne de temps en traînant ;
+//   3. il prend son élan (A.part) : ses partenaires attaquent leur place, la balle est mise là (A.places, lu par gestes.js viser) ; au contact,
+//      le jeu reprend.
+//
+// A (m.arret) : { genre, e, x, z, tireur, t (la pause qui reste), age, ux, uz (où il vise), c (1 : il se tient à gauche de sa ligne, pour la
+// jouer du droit ; -1 : à droite, du gauche), r (à combien d'elle), place (il y est), choisi (le stick a visé), pret (l'heure, ou null), part (l'heure de son élan, ou null), places (par joueur), file, spec }.
+//
+// Pur : ni three, ni DOM ; les maths de maths.js (le jeu en ligne).
+import { BX, BZ, JEU, LB, TERRAIN, butDe, sens } from './constantes.js';
+import { clamp, enrouler } from './corps.js';
+import { marquer } from './defense.js';
+import { aller } from './ia.js';
+import { atan2, cos, hypot, sin } from './maths.js';
+
+const reglage = (A) => JEU.arrets[A.genre] ?? JEU.arrets.coupFranc;
+/** Le tireur se tient un peu de côté (rad) : personne ne frappe une balle posée bien dans son axe. */
+const DECALE = 0.32;
+/** Des panneaux, il garde cette distance (m) : son corps, et un pied derrière lui. */
+const MARGE = 0.42;
+
+/** Où la balle peut partir : vers le terrain (A.ux, A.uz). Un stick poussé dehors longe la ligne. */
+function versTerrain(A, x, z) {
+  const sx = Math.sign(A.x) || 1, sz = Math.sign(A.z) || 1;
+  if (A.genre === 'corner' || A.genre === 'touche') { const d = -x * sx, m = A.genre === 'corner' ? 0.05 : 0.14; if (d < m) x = -m * sx; }
+  if (A.genre === 'corner' && -z * sz < 0.05) z = -0.05 * sz;
+  const L = hypot(x, z) || 1;
+  A.ux = x / L; A.uz = z / L;
+}
+
+/** La balle est posée : où il vise d'abord, et la place de chacun. */
+export function ouvrirArret(m, A) {
+  const G = reglage(A), zb = butDe(1 - A.e), s = sens(A.e);
+  A.t = G.pause; A.age = 0; A.pret = null; A.part = null; A.spec = null; A.place = false; A.choisi = false; A.c = 1; A.r = G.recul;
+  // (au corner, le point de penalty ; en touche, l'intérieur, un peu vers l'avant ; au coup franc, le but)
+  if (A.genre === 'corner') versTerrain(A, -A.x, zb - 4.5 * s - A.z);
+  else if (A.genre === 'touche') versTerrain(A, -Math.sign(A.x), 0.55 * s);
+  else versTerrain(A, -A.x, zb - A.z);
+  // (au corner, du côté de la ligne de but : il l'enroule vers le but, du gauche à droite, du droit à gauche ; et on voit la balle à côté de lui)
+  if (A.genre === 'corner') A.c = A.x * s > 0 ? 1 : -1;
+  A.regarde = m.rng.collectif.entre(G.regarde[0], G.regarde[1]);
+  A.places = A.genre === 'corner' ? {} : null;
+  if (A.places) placesCorner(m, A);
+  placeTireur(A);
+}
+
+/** Le stick (dx, dz) d'un humain : la direction où elle partira. */
+export function viserArret(A, dx, dz, allure) { if (allure > 0.3 && (dx || dz)) { versTerrain(A, dx, dz); A.choisi = true; } }
+
+const P = { x: 0, z: 0 };
+/** Derrière la balle, à r m d'elle, à gauche (c = 1) ou à droite de sa ligne ; contre un panneau, il s'en rapproche. */
+function cote(A, c, r) {
+  const dx = -A.ux * cos(DECALE) + A.uz * sin(DECALE) * c, dz = -A.uz * cos(DECALE) - A.ux * sin(DECALE) * c, lx = BX - MARGE, lz = BZ - MARGE;
+  if (Math.abs(dx) > 1e-6) r = Math.min(r, (Math.sign(dx) * lx - A.x) / dx);
+  if (Math.abs(dz) > 1e-6) r = Math.min(r, (Math.sign(dz) * lz - A.z) / dz);
+  P.x = A.x + dx * r; P.z = A.z + dz * r;
+  return r;
+}
+/** Où le tireur se tient (P) : du côté où il a la place de prendre son élan. */
+function placeTireur(A) {
+  const v = reglage(A).recul, r = cote(A, A.c, v), q = cote(A, -A.c, v);
+  if (q > r + (A.genre === 'corner' ? 0.35 : 0.15)) { A.c = -A.c; A.r = q; } else A.r = cote(A, A.c, v);
+  return P;
+}
+
+/**
+ * Le tireur va à sa place, face au jeu ; la balle est sur son chemin, il en fait le tour. Renvoie s'il y est, tourné comme il faut.
+ */
+export function placerTireur(m, A, T) {
+  const it = T.int, G = reglage(A), Q = placeTireur(A), h = atan2(A.ux, A.uz);
+  const rx = T.p.x - A.x, rz = T.p.z - A.z, d = hypot(rx, rz), loin = hypot(T.p.x - Q.x, T.p.z - Q.z);
+  const a = atan2(rx, rz), da = enrouler(atan2(Q.x - A.x, Q.z - A.z) - a);
+  let x = Q.x, z = Q.z;
+  if (d < 3.2 && Math.abs(da) > 0.5) {
+    const k = a + clamp(da, -0.75, 0.75), r = Math.max(0.78, Math.min(d, A.r + 0.25));
+    x = A.x + sin(k) * r; z = A.z + cos(k) * r;
+  }
+  aller(T, it, x, z, loin < 1.7 ? JEU.arrets.tour : G.va);
+  it.regard = null;
+  if (loin < 1.7) it.tourne = h;
+  return loin < 0.42 && Math.abs(enrouler(h - T.cap)) < 0.45 && hypot(T.v.x, T.v.z) < 0.9;
+}
+
+/**
+ * Les places du corner, du côté de la balle (x) et devant la ligne de but (d), en m : celles qu'attaquent les partenaires du tireur, et
+ * d'où ils partent (recule : plus loin du but ; cote : de côté).
+ */
+const COIN = [
+  { x: 1.25, d: 2.4, recule: 2.1, cote: -0.9 }, // le premier poteau
+  { x: -2.0, d: 3.0, recule: 1.7, cote: 0.9 },  // le second
+  { x: 0.1, d: 6.4, recule: 1.0, cote: -0.6 },  // l'entrée de la surface : la balle en retrait, et le premier à revenir
+];
+/** Devant le premier poteau, celui qui n'a personne à prendre. */
+const POTEAU = { x: 1.95, d: 0.9 };
+
+/** Qui prend quoi (qui : des joueurs ; ou : des points), le moins de chemin en tout ; au plus quatre et quatre. */
+function partager(qui, ou) {
+  const n = qui.length, choix = [], pris = ou.map(() => false);
+  let mieux = Infinity, garde = [];
+  const essayer = (i, c) => {
+    if (c >= mieux) return;
+    if (i === n) { mieux = c; garde = choix.slice(); return; }
+    let place = false;
+    for (let k = 0; k < ou.length; k++) {
+      if (pris[k]) continue;
+      place = true; pris[k] = true; choix[i] = k;
+      essayer(i + 1, c + hypot(qui[i].p.x - ou[k].x, qui[i].p.z - ou[k].z));
+      pris[k] = false;
+    }
+    if (!place) { choix[i] = -1; essayer(i + 1, c); }
+  };
+  essayer(0, 0);
+  return garde;
+}
+
+/** Au corner, une fois : quel partenaire attaque quelle place, quel défenseur prend qui. */
+function placesCorner(m, A) {
+  const zb = butDe(1 - A.e), s = sens(A.e), c = Math.sign(A.x) || 1, ok = (j) => !j.absent && !j.gardien;
+  const eux = m.joueurs.filter((j) => ok(j) && j.e === A.e && j.i !== A.tireur), nous = m.joueurs.filter((j) => ok(j) && j.e !== A.e);
+  const buts = COIN.slice(0, eux.length).map((q) => ({ x: q.x * c, z: zb - q.d * s, ax: (q.x + q.cote) * c, az: zb - (q.d + q.recule) * s }));
+  partager(eux, buts).forEach((k, i) => { if (k >= 0) A.places[eux[i].i] = { ...buts[k], n: k }; });
+  const prises = eux.filter((j) => A.places[j.i]).map((j) => ({ x: A.places[j.i].ax, z: A.places[j.i].az, sur: j.i }));
+  prises.push({ x: POTEAU.x * c, z: zb - POTEAU.d * s, sur: null });
+  partager(nous, prises).forEach((k, i) => { if (k >= 0) A.places[nous[i].i] = prises[k]; });
+}
+
+/**
+ * Au corner, un joueur sans la balle (j) va à sa place et y vit ; pendant le vol du centre aussi (m.coin, ia.js) : chacun reste sur le sien.
+ * Faux s'il n'en a pas (l'IA le place).
+ */
+export function placerCorner(m, A, j) {
+  const Q = A.places?.[j.i], it = j.int;
+  if (!Q) return false;
+  it.regard = m.balle.p;
+  if (j.e === A.e) {
+    // il attend plus loin, un pas d'un côté, un pas de l'autre ; quand le tireur s'élance, il attaque sa place
+    if (A.part != null) { aller(j, it, Q.x, Q.z, 5.6); return true; }
+    const b = A.pret != null ? 0.55 * sin(2.6 * A.age + 2.1 * Q.n) : 0;
+    aller(j, it, Q.ax + b * 0.8, Q.az + b * 0.5, A.pret != null ? 2.4 : 5.6);
+    return true;
+  }
+  if (Q.sur == null) { aller(j, it, Q.x, Q.z, 5.2); it.contenir = hypot(Q.x - j.p.x, Q.z - j.p.z) < 1.5; return true; }
+  marquer(j, m.joueurs[Q.sur], A.x, A.z, P);
+  const d = hypot(P.x - j.p.x, P.z - j.p.z);
+  aller(j, it, P.x, P.z, 6.2);
+  it.contenir = d < 1.6 && hypot(j.v.x, j.v.z) < 3;
+  return true;
+}
+
+/** Le gardien, pendant un corner : au milieu de son but, un pas devant sa ligne, un peu au second poteau, prêt à sortir. */
+export function placerGardienCorner(A, k) {
+  const it = k.int, zb = butDe(k.e), x = -0.25 * Math.sign(A.x), z = zb + 0.85 * sens(k.e), dx = x - k.p.x, dz = z - k.p.z, d = hypot(dx, dz);
+  it.dx = 0; it.dz = 0; it.allure = 0; it.sprint = 0;
+  if (d > 0.18) { it.dx = dx / d; it.dz = dz / d; it.allure = clamp(d / 1.5, 0.2, 1); }
+}
+
+/** Dans l'aire de jeu, à m mètres des lignes. */
+export const dansAire = (x, z, m) => Math.abs(x) < TERRAIN.l / 2 - m && Math.abs(z) < LB - m;

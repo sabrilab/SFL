@@ -11,11 +11,12 @@
 //   · l'autre reste planté, jambes écartées, la regarde passer sous lui et se retourne (j.ponte, pour le dessin : rendu/duels.js).
 //
 // Pur : ni three, ni DOM ; les maths de maths.js (le jeu en ligne).
-import { BX } from './constantes.js';
+import { BX, CORPS, G } from './constantes.js';
 import { atan2, hypot } from './maths.js';
 import { cadence, clamp, enrouler, libre } from './corps.js';
 import { cadenceGarde, decalageGarde, enGarde } from './garde.js';
-import { porteur, programmer, chasser } from './gestes.js';
+import { balleApres } from './ballon.js';
+import { porteur, programmer, chasser, envieDuPied } from './gestes.js';
 import { desequilibrer } from './contacts.js';
 
 const frac = (x) => x - Math.floor(x);
@@ -30,6 +31,7 @@ export const PONT = {
   plante: 0.6, sourd: 0.45, des: 0.16, // l'autre : planté tant, il ne touche plus la balle de tant après son passage, déséquilibré de tant
   cote: 0.86, passe: 0.12,          // il passe à tant de lui ; à tant derrière lui, il file droit sur la balle
   temps: 1.3,                       // au-delà, la course est finie
+  sous: { haut: 1.5, recul: [0.3, 0.5], mini: 0.2, temps: 1.8 }, // (23/12) sous la balle qu'il a levée : quand elle redescend à tant, il est à tant derrière elle (pour la poitrine ; pour le pied, elle passe devant ses genoux) ; il s'y prend au moins tant d'avance ; au bout de tant, c'est fini
 };
 
 /** Dans t secondes, une balle passera-t-elle entre ses jambes ? */
@@ -143,6 +145,7 @@ export function jouerPont(m, j, a, croit) {
 export function pasPont(m, j) {
   if (j.prepa?.nom === 'pont') { attendre(m, j); return; }
   const P = j.pont; if (!P) return;
+  if (P.leve) { sousElle(m, j, P); return; }
   const b = m.balle, o = m.joueurs[P.o], it = j.int, Vt = j.veut;
   if (b.possesseur != null || b.garde != null || b.dernier !== j.i || j.mode !== 'loco' || it.action || j.demande || m.t - P.t > PONT.temps) { j.pont = null; return; }
   const a = (j.p.x - o.p.x) * P.ux + (j.p.z - o.p.z) * P.uz; // (négatif : pas encore à sa hauteur)
@@ -150,4 +153,35 @@ export function pasPont(m, j) {
   const dx = x - j.p.x, dz = z - j.p.z, L = hypot(dx, dz) || 1e-6;
   if (Vt?.t === m.t && Vt.a > 0.4 && (Vt.dx * dx + Vt.dz * dz) / L < -0.35) { P.non++; if (P.non > 14) { j.pont = null; return; } } else P.non = 0;
   it.dx = dx / L; it.dz = dz / L; it.allure = 1; it.sprint = 1; it.vaBalle = true; it.contenir = false; it.protege = false; it.charge = false;
+}
+
+const eS = { x: 0, z: 0 };
+/**
+ * (23/12) Sous la balle qu'il vient de lever par-dessus l'autre, ou par-dessus lui (sombrero, arc-en-ciel : dribbles.js, lever). Il court
+ * à l'allure qui l'amène juste derrière elle quand elle redescend à hauteur d'épaule, et il garde la sienne ensuite : elle retombe
+ * devant lui, dans sa course. (Il partait à fond, la dépassait, puis l'attendait arrêté, et elle lui tombait dans le dos.) L'autre sur
+ * son chemin, il passe à côté. Le stick tiré en arrière l'arrête.
+ */
+function sousElle(m, j, P) {
+  const b = m.balle, it = j.int, Vt = j.veut, S = PONT.sous;
+  if (j.mode === 'geste' && j.g?.donnees?.envol != null) return; // (il finit son geste)
+  // (reprise de la poitrine ou du pied, la suite est à lui comme d'habitude)
+  if (b.possesseur != null || b.garde != null || b.dernier !== j.i || b.dernierT > P.t + 0.1 || j.mode !== 'loco' || it.action || j.demande || m.t - P.t > S.temps) { j.pont = null; return; }
+  const haut = b.p.y - S.haut, q = b.v.y * b.v.y + 2 * G * haut, T = Math.max(S.mini, q > 0 ? (b.v.y + Math.sqrt(q)) / G : 0);
+  balleApres(b, T, eS);
+  const vb = hypot(b.v.x, b.v.z), ux = vb > 0.5 ? b.v.x / vb : P.ux, uz = vb > 0.5 ? b.v.z / vb : P.uz;
+  const recul = S.recul[envieDuPied(b, j) ? 1 : 0], X = eS.x - ux * recul, Z = eS.z - uz * recul; let x = X, z = Z, L = hypot(X - j.p.x, Z - j.p.z);
+  const o = P.o == null ? null : m.joueurs[P.o];
+  if (o && !o.absent && (j.p.x - o.p.x) * P.ux + (j.p.z - o.p.z) * P.uz < PONT.passe) {
+    // (celui qu'il a lobé est encore devant : à côté de lui d'abord, s'il est sur le chemin)
+    const lx = X - j.p.x, lz = Z - j.p.z, k = clamp(((o.p.x - j.p.x) * lx + (o.p.z - j.p.z) * lz) / (lx * lx + lz * lz + 1e-6), 0, 1);
+    if (hypot(o.p.x - j.p.x - lx * k, o.p.z - j.p.z - lz * k) < PONT.cote - 0.06) {
+      x = o.p.x + P.c * P.uz * PONT.cote + P.ux * 0.3; z = o.p.z - P.c * P.ux * PONT.cote + P.uz * 0.3;
+      L = hypot(x - j.p.x, z - j.p.z) + hypot(X - x, Z - z);
+    }
+  }
+  const dx = x - j.p.x, dz = z - j.p.z, D = hypot(dx, dz) || 1e-6, v = clamp(L / T, 0, CORPS.vSprint);
+  if (Vt?.t === m.t && Vt.a > 0.4 && (Vt.dx * dx + Vt.dz * dz) / D < -0.35) { P.non++; if (P.non > 14) { j.pont = null; return; } } else P.non = 0;
+  it.dx = dx / D; it.dz = dz / D; it.allure = Math.min(1, v / CORPS.vTrot); it.sprint = clamp((v - CORPS.vTrot) / (CORPS.vSprint - CORPS.vTrot), 0, 1);
+  it.vaBalle = true; it.contenir = false; it.protege = false; it.charge = false;
 }

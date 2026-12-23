@@ -57,7 +57,8 @@ export function choisirAir(j, b, V, gout = 0) {
     const dx = wx - j.v.x, dz = wz - j.v.z, dL = hypot(dx, dz), A = POUSSEE[dx * j.v.x + dz * j.v.z < 0 ? 1 : 0], k0 = dL > 1e-6 ? Math.min(1, (0.6 * A * T) / dL) : 0;
     const dvx = j.v.x + dx * k0, dvz = j.v.z + dz * k0, rx = B.x - j.p.x - 0.5 * (j.v.x + dvx) * T, rz = B.z - j.p.z - 0.5 * (j.v.z + dvz) * T;
     if (hypot(rx, rz) > 1.2) continue;
-    const irx = ix - dvx, irz = iz - dvz, vh = hypot(irx, irz), hb = vh > 1.2 ? atan2(-irx, -irz) : j.cap; // (d'où elle vient, vue de lui)
+    // (d'où elle vient, vue de lui ; 23/12 : une balle qui tombe à pic ne vient de nulle part, il la prend dans le sens où il est)
+    const irx = ix - dvx, irz = iz - dvz, vh = hypot(irx, irz), couchee = vh > 1.2 ? clamp((3 * vh) / hypot(vh, vy) - 1, 0, 1) : 0, hb = couchee > 0 ? atan2(-irx, -irz) : j.cap;
     const tour = TOURNE[0] * T + TOURNE[1], lim = 0.5 * A * T * T + 0.05, sortie = V.stop ? hb : V.h;
     for (let n = 0; n < NOMS.length; n++) {
       const F = AIR[NOMS[n]];
@@ -71,7 +72,7 @@ export function choisirAir(j, b, V, gout = 0) {
         const vise = q === 0 ? enrouler(hb - j.cap) : q === 1 ? enrouler(hb + 0.5 * enrouler(sortie - hb) - j.cap) : 0, hc = enrouler(j.cap + clamp(vise, -0.92 * tour, 0.92 * tour));
         if (Math.abs(enrouler(hc - dernier)) < 0.05) continue;
         dernier = hc;
-        const biais = vh > 1.2 ? Math.abs(enrouler(hc - hb)) / (F.cone * DEG) : 0;
+        const biais = couchee > 0 ? (couchee * Math.abs(enrouler(hc - hb))) / (F.cone * DEG) : 0;
         if (biais > 1) continue;
         const rot = Math.abs(enrouler(hc - j.cap)), sh = sin(hc), ch = cos(hc);
         for (let p = 0; p < 2; p++) {

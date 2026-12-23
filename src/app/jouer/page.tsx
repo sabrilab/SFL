@@ -676,7 +676,7 @@ export default function JouerPage() {
 
       {/* (14/12) les commandes tactiles en paysage : le stick, les boutons, la mini-carte */}
       {etat && jeuTactile && paysageTactile && (phase === "jeu" || phase === "engagement") && !etat.ralenti && !etat.demo && !etat.pause && etat.panneau?.some((i) => i.e === monCamp && i.appareil === "tactile") && (
-        <CommandesTactiles match={jeuTactile} phase={etat.panneau.find((i) => i.e === monCamp)?.phase ?? null} />
+        <CommandesTactiles match={jeuTactile} phase={etat.panneau.find((i) => i.e === monCamp)?.phase ?? null} gardien={!!etat.panneau.find((i) => i.e === monCamp)?.gardien} />
       )}
 
       {/* le pouce fantôme : le geste, tant qu'on n'a pas touché */}

@@ -9,26 +9,29 @@
 //   · Le corps suit la fiche (corps.js, pasGeste), et rattrape ce qui manque pour que le ballon soit au pied à chaque touche.
 //   · Le ballon n'est jamais posé quelque part : à chaque touche, le pied lui donne la vitesse qui l'amène là où le pied suivant
 //     sera (pasFigure) ; la semelle le tient un instant, il ralentit et repart sous elle ; entre deux, il roule tout seul.
+//   · (23/12) Le sombrero et l'arc-en-ciel lèvent le ballon (lever) : le pied le prend par-dessous, ou le roule le long de l'autre jambe
+//     (T.guide) ; il passe au-dessus de la tête du défenseur et retombe derrière lui, dans la course du joueur, qui le reprend en l'air.
 //   · Il regarde le défenseur (place) : chaque geste est joué d'avance contre lui, avec sa course et sa feinte ; la sortie s'ouvre
 //     et l'allure baisse juste ce qu'il faut pour que le ballon passe à côté de lui. Collé, on ne tente pas un double passement.
 //   · Le hasard (choisirDribble) ne tire que parmi ce qui a du sens : l'allure, le défenseur, la place, le stick, le ballon ; et
 //     jamais deux fois de suite le même.
-import { PAS, G, BX, BALLON } from './constantes.js';
+import { PAS, G, BX, LB, BALLON } from './constantes.js';
 import { atan2, cos, hypot, sin, exp } from './maths.js';
 import { clamp, enrouler, lancerGeste, finirGeste, libre } from './corps.js';
 import { annoncer, phasePied } from './foulee.js';
-import { porteur, rouler, vitesseTouche, balleApres, annulerTouche, chasser } from './gestes.js';
+import { porteur, rouler, vitesseTouche, balleApres, hauteurApres, annulerTouche, chasser } from './gestes.js';
 import { desequilibrer } from './contacts.js';
-import { copierBalle, creerBalle, pasBalle } from './ballon.js';
+import { copierBalle, creerBalle, pasBalle, viser as lancerVers } from './ballon.js';
 import { FIGURES, courbe, allureFigure, planifier, corriger, auPlan, vuDuCorps, duDepart, versDepart, sortieDe } from './figures.js';
 import { demanderPont, devantLui, ouvreBientot } from './pont.js';
+import { USURE } from './usure.js';
 
 const ATTENTE = 0.42;   // s : au plus, entre la commande et le départ du geste
 const PORTEE = 0.92;    // m : au-delà, au contact, le pied n'atteint plus le ballon : le geste s'arrête
 const DEG = Math.PI / 180;
 const VMAX = 7.2;       // m/s : la vitesse qu'un pied donne au ballon dans un dribble
 
-const eA = { x: 0, z: 0 }, eB = { x: 0, z: 0 }, eC = { x: 0, z: 0, cap: 0 }, eV = { x: 0, z: 0 };
+const eA = { x: 0, z: 0 }, eB = { x: 0, z: 0 }, eG = { x: 0, y: 0, z: 0 }, eC = { x: 0, z: 0, cap: 0 }, eV = { x: 0, y: 0, z: 0 };
 
 // Où sera le ballon s'il roule tout seul : la vraie physique (ballon.js), calculée une fois par pas de jeu, aussi loin qu'on le
 // demande (un double passement ne le retouche qu'au bout de 0,7 s : l'approximation des touches courtes se trompait de 35 cm).
@@ -67,7 +70,7 @@ function essayer(m, j, F, c, vers, R, allure = 1, ouvre = 0) {
   ballonDans(m, T.t, eA); versDepart(R, eA.x, eA.z, eA);
   vuDuCorps(P, T.t, T.ici[0], T.ici[1], eB);
   const ex = eA.x - eB.x, ez = eA.z - eB.z, lx = Math.min(0.24, 0.65 * T.t);
-  R.ex = clamp(ex, -lx, lx); R.ez = clamp(ez, -Math.min(0.5, 0.8 * T.t), Math.min(0.8, 0.06 + 1.1 * T.t));
+  R.ex = clamp(ex, -lx, lx); R.ez = clamp(ez, -Math.min(0.5, 0.8 * T.t), Math.min(F.elan ?? 0.8, 0.06 + 1.1 * T.t));
   const reste = hypot(ex - R.ex, ez - R.ez), s = hypot(j.v.x, j.v.z);
   const e = phasePied(j.phase, c > 0 ? 0 : 1) - F.entree.phase, hors = Math.max(0, Math.abs(e - Math.floor(e + 0.5)) - F.entree.jeu);
   R.reste = reste; R.avance = ez;
@@ -80,7 +83,8 @@ function grille(F) {
   let G = GRILLES.get(F);
   if (!G) {
     const n = Math.ceil((F.duree + 0.25) / H), col = (K, c) => Float64Array.from({ length: n }, (_, i) => courbe(K, (i + 0.5) * H, c));
-    G = { n, k: col(F.vitesse, 1), v: col(F.vitesse, 2), l: col(F.cote, 1), a: col(F.tourne, 1), x: new Float64Array(n + 1), z: new Float64Array(n + 1), cap: new Float64Array(n + 1) };
+    const S = F.sort;
+    G = { n, k: col(F.vitesse, 1), v: col(F.vitesse, 2), k2: S && col(S, 1), v2: S && col(S, 2), l: col(F.cote, 1), a: col(F.tourne, 1), x: new Float64Array(n + 1), z: new Float64Array(n + 1), cap: new Float64Array(n + 1) };
     GRILLES.set(F, G);
   }
   return G;
@@ -93,11 +97,12 @@ function grille(F) {
 const VIRE = 7, FREINE = 13;
 function place(m, R, o) {
   const F = R.F, G = grille(F), b = m.balle, s = allureFigure(R.s0), sn = sin(R.h0), cs = cos(R.h0), T = F.touches, Tr = F.trompe;
-  let x = 0, z = 0; const ex = R.ex, ez = R.ez, t0 = T[0].t;
+  let x = 0, z = 0; const ex = R.ex, ez = R.ez, t0 = T[0].t, so = sin(R.out), co = cos(R.out);
   for (let i = 0; i < G.n; i++) {
     const a = R.out * G.a[i], sa = sin(a), ca = cos(a), vf = s * G.k[i] + G.v[i], r = Math.min(1, (i * H) / t0);
     G.x[i] = x + ex * r; G.z[i] = z + ez * r; G.cap[i] = a;
-    x += (sa * vf + ca * G.l[i]) * H; z += (ca * vf - sa * G.l[i]) * H;
+    if (G.k2) { const v2 = s * G.k2[i] + G.v2[i]; x += (so * v2 + ca * G.l[i]) * H; z += (vf + co * v2 - sa * G.l[i]) * H; }
+    else { x += (sa * vf + ca * G.l[i]) * H; z += (ca * vf - sa * G.l[i]) * H; }
   }
   // un point vu du corps à l'instant t (le corps, entre deux échantillons)
   const vu = (t, px, pz) => {
@@ -121,7 +126,7 @@ function place(m, R, o) {
     const u = tb > ta ? (t - ta) / (tb - ta) : 1, px = ax + (bx - ax) * u, pz = az + (bz - az) * u, dx = px - ox, dz = pz - oz, d = hypot(dx, dz);
     // (le corps entre eux deux : il ne voit plus le ballon)
     const cx = G.x[i] - ox, cz = G.z[i] - oz, dc = hypot(cx, cz), cache = d > dc && dx * cx + dz * cz > 0.85 * d * dc ? 0.35 : 0;
-    pire = Math.min(pire, d + cache, dc + 0.15);
+    pire = k && T[Math.min(k, T.length) - 1].leve ? Math.min(pire, dc + 0.15) : Math.min(pire, d + cache, dc + 0.15); // (levé, il lui passe au-dessus)
     if (Tr && Math.abs(t - Tr.t) < H / 2 && dc < Tr.rayon && -cz > 0.2 * dc - (F.nom === 'roulette' ? 9 : 0)) plante = Math.max(plante, Tr.plante * cru);
     const v = hypot(vx, vz);
     if (plante > 0) { plante -= H; const f = v > 0.6 ? Math.max(0.6, v - FREINE * H) / v : 1; vx *= f; vz *= f; }
@@ -243,9 +248,66 @@ function lancer(m, j, R) {
   m.ev('dribble', { j: j.i, nom: F.nom, cote: R.c });
 }
 
+// (23/12) net : à quelle hauteur il passe au moins au-dessus du défenseur (m) ; derriere : à combien de lui il retombe (essayés dans cet
+// ordre) ; plus : sur combien de temps de plus ou de moins ; cote : du côté où le joueur le contourne
+// de lui ; plante, sourd : le défenseur la regarde passer, puis se retourne ; reprend : à partir d'où il peut la reprendre (part du vol)
+const LEVE = { net: 2.1, vu: 4.4, derriere: [1.2, 1.5, 0.95, 1.9, 2.3, 2.7], plus: [0, 0.12, -0.1], cote: 0.6, plante: 0.5, sourd: 0.85, reprend: 0.62 }, eL = { x: 0, y: 0, z: 0, vol: 1, o: null };
+/**
+ * Un ballon levé depuis (x, y, z) (T.leve : { vol, haut } il est à « haut » m de l'herbe au bout de « vol » s) : il passe au-dessus du
+ * défenseur qu'il a devant lui, hors de portée de sa tête, et retombe derrière, du côté où il le contourne ; personne devant : un peu
+ * devant sa course. Toujours dans le terrain, et là où il peut être à temps. out : l'endroit, le temps de vol, le défenseur.
+ */
+function ouLever(m, j, D, T, x, y, z, out) {
+  const s = hypot(j.v.x, j.v.z), sn = sin(D.h0), cs = cos(D.h0), a = D.h0 + D.c * D.out, { vol, haut } = T.leve;
+  let o = null, dist = 0, ux = sin(a), uz = cos(a);
+  for (const q of m.joueurs) {
+    if (q.e === j.e || q.absent || q.mode === 'sol') continue;
+    const rx = q.p.x + 0.3 * q.v.x - x, rz = q.p.z + 0.3 * q.v.z - z, d = hypot(rx, rz);
+    if (d > 0.3 && d < LEVE.vu && rx * sn + rz * cs > 0.72 * d && (!o || d < dist)) { o = q; dist = d; ux = rx / d; uz = rz / d; }
+  }
+  const court = 2.4 + 0.85 * s * vol, bx = BX - 0.6, bz = LB - 0.8, k0 = o ? LEVE.cote * D.c : 0; let bon = Infinity;
+  for (const p of LEVE.plus) for (const w of o ? LEVE.derriere : [0]) {
+    const h = vol + p, L = o ? dist + w : Math.max(T.leve.mini ?? 1.9, s + (T.leve.plus ?? 0.4)) * h, vh = L / h, vy = (haut - y) / h + (G * h) / 2;
+    const px = x + ux * L + uz * k0, pz = z + uz * L - ux * k0;
+    let cout = 2 * Math.abs(p) + (o ? 0.5 * Math.abs(w - (T.leve.loin ?? 1.2)) : 0) + 2 * Math.max(0, L - court) + 3 * (Math.max(0, Math.abs(px) - bx) + Math.max(0, Math.abs(pz) - bz));
+    if (o) for (const e of [-0.28, 0.28]) { const q = Math.max(0, (dist + e) / vh); cout += 6 * Math.max(0, LEVE.net - (y + vy * q - 0.5 * G * q * q)); }
+    for (const q of m.joueurs) if (q.e !== j.e && !q.absent && q !== o && q.mode !== 'sol') cout += 1.5 * Math.max(0, 1.7 - hypot(q.p.x + 0.4 * q.v.x - px, q.p.z + 0.4 * q.v.z - pz)); // (pas dans les pieds d'un autre)
+    if (cout < bon) { bon = cout; out.x = clamp(px, -bx, bx); out.z = clamp(pz, -bz, bz); out.y = haut; out.vol = h; out.o = o; }
+  }
+  return out;
+}
+/** Le pied le lâche : il s'envole. Le défenseur est planté, et trop tard pour le reprendre de la tête ; le joueur court le chercher. */
+function lever(m, j, D, T) {
+  const b = m.balle, sn = sin(D.h0), cs = cos(D.h0);
+  ouLever(m, j, D, T, b.p.x, b.p.y, b.p.z, eL);
+  b.w.x = b.w.y = b.w.z = 0; lancerVers(b, eL.x, eL.y, eL.z, eL.vol);
+  b.possesseur = null; b.recepteur = j.i; D.envol = m.t; j.horsAimant = m.t + 0.3; j.leveT = m.t + LEVE.reprend * eL.vol;
+  // (il court dessous, en contournant celui qu'il vient de lober : pont.js, sousElle)
+  const q = eL.o, rx = (q ? q.p.x : eL.x) - b.p.x, rz = (q ? q.p.z : eL.z) - b.p.z, L = hypot(rx, rz) || 1;
+  j.pont = { o: q ? q.i : null, c: D.c, ux: rx / L, uz: rz / L, t: m.t, non: 0, leve: true };
+  for (const o of m.joueurs) {
+    if (o.e === j.e || o.gardien || o.absent || o.mode !== 'loco') continue;
+    const rx = o.p.x - j.p.x, rz = o.p.z - j.p.z, d = hypot(rx, rz);
+    if (o === q || (d < 3.2 && rx * sn + rz * cs > 0.2 * d)) { const k = credule(m, j, o); o.plante = Math.max(o.plante, LEVE.plante * k); o.recup = Math.max(o.recup, LEVE.sourd * k); }
+  }
+  m.ev('sombrero', { j: j.i, nom: D.nom });
+}
+
+/**
+ * Où est le ballon h s après le début d'une touche qui le roule le long de l'autre jambe, plantée devant lui (T.guide) : monde ; out.y sa
+ * hauteur. ox, oz : de combien un défenseur a retenu son corps depuis ; le ballon reste contre sa jambe, il ne part pas sans lui.
+ */
+export function guider(D, T, h, out) {
+  const G0 = D.guide, u = Math.min(h, T.guide[T.guide.length - 1][0]), a = D.h0 + D.c * D.out * courbe(D.F.tourne, T.t), x = D.c * courbe(T.guide, u, 1), z = courbe(T.guide, u, 3);
+  out.x = G0.x + G0.ox + cos(a) * x + sin(a) * z; out.z = G0.z + G0.oz - sin(a) * x + cos(a) * z; out.y = courbe(T.guide, u, 2);
+  return out;
+}
+
 /** Où la touche T envoie le ballon (vitesse, m/s) s'il part de (x, z) à (vx, vz) : là où la fiche veut le trouver ensuite. */
-function viser(j, D, t, T, x, z, vx, vz, out) {
+function viser(m, j, D, t, T, x, z, vx, vz, out) {
   const tient = T.tient ?? 0, te = T.t + tient;
+  if (T.leve) { ouLever(m, j, D, T, x, T.y ?? BALLON.R, z, eL); out.x = (eL.x - x) / eL.vol; out.z = (eL.z - z) / eL.vol; out.y = (eL.y - (T.y ?? BALLON.R)) / eL.vol + (G * eL.vol) / 2; return out; }
+  if (T.guide) { out.x = sin(D.h0); out.z = cos(D.h0); return out; }
   if (T.v) {
     auPlan(D.plan, te, eC);
     const a = D.h0 + D.c * eC.cap, f = T.v[0] * allureFigure(D.s0) + T.v[2], l = D.c * T.v[1];
@@ -269,7 +331,7 @@ function viser(j, D, t, T, x, z, vx, vz, out) {
  * À quel point o croit au geste de j (1 : comme tout le monde) : son équipe (m.force, 1,45 au plus dur), la ruse de l'un (DRI),
  * la lecture de l'autre (DEF). Les dribbles, le crochet, le sombrero et la feinte de frappe (monde.js) passent tous par là.
  */
-export function credule(m, j, o) { return clamp(1.6 - 0.6 * m.force[o.e], 0.6, 1.15) * j.k.ruse * o.k.lecture; }
+export function credule(m, j, o) { return clamp(1.6 - 0.6 * m.force[o.e], 0.6, 1.15) * j.k.ruse * o.k.lecture * (1 - USURE.dribble * j.usure); }
 
 /** Ce que le geste fait à ceux qui y croient : ils partent du mauvais côté, plantés un instant ; pas deux fois au même geste. */
 function tromper(m, j, D) {
@@ -303,10 +365,12 @@ export function pasFigure(m, j) {
     const x = eA.x, z = eA.z, avant = D.k ? F.touches[D.k - 1] : null;
     if (h < 0.3 && (!avant || t > avant.t + (avant.tient ?? 0) + 0.02)) {
       const dv = hypot(b.v.x, b.v.z), ralenti = dv > 0.1 ? Math.max(0, 1 - (BALLON.muRoule * G * h) / dv) : 0;
-      viser(j, D, t, T, x, z, b.v.x * ralenti, b.v.z * ralenti, eV);
-      let ix = eV.x - b.v.x * ralenti, iz = eV.z - b.v.z * ralenti; const L = hypot(ix, iz) || 1; ix /= L; iz /= L;
-      if (D.dit !== D.k) { D.dit = D.k; annoncer(j, m.t + h, pied, T.surface, x, b.p.y, z, ix, iz, eV.x, eV.z); j.ct.tient = T.tient ?? 0; }
-      else { const c = j.ct; c.t = m.t + h; c.x = x; c.y = b.p.y; c.z = z; c.dx = ix; c.dz = iz; c.vx = eV.x; c.vz = eV.z; }
+      viser(m, j, D, t, T, x, z, b.v.x * ralenti, b.v.z * ralenti, eV);
+      // (levé, ou roulé le long de la jambe : le pied vient de derrière et de dessous, quelle que soit l'allure du ballon)
+      const dessous = T.leve || T.guide; let ix = dessous ? eV.x : eV.x - b.v.x * ralenti, iz = dessous ? eV.z : eV.z - b.v.z * ralenti; const L = hypot(ix, iz) || 1; ix /= L; iz /= L;
+      const y = b.p.y > 0.2 ? hauteurApres(b, h) : b.p.y;
+      if (D.dit !== D.k) { D.dit = D.k; annoncer(j, m.t + h, pied, T.surface, x, y, z, ix, iz, eV.x, eV.z); j.ct.tient = T.tient ?? 0; }
+      else { const c = j.ct; c.t = m.t + h; c.x = x; c.y = y; c.z = z; c.dx = ix; c.dz = iz; c.vx = eV.x; c.vz = eV.z; }
       j.toucheT = m.t + h;
     }
     return;
@@ -314,21 +378,35 @@ export function pasFigure(m, j) {
   if (!D.tenu) {
     // le contact
     const d = hypot(b.p.x - j.p.x, b.p.z - j.p.z);
-    if (d > PORTEE || b.p.y > 0.45) { finirGeste(j); return; }
-    viser(j, D, t, T, b.p.x, b.p.z, b.v.x, b.v.z, eV);
+    if (d > PORTEE || b.p.y > (T.y ?? 0.11) + 0.34) { finirGeste(j); return; }
+    viser(m, j, D, t, T, b.p.x, b.p.z, b.v.x, b.v.z, eV);
     D.tenu = { x0: b.v.x, z0: b.v.z, x1: eV.x, z1: eV.z, t0: t };
-    let ix = eV.x - b.v.x, iz = eV.z - b.v.z; const dv = hypot(ix, iz) || 1; ix /= dv; iz /= dv;
+    let ix = eV.x - b.v.x, iz = eV.z - b.v.z, dv = hypot(ix, iz) || 1; ix /= dv; iz /= dv;
+    if (T.leve) { D.tenu.y0 = b.v.y; D.tenu.y1 = eV.y; const L = hypot(eV.x, eV.z) || 1; ix = eV.x / L; iz = eV.z / L; dv = hypot(dv, eV.y - b.v.y); }
+    if (T.guide) {
+      auPlan(D.plan, t, eC); duDepart(D, eC.x, eC.z, eB); D.guide = { x: b.p.x, z: b.p.z, x0: j.p.x - eB.x, z0: j.p.z - eB.z, ox: 0, oz: 0 }; ix = eV.x; iz = eV.z; dv = 1.5;
+    }
     if (D.dit !== D.k) { D.dit = D.k; annoncer(j, m.t, pied, T.surface, b.p.x, b.p.y, b.p.z, ix, iz, eV.x, eV.z); j.ct.tient = T.tient ?? 0; }
     else { const c = j.ct; c.t = m.t; c.dx = ix; c.dz = iz; c.vx = eV.x; c.vz = eV.z; }
     m.ev('pousse', { j: j.i, v: T.surface === 'semelle' ? 0.4 * dv : dv, pied, raison: 'figure', surface: T.surface });
   }
-  const K = D.tenu, u = T.tient ? clamp((t - K.t0 + PAS) / T.tient, 0, 1) : 1, k = u * u * (3 - 2 * u);
-  b.v.x = K.x0 + (K.x1 - K.x0) * k; b.v.z = K.z0 + (K.z1 - K.z0) * k; b.v.y = Math.min(0, b.v.y);
-  rouler(b); if (T.surface === 'semelle') b.w.y = 0;
-  j.ct.x = b.p.x; j.ct.y = b.p.y; j.ct.z = b.p.z; j.toucheT = m.t;
+  const K = D.tenu; let u = T.tient ? clamp((t - K.t0 + PAS) / T.tient, 0, 1) : 1; const k = u * u * (3 - 2 * u);
+  if (T.guide) {
+    // (23/12) il remonte entre le pied et l'autre jambe : à chaque pas, la vitesse qui le mène au point suivant du chemin
+    const h = t + PAS - T.t; auPlan(D.plan, t, eC); duDepart(D, eC.x, eC.z, eB); D.guide.ox = j.p.x - eB.x - D.guide.x0; D.guide.oz = j.p.z - eB.z - D.guide.z0;
+    guider(D, T, h, eG); u = h / T.guide[T.guide.length - 1][0];
+    b.v.x = clamp((eG.x - b.p.x) / PAS, -9, 9); b.v.y = clamp((eG.y - b.p.y) / PAS, -9, 9); b.v.z = clamp((eG.z - b.p.z) / PAS, -9, 9); b.w.y = b.w.z = b.w.x = 0; b.sol = false;
+  } else {
+    b.v.x = K.x0 + (K.x1 - K.x0) * k; b.v.z = K.z0 + (K.z1 - K.z0) * k;
+    if (T.leve) { b.v.y = K.y0 + (K.y1 - K.y0) * k; b.w.x *= 0.7; b.w.y *= 0.7; b.w.z *= 0.7; b.sol = false; }
+    else { b.v.y = Math.min(0, b.v.y); rouler(b); if (T.surface === 'semelle') b.w.y = 0; }
+  }
+  if (t < T.t + (T.tient ?? 0) + PAS) { j.ct.x = b.p.x; j.ct.y = b.p.y; j.ct.z = b.p.z; }
+  j.toucheT = m.t;
   b.dernier = j.i; b.dernierT = m.t; b.possesseur = j.i; b.recepteur = null; b.tir = null;
-  if (u < 1) return;
+  if (u < 1 - 1e-6) return;
   D.tenu = null; D.k++;
+  if (T.leve) { lever(m, j, D, T); return; }
   // la touche suivante : le corps rattrape ce qui lui manque pour y être
   const N = F.touches[D.k];
   if (N && N.t - t > 0.07) {
@@ -344,14 +422,15 @@ export function pasFigure(m, j) {
 /** La figure vient de finir : la conduite reprend, le ballon file déjà dans la bonne direction. */
 export function finFigure(m, j, g) {
   const D = g.donnees, T = D.F.touches[D.F.touches.length - 1], fini = D.k >= D.F.touches.length;
-  if (j.mode !== 'loco' || !fini) return;
+  if (j.mode !== 'loco' || !fini || D.envol != null) return;
   j.cdT = m.t; j.cdU = enrouler(D.h0 + D.c * D.out); j.cdPrevu = null;
   j.cdSuite = m.t + (T.va ? Math.max(0.05, T.va[0] - g.t) : 0.1);
 }
 
-/** Il a perdu le ballon en plein geste : le corps finit son mouvement, 0,2 s au plus. */
+/** Il a perdu le ballon en plein geste : le corps finit son mouvement, 0,2 s au plus. (Il l'a levé, il est en l'air : rien n'est perdu.) */
 export function figurePerdue(m, j) {
-  const D = j.g.donnees;
+  const D = j.g.donnees, b = m.balle;
+  if (D.envol != null && b.dernier === j.i && b.garde == null) return;
   D.perdu ??= m.t;
   if (m.t - D.perdu > 0.2) finirGeste(j);
 }

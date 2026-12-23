@@ -9,7 +9,8 @@
 // pied du panneau (pied : la tactique, et la touche qui masque le panneau). Rien n'est recopié ici.
 //
 //   - L'appareil et la phase viennent du match (lib/jeu/match.js, etat.panneau) : la manette de l'équipe (Xbox ou
-//     PlayStation), le clavier ou le pouce ; attaque balle au pied, balle libre, défense.
+//     PlayStation), le clavier ou le pouce ; attaque balle au pied, balle libre, défense, son gardien en main (23/12 : la
+//     ligne « Gardien » de la défense reste pâle tant que l'autre équipe n'approche pas).
 //   - Un modificateur tenu (L1, R1, R2, L2) : chaque touche de face prend sa variante (L1 tenu : ✕ une-deux, ○ piqué, □
 //     centre lobé, △ profondeur lobée), le modificateur s'affiche en tête, les autres lignes pâlissent. Les lignes ne
 //     bougent pas : seuls les noms changent.
@@ -29,9 +30,10 @@ import { Boutons } from "./touches";
 export type InfoPanneau = {
   e: number;
   appareil: "xbox" | "playstation" | "clavier" | "pouce";
-  phase: "attaque" | "libre" | "defense";
+  phase: "attaque" | "libre" | "defense" | "gardien";
   mod: "L1" | "R1" | "R2" | "L2" | null;
   numero: number | null;
+  gardien?: boolean;
 };
 type Ligne = {
   id: string; partie: string; action: string; xbox: string; ps: string; clavier: string; pouce: string;
@@ -59,7 +61,7 @@ function nomModificateur(mod: string, a: InfoPanneau["appareil"]) {
 }
 
 /** Ce que montre le panneau pour une phase, un appareil et un modificateur tenu (pur : lu par le banc). */
-export function contenuPanneau(phase: InfoPanneau["phase"], appareil: InfoPanneau["appareil"], mod: InfoPanneau["mod"]) {
+export function contenuPanneau(phase: InfoPanneau["phase"], appareil: InfoPanneau["appareil"], mod: InfoPanneau["mod"], gardien = true) {
   const rang = (l: Ligne) => l.panneau?.[phase] ?? 99;
   const dans = LIGNES.filter((l) => l.panneau?.[phase] != null).sort((a, b) => rang(a) - rang(b));
   const variantes = dans.filter((l) => MOD.test(l.ps));
@@ -82,6 +84,7 @@ export function contenuPanneau(phase: InfoPanneau["phase"], appareil: InfoPannea
     return { id: v?.id ?? l.id, touches: colonne(l, appareil), nom: (v ?? l).court ?? (v ?? l).action, charge: !pouce && !!(v ?? l).charge, terne: false };
   });
   if (modActif) lignes.forEach((x, i) => { x.terne = x.id === base[i].id; });
+  if (!gardien) lignes.forEach((x) => { if (x.id === "gardien") x.terne = true; });
   const pied: Vue[] = dans
     .filter((l) => l.pied && colonne(l, appareil) !== "—")
     .map((l) => ({ id: l.id, touches: colonne(l, appareil), nom: l.court ?? l.action, charge: false, terne: false }));
@@ -129,7 +132,7 @@ function GestePouce({ texte }: { texte: string }) {
 /** Les rangées, dans une grille (touche, nom, jauge) : les noms s'alignent quelle que soit la largeur des touches. */
 function Rangees({ vues, appareil, className }: { vues: Vue[]; appareil: InfoPanneau["appareil"]; className?: string }) {
   return (
-    <ul className={cn("grid grid-cols-[auto_auto_auto] items-center gap-x-2 gap-y-[3px]", className)}>
+    <ul className={cn("grid grid-cols-[auto_auto_auto] content-start items-center gap-x-2 gap-y-[3px]", className)}>
       {vues.map((v) => (
         // (une touche faite de trois boutons ou plus, « LB RB RT », « I J K L » : la rangée prend toute la largeur, son nom
         // juste après, pour ne pas élargir la colonne des touches de tout le panneau)
@@ -153,7 +156,7 @@ function Rangees({ vues, appareil, className }: { vues: Vue[]; appareil: InfoPan
 }
 
 function Panneau({ info, onBasculer }: { info: InfoPanneau; onBasculer: () => void }) {
-  const c = contenuPanneau(info.phase, info.appareil, info.mod);
+  const c = contenuPanneau(info.phase, info.appareil, info.mod, info.gardien !== false);
   return (
     <div
       role="button"

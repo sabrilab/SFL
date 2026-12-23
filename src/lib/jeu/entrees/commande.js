@@ -32,13 +32,17 @@
 //   défense : □/X tacle (glissé) ; ○/B récupérer du pied, sans tacler (maintenu : l'épaule, et derrière le porteur le
 //             tirage de maillot) ; ✕/A maintenu pressing ; R1/RB maintenu pressing d'un coéquipier ; △/Y maintenu
 //             sortie du gardien ; L1/LB changer vers le plus proche du ballon (R2 ne change jamais de joueur) ; stick
-//             droit poussé : prendre le joueur de ce côté
+//             droit poussé : prendre le joueur de ce côté ; (23/12) R3 : prendre son gardien, quand l'autre équipe approche
+//   gardien en main (23/12, sim/main-gardien.js) : stick gauche se placer ; ✕/A ou ○/B plonger du côté du stick ; stick droit
+//             poussé : plonger de ce côté ; △/Y maintenu sortir ; L1/LB ou R3 rendre la main. La balle dans ses mains :
+//             l'attaque (✕ à la main au partenaire visé, ○ □ au pied)
 //   la croix (bola-app#32, lot B) : ↑ pressing haut, ↓ bloc bas, ← / → équilibre (le plan de l'équipe, sim/tactique.js)
 //   Menu/Options : pause ; Vue/Share : les touches (lus par la page, pas ici)
 import { JEU, BUT_DL, butDe } from '../sim/constantes.js';
 import { creerLecteur, oublierLecteur, lireGesteStick, zoneMorte } from './geste-stick.js';
 export { zoneMorte };
 import { porteur } from '../sim/gestes.js';
+import { gardienPossible } from '../sim/main-gardien.js';
 
 /** Une gâchette lue en analogique, zone morte 0,08 remise à l'échelle. */
 export const gachette = (v) => (v > 0.08 ? Math.min(1, (v - 0.08) / 0.92) : 0);
@@ -105,10 +109,11 @@ export function libreSol(M, j, dMin = 0.9) {
  * contrôle du code) : 'attaque' si elle a la balle, si son gardien la tient, ou si sa passe, son centre ou sa frappe est
  * en route (receveur de l'équipe, tir de l'équipe, ou balle en l'air qu'elle vient de jouer : D4 du contrôle du jeu,
  * ○ appuyé tôt sur un centre devenait « récupérer ») ; 'libre' si son joueur tenu est à moins de 3,5 m d'une balle
- * libre ; 'defense' sinon.
+ * libre ; 'defense' sinon. (23/12) 'gardien' : il tient son gardien, sans la balle dans les mains.
  */
 export function phaseDe(M, e) {
   const p = porteur(M), bl = M.balle;
+  if (M.mainG?.[e]?.on && bl.garde == null) return 'gardien';
   if (p) return p.e === e ? 'attaque' : 'defense';
   if (bl.garde != null) return M.joueurs[bl.garde]?.e === e ? 'attaque' : 'defense';
   if ((bl.recepteur != null && M.joueurs[bl.recepteur]?.e === e) || bl.tir?.e === e) return 'attaque';
@@ -171,7 +176,8 @@ export function oublier(cmd) {
  */
 /** L'équipe e attaque-t-elle (phaseDe : elle a la balle ou sa passe est en route, ou une balle libre est près d'elle) ? */
 export function enAttaque(M, e) {
-  return phaseDe(M, e) !== 'defense';
+  const ph = phaseDe(M, e);
+  return ph === 'attaque' || ph === 'libre';
 }
 
 /** (correctifs #26) Le joueur j est-il collé dans le dos du porteur p (à moins de 0,95 m, derrière sa course) ? */
@@ -212,7 +218,7 @@ export function lireManette(cmd, etat, t, M, e, versJeu) {
   const dirStick = st.amp > 0.3 ? versJeu(sx, sy) : null;
 
   const p = porteur(M);
-  const attaque = enAttaque(M, e);
+  const enMain = phaseDe(M, e) === 'gardien', attaque = !enMain && enAttaque(M, e);
   const lt = gachette(b[B.LT] ?? 0) > 0.3;
   const sortir = (a) => { cmd.attente = a; cmd.dernier = a; };
   // (22/12, Sabri : « lorsqu'on clique sur dribble […] des dribbles qui soient choisis aléatoirement ») la simulation choisit
@@ -296,12 +302,25 @@ export function lireManette(cmd, etat, t, M, e, versJeu) {
       if (J.t0 == null) J.t0 = t;
       if (t - J.t0 >= 0.4 && t >= J.prochain && !cmd.attente) { sortir({ type: 'jongle', commande: 'jongle' }); J.prochain = t + 0.3; }
     } else J.t0 = null;
+    // (23/12) une balle libre près d'eux, un tir en route : R3 prend aussi le gardien
+    if (bas(B.R3) && p !== j && gardienPossible(M, e)) sortir({ type: 'gardien', commande: 'gardien' });
+  } else if (enMain) {
+    // (23/12) le gardien en main : il plonge du côté du stick, ou du doigt glissé depuis le bouton de l'écran
+    cmd.jauge = null; cmd.p = 0; cmd.r3 = null; cmd.lache = null; cmd.uneDeux = null;
+    oublierLecteur(cmd.lecteur);
+    it.sortie = tenu(B.Y);
+    const plonger = (g) => sortir({ type: 'plonger', commande: 'plonger', dx: g?.x ?? 0, dz: g?.z ?? 0 });
+    if (nouveau) plonger(Dr.x || Dr.y ? versJeu(Dr.x, -Dr.y) : dirStick);
+    else if (bas(B.A) || bas(B.B)) plonger(dirStick);
+    if (bas(B.R3)) sortir({ type: 'gardien', commande: 'gardien' });
+    if (bas(B.LB)) cmd.changer = true;
   } else {
     // en défense, une jauge ou un geste commencés en attaque sont perdus ; le une-deux, seulement si l'adversaire a la
     // balle (pendant la passe, personne ne l'a)
     cmd.jauge = null; cmd.p = 0; cmd.r3 = null; cmd.lache = null;
     if (p && p.e !== e) cmd.uneDeux = null;
     oublierLecteur(cmd.lecteur);
+    if (bas(B.R3)) sortir({ type: 'gardien', commande: 'gardien' });
     it.contenir = lt;
     it.presse = tenu(B.A);
     it.charge = tenu(B.B);
@@ -334,13 +353,14 @@ export function lireManette(cmd, etat, t, M, e, versJeu) {
       if (!ge.actif) {
         ge.actif = true;
         const g = versJeu(rs.x, rs.y);
-        cmd.changer = { dx: g.x, dz: g.z };
+        if (enMain) sortir({ type: 'plonger', commande: 'plonger', dx: g.x, dz: g.z });
+        else cmd.changer = { dx: g.x, dz: g.z };
       }
     } else if (rs.amp < 0.3) ge.actif = false;
   }
 
   // L3 (stick gauche cliqué) : la percée, en attaque comme en défense (un cran d'élan ; sim/monde.js, percee)
-  if (bas(B.L3) && j && !cmd.attente) sortir({ type: 'percee' });
+  if (bas(B.L3) && j && !enMain && !cmd.attente) sortir({ type: 'percee' });
 
   for (let i = 0; i < 17; i++) prec[i] = b[i] ?? 0;
   return it;

@@ -50,13 +50,16 @@ import { creerEffectifs, poserJoueur, pasSouffle, souffler, entraineur, ordonner
 import { majPhases } from './phases.js';
 import { creerCorps, pasCorps, libre, lancerGeste, finirGeste, clamp, impactDe, duree, enrouler, racineA, versMonde } from './corps.js';
 import { creerBalle, pasBalle, antiBlocage, poserBalle } from './ballon.js';
-import { adversaireProche, attendreControle, enPrise, lacherPrise, laisserVenir, oublierControles, pasPourLui, pasPrise, preparerPrises, pasConduite, pasControle, peutControler, demanderFrappe, pasDemande, conduitEncore, feindreTir, pasFrappe, porteur, vaJouer, pasAnticipation, estFrappe, gestePrise, prendreBalle, rouler, programmer, pasProgramme, marquerTouche, vitesseTouche, amortir, poserPied, noterVeut, annulerTouche, chasser, rencontre, donnerVif } from './gestes.js';
+import { adversaireProche, attendreControle, enPrise, lacherPrise, laisserVenir, oublierControles, pasPourLui, pasPrise, preparerPrises, pasConduite, pasControle, peutControler, demanderFrappe, pasDemande, chargerArret, conduitEncore, feindreTir, pasFrappe, porteur, vaJouer, pasAnticipation, estFrappe, gestePrise, prendreBalle, rouler, programmer, pasProgramme, marquerTouche, vitesseTouche, amortir, poserPied, noterVeut, annulerTouche, chasser, rencontre, donnerVif } from './gestes.js';
 import { pasCorpsACorps, desequilibrer, demeler, balleCorps, preparerContres } from './contacts.js';
 import { demanderTacle, pasTacle } from './tacles.js';
 import { pasGardien, pasCorpsGardien, contactGardien, tenirBalle, donnerAuGardien } from './gardien.js';
-import { pasIA, intentionVide, conduire, aller, contourner, auDevant } from './ia.js';
+import { pasIA, intentionVide, conduire, aller, contourner, auDevant, jouerArret, presseurDe } from './ia.js';
+import { ouvrirArret, placerCorner, placerGardienCorner, placerTireur, viserArret } from './arrets.js';
 import { pasIADuel } from './duel.js';
-import { gardeAuto } from './defense.js';
+import { AUTO, cadrer, suivreSeul } from './defense.js';
+import { USURE, majUsure, oublierUsure, usureVide } from './usure.js';
+import { basculerGardien, gardienDe, mainsVides, tientGardien } from './main-gardien.js';
 import { pasBouclier, protegeAuto } from './bouclier.js';
 import { demanderFigure, pasDribble, pasFigure, finFigure, figurePerdue, credule } from './dribbles.js';
 import { demanderPont, pasPont, jouerPont } from './pont.js';
@@ -90,6 +93,7 @@ export function creerMonde({ graine = 1, duree = JEU.duree, humains = [true, fal
     humains: [...humains], aides: [...aides],
     controle: [null, null],   // le joueur que joue chaque humain (index), null pour l'IA
     changeT: [-9, -9],
+    usure: usureVide(), mainG: mainsVides(), mainLibre: [false, false], lacheT: [-9, -9], // (23/12) la défense automatique : le stick est lâché ; depuis quand
     choixT: [-9, -9],         // le dernier changement de joueur demandé (LB / L1, stick droit) : la main ne bouge plus seule 1,5 s
     renfort: [false, false],  // l'humain demande le pressing d'un coéquipier (RB / R1 en défense)
     sortie: [false, false],   // l'humain demande la sortie de son gardien (Y / △ maintenu en défense)
@@ -100,7 +104,9 @@ export function creerMonde({ graine = 1, duree = JEU.duree, humains = [true, fal
       fautes: 0, avantages: 0, coupsFrancs: 0, touches: 0, corners: 0, sortiesBut: 0, tirages: 0, contresTacle: 0, uneDeux: 0, aeriens: 0, appels: 0 },
     avantage: null,           // une faute notée : l'arbitre regarde l'avantage (pasAvantage)
     hors: null,               // (14/12) la balle sortie de l'aire de jeu : un court temps mort, puis touche, corner ou sortie de but
-    arret: null,              // un coup franc : la balle posée, les adversaires à 3 m (pasArret)
+    arret: null,              // la balle arrêtée : corner, touche, coup franc (pasArret, sim/arrets.js)
+    coin: null,               // le corner qu'on vient de jouer, le temps du vol de son centre (ia.js)
+    derniere: -9,             // jusqu'à quand une action née d'un corner ou d'un coup franc se joue, le temps écoulé
     passes: [],               // les deux dernières passes { de, a, t } (une-deux)
     elan: [0, 0],             // la jauge d'élan de chaque équipe, de 0 à 1 (constantes.js, ELAN)
     elanGesteT: [-9, -9],     // le dernier geste technique qui a rapporté de l'élan (un geste toutes les 1,5 s au plus)
@@ -231,8 +237,10 @@ export function engagement(m, e) {
     if (!m.humains[eq]) { m.controle[eq] = null; continue; }
     m.controle[eq] = eq === e ? porteurE.i : m.joueurs.find((j) => j.e === eq && j.role === 'A').i;
   }
+  for (const G of m.mainG) { G.on = false; G.loin = 0; }
+  oublierUsure(m); m.lacheT[0] = m.lacheT[1] = -9;
   m.buteur = null;
-  m.avantage = null; m.arret = null; m.ecart = null; m.hors = null; m.passes.length = 0;
+  m.avantage = null; m.arret = null; m.coin = null; m.ecart = null; m.hors = null; m.passes.length = 0;
   // (bola-app#32, lot B) l'engagement : l'équipe qui engage a la balle, sans transition en cours
   m.possession = { e, t: m.t, perte: [-9, -9], recup: [-9, -9], pertePos: [null, null] };
 }
@@ -264,13 +272,16 @@ function majControle(m) {
     if (!m.humains[e]) { m.controle[e] = null; continue; }
     // (une scène de capture tient la main sur un joueur choisi)
     if (m.controleFixe?.[e] != null) { m.controle[e] = m.controleFixe[e]; continue; }
-    const c = m.controle[e];
-    if (p && p.e === e && !p.gardien) { if (c !== p.i) { m.controle[e] = p.i; m.changeT[e] = m.t; } continue; }
-    if (b.recepteur != null && m.joueurs[b.recepteur].e === e && !m.joueurs[b.recepteur].gardien) { m.controle[e] = b.recepteur; continue; }
+    const c = m.controle[e], G = m.mainG[e];
+    // (23/12) son gardien a la balle dans les mains : c'est lui qu'il tient, pour choisir à qui il la donne (main-gardien.js)
+    if (b.garde != null && m.joueurs[b.garde].e === e) { if (c !== b.garde) { m.controle[e] = b.garde; m.changeT[e] = m.t; } G.on = false; continue; }
+    if (p && p.e === e && !p.gardien) { if (c !== p.i) { m.controle[e] = p.i; m.changeT[e] = m.t; } G.on = false; continue; }
+    if (b.recepteur != null && m.joueurs[b.recepteur].e === e && !m.joueurs[b.recepteur].gardien) { m.controle[e] = b.recepteur; G.on = false; continue; }
+    if (tientGardien(m, e)) { const k = gardienDe(m, e); if (c !== k.i) { m.controle[e] = k.i; m.changeT[e] = m.t; } continue; }
     const cur = m.joueurs[c ?? 0];
     // (14/12, parties jouées au doigt : le joueur tenu restait jusqu'à 3 s au sol, la balle libre à 40 cm de lui) un
-    // joueur tombé rend la main tout de suite au coéquipier debout le plus près de la balle
-    const aTerre = cur.mode === 'sol';
+    // joueur tombé rend la main tout de suite au coéquipier debout le plus près de la balle (23/12 : le gardien aussi)
+    const aTerre = cur.mode === 'sol' || cur.gardien;
     if (!aTerre && (m.t - m.changeT[e] < 0.6 || m.t - m.choixT[e] < 1.5)) continue;
     let best = cur, bd = aTerre ? Infinity : hypot(cur.p.x - b.p.x, cur.p.z - b.p.z);
     for (const j of m.joueurs) {
@@ -304,9 +315,21 @@ export function changerJoueur(m, e, dir = null) {
     if (sc > bs) { bs = sc; best = o; }
   }
   if (!best) return false;
+  m.mainG[e].on = false;
   m.controle[e] = best.i; m.changeT[e] = m.t; m.choixT[e] = m.t;
   m.ev('changer', { e, j: best.i });
   return true;
+}
+
+/**
+ * (23/12) En défense, le stick lâché depuis un instant, aucune touche : le joueur qu'on tient suit le porteur, ou tient sa place, tout
+ * seul (la défense automatique, sim/defense.js). Avec les aides seulement ; dès que le stick bouge, il obéit.
+ */
+function laisseFaire(m, e, src) {
+  if (!src || m.aides[e] < 1 || m.controle[e] == null || m.joueurs[m.controle[e]].gardien) return false;
+  if ((src.allure ?? 0) > AUTO.repos || src.sprint > 0.2 || src.action || src.presse || src.contenir || src.charge || src.tire || src.protege) { m.lacheT[e] = m.t; return false; }
+  const b = m.balle, p = porteur(m), q = p ?? (b.garde != null ? m.joueurs[b.garde] : b.recepteur != null ? m.joueurs[b.recepteur] : null);
+  return (q ? q.e !== e : m.possession?.e !== e) && m.t - m.lacheT[e] >= AUTO.attend;
 }
 
 /** Le pressing (A / ✕ maintenu en défense) : le joueur va au porteur, ou à la balle, au trot plein et plus. */
@@ -378,6 +401,7 @@ function agir(m, j) {
   }
   if (!a) return;
   j.int.action = null;
+  if (a.type === 'gardien' || a.type === 'plonger') return; // (celles du gardien en main : main-gardien.js, gardien.js)
   const p = porteur(m);
   // (bola-app#32, lot A) une action d'humain porte sa commande (id de touches.js) et se charge : la simulation le sait
   if (humain && a.type !== 'tacle' && !a.humain) a = { ...a, humain: true };
@@ -786,7 +810,7 @@ function coupFranc(m, A) {
   for (const j of m.joueurs) { j.demande = null; j.file = null; if (j.tireCible != null) { j.tireCible = null; j.tireT = 0; } }
   poserBalle(b, pt.x, pt.z);
   b.garde = null; b.tir = null; b.recepteur = null; b.possesseur = tireur.i; b.dernier = tireur.i; b.dernierT = m.t;
-  m.arret = { t: JEU.coupFranc.pause, age: 0, x: pt.x, z: pt.z, e: A.e, tireur: tireur.i };
+  arreter(m, { genre: 'coupFranc', x: pt.x, z: pt.z, e: A.e, tireur: tireur.i });
   m.stats.coupsFrancs++;
   m.ev('coupFranc', { e: A.e, j: tireur.i, x: pt.x, z: pt.z });
 }
@@ -811,7 +835,7 @@ function horsJeu(m) {
   let H;
   if (coteZ) {
     const s = Math.sign(p.z), def = butDe(0) * s > 0 ? 0 : 1;
-    if (eD === def) H = { genre: 'corner', e: 1 - def, x: (Math.sign(p.x) || 1) * (lx - 0.15), z: s * (LB - 0.15), t: 0.55 };
+    if (eD === def) H = { genre: 'corner', e: 1 - def, x: (Math.sign(p.x) || 1) * (lx - JEU.arrets.rentre), z: s * (LB - JEU.arrets.rentre), t: 0.55 };
     else H = { genre: 'sortieBut', e: def, x: 0, z: s * (LB - 1), t: 0.7 };
   } else {
     H = { genre: 'touche', e: 1 - eD, x: Math.sign(p.x) * (lx - 0.1), z: clamp(p.z, -LB + 1, LB - 1), t: 0.4 };
@@ -896,33 +920,42 @@ function remise(m, H) {
   for (const j of m.joueurs) { j.demande = null; j.file = null; if (j.tireCible != null) { j.tireCible = null; j.tireT = 0; } }
   poserBalle(b, H.x, H.z);
   b.garde = null; b.tir = null; b.recepteur = null; b.possesseur = tireur.i; b.dernier = tireur.i; b.dernierT = m.t;
-  m.arret = { t: JEU.coupFranc.pause, age: 0, x: H.x, z: H.z, e: H.e, tireur: tireur.i, genre: H.genre, file: H.file };
+  arreter(m, { genre: H.genre, x: H.x, z: H.z, e: H.e, tireur: tireur.i, file: H.file });
   if (H.genre === 'corner') m.stats.corners++; else m.stats.touches++;
   m.ev(H.genre, { e: H.e, j: tireur.i, x: H.x, z: H.z });
 }
 
+/** La balle est posée (corner, touche, coup franc) : chacun sa place (sim/arrets.js) ; le tireur est à l'humain de son équipe. */
+function arreter(m, A) {
+  m.arret = A; ouvrirArret(m, A);
+  m.ecart = { e: 1 - A.e, x: A.x, z: A.z, tireur: A.tireur }; // (tant qu'elle n'est pas jouée, les adversaires n'y touchent pas)
+  if (m.humains[A.e]) { if (m.controle[A.e] !== A.tireur) m.changeT[A.e] = m.t; m.controle[A.e] = A.tireur; }
+}
+
 /**
- * Pendant le coup franc : la balle reste posée ; le tireur vient derrière elle, les adversaires reculent à 3 m, les
- * coéquipiers se placent (IA), les gardiens restent dans leur but. Fin : la pause passée, le tireur à la balle et les adversaires à 3 m (4,5 s au
- * plus, 6 s si un adversaire n'est pas encore à 2,4 m) ; ensuite les adversaires restent à 3 m (tenirEcart) tant qu'elle n'est pas jouée.
+ * (23/12) Pendant la balle arrêtée (sim/arrets.js) : elle ne bouge pas tant qu'un pied ne l'a pas frappée. Le tireur va derrière elle, les
+ * adversaires reculent à 3 m, les coéquipiers se placent (au corner, chacun sa place ; sinon, l'IA), les gardiens restent dans leur but.
+ * Prêt : la pause passée, le tireur à sa place et les adversaires à 3 m (4,5 s au plus, 6 s si un adversaire n'est pas encore à 2,4 m).
+ * Ensuite, le stick d'un humain tourne autour de la balle, et sa passe, son centre ou sa frappe part de là.
  */
-function pasArret(m) {
-  const A = m.arret, b = m.balle, dist = JEU.coupFranc.distance;
+function pasArret(m, entrees) {
+  const A = m.arret, b = m.balle, dist = JEU.coupFranc.distance, src = m.humains[A.e] ? entrees?.[A.e] ?? null : null;
   A.t -= PAS; A.age += PAS;
   poserBalle(b, A.x, A.z);
   b.possesseur = A.tireur; b.dernier = A.tireur; b.dernierT = m.t;
   const T = m.joueurs[A.tireur];
-  const zb = butDe(1 - A.e), ux = -A.x, uz = zb - A.z, L = hypot(ux, uz) || 1;
+  const autre = 1 - A.e, tenu = m.humains[autre] && m.controle[autre] != null ? m.joueurs[m.controle[autre]] : null, srcA = tenu && !tenu.gardien ? entrees?.[autre] : null;
   for (const j of m.joueurs) {
     if (j.absent) continue;
+    if (j === T) { pasTireur(m, A, T, src); continue; }
     const it = intentionVide(j.int);
     it.regard = b.p;
-    if (j.gardien) { pasGardien(m, j); continue; }
-    // (17/12 soir : le tireur contourne qui lui barre le chemin ; face au gardien adverse qui regagnait son but, ils se
-    // poussaient front contre front et le corner attendait 9 s)
-    if (j === T) { aller(j, it, A.x - (ux / L) * 0.5, A.z - (uz / L) * 0.5, 4); contourner(m, j, it); continue; }
+    if (j.gardien) { pasGardien(m, j); if (A.genre === 'corner' && j.e !== A.e) placerGardienCorner(A, j); continue; }
     const d = hypot(j.p.x - A.x, j.p.z - A.z);
     if (j.e !== A.e) {
+      // (celui que tient l'humain d'en face va où il veut, hors des 3 m : il prend qui il veut)
+      if (srcA && j === tenu && (srcA.allure ?? 0) > 0.1) { copierIntention(j, srcA); it.action = null; it.vaBalle = false; it.tire = false; it.charge = false; }
+      else if (!placerCorner(m, A, j) && A.genre === 'corner') { pasIA(m, j); it.action = null; }
       if (d < dist + 0.3) {
         // (bola-app#32 : le point de recul est gardé 0,6 s ; recalculé à chaque pas, il sautait d'un côté à l'autre pour
         // quelques millimètres et le joueur, plus vif, oscillait sur place)
@@ -934,7 +967,7 @@ function pasArret(m) {
         // (correctifs #26) collé au tireur qui vient à la balle (contre un panneau, ils se poussaient 5 s) : il
         // s'efface sur le côté de son chemin, tant que le tireur n'est pas à la balle
         const tx = A.x - T.p.x, tz = A.z - T.p.z, TL = hypot(tx, tz) || 1;
-        if (hypot(j.p.x - T.p.x, j.p.z - T.p.z) < 1.1 && hypot(T.p.x - A.x, T.p.z - A.z) > 1.0) {
+        if (hypot(j.p.x - T.p.x, j.p.z - T.p.z) < 1.1 && hypot(T.p.x - A.x, T.p.z - A.z) > 1.4) {
           const cote = Math.sign((j.p.x - T.p.x) * tz - (j.p.z - T.p.z) * tx) || 1;
           let sx = (tz / TL) * cote, sz = (-tx / TL) * cote;
           // (pas vers un panneau : de l'autre côté du chemin)
@@ -943,9 +976,10 @@ function pasArret(m) {
           const rx = (it.dx ?? 0) + sx * 1.2, rz = (it.dz ?? 0) + sz * 1.2, RL = hypot(rx, rz) || 1;
           it.dx = rx / RL; it.dz = rz / RL; it.allure = Math.max(it.allure ?? 0, 0.8);
         }
-      }
+      } else if (A.genre === 'corner') { contourner(m, j, it); }
       continue;
     }
+    if (placerCorner(m, A, j)) { contourner(m, j, it); continue; }
     pasIA(m, j);
     j.int.action = null;
   }
@@ -954,23 +988,54 @@ function pasArret(m) {
     if (j.gardien && pasCorpsGardien(j, PAS)) { borner(j); continue; }
     pasCorps(j, PAS, false);
   }
+  if (T.g?.type === 'frappe') pasFrappe(m, T);
   pasCorpsACorps(m, PAS);
   for (const j of m.joueurs) if (!j.absent) borner(j);
-  m.reste -= PAS;
-  // (prêt : le tireur à la balle, et les adversaires debout à 3 m, à 0,3 m près)
+  // (l'horloge attend l'humain qui choisit : personne ne gagne de temps en traînant)
+  if (!(A.pret != null && m.humains[A.e])) m.reste -= PAS;
+  if (b.v.x || b.v.y || b.v.z) { // elle est partie : le jeu reprend
+    if (A.genre !== 'touche') m.derniere = m.t + 3;
+    if (A.places) { m.coin = A; A.fin = m.t + 1.6; } // (pendant le vol du centre, chacun reste sur le sien)
+    m.arret = null; m.ecart = null;
+    return;
+  }
+  if (A.pret != null) return;
+  // (prêt : le tireur à sa place, et les adversaires debout à 3 m, à 0,3 m près)
   const loin = m.joueurs.every((o) => o.absent || o.gardien || o.e === A.e || o.mode === 'sol' || o.mode === 'releve' || hypot(o.p.x - A.x, o.p.z - A.z) >= dist - 0.3);
-  const pret = hypot(T.p.x - A.x, T.p.z - A.z) < 1.0 && T.mode === 'loco' && loin;
   // (correctifs #26 : passé 4,5 s, la reprise attend encore que les adversaires soient à 2,4 m au moins, 6 s au plus ;
   // un fautif relevé tard sur le point du coup franc restait à 1,2 m de la balle)
   const presque = m.joueurs.every((o) => o.absent || o.gardien || o.e === A.e || hypot(o.p.x - A.x, o.p.z - A.z) >= dist - 0.6);
-  if ((A.t <= 0 && pret) || (A.age > 4.5 && presque) || A.age > 6) {
-    m.arret = null;
-    m.ecart = { e: 1 - A.e, x: A.x, z: A.z, tireur: A.tireur, fin: m.t + JEU.coupFranc.garde };
-    T.decision = 0.05;
-    if (A.file && m.humains[A.e]) T.file = { a: A.file, t: m.t };
-    m.ev('reprise', { e: A.e, j: A.tireur });
-  }
+  if ((A.t <= 0 && A.place && loin) || (A.age > 4.5 && presque) || A.age > 6) { A.pret = m.t; m.ev('pret', { e: A.e, j: A.tireur, genre: A.genre }); }
 }
+
+/**
+ * Le tireur d'une balle arrêtée. Un humain : le stick dit où elle partira ; la dernière passe, le dernier centre ou la dernière frappe
+ * demandés se chargent tant que la touche est tenue, et partent au relâché, dès qu'il est prêt ; feinte de frappe : il se ravise. L'IA lève
+ * la tête, puis la joue ; elle la joue aussi pour un humain qui ne fait rien.
+ */
+function pasTireur(m, A, T, src) {
+  T.aide = src ? m.aides[A.e] : 0;
+  const it = T.int;
+  if (T.g?.type === 'frappe') { intentionVide(it); return; }
+  if (src) { copierIntention(T, src); it.action = null; if (!T.demande && !A.spec?.lache) viserArret(A, it.dx, it.dz, it.allure); } else intentionVide(it);
+  if (A.file?.type === 'feinteFrappe') { A.file = A.spec = null; T.vise = null; }
+  if (A.file) { A.spec = { ...A.file, humain: true, uneDeux: undefined }; A.file = null; }
+  if (!T.demande && A.spec && libre(T)) {
+    const S = A.spec;
+    chargerArret(m, T, S, A);
+    if (!S.tenu && A.pret != null) { elancer(m, A); T.demande = { spec: S, t0: m.t }; A.spec = null; }
+  } else if (!T.demande && A.pret != null && libre(T) && m.t - A.pret > (src || m.humains[A.e] ? JEU.arrets.patience : A.regarde)) {
+    if (jouerArret(m, T, A)) { elancer(m, A); T.demande = { spec: it.action, t0: m.t }; }
+    it.action = null;
+  }
+  // (il se place, ou il s'élance)
+  it.protege = false; it.contenir = false; it.sprint = 0;
+  A.place = placerTireur(m, A, T);
+  // (sa demande tient jusqu'à la frappe : la balle l'attend)
+  if (T.demande) { T.demande.t0 = Math.max(T.demande.t0, m.t - 1); pasDemande(m, T); } else contourner(m, T, it);
+}
+/** Le tireur prend son élan : le jeu reprend. */
+function elancer(m, A) { if (A.part == null) m.ev('reprise', { e: A.e, j: A.tireur, genre: A.genre }); A.part = m.t; }
 
 /**
  * Où reculer pour être à dist de la balle (bx, bz) : dans l'axe balle → joueur, ou, si un panneau est derrière lui ou
@@ -999,23 +1064,6 @@ function pointRecul(m, j, bx, bz, dist) {
     if (marge > repliMarge) { repliMarge = marge; repli = { x, z }; }
   }
   return repli ?? { x: bx + ux * dist, z: bz + uz * dist };
-}
-
-/** Après le coup franc : les adversaires restent à 3 m de la balle tant qu'elle n'est pas jouée (2,5 s au plus). */
-function tenirEcart(m) {
-  const E = m.ecart, b = m.balle;
-  if (m.t > E.fin || b.dernier !== E.tireur || hypot(b.p.x - E.x, b.p.z - E.z) > 0.8 || hypot(b.v.x, b.v.z) > 1.5) { m.ecart = null; return; }
-  const dist = JEU.coupFranc.distance;
-  for (const j of m.joueurs) {
-    if (j.absent || j.gardien || j.e !== E.e) continue;
-    const d = hypot(j.p.x - b.p.x, j.p.z - b.p.z);
-    j.int.action = null; j.int.tire = false; j.int.charge = false;
-    if (d < dist + 0.2) {
-      // (bola-app#32 : même point de recul gardé 0,6 s qu'au coup franc)
-      if (!j.recul || j.recul.arret !== E || m.t > j.recul.t + 0.6) j.recul = { ...pointRecul(m, j, b.p.x, b.p.z, dist + 0.5), t: m.t, arret: E };
-      const it = j.int, q = j.recul; aller(j, it, q.x, q.z, 4); contourner(m, j, it); it.regard = b.p; it.vaBalle = false;
-    }
-  }
 }
 
 function borner(j) {
@@ -1093,6 +1141,7 @@ export function pas(m, entrees = null) {
     const src = m.humains[e] ? entrees?.[e] : null;
     m.renfort[e] = !!src?.renfort; m.sortie[e] = !!src?.sortie;
     if (src?.changer) changerJoueur(m, e, src.changer === true ? null : src.changer);
+    if (src?.action?.type === 'gardien') basculerGardien(m, e); // (23/12) prendre son gardien, ou le rendre
     // (bola-app#32, lot B) la croix de la manette (1 2 3 au clavier) : le plan de l'équipe
     if (src?.tactique) choisirPlan(m, e, src.tactique);
   }
@@ -1108,31 +1157,38 @@ export function pas(m, entrees = null) {
     // (14/12, parties jouées au doigt : une passe ou une frappe demandée pendant la mise en place d'un coup franc était
     // perdue) le dernier appui du tireur humain est gardé, et part à la reprise
     const eA = m.arret.e, aA = m.humains[eA] ? entrees?.[eA]?.action : null;
-    if (aA && enFile(aA) && !GESTES.has(aA.type)) m.arret.file = aA;
-    pasArret(m); return;
+    if (aA && (aA.type === 'feinteFrappe' || (enFile(aA) && !GESTES.has(aA.type)))) m.arret.file = aA;
+    pasArret(m, entrees); return;
   }
   majControle(m);
+  majUsure(m, porteur(m)); // (23/12) la balle gardée trop longtemps
   // (lot B) la possession, les transitions, l'adaptation des plans au score et au temps
   majTactiques(m, porteur(m));
   // (15/12) les phases de jeu : les combinaisons de chaque équipe (sim/phases.js)
   majPhases(m);
+  for (const e of [0, 1]) m.mainLibre[e] = laisseFaire(m, e, m.humains[e] ? entrees?.[e] : null);
   for (const j of m.joueurs) {
     const e = j.e;
     if (j.absent) continue;
-    if (j.gardien) pasGardien(m, j);
+    if (j.gardien) pasGardien(m, j, m.humains[e] && m.controle[e] === j.i ? entrees?.[e] ?? null : null);
     else if (m.humains[e] && m.controle[e] === j.i && entrees?.[e]) {
       copierIntention(j, entrees[e]);
       noterVeut(m, j, j.int);
       const p = porteur(m);
-      if (entrees[e].presse && (!p || p.e !== e)) presser(m, j);
-      // (22/12) près d'un porteur lent, il se met en garde tout seul (sim/defense.js)
-      else if (p && p.e !== e && !j.int.contenir && m.aides[e] >= 1 && !p.gardien) gardeAuto(m, j, p);
+      // (23/12, la défense automatique : sim/defense.js) stick lâché, il suit le porteur tout seul ; s'il est loin de l'action, ou la balle
+      // libre, il joue son rôle comme les autres (l'IA), sans rien tenter
+      if (m.mainLibre[e]) {
+        if (p && p.e !== e && !p.gardien && (m.duel || presseurDe(m, e, p) === j.i)) suivreSeul(m, j, p);
+        else if (!m.duel) { pasIA(m, j); j.int.action = null; j.int.tire = false; j.tireJusque = -9; if (j.demande && !j.demande.spec.humain) j.demande = null; }
+      } else if (entrees[e].presse && (!p || p.e !== e)) presser(m, j);
+      // (22/12) près d'un porteur lent, il se met en garde tout seul ; (23/12) poussé vers le porteur, le stick l'y tient (cadrer)
+      else if (p && p.e !== e && !j.int.contenir && m.aides[e] >= 1 && !p.gardien) cadrer(m, j, p);
       // (17/12 soir, l'aide à la récupération) le porteur d'en face à portée, la balle devant son pied : il la reprend
       // debout sans qu'on appuie (le bouton reste : il la tente de plus loin et quand on veut)
       const AH = JEU.aideHumain;
-      if (AH.recup && p && p.e !== e && !j.int.action && libre(j) && m.aides[e] >= 1 && m.t - (j.recupAutoT ?? -9) > AH.recupT) {
+      if (AH.recup && p && p.e !== e && !j.int.action && libre(j) && m.aides[e] >= 1 && m.t - (j.recupAutoT ?? -9) > AH.recupT * (1 - 0.5 * p.usure)) {
         const bx = m.balle.p.x - j.p.x, bz = m.balle.p.z - j.p.z, db = hypot(bx, bz), dp = hypot(p.p.x - j.p.x, p.p.z - j.p.z);
-        if (db < AH.recup && db < dp - 0.1 && (bx * sin(j.cap) + bz * cos(j.cap)) / (db || 1) > AH.recupAxe) { j.int.action = { type: 'tacle', glisse: false, commande: 'recuperer' }; j.recupAutoT = m.t; }
+        if (db < AH.recup + USURE.reprend * p.usure && db < dp - 0.1 && (bx * sin(j.cap) + bz * cos(j.cap)) / (db || 1) > AH.recupAxe) { j.int.action = { type: 'tacle', glisse: false, commande: 'recuperer' }; j.recupAutoT = m.t; }
       }
       if (p === j && m.aides[e] >= 1 && m.terrain !== 'rue') longerLigne(j);
       if (p === j && m.aides[e] >= 1) { const { o, d } = adversaireProche(m, j); protegeAuto(m, j, o, d); } // (22/12) quelqu'un sur lui, stick lâché : son corps fait écran
@@ -1196,7 +1252,6 @@ export function pas(m, entrees = null) {
   for (const j of m.joueurs) if (j.int?.protege && b.possesseur === j.i && !j.gardien && !j.absent) { const { o, d } = adversaireProche(m, j); pasBouclier(m, j, o, d); } else j.bq = null;
   if (ELAN.actif) for (const e of [0, 1]) m.elan[e] = Math.min(1, m.elan[e] + ELAN.parSeconde * PAS);
   for (const j of m.joueurs) j.elan = ELAN.actif ? m.elan[j.e] : 0;
-  if (m.ecart) tenirEcart(m);
   for (const j of m.joueurs) if (!j.absent) { agir(m, j); pasDemande(m, j); pasAnticipation(m, j); if (j.prepa?.nom === 'semelle') pasSemelle(m, j); else if (j.pont || j.prepa?.nom === 'pont') pasPont(m, j); else pasDribble(m, j); }
   const p = porteur(m);
   for (let i = 0; i < m.joueurs.length; i++) {
@@ -1325,7 +1380,8 @@ export function pas(m, entrees = null) {
   m.reste -= PAS;
   // (22/12, Bola : « ajoute une mi-temps ») au milieu du match, dès qu'aucune frappe n'est en route
   if (m.miTemps && m.periode === 1 && m.phase === 'jeu' && !b.tir && m.reste <= m.duree / 2 && m.reste > 0) commencerMiTemps(m);
-  if (m.reste <= 0 && m.phase === 'jeu' && !b.tir) { m.reste = 0; fin(m); }
+  // (23/12 : un corner ou un coup franc obtenu à la dernière seconde se joue)
+  if (m.reste <= 0 && m.phase === 'jeu' && !b.tir && !(m.t < m.derniere) && !m.arret) { m.reste = 0; fin(m); }
   if (m.reste < -6 && m.phase === 'jeu') { m.reste = 0; fin(m); }
 }
 

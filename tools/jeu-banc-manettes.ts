@@ -11,6 +11,8 @@
 // du pouce donne les mêmes gestes ; l'enchaînement crochet → roulette → frappe ; aucun geste en défense ; le tableau
 // exporté en Markdown (--touches=chemin.md).
 //
+// (23/12) Le gardien en main : R3, puis ✕ et le stick, L1 (trois lignes du tableau) ; loin du but, R3 ne prend rien.
+//
 // Couvert : zone morte et gâchettes ; marques et ordre des boutons (Xbox, DualSense, DualShock 4 sans mapping, manette
 // inconnue) ; sprint à la gâchette ; passe et frappe à la puissance d'appui ; lobée, profondeur, finesse ; crochet,
 // roulette, semelle ; pressing, tacle glissé, tacle debout, changer de joueur (LB et stick droit), renfort, sortie du
@@ -307,7 +309,7 @@ function deuxManettes(graine: number) {
   // au lot C ; la même que celle du banc physique, npx tsx tools/jeu-banc.ts --graine=7)
   // (14/12 : l'élan de Bola 27 réuni avec la passe #32 ; 72b56bf5 à la passe #32 seule, bac69fd2 à l'élan seul)
   // (22/12 : la balle jouée par de vraies touches, sim/foulee.js, cb74d363 ; avant, 0d8f5b60)
-  const REF = '8e6b5083'; // (22/12 : dribbles, tacles, passes, frappes et contrôles dessinés, sim/figures.js, tacles.js, frappes.js et controles.js, joués aussi par l'IA)
+  const REF = 'bb8119fc'; // (22/12 : dribbles, tacles, passes, frappes et contrôles dessinés, sim/figures.js, tacles.js, frappes.js et controles.js, joués aussi par l'IA)
   verifier('IA contre IA inchangée (graine 7)', empreinte(m) === REF, `${empreinte(m)} (attendu ${REF}, celle du banc physique)`);
 }
 
@@ -425,7 +427,7 @@ function touchesDe(im: Image, cap: number | null) {
   return s;
 }
 // le monde d'une ligne : le n° 10 Noir (4) balle au pied, face au but attaqué (−z), et ce qu'il faut autour
-type Situation = { libre?: boolean | number; air?: boolean; x?: number; z?: number; cap?: number; v?: number; adv?: [number, number, number][]; fixe?: boolean; defense?: boolean; elan?: number; partenaire?: [number, number, number] };
+type Situation = { libre?: boolean | number; air?: boolean; x?: number; z?: number; cap?: number; v?: number; adv?: [number, number, number][]; fixe?: boolean; defense?: boolean; approche?: boolean; elan?: number; partenaire?: [number, number, number] };
 function monde(S: Situation) {
   const m: Any = creerMonde({ graine: 3, humains: [true, false], aides: [0.5, 0], presents: [0, 4, 5, ...(S.adv ?? []).map((a) => a[0]), ...(S.partenaire ? [S.partenaire[0]] : []), ...(S.defense ? [9] : [])] });
   demarrer(m, { intro: false });
@@ -435,10 +437,11 @@ function monde(S: Situation) {
   for (const [i, x, z] of S.adv ?? []) { const o = m.joueurs[i]; o.p.x = x; o.p.z = z; o.cap = 0; o.v.x = o.v.z = 0; }
   if (S.partenaire) { const [i, x, z] = S.partenaire; const o = m.joueurs[i]; o.p.x = x; o.p.z = z; o.cap = Math.PI; o.v.x = o.v.z = 0; }
   if (S.defense) {
-    const p = m.joueurs[9]; p.p.x = 0; p.p.z = 1; p.cap = 0; p.v.x = 0; p.v.z = 0;
-    b.p.x = 0; b.p.y = BALL_R; b.p.z = 1.45; b.v.x = b.v.y = b.v.z = 0; b.w.x = b.w.y = b.w.z = 0;
+    // (23/12) approche : le porteur est à 9 m de notre but, le gardien peut se prendre
+    const p = m.joueurs[9], z = S.approche ? 6 : 1; p.p.x = 0; p.p.z = z; p.cap = 0; p.v.x = 0; p.v.z = 0;
+    b.p.x = 0; b.p.y = BALL_R; b.p.z = z + 0.45; b.v.x = b.v.y = b.v.z = 0; b.w.x = b.w.y = b.w.z = 0;
     b.possesseur = 9; b.dernier = 9; b.dernierT = m.t;
-    j.p.z = 2.4; j.cap = Math.PI;
+    j.p.z = z + 1.4; j.cap = Math.PI;
   } else {
     b.p.x = j.p.x + Math.sin(cap) * 0.45; b.p.y = BALL_R; b.p.z = j.p.z + Math.cos(cap) * 0.45;
     b.v.x = j.v.x; b.v.y = 0; b.v.z = j.v.z; b.w.x = b.w.y = b.w.z = 0;
@@ -547,6 +550,10 @@ const ESSAIS: Record<string, { S: Situation; suite: Image[]; ev?: string | ((r: 
   recuperer: { S: { defense: true }, suite: appuyer(['B'], 3), ev: (r) => r.gestes.includes('tacleDebout') && !r.gestes.includes('tacle') },
   changer: { S: { defense: true, fixe: false, partenaire: [3, 3, 0] }, suite: appuyer(['LB'], 3), ev: 'changer' },
   choisir: { S: { defense: true, fixe: false, partenaire: [3, 3, 0] }, suite: [...tenir(4, { rs: [0, -1] }), ...tenir(3)], ev: 'changer' },
+  // (23/12) le gardien en main : R3 le prend quand l'autre équipe approche, ✕ le fait plonger du côté du stick, L1 le rend
+  gardien: { S: { defense: true, approche: true, fixe: false }, suite: appuyer(['R3'], 3), apres: 20, ev: (r) => r.m.mainG[0].on && r.m.controle[0] === 0 && r.evts.some((e: Any) => e.type === 'gardienMain' && e.on) },
+  gardienPlonge: { S: { defense: true, approche: true, fixe: false }, suite: [...appuyer(['R3'], 3), ...tenir(8), ...tenir(3, { b: ['A'], ls: [0, 1] }), ...tenir(3, { ls: [0, 1] })], apres: 60, ev: (r) => r.evts.some((e: Any) => e.type === 'plongeMain' && e.j === 0 && e.cote === -1), verif: (a) => a.dx < -0.9 },
+  gardienRend: { S: { defense: true, approche: true, fixe: false }, suite: [...appuyer(['R3'], 3), ...tenir(8), ...appuyer(['LB'], 3)], apres: 20, ev: (r) => !r.m.mainG[0].on && r.m.controle[0] === 4 },
   // (bola-app#32, lot B) la croix : le plan de l'équipe change, la simulation le publie (événement « tactique »)
   tactiquePressing: { S: {}, suite: appuyer(['HAUT'], 3), ev: (r) => r.evts.some((e: Any) => e.type === 'tactique' && e.plan === 'pressing' && e.e === 0) && r.m.tactique[0].plan === 'pressing', verif: (a) => a.plan === 'pressing' },
   tactiqueEquilibre: { S: { defense: true }, suite: [...appuyer(['HAUT'], 3), ...appuyer(['GAUCHE'], 3)], ev: (r) => r.m.tactique[0].plan === 'equilibre' && r.m.tactique[0].choisi === 'equilibre', verif: (a) => a.plan === 'pressing' || a.plan === 'equilibre' },
@@ -847,7 +854,7 @@ ESSAIS.changerA.suite = appuyer(['LB'], 3);
 }
 // ── (bola-app#32, lot C) le panneau des touches du match lit la même table, et Vue / Share le masque ──
 {
-  const PH = ['attaque', 'libre', 'defense'];
+  const PH = ['attaque', 'libre', 'defense', 'gardien'];
   const ecarts: string[] = [];
   const MOD = /^(L1|R1|R2|L2) \+ (.+)$/;
   for (const l of TOUCHES.filter((x: Any) => x.panneau)) {

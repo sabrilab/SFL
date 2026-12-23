@@ -270,14 +270,21 @@ function mesurerFigures() {
   const RC = 0.14, R0 = 0.11, dt = 1 / 60, SOULIER = 0.042, TIBIA = 0.05;
   const T: Any = { glisse: [], sol: [], contact: [], dedans: [], tibia: [], saut: [], vol: [], joue: 0, essais: 0, pireSaut: 0, ouSaut: '', pireDedans: 0, ouDedans: '' };
   const w = new THREE.Vector3(), a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(), q = new THREE.Quaternion(), g = new THREE.Vector3();
-  const auSegment = (p: Any, u: Any, v: Any) => { g.copy(v).sub(u); const L = g.lengthSq(), k = Math.max(0, Math.min(1, w.copy(p).sub(u).dot(g) / L)); return w.copy(u).addScaledVector(g, k).distanceTo(p); };
+  // (23/12 : la chaussure s'affine vers la pointe, comme pour les passes ; hors de la balle si > 0)
+  const auSegment = (p: Any, u: Any, v: Any, fin = 0) => { g.copy(v).sub(u); const L = g.lengthSq(), k = Math.max(0, Math.min(1, w.copy(p).sub(u).dot(g) / L)); return w.copy(u).addScaledVector(g, k).distanceTo(p) + fin * Math.max(0, (k - 0.55) / 0.45); };
   const filtre = process.env.BANC_FIGURE;
   for (const nom of Object.keys(Fig.FIGURES)) {
     if (filtre && !filtre.split(',').includes(nom)) continue;
     const N: Any = { glisse: [], sol: [], contact: [], dedans: 0, tibia: 0, saut: 0, vol: 0, ouVol: '', os: '', ouDedans: '', ouTibia: '', ouSaut: '', pousse: 0, ouPousse: '' };
-    // (un geste qui s'arrête ne se demande pas plus vite que son allure maximale)
-    const vm = Fig.FIGURES[nom].vmax, allures = vm ? [0, +(vm / 2).toFixed(1), +(vm * 0.94).toFixed(1)] : [0, 2.4, 4.2, 6];
-    for (const v of allures) for (const cote of [1, -1]) {
+    // (un geste qui s'arrête ne se demande pas plus vite que son allure maximale, un geste d'élan pas à l'arrêt)
+    const vm = Fig.FIGURES[nom].vmax, vn = Fig.FIGURES[nom].vmin ?? 0, allures = (vm ? [0, +(vm / 2).toFixed(1), +(vm * 0.94).toFixed(1)] : [0, 2.4, 4.2, 6]).filter((v) => v >= vn);
+    // (23/12 : un crochet se demande sur le côté, un demi-tour vers l'arrière : la sortie où il va tout seul, et la plus fermée)
+    const So = Fig.FIGURES[nom].sortie, angles = So[1] > 100 ? [So[2], So[1]] : [37];
+    for (const deg of angles) for (const v of allures) for (const cote of [1, -1]) {
+      if ((process.env.BANC_V && +process.env.BANC_V !== v) || (process.env.BANC_DEG && +process.env.BANC_DEG !== deg)) continue; // (un seul cas, avec BANC_FIGURE)
+      const ax = -cote * Math.sin((deg * Math.PI) / 180), az = -Math.cos((deg * Math.PI) / 180), suite = deg === 37 ? { dx: -cote * 0.5, dz: -0.86 } : { dx: ax, dz: az };
+      // (au-delà de son allure maximale, le jeu joue le même geste en course : sim/dribbles.js, LANCE)
+      const pousse = Math.min(Math.max(v, 3) / 7.8, vm ? (0.94 * vm) / 4.5 : 1);
       let enLAir = 0;
       const M: Any = creerMonde({ graine: 77, humains: [true, false], aides: [0.5, 0], presents: [0, 4, 5, 6] });
       demarrer(M, { intro: false });
@@ -294,15 +301,15 @@ function mesurerFigures() {
       for (let k = 0; k < 150; k++) {
         avancer(bc, dt, () => {
           let action = null;
-          if (!demande && k >= 24) { demande = true; action = { type: 'figure', nom, dx: -cote * 0.6, dz: -0.8 }; }
-          return [{ dx: vu ? -cote * 0.5 : 0, dz: -0.86, allure: v < 0.1 && !vu ? 0 : Math.max(v, 3) / 7.8, sprint: 0, action }, null];
+          if (!demande && k >= 24) { demande = true; action = { type: 'figure', nom, dx: ax, dz: az }; }
+          return [{ dx: vu ? suite.dx : 0, dz: vu ? suite.dz : -0.86, allure: v < 0.1 && !vu ? 0 : pousse, sprint: 0, action }, null];
         }, 1, () => { M.evts.length = 0; });
         balleInterpolee(bc, bI); joueurInterpole(bc, 4, I);
         bA.x = bI.x; bA.y = bI.y + RC - R0; bA.z = bI.z;
         P.racine.position.set(I.x, 0, I.z); P.racine.rotation.y = I.cap;
         const e = etatAnim(M, j, I, porteur(M), bA, cache, RC, RC - R0);
         A.maj(e, dt); P.racine.updateMatrixWorld(true);
-        const fig = !!e.fig;
+        const fig = !!e.fig && e.fig.D.nom === nom; // (pas le contrôle qui suit un ballon levé : il a son banc)
         if (fig && !vu) { vu = true; T.joue++; }
         let pire = 0, os = '';
         for (const [kb, o] of P.rig.bones as Map<string, Any>) {
@@ -310,7 +317,7 @@ function mesurerFigures() {
           const qp = qPrec.get(kb); q.copy(o.obj.quaternion);
           if (qp) { const an = 2 * Math.acos(Math.min(1, Math.abs(qp.dot(q)))); if (an > pire) { pire = an; os = kb; } qp.copy(q); } else qPrec.set(kb, q.clone());
         }
-        const ici = `v=${v} ${cote > 0 ? 'g' : 'd'} t=${(e.fig?.t ?? -1).toFixed(3)}`;
+        const ici = `v=${v} ${deg}° ${cote > 0 ? 'g' : 'd'} t=${(e.fig?.t ?? -1).toFixed(3)}`;
         if (fig && process.env.BANC_PIEDS === `${nom}:${v}:${cote > 0 ? 'g' : 'd'}`) {
           const J = A.jambes;
           console.log('   ', ici, J.pieds.map((p: Any, f: number) => `${f ? 'D' : 'G'} ${p.sol ? 'sol' : 'air'} ${p.wC > 0 ? 'balle' : ''} ch ${(p.out.x - I.x).toFixed(2)},${p.out.y.toFixed(2)},${(p.out.z - I.z).toFixed(2)} pl ${(p.x - I.x).toFixed(2)},${(p.z - I.z).toFixed(2)} lac ${(p.lacet * 57.3).toFixed(0)}/${(p.lc0 * 57.3).toFixed(0)} al ${(p.alpha * 57.3).toFixed(0)} D ${(p.H.distanceTo(p.out) / (p.lc + p.lt)).toFixed(3)} gen ${(p.genou * 57.3).toFixed(0)}`).join(' | '), 'bas', J.diag.bassin.toFixed(3));
@@ -330,7 +337,7 @@ function mesurerFigures() {
             // le pied : une capsule de 4,2 cm autour de son axe
             const po = A.jambes.pieds[f].pousse; if (po > N.pousse) { N.pousse = po; N.ouPousse = ici + (f ? ' droit' : ' gauche') + (A.jambes.pieds[f].sol ? ' posé' : ''); }
             const u = b.copy(F.f).multiplyScalar(-0.045).setY(-F.h + SOULIER).applyQuaternion(q).add(a).clone(), z = b.copy(F.f).multiplyScalar(0.2).setY(-F.h + SOULIER).applyQuaternion(q).add(a).clone();
-            const d = auSegment(c, u, z) - RC - SOULIER;
+            const d = auSegment(c, u, z, 0.016) - RC - SOULIER;
             const D = e.fig.D, S = D.F.touches, role = (f === 0) === (D.c > 0) ? 'S' : 'O';
             // l'image du contact : la première après la touche (la semelle reste dessus : tout le temps du contact)
             for (let i = 0; i < S.length; i++) if (S[i].pied === role && e.fig.t >= S[i].t - 1e-4 && e.fig.t <= S[i].t + Math.max(S[i].tient ?? 0, 0.017) && D.perdu == null) N.contact.push(Math.abs(d));

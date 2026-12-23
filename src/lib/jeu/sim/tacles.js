@@ -21,6 +21,7 @@ import { desequilibrer, faute } from './contacts.js';
 import { courbe, planifier, corriger, auPlan, vuDuCorps, duDepart, versDepart } from './figures.js';
 import { atan2, cos, hypot, sin } from './maths.js';
 import { CLIPS } from './clips.js';
+import { USURE } from './usure.js';
 
 const DEG = Math.PI / 180, R = BALLON.R;
 const mele = (a, b, u) => a + (b - a) * clamp(u, 0, 1);
@@ -223,7 +224,7 @@ function contact(m, j, g, D) {
   const dp = p ? hypot(p.p.x - j.p.x, p.p.z - j.p.z) : 99, dbp = p ? hypot(b.p.x - p.p.x, b.p.z - p.p.z) : 99;
   // (22/12) le pied est là où il visait : la balle y est encore, ou elle n'y est plus
   // (ni celle qui vient de lui passer entre les jambes : sim/pont.js)
-  const touche = b.garde == null && b.p.y < 0.6 && hypot(b.p.x - D.but.x, b.p.z - D.but.z) < R + PIED && !(p && jambesDevant(j, p, b)) && !((j.ouvertT ?? -9) > m.t);
+  const touche = b.garde == null && b.p.y < 0.6 && hypot(b.p.x - D.but.x, b.p.z - D.but.z) < R + PIED + (p ? USURE.porte * p.usure : 0) && !(p && jambesDevant(j, p, b)) && !((j.ouvertT ?? -9) > m.t);
   // (bola-app#32, lot A2, point 15 : l'issue ne se tire plus au sort — selon l'angle : la balle sous le pied du porteur et
   // le défenseur pile dans son axe (moins de 10° de sa course, ou de son regard s'il marche), les deux pieds se
   // rencontrent sur la balle, contrée ; un peu de côté, ou la balle plus loin de son pied, le défenseur la prend)
