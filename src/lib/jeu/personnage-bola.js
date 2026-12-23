@@ -61,12 +61,14 @@ function mesures(M, globe) {
   };
 }
 
-/** La forme prise sur la photo (visage-photo.js, formeDe) : chaque endroit de la tête suit le point du visage le plus proche. */
+/** Entre deux points de la grille, une courbe qui passe par eux sans se casser (Catmull-Rom) : des droites laissaient un pli sur la pommette. */
+const poids = (t) => [t * (-0.5 + t * (1 - 0.5 * t)), 1 + t * t * (1.5 * t - 2.5), t * (0.5 + t * (2 - 1.5 * t)), t * t * (0.5 * t - 0.5)], borne = (i, n) => Math.max(0, Math.min(n - 1, i));
 /** De combien les traits s'éloignent de la moyenne, en plus de la photo. */
 const CARACTERE = 0.85;
+/** La forme prise sur la photo (visage-photo.js, formeDe) : chaque endroit de la tête suit le point du visage le plus proche. */
 function moule(forme, globe) {
   const G = forme.map((v, i) => { const e = v - FORME_MOYENNE[i]; return v + (CARACTERE * e) / (1 + Math.abs(e) / 16); }); // (4 mm d'écart : la moitié de l'élan)
-  const { nx, ny, x0, x1, y0, y1, pas } = GRILLE, lire = (x, y, o) => { const u = Math.max(0, Math.min(nx - 1.001, ((x - x0) / (x1 - x0)) * (nx - 1))), v = Math.max(0, Math.min(ny - 1.001, ((y - y0) / (y1 - y0)) * (ny - 1))), i = u | 0, j = v | 0, a = u - i, b = v - j; for (let k = 0; k < 3; k++) { const g = (p, q) => G[((j + q) * nx + i + p) * 3 + k]; o[k] = ((g(0, 0) * (1 - a) + g(1, 0) * a) * (1 - b) + (g(0, 1) * (1 - a) + g(1, 1) * a) * b) * pas; } return o; }, d = [0, 0, 0];
+  const { nx, ny, x0, x1, y0, y1, pas } = GRILLE, lire = (x, y, o) => { const u = Math.max(0, Math.min(nx - 1.001, ((x - x0) / (x1 - x0)) * (nx - 1))), v = Math.max(0, Math.min(ny - 1.001, ((y - y0) / (y1 - y0)) * (ny - 1))), i = u | 0, j = v | 0, a = poids(u - i), b = poids(v - j); for (let k = 0; k < 3; k++) { let t = 0; for (let q = 0; q < 4; q++) for (let r = 0; r < 4; r++) t += a[r] * b[q] * G[(borne(j + q - 1, ny) * nx + borne(i + r - 1, nx)) * 3 + k]; o[k] = t * pas; } return o; }, d = [0, 0, 0];
   return (p) => { if (globe) { const c = p[0] < 0 ? -1 : 1; lire(c * OEIL[0], OEIL[1], d); p[0] += d[0]; p[1] += d[1]; p[2] += d[2] * 0.5; return; }
     const av = lisse(p[2], -0.055, 0.045); lire(p[0], p[1], d);
     { // (passe 9, « les types de visages ») le contour va plus loin que la photo : un visage rond est franchement rond, un long franchement long

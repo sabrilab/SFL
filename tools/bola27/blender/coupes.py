@@ -63,13 +63,13 @@ def masse(nom, t, L, n, grain=.0021, poli=4, ras_=-.0016, ile=60):
     o.data.materials.append(bpy.data.materials.get('x') or matiere('x', '#101010')); return o
 
 SOMMET = np.array([0, .205, -.020])
-def coiffer(T, p, sens, long, haut, pas=10, chute=0., rayon=.007, bout=.15, arque=.0, bas=-1.):
-    """Une mèche plantée en p : elle suit sens(kit) le long du crâne, à haut mètres, et tombe de chute."""
+def coiffer(T, p, sens, long, haut, pas=10, chute=0., rayon=.007, bout=.15, arque=.0, bas=-1., colle=0.):
+    """Une mèche plantée en p : elle suit sens(kit) le long du crâne, à haut mètres, et tombe de chute ; colle la ramène vers la peau quand elle s'en écarte."""
     q = np.array(p, float); C = []; d0 = None
     for k in range(pas):
         u = k / (pas - 1); s, N, _, _ = T.find_nearest(Vector(q)); s, N = np.array(s), np.array(N); h = haut(u) if callable(haut) else haut; ecart = (q - s) @ N
         if ecart < h or not chute: q = s + N * h
-        C.append(q.copy()); K = versJeu(q[None])[0]; K[1] -= HAUT; K /= ECHELLE; d = jeu(np.asarray(sens(K, u), float)); d = d - N * (d @ N) * (1 if ecart < h * 1.6 else 0); d = d / (np.linalg.norm(d) + 1e-9); d0 = d if d0 is None else d0 * .45 + d * .55; d0 = d0 / np.linalg.norm(d0)
+        C.append(q.copy()); K = versJeu(q[None])[0]; K[1] -= HAUT; K /= ECHELLE; d = jeu(np.asarray(sens(K, u), float)); d = d - N * (d @ N) * (1 if ecart < h * 1.6 else 0); d = d - N * colle * min(1.5, max(0., ecart / h - 1.1)); d = d / (np.linalg.norm(d) + 1e-9); d0 = d if d0 is None else d0 * .45 + d * .55; d0 = d0 / np.linalg.norm(d0)
         if K[1] < bas: break
         q = q + d0 * long / (pas - 1)
     u = np.linspace(0, 1, len(C)); R = rayon * np.minimum(1, .55 + 2.2 * u) * np.sqrt(np.clip(1 - np.clip((u - .45) / .55, 0, 1) ** 2 * (1 - bout ** 2), 0, 1)); return tube(C, R, 8)
@@ -174,8 +174,8 @@ def milong(t, n=3400, graine=47):
     r = np.random.default_rng(graine); T = arbre(t); f = lambda x, y, z: (.0095 + .004 * lisse(z, .02, .07)) * lisse(y - ligne(x, z), 0, .008) * lisse(y, .080, .125); P, _ = semer(t, 170, lambda x, y, z: (y > ligne(x, z) + .003) * (y > .108), graine, .0078); L = [calotte(t, f)]
     for p in P:
         J = repere(p); o = r.uniform(0, 6.28); g = r.uniform(.25, .50)
-        def sens(K, u, o=o, g=g): c = 1. if K[0] >= 0 else -1.; b = lisse(-K[2], -.02, .045); a = lisse(np.abs(K[0]), .03, .07); return (c * .18 * (1 - b) - .45 * c * a * u - .25 * c * b * a + g * math.sin(o + 9 * u), -.10 - 1.0 * a * lisse(u, .2, .6) - 1.9 * b, -1.0 * (1 - b) + .30 * b)
-        L.append(coiffer(T, p, sens, r.uniform(.120, .160), lambda u, k=r.uniform(.8, 1.2), av=float(lisse(J[2], .03, .08)): .0090 + .0100 * k * av * math.sin(math.pi * min(1, u * 2.2)) + .0030 * k, 18, chute=1, rayon=r.uniform(.0050, .0074), bout=.12, bas=.010 + r.uniform(0, .022)))
+        def sens(K, u, o=o, g=g): c = 1. if K[0] >= 0 else -1.; b = lisse(-K[2], -.02, .045); a = lisse(np.abs(K[0]), .03, .07); return (c * .10 * (1 - b) - .45 * c * a * u - .25 * c * b * a + g * math.sin(o + 9 * u), -.10 - 1.0 * a * lisse(u, .2, .6) - 1.9 * b, -1.0 * (1 - b) + .30 * b)
+        L.append(coiffer(T, p, sens, r.uniform(.120, .160), lambda u, k=r.uniform(.8, 1.2), av=float(lisse(J[2], .03, .08)): .0090 + .0100 * k * av * math.sin(math.pi * min(1, u * 2.2)) + .0030 * k, 18, chute=1, rayon=r.uniform(.0044, .0066), bout=.12, bas=.016 + r.uniform(0, .024), colle=.9))
     return masse('milong', t, L, n, .0018, 2)
 def epi(t, n=2300, graine=49):
     """Des mèches pointues dressées vers le haut et le côté ; les côtés courts."""
