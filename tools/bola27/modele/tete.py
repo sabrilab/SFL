@@ -2,7 +2,7 @@
 from formes import *
 
 OEIL = (0.0325, 1.6495, 0.0925); R_OEIL = 0.0145
-haut_paupiere = courbe([0.0175, 0.021, 0.026, 0.032, 0.039, 0.0445, 0.0485], [1.6468, 1.6492, 1.6515, 1.6529, 1.6526, 1.6510, 1.6487])
+haut_paupiere = courbe([0.0175, 0.021, 0.026, 0.032, 0.039, 0.0445, 0.0485], [1.6468, 1.6492, 1.6512, 1.6525, 1.6523, 1.6509, 1.6487])
 bas_paupiere = courbe([0.0175, 0.021, 0.026, 0.032, 0.039, 0.0445, 0.0485], [1.6464, 1.6452, 1.6443, 1.6438, 1.6441, 1.6455, 1.6483])
 cou_x = courbe([1.40, 1.45, 1.49, 1.54, 1.60], [0.075, 0.062, 0.0560, 0.0555, 0.0580])
 cou_z = courbe([1.40, 1.45, 1.49, 1.54, 1.60], [0.066, 0.058, 0.0560, 0.0560, 0.0600])
@@ -43,7 +43,7 @@ def tete(P, oreilles=True, cou_=True):
     d = creuse(d, boule(A, (0.0165, 1.6530, 0.1165), 0.0070), 0.010)
     # le nez : l'arête, le bout, les ailes, les narines
     zc = mele(.1285, .1060, np.clip((y - 1.6170) / .045, 0, 1)); dn = z - zc; ouv = np.clip(-dn, 0, .03); Q = np.stack([ax / (1 + 26 * ouv), y, zc + np.where(dn < 0, dn * .25, dn)], 1).astype(F)
-    n = tige(Q, (0, 1.6620, 0.1060), (0, 1.6170, 0.1285), 0.0064, 0.0080)
+    n = tige(Q, (0, 1.6620, 0.1055), (0, 1.6165, 0.1290), 0.0058, 0.0072)
     n = union(n, ellipse(A, (0, 1.6125, 0.1300), (0.0094, 0.0084, 0.0095)), 0.008)
     n = union(n, ellipse(A, (0.0106, 1.6085, 0.1160), (0.0060, 0.0070, 0.0110), tourne('y', 20)), 0.009)
     n = creuse(n, ellipse(A, (0.0066, 1.6005, 0.1205), (0.0038, 0.0040, 0.0062), tourne('y', 14)), 0.003)
@@ -82,7 +82,7 @@ def barbe(X, Y, Z):
     haut = np.where(Z > .0, mele(1.640, 1.5810, doux(.004, .066, Z)), 1.70); joue = doux(.0035, -.0035, Y - haut) * doux(-.004, .010, Z) * doux(1.524, 1.542, Y + .16 * np.maximum(Z - .05, 0))
     mou = doux(.0025, -.0005, np.abs(Y - (1.5925 - .22 * np.maximum(X - .012, 0))) - .0042) * doux(.034, .029, X) * (Z > .05); coin = np.exp(-((X - .0325) / .0055) ** 4) * doux(1.594, 1.586, Y) * (Z > .05)
     libre = np.exp(-(((X / .0255) ** 2 + ((Y - 1.5765) / .0130) ** 2) ** 2)); mouche = np.exp(-(X / .0065) ** 4 - ((Y - 1.5635) / .0050) ** 4)
-    return np.clip(np.maximum(np.maximum(joue * (1 - libre), mou), np.maximum(coin * (1 - libre * .8), mouche * .8)), 0, 1)
+    fav = doux(-.004, .003, Z) * doux(.027, .019, Z) * doux(1.615, 1.63, Y) * doux(1.695, 1.688, Y) * .92; joue = np.maximum(joue, fav); return np.clip(np.maximum(np.maximum(joue * (1 - libre), mou), np.maximum(coin * (1 - libre * .8), mouche * .8)), 0, 1)
 def oreille(A):
     q = (A - np.array([0.0755, 1.6370, -0.0020], F)) * 1.09 @ np.array(tourne('y', -15), F).T @ np.array(tourne('x', -8), F).T; w, v, u = q[:, 0], q[:, 1], -q[:, 2]
     # le pavillon : un ovale plus large en haut, son ourlet, la conque, le lobe

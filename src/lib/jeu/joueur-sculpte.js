@@ -36,14 +36,18 @@ vec3 c = uPeau; float pr = fwidth( vPose.x ) + fwidth( vPose.y ) + fwidth( vPose
   vec3 cou = uPeau; vec2 a = vec2( ( vPose.x + 0.10 ) / 0.20, ( vPose.y - 1.49 ) / 0.30 ), b = vec2( ( mix( vPose.z, - 0.058 - 0.4 * abs( vPose.x ), smoothstep( - 0.45, - 0.75, vNPose.z ) ) + 0.11 ) / 0.27, a.y );
   float cote = smoothstep( 0.60, 0.80, abs( vNPose.x ) + 0.30 * smoothstep( 0.05, 0.0, vPose.z ) ); cote = max( cote, smoothstep( 0.02, -0.01, vPose.z ) ); cote = min( cote, smoothstep( 0.055, 0.068, abs( vPose.x ) ) + smoothstep( 0.06, 0.03, vPose.z ) );
   c = mix( texture2D( uFace, a ).rgb, texture2D( uCote, b ).rgb, clamp( cote, 0.0, 1.0 ) );
-  float oreille = smoothstep( 0.0735, 0.0765, abs( vPose.x ) ) * step( vPose.y, 1.672 ) * step( 1.600, vPose.y ); c = mix( c, uPeau * vec3( 1.0, 0.80, 0.74 ), oreille );
-  float zb = smoothstep( 0.052, 0.084, vPose.z ), li = vPose.y - ( mix( 1.664, 1.711, zb ) + 0.0035 * creux( abs( vPose.x ) - 0.045, 0.012 ) * zb - 0.004 * creux( vPose.x, 0.02 ) ); // sous les cheveux, le cuir est sombre
+  float oreille = smoothstep( 0.0735, 0.0765, abs( vPose.x ) ) * step( vPose.y, 1.672 ) * step( 1.600, vPose.y ) * smoothstep( 0.012, 0.006, vPose.z - 0.35 * max( vPose.y - 1.64, 0.0 ) - 0.006 * step( vPose.y, 1.625 ) ); c = mix( c, uPeau * vec3( 1.0, 0.80, 0.74 ), oreille );
+  float zb = smoothstep( 0.052, 0.084, vPose.z ), li = vPose.y - ( mix( 1.664, 1.7065, zb ) + 0.0035 * creux( abs( vPose.x ) - 0.045, 0.012 ) * zb - 0.004 * creux( vPose.x, 0.02 ) ); // sous les cheveux, le cuir est sombre
   c = mix( c, uPeau * 0.10, smoothstep( 0.0, 0.004, li ) * smoothstep( 1.676, 1.684, vPose.y ) );
   c = mix( uPeau, c, smoothstep( 1.500, 1.530, vPose.y ) * smoothstep( -0.105, -0.095, vPose.z ) );
 #else
   c = mix( c, uPeau * vec3( 0.98, 0.78, 0.71 ), 0.55 * smoothstep( 0.745, 0.86, abs( vPose.x ) ) + 0.35 * creux( vPose.y - 0.515, 0.04 ) * step( vPose.y, 0.8 ) + 0.35 * creux( abs( vPose.x ) - 0.462, 0.025 ) );
 #endif
 c *= 0.94 + 0.12 * grain( vPose * 90.0 ); hR += 0.00007 * ( grain( vPose * 1500.0 ) - 0.5 ) * proche( pr );
+#ifdef TETE
+  float noir = smoothstep( 0.45, 0.12, dot( c, vec3( 0.33 ) ) / dot( uPeau, vec3( 0.33 ) ) ) * step( vPose.y, 1.69 ), brin = grain( vPose * vec3( 1100.0, 260.0, 700.0 ) + 7.0 * grain( vPose * 130.0 ) );
+  c *= mix( 1.0, 0.55 + 0.95 * brin, noir ); hR += 0.00035 * brin * noir * proche( pr * 0.5 );
+#endif
 float o = clamp( vOmbre, 0.0, 1.0 ); c *= vec3( pow( o, 0.32 ), pow( o, 0.62 ), pow( o, 0.74 ) );
 diffuseColor.rgb = c; brillant = 0.9 + 0.2 * grain( vPose * 300.0 );`;
 const CHEVEUX = `
@@ -56,17 +60,17 @@ vec3 c = mix( cFond, mix( cFond, cRaie, net( abs( fract( vPose.x / l ) - 0.5 ) *
 c = mix( c, cLis, manche * ( net( dM - 0.013 ) * net( 0.024 - dM ) + net( dM - 0.032 ) * net( 0.043 - dM ) ) );
 float col = net( 0.0125 - dC ); c = mix( c, cLis, col );
 float cE = creux( pX - bE, 0.0014 ) * step( 1.30, pY ), cC = creux( vPose.z + 0.006, 0.0013 ) * step( pY, 1.33 ) * step( 0.11, pX ), pts = 0.55 + 0.45 * smoothstep( 0.35, 0.65, abs( fract( ( pX + pY + vPose.z ) * 330.0 ) - 0.5 ) * 2.0 );
-float cO = ( creux( pY - 0.8760, 0.0008 ) + creux( pY - 0.8790, 0.0008 ) ) * pts, cS = manche * ( creux( dM - 0.0100, 0.0008 ) ) * pts, cK = creux( dC - 0.0150, 0.0007 ) * pts;
-float co = max( max( cE, cC ), max( cO, max( cS, cK ) ) ); c *= 1.0 - 0.38 * co - 0.30 * creux( dC - 0.0128, 0.0008 );
+float cO = ( creux( pY - 0.9110, 0.0008 ) + creux( pY - 0.9140, 0.0008 ) ) * pts, cS = manche * ( creux( dM - 0.0100, 0.0008 ) ) * pts, cK = creux( dC - 0.0150, 0.0007 ) * pts;
+float co = max( max( cE, cC ), max( cO, max( cS, cK ) ) ); c *= 1.0 - 0.24 * co - 0.25 * creux( dC - 0.0128, 0.0008 );
 hR += - 0.0009 * co + 0.00007 * sin( vPose.x * 2300.0 ) * sin( pY * 2300.0 ) * proche( pr );
 if ( dos < 0.5 && manche < 0.5 ) { vec4 L = poseLogo( uSfl, vPose.xy, vec2( ${M.sfl.x.toFixed(3)}, 1.335 ), uT.xy ); c = mix( c, L.rgb, L.a ); hR += 0.0004 * L.a; L = poseLogo( uBola, vPose.xy, vec2( ${M.bola.x.toFixed(3)}, 1.335 ), uT.zw ); c = mix( c, L.rgb, L.a ); }
 if ( uNumOn > 0.5 && dos > 0.5 && manche < 0.5 ) { vec2 n = vec2( 0.5 - vPose.x / uNumY.y, 0.5 - ( pY - uNumY.x ) / uNumY.z ); if ( n.x > 0.0 && n.x < 1.0 && n.y > 0.0 && n.y < 1.0 ) c = mix( c, cNum, texture2D( uNum, n ).a ); }
 float o = clamp( vOmbre, 0.0, 1.0 ); c *= vec3( pow( o, 0.9 ), pow( o, 0.92 ), pow( o, 0.85 ) ); if ( ! gl_FrontFacing ) c *= 0.35; diffuseColor.rgb = c;`;
 const SHORT = `
 float pX = abs( vPose.x ), pY = vPose.y, pr = fwidth( vPose.x ) + fwidth( pY ) + fwidth( vPose.z ), pts = 0.55 + 0.45 * smoothstep( 0.35, 0.65, abs( fract( ( pX + pY + vPose.z ) * 330.0 ) - 0.5 ) * 2.0 );
-float co = max( max( creux( vPose.z - 0.010, 0.0013 ) * step( 0.13, pX ), creux( vPose.x, 0.0013 ) * smoothstep( 0.74, 0.78, pY ) ), ( creux( pY - 0.5840, 0.0008 ) + creux( pY - 0.5870, 0.0008 ) ) * pts ); vec3 c = cFond;
+float co = max( max( creux( vPose.z - 0.010, 0.0013 ) * step( 0.13, pX ), creux( vPose.x, 0.0013 ) * smoothstep( 0.74, 0.78, pY ) ), ( creux( pY - 0.5960, 0.0008 ) + creux( pY - 0.5990, 0.0008 ) ) * pts ); vec3 c = cFond;
 float bord = net( 0.0055 - abs( pX - 0.196 + 0.0 ) ) * 0.0; c *= 1.0 - 0.5 * co; hR += - 0.0009 * co + 0.00007 * sin( vPose.x * 2100.0 ) * sin( pY * 2100.0 ) * proche( pr );
-if ( vPose.z > 0.0 ) { vec4 L = poseLogo( uSfl, vPose.xy, vec2( 0.150, 0.625 ), uT.xy * 0.75 ); c = mix( c, L.rgb, L.a ); hR += 0.0004 * L.a; }
+if ( vPose.z > 0.0 ) { vec4 L = poseLogo( uSfl, vPose.xy, vec2( 0.150, 0.640 ), uT.xy * 0.75 ); c = mix( c, L.rgb, L.a ); hR += 0.0004 * L.a; }
 float o = clamp( vOmbre, 0.0, 1.0 ); c *= 0.45 + 0.75 * o; if ( ! gl_FrontFacing ) c *= 0.3; diffuseColor.rgb = c;`;
 const BAS = `
 float pr = fwidth( vPose.x ) + fwidth( vPose.y ) + fwidth( vPose.z ), a = atan( vPose.z + 0.02, abs( vPose.x ) - 0.137 ), bande = net( 0.0040 - abs( vPose.y - 0.392 ) ) + net( 0.0040 - abs( vPose.y - 0.378 ) );
@@ -74,7 +78,7 @@ vec3 c = mix( cFond, cLis, bande ); float maille = sin( a * 90.0 ); hR += 0.0001
 float o = clamp( vOmbre, 0.0, 1.0 ); c *= vec3( pow( o, 0.9 ), pow( o, 0.92 ), pow( o, 0.85 ) ); if ( ! gl_FrontFacing ) c *= 0.4; diffuseColor.rgb = c;`;
 const YEUX = `
 vec2 q = vec2( ( abs( vPose.x ) - 0.0325 ) * sign( vPose.x ) + 0.0, vPose.y - 1.6492 ); float r = length( q ), a = atan( q.y, q.x ), iris = 0.00690;
-vec3 b = mix( vec3( 0.80, 0.755, 0.72 ), vec3( 0.62, 0.36, 0.31 ), 0.75 * smoothstep( 0.0085, 0.0140, abs( q.x ) ) ); float f = 0.5 + 0.5 * sin( a * 38.0 + 5.0 * grain( vec3( a * 6.0, r * 900.0, 1.0 ) ) );
+vec3 b = mix( vec3( 0.66, 0.62, 0.59 ), vec3( 0.62, 0.36, 0.31 ), 0.75 * smoothstep( 0.0085, 0.0140, abs( q.x ) ) ); float f = 0.5 + 0.5 * sin( a * 38.0 + 5.0 * grain( vec3( a * 6.0, r * 900.0, 1.0 ) ) );
 vec3 i = mix( uIris * 0.55, uIris * 1.9, f * smoothstep( 0.0021, 0.0042, r ) * ( 0.55 + 0.6 * smoothstep( 0.002, - 0.005, q.y ) ) ); i *= 1.0 - 0.8 * smoothstep( iris * 0.78, iris, r ); i = mix( vec3( 0.004 ), i, smoothstep( 0.0021, 0.0025, r ) );
 b = mix( i, b, smoothstep( iris - 0.0003, iris + 0.0004, r ) ); b *= 0.30 + 0.70 * smoothstep( 0.0050, 0.0005, q.y ); b *= 0.75 + 0.25 * smoothstep( - 0.0055, - 0.0030, q.y ); b += 0.95 * smoothstep( 0.0012, 0.0008, length( q - vec2( - 0.0021, 0.0020 ) ) );
 diffuseColor.rgb = b;`;
@@ -99,7 +103,7 @@ export async function sculpterJoueur(corps, squelette, { dossier, peau, poil, ir
   const u = (v) => ({ value: v }), uPeau = u(new THREE.Color(peau)), uSfl = u(logo('sfl', L.sfl)), uT = u(new THREE.Vector4(0.052, (0.052 * L.sfl.h) / L.sfl.l, 0.064, (0.064 * b.h) / b.l));
   const chair = { uPeau, uFace: u(uFace), uCote: u(uCote) }, blanc = K !== KITS.noirs;
   const T = {
-    tete: matiere('peau', PEAU, chair, { rugueux: 0.52, tete: true, douceur: 0.16 }), bras: matiere('peau', PEAU, { uPeau }, { rugueux: 0.50, douceur: 0.16 }),
+    tete: matiere('peau', PEAU, chair, { rugueux: 0.58, tete: true, douceur: 0.16 }), bras: matiere('peau', PEAU, { uPeau }, { rugueux: 0.50, douceur: 0.16 }),
     cheveux: matiere('cheveux', CHEVEUX, { uPoil: u(new THREE.Color(poil)) }, { rugueux: 0.62 }),
     maillot: matiere('maillot', MAILLOT, { cFond: u(lin(K.fond)), cRaie: u(lin(K.rayure)), cLis: u(lin(K.lisere)), cNum: u(new THREE.Color(K.num)), uSfl, uBola: u(logo('bola-' + (K.logo ?? kit), b)), uT, uNum: u(numero?.toile ?? null), uNumOn: u(numero?.toile ? 1 : 0), uNumY: u(numero?.place ?? new THREE.Vector3(1, 1, 1)) }, { rugueux: 0.56, double: true, douceur: 0.25 }),
     short: matiere('short', SHORT, { cFond: u(lin([33, 33, 37])), uSfl, uT }, { rugueux: 0.78, double: true, douceur: 0.12 }), bas: matiere('bas', BAS, { cFond: u(lin(K.fond)), cLis: u(lin(K.lisere)) }, { rugueux: 0.8, double: true }),

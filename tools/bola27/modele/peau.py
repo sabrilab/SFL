@@ -38,7 +38,7 @@ def peindre(peau, poil, barbe=1.0, l=1024, graine=5):
             C = teinte(C, np.exp(-((Y - hp - .0050) / .0010) ** 2) * dans, P0 * (.55, .42, .40), .5)
             for x in (.0066,): C = teinte(C, np.exp(-((X - x) / .0036) ** 2 - ((Y - 1.6018) / .0024) ** 2), P0 * .2, .65)
         # le cuir chevelu, sous les cheveux et leur dégradé
-        import cheveux as H; l_ = H.lisiere(np.stack([X.ravel(), Y.ravel(), Z.ravel()], 1).astype(F)).reshape(h, l); fav = doux(.012, .004, np.abs(Z - .012)) * doux(1.606, 1.622, Y) * (Y < 1.67) * (vue == 'cote'); sc = np.maximum(doux(-.0015, .0045, l_) * mele(.55, 1, doux(1.655, 1.700, Y)), fav * .6)
+        import cheveux as H; l_ = H.lisiere(np.stack([X.ravel(), Y.ravel(), Z.ravel()], 1).astype(F)).reshape(h, l); fav = doux(.012, .004, np.abs(Z - .012)) * doux(1.606, 1.622, Y) * (Y < 1.67) * (vue == 'cote'); l_ = l_ + .010 * np.asarray(Image.fromarray(np.uint8(r.random((h // 14, l // 14)) * 255)).resize((l, h), Image.BICUBIC), F) / 255 - .005; sc = np.maximum(doux(-.0040, .0060, l_) * mele(.55, 1, doux(1.655, 1.700, Y)), fav * .6)
         im = Image.new('L', (l, h), 0); d = ImageDraw.Draw(im); n = 90000; ys, xs = r.integers(0, h, n), r.integers(0, l, n); ok = r.random(n) < sc[ys, xs]
         for i, j in zip(ys[ok], xs[ok]): a = r.normal(1.5, .45); L = r.uniform(3, 7); d.line([(j, i), (j - np.cos(a) * L, i + np.sin(a) * L)], fill=int(r.uniform(140, 245)), width=1)
         poils = np.asarray(im.filter(ImageFilter.GaussianBlur(.5)), F) / 255; C = teinte(C, sc, P0 * .25 + np.array(poil) * .75, .72); C = teinte(C, poils, poil, .8)

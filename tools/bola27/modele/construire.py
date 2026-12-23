@@ -8,12 +8,12 @@ nuque = lambda V: np.minimum(np.maximum(.008 - C.encolure(V), np.where(V[:, 1] <
 def sous(P): return np.minimum(T.tete(P, oreilles=False), 9)
 PIECES = {
  'tete': lambda: (tet, (-.105, 1.37, -.11), (.105, 1.79, .16), h * .42, None, [nuque], ['Ch38_Body'], None),
- 'cheveux': lambda: (H.boucles(pas=.0092, rayon=.0060, gros=.0036, haut=.0080, degrade=(1.686, 1.715)), (-.10, 1.58, -.11), (.10, 1.83, .15), h * .42, None, [lambda V: T.tete(V, cou_=False) + .0030], ['Ch38_Body'], None),
+ 'cheveux': lambda: (H.boucles(pas=.0092, rayon=.0060, gros=.0036, haut=.0080, degrade=(1.674, 1.722)), (-.10, 1.58, -.11), (.10, 1.83, .15), h * .42, None, [lambda V: T.tete(V, cou_=False) + .0030], ['Ch38_Body'], None),
  'bras': lambda: (C.bras, (.24, 1.33, -.11), (.90, 1.49, .07), h * .5, miroir, [lambda V: V[:, 0] - .305], ['Ch38_Body', 'Ch38_Shirt'], None),
  'jambe': lambda: (C.jambe, (.03, .38, -.11), (.22, .70, .11), h * .8, miroir, [lambda V: V[:, 1] - .405, lambda V: .66 - V[:, 1]], ['Ch38_Body', 'Ch38_Socks'], None),
  'bas': lambda: (C.bas_, (.05, .06, -.11), (.22, .46, .09), h * .7, miroir, [lambda V: V[:, 1] - .072, lambda V: .437 - V[:, 1]], ['Ch38_Body', 'Ch38_Socks', 'Ch38_Shoes'], .003),
- 'maillot': lambda: (C.maillot, (-.38, .84, -.16), (.38, 1.55, .16), h * .8, None, [lambda V: V[:, 1] - (.862 - .010 * bosse(V[:, 0], 0, .1)), lambda V: .338 - np.abs(V[:, 0]), C.encolure], ['Ch38_Shirt', 'Ch38_Shorts'], .0030),
- 'short': lambda: (C.short, (-.25, .54, -.14), (.25, .97, .15), h, None, [lambda V: V[:, 1] - .568, lambda V: .94 - V[:, 1]], ['Ch38_Shirt', 'Ch38_Shorts'], .0035)}
+ 'maillot': lambda: (C.maillot, (-.38, .84, -.16), (.38, 1.55, .16), h * .8, None, [lambda V: V[:, 1] - .893, lambda V: .338 - np.abs(V[:, 0]), C.encolure], ['Ch38_Shirt', 'Ch38_Shorts'], .0030),
+ 'short': lambda: (C.short, (-.25, .54, -.14), (.25, .97, .15), h, None, [lambda V: V[:, 1] - .580, lambda V: .94 - V[:, 1]], ['Ch38_Shirt', 'Ch38_Shorts'], .0035)}
 entete, blocs = {}, []; o = 0
 for nom, f in PIECES.items():
     cache = f'/tmp/av/bake/np-{nom}.npz'
@@ -21,7 +21,7 @@ for nom, f in PIECES.items():
     else:
         f, a, b, pas, mir, coupes, src, ourlet = f(); V, X, N = mailler(f, a, b, pas); M = (V, X, N, ombre(f, V, N))
         for c in coupes: M = trancher(M, c)
-        if ourlet: M = ourler(M, ourlet)
+        if ourlet: M = ourler(M, ourlet, .004)
         if mir: M = mir(M)
         V, X, N, ao = M; si, sw = os_de(V, src, .020 if nom in ('maillot', 'short') else .010); np.savez(cache, V=V, X=X, N=N, ao=ao, si=si, sw=sw); print(nom, len(V), len(X), round(time.time() - t0, 1), flush=True)
     entete[nom] = [o, len(V), len(X)]
