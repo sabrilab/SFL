@@ -82,13 +82,13 @@ float o = clamp( vOmbre, 0.0, 1.0 ), s = grain( vPose * vec3( 900.0, 260.0, 900.
 diffuseColor.rgb = uPoil * ( 0.35 + 1.25 * o * o ) * ( 0.65 + 0.7 * s ); hR += 0.00025 * s; brillant = 0.8 + 0.5 * s;`;
 const MAILLOT = `
 float pX = abs( vPose.x ), pY = vPose.y, dos = step( vPose.z, 0.0 ), pr = fwidth( vPose.x ) + fwidth( pY ) + fwidth( vPose.z ), bE = 0.176 - 0.32 * ( pY - 1.42 );
-float manche = step( 1.30, pY ) * smoothstep( 0.0, 0.003, pX - bE ), dC = encolure( vPose ), dM = 0.338 - pX, l = ${(M.rayure * 2).toFixed(4)};
+float manche = step( 1.30, pY ) * smoothstep( 0.0, 0.003, pX - bE ), dC = length( vec2( encolure( vPose ), smoothstep( -0.02, -0.05, vPose.z ) * max( 1.489 + 0.08 * pX - pY, 0.0 ) ) ), dM = 0.338 - pX, l = ${(M.rayure * 2).toFixed(4)};
 vec3 c = mix( cFond, mix( cFond, cRaie, net( abs( fract( vPose.x / l ) - 0.5 ) * l - l * 0.25 ) ), 1.0 - manche );
 c = mix( c, cLis, manche * ( net( dM - 0.013 ) * net( 0.024 - dM ) + net( dM - 0.032 ) * net( 0.043 - dM ) ) );
 float col = net( 0.0150 - dC ); c = mix( c, cLis, col );
 float cE = creux( pX - bE, 0.0014 ) * step( 1.30, pY ), cC = creux( vPose.z + 0.006, 0.0013 ) * step( pY, 1.33 ) * step( 0.11, pX ), pts = 0.55 + 0.45 * smoothstep( 0.35, 0.65, abs( fract( ( pX + pY + vPose.z ) * 330.0 ) - 0.5 ) * 2.0 );
 float cO = creux( pY - 0.9130, 0.0011 ), cS = manche * creux( dM - 0.0115, 0.0011 ), cK = creux( dC - 0.0150, 0.0011 );
-float co = max( max( cE, cC ), max( cO, max( cS, cK ) ) ); c *= 1.0 - 0.24 * co - 0.0 * pts;
+float co = max( max( 0.35 * cE, cC ), max( cO, max( cS, cK ) ) ); c *= 1.0 - 0.24 * co - 0.0 * pts;
 float serge = 0.0; serge = sin( ( pX + pY ) * 1900.0 ) * proche( pr * 0.45 ); c *= 1.0 + 0.030 * serge; c *= vec3( 0.965, 0.99, 1.03 ); hR += - 0.0006 * co * ( 1.0 - col ) + 0.00003 * serge;
 if ( dos < 0.5 && manche < 0.5 ) { vec4 L = poseLogo( uSfl, vPose.xy, vec2( ${M.sfl.x.toFixed(3)}, 1.335 ), uT.xy ); c = mix( c, L.rgb, L.a ); hR += 0.0004 * L.a; L = poseLogo( uBola, vPose.xy, vec2( ${M.bola.x.toFixed(3)}, 1.335 ), uT.zw ); c = mix( c, L.rgb, L.a ); }
 if ( uNumOn > 0.5 && dos > 0.5 && manche < 0.5 ) { vec2 n = vec2( 0.5 - vPose.x / uNumY.y, 0.5 - ( pY - uNumY.x ) / uNumY.z ); if ( n.x > 0.0 && n.x < 1.0 && n.y > 0.0 && n.y < 1.0 ) c = mix( c, cNum, texture2D( uNum, n ).a ); }
@@ -166,7 +166,7 @@ function matiere(genre, code, U, { rugueux, tete = false, base = false, double =
     s.fragmentShader = s.fragmentShader.replace('#include <map_pars_fragment>', `#include <map_pars_fragment>\n${types}${base ? ' varying vec4 vPart; varying vec3 vRepos;' : ''}${COMMUN}${LOGO}${base ? POILS : ''}`).replace('#include <map_fragment>', code)
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nif ( hR != 0.0 ) normal = relief( normal, hR, faceDirection );').replace('#include <roughnessmap_fragment>', 'float roughnessFactor = clamp( roughness * brillant, 0.05, 1.0 );');
   };
-  m.customProgramCacheKey = () => `bola-sculpte-v13:${genre}:${tete}:${base}:${visage ? 'v' : ''}|${cle}`; return m;
+  m.customProgramCacheKey = () => `bola-sculpte-v14:${genre}:${tete}:${base}:${visage ? 'v' : ''}|${cle}`; return m;
 }
 
 /** La sculpture légère, chargée une fois ; à attendre avant de bâtir un joueur (elle échoue : le modèle d'avant). */
