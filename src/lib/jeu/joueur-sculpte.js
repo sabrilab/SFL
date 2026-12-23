@@ -1,19 +1,19 @@
 // Le joueur sculpté de zéro (23/12/2026, Bola : « t'es en train d'ajuster l'ancien modèle », « inspire-toi bien des images que
 // je t'ai envoyées ») : tête, cheveux, mains, jambes, maillot et short viennent de nos propres sculptures
-// (tools/bola27/modele/, construire.py). Du modèle d'avant, il ne reste que le squelette (toutes les animations) et les
-// crampons. Les sommets sont à la pose de liaison : chaque pixel sait où il est sur le corps, et en déduit sa couleur.
+// (tools/bola27/modele/, construire.py). Du modèle d'avant, il ne reste que le squelette (toutes les
+// animations). Les sommets sont à la pose de liaison : chaque pixel sait où il est sur le corps, et en déduit sa couleur.
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { KITS, M, chargerLogos } from './maillot.js';
 import { eclairer } from './rendu/lumiere.js';
+import { reglages, teteBola, auGabarit, epaules } from './personnage-bola.js';
 
 /** La version légère, celle du jeu (tools/bola27/modele/alleger.mjs) : 23 000 sommets au lieu de 460 000. */
 export const DOSSIER_JEU = '/jeu/chars/sculpte';
-/** Les joueurs qui ont leur tête sculptée (la clé de leur tête, tetes-joueurs.js) ; les autres ont le corps et la tenue, avec leur tête d'avant. */
-export const TETES_SCULPTEES = { 'joueur-zakary': { peau: '#c68a5e', poil: '#241812', iris: '#5a3418', coupe: 'boucles', barbe: true } };
-/** La tête du joueur de base, modelée dans Blender (tools/bola27/blender/jeu.py) : une seule pour tous, des coupes et une barbe à poser dessus. */
+/** La tête du personnage Bola, modelée dans Blender (tools/bola27/blender/jeu.py) : une seule pour tous, avec ses coupes, ses barbes et ses lunettes ; personnage-bola.js en fait quelqu'un. */
 const TETE = DOSSIER_JEU + '/tete.bin';
-/** Les épaules du joueur de base : la clavicule s'allonge d'autant (à la pose de liaison : 19 mm de chaque côté). */
-const CARRURE = 1.15;
+/** Les épaules du personnage : la clavicule s'allonge d'autant, et l'épaule tombe (m) : la ligne descend du cou au bras, comme sous un vrai maillot. */
+const CARRURE = 1.05, EPAULE = 0.020;
 
 const caches = new Map(), une = (k, f) => { if (!caches.has(k)) caches.set(k, f()); return caches.get(k); };
 const lin = (c) => new THREE.Color().setRGB(c[0] / 255, c[1] / 255, c[2] / 255, THREE.SRGBColorSpace);
@@ -102,6 +102,16 @@ const BAS = `
 float pr = fwidth( vPose.x ) + fwidth( vPose.y ) + fwidth( vPose.z ), a = atan( vPose.z + 0.02, abs( vPose.x ) - 0.137 ), bande = net( 0.0040 - abs( vPose.y - 0.392 ) ) + net( 0.0040 - abs( vPose.y - 0.378 ) );
 vec3 c = mix( cFond, cLis, bande ); float maille = sin( a * 90.0 ); hR += 0.00016 * maille * smoothstep( 0.0016, 0.0005, pr ); c *= 0.95 + 0.05 * maille * proche( pr );
 float o = clamp( vOmbre, 0.0, 1.0 ); c *= vec3( pow( o, 0.9 ), pow( o, 0.92 ), pow( o, 0.85 ) ); if ( ! gl_FrontFacing ) c *= 0.4; diffuseColor.rgb = c;`;
+// (23/12, Bola : « des crampons stylés, avec le logo Bola ») la tige unie, le logo sur le côté du dehors, la semelle et les lacets à part
+const CRAMPONS = `
+float pX = abs( vPose.x ), z = vPose.z, y = vPose.y, pr = fwidth( z ) + fwidth( y ); vec3 c = cFond;
+float semelle = net( 0.0210 - y + 0.030 * smoothstep( 0.135, 0.185, z ) ), axe = 0.147 + 0.17 * max( z - 0.02, 0.0 ) - 0.006 * smoothstep( 0.03, 0.075, y );
+float lacet = net( 0.0148 - abs( pX - axe ) ) * net( 0.0024 - abs( fract( ( z - 0.022 - ( pX - axe ) * 0.10 ) / 0.014 + 0.5 ) - 0.5 ) * 0.014 ) * step( 0.014, z ) * step( z, 0.084 ) * step( 0.04, y );
+c = mix( c, cLis, max( lacet, semelle ) ); c = mix( c, cFond, semelle * net( 0.0095 - y ) );
+float talon = net( - 0.074 - z ) * net( y - 0.040 ) * net( 0.074 - y ); c = mix( c, cLis, talon );
+hR += - 0.0005 * creux( z + 0.022 + 0.35 * ( y - 0.05 ), 0.0011 ) - 0.0005 * creux( z - 0.118 + 0.4 * ( pX - axe ) * ( pX - axe ) / 0.03, 0.0012 );
+if ( vNPose.x * sign( vPose.x ) > 0.15 && semelle < 0.5 ) { vec2 q = vec2( - sign( vPose.x ) * ( z - 0.050 ), y - 0.0435 + 0.14 * ( z - 0.05 ) ); vec4 L = poseLogo( uBola, q, vec2( 0.0 ), uT.zw * 1.22 ); c = mix( c, L.rgb, L.a ); }
+float o = clamp( vOmbre, 0.0, 1.0 ); c *= vec3( pow( o, 0.85 ) ); diffuseColor.rgb = c; brillant = mix( 1.0, 1.6, max( lacet, semelle ) );`;
 const YEUX = `
 vec2 q = vec2( ( abs( vPose.x ) - 0.0325 ) * sign( vPose.x ) + 0.0, vPose.y - 1.6492 ); float r = length( q ), a = atan( q.y, q.x ), iris = 0.00655;
 vec3 b = mix( vec3( 0.66, 0.62, 0.59 ), vec3( 0.62, 0.36, 0.31 ), 0.75 * smoothstep( 0.0085, 0.0140, abs( q.x ) ) ); float f = 0.5 + 0.5 * sin( a * 38.0 + 5.0 * grain( vec3( a * 6.0, r * 900.0, 1.0 ) ) );
@@ -114,13 +124,16 @@ const PART = `vec3 part = vPart.rgb * vPart.rgb * 1.6; float o = clamp( vPart.a,
 const PEAU_BASE = `${PART}
 vec3 c = uPeau * part; float rase = 1.0 - smoothstep( 0.25, 0.60, dot( part, vec3( 0.33 ) ) );
 c *= 0.95 + 0.10 * grain( vPose * 80.0 ); c *= vec3( pow( o, 0.45 ), pow( o, 0.80 ), pow( o, 0.92 ) ); diffuseColor.rgb = c; brillant = 1.0 + 0.6 * rase;`;
+// (23/12, Bola : « juste la forme ») des masses unies : la lumière et les creux font le dessin, à peine un fil dans le sens de la mèche
 const POIL_BASE = `${PART}
-float brin = grain( vPose * vec3( 1000.0, 170.0, 1000.0 ) + 3.0 * grain( vPose * 90.0 ) ); diffuseColor.rgb = uPoil * part * ( 0.30 + 1.05 * o * o ) * ( 0.55 + 1.0 * brin ); brillant = 0.75 + 0.5 * brin; hR += 0.0003 * brin * proche( ( fwidth( vPose.x ) + fwidth( vPose.y ) + fwidth( vPose.z ) ) * 0.6 );`;
+float fil = grain( vPose * vec3( 420.0, 110.0, 420.0 ) ); diffuseColor.rgb = uPoil * ( 0.30 + 1.15 * o * o ) * ( 0.88 + 0.24 * fil ); brillant = 0.95 + 0.15 * fil;`;
+const MONTURE = `${PART}
+diffuseColor.rgb = uTeinte * ( 0.4 + 0.6 * o );`;
 const OEIL_BASE = `${PART}
 float blanc = step( 0.5, vPart.b ); diffuseColor.rgb = mix( uIris * part.r, vec3( 1.0, 0.95, 0.91 ) * part.r, blanc ) * ( 0.25 + 0.75 * o );
 { vec2 q = vNPose.xy - vec2( 0.17, 0.17 ); diffuseColor.rgb += 0.9 * smoothstep( 0.075, 0.055, length( q ) ) * step( 0.0, vNPose.z ); }`;
 
-const LUMIERE = { peau: 'peau', cheveux: 'cheveux', yeux: 'oeil' }; // le reste : du tissu
+const LUMIERE = { peau: 'peau', crampons: 'crampons', cheveux: 'cheveux', yeux: 'oeil' }; // le reste : du tissu
 function matiere(genre, code, U, { rugueux, tete = false, base = false, double = false, douceur = 0, jeu = false }) {
   const m = new (jeu ? THREE.MeshStandardMaterial : THREE.MeshPhysicalMaterial)({ color: 0xffffff, roughness: rugueux, metalness: 0, side: double ? THREE.DoubleSide : THREE.FrontSide });
   if (douceur && !jeu) { m.sheen = douceur; m.sheenRoughness = 0.45; m.sheenColor = new THREE.Color(genre === 'peau' ? 0xff9a72 : 0xffffff); }
@@ -135,58 +148,41 @@ function matiere(genre, code, U, { rugueux, tete = false, base = false, double =
     s.fragmentShader = s.fragmentShader.replace('#include <map_pars_fragment>', `#include <map_pars_fragment>\n${types}${base ? ' varying vec4 vPart;' : ''}${COMMUN}${LOGO}`).replace('#include <map_fragment>', code)
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nif ( hR != 0.0 ) normal = relief( normal, hR, faceDirection );').replace('#include <roughnessmap_fragment>', 'float roughnessFactor = clamp( roughness * brillant, 0.05, 1.0 );');
   };
-  m.customProgramCacheKey = () => `bola-sculpte-v6:${genre}:${tete}:${base}|${cle}`; return m;
+  m.customProgramCacheKey = () => `bola-sculpte-v7:${genre}:${tete}:${base}|${cle}`; return m;
 }
 
 /** La sculpture légère, chargée une fois ; à attendre avant de bâtir un joueur (elle échoue : le modèle d'avant). */
 export const chargerSculpte = () => une(DOSSIER_JEU, () => Promise.all([lire(DOSSIER_JEU), lire(DOSSIER_JEU, TETE)]).then(([corps, base]) => Object.assign(corps, { base })).catch((e) => { caches.delete(DOSSIER_JEU); throw e; }));
 
-/** Là où une autre tête prend la suite du cou sculpté (m, pose de liaison) : sous le col derrière, dans le V devant. */
-const COUPE = 1.482;
-/** La gorge et le haut du torse, tout ce qui se voit par le col : la tête sculptée, coupée en travers du cou. */
-function gorge(g) {
-  const P = g.attributes.position, X = g.index.array, garde = []; for (let t = 0; t < X.length; t += 3) if (Math.min(P.getY(X[t]), P.getY(X[t + 1]), P.getY(X[t + 2])) < COUPE) garde.push(X[t], X[t + 1], X[t + 2]);
-  const b = new THREE.BufferGeometry(); for (const [n, a] of Object.entries(g.attributes)) b.setAttribute(n, a); b.setIndex(garde);
-  // l'ombre du menton est celle de la tête sculptée : elle s'efface vers la coupe, où le cou d'une autre tête prend la suite
-  const o = g.attributes.aOmbre, c = o.clone(); for (let i = 0; i < c.count; i++) { const t = Math.min(1, Math.max(0, (P.getY(i) - COUPE + 0.07) / 0.06)); c.setX(i, o.getX(i) + (1 - o.getX(i)) * t); } b.setAttribute('aOmbre', c);
-  // (les triangles à cheval sur la coupe rentrent sous le cou de l'autre tête : pas de dents)
-  const q = P.clone(); for (let i = 0; i < q.count; i++) if (q.getY(i) > COUPE) q.setXYZ(i, q.getX(i) * 0.8, q.getY(i), -0.006 + (q.getZ(i) + 0.006) * 0.8); b.setAttribute('position', q); return b;
-}
-/** Le tour du cou à cette coupe, tel que cou.js le lit (au repos) : { r, y, p, nu } ; ANGLES rayons autour de l'axe. */
-export function tourDuCou(o, { angles, axe }) {
-  const P = o.geometry.attributes.position, X = o.geometry.index.array, v = new THREE.Vector3(), w = new THREE.Vector3(), T = [];
-  for (let t = 0; t < X.length; t += 3) for (let k = 0; k < 3; k++) {
-    const a = X[t + k], b = X[t + ((k + 1) % 3)], ya = P.getY(a) - COUPE, yb = P.getY(b) - COUPE; if (ya * yb > 0 || ya === yb) continue;
-    o.getVertexPosition(a, v).lerp(o.getVertexPosition(b, w), ya / (ya - yb)).applyMatrix4(o.matrixWorld); v.z -= axe; T.push([Math.atan2(v.x, v.z), Math.hypot(v.x, v.z), v.y]);
-  }
-  T.sort((a, b) => a[0] - b[0]); const r = new Float64Array(angles), y = new Float64Array(angles), n = T.length;
-  for (let k = 0; k < angles; k++) { let a = (k / angles) * 2 * Math.PI; if (a > Math.PI) a -= 2 * Math.PI; let j = T.findIndex((p) => p[0] >= a); if (j < 0) j = 0; const B = T[j], A = T[(j + n - 1) % n], e = (B[0] - A[0] + 2 * Math.PI) % (2 * Math.PI) || 1, f = ((a - A[0] + 2 * Math.PI) % (2 * Math.PI)) / e; r[k] = A[1] + (B[1] - A[1]) * f; y[k] = A[2] + (B[2] - A[2]) * f; }
-  return { r, y, p: new Float64Array(angles).fill(0.14), nu: true };
-}
-
 /**
- * Les pièces du joueur, posées sur le squelette ; les anciennes disparaissent, sauf les crampons. jeu : la version légère,
- * éclairée par le stade ; tete : false, le joueur garde sa tête d'avant (personnage.js la pose sur la gorge).
+ * Les pièces du joueur, posées sur le squelette ; celles du modèle d'avant disparaissent. apparence : le personnage Bola du jeu, version
+ * légère, éclairé par le stade ; sans elle, la sculpture fine d'un dossier (les essais de studio).
  */
-export async function sculpterJoueur(corps, squelette, { dossier = DOSSIER_JEU, peau, poil = '#241812', iris = '#5a3216', kit, numero, jeu = false, tete = true, coupe = 'boucles', barbe = false }) {
-  const G = { ...(await (jeu ? chargerSculpte() : une(dossier, () => lire(dossier)))) }, base = G.base; delete G.base; const f = jeu ? 'webp' : 'png', K = KITS[kit] ?? KITS.noirs, L = await chargerLogos(), b = L.bola[K.logo ?? kit] ?? L.bola.noirs, [uFace, uCote] = tete && !base ? await Promise.all([image(`${dossier}/peau-face.${f}`), image(`${dossier}/peau-cote.${f}`)]) : [];
-  let modele = null; corps.traverse((o) => { if (o.isSkinnedMesh) { if (/body/i.test(o.name)) modele = o; if (!/shoe/i.test(o.name)) o.visible = false; } });
+export async function sculpterJoueur(corps, squelette, { dossier = DOSSIER_JEU, apparence = null, peau, poil = '#241812', iris = '#5a3216', kit, numero }) {
+  const jeu = !!apparence, B = jeu ? reglages(apparence) : null; if (B) ({ peau, poil, iris } = B);
+  const G = { ...(await (jeu ? chargerSculpte() : une(dossier, () => lire(dossier)))) }, base = G.base; delete G.base; const K = KITS[kit] ?? KITS.noirs, L = await chargerLogos(), b = L.bola[K.logo ?? kit] ?? L.bola.noirs, [uFace, uCote] = base ? [] : await Promise.all([image(`${dossier}/peau-face.png`), image(`${dossier}/peau-cote.png`)]);
+  let modele = null; corps.traverse((o) => { if (o.isSkinnedMesh) { if (/body/i.test(o.name)) modele = o; o.visible = false; } });
   const u = (v) => ({ value: v }), uPeau = u(new THREE.Color(peau)), uSfl = u(logo('sfl', L.sfl)), uT = u(new THREE.Vector4(0.052, (0.052 * L.sfl.h) / L.sfl.l, 0.064, (0.064 * b.h) / b.l));
   const chair = { uPeau, uFace: u(uFace), uCote: u(uCote) }, matiereJ = (a, b, c, o) => matiere(a, b, c, { ...o, jeu });
   const T = {
-    ...(tete && { tete: matiereJ('peau', PEAU, chair, { rugueux: 0.58, tete: true, douceur: 0.16 }) }), bras: matiereJ('peau', PEAU, { uPeau }, { rugueux: 0.50, douceur: 0.16 }),
+    ...(!base && { tete: matiereJ('peau', PEAU, chair, { rugueux: 0.58, tete: true, douceur: 0.16 }) }), bras: matiereJ('peau', PEAU, { uPeau }, { rugueux: 0.50, douceur: 0.16 }),
     cheveux: matiereJ('cheveux', CHEVEUX, { uPoil: u(new THREE.Color(poil)) }, { rugueux: 0.62 }),
     maillot: matiereJ('maillot', MAILLOT, { cFond: u(lin(K.fond)), cRaie: u(lin(K.rayure)), cLis: u(lin(K.lisere)), cNum: u(new THREE.Color(K.num)), uSfl, uBola: u(logo('bola-' + (K.logo ?? kit), b)), uT, uNum: u(numero?.toile ?? null), uNumOn: u(numero?.toile ? 1 : 0), uNumY: u(numero?.place ?? new THREE.Vector3(1, 1, 1)) }, { rugueux: 0.56, double: true, douceur: 0.25 }),
     short: matiereJ('short', SHORT, { cFond: u(lin([38, 40, 47])), uSfl, uT }, { rugueux: 0.70, double: true, douceur: 0.30 }), bas: matiereJ('bas', BAS, { cFond: u(lin(K.fond)), cLis: u(lin(K.lisere)) }, { rugueux: 0.8, double: true }),
+    crampons: matiereJ('crampons', CRAMPONS, { cFond: u(lin(K.crampon ?? [236, 236, 233])), cLis: u(lin(K.semelle ?? [22, 22, 25])), uBola: u(logo('bola-crampon-' + (K.crampon ? 'noirs' : 'blancs'), L.bola[K.crampon ? 'noirs' : 'blancs'])), uT }, { rugueux: 0.34 }),
     yeux: matiereJ('yeux', YEUX, { uIris: u(new THREE.Color(iris)) }, { rugueux: 0.12 }),
   };
-  T.jambe = T.gorge = T.bras;
-  if (tete && base) { // la tête du joueur de base, sa coupe, sa barbe ; elle descend sous le col, pas besoin de gorge
-    delete G.tete; delete G.cheveux; const u2 = { uPoil: u(new THREE.Color(poil)) }, cheveux = matiereJ('cheveux', POIL_BASE, u2, { rugueux: 0.55, base: true });
-    G.tete = base.tete; T.tete = matiereJ('peau', PEAU_BASE, { uPeau }, { rugueux: 0.52, base: true, douceur: 0.16 }); G.yeux = base.yeux; T.yeux = matiereJ('yeux', OEIL_BASE, { uIris: u(new THREE.Color(iris)) }, { rugueux: 0.10, base: true });
-    for (const n of ['sourcils', 'cils', coupe, barbe && 'barbe']) if (n && base[n]) { G[n] = base[n]; T[n] = cheveux; }
-  } else if (tete) G.yeux ??= une(`yeux${jeu}`, () => globes(squelette)); else { G.gorge = une('gorge', () => gorge(G.tete)); delete G.tete; delete G.cheveux; }
-  squelette.bones.forEach((b) => { if (jeu && /(Left|Right)Arm$/i.test(b.name)) b.position.multiplyScalar(CARRURE); });
+  T.jambe = T.chair = T.bras;
+  if (base) { // la tête de ce joueur, d'une pièce avec son cou ; bras et jambes d'un seul tenant : un appel de dessin de moins
+    delete G.tete; delete G.cheveux; const H = teteBola(base, B.A), poils = { uPoil: u(new THREE.Color(poil)) }; for (const n of Object.keys(G)) G[n] = auGabarit(n, G[n], B.A.carrure);
+    G.chair = une(`chair${Math.round(B.A.carrure * 4)}`, () => mergeGeometries([G.bras, G.jambe])); delete G.bras; delete G.jambe; Object.assign(G, H);
+    T.tete = matiereJ('peau', PEAU_BASE, { uPeau }, { rugueux: 0.52, base: true, douceur: 0.16 }); T.yeux = matiereJ('yeux', OEIL_BASE, { uIris: u(new THREE.Color(iris)) }, { rugueux: 0.10, base: true });
+    T.poils = matiereJ('cheveux', POIL_BASE, poils, { rugueux: 0.55, base: true }); T.lunettes = matiereJ('lunettes', MONTURE, { uTeinte: u(new THREE.Color(B.A.lunettes === 'epaisses' ? 0x0c0c0e : 0x6d6a64)) }, { rugueux: 0.28, base: true });
+  } else G.yeux ??= une('yeux', () => globes(squelette));
+  squelette.bones.forEach((b) => {
+    if (!jeu || !/(Left|Right)Arm$/i.test(b.name)) return;
+    const bas = new THREE.Vector4(0, -EPAULE, 0, 0).applyMatrix4(modele.bindMatrix).applyMatrix4(squelette.boneInverses[squelette.bones.indexOf(b.parent)]); b.position.multiplyScalar(CARRURE * epaules(B.A.carrure)).add(new THREE.Vector3(bas.x, bas.y, bas.z));
+  });
   const pieces = {};
   for (const [nom, g] of Object.entries(G)) { const o = new THREE.SkinnedMesh(g, T[nom]); o.name = 'Bola_' + nom; o.castShadow = nom !== 'yeux'; o.receiveShadow = !jeu; o.frustumCulled = false; o.position.copy(modele.position); o.quaternion.copy(modele.quaternion); o.scale.copy(modele.scale); modele.parent.add(o); o.bind(squelette, modele.bindMatrix); pieces[nom] = o; }
   return pieces;

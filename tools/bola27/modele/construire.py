@@ -13,6 +13,7 @@ PIECES = {
  'jambe': lambda: (C.jambe, (.03, .38, -.11), (.22, .70, .11), h * .8, miroir, [lambda V: V[:, 1] - .405, lambda V: .66 - V[:, 1]], ['Ch38_Body', 'Ch38_Socks'], None),
  'bas': lambda: (C.bas_, (.05, .06, -.11), (.22, .46, .09), h * .7, miroir, [lambda V: V[:, 1] - .072, lambda V: .437 - V[:, 1]], ['Ch38_Body', 'Ch38_Socks', 'Ch38_Shoes'], .003),
  'maillot': lambda: (C.maillot, (-.38, .84, -.16), (.38, 1.55, .16), h * .8, None, [lambda V: V[:, 1] - .893, lambda V: .338 - np.abs(V[:, 0]), C.encolure], ['Ch38_Shirt', 'Ch38_Shorts'], .0030),
+ 'crampons': lambda: (C.crampon, (.085, -.004, -.108), (.225, .108, .186), h * .32, miroir, [], ['Ch38_Shoes'], None),
  'short': lambda: (C.short, (-.25, .54, -.14), (.25, .97, .15), h, None, [lambda V: V[:, 1] - .580, lambda V: .94 - V[:, 1]], ['Ch38_Shirt', 'Ch38_Shorts'], .0035)}
 entete, blocs = {}, []; o = 0
 for nom, f in PIECES.items():

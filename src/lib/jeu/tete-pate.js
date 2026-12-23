@@ -16,9 +16,11 @@ import { matiere } from './rendu/materiaux.js';
 
 export const PEAUX = ['#e8c3a6', '#dcae8a', '#c98f67', '#a8704a', '#7d4e30', '#55331f'];
 export const TEINTES_CHEVEUX = ['#0d0b0a', '#1e1611', '#3a2616', '#6b4423', '#b8925a', '#8d8d8a'];
-export const COIFFURES = ['rase', 'court', 'degrade', 'meche', 'boucle', 'afro', 'long', 'locks'];
+export const COIFFURES = ['rase', 'court', 'degrade', 'meche', 'boucle', 'afro', 'long', 'locks', 'frise', 'chauve']; // (à la fin : les index déjà enregistrés gardent leur sens)
 export const YEUX = ['#2a1a10', '#4a2c14', '#6b4a1e', '#5c6b3a', '#4f7186', '#7d8791'];
 export const BARBES = ['aucune', 'ombre', 'courte', 'pleine', 'bouc'];
+/** (23/12) les montures du personnage Bola (tools/bola27/blender/coupes.py) */
+export const LUNETTES = ['aucune', 'fines', 'rondes', 'epaisses'];
 // (14/12, Sabri : « pas une sphère, une vraie forme de tête […] comme les planches "si vous avez un visage ovale…" :
 // un visage long avec les joues creusées, ou un visage plutôt rond ») les types de visage : chacun règle la longueur
 // du visage (L), la largeur du front, des pommettes, de la mâchoire et du menton, et le carré de la mâchoire (n)
@@ -47,9 +49,12 @@ export const SCHEMA_APPARENCE = {
   levres: { type: 'nombre', min: -1, max: 1, sens: 'lèvres : −1 fines, 1 pleines' },
   yeux: { type: 'index', de: YEUX, sens: 'couleur des yeux : brun très foncé, brun, noisette, vert, bleu, gris' },
   oreilles: { type: 'nombre', min: -1, max: 1, sens: 'oreilles : −1 petites et collées, 1 grandes et décollées' },
-  cheveux: { type: 'choix', de: COIFFURES, sens: 'coiffure : rasé, court, dégradé (court sur les côtés, plus haut dessus), mèche relevée sur le devant, bouclé, afro, long bouclé jusqu’à la nuque, locks courtes' },
+  cheveux: { type: 'choix', de: COIFFURES, sens: 'coiffure : rasé, court, dégradé (court sur les côtés, plus haut dessus), mèche relevée sur le devant, bouclé, afro, long jusqu’à la nuque, locks courtes, frisé en volume, chauve' },
   teinteCheveux: { type: 'index', de: TEINTES_CHEVEUX, sens: 'noir, brun foncé, châtain, châtain clair, blond, gris' },
   barbe: { type: 'choix', de: BARBES, sens: 'aucune, ombre de barbe, barbe courte, barbe pleine, bouc et moustache' },
+  lunettes: { type: 'choix', de: LUNETTES, sens: 'aucune, monture fine, monture ronde, monture épaisse' },
+  bouche: { type: 'nombre', min: -1, max: 1, sens: 'bouche : −1 étroite, 1 large' },
+  regard: { type: 'nombre', min: -1, max: 1, sens: 'yeux : −1 plissés, 1 grands ouverts' },
   taille: { type: 'nombre', min: -1, max: 1, sens: 'taille du joueur : −1 petit (1,71 m), 0 moyen (1,80 m), 1 grand (1,91 m)' },
   carrure: { type: 'nombre', min: -1, max: 1, sens: 'carrure : −1 fin, 0 normal, 1 costaud (épaules, bras et cuisses)' },
 };
@@ -63,6 +68,7 @@ export function normaliserApparence(a = {}) {
     joues: borne(a.joues, -1, 1), machoire: borne(a.machoire, -1, 1), menton: borne(a.menton, -1, 1),
     nez: borne(a.nez, -1, 1), sourcils: borne(a.sourcils, -1, 1), oreilles: borne(a.oreilles, -1, 1), levres: borne(a.levres, -1, 1), yeux: choix(a.yeux, YEUX, 0),
     cheveux: COIFFURES[choix(a.cheveux, COIFFURES, 1)], teinteCheveux: choix(a.teinteCheveux, TEINTES_CHEVEUX, 0), barbe: BARBES[choix(a.barbe, BARBES, 0)],
+    lunettes: LUNETTES[choix(a.lunettes, LUNETTES, 0)], bouche: borne(a.bouche, -1, 1), regard: borne(a.regard, -1, 1),
     taille: borne(a.taille, -1, 1), carrure: borne(a.carrure, -1, 1),
     // (15/12) la tête 3D de Tripo du joueur (tete-tripo.js), par son identifiant sur l'appareil : gardée telle quelle
     ...(typeof a.tete3d === 'string' && a.tete3d ? { tete3d: a.tete3d } : {}),

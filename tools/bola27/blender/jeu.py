@@ -4,6 +4,7 @@ Sortie : [u32 taille de l'en-tête][JSON { pièce: { n, t, a, b } }], puis par p
 part / 1,6 ; l'ombre en alpha), os u8×4, poids u8×4, triangles u16×3, chaque bloc calé sur 4 octets (joueur-sculpte.js, lire)."""
 import sys
 from joueur import *
+from coupes import *
 OSI = [next(i for i, k in enumerate(OS['M']) if k.lower().endswith(n)) for n in ('head', 'neck', 'spine2')]
 
 def alleger(o, n):
@@ -40,14 +41,15 @@ vide(); PEAU = '#b9774c'; peau = np.array(lin(PEAU)[:3]); m = matiere('x', '#101
 def nue():
     t = tete(3, gorge()); teindre(t, PEAU, coupe=degrade()); return t
 t3 = nue(); G = yeux()
-S = joindre(sourcils(t3, m, epais=.0010)); S = alleger(S, 260); PS = poils_sourcils(t3, m, n=38, leger=True); S = joindre([S, PS]); K = alleger(joindre(cils(t3, G, m)), 220)
-H = {'boucles': boucles(t3, m, n=330, leger=True), 'meches': meches(t3, m, n=210, leger=True), 'ras': alleger(ras(t3, matiere_brins('#101010')), 700), 'barbe': alleger(joindre(barbe(t3, '#101010')), 1500)}
-def grain(o, amp, g=1): q = points(o); b = bruit(versJeu(q), (300, 90, 300), g); return np.clip(1 + amp * b, .3, 1.6)[:, None] * np.ones(3)
-gr = {k: grain(o, a) for k, o, a in (('sourcils', S, .5), ('cils', K, 0.), ('boucles', H['boucles'], .5), ('meches', H['meches'], .6), ('ras', H['ras'], .4), ('barbe', H['barbe'], .9))}
-for k in ('boucles', 'meches'): gr[k][-H[k]['fond']:] *= .25  # le fond, sous les mèches, reste noir
+S = alleger(joindre(sourcils(t3, m, epais=.0026)), 300); K = alleger(joindre(cils(t3, G, m)), 220)
+H = {k: f(t3) for k, f in COUPES.items()}; seule = lambda x, y, z: 1 - lisse(np.abs(x), .030, .037)
+H.update({'courte': barbe_nette(t3, 'courte', .0030, 900), 'pleine': barbe_nette(t3, 'pleine', .0072, 1000), 'bouc': barbe_nette(t3, 'bouc', .0052, 600, seule)}); OM, PO = ombre_barbe(t3)
+LU = {'lunettes-epaisses': lunettes('le', .0285, .0215, .0026, 3.), 'lunettes-rondes': lunettes('lr', .0255, .0245, .0011, 2.), 'lunettes-fines': lunettes('lf', .0290, .0225, .0011, 2.6)}
+gr = {k: np.ones((len(o.data.vertices), 3)) for k, o in (('sourcils', S), ('cils', K), *H.items(), *LU.items())}
 alleger(t3, 5200); C = np.empty(len(t3.data.vertices) * 4); t3.data.color_attributes['Col'].data.foreach_get('color', C); C = C.reshape(-1, 4)[:, :3] / peau
 garder('tete', t3, C, None)
-for k, o in (('sourcils', S), ('cils', K), *H.items()): garder(k, o, gr[k], None)
+for k, o in (('sourcils', S), ('cils', K), *H.items(), *LU.items()): garder(k, o, gr[k], None)
+garder('ombre', OM, PO, None)
 V, N, F, CO = globes(); e = objet('globes', jeu(V), F); garder('yeux', e, np.stack([CO[:, 0], CO[:, 0], CO[:, 1]], 1), None); SORTIE['yeux'][1] = N
 def bvh(L):
     P, X, d = [], [], 0
@@ -56,7 +58,7 @@ def bvh(L):
 nus = bvh(['tete', 'yeux', 'sourcils']); E, blocs = {}, b''
 def bloc(a): b = a.tobytes(); return b + b'\0' * (-len(b) % 4)
 for k, (P, N, C, W, X, o, _) in SORTIE.items():
-    A = ombres(jeu(P), jeu(N), nus if k in ('tete', 'yeux', 'sourcils', 'cils') else bvh(['tete', k])); a, b = P.min(0), P.max(0) - P.min(0); w = np.round(W * 255).astype(int); w[:, 0] += 255 - w.sum(1)
+    A = ombres(jeu(P), jeu(N), nus if k in ('tete', 'yeux', 'sourcils', 'cils', 'ombre') or k in LU else bvh(['tete', k])); a, b = P.min(0), P.max(0) - P.min(0); w = np.round(W * 255).astype(int); w[:, 0] += 255 - w.sum(1)
     if k == 'tete': q = lisse(P[:, 1], 1.44, 1.52); A = A * q + 1 - q       # sous le col, l'ombre est celle du maillot
     E[k] = dict(n=len(P), t=len(X), a=[round(float(v), 6) for v in a], b=[round(float(v), 6) for v in b])
     blocs += bloc(np.round((P - a) / b * 65535).astype('<u2')) + bloc(np.round(np.clip(N, -1, 1) * 127).astype('i1')) + bloc(np.round(np.concatenate([np.sqrt(np.clip(C / 1.6, 0, 1)), np.clip(A, 0, 1)[:, None]], 1) * 255).astype('u1')) + bloc(np.tile(np.array([*OSI, 0], 'u1'), (len(P), 1))) + bloc(w.astype('u1')) + bloc(X.astype('<u2'))

@@ -1,0 +1,95 @@
+// Le « personnage Bola » (23/12/2026, Bola : « un système de caractère qui permettra de faire tous les autres […] à partir d'une
+// photo, déduire les traits […] qu'on pourra toujours modifier »). Un seul modèle pour tous (joueur-sculpte.js) ; ce module en fait
+// quelqu'un, à partir de son apparence (tete-pate.js, SCHEMA_APPARENCE) : les couleurs, la coupe, la barbe et les lunettes sont des
+// pièces à poser ; la forme du visage, le nez, la bouche… sont une même déformation, appliquée à la tête et à tout ce qu'elle porte ;
+// la carrure élargit le corps et la tenue, autour des os. Tout est fait une fois, au chargement : rien par image.
+import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { normaliserApparence } from './tete-pate.js';
+
+/** Les teintes du personnage, dans l'ordre de PEAUX, TEINTES_CHEVEUX et YEUX (tete-pate.js) : les mêmes, vues sous nos lampes. */
+const PEAU = ['#e6b795', '#d6a078', '#c68a5e', '#a4683f', '#7a4a2d', '#54331f'], POIL = ['#1d1510', '#33221a', '#54361f', '#85552d', '#c79d5c', '#9b9994'], IRIS = ['#3a2212', '#5a3418', '#7d5722', '#5f7a3c', '#4f86a6', '#7f8f9c'];
+/** Les barbes qui sont des volumes ; l'ombre, elle, est une teinte de la peau. */
+const VOLUMES = new Set(['courte', 'pleine', 'bouc']);
+
+/** Ce qu'il faut pour bâtir ce joueur : ses couleurs, ses pièces, son apparence remise dans les bornes. */
+export function reglages(apparence) {
+  const A = normaliserApparence(apparence); return { A, peau: PEAU[A.peau], poil: POIL[A.teinteCheveux], iris: IRIS[A.yeux] };
+}
+
+const lisse = (v, a, b) => { const t = Math.max(0, Math.min(1, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
+const VISAGES = {
+  ovale: { l: 1, L: 1, mach: 1, menton: 1, joues: 0 }, rond: { l: 1.045, L: 0.95, mach: 1.07, menton: 1.06, joues: 0.6 }, carre: { l: 1.02, L: 0.98, mach: 1.10, menton: 1.14, joues: 0.1 },
+  long: { l: 0.955, L: 1.09, mach: 0.97, menton: 0.97, joues: -0.5 }, coeur: { l: 1.02, L: 1.01, mach: 0.90, menton: 0.84, joues: -0.1 }, losange: { l: 1.0, L: 1.03, mach: 0.93, menton: 0.88, joues: -0.5 },
+};
+// du repère de la tête (m, l'origine à l'os, les yeux à 9,8 cm) à la pose de liaison du corps : les mesures de tools/bola27/blender/joueur.py
+const ECHELLE = 0.86 * 1.25, HAUT = 1.50 + (1.5625 - 1.50) * 1.25 - 0.030, AVANT = 0.012 * 0.25;
+const YEUX_Y = 0.098, MENTON_Y = -0.028;
+
+/** Les traits : la même déformation pour la peau, les cheveux, la barbe, les sourcils et les lunettes. p : un point du repère de la tête. */
+function traits(A) {
+  const V = VISAGES[A.forme] ?? VISAGES.ovale, mach = V.mach * (1 + 0.085 * A.machoire), ment = V.menton * (1 + 0.13 * A.menton), joues = V.joues * 0.5 + 0.7 * A.joues;
+  return (p) => {
+    let [x, y, z] = p; const c = lisse(y, -0.075, -0.030); if (!c) return; const s = Math.sign(x), X0 = x, Y0 = y, Z0 = z;
+    const boule = (cx, cy, cz, rx, ry, rz) => 1 - lisse(Math.hypot((Math.abs(x) - cx) / rx, (y - cy) / ry, (z - cz) / rz), 0.25, 1);
+    let k = boule(0, 0.054, 0.120, 0.027, 0.034, 0.034); x *= 1 + 0.26 * A.nez * k; z += 0.0035 * A.nez * k; y -= 0.0018 * A.nez * k * lisse(0.06 - y, 0, 0.02);      // le nez
+    k = boule(0, 0.0230, 0.108, 0.040, 0.020, 0.030); y += (y - 0.0245) * 0.30 * A.levres * k; z += 0.0020 * A.levres * k; x *= 1 + 0.15 * A.bouche * k;                 // les lèvres, la bouche
+    k = boule(0.0338, 0.0985, 0.090, 0.027, 0.020, 0.030); y += (y - 0.0985) * 0.20 * A.regard * k;                                                                      // les yeux, plus ou moins ouverts
+    k = lisse(Math.abs(x), 0.0715, 0.084) * lisse(0.045 - Math.abs(z), 0, 0.01) * lisse(0.135 - y, 0, 0.02); x += s * 0.0065 * A.oreilles * k; y += (y - 0.085) * 0.14 * A.oreilles * k; // les oreilles
+    if (y < YEUX_Y) { // le bas du visage
+      const bas = lisse(YEUX_Y - y, 0, YEUX_Y - MENTON_Y), milieu = Math.sin(Math.PI * Math.min(1, bas)), devant = lisse(z, -0.02, 0.055);
+      x *= 1 + devant * ((mach - 1) * bas + 0.062 * joues * milieu) + devant * (ment - 1) * 0.55 * lisse(bas, 0.72, 1);
+      z += devant * (0.0045 * joues * milieu * lisse(Math.abs(x), 0.02, 0.05) + 0.0070 * A.menton * lisse(bas, 0.72, 1)); y = YEUX_Y - (YEUX_Y - y) * (1 + (V.L - 1 + 0.035 * A.menton) * devant * bas);
+    }
+    x *= V.l; p[0] = X0 + (x - X0) * c; p[1] = Y0 + (y - Y0) * c; p[2] = Z0 + (z - Z0) * c;
+  };
+}
+/** Une copie déformée ; la lumière reste celle du modèle fin, tournée de ce que la déformation a tourné. */
+function deformer(g, f) {
+  const n = g.clone(), P = n.attributes.position, N = n.attributes.normal, plat = (h) => { const q = new THREE.BufferGeometry(); q.setAttribute('position', h.attributes.position); q.setIndex(h.index); q.computeVertexNormals(); return q.attributes.normal; };
+  const avant = plat(g), v = [0, 0, 0]; for (let i = 0; i < P.count; i++) { v[0] = P.getX(i); v[1] = P.getY(i); v[2] = P.getZ(i); f(v, i); P.setXYZ(i, v[0], v[1], v[2]); }
+  const apres = plat(n), w = new THREE.Vector3(); for (let i = 0; i < P.count; i++) { w.set(N.getX(i) + apres.getX(i) - avant.getX(i), N.getY(i) + apres.getY(i) - avant.getY(i), N.getZ(i) + apres.getZ(i) - avant.getZ(i)).normalize(); N.setXYZ(i, w.x, w.y, w.z); } return n;
+}
+const garde = new Map(), memoire = (cle, max, f) => { if (garde.has(cle)) return garde.get(cle); if (garde.size > max) garde.delete(garde.keys().next().value); const v = f(); garde.set(cle, v); return v; };
+
+/** Le crâne nu : la part rasée, peinte sur la peau de la base, s'efface. */
+function chauve(g) {
+  const C = g.attributes.aPart = g.attributes.aPart.clone(), P = g.attributes.position, plein = Math.sqrt(1 / 1.6);
+  for (let i = 0; i < C.count; i++) { const y = (P.getY(i) - HAUT) / ECHELLE, z = (P.getZ(i) - AVANT) / ECHELLE; if (y > 0.0 && (y > 0.128 || z < 0.055) && C.getX(i) < plein * 0.97) C.setXYZ(i, plein, plein * 0.985, plein * 0.985); }
+}
+/** La tête de ce joueur : { tete, yeux, poils, lunettes? }, à partir des pièces de base (tete.bin). */
+export function teteBola(base, A) {
+  return memoire('t' + JSON.stringify([A.forme, A.joues, A.machoire, A.menton, A.nez, A.sourcils, A.levres, A.bouche, A.regard, A.oreilles, A.cheveux, A.barbe, A.lunettes]), 60, () => {
+    const t = traits(A), dans = (f) => (p) => { p[0] /= ECHELLE; p[1] = (p[1] - HAUT) / ECHELLE; p[2] = (p[2] - AVANT) / ECHELLE; f(p); p[0] *= ECHELLE; p[1] = p[1] * ECHELLE + HAUT; p[2] = p[2] * ECHELLE + AVANT; };
+    const poser = (g, f = t) => deformer(g, dans(f)), souder = (L) => (L.length > 1 ? mergeGeometries(L) : L[0]);
+    const S = base.sourcils, B = 14, bas = Array(B).fill(9), haut = Array(B).fill(-9), c = (x) => Math.min(B - 1, Math.floor(((Math.abs(x) / ECHELLE - 0.010) / 0.052) * B)), k = 1 + (A.sourcils >= 0 ? 0.55 : 0.42) * A.sourcils; // les sourcils : plus ou moins épais, autour de leur ligne
+    for (let i = 0; i < S.attributes.position.count; i++) { const b = Math.max(0, c(S.attributes.position.getX(i))), y = (S.attributes.position.getY(i) - HAUT) / ECHELLE; bas[b] = Math.min(bas[b], y); haut[b] = Math.max(haut[b], y); }
+    const sourcils = poser(S, (p) => { const b = Math.max(0, c(p[0] * ECHELLE)); if (haut[b] > bas[b]) { const m = (bas[b] + haut[b]) / 2; p[1] = m + (p[1] - m) * k; } t(p); });
+    const tete = poser(base.tete); if (A.cheveux === 'chauve') chauve(tete);
+    return {
+      tete: souder([tete, ...(A.barbe === 'ombre' ? [poser(base.ombre)] : [])]), yeux: poser(base.yeux),
+      poils: souder([sourcils, poser(base.cils), ...(base[A.cheveux] ? [poser(base[A.cheveux])] : []), ...(VOLUMES.has(A.barbe) ? [poser(base[A.barbe])] : [])]),
+      ...(A.lunettes !== 'aucune' && base['lunettes-' + A.lunettes] ? { lunettes: poser(base['lunettes-' + A.lunettes]) } : {}),
+    };
+  });
+}
+
+// ── le corps : la carrure, autour des os (pose de liaison, en T) ──
+const EPAULE_X = 0.17, jambeX = (y) => 0.100 + 0.040 * lisse(0.85 - y, 0, 0.5);
+/** Ce qui s'écarte des os du joueur : le torse, les bras, les jambes ; ni les mains, ni les pieds. c : −1 fin, 1 costaud. */
+function gabarit(c) {
+  const buste = 1 + (c > 0 ? 0.075 : 0.055) * c, ventre = 1 + (c > 0 ? 0.13 : 0.06) * c, bras = 1 + (c > 0 ? 0.15 : 0.10) * c, cuisse = 1 + (c > 0 ? 0.10 : 0.08) * c;
+  return (p) => {
+    const x = p[0], X = Math.abs(x), y = p[1], z = p[2], s = Math.sign(x);
+    if (y > 1.02 || X > 0.30) { const b = lisse(X, 0.15, 0.24), m = 1 - lisse(X, 0.60, 0.68), e = 1 + (bras - 1) * m, t = lisse(1.50 - y, 0, 0.05);
+      p[0] = s * (X <= EPAULE_X ? X * (1 + (buste - 1) * t) : X + EPAULE_X * (buste - 1) * (1 - lisse(X, 0.17, 0.30)) * t); p[1] = y + (y - 1.418) * (e - 1) * b; p[2] = (z + 0.03) * (1 + (e - 1) * b + (ventre - 1) * (1 - b) * t) - 0.03; return; }
+    const h = lisse(0.86 - y, 0, 0.10), j = jambeX(y), m = lisse(y, 0.10, 0.22), e = 1 + (cuisse - 1) * m; // de la taille aux jambes
+    p[0] = s * (X * buste * (1 - h) + (j + (X - j) * e + j * 0.10 * Math.max(0, c) * lisse(y, 0.45, 0.80)) * h); p[2] = (z + 0.012) * (1 + (ventre - 1) * (1 - h) + (e - 1) * h) - 0.012;
+  };
+}
+/** Une pièce du corps ou de la tenue, à la carrure du joueur (neuf tailles, gardées). */
+export function auGabarit(nom, g, carrure) {
+  const c = Math.round(carrure * 4) / 4; if (!c || nom === 'crampons') return g; return memoire(`c${nom}${c}`, 120, () => deformer(g, gabarit(c)));
+}
+/** De combien les épaules s'écartent (l'os du bras). */
+export const epaules = (carrure) => 1 + (carrure > 0 ? 0.05 : 0.04) * Math.round(carrure * 4) / 4;

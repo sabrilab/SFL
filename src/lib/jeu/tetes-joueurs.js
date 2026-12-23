@@ -28,10 +28,10 @@ export async function joueursAvecTete() {
  * L'apparence d'un joueur, à passer dans creerMatch({ apparences }) : { peau, tete3d } avec sa vraie tête prête, ou son
  * allure pour la tête du kit. null s'il n'est pas dans la liste, ou si sa tête ne se charge pas.
  */
-export async function apparenceJoueur(nom) {
+export async function apparenceJoueur(nom, avecTete3d = false) {
   const j = Object.entries(await toute()).find(([n]) => n === nom)?.[1];
   if (!j) return null;
-  if (!j.tete) return { ...j };
+  if (!avecTete3d || !j.tete) { const { tete: _, ...allure } = j; void _; return allure; }
   const id = `joueur-${j.tete}`;
   if (!enCours.has(nom)) enCours.set(nom, (async () => {
     const [face, profil] = await Promise.all(['face', 'profil'].map(async (v) => (await lire(`${j.tete}-${v}.webp`)).blob()));
