@@ -49,7 +49,10 @@ c *= 0.94 + 0.12 * grain( vPose * 90.0 ); hR += 0.00007 * ( grain( vPose * 1500.
   c *= mix( 1.0, 0.55 + 0.95 * brin, noir ); hR += 0.00035 * brin * noir * proche( pr * 0.5 );
 #endif
 float o = clamp( vOmbre, 0.0, 1.0 ); c *= vec3( pow( o, 0.32 ), pow( o, 0.62 ), pow( o, 0.74 ) );
-diffuseColor.rgb = c; brillant = 0.9 + 0.2 * grain( vPose * 300.0 );`;
+diffuseColor.rgb = c; brillant = 0.9 + 0.2 * grain( vPose * 300.0 );
+#ifdef TETE
+  brillant *= 1.0 + 0.55 * noir;
+#endif`;
 const CHEVEUX = `
 float o = clamp( vOmbre, 0.0, 1.0 ), s = grain( vPose * vec3( 900.0, 260.0, 900.0 ) + 9.0 * grain( vPose * 120.0 ) );
 diffuseColor.rgb = uPoil * ( 0.35 + 1.25 * o * o ) * ( 0.65 + 0.7 * s ); hR += 0.00025 * s; brillant = 0.8 + 0.5 * s;`;
@@ -77,10 +80,10 @@ float pr = fwidth( vPose.x ) + fwidth( vPose.y ) + fwidth( vPose.z ), a = atan( 
 vec3 c = mix( cFond, cLis, bande ); float maille = sin( a * 90.0 ); hR += 0.00016 * maille * smoothstep( 0.0016, 0.0005, pr ); c *= 0.95 + 0.05 * maille * proche( pr );
 float o = clamp( vOmbre, 0.0, 1.0 ); c *= vec3( pow( o, 0.9 ), pow( o, 0.92 ), pow( o, 0.85 ) ); if ( ! gl_FrontFacing ) c *= 0.4; diffuseColor.rgb = c;`;
 const YEUX = `
-vec2 q = vec2( ( abs( vPose.x ) - 0.0325 ) * sign( vPose.x ) + 0.0, vPose.y - 1.6492 ); float r = length( q ), a = atan( q.y, q.x ), iris = 0.00690;
+vec2 q = vec2( ( abs( vPose.x ) - 0.0325 ) * sign( vPose.x ) + 0.0, vPose.y - 1.6492 ); float r = length( q ), a = atan( q.y, q.x ), iris = 0.00655;
 vec3 b = mix( vec3( 0.66, 0.62, 0.59 ), vec3( 0.62, 0.36, 0.31 ), 0.75 * smoothstep( 0.0085, 0.0140, abs( q.x ) ) ); float f = 0.5 + 0.5 * sin( a * 38.0 + 5.0 * grain( vec3( a * 6.0, r * 900.0, 1.0 ) ) );
 vec3 i = mix( uIris * 0.55, uIris * 1.9, f * smoothstep( 0.0021, 0.0042, r ) * ( 0.55 + 0.6 * smoothstep( 0.002, - 0.005, q.y ) ) ); i *= 1.0 - 0.8 * smoothstep( iris * 0.78, iris, r ); i = mix( vec3( 0.004 ), i, smoothstep( 0.0021, 0.0025, r ) );
-b = mix( i, b, smoothstep( iris - 0.0003, iris + 0.0004, r ) ); b *= 0.30 + 0.70 * smoothstep( 0.0050, 0.0005, q.y ); b *= 0.75 + 0.25 * smoothstep( - 0.0055, - 0.0030, q.y ); b += 0.95 * smoothstep( 0.0012, 0.0008, length( q - vec2( - 0.0021, 0.0020 ) ) );
+b = mix( i, b, smoothstep( iris - 0.0003, iris + 0.0004, r ) ); b *= 0.30 + 0.70 * smoothstep( 0.0050, 0.0005, q.y ); b *= 0.75 + 0.25 * smoothstep( - 0.0055, - 0.0030, q.y ); b += 0.95 * smoothstep( 0.0011, 0.0007, length( q - vec2( 0.0019, 0.0009 ) ) ) + 0.22 * smoothstep( 0.0016, 0.0004, length( q - vec2( - 0.0024, - 0.0022 ) ) );
 diffuseColor.rgb = b;`;
 
 function matiere(genre, code, U, { rugueux, tete = false, double = false, douceur = 0 }) {

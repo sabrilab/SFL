@@ -2,8 +2,8 @@
 from formes import *
 
 OEIL = (0.0325, 1.6495, 0.0925); R_OEIL = 0.0145
-haut_paupiere = courbe([0.0175, 0.021, 0.026, 0.032, 0.039, 0.0445, 0.0485], [1.6468, 1.6492, 1.6512, 1.6525, 1.6523, 1.6509, 1.6487])
-bas_paupiere = courbe([0.0175, 0.021, 0.026, 0.032, 0.039, 0.0445, 0.0485], [1.6464, 1.6452, 1.6443, 1.6438, 1.6441, 1.6455, 1.6483])
+haut_paupiere = courbe([0.0175, 0.021, 0.026, 0.032, 0.039, 0.0445, 0.0485], [1.6464, 1.6487, 1.6509, 1.6522, 1.6523, 1.6511, 1.6492])
+bas_paupiere = courbe([0.0175, 0.021, 0.026, 0.032, 0.039, 0.0445, 0.0485], [1.6460, 1.6450, 1.6443, 1.6440, 1.6444, 1.6459, 1.6487])
 cou_x = courbe([1.40, 1.45, 1.49, 1.54, 1.60], [0.075, 0.062, 0.0560, 0.0555, 0.0580])
 cou_z = courbe([1.40, 1.45, 1.49, 1.54, 1.60], [0.066, 0.058, 0.0560, 0.0560, 0.0600])
 cou_c = courbe([1.40, 1.45, 1.49, 1.54, 1.60], [-0.028, -0.016, -0.0050, 0.0040, 0.0060])
@@ -38,28 +38,29 @@ def tete(P, oreilles=True, cou_=True):
     d = union(d, tige(A, (0.0560, 1.5720, 0.0180), (0.0140, 1.5385, 0.0960), 0.0085, 0.0110), 0.016)   # la mâchoire
     d = union(d, ellipse(A, (0, 1.5395, 0.1000), (0.0170, 0.0110, 0.0130)), 0.018)                    # le menton
     d = union(d, ellipse(A, (0.0430, 1.6220, 0.0720), (0.0190, 0.0090, 0.0170), tourne('y', -38)), 0.026)  # la pommette
-    d = union(d, tige(A, (0.0110, 1.6655, 0.1050), (0.0500, 1.6700, 0.0800), 0.0085, 0.0070), 0.014)  # l'arcade
+    d = union(d, ellipse(A, (0.0400, 1.6010, 0.0650), (0.0140, 0.0190, 0.0190), tourne('y', -30)), 0.030)   # le plein de la joue
+    d = union(d, tige(A, (0.0110, 1.6630, 0.1056), (0.0500, 1.6690, 0.0808), 0.0082, 0.0070), 0.014)  # l'arcade
     d = creuse(d, ellipse(A, (0.0320, 1.6500, 0.1130), (0.0190, 0.0110, 0.0135)), 0.012)              # l'orbite
     d = creuse(d, boule(A, (0.0165, 1.6530, 0.1165), 0.0070), 0.010)
     # le nez : l'arête, le bout, les ailes, les narines
-    zc = mele(.1285, .1060, np.clip((y - 1.6170) / .045, 0, 1)); dn = z - zc; ouv = np.clip(-dn, 0, .03); Q = np.stack([ax / (1 + 26 * ouv), y, zc + np.where(dn < 0, dn * .25, dn)], 1).astype(F)
-    n = tige(Q, (0, 1.6620, 0.1055), (0, 1.6165, 0.1290), 0.0058, 0.0072)
-    n = union(n, ellipse(A, (0, 1.6125, 0.1300), (0.0094, 0.0084, 0.0095)), 0.008)
-    n = union(n, ellipse(A, (0.0106, 1.6085, 0.1160), (0.0060, 0.0070, 0.0110), tourne('y', 20)), 0.009)
-    n = creuse(n, ellipse(A, (0.0066, 1.6005, 0.1205), (0.0038, 0.0040, 0.0062), tourne('y', 14)), 0.003)
-    d = union(d, n, 0.013)
+    zc = mele(.1285, .1060, np.clip((y - 1.6140) / .048, 0, 1)); dn = z - zc; ouv = np.clip(-dn, 0, .03); Q = np.stack([ax / (1 + 26 * ouv), y, zc + np.where(dn < 0, dn * .25, dn)], 1).astype(F)
+    n = tige(Q, (0, 1.6620, 0.1055), (0, 1.6135, 0.1290), 0.0052, 0.0064)
+    n = union(n, ellipse(A, (0, 1.6090, 0.1300), (0.0080, 0.0068, 0.0088)), 0.007)
+    n = union(n, ellipse(A, (0.0098, 1.6066, 0.1175), (0.0050, 0.0056, 0.0100), tourne('y', 24)), 0.013)
+    n = creuse(n, ellipse(A, (0.0062, 1.5992, 0.1205), (0.0030, 0.0028, 0.0056), tourne('y', 14)), 0.003)
+    d = union(d, n, 0.0135)
     d = creuse(d, tige(A, (0, 1.6000, 0.1185), (0, 1.5905, 0.1190), 0.0034, 0.0040), 0.004)           # sous le nez
     # la barbe : une épaisseur
     d = d - epais_barbe * barbe(ax, y, z)
     # les lèvres (un peu moins larges que le masque)
     axm = ax; ax = ax * 1.10
     r = np.clip(1 - (ax / 0.0268) ** 2, 0, 1) ** .85; zl = levre_z(ax) - 0.03 * np.clip(ax - 0.0262, 0, 1) * 30
-    yh = 1.5829 + 0.0011 * bosse(ax, 0.0065, 0.004) - 0.0022 * (ax / 0.0272) ** 2; yb = 1.5748 + 0.0064 * (ax / 0.0272) ** 2
-    lh = np.sqrt((y - yh) ** 2 + ((z - zl + 0.0008) * 0.9) ** 2) - (0.0005 + 0.0044 * r); lb = np.sqrt((y - yb) ** 2 + ((z - zl + 0.0012) * 0.95) ** 2) - (0.0006 + 0.0050 * r)
+    yh = 1.5822 + 0.0016 * bosse(ax, 0.0062, 0.0036) - 0.0004 * (ax / 0.0272) ** 2; yb = 1.5752 + 0.0072 * (ax / 0.0272) ** 2
+    lh = np.sqrt((y - yh) ** 2 + ((z - zl + 0.0008) * 0.9) ** 2) - (0.0005 + 0.0036 * r); lb = np.sqrt((y - yb) ** 2 + ((z - zl + 0.0012) * 0.95) ** 2) - (0.0006 + 0.0046 * r)
     ici = 0.02 * np.clip(ax - 0.0275, 0, 1) * 40; d = union(d, union(lh, lb, 0.0009) + ici, 0.0048)
-    fente = np.sqrt((y - (1.5790 + 0.0024 * (ax / 0.0272) ** 2)) ** 2 + ((z - zl - 0.0045) * 0.28) ** 2) - 0.0007 * np.sqrt(np.clip(1.12 - (ax / 0.0285) ** 2, 0, 1)); d = creuse(d, np.where(ax < 0.0300, fente, fente + (ax - 0.03)), 0.0016)
+    fente = np.sqrt((y - (1.5786 + 0.0036 * (ax / 0.0272) ** 2)) ** 2 + ((z - zl - 0.0045) * 0.28) ** 2) - 0.0007 * np.sqrt(np.clip(1.12 - (ax / 0.0285) ** 2, 0, 1)); d = creuse(d, np.where(ax < 0.0300, fente, fente + (ax - 0.03)), 0.0016)
     ax = axm
-    d = creuse(d, boule(A, (0.0276, 1.5808, 0.1085), 0.0026), 0.008)                                  # la commissure
+    d = creuse(d, boule(A, (0.0276, 1.5818, 0.1085), 0.0026), 0.008)                                  # la commissure
     d = creuse(d, ellipse(A, (0, 1.5605, 0.1190), (0.0140, 0.0035, 0.0045)), 0.012)                   # sous la lèvre
     # l'oeil : les paupières sont une coque posée sur le globe, ouverte en amande
     g = boule(A, OEIL, R_OEIL); h, b = haut_paupiere(ax), bas_paupiere(ax); m = (h + b) / 2; trou = np.where((ax > 0.0175) & (ax < 0.0485), np.abs(y - m) - (h - b) / 2, np.maximum(0.0175 - ax, ax - 0.0485) + np.abs(y - m) * 0.7)
@@ -67,12 +68,12 @@ def tete(P, oreilles=True, cou_=True):
     bourrelet = 0.0031 + 0.0008 * bosse(y, h + 0.0012, 0.0016) + 0.0005 * bosse(y, b - 0.001, 0.0014); d = union(d, g - bourrelet, 0.0065)
     pli = np.abs(y - (h + 0.0042 - 0.0010 * doux(0.036, 0.047, ax))); d = d + 0.0005 * bosse(pli, 0, 0.0009) * doux(0.017, 0.022, ax) * doux(0.052, 0.046, ax) * doux(0.085, 0.095, z)  # le pli
     d = creuse(d, trou * 0.8, 0.0011); d = np.where((g < 0.012) & (z > 0.07), np.maximum(d, -(g - 0.0003)), d)
-    d = d - .0013 * sourcil(ax, y) * doux(.05, .07, z)
+    d = d - .0008 * sourcil(ax, y) * doux(.05, .07, z)
     if oreilles: d = union(d, oreille(A), 0.006)
     if cou_: d = union(d, cou(P, ax), 0.020)
     return d
 
-_sy = courbe([.0095, .0180, .0300, .0420, .0500, .0565], [1.6612, 1.6640, 1.6675, 1.6692, 1.6674, 1.6630]); _se = courbe([.0095, .0180, .0300, .0420, .0500, .0565], [.0034, .0040, .0038, .0030, .0019, .0006])
+_sy = courbe([.0095, .0180, .0300, .0420, .0500, .0565], [1.6586, 1.6614, 1.6654, 1.6680, 1.6664, 1.6612]); _se = courbe([.0095, .0180, .0300, .0420, .0500, .0565], [.0036, .0042, .0040, .0032, .0020, .0006])
 def sourcil(ax, y):
     """1 dans le sourcil, 0 dehors."""
     e = _se(ax); return doux(1.25, .75, np.abs(y - _sy(ax)) / e) * doux(.0085, .0125, ax) * doux(.0570, .0540, ax)
@@ -80,7 +81,7 @@ epais_barbe = .0016
 def barbe(X, Y, Z):
     """1 dans la barbe : favoris, mâchoire, menton, moustache ; elle s'arrête net sur la joue et sous la mâchoire."""
     haut = np.where(Z > .0, mele(1.640, 1.5810, doux(.004, .066, Z)), 1.70); joue = doux(.0035, -.0035, Y - haut) * doux(-.004, .010, Z) * doux(1.524, 1.542, Y + .16 * np.maximum(Z - .05, 0))
-    mou = doux(.0025, -.0005, np.abs(Y - (1.5925 - .22 * np.maximum(X - .012, 0))) - .0042) * doux(.034, .029, X) * (Z > .05); coin = np.exp(-((X - .0325) / .0055) ** 4) * doux(1.594, 1.586, Y) * (Z > .05)
+    mou = doux(.0022, -.0010, np.abs(Y - (1.5915 - 9. * X * X)) - (.0042 - .030 * X)) * doux(.037, .027, X) * (1 - .35 * np.exp(-(X / .0022) ** 2)) * (Z > .05); coin = np.exp(-((X - .0325) / .0050) ** 2) * doux(1.590, 1.578, Y) * (Z > .05)
     libre = np.exp(-(((X / .0255) ** 2 + ((Y - 1.5765) / .0130) ** 2) ** 2)); mouche = np.exp(-(X / .0065) ** 4 - ((Y - 1.5635) / .0050) ** 4)
     fav = doux(-.004, .003, Z) * doux(.027, .019, Z) * doux(1.615, 1.63, Y) * doux(1.695, 1.688, Y) * .92; joue = np.maximum(joue, fav); return np.clip(np.maximum(np.maximum(joue * (1 - libre), mou), np.maximum(coin * (1 - libre * .8), mouche * .8)), 0, 1)
 def oreille(A):

@@ -16,16 +16,16 @@ def peindre(peau, poil, barbe=1.0, l=1024, graine=5):
         gr = lambda v: np.asarray(Image.fromarray(np.float32(v.reshape(ph, pl))).resize((l, h), Image.BICUBIC)); X, Z = np.abs(gr(P[:, 0])), gr(P[:, 2]); u, Y = np.meshgrid(np.linspace(a0, a1, l), np.linspace(y1, y0, h)); X = np.abs(u) if vue == 'face' else X; Z = u if vue == 'cote' else Z
         px = l / (a1 - a0); C = np.array(peau, F)[None, None] * np.ones((h, l, 1), F); teinte = lambda C, m, c, k: C * (1 - (m * k)[..., None]) + np.array(c, F) * (m * k)[..., None]; P0 = np.array(peau, F)
         br = flou(r.random((h, l)).astype(F), 1.2) - .5; C *= (1 + .10 * br)[..., None]
-        rouge = P0 * (1.02, .80, .76); C = teinte(C, np.exp(-((X - .043) / .017) ** 2 - ((Y - 1.617) / .014) ** 2) * (Z > 0), rouge, .38); C = teinte(C, np.exp(-(X / .013) ** 2 - ((Y - 1.611) / .010) ** 2) * (Z > .05), rouge, .55)
-        C = teinte(C, np.exp(-((X - .0325) / .019) ** 2 - ((Y - 1.6500) / .0095) ** 2) * (Z > .04), P0 * (.76, .64, .62), .42)            # l'ombre de l'orbite
+        rouge = P0 * (1.02, .80, .76); C = teinte(C, np.exp(-((X - .042) / .019) ** 2 - ((Y - 1.614) / .015) ** 2) * (Z > 0), rouge, .62); C = teinte(C, np.exp(-(X / .013) ** 2 - ((Y - 1.608) / .010) ** 2) * (Z > .05), rouge, .75)
+        C = teinte(C, np.exp(-((X - .0300) / .020) ** 2 - ((Y - 1.6535) / .0085) ** 2) * (Z > .04), P0 * (.66, .47, .42), .62); C = teinte(C, np.exp(-((X - .0135) / .006) ** 2 - ((Y - 1.6440) / .016) ** 2) * (Z > .05), P0 * (.74, .56, .50), .38)            # l'ombre de l'orbite
         # la barbe : naissante, dense au menton et à la moustache, fondue sur la joue
         B = T.barbe(X, Y, Z) * (1 - .25 * np.exp(-(X / .002) ** 2) * (Y > 1.586))
-        r2 = np.sqrt(np.clip(1 - (X / .0262) ** 2, 0, 1)); levres = doux(.0018, -.0006, np.abs(Y - 1.5788) - .0084 * r2) * (Z > .05) * doux(.0266, .0246, X); B = B * (1 - levres)
+        r2 = np.sqrt(np.clip(1 - (X / .0262) ** 2, 0, 1)); levres = doux(.0018, -.0006, np.abs(Y - 1.5788) - .0074 * r2) * (Z > .05) * doux(.0266, .0246, X); B = B * (1 - levres)
         im = Image.new('L', (l, h), 0); d = ImageDraw.Draw(im); n = int(90000 * (1 if vue == 'face' else 1.3)); ys, xs = r.integers(0, h, n), r.integers(0, l, n); ok = r.random(n) < B[ys, xs]
         for i, j in zip(ys[ok], xs[ok]): a = r.normal(1.57, .5) + (.5 if vue == 'cote' else (u[i, j] * 9)); L = r.uniform(4, 9); d.line([(j, i), (j - np.cos(a) * L, i + np.sin(a) * L)], fill=int(r.uniform(120, 235)), width=1)
         poils = np.asarray(im.filter(ImageFilter.GaussianBlur(.5)), F) / 255; C = teinte(C, B, P0 * .10 + np.array(poil) * .85, .88 * barbe); C = teinte(C, poils, poil, .85 * barbe)
         # les lèvres
-        C = teinte(C, flou(levres, 1.5), P0 * (.88, .68, .66), .50); C = teinte(C, np.exp(-((Y - 1.5790 - 3.2 * X * X) / .0009) ** 2) * levres, P0 * (.36, .22, .22), .9)
+        C = teinte(C, flou(levres, 1.5), P0 * (.90, .60, .57), .62); C = teinte(C, np.exp(-((Y - 1.5786 - 5. * X * X) / .0009) ** 2) * levres, P0 * (.26, .13, .13), 1.)
         # les sourcils : poil à poil
         im = Image.new('L', (l, h), 0); d = ImageDraw.Draw(im)
         if vue == 'face':
@@ -36,7 +36,7 @@ def peindre(peau, poil, barbe=1.0, l=1024, graine=5):
             hp, bp = T.haut_paupiere(X), T.bas_paupiere(X); dans = doux(.0165, .0185, X) * doux(.0500, .0475, X)
             C = teinte(C, np.exp(-((Y - hp - .0003) / .0011) ** 2) * dans, np.array(poil) * .6, .95); C = teinte(C, np.exp(-((Y - bp + .0004) / .0008) ** 2) * dans, P0 * (.50, .30, .28), .55)
             C = teinte(C, np.exp(-((Y - hp - .0050) / .0010) ** 2) * dans, P0 * (.55, .42, .40), .5)
-            for x in (.0066,): C = teinte(C, np.exp(-((X - x) / .0036) ** 2 - ((Y - 1.6018) / .0024) ** 2), P0 * .2, .65)
+            for x in (.0066,): C = teinte(C, np.exp(-((X - x) / .0036) ** 2 - ((Y - 1.6000) / .0020) ** 2), P0 * .2, .65)
         # le cuir chevelu, sous les cheveux et leur dégradé
         import cheveux as H; l_ = H.lisiere(np.stack([X.ravel(), Y.ravel(), Z.ravel()], 1).astype(F)).reshape(h, l); fav = doux(.012, .004, np.abs(Z - .012)) * doux(1.606, 1.622, Y) * (Y < 1.67) * (vue == 'cote'); l_ = l_ + .010 * np.asarray(Image.fromarray(np.uint8(r.random((h // 14, l // 14)) * 255)).resize((l, h), Image.BICUBIC), F) / 255 - .005; sc = np.maximum(doux(-.0040, .0060, l_) * mele(.55, 1, doux(1.655, 1.700, Y)), fav * .6)
         im = Image.new('L', (l, h), 0); d = ImageDraw.Draw(im); n = 90000; ys, xs = r.integers(0, h, n), r.integers(0, l, n); ok = r.random(n) < sc[ys, xs]
