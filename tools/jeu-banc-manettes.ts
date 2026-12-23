@@ -309,7 +309,7 @@ function deuxManettes(graine: number) {
   // au lot C ; la même que celle du banc physique, npx tsx tools/jeu-banc.ts --graine=7)
   // (14/12 : l'élan de Bola 27 réuni avec la passe #32 ; 72b56bf5 à la passe #32 seule, bac69fd2 à l'élan seul)
   // (22/12 : la balle jouée par de vraies touches, sim/foulee.js, cb74d363 ; avant, 0d8f5b60)
-  const REF = 'bb8119fc'; // (22/12 : dribbles, tacles, passes, frappes et contrôles dessinés, sim/figures.js, tacles.js, frappes.js et controles.js, joués aussi par l'IA)
+  const REF = 'bf18782d'; // (22/12 : dribbles, tacles, passes, frappes et contrôles dessinés, sim/figures.js, tacles.js, frappes.js et controles.js, joués aussi par l'IA)
   verifier('IA contre IA inchangée (graine 7)', empreinte(m) === REF, `${empreinte(m)} (attendu ${REF}, celle du banc physique)`);
 }
 
@@ -704,11 +704,14 @@ ESSAIS.changerA.suite = appuyer(['LB'], 3);
     const bon = c1 === 3 && c2 === c0 && v2 > 6.5;
     ok &&= bon; res.push(`L1 : contrôle → ${c1} (le plus proche du ballon : 3) ; R2 tapé : contrôle ${c2} (sans R2 : ${c0}) ; R2 tenu sans la balle : ${f2(v2)} m/s`);
   }
-  // 7. un geste raté coûte la balle : deux gestes du stick droit à moins de 0,25 s
+  // 7. un geste raté coûte la balle : un crochet à pleine vitesse, collé à un défenseur (23/12 : deux gestes coup sur coup, eux,
+  // s'enchaînent, ou le second attend que le ballon revienne au pied)
   {
-    const r = rejouer({ v: 4.2 }, 60, (e, k) => { stick(e, 0, -1); if (k >= 2 && k < 5) e.ax[3] = -1; if (k >= 9 && k < 12) e.ax[3] = 1; });
+    const r = rejouer({ v: 7.3, z: 9, adv: [[7, 0.9, 7.6]] }, 60, (e, k) => { stick(e, 0, -1); e.b[K.RT] = 1; if (k >= 1 && k < 4) e.ax[3] = -1; });
     const rate = r.evts.some((x: Any) => x.type === 'gesteRate');
-    ok &&= rate; res.push(`geste raté (deux gestes à 0,12 s) : ${rate ? 'balle perdue' : 'RIEN'}`);
+    const d = rejouer({ v: 4.2 }, 60, (e, k) => { stick(e, 0, -1); if (k >= 2 && k < 5) e.ax[3] = -1; if (k >= 9 && k < 12) e.ax[3] = 1; });
+    const deux = d.evts.filter((x: Any) => x.type === 'crochet').length, perdue = d.evts.some((x: Any) => x.type === 'gesteRate');
+    ok &&= rate && deux === 2 && !perdue; res.push(`crochet à pleine vitesse contre un défenseur : ${rate ? 'balle perdue' : 'RIEN'} ; deux crochets à 0,12 s : ${deux} joués`);
   }
   verifier('lot A : réactivité, balle aimantée, passes, L1, R2, charge', ok, res.join(' ; '));
 }
@@ -759,7 +762,7 @@ ESSAIS.changerA.suite = appuyer(['LB'], 3);
   verifier('mêmes gestes au pouce (second doigt)', ecarts.length === 0, ecarts.length ? ecarts.join(' ; ') : `${AU_POUCE.length} gestes du stick droit, identiques`);
 }
 
-// ── l'enchaînement : crochet → roulette → frappe (l'élan de la frappe part moins de 1,2 s après le crochet) ──
+// ── l'enchaînement : crochet → roulette → frappe (l'élan de la frappe part moins de 1,4 s après le crochet ; 23/12 : trois gestes dessinés à la suite, 1,2 avant) ──
 {
   const suite: Image[] = [
     ...sec(GA).map((im) => ({ ...im, ls: AV })),
@@ -769,9 +772,9 @@ ESSAIS.changerA.suite = appuyer(['LB'], 3);
   const r = jouerSuite(COURSE, suite, 'pad', 120);
   const t = (ty: string) => r.evts.find((e: Any) => e.type === ty && e.j === 4)?.t;
   const t0 = t('crochet'), t1 = t('roulette'), te = t('elan'), t2 = t('frappe');
-  const ok = t0 != null && t1 != null && te != null && t2 != null && t0 < t1 && t1 < te && te - t0 < 1.2 && t2 - t0 < 1.5 && r.evts.some((e: Any) => e.type === 'enchaine');
+  const ok = t0 != null && t1 != null && te != null && t2 != null && t0 < t1 && t1 < te && te - t0 < 1.4 && t2 - t0 < 1.6 && r.evts.some((e: Any) => e.type === 'enchaine');
   const f = (x?: number) => (x == null ? '—' : x.toFixed(2));
-  verifier('enchaînement crochet → roulette → frappe', ok, `crochet ${f(t0)} s, roulette ${f(t1)} s, élan de la frappe ${f(te)} s (${t0 != null && te != null ? (te - t0).toFixed(2) : '—'} s, seuil 1,2), balle frappée ${f(t2)} s (seuil 1,5) ; la frappe a attendu en file : ${r.evts.some((e: Any) => e.type === 'enchaine')}`);
+  verifier('enchaînement crochet → roulette → frappe', ok, `crochet ${f(t0)} s, roulette ${f(t1)} s, élan de la frappe ${f(te)} s (${t0 != null && te != null ? (te - t0).toFixed(2) : '—'} s, seuil 1,4), balle frappée ${f(t2)} s (seuil 1,6) ; la frappe a attendu en file : ${r.evts.some((e: Any) => e.type === 'enchaine')}`);
 }
 
 // ── (correctifs) la feinte de frappe « ○ puis ✕ » (bola-app#32 : ○ / B ; tenue, la frappe chargée attend armée, la

@@ -128,13 +128,15 @@ function creerPerso(gardien: boolean) {
 // eux, sont posés par rendu/jambes.js)
 const ATTENDUS_ETATS = ['loco', 'arret', 'geste', 'chute', 'tacle', 'releve', 'pivot', 'fete', 'gardien'];
 // (« a|b » : l'un ou l'autre côté suffit)
-const ATTENDUS_CLIPS = ['getup_dos', 'getup_ventre', 'trap|trap_l', 'knee|knee_l', 'stagger', 'fall_side', 'fall_back', 'fall_sweep', 'fall_trip',
+const ATTENDUS_CLIPS = ['getup_dos', 'getup_ventre', 'stagger', 'fall_side', 'fall_back', 'fall_sweep', 'fall_trip',
   // (22/12 : k_roll n'en est plus, le ballon lui traversait le corps ; le gardien relance à la main ou au pied, gardien.js)
-  'kickup|kickup_l', 'k_catch_std', 'k_high', 'k_low_l|k_low_r', 'c_thumbs',
+  'k_catch_std', 'k_high', 'k_low_l|k_low_r', 'c_thumbs',
   // (gestes trouvés dans aeriea) la poitrine (22/12 : la roulette, la feinte de corps, les passes et les frappes au sol sont dessinées,
   // sim/frappes.js ; strike_run ne sert plus qu'à la frappe qui emmène le joueur en ville, aventure/balade.js)
   // (22/12, au soir : la poitrine aussi est dessinée, sim/aeriens.js ; son clip « chest » n'est plus qu'un dernier recours)
   // (22/12, au soir : le pied levé et la tête aussi, sim/aeriens.js et sim/reprises.js ; « stall » et « head_std » restent aux jongles)
+  // (23/12 : le sombrero est dessiné, sim/figures.js, « kickup » reste aux jongles de la rue ; « trap » et « knee » ne sont plus que
+  // les derniers recours d'un contrôle sans dessin, au hasard des matchs)
   'start', 'stop_r', 'volte_l|volte_r'];
 const vus = new Set<string>(), clipsVus = new Set<string>(), figuresVues = new Set<string>();
 const glisse: number[] = [];       // vitesse au sol d'un pied tenu (m/s)

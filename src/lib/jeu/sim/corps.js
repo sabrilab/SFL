@@ -208,7 +208,6 @@ export function creerCorps(i, e, role) {
     intouchable: 0,
     usure: 0,              // (23/12) la balle gardée trop longtemps, de 0 à 1 (usure.js)
     k: NEUTRE, souffle: 1, frais: 1, // (22/12) sa façon de jouer (caractere.js), son souffle, ce qu'il lui en reste dans les jambes
-    crochetT: 0, crochetH: 0, // un crochet en cours (monde.js) : le virage très court sur les appuis, vers crochetH
     regard: null,          // vers où regarde la tête (x, z), pour le rendu
     int: null,             // l'intention du pas
     pieds: [{ x: 0, z: 0 }, { x: 0, z: 0 }],
@@ -460,7 +459,6 @@ export function pasCorps(j, dt, balle) {
   j.recup = Math.max(0, j.recup - dt);
   j.plante = Math.max(0, j.plante - dt);
   j.intouchable = Math.max(0, j.intouchable - dt);
-  j.crochetT = Math.max(0, (j.crochetT ?? 0) - dt);
   if (j.percee > 0) j.percee = Math.max(0, j.percee - dt);
   if (j.tireF > 0) { j.tireF = Math.max(0, j.tireF - dt); if (j.tireF === 0) j.tirePar = null; }
   if (j.leve > 0) j.leve = Math.max(0, j.leve - dt); // (lot 2) vient de se relever : il se dégage seul des autres
@@ -471,11 +469,11 @@ export function pasCorps(j, dt, balle) {
   else {
     let s = hypot(j.v.x, j.v.z);
     let h = s > 0.05 ? atan2(j.v.x, j.v.z) : j.cap;
-    const veut = (it && (it.dx || it.dz) && it.allure > 0.02) || j.crochetT > 0;
+    const veut = !!it && !!(it.dx || it.dz) && it.allure > 0.02;
     const vc = veut ? vitesseVoulue(j, it, balle) : 0;
     const accF = 1 - 0.6 * clamp(j.d, 0, 1);
     const aLat = C.aLat * (balle ? C.balleLat : 1) * accF;
-    if (conduit && !va && j.mode === 'loco' && s > 0.35 && !(j.crochetT > 0) && balleIgnore(j, veut ? atan2(it.dx, it.dz) : null)) {
+    if (conduit && !va && j.mode === 'loco' && s > 0.35 && balleIgnore(j, veut ? atan2(it.dx, it.dz) : null)) {
       // (21/12) le stick vient de changer, la balle ne le sait pas encore : ce pas-ci, il court comme au précédent
       // (gestes.js décide au même pas : il va la chercher, ou son pied la tourne)
     } else if (j.mode === 'frein') {
@@ -523,23 +521,11 @@ export function pasCorps(j, dt, balle) {
       s = Math.max(0, s - (it?.regard && !balle && !j.gardien ? C.freinIA : C.frein) * dt);
       j.v.x = sin(h) * s; j.v.z = cos(h) * s;
     } else {
-      // (le crochet : la course va vers crochetH, quoi que dise le stick, le temps de virer)
       // (22/12 : quelqu'un sur son chemin, il le contourne ; contacts.js)
-      const hv = j.crochetT > 0 ? j.crochetH : autour ? j.autourH : atan2(it.dx, it.dz);
+      const hv = autour ? j.autourH : atan2(it.dx, it.dz);
       const delta = enrouler(hv - h);
       const ad = Math.abs(delta);
-      if (j.tp?.a.frein && j.mode === 'loco') {
-        // (22/12) le crochet est demandé, le pied va à la balle : il se plante et freine dans l'axe de sa course
-        s = Math.max(Math.min(s, j.tp.a.frein), s - 20 * dt);
-        j.v.x = sin(h) * s; j.v.z = cos(h) * s;
-      } else if (j.crochetT > 0) {
-        // virage sur les appuis : 8 rad/s et 2,2 g au plus ; il freine jusqu'à la vitesse du virage (22/12 : avant, de 7 à
-        // 4 m/s en une image)
-        const om = Math.min(8, 22 / Math.max(1, s)), vt = clamp(j.crochetV ?? 0.55 * s, 1.5, 4);
-        h += clamp(delta, -om * dt, om * dt);
-        s = s > vt ? Math.max(vt, s - 20 * dt) : s;
-        j.v.x = sin(h) * s; j.v.z = cos(h) * s;
-      } else if (!va && !it.contenir && !it.protege && s > C.pivotVitesse && ad > (150 * Math.PI) / 180) {
+      if (!va && !it.contenir && !it.protege && s > C.pivotVitesse && ad > (150 * Math.PI) / 180) {
         j.mode = 'frein';
         j.cible = hv;
         // (le temps d'attendre son pied d'appel en freinant, il doit encore être lancé)
@@ -597,7 +583,7 @@ export function pasCorps(j, dt, balle) {
       // en course, le buste suit la course (sinon le pied glisse) ; ailleurs, 6 rad/s au plus
       // (22/12 : arrêté sans balle, il se tourne vers le jeu sans se jeter ; heurté, il reprend d'abord son équilibre)
       const pose = r && sp < 0.6 && !balle && !it.contenir && !it.protege;
-      const maxc = j.gardien ? it?.lacet ?? C.capGardien : j.heurt > 0 ? C.heurt.cap : tourne ? C.capPlace : it?.protege ? C.capBouclier : finit ? C.capArret : pose ? C.capPlace : j.crochetT > 0 ? 10 : sp >= 0.6 && !(it?.contenir || it?.protege) ? Math.max(C.capMax, Math.min(C.lacetMax, aLat / Math.max(0.1, sp)) * 1.5) : C.capMax;
+      const maxc = j.gardien ? it?.lacet ?? C.capGardien : j.heurt > 0 ? C.heurt.cap : tourne ? C.capPlace : it?.protege ? C.capBouclier : finit ? C.capArret : pose ? C.capPlace : sp >= 0.6 && !(it?.contenir || it?.protege) ? Math.max(C.capMax, Math.min(C.lacetMax, aLat / Math.max(0.1, sp)) * 1.5) : C.capMax;
       j.cap = enrouler(j.cap + clamp(dc, -maxc * dt, maxc * dt));
     }
   }

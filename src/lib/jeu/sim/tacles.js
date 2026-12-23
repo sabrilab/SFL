@@ -141,7 +141,7 @@ function lancerDebout(m, j) {
     touches: [{ t: N.impact, pied: 'S', surface, ici: [Q.x, Q.z], tient: N.tient ?? 0.03, v: [0, 0, 1] }],
   };
   tracer(D);
-  j.file = null; j.chasse = 0;
+  j.file = j.apres = null; j.chasse = 0;
   lancerGeste(j, N.nom, { type: 'tacleDebout', fin: D.F.duree, impact: N.impact, donnees: D });
   viserEncore(m, j, D, 0);
 }

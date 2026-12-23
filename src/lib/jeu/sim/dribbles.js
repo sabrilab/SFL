@@ -11,6 +11,8 @@
 //     sera (pasFigure) ; la semelle le tient un instant, il ralentit et repart sous elle ; entre deux, il roule tout seul.
 //   · (23/12) Le sombrero et l'arc-en-ciel lèvent le ballon (lever) : le pied le prend par-dessous, ou le roule le long de l'autre jambe
 //     (T.guide) ; il passe au-dessus de la tête du défenseur et retombe derrière lui, dans la course du joueur, qui le reprend en l'air.
+//   · Un geste demandé par son genre (demanderGeste : le stick droit) en a plusieurs dessins : un crochet est de l'intérieur, de
+//     l'extérieur ou du talon, un demi-tour un râteau ou un Cruyff ; il joue celui qui tombe le mieux, et pas deux fois le même.
 //   · Il regarde le défenseur (place) : chaque geste est joué d'avance contre lui, avec sa course et sa feinte ; la sortie s'ouvre
 //     et l'allure baisse juste ce qu'il faut pour que le ballon passe à côté de lui. Collé, on ne tente pas un double passement.
 //   · Le hasard (choisirDribble) ne tire que parmi ce qui a du sens : l'allure, le défenseur, la place, le stick, le ballon ; et
@@ -173,10 +175,14 @@ function deuxCotes(m, j, F, R) {
 const cote = (j, vers) => {
   if (vers == null) return 0;
   const s = hypot(j.v.x, j.v.z), a = enrouler(vers - (s > 0.8 ? atan2(j.v.x, j.v.z) : j.cap));
-  return Math.abs(a) < 0.2 ? 0 : a > 0 ? 1 : -1;
+  return Math.abs(a) < 0.2 || Math.abs(a) > Math.PI - 0.15 ? 0 : a > 0 ? 1 : -1; // (droit devant, droit derrière : ni l'un ni l'autre)
 };
 const R0 = {};
 const LANCE = { virgule: 'derriere', derriere: 'roulette', retrait: 'roule' };
+// (23/12) ce que le stick droit demande par son genre, et les dessins qui y répondent
+const GENRES = { crochet: ['crochet', 'crochetExt', 'crochetTalon'], crochetCourt: ['crochetExt', 'crochet'], tirerArriere: ['rateau', 'cruyff'], sombrero: ['sombrero', 'arcEnCiel'] };
+/** L'arc-en-ciel lui prend une seconde, le dos tourné à la balle : il lui faut de la place, et ne pas courir. */
+const arcPossible = (s, D) => s < FIGURES.arcEnCiel.vmax && (!D.o || (D.d > 1.2 && D.d < 3.8));
 
 /**
  * Demande une figure (son nom, ou 'dribble' : au hasard), vers (dx, dz) (0, 0 : pas de direction). Elle part tout de suite si
@@ -189,10 +195,22 @@ export function demanderFigure(m, j, nom, dx = 0, dz = 0) {
   annulerTouche(m, j); j.tp = null;
   if (nom === 'dribble') nom = choisirDribble(m, j, vers);
   if (nom === 'pont') return demanderPont(m, j);
-  while (s > (FIGURES[nom].vmax ?? 99)) nom = LANCE[nom]; // (trop lancé pour s'arrêter : le même genre de geste, en courant)
+  while (s > (FIGURES[nom].vmax ?? 99) && LANCE[nom]) nom = LANCE[nom]; // (trop lancé pour s'arrêter : le même genre de geste, en courant)
   j.prepa = { nom, t0: m.t, vers, c: cote(j, vers) };
   pasDribble(m, j);
   return true;
+}
+/** (23/12) Un geste demandé par son genre (GENRES), vers (dx, dz) : celui de ses dessins qui part le plus vite et passe le mieux, pas deux fois le même. */
+export function demanderGeste(m, j, genre, dx = 0, dz = 0) {
+  const s = hypot(j.v.x, j.v.z), vers = hypot(dx, dz) > 0.2 ? atan2(dx, dz) : null, c = cote(j, vers), D = devant(m, j), noms = GENRES[genre];
+  let nom = noms[0], prix = Infinity;
+  for (const n of noms) {
+    const F = FIGURES[n], deja = j.derniers?.indexOf(n) ?? -1;
+    if (s < (F.vmin ?? 0) || (n === 'arcEnCiel' && !arcPossible(s, D))) continue;
+    const p = (c ? unCote(m, j, F, c, vers, D.o, R0) : deuxCotes(m, j, F, R0)) + Math.max(0, s - (F.vmax ?? 99)) + (deja < 0 ? 0 : deja === 0 ? 1.2 : 0.4);
+    if (p < prix) { prix = p; nom = n; }
+  }
+  return demanderFigure(m, j, nom, dx, dz);
 }
 
 /** À chaque pas : le dribble demandé part dès qu'il peut ; pendant le geste, le stick choisit encore la sortie. */
@@ -210,7 +228,11 @@ export function pasDribble(m, j) {
   if (!Q) return;
   if (!libre(j) || porteur(m) !== j || j.demande) { j.prepa = null; return; }
   if (stick) { Q.vers = atan2(V.dx, V.dz); if (m.t - Q.t0 < 0.05) Q.c = cote(j, Q.vers) || Q.c; }
-  const F = FIGURES[Q.nom], u = (m.t - Q.t0) / ATTENTE;
+  const F = FIGURES[Q.nom];
+  // (23/12) trop lancé pour ce geste-là : il freine d'abord, sa balle avec lui ; un dixième de seconde suffit presque toujours
+  Q.freine = hypot(j.v.x, j.v.z) > (F.vmax ?? 99) && m.t - (Q.t ??= Q.t0) < 0.5;
+  if (Q.freine) { j.int.dx = j.int.dz = 0; j.int.allure = j.int.sprint = 0; Q.t0 = m.t; return; }
+  const u = (m.t - Q.t0) / ATTENTE;
   if (Q.c) unCote(m, j, F, Q.c, Q.vers, devant(m, j).o, R0); else deuxCotes(m, j, F, R0);
   const prix = R0.prix;
   // (on est exigeant au début, de moins en moins ensuite ; le ballon arrive déjà sous lui : attendre serait pire ; à la fin, il part
@@ -231,14 +253,14 @@ function tracer(D) {
   for (const k of D.rattrape) corriger(D.plan, k[0], k[1], k[2], k[3]);
 }
 
-const ANCIENS = { passement: 'passement', passement2: 'passement', roulette: 'roulette', feinteCorps: 'feinte' };
+const ANCIENS = { passement: 'passement', passement2: 'passement', roulette: 'roulette', feinteCorps: 'feinte', crochet: 'crochet', crochetExt: 'crochet', crochetTalon: 'crochet', rateau: 'tirerArriere', cruyff: 'tirerArriere' };
 function lancer(m, j, R) {
   const F = R.F, D = {
     F, nom: F.nom, c: R.c, x0: R.x0, z0: R.z0, h0: R.h0, s0: R.s0, vx: R.vx, vz: R.vz, out: R.out, rattrape: [[0, F.touches[0].t, R.ex, R.ez]], plan: null,
     dcap: enrouler(j.cap - R.h0), k: 0, dit: -1, tenu: null, trompe: false, perdu: null,
   };
   tracer(D);
-  annulerTouche(m, j); j.tp = null; j.file = null; j.chasse = 0;
+  annulerTouche(m, j); j.tp = null; j.chasse = 0;
   j.conduit = 0;
   lancerGeste(j, 'figure', { type: 'figure', fin: F.duree, donnees: D });
   if (F.intouchable) j.intouchable = Math.max(j.intouchable, F.intouchable);
@@ -248,14 +270,15 @@ function lancer(m, j, R) {
   m.ev('dribble', { j: j.i, nom: F.nom, cote: R.c });
 }
 
-// (23/12) net : à quelle hauteur il passe au moins au-dessus du défenseur (m) ; derriere : à combien de lui il retombe (essayés dans cet
-// ordre) ; plus : sur combien de temps de plus ou de moins ; cote : du côté où le joueur le contourne
-// de lui ; plante, sourd : le défenseur la regarde passer, puis se retourne ; reprend : à partir d'où il peut la reprendre (part du vol)
+// (23/12) net : à quelle hauteur il passe au moins au-dessus du défenseur (m) ; vu : jusqu'où il en cherche un ; derriere : à combien de lui
+// il retombe (essayés dans cet ordre) ; plus : en combien de temps de plus ou de moins ; cote : de combien il est décalé du côté où le joueur
+// le contourne ; plante, sourd : le défenseur le regarde passer, puis se retourne ; reprend : à partir d'où il peut le reprendre (part du vol)
 const LEVE = { net: 2.1, vu: 4.4, derriere: [1.2, 1.5, 0.95, 1.9, 2.3, 2.7], plus: [0, 0.12, -0.1], cote: 0.6, plante: 0.5, sourd: 0.85, reprend: 0.62 }, eL = { x: 0, y: 0, z: 0, vol: 1, o: null };
 /**
  * Un ballon levé depuis (x, y, z) (T.leve : { vol, haut } il est à « haut » m de l'herbe au bout de « vol » s) : il passe au-dessus du
- * défenseur qu'il a devant lui, hors de portée de sa tête, et retombe derrière, du côté où il le contourne ; personne devant : un peu
- * devant sa course. Toujours dans le terrain, et là où il peut être à temps. out : l'endroit, le temps de vol, le défenseur.
+ * défenseur qu'il a devant lui, hors de portée de sa tête, et retombe derrière (à « loin » m de lui si possible, 1,2 sinon), du côté où il
+ * le contourne ; personne devant : dans sa course, « plus » m/s plus vite que lui (0,4 sinon), à « mini » m au moins (1,9 sinon). Toujours
+ * dans le terrain, et là où il peut être à temps. out : l'endroit, le temps de vol, le défenseur.
  */
 function ouLever(m, j, D, T, x, y, z, out) {
   const s = hypot(j.v.x, j.v.z), sn = sin(D.h0), cs = cos(D.h0), a = D.h0 + D.c * D.out, { vol, haut } = T.leve;
@@ -440,17 +463,22 @@ export function figurePerdue(m, j) {
  * lancé, on passe le ballon d'un pied à l'autre ou on fait le tour du ballon ; arrêté, on le ramène de la semelle ; un défenseur
  * juste devant appelle la roulette, la croqueta, l'élastico ; le stick en arrière, le crochet derrière la jambe. Un geste dont
  * le premier contact tombe bien (le ballon, la foulée) a plus de chances : il part tout de suite.
+ * (23/12) Le stick sur le côté appelle un crochet, d'autant plus qu'il tourne ; vers l'arrière, un râteau ou un Cruyff ; un défenseur
+ * planté droit devant, de temps en temps, un sombrero ou un arc-en-ciel, plus souvent des pieds d'un joueur rusé.
  */
 export function choisirDribble(m, j, vers = null) {
   const s = hypot(j.v.x, j.v.z), D = devant(m, j), c = cote(j, vers);
   const a = vers == null ? 0 : Math.abs(enrouler(vers - D.h)) * (180 / Math.PI), pres = D.d < 2.4, loin = D.d > 4.5;
+  const vire = vers == null ? (pres ? 0.8 : 0.3) : a < 35 ? 0.3 : a < 130 ? 0.8 + 2.4 * clamp((a - 40) / 45, 0, 1) : 0.6, dos = a > 125 ? 4 : 0;
+  const rx = D.o ? Math.abs(D.lat) / D.d : 1, leve = D.d > 0.9 && D.d < 3.5 && rx < 0.55 && a < 70 && !D.o.gardien ? 0.6 * j.k.ruse * j.k.ruse : 0;
   const P = s > 2.2
-    ? { passement: loin ? 1.3 : 1, passement2: pres ? 0.4 : 1.1, croqueta: pres ? 1.7 : 0.9, elastico: pres ? 1.5 : 0.8, roule: 0.8, feinteCorps: pres ? 1.2 : 0.8, roulette: pres ? 1.6 : 0.45, derriere: a > 60 ? 5 : 0.4, retrait: a > 60 ? 3 : 0.4 }
-    : { retrait: 1.1, derriere: a > 45 ? 1.4 : 0.7, pianote: pres ? 0.3 : 0.9, passement: 0.7, elastico: 0.9, roule: 0.8, feinteCorps: 0.7, croqueta: 0.7, roulette: pres ? 0.9 : 0.3, virgule: a > 95 ? 4 : 0 };
+    ? { passement: loin ? 1.3 : 1, passement2: pres ? 0.4 : 1.1, croqueta: pres ? 1.7 : 0.9, elastico: pres ? 1.5 : 0.8, roule: 0.8, feinteCorps: pres ? 1.2 : 0.8, roulette: pres ? 1.6 : 0.45, derriere: a > 60 ? 5 : 0.4, retrait: a > 60 ? 3 : 0.4, crochet: vire, crochetExt: a < 115 ? vire : 0.4, crochetTalon: 0.8 * vire, rateau: dos, cruyff: dos }
+    : { retrait: 1.1, derriere: a > 45 ? 1.4 : 0.7, pianote: pres ? 0.3 : 0.9, passement: 0.7, elastico: 0.9, roule: 0.8, feinteCorps: 0.7, croqueta: 0.7, roulette: pres ? 0.9 : 0.3, virgule: a > 95 ? 4 : 0, crochet: 0.7 * vire, crochetExt: a < 115 ? 0.7 * vire : 0.3, rateau: dos };
+  P.sombrero = leve; P.arcEnCiel = D.d > 1.2 ? 0.8 * leve : 0;
   let total = 0;
   const noms = Object.keys(P);
   for (const n of noms) {
-    const F = FIGURES[n]; if (s > (F.vmax ?? 99)) { P[n] = 0; continue; }
+    const F = FIGURES[n]; if (s > (F.vmax ?? 99) || s < (F.vmin ?? 0) || !P[n]) { P[n] = 0; continue; }
     if (c) unCote(m, j, F, c, vers, D.o, R0); else deuxCotes(m, j, F, R0);
     const hors = vers == null || a < 12 ? 0 : Math.max(0, a - F.sortie[1], F.sortie[0] - a);
     P[n] *= exp(-0.55 * Math.min(6, R0.prix) - 1.6 * Math.min(5, R0.risque)) * (hors > 25 ? 0.25 : 1);

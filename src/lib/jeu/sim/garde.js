@@ -33,7 +33,7 @@ export const cadenceGarde = (v) => (1.7 + 0.42 * v) * Math.min(1, v / 0.4);
 export const decalageGarde = (lat) => 0.5 - 0.12 * lat * Math.abs(lat);
 
 /** Est-il en garde ? (La même réponse pour la simulation et pour le rendu ; le gardien a la sienne.) Un porteur, quand il protège sa balle : bouclier.js. */
-export const enGarde = (j, balle) => j.mode === 'loco' && !j.gardien && !(j.crochetT > 0) && (balle ? !!j.bq : !!j.int?.contenir);
+export const enGarde = (j, balle) => j.mode === 'loco' && !j.gardien && (balle ? !!j.bq : !!j.int?.contenir);
 
 const phaseDe = (j, pied) => { const x = j.phase - (pied ? decalageGarde(j.gLat) : 0); return x - Math.floor(x); };
 /** Le pied du côté du cap h (0 gauche, 1 droit) : vers l'avant, celui de devant ; en arrière, celui de derrière. */

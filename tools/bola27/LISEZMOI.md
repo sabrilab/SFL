@@ -549,9 +549,10 @@ pas(m, [intention, null]);       // 1/120 s ; les mêmes intentions que le match
 
 - **Une fiche par geste** (`sim/figures.js`, `FIGURES`, l'en-tête fait référence) : le trajet du corps, les touches (quel pied,
   quelle surface, où, vers où part le ballon), les appuis, le buste, les bras, le regard. La simulation et le rendu lisent la
-  même fiche sur la même horloge : le pied qu'on voit est celui qui joue la balle. Onze dribbles : passement, double
-  passement, roulette, croqueta, élastico, roulé de semelle, feinte de corps, virgule, V, derrière la jambe, pianote. Chacun
-  existe à gauche et à droite et s'adapte à l'allure.
+  même fiche sur la même horloge : le pied qu'on voit est celui qui joue la balle. Dix-huit dribbles : passement, double
+  passement, roulette, croqueta, élastico, roulé de semelle, feinte de corps, virgule, V, derrière la jambe, pianote, et depuis
+  le 23/12 les trois crochets, les deux demi-tours et les deux ballons levés (plus bas). Chacun existe à gauche et à droite et
+  s'adapte à l'allure.
 - **Le bouton dribble** (`sim/dribbles.js`, `choisirDribble`) : au doigt un toucher, R3 à la manette, U au clavier. Il en tire un
   parmi ceux qui conviennent (allure, distance et côté du défenseur, direction du stick), jamais deux fois le même de suite ;
   chaque geste est joué d'avance contre le défenseur (`place`) et part quand le ballon et la foulée tombent juste, 0,42 s
@@ -568,6 +569,28 @@ pas(m, [intention, null]);       // 1/120 s ; les mêmes intentions que le match
 - **Les bancs** : `npx tsx tools/jeu-banc-anim.ts --vite` (12 contrôles), `npx tsx tools/jeu-banc-gestes.ts` (chaque commande, le
   gardien, les tacles), `npx tsx tools/jeu-banc.ts --vite` (60 contrôles, 2 min).
 - Empreinte de la graine 7 à cette passe : `22fba317`.
+
+### Les crochets, les demi-tours, les ballons levés (23/12/2026)
+
+« Des vrais gestes techniques différents comme des crochets, ou des trucs stylés, ou des sombreros » (Bola, vocal, 22/12). Avant, le
+crochet et le sombrero n'étaient qu'une touche de balle sur une course ; ce sont maintenant des fiches comme les autres.
+
+- **Sept gestes** (`sim/figures.js`) : `crochet` (de l'intérieur), `crochetExt` (de l'extérieur), `crochetTalon` (le talon la ramène),
+  `rateau` (la semelle la tire en arrière, il se retourne), `cruyff` (la fausse frappe, puis derrière la jambe d'appui), `sombrero` (le
+  cou-de-pied la prend par-dessous), `arcEnCiel` (roulée le long du mollet, puis le talon la lance par-dessus sa tête).
+- **Un vrai changement de direction** : `sort` au lieu d'un virage. Il freine dans l'axe où il courait, l'appui planté, et repart dans
+  l'autre ; le corps se tourne entre les deux. Trop lancé pour ce geste (`vmax`), il freine d'abord, sa balle avec lui.
+- **Un ballon levé** (`leve`, `ouLever` dans `sim/dribbles.js`) passe à 2,1 m au moins au-dessus du défenseur, retombe derrière lui du
+  côté où le joueur le contourne, et le joueur va l'y reprendre. Le défenseur la regarde passer, puis se retourne.
+- **Le stick droit demande un genre** (`demanderGeste`, `GENRES`) : sur le côté un crochet, vers l'arrière un demi-tour ; le jeu prend le
+  dessin qui part le plus vite et passe le mieux, jamais deux fois le même de suite. Le bouton dribble et l'IA les tirent aussi.
+- **Deux gestes à la suite s'enchaînent** : le second attend en file que le premier rende la main (`j.file`, `j.apres`, `sim/monde.js`).
+  Crochet, roulette puis frappe demandés en une demi-seconde : les trois sont joués, la frappe part 1,6 s après la première demande.
+  Un geste raté coûte toujours la balle, mais seulement à pleine vitesse (6,8 m/s) collé à un défenseur, ou pour deux touches (devant,
+  talon) à moins de 0,25 s.
+- **Mesuré** (médianes, de l'arrêt au sprint) : crochet, première touche 0,24 à 0,45 s après la demande, il court dans le nouvel axe
+  après 0,38 à 0,56 s ; demi-tour, 0,38 à 0,63 s et 0,69 à 0,81 s ; sombrero contre un défenseur à 2 ou 3,6 m, gardé 9 fois sur 10.
+- Empreinte de la graine 7 : `bf18782d`.
 
 ## Départs, freinages, changements d'appui, foulée (22/12/2026)
 
@@ -713,7 +736,7 @@ qui se lisent, pas deux aimants qui se repoussent.
 - **Le dessin** : `rendu/duels.js` (garde, épaule, bousculé, protection, main dans le dos, petit pont), par-dessus la course.
 - **Le banc** : `npx tsx tools/jeu-banc-duels.ts` (15 s) ; « Épaule contre épaule », « Petit pont », « Protection et poussée de dos » dans
   `npx tsx tools/jeu-banc.ts --vite --partie=reste`.
-- Empreinte de la graine 7 : `bb8119fc`.
+- Empreinte de la graine 7 à cette passe : `bb8119fc`.
 
 ### Le cou (22/12/2026)
 

@@ -52,7 +52,7 @@ export function pasBouclier(m, j, o, d) {
 export function protegeAuto(m, j, o, d) {
   const K = BOUCLIER.auto, b = m.balle, it = j.int;
   if (!((j.veut?.a ?? 0) < 0.1)) { j.bqR = m.t; return; }
-  if (m.t - (j.bqR ??= m.t) < K.repos || !o || it.protege || it.action || it.tenir || j.demande || j.file || j.arme != null || j.prepa || j.mode !== 'loco' || j.crochetT > 0) return;
+  if (m.t - (j.bqR ??= m.t) < K.repos || !o || it.protege || it.action || it.tenir || j.demande || j.file || j.arme != null || j.prepa || j.mode !== 'loco') return;
   if (b.p.y > 0.4 || hypot(b.p.x - j.p.x, b.p.z - j.p.z) > K.balle || hypot(j.v.x, j.v.z) > K.v) return;
   const av = ((o.p.x - j.p.x) * sin(j.cap) + (o.p.z - j.p.z) * cos(j.cap)) / (d || 1); // 1 : devant lui
   if (d < K.dos + (K.face - K.dos) * clamp((av + 0.2) / 0.9, 0, 1) + (j.bq ? K.sort : 0)) it.protege = true;

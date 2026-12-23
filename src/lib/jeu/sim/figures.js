@@ -540,10 +540,15 @@ export function versDepart(D, X, Z, out) {
 /** Le lacet du corps en plus de sa course (rad, vers sa gauche si positif) : pour le rendu, et rien d'autre. */
 export const lacetFigure = (F, c, t) => (F.lacet ? c * courbe(F.lacet, t) * DEG : 0);
 
-/** L'angle de sortie d'une fiche (rad, vers S) pour un stick à l'angle a (rad, vers S ; null : pas de stick). */
+/**
+ * L'angle de sortie d'une fiche (rad, vers S) pour un stick à l'angle a (rad, vers S ; null : pas de stick). (23/12 : derrière lui, un peu
+ * de l'autre côté, un demi-tour tourne jusqu'au bout ; avant, il s'arrêtait à sa sortie la plus courte, à 60° de là où on allait)
+ */
 export function sortieDe(F, a) {
   const [lo, hi, def] = F.sortie;
-  return (a == null ? def : Math.max(lo, Math.min(hi, a / DEG))) * DEG;
+  if (a == null) return def * DEG;
+  const d = a / DEG;
+  return Math.max(lo, Math.min(hi, d < 0 && d + 360 - hi < lo - d ? d + 360 : d)) * DEG;
 }
 
 /** La foulée (corps.js, j.phase) où la fiche le laisse à l'instant t : le dernier pied posé, et depuis quand. */

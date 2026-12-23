@@ -32,7 +32,7 @@ export const EPAULE = {
   pousse: [1.5, 2.3], freine: 0.2, heurt: 0.3, // le bousculé : écarté (m/s), ralenti (part de sa course), ses jambes prises (s)
 };
 
-const debout = (j) => !j.absent && !j.gardien && j.mode === 'loco' && !(j.crochetT > 0) && !(j.plante > 0);
+const debout = (j) => !j.absent && !j.gardien && j.mode === 'loco' && !(j.plante > 0);
 /** Ce qu'il veut de ce duel. */
 function veut(m, j, o) {
   const it = j.int, q = m.balle.possesseur;
