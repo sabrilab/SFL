@@ -50,7 +50,7 @@ function deformer(g, f) {
   const avant = plat(g), v = [0, 0, 0]; for (let i = 0; i < P.count; i++) { v[0] = P.getX(i); v[1] = P.getY(i); v[2] = P.getZ(i); f(v, i); P.setXYZ(i, v[0], v[1], v[2]); }
   const apres = plat(n), w = new THREE.Vector3(); for (let i = 0; i < P.count; i++) { w.set(N.getX(i) + apres.getX(i) - avant.getX(i), N.getY(i) + apres.getY(i) - avant.getY(i), N.getZ(i) + apres.getZ(i) - avant.getZ(i)).normalize(); N.setXYZ(i, w.x, w.y, w.z); } return n;
 }
-const garde = new Map(), memoire = (cle, max, f) => { if (garde.has(cle)) return garde.get(cle); if (garde.size > max) garde.delete(garde.keys().next().value); const v = f(); garde.set(cle, v); return v; };
+const garde = new Map(), memoire = (cle, max, f) => { if (garde.has(cle)) return garde.get(cle); if (garde.size > max) { const [k, g] = garde.entries().next().value; garde.delete(k); for (const h of g.isBufferGeometry ? [g] : Object.values(g)) h.dispose(); } const v = f(); garde.set(cle, v); return v; };
 
 /** Le crâne nu : la part rasée, peinte sur la peau de la base, s'efface. */
 function chauve(g) {

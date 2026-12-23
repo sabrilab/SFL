@@ -29,20 +29,70 @@ export const GUIDE = { cx: 0.5, cy: 0.54, rx: 0.235, ry: 0.31 };
 export const N = 200;
 
 /**
- * Ce qui décrit chaque coupe pour le choix automatique, de 0 à 1 :
- * haut (volume au-dessus du front), cotes (cheveux sur les côtés, à hauteur des oreilles), bas (sous les oreilles,
- * jusqu'à la nuque), frise (grain bouclé ou crépu). rase : la peau du crâne se voit.
+ * Ce qui décrit chaque coupe pour le choix automatique, de 0 à 1 : [crâne nu, volume au-dessus du front, cheveux sur les
+ * côtés, sous les oreilles, grain bouclé ou crépu].
  */
 export const DESCRIPTEURS = {
-  rase: { haut: 0, cotes: 0, bas: 0, frise: 0.5, rase: 1 },
-  court: { haut: 0.25, cotes: 0.3, bas: 0, frise: 0.2 },
-  degrade: { haut: 0.4, cotes: 0.08, bas: 0, frise: 0.45 },
-  meche: { haut: 0.6, cotes: 0.15, bas: 0, frise: 0 },
-  boucle: { haut: 0.6, cotes: 0.5, bas: 0.1, frise: 1 },
-  afro: { haut: 1, cotes: 0.9, bas: 0.2, frise: 1 },
-  long: { haut: 0.6, cotes: 0.8, bas: 0.8, frise: 0.6 },
-  locks: { haut: 0.5, cotes: 0.6, bas: 0.7, frise: 0.8 },
+  chauve: [1, 0, 0, 0, 0], rase: [0, 0.12, 0.1, 0, 0.3], court: [0, 0.35, 0.3, 0, 0.2], degrade: [0, 0.55, 0.15, 0, 0.4], meche: [0, 0.75, 0.35, 0.05, 0],
+  boucle: [0, 0.75, 0.5, 0.15, 1], frise: [0, 0.85, 0.75, 0.3, 1], afro: [0, 1, 1, 0.3, 1], long: [0, 0.65, 0.9, 1, 0.5], locks: [0, 0.6, 0.8, 0.9, 0.9],
 };
+const POIDS = [2, 1.4, 1, 1.2, 0.8];
+// Les régions lues autour du visage, en coordonnées du guide (a0, a1, b0, b1 ; des deux côtés, sauf false : au milieu)
+const REGIONS = {
+  pont: [-0.12, 0.12, -0.38, -0.22, false],
+  sousoeil: [0.25, 0.65, -0.14, -0.04],
+  haut1: [-0.4, 0.4, -1.32, -1.15, false],
+  haut2: [-0.4, 0.4, -1.5, -1.32, false],
+  haut3: [-0.4, 0.4, -1.7, -1.5, false],
+  haut4: [-0.4, 0.4, -1.9, -1.7, false],
+  coin: [0.5, 0.85, -1.2, -0.95],
+  coin2: [0.7, 1.05, -1.45, -1.15],
+  cote1: [0.95, 1.12, -0.85, -0.55],
+  cote3: [1.25, 1.6, -0.85, -0.4],
+  bas1: [1.05, 1.4, 0.3, 0.7],
+  bas2: [1.0, 1.4, 0.7, 1.0],
+  cote4: [1.1, 1.5, -0.25, 0.25],
+  moust: [-0.3, 0.3, 0.27, 0.38, false],
+  bouc: [-0.25, 0.25, 0.72, 0.92, false],
+  mach: [0.55, 0.85, 0.45, 0.75],
+  joue: [0.6, 0.88, 0.1, 0.3],
+};
+// (23/12) Du visage lu aux descripteurs : une droite par descripteur (régression), réglée sur des visages dont la coupe et la
+// barbe étaient connues. Une ligne : [mesure, moyenne, écart, poids…]. region.l : clarté rapportée à la peau, .p : poils,
+// .t : grain, .f : fond.
+const COUPE = { base: [0.095, 0.487, 0.35, 0.108, 0.405], de: [
+    ['haut1.p', 0.787, 0.303, -0.13, -0.018, 0.006, -0.037, 0.07],
+    ['haut1.l', 0.33, 0.278, -0.007, -0.001, 0.016, 0.013, 0.002],
+    ['haut1.t', 0.276, 0.125, 0.002, 0.063, 0.026, 0.0, 0.087],
+    ['haut2.f', 0.511, 0.4, -0.016, -0.036, -0.033, 0.001, -0.083],
+    ['haut2.t', 0.267, 0.173, -0.014, 0.009, 0.004, -0.006, 0.011],
+    ['haut3.f', 0.814, 0.282, -0.003, -0.017, -0.03, -0.0, -0.031],
+    ['haut4.f', 0.96, 0.109, 0.028, -0.026, -0.007, 0.028, -0.043],
+    ['coin.l', 0.434, 0.25, 0.038, -0.06, -0.02, -0.005, -0.046],
+    ['coin.t', 0.263, 0.125, 0.039, 0.046, 0.031, 0.015, -0.013],
+    ['coin2.f', 0.764, 0.266, -0.011, -0.049, -0.005, 0.001, -0.073],
+    ['coin2.t', 0.147, 0.144, -0.061, 0.046, 0.043, 0.04, 0.072],
+    ['cote1.f', 0.509, 0.336, -0.0, 0.04, 0.019, -0.002, 0.02],
+    ['cote1.t', 0.188, 0.152, -0.007, 0.056, 0.064, 0.083, -0.005],
+    ['cote3.f', 0.906, 0.189, 0.022, 0.009, -0.023, -0.001, -0.009],
+    ['cote3.t', 0.04, 0.083, -0.019, 0.103, 0.155, 0.146, 0.122],
+    ['bas1.p', 0.201, 0.267, 0.017, 0.025, 0.049, 0.072, 0.034],
+    ['bas1.f', 0.499, 0.363, -0.021, -0.015, 0.003, 0.018, 0.057],
+    ['bas2.f', 0.367, 0.355, 0.041, 0.001, -0.001, 0.024, -0.2],
+    ['labc0', 8.021, 8.429, 0.206, -0.07, -0.048, -0.053, 0.05],
+    ['grain', 0.467, 0.141, -0.066, 0.054, 0.029, 0.04, -0.01],
+    ['bHaut', -1.376, 0.17, -0.051, 0.09, 0.078, 0.049, 0.119],
+    ['bCheveux', -0.985, 0.155, 0.002, 0.022, 0.033, -0.034, 0.15],
+  ] };
+const POILS = { base: [2.024], de: [
+    ['bouc.l', 0.448, 0.239, -0.3],
+    ['bouc.p', 0.674, 0.295, 0.161],
+    ['mach.p', 0.561, 0.247, 0.524],
+    ['joue.p', 0.351, 0.2, -0.007],
+    ['moust.p', 0.579, 0.197, 0.057],
+  ] };
+/** Les descripteurs d'un visage ; une mesure hors de l'ordinaire (contre-jour, fond chargé) ne pèse pas plus que 2,5 écarts. */
+const deduire = (modele, mesures) => modele.base.map((b, j) => modele.de.reduce((s, [nom, m, e, ...w]) => s + Math.max(-2.5, Math.min(2.5, (mesures[nom] - m) / e)) * w[j], b));
 
 // ── couleurs ──
 const lin = (c) => { c /= 255; return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; };
@@ -85,7 +135,6 @@ export function analyserVisage(image) {
   const U = (a) => cx + a * rx, V = (b) => cy + b * ry;
   const boite = (a0, a1, b0, b1, f) => { const x0 = X(U(a0)), x1 = X(U(a1)), y0 = Y(V(b0)), y1 = Y(V(b1)); for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) f(y * S + x); };
   const part = (a0, a1, b0, b1, masque) => { let k = 0, m = 0; boite(a0, a1, b0, b1, (i) => { k++; m += masque[i]; }); return m / (k || 1); };
-  const deuxCotes = (a0, a1, b0, b1, masque) => (part(-a1, -a0, b0, b1, masque) + part(a0, a1, b0, b1, masque)) / 2;
 
   // 1. la peau : pommettes, front, arête du nez
   const echP = [];
@@ -160,13 +209,9 @@ export function analyserVisage(image) {
   if (masse.length > 40) { const m = moyenneMilieu(masse, 0.1, 0.6); for (let k = 0; k < 3; k++) cheveuxRGB[k] = m[k]; }
   const proche = new Uint8Array(n); // les cheveux de la couleur des cheveux (pas un arbre derrière)
   for (let i = 0; i < n; i++) proche[i] = cheveu[i] && Math.hypot(R[i] - cheveuxRGB[0], G[i] - cheveuxRGB[1], B[i] - cheveuxRGB[2]) < 50 + 0.4 * Yc ? 1 : 0;
-  const ech = 1; // l'échelle du visage dans l'ovale : on compte sur le cadrage (la mesurer sur la peau s'est montré moins sûr)
   // le haut de la tête : la plus haute rangée de cheveux au milieu
   let bHaut = bCheveux;
   for (let b = bCheveux; b > -3; b -= 1 / (S * ry)) { if (V(b) < 0) break; if (part(-0.3, 0.3, b, b, cheveu) > 0.3) bHaut = b; else if (b < bCheveux - 0.25) break; }
-  const haut = clamp((-1.2 * ech - bHaut) / (0.45 * ech), 0, 1);
-  const cotes = clamp((deuxCotes(1.02 * ech, 1.5 * ech, -0.55 * ech, 0.1 * ech, proche) - 0.1) / 0.55, 0, 1);
-  const bas = clamp((deuxCotes(0.9 * ech, 1.5 * ech, 0.3 * ech, 0.95 * ech, proche) - 0.1) / 0.4, 0, 1);
   // le grain : l'énergie du détail fin (laplacien) dans la masse des cheveux, rapportée à leur clarté
   let e = 0, ne = 0;
   for (let y = 1; y < S - 1; y++) for (let x = 1; x < S - 1; x++) {
@@ -174,48 +219,52 @@ export function analyserVisage(image) {
     e += Math.abs(4 * L[i] - L[i - 1] - L[i + 1] - L[i - S] - L[i + S]); ne++;
   }
   const grain = ne > 30 ? e / ne / (Yc * 0.35 + 12) : 0;
-  const frise = clamp((grain - 0.45) / 0.5, 0, 1);
-  // crâne rasé (ou chauve) : au-dessus du front, surtout de la peau
-  const rase = ratioBande < 0.35 ? 1 : 0;
 
-  const choisis = COIFFURES.filter((c) => DESCRIPTEURS[c]);
+  // les régions, puis la coupe la plus proche
+  const mesures = { labc0: lab(...cheveuxRGB)[0], grain, bHaut, bCheveux };
+  for (const [nom, [a0, a1, b0, b1, deux = true]] of Object.entries(REGIONS)) {
+    let k = 0, l = 0, p = 0, t = 0, f = 0;
+    for (const [u, v] of deux ? [[-a1, -a0], [a0, a1]] : [[a0, a1]]) boite(u, v, b0, b1, (i) => { k++; l += L[i] / Ys; p += poil[i]; t += T[i]; f += fond[i]; });
+    k ||= 1; mesures[nom + '.l'] = l / k; mesures[nom + '.p'] = p / k; mesures[nom + '.t'] = t / k; mesures[nom + '.f'] = f / k;
+  }
+  const lu = deduire(COUPE, mesures);
   let cheveux = COIFFURES[1] ?? COIFFURES[0], meilleur = Infinity;
-  for (const c of choisis) {
-    const D = DESCRIPTEURS[c];
-    const d = 1.4 * (D.haut - haut) ** 2 + (D.cotes - cotes) ** 2 + 1.2 * (D.bas - bas) ** 2 + 0.4 * (D.frise - frise) ** 2 + 2 * ((D.rase ?? 0) - rase) ** 2;
+  for (const c of COIFFURES) {
+    if (!DESCRIPTEURS[c]) continue;
+    const d = DESCRIPTEURS[c].reduce((s, v, j) => s + (POIDS[j] * (v - lu[j])) ** 2, 0);
     if (d < meilleur) { meilleur = d; cheveux = c; }
   }
+  // de la masse aux joues, sous les oreilles et sur les épaules : des cheveux longs
+  if (mesures['bas1.p'] > 0.9 && mesures['bas2.p'] > 0.8 && mesures['cote4.p'] > 0.65) cheveux = 'long';
   // la teinte : les photos éclaircissent les cheveux (reflets du ciel) ; le gris seulement sans couleur du tout
   let teinteCheveux = 0;
-  if (!(rase && bande.length < 10)) {
+  if (cheveux !== 'chauve' || bande.length > 10) {
     const [l, a, b] = lab(...cheveuxRGB), c = Math.hypot(a, b);
     const gris = TEINTES_CHEVEUX.findIndex((h) => { const [, a2, b2] = labHex(h); return Math.hypot(a2, b2) < 4; });
     if (gris >= 0 && c < 7 && l > 45) teinteCheveux = gris;
-    else { let d = Infinity; TEINTES_CHEVEUX.forEach((h, k) => { if (k === gris) return; const [l2, a2, b2] = labHex(h); const q = 1.5 * (l * 0.82 - l2) ** 2 + (a - a2) ** 2 + (b - b2) ** 2; if (q < d) { d = q; teinteCheveux = k; } }); }
+    else if (l > 14) { let d = Infinity; TEINTES_CHEVEUX.forEach((h, k) => { if (k === gris) return; const [l2, a2, b2] = labHex(h); const q = 1.5 * (l * 0.82 - l2) ** 2 + (a - a2) ** 2 + (b - b2) ** 2; if (q < d) { d = q; teinteCheveux = k; } }); }
   }
 
   // 5. la barbe : nettement plus foncé que la peau, hors des lèvres
-  const moustache = part(-0.3, 0.3, 0.3, 0.38, poil);
-  const menton = part(-0.3, 0.3, 0.72, 0.92, poil);
-  const machoire = deuxCotes(0.6, 0.9, 0.4, 0.8, poil);
-  const jouesBas = deuxCotes(0.55, 0.85, 0.12, 0.3, poil);
-  let barbe = 'aucune';
-  if (machoire > 0.45 && menton > 0.55 && jouesBas > 0.3) barbe = 'pleine';
-  else if (machoire > 0.3 && menton > 0.45) barbe = 'courte';
-  else if (menton > 0.4 && moustache > 0.3) barbe = 'bouc';
-  else if ((machoire + menton) / 2 > 0.15 || moustache > 0.3) barbe = 'ombre';
+  const poils = deduire(POILS, mesures)[0];
+  let barbe = poils > 2.45 ? 'pleine' : poils > 1.5 ? 'courte' : poils > 0.45 ? 'ombre' : 'aucune';
+  if (barbe !== 'aucune' && mesures['bouc.p'] > 0.7 && mesures['mach.p'] < 0.3) barbe = 'bouc';
   if (!BARBES.includes(barbe)) barbe = BARBES[0];
 
   // 6. sourcils, lèvres, yeux
   let rangs = 0;
   for (let y = Y(V(-0.65)); y <= Y(V(-0.3)); y++) { let k = 0, m = 0; for (let x = X(U(-0.65)); x <= X(U(-0.2)); x++) { k++; m += L[y * S + x] < 0.7 * Ys ? 1 : 0; } if (m / k > 0.35) rangs++; }
-  const sourcils = clamp((rangs / (2 * ry * S) - 0.04) / 0.03);
+  const sourcils = 0.5 * clamp((rangs / (2 * ry * S) - 0.04) / 0.03);
   let rangsL = 0;
   for (let y = Y(V(0.32)); y <= Y(V(0.68)); y++) { let k = 0, m = 0; for (let x = X(U(-0.2)); x <= X(U(0.2)); x++) { k++; m += rouge[y * S + x]; } if (m / k > 0.5) rangsL++; }
-  const levres = clamp((rangsL / (2 * ry * S) - 0.06) / 0.035);
+  const levres = 0.5 * clamp((rangsL / (2 * ry * S) - 0.06) / 0.035);
   const iris = [];
   for (const s of [-1, 1]) boite(s * 0.42 - 0.12, s * 0.42 + 0.12, -0.36, -0.24, (i) => { if (L[i] < Ys * 0.75 && L[i] > 18) iris.push(rgb(i)); });
-  const indexPeau = (() => { const [l, a, b] = lab(...peauClaire); let m = 0, d = Infinity; PEAUX.forEach((h, k) => { const [l2, a2, b2] = labHex(h); const q = 1.6 * (Math.min(95, l * 1.08) - l2) ** 2 + 0.5 * ((a - a2) ** 2 + (b - b2) ** 2); if (q < d) { d = q; m = k; } }); return m; })();
+  // les photos éclaircissent : la clarté est lue sur l'échelle des visages connus, pas sur celle des teintes du jeu
+  const clarte = lab(...peauClaire)[0], indexPeau = Math.min(PEAUX.length - 1, [80, 71.5, 63, 56, 48].filter((v) => clarte < v).length);
+  // des lunettes : une monture traverse le nez entre les yeux et passe sous les yeux ; plus elle est marquée, plus elle est épaisse
+  const monture = Math.min(mesures['pont.t'] / 0.2, mesures['sousoeil.p'] / 0.17);
+  const lunettes = monture < 1 ? 'aucune' : mesures['sousoeil.p'] > 0.45 ? 'epaisses' : mesures['pont.t'] > 0.3 ? 'fines' : 'rondes';
   let yeux = indexPeau >= 3 ? 0 : 1;
   if (iris.length > 6) {
     const [l, a, b] = lab(...moyenneMilieu(iris));
@@ -251,7 +300,7 @@ export function analyserVisage(image) {
   const apparence = normaliserApparence({
     peau: indexPeau, forme,
     joues: plausible ? clamp((wJoue / wPom - 0.88) / 0.08) : 0, machoire: plausible ? clamp((rJ - 0.8) / 0.1) : 0, menton: plausible ? clamp((rM - 0.55) / 0.15) : 0,
-    nez: 0, sourcils, levres, yeux, oreilles: 0, cheveux, teinteCheveux, barbe, taille: 0, carrure: 0,
+    nez: 0, sourcils, levres, yeux, oreilles: 0, cheveux, teinteCheveux, barbe, lunettes, taille: 0, carrure: 0,
   });
 
   let carte = null;
@@ -268,8 +317,7 @@ export function analyserVisage(image) {
   const r2 = (v) => Math.round(v * 100) / 100;
   return {
     apparence, carte,
-    mesures: { echelle: r2(ech), peau: peauClaire.map(Math.round), cheveux: cheveuxRGB.map(Math.round), bande: r2(ratioBande), haut: r2(haut), cotes: r2(cotes), bas: r2(bas), grain: r2(grain), rase,
-      barbe: { moustache: r2(moustache), menton: r2(menton), machoire: r2(machoire), joues: r2(jouesBas) },
+    mesures: { peau: peauClaire.map(Math.round), cheveux: cheveuxRGB.map(Math.round), coupe: lu.map(r2), regions: mesures, poils: r2(poils), monture: r2(monture), clarte: r2(clarte),
       visage: { lignecheveux: r2(bCheveux), rapport: r2(rapport), front: r2(rF), machoire: r2(rJ), menton: r2(rM), pommettes: r2(wPom) } },
   };
 }
@@ -307,7 +355,36 @@ export function cadrerAuto(image) {
   const largeurVisage = Math.max(4, d - g);
   const taillePx = largeurVisage / (2 * GUIDE.rx * 0.95);
   const cxPx = (g + d) / 2, cyPx = h - 0.04 * taillePx + GUIDE.ry * taillePx;
-  return { x: (cxPx - GUIDE.cx * taillePx) / W, y: (cyPx - GUIDE.cy * taillePx) / H, taille: taillePx / W };
+  return affiner(image, peau, { x: cxPx - GUIDE.cx * taillePx, y: cyPx - GUIDE.cy * taillePx, taille: taillePx });
+}
+// Le visage moyen, en 14 × 16 carreaux (la moitié gauche, l'autre est son miroir) : clair au front et aux pommettes, sombre aux
+// yeux et à la bouche. Une moyenne de beaucoup de visages, celui de personne ; de 0 (sombre) à z (clair).
+const MOYEN = ['9dgkopp', 'egilprr', 'jhimqst', 'ofbabip', 'pfcacdl', 'ogeekik', 'rmpqpil', 'rmpsoin', 'olnqleh', 'lkkmidd', 'ihhecdg', 'ieefhgh', 'idbchhf', 'ig99cfg', 'ijb7667', 'gleb743'].map((l) => [...l].map((c) => parseInt(c, 36))).map((l) => [...l, ...l.slice().reverse()]);
+const MX = 14, MY = 16;
+/** (23/12) Cale le cadre sur le visage lui-même : là où la photo ressemble le plus au visage moyen, sur de la peau. */
+function affiner(image, peau, c0) {
+  const { data, width: W, height: H } = image, L1 = W + 1, I = new Float64Array(L1 * (H + 1)), Q = new Float64Array(L1 * (H + 1)); // les sommes, pour lire une boîte d'un coup
+  for (let y = 0; y < H; y++) { let l = 0, q = 0; for (let x = 0; x < W; x++) { const i = (y * W + x) * 4; l += 0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2]; q += peau[y * W + x]; I[(y + 1) * L1 + x + 1] = I[y * L1 + x + 1] + l; Q[(y + 1) * L1 + x + 1] = Q[y * L1 + x + 1] + q; } }
+  const { cx, cy, rx, ry } = GUIDE, plat = MOYEN.flat(), mm = plat.reduce((a, b) => a + b, 0) / plat.length, em = Math.sqrt(plat.reduce((a, b) => a + (b - mm) ** 2, 0)), v = new Float64Array(MX * MY);
+  const boite = (T, x0, y0, x1, y1) => (T[y1 * L1 + x1] - T[y0 * L1 + x1] - T[y1 * L1 + x0] + T[y0 * L1 + x0]) / ((x1 - x0) * (y1 - y0));
+  const note = (c) => {
+    const gx = c.x + (cx - 0.85 * rx) * c.taille, gy = c.y + (cy - 0.85 * ry) * c.taille, px = (1.7 * rx * c.taille) / MX, py = (1.8 * ry * c.taille) / MY;
+    if (gx < 0 || gy < 0 || gx + px * MX > W || gy + py * MY > H) return -9;
+    let s = 0, s2 = 0, k = 0;
+    for (let j = 0; j < MY; j++) { const y0 = Math.floor(gy + j * py), y1 = Math.max(y0 + 1, Math.floor(gy + (j + 1) * py)); for (let i = 0; i < MX; i++) { const x0 = Math.floor(gx + i * px), x1 = Math.max(x0 + 1, Math.floor(gx + (i + 1) * px)); const l = (v[j * MX + i] = boite(I, x0, y0, x1, y1)); s += l; s2 += l * l; k += l * plat[j * MX + i]; } }
+    const n = MX * MY, e = Math.sqrt(Math.max(1, s2 - (s * s) / n)), x0 = Math.floor(gx), y0 = Math.floor(gy);
+    return (k - s * mm) / (e * em) + 0.35 * boite(Q, x0, y0, Math.ceil(gx + px * MX), Math.floor(gy + py * MY * 0.6));
+  };
+  let mieux = c0, n = -Infinity;
+  const essai = (c, k) => { const q = note(c) - k; if (q > n) { n = q; mieux = c; } };
+  // partout où un visage peut être (de 13 à 70 % de la largeur), puis de plus près autour du meilleur
+  const parcourir = (x0, x1, y0, y1, t0, t1, pas, k) => {
+    for (let t = t0; t <= t1; t *= k) for (let x = x0; x <= x1; x += pas * t) for (let y = y0; y <= y1; y += pas * t) essai({ x: x - cx * t, y: y - cy * t, taille: t }, -0.2 * Math.log(t / W) + 0.2 * ((x / W - 0.5) ** 2 + (y / H - 0.42) ** 2));
+  };
+  parcourir(0.2 * W, 0.8 * W, 0.15 * H, 0.75 * H, W * 0.28, W * 1.5, 0.035, 1.09);
+  const m = mieux, mx = m.x + cx * m.taille, my = m.y + cy * m.taille, d = 0.03 * m.taille;
+  parcourir(mx - d, mx + d, my - d, my + d, m.taille * 0.93, m.taille * 1.08, 0.01, 1.03);
+  return { x: mieux.x / W, y: mieux.y / H, taille: mieux.taille / W };
 }
 
 /**

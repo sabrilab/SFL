@@ -4,18 +4,18 @@
 // différents composants pour faire le visage qui se rapproche le plus de la photo » ; « et de zéro, on peut créer de
 // zéro notre avatar »).
 //
-// Deux entrées, un seul éditeur :
-//   - Photo : la caméra de face avec un ovale où poser le visage (ou une photo de la galerie, calée au doigt dans le
-//     même ovale) ; lib/jeu/avatar-photo.js lit la photo sur le téléphone et choisit les composants les plus proches ;
-//   - De zéro : un visage neutre.
-// Puis l'éditeur : chaque composant de SCHEMA_APPARENCE (lib/jeu/tete-pate.js), par onglet (visage, peau, cheveux,
-// barbe, yeux, corps), l'aperçu 3D de la tête au-dessus (lib/jeu/avatar-apercu.js). Les onglets se construisent depuis
-// le schéma : un composant ajouté au schéma apparaît seul (onglet « Plus » s'il n'est rangé nulle part).
+// (23/12, Bola : « ce système de personnalisation, il pourra, à partir d'une photo, déduire les traits […] qu'on pourra
+// toujours modifier ») Deux entrées, un seul éditeur :
+//   - la photo : la caméra de face avec un ovale où poser le visage (ou une photo de la galerie, calée au doigt dans le
+//     même ovale) ; lib/jeu/avatar-photo.js la lit sur le téléphone et choisit les traits les plus proches ;
+//   - de zéro : un visage neutre.
+// Puis l'éditeur : chaque trait de SCHEMA_APPARENCE (lib/jeu/tete-pate.js), par onglet, et au-dessus le personnage Bola en
+// maillot, le même qu'en match (lib/jeu/avatar-apercu.js). Un trait ajouté au schéma apparaît seul (onglet « Plus » s'il
+// n'est rangé nulle part).
 //
-// Aucune API, aucune génération, aucun téléchargement : la photo ne quitte pas le téléphone et n'est pas gardée.
-// L'avatar validé est gardé sur l'appareil (localStorage bola27.avatar) ; la page du jeu le pose sur ton joueur.
+// Aucune API, aucune génération, aucun coût : la photo ne quitte pas le téléphone et n'est pas gardée. L'avatar validé est
+// gardé sur l'appareil (localStorage bola27.avatar) ; la page du jeu le pose sur ton joueur.
 
-import { CLASSE_SCORE } from "@/lib/jeu/police.js";
 import { useEffect, useRef, useState } from "react";
 
 export const CLE_AVATAR = "bola27.avatar";
@@ -32,13 +32,17 @@ type ModPhoto = {
   cadrerAuto: (i: ImageData) => { x: number; y: number; taille: number };
   apparenceDepuisSource: (s: CanvasImageSource, c: { x: number; y: number; taille: number }) => Analyse;
 };
-type Apercu = { montrer: (a: Apparence) => void; detruire: () => void };
+type Plan = "tete" | "buste" | "corps";
+type Apercu = { montrer: (a: Apparence) => void; cadrer: (plan: Plan) => void; detruire: () => void };
 
 /** L'avatar gardé sur cet appareil (ou null). */
 export function lireAvatar(): Apparence | null {
   try {
     const v = localStorage.getItem(CLE_AVATAR);
-    return v ? (JSON.parse(v) as Apparence) : null;
+    if (!v) return null;
+    const a = JSON.parse(v) as Apparence;
+    delete a.tete3d; // (23/12) les têtes 3D du scan ne servent plus : tout le monde est le personnage Bola
+    return a;
   } catch {
     return null;
   }
@@ -48,59 +52,39 @@ export function lireAvatar(): Apparence | null {
 const GUIDE = { cx: 0.5, cy: 0.54, rx: 0.235, ry: 0.31 };
 
 const ONGLETS: { id: string; nom: string; champs: string[] }[] = [
-  { id: "visage", nom: "Visage", champs: ["forme", "joues", "machoire", "menton", "nez", "levres", "oreilles"] },
-  { id: "peau", nom: "Peau", champs: ["peau"] },
+  { id: "visage", nom: "Visage", champs: ["forme", "peau", "joues", "machoire", "menton", "oreilles"] },
   { id: "cheveux", nom: "Cheveux", champs: ["cheveux", "teinteCheveux"] },
   { id: "barbe", nom: "Barbe", champs: ["barbe"] },
-  { id: "yeux", nom: "Yeux", champs: ["yeux", "sourcils"] },
+  { id: "yeux", nom: "Yeux", champs: ["yeux", "regard", "sourcils", "lunettes"] },
+  { id: "nez", nom: "Nez, bouche", champs: ["nez", "bouche", "levres"] },
   { id: "corps", nom: "Corps", champs: ["taille", "carrure"] },
 ];
 const NOMS: Record<string, string> = {
-  forme: "Forme", joues: "Joues", machoire: "Mâchoire", menton: "Menton", nez: "Nez", levres: "Lèvres", oreilles: "Oreilles",
-  peau: "Teinte", cheveux: "Coupe", teinteCheveux: "Couleur", barbe: "Barbe", yeux: "Couleur", sourcils: "Sourcils",
-  taille: "Taille", carrure: "Carrure",
+  forme: "Forme", joues: "Joues", machoire: "Mâchoire", menton: "Menton", nez: "Nez", levres: "Lèvres", bouche: "Bouche", oreilles: "Oreilles",
+  peau: "Peau", cheveux: "Coupe", teinteCheveux: "Couleur", barbe: "Barbe", yeux: "Couleur", regard: "Ouverture", sourcils: "Sourcils",
+  lunettes: "Lunettes", taille: "Taille", carrure: "Carrure",
 };
 const MOTS: Record<string, string> = {
   ovale: "Ovale", rond: "Rond", carre: "Carré", long: "Long", coeur: "Cœur", losange: "Losange",
-  rase: "Rasé", court: "Court", degrade: "Dégradé", meche: "Mèche", boucle: "Bouclé", afro: "Afro", locks: "Locks",
+  rase: "Rasé", court: "Court", degrade: "Dégradé", meche: "Mèche", boucle: "Bouclé", afro: "Afro", locks: "Locks", frise: "Frisé", chauve: "Chauve",
   aucune: "Aucune", ombre: "Ombre", courte: "Courte", pleine: "Pleine", bouc: "Bouc",
+  fines: "Fines", rondes: "Rondes", epaisses: "Épaisses",
 };
-// les coupes du schéma que le kit montre comme une autre (tete-kit.js, COUPE) : quelle puce allumer
-const GROUPE_KIT: Record<string, string> = { degrade: "court", afro: "court", boucle: "meche", locks: "long" };
 const mot = (v: string) => MOTS[v] ?? (v.charAt(0).toUpperCase() + v.slice(1)).replace(/[-_]/g, " ");
 
-type Etape = "accueil" | "camera" | "cadrage" | "analyse" | "editeur" | "tete3d" | "scan" | "verif" | "tripo" | "portrait";
-
-// (15/12, Sabri : têtes 3D faites par Tripo, « soit on part de la carte, soit on fait l'avatar directement » ; on tourne
-// la tête pour avoir « vraiment le bon truc ») le scan : la face, puis la tête tournée vers ta droite (Tripo voit ton
-// côté gauche), puis vers ta gauche. Chaque vue est prise seule, quand l'image est immobile.
-const VUES: { case: number; fleche: "" | "droite" | "gauche" }[] = [
-  { case: 0, fleche: "" },
-  { case: 1, fleche: "droite" },
-  { case: 3, fleche: "gauche" },
-];
-const CLE_CODE = "bola27.code3d";
-const CLE_FAITES = "bola27.tetes.faites";
-const CLE_DERNIERE = "bola27.tete3d.derniere"; // la dernière tête 3D faite ici : on peut toujours la remettre // têtes faites sur cet appareil (une seule sans code d'essai)
-type TeteGardee = ArrayBuffer | { face: Blob; profil: Blob };
-type Tripo = {
-  poserTete: (id: string, contenu: TeteGardee, a: Apparence) => Promise<void>;
-  garderGlb: (id: string, contenu: TeteGardee) => Promise<void>;
-};
+type Etape = "accueil" | "camera" | "cadrage" | "analyse" | "editeur";
 
 export default function EditeurAvatar({ onFermer, onValider }: { onFermer: () => void; onValider: (a: Apparence) => void }) {
   const [tp, setTp] = useState<TetePate | null>(null);
   const [mp, setMp] = useState<ModPhoto | null>(null);
-  // (17/12, Sabri, capture iPad : il retombait sur l'éditeur de son ancien avatar) on ouvre toujours sur le scan ;
-  // « Modifier mon joueur » mène à l'éditeur quand un avatar est déjà gardé
+  // on ouvre toujours sur le choix du départ ; « Modifier » mène à l'éditeur quand un avatar est déjà gardé
   const [etape, setEtape] = useState<Etape>("accueil");
   const [apparence, setApparence] = useState<Apparence | null>(null);
   const [onglet, setOnglet] = useState("visage");
   const [vignette, setVignette] = useState<string | null>(null);
   const [erreur, setErreur] = useState<string | null>(null);
-  // (15/12) les têtes du kit (tete-kit.js) ne montrent que quelques coupes vraiment différentes : l'éditeur ne propose
-  // qu'elles une fois le kit chargé (sinon les huit coupes de la tête « pâte à modeler »)
-  const [coupesKit, setCoupesKit] = useState<string[] | null>(null);
+  const [garde, setGarde] = useState(false); // un avatar est déjà gardé sur cet appareil
+  const [pret, setPret] = useState(false); // le premier joueur est dessiné
   const boiteApercu = useRef<HTMLDivElement>(null);
   const apercu = useRef<Apercu | null>(null);
   const apparenceRef = useRef<Apparence | null>(null);
@@ -113,32 +97,39 @@ export default function EditeurAvatar({ onFermer, onValider }: { onFermer: () =>
       const T = t as unknown as TetePate;
       setTp(T);
       setMp(p as unknown as ModPhoto);
-      const garde = lireAvatar();
-      setApparence(T.normaliserApparence(garde ?? {}));
+      const deja = lireAvatar();
+      setGarde(!!deja);
+      setApparence(T.normaliserApparence(deja ?? {}));
     });
-    import("@/lib/jeu/tete-kit.js")
-      .then((k) => k.chargerKit().then(() => !fini && setCoupesKit(Object.keys(k.COUPES_KIT))))
-      .catch(() => {});
     return () => {
       fini = true;
     };
   }, []);
 
-  // l'aperçu 3D, monté quand l'éditeur est là
-  const voitApercu = etape === "editeur" && !!tp;
+  // le joueur en 3D, sur l'accueil et dans l'éditeur ; le cadre suit l'onglet
+  const scene = etape === "accueil" || etape === "editeur";
+  const voitApercu = scene && !!tp;
+  const plan: Plan = etape === "accueil" ? "buste" : onglet === "corps" ? "corps" : "tete";
+  const planRef = useRef<Plan>(plan);
+  useEffect(() => {
+    planRef.current = plan;
+    apercu.current?.cadrer(plan);
+  }, [plan]);
   useEffect(() => {
     if (!voitApercu || !boiteApercu.current) return;
     let fini = false;
     const reduit = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     import("@/lib/jeu/avatar-apercu.js").then(({ creerApercu }) => {
       if (fini || !boiteApercu.current) return;
-      apercu.current = creerApercu(boiteApercu.current, { reduit }) as Apercu;
+      apercu.current = creerApercu(boiteApercu.current, { reduit, surPret: () => setPret(true) }) as Apercu;
+      apercu.current.cadrer(planRef.current);
       if (apparenceRef.current) apercu.current.montrer(apparenceRef.current);
     });
     return () => {
       fini = true;
       apercu.current?.detruire();
       apercu.current = null;
+      setPret(false);
     };
   }, [voitApercu]);
   useEffect(() => {
@@ -147,312 +138,6 @@ export default function EditeurAvatar({ onFermer, onValider }: { onFermer: () =>
     const t = setTimeout(() => apercu.current?.montrer(apparence), 40);
     return () => clearTimeout(t);
   }, [apparence]);
-
-  // ── la tête 3D (Tripo, par la passerelle /tete3d du site du jeu ; la clé reste sur le serveur) ──
-  // (17/12, préparé) si la passerelle est ouverte à tous (TETE_OUVERT), plus de code d'essai à taper
-  useEffect(() => {
-    if (code3d.trim()) return;
-    fetch("/tete3d?ouvert=1")
-      .then((r) => r.json())
-      .then((j) => {
-        if (j?.ouvert) setCode3d("ouvert");
-      })
-      .catch(() => {});
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-  const [code3d, setCode3d] = useState(() => {
-    try {
-      return localStorage.getItem(CLE_CODE) ?? "";
-    } catch {
-      return "";
-    }
-  });
-  const [vue3d, setVue3d] = useState(0);
-  const [progres3d, setProgres3d] = useState(0);
-  const prises = useRef<(string | null)[]>([null, null, null, null]);
-  const passerelle = async (corps: Record<string, unknown>) => {
-    const r = await fetch("/tete3d", { method: "POST", headers: { "Content-Type": "application/json", "x-bola-code": code3d }, body: JSON.stringify(corps) });
-    const j = await r.json().catch(() => ({}));
-    if (!r.ok) throw new Error(j.erreur === "code" ? "Code d'essai refusé" : j.erreur || `Erreur ${r.status}`);
-    return j;
-  };
-  const enJpeg = (source: CanvasImageSource, x: number, y: number, t: number, cote = 768) => {
-    const c = document.createElement("canvas");
-    c.width = c.height = cote;
-    const g = c.getContext("2d")!;
-    g.imageSmoothingQuality = "high";
-    g.drawImage(source, x, y, t, t, 0, 0, cote, cote);
-    return c.toDataURL("image/jpeg", 0.9).split(",")[1];
-  };
-  // les vues prises → la tête : dépôt, tâche, attente, rapatriement sur l'appareil, mise au style
-  /** La tête est faite : gardée sur l'appareil, posée sur le joueur, et l'éditeur s'ouvre dessus. */
-  const finir = async (id: string, contenu: TeteGardee, face: string | null, analyseFace: Analyse | null) => {
-    const T = (await import("@/lib/jeu/tete-tripo.js")) as unknown as Tripo;
-    const base = tp!.normaliserApparence({ ...(apparenceRef.current ?? {}), ...(analyseFace?.apparence ?? {}), tete3d: id });
-    await T.poserTete(id, contenu, base);
-    await T.garderGlb(id, contenu);
-    try {
-      localStorage.setItem(CLE_FAITES, String(+(localStorage.getItem(CLE_FAITES) || 0) + 1));
-      localStorage.setItem(CLE_DERNIERE, id);
-    } catch {}
-    setApparence(base);
-    setVignette(face ? (face.startsWith("https://") ? face : `data:image/jpeg;base64,${face}`) : null);
-    setOnglet("peau");
-    setEtape("editeur");
-  };
-  const fabriquer = async (vues: (string | null)[], analyseFace: Analyse | null) => {
-    setPhase("3d");
-    setEtape("tripo");
-    setProgres3d(0.02);
-    setErreur(null);
-    try {
-      const jetons: (string | null)[] = [];
-      // une vue : une photo (base64) ou un portrait stylé (une adresse de fal, que la passerelle va chercher elle-même)
-      for (const v of vues) jetons.push(v ? (await passerelle(v.startsWith("https://") ? { action: "envoyer", url: v } : { action: "envoyer", image: v, source: "carte" })).jeton : null);
-      setProgres3d(0.08);
-      const une = jetons.filter(Boolean).length === 1;
-      const { tache } = await passerelle({ action: "creer", jetons, ...(une ? { style: "person:person2cartoon" } : {}) });
-      for (;;) {
-        await new Promise((ok) => setTimeout(ok, 3000));
-        const { etat, progres } = await passerelle({ action: "etat", tache });
-        setProgres3d(0.08 + 0.82 * Math.min(1, (progres || 0) / 100));
-        if (etat === "success") break;
-        if (etat !== "queued" && etat !== "running") throw new Error(`Tripo : ${etat}`);
-      }
-      const r = await fetch(`/tete3d?tache=${encodeURIComponent(tache)}&code=${encodeURIComponent(code3d)}`);
-      let octets: ArrayBuffer;
-      if ((r.headers.get("content-type") || "").includes("json")) {
-        const j = await r.json();
-        if (!j.url) throw new Error(j.erreur || "modèle absent");
-        octets = await (await fetch(j.url)).arrayBuffer();
-      } else octets = await r.arrayBuffer();
-      setProgres3d(0.95);
-      await finir(`tripo-${tache}`, octets, vues[0], analyseFace);
-    } catch (e) {
-      setErreur(e instanceof Error ? e.message : "La tête n'a pas pu se faire");
-      setEtape("tete3d");
-    }
-  };
-  // le scan (17/12, 2e version, après le premier vrai essai de Sabri : « j'avais même pas fait les photos de gauche à
-  // droite […] ça a mal généré »). Plus AUCUNE prise automatique : la 1re version prenait la vue de côté dès que l'image
-  // bougeait, et de force au bout de 9 s. Maintenant, chaque vue se prend quand on touche le déclencheur : un compte de
-  // 3 s (le temps de tourner la tête et de se figer), un bip vibré, la vue. Puis un écran de vérification montre les
-  // trois vues : on refait celle qui est ratée, et rien ne part chez Tripo (30 crédits) avant « Générer ma tête ».
-  // Une vue de côté trop semblable à la face (tête pas tournée) est signalée sur cet écran.
-  const [decompte, setDecompte] = useState(0); // 3, 2, 1 pendant le compte ; 0 au repos
-  const [vignettes, setVignettes] = useState<(string | null)[]>([null, null, null]); // les 3 vues, dans l'ordre de VUES
-  const [pasTourne, setPasTourne] = useState<boolean[]>([false, false, false]);
-  const seule = useRef(false); // on refait une seule vue : retour à la vérification après la prise
-  const minis = useRef<(Uint8ClampedArray | null)[]>([null, null, null]);
-  const compte = useRef<number | null>(null);
-  const annulerCompte = () => {
-    if (compte.current) clearInterval(compte.current);
-    compte.current = null;
-    setDecompte(0);
-  };
-  useEffect(() => {
-    if (etape !== "scan") return;
-    // en quittant le scan (fermer, retour), le compte en cours s'arrête sans prendre de vue
-    return () => {
-      if (compte.current) clearInterval(compte.current);
-      compte.current = null;
-    };
-  }, [etape]);
-  const prendreVue = () => {
-    const v = video.current;
-    if (!v || !v.videoWidth) return;
-    const t = Math.min(v.videoWidth, v.videoHeight), x = (v.videoWidth - t) / 2, y = (v.videoHeight - t) / 2;
-    const b64 = enJpeg(v, x, y, t);
-    const petit = document.createElement("canvas");
-    petit.width = petit.height = 32;
-    const gp = petit.getContext("2d", { willReadFrequently: true })!;
-    gp.drawImage(v, x, y, t, t, 0, 0, 32, 32);
-    const d = gp.getImageData(0, 0, 32, 32).data;
-    const i = vue3d;
-    prises.current[VUES[i].case] = b64;
-    minis.current[i] = d;
-    if (navigator.vibrate) navigator.vibrate(i + 1 < VUES.length && !seule.current ? 18 : [18, 60, 18]);
-    // une vue de côté qui ressemble trop à la face : la tête n'a sans doute pas tourné
-    const ecartFace = (m: Uint8ClampedArray | null) => {
-      const f = minis.current[0];
-      if (!m || !f) return 99;
-      let e = 0, k = 0;
-      for (let py = 6; py < 26; py++) for (let px = 6; px < 26; px++) { const j = (py * 32 + px) * 4; e += Math.abs(m[j] - f[j]) + Math.abs(m[j + 1] - f[j + 1]); k += 2; }
-      return e / k;
-    };
-    setVignettes((vs) => vs.map((w, k) => (k === i ? b64 : w)));
-    setPasTourne([false, ecartFace(minis.current[1]) < 9, ecartFace(minis.current[2]) < 9]);
-    if (!seule.current && i + 1 < VUES.length) {
-      setVue3d(i + 1);
-      return;
-    }
-    seule.current = false;
-    setEtape("verif");
-  };
-  const lancerCompte = () => {
-    if (compte.current) return;
-    let n = 3;
-    setDecompte(n);
-    compte.current = window.setInterval(() => {
-      n -= 1;
-      if (n > 0) {
-        setDecompte(n);
-        if (navigator.vibrate) navigator.vibrate(8);
-        return;
-      }
-      annulerCompte();
-      prendreVue();
-    }, 1000);
-  };
-  const refaireVue = async (i: number) => {
-    setErreur(null);
-    seule.current = true;
-    setDecompte(0);
-    setVue3d(i);
-    try {
-      flux.current = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "user", width: { ideal: 1280 }, height: { ideal: 1280 } }, audio: false });
-      setEtape("scan");
-    } catch {
-      seule.current = false;
-      setErreur("Caméra indisponible");
-    }
-  };
-  // (17/12, Sabri : « trop mal généré, il faut passer par une génération d'image avant, obligé ») les photos du scan
-  // deviennent d'abord un portrait stylé de la tête (face, puis profil), chez fal.ai ; on le montre, puis Tripo en fait
-  // la 3D. La passerelle garde la clé (FAL_KEY).
-  const [phase, setPhase] = useState<"style" | "3d">("3d");
-  const [portraits, setPortraits] = useState<string[]>([]);
-  const analyseScan = useRef<Analyse | null>(null);
-  const attendreStyle = async (demande: string, de: number, a: number) => {
-    for (let k = 0; ; k++) {
-      await new Promise((ok) => setTimeout(ok, 2500));
-      const { etat, image } = await passerelle({ action: "style_etat", demande });
-      setProgres3d(Math.min(a, de + (a - de) * (1 - Math.exp(-k / 8))));
-      if (etat === "success" && image) return image as string;
-      if (etat === "failed") throw new Error("Le portrait n'a pas pu se faire");
-      if (k > 90) throw new Error("Le portrait prend trop de temps");
-    }
-  };
-  const [retirer3d, setRetirer3d] = useState(false);
-  const [teteGardee, setTeteGardee] = useState<string | null>(null);
-  // la dernière tête 3D gardée sur l'appareil (même retirée) : celle notée, sinon la dernière du magasin
-  useEffect(() => {
-    if (etape !== "editeur" || apparence?.tete3d) return;
-    let fini = false;
-    (async () => {
-      const T = (await import("@/lib/jeu/tete-tripo.js")) as unknown as Tripo & { listerGlb: () => Promise<string[]> };
-      const ids = (await T.listerGlb()).filter((k) => k.startsWith("tripo-") || k.startsWith("maison-"));
-      let id: string | null = null;
-      try {
-        id = localStorage.getItem(CLE_DERNIERE);
-      } catch {}
-      if (!id || !ids.includes(id)) id = ids[ids.length - 1] ?? null;
-      if (!fini) setTeteGardee(id);
-    })().catch(() => {});
-    return () => {
-      fini = true;
-    };
-  }, [etape, apparence?.tete3d]);
-  const remettre3d = async () => {
-    if (!teteGardee || !tp) return;
-    try {
-      const T = (await import("@/lib/jeu/tete-tripo.js")) as unknown as Tripo & { lireGlb: (id: string) => Promise<TeteGardee | null> };
-      const octets = await T.lireGlb(teteGardee);
-      if (!octets) return;
-      const base = tp.normaliserApparence({ ...(apparenceRef.current ?? {}), tete3d: teteGardee });
-      await T.poserTete(teteGardee, octets, base);
-      setApparence(base);
-    } catch {
-      setErreur("La tête 3D n'a pas pu revenir");
-    }
-  };
-  // ouvert à tous (sans code) : une tête par appareil (17/12, Sabri) ; le code d'essai garde la main libre
-  const dejaFaite = () => {
-    try {
-      return code3d === "ouvert" && +(localStorage.getItem(CLE_FAITES) || 0) >= 1;
-    } catch {
-      return false;
-    }
-  };
-  const styliser = async () => {
-    setErreur(null);
-    if (dejaFaite()) {
-      setErreur("Tu as déjà créé ta tête sur cet appareil");
-      setEtape("verif");
-      return;
-    }
-    setPhase("style");
-    setProgres3d(0.02);
-    setEtape("tripo");
-    try {
-      const p = prises.current;
-      const { demande: d1 } = await passerelle({ action: "styliser", vue: "face", images: [p[0], p[1]] });
-      const face = await attendreStyle(d1, 0.04, 0.5);
-      const { demande: d2 } = await passerelle({ action: "styliser", vue: "profil", images: [face, p[1]] });
-      const profil = await attendreStyle(d2, 0.52, 0.98);
-      setProgres3d(1);
-      setPortraits([face, profil]);
-      setEtape("portrait");
-    } catch (e) {
-      setErreur(e instanceof Error ? e.message : "Le portrait n'a pas pu se faire");
-      setEtape("verif");
-    }
-  };
-  const generer = () => {
-    arreterCamera();
-    // la face est aussi lue pour la teinte de peau (celle du cou et du corps)
-    const im = new Image();
-    im.onload = () => {
-      try {
-        analyseScan.current = mp ? mp.apparenceDepuisSource(im, { x: 0, y: 0, taille: im.naturalWidth }) : null;
-      } catch {
-        analyseScan.current = null;
-      }
-      styliser();
-    };
-    im.src = `data:image/jpeg;base64,${prises.current[0]}`;
-  };
-  // (22/12, Sabri : « si on crée un modèle nous-mêmes qui, à partir de l'image, repère et puisse faire le visage ») la tête
-  // « maison » (tete-maison.js) : faite sur l'appareil, en une seconde, d'après les deux portraits, sans Tripo ni crédits.
-  // Si le visage ne se lit pas sur les portraits, on repasse par Tripo.
-  const creer3d = async () => {
-    setPhase("3d");
-    setEtape("tripo");
-    setProgres3d(0.3);
-    setErreur(null);
-    try {
-      const prendre = async (u: string) => {
-        const r = await fetch(`/tete3d?image=${encodeURIComponent(u)}&code=${encodeURIComponent(code3d)}`);
-        if (!r.ok) throw new Error(`image ${r.status}`);
-        return r.blob();
-      };
-      const [face, profil] = await Promise.all([prendre(portraits[0]), prendre(portraits[1])]);
-      setProgres3d(0.7);
-      await finir(`maison-${Date.now()}`, { face, profil }, portraits[0], analyseScan.current);
-      return;
-    } catch (e) {
-      console.warn("[bola27] tête maison impossible, on passe par Tripo", e);
-    }
-    // la face et le profil stylés, aux places des vues du scan (le profil garde le sens de la photo de côté)
-    fabriquer([portraits[0], portraits[1], null, null], analyseScan.current);
-  };
-  const lancerScan = async () => {
-    setErreur(null);
-    prises.current = [null, null, null, null];
-    minis.current = [null, null, null];
-    seule.current = false;
-    setVignettes([null, null, null]);
-    setPasTourne([false, false, false]);
-    setDecompte(0);
-    setVue3d(0);
-    try {
-      flux.current = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "user", width: { ideal: 1280 }, height: { ideal: 1280 } }, audio: false });
-      setEtape("scan");
-    } catch {
-      setErreur("Caméra indisponible");
-    }
-  };
-  const mode3d = useRef(false);
 
   const regler = (cle: string, v: string | number) => setApparence((a) => (a && tp ? tp.normaliserApparence({ ...a, [cle]: v }) : a));
 
@@ -467,7 +152,6 @@ export default function EditeurAvatar({ onFermer, onValider }: { onFermer: () =>
   useEffect(() => arreterCamera, []);
   const ouvrirCamera = async () => {
     setErreur(null);
-    mode3d.current = false;
     if (!navigator.mediaDevices?.getUserMedia) {
       fichier.current?.click();
       return;
@@ -481,11 +165,11 @@ export default function EditeurAvatar({ onFermer, onValider }: { onFermer: () =>
     }
   };
   useEffect(() => {
-    if ((etape === "camera" || etape === "scan") && video.current && flux.current) {
+    if (etape === "camera" && video.current && flux.current) {
       video.current.srcObject = flux.current;
       video.current.play().catch(() => {});
     }
-  }, [etape, vue3d]);
+  }, [etape]);
 
   // une source et son cadre carré → l'apparence et la vignette (la photo n'est gardée nulle part)
   const analyser = (source: CanvasImageSource, cadre: { x: number; y: number; taille: number }, miroir: boolean) => {
@@ -506,13 +190,26 @@ export default function EditeurAvatar({ onFermer, onValider }: { onFermer: () =>
         const r = mp.apparenceDepuisSource(source, cadre), a = r.apparence;
         // banc (?banc) : la dernière analyse, lisible depuis la console
         if (new URLSearchParams(window.location.search).has("banc")) (window as unknown as { __bolaAvatar: unknown }).__bolaAvatar = { cadre, ...r };
-        setApparence((avant) => tp.normaliserApparence({ ...(avant ?? {}), ...a, taille: avant?.taille ?? 0, carrure: avant?.carrure ?? 0 }));
+        setApparence((avant) => tp.normaliserApparence({ ...a, taille: avant?.taille ?? 0, carrure: avant?.carrure ?? 0 }));
       } catch {
         setErreur("Photo illisible");
       }
       setOnglet("visage");
       setEtape("editeur");
     }, 60);
+  };
+  /** Le visage trouvé dans une image de W × H (avatar-photo.js, cadrerAuto), en pixels ; null si rien n'en sort. */
+  const trouver = (source: CanvasImageSource, W: number, H: number) => {
+    if (!mp) return null;
+    const w = 160, h = Math.round((160 * H) / W);
+    const t = document.createElement("canvas");
+    t.width = w;
+    t.height = h;
+    const g = t.getContext("2d", { willReadFrequently: true })!;
+    g.imageSmoothingQuality = "high";
+    g.drawImage(source, 0, 0, w, h);
+    const a = mp.cadrerAuto(g.getImageData(0, 0, w, h));
+    return a.taille > 0.05 ? { x: a.x * W, y: a.y * H, taille: a.taille * W } : null;
   };
   const declencher = () => {
     const v = video.current;
@@ -525,7 +222,10 @@ export default function EditeurAvatar({ onFermer, onValider }: { onFermer: () =>
     c.height = v.videoHeight;
     c.getContext("2d")!.drawImage(v, 0, 0);
     arreterCamera();
-    analyser(c, cadre, true);
+    // le visage n'est jamais pile dans l'ovale : on se cale dessus s'il est tout près
+    const v2 = trouver(c, c.width, c.height);
+    const pres = v2 && v2.taille > t * 0.65 && v2.taille < t * 1.4 && Math.hypot(v2.x + v2.taille / 2 - cadre.x - t / 2, v2.y + v2.taille / 2 - cadre.y - t / 2) < t * 0.2;
+    analyser(c, pres ? v2 : cadre, true);
   };
 
   // la galerie : la photo, calée au doigt dans l'ovale
@@ -538,19 +238,9 @@ export default function EditeurAvatar({ onFermer, onValider }: { onFermer: () =>
     const i = new Image();
     i.onload = () => {
       setImg(i);
-      // point de départ : la tache de peau la plus nette
+      // point de départ : le visage trouvé dans la photo
       let c = { x: 0, y: 0, taille: Math.min(i.naturalWidth, i.naturalHeight) };
-      if (mp) {
-        const w = 160, h = Math.round((160 * i.naturalHeight) / i.naturalWidth);
-        const t = document.createElement("canvas");
-        t.width = w;
-        t.height = h;
-        const g = t.getContext("2d", { willReadFrequently: true })!;
-        g.imageSmoothingQuality = "high";
-        g.drawImage(i, 0, 0, w, h);
-        const a = mp.cadrerAuto(g.getImageData(0, 0, w, h));
-        if (a.taille > 0.05) c = { x: a.x * i.naturalWidth, y: a.y * i.naturalHeight, taille: a.taille * i.naturalWidth };
-      }
+      c = trouver(i, i.naturalWidth, i.naturalHeight) ?? c;
       setCadre(c);
       setEtape("cadrage");
     };
@@ -626,14 +316,12 @@ export default function EditeurAvatar({ onFermer, onValider }: { onFermer: () =>
         </div>
       );
     if (S.type === "choix" || S.type === "index") {
-      const kit = cle === "cheveux" && coupesKit ? coupesKit.filter((c) => S.de?.includes(c)) : null;
-      const vu = kit ? (kit.includes(String(v)) ? String(v) : (GROUPE_KIT[String(v)] ?? kit[0])) : v;
       return (
         <div key={cle}>
           {titre}
           <div className="flex flex-wrap gap-2">
-            {(kit ?? S.de ?? []).map((nom, i) => {
-              const actif = S.type === "choix" ? vu === nom : v === i;
+            {(S.de ?? []).map((nom, i) => {
+              const actif = S.type === "choix" ? v === nom : v === i;
               return (
                 <button
                   key={nom}
@@ -674,16 +362,20 @@ export default function EditeurAvatar({ onFermer, onValider }: { onFermer: () =>
   const fermer = () => {
     arreterCamera();
     // depuis la caméra ou le cadrage : retour à l'éditeur (ou au choix du départ) ; sinon on ferme
-    if (etape === "scan" && seule.current) {
-      seule.current = false;
-      setEtape("verif");
-    } else if (etape === "camera" || etape === "cadrage" || etape === "scan" || etape === "verif" || etape === "portrait" || etape === "tete3d") setEtape(apparenceVue.current ? "editeur" : "accueil");
+    if (etape === "camera" || etape === "cadrage") setEtape(apparenceVue.current ? "editeur" : "accueil");
+    else if (etape === "editeur") setEtape("accueil");
     else onFermer();
   };
   const apparenceVue = useRef(etape === "editeur");
   useEffect(() => {
     if (etape === "editeur") apparenceVue.current = true;
   }, [etape]);
+  const iconePhoto = (
+    <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" aria-hidden>
+      <path d="M4 8h3l1.6-2.5h6.8L17 8h3v11H4z" />
+      <circle cx="12" cy="13" r="3.4" />
+    </svg>
+  );
   const iconeX = (
     <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden>
       <path d="M6 6l12 12M18 6 6 18" />
@@ -699,79 +391,96 @@ export default function EditeurAvatar({ onFermer, onValider }: { onFermer: () =>
         </button>
         <span className="text-[13px] font-semibold uppercase tracking-[0.2em] text-white/60">Ton joueur</span>
         {etape === "editeur" ? (
-          <button onClick={() => (code3d.trim() ? lancerScan() : setEtape("tete3d"))} className="flex h-10 items-center gap-2 rounded-full bg-white px-4 text-[13px] font-bold text-black">
-            <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden>
-              <path d="M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2" />
-            </svg>
-            Scanner
+          <button onClick={ouvrirCamera} aria-label="Me prendre en photo" className="flex h-10 w-10 items-center justify-center rounded-full bg-white/[.08]">
+            {iconePhoto}
           </button>
         ) : (
           <span className="w-10" />
         )}
       </div>
 
-      {etape === "accueil" && (
-        // (17/12, Sabri : « l'interface, elle doit être incroyable […] juste créer son avatar ») le scan d'abord, en grand ;
-        // les autres façons dessous
-        <div className="flex flex-1 flex-col items-center justify-center gap-7 px-7 landscape:flex-row landscape:gap-12">
-          <button
-            onClick={() => (code3d.trim() ? lancerScan() : setEtape("tete3d"))}
-            className="group flex flex-col items-center gap-5"
-          >
-            <span className="relative block h-[min(56vw,40vh)] w-[min(56vw,40vh)]">
-              <svg viewBox="-50 -50 100 100" className="avatar-tour absolute inset-0 h-full w-full" aria-hidden>
-                {Array.from({ length: 72 }, (_, k) => {
-                  const ang = (k / 72) * Math.PI * 2;
-                  return <line key={k} x1={Math.cos(ang) * 43} y1={Math.sin(ang) * 43} x2={Math.cos(ang) * (k % 3 ? 47 : 49)} y2={Math.sin(ang) * (k % 3 ? 47 : 49)} stroke="white" strokeOpacity={0.25 + 0.75 * Math.pow(Math.sin((k / 72) * Math.PI), 2)} strokeWidth="1.1" strokeLinecap="round" />;
-                })}
-              </svg>
-              <svg viewBox="0 0 24 24" className="absolute inset-[30%] h-[40%] w-[40%] transition-transform group-active:scale-95" fill="none" stroke="white" strokeWidth="1.3" strokeLinecap="round" aria-hidden>
-                <path d="M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2" />
-                <path d="M9 9.5v1M15 9.5v1M12 9.5v3.5h-1M9.5 16c1.5 1.2 3.5 1.2 5 0" />
-              </svg>
-            </span>
-            <span className="flex flex-col items-center gap-1.5">
-              <span className="text-[26px] font-black uppercase leading-none tracking-[0.02em]">Scanne ta tête</span>
-              <span className="text-[13px] font-semibold uppercase tracking-[0.18em] text-white/55">De face · à droite · à gauche</span>
-            </span>
-          </button>
-          <div className="flex w-full max-w-[320px] flex-col gap-2.5">
-            <button onClick={() => (code3d.trim() ? lancerScan() : setEtape("tete3d"))} className="flex h-14 items-center justify-center gap-2.5 rounded-full bg-white text-[17px] font-bold text-black">
-              Commencer le scan
-            </button>
-            <div className="grid grid-cols-3 gap-2">
-              <button onClick={ouvrirCamera} disabled={!mp} className="h-11 rounded-full bg-white/[.1] text-[13px] font-semibold disabled:opacity-40">
-                Photo
-              </button>
+      {scene && (
+        <div className="flex min-h-0 flex-1 flex-col landscape:flex-row">
+          <div className="relative min-h-0 flex-[1.15] landscape:flex-1">
+            <div ref={boiteApercu} className={`absolute inset-0 transition-opacity duration-300 ${pret ? "opacity-100" : "opacity-0"}`} />
+            {etape === "editeur" && vignette && (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src={vignette} alt="" className="pointer-events-none absolute left-4 top-2 h-20 w-20 rounded-full object-cover ring-1 ring-white/30" />
+            )}
+            {etape === "editeur" && (
               <button
-                onClick={() => {
-                  if (!code3d.trim()) return setEtape("tete3d");
-                  mode3d.current = true;
-                  fichier.current?.click();
-                }}
-                className="h-11 rounded-full bg-white/[.1] text-[13px] font-semibold"
+                onClick={() => tp && setApparence((a) => tp.normaliserApparence({ ...tp.tirerApparence(), taille: a?.taille ?? 0, carrure: a?.carrure ?? 0 }))}
+                aria-label="Au hasard"
+                className="absolute bottom-3 right-4 flex h-11 w-11 items-center justify-center rounded-full bg-white/[.1]"
               >
-                Ma carte
-              </button>
-              <button
-                onClick={() => {
-                  if (tp) setApparence(tp.normaliserApparence({}));
-                  setVignette(null);
-                  setEtape("editeur");
-                }}
-                disabled={!tp}
-                className="h-11 rounded-full bg-white/[.1] text-[13px] font-semibold disabled:opacity-40"
-              >
-                De zéro
-              </button>
-            </div>
-            {apparence && (
-              <button onClick={() => setEtape("editeur")} className="h-11 text-[14px] font-semibold text-white/70">
-                Modifier mon joueur
+                <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" aria-hidden>
+                  <rect x="4" y="4" width="16" height="16" rx="3.5" />
+                  <circle cx="9" cy="9" r="1.2" fill="currentColor" stroke="none" />
+                  <circle cx="15" cy="15" r="1.2" fill="currentColor" stroke="none" />
+                  <circle cx="15" cy="9" r="1.2" fill="currentColor" stroke="none" />
+                  <circle cx="9" cy="15" r="1.2" fill="currentColor" stroke="none" />
+                </svg>
               </button>
             )}
-            {erreur && <p className="text-center text-[13px] text-white/60">{erreur}</p>}
           </div>
+
+          {etape === "accueil" ? (
+            // (23/12, Bola : « à partir d'une photo […] déduire les traits […] qu'on pourra toujours modifier ») la photo d'abord
+            <div className="flex shrink-0 flex-col items-center justify-center gap-2.5 px-7 pb-6 pt-3 landscape:w-[380px]">
+              <button onClick={ouvrirCamera} disabled={!mp} className="flex h-14 w-full max-w-[340px] items-center justify-center gap-2.5 rounded-full bg-white text-[17px] font-bold text-black disabled:opacity-40">
+                {iconePhoto}
+                Me prendre en photo
+              </button>
+              <div className="grid w-full max-w-[340px] grid-cols-2 gap-2.5">
+                <button onClick={() => fichier.current?.click()} disabled={!mp} className="h-12 rounded-full bg-white/[.1] text-[15px] font-semibold disabled:opacity-40">
+                  Galerie
+                </button>
+                <button
+                  onClick={() => {
+                    if (!garde && tp) setApparence(tp.normaliserApparence({}));
+                    setVignette(null);
+                    setEtape("editeur");
+                  }}
+                  disabled={!tp}
+                  className="h-12 rounded-full bg-white/[.1] text-[15px] font-semibold disabled:opacity-40"
+                >
+                  {garde ? "Modifier" : "De zéro"}
+                </button>
+              </div>
+              {erreur && <p className="text-center text-[13px] text-white/60">{erreur}</p>}
+            </div>
+          ) : (
+            <div className="flex min-h-0 flex-1 flex-col landscape:max-w-[440px]">
+              <div className="no-scrollbar flex shrink-0 gap-1.5 overflow-x-auto px-4 pb-3 pt-1">
+                {onglets.map((o) => (
+                  <button
+                    key={o.id}
+                    onClick={() => setOnglet(o.id)}
+                    className={`h-9 shrink-0 rounded-full px-4 text-[13px] font-semibold uppercase tracking-[0.12em] ${o.id === ongletVu?.id ? "bg-white text-black" : "text-white/55"}`}
+                  >
+                    {o.nom}
+                  </button>
+                ))}
+              </div>
+              <div className="min-h-0 flex-1 space-y-6 overflow-y-auto px-5 pb-4">{ongletVu?.champs.map(champ)}</div>
+              <div className="shrink-0 px-5 pb-4 pt-2">
+                <button
+                  onClick={() => {
+                    if (!apparence) return;
+                    try {
+                      localStorage.setItem(CLE_AVATAR, JSON.stringify(apparence));
+                    } catch {}
+                    arreterCamera();
+                    onValider(apparence);
+                  }}
+                  disabled={!apparence}
+                  className="h-14 w-full rounded-full bg-white text-[17px] font-bold text-black disabled:opacity-40"
+                >
+                  Valider
+                </button>
+              </div>
+            </div>
+          )}
         </div>
       )}
 
@@ -811,16 +520,7 @@ export default function EditeurAvatar({ onFermer, onValider }: { onFermer: () =>
             {ovale}
           </div>
           <button
-            onClick={() => {
-              if (!mode3d.current) return analyser(img, cadre, false);
-              // « Ma carte » : la photo cadrée, un peu plus large que l'ovale (les cheveux, le cou)
-              const t = cadre.taille * 1.15, v = enJpeg(img, cadre.x - (t - cadre.taille) / 2, cadre.y - (t - cadre.taille) * 0.4, t);
-              let a: Analyse | null = null;
-              try {
-                a = mp ? mp.apparenceDepuisSource(img, cadre) : null;
-              } catch {}
-              fabriquer([v, null, null, null], a);
-            }}
+            onClick={() => analyser(img, cadre, false)}
             className="h-14 w-full max-w-[320px] rounded-full bg-white text-[17px] font-bold text-black">
             Valider
           </button>
@@ -836,284 +536,12 @@ export default function EditeurAvatar({ onFermer, onValider }: { onFermer: () =>
         </div>
       )}
 
-      {etape === "tete3d" && (
-        <div className="flex flex-1 flex-col items-center justify-center gap-4 px-8">
-          {!code3d.trim() || erreur === "Code d'essai refusé" ? (
-            <input
-              defaultValue={code3d}
-              placeholder="Code"
-              autoCapitalize="off"
-              autoCorrect="off"
-              onChange={(e) => {
-                const v = e.target.value.trim();
-                setCode3d(v);
-                try {
-                  localStorage.setItem(CLE_CODE, v);
-                } catch {}
-              }}
-              className="h-12 w-full max-w-[320px] rounded-full bg-white/[.08] px-5 text-center text-[16px] tracking-[0.2em] outline-none"
-            />
-          ) : null}
-          <button onClick={lancerScan} disabled={!code3d.trim()} className="flex h-14 w-full max-w-[320px] items-center justify-center gap-2.5 rounded-full bg-white text-[17px] font-bold text-black disabled:opacity-40">
-            Me scanner
-          </button>
-          <button
-            onClick={() => {
-              mode3d.current = true;
-              fichier.current?.click();
-            }}
-            disabled={!code3d.trim()}
-            className="h-14 w-full max-w-[320px] rounded-full border border-white/60 text-[17px] font-semibold disabled:opacity-40"
-          >
-            Ma carte
-          </button>
-          {erreur && <p className="text-center text-[13px] text-white/60">{erreur}</p>}
-        </div>
-      )}
-
-      {etape === "scan" && (
-        <div className="flex flex-1 flex-col items-center justify-center gap-4 px-5">
-          <p className="text-center text-[11px] font-bold uppercase tracking-[0.22em] text-white/45">
-            Vue {vue3d + 1} sur 3 · {vue3d === 0 ? "de face" : VUES[vue3d].fleche === "droite" ? "profil droit" : "profil gauche"}
-          </p>
-          <div className="relative aspect-square w-full max-w-[min(100%,52vh)]">
-            <div className="absolute inset-[7%] overflow-hidden rounded-full bg-white/[.04]">
-              <video ref={video} playsInline muted className="absolute inset-0 h-full w-full object-cover" style={{ transform: "scaleX(-1)" }} />
-              {decompte > 0 && (
-                <span key={decompte} className="avatar-compte absolute inset-0 flex items-center justify-center bg-black/25 text-[96px] font-black leading-none text-white" style={{ textShadow: "0 4px 30px rgba(0,0,0,.5)" }}>
-                  {decompte}
-                </span>
-              )}
-            </div>
-            {/* l'anneau : 90 traits, un tiers par vue (face en haut, puis la droite, puis la gauche) ; le tiers de la vue
-                en cours se remplit pendant le compte, celui d'une vue prise reste allumé */}
-            <svg viewBox="-50 -50 100 100" className="pointer-events-none absolute inset-0 h-full w-full" aria-hidden>
-              {Array.from({ length: 90 }, (_, k) => {
-                const tiers = Math.floor(k / 30), dans = (k % 30) / 30;
-                const enCours = tiers === vue3d;
-                const allume = enCours ? decompte > 0 && dans < (4 - decompte) / 3 : !!vignettes[tiers];
-                const ang = ((k / 90) * 360 - 90 - 60) * (Math.PI / 180);
-                const r0 = 45, r1 = allume ? 49.5 : enCours ? 48.3 : 47.5;
-                return (
-                  <line
-                    key={k}
-                    x1={Math.cos(ang) * r0}
-                    y1={Math.sin(ang) * r0}
-                    x2={Math.cos(ang) * r1}
-                    y2={Math.sin(ang) * r1}
-                    stroke={allume ? "#fff" : enCours ? "rgba(255,255,255,.45)" : "rgba(255,255,255,.18)"}
-                    strokeWidth="1.1"
-                    strokeLinecap="round"
-                    style={{ transition: "stroke .25s" }}
-                  />
-                );
-              })}
-            </svg>
-            {VUES[vue3d].fleche && (
-              <svg key={vue3d} viewBox="0 0 24 24" className={`avatar-fleche absolute top-1/2 h-14 w-14 -translate-y-1/2 ${VUES[vue3d].fleche === "droite" ? "right-[9%]" : "left-[9%] -scale-x-100"}`} fill="none" stroke="white" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-                <path d="M5 12h13M13 6l6 6-6 6" />
-              </svg>
-            )}
-          </div>
-          <p className="max-w-[300px] text-center text-[16px] font-semibold leading-snug text-white/90">
-            {vue3d === 0
-              ? "Regarde droit devant, visage dans le rond"
-              : `Tourne la tête à ${VUES[vue3d].fleche}, jusqu'au profil, et ne bouge plus`}
-          </p>
-          <button
-            onClick={lancerCompte}
-            disabled={decompte > 0}
-            aria-label="Prendre la vue"
-            className="mt-1 flex h-[74px] w-[74px] items-center justify-center rounded-full border-[3px] border-white disabled:opacity-50"
-          >
-            <span className="block h-[58px] w-[58px] rounded-full bg-white transition-transform active:scale-90" />
-          </button>
-          <p className="h-4 text-[12px] text-white/45">{decompte > 0 ? "Ne bouge plus…" : vue3d === 0 ? "Touche, puis 3 s pour te poser" : "Touche, puis 3 s pour tourner la tête"}</p>
-        </div>
-      )}
-
-      {etape === "verif" && (
-        // les trois vues avant l'envoi : on refait celle qui est ratée ; rien ne part avant « Générer ma tête »
-        <div className="flex flex-1 flex-col items-center justify-center gap-6 px-5">
-          <p className="text-[22px] font-black tracking-[-0.01em]">Tes trois vues</p>
-          <div className="grid w-full max-w-[420px] grid-cols-3 gap-3">
-            {VUES.map((vu, i) => (
-              <button key={i} onClick={() => refaireVue(i)} className="flex flex-col items-center gap-2">
-                <span className={`relative block aspect-square w-full overflow-hidden rounded-full border-2 ${pasTourne[i] ? "border-[#FF8A4C]" : "border-white/70"}`}>
-                  {vignettes[i] && (
-                    // eslint-disable-next-line @next/next/no-img-element
-                    <img src={`data:image/jpeg;base64,${vignettes[i]}`} alt="" className="absolute inset-0 h-full w-full object-cover" style={{ transform: "scaleX(-1)" }} />
-                  )}
-                </span>
-                <span className="text-[12px] font-semibold text-white/80">{i === 0 ? "Face" : vu.fleche === "droite" ? "Droite" : "Gauche"}</span>
-                <span className="text-[11px] text-white/45 underline underline-offset-2">Refaire</span>
-              </button>
-            ))}
-          </div>
-          {pasTourne.some(Boolean) && (
-            <p className="max-w-[320px] text-center text-[13px] leading-snug text-[#FF8A4C]">
-              La tête ne semble pas tournée sur la vue entourée. Refais-la, de profil.
-            </p>
-          )}
-          <button onClick={generer} className="flex h-14 w-full max-w-[320px] items-center justify-center rounded-full bg-white text-[17px] font-bold text-black">
-            Dessiner mon portrait
-          </button>
-          <p className="-mt-3 text-[12px] text-white/45">Ton portrait stylé d&apos;abord, la 3D ensuite</p>
-          {erreur && <p className="text-center text-[13px] text-white/60">{erreur}</p>}
-        </div>
-      )}
-
-      {etape === "tripo" && (
-        // la tête se fait (1 à 2 min) : l'anneau se remplit avec l'avancée, la face prise au centre
-        <div className="flex flex-1 flex-col items-center justify-center gap-6 px-10">
-          <span className="relative block h-[min(60vw,44vh)] w-[min(60vw,44vh)]">
-            {phase === "3d" && portraits[0] ? (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img src={portraits[0]} alt="" className="avatar-souffle absolute inset-[9%] h-[82%] w-[82%] rounded-full object-cover opacity-90" />
-            ) : (
-              prises.current[0] && (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img src={`data:image/jpeg;base64,${prises.current[0]}`} alt="" className="avatar-souffle absolute inset-[9%] h-[82%] w-[82%] rounded-full object-cover opacity-80 grayscale" style={{ transform: "scaleX(-1)" }} />
-              )
-            )}
-            <svg viewBox="-50 -50 100 100" className="absolute inset-0 h-full w-full" aria-hidden>
-              {Array.from({ length: 90 }, (_, k) => {
-                const ang = ((k / 90) * 360 - 90) * (Math.PI / 180), on = k / 90 < progres3d;
-                return <line key={k} x1={Math.cos(ang) * 45} y1={Math.sin(ang) * 45} x2={Math.cos(ang) * (on ? 49.5 : 47.5)} y2={Math.sin(ang) * (on ? 49.5 : 47.5)} stroke={on ? "#fff" : "rgba(255,255,255,.2)"} strokeWidth="1.1" strokeLinecap="round" style={{ transition: "stroke .4s" }} />;
-              })}
-            </svg>
-          </span>
-          <div className="flex flex-col items-center gap-1.5">
-            <span className={`text-[44px] leading-none tabular-nums ${CLASSE_SCORE}`}>{Math.round(progres3d * 100)} %</span>
-            <span className="text-[13px] font-semibold uppercase tracking-[0.18em] text-white/55">{phase === "style" ? "Ton portrait se dessine" : "Ta tête prend forme"}</span>
-          </div>
-        </div>
-      )}
-
-      {etape === "portrait" && (
-        // le portrait stylé, de face et de profil : on le regarde avant d'en faire la tête
-        <div className="flex flex-1 flex-col items-center justify-center gap-6 px-5">
-          <p className="text-[22px] font-black tracking-[-0.01em]">Ton portrait</p>
-          <div className="grid w-full max-w-[460px] grid-cols-2 gap-3">
-            {portraits.map((u, i) => (
-              <span key={i} className="relative block aspect-square w-full overflow-hidden rounded-[22px] bg-white/5">
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={u} alt={i ? "Profil" : "Face"} className="absolute inset-0 h-full w-full object-cover" />
-              </span>
-            ))}
-          </div>
-          <button onClick={creer3d} className="flex h-14 w-full max-w-[320px] items-center justify-center rounded-full bg-white text-[17px] font-bold text-black">
-            Créer ma tête en 3D
-          </button>
-          <div className="flex gap-5 text-[13px] text-white/60">
-            <button onClick={styliser} className="underline underline-offset-2">Redessiner</button>
-            <button onClick={() => setEtape("verif")} className="underline underline-offset-2">Revoir le scan</button>
-          </div>
-          {erreur && <p className="text-center text-[13px] text-white/60">{erreur}</p>}
-        </div>
-      )}
-
-      {etape === "editeur" && (
-        <div className="flex min-h-0 flex-1 flex-col landscape:flex-row">
-          <div className="relative min-h-0 flex-[1.1] landscape:flex-1">
-            <div ref={boiteApercu} className="absolute inset-0" />
-            {vignette && (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img src={vignette} alt="" className="pointer-events-none absolute left-4 top-2 h-16 w-16 rounded-full object-cover ring-1 ring-white/30" />
-            )}
-            <button
-              onClick={() => tp && setApparence((a) => tp.normaliserApparence({ ...tp.tirerApparence(), taille: a?.taille ?? 0, carrure: a?.carrure ?? 0, tete3d: a?.tete3d ?? "" }))}
-              aria-label="Au hasard"
-              className="absolute bottom-3 right-4 flex h-10 w-10 items-center justify-center rounded-full bg-white/[.08]"
-            >
-              <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" aria-hidden>
-                <rect x="4" y="4" width="16" height="16" rx="3.5" />
-                <circle cx="9" cy="9" r="1.2" fill="currentColor" stroke="none" />
-                <circle cx="15" cy="15" r="1.2" fill="currentColor" stroke="none" />
-                <circle cx="15" cy="9" r="1.2" fill="currentColor" stroke="none" />
-                <circle cx="9" cy="15" r="1.2" fill="currentColor" stroke="none" />
-              </svg>
-            </button>
-          </div>
-          <div className="flex min-h-0 flex-1 flex-col landscape:max-w-[440px]">
-            {/* (17/12, un joueur a retiré sa tête 3D d'un geste par erreur) : la croix demande confirmation, et la tête
-                retirée reste sur l'appareil, d'où « Remettre ma tête 3D » la rend, sans rien refaire ni payer */}
-            {apparence?.tete3d ? (
-              <div className="px-4 pb-2">
-                <button
-                  onClick={() => {
-                    if (!retirer3d) {
-                      setRetirer3d(true);
-                      window.setTimeout(() => setRetirer3d(false), 3000);
-                      return;
-                    }
-                    setRetirer3d(false);
-                    setApparence((a) => (a && tp ? tp.normaliserApparence({ ...a, tete3d: "" }) : a));
-                  }}
-                  className={`flex h-8 items-center gap-2 rounded-full pl-3.5 pr-2.5 text-[12px] font-semibold uppercase tracking-[0.14em] ${retirer3d ? "bg-white text-black" : "bg-white/[.1]"}`}
-                >
-                  {retirer3d ? "Retirer la tête 3D ?" : "Tête 3D"}
-                  <svg viewBox="0 0 24 24" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" aria-hidden>
-                    <path d="M6 6l12 12M18 6 6 18" />
-                  </svg>
-                </button>
-              </div>
-            ) : (
-              teteGardee && (
-                <div className="px-4 pb-2">
-                  <button onClick={remettre3d} className="flex h-8 items-center gap-2 rounded-full bg-white px-3.5 text-[12px] font-bold uppercase tracking-[0.14em] text-black">
-                    Remettre ma tête 3D
-                  </button>
-                </div>
-              )
-            )}
-            <div className="no-scrollbar flex shrink-0 gap-1.5 overflow-x-auto px-4 pb-3 pt-1">
-              {onglets.map((o) => (
-                <button
-                  key={o.id}
-                  onClick={() => setOnglet(o.id)}
-                  className={`h-9 shrink-0 rounded-full px-4 text-[13px] font-semibold uppercase tracking-[0.12em] ${o.id === ongletVu?.id ? "bg-white text-black" : "text-white/55"}`}
-                >
-                  {o.nom}
-                </button>
-              ))}
-            </div>
-            <div className="min-h-0 flex-1 space-y-6 overflow-y-auto px-5 pb-4">{ongletVu?.champs.map(champ)}</div>
-            <div className="shrink-0 px-5 pb-4 pt-2">
-              <button
-                onClick={() => {
-                  if (!apparence) return;
-                  try {
-                    localStorage.setItem(CLE_AVATAR, JSON.stringify(apparence));
-                  } catch {}
-                  arreterCamera();
-                  onValider(apparence);
-                }}
-                disabled={!apparence}
-                className="h-14 w-full rounded-full bg-white text-[17px] font-bold text-black disabled:opacity-40"
-              >
-                Valider
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
       <style>{`
         .avatar-curseur { -webkit-appearance: none; appearance: none; height: 28px; background: transparent; }
         .avatar-curseur::-webkit-slider-runnable-track { height: 3px; border-radius: 2px; background: rgba(255,255,255,.22); }
         .avatar-curseur::-moz-range-track { height: 3px; border-radius: 2px; background: rgba(255,255,255,.22); }
         .avatar-curseur::-webkit-slider-thumb { -webkit-appearance: none; width: 22px; height: 22px; margin-top: -9.5px; border-radius: 50%; background: #fff; }
         .avatar-curseur::-moz-range-thumb { width: 22px; height: 22px; border: 0; border-radius: 50%; background: #fff; }
-        .avatar-fleche { animation: avatar-fleche 1s ease-in-out infinite; }
-        .avatar-tour { animation: avatar-tour 9s linear infinite; }
-        @keyframes avatar-tour { to { transform: rotate(360deg) } }
-        .avatar-souffle { animation: avatar-souffle 2.4s ease-in-out infinite; }
-        @keyframes avatar-souffle { 50% { opacity: .45 } }
-        @media (prefers-reduced-motion: reduce) { .avatar-tour, .avatar-souffle { animation: none } }
-        @keyframes avatar-fleche { 50% { opacity: .35 } }
-        .avatar-compte { animation: avatar-compte 1s ease-out both; }
-        @keyframes avatar-compte { from { transform: scale(1.35); opacity: 0 } 25% { transform: scale(1); opacity: 1 } to { opacity: .85 } }
         .avatar-pulse { animation: avatar-pulse 1.1s ease-in-out infinite; }
         @keyframes avatar-pulse { 50% { opacity: .55; transform: scale(.97) } }
         @media (prefers-reduced-motion: reduce) { .avatar-pulse { animation: none } }

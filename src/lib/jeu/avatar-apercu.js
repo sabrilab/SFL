@@ -1,19 +1,17 @@
-// L'aperçu de l'éditeur d'avatar de Bola 27 (15/12/2026) : ta tête « pâte à modeler » (tete-pate.js) seule, en grand,
-// sous une lumière de studio. Elle se refait à chaque réglage ; on la tourne au doigt, elle revient doucement de face.
-// Rien d'autre n'est chargé : ni le stade, ni les animations, ni le corps (la page reste légère sur un téléphone).
+// L'aperçu de l'éditeur (15/12/2026, refait le 23/12 avec le personnage Bola) : ton joueur, le même qu'en match, avec son
+// maillot, sous une lumière de studio. Il se refait à chaque réglage ; on le tourne au doigt, il revient doucement de face.
+// Le cadre suit l'onglet : le visage en grand, ou le joueur en entier pour la taille et la carrure.
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
-import { creerTetePate } from './tete-pate.js';
-import { chargerKit, creerTeteKit } from './tete-kit.js';
-import { teteTripoPour } from './tete-tripo.js';
+import { creerPersonnage } from './personnage.js';
 
-/** Monte l'aperçu dans conteneur. Renvoie { montrer(apparence), detruire() }. */
-export function creerApercu(conteneur, { reduit = false } = {}) {
+/** Monte l'aperçu dans conteneur. Renvoie { montrer(apparence), cadrer('tete' | 'buste' | 'corps'), detruire() }. */
+export function creerApercu(conteneur, { reduit = false, tenue = 'blancs', surPret = /** @type {(() => void) | null} */ (null) } = {}) {
   const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
   renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 0.9;
+  renderer.toneMappingExposure = 1;
   renderer.setClearColor(0x000000, 0);
   const toile = renderer.domElement;
   toile.style.display = 'block'; toile.style.width = '100%'; toile.style.height = '100%'; toile.style.touchAction = 'none';
@@ -23,36 +21,45 @@ export function creerApercu(conteneur, { reduit = false } = {}) {
   const pm = new THREE.PMREMGenerator(renderer);
   scene.environment = pm.fromScene(new RoomEnvironment(), 0.04).texture;
   pm.dispose();
-  scene.environmentIntensity = 0.4; // l'éclairage du studio, sans blanchir la peau
-  scene.add(new THREE.HemisphereLight(0xffffff, 0x2a2a2a, 0.6));
-  const cle = new THREE.DirectionalLight(0xfff4ea, 2.0); cle.position.set(2.5, 3, 4); scene.add(cle);
-  const contre = new THREE.DirectionalLight(0xdfe8ff, 1.6); contre.position.set(-3, 2, -3); scene.add(contre);
-  const camera = new THREE.PerspectiveCamera(24, 1, 0.1, 50);
+  scene.environmentIntensity = 0.25;
+  scene.add(new THREE.HemisphereLight(0xffffff, 0x8a8078, 1.0));
+  const cle = new THREE.DirectionalLight(0xfff0e0, 2.5); cle.position.set(-2.4, 3.2, 3.6); scene.add(cle);
+  const contre = new THREE.DirectionalLight(0xcfdcff, 2.4); contre.position.set(2.6, 2.4, -3.2); scene.add(contre);
+  const camera = new THREE.PerspectiveCamera(16, 1, 0.1, 50);
 
   const pivot = new THREE.Group();
   scene.add(pivot);
-  let tete = null, derniere = null, vivant = true;
-  chargerKit().then(() => { if (vivant && derniere) montrer(derniere); }).catch(() => {});
-  /** Refait la tête. */
-  function montrer(apparence) {
-    if (tete) { pivot.remove(tete); tete.userData.dispose?.(); }
-    // (15/12) la même tête qu'en match : celle du kit (tete-kit.js) dès qu'il est chargé, sinon la tête « pâte à modeler »
-    derniere = apparence;
-    // (15/12) la tête 3D de Tripo (tete-tripo.js) si le joueur en a une
-    tete = teteTripoPour(apparence?.tete3d) ?? creerTeteKit(apparence) ?? creerTetePate(apparence, { fin: true });
-    // le cadre : la tête (du sommet au menton), pas le cou ; le centre de la boîte en x et z, le milieu de la tête en y
-    const boite = new THREE.Box3().setFromObject(tete), centre = boite.getCenter(new THREE.Vector3()), l = boite.max.x - boite.min.x;
-    centre.y = boite.max.y - 0.7 * l;
-    tete.position.sub(centre);
-    pivot.add(tete);
-    // (22/12) la tête est montrée sans corps : le bas du cou, qui finit d'habitude sous le col, est coupé net
-    renderer.clippingPlanes = tete.userData.maison ? [new THREE.Plane(new THREE.Vector3(0, 1, 0), -(boite.max.y - centre.y - 2.12))] : [];
-    const h = l * 1.8;
-    camera.position.set(0, h * 0.03, (h * 0.5) / Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) / Math.min(1, camera.aspect * 1.05));
-    camera.lookAt(0, 0, 0);
+  let perso = null, enCours = false, attendue = null, vivant = true;
+  const jeter = (p) => { p.mixer.stopAllAction(); p.racine.removeFromParent(); p.racine.traverse((o) => o.skeleton?.dispose()); p.liberer(); };
+  /** Refait le joueur ; pendant qu'il se fait, seul le dernier réglage demandé est gardé. */
+  async function montrer(apparence) {
+    attendue = apparence;
+    if (enCours) return;
+    enCours = true;
+    while (attendue && vivant) {
+      const a = attendue; attendue = null;
+      try {
+        const p = await creerPersonnage({ modele: 'footballeur', tenue, packs: ['player4'], apparence: a, nouveau: true, numero: 10 });
+        if (!vivant) { jeter(p); break; }
+        const n = Object.keys(p.actions).find((k) => k === 'repos') ?? Object.keys(p.actions)[0], t = perso?.mixer.time ?? 0;
+        p.actions[n]?.play(); p.mixer.setTime(t); p.majTete();
+        if (perso) jeter(perso);
+        perso = p; pivot.add(p.racine);
+        surPret?.();
+      } catch (e) { console.warn('[bola27] aperçu du joueur', e); }
+    }
+    enCours = false;
   }
 
-  // tourner au doigt ; relâchée, la tête revient de face (et se balance à peine, sauf « Réduire les animations »)
+  // les deux cadres : hauteur visée, hauteur montrée (m) ; on passe de l'un à l'autre en douceur
+  const CADRES = { tete: { y: 1.60, h: 0.62 }, buste: { y: 1.42, h: 1.12 }, corps: { y: 0.96, h: 2.12 } };
+  let but = CADRES.tete, y = but.y, h = but.h;
+  const placer = () => {
+    const d = (h / 2) / Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) / Math.min(1, camera.aspect * (but === CADRES.corps ? 1.8 : 1.1));
+    camera.position.set(0, y + d * 0.035, d); camera.lookAt(0, y, 0);
+  };
+
+  // tourner au doigt ; relâché, le joueur revient de face (et se balance à peine, sauf « Réduire les animations »)
   let angle = 0, vitesse = 0, tenu = false, dernierX = 0;
   const bas = (e) => { tenu = true; dernierX = e.clientX; toile.setPointerCapture?.(e.pointerId); };
   const bouge = (e) => { if (!tenu) return; const dx = e.clientX - dernierX; dernierX = e.clientX; angle += dx * 0.012; vitesse = dx * 0.012; };
@@ -61,8 +68,8 @@ export function creerApercu(conteneur, { reduit = false } = {}) {
   toile.addEventListener('pointerup', haut); toile.addEventListener('pointercancel', haut);
 
   const taille = () => {
-    const w = conteneur.clientWidth || 1, h = conteneur.clientHeight || 1;
-    renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix();
+    const w = conteneur.clientWidth || 1, H = conteneur.clientHeight || 1;
+    renderer.setSize(w, H, false); camera.aspect = w / H; camera.updateProjectionMatrix();
   };
   const obs = new ResizeObserver(taille); obs.observe(conteneur); taille();
 
@@ -71,21 +78,23 @@ export function creerApercu(conteneur, { reduit = false } = {}) {
     const dt = Math.min(0.05, (t - t0) / 1000); t0 = t; temps += dt;
     if (!tenu) {
       angle += vitesse; vitesse *= 0.9;
-      const cible = reduit ? 0 : 0.35 * Math.sin(temps * 0.5);
-      angle += (cible - angle) * Math.min(1, dt * 2.2);
+      const cible = reduit ? 0 : 0.3 * Math.sin(temps * 0.5);
+      angle += (cible - angle) * Math.min(1, dt * 1.6);
     }
+    const k = reduit ? 1 : Math.min(1, dt * 7); y += (but.y - y) * k; h += (but.h - h) * k; placer();
     pivot.rotation.y = angle;
-    renderer.render(scene, camera);
+    if (perso) { if (!reduit) perso.mixer.update(dt); perso.majTete(); renderer.render(scene, camera); }
     boucle = requestAnimationFrame(image);
   };
   boucle = requestAnimationFrame(image);
 
   return {
     montrer,
+    cadrer(plan) { but = CADRES[plan] ?? CADRES.tete; },
     detruire() {
       vivant = false;
       cancelAnimationFrame(boucle); obs.disconnect();
-      if (tete) tete.userData.dispose?.();
+      if (perso) jeter(perso);
       scene.environment?.dispose();
       renderer.dispose(); toile.remove();
     },
