@@ -8,7 +8,7 @@
 //     fondu (le geste finit, il ne se fige pas), et deux couches du même clip (contrôle après contrôle) passent par
 //     un double du clip : jamais de pose qui saute, sauf quand la racine saute (fin de plongeon).
 //   · Locomotion : un mélange de clips synchronisé sur la vitesse réelle. Tous les cycles (idle, jog, run, sprint au-delà
-//     de 6 m/s, drib, back, strafe_l, strafe_r ; pour le gardien k_idle, k_side_l, k_side_r) sont posés au temps que
+//     de 6 m/s, drib, back, strafe_l, strafe_r) sont posés au temps que
 //     donne la phase de foulée de la simulation (φ, corps.js), calée pour chaque clip sur l'appui de son pied gauche :
 //     le pied d'appui ne saute jamais d'un clip à l'autre, et la cadence suit la vitesse sans borne. (22/12) Tant qu'il pousse,
 //     et lancé à fond, un joueur de champ joue la capture d'un départ de sprint (start, paquet player5), redressée avec l'allure.
@@ -29,7 +29,10 @@
 //     plafonnée à 8 cm et relâchée en 60 ms ; le bassin descend (6 cm au plus) quand un pied tenu serait hors de
 //     portée, au lieu de tendre la jambe ; presque à l'arrêt, les deux pieds tiennent leur place (25 cm) et ne sont
 //     reposés que par un vrai pas. Pendant une touche de balle, le pied le plus proche va au contact (IK, 30 cm au
-//     plus). Les bras du gardien s'allongent vers la balle de la même façon (allongeBras, ± 0,4 m).
+//     plus).
+//   · Le gardien (23/12) : sa garde, ses parades, la balle contre lui et ses réactions sont dessinées de la tête aux doigts
+//     (rendu/gardien-corps.js, d'après sim/gardien-parades.js ; ancrerGardien, majGardien). Des captures ne lui restent que la course,
+//     le relevé d'un plongeon (k_low) et les deux relances (k_throw, k_kick). Aucune semelle sous l'herbe (semellesAuSol).
 // Les bras de course viennent des clips, sans retouche.
 import * as THREE from 'three';
 import { CLIPS } from '../sim/clips.js';
@@ -41,6 +44,7 @@ import { creerPiedsFigure, creerCorpsFigure } from './figures.js';
 import { creerCorpsTir, styleTir } from './frappes.js';
 import { creerCorpsControle } from './controles.js';
 import { creerCorpsBouclier, creerCorpsContact, creerCorpsGarde } from './duels.js';
+import { creerCorpsGardien } from './gardien-corps.js';
 import { creerCorpsGlisse } from './glissade.js';
 import { creerCorpsReprise } from './reprises.js';
 import { CHOC, appuiDepart, creerChoc, elanCorps } from './elan.js';
@@ -55,8 +59,6 @@ const bande = (x, a, b) => { const u = x <= a ? 0 : x >= b ? 1 : (x - a) / (b - 
 // les gestes dont le corps quitte ses appuis (au sol, en l'air, en fête) : les jambes suivent la capture
 const HORS_APPUIS = new Set(['chute', 'tacle', 'sol', 'releve', 'fete', 'gardien']);
 const CLIPS_LIBRES = /^(volley|bicycle|slide|saut|trip)/; // (22/12 : plus le trébuchement, ses pas se posent)
-// (bola-app#32, lot A2) le gardien marche et court aussi : les cycles du joueur (paquet player) quand il avance ou recule
-const LOCO_G = ['k_idle', 'k_side_l', 'k_side_r', 'jog', 'run', 'back'];
 const clamp = THREE.MathUtils.clamp;
 const DEG = Math.PI / 180;
 
@@ -170,18 +172,20 @@ let numero = 0; // (chaque animateur a le sien : son décalage de respiration)
  * appui, touche, choc, figure, balle…) ; versMonde3(jeu → monde three) pour la tête, la balle et les pieds.
  * diag : ce que le banc d'animation mesure (état du graphe, appuis tenus, couches).
  */
-export function creerAnimateur(perso, { gardien = false, reduit = false, versMonde3, diagnostic = false } = {}) {
+export function creerAnimateur(perso, { gardien = false, reduit = false, versMonde3 } = {}) {
   const { actions, mixer, os, corps, racine } = perso;
-  const noms = (gardien ? LOCO_G : LOCO).filter((n) => actions[n]);
+  const noms = LOCO.filter((n) => actions[n]);
   for (const n of Object.keys(actions)) { const a = actions[n]; a.stop(); a.enabled = true; a.setEffectiveTimeScale(0); a.setEffectiveWeight(0); }
   for (const n of noms) actions[n].play();
-  const graphe = creerGraphe({ gardien, pas: !gardien });
+  const graphe = creerGraphe({ pas: true });
   // (21/12) les jambes d'un joueur de champ : des pas posés dans le monde, le pied à la balle (rendu/jambes.js)
-  const jambes = gardien ? null : creerJambes(perso);
+  const jambes = creerJambes(perso);
   // (22/12) les dribbles dessinés à la main : aucun clip, les pieds et le haut du corps viennent de leur fiche
   const dessin = jambes && versMonde3 ? { corps: creerCorpsFigure(perso), tir: creerCorpsTir(perso), controle: creerCorpsControle(perso), garde: creerCorpsGarde(perso), contact: creerCorpsContact(perso), bouclier: creerCorpsBouclier(perso), pieds: creerPiedsFigure(versMonde3), glisse: null } : null;
   if (dessin?.corps) dessin.glisse = creerCorpsGlisse(dessin.corps.pose); // le tacle glissé, sur la hanche, et son relevé
   if (dessin?.glisse) dessin.reprise = creerCorpsReprise(dessin.corps.pose); // la volée, le ciseau, le retourné, la tête
+  // (23/12) le gardien : sa garde et ses parades sont dessinées aussi ; ses relevés et ses relances sont des captures
+  if (gardien && dessin?.corps) dessin.gardien = creerCorpsGardien(perso, dessin.corps.pose);
   corps.rotation.order = 'YXZ'; // le lacet du corps, puis son inclinaison
   // les doubles des clips (un contrôle qui suit un contrôle : deux couches du même clip, fondues l'une dans l'autre)
   const doubles = {};
@@ -226,9 +230,6 @@ export function creerAnimateur(perso, { gardien = false, reduit = false, versMon
   const diag = { etat: 'loco', tenus: [false, false], couches: 0, sortie: null, appuiLoco: [false, false], pose: [0, 0] };
   let dom = null;
 
-  let phaseG = 0;
-  const foulee = (n) => Math.max(0.3, (CLIPS[n]?.vitesse ?? 1) * (CLIPS[n]?.dur ?? 0.5));
-  const calageG = (n) => CLIPS[n]?.appuis?.[0]?.[0]?.[0] ?? 0;
   // (correctifs #26 : objets gardés d'une image à l'autre, aucune allocation par image)
   const w = {}, wl = {}, domT = { nom: '', u: 0, w: 0 }, retourLoco = { dom: null, s: 0, start: 0 };
   // (chaque joueur respire à son rythme : dix attentes jamais ensemble)
@@ -257,29 +258,12 @@ export function creerAnimateur(perso, { gardien = false, reduit = false, versMon
     const vx = (etat.lvx = (etat.lvx ?? e.vx) + clamp((e.vx - (etat.lvx ?? e.vx)) * kv, -lim, lim));
     const vz = (etat.lvz = (etat.lvz ?? e.vz) + clamp((e.vz - (etat.lvz ?? e.vz)) * kv, -lim, lim));
     const s = Math.hypot(vx, vz);
-    if (gardien) phaseG = (phaseG + (dt * s) / foulee('k_side_l')) % 1;
     // vitesse dans le repère du joueur (x = sa gauche, z = devant)
     // (le cap affiché : un corps qui se retourne passe par des pas de côté et en arrière)
     const capL = capV ?? e.cap, cs = Math.cos(capL), sn = Math.sin(capL);
     const lx = vx * cs - vz * sn, lz = vx * sn + vz * cs;
     for (const n of noms) w[n] = 0;
-    if (gardien) {
-      // (bola-app#32, lot A2) de côté : les pas chassés ; vers l'avant ou l'arrière (sortie, retour sur sa ligne) : la
-      // marche puis la course du joueur, ou la course arrière ; avant, il glissait en position d'attente
-      const q2 = s > 0.3 ? lx * lx + lz * lz : 1;
-      const cote = s > 0.3 ? (lx * lx) / q2 : 0, av = s > 0.3 && lz > 0 ? (lz * lz) / q2 : 0, ar = s > 0.3 && lz < 0 ? (lz * lz) / q2 : 0;
-      const k = clamp(s / 1.2, 0, 1);
-      // (le pas chassé qui va du bon côté : celui dont le root motion part vers x > 0 quand il va à sa gauche ;
-      // « k_side_l », miroir de la capture, va vers sa droite)
-      const versGauche = (CLIPS.k_side_r?.root?.[(CLIPS.k_side_r.n - 1) * 2] ?? 1) > 0 ? 'k_side_r' : 'k_side_l';
-      w[lx > 0 ? versGauche : versGauche === 'k_side_r' ? 'k_side_l' : 'k_side_r'] = k * cote;
-      const avant0 = 'jog' in w ? av : 0, arriere0 = 'back' in w ? ar : 0;
-      const run = clamp((s - 2.85) / (5.39 - 2.85), 0, 1);
-      if ('jog' in w) w.jog = k * avant0 * (1 - ('run' in w ? run : 0));
-      if ('run' in w) w.run = k * avant0 * run;
-      if ('back' in w) w.back = k * arriere0;
-      w.k_idle = 1 - k * (cote + avant0 + arriere0);
-    } else {
+    {
       const fw = s > 0.05 ? Math.max(0, lz / s) : 1, bk = s > 0.05 ? Math.max(0, -lz / s) : 0;
       const lf = s > 0.05 ? Math.max(0, lx / s) : 0, rt = s > 0.05 ? Math.max(0, -lx / s) : 0;
       const q = fw * fw + bk * bk + lf * lf + rt * rt || 1;
@@ -313,8 +297,7 @@ export function creerAnimateur(perso, { gardien = false, reduit = false, versMon
     for (const n of noms) {
       const a = actions[n], cl = CLIPS[n];
       const dur = a.getClip().duration;
-      // (le gardien : ses pas chassés ont leur propre cadence, celle de leur foulée, pas celle de la course)
-      const u = ATTENTES.has(n) ? (((total * rythme + decalage) % dur) / dur) : gardien && n.startsWith('k_') ? (phaseG + calageG(n)) % 1 : partCycle(n, e.phase);
+      const u = ATTENTES.has(n) ? (((total * rythme + decalage) % dur) / dur) : partCycle(n, e.phase);
       a.time = u * dur;
       a.setEffectiveWeight(w[n] * wLoco);
       if (w[n] > dw && cl?.appuis && !ATTENTES.has(n)) { dw = w[n]; domT.nom = n; domT.u = u; domT.w = w[n]; d = domT; }
@@ -333,7 +316,7 @@ export function creerAnimateur(perso, { gardien = false, reduit = false, versMon
       const neuf = !active || active.nom !== clip.nom || clip.t + 1e-6 < active.t - 0.05;
       if (neuf) {
         // (22/12) un geste qui emporte tout le corps (ciseau, retourné, tacle) : pas de fondu, l'inertie (retenirPose)
-        const emporte = !!jambes && !e.saut && CLIPS_LIBRES.test(clip.nom) && !(active && CLIPS_LIBRES.test(active.nom)) && !HORS_APPUIS.has(catPrec);
+        const emporte = !e.saut && (e.geste?.net || (CLIPS_LIBRES.test(clip.nom) && !(active && CLIPS_LIBRES.test(active.nom)) && !HORS_APPUIS.has(catPrec)));
         if (emporte) retenirPose();
         const d = e.saut || emporte ? 0 : fondu(catPrec, cat);
         if (active) { active.cible = 0; active.duree = d; }
@@ -351,7 +334,7 @@ export function creerAnimateur(perso, { gardien = false, reduit = false, versMon
     } else if (active) {
       // la sortie : vers la course, calée sur l'appui ; sinon le fondu de la table
       let d = fondu(catPrec, cat);
-      if (cat === 'loco' && !gardien) {
+      if (cat === 'loco') {
         const sor = dureeSortie(active.nom, active.t, dom?.nom, e.phase, vitessePhase(Math.hypot(e.vx, e.vz), e.balle));
         d = sor.duree; diag.sortie = { nom: active.nom, pied: sor.pied, duree: d, reste: d, trouve: sor.trouve, cycle: dom?.nom };
       }
@@ -566,11 +549,12 @@ export function creerAnimateur(perso, { gardien = false, reduit = false, versMon
     t(os.hips, 0.12); t(os.head, 0.12); t(os.lefthand, 0.04); t(os.righthand, 0.04); t(os.leftleg, 0.06); t(os.rightleg, 0.06);
     return b;
   }
+  let decalG = 0;
   const solG = { debout: true, y: 0, sem: [0, 0], vit: [0, 0], prec: [new THREE.Vector3(), new THREE.Vector3()], diag: { debout: true, bas: 0, haut: 0, pose: 0 } };
   function ancrerGardien(e, dt) {
     const G = e.geste;
     const auSol = e.mode === 'sol' || !!(G && (G.type === 'plongeon' || G.type === 'battu' || (G.type === 'arret' && /k_low|k_block|k_high|k_dive|k_miss/.test(G.nom))));
-    racine.updateMatrixWorld(true);
+    racine.updateMatrixWorld(true); semVersion++;
     const y0 = racine.position.y;
     const s0 = semelle(0) - y0, s1 = semelle(1) - y0, lo = Math.min(s0, s1);
     let y;
@@ -585,35 +569,20 @@ export function creerAnimateur(perso, { gardien = false, reduit = false, versMon
     racine.updateMatrixWorld(true);
     solG.diag.debout = !auSol;
   }
-  /** Debout : l'autre pied, presque posé (moins de 8 cm) et immobile (moins de 0,3 m/s), est posé sur le gazon (IK). */
-  function poserSecondPied(dt) {
-    if (!solG.debout) return;
-    const y0 = racine.position.y;
-    // (les pieds verrouillés, tirés vers leur appui, ont pu se lever : la semelle la plus basse est reposée, 6 cm au plus)
-    const r = clamp(Math.min(semelle(0), semelle(1)) - y0 - 0.003, -0.06, 0.06);
-    if (Math.abs(r) > 0.001) { corps.position.y -= r; solG.y -= r; racine.updateMatrixWorld(true); }
+  /** (23/12) Le gardien, sa pose finie : aucune semelle sous l'herbe ; debout (pose : vrai), la plus basse posée dessus (l'élan d'un geste à l'autre l'en décollait). */
+  function semellesAuSol(pose) {
+    racine.updateMatrixWorld(true); semVersion++;
+    const y0 = racine.position.y, s = [semelle(0) - y0, semelle(1) - y0], bas = s[0] < s[1] ? 0 : 1;
     for (let c = 0; c < 2; c++) {
-      const P = pieds[c];
-      solG.sem[c] = semelle(c) - y0;
-      if (P.bout) { P.bout.getWorldPosition(vS); solG.vit[c] = dt > 0 ? Math.hypot(vS.x - solG.prec[c].x, vS.z - solG.prec[c].z) / dt : 0; solG.prec[c].copy(vS); }
+      const P = pieds[c], dy = s[c] < -0.003 ? -s[c] : pose && c === bas && s[c] > 0.006 && s[c] < 0.16 ? 0.003 - s[c] : 0;
+      if (!dy || !P.haut || !P.milieu || !P.bout) continue;
+      P.bout.getWorldPosition(cible); cible.y += dy; P.bout.getWorldQuaternion(qSol);
+      ik2(P.haut, P.milieu, P.bout, cible);
+      // (le pied garde son orientation : seule la jambe se plie)
+      P.bout.quaternion.copy(P.milieu.getWorldQuaternion(qSol2).invert().multiply(qSol)); P.bout.updateMatrixWorld(true); semVersion++;
     }
-    const hi = solG.sem[0] > solG.sem[1] ? 0 : 1, lo = 1 - hi;
-    const ecart = solG.sem[hi] - Math.max(0, solG.sem[lo]);
-    let pose = 0;
-    const P = pieds[hi];
-    if (P.haut && P.milieu && P.bout && ecart > 0.004 && ecart < 0.08 && solG.vit[hi] < 0.3) {
-      P.bout.getWorldPosition(cible); cible.y -= ecart;
-      ik2(P.haut, P.milieu, P.bout, cible); racine.updateMatrixWorld(true); semVersion++;
-      // (le pied tourne avec la jambe pliée : son talon peut passer sous le gazon ; le pied est alors remonté d'autant)
-      const sous = semelle(hi) - y0 - Math.max(0, solG.sem[lo]);
-      if (sous < -0.002) { cible.y -= sous; ik2(P.haut, P.milieu, P.bout, cible); racine.updateMatrixWorld(true); semVersion++; }
-      pose = ecart;
-    }
-    solG.diag.pose = pose;
-    // (le diagnostic, pour le banc seulement : deux mesures de plus par image)
-    if (diagnostic) { solG.diag.bas = Math.min(semelle(0), semelle(1)) - y0; solG.diag.haut = Math.max(solG.sem[0], solG.sem[1]) - pose; }
   }
-
+  const qSol = new THREE.Quaternion(), qSol2 = new THREE.Quaternion();
   let total = 0;
 
   // ── (21/12) le joueur de champ : le corps entier s'incline comme un corps qui pousse, freine et vire ──
@@ -687,7 +656,8 @@ export function creerAnimateur(perso, { gardien = false, reduit = false, versMon
     etat.dessin = FG ? FG.D : null;
     for (const c of couches) { c.poids = c.cible = 0; }
     active = null; etat.ar = etat.arV = 0; ctx.arme = null;
-    if (FG && FG === dessin.gl) { if (FG.D.rep && !FG.D.releve) etat.reprise = null; else dessin.glisse.commencer(); }
+    if (FG && FG === dessin.kg) { piedsAffiches(FG.pos); dessin.gardien.commencer(piedsR); }
+    else if (FG && FG === dessin.gl) { if (FG.D.rep && !FG.D.releve) etat.reprise = null; else dessin.glisse.commencer(); }
     else if (FG) { corpsDe(FG.D).commencer(); dessin.pieds.commencer(FG.D); } else { capPV = capVV = clamp(etat.vDessin ?? 0, -9.5, 9.5); capP = null; }
   }
   function majChamp(e, dt) {
@@ -695,8 +665,12 @@ export function creerAnimateur(perso, { gardien = false, reduit = false, versMon
     const GL = dessin?.glisse && !e.saut ? e.glisse : null, FG = dessin?.corps && !e.saut ? GL ?? e.fig : null;
     if (dessin) dessin.gl = GL;
     etat.net = false;
-    if ((FG ? FG.D : null) !== (etat.dessin ?? null)) { etat.net = !FG; changerDessin(FG); }
-    if (GL) { capV = e.cap; capP = e.cap; etat.vDessin = 0; } else if (FG) {
+    const KG = dessin?.gardien ? e.corpsG : null;
+    if (KG) { if (etat.dessin !== KG) { dessin.kg = KG; changerDessin(KG); etat.dessin = KG; } } else {
+      if (etat.dessin && etat.dessin === dessin?.kg) dessin.gardien.lacher();
+      if ((FG ? FG.D : null) !== (etat.dessin ?? null)) { etat.net = !FG; changerDessin(FG); }
+    }
+    if (GL || KG) { capV = e.cap; capP = e.cap; etat.vDessin = 0; } else if (FG) {
       const { F, c } = FG.D, cv = e.cap + lacetFigure(F, c, FG.t) + (F.tourneB ? c * courbe(F.tourneB, FG.t) * DEG : 0);
       if (capV != null && dt > 0) etat.vDessin = angle(cv - capV) / dt;
       capV = cv; capP = e.cap;
@@ -711,6 +685,7 @@ export function creerAnimateur(perso, { gardien = false, reduit = false, versMon
     mixer.update(0);
     for (let i = 0; i < retouches.length; i++) posesMixer[i].copy(retouches[i].quaternion);
     if (hanchesMixer) hanchesMixer.copy(os.hips.position);
+    if (KG) { majGardien(e, dt, KG); return; }
     if (GL) { majGlisse(e, dt, GL); return; }
     if (FG) { majDessin(e, dt, FG); return; }
 
@@ -764,11 +739,16 @@ export function creerAnimateur(perso, { gardien = false, reduit = false, versMon
     // (et il se ramasse quand un dribble se prépare)
     const tasse = ressort(etat, 'ts', Math.max(E.assis, e.prepa ? 0.04 : 0, e.arme != null ? 0.045 : 0, CHOC.genoux * hM, Ct ? Ct.bas : 0) * kG * kD, dt, 13);
     corps.position.y = 0.07 * redresse0 - tasse;
+    if (gardien && diag.etat === 'gardien') {
+      // (23/12) le relevé du gardien : la capture se déplace, la simulation aussi ; le bassin reste à l'aplomb de la sienne
+      if (e.releveG && os.hips) { racine.updateMatrixWorld(true); racine.worldToLocal(tmpv.setFromMatrixPosition(os.hips.matrixWorld)); corps.position.x -= tmpv.x; decalG = tmpv.z; corps.position.z -= tmpv.z; } else decalG = 0;
+      ancrerGardien(e, dt);
+    } else { decalG = 0; solG.y = 0; }
     // (22/12) arrêté, il charge sa frappe : un pied derrière (jambes.js), le poids sur l'autre, l'épaule du même côté en arrière, le
     // bras d'en face devant ; tout le corps est prêt à partir
     if (e.arme != null) etat.armeP = e.arme;
     const kA = ressort(etat, 'ar', e.arme != null && debout ? 1 : 0, dt, 11) * (1 - W), cA = etat.armeP === 0 ? 1 : -1;
-    corps.position.z = 0.05 * kA;
+    corps.position.z = 0.05 * kA - decalG;
     if (kA > 0.002) { (ctx.arme ??= { pied: 0, k: 0 }).pied = etat.armeP; ctx.arme.k = kA; } else ctx.arme = null;
     // (22/12) la passe du tac au tac : tout le corps la donne. Du talon, il se penche sur la balle, l'épaule du même côté part devant ;
     // de l'extérieur ou de l'intérieur, il se couche à l'opposé de la balle et s'ouvre vers elle ; les bras s'écartent
@@ -843,6 +823,8 @@ export function creerAnimateur(perso, { gardien = false, reduit = false, versMon
     if (elanP.neuf && !etat.net) ctx.libreT = 0; // (les jambes aussi : leur pose d'avant est dans l'inertie)
     resorber(dt);
     garderPose(!!e.saut, dt);
+    if (gardien && diag.etat === 'gardien' && !e.releveG && e.geste?.type === 'relance') semellesAuSol(e.geste.nom !== 'k_kick' || elanP.age <= INERTIE);
+    else if (gardien && elanP.age <= INERTIE) semellesAuSol(false);
     (etat.affQ ??= new THREE.Quaternion()).copy(racine.quaternion).multiply(corps.quaternion); (etat.affP ??= new THREE.Vector3()).copy(corps.position).applyQuaternion(racine.quaternion);
 
     // les jambes
@@ -967,6 +949,22 @@ export function creerAnimateur(perso, { gardien = false, reduit = false, versMon
     }
   }
 
+  /** (23/12) Le gardien : sa garde ou sa parade, tout le corps (rendu/gardien-corps.js) ; ses gants sur la balle qu'il tient. */
+  function majGardien(e, dt, K) {
+    corps.rotation.set(0, 0, 0); etat.lacetSol = 0;
+    avant.set(Math.sin(e.cap), 0, Math.cos(e.cap)); if (versMonde3) versMonde3(avant, avant);
+    lateral.crossVectors(haut, avant).normalize();
+    if (e.saut) { piedsAffiches(K.pos); dessin.gardien.commencer(piedsR); elanP.age = Infinity; }
+    dessin.gardien.maj(K, dt);
+    racine.updateMatrixWorld(true);
+    resorber(dt);
+    semellesAuSol(false);
+    garderPose(!!e.saut, dt);
+    (etat.affQ ??= new THREE.Quaternion()).copy(racine.quaternion).multiply(corps.quaternion); (etat.affP ??= new THREE.Vector3()).copy(corps.position).applyQuaternion(racine.quaternion);
+    ctx.libre = ctx.libreT = 0; ctx.geste = null; ctx.figure = null; ctx.suite = null; ctx.pousse = 0; ctx.garde = null;
+    poserJambes(e, dt, 1, 0, 0);
+    tenirBallon(e, dt);
+  }
   /** (22/12) Le tacle glissé et son relevé, dessinés à la main (rendu/glissade.js) : tout le corps vient de la fiche, jambes comprises. */
   function majGlisse(e, dt, GL) {
     corps.rotation.set(0, 0, 0); etat.lacetSol = 0;
@@ -1021,186 +1019,7 @@ export function creerAnimateur(perso, { gardien = false, reduit = false, versMon
     }
   }
 
-  function maj(e, dt) {
-    if (jambes) { majChamp(e, dt); return; }
-    total += dt;
-    semVersion++;
-    // (22/12) le gardien aussi tourne avec du poids : son plongeon et sa parade changent de cap d'un coup dans la simulation ;
-    // le corps le rejoint en 0,1 s (avant : 50 à 130° en une image)
-    majCap(e, dt, e.geste ? 26 : 17, e.geste ? 17 : 9.5);
-    const W = majCouches(e, dt);
-    const lo = poserLoco(e, total, 1 - W, dt);
-    dom = lo.dom;
-    const s = lo.s;
-    poserCoups(e, W);
-    corps.position.y = 0;
-    // (le mélangeur de three ne réécrit un os que si la valeur mélangée a changé depuis l'image d'avant : un geste
-    // figé, au sol par exemple, laisserait les retouches de l'image d'avant s'empiler — la tête tournait sur elle-même.
-    // Les os retouchés reprennent donc la pose du mélangeur avant chaque image.)
-    for (let i = 0; i < retouches.length; i++) retouches[i].quaternion.copy(posesMixer[i]);
-    mixer.update(0);
-    for (let i = 0; i < retouches.length; i++) posesMixer[i].copy(retouches[i].quaternion);
-    const gesteW = W;
-
-    // le buste et le roulis (corps entier, autour des pieds), filtrés : penché à l'accélération, en arrière au
-    // freinage (10° au plus), plus bas en sprint (9° de plus au-delà de 6 m/s) ; en arrière au contrôle de la poitrine
-    const penSprint = gardien ? 0 : clamp((s - 6) / 1.2, 0, 1) * 9 * DEG;
-    let poitrine = 0;
-    const G = e.geste;
-    // (la poitrine jouée par le clip chest, aeriea, a déjà sa cambrure : la couche calculée ne sert qu'à trap)
-    if (G && G.surface === 'poitrine' && G.impact != null && G.nom !== 'chest') {
-      const x = (G.t - G.impact) / 0.3;
-      poitrine = -18 * DEG * Math.exp(-x * x * 2);
-    }
-    const tangage = ressort(etat, 'tg', (clamp(0.03 * (e.aLong ?? 0), -10 * DEG, 14 * DEG) + penSprint) * amp * (1 - gesteW) + poitrine * amp, dt, 12);
-    let appui = 0;
-    const A = e.appui;
-    if (A && A.age < 0.35) {
-      const gx = Math.cos(e.cap), gz = -Math.sin(e.cap);
-      appui = -(A.x * gx + A.z * gz) * 13 * DEG * clamp(A.f, 0, 1) * (1 - A.age / 0.35);
-    }
-    const roulis = ressort(etat, 'rl', (clamp(-0.6 * Math.atan((e.aLat ?? 0) / 9.81), -16 * DEG, 16 * DEG) + appui) * amp * (1 - gesteW), dt, 9);
-    corps.rotation.z = roulis;
-    corps.rotation.x = 0;
-    corps.rotation.y = angle(capV - e.cap);
-    // (bola-app#32, lot A2) le gardien a les pieds au sol : la semelle la plus basse posée sur le gazon (le corps monte ou
-    // descend d'autant, 8 cm/image au plus), sauf en plongeon, en parade couchée, en saut et battu (là, le corps est
-    // seulement empêché de passer sous le gazon) ; l'autre pied, s'il est presque posé et immobile, est posé aussi (IK,
-    // plus bas). Avant : seule une remontée sur les orteils enfoncés ; sur le vrai corps, les semelles flottaient de 5 à
-    // 13 cm ou s'enfonçaient de 19 cm selon les clips.
-    if (gardien) ancrerGardien(e, dt);
-    racine.updateMatrixWorld(true);
-    avant.set(Math.sin(capV), 0, Math.cos(capV));
-    if (versMonde3) versMonde3(avant, avant);
-    lateral.crossVectors(haut, avant).normalize();
-    if (os.spine) tournerMonde(os.spine, lateral, tangage * 0.5);
-    if (os.spine1) tournerMonde(os.spine1, lateral, tangage * 0.5);
-    // (bola-app#32, lot A2) le buste du geste de la commande : penché au-dessus de la balle (ras de terre, passe puissante),
-    // en arrière (centre, piqué, lob), sur le côté (enroulée : à l'opposé du pied qui frappe ; extérieur : de son côté) ;
-    // les bras ouverts du centre, la tête relevée de la profondeur. Monte pendant l'élan, tenu au contact, puis rendu.
-    const Cg = posture(e, gesteW);
-    if (Cg) {
-      const k = Cg.envB * amp;
-      racine.updateMatrixWorld(true);
-      busteCommande(Cg, k);
-      if (Cg.P.regard && os.head) tournerMonde(os.head, lateral, -12 * DEG * k);
-      if (Cg.P.bras) { const b = Cg.pied === 1 ? os.leftarm : os.rightarm; if (b) tournerMonde(b, avant, (Cg.pied === 1 ? 1 : -1) * Cg.P.bras * DEG * k); }
-    }
-    diag.cmd = Cg ? Cg.commande : null;
-    let lacet = 0;
-    if (e.regard && e.pos) {
-      const a = Math.atan2(e.regard.x - e.pos.x, e.regard.z - e.pos.z) - capV;
-      let d = a; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI;
-      // (une balle à ses pieds ou passée derrière lui : la tête ne claque pas d'un côté à l'autre)
-      lacet = Math.abs(d) > 2.4 ? 0 : clamp(d, -60 * DEG, 60 * DEG);
-    }
-    lacet = ressort(etat, 'lc', lacet * amp * (1 - gesteW * 0.7), dt, 7);
-    if (os.neck) tournerMonde(os.neck, haut, lacet * 0.25);
-    if (os.head) tournerMonde(os.head, haut, lacet * 0.75);
-    racine.updateMatrixWorld(true);
-
-    // les pieds verrouillés pendant l'appui : celui du cycle de course (W faible), ou celui du geste sur place qui
-    // tient le pied au sol (table des appuis du geste) ; presque à l'arrêt (sous 0,5 m/s), les deux pieds tiennent
-    // leur place (25 cm de correction au plus) et un pied n'est reposé que quand il s'en écarte de plus de 25 cm
-    const surPlace = active && !e.saut && (e.geste?.type === 'controle' || e.geste?.type === 'amorti' || e.geste?.type === 'feinte');
-    const lent = W < 0.05 && s < 0.5 && !gardien;
-    diag.lent = lent; diag.dom = dom?.nom ?? null;
-    for (let p = 0; p < 2; p++) {
-      const P = pieds[p];
-      if (!P.haut || !P.milieu || !P.bout) continue;
-      // (le cycle qui domine le mélange, à plus de 45 % : sinon ses appuis ne sont pas ceux qu'on voit)
-      const enLoco = W < 0.05 && dom && dom.w > 0.45 && s > 0.3 && enAppui(dom.nom, dom.u, p);
-      diag.appuiLoco[p] = !!(dom && enAppui(dom.nom, dom.u, p));
-      const enGeste = surPlace && active.poids > 0.9 && enAppui(active.nom, clamp(active.t / active.a.getClip().duration, 0, 1), p);
-      P.pas = Math.max(0, (P.pas ?? 0) - dt);
-      const tient = (lent || enLoco || enGeste) && P.pas <= 0;
-      P.bout.getWorldPosition(cible);
-      // (un pied tenu trop loin de sa pose : il fait un pas, 0,14 s sans verrou, fondu, au lieu de sauter)
-      if (tient && P.lock && Math.hypot(P.lock.x - cible.x, P.lock.z - cible.z) > (lent ? 0.25 : 0.22)) { P.lock = null; P.pas = 0.14; }
-      else if (tient && !P.lock && P.mix <= 0.02) P.lock = P.verrou.copy(cible);
-      if (!(tient && P.pas <= 0) && P.lock) { P.lock = null; }
-      P.mix = P.lock ? Math.min(1, P.mix + dt / (enGeste ? 0.12 : 0.05)) : Math.max(0, P.mix - dt / (P.pas > 0 ? 0.12 : 0.06));
-      if (P.lock) P.cible.set(P.lock.x, cible.y, P.lock.z);
-      // (la correction plafonnée : 25 cm à l'arrêt, 22 cm en course ; les cycles de course n'ont pas tous la foulée
-      // de la simulation, le pied d'appui reste où il s'est posé)
-      P.plafond = lent ? 0.25 : 0.22;
-      diag.tenus[p] = !!P.lock;
-    }
-    // le bassin : si un pied tenu est hors de portée de la jambe (tendue à 99 %), le corps descend d'autant (6 cm
-    // au plus), filtré ; puis l'IK de chaque pied tenu
-    let baisse = 0;
-    for (const P of pieds) {
-      if (!P.lock || !P.longueur || P.mix <= 0) continue;
-      P.haut.getWorldPosition(va);
-      P.bout.getWorldPosition(cible);
-      const off = vt.copy(P.cible).sub(cible);
-      const L = off.length();
-      if (L > P.plafond) off.multiplyScalar(P.plafond / L);
-      tmpv.copy(cible).add(off.multiplyScalar(P.mix));
-      baisse = Math.max(baisse, va.distanceTo(tmpv) - P.longueur * 0.99);
-    }
-    // (le gardien : sa hauteur est déjà celle de ses semelles, ancrerGardien ; le bassin ne descend pas en plus)
-    const bassin = gardien ? 0 : ressort(etat, 'bas', clamp(baisse, 0, 0.06), dt, 18);
-    if (bassin > 1e-4) { corps.position.y -= bassin; racine.updateMatrixWorld(true); }
-    for (const P of pieds) {
-      if (!P.haut || !P.milieu || !P.bout || P.mix <= 0) continue;
-      P.bout.getWorldPosition(cible);
-      const off = vt.copy(P.cible).sub(cible);
-      const L = off.length();
-      if (L > P.plafond) off.multiplyScalar(P.plafond / L);
-      if (L > 0.002) { ik2(P.haut, P.milieu, P.bout, cible.add(off.multiplyScalar(P.mix))); semVersion++; }
-    }
-    diag.pose[0] = bassin;
-    if (gardien) poserSecondPied(dt);
-    // (bola-app#32, lot A2) la jambe du geste de la commande : la surface du pied (hanche ouverte pour l'intérieur, fermée
-    // pour l'extérieur, pointe tendue du cou-de-pied, relevée sous la balle), le pied qui frappe posé sur la balle au contact
-    // (IK, 25 cm au plus), et la jambe qui ne remonte pas après le contact (ras de terre, piqué, passes : suivi)
-    if (Cg && !gardien) { if (Cg.envJ > 0.001) jambeCommande(Cg, e); suiviCommande(Cg); }
-    // le pied qui touche la balle : pendant les 0,12 s d'une touche (conduite, contrôle en course), le pied le plus
-    // proche va au contact de la balle (30 cm de correction au plus), puis la suit ; le pied qui frappe, lui, vient du clip
-    const T = e.touche;
-    // (15/12, conduite par touches) la touche est annoncée un instant avant (âge négatif) : le pied part vers la balle,
-    // la touche, puis l'accompagne ; jusqu'à 38 cm (le pied en retrait va la chercher)
-    const durT = T?.dur ?? 0.12, portT = T?.ctl ? 0.48 : 0.38;
-    if (T && T.age >= -0.09 && T.age < durT && versMonde3 && (W < 0.3 || T.ctl || active?.nom === 'receive') && !F) {
-      const bw = versMonde3(T.b, bal);
-      let best = null, bd = T.ctl ? 0.85 : 0.6;
-      for (const P of pieds) {
-        if (!P.bout || P.lock) continue;
-        P.bout.getWorldPosition(cible);
-        const d = Math.hypot(cible.x - bw.x, cible.z - bw.z);
-        if (d < bd) { bd = d; best = P; }
-      }
-      if (best) {
-        best.bout.getWorldPosition(cible);
-        const dx = bw.x - cible.x, dz = bw.z - cible.z, L = Math.hypot(dx, dz) || 1;
-        vt.set(bw.x - (dx / L) * 0.12, Math.max(cible.y, Math.min(bw.y - 0.02, cible.y + 0.15)), bw.z - (dz / L) * 0.12).sub(cible);
-        const k0 = T.age < 0 ? 1 + T.age / 0.09 : 1 - T.age / durT, k = k0 * k0 * (3 - 2 * k0), Lc = vt.length();
-        if (Lc > portT) vt.multiplyScalar(portT / Lc);
-        if (Lc > 0.005) { ik2(best.haut, best.milieu, best.bout, cible.add(vt.multiplyScalar(k))); semVersion++; }
-      }
-      // (bola-app#32, lot A2) le gardien debout : la jambe tendue vers la balle peut enfoncer le talon de l'autre pied
-      // ou le sien ; le corps est remonté d'autant (cette image seulement)
-      if (gardien && solG.debout) {
-        racine.updateMatrixWorld(true);
-        const sous = Math.min(semelle(0), semelle(1)) - racine.position.y;
-        if (sous < -0.003) { corps.position.y -= sous; racine.updateMatrixWorld(true); }
-      }
-    }
-    // les bras du gardien vers la balle
-    if (gardien && e.allonge) {
-      for (const B of bras) {
-        if (!B.haut || !B.milieu || !B.bout) continue;
-        B.bout.getWorldPosition(cible);
-        cible.y += e.allonge;
-        ik2(B.haut, B.milieu, B.bout, cible);
-      }
-    }
-    // (22/12 : et le même garde-fou que le joueur de champ : ni bras ni main qui claque d'une image à l'autre)
-    if (gardien) { tenirBallon(e, dt); garderPose(!!e.saut, dt); }
-    tirerMaillot(e, dt);
-    if (perso.majTete) perso.majTete();
-  }
+  const maj = majChamp;
 
   // (22/12) les mains du gardien sur la balle qu'il tient : la paume contre la balle, les doigts autour. Les deux au repos,
   // la droite pendant le lancer, la gauche qui la tend au pied (sim/gardien.js : mainsSurBalle). La paume (n) et les doigts

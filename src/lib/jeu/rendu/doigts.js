@@ -1,0 +1,46 @@
+// Les doigts d'un joueur (23/12) : personnage.js leur donne une fois pour toutes la main détendue de celui qui court ; aucun clip ne les
+// anime. Ici, une main se ferme en poing, s'ouvre, ou pointe l'index, en un dixième de seconde.
+//
+// Chaque phalange tourne autour de son axe de flexion, celui que personnage.js a pris à la pose de liaison (les doigts vers la paume, le
+// pouce en travers) ; ce qu'elle est déjà pliée au repos se mesure dessus : le poing et la main ouverte valent pour tous les corps.
+import * as THREE from 'three';
+
+const DEG = Math.PI / 180;
+/** De combien se plie chaque phalange (degrés) : le poing fermé, la main ouverte. */
+const POING = { index: [76, 98, 58], middle: [80, 100, 60], ring: [82, 100, 60], pinky: [84, 98, 58], thumb: [30, 44, 56] };
+const OUVERTE = { index: [4, 7, 4], middle: [3, 6, 4], ring: [5, 8, 5], pinky: [8, 10, 6], thumb: [0, 2, 4] };
+const POINTE = [2, 5, 3]; // l'index tendu
+
+export function creerDoigts(perso) {
+  const B = perso.rig?.bones; if (!B) return null;
+  const d = new THREE.Vector3(), q = new THREE.Quaternion(), r = new THREE.Quaternion(), paume = new THREE.Vector3(0, -1, 0), travers = new THREE.Vector3(0, 0, -1);
+  const mains = ['left', 'right'].map((cote) => {
+    const os = [];
+    for (const doigt of Object.keys(POING)) for (let k = 1; k <= 3; k++) {
+      const b = B.get(`${cote}hand${doigt}${k}`), suite = B.get(`${cote}hand${doigt}${k + 1}`), avant = B.get(`${cote}hand${doigt}${k - 1}`);
+      if (!b || (!suite && !avant)) continue;
+      if (suite) d.copy(suite.wp).sub(b.wp); else d.copy(b.wp).sub(avant.wp);
+      const axe = new THREE.Vector3().crossVectors(d.normalize(), doigt === 'thumb' ? travers : paume);
+      if (axe.lengthSq() < 1e-12) continue;
+      axe.normalize().applyQuaternion(q.copy(b.wq).invert());
+      // (ce qu'elle est pliée au repos : sa rotation depuis la pose de liaison, autour de cet axe)
+      const pere = [...B.values()].find((o) => o.obj === b.obj.parent), repos = b.obj.quaternion.clone();
+      r.copy(b.wq); if (pere) r.premultiply(q.copy(pere.wq).invert()); r.invert().multiply(repos);
+      const plie = pere ? 2 * Math.atan2(r.x * axe.x + r.y * axe.y + r.z * axe.z, r.w) : 0;
+      os.push({ o: b.obj, repos, axe, plie, poing: POING[doigt][k - 1] * DEG, ouverte: OUVERTE[doigt][k - 1] * DEG, pointe: doigt === 'index' ? POINTE[k - 1] * DEG : null });
+    }
+    return { os, ferme: 0, index: 0 };
+  });
+  /** La main i va vers ferme (1 : le poing ; 0 : détendue ; -1 : ouverte) et index (0..1 : tendu quand le reste se ferme) ; dt : 0, tout de suite. */
+  function vers(i, ferme, index, dt) {
+    const M = mains[i], k = dt > 0 ? 1 - Math.exp(-dt * 22) : 1;
+    M.ferme += (ferme - M.ferme) * k; M.index += (index - M.index) * k;
+    if (Math.abs(M.ferme) < 0.004 && M.index < 0.004) return;
+    for (const b of M.os) {
+      let a = M.ferme >= 0 ? b.plie + (b.poing - b.plie) * M.ferme : b.plie + (b.ouverte - b.plie) * -M.ferme;
+      if (b.pointe != null) a += (b.pointe - a) * M.index;
+      b.o.quaternion.copy(b.repos).multiply(q.setFromAxisAngle(b.axe, a - b.plie));
+    }
+  }
+  return { vers, etat: mains };
+}

@@ -845,11 +845,14 @@ function lisiere(m) {
   if (f < 1) { b.v.x *= f; b.v.z *= f; b.w.x *= f; b.w.z *= f; }
 }
 
+/** Un corps pendant que le jeu est arrêté. (23/12) Le gardien finit sa parade comme en jeu : but ou balle sortie, son plongeon s'arrêtait net. */
+function pasMort(m, j) { if (!(j.gardien && pasCorpsGardien(j, PAS, m))) pasCorps(j, PAS, false); }
+
 /** Le temps mort après une sortie : chacun s'arrête, la balle finit sa course ; puis la remise en jeu. */
 function pasHors(m) {
   const H = m.hors, b = m.balle;
   H.t -= PAS;
-  for (const j of m.joueurs) { if (j.absent) continue; intentionVide(j.int); j.int.regard = b.p; pasCorps(j, PAS, false); }
+  for (const j of m.joueurs) { if (j.absent) continue; intentionVide(j.int); j.int.regard = b.p; pasMort(m, j); }
   demeler(m);
   for (const j of m.joueurs) borner(j);
   pasBalle(b, (type, f) => chocBalle(m, type, f));
@@ -942,7 +945,7 @@ function pasArret(m, entrees) {
   }
   for (const j of m.joueurs) {
     if (j.absent) continue;
-    if (j.gardien && pasCorpsGardien(j, PAS)) { borner(j); continue; }
+    if (j.gardien && pasCorpsGardien(j, PAS, m)) { borner(j); continue; }
     pasCorps(j, PAS, false);
   }
   if (T.g?.type === 'frappe') pasFrappe(m, T);
@@ -1055,12 +1058,12 @@ export function pas(m, entrees = null) {
   if (m.phase === 'mitemps') { pasMiTemps(m); return; }
   if (m.phase === 'intro' || m.phase === 'engagement') {
     m.phaseT -= PAS;
-    for (const j of m.joueurs) { intentionVide(j.int); j.int.regard = b.p; pasCorps(j, PAS, false); }
+    for (const j of m.joueurs) { intentionVide(j.int); j.int.regard = b.p; pasMort(m, j); }
     if (m.phaseT <= 0) m.phase = 'jeu';
     return;
   }
   if (m.phase === 'but' || m.phase === 'fin') {
-    for (const j of m.joueurs) { intentionVide(j.int); j.int.regard = b.p; pasCorps(j, PAS, false); }
+    for (const j of m.joueurs) { intentionVide(j.int); j.int.regard = b.p; pasMort(m, j); }
     // (pendant le ralenti du but et la fin, les corps se démêlent aussi : personne ne se fond dans un autre)
     demeler(m);
     for (const j of m.joueurs) borner(j);
@@ -1214,7 +1217,7 @@ export function pas(m, entrees = null) {
   for (let i = 0; i < m.joueurs.length; i++) {
     const j = m.joueurs[i];
     if (j.absent) continue;
-    if (j.gardien && pasCorpsGardien(j, PAS)) { borner(j); continue; }
+    if (j.gardien && pasCorpsGardien(j, PAS, m)) { borner(j); continue; }
     // (17/12, « ça fait trop frontal ») le receveur d'une passe ne l'attend plus de face : il s'ouvre vers sa suite (le
     // stick, sinon l'avant du jeu), de JEU.ouverture au plus ; pasCorps tourne son regard d'autant
     j.ouvre = 0;
@@ -1379,7 +1382,7 @@ function pasMiTemps(m) {
       const [x, f] = placeEngagement(m, j), px = j.e === 1 && j.role === 'A' ? 0 : (x * TERRAIN.l) / 18, pz = j.e === 1 && j.role === 'A' ? -sens(1) * 0.4 : sens(j.e) * f * LB;
       if (hypot(px - j.p.x, pz - j.p.z) > 0.4) aller(j, j.int, px, pz, 2.6);
     }
-    j.int.regard = b.p; pasCorps(j, PAS, false);
+    j.int.regard = b.p; pasMort(m, j);
   }
   demeler(m);
   for (const j of m.joueurs) borner(j);

@@ -2,10 +2,13 @@
 // image. Une seule fonction pour la page (match.js) et pour le banc d'animation (tools/jeu-banc-anim.ts) : le banc
 // mesure exactement ce que la page montre. Sans three ; aucune allocation par image (l'objet e et ses sous-objets
 // sont gardés dans cache).
-import { allongeBras, mainsMonde, mainsSurBalle } from '../sim/gardien.js';
+import { mainsSurBalle } from '../sim/gardien.js';
+import { RELEVE, corpsNeuf, corpsParade } from '../sim/gardien-parades.js';
+import { butDe } from '../sim/constantes.js';
 import { enGarde } from '../sim/garde.js';
+import { humeurDe } from './gardien-humeurs.js';
 
-const GESTES = new Set(['geste', 'sol', 'releve', 'pivot']), mainsT = { x: 0, y: 0, z: 0 };
+const GESTES = new Set(['geste', 'sol', 'releve', 'pivot']), lu = corpsNeuf();
 
 /**
  * M : le monde ; j : le joueur ; I : sa position interpolée { x, z, cap } ; porteur : le porteur (ou null) ;
@@ -21,16 +24,9 @@ export function etatAnim(M, j, I, porteur, balle, cache, rayon = 0.11, dy = 0) {
   const g = j.g;
   e.vx = j.v.x; e.vz = j.v.z; e.cap = I.cap; e.phase = j.phase; e.balle = porteur === j; e.mode = j.mode;
   e.aLong = j.aLong; e.aLat = j.aLat; e.d = j.d; e.regard = M.balle.p; e.pos = I; e.boule = balle;
-  e.allonge = j.gardien ? allongeBras(j) : 0;
   // (22/12) le gardien qui tient la balle : quelles mains la tiennent ; il regarde celui à qui il va la donner
   e.mains = j.gardien ? mainsSurBalle(j, M.balle) : null;
   if (e.mains && j.int?.regard) e.regard = j.int.regard;
-  // pendant un arrêt, ses mains vont à la balle qui arrive (elle est à moins de 1,3 m et s'approche)
-  e.approche = 0;
-  if (j.gardien && !e.mains && g && (g.type === 'arret' || g.type === 'plongeon')) {
-    const bl = M.balle, h = mainsMonde(j, mainsT), dx = h.x - bl.p.x, dy = h.y - bl.p.y, dz = h.z - bl.p.z, d = Math.hypot(dx, dy, dz);
-    if (d < 1.3 && bl.v.x * dx + bl.v.y * dy + bl.v.z * dz > 0) e.approche = Math.min(1, (1.3 - d) / 0.9);
-  }
   e.saut = !!cache.saut;
   if (g && GESTES.has(j.mode)) {
     const G = (cache.g ??= {});
@@ -41,8 +37,11 @@ export function etatAnim(M, j, I, porteur, balle, cache, rayon = 0.11, dy = 0) {
     // (lot A2) le pied qui frappe (0 gauche, 1 droit) et le début de l'élan (s de clip) : la couche « geste de commande »
     // du rendu y cale sa posture et son IK du pied
     G.pied = g.donnees?.pied ?? null; G.debut = g.debut ?? 0; G.fait = !!g.fait;
+    G.net = false;
     e.geste = G;
   } else e.geste = null;
+  e.corpsG = null; e.releveG = false;
+  if (j.gardien) etatGardien(M, j, I, balle, cache, e);
   e.appui = j.appuiT != null && M.t - j.appuiT < 0.35 ? Object.assign((cache.appui ??= {}), { x: j.appuiX, z: j.appuiZ, f: j.appuiF, age: M.t - j.appuiT }) : null;
   // (17/12, « que leurs pieds épousent le ballon ») un contrôle tient le pied sur la balle 0,22 s (une touche de conduite :
   // 0,12 s) ; et la balle qui arrive sur lui (à moins de 0,16 s, au sol) appelle déjà son pied : âge négatif
@@ -122,7 +121,34 @@ export function etatAnim(M, j, I, porteur, balle, cache, rayon = 0.11, dy = 0) {
   e.contreDos = pd && Math.hypot(pd.p.x - I.x, pd.p.z - I.z) < 1.15 ? Object.assign((cache.cd ??= {}), { x: pd.p.x, z: pd.p.z, cap: pd.cap, c: pd.bq.c }) : null;
   // (22/12) en garde, face au porteur (rendu/duels.js) : de tout son cœur à moins de 4 m de la balle, plus droit de loin
   const glisse = enGarde(j, porteur === j);
-  e.garde = glisse && !j.ep && !bo ? 1 - 0.65 * Math.max(0, Math.min(1, (Math.hypot(I.x - M.balle.p.x, I.z - M.balle.p.z) - 4) / 5)) : 0;
+  e.garde = glisse && !j.gardien && !j.ep && !bo ? 1 - 0.65 * Math.max(0, Math.min(1, (Math.hypot(I.x - M.balle.p.x, I.z - M.balle.p.z) - 4) / 5)) : 0;
   e.gCote = j.gCote; e.gLat = j.gLat; e.gx = glisse ? j.gX : e.vx; e.gz = glisse ? j.gZ : e.vz; e.ga = j.gA; // (de quel côté, la vitesse qu'il veut, ce qu'il y met : ses pas en dépendent)
   return e;
+}
+
+const borne = (x) => (x < 0 ? 0 : x > 1 ? 1 : x);
+/**
+ * (23/12) Le gardien : ce que rendu/gardien-corps.js dessine (e.corpsG). Une parade, telle que la simulation la calcule ; la garde, tant qu'il
+ * reste face au jeu ou tient la balle. Le relevé est une capture, jouée comme un geste (e.releveG) ; quand il court, il court comme les autres.
+ */
+function etatGardien(M, j, I, balle, cache, e) {
+  const g = j.g, D = g?.donnees?.parade ?? null, b = M.balle, s = Math.hypot(j.v.x, j.v.z), tient = b.garde === j.i;
+  const K = (cache.kg ??= { D: null, t: 0, id: 0, pos: I, regard: null, charge: null, humeur: null });
+  if (D) {
+    const t = Math.max(0, g.t - (I.retard ?? 0)); corpsParade(D, t, lu);
+    if (lu.releve >= 0) { e.geste.t = lu.releve; e.geste.taux = RELEVE.taux; e.geste.net = true; e.releveG = true; return; }
+    if (cache.kgD !== D) { cache.kgD = D; K.id++; }
+    e.geste = null; K.D = D; K.t = t;
+  } else if (!g && j.mode === 'loco' && (j.int?.contenir || tient || M.phase === 'but' || M.phase === 'engagement' || s < 1) && s < 4.4) K.D = null; // (le but, l'engagement : personne ne lui dit rien)
+  else return;
+  const zb = butDe(j.e), dBut = Math.hypot(b.p.x, b.p.z - zb), q = b.possesseur != null ? M.joueurs[b.possesseur] : null, dk = Math.hypot(b.p.x - j.p.x, b.p.z - j.p.z);
+  K.pos = I; K.vx = j.v.x; K.vz = j.v.z; K.aLat = j.aLat; K.aLong = j.aLong; K.b = balle; K.regard = tient && e.regard ? e.regard : balle; K.tient = tient;
+  // droit quand le jeu est loin ou arrêté, sur ses appuis dès qu'on peut tirer ; à nous la balle : il souffle
+  const joue = M.phase === 'jeu' && !M.hors && !M.arret, nous = q && q.e === j.e;
+  K.alerte = (joue ? borne(1 - (dBut - 9.5) / 9) : M.arret && M.arret.e !== j.e ? 0.7 * borne(1 - (dBut - 9) / 6) : 0.1) * (nous ? 0.35 : 1);
+  K.duel = joue && q && !nous && b.p.y < 0.8 && Math.abs(j.p.z - zb) > 1.75 && dk < 5.5 ? borne((6 - dk) / 2) : 0;
+  K.saute = j.saute ? M.t - j.saute.t : null; K.sauteT = j.saute?.t ?? null;
+  if (j.charge) { (K.ch ??= { c: 0, t: 0 }).c = j.charge.c; K.ch.t = M.t - j.charge.t; K.charge = K.ch; } else K.charge = null;
+  K.humeur = humeurDe(M, j, cache, !D);
+  e.corpsG = K;
 }

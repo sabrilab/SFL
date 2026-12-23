@@ -807,6 +807,25 @@ longtemps la balle avec le même joueur, rendre plus facile à l'équipe adverse
   ramasser. **La virgule** (`sim/figures.js`) se fait à l'arrêt : en marchant, la balle passait dans sa jambe d'appui.
 - **À deux en ligne** : tout est dans la simulation et ses intentions (`gardien`, `plonger` sont des actions), rien à synchroniser de plus.
 
+## Le gardien, écrit de la tête aux doigts (23/12/2026)
+
+Bola, 23/12 : « on fait une grosse passe sur le gardien parce que c'est important. Faut qu'il soit plus dynamique, plus réactif, plus présent,
+plus naturel ». Avant, une capture se jouait telle quelle : la même longue détente pour un tir à 40 cm comme à 1,40 m, partie d'un corps figé.
+
+- **Les parades** (`sim/gardien-parades.js`, pur) : `preparer` calcule la parade quand il la décide, d'après le point et l'instant où la balle
+  passera ; `corpsParade` donne tout son corps à chaque instant (bassin, buste, mains, chevilles). La simulation y teste la balle, le rendu y pose
+  le squelette : ce qu'on voit est ce qui touche. Ce que peuvent ses jambes et ses bras : `POUSSE`. Neuf gestes : de face, au-dessus de la tête,
+  au ras du sol, fente, pied, croix, plongeon à deux mains, à une main, dans les pieds de l'autre.
+- **Ce qu'il lit** (`sim/gardien.js`) : un petit saut quand un adversaire arme sa frappe (`veiller`), la jambe du bon côté chargée un dixième de
+  seconde plus tard, puis la parade au dernier moment utile (`tropTot`). Il monte quand le jeu est loin (`PLACE`).
+- **Sa force** : `LECTURE`, seul endroit à régler. Une balle près de lui, il l'a ; un tir fort et placé passe au bout de ses gants (`enRetard`,
+  `decider`). Rien n'est tiré au sort au contact : c'est la géométrie.
+- **Le rendu** : `rendu/gardien-corps.js` (garde sur ses appuis, pas glissés, parades, balle contre la poitrine) et `rendu/gardien-humeurs.js`
+  (le poing, l'ordre à la défense, les mains sur les hanches ou la tête, les bras en l'air) ; elles se coupent dès que la balle revient.
+- **Vérifier** : `npx tsx tools/jeu-banc-gardien.ts` (420 frappes : ce qu'il arrête, d'où, par quel geste ; gants à moins de 30 cm de la balle),
+  `npx tsx tools/jeu-banc-gestes.ts --gardien` ; à l'écran, `?banc` puis `__bolaJeu._test.scenario('gHaut')` (`sim/scenarios-gardien.js` :
+  gHaut, gBas, gFace, gRas, gReflexe, gMilieu, gLucarne, gPlacement, gDuel, gCentre, gDouble).
+
 ## Les jongles avec le ballon du match (22/12/2026)
 
 Sabri : « le gameplay, il doit être unifié partout […] aussi dans les mini-jeux ». `src/lib/jeu/sim/jongle.js` (pur) dit où le
