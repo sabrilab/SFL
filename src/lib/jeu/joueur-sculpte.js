@@ -138,8 +138,8 @@ const PART = `vec3 part = vPart.rgb * vPart.rgb * 1.6; float o = clamp( vPart.a,
 const POILS = `
 float ligneC( vec3 q ) { float X = abs( q.x ), k; float y = mix( 0.1600 + 0.004 * smoothstep( 0.0, 0.03, X ) - 0.006 * smoothstep( 0.045, 0.06, X ), 0.1330 - 0.060 * smoothstep( 0.052, 0.030, q.z ), smoothstep( 0.076, 0.050, q.z ) );
   y = mix( y, 0.118, smoothstep( 0.022, 0.010, q.z ) ); return mix( y, 0.024, smoothstep( -0.026, -0.078, q.z ) ); }
-float rasC( vec3 q, float plein ) { float recul = step( 1.5, plein ); plein = min( plein, 1.0 ); q.y -= recul * ( 0.0075 + 0.0190 * smoothstep( 0.014, 0.040, abs( q.x ) ) * smoothstep( 0.066, 0.052, abs( q.x ) ) ) * smoothstep( 0.030, 0.062, q.z ); float l = q.z > 0.055 ? 0.0022 : 0.0055, a = smoothstep( 0.012, 0.060, - q.z ), t = mix( smoothstep( - l, l, q.y - ligneC( q ) ), smoothstep( 0.012, 0.070, q.y ), a ), d = mix( smoothstep( 0.066, 0.124, q.y ), smoothstep( 0.02, 0.13, q.y ), a );
-  return t * mix( 0.42 - 0.12 * a + 0.56 * d, 1.08, plein ); }
+float rasC( vec3 q, float plein ) { float recul = step( 1.5, plein ); plein = min( plein, 1.0 ); q.y -= recul * ( 0.0075 + 0.0190 * smoothstep( 0.014, 0.040, abs( q.x ) ) * smoothstep( 0.066, 0.052, abs( q.x ) ) ) * smoothstep( 0.030, 0.062, q.z ); float l = ( q.z > 0.055 ? 0.0022 : 0.0055 ) + 0.0022 * plein, a = smoothstep( 0.012, 0.060, - q.z ), t = mix( smoothstep( - l, l, q.y - ligneC( q ) ), smoothstep( 0.012, 0.070, q.y ), a ), d = mix( smoothstep( 0.066, 0.124, q.y ), smoothstep( 0.02, 0.13, q.y ), a );
+  return t * mix( 0.42 - 0.12 * a + 0.56 * d, 0.66 + 0.42 * mix( smoothstep( 0.0, 0.020, q.y - ligneC( q ) ), 1.0, a ), plein ); }
 float seg( float x, float a, float b, float u, float v ) { return x < a || x >= b ? 0.0 : mix( u, v, ( x - a ) / ( b - a ) ); }
 float zoneB( vec3 q ) { float X = abs( q.x ), haut = seg( X, 0.0, 0.012, 0.0425, 0.0418 ) + seg( X, 0.012, 0.026, 0.0418, 0.0380 ) + seg( X, 0.026, 0.036, 0.0380, 0.0310 ) + seg( X, 0.036, 0.048, 0.0310, 0.0300 ) + seg( X, 0.048, 0.060, 0.0300, 0.0500 ) + seg( X, 0.060, 0.070, 0.0500, 0.105 ) + seg( X, 0.070, 0.080, 0.105, 0.135 ) + step( 0.080, X ) * 0.135;
   float bas = q.z < 0.02 ? mix( 0.02, -0.012, clamp( ( q.z + 0.02 ) / 0.04, 0.0, 1.0 ) ) : mix( -0.012, -0.030, clamp( ( q.z - 0.02 ) / 0.04, 0.0, 1.0 ) );
@@ -197,8 +197,12 @@ c *= 0.97 + 0.06 * grain( vPose * 80.0 ); c *= vec3( pow( o, 0.45 ), pow( o, 0.5
 const POIL_BASE = `${PART}
 float fil = grain( vPose * vec3( 420.0, 110.0, 420.0 ) ), tr = vPart.b * 2.0 - 1.0, onde = 1.6 * grain( vPose * 130.0 ), net1 = smoothstep( 0.17, 0.05, fwidth( tr ) ); // les brins : des sillons qui suivent la mèche (vPart.b, coupes.py)
 float sil = ( 0.65 * sin( tr * 17.0 + onde ) + 0.35 * sin( tr * 34.0 + 2.3 * onde ) ) * net1 * smoothstep( 1.0, 0.80, abs( tr ) ), entre = smoothstep( 0.55, 1.0, abs( tr ) );
-vec3 c = uPoil * ( 0.34 + 0.86 * o * o ) * ( 0.88 + 0.24 * fil ) * ( 1.0 + 0.28 * sil ) * ( 1.0 - 0.38 * entre ); hR += 0.00034 * sil; brillant = 1.12 + 0.20 * fil - 0.12 * sil;
+vec3 c = uPoil * ( 0.34 + 0.86 * o * o ) * ( 0.88 + 0.24 * fil ) * ( 1.0 + 0.28 * sil ) * ( 1.0 - 0.38 * entre ); hR += 0.00015 * sil; brillant = 1.06 + 0.16 * fil - 0.10 * sil;
 if ( vPart.g < 0.5 ) { float g1 = grain( vRepos * vec3( 1500.0, 500.0, 1500.0 ) ), z = clamp( smoothstep( 0.12, 0.85, zoneB( vRepos ) ) * ( 0.92 + 0.20 * g1 ), 0.0, 1.0 ); c = mix( uPeau * 0.62, uPoil * ( 0.85 + 0.45 * g1 ), max( z, 0.55 ) ); brillant = 1.5; } // la barbe : elle naît de la peau
+if ( vPart.g > 0.88 ) { // le sourcil (24/12) : des poils debout près du nez, couchés vers la tempe, plus rares au bord et à la tête
+  float X = abs( vRepos.x ), t = smoothstep( 0.010, 0.030, X ), a = mix( 1.15, 0.22, t ) - 0.55 * smoothstep( 0.040, 0.058, X ); vec2 q = vec2( X * cos( a ) + vRepos.y * sin( a ), vRepos.y * cos( a ) - X * sin( a ) );
+  float f = 0.65 * grain( vec3( q.x * 130.0, q.y * 1250.0, 3.0 ) ) + 0.35 * grain( vec3( q.x * 260.0, q.y * 2600.0, 9.0 ) ), v = abs( tr ), d = ( 1.0 - smoothstep( 0.45, 1.05, v ) ) * smoothstep( 0.0085, 0.0170, X ), net2 = proche( fwidth( vRepos.y ) * 1.6 );
+  f = mix( 0.5, f, net2 ); c = mix( uPeau * 0.46, uPoil * ( 0.62 + 0.62 * f ), smoothstep( 0.50, 0.12, f * ( 1.0 - 0.55 * d ) - 0.55 * d + 0.12 ) ) * ( 0.55 + 0.45 * o ); brillant = 1.55; }
 diffuseColor.rgb = c;`;
 const MONTURE = `${PART}
 diffuseColor.rgb = uTeinte * ( 0.4 + 0.6 * o );`;
@@ -226,7 +230,7 @@ function matiere(genre, code, U, { rugueux, tete = false, base = false, double =
 { float bordL = 1.0 - clamp( dot( normal, normalize( vViewPosition ) ), 0.0, 1.0 ); vec3 hautV = normalize( ( viewMatrix * vec4( 0.0, 1.0, 0.0, 0.0 ) ).xyz ); // le liseré de lumière des studios : il détache le joueur du fond
   totalEmissiveRadiance += ( 0.35 * diffuseColor.rgb + vec3( 0.040, 0.046, 0.058 ) ) * ${genre === 'yeux' ? '0.0' : genre === 'cheveux' ? '0.35' : '1.25'} * bordL * bordL * bordL * smoothstep( - 0.35, 0.55, dot( normal, hautV ) + 0.45 * abs( normal.x ) ) * faceDirection; }`).replace('#include <roughnessmap_fragment>', 'float roughnessFactor = clamp( roughness * brillant, 0.05, 1.0 );');
   };
-  m.customProgramCacheKey = () => `bola-sculpte-v28:${genre}:${tete}:${base}:${visage ? 'v' : ''}${U.uVisage ? 'p' : ''}|${cle}`; return m;
+  m.customProgramCacheKey = () => `bola-sculpte-v31:${genre}:${tete}:${base}:${visage ? 'v' : ''}${U.uVisage ? 'p' : ''}|${cle}`; return m;
 }
 
 /** La sculpture légère, chargée une fois ; à attendre avant de bâtir un joueur (elle échoue : le modèle d'avant). */

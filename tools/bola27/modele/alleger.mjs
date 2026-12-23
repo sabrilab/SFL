@@ -68,6 +68,13 @@ function retoucher(nom, g) {
       const k = tour % 2 ? -0.53 : 0.5; // (Taubin : le tissu se lisse sans rétrécir)
       for (let i = 0; i < n; i++) if (V[i]) { const w = poids[i]; for (let c = 0; c < 3; c++) { P[i * 3 + c] += w * k * (S[i * 7 + c] / V[i] - P[i * 3 + c]); N[i * 3 + c] += w * 0.5 * (S[i * 7 + 3 + c] / V[i] - N[i * 3 + c]); } ao[i] += w * 0.5 * (S[i * 7 + 6] / V[i] - ao[i]); const l = Math.hypot(N[i * 3], N[i * 3 + 1], N[i * 3 + 2]) || 1; for (let c = 0; c < 3; c++) N[i * 3 + c] /= l; }
     }
+    // (24/12) les poids lissés de proche en proche : pris point par point au modèle d'avant, ils faisaient des dents au bord du col et des bandes
+    const B = [...new Set(g.si)], ou = new Map(B.map((b, i) => [b, i])), m = B.length; let W = new Float32Array(n * m), W2 = new Float32Array(n * m); for (let i = 0; i < n * 4; i++) W[((i >> 2) * m) + ou.get(g.si[i])] += g.sw[i];
+    for (let tour = 0; tour < 60; tour++) {
+      W2.fill(0); V.fill(0); for (let t = 0; t < X.length; t += 3) for (let e = 0; e < 3; e++) { const i = X[t + e], j = X[t + ((e + 1) % 3)]; V[i]++; V[j]++; for (let c = 0; c < m; c++) { W2[i * m + c] += W[j * m + c]; W2[j * m + c] += W[i * m + c]; } }
+      for (let i = 0; i < n; i++) for (let c = 0; c < m; c++) W2[i * m + c] = 0.5 * W[i * m + c] + 0.5 * (V[i] ? W2[i * m + c] / V[i] : W[i * m + c]); [W, W2] = [W2, W];
+    }
+    for (let i = 0; i < n; i++) { const w = Array.from(W.subarray(i * m, i * m + m), (v, c) => [v, B[c]]).sort((x, y) => y[0] - x[0]).slice(0, 4), t = w.reduce((x, y) => x + y[0], 0); w.forEach(([v, b], c) => { g.sw[i * 4 + c] = v / t; g.si[i * 4 + c] = b; }); }
     // (24/12) la manche ne suit que l'os du bras, sans grains de poids : ses bandes restent droites quand le bras tombe
     for (let i = 0; i < n; i++) { const k = pas(Math.abs(P[i * 3]), 0.17, 0.255); let m = 0, r = 1; for (let c = 1; c < 4; c++) if (g.sw[i * 4 + c] > g.sw[i * 4 + m]) m = c; for (let c = 0; c < 4; c++) if (c !== m) r -= g.sw[i * 4 + c] *= 1 - k; g.sw[i * 4 + m] = r; }
   }

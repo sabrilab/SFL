@@ -136,12 +136,14 @@ def devant(T, x, y):
 def bande(nom, L, epais, mat, sub=2, milieu=None):
     """Un ruban plein : L = liste de (haut, bas, normale) ; bombé au milieu, aminci au bord."""
     V, F = [], []; n = len(L)
+    grand = max(np.linalg.norm(np.asarray(h) - np.asarray(b)) for h, b, _ in L); plein = epais
     for i, (h, b, N) in enumerate(L):
+        epais = plein * (np.linalg.norm(np.asarray(h) - np.asarray(b)) / grand) ** .6 if nom == 'sourcil' else plein   # le bout mince est aussi plat
         h, b, N = map(np.asarray, (h, b, N)); m = (h + b) / 2; m = m + N * max(0, (np.asarray(milieu[i]) - m) @ N) if milieu is not None else m; V += [h - N * .0006, h * .8 + b * .2 + N * epais * .85, m + N * epais, h * .2 + b * .8 + N * epais * .85, b - N * .0006]
     for i in range(n - 1):
         for k in range(4): a = i * 5 + k; F.append((a, a + 1, a + 6, a + 5))
     F += [(4, 3, 2, 1, 0), tuple((n - 1) * 5 + k for k in range(5))]; o = objet(nom, V, F); subdiviser(o, sub); o.data.materials.append(mat); actif(o); bpy.ops.object.mode_set(mode='EDIT'); bpy.ops.mesh.select_all(action='SELECT'); bpy.ops.mesh.normals_make_consistent(inside=False); bpy.ops.object.mode_set(mode='OBJECT'); return o
-SOURCIL = ((.0125, .1132, .0024), (.0160, .1140, .0037), (.024, .1160, .0044), (.033, .1181, .0043), (.0425, .1192, .0035), (.0510, .1167, .0023), (.0585, .1115, .0007))
+SOURCIL = ((.0098, .1118, .0007), (.0135, .1128, .0028), (.0185, .1143, .0040), (.026, .1163, .0045), (.034, .1181, .0042), (.0425, .1190, .0033), (.0510, .1166, .0020), (.0595, .1108, .0004))   # (24/12) la tête du sourcil s'affine et naît de la peau, plus de bout coupé
 def sourcils(t, mat, pts=SOURCIL, epais=.0024):
     """pts : le long du sourcil, (x, y, demi-hauteur)."""
     T = arbre(t); from scipy.interpolate import PchipInterpolator as I; p = np.array(pts); u = np.linspace(0, 1, len(p)); f = I(u, p); r = []
