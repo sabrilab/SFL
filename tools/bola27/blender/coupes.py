@@ -10,6 +10,14 @@ def calotte(t, epais, dedans=.005):
         for a, b in zip(f, f[1:] + f[:1]): bord[(a, b)] = 1
     F2 = F + [[i + n for i in f[::-1]] for f in F] + [[b, a, a + n, b + n] for a, b in bord if (b, a) not in bord]
     return [tuple(p) for p in np.concatenate([V[I] + N[I] * (e[I] - .0002)[:, None], V[I] - N[I] * dedans])], F2
+def reduire(o, k, **options):
+    """Moins de points, mais la lumière du modèle fin : chaque point gardé reprend la normale de la surface d'avant."""
+    if k >= 1: return o
+    n = np.empty(len(o.data.vertices) * 3); o.data.vertices.foreach_get('normal', n); n = n.reshape(-1, 3); X = [tuple(p.vertices) for p in o.data.polygons]; Q = points(o); T = BVHTree.FromPolygons([tuple(p) for p in Q], X)
+    m = o.modifiers.new('d', 'DECIMATE'); m.ratio = k; [setattr(m, a, v) for a, v in options.items()]; appliquer(o); r = []; m = np.empty(len(o.data.vertices) * 3); o.data.vertices.foreach_get('normal', m); m = m.reshape(-1, 3)
+    for p, q in zip(points(o), m):
+        h, _, f, _ = T.find_nearest(Vector(p)); s = X[f]; w = 1 / (np.linalg.norm(Q[list(s)] - np.array(h), axis=1) + 1e-6); v = w @ n[list(s)]; v /= np.linalg.norm(v) + 1e-12; r.append(v if v @ q > .2 else q)
+    a = o.data.attributes.get('fine') or o.data.attributes.new('fine', 'FLOAT_VECTOR', 'POINT'); a.data.foreach_set('vector', np.array(r, 'f').ravel()); return o
 def masse(nom, t, L, n, grain=.0021, poli=4, ras_=-.0016, ile=60):
     """Tout fondre en un volume, le polir, retirer ce qui est sous la peau, alléger à n points."""
     V, F = [], []
@@ -32,7 +40,7 @@ def masse(nom, t, L, n, grain=.0021, poli=4, ras_=-.0016, ile=60):
         iles.append(bloc)
     bmesh.ops.delete(b, geom=[v for i in iles if len(i) < ile for v in i], context='VERTS'); b.to_mesh(o.data); b.free(); o.data.update(); o.data.polygons.foreach_set('use_smooth', [True] * len(o.data.polygons))
     k = n / len(o.data.vertices)
-    if k < 1: m = o.modifiers.new('d', 'DECIMATE'); m.ratio = k; appliquer(o)
+    reduire(o, k)
     o.data.materials.append(bpy.data.materials.get('x') or matiere('x', '#101010')); return o
 
 SOMMET = np.array([0, .205, -.020])
@@ -62,20 +70,20 @@ def meche(t, n=1700, graine=4):
     """Coiffé en arrière, de larges mèches couchées (l'image de Bola)."""
     r = np.random.default_rng(graine); T = arbre(t); f = lambda x, y, z: (.0105 + .006 * lisse(z, .02, .07)) * lisse(y - ligne(x, z), 0, .008) * lisse(y, .126, .170); P, _ = semer(t, 85, lambda x, y, z: (y > ligne(x, z) + .003) * (y > .148), graine, .0105)
     return masse('meche', t, [calotte(t, f)] + [coiffer(T, p, lambda K, u: (.45 * K[0] / .06 + .10, .25 * lisse(K[2], .04, .09), -1.), r.uniform(.055, .080) * (.55 + .45 * lisse(-p[1], -.06, .01)), lambda u: (.0085 + .0125 * lisse(-p[1], .02, .08) * math.sin(math.pi * min(1, .15 + u * .8))) * (1 - .55 * u * lisse(p[1], -.02, .03)), 11, rayon=r.uniform(.0066, .0088)) for p in P], n, .0020, 3, -.0008)
-def boucle(t, n=2300, graine=5):
+def boucle(t, n=2700, graine=5):
     """Des boucles larges, dégradées sur les côtés."""
     r = np.random.default_rng(graine); T = arbre(t); haut = lambda x, y, z: lisse(y, .136, .170); f = lambda x, y, z: .0090 * lisse(y - ligne(x, z), 0, .008) * lisse(y, .126, .160); P, N = semer(t, 175, lambda x, y, z: dessus(x, y, z) * (y > .140 - .012 * lisse(-z, 0, .05)), graine, .0098); L = [calotte(t, f)]
     for p, q in zip(P, N):
         J = versJeu(p[None])[0]; e = .62 + .38 * float(haut(*((J - [0, HAUT, 0]) / ECHELLE))); u = np.cross(q, r.normal(size=3)); u /= np.linalg.norm(u); w = np.cross(q, u); a = r.uniform(0, 6.28) + np.linspace(0, r.uniform(4.2, 5.4), 11) * r.choice((-1, 1)); k = np.linspace(0, 1, 11); rb = r.uniform(.0052, .0068) * e
         L.append(tube(p + q * ((.0075 + .0085 * k) * e)[:, None] + rb * (1 - .25 * k)[:, None] * (np.cos(a)[:, None] * u + np.sin(a)[:, None] * w), .0036 * e * np.sqrt(np.clip(1 - (k * 1.6 - .8) ** 4, .2, 1)), 7))
-    return masse('boucle', t, L, n, .0016, 2, ile=900)
+    return masse('boucle', t, L, n, .0016, 5, ile=900)
 def frise(t, n=2700, graine=21):
     """De grandes boucles en volume, qui débordent des tempes."""
     r = np.random.default_rng(graine); T = arbre(t); f = lambda x, y, z: .0200 * lisse(y - ligne(x, z), 0, .020) * lisse(y, .075, .150); P, N = semer(t, 150, lambda x, y, z: (y > ligne(x, z) + .008) * (y > .098), graine, .0112); L = [calotte(t, f)]
     for p, q in zip(P, N):
         J = (versJeu(p[None])[0] - [0, HAUT, 0]) / ECHELLE; e = float(f(*J)); q = q + np.array([0, -.10, -.10 * (J[1] < .13)]); q /= np.linalg.norm(q); u = np.cross(q, r.normal(size=3)); u /= np.linalg.norm(u); w = np.cross(q, u); k = np.linspace(0, 1, 13); a = r.uniform(0, 6.28) + r.uniform(4.6, 6.4) * k * r.choice((-1, 1)); rb = r.uniform(.0085, .0115)
         L.append(tube(p + q * (e * .55 + .017 * k)[:, None] + rb * (1 - .20 * k)[:, None] * (np.cos(a)[:, None] * u + np.sin(a)[:, None] * w), .0052 * np.sqrt(np.clip(1 - (k * 1.6 - .8) ** 4, .2, 1)), 7))
-    return masse('frise', t, L, n, .0020, 2, ile=900)
+    return masse('frise', t, L, n, .0020, 4, ile=900)
 def afro(t, n=1500, graine=8):
     """Une boule ronde, à peine bosselée."""
     r = np.random.default_rng(graine); f = lambda x, y, z: .036 * lisse(y - ligne(x, z), 0, .030) * lisse(y, .070, .150); P, N = semer(t, 210, lambda x, y, z: (y > ligne(x, z) + .012) * (y > .100), graine, .0090); L = [calotte(t, f)]

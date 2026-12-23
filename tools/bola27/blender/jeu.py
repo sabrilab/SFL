@@ -9,13 +9,13 @@ OSI = [next(i for i, k in enumerate(OS['M']) if k.lower().endswith(n)) for n in 
 
 def alleger(o, n):
     appliquer(o); k = n / len(o.data.vertices)
-    if k < 1: m = o.modifiers.new('d', 'DECIMATE'); m.ratio = k; m.use_symmetry = False; appliquer(o)
-    return o
+    return reduire(o, k, use_symmetry=False)
 def joindre(L):
     for o in L: appliquer(o)
     actif(L[0]); [o.select_set(True) for o in L]; bpy.ops.object.join(); return L[0]
 def tri(o): o.data.calc_loop_triangles(); return np.array([t.vertices[:] for t in o.data.loop_triangles])
-def normales(o): n = np.empty(len(o.data.vertices) * 3); o.data.vertices.foreach_get('normal', n); return n.reshape(-1, 3)
+def normales(o):
+    n = np.empty(len(o.data.vertices) * 3); a = o.data.attributes.get('fine'); a.data.foreach_get('vector', n) if a else o.data.vertices.foreach_get('normal', n); return n.reshape(-1, 3)
 def ombres(P, N, T, n=72, portee=.09):
     """Le ciel vu de chaque point, le dessous compté pour moins."""
     g = (1 + 5 ** .5) / 2; i = np.arange(n) + .5; f = np.arccos(1 - 2 * i / n); D = np.stack([np.sin(f) * np.cos(2 * np.pi * i / g), np.sin(f) * np.sin(2 * np.pi * i / g), np.cos(f)], 1); r = np.empty(len(P))
@@ -41,7 +41,7 @@ vide(); PEAU = '#b9774c'; peau = np.array(lin(PEAU)[:3]); m = matiere('x', '#101
 def nue():
     t = tete(3, gorge()); teindre(t, PEAU, coupe=None, ombre=0); return t
 t3 = nue(); G = yeux()
-S = alleger(joindre(sourcils(t3, m, epais=.0026)), 300); K = alleger(joindre(cils(t3, G, m)), 220)
+S = alleger(joindre(sourcils(t3, m, epais=.0019)), 300); K = alleger(joindre(cils(t3, G, m)), 220)
 H = {k: f(t3) for k, f in COUPES.items()}; seule = lambda x, y, z: 1 - lisse(np.abs(x) - .013 * lisse(y, -.022, .022), .018, .025)
 H.update({'courte': barbe_nette(t3, 'courte', .0030, 900), 'pleine': barbe_nette(t3, 'pleine', .0072, 1000), 'bouc': barbe_nette(t3, 'bouc', .0052, 600, seule)}); OM, PO = ombre_barbe(t3)
 LU = {'lunettes-epaisses': lunettes('le', .0285, .0215, .0026, 3.), 'lunettes-rondes': lunettes('lr', .0255, .0245, .0011, 2.), 'lunettes-fines': lunettes('lf', .0290, .0225, .0011, 2.6)}

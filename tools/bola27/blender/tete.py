@@ -141,7 +141,7 @@ def bande(nom, L, epais, mat, sub=2, milieu=None):
     for i in range(n - 1):
         for k in range(4): a = i * 5 + k; F.append((a, a + 1, a + 6, a + 5))
     F += [(4, 3, 2, 1, 0), tuple((n - 1) * 5 + k for k in range(5))]; o = objet(nom, V, F); subdiviser(o, sub); o.data.materials.append(mat); actif(o); bpy.ops.object.mode_set(mode='EDIT'); bpy.ops.mesh.select_all(action='SELECT'); bpy.ops.mesh.normals_make_consistent(inside=False); bpy.ops.object.mode_set(mode='OBJECT'); return o
-SOURCIL = ((.0125, .1138, .0028), (.0160, .1146, .0045), (.024, .1166, .0052), (.033, .1186, .0050), (.0425, .1194, .0041), (.0510, .1166, .0028), (.0595, .1108, .0008))
+SOURCIL = ((.0125, .1132, .0024), (.0160, .1140, .0037), (.024, .1160, .0044), (.033, .1181, .0043), (.0425, .1192, .0035), (.0510, .1167, .0023), (.0585, .1115, .0007))
 def sourcils(t, mat, pts=SOURCIL, epais=.0024):
     """pts : le long du sourcil, (x, y, demi-hauteur)."""
     T = arbre(t); from scipy.interpolate import PchipInterpolator as I; p = np.array(pts); u = np.linspace(0, 1, len(p)); f = I(u, p); r = []
