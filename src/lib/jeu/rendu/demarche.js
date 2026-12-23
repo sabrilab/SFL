@@ -36,15 +36,15 @@ export const FACONS = {
   // il pompe des bras, genoux hauts, tout droit devant lui
   sprinteur: { bras: 1.36, coude: 6, ecart: -3, rentre: -8, buste: 5, lacet: 0.65, balance: 0, hausse: -4, tete: -1, genou: 1.22, pied: -2, rebond: 0.95, main: -0.6 },
   // les bras écartés, les épaules hautes qui roulent à chaque pas
-  costaud: { bras: 0.78, coude: -8, ecart: 21, rentre: 32, buste: -2, lacet: 1.7, balance: 6.5, hausse: 9, tete: 3, genou: 0.88, pied: 8, rebond: 0.7, main: 0.65 },
+  costaud: { bras: 0.78, coude: -8, ecart: 11, rentre: 23, buste: -2, lacet: 1.7, balance: 6.5, hausse: 9, tete: 3, genou: 0.88, pied: 8, rebond: 0.7, main: 0.65 },
   // relâché, les mains basses, la tête haute : il lit le jeu en courant
-  technicien: { bras: 0.72, coude: -42, ecart: 10, rentre: 3, buste: -9, lacet: 1.05, balance: 1.5, hausse: -6, tete: -3, genou: 1, pied: 3, rebond: 1.15, main: 0.05 },
+  technicien: { bras: 0.72, coude: -42, ecart: 4, rentre: 3, buste: -9, lacet: 1.05, balance: 1.5, hausse: -6, tete: -3, genou: 1, pied: 3, rebond: 1.15, main: 0.05 },
   // le coureur de fond : tout près du corps, rien de trop
   fond: { bras: 0.5, coude: 28, ecart: -5, rentre: 28, buste: 1, lacet: 0.55, balance: 0, hausse: 2, tete: 0, genou: 0.86, pied: 0, rebond: 0.6, main: 0.35 },
   // le grand : de longs bras qui se balancent, une foulée qui rebondit
-  echassier: { bras: 1.18, coude: -24, ecart: 9, rentre: 12, buste: -5, lacet: 1.45, balance: 3, hausse: -2, tete: -1, genou: 1.12, pied: 5, rebond: 1.6, main: 0 },
+  echassier: { bras: 1.18, coude: -24, ecart: 4, rentre: 10, buste: -5, lacet: 1.45, balance: 3, hausse: -2, tete: -1, genou: 1.12, pied: 5, rebond: 1.6, main: 0 },
   // ramassé, le front en avant, les coudes sortis
-  teigneux: { bras: 1, coude: 18, ecart: 15, rentre: 21, buste: 12, lacet: 1.25, balance: 3, hausse: 7, tete: 5, genou: 1.02, pied: 4, rebond: 0.75, main: 0.85 },
+  teigneux: { bras: 1, coude: 18, ecart: 8, rentre: 17, buste: 12, lacet: 1.25, balance: 3, hausse: 7, tete: 5, genou: 1.02, pied: 4, rebond: 0.75, main: 0.85 },
 };
 const NOMS = Object.keys(FACONS);
 /** Un nombre tiré d'un nom, toujours le même. */

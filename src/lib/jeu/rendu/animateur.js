@@ -136,7 +136,7 @@ const qa = new THREE.Quaternion(), qb = new THREE.Quaternion(), qc = new THREE.Q
 const va = new THREE.Vector3(), vb = new THREE.Vector3(), vc = new THREE.Vector3(), vt = new THREE.Vector3(), ax = new THREE.Vector3(), ax2 = new THREE.Vector3();
 
 /** Tourne un os d'un angle autour d'un axe du monde (passant par l'os). */
-function tournerMonde(os, axe, angle) {
+export function tournerMonde(os, axe, angle) {
   if (!angle) return;
   os.getWorldQuaternion(qa);
   ax.copy(axe).applyQuaternion(qb.copy(qa).invert()).normalize();
@@ -145,7 +145,7 @@ function tournerMonde(os, axe, angle) {
 
 const I = { ac: new THREE.Vector3(), ab: new THREE.Vector3(), ba: new THREE.Vector3(), bc: new THREE.Vector3(), at: new THREE.Vector3(), axe0: new THREE.Vector3(), axe2: new THREE.Vector3(), cible: new THREE.Vector3() };
 /** IK à deux os (Holden) : place l'extrémité `bout` de la chaîne haut → milieu → bout sur la cible (monde). */
-function ik2(haut, milieu, bout, cible0) {
+export function ik2(haut, milieu, bout, cible0) {
   const cible = I.cible.copy(cible0);
   haut.getWorldPosition(va); milieu.getWorldPosition(vb); bout.getWorldPosition(vc);
   const lab = va.distanceTo(vb), lcb = vb.distanceTo(vc);
@@ -836,7 +836,7 @@ export function creerAnimateur(perso, { gardien = false, reduit = false, versMon
     racine.updateMatrixWorld(true);
     if (Cg) { if (Cg.envJ > 0.001) jambeCommande(Cg, e); suiviCommande(Cg); }
     // (22/12) en garde, face au porteur : toute la pose est à lui (rendu/duels.js)
-    ctx.garde = null;
+    ctx.garde = null; ctx.enjambe = e.enjambe ?? null;
     if (dessin?.garde) {
       const I = infosG, [A, B] = jambes.pieds;
       I.capV = capV; I.al = al; I.at = at; I.net = etat.net;
@@ -975,7 +975,7 @@ export function creerAnimateur(perso, { gardien = false, reduit = false, versMon
   function parler(e, dt, I) {
     if (!gestuelle) return;
     I.pieds = jambes ? [jambes.pieds[0].out, jambes.pieds[1].out] : null;
-    const S = gestuelle.maj(e, dt, I), k = gestuelle.prendre(e.prend?.qui, dt);
+    const S = gestuelle.maj(e, dt, I), k = gestuelle.prendre(e.prend, dt);
     const repos = allure ? allure.main(Math.hypot(e.vx, e.vz), 1 - (S ? S.k : 0)) : 0; // (ses mains, quand elles ne disent rien : demarche.js)
     for (let i = 0; i < 2; i++) { const p = gestuelle.prise(i); doigts.vers(i, ((S ? S.doigts[i] : 0) + repos) * (1 - p) - 0.25 * p, (S ? S.index[i] : 0) * (1 - p), dt); }
     if (S || k > 0) racine.updateMatrixWorld(true);
@@ -1025,7 +1025,7 @@ export function creerAnimateur(perso, { gardien = false, reduit = false, versMon
       const corpsD = GL.D.fete ? dessin.fete : dessin.reprise;
       if (etat.reprise !== GL.D) { etat.reprise = GL.D; piedsAffiches(e.pos); corpsD.commencer(GL, piedsR); }
       corpsD.maj(GL);
-      if (GL.D.fete && gestuelle) { gestuelle.prendre(e.prend?.qui, dt); for (let i = 0; i < 2; i++) { const p = gestuelle.prise(i); doigts.vers(i, corpsD.mains[i] * (1 - p) - 0.25 * p, 0, dt); } }
+      if (GL.D.fete && gestuelle) { gestuelle.prendre(e.prend, dt); for (let i = 0; i < 2; i++) { const p = gestuelle.prise(i); doigts.vers(i, corpsD.mains[i] * (1 - p) - 0.25 * p, 0, dt); } }
     } else dessin.glisse.maj(GL);
     racine.updateMatrixWorld(true);
     resorber(dt);
@@ -1140,5 +1140,5 @@ export function creerAnimateur(perso, { gardien = false, reduit = false, versMon
   }
 
   diag.commande = cmd.diag; diag.sol = solG.diag;
-  return { maj, diag, jambes, poids: w, demarche: allure?.D ?? null, get geste() { return active?.nom ?? null; }, get etat() { return diag.etat; } };
+  return { maj, diag, jambes, poids: w, demarche: allure?.D ?? null, tient: (i) => gestuelle?.tient(i) ?? 0, get geste() { return active?.nom ?? null; }, get etat() { return diag.etat; } };
 }

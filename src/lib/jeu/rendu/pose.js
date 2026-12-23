@@ -234,9 +234,15 @@ export function creerPose(perso) {
   /** Et les voilà rendues aux mêmes endroits, sous un bassin qui a bougé. */
   function rendreJambes(G) { for (let i = 0; i < 2; i++) if (PJ[i].pi) jambe(i, G[i].A, G[i].K, G[i].q); }
 
+  /**
+   * Les os tels qu'ils sont, posés par un autre (23/12 : le buteur retombe, sa fin de course dessinée par rendu/fetes.js, et prend ses
+   * partenaires par le cou ; ses bras partaient d'épaules restées à la pose d'avant, la main arrivait à côté, dans le vide).
+   */
+  function relire() { for (const b of Object.values(os)) b.W.copy(b.parent ? b.parent.W : b.fixe).multiply(b.o.quaternion); }
+
   /** Un point du monde (three), vu de ce corps (m, l'herbe à 0). */
   const duMonde = (v) => v.applyMatrix4(m.copy(corps.matrixWorld).invert()).multiplyScalar(S);
   /** L'orientation du bassin, tel que la dernière pose l'a laissé. */
   const bassin = (out) => out.copy(RB);
-  return { poser, jambe, retenirJambes, rendreJambes, genou, main, mainVers, bassin, pivot, lieu, orienter, qPied, piedVers, versHanche, duMonde, hanches: (H0.y - sol) * S, jambes: PJ, bras: PM };
+  return { poser, relire, jambe, retenirJambes, rendreJambes, genou, main, mainVers, bassin, pivot, lieu, orienter, qPied, piedVers, versHanche, duMonde, hanches: (H0.y - sol) * S, jambes: PJ, bras: PM };
 }

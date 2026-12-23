@@ -36,7 +36,7 @@ export const FETE = {
   sort: 0.46,        // la fin : un volet passe devant l'image, le ralenti ou le coup d'envoi commencent dessous (match.js)
   passe: 1.1,        // on peut passer la suite à partir de là ; l'adversaire humain de celui qui fête attend un peu plus (attend)
   attend: 3.4,
-  serre: 0.24,       // le rayon de son corps contre un partenaire qui le prend dans ses bras (contacts.js, demeler)
+  serre: 0.215,      // le rayon de son corps contre un partenaire qui le prend dans ses bras (contacts.js, demeler)
 };
 
 /**
@@ -72,7 +72,9 @@ const TOUTES = Object.keys(FINS), MENE = ['poing', 'ciel', 'badge'];
 const FINALE = ['ciel', 'poing', 'ouverts', 'genoux'];
 
 /** Les places des partenaires autour de lui, comptées de l'axe de la caméra (rad), et leur distance (m). */
-const PLACES = { 1: [[1.9, 0.64]], 2: [[-1.85, 0.64], [1.85, 0.64]], 3: [[-1.8, 0.64], [2.95, 0.74], [1.8, 0.64]] };
+const PLACES = { 1: [[1.9, 0.46]], 2: [[-1.85, 0.46], [1.85, 0.46]], 3: [[-1.8, 0.46], [2.95, 0.44], [1.8, 0.46]] };
+/** (23/12 : 64 cm d'un axe à l'autre, ils se tenaient à bout de bras. À genoux, ses jambes repliées derrière lui : on reste un peu plus loin.) */
+const A_GENOUX = { cote: 0.12, dos: 0.4 };
 /** Les longueurs de course essayées (m ; au sifflet final, plus courtes), et de combien en combien on tourne (24 directions). */
 const LONGS = [5, 6.4, 7.8, 9.2], COURTES = [3.4, 4.4, 5.6], CAPS = 24;
 /** Le soleil du city de l'hippodrome, vu d'en haut (rendu/lumiere.js) : un visage tourné par là est éclairé. */
@@ -193,7 +195,7 @@ function attendre(m, F) {
     // (derrière lui, à gauche ou à droite : le même endroit)
     const cout = ([a]) => Math.abs(tourner(C.ou, Math.abs(a) > 2.4 && C.ou < 0 ? -Math.abs(a) : a)); let q = 0;
     for (let i = 1; i < libres.length; i++) if (cout(libres[i]) < cout(libres[q]) - 1e-6) q = i;
-    const [a, r] = libres.splice(q, 1)[0]; C.a = Math.abs(a) > 2.4 && C.ou < 0 ? -Math.abs(a) : a; C.r = r; C.rang = k; C.arrive = F.tFin + 0.1 + 0.28 * k;
+    const [a, r] = libres.splice(q, 1)[0]; C.a = Math.abs(a) > 2.4 && C.ou < 0 ? -Math.abs(a) : a; C.r = r + (F.nom === 'genoux' ? (Math.abs(a) > 2.4 ? A_GENOUX.dos : A_GENOUX.cote) : 0); C.rang = k; C.arrive = F.tFin + 0.1 + 0.28 * k;
   });
 }
 /** Il est arrivé, il tient : la fête dure encore FETE.tient (sauf si quelqu'un l'a passée). */

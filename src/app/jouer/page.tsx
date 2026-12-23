@@ -700,12 +700,14 @@ export default function JouerPage() {
           deux joueurs dans les coins, comme un duel ; rien de tout cela pendant le jeu */}
       {etat && jeuCine && (etat.ralenti || plan || phase === "but") && !etat.pause && <Cinematique match={jeuCine} />}
       {/* (17/12) la diffusion : la carte du buteur en bas pendant la célébration ; le ralenti habillé (volet, « Ralenti »,
-          le duel buteur contre gardien) ; un volet quand le direct reprend ; l'homme du match à la fin */}
+          le duel buteur contre gardien) ; un volet quand le direct reprend ; l'homme du match à la fin.
+          (23/12) Le bandeau et le volet sont voisins : leurs clés portent un nom. Avec le seul numéro, le premier but et le
+          premier volet avaient la même (1), React en oubliait un, et la carte du buteur restait sur l'image jusqu'à la fin */}
       {etat && jeuCine && phase === "but" && !etat.ralenti && !etat.pause && dernierBut && !reduit && ralentiFiniPour !== etat.buts?.length && (
-        <TiersBut key={etat.buts?.length} but={dernierBut} photo={portrait} monCamp={monCamp} />
+        <TiersBut key={`but-${etat.buts?.length}`} but={dernierBut} photo={portrait} monCamp={monCamp} />
       )}
       {etat && jeuCine && etat.ralenti && <Ralenti but={dernierBut} photo={portrait} />}
-      {!!etat?.volet && !reduit && <Volet key={etat.volet} />}
+      {!!etat?.volet && !reduit && <Volet key={`volet-${etat.volet}`} />}
       {etat && jeuCine && phase === "fin" && !salon && !histoire && <FinDuMatch noirs={etat.noirs} blancs={etat.blancs} fiche={etat.fiche} buts={etat.buts ?? []} toi={jeuCine.joueursProfils[jeuCine.moi]} photo={portrait} />}
       {/* (22/12) la mi-temps : le score, les chiffres, les compositions, reprendre */}
       {etat && phase === "mitemps" && !compos && (

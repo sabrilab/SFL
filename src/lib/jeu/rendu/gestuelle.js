@@ -26,6 +26,7 @@ const lisse = (u) => (u <= 0 ? 0 : u >= 1 ? 1 : u * u * (3 - 2 * u));
 const OMEGA = 12;      // rad/s : une attitude passe à l'autre
 const MAIN = 17;       // rad/s : une main va à ce qu'elle touche, ou le quitte
 const PRISE = 11;      // rad/s : le buteur ouvre les bras à ses partenaires
+const AUTRUI = new Set(['sonDos', 'sonEpaule', 'saTete', 'saMain', 'sonDosFace', 'saPoitrine']); // (les mains qui tiennent un autre : tient)
 
 const NEUTRE = [[0, 16, 2, 22, 8, 0]];
 const COURT = [[0, 22, 2, 84, 16, 0]]; // le bras de la course, autour duquel il balance
@@ -232,7 +233,7 @@ const vide = () => Object.fromEntries(CLES.map((k) => [k, 0]));
  * repose les pieds après (un gardien : ses jambes viennent de son clip), le bassin ne bouge alors pas.
  * maj(e, dt, I) ; e : rendu/etat.js (humeur : { nom, age, c, autre }) ; I : { tete: { lacet, tangage } (là où il regarde), libre (0 : un
  * geste l'occupe), pieds [Vector3] (ses chevilles à l'image d'avant, dans le monde) }. Rend l'état (k : son poids ; doigts, index), ou null.
- * prendre(qui, dt) : ensuite, le buteur et ceux qui l'ont rejoint.
+ * prendre(e.prend, dt) : ensuite, le buteur et ceux qui l'ont rejoint.
  */
 export function creerGestuelle(perso, { fiches = null, bassin = true } = {}) {
   const TOUTES = fiches ? { ...ATTITUDES, ...fiches } : ATTITUDES;
@@ -319,12 +320,13 @@ export function creerGestuelle(perso, { fiches = null, bassin = true } = {}) {
       if (!lAutre()) return false;
       C.copy(i ? D : G).lerp(H, 0.12); C.y = (i ? D : G).y + 0.075; N.set(0, 1, 0).addScaledVector(av, -0.35); d.copy(av).addScaledVector(la, i ? 0.25 : -0.25); d.y -= 0.35; aPlat(i); pole.set(0, -0.8, 0).addScaledVector(la, i ? -0.8 : 0.8); return true;
     },
-    /** Sur le crâne, et la main frotte sans le quitter. */
-    saTete(i) {
+    /** Sur le crâne, du côté d'où je viens, et la main frotte sans le quitter (23/12 : le coude en bas ; levé, il me cachait le visage). */
+    saTete(i, sg) {
       if (!lAutre()) return false;
       const x = Math.sin(TAU * 2.4 * t); w.copy(H).multiplyScalar(-1).setY(0).normalize(); // (d'où je viens)
-      C.copy(H).addScaledVector(w, 0.045).addScaledVector(av, -0.035 + 0.028 * x); C.y += 0.222; N.set(0, 1, 0).addScaledVector(w, 0.42).addScaledVector(av, -0.22 + 0.2 * x); d.copy(w).multiplyScalar(-0.9).addScaledVector(av, 0.45); d.y -= 0.2; aPlat(i);
-      pole.set(0, -0.35, 0).addScaledVector(w, 0.9); return true;
+      N.copy(w).multiplyScalar(0.7).addScaledVector(av, -0.12 + 0.2 * x); N.y += 0.68; N.normalize();
+      C.copy(H).addScaledVector(N, 0.112); C.y += 0.128; d.copy(w).multiplyScalar(-0.62).addScaledVector(av, 0.16); d.y += 0.74; d.addScaledVector(N, -d.dot(N)); aPlat(i);
+      pole.set(sg * 0.45, -0.95, 0.1); return true;
     },
     /**
      * Sa main dans la sienne, les pouces en haut, comme au bras de fer : à mi-chemin des deux épaules droites (chacun trouve le même
@@ -433,28 +435,48 @@ export function creerGestuelle(perso, { fiches = null, bassin = true } = {}) {
     S.doigts[0] = x.fg * S.k; S.doigts[1] = x.fd * S.k; S.index[0] = clamp(x.ig, 0, 1) * S.k; S.index[1] = clamp(x.id, 0, 1) * S.k;
     return S;
   }
-  const prises = [{ w: 0, v: 0, qui: null, t: 0 }, { w: 0, v: 0, qui: null, t: 0 }];
+  const prises = [0, 1].map(() => ({ w: 0, v: 0, qui: null, cote: 1, o: 0, ov: 0 }));
+  const l = V(), n2 = V(), d2 = V(), B0 = V(), E = V(), q2 = Q(), ressort = (m, x, v, but, dt) => { const n = Math.max(1, Math.ceil(dt * 120)), h = dt / n; for (let q = 0; q < n && dt > 0; q++) { m[v] += (PRISE * PRISE * (but - m[x]) - 2 * PRISE * m[v]) * h; m[x] += m[v] * h; } m[x] = clamp(m[x], 0, 1); };
   /**
    * Ses partenaires sont sur lui : le buteur les prend par le cou, un bras à gauche, un à droite, quoi qu'il fasse à ce moment-là (les bras
-   * croisés, à genoux…). qui : [le corps à sa gauche, celui à sa droite], ou null. Rend le plus grand des deux poids.
+   * croisés, à genoux…). prend : { qui : [le corps à sa gauche, celui à sa droite], vient : [de combien un autre arrive de ce côté-là, 0 à 1] }
+   * (rendu/etat.js), ou null. Rend le plus grand des poids.
    */
-  function prendre(qui, dt) {
+  function prendre(prend, dt) {
     let k = 0;
     for (let i = 0; i < 2; i++) {
-      const m = prises[i], sg = i ? -1 : 1, b = qui?.[i] ?? null;
+      const m = prises[i], sg = i ? -1 : 1, b = prend?.qui[i] ?? null;
       if (b && m.w < 0.04) m.qui = b;
-      const but = b && m.qui === b ? 1 : 0, n = Math.max(1, Math.ceil(dt * 120)), h = dt / n;
-      for (let q = 0; q < n && dt > 0; q++) { m.v += (PRISE * PRISE * (but - m.w) - 2 * PRISE * m.v) * h; m.w += m.v * h; }
-      m.w = clamp(m.w, 0, 1); m.t += dt;
-      if (m.w <= 0.004 || !lAutre(m.qui)) continue;
-      // (à la base du cou, par derrière, les doigts qui retombent sur son épaule la plus loin ; plus bas que moi : la main dans son dos)
-      w.copy(G).add(D).multiplyScalar(0.5); C.copy(w); const y = clamp((C.y - 1.1) / 0.3, 0, 1); w.setY(0).normalize();
-      C.addScaledVector(w, 0.045).addScaledVector(av, -0.1); C.y += 0.05 * y - 0.05 * (1 - y); N.copy(av).multiplyScalar(-1); N.y += 0.9 * y; d.copy(w).addScaledVector(av, 0.12); d.y -= 0.16 * y; aPlat(i);
-      pole.set(sg * 0.25, 0.75, 0).addScaledVector(av, -0.75); pose.main(i, M, pole, qM, lisse(m.w)); k = Math.max(k, m.w);
+      const sur = b && m.qui === b; ressort(m, 'w', 'v', sur ? 1 : 0, dt); ressort(m, 'o', 'ov', sur ? 1 : lisse(prend?.vient[i] ?? 0), dt);
+      const p = Math.max(m.w, m.o); if (p <= 0.004) continue;
+      if (!k) pose.relire(); // (posé par sa fin de course, ou par-dessus sa foulée : ses épaules sont là où on les voit)
+      // (23/12 : le bras se lève quand il arrive, il passe dessous ; puis il retombe derrière lui. Avant, il lui traversait le visage)
+      pose.lieu(i ? 'rightarm' : 'leftarm', B0); B0.x += sg * 0.28; B0.y += 0.41; B0.z -= 0.11; d.set(sg * 0.45, 0.88, -0.1).normalize(); N.set(-sg * 0.3, 0, 1).normalize(); pose.mainVers(i, d, N, qM);
+      M.copy(B0); pole.set(sg * 0.35, 0.1, -0.9);
+      if (m.w > 0.004 && lAutre(m.qui)) {
+        // (de côté, épaule contre épaule, le bras passe derrière son cou et les doigts retombent sur son épaule la plus loin ; s'il me fait
+        // face, il passe par-dessus son épaule, celle de derrière, et la main se pose à plat dans son dos : elle dépassait dans le vide.
+        // Plus bas que moi : la main plus bas dans son dos)
+        w.copy(G).add(D).multiplyScalar(0.5); C.copy(w); const y = clamp((C.y - 1.1) / 0.3, 0, 1); w.setY(0).normalize();
+        const face = lisse(-1.25 * av.dot(w) - 0.1), u = lisse(m.w);
+        if (m.w < 0.1) m.cote = la.dot(w) * (1 - face) - 0.8 * la.z * face >= 0 ? 1 : -1;
+        l.copy(la).multiplyScalar(m.cote);
+        M.copy(C).addScaledVector(av, -0.105).addScaledVector(l, 0.04 + 0.05 * face); M.y += (0.06 + 0.045 * face) * y - 0.05 * (1 - y);
+        d.copy(l).multiplyScalar(0.92).addScaledVector(av, 0.1); d.y -= 0.35 * y; N.copy(av).multiplyScalar(0.75); N.y -= 0.65 * y;
+        d2.copy(l).multiplyScalar(-0.3).addScaledVector(av, -0.35); d2.y -= 0.8; n2.copy(av).multiplyScalar(0.9); n2.y -= 0.4;
+        d.normalize().lerp(d2.normalize(), face).normalize(); N.normalize().lerp(n2.normalize(), face); pose.mainVers(i, d, N, q2); qM.slerp(q2, u);
+        // (de la main levée à sa place, par derrière sa tête)
+        E.copy(M).addScaledVector(av, -0.17 * (1 - face)).addScaledVector(l, 0.17 * face); E.y += 0.27;
+        M.multiplyScalar(u * u).addScaledVector(E, 2 * u * (1 - u)).addScaledVector(B0, (1 - u) * (1 - u));
+        pole.lerp(n2.set(sg * 0.1, 0.35 * face - 0.3 * (1 - face), -1), u);
+      }
+      pose.main(i, M, pole, qM, lisse(p)); k = Math.max(k, p);
     }
     return k;
   }
   /** Le poids de chaque prise (les doigts s'ouvrent). */
-  const prise = (i) => prises[i].w;
-  return { maj, prendre, prise, etat: S };
+  const prise = (i) => Math.max(prises[i].w, prises[i].o);
+  /** De combien cette main tient un autre joueur, 0 à 1 : son bras s'appuie contre lui, il ne s'en écarte pas (rendu/corps-a-corps.js). */
+  const tient = (i) => Math.max(prises[i].w, mains[i].ou && AUTRUI.has(mains[i].ou) ? mains[i].w * S.k : 0);
+  return { maj, prendre, prise, tient, etat: S };
 }

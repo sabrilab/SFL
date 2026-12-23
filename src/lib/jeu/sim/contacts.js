@@ -20,7 +20,7 @@
 //     l'arbitre laisse l'avantage (monde.js, pasAvantage) : si l'équipe fautée garde ou reprend la balle dans les 2,5 s, le jeu continue,
 //     sinon coup franc au point de la faute.
 import { CORPS as C, BALLON, BALLE_CORPS as BC, BX, BZ, JEU, DUELS } from './constantes.js';
-import { tomber, trebucher, genreChute, clamp, libre } from './corps.js';
+import { tomber, trebucher, genreChute, clamp, duree, libre, hancheDe } from './corps.js';
 import { enPrise, pasControle, aimantee, rencontre, vaJouer } from './gestes.js';
 import { annoncer, arrivee } from './foulee.js';
 import { pasEpaules } from './epaule.js';
@@ -92,12 +92,18 @@ function ecarter(A, B, nx, nz, corr, pa, pb) {
   A.p.x += ca.x; A.p.z += ca.z; B.p.x += cb.x; B.p.z += cb.z;
 }
 
+/**
+ * Au sol, ou en plein relevé : un obstacle bas, que les autres enjambent. (23/12) Celui qui tombe encore, le bassin au-dessus de 0,6 m, est
+ * toujours un corps : le défenseur qui venait de le contrer lui passait au travers, poitrine contre poitrine, pendant un tiers de seconde.
+ */
+const aTerre = (j) => j.mode === 'releve' || (j.mode === 'sol' && !(j.g?.type === 'chute' && hancheDe(j.g) > 0.6));
+
 /** Deux passes de plus sur les positions seules : trois corps serrés (contre un panneau) se démêlent ensemble. */
 export function demeler(m) {
   const J = m.joueurs;
   for (let it = 0; it < 2; it++) for (let a = 0; a < J.length; a++) for (let c = a + 1; c < J.length; c++) {
     const A = J[a], B = J[c];
-    if (A.absent || B.absent || A.mode === 'sol' || B.mode === 'sol' || A.mode === 'releve' || B.mode === 'releve') continue;
+    if (A.absent || B.absent || aTerre(A) || aTerre(B)) continue;
     let nx = B.p.x - A.p.x, nz = B.p.z - A.p.z;
     // (23/12 : deux partenaires qui se prennent dans les bras se serrent plus près, sim/fete.js ; deux adversaires qui se checkent, sim/final.js)
     const amis = B.e === A.e || (A.serreQui === B.i && B.serreQui === A.i);
@@ -155,6 +161,84 @@ export function pasCorpsACorps(m, dt) {
   pasPaires(m, dt);
   tirages(m, dt);
   demeler(m);
+  pasReleves(m, dt);
+  pasCouches(m, dt);
+}
+
+/**
+ * (23/12, « une grosse passe globale de naturalité ») Au sol, on l'enjambe ; à mesure qu'il se redresse, il reprend sa place : lui et
+ * celui qui est au-dessus de lui s'écartent, et son élan ne le porte plus dans ses jambes. C'est surtout l'autre qui fait un pas de
+ * côté (lui a les mains et les pieds plantés), sauf s'il a la balle, et pas du tout s'il est en plein geste. Avant, sa tête montait dans le
+ * ventre de l'autre, puis il en sortait d'un coup une fois debout.
+ */
+const RELEVE = { sol: 0.42, de: 0, long: 0.55, vite: 2.2 }; // m : entre deux axes quand il est au sol ; la part du relevé où il commence à prendre sa place, et le temps qu'il y met ; m/s
+function pasReleves(m, dt) {
+  for (const R of m.joueurs) {
+    if (R.absent || R.mode !== 'releve' || !R.g) continue;
+    const g = R.g, D = g.donnees, fin = D?.releve ? D.debout : (D?.debout ?? 0.9) * duree(g.nom);
+    const u = clamp(((g.t - g.debut) / Math.max(0.05, fin - g.debut) - RELEVE.de) / RELEVE.long, 0, 1), k = u * u * (3 - 2 * u), rr = RELEVE.sol + (2 * C.rayon - RELEVE.sol) * k;
+    for (const o of m.joueurs) {
+      if (o === R || o.absent || o.mode === 'sol' || o.mode === 'releve') continue;
+      let nx = o.p.x - R.p.x, nz = o.p.z - R.p.z;
+      const d = hypot(nx, nz);
+      if (d >= rr + 0.25) continue;
+      if (d < 1e-3) { nx = cos(R.cap); nz = -sin(R.cap); } else { nx /= d; nz /= d; }
+      // (son élan s'arrête à ses jambes, et l'autre ne marche pas dans lui)
+      const jeu = Math.max(0, d - rr) * C.amorti;
+      bloquer(R, nx, nz, Math.max(0, o.v.x * nx + o.v.z * nz) + jeu);
+      const vers = -(o.v.x * nx + o.v.z * nz) - jeu;
+      if (vers > 0 && o.mode === 'loco') { const p = Math.min(vers, k * C.a0 * 2 * dt); o.v.x += p * nx; o.v.z += p * nz; }
+      if (d >= rr) continue;
+      const pris = o.mode !== 'loco' || o.gardien ? 0 : m.balle.possesseur === o.i ? 0.35 : 0.7;
+      ecarter(R, o, nx, nz, Math.min(RELEVE.vite * dt, rr - d), 1 - pris, pris);
+    }
+  }
+}
+
+/**
+ * (23/12) Couché, il est un obstacle bas, long comme lui, de la tête aux pieds. Qui marche ne marche pas dessus : il s'arrête au bord, ou en
+ * fait le tour par le bout où il va déjà ; un geste lancé (un tacle debout) ne le porte pas sur lui non plus. Qui court l'enjambe : le rendu
+ * lève ses pieds (rendu/enjamber.js). Le porteur aussi, à toute allure : sa main ne bute pas sur un corps. Avant, on lui piétinait la poitrine.
+ */
+const COUCHE = {
+  dos: [-0.5, 0.85], ventre: [-0.9, 0.5],   // m, le long de son cap : la tête et les pieds d'un joueur sur le dos ou le côté, puis sur le ventre
+  bas: [0.3, 0.6],                          // m : le bassin sous 0,3, il est couché ; au-dessus de 0,6, il tombe encore
+  large: 0.36, jambes: 0.5, zone: 0.3,      // m : du milieu du corps à celui qui est à côté, au buste puis à ses jambes, écartées ; et où celui-ci ralentit déjà
+  marche: 2.2, course: 3.6, vite: 1.6,      // m/s : jusque-là il en fait le tour ; à partir de là il l'enjambe ; le pas de côté
+};
+const VENTRE = new Set(['fall_trip', 'getup_ventre']);
+function pasCouches(m, dt) {
+  for (const A of m.joueurs) {
+    if (A.absent || (A.mode !== 'sol' && A.mode !== 'releve') || !A.g) continue;
+    // (en pleine glissade, c'est le tacle qui décide : tacles.js)
+    const bas = (1 - clamp((hancheDe(A.g) - COUCHE.bas[0]) / (COUCHE.bas[1] - COUCHE.bas[0]), 0, 1)) * (1 - clamp(hypot(A.v.x, A.v.z) - 1, 0, 1));
+    if (bas <= 0) continue;
+    const ventre = VENTRE.has(A.g.nom), [l0, l1] = ventre ? COUCHE.ventre : COUCHE.dos, fx = sin(A.cap), fz = cos(A.cap);
+    for (const o of m.joueurs) {
+      if (o === A || o.absent || o.serre || o.mode === 'sol' || o.mode === 'releve' || m.balle.possesseur === o.i) continue;
+      const dx = o.p.x - A.p.x, dz = o.p.z - A.p.z, k = bas * (1 - clamp((hypot(o.v.x, o.v.z) - COUCHE.marche) / (COUCHE.course - COUCHE.marche), 0, 1));
+      if (dx * dx + dz * dz > 2.6 || k <= 0) continue;
+      const l = clamp(dx * fx + dz * fz, l0, l1), large = COUCHE.large + (COUCHE.jambes - COUCHE.large) * clamp((ventre ? -l : l) / 0.25, 0, 1);
+      let nx = dx - l * fx, nz = dz - l * fz;
+      const d = hypot(nx, nz);
+      if (d >= large + COUCHE.zone) continue;
+      if (d < 1e-3) { const c = o.v.x * fz - o.v.z * fx < 0 ? -1 : 1; nx = c * fz; nz = -c * fx; } else { nx /= d; nz /= d; }
+      const jeu = Math.max(0, d - large) * C.amorti;
+      if (o.mode === 'geste') { bloquer(o, -nx, -nz, (1 - k) * 9 + jeu); continue; }
+      const vers = -(o.v.x * nx + o.v.z * nz) - jeu;
+      if (vers > 0 && o.mode === 'loco') { const p = Math.min(vers, k * C.a0 * 2 * dt); o.v.x += p * nx; o.v.z += p * nz; }
+      // (il veut aller derrière : il longe le corps, du côté où il allait, et tourne au bout)
+      const it = o.chasse > 0 ? o.ch : o.int, w = it && it.allure > 0.08 ? hypot(it.dx, it.dz) : 0;
+      if (w > 0 && (it.dx * nx + it.dz * nz) / w < -0.35 && contourne(m, o)) {
+        const le = (it.dx * fx + it.dz * fz) / w, bout = Math.abs(le) > 0.2 ? le : l1 - l < l - l0 ? 1 : -1;
+        const G = o.autourDe?.o === A.i && m.t - o.autourDe.t < 0.3 ? o.autourDe : (o.autourDe = { o: A.i, s: (-nz * fx + nx * fz) * bout >= 0 ? 1 : -1, t: m.t });
+        G.t = m.t;
+        const e = 0.6 * clamp((large + 0.06 - d) / 0.12, -0.3, 1);
+        o.autour = 2; o.autourH = atan2(-nz * G.s + e * nx, nx * G.s + e * nz);
+      }
+      if (d < large) ecarter(A, o, nx, nz, Math.min(COUCHE.vite * k * dt, large - d), 0, 1);
+    }
+  }
 }
 
 /**
@@ -204,7 +288,7 @@ function pasPaires(m, dt) {
     const A = J[a], B = J[c];
     if (A.absent || B.absent) continue;
     // au sol (et pendant le relevé), on n'est plus qu'un obstacle bas : les autres l'enjambent
-    if (A.mode === 'sol' || B.mode === 'sol' || A.mode === 'releve' || B.mode === 'releve') continue;
+    if (aTerre(A) || aTerre(B)) continue;
     let nx = B.p.x - A.p.x, nz = B.p.z - A.p.z;
     const d = hypot(nx, nz);
     if (d >= rr + C.amortiZone || d < 1e-6) continue;
@@ -247,6 +331,7 @@ function pasPaires(m, dt) {
     if (m.t - H.t > 0.12) { H.j = H.a = H.b = 0; H.dit = false; }
     H.t = m.t; H.j += jn;
     A.corpsT = B.corpsT = m.t; // (pour le rendu : c'est l'autre qui l'arrête, pas ses jambes)
+    if (A.mode === 'sol' || B.mode === 'sol') continue; // (23/12 : l'un tombe contre l'autre ; il ne l'emporte pas dans sa chute)
     // un choc fort déséquilibre
     // (entre coéquipiers, on s'évite : moitié moins)
     const f = A.e === B.e ? 0.5 : 1;

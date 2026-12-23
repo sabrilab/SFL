@@ -30,6 +30,29 @@ function suivre(R, cle, cible, dt, w) {
   return x;
 }
 
+const T0 = new THREE.Vector3(), T1 = new THREE.Vector3(), sur = { T: new THREE.Vector3(), u: new THREE.Vector3(), d: new THREE.Vector3(), q: new THREE.Quaternion() }, mP = new THREE.Matrix4();
+/**
+ * (23/12) Le torse de l'autre tel qu'il est dessiné, à cette part du chemin de son bassin à son cou : vu de perso (m : sa gauche, le haut, devant ;
+ * capV, son cap affiché). Penché, il a la poitrine à vingt centimètres de l'aplomb de ses pieds : la main la visait là, et y entrait.
+ */
+function torseDe(autre, perso, capV, part, out) {
+  const o = autre?.os, pere = perso.racine?.parent; if (!o?.hips || !o.neck) return null;
+  T0.setFromMatrixPosition(o.hips.matrixWorld).lerp(T1.setFromMatrixPosition(o.neck.matrixWorld), part);
+  if (pere) T0.applyMatrix4(mP.copy(pere.matrixWorld).invert());
+  T0.sub(perso.racine.position);
+  const s = Math.sin(capV), c = Math.cos(capV);
+  return out.set(T0.x * c - T0.z * s, T0.y, T0.x * s + T0.z * c);
+}
+const PAUME = { torse: 0.125, epais: 0.03, long: 0.085 }; // m : du milieu du torse au maillot ; de l'axe de la main à la paume ; du poignet au milieu de la paume
+/** Sa main i posée à plat sur ce torse, les doigts vers le haut et le dehors : le poignet dans M, l'orientation rendue (sur.q). ep : son épaule. */
+function paumeSur(pose, i, T, ep, M) {
+  const { u, d, q } = sur, sg = i ? -1 : 1;
+  u.copy(T).sub(ep); u.y = 0; u.normalize();
+  d.set(sg * u.z * 0.5 + u.x * 0.12, 0.8, -sg * u.x * 0.5 + u.z * 0.12).normalize();
+  M.copy(T).addScaledVector(u, -(PAUME.torse + PAUME.epais)).addScaledVector(d, -PAUME.long);
+  return pose.mainVers(i, d, u, q);
+}
+
 /** Les réglages (mètres, degrés). */
 export const GARDE_CORPS = {
   vite: [4.3, 5.6],                 // m/s : au-delà, il court encore ; la garde vient quand il a freiné
@@ -40,7 +63,7 @@ export const GARDE_CORPS = {
   pied: 17, piedOuv: 21,            // les pieds ouverts ; celui de derrière regarde où il va
   talon: 19,                        // le pied sur l'avant (jambes.js en retire 7°)
   appui: 0.1,                       // et de combien il va plus loin que sa place pour prendre un freinage
-  main: { haut: 1.16, torse: 0.13, bras: [0.44, 0.7] }, // dans le dos d'un porteur qui protège : sa main sur lui, à cette hauteur, à tant de son axe ; et la portée du bras
+  main: { haut: 1.16, torse: 0.13, part: 0.66, bras: [0.44, 0.7] }, // dans le dos d'un porteur qui protège : sa main sur lui, à cette hauteur, à tant de son axe ; et la portée du bras
   // un petit pont (sim/pont.js) : ses pieds s'écartent de tant, il tombe sur ses jambes, se plie et la cherche entre ses pieds, les bras écartés
   pont: { large: 0.17, bas: 0.055, buste: 27, tete: 46, bras: 34, ferme: 0.1 },
 };
@@ -151,8 +174,10 @@ export function creerCorpsGarde(perso) {
       R.dosL = x * cv - z * sv; R.dosF = x * sv + z * cv;
     }
     if (wD > 0.01 && R.dosL != null) {
-      const i = R.dosI, sg = i ? -1 : 1; M.set(R.dosL + sg * 0.05, K.main.haut, R.dosF); pose.lieu(i ? 'rightarm' : 'leftarm', ep);
-      pose.main(i, M, pole.set(sg * 0.9, -0.35, -0.2), Math.atan2(R.dosL, R.dosF), wD * (1 - lisse((M.distanceTo(ep) - K.main.bras[0]) / (K.main.bras[1] - K.main.bras[0]))));
+      const i = R.dosI, sg = i ? -1 : 1, T = D?.autre ? torseDe(D.autre, perso, I.capV, K.main.part, sur.T) : null;
+      M.set(R.dosL + sg * 0.05, K.main.haut, R.dosF); pose.lieu(i ? 'rightarm' : 'leftarm', ep);
+      const lac = T ? paumeSur(pose, i, T, ep, M) : Math.atan2(R.dosL, R.dosF);
+      pose.main(i, M, pole.set(sg * 0.9, -0.35, -0.2), lac, wD * (1 - lisse((M.distanceTo(ep) - K.main.bras[0]) / (K.main.bras[1] - K.main.bras[0]))));
     }
     if (k < 0.999) { for (let i = 0; i < os.length; i++) os[i].quaternion.slerp(q0[i], 1 - k); hanches.position.lerp(p0, 1 - k); }
     corps.rotation.x *= 1 - k; corps.rotation.z *= 1 - k; corps.position.y *= 1 - k; corps.position.z *= 1 - k;
@@ -247,7 +272,7 @@ export const BOUCLIER_CORPS = {
   large: 0.245, etage: 0.075, pied: 13, talon: 6, // les appuis : larges, le pied éloigné (la balle) devant
   proche: { ouvert: 58, devant: -26, coude: 74, dedans: 4 }, // le bras qui tient l'autre, avant de le trouver…
   loin: { ouvert: 47, devant: 12, coude: 66, dedans: 10 },   // … et celui qui équilibre
-  main: [0.36, 0.72], haut: 1.13, torse: 0.17, // à cette distance de l'épaule, sa main se pose sur sa poitrine, à tant de son axe
+  main: [0.36, 0.72], haut: 1.13, torse: 0.17, part: 0.7, // à cette distance de l'épaule, sa main se pose sur sa poitrine, à tant de son axe
   coup: 1.35, dure: 0.55, cou: 62, // tous les tant, un coup d'œil par-dessus l'épaule
 };
 
@@ -298,9 +323,10 @@ export function creerCorpsBouclier(perso) {
     // la main du côté de l'autre le trouve : sur sa poitrine, le coude levé vers l'arrière
     const i = c > 0 ? 0 : 1; pose.lieu(i ? 'rightarm' : 'leftarm', ep);
     M.set(ol - (ol / D) * K.torse, K.haut, of - (of / D) * K.torse);
+    const Lui = B?.autre ? torseDe(B.autre, perso, I.capV, K.part, sur.T) : null, lac = Lui ? paumeSur(pose, i, Lui, ep, M) : Math.atan2(ol, of) + c * 25 * DEG;
     const L = M.distanceTo(ep), w = etat.main = suivre(R, `m${i}`, B ? 1 - lisse((L - K.main[0]) / (K.main[1] - K.main[0])) : 0, dt, 13);
     R[`m${1 - i}`] = R[`m${1 - i}V`] = 0;
-    if (w > 0.01) pose.main(i, M, pole.set(c * 0.7, 0.35, 0.35), Math.atan2(ol, of) + c * 25 * DEG, w);
+    if (w > 0.01) pose.main(i, M, Lui ? pole.set(c * 0.8, -0.1, 0.5) : pole.set(c * 0.7, 0.35, 0.35), lac, w);
     if (k < 0.999) { for (let n = 0; n < os.length; n++) os[n].quaternion.slerp(q0[n], 1 - k); hanches.position.lerp(p0, 1 - k); }
     corps.rotation.x *= 1 - k; corps.rotation.z *= 1 - k; corps.position.y *= 1 - k; corps.position.z *= 1 - k;
     return J;

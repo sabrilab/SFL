@@ -29,7 +29,7 @@ export const PENTES = {
   dosPousse: 0.22, dosFrein: 0.24,              // le buste, au-dessus : il s'engage au départ ; il se replie quand les jambes freinent
   depart: 40 * DEG, course: 12 * DEG, engage: 0.55, // le buste dans la capture du départ ; ce qu'on en garde lancé ; et de plus, par rad d'équilibre
   assisCoupe: 0.11, assisFrein: 0.12, assisDepart: 0.03, // m : le bassin qui descend
-  brasCoupe: 40 * DEG, brasFrein: 26 * DEG,     // les bras qui s'ouvrent
+  brasCoupe: 28 * DEG, brasFrein: 16 * DEG,     // les bras qui s'ouvrent
 };
 
 /**
