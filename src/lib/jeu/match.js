@@ -99,6 +99,8 @@ import { creerLecteur, oublierLecteur, lireGesteStick } from './entrees/geste-st
 import { CHECK_TELE, COUPE_TELE, creerCameraTele, majCameraTele, poserFoyer, duelPresDuBut, tailleBallon } from './rendu/camera.js';
 import { creerTampon, enregistrer, lireTampon, creerRalenti, armerRalenti, suivreRalenti, lancerRalenti, simGelee, passerRalenti, avancerRalenti, dureeRalenti, cameraPlan, viderTampon } from './rendu/ralenti.js';
 import { creerOmbres, creerMarques, creerFilet, creerImpacts } from './rendu/effets.js';
+import { creerCorpsACorps } from './rendu/corps-a-corps.js';
+import { creerEnjamber } from './rendu/enjamber.js';
 import { creerChoc, creerPeau, creerTrace } from './rendu/ballon-choc.js';
 import { creerChute } from './rendu/chute.js';
 import { creerSon, planSons, niveauFoule } from './rendu/son.js';
@@ -439,6 +441,8 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, equ
   const bVue = { x: 0, y: R, z: 0 }; // le centre du ballon affiché (repère du jeu)
   // (lot 4) les ombres de contact (un seul maillage instancié), l'herbe qui marque, le filet qui bouge, le son
   const ombres = creerOmbres(monde, vus.length);
+  const mainsSurCorps = creerCorpsACorps(), sautent = (i) => tousSautent || !!sautes[i];
+  const couches = creerEnjamber();
   const marques = creerMarques(monde);
   // (bola-app#32, lot C) le vrai filet des buts (rendu/effets.js) : construit sur le cadre, une toile que la balle pousse
   const filet = creerFilet(monde, pl.scene);
@@ -1107,6 +1111,7 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, equ
     bVue.x = bInterp.x; bVue.y = bInterp.y + dyB; bVue.z = bInterp.z;
     // (23/12) frappé, il s'écrase sur le pied et y reste un centième de seconde (rendu/ballon-choc.js)
     choc.retenir(E, tB, R * kBalle, bVue); bVue.y = Math.max(R + dyB, bVue.y);
+    couches.maj(vus, M.joueurs); // (23/12) ceux qui sont au sol : les autres les enjambent (rendu/enjamber.js)
     for (let i = 0; i < vus.length; i++) {
       const v = vus[i], j = M.joueurs[i], I = v.interp;
       joueurInterpole(bc, i, I);
@@ -1120,9 +1125,13 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, equ
       const e = etatAnim(M, j, I, p, bVue, v.cache, R * kBalle, dyB);
       if (e.humeur) e.humeur.autre = e.humeur.i != null ? vus[e.humeur.i]?.perso ?? null : null; // (23/12) celui qu'il prend par l'épaule
       if (e.prend) for (let q = 0; q < 2; q++) e.prend.qui[q] = vus[e.prend.i[q]]?.perso ?? null;
+      if (e.bouclier) e.bouclier.autre = vus[e.bouclier.i]?.perso ?? null; // (23/12) … celui qu'il tient à distance, et celui dont il touche le dos
+      if (e.contreDos) e.contreDos.autre = vus[e.contreDos.i]?.perso ?? null;
+      { const h = v.perso.os.hips.matrixWorld.elements; e.enjambe = couches.pour(i, h[12], h[14]); }
       v.anim.maj(e, dt);
-      v.perso.majTissu?.(saut ? 0 : dt); // (23/12) le maillot et le short suivent le corps, une fois ses os posés (personnage.js)
     }
+    mainsSurCorps.maj(vus, dt, sautent); // (23/12) la main de l'un se pose sur l'autre, elle n'y entre plus (rendu/corps-a-corps.js)
+    for (let i = 0; i < vus.length; i++) vus[i].perso.majTissu?.(sautes[i] ? 0 : dt); // (23/12) le maillot et le short suivent le corps, une fois ses os posés (personnage.js)
     mainsSaut = -1; tousSautent = false;
     choc.caler(E, tB, R * kBalle, bVue, E ? vus[E.j]?.perso : null);
     bInterp.x = bVue.x; bInterp.y = Math.max(R, bVue.y - dyB); bInterp.z = bVue.z; bVue.y = bInterp.y + dyB;
@@ -1134,7 +1143,7 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, equ
     balle.userData.peau.maj(choc.forme, balle.quaternion);
     balle.visible = true;
     if (vitrineActive()) poserVitrine();
-    ombres.maj(vus, bInterp, false, kBalle);
+    ombres.maj(vus, bInterp, false, kBalle, pl.pelouse?.hauteur);
     pl.capsules?.maj(vus, balle.visible ? versMondeJeu(bVue, w) : null, R * kBalle);
     // l'herbe qui marque : les corps qui glissent, et les crampons d'un appui fort (un nouvel appui de la sim)
     appuis.length = 0;
@@ -1164,6 +1173,7 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, equ
       if (i === a) { r.visible = true; r.position.set(vitrine.pote ? -ECART_V : 0, 0, 0); r.rotation.y = vitrine.pote ? 0.18 : 0; }
       else if (i === b && vitrine.pote) { r.visible = true; r.position.set(ECART_V, 0, 0); r.rotation.y = -0.18; }
       else r.visible = false;
+      if (r.visible) r.updateMatrixWorld(true); // (23/12 : les ombres lisent les os ; elles restaient à sa place du coup d'envoi, et il flottait)
     }
     balle.visible = false;
   }
@@ -1507,7 +1517,7 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, equ
     camera.lookAt(versMondeJeu(camR.regard, w));
     renderer.toneMappingExposure = expoBase * (1 - o.noir);
     flou.force = camR.net ? 1 : 0; flou.net = camR.net || 4; flou.rayon = camR.flou;
-    ombres.maj(vus, balle.position, true, kBalle);
+    ombres.maj(vus, balle.position, true, kBalle, pl.pelouse?.hauteur);
     pl.capsules?.maj(vus, versMondeJeu(balle.position, w), R * kBalle);
     filet?.suivre(balle.position, o.t);
     peindreEcran(`${etat.noirs}-${etat.blancs}-${horlogeTexte(etat.reste)}`, etat.noirs, etat.blancs, horlogeTexte(etat.reste));

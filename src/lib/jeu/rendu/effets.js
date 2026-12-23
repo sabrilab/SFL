@@ -103,9 +103,11 @@ export function creerOmbres(parent, n) {
     /**
      * vus : les joueurs (perso, visibles) ; balle {x,y,z} ; après la pose des os de l'image. Les matrices des os sont
      * celles que l'animateur vient de calculer (il les remet à jour pour ses IK) ; majMatrices : les recalculer d'abord
-     * (le ralenti, qui pose les os lui-même) ; k : la taille affichée du ballon (camera.js tailleBallon).
+     * (le ralenti, qui pose les os lui-même) ; k : la taille affichée du ballon (camera.js tailleBallon) ; y : la hauteur de
+     * l'herbe à cette image (23/12 : posées à 4 cm du sol, elles glissaient derrière les pieds dès que la caméra descendait).
      */
-    maj(vus, balle, majMatrices = false, k = 1) {
+    maj(vus, balle, majMatrices = false, k = 1, y = 0.036) {
+      im.position.y = y + 0.004;
       for (let n = 0; n < vus.length; n++) {
         const v = vus[n], os = v.perso.os, i = n * 3;
         if (!v.perso.racine.visible || !os.hips) { op[i] = op[i + 1] = op[i + 2] = 0; bassins[n] = null; pieds[n] = null; continue; }
@@ -121,12 +123,12 @@ export function creerOmbres(parent, n) {
         formeOmbres(h, pg, pd, tete, forme);
         const B = (bassins[n] ??= { x: 0, y: 0, z: 0 }); B.x = h.x; B.y = h.y; B.z = h.z;
         const bas = pg.y <= pd.y ? pg : pd, Pd = (pieds[n] ??= { x: 0, z: 0, ang: 0 }); Pd.x = bas.x; Pd.z = bas.z; Pd.ang = Math.atan2(bas.ax, bas.az);
-        poser(i, forme[0], forme[1], forme[2], forme[3], forme[4], forme[5], 0.04);
-        poser(i + 1, forme[6], forme[7], forme[8], forme[9], forme[10], forme[11], 0.041);
-        poser(i + 2, forme[12], forme[13], forme[14], forme[15], forme[16], forme[17], 0.041);
+        poser(i, forme[0], forme[1], forme[2], forme[3], forme[4], forme[5], 0);
+        poser(i + 1, forme[6], forme[7], forme[8], forme[9], forme[10], forme[11], 0.001);
+        poser(i + 2, forme[12], forme[13], forme[14], forme[15], forme[16], forme[17], 0.001);
       }
       const j = vus.length * 3, hb = Math.max(0, balle.y - 0.11);
-      poser(j, balle.x, balle.z, 0.36 * k + hb * 0.12, 0.36 * k + hb * 0.12, 0, 0.75 * Math.max(0.15, 1 - hb / 3), 0.045);
+      poser(j, balle.x, balle.z, 0.36 * k + hb * 0.12, 0.36 * k + hb * 0.12, 0, 0.75 * Math.max(0.15, 1 - hb / 3), 0.005);
       im.instanceMatrix.needsUpdate = true; attr.needsUpdate = true;
     },
     liberer() { geo.dispose(); mat.uniforms.map.value.dispose(); mat.dispose(); im.removeFromParent(); },

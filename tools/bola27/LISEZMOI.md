@@ -959,6 +959,33 @@ Demande de Bola (vocal, 23/12) : « des animations similaires à FC Mobile et à
   `tousSautent`, match.js) ; quand il court, ses yeux sont ceux des joueurs de champ (`creerYeux`).
 - Empreinte de la graine 7 à cette passe : `98719f74`.
 
+## Les corps qui se touchent (23/12/2026)
+
+Suite de « une grosse passe globale de naturalité, d'humain » : tout le jeu revu de près, geste par geste, et ce qui faisait encore jouet.
+
+- **Les pieds dans l'herbe.** Les ombres, les marques et le ballon lisent les matrices des os : elles doivent être finies quand `anim.maj`
+  rend la main, et à nouveau si on déplace une `racine` après (`poserVitrine`, match.js). Les pieds étaient en retard, l'ombre tombait à
+  13 cm du pied. La pelouse a deux hauteurs (`PIED`, `DEBOUT`, rendu/pelouse.js) : vue de près, les brins debout, le plan descend et les
+  crampons sont dedans ; les ombres de contact se posent à `pelouse.hauteur` + 4 mm (rendu/effets.js). Debout au repos, le bassin
+  descend plutôt que de lever le talon (`debout`, rendu/jambes.js).
+- **Les bras** : l'écart des façons de courir (`FACONS`, rendu/demarche.js) et de l'élan (`PENTES`, rendu/elan.js), réglé sur les captures
+  (19 à 26° au trot et à l'allure) ; les deux ajoutés donnaient jusqu'à 50°.
+- **La main sur l'autre** (`rendu/corps-a-corps.js`, une fois TOUS les joueurs posés) : un avant-bras qui entre dans un corps voisin en
+  ressort, du côté de sa propre épaule. Dans les duels, la main vise le torse dessiné (`torseDe`, `paumeSur`, rendu/duels.js), pas la place
+  du joueur dans la simulation. Un bras qui tient quelqu'un (`anim.tient(i)`) reste contre lui.
+- **Un joueur couché** (`pasCouches`, `COUCHE`, sim/contacts.js) : celui qui marche en fait le tour ; à partir de 3,6 m/s il passe
+  par-dessus, le rendu lève et replace ses pieds (`rendu/enjamber.js`, `ctx.enjambe` dans rendu/jambes.js). Celui qui se relève reprend sa
+  place (`pasReleves`) ; celui qui tombe est encore un corps tant que son bassin est au-dessus de 0,6 m (`aTerre`).
+- **L'accolade du but** : les partenaires à 48 cm d'axe en axe (`PLACES`, `FETE.serre`, sim/fete.js) ; le buteur lève le bras quand l'un
+  arrive (`prend.vient`, rendu/etat.js), puis le lui passe derrière le cou (`prendre`, rendu/gestuelle.js). Qui dessine par-dessus une pose
+  faite par un autre module appelle d'abord `pose.relire()` : sans elle, la main partait d'épaules imaginaires, dans le vide.
+- **La carte du buteur** restait sur l'image après le premier but, jusqu'à la fin : dans page.tsx, le bandeau et le volet étaient deux
+  voisins de même clé. Les clés portent maintenant un nom.
+- **Les bancs** : `npx tsx tools/jeu-banc-corps.ts` (20 s : os à jour, corps qui se touchent, talons au repos, joueur couché, accolade ;
+  `--detail` pour les pires cas) ; `node tools/bola27/essais/apres-but.mjs` (la page après deux buts, 15 s). À l'écran :
+  `__bolaJeu._test.scenario('enjambe')`.
+- Empreinte de la graine 7 à cette passe : `859fdc34`.
+
 ## Les jongles avec le ballon du match (22/12/2026)
 
 Sabri : « le gameplay, il doit être unifié partout […] aussi dans les mini-jeux ». `src/lib/jeu/sim/jongle.js` (pur) dit où le

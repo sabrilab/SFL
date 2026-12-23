@@ -32,10 +32,12 @@ function regardFete(M, j, out) {
 
 /** Les partenaires qui tiennent déjà le buteur j, un de chaque côté (celui de derrière reste derrière). */
 function partenairesSurLui(M, j, I, out) {
-  const cs = Math.cos(I.cap), sn = Math.sin(I.cap), D = out.d;
-  out.i[0] = out.i[1] = -1; D[0] = D[1] = 9;
+  const cs = Math.cos(I.cap), sn = Math.sin(I.cap), D = out.d, V = out.vient;
+  out.i[0] = out.i[1] = -1; D[0] = D[1] = 9; V[0] = V[1] = 0;
   for (const C of M.fete.copains ?? []) {
     const o = M.joueurs[C.i], dx = o.p.x - j.p.x, dz = o.p.z - j.p.z, l = dx * cs - dz * sn, f = dx * sn + dz * cs, d = Math.hypot(dx, dz), i = l > 0 ? 0 : 1;
+    // (il arrive à sa place de ce côté-là : le bras se lève et le laisse passer dessous ; 23/12)
+    if (!C.la) { const cote = Math.sin(M.fete.cam + C.a - I.cap); if (d < 1.5 && Math.abs(cote) > 0.5) { const q = cote > 0 ? 0 : 1; V[q] = Math.max(V[q], Math.min(1, (1.5 - d) / 0.5)); } }
     if (!C.la || Math.abs(l) < 0.34 || f < -0.55 || d > 0.95 || d >= D[i]) continue;
     out.i[i] = C.i; D[i] = d;
   }
@@ -142,7 +144,7 @@ export function etatAnim(M, j, I, porteur, balle, cache, rayon = 0.11, dy = 0) {
   e.reflexe = rx ? Object.assign((cache.rx ??= {}), rx, { id: rx.t0, age: M.t - rx.t0 - (I.retard ?? 0) }) : null;
   const dph = vie ? foulee(M, j) : 0; if (dph) e.phase = (j.phase + dph + 2) % 2; // (en course, le pied qu'il a tendu s'est posé avant son heure)
   // (et le buteur, ses partenaires sur lui : qui est à sa gauche, à sa droite ; -1 : personne)
-  e.prend = M.fete && M.fete.j === j.i && M.fete.etape >= 2 ? partenairesSurLui(M, j, I, (cache.prend ??= { i: [-1, -1], d: [9, 9], qui: [null, null] })) : null;
+  e.prend = M.fete && M.fete.j === j.i && M.fete.etape >= 2 ? partenairesSurLui(M, j, I, (cache.prend ??= { i: [-1, -1], d: [9, 9], qui: [null, null], vient: [0, 0] })) : null;
   e.arme = j.arme ?? null; // (22/12) arrêté, il charge sa frappe : le pied qui attend derrière (sim/gestes.js, armer)
   e.heurte = M.t - (j.corpsT ?? -9) < 0.03; // (22/12) un autre corps le touche et le freine (sim/contacts.js)
   // (22/12) il court et ne veut plus aller nulle part : il s'arrête pour de bon (rendu/elan.js)
@@ -158,10 +160,10 @@ export function etatAnim(M, j, I, porteur, balle, cache, rayon = 0.11, dy = 0) {
   e.ponte = po && ap >= 0 && ap < po.passe - po.t + 0.75 && j.mode === 'loco' ? Object.assign((cache.po ??= {}), { age: ap, tp: po.passe - po.t, l: po.c * (po.uz * Math.cos(I.cap) + po.ux * Math.sin(I.cap)) }) : null;
   // (22/12) il protège sa balle (sim/bouclier.js) : de quel côté est l'autre, et où il est, affiché
   const bq = porteur === j ? j.bq : null, bo = bq ? M.joueurs[bq.o] : null;
-  e.bouclier = bo ? Object.assign((cache.bq ??= {}), { c: bq.c, x: bo.p.x, z: bo.p.z, t: M.t - bq.t }) : null;
+  e.bouclier = bo ? Object.assign((cache.bq ??= {}), { i: bq.o, c: bq.c, x: bo.p.x, z: bo.p.z, t: M.t - bq.t }) : null;
   // et celui qui est contre son dos : une main sur lui
   const pd = porteur && porteur !== j && porteur.bq?.o === j.i && !j.gardien ? porteur : null;
-  e.contreDos = pd && Math.hypot(pd.p.x - I.x, pd.p.z - I.z) < 1.15 ? Object.assign((cache.cd ??= {}), { x: pd.p.x, z: pd.p.z, cap: pd.cap, c: pd.bq.c }) : null;
+  e.contreDos = pd && Math.hypot(pd.p.x - I.x, pd.p.z - I.z) < 1.15 ? Object.assign((cache.cd ??= {}), { i: pd.i, x: pd.p.x, z: pd.p.z, cap: pd.cap, c: pd.bq.c }) : null;
   // (22/12) en garde, face au porteur (rendu/duels.js) : de tout son cœur à moins de 4 m de la balle, plus droit de loin
   const glisse = enGarde(j, porteur === j);
   e.garde = glisse && !j.gardien && !j.ep && !bo ? 1 - 0.65 * Math.max(0, Math.min(1, (Math.hypot(I.x - M.balle.p.x, I.z - M.balle.p.z) - 4) / 5)) : 0;

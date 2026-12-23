@@ -6,6 +6,7 @@
 import { PAS, BALLON } from './constantes.js';
 import { rouler, demanderFrappe } from './gestes.js';
 import { faute } from './contacts.js';
+import { tomber } from './corps.js';
 import { cos, hypot, sin } from './maths.js';
 import { scenesGardien } from './scenarios-gardien.js';
 
@@ -292,6 +293,27 @@ export const SCENARIOS = {
       balleA(M, 0, 3.6, 0, 0, 4);
       let n = 0;
       return { entrees() { n++; return [intention(0, 0, 0, 0, { action: n % 36 === 6 ? { type: 'jongle' } : null, regard: M.balle.p }), null]; } };
+    },
+  },
+  // (23/12) un joueur couché au milieu : ton joueur l'enjambe en courant, puis revient en marchant et en fait le tour (sim/contacts.js, pasCouches ;
+  // rendu/enjamber.js)
+  enjambe: {
+    graine: 141, presents: [0, 4, 5, 6],
+    creer(M) {
+      M.humains = [true, false]; M.controleFixe = [4, null];
+      const A = M.joueurs[6];
+      poser(M.joueurs[4], -4.6, 0.05, Math.PI / 2); poser(A, 0, 0, 0); tomber(A, 'arriere');
+      balleA(M, 7.5, -11);
+      const t0 = M.t;
+      return {
+        entrees(m) {
+          const t = m.t - t0;
+          if (A.mode === 'sol') A.solT = 0; // (il reste là le temps de la scène)
+          if (t < 2.3) return [intention(1, 0, 0.75), null];
+          if (t < 3.1) return [intention(0, 0, 0), null];
+          return [intention(-1, 0, 0.24), null];
+        },
+      };
     },
   },
   // 18 : feinte de frappe (X puis A) devant un défenseur, qui part pour la frappe.

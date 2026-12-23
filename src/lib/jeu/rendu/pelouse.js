@@ -23,6 +23,8 @@ import { CARTE, LIRE_OMBRES } from './capsules.js';
 
 /** La hauteur du plan d'herbe vu de loin (la pointe des brins) : la semelle s'y enfonce, comme dans une vraie pelouse. */
 export const HERBE = 0.026;
+/** Et vu de près, entre les brins debout : au ras de la semelle, les crampons dedans (23/12 : à 4 mm du sol, on voyait le jour dessous). */
+export const PIED = 0.019, DEBOUT = 0.006;
 const TL = 32, Tl = 20;
 
 function alea(graine) { let s = graine >>> 0; return () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296); }
@@ -218,7 +220,7 @@ export function creerPelouse({ lampes, eclats, ciel, ombres, fixe = null, pannea
   if (couches > 0) {
     const g = new THREE.InstancedBufferGeometry(); g.index = plan.index; g.setAttribute('position', plan.attributes.position); g.instanceCount = couches;
     g.setAttribute('aCouche', new THREE.InstancedBufferAttribute(new Float32Array(couches).map((_, i) => (i + 1) / couches), 1));
-    debout = new THREE.Mesh(g, matiere({ COUCHES: 1, HAUT: '0.036' })); debout.name = 'gazon_fibres'; debout.frustumCulled = false; debout.visible = false; groupe.add(debout);
+    debout = new THREE.Mesh(g, matiere({ COUCHES: 1, HAUT: '0.036' })); debout.name = 'gazon_fibres'; debout.frustumCulled = false; debout.visible = false; debout.position.y = DEBOUT; groupe.add(debout);
   }
   let cadre = null;
   if (autour !== null) {
@@ -233,8 +235,10 @@ export function creerPelouse({ lampes, eclats, ciel, ombres, fixe = null, pannea
     regarder(camera) {
       const y = camera.matrixWorld.elements[13], pres = !!debout && (debout.visible ? y < 2.7 : y < 2.4);
       if (debout) debout.visible = pres;
-      sol.position.y = pres ? 0.004 : HERBE;
+      sol.position.y = pres ? PIED : HERBE;
     },
+    /** La hauteur du plan d'herbe à cette image : ce qui s'y couche (les ombres de contact) se pose juste dessus. */
+    get hauteur() { return sol.position.y; },
     liberer() { plan.dispose(); debout?.geometry.dispose(); cadre?.geometry.dispose(); cadre?.material.dispose(); tBrins.dispose(); uniformes.tLogo.value?.dispose(); for (const m of [sol.material, debout?.material]) m?.dispose(); },
   };
 }
