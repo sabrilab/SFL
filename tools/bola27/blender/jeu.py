@@ -39,10 +39,10 @@ def garder(nom, o, C, T, minimum=0.):
 
 vide(); PEAU = '#b9774c'; peau = np.array(lin(PEAU)[:3]); m = matiere('x', '#101010')
 def nue():
-    t = tete(3, gorge()); teindre(t, PEAU, coupe=degrade()); return t
+    t = tete(3, gorge()); teindre(t, PEAU, coupe=None, ombre=0); return t
 t3 = nue(); G = yeux()
 S = alleger(joindre(sourcils(t3, m, epais=.0026)), 300); K = alleger(joindre(cils(t3, G, m)), 220)
-H = {k: f(t3) for k, f in COUPES.items()}; seule = lambda x, y, z: 1 - lisse(np.abs(x), .030, .037)
+H = {k: f(t3) for k, f in COUPES.items()}; seule = lambda x, y, z: 1 - lisse(np.abs(x) - .013 * lisse(y, -.022, .022), .018, .025)
 H.update({'courte': barbe_nette(t3, 'courte', .0030, 900), 'pleine': barbe_nette(t3, 'pleine', .0072, 1000), 'bouc': barbe_nette(t3, 'bouc', .0052, 600, seule)}); OM, PO = ombre_barbe(t3)
 LU = {'lunettes-epaisses': lunettes('le', .0285, .0215, .0026, 3.), 'lunettes-rondes': lunettes('lr', .0255, .0245, .0011, 2.), 'lunettes-fines': lunettes('lf', .0290, .0225, .0011, 2.6)}
 gr = {k: np.ones((len(o.data.vertices), 3)) for k, o in (('sourcils', S), ('cils', K), *H.items(), *LU.items())}
@@ -55,7 +55,7 @@ def bvh(L):
     P, X, d = [], [], 0
     for k in L: P.append(jeu(SORTIE[k][0])); X.append(SORTIE[k][4] + d); d += len(P[-1])
     return BVHTree.FromPolygons([tuple(p) for p in np.concatenate(P)], [tuple(int(i) for i in f) for f in np.concatenate(X)])
-nus = bvh(['tete', 'yeux', 'sourcils']); E, blocs = {}, b''
+nus = bvh(['tete', 'yeux']); E, blocs = {}, b''
 def bloc(a): b = a.tobytes(); return b + b'\0' * (-len(b) % 4)
 for k, (P, N, C, W, X, o, _) in SORTIE.items():
     A = ombres(jeu(P), jeu(N), nus if k in ('tete', 'yeux', 'sourcils', 'cils', 'ombre') or k in LU else bvh(['tete', k])); a, b = P.min(0), P.max(0) - P.min(0); w = np.round(W * 255).astype(int); w[:, 0] += 255 - w.sum(1)

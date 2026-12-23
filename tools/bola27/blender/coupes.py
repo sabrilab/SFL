@@ -52,19 +52,19 @@ def rase(t, n=520):
     return masse('rase', t, [calotte(t, lambda x, y, z: .0024 * lisse(y - ligne(x, z), 0, .004) * lisse(y, .098, .160))], n, .0013, 2, -.0004)
 def court(t, n=1300, graine=2):
     """Court partout, la frange vers l'avant."""
-    r = np.random.default_rng(graine); T = arbre(t); f = lambda x, y, z: .0085 * lisse(y - ligne(x, z), 0, .007) * lisse(y, .088, .172); P, _ = semer(t, 95, lambda x, y, z: (y > ligne(x, z) + .012) * (y > .150), graine, .0100)
-    return masse('court', t, [calotte(t, f)] + [coiffer(T, p, lambda K, u: (.25 * K[0] / .06, .0, 1.), r.uniform(.020, .030), lambda u: .0085 - .003 * u, 7, rayon=r.uniform(.0050, .0066)) for p in P], n, ras_=-.0008)
+    r = np.random.default_rng(graine); T = arbre(t); f = lambda x, y, z: .0095 * lisse(y - ligne(x, z), 0, .007) * lisse(y, .124, .168); P, _ = semer(t, 95, lambda x, y, z: (y > ligne(x, z) + .014) * (y > .150) * (z < .062), graine, .0092)
+    return masse('court', t, [calotte(t, f)] + [coiffer(T, p, lambda K, u: (.25 * K[0] / .06 + .35, .0, 1.), r.uniform(.022, .030), lambda u: .0075 - .0035 * u, 7, rayon=r.uniform(.0048, .0060), bout=.45) for p in P], n, poli=7, ras_=-.0008)
 def degrade_(t, n=1300, graine=6):
     """Le dégradé : les côtés rasés, le dessus en brosse douce."""
-    r = np.random.default_rng(graine); T = arbre(t); f = lambda x, y, z: .0130 * lisse(y - ligne(x, z), 0, .007) * lisse(y, .120, .172); P, _ = semer(t, 80, lambda x, y, z: (y > ligne(x, z) + .008) * (y > .158), graine, .0105)
+    r = np.random.default_rng(graine); T = arbre(t); f = lambda x, y, z: .0130 * lisse(y - ligne(x, z), 0, .007) * lisse(y, .128, .172); P, _ = semer(t, 80, lambda x, y, z: (y > ligne(x, z) + .008) * (y > .158), graine, .0105)
     return masse('degrade', t, [calotte(t, f)] + [coiffer(T, p, lambda K, u: (.9 * K[0] / .06 + r.normal(0, .3), .6, .7), r.uniform(.014, .020), lambda u: .010 + .008 * u, 6, rayon=r.uniform(.0056, .0074), bout=.4) for p in P], n, ras_=-.0008)
 def meche(t, n=1700, graine=4):
     """Coiffé en arrière, de larges mèches couchées (l'image de Bola)."""
-    r = np.random.default_rng(graine); T = arbre(t); f = lambda x, y, z: (.0105 + .006 * lisse(z, .02, .07)) * lisse(y - ligne(x, z), 0, .008) * lisse(y, .114, .170); P, _ = semer(t, 85, lambda x, y, z: (y > ligne(x, z) + .003) * (y > .148), graine, .0105)
+    r = np.random.default_rng(graine); T = arbre(t); f = lambda x, y, z: (.0105 + .006 * lisse(z, .02, .07)) * lisse(y - ligne(x, z), 0, .008) * lisse(y, .126, .170); P, _ = semer(t, 85, lambda x, y, z: (y > ligne(x, z) + .003) * (y > .148), graine, .0105)
     return masse('meche', t, [calotte(t, f)] + [coiffer(T, p, lambda K, u: (.45 * K[0] / .06 + .10, .25 * lisse(K[2], .04, .09), -1.), r.uniform(.055, .080) * (.55 + .45 * lisse(-p[1], -.06, .01)), lambda u: (.0085 + .0125 * lisse(-p[1], .02, .08) * math.sin(math.pi * min(1, .15 + u * .8))) * (1 - .55 * u * lisse(p[1], -.02, .03)), 11, rayon=r.uniform(.0066, .0088)) for p in P], n, .0020, 3, -.0008)
 def boucle(t, n=2300, graine=5):
     """Des boucles larges, dégradées sur les côtés."""
-    r = np.random.default_rng(graine); T = arbre(t); haut = lambda x, y, z: lisse(y, .136, .170); f = lambda x, y, z: .0090 * lisse(y - ligne(x, z), 0, .008) * lisse(y, .114, .160); P, N = semer(t, 175, lambda x, y, z: dessus(x, y, z) * (y > .140 - .012 * lisse(-z, 0, .05)), graine, .0098); L = [calotte(t, f)]
+    r = np.random.default_rng(graine); T = arbre(t); haut = lambda x, y, z: lisse(y, .136, .170); f = lambda x, y, z: .0090 * lisse(y - ligne(x, z), 0, .008) * lisse(y, .126, .160); P, N = semer(t, 175, lambda x, y, z: dessus(x, y, z) * (y > .140 - .012 * lisse(-z, 0, .05)), graine, .0098); L = [calotte(t, f)]
     for p, q in zip(P, N):
         J = versJeu(p[None])[0]; e = .62 + .38 * float(haut(*((J - [0, HAUT, 0]) / ECHELLE))); u = np.cross(q, r.normal(size=3)); u /= np.linalg.norm(u); w = np.cross(q, u); a = r.uniform(0, 6.28) + np.linspace(0, r.uniform(4.2, 5.4), 11) * r.choice((-1, 1)); k = np.linspace(0, 1, 11); rb = r.uniform(.0052, .0068) * e
         L.append(tube(p + q * ((.0075 + .0085 * k) * e)[:, None] + rb * (1 - .25 * k)[:, None] * (np.cos(a)[:, None] * u + np.sin(a)[:, None] * w), .0036 * e * np.sqrt(np.clip(1 - (k * 1.6 - .8) ** 4, .2, 1)), 7))
@@ -95,11 +95,20 @@ def locks(t, n=2600, graine=13):
         def sens(K, u, a=a): d = K - SOMMET; h = np.hypot(d[0], d[2]) + 1e-6; av = lisse(K[2], .03, .08); c = 1. if K[0] >= 0 else -1.; return (.7 * d[0] / h + c * av * 1.3 + a, -.7 - 1.9 * lisse(h, .05, .085) * (1 - .6 * av), d[2] / h * (1 - 1.1 * av) - av * .7)
         L.append(coiffer(T, p, sens, r.uniform(.105, .165), lambda u: .0095 + .003 * u, 16, chute=1, rayon=r.uniform(.0052, .0062), bout=.75, bas=-.02))
     return masse('locks', t, L, n, .0017, 2)
-COUPES = {'rase': rase, 'court': court, 'degrade': degrade_, 'meche': meche, 'boucle': boucle, 'frise': frise, 'afro': afro, 'long': long_, 'locks': locks}
+def frange(t, n=1900, graine=31):
+    """La frange qui tombe sur le front, un peu de côté ; les côtés courts mais pleins."""
+    r = np.random.default_rng(graine); T = arbre(t); f = lambda x, y, z: .0100 * lisse(y - ligne(x, z), 0, .007) * lisse(y, .108, .150); P, _ = semer(t, 100, lambda x, y, z: (y > ligne(x, z) + .014) * (y > .152), graine, .0098)
+    def sens(K, u): h = np.hypot(K[0], K[2] + .02) + 1e-6; av = lisse(K[2], -.03, .02); return (.40 * av + .55 * K[0] / h, -.25 - .9 * lisse(K[2], .055, .085), (K[2] + .02) / h * (1 - av) + 1.0 * av)
+    return masse('frange', t, [calotte(t, f)] + [coiffer(T, p, sens, r.uniform(.040, .058) * (1 + .35 * lisse(-p[1], .0, .05)), lambda u: .0105 - .0045 * u, 11, rayon=r.uniform(.0056, .0074), bout=.22, bas=.139 + r.uniform(0, .008)) for p in P], n, .0019, 3, -.0008)
+def plaque(t, n=1500, graine=33):
+    """Plaqués en arrière : une nappe lisse, à peine peignée."""
+    r = np.random.default_rng(graine); T = arbre(t); f = lambda x, y, z: .0085 * lisse(y - ligne(x, z), 0, .006) * lisse(y, .104, .140); P, _ = semer(t, 105, lambda x, y, z: (y > ligne(x, z) + .002) * (y > .128), graine, .0088)
+    return masse('plaque', t, [calotte(t, f)] + [coiffer(T, p, lambda K, u: (.25 * K[0] / .06, -.10 - .5 * lisse(np.abs(K[0]), .04, .07), -1.), r.uniform(.060, .085), lambda u: .0066, 11, rayon=r.uniform(.0046, .0058), bout=.4) for p in P], n, .0019, 3, -.0008)
+COUPES = {'rase': rase, 'court': court, 'degrade': degrade_, 'meche': meche, 'boucle': boucle, 'frise': frise, 'afro': afro, 'long': long_, 'locks': locks, 'frange': frange, 'plaque': plaque}
 
 def barbe_nette(t, nom, long, n, masque=None):
     """La barbe en une masse lisse, taillée net."""
-    f = lambda x, y, z: long * lisse(zone_barbe(x, y, z) * (1 if masque is None else masque(x, y, z)), .05, .85) * (.78 + .45 * lisse(-y, -.03, .02)); return masse(nom, t, [calotte(t, f, .003)], n, .0015, 3, -.0009)
+    f = lambda x, y, z: long * lisse(zone_barbe(x, y, z) * (1 if masque is None else masque(x, y, z)), .50, 1.) * (.78 + .45 * lisse(-y, -.03, .02)); return masse(nom, t, [calotte(t, f, .003)], n, .0015, 3, -.0009)
 def ombre_barbe(t):
     """La barbe de deux jours : une teinte sur la peau. Rend l'objet et la part de peau par point."""
     f = lambda x, y, z: .0007 * lisse(zone_barbe(x, y, z), .02, .20); o = coque('ombre', t, f, bpy.data.materials['x'], sub=0); m = o.modifiers.new('d', 'DECIMATE'); m.ratio = 1100 / len(o.data.vertices); appliquer(o); J = versJeu(points(o)); J[:, 1] -= HAUT; J /= ECHELLE; k = lisse(zone_barbe(*J.T), .10, .90); return o, np.stack([1 - .52 * k, 1 - .50 * k, 1 - .46 * k], 1)

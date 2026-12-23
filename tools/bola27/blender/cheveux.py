@@ -78,8 +78,9 @@ def bruit(p, f, g=0):
     return np.array([noise.noise(Vector((a * f[0] + g, b * f[1], c * f[2]))) for a, b, c in np.asarray(p)])
 def zone_barbe(x, y, z, joue=.0):
     """La barbe pleine : les pattes, la mâchoire, le menton, la moustache ; pas la lèvre."""
-    X = np.abs(x); haut = np.interp(X, [0, .012, .026, .036, .048, .060, .070, .080], [.0408, .0402, .0365, .0290, .0275, .0420, .088, .128]) + joue; bas = np.interp(z, [-.02, .02, .06, .10], [.02, -.012, -.030, -.034])
-    k = lisse(haut - y, -.0010, .0040) * lisse(y - bas, -.002, .008) * lisse(z, .012, .020); bouche = ((x / .0295) ** 2 + ((y - .0232) / np.where(y > .0232, .0098, .0118)) ** 2); k *= 1 - lisse(X, .0725, .0750) * (z < .045) * (y > .02); k *= lisse(bouche, .90, 1.35); nez = lisse(.0425 - y, 0, .002) + (X > .03); oreille = .012 + .020 * lisse(y, .030, .050); k *= lisse(z, oreille, oreille + .010) * (1 - .70 * lisse(y, .045, .085))   # pas sur le lobe ; la patte s'affine en montant
+    X = np.abs(x); haut = np.interp(X, [0, .012, .026, .036, .048, .060, .070, .080], [.0425, .0418, .0380, .0310, .0300, .0500, .105, .135]) + joue; bas = np.interp(z, [-.02, .02, .06, .10], [.02, -.012, -.030, -.034])
+    k = lisse(haut - y, -.0010, .0028 + .0070 * lisse(X, .028, .045)) * lisse(y - bas, -.002, .008) * lisse(z, .012, .020); bouche = ((x / .0295) ** 2 + ((y - .0232) / np.where(y > .0232, .0098, .0118)) ** 2); k *= 1 - lisse(X, .0725, .0750) * (z < .045) * (y > .02); k *= lisse(bouche, .90, 1.35); nez = lisse(.0425 - y, 0, .002) + (X > .03); oreille = .012 + .020 * lisse(y, .030, .050); k *= lisse(z, oreille, oreille + .010) * (1 - .70 * lisse(y, .045, .085))   # pas sur le lobe ; la patte s'affine en montant
+    k = k * (1 - .60 * (1 - lisse(((X - .0165) / .0090) ** 2 + ((y - .0078) / .0046) ** 2, .10, 1.30))) * (1 - .25 * lisse(y, .028, .031) * (X < .030))   # la peau de part et d'autre de la mouche ; la moustache, plus claire
     return k * np.clip(nez, 0, 1)
 def barbe(t, poil, long=.0042):
     """Une barbe taillée, en volume, avec ses brins peignés vers le bas."""

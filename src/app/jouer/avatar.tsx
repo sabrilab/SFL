@@ -32,6 +32,14 @@ type ModPhoto = {
   cadrerAuto: (i: ImageData) => { x: number; y: number; taille: number };
   apparenceDepuisSource: (s: CanvasImageSource, c: { x: number; y: number; taille: number }) => Analyse;
 };
+/** Le lecteur de visage (lecteur-visage.js) et ses mesures (visage-mesures.js) : les vrais traits, pris sur la photo. */
+type Visage = { points: { x: number; y: number; z: number }[]; w: number; h: number };
+type Lecteur = {
+  preparerLecteur: () => Promise<unknown>;
+  lireVisage: (s: CanvasImageSource, W: number, H: number) => Promise<Visage | null>;
+  cadreDuVisage: (v: Visage, g: ModPhoto["GUIDE"]) => { x: number; y: number; taille: number };
+  portraitDe: (p: Visage["points"], w: number, h: number) => number[];
+};
 type Plan = "tete" | "buste" | "corps";
 type Apercu = { montrer: (a: Apparence) => void; cadrer: (plan: Plan) => void; detruire: () => void };
 
@@ -67,7 +75,7 @@ const NOMS: Record<string, string> = {
 const MOTS: Record<string, string> = {
   ovale: "Ovale", rond: "Rond", carre: "Carré", long: "Long", coeur: "Cœur", losange: "Losange",
   rase: "Rasé", court: "Court", degrade: "Dégradé", meche: "Mèche", boucle: "Bouclé", afro: "Afro", locks: "Locks", frise: "Frisé", chauve: "Chauve",
-  aucune: "Aucune", ombre: "Ombre", courte: "Courte", pleine: "Pleine", bouc: "Bouc",
+  aucune: "Aucune", ombre: "Ombre", courte: "Courte", pleine: "Pleine", bouc: "Bouc", moustache: "Moustache", frange: "Frange", plaque: "Plaqué",
   fines: "Fines", rondes: "Rondes", epaisses: "Épaisses",
 };
 const mot = (v: string) => MOTS[v] ?? (v.charAt(0).toUpperCase() + v.slice(1)).replace(/[-_]/g, " ");
@@ -77,6 +85,7 @@ type Etape = "accueil" | "camera" | "cadrage" | "analyse" | "editeur";
 export default function EditeurAvatar({ onFermer, onValider }: { onFermer: () => void; onValider: (a: Apparence) => void }) {
   const [tp, setTp] = useState<TetePate | null>(null);
   const [mp, setMp] = useState<ModPhoto | null>(null);
+  const [lv, setLv] = useState<Lecteur | null>(null);
   // on ouvre toujours sur le choix du départ ; « Modifier » mène à l'éditeur quand un avatar est déjà gardé
   const [etape, setEtape] = useState<Etape>("accueil");
   const [apparence, setApparence] = useState<Apparence | null>(null);
@@ -92,11 +101,12 @@ export default function EditeurAvatar({ onFermer, onValider }: { onFermer: () =>
   // les modules du jeu, à la demande (three n'est chargé qu'ici et dans le match)
   useEffect(() => {
     let fini = false;
-    Promise.all([import("@/lib/jeu/tete-pate.js"), import("@/lib/jeu/avatar-photo.js")]).then(([t, p]) => {
+    Promise.all([import("@/lib/jeu/tete-pate.js"), import("@/lib/jeu/avatar-photo.js"), import("@/lib/jeu/lecteur-visage.js"), import("@/lib/jeu/visage-mesures.js")]).then(([t, p, l, v]) => {
       if (fini) return;
       const T = t as unknown as TetePate;
       setTp(T);
       setMp(p as unknown as ModPhoto);
+      setLv({ ...l, ...v } as unknown as Lecteur);
       const deja = lireAvatar();
       setGarde(!!deja);
       setApparence(T.normaliserApparence(deja ?? {}));
@@ -152,6 +162,7 @@ export default function EditeurAvatar({ onFermer, onValider }: { onFermer: () =>
   useEffect(() => arreterCamera, []);
   const ouvrirCamera = async () => {
     setErreur(null);
+    void lv?.preparerLecteur();
     if (!navigator.mediaDevices?.getUserMedia) {
       fichier.current?.click();
       return;
@@ -172,7 +183,7 @@ export default function EditeurAvatar({ onFermer, onValider }: { onFermer: () =>
   }, [etape]);
 
   // une source et son cadre carré → l'apparence et la vignette (la photo n'est gardée nulle part)
-  const analyser = (source: CanvasImageSource, cadre: { x: number; y: number; taille: number }, miroir: boolean) => {
+  const analyser = (source: CanvasImageSource, cadre: { x: number; y: number; taille: number }, miroir: boolean, visage: Visage | null = null) => {
     if (!mp || !tp) return;
     setEtape("analyse");
     const c = document.createElement("canvas");
@@ -190,7 +201,9 @@ export default function EditeurAvatar({ onFermer, onValider }: { onFermer: () =>
         const r = mp.apparenceDepuisSource(source, cadre), a = r.apparence;
         // banc (?banc) : la dernière analyse, lisible depuis la console
         if (new URLSearchParams(window.location.search).has("banc")) (window as unknown as { __bolaAvatar: unknown }).__bolaAvatar = { cadre, ...r };
-        setApparence((avant) => tp.normaliserApparence({ ...a, taille: avant?.taille ?? 0, carrure: avant?.carrure ?? 0 }));
+        // le visage lu point par point donne tous les traits ; sans lui, la forme est devinée d'après les couleurs
+        const traits = visage && lv ? { forme: "ovale", joues: 0, machoire: 0, menton: 0, nez: 0, levres: 0, bouche: 0, regard: 0, portrait: lv.portraitDe(visage.points, visage.w, visage.h) } : {};
+        setApparence((avant) => tp.normaliserApparence({ ...a, ...traits, taille: avant?.taille ?? 0, carrure: avant?.carrure ?? 0 } as unknown as Apparence));
       } catch {
         setErreur("Photo illisible");
       }
@@ -211,7 +224,7 @@ export default function EditeurAvatar({ onFermer, onValider }: { onFermer: () =>
     const a = mp.cadrerAuto(g.getImageData(0, 0, w, h));
     return a.taille > 0.05 ? { x: a.x * W, y: a.y * H, taille: a.taille * W } : null;
   };
-  const declencher = () => {
+  const declencher = async () => {
     const v = video.current;
     if (!v || !v.videoWidth) return;
     const t = Math.min(v.videoWidth, v.videoHeight);
@@ -222,6 +235,10 @@ export default function EditeurAvatar({ onFermer, onValider }: { onFermer: () =>
     c.height = v.videoHeight;
     c.getContext("2d")!.drawImage(v, 0, 0);
     arreterCamera();
+    setEtape("analyse");
+    setVignette(null);
+    const lu = mp && lv ? await lv.lireVisage(c, c.width, c.height) : null;
+    if (mp && lv && lu) return analyser(c, lv.cadreDuVisage(lu, mp.GUIDE), true, lu);
     // le visage n'est jamais pile dans l'ovale : on se cale dessus s'il est tout près
     const v2 = trouver(c, c.width, c.height);
     const pres = v2 && v2.taille > t * 0.65 && v2.taille < t * 1.4 && Math.hypot(v2.x + v2.taille / 2 - cadre.x - t / 2, v2.y + v2.taille / 2 - cadre.y - t / 2) < t * 0.2;
@@ -236,7 +253,11 @@ export default function EditeurAvatar({ onFermer, onValider }: { onFermer: () =>
     arreterCamera();
     const url = URL.createObjectURL(f);
     const i = new Image();
-    i.onload = () => {
+    setVignette(null);
+    setEtape("analyse");
+    i.onload = async () => {
+      const lu = mp && lv ? await lv.lireVisage(i, i.naturalWidth, i.naturalHeight) : null;
+      if (mp && lv && lu) return analyser(i, lv.cadreDuVisage(lu, mp.GUIDE), false, lu); // un visage trouvé : rien à caler, l'avatar se crée seul
       setImg(i);
       // point de départ : le visage trouvé dans la photo
       let c = { x: 0, y: 0, taille: Math.min(i.naturalWidth, i.naturalHeight) };
@@ -244,7 +265,10 @@ export default function EditeurAvatar({ onFermer, onValider }: { onFermer: () =>
       setCadre(c);
       setEtape("cadrage");
     };
-    i.onerror = () => setErreur("Photo illisible");
+    i.onerror = () => {
+      setErreur("Photo illisible");
+      setEtape("accueil");
+    };
     i.src = url;
   };
   const vue = useRef<HTMLDivElement>(null);
@@ -529,9 +553,11 @@ export default function EditeurAvatar({ onFermer, onValider }: { onFermer: () =>
 
       {etape === "analyse" && (
         <div className="flex flex-1 items-center justify-center">
-          {vignette && (
+          {vignette ? (
             // eslint-disable-next-line @next/next/no-img-element
             <img src={vignette} alt="" className="avatar-pulse h-40 w-40 rounded-full object-cover" />
+          ) : (
+            <div role="status" aria-label="Lecture du visage" className="avatar-pulse h-40 w-40 rounded-full bg-white/15" />
           )}
         </div>
       )}

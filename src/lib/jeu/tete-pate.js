@@ -16,9 +16,9 @@ import { matiere } from './rendu/materiaux.js';
 
 export const PEAUX = ['#e8c3a6', '#dcae8a', '#c98f67', '#a8704a', '#7d4e30', '#55331f'];
 export const TEINTES_CHEVEUX = ['#0d0b0a', '#1e1611', '#3a2616', '#6b4423', '#b8925a', '#8d8d8a'];
-export const COIFFURES = ['rase', 'court', 'degrade', 'meche', 'boucle', 'afro', 'long', 'locks', 'frise', 'chauve']; // (à la fin : les index déjà enregistrés gardent leur sens)
+export const COIFFURES = ['rase', 'court', 'degrade', 'meche', 'boucle', 'afro', 'long', 'locks', 'frise', 'chauve', 'frange', 'plaque']; // (à la fin : les index déjà enregistrés gardent leur sens)
 export const YEUX = ['#2a1a10', '#4a2c14', '#6b4a1e', '#5c6b3a', '#4f7186', '#7d8791'];
-export const BARBES = ['aucune', 'ombre', 'courte', 'pleine', 'bouc'];
+export const BARBES = ['aucune', 'ombre', 'courte', 'pleine', 'bouc', 'moustache'];
 /** (23/12) les montures du personnage Bola (tools/bola27/blender/coupes.py) */
 export const LUNETTES = ['aucune', 'fines', 'rondes', 'epaisses'];
 // (14/12, Sabri : « pas une sphère, une vraie forme de tête […] comme les planches "si vous avez un visage ovale…" :
@@ -51,7 +51,7 @@ export const SCHEMA_APPARENCE = {
   oreilles: { type: 'nombre', min: -1, max: 1, sens: 'oreilles : −1 petites et collées, 1 grandes et décollées' },
   cheveux: { type: 'choix', de: COIFFURES, sens: 'coiffure : rasé, court, dégradé (court sur les côtés, plus haut dessus), mèche relevée sur le devant, bouclé, afro, long jusqu’à la nuque, locks courtes, frisé en volume, chauve' },
   teinteCheveux: { type: 'index', de: TEINTES_CHEVEUX, sens: 'noir, brun foncé, châtain, châtain clair, blond, gris' },
-  barbe: { type: 'choix', de: BARBES, sens: 'aucune, ombre de barbe, barbe courte, barbe pleine, bouc et moustache' },
+  barbe: { type: 'choix', de: BARBES, sens: 'aucune, ombre de barbe, barbe courte, barbe pleine, bouc et moustache, moustache et mouche' },
   lunettes: { type: 'choix', de: LUNETTES, sens: 'aucune, monture fine, monture ronde, monture épaisse' },
   bouche: { type: 'nombre', min: -1, max: 1, sens: 'bouche : −1 étroite, 1 large' },
   regard: { type: 'nombre', min: -1, max: 1, sens: 'yeux : −1 plissés, 1 grands ouverts' },
@@ -59,6 +59,8 @@ export const SCHEMA_APPARENCE = {
   carrure: { type: 'nombre', min: -1, max: 1, sens: 'carrure : −1 fin, 0 normal, 1 costaud (épaules, bras et cuisses)' },
 };
 
+/** (23/12) ce que la photo mesure du vrai visage : l'ordre du tableau `portrait` d'une apparence (personnage-bola.js, mesures). */
+export const MESURES = ['front', 'sourcilY', 'sourcilI', 'sourcilE', 'oeilX', 'oeilL', 'oeilO', 'oeilT', 'nezY', 'nezL', 'pontL', 'boucheY', 'boucheL', 'levreH', 'levreB', 'coin', 'mentonY', 'lOeil', 'lNez', 'lBouche', 'lMenton'];
 const borne = (v, a, b, d = 0) => (Number.isFinite(+v) ? Math.max(a, Math.min(b, +v)) : d);
 /** Remet une apparence (venue d'une API, d'un fichier, d'un tirage) dans les bornes du schéma. */
 export function normaliserApparence(a = {}) {
@@ -72,6 +74,7 @@ export function normaliserApparence(a = {}) {
     taille: borne(a.taille, -1, 1), carrure: borne(a.carrure, -1, 1),
     // (15/12) la tête 3D de Tripo du joueur (tete-tripo.js), par son identifiant sur l'appareil : gardée telle quelle
     ...(typeof a.tete3d === 'string' && a.tete3d ? { tete3d: a.tete3d } : {}),
+    ...(Array.isArray(a.portrait) ? { portrait: MESURES.map((_, i) => Math.round(borne(a.portrait[i], -450, 450))) } : {}),
     ...(a.elle ? { elle: 1 } : {}), // (22/12) une joueuse : la silhouette de son corps (personnage.js)
   };
 }

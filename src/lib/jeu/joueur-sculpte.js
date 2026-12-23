@@ -121,12 +121,27 @@ diffuseColor.rgb = b;`;
 
 // ── la tête du joueur de base : la couleur de chaque point est une part de la peau (ou du poil), l'ombre est dans alpha ──
 const PART = `vec3 part = vPart.rgb * vPart.rgb * 1.6; float o = clamp( vPart.a, 0.0, 1.0 );`;
+// (23/12, Bola : « c'est encore un peu cubique ») la ligne des cheveux, le dégradé et le bord de la barbe se calculent au pixel, à la place
+// du point sur la tête d'avant ses traits (vRepos) : ligne() et zone_barbe() de tools/bola27/blender/cheveux.py. Ni escalier, ni masque.
+const POILS = `
+float ligneC( vec3 q ) { float X = abs( q.x ), k; float y = mix( 0.1600 + 0.004 * smoothstep( 0.0, 0.03, X ) - 0.006 * smoothstep( 0.045, 0.06, X ), 0.1330 - 0.060 * smoothstep( 0.052, 0.030, q.z ), smoothstep( 0.076, 0.050, q.z ) );
+  y = mix( y, 0.118, smoothstep( 0.022, 0.010, q.z ) ); return mix( y, 0.024, smoothstep( -0.026, -0.078, q.z ) ); }
+float rasC( vec3 q, float plein ) { float l = q.z > 0.055 ? 0.0022 : 0.0055, a = smoothstep( 0.012, 0.060, - q.z ), t = mix( smoothstep( - l, l, q.y - ligneC( q ) ), smoothstep( 0.012, 0.070, q.y ), a ), d = mix( smoothstep( 0.066, 0.124, q.y ), smoothstep( 0.02, 0.13, q.y ), a );
+  return t * mix( 0.42 - 0.12 * a + 0.56 * d, 1.08, plein ); }
+float seg( float x, float a, float b, float u, float v ) { return x < a || x >= b ? 0.0 : mix( u, v, ( x - a ) / ( b - a ) ); }
+float zoneB( vec3 q ) { float X = abs( q.x ), haut = seg( X, 0.0, 0.012, 0.0425, 0.0418 ) + seg( X, 0.012, 0.026, 0.0418, 0.0380 ) + seg( X, 0.026, 0.036, 0.0380, 0.0310 ) + seg( X, 0.036, 0.048, 0.0310, 0.0300 ) + seg( X, 0.048, 0.060, 0.0300, 0.0500 ) + seg( X, 0.060, 0.070, 0.0500, 0.105 ) + seg( X, 0.070, 0.080, 0.105, 0.135 ) + step( 0.080, X ) * 0.135;
+  float bas = q.z < 0.02 ? mix( 0.02, -0.012, clamp( ( q.z + 0.02 ) / 0.04, 0.0, 1.0 ) ) : mix( -0.012, -0.030, clamp( ( q.z - 0.02 ) / 0.04, 0.0, 1.0 ) );
+  float k = smoothstep( -0.0010, 0.0028 + 0.0070 * smoothstep( 0.028, 0.045, X ), haut - q.y ) * smoothstep( -0.002, 0.010, q.y - bas ) * smoothstep( 0.010, 0.022, q.z ), w = ( q.y - 0.0232 ) / ( q.y > 0.0232 ? 0.0098 : 0.0118 ), u = q.x / 0.0295;
+  k *= smoothstep( 0.90, 1.35, u * u + w * w ); float e = 0.012 + 0.020 * smoothstep( 0.030, 0.050, q.y ); k *= smoothstep( e - 0.002, e + 0.010, q.z ); { vec2 f = vec2( ( X - 0.0165 ) / 0.0090, ( q.y - 0.0078 ) / 0.0046 ); k *= ( 0.40 + 0.60 * smoothstep( 0.10, 1.30, dot( f, f ) ) ) * ( 1.0 - 0.25 * smoothstep( 0.028, 0.031, q.y ) * step( X, 0.030 ) ); }
+  return k * clamp( smoothstep( 0.0, 0.002, 0.0425 - q.y ) + step( 0.03, X ), 0.0, 1.0 ); }`;
 const PEAU_BASE = `${PART}
-vec3 c = uPeau * part; float rase = 1.0 - smoothstep( 0.25, 0.60, dot( part, vec3( 0.33 ) ) );
-c *= 0.95 + 0.10 * grain( vPose * 80.0 ); c *= vec3( pow( o, 0.45 ), pow( o, 0.80 ), pow( o, 0.92 ) ); diffuseColor.rgb = c; brillant = 1.0 + 0.6 * rase;`;
+vec3 c = uPeau * part; float s = grain( vRepos * vec3( 1500.0, 700.0, 1500.0 ) ), rase = rasC( vRepos, uRase.y ) * uRase.x, zb = zoneB( vRepos ) * ( uRase.w < 0.5 ? 1.0 : uRase.w < 1.5 ? smoothstep( 0.027, 0.018, abs( vRepos.x ) - 0.013 * smoothstep( -0.022, 0.022, vRepos.y ) ) : max( smoothstep( 0.024, 0.029, vRepos.y ) * smoothstep( 0.036, 0.026, abs( vRepos.x ) ), 0.62 * smoothstep( 0.013, 0.004, abs( vRepos.x ) - 0.25 * vRepos.y ) * smoothstep( 0.014, 0.009, vRepos.y ) ) ) * uRase.z;
+c *= 0.97 + 0.06 * grain( vPose * 80.0 ); c *= vec3( pow( o, 0.45 ), pow( o, 0.58 ), pow( o, 0.62 ) ); float poilu = max( rase, zb ); c = mix( c, uPoil * ( 0.7 + 0.5 * s ), clamp( poilu * ( 0.86 + 0.28 * s ), 0.0, 1.0 ) ); diffuseColor.rgb = c; brillant = 1.0 + 0.7 * poilu;`;
 // (23/12, Bola : « juste la forme ») des masses unies : la lumière et les creux font le dessin, à peine un fil dans le sens de la mèche
 const POIL_BASE = `${PART}
-float fil = grain( vPose * vec3( 420.0, 110.0, 420.0 ) ); diffuseColor.rgb = uPoil * ( 0.30 + 1.15 * o * o ) * ( 0.88 + 0.24 * fil ); brillant = 0.95 + 0.15 * fil;`;
+float fil = grain( vPose * vec3( 420.0, 110.0, 420.0 ) ); vec3 c = uPoil * ( 0.34 + 0.86 * o * o ) * ( 0.88 + 0.24 * fil ); brillant = 0.95 + 0.15 * fil;
+if ( vPart.g < 0.5 ) { float g1 = grain( vRepos * vec3( 1500.0, 500.0, 1500.0 ) ), z = clamp( smoothstep( 0.12, 0.85, zoneB( vRepos ) ) * ( 0.82 + 0.42 * g1 ), 0.0, 1.0 ); c = mix( uPeau, uPoil * ( 0.8 + 0.6 * grain( vRepos * vec3( 1500.0, 500.0, 1500.0 ) ) ), z ); brillant = 1.5; } // la barbe : elle naît de la peau
+diffuseColor.rgb = c;`;
 const MONTURE = `${PART}
 diffuseColor.rgb = uTeinte * ( 0.4 + 0.6 * o );`;
 const OEIL_BASE = `${PART}
@@ -136,7 +151,7 @@ float blanc = step( 0.5, vPart.b ); diffuseColor.rgb = mix( uIris * part.r, vec3
 const LUMIERE = { peau: 'peau', crampons: 'crampons', cheveux: 'cheveux', yeux: 'oeil' }; // le reste : du tissu
 function matiere(genre, code, U, { rugueux, tete = false, base = false, double = false, douceur = 0, jeu = false }) {
   const m = new (jeu ? THREE.MeshStandardMaterial : THREE.MeshPhysicalMaterial)({ color: 0xffffff, roughness: rugueux, metalness: 0, side: double ? THREE.DoubleSide : THREE.FrontSide });
-  if (douceur && !jeu) { m.sheen = douceur; m.sheenRoughness = 0.45; m.sheenColor = new THREE.Color(genre === 'peau' ? 0xff9a72 : 0xffffff); }
+  if (douceur && !jeu) { m.sheen = douceur; m.sheenRoughness = 0.45; m.sheenColor = new THREE.Color(genre === 'peau' ? 0xffb8a0 : 0xffffff); }
   if (tete) m.defines = { ...m.defines, TETE: '' };
   if (jeu) m.defines = { ...m.defines, JEU: '' };
   if (jeu) eclairer(m, LUMIERE[genre] ?? 'tissu'); // la lumière des stades (rendu/lumiere.js), comme les crampons et les têtes
@@ -144,11 +159,11 @@ function matiere(genre, code, U, { rugueux, tete = false, base = false, double =
   m.onBeforeCompile = (s, r) => {
     if (jeu) avant.call(m, s, r);
     Object.assign(s.uniforms, U); const types = Object.entries(U).map(([k, { value: v }]) => `uniform ${v?.isTexture || k === 'uNum' ? 'sampler2D' : v?.isColor || v?.isVector3 ? 'vec3' : v?.isVector4 ? 'vec4' : 'float'} ${k};`).join(' ');
-    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float aOmbre; varying vec3 vPose, vNPose; varying float vOmbre;' + (base ? ' attribute vec4 aPart; varying vec4 vPart;' : '')).replace('#include <begin_vertex>', '#include <begin_vertex>\n\tvPose = position; vNPose = normal; ' + (base ? 'vPart = aPart; vOmbre = aPart.a;' : 'vOmbre = aOmbre;'));
-    s.fragmentShader = s.fragmentShader.replace('#include <map_pars_fragment>', `#include <map_pars_fragment>\n${types}${base ? ' varying vec4 vPart;' : ''}${COMMUN}${LOGO}`).replace('#include <map_fragment>', code)
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float aOmbre; varying vec3 vPose, vNPose; varying float vOmbre;' + (base ? ' attribute vec4 aPart; attribute vec3 aRepos; varying vec4 vPart; varying vec3 vRepos;' : '')).replace('#include <begin_vertex>', '#include <begin_vertex>\n\tvPose = position; vNPose = normal; ' + (base ? 'vPart = aPart; vRepos = aRepos; vOmbre = aPart.a;' : 'vOmbre = aOmbre;'));
+    s.fragmentShader = s.fragmentShader.replace('#include <map_pars_fragment>', `#include <map_pars_fragment>\n${types}${base ? ' varying vec4 vPart; varying vec3 vRepos;' : ''}${COMMUN}${LOGO}${base ? POILS : ''}`).replace('#include <map_fragment>', code)
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nif ( hR != 0.0 ) normal = relief( normal, hR, faceDirection );').replace('#include <roughnessmap_fragment>', 'float roughnessFactor = clamp( roughness * brillant, 0.05, 1.0 );');
   };
-  m.customProgramCacheKey = () => `bola-sculpte-v7:${genre}:${tete}:${base}|${cle}`; return m;
+  m.customProgramCacheKey = () => `bola-sculpte-v11:${genre}:${tete}:${base}|${cle}`; return m;
 }
 
 /** La sculpture légère, chargée une fois ; à attendre avant de bâtir un joueur (elle échoue : le modèle d'avant). */
@@ -174,9 +189,9 @@ export async function sculpterJoueur(corps, squelette, { dossier = DOSSIER_JEU, 
   };
   T.jambe = T.chair = T.bras;
   if (base) { // la tête de ce joueur, d'une pièce avec son cou ; bras et jambes d'un seul tenant : un appel de dessin de moins
-    delete G.tete; delete G.cheveux; const H = teteBola(base, B.A), poils = { uPoil: u(new THREE.Color(poil)) }; for (const n of Object.keys(G)) G[n] = auGabarit(n, G[n], B.A.carrure);
+    delete G.tete; delete G.cheveux; const H = teteBola(base, B.A), uP = u(new THREE.Color(poil)), poils = { uPoil: uP, uPeau }, uRase = u(new THREE.Vector4(B.A.cheveux === 'chauve' ? 0 : 1, B.A.cheveux === 'rase' ? 1 : 0, { aucune: 0, ombre: 0.42, courte: 1, pleine: 1, bouc: 1, moustache: 1 }[B.A.barbe], { bouc: 1, moustache: 2 }[B.A.barbe] ?? 0)); for (const n of Object.keys(G)) G[n] = auGabarit(n, G[n], B.A.carrure);
     G.chair = une(`chair${Math.round(B.A.carrure * 4)}`, () => mergeGeometries([G.bras, G.jambe])); delete G.bras; delete G.jambe; Object.assign(G, H);
-    T.tete = matiereJ('peau', PEAU_BASE, { uPeau }, { rugueux: 0.52, base: true, douceur: 0.16 }); T.yeux = matiereJ('yeux', OEIL_BASE, { uIris: u(new THREE.Color(iris)) }, { rugueux: 0.10, base: true });
+    T.tete = matiereJ('peau', PEAU_BASE, { uPeau, uPoil: uP, uRase }, { rugueux: 0.52, base: true, douceur: 0.16 }); T.yeux = matiereJ('yeux', OEIL_BASE, { uIris: u(new THREE.Color(iris)) }, { rugueux: 0.10, base: true });
     T.poils = matiereJ('cheveux', POIL_BASE, poils, { rugueux: 0.55, base: true }); T.lunettes = matiereJ('lunettes', MONTURE, { uTeinte: u(new THREE.Color(B.A.lunettes === 'epaisses' ? 0x0c0c0e : 0x6d6a64)) }, { rugueux: 0.28, base: true });
   } else G.yeux ??= une('yeux', () => globes(squelette));
   squelette.bones.forEach((b) => {
