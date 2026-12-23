@@ -47,7 +47,9 @@ float creux( float d, float l ) { return exp( - d * d / ( l * l ) ); }
 float net( float d ) { float w = clamp( fwidth( d ) * 0.75, 1e-5, 0.008 ); return smoothstep( - w, w, d ); }
 float hash( vec3 p ) { return fract( sin( dot( p, vec3( 127.1, 311.7, 74.7 ) ) ) * 43758.5453 ); }
 float grain( vec3 p ) { vec3 i = floor( p ), f = fract( p ); f = f * f * ( 3.0 - 2.0 * f ); return mix( mix( mix( hash( i ), hash( i + vec3( 1, 0, 0 ) ), f.x ), mix( hash( i + vec3( 0, 1, 0 ) ), hash( i + vec3( 1, 1, 0 ) ), f.x ), f.y ), mix( mix( hash( i + vec3( 0, 0, 1 ) ), hash( i + vec3( 1, 0, 1 ) ), f.x ), mix( hash( i + vec3( 0, 1, 1 ) ), hash( i + vec3( 1, 1, 1 ) ), f.x ), f.y ), f.z ); }
-float proche( float a ) { return smoothstep( 0.0009, 0.0003, a ); }`;
+float proche( float a ) { return smoothstep( 0.0009, 0.0003, a ); }
+// un pli de tissu, de a vers b, un peu arqué : le creux sombre (+) et sa crête claire (-) au-dessus
+float pli( vec2 p, vec2 a, vec2 b, float l, float arc ) { vec2 d = b - a; float L = length( d ), t = dot( p - a, d ) / ( L * L ), s = dot( p - a, vec2( - d.y, d.x ) / L ) - arc * 4.0 * t * ( 1.0 - t ), k = smoothstep( 0.0, 0.25, t ) * smoothstep( 1.0, 0.45, t ); l *= 0.7 + 0.8 * t; return k * ( creux( s, l ) - 0.65 * creux( s - 1.9 * l, 1.2 * l ) ); }`;
 const LOGO = `vec4 poseLogo( sampler2D t, vec2 p, vec2 c, vec2 l ) { vec2 q = vec2( ( p.x - c.x ) / l.x + 0.5, 0.5 - ( p.y - c.y ) / l.y ); vec4 L = texture2D( t, q ); L.a *= step( abs( q.x - 0.5 ), 0.5 ) * step( abs( q.y - 0.5 ), 0.5 ); return L; }
 float encolure( vec3 p ) { float ax = abs( p.x ), r = p.y < 1.36 ? 0.5 : ( length( vec2( ax / 0.076, ( p.z + 0.013 ) / ( p.z > - 0.013 ? 0.073 : 0.063 ) ) ) - 1.0 ) * 0.068; return min( r, ( 1.4175 + 1.00 * sqrt( ax * ax + 1e-5 ) - p.y ) / 1.414 + 0.12 * ( 1.0 - smoothstep( - 0.025, 0.015, p.z ) ) ); }`;
 
@@ -110,6 +112,12 @@ if ( dos < 0.5 && manche < 0.5 ) { vec4 L = poseLogo( uSfl, vPose.xy, vec2( ${M.
 if ( uNumOn > 0.5 && dos > 0.5 && manche < 0.5 ) { vec2 n = vec2( 0.5 - vPose.x / uNumY.y, 0.5 - ( pY - uNumY.x ) / uNumY.z ); if ( n.x > 0.0 && n.x < 1.0 && n.y > 0.0 && n.y < 1.0 ) c = mix( c, cNum, texture2D( uNum, n ).a ); }
 // le modelé peint, comme sur ses images : les flancs et le dessous des bras plus sombres, le creux sous les pectoraux
 float modele = 0.34 * smoothstep( 0.075, 0.165, pX ) * ( 1.0 - smoothstep( 1.33, 1.42, pY ) ) + 0.13 * creux( pY - 1.232 + 0.35 * abs( pX - 0.075 ), 0.022 ) * step( vPose.z, 1.0 ) * ( 1.0 - dos ) * smoothstep( 0.15, 0.10, pX ) + 0.10 * creux( pX, 0.016 ) * creux( pY - 1.31, 0.075 ) * ( 1.0 - dos ) + 0.28 * manche * smoothstep( 1.425, 1.365, pY ) + 0.10 * smoothstep( 1.08, 0.93, pY );
+// (24/12) les plis : ils partent de l'aisselle vers la poitrine, et de la taille vers le ventre ; pas les mêmes à gauche et à droite
+{ vec2 q = vec2( pX, pY ); float g = step( 0.0, vPose.x ), f = 0.0; if ( manche < 0.5 ) {
+  f += pli( q, vec2( 0.172, 1.335 ), vec2( 0.070, 1.262 - 0.012 * g ), 0.0060, 0.006 ) + 0.85 * pli( q, vec2( 0.172, 1.312 ), vec2( 0.095, 1.196 + 0.010 * g ), 0.0065, 0.008 ) + 0.6 * pli( q, vec2( 0.170, 1.290 ), vec2( 0.125, 1.140 ), 0.0060, 0.005 );
+  f += 0.9 * pli( q, vec2( 0.158, 1.100 - 0.016 * g ), vec2( 0.028, 1.058 + 0.010 * g ), 0.0070, -0.007 ) + 0.8 * pli( q, vec2( 0.158, 1.048 + 0.010 * g ), vec2( 0.050, 1.022 ), 0.0065, -0.006 ) + 0.6 * pli( q, vec2( 0.160, 1.004 ), vec2( 0.070 - 0.020 * g, 0.990 ), 0.0060, -0.004 );
+  } else f += 0.7 * pli( vec2( pX, vPose.z ), vec2( 0.215, 0.030 ), vec2( 0.305, -0.020 - 0.012 * g ), 0.0060, 0.004 ) + 0.6 * pli( vec2( pX, vPose.z ), vec2( 0.225, -0.070 ), vec2( 0.310, -0.040 ), 0.0060, -0.004 );
+  f *= 1.0 - col; c *= 1.0 - ( f > 0.0 ? 0.20 : 0.10 ) * f * vec3( 1.0, 0.97, 0.90 ); hR -= 0.0016 * f; }
 c *= ( 1.0 - modele * vec3( 1.0, 0.96, 0.88 ) ) * mix( 1.0, 0.93, step( 0.4, cFond.g ) );
 float o = clamp( vOmbre, 0.0, 1.0 ); c *= vec3( pow( o, 1.25 ), pow( o, 1.25 ), pow( o, 1.12 ) ); if ( ! gl_FrontFacing ) c *= ( pX > 0.29 || pY < 0.967 || dC < 0.03 ) ? 0.35 : 0.72; diffuseColor.rgb = c;`;
 const SHORT = `
@@ -240,7 +248,7 @@ function matiere(genre, code, U, { rugueux, tete = false, base = false, double =
 { float bordL = 1.0 - clamp( dot( normal, normalize( vViewPosition ) ), 0.0, 1.0 ); vec3 hautV = normalize( ( viewMatrix * vec4( 0.0, 1.0, 0.0, 0.0 ) ).xyz ); // le liseré de lumière des studios : il détache le joueur du fond
   totalEmissiveRadiance += ( 0.35 * diffuseColor.rgb + vec3( 0.040, 0.046, 0.058 ) ) * ${genre === 'yeux' ? '0.0' : genre === 'cheveux' ? '0.35' : '1.25'} * bordL * bordL * bordL * smoothstep( - 0.35, 0.55, dot( normal, hautV ) + 0.45 * abs( normal.x ) ) * faceDirection; }`).replace('#include <roughnessmap_fragment>', 'float roughnessFactor = clamp( roughness * brillant, 0.05, 1.0 );');
   };
-  m.customProgramCacheKey = () => `bola-sculpte-v40:${genre}:${tete}:${base}:${visage ? 'v' : ''}${U.uVisage ? 'p' : ''}|${cle}`; return m;
+  m.customProgramCacheKey = () => `bola-sculpte-v41:${genre}:${tete}:${base}:${visage ? 'v' : ''}${U.uVisage ? 'p' : ''}|${cle}`; return m;
 }
 
 /** La sculpture légère, chargée une fois ; à attendre avant de bâtir un joueur (elle échoue : le modèle d'avant). */
