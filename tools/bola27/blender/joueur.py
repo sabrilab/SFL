@@ -15,16 +15,31 @@ def piece(nom):
 def os_(nom): k = next(k for k in OS['M'] if k.lower().endswith(nom.lower())); return np.array([OS['M'][k][i] for i in range(16)]).reshape(4, 4).T
 def bouger(J, M): return J @ M[:3, :3].T + M[:3, 3]
 GRAND, BAISSE = 1.25, .030
+def tendre(o, J, k, y):
+    """La nuque : une nappe tendue du crâne au col (Laplace, bords fixes), puis un peu de muscle au milieu."""
+    e = np.empty(len(o.data.edges) * 2, int); o.data.edges.foreach_get('vertices', e); e = e.reshape(-1, 2); n = len(J); L = k > .02; deg = np.bincount(e.ravel(), minlength=n)[:, None]
+    def lap(X): s = X * deg; np.subtract.at(s, e[:, 0], X[e[:, 1]]); np.subtract.at(s, e[:, 1], X[e[:, 0]]); return s
+    x = J.copy(); r = -lap(x) * L[:, None]; p = r.copy(); rr = (r * r).sum()
+    for _ in range(900):
+        q = lap(p) * L[:, None]; al = rr / (p * q).sum(); x += al * p; r -= al * q; r2 = (r * r).sum()
+        if r2 < 1e-12: break
+        p = r + p * r2 / rr; rr = r2
+    t = np.clip((y - 1.42) / .20, 0, 1); d = x - np.array([0, 0, x[L][:, 2].max()]); d[:, 1] = 0; d /= np.linalg.norm(d, axis=1)[:, None] + 1e-9
+    return J + (x + d * (.007 * np.sin(np.pi * t))[:, None] - J) * k[:, None]
 def poser_tete(o):
     """De la pose de repos à la pose : la tête suit l'os de la tête, le cou celui du cou, le bas le haut du dos."""
     bpy.context.view_layer.update(); W = np.array(o.matrix_world); P = points(o) @ W[:3, :3].T + W[:3, 3]; J = versJeu(P); y = J[:, 1].copy()
     if o.name.startswith('oeil'): y[:] = 1.64
-    k = lisse(y, 1.475, 1.545)[:, None]; pied = np.array([0, 1.50, -.012]); J = pied + (J - pied) * (1 + (GRAND - 1) * k) - np.array([0, BAISSE, 0]) * k
+    k = lisse(y, 1.455, 1.555)[:, None]; pied = np.array([0, 1.50, -.012])
+    nuque = lisse(-J[:, 2], -.030, .010); large = (lisse(y, 1.475, 1.545) * (1 - nuque) + lisse(y, 1.500, 1.625) * nuque)[:, None]; g = np.concatenate([large, k, large], 1)  # la nuque ne s'élargit que sous le crâne : pas de bosse
+    J = pied + (J - pied) * (1 + (GRAND - 1) * g) - np.array([0, BAISSE, 0]) * k
     if o.name.startswith('oeil'):  # le globe reste un objet : sa matière lit son propre repère
         from mathutils import Matrix
         c = versJeu(W[:3, 3]); c = pied + (c - pied) * GRAND - np.array([0, BAISSE, 0]); K = np.eye(4); K[:3, :3] = [[1, 0, 0], [0, 0, -1], [0, 1, 0]]; H = K @ os_('Head') @ K.T; A = np.eye(4); A[:3, 3] = jeu(c); L = W.copy(); L[:3, 3] = 0; L[:3, :3] *= GRAND; o.matrix_world = Matrix(H @ A @ L); return o
-    a = lisse(y, 1.47, 1.565)[:, None]; b = lisse(y, 1.40, 1.49)[:, None]
-    H, N, S = (bouger(J, os_(n)) for n in ('Head', 'Neck', 'Spine2')); poser(o, jeu(H * a + (1 - a) * (N * b + S * (1 - b)))); o.matrix_world.identity(); return o
+    a = lisse(y, 1.45, 1.60)[:, None]; b = lisse(y, 1.36, 1.49)[:, None]; z0 = J[:, 2].copy()
+    H, N, S = (bouger(J, os_(n)) for n in ('Head', 'Neck', 'Spine2')); J = H * a + (1 - a) * (N * b + S * (1 - b))
+    if o.name == 'tete': J = tendre(o, J, lisse(-z0, -.022, .012) * lisse(y, 1.40, 1.44) * (1 - lisse(y, 1.612, 1.632)), y)
+    poser(o, jeu(J)); o.matrix_world.identity(); return o
 def attribut(o, nom, v): a = o.data.attributes.new(nom, 'FLOAT', 'POINT'); a.data.foreach_set('value', np.asarray(v, np.float32))
 def importer(nom):
     P, R, X = piece(nom); o = objet(nom, jeu(P), X); return o, R
@@ -51,8 +66,8 @@ def meler(nt, fac, a, b):
         if isinstance(v, str): m.inputs[k].default_value = lin(v)
         else: nt.links.new(v, m.inputs[k])
     return m.outputs[2]
-def tissu(nom, rugueux=.72, trame=2600.):
-    m = matiere(nom, '#ffffff', rugueux, Sheen_Weight=.25, Sheen_Roughness=.5); nt = m.node_tree; w = noeud(nt, 'ShaderNodeTexNoise', Scale=trame, Detail=2.); b = noeud(nt, 'ShaderNodeBump', Strength=.16, Distance=.0003); nt.links.new(w.outputs[0], b.inputs['Height']); nt.links.new(b.outputs[0], nt.nodes['Principled BSDF'].inputs['Normal']); return m, nt, b
+def tissu(nom, rugueux=.72, trame=1500.):
+    m = matiere(nom, '#ffffff', rugueux, Sheen_Weight=.25, Sheen_Roughness=.5); nt = m.node_tree; w = noeud(nt, 'ShaderNodeTexVoronoi', Scale=trame); b = noeud(nt, 'ShaderNodeBump', Strength=.35, Distance=.0004); nt.links.new(w.outputs[0], b.inputs['Height']); nt.links.new(b.outputs[0], nt.nodes['Principled BSDF'].inputs['Normal']); return m, nt, b
 def fin(m, nt, c): nt.links.new(c, nt.nodes['Principled BSDF'].inputs['Base Color']); return m
 def logo(nt, fichier, x, y, cx, cy, l, h, c, front):
     """Un écusson imprimé : l'image, centrée en (cx, cy), l sur h, posée sur la couleur c."""
@@ -81,12 +96,13 @@ def draper(o, tenu, ample=.05, images=36, raide=4., garde=.004, faces=.30, force
     poser(grand, jeu(q + (D[i] * w[..., None]).sum(1) * force)); bpy.data.objects.remove(c); bpy.data.objects.remove(o); s.frame_set(1); lisser(grand, 2); return grand
 def maillot(poli=8):
     o, R = importer('Bola_maillot'); R = polir(o, R, poli); x, y, z = R.T; X = np.abs(x)
-    r = np.hypot(X / .076, (z + .013) / np.where(z > -.013, .073, .063)) - 1; r = np.where(y < 1.36, .5, r * .068); col = np.minimum(r, (1.4175 + np.sqrt(x * x + 1e-5) - y) / 1.414 + .12 * (1 - lisse(z, -.025, .015)))
+    b = bmesh.new(); b.from_mesh(o.data); b.verts.ensure_lookup_table(); E = [e for e in b.edges if e.is_boundary and all(y[v.index] > 1.36 and X[v.index] < .16 for v in e.verts)]; i = np.array([[v.index for v in e.verts] for e in E]); b.free()
+    from scipy.spatial import cKDTree; bord = np.concatenate([R[i[:, 0]] * (1 - t) + R[i[:, 1]] * t for t in (0, .25, .5, .75)]); col = np.where(y > 1.34, cKDTree(bord).query(R)[0], .5)
     for k, v in dict(px=x, py=y, pz=z, col=col, bout=.338 - X, epaule=X - (.176 - .32 * (y - 1.42))).items(): attribut(o, k, v)
     if PLIS: draper(o, np.maximum(lisse(.030 - col, 0, .012), .55 * lisse(y, 1.33, 1.43)), ample=.032, raide=9., faces=.22, force=.75)
     m, nt, bosse = tissu('maillot'); a = {k: lire(nt, k) for k in ('px', 'py', 'pz', 'col', 'bout', 'epaule')}; manche = a['epaule'].sup(0) * a['py'].sup(1.30); corps = manche * -1 + 1
-    raie = (a['px'] * (1 / .056)).f('FRACT').sup(.5) * corps; c = meler(nt, raie, '#f1f1ee', '#e4e4e1'); c = meler(nt, manche * (a['bout'].dans(.013, .024) + a['bout'].dans(.032, .043)), c, '#141416'); c = meler(nt, a['col'].inf(.015), c, '#141416')
-    couture = (a['epaule'].f('ABSOLUTE').inf(.0010) * a['py'].sup(1.30) + a['pz'].dans(-.0068, -.0052) * a['py'].inf(1.33) * a['px'].f('ABSOLUTE').sup(.11) + a['py'].dans(.9122, .9136) + manche * a['bout'].dans(.0108, .0120)).f('MINIMUM', 1.); c = meler(nt, couture * .30, c, '#55555a')
+    raie = (a['px'] * (1 / .056)).f('FRACT').sup(.5) * corps; c = meler(nt, raie, '#f1f1ee', '#e4e4e1'); c = meler(nt, manche * (a['bout'].dans(.013, .024) + a['bout'].dans(.032, .043)), c, '#141416'); c = meler(nt, a['col'].inf(.014), c, '#141416')
+    couture = (a['epaule'].f('ABSOLUTE').inf(.0010) * a['py'].sup(1.30) + a['pz'].dans(-.0068, -.0052) * a['py'].inf(1.33) * a['px'].f('ABSOLUTE').sup(.11) + a['py'].dans(.9122, .9136) + manche * a['bout'].dans(.0108, .0120) + a['col'].dans(.0148, .0158)).f('MINIMUM', 1.); c = meler(nt, couture * .30, c, '#55555a')
     front = a['pz'].sup(0) * corps; c = logo(nt, POSE + 'sfl.png', a['px'], a['py'], -.09, 1.335, .052, .052 * SFL, c, front); c = logo(nt, POSE + 'bola.png', a['px'], a['py'], .09, 1.335, .064, .064 * BOLA, c, front); fin(m, nt, c); o.data.materials.append(m); s = o.modifiers.new('e', 'SOLIDIFY'); s.thickness = .0016; s.offset = 0; return o
 PLIS = True
 SFL, BOLA = 96 / 232, .2367
@@ -105,11 +121,11 @@ def crampons():
     o, _ = importer('Ch38_Shoes'); o.data.materials.append(matiere('crampons', '#131417', .35)); subdiviser(o, 1); return o
 def gorge():
     P, R, X = piece('Bola_tete'); g = X[(R[X][:, :, 1] < 1.52).all(1)]; return BVHTree.FromPolygons([tuple(p) for p in R], [tuple(int(i) for i in t) for t in g])
-def base(peau='#b67a52', poil='#1a1210', iris='#5a3418', coiffure=boucles, barbe=None):
+def base(peau='#b9774c', poil='#1a1210', iris='#5a3418', coiffure=boucles, barbe=None):
     """Le joueur de base ; rend toutes ses pièces."""
     mp = matiere_peau(); t = tete(3, gorge()); teindre(t, peau, coupe=degrade()); t.data.materials.append(mp); G = yeux(); mo = matiere_oeil(iris)
     for o in G: o.data.materials.append(mo)
-    H = [t, *G]; H += sourcils(t, matiere('sourcil', poil, .55)); H += cils(t, G, matiere('cil', '#0a0706', .6)); H.append(coiffure(t, matiere_poil(poil)))
+    H = [t, *G]; H += sourcils(t, matiere_brins(poil)); H += cils(t, G, matiere('cil', '#0a0706', .6)); H.append(coiffure(t, matiere_poil(poil)))
     if barbe: H += barbe(t, poil)
     for o in H: 
         if o.modifiers: appliquer(o)

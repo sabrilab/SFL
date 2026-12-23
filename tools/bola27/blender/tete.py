@@ -36,7 +36,7 @@ def modeler(P):
     # les lèvres : pleines
     gonfler(P, (0, .0215, .106), (.040, .020, .030), (1.02, 1.08, 1.0)); tirer(P, (0, .0125, .112), (.022, .009, .018), (0, 0, .0016)); tirer(P, (0, .0285, .114), (.020, .008, .018), (0, 0, .0008))
     # le cou : moins large au départ des trapèzes, la gorge du corps prend la suite
-    k = lisse(-P[:, 1], -.012, .040) * lisse(-P[:, 2], -.06, .0); P[:, 0] *= 1 - .20 * k; P[:, 2] = np.where(P[:, 2] < -.014, -.014 + (P[:, 2] + .014) * (1 - .44 * k), P[:, 2])
+    k = lisse(-P[:, 1], -.012, .040) * lisse(-P[:, 2], -.06, .0); P[:, 0] *= 1 - .20 * k; P[:, 2] = np.where(P[:, 2] < -.014, -.014 + (P[:, 2] + .014) * (1 - .50 * k), P[:, 2])
     # la bouche fermée, un début de sourire au coin
     x, y, z = P.T; k = (1 - lisse(np.abs(x), .018, .0275)) * lisse(z, .090, .096); bas = (y < .0249) & (y > .004)
     P[bas, 1] += .0024 * (k * lisse(y, .006, .019))[bas]; haut = (y >= .0249) & (y < .034); P[haut, 1] -= .0014 * (k * lisse(y, .034, .028))[haut]
@@ -72,8 +72,8 @@ def tete(niveau=2, gorge=None):
     if gorge is not None: prolonger(o, gorge)
     if gorge is not None:  # la jonction, polie
         g = o.vertex_groups.new(name='cou'); J = versJeu(points(o))
-        for i, k in enumerate(lisse(1.562 - J[:, 1] - .5 * np.maximum(J[:, 2], 0), .0, .035) * lisse(J[:, 1], 1.36, 1.40)): g.add([i], float(k), 'REPLACE')
-        m = o.modifiers.new('p', 'SMOOTH'); m.vertex_group = 'cou'; m.iterations = 14; m.factor = .5
+        for i, k in enumerate(lisse(1.562 - J[:, 1] - .5 * np.maximum(J[:, 2], 0), .0, .030) * lisse(J[:, 1], 1.36, 1.40)): g.add([i], float(k), 'REPLACE')
+        m = o.modifiers.new('p', 'SMOOTH'); m.vertex_group = 'cou'; m.iterations = 26; m.factor = .5
     if niveau: subdiviser(o, niveau); appliquer(o); o.data.polygons.foreach_set('use_smooth', [True] * len(o.data.polygons))
     return o
 
@@ -100,19 +100,28 @@ def levres(x, y, z):
     """Ce qui est lèvre (0 à 1), l'arc de Cupidon compris."""
     a = np.abs(x) / .0275; q = np.sqrt(np.clip(1 - a ** 2.2, 0, 1)); h = .0245 + (.0064 + .0016 * np.exp(-((np.abs(x) - .0085) / .0045) ** 2) - .0010 * np.exp(-(x / .0035) ** 2)) * q ** .9; b = .0245 - .0108 * q
     return lisse(y, b - .0008, b + .0008) * lisse(-y, -h - .0007, -h + .0007) * (z > .084) * (a < 1)
-def teindre(o, peau='#c98f68', levre=(.90, .60, .56), poil='#17110d', coupe=None):
+def teindre(o, peau='#c98f68', levre=(.90, .60, .56), poil='#17110d', coupe=None, ombre=.30):
     """La peau du joueur : lèvres, rose aux joues, au nez et aux oreilles, l'orbite plus profonde ; coupe(x, y, z) : la part rasée."""
     J = versJeu(points(o)); J[:, 1] -= HAUT; J /= ECHELLE; x, y, z = J.T; S = np.array(lin(peau)[:3]); C = np.tile(S, (len(J), 1)); X = np.abs(x)
     def vers(k, c): C[:] = C * (1 - k[:, None]) + S * np.array(c) * k[:, None]
     tache = lambda c, r: np.exp(-(((X - c[0]) / r[0]) ** 2 + ((y - c[1]) / r[1]) ** 2 + ((z - c[2]) / r[2]) ** 2))
     vers(.30 * tache((.045, .055, .085), (.020, .017, .03)), (1.03, .74, .68)); vers(.50 * tache((0, .052, .125), (.017, .012, .02)), (1.02, .72, .66)); vers(.55 * lisse(X, .074, .082) * (np.abs(z) < .05) * lisse(y, .03, .04), (1.0, .70, .63))
-    vers(.45 * tache((.034, .100, .088), (.021, .013, .02)), (.74, .58, .54)); vers(.25 * tache((0, .150, .09), (.05, .03, .05)), (1.05, 1.0, .96))
-    vers(levres(x, y, z), levre); vers(.8 * np.exp(-((y - .0246) / .0007) ** 2) * (X < .027) * (z > .09), (.34, .16, .14))
-    if coupe is not None: k = coupe(x, y, z); C[:] = C * (1 - k[:, None]) + np.array(lin(poil)[:3]) * k[:, None]
-    a = o.data.color_attributes.new('Col', 'FLOAT_COLOR', 'POINT'); a.data.foreach_set('color', np.concatenate([C, np.ones((len(C), 1))], 1).ravel())
+    vers(.62 * tache((.034, .101, .088), (.022, .014, .02)), (.66, .46, .40)); vers(.35 * tache((.034, .087, .088), (.018, .006, .02)), (.86, .66, .60)); vers(.25 * tache((0, .150, .09), (.05, .03, .05)), (1.05, 1.0, .96))
+    L = levres(x, y, z); vers(L, levre); vers(.45 * L * lisse(y, .0235, .0262), (.80, .66, .64)); vers(.8 * np.exp(-((y - .0246) / .0007) ** 2) * (X < .027) * (z > .09), (.34, .16, .14))
+    if ombre: from cheveux import zone_barbe; vers(ombre * zone_barbe(x, y, z, .004), (.60, .62, .66))
+    rase = np.zeros(len(J))
+    if coupe is not None: k = coupe(x, y, z); C[:] = C * (1 - k[:, None]) + np.array(lin(poil)[:3]) * k[:, None]; rase = k
+    a = o.data.color_attributes.new('Col', 'FLOAT_COLOR', 'POINT'); a.data.foreach_set('color', np.concatenate([C, 1 - np.clip(rase, 0, 1)[:, None]], 1).ravel())
 def matiere_peau(rugueux=.56):
-    m = matiere('peau', '#c98f68', rugueux, .16, Specular_IOR_Level=.36); nt = m.node_tree; a = noeud(nt, 'ShaderNodeVertexColor', layer_name='Col'); nt.links.new(a.outputs[0], nt.nodes['Principled BSDF'].inputs['Base Color'])
-    n = noeud(nt, 'ShaderNodeTexNoise', Scale=900.); b = noeud(nt, 'ShaderNodeBump', Strength=.10, Distance=.0004); nt.links.new(n.outputs[0], b.inputs['Height']); nt.links.new(b.outputs[0], nt.nodes['Principled BSDF'].inputs['Normal']); return m
+    """La peau : ce que teindre() a posé, des nuances et des pores par-dessus ; le cuir rasé (alpha 0) ne brille pas et a son grain."""
+    m = matiere('peau', '#c98f68', rugueux, .22, Specular_IOR_Level=.40, Coat_Weight=.05, Coat_Roughness=.35); nt = m.node_tree; p = nt.nodes['Principled BSDF']; lien = nt.links.new; a = noeud(nt, 'ShaderNodeVertexColor', layer_name='Col')
+    def bruit(e, d=3.): return noeud(nt, 'ShaderNodeTexNoise', Scale=e, Detail=d)
+    def plage(s, bas, haut, de=.3, a_=.7): r = noeud(nt, 'ShaderNodeMapRange'); lien(s, r.inputs[0]); r.inputs[1].default_value = de; r.inputs[2].default_value = a_; r.inputs[3].default_value = bas; r.inputs[4].default_value = haut; return r.outputs[0]
+    def mul(c, f): x = noeud(nt, 'ShaderNodeMix', data_type='RGBA', blend_type='MULTIPLY'); x.inputs[0].default_value = 1; lien(c, x.inputs[6]); lien(f, x.inputs[7]); return x.outputs[2]
+    c = mul(a.outputs[0], plage(bruit(38.).outputs[0], .93, 1.05)); t = noeud(nt, 'ShaderNodeCombineColor'); t.inputs[0].default_value = 1; g = plage(bruit(75.).outputs[0], .93, 1.03); lien(g, t.inputs[1]); lien(g, t.inputs[2]); c = mul(c, t.outputs[0])
+    poils = bruit(1500., 1.); q = noeud(nt, 'ShaderNodeMix', data_type='RGBA'); lien(a.outputs['Alpha'], q.inputs[0]); lien(mul(a.outputs[0], plage(poils.outputs[0], .45, 1.8)), q.inputs[6]); lien(c, q.inputs[7]); lien(q.outputs[2], p.inputs['Base Color'])
+    lien(plage(a.outputs['Alpha'], .10, .40, 0, 1), p.inputs['Specular IOR Level']); r = noeud(nt, 'ShaderNodeMath', operation='MULTIPLY'); lien(plage(a.outputs['Alpha'], .85, rugueux, 0, 1), r.inputs[0]); lien(plage(bruit(120.).outputs[0], .88, 1.12), r.inputs[1]); lien(r.outputs[0], p.inputs['Roughness'])
+    v = noeud(nt, 'ShaderNodeTexVoronoi', Scale=1100.); b = noeud(nt, 'ShaderNodeBump', Strength=.14, Distance=.0004); lien(v.outputs[0], b.inputs['Height']); lien(b.outputs[0], p.inputs['Normal']); return m
 
 # ── cils et sourcils : des pièces à part, posées sur la peau ──
 from mathutils.bvhtree import BVHTree
@@ -128,7 +137,7 @@ def bande(nom, L, epais, mat, sub=2, milieu=None):
     for i in range(n - 1):
         for k in range(4): a = i * 5 + k; F.append((a, a + 1, a + 6, a + 5))
     F += [(4, 3, 2, 1, 0), tuple((n - 1) * 5 + k for k in range(5))]; o = objet(nom, V, F); subdiviser(o, sub); o.data.materials.append(mat); actif(o); bpy.ops.object.mode_set(mode='EDIT'); bpy.ops.mesh.select_all(action='SELECT'); bpy.ops.mesh.normals_make_consistent(inside=False); bpy.ops.object.mode_set(mode='OBJECT'); return o
-def sourcils(t, mat, pts=((.0110, .1086, .0050), (.019, .1102, .0060), (.031, .1122, .0062), (.042, .1140, .0052), (.0510, .1120, .0036), (.0580, .1072, .0014)), epais=.0024):
+def sourcils(t, mat, pts=((.0110, .1086, .0050), (.019, .1102, .0060), (.031, .1128, .0060), (.0425, .1158, .0050), (.0510, .1130, .0034), (.0590, .1070, .0012)), epais=.0024):
     """pts : le long du sourcil, (x, y, demi-hauteur)."""
     T = arbre(t); from scipy.interpolate import PchipInterpolator as I; p = np.array(pts); u = np.linspace(0, 1, len(p)); f = I(u, p); r = []
     for s in (1, -1):
@@ -154,7 +163,7 @@ def cils(t, globes, mat, epais=.0011):
             bord.append((x, hi))
         bord = np.array(bord); n = len(bord); bord[:, 1] = np.convolve(np.pad(bord[:, 1], 2, mode='edge'), np.ones(5) / 5, 'valid')
         for i, (x, y) in enumerate(bord):
-            q = i / (n - 1); e = .00055 + .00095 * math.sin(math.pi * min(1, q * .9 + .08)); p, N = devant(T, s * x, y + e * 1.1); b = np.array(p) + np.array([0, -.0006, -.0021 * e / .0015])
+            q = i / (n - 1); e = .00075 + .00125 * math.sin(math.pi * min(1, q * .9 + .08)); p, N = devant(T, s * x, y + e * 1.1); b = np.array(p) + np.array([0, -.0006, -.0021 * e / .0015])
             L.append((p, b, N))
         x, y = bord[-1]; p, N = devant(T, s * (x + .0022), y + .0002); L.append((p + [0, 0, .0004], p - [0, 0, .0004], N)); r.append(bande('cils', L, epais, mat))
     return r

@@ -47,19 +47,19 @@ def matiere(nom, couleur, rugueux=.5, sss=0., **plus):
 def halo(nt, fond):
     """Le bleu, plus clair derrière le joueur."""
     c = noeud(nt, 'ShaderNodeTexCoord'); v = noeud(nt, 'ShaderNodeVectorMath', operation='DISTANCE'); v.inputs[1].default_value = (.5, .55, 0); r = noeud(nt, 'ShaderNodeValToRGB'); nt.links.new(c.outputs['Window'], v.inputs[0]); nt.links.new(v.outputs['Value'], r.inputs[0])
-    e = r.color_ramp.elements; e[0].color = lin('#1690f0'); e[1].position = .75; e[1].color = lin('#0a45b8'); return r.outputs[0]
+    e = r.color_ramp.elements; e[0].color = lin('#1272dc'); e[1].position = .75; e[1].color = lin('#0a36a4'); return r.outputs[0]
 def studio(fond='#0a6fd6'):
     """Le fond bleu et les lampes de ses images : une clé chaude devant à gauche, un contre-jour froid de chaque côté."""
     s = bpy.context.scene; s.render.engine = 'CYCLES'; s.cycles.device = 'CPU'; s.cycles.use_denoising = True; s.view_settings.view_transform = 'AgX'; s.view_settings.look = 'AgX - Medium High Contrast'
-    w = bpy.data.worlds.new('w'); s.world = w; w.use_nodes = True; b = w.node_tree.nodes['Background']; b.inputs[0].default_value = lin('#9fb6d8'); b.inputs[1].default_value = .55
+    w = bpy.data.worlds.new('w'); s.world = w; w.use_nodes = True; b = w.node_tree.nodes['Background']; b.inputs[0].default_value = lin('#9fb6d8'); b.inputs[1].default_value = .30
     # le fond n'éclaire pas : il n'est vu que de la caméra
     nt = w.node_tree; lp = noeud(nt, 'ShaderNodeLightPath'); f = noeud(nt, 'ShaderNodeBackground', Strength=1.); nt.links.new(halo(nt, fond), f.inputs[0]); mx = noeud(nt, 'ShaderNodeMixShader')
     nt.links.new(lp.outputs['Is Camera Ray'], mx.inputs[0]); nt.links.new(b.outputs[0], mx.inputs[1]); nt.links.new(f.outputs[0], mx.inputs[2]); nt.links.new(mx.outputs[0], nt.nodes['World Output'].inputs[0])
     def lampe(p, cible, watts, taille, c):
         l = bpy.data.lights.new('l', 'AREA'); l.energy = watts; l.size = taille; l.color = c; o = bpy.data.objects.new('l', l); s.collection.objects.link(o); o.location = p
         o.rotation_euler = (Vector(cible) - Vector(p)).to_track_quat('-Z', 'Y').to_euler(); return o
-    lampe((-1.7, -2.4, 2.9), (0, 0, 1.4), 135, 1.1, (1, .90, .80)); lampe((2.4, -1.8, 1.9), (0, 0, 1.3), 34, 1.8, (.86, .92, 1))
-    lampe((1.9, 1.9, 2.5), (0, 0, 1.45), 110, .9, (.80, .90, 1)); lampe((-2.1, 1.7, 2.3), (0, 0, 1.4), 80, .9, (1, .93, .86))
+    lampe((-1.7, -2.4, 2.9), (0, 0, 1.4), 150, .9, (1, .87, .74)); lampe((2.4, -1.8, 1.9), (0, 0, 1.3), 16, 1.8, (.86, .92, 1))
+    lampe((1.9, 1.9, 2.5), (0, 0, 1.45), 150, .8, (.74, .86, 1)); lampe((-2.1, 1.7, 2.3), (0, 0, 1.4), 130, .8, (1, .90, .80))
 
 def photo(fichier, angle, cible=(0, 0, 1.62), large=.36, taille=(700, 800), ech=48, haut=0., focale=85):
     s = bpy.context.scene; c = bpy.data.objects.get('cam')
