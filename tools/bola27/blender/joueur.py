@@ -30,8 +30,9 @@ def tendre(o, J, k, y):
         p = r + p * r2 / rr; rr = r2
     t = np.clip((y - 1.42) / .20, 0, 1); d = x - np.array([0, 0, x[L][:, 2].max()]); d[:, 1] = 0; d /= np.linalg.norm(d, axis=1)[:, None] + 1e-9
     return J + (x + d * (.007 * np.sin(np.pi * t))[:, None] - J) * k[:, None]
-def poser_tete(o):
-    """De la pose de repos à la pose : la tête suit l'os de la tête, le cou celui du cou, le bas le haut du dos."""
+def poser_tete(o, repos=False):
+    """De la pose de repos à la pose : la tête suit l'os de la tête, le cou celui du cou, le bas le haut du dos.
+    repos : la tête reste à la pose de liaison (le jeu l'attache aux os) ; rend les poids (tête, cou, haut du dos)."""
     bpy.context.view_layer.update(); W = np.array(o.matrix_world); P = points(o) @ W[:3, :3].T + W[:3, 3]; J = versJeu(P); y = J[:, 1].copy()
     if o.name.startswith('oeil'): y[:] = 1.64
     k = lisse(y, 1.455, 1.555)[:, None]; pied = np.array([0, 1.50, -.012])
@@ -41,9 +42,9 @@ def poser_tete(o):
         from mathutils import Matrix
         c = versJeu(W[:3, 3]); c = pied + (c - pied) * GRAND - np.array([0, BAISSE, 0]); K = np.eye(4); K[:3, :3] = [[1, 0, 0], [0, 0, -1], [0, 1, 0]]; H = K @ os_('Head') @ K.T; A = np.eye(4); A[:3, 3] = jeu(c); L = W.copy(); L[:3, 3] = 0; L[:3, :3] *= GRAND; o.matrix_world = Matrix(H @ A @ L); return o
     a = lisse(y, 1.45, 1.60)[:, None]; b = lisse(y, 1.36, 1.49)[:, None]; z0 = J[:, 2].copy()
-    H, N, S = (bouger(J, os_(n)) for n in ('Head', 'Neck', 'Spine2')); J = H * a + (1 - a) * (N * b + S * (1 - b))
+    H, N, S = (J if repos else bouger(J, os_(n)) for n in ('Head', 'Neck', 'Spine2')); J = H * a + (1 - a) * (N * b + S * (1 - b))
     if o.name == 'tete': J = tendre(o, J, lisse(-z0, -.022, .012) * lisse(y, 1.40, 1.44) * (1 - lisse(y, 1.612, 1.632)), y)
-    poser(o, jeu(J)); o.matrix_world.identity(); return o
+    poser(o, jeu(J)); o.matrix_world.identity(); return (a[:, 0], ((1 - a) * b)[:, 0], ((1 - a) * (1 - b))[:, 0]) if repos else o
 def attribut(o, nom, v): a = o.data.attributes.new(nom, 'FLOAT', 'POINT'); a.data.foreach_set('value', np.asarray(v, np.float32))
 def importer(nom):
     P, R, X = piece(nom); o = objet(nom, jeu(P), X); return o, R

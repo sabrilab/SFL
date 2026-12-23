@@ -1029,3 +1029,10 @@ million de triangles, le Stade BOLA de 141 à 114 appels et de 0,87 à 0,46 mill
 - **Le tissu** : `perso.majTissu?.(dt)`, appelé une fois les os posés, dans le match et dans la lecture du ralenti (dt nul : au repos).
 - **Après un but** : `rendu/camera.js` coupe sur le buteur au lieu d'y voler, depuis la pelouse (`ecartPelouse`), du côté où
   personne ne passe devant ; en largeur, il se tient au tiers droit, à côté du titre et de sa carte.
+
+## La tête du joueur de base (23/12)
+
+- Modelée dans Blender (`tools/bola27/blender/`, Python 3.13, `bpy` 5.2, hors du dépôt). `python jeu.py public/jeu/chars/sculpte/tete.bin`
+  écrit la version du jeu : une tête, des coupes (`boucles`, `meches`, `ras`) et une barbe à la pose de liaison, teintées par le jeu.
+- `TETES_SCULPTEES` (`src/lib/jeu/joueur-sculpte.js`) dit qui la porte : peau, poil, iris, coupe, barbe. Les autres gardent leur tête d'avant.
+- `CARRURE` allonge la clavicule de tous les joueurs sculptés, comme dans les images Blender.
