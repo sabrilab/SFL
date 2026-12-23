@@ -45,7 +45,7 @@
 // contacts entre corps → balle (conduite, contrôle, intégration, corps qui la bloquent, gardiens, but) → horloge.
 // Pendant le but et la fin, les corps se démêlent aussi. Une intention NaN ou infinie est remise à zéro à l'entrée. Le monde publie la liste des événements du pas (ev) pour le rendu, le son et
 // les vibrations ; la simulation n'en dépend pas.
-import { PAS, JEU, ROLES, BX, BZ, LB, BUT_DL, butDe, sens, BALLON, TERRAIN, ELAN, BARRIERE, poserTerrain } from './constantes.js';
+import { PAS, JEU, ROLES, BX, BZ, CORPS, LB, BUT_DL, butDe, sens, BALLON, TERRAIN, ELAN, BARRIERE, poserTerrain } from './constantes.js';
 import { creerHasard, creerFlux } from './hasard.js';
 import { creerTactique, tactiqueTiree, majTactiques, choisirPlan, DISPOSITIFS } from './tactique.js';
 import { creerEffectifs, poserJoueur, pasSouffle, souffler, entraineur, ordonner } from './effectif.js';
@@ -58,6 +58,7 @@ import { demanderTacle, pasTacle } from './tacles.js';
 import { pasGardien, pasCorpsGardien, contactGardien, tenirBalle, donnerAuGardien } from './gardien.js';
 import { pasIA, intentionVide, conduire, aller, contourner, auDevant, jouerArret, presseurDe } from './ia.js';
 import { ouvrirArret, placerCorner, placerGardienCorner, placerTireur, viserArret } from './arrets.js';
+import { PLAN, fermerCoupe, ouvrirCoupe, pasCoupe, pasFilme } from './coupe.js';
 import { pasIADuel } from './duel.js';
 import { AUTO, cadrer, suivreSeul } from './defense.js';
 import { USURE, majUsure, oublierUsure, usureVide } from './usure.js';
@@ -111,6 +112,7 @@ export function creerMonde({ graine = 1, duree = JEU.duree, humains = [true, fal
       fautes: 0, avantages: 0, coupsFrancs: 0, touches: 0, corners: 0, sortiesBut: 0, tirages: 0, contresTacle: 0, uneDeux: 0, aeriens: 0, appels: 0 },
     avantage: null,           // une faute notée : l'arbitre regarde l'avantage (pasAvantage)
     hors: null,               // (14/12) la balle sortie de l'aire de jeu : un court temps mort, puis touche, corner ou sortie de but
+    tirVu: null, coupe: null, coupeT: -99, // (23/12) la dernière frappe ; le plan de coupe en cours, et quand le dernier a fini (sim/coupe.js)
     arret: null,              // la balle arrêtée : corner, touche, coup franc (pasArret, sim/arrets.js)
     coin: null,               // le corner qu'on vient de jouer, le temps du vol de son centre (ia.js)
     derniere: -9,             // jusqu'à quand une action née d'un corner ou d'un coup franc se joue, le temps écoulé
@@ -249,15 +251,30 @@ export function engagement(m, e) {
   oublierUsure(m); m.lacheT[0] = m.lacheT[1] = -9;
   m.buteur = null;
   m.avantage = null; m.arret = null; m.coin = null; m.ecart = null; m.hors = null; m.passes.length = 0;
+  fermerCoupe(m); m.tirVu = null; m.coupEnvoi = null;
   // (bola-app#32, lot B) l'engagement : l'équipe qui engage a la balle, sans transition en cours
   m.possession = { e, t: m.t, perte: [-9, -9], recup: [-9, -9], pertePos: [null, null] };
+}
+
+/**
+ * (23/12) L'ordinateur engage comme en vrai : de l'autre côté de la balle, tourné vers le partenaire à qui il va la donner (ia.js, engager).
+ * Un humain, lui, garde son joueur face au but d'en face, et part comme il veut.
+ */
+function preparerEnvoi(m, e) {
+  m.coupEnvoi = null;
+  if (m.humains[e] || m.terrain === 'rue') return;
+  const j = m.joueurs.find((o) => o.e === e && o.role === 'A'), P = m.joueurs.filter((o) => o.e === e && o !== j && !o.gardien && !o.absent && hypot(o.p.x, o.p.z) < 12);
+  if (!P.length || j.absent) return;
+  const o = m.rng.collectif.choix(P), h = atan2(o.p.x, o.p.z);
+  j.p.x = -sin(h) * 0.4; j.p.z = -cos(h) * 0.4; j.cap = h;
+  m.coupEnvoi = { j: j.i, a: o.i, t: null };
 }
 
 /** Démarre le match (après l'écran d'attente) ; sans intro : le coup d'envoi tout de suite. */
 export function demarrer(m, { intro = true, reduit = false, dureeIntro = JEU.intro } = {}) {
   m.score[0] = 0; m.score[1] = 0; m.reste = m.duree; m.buteur = null; m.periode = 1;
   m.elan[0] = 0; m.elan[1] = 0;
-  engagement(m, 0);
+  engagement(m, 0); preparerEnvoi(m, 0);
   m.phase = intro ? 'intro' : 'jeu';
   // (15/12) dureeIntro : l'arrivée au city de l'hippodrome dure plus longtemps que les volets du plateau
   m.phaseT = intro ? (reduit ? 0.3 : dureeIntro) : 0;
@@ -798,17 +815,19 @@ function horsJeu(m) {
   if (coteZ) {
     const s = Math.sign(p.z), def = butDe(0) * s > 0 ? 0 : 1;
     if (eD === def) H = { genre: 'corner', e: 1 - def, x: (Math.sign(p.x) || 1) * (lx - JEU.arrets.rentre), z: s * (LB - JEU.arrets.rentre), t: 0.55 };
-    else H = { genre: 'sortieBut', e: def, x: 0, z: s * (LB - 1), t: 0.7 };
+    else H = { genre: 'sortieBut', e: def, x: 0, z: s * (LB - 1), t: b.tir ? 1.15 : 0.95 };
   } else {
     H = { genre: 'touche', e: 1 - eD, x: Math.sign(p.x) * (lx - 0.1), z: clamp(p.z, -LB + 1, LB - 1), t: 0.4 };
   }
   // une faute en attente d'avantage : le coup franc d'abord
   if (m.avantage) { coupFranc(m, m.avantage); return; }
+  H.age = 0; H.rendue = false;
   m.hors = H; m.ecart = null;
   // (b.tir reste jusqu'à la remise en jeu : la frappe qui sort garde son vol)
   b.possesseur = null; b.recepteur = null;
   for (const j of m.joueurs) { j.demande = null; j.file = j.apres = null; if (j.tireCible != null) { j.tireCible = null; j.tireT = 0; } }
   m.ev('hors', { genre: H.genre, e: H.e, x: p.x, z: p.z });
+  if (ouvrirCoupe(m, H)) m.ev('coupe', { j: m.coupe.j, genre: m.coupe.genre }); // (23/12) une vraie occasion : la télé montre celui qui l'a manquée, ou le gardien
 }
 
 /**
@@ -853,21 +872,54 @@ function lisiere(m) {
 /** Un corps pendant que le jeu est arrêté. (23/12) Le gardien finit sa parade comme en jeu : but ou balle sortie, son plongeon s'arrêtait net. */
 function pasMort(m, j) { if (!(j.gardien && pasCorpsGardien(j, PAS, m))) pasCorps(j, PAS, false); }
 
-/** Le temps mort après une sortie : chacun s'arrête, la balle finit sa course ; puis la remise en jeu. */
-function pasHors(m) {
-  const H = m.hors, b = m.balle;
-  H.t -= PAS;
-  for (const j of m.joueurs) { if (j.absent) continue; intentionVide(j.int); j.int.regard = b.p; pasMort(m, j); }
+/** (23/12) Jeu arrêté, personne ne court : v m/s au plus. */
+function calmer(it, v) { it.sprint = 0; it.allure = Math.min(it.allure ?? 0, v / CORPS.vTrot); }
+const debout = (j) => j.mode !== 'sol' && j.mode !== 'releve' && !j.g?.donnees?.parade;
+/**
+ * (23/12) Un gardien a la balle : l'ordinateur regagne sa place en trottinant, puis allonge s'il est loin ; personne ne sprinte. Celui dont
+ * il vient d'arrêter la frappe reste là une seconde, à la regarder dans ses gants (rendu/vie.js : ses mains, sa tête).
+ */
+function revenir(m, j) {
+  const b = m.balle, T = m.tirVu, t = m.t - b.dernierT, it = j.int;
+  if (T?.j === j.i && m.joueurs[b.garde].e !== j.e && b.dernierT > T.t0 && b.dernierT - T.t0 < PLAN.tir && t < 1.1) { intentionVide(it); it.regard = b.p; return; }
+  calmer(it, 3.2 + 1.4 * clamp(t, 0, 1) + 1.4 * clamp(t - 1.3, 0, 1));
+}
+
+/** La balle revient dans les gants du gardien, d'un coup : la vue coupe à cet instant-là, ou regarde ailleurs (match.js). */
+function rendre(m, H, k) { donnerAuGardien(m, k); k.tenue = { cle: 'poitrine', x: 0, y: 0, z: 0, t: 1 }; H.rendue = true; }
+
+/**
+ * Le temps mort après une sortie : la balle finit sa course ; puis la remise en jeu. (23/12) Avant, les dix joueurs se figeaient, puis
+ * partaient tous en courant : maintenant chacun la suit des yeux, et regagne sa place en trottinant quand elle est au gardien ; un humain
+ * mène le sien. Pendant un plan de coupe (sim/coupe.js), elle revient dans les gants hors de l'image. Un gardien au sol se relève d'abord.
+ */
+function pasHors(m, entrees) {
+  const H = m.hors, b = m.balle, C = m.coupe;
+  const k = H.genre === 'sortieBut' ? m.joueurs.find((j) => j.gardien && j.e === H.e && !j.absent) ?? null : null;
+  H.t = C && k ? C.a - m.t : H.t - PAS; H.age += PAS;
+  if (k && C && !H.rendue && H.t < PLAN.rend && debout(k)) rendre(m, H, k);
+  // (leurs places : celles de la relance, comme si elle était déjà dans ses gants)
+  const va = !!k && H.age > 0.45, v = 2.4 + 1.4 * clamp((H.age - 0.45) / 1.2, 0, 1), g = b.garde, x = b.p.x, y = b.p.y, z = b.p.z;
+  if (va) { b.garde = k.i; b.p.x = k.p.x; b.p.y = 1.1; b.p.z = k.p.z; }
+  for (const j of m.joueurs) {
+    if (j.absent) continue;
+    const it = intentionVide(j.int), src = m.humains[j.e] && m.controle[j.e] === j.i && !j.gardien ? entrees?.[j.e] : null;
+    it.regard = b.p;
+    if (C?.j === j.i) pasFilme(m, j);
+    else if (j === k) { if (va) aller(j, it, 0, H.z, 1.5); }
+    else if (src && (src.allure ?? 0) > 0.05) {
+      copierIntention(j, src); it.action = null; it.vaBalle = it.tire = it.charge = it.contenir = it.protege = false; calmer(it, 4.4);
+    } else if (va && !j.gardien && !src) { pasIA(m, j); it.action = null; calmer(it, v); }
+  }
+  b.garde = g; b.p.x = x; b.p.y = y; b.p.z = z;
+  for (const j of m.joueurs) if (!j.absent) pasMort(m, j);
   demeler(m);
   for (const j of m.joueurs) borner(j);
-  pasBalle(b, (type, f) => chocBalle(m, type, f));
-  balleCorps(m);
-  if (H.t > 0) return;
+  if (b.garde != null) tenirBalle(m);
+  else { pasBalle(b, (type, f) => chocBalle(m, type, f)); balleCorps(m); }
+  if (H.t > 0 || (k && !H.rendue && !debout(k) && H.age < 4)) return;
   m.hors = null;
-  if (H.genre === 'sortieBut') {
-    const k = m.joueurs.find((j) => j.gardien && j.e === H.e && !j.absent);
-    if (k) { donnerAuGardien(m, k); m.stats.sortiesBut++; m.ev('sortieBut', { e: H.e, j: k.i }); return; }
-  }
+  if (k) { if (!H.rendue) rendre(m, H, k); m.stats.sortiesBut++; m.ev('sortieBut', { e: H.e, j: k.i }); return; }
   remise(m, H);
 }
 
@@ -875,7 +927,7 @@ function pasHors(m) {
 function remise(m, H) {
   m.avantage = null;
   const b = m.balle;
-  const debout = (j) => !j.absent && !j.gardien && j.e === H.e && j.mode !== 'sol' && j.mode !== 'releve';
+  const debout = (j) => !j.absent && !j.gardien && j.e === H.e && j.mode !== 'sol' && j.mode !== 'releve' && m.coupe?.j !== j.i;
   let tireur = null, bd = Infinity;
   for (const pass of [debout, (j) => !j.absent && !j.gardien && j.e === H.e]) {
     if (tireur) break;
@@ -883,6 +935,7 @@ function remise(m, H) {
   }
   if (!tireur) tireur = m.joueurs.find((j) => j.e === H.e && !j.absent);
   for (const j of m.joueurs) { j.demande = null; j.file = j.apres = null; if (j.tireCible != null) { j.tireCible = null; j.tireT = 0; } }
+  if (m.coupe?.j === tireur.i) fermerCoupe(m);
   poserBalle(b, H.x, H.z);
   b.garde = null; b.tir = null; b.recepteur = null; b.possesseur = tireur.i; b.dernier = tireur.i; b.dernierT = m.t;
   arreter(m, { genre: H.genre, x: H.x, z: H.z, e: H.e, tireur: tireur.i, file: H.file });
@@ -912,6 +965,7 @@ function pasArret(m, entrees) {
   const autre = 1 - A.e, tenu = m.humains[autre] && m.controle[autre] != null ? m.joueurs[m.controle[autre]] : null, srcA = tenu && !tenu.gardien ? entrees?.[autre] : null;
   for (const j of m.joueurs) {
     if (j.absent) continue;
+    if (m.coupe?.j === j.i) { pasFilme(m, j); continue; }
     if (j === T) { pasTireur(m, A, T, src); continue; }
     const it = intentionVide(j.int);
     it.regard = b.p;
@@ -957,14 +1011,14 @@ function pasArret(m, entrees) {
   pasCorpsACorps(m, PAS);
   for (const j of m.joueurs) if (!j.absent) borner(j);
   // (l'horloge attend l'humain qui choisit : personne ne gagne de temps en traînant)
-  if (!(A.pret != null && m.humains[A.e])) m.reste -= PAS;
+  if (!(A.pret != null && m.humains[A.e]) && !m.coupe) m.reste -= PAS;
   if (b.v.x || b.v.y || b.v.z) { // elle est partie : le jeu reprend
     if (A.genre !== 'touche') m.derniere = m.t + 3;
     if (A.places) { m.coin = A; A.fin = m.t + 1.6; } // (pendant le vol du centre, chacun reste sur le sien)
     m.arret = null; m.ecart = null;
     return;
   }
-  if (A.pret != null) return;
+  if (A.pret != null || m.coupe) return;
   // (prêt : le tireur à sa place, et les adversaires debout à 3 m, à 0,3 m près)
   const loin = m.joueurs.every((o) => o.absent || o.gardien || o.e === A.e || o.mode === 'sol' || o.mode === 'releve' || hypot(o.p.x - A.x, o.p.z - A.z) >= dist - 0.3);
   // (correctifs #26 : passé 4,5 s, la reprise attend encore que les adversaires soient à 2,4 m au moins, 6 s au plus ;
@@ -1102,7 +1156,7 @@ function avancerMonde(m, entrees) {
       }
       if (m.phaseT <= 0) {
         if (m.reste <= 0 || (m.premier && Math.max(m.score[0], m.score[1]) >= m.premier)) fin(m);
-        else { for (const e of [0, 1]) entraineur(m, e, 0.45); engagement(m, 1 - m.butEquipe); m.phase = 'engagement'; m.phaseT = JEU.engagement; m.ev('engagement', {}); }
+        else { for (const e of [0, 1]) entraineur(m, e, 0.45); engagement(m, 1 - m.butEquipe); preparerEnvoi(m, 1 - m.butEquipe); m.phase = 'engagement'; m.phaseT = JEU.engagement; m.ev('engagement', {}); }
       }
     }
     return;
@@ -1114,23 +1168,25 @@ function avancerMonde(m, entrees) {
     m.renfort[e] = !!src?.renfort; m.sortie[e] = !!src?.sortie;
     if (m.humains[e]) regarder(m, e, src); // (23/12) le partenaire que le porteur regarde fait un appel
     if (src?.changer) changerJoueur(m, e, src.changer === true ? null : src.changer);
-    if (src?.action?.type === 'gardien') basculerGardien(m, e); // (23/12) prendre son gardien, ou le rendre
+    if (src?.action?.type === 'gardien' && !m.coupe) basculerGardien(m, e); // (23/12) prendre son gardien, ou le rendre
     // (bola-app#32, lot B) la croix de la manette (1 2 3 au clavier) : le plan de l'équipe
     if (src?.tactique) choisirPlan(m, e, src.tactique);
   }
+  // (23/12) le plan de coupe : une touche le passe, et ne sert alors qu'à ça
+  const plan = pasCoupe(m, entrees);
   // (14/12) la balle est sortie : elle finit sa course, puis la remise en jeu
   if (m.hors) {
     // (comme au coup franc : la passe ou la frappe demandée pendant le temps mort part à la remise en jeu)
     const eH = m.hors.e, aH = m.humains[eH] ? entrees?.[eH]?.action : null;
-    if (aH && enFile(aH) && !GESTES.has(aH.type)) m.hors.file = aH;
-    pasHors(m); return;
+    if (!plan && aH && enFile(aH) && !GESTES.has(aH.type)) m.hors.file = aH;
+    pasHors(m, entrees); return;
   }
   // (bola-app#26, lot 2) un coup franc : la balle posée, chacun se place, puis le jeu reprend
   if (m.arret) {
     // (14/12, parties jouées au doigt : une passe ou une frappe demandée pendant la mise en place d'un coup franc était
     // perdue) le dernier appui du tireur humain est gardé, et part à la reprise
     const eA = m.arret.e, aA = m.humains[eA] ? entrees?.[eA]?.action : null;
-    if (aA && (aA.type === 'feinteFrappe' || (enFile(aA) && !GESTES.has(aA.type)))) m.arret.file = aA;
+    if (!plan && aA && (aA.type === 'feinteFrappe' || (enFile(aA) && !GESTES.has(aA.type)))) m.arret.file = aA;
     pasArret(m, entrees); return;
   }
   majControle(m);
@@ -1224,7 +1280,7 @@ function avancerMonde(m, entrees) {
         }
       }
       j.aide = m.aides[e];
-    } else { if (m.duel) pasIADuel(m, j); else pasIA(m, j); j.aide = 0; perceeIA(m, j); if (m.balle.possesseur === j.i && m.terrain !== 'rue') longerLigne(j); }
+    } else { if (m.duel) pasIADuel(m, j); else pasIA(m, j); j.aide = 0; if (b.garde != null) revenir(m, j); else perceeIA(m, j); if (m.balle.possesseur === j.i && m.terrain !== 'rue') longerLigne(j); }
   }
   for (const j of m.joueurs) if (j.int?.protege && b.possesseur === j.i && !j.gardien && !j.absent) { const { o, d } = adversaireProche(m, j); pasBouclier(m, j, o, d); } else j.bq = null;
   if (ELAN.actif) for (const e of [0, 1]) m.elan[e] = Math.min(1, m.elan[e] + ELAN.parSeconde * PAS);
@@ -1381,7 +1437,7 @@ const placeEngagement = (m, j) => (DISPOSITIFS[m.tactique?.[j.e]?.dispositif] ??
 
 /** (22/12) La mi-temps : le jeu s'arrête, chacun souffle et regagne sa place en marchant ; les Blancs engagent la seconde. */
 function commencerMiTemps(m) {
-  m.phase = 'mitemps'; m.phaseT = 0; m.periode = 2; m.pret[0] = m.pret[1] = false;
+  m.phase = 'mitemps'; m.phaseT = 0; m.periode = 2; m.pret[0] = m.pret[1] = false; fermerCoupe(m);
   m.avantage = null; m.arret = null; m.ecart = null; m.hors = null;
   for (const j of m.joueurs) { j.demande = null; j.file = j.apres = null; j.tp = null; j.prepa = null; j.pont = null; }
   m.balle.garde = null; m.balle.recepteur = null; m.balle.tir = null;
@@ -1407,11 +1463,11 @@ function pasMiTemps(m) {
   const n = (m.humains[0] ? 1 : 0) + (m.humains[1] ? 1 : 0);
   const prets = (!m.humains[0] || m.pret[0]) && (!m.humains[1] || m.pret[1]);
   if (n ? !prets && !(n === 2 && m.phaseT > 45) : m.phaseT < 5) return;
-  engagement(m, 1); m.phase = 'engagement'; m.phaseT = JEU.engagement; m.ev('engagement', { periode: 2 });
+  engagement(m, 1); preparerEnvoi(m, 1); m.phase = 'engagement'; m.phaseT = JEU.engagement; m.ev('engagement', { periode: 2 });
 }
 
 function fin(m) {
-  m.phase = 'fin'; fermerFete(m);
+  m.phase = 'fin'; fermerFete(m); fermerCoupe(m);
   const gagne = m.score[0] > m.score[1] ? 0 : m.score[1] > m.score[0] ? 1 : -1;
   for (const j of m.joueurs) {
     // (correctifs #26 : les corps freinent sur leurs appuis, pasCorps de la phase « fin », au lieu de s'arrêter net :
