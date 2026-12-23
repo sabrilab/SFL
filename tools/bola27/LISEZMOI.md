@@ -854,7 +854,28 @@ passe globale de naturalité, d'humain ». L'en-tête de chaque fichier fait ré
 - **Des appuis plus humains** : en garde, les pas ne montent plus au-delà de 2,8 foulées par seconde (`cadenceGarde`) ; le genou d'un coureur ne se
   plie plus au-delà de 130° (`replier`, `rendu/jambes.js`) ; d'un saut, on retombe sur l'avant du pied, le talon ensuite (`rendu/reprises.js`).
   Poses qui sautent (plus de 40° en une image) : moitié moins.
-- Empreinte de la graine 7 à cette passe : `01b3a5be`.
+
+## Le jeu arrêté, le plan de coupe, la fin du match (23/12/2026)
+
+Même demande, « d'humain, de mocap humain » : au ballon sorti, tout le monde sprintait vers sa place ; au coup de sifflet final, l'image passait
+au tableau du score à l'instant même.
+
+- **Le jeu arrêté** (`sim/monde.js`, `calmer`, `pasHors`) : ballon dehors, on trottine vers sa place, on marche quand on y est presque ; le
+  gardien reprend la balle dans ses gants. Au coup d'envoi, l'ordinateur commence par une passe (`preparerEnvoi`).
+- **Le plan de coupe** (`sim/coupe.js`, `PLAN`, `m.coupe`) : après une frappe qui frôle le cadre ou un bel arrêt mis en corner, la caméra montre de
+  près celui qui vient de manquer, ou le gardien, 2 s environ, pas plus d'une fois toutes les 12 s, jamais dans la rue. Tout le monde lui laisse
+  la place (`laisserVoir`). Un toucher ou une touche de jeu l'arrête (`passerCoupe`). Cadre : `COUPE_TELE` (`rendu/camera.js`).
+- **La balle reposée** : au corner ou dans les gants, la télé y revient par une coupe, plus serrée puis qui s'ouvre (`E.raccord`, `ROUVRE`).
+- **La fin** (`sim/final.js`, `FINAL`, `m.final`) : la télé cherche les gagnants ; la vedette (ton joueur si tu gagnes, sinon leur dernier buteur)
+  fête avec les siens (`ouvrirFete(m, j, true)`) ; un gagnant va voir un battu (ton joueur, si c'est lui) : la main qui claque, l'épaule
+  contre l'épaule, deux tapes dans le dos (`check`, `rendu/gestuelle.js` ; cadre `CHECK_TELE`). À égalité, ils se retrouvent deux par deux.
+  7 s environ ; un toucher va au score (`passerFinal`). Dans la rue, `m.final` reste null et les gestes sur place d'avant.
+- **Attaquer un centre** (`sim/reprises.js`, `course`) : avant de choisir une reprise loin de lui, il compte ce que ses jambes peuvent faire
+  (accélérer, puis freiner). Avant, 15 centres sur 100, il courait avec la balle à côté de lui et ne la reprenait jamais ; un retourné ne part
+  plus que dos au but (`DOS`). Mesuré sur 120 centres : 120 repris (102 avant).
+- **Pour la page**, `etat.phase` vaut `sifflet` pendant ces plans, puis `fin` : ce qui attend la fin du match (boutons, tableau, mission payée)
+  n'a rien à savoir de plus.
+- Empreinte de la graine 7 à cette passe : `d4027890`.
 
 ## Les jongles avec le ballon du match (22/12/2026)
 

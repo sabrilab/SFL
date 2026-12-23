@@ -51,7 +51,7 @@ import { creerTactique, tactiqueTiree, majTactiques, choisirPlan, DISPOSITIFS } 
 import { creerEffectifs, poserJoueur, pasSouffle, souffler, entraineur, ordonner } from './effectif.js';
 import { majPhases } from './phases.js';
 import { creerCorps, pasCorps, libre, lancerGeste, finirGeste, clamp, impactDe, duree, enrouler, racineA, versMonde } from './corps.js';
-import { creerBalle, pasBalle, antiBlocage, poserBalle, avantChoc, apresChoc } from './ballon.js';
+import { creerBalle, pasBalle, antiBlocage, poserBalle, imaginerBalle, avantChoc, apresChoc } from './ballon.js';
 import { adversaireProche, attendreControle, enPrise, lacherPrise, laisserVenir, oublierControles, pasPourLui, pasPrise, preparerPrises, pasConduite, pasControle, peutControler, demanderFrappe, pasDemande, chargerArret, conduitEncore, feindreTir, pasFrappe, porteur, vaJouer, pasAnticipation, estFrappe, gestePrise, prendreBalle, rouler, programmer, pasProgramme, marquerTouche, vitesseTouche, amortir, poserPied, noterVeut, annulerTouche, chasser, rencontre, donnerVif } from './gestes.js';
 import { pasCorpsACorps, desequilibrer, demeler, balleCorps, preparerContres } from './contacts.js';
 import { demanderTacle, pasTacle } from './tacles.js';
@@ -903,7 +903,7 @@ function pasHors(m, entrees) {
   if (k && C && !H.rendue && H.t < PLAN.rend && debout(k)) rendre(m, H, k);
   // (leurs places : celles de la relance, comme si elle était déjà dans ses gants)
   const va = !!k && H.age > 0.45, v = 2.4 + 1.4 * clamp((H.age - 0.45) / 1.2, 0, 1), g = b.garde, x = b.p.x, y = b.p.y, z = b.p.z;
-  if (va) { b.garde = k.i; b.p.x = k.p.x; b.p.y = 1.1; b.p.z = k.p.z; }
+  if (va) imaginerBalle(b, k.p.x, 1.1, k.p.z, k.i);
   for (const j of m.joueurs) {
     if (j.absent) continue;
     const it = intentionVide(j.int), src = m.humains[j.e] && m.controle[j.e] === j.i && !j.gardien ? entrees?.[j.e] : null;
@@ -914,7 +914,7 @@ function pasHors(m, entrees) {
       copierIntention(j, src); it.action = null; it.vaBalle = it.tire = it.charge = it.contenir = it.protege = false; calmer(it, 4.4);
     } else if (va && !j.gardien && !src) { pasIA(m, j); it.action = null; calmer(it, v); }
   }
-  b.garde = g; b.p.x = x; b.p.y = y; b.p.z = z;
+  imaginerBalle(b, x, y, z, g);
   for (const j of m.joueurs) if (!j.absent) { laisserVoir(m, j); pasMort(m, j); }
   demeler(m);
   for (const j of m.joueurs) borner(j);
