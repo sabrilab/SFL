@@ -35,8 +35,9 @@ export const OEIL = [0.0338, 0.0985, 0.0800];
  */
 const D = 0.0676, NIV = [-0.075, -0.030, 0.0235, 0.046, 0.0985, 0.160, 0.215], LARG = [-0.060, -0.020, 0.0235, 0.052, 0.0985, 0.150, 0.215];
 const courbe = (X, Y) => (x) => { if (x <= X[0]) return Y[0]; for (let i = 1; i < X.length; i++) if (x < X[i]) { const t = (x - X[i - 1]) / (X[i] - X[i - 1]); return Y[i - 1] + (Y[i] - Y[i - 1]) * t * t * (3 - 2 * t); } return Y[Y.length - 1]; };
+const CARICATURE = 1.35; // (23/12, passe 5) un personnage se reconnaît à ce qu’il a de fort : chaque écart est appuyé
 function mesures(M, globe) {
-  const m = Object.fromEntries(MESURES.map((k, i) => [k, ((M[i] ?? 0) / 1000) * D])), haut = courbe(NIV, [0, m.mentonY, m.boucheY, m.nezY, 0, m.front, m.front * 0.7]), large = courbe(LARG, [0, m.lMenton, m.lBouche, m.lNez, m.lOeil, m.lOeil * 0.8, m.lOeil * 0.5]);
+  const m = Object.fromEntries(MESURES.map((k, i) => [k, ((M[i] ?? 0) / 1000) * D * CARICATURE])), haut = courbe(NIV, [0, m.mentonY, m.boucheY, m.nezY, 0, m.front, m.front * 0.7]), large = courbe(LARG, [0, m.lMenton, m.lBouche, m.lNez, m.lOeil, m.lOeil * 0.8, m.lOeil * 0.5]);
   const pres = (x, y, z, cx, cy, cz, rx, ry, rz) => 1 - lisse(Math.hypot((Math.abs(x) - cx) / rx, (y - cy) / ry, (z - cz) / rz), 0.3, 1);
   return (p) => {
     const [x, y, z] = p, X = Math.abs(x), s = x < 0 ? -1 : 1, av = lisse(z, -0.055, 0.035); let nx = X, ny = y, nz = z, k;
