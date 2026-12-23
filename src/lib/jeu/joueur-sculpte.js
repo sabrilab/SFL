@@ -7,6 +7,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { KITS, M, chargerLogos } from './maillot.js';
 import { eclairer } from './rendu/lumiere.js';
 import { reglages, teteBola, auGabarit, epaules } from './personnage-bola.js';
+import { SUITE_PEAU, SUITE_YEUX, animerTete, brancherVisage, creerVisage } from './visage-bola.js';
 
 /** La version légère, celle du jeu (tools/bola27/modele/alleger.mjs) : 23 000 sommets au lieu de 460 000. */
 export const DOSSIER_JEU = '/jeu/chars/sculpte';
@@ -123,18 +124,19 @@ diffuseColor.rgb = b;`;
 const PART = `vec3 part = vPart.rgb * vPart.rgb * 1.6; float o = clamp( vPart.a, 0.0, 1.0 );`;
 const PEAU_BASE = `${PART}
 vec3 c = uPeau * part; float rase = 1.0 - smoothstep( 0.25, 0.60, dot( part, vec3( 0.33 ) ) );
-c *= 0.95 + 0.10 * grain( vPose * 80.0 ); c *= vec3( pow( o, 0.45 ), pow( o, 0.80 ), pow( o, 0.92 ) ); diffuseColor.rgb = c; brillant = 1.0 + 0.6 * rase;`;
+c *= 0.95 + 0.10 * grain( vPose * 80.0 ); c *= vec3( pow( o, 0.45 ), pow( o, 0.80 ), pow( o, 0.92 ) ); diffuseColor.rgb = c; brillant = 1.0 + 0.6 * rase + 2.0 * ( 1.0 - smoothstep( 0.30, 0.55, part.g / max( part.r, 0.001 ) ) );`; // (le dedans de la bouche ne luit pas)
 // (23/12, Bola : « juste la forme ») des masses unies : la lumière et les creux font le dessin, à peine un fil dans le sens de la mèche
 const POIL_BASE = `${PART}
 float fil = grain( vPose * vec3( 420.0, 110.0, 420.0 ) ); diffuseColor.rgb = uPoil * ( 0.30 + 1.15 * o * o ) * ( 0.88 + 0.24 * fil ); brillant = 0.95 + 0.15 * fil;`;
 const MONTURE = `${PART}
 diffuseColor.rgb = uTeinte * ( 0.4 + 0.6 * o );`;
 const OEIL_BASE = `${PART}
-float blanc = step( 0.5, vPart.b ); diffuseColor.rgb = mix( uIris * part.r, vec3( 1.0, 0.95, 0.91 ) * part.r, blanc ) * ( 0.25 + 0.75 * o );
-{ vec2 q = vNPose.xy - vec2( 0.17, 0.17 ); diffuseColor.rgb += 0.9 * smoothstep( 0.075, 0.055, length( q ) ) * step( 0.0, vNPose.z ); }`;
+float blanc = step( 0.5, vPart.b ) * step( 0.42, vPart.r ); diffuseColor.rgb = mix( uIris * part.r, vec3( 1.0, 0.95, 0.91 ) * part.r, blanc ) * ( 0.25 + 0.75 * o );
+if ( vOeil > 0.5 ) { vec2 q = vNPose.xy - vec2( 0.17, 0.17 ); diffuseColor.rgb += 0.9 * smoothstep( 0.075, 0.055, length( q ) ) * step( 0.0, vNPose.z ); }
+else { float langue = step( 0.05, part.r - part.g ); diffuseColor.rgb = mix( vec3( 0.93, 0.90, 0.85 ) * part.r, vec3( 0.52, 0.13, 0.12 ) * part.r, langue ) * o; brillant = mix( 3.6, 7.0, langue ); }`; // (hors de l'œil : les dents, la langue, visage-bola.js)
 
 const LUMIERE = { peau: 'peau', crampons: 'crampons', cheveux: 'cheveux', yeux: 'oeil' }; // le reste : du tissu
-function matiere(genre, code, U, { rugueux, tete = false, base = false, double = false, douceur = 0, jeu = false }) {
+function matiere(genre, code, U, { rugueux, tete = false, base = false, double = false, douceur = 0, jeu = false, visage = null }) {
   const m = new (jeu ? THREE.MeshStandardMaterial : THREE.MeshPhysicalMaterial)({ color: 0xffffff, roughness: rugueux, metalness: 0, side: double ? THREE.DoubleSide : THREE.FrontSide });
   if (douceur && !jeu) { m.sheen = douceur; m.sheenRoughness = 0.45; m.sheenColor = new THREE.Color(genre === 'peau' ? 0xff9a72 : 0xffffff); }
   if (tete) m.defines = { ...m.defines, TETE: '' };
@@ -144,15 +146,16 @@ function matiere(genre, code, U, { rugueux, tete = false, base = false, double =
   m.onBeforeCompile = (s, r) => {
     if (jeu) avant.call(m, s, r);
     Object.assign(s.uniforms, U); const types = Object.entries(U).map(([k, { value: v }]) => `uniform ${v?.isTexture || k === 'uNum' ? 'sampler2D' : v?.isColor || v?.isVector3 ? 'vec3' : v?.isVector4 ? 'vec4' : 'float'} ${k};`).join(' ');
-    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float aOmbre; varying vec3 vPose, vNPose; varying float vOmbre;' + (base ? ' attribute vec4 aPart; varying vec4 vPart;' : '')).replace('#include <begin_vertex>', '#include <begin_vertex>\n\tvPose = position; vNPose = normal; ' + (base ? 'vPart = aPart; vOmbre = aPart.a;' : 'vOmbre = aOmbre;'));
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float aOmbre; varying vec3 vPose, vNPose; varying float vOmbre;' + (base ? ' attribute vec4 aPart; varying vec4 vPart;' : '')).replace('#include <begin_vertex>', '#include <begin_vertex>\n\tvPose = position; vNPose = normal; ' + (base ? 'vPart = aPart; vOmbre = aPart.a;' : 'vOmbre = aOmbre;') + (!visage ? '' : genre === 'yeux' ? SUITE_YEUX : genre === 'peau' ? SUITE_PEAU : ''));
+    if (visage) brancherVisage(s, visage, genre === 'yeux'); // (23/12) la bouche, les yeux, les sourcils bougent : la tête seulement
     s.fragmentShader = s.fragmentShader.replace('#include <map_pars_fragment>', `#include <map_pars_fragment>\n${types}${base ? ' varying vec4 vPart;' : ''}${COMMUN}${LOGO}`).replace('#include <map_fragment>', code)
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nif ( hR != 0.0 ) normal = relief( normal, hR, faceDirection );').replace('#include <roughnessmap_fragment>', 'float roughnessFactor = clamp( roughness * brillant, 0.05, 1.0 );');
   };
-  m.customProgramCacheKey = () => `bola-sculpte-v7:${genre}:${tete}:${base}|${cle}`; return m;
+  m.customProgramCacheKey = () => `bola-sculpte-v9:${genre}:${tete}:${base}:${visage ? 'v' : ''}|${cle}`; return m;
 }
 
 /** La sculpture légère, chargée une fois ; à attendre avant de bâtir un joueur (elle échoue : le modèle d'avant). */
-export const chargerSculpte = () => une(DOSSIER_JEU, () => Promise.all([lire(DOSSIER_JEU), lire(DOSSIER_JEU, TETE)]).then(([corps, base]) => Object.assign(corps, { base })).catch((e) => { caches.delete(DOSSIER_JEU); throw e; }));
+export const chargerSculpte = () => une(DOSSIER_JEU, () => Promise.all([lire(DOSSIER_JEU), lire(DOSSIER_JEU, TETE)]).then(([corps, base]) => Object.assign(corps, { base: animerTete(base) })).catch((e) => { caches.delete(DOSSIER_JEU); throw e; }));
 
 /**
  * Les pièces du joueur, posées sur le squelette ; celles du modèle d'avant disparaissent. apparence : le personnage Bola du jeu, version
@@ -176,8 +179,9 @@ export async function sculpterJoueur(corps, squelette, { dossier = DOSSIER_JEU, 
   if (base) { // la tête de ce joueur, d'une pièce avec son cou ; bras et jambes d'un seul tenant : un appel de dessin de moins
     delete G.tete; delete G.cheveux; const H = teteBola(base, B.A), poils = { uPoil: u(new THREE.Color(poil)) }; for (const n of Object.keys(G)) G[n] = auGabarit(n, G[n], B.A.carrure);
     G.chair = une(`chair${Math.round(B.A.carrure * 4)}`, () => mergeGeometries([G.bras, G.jambe])); delete G.bras; delete G.jambe; Object.assign(G, H);
-    T.tete = matiereJ('peau', PEAU_BASE, { uPeau }, { rugueux: 0.52, base: true, douceur: 0.16 }); T.yeux = matiereJ('yeux', OEIL_BASE, { uIris: u(new THREE.Color(iris)) }, { rugueux: 0.10, base: true });
-    T.poils = matiereJ('cheveux', POIL_BASE, poils, { rugueux: 0.55, base: true }); T.lunettes = matiereJ('lunettes', MONTURE, { uTeinte: u(new THREE.Color(B.A.lunettes === 'epaisses' ? 0x0c0c0e : 0x6d6a64)) }, { rugueux: 0.28, base: true });
+    const visage = corps.userData.visage = creerVisage(H.yeux.userData.oeil, H.tete); // (23/12) son visage à lui, que rendu/visage.js fait vivre
+    T.tete = matiereJ('peau', PEAU_BASE, { uPeau }, { rugueux: 0.52, base: true, douceur: 0.16, visage }); T.yeux = matiereJ('yeux', OEIL_BASE, { uIris: u(new THREE.Color(iris)) }, { rugueux: 0.10, base: true, visage });
+    T.poils = matiereJ('cheveux', POIL_BASE, poils, { rugueux: 0.55, base: true, visage }); T.lunettes = matiereJ('lunettes', MONTURE, { uTeinte: u(new THREE.Color(B.A.lunettes === 'epaisses' ? 0x0c0c0e : 0x6d6a64)) }, { rugueux: 0.28, base: true });
   } else G.yeux ??= une('yeux', () => globes(squelette));
   squelette.bones.forEach((b) => {
     if (!jeu || !/(Left|Right)Arm$/i.test(b.name)) return;

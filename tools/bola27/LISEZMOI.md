@@ -842,8 +842,10 @@ passe globale de naturalité, d'humain ». L'en-tête de chaque fichier fait ré
 - **La forme du ballon** (`sim/ballon.js` `ecraser`, `b.ecrase` ; `rendu/ballon-choc.js`) : il s'aplatit contre ce qui le frappe (3 à 30 % selon la
   force), part avec le pied, repart un peu ovale et redevient rond ; en vol, il reste rond. Les ralentis relisent sa course à 120 pas par
   seconde (`creerTrace`). Une balle tenue puis lancée ou dégagée n'est pas un choc que `apresChoc` voit : appeler `ecraser`.
-- **La vraie chaussure** (`rendu/pied.js`, `PEAU`) : les points du maillage qu'un ballon touche. Si la chaussure change :
-  `node tools/bola27/essais/chaussure.mjs` dit l'écart, `--ecrire` refait la table. Volées et retournés se frappent des lacets.
+- **La vraie chaussure** (`rendu/pied.js`, `PEAU`) : les points du maillage qu'un ballon touche. **Dès que les crampons ou la chaussette
+  changent de forme** (`public/jeu/chars/sculpte/joueur.bin`) : `node tools/bola27/essais/chaussure.mjs` dit l'écart (code 1 au-delà de
+  3 mm pour un ballon sur vingt), `--ecrire` refait la table. Aucun autre banc ne le voit : ils lisent la table. Refaite le 23/12 pour les crampons du
+  personnage Bola, plus fins : avec l'ancienne, la balle partait à 1 cm du pied, 3 au bout. Volées et retournés se frappent des lacets.
 - **La fête du but** (`sim/fete.js`, `FETE`, `m.fete` ; `rendu/fetes.js`, `rendu/gestuelle.js`, `rendu/membres.js`, `rendu/doigts.js`) : le buteur
   choisit où courir, finit par une glissade, un saut ou une attitude ; ses partenaires le prennent dans leurs bras ; les battus repartent tête
   basse. Caméra de près `FETE_TELE` (`rendu/camera.js`), volet `VOLET` (`diffusion.tsx`), deux plans de ralenti. Un toucher, Entrée, Espace ou
@@ -985,6 +987,27 @@ Suite de « une grosse passe globale de naturalité, d'humain » : tout le jeu r
   `--detail` pour les pires cas) ; `node tools/bola27/essais/apres-but.mjs` (la page après deux buts, 15 s). À l'écran :
   `__bolaJeu._test.scenario('enjambe')`.
 - Empreinte de la graine 7 à cette passe : `859fdc34`.
+
+## Les visages vivants (23/12/2026)
+
+Toujours « de naturalité, d'humain » : le buteur courait les bras ouverts avec le visage d'un joueur qui attend le bus. La tête du personnage
+Bola parle maintenant, regarde, cligne, serre les dents. Rendu seulement : l'empreinte ne bouge pas.
+
+- **La tête** (`src/lib/jeu/visage-bola.js`) : au chargement, chaque point de la tête de base apprend ce qu'il suit (`aVis` : la mâchoire, le coin
+  de la bouche, la lèvre ou le sourcil, la paupière), et la carte graphique le bouge avant les os. Les dents et la langue attendent derrière les
+  lèvres. Un visage = neuf nombres (`VISAGE`) dans `perso.corps.userData.visage` (`v`, `travers`, `maj()`) ; absent chez qui n'a pas cette tête.
+  À zéro, c'est la tête nue : l'éditeur « Ton joueur » reste ainsi.
+- **Si la tête change** (`tete.bin`, `personnage-bola.js`) : relire **LES REPÈRES**, en haut de `visage-bola.js` (la ligne des lèvres, la commissure,
+  les bords de l'œil, le menton, les condyles), et `OEIL` (`personnage-bola.js`) ; tout le reste en découle. Les traits d'un joueur, eux, sont
+  suivis tout seuls (l'ouverture de son œil est relue sur sa tête). Puis
+  `BOLA27_CHROMIUM=… node tools/bola27/essais/visages.mjs --sortie=/tmp/visages.jpg` : six têtes très différentes, cinq expressions, 12 s.
+- **Ce qu'il dit** (`src/lib/jeu/rendu/visage.js`, à la fin de `anim.maj`) : d'après `e` (rendu/etat.js), l'effort d'une frappe ou d'un tacle, le
+  souffle d'une course, un coup reçu, un appel de balle, la joie ou la peine d'un but (`e.moral`). Les traits rejoignent leur but par un
+  ressort, les yeux sautent vers `e.regard` et le tiennent. `EXPRESSIONS` : à garder en dessous du dessin animé.
+- **À chacun le sien** : la graine de l'animateur donne à chaque joueur un sourire un peu de travers, un sourcil plus haut que l'autre, et son
+  sourire d'accueil (`F.salon`), le même sur sa carte (`poserVisage`). `yeuxVers` : les yeux sur un point, après `regarder`.
+- **Les ralentis** gardent les neuf nombres avec les os (`ecrireImage`, `poserImage`, match.js).
+- **Le banc** : `npx tsx tools/jeu-banc-corps.ts` compte les clignements, l'écart entre les yeux et leur cible, la bouche du buteur.
 
 ## Les jongles avec le ballon du match (22/12/2026)
 
