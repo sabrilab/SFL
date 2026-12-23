@@ -68,6 +68,8 @@ function retoucher(nom, g) {
       const k = tour % 2 ? -0.53 : 0.5; // (Taubin : le tissu se lisse sans rétrécir)
       for (let i = 0; i < n; i++) if (V[i]) { const w = poids[i]; for (let c = 0; c < 3; c++) { P[i * 3 + c] += w * k * (S[i * 7 + c] / V[i] - P[i * 3 + c]); N[i * 3 + c] += w * 0.5 * (S[i * 7 + 3 + c] / V[i] - N[i * 3 + c]); } ao[i] += w * 0.5 * (S[i * 7 + 6] / V[i] - ao[i]); const l = Math.hypot(N[i * 3], N[i * 3 + 1], N[i * 3 + 2]) || 1; for (let c = 0; c < 3; c++) N[i * 3 + c] /= l; }
     }
+    // (24/12) la manche ne suit que l'os du bras, sans grains de poids : ses bandes restent droites quand le bras tombe
+    for (let i = 0; i < n; i++) { const k = pas(Math.abs(P[i * 3]), 0.17, 0.255); let m = 0, r = 1; for (let c = 1; c < 4; c++) if (g.sw[i * 4 + c] > g.sw[i * 4 + m]) m = c; for (let c = 0; c < 4; c++) if (c !== m) r -= g.sw[i * 4 + c] *= 1 - k; g.sw[i * 4 + m] = r; }
   }
   return g;
 }
