@@ -68,7 +68,7 @@ vec3 c = uPeau; float pr = fwidth( vPose.x ) + fwidth( vPose.y ) + fwidth( vPose
     float s = ht * ( 0.20 * creux( an - 1.45, 0.30 ) + 0.22 * creux( an + 1.05, 0.40 ) ) + av * ( 0.18 * creux( an - 1.70 - 1.2 * ( X - 0.52 ), 0.20 ) + 0.16 * creux( an + 0.55, 0.28 ) ) + 0.18 * creux( X - 0.452, 0.007 ) * creux( an - 0.15, 0.8 ) + 0.20 * creux( X - 0.462, 0.020 ) * creux( an - 1.5, 0.5 ) + 0.26 * smoothstep( 0.385, 0.325, X );
     s += 0.30 * smoothstep( 0.25, -0.95, sin( an ) ) + 0.12 * smoothstep( 0.35, -0.9, cos( an ) ); // le dessous, tourné vers le corps quand le bras tombe, et l'arrière
     { float jy = vPose.y, jb = step( jy, 0.9 ), dx = X - mix( 0.129, 0.107, smoothstep( 0.43, 0.72, jy ) ); c *= 1.0 - jb * ( 0.30 * smoothstep( 0.005, -0.050, dx ) + 0.12 * smoothstep( 0.0, -0.05, vPose.z ) + 0.20 * creux( jy - 0.470, 0.016 ) * smoothstep( 0.0, 0.03, vPose.z ) + 0.14 * creux( abs( dx ) - 0.030, 0.008 ) * creux( jy - 0.53, 0.05 ) * smoothstep( 0.0, 0.03, vPose.z ) ) * vec3( 0.70, 1.0, 1.06 ); } // le dedans des jambes, le dessous du genou
-    hR -= 0.0042 * br * s; c *= 1.0 - br * min( 1.7 * s, 0.6 ) * vec3( 0.70, 1.0, 1.06 ); }
+    hR -= 0.0042 * br * s; c *= mix( vec3( 1.0 ), vec3( 0.97, 0.90, 0.84 ), br * smoothstep( 0.30, 0.36, X ) ); c *= 1.0 - br * min( 2.5 * s, 0.68 ) * vec3( 0.66, 1.0, 1.08 ); c *= 1.0 + 0.16 * br * ( ht * creux( an - 0.55, 0.45 ) + av * creux( an - 0.75, 0.40 ) ); } // (24/12) la peau des bras aussi chaude que le visage, le dessus du muscle pris par la lumière
 #endif
 #ifndef JEU
 c *= 0.94 + 0.12 * grain( vPose * 90.0 ); hR += 0.00007 * ( grain( vPose * 1500.0 ) - 0.5 ) * proche( pr );
@@ -232,7 +232,7 @@ function matiere(genre, code, U, { rugueux, tete = false, base = false, double =
 { float bordL = 1.0 - clamp( dot( normal, normalize( vViewPosition ) ), 0.0, 1.0 ); vec3 hautV = normalize( ( viewMatrix * vec4( 0.0, 1.0, 0.0, 0.0 ) ).xyz ); // le liseré de lumière des studios : il détache le joueur du fond
   totalEmissiveRadiance += ( 0.35 * diffuseColor.rgb + vec3( 0.040, 0.046, 0.058 ) ) * ${genre === 'yeux' ? '0.0' : genre === 'cheveux' ? '0.35' : '1.25'} * bordL * bordL * bordL * smoothstep( - 0.35, 0.55, dot( normal, hautV ) + 0.45 * abs( normal.x ) ) * faceDirection; }`).replace('#include <roughnessmap_fragment>', 'float roughnessFactor = clamp( roughness * brillant, 0.05, 1.0 );');
   };
-  m.customProgramCacheKey = () => `bola-sculpte-v36:${genre}:${tete}:${base}:${visage ? 'v' : ''}${U.uVisage ? 'p' : ''}|${cle}`; return m;
+  m.customProgramCacheKey = () => `bola-sculpte-v37:${genre}:${tete}:${base}:${visage ? 'v' : ''}${U.uVisage ? 'p' : ''}|${cle}`; return m;
 }
 
 /** La sculpture légère, chargée une fois ; à attendre avant de bâtir un joueur (elle échoue : le modèle d'avant). */
