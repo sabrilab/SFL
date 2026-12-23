@@ -59,9 +59,14 @@ def rase(t, n=520):
     """La tondeuse : une peau de cheveux, nette au front."""
     return masse('rase', t, [calotte(t, lambda x, y, z: .0024 * lisse(y - ligne(x, z), 0, .004) * lisse(y, .098, .160))], n, .0013, 2, -.0004)
 def court(t, n=1800, graine=2):
-    """Court partout, la frange vers l'avant."""
-    r = np.random.default_rng(graine); T = arbre(t); f = lambda x, y, z: .0068 * lisse(y - ligne(x, z), 0, .007) * lisse(y, .118, .168); P, _ = semer(t, 135, lambda x, y, z: (y > ligne(x, z) + .010) * (y > .138) * (z < .066), graine, .0080)
-    return masse('court', t, [calotte(t, f)] + [coiffer(T, p, lambda K, u: (.25 * K[0] / .06 + .35, .0, 1.), r.uniform(.024, .034), lambda u: .0082 - .0030 * u, 8, rayon=r.uniform(.0044, .0058), bout=.25) for p in P], n, .0018, poli=3, ras_=-.0008)
+    """Court partout, couché vers l'avant ; la ligne du front reste nette, rien ne coule aux tempes."""
+    r = np.random.default_rng(graine); T = arbre(t); f = lambda x, y, z: (.0062 + .0030 * lisse(y, .165, .195)) * lisse(y - ligne(x, z), 0, .005) * lisse(y, .116, .162); P, _ = semer(t, 120, lambda x, y, z: (y > ligne(x, z) + .012) * (y > .166), graine, .0082)
+    return masse('court', t, [calotte(t, f)] + [coiffer(T, p, lambda K, u: (.35 * K[0] / .06 + .25, .0, 1.), r.uniform(.020, .030), lambda u: .0098 - .0030 * u, 8, rayon=r.uniform(.0044, .0058), bout=.3, bas=.1625) for p in P], n, .0018, poli=3, ras_=-.0008)
+def releve(t, n=1900, graine=17):
+    """Relevé au-dessus du front et couché de côté, les côtés courts."""
+    r = np.random.default_rng(graine); T = arbre(t); f = lambda x, y, z: (.0095 + .0100 * lisse(z, .01, .07)) * (1 - .72 * lisse(np.abs(x), .034, .062)) * lisse(y - ligne(x, z), 0, .009) * lisse(y, .120, .176); P, _ = semer(t, 80, lambda x, y, z: (y > ligne(x, z) + .003) * (y > .166) * (np.abs(x) < .054), graine, .0102)
+    def sens(K, u): av = lisse(K[2], .020, .070); return (.42 - .25 * K[0] / .05, .75 * av * (1 - u), -.45 - .45 * (1 - av))
+    return masse('releve', t, [calotte(t, f)] + [coiffer(T, p, sens, r.uniform(.042, .060), lambda u, d=float(lisse(-p[1], -.01, .07)): .0100 + (.004 + .0175 * d) * math.sin(math.pi * min(1, .10 + .75 * u)), 11, rayon=r.uniform(.0062, .0084), bout=.18, bas=.168) for p in P], n, .0020, 3, -.0008)
 def degrade_(t, n=1300, graine=6):
     """Le dégradé : les côtés rasés, le dessus en brosse douce."""
     r = np.random.default_rng(graine); T = arbre(t); f = lambda x, y, z: .0130 * lisse(y - ligne(x, z), 0, .007) * lisse(y, .128, .172); P, _ = semer(t, 80, lambda x, y, z: (y > ligne(x, z) + .008) * (y > .158), graine, .0105)
@@ -112,7 +117,7 @@ def plaque(t, n=1900, graine=33):
     """Plaqués en arrière : une nappe lisse, à peine peignée."""
     r = np.random.default_rng(graine); T = arbre(t); f = lambda x, y, z: .0060 * lisse(y - ligne(x, z), 0, .006) * lisse(y, .104, .140); P, _ = semer(t, 105, lambda x, y, z: (y > ligne(x, z) + .002) * (y > .128), graine, .0088)
     return masse('plaque', t, [calotte(t, f)] + [coiffer(T, p, lambda K, u: (.25 * K[0] / .06, -.10 - .5 * lisse(np.abs(K[0]), .04, .07), -1.), r.uniform(.060, .085), lambda u: .0072 + .0020 * math.sin(math.pi * u), 11, rayon=r.uniform(.0050, .0066), bout=.12, bas=.108) for p in P], n, .0018, 2, -.0008)
-COUPES = {'rase': rase, 'court': court, 'degrade': degrade_, 'meche': meche, 'boucle': boucle, 'frise': frise, 'afro': afro, 'long': long_, 'locks': locks, 'frange': frange, 'plaque': plaque}
+COUPES = {'rase': rase, 'court': court, 'degrade': degrade_, 'meche': meche, 'boucle': boucle, 'frise': frise, 'afro': afro, 'long': long_, 'locks': locks, 'frange': frange, 'plaque': plaque, 'releve': releve}
 
 def barbe_nette(t, nom, long, n, masque=None):
     """La barbe en une masse lisse, taillée net."""

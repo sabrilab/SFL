@@ -57,7 +57,7 @@ function aplats(R, l, h, r) {
   return O;
 }
 /** La photo mise à plat sur notre tête. pixels : { data, width, height } (ImageData). Rend { data, width, height } et la peau moyenne (linéaire). */
-export function peinture(pixels, points, { ombre = 0.85, rayon = 4 } = {}) {
+export function peinture(pixels, points, { ombre = 0.85, rayon = 4, longue = false } = {}) {
   const { l, h, x0, x1, y0, y1, milieu } = TOILE, { data, width: w, height: H } = pixels, q = points.map((p) => (Array.isArray(p) ? p : [p.x, p.y])), f = plaque(CENTRES, VUS.map((i) => [q[i][0] * w, q[i][1] * H]), 1e-6), n = l * h;
   // où lire la photo : calculé tous les huit points, tendu entre
   const e = 8, cl = l / e + 1, ch = h / e + 1, M = []; for (let j = 0; j < ch; j++) for (let i = 0; i < cl; i++) M.push(f(x0 + ((x1 - x0) * i * e) / l, y1 - ((y1 - y0) * j * e) / h));
@@ -88,6 +88,11 @@ export function peinture(pixels, points, { ombre = 0.85, rayon = 4 } = {}) {
       if (c > g) { const m = Math.exp(c - g), t = Math.min(1, (c - g) / 0.5) * doux(-1.2, -0.5, c); for (let k = 0; k < 3; k++) { const v = R[k][i] * m; R[k][i] = v + (peau[k] * Math.exp(c) - v) * t; } } } }
   // les joues et la mâchoire : la teinte de la peau, claire ou sombre, jamais celle du décor qui s'y reflète
   for (let y = 0; y < h; y++) for (let x = 0; x < l; x++) { const i = y * l + x, kx = Math.abs(x0 + ((x1 - x0) * (x + 0.5)) / l), ky = y1 - ((y1 - y0) * (y + 0.5)) / h, t = doux(0.028, 0.036, kx) * doux(0.092, 0.084, ky); if (t > 0) { const L = Math.min(Lp * 1.04, 0.3 * R[0][i] + 0.59 * R[1][i] + 0.11 * R[2][i]); for (let k = 0; k < 3; k++) R[k][i] += ((peau[k] * L) / Lp - R[k][i]) * t; } }
+  if (longue) { // une longue barbe est pleine : le menton prend la teinte de ses poils, sans les reflets du studio
+    const Z2 = []; for (let y = 0; y < h; y++) for (let x = 0; x < l; x++) { const kx = Math.abs(x0 + ((x1 - x0) * (x + 0.5)) / l), ky = y1 - ((y1 - y0) * (y + 0.5)) / h; if (kx < 0.040 && ky < 0.012 && ky > -0.028) Z2.push(y * l + x); }
+    const Lz = (i) => 0.3 * R[0][i] + 0.59 * R[1][i] + 0.11 * R[2][i]; Z2.sort((a, b) => Lz(a) - Lz(b)); const o = Z2.slice((Z2.length * 0.15) | 0, (Z2.length * 0.35) | 0), poil = R.map((a) => o.reduce((s, i) => s + a[i], 0) / o.length);
+    for (let y = 0; y < h; y++) for (let x = 0; x < l; x++) { const i = y * l + x, kx = Math.abs(x0 + ((x1 - x0) * (x + 0.5)) / l), ky = y1 - ((y1 - y0) * (y + 0.5)) / h, t = 0.88 * Math.max(doux(0.012, 0.004, ky), doux(0.040, 0.030, ky) * doux(0.030, 0.040, kx)); for (let k = 0; k < 3; k++) R[k][i] += (poil[k] - R[k][i]) * t; }
+  }
   // les tempes : de la peau, rien d'autre (ni cheveux, ni contre-jour du studio)
   for (let y = 0; y < h; y++) for (let x = 0; x < l; x++) { const i = y * l + x, kx = Math.abs(x0 + ((x1 - x0) * (x + 0.5)) / l), ky = y1 - ((y1 - y0) * (y + 0.5)) / h, t = Math.max(doux(0.053, 0.058, kx) * doux(0.070, 0.080, ky), doux(0.0485, 0.053, kx) * doux(0.074, 0.084, ky) * doux(0.109, 0.103, ky)); if (t > 0) for (let k = 0; k < 3; k++) R[k][i] += (peau[k] - R[k][i]) * t; }
   // au bord du visage, la photo montre le décor : on y prolonge la joue
@@ -97,10 +102,29 @@ export function peinture(pixels, points, { ombre = 0.85, rayon = 4 } = {}) {
   return { data: out, width: l, height: h, peau };
 }
 
+/** Le sommet des cheveux (m, repère de la tête) : on monte du front, tant que c'est sombre. null si on ne le trouve pas. */
+export function hauteurCheveux({ data, width: w, height: h }, points) {
+  const q = (i) => { const p = points[i]; return Array.isArray(p) ? [p[0] * w, p[1] * h] : [p.x * w, p.y * h]; }, a = q(468), b = q(473), e = D / Math.abs(b[0] - a[0]), ox = (a[0] + b[0]) / 2, oy = (a[1] + b[1]) / 2, T = [];
+  for (let k = -5; k <= 5; k++) {
+    const x = Math.round(ox + (k * 0.0064) / e); if (x < 0 || x >= w) continue; let vu = false, haut = 0, clair = 0;
+    for (let y = Math.min(h - 1, Math.round(q(10)[1])); y > 0; y--) { const i = (y * w + x) * 4; if (Math.max(data[i], data[i + 1], data[i + 2]) < 112) { vu = true; haut = y; clair = 0; } else if (vu && ++clair * e > 0.007) break; }
+    if (vu) T.push(0.0977 + (oy - haut) * e);
+  }
+  return T.length > 4 ? +T.sort((u, v) => u - v)[T.length >> 1].toFixed(3) : null;
+}
+
+/** Des cheveux noirs (0) ou châtains (2), lus sur le dessus de la tête, sans ses reflets ; null s'ils sont clairs : avatar-photo.js décide. */
+export function brunOuNoir({ data, width: w, height: h }, points) {
+  const q = (i) => { const p = points[i]; return Array.isArray(p) ? [p[0] * w, p[1] * h] : [p.x * w, p.y * h]; }, a = q(468), b = q(473), e = D / Math.abs(b[0] - a[0]), ox = (a[0] + b[0]) / 2, oy = (a[1] + b[1]) / 2, C = [];
+  for (let y = Math.max(0, Math.round(oy - 0.107 / e)); y < oy - 0.082 / e; y += 2) for (let x = Math.max(0, Math.round(ox - 0.035 / e)); x < Math.min(w, ox + 0.035 / e); x += 2) { const i = (y * w + x) * 4; C.push([data[i], data[i + 1], data[i + 2]]); }
+  if (C.length < 50) return null; C.sort((u, v) => u[0] + u[1] + u[2] - v[0] - v[1] - v[2]); C.length = Math.round(C.length * 0.7); const m = [0, 1, 2].map((k) => C.reduce((s, c) => s + c[k], 0) / C.length), L = (m[0] + m[1] + m[2]) / 3;
+  return L > 40 ? null : (m[0] - m[2]) / (L + 4) > 0.36 ? 2 : 0;
+}
+
 /** Tout d'un coup, sur l'appareil : l'image, ses 478 points (lecteur-visage.js) et la barbe qu'on y a lue → le champ `photo` d'une apparence (tete-pate.js). */
 export function photoDe(source, { points, w, h }, barbe) {
   const k = Math.min(1, 1100 / Math.max(w, h)), c = document.createElement('canvas'); c.width = Math.round(w * k); c.height = Math.round(h * k);
   const g = c.getContext('2d', { willReadFrequently: true }); g.imageSmoothingQuality = 'high'; g.drawImage(source, 0, 0, c.width, c.height);
-  const r = peinture(g.getImageData(0, 0, c.width, c.height), points), d = document.createElement('canvas'); d.width = r.width; d.height = r.height; d.getContext('2d').putImageData(new ImageData(r.data, r.width, r.height), 0, 0);
-  return { image: d.toDataURL('image/webp', 0.9), peau: r.peau.map((v) => +v.toFixed(4)), forme: formeDe(points, w, h), barbe };
+  const pixels = g.getImageData(0, 0, c.width, c.height), haut = hauteurCheveux(pixels, points), r = peinture(pixels, points), d = document.createElement('canvas'); d.width = r.width; d.height = r.height; d.getContext('2d').putImageData(new ImageData(r.data, r.width, r.height), 0, 0);
+  return { image: d.toDataURL('image/webp', 0.9), peau: r.peau.map((v) => +v.toFixed(4)), forme: formeDe(points, w, h), barbe, teinteCheveux: brunOuNoir(pixels, points), ...(haut && { haut: Math.min(0.262, haut) }) };
 }

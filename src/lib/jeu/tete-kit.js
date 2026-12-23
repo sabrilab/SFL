@@ -172,7 +172,7 @@ function texOeil(i) {
   return t;
 }
 
-const COUPE = { rase: null, court: 'Hair_Buzzed', degrade: 'Hair_Buzzed', meche: 'Hair_SimpleParted', boucle: 'Hair_SimpleParted', afro: 'Hair_Buzzed', long: 'Hair_Long', locks: 'Hair_Long', frise: 'Hair_Buzzed', frange: 'Hair_SimpleParted', plaque: 'Hair_Buzzed' };
+const COUPE = { rase: null, court: 'Hair_Buzzed', degrade: 'Hair_Buzzed', meche: 'Hair_SimpleParted', boucle: 'Hair_SimpleParted', afro: 'Hair_Buzzed', long: 'Hair_Long', locks: 'Hair_Long', frise: 'Hair_Buzzed', frange: 'Hair_SimpleParted', plaque: 'Hair_Buzzed', releve: 'Hair_SimpleParted' };
 /** Les coupes réellement différentes avec ce kit (pour un éditeur) : nom du schéma → ce qu'on voit. */
 export const COUPES_KIT = { rase: 'crâne rasé', court: 'très court, ras sur tout le crâne', meche: 'court avec une raie et une mèche sur le côté, un peu de volume', long: 'long, lisse, jusqu’aux épaules' };
 

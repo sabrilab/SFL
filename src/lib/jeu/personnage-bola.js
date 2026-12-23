@@ -71,9 +71,9 @@ const EPAIS = { pleine: 0.0080, courte: 0.0030, bouc: 0.0025 };
 function traits(A, globe = false) {
   const mesure = A.photo ? moule(A.photo.forme, globe) : A.portrait ? mesures(A.portrait, globe) : null, V = VISAGES[A.forme] ?? VISAGES.ovale, mach = V.mach * (1 + 0.085 * A.machoire), ment = V.menton * (1 + 0.13 * A.menton), joues = V.joues * 0.5 + 0.7 * A.joues;
   return (p) => {
-    const touffe = A.photo && !globe && !A.photo.autreBarbe ? (EPAIS[A.barbe] ?? 0) : 0; // la barbe : la mâchoire et le menton s'épaississent, la peinture suit
+    const touffe = A.photo && !globe && !A.photo.autreBarbe ? (EPAIS[A.barbe] ?? 0) * (A.photo.longue ? 1.9 : 1) : 0; // la barbe : la mâchoire et le menton s'épaississent, la peinture suit
     if (touffe) { const X = Math.abs(p[0]), t = touffe * lisse(0.046 - p[1], 0, 0.030) * (0.30 * lisse(p[2], 0.0, 0.030) + 0.70 * lisse(p[2], 0.035, 0.080)) * lisse(p[1], -0.055, -0.020) * (1 - Math.exp(-((X / 0.024) ** 2 + ((p[1] - 0.0235) / 0.013) ** 2)));
-      const nx = p[0] * 1.1, nz = p[2] - 0.035, ny = (p[1] - 0.020) * 0.9, L = Math.hypot(nx, ny, nz) || 1; p[0] += (t * nx) / L; p[1] += (t * ny) / L; p[2] += (t * nz) / L; }
+      const nx = p[0] * 1.1, nz = p[2] - 0.035, ny = (p[1] - 0.020) * 0.9, L = Math.hypot(nx, ny, nz) || 1; p[0] += (t * nx) / L; p[1] += (t * ny) / L; p[2] += (t * nz) / L; if (A.photo.longue) { const b = lisse(0.012 - p[1], 0, 0.030) * lisse(p[2], 0.030, 0.075) * lisse(p[1], -0.075, -0.040); p[1] -= 0.026 * b; p[2] += 0.006 * b; } }
     mesure?.(p); let [x, y, z] = p; const c = lisse(y, -0.075, -0.030); if (!c) return; const s = Math.sign(x), X0 = x, Y0 = y, Z0 = z;
     const boule = (cx, cy, cz, rx, ry, rz) => 1 - lisse(Math.hypot((Math.abs(x) - cx) / rx, (y - cy) / ry, (z - cz) / rz), 0.25, 1);
     let k = boule(0, 0.054, 0.120, 0.027, 0.034, 0.034); x *= 1 + 0.26 * A.nez * k; z += 0.0035 * A.nez * k; y -= 0.0018 * A.nez * k * lisse(0.06 - y, 0, 0.02);      // le nez
@@ -104,8 +104,14 @@ function repos(g, n) {
 /** Une barbe se reconnaît à son vert nul (joueur-sculpte.js, POIL_BASE) : son bord se fond dans la peau. */
 function barbu(g) { const C = g.attributes.aPart = g.attributes.aPart.clone(); for (let i = 0; i < C.count; i++) C.setY(i, 0); return g; }
 /** La tête de ce joueur : { tete, yeux, poils, lunettes? }, à partir des pièces de base (tete.bin). */
+/** La coupe à la hauteur que la photo montre (haut : le sommet des cheveux, repère de la tête) ; les côtés un peu plus près du crâne. */
+function coiffe(g, haut, suite, long = false) {
+  const P = g.attributes.position; let y = 0; for (let i = 0; i < P.count; i++) y = Math.max(y, (P.getY(i) - HAUT) / ECHELLE);
+  const k = haut ? Math.max(0.90, Math.min(1.7, (Math.max(0.214, haut) - 0.165) / (y - 0.165))) : 0.95;
+  return (p) => { if (p[1] > 0.165) p[1] = 0.165 + (p[1] - 0.165) * (1 + (k - 1) * lisse(p[1], 0.165, 0.190)); p[0] *= 0.955 + 0.06 * Math.max(0, k - 1) * lisse(p[1], 0.13, 0.18); if (long) { const b = lisse(0.135 - p[1], 0, 0.05); p[0] *= 1 - 0.13 * b; p[2] -= 0.022 * b; } suite(p); }; // (longs : passés derrière les oreilles)
+}
 export function teteBola(base, A) {
-  return memoire('t' + JSON.stringify([A.forme, A.joues, A.machoire, A.menton, A.nez, A.sourcils, A.levres, A.bouche, A.regard, A.oreilles, A.cheveux, A.barbe, A.lunettes, A.photo?.forme ?? A.portrait]), 60, () => {
+  return memoire('t' + JSON.stringify([A.forme, A.joues, A.machoire, A.menton, A.nez, A.sourcils, A.levres, A.bouche, A.regard, A.oreilles, A.cheveux, A.barbe, A.lunettes, A.photo?.forme ?? A.portrait, A.photo?.haut, A.photo?.longue]), 60, () => {
     const t = traits(A), dans = (f) => (p) => { p[0] /= ECHELLE; p[1] = (p[1] - HAUT) / ECHELLE; p[2] = (p[2] - AVANT) / ECHELLE; f(p); p[0] *= ECHELLE; p[1] = p[1] * ECHELLE + HAUT; p[2] = p[2] * ECHELLE + AVANT; };
     const poser = (g, f = t) => repos(g, deformer(g, dans(f))), souder = (L) => (L.length > 1 ? mergeGeometries(L) : L[0]);
     const S = base.sourcils, B = 14, bas = Array(B).fill(9), haut = Array(B).fill(-9), c = (x) => Math.min(B - 1, Math.floor(((Math.abs(x) / ECHELLE - 0.010) / 0.052) * B)), k = 1 + (A.sourcils >= 0 ? 0.55 : 0.42) * A.sourcils; // les sourcils : plus ou moins épais, autour de leur ligne
@@ -114,7 +120,7 @@ export function teteBola(base, A) {
     const yeux = poser(base.yeux, traits(A, true)), oeil = [OEIL[0] * ECHELLE, OEIL[1] * ECHELLE + HAUT, OEIL[2] * ECHELLE + AVANT]; dans(traits(A, true))(oeil); yeux.userData = { oeil }; // (le centre du sien, autour duquel il tourne ; un objet neuf : clone() partage celui de la base)
     return {
       tete: poser(base.tete), yeux,
-      poils: souder([...(A.photo ? [] : [sourcils]), poser(base.cils), ...(base[A.cheveux] && A.cheveux !== 'rase' ? [poser(base[A.cheveux], A.photo ? (p) => { const k = lisse(p[1], 0.12, 0.20) * 0.05; p[0] *= 0.955; p[1] -= (p[1] - 0.12) * k * 2; t(p); } : t)] : []), ...((!A.photo || A.photo.autreBarbe) && VOLUMES.has(A.barbe) ? [barbu(poser(base[A.barbe]))] : [])]),
+      poils: souder([...(A.photo ? [] : [sourcils]), poser(base.cils), ...(base[A.cheveux] && A.cheveux !== 'rase' ? [poser(base[A.cheveux], A.photo ? coiffe(base[A.cheveux], A.photo.haut, t, A.cheveux === 'long') : t)] : []), ...((!A.photo || A.photo.autreBarbe) && VOLUMES.has(A.barbe) ? [barbu(poser(base[A.barbe]))] : [])]),
       ...(A.lunettes !== 'aucune' && base['lunettes-' + A.lunettes] ? { lunettes: poser(base['lunettes-' + A.lunettes]) } : {}),
     };
   });

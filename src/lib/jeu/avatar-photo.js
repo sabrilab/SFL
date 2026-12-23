@@ -240,6 +240,8 @@ export function analyserVisage(image) {
   if (cheveux === 'court' && lu[1] < 0.39 && lu[0] < 0.3) cheveux = 'rase';
   if ((cheveux === 'boucle' || cheveux === 'degrade') && bCheveux < -1.1) cheveux = 'court';
   if (['boucle', 'degrade', 'frise'].includes(cheveux) && bCheveux > -1.02 && lu[2] < 0.75 && lu[4] < 0.89) cheveux = 'frange';
+  // une frange descend bas sur le front : sinon, c'est court ou relevé
+  if (cheveux === 'frange' && bCheveux < -0.86) cheveux = lu[1] > 0.55 ? 'releve' : 'court';
   // de la masse aux joues, sous les oreilles et sur les épaules : des cheveux longs
   if (mesures['bas1.p'] > 0.9 && mesures['bas2.p'] > 0.8 && mesures['cote4.p'] > 0.65) cheveux = 'long';
   // la teinte : les photos éclaircissent les cheveux (reflets du ciel) ; le gris seulement sans couleur du tout

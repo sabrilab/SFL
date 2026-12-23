@@ -39,7 +39,7 @@ type Lecteur = {
   lireVisage: (s: CanvasImageSource, W: number, H: number) => Promise<Visage | null>;
   cadreDuVisage: (v: Visage, g: ModPhoto["GUIDE"]) => { x: number; y: number; taille: number };
   portraitDe: (p: Visage["points"], w: number, h: number) => number[];
-  photoDe: (s: CanvasImageSource, v: Visage, barbe: string) => unknown;
+  photoDe: (s: CanvasImageSource, v: Visage, barbe: string) => { teinteCheveux: number | null };
 };
 type Plan = "tete" | "buste" | "corps";
 type Apercu = { montrer: (a: Apparence) => void; cadrer: (plan: Plan) => void; detruire: () => void };
@@ -76,7 +76,7 @@ const NOMS: Record<string, string> = {
 const MOTS: Record<string, string> = {
   ovale: "Ovale", rond: "Rond", carre: "Carré", long: "Long", coeur: "Cœur", losange: "Losange",
   rase: "Rasé", court: "Court", degrade: "Dégradé", meche: "Mèche", boucle: "Bouclé", afro: "Afro", locks: "Locks", frise: "Frisé", chauve: "Chauve",
-  aucune: "Aucune", ombre: "Ombre", courte: "Courte", pleine: "Pleine", bouc: "Bouc", moustache: "Moustache", frange: "Frange", plaque: "Plaqué",
+  aucune: "Aucune", ombre: "Ombre", courte: "Courte", pleine: "Pleine", bouc: "Bouc", moustache: "Moustache", frange: "Frange", plaque: "Plaqué", releve: "Relevé",
   fines: "Fines", rondes: "Rondes", epaisses: "Épaisses",
 };
 const mot = (v: string) => MOTS[v] ?? (v.charAt(0).toUpperCase() + v.slice(1)).replace(/[-_]/g, " ");
@@ -203,8 +203,10 @@ export default function EditeurAvatar({ onFermer, onValider }: { onFermer: () =>
         // banc (?banc) : la dernière analyse, lisible depuis la console
         if (new URLSearchParams(window.location.search).has("banc")) (window as unknown as { __bolaAvatar: unknown }).__bolaAvatar = { cadre, ...r };
         // le visage lu point par point donne tous les traits ; sans lui, la forme est devinée d'après les couleurs
-        const traits = visage && lv ? { forme: "ovale", joues: 0, machoire: 0, menton: 0, nez: 0, levres: 0, bouche: 0, regard: 0, portrait: lv.portraitDe(visage.points, visage.w, visage.h), photo: lv.photoDe(source, visage, String(a.barbe ?? "aucune")) } : {};
-        setApparence((avant) => tp.normaliserApparence({ ...a, ...traits, taille: avant?.taille ?? 0, carrure: avant?.carrure ?? 0 } as unknown as Apparence));
+        const traits = visage && lv ? { forme: "ovale", joues: 0, machoire: 0, menton: 0, nez: 0, levres: 0, bouche: 0, regard: 0, portrait: lv.portraitDe(visage.points, visage.w, visage.h) } : {};
+        const photo = visage && lv ? lv.photoDe(source, visage, String(a.barbe ?? "aucune")) : null;
+        const vrai = photo ? { photo, ...(photo.teinteCheveux != null && a.cheveux !== "chauve" ? { teinteCheveux: photo.teinteCheveux } : {}) } : {};
+        setApparence((avant) => tp.normaliserApparence({ ...a, ...traits, ...vrai, taille: avant?.taille ?? 0, carrure: avant?.carrure ?? 0 } as unknown as Apparence));
       } catch {
         setErreur("Photo illisible");
       }
