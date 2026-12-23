@@ -25,7 +25,7 @@ const fenetre = (t, a, b, m = 0.1) => lisse((t - a) / m) * lisse((b - t) / m);
 export const EXPRESSIONS = {
   souffle: [0.075, 0.02, 0.2, 0.16, 0.02, 0.06, 0.1],
   attention: [0, 0, 0, -0.42, 0.05, 0.02, 0.24],
-  effort: [0.008, 0.26, 0.74, -0.92, -0.25, 0.2, 0.6],
+  effort: [0.008, 0.1, 0.7, -0.92, -0.25, 0.2, 0.6],
   douleur: [0.05, 0.22, 0.66, 0.25, -0.5, 0.72, 0.7],
   cri: [0.27, 0.56, 0.6, 0.36, 0.45, 0.02, 0.34],
   rage: [0.23, 0.3, 0.86, -0.85, -0.1, 0.1, 0.5],
@@ -38,9 +38,10 @@ export const EXPRESSIONS = {
   voix: [0.2, 0.06, 0.36, 0.05, 0.25, 0, 0.08],
   pardon: [0.01, -0.12, 0.06, 0.8, 0.3, 0.12, 0.05],
   depit: [0, -0.75, 0, 0.88, -0.2, 0.24, 0.05],
-  colere: [0.05, -0.1, 0.55, -0.8, -0.2, 0.14, 0.4],
+  colere: [0.045, -0.6, 0.34, -0.85, -0.25, 0.14, 0.4],
   ahuri: [0.17, -0.12, 0.1, 0.95, 0.5, -0.08, 0],
   rate: [0.012, 0.16, 0.82, -0.2, -0.5, 0.97, 0.8],
+  siffle: [0.03, -0.6, 0, -0.5, 0.1, 0.1, 0.35],
 };
 const E = EXPRESSIONS;
 /** Ceux qui fêtent un but : à quel point ils crient, le reste du temps ils sourient. */
@@ -108,6 +109,8 @@ export function creerExpression(perso, graine = 1, versMonde3 = null) {
       case 'montre': voix(age, 0.1, 2, 0.7); break;
       case 'crie': mele(E.colere, 0.5); voix(age, 0.05, 6, 1.15); break;
       case 'allez': mele(E.attention, 0.7); voix(age, 0.1, 3, 0.95); break;
+      case 'arbAvantage': mele(E.attention, 0.6); voix(age, 0.24, 3, 1.05); break; // (23/12, l'arbitre : « avantage ! », « jouez ! »)
+      case 'arbRien': mele(E.attention, 0.6); voix(age, 0.12, 2, 0.95); break;
       case 'pardon': mele(E.pardon, 1); break;
       case 'poing': case 'rage': if (age < 1.2) { mele(E.rage, 1); C[0] *= 0.93 + 0.07 * Math.sin(29 * S.T); } else mele(E.fier, 1); om = 20; break;
       case 'cielRate': if (age < 0.55) mele(E.rate, 1); else mele(age < 1.5 ? E.ahuri : E.depit, 0.85); om = 13; break;
@@ -149,6 +152,7 @@ export function creerExpression(perso, graine = 1, versMonde3 = null) {
     if (e.reflexe?.nom === 'tend') dur = Math.max(dur, 0.7 * fenetre(e.reflexe.age, 0, 0.5, 0.12));
     if (dur > 0.01) { mele(E.effort, dur); om = 22; }
     // un coup reçu, une chute, une frappe en plein visage : les yeux se ferment, puis il grimace le temps que ça passe
+    if (e.siffle > 0.01) { mele(E.siffle, e.siffle); om = 26; } // (l'arbitre : les lèvres sur le sifflet)
     let mal = 0;
     if (e.choc && e.choc.age < 0.5) mal = borne(1.3 * e.choc.f, 0.3, 1) * (1 - lisse((e.choc.age - 0.1) / 0.4));
     if (e.bousc && e.bousc.age < 0.6) mal = Math.max(mal, borne(e.bousc.f, 0.2, 0.7) * (1 - lisse((e.bousc.age - 0.15) / 0.45)));

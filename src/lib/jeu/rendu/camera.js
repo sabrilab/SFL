@@ -109,6 +109,11 @@ export const FETE_TELE = { w: 8, wZoom: 3.4, large: { voit: 3.1, serre: 15, tete
 export const COUPE_TELE = { large: { voit: 1.95, serre: 12, tete: 0.62 }, debout: { voit: 2.75, serre: 20, tete: 0.4 }, avance: 0.07, tourne: 0.09, tiers: 0.236 };
 /** (23/12) Le cadre du check, au coup de sifflet final (sim/final.js) : deux joueurs de trois quarts, au milieu, sous le tableau et le nom ; au téléphone tenu droit, de plus loin pour les avoir tous les deux. */
 export const CHECK_TELE = { large: { voit: 2.05, serre: 14, tete: 0.44 }, debout: { voit: 3.3, serre: 24, tete: 0.4 }, avance: 0.09, tourne: 0.13, tiers: 0 };
+/**
+ * (23/12) L'arbitre qui siffle un coup franc (rendu/arbitre.js) : de quand à quand après la faute (s ; le coup franc se joue au plus tôt à 1,2 s :
+ * sim/constantes.js), et le cadre : à la taille, le bras tendu dans l'image ; au téléphone tenu droit, de plus loin.
+ */
+export const ARBITRE_TELE = { de: 0.1, a: 1.4, large: { voit: 2.0, serre: 12, tete: 0.62 }, debout: { voit: 4, serre: 22, tete: 0.42, tiers: 0.3 }, avance: 0.06, tourne: 0.05, tiers: 0.236 };
 /** Après un plan de coupe, ou quand la balle est reposée loin : la télé rouvre serrée (part de sa distance), puis s'élargit. */
 const ROUVRE = 0.74;
 
@@ -362,7 +367,7 @@ function cameraFete(c, E, dt, coupe) {
   const y = F.haut - L.tete * D * Math.tan(c.angle / 2);
   if (coupe) { S.y = y; S.yv = 0; } else ressortCritique(S, 'y', y, 6, dt);
   // en largeur, sa carte et « BUT » sont à gauche : lui, à droite du milieu (un plan de coupe : du côté qui lui laisse de l'air)
-  const l = E.large ? N.tiers * (F.cadre ? F.cote : 1) * Math.tan(c.angle / 2) * E.aspect : 0, q = l / Math.sqrt(1 + l * l), p = 1 / Math.sqrt(1 + l * l);
+  const l = (L.tiers ?? (E.large ? N.tiers : 0)) * (F.cadre ? F.cote : 1) * Math.tan(c.angle / 2) * E.aspect, q = l / Math.sqrt(1 + l * l), p = 1 / Math.sqrt(1 + l * l);
   r.x = c.pos.x + vx * p + vz * q; r.z = c.pos.z + vz * p - vx * q; r.y = S.y;
   for (const k2 of AXES) c.pos[VITESSE[k2]] = c.regard[VITESSE[k2]] = 0;
 }

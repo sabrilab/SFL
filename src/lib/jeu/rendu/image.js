@@ -181,12 +181,28 @@ void main() {
 
 const passage = (fragmentShader, uniforms, plus = {}) => new THREE.ShaderMaterial({ vertexShader: V, fragmentShader, uniforms, depthTest: false, depthWrite: false, toneMapped: false, ...plus });
 
+/**
+ * L'ordre du dessin (23/12). three range par matière, donc joueur par joueur : la peau, le maillot, le short, puis on recommence au suivant,
+ * et la carte graphique change de programme à chaque pièce (plus de quatre-vingts fois par image). Le décor garde cet ordre ; les corps
+ * passent après lui, toutes les peaux, puis tous les maillots… : huit programmes, une fois chacun.
+ */
+const ordre = (renderer) => {
+  const programme = (m) => renderer.properties.get(m).currentProgram?.id ?? 0;
+  return (a, b) => {
+    if (a.groupOrder !== b.groupOrder) return a.groupOrder - b.groupOrder;
+    if (a.renderOrder !== b.renderOrder) return a.renderOrder - b.renderOrder;
+    const corps = !!a.object.isSkinnedMesh; if (corps !== !!b.object.isSkinnedMesh) return corps ? 1 : -1;
+    if (corps) { const d = programme(a.material) - programme(b.material); if (d) return d; }
+    return a.material.id - b.material.id || a.z - b.z || a.id - b.id;
+  };
+};
+
 /** L'image finale d'un décor. options : { largeur, hauteur, msaa (0 ou 4), lissage (FXAA), etages (tailles du halo) }.
  *  Rend { regler(reglages), reglages, halo: { enabled }, lissage: { enabled }, flou: { force, net, rayon, permis }, setSize, rendre(scene, camera, t), chauffer, dispose }. */
 export function creerImage(renderer, { largeur = 1, hauteur = 1, msaa = 0, lissage = true, etages = 5 } = {}) {
   const options = { type: THREE.HalfFloatType, depthBuffer: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: false };
   const scene = new THREE.WebGLRenderTarget(1, 1, { ...options, depthBuffer: true, samples: msaa });
-  scene.texture.name = 'image_scene';
+  scene.texture.name = 'image_scene'; renderer.setOpaqueSort(ordre(renderer));
   const tailles = Array.from({ length: etages }, (_, i) => { const r = new THREE.WebGLRenderTarget(1, 1, options); r.texture.name = `image_halo_${i}`; return r; });
   const source = () => ({ value: null }), pas = () => ({ value: new THREE.Vector2() });
   const uExpo = { value: 1 };

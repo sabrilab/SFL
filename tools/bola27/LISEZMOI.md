@@ -344,6 +344,7 @@ Demande de Sabri : la prise de balle et les mouvements « très naturels », et 
 
 17/12 au soir, retour de Sabri (« tu ne crées pas de vêtements dessus ») : `habillerHiver` est retirée, plus rien n'est posé
 sur les spectateurs ; restent les attentes calmes (sans `s_regarde`, jambes fléchies) et les teintes sobres.
+(23/12 : refaits de zéro, voir « Autour du terrain, et de loin ».)
 
 ## 17/12 au soir : ballon sans effets de dessin animé, balle en l'air aidée
 
@@ -1008,6 +1009,30 @@ Bola parle maintenant, regarde, cligne, serre les dents. Rendu seulement : l'emp
   sourire d'accueil (`F.salon`), le même sur sa carte (`poserVisage`). `yeuxVers` : les yeux sur un point, après `regarder`.
 - **Les ralentis** gardent les neuf nombres avec les os (`ecrireImage`, `poserImage`, match.js).
 - **Le banc** : `npx tsx tools/jeu-banc-corps.ts` compte les clignements, l'écart entre les yeux et leur cible, la bouche du buteur.
+
+## Autour du terrain, et de loin (23/12/2026)
+
+« Une grosse passe globale de naturalité, d'humain », et « une passe globale, d'optimisation » : les gens du bord du terrain étaient encore des
+corps de l'ancien modèle, la moitié de ce que le téléphone dessinait. Rendu seulement : l'empreinte ne bouge pas (`859fdc34`).
+
+- **Les spectateurs de Marcq** (`rendu/figurants.js`, `rendu/foule.js`) : vingt-deux personnes, un seul corps léger dessiné d'un coup. Les os et
+  les couleurs de chacun tiennent dans une ligne de texture. Chacun a son équipe ; `MOMENTS` dit qui réagit à quoi (but, parade, poteau, petit
+  pont, faute, fin), et tout le monde ne réagit pas. Un geste : `p.fait(nom, { fondu, duree })`.
+- **Leurs fichiers** : `public/jeu/chars/foule.bin` (le corps, les coupes) et `public/jeu/anims/foule.pak` (leurs poses), taillés dans NOTRE joueur.
+  **À refaire quand `sculpte/joueur.bin`, `sculpte/tete.bin` ou la carrure changent** (4 s, toujours le même résultat) :
+  `BOLA27_CHROMIUM=… node --no-warnings tools/bola27/foule/faire.mjs`.
+- **L'arbitre** (`rendu/arbitre.js`) : le même corps et le même animateur que les joueurs, sa ligne derrière la barrière d'en face. Ses signes
+  sont des fiches de `rendu/gestuelle.js` passées à `creerAnimateur(perso, { fiches })`. Le coup de sifflet part quand il l'a aux lèvres :
+  `SIFFLE`, que `match.js` ajoute aux sons `sifflet` (`x.retard`). `ARBITRE_TELE` (`rendu/camera.js`) : la télé le montre au coup franc ; une
+  touche du joueur rend la caméra au jeu.
+- **Un corps vu de loin** (`rendu/loin.js`, `vuDeLoin(racine)`) : une pièce garde ses points et en relie moins, à la suite des siens dans le même
+  index ; `drawRange` choisit, pour la caméra qui dessine. De près, dans un ralenti ou un portrait, c'est le vrai corps. Un corps hors de l'image
+  ne se dessine plus. Un attribut peint aux points s'ajoute à `PEINT`, sinon la réduction l'ignore et sa tache s'étale.
+  Comparer : `_test.loin.force = 'plein' | 'leger' | null`, `_test.loin.tout = true` (dessiner aussi ce qui est hors de l'image).
+- **Les os** (`rendu/os.js`, `accelererOs(corps)`, au début de `creerAnimateur`) : les mêmes matrices au bit près, calculées en une boucle.
+- **L'ordre du dessin** (`rendu/image.js`, `setOpaqueSort`) : les corps après le décor, rangés par programme.
+- **Ce que dessine une image de match** (Marcq, 844 × 390, réglage téléphone, passe principale) : de 213 appels et 881 000 triangles à 145 et 192 000.
+- **L'horloge** : `dtReel` ne descend jamais sous zéro (`match.js`). Un pas à l'envers faisait diverger les ressorts, et un joueur s'enfonçait dans le sol.
 
 ## Les jongles avec le ballon du match (22/12/2026)
 

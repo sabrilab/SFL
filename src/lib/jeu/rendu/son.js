@@ -157,8 +157,8 @@ export function creerSon({ reduit = false } = {}) {
     s.connect(fl); fl.connect(g); g.connect(out); s.start(t, Math.random() * 0.5); s.stop(t + attaque + d + 0.05);
     voix++; s.onended = () => { voix--; };
   }
-  function son({ s, g, pan, n }) {
-    const t = ctx.currentTime + 0.005, out = voie(pan);
+  function son({ s, g, pan, n, retard = 0 }) {
+    const t = ctx.currentTime + 0.005 + retard, out = voie(pan); // (retard, 23/12 : le temps que l'arbitre porte son sifflet à la bouche)
     switch (s) {
       case 'frappe':
         osc('sine', 150, 48, t, 0.16, 0.9 * g, out);

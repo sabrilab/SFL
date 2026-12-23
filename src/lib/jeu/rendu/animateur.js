@@ -41,6 +41,7 @@ import { creerGraphe, fondu, dureeSortie, enAppui, partCycle, vitessePhase } fro
 import { boneKey } from '../library.js';
 import { GESTES } from '../sim/gestes-commandes.js';
 import { creerJambes } from './jambes.js';
+import { accelererOs } from './os.js';
 import { creerPiedsFigure, creerCorpsFigure } from './figures.js';
 import { creerCorpsTir, styleTir } from './frappes.js';
 import { creerCorpsControle } from './controles.js';
@@ -177,13 +178,15 @@ let numero = 0; // (chaque animateur a le sien : son décalage de respiration)
 
 /**
  * L'animateur d'un joueur. perso : creerPersonnage (personnage.js) ; gardien : bool ; reduit : mouvement réduit.
+ * fiches : des attitudes à lui, en plus de celles de rendu/gestuelle.js (les signes de l'arbitre).
  * demarche : sa façon de courir (demarcheDe, demarche.js) ; sans elle, il en tire une de son numéro.
  * maj(e, dt) avec e = l'état d'animation (rendu/etat.js : vitesse, cap, phase, geste { nom, t, type, taux, surface },
  * appui, touche, choc, figure, balle…) ; versMonde3(jeu → monde three) pour la tête, la balle et les pieds.
  * diag : ce que le banc d'animation mesure (état du graphe, appuis tenus, couches).
  */
-export function creerAnimateur(perso, { gardien = false, reduit = false, versMonde3, demarche = null } = {}) {
+export function creerAnimateur(perso, { gardien = false, reduit = false, versMonde3, demarche = null, fiches = null } = {}) {
   const { actions, mixer, os, corps, racine } = perso;
+  accelererOs(corps);
   const noms = LOCO.filter((n) => actions[n]);
   for (const n of Object.keys(actions)) { const a = actions[n]; a.stop(); a.enabled = true; a.setEffectiveTimeScale(0); a.setEffectiveWeight(0); }
   for (const n of noms) actions[n].play();
@@ -197,7 +200,7 @@ export function creerAnimateur(perso, { gardien = false, reduit = false, versMon
   if (dessin?.glisse) dessin.reprise = creerCorpsReprise(dessin.corps.pose); // la volée, le ciseau, le retourné, la tête
   if (dessin?.glisse) dessin.fete = creerCorpsFete(dessin.corps.pose); // les fins de course d'un buteur : sur les genoux, le saut retourné, le poing au ciel
   const doigts = versMonde3 && !gardien ? creerDoigts(perso) : null;
-  const gestuelle = doigts ? creerGestuelle(perso) : null; // (23/12) la joie, le dépit : ce que disent ses bras et sa tête
+  const gestuelle = doigts ? creerGestuelle(perso, { fiches }) : null, montreG = new THREE.Vector3(); // (23/12) la joie, le dépit : ce que disent ses bras et sa tête
   // (23/12) le gardien : sa garde et ses parades sont dessinées aussi ; ses relevés et ses relances sont des captures
   if (gardien && dessin?.corps) dessin.gardien = creerCorpsGardien(perso, dessin.corps.pose);
   corps.rotation.order = 'YXZ'; // le lacet du corps, puis son inclinaison
@@ -977,6 +980,7 @@ export function creerAnimateur(perso, { gardien = false, reduit = false, versMon
   function parler(e, dt, I) {
     if (!gestuelle) return;
     I.pieds = jambes ? [jambes.pieds[0].out, jambes.pieds[1].out] : null;
+    I.vers = e.humeur?.vers ? versMonde3(e.humeur.vers, montreG) : null; // (ce qu'il montre du bras)
     const S = gestuelle.maj(e, dt, I), k = gestuelle.prendre(e.prend, dt);
     const repos = allure ? allure.main(Math.hypot(e.vx, e.vz), 1 - (S ? S.k : 0)) : 0; // (ses mains, quand elles ne disent rien : demarche.js)
     for (let i = 0; i < 2; i++) { const p = gestuelle.prise(i); doigts.vers(i, ((S ? S.doigts[i] : 0) + repos) * (1 - p) - 0.25 * p, (S ? S.index[i] : 0) * (1 - p), dt); }
@@ -1142,5 +1146,5 @@ export function creerAnimateur(perso, { gardien = false, reduit = false, versMon
   }
 
   diag.commande = cmd.diag; diag.sol = solG.diag;
-  return { maj, diag, jambes, poids: w, demarche: allure?.D ?? null, tient: (i) => gestuelle?.tient(i) ?? 0, get geste() { return active?.nom ?? null; }, get etat() { return diag.etat; } };
+  return { maj, diag, jambes, doigts, poids: w, demarche: allure?.D ?? null, tient: (i) => gestuelle?.tient(i) ?? 0, get geste() { return active?.nom ?? null; }, get etat() { return diag.etat; } };
 }

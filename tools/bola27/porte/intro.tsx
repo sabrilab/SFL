@@ -13,7 +13,7 @@
 import { useEffect, useRef, useState } from "react";
 import { CLE_AVATAR } from "@/app/jouer/avatar";
 
-type Apparence = Record<string, string | number>;
+type Apparence = Record<string, string | number | number[]>; // (23/12 : `portrait`, les mesures du visage, est une liste)
 type Cadre = { x: number; y: number; taille: number };
 
 // la carte : 1024 × 1656 ; le portrait, un carré de 942 à 41 du bord

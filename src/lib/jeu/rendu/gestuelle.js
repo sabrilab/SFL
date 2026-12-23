@@ -14,7 +14,8 @@
 //   tete    [t, lacet, tangage, roulis, part du regard (1 : là où il regarde ; 0 : ces angles-là)]
 //   a, b    [t, ouvert, devant, coude, dedans, tourne]
 //   mainA, mainB   { ou (CIBLES), k: [t, poids] }
-//   doigts  [t, a, b, index a, index b]   1 : le poing, -1 : ouverte, 0 : détendue
+//   doigts  [t, a, b, index a, index b]   1 : le poing, -1 : ouverte, 0 : détendue ; l'index : 1 tendu, -1 il pince avec le pouce
+//   vers    [t, buste, tête]   s'il montre quelque chose (e.humeur.vers) : la part de l'angle que prennent son buste et sa tête
 //   foulee  { a, b (part du balancement de la course gardée par ce bras), dos (part du dos qui reste à la course), saute (degrés, à chaque pas) }
 //   vie     (X, t, c, ph, va) : ce qui ne tient pas dans une fiche (un battement, un tremblement de joie) ; ph : la foulée, va : 0 arrêté, 1 en course
 import * as THREE from 'three';
@@ -27,6 +28,13 @@ const OMEGA = 12;      // rad/s : une attitude passe à l'autre
 const MAIN = 17;       // rad/s : une main va à ce qu'elle touche, ou le quitte
 const PRISE = 11;      // rad/s : le buteur ouvre les bras à ses partenaires
 const AUTRUI = new Set(['sonDos', 'sonEpaule', 'saTete', 'saMain', 'sonDosFace', 'saPoitrine']); // (les mains qui tiennent un autre : tient)
+
+/**
+ * (23/12) Le sifflet aux lèvres, vu de la tête (m ; x : vers l'autre main) : où sont les lèvres, de combien les doigts sont devant elles, vers où
+ * vont la main et sa paume, et, du poignet au bout du pouce et de l'index qui pincent (doigts.js) : le long de la main, sous la paume, du côté
+ * du pouce. rendu/arbitre.js y met le sifflet.
+ */
+export const SIFFLET = { levres: [0, 0.026, 0.121], long: 0.036, doigts: [0.72, 0.62, 0.1], paume: [0.15, -0.25, -0.95], pince: [0.1135, 0.0944, 0.039] };
 
 const NEUTRE = [[0, 16, 2, 22, 8, 0]];
 const COURT = [[0, 22, 2, 84, 16, 0]]; // le bras de la course, autour duquel il balance
@@ -232,7 +240,8 @@ const vide = () => Object.fromEntries(CLES.map((k) => [k, 0]));
  * fiches : d'autres attitudes, en plus de celles d'ici (les réactions d'un gardien, rendu/gardien-*.js) ; bassin : faux si personne ne
  * repose les pieds après (un gardien : ses jambes viennent de son clip), le bassin ne bouge alors pas.
  * maj(e, dt, I) ; e : rendu/etat.js (humeur : { nom, age, c, autre }) ; I : { tete: { lacet, tangage } (là où il regarde), libre (0 : un
- * geste l'occupe), pieds [Vector3] (ses chevilles à l'image d'avant, dans le monde) }. Rend l'état (k : son poids ; doigts, index), ou null.
+ * geste l'occupe), pieds [Vector3] (ses chevilles à l'image d'avant, dans le monde), vers (ce qu'il montre : une direction du monde, ou
+ * null) }. Rend l'état (k : son poids ; doigts, index), ou null.
  * prendre(e.prend, dt) : ensuite, le buteur et ceux qui l'ont rejoint.
  */
 export function creerGestuelle(perso, { fiches = null, bassin = true } = {}) {
@@ -244,9 +253,9 @@ export function creerGestuelle(perso, { fiches = null, bassin = true } = {}) {
   const A = {}; // (la fiche, vue du côté c, puis rangée à gauche et à droite)
   const mains = [{ ou: null, w: 0, v: 0 }, { ou: null, w: 0, v: 0 }];
   const S = { k: 0, kV: 0, nom: null, c: 1, bas: 0, doigts: [0, 0], index: [0, 0] }, jambes = [0, 1].map(() => ({ A: V(), K: V(), q: Q() }));
-  let F = null, c = 1, t = 0, tDec = 9, t0 = null, autre = null, temps = 0, regard = 1;
+  let F = null, c = 1, t = 0, tDec = 9, t0 = null, autre = null, temps = 0, regard = 1, versB = 0, versT = 0;
   // les endroits du corps
-  const H = V(), G = V(), D = V(), C = V(), N = V(), d = V(), pole = V(), M = V(), w = V(), RT = Q(), RH = Q(), RB = Q(), qM = Q(), av = V(), la = V();
+  const H = V(), G = V(), D = V(), C = V(), N = V(), d = V(), pole = V(), M = V(), w = V(), RT = Q(), RH = Q(), RB = Q(), qM = Q(), av = V(), la = V(), montre = V();
 
   /** Une main posée à plat : la paume en C sur une surface tournée vers N (dehors), les doigts vers d. */
   function aPlat(i) { d.normalize(); N.normalize(); M.copy(C).addScaledVector(N, 0.026).addScaledVector(d, -0.082); w.copy(N).negate(); pose.mainVers(i, d, w, qM); }
@@ -346,6 +355,21 @@ export function creerGestuelle(perso, { fiches = null, bassin = true } = {}) {
       C.copy(G).add(D).multiplyScalar(0.5).addScaledVector(la, i ? 0.05 : -0.05).addScaledVector(av, -0.128 - 0.05 * x); C.y -= 0.12;
       N.copy(av).negate(); d.copy(la).multiplyScalar(i ? -1 : 1); d.y += 0.12; aPlat(i); pole.set(i ? -0.9 : 0.9, 0.05, -0.2); return true;
     },
+    /** (23/12, l'arbitre) Le sifflet aux lèvres, tenu du bout des doigts : la main vient d'en bas, de son côté (SIFFLET). */
+    bouche(i, sg) {
+      const B = SIFFLET; pose.lieu('head', H); d.set(-sg * B.doigts[0], B.doigts[1], B.doigts[2]).applyQuaternion(RH).normalize(); N.set(-sg * B.paume[0], B.paume[1], B.paume[2]).applyQuaternion(RH);
+      N.addScaledVector(d, -N.dot(d)).normalize(); M.crossVectors(d, N).multiplyScalar(sg * B.pince[2]).addScaledVector(d, -B.pince[0]).addScaledVector(N, -B.pince[1]).add(H);
+      w.set(0, B.levres[1], B.levres[2] + B.long).applyQuaternion(RH); M.add(w);
+      pose.mainVers(i, d, N, qM); pole.set(sg * 0.72, -0.9, 0.12).applyQuaternion(RT); return true;
+    },
+    /** (23/12, l'arbitre) Le bras tendu vers ce qu'il montre, la paume de côté, le coude jamais bloqué. */
+    pointe(i, sg, I) {
+      if (!I.vers) return false;
+      // (l'épaule ne va pas derrière le dos : passé 115°, le bras s'arrête là)
+      const l = Math.hypot(montre.x, montre.z), a = clamp(Math.atan2(montre.x * sg, montre.z), -40 * DEG, 115 * DEG), P = pose.bras[i];
+      d.set(sg * l * Math.sin(a), montre.y, l * Math.cos(a)); pose.lieu(i ? 'rightarm' : 'leftarm', H); M.copy(H).addScaledVector(d, 0.982 * (P.l1 + P.l2));
+      N.set(0, -0.8, 0.6); pose.mainVers(i, d, N, qM); pole.set(sg * 0.15, -1, -0.45).applyQuaternion(RT); return true;
+    },
     /** Sur sa poitrine, un peu plus loin que le milieu. */
     saPoitrine(i) {
       if (!lAutre()) return false;
@@ -387,7 +411,7 @@ export function creerGestuelle(perso, { fiches = null, bassin = true } = {}) {
     const w0 = veut > S.k ? 13 : 9;
     { const n = Math.max(1, Math.ceil(dt * 120)), h = dt / n; for (let i = 0; i < n && dt > 0; i++) { S.kV += (w0 * w0 * (veut - S.k) - 2 * w0 * S.kV) * h; S.k += S.kV * h; } }
     S.k = clamp(S.k, 0, 1);
-    if (S.k <= 0.003 && veut <= 0) { S.nom = null; F = null; t0 = null; S.k = S.kV = 0; for (const m of mains) { m.w = m.v = 0; m.ou = null; } S.doigts[0] = S.doigts[1] = S.index[0] = S.index[1] = 0; return null; }
+    if (S.k <= 0.003 && veut <= 0) { S.nom = null; F = null; t0 = null; S.k = S.kV = versB = versT = 0; for (const m of mains) { m.w = m.v = 0; m.ou = null; } S.doigts[0] = S.doigts[1] = S.index[0] = S.index[1] = 0; return null; }
     temps += dt;
     const neuf = Hu && veut > 0 && (Hu.nom !== S.nom || Hu.t0 !== t0);
     if (neuf) {
@@ -407,10 +431,14 @@ export function creerGestuelle(perso, { fiches = null, bassin = true } = {}) {
     let bas = 0; if (F.versLui && lAutre()) bas = clamp((1.36 - 0.5 * (G.y + D.y)) / 0.45, 0, 1);
     S.bas += (bas - S.bas) * (1 - Math.exp(-dt * 8));
 
+    // ce qu'il montre, vu de son corps : son buste et sa tête s'y tournent, pour la part que dit la fiche
+    let phi = 0; if (I.vers) { montre.copy(I.vers).applyQuaternion(perso.corps.getWorldQuaternion(q1).invert()).normalize(); phi = clamp(Math.atan2(montre.x, montre.z), -95 * DEG, 95 * DEG); }
+    { const k = 1 - Math.exp(-dt * 11), v = I.vers && F.vers; versB += ((v ? phi * courbe(v, t, 1) : 0) - versB) * k; versT += ((v ? courbe(v, t, 2) : 0) - versT) * k; }
+
     const x = affX, T = I.tete, kB = bassin ? S.k : 0;
     P.h = (x.h - 0.11 * S.bas) * kB; P.x = 0; P.z = (x.z - 0.1 * S.bas) * kB; P.bl = 0; P.bt = (x.bt + 20 * S.bas) * DEG * kB; P.br = 0;
-    P.tl = x.tl * DEG; P.tt = (x.tt + 34 * S.bas) * DEG; P.tr = x.tr * DEG;
-    P.hl = clamp(x.hl * DEG + regard * T.lacet, P.tl - 68 * DEG, P.tl + 68 * DEG); P.ht = x.ht * DEG + regard * T.tangage; P.hr = x.hr * DEG;
+    P.tl = x.tl * DEG + versB; P.tt = (x.tt + 34 * S.bas) * DEG; P.tr = x.tr * DEG;
+    P.hl = x.hl * DEG + regard * T.lacet; P.hl = clamp(P.hl + (phi - P.hl) * versT, P.tl - 68 * DEG, P.tl + 68 * DEG); P.ht = x.ht * DEG + regard * T.tangage; P.hr = x.hr * DEG;
     for (let i = 0; i < 2; i++) { const b = P.bras[i], q = i ? 'd' : 'g'; b.ouvert = x['o' + q] * DEG; b.devant = x['d' + q] * DEG; b.coude = clamp(x['c' + q], 2, 146) * DEG; b.dedans = x['e' + q] * DEG; b.tourne = x['u' + q] * DEG; }
     for (let i = 0; i < os.length; i++) if (os[i]) q0[i].copy(os[i].quaternion);
     const plie = Math.abs(P.h) + Math.abs(P.z) + 0.3 * Math.abs(P.bt) > 1e-4;
@@ -420,7 +448,7 @@ export function creerGestuelle(perso, { fiches = null, bassin = true } = {}) {
     pose.orienter(P.tl, P.tt, P.tr, RT); pose.orienter(P.hl, P.ht, P.hr, RH); pose.bassin(RB);
     // les mains, là où elles touchent
     for (let i = 0; i < 2; i++) {
-      const m = mains[i], cote = (i === 0) === (c > 0) ? F.mainA : F.mainB, sg = i ? -1 : 1;
+      const m = mains[i], sg = i ? -1 : 1, cote = (i === 0) === (c > 0) ? F.mainA : F.mainB;
       if (m.ou !== (cote?.ou ?? null) && m.w < 0.04) m.ou = cote?.ou ?? null;
       const but = cote && m.ou === cote.ou && Hu ? clamp(courbe(cote.k, t, 1), 0, 1) : 0, n = Math.max(1, Math.ceil(dt * 120)), h = dt / n;
       for (let q = 0; q < n && dt > 0; q++) { m.v += (MAIN * MAIN * (but - m.w) - 2 * MAIN * m.v) * h; m.w += m.v * h; }
@@ -432,7 +460,7 @@ export function creerGestuelle(perso, { fiches = null, bassin = true } = {}) {
       const o = os[i]; if (!o) continue;
       const p = S.k * (i < DOS ? 1 - x.dos : 1); if (p < 0.999) { q1.copy(o.quaternion); o.quaternion.copy(q0[i]).slerp(q1, p); }
     }
-    S.doigts[0] = x.fg * S.k; S.doigts[1] = x.fd * S.k; S.index[0] = clamp(x.ig, 0, 1) * S.k; S.index[1] = clamp(x.id, 0, 1) * S.k;
+    S.doigts[0] = x.fg * S.k; S.doigts[1] = x.fd * S.k; S.index[0] = clamp(x.ig, -1, 1) * S.k; S.index[1] = clamp(x.id, -1, 1) * S.k;
     return S;
   }
   const prises = [0, 1].map(() => ({ w: 0, v: 0, qui: null, cote: 1, o: 0, ov: 0 }));

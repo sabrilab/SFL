@@ -140,7 +140,7 @@ export function etatAnim(M, j, I, porteur, balle, cache, rayon = 0.11, dy = 0) {
   e.prepa = !!j.prepa;
   // (23/12) ce que disent ses bras et sa tête (rendu/gestuelle.js) : quoi, depuis quand, de quel côté, avec qui (autre : son corps, donné par la page)
   const hu = j.humeur ?? (vie ? gesteLibre(vie, j) : null), ha = hu ? M.t - hu.t0 - (I.retard ?? 0) : -1;
-  e.humeur = hu && ha >= 0 ? Object.assign((cache.hu ??= { autre: null }), { nom: hu.nom, age: ha, c: hu.c, i: hu.i ?? null, t0: hu.t0 }) : null;
+  e.humeur = hu && ha >= 0 ? Object.assign((cache.hu ??= { autre: null }), { nom: hu.nom, age: ha, c: hu.c, i: hu.i ?? null, t0: hu.t0, vers: hu.vers ?? null }) : null; // (vers : ce qu'il montre, une direction du jeu)
   // (23/12) une balle qui lui échappe de peu, une frappe qui arrive sur lui (rendu/reflexes.js) : il tend la jambe, il se protège
   const rx = vie && !e.contact ? reflexeDe(M, j) : null;
   e.reflexe = rx ? Object.assign((cache.rx ??= {}), rx, { id: rx.t0, age: M.t - rx.t0 - (I.retard ?? 0) }) : null;

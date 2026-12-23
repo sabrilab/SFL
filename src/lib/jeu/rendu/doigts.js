@@ -1,5 +1,5 @@
 // Les doigts d'un joueur (23/12) : personnage.js leur donne une fois pour toutes la main détendue de celui qui court ; aucun clip ne les
-// anime. Ici, une main se ferme en poing, s'ouvre, ou pointe l'index, en un dixième de seconde.
+// anime. Ici, une main se ferme en poing, s'ouvre, pointe l'index, ou pince du bout du pouce et de l'index, en un dixième de seconde.
 //
 // Chaque phalange tourne autour de son axe de flexion, celui que personnage.js a pris à la pose de liaison (les doigts vers la paume, le
 // pouce en travers) ; ce qu'elle est déjà pliée au repos se mesure dessus : le poing et la main ouverte valent pour tous les corps.
@@ -10,12 +10,14 @@ const DEG = Math.PI / 180;
 const POING = { index: [76, 98, 58], middle: [80, 100, 60], ring: [82, 100, 60], pinky: [84, 98, 58], thumb: [30, 44, 56] };
 const OUVERTE = { index: [4, 7, 4], middle: [3, 6, 4], ring: [5, 8, 5], pinky: [8, 10, 6], thumb: [0, 2, 4] };
 const POINTE = [2, 5, 3]; // l'index tendu
+/** Le pouce contre l'index, sur ce qu'ils tiennent (l'arbitre et son sifflet), et de combien le pouce passe devant la paume (degrés). */
+const PINCE = { index: [50, 35, 8], middle: [58, 52, 26], ring: [64, 62, 32], pinky: [66, 64, 34], thumb: [5, 1, 2] }, OPPOSE = 34;
 
 export function creerDoigts(perso) {
   const B = perso.rig?.bones; if (!B) return null;
   const d = new THREE.Vector3(), q = new THREE.Quaternion(), r = new THREE.Quaternion(), paume = new THREE.Vector3(0, -1, 0), travers = new THREE.Vector3(0, 0, -1);
-  const mains = ['left', 'right'].map((cote) => {
-    const os = [];
+  const mains = ['left', 'right'].map((cote, i) => {
+    const os = [], bras = d.copy(B.get(`${cote}hand`).wp).sub(B.get(`${cote}forearm`).wp).normalize().clone();
     for (const doigt of Object.keys(POING)) for (let k = 1; k <= 3; k++) {
       const b = B.get(`${cote}hand${doigt}${k}`), suite = B.get(`${cote}hand${doigt}${k + 1}`), avant = B.get(`${cote}hand${doigt}${k - 1}`);
       if (!b || (!suite && !avant)) continue;
@@ -27,19 +29,22 @@ export function creerDoigts(perso) {
       const pere = [...B.values()].find((o) => o.obj === b.obj.parent), repos = b.obj.quaternion.clone();
       r.copy(b.wq); if (pere) r.premultiply(q.copy(pere.wq).invert()); r.invert().multiply(repos);
       const plie = pere ? 2 * Math.atan2(r.x * axe.x + r.y * axe.y + r.z * axe.z, r.w) : 0;
-      os.push({ o: b.obj, repos, axe, plie, poing: POING[doigt][k - 1] * DEG, ouverte: OUVERTE[doigt][k - 1] * DEG, pointe: doigt === 'index' ? POINTE[k - 1] * DEG : null });
+      os.push({ o: b.obj, repos, axe, plie, poing: POING[doigt][k - 1] * DEG, ouverte: OUVERTE[doigt][k - 1] * DEG, pointe: doigt === 'index' ? POINTE[k - 1] * DEG : null, pince: PINCE[doigt][k - 1] * DEG,
+        oppose: doigt === 'thumb' && k === 1 ? bras.clone().applyQuaternion(q.copy(b.wq).invert()) : null, sens: i ? -1 : 1 });
     }
     return { os, ferme: 0, index: 0 };
   });
-  /** La main i va vers ferme (1 : le poing ; 0 : détendue ; -1 : ouverte) et index (0..1 : tendu quand le reste se ferme) ; dt : 0, tout de suite. */
+  /** La main i va vers ferme (1 : le poing ; 0 : détendue ; -1 : ouverte) et index (1 : tendu quand le reste se ferme ; -1 : il pince avec le pouce) ; dt : 0, tout de suite. */
   function vers(i, ferme, index, dt) {
     const M = mains[i], k = dt > 0 ? 1 - Math.exp(-dt * 22) : 1;
     M.ferme += (ferme - M.ferme) * k; M.index += (index - M.index) * k;
-    if (Math.abs(M.ferme) < 0.004 && M.index < 0.004) return;
+    if (Math.abs(M.ferme) < 0.004 && Math.abs(M.index) < 0.004) return;
+    const pince = Math.max(0, -M.index);
     for (const b of M.os) {
       let a = M.ferme >= 0 ? b.plie + (b.poing - b.plie) * M.ferme : b.plie + (b.ouverte - b.plie) * -M.ferme;
-      if (b.pointe != null) a += (b.pointe - a) * M.index;
-      b.o.quaternion.copy(b.repos).multiply(q.setFromAxisAngle(b.axe, a - b.plie));
+      if (pince > 0) a += (b.pince - a) * pince; else if (b.pointe != null) a += (b.pointe - a) * M.index;
+      b.o.quaternion.copy(b.repos); if (b.oppose && pince > 0) b.o.quaternion.multiply(q.setFromAxisAngle(b.oppose, b.sens * OPPOSE * DEG * pince));
+      b.o.quaternion.multiply(q.setFromAxisAngle(b.axe, a - b.plie));
     }
   }
   return { vers, etat: mains };
