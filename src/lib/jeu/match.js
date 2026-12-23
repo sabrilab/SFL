@@ -76,9 +76,10 @@ import { creerPouce } from './pouce.js';
 import { creerAnimateur } from './rendu/animateur.js';
 import { etatAnim } from './rendu/etat.js';
 import { creerMonde, demarrer as demarrerMonde, empreinte } from './sim/monde.js';
-import { creerBoucle, avancer, avancerPas, pasSuivant, joueurInterpole, balleInterpolee } from './sim/boucle.js';
+import { creerBoucle, avancer, avancerPas, pasSuivant, joueurInterpole, balleInterpolee, instantAffiche } from './sim/boucle.js';
 import { creerSynchro, sansAction, PAS_PAR_TOUR } from './reseau/synchro.js';
-import { PAS, BALLON, JEU, butDe } from './sim/constantes.js';
+import { PAS, BALLON, butDe } from './sim/constantes.js';
+import { FETE, FINS } from './sim/fete.js';
 import { porteur, ciblePasse } from './sim/gestes.js';
 import { ordonner, souffleDe } from './sim/effectif.js';
 import { intentionVide } from './sim/ia.js';
@@ -94,8 +95,9 @@ import { creerClavier, creerEtatClavier, etatDepuisTouches } from './entrees/cla
 import { creerTactile, etatTactile, relacher } from './entrees/tactile.js';
 import { creerLecteur, oublierLecteur, lireGesteStick } from './entrees/geste-stick.js';
 import { creerCameraTele, majCameraTele, poserFoyer, duelPresDuBut, tailleBallon } from './rendu/camera.js';
-import { creerTampon, enregistrer, lireTampon, creerRalenti, armerRalenti, suivreRalenti, lancerRalenti, simGelee, passerRalenti, avancerRalenti, cameraPlan, viderTampon } from './rendu/ralenti.js';
+import { creerTampon, enregistrer, lireTampon, creerRalenti, armerRalenti, suivreRalenti, lancerRalenti, simGelee, passerRalenti, avancerRalenti, dureeRalenti, cameraPlan, viderTampon } from './rendu/ralenti.js';
 import { creerOmbres, creerMarques, creerFilet, creerImpacts } from './rendu/effets.js';
+import { creerChoc, creerPeau, creerTrace } from './rendu/ballon-choc.js';
 import { creerChute } from './rendu/chute.js';
 import { creerSon, planSons, niveauFoule } from './rendu/son.js';
 import { hasard, normaliserApparence, tirerApparence } from './tete-pate.js';
@@ -114,41 +116,18 @@ const vibrer = (m) => { try { if (document.visibilityState === 'visible') naviga
 
 /**
  * (15/12) Le ballon BOLA, celui du site : douze panneaux en pétale, le logo sur une face, le symbole au dos
- * (rendu/ballon-bola.js). Le ballon est un groupe (position et rotation de la simulation) ; dedans, deux étages servent
- * à l'étirer le long de sa course sur les frappes (etirerBalle) sans toucher à sa rotation.
+ * (rendu/ballon-bola.js). Le ballon est un groupe (position et rotation de la simulation) ; dedans, sa peau, qui s'écrase aux chocs
+ * (rendu/ballon-choc.js).
  */
 function creerBallon(fin = true, logos = null) {
   const c = toileBallonBola(fin ? 1024 : 512, logos);
   const t = new THREE.CanvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
   const peau = new THREE.Mesh(new THREE.SphereGeometry(R, fin ? 40 : 28, fin ? 28 : 18), matiere(new THREE.MeshStandardMaterial({ map: t, metalness: 0 }), 'ballon'));
-  const etire = new THREE.Group(), balle = new THREE.Group();
-  etire.add(peau); balle.add(etire);
-  balle.userData.etire = etire; balle.userData.peau = peau; balle.userData.k = 0;
+  const balle = new THREE.Group();
+  balle.add(peau); balle.userData.peau = creerPeau(peau.geometry);
   return balle;
 }
-const qAxe = new THREE.Quaternion(), qInv = new THREE.Quaternion(), axeZ = new THREE.Vector3(0, 0, 1), dirB = new THREE.Vector3();
-/**
- * L'étirement du ballon le long de sa course, sur les frappes seulement (au-delà de 13 m/s, 20 % au plus, le volume
- * gardé) : l'œil suit mieux une balle rapide. (vx, vy, vz) dans le repère du ballon (celui du jeu) ; 0 le remet rond.
- */
-function etirerBalle(balle, vx, vy, vz) {
-  const s = Math.hypot(vx, vy, vz), k = s > 13 ? Math.min(0.2, (s - 13) * 0.016) : 0;
-  const E = balle.userData.etire, P = balle.userData.peau;
-  if (k < 0.004) {
-    if (balle.userData.k) { E.quaternion.identity(); E.scale.set(1, 1, 1); P.quaternion.identity(); balle.userData.k = 0; }
-    return;
-  }
-  // monde = R_axe · S · R_axe⁻¹ · R_rotation : l'étage « etire » défait la rotation, s'aligne et s'étire ; la peau la refait
-  dirB.set(vx / s, vy / s, vz / s); qAxe.setFromUnitVectors(axeZ, dirB);
-  qInv.copy(balle.quaternion).invert();
-  E.quaternion.copy(qInv).multiply(qAxe);
-  E.scale.set(1 - k * 0.42, 1 - k * 0.42, 1 + k);
-  P.quaternion.copy(qAxe).invert().multiply(balle.quaternion);
-  balle.userData.k = k;
-}
-
-
 const specsApparences = (donnees, sans, r) => Array.from({ length: 10 }, (_, k) => (sans ? null : donnees?.[k] ? normaliserApparence(donnees[k]) : tirerApparence(r)));
 // (15/12) des profils de remplacement, tant que l'app ne donne pas ceux des joueurs : un nom d'utilisateur, un niveau,
 // un grade (les mêmes pour une même graine)
@@ -674,7 +653,7 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, equ
   // (22/12) qui joue et comment il joue (sim/caractere.js, sim/effectif.js), et la mi-temps ; sans équipes, le monde du banc
   const reglesMatch = () => ({ terrain, force, equipes: fiches?.map((E) => E.map((P) => P.jeu ?? P.stats)) ?? null, miTemps: !!miTemps });
   let monde0 = creerMonde({ graine, duree, humains: [true, false], aides: [1, 0], tactiques: tactiquesTirees, ...reglesMatch() });
-  let boucleSim = creerBoucle(monde0);
+  let boucleSim = creerBoucle(monde0); boucleSim.note = (M) => trace.noter(M);
   const m = () => boucleSim.m;
   majFiches();
   // banc d'essai : l'IA joue aussi les Noirs (auto), le rendu peut être coupé ; pas = secondes de simulation par image
@@ -686,7 +665,7 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, equ
   // (lot C) panneau : ce que montre le panneau des touches, une entrée par équipe humaine : { e, appareil ('xbox' |
   // 'playstation' | 'clavier' | 'pouce'), phase ('attaque' | 'libre' | 'defense'), mod ('L1' | 'R1' | 'R2' | 'L2' | null),
   // numero (la manette, quand deux humains jouent) }
-  const etat = { terrain: hippodrome ? 'hippodrome' : 'salle', phase: 'attente', noirs: 0, blancs: 0, reste: duree, message: null, buteur: null, pause: false, manettes: false, ralenti: false, demo: false, qualite: mode, tactique: null, panneau: [], elan: [0, 0], fiche: null, enLigne: null, plus: null, annonce: null, buts: [], photos: 0, prets: [false, false] };
+  const etat = { terrain: hippodrome ? 'hippodrome' : 'salle', phase: 'attente', noirs: 0, blancs: 0, reste: duree, message: null, buteur: null, pause: false, manettes: false, ralenti: false, volet: 0, demo: false, qualite: mode, tactique: null, panneau: [], elan: [0, 0], fiche: null, enLigne: null, plus: null, annonce: null, buts: [], photos: 0, prets: [false, false] };
   let demo = false, demoDepuis = 0, demoDepuisS = null, demoClavier = 0, demoFin = 0, numTactique = 0, tBoucle = 0;
   // la fiche de fin : ce que chaque équipe a fait, compté par la vue sur les événements (la simulation n'en sait rien)
   const fait = { balle: [0, 0], frappes: [0, 0], reprises: [0, 0], arrets: [0, 0] };
@@ -716,7 +695,8 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, equ
   const entreeCam = { balle: { x: 0, y: 0, z: 0, vx: 0, vz: 0 }, celebre: null, zBut: null, large: false, fov: 60, aspect: 1, intro: true, duel: false };
   const w = new THREE.Vector3();
   const qBalle = new THREE.Quaternion(), axeB = new THREE.Vector3();
-  const bInterp = { x: 0, y: R, z: 0 };
+  const bInterp = { x: 0, y: R, z: 0 }, choc = creerChoc();
+  const trace = creerTrace(6); // (la course du ballon, pour les ralentis)
   let derniereSeconde = -1;
   let phaseVue = 'attente'; // (15/12) la phase vue à l'image d'avant (le sifflet du coup d'envoi au city)
   let scene = null; // un scénario de capture en cours (sim/scenarios.js)
@@ -793,7 +773,7 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, equ
   // avant le match : les Blancs pour l'invité).
   const ordresALire = [], ordresPartis = [], choisie = [null, null];
   function ordre(o, e = moi) {
-    if (!m().effectif && !o.pret) return;
+    if (!m().effectif && !o.pret && !o.passer) return;
     const M = m(), hors = M.phase === 'attente' || M.phase === 'fin';
     if (ligne && !hors) ordresALire.push(o);
     else { ordonner(M, e, o); if (hors) choisie[e] = compo(e); }
@@ -1096,8 +1076,10 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, equ
     const p = porteur(M);
     // (22/12) le ballon d'abord : les pieds visent celui de cette image, pas celui de la précédente (à 10 m/s, 17 cm d'écart)
     balleInterpolee(bc, bInterp);
-    const dyB = LEVE + R * (kBalle - 1);
+    const dyB = LEVE + R * (kBalle - 1), E = M.balle.ecrase, tB = instantAffiche(bc);
     bVue.x = bInterp.x; bVue.y = bInterp.y + dyB; bVue.z = bInterp.z;
+    // (23/12) frappé, il s'écrase sur le pied et y reste un centième de seconde (rendu/ballon-choc.js)
+    choc.retenir(E, tB, R * kBalle, bVue); bVue.y = Math.max(R + dyB, bVue.y);
     for (let i = 0; i < vus.length; i++) {
       const v = vus[i], j = M.joueurs[i], I = v.interp;
       joueurInterpole(bc, i, I);
@@ -1108,15 +1090,20 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, equ
       v.perso.racine.rotation.y = I.cap;
       v.perso.racine.visible = !j.absent;
       v.cache.saut = saut;
-      v.anim.maj(etatAnim(M, j, I, p, bVue, v.cache, R * kBalle, dyB), dt);
+      const e = etatAnim(M, j, I, p, bVue, v.cache, R * kBalle, dyB);
+      if (e.humeur) e.humeur.autre = e.humeur.i != null ? vus[e.humeur.i]?.perso ?? null : null; // (23/12) celui qu'il prend par l'épaule
+      if (e.prend) for (let q = 0; q < 2; q++) e.prend.qui[q] = vus[e.prend.i[q]]?.perso ?? null;
+      v.anim.maj(e, dt);
       v.perso.majTissu?.(saut ? 0 : dt); // (23/12) le maillot et le short suivent le corps, une fois ses os posés (personnage.js)
     }
+    choc.caler(E, tB, R * kBalle, bVue, E ? vus[E.j]?.perso : null);
+    bInterp.x = bVue.x; bInterp.y = Math.max(R, bVue.y - dyB); bInterp.z = bVue.z; bVue.y = bInterp.y + dyB;
     balle.position.set(bVue.x, bVue.y, bVue.z);
     // la rotation affichée est celle de la simulation (ω), dans le repère du jeu (le parent du ballon) ; un ballon plus gros
     // tourne d'autant moins vite pour rouler sur l'herbe sans patiner
     const wv = M.balle.w, wn = Math.hypot(wv.x, wv.y, wv.z);
     if (wn > 1e-4 && dt > 0) { axeB.set(wv.x / wn, wv.y / wn, wv.z / wn); qBalle.setFromAxisAngle(axeB, (wn * dt) / kBalle); balle.quaternion.premultiply(qBalle); }
-    { const bv = M.balle.v; void bv; etirerBalle(balle, 0, 0, 0); /* (17/12) le ballon reste rond, même sur une frappe : plus d'étirement de dessin animé */ }
+    balle.userData.peau.maj(choc.forme, balle.quaternion);
     balle.visible = true;
     if (vitrineActive()) poserVitrine();
     ombres.maj(vus, bInterp, false, kBalle);
@@ -1250,19 +1237,20 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, equ
   }
 
   function versMondeDir(v, out) { return miroir ? out.set(-v.z, v.y, v.x) : out.set(v.z, v.y, -v.x); }
-  const celebreVu = { x: 0, z: 0, cap: 0 }, moiVu = { x: 0, z: 0, part: 1 }, fondVu = { x: 0, z: 0 };
+  const celebreVu = { x: 0, z: 0, cap: 0, vx: 0, vz: 0 }, moiVu = { x: 0, z: 0, part: 1 }, fondVu = { x: 0, z: 0 };
+  const feteVue = { x: 0, z: 0, h: 1, haut: 1.8, fx: 0, fz: 0, t: 0, cote: 1 };
 
   const horlogeTexte = (s) => { const t = Math.max(0, Math.ceil(s)); return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`; };
 
   const autresVus = vus.map(() => ({ x: 0, z: 0 }));
-  /** Un joueur entre la caméra et celui qu'elle filme (la place j), ou collé à elle, est caché le temps de l'image (pos et cible : repère du jeu, ou vu : sens −1). */
-  function degagerVue(pos, cible, j, sens = 1) {
+  /** Un joueur entre la caméra et celui qu'elle filme (la place j), ou collé à elle, est caché le temps de l'image (pos et cible : repère du jeu, ou vu : sens −1 ; loin : à plus de tant de mètres d'elle, il reste). */
+  function degagerVue(pos, cible, j, sens = 1, loin = Infinity) {
     const bx = cible.x - pos.x, bz = cible.z - pos.z, L2 = bx * bx + bz * bz || 1;
     for (let k = 0; k < vus.length; k++) {
       const r = vus[k].perso.racine;
       if (k === j || !r.visible) continue;
       const px = r.position.x * sens - pos.x, pz = r.position.z * sens - pos.z, u = (px * bx + pz * bz) / L2;
-      if (u < 0.92 && Math.hypot(px - bx * Math.max(0, u), pz - bz * Math.max(0, u)) < 0.7) r.visible = false;
+      if (u < 0.92 && Math.hypot(px - bx * Math.max(0, u), pz - bz * Math.max(0, u)) < 0.7 && Math.hypot(px, pz) < loin) r.visible = false;
     }
   }
 
@@ -1280,19 +1268,31 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, equ
       return;
     }
     const ph = M.phase;
-    // (après la ligne, la caméra de la télé reste 0,6 s sur le but avant le plan de la célébration)
-    const face = ph === 'intro' || ph === 'fin' || ph === 'attente' || (ph === 'but' && M.phaseT > 0.6 && M.phaseT < JEU.butPause - 0.6);
+    // (après la ligne, la caméra de la télé reste 0,6 s sur le but ; puis celle de la fête attend le buteur au bout de sa course :
+    // sim/fete.js, rendu/camera.js ; un buteur encore au sol se relève d'abord, filmé de près)
+    const F = ph === 'but' ? M.fete : null, fete = F && F.t > FETE.coupe && F.etape >= 1 ? F : null;
+    const face = ph === 'intro' || ph === 'fin' || ph === 'attente' || !!fete || (!!F && F.t > FETE.coupe + 0.3);
     // la caméra de la télé (rendu/camera.js : elle anticipe la balle, par un ressort critique ; aucun tremblement)
     const b = M.balle;
     const E = entreeCam;
-    E.large = cw > ch; E.petit = cw > ch && ch <= 500; E.px = cw; E.tactile = tactile.actif; E.fov = camera.fov; E.aspect = camera.aspect; E.intro = ph === 'intro' || ph === 'attente';
+    E.fov0 = cw > ch ? 34 : 60;
+    E.large = cw > ch; E.petit = cw > ch && ch <= 500; E.px = cw; E.tactile = tactile.actif; E.fov = tele.fov ? E.fov0 : camera.fov; E.aspect = camera.aspect; E.intro = ph === 'intro' || ph === 'attente';
     E.celebre = face ? vus[ph === 'but' && cam.buteur != null ? cam.buteur : placeDe(moi)].interp : null;
     E.bassin = ph === 'but' && face && cam.buteur != null ? w.setFromMatrixPosition(vus[cam.buteur].perso.os.hips.matrixWorld).y : null;
     E.balle.x = bInterp.x; E.balle.y = bInterp.y; E.balle.z = bInterp.z; E.balle.vx = b.v.x; E.balle.vz = b.v.z;
     E.zBut = b.tir ? butDe(1 - b.tir.e) : ph === 'but' && M.butEquipe != null ? butDe(1 - M.butEquipe) : null;
+    E.fete = null;
+    if (fete) {
+      const N = FINS[fete.nom], v = M.joueurs[fete.j].v, I = E.celebre, s = miroir ? -1 : 1;
+      feteVue.x = fete.cx * s; feteVue.z = fete.cz * s; feteVue.fx = fete.fx * s; feteVue.fz = fete.fz * s; feteVue.h = N.h; feteVue.cote = fete.u < 0.5 ? 1 : -1;
+      // (le haut de sa tête, ou de celle d'un partenaire qui l'a rejoint)
+      feteVue.haut = teteY(fete.j); for (const C of fete.copains ?? []) if (C.la) feteVue.haut = Math.max(feteVue.haut, teteY(C.i)); feteVue.haut += 0.27;
+      feteVue.t = reduit ? -1 : fete.t - fete.tFin; E.fete = feteVue;
+      I.vx = v.x; I.vz = v.z;
+    }
     // (15/12, en ligne) l'invité : la caméra est calculée dans le repère « vu » (le jeu retourné), voir poserMiroir
     if (miroir) {
-      if (E.celebre) { const I = E.celebre; celebreVu.x = -I.x; celebreVu.z = -I.z; celebreVu.cap = I.cap + Math.PI; E.celebre = celebreVu; }
+      if (E.celebre) { const I = E.celebre; celebreVu.x = -I.x; celebreVu.z = -I.z; celebreVu.cap = I.cap + Math.PI; celebreVu.vx = -(I.vx ?? 0); celebreVu.vz = -(I.vz ?? 0); E.celebre = celebreVu; }
       E.balle.x = -E.balle.x; E.balle.z = -E.balle.z; E.balle.vx = -E.balle.vx; E.balle.vz = -E.balle.vz;
       if (E.zBut != null) E.zBut = -E.zBut;
     }
@@ -1316,7 +1316,9 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, equ
     if (face) for (let i = 0; i < vus.length; i++) { const v = vus[i].interp, a = autresVus[i]; a.x = i === filme || M.joueurs[i].absent ? 1e3 : v.x * sens; a.z = v.z * sens; }
     E.autres = face ? autresVus : null;
     majCameraTele(tele, E, dt);
-    if (face && ph !== 'intro' && !reduit) degagerVue(tele.pos, E.celebre, filme, sens);
+    { const f = tele.fov ?? E.fov0; if ((tele.fov || zoomee) && Math.abs(camera.fov - f) > 0.005) { camera.fov = f; camera.updateProjectionMatrix(); } zoomee = !!tele.fov; }
+    // (pendant la fête, ses partenaires sont autour de lui : seul celui qui passe sous le nez de la caméra s'efface)
+    if (face && ph !== 'intro' && !reduit) degagerVue(tele.pos, E.celebre, filme, sens, fete ? 1.7 : Infinity);
     cam.pos.set(tele.pos.x, tele.pos.y, tele.pos.z); cam.regard.set(tele.regard.x, tele.regard.y, tele.regard.z);
     cam.recul = tele.recul;
     // (23/12) la barrière du côté de la caméra s'efface autour d'un ballon bas joué contre elle (plateau-hippodrome.js, effacer)
@@ -1348,11 +1350,11 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, equ
   const flou = pl.image.flou;
   let flouT = 0, flouQui = null, barriereVue = 0;
   const arrPos = new THREE.Vector3(), arrVise = new THREE.Vector3();
-  let arrFov = false;
+  let arrFov = false, zoomee = false;
 
   // ── le ralenti du but (rendu/ralenti.js) : le tampon de ce que l'écran a montré, relu sans faire avancer la sim ──
   // une image = pour chaque joueur : visible, x, z, cap, le corps (position, quaternion), chaque os (position,
-  // quaternion) ; puis le ballon (position, quaternion). 30 images par seconde de jeu, 4,6 s.
+  // quaternion) ; puis le ballon (position, quaternion). RALENTI.frequence images par seconde de jeu (rendu/ralenti.js).
   const genres = [];
   const pousser = (g, n = 1) => { for (let i = 0; i < n; i++) genres.push(i === 0 ? g : 0); };
   for (const { os: l } of vus) { pousser(3); pousser(0, 2); pousser(2); pousser(0, 3); pousser(1, 4); for (let i = 0; i < l.length; i++) { pousser(0, 3); pousser(1, 4); } }
@@ -1373,7 +1375,7 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, equ
     }
     o = ecrireV(D, o, balle.position); ecrireQ(D, o, balle.quaternion);
   }
-  function poserImage(D) {
+  function poserImage(D, t = null) {
     let o = 0;
     for (let k = 0; k < vus.length; k++) {
       const r = vus[k].perso.racine, c = vus[k].perso.corps;
@@ -1383,14 +1385,32 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, equ
       vus[k].perso.majTete?.();
     }
     balle.position.set(D[o], D[o + 1], D[o + 2]); balle.quaternion.set(D[o + 3], D[o + 4], D[o + 5], D[o + 6]);
-    etirerBalle(balle, 0, 0, 0); // (le ralenti montre le ballon rond)
+    // (23/12) au ralenti, sa vraie course et sa forme : le tampon n'en a qu'une image de temps en temps
+    const E = t == null ? undefined : trace.lire(t, bInterp), dyB = LEVE + R * (kBalle - 1), b = balle.position;
+    if (E !== undefined) b.set(bInterp.x, bInterp.y + dyB, bInterp.z);
+    choc.retenir(E, t, R * kBalle, b); choc.caler(E, t, R * kBalle, b, E ? vus[E.j]?.perso : null); b.y = Math.max(R + dyB, b.y);
+    balle.userData.peau.maj(choc.forme, balle.quaternion);
   }
   /** après la pose d'une image du direct : dans le tampon (pas pendant la lecture, ni hors du jeu) */
   function enregistrerImage(M) {
     if (simGelee(RL)) return;
     if (M.phase !== 'jeu' && M.phase !== 'but' && M.phase !== 'engagement') return;
-    enregistrer(tampon, M.t, ecrireImage);
-    suivreRalenti(RL, tampon, M.t);
+    const t = instantAffiche(boucleSim); // (23/12 : l'instant montré, pas celui du dernier pas, jusqu'à 8 ms plus tard)
+    enregistrer(tampon, t, ecrireImage);
+    suivreRalenti(RL, tampon, t);
+  }
+  // (23/12) la transition de la télé : un volet (diffusion.tsx, Volet) entre dans l'image, la couvre au bout de VOLET s, et la coupe
+  // se fait dessous : de la fête au ralenti, du ralenti (ou de la fête) au coup d'envoi, où chacun est déjà à sa place
+  const VOLET = 0.34;
+  let voletT = 0, voletFait = null, voletPour = null;
+  function sousLeVolet(fait = null) {
+    if (voletT > 0) { voletFait ??= fait; return; }
+    voletT = VOLET; voletFait = fait; etat.volet++; signaler();
+  }
+  function pasVolet(dt) {
+    if (voletT <= 0) return;
+    voletT -= dt;
+    if (voletT <= 0) { const f = voletFait; voletFait = null; f?.(); }
   }
   function commencerRalenti() {
     if (!lancerRalenti(RL, tampon)) return;
@@ -1405,12 +1425,16 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, equ
     renderer.toneMappingExposure = expoBase;
     camera.fov = cw > ch ? 34 : 60; camera.updateProjectionMatrix();
     etat.ralenti = false; signaler();
+    // (sous le volet) les derniers instants de la fête ne se revoient pas : le jeu file jusqu'au coup d'envoi, pas à pas
+    if (ligne) ligne.acc += Math.max(0, m().phaseT);
+    else if (!gele) for (let k = 0; k < 120 && m().phase === 'but'; k++) avancerPas(boucleSim, 1, lireEntrees);
   }
   function lireRalenti(dtReel) {
     const o = avancerRalenti(RL, tampon, dtReel, sortieR);
     if (o.fini) { finirRalenti(); return; }
+    if (dureeRalenti(RL) - RL.lu < VOLET) sousLeVolet();
     lireTampon(tampon, o.t, imageR);
-    poserImage(imageR);
+    poserImage(imageR, o.t);
     const premier = o.plan !== planR; planR = o.plan;
     for (const v of vus) v.perso.majTissu?.(premier ? 0 : dtReel * o.plan.vitesse);
     // (15/12) le gros plan de la célébration : où est le buteur à cette image, et vers où il regarde (repère du jeu)
@@ -1425,7 +1449,7 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, equ
     // (15/12, reste : « un joueur passe parfois devant la caméra du gros plan ») au gros plan et au plan de la frappe, un
     // joueur entre la caméra et le buteur est caché le temps de l'image (la suivante le repose depuis le tampon)
     if ((o.plan.nom === 'celebration' || o.plan.nom === 'frappe' || o.plan.nom === 'geste') && RB) degagerVue(camR.pos, RB.position, RL.info.j);
-    const f = cw > ch ? camR.fov * 0.62 : camR.fov;
+    const f = cw > ch ? camR.fov * 0.62 : camR.debout ?? camR.fov;
     if (camera.fov !== f) { camera.fov = f; camera.updateProjectionMatrix(); }
     versMondeJeu(camR.pos, camera.position);
     camera.lookAt(versMondeJeu(camR.regard, w));
@@ -1440,12 +1464,16 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, equ
   // passer le ralenti : un toucher (la page), A / ✕ (manettes.js), Entrée, Espace, D ou Échap
   const clavierRalenti = (e) => {
     if (e.repeat) return;
-    if (simGelee(RL) && ['Enter', ' ', 'd', 'D', 'Escape'].includes(e.key)) passer();
+    if ((simGelee(RL) || m().phase === 'but') && ['Enter', ' ', 'd', 'D', 'Escape'].includes(e.key)) passer();
     // (la mi-temps se termine de même ; pas quand un bouton de la page a le focus, il a déjà sa réponse)
     else if (m().phase === 'mitemps' && (e.key === 'Enter' || e.key === ' ') && !e.target?.closest?.('button')) ordre({ pret: true });
   };
   // (15/12, en ligne) passer le ralenti le passe aussi chez l'autre : personne n'attend l'autre devant une image figée
-  function passer(distant = false) { if (!simGelee(RL)) return; passerRalenti(RL); if (ligne && !distant) ligne.envoyer({ t: 'passer' }); }
+  // (23/12) la fête du but se passe de même (sim/fete.js, passerFete) : le ralenti suit ; un second toucher le passe aussi
+  function passer(distant = false) {
+    if (simGelee(RL)) { sousLeVolet(() => passerRalenti(RL)); if (ligne && !distant) ligne.envoyer({ t: 'passer' }); return; }
+    if (!distant && !demo && m().phase === 'but' && m().humains[moi]) ordre({ passer: true });
+  }
   addEventListener('keydown', clavierRalenti);
   manettes.surPasser = () => { if (m().phase === 'mitemps') ordre({ pret: true }); else passer(); };
 
@@ -1527,8 +1555,13 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, equ
     // plus aucune manette d'équipe branchée (batterie, câble) : la pause qu'elle avait mise se lève d'elle-même
     if (pause && pauseManette && manettes.rangees() === 0) poserPause(false);
     if (pause) { evenements(); majEtat(); rendre(0); return; }
-    // le ralenti du but : quand la célébration a été vue, la simulation s'arrête et le tampon est relu
-    if (RL.etat === 'pret' && m().phase === 'but' && m().phaseT < 0.62 && (!scene || banc.ralenti) && !gele) commencerRalenti();
+    // le ralenti du but : quand la fête a été vue, un volet passe devant l'image, la simulation s'arrête et le tampon est relu
+    if (!gele && m().phase === 'but' && !simGelee(RL)) {
+      const suit = RL.etat === 'pret' && (!scene || banc.ralenti), reste = m().phaseT;
+      if (reste < VOLET + (suit ? 0.12 : 0.02) && voletPour !== m().fete) { voletPour = m().fete; sousLeVolet(); }
+      if (suit && reste < 0.12) commencerRalenti();
+    }
+    pasVolet(banc.pas > 0 ? banc.pas : dtReel);
     // (le banc qui fixe le pas des images, banc.pas, fixe aussi celui du ralenti : des captures au plan près)
     if (simGelee(RL)) { son.foule(0.3); lireRalenti(banc.pas > 0 ? banc.pas : dtReel); return; }
     if (ralentiFin > 0) { ralentiFin -= dtReel; if (ralentiFin <= 0) ralenti = 1; }
@@ -1608,7 +1641,7 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, equ
   function nouveauMonde(g = graine, { auto = banc.auto, presents = null } = {}) {
     graine = g;
     monde0 = creerMonde({ graine: g, duree, humains: auto ? [false, false] : [true, false], aides: auto ? [0, 0] : [1, 0], presents, tactiques: banc.auto || presents ? null : tactiquesTirees, ...reglesMatch() });
-    boucleSim = creerBoucle(monde0);
+    boucleSim = creerBoucle(monde0); boucleSim.note = (M) => trace.noter(M);
     // (22/12) la composition choisie au salon revient à chaque match ; en ligne, elle part vers l'autre appareil (lancerEnLigne)
     ordresALire.length = ordresPartis.length = 0;
     if (!ligneVoulue) for (const e of [0, 1]) if (choisie[e]) for (const o of ordresVers(choisie[e])) ordonner(monde0, e, o);
@@ -1617,7 +1650,7 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, equ
     banc.stats = monde0.stats;
     ralenti = 1; ralentiFin = 0; cam.buteur = null; scene = null;
     if (simGelee(RL)) finirRalenti();
-    RL.etat = 'direct'; viderTampon(tampon); marques.vider(); filet?.vider(); impacts.vider();
+    RL.etat = 'direct'; viderTampon(tampon); trace.vider(); marques.vider(); filet?.vider(); impacts.vider();
     return monde0;
   }
 

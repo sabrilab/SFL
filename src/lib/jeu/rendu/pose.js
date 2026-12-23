@@ -10,7 +10,8 @@
 //     (l'avant-bras vers le milieu du corps). Le plan du coude suit, la main reste dans l'axe, pouce vers le haut ; un cinquième,
 //     tourne, la retourne (+ : la paume vers le ciel).
 //   · Le haut du corps seul (23/12, rendu/gestuelle.js : il court, il marche ou il attend, et ses bras disent autre chose) : tel garde le
-//     bassin et les jambes comme ils sont ; h, x, z, bl, bt et br s'y ajoutent.
+//     bassin et les jambes comme ils sont ; h, x, z, bl, bt et br s'y ajoutent. Un bassin qui se penche emporte les jambes avec lui :
+//     retenirJambes avant, rendreJambes après, et les pieds restent là où ils étaient.
 import * as THREE from 'three';
 
 const DEG = Math.PI / 180, GENOU_SOL = 0.045; // m : le milieu du genou, posé sur l'herbe
@@ -220,9 +221,22 @@ export function creerPose(perso) {
     mettre(b.ma, qC.slerp(lacet.isQuaternion ? lacet : qR.setFromAxisAngle(Y, lacet - Math.atan2(b.v.x, b.v.z)), poids));
   }
 
+  /** Les deux jambes telles qu'elles sont affichées (matrices du monde à jour), dans G [{ A : la cheville, K : vers le genou, q : le pied }]. */
+  function retenirJambes(G) {
+    corps.getWorldQuaternion(qA).invert();
+    for (let i = 0; i < 2; i++) {
+      const j = PJ[i], g = G[i]; if (!j.pi) continue;
+      duMonde(j.pi.o.getWorldPosition(g.A)); duMonde(j.ge.o.getWorldPosition(g.K)); duMonde(j.cu.o.getWorldPosition(w1));
+      g.K.sub(w1.lerp(g.A, 0.5)).addScaledVector(Z, 0.012); // (presque tendue : le genou reste devant)
+      j.pi.o.getWorldQuaternion(g.q).premultiply(qA).multiply(qP.copy(j.pi.wq).invert());
+    }
+  }
+  /** Et les voilà rendues aux mêmes endroits, sous un bassin qui a bougé. */
+  function rendreJambes(G) { for (let i = 0; i < 2; i++) if (PJ[i].pi) jambe(i, G[i].A, G[i].K, G[i].q); }
+
   /** Un point du monde (three), vu de ce corps (m, l'herbe à 0). */
   const duMonde = (v) => v.applyMatrix4(m.copy(corps.matrixWorld).invert()).multiplyScalar(S);
   /** L'orientation du bassin, tel que la dernière pose l'a laissé. */
   const bassin = (out) => out.copy(RB);
-  return { poser, jambe, genou, main, mainVers, bassin, pivot, lieu, orienter, qPied, piedVers, versHanche, duMonde, hanches: (H0.y - sol) * S, jambes: PJ, bras: PM };
+  return { poser, jambe, retenirJambes, rendreJambes, genou, main, mainVers, bassin, pivot, lieu, orienter, qPied, piedVers, versHanche, duMonde, hanches: (H0.y - sol) * S, jambes: PJ, bras: PM };
 }

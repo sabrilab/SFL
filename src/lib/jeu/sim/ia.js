@@ -50,6 +50,8 @@ import { placerCorner } from './arrets.js';
 import { tenir, tientGarde } from './defense.js';
 import { cos, exp, hypot, sin } from './maths.js';
 import { USURE } from './usure.js';
+import { allerLaPrendre, avanceSur, rouleAuSol } from './vision.js';
+import { appelVu, passeEtVa } from './appels.js';
 
 /** Remet une intention à zéro. */
 export function intentionVide(it = {}) {
@@ -79,7 +81,7 @@ export function aller(j, it, cx, cz, vmax) {
  * demi-tour à pleine vitesse ; deux demi-tours ne se suivent pas à moins de 1,3 s. Mesuré sur quatre matchs : 78 demi-tours
  * lancés par minute avant, 31 après, et plus de doubles demi-tours (23 par minute avant). presse : celui qui va à la balle (il réagit tout de suite, et se retourne s'il le faut).
  */
-const SUIT = 1 - exp(-PAS / 0.25), VITE = new Set(['presse', 'coupe', 'recoit', 'uneDeux', 'profondeur', 'poteau', 'penalty']);
+const SUIT = 1 - exp(-PAS / 0.25), VITE = new Set(['appel', 'presse', 'coupe', 'recoit', 'uneDeux', 'profondeur', 'poteau', 'penalty']);
 function rejoindre(m, j, it, cx, cz, vmax, presse) {
   const B = (j._but ??= { x: cx, z: cz, t: -9, r: -9 });
   if (presse || m.t - B.t > 0.1 || hypot(cx - B.x, cz - B.z) > 6) { B.x = cx; B.z = cz; } else { B.x += (cx - B.x) * SUIT; B.z += (cz - B.z) * SUIT; }
@@ -262,6 +264,8 @@ export function pasIA(m, j) {
   if (!it.vaBalle && !it.contenir) contourner(m, j, it);
   // (bola-app#26, lot 2) une balle aérienne qui arrive à sa portée : reprise de volée ou de la tête, ou dégagement
   reprise(m, j, it, nousAvons);
+  // (23/12) une passe au sol est pour lui : il va la prendre là où elle est servie, à l'allure qui l'y met à l'heure (vision.js)
+  if (!p && b.recepteur === j.i && !it.action && rouleAuSol(b) && allerLaPrendre(m, j, it)) { j.intention = 'recoit'; it.contenir = false; }
   // le tacle, sur le porteur d'en face
   if (p && p.e !== j.e && j.essai <= 0) tacleIA(m, j, it, p);
   if (p && p.e !== j.e && m.t < (j.tireJusque ?? -9)) {
@@ -283,7 +287,7 @@ export function pasIA(m, j) {
 const ANNEAU = 7.0;
 /** (15/12) Les rôles qui jouent la balle (ils gardent leur place à l'espacement) et les courses des combinaisons. */
 const PRIO = new Set(['presse', 'balle', 'coupe', 'recoit', 'cadre', 'couvre', 'double']);
-const COMBI = new Set(['dedoublement', 'decroche', 'appelCroise', 'appui', 'largeur', 'troisieme']);
+const COMBI = new Set(['appel', 'dedoublement', 'decroche', 'appelCroise', 'appui', 'largeur', 'troisieme']);
 
 /** (22/12) Un porteur immobile : au bout de sort s le presseur vient, au bout de deux s un second ; il tacle franchement. */
 const FIGE = { rayon: 2.2, sort: 1.4, deux: 3.2 };
@@ -996,6 +1000,11 @@ function attaque(m, j, it, cx, cz, vmax, p) {
     it.regard = m.balle.p; j.intention = poste === 'pivot' ? 'poteau' : 'penalty';
     return { cx: x, cz: zDe(j.e, a), vmax: 6.4 };
   }
+  // (23/12) le porteur le regarde : il part dans l'espace ; il vient de la donner : il y va (appels.js)
+  if (!tientLigne(m, j)) {
+    const A = appelVu(m, j, p) ?? passeEtVa(m, j);
+    if (A) { it.regard = m.balle.p; j.intention = 'appel'; return { cx: A.x, cz: A.z, vmax: A.vmax }; }
+  }
   if ((poste === 'pivot' || poste === 'aileFaible') && p && p.e === j.e) {
     const P = appelProfondeur(m, j, p, phase);
     if (P) { it.regard = m.balle.p; j.intention = 'profondeur'; return { cx: P.x, cz: P.z, vmax: 7.0 }; }
@@ -1054,27 +1063,33 @@ function appel(m, j, cx0, cz0, p, fixo = false, largeur = false) {
   const ox = p ? p.p.x : b.p.x, oz = p ? p.p.z : b.p.z;
   const aB = av(j.e, oz);
   let best = null, bs = -Infinity;
+  const L = (j._places ??= Array.from({ length: 25 }, () => ({ x: 0, z: 0, sc: 0 }))); let n = 0;
   for (let ix = -2; ix <= 2; ix++) for (let iz = fixo ? 0 : -2; iz <= (fixo ? 0 : 2); iz++) {
     const x = clamp(cx0 + ix * 2, -BX + 1.2, BX - 1.2), z = clamp(cz0 + iz * 2, -LB + 1.5, LB - 1.5);
     // (le fixo reste derrière la balle : la passe en retrait, l'équilibre)
     if (fixo && av(j.e, z) > aB - 3.5) continue;
     // (une ala tient son couloir)
     if (largeur && (x * cx0 < 0 || Math.abs(x) < Math.abs(cx0) - 1)) continue;
-    let dmin = 9, coupe = 0;
-    for (const o of m.joueurs) {
-      if (o.absent || o.e === j.e || o.mode === 'sol') continue;
-      dmin = Math.min(dmin, hypot(o.p.x - x, o.p.z - z));
-      if (!o.gardien && distSegment(o.p.x, o.p.z, ox, oz, x, z) < 1.2) coupe++;
-    }
-    let sc = Math.min(dmin, 4) * 0.9 - coupe * 1.2 + (fixo ? 0 : (z - cz0) * s * 0.18) - hypot(x - cx0, z - cz0) * 0.12;
+    let dmin = 9;
+    for (const o of m.joueurs) if (!o.absent && o.e !== j.e && o.mode !== 'sol') dmin = Math.min(dmin, hypot(o.p.x - x, o.p.z - z));
+    let sc = Math.min(dmin, 4) * 0.9 + (fixo ? 0 : (z - cz0) * s * 0.18) - hypot(x - cx0, z - cz0) * 0.12;
     for (const o of m.joueurs) if (o !== j && !o.absent && o.e === j.e && !o.gardien) { const d = hypot(o.p.x - x, o.p.z - z); if (d < 3.5) sc -= (3.5 - d) * 0.6; }
     if (hypot(x, z - zg) < 2.5) sc -= 2;
     // (lot B) la distance de soutien : pas d'appel à moins de 4,5 m du porteur (avant : 2,5 m)
     const dpo = hypot(x - ox, z - oz);
     if (dpo < 4.5) sc -= (4.5 - dpo) * 0.7;
-    if (sc > bs) { bs = sc; best = { x, z, sc }; }
+    const c = L[n++]; c.x = x; c.z = z; c.sc = sc; if (sc > bs) bs = sc;
+  }
+  // (23/12, « avec un meilleur mouvement ») la ligne compte autant que la place : là où la balle peut lui arriver avant qu'un adversaire ne
+  // la coupe (vision.js, la même mesure que la passe) ; avant, une ligne passant à 1,2 m d'un adversaire était fermée, une autre ouverte
+  const seuil = bs - 2.6; bs = -Infinity;
+  for (let i = 0; i < n; i++) {
+    const c = L[i]; if (c.sc < seuil) continue;
+    const d = hypot(c.x - ox, c.z - oz), sc = c.sc + (d > 2 ? 1.3 * clamp(avanceSur(m, j.e, ox, oz, c.x, c.z, clamp(8.6 + 0.34 * d, 9, 14), 0.6) / 0.34, -1, 1) : 0);
+    if (sc > bs) { bs = sc; best = c; }
   }
   if (!best) return null;
+  best = { x: best.x, z: best.z, sc: bs };
   // (il ne change d'appel que pour un espace nettement meilleur, ou si le sien n'est plus près de son poste : pas
   // d'hésitation d'une case à l'autre)
   const garde = j.appel && hypot(j.appel.x - cx0, j.appel.z - cz0) < 4.5 && best && best.sc < (j.appel.sc ?? -Infinity) + 0.8;

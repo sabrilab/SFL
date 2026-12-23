@@ -10,8 +10,8 @@
 // ligne droite ; 1 : début d'un quaternion, interpolé sur la sphère ; 2 : angle, interpolé par le plus court chemin ;
 // 3 : drapeau, celui de l'image la plus proche). match.js y écrit les os ; le banc, ce qu'il veut.
 //
-// Le metteur en scène (creerRalenti) : un but arme le ralenti ; le tampon se fige 0,9 s après la ligne (le filet qui
-// bouge, le buteur qui part) ; quand la célébration a été vue (phase « but » presque finie), match.js lance la lecture :
+// Le metteur en scène (creerRalenti) : un but arme le ralenti ; le tampon se fige 0,95 s après la ligne (le filet qui
+// bouge, le buteur qui part) ; quand la fête a été vue (phase « but » presque finie), match.js lance la lecture :
 //   1. dans le but, tout contre le filet du fond, la balle qui arrive sur la caméra : de 2,2 s avant le but à 0,6 s
 //      après, à 0,6× ;
 //   2. au ras du gazon, de côté, à mi-chemin du buteur et du but : de 1,0 s avant à 0,4 s après, à 0,4× ;
@@ -24,7 +24,8 @@
 // ce qui est net (c.net, en m ; 0 : tout), l'arrière-plan se floute derrière (rendu/image.js, flou). (22/12) Un but d'une volée, d'un
 // ciseau, d'un retourné ou d'une tête commence par le geste, filmé de tout près : planGeste. (23/12, Bola : « le flou d'optique, il est trop
 // puissant, donc ça fait pas réaliste ») c.flou : ce que cette optique-là floute, comme les caméras d'un match : un peu derrière un visage,
-// presque rien derrière une action, où l'on veut voir le but et les autres joueurs.
+// presque rien derrière une action, où l'on veut voir le but et les autres joueurs. (23/12) La fête se voit maintenant en direct, d'une caméra
+// qui attend le buteur (rendu/camera.js) : le ralenti ne la montre plus, deux angles du but, et on rejoue.
 import { ecartPelouse } from './camera.js';
 
 const RAD = Math.PI / 180;
@@ -35,7 +36,7 @@ export const PLANS_RALENTI = [
   { nom: 'cube', de: -0.8, a: 0.5, vitesse: 0.5 },
 ];
 // (15/12, Sabri : « change de plan parfois : à la fin, la célébration du mec en gros plan ; un plan de très loin, un plan
-// aérien ») deux plans de plus, et des variantes qui tournent d'un but à l'autre (la première : les trois plans d'origine)
+// aérien ») deux plans de plus, et des variantes qui tournent d'un but à l'autre (deux plans par but depuis le 23/12)
 export const PLAN_CELEBRATION = { nom: 'celebration', de: 0.2, a: 1.4, vitesse: 0.5 };
 export const PLAN_AERIEN = { nom: 'aerien', de: -2.0, a: 0.5, vitesse: 0.55 };
 // (17/12, Sabri : « améliore aussi les cinématiques d'après-but ») le plan de la frappe, comme le contrechamp de la télé :
@@ -43,21 +44,22 @@ export const PLAN_AERIEN = { nom: 'aerien', de: -2.0, a: 0.5, vitesse: 0.55 };
 // célébration tourne lentement autour du buteur en se rapprochant. Le premier but du match a la liste la plus riche.
 export const PLAN_FRAPPE = { nom: 'frappe', de: -1.6, a: 0.2, vitesse: 0.45 };
 export const VARIANTES_RALENTI = [
-  [PLAN_FRAPPE, PLANS_RALENTI[0], PLAN_CELEBRATION],
-  [PLAN_AERIEN, PLANS_RALENTI[1], PLAN_CELEBRATION],
-  [PLANS_RALENTI[0], PLANS_RALENTI[1], PLAN_CELEBRATION],
-  [PLAN_FRAPPE, PLAN_AERIEN, PLANS_RALENTI[2]],
-  PLANS_RALENTI,
+  [PLAN_FRAPPE, PLANS_RALENTI[0]],
+  [PLAN_AERIEN, PLANS_RALENTI[1]],
+  [PLANS_RALENTI[0], PLANS_RALENTI[2]],
+  [PLAN_FRAPPE, PLAN_AERIEN],
+  [PLANS_RALENTI[1], PLANS_RALENTI[0]],
 ];
 /**
  * (22/12, Bola : « une belle reprise de volée, ou bien un ciseau ») Le but d'une balle reprise en l'air : le geste d'abord, de tout près,
- * au ralenti ; puis le but ; puis la célébration, si le buteur est resté debout. G : info.geste, { t : le contact, en s après le but
- * (négatif) ; hb : vers où il l'envoie ; vient : d'où elle arrivait (rad) ; c : de quel côté est son pied (±1) ; sol : il finit au sol }.
+ * au ralenti ; puis le but. G : info.geste, { t : le contact, en s après le but (négatif) ; hb : vers où il l'envoie ; vient : d'où elle
+ * arrivait (rad) ; c : de quel côté est son pied (±1) ; sol : il finit au sol }.
  */
 export const planGeste = (G) => ({ nom: 'geste', de: G.t - 0.6, a: G.t + 0.55, vitesse: 0.36 });
 /** Le flou de l'arrière-plan de chaque plan : le rayon d'un point à l'infini, en part de la hauteur de l'image. */
 export const FLOU_PLAN = { celebration: 0.0048, geste: 0.0036, frappe: 0.0018, rasant: 0.0018 };
-export const RALENTI = { duree: 4.6, frequence: 30, apres: 1.4, fondu: 0.18 };
+// (23/12 : 60 images par seconde, 30 avant ; entre deux images à 1/30 s, le pied d'une frappe parcourt 60 cm, il passait à côté du ballon)
+export const RALENTI = { duree: 4.6, frequence: 60, apres: 0.95, fondu: 0.18 };
 
 // ─────────────────────────── le tampon ───────────────────────────
 export function creerTampon(taille, genres, { duree = RALENTI.duree, frequence = RALENTI.frequence } = {}) {
@@ -76,7 +78,7 @@ export const tempsFin = (T) => (T.n ? T.t[idx(T, T.n - 1)] : NaN);
 export function enregistrer(T, t, ecrire) {
   if (T.fige) return false;
   if (T.n && t < tempsFin(T) - 1e-6) viderTampon(T);
-  if (T.n && t - tempsFin(T) < 1 / T.frequence - 1e-6) return false;
+  if (T.n && t - tempsFin(T) < 0.85 / T.frequence) return false; // (0,85 : à 60 images par seconde, l'écran bat à peine plus vite que nous)
   let k;
   if (T.n < T.cap) { k = idx(T, T.n); T.n++; } else { k = T.debut; T.debut = (T.debut + 1) % T.cap; }
   T.t[k] = t;
@@ -134,7 +136,7 @@ export function armerRalenti(R, t, info) {
   R.etat = 'arme'; R.tBut = t; R.info = info; R.plan = -1;
   if (R.variantes) {
     const n = R.n++, G = info?.geste;
-    R.plans = G ? [planGeste(G), n % 2 ? PLAN_AERIEN : PLANS_RALENTI[0], ...(G.sol ? [] : [PLAN_CELEBRATION])] : R.variantes[n % R.variantes.length];
+    R.plans = G ? [planGeste(G), n % 2 ? PLAN_AERIEN : PLANS_RALENTI[0]] : R.variantes[n % R.variantes.length];
   }
   return true;
 }
@@ -210,13 +212,14 @@ export function cameraPlan(c, plan, info, balle, dt, premier) {
     suivi.x += (balle.x - suivi.x) * k; suivi.y += (balle.y - suivi.y) * k; suivi.z += (balle.z - suivi.z) * k;
   }
   const pos = (c.pos ??= { x: 0, y: 0, z: 0 }), regard = (c.regard ??= { x: 0, y: 0, z: 0 });
+  c.debout = null; // (l'angle sur un téléphone tenu debout, quand il n'est pas celui du plan)
   if (plan.nom === 'derriere') {
     // dans le but, à hauteur de poitrine, tout contre le filet du fond : la balle arrive sur la caméra ; le regard
     // reste au moins 3 m devant la ligne (jamais à la verticale)
     pos.x = Math.max(-1.1, Math.min(1.1, -info.xBut * 0.6)); pos.y = 1.05; pos.z = info.zBut + s * 0.72;
     const loin = Math.max(2, Math.abs(suivi.z - info.zBut));
     regard.x = suivi.x; regard.y = Math.max(0.4, Math.min(1.4, suivi.y)); regard.z = info.zBut - s * loin;
-    c.fov = 62;
+    c.fov = 62; c.debout = 46;
   } else if (plan.nom === 'rasant') {
     // au ras du gazon, de côté, à mi-chemin entre le buteur et le but : le tir passe devant
     const bx = info.buteur.x, bz = info.buteur.z;

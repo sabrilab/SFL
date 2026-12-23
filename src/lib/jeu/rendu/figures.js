@@ -18,6 +18,7 @@ import * as THREE from 'three';
 import { allureFigure, courbe, auPlan, vuDuCorps, duDepart, lacetFigure } from '../sim/figures.js';
 import { BALLON, G as PESANTEUR } from '../sim/constantes.js';
 import { guider } from '../sim/dribbles.js';
+import { sortie } from './pied.js';
 import { creerPose, poseNeuve } from './pose.js';
 import { creerJambeTir, enroule } from './frappes.js';
 
@@ -84,7 +85,7 @@ export function creerPiedsFigure(versMonde3) {
   const noeud = () => ({ t: 0, x: 0, z: 0, h: 0, l: 0, g: 0, vx: 0, vz: 0, vh: 0, vl: 0, vg: 0 });
   const etats = [0, 1].map(() => ({ fil: null, role: 1, passages: [], i: 0, mode: 'sol', n0: noeud(), fin: noeud(), fige: [], pose: 0, ec: 0, l0: 0, dx: 0, dz: 1, c0: V(), roule: 0, ex: 0, ez: 0, bord: 0, contact: null, prec: noeud(), ici: noeud(), manque: 0, loin: false }));
   const C = [0, 1].map(() => ({ pied: 0, tau: 0, surface: 'avant', d: V(), b: V(), avant: 0.1, apres: 0.1, manque: 0 }));
-  const but = { A: V(), q: new THREE.Quaternion(), lacet: 0, tangage: 0 }, L = { lacet: 0, tangage: 0 };
+  const but = { A: V(), q: new THREE.Quaternion(), lacet: 0, tangage: 0 }, L = { lacet: 0, tangage: 0 }, qi = new THREE.Quaternion();
   const a = V(), b = V(), v = V(), v2 = V(), v3 = V(), o0 = V(), h0 = V(), h1 = V(), eC = { x: 0, z: 0, cap: 0 }, eB = { x: 0, z: 0 }, eG = { x: 0, y: 0, z: 0 };
   versMonde3(o0.set(0, 0, 1), o0); const K = Math.atan2(o0.x, o0.z); // du cap du jeu à celui du monde affiché
   const T_ = new Float64Array(12), Xs = new Float64Array(12), Zs = new Float64Array(12), Ls = new Float64Array(12), Gs = new Float64Array(12), Hs = new Float64Array(12), TH = new Float64Array(12), TG = new Float64Array(12);
@@ -161,11 +162,10 @@ export function creerPiedsFigure(versMonde3) {
     N.t = u; N.x = but.A.x; N.z = but.A.z; N.l = pres(but.lacet, cap); N.g = but.tangage;
     const h = o.bas(P, but.A, but.q) - o.y0; N.h = Math.max(0.008, h);
     // (23/12) glissé sous elle pour la lever, il ne passe pas sous l'herbe : il reste dessus, et il recule de ce qu'il prendrait à la balle
-    // (le soulier s'affine vers la pointe : 4,2 cm de demi-épaisseur jusqu'à la plante, 2,6 au bout des orteils)
+    // (vus du pied : le ballon, et vers où il s'en écarte)
     if (S.T.leve || S.T.guide) {
-      v.copy(P.f).applyQuaternion(but.q); v3.copy(c).sub(but.A).addScaledVector(o0.set(0, 1, 0).applyQuaternion(but.q), P.h - 0.042); v3.y -= N.h - h;
-      const k = clamp(v3.dot(v), -0.045, 0.2), r = o.rayon + 0.042 - 0.016 * Math.max(0, (k + 0.045) / 0.245 - 0.55) / 0.45, q = v3.addScaledVector(v, -k), dd2 = q.lengthSq(), le = q.x * dx + q.z * dz;
-      if (dd2 < r * r && le > 0) { const rec = Math.sqrt(le * le + r * r - dd2) - le; N.x -= dx * rec; N.z -= dz * rec; }
+      v3.copy(c).sub(but.A); v3.y -= N.h - h; v3.applyQuaternion(qi.copy(but.q).conjugate()); v.set(dx, 0, dz).applyQuaternion(qi);
+      const rec = sortie(v3.dot(P.f), v3.y, v3.dot(P.l) * P.sg, v.dot(P.f), v.y, v.dot(P.l) * P.sg, o.rayon); N.x -= dx * rec; N.z -= dz * rec;
     }
     return N;
   }
@@ -183,11 +183,11 @@ export function creerPiedsFigure(versMonde3) {
 
   /**
    * L'appui qui vient laisse passer le ballon : si le ballon, tel qu'il roulera pendant que ce pied sera posé, vient dans le soulier,
-   * le pied se pose un peu plus loin (9 cm au plus). L'écart se fixe avant la pose.
+   * le pied se pose un peu plus loin (9 cm au plus, 24 dans un tacle debout). L'écart se fixe avant la pose.
    */
   function ecarter(Z, P, S, N) {
     if (F.tir) { aCote(Z, S, N); return; }
-    if (D.perdu == null && N.t - t > 0.045 && !envole(N.t)) {
+    if (D.perdu == null && (N.t - t > 0.045 || !Z.bord) && !envole(N.t)) {
       const fin = Math.min(S.t1, N.t + 0.42), besoin = Math.sqrt(Math.max(0, (o.rayon + 0.042) ** 2 - (o.rayon - 0.042) ** 2)) + 0.01;
       let pire = 0, px = 0, pz = 0;
       const l1 = S.A[5] == null ? null : pres(capCourse(Math.min(S.t1, F.duree)) + D.c * S.A[5] * DEG, capCorps(Math.min(S.t1, F.duree)));
@@ -197,8 +197,10 @@ export function creerPiedsFigure(versMonde3) {
         const s = clamp((b.x - N.x) * fx + (b.z - N.z) * fz, -0.045, 0.2), dx = N.x + fx * s - b.x, dz = N.z + fz * s - b.z, d = Math.hypot(dx, dz) || 1e-3;
         if (besoin - d > pire) { pire = besoin - d; px = dx / d; pz = dz / d; }
       }
-      const m = Math.min(pire, 0.09);
-      Z.ex += (px * m - Z.ex) * 0.35; Z.ez += (pz * m - Z.ez) * 0.35;
+      // (23/12 : un tacle debout dont la balle n'est pas partie, l'autre la tient de son côté : le pied reste contre elle, il se pose avant)
+      const m = Math.min(pire, D.commande === 'recuperer' ? 0.24 : 0.09);
+      const k = Z.bord ? 0.35 : 1; Z.bord = 1; // (d'un coup au départ du pas, puis en douceur)
+      Z.ex += (px * m - Z.ex) * k; Z.ez += (pz * m - Z.ez) * k;
     }
     N.x += Z.ex; N.z += Z.ez;
   }

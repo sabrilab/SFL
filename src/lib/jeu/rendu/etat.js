@@ -2,11 +2,13 @@
 // image. Une seule fonction pour la page (match.js) et pour le banc d'animation (tools/jeu-banc-anim.ts) : le banc
 // mesure exactement ce que la page montre. Sans three ; aucune allocation par image (l'objet e et ses sous-objets
 // sont gardés dans cache).
+import { FINS } from '../sim/fete.js';
 import { mainsSurBalle } from '../sim/gardien.js';
 import { RELEVE, corpsNeuf, corpsParade } from '../sim/gardien-parades.js';
 import { butDe } from '../sim/constantes.js';
 import { enGarde } from '../sim/garde.js';
 import { humeurDe } from './gardien-humeurs.js';
+import { ailleurs, gesteLibre, vieDe } from './vie.js';
 
 const GESTES = new Set(['geste', 'sol', 'releve', 'pivot']), lu = corpsNeuf();
 
@@ -15,6 +17,30 @@ const GESTES = new Set(['geste', 'sol', 'releve', 'pivot']), lu = corpsNeuf();
  * balle : la balle affichée { x, y, z } (son centre), rayon : son rayon affiché, dy : la hauteur en plus de son centre par
  * rapport à la simulation (match.js) ; cache : un objet propre au joueur.
  */
+/** Où regarde chacun pendant une fête (sim/fete.js) : le buteur, nous ; ses partenaires, lui ; les battus, la balle. */
+function regardFete(M, j, out) {
+  const F = M.fete, N = FINS[F.nom], B = M.joueurs[F.j];
+  if (j === B) {
+    // (il court dos à nous : il regarde devant lui)
+    const face = F.etape >= 2 || Math.cos(F.cam - F.h) > 0.3;
+    out.x = F.etape === 0 ? M.balle.p.x : face ? F.cx : j.p.x + 6 * F.ux; out.z = F.etape === 0 ? M.balle.p.z : face ? F.cz : j.p.z + 6 * F.uz; out.y = F.etape === 0 ? M.balle.p.y : face ? N.h : 1.6;
+  } else if (j.e === B.e) { const q = j.int?.regard ?? B.p; out.x = q.x; out.z = q.z; out.y = F.nom === 'genoux' && F.etape >= 2 ? 0.98 : 1.55; }
+  else { const va = !!j._fete?.part, q = va ? j._fete.reg : M.balle.p; out.x = q.x; out.z = q.z; out.y = va ? 0.2 : M.balle.p.y; } // (il s'en va : les yeux par terre)
+  return out;
+}
+
+/** Les partenaires qui tiennent déjà le buteur j, un de chaque côté (celui de derrière reste derrière). */
+function partenairesSurLui(M, j, I, out) {
+  const cs = Math.cos(I.cap), sn = Math.sin(I.cap), D = out.d;
+  out.i[0] = out.i[1] = -1; D[0] = D[1] = 9;
+  for (const C of M.fete.copains ?? []) {
+    const o = M.joueurs[C.i], dx = o.p.x - j.p.x, dz = o.p.z - j.p.z, l = dx * cs - dz * sn, f = dx * sn + dz * cs, d = Math.hypot(dx, dz), i = l > 0 ? 0 : 1;
+    if (!C.la || Math.abs(l) < 0.34 || f < -0.55 || d > 0.95 || d >= D[i]) continue;
+    out.i[i] = C.i; D[i] = d;
+  }
+  return out;
+}
+
 /** La demi-épaisseur d'un buste dans une direction : 25 cm d'une épaule à l'axe, 15 cm de la poitrine à l'axe. */
 const demiCorps = (cap, nx, nz) => Math.hypot(0.25 * (nx * Math.cos(cap) - nz * Math.sin(cap)), 0.15 * (nx * Math.sin(cap) + nz * Math.cos(cap)));
 
@@ -27,6 +53,10 @@ export function etatAnim(M, j, I, porteur, balle, cache, rayon = 0.11, dy = 0) {
   // (22/12) le gardien qui tient la balle : quelles mains la tiennent ; il regarde celui à qui il va la donner
   e.mains = j.gardien ? mainsSurBalle(j, M.balle) : null;
   if (e.mains && j.int?.regard) e.regard = j.int.regard;
+  if (M.fete) e.regard = regardFete(M, j, (cache.reg ??= { x: 0, y: 0, z: 0 })); // (23/12) un but se fête
+  // (23/12) la vie sans ballon (rendu/vie.js) : ses yeux qui quittent la balle une demi-seconde, puis ce que disent ses bras
+  const vie = j.gardien ? null : vieDe(M), loin = vie && j.mode === 'loco' ? ailleurs(vie, M, j) : null;
+  if (loin) e.regard = loin;
   e.saut = !!cache.saut;
   if (g && GESTES.has(j.mode)) {
     const G = (cache.g ??= {});
@@ -89,17 +119,22 @@ export function etatAnim(M, j, I, porteur, balle, cache, rayon = 0.11, dy = 0) {
   if (V) { const W = (cache.voisin ??= {}); W.nx = (V.p.x - I.x) / dV; W.nz = (V.p.z - I.z) / dV; W.libre = dV - demiCorps(I.cap, W.nx, W.nz) - demiCorps(V.cap, W.nx, W.nz); e.voisin = W; } else e.voisin = null;
   // (22/12) un dribble ou un tacle debout dessiné à la main (sim/dribbles.js, tacles.js) : la fiche et son trajet, à l'instant
   // affiché ; rendu/figures.js en lit toute la pose. Un dribble qui se prépare : le corps se ramasse
-  if (g && g.donnees?.plan && !g.donnees.rep && j.mode === 'geste') {
+  if (g && g.donnees?.plan && !g.donnees.rep && !g.donnees.fete && j.mode === 'geste') {
     const K = (cache.fig ??= {});
     K.D = g.donnees; K.t = Math.max(0, g.t - (I.retard ?? 0)); K.v = M.balle.v; K.ct = j.ct; K.dy = dy; K.pos = I; e.fig = K;
   } else e.fig = null;
   // (22/12) le tacle glissé et son relevé, dessinés aussi (rendu/glissade.js), et la reprise d'une balle en l'air (rendu/reprises.js),
-  // jusqu'au sol pour un ciseau
-  if (g && ((g.donnees?.F?.vif && (j.mode === 'sol' || j.mode === 'releve')) || (g.donnees?.rep && (j.mode === 'geste' || j.mode === 'sol')))) {
+  // jusqu'au sol pour un ciseau ; (23/12) la fin de course d'un buteur (rendu/fetes.js)
+  if (g && ((g.donnees?.F?.vif && (j.mode === 'sol' || j.mode === 'releve')) || (g.donnees?.rep && (j.mode === 'geste' || j.mode === 'sol')) || (g.donnees?.fete && j.mode === 'geste'))) {
     const K = (cache.gl ??= { tete: { lacet: 0, tangage: 0 } });
     K.D = g.donnees; K.t = Math.max(0, g.t - (I.retard ?? 0)); K.pos = I; K.b = balle; K.v = M.balle.v; K.rayon = rayon; K.dy = dy; e.glisse = K;
   } else e.glisse = null;
   e.prepa = !!j.prepa;
+  // (23/12) ce que disent ses bras et sa tête (rendu/gestuelle.js) : quoi, depuis quand, de quel côté, avec qui (autre : son corps, donné par la page)
+  const hu = j.humeur ?? (vie ? gesteLibre(vie, j) : null), ha = hu ? M.t - hu.t0 - (I.retard ?? 0) : -1;
+  e.humeur = hu && ha >= 0 ? Object.assign((cache.hu ??= { autre: null }), { nom: hu.nom, age: ha, c: hu.c, i: hu.i ?? null, t0: hu.t0 }) : null;
+  // (et le buteur, ses partenaires sur lui : qui est à sa gauche, à sa droite ; -1 : personne)
+  e.prend = M.fete && M.fete.j === j.i && M.fete.etape >= 2 ? partenairesSurLui(M, j, I, (cache.prend ??= { i: [-1, -1], d: [9, 9], qui: [null, null] })) : null;
   e.arme = j.arme ?? null; // (22/12) arrêté, il charge sa frappe : le pied qui attend derrière (sim/gestes.js, armer)
   e.heurte = M.t - (j.corpsT ?? -9) < 0.03; // (22/12) un autre corps le touche et le freine (sim/contacts.js)
   // (22/12) il court et ne veut plus aller nulle part : il s'arrête pour de bon (rendu/elan.js)

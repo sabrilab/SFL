@@ -72,6 +72,7 @@ export const GESTES = {
  */
 export function commandeDe(spec) {
   if (!spec) return 'frappe';
+  if (spec.leve) return 'profondeurLobee'; // (23/12) la passe levée par-dessus un adversaire : la pointe sous la balle
   if (spec.commande && GESTES[spec.commande]) return spec.commande;
   if (spec.commande === 'frappeParfaite' || spec.commande === 'feinteFrappe') return 'frappe';
   switch (spec.type) {

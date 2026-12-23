@@ -32,14 +32,14 @@ export function creerMembres(pose) {
   }
   /**
    * Un pied posé, l'avant de sa semelle en (x, z), au lacet dit (repère du corps) : sa cheville (out) et son orientation (qOut), le talon
-   * levé de talon, ou plus s'il le faut pour que la jambe, la hanche en H, y arrive. Rend l'angle du talon.
+   * levé de talon, ou plus s'il le faut (jusqu'à plus) pour que la jambe, la hanche en H, y arrive. Rend l'angle du talon.
    */
-  function planter(L, x, z, lac, talon, H, out, qOut) {
+  function planter(L, x, z, lac, talon, H, out, qOut, plus = 66 * DEG) {
     const j = J[L.i]; pose.pivot(L.i, lac, 1e-6, 0, piv); piv.x += x; piv.z += z; piv.y = 0; // (l'avant du pied, qui ne bouge pas)
     const poserA = (e) => out.copy(piv).sub(pose.pivot(L.i, lac, Math.max(1e-6, e), 0, w));
     // (un pied loin devant lui : lever le talon l'éloignerait encore ; à plat, la jambe tendue l'amène)
-    let e = talon; const max = (j.l1 + j.l2) * 0.985, loin = poserA(66 * DEG).distanceTo(H), dist = poserA(e).distanceTo(H);
-    if (dist > max && loin < dist) { let lo = e, hi = 66 * DEG; for (let q = 0; q < 7; q++) { const m = (lo + hi) / 2; if (poserA(m).distanceTo(H) > max) lo = m; else hi = m; } e = hi; poserA(e); }
+    let e = talon; const max = (j.l1 + j.l2) * 0.985, loin = poserA(plus).distanceTo(H), dist = poserA(e).distanceTo(H);
+    if (dist > max && loin < dist) { let lo = e, hi = plus; for (let q = 0; q < 7; q++) { const m = (lo + hi) / 2; if (poserA(m).distanceTo(H) > max) lo = m; else hi = m; } e = hi; poserA(e); }
     pose.qPied(L.i, lac, e, 0, qOut);
     return e;
   }

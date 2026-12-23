@@ -271,7 +271,6 @@ export function Ralenti({ but, photo }: { but: But | null; photo: Portrait }) {
   const L = useLargeurCarte(0.2, 0.1, 120);
   return (
     <div className="pointer-events-none absolute inset-0 overflow-hidden">
-      <Volet />
       <div className="dif-tag-ralenti absolute flex items-center gap-2" style={{ top: "calc(env(safe-area-inset-top) + 4%)", left: "calc(env(safe-area-inset-left) + 3%)" }}>
         <span className="dif-point h-2 w-2 rounded-full bg-white" />
         <span className={cn("dif-penche bg-black/80 px-3 py-1 text-[clamp(14px,2.8vh,22px)] leading-none tracking-[0.08em] text-white", CLASSE_SCORE)}>RALENTI</span>
@@ -287,13 +286,17 @@ export function Ralenti({ but, photo }: { but: But | null; photo: Portrait }) {
   );
 }
 
-/** Le volet de la télé : une bande noire puis une blanche traversent l'écran, BOLA 27 au milieu (0,7 s). */
+/**
+ * Le volet de la télé : une grande bande noire, BOLA 27 sur du blanc au milieu, entre dans l'image, la couvre toute, et repart (0,8 s).
+ * (23/12) Elle la couvre entre 0,28 et 0,5 s : la coupe se fait dessous (match.js, sousLeVolet), on ne voit plus les joueurs sauter à leur place.
+ */
 export function Volet() {
   return (
     <div className="dif-volet pointer-events-none absolute inset-0 overflow-hidden">
-      <span className="dif-volet-noir absolute inset-y-[-10%] left-0 w-[70%] bg-black" />
-      <span className="dif-volet-blanc absolute inset-y-[-10%] left-0 flex w-[55%] items-center justify-center bg-white">
-        <span className={cn("text-[clamp(28px,7vh,64px)] leading-none tracking-tight text-black", CLASSE_SCORE)}>BOLA 27</span>
+      <span className="dif-volet-noir absolute inset-y-[-10%] left-[-67.5%] flex w-[235%] items-stretch justify-center bg-black">
+        <span className="dif-volet-blanc flex w-[24%] items-center justify-center bg-white">
+          <span className={cn("text-[clamp(28px,7vh,64px)] leading-none tracking-tight text-black", CLASSE_SCORE)}>BOLA 27</span>
+        </span>
       </span>
     </div>
   );
@@ -461,9 +464,10 @@ export const STYLE_DIFFUSION = `
   .dif-tiers-texte > * { animation: dif-titre .45s cubic-bezier(.2,.8,.2,1) both; }
   .dif-tiers-texte > :nth-child(1) { animation-delay: .45s } .dif-tiers-texte > :nth-child(2) { animation-delay: .55s } .dif-tiers-texte > :nth-child(3) { animation-delay: .68s }
 
-  .dif-volet-noir { animation: dif-volet .7s cubic-bezier(.7,0,.3,1) both; }
-  .dif-volet-blanc { animation: dif-volet .7s cubic-bezier(.7,0,.3,1) .06s both; }
-  @keyframes dif-volet { 0% { transform: translateX(-110%) skewX(-14deg) } 100% { transform: translateX(240%) skewX(-14deg) } }
+  .dif-volet-noir { animation: dif-volet .8s both; }
+  .dif-volet-blanc { animation: dif-volet-blanc .8s both; }
+  @keyframes dif-volet { 0% { transform: translateX(-100%) skewX(-14deg); animation-timing-function: cubic-bezier(.25,.5,.45,1) } 40% { transform: translateX(-5%) skewX(-14deg); animation-timing-function: linear } 58% { transform: translateX(5%) skewX(-14deg); animation-timing-function: cubic-bezier(.55,0,.75,.5) } 100% { transform: translateX(100%) skewX(-14deg) } }
+  @keyframes dif-volet-blanc { 0% { transform: translateX(-70%); animation-timing-function: cubic-bezier(.25,.5,.45,1) } 40% { transform: translateX(-6%); animation-timing-function: linear } 58% { transform: translateX(6%); animation-timing-function: cubic-bezier(.55,0,.75,.5) } 100% { transform: translateX(70%) } }
   .dif-tag-ralenti { animation: dif-titre .45s cubic-bezier(.2,.8,.2,1) .5s both; }
   .dif-point { animation: dif-point 1.1s ease-in-out infinite; }
   @keyframes dif-point { 0%, 100% { opacity: 1 } 50% { opacity: .2 } }

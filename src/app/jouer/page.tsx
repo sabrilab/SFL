@@ -82,6 +82,7 @@ type Etat = {
   pause: boolean;
   manettes: boolean;
   ralenti: boolean;
+  volet: number; // (23/12) le volet de la télé : il grandit à chaque passage (match.js, sousLeVolet)
   elan: [number, number];
   fiche: null | FicheChiffres;
   demo: boolean;
@@ -257,7 +258,7 @@ function Cinematique({ match }: { match: MatchCine }) {
           const P = M?.parentElement;
           zone = M && P && B ? { x: ((M.offsetWidth + el.offsetWidth) / 2 / B.clientWidth) * 100 + 1.5, haut: (P.offsetTop / B.clientHeight) * 100 - 1, bas: ((P.offsetTop + P.offsetHeight + el.offsetHeight) / B.clientHeight) * 100 + 1 } : null;
         }
-        const dessus = zone != null && Math.abs(x - 50) < zone.x && y > zone.haut && y < zone.bas;
+        const dessus = zone != null && Math.abs(x - 50) < zone.x && y > zone.haut && y < zone.bas && +getComputedStyle(M!).opacity > 0.1;
         el.style.opacity = o.on && !dessus ? "1" : "0";
         if (o.on) {
           el.style.left = `${x}%`;
@@ -407,24 +408,16 @@ export default function JouerPage() {
     if (match.current && jeuTactile) match.current.tactile.actif = paysageTactile;
   }, [paysageTactile, jeuTactile]);
   const phaseVue = etat?.phase ?? "attente";
-  // (17/12) la diffusion : les portraits des cartes (pris dans le match), le dernier but, et le volet qui ferme le
-  // ralenti quand le direct reprend
+  // (17/12) la diffusion : les portraits des cartes (pris dans le match), le dernier but
   const portrait: Portrait = (P) => jeuCine?.portrait(P) ?? null;
   const dernierBut = etat?.buts?.length ? etat.buts[etat.buts.length - 1] : null;
-  const [voletRetour, setVoletRetour] = useState(0);
   // (le bas de l'écran du but ne revient pas après le ralenti : il a été vu)
   const [ralentiFiniPour, setRalentiFiniPour] = useState(-1);
   const nbButs = etat?.buts?.length ?? 0;
   const ralentiAvant = useRef(false);
   useEffect(() => {
     const r = !!etat?.ralenti;
-    if (ralentiAvant.current && !r) {
-      setVoletRetour((n) => n + 1);
-      setRalentiFiniPour(nbButs);
-      const id = window.setTimeout(() => setVoletRetour(0), 800);
-      ralentiAvant.current = r;
-      return () => clearTimeout(id);
-    }
+    if (ralentiAvant.current && !r) setRalentiFiniPour(nbButs);
     ralentiAvant.current = r;
   }, [etat?.ralenti, nbButs]);
   // (15/12) à deux en ligne : le salon, le panneau, le lancement des deux côtés
@@ -655,8 +648,9 @@ export default function JouerPage() {
         </div>
       )}
 
-      {/* le ralenti du but (bola-app#26, lot 4) ; un toucher le passe. (15/12, Sabri : « enlève les deux barres de cinéma ») plein écran, sans bandes */}
-      {etat?.ralenti && (
+      {/* le ralenti du but (bola-app#26, lot 4) ; un toucher le passe. (15/12, Sabri : « enlève les deux barres de cinéma ») plein écran, sans bandes
+          (23/12) la fête du but aussi se passe d'un toucher (sim/fete.js, passerFete) */}
+      {etat && (etat.ralenti || (phase === "but" && !etat.pause && !etat.demo)) && (
         <div
           className="absolute inset-0"
           onPointerDown={(e) => {
@@ -696,7 +690,7 @@ export default function JouerPage() {
         <TiersBut key={etat.buts?.length} but={dernierBut} photo={portrait} monCamp={monCamp} />
       )}
       {etat && jeuCine && etat.ralenti && <Ralenti but={dernierBut} photo={portrait} />}
-      {voletRetour > 0 && !reduit && <Volet key={voletRetour} />}
+      {!!etat?.volet && !reduit && <Volet key={etat.volet} />}
       {etat && jeuCine && phase === "fin" && !salon && !histoire && <FinDuMatch noirs={etat.noirs} blancs={etat.blancs} fiche={etat.fiche} buts={etat.buts ?? []} toi={jeuCine.joueursProfils[jeuCine.moi]} photo={portrait} />}
       {/* (22/12) la mi-temps : le score, les chiffres, les compositions, reprendre */}
       {etat && phase === "mitemps" && !compos && (
@@ -956,8 +950,9 @@ export default function JouerPage() {
 
       <style>{STYLE_DIFFUSION}</style>
       <style>{`
-        .jeu-mot { animation: jeu-mot .5s cubic-bezier(.2,.9,.3,1.2) both; text-shadow: 0 6px 30px rgba(0,0,0,.45); }
+        .jeu-mot { animation: jeu-mot .5s cubic-bezier(.2,.9,.3,1.2) both, jeu-mot-part .35s ease-in 2.4s forwards; text-shadow: 0 6px 30px rgba(0,0,0,.45); }
         @keyframes jeu-mot { from { transform: scale(.6); opacity: 0 } to { transform: none; opacity: 1 } }
+        @keyframes jeu-mot-part { to { opacity: 0 } }
         .jeu-fantome { animation: jeu-fantome 2.2s ease-in-out infinite; }
         .jeu-bande { animation: jeu-bande .35s ease-out both; }
         .jeu-volet-g { animation: jeu-volet-g 1.5s cubic-bezier(.7,0,.2,1) both; }

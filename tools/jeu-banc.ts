@@ -799,7 +799,9 @@ if (fait('reste')) {
       if (m.phase !== 'but' && m.phase !== 'fin') return;
       for (let a = 0; a < 10; a++) for (let c = a + 1; c < 10; c++) {
         const A = m.joueurs[a], B = m.joueurs[c];
-        const pen = 2 * CORPS.rayon - Math.hypot(A.p.x - B.p.x, A.p.z - B.p.z);
+        // (23/12 : ceux qui se prennent dans les bras se serrent de plus près, comme contacts.js demeler)
+        const large = A.e === B.e && (A.serre || B.serre) ? (A.serre ?? B.serre) + (B.serre ?? A.serre) : 2 * CORPS.rayon;
+        const pen = large - Math.hypot(A.p.x - B.p.x, A.p.z - B.p.z);
         const k = a * 10 + c;
         // (un corps au sol ou qui se relève n'est qu'un obstacle bas, on l'enjambe : comme en jeu, il ne compte pas)
         const bas = (j: Any) => j.mode === 'sol' || j.mode === 'releve';
@@ -1402,12 +1404,12 @@ if (fait('reste')) {
     const lin = Math.abs(out[0] - (1 + 2 / 60)) < 1e-4;
     lireTampon(T, 14.5 / 30, out); const angle = Math.abs(Math.abs(out[1]) - Math.PI) < 0.06; // 3,1 → −3,1 par π, pas par 0
     const qn = Math.hypot(out[2], out[3], out[4], out[5]);
-    // l'anneau : 10 s à 60 images/s n'en gardent que 4,6 s à 30 images/s
+    // l'anneau : de 10 s à 120 images/s, il n'en prend que RALENTI.frequence par seconde (60 depuis le 23/12, 30 avant) et garde les 4,6 dernières secondes
     const T2: Any = creerTampon(1, Uint8Array.from([0]));
-    let pris = 0; for (let i = 0; i <= 600; i++) if (enregistrer(T2, i / 60, (D: Float32Array, o: number) => { D[o] = i; })) pris++;
+    let pris = 0; for (let i = 0; i <= 1200; i++) if (enregistrer(T2, i / 120, (D: Float32Array, o: number) => { D[o] = i; })) pris++;
     const garde = T2.t[(T2.debut + T2.n - 1) % T2.cap] - T2.t[T2.debut];
-    verifier('Ralenti : le tampon', lin && angle && Math.abs(qn - 1) < 1e-5 && pris === 301 && T2.n === T2.cap && Math.abs(garde - (T2.cap - 1) / 30) < 1e-6 && garde >= RALENTI.duree,
-      `interpolation linéaire ${lin ? 'juste' : 'FAUSSE'}, angle par le plus court chemin ${angle ? 'oui' : 'NON'} (${f2(out[1])}), quaternion unitaire (${qn.toFixed(6)}) ; 601 images proposées à 60/s : ${pris} prises, ${T2.n}/${T2.cap} gardées, ${f2(garde)} s`);
+    verifier('Ralenti : le tampon', lin && angle && Math.abs(qn - 1) < 1e-5 && pris === 10 * RALENTI.frequence + 1 && T2.n === T2.cap && Math.abs(garde - (T2.cap - 1) / RALENTI.frequence) < 1e-6 && garde >= RALENTI.duree,
+      `interpolation linéaire ${lin ? 'juste' : 'FAUSSE'}, angle par le plus court chemin ${angle ? 'oui' : 'NON'} (${f2(out[1])}), quaternion unitaire (${qn.toFixed(6)}) ; 1201 images proposées à 120/s : ${pris} prises, ${T2.n}/${T2.cap} gardées, ${f2(garde)} s`);
   }
   // ── le ralenti contre la vraie simulation : la sim ne bouge pas pendant la lecture ; le match qui suit est le même ──
   {
@@ -1424,7 +1426,7 @@ if (fait('reste')) {
       // (correctifs #26 : un but marqué juste avant FIN va au bout de sa phase « but », et de son ralenti)
       while ((m.pas < FIN || m.phase === 'but' || (avecRalenti && simGelee(R))) && images < 400000) {
         images++;
-        if (avecRalenti && R.etat === 'pret' && m.phase === 'but' && m.phaseT < 0.62) { if (lancerRalenti(R, T)) cur = { pas: m.pas, emp: empreinte(m), plans: [] as string[], ecran: dureeRalenti(R), duree: 0, pasPendant: 0 }; }
+        if (avecRalenti && R.etat === 'pret' && m.phase === 'but' && m.phaseT < 0.12) { if (lancerRalenti(R, T)) cur = { pas: m.pas, emp: empreinte(m), plans: [] as string[], ecran: dureeRalenti(R), duree: 0, pasPendant: 0 }; }
         if (avecRalenti && simGelee(R)) {
           const p0 = m.pas; const o = avancerRalenti(R, T, dt, sortie);
           if (!o.fini) { cur.duree += dt; if (cur.plans[cur.plans.length - 1] !== o.plan.nom) cur.plans.push(o.plan.nom); }

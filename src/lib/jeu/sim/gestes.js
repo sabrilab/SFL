@@ -40,6 +40,8 @@ import { commandeDe, gesteDe } from './gestes-commandes.js';
 import { capFrappe, choisirTir, PORTEE_JAMBE, recalerTir, rejoindreTir, TIRS, tracerTir } from './frappes.js';
 import { FICHES, choisirPrise, corpsPrise, PORTEE_PRISE, recalerPrise, suitePrise, TEMPS_PRISE, tracerPrise } from './controles.js';
 import { choisirAir, TEMPS_AIR, tracerAir } from './aeriens.js';
+import { parDessus, quiVise, servicePasse } from './vision.js';
+import { donner } from './appels.js';
 import { choisirReprise, estTete, finitAuSol, recalerReprise, rejoindreVol, REPRISES, tracerReprise, volDe } from './reprises.js';
 
 export { balleApres, hauteurApres };
@@ -995,6 +997,10 @@ function suiteDe(m, j, out, h = 0) {
   if (m.humains[j.e] && m.controle[j.e] === j.i) {
     const V = noterVeut(m, j, j.int ?? {});
     out.stop = V.a < 0.06 || !(V.dx || V.dz); out.sprint = !out.stop && V.s > 0.5;
+    // (23/12) stick au repos, mais lancé : il ne plante pas ses appuis pour l'arrêter net, il la prend dans sa foulée, puis ralentit
+    // (sa vitesse au début du geste : le même choix du premier appui jusqu'au bout)
+    const E = enPrise(j) ? j.g.donnees.elan : null, s = E ? E.v : hypot(j.v.x, j.v.z);
+    if (out.stop && s > 2.2 && j.aide) { out.stop = false; out.h = E ? E.h : atan2(j.v.x, j.v.z); out.v = 0.72 * s; longerLigne(m, j, out, h); return out; }
     out.h = out.stop ? j.cap : atan2(V.dx, V.dz);
     out.v = out.stop ? 0 : clamp((V.a * CORPS.vTrot + V.s * (CORPS.vSprint - CORPS.vTrot)) * CORPS.balleV, 1.2, CORPS.vSprintBalle);
     if (!out.stop && j.aide) longerLigne(m, j, out, h);
@@ -1052,6 +1058,7 @@ function lancerPrise(m, j) {
   // (il attend le dernier moment pour choisir ; une balle qui se traîne jusqu'à lui, elle, est déjà là)
   if (!C || C.cout > SEUIL_PRISE || (C.T > (air ? TEMPS_AIR : TEMPS_PRISE).part && (air || arrivee(b, j, 0.62) > 0.12))) return false;
   const D = air ? tracerAir(j, C, VP) : tracerPrise(j, C, VP);
+  D.elan = { v: hypot(j.v.x, j.v.z), h: atan2(j.v.x, j.v.z) };
   D.b0 = b.dernierT; D.stop = VP.stop; D.vers = VP.h; D.dit = 0; D.cout = C.cout;
   // (un adversaire sur lui, vu de lui : le bras de ce côté-là le tient, rendu/controles.js)
   if (GP.p > 0.05) D.gene = { p: GP.p, lat: GP.x * cos(D.h0) - GP.z * sin(D.h0), av: GP.x * sin(D.h0) + GP.z * cos(D.h0) };
@@ -1504,7 +1511,7 @@ function seFendre(j, T, h, ex, ez) {
  */
 function passeVive(m, j, dm, cible, net) {
   const b = m.balle, spec = dm.spec;
-  if (!spec.humain || spec.type !== 'passe' || spec.puissante || spec.lobe || b.p.y > R + 0.08 || m.arret) return false;
+  if (!spec.humain || spec.type !== 'passe' || spec.puissante || spec.lobe || spec.leve || b.p.y > R + 0.08 || m.arret) return false;
   const dx = cible.x - b.p.x, dz = cible.z - b.p.z, L = hypot(dx, dz);
   if (L > VIVE.loin || L < 1.2) return false;
   const rx = b.p.x - j.p.x, rz = b.p.z - j.p.z, s = sin(j.cap), c = cos(j.cap), av = rx * s + rz * c, g = rx * c - rz * s, a = enrouler(atan2(dx, dz) - j.cap), A = Math.abs(a);
@@ -1779,8 +1786,7 @@ function frapper(m, j, cible) {
 export function ciblePasse(m, j) {
   const it = j.int, pousse = it && hypot(it.dx ?? 0, it.dz ?? 0) > 0.2;
   const dx = pousse ? it.dx : sin(j.cap), dz = pousse ? it.dz : cos(j.cap);
-  const cone = j.aide >= 1 ? JEU.coneAide.pouce : j.aide > 0 ? JEU.coneAide.manette : Math.PI / 3;
-  return (j.aide > 0 && pousse ? partenaireVise(m, j, dx, dz) : null) ?? choisirPartenaire(m, j, dx, dz, cone) ?? choisirPartenaire(m, j, dx, dz) ?? null;
+  return (j.aide > 0 ? quiVise(m, j, dx, dz, j.aide, !pousse) : choisirPartenaire(m, j, dx, dz, Math.PI / 3)) ?? choisirPartenaire(m, j, dx, dz) ?? null;
 }
 
 function viser(m, j, spec, provisoire) {
@@ -1799,16 +1805,26 @@ function viser(m, j, spec, provisoire) {
     if (o && !provisoire) spec.cible = o.i;
   }
   if (!o) {
-    const cone = j.aide >= 1 ? JEU.coneAide.pouce : j.aide > 0 ? JEU.coneAide.manette : Math.PI / 3;
-    // (14/12, parties jouées au doigt : une passe visée à moins de 3° d'un coéquipier partait une fois sur dix vers un
-    // autre, mieux noté, à 30 ou 40° de là) un humain qui pousse le stick sur un coéquipier (à 12° près) l'a choisi :
-    // le plus aligné l'emporte, la note ne départage que les autres cas
-    if (j.aide > 0 && spec.dx != null && spec.dz != null) o = partenaireVise(m, j, spec.dx, spec.dz);
-    o = o ?? choisirPartenaire(m, j, spec.dx ?? sin(j.cap), spec.dz ?? cos(j.cap), cone) ?? choisirPartenaire(m, j, spec.dx ?? 0, spec.dz ?? sens(j.e));
+    // (23/12, Bola : « une réelle compréhension des passes ») un humain : celui que son stick désigne le mieux et qui peut la recevoir
+    // (vision.js). Une fois choisi, il ne change pas pour un rien pendant l'élan.
+    const pousse = spec.dx != null && spec.dz != null;
+    if (j.aide > 0) { o = quiVise(m, j, pousse ? spec.dx : sin(j.cap), pousse ? spec.dz : cos(j.cap), j.aide, !pousse, spec._qui); spec._qui = o?.i ?? null; }
+    o = o ?? choisirPartenaire(m, j, spec.dx ?? sin(j.cap), spec.dz ?? cos(j.cap), Math.PI / 3) ?? choisirPartenaire(m, j, spec.dx ?? 0, spec.dz ?? sens(j.e));
     if (o && !provisoire) spec.cible = o.i;
   }
   if (!o) { out.x = b.p.x + (spec.dx ?? 0) * 10; out.z = b.p.z + (spec.dz ?? sens(j.e)) * 10; out.y = 0; return out; }
   const d0 = hypot(o.p.x - b.p.x, o.p.z - b.p.z);
+  // (23/12) au sol, elle est servie : dans sa course, du bon côté de son défenseur, à la force qui l'y mène quand il y est (vision.js)
+  if (auPied(m, j, spec, o)) {
+    const S = servicePasse(m, j, spec, o, !provisoire);
+    // (la ligne est fermée, un adversaire l'attend : elle part par-dessus lui. Décidé avant que la jambe parte)
+    if (S && spec.humain && spec.type === 'passe' && !spec.puissante && !m.arret && j.g?.donnees?.spec !== spec) {
+      const P = S.avance < FERMEE ? parDessus(m, j, o) : null;
+      spec.leve = !!P && P.avance > OUVERTE && P.avance > S.avance + 0.15;
+    }
+    if (spec.leve) { const P = parDessus(m, j, o); if (P) { spec.angle = P.angle; out.x = P.x; out.z = P.z; out.y = 0; out.t = P.t; return out; } }
+    else if (S) { out.x = S.x; out.z = S.z; out.y = 0; out.t = S.dans; return out; }
+  }
   let t;
   if (enLair(spec)) {
     // (22/12) une balle en l'air est servie là où le receveur sera quand elle retombe. Avant, on comptait la moitié de son
@@ -1852,11 +1868,16 @@ function servirCorner(m, j, spec) {
   return best;
 }
 
-/** Une passe qui quitte le sol : le centre, la passe lobée, la profondeur lobée. */
-const enLair = (spec) => spec.type === 'centre' || spec.type === 'lob' || !!spec.lobe;
+/** (23/12) Une passe au sol, d'une balle au sol, à un partenaire qui joue (le corner a ses places) : vision.js la sert. */
+const auPied = (m, j, spec, o) => (spec.type === 'passe' || spec.type === 'profondeur') && !spec.lobe && !m.arret?.places?.[o.i] && m.balle.p.y < 0.5 && !(j.g?.donnees?.rep);
+/** L'avance (s) sous laquelle une ligne au sol est fermée, et celle qu'il faut là où elle retombe pour la lever. */
+const FERMEE = 0.09, OUVERTE = 0.06;
+/** Une passe qui quitte le sol : le centre, la passe lobée, la profondeur lobée, et la passe levée par-dessus un adversaire. */
+const enLair = (spec) => spec.type === 'centre' || spec.type === 'lob' || !!spec.lobe || !!spec.leve;
 /** (22/12) L'angle de départ (rad) d'une passe en l'air pour une distance d (m). */
 function angleVol(spec, d) {
   if (spec.type === 'centre') return (spec.tendu ? clamp(14 + d * 0.3, 14, 20) : spec.haut ? clamp(40 + d * 0.5, 40, 52) : clamp(24 + d * 0.6, 24, 34)) * DEG;
+  if (spec.leve && spec.angle) return spec.angle;
   return clamp(42 + 13 * (d / 25), 42, 55) * DEG;
 }
 /** (22/12) Son temps de vol (s), sans l'air : un centre arrive à hauteur de tête, un lob retombe au sol. */
@@ -1872,7 +1893,7 @@ function lancer(m, j, spec, cible, effleure, pied = 1) {
   const b = m.balle, rng = m.rng.frappes;
   clBrosse = 0;
   // (lot A) un appui bref d'un humain : pas de puissance, la puissance juste de la commande
-  const p = clamp(spec.p ?? puissanceJuste(spec), 0, 1);
+  const p = spec.leve ? 0.5 : clamp(spec.p ?? puissanceJuste(spec), 0, 1);
   const s = hypot(j.v.x, j.v.z);
   const pr = pression(m, j);
   const hx = cible.x - b.p.x, hz = cible.z - b.p.z, dist = hypot(hx, hz) || 1;
@@ -1908,6 +1929,11 @@ function lancer(m, j, spec, cible, effleure, pied = 1) {
       const v0 = (a + c) / 2;
       vx = sin(h) * v0 * cos(th); vz = cos(h) * v0 * cos(th); vy = v0 * sin(th);
       w = w0;
+    } else if (spec.leve) {
+      // (23/12) par-dessus celui qui ferme la ligne, pas plus haut qu'il ne faut : elle y arrive plus vite qu'un lob
+      const th = angleVol(spec, dist), v0 = chercherLob(b, h, th, dist);
+      vx = sin(h) * v0 * cos(th); vz = cos(h) * v0 * cos(th); vy = v0 * sin(th);
+      w = { x: -cos(h) * 20, y: 0, z: sin(h) * 20 };
     } else if (spec.type === 'lob' || spec.lobe) {
       // un vrai lob : 42 à 55° selon la distance (65° au plus), un sommet d'au moins 2,5 m, et 2,3 m au-dessus de
       // l'adversaire le plus proche sur la ligne (à moins de 5 m)
@@ -1938,9 +1964,10 @@ function lancer(m, j, spec, cible, effleure, pied = 1) {
       w = { x: -cos(h) * 20, y: 0, z: sin(h) * 20 }; // rétro-effet
     } else {
       // (lot A) dosée sur la distance (humains, appui bref), ou à la jauge autour de cette dose ; l'IA donne v0
-      let v0 = vitessePasse(spec, dist);
+      const S = spec._service?.ok ? spec._service : null;
+      let v0 = S ? S.v0 : vitessePasse(spec, dist);
       if (tete) v0 = Math.min(v0, 11.5); // (de la tête, elle ne part pas plus vite)
-      h = ouvrirCouloir(m, j, b, h, dist, v0);
+      if (!S || S.avance < 0.1) h = ouvrirCouloir(m, j, b, h, dist, v0);
       vx = sin(h) * v0; vz = cos(h) * v0; vy = 0;
     }
   } else {
@@ -2018,7 +2045,12 @@ function lancer(m, j, spec, cible, effleure, pied = 1) {
   b.cl = clBrosse;
   b.dernier = j.i; b.dernierT = m.t; b.possesseur = null;
   b.recepteur = !frappe && spec.cible != null ? spec.cible : null;
+  // (23/12) le receveur sait où elle lui est servie (vision.js, rencontrer)
+  { const S = spec._service; b.service = !frappe && !spec.leve && S?.ok && b.recepteur === S.i ? { i: S.i, x: S.x, z: S.z, b: m.t } : null; }
+  // (et le pouce est encore poussé vers lui, comme pour la passe : ce n'est pas un ordre pour le receveur, monde.js)
+  if (spec.humain && b.recepteur != null && spec.dx != null) m.joueurs[b.recepteur].pouce = { dx: spec.dx, dz: spec.dz, t: m.t };
   // (les deux dernières passes, pour le une-deux)
+  if (!frappe) donner(m, j, spec); // (il la donne et il va, appels.js)
   if (!frappe && spec.cible != null) { m.passes.push({ de: j.i, a: spec.cible, t: m.t }); if (m.passes.length > 2) m.passes.shift(); }
   b.tir = frappe ? { e: j.e, t0: m.t, j: j.i } : null;
   j.recup = 0.3;
@@ -2119,7 +2151,7 @@ export function vitessePasse(spec, d) {
 /** (22/12) À quelle vitesse la balle va partir, à peu près, pour une cible à d m (m/s) : le pied arrive dessus avec la sienne (rendu). */
 function vitesseDepart(spec, d) {
   if (enLair(spec)) return Math.sqrt((1.1 * G * d) / Math.max(0.3, sin(2 * angleVol(spec, d))));
-  if (!estFrappe(spec.type)) return vitessePasse(spec, d);
+  if (!estFrappe(spec.type)) return spec._service?.ok ? spec._service.v0 : vitessePasse(spec, d);
   const p = clamp((!spec.charge ? spec.p : spec.bref || spec.tenu ? null : spec.pCharge) ?? puissanceJuste(spec), 0, 1), V0 = spec.type === 'finesse' ? JEU.finesseV0 : spec.type === 'exterieur' ? JEU.exterieurV0 : JEU.frappeV0;
   return V0[0] + V0[1] * p + (spec.ras ? 2.5 : 0);
 }
@@ -2189,7 +2221,7 @@ function publierVisee(m, j, spec, cible) {
   V.x = cible.x; V.z = cible.z; V.p = spec.pCharge ?? 0; V.fige = !!spec.lache;
   // (22/12) une passe en l'air qu'on charge : l'endroit où elle retombera, que la vue montre déjà au sol
   V.haut = enLair(spec);
-  if (V.haut && spec.type !== 'centre') { const b = m.balle, k = longueurLob(spec.lache && spec.bref ? puissanceJuste(spec) : V.p); V.x = b.p.x + (cible.x - b.p.x) * k; V.z = b.p.z + (cible.z - b.p.z) * k; }
+  if (V.haut && spec.type !== 'centre' && !spec.leve) { const b = m.balle, k = longueurLob(spec.lache && spec.bref ? puissanceJuste(spec) : V.p); V.x = b.p.x + (cible.x - b.p.x) * k; V.z = b.p.z + (cible.z - b.p.z) * k; }
 }
 
 export { LB, BUT_DL, BUT_H, PAS };

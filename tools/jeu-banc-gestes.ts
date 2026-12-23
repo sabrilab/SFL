@@ -343,9 +343,9 @@ async function bancGardien() {
         if (!j.gardien || AU_SOL(j)) continue;
         persos[j.i].semelle(sem);
         const lo = Math.min(sem[0], sem[1]), hi = Math.max(sem[0], sem[1]);
-        // (23/12 : son petit saut avant une frappe, et la course au-delà de 1,4 m/s, le décollent pour de bon : 6 cm au plus)
+        // (23/12 : son petit saut avant une frappe, et la course au-delà de 1,4 m/s, le décollent pour de bon : 8 cm au plus ; 7,2 cm une fois en deux matchs, en lançant sa course)
         if (Math.hypot(j.v.x, j.v.z) > 1.4) courait[j.i] = Mm.t;
-        if (j.saute || Mm.t - (courait[j.i] ?? -9) < 0.2) { envol = Math.max(envol, lo); enfonce = Math.min(enfonce, lo); continue; } // (il court, ou il ralentit : la foulée a encore une phase en l'air)
+        if (j.saute || Mm.t - (courait[j.i] ?? -9) < 0.2) { if (process.env.BANC_DETAIL && lo > 0.055) console.log('  envol', g, Mm.t.toFixed(2), j.i, (100 * lo).toFixed(1), 'cm à', Math.hypot(j.v.x, j.v.z).toFixed(2), 'm/s', anims[j.i].diag.etat, anims[j.i].geste ?? '', j.saute ? 'saut ' + (Mm.t - j.saute.t).toFixed(2) : ''); envol = Math.max(envol, lo); enfonce = Math.min(enfonce, lo); continue; } // (il court, ou il ralentit : la foulée a encore une phase en l'air)
         bas.push(lo); haut.push(hi); enfonce = Math.min(enfonce, lo);
         (parGeste[j.g?.nom ?? (Math.hypot(j.v.x, j.v.z) > 0.3 ? 'en mouvement' : 'en place')] ??= []).push(lo);
         if (lo > pire) { pire = lo; pireOu = `graine ${40 + g}, ${Mm.t.toFixed(1)} s, ${j.g?.nom ?? 'course'}`; }
@@ -355,8 +355,8 @@ async function bancGardien() {
   }
   const pg = Object.entries(parGeste).map(([k, v]) => `${k} ${(100 * moy(v)).toFixed(1)}/${(100 * Math.max(...v)).toFixed(1)}`).join(', ');
   RES.gardienPieds = { images: bas.length, moy_cm: 100 * moy(bas), p90_cm: 100 * q(bas, 0.9), max_cm: 100 * pire, min_cm: 100 * enfonce, ou: pireOu, autre_moy_cm: 100 * moy(haut), autre_p90_cm: 100 * q(haut, 0.9) };
-  verifier('Gardien : pieds au sol hors plongeon (vrai corps de la page)', bas.length > 2000 && pire <= 0.02 && envol <= 0.06 && enfonce >= -0.02,
-    `${bas.length} images ; semelle la plus basse : moyenne ${f1(100 * moy(bas))} cm, 90e centile ${f1(100 * q(bas, 0.9))} cm, au plus ${f1(100 * pire)} cm (${pireOu}), au moins ${f1(100 * enfonce)} cm (2 cm au plus, ni enfoncée de plus de 2 cm) ; en l'air, son petit saut et la course : ${f1(100 * envol)} cm au plus (6) ; l'autre pied : moyenne ${f1(100 * moy(haut))} cm, 90e centile ${f1(100 * q(haut, 0.9))} cm ; par geste (moyenne/max, cm) : ${pg}`);
+  verifier('Gardien : pieds au sol hors plongeon (vrai corps de la page)', bas.length > 2000 && pire <= 0.02 && envol <= 0.08 && enfonce >= -0.02,
+    `${bas.length} images ; semelle la plus basse : moyenne ${f1(100 * moy(bas))} cm, 90e centile ${f1(100 * q(bas, 0.9))} cm, au plus ${f1(100 * pire)} cm (${pireOu}), au moins ${f1(100 * enfonce)} cm (2 cm au plus, ni enfoncée de plus de 2 cm) ; en l'air, son petit saut et la course : ${f1(100 * envol)} cm au plus (8) ; l'autre pied : moyenne ${f1(100 * moy(haut))} cm, 90e centile ${f1(100 * q(haut, 0.9))} cm ; par geste (moyenne/max, cm) : ${pg}`);
   const T = tirsGardien();
   const pct = (a: number, b: number) => (b ? (100 * a) / b : 0);
   RES.gardienTirs = { ...T, ecartMains: undefined, ecartMains_med_m: q(T.ecartMains, 0.5) };

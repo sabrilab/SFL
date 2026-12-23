@@ -29,6 +29,7 @@
 //   apres   [s, k] debout, il rend la main tant de temps après le contact (ou la retombée), à k × son allure ; chute : il finit au sol
 //   tourne  de combien il tourne encore après le contact (rad, vers S ; négatif : il suit sa jambe)
 //   force   ce que vaut sa puissance à côté d'une frappe au sol ; erreur : ce qu'il y perd en précision (rad)
+//   bas     (23/12) plus près de lui de tant quand elle est au plus bas : sa jambe descend au lieu d'aller devant (m)
 //   prise   jusqu'où la jambe (ou la tête) va chercher une balle qui n'est pas tout à fait là (m)
 //   base    à hauteur égale, ce qu'il préfère (le moins cher)
 //
@@ -43,7 +44,7 @@ import { GLISSE } from './tacles.js';
 const DEG = Math.PI / 180;
 
 export const REPRISES = {
-  volee: { y: [0.34, 0.6, 0.9], T: [0.16, 0.27, 0.4], ouvre: [2 * DEG, 20 * DEG, 40 * DEG], ici: [0.15, 0.68], jeu: [0.13, 0.12], saut: 0, vite: [6, 1.6, 2.4], apres: [0.3, 0.8], tourne: -18 * DEG, force: 0.92, erreur: 3 * DEG, prise: 0.27, base: 0.1 },
+  volee: { y: [0.34, 0.6, 0.9], T: [0.16, 0.27, 0.4], ouvre: [2 * DEG, 20 * DEG, 40 * DEG], ici: [0.15, 0.84], bas: 0.12, jeu: [0.13, 0.12], saut: 0, vite: [6, 1.6, 2.4], apres: [0.3, 0.8], tourne: -18 * DEG, force: 0.92, erreur: 3 * DEG, prise: 0.27, base: 0.1 },
   voleeCote: { y: [0.6, 0.9, 1.2], T: [0.2, 0.33, 0.46], ouvre: [34 * DEG, 52 * DEG, 72 * DEG], ici: [0.6, 0.6], jeu: [0.12, 0.12], saut: 0, vite: [3.8, 1.8, 2], apres: [0.38, 0.7], tourne: -40 * DEG, force: 0.97, erreur: 3.5 * DEG, prise: 0.27, base: 0 },
   ciseau: { y: [0.96, 1.26, 1.62], T: [0.35, 0.46, 0.58], ouvre: [22 * DEG, 40 * DEG, 66 * DEG], ici: [0.68, 0.5], jeu: [0.12, 0.13], saut: 0.21, vite: [3.4, 1.8, 1.9], chute: true, tourne: -52 * DEG, force: 0.92, erreur: 4.5 * DEG, prise: 0.27, base: 0.75 },
   retourne: { y: [1.2, 1.58, 2], T: [0.4, 0.52, 0.64], ouvre: [150 * DEG, 180 * DEG, 210 * DEG], ici: [0.07, 0.34], jeu: [0.12, 0.14], saut: 0.25, vite: [2, 2.6, 1.4], chute: true, tourne: -10 * DEG, force: 0.84, erreur: 5.5 * DEG, prise: 0.27, base: 0.85 },
@@ -130,7 +131,8 @@ export function choisirReprise(j, V, cible, spec, o) {
           const Tg = T - saute, long = T > F.T[2], ex = bx - j.p.x, ez = bz - j.p.z;
           const nx = c * (ex * ch - ez * sh), nz = ex * sh + ez * ch, v0x = c * (j.v.x * ch - j.v.z * sh), v0z = j.v.x * sh + j.v.z * ch;
           const lx = v0x * Math.min(T, 0.5), lz = v0z * Math.min(T, 0.5);
-          const qx = clamp(nx - lx, F.ici[0] - F.jeu[0], F.ici[0] + F.jeu[0]), qz = clamp(nz - lz, F.ici[1] - F.jeu[1], F.ici[1] + F.jeu[1]);
+          const iz = F.ici[1] - (F.bas ? F.bas * clamp((F.y[1] - y) / (F.y[1] - F.y[0]), 0, 1) : 0);
+          const qx = clamp(nx - lx, F.ici[0] - F.jeu[0], F.ici[0] + F.jeu[0]), qz = clamp(nz - lz, iz - F.jeu[1], iz + F.jeu[1]);
           const v1x = (2 * (nx - qx) - v0x * Tg) / (Tg + 2 * saute), v1z = (2 * (nz - qz) - v0z * Tg) / (Tg + 2 * saute);
           let a;
           if (long) { a = hypot(nx - qx - 0.25 * v0x, nz - qz - 0.25 * v0z) / (5.4 * Math.max(0.1, T - 0.12)); if (a > 1) continue; }
@@ -140,7 +142,7 @@ export function choisirReprise(j, V, cible, spec, o) {
           }
           // (se jeter demande de l'élan)
           if (F.elan && (long ? s0 : v1z) < F.elan) { if (!long && T <= F.T[1] + 0.02) continue; a += 0.4; }
-          const hy = y > F.y[1] ? (y - F.y[1]) / (F.y[2] - F.y[1]) : (F.y[1] - y) / (F.y[1] - F.y[0]), ux = (qx - F.ici[0]) / F.jeu[0], uz = (qz - F.ici[1]) / F.jeu[1];
+          const hy = y > F.y[1] ? (y - F.y[1]) / (F.y[2] - F.y[1]) : (F.y[1] - y) / (F.y[1] - F.y[0]), ux = (qx - F.ici[0]) / F.jeu[0], uz = (qz - iz) / F.jeu[1];
           let k = F.base + 0.9 * hy * hy + 1.3 * a * a + 0.7 * (rot / tour) * (rot / tour) + vu * vu + 0.12 * (ux * ux + uz * uz);
           k += T < F.T[1] ? 1.2 * ((F.T[1] - T) / (F.T[1] - F.T[0])) * ((F.T[1] - T) / (F.T[1] - F.T[0])) : 1.1 * (T - F.T[1]);
           // (elle vient de l'autre côté : elle lui passe devant avant d'arriver à ce pied)
@@ -196,7 +198,7 @@ function hauteurs(F, C) {
   let hd, hc, bas, sol; // hanches au départ du sol, au contact, quand il touche l'herbe, puis au repos
   if (F.nom === 'teteSautee') { const M = monteTete(y); hd = 0.95; hc = hd + G * M.ta * saut - 0.5 * G * saut * saut; bas = 0.84; sol = 0.76; }
   else if (F.nom === 'ciseau') { hd = 0.92; hc = clamp(y - 0.18, 0.84, 1.16); bas = 0.24; sol = 0.175; }
-  else if (F.nom === 'retourne') { hd = 0.88; hc = clamp(y - 0.6, 0.72, 1.18); bas = 0.27; sol = 0.19; }
+  else if (F.nom === 'retourne') { hd = 0.88; hc = clamp(y - 0.69, 0.7, 1.12); bas = 0.27; sol = 0.19; }
   else { hd = 0.7; hc = clamp(y - 0.34, 0.24, 0.9); bas = 0.17; sol = 0.13; }
   const vz = (hc - hd + 0.5 * G * saut * saut) / saut, to = T - saut, tl = (vz + Math.sqrt(Math.max(0, vz * vz + 2 * G * (hd - bas)))) / G;
   const creux = F.nom === 'tetePlongeante' ? 0.66 : F.nom === 'teteSautee' ? 0.78 : 0.76;
