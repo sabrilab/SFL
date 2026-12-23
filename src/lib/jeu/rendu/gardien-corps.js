@@ -37,9 +37,9 @@ const PAUME = 0.095;                  // m : du poignet au creux de la main
 
 /** Ses trois gardes, de loin à tout près (A : 0, 0,5, 1), et celle du face-à-face : le bassin (m), le dos et le bassin penchés, les mains (de côté, haut, devant), l'écart des pieds. */
 const LOIN = { h: 0.873, dos: 5, bassin: 2, main: [0.27, 0.86, 0.14], large: 0.13, talon: 2 };
-const PRES = { h: 0.79, dos: 17, bassin: 9, main: [0.31, 0.92, 0.34], large: 0.2, talon: 9 };
-const PRET = { h: 0.725, dos: 27, bassin: 16, main: [0.38, 0.84, 0.4], large: 0.25, talon: 15 };
-const DUEL = { h: 0.69, dos: 21, bassin: 14, main: [0.6, 0.72, 0.3], large: 0.31, talon: 11 };
+const PRES = { h: 0.79, dos: 24, bassin: 13, main: [0.31, 0.9, 0.39], large: 0.2, talon: 9 };
+const PRET = { h: 0.725, dos: 37, bassin: 22, main: [0.38, 0.8, 0.46], large: 0.25, talon: 15 };
+const DUEL = { h: 0.69, dos: 29, bassin: 18, main: [0.6, 0.68, 0.36], large: 0.31, talon: 11 };
 /** Les parades debout : le dos, le bassin (degrés), où va le genou de l'autre jambe. */
 const DEBOUT = {
   face: { dos: 13, bassin: 6, genou: 0 }, haut: { dos: -5, bassin: -4, genou: 0 }, ramasse: { dos: 50, bassin: 30, genou: 0.75 },
@@ -186,7 +186,7 @@ export function creerCorpsGardien(perso, pose) {
     // il ne tient pas en place : le poids d'une jambe sur l'autre, et l'avant des pieds, plus vite quand la balle est près
     const vif = lisse((a - 0.35) / 0.4) * calme * (K.saute != null ? 0 : 1), danse = Math.sin(temps * (6.6 + 1.6 * a)), balance = Math.sin(temps * 1.25 + 1) * calme;
     const enAir = Math.max(pieds[0].v ? bosse(pieds[0].v.t / pieds[0].v.T) : 0, pieds[1].v ? bosse(pieds[1].v.t / pieds[1].v.T) : 0);
-    P.hanches.set(k * (suivre(R, 'px', 0.02 * balance * (1 - 0.5 * a) + 0.075 * q, dt, 15)), k * (suivre(R, 'h', Math.min(hautMax(K) / k, de((g) => g.h) - 0.035 * aq - 0.04 * wH * (Hu?.bas ?? 0)), dt, 16) + saut + 0.011 * vif * danse - 0.012 * enAir * calme + 0.01 * enAir * (1 - calme)), k * suivre(R, 'pz', -0.012 - 0.055 * a, dt, 12));
+    P.hanches.set(k * (suivre(R, 'px', 0.02 * balance * (1 - 0.5 * a) + 0.075 * q, dt, 15)), k * (suivre(R, 'h', Math.min(hautMax(K) / k, de((g) => g.h) - 0.035 * aq - 0.04 * wH * (Hu?.bas ?? 0)), dt, 16) + saut + 0.011 * vif * danse - 0.012 * enAir * calme + 0.01 * enAir * (1 - calme)), k * suivre(R, 'pz', -0.012 - (0.05 + 0.025 * calme) * a, dt, 12));
     const penL = clamp((K.aLat ?? 0) / 14, -1, 1), penF = clamp((K.aLong ?? 0) / 14, -1, 1);
     P.bl = suivre(R, 'bl', -q * 6 * DEG, dt, 16); P.bt = suivre(R, 'bt', (de((g) => g.bassin) + 3 * penF) * DEG, dt, 11); P.br = suivre(R, 'br', (3 * q + 4 * penL) * DEG, dt, 16);
     P.tl = suivre(R, 'tl', (Hu?.lacet ?? 0) * wH * DEG, dt, 9);
