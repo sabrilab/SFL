@@ -234,6 +234,12 @@ export function analyserVisage(image) {
     const d = DESCRIPTEURS[c].reduce((s, v, j) => s + (POIDS[j] * (v - lu[j])) ** 2, 0);
     if (d < meilleur) { meilleur = d; cheveux = c; }
   }
+  // (23/12) ce que les droites confondent, départagé par une mesure franche (vu sur 42 visages) : l'afro demande un vrai volume ;
+  // presque rien au-dessus du front, c'est rasé ; des cheveux bouclés haut sur le front sont courts, bas sur le front une frange
+  if (cheveux === 'afro' && lu[1] < 1.4) cheveux = 'frise';
+  if (cheveux === 'court' && lu[1] < 0.39 && lu[0] < 0.3) cheveux = 'rase';
+  if ((cheveux === 'boucle' || cheveux === 'degrade') && bCheveux < -1.1) cheveux = 'court';
+  if (['boucle', 'degrade', 'frise'].includes(cheveux) && bCheveux > -1.02 && lu[2] < 0.75 && lu[4] < 0.89) cheveux = 'frange';
   // de la masse aux joues, sous les oreilles et sur les épaules : des cheveux longs
   if (mesures['bas1.p'] > 0.9 && mesures['bas2.p'] > 0.8 && mesures['cote4.p'] > 0.65) cheveux = 'long';
   // la teinte : les photos éclaircissent les cheveux (reflets du ciel) ; le gris seulement sans couleur du tout
@@ -247,8 +253,8 @@ export function analyserVisage(image) {
 
   // 5. la barbe : nettement plus foncé que la peau, hors des lèvres
   const poils = deduire(POILS, mesures)[0];
-  let barbe = poils > 2.45 ? 'pleine' : poils > 1.5 ? 'courte' : poils > 0.45 ? 'ombre' : 'aucune';
-  if (barbe !== 'aucune' && mesures['bouc.p'] > 0.7 && mesures['mach.p'] < 0.3) barbe = 'bouc';
+  let barbe = poils > 1.9 && mesures['mach.l'] < 0.385 ? 'pleine' : poils > 1.7 ? 'courte' : poils > 0.72 ? 'ombre' : 'aucune';
+  if (mesures['moust.p'] > 0.4 && mesures['mach.p'] < 0.52) barbe = mesures['bouc.p'] > 0.55 ? 'bouc' : 'moustache'; // du poil sous le nez, pas sur la mâchoire
   if (!BARBES.includes(barbe)) barbe = BARBES[0];
 
   // 6. sourcils, lèvres, yeux
