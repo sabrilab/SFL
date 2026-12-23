@@ -59,7 +59,7 @@ function reduire({ n, P, N, ao, si, sw, X }, cible) {
 /** Des retouches que seul le jeu demande, sur le modèle fin : la manche repassée derrière l'épaule, le bras rentré sous l'ourlet. */
 function retoucher(nom, g) {
   const { n, P, N, ao, X } = g, pas = (x, a, b) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
-  if (nom === 'bras') for (let i = 0; i < n; i++) { const k = 0.009 * pas(Math.abs(P[i * 3]), 0.362, 0.342); for (let c = 0; c < 3; c++) P[i * 3 + c] -= N[i * 3 + c] * k; }
+  if (nom === 'bras') for (let i = 0; i < n; i++) { const k = 0.0065 * pas(Math.abs(P[i * 3]), 0.392, 0.332); for (let c = 0; c < 3; c++) P[i * 3 + c] -= N[i * 3 + c] * k; }
   if (nom === 'maillot') {
     const poids = new Float32Array(n), S = new Float32Array(n * 7), V = new Float32Array(n); for (let i = 0; i < n; i++) { const x = Math.abs(P[i * 3]); poids[i] = pas(x, 0.165, 0.19) * pas(x, 0.325, 0.30); }
     for (let tour = 0; tour < 60; tour++) {

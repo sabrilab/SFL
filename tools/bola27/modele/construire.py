@@ -9,7 +9,7 @@ def sous(P): return np.minimum(T.tete(P, oreilles=False), 9)
 PIECES = {
  'tete': lambda: (tet, (-.105, 1.37, -.11), (.105, 1.79, .16), h * .42, None, [nuque], ['Ch38_Body'], None),
  'cheveux': lambda: (H.boucles(pas=.0092, rayon=.0060, gros=.0036, haut=.0080, degrade=(1.674, 1.722)), (-.10, 1.58, -.11), (.10, 1.83, .15), h * .42, None, [lambda V: T.tete(V, cou_=False) + .0030], ['Ch38_Body'], None),
- 'bras': lambda: (C.bras, (.24, 1.33, -.11), (.90, 1.49, .07), h * .5, miroir, [lambda V: V[:, 0] - .326], ['Ch38_Body', 'Ch38_Shirt'], None),
+ 'bras': lambda: (C.bras, (.24, 1.33, -.11), (.90, 1.49, .07), h * .5, miroir, [lambda V: V[:, 0] - .300], ['Ch38_Body', 'Ch38_Shirt'], None),
  'jambe': lambda: (C.jambe, (.03, .38, -.11), (.22, .70, .11), h * .8, miroir, [lambda V: V[:, 1] - .405, lambda V: .66 - V[:, 1]], ['Ch38_Body', 'Ch38_Socks'], None),
  'bas': lambda: (C.bas_, (.05, .06, -.11), (.22, .46, .09), h * .7, miroir, [lambda V: V[:, 1] - .072, lambda V: .437 - V[:, 1]], ['Ch38_Body', 'Ch38_Socks', 'Ch38_Shoes'], .003),
  'maillot': lambda: (C.maillot, (-.38, .84, -.16), (.38, 1.55, .16), h * .8, None, [lambda V: V[:, 1] - .893, lambda V: .338 - np.abs(V[:, 0]), C.encolure], ['Ch38_Shirt', 'Ch38_Shorts'], .0030),

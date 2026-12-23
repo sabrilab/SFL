@@ -8,8 +8,8 @@ def section(a, b, c0, r0, r1, n=2.0):
 # ── le bras et la main ──
 _by = courbe([.14, .22, .28, .34, .41, .455, .50, .55, .61, .66, .70], [1.427, 1.425, 1.421, 1.419, 1.418, 1.418, 1.420, 1.421, 1.4215, 1.4195, 1.4150])
 _bz = courbe([.14, .22, .34, .455, .55, .66, .70], [-.028, -.029, -.034, -.040, -.040, -.037, -.036])
-_rh = courbe([.14, .22, .28, .34, .41, .455, .50, .55, .61, .66, .70], [.050, .050, .051, .0505, .0475, .0432, .0452, .0430, .0352, .0268, .0208])
-_rl = courbe([.14, .22, .28, .34, .41, .455, .50, .55, .61, .66, .70], [.050, .050, .050, .0495, .0462, .0445, .0482, .0470, .0392, .0315, .0305])
+_rh = courbe([.14, .22, .28, .34, .41, .455, .50, .55, .61, .66, .70], [.050, .0505, .0510, .0490, .0445, .0405, .0432, .0415, .0338, .0262, .0208])
+_rl = courbe([.14, .22, .28, .34, .41, .455, .50, .55, .61, .66, .70], [.050, .0505, .0500, .0480, .0438, .0420, .0462, .0452, .0375, .0305, .0302])
 DOIGTS = {'pouce': [(.700, 1.408, -.012), (.741, 1.391, .021), (.768, 1.374, .036), (.793, 1.361, .046)], 'index': [(.789, 1.409, .011), (.822, 1.405, .015), (.849, 1.396, .018), (.869, 1.383, .020)],
           'majeur': [(.795, 1.413, -.013), (.831, 1.409, -.011), (.861, 1.398, -.010), (.883, 1.383, -.009)], 'annulaire': [(.794, 1.414, -.036), (.826, 1.408, -.036), (.853, 1.396, -.035), (.873, 1.381, -.034)], 'auriculaire': [(.787, 1.413, -.057), (.813, 1.407, -.059), (.834, 1.397, -.059), (.850, 1.384, -.058)]}
 GROS = {'pouce': (.0142, .0126, .0122, .0098), 'index': (.0116, .0106, .0098, .0082), 'majeur': (.0118, .0108, .0100, .0084), 'annulaire': (.0114, .0103, .0095, .0080), 'auriculaire': (.0102, .0092, .0085, .0071)}
@@ -17,11 +17,11 @@ def bras(P):
     x, y, z = P[:, 0], P[:, 1], P[:, 2]; cy, cz, rh, rl = _by(x), _bz(x), _rh(x), _rl(x); dy, dz = y - cy, z - cz; a = np.arctan2(dy, dz)
     g = lambda m, l: np.exp(-(((a - m + np.pi) % (2 * np.pi) - np.pi) / l) ** 2)
     R = 1 + 0.0  # les muscles : une bosse le long du membre, d'un côté
-    m = .0065 * bosse(x, .325, .055) * g(.35, .75) + .0060 * bosse(x, .300, .060) * g(-2.5, .8) + .0050 * bosse(x, .235, .05) * g(1.5, 1.0)     # biceps, triceps, deltoïde
+    m = .0068 * bosse(x, .382, .044) * g(.35, .75) + .0058 * bosse(x, .362, .050) * g(-2.5, .8) + .0050 * bosse(x, .235, .05) * g(1.5, 1.0)     # biceps, triceps, deltoïde
     m += .0062 * bosse(x, .515, .064) * g(.75, .70) + .0040 * bosse(x, .525, .050) * g(-1.2, .8) + .0035 * bosse(x, .520, .055) * g(2.5, .6) - .0022 * bosse(x, .545, .06) * g(1.75, .28) - .0020 * bosse(x, .38, .05) * g(1.35, .3)
     m += .0030 * bosse(x, .462, .014) * g(-2.75, .35) - .0030 * bosse(x, .455, .02) * g(.15, .5) + .0024 * bosse(x, .655, .012) * g(2.55, .35)   # le coude, son pli, l'os du poignet
     m += .0010 * bosse(x, .64, .045) * (g(-.95, .12) + g(-1.6, .12))                                                                             # les tendons
-    m = m * 1.30; d = section(dz, dy, 0, rl + m, rh + m, 2.05); d = inter(np.maximum(d, .10 - x), x - .715, .02)
+    m = m * 2.05 * doux(.300, .360, x); d = section(dz, dy, 0, rl + m, rh + m, 2.05); d = inter(np.maximum(d, .10 - x), x - .715, .02)
     # la paume, le dos de la main, le pouce, les doigts
     q = P - np.array((.738, 1.4125, -.0225), F); w = .0355 + .10 * np.clip(q[:, 0], -.05, .045); e = np.stack([np.abs(q[:, 0]) - .040, np.abs(q[:, 1] + 1.6 * q[:, 2] ** 2) - .0040, np.abs(q[:, 2]) - w + .012], 1)
     p = np.sqrt((np.maximum(e, 0) ** 2).sum(1)) + np.minimum(e.max(1), 0) - .0122; d = union(d, p, .030)
@@ -76,10 +76,10 @@ def maillot(P, fin=1.0):
                  .0110 * bosse(ax, .086, .045) * bosse(y, 1.345, .060) - .0085 * bosse(ax, 0, .024) * bosse(y, 1.22, .16)); d = d - r
     s = section(z + .030, y - _vy(ax), 0, _vl(ax), _vh(ax), 2.05); s = np.maximum(s, np.maximum(ax - .40, .06 - ax)); s = s - .0040 * bosse(ax, .230, .05) * doux(-.04, .05, y - _vy(ax)) * .4
     d = union(d, s, .058)
-    h = .42 * plis(x, y, z, PLIS, 1.8) * doux(.21, .15, ax)
+    h = .92 * plis(x, y, z, PLIS, 1.35) * doux(.21, .15, ax)
     # les manches : trois plis qui tournent sous le bras, un tombé à l'ourlet
     a = np.arctan2(y - _vy(ax), z + .03); sg = np.where(x > 0, 1, 1.35); v = doux(.17, .23, ax)
-    h = h + .55 * v * (.0040 * np.exp(-((ax - .245 - .020 * np.sin(a * sg + .5)) / .0085) ** 2) * (.45 - .55 * np.sin(a)) + .0036 * np.exp(-((ax - .285 - .018 * np.sin(a + 2.0 * sg)) / .0090) ** 2) * (.5 - .5 * np.sin(a + .7)) + .0030 * np.sin(a * 3 + sg) * doux(.29, .345, ax))
+    h = h + .95 * v * (.0040 * np.exp(-((ax - .245 - .020 * np.sin(a * sg + .5)) / .0085) ** 2) * (.45 - .55 * np.sin(a)) + .0036 * np.exp(-((ax - .285 - .018 * np.sin(a + 2.0 * sg)) / .0090) ** 2) * (.5 - .5 * np.sin(a + .7)) + .0030 * np.sin(a * 3 + sg) * doux(.29, .345, ax))
     # le col : une bande fine en relief ; les bords cousus des manches et du bas
     e = encolure(P); d = d - .0020 * doux(-.004, .002, e) * doux(.0195, .0125, e) - .0008 * doux(.338, .3265, ax) * 0 - .0009 * doux(.914, .908, y) - .0009 * doux(.323, .329, ax)
     return d - fin * h
@@ -96,7 +96,7 @@ def short(P, fin=1.0):
     x, y, z = P[:, 0], P[:, 1], P[:, 2]; ax = np.sqrt(x * x + 1e-8); d = section(ax - _sx(y), z - .012, 0, _sw(y), _sd(y), 2.5); d = np.where(ax < .012, np.maximum(d, (.012 - ax) + d * 0 - .002 + np.where(y < .690, .003, -.02)), d)
     b = section(x, z - .010, 0, courbe([.75, .84, .92, .99], [.150, .168, .163, .155])(y), courbe([.75, .84, .92, .99], [.095, .116, .114, .102])(y), 2.4); b = inter(b, .712 - y, .030); d = union(d, b, .058)
     d = d - .010 * bosse(ax, .075, .05) * bosse(y, .85, .05) * doux(.02, -.06, z)
-    d = d - .36 * fin * plis(ax, y, z, PLIS_S, 1.7) * doux(.585, .63, y); return inter(d, np.where(y > .70, maillot(P, .3) + .0070 - .34 * np.maximum(.902 - y, 0), d - .11), .016)
+    d = d - .75 * fin * plis(ax, y, z, PLIS_S, 1.35) * doux(.585, .63, y); return inter(d, np.where(y > .70, maillot(P, .3) + .0070 - .34 * np.maximum(.902 - y, 0), d - .11), .016)
 
 # ── les crampons (23/12, Bola : « un truc plus fin, des crampons stylés, avec le logo Bola ») : bas, minces, la semelle à lames ──
 _cz = [-.097, -.088, -.070, -.045, -.015, .020, .060, .100, .135, .158, .172, .178]
