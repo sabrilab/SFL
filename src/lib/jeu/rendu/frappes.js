@@ -58,6 +58,8 @@ export const enroule = (nom) => { const St = styleTir(nom); return (St.bassin[0]
 const ARMER = { cuisse: 560 * DEG, genou: 980 * DEG, ecart: 420 * DEG };
 const U = { cuisse: -0.105, genou: -0.072 }; // s : quand la cuisse, puis le genou, repartent vers l'avant
 const ASSISE = 0.075; // m : ce que le bassin descend au plus pour garder ce genou plié au contact
+const TIENT = 0.6; // la part de son orientation que le pied garde pendant le contact
+const COUCHE = { coudepied: 16, sous: 10 }; // degrés : le pied couché sur le côté au contact, en plus de la pente de la jambe
 
 /** Un tronçon cubique : de (x0, v0) à (x1, v1) en h s ; u : 0 → 1. */
 function hermite(x0, v0, x1, v1, h, u) {
@@ -80,7 +82,7 @@ export function creerJambeTir(M) {
   const f = V(), g = V(), a = V(), b = V(), n = V(), w = V(), u = V(), p = V(), s = V(), k = V(), d = V(), HT = V(), c0 = V(), c1 = V(), mA = new THREE.Matrix4();
   const q = Q(), qL = Q(), qI = Q(), but = { A: V(), q: Q(), lacet: 0, tangage: 0 }, L = { lacet: 0, tangage: 0 };
   const A0 = { cuisse: 0, genou: 0, ecart: 0, vrille: 0 };
-  const neuf = () => ({ actif: false, t0: 0, x0: { ...A0 }, v0: { ...A0 }, arme: { ...A0 }, avecArme: false, avecGenou: false, xc: { ...A0 }, vc: { ...A0 }, qr: Q(), fige: false, c: V(), dx: 0, dz: 1, a: 0, r: 0, vr: 9, vp: null, vb: null, k: 1, pret: false, parti: false });
+  const neuf = () => ({ actif: false, t0: 0, x0: { ...A0 }, v0: { ...A0 }, arme: { ...A0 }, avecArme: false, avecGenou: false, xc: { ...A0 }, vc: { ...A0 }, qr: Q(), qc: Q(), fige: false, c: V(), dx: 0, dz: 1, a: 0, r: 0, vr: 9, vp: null, vb: null, k: 1, pret: false, parti: false });
   const etats = [neuf(), neuf()];
 
   /** Le repère du corps au cap h : f devant, g vers l'extérieur de la jambe P. */
@@ -149,11 +151,13 @@ export function creerJambeTir(M) {
     M.contactA(i, T, E); // (E.c : le centre de la balle, E.dx E.dz : où elle part)
     const hT = M.capCorps(T), ht = M.capCorps(t);
     E.a = P.sg * tour(Math.atan2(E.dx, E.dz) - hT); // (où elle part, vue du corps : + du côté du pied qui frappe)
-    o.poseContact(P, F.touches[0].surface, E.c, E.dx, E.dz, o.rayon, hT, but);
-    const bas = o.bas(P, but.A, but.q) - o.y0; if (bas < 0.01) but.A.y += 0.01 - bas;
     // la hanche au contact : le trajet du corps d'ici là, et son cap qui tourne
     M.duCorps(T, 0, 0, HT); M.duCorps(t, 0, 0, a); b.copy(P.H).sub(a).setY(0); const dh = hT - ht, ch = Math.cos(dh), sh = Math.sin(dh);
     HT.x += b.x * ch + b.z * sh; HT.z += b.z * ch - b.x * sh; HT.y = P.H.y - o.bassin;
+    // (23/12) le pied tendu d'une frappe est couché, la pointe vers l'extérieur : sa pente à lui, plus celle de la jambe
+    const pose = F.touches[0].surface, couche = COUCHE[pose] ?? 0, cote = P.sg * ((E.c.x - HT.x) * Math.cos(hT) - (E.c.z - HT.z) * Math.sin(hT));
+    o.poseContact(P, pose, E.c, E.dx, E.dz, o.rayon, hT, but, null, null, couche && clamp(couche * DEG + Math.atan2(cote, HT.y - E.c.y), 0, 34 * DEG));
+    const bas = o.bas(P, but.A, but.q) - o.y0; if (bas < 0.01) but.A.y += 0.01 - bas;
     // (22/12) la balle au bout d'une jambe tendue : il s'assoit davantage sur l'appui, de quoi frapper le genou encore plié. (La
     // hauteur qu'il aura au contact : celle de sa pose, qui descend encore ; la prévision s'efface en arrivant)
     if (t < T) {
@@ -181,7 +185,7 @@ export function creerJambeTir(M) {
     // l'orientation du pied au contact, vue du tibia : elle voyagera avec la jambe
     piedLibre(P, St.pied * DEG * 0.6, qL); E.qr.copy(qL).invert().multiply(but.q);
     if (E.qr.w < 0) E.qr.set(-E.qr.x, -E.qr.y, -E.qr.z, -E.qr.w);
-    E.pret = true;
+    E.qc.copy(but.q); E.pret = true;
   }
 
   /** Un angle à l'instant t : départ → armé → contact → en haut → la course (les quatre tronçons d'un fouet). */
@@ -263,6 +267,8 @@ export function creerJambeTir(M) {
       const wB = uC < 0 ? lisse(1 + uC / Math.min(0.09, 0.85 * Math.max(0.03, T - E.t0))) : 1 - lisse((uC - 0.03 - 0.03 * large) / (0.12 + 0.05 * large));
       const tend = uC < 0 ? St.pied * 0.6 + (18 - St.pied * 0.6) * (1 - lisse(1 + uC / 0.1)) : St.pied * (0.6 + 0.4 * lisse(uC / 0.05)) * (1 - lisse((uC - 0.12) / 0.16)) + 6 * lisse((uC - 0.12) / 0.16);
       piedLibre(P, tend * DEG, qL); P.qOut.copy(qL).multiply(q.copy(qI).slerp(E.qr, wB));
+      // (23/12) tant que le ballon est dessus, il ne tourne presque pas : le tibia part devant, la cheville cède
+      if (uC > 0 && uC < 0.06) { q.copy(E.qc); if (q.dot(P.qOut) < 0) q.set(-q.x, -q.y, -q.z, -q.w); P.qOut.slerp(q, TIENT * (1 - lisse((uC - 0.016) / 0.044))); }
       // la semelle ne passe pas sous l'herbe : la jambe se plie d'autant
       const h = o.bas(P, P.out, P.qOut) - o.y0, garde = uC < 0 ? 0.012 + 0.02 * lisse(-uC / 0.08) : 0.012 + 0.03 * lisse(uC / 0.08);
       if (h < garde) P.out.y += garde - h;

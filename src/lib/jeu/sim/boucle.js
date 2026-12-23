@@ -17,6 +17,7 @@ export function creerBoucle(monde) {
     // l'état précédent, pour l'interpolation : par joueur x, z, cap ; la balle x, y, z
     prec: new Float64Array(N_J * 3 + 3), tPrec: 0,
     alpha: 0,
+    note: null, // (23/12) appelé avec le monde après chaque pas (la course du ballon, pour les ralentis : rendu/ballon-choc.js)
   };
   sauver(b);
   return b;
@@ -45,6 +46,7 @@ export function avancer(b, dt, entrees = null, ralenti = 1, apres = null) {
   while (b.acc >= PAS) {
     sauver(b);
     pas(b.m, typeof entrees === 'function' ? entrees() : entrees);
+    b.note?.(b.m);
     b.acc -= PAS;
     n++;
     apres?.(n);
@@ -55,7 +57,7 @@ export function avancer(b, dt, entrees = null, ralenti = 1, apres = null) {
 
 /** n pas exacts (banc, captures), sans toucher à l'accumulateur. */
 export function avancerPas(b, n, entrees = null, apres = null) {
-  for (let i = 0; i < n; i++) { sauver(b); pas(b.m, typeof entrees === 'function' ? entrees() : entrees); apres?.(i); }
+  for (let i = 0; i < n; i++) { sauver(b); pas(b.m, typeof entrees === 'function' ? entrees() : entrees); b.note?.(b.m); apres?.(i); }
   b.alpha = 1;
 }
 
@@ -74,14 +76,30 @@ export function joueurInterpole(b, i, out) {
   return out;
 }
 
+/** L'instant que montre l'affichage, entre les deux derniers états. */
+export const instantAffiche = (b) => b.tPrec + b.alpha * Math.max(0, b.m.t - b.tPrec);
+
+/**
+ * Le chemin du ballon entre deux états (a à l'instant ta, b à tb) : tout droit ; s'il a été touché entre les deux (E, b.ecrase : le sol, un poteau,
+ * un pied), jusqu'à l'endroit du choc, puis au-delà (23/12 : une frappe rebondissait 20 cm devant le poteau, et quittait le pied avant qu'il
+ * n'arrive).
+ */
+export function entreDeuxPas(ax, ay, az, bx, by, bz, ta, tb, E, t, out) {
+  if (hypot(bx - ax, bz - az) > 1) { out.x = bx; out.y = by; out.z = bz; return out; } // (posé ailleurs)
+  if (E && E.t > ta + 1e-6 && E.t < tb + 1e-6) {
+    if (t < E.t) { tb = E.t; bx = E.px; by = E.py; bz = E.pz; } else { ta = E.t; ax = E.px; ay = E.py; az = E.pz; }
+  }
+  const u = tb > ta ? (t - ta) / (tb - ta) : 1;
+  out.x = ax + (bx - ax) * u; out.y = ay + (by - ay) * u; out.z = az + (bz - az) * u;
+  return out;
+}
+
 /** La position interpolée du ballon. */
 export function balleInterpolee(b, out) {
-  const P = b.prec, q = b.m.balle.p, k = N_J * 3, a = b.alpha;
-  out.x = P[k] + (q.x - P[k]) * a; out.y = P[k + 1] + (q.y - P[k + 1]) * a; out.z = P[k + 2] + (q.z - P[k + 2]) * a;
-  if (hypot(q.x - P[k], q.z - P[k + 2]) > 1) { out.x = q.x; out.y = q.y; out.z = q.z; }
-  return out;
+  const P = b.prec, B = b.m.balle, q = B.p, k = N_J * 3;
+  return entreDeuxPas(P[k], P[k + 1], P[k + 2], q.x, q.y, q.z, b.tPrec, b.m.t, B.ecrase, instantAffiche(b), out);
 }
 
 /** (15/12, en ligne) Un pas de plus sans toucher à l'état précédent : le second pas d'un tour (reseau/synchro.js), pour
  *  que l'affichage interpole sur le tour entier. */
-export function pasSuivant(b, entrees = null) { pas(b.m, entrees); }
+export function pasSuivant(b, entrees = null) { pas(b.m, entrees); b.note?.(b.m); }

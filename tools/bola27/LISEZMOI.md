@@ -826,6 +826,36 @@ plus naturel ». Avant, une capture se jouait telle quelle : la même longue dé
   `npx tsx tools/jeu-banc-gestes.ts --gardien` ; à l'écran, `?banc` puis `__bolaJeu._test.scenario('gHaut')` (`sim/scenarios-gardien.js` :
   gHaut, gBas, gFace, gRas, gReflexe, gMilieu, gLucarne, gPlacement, gDuel, gCentre, gDouble).
 
+## Se comprendre, le ballon, la fête du but, la vie sans ballon (23/12/2026)
+
+Bola, 23/12 : « il faut qu'il y ait une réelle compréhension des passes. Parce que là, on dirait juste qu'il la passe un peu dans la direction,
+mais c'est tout », « une grosse passe de chantier sur le ballon, pour qu'il soit cohérent, quand on tire, qu'il prend une forme », « une grosse
+passe globale de naturalité, d'humain ». L'en-tête de chaque fichier fait référence.
+
+- **La passe** (`sim/vision.js`) : `quiVise` choisit entre les partenaires que le stick désigne à peu près celui qui peut la recevoir ; `servir`
+  essaie des points autour de lui (sa course, l'espace devant, ses pieds, loin de son défenseur) et la force qui y mène la balle à l'heure ;
+  ligne fermée, elle se lève par-dessus (`parDessus`) ; `rencontrer` : lancé, il la prend dans sa foulée au lieu de revenir en arrière. Dans un
+  duo de rue (`aventure/echange.js`), celui qui la reçoit est d'en face : `servir` ne le compte pas parmi ceux qui peuvent la couper.
+- **Se proposer** (`sim/appels.js`, `APPEL`) : le partenaire que le stick regarde part dans l'espace ; celui qui vient de la donner y va aussi.
+- **Mesuré** (`npx tsx tools/jeu-banc-passes.ts [matchs]`) : au pouce, à 12° près, 89 % partent vers celui qu'on montre, 2 à 8 % sont prises (13 à
+  16 % avant) ; vers un partenaire démarqué dont la ligne est libre, plus de 95 % arrivent.
+- **La forme du ballon** (`sim/ballon.js` `ecraser`, `b.ecrase` ; `rendu/ballon-choc.js`) : il s'aplatit contre ce qui le frappe (3 à 30 % selon la
+  force), part avec le pied, repart un peu ovale et redevient rond ; en vol, il reste rond. Les ralentis relisent sa course à 120 pas par
+  seconde (`creerTrace`). Une balle tenue puis lancée ou dégagée n'est pas un choc que `apresChoc` voit : appeler `ecraser`.
+- **La vraie chaussure** (`rendu/pied.js`, `PEAU`) : les points du maillage qu'un ballon touche. Si la chaussure change :
+  `node tools/bola27/essais/chaussure.mjs` dit l'écart, `--ecrire` refait la table. Volées et retournés se frappent des lacets.
+- **La fête du but** (`sim/fete.js`, `FETE`, `m.fete` ; `rendu/fetes.js`, `rendu/gestuelle.js`, `rendu/membres.js`, `rendu/doigts.js`) : le buteur
+  choisit où courir, finit par une glissade, un saut ou une attitude ; ses partenaires le prennent dans leurs bras ; les battus repartent tête
+  basse. Caméra de près `FETE_TELE` (`rendu/camera.js`), volet `VOLET` (`diffusion.tsx`), deux plans de ralenti. Un toucher, Entrée, Espace ou
+  la croix passent la fête, un second le ralenti (`passerFete`) ; contre un humain, après 3,4 s.
+- **La vie sans ballon** (`rendu/vie.js`) : demander la balle, la main levée après une passe coupée, la tête dans les mains après un tir raté,
+  souffler quand le jeu est arrêté, lever les yeux de la balle. Rendu seulement : rien ne revient à la simulation ; un geste
+  s'arrête dès que la balle vient à lui.
+- **Des appuis plus humains** : en garde, les pas ne montent plus au-delà de 2,8 foulées par seconde (`cadenceGarde`) ; le genou d'un coureur ne se
+  plie plus au-delà de 130° (`replier`, `rendu/jambes.js`) ; d'un saut, on retombe sur l'avant du pied, le talon ensuite (`rendu/reprises.js`).
+  Poses qui sautent (plus de 40° en une image) : moitié moins.
+- Empreinte de la graine 7 à cette passe : `01b3a5be`.
+
 ## Les jongles avec le ballon du match (22/12/2026)
 
 Sabri : « le gameplay, il doit être unifié partout […] aussi dans les mini-jeux ». `src/lib/jeu/sim/jongle.js` (pur) dit où le

@@ -26,13 +26,16 @@
 //   mains        les mains sur l'herbe : { r, de, a, x, z }, comptées du corps
 import * as THREE from 'three';
 import { auPlan, courbe } from '../sim/figures.js';
+import { creerMembres } from './membres.js';
+import { AXE, toucheEn } from './pied.js';
 import { poseNeuve } from './pose.js';
 
 const DEG = Math.PI / 180, clamp = THREE.MathUtils.clamp;
 const lisse = (u) => (u <= 0 ? 0 : u >= 1 ? 1 : u * u * (3 - 2 * u));
 const tour = (a) => { let d = a; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI; return d; };
 const JAMBE = 0.784;                                  // m : de la hanche à la cheville, le corps pour lequel les fiches sont écrites
-const PIED = { r: 0.042, bas: 0.082 };                // m : l'épaisseur du pied, son axe sous la cheville (rendu/jambes.js)
+const POSE = 0.1, AVANT = 32 * DEG;                    // (23/12) la retombée d'un saut : le talon levé, puis le temps qu'il met à se poser (s)
+const LACETS = 21 * DEG;                              // (23/12) le dessus du pied descend vers la pointe : de combien il se relève vers la balle pour l'y poser à plat
 const FRONT = { y: 0.205, z: 0.1, pente: 20 * DEG };  // le milieu du front, vu de l'os de la tête, et de combien il regarde vers le haut
 const PAUME = 0.05;                                   // m : le poignet au-dessus de l'herbe, la main posée
 const PRISE = 0.16;                                   // s : de part et d'autre du contact, ce que le calcul corrige de la fiche
@@ -139,7 +142,8 @@ export function creerCorpsReprise(pose) {
   const Yv = V().set(0, 1, 0), UN = Q();
   const jambes = { S: null, O: null };
   for (const r of ROLES) jambes[r] = { i: 0, sg: 1, fen: [], dec: [0, 0, 0, 0, 0], qr: Q(), A: V(), pole: V(), q: Q(), part: null, reste: 0, t0: 0, e: V(), eq: Q() };
-  const f = V(), g = V(), y = V(), a = V(), b = V(), n = V(), u = V(), p = V(), s = V(), kt = V(), H = V(), C = V(), N = V(), d = V(), w = V(), d2 = V(), piv = V(), M = V(), Aw = V(), manque = V(), tete = V();
+  const Mb = creerMembres(pose), { f, g, y, a, b, n, u, p, s, kt, axes, os, piedLibre } = Mb; // (une jambe, de ses angles à ses os, repère du corps)
+  const H = V(), C = V(), N = V(), d = V(), w = V(), d2 = V(), M = V(), Aw = V(), manque = V(), tete = V();
   const RB = Q(), RT = Q(), q0 = Q(), q1 = Q(), q2 = Q(), e2 = { x: 0, z: 0, cap: 0 }, AN = [0, 0, 0, 0, 0], sp = { x: 0, z: 0 };
   let D = null, F = null, t = 0, pos = null, c = 1, fige = false, coup = false;
   const vB = V(); // (sa vitesse tant qu'elle arrive : après le contact, ce serait celle où elle part)
@@ -168,21 +172,6 @@ export function creerCorpsReprise(pose) {
     out.x = D.x0 + X * cs + Z * sn; out.z = D.z0 - X * sn + Z * cs; return out;
   }
 
-  // ── une jambe, de ses angles à ses os (repère du corps) et retour ; le bassin orienté R ──
-  function axes(L, R) { f.set(0, 0, 1).applyQuaternion(R); y.set(0, 1, 0).applyQuaternion(R); g.set(L.sg, 0, 0).applyQuaternion(R); }
-  function os(A) {
-    const cf = Math.cos(A[0]), sf = Math.sin(A[0]), ce = Math.cos(A[1]), se = Math.sin(A[1]), cg = Math.cos(A[2]), sg = Math.sin(A[2]), cv = Math.cos(A[3]), sv = Math.sin(A[3]);
-    a.copy(f).multiplyScalar(sf).addScaledVector(y, -cf); n.copy(f).multiplyScalar(cf).addScaledVector(y, sf);
-    u.copy(a).multiplyScalar(ce).addScaledVector(g, se); b.copy(g).multiplyScalar(ce).addScaledVector(a, -se);
-    p.copy(n).multiplyScalar(cv).addScaledVector(b, sv);
-    s.copy(u).multiplyScalar(cg).addScaledVector(p, -sg); kt.copy(u).multiplyScalar(sg).addScaledVector(p, cg);
-  }
-  /** Le pied au bout du tibia, la pointe tendue de e (os posés avant). */
-  function piedLibre(L, e, out) {
-    a.copy(kt).multiplyScalar(Math.cos(e)).addScaledVector(s, Math.sin(e)); n.copy(kt).multiplyScalar(Math.sin(e)).addScaledVector(s, -Math.cos(e));
-    return pose.piedVers(L.i, a, n, out);
-  }
-
   /**
    * Le contact de la jambe S : où sera la hanche, où sera la balle, vers où elle part ; donc la cheville, le genou, les angles, et ce
    * qu'ils ajoutent à la fiche (L.dec ; L.qr pour le pied). Trop loin, tout le corps va la chercher (manque).
@@ -193,14 +182,16 @@ export function creerCorpsReprise(pose) {
     pose.versHanche(L.i, RB, H).add(w.set(c * k * courbe(h, D.T, 2), k * courbe(h, D.T, 1), k * courbe(h, D.T, 3)));
     C.set(c * D.ici[0], D.ici[1] + gl.dy, D.ici[2]);
     const el = pousse ? 0.2 : 0.06; N.set(Math.sin(h0) * Math.cos(el), Math.sin(el), Math.cos(h0) * Math.cos(el));
-    const cote = pousse && D.nom === 'volee', le = cote ? 0.062 : 0.1;
+    const cote = pousse && D.nom === 'volee', le = cote ? 0.062 : 0.115;
     // (le genou passe devant la balle, du côté où il l'envoie)
     d.copy(N).addScaledVector(Yv, D.nom === 'retourne' ? 0 : 0.3); if (cote) d.addScaledVector(g, 0.7);
     s.copy(C).sub(H).normalize(); manque.set(0, 0, 0);
     for (let q = 0; q < 4; q++) {
       if (cote) { a.copy(g).addScaledVector(Yv, 0.35); a.addScaledVector(N, -a.dot(N)).normalize(); n.crossVectors(a, w.copy(N).multiplyScalar(L.i ? 1 : -1)); }
-      else { a.copy(s).addScaledVector(N, -s.dot(N)).normalize(); n.copy(N); }
-      Aw.copy(C).addScaledVector(N, -(R + PIED.r)).addScaledVector(a, -le).addScaledVector(n, PIED.bas);
+      else { b.copy(s).addScaledVector(N, -s.dot(N)).normalize(); a.copy(b).multiplyScalar(Math.cos(LACETS)).addScaledVector(N, Math.sin(LACETS)); n.copy(N).multiplyScalar(Math.cos(LACETS)).addScaledVector(b, -Math.sin(LACETS)); }
+      // (la vraie chaussure s'arrête contre le ballon : rendu/pied.js)
+      b.crossVectors(n, a).multiplyScalar(L.i ? -1 : 1); const loin = toucheEn(le, AXE, 0, N.dot(a), N.dot(n), N.dot(b), R);
+      Aw.copy(C).addScaledVector(N, -loin).addScaledVector(a, -le).addScaledVector(n, -AXE);
       w.copy(Aw).sub(H).sub(manque); const lw = w.length(), max = (l1 + l2) * 0.97;
       if (lw > max) manque.addScaledVector(w, (lw - max) / lw);
       w.copy(Aw).sub(H).sub(manque); const Dd = clamp(w.length(), Math.abs(l1 - l2) + 0.04, (l1 + l2) * 0.99); w.normalize();
@@ -261,14 +252,10 @@ export function creerCorpsReprise(pose) {
 
   /** Un pied posé en (x, z) du monde, au lacet dit : sa cheville, vue du corps, le talon levé de ce qu'il faut pour que la jambe suive. */
   function planter(L, W, talon, out, qOut) {
-    const j = J[L.i], suit = fige ? 0.75 * tour(pos.cap - W.cap) : 0, lac = W.lacet + suit - pos.cap;
-    versCorps(W.x, W.z, sp); pose.pivot(L.i, lac, 1e-6, 0, piv); piv.x += sp.x; piv.z += sp.z; piv.y = 0; // (l'avant du pied, qui ne bouge pas)
-    const poserA = (e) => out.copy(piv).sub(pose.pivot(L.i, lac, Math.max(1e-6, e), 0, w));
-    // (un pied loin devant lui : lever le talon l'éloignerait encore ; à plat, la jambe tendue l'amène)
-    let e = talon; const max = (j.l1 + j.l2) * 0.985, loin = poserA(66 * DEG).distanceTo(H), dist = poserA(e).distanceTo(H);
-    if (dist > max && loin < dist) { let lo = e, hi = 66 * DEG; for (let q = 0; q < 7; q++) { const m = (lo + hi) / 2; if (poserA(m).distanceTo(H) > max) lo = m; else hi = m; } e = hi; poserA(e); }
-    pose.qPied(L.i, lac, e, 0, qOut);
-    return e;
+    versCorps(W.x, W.z, sp);
+    // (23/12 : il retombe sur l'avant du pied, le talon se pose ensuite ; la pointe pendait, et le pied claquait à plat en une image)
+    const vol = W.vol ? 1 - lisse((t - W.t0) / POSE) : 0;
+    return Mb.planter(L, sp.x, sp.z, W.lacet + (fige ? 0.75 * tour(pos.cap - W.cap) : 0) - pos.cap, Math.max(talon, vol * AVANT), H, out, qOut, vol > 0 ? AVANT + (1 - vol) * 30 * DEG : undefined);
   }
 
   /** La jambe r à cet instant (la hanche en H, le bassin orienté RB) : L.A, L.pole, L.q. */
@@ -316,7 +303,7 @@ export function creerCorpsReprise(pose) {
     for (const r of ROLES) {
       const L = jambes[r], i = (r === 'S') === (c > 0) ? 0 : 1, q = pieds[i], W = F.appuis[r] ?? [];
       L.i = i; L.sg = i ? -1 : 1; L.fen.length = 0; L.dec.fill(0); L.qr.identity(); L.part = null; L.reste = 0; L.t0 = t;
-      const neuf = (w0) => ({ t0: quand(w0.de), t1: w0.a > 5 ? 99 : quand(w0.a), a: w0.a, ref: quand(w0.ref ?? 0), x0: w0.x, z0: w0.z, lac: w0.lacet ?? 0, fixe: false, x: 0, z: 0, lacet: 0, cap: 0, pas: false, contact: w0.de < 0 && w0.a > 0 });
+      const neuf = (w0) => ({ t0: quand(w0.de), t1: w0.a > 5 ? 99 : quand(w0.a), a: w0.a, ref: quand(w0.ref ?? 0), x0: w0.x, z0: w0.z, lac: w0.lacet ?? 0, fixe: false, x: 0, z: 0, lacet: 0, cap: 0, pas: false, contact: w0.de < 0 && w0.a > 0, vol: !!F.Rn && w0.de >= F.Rn });
       // (en l'air : de combien sa cheville est plus haut que le même pied posé, le talon levé)
       const e0 = clamp(q.tangage, 0, 62 * DEG), haut = q.sol ? 0 : Math.max(0, q.y + pose.pivot(i, 0, Math.max(1e-6, e0), 0, w).y);
       const ici = { t0: -9, t1: 0, a: 0, fixe: true, x: q.x, z: q.z, lacet: q.lacet, cap: pos.cap, talon0: e0, y: haut, pas: false, contact: false };

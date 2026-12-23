@@ -9,6 +9,8 @@
 //   au sol     glissement jusqu'au roulement (μ = 0,40), puis résistance au roulement (μ_r = 0,11, synthétique) ;
 //   panneaux   (0,95 m) restitution 0,66 − 0,006 |v_n| ; au-dessus, le filet (jusqu'à 6,15 m) amortit presque tout ;
 //   buts       poteaux et barre en cylindres (r = 5 cm, e = 0,55), filets du but (e = 0,10), fermés de l'extérieur.
+//   chocs      (23/12) chaque choc un peu fort (pied, tête, corps, sol, poteau, barrière, gants) laisse une trace, b.ecrase : le
+//              mouvement n'en dépend pas, mais la vue y lit la forme que prend le ballon (rendu/ballon-choc.js) ;
 //   (bola-app#32, lot C) une balle entrée dans un but (b.filet = le côté) est dans la poche de son filet : le toit
 //              incliné, le fond incliné et les côtés (le cadre des tubes, constantes.js BUT_COIN) cèdent comme un ressort
 //              amorti au-delà du critique (BALLON.poche) ; la maille agrippe la balle, qui s'enfonce, est retenue puis
@@ -35,13 +37,54 @@ export function creerBalle() {
     priseT: -9,           // (22/12) quand un tacle debout l'a prise au porteur (contacts.js, vientDePrendre)
     possesseur: null,     // le joueur qui la conduit (dernier toucher contrôlé), ou null
     recepteur: null,      // le destinataire d'une passe en cours
+    service: null,        // (23/12) où une passe au sol lui est servie : { i (lui), x, z, b (quand elle est partie) } (vision.js)
     tir: null,            // la frappe en cours vers un but : { e (équipe qui frappe), t0 }
     filet: null,          // (bola-app#32, lot C) le but où elle est entrée (−1 ou 1 : le côté), dans la poche de son filet
     coinT: 0,             // temps passé arrêtée dans un coin
     sol: true,            // au sol (roule ou glisse)
     ouvert: 0,            // (15/12) en plein air (le city de l'hippodrome) : la hauteur des barrières, sans filet au-dessus ; 0 en salle
     dehors: false,        // (15/12) passée par-dessus une barrière : elle est dans l'herbe, hors du terrain
+    choc: { n: 0, x: 0, y: 0, z: 0 }, // (23/12) pendant un pas : contre quoi elle a buté (0 rien, 1 dur, 2 un filet, 3 un corps), et où elle était
+    ecrase: null,         // (23/12) le dernier choc un peu fort, pour la vue (ecraser)
   };
+}
+
+/**
+ * (23/12, Bola : « une grosse passe de chantier sur le ballon, pour qu'il soit cohérent, quand on tire, qu'il prend une forme ») Un choc :
+ * le ballon s'écrase contre ce qui le pousse, puis reprend sa forme. (nx, ny, nz) : la direction, de longueur 1, où il est poussé ; v : de
+ * combien sa vitesse change le long d'elle (m/s) ; t : l'instant du contact (m.t) ; fixe : ce qui le touche ne bouge pas (le sol, un poteau,
+ * une barrière) ; un pied, une tête ou des gants l'accompagnent. (px, py, pz) : où il est quand on le touche. vole : à l'instant t, depuis
+ * combien de temps il en est reparti (un pied le frappe au début du pas : à la fin, quand le pied est dessiné dessus, il a un pas
+ * d'avance ; la vue l'y retient). Rien ne change à son mouvement.
+ */
+export const ECRASE = { des: 3, max: 0.3, par: 0.0105, amorti: 0.55 };
+export function ecraser(b, nx, ny, nz, v, t, fixe = false, px = b.p.x, py = b.p.y, pz = b.p.z, vole = fixe ? 0 : PAS) {
+  if (!(v > ECRASE.des)) return;
+  b.ecrase = { j: b.dernier, x: nx, y: ny, z: nz, a: Math.min(ECRASE.max, ECRASE.par * v), vb: Math.max(0, b.v.x * nx + b.v.y * ny + b.v.z * nz), t, fixe, px, py, pz, vole };
+}
+const avantPas = { px: 0, py: 0, pz: 0, vx: 0, vy: 0, vz: 0, tenu: false };
+/** Avant et après un pas du monde (monde.js) : ce qui a changé la vitesse du ballon d'un coup est un choc, d'où qu'il vienne. */
+export function avantChoc(b) {
+  const A = avantPas;
+  A.px = b.p.x; A.py = b.p.y; A.pz = b.p.z; A.vx = b.v.x; A.vy = b.v.y; A.vz = b.v.z; A.tenu = b.garde != null;
+  b.choc.n = 0;
+}
+export function apresChoc(b, t) {
+  const A = avantPas, C = b.choc, v = b.v;
+  // (tenu et lancé : le geste est long, il ne s'écrase pas ; dans un filet, la toile le retient en douceur)
+  if (A.tenu || C.n === 2 || (b.filet != null && !C.n) || (b.ecrase && b.ecrase.t > t - PAS / 2)) return;
+  const dx = v.x - A.vx, dy = v.y - A.vy, dz = v.z - A.vz, d = hypot(dx, dy, dz);
+  if (d < ECRASE.des) return;
+  // (posé ailleurs d'un coup : une remise en jeu, un engagement)
+  const va = hypot(A.vx, A.vy, A.vz), saut = hypot(b.p.x - A.px, b.p.y - A.py, b.p.z - A.pz);
+  if (saut > (va + hypot(v.x, v.y, v.z)) * PAS + 0.3) { b.ecrase = null; return; }
+  if (C.n === 1) ecraser(b, dx / d, dy / d, dz / d, d, t - PAS + Math.min(PAS, hypot(C.x - A.px, C.y - A.py, C.z - A.pz) / Math.max(1, va)), true, C.x, C.y, C.z);
+  else {
+    // (un pied, un corps qui la reçoit cède avec elle : amortie, elle s'écrase bien moins que sous une frappe)
+    const f = hypot(v.x, v.y, v.z) < 0.6 * va ? d * ECRASE.amorti : d;
+    if (C.n === 3) ecraser(b, dx / d, dy / d, dz / d, f, t, false, b.p.x, b.p.y, b.p.z, 0);
+    else ecraser(b, dx / d, dy / d, dz / d, f, t, false, A.px, A.py, A.pz);
+  }
 }
 
 /** Où sera la balle dans h s, au sol (elle glisse ou roule, et ralentit) ; en l'air, tout droit. */
@@ -73,6 +116,7 @@ export function hauteurApres(b, h) {
  */
 export function sortirBalle(b, cx, cy, cz, nx, ny, nz, d) {
   b.p.x = cx + nx * d; b.p.y = Math.max(R, cy + ny * d); b.p.z = cz + nz * d;
+  b.choc.n = 3;
 }
 
 /**
@@ -122,6 +166,7 @@ function air(b, dt) {
 function choc(b, nx, ny, nz, e, mu) {
   const v = b.v, vn = v.x * nx + v.y * ny + v.z * nz;
   if (vn >= 0) return 0;
+  if (vn < -1) { const C = b.choc; C.n = e > 0.15 ? 1 : 2; C.x = b.p.x; C.y = b.p.y; C.z = b.p.z; }
   const jn = -(1 + e) * vn; // impulsion normale par unité de masse
   v.x += jn * nx; v.y += jn * ny; v.z += jn * nz;
   if (mu > 0) {

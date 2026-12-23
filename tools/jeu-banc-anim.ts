@@ -43,6 +43,7 @@ import * as Bcl from '../src/lib/jeu/sim/boucle.js';
 import * as Crp0 from '../src/lib/jeu/sim/corps.js';
 import * as Cst0 from '../src/lib/jeu/sim/constantes.js';
 import * as Fig0 from '../src/lib/jeu/sim/figures.js';
+import { peauPres } from '../src/lib/jeu/rendu/pied.js';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type Any = any;
@@ -132,7 +133,7 @@ const ATTENDUS_ETATS = ['loco', 'arret', 'geste', 'chute', 'tacle', 'releve', 'p
 const ATTENDUS_CLIPS = ['getup_dos', 'getup_ventre', 'stagger', 'fall_side', 'fall_back', 'fall_sweep', 'fall_trip',
   // (22/12 : k_roll n'en est plus, le ballon lui traversait le corps ; le gardien relance à la main ou au pied, gardien.js)
   // (23/12 : ses parades debout et ses plongeons sont calculés, sim/gardien-parades.js ; il ne reste des captures que le relevé et les relances)
-  'k_low_l|k_low_r', 'k_throw|k_kick', 'c_thumbs',
+  'k_low_l|k_low_r', 'k_throw|k_kick', // (23/12 : la fête du but est dessinée, sim/fete.js ; « c_thumbs » ne sert plus)
   // (gestes trouvés dans aeriea) la poitrine (22/12 : la roulette, la feinte de corps, les passes et les frappes au sol sont dessinées,
   // sim/frappes.js ; strike_run ne sert plus qu'à la frappe qui emmène le joueur en ville, aventure/balade.js)
   // (22/12, au soir : la poitrine aussi est dessinée, sim/aeriens.js ; son clip « chest » n'est plus qu'un dernier recours)
@@ -155,6 +156,7 @@ const SAUT_MAX = 40 * Math.PI / 180; // en 1/60 s
 const detailSorties: Record<string, number> = {};
 
 function suivre(M: Any, nom: string, duree: number, entrees: ((m: Any) => Any) | null) {
+  if (process.env.BANC_SCENE && nom !== process.env.BANC_SCENE) return; // (une seule scène, pour regarder de près)
   const persos = M.joueurs.map((j: Any) => creerPerso(j.gardien));
   const anims = persos.map((p: Any, i: number) => creerAnimateur(p, { gardien: M.joueurs[i].gardien, versMonde3: (v: Any, out: Any) => out.set(v.x, v.y ?? 0, v.z) }));
   // (les noms des couches : seulement pour les traces, rendu/animateur.js ne les fabrique plus à chaque image)
@@ -266,16 +268,19 @@ function suivre(M: Any, nom: string, duree: number, entrees: ((m: Any) => Any) |
   void boneKey;
 }
 
+/** (23/12) Du ballon (centre c, rayon r) à la vraie chaussure (rendu/pied.js), en mètres ; négatif : elle est dedans. A, q : la cheville et le pied. */
+const qI = new THREE.Quaternion(), vI = new THREE.Vector3(), pI = { x: 0, y: 0, z: 0 };
+const auSoulier = (c: Any, F: Any, i: number, A: Any, q: Any, r: number) => { vI.set(c.x, c.y, c.z).sub(A).applyQuaternion(qI.copy(q).conjugate()); return peauPres(vI.x * F.f.x + vI.z * F.f.z, vI.y, (vI.x * F.f.z - vI.z * F.f.x) * (i ? -1 : 1), pI) - r; };
+
 /**
- * Les dribbles dessinés, un par un : le ballon affiché (14 cm de rayon, comme la page), le pied vu comme une capsule du talon à la
- * pointe (rendu/jambes.js, PIED). Distances en mètres : écart au contact (surface à surface), enfoncement ailleurs.
+ * Les dribbles dessinés, un par un : le ballon affiché (14 cm de rayon, comme la page) et la vraie chaussure. Distances en mètres : écart
+ * au contact (surface à surface), enfoncement ailleurs.
  */
 function mesurerFigures() {
-  const RC = 0.14, R0 = 0.11, dt = 1 / 60, SOULIER = 0.042, TIBIA = 0.05;
+  const RC = 0.14, R0 = 0.11, dt = 1 / 60, TIBIA = 0.05;
   const T: Any = { glisse: [], sol: [], contact: [], dedans: [], tibia: [], saut: [], vol: [], joue: 0, essais: 0, pireSaut: 0, ouSaut: '', pireDedans: 0, ouDedans: '' };
   const w = new THREE.Vector3(), a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(), q = new THREE.Quaternion(), g = new THREE.Vector3();
-  // (23/12 : la chaussure s'affine vers la pointe, comme pour les passes ; hors de la balle si > 0)
-  const auSegment = (p: Any, u: Any, v: Any, fin = 0) => { g.copy(v).sub(u); const L = g.lengthSq(), k = Math.max(0, Math.min(1, w.copy(p).sub(u).dot(g) / L)); return w.copy(u).addScaledVector(g, k).distanceTo(p) + fin * Math.max(0, (k - 0.55) / 0.45); };
+  const auSegment = (p: Any, u: Any, v: Any) => { g.copy(v).sub(u); const L = g.lengthSq(), k = Math.max(0, Math.min(1, w.copy(p).sub(u).dot(g) / L)); return w.copy(u).addScaledVector(g, k).distanceTo(p); };
   const filtre = process.env.BANC_FIGURE;
   for (const nom of Object.keys(Fig.FIGURES)) {
     if (filtre && !filtre.split(',').includes(nom)) continue;
@@ -338,10 +343,8 @@ function mesurerFigures() {
           const n = pointe(F);
           if (fig) {
             if (A.diag.tenus[f] && tenu[f]) { const vv = Math.hypot(F.pts[n].x - F.prec[n].x, F.pts[n].z - F.prec[n].z) / dt; N.glisse.push(vv); N.sol.push(Math.abs(F.pts[n].y)); if (process.env.BANC_GLISSE && (vv > 0.3 || Math.abs(F.pts[n].y) > 0.02)) console.log('    glisse', nom, ici, f ? 'droit' : 'gauche', (vv * 100).toFixed(0) + ' cm/s', 'semelle', (F.pts[n].y * 100).toFixed(1), ['talon', 'avant', 'pointe'][n], 'alpha', (A.jambes?.pieds?.[f]?.alpha * 180 / Math.PI).toFixed(0)); }
-            // le pied : une capsule de 4,2 cm autour de son axe
             const po = A.jambes.pieds[f].pousse; if (po > N.pousse) { N.pousse = po; N.ouPousse = ici + (f ? ' droit' : ' gauche') + (A.jambes.pieds[f].sol ? ' posé' : ''); }
-            const u = b.copy(F.f).multiplyScalar(-0.045).setY(-F.h + SOULIER).applyQuaternion(q).add(a).clone(), z = b.copy(F.f).multiplyScalar(0.2).setY(-F.h + SOULIER).applyQuaternion(q).add(a).clone();
-            const d = auSegment(c, u, z, 0.016) - RC - SOULIER;
+            const d = auSoulier(c, F, f, a, q, RC);
             const D = e.fig.D, S = D.F.touches, role = (f === 0) === (D.c > 0) ? 'S' : 'O';
             // l'image du contact : la première après la touche (la semelle reste dessus : tout le temps du contact)
             for (let i = 0; i < S.length; i++) if (S[i].pied === role && e.fig.t >= S[i].t - 1e-4 && e.fig.t <= S[i].t + Math.max(S[i].tient ?? 0, 0.017) && D.perdu == null) N.contact.push(Math.abs(d));
@@ -379,7 +382,7 @@ const balleA = (M: Any, x: number, z: number, vz: number, poss: number | null) =
  * jusqu'à 8 ms à côté, et la balle part à 10 ou 28 m/s).
  */
 function mesurerTirs() {
-  const RC = 0.14, R0 = 0.11, dt = 1 / 60, SOULIER = 0.042, TIBIA = 0.05;
+  const RC = 0.14, R0 = 0.11, dt = 1 / 60, TIBIA = 0.05;
   const SPEC: Any = {
     passe: { type: 'passe' }, uneDeux: { type: 'passe', uneDeux: true }, passePuissante: { type: 'passe', puissante: true }, frappe: { type: 'frappe' }, finesse: { type: 'finesse' }, pique: { type: 'lobFrappe' },
     ras: { type: 'frappe', ras: true }, exterieur: { type: 'exterieur' }, centre: { type: 'centre' }, centreLobe: { type: 'centre', haut: true }, centreTendu: { type: 'centre', tendu: true },
@@ -387,9 +390,7 @@ function mesurerTirs() {
   };
   const T: Any = { essais: 0, joue: 0, vives: 0, contact: [], appui: 0, vus: 0, avant: 0, apres: 0, tibia: 0, saut: 0, ou: {} };
   const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(), g = new THREE.Vector3(), w = new THREE.Vector3(), q = new THREE.Quaternion();
-  // (la chaussure s'affine vers la pointe : 4,2 cm de demi-épaisseur jusqu'à la plante, 2,6 au bout des orteils ; hors de la balle si > 0)
-  const auSegment = (p: Any, u: Any, v: Any, fin = 0) => { g.copy(v).sub(u); const k = Math.max(0, Math.min(1, w.copy(p).sub(u).dot(g) / g.lengthSq())); return w.copy(u).addScaledVector(g, k).distanceTo(p) + fin * Math.max(0, (k - 0.55) / 0.45); };
-  const FIN = 0.016;
+  const auSegment = (p: Any, u: Any, v: Any) => { g.copy(v).sub(u); const k = Math.max(0, Math.min(1, w.copy(p).sub(u).dot(g) / g.lengthSq())); return w.copy(u).addScaledVector(g, k).distanceTo(p); };
   const pire = (cle: string, x: number, ou: string) => { if (x > T[cle]) { T[cle] = x; T.ou[cle] = ou; } };
   const filtre = process.env.BANC_FIGURE;
   for (const nom of Object.keys(SPEC)) for (const v of [0, 3.5, 6]) for (const ang of [-50, 10]) {
@@ -427,12 +428,11 @@ function mesurerTirs() {
       c.set(bA.x, bA.y, bA.z);
       for (let i = 0; i < 2; i++) {
         const F = P.semelles[i]; F.os.getWorldPosition(a); F.os.getWorldQuaternion(q).multiply(F.inv);
-        const u = b.copy(F.f).multiplyScalar(-0.045).setY(-F.h + SOULIER).applyQuaternion(q).add(a).clone(), z = b.copy(F.f).multiplyScalar(0.2).setY(-F.h + SOULIER).applyQuaternion(q).add(a).clone();
         if (i === f && !touche && Math.abs(h) < 1e-3 && j.ct) {
           touche = true; T.vus++; if (A.diag.tenus[1 - f]) T.appui++; else if (process.env.BANC_DETAIL) console.log('  sans appui', ici);
-          const ec = auSegment(new THREE.Vector3(j.ct.x, j.ct.y + RC - R0, j.ct.z), u, z, FIN) - RC - SOULIER; T.contact.push(Math.abs(ec)); if (Math.abs(ec) > 0.03 && process.env.BANC_DETAIL) console.log('  écart', ici, D.F.touches[0].surface, (ec * 100).toFixed(1));
+          const ec = auSoulier({ x: j.ct.x, y: j.ct.y + RC - R0, z: j.ct.z }, F, i, a, q, RC); T.contact.push(Math.abs(ec)); if (Math.abs(ec) > 0.03 && process.env.BANC_DETAIL) console.log('  écart', ici, D.F.touches[0].surface, (ec * 100).toFixed(1));
         }
-        const d = RC + SOULIER - auSegment(c, u, z, FIN);
+        const d = -auSoulier(c, F, i, a, q, RC);
         if (h < -0.012) pire('avant', d, ici + (i ? ' droit' : ' gauche')); else if (h > 0.012) pire('apres', d, ici + (i ? ' droit' : ' gauche'));
         if (Math.abs(h) > 0.012) pire('tibia', RC + TIBIA - auSegment(c, a, P.os[i ? 'rightleg' : 'leftleg'].getWorldPosition(b).clone()), ici + (i ? ' droit' : ' gauche'));
       }

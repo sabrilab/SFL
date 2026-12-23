@@ -51,7 +51,7 @@ import { creerTactique, tactiqueTiree, majTactiques, choisirPlan, DISPOSITIFS } 
 import { creerEffectifs, poserJoueur, pasSouffle, souffler, entraineur, ordonner } from './effectif.js';
 import { majPhases } from './phases.js';
 import { creerCorps, pasCorps, libre, lancerGeste, finirGeste, clamp, impactDe, duree, enrouler, racineA, versMonde } from './corps.js';
-import { creerBalle, pasBalle, antiBlocage, poserBalle } from './ballon.js';
+import { creerBalle, pasBalle, antiBlocage, poserBalle, avantChoc, apresChoc } from './ballon.js';
 import { adversaireProche, attendreControle, enPrise, lacherPrise, laisserVenir, oublierControles, pasPourLui, pasPrise, preparerPrises, pasConduite, pasControle, peutControler, demanderFrappe, pasDemande, chargerArret, conduitEncore, feindreTir, pasFrappe, porteur, vaJouer, pasAnticipation, estFrappe, gestePrise, prendreBalle, rouler, programmer, pasProgramme, marquerTouche, vitesseTouche, amortir, poserPied, noterVeut, annulerTouche, chasser, rencontre, donnerVif } from './gestes.js';
 import { pasCorpsACorps, desequilibrer, demeler, balleCorps, preparerContres } from './contacts.js';
 import { demanderTacle, pasTacle } from './tacles.js';
@@ -61,7 +61,10 @@ import { ouvrirArret, placerCorner, placerGardienCorner, placerTireur, viserArre
 import { pasIADuel } from './duel.js';
 import { AUTO, cadrer, suivreSeul } from './defense.js';
 import { USURE, majUsure, oublierUsure, usureVide } from './usure.js';
+import { allerLaPrendre, rencontrer, rouleAuSol } from './vision.js';
+import { regarder } from './appels.js';
 import { basculerGardien, gardienDe, mainsVides, tientGardien } from './main-gardien.js';
+import { FETE, fermerFete, ouvrirFete, pasFete } from './fete.js';
 import { pasBouclier, protegeAuto } from './bouclier.js';
 import { demanderFigure, demanderGeste, pasDribble, pasFigure, finFigure, figurePerdue, credule } from './dribbles.js';
 import { FIGURES } from './figures.js';
@@ -92,6 +95,7 @@ export function creerMonde({ graine = 1, duree = JEU.duree, humains = [true, fal
   const m = {
     graine, t: 0, pas: 0, duree,
     phase: 'attente', phaseT: 0, score: [0, 0], reste: duree, buteur: null, butEquipe: null, fetee: false, attente: 0,
+    fete: null,               // (23/12) la fête du but en cours (sim/fete.js)
     joueurs, balle: creerBalle(),
     humains: [...humains], aides: [...aides],
     controle: [null, null],   // le joueur que joue chaque humain (index), null pour l'IA
@@ -241,6 +245,7 @@ export function engagement(m, e) {
     m.controle[eq] = eq === e ? porteurE.i : m.joueurs.find((j) => j.e === eq && j.role === 'A').i;
   }
   for (const G of m.mainG) { G.on = false; G.loin = 0; }
+  fermerFete(m);
   oublierUsure(m); m.lacheT[0] = m.lacheT[1] = -9;
   m.buteur = null;
   m.avantage = null; m.arret = null; m.coin = null; m.ecart = null; m.hors = null; m.passes.length = 0;
@@ -1049,6 +1054,11 @@ function chocBalle(m, genre, f) {
 
 /** Un pas de simulation. entrees : [intention | null, intention | null] pour les humains des deux équipes. */
 export function pas(m, entrees = null) {
+  avantChoc(m.balle);
+  avancerMonde(m, entrees);
+  apresChoc(m.balle, m.t); // (23/12) un choc du ballon se voit à sa forme (ballon.js, ecraser)
+}
+function avancerMonde(m, entrees) {
   poserTerrain(m.terrain);
   m.t += PAS; m.pas++;
   const b = m.balle;
@@ -1063,7 +1073,9 @@ export function pas(m, entrees = null) {
     return;
   }
   if (m.phase === 'but' || m.phase === 'fin') {
-    for (const j of m.joueurs) { intentionVide(j.int); j.int.regard = b.p; pasMort(m, j); }
+    for (const j of m.joueurs) { intentionVide(j.int); j.int.regard = b.p; }
+    pasFete(m); // (23/12) le buteur court, les autres le rejoignent ou repartent
+    for (const j of m.joueurs) pasMort(m, j);
     // (pendant le ralenti du but et la fin, les corps se démêlent aussi : personne ne se fond dans un autre)
     demeler(m);
     for (const j of m.joueurs) borner(j);
@@ -1073,7 +1085,7 @@ export function pas(m, entrees = null) {
       m.phaseT -= PAS;
       // (22/12) un buteur encore en l'air ou au sol (ciseau, retourné, tête plongeante) se relève d'abord, et la pause l'attend :
       // il se retrouvait debout, à fêter, d'un coup
-      const B = m.buteur != null && !m.fetee ? m.joueurs[m.buteur] : null, couche = !!B && (B.mode === 'sol' || B.mode === 'releve' || (B.mode === 'geste' && B.g?.donnees?.tombe != null));
+      const B = m.buteur != null && !m.fetee && !m.fete ? m.joueurs[m.buteur] : null, couche = !!B && (B.mode === 'sol' || B.mode === 'releve' || (B.mode === 'geste' && B.g?.donnees?.tombe != null));
       if (couche && m.phaseT < JEU.butFete && m.attente < 3) { m.phaseT += PAS; m.attente += PAS; }
       if (B && !couche && m.phaseT <= JEU.butPause - 0.35) {
         const j = B; m.fetee = true;
@@ -1100,6 +1112,7 @@ export function pas(m, entrees = null) {
   for (const e of [0, 1]) {
     const src = m.humains[e] ? entrees?.[e] : null;
     m.renfort[e] = !!src?.renfort; m.sortie[e] = !!src?.sortie;
+    if (m.humains[e]) regarder(m, e, src); // (23/12) le partenaire que le porteur regarde fait un appel
     if (src?.changer) changerJoueur(m, e, src.changer === true ? null : src.changer);
     if (src?.action?.type === 'gardien') basculerGardien(m, e); // (23/12) prendre son gardien, ou le rendre
     // (bola-app#32, lot B) la croix de la manette (1 2 3 au clavier) : le plan de l'équipe
@@ -1182,8 +1195,12 @@ export function pas(m, entrees = null) {
         }
       }
       if (!p && b.recepteur === j.i) {
-        const itE = entrees[e], repos = (itE.allure ?? 0) < 0.25;
-        const r = auDevant(m, j);
+        const itE = entrees[e];
+        // (23/12) le stick est encore là où il était pour la passe : le pouce n'a pas bougé, il ne demande rien au receveur
+        if (j.pouce && (m.t - j.pouce.t > 0.6 || (itE.dx ?? 0) * j.pouce.dx + (itE.dz ?? 0) * j.pouce.dz < 0.8 * hypot(itE.dx ?? 0, itE.dz ?? 0) * hypot(j.pouce.dx, j.pouce.dz))) j.pouce = null;
+        const repos = (itE.allure ?? 0) < 0.25 || !!j.pouce;
+        // (23/12) au sol, il va la prendre là où elle est servie, dans sa course (vision.js) ; en l'air, là où elle retombe
+        const sol = rouleAuSol(b), r = (sol ? rencontrer(m, j) : null) ?? auDevant(m, j);
         if (r) {
           const dx = r.x - j.p.x, dz = r.z - j.p.z, d = hypot(dx, dz);
           const contre = !repos && (d < 1e-6 || ((itE.dx ?? 0) * dx + (itE.dz ?? 0) * dz) / d < -0.35 || m.aides[e] < 1);
@@ -1192,8 +1209,8 @@ export function pas(m, entrees = null) {
           if (contre && m.aides[e] >= 1 && laisserVenir(m, j, itE)) j.recuT = m.t;
           else if (repos || m.t - (j.recuT ?? -9) < JEU.regul.reprendre) {
             const sp = itE.sprint ?? 0;
-            aller(j, j.int, r.x, r.z, 7); j.int.regard = b.p; j.int.vaBalle = true;
-            if (!repos) j.int.sprint = Math.max(j.int.sprint ?? 0, sp);
+            if (!sol || !allerLaPrendre(m, j, j.int)) { aller(j, j.int, r.x, r.z, 7); if (!repos) j.int.sprint = Math.max(j.int.sprint ?? 0, sp); }
+            j.int.regard = b.p; j.int.vaBalle = true;
           }
         }
       }
@@ -1353,7 +1370,7 @@ function but(m, e) {
   const d = b.dernier != null ? m.joueurs[b.dernier] : null;
   const tireur = d && d.e === e ? d : m.joueurs.find((j) => j.e === e && j.role === 'A');
   m.buteur = tireur.i; m.butEquipe = e; m.fetee = false; m.attente = 0;
-  m.phase = 'but'; m.phaseT = JEU.butPause;
+  m.phase = 'but'; m.phaseT = ouvrirFete(m, tireur) ? FETE.max : JEU.butPause; // (dans la rue, le geste sur place d'avant)
   b.tir = null; b.recepteur = null; b.possesseur = null;
   m.avantage = null; m.ecart = null;
   m.ev('but', { e, j: tireur.i });
@@ -1394,7 +1411,7 @@ function pasMiTemps(m) {
 }
 
 function fin(m) {
-  m.phase = 'fin';
+  m.phase = 'fin'; fermerFete(m);
   const gagne = m.score[0] > m.score[1] ? 0 : m.score[1] > m.score[0] ? 1 : -1;
   for (const j of m.joueurs) {
     // (correctifs #26 : les corps freinent sur leurs appuis, pasCorps de la phase « fin », au lieu de s'arrêter net :

@@ -27,8 +27,12 @@ export const GARDE = {
   pied: 0.5, lance: 1.2,       // … et celle du pied qui va prendre un freinage de plus de 1,2 m/s
 };
 
-/** Les foulées par seconde en garde à la vitesse v : deux pas par foulée, courts ; aucune à l'arrêt. */
-export const cadenceGarde = (v) => (1.7 + 0.42 * v) * Math.min(1, v / 0.4);
+/**
+ * Les foulées par seconde en garde à la vitesse v : deux pas par foulée, courts ; aucune à l'arrêt. (23/12) Elles ne montent plus
+ * au-delà de 2,6 m/s : celui qui se met en garde en pleine course freine à petits pas vifs, il ne pédale pas (4,6 foulées par
+ * seconde à 7 m/s : la cuisse passait devant en deux images).
+ */
+export const cadenceGarde = (v) => (1.7 + 0.42 * Math.min(v, 2.6)) * Math.min(1, v / 0.4);
 /** La pose du pied droit dans la foulée (0 : celle du gauche) ; lat : 1 quand il va vers sa gauche, -1 vers sa droite, 0 droit. */
 export const decalageGarde = (lat) => 0.5 - 0.12 * lat * Math.abs(lat);
 

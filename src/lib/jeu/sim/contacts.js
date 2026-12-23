@@ -94,11 +94,13 @@ function ecarter(A, B, nx, nz, corr, pa, pb) {
 
 /** Deux passes de plus sur les positions seules : trois corps serrés (contre un panneau) se démêlent ensemble. */
 export function demeler(m) {
-  const J = m.joueurs, rr = 2 * C.rayon;
+  const J = m.joueurs;
   for (let it = 0; it < 2; it++) for (let a = 0; a < J.length; a++) for (let c = a + 1; c < J.length; c++) {
     const A = J[a], B = J[c];
     if (A.absent || B.absent || A.mode === 'sol' || B.mode === 'sol' || A.mode === 'releve' || B.mode === 'releve') continue;
     let nx = B.p.x - A.p.x, nz = B.p.z - A.p.z;
+    // (23/12 : deux partenaires qui se prennent dans les bras se serrent plus près, sim/fete.js)
+    const rr = A.serre && B.e === A.e ? A.serre + (B.serre ?? A.serre) : B.serre && B.e === A.e ? 2 * B.serre : 2 * C.rayon;
     const d = hypot(nx, nz);
     if (d >= rr || d < 1e-6) continue;
     nx /= d; nz /= d;

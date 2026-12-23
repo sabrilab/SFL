@@ -15,6 +15,7 @@
 import { CORPS } from './constantes.js';
 import { NEUTRE, caractere } from './caractere.js';
 import { ORDRE_DISPOSITIFS, ORDRE_PLANS, choisirPlan, choisirDispositif } from './tactique.js';
+import { passerFete } from './fete.js';
 import { hypot } from './maths.js';
 
 /** Au-dessus, il est frais. */
@@ -83,7 +84,7 @@ export function entraineur(m, e, seuil) {
 }
 
 /**
- * Un ordre d'un humain pour son équipe : { changement: [a, b] }, { dispositif }, { plan }, { pret } (la mi-temps). Il peut
+ * Un ordre d'un humain pour son équipe : { changement: [a, b] }, { dispositif }, { plan }, { pret } (la mi-temps), { passer } (la fête d'un but). Il peut
  * venir d'un autre appareil : ce qui n'existe pas est ignoré.
  */
 export function ordonner(m, e, o) {
@@ -92,4 +93,5 @@ export function ordonner(m, e, o) {
   if (ORDRE_DISPOSITIFS.includes(o.dispositif)) choisirDispositif(m, e, o.dispositif);
   if (ORDRE_PLANS.includes(o.plan)) choisirPlan(m, e, o.plan);
   if (o.pret && m.phase === 'mitemps') m.pret[e] = true;
+  if (o.passer && m.phase === 'but') passerFete(m, e); // (23/12) il a assez vu la fête du but
 }
