@@ -19,7 +19,7 @@
 import { useEffect, useRef, useState } from "react";
 
 export const CLE_AVATAR = "bola27.avatar";
-export type Apparence = Record<string, string | number>;
+export type Apparence = Record<string, string | number>; // et `photo`, le visage pris sur la photo (visage-photo.js), que l'éditeur garde sans le lire
 type Champ = { type: "index" | "choix" | "nombre"; de?: string[]; min?: number; max?: number };
 type TetePate = {
   SCHEMA_APPARENCE: Record<string, Champ>;
@@ -39,6 +39,7 @@ type Lecteur = {
   lireVisage: (s: CanvasImageSource, W: number, H: number) => Promise<Visage | null>;
   cadreDuVisage: (v: Visage, g: ModPhoto["GUIDE"]) => { x: number; y: number; taille: number };
   portraitDe: (p: Visage["points"], w: number, h: number) => number[];
+  photoDe: (s: CanvasImageSource, v: Visage, barbe: string) => unknown;
 };
 type Plan = "tete" | "buste" | "corps";
 type Apercu = { montrer: (a: Apparence) => void; cadrer: (plan: Plan) => void; detruire: () => void };
@@ -101,12 +102,12 @@ export default function EditeurAvatar({ onFermer, onValider }: { onFermer: () =>
   // les modules du jeu, à la demande (three n'est chargé qu'ici et dans le match)
   useEffect(() => {
     let fini = false;
-    Promise.all([import("@/lib/jeu/tete-pate.js"), import("@/lib/jeu/avatar-photo.js"), import("@/lib/jeu/lecteur-visage.js"), import("@/lib/jeu/visage-mesures.js")]).then(([t, p, l, v]) => {
+    Promise.all([import("@/lib/jeu/tete-pate.js"), import("@/lib/jeu/avatar-photo.js"), import("@/lib/jeu/lecteur-visage.js"), import("@/lib/jeu/visage-mesures.js"), import("@/lib/jeu/visage-photo.js")]).then(([t, p, l, v, f]) => {
       if (fini) return;
       const T = t as unknown as TetePate;
       setTp(T);
       setMp(p as unknown as ModPhoto);
-      setLv({ ...l, ...v } as unknown as Lecteur);
+      setLv({ ...l, ...v, ...f } as unknown as Lecteur);
       const deja = lireAvatar();
       setGarde(!!deja);
       setApparence(T.normaliserApparence(deja ?? {}));
@@ -202,7 +203,7 @@ export default function EditeurAvatar({ onFermer, onValider }: { onFermer: () =>
         // banc (?banc) : la dernière analyse, lisible depuis la console
         if (new URLSearchParams(window.location.search).has("banc")) (window as unknown as { __bolaAvatar: unknown }).__bolaAvatar = { cadre, ...r };
         // le visage lu point par point donne tous les traits ; sans lui, la forme est devinée d'après les couleurs
-        const traits = visage && lv ? { forme: "ovale", joues: 0, machoire: 0, menton: 0, nez: 0, levres: 0, bouche: 0, regard: 0, portrait: lv.portraitDe(visage.points, visage.w, visage.h) } : {};
+        const traits = visage && lv ? { forme: "ovale", joues: 0, machoire: 0, menton: 0, nez: 0, levres: 0, bouche: 0, regard: 0, portrait: lv.portraitDe(visage.points, visage.w, visage.h), photo: lv.photoDe(source, visage, String(a.barbe ?? "aucune")) } : {};
         setApparence((avant) => tp.normaliserApparence({ ...a, ...traits, taille: avant?.taille ?? 0, carrure: avant?.carrure ?? 0 } as unknown as Apparence));
       } catch {
         setErreur("Photo illisible");

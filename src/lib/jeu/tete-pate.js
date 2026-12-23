@@ -75,6 +75,8 @@ export function normaliserApparence(a = {}) {
     // (15/12) la tête 3D de Tripo du joueur (tete-tripo.js), par son identifiant sur l'appareil : gardée telle quelle
     ...(typeof a.tete3d === 'string' && a.tete3d ? { tete3d: a.tete3d } : {}),
     ...(Array.isArray(a.portrait) ? { portrait: MESURES.map((_, i) => Math.round(borne(a.portrait[i], -450, 450))) } : {}),
+    // (23/12) le visage pris sur la photo (visage-photo.js) : { image, peau, forme, barbe } ; une autre barbe choisie ensuite efface celle de la photo
+    ...(a.photo?.image && Array.isArray(a.photo.forme) ? { photo: { ...a.photo, autreBarbe: !!a.photo.barbe && a.photo.barbe !== (a.barbe ?? 'aucune') } } : {}),
     ...(a.elle ? { elle: 1 } : {}), // (22/12) une joueuse : la silhouette de son corps (personnage.js)
   };
 }

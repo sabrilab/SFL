@@ -147,7 +147,17 @@ vec3 teint( vec3 q, inout float h ) { vec2 p = vec2( abs( q.x ), q.y ); float av
   float corde = trait2( p, vec2( 0.056, -0.020 ), vec2( 0.012, -0.112 ), 0.0075 ) * cou * smoothstep( -0.02, 0.0, q.z ), bord = trait2( p, vec2( 0.044, -0.026 ), vec2( 0.000, -0.108 ), 0.0100 ) * cou * smoothstep( -0.02, 0.0, q.z );
   k *= 1.0 - 0.36 * bord * vec3( 0.8, 1.0, 1.0 ); k *= 1.0 + 0.08 * corde; h += av * ( - 0.0006 * pli - 0.0009 * creuse ) + 0.0034 * corde; return k; }`;
 const PEAU_BASE = `${PART}
-vec3 c = uPeau * part; { float levre = 1.0 - smoothstep( 0.62, 0.80, part.g / max( part.r, 0.001 ) ); c *= teint( vRepos, hR ) * mix( vec3( 1.0 ), vec3( 0.86, 0.78, 0.80 ), levre ); } float s = grain( vRepos * vec3( 1500.0, 700.0, 1500.0 ) ), rase = rasC( vRepos, uRase.y ) * uRase.x, zb = zoneB( vRepos ) * ( uRase.w < 0.5 ? 1.0 : uRase.w < 1.5 ? smoothstep( 0.027, 0.018, abs( vRepos.x ) - 0.013 * smoothstep( -0.022, 0.022, vRepos.y ) ) : max( smoothstep( 0.024, 0.029, vRepos.y ) * smoothstep( 0.036, 0.026, abs( vRepos.x ) ), 0.62 * smoothstep( 0.013, 0.004, abs( vRepos.x ) - 0.25 * vRepos.y ) * smoothstep( 0.014, 0.009, vRepos.y ) ) ) * uRase.z;
+float zPhoto = 1.0; vec3 c = uPeau * part; { float levre = 1.0 - smoothstep( 0.62, 0.80, part.g / max( part.r, 0.001 ) ); float fv = 0.0;
+#ifdef VISAGE_PHOTO
+  // (23/12) son vrai visage, peint d'après la photo (visage-photo.js) ; sur les côtés et sous le menton il se fond dans la peau
+  vec2 kv = vec2( vRepos.x, max( vRepos.y, - 0.0200 ) ); vec3 vrai = texture2D( uVisage, vec2( ( kv.x + 0.08 ) / 0.16, ( kv.y + 0.045 ) / 0.2 ) ).rgb / 0.36;
+  fv = ( 1.0 - smoothstep( 0.057, 0.071, abs( vRepos.x ) ) ) * ( 1.0 - smoothstep( 0.128, 0.146, vRepos.y ) ) * smoothstep( 0.008, 0.044, vRepos.z ) * mix( smoothstep( 0.044, 0.066, vRepos.z ), 1.0, smoothstep( - 0.030, - 0.004, vRepos.y ) );
+  fv *= 1.0 - uAutreBarbe * ( 1.0 - smoothstep( 0.044, 0.054, vRepos.y ) );
+  c = mix( c * teint( vRepos, hR ) * mix( vec3( 1.0 ), vec3( 0.86, 0.78, 0.80 ), levre ), uPeau * vrai, fv ); zPhoto = 1.0 - fv;
+#else
+  c *= teint( vRepos, hR ) * mix( vec3( 1.0 ), vec3( 0.86, 0.78, 0.80 ), levre );
+#endif
+} float s = grain( vRepos * vec3( 1500.0, 700.0, 1500.0 ) ), rase = rasC( vRepos, uRase.y ) * uRase.x, zb = zoneB( vRepos ) * ( uRase.w < 0.5 ? 1.0 : uRase.w < 1.5 ? smoothstep( 0.027, 0.018, abs( vRepos.x ) - 0.013 * smoothstep( -0.022, 0.022, vRepos.y ) ) : max( smoothstep( 0.024, 0.029, vRepos.y ) * smoothstep( 0.036, 0.026, abs( vRepos.x ) ), 0.62 * smoothstep( 0.013, 0.004, abs( vRepos.x ) - 0.25 * vRepos.y ) * smoothstep( 0.014, 0.009, vRepos.y ) ) ) * uRase.z * zPhoto; rase *= zPhoto;
 c *= 0.97 + 0.06 * grain( vPose * 80.0 ); c *= vec3( pow( o, 0.45 ), pow( o, 0.58 ), pow( o, 0.62 ) ); float poilu = max( rase, zb ); c = mix( c, uPoil * ( 0.7 + 0.5 * s ), clamp( poilu * ( 0.86 + 0.28 * s ), 0.0, 1.0 ) ); diffuseColor.rgb = c; brillant = 1.0 + 0.7 * poilu + 2.0 * ( 1.0 - smoothstep( 0.30, 0.55, part.g / max( part.r, 0.001 ) ) );`; // (le dedans de la bouche ne luit pas)
 // (23/12, Bola : « juste la forme ») des masses unies : la lumière et les creux font le dessin, à peine un fil dans le sens de la mèche
 const POIL_BASE = `${PART}
@@ -173,11 +183,12 @@ function matiere(genre, code, U, { rugueux, tete = false, base = false, double =
     if (jeu) avant.call(m, s, r);
     Object.assign(s.uniforms, U); const types = Object.entries(U).map(([k, { value: v }]) => `uniform ${v?.isTexture || k === 'uNum' ? 'sampler2D' : v?.isColor || v?.isVector3 ? 'vec3' : v?.isVector4 ? 'vec4' : 'float'} ${k};`).join(' ');
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float aOmbre; varying vec3 vPose, vNPose; varying float vOmbre;' + (base ? ' attribute vec4 aPart; attribute vec3 aRepos; varying vec4 vPart; varying vec3 vRepos;' : '')).replace('#include <begin_vertex>', '#include <begin_vertex>\n\tvPose = position; vNPose = normal; ' + (base ? 'vPart = aPart; vRepos = aRepos; vOmbre = aPart.a;' : 'vOmbre = aOmbre;') + (!visage ? '' : genre === 'yeux' ? SUITE_YEUX : genre === 'peau' ? SUITE_PEAU : ''));
+    if (U.uVisage) s.fragmentShader = '#define VISAGE_PHOTO\n' + s.fragmentShader;
     if (visage) brancherVisage(s, visage, genre === 'yeux'); // (23/12) la bouche, les yeux, les sourcils bougent : la tête seulement
     s.fragmentShader = s.fragmentShader.replace('#include <map_pars_fragment>', `#include <map_pars_fragment>\n${types}${base ? ' varying vec4 vPart; varying vec3 vRepos;' : ''}${COMMUN}${LOGO}${base ? POILS + TEINT : ''}`).replace('#include <map_fragment>', code)
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nif ( hR != 0.0 ) normal = relief( normal, hR, faceDirection );').replace('#include <roughnessmap_fragment>', 'float roughnessFactor = clamp( roughness * brillant, 0.05, 1.0 );');
   };
-  m.customProgramCacheKey = () => `bola-sculpte-v17:${genre}:${tete}:${base}:${visage ? 'v' : ''}|${cle}`; return m;
+  m.customProgramCacheKey = () => `bola-sculpte-v17:${genre}:${tete}:${base}:${visage ? 'v' : ''}${U.uVisage ? 'p' : ''}|${cle}`; return m;
 }
 
 /** La sculpture légère, chargée une fois ; à attendre avant de bâtir un joueur (elle échoue : le modèle d'avant). */
@@ -206,7 +217,8 @@ export async function sculpterJoueur(corps, squelette, { dossier = DOSSIER_JEU, 
     delete G.tete; delete G.cheveux; const H = teteBola(base, B.A), uP = u(new THREE.Color(poil)), poils = { uPoil: uP, uPeau }, uRase = u(new THREE.Vector4(B.A.cheveux === 'chauve' ? 0 : 1, B.A.cheveux === 'rase' ? 1 : 0, { aucune: 0, ombre: 0.42, courte: 1, pleine: 1, bouc: 1, moustache: 1 }[B.A.barbe], { bouc: 1, moustache: 2 }[B.A.barbe] ?? 0)); for (const n of Object.keys(G)) G[n] = auGabarit(n, G[n], B.A.carrure);
     G.chair = une(`chair${Math.round(B.A.carrure * 4)}`, () => mergeGeometries([G.bras, G.jambe])); delete G.bras; delete G.jambe; Object.assign(G, H);
     const visage = corps.userData.visage = creerVisage(H.yeux.userData.oeil, H.tete); // (23/12) son visage à lui, que rendu/visage.js fait vivre
-    T.tete = matiereJ('peau', PEAU_BASE, { uPeau, uPoil: uP, uRase }, { rugueux: 0.52, base: true, douceur: 0.16, visage }); T.yeux = matiereJ('yeux', OEIL_BASE, { uIris: u(new THREE.Color(iris)) }, { rugueux: 0.10, base: true, visage });
+    const peint = B.A.photo ? await image(B.A.photo.image).catch(() => null) : null; // le visage peint d'après la photo
+    T.tete = matiereJ('peau', PEAU_BASE, { uPeau, uPoil: uP, uRase, ...(peint && { uVisage: u(peint), uAutreBarbe: u(B.A.photo.autreBarbe ? 1 : 0) }) }, { rugueux: 0.52, base: true, douceur: 0.16, visage }); T.yeux = matiereJ('yeux', OEIL_BASE, { uIris: u(new THREE.Color(iris)) }, { rugueux: 0.10, base: true, visage });
     T.poils = matiereJ('cheveux', POIL_BASE, poils, { rugueux: 0.55, base: true, visage }); T.lunettes = matiereJ('lunettes', MONTURE, { uTeinte: u(new THREE.Color(B.A.lunettes === 'epaisses' ? 0x0c0c0e : 0x6d6a64)) }, { rugueux: 0.28, base: true });
   } else G.yeux ??= une('yeux', () => globes(squelette));
   squelette.bones.forEach((b) => {
