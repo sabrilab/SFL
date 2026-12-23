@@ -3,6 +3,7 @@
 // quelqu'un, à partir de son apparence (tete-pate.js, SCHEMA_APPARENCE) : les couleurs, la coupe, la barbe et les lunettes sont des
 // pièces à poser ; la forme du visage, le nez, la bouche… sont une même déformation, appliquée à la tête et à tout ce qu'elle porte ;
 // la carrure élargit le corps et la tenue, autour des os. Tout est fait une fois, au chargement : rien par image.
+import { FORME_MOYENNE } from './forme-moyenne.js';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { normaliserApparence, MESURES } from './tete-pate.js';
@@ -61,12 +62,15 @@ function mesures(M, globe) {
 }
 
 /** La forme prise sur la photo (visage-photo.js, formeDe) : chaque endroit de la tête suit le point du visage le plus proche. */
-function moule(G, globe) {
+/** De combien les traits s'éloignent de la moyenne, en plus de la photo. */
+const CARACTERE = 0.85;
+function moule(forme, globe) {
+  const G = forme.map((v, i) => { const e = v - FORME_MOYENNE[i]; return v + (CARACTERE * e) / (1 + Math.abs(e) / 16); }); // (4 mm d'écart : la moitié de l'élan)
   const { nx, ny, x0, x1, y0, y1, pas } = GRILLE, lire = (x, y, o) => { const u = Math.max(0, Math.min(nx - 1.001, ((x - x0) / (x1 - x0)) * (nx - 1))), v = Math.max(0, Math.min(ny - 1.001, ((y - y0) / (y1 - y0)) * (ny - 1))), i = u | 0, j = v | 0, a = u - i, b = v - j; for (let k = 0; k < 3; k++) { const g = (p, q) => G[((j + q) * nx + i + p) * 3 + k]; o[k] = ((g(0, 0) * (1 - a) + g(1, 0) * a) * (1 - b) + (g(0, 1) * (1 - a) + g(1, 1) * a) * b) * pas; } return o; }, d = [0, 0, 0];
   return (p) => { if (globe) { const c = p[0] < 0 ? -1 : 1; lire(c * OEIL[0], OEIL[1], d); p[0] += d[0]; p[1] += d[1]; p[2] += d[2] * 0.5; return; }
     const av = lisse(p[2], -0.055, 0.045); lire(p[0], p[1], d);
     { // (passe 9, « les types de visages ») le contour va plus loin que la photo : un visage rond est franchement rond, un long franchement long
-      const c = p[0] < 0 ? -1 : 1, plus = (e, k) => (k * e) / (1 + Math.abs(e) / 0.013), bord = lisse(Math.abs(p[0]), 0.030, 0.062) * lisse(0.135 - p[1], 0, 0.045);
+      const c = p[0] < 0 ? -1 : 1, plus = (e, k) => (k * e) / (1 + Math.abs(e) / 0.013), bord = 0.75 * lisse(Math.abs(p[0]), 0.030, 0.062) * lisse(0.135 - p[1], 0, 0.045);
       d[0] += c * bord * plus(c * d[0] - 0.0022 * lisse(0.085 - p[1], 0, 0.03), 0.60); d[1] += lisse(0.030 - p[1], 0, 0.040) * plus(d[1] + 0.003, 0.35); } p[0] += d[0] * (0.35 + 0.65 * av); p[1] += d[1] * lisse(p[2], -0.03, 0.05); p[2] += d[2] * lisse(p[2], 0.0, 0.06); };
 }
 const EPAIS = { pleine: 0.0080, courte: 0.0030, bouc: 0.0025 };
