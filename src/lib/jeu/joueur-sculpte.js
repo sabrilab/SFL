@@ -198,7 +198,8 @@ c *= 0.97 + 0.06 * grain( vPose * 80.0 ); c *= vec3( pow( o, 0.45 ), pow( o, 0.5
 const POIL_BASE = `${PART}
 float fil = grain( vPose * vec3( 420.0, 110.0, 420.0 ) ), tr = vPart.b * 2.0 - 1.0, onde = 1.6 * grain( vPose * 130.0 ), net1 = smoothstep( 0.17, 0.05, fwidth( tr ) ); // les brins : des sillons qui suivent la mèche (vPart.b, coupes.py)
 float sil = ( 0.65 * sin( tr * 17.0 + onde ) + 0.35 * sin( tr * 34.0 + 2.3 * onde ) ) * net1 * smoothstep( 1.0, 0.80, abs( tr ) ), entre = smoothstep( 0.55, 1.0, abs( tr ) );
-vec3 c = uPoil * ( 0.34 + 0.86 * o * o ) * ( 0.88 + 0.24 * fil ) * ( 1.0 + 0.28 * sil ) * ( 1.0 - 0.38 * entre ); hR += 0.00015 * sil; brillant = 1.06 + 0.16 * fil - 0.10 * sil;
+vec3 c = uPoil * ( 0.34 + 0.86 * o * o ) * ( 0.88 + 0.24 * fil ) * ( 1.0 + 0.28 * sil ) * ( 1.0 - 0.38 * entre ); hR += 0.00022 * sil; brillant = 1.34 + 0.18 * fil - 0.16 * sil;
+{ float dosM = ( 1.0 - smoothstep( 0.0, 0.85, abs( tr ) ) ) * o, ciel = smoothstep( -0.10, 0.85, vNPose.y ); c += uPoil * vec3( 1.09, 1.0, 0.88 ) * dosM * ( 0.30 + 1.05 * ciel ) * ( 0.55 + 0.45 * sil + 0.35 * fil ); } // (24/12, « plastique ») satinés : le dos de chaque mèche prend une lumière chaude, brin par brin, au lieu d'un reflet dur
 if ( vPart.g < 0.5 ) { float g1 = grain( vRepos * vec3( 1500.0, 500.0, 1500.0 ) ), z = clamp( smoothstep( 0.12, 0.85, zoneB( vRepos ) ) * ( 0.92 + 0.20 * g1 ), 0.0, 1.0 ); c = mix( uPeau * 0.62, uPoil * ( 0.85 + 0.45 * g1 ), max( z, 0.55 ) ); brillant = 1.5; } // la barbe : elle naît de la peau
 if ( vPart.g > 0.88 ) { // le sourcil (24/12) : des poils debout près du nez, couchés vers la tempe, plus rares au bord et à la tête
   float X = abs( vRepos.x ), t = smoothstep( 0.010, 0.030, X ), a = mix( 1.15, 0.22, t ) - 0.55 * smoothstep( 0.040, 0.058, X ); vec2 q = vec2( X * cos( a ) + vRepos.y * sin( a ), vRepos.y * cos( a ) - X * sin( a ) );
@@ -231,7 +232,7 @@ function matiere(genre, code, U, { rugueux, tete = false, base = false, double =
 { float bordL = 1.0 - clamp( dot( normal, normalize( vViewPosition ) ), 0.0, 1.0 ); vec3 hautV = normalize( ( viewMatrix * vec4( 0.0, 1.0, 0.0, 0.0 ) ).xyz ); // le liseré de lumière des studios : il détache le joueur du fond
   totalEmissiveRadiance += ( 0.35 * diffuseColor.rgb + vec3( 0.040, 0.046, 0.058 ) ) * ${genre === 'yeux' ? '0.0' : genre === 'cheveux' ? '0.35' : '1.25'} * bordL * bordL * bordL * smoothstep( - 0.35, 0.55, dot( normal, hautV ) + 0.45 * abs( normal.x ) ) * faceDirection; }`).replace('#include <roughnessmap_fragment>', 'float roughnessFactor = clamp( roughness * brillant, 0.05, 1.0 );');
   };
-  m.customProgramCacheKey = () => `bola-sculpte-v34:${genre}:${tete}:${base}:${visage ? 'v' : ''}${U.uVisage ? 'p' : ''}|${cle}`; return m;
+  m.customProgramCacheKey = () => `bola-sculpte-v36:${genre}:${tete}:${base}:${visage ? 'v' : ''}${U.uVisage ? 'p' : ''}|${cle}`; return m;
 }
 
 /** La sculpture légère, chargée une fois ; à attendre avant de bâtir un joueur (elle échoue : le modèle d'avant). */
