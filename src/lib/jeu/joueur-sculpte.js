@@ -57,13 +57,18 @@ vec3 c = uPeau; float pr = fwidth( vPose.x ) + fwidth( vPose.y ) + fwidth( vPose
 #else
   c = mix( c, uPeau * vec3( 0.98, 0.78, 0.71 ), 0.55 * smoothstep( 0.745, 0.86, abs( vPose.x ) ) + 0.35 * creux( vPose.y - 0.515, 0.04 ) * step( vPose.y, 0.8 ) + 0.35 * creux( abs( vPose.x ) - 0.462, 0.025 ) );
 #endif
+#ifndef JEU
 c *= 0.94 + 0.12 * grain( vPose * 90.0 ); hR += 0.00007 * ( grain( vPose * 1500.0 ) - 0.5 ) * proche( pr );
+#endif
 #ifdef TETE
-  float noir = smoothstep( 0.45, 0.12, dot( c, vec3( 0.33 ) ) / dot( uPeau, vec3( 0.33 ) ) ) * step( vPose.y, 1.69 ), brin = grain( vPose * vec3( 1100.0, 260.0, 700.0 ) + 7.0 * grain( vPose * 130.0 ) );
+  float noir = smoothstep( 0.45, 0.12, dot( c, vec3( 0.33 ) ) / dot( uPeau, vec3( 0.33 ) ) ) * step( vPose.y, 1.69 ), brin = noir > 0.01 ? grain( vPose * vec3( 1100.0, 260.0, 700.0 ) + 7.0 * grain( vPose * 130.0 ) ) : 0.5;
   c *= mix( 1.0, 0.55 + 0.95 * brin, noir ); hR += 0.00035 * brin * noir * proche( pr * 0.5 );
 #endif
 float o = clamp( vOmbre, 0.0, 1.0 ); c *= vec3( pow( o, 0.32 ), pow( o, 0.62 ), pow( o, 0.74 ) );
-diffuseColor.rgb = c; brillant = 0.9 + 0.2 * grain( vPose * 300.0 );
+diffuseColor.rgb = c;
+#ifndef JEU
+  brillant = 0.9 + 0.2 * grain( vPose * 300.0 ); // (le grain de la peau : la sculpture fine seulement, un téléphone ne le montre pas)
+#endif
 #ifdef TETE
   brillant *= 1.0 + 0.55 * noir;
 #endif`;
@@ -105,6 +110,7 @@ function matiere(genre, code, U, { rugueux, tete = false, double = false, douceu
   const m = new (jeu ? THREE.MeshStandardMaterial : THREE.MeshPhysicalMaterial)({ color: 0xffffff, roughness: rugueux, metalness: 0, side: double ? THREE.DoubleSide : THREE.FrontSide });
   if (douceur && !jeu) { m.sheen = douceur; m.sheenRoughness = 0.45; m.sheenColor = new THREE.Color(genre === 'peau' ? 0xff9a72 : 0xffffff); }
   if (tete) m.defines = { ...m.defines, TETE: '' };
+  if (jeu) m.defines = { ...m.defines, JEU: '' };
   if (jeu) eclairer(m, LUMIERE[genre] ?? 'tissu'); // la lumière des stades (rendu/lumiere.js), comme les crampons et les têtes
   const avant = m.onBeforeCompile, cle = jeu ? m.customProgramCacheKey() : '';
   m.onBeforeCompile = (s, r) => {
@@ -114,7 +120,7 @@ function matiere(genre, code, U, { rugueux, tete = false, double = false, douceu
     s.fragmentShader = s.fragmentShader.replace('#include <map_pars_fragment>', `#include <map_pars_fragment>\n${types}${COMMUN}${LOGO}`).replace('#include <map_fragment>', code)
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nif ( hR != 0.0 ) normal = relief( normal, hR, faceDirection );').replace('#include <roughnessmap_fragment>', 'float roughnessFactor = clamp( roughness * brillant, 0.05, 1.0 );');
   };
-  m.customProgramCacheKey = () => `bola-sculpte-v4:${genre}:${tete}|${cle}`; return m;
+  m.customProgramCacheKey = () => `bola-sculpte-v5:${genre}:${tete}|${cle}`; return m;
 }
 
 /** La sculpture légère, chargée une fois ; à attendre avant de bâtir un joueur (elle échoue : le modèle d'avant). */
