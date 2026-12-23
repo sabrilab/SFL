@@ -107,8 +107,8 @@ export const FETE_TELE = { w: 8, wZoom: 3.4, large: { voit: 3.1, serre: 15, tete
  * taille, tourné vers l'air qu'il a devant lui, au nombre d'or de l'image (tiers, part de la demi-largeur : 0,236 = 0,618 de l'écran).
  */
 export const COUPE_TELE = { large: { voit: 1.95, serre: 12, tete: 0.62 }, debout: { voit: 2.75, serre: 20, tete: 0.4 }, avance: 0.07, tourne: 0.09, tiers: 0.236 };
-/** (23/12) Le cadre du check, au coup de sifflet final (sim/final.js) : deux joueurs de profil, au milieu ; au téléphone tenu droit, de plus loin pour les avoir tous les deux. */
-export const CHECK_TELE = { large: { voit: 2.05, serre: 14, tete: 0.62 }, debout: { voit: 3.3, serre: 24, tete: 0.4 }, avance: 0.09, tourne: 0.13, tiers: 0 };
+/** (23/12) Le cadre du check, au coup de sifflet final (sim/final.js) : deux joueurs de trois quarts, au milieu, sous le tableau et le nom ; au téléphone tenu droit, de plus loin pour les avoir tous les deux. */
+export const CHECK_TELE = { large: { voit: 2.05, serre: 14, tete: 0.44 }, debout: { voit: 3.3, serre: 24, tete: 0.4 }, avance: 0.09, tourne: 0.13, tiers: 0 };
 /** Après un plan de coupe, ou quand la balle est reposée loin : la télé rouvre serrée (part de sa distance), puis s'élargit. */
 const ROUVRE = 0.74;
 

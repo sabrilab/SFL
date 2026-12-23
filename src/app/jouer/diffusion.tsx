@@ -50,7 +50,6 @@ export type Annonce =
   | { n: number; type: "arret"; j: number; e: number }
   | { n: number; type: "poteau"; j: number | null; e: number | null }
   | { n: number; type: "minute" }
-  | { n: number; type: "fin" }
   | { n: number; type: "changement"; e: number; entrent: string[]; sortent: string[] };
 export type But = { j: number; e: number; passeur: number | null; joue: number; score: [number, number]; P: FicheJoueur; passeurP: FicheJoueur | null; gardienP: FicheJoueur };
 export type MatchDiffusion = { joueursProfils: FicheJoueur[]; portrait: (P: FicheJoueur) => string | null; moi: number };
@@ -193,7 +192,6 @@ function texteAnnonce(a: Annonce, P: FicheJoueur[]): { mot: string; qui?: string
   if (a.type === "changement") return { mot: `▲ ${a.entrent.join(", ")}`, qui: `▼ ${a.sortent.join(", ")}`, e: a.e };
   if (a.type === "poteau") return { mot: "Poteau", e: a.e ?? undefined };
   if (a.type === "minute") return { mot: "Dernière minute" };
-  if (a.type === "fin") return { mot: "Terminé" };
   return null;
 }
 

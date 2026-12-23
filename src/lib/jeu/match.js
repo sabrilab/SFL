@@ -969,7 +969,7 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, equ
       const tot = fait.balle[0] + fait.balle[1], pn = tot ? Math.round((100 * fait.balle[0]) / tot) : 50;
       etat.fiche = { possession: [pn, 100 - pn], frappes: [...fait.frappes], reprises: [...fait.reprises], arrets: [...fait.arrets] };
     }
-    if (changePhase && phase === 'sifflet') { pause = false; etat.pause = false; annoncer({ type: 'fin' }, 0); }
+    if (changePhase && phase === 'sifflet') { pause = false; etat.pause = false; }
     if (changePhase && phase === 'fin') { manettes.mode('repos'); pause = false; etat.pause = false; if (demo) demoFin = performance.now(); }
     // (lot B) en « IA contre IA », un nouveau match part 8 s après la fin (le mode démonstration d'un stream)
     if (demo && M.phase === 'fin' && demoFin && performance.now() - demoFin > 8000) { demoFin = 0; lancerDemo(); return; }

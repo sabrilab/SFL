@@ -582,7 +582,7 @@ export default function JouerPage() {
             arrive au coup d'envoi (pas pendant l'habillage de l'avant-match) */}
         {etat && enJeu && !etat.ralenti && !(phase === "intro" && !reduit) && (
           <div className="absolute left-1/2 top-[calc(env(safe-area-inset-top)+10px)] -translate-x-1/2">
-            <BandeauScore noirs={etat.noirs} blancs={etat.blancs} reste={chrono(etat.reste)} annonce={etat.annonce ?? null} P={jeuCine?.joueursProfils ?? []} />
+            <BandeauScore noirs={etat.noirs} blancs={etat.blancs} reste={phase === "sifflet" ? "FIN" : chrono(etat.reste)} annonce={etat.annonce ?? null} P={jeuCine?.joueursProfils ?? []} />
           </div>
         )}
         {/* l'élan : trois crans par équipe sous le tableau (Noirs à gauche, Blancs à droite), qui se remplissent vers

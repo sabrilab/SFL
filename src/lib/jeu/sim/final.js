@@ -88,13 +88,13 @@ function placer(m, T, P) {
     if (c0 >= mieux) continue;
     const s = la > 0.4 ? 1 / la : 0, h = atan2(bx / lb - ax * s, bz / lb - az * s);
     // (de trois quarts, devant celui qu'on montre et à sa gauche : sa tête passe à droite de l'autre, on voit son visage par-dessus son épaule)
-    for (const g of [1, -1]) for (const a of [40, 52, 64]) {
+    for (const g of [1, -1]) for (const a of [38, 48, 58]) {
       const b = h + g * a * DEG, vx = sin(b), vz = cos(b), cx = x + vx * FINAL.d, cz = z + vz * FINAL.d;
       if (!tientLa(cx, cz)) continue;
       let c = c0 + (g < 0 ? 0.5 : 0) + 0.12 * m.rng.fetes.u() + (F ? 1.2 * clamp((1.9 - ecart(cx, cz, x, z, F.fx, F.fz)) / 0.8, 0, 1) : 0);
       for (const o of m.joueurs) if (o !== A && o !== B && !o.absent) c += 0.8 * clamp((1.3 - ecart(cx, cz, x, z, o.p.x, o.p.z)) / 0.8, 0, 1);
       if (dehors) c += 0.4 * (0.5 - 0.5 * (vx * SOLEIL.x + vz * SOLEIL.z));
-      if (c < mieux) { mieux = c; P.x = x; P.z = z; P.h = h; P.cx = cx; P.cz = cz; P.cote = P.u < 0.5 ? 1 : -1; }
+      if (c < mieux) { mieux = c; P.x = x; P.z = z; P.h = h; P.cx = cx; P.cz = cz; P.cote = -g; } // (elle tourne vers son visage)
     }
   }
   return mieux < Infinity;
@@ -113,7 +113,7 @@ function apparier(m, T) {
       const pres = F ? 0.8 * clamp(5 - hypot(a.p.x - F.fx, a.p.z - F.fz), 0, 5) : 0;
       for (const b of B) { const c = hypot(a.p.x - b.p.x, a.p.z - b.p.z) + pres; if (c < mieux) { mieux = c; q = a; w = b; } }
     }
-    const n = T.paires.length, P = { a: q.i, b: w.i, x: 0, z: 0, h: 0, cx: 0, cz: 0, cote: 1, etape: 0, t1: 0, ux: 0, uz: 0, mx: 0, mz: 0, part: T.t + 0.5 * n + 0.3 * m.rng.fetes.u(), u: m.rng.fetes.u() };
+    const n = T.paires.length, P = { a: q.i, b: w.i, x: 0, z: 0, h: 0, cx: 0, cz: 0, cote: 1, etape: 0, t1: 0, ux: 0, uz: 0, mx: 0, mz: 0, part: T.t + 0.5 * n + 0.3 * m.rng.fetes.u() };
     A.splice(A.indexOf(q), 1); B.splice(B.indexOf(w), 1);
     if (!placer(m, T, P)) continue;
     q.check = w.check = P; T.paires.push(P);
