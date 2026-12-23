@@ -14,6 +14,9 @@ def reduire(o, k, **options):
     """Moins de points, mais la lumière du modèle fin : chaque point gardé reprend la normale de la surface d'avant."""
     if k >= 1: return o
     n = np.empty(len(o.data.vertices) * 3); o.data.vertices.foreach_get('normal', n); n = n.reshape(-1, 3); X = [tuple(p.vertices) for p in o.data.polygons]; Q = points(o); T = BVHTree.FromPolygons([tuple(p) for p in Q], X)
+    E = np.array([e.vertices[:] for e in o.data.edges])                        # la lumière d'une mèche pleine : sans les petites facettes du volume
+    for _ in range(6):
+        s = n * 1.; [np.add.at(s, E[:, i], n[E[:, 1 - i]]) for i in (0, 1)]; n = s / (np.linalg.norm(s, axis=1, keepdims=True) + 1e-12)
     m = o.modifiers.new('d', 'DECIMATE'); m.ratio = k; [setattr(m, a, v) for a, v in options.items()]; appliquer(o); r = []; m = np.empty(len(o.data.vertices) * 3); o.data.vertices.foreach_get('normal', m); m = m.reshape(-1, 3)
     for p, q in zip(points(o), m):
         h, _, f, _ = T.find_nearest(Vector(p)); s = X[f]; w = 1 / (np.linalg.norm(Q[list(s)] - np.array(h), axis=1) + 1e-6); v = w @ n[list(s)]; v /= np.linalg.norm(v) + 1e-12; r.append(v if v @ q > .2 else q)
@@ -91,7 +94,7 @@ def meche(t, n=1700, graine=4):
     """Coiffé en arrière, de larges mèches couchées (l'image de Bola)."""
     r = np.random.default_rng(graine); T = arbre(t); f = lambda x, y, z: (.0105 + .006 * lisse(z, .02, .07)) * lisse(y - ligne(x, z), 0, .008) * lisse(y, .126, .170); P, _ = semer(t, 85, lambda x, y, z: (y > ligne(x, z) + .003) * (y > .148), graine, .0105)
     return masse('meche', t, [calotte(t, f)] + [coiffer(T, p, lambda K, u: (.45 * K[0] / .06 + .10, .25 * lisse(K[2], .04, .09), -1.), r.uniform(.055, .080) * (.55 + .45 * lisse(-p[1], -.06, .01)), lambda u: (.0085 + .0125 * lisse(-p[1], .02, .08) * math.sin(math.pi * min(1, .15 + u * .8))) * (1 - .55 * u * lisse(p[1], -.02, .03)), 11, rayon=r.uniform(.0066, .0088)) for p in P], n, .0020, 3, -.0008)
-def boucle(t, n=3000, graine=5):
+def boucle(t, n=4400, graine=5):
     """De grosses mèches souples et ondulées, qui partent de l'épi ; dégradées sur les côtés (l'image de Bola)."""
     r = np.random.default_rng(graine); T = arbre(t); f = lambda x, y, z: (.0100 + .0050 * lisse(y, .175, .200)) * lisse(y - ligne(x, z), 0, .008) * lisse(y, .126, .160)
     P, _ = semer(t, 150, lambda x, y, z: dessus(x, y, z) * (y > .146 - .012 * lisse(-z, 0, .05)), graine, .0104); L = [calotte(t, f)]
@@ -100,7 +103,7 @@ def boucle(t, n=3000, graine=5):
         def sens(K, u, a=a, o=o, g=g):
             dx, dz = K[0] - .008, K[2] + .012; h = np.hypot(dx, dz) + 1e-6; q = a + g * math.sin(o + 5.2 * u); c, i = math.cos(q), math.sin(q); m = min(1, h / .030); return ((dx * c - dz * i) / h * m + (1 - m) * .7, -.25, (dx * i + dz * c) / h * m + (1 - m) * .7)
         L.append(coiffer(T, p, sens, r.uniform(.026, .038) * e * (1 - .38 * float(lisse(J[2], .035, .070))), lambda u, e=e, k=r.uniform(.8, 1.3) + .35 * float(lisse(J[2], .035, .070)): e * (.0085 + .0095 * k * math.sin(math.pi * min(1, .18 + .80 * u))), 11, rayon=r.uniform(.0056, .0074) * e, bout=.34, bas=.128 + .024 * float(lisse(J[2], .025, .055)) - .022 * float(lisse(-J[2], .02, .05))))
-    return masse('boucle', t, L, n, .0017, 3, ile=900)
+    return masse('boucle', t, L, n, .0017, 9, ile=900)
 def frise(t, n=4600, graine=21):
     """De grandes boucles en volume, qui débordent des tempes."""
     r = np.random.default_rng(graine); T = arbre(t); f = lambda x, y, z: .0200 * lisse(y - ligne(x, z), 0, .020) * lisse(y, .075, .150); P, N = semer(t, 150, lambda x, y, z: (y > ligne(x, z) + .008) * (y > .098), graine, .0112); L = [calotte(t, f)]

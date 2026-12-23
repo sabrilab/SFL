@@ -64,7 +64,7 @@ vec3 c = uPeau; float pr = fwidth( vPose.x ) + fwidth( vPose.y ) + fwidth( vPose
   // les muscles peints : le sillon du biceps, le pli du coude, le long de l'avant-bras ; le dessous du bras plus sombre
   { float X = abs( vPose.x ), an = atan( vPose.y - 1.419, vPose.z + 0.037 ), br = step( 1.2, vPose.y ), ht = smoothstep( 0.31, 0.34, X ) * smoothstep( 0.455, 0.42, X ), av = smoothstep( 0.465, 0.495, X ) * smoothstep( 0.66, 0.58, X );
     float s = ht * ( 0.20 * creux( an - 1.45, 0.30 ) + 0.22 * creux( an + 1.05, 0.40 ) ) + av * ( 0.18 * creux( an - 1.70 - 1.2 * ( X - 0.52 ), 0.20 ) + 0.16 * creux( an + 0.55, 0.28 ) ) + 0.18 * creux( X - 0.452, 0.007 ) * creux( an - 0.15, 0.8 ) + 0.20 * creux( X - 0.462, 0.020 ) * creux( an - 1.5, 0.5 ) + 0.26 * smoothstep( 0.385, 0.325, X );
-    c *= 1.0 - br * s * vec3( 0.72, 1.0, 1.06 ); }
+    c *= 1.0 - br * min( 1.55 * s, 0.6 ) * vec3( 0.70, 1.0, 1.06 ); }
 #endif
 #ifndef JEU
 c *= 0.94 + 0.12 * grain( vPose * 90.0 ); hR += 0.00007 * ( grain( vPose * 1500.0 ) - 0.5 ) * proche( pr );
@@ -161,26 +161,26 @@ float zPhoto = 1.0, pat = 1.0, poilP = 0.0; vec3 c = uPeau * part; { float levre
   fv = ( 1.0 - smoothstep( 0.057, 0.071, abs( vRepos.x ) ) ) * ( 1.0 - smoothstep( 0.128, 0.146, vRepos.y ) ) * smoothstep( 0.008, 0.044, vRepos.z ) * mix( smoothstep( 0.044, 0.066, vRepos.z ), 1.0, smoothstep( - 0.030, - 0.004, vRepos.y ) );
   fv *= 1.0 - uAutreBarbe * ( 1.0 - smoothstep( 0.044, 0.054, vRepos.y ) );
   // (23/12, passe 7) la barbe et les sourcils : un bord net, comme sculpté, à la place du flou de la photo
-  { float X = abs( vRepos.x ), Y = vRepos.y, Lv = dot( mix( vrai, doux, 0.65 ), vec3( 0.30, 0.59, 0.11 ) ), g2 = grain( vRepos * vec3( 1100.0, 500.0, 1100.0 ) ); vec2 le = vec2( vRepos.x / 0.0290, ( Y - 0.0232 ) / 0.0098 );
+  { float X = abs( vRepos.x ), Y = vRepos.y, Lv = dot( mix( vrai, doux, 0.85 ), vec3( 0.30, 0.59, 0.11 ) ), g2 = grain( vRepos * vec3( 1100.0, 500.0, 1100.0 ) ); vec2 le = vec2( vRepos.x / 0.0290, ( Y - 0.0232 ) / 0.0098 );
     float zs = smoothstep( 0.1035, 0.1070, Y ) * smoothstep( 0.0050, 0.0090, X ) * smoothstep( 0.1300, 0.1260, Y + 0.0080 * smoothstep( 0.042, 0.053, X ) ) * smoothstep( 0.0600, 0.0560, X ), zm = smoothstep( 0.0475, 0.0430, Y ) * smoothstep( 0.80, 1.15, dot( le, le ) ) * ( 1.0 - uAutreBarbe );
     float mach = dot( texture2D( uVisage, vec2( ( sign( vRepos.x ) * 0.0540 + 0.08 ) / 0.16, ( 0.0240 + 0.045 ) / 0.2 ) ).rgb / 0.36, vec3( 0.30, 0.59, 0.11 ) );
     float dru = smoothstep( 0.80, 0.45, mach ), fournie = step( 0.6, uRase.z ) * step( uRase.w, 0.5 ) * smoothstep( 0.25, 0.60, dru ), sous = smoothstep( 0.040, 0.050, X ) * smoothstep( 0.004, -0.008, Y ); zm *= mix( 1.0, fournie, smoothstep( 0.028, 0.040, X ) ) * ( 0.62 + 0.38 * step( 0.6, uRase.z ) ) * ( 1.0 - sous ); // (peu de barbe : l'ombre de la mâchoire n'en est pas une)
     { float sale = max( sous, max( ( 1.0 - fournie ) * smoothstep( 0.028, 0.040, X ) * smoothstep( 0.060, 0.048, Y ), smoothstep( 0.028, 0.036, X ) * smoothstep( 0.040, 0.047, Y ) * smoothstep( 0.090, 0.082, Y ) ) ); vrai = mix( vrai, vec3( 1.0, 0.97, 0.95 ) * mix( 1.0, min( Lv, 1.0 ), 0.22 ), 0.9 * sale ); }
-    float dens = smoothstep( 0.78, 0.36, Lv + 0.16 * ( g2 - 0.5 ) ), zp = zm; vrai = mix( vrai, vec3( 1.0, 0.985, 0.975 ), max( 0.62, smoothstep( 0.082, 0.094, Y ) ) ); // (passe 9, « encore caricatural ») la photo donne la forme et la barbe ; la peau est celle du peintre, les sourcils sont sculptés
+    float dens = smoothstep( 0.80, 0.34, Lv + 0.26 * ( g2 - 0.5 ) ), zp = zm; dens = max( dens, fournie * smoothstep( 0.15, 0.85, zoneB( vRepos ) + 0.30 * ( g2 - 0.5 ) ) * smoothstep( 0.030, 0.044, X ) ); // (la joue : une barbe pleine, sans les trous de la photo) vrai = mix( vrai, vec3( 1.0, 0.985, 0.975 ), max( 0.62, smoothstep( 0.082, 0.094, Y ) ) ); // (passe 9, « encore caricatural ») la photo donne la forme et la barbe ; la peau est celle du peintre, les sourcils sont sculptés
      vrai = mix( mix( vrai, vec3( 1.0, 0.97, 0.95 ) * min( 1.0, Lv + 0.35 ), 0.75 * zp * dens ), vrai, 1.0 - zp );
     vec3 kt = teint( vRepos, hR ); vec2 pf = vec2( X, Y ); // (passe 8) la photo garde ses couleurs, le peintre repasse les plans : creux des joues, orbites, paupière, dessous du nez et des lèvres
     float creuxP = 0.20 * tache( pf, vec2( 0.050, 0.042 ), vec2( 0.012, 0.014 ) ) + 0.24 * tache( pf, vec2( 0.0165, 0.1000 ), vec2( 0.0055, 0.0075 ) ) + 0.24 * trait2( pf, vec2( 0.0200, 0.1070 ), vec2( 0.0480, 0.1080 ), 0.0028 ) + 0.26 * trait2( pf, vec2( 0.0, 0.0425 ), vec2( 0.0130, 0.0440 ), 0.0034 ) + 0.24 * tache( pf, vec2( 0.0, 0.0100 ), vec2( 0.0170, 0.0036 ) ) + 0.12 * trait2( pf, vec2( 0.0130, 0.0900 ), vec2( 0.0155, 0.0620 ), 0.0038 );
     float clairP = 0.10 * tache( pf, vec2( 0.050, 0.0745 ), vec2( 0.012, 0.0055 ) ) + 0.12 * tache( pf, vec2( 0.0, 0.0820 ), vec2( 0.0034, 0.0200 ) ) + 0.08 * tache( pf, vec2( 0.0, 0.132 ), vec2( 0.030, 0.012 ) ) + 0.10 * tache( pf, vec2( 0.0, 0.0165 ), vec2( 0.0110, 0.0024 ) );
     { vec2 e = ( pf - vec2( 0.0338, 0.0985 ) ) / vec2( 0.0185, 0.0088 ); vrai = mix( vrai, vec3( 0.93, 0.83, 0.80 ), smoothstep( 1.35, 0.75, dot( e, e ) ) * ( 1.0 - zs ) ); } // (la photo a l'œil ouvert : la paupière, elle, est de la peau)
     vrai *= mix( vec3( 1.0 ), kt, 0.60 ) * ( 1.0 - creuxP * vec3( 0.72, 1.0, 1.04 ) ) * ( 1.0 + clairP );
-    c = mix( c * kt * mix( vec3( 1.0 ), vec3( 0.86, 0.78, 0.80 ), levre ), mix( uPeau * vrai, uPoil * ( 0.75 + 0.5 * g2 ), 0.94 * zp * dens ), fv ); hR += 0.00015 * fv * zp * dens;
+    c = mix( c * kt * mix( vec3( 1.0 ), vec3( 0.86, 0.78, 0.80 ), levre ), mix( uPeau * vrai, uPoil * ( 0.55 + 1.15 * g2 ) + uPeau * 0.035, 0.92 * zp * dens ), fv ); hR += 0.00015 * fv * zp * dens;
     // la patte : de la tempe à la barbe, aussi fournie que la barbe de la photo l'est à la mâchoire
     pat = dru * max( fournie, 0.55 ); poilP = fv * zp * dens; zPhoto = 1.0 - fv * ( 1.0 - smoothstep( 0.0, 0.010, X - mix( 0.030, 0.044, fournie ) ) * smoothstep( -0.030, -0.010, Y ) * smoothstep( 0.125, 0.105, Y ) ); }
 #else
   c *= teint( vRepos, hR ) * mix( vec3( 1.0 ), vec3( 0.86, 0.78, 0.80 ), levre );
 #endif
 } float s = grain( vRepos * vec3( 1500.0, 700.0, 1500.0 ) ), rase = rasC( vRepos, uRase.y ) * uRase.x, zone = zoneB( vRepos ), zb; { // la patte touche l'oreille et rejoint les cheveux
-  float Y = vRepos.y, zv = mix( 0.058, 0.0335, smoothstep( 0.036, 0.078, Y ) ) + 0.10 * ( 0.09 - Y ) * step( 0.09, Y ), zr = mix( 0.022, 0.0055, smoothstep( -0.012, 0.050, Y ) );
+  float Y = vRepos.y, zv = mix( 0.058, 0.0335, smoothstep( 0.036, 0.078, Y ) ) + 0.10 * ( 0.09 - Y ) * step( 0.09, Y ), zr = mix( 0.022, 0.0125, smoothstep( -0.012, 0.050, Y ) );
   float cote = smoothstep( zr - 0.003, zr + 0.004, vRepos.z ) * smoothstep( zv + 0.0025, zv - 0.0045, vRepos.z ) * smoothstep( 0.130, 0.120, Y ) * smoothstep( -0.016, -0.006, Y - 0.35 * max( 0.030 - vRepos.z, 0.0 ) ) * step( 0.040, abs( vRepos.x ) ) * smoothstep( 0.0775, 0.0745, abs( vRepos.x ) );
   cote *= mix( smoothstep( 0.104, 0.060, Y ), 1.0, uRase.x ); // (crâne nu : la patte se fond)
   zone = max( zone * ( 1.0 - smoothstep( 0.040, 0.056, Y ) ), cote ); } zb = zone * ( uRase.w < 0.5 ? 1.0 : uRase.w < 1.5 ? smoothstep( 0.027, 0.018, abs( vRepos.x ) - 0.013 * smoothstep( -0.022, 0.022, vRepos.y ) ) : max( smoothstep( 0.024, 0.029, vRepos.y ) * smoothstep( 0.036, 0.026, abs( vRepos.x ) ), 0.62 * smoothstep( 0.013, 0.004, abs( vRepos.x ) - 0.25 * vRepos.y ) * smoothstep( 0.014, 0.009, vRepos.y ) ) ) * uRase.z * zPhoto * pat; rase *= zPhoto;
@@ -222,7 +222,7 @@ function matiere(genre, code, U, { rugueux, tete = false, base = false, double =
 { float bordL = 1.0 - clamp( dot( normal, normalize( vViewPosition ) ), 0.0, 1.0 ); vec3 hautV = normalize( ( viewMatrix * vec4( 0.0, 1.0, 0.0, 0.0 ) ).xyz ); // le liseré de lumière des studios : il détache le joueur du fond
   totalEmissiveRadiance += ( 0.35 * diffuseColor.rgb + vec3( 0.040, 0.046, 0.058 ) ) * ${genre === 'yeux' ? '0.0' : genre === 'cheveux' ? '0.35' : '1.25'} * bordL * bordL * bordL * smoothstep( - 0.35, 0.55, dot( normal, hautV ) + 0.45 * abs( normal.x ) ) * faceDirection; }`).replace('#include <roughnessmap_fragment>', 'float roughnessFactor = clamp( roughness * brillant, 0.05, 1.0 );');
   };
-  m.customProgramCacheKey = () => `bola-sculpte-v25:${genre}:${tete}:${base}:${visage ? 'v' : ''}${U.uVisage ? 'p' : ''}|${cle}`; return m;
+  m.customProgramCacheKey = () => `bola-sculpte-v26:${genre}:${tete}:${base}:${visage ? 'v' : ''}${U.uVisage ? 'p' : ''}|${cle}`; return m;
 }
 
 /** La sculpture légère, chargée une fois ; à attendre avant de bâtir un joueur (elle échoue : le modèle d'avant). */
