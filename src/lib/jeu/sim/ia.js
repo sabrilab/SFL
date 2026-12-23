@@ -597,11 +597,25 @@ function remise(m, j, it, unTouche) {
 }
 
 /**
+ * (23/12) Le coup d'envoi : l'ordinateur la donne au partenaire vers qui il est tourné (monde.js, preparerEnvoi), le temps de lever la tête ;
+ * il partait en dribble, seul contre cinq. Rend vrai tant que c'est à lui de la jouer.
+ */
+function engager(m, j, it) {
+  const K = m.coupEnvoi, b = m.balle, o = m.joueurs[K.a];
+  if (K.j !== j.i || o.absent || hypot(b.p.x, b.p.z) > 0.8) { m.coupEnvoi = null; return false; }
+  K.t ??= m.t + m.rng.collectif.entre(0.2, 0.45);
+  it.regard = b.p;
+  if (m.t >= K.t) { it.action = passeVers(m, j, o, 'passe'); m.coupEnvoi = null; }
+  return true;
+}
+
+/**
  * Le porteur de l'IA : il conduit vers le but en évitant le plus proche (ou protège), joue la remise du une-deux, et,
  * toutes les 0,16 à 0,38 s (plus vite sous pression), choisit (bola-app#32, lot B : decider) entre frappe, passe (au
  * sol, profondeur, lobée, puissante, centre), conduite et dribble, sur des critères — plus de tirage au sort nu.
  */
 function porteurIA(m, j, it) {
+  if (m.coupEnvoi && engager(m, j, it)) return;
   const rng = m.rng.ia;
   const zb = butDe(1 - j.e);
   let cx = clamp(-j.p.x * 0.2, -3, 3), cz = zb;
@@ -694,6 +708,8 @@ function espaceDevant(m, j, ux, uz) {
   return d0;
 }
 
+/** (23/12) Ce que vaut un dribble face au reste, pour l'ordinateur : quatre à cinq par match, hors du coup d'envoi (où il n'en fait plus). */
+const DRIBBLE = 0.74;
 /**
  * (bola-app#32, lot B) Le choix du porteur de l'IA, sur des critères :
  *   · frappe : la chance de but (sim/tactique.js chanceBut : angle, distance, corps sur la ligne), moins sous pression ;
@@ -775,7 +791,7 @@ function decider(m, j, it, proche, dp, coin) {
     const vient = ((j.v.x - proche.v.x) * rx + (j.v.z - proche.v.z) * rz) / dp, tc = (dp - 0.8) / Math.max(0.5, vient);
     let seul = true;
     for (const o of m.joueurs) if (o !== proche && !o.absent && o.e !== e && !o.gardien && hypot(o.p.x - proche.p.x, o.p.z - proche.p.z) < 2.4) seul = false;
-    if (deFace && seul && (dp < 2 || (tc > 0.25 && tc < 1))) { const vD = 0.46 + 0.12 * Math.min(esp, 3) / 3 + bruit() + A.dribbler; if (vD > best.v) best = { k: 'dribble', v: vD, o: proche }; }
+    if (deFace && seul && (dp < 2 || (tc > 0.25 && tc < 1))) { const vD = DRIBBLE + 0.12 * Math.min(esp, 3) / 3 + bruit() + A.dribbler; if (vD > best.v) best = { k: 'dribble', v: vD, o: proche }; }
   }
   if (best.k === 'conduite') return;
   if (best.k === 'frappe') { frapperIA(m, j, it, xg); return; }

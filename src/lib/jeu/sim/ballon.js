@@ -129,6 +129,12 @@ export function poserBalle(b, x, z) {
   b.sol = true; b.coinT = 0; b.filet = null; b.dehors = false;
 }
 
+/**
+ * (23/12) La balle imaginée ailleurs, le temps d'un calcul : où se placerait chacun si le gardien l'avait déjà (monde.js, `pasHors`) ? À remettre
+ * aussitôt à sa place, par la même fonction, avec l'endroit et le porteur d'avant.
+ */
+export function imaginerBalle(b, x, y, z, garde) { b.p.x = x; b.p.y = y; b.p.z = z; b.garde = garde; }
+
 export function copierBalle(b, o = creerBalle()) {
   o.p.x = b.p.x; o.p.y = b.p.y; o.p.z = b.p.z;
   o.v.x = b.v.x; o.v.y = b.v.y; o.v.z = b.v.z;

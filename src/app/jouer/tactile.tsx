@@ -29,6 +29,8 @@ export type MatchTactile = {
   carte: (o: CarteJeu) => CarteJeu;
   jaugeTactile: () => number;
   pause: () => void;
+  /** (23/12) passe le plan de coupe à l'écran */
+  passer?: () => void;
 };
 
 const PHI = 1.618; // le nombre d'or
@@ -248,7 +250,7 @@ function Bouton({
  * dans un match, moins ceux qui demandent un coéquipier, la mini-carte et la pause ; touches : le clavier est en main, chaque
  * bouton porte sa touche et le stick s'efface.
  */
-export function CommandesTactiles({ match, phase, gardien = false, seul = null }: { match: MatchTactile; phase: "attaque" | "libre" | "defense" | "gardien" | null; /** (23/12) l'autre équipe approche : son gardien peut se prendre */ gardien?: boolean; seul?: { touches: { dribble: string; tacle: string; tir: string; glisser: string } | null } | null }) {
+export function CommandesTactiles({ match, phase, gardien = false, seul = null, cache = false }: { match: MatchTactile; phase: "attaque" | "libre" | "defense" | "gardien" | null; /** (23/12) l'autre équipe approche : son gardien peut se prendre */ gardien?: boolean; seul?: { touches: { dribble: string; tacle: string; tir: string; glisser: string } | null } | null; /** (23/12) pendant un plan de coupe : là, mais transparentes (un pouce posé sur le stick y reste) ; un toucher le passe */ cache?: boolean }) {
   const touches = seul?.touches ?? null;
   const T = match.tactile;
   const attaque = phase === "attaque", enMain = phase === "gardien";
@@ -377,7 +379,7 @@ export function CommandesTactiles({ match, phase, gardien = false, seul = null }
   };
 
   return (
-    <div className="absolute inset-0 touch-none" onPointerDown={(e) => e.stopPropagation()}>
+    <div className={`absolute inset-0 touch-none ${cache ? "opacity-0" : ""}`} onPointerDown={(e) => { e.stopPropagation(); if (cache) match.passer?.(); }}>
       {/* le stick */}
       {!touches && <div ref={zone} className="pointer-events-auto absolute inset-y-0 left-0 w-[46%] touch-none" onPointerDown={stickBas} onPointerMove={stickBouge} onPointerUp={stickHaut} onPointerCancel={stickHaut} onLostPointerCapture={stickHaut}>
         {/* (14/12, Sabri : « l'analogue, sur l'exemple il était mieux fait ») un socle sombre sans bord, une tête blanche

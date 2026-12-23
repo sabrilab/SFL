@@ -15,7 +15,9 @@
 import { CORPS } from './constantes.js';
 import { NEUTRE, caractere } from './caractere.js';
 import { ORDRE_DISPOSITIFS, ORDRE_PLANS, choisirPlan, choisirDispositif } from './tactique.js';
+import { passerCoupe } from './coupe.js';
 import { passerFete } from './fete.js';
+import { passerFinal } from './final.js';
 import { hypot } from './maths.js';
 
 /** Au-dessus, il est frais. */
@@ -93,5 +95,5 @@ export function ordonner(m, e, o) {
   if (ORDRE_DISPOSITIFS.includes(o.dispositif)) choisirDispositif(m, e, o.dispositif);
   if (ORDRE_PLANS.includes(o.plan)) choisirPlan(m, e, o.plan);
   if (o.pret && m.phase === 'mitemps') m.pret[e] = true;
-  if (o.passer && m.phase === 'but') passerFete(m, e); // (23/12) il a assez vu la fête du but
+  if (o.passer) { if (m.phase === 'but') passerFete(m, e); else if (m.phase === 'fin') passerFinal(m, e); else passerCoupe(m); } // (23/12) il a assez vu la fête du but, le plan de coupe, ou la fin
 }

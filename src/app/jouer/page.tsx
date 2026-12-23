@@ -73,7 +73,8 @@ type Etat = {
   terrain?: "salle" | "hippodrome";
   plus?: { x: number; y: number; sol: number } | null;
   enLigne?: { equipe: number } | null;
-  phase: "attente" | "intro" | "engagement" | "jeu" | "but" | "mitemps" | "fin";
+  /** (23/12) sifflet : les derniers plans, au coup de sifflet final (sim/final.js) ; fin vient avec le score */
+  phase: "attente" | "intro" | "engagement" | "jeu" | "but" | "mitemps" | "sifflet" | "fin";
   noirs: number;
   blancs: number;
   reste: number;
@@ -82,6 +83,8 @@ type Etat = {
   pause: boolean;
   manettes: boolean;
   ralenti: boolean;
+  /** (23/12) un plan de coupe est à l'écran (sim/coupe.js) : une occasion manquée, un bel arrêt */
+  coupe: boolean;
   volet: number; // (23/12) le volet de la télé : il grandit à chaque passage (match.js, sousLeVolet)
   elan: [number, number];
   fiche: null | FicheChiffres;
@@ -246,31 +249,41 @@ function Cinematique({ match }: { match: MatchCine }) {
   useEffect(() => {
     const o = { on: false, x: 0, y: 0, e: 0, j: -1 };
     let raf = 0, vu = -1, mot: HTMLElement | null = null, zone: { x: number; haut: number; bas: number } | null = null;
+    let bandeau: HTMLElement | null = null, score: { g: number; d: number; bas: number } | null = null;
     const image = () => {
       match.etiquette(o);
-      const el = etiq.current;
-      if (el) {
-        const x = Math.max(9, Math.min(91, o.x * 100)), y = Math.max(9, Math.min(92, o.y * 100));
+      const el = etiq.current, B = el?.parentElement;
+      if (el && B) {
+        const change = o.on && vu !== o.j;
+        if (change) {
+          vu = o.j;
+          // (17/12) le nom du joueur filmé (sa fiche de carte), plus celui de son camp ; (22/12) et son tempérament
+          const P = match.joueursProfils[o.j], Q = match.profils[o.e];
+          if (nom.current) nom.current.textContent = P?.nom ?? Q.nom;
+          if (niv.current) niv.current.textContent = P?.temperament ?? `Niv. ${Q.niveau} · ${Q.grade}`;
+          el.dataset.camp = o.e === 0 ? "noir" : "blanc";
+        }
         // (22/12) le nom ne passe pas sur le mot du résultat (BUT) : la place du mot n'est relue que quand il change
-        const M = document.querySelector<HTMLElement>(".jeu-mot"), B = el.parentElement;
-        if (M !== mot || (o.on && vu !== o.j)) {
+        const M = document.querySelector<HTMLElement>(".jeu-mot"), S = document.querySelector<HTMLElement>(".dif-bandeau");
+        if (M !== mot || change) {
           mot = M;
           const P = M?.parentElement;
-          zone = M && P && B ? { x: ((M.offsetWidth + el.offsetWidth) / 2 / B.clientWidth) * 100 + 1.5, haut: (P.offsetTop / B.clientHeight) * 100 - 1, bas: ((P.offsetTop + P.offsetHeight + el.offsetHeight) / B.clientHeight) * 100 + 1 } : null;
+          zone = M && P ? { x: ((M.offsetWidth + el.offsetWidth) / 2 / B.clientWidth) * 100 + 1.5, haut: (P.offsetTop / B.clientHeight) * 100 - 1, bas: ((P.offsetTop + P.offsetHeight + el.offsetHeight) / B.clientHeight) * 100 + 1 } : null;
         }
+        // (23/12) ni sur le score : filmé de près, le joueur a la tête juste sous le bandeau ; le nom se glisse entre les deux
+        if (S !== bandeau || change) {
+          bandeau = S;
+          const R = S?.getBoundingClientRect(), C = B.getBoundingClientRect(), l = el.offsetWidth / 2;
+          score = R ? { g: ((R.left - C.left - l) / C.width) * 100 - 1, d: ((R.right - C.left + l) / C.width) * 100 + 1, bas: ((R.bottom - C.top + el.offsetHeight) / C.height) * 100 + 1 } : null;
+        }
+        const x = Math.max(9, Math.min(91, o.x * 100));
+        let y = Math.max(9, Math.min(92, o.y * 100));
+        if (score) y += Math.max(0, score.bas - y) * Math.max(0, Math.min(1, 1 + Math.min(x - score.g, score.d - x) / 4));
         const dessus = zone != null && Math.abs(x - 50) < zone.x && y > zone.haut && y < zone.bas && +getComputedStyle(M!).opacity > 0.1;
         el.style.opacity = o.on && !dessus ? "1" : "0";
         if (o.on) {
           el.style.left = `${x}%`;
           el.style.top = `${y}%`;
-          if (vu !== o.j) {
-            vu = o.j;
-            // (17/12) le nom du joueur filmé (sa fiche de carte), plus celui de son camp ; (22/12) et son tempérament
-            const P = match.joueursProfils[o.j], Q = match.profils[o.e];
-            if (nom.current) nom.current.textContent = P?.nom ?? Q.nom;
-            if (niv.current) niv.current.textContent = P?.temperament ?? `Niv. ${Q.niveau} · ${Q.grade}`;
-            el.dataset.camp = o.e === 0 ? "noir" : "blanc";
-          }
         }
       }
       raf = requestAnimationFrame(image);
@@ -552,7 +565,9 @@ export default function JouerPage() {
   const phase = etat?.phase ?? "attente";
  // (15/12, en ligne) l'équipe que jouent les commandes de cet appareil : les Blancs pour celui qui a rejoint
   const monCamp = etat?.enLigne?.equipe ?? 0;
-  const enJeu = phase === "intro" || phase === "engagement" || phase === "jeu" || phase === "but";
+  const enJeu = phase === "intro" || phase === "engagement" || phase === "jeu" || phase === "but" || phase === "sifflet";
+  // (23/12) un joueur filmé de près, sans commandes à l'écran : le plan de coupe (sim/coupe.js), ceux de la fin (sim/final.js)
+  const plan = !!etat?.coupe || phase === "sifflet";
 
   const affiche = mission ? afficheDe(mission) : AFFICHE;
   const page = (
@@ -577,12 +592,12 @@ export default function JouerPage() {
             arrive au coup d'envoi (pas pendant l'habillage de l'avant-match) */}
         {etat && enJeu && !etat.ralenti && !(phase === "intro" && !reduit) && (
           <div className="absolute left-1/2 top-[calc(env(safe-area-inset-top)+10px)] -translate-x-1/2">
-            <BandeauScore noirs={etat.noirs} blancs={etat.blancs} reste={chrono(etat.reste)} annonce={etat.annonce ?? null} P={jeuCine?.joueursProfils ?? []} />
+            <BandeauScore noirs={etat.noirs} blancs={etat.blancs} reste={phase === "sifflet" ? "FIN" : chrono(etat.reste)} annonce={etat.annonce ?? null} P={jeuCine?.joueursProfils ?? []} />
           </div>
         )}
         {/* l'élan : trois crans par équipe sous le tableau (Noirs à gauche, Blancs à droite), qui se remplissent vers
             l'extérieur ; un cran plein est blanc, deux crans pleins : la frappe surpuissante est prête */}
-        {etat && enJeu && !etat.ralenti && phase !== "but" && !(phase === "intro" && !reduit) && etat.elan && (
+        {etat && enJeu && !etat.ralenti && !plan && phase !== "but" && !(phase === "intro" && !reduit) && etat.elan && (
           <div className="absolute left-1/2 top-[calc(env(safe-area-inset-top)+52px)] flex -translate-x-1/2 items-center gap-3">
             {[0, 1].map((e) => (
               <div key={e} className={cn("flex gap-[3px]", e === 0 && "flex-row-reverse")}>
@@ -604,7 +619,7 @@ export default function JouerPage() {
       </div>
 
       {/* (bola-app#32, lot B) le plan d'une équipe, un instant sous le score ; « IA contre IA » tant que l'IA joue seule */}
-      {etat && enJeu && !etat.ralenti && phase !== "but" && !(phase === "intro" && !reduit) && (etat.tactique || etat.demo) && (
+      {etat && enJeu && !etat.ralenti && !plan && phase !== "but" && !(phase === "intro" && !reduit) && (etat.tactique || etat.demo) && (
         <div className="pointer-events-none absolute inset-x-0 top-[calc(env(safe-area-inset-top)+52px)] flex flex-col items-center gap-1.5 landscape:top-[calc(env(safe-area-inset-top)+max(52px,6.6vh+16px))]">
           {etat.demo && <span className="text-[11px] font-semibold uppercase tracking-[0.18em] text-white/60">IA contre IA</span>}
           {etat.tactique && (
@@ -649,8 +664,8 @@ export default function JouerPage() {
       )}
 
       {/* le ralenti du but (bola-app#26, lot 4) ; un toucher le passe. (15/12, Sabri : « enlève les deux barres de cinéma ») plein écran, sans bandes
-          (23/12) la fête du but aussi se passe d'un toucher (sim/fete.js, passerFete) */}
-      {etat && (etat.ralenti || (phase === "but" && !etat.pause && !etat.demo)) && (
+          (23/12) la fête du but aussi se passe d'un toucher (sim/fete.js, passerFete), le plan de coupe (sim/coupe.js) et ceux de la fin (sim/final.js) */}
+      {etat && (etat.ralenti || ((phase === "but" || plan) && !etat.pause && !etat.demo)) && (
         <div
           className="absolute inset-0"
           onPointerDown={(e) => {
@@ -662,7 +677,7 @@ export default function JouerPage() {
       )}
 
       {/* (lot C) le panneau des touches, sur un côté (au-dessus de la zone du pouce) ; sous le voile de la pause */}
-      {etat && (phase === "jeu" || phase === "engagement") && !etat.ralenti && !etat.demo && (
+      {etat && (phase === "jeu" || phase === "engagement") && !etat.ralenti && !etat.coupe && !etat.demo && (
         <div className="pointer-events-none absolute inset-0">
           <PanneauTouches infos={(etat.panneau ?? []).filter((i) => i.appareil !== "tactile") as InfoPanneau[]} cache={panneauCache} tactile={estTactile()} onBasculer={basculerPanneau} />
         </div>
@@ -670,20 +685,20 @@ export default function JouerPage() {
 
       {/* (14/12) les commandes tactiles en paysage : le stick, les boutons, la mini-carte */}
       {etat && jeuTactile && paysageTactile && (phase === "jeu" || phase === "engagement") && !etat.ralenti && !etat.demo && !etat.pause && etat.panneau?.some((i) => i.e === monCamp && i.appareil === "tactile") && (
-        <CommandesTactiles match={jeuTactile} phase={etat.panneau.find((i) => i.e === monCamp)?.phase ?? null} gardien={!!etat.panneau.find((i) => i.e === monCamp)?.gardien} />
+        <CommandesTactiles match={jeuTactile} phase={etat.panneau.find((i) => i.e === monCamp)?.phase ?? null} gardien={!!etat.panneau.find((i) => i.e === monCamp)?.gardien} cache={etat.coupe} />
       )}
 
       {/* le pouce fantôme : le geste, tant qu'on n'a pas touché */}
       {/* (lot C : pas quand on joue au clavier ou à la manette, le panneau dit alors les touches : un écran propre) */}
-      {phase === "jeu" && !touche && !etat?.manettes && !etat?.pause && !etat?.demo && !paysageTactile && !etat?.panneau?.some((i) => i.appareil !== "pouce") && (
+      {phase === "jeu" && !touche && !etat?.manettes && !etat?.coupe && !etat?.pause && !etat?.demo && !paysageTactile && !etat?.panneau?.some((i) => i.appareil !== "pouce") && (
         <div className="pointer-events-none absolute bottom-[14%] left-[38%] -translate-x-1/2">
           <div className="jeu-fantome h-10 w-10 rounded-full bg-white/80 shadow-[0_2px_14px_rgba(0,0,0,.4)]" />
         </div>
       )}
 
-      {/* (15/12) les cinématiques (célébration et ralenti du but) : le nom et le niveau au-dessus du buteur, les cartes des
+      {/* (15/12) les cinématiques (célébration et ralenti du but ; (23/12) le plan de coupe, la fin du match) : le nom et le niveau au-dessus du joueur filmé, les cartes des
           deux joueurs dans les coins, comme un duel ; rien de tout cela pendant le jeu */}
-      {etat && jeuCine && (etat.ralenti || phase === "but") && !etat.pause && <Cinematique match={jeuCine} />}
+      {etat && jeuCine && (etat.ralenti || plan || phase === "but") && !etat.pause && <Cinematique match={jeuCine} />}
       {/* (17/12) la diffusion : la carte du buteur en bas pendant la célébration ; le ralenti habillé (volet, « Ralenti »,
           le duel buteur contre gardien) ; un volet quand le direct reprend ; l'homme du match à la fin */}
       {etat && jeuCine && phase === "but" && !etat.ralenti && !etat.pause && dernierBut && !reduit && ralentiFiniPour !== etat.buts?.length && (

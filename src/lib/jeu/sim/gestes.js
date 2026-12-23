@@ -2053,6 +2053,7 @@ function lancer(m, j, spec, cible, effleure, pied = 1) {
   if (!frappe) donner(m, j, spec); // (il la donne et il va, appels.js)
   if (!frappe && spec.cible != null) { m.passes.push({ de: j.i, a: spec.cible, t: m.t }); if (m.passes.length > 2) m.passes.shift(); }
   b.tir = frappe ? { e: j.e, t0: m.t, j: j.i } : null;
+  if (frappe) m.tirVu = { e: j.e, t0: m.t, j: j.i, x: b.p.x, z: b.p.z }; // (23/12) b.tir s'éteint à l'arrêt ; celle-ci reste (coupe.js)
   j.recup = 0.3;
   m.stats[frappe ? 'tirs' : 'passes']++;
 }

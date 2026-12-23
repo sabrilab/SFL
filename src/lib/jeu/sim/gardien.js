@@ -25,7 +25,7 @@
 //     choisit à qui il la donne (tenirMain).
 import { PAS, CORPS as C, BALLON, BUT_DL, BUT_H, TERRAIN, butDe, LB } from './constantes.js';
 import { lancerGeste, versMonde, clamp, enrouler, duree, finirGeste } from './corps.js';
-import { balleApres, hauteurApres, predire } from './ballon.js';
+import { balleApres, ecraser, hauteurApres, predire } from './ballon.js';
 import { choisirPartenaire, estFrappe, partenaireVise } from './gestes.js';
 import { CORPS_G, corpsNeuf, corpsParade, deuxMains, garder, portee, preparer, recaler } from './gardien-parades.js';
 import { GARDIEN, deplacer, lanceDe, pousse } from './main-gardien.js';
@@ -641,7 +641,7 @@ const TRAJETS = {
   k_kick: [[0, 2, 95, 38], [0.7, -14, 96, 38], [0.9, -20, 92, 42], [1, -25, 86, 45], [1.2, -27, 66, 54], [1.4, -33, 62, 60], [1.6, -36, 64, 62], [1.8, -40, 57, 62], [1.95, -43, 44, 61], [2.08, -44, 27, 60]],
 };
 /** Quand la balle quitte la main ou le pied (s de clip), et où commence le clip. */
-const RELANCES = { k_throw: { depart: 1.47, depuis: 0.42, taux: 1.55, fin: 2.1 }, k_kick: { depart: 2.08, depuis: 0.75, taux: 1.6, fin: 2.75 } };
+const RELANCES = { k_throw: { depart: 1.47, depuis: 0.42, taux: 1.55, fin: 2.1 }, k_kick: { depart: 2.08, depuis: 0.75, taux: 1.6, apres: 1.1, fin: 2.75 } };
 /** La balle tenue contre la poitrine (m, repère du joueur). */
 const POITRINE = { x: 0, y: 1.12, z: 0.3 };
 function surTrajet(T, t, out) {
@@ -721,6 +721,9 @@ function pasRelance(m, k) {
   b.v.y = cloche ? 0.5 * 9.81 * cloche - (b.p.y - R) / cloche : pied ? 5 + d * 0.12 : clamp(0.5 * 9.81 * vol - (b.p.y - R) / vol, -4.5, 3.6);
   b.w.x = (b.v.z / R) * 0.4; b.w.y = 0; b.w.z = (-b.v.x / R) * 0.4;
   b.dernier = k.i; b.dernierT = m.t; b.recepteur = c.i; b.possesseur = null;
+  // (au pied, le ballon s'écrase sur le cou-de-pied : lâché des mains, ballon.js ne voit pas ce choc tout seul)
+  // et le pied, freiné par lui, le suit au lieu de le traverser
+  if (pied) { const V = hypot(b.v.x, b.v.y, b.v.z); ecraser(b, b.v.x / V, b.v.y / V, b.v.z / V, V, m.t); g.taux = RELANCES.k_kick.apres; }
   m.stats.passes++;
   m.ev('relance', { j: k.i, pied });
 }

@@ -76,13 +76,28 @@ export function volDe(m, dm) {
 /** Les humeurs, humain puis IA : en dessous, acrobate ; puis volées ; puis têtes ; puis tête sautée ; au-delà, tête plongeante. */
 const HUMEURS = [[0.32, 0.58, 0.76, 0.9], [0.18, 0.5, 0.78, 0.92]];
 /** Ce qu'un corps change d'allure pendant sa course d'élan (m/s², humain puis IA) ; ce qu'il tourne (rad/s, et un peu d'avance). */
-const POUSSEE = [13, 11], TOURNE = [6.2, 0.35];
+const POUSSEE = [13, 11], TOURNE = [6.2, 0.35], DOS = 100 * DEG;
 const nouveau = () => ({ type: '', c: 1, pied: 0, T: 0, saut: 0, hb: 0, hc: 0, ouvre: 0, bx: 0, by: 0, bz: 0, qx: 0, qz: 0, x: 0, z: 0, delta: 0, vi: 0, k: Infinity, ok: false });
 const bon = nouveau();
 
 /** La hauteur que gagne la tête d'une tête sautée, et le temps qu'il lui faut pour y monter : le contact tombe juste avant le sommet. */
 const DEBOUT = 1.72;
 const monteTete = (y) => { const dh = clamp(y - DEBOUT, 0.1, 0.62); return { dh, ta: Math.sqrt((2 * dh) / G) }; };
+
+/**
+ * (23/12) De quoi ses jambes ont besoin pour être à (dx, dz) d'ici dans T s, en y arrivant à une allure d'où le geste se fait : 1, il y est
+ * tout juste ; au-delà, il n'y sera pas. Il court, puis freine. (Avant, on lui prêtait 5,4 m/s tout du long : quinze centres sur
+ * cent, il visait une volée loin derrière lui, courait avec la balle à côté de lui, et n'y arrivait jamais.)
+ */
+const COURT = 5, REAGIT = 0.1;
+function course(dx, dz, v0x, v0z, T, vite, freine) {
+  const L = hypot(dx, dz); if (L < 0.12) return 0;
+  const ux = dx / L, uz = dz / L, v0 = v0x * ux + v0z * uz, t = Math.max(0.05, T - REAGIT);
+  const ve = Math.min(6, uz > 0.05 ? vite[0] / uz : uz < -0.05 ? Math.max(0.4, vite[1]) / -uz : 6, Math.abs(ux) > 0.05 ? vite[2] / Math.abs(ux) : 6);
+  let v = (t + v0 / COURT + ve / freine) / (1 / COURT + 1 / freine), d;
+  if (v <= ve) { v = v0 + COURT * t; d = 0.5 * (v0 + v) * t; } else { v = Math.min(v, 7); d = (v * v - v0 * v0) / (2 * COURT) + (v * v - ve * ve) / (2 * freine); }
+  return d <= 0.02 ? 9 : L / d;
+}
 
 /**
  * La meilleure reprise de cette balle : le geste, le côté, l'instant (T, dans combien de temps), le cap du corps, l'endroit où il doit
@@ -125,7 +140,7 @@ export function choisirReprise(j, V, cible, spec, o) {
         for (let w = 0; w < 2; w++) {
           const A = w ? Am : clamp(hp, A0, A1); if (w && Math.abs(A - clamp(hp, A0, A1)) < 0.1) break;
           const hc = enrouler(hb + c * A), sh = sin(hc), ch = cos(hc), rot = Math.abs(enrouler(hc - j.cap)), tour = TOURNE[0] * T + TOURNE[1];
-          if (rot > tour) continue;
+          if (rot > tour || (F.nom === 'retourne' && rot > DOS)) continue; // (23/12 : le retourné part dos au but ; personne ne se retourne pour en faire un)
           const vu = Math.max(0, Math.abs(enrouler(d - A)) - 1.5) / 0.55; if (vu > 1.6) continue; // (il ne reprend pas une balle qu'il ne voit pas venir)
           // où son corps sera s'il ne force pas, et ce qui lui manque
           const Tg = T - saute, long = T > F.T[2], ex = bx - j.p.x, ez = bz - j.p.z;
@@ -135,7 +150,7 @@ export function choisirReprise(j, V, cible, spec, o) {
           const qx = clamp(nx - lx, F.ici[0] - F.jeu[0], F.ici[0] + F.jeu[0]), qz = clamp(nz - lz, iz - F.jeu[1], iz + F.jeu[1]);
           const v1x = (2 * (nx - qx) - v0x * Tg) / (Tg + 2 * saute), v1z = (2 * (nz - qz) - v0z * Tg) / (Tg + 2 * saute);
           let a;
-          if (long) { a = hypot(nx - qx - 0.25 * v0x, nz - qz - 0.25 * v0z) / (5.4 * Math.max(0.1, T - 0.12)); if (a > 1) continue; }
+          if (long) { a = course(nx - qx, nz - qz, v0x, v0z, T, F.vite, pousse); if (a > 1) continue; }
           else {
             a = hypot(v1x - v0x, v1z - v0z) / (pousse * Tg + 0.4); if (a > 1) continue;
             if (v1z > F.vite[0] || v1z < -F.vite[1] || Math.abs(v1x) > F.vite[2]) { if (T <= F.T[1] + 0.02) continue; a += 0.5; }

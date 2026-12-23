@@ -102,6 +102,15 @@ const RECUL = 1.32; // la caméra recule au plus d'un tiers pour tenir tout le m
  * de lui (rad), en s secondes ; tiers : sa place à droite du milieu, en part de demi-écran (en largeur : sa carte est à gauche).
  */
 export const FETE_TELE = { w: 8, wZoom: 3.4, large: { voit: 3.1, serre: 15, tete: 0.5 }, debout: { voit: 4.3, serre: 24, tete: 0.4 }, avance: 0.1, tourne: 0.13, s: 2.7, tiers: 0.4 };
+/**
+ * (23/12) Le cadre d'un plan de coupe (sim/coupe.js : une occasion manquée, un bel arrêt) : la même caméra basse, plus près. À la
+ * taille, tourné vers l'air qu'il a devant lui, au nombre d'or de l'image (tiers, part de la demi-largeur : 0,236 = 0,618 de l'écran).
+ */
+export const COUPE_TELE = { large: { voit: 1.95, serre: 12, tete: 0.62 }, debout: { voit: 2.75, serre: 20, tete: 0.4 }, avance: 0.07, tourne: 0.09, tiers: 0.236 };
+/** (23/12) Le cadre du check, au coup de sifflet final (sim/final.js) : deux joueurs de trois quarts, au milieu, sous le tableau et le nom ; au téléphone tenu droit, de plus loin pour les avoir tous les deux. */
+export const CHECK_TELE = { large: { voit: 2.05, serre: 14, tete: 0.44 }, debout: { voit: 3.3, serre: 24, tete: 0.4 }, avance: 0.09, tourne: 0.13, tiers: 0 };
+/** Après un plan de coupe, ou quand la balle est reposée loin : la télé rouvre serrée (part de sa distance), puis s'élargit. */
+const ROUVRE = 0.74;
 
 /** Les repères P tiennent-ils ensemble à l'écran quand la caméra est à k fois sa distance ? Ce qui manque (0 : ils tiennent). */
 function manque(v, r, P, n, t, aspect, k) {
@@ -205,7 +214,8 @@ export function poserFoyer(c, x, z) { c.f.x = x; c.f.z = z; c.f.xv = 0; c.f.zv =
  * autres (la place des autres joueurs [{ x, z }], ou null : la caméra d'un visage évite de les avoir devant elle), intro (plan de l'intro et de l'attente), duel (un porteur pressé près d'un but), moi { x, z, part } (le joueur que le seul
  * humain tient, ou null ; part, 0 à 1 : ce qu'il compte), chute { x, z } (là où une balle en l'air retombe, ou null), fond { x, z } (balle arrêtée : là où ses partenaires attendent, ou null) }.
  * fete : la caméra de la fête du but, ou null { x, z, h (sa place), y (la hauteur visée quand il s'arrête), fx, fz (là où il finit), t (depuis
- * qu'il finit sa course, en s, négatif avant), cote (±1) } ; celebre porte alors aussi sa vitesse (vx, vz).
+ * qu'il finit sa course, en s, négatif avant), cote (±1) } ; celebre porte alors aussi sa vitesse (vx, vz). (23/12) Pour un plan de
+ * coupe, la même, avec cadre : COUPE_TELE (CHECK_TELE au check de la fin). raccord : la balle vient d'être reposée ailleurs, une coupe au lieu d'un panoramique.
  * Écrit c.pos et c.regard (repère du jeu), et c.fov : l'angle voulu (deg), ou null (celui de l'écran).
  */
 export function majCameraTele(c, E, dt, P = CAMERA_TELE) {
@@ -213,7 +223,7 @@ export function majCameraTele(c, E, dt, P = CAMERA_TELE) {
   const face = !!E.celebre;
   // (22/12) le plan d'un buteur, ou de la fin, arrive et repart par une coupe, comme à la télé : en y volant, la caméra passait à
   // travers les joueurs. L'intro, elle, garde son envol vers la caméra de la télé.
-  const fete = face && !!E.fete, coupe = (face !== c.face && !(face ? E.intro : c.faceIntro)) || fete !== !!c.fete;
+  const fete = face && !!E.fete, coupe = (face !== c.face && !(face ? E.intro : c.faceIntro)) || fete !== !!c.fete || !!E.raccord;
   c.coupe = coupe; c.face = face; c.fete = fete; if (face) c.faceIntro = !!E.intro;
   if (fete) { cameraFete(c, E, dt, coupe); return c; }
   c.fov = null;
@@ -237,7 +247,7 @@ export function majCameraTele(c, E, dt, P = CAMERA_TELE) {
     if (E.large && !E.intro) { const l = 0.34 * d * Math.tan((E.fov * Math.PI) / 360) * E.aspect; for (const q of [voulu, regard]) { q.x -= Math.cos(ang) * l; q.z += Math.sin(ang) * l; } }
   } else {
     const b = E.balle, large = E.large, zBut = E.zBut;
-    if (coupe) poserFoyer(c, b.x, b.z);
+    if (coupe) { poserFoyer(c, b.x, b.z); if (E.raccord) { c.zoom.s = ROUVRE; c.zoom.sv = 0; } }
     // la cible du foyer : la balle et le but visé (une frappe), sinon là où va la balle
     let cx, cz;
     const kv = 1 - Math.exp(-dt / P.lisse);
@@ -335,9 +345,9 @@ export function majCameraTele(c, E, dt, P = CAMERA_TELE) {
 
 /** Une image de la caméra de la fête (E.fete). */
 function cameraFete(c, E, dt, coupe) {
-  const T = FETE_TELE, F = E.fete, I = E.celebre, L = E.large ? T.large : T.debout, base = (E.fov0 * Math.PI) / 180;
+  const T = FETE_TELE, F = E.fete, I = E.celebre, N = F.cadre ?? T, L = E.large ? N.large : N.debout, base = (E.fov0 * Math.PI) / 180;
   // sa place : là où elle l'attend ; quand il a fini, elle avance vers lui et tourne un peu, sans jamais s'arrêter d'un coup
-  const u = smooth(F.t, -0.15, T.s), dx = F.x - F.fx, dz = F.z - F.fz, a = Math.atan2(dx, dz) + F.cote * T.tourne * u, d0 = Math.hypot(dx, dz) * (1 - T.avance * u);
+  const u = smooth(F.t, -0.15, T.s), dx = F.x - F.fx, dz = F.z - F.fz, a = Math.atan2(dx, dz) + F.cote * N.tourne * u, d0 = Math.hypot(dx, dz) * (1 - N.avance * u);
   c.pos.x = F.fx + Math.sin(a) * d0; c.pos.z = F.fz + Math.cos(a) * d0; c.pos.y = F.h;
   // le cadreur : il vise là où il est (la vitesse compense le retard du ressort)
   const w = T.w, r = c.regard, tx = I.x + ((I.vx ?? 0) * 2) / w, tz = I.z + ((I.vz ?? 0) * 2) / w;
@@ -351,8 +361,8 @@ function cameraFete(c, E, dt, coupe) {
   // la hauteur : le haut des têtes toujours à la même place dans l'image, qu'il coure, qu'il saute, à genoux ou avec les siens
   const y = F.haut - L.tete * D * Math.tan(c.angle / 2);
   if (coupe) { S.y = y; S.yv = 0; } else ressortCritique(S, 'y', y, 6, dt);
-  // en largeur, sa carte et « BUT » sont à gauche : lui, à droite du milieu
-  const l = E.large ? T.tiers * Math.tan(c.angle / 2) * E.aspect : 0, q = l / Math.sqrt(1 + l * l), p = 1 / Math.sqrt(1 + l * l);
+  // en largeur, sa carte et « BUT » sont à gauche : lui, à droite du milieu (un plan de coupe : du côté qui lui laisse de l'air)
+  const l = E.large ? N.tiers * (F.cadre ? F.cote : 1) * Math.tan(c.angle / 2) * E.aspect : 0, q = l / Math.sqrt(1 + l * l), p = 1 / Math.sqrt(1 + l * l);
   r.x = c.pos.x + vx * p + vz * q; r.z = c.pos.z + vz * p - vx * q; r.y = S.y;
   for (const k2 of AXES) c.pos[VITESSE[k2]] = c.regard[VITESSE[k2]] = 0;
 }
