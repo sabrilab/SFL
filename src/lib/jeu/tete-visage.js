@@ -99,6 +99,12 @@ export function coiffure(x, y, z, t) {
   const h = mele(S.cote, S.haut * (t.volume ?? 1), haut) * (1 - S.relief * 0.55 * (1 - m)) * doux(0.05, 1, M) * mele(0.45, 1, doux(0.0, 0.022, y - 1.7 - ((t.racine ?? 172) / 100 - 1.722) + 0.6 * Math.max(0, 0.09 - z)));
   return { h, m, d: M * mele(1 - S.degrade * (1 - doux(1.615, 1.7, y)), 1, haut) * (t.coupe === 'chauve' ? 0.16 * doux(1.74, 1.69, y) : 1), M };
 }
+/** Le dessin des lèvres : la hauteur (m) de celle du haut et de celle du bas à une distance du milieu ; leur jonction. */
+const BOUCHE = 0.0262;
+function levres(ax) {
+  const u = borne(1 - (ax / BOUCHE) ** 2);
+  return { u, fil: 1.5792 - 0.0006 * doux(0.015, 0.026, ax), hl: 0.0084 * Math.pow(u, 0.85) * (1 - 0.24 * Math.exp(-((ax / 0.0035) ** 2)) + 0.08 * Math.exp(-(((ax - 0.007) / 0.004) ** 2))), bl: 0.0116 * Math.pow(u, 0.62) };
+}
 /** La part de barbe en un point de la tête d'origine : le collier le long de la mâchoire, le bouc, la moustache qui les rejoint. */
 export function barbe(x, y, z) {
   const ax = Math.abs(x), devant = doux(0.05, 0.07, z);
@@ -106,8 +112,8 @@ export function barbe(x, y, z) {
   const haut = mele(1.571, 1.598, doux(0.03, 0.072, ax)) + 0.03 * doux(0.05, 0.02, z) * doux(0.055, 0.07, ax), bas = mele(1.519, 1.553, doux(0.1, 0.012, z));
   const collier = doux(haut + 0.007, haut - 0.006, y) * doux(bas - 0.005, bas + 0.004, y) * doux(mele(0.012, 0.018, doux(1.56, 1.6, y)), mele(0.016, 0.022, doux(1.56, 1.6, y)), z);
   // autour de la bouche : la moustache, ses coins qui tombent, le bouc
-  const e = Math.hypot(ax / 0.043, (y - 1.5775) / (y > 1.5775 ? 0.0168 : 0.026)), i = Math.hypot(ax / 0.0248, (y - 1.5775) / (y > 1.5775 ? 0.0088 : 0.0118)); // un anneau : dehors rond, dedans la bouche
-  const anneau = doux(1.1, 0.78, e) * mele(1, 0.72, doux(0.004, 0, ax) * doux(1.584, 1.589, y)) * doux(0.96, 1.06, i) * (y > 1.5775 ? 1 : doux(0.021, 0.0245, ax)), bouc = doux(0.011, 0.006, ax) * doux(1.5672, 1.5655, y) * doux(1.54, 1.55, y);
+  const e = Math.hypot(ax / 0.043, (y - 1.5775) / (y > 1.5775 ? 0.0168 : 0.026)), L = levres(ax), hors = y > L.fil ? y - L.fil - L.hl : L.fil - y - L.bl; // un anneau : dehors rond, dedans la bouche
+  const anneau = doux(1.1, 0.78, e) * mele(1, 0.72, doux(0.004, 0, ax) * doux(1.584, 1.589, y)) * doux(-0.0002, 0.0013, hors + 0.004 * doux(BOUCHE - 0.001, BOUCHE + 0.002, ax)) * (y > L.fil ? 1 : doux(0.014, 0.0205, ax)), bouc = doux(0.011, 0.006, ax) * doux(1.5672, 1.5655, y) * doux(1.54, 1.55, y);
   const lobe = 1 - doux(0.0725, 0.0745, ax) * doux(1.572, 1.577, y); // (le lobe de l'oreille)
   return Math.max(collier * lobe, devant * Math.max(anneau, bouc));
 }
@@ -122,17 +128,19 @@ function styliser(o, g) {
   const s = Math.sign(o[0]), ax = Math.abs(o[0]), y = o[1], z = o[2], devant = doux(0.02, 0.07, z);
   const dx = ax - 0.0325, dy = y - 1.6495, d = Math.hypot(dx, dy * 1.15), k = (0.2 + 0.14 * (g.trait ?? 0)) * (1 - doux(0.012, 0.03, d)) * devant;
   let nx = ax + dx * k, ny = y + dy * k, nz = z;
-  nz += 0.006 * doux(1.657, 1.667, y) * doux(1.69, 1.676, y) * devant; // l'arcade
+  nz += 0.0046 * doux(1.657, 1.667, y) * doux(1.69, 1.676, y) * devant; // l'arcade
   nz += 0.0025 * doux(0.011, 0.004, ax) * doux(1.6, 1.61, y) * doux(1.665, 1.65, y) * devant; if (y > 1.61) nx *= 1 - 0.1 * doux(0.014, 0.006, ax) * doux(1.61, 1.625, y) * doux(1.655, 1.645, y) * devant; // l'arête du nez
-  nx *= 1 + 0.03 * doux(1.6, 1.622, y) * doux(1.65, 1.632, y) * doux(0.035, 0.055, ax) - 0.035 * doux(1.572, 1.587, y) * doux(1.612, 1.597, y) * doux(0.03, 0.05, ax) * (1 - 0.8 * g.gras) * devant; // la pommette, et le creux dessous
+  nx *= 1 + 0.03 * doux(1.6, 1.622, y) * doux(1.65, 1.632, y) * doux(0.035, 0.055, ax) - 0.02 * doux(1.572, 1.587, y) * doux(1.612, 1.597, y) * doux(0.03, 0.05, ax) * (1 - 0.8 * g.gras) * devant; // la pommette, et le creux dessous
   nx *= 1 + (0.03 + 0.035 * g.gras - 0.02 * g.fin) * doux(1.585, 1.562, y) * doux(1.525, 1.548, y) * doux(0.03, 0.055, ax) - 0.05 * doux(1.56, 1.54, y) * doux(1.505, 1.53, y) * doux(0.02, 0.04, z); // l'angle de la mâchoire, le menton plus étroit
   nx *= 1 + 0.03 * g.gras * doux(1.55, 1.59, y) * doux(1.66, 1.62, y); // les joues
   nz += 0.0045 * doux(0.03, 0.01, ax) * doux(1.558, 1.543, y) * devant; // le menton
   ny += 0.0028 * doux(0.013, 0.028, ax) * doux(0.045, 0.034, ax) * doux(1.56, 1.572, y) * doux(1.595, 1.582, y) * devant; // le coin des lèvres, un rien relevé
   // les volumes : les lèvres pleines et le creux dessous, la pommette qui avance, l'orbite, le pli de la paupière, l'aile du nez, la tempe
   const g2 = (cx, cy, rx, ry) => Math.exp(-(((ax - cx) / rx) ** 2) - ((y - cy) / ry) ** 2) * devant;
-  nz += 0.0026 * g2(0, 1.5705, 0.016, 0.0045) + 0.0018 * g2(0.006, 1.5835, 0.013, 0.0032) - 0.0024 * g2(0, 1.558, 0.016, 0.005) - 0.0009 * g2(0, 1.593, 0.0028, 0.007) + 0.0032 * g2(0.047, 1.624, 0.014, 0.01) - 0.0014 * g2(0.046, 1.594, 0.015, 0.016) - 0.0034 * g2(0.0185, 1.657, 0.006, 0.008) + 0.0013 * g2(0.034, 1.6565, 0.014, 0.0024) - 0.0014 * g2(0.034, 1.6612, 0.015, 0.0022) + 0.0012 * g2(0.034, 1.6405, 0.012, 0.003) + 0.0016 * g2(0, 1.61, 0.007, 0.007);
+  nz += 0.0026 * g2(0, 1.5705, 0.016, 0.0045) + 0.0018 * g2(0.006, 1.5835, 0.013, 0.0032) - 0.0024 * g2(0, 1.558, 0.016, 0.005) - 0.0009 * g2(0, 1.593, 0.0028, 0.007) + 0.0032 * g2(0.047, 1.624, 0.014, 0.01) - 0.0004 * g2(0.046, 1.594, 0.015, 0.016) - 0.0034 * g2(0.0185, 1.657, 0.006, 0.008) + 0.0013 * g2(0.034, 1.6565, 0.014, 0.0024) - 0.0014 * g2(0.034, 1.6612, 0.015, 0.0022) + 0.0012 * g2(0.034, 1.6405, 0.012, 0.003) + 0.0016 * g2(0, 1.61, 0.007, 0.007);
   nx += 0.0022 * g2(0.054, 1.624, 0.014, 0.01) - 0.0018 * doux(0.05, 0.062, ax) * Math.exp(-(((y - 1.69) / 0.016) ** 2));
+  // le cou : les deux cordes qui descendent de l'oreille au sternum, le creux entre elles
+  if (y < 1.57 && z > -0.03) { const l = 0.01 + (y - 1.455) * 0.52, v = doux(1.445, 1.465, y) * doux(1.565, 1.53, y), r = 0.0042 * Math.exp(-(((ax - l) / 0.0085) ** 2)) * v; nz += r - 0.003 * Math.exp(-((ax / 0.009) ** 2)) * doux(1.49, 1.462, y) * doux(1.44, 1.45, y); nx += r * 0.4; }
   o[0] = s * nx; o[1] = ny; o[2] = nz; return o;
 }
 
@@ -216,8 +224,8 @@ function sourcils(lire, Lp, t) {
   const det = (m) => m[0][0] * (m[1][1] * m[2][2] - m[1][2] * m[2][1]) - m[0][1] * (m[1][0] * m[2][2] - m[1][2] * m[2][0]) + m[0][2] * (m[1][0] * m[2][1] - m[1][1] * m[2][0]);
   const M = [0, 1, 2].map((r) => [S[r], S[r + 1], S[r + 2]]), D = det(M), K = [0, 1, 2].map((c) => det(M.map((l, r) => l.map((v, k) => (k === c ? T[r] : v)))) / D);
   const tri = [...E].sort((a, b) => a - b);
-  const ep = borne(tri[Math.floor(tri.length * 0.6)] * 1.3, 0.0056, 0.009);
-  return { arc: [K[0], K[1], borne(K[2], -14, 0), ep], milieu: (x) => K[0] + K[1] * (x - 0.034) + borne(K[2], -14, 0) * (x - 0.034) ** 2, epais: borne(tri[Math.floor(tri.length * 0.6)] * 1.3, 0.0056, 0.009) };
+  const ep = borne(tri[Math.floor(tri.length * 0.6)] * 1.1, 0.005, 0.0074);
+  return { arc: [K[0], K[1], borne(K[2], -14, 0), ep], milieu: (x) => K[0] + K[1] * (x - 0.034) + borne(K[2], -14, 0) * (x - 0.034) ** 2, epais: borne(tri[Math.floor(tri.length * 0.6)] * 1.1, 0.005, 0.0074) };
 }
 
 /**
@@ -235,7 +243,7 @@ export function cuire({ T, plan, photo, yeux, t }) {
   const S = sourcils(lire, Lp, t), noirS = cheveux.map((c, k) => Math.min(c, peau[k] * 0.42) * 0.9 + 0.01);
   // l'iris : ce que la photo montre autour de la pupille, éclairci
   const ir = [0, 0, 0]; for (const c of [-1, 1]) for (const [dx, dy] of [[-0.0035, -0.001], [0.0035, -0.001], [0, -0.0035]]) { lire(c * 0.0325 + dx, 1.6495 + dy, C); for (let k = 0; k < 3; k++) ir[k] += C[k] / 6; }
-  const Li = lum(ir), iris = ir.map((c, k) => borne((Li + (c - Li) * 1.8) * 1.25 + [0.09, 0.045, 0.015][k], 0.05, 0.6));
+  const Li = lum(ir), iris = ir.map((c, k) => borne((Li + (c - Li) * 1.05) * 1.1 + [0.075, 0.05, 0.028][k], 0.04, 0.5));
   const { p, n: nn, ix, ao } = T, { tri, bar } = plan, frange = COUPES[t.coupe]?.frange ? 1 : 0;
   const vers = (c, part) => { for (let k = 0; k < 3; k++) E[k] = mele(E[k], c[k], part); };
   for (let y = 0; y < tete; y++) for (let x = 0; x < l; x++) {
@@ -248,14 +256,14 @@ export function cuire({ T, plan, photo, yeux, t }) {
     const rose = 0.16 * tache(0.043, 1.612, 0.02) + 0.26 * tache(0, 1.607, 0.012) + 0.3 * doux(0.07, 0.078, ax) * doux(1.59, 1.6, by) * doux(1.67, 1.662, by) * doux(0.035, 0.02, bz); for (let c = 0; c < 3; c++) E[c] *= 1 - rose * [0.05, 0.3, 0.32][c];
     for (let c = 0; c < 3; c++) E[c] *= Math.pow(borne(occ * 1.12, 0.05, 1), [0.85, 1.15, 1.25][c]);
     // le modelé peint : le creux des orbites, sous la pommette, les tempes, sous la mâchoire ; l'arête du nez et la pommette prennent le jour
-    const creuxV = 0.42 * Math.exp(-(((ax - 0.021) / 0.009) ** 2) - ((by - 1.6585) / 0.009) ** 2) * devant + 0.2 * Math.exp(-(((ax - 0.034) / 0.018) ** 2) - ((by - 1.661) / 0.006) ** 2) * devant + 0.13 * Math.exp(-(((ax - 0.055 - (by - 1.6) * 0.5) / 0.012) ** 2) - ((by - 1.597) / 0.016) ** 2) + 0.16 * doux(0.055, 0.07, ax) * doux(1.655, 1.68, by) + 0.2 * doux(1.553, 1.53, by) * doux(1.47, 1.5, by) + 0.16 * Math.exp(-(((ax - 0.0135) / 0.004) ** 2) - ((by - 1.628) / 0.018) ** 2) * devant;
+    const creuxV = 0.62 * Math.exp(-(((ax - 0.021) / 0.009) ** 2) - ((by - 1.6585) / 0.009) ** 2) * devant + 0.42 * Math.exp(-(((ax - 0.034) / 0.018) ** 2) - ((by - 1.661) / 0.006) ** 2) * devant + 0.05 * Math.exp(-(((ax - 0.055 - (by - 1.6) * 0.5) / 0.012) ** 2) - ((by - 1.597) / 0.016) ** 2) + 0.16 * doux(0.055, 0.07, ax) * doux(1.655, 1.68, by) + 0.2 * doux(1.553, 1.53, by) * doux(1.485, 1.525, by) + 0.16 * Math.exp(-(((ax - 0.0135) / 0.004) ** 2) - ((by - 1.628) / 0.018) ** 2) * devant;
     for (let c = 0; c < 3; c++) E[c] *= 1 - creuxV * [0.42, 0.56, 0.6][c];
     const jour = 0.13 * Math.exp(-((ax / 0.0045) ** 2)) * doux(1.605, 1.615, by) * doux(1.665, 1.655, by) * devant + 0.1 * tache(0.045, 1.627, 0.011) + 0.06 * tache(0, 1.69, 0.025); for (let c = 0; c < 3; c++) E[c] *= 1 + jour;
     // les lèvres
-    const mb = 0.0262, u = borne(1 - (ax / mb) ** 2), fil = 1.5792 - 0.0006 * doux(0.015, 0.026, ax), hl = 0.0084 * Math.pow(u, 0.75) * (1 - 0.2 * Math.exp(-((ax / 0.0035) ** 2)) + 0.06 * Math.exp(-(((ax - 0.007) / 0.004) ** 2))), bl = 0.0122 * Math.pow(u, 0.62);
+    const mb = BOUCHE, { u, fil, hl, bl } = levres(ax);
     if (devant > 0 && ax < mb) {
       const enHaut = by > fil, d = enHaut ? (by - fil) / hl : (fil - by) / bl, L = doux(1.04, 0.94, d) * doux(0, 0.12, u); // un bord franc
-      vers(enHaut ? peau.map((c, k) => c * [0.76, 0.6, 0.6][k]) : peau.map((c, k) => c * mele([0.92, 0.75, 0.74][k], [0.82, 0.64, 0.63][k], d)), L * 0.92);
+      vers(enHaut ? peau.map((c, k) => c * mele([0.8, 0.6, 0.58][k], [0.9, 0.72, 0.7][k], d)) : peau.map((c, k) => c * mele([0.86, 0.64, 0.62][k], [0.98, 0.78, 0.76][k], Math.exp(-(((d - 0.45) / 0.3) ** 2)))), L * 0.92);
       vers(peau.map((c, k) => c * [0.36, 0.17, 0.15][k]), 0.85 * doux(0.0011, 0.0004, Math.abs(by - fil)) * doux(0, 0.1, u));
     }
     // la paupière : le trait des cils, le pli
@@ -269,7 +277,7 @@ export function cuire({ T, plan, photo, yeux, t }) {
     const f = RECUL / (RECUL + PLAN - P[2]), fx = Math.abs(P[0] * f), fy = 1.6495 + (P[1] - 1.6495) * f;
     if (devant > 0 && fx > 0.007 && fx < 0.062 && nz > 0) {
       const m = S.milieu(fx), e = (S.epais / 2) * mele(0.92, 1.12, doux(0.012, 0.024, fx)) * mele(1, 0.28, doux(0.036, 0.057, fx)), d = Math.abs(fy - m) - e, dans = doux(0.0007, -0.0003, d) * doux(0.0098, 0.0112, fx - (fy - m) * 0.25) * doux(0.0585, 0.056, fx);
-      vers(noirS.map((c, k) => mele(c, peau[k] * [0.3, 0.2, 0.15][k], 0.3) * (0.85 + 0.4 * doux(-e, e, fy - m)) * (0.92 + 0.16 * meches(P[0] - fy * 0.8 * Math.sign(P[0]), fy, 0, [0.0016, 0.006, 1]))), dans);
+      vers(noirS.map((c, k) => mele(c, peau[k] * [0.32, 0.21, 0.15][k], 0.62) * (0.8 + 0.4 * doux(-e, e, fy - m)) * (0.72 + 0.6 * meches(P[0] - fy * 0.8 * Math.sign(P[0]), fy, 0, [0.0016, 0.006, 1]))), dans);
     }
     // la barbe : un aplat au bord net, un peu de grain ; plus claire dessus
     const mB = meches(bx, by, bz, [0.0045, 0.009, 0.0045]), patte = doux(0.018, 0.022, bz) * doux(0.04, 0.036, bz) * doux(0.06, 0.063, ax) * doux(0.079, 0.076, ax) * doux(1.588, 1.592, by) * doux(1.672, 1.66, by) * (t.barbe ? 1 : 0);

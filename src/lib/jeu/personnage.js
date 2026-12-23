@@ -380,14 +380,15 @@ function greffer(m, cle0, sommet, fragments) {
 }
 const RELIEF_GLSL = 'vec3 bosse( vec3 N, float h, float f ) { vec3 sx = dFdx( - vViewPosition ), sy = dFdy( - vViewPosition ), a = cross( sy, N ), b = cross( N, sx ); float d = dot( sx, a ) * f; return normalize( abs( d ) * N - sign( d ) * ( dFdx( h ) * a + dFdy( h ) * b ) ); }';
 /** La peau nue des bras et des jambes : plus rose aux coudes, aux genoux et aux doigts, plus sombre sous la manche et le short ; le relief d'origine ne sert qu'à la main. */
-function chairFine(m) {
-  return greffer(m, 'bola-chair-v1', ['attribute vec3 aPose; varying vec3 vChair;', 'vChair = aPose;'], [
-    ['common', `@\nvarying vec3 vChair; ${RELIEF_GLSL}`],
+function chairFine(m, main = null) {
+  const avant = m.onBeforeCompile; if (main) m.onBeforeCompile = function (s, r) { avant?.call(this, s, r); s.uniforms.uMain = { value: main }; };
+  return greffer(m, `bola-chair-v2${main ? 'm' : ''}`, ['attribute vec3 aPose; varying vec3 vChair; varying vec2 vMain;', 'vChair = aPose; vMain = uv;'], [
+    ['common', `@\nvarying vec3 vChair; varying vec2 vMain; ${main ? 'uniform sampler2D uMain;' : ''} ${RELIEF_GLSL}`],
     ['color_fragment', `@
     { float x = abs( vChair.x ), y = vChair.y, bras = step( 1.0, y ); vec3 q = vChair * 38.0; float n = sin( q.x + 1.7 * sin( q.y * 0.7 ) ) * sin( q.y * 1.3 + q.z ) * 0.5;
       float r = bras * ( 0.55 * exp( - pow( ( x - 0.47 ) / 0.022, 2.0 ) ) * smoothstep( -0.03, -0.06, vChair.z ) + 0.4 * smoothstep( 0.76, 0.84, x ) ) + ( 1.0 - bras ) * 0.5 * exp( - pow( ( y - 0.52 ) / 0.04, 2.0 ) ) * smoothstep( 0.0, 0.05, vChair.z );
       diffuseColor.rgb *= 1.0 - ( r + 0.12 * n + 0.1 ) * vec3( 0.03, 0.2, 0.24 );
-      float o = bras > 0.5 ? smoothstep( 0.4, 0.35, x ) : smoothstep( 0.6, 0.67, y ); diffuseColor.rgb *= 1.0 - o * vec3( 0.35, 0.52, 0.58 ); }`],
+      float o = bras > 0.5 ? smoothstep( 0.4, 0.35, x ) : smoothstep( 0.6, 0.67, y ); diffuseColor.rgb *= 1.0 - o * vec3( 0.35, 0.52, 0.58 ); ${main ? `if ( x > 0.7 ) { vec3 t = texture2D( uMain, vMain ).rgb / vec3( ${PEAU_BASE.r.toFixed(4)}, ${PEAU_BASE.g.toFixed(4)}, ${PEAU_BASE.b.toFixed(4)} ); diffuseColor.rgb *= mix( vec3( 1.0 ), clamp( t, 0.45, 1.45 ), 0.85 * smoothstep( 0.7, 0.74, x ) ); }` : ''} }`],
     ['normal_fragment_maps', 'if ( abs( vChair.x ) > 0.7 ) {\n@\n}'],
   ]);
 }
@@ -416,13 +417,13 @@ function habillerNeuf(corps, neuf, G, peau, squelette) {
     const n = o.name.toLowerCase(), source = o.geometry;
     if (/shirt/.test(n)) {
       const { vetement, lisse, bras } = decoupeMaillot(source), chair = matiere(new THREE.MeshStandardMaterial({ color: peau }), 'peau');
-      o.geometry = poidsTissu(sculpter(lisse, 'maillot', G), vetement, 'maillot'); o.material.side = THREE.DoubleSide; vets.maillot = o; vets.sources.maillot = lisse; ajouter(placer(rentrer(sculpter(bras, 'bras', G), bras), bras), chairFine(chair, peau), o, 'neuf_bras');
+      o.geometry = poidsTissu(sculpter(lisse, 'maillot', G), vetement, 'maillot'); o.material.side = THREE.DoubleSide; vets.maillot = o; vets.sources.maillot = lisse; ajouter(placer(rentrer(sculpter(bras, 'bras', G), bras), bras), chairFine(chair), o, 'neuf_bras');
     } else if (/body/.test(n)) {
       const fin = corpsFin(source), D = decouper(fin), t = geometrieTete(fin, neuf.mesures, G), map = neuf.image; map.colorSpace = THREE.SRGBColorSpace; map.flipY = false; map.anisotropy = 4;
       const reste = new THREE.BufferGeometry(); for (const [k, a] of Object.entries(fin.attributes)) reste.setAttribute(k, a); reste.setIndex(D.corps);
       ajouter(t.tete, poilMat(matiere(new THREE.MeshStandardMaterial({ map }), 'peau')), o, 'neuf_tete');
       if (t.cheveux) ajouter(t.cheveux, brins(matiere(new THREE.MeshStandardMaterial({ map, vertexColors: true }), 'cheveux')), o, 'neuf_cheveux');
-      const nu = matiere(o.material.clone(), 'peau'); nu.map = nu.aoMap = nu.roughnessMap = null; chairFine(nu, peau); nu.color.copy(peau); o.material = nu; o.geometry = placer(sculpter(reste, (x, y) => (y > 1 ? 'bras' : 'jambe'), G), reste);
+      const nu = matiere(o.material.clone(), 'peau'); const main = nu.map; nu.map = nu.aoMap = nu.roughnessMap = null; chairFine(nu, main); nu.color.copy(peau); o.material = nu; o.geometry = placer(sculpter(reste, (x, y) => (y > 1 ? 'bras' : 'jambe'), G), reste);
     } else if (/short/.test(n)) { o.geometry = poidsTissu(sculpter(shortLisse(source), 'short', G), source, 'short'); vets.short = o; vets.sources.short = shortLisse(source); }
     else o.geometry = sculpter(source, /sock/.test(n) ? 'jambe' : 'pied', G);
   }
