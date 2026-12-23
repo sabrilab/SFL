@@ -929,9 +929,35 @@ Suite de la même demande. Rendu seulement : la simulation n'en sait rien, l'emp
   - 34° vers le bas au plus, 76° de côté ; au-delà de 38°, les épaules s'ouvrent. La balle dans le dos, en courant : un coup d'œil, puis
     devant lui, sauf si elle vient à lui (`e.vient`).
   - Les gestes dessinés (dribbles, passes, contrôles, frappes) passent par les mêmes yeux (`vuD`) : ils ne sautent plus d'un geste à
-    l'autre. Par-dessus la capture d'un geste, et au sol, l'angle ajouté d'avant reste (`kT`). Le gardien garde les siens.
+    l'autre. Par-dessus la capture d'un geste, et au sol, l'angle ajouté d'avant reste (`kT`). Le gardien a les mêmes quand
+    il court ; dans sa garde et ses parades, les siens (rendu/gardien-corps.js).
   - Mesuré en match : le visage à 1 à 3° de la balle en hauteur, 4 à 9° de côté ; la tête tourne deux fois moins par à-coups.
 - Essais : `?banc`, puis `window.__bolaJeu._test.vus[i].anim.demarche` rend celle d'un joueur (`facon` : la dominante).
+
+
+## Les allures et les réflexes (23/12/2026)
+
+Demande de Bola (vocal, 23/12) : « des animations similaires à FC Mobile et à FIFA 27 », « une grosse passe globale de naturalité, d'humain ».
+
+- **Les allures** (`ALLURES`, `tempo`, sim/ia.js) : sans la balle, un joueur de l'ordinateur marche, trottine ou court. Il choisit une allure
+  selon la distance et le temps qu'il se donne (0,7 s pour celui qui couvre ou qui cadre, 1,3 s en défense, 1,6 s en attaque, plus loin de la
+  balle un peu plus) et la garde un moment ; avant, il filait à fond vers sa place et pilait dessus, pour deux mètres comme pour dix. Sans hâte
+  (`it.doux`), il se lance et freine en douceur (`CORPS.souple.doux`, sim/corps.js). Celui qui presse, celui qui double et celui qui court à fond
+  (`urgent`) ne calculent pas. Chaque allure est celle d'une capture (`poserLoco`, rendu/animateur.js).
+- Mesuré sur trois matchs (joueurs de champ, par minute) : 186 → 166 m parcourus, 93 → 79 changements d'allure, 22 → 20 courses. Équilibre sur
+  douze matchs : 4,4 → 3,5 buts, 12,2 → 14,3 tirs, 81 → 83 % de passes réussies, 6,5 → 4,9 interceptions.
+- **Les réflexes** (`rendu/reflexes.js`, `REFLEXE`) : du dessin seulement, rien ne revient à la simulation. Une passe adverse file à moins de
+  1,5 m d'un joueur vingt-cinq fois par match, et neuf fois sur dix il ne bougeait pas.
+  - **Il tend la jambe** : il voit partir le coup de pied (`trajet` : la balle qui file, ou le contact annoncé dans moins de 0,13 s), et son pied
+    va au bord du chemin de la balle ; elle passe au bout de sa pointe, il finit là où elle vient de passer. Arrêté ou en garde, c'est une
+    fente ; en course, le pied déjà en l'air va se poser plus loin, et la foulée affichée avance ou attend d'autant (`foulee`, lue par
+    rendu/etat.js : `e.phase`), puis rend ce qu'elle a pris en 0,9 s.
+  - **Il se protège** : une frappe lui arrive dessus, plus haut que le genou ; il tourne l'épaule, rentre la tête, un avant-bras devant le visage.
+  - Un geste, un contrôle annoncé, une balle pour lui : le réflexe s'efface (`pris`). Hors d'un vrai match (la ville, un duel) : aucun.
+  - Dans les jambes : `ctx.tend` et `tendre` (rendu/jambes.js) ; `P.jete` : le pied en route ; `P.jId` : le réflexe déjà fini pour ce pied.
+- **Le gardien** (l'autre fil) : reposé ailleurs d'un coup, il a les deux pieds sous lui (`replacer`, rendu/gardien-corps.js ; l'engagement met
+  `tousSautent`, match.js) ; quand il court, ses yeux sont ceux des joueurs de champ (`creerYeux`).
+- Empreinte de la graine 7 à cette passe : `98719f74`.
 
 ## Les jongles avec le ballon du match (22/12/2026)
 

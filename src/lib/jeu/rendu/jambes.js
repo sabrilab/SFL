@@ -133,6 +133,9 @@ export function appuisCycle(nom) {
   return c;
 }
 
+/** (23/12) Un réflexe (rendu/reflexes.js) : le pied qui porte se relève quand la hanche est à tant devant lui (m). */
+const REFLEXE_LACHE = 0.36;
+
 /** (22/12) Les pas glissés de la garde : l'enjambée au plus de part et d'autre du corps, l'écart gardé entre les deux pieds, leur hauteur (m). */
 const GLISSE = { pas: 0.27, ecart: 0.16, haut: 0.045 };
 
@@ -159,7 +162,7 @@ function entreReperes(u, n, u2, n2, out) {
  *     libre (0 → 1 : la part des jambes tenue par ce module), pousse (0 → 1 : la part d'un départ) et appuiMin (la part du temps
  *     au sol qu'il demande), suite: Vector3 | null (l'arrêt : de combien poser le pied plus loin, monde),
  *     garde: ce qu'écrit rendu/duels.js quand il défend face au porteur | null, saut, balle: { x, y, z } (centre affiché, monde), rayon, contact: { pied, tau, surface, b, d, v } | null,
- *     figure: creerPiedsFigure | null, fig: ce qu'elle lit (le dribble en cours) }.
+ *     figure: creerPiedsFigure | null, fig: ce qu'elle lit (le dribble en cours), tend: un réflexe (rendu/reflexes.js) | null }.
  */
 export function creerJambes(perso) {
   const { os, racine, corps } = perso;
@@ -192,6 +195,7 @@ export function creerJambes(perso) {
       A: V(), Qf: Q(), out: V(), qOut: Q(), alpha: 0, plie: 0, H: V(), K: V(), neuf: true, tSol: 0, prec: V(), vit: 0, vA: V(), vise: V(), viseOk: false, // la cheville affichée à l'image d'avant, sa vitesse ; où le pas la voulait
       base: V(), vb: V(), pousse: 0, manque2: 0, wC: 0, cur: V(), cL: 0, cT: 0, cR: 0, off0: V(), oL: 0, oT: 0, oR: 0, offT: 1, apres: 0.13, enTouche: false, kGenou: 0.12, // l'écart vers la balle (toucher)
       fouet: null, fT: 0, fk: 0, fx: 0, fz: 0, fP: V(), // la jambe qui accompagne une passe du tac au tac (d'où elle part)
+      jete: false, jId: null, jU: 0, jL: 0, jT: 0, jR: 0, // le pied d'un réflexe (tendre) : en route, lequel, et d'où il est parti
     };
   });
   const diag = { tenus: [false, false], pas: [0, 0], bassin: 0, ecartBalle: null, contact: 0, semelle: [0, 0] };
@@ -337,6 +341,24 @@ export function creerJambes(perso) {
     P.out.lerp(v1, Ga.k);
   }
 
+  /**
+   * (23/12) Le pied d'un réflexe (ctx.tend, rendu/reflexes.js) : d'où il a quitté l'herbe à là où la balle vient de passer, au ras du sol,
+   * ouvert ; la jambe trop courte, il s'arrête en chemin. Puis il se pose là.
+   */
+  function tendre(P, Td, ctx, y0, dt) {
+    P.tAir += dt;
+    const S = lisse(P.u / 0.97), D = Td.pose, hs = Td.v.y * (1 - D);
+    P.out.x = P.de.x + (Td.v.x - P.de.x) * S; P.out.z = P.de.z + (Td.v.z - P.de.z) * S;
+    P.out.y = P.de.y + (y0 + P.h + hs - P.de.y) * S + 0.035 * 4 * S * (1 - S);
+    const vy = P.H.y - P.out.y, lm = Math.sqrt(Math.max(0.01, ((P.lc + P.lt) * 0.982) ** 2 - vy * vy)), l = Math.hypot(P.out.x - P.H.x, P.out.z - P.H.z);
+    if (l > lm) { P.out.x = P.H.x + ((P.out.x - P.H.x) * lm) / l; P.out.z = P.H.z + ((P.out.z - P.H.z) * lm) / l; }
+    P.lv = angle(P.jL + angle(ctx.cap + Td.lacet - P.jL) * S); P.tv = P.jT + (Td.tangage * (1 - D) - P.jT) * S; P.kR = P.jR * (1 - S);
+    composer(P, P.lv, P.tv, P.kR, P.qOut);
+    const b = bas(P, P.out, P.qOut) - y0, g = 0.014 * (1 - D);
+    if (b < g) P.out.y += g - b; else if (D > 0) P.out.y -= (b - g) * D;
+    P.rase = false; P.plie *= Math.exp(-dt / 0.05); P.alpha = 0;
+  }
+
   function maj(ctx, dt) {
     const y0 = racine.matrixWorld.elements[13];
     // ── 1. la pose du clip : hanche, genou, cheville, orientation du pied ──
@@ -384,7 +406,7 @@ export function creerJambes(perso) {
     const part = !e.bouge && s > PAS.marche;
     if (part || (e.bouge && s < PAS.arret)) e.bouge = !e.bouge;
     e.immobile = e.bouge ? 0 : e.immobile + dt;
-    const FG = ctx.figure ?? null, G = !FG && ctx.W > 0.5 ? ctx.geste : null;
+    const FG = ctx.figure ?? null, G = !FG && ctx.W > 0.5 ? ctx.geste : null, Td = !FG && !G && !ctx.contact && ctx.tend?.va ? ctx.tend : null;
     let g = 0, d = 0, rC = 0, rS = 0, w = 0;
     for (const n in ctx.loco) {
       const p = ctx.loco[n]; if (!(p > 0.001)) continue;
@@ -404,7 +426,7 @@ export function creerJambes(perso) {
     if (ctx.saut || e.premier || ctx.libre <= 0) {
       // (la racine a sauté, ou le corps est au sol, en glissade, en fête : les pieds suivent le clip, prêts à reprendre)
       for (const P of pieds) { P.out.copy(P.A); P.qOut.copy(P.Qf); P.alpha = 0; planter(P, y0); P.reste.identity(); P.a0 = clamp(P.tc0, -40 * DEG, 60 * DEG); P.saute = false; P.tSol = 1; }
-      for (const P of pieds) { P.genou = null; P.qBout = null; }
+      for (const P of pieds) { P.genou = null; P.qBout = null; P.jete = false; }
       e.premier = false; e.bassin = 0; e.bassinV = 0;
       if (ctx.libre <= 0) { diag.tenus[0] = diag.tenus[1] = false; diag.bassin = 0; diag.contact = 0; return; }
     }
@@ -431,12 +453,25 @@ export function creerJambes(perso) {
       P.u = Math.min(P.u, 0.98);
       return true;
     };
-    if (FG) { outils.y0 = y0; outils.ballon = ctx.balle; outils.rayon = ctx.rayon; outils.bassin = e.bassin; FG.maj(ctx.fig, outils, dt); for (const P of pieds) P.finVol = FG.vol(P.i); }
+    if (FG) { for (const P of pieds) P.jete = false; outils.y0 = y0; outils.ballon = ctx.balle; outils.rayon = ctx.rayon; outils.bassin = e.bassin; FG.maj(ctx.fig, outils, dt); for (const P of pieds) P.finVol = FG.vol(P.i); }
     else for (const P of pieds) {
       const x = mod1(phase - (P.i ? r : 0)), appui = P.i ? d : g;
       P.xPhase = x; P.tSol = P.sol ? P.tSol + dt : 0;
       const touche = !!C && C.pied === P.i && C.tau > -0.012 && C.tau < C.avant;
       P.veutTouche = touche;
+      // (23/12) un réflexe : ce pied se jette vers la balle qui passe ; l'autre se pose s'il était en l'air, et ne bouge plus, il porte tout,
+      // jusqu'à ce que la hanche soit loin devant lui (en course, il suit sa foulée)
+      if (Td && P.jId !== Td.id && (P.i === Td.i || !Td.pas)) {
+        if (P.i !== Td.i) {
+          if (!P.sol) { P.u += dt / 0.075; if (P.u >= 0.999 && !enHaut(P)) { planter(P, y0); P.saute = true; } }
+          else if (s > 0.6 && (P.H.x - P.out.x) * ux + (P.H.z - P.out.z) * uz > REFLEXE_LACHE) { P.jId = Td.id; lever(P, 0.28, false); }
+          continue;
+        }
+        if (!P.jete && (!P.sol || Td.pas || autre(P).sol)) { P.jR = P.sol ? 0 : P.kR; lever(P, PAS.airMax, false); P.jete = true; P.jL = L.lacet; P.jT = L.tangage; P.jU = Math.min(0.6, Td.u); }
+        if (P.jete) { P.u = clamp((Td.u - P.jU) / (1 - P.jU), P.u, 0.97); P.saute = true; if (Td.pose >= 1 && diag.semelle[P.i] < 0.02) { planter(P, y0); P.jete = false; P.jId = Td.id; } }
+        continue;
+      }
+      if (P.jete) { P.jete = false; if (!P.sol && !G) lever(P, 0.2, false); }
       if (G) {
         // un geste : ses appuis sont ceux de la capture ; le pied qui frappe ou contrôle est en l'air
         const tient = G.appui(P.i) && !touche, reste = tient ? 0 : G.reste(P.i);
@@ -484,10 +519,10 @@ export function creerJambes(perso) {
     // en est le plus près ; jamais celui qui va à la balle. Il s'arrêtait avec un pied en suspens, l'autre déjà levé, un quart de seconde
     if (!FG && !G && !pieds[0].sol && !pieds[1].sol) {
       const [a, b] = pieds; e.vol += dt;
-      const P = a.veutTouche ? b : b.veutTouche ? a : a.u >= b.u ? a : b;
+      const P = a.veutTouche || a.jete ? b : b.veutTouche || b.jete ? a : a.u >= b.u ? a : b;
       if (e.vol > volMax(s) && !P.veutTouche) { P.u += dt / Math.max(0.1, 0.7 * P.tMin); if (P.u >= 0.999 && !enHaut(P)) { planter(P, y0); P.saute = true; } }
     } else e.vol = 0;
-    if (!FG && !G && !e.bouge) {
+    if (!FG && !G && !Td && !e.bouge) {
       const [a, b] = pieds, P = (a.manque ?? 0) >= (b.manque ?? 0) ? a : b, O = autre(P);
       if (P.sol && O.sol && P.manque > 1 && O.tSol > 0.04 && (e.immobile > 0.1 || P.manque > 2.2)) {
         lever(P, clamp(PAS.petit + 0.035 * (P.manque - 1), PAS.petit, PAS.petitMax) * (P.manque > 3 ? 0.8 : 1), true);
@@ -549,7 +584,8 @@ export function creerJambes(perso) {
           P.saute = false; P.tot = !G && !tordu && P.xPhase < (P.i ? d : g);
         } else if (manque > 0) baisse = Math.max(baisse, manque);
       }
-      if (!P.sol && FG) { P.tAir += dt; P.rase = false; P.plie *= Math.exp(-dt / 0.05); P.alpha = 0; } // (la fiche a déjà écrit sa place)
+      if (!P.sol && P.jete) tendre(P, Td, ctx, y0, dt);
+      else if (!P.sol && FG) { P.tAir += dt; P.rase = false; P.plie *= Math.exp(-dt / 0.05); P.alpha = 0; } // (la fiche a déjà écrit sa place)
       else if (!P.sol) {
         P.tAir += dt;
         // l'écart avec le clip au départ du pas s'efface dans la première moitié du pas ; en hauteur, tout de suite
@@ -604,7 +640,7 @@ export function creerJambes(perso) {
     // (l'élan du pied : ni posé, ni dans une fiche, ni après un saut de la racine)
     for (const P of pieds) {
       if (P.sol || FG || ctx.saut || ctx.libre < 1) { P.viseOk = false; continue; }
-      suivre(P, dt, P.enTouche || (G && P.offT < 0.2) ? PAS.elanGeste : PAS.elan, y0);
+      suivre(P, dt, P.enTouche || P.jete || (G && P.offT < 0.2) ? PAS.elanGeste : PAS.elan, y0);
       const b = bas(P, P.out, P.qOut) - y0; if (b < 0.004) P.out.y += 0.004 - b;
     }
     for (const P of pieds) P.pousse = 0;
@@ -642,8 +678,8 @@ export function creerJambes(perso) {
       if (ctx.libre < 1) { P.out.lerp(P.A0, 1 - ctx.libre); P.qOut.slerp(P.Qf, 1 - ctx.libre); }
       // (23/12 : une surface peut ouvrir le genou du côté où regarde le pied : la jambe qui roule la balle d'un arc-en-ciel)
       const ouvre = FG && FG.contact(P.i) ? SURFACES_PIED[FG.contact(P.i).surface]?.genou : null;
-      P.kGenou += clamp((ouvre ?? (FG ? (P.sol ? 0.4 : 0.5) : Ga && Ga.k > 0.5 ? 0.6 : P.sol ? 0.3 : 0.12)) - P.kGenou, -dt * 1.5, dt * (ouvre ? 8 : FG ? 4 : 1.5));
-      P.vif = P.enTouche || P.wC > 0 || !!FG || (!!G && G.jeu > 90 * DEG);
+      P.kGenou += clamp((ouvre ?? (FG ? (P.sol ? 0.4 : 0.5) : P.jete ? 0.62 : Ga && Ga.k > 0.5 ? 0.6 : P.sol ? 0.3 : 0.12)) - P.kGenou, -dt * 1.5, dt * (ouvre ? 8 : FG ? 4 : 1.5));
+      P.vif = P.enTouche || P.jete || P.wC > 0 || !!FG || (!!G && G.jeu > 90 * DEG);
       P.repli = clamp((P.repli ?? 0) + (!FG && !P.sol && P.wC <= 0 && !P.veutTouche && ctx.libre >= 1 ? 1 : -1) * dt / 0.08, 0, 1);
       if (!P.sol) replier(P, P.repli);
       jambe(P, qHanches, dt);

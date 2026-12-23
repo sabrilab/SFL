@@ -8,6 +8,7 @@ import { RELEVE, corpsNeuf, corpsParade } from '../sim/gardien-parades.js';
 import { butDe } from '../sim/constantes.js';
 import { enGarde } from '../sim/garde.js';
 import { humeurDe } from './gardien-humeurs.js';
+import { foulee, reflexeDe } from './reflexes.js';
 import { ailleurs, gesteLibre, vieDe } from './vie.js';
 
 const GESTES = new Set(['geste', 'sol', 'releve', 'pivot']), lu = corpsNeuf();
@@ -136,6 +137,10 @@ export function etatAnim(M, j, I, porteur, balle, cache, rayon = 0.11, dy = 0) {
   // (23/12) ce que disent ses bras et sa tête (rendu/gestuelle.js) : quoi, depuis quand, de quel côté, avec qui (autre : son corps, donné par la page)
   const hu = j.humeur ?? (vie ? gesteLibre(vie, j) : null), ha = hu ? M.t - hu.t0 - (I.retard ?? 0) : -1;
   e.humeur = hu && ha >= 0 ? Object.assign((cache.hu ??= { autre: null }), { nom: hu.nom, age: ha, c: hu.c, i: hu.i ?? null, t0: hu.t0 }) : null;
+  // (23/12) une balle qui lui échappe de peu, une frappe qui arrive sur lui (rendu/reflexes.js) : il tend la jambe, il se protège
+  const rx = vie && !e.contact ? reflexeDe(M, j) : null;
+  e.reflexe = rx ? Object.assign((cache.rx ??= {}), rx, { id: rx.t0, age: M.t - rx.t0 - (I.retard ?? 0) }) : null;
+  const dph = vie ? foulee(M, j) : 0; if (dph) e.phase = (j.phase + dph + 2) % 2; // (en course, le pied qu'il a tendu s'est posé avant son heure)
   // (et le buteur, ses partenaires sur lui : qui est à sa gauche, à sa droite ; -1 : personne)
   e.prend = M.fete && M.fete.j === j.i && M.fete.etape >= 2 ? partenairesSurLui(M, j, I, (cache.prend ??= { i: [-1, -1], d: [9, 9], qui: [null, null] })) : null;
   e.arme = j.arme ?? null; // (22/12) arrêté, il charge sa frappe : le pied qui attend derrière (sim/gestes.js, armer)

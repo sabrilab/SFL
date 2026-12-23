@@ -568,8 +568,9 @@ export function pasCorps(j, dt, balle) {
         // leur
         // (le petit pont passé, il jaillit : sim/pont.js)
         const premier = s < 1.4 && vt > 2 && (it.stickHumain ?? 0) > 0.5 ? 2.4 : j.pont ? 1.7 : 1;
-        if (s < vt) s = Math.min(vt, s + C.a0 * j.k.vif * (j.heurt > 0 ? C.heurt.a : premier) * accF * Math.max(0.15, 1 - s / (1.08 * vt)) * dt);
-        else s = Math.max(vt, s - freinage * dt);
+        const doux = souple && it.doux ? S.doux : 1; // (23/12) sans hâte, il se lance et freine en douceur (sim/ia.js, ALLURES)
+        if (s < vt) s = Math.min(vt, s + C.a0 * doux * j.k.vif * (j.heurt > 0 ? C.heurt.a : premier) * accF * Math.max(0.15, 1 - s / (1.08 * vt)) * dt);
+        else s = Math.max(vt, s - freinage * doux * dt);
         j.v.x = sin(h) * s; j.v.z = cos(h) * s;
       }
     }

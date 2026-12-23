@@ -47,6 +47,7 @@ import { creerCorpsControle } from './controles.js';
 import { creerCorpsBouclier, creerCorpsContact, creerCorpsGarde } from './duels.js';
 import { creerCorpsGardien } from './gardien-corps.js';
 import { creerCorpsGlisse } from './glissade.js';
+import { creerCorpsReflexe } from './reflexes.js';
 import { creerCorpsReprise } from './reprises.js';
 import { creerDoigts } from './doigts.js';
 import { creerGestuelle } from './gestuelle.js';
@@ -190,6 +191,7 @@ export function creerAnimateur(perso, { gardien = false, reduit = false, versMon
   const jambes = creerJambes(perso);
   // (22/12) les dribbles dessinés à la main : aucun clip, les pieds et le haut du corps viennent de leur fiche
   const dessin = jambes && versMonde3 ? { corps: creerCorpsFigure(perso), tir: creerCorpsTir(perso), controle: creerCorpsControle(perso), garde: creerCorpsGarde(perso), contact: creerCorpsContact(perso), bouclier: creerCorpsBouclier(perso), pieds: creerPiedsFigure(versMonde3), glisse: null } : null;
+  if (dessin?.corps && !gardien) dessin.reflexe = creerCorpsReflexe(perso, dessin.corps.pose); // une balle qui passe tout près : la jambe tendue, ou l'épaule tournée
   if (dessin?.corps) dessin.glisse = creerCorpsGlisse(dessin.corps.pose); // le tacle glissé, sur la hanche, et son relevé
   if (dessin?.glisse) dessin.reprise = creerCorpsReprise(dessin.corps.pose); // la volée, le ciseau, le retourné, la tête
   if (dessin?.glisse) dessin.fete = creerCorpsFete(dessin.corps.pose); // les fins de course d'un buteur : sur les genoux, le saut retourné, le poing au ciel
@@ -676,7 +678,7 @@ export function creerAnimateur(perso, { gardien = false, reduit = false, versMon
     else if (FG) { corpsDe(FG.D).commencer(); dessin.pieds.commencer(FG.D); } else { capPV = capVV = clamp(etat.vDessin ?? 0, -9.5, 9.5); capP = null; }
   }
   function majChamp(e, dt) {
-    total += dt;
+    total += dt; ctx.tend = null;
     const GL = dessin?.glisse && !e.saut ? e.glisse : null, FG = dessin?.corps && !e.saut ? GL ?? e.fig : null;
     if (dessin) dessin.gl = GL;
     etat.net = false;
@@ -844,6 +846,9 @@ export function creerAnimateur(perso, { gardien = false, reduit = false, versMon
       if (ctx.garde) racine.updateMatrixWorld(true);
       if (dessin.contact?.maj(e, dt, I)) racine.updateMatrixWorld(true);
       parler(e, dt, I);
+      // (23/12) la balle lui échappe de peu, ou lui arrive dessus (rendu/reflexes.js)
+      const Rx = dessin.reflexe?.maj(e, dt, I);
+      if (Rx) { racine.updateMatrixWorld(true); if (Rx.k > 0.01) { versMonde3(Rx.p, (Rx.v ??= new THREE.Vector3())); ctx.tend = Rx; } }
     }
     if (elanP.neuf && !etat.net) ctx.libreT = 0; // (les jambes aussi : leur pose d'avant est dans l'inertie)
     resorber(dt);

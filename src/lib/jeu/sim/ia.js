@@ -62,17 +62,40 @@ export function intentionVide(it = {}) {
   // chargeait (manette débranchée, « IA contre IA » depuis la pause) gardait la touche « tenue » et l'élan armé 1,25 s
   it.tenir = false; it.bref = false; it.puissance = null; it.viseX = null; it.viseAuto = false; it.stickHumain = 0;
   it.souple = false; // (23/12) mené par l'ordinateur : le poids du corps, CORPS.souple
+  it.doux = false; // (23/12) sans hâte : il se lance et il freine en douceur (ALLURES)
   return it;
 }
 
 /** Aller vers (cx, cz) à vmax au plus, en freinant pour s'arrêter dessus. */
-export function aller(j, it, cx, cz, vmax) {
+export function aller(j, it, cx, cz, vmax, freine = 5) {
   const dx = cx - j.p.x, dz = cz - j.p.z, d = hypot(dx, dz);
   if (d < 0.25) { it.dx = 0; it.dz = 0; it.allure = 0; it.sprint = 0; return; }
-  const v = Math.min(vmax, Math.sqrt(2 * 5 * Math.max(0, d - 0.2)));
+  const v = Math.min(vmax, Math.sqrt(2 * freine * Math.max(0, d - 0.2)));
   it.dx = dx / d; it.dz = dz / d;
   if (v <= C.vTrot) { it.allure = v / C.vTrot; it.sprint = 0; }
   else { it.allure = 1; it.sprint = clamp((v - C.vTrot) / (C.vSprint - C.vTrot), 0, 1); }
+}
+
+/**
+ * (23/12) Son allure. Sans la balle, un joueur marche, trottine, court : il choisit une allure et la garde un moment, il ne règle pas sa
+ * vitesse au mètre près. Avant, il filait vers sa place aussi vite que possible et pilait dessus, pour deux mètres comme pour dix.
+ * pas : les allures (m/s), chacune celle d'une capture (rendu/animateur.js, poserLoco) ; à la dernière, il va au besoin, jusqu'à vmax ;
+ * monte, descend : la vitesse qu'il lui faudrait pour passer à la suivante, ou revenir à la précédente ; tient : le temps qu'il la garde
+ * avant de monter, de descendre (s) ; temps : celui qu'il se donne pour rejoindre sa place (s), selon son rôle, sinon selon qui a la balle,
+ * et jusqu'à 1,4 fois plus loin d'elle ; freine : m/s², il s'arrête sans piler ; urgent : à partir de cette vmax, il ne calcule plus, il court.
+ */
+const ALLURES = { freine: 3.5, pas: [1.45, 2.6, 4.2, 5.4], monte: [2.1, 3.6, 5.0], descend: [1.3, 2.3, 3.6], tient: [0.25, 0.6], temps: { couvre: 0.7, cadre: 0.7, ligne: 1, defend: 1.3, attaque: 1.6 }, urgent: 6.8 };
+function tempo(m, j, d, vmax) {
+  if (vmax >= ALLURES.urgent) return vmax;
+  const A = (j._al ??= { g: 0, t: -9, vu: -9 }), T = ALLURES.temps, P = ALLURES.pas, b = m.balle.p, dB = hypot(b.x - j.p.x, b.z - j.p.z);
+  if (m.t - A.vu > 0.1) { const s = hypot(j.v.x, j.v.z); A.g = 0; while (A.g < 3 && s > (P[A.g] + P[A.g + 1]) / 2) A.g++; A.t = -9; }
+  A.vu = m.t;
+  const v = Math.max(0, d - 0.2) / ((T[j.intention] ?? (m.possession?.e === j.e ? T.attaque : T.defend)) * (1 + 0.4 * clamp((dB - 8) / 8, 0, 1)));
+  let g = A.g;
+  while (g < 3 && v > ALLURES.monte[g]) g++;
+  while (g > 0 && v < ALLURES.descend[g - 1]) g--;
+  if (g !== A.g && m.t - A.t > ALLURES.tient[g > A.g ? 0 : 1]) { A.g = g; A.t = m.t; }
+  return Math.min(vmax, A.g === 3 ? Math.max(P[3], v) : P[A.g]);
 }
 
 /**
@@ -107,7 +130,8 @@ function rejoindre(m, j, it, cx, cz, vmax, presse) {
     else if (pres || d > (hypot(m.balle.p.x - j.p.x, m.balle.p.z - j.p.z) < 7 ? TIENT[0] : TIENT[1]) || (Math.abs(x) > 4.5 && Math.abs(j.p.x) < Math.abs(x) - 0.5)) B.la = false;
     if (B.la) { it.dx = it.dz = 0; it.allure = it.sprint = 0; return false; }
   } else B.la = false;
-  aller(j, it, x, z, vmax);
+  const calme = !presse && j.intention !== 'double' && vmax < ALLURES.urgent; it.doux = calme;
+  aller(j, it, x, z, calme ? tempo(m, j, d, vmax) : vmax, calme ? ALLURES.freine : 5);
   if (it.contenir || d < 0.25) return false;
   const dos = s > 1 ? (j.v.x * dx + j.v.z * dz) / (s * d) : sin(j.cap) * (dx / d) + cos(j.cap) * (dz / d); // cos de l'écart avec sa course
   const loin = presse ? 1.6 : vmax > 6.9 ? 5 : 7, tot = m.t - (j._pivT ?? -9) < 1.3;
