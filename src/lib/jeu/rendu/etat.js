@@ -180,7 +180,7 @@ function etatGardien(M, j, I, balle, cache, e) {
   K.pos = I; K.vx = j.v.x; K.vz = j.v.z; K.aLat = j.aLat; K.aLong = j.aLong; K.b = balle; K.regard = tient && e.regard ? e.regard : balle; K.tient = tient;
   // droit quand le jeu est loin ou arrêté, sur ses appuis dès qu'on peut tirer ; à nous la balle : il souffle
   const joue = M.phase === 'jeu' && !M.hors && !M.arret, nous = q && q.e === j.e;
-  K.alerte = (joue ? borne(1 - (dBut - 9.5) / 9) : M.arret && M.arret.e !== j.e ? 0.7 * borne(1 - (dBut - 9) / 6) : 0.1) * (nous ? 0.35 : 1);
+  K.alerte = (joue ? borne(1 - (dBut - 9.5) / 9) : M.coupe?.j === j.i ? 0.1 : M.arret && M.arret.e !== j.e ? 0.7 * borne(1 - (dBut - 9) / 6) : 0.1) * (nous ? 0.35 : 1);
   K.duel = joue && q && !nous && b.p.y < 0.8 && Math.abs(j.p.z - zb) > 1.75 && dk < 5.5 ? borne((6 - dk) / 2) : 0;
   K.saute = j.saute ? M.t - j.saute.t : null; K.sauteT = j.saute?.t ?? null;
   if (j.charge) { (K.ch ??= { c: 0, t: 0 }).c = j.charge.c; K.ch.t = M.t - j.charge.t; K.charge = K.ch; } else K.charge = null;

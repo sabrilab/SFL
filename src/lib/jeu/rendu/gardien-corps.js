@@ -315,20 +315,28 @@ export function creerCorpsGardien(perso, pose) {
   }
 
   // ── après la balle ──
-  /** Ses attitudes : ce que font le dos, la tête (baisse, degrés) et les mains (de côté, haut, devant), quand (t0 : elle monte, tient, rend). */
+  /** Ses attitudes : ce que font le dos, la tête (baisse, degrés ; négatif : le menton haut) et les mains (de côté, haut, devant), quand (t0 : elle monte, tient, rend). */
   const HUMEURS = {
     poing: { monte: 0.16, tient: 0.55, rend: 0.3, dos: 14, baisse: 0, bas: 0.6, main: (t, i) => (i ? [0.24, 1.02 + 0.13 * Math.exp(-t * 3) * Math.cos(t * 19), 0.33] : [0.27, 0.98, 0.27]), ferme: [0.9, 1] },
+    // (le plan de coupe, sim/coupe.js : la télé est sur lui) il tire son poing du front à la hanche, deux fois, et tout son corps descend avec lui
+    rage: { monte: 0.13, tient: 1.05, rend: 0.3, dos: 2, baisse: -8, bas: -0.3, coup: (t) => bosse((t - 0.25) / 0.34) + 0.7 * bosse((t - 0.8) / 0.32), main: (t, i, c) => { const y = tirer(t, 0.28, 1.7, 1.04) + tirer(t - 0.58, 0.24, 1.46, 1.04) - 1.04, h = lisse((y - 1.04) / 0.5), k = (c > 0) === (i === 0) ? 1 : 0.42; return [0.31 - 0.05 * h, mix(1.02, y, k), 0.26 + 0.1 * k * h]; }, ferme: [1, 1] },
     crie: { monte: 0.22, tient: 1, rend: 0.35, dos: 6, baisse: 0, lacet: 14, main: (t, i, c) => ((c > 0) === (i === 0) ? [0.5 + 0.03 * Math.sin(t * 11), 1.24, 0.42] : [0.27, 1.0, 0.2]), ferme: [0, 0], index: 1 },
     bravo: { monte: 0.24, tient: 1.7, rend: 0.45, dos: -4, baisse: 0, main: (t, i) => [0.36 + 0.02 * Math.sin(t * 5 + i), 1.74 + 0.05 * Math.sin(t * 6.5 + i * 2), 0.12], ferme: [0.95, 0.95] },
     battu: { monte: 0.45, tient: 2.4, rend: 0.6, dos: 24, baisse: 30, bas: 0.2, non: 11, main: () => [0.24, 0.93, 0.06], ferme: [0.2, 0.2] },
     tete: { monte: 0.4, tient: 1.5, rend: 0.5, dos: 3, baisse: 8, non: 7, main: () => [0.13, 1.58, 0.02], ferme: [-0.2, -0.2] },
     tape: { monte: 0.2, tient: 0.9, rend: 0.3, dos: 12, baisse: 0, main: (t, i) => { const x = 0.05 + 0.13 * Math.abs(Math.sin(t * 8.5)); return [x, 1.12, 0.36 + (i ? 0.01 : 0)]; }, ferme: [-0.3, -0.3] },
   };
+  /** Un poing qu'on monte (haut, m) en 0,7 T s et qu'on ramène d'un coup sec (bas, m), avec le petit rebond du bras qui s'arrête. */
+  function tirer(t, T, haut, bas) {
+    if (t <= 0) return bas;
+    const d = t - 1.45 * T; return mix(mix(bas, haut, lisse(t / (0.7 * T))), bas, lisse((t - T) / (0.45 * T))) + (d > 0 ? 0.05 * Math.exp(-d * 9) * Math.sin(d * 34) : 0);
+  }
   const Hs = { w: 0, non: 0, dos: 0, baisse: 0, bas: 0, lacet: 0, main: [null, null], N: null, c: 1 };
   function humeur(X) {
     const N = HUMEURS[X.nom]; if (!N || X.t < 0) return null;
     const w = lisse(X.t / N.monte) * (1 - lisse((X.t - N.monte - N.tient) / N.rend)) * (X.k ?? 1); if (w <= 0) return null;
-    Hs.w = w; Hs.dos = N.dos; Hs.baisse = N.baisse; Hs.bas = N.bas ?? 0; Hs.lacet = (N.lacet ?? 0) * (X.c ?? 1); Hs.N = N; Hs.nom = X.nom; Hs.c = X.c ?? 1; Hs.non = (N.non ?? 0) * Math.sin(X.t * 5.4) * bosse((X.t - 0.5) / 1.9);
+    const h = N.coup?.(X.t) ?? 0; // (un coup sec : le dos, la tête et les hanches y vont aussi)
+    Hs.w = w; Hs.dos = N.dos + 15 * h; Hs.baisse = N.baisse + 12 * h; Hs.bas = (N.bas ?? 0) + 1.7 * h; Hs.lacet = ((N.lacet ?? 0) + 9 * h) * (X.c ?? 1); Hs.N = N; Hs.nom = X.nom; Hs.c = X.c ?? 1; Hs.non = (N.non ?? 0) * Math.sin(X.t * 5.4) * bosse((X.t - 0.5) / 1.9);
     for (let i = 0; i < 2; i++) Hs.main[i] = N.main(X.t, i, X.c ?? 1);
     return Hs;
   }

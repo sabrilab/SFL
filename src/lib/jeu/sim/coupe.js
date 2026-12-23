@@ -120,6 +120,25 @@ export function pasFilme(m, j) {
   it.dx = C.dx; it.dz = C.dz; it.allure = (PLAN.v / CORPS.vTrot) * clamp((reste + 0.5) / 0.6, 0, 1); it.regard = C.sol;
 }
 
+/**
+ * Personne ne passe devant l'objectif : tant qu'on le filme, chacun contourne le couloir qui va de la caméra à lui (1,1 m de part et
+ * d'autre), ou attend au bord ; celui qui y est en sort. Sur l'intention de j, déjà choisie.
+ */
+export function laisserVoir(m, j) {
+  const C = m.coupe; if (!C || C.j === j.i) return;
+  const q = m.joueurs[C.j].p, it = j.int, dx = q.x - C.cx, dz = q.z - C.cz, D = hypot(dx, dz) || 1, ux = dx / D, uz = dz / D;
+  const rx = j.p.x - C.cx, rz = j.p.z - C.cz, u = rx * ux + rz * uz, s = rx * uz - rz * ux, c = s >= 0 ? 1 : -1;
+  if (u < -0.5 || u > D + 0.4) return;
+  const bord = Math.abs(s) - 1.1;
+  if (bord > 0.6) return;
+  // (ce qu'il veut, en travers : vers le couloir, de moins en moins en approchant ; dedans, vers le bord)
+  const a = it.allure ?? 0, vx = (it.dx ?? 0) * a, vz = (it.dz ?? 0) * a, vers = c * (vx * uz - vz * ux), min = bord < 0 ? clamp(0.18 - bord, 0.18, 0.6) : -bord / 0.6;
+  if (vers >= min) return;
+  const k = (min - vers) * c, nx = vx + k * uz, nz = vz - k * ux, l = hypot(nx, nz);
+  it.sprint = 0; it.allure = Math.min(1, l);
+  if (l > 1e-4) { it.dx = nx / l; it.dz = nz / l; }
+}
+
 /** On passe le plan (une touche, ou un ordre de la partie en ligne) ; pas avant de l'avoir vu commencer. */
 export function passerCoupe(m) { const C = m.coupe; if (C && m.t > C.de + PLAN.passe) C.a = Math.min(C.a, m.t + PLAN.sort); }
 

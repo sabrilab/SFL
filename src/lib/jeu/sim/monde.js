@@ -58,7 +58,7 @@ import { demanderTacle, pasTacle } from './tacles.js';
 import { pasGardien, pasCorpsGardien, contactGardien, tenirBalle, donnerAuGardien } from './gardien.js';
 import { pasIA, intentionVide, conduire, aller, contourner, auDevant, jouerArret, presseurDe } from './ia.js';
 import { ouvrirArret, placerCorner, placerGardienCorner, placerTireur, viserArret } from './arrets.js';
-import { PLAN, fermerCoupe, ouvrirCoupe, pasCoupe, pasFilme } from './coupe.js';
+import { PLAN, fermerCoupe, laisserVoir, ouvrirCoupe, pasCoupe, pasFilme } from './coupe.js';
 import { pasIADuel } from './duel.js';
 import { AUTO, cadrer, suivreSeul } from './defense.js';
 import { USURE, majUsure, oublierUsure, usureVide } from './usure.js';
@@ -912,7 +912,7 @@ function pasHors(m, entrees) {
     } else if (va && !j.gardien && !src) { pasIA(m, j); it.action = null; calmer(it, v); }
   }
   b.garde = g; b.p.x = x; b.p.y = y; b.p.z = z;
-  for (const j of m.joueurs) if (!j.absent) pasMort(m, j);
+  for (const j of m.joueurs) if (!j.absent) { laisserVoir(m, j); pasMort(m, j); }
   demeler(m);
   for (const j of m.joueurs) borner(j);
   if (b.garde != null) tenirBalle(m);
@@ -1004,6 +1004,7 @@ function pasArret(m, entrees) {
   }
   for (const j of m.joueurs) {
     if (j.absent) continue;
+    laisserVoir(m, j);
     if (j.gardien && pasCorpsGardien(j, PAS, m)) { borner(j); continue; }
     pasCorps(j, PAS, false);
   }

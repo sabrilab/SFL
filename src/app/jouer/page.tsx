@@ -82,6 +82,8 @@ type Etat = {
   pause: boolean;
   manettes: boolean;
   ralenti: boolean;
+  /** (23/12) un plan de coupe est à l'écran (sim/coupe.js) : une occasion manquée, un bel arrêt */
+  coupe: boolean;
   volet: number; // (23/12) le volet de la télé : il grandit à chaque passage (match.js, sousLeVolet)
   elan: [number, number];
   fiche: null | FicheChiffres;
@@ -582,7 +584,7 @@ export default function JouerPage() {
         )}
         {/* l'élan : trois crans par équipe sous le tableau (Noirs à gauche, Blancs à droite), qui se remplissent vers
             l'extérieur ; un cran plein est blanc, deux crans pleins : la frappe surpuissante est prête */}
-        {etat && enJeu && !etat.ralenti && phase !== "but" && !(phase === "intro" && !reduit) && etat.elan && (
+        {etat && enJeu && !etat.ralenti && !etat.coupe && phase !== "but" && !(phase === "intro" && !reduit) && etat.elan && (
           <div className="absolute left-1/2 top-[calc(env(safe-area-inset-top)+52px)] flex -translate-x-1/2 items-center gap-3">
             {[0, 1].map((e) => (
               <div key={e} className={cn("flex gap-[3px]", e === 0 && "flex-row-reverse")}>
@@ -604,7 +606,7 @@ export default function JouerPage() {
       </div>
 
       {/* (bola-app#32, lot B) le plan d'une équipe, un instant sous le score ; « IA contre IA » tant que l'IA joue seule */}
-      {etat && enJeu && !etat.ralenti && phase !== "but" && !(phase === "intro" && !reduit) && (etat.tactique || etat.demo) && (
+      {etat && enJeu && !etat.ralenti && !etat.coupe && phase !== "but" && !(phase === "intro" && !reduit) && (etat.tactique || etat.demo) && (
         <div className="pointer-events-none absolute inset-x-0 top-[calc(env(safe-area-inset-top)+52px)] flex flex-col items-center gap-1.5 landscape:top-[calc(env(safe-area-inset-top)+max(52px,6.6vh+16px))]">
           {etat.demo && <span className="text-[11px] font-semibold uppercase tracking-[0.18em] text-white/60">IA contre IA</span>}
           {etat.tactique && (
@@ -649,8 +651,8 @@ export default function JouerPage() {
       )}
 
       {/* le ralenti du but (bola-app#26, lot 4) ; un toucher le passe. (15/12, Sabri : « enlève les deux barres de cinéma ») plein écran, sans bandes
-          (23/12) la fête du but aussi se passe d'un toucher (sim/fete.js, passerFete) */}
-      {etat && (etat.ralenti || (phase === "but" && !etat.pause && !etat.demo)) && (
+          (23/12) la fête du but aussi se passe d'un toucher (sim/fete.js, passerFete), et le plan de coupe (sim/coupe.js) */}
+      {etat && (etat.ralenti || ((phase === "but" || etat.coupe) && !etat.pause && !etat.demo)) && (
         <div
           className="absolute inset-0"
           onPointerDown={(e) => {
@@ -662,7 +664,7 @@ export default function JouerPage() {
       )}
 
       {/* (lot C) le panneau des touches, sur un côté (au-dessus de la zone du pouce) ; sous le voile de la pause */}
-      {etat && (phase === "jeu" || phase === "engagement") && !etat.ralenti && !etat.demo && (
+      {etat && (phase === "jeu" || phase === "engagement") && !etat.ralenti && !etat.coupe && !etat.demo && (
         <div className="pointer-events-none absolute inset-0">
           <PanneauTouches infos={(etat.panneau ?? []).filter((i) => i.appareil !== "tactile") as InfoPanneau[]} cache={panneauCache} tactile={estTactile()} onBasculer={basculerPanneau} />
         </div>
@@ -670,20 +672,20 @@ export default function JouerPage() {
 
       {/* (14/12) les commandes tactiles en paysage : le stick, les boutons, la mini-carte */}
       {etat && jeuTactile && paysageTactile && (phase === "jeu" || phase === "engagement") && !etat.ralenti && !etat.demo && !etat.pause && etat.panneau?.some((i) => i.e === monCamp && i.appareil === "tactile") && (
-        <CommandesTactiles match={jeuTactile} phase={etat.panneau.find((i) => i.e === monCamp)?.phase ?? null} gardien={!!etat.panneau.find((i) => i.e === monCamp)?.gardien} />
+        <CommandesTactiles match={jeuTactile} phase={etat.panneau.find((i) => i.e === monCamp)?.phase ?? null} gardien={!!etat.panneau.find((i) => i.e === monCamp)?.gardien} cache={etat.coupe} />
       )}
 
       {/* le pouce fantôme : le geste, tant qu'on n'a pas touché */}
       {/* (lot C : pas quand on joue au clavier ou à la manette, le panneau dit alors les touches : un écran propre) */}
-      {phase === "jeu" && !touche && !etat?.manettes && !etat?.pause && !etat?.demo && !paysageTactile && !etat?.panneau?.some((i) => i.appareil !== "pouce") && (
+      {phase === "jeu" && !touche && !etat?.manettes && !etat?.coupe && !etat?.pause && !etat?.demo && !paysageTactile && !etat?.panneau?.some((i) => i.appareil !== "pouce") && (
         <div className="pointer-events-none absolute bottom-[14%] left-[38%] -translate-x-1/2">
           <div className="jeu-fantome h-10 w-10 rounded-full bg-white/80 shadow-[0_2px_14px_rgba(0,0,0,.4)]" />
         </div>
       )}
 
-      {/* (15/12) les cinématiques (célébration et ralenti du but) : le nom et le niveau au-dessus du buteur, les cartes des
+      {/* (15/12) les cinématiques (célébration et ralenti du but ; (23/12) le plan de coupe) : le nom et le niveau au-dessus du joueur filmé, les cartes des
           deux joueurs dans les coins, comme un duel ; rien de tout cela pendant le jeu */}
-      {etat && jeuCine && (etat.ralenti || phase === "but") && !etat.pause && <Cinematique match={jeuCine} />}
+      {etat && jeuCine && (etat.ralenti || etat.coupe || phase === "but") && !etat.pause && <Cinematique match={jeuCine} />}
       {/* (17/12) la diffusion : la carte du buteur en bas pendant la célébration ; le ralenti habillé (volet, « Ralenti »,
           le duel buteur contre gardien) ; un volet quand le direct reprend ; l'homme du match à la fin */}
       {etat && jeuCine && phase === "but" && !etat.ralenti && !etat.pause && dernierBut && !reduit && ralentiFiniPour !== etat.buts?.length && (
