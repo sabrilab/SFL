@@ -25,7 +25,7 @@ import * as THREE from 'three';
 const T = 1024; // côté de la texture du maillot
 
 // Les couleurs (sRGB) de chaque tenue. fond / rayure : les deux tons du torse ; lisere : col et bandes ; num : le numéro.
-const KITS = {
+export const KITS = {
   noirs: { fond: [16, 16, 18], rayure: [27, 27, 30], lisere: [238, 238, 236], num: '#d6d6d4', bola: '#f2f2f0' },
   blancs: { fond: [242, 242, 240], rayure: [228, 228, 226], lisere: [18, 18, 20], num: '#141416', bola: '#111113' },
 };
@@ -34,7 +34,7 @@ export const MAILLOTS = Object.keys(KITS);
 export const ajouterKits = (k) => { Object.assign(KITS, k); };
 
 // Les mesures (m, dans le repère du footballeur au repos : y vers le haut, il regarde +z, sa gauche vers +x)
-const M = {
+export const M = {
   manche: 0.37, // |x| du bout de la manche courte (au-delà : l'avant-bras, nu)
   bandes: [[0, 0.011, 'fond'], [0.011, 0.023, 'lisere'], [0.023, 0.032, 'fond'], [0.032, 0.044, 'lisere']], // depuis le bout
   rayure: 0.042, // largeur d'une rayure du torse
@@ -69,7 +69,7 @@ function ecussonSfl(sigle) {
   g.drawImage(sigle, (l - sw) / 2, (h - sh) / 2, sw, sh);
   return c;
 }
-function chargerLogos(base = '/jeu/plateau/') {
+export function chargerLogos(base = '/jeu/plateau/') {
   logosP ??= (async () => {
     const [sigle, bolaBlanc, bolaNoir] = await Promise.all([
       svgToile(base + 'sfl.svg', '#101012', 160), svgToile(base + 'logo-blanc.svg', KITS.noirs.bola, 160), svgToile(base + 'logo-blanc.svg', KITS.blancs.bola, 160),
@@ -303,4 +303,11 @@ export async function maillotPour(o, base, { tenue, peau = null, numero = null, 
   m.customProgramCacheKey = () => cle + '|bola-maillot-v6';
   m.needsUpdate = true;
   return m;
+}
+
+/** La toile du nom et du numéro d'un joueur, et sa place dans le dos (centre, largeur, hauteur) : pour la couture (couture.js). */
+export async function plaqueDos(numero, nom) {
+  if (numero == null) return null;
+  const Q = nom ? M.plaque : { y: M.numero.y, l: M.numero.h, h: M.numero.h };
+  return { toile: toileNumero(numero, await chargerPolice(), nom), place: new THREE.Vector3(Q.y, Q.l, Q.h) };
 }

@@ -14,12 +14,13 @@ import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { loadPak } from './pak.js';
 import { makeRig, clipsFor, boneKey } from './library.js';
-import { GABARIT, sculpter, couper, carrer } from './silhouette.js';
+import { GABARIT, sculpter, couper, carrer, defroisser } from './silhouette.js';
 import { creerTissu, poidsTissu } from './tissu.js';
+import { coudreTenue } from './couture.js';
 import { decouper, geometrieTete } from './tete-joueur.js';
 import { matiere, plierCou } from './rendu/materiaux.js';
 import { preparerOs } from './rendu/lumiere.js';
-import { maillotPour } from './maillot.js';
+import { KITS, maillotPour, plaqueDos } from './maillot.js';
 import { bordCol, colDuBuste, faireCou } from './cou.js';
 
 const HAUTEUR = 1.8; // taille d'un joueur (m)
@@ -371,28 +372,29 @@ function habiller(o, tenue, peau = null) {
 
 /** Le nouveau modèle (23/12) : chaque pièce resculptée au gabarit G ; le bras sort de la manche ; la tête et les cheveux du joueur sont cousus au même squelette. */
 function habillerNeuf(corps, neuf, G, peau, squelette) {
-  const pieces = [], vets = {}; corps.traverse((o) => { if (o.isSkinnedMesh && o.visible) pieces.push(o); });
+  const pieces = [], vets = { sources: {} }; corps.traverse((o) => { if (o.isSkinnedMesh && o.visible) pieces.push(o); });
   const ajouter = (geo, mat, modele, nom) => { const m = new THREE.SkinnedMesh(geo, mat); m.name = nom; m.castShadow = true; m.frustumCulled = false; modele.parent.add(m); m.position.copy(modele.position); m.quaternion.copy(modele.quaternion); m.scale.copy(modele.scale); m.bind(squelette, modele.bindMatrix); return m; };
   for (const o of pieces) {
     const n = o.name.toLowerCase(), source = o.geometry;
     if (/shirt/.test(n)) {
-      const { vetement, bras } = decoupeMaillot(source), chair = matiere(new THREE.MeshStandardMaterial({ color: peau }), 'peau');
-      o.geometry = poidsTissu(sculpter(vetement, 'maillot', G), vetement, 'maillot'); o.material.side = THREE.DoubleSide; vets.maillot = o; ajouter(sculpter(bras, 'bras', G), chair, o, 'neuf_bras');
+      const { vetement, lisse, bras } = decoupeMaillot(source), chair = matiere(new THREE.MeshStandardMaterial({ color: peau }), 'peau');
+      o.geometry = poidsTissu(sculpter(lisse, 'maillot', G), vetement, 'maillot'); o.material.side = THREE.DoubleSide; vets.maillot = o; vets.sources.maillot = lisse; ajouter(sculpter(bras, 'bras', G), chair, o, 'neuf_bras');
     } else if (/body/.test(n)) {
       const D = decouper(source), t = geometrieTete(source, neuf.mesures, G), map = neuf.image; map.colorSpace = THREE.SRGBColorSpace; map.flipY = false; map.anisotropy = 4;
       const reste = new THREE.BufferGeometry(); for (const [k, a] of Object.entries(source.attributes)) reste.setAttribute(k, a); reste.setIndex(D.corps);
       ajouter(t.tete, matiere(new THREE.MeshStandardMaterial({ map }), 'peau'), o, 'neuf_tete');
-      if (t.cheveux) ajouter(t.cheveux, matiere(new THREE.MeshStandardMaterial({ map }), 'cheveux'), o, 'neuf_cheveux');
-      o.geometry = sculpter(reste, (x, y) => (y > 1 ? 'bras' : 'jambe'), G);
-    } else if (/short/.test(n)) { o.geometry = poidsTissu(sculpter(source, 'short', G), source, 'short'); vets.short = o; }
+      if (t.cheveux) ajouter(t.cheveux, matiere(new THREE.MeshStandardMaterial({ map, vertexColors: true }), 'cheveux'), o, 'neuf_cheveux');
+      const nu = matiere(o.material.clone(), 'peau'); nu.map = null; nu.color.copy(peau); o.material = nu; o.geometry = sculpter(reste, (x, y) => (y > 1 ? 'bras' : 'jambe'), G);
+    } else if (/short/.test(n)) { o.geometry = poidsTissu(sculpter(shortLisse(source), 'short', G), source, 'short'); vets.short = o; vets.sources.short = shortLisse(source); }
     else o.geometry = sculpter(source, /sock/.test(n) ? 'jambe' : 'pied', G);
   }
   return vets;
 }
-const decoupes = new WeakMap();
+const decoupes = new WeakMap(), shorts = new WeakMap();
+const shortLisse = (geo) => { if (!shorts.has(geo)) shorts.set(geo, defroisser(geo, 16, 0.63)); return shorts.get(geo); };
 /** Le maillot du modèle coupé en deux : le vêtement à manches courtes, et le bras nu, qui commence sous la manche. */
 function decoupeMaillot(geo) {
-  if (!decoupes.has(geo)) decoupes.set(geo, { vetement: couper(geo, (x) => 0.37 - Math.abs(x)), bras: couper(geo, (x) => Math.abs(x) - 0.3) });
+  if (!decoupes.has(geo)) { const vetement = couper(geo, (x) => 0.37 - Math.abs(x)); decoupes.set(geo, { vetement, lisse: defroisser(vetement, 60, 0.95), bras: couper(geo, (x) => Math.abs(x) - 0.3) }); }
   return decoupes.get(geo);
 }
 
@@ -442,12 +444,15 @@ export async function creerPersonnage({ modele = 'homme', tenue = 'noirs', tete 
   // (17/12) le vrai maillot de la ligue (maillot.js) : col en V, bandes aux manches, SFL et BOLA, numéro au dos ; la
   // peau du joueur dans le V et sur les avant-bras (manches courtes). Sans lui (tenue d'arbitre ou de spectateur, ou
   // logos introuvables), la tenue teintée reste.
+  const tissuNu = maillots[0]?.material ?? null; // la matière du tissu, avant le maillot peint
   for (const o of maillots) {
     const peauJ = morph?.peau ?? new THREE.Color(PEAU_BASE);
     const m = await maillotPour(o, o.material, { tenue, peau: peauJ, numero, nom }).catch(() => null);
     if (m) o.material = m;
   }
   const vets = neuf ? habillerNeuf(corps, neuf, G, morph.peau, squelette) : null; // ses vêtements, pour le tissu qui bouge
+
+  if (vets && KITS[tenue]) await coudreTenue({ ...vets, base: { maillot: tissuNu, short: vets.short.material } }, vets.sources, { kit: tenue, peau: morph.peau, numero: await plaqueDos(numero, nom) }).catch((e) => console.warn('couture', e));
 
   const racine = new THREE.Group(); // déplacée et tournée par le jeu, à l'échelle du mètre
   racine.add(corps);

@@ -28,7 +28,7 @@ const T = {
   large: table(Y, [0.92, 0.87, 0.85, 0.91, 1.0, 1.02, 1.0]), devant: table(Y, [0.95, 0.86, 0.82, 0.94, 1.08, 1.08, 1.0]), dos: table(Y, [1.02, 0.94, 0.88, 0.95, 1.05, 1.08, 1.02]),
   grasL: table(Y, [0.34, 0.4, 0.38, 0.3, 0.18, 0.07, 0.02]), grasDevant: table(Y, [0.62, 0.88, 0.92, 0.66, 0.34, 0.14, 0.02]), grasDos: table(Y, [0.25, 0.28, 0.26, 0.22, 0.16, 0.1, 0.05]),
   fin: table(Y, [0.93, 0.91, 0.9, 0.89, 0.88, 0.91, 0.94]),
-  bras: table([0.19, 0.24, 0.33, 0.42, 0.468, 0.53, 0.6, 0.67, 0.71], [1.06, 1.16, 1.16, 1.04, 1.0, 1.17, 1.06, 0.92, 1.08]),
+  bras: table([0.19, 0.24, 0.33, 0.42, 0.468, 0.53, 0.6, 0.67, 0.71], [1.06, 1.17, 1.18, 1.08, 1.06, 1.3, 1.17, 1.0, 1.17]),
   muscleBras: table([0.19, 0.25, 0.34, 0.43, 0.53, 0.62], [0.05, 0.14, 0.15, 0.03, 0.09, 0]), grasBras: table([0.19, 0.3, 0.45, 0.55, 0.68], [0.12, 0.3, 0.2, 0.16, 0.03]),
   cuisse: table([0.5, 0.58, 0.7, 0.84], [1.0, 1.04, 0.98, 0.95]), jambe: table([0.1, 0.17, 0.26, 0.36, 0.45, 0.52], [1.0, 0.96, 1.04, 1.14, 1.04, 1.0]), mollet: table([0.16, 0.27, 0.37, 0.47], [0, 0.1, 0.2, 0]),
 };
@@ -77,11 +77,11 @@ const crete = (v) => { const t = Math.abs((((v % 1) + 1) % 1) * 2 - 1); return 1
 export function plis(x, y, z, genre) {
   const ax = Math.abs(x);
   if (genre === 'maillot') {
-    if (ax > 0.2) { const a = Math.atan2(z + 0.03, y - 1.42); return 0.0065 * crete(ax * 11 + a * 0.35 + 0.2) * doux(0.2, 0.26, ax) * doux(0.375, 0.34, ax); }
+    if (ax > 0.2) { const a = Math.atan2(z + 0.03, y - 1.42); return 0.0022 * crete(ax * 11 + a * 0.35 + 0.2) * doux(0.2, 0.26, ax) * doux(0.375, 0.34, ax); }
     const cote = doux(0.05, 0.15, ax), taille = doux(1.24, 1.1, y) * doux(0.9, 0.96, y), aisselle = doux(1.16, 1.27, y) * doux(1.38, 1.3, y);
-    return 0.008 * crete(y * 13 + ax * 7.5 + (z > 0 ? 0 : 0.4)) * taille * (0.35 + 0.65 * cote) + 0.006 * crete(y * 12 - ax * 13 + 0.3) * aisselle * cote;
+    return 0.0032 * crete(y * 11 + ax * 7.5 + (z > 0 ? 0 : 0.4)) * taille * (0.35 + 0.65 * cote) + 0.003 * crete(y * 12 - ax * 13 + 0.3) * aisselle * cote;
   }
-  if (genre === 'short') { const a = Math.atan2(z - 0.01, ax - 0.11); return 0.008 * crete((a / (2 * Math.PI)) * 7 + y * 2.2) * doux(0.82, 0.62, y) + 0.004 * crete(y * 14 + ax * 9) * doux(0.7, 0.8, y); }
+  if (genre === 'short') { const a = Math.atan2(z - 0.01, ax - 0.11); return 0.0038 * crete((a / (2 * Math.PI)) * 7 + y * 2.2) * doux(0.82, 0.62, y) + 0.0018 * crete(y * 14 + ax * 9) * doux(0.7, 0.8, y); }
   return 0;
 }
 
@@ -90,9 +90,13 @@ const soudures = new WeakMap();
 /** Les sommets posés au même endroit (les coutures du dépliage) : une seule normale pour eux. */
 function souder(geo) {
   if (soudures.has(geo)) return soudures.get(geo);
-  const p = geo.attributes.position, M = new Map(), w = new Int32Array(p.count);
-  for (let i = 0; i < p.count; i++) { const k = `${Math.round(p.getX(i) * 2e4)},${Math.round(p.getY(i) * 2e4)},${Math.round(p.getZ(i) * 2e4)}`; if (!M.has(k)) M.set(k, M.size); w[i] = M.get(k); }
-  const r = { w, n: M.size }; soudures.set(geo, r); return r;
+  const p = geo.attributes.position, M = new Map(), w = new Int32Array(p.count), C = [], tol = 2e-4; let n = 0; // (à deux dixièmes de millimètre près)
+  for (let i = 0; i < p.count; i++) {
+    const v = [p.getX(i), p.getY(i), p.getZ(i)], q = v.map((c) => Math.floor(c / tol)); let t = -1;
+    for (let a = -1; a <= 1 && t < 0; a++) for (let b = -1; b <= 1 && t < 0; b++) for (let c = -1; c <= 1 && t < 0; c++) for (const k of M.get(`${q[0] + a},${q[1] + b},${q[2] + c}`) ?? []) if (Math.hypot(C[k][0] - v[0], C[k][1] - v[1], C[k][2] - v[2]) < tol) { t = k; break; }
+    if (t < 0) { t = n++; C.push(v); const k = q.join(); if (!M.has(k)) M.set(k, []); M.get(k).push(t); } w[i] = t;
+  }
+  const r = { w, n }; soudures.set(geo, r); return r;
 }
 /** Les normales lisses d'une géométrie, à travers ses coutures ; `source` : celle dont on lit les coutures. */
 export function normales(g, source = g) {
@@ -120,6 +124,16 @@ export function couper(geo, f) {
   const g = new THREE.BufferGeometry();
   noms.forEach((k, j) => { const n = src[j].itemSize, A = k === 'skinIndex' ? new Uint8Array(V.length * n) : new Float32Array(V.length * n); V.forEach((v, i) => A.set(v[j], i * n)); g.setAttribute(k, new THREE.BufferAttribute(A, n)); });
   g.setIndex(I); return g;
+}
+/** Le tissu d'origine sans ses plis : chaque point va vers la moyenne de ses voisins, le bord ne bouge pas. */
+export function defroisser(geo, passes, ourlet) {
+  const { w, n } = souder(geo), P = geo.attributes.position, x = geo.index, p = new Float64Array(n * 3), V = Array.from({ length: n }, () => new Set()), ar = new Map(), fixe = new Uint8Array(n);
+  for (let i = 0; i < P.count; i++) for (let k = 0; k < 3; k++) p[w[i] * 3 + k] = P.getComponent(i, k);
+  for (let t = 0; t < x.count; t += 3) for (let e = 0; e < 3; e++) { const a = w[x.getX(t + e)], b = w[x.getX(t + ((e + 1) % 3))]; V[a].add(b); V[b].add(a); const c = a < b ? a * n + b : b * n + a; ar.set(c, (ar.get(c) ?? 0) + 1); }
+  for (const [c, m] of ar) if (m === 1) { fixe[Math.floor(c / n)] = 1; fixe[c % n] = 1; }
+  for (let r = 0; r < passes * 2; r++) { const o = p.slice(); for (let i = 0; i < n; i++) { const k = (r % 2 ? -0.52 : 0.5) * doux(ourlet, ourlet + 0.05, o[i * 3 + 1]) * doux(1.45, 1.42, o[i * 3 + 1]); if (fixe[i] || !k) continue; for (let c = 0; c < 3; c++) { let s = 0; for (const j of V[i]) s += o[j * 3 + c]; p[i * 3 + c] = o[i * 3 + c] + k * (s / V[i].size - o[i * 3 + c]); } } } // (Taubin : lissé sans rétrécir ; l'ourlet et le col restent)
+  const g = new THREE.BufferGeometry(), A = new Float32Array(P.count * 3); for (const k of Object.keys(geo.attributes)) g.setAttribute(k, geo.attributes[k]);
+  for (let i = 0; i < P.count; i++) for (let k = 0; k < 3; k++) A[i * 3 + k] = p[w[i] * 3 + k]; g.setAttribute('position', new THREE.BufferAttribute(A, 3)); g.setIndex(geo.index); return g;
 }
 const lissees = new WeakMap();
 /** Les normales de la source, les mêmes de part et d'autre d'une couture : un pli ne l'ouvre pas. */
