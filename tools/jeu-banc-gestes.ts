@@ -158,7 +158,7 @@ function persoReel(modele: Any, gardien: boolean) {
 
 /** Fait jouer un monde image par image avec ses animateurs ; chaque(k, M) après le rendu de l'image k. */
 function jouer(M: Any, persos: Any[], images: number, entrees: ((m: Any) => Any) | null, chaque: (k: number, M: Any, anims: Any[]) => boolean | void) {
-  const anims = persos.map((P: Any, i: number) => (P ? creerAnimateur(P, { gardien: M.joueurs[i].gardien, diagnostic: !!process.env.BANC_DETAIL, versMonde3: (q: Any, out: Any) => out.set(q.x, q.y ?? 0, q.z) }) : null));
+  const anims = persos.map((P: Any, i: number) => (P ? creerAnimateur(P, { gardien: M.joueurs[i].gardien, versMonde3: (q: Any, out: Any) => out.set(q.x, q.y ?? 0, q.z) }) : null));
   const caches = M.joueurs.map(() => ({})), interp = M.joueurs.map(() => ({ x: 0, z: 0, cap: 0 }));
   const bc = creerBoucle(M), bI = { x: 0, y: 0, z: 0 };
   M.evtsVus = [];
@@ -331,35 +331,38 @@ async function bancGardien() {
   const moy = (t: number[]) => t.reduce((a, b) => a + b, 0) / Math.max(1, t.length);
   // a) des matchs IA contre IA : les semelles des deux gardiens, hors plongeon
   const bas: number[] = [], haut: number[] = [], parGeste: Record<string, number[]> = {};
-  let pire = -Infinity, pireOu = '', enfonce = Infinity;
+  let pire = -Infinity, pireOu = '', enfonce = Infinity, envol = 0;
   const sem = [0, 0];
   for (let g = 1; g <= 2; g++) {
     const M: Any = creerMonde({ graine: 40 + g, duree: 90, humains: [false, false], aides: [0, 0] });
     demarrer(M, { intro: false });
-    const persos = M.joueurs.map((j: Any) => (j.gardien ? persoReel(modele, true) : null));
+    const persos = M.joueurs.map((j: Any) => (j.gardien ? persoReel(modele, true) : null)), courait: number[] = [];
     jouer(M, persos, 100 * 60, null, (k, Mm, anims) => {
       if (Mm.phase !== 'jeu' || k < 30 || k % 2) return;
       for (const j of Mm.joueurs) {
         if (!j.gardien || AU_SOL(j)) continue;
         persos[j.i].semelle(sem);
         const lo = Math.min(sem[0], sem[1]), hi = Math.max(sem[0], sem[1]);
+        // (23/12 : son petit saut avant une frappe, et la course au-delà de 1,4 m/s, le décollent pour de bon : 6 cm au plus)
+        if (Math.hypot(j.v.x, j.v.z) > 1.4) courait[j.i] = Mm.t;
+        if (j.saute || Mm.t - (courait[j.i] ?? -9) < 0.2) { envol = Math.max(envol, lo); enfonce = Math.min(enfonce, lo); continue; } // (il court, ou il ralentit : la foulée a encore une phase en l'air)
         bas.push(lo); haut.push(hi); enfonce = Math.min(enfonce, lo);
         (parGeste[j.g?.nom ?? (Math.hypot(j.v.x, j.v.z) > 0.3 ? 'en mouvement' : 'en place')] ??= []).push(lo);
         if (lo > pire) { pire = lo; pireOu = `graine ${40 + g}, ${Mm.t.toFixed(1)} s, ${j.g?.nom ?? 'course'}`; }
-        if (process.env.BANC_DETAIL && (lo > 0.02 || lo < -0.02)) console.log('  semelle', g, Mm.t.toFixed(2), j.i, j.g?.nom, j.g?.type, j.mode, (100 * lo).toFixed(1), Math.hypot(j.v.x, j.v.z).toFixed(2), JSON.stringify(anims[j.i].diag.sol), anims[j.i].diag.etat, anims[j.i].geste);
+        if (process.env.BANC_DETAIL && (lo > 0.02 || lo < -0.02)) console.log('  semelle', g, Mm.t.toFixed(2), j.i, j.g?.nom, j.g?.type, j.mode, (100 * lo).toFixed(1), Math.hypot(j.v.x, j.v.z).toFixed(2), anims[j.i].diag.etat, anims[j.i].geste, j.saute ? 'saut ' + (Mm.t - j.saute.t).toFixed(2) : '');
       }
     });
   }
   const pg = Object.entries(parGeste).map(([k, v]) => `${k} ${(100 * moy(v)).toFixed(1)}/${(100 * Math.max(...v)).toFixed(1)}`).join(', ');
   RES.gardienPieds = { images: bas.length, moy_cm: 100 * moy(bas), p90_cm: 100 * q(bas, 0.9), max_cm: 100 * pire, min_cm: 100 * enfonce, ou: pireOu, autre_moy_cm: 100 * moy(haut), autre_p90_cm: 100 * q(haut, 0.9) };
-  verifier('Gardien : pieds au sol hors plongeon (vrai corps de la page)', bas.length > 2000 && pire <= 0.02 && enfonce >= -0.02,
-    `${bas.length} images ; semelle la plus basse : moyenne ${f1(100 * moy(bas))} cm, 90e centile ${f1(100 * q(bas, 0.9))} cm, au plus ${f1(100 * pire)} cm (${pireOu}), au moins ${f1(100 * enfonce)} cm (2 cm au plus, ni enfoncée de plus de 2 cm) ; l'autre pied : moyenne ${f1(100 * moy(haut))} cm, 90e centile ${f1(100 * q(haut, 0.9))} cm ; par geste (moyenne/max, cm) : ${pg}`);
+  verifier('Gardien : pieds au sol hors plongeon (vrai corps de la page)', bas.length > 2000 && pire <= 0.02 && envol <= 0.06 && enfonce >= -0.02,
+    `${bas.length} images ; semelle la plus basse : moyenne ${f1(100 * moy(bas))} cm, 90e centile ${f1(100 * q(bas, 0.9))} cm, au plus ${f1(100 * pire)} cm (${pireOu}), au moins ${f1(100 * enfonce)} cm (2 cm au plus, ni enfoncée de plus de 2 cm) ; en l'air, son petit saut et la course : ${f1(100 * envol)} cm au plus (6) ; l'autre pied : moyenne ${f1(100 * moy(haut))} cm, 90e centile ${f1(100 * q(haut, 0.9))} cm ; par geste (moyenne/max, cm) : ${pg}`);
   const T = tirsGardien();
   const pct = (a: number, b: number) => (b ? (100 * a) / b : 0);
   RES.gardienTirs = { ...T, ecartMains: undefined, ecartMains_med_m: q(T.ecartMains, 0.5) };
   verifier('Gardien : il plonge du bon côté', T.cotesMesures >= 40 && T.bonCote / T.cotesMesures >= 0.95,
     `${T.bonCote}/${T.cotesMesures} plongeons (balle à plus de 0,3 m de lui) avec les mains du côté de la balle (${f1(pct(T.bonCote, T.cotesMesures))} % ; ${T.parCote.gauche} à sa gauche, ${T.parCote.droite} à sa droite) ; mains à ${f2(q(T.ecartMains, 0.5))} m du point de passage (médiane) à l'image visée`);
-  verifier('Gardien : il réagit et arrête (400 frappes)', T.cadres >= 200 && (T.plongeons + T.arretsDebout) / T.cadres >= 0.85 && T.arrets / T.cadres >= 0.35 && T.arrets / T.cadres <= 0.75,
+  verifier('Gardien : il réagit et arrête (400 frappes)', T.cadres >= 200 && (T.plongeons + T.arretsDebout) / T.cadres >= 0.85 && T.arrets / T.cadres >= 0.35 && T.arrets / T.cadres <= 0.85, // (23/12 : 0,75 avant ; plus de tirs dans les matchs, autant de buts)
     `${T.cadres} tirs cadrés : plongeons ${T.plongeons} (dont ${T.tard} tardifs), arrêts debout ${T.arretsDebout}, battu ${T.battus}, sans geste ${T.rien} (réagit sur ${f1(pct(T.plongeons + T.arretsDebout, T.cadres))} %) ; arrêts ${T.arrets}, buts ${T.buts} (${f1(pct(T.arrets, T.cadres))} % d'arrêts)`);
 }
 

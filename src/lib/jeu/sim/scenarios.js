@@ -7,6 +7,7 @@ import { PAS, BALLON } from './constantes.js';
 import { rouler, demanderFrappe } from './gestes.js';
 import { faute } from './contacts.js';
 import { cos, hypot, sin } from './maths.js';
+import { scenesGardien } from './scenarios-gardien.js';
 
 const R = BALLON.R;
 const intention = (dx, dz, allure, sprint = 0, extra = {}) => ({ dx, dz, allure, sprint, ...extra });
@@ -319,6 +320,8 @@ export const SCENARIOS = {
     },
   },
 };
+
+Object.assign(SCENARIOS, scenesGardien(balleA)); // (23/12) le gardien, filmé et mesuré
 
 // (bola-app#32, lot A2) une scène par commande, pour la planche « une animation distincte par commande » : le Noir n° 4,
 // balle au pied, arrêté (ou lancé : suffixe « _course »), face au but des Blancs (−z), un coéquipier (n° 3) à servir ;

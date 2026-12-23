@@ -7,7 +7,10 @@
 //   · Le dos se courbe : le bassin et le thorax ont chacun leur orientation, les vertèbres se partagent l'écart.
 //   · Une épaule monte quand le bras se lève (la clavicle prend un quart de l'angle) et avance quand il avance.
 //   · Un bras se donne par quatre angles : ouvert (du corps vers l'extérieur), devant (vers l'avant), coude (plié), dedans
-//     (l'avant-bras vers le milieu du corps). Le plan du coude suit, la main reste dans l'axe, pouce vers le haut.
+//     (l'avant-bras vers le milieu du corps). Le plan du coude suit, la main reste dans l'axe, pouce vers le haut ; un cinquième,
+//     tourne, la retourne (+ : la paume vers le ciel).
+//   · Le haut du corps seul (23/12, rendu/gestuelle.js : il court, il marche ou il attend, et ses bras disent autre chose) : tel garde le
+//     bassin et les jambes comme ils sont ; h, x, z, bl, bt et br s'y ajoutent.
 import * as THREE from 'three';
 
 const DEG = Math.PI / 180, GENOU_SOL = 0.045; // m : le milieu du genou, posé sur l'herbe
@@ -20,8 +23,8 @@ const X = new THREE.Vector3(1, 0, 0), Y = new THREE.Vector3(0, 1, 0), Z = new TH
  * l'orientation de la tête, à la place de ses trois angles (elle suit la balle d'où que soit le corps).
  */
 export const poseNeuve = () => ({
-  h: 0, x: 0, z: 0, hanches: null, qTete: null, bl: 0, bt: 0, br: 0, tl: 0, tt: 0, tr: 0, hl: 0, ht: 0, hr: 0, // bassin, thorax, tête : lacet, tangage (+ : devant), roulis (+ : vers sa gauche)
-  bras: [{ ouvert: 0, devant: 0, coude: 0, dedans: 0 }, { ouvert: 0, devant: 0, coude: 0, dedans: 0 }],
+  h: 0, x: 0, z: 0, hanches: null, qTete: null, tel: false, bl: 0, bt: 0, br: 0, tl: 0, tt: 0, tr: 0, hl: 0, ht: 0, hr: 0, // bassin, thorax, tête : lacet, tangage (+ : devant), roulis (+ : vers sa gauche)
+  bras: [{ ouvert: 0, devant: 0, coude: 0, dedans: 0, tourne: 0 }, { ouvert: 0, devant: 0, coude: 0, dedans: 0, tourne: 0 }],
   cuisse: 0.5, genou: 0.9, // les jambes d'où part la cinématique inverse
 });
 
@@ -73,10 +76,16 @@ export function creerPose(perso) {
 
   function poser(P) {
     // le bassin : sa place, son orientation
-    orienter(P.bl, P.bt, P.br, RB);
-    if (P.hanches) p.copy(milieu).applyQuaternion(RB).negate().addScaledVector(P.hanches, 1 / S);
-    else p.set(H0.x + P.x / S, H0.y - sol + P.h / S, H0.z + P.z / S);
-    os.hips.o.position.copy(p.applyMatrix4(versHanches));
+    if (P.tel) {
+      RB.copy(os.hips.fixe).multiply(os.hips.o.quaternion).multiply(q0.copy(os.hips.wq).invert());
+      if (P.bl || P.bt || P.br) RB.premultiply(orienter(P.bl, P.bt, P.br, q2));
+      if (P.h || P.x || P.z) { p.copy(os.hips.o.position).applyMatrix4(depuisHanches); p.x += P.x / S; p.y += P.h / S; p.z += P.z / S; os.hips.o.position.copy(p.applyMatrix4(versHanches)); }
+    } else {
+      orienter(P.bl, P.bt, P.br, RB);
+      if (P.hanches) p.copy(milieu).applyQuaternion(RB).negate().addScaledVector(P.hanches, 1 / S);
+      else p.set(H0.x + P.x / S, H0.y - sol + P.h / S, H0.z + P.z / S);
+      os.hips.o.position.copy(p.applyMatrix4(versHanches));
+    }
     orienter(P.tl, P.tt, P.tr, RT); if (P.qTete) RH.copy(P.qTete); else orienter(P.hl, P.ht, P.hr, RH);
     mettre(os.hips, RB);
     // le dos : trois vertèbres se partagent l'écart, la dernière est le thorax
@@ -86,7 +95,7 @@ export function creerPose(perso) {
     // la nuque et la tête
     mettre(os.neck, q1.copy(RT).slerp(RH, 0.42)); mettre(os.head, RH);
     // les jambes, à demi pliées, les genoux devant : la cinématique inverse part de là
-    for (const c of ['left', 'right']) {
+    if (!P.tel) for (const c of ['left', 'right']) {
       mettre(os[`${c}upleg`], q1.copy(RB).multiply(q2.setFromAxisAngle(X, -P.cuisse)));
       mettre(os[`${c}leg`], q1.multiply(q2.setFromAxisAngle(X, P.genou)));
     }
@@ -107,8 +116,9 @@ export function creerPose(perso) {
       mettre(b.ha, mener(b.u, b.nu, u, n, q1));
       mener(b.v, b.nv, f, n, q1);
       // (l'avant-bras tourne un peu vers le dedans, la main prend le reste)
-      mettre(b.av, q2.setFromAxisAngle(f, sg * 9 * DEG).multiply(q1));
-      q2.setFromAxisAngle(f, sg * 22 * DEG).multiply(q1); mettre(b.ma, q1.copy(q2));
+      const tr = a.tourne ?? 0;
+      mettre(b.av, q2.setFromAxisAngle(f, sg * (9 * DEG - 0.5 * tr)).multiply(q1));
+      q2.setFromAxisAngle(f, sg * (22 * DEG - tr)).multiply(q1); mettre(b.ma, q1.copy(q2));
     }
     return UN;
   }
@@ -190,7 +200,15 @@ export function creerPose(perso) {
   const qA = Q(), qB = Q(), qC = Q();
   /** L'orientation d'un os posé, sans sa liaison (ce que mettre a reçu). */
   const sansLiaison = (b, out) => out.copy(b.W).multiply(qP.copy(b.wq).invert());
-  /** La main i en M (m), le coude vers pole, les doigts vers le lacet dit, la paume vers l'herbe ; poids : de la pose des bras (0) à là (1). */
+  /** La main i, les doigts vers d, la paume tournée vers N (unitaires, repère du corps ; N ramené d'équerre) : son orientation, pour main(). */
+  function mainVers(i, d, N, out) {
+    const b = bras[i]; w1.copy(N).addScaledVector(d, -N.dot(d)).normalize(); w2.set(0, -1, 0).addScaledVector(b.v, b.v.y).normalize();
+    return mener(b.v, w2, d, w1, out);
+  }
+  /**
+   * La main i en M (le poignet, m), le coude vers pole ; les doigts vers le lacet dit, la paume vers l'herbe (ou orientée : mainVers, à la
+   * place du lacet) ; poids : de la pose des bras (0) à là (1).
+   */
   function main(i, M, pole, lacet, poids) {
     if (poids <= 0.001) return;
     const b = bras[i], p = PM[i];
@@ -199,8 +217,12 @@ export function creerPose(perso) {
     mettre(b.ha, qA.slerp(mener(b.u, b.nu, u, n, q1), poids));
     mettre(b.av, qB.slerp(mener(b.v, b.nv, f, n, q1), poids));
     // (à la liaison, les bras en T, la paume est déjà vers le sol : il ne reste qu'à tourner la main)
-    mettre(b.ma, qC.slerp(qR.setFromAxisAngle(Y, lacet - Math.atan2(b.v.x, b.v.z)), poids));
+    mettre(b.ma, qC.slerp(lacet.isQuaternion ? lacet : qR.setFromAxisAngle(Y, lacet - Math.atan2(b.v.x, b.v.z)), poids));
   }
 
-  return { poser, jambe, genou, main, pivot, lieu, orienter, qPied, piedVers, versHanche, hanches: (H0.y - sol) * S, jambes: PJ };
+  /** Un point du monde (three), vu de ce corps (m, l'herbe à 0). */
+  const duMonde = (v) => v.applyMatrix4(m.copy(corps.matrixWorld).invert()).multiplyScalar(S);
+  /** L'orientation du bassin, tel que la dernière pose l'a laissé. */
+  const bassin = (out) => out.copy(RB);
+  return { poser, jambe, genou, main, mainVers, bassin, pivot, lieu, orienter, qPied, piedVers, versHanche, duMonde, hanches: (H0.y - sol) * S, jambes: PJ, bras: PM };
 }

@@ -101,7 +101,8 @@ function creerPerso(gardien: boolean) {
   const mixer = new THREE.AnimationMixer(corps);
   const actions: Record<string, Any> = {};
   // (bola-app#32, lot A2 : le gardien a aussi les cycles de course du joueur, comme dans la page, match.js)
-  for (const p of gardien ? ['keeper', 'keeper2', 'player', 'celeb', 'celeb2'] : ['player', 'player2', 'player3', 'player4', 'player5', 'celeb', 'celeb2']) {
+  // (23/12 : et tous ceux des joueurs, comme eux)
+  for (const p of gardien ? ['keeper', 'keeper2', 'player', 'player2', 'player3', 'player4', 'player5', 'celeb', 'celeb2'] : ['player', 'player2', 'player3', 'player4', 'player5', 'celeb', 'celeb2']) {
     for (const c of PAQ[p].clips) {
       const b = bindClip(c, PAQ[p].rig, rig);
       const a = mixer.clipAction(b);
@@ -130,7 +131,8 @@ const ATTENDUS_ETATS = ['loco', 'arret', 'geste', 'chute', 'tacle', 'releve', 'p
 // (« a|b » : l'un ou l'autre côté suffit)
 const ATTENDUS_CLIPS = ['getup_dos', 'getup_ventre', 'stagger', 'fall_side', 'fall_back', 'fall_sweep', 'fall_trip',
   // (22/12 : k_roll n'en est plus, le ballon lui traversait le corps ; le gardien relance à la main ou au pied, gardien.js)
-  'k_catch_std', 'k_high', 'k_low_l|k_low_r', 'c_thumbs',
+  // (23/12 : ses parades debout et ses plongeons sont calculés, sim/gardien-parades.js ; il ne reste des captures que le relevé et les relances)
+  'k_low_l|k_low_r', 'k_throw|k_kick', 'c_thumbs',
   // (gestes trouvés dans aeriea) la poitrine (22/12 : la roulette, la feinte de corps, les passes et les frappes au sol sont dessinées,
   // sim/frappes.js ; strike_run ne sert plus qu'à la frappe qui emmène le joueur en ville, aventure/balade.js)
   // (22/12, au soir : la poitrine aussi est dessinée, sim/aeriens.js ; son clip « chest » n'est plus qu'un dernier recours)

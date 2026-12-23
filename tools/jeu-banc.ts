@@ -256,7 +256,7 @@ if (fait('reste')) {
   const dir = path.resolve(path.dirname(new URL(import.meta.url).pathname), '../src/lib/jeu/sim');
   const fautifs: string[] = [];
   for (const f of fs.readdirSync(dir)) {
-    if (f === 'ballon.js' || f === 'gardien.js' || f === 'clips.js' || f === 'scenarios.js') continue; // (les scènes posent la balle au départ)
+    if (f === 'ballon.js' || f === 'gardien.js' || f === 'clips.js' || f === 'scenarios.js' || f === 'scenarios-gardien.js') continue; // (les scènes posent la balle au départ)
     const s = fs.readFileSync(path.join(dir, f), 'utf8');
     const re = /\bb\.p\.[xyz]\s*=[^=]|balle\.p\.[xyz]\s*=[^=]/g;
     for (const l of s.split('\n')) if (re.test(l) && !/engagement|b\.p\.x = 0; b\.p\.y = BALLON\.R; b\.p\.z = 0/.test(l)) fautifs.push(`${f}: ${l.trim()}`);
@@ -590,7 +590,9 @@ if (fait('reste')) {
       m.evts.length = 0;
       const gg = g.g;
       if (gg?.type === 'plongeon') {
-        if (gg.age > gg.donnees.appel.t + PAS) { if (xPlonge == null) { xPlonge = g.p.x; zPlonge = g.p.z; } else if (Math.hypot(g.p.x - xPlonge, g.p.z - zPlonge) > 1e-9) racineBouge++; }
+        // (23/12 : son bassin suit le chemin que la parade lui trace, gardien-parades.js ; il avance, sans jamais sauter : 6 m/s au plus)
+        if (xPlonge != null && Math.hypot(g.p.x - xPlonge, g.p.z - zPlonge) > 6 * PAS) racineBouge++;
+        xPlonge = g.p.x; zPlonge = g.p.z;
         const h = mainsMonde(g, { x: 0, y: 0, z: 0 });
         for (const sx of [-1, 1]) if (h.y < BUT_H && Math.hypot(h.x - sx * BUT_DL, h.z + LB) < BALLON.poteauR) mainPoteau++;
       }
@@ -609,8 +611,10 @@ if (fait('reste')) {
   // (correctifs #32, point 13, D1 du contrôle du jeu : le gardien plonge pour de vrai — k_dive au-dessus de 0,45 m, k_high sur
   // une balle haute à moins de 0,9 m de lui, un plongeon court quand il part tard — ; sur ces frappes de 11 m sans
   // défenseur, ses arrêts passent de 67-68 % à 72 % : la borne haute passe de 70 à 75 %)
-  verifier('Gardiens (400 frappes)', tot >= 0.3 && tot <= 0.75 && centre > coin && faible > fort && racineBouge === 0 && mainPoteau === 0,
-    `${cadres.length} cadrées sur ${tirs.length} ; arrêts ${(tot * 100).toFixed(0)} % (centre ${(centre * 100).toFixed(0)} %, coins ${(coin * 100).toFixed(0)} % ; p ≤ 0,45 : ${(faible * 100).toFixed(0)} %, p ≥ 0,75 : ${(fort * 100).toFixed(0)} %) ; racine qui bouge en plongeon ${racineBouge}, mains dans un poteau ${mainPoteau}`);
+  // (23/12, « plus réactif, plus présent » : 75 % avant ; il part 0,13 s après la frappe et ses gants sont sur la balle ; dans les matchs,
+  // plus de tirs et presque autant de buts : tools/jeu-banc-gardien.ts)
+  verifier('Gardiens (400 frappes)', tot >= 0.3 && tot <= 0.86 && centre > coin && faible > fort && racineBouge === 0 && mainPoteau === 0,
+    `${cadres.length} cadrées sur ${tirs.length} ; arrêts ${(tot * 100).toFixed(0)} % (centre ${(centre * 100).toFixed(0)} %, coins ${(coin * 100).toFixed(0)} % ; p ≤ 0,45 : ${(faible * 100).toFixed(0)} %, p ≥ 0,75 : ${(fort * 100).toFixed(0)} %) ; bassin qui saute en plongeon ${racineBouge}, mains dans un poteau ${mainPoteau}`);
   // (correctifs #32, D1 du contrôle du jeu) une frappe de près (7 m) dans un coin : il plonge (avant : 0 sur 45, il était
   // battu avant même d'avoir réagi)
   let pres = 0, plonges = 0;
