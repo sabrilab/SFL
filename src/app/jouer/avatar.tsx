@@ -77,6 +77,7 @@ const MOTS: Record<string, string> = {
   ovale: "Ovale", rond: "Rond", carre: "Carré", long: "Long", coeur: "Cœur", losange: "Losange",
   rase: "Rasé", court: "Court", degrade: "Dégradé", meche: "Mèche", boucle: "Bouclé", afro: "Afro", locks: "Locks", frise: "Frisé", chauve: "Chauve",
   aucune: "Aucune", ombre: "Ombre", courte: "Courte", pleine: "Pleine", bouc: "Bouc", moustache: "Moustache", frange: "Frange", plaque: "Plaqué", releve: "Relevé",
+  raie: "Raie", rideau: "Rideau", toupet: "Toupet", milong: "Mi-long", epi: "En épis", twists: "Vanilles", tresses: "Tresses", chignon: "Chignon", degarni: "Dégarni",
   fines: "Fines", rondes: "Rondes", epaisses: "Épaisses",
 };
 const mot = (v: string) => MOTS[v] ?? (v.charAt(0).toUpperCase() + v.slice(1)).replace(/[-_]/g, " ");

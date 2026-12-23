@@ -10,11 +10,11 @@ PIECES = {
  'tete': lambda: (tet, (-.105, 1.37, -.11), (.105, 1.79, .16), h * .42, None, [nuque], ['Ch38_Body'], None),
  'cheveux': lambda: (H.boucles(pas=.0092, rayon=.0060, gros=.0036, haut=.0080, degrade=(1.674, 1.722)), (-.10, 1.58, -.11), (.10, 1.83, .15), h * .42, None, [lambda V: T.tete(V, cou_=False) + .0030], ['Ch38_Body'], None),
  'bras': lambda: (C.bras, (.24, 1.33, -.11), (.90, 1.49, .07), h * .5, miroir, [lambda V: V[:, 0] - .300], ['Ch38_Body', 'Ch38_Shirt'], None),
- 'jambe': lambda: (C.jambe, (.03, .38, -.11), (.22, .70, .11), h * .8, miroir, [lambda V: V[:, 1] - .405, lambda V: .66 - V[:, 1]], ['Ch38_Body', 'Ch38_Socks'], None),
- 'bas': lambda: (C.bas_, (.05, .06, -.11), (.22, .46, .09), h * .7, miroir, [lambda V: V[:, 1] - .072, lambda V: .437 - V[:, 1]], ['Ch38_Body', 'Ch38_Socks', 'Ch38_Shoes'], .003),
- 'maillot': lambda: (C.maillot, (-.38, .84, -.16), (.38, 1.55, .16), h * .8, None, [lambda V: V[:, 1] - .893, lambda V: .338 - np.abs(V[:, 0]), C.encolure], ['Ch38_Shirt', 'Ch38_Shorts'], .0030),
+ 'jambe': lambda: (C.jambe, (.03, .38, -.11), (.22, .78, .13), h * .8, miroir, [lambda V: V[:, 1] - .405, lambda V: .745 - V[:, 1]], ['Ch38_Body', 'Ch38_Socks'], None),
+ 'bas': lambda: (C.bas_, (.05, .06, -.11), (.22, .46, .09), h * .7, miroir, [lambda V: V[:, 1] - .080, lambda V: .437 - V[:, 1]], ['Ch38_Body', 'Ch38_Socks', 'Ch38_Shoes'], .003),
+ 'maillot': lambda: (C.maillot, (-.38, .88, -.16), (.38, 1.55, .16), h * .8, None, [lambda V: V[:, 1] - .930, lambda V: .338 - np.abs(V[:, 0]), C.encolure], ['Ch38_Shirt', 'Ch38_Shorts'], .0030),
  'crampons': lambda: (C.crampon, (.085, -.004, -.108), (.225, .108, .186), h * .32, miroir, [], ['Ch38_Shoes'], None),
- 'short': lambda: (C.short, (-.25, .54, -.14), (.25, .97, .15), h, None, [lambda V: V[:, 1] - .580, lambda V: .94 - V[:, 1]], ['Ch38_Shirt', 'Ch38_Shorts'], .0035)}
+ 'short': lambda: (C.short, (-.25, .56, -.14), (.25, 1.01, .15), h, None, [lambda V: V[:, 1] - .605, lambda V: .975 - V[:, 1]], ['Ch38_Shirt', 'Ch38_Shorts'], .0035)}
 entete, blocs = {}, []; o = 0
 for nom, f in PIECES.items():
     cache = f'/tmp/av/bake/np-{nom}.npz'

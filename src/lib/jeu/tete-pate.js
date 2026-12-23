@@ -16,7 +16,7 @@ import { matiere } from './rendu/materiaux.js';
 
 export const PEAUX = ['#e8c3a6', '#dcae8a', '#c98f67', '#a8704a', '#7d4e30', '#55331f'];
 export const TEINTES_CHEVEUX = ['#0d0b0a', '#1e1611', '#3a2616', '#6b4423', '#b8925a', '#8d8d8a'];
-export const COIFFURES = ['rase', 'court', 'degrade', 'meche', 'boucle', 'afro', 'long', 'locks', 'frise', 'chauve', 'frange', 'plaque', 'releve']; // (à la fin : les index déjà enregistrés gardent leur sens)
+export const COIFFURES = ['rase', 'court', 'degrade', 'meche', 'boucle', 'afro', 'long', 'locks', 'frise', 'chauve', 'frange', 'plaque', 'releve', 'raie', 'rideau', 'toupet', 'milong', 'epi', 'twists', 'tresses', 'chignon', 'degarni']; // (à la fin : les index déjà enregistrés gardent leur sens)
 export const YEUX = ['#2a1a10', '#4a2c14', '#6b4a1e', '#5c6b3a', '#4f7186', '#7d8791'];
 export const BARBES = ['aucune', 'ombre', 'courte', 'pleine', 'bouc', 'moustache'];
 /** (23/12) les montures du personnage Bola (tools/bola27/blender/coupes.py) */

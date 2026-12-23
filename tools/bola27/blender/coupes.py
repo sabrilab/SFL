@@ -136,7 +136,82 @@ def plaque(t, n=1900, graine=33):
     """Plaqués en arrière : une nappe lisse, à peine peignée."""
     r = np.random.default_rng(graine); T = arbre(t); f = lambda x, y, z: .0060 * lisse(y - ligne(x, z), 0, .006) * lisse(y, .104, .140); P, _ = semer(t, 105, lambda x, y, z: (y > ligne(x, z) + .002) * (y > .128), graine, .0088)
     return masse('plaque', t, [calotte(t, f)] + [coiffer(T, p, lambda K, u: (.25 * K[0] / .06, -.10 - .5 * lisse(np.abs(K[0]), .04, .07), -1.), r.uniform(.060, .085), lambda u: .0072 + .0020 * math.sin(math.pi * u), 11, rayon=r.uniform(.0050, .0066), bout=.12, bas=.108) for p in P], n, .0018, 2, -.0008)
-COUPES = {'rase': rase, 'court': court, 'degrade': degrade_, 'meche': meche, 'boucle': boucle, 'frise': frise, 'afro': afro, 'long': long_, 'locks': locks, 'frange': frange, 'plaque': plaque, 'releve': releve}
+def repere(p):
+    """Un point du monde, dans le repère de la tête (le kit)."""
+    return (versJeu(np.asarray(p)[None])[0] - [0, HAUT, 0]) / ECHELLE
+def raie(t, n=2400, graine=41):
+    """La raie de côté : un sillon net, le dessus couché de l'autre côté et vers l'arrière ; les côtés courts."""
+    r = np.random.default_rng(graine); T = arbre(t); xr = .031; sillon = lambda x, z: 1 - .85 * np.exp(-((x - xr) / .0030) ** 2) * lisse(z, -.045, -.020)
+    f = lambda x, y, z: (.0100 + .0070 * lisse(z, .01, .07)) * (1 - .62 * lisse(x, xr, xr + .010)) * (1 - .55 * lisse(-x, .040, .064)) * lisse(y - ligne(x, z), 0, .008) * lisse(y, .118, .170) * sillon(x, z)
+    P, _ = semer(t, 92, lambda x, y, z: (y > ligne(x, z) + .003) * (y > .160) * (x < xr - .005) * (x > -.056), graine, .0098)
+    def sens(K, u): av = lisse(K[2], .010, .070); return (-1., .55 * av * (1 - u), -.30 - .55 * u - .25 * (1 - av))
+    L = [calotte(t, f)]
+    for p in P:
+        J = repere(p); av = float(lisse(J[2], .0, .07)); L.append(coiffer(T, p, sens, r.uniform(.056, .078), lambda u, a=av, k=r.uniform(.85, 1.15): .0085 + (.004 + .0165 * a * k) * math.sin(math.pi * min(1, .16 + .72 * u)), 13, rayon=r.uniform(.0056, .0080), bout=.14, bas=.146))
+    return masse('raie', t, L, n, .0018, 3, -.0008)
+def rideau(t, n=2600, graine=43):
+    """La raie au milieu, deux pans souples qui s'ouvrent sur le front et tombent aux tempes."""
+    r = np.random.default_rng(graine); T = arbre(t); f = lambda x, y, z: .0115 * lisse(y - ligne(x, z), 0, .008) * lisse(y, .096, .140) * (1 - .75 * np.exp(-(x / .0030) ** 2) * lisse(z, -.03, .0))
+    P, _ = semer(t, 130, lambda x, y, z: (y > ligne(x, z) + .004) * (y > .150) * (np.abs(x) > .004), graine, .0090); L = [calotte(t, f)]
+    for p in P:
+        J = repere(p); c = 1. if J[0] >= 0 else -1.; av = float(lisse(J[2], .0, .06)); o = r.uniform(-.25, .25)
+        def sens(K, u, c=c, av=av, o=o): return (c * (1.0 - .95 * u), -.10 - (.9 + .7 * av) * u, av * (.55 - 1.1 * u) - .75 * (1 - av) + o)
+        L.append(coiffer(T, p, sens, r.uniform(.058, .076), lambda u, av=av: .0100 + (.003 + .0090 * av) * math.sin(math.pi * min(1, .10 + .75 * u)), 14, chute=1, rayon=r.uniform(.0054, .0074), bout=.12, bas=.112 + r.uniform(0, .010)))
+    return masse('rideau', t, L, n, .0018, 3, -.0008)
+def toupet(t, n=3200, graine=45):
+    """Des boucles hautes sur le dessus, qui avancent au bord du front ; les côtés rasés."""
+    r = np.random.default_rng(graine); T = arbre(t); bord = lambda x, z: .166 - .010 * lisse(-z, .0, .06); f = lambda x, y, z: .0150 * lisse(y - ligne(x, z), 0, .010) * lisse(y, bord(x, z) - .008, bord(x, z) + .012)
+    P, N = semer(t, 105, lambda x, y, z: (y > ligne(x, z) + .004) * (y > bord(x, z) + .004) * (np.abs(x) < .056), graine, .0094); L = [calotte(t, f)]
+    for p, q in zip(P, N):
+        J = repere(p); av = float(lisse(J[2], .02, .07)); q = q + np.array([0, -.55 * av, .15]); q /= np.linalg.norm(q); u = np.cross(q, r.normal(size=3)); u /= np.linalg.norm(u); w = np.cross(q, u); k = np.linspace(0, 1, 13); a = r.uniform(0, 6.28) + r.uniform(4.2, 6.2) * k * r.choice((-1, 1)); rb = r.uniform(.0066, .0090); h = r.uniform(.016, .025)
+        L.append(tube(p + q * (.006 + h * k)[:, None] + rb * (1 - .25 * k)[:, None] * (np.cos(a)[:, None] * u + np.sin(a)[:, None] * w), .0050 * np.sqrt(np.clip(1 - (k * 1.6 - .8) ** 4, .30, 1)), 7))
+    return masse('toupet', t, L, n, .0016, 4, -.0008, 900)
+def milong(t, n=3400, graine=47):
+    """Mi-longs, ondulés, ramenés en arrière : ils dégagent le front et s'arrêtent sous l'oreille."""
+    r = np.random.default_rng(graine); T = arbre(t); f = lambda x, y, z: (.0095 + .004 * lisse(z, .02, .07)) * lisse(y - ligne(x, z), 0, .008) * lisse(y, .080, .125); P, _ = semer(t, 170, lambda x, y, z: (y > ligne(x, z) + .003) * (y > .108), graine, .0078); L = [calotte(t, f)]
+    for p in P:
+        J = repere(p); o = r.uniform(0, 6.28); g = r.uniform(.25, .50)
+        def sens(K, u, o=o, g=g): c = 1. if K[0] >= 0 else -1.; b = lisse(-K[2], -.02, .045); a = lisse(np.abs(K[0]), .03, .07); return (c * .18 * (1 - b) - .45 * c * a * u - .25 * c * b * a + g * math.sin(o + 9 * u), -.10 - 1.0 * a * lisse(u, .2, .6) - 1.9 * b, -1.0 * (1 - b) + .30 * b)
+        L.append(coiffer(T, p, sens, r.uniform(.120, .160), lambda u, k=r.uniform(.8, 1.2), av=float(lisse(J[2], .03, .08)): .0090 + .0100 * k * av * math.sin(math.pi * min(1, u * 2.2)) + .0030 * k, 18, chute=1, rayon=r.uniform(.0050, .0074), bout=.12, bas=.010 + r.uniform(0, .022)))
+    return masse('milong', t, L, n, .0018, 2)
+def epi(t, n=2300, graine=49):
+    """Des mèches pointues dressées vers le haut et le côté ; les côtés courts."""
+    r = np.random.default_rng(graine); T = arbre(t); f = lambda x, y, z: .0100 * (1 - .60 * lisse(np.abs(x), .040, .062)) * lisse(y - ligne(x, z), 0, .008) * lisse(y, .122, .172); P, N = semer(t, 74, lambda x, y, z: (y > ligne(x, z) + .004) * (y > .166) * (np.abs(x) < .056), graine, .0104); L = [calotte(t, f)]
+    for p, q in zip(P, N):
+        J = repere(p); av = float(lisse(J[2], -.02, .07)); d = jeu(np.array([.55 + r.normal(0, .18), .85, .15 - .55 * (1 - av) + r.normal(0, .15)])); l = r.uniform(.024, .034) + .016 * av; k = np.linspace(0, 1, 9)[:, None]; b = jeu(np.array([.85, -.15, -.35]))
+        L.append(tube(p + q * .004 + (q * .45 + d * .75) * l * k + b * l * .45 * k ** 2, r.uniform(.0060, .0078) * np.array([.8, 1, 1.05, 1, .9, .74, .55, .34, .12]), 7))
+    return masse('epi', t, L, n, .0017, 2, -.0008)
+def twists(t, n=3000, graine=51):
+    """Des vanilles courtes, dressées tout autour du dessus ; dégradé dessous (l'image de Bola)."""
+    r = np.random.default_rng(graine); f = lambda x, y, z: .0065 * lisse(y - ligne(x, z), 0, .007) * lisse(y, .134, .158); P, N = semer(t, 120, lambda x, y, z: (y > ligne(x, z) + .004) * (y > .150 - .012 * lisse(-z, .0, .06)), graine, .0112); L = [calotte(t, f)]
+    for p, q in zip(P, N):
+        J = repere(p); e = .62 + .38 * float(lisse(J[1], .150, .185)); d = q + jeu(np.array([0, .45, .10])) + r.normal(0, .12, 3); d /= np.linalg.norm(d); w = np.cross(d, r.normal(size=3)); w /= np.linalg.norm(w); k = np.linspace(0, 1, 9)[:, None]; l = r.uniform(.022, .030) * e
+        L.append(tube(p + d * l * k + w * .0050 * k ** 2, r.uniform(.0056, .0066) * (.8 + .2 * e) * np.array([1.05, 1.08, 1.02, .98, .92, .82, .68, .50, .22]), 7))
+    return masse('twists', t, L, n, .0016, 2, -.0008)
+def tresses(t, n=3600):
+    """Des tresses collées : neuf rangs du front à la nuque, la peau nette entre eux."""
+    T = arbre(t); C = np.array([0, .105, -.005]); L = []
+    for i, a in enumerate(np.linspace(-1, 1, 9)):
+        Q = []
+        for h in np.linspace(math.radians(78), math.radians(-128), 64):
+            x = math.sin(a * 1.02) * (1 - .45 * lisse(-h, .6, 2.2)); c = math.sqrt(max(0, 1 - x * x)); q = C + .13 * np.array([x, c * math.cos(h), c * math.sin(h)]); s, N, _, _ = T.find_nearest(Vector(jeu(monde(q)))); K = repere(s)
+            if K[1] < float(ligne(K[0], K[2])) + .003 or K[1] < .040: continue
+            Q.append(np.array(s) + np.array(N) * .0030)
+        if len(Q) < 12: continue
+        Q = np.array(Q); d = np.r_[0, np.cumsum(np.linalg.norm(np.diff(Q, axis=0), axis=1))]; m = int(d[-1] / .0016); u = np.linspace(0, d[-1], m); W = np.stack([np.interp(u, d, Q[:, k]) for k in range(3)], 1); R = .0049 * (.80 + .30 * np.abs(np.sin(u / .0088 * math.pi + i))) * np.clip(np.minimum(u, d[-1] - u) / .006, .45, 1)
+        for k in range(0, m - 1, 30): L.append(tube(W[k:k + 32], R[k:k + 32], 8))                       # (en tronçons : peigner lit les mèches de moins de 40 rangs)
+    return masse('tresses', t, L, n, .0013, 1, -.0010, 200)
+def chignon(t, n=2600, graine=53):
+    """Attachés : tirés en arrière, un chignon haut derrière la tête."""
+    r = np.random.default_rng(graine); T = arbre(t); f = lambda x, y, z: .0066 * lisse(y - ligne(x, z), 0, .006) * lisse(y, .060, .112); P, _ = semer(t, 120, lambda x, y, z: (y > ligne(x, z) + .002) * (y > .085), graine, .0092); B = np.array([0, .178, -.086]); L = [calotte(t, f)]
+    def sens(K, u): d = B - K; return d / (np.linalg.norm(d) + 1e-9)
+    for p in P: L.append(coiffer(T, p, sens, min(.10, .92 * ECHELLE * float(np.linalg.norm(repere(p) - B))), lambda u: .0074 + .0016 * math.sin(math.pi * u), 11, rayon=r.uniform(.0048, .0062), bout=.30))
+    c = jeu(monde(B + np.array([0, .012, -.014])))
+    for i in range(9):                                                      # le chignon : des mèches enroulées
+        a = np.linspace(0, 2 * math.pi, 20) + i; e = jeu(np.array([math.sin(i * .7), .5 * math.cos(i * 1.1), 1.2 * math.cos(i * .7)])); e /= np.linalg.norm(e); u = np.cross(e, [.3, .5, .8]); u /= np.linalg.norm(u); w = np.cross(e, u); L.append(tube(c + .0165 * (np.cos(a)[:, None] * u + np.sin(a)[:, None] * w) + e * .003, np.full(20, .0088), 8))
+    return masse('chignon', t, L, n, .0018, 2, -.0010)
+COUPES = {'rase': rase, 'court': court, 'degrade': degrade_, 'meche': meche, 'boucle': boucle, 'frise': frise, 'afro': afro, 'long': long_, 'locks': locks, 'frange': frange, 'plaque': plaque, 'releve': releve,
+          'raie': raie, 'rideau': rideau, 'toupet': toupet, 'milong': milong, 'epi': epi, 'twists': twists, 'tresses': tresses, 'chignon': chignon}
 
 def barbe_nette(t, nom, long, n, masque=None):
     """La barbe en une masse lisse, taillée net."""

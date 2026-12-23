@@ -64,7 +64,10 @@ function mesures(M, globe) {
 function moule(G, globe) {
   const { nx, ny, x0, x1, y0, y1, pas } = GRILLE, lire = (x, y, o) => { const u = Math.max(0, Math.min(nx - 1.001, ((x - x0) / (x1 - x0)) * (nx - 1))), v = Math.max(0, Math.min(ny - 1.001, ((y - y0) / (y1 - y0)) * (ny - 1))), i = u | 0, j = v | 0, a = u - i, b = v - j; for (let k = 0; k < 3; k++) { const g = (p, q) => G[((j + q) * nx + i + p) * 3 + k]; o[k] = ((g(0, 0) * (1 - a) + g(1, 0) * a) * (1 - b) + (g(0, 1) * (1 - a) + g(1, 1) * a) * b) * pas; } return o; }, d = [0, 0, 0];
   return (p) => { if (globe) { const c = p[0] < 0 ? -1 : 1; lire(c * OEIL[0], OEIL[1], d); p[0] += d[0]; p[1] += d[1]; p[2] += d[2] * 0.5; return; }
-    const av = lisse(p[2], -0.055, 0.045); lire(p[0], p[1], d); p[0] += d[0] * (0.35 + 0.65 * av); p[1] += d[1] * lisse(p[2], -0.03, 0.05); p[2] += d[2] * lisse(p[2], 0.0, 0.06); };
+    const av = lisse(p[2], -0.055, 0.045); lire(p[0], p[1], d);
+    { // (passe 9, « les types de visages ») le contour va plus loin que la photo : un visage rond est franchement rond, un long franchement long
+      const c = p[0] < 0 ? -1 : 1, plus = (e, k) => (k * e) / (1 + Math.abs(e) / 0.013), bord = lisse(Math.abs(p[0]), 0.030, 0.062) * lisse(0.135 - p[1], 0, 0.045);
+      d[0] += c * bord * plus(c * d[0] - 0.0022 * lisse(0.085 - p[1], 0, 0.03), 0.60); d[1] += lisse(0.030 - p[1], 0, 0.040) * plus(d[1] + 0.003, 0.35); } p[0] += d[0] * (0.35 + 0.65 * av); p[1] += d[1] * lisse(p[2], -0.03, 0.05); p[2] += d[2] * lisse(p[2], 0.0, 0.06); };
 }
 const EPAIS = { pleine: 0.0080, courte: 0.0030, bouc: 0.0025 };
 /**
@@ -140,7 +143,7 @@ export function teteBola(base, A) {
     const yeux = poser(base.yeux, traits(A, true)), oeil = [OEIL[0] * ECHELLE, OEIL[1] * ECHELLE + HAUT, OEIL[2] * ECHELLE + AVANT]; dans(traits(A, true))(oeil); yeux.userData = { oeil }; // (le centre du sien, autour duquel il tourne ; un objet neuf : clone() partage celui de la base)
     return {
       tete: poser(base.tete), yeux,
-      poils: souder([...(A.photo ? [] : [sourcils]), poser(base.cils), ...(base[A.cheveux] && A.cheveux !== 'rase' ? [poser(base[A.cheveux], A.photo ? coiffe(base[A.cheveux], A.photo.haut, t, A.cheveux === 'long') : t)] : []), ...((!A.photo || A.photo.autreBarbe) && VOLUMES.has(A.barbe) ? [barbu(poser(base[A.barbe]))] : [])]),
+      poils: souder([sourcils, poser(base.cils), ...(base[A.cheveux] && A.cheveux !== 'rase' ? [poser(base[A.cheveux], A.photo ? coiffe(base[A.cheveux], A.photo.haut, t, A.cheveux === 'long') : t)] : []), ...((!A.photo || A.photo.autreBarbe) && VOLUMES.has(A.barbe) ? [barbu(poser(base[A.barbe]))] : [])]),
       ...(A.lunettes !== 'aucune' && base['lunettes-' + A.lunettes] ? { lunettes: poser(base['lunettes-' + A.lunettes]) } : {}),
     };
   });

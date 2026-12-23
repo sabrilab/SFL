@@ -244,6 +244,13 @@ export function analyserVisage(image) {
   if (cheveux === 'frange' && bCheveux < -0.86) cheveux = lu[1] > 0.55 ? 'releve' : 'court';
   // de la masse aux joues, sous les oreilles et sur les épaules : des cheveux longs
   if (mesures['bas1.p'] > 0.9 && mesures['bas2.p'] > 0.8 && mesures['cote4.p'] > 0.65) cheveux = 'long';
+  // (23/12, le soir) les coupes ajoutées, réglées sur une dizaine de photos seulement : le joueur peut toujours changer. Les coins du
+  // front nus sous des cheveux courts : dégarni. Une masse lisse : la raie, le rideau si le front s'ouvre des deux côtés, ou les épis
+  const coin = mesures['coin.p'], coin2 = mesures['coin2.p'];
+  if ((cheveux === 'rase' || cheveux === 'court') && coin < 0.55 && mesures['haut1.p'] > 0.85) cheveux = 'degarni';
+  else if (cheveux === 'meche') cheveux = coin2 > 0.4 ? 'epi' : coin < 0.6 ? 'rideau' : 'raie';
+  else if (cheveux === 'releve' && lu[4] > 0.65) cheveux = 'toupet';
+  else if (cheveux === 'long' && lu[1] < 0.6) cheveux = 'milong';
   // la teinte : les photos éclaircissent les cheveux (reflets du ciel) ; le gris seulement sans couleur du tout
   let teinteCheveux = 0;
   if (cheveux !== 'chauve' || bande.length > 10) {
