@@ -906,7 +906,8 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, equ
           if (!banc.auto || banc.ralenti) { const B = M.joueurs[e.j]; armerRalenti(RL, M.t, { plafond: hippodrome ? 0 : 7.8, zBut: butDe(1 - e.e), xBut: M.balle.p.x, buteur: { x: B.p.x, z: B.p.z }, j: e.j, cible: { x: B.p.x, z: B.p.z, fx: 0, fz: 0 }, tir: dernierTir && dernierTir.j === e.j && M.t - dernierTir.t < 3 ? { x: dernierTir.x, z: dernierTir.z } : null, geste: dernierTir?.geste && dernierTir.j === e.j && M.t - dernierTir.t < 2.2 ? { ...dernierTir.geste, t: dernierTir.t - M.t } : null }); }
           secouer(e.e, EFFETS.but(), [30, 40, 60]);
           break;
-        case 'engagement': etat.message = null; etat.buteur = null; break;
+        // (23/12) tous reposés à leur place : même à un demi-mètre de là, ils y sont d'un coup, les pieds sous eux (le gardien, lui, y glissait)
+        case 'engagement': etat.message = null; etat.buteur = null; tousSautent = true; break;
         // (23/12) la balle est reposée au corner, ou dans les gants du gardien : une coupe, comme à la télé (avant, la caméra traversait
         // l'herbe vide jusqu'à elle), et ses mains sont dessus à la première image
         case 'sortieBut': case 'corner': if (!coupeVue) raccord = true; if (e.type === 'sortieBut') mainsSaut = e.j; break;

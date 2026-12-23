@@ -245,7 +245,7 @@ export function creerAnimateur(perso, { gardien = false, reduit = false, versMon
   const w = {}, wl = {}, domT = { nom: '', u: 0, w: 0 }, retourLoco = { dom: null, s: 0, start: 0 };
   // (chaque joueur respire à son rythme : dix attentes jamais ensemble)
   const allure = jambes && versMonde3 ? creerDemarche(perso, demarche ?? demarcheDe({ graine: 1 + numero, taille: perso.taille ?? 1 })) : null; // (23/12) chacun la sienne
-  const yeux = jambes && versMonde3 && !gardien ? creerYeux(perso, 1 + numero * 7) : null; // (23/12) le visage sur ce qu'il regarde
+  const yeux = jambes && versMonde3 ? creerYeux(perso, 1 + numero * 7) : null; // (23/12) le visage sur ce qu'il regarde (le gardien aussi, quand il court)
   const vuD = { regard: { x: 0, y: 0, z: 0 }, pos: null, balle: false, vient: true, saut: false }; // (ce que vise un geste dessiné)
   const infosA = { k: 0, w, s: 0, phase: 0, balle: 0, las: 0, amp, t: 0, dt: 0, saut: false };
   const decalage = (numero * 2.39) % 9, rythme = 0.92 + ((numero++ * 0.618) % 1) * 0.16;
@@ -993,8 +993,9 @@ export function creerAnimateur(perso, { gardien = false, reduit = false, versMon
     corps.rotation.set(0, 0, 0); etat.lacetSol = 0;
     avant.set(Math.sin(e.cap), 0, Math.cos(e.cap)); if (versMonde3) versMonde3(avant, avant);
     lateral.crossVectors(haut, avant).normalize();
-    if (e.saut) { piedsAffiches(K.pos); dessin.gardien.commencer(piedsR); elanP.age = Infinity; }
+    if (e.saut) { dessin.gardien.replacer(K.pos); elanP.age = Infinity; }
     dessin.gardien.maj(K, dt);
+    if (yeux) yeux.viser(e, e.cap, 0, dt); // (ils suivent aussi : sa course les reprendra là)
     racine.updateMatrixWorld(true);
     resorber(dt);
     semellesAuSol(false);

@@ -171,6 +171,7 @@ function jouer(M: Any, persos: Any[], images: number, entrees: ((m: Any) => Any)
       const P = persos[i]; if (!P || M.joueurs[i].absent) continue;
       const j = M.joueurs[i], I = interp[i];
       joueurInterpole(bc, i, I);
+      (caches[i] as Any).saut = k > 0 && Math.hypot(I.x - P.racine.position.x, I.z - P.racine.position.z) > 0.4; // (reposé ailleurs : match.js le lui dit aussi)
       P.racine.position.set(I.x, 0, I.z); P.racine.rotation.y = I.cap;
       anims[i].maj(etatAnim(M, j, I, p, bI, caches[i]), 1 / 60);
       P.racine.updateMatrixWorld(true);
