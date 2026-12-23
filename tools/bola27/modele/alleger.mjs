@@ -5,7 +5,7 @@
 // positions u16×3, normales i8×3, ombre u8, os u8×4, poids u8×4, triangles u16×3 (chaque bloc calé sur 4 octets).
 import fs from 'node:fs';
 
-const CIBLES = { tete: 4600, cheveux: 3200, bras: 2800, jambe: 800, bas: 900, maillot: 2800, short: 1200, crampons: 2600 };
+const CIBLES = { tete: 4600, cheveux: 3200, bras: 3600, jambe: 800, bas: 900, maillot: 3600, short: 1200, crampons: 2600 };
 const [, , source, sortie] = process.argv;
 const b = fs.readFileSync(source + '/joueur.bin'), buf = b.buffer.slice(b.byteOffset, b.byteOffset + b.length);
 const l = new Uint32Array(buf, 0, 1)[0], E = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, l)));

@@ -133,14 +133,14 @@ float seg( float x, float a, float b, float u, float v ) { return x < a || x >= 
 float zoneB( vec3 q ) { float X = abs( q.x ), haut = seg( X, 0.0, 0.012, 0.0425, 0.0418 ) + seg( X, 0.012, 0.026, 0.0418, 0.0380 ) + seg( X, 0.026, 0.036, 0.0380, 0.0310 ) + seg( X, 0.036, 0.048, 0.0310, 0.0300 ) + seg( X, 0.048, 0.060, 0.0300, 0.0500 ) + seg( X, 0.060, 0.070, 0.0500, 0.105 ) + seg( X, 0.070, 0.080, 0.105, 0.135 ) + step( 0.080, X ) * 0.135;
   float bas = q.z < 0.02 ? mix( 0.02, -0.012, clamp( ( q.z + 0.02 ) / 0.04, 0.0, 1.0 ) ) : mix( -0.012, -0.030, clamp( ( q.z - 0.02 ) / 0.04, 0.0, 1.0 ) );
   float k = smoothstep( -0.0010, 0.0028 + 0.0070 * smoothstep( 0.028, 0.045, X ), haut - q.y ) * smoothstep( -0.002, 0.010, q.y - bas ) * smoothstep( 0.010, 0.022, q.z ), w = ( q.y - 0.0232 ) / ( q.y > 0.0232 ? 0.0098 : 0.0118 ), u = q.x / 0.0295;
-  k *= smoothstep( 0.90, 1.35, u * u + w * w ); float e = 0.012 + 0.020 * smoothstep( 0.030, 0.050, q.y ); k *= smoothstep( e - 0.002, e + 0.010, q.z ); { vec2 f = vec2( ( X - 0.0165 ) / 0.0090, ( q.y - 0.0078 ) / 0.0046 ); k *= ( 0.80 + 0.20 * smoothstep( 0.10, 1.30, dot( f, f ) ) ) * ( 1.0 - 0.25 * smoothstep( 0.028, 0.031, q.y ) * step( X, 0.030 ) ); }
+  k *= smoothstep( 0.90, 1.35, u * u + w * w ); float e = 0.017 + 0.015 * smoothstep( -0.012, 0.055, q.y ); k *= smoothstep( e - 0.002, e + 0.012, q.z ); { vec2 f = vec2( ( X - 0.0165 ) / 0.0090, ( q.y - 0.0078 ) / 0.0046 ); k *= ( 0.80 + 0.20 * smoothstep( 0.10, 1.30, dot( f, f ) ) ) * ( 1.0 - 0.25 * smoothstep( 0.028, 0.031, q.y ) * step( X, 0.030 ) ); }
   return k * clamp( smoothstep( 0.0, 0.002, 0.0425 - q.y ) + step( 0.03, X ), 0.0, 1.0 ); }`;
 const PEAU_BASE = `${PART}
 vec3 c = uPeau * part; float s = grain( vRepos * vec3( 1500.0, 700.0, 1500.0 ) ), rase = rasC( vRepos, uRase.y ) * uRase.x, zb = zoneB( vRepos ) * ( uRase.w < 0.5 ? 1.0 : uRase.w < 1.5 ? smoothstep( 0.027, 0.018, abs( vRepos.x ) - 0.013 * smoothstep( -0.022, 0.022, vRepos.y ) ) : max( smoothstep( 0.024, 0.029, vRepos.y ) * smoothstep( 0.036, 0.026, abs( vRepos.x ) ), 0.62 * smoothstep( 0.013, 0.004, abs( vRepos.x ) - 0.25 * vRepos.y ) * smoothstep( 0.014, 0.009, vRepos.y ) ) ) * uRase.z;
 c *= 0.97 + 0.06 * grain( vPose * 80.0 ); c *= vec3( pow( o, 0.45 ), pow( o, 0.58 ), pow( o, 0.62 ) ); float poilu = max( rase, zb ); c = mix( c, uPoil * ( 0.7 + 0.5 * s ), clamp( poilu * ( 0.86 + 0.28 * s ), 0.0, 1.0 ) ); diffuseColor.rgb = c; brillant = 1.0 + 0.7 * poilu + 2.0 * ( 1.0 - smoothstep( 0.30, 0.55, part.g / max( part.r, 0.001 ) ) );`; // (le dedans de la bouche ne luit pas)
 // (23/12, Bola : « juste la forme ») des masses unies : la lumière et les creux font le dessin, à peine un fil dans le sens de la mèche
 const POIL_BASE = `${PART}
-float fil = grain( vPose * vec3( 420.0, 110.0, 420.0 ) ); vec3 c = uPoil * ( 0.34 + 0.86 * o * o ) * ( 0.88 + 0.24 * fil ); brillant = 0.95 + 0.15 * fil;
+float fil = grain( vPose * vec3( 420.0, 110.0, 420.0 ) ); vec3 c = uPoil * ( 0.34 + 0.86 * o * o ) * ( 0.88 + 0.24 * fil ); brillant = 1.18 + 0.20 * fil;
 if ( vPart.g < 0.5 ) { float g1 = grain( vRepos * vec3( 1500.0, 500.0, 1500.0 ) ), z = clamp( smoothstep( 0.12, 0.85, zoneB( vRepos ) ) * ( 0.82 + 0.42 * g1 ), 0.0, 1.0 ); c = mix( uPeau, uPoil * ( 0.8 + 0.6 * grain( vRepos * vec3( 1500.0, 500.0, 1500.0 ) ) ), z ); brillant = 1.5; } // la barbe : elle naît de la peau
 diffuseColor.rgb = c;`;
 const MONTURE = `${PART}
@@ -166,7 +166,7 @@ function matiere(genre, code, U, { rugueux, tete = false, base = false, double =
     s.fragmentShader = s.fragmentShader.replace('#include <map_pars_fragment>', `#include <map_pars_fragment>\n${types}${base ? ' varying vec4 vPart; varying vec3 vRepos;' : ''}${COMMUN}${LOGO}${base ? POILS : ''}`).replace('#include <map_fragment>', code)
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nif ( hR != 0.0 ) normal = relief( normal, hR, faceDirection );').replace('#include <roughnessmap_fragment>', 'float roughnessFactor = clamp( roughness * brillant, 0.05, 1.0 );');
   };
-  m.customProgramCacheKey = () => `bola-sculpte-v14:${genre}:${tete}:${base}:${visage ? 'v' : ''}|${cle}`; return m;
+  m.customProgramCacheKey = () => `bola-sculpte-v15:${genre}:${tete}:${base}:${visage ? 'v' : ''}|${cle}`; return m;
 }
 
 /** La sculpture légère, chargée une fois ; à attendre avant de bâtir un joueur (elle échoue : le modèle d'avant). */
