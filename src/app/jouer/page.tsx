@@ -73,7 +73,8 @@ type Etat = {
   terrain?: "salle" | "hippodrome";
   plus?: { x: number; y: number; sol: number } | null;
   enLigne?: { equipe: number } | null;
-  phase: "attente" | "intro" | "engagement" | "jeu" | "but" | "mitemps" | "fin";
+  /** (23/12) sifflet : les derniers plans, au coup de sifflet final (sim/final.js) ; fin vient avec le score */
+  phase: "attente" | "intro" | "engagement" | "jeu" | "but" | "mitemps" | "sifflet" | "fin";
   noirs: number;
   blancs: number;
   reste: number;
@@ -554,7 +555,9 @@ export default function JouerPage() {
   const phase = etat?.phase ?? "attente";
  // (15/12, en ligne) l'équipe que jouent les commandes de cet appareil : les Blancs pour celui qui a rejoint
   const monCamp = etat?.enLigne?.equipe ?? 0;
-  const enJeu = phase === "intro" || phase === "engagement" || phase === "jeu" || phase === "but";
+  const enJeu = phase === "intro" || phase === "engagement" || phase === "jeu" || phase === "but" || phase === "sifflet";
+  // (23/12) un joueur filmé de près, sans commandes à l'écran : le plan de coupe (sim/coupe.js), ceux de la fin (sim/final.js)
+  const plan = !!etat?.coupe || phase === "sifflet";
 
   const affiche = mission ? afficheDe(mission) : AFFICHE;
   const page = (
@@ -584,7 +587,7 @@ export default function JouerPage() {
         )}
         {/* l'élan : trois crans par équipe sous le tableau (Noirs à gauche, Blancs à droite), qui se remplissent vers
             l'extérieur ; un cran plein est blanc, deux crans pleins : la frappe surpuissante est prête */}
-        {etat && enJeu && !etat.ralenti && !etat.coupe && phase !== "but" && !(phase === "intro" && !reduit) && etat.elan && (
+        {etat && enJeu && !etat.ralenti && !plan && phase !== "but" && !(phase === "intro" && !reduit) && etat.elan && (
           <div className="absolute left-1/2 top-[calc(env(safe-area-inset-top)+52px)] flex -translate-x-1/2 items-center gap-3">
             {[0, 1].map((e) => (
               <div key={e} className={cn("flex gap-[3px]", e === 0 && "flex-row-reverse")}>
@@ -606,7 +609,7 @@ export default function JouerPage() {
       </div>
 
       {/* (bola-app#32, lot B) le plan d'une équipe, un instant sous le score ; « IA contre IA » tant que l'IA joue seule */}
-      {etat && enJeu && !etat.ralenti && !etat.coupe && phase !== "but" && !(phase === "intro" && !reduit) && (etat.tactique || etat.demo) && (
+      {etat && enJeu && !etat.ralenti && !plan && phase !== "but" && !(phase === "intro" && !reduit) && (etat.tactique || etat.demo) && (
         <div className="pointer-events-none absolute inset-x-0 top-[calc(env(safe-area-inset-top)+52px)] flex flex-col items-center gap-1.5 landscape:top-[calc(env(safe-area-inset-top)+max(52px,6.6vh+16px))]">
           {etat.demo && <span className="text-[11px] font-semibold uppercase tracking-[0.18em] text-white/60">IA contre IA</span>}
           {etat.tactique && (
@@ -651,8 +654,8 @@ export default function JouerPage() {
       )}
 
       {/* le ralenti du but (bola-app#26, lot 4) ; un toucher le passe. (15/12, Sabri : « enlève les deux barres de cinéma ») plein écran, sans bandes
-          (23/12) la fête du but aussi se passe d'un toucher (sim/fete.js, passerFete), et le plan de coupe (sim/coupe.js) */}
-      {etat && (etat.ralenti || ((phase === "but" || etat.coupe) && !etat.pause && !etat.demo)) && (
+          (23/12) la fête du but aussi se passe d'un toucher (sim/fete.js, passerFete), le plan de coupe (sim/coupe.js) et ceux de la fin (sim/final.js) */}
+      {etat && (etat.ralenti || ((phase === "but" || plan) && !etat.pause && !etat.demo)) && (
         <div
           className="absolute inset-0"
           onPointerDown={(e) => {
@@ -683,9 +686,9 @@ export default function JouerPage() {
         </div>
       )}
 
-      {/* (15/12) les cinématiques (célébration et ralenti du but ; (23/12) le plan de coupe) : le nom et le niveau au-dessus du joueur filmé, les cartes des
+      {/* (15/12) les cinématiques (célébration et ralenti du but ; (23/12) le plan de coupe, la fin du match) : le nom et le niveau au-dessus du joueur filmé, les cartes des
           deux joueurs dans les coins, comme un duel ; rien de tout cela pendant le jeu */}
-      {etat && jeuCine && (etat.ralenti || etat.coupe || phase === "but") && !etat.pause && <Cinematique match={jeuCine} />}
+      {etat && jeuCine && (etat.ralenti || plan || phase === "but") && !etat.pause && <Cinematique match={jeuCine} />}
       {/* (17/12) la diffusion : la carte du buteur en bas pendant la célébration ; le ralenti habillé (volet, « Ralenti »,
           le duel buteur contre gardien) ; un volet quand le direct reprend ; l'homme du match à la fin */}
       {etat && jeuCine && phase === "but" && !etat.ralenti && !etat.pause && dernierBut && !reduit && ralentiFiniPour !== etat.buts?.length && (

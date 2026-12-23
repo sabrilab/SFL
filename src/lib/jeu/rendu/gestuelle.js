@@ -143,6 +143,16 @@ export const ATTITUDES = {
     a: [[0, 30, 40, 80, 10, 0], [0.3, 36, 52, 86, 30, 0]], b: [[0, 30, 40, 80, 10, 0], [0.3, 36, 52, 86, 30, 0]],
     mainA: { ou: 'applaudit', k: [[0.05, 0], [0.3, 1]] }, mainB: { ou: 'applaudit', k: [[0.05, 0], [0.3, 1]] }, doigts: [[0, -0.8, -0.8, 0, 0]], foulee: { a: 0, b: 0, dos: 0.4, saute: 0 },
   },
+  // ── au coup de sifflet final (sim/final.js) ──
+  check: { // face à l'autre, à deux : la main qui part de loin et claque dans la sienne, elles se serrent ; épaule contre épaule, l'autre bras dans le dos
+    droite: true,
+    tronc: [[0, 0, 0, 0, 0, 4, 0], [0.22, 0, 0.01, 0, 13, 2, 3], [0.42, 0.006, -0.01, 3, -9, 8, 0], [0.95, 0.018, -0.06, 9, -27, 15, 5], [1.65, 0.016, -0.06, 9, -25, 14, 5], [2.1, 0.004, 0, 1, -6, 3, 0], [2.6, 0, 0, 0, 0, 3, 0]],
+    tete: [[0, 0, 0, 0, 1], [0.45, 0, 2, 0, 1], [0.86, -16, -6, -9, 0], [1.65, -15, -4, -9, 0], [2.05, 0, 0, 0, 1], [2.3, 0, 8, 0, 1], [2.55, 0, -1, 0, 1]],
+    a: [[0, 22, 6, 40, 8, 0], [0.2, 62, 16, 44, -6, 0], [0.34, 40, 50, 12, 2, 0], [0.46, 34, 50, 34, 6, 0], [0.64, 36, 44, 78, 18, 0], [0.95, 40, 34, 108, 30, 0], [1.65, 40, 34, 108, 30, 0], [2.05, 26, 40, 60, 8, 0], [2.6, 16, 4, 20, 6, 0]],
+    b: [[0, 18, 4, 26, 8, 0], [0.42, 30, 14, 40, 4, 0], [0.7, 62, 48, 40, 0, 0], [0.95, 58, 62, 58, 10, 0], [1.65, 58, 62, 58, 10, 0], [2.0, 40, 40, 46, 4, 0], [2.5, 16, 4, 20, 6, 0]],
+    mainA: { ou: 'saMain', k: [[0.12, 0], [0.3, 1], [1.95, 1], [2.2, 0]] }, mainB: { ou: 'sonDosFace', k: [[0.5, 0], [0.82, 1], [1.62, 1], [1.85, 0]] },
+    doigts: [[0, 0, 0, 0, 0], [0.2, -0.8, -0.3, 0, 0], [0.42, -0.5, -0.4, 0, 0], [0.56, 0.62, -0.4, 0, 0], [1.9, 0.6, -0.3, 0, 0], [2.15, -0.2, 0, 0, 0], [2.5, 0, 0, 0, 0]], foulee: { a: 0, b: 0, dos: 0.15, saute: 0 },
+  },
   // ── en plein jeu, sans la balle (rendu/vie.js) ──
   appel: { // il la demande : un bras en l'air, la main ouverte
     tronc: [[0, 0, 0, 0, 0, 8, 0], [0.32, 0, 0, 0, 5, 5, -5]], tete: [[0, 0, 0, 0, 1]],
@@ -315,6 +325,24 @@ export function creerGestuelle(perso, { fiches = null, bassin = true } = {}) {
       const x = Math.sin(TAU * 2.4 * t); w.copy(H).multiplyScalar(-1).setY(0).normalize(); // (d'où je viens)
       C.copy(H).addScaledVector(w, 0.045).addScaledVector(av, -0.035 + 0.028 * x); C.y += 0.222; N.set(0, 1, 0).addScaledVector(w, 0.42).addScaledVector(av, -0.22 + 0.2 * x); d.copy(w).multiplyScalar(-0.9).addScaledVector(av, 0.45); d.y -= 0.2; aPlat(i);
       pole.set(0, -0.35, 0).addScaledVector(w, 0.9); return true;
+    },
+    /**
+     * Sa main dans la sienne, les pouces en haut, comme au bras de fer : à mi-chemin des deux épaules droites (chacun trouve le même
+     * endroit), à hauteur de poitrine ; elles se secouent une fois, puis montent entre les deux bustes.
+     */
+    saMain(i) {
+      if (!lAutre()) return false;
+      pose.lieu(i ? 'rightarm' : 'leftarm', w); const O = i ? D : G, serre = lisse((t - 0.55) / 0.4) * (1 - lisse((t - 1.7) / 0.35));
+      d.copy(O).sub(w).setY(0).normalize(); C.copy(O).add(w).multiplyScalar(0.5); C.y -= 0.27 - 0.07 * serre + 0.025 * Math.sin(TAU * 2.6 * clamp(t - 0.42, 0, 0.39));
+      // (la paume vers la sienne : à gauche de l'axe pour la main droite)
+      N.set(-d.z, 0, d.x).multiplyScalar(i ? 1 : -1); d.multiplyScalar(0.62 - 0.4 * serre); d.y = 0.72; aPlat(i); pole.set(i ? -0.75 : 0.75, -0.9, -0.1); return true;
+    },
+    /** Dans son dos, de face : par-dessus son bras, à plat entre les omoplates ; deux tapes. */
+    sonDosFace(i) {
+      if (!lAutre()) return false;
+      const x = t > 0.9 && t < 1.62 ? Math.max(0, Math.sin(TAU * 2.8 * (t - 0.9))) : 0;
+      C.copy(G).add(D).multiplyScalar(0.5).addScaledVector(la, i ? 0.05 : -0.05).addScaledVector(av, -0.128 - 0.05 * x); C.y -= 0.12;
+      N.copy(av).negate(); d.copy(la).multiplyScalar(i ? -1 : 1); d.y += 0.12; aPlat(i); pole.set(i ? -0.9 : 0.9, 0.05, -0.2); return true;
     },
     /** Sur sa poitrine, un peu plus loin que le milieu. */
     saPoitrine(i) {

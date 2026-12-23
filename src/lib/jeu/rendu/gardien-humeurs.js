@@ -4,7 +4,7 @@
 //   · Il vient de sortir une balle, et elle est loin, dehors, ou aux siens : il serre le poing, ou il montre à un partenaire qui prendre,
 //     ou il tape dans ses mains. Le danger revient : il s'arrête net, et reprend sa garde.
 //   · Il encaisse : les mains sur la tête, ou sur les hanches, la tête basse, qui dit non ; puis il tape dans ses mains, on repart.
-//   · Les siens marquent, à l'autre bout : les bras en l'air, ou le poing.
+//   · Les siens marquent, à l'autre bout : les bras en l'air, ou le poing. Le sifflet final : gagné, perdu, ou deux claquements de mains.
 import { butDe } from '../sim/constantes.js';
 
 const APRES = ['poing', 'crie', 'tape'], ENCAISSE = ['tete', 'battu'], MARQUE = ['bravo', 'poing', 'bravo'];
@@ -19,6 +19,8 @@ export function humeurDe(M, j, cache, debout) {
   if (M.phase === 'but') {
     const n = M.score[0] * 64 + M.score[1];
     if (H.but !== n) { H.but = n; H.nom = null; const pris = M.butEquipe !== j.e; H.attend = pris ? ENCAISSE[(n + j.i) % 2] : MARQUE[(M.score[j.e] + j.i) % 3]; H.des = M.t + (pris ? 0.2 : 0.45); H.suite = null; }
+  } else if (M.phase === 'fin' && M.final) {
+    if (H.but !== M.final) { H.but = M.final; H.nom = null; const g = M.final.e; H.attend = g < 0 ? 'tape' : g === j.e ? 'bravo' : ENCAISSE[j.i % 2]; H.des = M.t + 0.35; H.suite = null; H.fin = null; }
   } else if (H.but != null) { H.but = null; H.nom = H.attend = H.suite = null; if (M.butEquipe !== j.e && M.phase === 'engagement') { H.attend = 'tape'; H.des = M.t + 0.15; } }
 
   if (M.phase === 'jeu') {

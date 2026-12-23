@@ -68,11 +68,13 @@ export const FINS = {
   badge: { loin: 1.5, axe: [10, 28], d: 3, h: 1.38, court: ['cBadge', 'cPoing'] },
 };
 const TOUTES = Object.keys(FINS), MENE = ['poing', 'ciel', 'badge'];
+/** Au coup de sifflet final (sim/final.js) : pas de course de buteur, il crie sa joie et les siens sont là. */
+const FINALE = ['ciel', 'poing', 'ouverts', 'genoux'];
 
 /** Les places des partenaires autour de lui, comptées de l'axe de la caméra (rad), et leur distance (m). */
 const PLACES = { 1: [[1.9, 0.64]], 2: [[-1.85, 0.64], [1.85, 0.64]], 3: [[-1.8, 0.64], [2.95, 0.74], [1.8, 0.64]] };
-/** Les longueurs de course essayées (m), et de combien en combien on tourne (24 directions). */
-const LONGS = [5, 6.4, 7.8, 9.2], CAPS = 24;
+/** Les longueurs de course essayées (m ; au sifflet final, plus courtes), et de combien en combien on tourne (24 directions). */
+const LONGS = [5, 6.4, 7.8, 9.2], COURTES = [3.4, 4.4, 5.6], CAPS = 24;
 /** Le soleil du city de l'hippodrome, vu d'en haut (rendu/lumiere.js) : un visage tourné par là est éclairé. */
 const SOLEIL = { x: 0.56, z: -0.83 };
 
@@ -87,10 +89,10 @@ function choisirLieu(m, F, j) {
   let mieux = Infinity;
   for (let k = 0; k < CAPS; k++) {
     const h = (k * 2 * Math.PI) / CAPS, ux = sin(h), uz = cos(h), tourne = Math.abs(enrouler(h - cap)) / Math.PI;
-    for (const L of LONGS) {
+    for (const L of F.finale ? COURTES : LONGS) {
       const D = L + N.loin * 0.35, fx = j.p.x + ux * D, fz = j.p.z + uz * D;
       if (Math.abs(fx) > BX - 1.7 || Math.abs(fz) > LB - 1.7) continue;
-      let c0 = (s > 2 ? 1 : 0.55) * tourne + (tourne > 0.8 && s > 3 ? 0.5 : 0) + 0.09 * Math.abs(D - 7.6) + 0.55 * clamp((4.6 - Math.abs(fx)) / 4.6, 0, 1) + (Math.abs(fz - zb) > 13 ? 0.3 : 0);
+      let c0 = (s > 2 ? 1 : 0.55) * tourne + (tourne > 0.8 && s > 3 ? 0.5 : 0) + 0.09 * Math.abs(D - (F.finale ? 4.8 : 7.6)) + 0.55 * clamp((4.6 - Math.abs(fx)) / 4.6, 0, 1) + (Math.abs(fz - zb) > 13 ? 0.3 : 0);
       for (const o of m.joueurs) {
         if (o === j || o.absent) continue;
         c0 += 0.6 * clamp((1.5 - ecart(j.p.x, j.p.z, fx, fz, o.p.x, o.p.z)) / 0.9, 0, 1) * (o.gardien ? 1.4 : 1);
@@ -138,16 +140,16 @@ const HUMEUR = (m, nom, c = 1, i = null, retard = 0) => ({ nom, t0: m.t + retard
 /** Change son humeur (la même ne recommence pas). */
 function humeur(m, j, nom, c = 1, i = null, retard = 0) { if (j.humeur?.nom !== nom || j.humeur.i !== i) j.humeur = HUMEUR(m, nom, c, i, retard); }
 
-/** Un but vient d'être marqué (monde.js, but) : qui le fête, comment. */
-export function ouvrirFete(m, j) {
+/** Un but vient d'être marqué (monde.js, but) : qui le fête, comment. finale : c'est la victoire (sim/final.js). */
+export function ouvrirFete(m, j, finale = false) {
   if (TERRAIN.cle === 'rue') return null;
   const E = m.score[j.e], A = m.score[1 - j.e], R = m.rng.fetes, der = (m.derniereFete ??= [null, null]);
   // (jamais deux fois la même de suite ; menée de deux buts ou plus, une équipe ne fait pas la roue)
-  const choix = (E < A ? MENE : TOUTES).filter((n) => n !== der[j.e]), nom = m.feteVoulue ?? R.choix(choix);
+  const choix = (finale ? FINALE : E < A ? MENE : TOUTES).filter((n) => n !== der[j.e]), nom = m.feteVoulue ?? R.choix(choix);
   der[j.e] = nom;
   return (m.fete = {
     j: j.i, e: j.e, nom, etape: 0, t: 0, tE: 0, attend: 0, passe: false,
-    fx: j.p.x, fz: j.p.z, cx: 0, cz: 0, cam: 0, h: j.cap, long: 0, ux: 0, uz: 0, ph: [0, 0], tFin: 9, copains: null, u: R.u(), v: R.u(),
+    fx: j.p.x, fz: j.p.z, cx: 0, cz: 0, cam: 0, h: j.cap, long: 0, ux: 0, uz: 0, ph: [0, 0], tFin: 9, copains: null, u: R.u(), v: R.u(), finale,
   });
 }
 
@@ -201,7 +203,8 @@ function pasButeur(m, F, j) {
   const it = j.int, N = FINS[F.nom], s = hypot(j.v.x, j.v.z);
   if (F.etape === 0) {
     // (il finit de frapper, ou se relève d'un ciseau : la pause l'attend, trois secondes au plus)
-    if (F.t < FETE.comprend) return;
+    if (F.finale && F.t > 0.06) humeur(m, j, 'acclame', F.v < 0.5 ? 1 : -1);
+    if (F.t < (F.finale ? 0.6 : FETE.comprend)) return;
     if (j.mode === 'loco' || j.mode === 'frein') { partir(m, F, j); return; }
     F.attend += PAS;
     if (F.attend > 3) { F.nom = 'ouverts'; F.etape = 3; F.tE = 0; }
@@ -340,6 +343,7 @@ export function pasFete(m) {
   for (const o of m.joueurs) {
     if (o === j || o.absent) continue;
     if (o.gardien) { o.int.regard = m.balle.p; continue; } // (ses réactions sont à lui : sim/gardien-*.js)
+    if (o.check) continue; // (au sifflet final, ceux qui se retrouvent : sim/final.js)
     if (o.e !== j.e) { pasBattu(m, F, o); continue; }
     const C = F.copains?.find((q) => q.i === o.i);
     if (C) pasCopain(m, F, o, C); else pasLoin(m, F, o);

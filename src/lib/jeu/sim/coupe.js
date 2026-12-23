@@ -45,12 +45,13 @@ const RATE = ['tete', 'cielRate', 'depit', 'tete'];
 /** Le soleil du city de l'hippodrome, vu d'en haut (rendu/lumiere.js) : un visage tourné par là est éclairé. */
 const SOLEIL = { x: 0.56, z: -0.83 };
 
-const ecart = (ax, az, bx, bz, px, pz) => {
+/** La distance de (px, pz) au segment qui va de (ax, az) à (bx, bz). */
+export const ecart = (ax, az, bx, bz, px, pz) => {
   const dx = bx - ax, dz = bz - az, L2 = dx * dx + dz * dz || 1, u = clamp(((px - ax) * dx + (pz - az) * dz) / L2, 0, 1);
   return hypot(ax + dx * u - px, az + dz * u - pz);
 };
 /** Une caméra tient là : sur le terrain, ou juste derrière la ligne de but, mais ni dans les filets ni à travers eux. */
-const place = (x, z) => Math.abs(x) < BX - 0.4 && Math.abs(z) < BZ - 0.6 && (Math.abs(z) < LB - 0.5 || Math.abs(x) > BUT_DL + 1.6);
+export const tientLa = (x, z) => Math.abs(x) < BX - 0.4 && Math.abs(z) < BZ - 0.6 && (Math.abs(z) < LB - 0.5 || Math.abs(x) > BUT_DL + 1.6);
 
 /** Où il marche et d'où on le regarde : la direction, l'angle et le côté les moins gênés. Faux s'il n'y a pas la place. */
 function placer(m, C, j) {
@@ -68,7 +69,7 @@ function placer(m, C, j) {
     // (jamais tout à fait de face : de trois quarts)
     for (const a of [20, 36, 52]) for (const g of [1, -1]) {
       const b = h + g * a * DEG, vx = sin(b), vz = cos(b), cx = fx + vx * PLAN.d, cz = fz + vz * PLAN.d;
-      if (!place(cx, cz)) continue;
+      if (!tientLa(cx, cz)) continue;
       let c = c0 + 0.002 * a + 0.12 * m.rng.fetes.u();
       for (const o of m.joueurs) if (o !== j && !o.absent) c += 0.8 * clamp((1.3 - ecart(cx, cz, fx, fz, o.p.x, o.p.z)) / 0.8, 0, 1) + 0.4 * clamp((0.9 - ecart(cx, cz, x0, z0, o.p.x, o.p.z)) / 0.6, 0, 1);
       if (dehors) c += 0.5 * (0.5 - 0.5 * (vx * SOLEIL.x + vz * SOLEIL.z));
@@ -120,14 +121,15 @@ export function pasFilme(m, j) {
   it.dx = C.dx; it.dz = C.dz; it.allure = (PLAN.v / CORPS.vTrot) * clamp((reste + 0.5) / 0.6, 0, 1); it.regard = C.sol;
 }
 
+/** Personne ne passe devant l'objectif tant que la télé en filme un autre. */
+export function laisserVoir(m, j) { const C = m.coupe; if (C && C.j !== j.i) ecarter(j, C.cx, C.cz, m.joueurs[C.j].p); }
 /**
- * Personne ne passe devant l'objectif : tant qu'on le filme, chacun contourne le couloir qui va de la caméra à lui (1,1 m de part et
- * d'autre), ou attend au bord ; celui qui y est en sort. Sur l'intention de j, déjà choisie.
+ * Il contourne le couloir qui va de la caméra (cx, cz) à ce qu'elle montre (q), 1,1 m de part et d'autre, ou attend au bord ; s'il y est, il
+ * en sort. Sur son intention, déjà choisie.
  */
-export function laisserVoir(m, j) {
-  const C = m.coupe; if (!C || C.j === j.i) return;
-  const q = m.joueurs[C.j].p, it = j.int, dx = q.x - C.cx, dz = q.z - C.cz, D = hypot(dx, dz) || 1, ux = dx / D, uz = dz / D;
-  const rx = j.p.x - C.cx, rz = j.p.z - C.cz, u = rx * ux + rz * uz, s = rx * uz - rz * ux, c = s >= 0 ? 1 : -1;
+export function ecarter(j, cx, cz, q) {
+  const it = j.int, dx = q.x - cx, dz = q.z - cz, D = hypot(dx, dz) || 1, ux = dx / D, uz = dz / D;
+  const rx = j.p.x - cx, rz = j.p.z - cz, u = rx * ux + rz * uz, s = rx * uz - rz * ux, c = s >= 0 ? 1 : -1;
   if (u < -0.5 || u > D + 0.4) return;
   const bord = Math.abs(s) - 1.1;
   if (bord > 0.6) return;

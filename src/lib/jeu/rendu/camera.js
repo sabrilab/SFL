@@ -107,6 +107,8 @@ export const FETE_TELE = { w: 8, wZoom: 3.4, large: { voit: 3.1, serre: 15, tete
  * taille, tourné vers l'air qu'il a devant lui, au nombre d'or de l'image (tiers, part de la demi-largeur : 0,236 = 0,618 de l'écran).
  */
 export const COUPE_TELE = { large: { voit: 1.95, serre: 12, tete: 0.62 }, debout: { voit: 2.75, serre: 20, tete: 0.4 }, avance: 0.07, tourne: 0.09, tiers: 0.236 };
+/** (23/12) Le cadre du check, au coup de sifflet final (sim/final.js) : deux joueurs de profil, au milieu ; au téléphone tenu droit, de plus loin pour les avoir tous les deux. */
+export const CHECK_TELE = { large: { voit: 2.05, serre: 14, tete: 0.62 }, debout: { voit: 3.3, serre: 24, tete: 0.4 }, avance: 0.09, tourne: 0.13, tiers: 0 };
 /** Après un plan de coupe, ou quand la balle est reposée loin : la télé rouvre serrée (part de sa distance), puis s'élargit. */
 const ROUVRE = 0.74;
 
@@ -213,7 +215,7 @@ export function poserFoyer(c, x, z) { c.f.x = x; c.f.z = z; c.f.xv = 0; c.f.zv =
  * humain tient, ou null ; part, 0 à 1 : ce qu'il compte), chute { x, z } (là où une balle en l'air retombe, ou null), fond { x, z } (balle arrêtée : là où ses partenaires attendent, ou null) }.
  * fete : la caméra de la fête du but, ou null { x, z, h (sa place), y (la hauteur visée quand il s'arrête), fx, fz (là où il finit), t (depuis
  * qu'il finit sa course, en s, négatif avant), cote (±1) } ; celebre porte alors aussi sa vitesse (vx, vz). (23/12) Pour un plan de
- * coupe, la même, avec cadre : COUPE_TELE. raccord : la balle vient d'être reposée ailleurs, une coupe au lieu d'un panoramique.
+ * coupe, la même, avec cadre : COUPE_TELE (CHECK_TELE au check de la fin). raccord : la balle vient d'être reposée ailleurs, une coupe au lieu d'un panoramique.
  * Écrit c.pos et c.regard (repère du jeu), et c.fov : l'angle voulu (deg), ou null (celui de l'écran).
  */
 export function majCameraTele(c, E, dt, P = CAMERA_TELE) {

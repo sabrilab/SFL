@@ -60,6 +60,8 @@ export function planSons(evts, M, out = []) {
       case 'mitemps': out.push({ s: 'sifflet', g: 0.65, n: 2, pan: 0 }); break;
       case 'coupFranc': out.push({ s: 'sifflet', g: 0.55, n: 1, pan: 0 }); break;
       case 'fin': out.push({ s: 'sifflet', g: 0.7, n: 3, pan: 0 }); break;
+      // (23/12) au sifflet final, les deux mains qui se tapent (sim/final.js), puis les deux tapes dans le dos
+      case 'check': out.push({ s: 'check', g: 0.55, pan: 0 }); break;
       default: break;
     }
   }
@@ -186,6 +188,7 @@ export function creerSon({ reduit = false } = {}) {
         break;
       case 'epaule': osc('sine', 98, 56, t, 0.09, 0.55 * g, out); souffle(t, 0.1, 0.5 * g, 'lowpass', 430, 0.8, out, 0.006); break;
       case 'tacle': souffle(t, 0.22, 0.45 * g, 'lowpass', 520, 0.8, out, 0.01); break;
+      case 'check': souffle(t + 0.24, 0.05, 0.75 * g, 'bandpass', 1500, 0.9, out, 0.002); souffle(t + 0.24, 0.09, 0.4 * g, 'lowpass', 600, 0.8, out, 0.002); for (const q of [1.02, 1.37]) souffle(t + q, 0.11, 0.42 * g, 'lowpass', 340, 0.8, out, 0.004); break;
       case 'chute': souffle(t, 0.18, 0.5 * g, 'lowpass', 300, 0.8, out, 0.005); osc('sine', 80, 50, t, 0.12, 0.4 * g, out); break;
       // (22/12, mode histoire) des pièces qui tintent, une de plus que la précédente ; un objet rare : trois notes qui montent
       case 'piece': for (let k = 0; k < (n || 3); k++) { const f = 1980 * (1 + 0.06 * (k % 3)), q = t + k * 0.055; osc('sine', f, f, q, 0.16, 0.2 * g, out); osc('sine', f * 2.76, f * 2.75, q, 0.07, 0.09 * g, out); } break;

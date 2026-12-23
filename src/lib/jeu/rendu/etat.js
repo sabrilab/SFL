@@ -54,6 +54,7 @@ export function etatAnim(M, j, I, porteur, balle, cache, rayon = 0.11, dy = 0) {
   e.mains = j.gardien ? mainsSurBalle(j, M.balle) : null;
   if (e.mains && j.int?.regard) e.regard = j.int.regard;
   if (M.fete) e.regard = regardFete(M, j, (cache.reg ??= { x: 0, y: 0, z: 0 })); // (23/12) un but se fête
+  if (j.yeux) e.regard = j.yeux; // (au sifflet final, celui qu'il vient voir : sim/final.js)
   // (23/12) la vie sans ballon (rendu/vie.js) : ses yeux qui quittent la balle une demi-seconde, puis ce que disent ses bras
   const vie = j.gardien ? null : vieDe(M), loin = vie && j.mode === 'loco' ? ailleurs(vie, M, j) : null;
   if (loin) e.regard = loin;

@@ -99,8 +99,9 @@ export function demeler(m) {
     const A = J[a], B = J[c];
     if (A.absent || B.absent || A.mode === 'sol' || B.mode === 'sol' || A.mode === 'releve' || B.mode === 'releve') continue;
     let nx = B.p.x - A.p.x, nz = B.p.z - A.p.z;
-    // (23/12 : deux partenaires qui se prennent dans les bras se serrent plus près, sim/fete.js)
-    const rr = A.serre && B.e === A.e ? A.serre + (B.serre ?? A.serre) : B.serre && B.e === A.e ? 2 * B.serre : 2 * C.rayon;
+    // (23/12 : deux partenaires qui se prennent dans les bras se serrent plus près, sim/fete.js ; deux adversaires qui se checkent, sim/final.js)
+    const amis = B.e === A.e || (A.serreQui === B.i && B.serreQui === A.i);
+    const rr = A.serre && amis ? A.serre + (B.serre ?? A.serre) : B.serre && amis ? 2 * B.serre : 2 * C.rayon;
     const d = hypot(nx, nz);
     if (d >= rr || d < 1e-6) continue;
     nx /= d; nz /= d;

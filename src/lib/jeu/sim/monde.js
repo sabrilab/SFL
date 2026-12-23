@@ -66,6 +66,7 @@ import { allerLaPrendre, rencontrer, rouleAuSol } from './vision.js';
 import { regarder } from './appels.js';
 import { basculerGardien, gardienDe, mainsVides, tientGardien } from './main-gardien.js';
 import { FETE, fermerFete, ouvrirFete, pasFete } from './fete.js';
+import { fermerFinal, ouvrirFinal, pasFinal } from './final.js';
 import { pasBouclier, protegeAuto } from './bouclier.js';
 import { demanderFigure, demanderGeste, pasDribble, pasFigure, finFigure, figurePerdue, credule } from './dribbles.js';
 import { FIGURES } from './figures.js';
@@ -97,6 +98,8 @@ export function creerMonde({ graine = 1, duree = JEU.duree, humains = [true, fal
     graine, t: 0, pas: 0, duree,
     phase: 'attente', phaseT: 0, score: [0, 0], reste: duree, buteur: null, butEquipe: null, fetee: false, attente: 0,
     fete: null,               // (23/12) la fête du but en cours (sim/fete.js)
+    final: null,              // (23/12) le coup de sifflet final (sim/final.js) ; marque : le dernier buteur de chaque équipe
+    marque: [null, null],
     joueurs, balle: creerBalle(),
     humains: [...humains], aides: [...aides],
     controle: [null, null],   // le joueur que joue chaque humain (index), null pour l'IA
@@ -247,7 +250,7 @@ export function engagement(m, e) {
     m.controle[eq] = eq === e ? porteurE.i : m.joueurs.find((j) => j.e === eq && j.role === 'A').i;
   }
   for (const G of m.mainG) { G.on = false; G.loin = 0; }
-  fermerFete(m);
+  fermerFete(m); fermerFinal(m);
   oublierUsure(m); m.lacheT[0] = m.lacheT[1] = -9;
   m.buteur = null;
   m.avantage = null; m.arret = null; m.coin = null; m.ecart = null; m.hors = null; m.passes.length = 0;
@@ -272,7 +275,7 @@ function preparerEnvoi(m, e) {
 
 /** Démarre le match (après l'écran d'attente) ; sans intro : le coup d'envoi tout de suite. */
 export function demarrer(m, { intro = true, reduit = false, dureeIntro = JEU.intro } = {}) {
-  m.score[0] = 0; m.score[1] = 0; m.reste = m.duree; m.buteur = null; m.periode = 1;
+  m.score[0] = 0; m.score[1] = 0; m.reste = m.duree; m.buteur = null; m.periode = 1; m.marque[0] = m.marque[1] = null;
   m.elan[0] = 0; m.elan[1] = 0;
   engagement(m, 0); preparerEnvoi(m, 0);
   m.phase = intro ? 'intro' : 'jeu';
@@ -1119,7 +1122,8 @@ function avancerMonde(m, entrees) {
   const b = m.balle;
   if (m.phase === 'attente') return;
   // (22/12) les ordres d'une partie en ligne : un changement, le dispositif, prêt à reprendre (sim/effectif.js)
-  if (entrees && m.phase !== 'fin') for (const e of [0, 1]) { const l = entrees[e]?.ordres; if (m.humains[e] && Array.isArray(l)) for (const o of l.slice(0, 16)) ordonner(m, e, o); }
+  // (23/12 : le match fini, il n'en reste qu'un, passer la fin)
+  if (entrees) for (const e of [0, 1]) { const l = entrees[e]?.ordres; if (m.humains[e] && Array.isArray(l)) for (const o of l.slice(0, 16)) if (m.phase !== 'fin' || o?.passer) ordonner(m, e, o); }
   if (m.phase === 'mitemps') { pasMiTemps(m); return; }
   if (m.phase === 'intro' || m.phase === 'engagement') {
     m.phaseT -= PAS;
@@ -1130,6 +1134,7 @@ function avancerMonde(m, entrees) {
   if (m.phase === 'but' || m.phase === 'fin') {
     for (const j of m.joueurs) { intentionVide(j.int); j.int.regard = b.p; }
     pasFete(m); // (23/12) le buteur court, les autres le rejoignent ou repartent
+    pasFinal(m); // (et, le match fini, ils se retrouvent : sim/final.js)
     for (const j of m.joueurs) pasMort(m, j);
     // (pendant le ralenti du but et la fin, les corps se démêlent aussi : personne ne se fond dans un autre)
     demeler(m);
@@ -1426,7 +1431,7 @@ function but(m, e) {
   const b = m.balle;
   const d = b.dernier != null ? m.joueurs[b.dernier] : null;
   const tireur = d && d.e === e ? d : m.joueurs.find((j) => j.e === e && j.role === 'A');
-  m.buteur = tireur.i; m.butEquipe = e; m.fetee = false; m.attente = 0;
+  m.buteur = m.marque[e] = tireur.i; m.butEquipe = e; m.fetee = false; m.attente = 0;
   m.phase = 'but'; m.phaseT = ouvrirFete(m, tireur) ? FETE.max : JEU.butPause; // (dans la rue, le geste sur place d'avant)
   b.tir = null; b.recepteur = null; b.possesseur = null;
   m.avantage = null; m.ecart = null;
@@ -1467,10 +1472,14 @@ function pasMiTemps(m) {
   engagement(m, 1); preparerEnvoi(m, 1); m.phase = 'engagement'; m.phaseT = JEU.engagement; m.ev('engagement', { periode: 2 });
 }
 
+/** Le coup de sifflet final. (23/12) Chacun finit son geste, puis les gagnants fêtent et les battus encaissent (sim/final.js) ; dans la rue, sur place. */
 function fin(m) {
   m.phase = 'fin'; fermerFete(m); fermerCoupe(m);
-  const gagne = m.score[0] > m.score[1] ? 0 : m.score[1] > m.score[0] ? 1 : -1;
-  for (const j of m.joueurs) {
+  const gagne = m.score[0] > m.score[1] ? 0 : m.score[1] > m.score[0] ? 1 : -1, b = m.balle;
+  m.avantage = null; m.arret = null; m.ecart = null; m.hors = null;
+  for (const j of m.joueurs) { j.demande = null; j.file = j.apres = null; j.tp = null; j.prepa = null; j.pont = null; }
+  b.garde = null; b.recepteur = null; b.tir = null; b.possesseur = null;
+  if (!ouvrirFinal(m, gagne)) for (const j of m.joueurs) {
     // (correctifs #26 : les corps freinent sur leurs appuis, pasCorps de la phase « fin », au lieu de s'arrêter net :
     // la vitesse à 0 d'un coup faisait sauter la pose de course à l'arrêt, 91° à l'avant-bras en 1/60 s)
     if (j.gardien) { j.v.x = 0; j.v.z = 0; j.g = null; j.mode = 'loco'; continue; }
