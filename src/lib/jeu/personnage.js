@@ -14,10 +14,15 @@ import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { loadPak } from './pak.js';
 import { makeRig, clipsFor, boneKey } from './library.js';
+import { GABARIT, sculpter, couper, carrer, defroisser, affiner } from './silhouette.js';
+import { creerTissu, poidsTissu } from './tissu.js';
+import { chargerSculpte, sculpterJoueur, TETES_SCULPTEES, tourDuCou } from './joueur-sculpte.js';
+import { coudreTenue } from './couture.js';
+import { decouper, geometrieTete } from './tete-joueur.js';
 import { matiere, plierCou } from './rendu/materiaux.js';
 import { preparerOs } from './rendu/lumiere.js';
-import { maillotPour } from './maillot.js';
-import { bordCol, colDuBuste, faireCou } from './cou.js';
+import { KITS, maillotPour, plaqueDos } from './maillot.js';
+import { ANGLES, AXE, bordCol, colDuBuste, faireCou } from './cou.js';
 
 const HAUTEUR = 1.8; // taille d'un joueur (m)
 const RAYON_TETE_KIT = 0.127; // m : la demi-hauteur (menton → sommet) de la tête du kit : 27,6 cm, 15 % de plus que nature (le style de la jaquette)
@@ -366,11 +371,83 @@ function habiller(o, tenue, peau = null) {
   o.material = materiauxEquipe.get(cle);
 }
 
+/** Le nouveau modèle (23/12) : chaque pièce resculptée au gabarit G ; le bras sort de la manche ; la tête et les cheveux du joueur sont cousus au même squelette. */
+const placer = (g, source) => { g.setAttribute('aPose', source.attributes.position); return g; };
+/** Ajoute du code à une matière, après ce qu'elle a déjà. */
+function greffer(m, cle0, sommet, fragments) {
+  const avant = m.onBeforeCompile, cle = m.customProgramCacheKey?.() ?? '';
+  m.onBeforeCompile = (s, r) => { avant?.call(m, s, r); s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\n${sommet[0]}`).replace('#include <begin_vertex>', `#include <begin_vertex>\n${sommet[1]}`); for (const [a, b] of fragments) s.fragmentShader = s.fragmentShader.replace(`#include <${a}>`, b.replace('@', `#include <${a}>`)); };
+  m.customProgramCacheKey = () => `${cle}|${cle0}`; m.needsUpdate = true; return m;
+}
+const RELIEF_GLSL = 'vec3 bosse( vec3 N, float h, float f ) { vec3 sx = dFdx( - vViewPosition ), sy = dFdy( - vViewPosition ), a = cross( sy, N ), b = cross( N, sx ); float d = dot( sx, a ) * f; return normalize( abs( d ) * N - sign( d ) * ( dFdx( h ) * a + dFdy( h ) * b ) ); }';
+/** La peau nue des bras et des jambes : plus rose aux coudes, aux genoux et aux doigts, plus sombre sous la manche et le short ; le relief d'origine ne sert qu'à la main. */
+function chairFine(m, main = null) {
+  const avant = m.onBeforeCompile; if (main) m.onBeforeCompile = function (s, r) { avant?.call(this, s, r); s.uniforms.uMain = { value: main }; };
+  return greffer(m, `bola-chair-v2${main ? 'm' : ''}`, ['attribute vec3 aPose; varying vec3 vChair; varying vec2 vMain;', 'vChair = aPose; vMain = uv;'], [
+    ['common', `@\nvarying vec3 vChair; varying vec2 vMain; ${main ? 'uniform sampler2D uMain;' : ''} ${RELIEF_GLSL}`],
+    ['color_fragment', `@
+    { float x = abs( vChair.x ), y = vChair.y, bras = step( 1.0, y ); vec3 q = vChair * 38.0; float n = sin( q.x + 1.7 * sin( q.y * 0.7 ) ) * sin( q.y * 1.3 + q.z ) * 0.5;
+      float r = bras * ( 0.55 * exp( - pow( ( x - 0.47 ) / 0.022, 2.0 ) ) * smoothstep( -0.03, -0.06, vChair.z ) + 0.4 * smoothstep( 0.76, 0.84, x ) ) + ( 1.0 - bras ) * 0.5 * exp( - pow( ( y - 0.52 ) / 0.04, 2.0 ) ) * smoothstep( 0.0, 0.05, vChair.z );
+      diffuseColor.rgb *= 1.0 - ( r + 0.12 * n + 0.1 ) * vec3( 0.03, 0.2, 0.24 );
+      float o = bras > 0.5 ? smoothstep( 0.4, 0.35, x ) : smoothstep( 0.6, 0.67, y ); diffuseColor.rgb *= 1.0 - o * vec3( 0.35, 0.52, 0.58 ); ${main ? `if ( x > 0.7 ) { vec3 t = texture2D( uMain, vMain ).rgb / vec3( ${PEAU_BASE.r.toFixed(4)}, ${PEAU_BASE.g.toFixed(4)}, ${PEAU_BASE.b.toFixed(4)} ); diffuseColor.rgb *= mix( vec3( 1.0 ), clamp( t, 0.45, 1.45 ), 0.85 * smoothstep( 0.7, 0.74, x ) ); }` : ''} }`],
+    ['normal_fragment_maps', 'if ( abs( vChair.x ) > 0.7 ) {\n@\n}'],
+  ]);
+}
+/** Les cheveux : des brins fins peignés dans chaque mèche (aBrin : en travers, le long, sa graine), leur creux plus sombre et leur dos satiné. */
+function brins(m) {
+  m.roughness = 0.62;
+  return greffer(m, 'bola-brins-v1', ['attribute vec3 aBrin; varying vec3 vBrin;', 'vBrin = aBrin;'], [
+    ['common', `@\nvarying vec3 vBrin; float hBrin = 0.0; ${RELIEF_GLSL}
+    float brinH( float n ) { return fract( sin( n * 91.7 ) * 4375.5 ); } float brinN( float x ) { float i = floor( x ), f = fract( x ); f = f * f * ( 3.0 - 2.0 * f ); return mix( brinH( i ), brinH( i + 1.0 ), f ); }`],
+    ['color_fragment', `@
+    { float u = vBrin.x + 0.16 * sin( vBrin.y * 3.0 + vBrin.z * 9.0 ), w = clamp( fwidth( vBrin.x ) * 8.0, 0.0, 1.0 ), s = mix( 0.65 * brinN( u * 5.0 + vBrin.z * 57.0 ) + 0.35 * brinN( u * 12.0 + vBrin.z * 31.0 ), 0.5, w ); hBrin = s; diffuseColor.rgb = diffuseColor.rgb * ( 0.6 + 1.0 * s ) + vec3( 0.03, 0.019, 0.012 ) * s * ( 0.5 + vBrin.y ); }`],
+    ['roughnessmap_fragment', '@\n roughnessFactor = mix( 0.8, 0.52, hBrin );'],
+    ['normal_fragment_maps', '@\n normal = bosse( normal, hBrin * 0.0006, faceDirection );'],
+  ]);
+}
+/** Sur la tête peinte, ce qui est sombre (barbe, sourcils, cheveux ras) est du poil : mat, sans le reflet de la peau. */
+function poilMat(m) {
+  const avant = m.onBeforeCompile, cle = m.customProgramCacheKey?.() ?? '';
+  m.onBeforeCompile = (s, r) => { avant?.call(m, s, r); s.fragmentShader = s.fragmentShader.replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n\troughnessFactor = mix( 1.0, roughnessFactor, smoothstep( 0.012, 0.09, dot( diffuseColor.rgb, vec3( 0.3, 0.59, 0.11 ) ) ) );'); };
+  m.customProgramCacheKey = () => `${cle}|bola-poil-v1`; m.needsUpdate = true; return m;
+}
+function habillerNeuf(corps, neuf, G, peau, squelette) {
+  const pieces = [], vets = { sources: {} }; corps.traverse((o) => { if (o.isSkinnedMesh && o.visible) pieces.push(o); });
+  const ajouter = (geo, mat, modele, nom) => { const m = new THREE.SkinnedMesh(geo, mat); m.name = nom; m.castShadow = true; m.frustumCulled = false; modele.parent.add(m); m.position.copy(modele.position); m.quaternion.copy(modele.quaternion); m.scale.copy(modele.scale); m.bind(squelette, modele.bindMatrix); return m; };
+  for (const o of pieces) {
+    const n = o.name.toLowerCase(), source = o.geometry;
+    if (/shirt/.test(n)) {
+      const { vetement, lisse, bras } = decoupeMaillot(source), chair = matiere(new THREE.MeshStandardMaterial({ color: peau }), 'peau');
+      o.geometry = poidsTissu(sculpter(lisse, 'maillot', G), vetement, 'maillot'); o.material.side = THREE.DoubleSide; vets.maillot = o; vets.sources.maillot = lisse; ajouter(placer(rentrer(sculpter(bras, 'bras', G), bras), bras), chairFine(chair), o, 'neuf_bras');
+    } else if (/body/.test(n)) {
+      const fin = corpsFin(source), D = decouper(fin), t = geometrieTete(fin, neuf.mesures, G), map = neuf.image; map.colorSpace = THREE.SRGBColorSpace; map.flipY = false; map.anisotropy = 4;
+      const reste = new THREE.BufferGeometry(); for (const [k, a] of Object.entries(fin.attributes)) reste.setAttribute(k, a); reste.setIndex(D.corps);
+      ajouter(t.tete, poilMat(matiere(new THREE.MeshStandardMaterial({ map }), 'peau')), o, 'neuf_tete');
+      if (t.cheveux) ajouter(t.cheveux, brins(matiere(new THREE.MeshStandardMaterial({ map, vertexColors: true }), 'cheveux')), o, 'neuf_cheveux');
+      const nu = matiere(o.material.clone(), 'peau'); const main = nu.map; nu.map = nu.aoMap = nu.roughnessMap = null; chairFine(nu, main); nu.color.copy(peau); o.material = nu; o.geometry = placer(sculpter(reste, (x, y) => (y > 1 ? 'bras' : 'jambe'), G), reste);
+    } else if (/short/.test(n)) { o.geometry = poidsTissu(sculpter(shortLisse(source), 'short', G), source, 'short'); vets.short = o; vets.sources.short = shortLisse(source); }
+    else o.geometry = sculpter(source, /sock/.test(n) ? 'jambe' : 'pied', G);
+  }
+  return vets;
+}
+/** Au poignet, l'avant-bras rentre d'un rien dans la main. */
+function rentrer(g, source) { const p = g.attributes.position, s = source.attributes.position; for (let i = 0; i < p.count; i++) { const k = 0.09 * Math.min(1, Math.max(0, (Math.abs(s.getX(i)) - 0.655) / 0.02)); if (k) p.setXYZ(i, p.getX(i), p.getY(i) + (1.423 - p.getY(i)) * k, p.getZ(i) + (-0.036 - p.getZ(i)) * k); } return g; }
+/** L'avant-bras passe de quelques millimètres sous la main : aucun jour au poignet. */
+function rallonger(g) { const p = g.attributes.position; for (let i = 0; i < p.count; i++) { const x = p.getX(i), a = Math.abs(x); if (a > 0.655) p.setX(i, x + Math.sign(x) * 0.012 * Math.min(1, (a - 0.655) / 0.02)); } return g; }
+const fins = new WeakMap(), corpsFin = (geo) => { if (!fins.has(geo)) fins.set(geo, affiner(geo)); return fins.get(geo); };
+const decoupes = new WeakMap(), shorts = new WeakMap();
+const shortLisse = (geo) => { if (!shorts.has(geo)) shorts.set(geo, defroisser(geo, 16, 0.63)); return shorts.get(geo); };
+/** Le maillot du modèle coupé en deux : le vêtement à manches courtes, et le bras nu, qui commence sous la manche. */
+function decoupeMaillot(geo) {
+  if (!decoupes.has(geo)) { const vetement = couper(geo, (x) => 0.37 - Math.abs(x)); decoupes.set(geo, { vetement: affiner(vetement), lisse: affiner(defroisser(vetement, 60, 0.95)), bras: rallonger(affiner(couper(geo, (x) => Math.abs(x) - 0.3))) }); }
+  return decoupes.get(geo);
+}
+
 /**
  * apparence (tete-pate.js, footballeur seulement) : la tête du modèle est repliée et remplacée par une tête « pâte à
  * modeler », la peau du corps prend sa teinte, le corps sa taille et sa carrure ; teteFine : false sur téléphone.
  */
-export async function creerPersonnage({ modele = 'homme', tenue = 'noirs', tete = null, peau = null, packs = ['player'], echelleTete = 1.55, apparence = null, teteFine = true, numero = null, nom = null }) {
+export async function creerPersonnage({ modele = 'homme', tenue = 'noirs', tete = null, peau = null, packs = ['player'], echelleTete = 1.55, apparence = null, teteFine = true, numero = null, nom = null, nouveau = false }) {
   const gltf = await chargerCorps(modele);
   const corps = cloneSkinned(gltf.scene);
   const t = TENUES[tenue] ?? TENUES.noirs;
@@ -384,13 +461,22 @@ export async function creerPersonnage({ modele = 'homme', tenue = 'noirs', tete 
   // (22/12) tête « maison » : le corps prend exactement la peau de la tête
   // (0,84 : la texture du corps est plus claire que celle de la tête sous les mêmes projecteurs)
   if (morph) morph.peau = teinteTete3d(apparence.tete3d)?.clone().multiplyScalar(0.84) ?? morph.peau.clone().multiplyScalar(0.82); // (0,82 : comme la tête du kit, tete-kit.js)
+  // (23/12) le nouveau modèle : le corps resculpté au gabarit du joueur (silhouette.js), sa tête à lui, d'une pièce avec le
+  // corps (tete-joueur.js)
+  // (nouveau, 23/12, le match : « publie […] les nouveaux joueurs ») le corps et la tenue sculptés de zéro, pour tous ; la tête
+  // sculptée pour ceux qui l'ont, les autres gardent la leur sur le cou neuf. Une joueuse, une tenue hors de la ligue, ou une
+  // sculpture qui ne se charge pas : le modèle d'avant
+  const sculpte = footballeur && nouveau && morph && !morph.elle && KITS[tenue] && !apparence.visage ? await chargerSculpte().then(() => true, () => false) : false;
+  const teteS = sculpte ? TETES_SCULPTEES[apparence.tete3d] ?? null : null;
+  const neuf = footballeur ? apparence?.visage ?? (teteS && { gabarit: {}, peau: teteS.peau, sculpte: { ...teteS, jeu: true } }) : null, G = neuf ? { ...GABARIT, ...neuf.gabarit } : null;
+  if (neuf) { morph.taille = G.taille; morph.peau = new THREE.Color(neuf.peau); }
   const maillots = [];
   let squelette = null; // (22/12) un seul par footballeur : la copie en a refait un par pièce
   corps.traverse((o) => {
     if (!o.isSkinnedMesh) return;
     if (footballeur) {
       if (!squelette) squelette = preparerOs(o.skeleton); else o.bind(squelette, o.bindMatrix);
-      if (morph) { if (/body/i.test(o.name)) o.geometry = corpsSansTete(o); else if (/hair|eyelash/i.test(o.name)) o.visible = false; }
+      if (morph) { if (/body/i.test(o.name)) { if (!neuf) o.geometry = corpsSansTete(o); } else if (/hair|eyelash/i.test(o.name)) o.visible = false; }
       habiller(o, tenue, morph?.peau ?? null);
       if (/shirt/i.test(o.name)) maillots.push(o);
       return;
@@ -408,11 +494,19 @@ export async function creerPersonnage({ modele = 'homme', tenue = 'noirs', tete 
   // (17/12) le vrai maillot de la ligue (maillot.js) : col en V, bandes aux manches, SFL et BOLA, numéro au dos ; la
   // peau du joueur dans le V et sur les avant-bras (manches courtes). Sans lui (tenue d'arbitre ou de spectateur, ou
   // logos introuvables), la tenue teintée reste.
-  for (const o of maillots) {
+  const tissuNu = maillots[0]?.material ?? null; // la matière du tissu, avant le maillot peint
+  if (!sculpte) for (const o of maillots) {
     const peauJ = morph?.peau ?? new THREE.Color(PEAU_BASE);
     const m = await maillotPour(o, o.material, { tenue, peau: peauJ, numero, nom }).catch(() => null);
     if (m) o.material = m;
   }
+  const vets = neuf && !neuf.sculpte ? habillerNeuf(corps, neuf, G, morph.peau, squelette) : null; // ses vêtements, pour le tissu qui bouge
+
+  if (vets && KITS[tenue]) await coudreTenue({ ...vets, base: { maillot: tissuNu, short: vets.short.material } }, vets.sources, { kit: tenue, peau: morph.peau, numero: await plaqueDos(numero, nom) }).catch((e) => console.warn('couture', e));
+
+  // (23/12) le joueur sculpté de zéro (joueur-sculpte.js) : du modèle, il garde le squelette et les crampons
+  if (neuf?.sculpte) await sculpterJoueur(corps, squelette, { ...neuf.sculpte, peau: neuf.peau, kit: tenue, numero: await plaqueDos(numero, nom) });
+  const pieces = sculpte && !teteS ? await sculpterJoueur(corps, squelette, { jeu: true, tete: false, peau: morph.peau, kit: tenue, numero: await plaqueDos(numero, nom) }) : null;
 
   const racine = new THREE.Group(); // déplacée et tournée par le jeu, à l'échelle du mètre
   racine.add(corps);
@@ -455,7 +549,7 @@ export async function creerPersonnage({ modele = 'homme', tenue = 'noirs', tete 
   }
 
   // (14/12) la tête « pâte à modeler » du footballeur : posée à la base du crâne, la vraie tête (et ses cheveux) repliée
-  if (osTete && cou && footballeur && apparence) {
+  if (osTete && cou && footballeur && apparence && !neuf) {
     // (15/12) la tête du kit Quaternius (tete-kit.js) ; s'il manque, la tête « pâte à modeler »
     await chargerKit();
     // (15/12) la tête 3D faite par Tripo (tete-tripo.js, posée par la page avant le match) passe avant
@@ -474,7 +568,7 @@ export async function creerPersonnage({ modele = 'homme', tenue = 'noirs', tete 
     // (22/12) la tête est portée en avant du cou, comme chez tout le monde : posée d'aplomb, elle reculait dans les épaules
     if (tete.userData.kit) {
       tete.position.set(0, 0.008 / sw, 0.011 / sw).applyQuaternion(tete.quaternion);
-      for (const o of maillots) o.geometry = colDuBuste(o, (b) => boneKey(b.name));
+      for (const o of pieces ? [pieces.maillot, pieces.gorge] : maillots) o.geometry = colDuBuste(o, (b) => boneKey(b.name));
     }
     osTete.scale.setScalar(0.0001);
   }
@@ -491,9 +585,11 @@ export async function creerPersonnage({ modele = 'homme', tenue = 'noirs', tete 
   // (15/12, Sabri : « bien sportifs, un peu minces et musclés », comme sur la jaquette) la taille encore resserrée, les
   // épaules plus larges, les bras et les mollets plus pleins (mains et pieds gardés à leur taille), la tête moins grosse
   // (22/12) une joueuse (apparence.elle) : les épaules et les bras plus fins, la taille marquée, les hanches un peu plus larges
-  const FIN = morph?.elle ? { taille: 0.8, ventre: 0.82, epaules: 1.06, poitrine: 1.16, cuisse: 0.95, bras: 0.98, avantBras: 0.92, mollet: 0.98, hanches: 1.1 }
+  const FIN = pieces ? { taille: 1, ventre: 1, epaules: 1, poitrine: 1, cuisse: 1, bras: 1, avantBras: 1, mollet: 1, hanches: 1 } // (le corps sculpté a déjà ses formes)
+    : morph?.elle ? { taille: 0.8, ventre: 0.82, epaules: 1.06, poitrine: 1.16, cuisse: 0.95, bras: 0.98, avantBras: 0.92, mollet: 0.98, hanches: 1.1 }
     : { taille: 0.86, ventre: 0.8, epaules: 1.13, poitrine: 1.04, cuisse: 0.95, bras: 1.16, avantBras: 1.1, mollet: 1.07, hanches: 1 };
-  const carrure = morph ? () => {
+  if (neuf && !neuf.sculpte) carrer(os, G);
+  const carrure = morph && !neuf ? () => {
     const lx = morph.largeur * FIN.taille, lz = morph.epaisseur * FIN.ventre, haut = os.spine2 ? 1 : 0;
     if (FIN.hanches !== 1) os.hips?.scale.set(FIN.hanches, 1, 1);
     os.spine?.scale.set(lx, 1, lz);
@@ -515,8 +611,8 @@ export async function creerPersonnage({ modele = 'homme', tenue = 'noirs', tete 
   // corps-là ; des matières et une peau à lui, le pli est propre à chaque joueur (les têtes Tripo et maison partagent les leurs)
   if (contre && tete?.userData.kit) {
     racine.updateMatrixWorld(true);
-    const col = maillots.length ? bordCol(maillots[0]) : null, propres = [], M4 = () => new THREE.Matrix4(), UN = new THREE.Quaternion();
-    const pli = { buste: { value: M4() }, nuque: { value: M4() }, peau: { value: morph?.peau ?? new THREE.Color(PEAU_BASE) } };
+    const col = pieces ? tourDuCou(pieces.gorge, { angles: ANGLES, axe: AXE }) : maillots.length ? bordCol(maillots[0]) : null, propres = [], M4 = () => new THREE.Matrix4(), UN = new THREE.Quaternion();
+    const pli = { buste: { value: M4() }, nuque: { value: M4() }, peau: { value: morph?.peau ?? new THREE.Color(PEAU_BASE) }, nu: !!pieces };
     let plie = false;
     tete.traverse((o) => {
       if (!o.isMesh || !o.material?.isMeshStandardMaterial) return; const genre = o.userData.genre ?? 'peau';
@@ -530,7 +626,7 @@ export async function creerPersonnage({ modele = 'homme', tenue = 'noirs', tete 
     lire(); A0.copy(A); D0.copy(D);
     pli.poser = () => { if (!plie) return; lire(); pli.nuque.value.copy(A.invert()).multiply(A0); pli.buste.value.copy(D.invert()).multiply(D0); };
     pli.liberer = () => { for (const m of propres) m.dispose(); };
-    if (plie) corps.traverse((o) => { if (o.isSkinnedMesh && /body/i.test(o.name)) o.geometry = corpsSansTete(o, true); });
+    if (plie && !pieces) corps.traverse((o) => { if (o.isSkinnedMesh && /body/i.test(o.name)) o.geometry = corpsSansTete(o, true); });
     pivot.userData.pli = pli;
   }
 
@@ -639,8 +735,11 @@ export async function creerPersonnage({ modele = 'homme', tenue = 'noirs', tete 
       corps.traverse((o) => { if (o.isSkinnedMesh) o.material.dispose(); }); // la géométrie est partagée (geometriesPeintes)
       tete?.userData.dispose?.();
       pivot?.userData.pli?.liberer();
+      tissu?.liberer();
     },
   };
+  const tissu = vets ? creerTissu({ os, racine, ...vets }) : null;
+  if (tissu) p.majTissu = tissu.maj; // (23/12) à appeler une fois les os posés ; 0 : le tissu se repose
   p.loco(0);
   return p;
 }

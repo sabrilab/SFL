@@ -43,10 +43,12 @@ export function plierCou(m, pli) {
     s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>${PLI}`)
       .replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\n\tmat4 mCou = pliCou(); vCou = aCou.z; objectNormal = normalize( mat3( mCou ) * objectNormal );')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\n\ttransformed = ( mCou * vec4( transformed, 1.0 ) ).xyz;');
+    // (nu, 23/12 : sur la gorge sculptée, joueur-sculpte.js) l'ombre du menton s'efface vers le bas : la peau de la gorge, elle, ne l'a pas
+    if (pli.nu) s.vertexShader = s.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\n\tvCiel = mix( vCiel, 0.94, aCou.z );\n\t#ifdef LAMPES_JEU\n\tvLampes = mix( vLampes, vec4( 1.0 ), aCou.z );\n\t#endif');
     s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vCou; uniform vec3 uPeauCorps;')
       .replace('#include <color_fragment>', '#include <color_fragment>\n\tdiffuseColor.rgb = mix( diffuseColor.rgb, uPeauCorps, vCou );');
   };
-  m.customProgramCacheKey = () => `${cle}|bola-cou-v5`;
+  m.customProgramCacheKey = () => `${cle}|bola-cou-v6${pli.nu ? 'n' : ''}`;
   m.needsUpdate = true;
   return m;
 }
