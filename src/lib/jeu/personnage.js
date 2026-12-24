@@ -504,11 +504,11 @@ export async function creerPersonnage({ modele = 'homme', tenue = 'noirs', tete 
   if (vets && KITS[tenue]) await coudreTenue({ ...vets, base: { maillot: tissuNu, short: vets.short.material } }, vets.sources, { kit: tenue, peau: morph.peau, numero: await plaqueDos(numero, nom) }).catch((e) => console.warn('couture', e));
 
   // (23/12) le joueur sculpté de zéro (joueur-sculpte.js) : du modèle, il ne garde que le squelette
-  let poserOs = null;
+  let poserOs = null, poserEpaules = null;
   if (neuf?.sculpte) {
     const G2 = await sculpterJoueur(corps, squelette, { ...neuf.sculpte, peau: neuf.peau, kit: tenue, numero: await plaqueDos(numero, nom) });
     for (const n of ['maillot', 'short']) if (!G2[n].geometry.attributes.aTissu) poidsTissu(G2[n].geometry, G2[n].geometry, n); // (une forme par gabarit, partagée)
-    vets = { maillot: G2.maillot, short: G2.short }; poserOs = G2.poserOs; // (23/12, passe 5) son maillot et son short bougent aussi
+    vets = { maillot: G2.maillot, short: G2.short }; ({ poserOs, poserEpaules } = G2); // (23/12, passe 5) son maillot et son short bougent aussi
   }
 
   const racine = new THREE.Group(); // déplacée et tournée par le jeu, à l'échelle du mètre
@@ -578,6 +578,7 @@ export async function creerPersonnage({ modele = 'homme', tenue = 'noirs', tete 
   }
   /** La tête affichée suit l'os de la tête (l'animateur l'appelle après avoir posé le corps ; les ralentis aussi). */
   const majTete = () => {
+    poserEpaules?.();
     if (!osTete || !pivot) return;
     pivot.quaternion.copy(osTete.quaternion);
     osTete.scale.setScalar(0.0001);

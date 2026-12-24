@@ -167,9 +167,19 @@ function athlete(p) {
   const s = Math.sign(p[0]), X = Math.abs(p[0]), y = p[1], g = (v, o, l) => Math.exp(-(((v - o) / l) ** 2));
   if (y > 0.93 && X < 0.32) { // le buste
     const b = 1 - lisse(X, 0.17, 0.32), k = (0.060 * g(y, 1.335, 0.095) - 0.055 * g(y, 1.075, 0.085)) * lisse(y, 0.93, 0.99) * lisse(1.47 - y, 0, 0.05);
-    p[0] = s * (X + Math.min(X, 0.17) * k * b); p[2] = -0.02 + (p[2] + 0.02) * (1 + (0.055 * g(y, 1.32, 0.08) - 0.045 * g(y, 1.06, 0.08)) * b * lisse(y, 0.93, 0.99)); }
+    p[0] = s * (X + Math.min(X, 0.17) * k * b); p[2] = -0.02 + (p[2] + 0.02) * (1 + ((p[2] > 0 ? -0.11 : 0.055) * g(y, p[2] > 0 ? 1.27 : 1.32, 0.08) + (p[2] > 0 ? 0.02 : -0.045) * g(y, 1.06, 0.08)) * b * lisse(y, 0.93, 0.99)); }
   if (y > 1.2 && X > 0.24) { // le bras : l'épaule et le biceps, l'avant-bras, le poignet
-    const k = 1 + 0.07 * g(X, 0.40, 0.05) + 0.11 * g(X, 0.535, 0.060) - 0.07 * g(X, 0.715, 0.035); p[1] = 1.419 + (p[1] - 1.419) * k; p[2] = -0.037 + (p[2] + 0.037) * k; }
+    const k = 1 + 0.07 * g(X, 0.40, 0.05) + 0.11 * g(X, 0.535, 0.060) - 0.035 * g(X, 0.700, 0.040) - 0.17 * g(X, 0.762, 0.034); p[1] = 1.419 + (p[1] - 1.419) * k; p[2] = -0.037 + (p[2] + 0.037) * k; }
+  if (y < 0.95 && y > 0.6 && X < 0.32) p[2] = -0.012 + (p[2] + 0.012) * (1 - (p[2] > 0 ? 0.13 : 0.09) * g(y, 0.81, 0.075)); // le bassin : ni ventre ni fesses qui débordent du short
+}
+/** (24/12, « de la finesse ») Le short tombe droit devant : la lumière glisse d'une hanche à l'autre au lieu de dessiner deux bosses. */
+function devantDroit(g) {
+  const P = g.attributes.position, N = g.attributes.normal, n = P.count, a = new Float32Array(n * 3), v = [0, 0, 0];
+  for (let i = 0; i < n; i++) {
+    const x = P.getX(i), y = P.getY(i), z = P.getZ(i), nx = N.getX(i), ny = N.getY(i), nz = N.getZ(i), k = 0.80 * lisse(nz, 0.05, 0.55) * lisse(y, 0.66, 0.76) * lisse(0.95 - y, 0, 0.04), l = Math.hypot(x / 0.030, z / 0.0135) || 1;
+    v[0] = nx + (x / 0.030 / l - nx) * k; v[1] = ny + (0.02 - ny) * k; v[2] = nz + (Math.max(0.1, z) / 0.0135 / l - nz) * k; const m = Math.hypot(v[0], v[1], v[2]) || 1; a[i * 3] = v[0] / m; a[i * 3 + 1] = v[1] / m; a[i * 3 + 2] = v[2] / m;
+  }
+  g.setAttribute('normal', new THREE.BufferAttribute(a, 3)); return g;
 }
 /** Ce qui s'écarte des os du joueur : le torse, les bras, les jambes ; ni les mains, ni les pieds. c : −1 fin, 1 costaud. */
 function gabarit(c) {
@@ -184,7 +194,7 @@ function gabarit(c) {
 }
 /** Une pièce du corps ou de la tenue, à la carrure du joueur (neuf tailles, gardées). */
 export function auGabarit(nom, g, carrure) {
-  const c = Math.round(carrure * 4) / 4; if (nom === 'crampons' || nom === 'bas') return g; return memoire(`c${nom}${c}`, 120, () => deformer(g, gabarit(c)));
+  const c = Math.round(carrure * 4) / 4; if (nom === 'crampons' || nom === 'bas') return g; return memoire(`c${nom}${c}`, 120, () => { const d = deformer(g, gabarit(c)); return nom === 'short' ? devantDroit(d) : d; });
 }
 /** De combien les épaules s'écartent (l'os du bras). */
 export const epaules = (carrure) => 1 + (carrure > 0 ? 0.05 : 0.04) * Math.round(carrure * 4) / 4;

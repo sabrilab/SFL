@@ -301,11 +301,19 @@ export async function sculpterJoueur(corps, squelette, { dossier = DOSSIER_JEU, 
   const pieces = {};
   for (const [nom, g] of Object.entries(G)) { const o = new THREE.SkinnedMesh(g, T[nom]); o.name = 'Bola_' + nom; o.castShadow = nom !== 'yeux'; o.receiveShadow = !jeu; o.frustumCulled = false; o.position.copy(modele.position); o.quaternion.copy(modele.quaternion); o.scale.copy(modele.scale); modele.parent.add(o); o.bind(squelette, modele.bindMatrix); pieces[nom] = o; }
   // sa carrure et sa tête, sur les os. (24/12) À appeler après makeRig, qui remet le squelette au repos : avant, ces réglages étaient perdus
-  const poserOs = () => squelette.bones.forEach((b) => {
+  const bras = [], poserOs = () => squelette.bones.forEach((b) => {
     if (jeu && base && /Head$/i.test(b.name)) { b.scale.setScalar(TAILLE_TETE); const c = new THREE.Vector4(0, -COU, 0, 0).applyMatrix4(modele.bindMatrix).applyMatrix4(squelette.boneInverses[squelette.bones.indexOf(b.parent)]); b.position.add(new THREE.Vector3(c.x, c.y, c.z)); }
     if (!jeu || !/(Left|Right)Arm$/i.test(b.name)) return;
     const bas = new THREE.Vector4(0, -EPAULE, 0, 0).applyMatrix4(modele.bindMatrix).applyMatrix4(squelette.boneInverses[squelette.bones.indexOf(b.parent)]); b.position.multiplyScalar(CARRURE * epaules(B.A.carrure)).add(new THREE.Vector3(bas.x, bas.y, bas.z));
+    const main = b.children.find((o) => /ForeArm$/i.test(o.name)); if (!main) return;
+    const axe = (x, y, z) => { const v = new THREE.Vector4(x, y, z, 0).applyMatrix4(modele.bindMatrix).applyMatrix4(squelette.boneInverses[squelette.bones.indexOf(b.parent)]); return new THREE.Vector3(v.x, v.y, v.z); };
+    const haut = axe(0, 1, 0), avant = axe(0, 0, 1); bras.push({ b, repos: b.position.clone(), fil: main.position.clone().normalize(), haut, avant, hN: haut.clone().normalize(), aN: avant.clone().normalize() });
   });
+  /** (24/12) L'omoplate : quand le bras se lève, l'épaule remonte et avance avec lui ; sans cela, le haut de la manche ressort en boule dans le dos. */
+  const dir = new THREE.Vector3(), poserEpaules = () => { for (const { b, repos, fil, haut, avant, hN, aN } of bras) {
+    dir.copy(fil).applyQuaternion(b.quaternion); const k = THREE.MathUtils.smoothstep(dir.dot(hN), -0.90, 0.10), a = Math.max(0, dir.dot(aN));
+    b.position.copy(repos).addScaledVector(haut, 0.020 * k).addScaledVector(avant, 0.060 * a * k); } };
+  Object.defineProperty(pieces, 'poserEpaules', { value: poserEpaules });
   Object.defineProperty(pieces, 'poserOs', { value: poserOs }); // hors de la liste des pièces
   return pieces;
 }
