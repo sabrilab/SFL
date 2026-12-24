@@ -967,8 +967,8 @@ plus naturel ». Avant, une capture se jouait telle quelle : la même longue dé
 - **Le tir d'un humain sans viser** (24/12, `sim/gestes.js`, `viserLeCoin` ; `JEU.viseeTir`, `coin`, `stick`) : il cherche le coin que le gardien laisse
   ouvert, du côté du stick s'il en montre un. Avant, il partait où pointait la course, sur le gardien : seul face à lui, 5 % de buts, contre 40 % en visant au
   doigt. Maintenant 28 et 35 % (700 percées, 5 à 11 m).
-- **L'ordinateur** vise maintenant le coin ouvert vu de la balle (`coinOuvert`, `frapperIA`), plus d'après la place du gardien dans son but : 3,4 buts
-  par match entre deux ordinateurs (3,1 avant), et plus d'arrêts (5,8 contre 4,6). Le gardien de côté seul les faisait tomber à 2,3.
+- **L'ordinateur** vise maintenant le coin ouvert vu de la balle (`coinOuvert`, `frapperIA`), plus d'après la place du gardien dans son but : 3,1 buts
+  par match entre deux ordinateurs, 3,3 avant (98 matchs). Le gardien de côté seul, sans cela, les faisait tomber à 2,3.
 - **Sa force** : `LECTURE`, seul endroit à régler. Une balle près de lui, il l'a ; un tir fort et placé passe au bout de ses gants (`enRetard`,
   `decider`). Rien n'est tiré au sort au contact : c'est la géométrie.
 - **Le rendu** : `rendu/gardien-corps.js` (garde sur ses appuis, pas glissés, parades, balle contre la poitrine) et `rendu/gardien-humeurs.js`
