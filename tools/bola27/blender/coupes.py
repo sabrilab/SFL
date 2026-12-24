@@ -114,6 +114,30 @@ def lames(nom, t, socle, L, plat=.62):
         k = len(V); v, f = lame(v, A[0] if A else T, plat); V += [tuple(p) for p in v]; F += [tuple(i + k for i in g) for g in f]; b += list(BRIN) * (len(v) // 5)
     o = objet(nom, V, F); a = o.data.attributes.new('brin', 'FLOAT', 'POINT'); a.data.foreach_set('value', np.array(b, 'f')); m = bmesh.new(); m.from_mesh(o.data); bmesh.ops.recalc_face_normals(m, faces=m.faces); m.to_mesh(o.data); m.free(); cacher(o, t); o.data.polygons.foreach_set('use_smooth', [True] * len(o.data.polygons))
     o.data.materials.append(bpy.data.materials.get('x') or matiere('x', '#101010')); return o
+def pelote(nom, t, socle, L, n, grain=.0016, poli=3):
+    """Des boucles qui se touchent : fondues en une masse pleine, le creux entre deux boucles reste, plus aucun morceau séparé."""
+    return masse(nom, t, [socle] + L, n, grain, poli, -.0010, 400)
+class Boule:
+    """Le crâne gonflé de f : la surface où se posent les mèches, avec les normales du crâne, donc sans marche au bord."""
+    def __init__(b, T, f, mini=.0075): b.T, b.f, b.m = T, f, mini
+    def find_nearest(b, p): s, n, i, d = b.T.find_nearest(p); return s + n * max(b.m, float(b.f(*repere(s)))), n, i, d
+def ondules(t, r, f, n, longueur, rayon, onde, serre, chute, hasard=.0, plein=.6, pas=.0104):
+    """Des mèches ondulées rangées depuis l'épi, posées sur un volume gonflé de f : semées sur ce volume, elles se recouvrent comme des tuiles, sans trou ; elles dépassent à peine du bord."""
+    V, F = calotte(t, f); m = len(V) // 2; F = [i for i in F if max(i) < m]; V = np.array(V[:m]); T = arbre(t); B = Boule(T, f); e_ = lambda p: float(f(*repere(T.find_nearest(Vector(p))[0]))); L = []
+    A = np.array([(V[i[0]], V[i[1]], V[i[2]]) for i in F] + [(V[i[0]], V[i[2]], V[i[3]]) for i in F if len(i) > 3]); a = np.linalg.norm(np.cross(A[:, 1] - A[:, 0], A[:, 2] - A[:, 0]), axis=1); P = np.empty((0, 3))
+    for k in r.choice(len(A), 9000, p=a / a.sum()):                          # des racines à distance égale, partout sur le volume
+        u, w = sorted(r.random(2)); p = A[k, 0] * u + A[k, 1] * (w - u) + A[k, 2] * (1 - w)
+        if len(P) < n and (not len(P) or np.linalg.norm(P - p, axis=1).min() > pas) and e_(p) > .0018: P = np.vstack([P, p])
+    for p in sorted(P, key=lambda p: repere(p)[1]):
+        k = plein + (1 - plein) * min(1, e_(p) / .018); o, a = r.uniform(0, 6.28), r.normal(0, hasard)
+        def sens(K, u, o=o, a=a): dx, dz = K[0], K[2] + .030; h = np.hypot(dx, dz) + 1e-6; q = a + onde * math.sin(o + serre * u); c, i = math.cos(q), math.sin(q); return ((dx * c - dz * i) / h, -chute, (dx * i + dz * c) / h)
+        v, _ = coiffer(B, p, sens, r.uniform(.9, 1.1) * longueur * k, lambda u, h=r.uniform(.6, 1.2), o=o: .0030 + .0042 * h * math.sin(math.pi * min(1, .10 + .85 * u)) + .0012 * math.sin(o + 1.3 * serre * u), 14, rayon=.008, bas=-1); C = np.array([tuple(q) for q in v]).reshape(-1, 8, 3).mean(1)
+        x = next((i for i in range(2, len(C)) if e_(C[i]) < .0010), len(C)) + 2
+        if x < len(C):
+            C = C[:x]
+            if x < 6: continue
+        u = np.linspace(0, 1, len(C)); L.append((*tube(C, r.uniform(.9, 1.12) * rayon * k * np.minimum(1, .55 + 2.2 * u) * np.sqrt(np.clip(1 - np.clip((u - .45) / .55, 0, 1) ** 2 * .92, 0, 1)), 8), B))
+    return L
 dessus = lambda x, y, z: (y > ligne(x, z) + .004) * (y > np.where(z > .03, .140, .140 - .030 * lisse(z, 0, -.07)))
 def rase(t, n=520):
     """La tondeuse : une peau de cheveux, nette au front."""
@@ -157,20 +181,14 @@ def boucle(t, n=5000, graine=5):
         def sens(K, u, o=o, g=g): dx, dz = K[0], K[2] + .030; h = np.hypot(dx, dz) + 1e-6; q = g * math.sin(o + 8.5 * u); c, i = math.cos(q), math.sin(q); return ((dx * c - dz * i) / h, -.30, (dx * i + dz * c) / h)
         L.append(coiffer(T, p, sens, r.uniform(.046, .060) * e * (1 - .22 * av), lambda u, e=e, k=r.uniform(.8, 1.25), av=av, o=o: e * (.0098 + .0080 * k * (1 + .35 * av) * math.sin(math.pi * min(1, .16 + .78 * u)) + .0016 * math.sin(o + 11 * u)), 14, rayon=r.uniform(.0070, .0086) * e, bout=.34, bas=.126 + .022 * av - .020 * float(lisse(-J[2], .02, .05))))
     return lames('boucle', t, L[0], L[1:], .74)
-def frise(t, n=4600, graine=21):
-    """De grandes boucles en volume, qui débordent des tempes."""
-    r = np.random.default_rng(graine); T = arbre(t); f = lambda x, y, z: .0200 * lisse(y - ligne(x, z), 0, .012) * lisse(y, .075, .150); P, N = semer(t, 165, lambda x, y, z: (y > ligne(x, z) + .003) * (y > .098), graine, .0108); L = [calotte(t, f)]
-    for p, q in zip(P, N):
-        J = (versJeu(p[None])[0] - [0, HAUT, 0]) / ECHELLE; e = float(f(*J)); q = q + np.array([0, -.10, -.10 * (J[1] < .13)]); q /= np.linalg.norm(q); u = np.cross(q, r.normal(size=3)); u /= np.linalg.norm(u); w = np.cross(q, u); k = np.linspace(0, 1, 11); a = r.uniform(0, 6.28) + r.uniform(4.6, 6.0) * k * r.choice((-1, 1)); rb = r.uniform(.0090, .0118)
-        L.append(tube(p + q * (e * .55 + .017 * k)[:, None] + rb * (1 - .35 * k)[:, None] * (np.cos(a)[:, None] * u + np.sin(a)[:, None] * w), .0080 * np.minimum(1, .7 + k) * (1 - .62 * k ** 2.6), 8))
-    return lames('frise', t, L[0], L[1:], .70)
+def frise(t, n=0, graine=21):
+    """De grandes boucles en volume, qui débordent des tempes : des mèches souples et ondulées, serrées, qui retombent."""
+    r = np.random.default_rng(graine); f = lambda x, y, z: .0235 * lisse(y - ligne(x, z), 0, .012) * lisse(y, .075, .150)
+    return lames('frise', t, calotte(t, f), ondules(t, r, f, 235, .050, .0080, .85, 9.5, .22, .10, pas=.0106), .78)
 def afro(t, n=0, graine=8):
-    """Une boule ronde, faite de petites frisures serrées."""
-    r = np.random.default_rng(graine); f = lambda x, y, z: .036 * lisse(y - ligne(x, z), 0, .020) * lisse(y, .070, .150); P, N = semer(t, 262, lambda x, y, z: (y > ligne(x, z) + .004) * (y > .092), graine, .0086); L = []
-    for p, q in zip(P, N):
-        e = float(f(*repere(p))); ex = 1.24 + e * 3; u = np.cross(q, r.normal(size=3)); u /= np.linalg.norm(u); w = np.cross(q, u); k = np.linspace(0, 1, 8); a = r.uniform(0, 6.28) + r.uniform(3.8, 5.0) * k * r.choice((-1, 1)); rb = r.uniform(.0058, .0074) * ex * .85
-        L.append(tube(p + q * (e * .92 + (.001 + .010 * np.sin(k * 2.9)) * min(1, .3 + e / .02))[:, None] + rb * (1 - .45 * k)[:, None] * (np.cos(a)[:, None] * u + np.sin(a)[:, None] * w), .0066 * ex * np.minimum(1, .7 + k) * (1 - .55 * k ** 2.6), 8))
-    return lames('afro', t, calotte(t, f), L, .74)
+    """Une boule ronde et pleine, faite de petites boucles serrées."""
+    r = np.random.default_rng(graine); f = lambda x, y, z: .038 * lisse(y - ligne(x, z), 0, .030) * lisse(y, .070, .150)
+    return lames('afro', t, calotte(t, f), ondules(t, r, f, 260, .038, .0076, 1.15, 10.5, .10, .45, pas=.0112), .85)
 def long_(t, n=0, graine=11):
     """Longs, la raie au milieu : de grandes lames qui passent derrière les oreilles et tombent sur la nuque, les pointes inégales."""
     r = np.random.default_rng(graine); T = arbre(t); f = lambda x, y, z: .0070 * (1 - .62 * np.exp(-(x / .016) ** 2) * lisse(y, .120, .150)) * lisse(y - ligne(x, z), 0, .008) * lisse(y, .030, .060); P, _ = semer(t, 150, lambda x, y, z: (y > ligne(x, z) + .003) * (y > np.where(z < -.03, .042, .108)), graine, .0104); P = milieu(t, lisiere(t, P, -.08, .08, .112, .0086)); L = []
@@ -218,14 +236,10 @@ def rideau(t, n=3300, graine=43):
         def sens(K, u, c=c, av=av, o=o): return (c * (1.0 - .95 * u), -.10 - (.9 + .7 * av) * u, av * (.55 - 1.1 * u) - .75 * (1 - av) + o)
         L.append(coiffer(T, p, sens, r.uniform(.058, .076), lambda u, av=av: .0100 + (.003 + .0090 * av) * math.sin(math.pi * min(1, .10 + .75 * u)), 14, chute=1, rayon=r.uniform(.0064, .0084), bout=.05, bas=.112 + r.uniform(0, .010)))
     return lames('rideau', t, L[0], nuque(t, T, r, .118, .0078, 50, .0135) + L[1:], .50)
-def toupet(t, n=3200, graine=45):
-    """Des boucles hautes sur le dessus, qui avancent au bord du front ; les côtés rasés."""
-    r = np.random.default_rng(graine); T = arbre(t); bord = lambda x, z: .166 - .010 * lisse(-z, .0, .06); f = lambda x, y, z: .0150 * lisse(y - ligne(x, z), 0, .010) * lisse(y, bord(x, z) - .008, bord(x, z) + .012)
-    P, N = semer(t, 112, lambda x, y, z: (y > ligne(x, z) + .001) * (y > bord(x, z) + .004) * (np.abs(x) < .056), graine, .0094); L = [calotte(t, f)]
-    for p, q in zip(P, N):
-        J = repere(p); av = float(lisse(J[2], .02, .07)); q = q + np.array([0, -.55 * av, .15]); q /= np.linalg.norm(q); u = np.cross(q, r.normal(size=3)); u /= np.linalg.norm(u); w = np.cross(q, u); k = np.linspace(0, 1, 10); a = r.uniform(0, 6.28) + r.uniform(4.2, 5.6) * k * r.choice((-1, 1)); rb = r.uniform(.0066, .0090); h = r.uniform(.012, .019)
-        L.append(tube(p + q * (.006 + h * k)[:, None] + rb * (1 - .25 * k)[:, None] * (np.cos(a)[:, None] * u + np.sin(a)[:, None] * w), .0070 * np.minimum(1, .7 + k) * (1 - .60 * k ** 2.6), 8))
-    return lames('toupet', t, L[0], L[1:], .72)
+def toupet(t, n=0, graine=45):
+    """Des boucles sur le dessus, qui avancent et retombent au bord du front ; les côtés rasés."""
+    r = np.random.default_rng(graine); bord = lambda x, z: .166 - .010 * lisse(-z, .0, .06); f = lambda x, y, z: .0175 * lisse(y - ligne(x, z), 0, .010) * lisse(y, bord(x, z) - .008, bord(x, z) + .012)
+    return lames('toupet', t, calotte(t, f), ondules(t, r, f, 130, .040, .0076, .95, 9.5, .10, .22, pas=.0098), .78)
 def milong(t, n=3900, graine=47):
     """Mi-longs, ondulés, ramenés en arrière : ils dégagent le front et s'arrêtent sous l'oreille."""
     r = np.random.default_rng(graine); T = arbre(t); f = lambda x, y, z: .0062 * lisse(y - ligne(x, z), 0, .008) * lisse(y, .040, .070); P, _ = semer(t, 125, lambda x, y, z: (y > ligne(x, z) + .003) * (y > .104), graine, .0112); P = lisiere(t, P, -.08, .08); L = [calotte(t, f)]
