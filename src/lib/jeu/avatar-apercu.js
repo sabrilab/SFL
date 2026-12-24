@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { creerPersonnage } from './personnage.js';
+import { creerPoseRepos } from './pose-repos.js';
 
 /** Monte l'aperçu dans conteneur. Renvoie { montrer(apparence), cadrer('tete' | 'buste' | 'corps'), detruire() }. */
 export function creerApercu(conteneur, { reduit = false, tenue = 'blancs', surPret = /** @type {(() => void) | null} */ (null) } = {}) {
@@ -29,7 +30,7 @@ export function creerApercu(conteneur, { reduit = false, tenue = 'blancs', surPr
 
   const pivot = new THREE.Group();
   scene.add(pivot);
-  let perso = null, enCours = false, attendue = null, vivant = true;
+  let perso = null, pose = null, enCours = false, attendue = null, vivant = true;
   const jeter = (p) => { p.mixer.stopAllAction(); p.racine.removeFromParent(); p.racine.traverse((o) => o.skeleton?.dispose()); p.liberer(); };
   /** Refait le joueur ; pendant qu'il se fait, seul le dernier réglage demandé est gardé. */
   async function montrer(apparence) {
@@ -42,9 +43,10 @@ export function creerApercu(conteneur, { reduit = false, tenue = 'blancs', surPr
         const p = await creerPersonnage({ modele: 'footballeur', tenue, packs: ['player4'], apparence: a, nouveau: true, numero: 10 });
         if (!vivant) { jeter(p); break; }
         const n = Object.keys(p.actions).find((k) => k === 'repos') ?? Object.keys(p.actions)[0], t = perso?.mixer.time ?? 0;
-        p.actions[n]?.play(); p.mixer.setTime(t); p.majTete();
+        p.actions[n]?.play(); p.mixer.setTime(t);
+        const detendu = creerPoseRepos(p); detendu.poser(); p.majTete();
         if (perso) jeter(perso);
-        perso = p; pivot.add(p.racine);
+        perso = p; pose = detendu; pivot.add(p.racine);
         surPret?.();
       } catch (e) { console.warn('[bola27] aperçu du joueur', e); }
     }
@@ -83,7 +85,7 @@ export function creerApercu(conteneur, { reduit = false, tenue = 'blancs', surPr
     }
     const k = reduit ? 1 : Math.min(1, dt * 7); y += (but.y - y) * k; h += (but.h - h) * k; placer();
     pivot.rotation.y = angle;
-    if (perso) { if (!reduit) perso.mixer.update(dt); perso.majTete(); renderer.render(scene, camera); }
+    if (perso) { if (!reduit) { pose.retirer(); perso.mixer.update(dt); pose.poser(); } perso.majTete(); renderer.render(scene, camera); }
     boucle = requestAnimationFrame(image);
   };
   boucle = requestAnimationFrame(image);

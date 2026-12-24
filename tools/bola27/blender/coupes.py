@@ -79,6 +79,13 @@ def lisiere(t, P, x0, x1, bas=.12, pas=.0098, dedans=.0022):
     for p in B[np.argsort(B[:, 0])]:
         if all(np.linalg.norm(p - q) > pas for q in R): R.append(p)
     return np.array(R + [p for p in P if all(np.linalg.norm(p - q) > pas * .8 for q in R)])
+def milieu(t, P, ecart=.0046, pas=.0088, fond=-.052):
+    """La raie au milieu : une rangée de racines de chaque côté, au ras du trait ; celles de P trop près s'effacent."""
+    V = points(t); J = versJeu(V); J[:, 1] -= HAUT; J /= ECHELLE; x = np.abs(J[:, 0]); B = V[(np.abs(x - ecart) < .0024) * (J[:, 1] > ligne(J[:, 0], J[:, 2]) + .003) * (J[:, 1] > .13) * (J[:, 2] > fond)]; R = []
+    for c in (1, -1):
+        for p in sorted((q for q in B if repere(q)[0] * c > 0), key=lambda q: -repere(q)[2]):
+            if all(np.linalg.norm(p - q) > pas for q in R if repere(q)[0] * c > 0): R.append(p)
+    return np.array(R + [p for p in P if all(np.linalg.norm(p - q) > pas * .62 for q in R)])
 def lame(v, T, plat=.62):
     """Une mèche de modélisateur : une lame bombée, posée à plat sur le crâne, l'arête au milieu et les bords fins."""
     W = np.array([tuple(p) for p in v]).reshape(-1, 8, 3); C = W.mean(1); R = np.linalg.norm(W - C[:, None], axis=2).mean(1); D = np.gradient(C, axis=0); D /= np.linalg.norm(D, axis=1)[:, None] + 1e-12; V, F = [], []; g = None
@@ -132,10 +139,11 @@ def releve(t, n=2400, graine=17):
     r = np.random.default_rng(graine); T = arbre(t); f = lambda x, y, z: (.0070 + .0030 * lisse(z, .01, .07)) * (1 - .72 * lisse(np.abs(x), .034, .062)) * lisse(y - ligne(x, z), 0, .009) * lisse(y, .120, .176); P, _ = semer(t, 78, lambda x, y, z: (y > ligne(x, z) + .003) * (y > .164) * (np.abs(x) < .056), graine, .0110); P = lisiere(t, P, -.045, .045)
     def sens(K, u): av = lisse(K[2], .020, .070); return (.42 - .25 * K[0] / .05, .75 * av * (1 - u), -.45 - .45 * (1 - av))
     return lames('releve', t, calotte(t, f), [coiffer(T, p, lambda K, u, a=r.normal(0, .09): tuple(np.array(sens(K, u)) + np.array([a, 0, .12 * math.sin(5 * u + 9 * a)])), r.uniform(.044, .072), lambda u, d=float(lisse(-p[1], -.01, .07)), k=r.uniform(.72, 1.22): .0095 + (.004 + .0175 * d * k) * math.sin(math.pi * min(1, .10 + .75 * u)), 12, rayon=r.uniform(.0070, .0090), bout=.05, bas=.160, racine=.15) for p in P], .52)
-def degrade_(t, n=2200, graine=6):
-    """Le dégradé : les côtés rasés, le dessus en brosse douce."""
-    r = np.random.default_rng(graine); T = arbre(t); f = lambda x, y, z: .0130 * lisse(y - ligne(x, z), 0, .007) * lisse(y, .128, .172); P, _ = semer(t, 170, lambda x, y, z: (y > ligne(x, z) + .008) * (y > .156), graine, .0078)
-    return masse('degrade', t, [calotte(t, f)] + [coiffer(T, p, lambda K, u: (.9 * K[0] / .06 + r.normal(0, .3), .6, .7), r.uniform(.014, .020), lambda u: .010 + .008 * u, 8, rayon=r.uniform(.0038, .0052), bout=.16) for p in P], n, .0014, 2, -.0008, 400)
+def degrade_(t, n=0, graine=6):
+    """Le dégradé : les côtés rasés, le dessus en brosse douce, des lames courtes couchées vers l'avant."""
+    r = np.random.default_rng(graine); T = arbre(t); f = lambda x, y, z: .0095 * (1 - .60 * lisse(y, .172, .192)) * lisse(y - ligne(x, z), 0, .007) * lisse(y, .128, .172); P, _ = semer(t, 150, lambda x, y, z: (y > ligne(x, z) + .004) * (y > .150), graine, .0100); P = lisiere(t, P, -.055, .055, .146)
+    def sens(K, u, a): h = np.hypot(K[0], K[2] + .035) + 1e-6; d = lisse(K[2], -.030, .025); av = lisse(K[2], .030, .066); return (K[0] / h * (1 - .55 * d) + .25 * d + a, .10 + .35 * av, ((K[2] + .035) / h * (1 - d) + d) * (1 - .75 * av))
+    return lames('degrade', t, calotte(t, f), [coiffer(T, p, lambda K, u, a=r.normal(0, .16): sens(K, u, a), r.uniform(.030, .040) * (1 - .25 * float(lisse(repere(p)[2], .02, .07))), lambda u, h=r.uniform(.9, 1.15): -.003 + .0185 * h * float(lisse(u, -.35, .80)), 9, rayon=r.uniform(.0058, .0074), bout=.08) for p in sorted(P, key=lambda p: -repere(p)[2])], .62)
 def meche(t, n=1700, graine=4):
     """Coiffé en arrière, de larges mèches couchées (l'image de Bola)."""
     r = np.random.default_rng(graine); T = arbre(t); f = lambda x, y, z: .0078 * lisse(y - ligne(x, z), 0, .012) * lisse(y, .126, .150); P, _ = semer(t, 100, lambda x, y, z: (y > ligne(x, z) + .003) * (y > .146), graine, .0112); P = lisiere(t, P, -.07, .07, .142)
@@ -163,19 +171,22 @@ def afro(t, n=0, graine=8):
         e = float(f(*repere(p))); ex = 1.24 + e * 3; u = np.cross(q, r.normal(size=3)); u /= np.linalg.norm(u); w = np.cross(q, u); k = np.linspace(0, 1, 8); a = r.uniform(0, 6.28) + r.uniform(3.8, 5.0) * k * r.choice((-1, 1)); rb = r.uniform(.0058, .0074) * ex * .85
         L.append(tube(p + q * (e * .92 + (.001 + .010 * np.sin(k * 2.9)) * min(1, .3 + e / .02))[:, None] + rb * (1 - .45 * k)[:, None] * (np.cos(a)[:, None] * u + np.sin(a)[:, None] * w), .0066 * ex * np.minimum(1, .7 + k) * (1 - .55 * k ** 2.6), 8))
     return lames('afro', t, calotte(t, f), L, .74)
-def long_(t, n=3800, graine=11):
-    """Longs, la raie au milieu, derrière les oreilles, jusqu'à la nuque."""
-    r = np.random.default_rng(graine); T = arbre(t); f = lambda x, y, z: .0095 * lisse(y - ligne(x, z), 0, .008) * lisse(y, .10, .14); P, _ = semer(t, 210, lambda x, y, z: (y > ligne(x, z) + .003) * (y > .112), graine, .0068)
-    def sens(K, u): c = 1. if K[0] >= 0 else -1.; a = lisse(np.abs(K[0]), .02, .07); return (c * .9 * (1 - a), -.35 - 1.5 * a * lisse(K[2], .045, .0) - 1.4 * lisse(-K[2], .03, .08), -1.1 * lisse(K[2], -.075, .0) - .15)
-    return masse('long', t, [calotte(t, f)] + [coiffer(T, p, sens, r.uniform(.17, .22), lambda u, h=r.uniform(.0085, .0125), o=r.uniform(0, 6): h + .004 * math.sin(3 * u) + .0012 * math.sin(7 * u + o), 18, chute=1, rayon=r.uniform(.0042, .0068), bout=.08, bas=-.050 + r.uniform(0, .035)) for p in P], n, .0017, 2)
-def locks(t, n=2600, graine=13):
-    """Des locks : des cordes pleines qui tombent du sommet."""
-    r = np.random.default_rng(graine); T = arbre(t); f = lambda x, y, z: .0070 * lisse(y - ligne(x, z), 0, .008) * lisse(y, .10, .14); P, _ = semer(t, 74, lambda x, y, z: (y > ligne(x, z) + .008) * (y > .128), graine, .0135); L = [calotte(t, f)]
-    for p in P:
-        a = r.normal(0, .18)
-        def sens(K, u, a=a): d = K - SOMMET; h = np.hypot(d[0], d[2]) + 1e-6; av = lisse(K[2], .03, .08); c = 1. if K[0] >= 0 else -1.; return (.7 * d[0] / h + c * av * 1.3 + a, -.7 - 1.9 * lisse(h, .05, .085) * (1 - .6 * av), d[2] / h * (1 - 1.1 * av) - av * .7)
-        L.append(coiffer(T, p, sens, r.uniform(.105, .165), lambda u: .0095 + .003 * u, 16, chute=1, rayon=r.uniform(.0052, .0062), bout=.75, bas=-.02))
-    return masse('locks', t, L, n, .0017, 2)
+def long_(t, n=0, graine=11):
+    """Longs, la raie au milieu : de grandes lames qui passent derrière les oreilles et tombent sur la nuque, les pointes inégales."""
+    r = np.random.default_rng(graine); T = arbre(t); f = lambda x, y, z: .0070 * (1 - .62 * np.exp(-(x / .016) ** 2) * lisse(y, .120, .150)) * lisse(y - ligne(x, z), 0, .008) * lisse(y, .030, .060); P, _ = semer(t, 150, lambda x, y, z: (y > ligne(x, z) + .003) * (y > np.where(z < -.03, .042, .108)), graine, .0104); P = milieu(t, lisiere(t, P, -.08, .08, .112, .0086)); L = []
+    for p in sorted(P, key=lambda p: repere(p)[1]):
+        J = repere(p); o = r.uniform(0, 6.28); g = r.uniform(.05, .12); c0 = 1. if J[0] >= 0 else -1.; haute = float(lisse(J[1], .06, .17))
+        def sens(K, u, o=o, g=g, c0=c0): b = lisse(-K[2], -.005, .055); a = lisse(np.abs(K[0]), .02, .068); return (c0 * .80 * (1 - a) * (1 - b) - .30 * K[0] / .06 * b + g * math.sin(o + 6 * u), -.16 - 1.7 * max(a * lisse(-K[2], -.045, .02), b * lisse(-K[2], .02, .07)), -1.05 * (1 - lisse(-K[2], .035, .085)))
+        L.append(coiffer(T, p, sens, .080 + .150 * haute * r.uniform(.92, 1.06), lambda u, k=r.uniform(.85, 1.15), av=float(lisse(J[2], .02, .08)), e=haute: (.0060 + .0062 * e) * k + .0060 * av * math.sin(math.pi * min(1, u * 2.4)), 19, chute=1, racine=.62, rayon=r.uniform(.0082, .0108) * (1 - .25 * float(lisse(.022 - abs(J[0]), 0, .012)) * float(lisse(J[2], .0, .04))), bout=.05, bas=-.050 + r.uniform(0, .022)))
+    return lames('long', t, calotte(t, f), L, .46)
+def locks(t, n=0, graine=13):
+    """Des locks : des cordes séparées, une raie au milieu, qui retombent autour du visage et sur la nuque."""
+    r = np.random.default_rng(graine); T = arbre(t); f = lambda x, y, z: .0052 * (1 - .60 * lisse(y, .150, .185)) * lisse(y - ligne(x, z), 0, .008) * lisse(y, .050, .080); P, _ = semer(t, 125, lambda x, y, z: (y > ligne(x, z) + .004) * (y > np.where(z < -.03, .078, .124)), graine, .0122); P = milieu(t, lisiere(t, P, -.07, .07, .124, .0125), .0056, .0112); L = []
+    for p in sorted(P, key=lambda p: repere(p)[1]):
+        J = repere(p); a = r.normal(0, .12); c0 = 1. if J[0] >= 0 else -1.; haute = float(lisse(J[1], .08, .18)); o = r.uniform(0, 6.28)
+        def sens(K, u, a=a, c0=c0, o=o): h = np.hypot(K[0], K[2] + .01) + 1e-6; av = lisse(K[2], .005, .050); bord = lisse(h, .045, .080) * (1 - av) + av * lisse(np.abs(K[0]), .056, .074); return ((.80 * K[0] / h * (1 - av) + c0 * 1.05 * av) * (1 - .92 * bord) + a * (1 - bord) + .05 * math.sin(o + 8 * u), -.10 - 2.4 * bord, (K[2] + .01) / h * (1 - av) * (1 - .92 * bord) - .62 * av)
+        L.append(coiffer(T, p, sens, .062 + .100 * haute * r.uniform(.85, 1.12), lambda u, k=r.uniform(.85, 1.2), e=haute: (.0066 + .0062 * e) * k, 12, chute=1, racine=.62, rayon=r.uniform(.0056, .0068), bout=.62, bas=-.018 + r.uniform(0, .030)))
+    return lames('locks', t, calotte(t, f), L, .95)
 def frange(t, n=2900, graine=31):
     """La frange qui tombe sur le front, un peu de côté ; les côtés courts mais pleins."""
     r = np.random.default_rng(graine); T = arbre(t); f = lambda x, y, z: .0100 * lisse(y - ligne(x, z), 0, .007) * lisse(y, .108, .150); P, _ = semer(t, 105, lambda x, y, z: (y > ligne(x, z) + .012) * (y > .148) * (z > -.045), graine, .0108)
