@@ -242,8 +242,9 @@ c *= 0.97 + 0.06 * grain( vPose * 80.0 ); c *= vec3( pow( o, 0.45 ), pow( o, 0.5
 const POIL_BASE = `${PART}
 float fil = grain( vPose * vec3( 420.0, 110.0, 420.0 ) ), tr = vPart.b * 2.0 - 1.0, onde = 0.7 * grain( vPose * 130.0 ), net1 = smoothstep( 0.17, 0.05, fwidth( tr ) ); // les brins : des sillons qui suivent la mèche (vPart.b, coupes.py)
 float sil = ( 0.65 * sin( tr * 17.0 + onde ) + 0.35 * sin( tr * 34.0 + 2.3 * onde ) ) * net1 * smoothstep( 1.0, 0.80, abs( tr ) ), entre = smoothstep( 0.55, 1.0, abs( tr ) );
-vec3 c = uPoil * ( 0.34 + 0.86 * o * o ) * ( 0.94 + 0.12 * fil ) * ( 1.0 + 0.17 * sil ) * ( 1.0 - 0.30 * entre ); hR += 0.00010 * sil; brillant = 1.18 + 0.12 * fil - 0.10 * sil;
-{ float dosM = ( 1.0 - smoothstep( 0.0, 0.85, abs( tr ) ) ) * o, ciel = smoothstep( -0.10, 0.85, vNPose.y ); c += uPoil * vec3( 1.09, 1.0, 0.88 ) * dosM * ( 0.30 + 1.05 * ciel ) * ( 0.66 + 0.26 * sil + 0.22 * fil );
+float crete = pow( 1.0 - smoothstep( 0.0, 0.80, abs( tr - 0.12 ) ), 1.6 ) * smoothstep( 0.45, 0.95, o ); // (passe 13, à côté de ses images) les creux presque noirs, la crête seule prend la lumière
+vec3 c = uPoil * ( 0.12 + 0.92 * pow( o, 3.0 ) ) * ( 0.94 + 0.12 * fil ) * ( 1.0 + 0.24 * sil ) * ( 1.0 - 0.55 * entre ); hR += 0.00014 * sil; brillant = mix( 1.60, 0.98, crete ) + 0.12 * fil - 0.10 * sil;
+{ float dosM = 0.85 * crete, ciel = smoothstep( -0.10, 0.85, vNPose.y ); c += uPoil * vec3( 1.09, 1.0, 0.88 ) * dosM * ( 0.30 + 1.05 * ciel ) * ( 0.66 + 0.26 * sil + 0.22 * fil );
   vec3 d = normalize( vec3( vRepos.x, vRepos.y - 0.095, vRepos.z + 0.012 ) ); float anneau = exp( - pow( ( d.y - 0.80 + 0.10 * d.x ) / 0.17, 2.0 ) ) * smoothstep( -0.55, 0.30, d.z ); c += ( uPoil * 1.35 + vec3( 0.014, 0.012, 0.010 ) ) * anneau * dosM * ( 0.75 + 0.35 * sil ); } // (24/12) le reflet large et doux qui fait le tour du crâne, pris par le dos des mèches // (24/12, « plastique ») satinés : le dos de chaque mèche prend une lumière chaude, brin par brin, au lieu d'un reflet dur
 { // (24/12) les côtés courts, sans mèche : un duvet couché vers l'arrière, mat, au lieu d'une coque lisse
   vec2 q = vec2( vRepos.z + 0.35 * vRepos.y, vRepos.y ); float net3 = proche( fwidth( vRepos.y ) * 1.1 ), g3 = 0.6 * grain( vec3( q.x * 260.0, q.y * 1300.0, 5.0 ) ) + 0.4 * grain( vec3( q.x * 520.0, q.y * 2600.0, 2.0 ) ), nu = smoothstep( 0.90, 1.0, abs( tr ) ) * net3; c = mix( c, mix( uPoil * ( 0.42 + 1.05 * g3 ) * ( 0.5 + 0.5 * o ), uPeau * 0.30, 0.22 * smoothstep( 0.55, 0.25, g3 ) ), 0.80 * nu ); brillant = mix( brillant, 1.9, nu ); hR += 0.00018 * g3 * nu; }
@@ -294,7 +295,7 @@ function matiere(genre, code, U, { rugueux, tete = false, base = false, double =
   ${modele(genre)}
   totalEmissiveRadiance += ( 0.35 * diffuseColor.rgb + vec3( 0.040, 0.046, 0.058 ) ) * ${genre === 'yeux' ? '0.0' : genre === 'cheveux' ? '0.35' : '1.25'} * bordL * bordL * bordL * smoothstep( - 0.35, 0.55, dot( normal, hautV ) + 0.45 * abs( normal.x ) ) * faceDirection; ${genre === 'peau' && base ? 'totalEmissiveRadiance *= 1.0 - sansLisere; ' : ''}}`).replace('#include <roughnessmap_fragment>', 'float roughnessFactor = clamp( roughness * brillant, 0.05, 1.0 );');
   };
-  m.customProgramCacheKey = () => `bola-sculpte-v103:${genre}:${tete}:${base}:${visage ? 'v' : ''}${U.uVisage ? 'p' : ''}|${cle}`; return m;
+  m.customProgramCacheKey = () => `bola-sculpte-v105:${genre}:${tete}:${base}:${visage ? 'v' : ''}${U.uVisage ? 'p' : ''}|${cle}`; return m;
 }
 
 /** La sculpture légère, chargée une fois ; à attendre avant de bâtir un joueur (elle échoue : le modèle d'avant). */
