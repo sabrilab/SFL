@@ -165,7 +165,7 @@ export const JEU = {
   jaugeTir: 0.35,                    // (24/12) la jauge d'un humain part de cette part de la force (sim/tir-choix.js, vitesseTir)
   // (24/12) où va la frappe d'un humain, à tant du poteau (m) ; le geste, c'est sim/tir-choix.js. coin : le côté choisi au stick, qui compte
   // au-delà de tant (stick, m) ; libre : sans viser, [de près, de loin, de tant à tant (m)]. effet, portance : l'enroulée que le jeu choisit
-  viseeTir: { effet: 2, portance: 0.75, coin: 0.42, libre: [0.6, 1.05, 7, 12], stick: 0.25 },
+  viseeTir: { effet: 2, portance: 0.75, coin: 0.42, libre: [0.6, 0.88, 7, 12], stick: 0.25 },
   exterieurV0: [13, 11],            // (bola-app#26) la frappe de l'extérieur du pied : un peu moins forte, l'effet inverse
   jauge: 0.9,                       // s : la jauge de puissance monte de 0 à 1
   // (bola-app#32, lot A) l'appui bref, l'élan et la charge : un appui de moins de 0,15 s part avec la puissance juste ;

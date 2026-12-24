@@ -1608,6 +1608,8 @@ export function pasDemande(m, j) {
 }
 
 const RJ = { x: 0, z: 0, t: 0, v: 0 };
+/** De quel côté du but est le poteau visé (−1 ou 1). */
+const dehorsDe = (j, cible) => Math.sign(cible.x || j.p.x || 1);
 /**
  * (22/12) Une balle au sol, à lui ou qui lui arrive : le coup de pied part au premier moment où il tombe bien (frappes.js) ;
  * sinon, un pas vers l'endroit où il la frappera.
@@ -1618,7 +1620,9 @@ function frapperAuSol(m, j, dm, cible, sienne) {
   // (la touche encore tenue : assez de temps pour que le doigt se lève avant que la jambe parte. L'élan déjà pris : elle part plus vite.)
   // (24/12) devant un mur, le pied pour lequel il s'est placé, à gauche ou à droite de la balle (arrets.js). Avant, une fois sur deux, l'autre :
   // il enjambait la balle pour la prendre du gauche.
-  const A = m.arret, seul = A?.axe != null && A.tireur === j.i ? (A.c > 0 ? 1 : 0) : null;
+  // (24/12) et l'enroulée que le jeu choisit, le pied dont l'intérieur la fait tourner du bon côté (lancer)
+  const A = m.arret, enroule = !A && spec.auto && spec.type === 'finesse' ? (sens(j.e) * dehorsDe(j, cible) < 0 ? 1 : 0) : null;
+  const seul = A?.axe != null && A.tireur === j.i ? (A.c > 0 ? 1 : 0) : enroule;
   const C = choisirTir(j, b, cible, commande, !!spec.humain, att, spec.tenu ? CHARGE + 0.125 : 0, dm.pied, clamp((1.5 - adversaireProche(m, j).d) / 0.7, 0, 1), seul);
   if (C.ok) {
     spec.commande ??= commande;
@@ -2168,7 +2172,9 @@ function lancer(m, j, spec, cible, effleure, pied = 1) {
       wy = sc * (finesse ? 45 + 25 * p : 34 + 18 * p);
       // (15/12) l'enroulée visée au doigt : l'effet est plus marqué (on voit la courbe) et il ramène toujours la balle
       // vers le poteau visé depuis l'extérieur du but, quel que soit le pied
-      if (spec.auto && finesse) { wy = Math.sign(j.p.x || 1) * sens(j.e) * Math.abs(wy) * JEU.viseeTir.effet; clBrosse = JEU.viseeTir.portance; }
+      // (24/12) depuis l'extérieur du poteau visé, justement : elle tournait selon le côté d'où il tirait. Vers le premier poteau, elle partait donc
+      // au large du second et revenait droit sur le gardien : 17 buts sur 100, 45 maintenant. (Le coup franc, lui, contourne son mur.)
+      if (spec.auto && finesse) { wy = (m.arret ? Math.sign(j.p.x || 1) : -dehorsDe(j, cible)) * sens(j.e) * Math.abs(wy) * JEU.viseeTir.effet; clBrosse = JEU.viseeTir.portance; }
       // (24/12) presque sur la ligne de but, elle n'a plus la place de faire le tour : la courbe la sortirait avant le poteau ; il l'enroule moins
       wy *= clamp(Math.abs(cible.z - b.p.z) / (0.42 * dist), 0.15, 1);
     }
