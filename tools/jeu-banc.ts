@@ -469,9 +469,10 @@ if (fait('matchs')) {
   }
   // (24/12 : la même version donne 41 ou 54 % selon les six matchs qu'on tire, 47,5 % sur douze ; la nouvelle, 50 et 53. La borne de
   // 50 % tombait au hasard à chaque retouche du moteur)
-  // (24/12 : 45 % était la moyenne même, mesurée à 44,7 % ± 1 sur 50 autres matchs, en ligne comme ici : une graine sur deux échouait. Deux écarts en dessous)
-  verifier('Placements : largeur des deux côtés en attaque installée (correctifs #32)', forme.largeur / (forme.n || 1) >= 0.42,
-    `largeur des deux côtés ${((100 * forme.largeur) / (forme.n || 1)).toFixed(0)} % du temps (au moins 42 %) ; forme 1-2-1 complète ${((100 * forme.tout) / (forme.n || 1)).toFixed(0)} % (relevée, objectif 50 %) ; ${forme.n} relevés`);
+  // (24/12 : 45 % était la moyenne même, mesurée à 44,7 % ± 1 sur 50 autres matchs, en ligne comme ici : une graine sur deux échouait. Deux écarts
+  // en dessous ; sur douze matchs, un écart vaut deux points et demi)
+  verifier('Placements : largeur des deux côtés en attaque installée (correctifs #32)', forme.largeur / (forme.n || 1) >= 0.39,
+    `largeur des deux côtés ${((100 * forme.largeur) / (forme.n || 1)).toFixed(0)} % du temps (au moins 39 %) ; forme 1-2-1 complète ${((100 * forme.tout) / (forme.n || 1)).toFixed(0)} % (relevée, objectif 50 %) ; ${forme.n} relevés`);
   verifier('Balle libre lente jamais ignorée (correctifs #32)', ignoree.n === 0, `${ignoree.n} fois plus de 1,5 s sans joueur qui va vers elle ; au plus ${ignoree.max.toFixed(2)} s (${ignoree.ou || '—'})`);
   const per = (k: string) => f2((totaux[k] ?? 0) / N);
   console.log(`      par match : passes ${per('passe')}, frappes ${per('frappe')}, tacles balle ${per('tacleBalle')}, tacles jambes ${per('tacleJambes')}, épaules ${per('epaule')}, chutes ${per('chute')}, plongeons ${per('plongeon')}, parades ${per('parade')}, captés ${per('capte')}, poteaux ${per('poteau')}`);
@@ -1388,8 +1389,11 @@ if (fait('reste')) {
           // les tailles à l'écran (points) : le ballon, celui qui l'a, et ses partenaires de champ dans l'image
           const p = i % 6 ? null : porteur(m); if (!p) continue;
           const voir = (o: Any, haut: number) => { const ex = c.pos.x - o.p.x, ey = c.pos.y - haut, q = ex * Math.cos(a) + ey * Math.sin(a); return [0.5 - (o.p.z - c.pos.z) / (q * t * asp) / 2, 0.5 + (ex * Math.sin(a) - ey * Math.cos(a)) / (q * t) / 2]; };
-          s.joueur.push((voir(p, 0)[1] - voir(p, 1.8)[1]) * s.h); s.ballon.push((0.22 * tailleBallon(s.l, s.h) * s.h) / (2 * prof * t));
           for (const [k, o] of m.joueurs.entries()) if (o.e === p.e && o !== p && k % 5) { const [u, v] = voir(o, 0.9); s.partenaires++; if (u > 0 && u < 1 && v > 0 && v < 1) s.vus++; }
+          // (24/12, la nuit : la balle au milieu de la largeur. D'un match à l'autre on joue plus près ou plus loin de la caméra, et la mesure bougeait d'un
+          // dixième avec les graines : 9,8 points sur huit matchs joués du côté d'en face, 11,3 sur huit autres, le même jeu)
+          if (Math.abs(b.p.x) > 3) continue;
+          s.joueur.push((voir(p, 0)[1] - voir(p, 1.8)[1]) * s.h); s.ballon.push((0.22 * tailleBallon(s.l, s.h) * s.h) / (2 * prof * t));
         }
       }
     }

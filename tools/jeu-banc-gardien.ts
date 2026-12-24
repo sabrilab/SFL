@@ -90,5 +90,6 @@ function percee(graine: number): string {
 }
 const Q: Any = { but: 0, arret: 0, dehors: 0, rien: 0 }; for (let i = 0; i < 400; i++) Q[percee(3000 + 3 * i)]++;
 const tq = Q.but + Q.arret + Q.dehors;
-verifier('seul face à lui, sans viser', Q.but > 0.15 * tq && Q.but < 0.42 * tq, `${pc(Q.but, tq)} de buts, ${pc(Q.arret, tq)} d'arrêts, ${pc(Q.dehors, tq)} à côté ou sur le poteau (${tq} tirs)`);
+// (24/12, la nuit : la frappe est choisie d'après lui, sim/tir-choix.js : un sur deux ; 28 % avant)
+verifier('seul face à lui, sans viser', Q.but > 0.3 * tq && Q.but < 0.6 * tq, `${pc(Q.but, tq)} de buts, ${pc(Q.arret, tq)} d'arrêts, ${pc(Q.dehors, tq)} à côté ou sur le poteau (${tq} tirs)`);
 if (echecs) process.exitCode = 1;

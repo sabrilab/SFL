@@ -10,7 +10,7 @@
 //     s'élargit quand il monte. Les joueurs ne projettent toujours pas d'ombre calculée (trop cher en mouvement).
 //   - L'HERBE QUI MARQUE (creerMarques) : une toile 256 × 160 (12,5 cm par pixel) posée sur le gazon (repère du jeu, 20 × 32 m), où l'on
 //     peint à la volée la trace d'un corps qui glisse (bassin à moins de 40 cm du sol qui avance : tacle glissé, glissade
-//     de joie, chute lancée) : herbe couchée plus claire, bordée de sombre. Tout s'efface en 20 s (ce qu'un appui fort arrache au
+//     de joie, chute lancée) : de l'herbe couchée, à peine plus claire, au bord fondu. Tout s'efface en 20 s (ce qu'un appui fort arrache au
 //     synthétique : rendu/miettes.js). La toile n'est renvoyée à la carte graphique que lorsqu'elle change (au plus 2 fois par seconde ; l'effacement, une fois toutes les 4 s).
 //   - LE FILET DU BUT (creerFilet ; bola-app#32, lot C : « des vrais filets, un vrai maillage très construit », avant :
 //     les 16 triangles du plateau redécoupés, une onde dans le shader à chaque choc) : un vrai filet, construit sur le
@@ -136,7 +136,7 @@ export function creerOmbres(parent, n) {
 }
 
 // ─────────────────────────── l'herbe qui marque ───────────────────────────
-export const MARQUES = { largeur: 20, longueur: 32, px: 256, py: 160, vie: 20, glisse: 0.4 };
+export const MARQUES = { largeur: 20, longueur: 32, px: 256, py: 160, vie: 20, glisse: 0.4, force: 0.17 }; // force : l'opacité la plus haute, quel que soit le nombre de passages
 
 /**
  * Les traces à peindre pour un joueur, d'après son bassin (repère du jeu) : une glissade quand le bassin est bas et
@@ -154,6 +154,7 @@ export function traceGlisse(etat, h, t) {
   return { x0: px, z0: pz, x1: h.x, z1: h.z, force: clamp((v - 0.8) / 4, 0.25, 1) };
 }
 
+const TRAINEE = [[0.5, 0.1], [0.34, 0.2], [0.18, 0.3]]; // [largeur (m), opacité d'un passage]
 export function creerMarques(parent) {
   const Mq = MARQUES;
   const c = document.createElement('canvas'); c.width = Mq.px; c.height = Mq.py;
@@ -161,7 +162,7 @@ export function creerMarques(parent) {
   const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
   const geo = new THREE.PlaneGeometry(Mq.longueur, Mq.largeur).rotateX(-Math.PI / 2);
   // (la toile : u le long du terrain (z du jeu), v en travers (x du jeu))
-  const mat = new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+  const mat = new THREE.MeshBasicMaterial({ map: tex, opacity: Mq.force, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
   const o = new THREE.Mesh(geo, mat);
   o.rotation.y = Math.PI / 2; // le plan est fait le long de x : on le couche le long du z du jeu
   o.position.y = 0.036; o.renderOrder = 1; o.name = 'marques_gazon';
@@ -174,9 +175,9 @@ export function creerMarques(parent) {
   function trait(T) {
     const [x0, y0] = versPx(T.x0, T.z0), [x1, y1] = versPx(T.x1, T.z1);
     g.lineCap = 'round';
-    // la terre arrachée sur les bords, puis l'herbe couchée (plus claire, elle renvoie la lumière)
-    g.strokeStyle = `rgba(58, 44, 26, ${0.22 * T.force})`; g.lineWidth = 0.42 * echelle; g.beginPath(); g.moveTo(x0, y0); g.lineTo(x1, y1); g.stroke();
-    g.strokeStyle = `rgba(205, 222, 176, ${0.2 * T.force})`; g.lineWidth = 0.26 * echelle; g.beginPath(); g.moveTo(x0, y0); g.lineTo(x1, y1); g.stroke();
+    // l'herbe couchée renvoie la lumière : une traînée un peu plus claire, au bord fondu (24/12 : il y avait autour un bord brun, « la terre
+    // arrachée ». Un synthétique n'a pas de terre, et ce brun repeint à chaque image finissait en tache sale sur la pelouse, vue de la tribune)
+    for (const [large, a] of TRAINEE) { g.strokeStyle = `rgba(214, 228, 178, ${a * T.force})`; g.lineWidth = large * echelle; g.beginPath(); g.moveTo(x0, y0); g.lineTo(x1, y1); g.stroke(); }
     sale = true;
   }
   return {

@@ -337,7 +337,8 @@ const vide = () => Object.fromEntries(CLES.map((k) => [k, 0]));
  * (24/12) La taille de sa tête par rapport à celle sur laquelle ces gestes ont été posés : son os la porte (joueur-sculpte.js). Une main sur le
  * crâne, le front ou la nuque suit donc la tête quand on la redessine (elle flottait à deux centimètres au-dessus de la nouvelle).
  */
-const TETE = 1.04, tailleTete = (o) => (o ? o.scale.x / TETE : 1);
+const TETE = 1.04;
+export const tailleTete = (o) => (o ? o.scale.x / TETE : 1);
 /** (24/12) Le berceau va et vient : + à sa gauche ; tous au même instant (sim/fete.js). */
 const balance = (t) => lisse((t - 0.3) / 0.45) * Math.sin(TAU * 0.66 * (t - 0.3));
 

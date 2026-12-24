@@ -284,9 +284,8 @@ que le jeu comprenne qu'on a envie de faire une enroulée ».
   glissés du bouton Tir (haut : piqué, côté : finesse) n'existent plus au doigt ; les combinaisons de la manette restent.
 - `entrees/commande.js` : la direction du doigt (repère du jeu) donne le côté du but, sa course l'écart au centre
   (`it.viseX`, `it.viseAuto`).
-- `sim/gestes.js` `frappeAuto` (réglages `JEU.viseeTir`) : de biais vers le poteau opposé, de 4,5 à 14 m : l'enroulée,
-  avec plus d'effet et de portance (`b.cl`, `sim/ballon.js`) pour que la courbe se voie (45 cm de flèche sur 10 m) ; de
-  près : forte à ras de terre ; sinon la frappe en force. L'IA et la manette ne passent pas par là (empreinte inchangée).
+- `sim/gestes.js` `frappeAuto` : le geste, c'est le jeu qui le choisit (depuis le 24/12, `sim/tir-choix.js`, plus bas : « Le tir »). L'enroulée a
+  plus d'effet et de portance (`b.cl`, `sim/ballon.js`) pour que la courbe se voie (45 cm de flèche sur 10 m).
 - Essai : la scène se rejoue en posant le joueur de biais, le bouton Tir tenu par CDP et le doigt glissé.
 
 ### 15/12 nuit : l'accueil en salon, les têtes par équipe
@@ -680,7 +679,7 @@ bien fait, au bon moment », « tu m'avais dit sombrero, j'ai jamais vu comment 
   brusques sans raison, 6 par minute (16 avant). Demi-tour en plein sprint, balle au pied : gardée 24 fois sur 24, comme avant. Pied qui passe l'axe
   du corps de plus de 22 cm : 9 % des touches (17 avant), virage à 90° en 0,60 s comme avant. Tacle glissé de face : la balle 40 fois sur 40 (30 avant). Contrôle en l'air où la balle
   passe à travers le corps : 6 sur 301 (43 sur 210 avant).
-- Empreinte de la graine 7 : `e23163ac` (`74b7c33e` avant le gardien de côté et son mur du 24/12 au soir, `c709cd46` avant les coups francs du 24/12 au soir, `860362fc` avant les défenseurs, `bde656f8` avant les fêtes de but).
+- Empreinte de la graine 7 : `918ec048` (`e23163ac` avant l'enroulée plus vive et le vrai piqué, `74b7c33e` avant le gardien de côté et son mur du 24/12 au soir, `c709cd46` avant les coups francs du 24/12 au soir, `860362fc` avant les défenseurs, `bde656f8` avant les fêtes de but).
 
 ## Départs, freinages, changements d'appui, foulée (22/12/2026)
 
@@ -805,7 +804,7 @@ d'une balle arrêtée se trompait de partenaire une fois sur deux.
 
 - **Le mur** (`sim/mur.js`, l'en-tête fait référence ; `m.mur`) : à moins de 13,5 m d'un but qu'on voit un peu, deux joueurs se mettent épaule contre
   épaule sur la ligne du premier poteau, le gardien prend l'autre côté. Prêt en 3,2 s, le tireur attend. Ils sautent quand la frappe part
-  par-dessus (6 fois sur 10 au plus), et une balle au ras du sol passe alors dessous ; en l'air, aucun ne la prend (`peutControler`). Derrière une épaule, le gardien lit la balle plus tard (`cacheMur`,
+  par-dessus (6 fois sur 10 au plus), droits : ils ne se retournent vers la balle qu'une fois au sol (`enLair`) ; une balle au ras du sol passe alors dessous ; en l'air, aucun ne la prend (`peutControler`). Derrière une épaule, le gardien lit la balle plus tard (`cacheMur`,
   0,26 s au plus de près, 0,12 de loin, où il se tient plus au milieu : `MUR.gardien`, `recule`). Un joueur tenu par un humain n'y va jamais.
 - **Les autres** (`placerDefense`, `placerAttaque`) : chacun son homme, sur coup franc comme sur touche ; ils s'évitent en chemin (`eviter(…, true)`,
   `leverLePied`) et échangent leurs places au lieu de se croiser.
@@ -829,6 +828,26 @@ d'une balle arrêtée se trompait de partenaire une fois sur deux.
   18 h 29, de loin, 66 fois sur 100, et jamais de près.) Entre joueurs de l'ordinateur, 3,1 buts par match (2,9 avant).
 - **Les bancs** : `tools/jeu-banc-defense.ts` (le mur), `tools/jeu-banc-passes.ts` (la flèche creuse, où passe une frappe), `tools/jeu-banc.ts --partie=reste` (la
   caméra), `tools/jeu-banc-manettes.ts` (le toucher court). À l'écran : `_test.scenario('coupFrancMur')`, `'coupFrancVise'`.
+
+## Le tir : la frappe qui bat ce gardien-là (24/12/2026, la nuit)
+
+« Que les tirs soient mieux gérables et plus satisfaisants. » Vingt mille frappes jouées à la machine : seul face au gardien, il y avait des distances
+d'où l'on ratait toujours (un appui bref à neuf mètres et 40° : 3 buts sur 100), l'enroulée partait à 14-17 m/s et il l'arrêtait neuf fois sur dix, et le piqué
+partait à 80 km/h : zéro but en cinq cents essais.
+
+- **Le choix** (`sim/tir-choix.js`, l'en-tête fait référence ; `choisirFrappe`, appelé par `frappeAuto`) : pour chaque geste (à ras de terre, enroulée haute ou basse,
+  tendue, en force, piqué) et chaque coin, où la balle passe du gardien, quand, à quelle hauteur, et ce qu'elle a de chances d'entrer (`chances`). Ce que
+  chaque geste perd en route en plein match est appris sur 1 250 frappes tirées au hasard (`CHOIX.perd`). Une fois l'élan pris, le geste ne change plus.
+- **Le piqué** (`tracerPique`, `PIQUE`) : par-dessus ses mains là où elles seront, et sous la barre ; l'intégrateur du ballon a le dernier mot. Le jeu ne le tente que
+  gardien sorti, sur le porteur, avec la place de retomber derrière lui.
+- **Le coin** (`viserLeCoin`, `JEU.viseeTir`) : au stick, à 42 cm du poteau ; sans viser, de 60 cm (sept mètres) à un mètre (douze) : de loin, choisir son côté paie.
+- **La jauge** (`vitesseTir`, `JEU.jaugeTir`) : tenue un quart de seconde, la frappe était plus molle que d'un simple appui. Elle part du tiers de la force. Trop chargée (au-delà de
+  94 %), elle part toujours en force et passe au-dessus.
+- **Mesuré**, seul face à lui (niveau 1), de face et de côté, un appui bref sans viser : 80 % de buts à 5,5 et 7 m, 47 % à 8,5 m, 22 % à 10 m, 13 % à 12 m ; en
+  poussant le stick vers un coin, 40 % à 10 m. Trop attendu, à moins d'un mètre de lui, il l'a. En plein match, un tir sur quatre, comme avant : ce qui
+  compte, c'est d'où l'on tire et le défenseur.
+- **Essayé, écarté** : la frappe de la pointe, sans élan, quand un défenseur est sur lui (12 buts sur 100, contre 22 à ras de terre dans les mêmes
+  situations : trop molle, le gardien l'attend) ; moins de tirs d'angle fermé pour l'ordinateur (ils entrent autant que les autres).
 
 ## Les contrôles de balle, dessinés à la main (22/12/2026)
 
@@ -970,7 +989,7 @@ plus naturel ». Avant, une capture se jouait telle quelle : la même longue dé
   ses deux joueurs d'un bras en criant, la main en porte-voix, les arrête de la paume, puis recule de son côté. On l'attend (`murEnPlace`).
 - **Le tir d'un humain sans viser** (24/12, `sim/gestes.js`, `viserLeCoin` ; `JEU.viseeTir`, `coin`, `stick`) : il cherche le coin que le gardien laisse
   ouvert, du côté du stick s'il en montre un. Avant, il partait où pointait la course, sur le gardien : seul face à lui, 5 % de buts, contre 40 % en visant au
-  doigt. Maintenant 28 et 35 % (700 percées, 5 à 11 m).
+  doigt. Le geste aussi se choisit maintenant d'après lui : « Le tir », plus bas.
 - **L'ordinateur** vise maintenant le coin ouvert vu de la balle (`coinOuvert`, `frapperIA`), plus d'après la place du gardien dans son but : 3,1 buts
   par match entre deux ordinateurs, 3,3 avant (98 matchs). Le gardien de côté seul, sans cela, les faisait tomber à 2,3.
 - **Sa force** : `LECTURE`, seul endroit à régler. Une balle près de lui, il l'a ; un tir fort et placé passe au bout de ses gants (`enRetard`,
