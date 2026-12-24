@@ -149,6 +149,14 @@ def nuque(t, T, r, bas, larg=.0086, n=44, haut_=.0125):
         J = repere(p); a = r.normal(0, .06); e = .72 + .28 * float(lisse(J[1], bas, .19))
         L.append(coiffer(T, p, lambda K, u, a=a: (.55 * K[0] / .06 + a, -.75, -.75 * lisse(K[1], .165, .195) - .02), r.uniform(.050, .064) * e, lambda u, e=e, h=r.uniform(.9, 1.1): -.004 + (.004 + haut_ * e * h) * float(lisse(u, -.35, .50)), 11, rayon=r.uniform(.9, 1.1) * larg * e, bout=.05, bas=bas))
     return L
+def flancs(t, T, r, bas, larg=.0092, n=46):
+    """Les côtés : des lames qui passent sans trou de la nuque au front, droites derrière, de plus en plus couchées vers l'avant."""
+    P, _ = semer(t, n, lambda x, y, z: (np.abs(x) > .036) * (y > bas + .012) * (y < .196) * (z > -.062) * (z < .046) * (y > ligne(x, z) + .004), int(r.integers(1, 99)), .0122); L = []
+    for p in sorted(P, key=lambda p: repere(p)[1]):
+        J = repere(p); a = r.normal(0, .05); e = .70 + .30 * float(lisse(J[1], bas, .190))
+        def sens(K, u, a=a): v = float(lisse(K[2], -.066, .030)); return (.40 * math.copysign(1, K[0]), -.80 + .28 * v, -.34 + 1.16 * v + a)
+        L.append(coiffer(T, p, sens, r.uniform(.044, .058) * e, lambda u, e=e, h=r.uniform(.9, 1.1): -.004 + (.004 + .0118 * e * h) * float(lisse(u, -.35, .50)), 11, rayon=r.uniform(.9, 1.1) * larg * e, bout=.05, bas=bas))
+    return L
 def court(t, n=0, graine=5):
     """Court, en longues mèches parallèles : elles partent de l'épi, la racine cachée sous la pointe d'avant, et se couchent vers le front, comme des tuiles ; au bord du front elles tournent de côté et le dégagent, le contour reste net."""
     r = np.random.default_rng(graine); T = arbre(t); f = lambda x, y, z: (.0050 + .0040 * lisse(y, .160, .195)) * lisse(y - ligne(x, z), 0, .005) * lisse(y, .116, .162)
@@ -157,7 +165,7 @@ def court(t, n=0, graine=5):
         J = repere(p); e = .56 + .44 * float(lisse(J[1], .152, .186)); av = float(lisse(J[2], .010, .070)); a = r.normal(0, .035); epi = 1 - float(lisse(np.hypot(J[0], J[2] + .045), .012, .042))
         def sens(K, u, a=a): h = np.hypot(K[0], K[2] + .045) + 1e-6; d = lisse(K[2], -.040, .025); b = lisse(K[2], .030, .066); return (K[0] / h * (1 - .62 * d) + .40 * d + .75 * b + a, -.14 + .30 * b, ((K[2] + .045) / h * (1 - d) + d) * (1 - .95 * b))
         L.append(coiffer(T, p, sens, r.uniform(.082, .100) * e * (1 - .42 * av), lambda u, e=e, h=r.uniform(.92, 1.10), av=av, epi=epi: -.0065 + (.0065 + e * (.0100 + .0070 * av) * h) * float(lisse(u, -.10 - .40 * epi, .72 - .40 * epi)), 13, rayon=r.uniform(.0092, .0116) * e, bout=.04, bas=.150))
-    return lames('court', t, L[0], nuque(t, T, r, .138, .0100, 34) + L[1:], .46)
+    return lames('court', t, L[0], nuque(t, T, r, .138, .0100, 34) + flancs(t, T, r, .142) + L[1:], .46)
 def releve(t, n=2400, graine=17):
     """Relevé au-dessus du front et couché de côté, les côtés courts."""
     r = np.random.default_rng(graine); T = arbre(t); f = lambda x, y, z: (.0070 + .0030 * lisse(z, .01, .07)) * (1 - .72 * lisse(np.abs(x), .034, .062)) * lisse(y - ligne(x, z), 0, .009) * lisse(y, .120, .176); P, _ = semer(t, 78, lambda x, y, z: (y > ligne(x, z) + .003) * (y > .164) * (np.abs(x) < .056), graine, .0110); P = lisiere(t, P, -.045, .045)

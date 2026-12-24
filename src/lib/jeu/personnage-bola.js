@@ -133,9 +133,10 @@ function galber(p) {
   { const long = lisse(Z, -0.026, -0.008), d = Y - (0.020 - 0.054 * Math.min(1, Math.max(0, (Z + 0.016) / 0.090)) ** 0.80), cote = lisse(X, 0.014, 0.034);
     const bord = Math.exp(-(((d - 0.006) / 0.0085) ** 2)) * long * cote, sous = lisse(-d, -0.002, 0.016) * (1 - lisse(-d, 0.034, 0.075)) * lisse(Z, -0.046, -0.004) * (1 - lisse(Z, 0.055, 0.075)) * cote;
     const sillon = Math.exp(-(((Z + 0.026) / 0.0120) ** 2)) * lisse(Y, 0.004, 0.020) * (1 - lisse(Y, 0.028, 0.040)) * cote;
+    const derriere = lisse(-0.015 - Z, 0, 0.018) * (1 - lisse(-0.017 - Z, 0.006, 0.066)) * lisse(Y, -0.075, -0.010) * (1 - lisse(Y, 0.016, 0.046)) * cote; // (24/12, passe 16, vu de profil) la branche de la mâchoire, sous l'oreille : le cou passe derrière elle
     const l2 = lisse(Z, -0.026, -0.006) * (1 - lisse(Z, 0.040, 0.066)) * cote, arcade = Math.exp(-(((Y - 0.0735) / 0.0085) ** 2)) * l2, creux = Math.exp(-(((Y - 0.0440) / 0.0170) ** 2)) * l2, tempeC = Math.exp(-(((Y - 0.1130) / 0.0190) ** 2)) * lisse(Z, -0.012, 0.012) * (1 - lisse(Z, 0.045, 0.066)) * cote;
     const fin = 0.12 * Math.max(0, X - 0.030) * lisse(0.016 - Y, 0, 0.040) * lisse(Z, -0.012, 0.014); // (vers le menton, elle s'affine sans coin)
-    p[0] += s * (0.0012 * bord - fin - 0.0072 * sous - 0.0018 * sillon + 0.0018 * arcade - 0.0020 * creux - 0.0020 * tempeC); }
+    p[0] += s * (0.0028 * bord - 0.0044 * derriere - fin - 0.0072 * sous - 0.0018 * sillon + 0.0018 * arcade - 0.0020 * creux - 0.0020 * tempeC); }
   // (24/12, passe 15, de face) le menton large et plat de ses images, à la place d'un coin
   { const k = lisse(0.010 - Y, 0, 0.022) * lisse(Y, -0.062, -0.040) * lisse(Z, 0.030, 0.062); p[0] *= 1 + 0.15 * k * (1 - lisse(X, 0.026, 0.050)); }
   // (24/12, passe 16) la mâchoire carrée de ses images : le bas du visage presque aussi large que la joue, l'angle sous l'oreille bien posé
