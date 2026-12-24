@@ -138,6 +138,15 @@ function humeur(forme) {
   return { sourire: n(), biais: n(), front: n(), arc: n(), oeil: n() };
 }
 /**
+ * (24/12, à côté de ses images) Son visage quand on le regarde de près, dans « Ton joueur » et sur sa fiche : les neuf nombres de VISAGE
+ * (visage-bola.js) et les deux travers. Un tiers sourit à pleines dents, un tiers bouche fermée, un tiers prend l'air sûr de lui ;
+ * toujours le même chez un même joueur.
+ */
+export function airDePres(forme) {
+  const h = humeur(forme), k = (h.sourire + 1) * 1.5, dents = Math.max(0, k - 2), sur = Math.max(0, 1 - k), m = (a, b, t) => a + (b - a) * t;
+  return { v: [0.018 * dents, m(m(0.40, 0.64, Math.min(1, k / 2)), 0.26, sur), 0.05 + 0.45 * dents, m(0.14, -0.30, sur) + 0.08 * h.front, 0.18 + 0.16 * h.arc, 0.02 + 0.10 * sur, m(0.26, 0.40, dents) + 0.08 * h.oeil, 0, 0], travers: [0.20 * h.biais, 0.18 * h.arc] };
+}
+/**
  * (24/12, « les traits sont pas reconnus ») La justesse : une fois tous les traits posés, la bouche et le menton sont ramenés aux proportions
  * de la photo. Les points du lecteur de visage passent par la même déformation ; on mesure, et on corrige l'écart. Chaque ligne : les deux
  * points, puis de la grille de la photo à la vraie photo (la pente, la moyenne de la grille, celle des photos), relevé sur 42 joueurs.

@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { creerPersonnage } from './personnage.js';
+import { airDePres } from './personnage-bola.js';
 import { creerPoseRepos } from './pose-repos.js';
 
 /** Monte l'aperçu dans conteneur. Renvoie { montrer(apparence), cadrer('tete' | 'buste' | 'corps'), detruire() }. */
@@ -45,6 +46,7 @@ export function creerApercu(conteneur, { reduit = false, tenue = 'blancs', surPr
         const n = Object.keys(p.actions).find((k) => k === 'repos') ?? Object.keys(p.actions)[0], t = perso?.mixer.time ?? 0;
         p.actions[n]?.play(); p.mixer.setTime(t);
         const detendu = creerPoseRepos(p); detendu.poser(); p.majTete();
+        const F = p.corps?.userData.visage; if (F) { const air = airDePres(a.photo?.forme ?? a); F.v.set(air.v); [F.travers[0], F.travers[1]] = air.travers; F.maj(); } // (24/12) il te regarde, avec son air à lui
         if (perso) jeter(perso);
         perso = p; pose = detendu; pivot.add(p.racine);
         surPret?.();
