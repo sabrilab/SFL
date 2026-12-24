@@ -263,6 +263,7 @@ function contact(m, j, g, D) {
 // posée sur l'herbe, et où. Le corps descend en 0,3 s : c'est le temps d'une chute, pas d'une claque au sol.
 export const GLISSE = {
   nom: 'glisse', pose: 0.42, balaie: 0.09, touche: 0.085, // balaie : à partir de quand sa jambe prend la balle ; touche : de la cheville à la semelle
+  choc: [0.28, 0.6], // ce qu'il perd contre des jambes, en part de la vitesse à laquelle il leur arrive ; ce qui lui reste, au moins
   bassin: [[0, 0.86, 0, 0], [0.08, 0.76, 0, 0], [0.16, 0.55, -0.02, 0], [0.24, 0.31, -0.05, 0], [0.31, 0.2, -0.06, 0], [0.42, 0.175, -0.06, 0]],
   hanches: [[0, 4, 10, 0], [0.08, 0, 2, -6], [0.16, -12, -16, -16], [0.25, -24, -38, -30], [0.36, -28, -48, -36], [0.62, -30, -50, -36], [1, -28, -40, -31]],
   thorax: [[0, -4, 16, 0], [0.08, 4, 11, -4], [0.17, 2, -4, -12], [0.27, -8, -22, -20], [0.38, -12, -30, -23], [0.62, -13, -32, -23], [1, -9, -20, -18]],
@@ -395,6 +396,10 @@ function pasGlisse(m, j) {
     if (dj < rr + C.rayonJambes + 0.35 && dj >= rr + C.rayonJambes - 0.02 && !D['s' + o.i] && sauter(m, o, j)) { D['s' + o.i] = m.t; continue; }
     if (dj < rr + C.rayonJambes && o.g?.type !== 'saut') {
       D['j' + o.i] = m.t;
+      // (24/12) des jambes fauchées, c'est un choc : il y laisse de la vitesse, d'autant plus qu'elles venaient vers lui. Il glissait à
+      // travers comme s'il n'avait rien touché, et finissait loin derrière celui qu'il venait de faucher
+      const vers = Math.max(0, sv - o.v.x * sin(j.cap) - o.v.z * cos(j.cap)), reste = clamp(1 - (GLISSE.choc[0] * vers) / Math.max(sv, 0.1), GLISSE.choc[1], 1);
+      j.v.x *= reste; j.v.z *= reste; D.v0 *= reste; D.vLim *= reste; D.raccord.dv *= reste;
       const balleAvant = D.balle && D.balle < m.t;
       // par derrière (le porteur file dans le sens de la glissade) : croc-en-jambe ; sinon balayé
       const memeSens = o.v.x * sin(j.cap) + o.v.z * cos(j.cap) > 1.5;

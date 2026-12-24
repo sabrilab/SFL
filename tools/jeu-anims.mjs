@@ -50,6 +50,9 @@ function bake(file, opt) {
   const hipH = hips.position.y;
   const fps = opt.fps ?? FPS;
   const n = Math.max(2, Math.round(clip.duration * fps) + 1), times = new Float32Array(n).map((_, i) => Math.min(clip.duration, i / fps));
+  // (24/12) l'heure où le mélangeur lit l'image i : à la durée exacte il repart de zéro, et la dernière clé d'un clip retourné
+  // en miroir valait sa première pose (library.js, reparerFin, le répare dans les paquets venus de bola-game)
+  const lue = (i) => Math.min(times[i], clip.duration - 1e-4);
   const tracks = [];
   for (const t of clip.tracks) {
     const [node, prop] = t.name.split('.');
@@ -76,7 +79,7 @@ function bake(file, opt) {
   if (opt.loop) {
     const r = sauver(), mx = new THREE.AnimationMixer(obj); mx.clipAction(clip).play();
     const lf = obj.getObjectByName('mixamorigLeftFoot'), v = new THREE.Vector3(); let lo = Infinity;
-    for (let i = 0; i < n; i++) { mx.setTime(times[i]); obj.updateMatrixWorld(true); lf.getWorldPosition(v); if (v.y < lo) { lo = v.y; plant = times[i] / clip.duration; } }
+    for (let i = 0; i < n; i++) { mx.setTime(lue(i)); obj.updateMatrixWorld(true); lf.getWorldPosition(v); if (v.y < lo) { lo = v.y; plant = times[i] / clip.duration; } }
     rendre(r, mx);
   }
   let hitT = opt.hitAt ?? null;
@@ -84,7 +87,7 @@ function bake(file, opt) {
     const r = sauver(), mx = new THREE.AnimationMixer(obj); mx.clipAction(clip).play();
     const os = obj.getObjectByName('mixamorig' + (opt.hitBone || 'RightHand')), hv = new THREE.Vector3(), v = new THREE.Vector3(), prev = new THREE.Vector3(); let best = -1;
     for (let i = 0; i < n; i++) {
-      mx.setTime(times[i]); obj.updateMatrixWorld(true); hips.getWorldPosition(hv); os.getWorldPosition(v).sub(hv);
+      mx.setTime(lue(i)); obj.updateMatrixWorld(true); hips.getWorldPosition(hv); os.getWorldPosition(v).sub(hv);
       if (i > 0) { const sp = v.distanceTo(prev); if (sp > best && times[i] >= (opt.hitAfter ?? 0) && times[i] <= (opt.hitBefore ?? Infinity)) { best = sp; hitT = times[i]; } }
       prev.copy(v);
     }
@@ -100,7 +103,7 @@ function bake(file, opt) {
     const r = sauver(), mx = new THREE.AnimationMixer(obj); mx.clipAction(clip).play();
     const W = [], d = new THREE.Quaternion(), q = new THREE.Quaternion();
     for (let i = 0; i < n; i++) {
-      mx.setTime(times[i]); obj.updateMatrixWorld(true);
+      mx.setTime(lue(i)); obj.updateMatrixWorld(true);
       const w = new Map();
       for (const o of bones) {
         const tgt = byName.get(swap(canon(o.name))) || o;

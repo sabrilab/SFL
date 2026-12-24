@@ -1051,6 +1051,33 @@ Demande de Bola (vocal, 23/12) : « des animations similaires à FC Mobile et à
   `tousSautent`, match.js) ; quand il court, ses yeux sont ceux des joueurs de champ (`creerYeux`).
 - Empreinte de la graine 7 à cette passe : `98719f74`.
 
+## Les joueurs qui attendent, deux corps au sol (24/12/2026)
+
+Bola, 23/12 : « regarde un peu tout ce qui est fait par naturel dans le jeu […] s'il manque des trucs à régler ». Un joueur arrêté
+rejouait deux captures, les mêmes pour les dix : pieds écartés et parallèles, genoux pliés pareil, bras en cintre.
+
+- **L'attente** : `rendu/attente.js`, sans clip. Il est sur une jambe, l'autre genou se plie, les bras pendent ; quelques secondes plus tard
+  il change d'appui. Près du jeu, il est prêt à partir. `ATTENTE` : tous les réglages, au repos puis prêt. `PIED` : ce que fait le pied libre
+  (il tape de la pointe, tourne la cheville, secoue la jambe). Les pas sont ceux de `rendu/jambes.js` (`ctx.attente`).
+- **Le jeu arrêté** : `e.mort` et `e.calme` (`rendu/etat.js`). On attend debout ; le tireur prêt, ceux que ça regarde se tiennent prêts ; il
+  prend son élan (`arret.part`), ils descendent en garde. Avant, tous attendaient le corner accroupis. Le sautillement sur place n'existe
+  que là. L'arbitre a les siens (`rendu/arbitre.js`).
+- **Les gestes** : `uneHanche`, `nuque`, `secoueBras`, `chaussette`, `joue` (`rendu/gestuelle.js`) ; qui fait quoi et quand : `rendu/vie.js`.
+- **Le coude** : `pose.js`, `main()`. La normale du pli était à l'envers depuis le 22/12 : toute main menée quelque part (gestes, fêtes,
+  accolades, bouclier, gardien, chutes) avait le coude monté à l'envers. `pole` dit où pointe le coude.
+- **La dernière clé des clips en miroir** : à l'instant exact de la fin, le mixeur de three revient au début ; `tools/jeu-anims.mjs` lisait
+  donc la première pose à la place de la dernière. Lue un cheveu avant, maintenant. Les paquets `player2`, `player4`, `player5`, `keeper2`,
+  `index.json` et `mesures.pak` sont refaits. `reparerFin` (`library.js`) rattrape les clips venus de bola-game (`k_dive_l`).
+- **Le sprint de face** : `allure.poings()` (`rendu/demarche.js`), après le dos et la tête : le bout des doigts s'arrête 6 cm sous la tête, le
+  poignet ne casse plus.
+- **Deux corps au sol** : `pasEnsemble` (`sim/contacts.js`). Le tacleur glissait dans celui qu'il fauchait et se relevait sur son dos. Chacun
+  est une file de disques ; ils s'écartent par le plus court, chacun la moitié. `degager` compte aussi ce qu'il croiserait en chemin : sans
+  ça, deux corps en croix hésitaient d'un côté à l'autre et ne se quittaient plus.
+- **Des jambes fauchées, c'est un choc** : `GLISSE.choc` (`sim/tacles.js`). Le tacleur y laisse 28 % de la vitesse à laquelle il leur arrive ;
+  il passait à travers sans ralentir et finissait plus loin que s'il n'avait rien touché. Lancé, il glisse 3,65 m au lieu de 4,26.
+- **Mesuré** (un humain qui tacle dès qu'il peut, huit matchs) : deux joueurs au sol passaient l'un dans l'autre plus de 0,3 s 22 fois sur 53,
+  jamais sur 53 maintenant. Empreinte de la graine 7 inchangée, `bde656f8`.
+
 ## Les corps qui se touchent (23/12/2026)
 
 Suite de « une grosse passe globale de naturalité, d'humain » : tout le jeu revu de près, geste par geste, et ce qui faisait encore jouet.

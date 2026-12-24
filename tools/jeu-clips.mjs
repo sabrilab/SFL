@@ -35,6 +35,7 @@ const { GLTFLoader } = await import('three/examples/jsm/loaders/GLTFLoader.js');
 const { MeshoptDecoder } = await import('three/examples/jsm/libs/meshopt_decoder.module.js');
 const { unpak, pak } = await import(path.join(racine, 'src/lib/jeu/pakcodec.js'));
 const { empreinteOctets } = await import(path.join(racine, 'src/lib/jeu/sim/clips.js'));
+const { reparerFin } = await import(path.join(racine, 'src/lib/jeu/library.js'));
 
 const HANCHE = 0.957;
 const FPS = 30;
@@ -57,6 +58,7 @@ for (const pack of PAQUETS) {
   const mixer = new THREE.AnimationMixer(scene);
   const a = new THREE.Vector3(), b = new THREE.Vector3(), r0 = new THREE.Vector3();
   for (const clip of g.animations) {
+    reparerFin(clip);
     const meta = index[pack]?.[clip.name] ?? {};
     mixer.stopAllAction();
     const act = mixer.clipAction(clip);

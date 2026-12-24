@@ -214,11 +214,21 @@ export function creerPose(perso) {
     if (poids <= 0.001) return;
     const b = bras[i], p = PM[i];
     plier(lieu(i ? 'rightarm' : 'leftarm', w3), M, p.l1, p.l2, pole, u, f, n);
+    // (24/12 : pole dit où va le coude, et l'avant-bras revient de l'autre côté ; l'axe du pli est donc l'autre. Sans cela, les deux os
+    // se posaient retournés d'un demi-tour sur eux-mêmes : la pointe du coude en dedans, la manche vrillée à l'épaule, et l'avant-bras
+    // faisait un tour complet pour venir et pour repartir)
+    n.negate();
     sansLiaison(b.ha, qA); sansLiaison(b.av, qB); sansLiaison(b.ma, qC);
     mettre(b.ha, qA.slerp(mener(b.u, b.nu, u, n, q1), poids));
-    mettre(b.av, qB.slerp(mener(b.v, b.nv, f, n, q1), poids));
-    // (à la liaison, les bras en T, la paume est déjà vers le sol : il ne reste qu'à tourner la main)
-    mettre(b.ma, qC.slerp(lacet.isQuaternion ? lacet : qR.setFromAxisAngle(Y, lacet - Math.atan2(b.v.x, b.v.z)), poids));
+    // (à la liaison, les bras en T, la paume est déjà vers le sol : il ne reste qu'à tourner la main ; l'avant-bras prend la moitié de ce
+    // qui reste à tourner au poignet, comme le radius autour du cubitus)
+    const tenue = lacet.isQuaternion ? lacet : qR.setFromAxisAngle(Y, lacet - Math.atan2(b.v.x, b.v.z));
+    mener(b.v, b.nv, f, n, q1); q2.copy(q1).invert().multiply(tenue);
+    let tord = 2 * Math.atan2(q2.x * b.v.x + q2.y * b.v.y + q2.z * b.v.z, q2.w); if (tord > Math.PI) tord -= 2 * Math.PI; else if (tord < -Math.PI) tord += 2 * Math.PI;
+    const trop = clamp((Math.abs(tord) - 110 * DEG) / (70 * DEG), 0, 1);
+    q1.multiply(q2.setFromAxisAngle(b.v, 0.5 * tord * (1 - trop * trop * (3 - 2 * trop))));
+    mettre(b.av, qB.slerp(q1, poids));
+    mettre(b.ma, qC.slerp(tenue, poids));
   }
 
   /** Les deux jambes telles qu'elles sont affichées (matrices du monde à jour), dans G [{ A : la cheville, K : vers le genou, q : le pied }]. */

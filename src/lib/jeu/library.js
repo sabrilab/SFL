@@ -18,6 +18,33 @@ async function getIndex() {
   return index;
 }
 
+/** L'angle entre les clés a et b d'une piste de rotation (rad). */
+function ecartCles({ values: v }, a, b) {
+  let d = 0, la = 0, lb = 0;
+  for (let k = 0; k < 4; k++) { const x = v[a * 4 + k], y = v[b * 4 + k]; d += x * y; la += x * x; lb += y * y; }
+  return 2 * Math.acos(Math.min(1, Math.abs(d) / Math.sqrt(la * lb)));
+}
+/**
+ * (24/12) La dernière clé des clips retournés en miroir était leur première pose : l'outil qui les retourne lisait le clip à sa
+ * durée exacte, là où son horloge repart de zéro. À chaque arrêt sur le pied droit, tout le corps sautait une image dans sa
+ * pose de course (la jambe de 71°) ; le demi-tour sur place à gauche tournait deux fois trop vite, puis attendait. Les paquets
+ * de tools/jeu-anims.mjs sont refaits ; restent ceux qui viennent de bola-game (le plongeon à gauche du gardien), réparés ici.
+ * On reconnaît la clé à deux signes ensemble : elle vaut la première, et six os au moins y sautent alors qu'ils finissaient
+ * leur geste. La suite du mouvement la remplace. Aussi lue par tools/jeu-clips.mjs (les mesures).
+ */
+export function reparerFin(clip) {
+  const P = clip.tracks.filter((t) => t.name.endsWith('.quaternion') && t.times.length > 3), DEG = Math.PI / 180;
+  const saute = P.filter((t) => { const n = t.times.length - 1; return ecartCles(t, 0, n) < 0.5 * DEG && ecartCles(t, n - 1, n) > 3 * ecartCles(t, n - 2, n - 1) + DEG; });
+  if (saute.length < 6) return clip;
+  const a = new THREE.Quaternion(), b = new THREE.Quaternion();
+  for (const t of P) {
+    const n = t.times.length - 1;
+    a.fromArray(t.values, (n - 2) * 4).normalize(); b.fromArray(t.values, (n - 1) * 4).normalize();
+    a.invert().multiply(b).premultiply(b).toArray(t.values, n * 4);
+  }
+  return clip;
+}
+
 // charge un paquet (une seule fois) ; renvoie { rig, clips, meta }
 export function loadPack(name) {
   if (!packs.has(name)) {
@@ -27,7 +54,7 @@ export function loadPack(name) {
       const rig = makeRig(root, false);
       const meta = idx[name] || {};
       const clips = new Map();
-      for (const c of gltf.animations) { c.userData = { ...(meta[c.name] || {}), pack: name }; clips.set(c.name, c); }
+      for (const c of gltf.animations) { reparerFin(c).userData = { ...(meta[c.name] || {}), pack: name }; clips.set(c.name, c); }
       return { rig, clips, meta };
     })());
   }
