@@ -18,6 +18,7 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { unpak } from '../../../src/lib/jeu/pakcodec.js';
 import { makeRig } from '../../../src/lib/jeu/library.js';
+import { chausser } from '../../../src/lib/jeu/personnage-bola.js';
 import { AXE, toucheEn } from '../../../src/lib/jeu/rendu/pied.js';
 
 const RACINE = path.resolve(path.dirname(new URL(import.meta.url).pathname), '../../..');
@@ -44,7 +45,8 @@ function sommets(noms) {
   let o = 4 + l; const quatre = (n) => Math.ceil(n / 4) * 4;
   for (const [k, { n, t, a, b: e }] of Object.entries(E)) {
     const os = o + quatre(n * 6) + quatre(n * 3) + quatre(n), poids = os + n * 4; // (place, normale, ombre, os, poids, triangles)
-    if (noms.includes(k)) for (let i = 0; i < n; i++) S.push({ p: [0, 1, 2].map((c) => a[c] + (b.readUInt16LE(o + (i * 3 + c) * 2) / 65535) * e[c]), os: [...b.subarray(os + i * 4, os + i * 4 + 4)], poids: [...b.subarray(poids + i * 4, poids + i * 4 + 4)].map((x) => x / 255) });
+    if (noms.includes(k)) for (let i = 0; i < n; i++) S.push({ fait: k !== 'crampons', p: [0, 1, 2].map((c) => a[c] + (b.readUInt16LE(o + (i * 3 + c) * 2) / 65535) * e[c]), os: [...b.subarray(os + i * 4, os + i * 4 + 4)], poids: [...b.subarray(poids + i * 4, poids + i * 4 + 4)].map((x) => x / 255) });
+    if (k === 'crampons') for (const x of S) if (!x.fait) { chausser(x.p); x.fait = true; } // (24/12 : le bout bombé, comme dans le jeu)
     o = poids + n * 4 + quatre(t * 6);
   }
   if (o !== b.length) throw new Error(`${fichier} : ${b.length} octets, ${o} lus ; le format de joueur-sculpte.js a changé`);

@@ -155,6 +155,11 @@ float o = clamp( vOmbreS, 0.0, 1.0 ); c *= 0.62 + 0.55 * o; if ( ! endroit() ) c
 const BAS = `
 float pr = fwidth( vPose.x ) + fwidth( vPose.y ) + fwidth( vPose.z ), a = atan( vPose.z + 0.02, abs( vPose.x ) - 0.137 ), bande = net( 0.0040 - abs( vPose.y - 0.440 ) ) + net( 0.0040 - abs( vPose.y - 0.425 ) );
 vec3 c = mix( cFond, cLis, bande ); float maille = sin( a * 90.0 ); hR += 0.00016 * maille * smoothstep( 0.0016, 0.0005, pr ); c *= 0.95 + 0.05 * maille * proche( pr );
+// (24/12, à côté de ses images) le protège-tibia se devine sous la chaussette, le revers est côtelé, le tissu se tasse un peu à la cheville
+{ float q = ( vPose.y - 0.1194 ) / 0.3999, xc = 0.1461 - 0.0210 * q, av = smoothstep( 0.0, 0.016, vPose.z + 0.038 - 0.036 * q ); vec2 b = abs( vec2( abs( vPose.x ) - xc, vPose.y - 0.262 ) ) - vec2( 0.0270 + 0.030 * ( vPose.y - 0.262 ), 0.098 ) + 0.016;
+  float d = length( max( b, 0.0 ) ) + min( max( b.x, b.y ), 0.0 ) - 0.016, plaque = smoothstep( 0.0030, - 0.0030, d ) * av, bordP = creux( d - 0.0012, 0.0026 ) * av;
+  float cote = smoothstep( 0.4465, 0.4480, vPose.y ), gorge = creux( vPose.y - 0.4472, 0.0013 ), tasse = 0.0; { float y = vPose.y - 0.006 * sin( a * 2.0 + 1.0 ); tasse = ( creux( y - 0.142, 0.0030 ) + 0.7 * creux( y - 0.157, 0.0034 ) + 0.45 * creux( y - 0.174, 0.0036 ) ) * ( 0.55 + 0.45 * sin( a * 3.0 + 0.7 ) ); }
+  hR += 0.0016 * plaque - 0.0011 * tasse - 0.0008 * gorge + 0.00035 * cote * maille; c *= 1.0 - vec3( 1.0, 0.97, 0.90 ) * ( 0.17 * bordP + 0.16 * tasse + 0.20 * gorge + 0.05 * cote * ( 0.5 - 0.5 * maille ) ); c *= 1.0 + 0.03 * plaque; }
 float o = clamp( vOmbre, 0.0, 1.0 ); c *= vec3( pow( o, 0.9 ), pow( o, 0.92 ), pow( o, 0.85 ) ); if ( ! gl_FrontFacing ) c *= 0.4; diffuseColor.rgb = c;`;
 // (23/12, Bola : « des crampons stylés, avec le logo Bola ») la tige unie, le logo sur le côté du dehors, la semelle et les lacets à part
 const CRAMPONS = `
@@ -351,7 +356,7 @@ function matiere(genre, code, U, { rugueux, tete = false, base = false, double =
     if (jeu && TIENT[genre]) s.fragmentShader = s.fragmentShader.replace('#include <opaque_fragment>', `{ vec3 pl = vec3( 0.30, 0.59, 0.11 ); float lm = dot( outgoingLight, pl ), ld = max( dot( diffuseColor.rgb, pl ), 0.001 ); outgoingLight = mix( outgoingLight, diffuseColor.rgb * lm / ld, ${TIENT[genre]} )${genre === 'peau' || genre === 'cheveux' ? '' : ' * ( 1.0 + 0.16 * smoothstep( 0.25, 0.60, ld ) ) * mix( vec3( 1.0 ), vec3( 1.10, 1.0, 0.78 ), uStade * smoothstep( 0.25, 0.03, ld ) )'}; }\n#include <opaque_fragment>`);
     if (genre === 'yeux') s.fragmentShader = s.fragmentShader.replace('#include <opaque_fragment>', '{ vec3 pl = vec3( 0.30, 0.59, 0.11 ); outgoingLight = mix( outgoingLight, diffuseColor.rgb * dot( outgoingLight, pl ) / max( dot( diffuseColor.rgb, pl ), 0.001 ), 0.85 ); }\n#include <opaque_fragment>');
   };
-  m.customProgramCacheKey = () => `bola-sculpte-v203:${genre}:${tete}:${base}:${visage ? 'v' : ''}${U.uVisage ? 'p' : ''}|${cle}`; return m;
+  m.customProgramCacheKey = () => `bola-sculpte-v204:${genre}:${tete}:${base}:${visage ? 'v' : ''}${U.uVisage ? 'p' : ''}|${cle}`; return m;
 }
 
 /** La distance au bord de l'encolure (m), positive sous le tissu : la même que dans les nuanceurs (LOGO, encolure). */
