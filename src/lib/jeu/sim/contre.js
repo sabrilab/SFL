@@ -13,10 +13,11 @@
 // Un joueur tenu, stick poussé, ne se jette pas tout seul : c'est le bouton du tacle, la balle hors de portée d'un pied (tacles.js, demanderTacle).
 //
 // Les fiches se lisent comme celles des tacles (S : le côté de la jambe qui se lève ; x vers S, z devant ; mètres, secondes, degrés).
-import { BALLON, G, JEU, PAS } from './constantes.js';
+import { BALLON, G, PAS } from './constantes.js';
 import { clamp, enrouler, lancerGeste, libre } from './corps.js';
 import { estFrappe } from './gestes.js';
 import { REPRISES, estTete } from './reprises.js';
+import { tenueEnJeu, vitesseTir } from './tir-choix.js';
 import { annoncer, phasePied } from './foulee.js';
 import { auPlan, corriger, duDepart, planifier, versDepart } from './figures.js';
 import { atan2, cos, hypot, sin } from './maths.js';
@@ -97,8 +98,8 @@ function lire(m, s) {
   else if (s.ct && Math.abs(s.ct.t - m.t - t) < 0.05) { L.x = s.ct.x; L.y = s.ct.y; L.z = s.ct.z; }
   else { L.x = b.p.x + b.v.x * t; L.y = R; L.z = b.p.z + b.v.z * t; }
   L.d = hypot(c.x - L.x, c.z - L.z) || 1; L.ux = (c.x - L.x) / L.d; L.uz = (c.z - L.z) / L.d; L.cy = c.y;
-  const p = clamp(spec.pCharge ?? spec.p ?? 0.6, 0, 1), V = spec.type === 'finesse' ? JEU.finesseV0 : spec.type === 'exterieur' ? JEU.exterieurV0 : JEU.frappeV0;
-  L.v = (D.rep && estTete(D.rep) ? 8 + 7 * p : V[0] + V[1] * p) * (D.rep ? REPRISES[D.rep].force : 1);
+  const p = clamp(spec.pCharge ?? spec.p ?? 0.6, 0, 1);
+  L.v = (D.rep && estTete(D.rep) ? 8 + 7 * p : vitesseTir(spec.type, p, !!m.arret, tenueEnJeu(m, spec))) * (D.rep ? REPRISES[D.rep].force : 1);
   return true;
 }
 /** Il se trompe : la même route, tournée de a. */

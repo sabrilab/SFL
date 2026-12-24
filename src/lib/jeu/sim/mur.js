@@ -301,6 +301,9 @@ export function hauteurMur(m, j) {
   return v > 0 && v < 1 ? 4 * S.h * v * (1 - v) : 0;
 }
 
+/** Du départ de la flexion à la fin du vol : il ne peut plus pivoter. */
+const enLair = (W, t, rang) => W.t0 != null && t < W.t0 + rang * MUR.saut.decale + MUR.saut.plie + MUR.saut.vol;
+
 /** À chaque pas, tant que le mur est là : il saute quand la frappe arrive (T : le tireur, tant que la balle est posée), et se défait après elle. */
 export function pasMur(m, T) {
   const W = m.mur, g = T?.g;
@@ -330,7 +333,8 @@ export function tenirMur(m, j) {
   if (!W || m.arret || !W.places[j.i]) return false;
   const b = m.balle;
   if (W.t0 == null && (b.recepteur != null || b.possesseur != null)) return false; // (elle a été passée : il y va)
-  it.dx = 0; it.dz = 0; it.allure = 0; it.sprint = 0; it.regard = b.p;
+  // (en l'air, on ne se retourne pas : son corps garde son cap, sa tête suit la balle par-dessus son épaule ; ses pieds sur l'herbe, il se tourne)
+  it.dx = 0; it.dz = 0; it.allure = 0; it.sprint = 0; it.regard = enLair(W, m.t, W.places[j.i].rang) ? null : b.p;
   return true;
 }
 

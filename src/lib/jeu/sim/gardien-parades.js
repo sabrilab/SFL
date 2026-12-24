@@ -115,7 +115,8 @@ function debout(D) {
   D.S = Math.min(M.pas * D.L, M.max, 0.05 + 2.9 * T); D.portee = D.L;
   D.yc = D.nom === 'haut' ? clamp(D.Y - 1, 0.78, CORPS_G.debout + 0.05 + Math.min(0.3, 1.5 * T)) : D.nom === 'face' ? clamp(0.72 + 0.35 * (D.Y - 1.05), 0.56, 0.84) : D.nom === 'fente' ? clamp(0.42 + 0.26 * D.Y, 0.44, 0.72) : M.bas;
   D.yc = Math.max(D.yc, D.y0 - 0.02 - 0.5 * POUSSE.tombe * T * T);
-  D.yh = D.Y; D.rc = (M.penche * DEG + clamp((D.L - D.S - 0.1) * 0.5, 0, 0.35));
+  // (24/12 : pas plus haut que ses bras ; il cueillait à trois mètres une balle piquée par-dessus lui)
+  D.yh = D.nom === 'haut' ? Math.min(D.Y, D.yc + allonge(T, false)) : D.Y; D.rc = (M.penche * DEG + clamp((D.L - D.S - 0.1) * 0.5, 0, 0.35));
   if (D.nom === 'fente') D.rc = clamp(atan2(D.L - D.S, D.Y - D.yc) * 0.55, 14 * DEG, 52 * DEG);
   // ce que ses bras atteignent de là
   if (D.nom !== 'pied' && D.nom !== 'croix') { const R = allonge(T, false), H = Math.sqrt(Math.max(0.04, R * R - (D.Y - D.yc) * (D.Y - D.yc))); D.portee = Math.min(D.L, D.S + Math.max(0.35, H)); D.manque = D.L - D.portee; }

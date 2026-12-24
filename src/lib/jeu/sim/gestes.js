@@ -43,6 +43,7 @@ import { choisirAir, TEMPS_AIR, tracerAir } from './aeriens.js';
 import { parDessus, quiVise, servicePasse } from './vision.js';
 import { donner } from './appels.js';
 import { aLaLigne, hauteurMur, hauteurParDessus, parLeMur, viserMur } from './mur.js';
+import { choisirFrappe, gardienDe, PIQUE, RAS, tenueEnJeu, tracerPique, vitesseTir } from './tir-choix.js';
 import { choisirReprise, estTete, finitAuSol, recalerReprise, rejoindreVol, REPRISES, tracerReprise, volDe } from './reprises.js';
 
 export { balleApres, hauteurApres };
@@ -1797,7 +1798,7 @@ function pasTir(m, j, cible) {
   }
   if (reste < 0.1 && d > PORTEE_JAMBE + POINTE + 3 * reste) { if (j.ct) j.ct.t = -9; return; }
   // (la vitesse du pied va avec celle que la balle va prendre : une passe de cinq mètres n'est pas une frappe)
-  const loin = hypot(cible.x - pB0.x, cible.z - pB0.z), vh = (D.vb = vitesseDepart(D.spec, loin)) * (enLair(D.spec) ? cos(angleVol(D.spec, loin)) : 1);
+  const loin = hypot(cible.x - pB0.x, cible.z - pB0.z), vh = (D.vb = vitesseDepart(m, D.spec, loin)) * (enLair(D.spec) ? cos(angleVol(D.spec, loin)) : 1);
   annoncer(j, m.t + reste, D.pied, S, pB0.x, Math.max(R, hauteurApres(b, reste)), pB0.z, hx, hz, hx * vh, hz * vh);
   D.dit = 0;
 }
@@ -2149,11 +2150,11 @@ function lancer(m, j, spec, cible, effleure, pied = 1) {
   } else {
     const finesse = spec.type === 'finesse', ext = spec.type === 'exterieur', brosse = finesse || ext;
     // (lot 2) une tête part bien moins fort qu'une frappe du pied (8 à 15 m/s), une volée un peu moins, et moins juste : reprises.js
-    let v0 = finesse ? JEU.finesseV0[0] + JEU.finesseV0[1] * p : ext ? JEU.exterieurV0[0] + JEU.exterieurV0[1] * p : JEU.frappeV0[0] + JEU.frappeV0[1] * p;
+    let v0 = vitesseTir(spec.type, p, !!m.arret, tenueEnJeu(m, spec));
     if (tete) v0 = 8 + 7 * p; if (rep) v0 *= rep.force;
     v0 *= j.k.frappe; // (22/12 : son tir à lui, caractere.js ; et sa précision, plus bas)
     // (lot A) R2 + ○ au sol : la frappe forte à ras de terre, plus sèche
-    if (spec.ras && !rep) v0 += 2.5;
+    if (spec.ras && !rep) v0 += RAS;
     // (l'élan) la frappe surpuissante : armée à fond, deux crans de jauge ; elle part plus vite et plus droite
     const sur = ELAN.actif && !tete && spec.type !== 'lobFrappe' && p >= ELAN.frappe.seuil && (m.elan?.[j.e] ?? 0) >= ELAN.frappe.cout;
     if (sur) { v0 = Math.min(BALLON.vMax, v0 * ELAN.frappe.v); m.elan[j.e] -= ELAN.frappe.cout; m.ev('surpuissance', { j: j.i, e: j.e }); }
@@ -2209,6 +2210,12 @@ function lancer(m, j, spec, cible, effleure, pied = 1) {
     vyv += rng.normal() * sig * v0 * 0.4;
     const vh = Math.sqrt(Math.max(1, v0 * v0 - vyv * vyv));
     vx = sin(h) * vh; vz = cos(h) * vh; vy = vyv;
+    // (24/12) le piqué : par-dessus les mains du gardien, et il retombe sous la barre (sim/tir-choix.js). Avant, la formule d'une frappe, sans
+    // correction : à 80 km/h, trois mètres au-dessus du but ou dans ses bras
+    if (spec.type === 'lobFrappe' && !rep) {
+      const q = tracerPique(b, sin(h), cos(h), dh, gardienDe(m, j.e), PIQUE.ligne, essai, predire);
+      vx = sin(h) * q.vh; vz = cos(h) * q.vh; vy = q.vy + rng.normal() * sig * PIQUE.v * 0.4; w = { x: -cos(h) * 20, y: 0, z: sin(h) * 20 };
+    }
     // (24/12) un coup franc, le mur sur sa route : elle passe par-dessus et retombe où il vise (sim/mur.js) ; trop chargée, au-dessus de la barre
     if (m.mur && m.arret && spec.ras) vy = Math.min(vy, 0.35); // (elle ne quitte pas l'herbe : sous leurs pieds, s'ils sautent)
     else if (m.mur && m.arret && !rep) {
@@ -2342,6 +2349,7 @@ function chercherLob(b, h, th, voulu) {
 // ── (bola-app#32, lot A) les commandes chargées des humains ──
 /** La puissance juste d'un appui bref (jauge 0..1), selon la commande. */
 export function puissanceJuste(spec) {
+  if (spec.juste != null) return spec.juste; // (celle que le jeu a choisie avec le geste : frappeAuto)
   if (spec.ras) return 0.8;
   if (spec.acro) return 0.6;
   if (spec.type === 'finesse' || spec.type === 'exterieur') return 0.6;
@@ -2365,11 +2373,12 @@ export function vitessePasse(spec, d) {
   return JEU.passeV0[0] + JEU.passeV0[1] * spec.p;
 }
 /** (22/12) À quelle vitesse la balle va partir, à peu près, pour une cible à d m (m/s) : le pied arrive dessus avec la sienne (rendu). */
-function vitesseDepart(spec, d) {
+function vitesseDepart(m, spec, d) {
   if (enLair(spec)) return Math.sqrt((1.1 * G * d) / Math.max(0.3, sin(2 * angleVol(spec, d))));
   if (!estFrappe(spec.type)) return spec._service?.ok ? spec._service.v0 : vitessePasse(spec, d);
-  const p = clamp((!spec.charge ? spec.p : spec.bref || spec.tenu ? null : spec.pCharge) ?? puissanceJuste(spec), 0, 1), V0 = spec.type === 'finesse' ? JEU.finesseV0 : spec.type === 'exterieur' ? JEU.exterieurV0 : JEU.frappeV0;
-  return V0[0] + V0[1] * p + (spec.ras ? 2.5 : 0);
+  const p = clamp((!spec.charge ? spec.p : spec.bref || spec.tenu ? null : spec.pCharge) ?? puissanceJuste(spec), 0, 1);
+  if (spec.type === 'lobFrappe') return PIQUE.v;
+  return vitesseTir(spec.type, p, !!m.arret, tenueEnJeu(m, spec) && !spec.tenu) + (spec.ras ? RAS : 0);
 }
 /** La charge d'un humain suit son intention : touche tenue, puissance, visée au stick ; figée au relâché. */
 function syncCharge(m, j, spec) {
@@ -2383,30 +2392,32 @@ function syncCharge(m, j, spec) {
   // partait vers le stick du moment, à 55° de celui de l'appui
   if (spec.tenu && it?.viseAuto && it.viseX != null && estFrappe(spec.type)) {
     // (15/12) la visée au doigt depuis le bouton Tir : le côté du but, et la frappe que la situation appelle
-    spec.x = it.viseX; spec.doigt = true; frappeAuto(j, spec);
+    // (la balle posée : sim/mur.js choisit, par-dessus, dessous ou tendue ; en l'air : la reprise)
+    spec.x = it.viseX; spec.doigt = true; if (m.arret) spec.auto = true; else if (m.balle.p.y < 0.45) frappeAuto(m, j, spec, 0, 0, it.viseX);
   } else if (spec.tenu && it && (it.allure ?? 0) > 0.3 && (it.dx || it.dz)) {
     if (estFrappe(spec.type)) { if (it.viseX != null && !spec.doigt) { spec.x = it.viseX; spec.stick = null; } }
     else { spec.dx = it.dx; spec.dz = it.dz; }
   }
-  if (spec.humain && j.aide > 0 && !spec.doigt && !m.arret && estFrappe(spec.type) && spec.type !== 'lobFrappe') viserLeCoin(m, j, spec);
+  // (le piqué que le jeu a choisi se reprend aussi : le gardien a pu reculer entre-temps)
+  if (spec.humain && j.aide > 0 && !spec.doigt && !m.arret && estFrappe(spec.type) && (spec.type !== 'lobFrappe' || spec.auto)) viserLeCoin(m, j, spec);
   if (!spec.tenu) spec.lache = true;
 }
 /**
  * (15/12, Sabri : « selon l'angle dans lequel on est et qu'on a envie de tirer, il faut que le jeu comprenne qu'on a
- * envie de faire une enroulée ») La frappe visée au doigt choisit son geste : de biais, vers le poteau opposé, de 4,5 à
- * 14 m : l'enroulée (finesse, l'effet ramène la balle vers le poteau) ; de près : forte à ras de terre ; sinon la frappe
- * en force. Seule la frappe simple change (pas le piqué, l'extérieur ni la volée demandés par une combinaison).
+ * envie de faire une enroulée » ; 24/12, « que les tirs soient mieux gérables et plus satisfaisants ») La frappe d'un humain choisit son
+ * geste : à ras de terre, enroulée, tendue, en force, ou piquée par-dessus le gardien, celle qui le bat d'ici (sim/tir-choix.js). cote : le côté
+ * voulu (0 : au jeu de choisir) ; X : le coin, à tant de l'axe ; vise : visée du doigt, à cet endroit-là. Seule la frappe simple change (pas le
+ * piqué, l'extérieur ni la volée demandés par une combinaison), et plus du tout une fois l'élan pris : la jambe a déjà choisi.
  */
-function frappeAuto(j, spec) {
+function frappeAuto(m, j, spec, cote, X, vise = null) {
   if (!spec.auto && spec.type !== 'frappe') return;
   if (spec.r2 || spec.acro) return;
   spec.auto = true;
-  const zb = butDe(1 - j.e), lat = j.p.x, D = hypot(lat - spec.x, zb - j.p.z);
-  const A = JEU.viseeTir;
-  const oppose = Math.abs(lat) > A.biais && spec.x * lat < 0 && Math.abs(spec.x) > A.poteau * BUT_DL;
-  if (oppose && D > A.enroule[0] && D < A.enroule[1]) { spec.type = 'finesse'; spec.ras = false; spec.y = undefined; spec.commande = 'finesse'; }
-  else if (D < A.ras) { spec.type = 'frappe'; spec.ras = true; spec.y = 0.15; spec.commande = 'ras'; }
-  else { spec.type = 'frappe'; spec.ras = false; spec.y = undefined; spec.commande = 'frappe'; }
+  const bref = spec.bref || spec.pCharge == null || (spec.tenu && spec.pCharge < JEU.bref / JEU.jauge), elan = j.g?.donnees?.spec === spec && !j.g.fait;
+  const q = choisirFrappe(m, j, bref ? null : clamp(spec.pCharge, 0, 1), cote, X, vise, elan ? spec.commande : null);
+  if (!q.nom) return;
+  spec.type = q.nom === 'finesse' ? 'finesse' : q.nom === 'pique' ? 'lobFrappe' : 'frappe'; spec.ras = q.nom === 'ras'; spec.commande = q.nom;
+  spec.x = q.x; spec.y = q.y ?? undefined; spec.juste = bref ? q.p : null; spec.cote = Math.sign(q.x);
 }
 /** (24/12) De quel côté le gardien laisse le plus de place à la frappe de j, vu de la balle (m, positif : les x positifs) ; x : le coin visé, à tant de l'axe. */
 export function coinOuvert(m, j, x) {
@@ -2426,9 +2437,11 @@ function viserLeCoin(m, j, spec) {
   // (droit au but : ce que le stick donnerait s'il le visait ; il choisit un côté dès qu'il s'en écarte)
   const e = spec.stick === 0 ? 0 : spec.stick - ((BUT_DL - 0.35) * -b.x) / (hypot(b.x, zb - b.z) || 1);
   let c = Math.abs(e) > V.stick ? Math.sign(e) : 0;
+  // (au sol, le geste et le côté se choisissent ensemble. Sans viser, le coin se referme avec la distance : de loin, choisir son côté paie)
+  const L = V.libre, libre = L[0] + (L[1] - L[0]) * clamp((hypot(b.x, zb - b.z) - L[2]) / (L[3] - L[2]), 0, 1);
+  if (b.y < 0.45 && (spec.auto || spec.type === 'frappe') && !spec.r2 && !spec.acro) { frappeAuto(m, j, spec, c, BUT_DL - (c ? V.coin : libre)); return; }
   if (!c) { const g = coinOuvert(m, j, X), loin = b.x > 0 ? -1 : 1; c = Math.abs(g) < 0.12 ? spec.cote ?? loin : Math.sign(g); }
   spec.cote = c; spec.x = c * X;
-  if (b.y < 0.45) frappeAuto(j, spec);
 }
 /** R2 + ○ : forte à ras de terre si la balle est au sol, acrobatique si elle est en l'air (décidé une fois). */
 function resoudreR2(b, spec) {

@@ -160,10 +160,12 @@ export const JEU = {
   touche: { thetaMax: [35, 25, 18, 12] }, // écart max de la touche à la course de la balle : pas, trot, course, sprint (°)
   passeV0: [6, 12],                 // v0 = 6 + 12 p
   frappeV0: [16.5, 13.5],             // v0 = 14 + 16 p
-  finesseV0: [12, 8],
-  // (15/12) la frappe visée au doigt (gestes.js frappeAuto) : de biais (m du centre) vers le poteau opposé (part de la
-  // demi-largeur du but), entre ces deux distances : l'enroulée ; plus près que ras : forte à ras de terre
-  viseeTir: { biais: 1.6, poteau: 0.3, enroule: [7, 14], ras: 6.5, effet: 2, portance: 0.75, coin: 0.45, stick: 0.25 }, // (24/12) enroule : 4,5 avant ; de si près, trop lente, il l'arrêtait toujours. coin, stick : sans viser du doigt (gestes.js, viserLeCoin), à tant du poteau (m) ; le stick choisit le côté au-delà de tant (m)
+  finesseV0: [12, 8],                // (l'enroulée d'un coup franc)
+  finesseJeu: [15.5, 8],             // (24/12) et celle du jeu : à 14-17 m/s, le gardien l'arrêtait neuf fois sur dix
+  jaugeTir: 0.35,                    // (24/12) la jauge d'un humain part de cette part de la force (sim/tir-choix.js, vitesseTir)
+  // (24/12) où va la frappe d'un humain, à tant du poteau (m) ; le geste, c'est sim/tir-choix.js. coin : le côté choisi au stick, qui compte
+  // au-delà de tant (stick, m) ; libre : sans viser, [de près, de loin, de tant à tant (m)]. effet, portance : l'enroulée que le jeu choisit
+  viseeTir: { effet: 2, portance: 0.75, coin: 0.42, libre: [0.6, 1.05, 7, 12], stick: 0.25 },
   exterieurV0: [13, 11],            // (bola-app#26) la frappe de l'extérieur du pied : un peu moins forte, l'effet inverse
   jauge: 0.9,                       // s : la jauge de puissance monte de 0 à 1
   // (bola-app#32, lot A) l'appui bref, l'élan et la charge : un appui de moins de 0,15 s part avec la puissance juste ;
