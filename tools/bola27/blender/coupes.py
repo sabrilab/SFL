@@ -70,7 +70,7 @@ def coiffer(T, p, sens, long, haut, pas=10, chute=0., rayon=.007, bout=.15, arqu
         u = k / (pas - 1); s, N, _, _ = T.find_nearest(Vector(q)); s, N = np.array(s), np.array(N); h = haut(u) if callable(haut) else haut; ecart = (q - s) @ N
         if ecart < h or not chute: q = s + N * h
         C.append(q.copy()); K = versJeu(q[None])[0]; K[1] -= HAUT; K /= ECHELLE; d = jeu(np.asarray(sens(K, u), float)); d = d - N * (d @ N) * (1 if ecart < h * 1.6 else 0); d = d - N * colle * min(1.5, max(0., ecart / h - 1.1)); d = d / (np.linalg.norm(d) + 1e-9); d0 = d if d0 is None else d0 * .45 + d * .55; d0 = d0 / np.linalg.norm(d0)
-        if K[1] < bas: break
+        if K[1] < bas and k > 1: break
         q = q + d0 * long / (pas - 1)
     u = np.linspace(0, 1, len(C)); R = rayon * np.minimum(1, .55 + 2.2 * u) * np.sqrt(np.clip(1 - np.clip((u - .45) / .55, 0, 1) ** 2 * (1 - bout ** 2), 0, 1)); return tube(C, R, 8)
 dessus = lambda x, y, z: (y > ligne(x, z) + .004) * (y > np.where(z > .03, .140, .140 - .030 * lisse(z, 0, -.07)))
@@ -79,8 +79,8 @@ def rase(t, n=520):
     return masse('rase', t, [calotte(t, lambda x, y, z: .0024 * lisse(y - ligne(x, z), 0, .004) * lisse(y, .098, .160))], n, .0013, 2, -.0004)
 def court(t, n=4200, graine=5):
     """Court partout, en mèches fines et effilées couchées vers l'avant ; elles raccourcissent vers les côtés, sans marche ; la ligne du front reste nette."""
-    r = np.random.default_rng(graine); T = arbre(t); f = lambda x, y, z: (.0032 + .0024 * lisse(y, .160, .195)) * lisse(y - ligne(x, z), 0, .005) * lisse(y, .116, .162); P, _ = semer(t, 200, lambda x, y, z: (y > ligne(x, z) + .007) * (y > .148), graine, .0080); cote = lambda p: .42 + .58 * float(lisse(repere(p)[1], .148, .182))
-    return masse('court', t, [calotte(t, f)] + [coiffer(T, p, lambda K, u: (.12 * K[0] / .06 + .28 + .20 * math.sin(3 * u + 60 * p[0]), .0, 1.), r.uniform(.034, .045) * cote(p), lambda u, h=r.uniform(.45, 1.55), e=cote(p): e * (.0068 + .0062 * h * math.sin(math.pi * min(1, .2 + .72 * u))), 10, rayon=r.uniform(.0040, .0052) * (.55 + .45 * cote(p)), bout=.10, bas=.140) for p in P], n, .0012, poli=1, ras_=-.0008, ile=400)
+    r = np.random.default_rng(graine); T = arbre(t); f = lambda x, y, z: (.0056 + .0034 * lisse(y, .160, .195)) * lisse(y - ligne(x, z), 0, .005) * lisse(y, .116, .162); P, _ = semer(t, 200, lambda x, y, z: (y > ligne(x, z) + .007) * (y > .148), graine, .0080); cote = lambda p: .42 + .58 * float(lisse(repere(p)[1], .148, .182))
+    return masse('court', t, [calotte(t, f)] + [coiffer(T, p, lambda K, u: (.12 * K[0] / .06 + .28 + .20 * math.sin(3 * u + 60 * p[0]), .0, 1.), r.uniform(.034, .045) * cote(p), lambda u, h=r.uniform(.45, 1.55), e=cote(p): e * (.0068 + .0062 * h * math.sin(math.pi * min(1, .2 + .72 * u))), 10, rayon=r.uniform(.0050, .0064) * (.55 + .45 * cote(p)), bout=.10, bas=.140) for p in P], n, .0012, poli=1, ras_=-.0008, ile=400)
 def releve(t, n=2400, graine=17):
     """Relevé au-dessus du front et couché de côté, les côtés courts."""
     r = np.random.default_rng(graine); T = arbre(t); f = lambda x, y, z: (.0095 + .0100 * lisse(z, .01, .07)) * (1 - .72 * lisse(np.abs(x), .034, .062)) * lisse(y - ligne(x, z), 0, .009) * lisse(y, .120, .176); P, _ = semer(t, 80, lambda x, y, z: (y > ligne(x, z) + .003) * (y > .166) * (np.abs(x) < .054), graine, .0102)
@@ -96,13 +96,13 @@ def meche(t, n=1700, graine=4):
     return masse('meche', t, [calotte(t, f)] + [coiffer(T, p, lambda K, u: (.45 * K[0] / .06 + .10, .25 * lisse(K[2], .04, .09), -1.), r.uniform(.055, .080) * (.55 + .45 * lisse(-p[1], -.06, .01)), lambda u: (.0085 + .0125 * lisse(-p[1], .02, .08) * math.sin(math.pi * min(1, .15 + u * .8))) * (1 - .55 * u * lisse(p[1], -.02, .03)), 11, rayon=r.uniform(.0066, .0088)) for p in P], n, .0020, 3, -.0008)
 def boucle(t, n=5000, graine=5):
     """De grosses mèches souples et ondulées, qui partent de l'épi ; dégradées sur les côtés (l'image de Bola)."""
-    r = np.random.default_rng(graine); T = arbre(t); f = lambda x, y, z: (.0100 + .0050 * lisse(y, .175, .200)) * lisse(y - ligne(x, z), 0, .008) * lisse(y, .126, .160)
-    P, _ = semer(t, 150, lambda x, y, z: dessus(x, y, z) * (y > .146 - .012 * lisse(-z, 0, .05)), graine, .0104); L = [calotte(t, f)]
+    r = np.random.default_rng(graine); T = arbre(t); f = lambda x, y, z: (.0114 + .0058 * lisse(y, .175, .200)) * lisse(y - ligne(x, z), 0, .008) * lisse(y, .126, .160)
+    P, _ = semer(t, 150, lambda x, y, z: dessus(x, y, z) * (y > .146 - .012 * lisse(-z, 0, .05)), graine, .0118); L = [calotte(t, f)]
     for p in P:
         J = (versJeu(p[None])[0] - [0, HAUT, 0]) / ECHELLE; e = .66 + .34 * float(lisse(J[1], .140, .172)); a, o, g = r.normal(0, .32), r.uniform(0, 6.28), r.uniform(.75, 1.10)
         def sens(K, u, a=a, o=o, g=g):
             dx, dz = K[0] - .008, K[2] + .012; h = np.hypot(dx, dz) + 1e-6; q = a + g * math.sin(o + 6.4 * u); c, i = math.cos(q), math.sin(q); m = min(1, h / .030); return ((dx * c - dz * i) / h * m + (1 - m) * .7, -.25, (dx * i + dz * c) / h * m + (1 - m) * .7)
-        L.append(coiffer(T, p, sens, r.uniform(.036, .052) * e * (1 - .34 * float(lisse(J[2], .035, .070))), lambda u, e=e, k=r.uniform(.8, 1.3) + .35 * float(lisse(J[2], .035, .070)): e * (.0085 + .0095 * k * math.sin(math.pi * min(1, .18 + .80 * u))), 15, rayon=r.uniform(.0050, .0068) * e, bout=.14, bas=.128 + .024 * float(lisse(J[2], .025, .055)) - .022 * float(lisse(-J[2], .02, .05))))
+        L.append(coiffer(T, p, sens, r.uniform(.036, .052) * e * (1 - .34 * float(lisse(J[2], .035, .070))), lambda u, e=e, k=r.uniform(.8, 1.3) + .35 * float(lisse(J[2], .035, .070)): e * (.0085 + .0095 * k * math.sin(math.pi * min(1, .18 + .80 * u))), 15, rayon=r.uniform(.0058, .0077) * e, bout=.12, bas=.128 + .024 * float(lisse(J[2], .025, .055)) - .022 * float(lisse(-J[2], .02, .05))))
     return masse('boucle', t, L, n, .0015, 3, ile=900)
 def frise(t, n=4600, graine=21):
     """De grandes boucles en volume, qui débordent des tempes."""
