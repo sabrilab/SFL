@@ -180,7 +180,7 @@ def frange(t, n=2900, graine=31):
     """La frange qui tombe sur le front, un peu de côté ; les côtés courts mais pleins."""
     r = np.random.default_rng(graine); T = arbre(t); f = lambda x, y, z: .0100 * lisse(y - ligne(x, z), 0, .007) * lisse(y, .108, .150); P, _ = semer(t, 105, lambda x, y, z: (y > ligne(x, z) + .012) * (y > .148) * (z > -.045), graine, .0108)
     def sens(K, u): h = np.hypot(K[0], K[2] + .02) + 1e-6; av = lisse(K[2], -.03, .02); return (.40 * av + .55 * K[0] / h, -.25 - .9 * lisse(K[2], .055, .085), (K[2] + .02) / h * (1 - av) + 1.0 * av)
-    return lames('frange', t, calotte(t, f), [coiffer(T, p, sens, r.uniform(.060, .078) * (1 + .20 * lisse(-p[1], .0, .05)), lambda u, h=r.uniform(-.0010, .0016): -.004 + (.0180 + h) * float(lisse(u, -.15, .55)) - .0035 * u, 13, rayon=r.uniform(.0062, .0080), bout=.05, bas=.137 + r.uniform(0, .008)) for p in P] + nuque(t, T, r, .138), .56)
+    return lames('frange', t, calotte(t, f), [coiffer(T, p, sens, r.uniform(.064, .080) * (1 + .42 * lisse(-p[1], .0, .05)), lambda u, h=r.uniform(-.0010, .0016): -.004 + (.0180 + h) * float(lisse(u, -.15, .55)) - .0035 * u, 13, rayon=r.uniform(.0062, .0080), bout=.05, bas=.127 + r.uniform(0, .006)) for p in P] + nuque(t, T, r, .128), .50)
 def plaque(t, n=2600, graine=33):
     """Plaqués en arrière : une nappe lisse, à peine peignée."""
     r = np.random.default_rng(graine); T = arbre(t); f = lambda x, y, z: .0050 * lisse(y - ligne(x, z), 0, .010) * lisse(y, .104, .124); P, _ = semer(t, 105, lambda x, y, z: (y > ligne(x, z) + .002) * (y > .128), graine, .0112); P = lisiere(t, P, -.08, .08, .126)

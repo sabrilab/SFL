@@ -69,13 +69,19 @@ const CARACTERE = 0.55; // (24/12, « c'est pas encore ça ») 0,85 grossissait 
 function moule(forme, globe) {
   const G = forme.map((v, i) => { const e = v - FORME_MOYENNE[i]; return v + (CARACTERE * e) / (1 + Math.abs(e) / 16); }); // (4 mm d'écart : la moitié de l'élan)
   const { nx, ny, x0, x1, y0, y1, pas } = GRILLE, lire = (x, y, o) => { const u = Math.max(0, Math.min(nx - 1.001, ((x - x0) / (x1 - x0)) * (nx - 1))), v = Math.max(0, Math.min(ny - 1.001, ((y - y0) / (y1 - y0)) * (ny - 1))), i = u | 0, j = v | 0, a = poids(u - i), b = poids(v - j); for (let k = 0; k < 3; k++) { let t = 0; for (let q = 0; q < 4; q++) for (let r = 0; r < 4; r++) t += a[r] * b[q] * G[(borne(j + q - 1, ny) * nx + borne(i + r - 1, nx)) * 3 + k]; o[k] = t * pas; } return o; }, d = [0, 0, 0], e = [0, 0, 0];
+  // (24/12, « les types de visages ») les grandes proportions de chacun, face à la moyenne des joueurs : mâchoire, joues, nez, menton. Une seule valeur par trait, la même des deux côtés : on les appuie sans grossir les défauts de la photo
+  const ecart = (x, y, k) => { const i = borne(Math.round(((x - x0) / (x1 - x0)) * (nx - 1)), nx), j = borne(Math.round(((y - y0) / (y1 - y0)) * (ny - 1)), ny), n = (j * nx + i) * 3 + k; return (forme[n] - FORME_MOYENNE[n]) * pas; }, large = (x, y) => (ecart(x, y, 0) - ecart(-x, y, 0)) / 2, doux = (v, g) => (g * v) / (1 + Math.abs(v) / 0.010), fin = (v, g) => doux(v, v < 0 ? g : -0.15); // (affiner allonge le caractère ; élargir encore ferait une boîte : la photo suffit)
+  const fort = globe ? null : { mach: fin(large(0.050, 0.005), 0.90), joue: fin(large(0.0625, 0.057), 0.62), nez: doux(large(0.0125, 0.057), 1.7), long: doux(ecart(0, 0.044, 1), 0.38), menton: doux(ecart(0, -0.034, 1), 0.34) };
+  const appuyer = (p, X, Y, Z, s) => { const av = lisse(Z, -0.020, 0.040), n = Math.exp(-((X / 0.026) ** 4 + ((Y - 0.055) / 0.021) ** 2)) * lisse(Z, 0.070, 0.095);
+    p[0] += s * (lisse(X, 0.010, 0.050) * av * (fort.mach * Math.exp(-(((Y - 0.002) / 0.030) ** 2)) + fort.joue * Math.exp(-(((Y - 0.060) / 0.030) ** 2))) + fort.nez * n * Math.min(1, X / 0.0165));
+    p[1] += fort.long * n + fort.menton * lisse(0.012 - Y, 0, 0.034) * lisse(Z, 0.0, 0.050) * lisse(Y, -0.080, -0.045); };
   return (p) => { if (globe) { const c = p[0] < 0 ? -1 : 1; lire(c * OEIL[0], OEIL[1], d); p[0] += d[0]; p[1] += d[1]; p[2] += d[2] * 0.5; return; }
-    const av = lisse(p[2], -0.055, 0.045); lire(p[0], p[1], d);
+    const av = lisse(p[2], -0.055, 0.045), Xa = Math.abs(p[0]), Ya = p[1], Za = p[2], sa = p[0] < 0 ? -1 : 1; lire(p[0], p[1], d);
     // (24/12, passe 13) la bouche est droite : la photo est souvent un peu tournée, et tout le monde souriait du même côté
     { const m = 0.5 * 0.88 * Math.exp(-((p[0] / 0.046) ** 4 + ((p[1] - 0.022) / 0.034) ** 4)); if (m > 0.01) { lire(-p[0], p[1], e); d[0] += (-e[0] - d[0]) * m; d[1] += (e[1] - d[1]) * m; d[2] += (e[2] - d[2]) * m; } }
     { // (passe 9, « les types de visages ») le contour va plus loin que la photo : un visage rond est franchement rond, un long franchement long
       const c = p[0] < 0 ? -1 : 1, plus = (e, k) => (k * e) / (1 + Math.abs(e) / 0.013), bord = 0.75 * lisse(Math.abs(p[0]), 0.030, 0.062) * lisse(0.135 - p[1], 0, 0.045);
-      d[0] += c * bord * plus(c * d[0] - 0.0022 * lisse(0.085 - p[1], 0, 0.03), 0.60); d[1] += lisse(0.030 - p[1], 0, 0.040) * plus(d[1] + 0.003, 0.35); } p[0] += d[0] * (0.35 + 0.65 * av); p[1] += d[1] * lisse(p[2], -0.03, 0.05); p[2] += d[2] * lisse(p[2], 0.0, 0.06); };
+      d[0] += c * bord * plus(c * d[0] - 0.0022 * lisse(0.085 - p[1], 0, 0.03), 0.60); d[1] += lisse(0.030 - p[1], 0, 0.040) * plus(d[1] + 0.003, 0.35); } p[0] += d[0] * (0.35 + 0.65 * av); p[1] += d[1] * lisse(p[2], -0.03, 0.05); p[2] += d[2] * lisse(p[2], 0.0, 0.06); appuyer(p, Xa, Ya, Za, sa); };
 }
 const EPAIS = { pleine: 0.0080, courte: 0.0030, bouc: 0.0025 };
 /**
