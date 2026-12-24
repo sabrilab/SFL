@@ -100,6 +100,10 @@ function galber(p) {
     const creux = Math.exp(-((X / 0.009) ** 2) - ((Y + 0.112) / 0.020) ** 2) * lisse(Z, 0, 0.02);
     p[0] += s * ((0.0062 * k * X) / l + X * 0.27 * bas); p[2] += (0.0062 * k * (Z + 0.02)) / l - 0.004 * creux; }
   const m = lisse(0.040 - Y, 0, 0.055) * lisse(Y, -0.050, -0.030) * lisse(Z, 0.005, 0.070); p[0] -= p[0] * 0.095 * m; // la mâchoire
+  // (24/12, passe 11) les lignes du visage, comme taillées : la pommette avance, la joue se creuse dessous en biais jusqu'à la bouche, l'angle de la mâchoire reste net, les tempes rentrent
+  const av = lisse(Z, 0.005, 0.045), os = Math.exp(-(((X - 0.058) / 0.017) ** 2) - ((Y - 0.0700 - 0.25 * (X - 0.058)) / 0.0100) ** 2) * av, joue = Math.exp(-(((X - 0.052) / 0.016) ** 2) - ((Y - 0.0340 - 0.50 * (X - 0.052)) / 0.0150) ** 2) * av;
+  const angle = Math.exp(-(((X - 0.060) / 0.012) ** 2) - ((Y - 0.0040) / 0.0110) ** 2) * lisse(Z, -0.010, 0.020), tempe = Math.exp(-(((X - 0.064) / 0.012) ** 2) - ((Y - 0.1200) / 0.0160) ** 2) * av;
+  p[0] += s * (0.0030 * os - 0.0046 * joue + 0.0016 * angle - 0.0022 * tempe); p[2] += 0.0026 * os - 0.0042 * joue;
 }
 /** Les traits : la même déformation pour la peau, les cheveux, la barbe, les sourcils et les lunettes. p : un point du repère de la tête. */
 /** (24/12) L'air de chacun au repos, tiré de son visage et toujours le même : sourire, côté du sourire, sourcils, yeux. De −1 à 1. */
@@ -121,7 +125,7 @@ function traits(A, globe = false) {
       // (24/12, à côté de ses images) un sourire léger qui remonte la joue, l'œil plus grand, le nez plus fin, le front moins haut
       const jo = Math.exp(-(((X - 0.044) / 0.016) ** 2 + ((p[1] - 0.056) / 0.014) ** 2)) * av, nz = Math.exp(-((X / 0.026) ** 4 + ((p[1] - 0.058) / 0.026) ** 2)) * av;
       const cote = 1 + 0.55 * air.biais * Math.sign(p[0]), ri = (1 + 0.60 * air.sourire) * cote, tete = Math.exp(-(((X - 0.016) / 0.013) ** 2 + ((p[1] - 0.115) / 0.013) ** 2)) * av, queue = Math.exp(-(((X - 0.045) / 0.015) ** 2 + ((p[1] - 0.118) / 0.013) ** 2)) * av;
-      p[1] += 0.0050 * coin * ri + 0.0030 * jo * ri - 0.0004 * tete + 0.0008 * queue + (p[1] - 0.0975) * (0.54 + 0.08 * air.oeil) * o + 0.0030 * nz + 0.0015 * air.front * tete + 0.0027 * (air.arc + 0.5 * air.biais * Math.sign(p[0])) * queue; p[0] += Math.sign(p[0]) * (0.0036 * coin + (X - 0.0338) * 0.21 * o) - p[0] * 0.10 * nz; p[2] += 0.0024 * jo - 0.0016 * nz; if (p[1] > 0.122) p[1] -= 0.10 * (p[1] - 0.122) * lisse(p[1], 0.122, 0.15); }
+      p[1] += 0.0050 * coin * ri + 0.0030 * jo * ri - 0.0004 * tete + 0.0008 * queue + (p[1] - 0.0975) * (0.54 + 0.08 * air.oeil) * o + 0.0030 * nz + 0.0015 * air.front * tete + 0.0027 * (air.arc + 0.5 * air.biais * Math.sign(p[0])) * queue; p[0] += Math.sign(p[0]) * (0.0036 * coin + (X - 0.0338) * 0.25 * o) - p[0] * 0.10 * nz; p[2] += 0.0024 * jo - 0.0016 * nz; if (p[1] > 0.122) p[1] -= 0.10 * (p[1] - 0.122) * lisse(p[1], 0.122, 0.15); }
     if (A.photo && !globe) { const X = Math.abs(p[0]), l = lisse(p[2], 0.070, 0.090) * Math.exp(-((X / 0.024) ** 4 + ((p[1] - 0.0240) / 0.0120) ** 4)); p[1] += (p[1] - 0.0245) * (p[1] > 0.0245 ? 0.24 : -0.10) * l; p[2] += 0.0012 * l; const m = lisse(p[2], 0.050, 0.078) * Math.exp(-((X / 0.036) ** 4 + ((p[1] - 0.0235) / 0.0150) ** 4)); p[0] *= 1 - 0.11 * m; } // (24/12) les lèvres pleines de ses images
     mesure?.(p); let [x, y, z] = p; const c = lisse(y, -0.075, -0.030); if (!c) return; const s = Math.sign(x), X0 = x, Y0 = y, Z0 = z;
     const boule = (cx, cy, cz, rx, ry, rz) => 1 - lisse(Math.hypot((Math.abs(x) - cx) / rx, (y - cy) / ry, (z - cz) / rz), 0.25, 1);

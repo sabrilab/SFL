@@ -184,8 +184,8 @@ vec3 teint( vec3 q, inout float h ) { vec2 p = vec2( abs( q.x ), q.y ); float av
   vec3 k = vec3( 1.0 ); k = mix( k, vec3( 1.10, 0.90, 0.86 ), av * min( 1.0, 0.16 * joue + 0.36 * nez ) ); k *= 1.0 - av * ( 0.06 * creuse * vec3( 0.90, 1.0, 1.02 ) + 0.16 * pli * vec3( 0.7, 1.0, 1.0 ) + 0.22 * orbite * vec3( 0.7, 1.0, 0.95 ) + 0.13 * cerne * vec3( 0.7, 1.0, 0.9 ) + 0.14 * tempe );
   // (24/12, à côté de ses images) les plans du visage : l'arête du nez et ses ailes, le dessous du nez et de la lèvre, le tour du visage dans l'ombre
   float flanc = trait2( p, vec2( 0.0125, 0.1000 ), vec2( 0.0150, 0.0600 ), 0.0052 ), aile = trait2( p, vec2( 0.0170, 0.0610 ), vec2( 0.0185, 0.0515 ), 0.0022 ), arete = creux( q.x, 0.0040 ) * smoothstep( 0.052, 0.062, q.y ) * smoothstep( 0.108, 0.096, q.y );
-  float sousNez = tache( p, vec2( 0.0, 0.0440 ), vec2( 0.0130, 0.0036 ) ), sousLevre = tache( p, vec2( 0.0, 0.0105 ), vec2( 0.0150, 0.0034 ) ), tour = smoothstep( 0.046, 0.071, p.x ) * smoothstep( -0.030, 0.0, q.y );
-  k *= 1.0 - av * ( 0.32 * flanc + 0.40 * aile + 0.26 * sousNez + 0.20 * sousLevre + 0.28 * tour ) * vec3( 0.74, 1.0, 1.06 ); k *= 1.0 + 0.07 * av * arete;
+  float sousNez = tache( p, vec2( 0.0, 0.0440 ), vec2( 0.0130, 0.0036 ) ), sousLevre = tache( p, vec2( 0.0, 0.0105 ), vec2( 0.0150, 0.0034 ) ), tour = smoothstep( 0.046, 0.071, p.x ) * smoothstep( -0.030, 0.0, q.y ), pomme = trait2( p, vec2( 0.034, 0.0660 ), vec2( 0.062, 0.0760 ), 0.0075 ), sousPomme = trait2( p, vec2( 0.040, 0.0340 ), vec2( 0.066, 0.0560 ), 0.0095 );
+  k *= 1.0 - av * ( 0.32 * flanc + 0.40 * aile + 0.26 * sousNez + 0.20 * sousLevre + 0.28 * tour ) * vec3( 0.74, 1.0, 1.06 ); k *= 1.0 + 0.07 * av * arete; k *= 1.0 - 0.24 * av * sousPomme * vec3( 0.76, 1.0, 1.05 ); k *= 1.0 + 0.09 * av * pomme;
   float corde = trait2( p, vec2( 0.056, -0.020 ), vec2( 0.012, -0.112 ), 0.0075 ) * cou * smoothstep( -0.02, 0.0, q.z ), bord = trait2( p, vec2( 0.044, -0.026 ), vec2( 0.000, -0.108 ), 0.0100 ) * cou * smoothstep( -0.02, 0.0, q.z );
   k *= 1.0 - 0.36 * bord * vec3( 0.8, 1.0, 1.0 ); k *= 1.0 - 0.58 * smoothstep( -0.022, -0.046, q.y ) * ( 1.0 - 0.80 * smoothstep( -0.052, -0.118, q.y ) ) * smoothstep( -0.050, 0.010, q.z ) * vec3( 0.76, 1.0, 1.05 ); /* l'ombre de la mâchoire sur le cou : la tête se détache */ k *= 1.0 + 0.08 * corde; h += av * ( - 0.0006 * pli - 0.0009 * creuse ) + 0.0034 * corde; return k; }`;
 const PEAU_BASE = `${PART}
@@ -282,7 +282,7 @@ function matiere(genre, code, U, { rugueux, tete = false, base = false, double =
   ${modele(genre)}
   totalEmissiveRadiance += ( 0.35 * diffuseColor.rgb + vec3( 0.040, 0.046, 0.058 ) ) * ${genre === 'yeux' ? '0.0' : genre === 'cheveux' ? '0.35' : '1.25'} * bordL * bordL * bordL * smoothstep( - 0.35, 0.55, dot( normal, hautV ) + 0.45 * abs( normal.x ) ) * faceDirection; }`).replace('#include <roughnessmap_fragment>', 'float roughnessFactor = clamp( roughness * brillant, 0.05, 1.0 );');
   };
-  m.customProgramCacheKey = () => `bola-sculpte-v90:${genre}:${tete}:${base}:${visage ? 'v' : ''}${U.uVisage ? 'p' : ''}|${cle}`; return m;
+  m.customProgramCacheKey = () => `bola-sculpte-v91:${genre}:${tete}:${base}:${visage ? 'v' : ''}${U.uVisage ? 'p' : ''}|${cle}`; return m;
 }
 
 /** La sculpture légère, chargée une fois ; à attendre avant de bâtir un joueur (elle échoue : le modèle d'avant). */
