@@ -84,7 +84,9 @@ const MOYENNES = { pret: [0, 0], repos: [0, 0], marche: [1, -4], trot: [-21, -21
 //   ouvre (°) : ce que le coude s'ouvre au plus vite de la descente ; descente : à quelle part de la foulée elle commence, à gauche, à droite
 //   plie, devant (°) : où le coude, puis le bras vers l'avant, commencent à être retenus, et ce qu'ils ne passent pas
 //   dehors (°) : la main qui monte passe devant son épaule, pas devant la bouche
-const COUREUR = { ouvre: 30, descente: [0.22, 0.72], plie: [94, 114], devant: [8, 27], dehors: 17 };
+//   menton (m) : le bout de ses doigts s'arrête à cette distance sous l'os de la tête ; main (m) : du poignet au bout ; retenu : sur quelle part
+//   de l'avant-bras il ralentit avant ; poignet (°) : ce qu'il plie avant d'être retenu, et au plus (poings)
+const COUREUR = { ouvre: 30, descente: [0.22, 0.72], plie: [94, 114], devant: [8, 27], dehors: 17, menton: 0.06, main: 0.17, retenu: 0.3, poignet: [10, 30] };
 
 /**
  * Ce qui pose la démarche D sur un corps déjà posé par ses captures. maj(I) : I.k, la part de la course dans la pose (0 → 1) ; I.w, le
@@ -94,17 +96,18 @@ const COUREUR = { ouvre: 30, descente: [0.22, 0.72], plie: [94, 114], devant: [8
 export function creerDemarche(perso, D) {
   const { os, corps } = perso;
   if (!os.spine || !os.neck || !os.leftarm || !os.leftforearm || !os.lefthand) return null;
-  const V = () => new THREE.Vector3(), L = V(), H = V(), F = V(), a = V(), b = V(), c = V(), u = V(), v = V(), n = V(), d = V();
+  const V = () => new THREE.Vector3(), L = V(), H = V(), F = V(), a = V(), b = V(), c = V(), u = V(), v = V(), n = V(), d = V(), tete = V();
   const q = new THREE.Quaternion(), qr = new THREE.Quaternion(), qi = new THREE.Quaternion(), m = new THREE.Matrix4();
   const ici = (o, out) => out.setFromMatrixPosition(o.matrixWorld);
   const rot = (axe, angle) => { if (Math.abs(angle) > 1e-5) qr.premultiply(qi.setFromAxisAngle(axe, angle)); };
   /** Tourne un os de qr, écrit dans le repère du monde, d'après les matrices du début d'image : tous ses parents ont pu tourner depuis. */
   const tourner = (o) => { q.setFromRotationMatrix(m.extractRotation(o.matrixWorld)); o.quaternion.multiply(qi.copy(q).invert().multiply(qr).multiply(q)); };
-  const membres = ['left', 'right'].map((x, i) => ({ i, sg: i ? -1 : 1, ep: os[`${x}shoulder`], ha: os[`${x}arm`], av: os[`${x}forearm`], ma: os[`${x}hand`], cu: os[`${x}upleg`], ti: os[`${x}leg`], pi: os[`${x}foot`] }));
-  let haut = null;
+  const membres = ['left', 'right'].map((x, i) => ({ i, sg: i ? -1 : 1, ep: os[`${x}shoulder`], ha: os[`${x}arm`], av: os[`${x}forearm`], ma: os[`${x}hand`], dg: perso.rig?.bones?.get(`${x}handmiddle1`)?.obj, cu: os[`${x}upleg`], ti: os[`${x}leg`], pi: os[`${x}foot`] }));
+  let haut = null, kPoings = 0;
 
   function maj(I) {
     const k = I.k * I.amp;
+    kPoings = 0;
     if (I.saut) haut = null;
     if (k < 0.004) return 0;
     corps.matrixWorld.extractBasis(L, H, F); L.normalize(); H.normalize(); F.normalize();
@@ -116,7 +119,7 @@ export function creerDemarche(perso, D) {
     if (p > 0) { mg /= p; md /= p; }
 
     // ── les bras ──
-    const lance = lisse((I.s - 4.4) / 2);
+    const lance = lisse((I.s - 4.4) / 2); kPoings = court * k;
     for (const A of membres) {
       ici(A.ha, a); ici(A.av, b); ici(A.ma, c); u.copy(b).sub(a).normalize(); v.copy(c).sub(b).normalize();
       const devant = Math.atan2(u.dot(F), -u.dot(H)), gain = (D.bras * (1 + A.sg * D.cote) * vie * (1 - 0.18 * las) - 1) * va;
@@ -165,5 +168,25 @@ export function creerDemarche(perso, D) {
   }
   /** Ce que font ses mains en courant (doigts.js). */
   const main = (s, k) => D.main * lisse((s - 1.6) / 3) * k;
-  return { maj, main, D };
+  /**
+   * (24/12) Le buste se redresse après ses bras (animateur.js) et les emmène : un poing sur deux montait devant sa bouche. À appeler quand le
+   * dos et la tête ont fini, les matrices du monde à jour : trop haut, le coude s'ouvre d'autant. Et la main suit son avant-bras : la capture
+   * lui cassait le poignet, à angle droit.
+   */
+  function poings() {
+    if (kPoings < 0.01 || !os.head) return;
+    ici(os.head, tete); const S = corps.scale.y;
+    for (const A of membres) {
+      ici(A.ha, a); ici(A.av, b); ici(A.ma, c); u.copy(b).sub(a).normalize(); v.copy(c).sub(b); const long = v.length() + COUREUR.main * S; v.normalize();
+      const bout = (tete.y - COUREUR.menton * S - b.y) / long, y = retenu(v.y, bout - COUREUR.retenu, bout);
+      n.crossVectors(u, v).addScaledVector(L, -0.12).normalize(); d.crossVectors(n, v); // (d : où va l'avant-bras quand le coude se ferme)
+      const r = Math.hypot(v.y, d.y);
+      if (y < v.y && r > 0.05) { qr.identity(); rot(n, (Math.atan2(d.y, v.y) - Math.acos(borne(y / r, -1, 1))) * kPoings); tourner(A.av); A.av.updateWorldMatrix(false, true); }
+      if (!A.dg) continue;
+      ici(A.av, b); ici(A.ma, c); v.copy(c).sub(b).normalize(); ici(A.dg, u).sub(c).normalize(); n.crossVectors(u, v); const s = n.length(), casse = Math.atan2(s, u.dot(v));
+      if (s < 1e-3 || casse < COUREUR.poignet[0] * DEG) continue;
+      qr.identity(); rot(n.multiplyScalar(1 / s), (casse - retenu(casse, COUREUR.poignet[0] * DEG, COUREUR.poignet[1] * DEG)) * kPoings); tourner(A.ma); A.ma.updateWorldMatrix(false, true);
+    }
+  }
+  return { maj, poings, main, D };
 }

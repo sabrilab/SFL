@@ -55,6 +55,7 @@ import { creerGestuelle } from './gestuelle.js';
 import { creerYeux, baisser } from './yeux.js';
 import { creerExpression } from './visage.js';
 import { creerDemarche, demarcheDe } from './demarche.js';
+import { creerAttente } from './attente.js';
 import { creerCorpsFete } from './fetes.js';
 import { CHOC, appuiDepart, creerChoc, elanCorps } from './elan.js';
 import { courbe, lacetFigure } from '../sim/figures.js';
@@ -251,6 +252,7 @@ export function creerAnimateur(perso, { gardien = false, reduit = false, versMon
   const w = {}, wl = {}, domT = { nom: '', u: 0, w: 0 }, retourLoco = { dom: null, s: 0, start: 0 };
   // (chaque joueur respire à son rythme : dix attentes jamais ensemble)
   const allure = jambes && versMonde3 ? creerDemarche(perso, demarche ?? demarcheDe({ graine: 1 + numero, taille: perso.taille ?? 1 })) : null; // (23/12) chacun la sienne
+  const attente = allure && !gardien ? creerAttente(perso, allure.D, 3 + numero * 5) : null, infosAt = { k: 0, calme: 0, pieds: jambes?.pieds ?? null, arme: -1, tete: null, amp }; // (24/12) et sa façon d'attendre
   const yeux = jambes && versMonde3 ? creerYeux(perso, 1 + numero * 7) : null; // (23/12) le visage sur ce qu'il regarde (le gardien aussi, quand il court)
   const visage = jambes && versMonde3 ? creerExpression(perso, 5 + numero * 11, versMonde3) : null; // (23/12) et ce que dit son visage
   const vuD = { regard: { x: 0, y: 0, z: 0 }, pos: null, balle: false, vient: true, saut: false }; // (ce que vise un geste dessiné)
@@ -784,6 +786,12 @@ export function creerAnimateur(perso, { gardien = false, reduit = false, versMon
     avant.set(Math.sin(capV), 0, Math.cos(capV)); if (versMonde3) versMonde3(avant, avant);
     lateral.crossVectors(haut, avant).normalize();
     racine.updateMatrixWorld(true);
+    // (24/12) arrêté, il attend : sur une jambe, à sa façon (rendu/attente.js), à la place des deux captures
+    ctx.attente = null;
+    if (attente) {
+      const A = infosAt; A.k = debout ? (w.pret + w.repos) * (1 - W) : 0; A.calme = etat.wr ?? 0; A.arme = kA > 0.05 ? etat.armeP : -1; A.tete = infosG.tete;
+      if ((ctx.attente = attente.maj(e, dt, A))) racine.updateMatrixWorld(true);
+    }
     // (23/12) sa démarche, sur la capture de course, avant tout ce que le jeu demande à son corps
     if (allure) {
       const D = infosA; D.k = debout ? 1 - W : 0; D.s = s; D.phase = e.phase; D.balle = bande(etat.wb ?? 0, 0, 1); D.las = e.las ?? 0; D.t = total; D.dt = dt; D.saut = !!e.saut;
@@ -841,6 +849,7 @@ export function creerAnimateur(perso, { gardien = false, reduit = false, versMon
       if (meme) { tournerMonde(meme, avant, cV * (tV ? 12 : 20) * DEG * kV * amp); tournerMonde(meme, lateral, (tV ? -18 : 10) * DEG * kV * amp); }
     }
     racine.updateMatrixWorld(true);
+    allure?.poings(); // (24/12) le dos et la tête ont fini : ses poings restent sous le menton
     if (Cg) { if (Cg.envJ > 0.001) jambeCommande(Cg, e); suiviCommande(Cg); }
     // (22/12) en garde, face au porteur : toute la pose est à lui (rendu/duels.js)
     ctx.garde = null; ctx.enjambe = e.enjambe ?? null;
@@ -1148,5 +1157,5 @@ export function creerAnimateur(perso, { gardien = false, reduit = false, versMon
   }
 
   diag.commande = cmd.diag; diag.sol = solG.diag;
-  return { maj, diag, jambes, doigts, poids: w, demarche: allure?.D ?? null, tient: (i) => gestuelle?.tient(i) ?? 0, get geste() { return active?.nom ?? null; }, get etat() { return diag.etat; } };
+  return { maj, diag, jambes, doigts, poids: w, demarche: allure?.D ?? null, attente, tient: (i) => gestuelle?.tient(i) ?? 0, get geste() { return active?.nom ?? null; }, get etat() { return diag.etat; } };
 }

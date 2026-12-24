@@ -236,6 +236,7 @@ export async function creerArbitre({ scene, reduit = false } = {}) {
     R.position.set(I.x, 0, I.z); R.rotation.y = I.cap;
     const e = etatAnim(W, J, I, null, W.balle.p, cache, 0.11, 0), L = LEVRES[e.humeur?.nom];
     e.garde = Math.min(e.garde, 0.3); // (il reste droit)
+    e.mort = false; e.calme = S.centre ? 0.9 : 0.6; // (24/12 : il attend debout, attentif : ni sautillements, ni jambe qu'il secoue)
     e.siffle = L && e.humeur.age > L[0] && e.humeur.age < L[1] ? 1 : 0;
     anim.maj(e, dt); cache.saut = false;
     R.position.y = solDehors(I.z, -I.x);

@@ -174,6 +174,7 @@ export function pasCorpsACorps(m, dt) {
   demeler(m);
   pasReleves(m, dt);
   pasCouches(m, dt);
+  pasEnsemble(m, dt);
 }
 
 /**
@@ -264,6 +265,64 @@ function pasCouches(m, dt) {
         o.autour = 2; o.autourH = atan2(-nz * G.s + e * nx, nx * G.s + e * nz);
       }
       if (d < large) ecarter(A, o, nx, nz, Math.min(COUCHE.vite * k * dt, large - d), 0, 1);
+    }
+  }
+}
+
+/**
+ * (24/12) Deux corps au sol en même temps : le tacleur glissait dans celui qu'il venait de faucher, et se relevait à genoux sur son dos.
+ * Chacun est une file de disques, de la tête aux pieds. Dès que le second tombe, ils s'écartent par le plus court, de préférence de part et
+ * d'autre de la glissade, chacun la moitié du chemin. Deux jambes peuvent se croiser ; qui est presque debout ne prend plus que la place de
+ * ses pieds.
+ */
+const ENSEMBLE = {
+  l: [-0.57, -0.38, 0, 0.36, 0.72], r: [0.14, 0.2, 0.19, 0.17, 0.13], // m : la tête, le buste, le bassin, les genoux, les pieds (sur le dos) ; la place de chacun
+  tombe: [0.8, 0.45], debout: 0.55, pieds: 0.2, // m : entre ces deux hauteurs du bassin, il compte de plus en plus ; au-dessus, en se relevant, il est sur ses pieds
+  vite: 2.2,                                    // m/s, à eux deux
+  // les huit façons de s'écarter : le long de la glissade, en travers, et ce que ça coûte
+  sens: [[0, 1, 1], [0, -1, 1], [0.707, 0.707, 1.15], [0.707, -0.707, 1.15], [-0.707, 0.707, 1.15], [-0.707, -0.707, 1.15], [1, 0, 1.5], [-1, 0, 1.5]],
+};
+const file1 = { n: 0, k: 0, x: [0, 0, 0, 0, 0], z: [0, 0, 0, 0, 0] }, file2 = { n: 0, k: 0, x: [0, 0, 0, 0, 0], z: [0, 0, 0, 0, 0] };
+/** Le corps de A en disques sur l'herbe, et ce qu'il compte (k, de 0 à 1, le temps qu'il tombe). */
+function corpsAuSol(A, out) {
+  const E = ENSEMBLE, h = hancheDe(A.g);
+  out.k = A.mode === 'releve' || A.g.type === 'tacle' ? 1 : clamp((E.tombe[0] - h) / (E.tombe[0] - E.tombe[1]), 0, 1);
+  if (A.mode === 'releve' && h > E.debout) { out.n = 1; out.x[0] = A.p.x; out.z[0] = A.p.z; return out; }
+  const s = VENTRE.has(A.g.nom) ? -1 : 1, fx = sin(A.cap) * s, fz = cos(A.cap) * s;
+  out.n = 5; for (let i = 0; i < 5; i++) { out.x[i] = A.p.x + fx * E.l[i]; out.z[i] = A.p.z + fz * E.l[i]; }
+  return out;
+}
+/**
+ * De combien (m) reculer b le long de (nx, nz) pour qu'il soit sorti de a tout entier (les disques qu'il croiserait en chemin comptent :
+ * sans eux, deux corps en croix hésitaient d'un côté à l'autre et ne se quittaient plus) ; 0 s'ils ne se touchent pas.
+ */
+function degager(a, b, nx, nz) {
+  const E = ENSEMBLE; let s = 0, touche = false;
+  for (let u = 0; u < a.n; u++) for (let v = 0; v < b.n; v++) {
+    if (a.n > 1 && b.n > 1 && u > 2 && v > 2) continue; // les jambes se croisent
+    const r = (a.n > 1 ? E.r[u] : E.pieds) + (b.n > 1 ? E.r[v] : E.pieds), dx = b.x[v] - a.x[u], dz = b.z[v] - a.z[u], d2 = dx * dx + dz * dz;
+    const le = dx * nx + dz * nz, reste = r * r - d2 + le * le;
+    if (d2 < r * r) touche = true;
+    if (reste > 0) s = Math.max(s, Math.sqrt(reste) - le);
+  }
+  return touche ? s : 0;
+}
+const auSol = (j) => !j.absent && (j.mode === 'sol' || j.mode === 'releve') && !!j.g;
+function pasEnsemble(m, dt) {
+  const E = ENSEMBLE, J = m.joueurs;
+  for (let i = 0; i < J.length; i++) {
+    const A = J[i]; if (!auSol(A)) continue;
+    for (let q = i + 1; q < J.length; q++) {
+      const B = J[q]; if (!auSol(B) || Math.abs(A.p.x - B.p.x) > 1.7 || Math.abs(A.p.z - B.p.z) > 1.7) continue;
+      const a = corpsAuSol(A, file1), b = corpsAuSol(B, file2), k = a.k * b.k; if (k <= 0) continue;
+      const T = B.g.type === 'tacle' && A.g.type !== 'tacle' ? B : A, tx = sin(T.cap), tz = cos(T.cap);
+      let nx = 0, nz = 0, s = 0, prix = 9;
+      for (const [le, la, c] of E.sens) {
+        const x = le * tx + la * tz, z = le * tz - la * tx, e = degager(a, b, x, z);
+        if (e <= 0) { s = 0; break; }
+        if (e * c < prix) { prix = e * c; s = e; nx = x; nz = z; }
+      }
+      if (s > 0) ecarter(A, B, nx, nz, Math.min(E.vite * k * dt, s), 0.5, 0.5);
     }
   }
 }

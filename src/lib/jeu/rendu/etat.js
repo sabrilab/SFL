@@ -107,9 +107,13 @@ export function etatAnim(M, j, I, porteur, balle, cache, rayon = 0.11, dy = 0) {
   } else { e.contact = null; cache.ctVu = 0; if (tau < -0.14) cache.ctP = null; }
   // le calme : 0 près de la balle, en jeu ; 1 loin de l'action, ou quand le jeu est arrêté (l'attente debout, détendue)
   // (22/12 : balle au pied, arrêté, personne à moins de 2 m : il se redresse et lève la tête ; il restait accroupi, comme un gardien)
-  let calme = 1;
-  if (M.phase === 'jeu' && !M.hors && !M.arret) {
-    calme = Math.max(0, Math.min(1, (Math.hypot(I.x - M.balle.p.x, I.z - M.balle.p.z) - 7) / 5));
+  const arret = M.phase === 'jeu' && !M.hors ? M.arret : null, loinB = Math.hypot(I.x - M.balle.p.x, I.z - M.balle.p.z);
+  let calme = 1; e.mort = !(M.phase === 'jeu' && !M.hors && !M.arret); // (24/12 : le jeu est arrêté)
+  if (e.mort) {
+    // (24/12) la balle posée, on attend debout ; le tireur est prêt, ceux que ça regarde se tiennent prêts ; il prend son élan, ils se baissent
+    if (arret && arret.pret != null) { const c = arret.part != null ? 0 : 0.3; calme = arret.places?.[j.i] ? c : Math.max(c, Math.min(1, (loinB - 7) / 5)); }
+  } else {
+    calme = Math.max(0, Math.min(1, (loinB - 7) / 5));
     if (M.balle.possesseur === j.i && !j.gardien) {
       let pres = 9;
       for (const o of M.joueurs) if (o.e !== j.e && !o.absent) pres = Math.min(pres, Math.hypot(o.p.x - j.p.x, o.p.z - j.p.z));
@@ -171,8 +175,9 @@ export function etatAnim(M, j, I, porteur, balle, cache, rayon = 0.11, dy = 0) {
   const pd = porteur && porteur !== j && porteur.bq?.o === j.i && !j.gardien ? porteur : null;
   e.contreDos = pd && Math.hypot(pd.p.x - I.x, pd.p.z - I.z) < 1.15 ? Object.assign((cache.cd ??= {}), { i: pd.i, x: pd.p.x, z: pd.p.z, cap: pd.cap, c: pd.bq.c }) : null;
   // (22/12) en garde, face au porteur (rendu/duels.js) : de tout son cœur à moins de 4 m de la balle, plus droit de loin
-  const glisse = enGarde(j, porteur === j);
-  e.garde = glisse && !j.gardien && !j.ep && !bo ? 1 - 0.65 * Math.max(0, Math.min(1, (Math.hypot(I.x - M.balle.p.x, I.z - M.balle.p.z) - 4) / 5)) : 0;
+  // (24/12 : la balle arrêtée, personne ne reste accroupi à la regarder ; la garde revient quand le tireur prend son élan)
+  const glisse = enGarde(j, porteur === j), joue = !e.mort || arret?.part != null;
+  e.garde = glisse && joue && !j.gardien && !j.ep && !bo ? 1 - 0.65 * Math.max(0, Math.min(1, (loinB - 4) / 5)) : 0;
   e.gCote = j.gCote; e.gLat = j.gLat; e.gx = glisse ? j.gX : e.vx; e.gz = glisse ? j.gZ : e.vz; e.ga = j.gA; // (de quel côté, la vitesse qu'il veut, ce qu'il y met : ses pas en dépendent)
   return e;
 }

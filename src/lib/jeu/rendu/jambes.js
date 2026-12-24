@@ -401,7 +401,7 @@ export function creerJambes(perso) {
     }
     // (22/12) en garde (ctx.garde, rendu/duels.js) : la place de chaque pied est écrite, autour du corps ; posé, il recule sous lui à la
     // vitesse de la course ; en l'air, il revient vers où le corps va
-    const Ga = ctx.garde ?? null;
+    const Ga = ctx.garde ?? null, At = ctx.attente && !(Ga && Ga.k > 0.3) && !Ar ? ctx.attente : null, tendue = PAS.tendue + (At && !e.bouge ? (At.tendue - PAS.tendue) * At.k : 0);
     if (Ga) {
       const sf = Math.sin(ctx.cap), cf = Math.cos(ctx.cap), x0 = racine.matrixWorld.elements[12], z0 = racine.matrixWorld.elements[14];
       for (const P of pieds) {
@@ -528,11 +528,11 @@ export function creerJambes(perso) {
         P.saute = true;
         if (P.sol) {
           const ec = Math.hypot(P.A.x - P.x, P.A.z - P.z), to = Math.abs(angle(P.lc0 - P.lacet));
-          P.manque = ec / PAS.ecart + to / PAS.tour;
+          P.manque = ec / PAS.ecart + to / PAS.tour; P.ec = ec; P.to = to;
           if (touche) lever(P, PAS.petit, true);
           // (22/12) un talon, arrêté : un petit saut d'appui, l'autre pied se repose à côté de la balle avant le contact
           else if (C?.vif && C.pied !== P.i && C.tau > 0.07) lever(P, clamp(0.55 * C.tau, 0.07, 0.12), true);
-        } else { P.manque = 0; P.u += dt / P.duree; if (P.u >= 1 && !touche && !enHaut(P)) planter(P, y0); }
+        } else { P.manque = P.ec = P.to = 0; P.u += dt / P.duree; if (P.u >= 1 && !touche && !enHaut(P)) planter(P, y0); }
       }
     }
     // (22/12) personne ne flotte : les deux pieds en l'air plus longtemps que n'en permet sa vitesse, l'un des deux se pose, celui qui
@@ -544,7 +544,11 @@ export function creerJambes(perso) {
     } else e.vol = 0;
     if (!FG && !G && !Td && !e.bouge) {
       const [a, b] = pieds, P = (a.manque ?? 0) >= (b.manque ?? 0) ? a : b, O = autre(P);
-      if (P.sol && O.sol && P.manque > 1 && O.tSol > 0.04 && (e.immobile > 0.1 || P.manque > 2.2)) {
+      // (24/12) il attend (rendu/attente.js) : c'est lui qui dit quel pied bouge, quand l'autre porte ; trop loin, ou trop tourné, tout de suite
+      if (At && At.mene && At.k > 0.7 && P.manque < 2.6) {
+        const Q = At.leve >= 0 ? pieds[At.leve] : null;
+        if (Q && Q.sol && autre(Q).sol && Q.tPose > 0.06) lever(Q, At.duree, true);
+      } else if (P.sol && O.sol && P.manque > 1 && O.tSol > 0.04 && (e.immobile > 0.1 || P.manque > 2.2)) {
         lever(P, clamp(PAS.petit + 0.035 * (P.manque - 1), PAS.petit, PAS.petitMax) * (P.manque > 3 ? 0.8 : 1), true);
       }
     }
@@ -557,7 +561,7 @@ export function creerJambes(perso) {
     const butPose = !G && e.bouge && !ctx.suite && !(Ga && Ga.k > 0.4) ? e.devant : null; // (en garde, la place est écrite)
     let baisse = 0;
     for (const P of pieds) {
-      const longueur = (P.lc + P.lt) * PAS.tendue;
+      const longueur = (P.lc + P.lt) * tendue, yS = y0 + (At && !e.bouge ? At.saut : 0); // (24/12 : il sautille sur place)
       if (P.sol) {
         P.tPose += dt;
         // le corps tourne au-dessus de lui : le pied pivote sur l'avant, sans quitter sa place (un demi-tour tout de suite,
@@ -573,12 +577,12 @@ export function creerJambes(perso) {
         const zone = 7 * DEG, t = P.tc0;
         let al = FG ? t : t > zone ? t - zone : t < -zone ? t + zone : 0;
         al = clamp(al, -28 * DEG, PAS.talonMax);
-        if (!e.bouge && !G && !FG) al = Ar && P.i === Ar.pied ? ARME.talon * Ar.k : Ga ? (Ga.talon - zone) * Ga.k : 0;
+        if (!e.bouge && !G && !FG) al = Ar && P.i === Ar.pied ? ARME.talon * Ar.k : Ga && !At ? (Ga.talon - zone) * Ga.k : At ? At.talon[P.i] * At.k : 0;
         if (P.tourne > 0) al = Math.max(al, 8 * DEG); // (il pivote sur l'avant du pied, le talon décolle)
         const k = Math.exp(-P.tPose / 0.045);
         al = al * (1 - k) + P.a0 * k;
         // la jambe trop courte : le talon se lève encore
-        chevillePosee(P, P.x, P.z, P.lacet, al, y0, P.out);
+        chevillePosee(P, P.x, P.z, P.lacet, al, yS, P.out);
         // (22/12 : pour la hanche telle qu'elle sera dans PAS.avance s ; le talon ne claque pas, il lui faut trois images pour monter)
         const Hf = v4.copy(P.H); if (e.bouge && !FG && !G) Hf.addScaledVector(ctx.dir, s * PAS.avance);
         // (une figure, un pied devant la hanche : lever le talon l'éloignerait encore ; c'est le bassin qui descend)
@@ -592,8 +596,9 @@ export function creerJambes(perso) {
           al = hi; chevillePosee(P, P.x, P.z, P.lacet, al, y0, P.out);
         }
         // (d'une image à l'autre, le talon ne claque pas : 14 rad/s au plus à l'arrêt, 26 à fond, comme la cheville d'un sprinteur)
-        const lim = (14 + (e.bouge && !G && !FG ? 1.7 * s : 0)) * dt; al = clamp(al, P.alpha - lim, P.alpha + lim); if (P.tPose <= dt) al = P.a0;
-        P.alpha = al; chevillePosee(P, P.x, P.z, P.lacet, al, y0, P.out);
+        // (24/12 : 5 rad/s quand il attend ; son corps pivotait un peu, le talon montait de 2 cm d'un coup)
+        const lim = (14 + (e.bouge && !G && !FG ? 1.7 * s : At ? -9 * At.k : 0)) * dt; al = clamp(al, P.alpha - lim, P.alpha + lim); if (P.tPose <= dt) al = P.a0;
+        P.alpha = al; chevillePosee(P, P.x, P.z, P.lacet, al, yS, P.out);
         orienter(P, P.lacet, al, P.qOut); verser(P, al, Math.exp(-P.tPose / 0.05), P.qOut, P.out);
         // (les orteils restent à plat pendant que le talon monte : ils plient aussi vite que lui, 22/12 ; en retard, leur bout entrait de 2 cm)
         P.plie += clamp(clamp(al, 0, 55 * DEG) - P.plie, -9 * dt, lim);
@@ -609,7 +614,15 @@ export function creerJambes(perso) {
         // (23/12) quelqu'un tombe ou glisse dans son pied : il l'enlève
         if (En && P.sol && !FG && !G && (O.sol || e.bouge) && P.tPose > 0.05 && En.dessus(P.out.x + 0.04 * Math.sin(P.lacet), P.out.z + 0.04 * Math.cos(P.lacet)) > 0.09) { lever(P, PAS.petit, !e.bouge); P.saute = false; }
       }
-      if (!P.sol && P.jete) tendre(P, Td, ctx, y0, dt);
+      // (24/12) arrêté, un pied qui suit un chemin écrit (rendu/attente.js, PIED) ; quitté en route, un petit pas repart d'où il est
+      const Fi = !P.sol && !P.jete && !FG && !G && !e.bouge && At?.fiche?.i === P.i ? At.fiche : null;
+      if (P.fiche && !Fi && !P.sol) { lever(P, PAS.petit, !e.bouge); P.saute = !e.bouge; }
+      P.fiche = !!Fi;
+      if (Fi) {
+        P.tAir += dt; P.rase = false; P.plie *= Math.exp(-dt / 0.05); P.alpha = 0; P.lv = Fi.lacet; P.tv = Fi.talon;
+        chevillePosee(P, Fi.x, Fi.z, Fi.lacet, Fi.talon, y0 + Fi.y, P.out); orienter(P, Fi.lacet, Fi.talon, P.qOut);
+        const b = bas(P, P.out, P.qOut) - y0; if (b < 0) P.out.y -= b;
+      } else if (!P.sol && P.jete) tendre(P, Td, ctx, y0, dt);
       else if (!P.sol && FG) { P.tAir += dt; P.rase = false; P.plie *= Math.exp(-dt / 0.05); P.alpha = 0; } // (la fiche a déjà écrit sa place)
       else if (!P.sol) {
         P.tAir += dt;
@@ -630,7 +643,7 @@ export function creerJambes(perso) {
           const av = (butPose ?? e.devant) + s * (1 - u) * Math.max(P.tMin, P.duree), lat = (P.out.x - P.H.x) * uz - (P.out.z - P.H.z) * ux, k = lisse(u / 0.7);
           aCote(P, En, P.H.x + ux * av + uz * lat, P.H.z + uz * av - ux * lat, dt); P.out.x += P.ex * k; P.out.z += P.ez * k;
         }
-        if (P.petit) P.out.y += (0.055 + 0.12 * Math.min(0.5, Math.hypot(P.c0.x, P.c0.z))) * 4 * u * (1 - u) * (Ga ? 1 - Ga.k : 1);
+        if (P.petit) P.out.y += ((At ? At.haut : 0.055) + 0.12 * Math.min(0.5, Math.hypot(P.c0.x, P.c0.z))) * 4 * u * (1 - u) * (Ga ? 1 - Ga.k : 1);
         P.lv = P.lc0 + P.dL * (1 - k); P.tv = P.tc0 + P.dT * (1 - k); P.kR = Math.min(1, P.tAir / 0.08);
         // (22/12, au soir) un pas écourté (« personne ne flotte ») : le pied se redresse en descendant ; il se posait la pointe en bas, à
         // 60°, et les orteils entraient de 4 cm dans l'herbe
@@ -689,7 +702,7 @@ export function creerJambes(perso) {
     }
 
     // ── 5. le bassin descend si une jambe est trop courte ──
-    for (const P of pieds) if (P.sol || P.wC > 0.5) baisse = Math.max(baisse, P.H.distanceTo(P.out) - (P.lc + P.lt) * PAS.tendue);
+    for (const P of pieds) if (P.sol || P.wC > 0.5) baisse = Math.max(baisse, P.H.distanceTo(P.out) - (P.lc + P.lt) * tendue);
     // (22/12 : un geste dessiné sait d'avance que la balle sera au bout de la jambe, rendu/figures.js)
     let fente = false;
     if (FG) for (const P of pieds) { const c = FG.contact(P.i); if (!c || FG.tir()) continue; fente = true; if (c.tau > 0) baisse = Math.max(baisse, c.manque); }
