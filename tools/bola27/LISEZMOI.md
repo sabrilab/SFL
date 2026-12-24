@@ -134,7 +134,8 @@ SABRI** ; tout se règle dans `src/lib/jeu/sim/constantes.js` (`ELAN`, et `ELAN.
   duels gagnés, arrêts, gestes techniques, une-deux, but encaissé.
 - **La percée** (un cran) : L3, ou V au clavier. Une poussée franche ; sans la balle, elle emporte celle du porteur percuté.
 - **La frappe surpuissante** (deux crans) : une frappe armée à fond. Plus rapide, plus précise.
-- À l'écran : une onde blanche au sol, le sillage de la balle, un temps très court de jeu ralenti, la manette qui vibre.
+- À l'écran : un temps très court de jeu ralenti, la manette qui vibre (plus de sillage derrière la balle depuis le 17/12, plus d'onde blanche au sol
+  depuis le 24/12, voir « Les miettes »).
   La caméra ne bouge pas.
 - L'IA s'en sert aussi. L'empreinte IA contre IA (graine 7) est passée de `98ccc5d7` à `bac69fd2`.
 
@@ -631,6 +632,49 @@ bien fait, au bon moment », « tu m'avais dit sombrero, j'ai jamais vu comment 
 - **Mesuré** : le défenseur est passé 69 à 90 fois sur 100 selon le dribble (31 à 67 avant), 0 à 38 fois sur 100 s'il est lancé de trop loin ; une touche toutes les
   0,5 s au sprint, 0,55 s au trot, 0,85 s pour la longue poussée ; 1 520 départs de dribble à huit moments de la foulée, le pied sur le ballon à chaque fois.
 - Empreinte de la graine 7 : `95968826`.
+
+### Le petit pont en vrai match, les lignes, ce qui ne faisait pas naturel (24/12/2026, au matin)
+
+« Regarde un peu tout ce qui [n']est [pas] naturel dans le jeu […] quand on accélère avec le ballon […] s'il manque des trucs à régler »
+(Bola, vocal, 23/12, 22 h 58).
+
+- **Le petit pont** (`sim/pont.js`, l'en-tête fait référence). Il attend des jambes ouvertes (`ouvreBientot`, `jambesOuvertes`) ; si le défenseur
+  recule ou se ferme, le porteur feinte d'abord de l'épaule (`j.epauleFeinte`, dessinée par `rendu/animateur.js`) et le défenseur mord (`mord`,
+  `sim/elimine.js`) : un pied part, l'autre reste, la balle passe entre les deux. Il ferme ses jambes derrière elle (`referme`). Après 0,6 s sans
+  ouverture, c'est le grand pont. Dans les fiches de réaction, `bassin` dit quelle part de la penche vient du bassin (0,3 sans rien dire) :
+  sans lui, un défenseur cassé en deux s'asseyait par terre.
+- **Près d'une ligne, il la longe** (`longerLigne`, `sim/gestes.js`, `JEU.regul.ligne`) : le stick poussé vers la ligne, il freine à temps pour s'arrêter avec
+  sa balle à 45 cm d'elle, et sa course se couche le long. Un contrôle dessiné ou non reste dedans, son rebond compris (`garderDedans`,
+  `controlerDedans`). Rien ne change dans la rue, où il y a des murs. `LX`, `DEDANS` (`sim/constantes.js`) suivent le terrain choisi.
+- **La balle poussée en fin de percée** : il court derrière elle à sa vitesse tant qu'elle file (`suivre`, `j.suit`, `j.cdV`), au lieu de reprendre son trot et
+  de la laisser partir. Une touche pour s'arrêter s'annule s'il repart.
+- **La balle qui retombe d'un contrôle** de la cuisse ou de la poitrine : il court sous elle (`suivreChute`), et rien ne l'en détourne tant qu'elle est en
+  l'air (`retombe`). `amortir` ne pose plus `j.conduit` : ce mot fige son pas jusqu'à la prochaine touche, il ne doit servir qu'à une balle au sol.
+- **Une balle rapide se contrôle** : plus vite que `JEU.aimant.vPrise` (3,5 m/s) vers lui, elle ne lui est plus donnée sans geste. Une tête envoyée à plus de
+  3 m/s d'écart est une balle à tout le monde.
+- **La balle est derrière lui** (à 1,4 m ou plus) : un joueur de l'ordinateur va d'abord la chercher (`conduire`, `sim/ia.js`), au lieu de faire demi-tour sans elle.
+- **Lever le pied** (`ralentir`, `CORPS.leve`, `sim/corps.js`) : de la pointe au trot, il perd 6,5 m/s par seconde ; il ne plante ses appuis (16) que pour
+  marcher, s'arrêter ou couper sa course.
+- **Sortir de sa garde** (`repartir`, `DE_DOS`, `sim/corps.js`) : il reculait face au jeu et part ailleurs, il freine et pousse tout droit. Il passait par le
+  demi-tour d'un coureur et faisait un tour complet sur lui-même.
+- **Le bon pied** (`CROISE`, `piedPour`, `sim/gestes.js`) : une touche sur six se faisait avec la jambe opposée, croisée loin devant l'autre. Le pied se
+  choisit maintenant depuis son corps tel qu'il sera au contact (il s'ouvre déjà vers où il tourne, `ouvert`) : passer l'axe de plus de 20 cm coûte
+  un peu d'attente, un dixième de seconde au plus pour que le virage reste vif. Même règle pour la balle qui retombe et celle qu'il protège.
+- **Un dribble qui se prépare** (`pasDribble`, `sim/dribbles.js`) : il garde l'allure de sa balle. Il ralentissait pendant qu'elle filait, et un crochet
+  extérieur lancé à pleine vitesse partait avec le pied dans le ballon.
+- **Le tacle glissé** (`lancerGlisse`, `sim/tacles.js`) : il cherche le premier instant où sa semelle atteint la balle. De face, elle vient aussi vite que
+  lui : l'ancien calcul sautait d'un instant à l'autre et visait un demi-mètre à côté, une fois sur quatre.
+- **Un corps au sol arrête la balle** (`balleCorps`, `sim/contacts.js`, `BALLE_CORPS.glisse`) : une glissade manquée, un joueur tombé ou qui se relève.
+  Conduite, elle leur passait au travers.
+- **Les bras du sprint** (`COUREUR`, `rendu/demarche.js`) : le coude s'ouvre quand la main descend, se referme quand elle monte, et ne passe plus sous
+  70° : les poings montaient devant la bouche.
+- **Les miettes** (`rendu/miettes.js`) remplacent l'onde blanche au sol de l'accélération et de la charge : freiner, couper sa course ou tacler arrache quelques
+  miettes de caoutchouc et de fibre, en un seul appel de dessin. Aucune sur un terrain vu de loin : sous un pixel et demi, elles s'effacent.
+- **Mesuré**, contre la version d'avant : petit pont en vrai match repris derrière le défenseur 78 fois sur 100 (31 avant, 80 essais) ; course vers une ligne
+  balle au pied, 0 sortie sur 48 (38 avant) ; balle à plus de 1,15 m de celui qui la conduit, 0,6 s par match (2,1 avant) ; coups de frein
+  brusques sans raison, 6 par minute (16 avant). Demi-tour en plein sprint, balle au pied : gardée 24 fois sur 24, comme avant. Pied qui passe l'axe
+  du corps de plus de 22 cm : 9 % des touches (17 avant), virage à 90° en 0,60 s comme avant. Tacle glissé de face : la balle 40 fois sur 40 (30 avant).
+- Empreinte de la graine 7 : `57922720`.
 
 ## Départs, freinages, changements d'appui, foulée (22/12/2026)
 

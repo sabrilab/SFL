@@ -740,12 +740,14 @@ export function creerAnimateur(perso, { gardien = false, reduit = false, versMon
     let choc = 0; const A = e.appui;
     if (A && A.age < 0.35) choc = -(A.x * cv - A.z * sv) * 13 * DEG * clamp(A.f, 0, 1) * (1 - A.age / 0.35);
     choc = ressort(etat, 'bC', choc, dt, 12);
+    // (24/12) l'appel d'un petit pont : tout le haut du corps part d'un côté, l'épaule basse, comme s'il y allait, et revient d'un coup de l'autre
+    const Ap = e.appel, fe = Ap || etat.fe ? ressort(etat, 'fe', Ap && debout ? Ap.c * (Ap.age < 0.14 ? 1 : Ap.age < 0.34 ? -0.45 : 0) : 0, dt, 24) * (1 - W) : 0;
     if (Ct) choc = choc * (1 - Ct.k) - Ct.penche;
     if (elanP.neuf) etat.lacetSol = 0; // (l'inertie tient déjà l'écart de cap)
     corps.rotation.y = debout ? angle(capV - e.cap) : (etat.lacetSol = (etat.lacetSol ?? 0) * Math.exp(-dt / 0.06));
     if (debout) etat.lacetSol = corps.rotation.y;
     corps.rotation.x = bascule * amp;
-    corps.rotation.z = (roule + choc) * amp;
+    corps.rotation.z = (roule + choc - 7 * DEG * fe) * amp;
     // (22/12) au contact d'un autre joueur, le buste ne se penche que de la place qu'il y a entre eux : les épaules se
     // touchent, les corps ne se traversent plus (chacun poussait vers l'autre de 17°, les bassins l'un dans l'autre)
     {
@@ -759,7 +761,7 @@ export function creerAnimateur(perso, { gardien = false, reduit = false, versMon
     }
     // (les appuis forts se prennent genoux pliés : le corps se tasse jusqu'à 6 cm)
     // (et il se ramasse quand un dribble se prépare)
-    const tasse = ressort(etat, 'ts', Math.max(E.assis, e.prepa ? 0.04 : 0, e.arme != null ? 0.045 : 0, CHOC.genoux * hM, Ct ? Ct.bas : 0) * kG * kD, dt, 13);
+    const tasse = ressort(etat, 'ts', Math.max(E.assis, e.prepa ? 0.04 : 0, 0.07 * Math.abs(fe), e.arme != null ? 0.045 : 0, CHOC.genoux * hM, Ct ? Ct.bas : 0) * kG * kD, dt, 13);
     corps.position.y = 0.07 * redresse0 - tasse;
     if (gardien && diag.etat === 'gardien') {
       // (23/12) le relevé du gardien : la capture se déplace, la simulation aussi ; le bassin reste à l'aplomb de la sienne
@@ -796,8 +798,8 @@ export function creerAnimateur(perso, { gardien = false, reduit = false, versMon
     const Vu = yeux ? yeux.viser(e, capV, s, dt, 1.6 * (perso.taille ?? 1)) : null, kY = !Vu || !debout ? 0 : YEUX_LIBRES.has(diag.etat) ? 1 : 1 - W, ouvre = Vu ? Vu.epaules * kY * amp : 0;
     // les épaules devancent le bassin dans un demi-tour
     const devance = debout ? clamp(angle(e.cap - capV), -50 * DEG, 50 * DEG) * kG : 0;
-    const dos = dosV * amp + poitrine * amp + clamp(hAv, -0.45, 0.7) * amp, flanc = clamp(hCote, -0.5, 0.5) * amp;
-    for (const o of [os.spine, os.spine1]) if (o) { tournerMonde(o, lateral, dos * 0.5); if (Math.abs(flanc) > 0.005) tournerMonde(o, avant, -flanc * 0.5); if (Math.abs(devance) > 0.01) tournerMonde(o, haut, devance * 0.3); if (Math.abs(ouvre) > 0.005) tournerMonde(o, haut, ouvre * 0.5); if (kA > 0.002) { tournerMonde(o, lateral, 4 * DEG * kA); tournerMonde(o, haut, cA * 8 * DEG * kA); } if (kV > 0.002) { tournerMonde(o, lateral, (tV ? 8 : 2) * DEG * kV * amp); tournerMonde(o, haut, (tV ? -cV * 9 : lV * 8) * DEG * kV * amp); } }
+    const dos = dosV * amp + poitrine * amp + clamp(hAv, -0.45, 0.7) * amp, flanc = clamp(hCote + 0.3 * fe, -0.5, 0.5) * amp, feinte = 0.3 * fe * amp;
+    for (const o of [os.spine, os.spine1]) if (o) { tournerMonde(o, lateral, dos * 0.5); if (Math.abs(flanc) > 0.005) tournerMonde(o, avant, -flanc * 0.5); if (Math.abs(devance) > 0.01) tournerMonde(o, haut, devance * 0.3); if (Math.abs(ouvre + feinte) > 0.005) tournerMonde(o, haut, (ouvre + feinte) * 0.5); if (kA > 0.002) { tournerMonde(o, lateral, 4 * DEG * kA); tournerMonde(o, haut, cA * 8 * DEG * kA); } if (kV > 0.002) { tournerMonde(o, lateral, (tV ? 8 : 2) * DEG * kV * amp); tournerMonde(o, haut, (tV ? -cV * 9 : lV * 8) * DEG * kV * amp); } }
     const Cg = posture(e, W);
     if (Cg) {
       const k = Cg.envB * amp;
@@ -824,7 +826,7 @@ export function creerAnimateur(perso, { gardien = false, reduit = false, versMon
     if (kY > 0.002) yeux.poser(0.92 * kY, avant, 0.25 * corps.rotation.z + (allure ? allure.D.nuque * DEG : 0), allure ? (0.6 * allure.D.tete + 4 * (e.las ?? 0)) * DEG : 0);
     // les bras s'écartent pour l'équilibre : celui de l'extérieur dans un virage, les deux au freinage
     const bg = ressort(etat, 'bg', E.gauche * kG * kD, dt, 11), bd = ressort(etat, 'bd', E.droite * kG * kD, dt, 11);
-    const bH = Math.min(0.75, CHOC.bras * hM);
+    const bH = Math.min(0.75, CHOC.bras * hM + 0.4 * Math.abs(fe));
     if (os.leftarm && bg + bH > 0.01) tournerMonde(os.leftarm, avant, (bg + bH) * amp);
     if (os.rightarm && bd + bH > 0.01) tournerMonde(os.rightarm, avant, -(bd + bH) * amp);
     if (kA > 0.002) {

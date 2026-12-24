@@ -21,6 +21,8 @@ import { creerFlux } from '../sim/hasard.js';
 const DEG = Math.PI / 180, TAU = 2 * Math.PI;
 const borne = (x, a, b) => (x < a ? a : x > b ? b : x);
 const lisse = (x) => { const u = borne(x, 0, 1); return u * u * (3 - 2 * u); };
+/** x tel quel jusqu'à a, puis de plus en plus retenu : il n'atteint jamais b. */
+const retenu = (x, a, b) => (x < a ? x : a + (b - a) * (1 - Math.exp(-(x - a) / (b - a))));
 
 // Ce qui se règle (degrés, ou facteur quand on le dit) :
 //   bras    facteur : l'ampleur du balancier          coude    + plus fermé, les mains hautes ; − les mains basses
@@ -76,6 +78,14 @@ export const demarcheNeutre = () => ({ facon: 'capture', ...NEUTRE, cote: 0, cou
 // Où sont les bras en moyenne dans chaque allure (degrés, repère du corps : le bras gauche et le droit vers l'avant). Relevé sur les captures.
 const MOYENNES = { pret: [0, 0], repos: [0, 0], marche: [1, -4], trot: [-21, -21], allure: [-21, -7], run: [-31, -39], sprint: [-31, -39], start: [-41, -37], drib: [-22, -24], back: [-10, -1], strafe_l: [-4, -12], strafe_r: [7, -24] };
 
+// (24/12) Les bras d'un coureur lancé. La capture du départ, qui sert aussi au sprint, garde les coudes pliés à 105° du début à la fin : un poing
+// devant la bouche, l'autre collé aux côtes, un boxeur ; les façons qui serrent les coudes allaient jusqu'à la butée (132°) la moitié du temps.
+// Un vrai bras s'ouvre quand il redescend (l'avant-bras, lourd, traîne derrière le coude), se referme en remontant, et la main s'arrête au menton.
+//   ouvre (°) : ce que le coude s'ouvre au plus vite de la descente ; descente : à quelle part de la foulée elle commence, à gauche, à droite
+//   plie, devant (°) : où le coude, puis le bras vers l'avant, commencent à être retenus, et ce qu'ils ne passent pas
+//   dehors (°) : la main qui monte passe devant son épaule, pas devant la bouche
+const COUREUR = { ouvre: 30, descente: [0.22, 0.72], plie: [94, 114], devant: [8, 27], dehors: 17 };
+
 /**
  * Ce qui pose la démarche D sur un corps déjà posé par ses captures. maj(I) : I.k, la part de la course dans la pose (0 → 1) ; I.w, le
  * poids des allures ; I.s, la vitesse (m/s) ; I.phase, la foulée (0 : le pied gauche se pose) ; I.balle (0 → 1) ; I.las (0 → 1) ;
@@ -106,20 +116,24 @@ export function creerDemarche(perso, D) {
     if (p > 0) { mg /= p; md /= p; }
 
     // ── les bras ──
+    const lance = lisse((I.s - 4.4) / 2);
     for (const A of membres) {
       ici(A.ha, a); ici(A.av, b); ici(A.ma, c); u.copy(b).sub(a).normalize(); v.copy(c).sub(b).normalize();
       const devant = Math.atan2(u.dot(F), -u.dot(H)), gain = (D.bras * (1 + A.sg * D.cote) * vie * (1 - 0.18 * las) - 1) * va;
-      const plus = borne(gain * (devant - (A.i ? md : mg) * DEG), -26 * DEG, 24 * DEG), monte = D.hausse * tenue * k * DEG;
+      const va0 = devant + borne(gain * (devant - (A.i ? md : mg) * DEG), -26 * DEG, 24 * DEG), monte = D.hausse * tenue * k * DEG;
+      const plus = va0 + (retenu(va0, COUREUR.devant[0] * DEG, COUREUR.devant[1] * DEG) - va0) * lance - devant;
       if (A.ep && D.hausse) { qr.identity(); rot(F, A.sg * monte); tourner(A.ep); }
       qr.identity();
-      rot(u, A.sg * D.rentre * (0.35 + 0.65 * court) * k * DEG);
+      rot(u, A.sg * (D.rentre * (0.35 + 0.65 * court) - COUREUR.dehors * lance * lisse((devant + 20 * DEG) / (45 * DEG))) * k * DEG);
       rot(L, -plus * k);
       rot(F, A.sg * ((D.ecart * tenue + 2.5 * las) * k * DEG - 0.8 * monte));
       tourner(A.ha);
       // le coude, dans le plan du bras plié (tendu, il plie vers l'avant)
       n.crossVectors(u, v); const plie = Math.asin(borne(n.length(), 0, 1)), vrai = u.dot(v) < 0 ? Math.PI - plie : plie;
       n.addScaledVector(L, -0.12).normalize();
-      const coude = borne(vrai + (D.coude + A.sg * D.coudeCote) * (0.22 + 0.78 * court) * DEG, 7 * DEG, 132 * DEG) - vrai;
+      const traine = COUREUR.ouvre * lance * Math.max(0, Math.sin(TAU * (I.phase - COUREUR.descente[A.i])));
+      const veut = borne(vrai + ((D.coude + A.sg * D.coudeCote) * (0.22 + 0.78 * court) - traine) * DEG, 7 * DEG, 132 * DEG);
+      const coude = veut + (retenu(veut, COUREUR.plie[0] * DEG, COUREUR.plie[1] * DEG) - veut) * va - vrai;
       qr.identity(); rot(n, coude * k); tourner(A.av);
     }
 

@@ -10,8 +10,8 @@
 //     s'élargit quand il monte. Les joueurs ne projettent toujours pas d'ombre calculée (trop cher en mouvement).
 //   - L'HERBE QUI MARQUE (creerMarques) : une toile 256 × 160 (12,5 cm par pixel) posée sur le gazon (repère du jeu, 20 × 32 m), où l'on
 //     peint à la volée la trace d'un corps qui glisse (bassin à moins de 40 cm du sol qui avance : tacle glissé, glissade
-//     de joie, chute lancée) — herbe couchée plus claire bordée de terre — et la griffure d'un appui fort. Tout s'efface
-//     en 20 s. La toile n'est renvoyée à la carte graphique que lorsqu'elle change (au plus 2 fois par seconde ; l'effacement, une fois toutes les 4 s).
+//     de joie, chute lancée) : herbe couchée plus claire, bordée de sombre. Tout s'efface en 20 s (ce qu'un appui fort arrache au
+//     synthétique : rendu/miettes.js). La toile n'est renvoyée à la carte graphique que lorsqu'elle change (au plus 2 fois par seconde ; l'effacement, une fois toutes les 4 s).
 //   - LE FILET DU BUT (creerFilet ; bola-app#32, lot C : « des vrais filets, un vrai maillage très construit », avant :
 //     les 16 triangles du plateau redécoupés, une onde dans le shader à chaque choc) : un vrai filet, construit sur le
 //     cadre des tubes du but (toit incliné, fond incliné, deux côtés ; sim/constantes.js BUT_COIN), tendu à la barre,
@@ -122,7 +122,7 @@ export function creerOmbres(parent, n) {
         }
         formeOmbres(h, pg, pd, tete, forme);
         const B = (bassins[n] ??= { x: 0, y: 0, z: 0 }); B.x = h.x; B.y = h.y; B.z = h.z;
-        const bas = pg.y <= pd.y ? pg : pd, Pd = (pieds[n] ??= { x: 0, z: 0, ang: 0 }); Pd.x = bas.x; Pd.z = bas.z; Pd.ang = Math.atan2(bas.ax, bas.az);
+        const bas = pg.y <= pd.y ? pg : pd, Pd = (pieds[n] ??= { x: 0, y: 0, z: 0, ang: 0 }); Pd.x = bas.x; Pd.y = bas.y; Pd.z = bas.z; Pd.ang = Math.atan2(bas.ax, bas.az);
         poser(i, forme[0], forme[1], forme[2], forme[3], forme[4], forme[5], 0);
         poser(i + 1, forme[6], forme[7], forme[8], forme[9], forme[10], forme[11], 0.001);
         poser(i + 2, forme[12], forme[13], forme[14], forme[15], forme[16], forme[17], 0.001);
@@ -179,24 +179,15 @@ export function creerMarques(parent) {
     g.strokeStyle = `rgba(205, 222, 176, ${0.2 * T.force})`; g.lineWidth = 0.26 * echelle; g.beginPath(); g.moveTo(x0, y0); g.lineTo(x1, y1); g.stroke();
     sale = true;
   }
-  function crampons(x, z, ang) {
-    // l'appui fort : l'herbe arrachée sous le pied, une petite griffure dans l'axe du pied (20 × 9 cm)
-    const [px, py] = versPx(x, z);
-    g.save(); g.translate(px, py); g.rotate(Math.atan2(Math.cos(ang), Math.sin(ang)));
-    g.fillStyle = 'rgba(52, 40, 24, 0.22)'; g.beginPath(); g.ellipse(0, 0, 0.1 * echelle, 0.045 * echelle, 0, 0, Math.PI * 2); g.fill();
-    g.restore();
-    sale = true;
-  }
   return {
     objet: o,
-    /** une image : t en secondes de jeu ; vus, leurs bassins (repère du jeu) lus par l'appelant ; appuis : [{x,z,ang}] */
-    maj(t, bassins, appuis) {
+    /** une image : t en secondes de jeu ; vus, leurs bassins (repère du jeu) lus par l'appelant */
+    maj(t, bassins) {
       for (let i = 0; i < bassins.length; i++) {
         const e = (etats[i] ??= {});
         const T = bassins[i] ? traceGlisse(e, bassins[i], t) : null;
         if (T) { trait(T); derniere = t; }
       }
-      for (const A of appuis) { crampons(A.x, A.z, A.ang); derniere = t; }
       // l'effacement : 60 % de l'opacité retirés toutes les 4 s (multiplicatif : 1 % au bout de 20 s)
       if (t - efface >= 4 && t - derniere < Mq.vie + 4) {
         efface = t;
@@ -210,59 +201,6 @@ export function creerMarques(parent) {
     /** la toile renvoyée tout de suite (le banc de captures, qui fait des pas exacts entre deux images) */
     envoyer() { tex.needsUpdate = true; sale = false; },
     liberer() { geo.dispose(); tex.dispose(); mat.dispose(); o.removeFromParent(); },
-  };
-}
-
-// ─────────────────────────── les impacts de l'élan ───────────────────────────
-// L'ÉLAN (creerImpacts) : une onde blanche au sol qui s'ouvre et s'efface (départ d'une percée, charge qui emporte la
-// balle, frappe surpuissante), et le sillage de la balle surpuissante (des points blancs qui s'éteignent derrière elle).
-// La caméra ne bouge pas pour autant : l'impact est porté par le terrain, la balle, la manette et le son.
-export const IMPACTS = { ondes: 6, vie: 0.45, points: 18, viePoint: 0.32, sillage: 0.9 };
-/** Le rayon (m) et l'opacité d'une onde d'âge a (s), de force f (0..1). Pur. */
-export function ondeImpact(a, f, I = IMPACTS) {
-  const u = clamp(a / I.vie, 0, 1), k = 1 - (1 - u) * (1 - u) * (1 - u);
-  return { r: 0.35 + (1.3 + 1.9 * f) * k, o: (0.35 + 0.5 * f) * (1 - u) * (1 - u) };
-}
-export function creerImpacts(parent) {
-  const I = IMPACTS;
-  const gOnde = new THREE.RingGeometry(0.93, 1, 64).rotateX(-Math.PI / 2);
-  const ondes = Array.from({ length: I.ondes }, () => {
-    const o = new THREE.Mesh(gOnde, new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0, depthWrite: false }));
-    o.visible = false; o.renderOrder = 2; o.position.y = 0.045; parent.add(o);
-    return { o, t0: -9, f: 0 };
-  });
-  const gPoint = new THREE.SphereGeometry(0.1, 10, 8);
-  const points = Array.from({ length: I.points }, () => {
-    const o = new THREE.Mesh(gPoint, new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0, depthWrite: false }));
-    o.visible = false; parent.add(o);
-    return { o, t0: -9 };
-  });
-  let prochaine = 0, prochain = 0, sillageFin = -9, dernierPoint = -9;
-  return {
-    /** une onde au sol en (x, z), à l'heure de jeu t, de force f (0..1) */
-    onde(t, x, z, f = 0.6) { const O = ondes[prochaine]; prochaine = (prochaine + 1) % ondes.length; O.t0 = t; O.f = f; O.o.position.x = x; O.o.position.z = z; },
-    /** la balle laisse un sillage jusqu'à t + IMPACTS.sillage */
-    sillage(t) { sillageFin = t + I.sillage; },
-    /** une image : l'heure de jeu, la balle telle qu'elle est montrée */
-    maj(t, b) {
-      if (t < dernierPoint - 1) { sillageFin = -9; dernierPoint = -9; for (const O of ondes) O.t0 = -9; for (const P of points) P.t0 = -9; } // (un nouveau match)
-      for (const O of ondes) {
-        const a = t - O.t0, vu = a >= 0 && a < I.vie;
-        O.o.visible = vu;
-        if (vu) { const w = ondeImpact(a, O.f); O.o.scale.set(w.r, 1, w.r); O.o.material.opacity = w.o; }
-      }
-      if (t < sillageFin && t - dernierPoint >= 1 / 70) {
-        const P = points[prochain]; prochain = (prochain + 1) % points.length;
-        P.t0 = t; P.o.position.set(b.x, b.y, b.z); dernierPoint = t;
-      }
-      for (const P of points) {
-        const a = t - P.t0, vu = a >= 0 && a < I.viePoint;
-        P.o.visible = vu;
-        if (vu) { const u = 1 - a / I.viePoint; P.o.material.opacity = 0.55 * u * u; P.o.scale.setScalar(0.35 + 0.65 * u); }
-      }
-    },
-    vider() { sillageFin = -9; for (const O of ondes) { O.t0 = -9; O.o.visible = false; } for (const P of points) { P.t0 = -9; P.o.visible = false; } },
-    liberer() { gOnde.dispose(); gPoint.dispose(); for (const O of ondes) { O.o.material.dispose(); O.o.removeFromParent(); } for (const P of points) { P.o.material.dispose(); P.o.removeFromParent(); } },
   };
 }
 

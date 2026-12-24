@@ -641,7 +641,7 @@ export function creerCorpsFigure(perso, versMonde3) {
       P.x = 0; P.z = 0;
       const tourneB = c * piste(F.tourneB, t) * DEG, roulis = AMPLE.roulis * c * piste(F.roulis, t) * DEG * amp, penche = AMPLE.penche * (piste(F.penche, t) || 9) * DEG;
       P.bl = suivre(R, 'bl', -9 * DEG * pas, dt, 22);
-      P.bt = suivre(R, 'bt', BASE.bassin + 0.3 * (penche - 13 * DEG), dt, 20);
+      P.bt = suivre(R, 'bt', BASE.bassin + (F.bassin ?? 0.3) * (penche - 13 * DEG), dt, 20); // (F.bassin : 0.3, le dos se plie ; plus, c'est aux hanches)
       P.br = suivre(R, 'br', 0.3 * roulis, dt, 20);
       P.tl = suivre(R, 'tl', AMPLE.epaules * c * piste(F.epaules, t) * DEG * amp + 9 * DEG * pas, dt, 17);
       P.tt = suivre(R, 'tt', penche + 3 * DEG, dt, 18);
