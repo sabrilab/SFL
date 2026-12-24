@@ -395,6 +395,28 @@ function encoler(g) {
   for (let i = 0; i < n; i++) { const x = P.getX(i), y = P.getY(i), z = P.getZ(i); if (y < 1.33 || Math.abs(x) > 0.17) continue; let m = 0.25; for (const [ax, ay, az, dx, dy, dz, l] of S) { const t = Math.min(1, Math.max(0, ((x - ax) * dx + (y - ay) * dy + (z - az) * dz) / l)), u = x - ax - t * dx, v = y - ay - t * dy, w = z - az - t * dz, d = u * u + v * v + w * w; if (d < m) m = d; } C[i * 2 + 1] = Math.sqrt(m) * 10; }
   g.setAttribute('aOmbre', new THREE.BufferAttribute(C, 2)); return g;
 }
+/**
+ * (24/12, « la modélisation ») La forme polie là où poids(x, y, z) le demande : les creux et les arêtes se fondent sans que le volume rentre
+ * (un pas en dedans, un pas en dehors), puis la lumière suit. Une fois par carrure, au chargement.
+ */
+function polir(g, poids, tours = 6, lumiere = 3) {
+  const P = g.attributes.position, N = g.attributes.normal, I = g.index.array, n = P.count, vus = new Map(), meme = new Int32Array(n), W = new Float32Array(n), V = new Map(), cote = new Map();
+  for (let i = 0; i < n; i++) { const k = `${Math.round(P.getX(i) * 2e4)},${Math.round(P.getY(i) * 2e4)},${Math.round(P.getZ(i) * 2e4)}`; if (!vus.has(k)) vus.set(k, i); meme[i] = vus.get(k); W[i] = poids(P.getX(i), P.getY(i), P.getZ(i)); }
+  const lier = (a, b) => { if (W[a] <= 0) return; if (!V.has(a)) V.set(a, new Set()); V.get(a).add(b); };
+  for (let t = 0; t < I.length; t += 3) for (let k = 0; k < 3; k++) { const a = meme[I[t + k]], b = meme[I[t + (k + 1) % 3]]; if (a === b) continue; lier(a, b); lier(b, a); if (W[a] > 0 || W[b] > 0) { const c = a < b ? a * n + b : b * n + a; cote.set(c, (cote.get(c) ?? 0) + 1); } }
+  const bord = new Set(); for (const [c, m] of cote) if (m === 1) { bord.add(Math.floor(c / n)); bord.add(c % n); } // (un bord libre, col ou ourlet, reste où il est)
+  const L = [...V].filter(([i]) => !bord.has(i)).map(([i, v]) => [i, [...v]]), B = new Float32Array(L.length * 3);
+  const passe = (A, f) => { L.forEach(([i, v], q) => { for (let c = 0; c < 3; c++) { let m = 0; for (const j of v) m += A.getComponent(j, c); B[q * 3 + c] = A.getComponent(i, c) + (m / v.length - A.getComponent(i, c)) * f * W[i]; } }); L.forEach(([i], q) => A.setXYZ(i, B[q * 3], B[q * 3 + 1], B[q * 3 + 2])); };
+  const Q = new THREE.BufferAttribute(new Float32Array(n * 3), 3); for (let i = 0; i < n; i++) Q.setXYZ(i, N.getX(meme[i]), N.getY(meme[i]), N.getZ(meme[i]));
+  for (let t = 0; t < tours; t++) { passe(P, 0.55); passe(P, -0.57); }
+  for (let t = 0; t < lumiere; t++) passe(Q, 0.6);
+  const F = new Float32Array(n * 3); for (let i = 0; i < n; i++) { const j = meme[i], x = Q.getX(j), y = Q.getY(j), z = Q.getZ(j), l = Math.hypot(x, y, z) || 1; F[i * 3] = x / l; F[i * 3 + 1] = y / l; F[i * 3 + 2] = z / l; if (W[i] > 0 && j !== i) P.setXYZ(i, P.getX(j), P.getY(j), P.getZ(j)); }
+  for (let i = 0; i < n; i++) if (W[i] > 0) N.setXYZ(i, F[i * 3], F[i * 3 + 1], F[i * 3 + 2]); // (dans le même format, pour rester d'une pièce avec les jambes)
+  return g;
+}
+/** Le bras : la pointe du coude, le dos de la main et les doigts. Le maillot : la nuque et les épaules. */
+const POLI_BRAS = (x, y) => { const X = Math.abs(x); return y < 1.2 ? 0 : Math.max(lisse(X, 0.40, 0.44) * lisse(0.54 - X, 0, 0.04), 0.9 * lisse(X, 0.70, 0.74)); };
+const POLI_DOS = (x, y, z) => lisse(y, 1.27, 1.33) * lisse(-0.02 - z, 0, 0.03) * lisse(0.17 - Math.abs(x), 0, 0.04);
 /** (24/12) La jambe, du genou à la chaussure, mesurée sur ses images : le mollet plein, plus en arrière et en dehors, puis une cheville fine. La peau et la chaussette suivent ensemble. */
 const JAMBE = [[0.115, 1], [0.150, 0.90], [0.205, 0.85], [0.260, 0.93], [0.330, 1.06], [0.380, 1.07], [0.440, 1.01], [0.500, 1]];
 function galberJambe(p) {
@@ -407,7 +429,7 @@ function galberJambe(p) {
 const MONTE = 0.050;
 /** Une pièce du corps ou de la tenue, à la carrure du joueur (neuf tailles, gardées). */
 export function auGabarit(nom, g, carrure) {
-  const c = Math.round(carrure * 4) / 4; if (nom === 'crampons') return g; if (nom === 'bas') return memoire('bas-galbe', 120, () => deformer(g, (p) => { p[1] += MONTE * lisse(p[1], 0.24, 0.412); galberJambe(p); const h = 0.085 * lisse(p[1], 0.41, 0.455), s = p[0] < 0 ? -1 : 1; p[0] += (p[0] - s * 0.1275) * h; p[2] += (p[2] + 0.006) * h + (p[2] > 0 ? 0.0065 * lisse(p[1], 0.42, 0.452) : 0); })); return memoire(`c${nom}${c}`, 120, () => { const f = gabarit(c), d = deformer(g, nom === 'maillot' ? (p) => { serrerCol(p); f(p); tomber(p); } : nom === 'short' ? (p) => { f(p); resserrer(p); } : nom === 'jambe' ? (p) => { f(p); galberJambe(p); } : f); return nom === 'short' ? devantDroit(d) : nom === 'maillot' ? encoler(d) : d; });
+  const c = Math.round(carrure * 4) / 4; if (nom === 'crampons') return g; if (nom === 'bas') return memoire('bas-galbe', 120, () => deformer(g, (p) => { p[1] += MONTE * lisse(p[1], 0.24, 0.412); galberJambe(p); const h = 0.085 * lisse(p[1], 0.41, 0.455), s = p[0] < 0 ? -1 : 1; p[0] += (p[0] - s * 0.1275) * h; p[2] += (p[2] + 0.006) * h + (p[2] > 0 ? 0.0065 * lisse(p[1], 0.42, 0.452) : 0); })); return memoire(`c${nom}${c}`, 120, () => { const f = gabarit(c), d = deformer(g, nom === 'maillot' ? (p) => { serrerCol(p); f(p); tomber(p); } : nom === 'short' ? (p) => { f(p); resserrer(p); } : nom === 'jambe' ? (p) => { f(p); galberJambe(p); } : f); return nom === 'short' ? devantDroit(d) : nom === 'maillot' ? encoler(polir(d, POLI_DOS, 14, 10)) : nom === 'bras' ? polir(d, POLI_BRAS) : d; });
 }
 /** De combien les épaules s'écartent (l'os du bras). */
 export const epaules = (carrure) => 1 + (carrure > 0 ? 0.05 : 0.04) * Math.round(carrure * 4) / 4;
