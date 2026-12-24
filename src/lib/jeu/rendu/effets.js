@@ -26,6 +26,7 @@
 //     (sim/ballon.js) : le filet affiché suit la balle, et la balle suit le filet de la simulation.
 import * as THREE from 'three';
 import { LB, BUT_DL, BUT_H, BUT_P, BUT_COIN, BALLON } from '../sim/constantes.js';
+import { carreaux } from './pelouse.js';
 
 const clamp = THREE.MathUtils.clamp;
 
@@ -160,7 +161,7 @@ export function creerMarques(parent) {
   const c = document.createElement('canvas'); c.width = Mq.px; c.height = Mq.py;
   const g = c.getContext('2d');
   const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
-  const geo = new THREE.PlaneGeometry(Mq.longueur, Mq.largeur).rotateX(-Math.PI / 2);
+  const geo = carreaux([-Mq.longueur / 2, Mq.longueur / 2], [-Mq.largeur / 2, Mq.largeur / 2]);
   // (la toile : u le long du terrain (z du jeu), v en travers (x du jeu))
   const mat = new THREE.MeshBasicMaterial({ map: tex, opacity: Mq.force, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
   const o = new THREE.Mesh(geo, mat);

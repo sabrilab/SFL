@@ -178,6 +178,19 @@ export const HERBES = {
   stade: { sombre: [0.034, 0.112, 0.026], clair: [0.118, 0.285, 0.066], use: [1.3, 1.12, 0.62] }, // le Stade BOLA : plus vif, plus jaune ; usé, il jaunit
 };
 
+/**
+ * Un sol plat en carreaux de deux mètres environ : X et Z, ses bords et ceux du trou (une liste croissante chacun) ; trou : ce qu'on n'y met pas.
+ * (25/12 : le terrain tenait en deux grands triangles. Quand un de ses coins arrivait pile à la hauteur de la caméra, une image sortait avec
+ * l'herbe étirée sur tout l'écran, devant les joueurs. Un petit carreau dans ce cas est sous le cadre : on ne le voit pas.)
+ */
+export function carreaux(X, Z, trou = null) {
+  const pas = (L) => L.slice(1).flatMap((b, i) => { const a = L[i], n = Math.max(1, Math.round((b - a) / 2)); return Array.from({ length: n }, (_, k) => a + ((b - a) * (k + 1)) / n); });
+  const x = [X[0], ...pas(X)], z = [Z[0], ...pas(Z)], pos = [], nor = [], uv = [], index = [], n = z.length;
+  for (const a of x) for (const b of z) { pos.push(a, 0, b); nor.push(0, 1, 0); uv.push((a - X[0]) / (X.at(-1) - X[0]), 1 - (b - Z[0]) / (Z.at(-1) - Z[0])); }
+  for (let i = 0; i + 1 < x.length; i++) for (let k = 0; k + 1 < n; k++) { const q = i * n + k; if (!trou?.((x[i] + x[i + 1]) / 2, (z[k] + z[k + 1]) / 2)) index.push(q, q + 1, q + n, q + 1, q + n + 1, q + n); }
+  return new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)).setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)).setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)).setIndex(index);
+}
+
 /** L'éclat à donner à des lampes posées en `places` pour que le centre du terrain reçoive `total` (une couleur linéaire). */
 export function eclatsPour(places, total) {
   let s = 0; for (const [x, y, z] of places) { const d2 = x * x + y * y + z * z; s += y / (d2 * Math.sqrt(d2)); }
@@ -214,7 +227,7 @@ export function creerPelouse({ lampes, eclats, ciel, ombres, fixe = null, pannea
   if (panneaux) { defines.PANNEAUX = 1; uniformes.tPans = { value: panneaux.textures }; uniformes.uPans = { value: panneaux.reperes }; }
   const matiere = (plus = {}) => new THREE.ShaderMaterial({ vertexShader: VERT, fragmentShader: FRAG, uniforms: uniformes, defines: { ...defines, ...plus }, fog: false });
   const groupe = new THREE.Group(); groupe.name = 'pelouse';
-  const plan = new THREE.PlaneGeometry(TL, Tl).rotateX(-Math.PI / 2);
+  const plan = carreaux([-TL / 2, TL / 2], [-Tl / 2, Tl / 2]);
   const sol = new THREE.Mesh(plan, matiere()); sol.name = 'plan_sol'; sol.position.y = HERBE; groupe.add(sol);
   let debout = null;
   if (couches > 0) {
@@ -224,9 +237,8 @@ export function creerPelouse({ lampes, eclats, ciel, ombres, fixe = null, pannea
   }
   let cadre = null;
   if (autour !== null) {
-    const f = new THREE.Shape([[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([x, z]) => new THREE.Vector2((x * CARTE.x) / 2, (z * CARTE.z) / 2)));
-    f.holes.push(new THREE.Path([[-1, -1], [-1, 1], [1, 1], [1, -1]].map(([x, z]) => new THREE.Vector2((x * TL) / 2, (z * Tl) / 2))));
-    cadre = new THREE.Mesh(new THREE.ShapeGeometry(f).rotateX(-Math.PI / 2), new THREE.ShaderMaterial({ vertexShader: VERT, fragmentShader: FRAG_AUTOUR, uniforms: { tOmbres: ombres }, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -8, polygonOffsetUnits: -16 }));
+    const bords = (c, t) => [-c / 2, -t / 2, t / 2, c / 2];
+    cadre = new THREE.Mesh(carreaux(bords(CARTE.x, TL), bords(CARTE.z, Tl), (x, z) => Math.abs(x) < TL / 2 && Math.abs(z) < Tl / 2), new THREE.ShaderMaterial({ vertexShader: VERT, fragmentShader: FRAG_AUTOUR, uniforms: { tOmbres: ombres }, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -8, polygonOffsetUnits: -16 }));
     cadre.position.y = autour; cadre.name = 'ombres_autour'; cadre.renderOrder = 1; groupe.add(cadre);
   }
   return {
