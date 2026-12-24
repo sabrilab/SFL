@@ -140,7 +140,7 @@ void main() {
   // la lumière
   vec4 ombre = ombresAu( p );
 #ifdef FIXE
-  ombre.r = min( ombre.r, texture2D( tFixe, p / vec2( ${CARTE.x.toFixed(1)}, ${CARTE.z.toFixed(1)} ) + 0.5 ).r );
+  ombre.r = min( ombre.r, texture2D( tFixe, vec2( p.x, - p.y ) / vec2( ${CARTE.x.toFixed(1)}, ${CARTE.z.toFixed(1)} ) + 0.5 ).r ); // (vue de dessus, la carte a son haut du côté de z < 0)
 #endif
   float bord = min( ${(TL / 2).toFixed(1)} - a.x, ${(Tl / 2).toFixed(1)} - a.y );
   vec3 lum = uCiel * mix( 0.62, 1.0, smoothstep( 0.0, 0.7, bord ) ), eclat = vec3( 0.0 );

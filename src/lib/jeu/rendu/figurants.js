@@ -176,7 +176,7 @@ export async function creerFigurants({ scene, qualite = "jeuTel", reduit = false
       case "capte": if (e.tir) moment("parade", eq(e.j)); break;
       case "poteau": if (tireur != null && M.t - tTir < 3) moment("poteau", 1 - tireur); break;
       case "hors": if (tireur != null && M.t - tTir < 2.5 && e.genre !== "touche") { moment("rate", 1 - tireur); tireur = null; } break;
-      case "petitPont": if (!e.passe) moment("pont", eq(e.j)); break;
+      case "petitPont": if (e.passe) moment("pont", eq(e.j)); break;
       case "sombrero": moment("pont", eq(e.j)); break;
       case "trompe": case "charge": if (M.t - tGeste > 5) { tGeste = M.t; moment("geste", eq(e.j)); } break;
       case "faute": moment("faute", eq(e.o)); break;

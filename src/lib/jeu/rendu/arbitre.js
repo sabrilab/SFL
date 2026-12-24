@@ -275,5 +275,7 @@ export async function creerArbitre({ scene, reduit = false } = {}) {
     if (age > 0.4 && age < 1 && !S.signale) { S.signale = true; annoncer('arbBut', { vers: versPoint(0, 0), force: 5 }); }
     avancer(dt, camera);
   }
-  return { groupe, perso, evenement, maj, revoir, corps: J, vu, liberer() { groupe.removeFromParent(); taches.im.removeFromParent(); perso.liberer(); } };
+  /** (23/12) Pendant l'écran « Dribbles », il n'est pas là. */
+  function montrer(oui) { groupe.visible = oui; taches.im.visible = oui; }
+  return { groupe, perso, evenement, maj, revoir, montrer, corps: J, vu, liberer() { groupe.removeFromParent(); taches.im.removeFromParent(); perso.liberer(); } };
 }

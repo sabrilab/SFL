@@ -14,7 +14,8 @@
 //   - Habillage : l'avant-match au plateau (6,6 s, la durée de l'intro) : le lieu, les compositions des Noirs puis des
 //     Blancs en cartes, le duel (ta carte contre celle d'en face), le coup d'envoi ;
 //   - BandeauScore : le tableau de la télé en haut (Noirs, Blancs, le temps), et ce qui se passe en jeu dans une
-//     languette qui sort de son côté (un arrêt, un poteau, la dernière minute), quelques secondes, sans couvrir le jeu ;
+//     languette qui sort de son côté (un arrêt, un poteau, la dernière minute, et depuis le 24/12 ton dribble quand il a
+//     pris le défenseur), quelques secondes, sans couvrir le jeu ;
 //   - TiersBut : le bas de l'écran pendant la célébration : la carte du buteur, son nom, la minute, la passe décisive ;
 //   - Ralenti : l'habillage du ralenti du but : un volet au début, « Ralenti » dans un coin, les deux cartes du duel
 //     (le buteur, le gardien battu) dans les coins du haut ;
@@ -28,6 +29,7 @@
 import { createContext, useContext, useEffect, useState, type CSSProperties } from "react";
 import { BolaCard } from "@/components/sfl/bola-card";
 import { cn } from "@/lib/utils";
+import { titreDe } from "@/lib/jeu/entrees/prises.js";
 import { CLASSE_SCORE } from "@/lib/jeu/police.js";
 
 export type FicheJoueur = {
@@ -50,6 +52,7 @@ export type Annonce =
   | { n: number; type: "arret"; j: number; e: number }
   | { n: number; type: "poteau"; j: number | null; e: number | null }
   | { n: number; type: "minute" }
+  | { n: number; type: "dribble"; nom: string; j: number; e: number }
   | { n: number; type: "changement"; e: number; entrent: string[]; sortent: string[] };
 export type But = { j: number; e: number; passeur: number | null; joue: number; score: [number, number]; P: FicheJoueur; passeurP: FicheJoueur | null; gardienP: FicheJoueur };
 export type MatchDiffusion = { joueursProfils: FicheJoueur[]; portrait: (P: FicheJoueur) => string | null; moi: number };
@@ -192,6 +195,7 @@ function texteAnnonce(a: Annonce, P: FicheJoueur[]): { mot: string; qui?: string
   if (a.type === "changement") return { mot: `▲ ${a.entrent.join(", ")}`, qui: `▼ ${a.sortent.join(", ")}`, e: a.e };
   if (a.type === "poteau") return { mot: "Poteau", e: a.e ?? undefined };
   if (a.type === "minute") return { mot: "Dernière minute" };
+  if (a.type === "dribble") return { mot: titreDe(a.nom), qui: P[a.j]?.nom, e: a.e };
   return null;
 }
 
@@ -472,7 +476,7 @@ export const STYLE_DIFFUSION = `
   .dif-point { animation: dif-point 1.1s ease-in-out infinite; }
   @keyframes dif-point { 0%, 100% { opacity: 1 } 50% { opacity: .2 } }
   .dif-vs { animation: dif-titre .4s ease-out .8s both; }
-  .dif-mitemps { animation: dif-mitemps .4s ease-out .5s both; }
+  .dif-mitemps { animation: dif-mitemps .4s ease-out .3s both; }
   @keyframes dif-mitemps { from { opacity: 0 } to { opacity: 1 } }
   .dif-mvp { animation: dif-titre .45s cubic-bezier(.2,.8,.2,1) .7s both; }
 

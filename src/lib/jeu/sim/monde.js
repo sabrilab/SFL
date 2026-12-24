@@ -52,7 +52,7 @@ import { creerEffectifs, poserJoueur, pasSouffle, souffler, entraineur, ordonner
 import { majPhases } from './phases.js';
 import { creerCorps, pasCorps, libre, lancerGeste, finirGeste, clamp, impactDe, duree, enrouler, racineA, versMonde } from './corps.js';
 import { creerBalle, pasBalle, antiBlocage, poserBalle, imaginerBalle, avantChoc, apresChoc } from './ballon.js';
-import { adversaireProche, attendreControle, enPrise, lacherPrise, laisserVenir, oublierControles, pasPourLui, pasPrise, preparerPrises, pasConduite, pasControle, peutControler, demanderFrappe, pasDemande, chargerArret, conduitEncore, feindreTir, pasFrappe, porteur, vaJouer, pasAnticipation, estFrappe, gestePrise, prendreBalle, rouler, programmer, pasProgramme, marquerTouche, vitesseTouche, amortir, poserPied, noterVeut, annulerTouche, chasser, rencontre, donnerVif } from './gestes.js';
+import { adversaireProche, attendreControle, choisirPartenaire, enPrise, lacherPrise, laisserVenir, oublierControles, pasPourLui, pasPrise, preparerPrises, pasConduite, pasControle, peutControler, demanderFrappe, pasDemande, chargerArret, conduitEncore, feindreTir, pasFrappe, porteur, vaJouer, pasAnticipation, estFrappe, gestePrise, prendreBalle, rouler, programmer, pasProgramme, marquerTouche, vitesseTouche, amortir, poserPied, noterVeut, annulerTouche, chasser, rencontre, donnerVif } from './gestes.js';
 import { pasCorpsACorps, desequilibrer, demeler, balleCorps, preparerContres } from './contacts.js';
 import { demanderTacle, pasTacle } from './tacles.js';
 import { pasGardien, pasCorpsGardien, contactGardien, tenirBalle, donnerAuGardien } from './gardien.js';
@@ -67,10 +67,12 @@ import { regarder } from './appels.js';
 import { basculerGardien, gardienDe, mainsVides, tientGardien } from './main-gardien.js';
 import { FETE, fermerFete, ouvrirFete, pasFete } from './fete.js';
 import { fermerFinal, ouvrirFinal, pasFinal } from './final.js';
+import { PAUSE, dansPause, fermerPause, laisserPasser, ouvrirPause, pasMarcheur, pasPause } from './pause.js';
 import { pasBouclier, protegeAuto } from './bouclier.js';
-import { demanderFigure, demanderGeste, pasDribble, pasFigure, finFigure, figurePerdue, credule } from './dribbles.js';
+import { demanderFigure, demanderGeste, pasDribble, pasFigure, finFigure, figurePerdue } from './dribbles.js';
+import { credule, leurrer, pasElimine } from './elimine.js';
 import { FIGURES } from './figures.js';
-import { demanderPont, pasPont, jouerPont } from './pont.js';
+import { demanderPont, pasPont, pasPonte, jouerGrandPont, jouerPont } from './pont.js';
 import { atan2, cos, hypot, sin } from './maths.js';
 import { exigerMesures, CLIPS } from './clips.js';
 
@@ -115,6 +117,7 @@ export function creerMonde({ graine = 1, duree = JEU.duree, humains = [true, fal
       fautes: 0, avantages: 0, coupsFrancs: 0, touches: 0, corners: 0, sortiesBut: 0, tirages: 0, contresTacle: 0, uneDeux: 0, aeriens: 0, appels: 0 },
     avantage: null,           // une faute notée : l'arbitre regarde l'avantage (pasAvantage)
     hors: null,               // (14/12) la balle sortie de l'aire de jeu : un court temps mort, puis touche, corner ou sortie de but
+    mitemps: null,            // (23/12) la mi-temps filmée de près (sim/pause.js)
     tirVu: null, coupe: null, coupeT: -99, // (23/12) la dernière frappe ; le plan de coupe en cours, et quand le dernier a fini (sim/coupe.js)
     arret: null,              // la balle arrêtée : corner, touche, coup franc (pasArret, sim/arrets.js)
     coin: null,               // le corner qu'on vient de jouer, le temps du vol de son centre (ia.js)
@@ -234,7 +237,7 @@ function perceeIA(m, j) {
 export function engagement(m, e) {
   poserTerrain(m.terrain);
   for (const j of m.joueurs) {
-    j.v.x = 0; j.v.z = 0; j.mode = 'loco'; j.g = null; j.d = 0; j.recup = 0; j.plante = 0; j.decision = 0.3; j.essai = 0.6; j.percee = 0; j.perceeT = -9;
+    j.v.x = 0; j.v.z = 0; j.mode = 'loco'; j.g = null; j.d = 0; j.recup = 0; j.plante = 0; j.decision = 0.3; j.essai = 0.6; j.percee = 0; j.perceeT = -9; j.elance = 0; j.lit = j.prisT = -9; j.reaction = null;
     j.cap = sens(j.e) < 0 ? Math.PI : 0;
     if (j.gardien) { j.p.x = 0; j.p.z = butDe(j.e) - Math.sign(butDe(j.e)) * 0.7; }
     else { const [x, f] = placeEngagement(m, j); j.p.x = (x * TERRAIN.l) / 18; j.p.z = sens(j.e) * f * LB; }
@@ -250,7 +253,7 @@ export function engagement(m, e) {
     m.controle[eq] = eq === e ? porteurE.i : m.joueurs.find((j) => j.e === eq && j.role === 'A').i;
   }
   for (const G of m.mainG) { G.on = false; G.loin = 0; }
-  fermerFete(m); fermerFinal(m);
+  fermerFete(m); fermerFinal(m); fermerPause(m);
   oublierUsure(m); m.lacheT[0] = m.lacheT[1] = -9;
   m.buteur = null;
   m.avantage = null; m.arret = null; m.coin = null; m.ecart = null; m.hors = null; m.passes.length = 0;
@@ -470,7 +473,7 @@ function agir(m, j) {
     if (gesteRate(m, j, a.type)) return;
     j.gesteT = m.t;
   }
-  if (a.type === 'dribble' || a.type === 'figure') { demanderFigure(m, j, a.nom ?? 'dribble', a.dx ?? 0, a.dz ?? 0); return; }
+  if (a.type === 'dribble' || a.type === 'figure') { demanderFigure(m, j, a.nom ?? 'dribble', a.dx ?? 0, a.dz ?? 0, a.type === 'dribble'); return; }
   if (a.type === 'roulette') { demanderFigure(m, j, 'roulette', a.dx ?? 0, a.dz ?? 0); return; }
   if (a.type === 'crochet') { demanderGeste(m, j, a.court ? 'crochetCourt' : 'crochet', a.dx ?? 1, a.dz ?? 0); return; }
   if (a.type === 'semelle') { semelle(m, j); return; }
@@ -481,7 +484,11 @@ function agir(m, j) {
   if (a.type === 'pousser') { pousser(m, j, a.dx ?? sin(j.cap), a.dz ?? cos(j.cap)); return; }
   if (a.type === 'tirerArriere') { demanderGeste(m, j, 'tirerArriere', a.dx ?? -sin(j.cap), a.dz ?? -cos(j.cap)); return; }
   if (a.type === 'jongle') { jongler(m, j); return; }
-  if (a.type === 'feinteFrappe') { feinteFrappe(m, j); return; }
+  if (a.type === 'feinteFrappe') {
+    // (23/12) sa jambe ne peut pas armer d'ici, au milieu d'une foulée : elle part dès qu'elle le peut (0,45 s au plus) ; avant, rien ne se passait
+    if (!feinteFrappe(m, j) && humain && p === j && m.t - (a.t0Balle ?? m.t) < 0.45) j.file = { a: { ...a, t0Balle: a.t0Balle ?? m.t }, t: m.t, attend: true, muet: true };
+    return;
+  }
   // une passe ou une frappe : il faut la balle à portée
   if (p && p.e !== j.e) return;
   // (le une-deux d'un humain : la remise vise le passeur, lancée devant lui)
@@ -589,15 +596,26 @@ const balleAuPied = (m, j, d = 1.0) => libre(j) && porteur(m) === j && m.balle.p
 
 /**
  * La talonnade : la balle part vers l'arrière, de 3 à 6 m, du talon (le rendu y mène le pied, rendu/jambes.js) ; de
- * côté (cote = 1 à gauche, -1 à droite, aux gestes fins), à 35° de l'arrière.
+ * côté (cote = 1 à gauche, -1 à droite, aux gestes fins), à 35° de l'arrière. (23/12) Un partenaire arrive derrière lui, de ce
+ * côté-là : c'est une passe, dans sa course ; avant, elle partait dans le vide et personne ne la savait pour lui.
  */
+const TALON = { cone: 0.75, cote: 0.55, loin: 9, pres: 1.2, ouvre: 0.95 };
 function talonnade(m, j, cote = 0) {
   if (!balleAuPied(m, j)) return;
   // (22/12) le pied passe devant la balle, puis le talon la renvoie ; tout droit, elle part un peu du côté du pied qui la
   // joue (14°) : elle longe la jambe d'appui au lieu de passer au travers
   const b = m.balle, pied = (b.p.x - j.p.x) * cos(j.cap) - (b.p.z - j.p.z) * sin(j.cap) > 0.03 ? 0 : 1;
   const h = j.cap + Math.PI - cote * (35 * Math.PI) / 180 + (cote ? 0 : (pied ? 14 : -14) * Math.PI / 180);
-  programmer(m, j, 'talonnade', sin(h), cos(h), { h, cote }, { min: 0.12, max: 0.2, surface: 'talon', pied });
+  const a = { h, cote }, q = choisirPartenaire(m, j, sin(h), cos(h), cote ? TALON.cote : TALON.cone), d = q ? hypot(q.p.x - b.p.x, q.p.z - b.p.z) : 0;
+  if (d > TALON.pres && d < TALON.loin) {
+    const v = clamp(Math.sqrt(9 + 2.7 * d), 4, 7); // (elle lui arrive à 3 m/s environ, l'herbe la freine de 1,35 m/s²)
+    // (où elle le trouve : ils vont l'un vers l'autre, lui un peu moins vite en la recevant)
+    let x = q.p.x - b.p.x, z = q.p.z - b.p.z;
+    for (let T = 0.1; T < 1.8; T += 0.1) { x = q.p.x + 0.7 * q.v.x * (T + 0.14) - b.p.x; z = q.p.z + 0.7 * q.v.z * (T + 0.14) - b.p.z; if (0.85 * v * T >= hypot(x, z)) break; }
+    const vers = atan2(x, z);
+    if (Math.abs(enrouler(vers - j.cap - Math.PI)) < TALON.ouvre) { a.h = vers; a.v = v; a.cible = q.i; }
+  }
+  programmer(m, j, 'talonnade', sin(a.h), cos(a.h), a, { min: 0.12, max: 0.2, surface: 'talon', pied });
 }
 
 /**
@@ -624,18 +642,26 @@ function jongler(m, j) {
 }
 /**
  * (lot 3) La feinte de frappe (X puis A avant l'impact) : la frappe demandée est annulée ; l'élan part, la jambe se retient juste
- * avant la balle et se pose à côté (gestes.js feindreTir), et le défenseur devant, ou le gardien proche, part pour la frappe.
+ * avant la balle et se pose à côté (gestes.js feindreTir), et le défenseur devant, ou le gardien proche, part pour la frappe. Faux :
+ * pas encore, son pied n'y est pas.
  */
 function feinteFrappe(m, j) {
   const g = j.g, elan = g && g.type === 'frappe' && !g.fait;
   if (elan && !g.donnees.tir) {
     // une reprise en l'air : l'élan finit avant l'impact, la balle n'est pas frappée
-    if (g.t >= g.impact - 0.02) return;
+    if (g.t >= g.impact - 0.02) return true;
     g.fait = true; g.type = 'feinteFrappe'; g.fin = Math.min(g.fin, g.impact - 0.02); j.vise = null; j.demande = null;
-  } else if (elan ? g.t >= g.impact - 0.02 : !balleAuPied(m, j, 1.2)) { if (!elan) j.demande = null; return; }
-  else if (!feindreTir(m, j)) return;
-  for (const o of trompes(m, j, 3)) { const k = credule(m, j, o); o.plante = Math.max(o.plante, 0.5 * k); desequilibrer(m, o, 0.16 * k); }
+  } else if (elan ? g.t >= g.impact - 0.02 : !balleAuPied(m, j, 1.2)) { if (!elan) j.demande = null; return elan; }
+  else if (!feindreTir(m, j)) return false;
+  // (23/12) le défenseur la lit comme un dribble (elimine.js), d'un peu plus loin : il se jette pour contrer, ou il ne bouge pas ; il part
+  // de l'autre côté que le stick, sinon du côté où il est déjà
+  const V = j.veut, vus = trompes(m, j, 4), o = vus[0], h = hypot(j.v.x, j.v.z) > 0.8 ? atan2(j.v.x, j.v.z) : j.cap;
+  if (o) {
+    const a = V?.t === m.t && V.a > 0.3 ? enrouler(atan2(V.dx, V.dz) - h) : 0, l = (o.p.x - j.p.x) * cos(h) - (o.p.z - j.p.z) * sin(h);
+    leurrer(m, j, vus, 'feinteFrappe', 1, (Math.abs(a) > 0.2 ? a : -l) >= 0 ? 1 : -1, h, 0.5);
+  }
   m.ev('feinteFrappe', { j: j.i });
+  return true;
 }
 
 // (bola-app#32, lot A) l'ancien demi-tour balle au pied (aller chercher la balle qui file, puis un crochet de 170°) est
@@ -666,9 +692,10 @@ function jouerTouche(m, j) {
     b.w.x *= 0.2; b.w.y *= 0.2; b.w.z *= 0.2;
     m.ev('semelle', { j: j.i });
   } else if (T.type === 'talonnade') {
-    const v = 4 + 0.25 * s;
-    b.v.x = sin(a.h) * v + j.v.x * 0.2; b.v.z = cos(a.h) * v + j.v.z * 0.2; b.v.y = 0;
-    b.possesseur = null; b.recepteur = null; j.recup = 0.35;
+    const v = a.v ?? 4 + 0.25 * s, k = a.v ? 0 : 0.2;
+    b.v.x = sin(a.h) * v + j.v.x * k; b.v.z = cos(a.h) * v + j.v.z * k; b.v.y = 0;
+    b.possesseur = null; b.recepteur = a.cible ?? null; j.recup = 0.35;
+    if (a.cible != null) { m.passes.push({ de: j.i, a: a.cible, t: m.t }); if (m.passes.length > 2) m.passes.shift(); }
     j.ouvertT = m.t + 0.45; // (elle passe à côté de sa jambe d'appui, elle n'y rebondit pas)
     rouler(b); m.ev('talonnade', { j: j.i, cote: a.cote });
   } else if (T.type === 'passeVive') donnerVif(m, j, T);
@@ -681,6 +708,8 @@ function jouerTouche(m, j) {
     j.horsAimant = m.t + 0.3; m.ev('jongle', { j: j.i });
   } else if (T.type === 'petitPont') {
     jouerPont(m, j, a, credule(m, j, m.joueurs[a.o])); rouler(b);
+  } else if (T.type === 'grandPont') {
+    jouerGrandPont(m, j, a); rouler(b);
   } else if (T.type === 'pousser') {
     const v = clamp(s + 3.2, 4.5, 9.5);
     b.v.x = sin(a.h) * v; b.v.z = cos(a.h) * v; b.v.y = 0;
@@ -1309,6 +1338,8 @@ function avancerMonde(m, entrees) {
       j.ouvre = clamp(enrouler(atan2(ux, uz) - versB), -JEU.ouverture, JEU.ouverture);
     }
     const fig = j.g?.type === 'figure' ? j.g : null;
+    if (j.ponte) pasPonte(m, j);
+    if (j.g?.type === 'elimine') pasElimine(m, j); // (23/12 : pris par un dribble, il suit des yeux celui qui passe ; elimine.js)
     pasCorps(j, PAS, p === j);
     if (fig && j.g !== fig) finFigure(m, j, fig);
     if (j.g?.type === 'frappe') pasFrappe(m, j, PAS);
@@ -1451,26 +1482,31 @@ function commencerMiTemps(m) {
   m.balle.garde = null; m.balle.recepteur = null; m.balle.tir = null;
   for (const e of [0, 1]) entraineur(m, e, 0.85);
   souffler(m, 0.35);
+  ouvrirPause(m); // (23/12) la télé s'approche : ton joueur et un partenaire, côte à côte (sim/pause.js)
   m.ev('mitemps', {});
 }
-/** Prêt : chaque humain l'a dit (à deux, 45 s au plus) ; sans humain, 5 s. */
+/** Prêt : chaque humain l'a dit (à deux, 45 s au plus) ; sans humain, 5 s, ou la scène et le tableau (sim/pause.js). */
 function pasMiTemps(m) {
   m.phaseT += PAS;
-  const b = m.balle;
+  const b = m.balle, P = m.mitemps;
+  pasPause(m);
   for (const j of m.joueurs) {
     intentionVide(j.int);
+    if (dansPause(m, j)) { pasMarcheur(m, j); pasMort(m, j); continue; }
     if (!j.absent && !j.gardien && m.phaseT > 0.6) {
       const [x, f] = placeEngagement(m, j), px = j.e === 1 && j.role === 'A' ? 0 : (x * TERRAIN.l) / 18, pz = j.e === 1 && j.role === 'A' ? -sens(1) * 0.4 : sens(j.e) * f * LB;
-      if (hypot(px - j.p.x, pz - j.p.z) > 0.4) aller(j, j.int, px, pz, 2.6);
+      // (23/12 : pendant la scène, ils ont le temps, ils marchent)
+      if (hypot(px - j.p.x, pz - j.p.z) > 0.4) aller(j, j.int, px, pz, P && !P.fini ? 1.7 : 2.6);
+      j.int.souple = j.int.doux = true;
     }
-    j.int.regard = b.p; pasMort(m, j);
+    j.int.regard = b.p; laisserPasser(m, j); pasMort(m, j);
   }
   demeler(m);
   for (const j of m.joueurs) borner(j);
   pasBalle(b, (type, f) => chocBalle(m, type, f));
   const n = (m.humains[0] ? 1 : 0) + (m.humains[1] ? 1 : 0);
   const prets = (!m.humains[0] || m.pret[0]) && (!m.humains[1] || m.pret[1]);
-  if (n ? !prets && !(n === 2 && m.phaseT > 45) : m.phaseT < 5) return;
+  if (n ? !prets && !(n === 2 && m.phaseT > 45) : P ? !P.fini || P.tF < PAUSE.tableau : m.phaseT < 5) return;
   engagement(m, 1); preparerEnvoi(m, 1); m.phase = 'engagement'; m.phaseT = JEU.engagement; m.ev('engagement', { periode: 2 });
 }
 

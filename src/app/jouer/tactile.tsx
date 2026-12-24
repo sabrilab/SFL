@@ -8,15 +8,19 @@
 //
 //   avec la balle   Passe (✕ ; glissé vers le haut : lobée)      Tir (○ ; vers le haut : piqué ; de côté : enroulée)
 //                   Centre (□ : la passe en l'air, tenu : plus loin)
-//                   Profondeur (△ ; vers le haut : lobée)         Sprint (R2) ; touché : un dribble au hasard ; glissé : de ce côté
+//                   Profondeur (△ ; vers le haut : lobée)         Sprint (R2) ; touché : un dribble que le jeu choisit ;
+//                   glissé vers le haut, la droite, le bas ou la gauche : celui de cette direction (23/12, Bola : « à un moment
+//                   donné, tu m'avais dit Sombrero, j'ai jamais vu comment faire »). Leurs noms sont écrits autour du bouton,
+//                   sous le doigt et une demi-seconde après lui (Rose) ; on les choisit dans l'écran Dribbles (./dribbles.tsx)
 //   sans la balle   Changer (L1)   Renfort (R1 tenu)   Glisser (□)   Sprint (R2 + ✕ tenus : il presse ; touché : ○)
 //                   Gardien (R3), seulement quand l'autre équipe approche (23/12, Bola : « la possibilité aussi de contrôler
 //                   le gardien »)
 //   son gardien     Plonger, le gros bouton (touché : du côté du stick ; glissé vers le haut ou le bas : de ce côté)
 //                   Sortir (△ tenu)   Changer (L1 : la main revient à un joueur de champ)
 
-import { useEffect, useRef, type PointerEvent as EvenementPointeur, type ReactNode } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type PointerEvent as EvenementPointeur, type ReactNode, type Ref } from "react";
 import { tenir, frapperBoutons, dribbler, pousser, relacher, viserTir } from "@/lib/jeu/entrees/tactile.js";
+import { SENS, PRISES, courtDe, lirePrises, prisesADecouvrir, prisesMontrees, prisesSues, sensDe, suivrePrises } from "@/lib/jeu/entrees/prises.js";
 import { BX, BZ } from "@/lib/jeu/sim/constantes.js";
 
 export type EtatTactile = {
@@ -38,6 +42,8 @@ const PHI = 1.618; // le nombre d'or
 const A = 0, B = 1, X = 2, Y = 3, LB = 4, RB = 5, RT = 7, R3 = 11;
 const ATTENTE = 60;    // ms : le temps laissé à un glissé pour se déclarer avant que la touche parte
 const GLISSE = 16;     // px : au-delà, c'est un glissé
+const COUP = 18;       // px : le coup de pouce qui demande un dribble, depuis l'endroit où il était posé
+const REPOSE = 300;    // ms : posé ailleurs depuis tant, son point de départ l'a suivi (un pouce qui dérive en sprintant ne demande rien)
 const BREF = 190;      // ms : en dessous, un toucher
 // (14/12 au soir, Sabri : « réduire les boutons, ça gâche l'interface ») le petit bouton passe de 17 à 13.
 // Les boutons au nombre d'or (en centièmes de la hauteur de l'écran) : le petit bouton P, le moyen P × √φ, le gros P × φ ;
@@ -125,22 +131,94 @@ function Icone({ nom }: { nom: string }) {
 // le symbole BOLA (public/jeu/plateau/symbole-blanc.svg), en creux sur la tête du stick
 const SYMBOLE = "M451.133,255.531c0-108.009-87.559-195.567-195.567-195.567S60,147.522,60,255.531s87.558,195.566,195.566,195.566c8.771,0,17.407-.577,25.872-1.696-57.091-9.652-100.572-59.334-100.572-119.17,0-66.753,54.113-120.867,120.866-120.867s120.867,54.114,120.867,120.867c0,12.206-1.81,23.99-5.175,35.098,21.275-31.301,33.707-69.097,33.707-109.797Z";
 
+export type Sens = "haut" | "droite" | "bas" | "gauche";
+export type Prises = Record<Sens, string>;
+/** Les quatre dribbles du moment (entrees/prises.js). */
+export const usePrises = () => useSyncExternalStore(suivrePrises, lirePrises, () => PRISES) as Prises;
+
+const ANGLE: Record<Sens, number> = { haut: -90, droite: 0, bas: 90, gauche: 180 };
+/**
+ * (23/12) Les quatre dribbles d'un bouton, écrits sur un cercle autour de lui, chacun de son côté, et une pointe au bord du bouton.
+ * L'unité est le pixel (le texte garde sa taille de lecture, quel que soit le bouton) : le cercle se mesure sur lui.
+ */
+export function Rose({ prises, choix, refVue, className, toucher, surMontree }: { prises: Prises; /** la direction allumée */ choix?: Sens | null; refVue?: Ref<SVGSVGElement>; className?: string; toucher?: (s: Sens) => void; /** (24/12) montrées d'elles-mêmes, jusqu'au bout */ surMontree?: () => void }) {
+  const boite = useRef<HTMLSpanElement>(null);
+  const [W, setW] = useState(0);
+  const id = useId();
+  useLayoutEffect(() => {
+    const el = boite.current;
+    if (!el) return;
+    const o = new ResizeObserver(() => setW(el.clientWidth));
+    o.observe(el);
+    return () => o.disconnect();
+  }, []);
+  const c = W / 2, taille = Math.max(9, Math.min(toucher ? 17 : 13, W * 0.1 + 2.4)), bord = c + W * 0.055, dedans = c * 0.8, p = W * 0.034;
+  return (
+    <span ref={boite} className={`pointer-events-none absolute inset-0 ${className ?? ""}`}>
+      {W > 0 && (
+        <svg ref={refVue} width={W} height={W} viewBox={`0 0 ${W} ${W}`} data-sens={choix ?? undefined} onAnimationEnd={surMontree && ((e) => { if (e.animationName === "jeu-decouvre") surMontree(); })} className={`${toucher ? "jeu-rose-fixe" : "jeu-rose"} absolute inset-0 overflow-visible [filter:drop-shadow(0_1px_2px_rgba(0,0,0,.85))]`} aria-hidden>
+          {(SENS as Sens[]).map((s) => {
+            // (en bas, le texte se lit à l'endroit : il tourne dans l'autre sens, posé sur un cercle plus grand de sa hauteur)
+            const R = s === "bas" ? bord + taille * 0.73 : bord, a = (ANGLE[s] * Math.PI) / 180, k = s === "bas" ? -1 : 1;
+            const pt = (t: number) => `${(c + Math.cos(t) * R).toFixed(2)} ${(c + Math.sin(t) * R).toFixed(2)}`;
+            return (
+              <g key={s} data-s={s} className={toucher ? "pointer-events-auto cursor-pointer" : undefined} onPointerDown={toucher ? (e) => { e.stopPropagation(); toucher(s); } : undefined}>
+                <path id={`${id}-${s}`} d={`M${pt(a - 1.35 * k)}A${R} ${R} 0 0 ${k > 0 ? 1 : 0} ${pt(a + 1.35 * k)}`} fill="none" stroke={toucher ? "transparent" : "none"} strokeWidth={taille * 2.4} />
+                <text fill="#fff" fontSize={taille} fontWeight={600} letterSpacing="0.015em" textAnchor="middle">
+                  <textPath href={`#${id}-${s}`} startOffset="50%">{courtDe(prises[s])}</textPath>
+                </text>
+                <path d={`M${dedans - p} ${-p * 1.25}L${dedans} 0L${dedans - p} ${p * 1.25}`} transform={`translate(${c} ${c}) rotate(${ANGLE[s]})`} fill="none" stroke="currentColor" className="jeu-pointe" strokeWidth={Math.max(1.5, W * 0.017)} strokeLinecap="round" strokeLinejoin="round" />
+              </g>
+            );
+          })}
+        </svg>
+      )}
+    </span>
+  );
+}
+
+// Le tour du bouton Sprint : sous le doigt, et une demi-seconde après lui (sur un téléphone, le pouce couvre le bouton) ; tenu, il
+// s'efface au bout d'une seconde et demie : on sprinte sans rien autour. Un dribble demandé allume son nom.
+export const STYLE_ROSE = `
+.jeu-rose { opacity: 0; transition: opacity .3s ease .6s; }
+.jeu-bouton[data-tenu] ~ .jeu-autour .jeu-rose { opacity: 1; transition: opacity .1s; animation: jeu-rose 2.1s linear both; }
+.jeu-decouvre .jeu-rose { animation: jeu-decouvre 5s ease both; }
+.jeu-autour ~ .jeu-nom { transition: opacity .2s ease .85s; }
+.jeu-decouvre ~ .jeu-nom { animation: jeu-nom 5.3s linear both; }
+.jeu-bouton[data-tenu] ~ .jeu-autour ~ .jeu-nom { opacity: 0; transition: opacity .08s; animation: jeu-nom 2.3s linear both; }
+.jeu-autour .jeu-rose[data-sens] { opacity: 1; animation: none; transition: none; }
+.jeu-autour:has([data-sens]) ~ .jeu-nom { opacity: 0; animation: none; transition: none; }
+.jeu-rose > g, .jeu-rose-fixe > g { transition: opacity .12s; }
+/* (le un contre un de rue écrit ses noms en blanc plein, histoire.tsx ; ici, le tour du bouton passe avant le nom) */
+.his-duel .jeu-nom { color: #fff; }
+.jeu-pointe { color: #fff; } .jeu-bouton[data-tenu] ~ span .jeu-pointe { color: #000; }
+.jeu-rose[data-sens] > g { opacity: .22; } .jeu-rose-fixe[data-sens] > g { opacity: .5; }
+${["haut", "droite", "bas", "gauche"].map((s) => `[data-sens="${s}"] > g[data-s="${s}"]`).join(", ")} { opacity: 1; }
+@keyframes jeu-rose { 0%, 72% { opacity: 1 } 100% { opacity: 0 } }
+@keyframes jeu-decouvre { 0% { opacity: 0 } 8%, 88% { opacity: 1 } 100% { opacity: 0 } }
+@keyframes jeu-nom { 0%, 92% { opacity: 0 } 100% { opacity: 1 } }
+`;
+
 type Glisse = "haut" | "cote" | null;
 
 /**
  * Un bouton rond : son icône, son nom dessous. onBas reçoit le glissé qui s'est déclaré dans les 60 premières
  * millisecondes (ou null) ; onGlisse un glissé plus tardif, une fois ; onHaut la durée de l'appui et s'il a glissé.
  */
-function Bouton({
-  nom, mot, touche, taille, style, attendre = false, anneau, onBas, onGlisse, onHaut, onVise,
+export function Bouton({
+  nom, mot, touche, taille, style, attendre = false, anneau, autour, onBas, onGlisse, onCoup, onHaut, onVise,
 }: {
   nom: string; mot: string; touche?: string; taille: string; style: React.CSSProperties; attendre?: boolean;
   anneau?: React.RefObject<HTMLSpanElement | null>;
+  /** (23/12) ce qui est écrit autour du bouton (Rose) ; son nom s'efface le temps qu'on le lise */
+  autour?: ReactNode;
   onBas: (g: Glisse) => void; onGlisse?: (dx: number, dy: number) => void; onHaut: (ms: number, glisse: boolean) => void;
+  /** (23/12) un coup de pouce depuis l'endroit où il est posé, comme un petit joystick : un par aller, l'autre après être revenu */
+  onCoup?: (dx: number, dy: number) => void;
   /** (15/12) le doigt glissé pendant que le bouton est tenu : la visée (x vers la droite, y vers le bas, de −1 à 1) */
   onVise?: (x: number, y: number, on: boolean) => void;
 }) {
-  const r = useRef({ id: -1, x: 0, y: 0, t: 0, parti: false, glisse: false, minuteur: 0 as unknown as ReturnType<typeof setTimeout> });
+  const r = useRef({ id: -1, x: 0, y: 0, t: 0, parti: false, glisse: false, minuteur: 0 as unknown as ReturnType<typeof setTimeout>, cx: 0, cy: 0, px: 0, py: 0, tp: 0, arme: true });
   const el = useRef<HTMLDivElement>(null);
   const fleche = useRef<SVGSVGElement>(null);
   const icone = useRef<HTMLSpanElement>(null);
@@ -180,13 +258,24 @@ function Bouton({
     if (R.id !== -1) return;
     el.current?.setPointerCapture(e.pointerId);
     R.id = e.pointerId; R.x = e.clientX; R.y = e.clientY; R.t = performance.now(); R.parti = false; R.glisse = false;
+    R.cx = R.px = R.x; R.cy = R.py = R.y; R.tp = R.t; R.arme = true;
     el.current?.setAttribute("data-tenu", "1");
     if (attendre) R.minuteur = setTimeout(() => partir(null), ATTENTE);
     else partir(null);
   };
   const bouge = (e: EvenementPointeur<HTMLDivElement>) => {
     const R = r.current;
-    if (e.pointerId !== R.id || (R.glisse && !onVise)) return;
+    if (e.pointerId !== R.id) return;
+    if (onCoup) {
+      // le centre suit lentement le pouce posé ; parti d'un coup, il demande, puis il faut revenir au centre pour redemander
+      const t = performance.now(), k = R.arme ? 1 - Math.exp(-(t - R.tp) / REPOSE) : 0;
+      R.cx += (R.px - R.cx) * k; R.cy += (R.py - R.cy) * k;
+      R.px = e.clientX; R.py = e.clientY; R.tp = t;
+      const x = R.px - R.cx, y = R.py - R.cy, l = Math.hypot(x, y);
+      if (R.arme && l > COUP) { R.arme = false; R.glisse = true; onCoup(x, y); } else if (!R.arme && l < COUP * 0.5) R.arme = true;
+      return;
+    }
+    if (R.glisse && !onVise) return;
     const dx = e.clientX - R.x, dy = e.clientY - R.y;
     if (onVise && R.parti) {
       // la course : le diamètre du bouton ; au-delà, la visée est à fond (le poteau)
@@ -237,7 +326,8 @@ function Bouton({
         )}
         <span ref={icone} className="flex items-center justify-center transition-transform duration-75"><Icone nom={nom} /></span>
       </div>
-      <span className="mt-[0.7vh] whitespace-nowrap text-[clamp(8px,2.3vh,11px)] font-medium leading-none tracking-[0.02em] text-white/70 [text-shadow:0_1px_3px_rgba(0,0,0,.8)]">
+      {autour}
+      <span className="jeu-nom mt-[0.7vh] whitespace-nowrap text-[clamp(8px,2.3vh,11px)] font-medium leading-none tracking-[0.02em] text-white/70 [text-shadow:0_1px_3px_rgba(0,0,0,.8)]">
         {mot}
       </span>
       {touche && <kbd className="mt-1 whitespace-nowrap rounded-[4px] bg-white/90 px-1 py-px font-sans text-[9px] font-bold leading-tight text-black">{touche}</kbd>}
@@ -264,6 +354,22 @@ export function CommandesTactiles({ match, phase, gardien = false, seul = null, 
   const anneauProf = useRef<HTMLSpanElement>(null);
   const anneauCentre = useRef<HTMLSpanElement>(null);
   const charge = useRef<"tir" | "passe" | "prof" | "centre" | null>(null);
+  // (23/12) les quatre dribbles autour du bouton Sprint ; celui qu'on vient de demander s'allume
+  const prises = usePrises();
+  const rose = useRef<SVGSVGElement>(null);
+  const allume = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  useEffect(() => () => clearTimeout(allume.current), []);
+  // (24/12) jamais glissé dessus : elles se montrent d'elles-mêmes, cinq secondes, la première fois qu'on a la balle
+  const [decouvrir, setDecouvrir] = useState(prisesADecouvrir);
+  const demander = (dx: number, dy: number) => {
+    const s = sensDe(dx, dy) as Sens;
+    prisesSues();
+    setDecouvrir(false);
+    dribbler(T, dx, dy, prises[s]);
+    rose.current?.setAttribute("data-sens", s);
+    clearTimeout(allume.current);
+    allume.current = setTimeout(() => rose.current?.removeAttribute("data-sens"), 800);
+  };
   const enAttaque = useRef(attaque);
   useEffect(() => {
     enAttaque.current = attaque;
@@ -380,6 +486,7 @@ export function CommandesTactiles({ match, phase, gardien = false, seul = null, 
 
   return (
     <div className={`absolute inset-0 touch-none ${cache ? "opacity-0" : ""}`} onPointerDown={(e) => { e.stopPropagation(); if (cache) match.passer?.(); }}>
+      <style>{STYLE_ROSE}</style>
       {/* le stick */}
       {!touches && <div ref={zone} className="pointer-events-auto absolute inset-y-0 left-0 w-[46%] touch-none" onPointerDown={stickBas} onPointerMove={stickBouge} onPointerUp={stickHaut} onPointerCancel={stickHaut} onLostPointerCapture={stickHaut}>
         {/* (14/12, Sabri : « l'analogue, sur l'exemple il était mieux fait ») un socle sombre sans bord, une tête blanche
@@ -441,9 +548,9 @@ export function CommandesTactiles({ match, phase, gardien = false, seul = null, 
           tenir(T, RT, true);
           if (!enAttaque.current) tenir(T, A, true);
         }}
-        onGlisse={(dx, dy) => {
-          if (enAttaque.current) dribbler(T, dx, dy);
-        }}
+        autour={attaque && !touches ? <Rose prises={prises} refVue={rose} className={decouvrir ? "jeu-autour jeu-decouvre" : "jeu-autour"} surMontree={() => { prisesMontrees(); setDecouvrir(false); }} /> : undefined}
+        onCoup={attaque ? demander : undefined}
+        onGlisse={() => {}}
         onHaut={(ms, glisse) => {
           tenir(T, RT, false);
           tenir(T, A, false);

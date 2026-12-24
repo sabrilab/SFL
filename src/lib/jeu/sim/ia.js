@@ -44,7 +44,7 @@ suivreTerrain(() => { BX = TERRAIN.l / 2 + 1; BZ = LB - 0.3; });
 import { av, zDe, planDe, styleDe, phaseDe, cibleAttaque, chanceBut } from './tactique.js';
 import { clamp, libre } from './corps.js';
 import { porteur, adversaireProche, aimantee, choisirPartenaire, vaJouer, suivreChute, hauteurApres } from './gestes.js';
-import { predire } from './ballon.js';
+import { balleApres, predire } from './ballon.js';
 import { courseCombi, porteurCombi, passeCombi, uneTouche, espacer, espacerPlaces } from './phases.js';
 import { placerCorner } from './arrets.js';
 import { tenir, tientGarde } from './defense.js';
@@ -52,6 +52,7 @@ import { atan2, cos, exp, hypot, sin } from './maths.js';
 import { USURE } from './usure.js';
 import { allerLaPrendre, avanceSur, rouleAuSol } from './vision.js';
 import { appelVu, passeEtVa } from './appels.js';
+import { horsDuCoup } from './elimine.js';
 
 /** Remet une intention à zéro. */
 export function intentionVide(it = {}) {
@@ -211,7 +212,7 @@ export function pasIA(m, j) {
     else { cx = j.p.x; cz = j.p.z; }
   }
   if (notre !== true && b.garde == null) {
-    const R = rolesDefense(m, j.e, tenant, notreT), coupe = vers && vers.e !== j.e && j.i === R.chasseur ? couper(m, j) : null;
+    const R = rolesDefense(m, j.e, tenant, notreT), coupe = vers && vers.e !== j.e && j.i === R.chasseur ? (pourSoi(m) ? gagner(m, j, vers) : couper(m, j)) : null;
     if (j.i === R.chasseur && R.attente && !coupe) {
       // (lot B) hors de sa zone de sortie (le plan), le presseur attend en haut du bloc, sur la ligne balle → but : il
       // cadre le porteur, il ne court pas après lui
@@ -233,7 +234,7 @@ export function pasIA(m, j) {
       // receveur à la réception, côté but (il arrive avec la balle, pas derrière elle)
       const R2 = b.recepteur != null ? m.joueurs[b.recepteur] : null;
       if (!r && R2 && R2.e !== j.e && !p) {
-        if (coupe) { cx = coupe.x; cz = coupe.z; j.intention = 'coupe'; }
+        if (coupe) { cx = coupe.x; cz = coupe.z; j.intention = 'coupe'; if (pourSoi(m)) vmax = Math.max(vmax, 7); }
         else { const zg = butDe(j.e), L = hypot(-R2.p.x, zg - R2.p.z) || 1; cx = R2.p.x - (R2.p.x / L) * 1.4; cz = R2.p.z + ((zg - R2.p.z) / L) * 1.4; it.vaBalle = false; j.intention = 'presse'; }
       }
       // (la remise du une-deux en une touche, si la passe est pour lui)
@@ -364,7 +365,8 @@ export function tacleIA(m, j, it, p) {
   const d = hypot(p.p.x - j.p.x, p.p.z - j.p.z);
   if (d >= 2.4) return;
   const T = (m._tacleT ??= [-9, -9]);
-  if (m.t - T[j.e] < 0.7 - 0.35 * p.usure) return;
+  const lit = j.lit > m.t; // (23/12) il a lu le dribble : il y va tout de suite, et plus franchement (elimine.js)
+  if (!lit && m.t - T[j.e] < 0.7 - 0.35 * p.usure) return;
   // (22/12) on ne tacle pas une balle en l'air (le pied montait à 84 cm)
   if (b.p.y > 0.4 && hauteurApres(b, 0.2) > 0.3) return;
   // (17/12 soir, « tir demandé, balle perdue avant » : 2 à 4 fois par match au doigt) l'humain qui arme sa passe ou sa
@@ -376,7 +378,7 @@ export function tacleIA(m, j, it, p) {
   // (22/12 : et un porteur qui ne bouge plus depuis un moment)
   // (23/12 : et un porteur usé contre qui on est déjà : le pied part, au lieu de se pousser poitrine contre poitrine)
   const coince = (hypot(p.v.x, p.v.z) < 1.2 && ((Math.abs(p.p.x) > BX - 2.5 || Math.abs(p.p.z) > LB - 0.5) && Math.abs(p.p.z) > LB - 3 || surPlace(m, p) > FIGE.deux)) || (p.usure > 0.15 && d < 0.85);
-  const ch = (m.controle[p.e] === p.i ? (m.humains[p.e] ? JEU.aideHumain.tacleIA : 0.16) : 0.1) * (coince ? 2.5 : 1) * (1 + USURE.tacle * p.usure) * m.force[j.e] ** 3 * j.k.aime.tacler;
+  const ch = (m.controle[p.e] === p.i ? (m.humains[p.e] ? JEU.aideHumain.tacleIA : 0.16) : 0.1) * (coince ? 2.5 : 1) * (lit ? 3 : 1) * (1 + USURE.tacle * p.usure) * m.force[j.e] ** 3 * j.k.aime.tacler;
   // le tacle debout : la balle devant lui, pas derrière les jambes du porteur
   const devant = (b.p.x - j.p.x) * sin(j.cap) + (b.p.z - j.p.z) * cos(j.cap) > (d < 0.85 ? 0.12 : 0.3); // (23/12 : au corps à corps, la balle est à ses pieds)
   // la course (ou le cap) du porteur, et d'où vient le défenseur : de face, de côté, de dos
@@ -613,6 +615,21 @@ function couper(m, j) {
     if (dist > dR - 2 || vt === 0) break;
     const x = b.p.x + ux * dist, z = b.p.z + uz * dist;
     if (tempsArrivee(j, x, z) <= t - 0.15 + j.k.coupe) return { x, z };
+  }
+  return null;
+}
+
+/** (23/12) Le porteur vient de la pousser loin devant lui, pour lui-même (grand pont, petit pont, percée) : ce n'est pas une passe, elle est à qui y arrive. */
+const pourSoi = (m) => m.balle.recepteur != null && m.balle.recepteur === m.balle.dernier;
+const eGa = { x: 0, z: 0 };
+/** Cette balle-là, au sol : le premier point de sa course que j atteint avant o, qui l'a poussée ; null s'il n'y en a pas (il va alors le presser). */
+function gagner(m, j, o) {
+  const b = m.balle;
+  if (b.p.y > 0.6 || b.v.y > 2) return null;
+  for (let t = 0.1; t <= 1.6; t += 0.1) {
+    balleApres(b, t, eGa);
+    const T = tempsArrivee(j, eGa.x, eGa.z);
+    if (T <= t + j.k.coupe && T < Math.max(t, tempsArrivee(o, eGa.x, eGa.z)) + 0.05) return { x: eGa.x, z: eGa.z };
   }
   return null;
 }
@@ -956,9 +973,10 @@ function rolesDefense(m, e, p, notre) {
   const auto = !!m.mainLibre?.[e], humain = auto || (m.controle[e] != null && m.joueurs[m.controle[e]].gardien) ? null : m.controle[e];
   const ia = m.joueurs.filter((o) => o.e === e && !o.gardien && !o.absent && o.i !== humain);
   // (23/12) une passe adverse en route : le plus près de celui qui va la recevoir, ou celui qui peut la couper ; une balle libre : elle
-  const vol = !!p && notre === false && b.possesseur == null && b.recepteur === p.i;
+  const vol = !!p && notre === false && b.possesseur == null && b.recepteur === p.i && !pourSoi(m);
   const T = (m._tb ??= m.joueurs.map(() => 0)), tb = (o) => T[o.i];
   for (const o of m.joueurs) if (o.e === e && !o.gardien) T[o.i] = vol ? tempsArrivee(o, p.p.x, p.p.z) - (couper(m, o) ? 9 : 0) : tempsArrivee(o, b.p.x + b.v.x * 0.3, b.p.z + b.v.z * 0.3);
+  for (const o of ia) T[o.i] += horsDuCoup(o); // (23/12 : le porteur vient de l'éliminer, c'est à un autre de monter)
   ia.sort((a, c) => tb(a) - tb(c));
   const prochain = b.recepteur != null && m.joueurs[b.recepteur].e === e ? b.recepteur : null;
   const hj = humain != null ? m.joueurs[humain] : null;

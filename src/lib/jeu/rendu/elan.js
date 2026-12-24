@@ -27,6 +27,9 @@ const ecartCap = (a) => { let d = a; while (d > Math.PI) d -= 2 * Math.PI; while
 export const PENTES = {
   pousse: 0.42, frein: 0.3, coupe: 0.37,        // le corps entier : vers l'avant, en arrière, dans le virage
   dosPousse: 0.22, dosFrein: 0.24,              // le buste, au-dessus : il s'engage au départ ; il se replie quand les jambes freinent
+  // (24/12, Bola : « quand on accélère ») déjà lancé, il accélère encore : du trot au sprint, son buste ne plongeait que de 9° ; les deux ou
+  // trois premiers pas se font couché. seuil m/s² : ce qu'il met encore à pleine vitesse ne compte pas ; corps, dos : les parts en plus
+  relance: { seuil: 1.2, corps: 0.6, dos: 0.6 },
   depart: 40 * DEG, course: 12 * DEG, engage: 0.55, // le buste dans la capture du départ ; ce qu'on en garde lancé ; et de plus, par rad d'équilibre
   assisCoupe: 0.11, assisFrein: 0.12, assisDepart: 0.03, // m : le bassin qui descend
   brasCoupe: 28 * DEG, brasFrein: 16 * DEG,     // les bras qui s'ouvrent
@@ -34,14 +37,15 @@ export const PENTES = {
 
 /**
  * Les cibles du corps. al (vers l'avant), at (vers sa gauche) : m/s² ; start : la part du cycle de départ, qui porte déjà sa
- * propre pente (rendu/animateur.js). Écrit out : bascule (+ en avant), roule (+ vers sa droite), dos (le buste sur le bassin),
+ * propre pente (rendu/animateur.js) ; lance : de 0 (il part de l'arrêt) à 1 (il courait déjà). Écrit out : bascule (+ en avant), roule (+ vers sa droite), dos (le buste sur le bassin),
  * redresse (de combien relever la capture du départ), assis (m), gauche et droite (les bras).
  */
-export function elanCorps(al, at, start, out) {
+export function elanCorps(al, at, start, lance, out) {
   const P = PENTES, av = al > 0 ? Math.atan(al / G) : 0, ar = al < 0 ? Math.atan(-al / G) : 0, lat = Math.atan(Math.abs(at) / G);
-  out.bascule = av * P.pousse * (1 - start) - ar * P.frein;
+  const re = lance * Math.atan(Math.max(0, al - P.relance.seuil) / G) * (1 - start);
+  out.bascule = av * P.pousse * (1 - start) + re * P.relance.corps - ar * P.frein;
   out.roule = -Math.sign(at) * lat * P.coupe;
-  out.dos = av * P.dosPousse * (1 - start) + ar * P.dosFrein;
+  out.dos = av * P.dosPousse * (1 - start) + re * P.relance.dos + ar * P.dosFrein;
   out.redresse = start * Math.max(0, P.depart - P.course - P.engage * av);
   out.assis = Math.max(P.assisCoupe * part(Math.abs(at), 4, 15), P.assisFrein * part(-al, 4, 14), P.assisDepart * part(al, 3, 9));
   const f = P.brasFrein * part(-al, 3, 13);

@@ -12,7 +12,8 @@
 //                   Tir = ○ (tenu : la jauge ; glissé vers le haut : piqué, L1 + ○ ; de côté : enroulée, R1 + ○)
 //                   Profondeur = △ (glissé vers le haut : lobée, L1 + △)
 //                   Sprint = R2 tenu ; touché : un dribble, tiré au hasard parmi ceux qui vont avec le moment (R3) ;
-//                   glissé : un dribble de ce côté ; touché encore pendant le geste : il en enchaîne un autre
+//                   glissé d'un coup vers le haut, la droite, le bas ou la gauche : celui de cette direction (23/12 : prises.js ;
+//                   avant, un dribble au hasard « de ce côté », et rien ne disait comment faire un sombrero)
 //   sans la balle   Changer = L1 ; 2e défenseur = R1 tenu (un coéquipier presse) ; Glisser = □ (tacle glissé)
 //                   Sprint et tacle = R2 + ✕ tenus (il sprinte et presse le porteur) ; touché : ○ (il récupère du
 //                   pied, ou prend la balle libre)
@@ -34,7 +35,7 @@ export function creerTactile() {
     stick: { x: 0, y: 0 },     // le stick gauche, écran : x vers la droite, y vers le bas, de −1 à 1
     tenus: new Float64Array(17),   // les boutons tenus par un doigt (0 ou 1)
     coups: new Float64Array(17),   // l'heure (s) jusqu'à laquelle un bouton est tenu par un coup ; −1 : aucun
-    dribble: { x: 0, y: 0, n: 0 },         // le dernier dribble demandé : son côté (écran ; 0, 0 : celui du stick), son numéro
+    dribble: { x: 0, y: 0, nom: null, n: 0 }, // le dernier demandé : la course du doigt (écran ; 0, 0 : touché), son nom (null : le jeu choisit), son numéro
     vise: { x: 0, y: 0, on: false },       // (15/12) la visée du tir : le doigt glissé depuis le bouton Tir (écran, y vers le bas, de −1 à 1)
     b: new Float64Array(17), ax: new Float64Array(4),
   };
@@ -46,8 +47,11 @@ const maintenant = () => (typeof performance !== 'undefined' ? performance.now()
 export function tenir(T, k, v) { T.tenus[k] = v ? 1 : 0; if (v) { T.utilise = true; T.vu = maintenant(); } }
 /** La page : un appui bref fabriqué sur les boutons ks (un toucher, un glissé). */
 export function frapperBoutons(T, ks) { for (const k of ks) T.coups[k] = -2; T.utilise = true; T.vu = maintenant(); }
-/** La page : un dribble, vers (x, y) de l'écran si le doigt a glissé. */
-export function dribbler(T, x = 0, y = 0) { const l = Math.hypot(x, y) || 1; T.dribble.x = x / l; T.dribble.y = y / l; T.dribble.n++; T.utilise = true; T.vu = maintenant(); }
+/**
+ * La page : un dribble, que le jeu choisit, ou celui de la direction (x, y) où le doigt a glissé (son nom : prises.js).
+ * @param {string | null} [nom]
+ */
+export function dribbler(T, x = 0, y = 0, nom = null) { const l = Math.hypot(x, y) || 1, D = T.dribble; D.x = x / l; D.y = y / l; D.nom = nom; D.n++; T.utilise = true; T.vu = maintenant(); }
 /** (15/12) La page : le doigt glissé depuis le bouton Tir tenu (écran : x vers la droite, y vers le bas, de −1 à 1) ; on = false : plus de visée. */
 export function viserTir(T, x, y, on) { T.vise.x = on ? x : 0; T.vise.y = on ? y : 0; T.vise.on = !!on; }
 /** La page : le stick gauche. */

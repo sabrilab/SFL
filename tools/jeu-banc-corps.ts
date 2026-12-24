@@ -220,6 +220,7 @@ const V = { images: 0, clins: 0, ferme: new Map<Any, boolean>(), yeux: [] as num
 // ── l'accolade du but : les poignets du buteur chez le partenaire (sa gauche, devant, haut, du milieu de ses épaules) ──
 {
   const place = (P: Any, n: string) => { const w = P.os[n].matrixWorld.elements; return [w[12], w[13], w[14]]; }; const mains: { la: number; av: number; ht: number; dit: string }[] = [], axes: number[] = [];
+  const dansLeVide = (q: { av: number; ht: number }) => q.av > 0.02 || q.av < -0.24 || q.ht < -0.12 || q.ht > 0.24; // (ni sur leur dos, ni sur leur nuque)
   const fete = { cri: 1, sourire: 1, battu: -1, vus: 0 }; // le cri le plus faible des buteurs, leur sourire le plus faible une fois partis, le visage le moins triste des battus
   for (const nom of ['poing', 'bras']) {
     const m = creerMonde({ graine: 41, humains: [false, false], duree: 180 }); m.feteVoulue = nom; demarrer(m, { intro: false });
@@ -231,6 +232,7 @@ const V = { images: 0, clins: 0, ferme: new Map<Any, boolean>(), yeux: [] as num
       if (!m.fete) return false;
       const f = persos[b].corps.userData.visage.v, t = m.fete.t; if (t < 2.5) cri = Math.max(cri, f[0]); if (t > 0.9 && t < 4) { fete.sourire = Math.min(fete.sourire, f[1]); fete.battu = Math.max(fete.battu, persos[battu].corps.userData.visage.v[1]); }
       if (k % 6 || m.fete.t < 2.8) return;
+      const pres: { la: number; av: number; ht: number; dit: string }[][] = [[], []];
       for (const C of m.fete.copains ?? []) {
         if (!C.la) continue;
         const Q = persos[C.i], G = place(Q, 'leftarm'), D = place(Q, 'rightarm'), l = [G[0] - D[0], G[2] - D[2]], n = H(l[0], l[1]); l[0] /= n; l[1] /= n;
@@ -239,13 +241,15 @@ const V = { images: 0, clins: 0, ferme: new Map<Any, boolean>(), yeux: [] as num
           if (anims[b].tient(i) < 0.95) return;
           const w = place(persos[b], `${c}hand`), x = w[0] - (G[0] + D[0]) / 2, z = w[2] - (G[2] + D[2]) / 2, la = x * l[0] + z * l[1], av = -x * l[1] + z * l[0];
           // (la main tenue est celle du côté de ce partenaire)
-          if (H(la, av) < 0.45) mains.push({ la, av, ht: w[1] - (G[1] + D[1]) / 2, dit: `${nom} ${m.fete.t.toFixed(2)} s, partenaire ${C.i}` });
+          if (H(la, av) < 0.45) pres[i].push({ la, av, ht: w[1] - (G[1] + D[1]) / 2, dit: `${nom} ${m.fete.t.toFixed(2)} s, partenaire ${C.i}` });
         });
       }
+      // (24/12 : à trois autour de lui, sa main est à moins de 45 cm de deux d'entre eux, dans le dos d'un seul : c'est celui-là qu'elle tient)
+      for (const P of pres) if (P.length) mains.push(P.find((q) => !dansLeVide(q)) ?? P.reduce((p, q) => (H(q.la, q.av) < H(p.la, p.av) ? q : p)));
     });
     fete.cri = Math.min(fete.cri, cri);
   }
-  const vide = mains.filter((q) => q.av > 0.02 || q.av < -0.24 || q.ht < -0.12 || q.ht > 0.24), axe = axes.sort((a, b) => a - b)[axes.length >> 1];
+  const vide = mains.filter(dansLeVide), axe = axes.sort((a, b) => a - b)[axes.length >> 1];
   verifier("L'accolade du but", mains.length >= 10 && vide.length / mains.length <= 0.1 && axe < 0.58, `${mains.length} poignets du buteur relevés sur ses partenaires, ${vide.length} hors de leur dos ou de leur nuque (un sur dix au plus) ; les corps à ${cm(axe)} cm d'axe en axe (58 au plus ; avant, 22 poignets sur 35 dans le vide, à 66 cm)`);
   verifier('Le visage du but', fete.vus === 2 && fete.cri > 0.2 && fete.sourire > 0.25 && fete.battu < 0.1, `${fete.vus} buteurs : la mâchoire ouverte de ${(fete.cri / DEG).toFixed(0)}° au moins quand ils crient (11° au moins), jamais sans sourire (${fete.sourire.toFixed(2)}, 0,25 au moins) ; celui qui l'encaisse ne sourit pas (${fete.battu.toFixed(2)}, 0,10 au plus)`);
   if (detail) for (const q of vide.slice(0, 8)) console.log(`       ${q.dit} : à sa gauche ${cm(q.la)}, devant ${cm(q.av)}, haut ${cm(q.ht)}`);

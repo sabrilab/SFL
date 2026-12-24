@@ -30,10 +30,10 @@
 //     qui arrive : il la reprend de volée ou de la tête. Les deux dernières passes sont gardées (m.passes) : la
 //     remise du receveur au passeur, reprise par lui, est un une-deux (m.stats.uneDeux).
 import { PAS, G, BALLON, JEU, CORPS, BUT_DL, BUT_H, butDe, sens, LB, BX, BZ, ELAN } from './constantes.js';
-import { piedLoco, lancerGeste, finirGeste, impactDe, libre, clamp, enrouler, duree, trebucher, cadence, balleIgnore, ARRETE, corpsApres, cotePivot, premierPasBalle } from './corps.js';
+import { piedLoco, lancerGeste, finirGeste, impactDe, libre, clamp, enrouler, duree, trebucher, cadence, balleIgnore, ARRETE, corpsApres, cotePivot, premierPasBalle, prochainsPas } from './corps.js';
 import { BOUCLIER } from './bouclier.js';
 import { annoncer, arrivee, avancee, phasePied, surfaceControle, surfacePour, tempsPhase, BOUT, RC } from './foulee.js';
-import { balleApres, hauteurApres, predire } from './ballon.js';
+import { balleApres, cheminSol, hauteurApres, predire, vitesseSol } from './ballon.js';
 import { CLIPS } from './clips.js';
 import { acos, atan2, cos, hypot, sin } from './maths.js';
 import { commandeDe, gesteDe } from './gestes-commandes.js';
@@ -212,7 +212,7 @@ export function chasser(m, j, ux, uz, s, d, veut) {
   const bs = hypot(b.v.x, b.v.z);
   // (pour repartir dans l'autre sens, il n'accélère pas vers elle plus qu'il ne faut)
   const demi = veut && ux * j.v.x + uz * j.v.z < -0.5 * s;
-  H.dx = rx; H.dz = rz; H.v = Math.min(CORPS.vSprintBalle * 1.05, demi ? Math.max(bs + 0.4, Math.min(s, 2.6)) + 3 * Math.max(0, d - 0.6) : bs + 1.2 + 3.5 * Math.max(0, d - 0.5)); H.regard = b.p;
+  H.dx = rx; H.dz = rz; H.v = Math.min(CORPS.vSprintBalle * 1.12, demi ? Math.max(bs + 0.4, Math.min(s, 2.6)) + 3 * Math.max(0, d - 0.6) : bs + 1.8 + 5 * Math.max(0, d - 0.5)); H.regard = b.p;
   j.chasse = 1;
   if (d > C.jambe && bs > s - 0.4 && b.p.y < R + 0.05) { const k = Math.max(0, 1 - (C.retient * PAS) / bs); b.v.x *= k; b.v.z *= k; b.w.x *= k; b.w.z *= k; }
 }
@@ -353,9 +353,45 @@ function serrer(m, j, ux, uz) {
   for (const o of m.joueurs) {
     if (o.e === j.e || o.absent || o.mode === 'sol') continue;
     const x = o.p.x - j.p.x + (o.v.x - j.v.x) * S.h, z = o.p.z - j.p.z + (o.v.z - j.v.z) * S.h, av = x * ux + z * uz;
-    if (av > -0.5) k = Math.max(k, clamp((S.de - hypot(av, S.cote * (x * uz - z * ux))) / S.sur, 0, 1));
+    // (24/12 : à sa hauteur, il ne la lui prend pas devant lui ; c'est celui qui arrive de face qu'il craint)
+    if (av > -0.5) k = Math.max(k, clamp((S.de - hypot(av, S.cote * (x * uz - z * ux))) / S.sur, 0, 1) * clamp((av + 0.5) / 1.2, 0, 1));
   }
   return k;
+}
+
+const PAS_A_VENIR = Array.from({ length: 6 }, () => ({ t: 0, pied: 0, x: 0, z: 0, h: 0, s: 0 })), poussee = { x: 0, z: 1, T: 0.3, roule: 0 };
+/**
+ * (24/12, Bola : « la poussée du ballon […] quand on accélère avec le ballon. Tu vois, si ça fait bien naturel ») La touche en ligne droite :
+ * il pousse la balle pour la retrouver au pied quelques pas plus loin (POUSSEE), là où ses pas le mèneront (corps.js prochainsPas). Elle
+ * roule déjà : le pied lui donne de la vitesse, il n'arrête pas sa rotation ; elle prend de l'avance, glisse un instant, roule, et il
+ * revient sur elle. Rend la vitesse de la balle ; poussee : sa direction, quand il la reprendra (T, s), et comme elle roule.
+ */
+function pousserDevant(m, j, ux, uz, s, hu, raison) {
+  const b = m.balle, it = j.int, C = JEU.conduite, P = C.poussee, serre = serrer(m, j, ux, uz), sprint = (it.sprint ?? 0) > 0.5;
+  const n = prochainsPas(j, it, hu, 0.88, P.tMax, PAS_A_VENIR);
+  // (le pied qui touche finit de passer devant : ce n'est pas encore le pas suivant)
+  let n0 = 0; while (n0 < n - 1 && PAS_A_VENIR[n0].t < 0.13) n0++;
+  // combien de pas d'ici la touche suivante : deux ; trois tant qu'il accélère, la longue poussée derrière laquelle il se lance. Une fois
+  // lancé, elle reste à 80 cm devant lui au plus : à trois pas, elle prenait un mètre, et le stick tourné ou relâché attendait 0,15 s de
+  // plus qu'il la rejoigne. Un adversaire arrive en face, ou le but est tout près : un pas de moins
+  let k = raison === 'sort' || raison === 'sous' ? 1 : !sprint ? (serre > 0.66 ? 1 : 2) : serre > 0.66 || s > P.lance || hypot(j.p.x, butDe(1 - j.e) - j.p.z) < P.but ? 2 : 3;
+  const garde = sprint ? P.roule[1] : P.roule[0], roulait = Math.max(0, R * (b.w.x * uz - b.w.z * ux));
+  let v0 = s + 1;
+  poussee.x = ux; poussee.z = uz; poussee.T = 0.3; poussee.roule = roulait * garde;
+  for (k = Math.min(k, n - n0); k >= 1; k--) {
+    const q = PAS_A_VENIR[n0 + k - 1], ch = sin(q.h), cz = cos(q.h), pres = avancee(0.88, q.s) + BOUT + RC - 0.03, lat = (q.pied === 0 ? 1 : -1) * C.lat;
+    const dx = q.x + ch * pres + cz * lat - b.p.x, dz = q.z + cz * pres - ch * lat - b.p.z, D = hypot(dx, dz);
+    if (dx * ux + dz * uz < 0.05) { v0 = Math.max(0, s - 2); poussee.x = ux; poussee.z = uz; poussee.T = q.t; continue; }
+    // (le pied qui la pousse retient un peu sa rotation ; partie de rien, il la fait rouler)
+    const roule = Math.max(roulait * garde, (P.rien * D) / q.t);
+    poussee.x = dx / D; poussee.z = dz / D; poussee.T = q.t; poussee.roule = roule;
+    v0 = vitesseSol(D, q.t + PAS, roule); // (elle avance déjà pendant ce pas-ci, le corps a fini le sien)
+    // jusqu'où prendra-t-elle de l'avance ? Trop : il la reprendra un pas plus tôt
+    let loin = 0;
+    for (let i = n0; i < n0 + k; i++) { const w = PAS_A_VENIR[i], c = cheminSol(v0, roule, w.t + PAS); loin = Math.max(loin, (b.p.x + poussee.x * c - w.x) * ux + (b.p.z + poussee.z * c - w.z) * uz); }
+    if (loin <= P.loin + (P.serre - P.loin) * serre || k === 1) break;
+  }
+  return v0;
 }
 
 /**
@@ -512,17 +548,16 @@ function conduireParTouches(m, j, ux, uz, s, d) {
       if (D > 0.04) { vx = (dx / D) * v0; vz = (dz / D) * v0; }
       rot = 0;
     }
+  } else if (j.mode === 'loco' && (raison === 'relance' || Math.abs(ang) < 0.35)) {
+    const v0 = pousserDevant(m, j, ux, uz, s, hu, raison);
+    T = poussee.T; vx = poussee.x * v0; vz = poussee.z * v0; rot = v0 > 0.05 ? Math.min(1, poussee.roule / v0) : 1;
   } else {
-    const tourne = raison !== 'relance' && Math.abs(ang) > 0.35, sprint = (it.sprint ?? 0) > 0.5 && s > 5.4 && !tourne;
-    const droit = !tourne && raison === 'pied';
-    if (droit) rot = C.rotDroit;
+    // il tourne (ou il freine, il finit de se retourner) : la touche suivante est pour un pied qui passera devant ; en virage, quand le
+    // corps aura presque fini de tourner, un quart à une demi-seconde plus tard
+    const tourne = raison !== 'relance' && Math.abs(ang) > 0.35;
     const vW = (it.sprint ?? 0) > 0.5 ? CORPS.vSprintBalle : Math.max(CORPS.vMarche, CORPS.vTrot * Math.min(1, it.allure) * CORPS.balleV);
-    // la touche suivante : au rythme voulu (toutes les C.pasTrot foulées, C.pasSprint en sprint ; en tournant, à chaque
-    // pas), mais à un instant où un pied passera devant
     const vm = Math.max(0.8, (s + vW) / 2), pas = 0.5 / cadence(vm, true);
-    const serre = tourne ? 0 : serrer(m, j, ux, uz), pasT = sprint ? C.pasSprint : C.pasTrot;
-    let T0 = raison === 'relance' ? 0.3 : raison === 'sort' ? 0.24 : clamp((pasT + (C.serre.pas - pasT) * serre) * pas, 0.22, C.tMax);
-    // (en virage : quand le corps aura presque fini de tourner, un quart à une demi-seconde)
+    let T0 = raison === 'relance' ? 0.3 : 0.24;
     if (tourne) for (T0 = 0.22; T0 < 0.56; T0 += 0.04) { corpsDans(j, T0, ux, uz, vW, qC); if (Math.abs(enrouler(hu - qC.h)) < 0.45) break; }
     let suivant = 1 - pied; T = T0;
     if (vm > 1.2) {
@@ -530,7 +565,7 @@ function conduireParTouches(m, j, ux, uz, s, d) {
       for (let p = 0; p < 2; p++) {
         const t1p = tempsPhase(j, p, 0.88, vm), tour = 2 * pas;
         for (let n = 0; n < 3; n++) {
-          const t = t1p + n * tour; if (t < (droit ? 0.2 : tourne ? T0 - 0.06 : 0.15)) continue;
+          const t = t1p + n * tour; if (t < (tourne ? T0 - 0.06 : 0.15)) continue;
           const e = Math.abs(t - T0); if (e < mieux) { mieux = e; T = t; suivant = p; }
         }
       }
@@ -539,7 +574,7 @@ function conduireParTouches(m, j, ux, uz, s, d) {
     // où il sera dans T s, et vers où il courra : la balle devant le bout de ce pied, à cet instant
     corpsDans(j, T, ux, uz, vW, qC);
     const ch = sin(qC.h), cz = cos(qC.h), co = suivant === 0 ? 1 : -1;
-    const presT = (avancee(0.88, qC.s) + BOUT + RC - 0.03) * (droit ? 1 : 0.92), lat = co * (sprint ? 0.1 : C.lat);
+    const presT = (avancee(0.88, qC.s) + BOUT + RC - 0.03) * 0.92, lat = co * C.lat;
     const dx = qC.x + ch * presT + cz * lat - b.p.x, dz = qC.z + cz * presT - ch * lat - b.p.z, D = hypot(dx, dz);
     if (dx * ux + dz * uz < 0.05 && !tourne) {
       // elle est déjà plus loin que là où il la veut : il la retient
@@ -549,9 +584,8 @@ function conduireParTouches(m, j, ux, uz, s, d) {
       const v0 = vitesseTouche(D, T, rot);
       vx = (dx / (D || 1)) * v0; vz = (dz / (D || 1)) * v0;
     }
-    // (pas plus de C.dv m/s d'écart avec lui : une touche, pas une frappe ; en ligne droite, C.dvDroit : au-delà, la
-    // balle sortirait de sa portée avant de ralentir)
-    const ox = vx - j.v.x, oz = vz - j.v.z, o = hypot(ox, oz), oMax = droit || raison === 'sous' || raison === 'presse' ? C.dvDroit + (C.serre.dv - C.dvDroit) * serre : C.dv;
+    // (pas plus de C.dv m/s d'écart avec lui : une touche, pas une frappe ; sous lui, d'un pas pressé, C.dvSous)
+    const ox = vx - j.v.x, oz = vz - j.v.z, o = hypot(ox, oz), oMax = raison === 'sous' || raison === 'presse' ? C.dvSous : C.dv;
     if (o > oMax) { vx = j.v.x + (ox / o) * oMax; vz = j.v.z + (oz / o) * oMax; }
   }
   b.v.x = vx; b.v.z = vz; if (b.p.y < R + 0.03) b.v.y = Math.min(b.v.y, 0);
@@ -1610,6 +1644,7 @@ function approcher(j, x, z, T, hc, pied) {
   orienter(j, hc, dx, dz, L);
   if (pied && s > 1.4 && Math.abs(enrouler(hc - hv)) > 0.8) { it.dx = sin(hc); it.dz = cos(hc); it.allure = 0.55; it.sprint = 0; return true; }
   it.dx = dx / L; it.dz = dz / L; it.allure = clamp(v / CORPS.vTrot, 0.15, 1); it.sprint = clamp((v - CORPS.vTrot) / (CORPS.vSprint - CORPS.vTrot), 0, 1);
+  j.rattrape = 2; // (24/12 : il ne la conduit plus, il court dessus ; un pas à la fois, corps.js)
   return false;
 }
 /**

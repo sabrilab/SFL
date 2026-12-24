@@ -574,7 +574,12 @@ export async function creerHippodrome(renderer, options = {}) {
   // la pelouse (22/12 : le plan et le shader de rendu/pelouse.js, comme au Stade BOLA) : un synthétique un peu usé, le soleil
   // pour seule lampe, l'ombre douce de chaque joueur (rendu/capsules.js) et celle du décor, prise une fois (plus bas)
   const VERS_SOLEIL = [soleilDir.x, soleilDir.y, soleilDir.z, 0], decorAuSoleil = { value: null };
-  const capsules = creerCapsules(renderer, { lampes: [VERS_SOLEIL], tan: 0.035, px: Q.carte });
+  // (23/12, le jeu posé à côté d'une vidéo de FC Mobile) sur le terrain, les ombres tombent du côté du vrai soleil, mais plus
+  // courtes que nature : sous un soleil de décembre, dix joueurs traînaient dix taches noires de trois mètres, qui se croisaient
+  // sous leurs pieds et sous le ballon. À 50° de haut, l'ombre d'un joueur fait les cinq sixièmes de sa taille, et celle de la
+  // barrière s'arrête à la ligne de touche. La lumière, elle, ne change pas : elle dessine toujours les visages de côté.
+  const VERS_OMBRE = (() => { const e = 50 * Math.PI / 180, h = Math.cos(e) / Math.hypot(soleilDir.x, soleilDir.z); return [soleilDir.x * h, Math.sin(e), soleilDir.z * h, 0]; })();
+  const capsules = creerCapsules(renderer, { lampes: [VERS_OMBRE], tan: 0.05, px: Q.carte });
   const pelouse = creerPelouse({ lampes: [VERS_SOLEIL], eclats: [SOLEIL], ciel: CIEL, ombres: capsules.uniforme, fixe: decorAuSoleil, logo: logoSymbole, teinte: "synthetique", usure: 0.55, couches: Q.couches, autour: -0.055 });
   city.add(pelouse.groupe);
   // les joueurs et le ballon : le même soleil, le ciel, l'herbe qui leur renvoie du vert, et un peu de ciel clair dans le dos
@@ -671,9 +676,14 @@ export async function creerHippodrome(renderer, options = {}) {
   await pause();
   camera.position.set(0, 9, -26); camera.lookAt(0, 0, 0); camera.updateMatrixWorld(); scene.updateMatrixWorld();
   {
-    const petit = new THREE.WebGLRenderTarget(4, 4), avant = renderer.getRenderTarget();
+    // (23/12 : sous le soleil des ombres du terrain, et sans les mâts : celui du coin barrait la pelouse d'un bout à l'autre)
+    const petit = new THREE.WebGLRenderTarget(4, 4), avant = renderer.getRenderTarget(), mats = city.getObjectByName("mats_city");
+    if (mats) mats.castShadow = false;
+    soleil.position.set(...VERS_OMBRE.slice(0, 3)).multiplyScalar(60); soleil.updateMatrixWorld();
     renderer.shadowMap.needsUpdate = true; renderer.setRenderTarget(petit); renderer.render(scene, camera); renderer.setRenderTarget(avant); petit.dispose();
     decorAuSoleil.value = ombreFixe(renderer, scene, soleil, Q.carte * 2);
+    if (mats) mats.castShadow = true;
+    soleil.position.copy(soleilDir).multiplyScalar(60); soleil.updateMatrixWorld();
     // (après, la carte du soleil ne sert plus qu'aux alentours : plus petite ; sur les vieux téléphones, plus du tout)
     if (!Q.ombres) { soleil.castShadow = false; renderer.shadowMap.enabled = false; soleil.shadow.map?.dispose(); soleil.shadow.map = null; }
     else if (Q.tailleOmbre !== 2048) { soleil.shadow.map?.dispose(); soleil.shadow.map = null; soleil.shadow.mapSize.set(Q.tailleOmbre, Q.tailleOmbre); }

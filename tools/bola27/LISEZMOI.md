@@ -230,7 +230,7 @@ ballon, peut-être un autre qui le reprend ». Depuis le 15/12, le porteur ne ti
 ### 15/12 nuit : ballon BOLA, touches plus marquées, son sur iPhone
 
 - Le ballon est celui du site (douze panneaux en pétale, logo sur une face, symbole au dos) : `src/lib/jeu/rendu/ballon-bola.js`, peint sur une toile à la création du match. Il repose sur la pointe des fibres du gazon (`LEVE`, `match.js`), plus sur le sol qu'elles recouvrent.
-- Conduite : en ligne droite, une touche toutes les `pasTrot` foulées (`pasSprint` en sprint), `dvDroit` m/s de plus que le joueur au plus (`JEU.conduite`). La balle va de 0,45 à 0,85 m devant lui au trot. Empreinte graine 7 = `b1259ccd`.
+- Conduite : la ligne droite a été refaite le 24/12 (« Le dribble qui prend le défenseur, la poussée du ballon », plus bas). Empreinte graine 7 = `b1259ccd`.
 - Son sur iPhone (`rendu/son.js`, `voieMedia`) : session audio « playback » ou, à défaut, un `<audio>` muet en boucle (le son joue même bouton silencieux mis), ouverture sur `touchend` et `click`, reprise au retour sur la page. Non essayé sur un vrai iPhone depuis le cloud.
 
 ### 15/12 nuit : la régulation (passes plus faciles à recevoir, moins de sorties)
@@ -540,7 +540,7 @@ pas(m, [intention, null]);       // 1/120 s ; les mêmes intentions que le match
 - Les cotes (`LB`, `BX`, `BUT_DL`…) sont des liaisons vives reposées à chaque `pas(m)` : deux mondes de tailles différentes
   peuvent vivre dans la même page. Un calcul fait au chargement d'un module à partir d'elles passe par `suivreTerrain`.
 - `rendu/petit-but.js` (`creerPetitBut`) : le petit but, aux cotes de la simulation.
-- Banc : `npx tsx tools/jeu-banc-rue.ts` (12 duels, puis 60 par niveau, deux terrains dans la même page). L'empreinte du match n'a pas bougé.
+- Banc : `npx tsx tools/jeu-banc-rue.ts` (12 duels, puis 150 par niveau, deux terrains dans la même page). L'empreinte du match n'a pas bougé.
 
 ## Les dribbles et les tacles, dessinés à la main (22/12/2026)
 
@@ -550,14 +550,14 @@ pas(m, [intention, null]);       // 1/120 s ; les mêmes intentions que le match
 
 - **Une fiche par geste** (`sim/figures.js`, `FIGURES`, l'en-tête fait référence) : le trajet du corps, les touches (quel pied,
   quelle surface, où, vers où part le ballon), les appuis, le buste, les bras, le regard. La simulation et le rendu lisent la
-  même fiche sur la même horloge : le pied qu'on voit est celui qui joue la balle. Dix-huit dribbles : passement, double
-  passement, roulette, croqueta, élastico, roulé de semelle, feinte de corps, virgule, V, derrière la jambe, pianote, et depuis
-  le 23/12 les trois crochets, les deux demi-tours et les deux ballons levés (plus bas). Chacun existe à gauche et à droite et
-  s'adapte à l'allure.
+  même fiche sur la même horloge : le pied qu'on voit est celui qui joue la balle. Vingt et un dribbles : passement, double
+  passement, roulette, croqueta, élastico, roulé de semelle, feinte de corps, virgule, V, derrière la jambe, pianote, depuis
+  le 23/12 les trois crochets, les deux demi-tours et les deux ballons levés, et depuis le 24/12 l'arrêt-départ, le talon-talon et la
+  louche (plus bas). Chacun existe à gauche et à droite et s'adapte à l'allure.
 - **Le bouton dribble** (`sim/dribbles.js`, `choisirDribble`) : au doigt un toucher, R3 à la manette, U au clavier. Il en tire un
   parmi ceux qui conviennent (allure, distance et côté du défenseur, direction du stick), jamais deux fois le même de suite ;
   chaque geste est joué d'avance contre le défenseur (`place`) et part quand le ballon et la foulée tombent juste, 0,42 s
-  après au plus. Le défenseur trompé reste planté un instant ; il se laisse moins prendre au même geste dans les 4 s.
+  après au plus. Ce que fait le défenseur : `sim/elimine.js` (24/12, plus bas) ; il se laisse moins prendre au même geste dans les 4 s.
 - **Les adversaires** s'en servent aussi (`sim/ia.js`, `sim/duel.js`), huit fois par match.
 - **Les tacles** (`sim/tacles.js`) : debout, pique (la balle près), fente (la balle loin, la jambe tendue) ou bloc (le porteur vient
   droit sur lui), choisi par la place de la balle ; glissé, sur la hanche, la main dans l'herbe, à gauche comme à droite, avec
@@ -566,7 +566,9 @@ pas(m, [intention, null]);       // 1/120 s ; les mêmes intentions que le match
   tacle glissé), `rendu/pose.js` (un corps posé par ses angles). Un pied posé reste à portée de jambe à toutes les allures ;
   sans appui plus de 0,22 s, il rebondit sur son pied au lieu de planer.
 - **Ajouter un dribble** : une fiche dans `FIGURES`, puis `BANC_FIGURE=nom BANC_DETAIL=1 npx tsx tools/jeu-banc-anim.ts
-  --figures` (6 s) : contact du pied, pied dans le ballon, appuis qui glissent, temps sans appui, os qui saute.
+  --figures` (6 s) : contact du pied, pied dans le ballon, appuis qui glissent, temps sans appui, os qui saute. `BANC_QUAND=24,28,32…`
+  le demande à d'autres moments de la foulée, `BANC_ECART=1` dit où le pied manque le ballon. Puis son nom et ses commandes dans
+  `DRIBBLES` (`entrees/prises.js`) : l'écran « Dribbles » et le bouton Sprint le prennent là.
 - **Les bancs** : `npx tsx tools/jeu-banc-anim.ts --vite` (12 contrôles), `npx tsx tools/jeu-banc-gestes.ts` (chaque commande, le
   gardien, les tacles), `npx tsx tools/jeu-banc.ts --vite` (60 contrôles, 2 min).
 - Empreinte de la graine 7 à cette passe : `22fba317`.
@@ -592,6 +594,43 @@ crochet et le sombrero n'étaient qu'une touche de balle sur une course ; ce son
 - **Mesuré** (médianes, de l'arrêt au sprint) : crochet, première touche 0,24 à 0,45 s après la demande, il court dans le nouvel axe
   après 0,38 à 0,56 s ; demi-tour, 0,38 à 0,63 s et 0,69 à 0,81 s ; sombrero contre un défenseur à 2 ou 3,6 m, gardé 9 fois sur 10.
 - Empreinte de la graine 7 : `bf18782d`.
+
+### Le dribble qui prend le défenseur, la poussée du ballon (24/12/2026)
+
+« Les dribbles doivent réagir par rapport au joueur qui est en face […] on doit voir vraiment que le dribble a fonctionné quand il est
+bien fait, au bon moment », « tu m'avais dit sombrero, j'ai jamais vu comment faire », « la poussée du ballon quand on accélère »
+(Bola, vocal, 23/12, 22 h 58).
+
+- **Le défenseur lit le geste** (`sim/elimine.js`, l'en-tête fait référence). `leurrer` compare la distance au bon moment (`moment` :
+  0,95 m plus un quart de seconde de course) et à l'allure ; `eliminer` choisit la réaction (`DEVANT`, par dribble) : il glisse, part à
+  contre-pied, croise ses appuis, tombe sur les talons, se fait dépasser, lève la tête sous un lob. Trop tôt ou trop loin, il se
+  referme ou il tend la jambe. Un geste raté ne pose rien. L'événement `trompe { j, o, nom }` ne sort que s'il est vraiment éliminé :
+  c'est lui qui met le nom du dribble à côté du score (`match.js`, `dribbleFait`), 0,55 s après, si la balle est toujours à lui.
+  Dans la rue, le niveau des deux compte (`credule`, `m.force`) : un débutant feinte moins bien, le plus fort ne se fait prendre qu'au bon
+  moment ou quand il se jette (`tools/jeu-banc-rue.ts`, 150 duels par niveau). Sans effet dans un match, où les deux forces valent 1.
+- **Une fois éliminé, il s'écarte** (`cede`, `frole`, `sim/contacts.js`, `CORPS.efface`) : celui qui l'a passé le frôle à 50 cm d'axe en axe au lieu
+  de buter contre lui, et sa largeur lui revient en 0,4 s. Sans cela, un défenseur qui refermait les jambes sur un petit pont tenait
+  l'attaquant devant lui 0,7 s : la balle est reprise derrière lui en une seconde au lieu de 2,5.
+- **Quatre de plus** : `arretDepart`, `talonTalon`, `louche` (`sim/figures.js`) et le **grand pont** (`sim/pont.js`, `demanderGrandPont` : la
+  balle d'un côté, lui de l'autre). La talonnade est une vraie passe vers un partenaire derrière lui (`TALON`, `sim/monde.js`).
+- **Quatre dribbles sous le pouce** (`entrees/prises.js`) : glisser sur Sprint, balle au pied, vers le haut, la droite, le bas ou la
+  gauche ; R3 tenu et le stick droit ; U tenu et I J K L. De départ : sombrero, petit pont (grand pont de plus loin), râteau, roulette.
+  Toucher sans glisser : le jeu choisit. Les quatre noms s'affichent autour du bouton tant qu'on n'a jamais glissé (`prisesADecouvrir`).
+- **L'écran « Dribbles »** (`src/app/jouer/dribbles.tsx`, au salon, à la pause, à la fin) : les 23 dribbles, chacun joué par ton joueur
+  contre un défenseur, avec le geste du pouce à côté. `sim/ecole.js` cherche une répétition qui réussit, `rendu/ecole-vue.js` la filme.
+- **La poussée du ballon** (`pousserDevant`, `sim/gestes.js`, `JEU.conduite.poussee`) : en ligne droite, le pied la pousse à la vitesse
+  qui la lui rend deux pas plus loin, et elle roule au lieu de glisser. Trois pas tant qu'il accélère (la longue poussée, jusqu'à
+  1,25 m devant lui), deux une fois lancé (0,8 m) : le stick tourné ou relâché en plein sprint, il est dessus aussi vite qu'avant.
+  `prochainsPas` (`sim/corps.js`) dit où seront ses pieds, `cheminSol` et `vitesseSol` (`sim/ballon.js`) où sera la balle.
+- **Le corps qui accélère** (`PENTES.relance`, `rendu/elan.js`) : lancé, il replonge du buste à chaque accélération (34° au plus, 20 à 23°
+  à pleine vitesse), puis se redresse.
+- **La mi-temps filmée de près** (`sim/pause.js`, `PAUSE_TELE`) : ton joueur et un coéquipier reviennent côte à côte en parlant, une main
+  dans le dos ; on ne coupe que si les deux sont de face et que personne ne passe devant la caméra. Un toucher passe au tableau.
+- **Les ombres de Marcq** : celles des corps et celles du décor partent du même côté (`VERS_OMBRE`, `plateau-hippodrome.js`).
+- **Quand le corps des joueurs change**, refaire la foule de Marcq (`tools/bola27/foule/faire.mjs`) **et la regarder dans un match**.
+- **Mesuré** : le défenseur est passé 69 à 90 fois sur 100 selon le dribble (31 à 67 avant), 0 à 38 fois sur 100 s'il est lancé de trop loin ; une touche toutes les
+  0,5 s au sprint, 0,55 s au trot, 0,85 s pour la longue poussée ; 1 520 départs de dribble à huit moments de la foulée, le pied sur le ballon à chaque fois.
+- Empreinte de la graine 7 : `95968826`.
 
 ## Départs, freinages, changements d'appui, foulée (22/12/2026)
 

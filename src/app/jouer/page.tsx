@@ -65,6 +65,7 @@ import { useEnLigne, PanneauDeux, BandeauLigne, type MatchLigne } from "./en-lig
 import { AFFICHE, LAffiche, BandeauScore, CarteJoueur, FinDuMatch, Habillage, MiTemps, Ralenti, STYLE_DIFFUSION, TiersBut, Volet, type Annonce, type But, type FicheChiffres, type MatchDiffusion, type Portrait } from "./diffusion";
 import { Histoire, afficheDe, type MatchHistoire } from "./histoire";
 import { EcranCompos, type MatchCompo } from "./compo";
+import { EcranDribbles, type MatchDribbles, type VueEcole } from "./dribbles";
 import { allureDe, cleDe, equipesDe, versReseau, type Equipes, type Partie } from "./effectifs";
 // la police du score et de « BUT » : un mot à changer dans lib/jeu/police.js pour passer à Inter 800 (décision 1 de #25)
 import { CLASSE_SCORE } from "@/lib/jeu/police.js";
@@ -98,6 +99,8 @@ type Etat = {
   // (22/12) à la mi-temps, les équipes prêtes à reprendre ; combien de portraits sont pris (l'écran se redessine avec eux)
   prets?: [boolean, boolean];
   photos?: number;
+  /** (24/12) l'écran « Dribbles » : ce que son joueur montre sur le terrain (rendu/ecole-vue.js) */
+  ecole?: VueEcole;
 };
 // (14/12) le match dit aussi « tactile » : les commandes tactiles portent leurs noms elles-mêmes, sans le panneau
 type InfoJeu = Omit<InfoPanneau, "appareil"> & { appareil: InfoPanneau["appareil"] | "tactile" };
@@ -117,6 +120,7 @@ type Match = {
   MatchLigne &
   MatchCine &
   MatchDiffusion &
+  MatchDribbles &
   MatchCompo & { equipes: (eq: Equipes, allure: ReturnType<typeof allureDe>) => Promise<boolean> };
 
 const chrono = (s: number) => {
@@ -215,6 +219,13 @@ function ApercuTerrain({ cle, actuel, onChoisir, onFermer }: { cle: Terrain; act
 }
 
 /** Un des petits boutons du salon, deux par rangée. */
+/** (24/12) Sous le bouton de l'écran « Dribbles » : les touches de la manette branchée, celles du clavier, ou rien (au doigt). */
+const appareilDe = (magasin: MagasinManettes | null): Appareil | null => {
+  const pads = magasin?.instantane().pads.filter((p) => p.reconnue) ?? [];
+  if (pads.length) return pads.every((p) => p.marque === "playstation") ? "playstation" : "xbox";
+  return estTactile() ? null : "clavier";
+};
+
 const BoutonSalon = ({ onClick, children }: { onClick: () => void; children: ReactNode }) => (
   <button
     onClick={(e) => {
@@ -354,7 +365,7 @@ export default function JouerPage() {
   const [magasin, setMagasin] = useState<MagasinManettes | null>(null);
   const [jeuTactile, setJeuTactile] = useState<MatchTactile | null>(null);
   const [jeuCine, setJeuCine] = useState<MatchCine | null>(null);
-  const [jeuCompo, setJeuCompo] = useState<MatchCompo | null>(null);
+  const [jeuCompo, setJeuCompo] = useState<(MatchCompo & MatchDribbles) | null>(null);
   // (14/12) la réalité augmentée : le match en maquette sur la table (./realite.tsx, lib/jeu/rendu/ar.js)
   const [jeuAR, setJeuAR] = useState<MatchAR | null>(null);
   const realite = useRealite(jeuAR);
@@ -560,6 +571,11 @@ export default function JouerPage() {
   const composPossible = !!jouees && !!jeuCompo && (phaseVue === "attente" || phaseVue === "fin" || phaseVue === "mitemps" || !!etat?.pause);
   if (compos && !composPossible) setCompos(false);
   const fermerCompos = useCallback(() => setCompos(false), []);
+  // (24/12) l'écran des dribbles : du salon ou de la pause ; pareil
+  const [dribbles, setDribbles] = useState(false);
+  const dribblesPossible = pret && !erreur && !salon && !compos && !realite.etat.actif && (phaseVue === "attente" || phaseVue === "fin" || !!etat?.pause);
+  if (dribbles && !dribblesPossible) setDribbles(false);
+  const fermerDribbles = useCallback(() => setDribbles(false), []);
 
   if (!monte) return null;
   const phase = etat?.phase ?? "attente";
@@ -590,14 +606,14 @@ export default function JouerPage() {
         </div>
         {/* (17/12) le tableau de la télé : Noirs, Blancs, le temps, et sa languette (arrêt, poteau, dernière minute) ; il
             arrive au coup d'envoi (pas pendant l'habillage de l'avant-match) */}
-        {etat && enJeu && !etat.ralenti && !(phase === "intro" && !reduit) && (
+        {etat && enJeu && !etat.ralenti && !dribbles && !(phase === "intro" && !reduit) && (
           <div className="absolute left-1/2 top-[calc(env(safe-area-inset-top)+10px)] -translate-x-1/2">
             <BandeauScore noirs={etat.noirs} blancs={etat.blancs} reste={phase === "sifflet" ? "FIN" : chrono(etat.reste)} annonce={etat.annonce ?? null} P={jeuCine?.joueursProfils ?? []} />
           </div>
         )}
         {/* l'élan : trois crans par équipe sous le tableau (Noirs à gauche, Blancs à droite), qui se remplissent vers
             l'extérieur ; un cran plein est blanc, deux crans pleins : la frappe surpuissante est prête */}
-        {etat && enJeu && !etat.ralenti && !plan && phase !== "but" && !(phase === "intro" && !reduit) && etat.elan && (
+        {etat && enJeu && !etat.ralenti && !dribbles && !plan && phase !== "but" && !(phase === "intro" && !reduit) && etat.elan && (
           <div className="absolute left-1/2 top-[calc(env(safe-area-inset-top)+52px)] flex -translate-x-1/2 items-center gap-3">
             {[0, 1].map((e) => (
               <div key={e} className={cn("flex gap-[3px]", e === 0 && "flex-row-reverse")}>
@@ -677,7 +693,7 @@ export default function JouerPage() {
       )}
 
       {/* (lot C) le panneau des touches, sur un côté (au-dessus de la zone du pouce) ; sous le voile de la pause */}
-      {etat && (phase === "jeu" || phase === "engagement") && !etat.ralenti && !etat.coupe && !etat.demo && (
+      {etat && (phase === "jeu" || phase === "engagement") && !etat.ralenti && !etat.coupe && !etat.demo && !dribbles && (
         <div className="pointer-events-none absolute inset-0">
           <PanneauTouches infos={(etat.panneau ?? []).filter((i) => i.appareil !== "tactile") as InfoPanneau[]} cache={panneauCache} tactile={estTactile()} onBasculer={basculerPanneau} />
         </div>
@@ -708,9 +724,10 @@ export default function JouerPage() {
       )}
       {etat && jeuCine && etat.ralenti && <Ralenti but={dernierBut} photo={portrait} />}
       {!!etat?.volet && !reduit && <Volet key={`volet-${etat.volet}`} />}
-      {etat && jeuCine && phase === "fin" && !salon && !histoire && <FinDuMatch noirs={etat.noirs} blancs={etat.blancs} fiche={etat.fiche} buts={etat.buts ?? []} toi={jeuCine.joueursProfils[jeuCine.moi]} photo={portrait} />}
+      {etat && jeuCine && phase === "fin" && !salon && !histoire && !dribbles && <FinDuMatch noirs={etat.noirs} blancs={etat.blancs} fiche={etat.fiche} buts={etat.buts ?? []} toi={jeuCine.joueursProfils[jeuCine.moi]} photo={portrait} />}
       {/* (22/12) la mi-temps : le score, les chiffres, les compositions, reprendre */}
-      {etat && phase === "mitemps" && !compos && (
+      {/* (23/12 : d'abord, la télé filme deux partenaires de près, sim/pause.js) */}
+      {etat && phase === "mitemps" && !etat.coupe && !compos && (
         <MiTemps
           noirs={etat.noirs}
           blancs={etat.blancs}
@@ -724,7 +741,7 @@ export default function JouerPage() {
       )}
 
       {/* la pause (Menu / Options) : deux barres, sans texte */}
-      {etat?.pause && (
+      {etat?.pause && !dribbles && (
         <div
           className="absolute inset-0 flex items-center justify-center bg-black/45"
           onPointerDown={(e) => {
@@ -764,7 +781,7 @@ export default function JouerPage() {
                   e.stopPropagation();
                   setCompos(true);
                 }}
-                className="h-11 flex-1 rounded-full bg-white text-[15px] font-bold text-black"
+                className="h-11 flex-1 rounded-full bg-white text-[14px] font-bold text-black"
               >
                 Compos
               </button>
@@ -772,12 +789,21 @@ export default function JouerPage() {
             <button
               onClick={(e) => {
                 e.stopPropagation();
+                setDribbles(true);
+              }}
+              className="h-11 flex-1 rounded-full bg-white text-[14px] font-bold text-black"
+            >
+              Dribbles
+            </button>
+            <button
+              onClick={(e) => {
+                e.stopPropagation();
                 if (etat.demo) match.current?.reprendreMain();
                 else match.current?.demo();
               }}
-              className="h-11 flex-1 rounded-full border border-white/70 text-[15px] font-semibold text-white"
+              className="h-11 flex-1 whitespace-nowrap rounded-full border border-white/70 text-[14px] font-semibold text-white"
             >
-              {etat.demo ? "Reprendre la main" : "IA contre IA"}
+              {etat.demo ? "Reprendre" : "IA contre IA"}
             </button>
           </div>
           {/* (22/12) une mission se quitte d'ici : retour dans la ville */}
@@ -816,7 +842,7 @@ export default function JouerPage() {
       <BandeauLigne L={deux} />
 
       {/* (15/12) l'accueil en salon : la place de ton pote, un « + » qui l'invite ; arrivé, son nom sous ses pieds */}
-      {pret && !erreur && !histoire && !salon && !deux.visible && etat?.plus && phase === "attente" && !realite.etat.actif && (
+      {pret && !erreur && !histoire && !salon && !dribbles && !deux.visible && etat?.plus && phase === "attente" && !realite.etat.actif && (
         poteLa ? (
           <div className="pointer-events-none absolute -translate-x-1/2 text-[11px] font-semibold uppercase tracking-[0.2em] text-white/80" style={{ left: etat.plus.x, top: etat.plus.sol + 6 }}>
             Ton pote
@@ -841,7 +867,7 @@ export default function JouerPage() {
       {histoire && <Histoire apparence={monAvatar} photo={me ? photoPerso(me) : null} nom={me ?? "Toi"} match={mission} charge={pret ? null : progres} erreur={erreur} score={etat && mission ? { phase, noirs: etat.noirs, blancs: etat.blancs } : null} onMatch={surMission} onQuitter={quitterHistoire} />}
 
       {/* avant, et après (avec WebXR, une fois la maquette posée) */}
-      {!histoire && !salon && (phase === "attente" || phase === "fin") && !((realite.etat.mode === "webxr" || realite.etat.mode === "natif" || realite.etat.mode === "slam") && realite.etat.place !== "pose") && (
+      {!histoire && !salon && !dribbles && (phase === "attente" || phase === "fin") && !((realite.etat.mode === "webxr" || realite.etat.mode === "natif" || realite.etat.mode === "slam") && realite.etat.place !== "pose") && (
         <div
           className={cn(
             "absolute inset-x-0 bottom-0 flex flex-col items-center gap-4 px-6",
@@ -917,7 +943,7 @@ export default function JouerPage() {
             </button>
           )}
           {pret && !erreur && (
-            <div className="grid w-full max-w-[320px] grid-cols-2 gap-2">
+            <div className="grid w-full max-w-[320px] grid-cols-2 gap-2 [&>:last-child:nth-child(odd)]:col-span-2">
               {/* (15/12) à deux, chacun sur son appareil : un code, un lien */}
               <BoutonSalon
                 onClick={() => {
@@ -941,10 +967,12 @@ export default function JouerPage() {
               <BoutonSalon onClick={() => setAvatarOuvert(true)}>Ton joueur</BoutonSalon>
               {/* (22/12) les deux équipes : qui joue, où, et contre qui */}
               {composPossible && <BoutonSalon onClick={() => setCompos(true)}>Compos</BoutonSalon>}
+              {/* (24/12) tous les dribbles, et lesquels sont sous le pouce */}
+              {dribblesPossible && <BoutonSalon onClick={() => setDribbles(true)}>Dribbles</BoutonSalon>}
+              {/* (14/12) le match en maquette sur la table, vu par la caméra */}
+              {jeuAR && realite.mode && !realite.etat.actif && <BoutonRealite match={jeuAR} mode={realite.mode} racine={racine} />}
             </div>
           )}
-          {/* (14/12) le match en maquette sur la table, vu par la caméra */}
-          {pret && !erreur && jeuAR && realite.mode && !realite.etat.actif && <BoutonRealite match={jeuAR} mode={realite.mode} racine={racine} />}
           {realite.etat.erreur && !realite.etat.actif && <p className="text-center text-[13px] text-white/70">{realite.etat.erreur}</p>}
           {isAdmin(me) && phase === "attente" && (
             <Link href="/jouer/studio" className="text-[13px] font-semibold uppercase tracking-[0.18em] text-white/50">
@@ -963,6 +991,11 @@ export default function JouerPage() {
           onAutres={phase === "attente" && !mission && !(poteLa && campSalon === 1) ? () => setTirage(tirer()) : null}
           onFermer={fermerCompos}
         />
+      )}
+
+      {/* (24/12) l'écran des dribbles : ton joueur les montre sur le terrain du salon */}
+      {dribbles && dribblesPossible && jeuCompo && (
+        <EcranDribbles match={jeuCompo} vue={etat?.ecole ?? null} appareil={appareilDe(magasin)} onFermer={fermerDribbles} />
       )}
 
       <style>{STYLE_DIFFUSION}</style>

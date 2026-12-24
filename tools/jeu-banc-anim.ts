@@ -282,6 +282,8 @@ function mesurerFigures() {
   const w = new THREE.Vector3(), a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(), q = new THREE.Quaternion(), g = new THREE.Vector3();
   const auSegment = (p: Any, u: Any, v: Any) => { g.copy(v).sub(u); const L = g.lengthSq(), k = Math.max(0, Math.min(1, w.copy(p).sub(u).dot(g) / L)); return w.copy(u).addScaledVector(g, k).distanceTo(p); };
   const filtre = process.env.BANC_FIGURE;
+  // (BANC_QUAND=24,27,30… : l'image où le geste est demandé, donc où en est sa foulée quand il part)
+  const quand = (process.env.BANC_QUAND ?? '24').split(',').map(Number);
   for (const nom of Object.keys(Fig.FIGURES)) {
     if (filtre && !filtre.split(',').includes(nom)) continue;
     const N: Any = { glisse: [], sol: [], contact: [], dedans: 0, tibia: 0, saut: 0, vol: 0, ouVol: '', os: '', ouDedans: '', ouTibia: '', ouSaut: '', pousse: 0, ouPousse: '' };
@@ -289,7 +291,7 @@ function mesurerFigures() {
     const vm = Fig.FIGURES[nom].vmax, vn = Fig.FIGURES[nom].vmin ?? 0, allures = (vm ? [0, +(vm / 2).toFixed(1), +(vm * 0.94).toFixed(1)] : [0, 2.4, 4.2, 6]).filter((v) => v >= vn);
     // (23/12 : un crochet se demande sur le côté, un demi-tour vers l'arrière : la sortie où il va tout seul, et la plus fermée)
     const So = Fig.FIGURES[nom].sortie, angles = So[1] > 100 ? [So[2], So[1]] : [37];
-    for (const deg of angles) for (const v of allures) for (const cote of [1, -1]) {
+    for (const deg of angles) for (const v of allures) for (const cote of [1, -1]) for (const k0 of quand) {
       if ((process.env.BANC_V && +process.env.BANC_V !== v) || (process.env.BANC_DEG && +process.env.BANC_DEG !== deg)) continue; // (un seul cas, avec BANC_FIGURE)
       const ax = -cote * Math.sin((deg * Math.PI) / 180), az = -Math.cos((deg * Math.PI) / 180), suite = deg === 37 ? { dx: -cote * 0.5, dz: -0.86 } : { dx: ax, dz: az };
       // (au-delà de son allure maximale, le jeu joue le même geste en course : sim/dribbles.js, LANCE)
@@ -307,10 +309,10 @@ function mesurerFigures() {
       const qPrec = new Map<string, THREE.Quaternion>(), tenu = [false, false];
       let demande = false, vu = false, kPrec = 0;
       T.essais++;
-      for (let k = 0; k < 150; k++) {
+      for (let k = 0; k < 126 + k0; k++) {
         avancer(bc, dt, () => {
           let action = null;
-          if (!demande && k >= 24) { demande = true; action = { type: 'figure', nom, dx: ax, dz: az }; }
+          if (!demande && k >= k0) { demande = true; action = { type: 'figure', nom, dx: ax, dz: az }; }
           return [{ dx: vu ? suite.dx : 0, dz: vu ? suite.dz : -0.86, allure: v < 0.1 && !vu ? 0 : pousse, sprint: 0, action }, null];
         }, 1, () => { M.evts.length = 0; });
         balleInterpolee(bc, bI); joueurInterpole(bc, 4, I);
@@ -326,10 +328,10 @@ function mesurerFigures() {
           const qp = qPrec.get(kb); q.copy(o.obj.quaternion);
           if (qp) { const an = 2 * Math.acos(Math.min(1, Math.abs(qp.dot(q)))); if (an > pire) { pire = an; os = kb; } qp.copy(q); } else qPrec.set(kb, q.clone());
         }
-        const ici = `v=${v} ${deg}° ${cote > 0 ? 'g' : 'd'} t=${(e.fig?.t ?? -1).toFixed(3)}`;
+        const ici = `v=${v} ${deg}° ${cote > 0 ? 'g' : 'd'}${quand.length > 1 ? ` image ${k0}` : ''} t=${(e.fig?.t ?? -1).toFixed(3)}`;
         if (fig && process.env.BANC_PIEDS === `${nom}:${v}:${cote > 0 ? 'g' : 'd'}`) {
           const J = A.jambes;
-          console.log('   ', ici, J.pieds.map((p: Any, f: number) => `${f ? 'D' : 'G'} ${p.sol ? 'sol' : 'air'} ${p.wC > 0 ? 'balle' : ''} ch ${(p.out.x - I.x).toFixed(2)},${p.out.y.toFixed(2)},${(p.out.z - I.z).toFixed(2)} pl ${(p.x - I.x).toFixed(2)},${(p.z - I.z).toFixed(2)} lac ${(p.lacet * 57.3).toFixed(0)}/${(p.lc0 * 57.3).toFixed(0)} al ${(p.alpha * 57.3).toFixed(0)} D ${(p.H.distanceTo(p.out) / (p.lc + p.lt)).toFixed(3)} gen ${(p.genou * 57.3).toFixed(0)}`).join(' | '), 'bas', J.diag.bassin.toFixed(3));
+          console.log('   ', ici, J.pieds.map((p: Any, f: number) => `${f ? 'D' : 'G'} ${p.sol ? 'sol' : 'air'} ${p.wC > 0 ? 'balle' : ''} ch ${(p.out.x - I.x).toFixed(2)},${p.out.y.toFixed(2)},${(p.out.z - I.z).toFixed(2)} pl ${(p.x - I.x).toFixed(2)},${(p.z - I.z).toFixed(2)} lac ${(p.lacet * 57.3).toFixed(0)}/${(p.lc0 * 57.3).toFixed(0)} al ${(p.alpha * 57.3).toFixed(0)} D ${(p.H.distanceTo(p.out) / (p.lc + p.lt)).toFixed(3)} gen ${(p.genou * 57.3).toFixed(0)}`).join(' | '), 'bas', J.diag.bassin.toFixed(3), `ballon ${(bA.x - I.x).toFixed(2)},${(bA.z - I.z).toFixed(2)} joueur ${Math.hypot(j.v.x, j.v.z).toFixed(1)}`);
         }
         // son poids : combien de temps aucun pied n'est posé (la semelle sur le ballon ne porte pas)
         enLAir = fig && !A.diag.tenus[0] && !A.diag.tenus[1] ? enLAir + dt : 0;
@@ -346,8 +348,8 @@ function mesurerFigures() {
             const po = A.jambes.pieds[f].pousse; if (po > N.pousse) { N.pousse = po; N.ouPousse = ici + (f ? ' droit' : ' gauche') + (A.jambes.pieds[f].sol ? ' posé' : ''); }
             const d = auSoulier(c, F, f, a, q, RC);
             const D = e.fig.D, S = D.F.touches, role = (f === 0) === (D.c > 0) ? 'S' : 'O';
-            // l'image du contact : la première après la touche (la semelle reste dessus : tout le temps du contact)
-            for (let i = 0; i < S.length; i++) if (S[i].pied === role && e.fig.t >= S[i].t - 1e-4 && e.fig.t <= S[i].t + Math.max(S[i].tient ?? 0, 0.017) && D.perdu == null) N.contact.push(Math.abs(d));
+            // l'image du contact : la première après la touche (la semelle reste dessus : tout le temps du contact, pas l'instant où elle le lâche)
+            for (let i = 0; i < S.length; i++) if (S[i].pied === role && e.fig.t >= S[i].t - 1e-4 && e.fig.t <= S[i].t + Math.max((S[i].tient ?? 0) - 0.005, 0.017) && D.perdu == null) { N.contact.push(Math.abs(d)); if (process.env.BANC_ECART && Math.abs(d) > 0.03) console.log('    écart', nom, ici, f ? 'droit' : 'gauche', `${(d * 100).toFixed(1)} cm, la touche à ${S[i].t.toFixed(3)} s`); }
             if (-d > N.dedans) { N.dedans = -d; N.ouDedans = ici + (f ? ' droit' : ' gauche'); }
             const gen = P.os[f ? 'rightleg' : 'leftleg'].getWorldPosition(b).clone(), dt2 = auSegment(c, a, gen) - RC - TIBIA;
             if (-dt2 > N.tibia) { N.tibia = -dt2; N.ouTibia = ici + (f ? ' droit' : ' gauche'); }

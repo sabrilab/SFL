@@ -7,7 +7,7 @@
 //     (e = 0,15) seulement s'ils se rapprochent, frottement tangent 0,3 J. Un joueur lancé dans un autre est freiné,
 //     l'autre est poussé ; un choc fort déséquilibre. (22/12) L'approche s'amortit sur les derniers centimètres, le choc se
 //     mesure en entier (m.chocs), et les deux encaissent le temps d'un appui (corps.js, heurt) ; un geste lancé ne pousse pas
-//     dans un corps (bloquer).
+//     dans un corps (bloquer). (24/12) Celui qu'un dribble vient d'éliminer s'efface devant celui qui l'a passé (cede).
 //   · épaule contre épaule, lancés côte à côte : sim/epaule.js (22/12).
 //   · le ballon contre les corps (balleCorps) : personne n'est traversé. Jambes et buste en capsules, corps couché ou qui
 //     se relève ; la balle en ressort (e = 0,3, frottement 0,5), une frappe contrée n'est plus un tir ; un joueur debout
@@ -98,6 +98,16 @@ function ecarter(A, B, nx, nz, corr, pa, pb) {
  */
 const aTerre = (j) => j.mode === 'releve' || (j.mode === 'sol' && !(j.g?.type === 'chute' && hancheDe(j.g) > 0.6));
 
+/**
+ * (24/12) A vient de se faire éliminer par B (elimine.js) : sur les talons, une jambe en travers, il ne pèse plus rien. B le frôle de
+ * l'épaule et garde sa course ; c'est lui qui s'écarte. (Après un petit pont sur un défenseur qui courait vers lui, ils restaient
+ * poitrine contre poitrine presque une seconde, la balle trois mètres derrière.) Rend 1 tant qu'il est pris (elimine.js, pasElimine), puis
+ * de moins en moins le temps qu'il reprenne sa place.
+ */
+const cede = (m, A, B) => (A.cedeA === B.i ? clamp(1 - (m.t - A.cedeT) / C.efface.revient, 0, 1) : 0);
+/** La distance (m) d'axe en axe où leurs corps se touchent : les épaules, ou moins s'il s'efface (k, de 0 à 1). */
+const epaules = (k) => 2 * C.rayon - k * (2 * C.rayon - C.efface.d);
+
 /** Deux passes de plus sur les positions seules : trois corps serrés (contre un panneau) se démêlent ensemble. */
 export function demeler(m) {
   const J = m.joueurs;
@@ -107,7 +117,8 @@ export function demeler(m) {
     let nx = B.p.x - A.p.x, nz = B.p.z - A.p.z;
     // (23/12 : deux partenaires qui se prennent dans les bras se serrent plus près, sim/fete.js ; deux adversaires qui se checkent, sim/final.js)
     const amis = B.e === A.e || (A.serreQui === B.i && B.serreQui === A.i);
-    const rr = A.serre && amis ? A.serre + (B.serre ?? A.serre) : B.serre && amis ? 2 * B.serre : 2 * C.rayon;
+    const ca = cede(m, A, B), cb = ca ? 0 : cede(m, B, A);
+    const rr = ca || cb ? epaules(ca || cb) : A.serre && amis ? A.serre + (B.serre ?? A.serre) : B.serre && amis ? 2 * B.serre : 2 * C.rayon;
     const d = hypot(nx, nz);
     if (d >= rr || d < 1e-6) continue;
     nx /= d; nz /= d;
@@ -116,7 +127,7 @@ export function demeler(m) {
     // (lot 2 : un relevé emmêlé se démêle doucement, 2 cm par passe : il ne chasse pas l'autre dans un troisième)
     const ia = 1 / A.m, ib = 1 / B.m, corr = Math.min((A.leve ?? 0) > 0 || (B.leve ?? 0) > 0 ? 0.02 : 0.04, 0.95 * (rr - d));
     const murA = contreMur(A, -nx, -nz), murB = contreMur(B, nx, nz);
-    const [pa, pb] = parts(A, B, murA, murB, ia, ib);
+    const [pa, pb] = ca ? [1, 0] : cb ? [0, 1] : parts(A, B, murA, murB, ia, ib);
     ecarter(A, B, nx, nz, corr, pa, pb);
   }
 }
@@ -282,6 +293,17 @@ function bloquer(j, x, z, v) {
   B.x = x; B.z = z; B.v = v; j.bloqueT = 1;
 }
 
+/** (24/12) P frôle O, qu'il vient d'éliminer, à d m de lui dans la direction (nx, nz) : O s'écarte, P y laisse un peu de sa vitesse. */
+function frole(m, P, O, nx, nz, d, k) {
+  const E = C.efface, pen = epaules(k) - d;
+  bloquer(O, -nx, -nz, Math.max(0, -(P.v.x * nx + P.v.z * nz)) + Math.max(0, -pen) * C.amorti);
+  if (pen <= 0) return;
+  ecarter(P, O, nx, nz, Math.min(0.06, 0.95 * pen), 0, 1);
+  const vn = P.v.x * nx + P.v.z * nz;
+  if (vn > 0) { P.v.x -= E.prend * vn * nx; P.v.z -= E.prend * vn * nz; }
+  P.corpsT = m.t; // (pour le rendu : c'est l'autre qui le freine, pas ses jambes)
+}
+
 function pasPaires(m, dt) {
   const J = m.joueurs, rr = 2 * C.rayon;
   for (let a = 0; a < J.length; a++) for (let c = a + 1; c < J.length; c++) {
@@ -293,6 +315,9 @@ function pasPaires(m, dt) {
     const d = hypot(nx, nz);
     if (d >= rr + C.amortiZone || d < 1e-6) continue;
     nx /= d; nz /= d;
+    const ca = cede(m, A, B), cb = ca ? 0 : cede(m, B, A);
+    if (ca) { frole(m, B, A, -nx, -nz, d, ca); continue; }
+    if (cb) { frole(m, A, B, nx, nz, d, cb); continue; }
     if (d < rr + 0.15) dos(m, A, B, nx, nz, d, dt);
     // (22/12) qui protège sa balle est campé sur ses appuis : il pèse trois fois plus lourd dans la poussée
     const ia = 1 / (A.m * campe(m, A)), ib = 1 / (B.m * campe(m, B));

@@ -175,7 +175,8 @@ if (PARTIE === 'mesures') {
     return { m, mt, reste, place, engage, dureeMi, chg };
   };
   const ia = faire([false, false], [0, 0]), un = faire([true, false], [9, 0]), deux = faire([true, true], [4, 7]), bis = faire([true, true], [4, 7]);
-  verifier('la mi-temps', ia.mt === 1 && Math.abs(ia.reste - 30) < 6 && ia.engage === 9 && Math.abs(ia.dureeMi - 5) < 0.1, `une seule, à ${ia.reste.toFixed(1)} s de la fin d'un match de 60 s, ${ia.dureeMi.toFixed(1)} s sans humain, engagement du joueur ${ia.engage}`);
+  // (24/12 : le retour des deux coéquipiers, filmé de près (sim/pause.js), puis cinq secondes de tableau)
+  verifier('la mi-temps', ia.mt === 1 && Math.abs(ia.reste - 30) < 6 && ia.engage === 9 && ia.dureeMi > 4.9 && ia.dureeMi < 12, `une seule, à ${ia.reste.toFixed(1)} s de la fin d'un match de 60 s, ${ia.dureeMi.toFixed(1)} s sans humain, engagement du joueur ${ia.engage}`);
   verifier('elle attend celui qui joue, puis les deux', Math.abs(un.dureeMi - 9) < 0.1 && Math.abs(deux.dureeMi - 7) < 0.1, `seul, prêt à 9 s : ${un.dureeMi.toFixed(1)} s ; à deux, prêts à 4 et 7 s : ${deux.dureeMi.toFixed(1)} s`);
   verifier('un changement et un dispositif par ordre', un.m.effectif[0].place[2] === 5 && un.m.effectif[0].place[5] === 2 && un.m.tactique[0].dispositif === 'carre' && un.m.joueurs[2].k.vite === (Car as Any).caractere(E[0][5]).vite, `places ${un.m.effectif[0].place.join(' ')}, ${un.m.tactique[0].dispositif}`);
   verifier('deux appareils, le même match', empreinte(deux.m) === empreinte(bis.m), `${empreinte(deux.m)} = ${empreinte(bis.m)}`);

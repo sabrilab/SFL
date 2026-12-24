@@ -100,6 +100,29 @@ export function balleApres(b, h, out) {
   out.x = px; out.z = pz;
   return out;
 }
+/**
+ * (24/12) Le chemin d'une balle au sol, tout droit, poussée à v0 m/s alors qu'elle roulait à `roule` m/s dans ce sens : les mêmes lois que
+ * pasBalle (l'air, le glissement jusqu'au roulement, le roulement), t s après.
+ */
+export function cheminSol(v0, roule, t) {
+  let v = v0, w = Math.min(roule, v0), x = 0;
+  for (let r = t; r > 1e-6; r -= 1 / 60) {
+    const h = Math.min(r, 1 / 60); v -= B.kAir * cd(v) * v * v * h;
+    const c = v - w;
+    if (c > 0.05) { const dv = Math.min(B.muGlisse * G * h, c / (1 + KI)); v -= dv; w += KI * dv; }
+    v = Math.max(0, v - B.muRoule * G * h); if (c <= 0.05) w = v;
+    x += v * h;
+  }
+  return x;
+}
+/** La vitesse à lui donner pour qu'elle ait fait D m dans T s, si elle roulait déjà à `roule` m/s. */
+export function vitesseSol(D, T, roule) {
+  if (D <= 0) return 0;
+  // (le chemin est presque proportionnel à la vitesse : trois ou quatre corrections suffisent)
+  let v = D / T + 1.2 * T;
+  for (let i = 0; i < 5; i++) { const e = D - cheminSol(v, roule, T); v = Math.max(0.1, v + (1.12 * e) / T); if (Math.abs(e) < 0.004) break; }
+  return Math.min(v, 16);
+}
 /** La hauteur de la balle dans h s : en l'air, elle retombe et rebondit une fois. */
 export function hauteurApres(b, h) {
   if (b.p.y < R + 0.02 && Math.abs(b.v.y) < 0.4) return b.p.y;

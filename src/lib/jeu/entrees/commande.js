@@ -26,8 +26,8 @@
 //             de terre si la balle est au sol, acrobatique si elle est en l'air ; L1 + : piqué ; R1 + : enroulée ; L2 + :
 //             extérieur ; ○ puis ✕ : feinte de frappe ; ○ de nouveau juste après le relâché : frappe parfaite) ;
 //             □/X centre sur un côté, passe lobée ailleurs (L1 + : lobé, R1 + : tendu) ; △/Y profondeur (L1 + : lobée,
-//             R1 + : appuyée) ; (22/12) R3 un dribble tiré au hasard, L2 + R3 la semelle ; L1 + R1 tenus à l'arrêt
-//             jongler ; stick droit gestes techniques (entrees/geste-stick.js) ; balle libre au sol : ○/B la prend (aimantée) ; L1 seul sans la balle : changer
+//             R1 + : appuyée) ; (22/12) R3 un dribble tiré au hasard, L2 + R3 la semelle ; (23/12) R3 tenu et le stick droit
+//             vers un bord de l'écran, le dribble de cette direction (entrees/prises.js) ; L1 + R1 tenus à l'arrêt jongler ; stick droit gestes techniques (entrees/geste-stick.js) ; balle libre au sol : ○/B la prend (aimantée) ; L1 seul sans la balle : changer
 //             vers le joueur le plus proche du ballon
 //   défense : □/X tacle (glissé) ; ○/B récupérer du pied, sans tacler (maintenu : l'épaule, et derrière le porteur le
 //             tirage de maillot) ; ✕/A maintenu pressing ; R1/RB maintenu pressing d'un coéquipier ; △/Y maintenu
@@ -43,6 +43,7 @@ import { creerLecteur, oublierLecteur, lireGesteStick, zoneMorte } from './geste
 export { zoneMorte };
 import { porteur } from '../sim/gestes.js';
 import { gardienPossible } from '../sim/main-gardien.js';
+import { demandeDe, lirePrises, sensDe } from './prises.js';
 
 /** Une gâchette lue en analogique, zone morte 0,08 remise à l'échelle. */
 export const gachette = (v) => (v > 0.08 ? Math.min(1, (v - 0.08) / 0.92) : 0);
@@ -50,6 +51,7 @@ export const gachette = (v) => (v > 0.08 ? Math.min(1, (v - 0.08) / 0.92) : 0);
 const B = { A: 0, B: 1, X: 2, Y: 3, LB: 4, RB: 5, LT: 6, RT: 7, VUE: 8, MENU: 9, L3: 10, R3: 11, HAUT: 12, BAS: 13, GAUCHE: 14, DROITE: 15 };
 export const BOUTONS = B;
 const APPUI = 0.5;
+const VOULU = 0.3; // s : un dribble demandé à l'écran juste avant que la balle lui arrive attend tant
 
 /**
  * (bola-app#32) La commande d'une touche de face et de ses modificateurs, en attaque : l'id de sa ligne dans
@@ -140,8 +142,10 @@ export function creerCommande() {
     p: 0,                   // la jauge en cours, de 0 à 1 (pour l'anneau sous le joueur)
     geste: { actif: false, a: 0, fait: false },  // le stick droit en défense (choisir le joueur)
     lecteur: creerLecteur(), // le stick droit en attaque (gestes techniques)
-    r3: null,               // { t0, geste } : R3 enfoncé (un dribble au relâché, ou le sombrero avec un coup sec avant)
+    r3: null,               // { t0, geste, arme } : R3 enfoncé (un dribble au relâché, ou, tenu, celui de la direction du stick droit : prises.js)
     dribbleN: null,         // le dernier numéro lu du bouton dribble de l'écran (entrees/tactile.js)
+    rsPris: false,          // (23/12) le stick droit vient de choisir un dribble, R3 tenu : son retour au milieu n'est pas un geste
+    voulu: null,            // (23/12) { nom, g, t } : le dribble demandé à l'écran, le temps que la balle lui arrive
     frappeT: -9,            // l'heure du relâché de la dernière frappe (feinte de frappe : A dans les 0,5 s)
     uneDeux: null,          // { t, de } : un une-deux demandé (LB + A) ; la remise part quand LB est lâché
     jongle: { t0: null, prochain: 0 },
@@ -167,7 +171,7 @@ export function oublier(cmd) {
   cmd.jauge = null; cmd.p = 0; cmd.attente = null; cmd.changer = null; cmd.lache = null; cmd.tactique = null;
   cmd.geste.actif = false; cmd.geste.fait = false;
   oublierLecteur(cmd.lecteur); cmd.r3 = null; cmd.uneDeux = null; cmd.jongle.t0 = null; cmd.frappeT = -9;
-  cmd.dribbleN = null; cmd.vu = false;
+  cmd.dribbleN = null; cmd.voulu = null; cmd.rsPris = false; cmd.vu = false;
 }
 
 /**
@@ -337,11 +341,24 @@ export function lireManette(cmd, etat, t, M, e, versJeu) {
   // stick droit : gestes en attaque (lecteur relatif au cap du joueur), choix du joueur en défense
   const rs = zoneMorte(ax[2] ?? 0, -(ax[3] ?? 0), 0.25);
   if (attaque && j) {
-    if (nouveau && p === j && !cmd.attente) dribbler(Dr.x || Dr.y ? versJeu(Dr.x, -Dr.y) : dirStick);
-    // R3 : enfoncé, il attend ; un coup sec avant pendant qu'il est tenu fait le sombrero, sinon un dribble au relâché (L2 : la semelle)
-    if (bas(B.R3)) cmd.r3 = { t0: t, geste: false };
-    const a = lireGesteStick(cmd.lecteur, ax[2] ?? 0, -(ax[3] ?? 0), t, M, j, versJeu, lt, !!cmd.r3);
-    if (a && p === j && !cmd.attente) { sortir(a); if (cmd.r3) cmd.r3.geste = true; }
+    // (23/12) glissé : le dribble de cette direction ; le stick gauche dit de quel côté il sort. Demandé juste avant que la balle
+    // lui arrive, il attend qu'elle y soit
+    if (nouveau) cmd.voulu = { nom: Dr.nom ?? null, t };
+    const W = cmd.voulu;
+    if (W && p === j && !cmd.attente) { if (W.nom) sortir(demandeDe(W.nom, dirStick)); else dribbler(dirStick); cmd.voulu = null; } else if (W && t - W.t > VOULU) cmd.voulu = null;
+    // R3 : enfoncé, il attend ; tenu, le stick droit vers un bord de l'écran fait le dribble de cette direction (prises.js), et un
+    // autre après être revenu au milieu ; relâché tout de suite, un dribble que le jeu choisit (L2 : la semelle)
+    if (bas(B.R3)) cmd.r3 = { t0: t, geste: false, arme: true };
+    const Q = cmd.r3;
+    if (Q && tenu(B.R3)) {
+      if (rs.amp < 0.3) Q.arme = true;
+      else if (rs.amp > 0.55 && Q.arme && p === j && !cmd.attente) { Q.arme = false; Q.geste = true; sortir(demandeDe(lirePrises()[sensDe(rs.x, -rs.y)], dirStick)); }
+      oublierLecteur(cmd.lecteur); cmd.rsPris = true;
+    } else if (cmd.rsPris) { if (rs.amp < 0.3) cmd.rsPris = false; } // (R3 lâché avant le stick : son retour n'est pas un geste)
+    else {
+      const a = lireGesteStick(cmd.lecteur, ax[2] ?? 0, -(ax[3] ?? 0), t, M, j, versJeu, lt);
+      if (a && p === j && !cmd.attente) sortir(a);
+    }
     if (cmd.r3 && haut(B.R3)) {
       if (!cmd.r3.geste && t - cmd.r3.t0 < 0.5 && !cmd.attente) { if (lt) sortir({ type: 'semelle', commande: 'semelle' }); else dribbler(dirStick); }
       cmd.r3 = null;

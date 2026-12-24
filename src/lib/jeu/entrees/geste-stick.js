@@ -10,7 +10,7 @@
 //   · maintenu  : poussé plus de 0,35 s sans tourner de plus de 40° (part dès les 0,35 s, sans attendre le relâché) ;
 //   · quart     : tourné de 60 à 150° puis relâché en 0,7 s au plus (de : la direction de départ, vers : la dernière) ;
 //   · demi      : tourné de 150° ou plus (part dès les 150°, sans attendre le relâché) ; devant : passé par l'avant.
-// Puis gesteDe traduit un motif en geste, selon la course et les modificateurs (LT / L2 : gestes fins ; R3 tenu ;
+// Puis gesteDe traduit un motif en geste, selon la course et les modificateurs (LT / L2 : gestes fins ;
 // un défenseur juste devant) — le tableau est dans entrees/touches.js, et le geste lui-même dans sim/monde.js et, pour les
 // dribbles dessinés (22/12), dans sim/figures.js.
 
@@ -87,8 +87,7 @@ export function lireStick(L, gx, gz, amp, t, cap) {
 }
 
 /**
- * Le geste d'un motif (balle au pied). ctx : { s (m/s, allure du porteur), fin (LT / L2 tenu : gestes fins), r3 (R3
- * tenu), devant (un défenseur à moins de 1,2 m devant), proche (un défenseur à moins de 3 m devant) }.
+ * Le geste d'un motif (balle au pied). ctx : { s (m/s, allure du porteur), fin (LT / L2 tenu : gestes fins), devant (un défenseur à moins de 1,2 m devant), proche (un défenseur à moins de 3 m devant) }.
  * Renvoie l'action de la simulation, ou null.
  */
 export function gesteDe(mo, ctx) {
@@ -99,7 +98,7 @@ export function gesteDe(mo, ctx) {
     case 'sec':
       if (cote(mo.dir)) return ctx.s < STICK.arret && !ctx.fin ? { type: 'feinte', dx, dz } : { type: 'crochet', dx, dz, court: !!ctx.fin };
       if (mo.dir === 'avant') {
-        if (ctx.r3 || (ctx.fin && ctx.proche)) return { type: 'sombrero' };
+        if (ctx.fin && ctx.proche) return { type: 'sombrero' };
         if (ctx.devant) return { type: 'petitPont' };
         return { type: 'pousser', dx, dz };
       }
@@ -121,7 +120,7 @@ export function gesteDe(mo, ctx) {
 }
 
 /** Le contexte d'un geste pour le joueur j dans le monde M (défenseurs devant), avec les modificateurs. */
-export function contexteGeste(M, j, fin = false, r3 = false) {
+export function contexteGeste(M, j, fin = false) {
   const fx = Math.sin(j.cap), fz = Math.cos(j.cap);
   let devant = false, proche = false;
   for (const o of M.joueurs) {
@@ -131,7 +130,7 @@ export function contexteGeste(M, j, fin = false, r3 = false) {
     if (d < 1.2) devant = true;
     if (d < 3) proche = true;
   }
-  return { s: Math.hypot(j.v.x, j.v.z), fin, r3, devant, proche };
+  return { s: Math.hypot(j.v.x, j.v.z), fin, devant, proche };
 }
 
 /** Zone morte radiale (0,18) remise à l'échelle, puis courbe s^1,4 : { x, y, amp } (amp de 0 à 1). */
@@ -148,11 +147,11 @@ export function zoneMorte(x, y, mort = 0.18) {
  * zone morte 0,25, repère du jeu (versJeu), motif relatif à son cap, geste. Le même pour la manette, le clavier (par la
  * commande) et le second doigt du pouce : à séquence égale, geste égal. Renvoie l'action ou null.
  */
-export function lireGesteStick(L, sx, sy, t, M, j, versJeu, fin = false, r3 = false) {
+export function lireGesteStick(L, sx, sy, t, M, j, versJeu, fin = false) {
   const rs = zoneMorte(sx, sy, 0.25);
   const g = rs.amp > 0 ? versJeu(rs.x, rs.y) : { x: 0, z: 0 };
   const mo = lireStick(L, g.x, g.z, rs.amp, t, j.cap);
-  return mo ? gesteDe(mo, contexteGeste(M, j, fin, r3)) : null;
+  return mo ? gesteDe(mo, contexteGeste(M, j, fin)) : null;
 }
 
 /** Le stick d'un doigt (pouce, second doigt) : son déplacement en px depuis son point de pose, ramené à un stick. */

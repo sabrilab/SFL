@@ -30,6 +30,7 @@ const DEG = Math.PI / 180, SPRINT = 0.32; // (part du sprint, dans sa course)
 export const FETE = {
   comprend: 0.3,     // après le but, avant qu'il parte
   coupe: 0.62,       // la caméra passe près de lui (rendu/camera.js)
+  auSol: 2.6,        // s'il est encore au sol, la télé l'attend jusque-là (match.js)
   v: 5.9,            // il court
   tient: 2.15,       // après sa fin de course, ce que dure encore la fête
   max: 8,            // au plus, du but à la fin

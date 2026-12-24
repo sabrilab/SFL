@@ -27,7 +27,7 @@
 //   · les raccords (22/12) : un geste qui avance prend la vitesse de sa capture sans saut (raccorder), ne traverse pas un autre
 //     corps (retenir), et un joueur heurté encaisse le temps d'un appui avant de repartir (heurt).
 // Pas fixe (constantes.js, PAS), aucune allocation par pas, rien de three.
-import { CORPS as C, DUELS, ELAN, JEU } from './constantes.js';
+import { CORPS as C, DUELS, ELAN, ELANCE, JEU } from './constantes.js';
 import { CLIPS, FPS_CLIPS } from './clips.js';
 import { atan2, cos, exp, hypot, sin } from './maths.js';
 import { auPlan, courbe, phaseFigure } from './figures.js';
@@ -188,6 +188,43 @@ function cadenceAppuis(j, s, f) {
   return f;
 }
 
+/**
+ * (24/12, Bola : « la poussée du ballon […] quand on accélère avec le ballon ») Ses prochains pas, balle au pied, s'il continue de pousser le
+ * stick vers le cap hv : les lois de pasCorps et de cadenceAppuis, déroulées d'avance pendant T s. À chaque passage d'un pied devant lui (à la
+ * phase xv de sa foulée), out reçoit { t, pied, x, z, h, s } : dans combien de temps, lequel, où sera son corps, son cap, sa vitesse.
+ * Rend combien il y en a. (Avant, la touche visait une vitesse moyenne, sans l'élan de l'équipe ni la pointe du joueur : lancé, il était
+ * sur sa balle un pas trop tôt, et la touchait deux fois de suite.)
+ */
+export function prochainsPas(j, it, hv, xv, T, out) {
+  const vt = vitesseVoulue(j, it, true), dt = 1 / 60, accF = 1 - 0.6 * clamp(j.d, 0, 1), vif = C.a0 * j.k.vif * accF, om = (C.aLat * C.balleLat * accF);
+  const premier = vt > 2 && (it.stickHumain ?? 0) > 0.5 ? 2.4 : 1, kA = 1 - exp(-dt * 2 * Math.PI * 4);
+  let s = hypot(j.v.x, j.v.z), h = s > 0.05 ? atan2(j.v.x, j.v.z) : hv, x = j.p.x, z = j.p.z, ph = j.phase, a = j.aLong, n = 0;
+  for (let i = 1; i <= T * 60 && n < out.length; i++) {
+    const delta = enrouler(hv - h), ad = Math.abs(delta);
+    let v = vt;
+    if (s < 0.4) h = hv;
+    else {
+      if (ad > Math.PI / 2) v = Math.min(vt, 0.5 * s); else if (ad > Math.PI / 4) v = vt * (1 - (0.35 * (ad - Math.PI / 4)) / (Math.PI / 4));
+      const m = Math.min(C.lacetMax, om / Math.max(0.1, s)); h += clamp(delta, -m * dt, m * dt);
+    }
+    const s1 = s < v ? Math.min(v, s + vif * (s < 1.4 ? premier : 1) * Math.max(0.15, 1 - s / (1.08 * v)) * dt) : Math.max(v, s - C.frein * dt);
+    a += ((s1 - s) / dt - a) * kA; s = s1; x += sin(h) * s * dt; z += cos(h) * s * dt;
+    let f = cadence(s, true);
+    if (a > 2.5 && s < 5.6) f += (Math.max(f, APPUIS.depart) - f) * clamp((a - 2.5) / 3, 0, 1);
+    else if (a < -5 && s > 0.9) f += (Math.max(f, APPUIS.frein) - f) * clamp((-a - 5) / 5, 0, 1);
+    for (let p = 0; p < 2; p++) {
+      const q = phaseDe(ph, p), w = q + dt * f;
+      if (w < xv || (q >= xv && w < xv + 1)) continue;
+      // (où il en est à cet instant du pas, pas à la fin du pas)
+      const u = clamp((xv - q + (q >= xv ? 1 : 0)) / (dt * f), 0, 1), r = (1 - u) * s * dt, o = out[n++];
+      o.t = (i - 1 + u) * dt; o.pied = p; o.x = x - sin(h) * r; o.z = z - cos(h) * r; o.h = h; o.s = s;
+      if (n >= out.length) break;
+    }
+    ph = (ph + dt * f) % 2;
+  }
+  return n;
+}
+
 // ── un joueur ──
 export function creerCorps(i, e, role) {
   const gardien = role === 'G';
@@ -205,8 +242,12 @@ export function creerCorps(i, e, role) {
     aLong: 0, aLat: 0,     // accélérations (m/s²), filtrées, pour le buste et le roulis
     solT: 0,               // temps passé au sol
     recup: 0,              // ne peut plus toucher la balle pendant ce temps (s)
+    rattrape: 0,           // (24/12) il court sur la balle qu'il veut frapper, il ne la conduit plus : son allure d'homme sans ballon (en pas ; gestes.js approcher)
     plante: 0,             // planté (après un tacle raté, une roulette subie) : s
     intouchable: 0,
+    cedeA: -1, cedeT: -9,  // (24/12) qui vient de l'éliminer, et la dernière fois qu'il en était pris : il s'efface devant lui (contacts.js)
+    elance: 0,             // (23/12) il vient d'éliminer son défenseur : il repart fort pendant ce temps (s) ; elimine.js
+    lit: -9, prisT: -9, reaction: null, // (23/12) face à un dribble : jusqu'à quand il va à la balle, il l'a lu ; quand il s'est fait prendre, et ce qu'il a fait
     usure: 0,              // (23/12) la balle gardée trop longtemps, de 0 à 1 (usure.js)
     k: NEUTRE, souffle: 1, frais: 1, // (22/12) sa façon de jouer (caractere.js), son souffle, ce qu'il lui en reste dans les jambes
     regard: null,          // vers où regarde la tête (x, z), pour le rendu
@@ -373,9 +414,10 @@ function vitesseVoulue(j, it, balle) {
   const ke = (1 + ELAN.vitesse * (j.elan ?? 0)) * (j.vite ?? 1) * j.k.vite * j.frais;
   let v = (it.allure * C.vTrot + it.sprint * (C.vSprint - C.vTrot)) * ke;
   if (it.v > 0) return it.v * (1 - 0.5 * clamp(j.d, 0, 1)); // (il va chercher sa balle : gestes.js chasser)
-  if (balle) v = Math.min(v * C.balleV * j.k.vBalle, C.vSprintBalle * ke * j.k.vBalle) * (1 - USURE.vitesse * j.usure); // (23/12 : la balle gardée trop longtemps, usure.js)
+  if (balle && !(j.rattrape > 0)) v = Math.min(v * C.balleV * j.k.vBalle, C.vSprintBalle * ke * j.k.vBalle) * (1 - USURE.vitesse * j.usure); // (23/12 : la balle gardée trop longtemps, usure.js)
   // (la percée : la pointe monte d'un coup, le temps de la poussée)
   if (j.percee > 0) v = Math.max(v, balle ? ELAN.percee.vBalle : ELAN.percee.v);
+  if (j.elance > 0 && balle && it.allure > 0.6) v = Math.max(v, ELANCE.v * j.k.vBalle);
   if (it.contenir) v = Math.min(v, C.vChasse);
   if (it.protege) v = Math.min(v, C.vProtege);
   if (j.plante > 0) v = Math.min(v, 0.6);
@@ -460,6 +502,7 @@ export function pasCorps(j, dt, balle) {
   const va = balle && j.chasse > 0, conduit = balle && j.conduit > 0;
   if (j.chasse > 0) j.chasse--;
   if (j.conduit > 0) j.conduit--;
+  if (j.rattrape > 0) j.rattrape--;
   const autour = j.autour > 0; if (autour) j.autour--;
   const it = va ? j.ch : j.int;
   const vx0 = j.v.x, vz0 = j.v.z;
@@ -467,6 +510,7 @@ export function pasCorps(j, dt, balle) {
   j.plante = Math.max(0, j.plante - dt);
   j.intouchable = Math.max(0, j.intouchable - dt);
   if (j.percee > 0) j.percee = Math.max(0, j.percee - dt);
+  if (j.elance > 0 && j.mode === 'loco') j.elance = balle ? Math.max(0, j.elance - dt) : 0; // (le temps court une fois son geste fini)
   if (j.tireF > 0) { j.tireF = Math.max(0, j.tireF - dt); if (j.tireF === 0) j.tirePar = null; }
   if (j.leve > 0) j.leve = Math.max(0, j.leve - dt); // (lot 2) vient de se relever : il se dégage seul des autres
   j.d = Math.max(0, j.d - C.retourDes * dt);
