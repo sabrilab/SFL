@@ -157,10 +157,11 @@ def flancs(t, T, r, bas, larg=.0092, n=46, haut_=.0118, pose=0.):
         def sens(K, u, a=a): v = float(lisse(K[2], -.066, .030)); return (.40 * math.copysign(1, K[0]), -.80 + .28 * v, -.34 + 1.16 * v + a)
         L.append(coiffer(T, p, sens, r.uniform(.044, .058) * e, lambda u, e=e, h=r.uniform(.9, 1.1): (-.004 + (.004 + haut_ * e * h) * float(lisse(u, -.35, .50))) * (1 - pose * float(lisse(u, .40, 1))), 11, rayon=r.uniform(.9, 1.1) * larg * e, bout=.05, bas=bas))
     return L
-def sculpter(nom, t, f, vent, larg, creux, n, graine=5, tour=.5, axe=(0, .112, -.012), fond=.0):
+def sculpter(nom, t, f, vent, larg, creux, n, graine=5, tour=.5, axe=(0, .112, -.012), pointes=None, travers=False):
     """Une seule masse coiffée, taillée comme dans l'argile (ses images) : le volume f, puis de longs sillons qui suivent vent(a, w), le peigne.
-    a : l'angle autour de la tête, d'une oreille à l'autre ; w : l'avancée du front vers la nuque ; larg et creux(a, w) : la largeur (en angle) et la profondeur des mèches."""
-    o = t.copy(); o.data = t.data.copy(); bpy.context.collection.objects.link(o); K = kit(points(o)); e = f(*K.T); b = bmesh.new(); b.from_mesh(o.data); b.verts.ensure_lookup_table()
+    a : l'angle autour de la tête, d'une oreille à l'autre ; w : l'avancée du front vers la nuque ; larg et creux(a, w) : la largeur (en angle) et la profondeur des mèches.
+    pointes(x, y, z) : de combien les mèches dépassent, chacune finit en pointe ; travers : elles partent de la raie du milieu et tombent sur les côtés."""
+    o = t.copy(); o.data = t.data.copy(); bpy.context.collection.objects.link(o); K = kit(points(o)); e = f(K[:, 0], K[:, 1] + (pointes(*K.T) * 1.3 if pointes else 0), K[:, 2]); b = bmesh.new(); b.from_mesh(o.data); b.verts.ensure_lookup_table()
     bmesh.ops.delete(b, geom=[q for q in b.faces if max(e[v.index] for v in q.verts) <= 1e-5], context='FACES'); bmesh.ops.delete(b, geom=[v for v in b.verts if not v.link_faces], context='VERTS')
     b.to_mesh(o.data); b.free(); m = o.modifiers.new('s', 'SUBSURF'); m.levels = 2; m.subdivision_type = 'SIMPLE'; appliquer(o); T = arbre(t)
     P, N = points(o), []
@@ -170,13 +171,14 @@ def sculpter(nom, t, f, vent, larg, creux, n, graine=5, tour=.5, axe=(0, .112, -
             s = v * 1.; c = np.ones(len(v)); [(np.add.at(s, A[:, i], v[A[:, 1 - i]]), np.add.at(c, A[:, i], 1)) for i in (0, 1)]; v = s / c.reshape(-1, *[1] * (v.ndim - 1))
         return v
     N = lisser(N, 30); N /= np.linalg.norm(N, axis=1)[:, None]; K = kit(P); d = K - np.array(axe); r = np.linalg.norm(d, axis=1); w = np.arccos(np.clip(d[:, 2] / r, -1, 1)); a = np.arctan2(d[:, 0], d[:, 1])
+    if travers: a, w = np.where(a > 0, w, w - 3.2), np.abs(a)
     a0 = a.copy()                                                          # remonter chaque point jusqu'à la racine de sa mèche, au front
     for k in range(40): v = w * (1 - (k + .5) / 40); a0 = a0 - vent(a0, v) * w / 40
-    R = np.random.default_rng(graine); ph = R.uniform(0, 6.28, 6); B = [-2.6]
-    while B[-1] < 2.6: B.append(B[-1] + larg * R.uniform(.62, 1.42))
+    R = np.random.default_rng(graine); ph = R.uniform(0, 6.28, 6); B = [-3.6]
+    while B[-1] < 3.4: B.append(B[-1] + larg * R.uniform(.62, 1.42))
     B = np.array(B); s = a0 + larg * .30 * np.sin(2.1 * w + 5 * a0 + ph[0]) + larg * .16 * np.sin(4.7 * w - 9 * a0 + ph[1]); k = np.clip(np.searchsorted(B, s) - 1, 0, len(B) - 2); q = np.clip((s - B[k]) / (B[k + 1] - B[k]), 0, 1); h = R.uniform(.72, 1.25, len(B))[k]
     bombe = np.where(q < .62, np.sin(np.pi / 2 * np.clip(q / .62, 0, 1)) ** .9, np.sqrt(np.clip(1 - ((q - .62) / .38) ** 2, 0, 1)))    # une pente douce, puis un bord franc : chaque mèche passe sur la suivante
-    fin = .5 + .5 * np.cos(6.283 * (3 * q + .25 * np.sin(3 * w + ph[2]))); e = np.maximum(0, f(*K.T)); c = creux(a, w) * lisse(e, .0008, .0060)
+    fin = .5 + .5 * np.cos(6.283 * (3 * q + .25 * np.sin(3 * w + ph[2]))); e = np.maximum(0, f(K[:, 0], K[:, 1] + (pointes(*K.T) * h * np.clip(1 - np.abs(2 * q - 1) ** 1.4, 0, 1) if pointes else 0), K[:, 2])); c = creux(a, w) * lisse(e, .0008, .0060)
     P2 = P + N * (e - .0002 + c * (h * bombe - .55) - .16 * c * fin * bombe)[:, None]; o.data.vertices.foreach_set('co', lisser(P2, 1).ravel()); o.data.update()
     at = o.data.attributes.new('brin', 'FLOAT', 'POINT'); at.data.foreach_set('value', np.where(k % 2, 1 - q, q).astype('f')); o.name = nom; o.data.polygons.foreach_set('use_smooth', [True] * len(o.data.polygons))
     reduire(o, n / len(P)); o.data.materials.clear(); o.data.materials.append(bpy.data.materials.get('x') or matiere('x', '#101010')); return o
@@ -254,15 +256,10 @@ def raie(t, n=4600, graine=41):
     f = lambda x, y, z: (.0062 + lisse(y, .158, .188) * (.0060 + .0050 * lisse(z, .000, .062)) * (1 - .75 * lisse(x, xr, xr + .010))) * lisse(y - ligne(x, z), 0, .0065) * lisse(y, .112, .160) * sillon(x, z)
     vent = lambda a, w: np.where(a < .32, -1.05 * lisse(-a, -.32, .05), .55 * lisse(a, .32, .9)) * lisse(w, .02, .5) * (1 - .85 * lisse(w, .9, 1.7))
     return sculpter('raie', t, f, vent, .15, lambda a, w: .0032 + 0 * a, n, graine)
-def rideau(t, n=3300, graine=43):
+def rideau(t, n=4600, graine=43):
     """La raie au milieu, deux pans souples qui s'ouvrent sur le front et tombent aux tempes."""
-    r = np.random.default_rng(graine); T = arbre(t); f = lambda x, y, z: .0115 * lisse(y - ligne(x, z), 0, .008) * lisse(y, .096, .140) * (1 - .75 * np.exp(-(x / .0030) ** 2) * lisse(z, -.03, .0))
-    P, _ = semer(t, 92, lambda x, y, z: (y > ligne(x, z) + .004) * (y > .150) * (np.abs(x) > .005) * (z > -.052), graine, .0112); L = [calotte(t, f)]
-    for p in P:
-        J = repere(p); c = 1. if J[0] >= 0 else -1.; av = float(lisse(J[2], .0, .06)); o = r.uniform(-.10, .10)
-        def sens(K, u, c=c, av=av, o=o): return (c * (1.0 - .95 * u), -.10 - (.9 + .7 * av) * u, av * (.55 - 1.1 * u) - .75 * (1 - av) + o)
-        L.append(coiffer(T, p, sens, r.uniform(.058, .076), lambda u, av=av: .0100 + (.003 + .0090 * av) * math.sin(math.pi * min(1, .10 + .75 * u)), 14, chute=1, rayon=r.uniform(.0064, .0084), bout=.05, bas=.112 + r.uniform(0, .010)))
-    return lames('rideau', t, L[0], nuque(t, T, r, .118, .0078, 50, .0135) + L[1:], .50)
+    f = lambda x, y, z: (.0070 + .0060 * lisse(y, .150, .185)) * lisse(y - ligne(x, z), 0, .0060) * lisse(y, .100, .140) * (1 - .80 * np.exp(-(x / .0034) ** 2) * lisse(z, -.04, -.01))
+    return sculpter('rideau', t, f, lambda a, w: 0 * a, .19, lambda a, w: .0036 * lisse(w, .04, .30), n, graine, travers=True)
 def toupet(t, n=0, graine=45):
     """Des boucles sur le dessus, qui avancent et retombent au bord du front ; les côtés rasés."""
     r = np.random.default_rng(graine); bord = lambda x, z: .166 - .010 * lisse(-z, .0, .06); f = lambda x, y, z: .0175 * lisse(y - ligne(x, z), 0, .010) * lisse(y, bord(x, z) - .008, bord(x, z) + .012)
