@@ -186,6 +186,7 @@ def sculpter(nom, t, f, vent, larg, creux, n, graine=5, tour=.5, axe=(0, .112, -
     fin = .5 + .5 * np.cos(6.283 * (3 * q + .25 * np.sin(3 * w + ph[2]))); e = np.maximum(0, f(K[:, 0], K[:, 1] + (pointes(*K.T) * h * np.clip(1 - np.abs(2 * q - 1) ** 1.4, 0, 1) if pointes else 0), K[:, 2])); e = lisser(e, 4); c = creux(a, w) * lisse(e, .0008, .0060)
     if tombant:
         b = tombant(*K.T)[:, None]; R = np.stack([K[:, 0], 0 * r, K[:, 2]], 1); R /= np.linalg.norm(R, axis=1)[:, None] + 1e-9; N = N * (1 - b) + np.array([jeu(v) for v in R]) * b; N /= np.linalg.norm(N, axis=1)[:, None] + 1e-9; e = e - (.016 + .026 * lisse(pli - K[:, 1], 0, .016)) * np.maximum(b[:, 0], .14) * (1 - lisse(e, 0, .0075))
+    if pointes and not tombant: e = e - .0060 * (1 - lisse(e, .0002, .0024)) * lisse(K[:, 2], .030, .050)      # sous les pointes, au front, rien ne reste collé à la peau
     P2 = P + N * (e - .0002 + c * (h * bombe - .55) - .16 * c * fin * bombe)[:, None]; o.data.vertices.foreach_set('co', lisser(P2, 1).ravel()); o.data.update()
     at = o.data.attributes.new('brin', 'FLOAT', 'POINT'); at.data.foreach_set('value', np.where(k % 2, 1 - q, q).astype('f')); o.name = nom; o.data.polygons.foreach_set('use_smooth', [True] * len(o.data.polygons))
     reduire(o, n / len(P)); o.data.materials.clear(); o.data.materials.append(bpy.data.materials.get('x') or matiere('x', '#101010')); return o
