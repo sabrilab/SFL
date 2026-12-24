@@ -96,11 +96,11 @@ function sculpter(p) {
 }
 /** (24/12, à côté de ses images) Le cou s'évase vers les épaules, ses deux muscles descendent de l'oreille au creux du col ; la mâchoire s'affine vers le menton. */
 function galber(p) {
-  const s = Math.sign(p[0]) || 1, X = Math.abs(p[0]), Y = p[1], Z = p[2], bas = lisse(-0.010 - Y, 0, 0.062) * (1 - lisse(Z, 0.045, 0.068));
+  const s = Math.sign(p[0]) || 1, X = Math.abs(p[0]), Y = p[1], Z = p[2], bas = lisse(-0.018 - Y, 0, 0.110) * (1 - lisse(Z, 0.045, 0.068));
   if (Y < -0.005) { // le cou : du haut (0.056, −0.012, −0.012) au creux (0.010, −0.112, 0.040)
     const t = Math.min(1, Math.max(0, (-0.012 - Y) / 0.100)), dx = X - (0.056 - 0.046 * t), dz = Z - (-0.012 + 0.052 * t), dehors = lisse(-0.018 - Y, 0, 0.018), k = Math.exp(-(dx * dx + dz * dz) / 0.00026) * dehors, l = Math.hypot(X, Z + 0.02) || 1;
     const creux = Math.exp(-((X / 0.009) ** 2) - ((Y + 0.112) / 0.020) ** 2) * lisse(Z, 0, 0.02);
-    p[0] += s * ((0.0062 * k * X) / l + X * 0.27 * bas); p[2] += (0.0062 * k * (Z + 0.02)) / l - 0.004 * creux; }
+    p[0] += s * ((0.0070 * k * X) / l + X * 0.27 * bas); p[2] += (0.0080 * k * (Z + 0.02)) / l - 0.004 * creux; }
   const m = lisse(0.040 - Y, 0, 0.055) * lisse(Y, -0.050, -0.030) * lisse(Z, 0.005, 0.070); p[0] -= p[0] * 0.095 * m; // la mâchoire
   // (24/12, passe 11) les lignes du visage, comme taillées : la pommette avance, la joue se creuse dessous en biais jusqu'à la bouche, l'angle de la mâchoire reste net, les tempes rentrent
   const av = lisse(Z, 0.005, 0.045), os = Math.exp(-(((X - 0.058) / 0.017) ** 2) - ((Y - 0.0700 - 0.25 * (X - 0.058)) / 0.0100) ** 2) * av, joue = Math.exp(-(((X - 0.052) / 0.016) ** 2) - ((Y - 0.0340 - 0.50 * (X - 0.052)) / 0.0150) ** 2) * av;
@@ -122,12 +122,12 @@ function traits(A, globe = false) {
       const nx = p[0] * 1.1, nz = p[2] - 0.035, ny = (p[1] - 0.020) * 0.9, L = Math.hypot(nx, ny, nz) || 1; p[0] += (t * nx) / L; p[1] += (t * ny) / L; p[2] += (t * nz) / L; if (A.photo.longue) { const b = lisse(0.012 - p[1], 0, 0.030) * lisse(p[2], 0.030, 0.075) * lisse(p[1], -0.075, -0.040); p[1] -= 0.026 * b; p[2] += 0.006 * b; } }
     if (A.photo && !globe) { // au repos, l'air vivant de ses images : les coins de la bouche à peine relevés, l'œil un peu plus ouvert
       const X = Math.abs(p[0]), av = lisse(p[2], 0.050, 0.075), coin = Math.exp(-(((X - 0.0275) / 0.0095) ** 2 + ((p[1] - 0.0255) / 0.0100) ** 2)) * av, o = Math.exp(-(((X - 0.0338) / 0.020) ** 2 + ((p[1] - 0.0985) / 0.012) ** 2)) * av;
-      sculpter(p); { const k = lisse(-0.014 - p[1], 0, 0.034) * lisse(p[1], -0.120, -0.070) * lisse(0.030 - p[2], -0.03, 0.02); p[0] *= 1 - 0.10 * k; } // le cou plus fin que la mâchoire
+      sculpter(p); { const k = lisse(-0.014 - p[1], 0, 0.034) * lisse(p[1], -0.120, -0.070) * lisse(0.030 - p[2], -0.03, 0.02); p[0] *= 1 - 0.07 * k; } // le cou plus fin que la mâchoire
       galber(p);
       // (24/12, à côté de ses images) un sourire léger qui remonte la joue, l'œil plus grand, le nez plus fin, le front moins haut
       const jo = Math.exp(-(((X - 0.044) / 0.016) ** 2 + ((p[1] - 0.056) / 0.014) ** 2)) * av, nz = Math.exp(-((X / 0.026) ** 4 + ((p[1] - 0.058) / 0.026) ** 2)) * av;
       const cote = 1 + 0.60 * air.biais * Math.abs(air.biais) * lisse(X, 0, 0.012) * Math.sign(p[0]), ri = (1 + 0.60 * air.sourire) * cote, tete = Math.exp(-(((X - 0.016) / 0.013) ** 2 + ((p[1] - 0.115) / 0.013) ** 2)) * av, queue = Math.exp(-(((X - 0.045) / 0.015) ** 2 + ((p[1] - 0.118) / 0.013) ** 2)) * av;
-      p[1] += 0.0030 * coin * ri + 0.0030 * jo * ri - 0.0004 * tete + 0.0008 * queue + (p[1] - 0.0975) * (0.54 + 0.08 * air.oeil) * o + 0.0030 * nz + 0.0015 * air.front * tete + 0.0027 * (air.arc + 0.3 * air.biais * Math.sign(p[0])) * queue; p[0] += Math.sign(p[0]) * (0.0036 * coin + (X - 0.0338) * 0.25 * o) - p[0] * 0.10 * nz; p[2] += 0.0024 * jo - 0.0016 * nz; if (p[1] > 0.122) p[1] -= 0.10 * (p[1] - 0.122) * lisse(p[1], 0.122, 0.15); }
+      p[1] += 0.0050 * coin * ri + 0.0036 * jo * ri - 0.0004 * tete + 0.0008 * queue + (p[1] - 0.0975) * ((p[1] > 0.0975 ? 0.16 : 0.40) + 0.08 * air.oeil) * o + 0.0030 * nz + 0.0026 * air.front * tete + 0.0027 * (air.arc + 0.3 * air.biais * Math.sign(p[0])) * queue; p[0] += Math.sign(p[0]) * (0.0046 * coin + (X - 0.0338) * 0.25 * o) - p[0] * 0.10 * nz; p[2] += 0.0024 * jo - 0.0016 * nz; if (p[1] > 0.122) p[1] -= 0.10 * (p[1] - 0.122) * lisse(p[1], 0.122, 0.15); }
     if (A.photo && !globe) { const X = Math.abs(p[0]), l = lisse(p[2], 0.070, 0.090) * Math.exp(-((X / 0.024) ** 4 + ((p[1] - 0.0240) / 0.0120) ** 4)); { const li = 0.0235 + 0.0023 * Math.min(1, X / 0.0252) ** 2 + 0.0006; if (p[1] < li) p[1] += 0.0015 * lisse(li - p[1], 0, 0.0007) * lisse(p[1], 0.0125, 0.0190) * lisse(X, 0.002, 0.011) * lisse(0.0270 - X, 0, 0.006) * lisse(p[2], 0.080, 0.092); } // (passe 13 : les lèvres se touchent jusqu'au coin)
       p[1] += (p[1] - 0.0245) * (p[1] > 0.0245 ? 0.24 : -0.10) * l; p[2] += 0.0012 * l; const m = lisse(p[2], 0.050, 0.078) * Math.exp(-((X / 0.036) ** 4 + ((p[1] - 0.0235) / 0.0150) ** 4)); p[0] *= 1 - 0.11 * m; } // (24/12) les lèvres pleines de ses images
     mesure?.(p); let [x, y, z] = p; const c = lisse(y, -0.075, -0.030); if (!c) return; const s = Math.sign(x), X0 = x, Y0 = y, Z0 = z;
@@ -199,9 +199,12 @@ export function teteBola(base, A) {
   return memoire('t' + JSON.stringify([A.forme, A.joues, A.machoire, A.menton, A.nez, A.sourcils, A.levres, A.bouche, A.regard, A.oreilles, A.cheveux, A.barbe, A.lunettes, A.photo?.forme ?? A.portrait, A.photo?.haut, A.photo?.longue]), 60, () => {
     const t = traits(A), dans = (f) => (p) => { p[0] /= ECHELLE; p[1] = (p[1] - HAUT) / ECHELLE; p[2] = (p[2] - AVANT) / ECHELLE; f(p); p[0] *= ECHELLE; p[1] = p[1] * ECHELLE + HAUT; p[2] = p[2] * ECHELLE + AVANT; };
     const poser = (g, f = t) => repos(g, deformer(g, dans(f))), souder = (L) => (L.length > 1 ? mergeGeometries(L) : L[0]);
-    const S = base.sourcils, B = 14, bas = Array(B).fill(9), haut = Array(B).fill(-9), c = (x) => Math.min(B - 1, Math.floor(((Math.abs(x) / ECHELLE - 0.010) / 0.052) * B)), k = 1.28 + (A.sourcils >= 0 ? 0.55 : 0.42) * A.sourcils; // les sourcils : plus ou moins épais, autour de leur ligne
-    for (let i = 0; i < S.attributes.position.count; i++) { const b = Math.max(0, c(S.attributes.position.getX(i))), y = (S.attributes.position.getY(i) - HAUT) / ECHELLE; bas[b] = Math.min(bas[b], y); haut[b] = Math.max(haut[b], y); }
-    const sourcils = poser(S, (p) => { const b = Math.max(0, c(p[0] * ECHELLE)); if (haut[b] > bas[b]) { const m = (bas[b] + haut[b]) / 2; const u = b / (B - 1), droit = (bas[1] + haut[1]) / 2 * (1 - u) + (bas[B - 2] + haut[B - 2]) / 2 * u; p[1] = m + (p[1] - m) * k + (bas[1] < haut[1] && bas[B - 2] < haut[B - 2] ? 0.38 * (droit - m) : 0); } t(p); });
+    // (24/12, à côté de ses images) les sourcils : épais, taillés, bas près du nez, cassés aux deux tiers, la queue fine. La bande du kit est redessinée, colonne par colonne.
+    const S = base.sourcils, B = 14, bas = Array(B).fill(9), haut = Array(B).fill(-9), col = (x) => Math.min(B - 1, Math.max(0, ((Math.abs(x) - 0.010) / 0.052) * B - 0.5)), gros = 1 + (A.sourcils >= 0 ? 0.42 : 0.30) * (A.sourcils - 0.2);
+    for (let i = 0; i < S.attributes.position.count; i++) { const b = Math.round(col(S.attributes.position.getX(i) / ECHELLE)), y = (S.attributes.position.getY(i) - HAUT) / ECHELLE; bas[b] = Math.min(bas[b], y); haut[b] = Math.max(haut[b], y); }
+    const entre = (l, x) => { const i = Math.min(B - 2, x | 0); return l[i] + (l[i + 1] - l[i]) * (x - i); };
+    const sourcils = poser(S, (p) => { const x = col(p[0]), u = x / (B - 1), b = entre(bas, x), h = entre(haut, x), v = Math.max(-0.5, Math.min(0.5, (p[1] - b) / Math.max(1e-4, h - b) - 0.5));
+      const ligne = u < 0.64 ? 0.1118 + 0.0056 * lisse(u, -0.10, 0.70) : 0.11725 - 0.0085 * ((u - 0.64) / 0.36) ** 1.35, ep = 0.0118 * gros * lisse(u, -0.10, 0.10) * (1 - 0.72 * lisse(u, 0.45, 1.0)); p[1] = ligne + v * ep; p[2] += 0.0008; t(p); });
     const yeux = poser(base.yeux, traits(A, true)), oeil = [OEIL[0] * ECHELLE, OEIL[1] * ECHELLE + HAUT, OEIL[2] * ECHELLE + AVANT]; dans(traits(A, true))(oeil); yeux.userData = { oeil }; // (le centre du sien, autour duquel il tourne ; un objet neuf : clone() partage celui de la base)
     const coupe = () => { // la coupe de la sculpture, puis la sienne
       const g = base[A.cheveux]; if (!A.photo) return poser(g, t); const air = humeur(A.photo.forme), libre = !A_SENS.has(A.cheveux);
