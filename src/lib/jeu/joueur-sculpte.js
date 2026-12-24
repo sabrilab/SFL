@@ -151,7 +151,7 @@ if ( vPose.z > 0.0 ) { vec4 L = poseLogo( uSfl, vPose.xy, vec2( 0.150, 0.668 ), 
 { vec2 q = vec2( pX, pY ); float g = step( 0.0, vPose.x ), av = smoothstep( -0.01, 0.03, vPose.z ), f = 0.0;
   f += av * ( 0.45 * pli( q, vec2( 0.030, 0.800 ), vec2( 0.105, 0.868 + 0.008 * g ), 0.0070, 0.006 ) + 0.35 * pli( q, vec2( 0.040, 0.770 ), vec2( 0.135, 0.822 - 0.010 * g ), 0.0076, 0.008 ) + 0.55 * pli( q, vec2( 0.060, 0.745 ), vec2( 0.092 + 0.010 * g, 0.650 ), 0.0080, 0.006 ) );
   f += av * ( 0.50 * pli( q, vec2( 0.148, 0.850 ), vec2( 0.158 + 0.006 * g, 0.655 ), 0.0085, -0.006 ) + 0.40 * pli( q, vec2( 0.118 - 0.008 * g, 0.790 ), vec2( 0.126, 0.640 ), 0.0075, 0.005 ) );
-  float noirS = 1.0 - step( 0.2, cFond.g ); c = mix( c, c * 1.28 + vec3( 0.0022, 0.0024, 0.0030 ), noirS ); c += noirS * vec3( 0.017, 0.0185, 0.022 ) * max( 0.0, - f ) + noirS * av * vec3( 0.0090, 0.0098, 0.0120 ) * smoothstep( 0.060, 0.0, abs( pX - 0.100 ) ) * smoothstep( 0.62, 0.74, pY ); // (24/12) le tissu noir garde ses volumes, comme le maillot
+  float noirS = 1.0 - step( 0.2, cFond.g ); c += noirS * vec3( 0.017, 0.0185, 0.022 ) * max( 0.0, - f ) + noirS * av * vec3( 0.0060, 0.0066, 0.0082 ) * smoothstep( 0.060, 0.0, abs( pX - 0.100 ) ) * smoothstep( 0.62, 0.74, pY ); // (24/12) le tissu noir garde ses volumes, comme le maillot
   c *= 1.0 - ( f > 0.0 ? 0.40 : 0.42 * ( 1.0 - noirS ) ) * f; hR -= 0.0030 * f; vOmbreS = mix( vOmbre, max( vOmbre, 0.92 ), 0.95 * av * smoothstep( 0.70, 0.76, pY ) ); }
 float o = clamp( vOmbreS, 0.0, 1.0 ); c *= 0.62 + 0.55 * o; if ( ! endroit() ) c *= pY < 0.655 ? 0.62 : 0.9; diffuseColor.rgb = c;`;
 const BAS = `
@@ -363,7 +363,7 @@ function matiere(genre, code, U, { rugueux, tete = false, base = false, double =
     if (jeu && TIENT[genre]) s.fragmentShader = s.fragmentShader.replace('#include <opaque_fragment>', `{ vec3 pl = vec3( 0.30, 0.59, 0.11 ); float lm = dot( outgoingLight, pl ), ld = max( dot( diffuseColor.rgb, pl ), 0.001 ); outgoingLight = mix( outgoingLight, diffuseColor.rgb * lm / ld, ${TIENT[genre]} )${genre === 'peau' || genre === 'cheveux' ? '' : ' * ( 1.0 + 0.16 * smoothstep( 0.25, 0.60, ld ) ) * mix( vec3( 1.0 ), vec3( 1.10, 1.0, 0.78 ), uStade * smoothstep( 0.25, 0.03, ld ) )'}; }\n#include <opaque_fragment>`);
     if (genre === 'yeux') s.fragmentShader = s.fragmentShader.replace('#include <opaque_fragment>', '{ vec3 pl = vec3( 0.30, 0.59, 0.11 ); outgoingLight = mix( outgoingLight, diffuseColor.rgb * dot( outgoingLight, pl ) / max( dot( diffuseColor.rgb, pl ), 0.001 ), 0.85 ); }\n#include <opaque_fragment>');
   };
-  m.customProgramCacheKey = () => `bola-sculpte-v229:${genre}:${tete}:${base}:${visage ? 'v' : ''}${U.uVisage ? 'p' : ''}|${cle}`; return m;
+  m.customProgramCacheKey = () => `bola-sculpte-v230:${genre}:${tete}:${base}:${visage ? 'v' : ''}${U.uVisage ? 'p' : ''}|${cle}`; return m;
 }
 
 /** La distance au bord de l'encolure (m), positive sous le tissu : la même que dans les nuanceurs (LOGO, encolure). */
