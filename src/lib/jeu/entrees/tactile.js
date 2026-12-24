@@ -34,6 +34,7 @@ export function creerTactile() {
     utilise: false, vu: -1e9,  // un vrai geste de jeu, et son heure (ms)
     stick: { x: 0, y: 0 },     // le stick gauche, écran : x vers la droite, y vers le bas, de −1 à 1
     tenus: new Float64Array(17),   // les boutons tenus par un doigt (0 ou 1)
+    lus: new Float64Array(17),     // (24/12) ceux que le jeu a déjà vus tenus depuis que le doigt s'est posé
     coups: new Float64Array(17),   // l'heure (s) jusqu'à laquelle un bouton est tenu par un coup ; −1 : aucun
     dribble: { x: 0, y: 0, nom: null, n: 0 }, // le dernier demandé : la course du doigt (écran ; 0, 0 : touché), son nom (null : le jeu choisit), son numéro
     vise: { x: 0, y: 0, on: false },       // (15/12) la visée du tir : le doigt glissé depuis le bouton Tir (écran, y vers le bas, de −1 à 1)
@@ -43,8 +44,14 @@ export function creerTactile() {
 
 const maintenant = () => (typeof performance !== 'undefined' ? performance.now() : 0);
 
-/** La page : un doigt tient le bouton k (ou le lâche). */
-export function tenir(T, k, v) { T.tenus[k] = v ? 1 : 0; if (v) { T.utilise = true; T.vu = maintenant(); } }
+/**
+ * La page : un doigt tient le bouton k (ou le lâche). (24/12, trouvé en jouant un coup franc avec de vrais doigts) Un toucher plus court que l'attente
+ * d'un glissé (60 ms), ou posé et levé entre deux images, était relâché avant que le jeu le voie : la passe ne partait pas. Il devient un coup.
+ */
+export function tenir(T, k, v) {
+  if (v) { if (!T.tenus[k]) T.lus[k] = 0; T.utilise = true; T.vu = maintenant(); } else if (T.tenus[k] && !T.lus[k]) T.coups[k] = -2;
+  T.tenus[k] = v ? 1 : 0;
+}
 /** La page : un appui bref fabriqué sur les boutons ks (un toucher, un glissé). */
 export function frapperBoutons(T, ks) { for (const k of ks) T.coups[k] = -2; T.utilise = true; T.vu = maintenant(); }
 /**
@@ -57,12 +64,13 @@ export function viserTir(T, x, y, on) { T.vise.x = on ? x : 0; T.vise.y = on ? y
 /** La page : le stick gauche. */
 export function pousser(T, x, y) { T.stick.x = x; T.stick.y = y; if (Math.hypot(x, y) > 0.3) { T.utilise = true; T.vu = maintenant(); } }
 /** Tout lâcher (la pause, la fin, l'écran qui tourne). */
-export function relacher(T) { T.tenus.fill(0); T.coups.fill(-1); T.stick.x = 0; T.stick.y = 0; T.vise.on = false; T.vise.x = 0; T.vise.y = 0; }
+export function relacher(T) { T.tenus.fill(0); T.lus.fill(0); T.coups.fill(-1); T.stick.x = 0; T.stick.y = 0; T.vise.on = false; T.vise.x = 0; T.vise.y = 0; }
 
 /** L'état de manette à l'heure t (s) : b et ax, lus par lireManette. */
 export function etatTactile(T, t) {
-  const { b, ax, tenus, coups } = T;
+  const { b, ax, tenus, lus, coups } = T;
   for (let k = 0; k < 17; k++) {
+    if (tenus[k]) lus[k] = 1;
     if (coups[k] === -2) coups[k] = t + COUP;
     b[k] = tenus[k] || (coups[k] >= 0 && t <= coups[k]) ? 1 : 0;
     if (coups[k] >= 0 && t > coups[k]) coups[k] = -1;

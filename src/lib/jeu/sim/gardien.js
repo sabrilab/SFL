@@ -30,6 +30,7 @@ import { choisirPartenaire, estFrappe, partenaireVise } from './gestes.js';
 import { CORPS_G, corpsNeuf, corpsParade, deuxMains, garder, portee, preparer, recaler } from './gardien-parades.js';
 import { GARDIEN, deplacer, lanceDe, pousse } from './main-gardien.js';
 import { atan2, cos, hypot, sin } from './maths.js';
+import { cacheMur } from './mur.js';
 
 const R = BALLON.R;
 // (23/12) ce qui lui manque sur une frappe (enRetard), en secondes, à 20 m/s et à 10 m de lui (écart type), et le plus grand ; rien à moins de
@@ -114,7 +115,7 @@ export function pasGardien(m, k, src = null) {
       const fin = predire(b, (q) => (q.p.z - zb) * Math.sign(zb) >= 0, 2.2);
       const courbe = fin ? 0.07 * clamp(Math.abs(b.p.x + (b.v.x / Math.max(1, Math.abs(b.v.z))) * Math.abs(zb - b.p.z) - fin.p.x) / 0.6, 0, 1) : 0;
       const vol = (passage(m, k)?.t ?? fin?.t ?? 9) + (m.t - t.t0), base = (m.rng.gardiens.entre(0.23, 0.32) + pres) / (m.force[k.e] * k.k.reflexe); // (17/12 soir, « améliore le gardien » : 0,26 à 0,36 avant)
-      k.lecture = { t0: t.t0, reaction: Math.min(base, Math.max(0.15, vol - 0.12)) + courbe, tard: enRetard(m, k), prochaine: 0, fait: false, pred: null, vu: false, de: hypot(b.p.x - k.p.x, b.p.z - k.p.z) };
+      k.lecture = { t0: t.t0, reaction: Math.min(base, Math.max(0.15, vol - 0.12)) + courbe + cacheMur(m, k), tard: enRetard(m, k), prochaine: 0, fait: false, pred: null, vu: false, de: hypot(b.p.x - k.p.x, b.p.z - k.p.z) };
       k.charge = null;
     }
     const L = k.lecture;
@@ -137,6 +138,8 @@ export function pasGardien(m, k, src = null) {
     else if (!L.fait && L.pred) versLaBalle(m, k, L.pred);
     return;
   }
+  // la balle qu'un corps vient de détourner vers son but : elle repart autrement, il la relit
+  if (b.garde == null && deviee(m, k, zb)) return;
   k.charge = null;
 
   // une balle libre qui vient sur lui : il la cueille
@@ -330,6 +333,24 @@ function enRetard(m, k) {
   const b = m.balle, L = LECTURE, v = hypot(b.v.x, b.v.z) / 20, d = hypot(b.p.x - k.p.x, b.p.z - k.p.z);
   const loin = clamp(0.4 + (0.6 * (d - L.pres)) / (L.plein - L.pres), 0.4, 1) * clamp((L.loin - d) / (L.loin - L.corrige), 0.2, 1);
   return Math.min(L.max, (Math.abs(m.rng.gardiens.normal()) * L.tard * v * v * loin) / (m.force[k.e] * k.k.reflexe));
+}
+
+/**
+ * (24/12) Une balle libre file dans son but sans être une frappe : un tir contré (sim/contre.js), une passe déviée. Il la relit depuis ce dernier
+ * contact : un temps de réaction, comme sur une frappe, et il part vers le nouveau chemin. Sans cela il la regardait passer, les bras devant
+ * lui, dès qu'elle était à plus de 75 cm de lui. À bout portant (moins de 0,12 s), personne n'a le temps. Vrai s'il s'en occupe.
+ */
+function deviee(m, k, zb) {
+  const b = m.balle, vers = b.v.z * Math.sign(zb);
+  if (k.g || b.possesseur != null || b.tir || b.dernier === k.i || vers < 5 || (zb - b.p.z) * Math.sign(zb) > vers * 1.2) return false;
+  const r = passage(m, k), age = m.t - b.dernierT;
+  if (!r) return false;
+  if (!k.devie || k.devie.t0 !== b.dernierT) k.devie = { t0: b.dernierT, reaction: Math.min(m.rng.gardiens.entre(0.2, 0.28) / (m.force[k.e] * k.k.reflexe), Math.max(0.12, r.t + age - 0.12)), tard: enRetard(m, k) };
+  const D = k.devie, l = deCote(k, r.p.x, r.p.z);
+  if (age >= D.reaction - LIT.cote && !k.charge && Math.abs(l) > 0.2) k.charge = { c: l > 0 ? 1 : -1, t: m.t };
+  if (age < D.reaction) return true;
+  if (tropTot(m, k, r)) versLaBalle(m, k, r); else decider(m, k, r, false, D.tard);
+  return true;
 }
 
 /** Où la balle frappée passera devant lui (ou sur la ligne, si elle y est d'abord), et quand : si elle est cadrée ou presque. */

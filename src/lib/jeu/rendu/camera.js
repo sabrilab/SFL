@@ -24,7 +24,10 @@
 //   - (23/12, Bola : « des animations similaires à FC Mobile et à FIFA ») la fête du but : une caméra posée près du sol là où le buteur
 //     va finir sa course (sim/fete.js choisit l'endroit) ; elle l'attend, le cadreur le suit des yeux et règle son zoom pour qu'il garde sa
 //     taille, puis elle glisse vers lui pendant que les autres arrivent (FETE_TELE).
+//   - (24/12, « un jeu triple A ») le coup franc devant un mur : une coupe, et elle est derrière le tireur ; la balle, le mur, le gardien et le
+//     but dans la même image, pendant qu'on vise et pendant que la balle vole (COUP_FRANC_TELE). Le stick suit : match.js, versJeu.
 // Le reste (place de la caméra, recul pour le but, panneau du téléphone) est la même géométrie que bola-app#23.
+import { MUR, vueTireur } from '../sim/mur.js';
 
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
 const smooth = (x, a, b) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
@@ -240,6 +243,35 @@ export function ecartPelouse(I, a, d, autres = null, demi = 0.5) {
   return mieux;
 }
 
+/**
+ * (24/12, Bola : « un jeu triple A […] À FC Mobile et à FIFA 27 ») Le coup franc devant un mur. De la tribune, on ne voyait ni le but qu'on vise,
+ * ni ce que le mur en cache : la caméra passe derrière le tireur, par une coupe, et tient dans la même image la balle, lui, le mur, le gardien
+ * et le but. Sa place et son regard sont dans sim/mur.js (MUR.vue, vueTireur) : dans l'axe de la balle au but, ce que le mur cache à la caméra, il le cache à
+ * la balle. large et debout : l'angle (deg), au plus, et où est la balle dans l'image (part de demi-écran, sous le milieu) ; remplit : la part de la largeur que
+ * prend ce qu'elle doit tenir.
+ * avance : pendant qu'il vise, elle vient de si peu (part de la distance, en s secondes) ; suit : la balle partie, le regard va vers le but et
+ * la suit d'un peu (w : pulsation du ressort), elle avance de tant (m) et serre l'angle (part).
+ */
+export const COUP_FRANC_TELE = {
+  large: { fov: 31, max: 46, balle: -0.42 }, debout: { fov: 50, max: 78, balle: -0.34 }, remplit: 0.8,
+  avance: 0.07, s: 3.5, w: 3.4, suit: 0.3, pas: 1.5, serre: 0.86,
+};
+/**
+ * Où la poser pour un coup franc : F { x, z (la balle), zb (la ligne de but), cote (1 : le tireur est à droite de la balle, vu d'elle ; -1 : à gauche) },
+ * E { large, aspect }. Remplit K : x, y, z (sa place), a, p (où elle regarde : cap et tangage, rad), fov (deg), et a1, p1 (le but).
+ */
+export function placerCoupFranc(F, E, K) {
+  const N = E.large ? COUP_FRANC_TELE.large : COUP_FRANC_TELE.debout, bx = F.x, bz = F.z;
+  vueTireur(bx, bz, F.zb, F.cote, K);
+  K.y = MUR.vue.h;
+  // l'angle qui tient tout, au moins celui de l'écran
+  K.fov = clamp((2 * Math.atan(Math.tan(Math.min(1.2, K.demi / COUP_FRANC_TELE.remplit)) / E.aspect) * 180) / Math.PI, N.fov, N.max);
+  K.p = -Math.atan((K.y - 0.11) / Math.hypot(bx - K.x, bz - K.z)) - Math.atan(N.balle * Math.tan((K.fov * Math.PI) / 360));
+  // et la balle partie : le but, un peu au-dessus de la ligne
+  K.a1 = Math.atan2(-K.x, F.zb - K.z); K.p1 = -Math.atan((K.y - 1.15) / Math.hypot(K.x, F.zb - K.z));
+  return K;
+}
+
 export function creerCameraTele() {
   return {
     pos: { x: 0, y: 8.5, z: 12 }, regard: { x: 0, y: 0, z: 0 }, dernierBut: null,
@@ -261,6 +293,7 @@ export function poserFoyer(c, x, z) { c.f.x = x; c.f.z = z; c.f.xv = 0; c.f.zv =
  * fete : la caméra de la fête du but, ou null { x, z, h (sa place), y (la hauteur visée quand il s'arrête), fx, fz (là où il finit), t (depuis
  * qu'il finit sa course, en s, négatif avant), cote (±1) } ; celebre porte alors aussi sa vitesse (vx, vz). (23/12) Pour un plan de
  * coupe, la même, avec cadre : COUPE_TELE (CHECK_TELE au check de la fin, PAUSE_TELE à la mi-temps : là, x, z, fx, fz avancent avec eux). raccord : la balle vient d'être reposée ailleurs, une coupe au lieu d'un panoramique.
+ * coupFranc : (24/12) un coup franc devant un mur, ou null (cameraCoupFranc).
  * Écrit c.pos et c.regard (repère du jeu), et c.fov : l'angle voulu (deg), ou null (celui de l'écran).
  */
 export function majCameraTele(c, E, dt, P = CAMERA_TELE) {
@@ -268,9 +301,11 @@ export function majCameraTele(c, E, dt, P = CAMERA_TELE) {
   const face = !!E.celebre;
   // (22/12) le plan d'un buteur, ou de la fin, arrive et repart par une coupe, comme à la télé : en y volant, la caméra passait à
   // travers les joueurs. L'intro, elle, garde son envol vers la caméra de la télé.
-  const fete = face && !!E.fete, coupe = (face !== c.face && !(face ? E.intro : c.faceIntro)) || fete !== !!c.fete || !!E.raccord;
-  c.coupe = coupe; c.face = face; c.fete = fete; if (face) c.faceIntro = !!E.intro;
+  const fete = face && !!E.fete, tir = !face && !!E.coupFranc;
+  const coupe = (face !== c.face && !(face ? E.intro : c.faceIntro)) || fete !== !!c.fete || tir !== !!c.tir || !!E.raccord;
+  c.coupe = coupe; c.face = face; c.fete = fete; c.tir = tir; if (face) c.faceIntro = !!E.intro;
   if (fete) { cameraFete(c, E, dt, coupe); return c; }
+  if (tir) { cameraCoupFranc(c, E, dt, coupe); return c; }
   c.fov = null;
   if (face) {
     const I = E.celebre;
@@ -389,6 +424,24 @@ export function majCameraTele(c, E, dt, P = CAMERA_TELE) {
   }
   for (const k of AXES) { const q = k === 'z' ? wz : w; ressortCritique(c.pos, k, voulu[k], q, dt, P.aMax, P.sMax); ressortCritique(c.regard, k, regard[k], q * 1.15, dt, P.aMax, P.sMax); }
   return c;
+}
+
+/** Une image de la caméra du coup franc (E.coupFranc) : { x, z, zb, cote (placerCoupFranc), t (depuis qu'elle est là, s), partie (la balle est partie) }. */
+function cameraCoupFranc(c, E, dt, coupe) {
+  const T = COUP_FRANC_TELE, F = E.coupFranc, K = (c.tireur ??= {}), b = E.balle;
+  if (coupe || K.aspect !== E.aspect) { placerCoupFranc(F, E, K); K.aspect = E.aspect; }
+  if (coupe) { K.u = K.uv = 0; K.ga = K.a1; K.gp = K.p1; K.gav = K.gpv = 0; }
+  // elle vient doucement pendant qu'il vise ; la balle partie, elle avance encore, et le regard passe de lui au but, avec la balle
+  ressortCritique(K, 'u', F.partie ? 1 : 0, T.w, dt);
+  const vient = E.reduit ? 0 : T.avance * smooth(F.t, 0, T.s), dx = F.x - K.x, dz = F.z - K.z, l = Math.hypot(dx, dz) || 1, k = vient + (T.pas * K.u) / l;
+  c.pos.x = K.x + dx * k; c.pos.z = K.z + dz * k; c.pos.y = K.y - 0.1 * K.u;
+  const bx = b.x - c.pos.x, bz = b.z - c.pos.z, L = Math.hypot(bx, bz) || 1, ecart = (a) => Math.atan2(Math.sin(a - K.a1), Math.cos(a - K.a1));
+  ressortCritique(K, 'ga', K.a1 + T.suit * clamp(ecart(Math.atan2(bx, bz)), -0.3, 0.3), 6, dt);
+  ressortCritique(K, 'gp', K.p1 + T.suit * clamp(Math.atan((b.y - c.pos.y) / L) - K.p1, -0.12, 0.3), 6, dt);
+  const a = K.a + Math.atan2(Math.sin(K.ga - K.a), Math.cos(K.ga - K.a)) * K.u, p = K.p + (K.gp - K.p) * K.u;
+  c.regard.x = c.pos.x + Math.sin(a) * Math.cos(p) * 10; c.regard.z = c.pos.z + Math.cos(a) * Math.cos(p) * 10; c.regard.y = c.pos.y + Math.sin(p) * 10;
+  c.fov = K.fov * (1 - (1 - T.serre) * K.u);
+  for (const q of AXES) c.pos[VITESSE[q]] = c.regard[VITESSE[q]] = 0;
 }
 
 /** Une image de la caméra de la fête (E.fete). */

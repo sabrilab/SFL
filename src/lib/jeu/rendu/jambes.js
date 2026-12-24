@@ -603,6 +603,7 @@ export function creerJambes(perso) {
         // (les orteils restent à plat pendant que le talon monte : ils plient aussi vite que lui, 22/12 ; en retard, leur bout entrait de 2 cm)
         P.plie += clamp(clamp(al, 0, 55 * DEG) - P.plie, -9 * dt, lim);
         if (!FG) { const b = bas(P, P.out, P.qOut) - y0; if (b < 0) P.out.y -= b; } // (et ce qui passerait encore dessous fait monter la cheville)
+        if (At && At.recule > 0) { P.out.x -= At.recule * Math.sin(P.lacet); P.out.z -= At.recule * Math.cos(P.lacet); } // (24/12 : en l'air dans le mur, ses pieds passent derrière)
         const manque = P.H.distanceTo(P.out) - longueur; P.manque2 = manque;
         const O = autre(P);
         // trop loin, ou trop tordu : il se relève (en course tout de suite ; à l'arrêt, quand l'autre pied porte)

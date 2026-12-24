@@ -469,4 +469,34 @@ SCENARIOS.centreDispute = {
   },
 };
 
+// (24/12, lot 27) le coup franc et son mur (sim/mur.js) : une faute sur le 10 en (bx, bz), devant le but des Blancs ; il la joue. tient : combien
+// de temps il garde le bouton (s) ; x : où il vise, vers la ligne de but.
+function sceneMur(graine, bx, bz, tient, x, stick = null) {
+  return {
+    graine,
+    creer(M) {
+      M.humains = [true, false]; M.controleFixe = [4, null];
+      const J = M.joueurs, pose = [[0, 0, 13.6, Math.PI], [1, bx - 3.4, bz + 2.2, Math.PI], [2, -bx * 0.6 - 1.5, bz - 2.6, Math.PI], [3, 0.6, bz + 6.4, Math.PI], [5, 0.2, -14.3, 0],
+        [7, bx - 1.6, bz - 2.4, 0], [8, -bx * 0.6 - 0.9, bz - 4, 0], [9, bx * 0.4, bz + 4.6, Math.PI]];
+      for (const [i, px, pz, cap] of pose) poser(J[i], px, pz, cap);
+      poser(J[4], bx, bz + 0.4, Math.PI, 0, -3); balleA(M, bx, bz, 0, -3.3, 4); poser(J[6], bx + 0.5, bz + 0.9, Math.PI);
+      faute(M, J[6], J[4], 'debout'); balleA(M, J[7].p.x, J[7].p.z + 0.4, 0, 0, 7);
+      let t0 = null;
+      return {
+        entrees(m) {
+          const it = intention(0, 0, 0, 0), A = m.arret, attend = stick ? 1.9 : 0.35;
+          if (stick && A?.pret != null && m.t < A.pret + attend) stick(it, m.t - A.pret);
+          if (!A || A.pret == null || m.t < A.pret + attend) return [it, null];
+          if (t0 == null) { t0 = m.t; it.action = { type: 'frappe', charge: true, x: 0, humain: true }; }
+          const p = m.t - t0; if (!stick) { it.viseAuto = true; it.viseX = x; } it.tenir = p < tient; it.puissance = Math.min(1, Math.min(p, tient) / 0.9); it.bref = tient < 0.15;
+          return [it, null];
+        },
+      };
+    },
+  };
+}
+SCENARIOS.coupFrancMur = sceneMur(3, 2.4, -6, 0.5, 1.15);
+// (il vise au stick, d'un poteau à l'autre, puis charge)
+SCENARIOS.coupFrancVise = sceneMur(3, -1.6, -5.4, 0.5, null, (it, t) => { const s = Math.sin(Math.min(t, 1.55) * 3.4); it.dx = Math.sign(s); it.dz = -0.001; it.allure = Math.min(1, Math.abs(s)); });
+
 export { PAS };

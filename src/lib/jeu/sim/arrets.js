@@ -14,20 +14,26 @@
 //      le jeu reprend.
 //
 // A (m.arret) : { genre, e, x, z, tireur, t (la pause qui reste), age, ux, uz (où il vise), c (1 : il se tient à gauche de sa ligne, pour la
-// jouer du droit ; -1 : à droite, du gauche), r (à combien d'elle), place (il y est), choisi (le stick a visé), pret (l'heure, ou null), part (l'heure de son élan, ou null), places (par joueur), file, spec }.
+// jouer du droit ; -1 : à droite, du gauche), r (à combien d'elle), place (il y est), choisi (le stick a visé), axe, vers, visee (devant un mur : le cap du but, ce que montre le stick, et où il vise la ligne de but, en x ; va, sa vitesse ; lache, le stick a été lâché depuis le sifflet), pret (l'heure, ou null), part (l'heure de son élan, ou null), places (par joueur), file, spec }.
 //
 // Pur : ni three, ni DOM ; les maths de maths.js (le jeu en ligne).
-import { BX, BZ, JEU, LB, TERRAIN, butDe, sens } from './constantes.js';
+import { BUT_DL, BX, BZ, JEU, LB, PAS, TERRAIN, butDe, sens } from './constantes.js';
 import { clamp, enrouler } from './corps.js';
 import { marquer } from './defense.js';
 import { aller } from './ia.js';
 import { atan2, cos, hypot, sin } from './maths.js';
+import { MUR, ouvrirMur, vueTireur } from './mur.js';
 
 const reglage = (A) => JEU.arrets[A.genre] ?? JEU.arrets.coupFranc;
 /** Le tireur se tient un peu de côté (rad) : personne ne frappe une balle posée bien dans son axe. */
 const DECALE = 0.32;
 /** Des panneaux, il garde cette distance (m) : son corps, et un pied derrière lui. */
 const MARGE = 0.42;
+/**
+ * Devant un mur, le stick pousse la visée comme un viseur : à fond, elle va d'un poteau à l'autre en tant (s) ; à peine poussé, à petits pas ; elle
+ * prend sa vitesse en tant (s) ; sous mort, il est lâché. tourne : le tireur tourne avec elle, de tant au plus (rad).
+ */
+export const VISEUR = { de: 0.85, monte: 0.1, mort: 0.05, tourne: 0.3, bord: BUT_DL - 0.35, vue: { balle: 0.3, corps: 1.2, large: 0.66, bas: 0.5 } };
 
 /** Où la balle peut partir : vers le terrain (A.ux, A.uz). Un stick poussé dehors longe la ligne. */
 function versTerrain(A, x, z) {
@@ -41,7 +47,7 @@ function versTerrain(A, x, z) {
 /** La balle est posée : où il vise d'abord, et la place de chacun. */
 export function ouvrirArret(m, A) {
   const G = reglage(A), zb = butDe(1 - A.e), s = sens(A.e);
-  A.t = G.pause; A.age = 0; A.pret = null; A.part = null; A.spec = null; A.place = false; A.choisi = false; A.c = 1; A.r = G.recul;
+  A.t = G.pause; A.age = 0; A.pret = null; A.part = null; A.spec = null; A.place = false; A.choisi = false; A.c = 1; A.r = G.recul; A.axe = null; A.montre = null; A.visee = null; A.va = 0; A.lache = false;
   // (au corner, le point de penalty ; en touche, l'intérieur, un peu vers l'avant ; au coup franc, le but)
   if (A.genre === 'corner') versTerrain(A, -A.x, zb - 4.5 * s - A.z);
   else if (A.genre === 'touche') versTerrain(A, -Math.sign(A.x), 0.55 * s);
@@ -52,15 +58,37 @@ export function ouvrirArret(m, A) {
   A.places = A.genre === 'corner' ? {} : null;
   if (A.places) placesCorner(m, A);
   placeTireur(A);
+  ouvrirMur(m, A); // (24/12) au coup franc et à la touche : le mur, et qui prend qui
+  A.vue = null;
+  if (m.mur) { // (sans rien viser : la lucarne que le mur cache)
+    A.axe = atan2(A.ux, A.uz); A.visee = m.mur.cote * VISEUR.bord; placeTireur(A);
+    A.vue = vueTireur(A.x, A.z, zb, -A.c, { ...VISEUR.vue, axe: A.axe, h: MUR.vue.h });
+  }
 }
 
-/** Le stick (dx, dz) d'un humain : la direction où elle partira. */
-export function viserArret(A, dx, dz, allure) { if (allure > 0.3 && (dx || dz)) { versTerrain(A, dx, dz); A.choisi = true; } }
+/**
+ * Le stick (dx, dz) d'un humain, à chaque pas : la direction où elle partira. (24/12) Devant un mur (A.axe, vers le but), le tireur reste derrière
+ * la balle, face au but (il en faisait le tour) : le stick pousse la visée (A.visee, où passer la ligne de but, en x) vers la droite ou vers la gauche, et elle
+ * reste où il la lâche ; pour une passe, il montre un partenaire (A.montre). Tenu depuis avant le coup de sifflet, il ne compte qu'une fois
+ * lâché, ou le tireur prêt : celui qui courait n'a rien visé.
+ */
+export function viserArret(A, dx, dz, allure) {
+  const pousse = allure > VISEUR.mort && (dx || dz);
+  if (A.axe == null) { if (pousse && allure > 0.3) { A.choisi = true; versTerrain(A, dx, dz); (A.montre ??= { x: 0, z: 0 }).x = A.ux; A.montre.z = A.uz; } return; }
+  if (!pousse) { A.lache = true; A.va = 0; return; }
+  if (!A.lache && A.pret == null) return;
+  if (allure > 0.3) { const L = hypot(dx, dz); A.choisi = true; (A.montre ??= { x: 0, z: 0 }).x = dx / L; A.montre.z = dz / L; }
+  const e = enrouler(atan2(dx, dz) - A.axe), veut = -sin(e) * Math.min(1, allure) * (cos(A.axe) < 0 ? 1 : -1), pas = PAS / VISEUR.monte;
+  A.va += clamp(veut - A.va, -pas, pas);
+  A.visee = clamp((A.visee ?? 0) + (A.va * 2 * VISEUR.bord * PAS) / VISEUR.de, -VISEUR.bord, VISEUR.bord);
+  const a = A.axe + clamp(enrouler(atan2(A.visee - A.x, butDe(1 - A.e) - A.z) - A.axe), -VISEUR.tourne, VISEUR.tourne);
+  A.ux = sin(a); A.uz = cos(a);
+}
 
 const P = { x: 0, z: 0 };
 /** Derrière la balle, à r m d'elle, à gauche (c = 1) ou à droite de sa ligne ; contre un panneau, il s'en rapproche. */
 function cote(A, c, r) {
-  const dx = -A.ux * cos(DECALE) + A.uz * sin(DECALE) * c, dz = -A.uz * cos(DECALE) - A.ux * sin(DECALE) * c, lx = BX - MARGE, lz = BZ - MARGE;
+  const q = A.axe == null ? DECALE : MUR.decale, dx = -A.ux * cos(q) + A.uz * sin(q) * c, dz = -A.uz * cos(q) - A.ux * sin(q) * c, lx = BX - MARGE, lz = BZ - MARGE;
   if (Math.abs(dx) > 1e-6) r = Math.min(r, (Math.sign(dx) * lx - A.x) / dx);
   if (Math.abs(dz) > 1e-6) r = Math.min(r, (Math.sign(dz) * lz - A.z) / dz);
   P.x = A.x + dx * r; P.z = A.z + dz * r;
@@ -68,7 +96,7 @@ function cote(A, c, r) {
 }
 /** Où le tireur se tient (P) : du côté où il a la place de prendre son élan. */
 function placeTireur(A) {
-  const v = reglage(A).recul, r = cote(A, A.c, v), q = cote(A, -A.c, v);
+  const v = A.axe == null ? reglage(A).recul : MUR.recul, r = cote(A, A.c, v), q = cote(A, -A.c, v);
   if (q > r + (A.genre === 'corner' ? 0.35 : 0.15)) { A.c = -A.c; A.r = q; } else A.r = cote(A, A.c, v);
   return P;
 }

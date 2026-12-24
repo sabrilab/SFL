@@ -26,6 +26,7 @@ import { annoncer, arrivee } from './foulee.js';
 import { pasEpaules } from './epaule.js';
 import { sortirBalle } from './ballon.js';
 import { jambeContre } from './contre.js';
+import { hauteurMur, MUR } from './mur.js';
 import { atan2, cos, hypot, sin } from './maths.js';
 
 /**
@@ -381,10 +382,11 @@ function frole(m, P, O, nx, nz, d, k) {
 }
 
 function pasPaires(m, dt) {
-  const J = m.joueurs, rr = 2 * C.rayon;
+  const J = m.joueurs;
   for (let a = 0; a < J.length; a++) for (let c = a + 1; c < J.length; c++) {
     const A = J[a], B = J[c];
     if (A.absent || B.absent) continue;
+    const rr = A.serre && B.serre && A.e === B.e ? A.serre + B.serre : 2 * C.rayon; // (24/12 : épaule contre épaule, le mur d'un coup franc, sim/mur.js)
     // au sol (et pendant le relevé), on n'est plus qu'un obstacle bas : les autres l'enjambent
     if (aTerre(A) || aTerre(B)) continue;
     let nx = B.p.x - A.p.x, nz = B.p.z - A.p.z;
@@ -515,7 +517,8 @@ const pc = { x: 0, y: 0, z: 0 };
  */
 export function balleCorps(m) {
   const b = m.balle;
-  if (b.garde != null || b.p.y > 1.6 + BALLON.R + 0.2) return -1;
+  const mur = m.mur?.t0 != null; // (24/12 : le mur d'un coup franc est en l'air, sim/mur.js)
+  if (b.garde != null || b.p.y > 1.6 + BALLON.R + 0.2 + (mur ? MUR.saut.h : 0)) return -1;
   // (correctifs #32, D11 du contrôle du jeu) la balle aimantée au pied d'un porteur debout ne rebondit sur aucun autre
   // corps : un coéquipier ou un adversaire qui la frôle ne la libère pas (avant : trois pertes en une seconde contre un
   // coéquipier collé, 4 pertes par match « au contact ») ; on la prend au tacle ou à la récupération (tacle debout)
@@ -563,10 +566,11 @@ export function balleCorps(m) {
       const u = glisse ? clamp(dx0 * fx + dz0 * fz, BC.glisse[1], BC.glisse[2]) : clamp(dx0 * fx + dz0 * fz, -hl, hl);
       pc.x = j.p.x + fx * u; pc.y = y; pc.z = j.p.z + fz * u; r = rr;
     } else {
-      const caps = j.mode === 'releve' ? [BC.releve] : [BC.jambes, BC.buste];
+      // (24/12 : au mur d'un coup franc, ses jambes, plus larges ; en l'air, la balle passe sous ses semelles, il a un peu plié les genoux)
+      const auMur = !!m.mur?.places[j.i], caps = j.mode === 'releve' ? [BC.releve] : [auMur ? BC.mur : BC.jambes, BC.buste], saute = mur ? hauteurMur(m, j) : 0;
       let best = Infinity;
       for (const [y0, y1, rr] of caps) {
-        const y = clamp(b.p.y, y0, y1);
+        const y = clamp(b.p.y, y0 > 0 ? y0 + saute : saute * 1.25 + Math.min(rr, saute * 4), y1 + saute);
         const d = hypot(dx0, b.p.y - y, dz0) - rr;
         if (d < best) { best = d; pc.x = j.p.x; pc.y = y; pc.z = j.p.z; r = rr; }
       }
@@ -579,7 +583,7 @@ export function balleCorps(m) {
     if (d >= r + R || d < 1e-6) continue;
     if (tenue && -((b.v.x - j.v.x) * nx + (b.v.z - j.v.z) * nz) / d < BC.vTibia) continue;
     // un joueur debout et libre qui la reçoit dans les jambes ou le buste : un contrôle (moins bon), pas un rebond
-    if (!tenue && j.mode !== 'sol' && j.mode !== 'releve' && j.g?.type !== 'contre' && b.p.y < 1.45 && pasControle(m, j, true)) return j.i;
+    if (!tenue && j.mode !== 'sol' && j.mode !== 'releve' && j.g?.type !== 'contre' && !m.mur?.places[j.i] && b.p.y < 1.45 && pasControle(m, j, true)) return j.i;
     nx /= d; ny /= d; nz /= d;
     // hors de la capsule
     sortirBalle(b, pc.x, pc.y, pc.z, nx, ny, nz, r + R);

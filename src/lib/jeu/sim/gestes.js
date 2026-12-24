@@ -33,7 +33,7 @@ import { PAS, G, BALLON, JEU, CORPS, BUT_DL, BUT_H, butDe, sens, LB, LX, BX, BZ,
 import { piedLoco, lancerGeste, finirGeste, impactDe, libre, clamp, enrouler, duree, trebucher, cadence, balleIgnore, ARRETE, corpsApres, cotePivot, premierPasBalle, prochainsPas, ralentir } from './corps.js';
 import { BOUCLIER } from './bouclier.js';
 import { annoncer, arrivee, avancee, phasePied, surfaceControle, surfacePour, tempsPhase, BOUT, RC } from './foulee.js';
-import { balleApres, cheminSol, hauteurApres, predire, vitesseSol } from './ballon.js';
+import { balleApres, cheminSol, copierBalle, creerBalle, hauteurApres, predire, vitesseSol } from './ballon.js';
 import { CLIPS } from './clips.js';
 import { acos, atan2, cos, hypot, sin } from './maths.js';
 import { commandeDe, gesteDe } from './gestes-commandes.js';
@@ -42,6 +42,7 @@ import { FICHES, choisirPrise, corpsPrise, PORTEE_PRISE, recalerPrise, suitePris
 import { choisirAir, TEMPS_AIR, tracerAir } from './aeriens.js';
 import { parDessus, quiVise, servicePasse } from './vision.js';
 import { donner } from './appels.js';
+import { aLaLigne, hauteurParDessus, parLeMur, viserMur } from './mur.js';
 import { choisirReprise, estTete, finitAuSol, recalerReprise, rejoindreVol, REPRISES, tracerReprise, volDe } from './reprises.js';
 
 export { balleApres, hauteurApres };
@@ -1611,7 +1612,10 @@ function frapperAuSol(m, j, dm, cible, sienne) {
   const b = m.balle, spec = dm.spec, commande = commandeDe(spec), att = m.t - dm.t0;
   if (sienne && passeVive(m, j, dm, cible, true)) return;
   // (la touche encore tenue : assez de temps pour que le doigt se lève avant que la jambe parte. L'élan déjà pris : elle part plus vite.)
-  const C = choisirTir(j, b, cible, commande, !!spec.humain, att, spec.tenu ? CHARGE + 0.125 : 0, dm.pied, clamp((1.5 - adversaireProche(m, j).d) / 0.7, 0, 1));
+  // (24/12) devant un mur, le pied pour lequel il s'est placé, à gauche ou à droite de la balle (arrets.js). Avant, une fois sur deux, l'autre :
+  // il enjambait la balle pour la prendre du gauche.
+  const A = m.arret, seul = A?.axe != null && A.tireur === j.i ? (A.c > 0 ? 1 : 0) : null;
+  const C = choisirTir(j, b, cible, commande, !!spec.humain, att, spec.tenu ? CHARGE + 0.125 : 0, dm.pied, clamp((1.5 - adversaireProche(m, j).d) / 0.7, 0, 1), seul);
   if (C.ok) {
     spec.commande ??= commande;
     const D = lancerTir(m, j, C, commande, spec); D.aimant = sienne; D.tient = dm.tient;
@@ -1941,9 +1945,11 @@ function frapper(m, j, cible) {
  * avant la passe, pour qu'on sache à qui on va donner. Ne change rien au monde.
  */
 export function ciblePasse(m, j) {
-  const it = j.int, pousse = it && hypot(it.dx ?? 0, it.dz ?? 0) > 0.2;
-  const dx = pousse ? it.dx : sin(j.cap), dz = pousse ? it.dz : cos(j.cap);
-  return (j.aide > 0 ? quiVise(m, j, dx, dz, j.aide, !pousse) : choisirPartenaire(m, j, dx, dz, Math.PI / 3)) ?? choisirPartenaire(m, j, dx, dz) ?? null;
+  const it = j.int, A = m.arret?.tireur === j.i ? m.arret : null;
+  if (A?.places && !A.choisi) for (const q of m.joueurs) if (!q.absent && q.e === j.e && A.places[q.i]?.n === 2) return q;
+  const pousse = A ? !!A.montre : it && hypot(it.dx ?? 0, it.dz ?? 0) > 0.2;
+  const dx = A ? A.montre?.x ?? A.ux : pousse ? it.dx : sin(j.cap), dz = A ? A.montre?.z ?? A.uz : pousse ? it.dz : cos(j.cap);
+  return (j.aide > 0 ? quiVise(m, j, dx, dz, j.aide, !pousse, null, A?.vue) : choisirPartenaire(m, j, dx, dz, Math.PI / 3)) ?? choisirPartenaire(m, j, dx, dz) ?? null;
 }
 
 function viser(m, j, spec, provisoire) {
@@ -1965,7 +1971,7 @@ function viser(m, j, spec, provisoire) {
     // (23/12, Bola : « une réelle compréhension des passes ») un humain : celui que son stick désigne le mieux et qui peut la recevoir
     // (vision.js). Une fois choisi, il ne change pas pour un rien pendant l'élan.
     const pousse = spec.dx != null && spec.dz != null;
-    if (j.aide > 0) { o = quiVise(m, j, pousse ? spec.dx : sin(j.cap), pousse ? spec.dz : cos(j.cap), j.aide, !pousse, spec._qui); spec._qui = o?.i ?? null; }
+    if (j.aide > 0) { o = quiVise(m, j, pousse ? spec.dx : sin(j.cap), pousse ? spec.dz : cos(j.cap), j.aide, !pousse || !!spec.repos, spec._qui, m.arret?.tireur === j.i ? m.arret.vue : null); spec._qui = o?.i ?? null; }
     o = o ?? choisirPartenaire(m, j, spec.dx ?? sin(j.cap), spec.dz ?? cos(j.cap), Math.PI / 3) ?? choisirPartenaire(m, j, spec.dx ?? 0, spec.dz ?? sens(j.e));
     if (o && !provisoire) spec.cible = o.i;
   }
@@ -1975,7 +1981,7 @@ function viser(m, j, spec, provisoire) {
   if (auPied(m, j, spec, o)) {
     const S = servicePasse(m, j, spec, o, !provisoire);
     // (la ligne est fermée, un adversaire l'attend : elle part par-dessus lui. Décidé avant que la jambe parte)
-    if (S && spec.humain && spec.type === 'passe' && !spec.puissante && !m.arret && j.g?.donnees?.spec !== spec) {
+    if (S && spec.humain && spec.type === 'passe' && !spec.puissante && (!m.arret || m.mur) && j.g?.donnees?.spec !== spec) {
       const P = S.avance < FERMEE ? parDessus(m, j, o) : null;
       spec.leve = !!P && P.avance > OUVERTE && P.avance > S.avance + 0.15;
     }
@@ -2044,6 +2050,16 @@ function tempsVol(spec, d) {
 }
 /** (22/12) La part de la distance visée que couvre une passe lobée, selon la jauge : au receveur, un peu avant ou un peu après. */
 const longueurLob = (p) => 0.8 + 0.4 * p;
+
+/**
+ * (24/12) Du bord, le premier poteau couvre son propre coin : viser à 35 cm de lui, comme de face, c'était viser le poteau. Le point de la ligne le plus
+ * proche de lui où la balle passe encore, à cinq centimètres près, quand elle arrive dans la direction (ux, uz) ; x inchangé s'il est déjà plus loin.
+ */
+function auRas(x, b, ux, uz) {
+  if (x * b.p.x <= 0 || Math.abs(x) > BUT_DL) return x;
+  const bord = BUT_DL - (BALLON.poteauR + BALLON.R + 0.05) * Math.min(12, hypot(ux, uz) / Math.max(1e-3, Math.abs(uz)));
+  return Math.abs(x) > bord ? Math.sign(x) * Math.max(0, bord) : x;
+}
 
 /** Le départ de la balle. */
 function lancer(m, j, spec, cible, effleure, pied = 1) {
@@ -2138,7 +2154,7 @@ function lancer(m, j, spec, cible, effleure, pied = 1) {
     // (l'élan) la frappe surpuissante : armée à fond, deux crans de jauge ; elle part plus vite et plus droite
     const sur = ELAN.actif && !tete && spec.type !== 'lobFrappe' && p >= ELAN.frappe.seuil && (m.elan?.[j.e] ?? 0) >= ELAN.frappe.cout;
     if (sur) { v0 = Math.min(BALLON.vMax, v0 * ELAN.frappe.v); m.elan[j.e] -= ELAN.frappe.cout; m.ev('surpuissance', { j: j.i, e: j.e }); }
-    const cx = cible.x;
+    let cx = auRas(cible.x, b, cible.x - b.p.x, cible.z - b.p.z);
     let wy = 0;
     if (brosse) {
       // (bola-app#26, lot 2) l'effet suit le pied : l'intérieur du droit (ou l'extérieur du gauche) enroule vers la
@@ -2149,6 +2165,8 @@ function lancer(m, j, spec, cible, effleure, pied = 1) {
       // (15/12) l'enroulée visée au doigt : l'effet est plus marqué (on voit la courbe) et il ramène toujours la balle
       // vers le poteau visé depuis l'extérieur du but, quel que soit le pied
       if (spec.auto && finesse) { wy = Math.sign(j.p.x || 1) * sens(j.e) * Math.abs(wy) * JEU.viseeTir.effet; clBrosse = JEU.viseeTir.portance; }
+      // (24/12) presque sur la ligne de but, elle n'a plus la place de faire le tour : la courbe la sortirait avant le poteau ; il l'enroule moins
+      wy *= clamp(Math.abs(cible.z - b.p.z) / (0.42 * dist), 0.15, 1);
     }
     const yv = spec.type === 'lobFrappe' ? 2.2 : (spec.y ?? clamp(0.25 + ((1.6 - 0.25) * (p - 0.3)) / 0.6, 0.15, 2.6) + (p > (aide ? JEU.aideHumain.tropCharge : 0.88) ? (p - (aide ? JEU.aideHumain.tropCharge : 0.88)) * (aide ? 2.64 / (1 - JEU.aideHumain.tropCharge) : 22) : 0)); // (aidé : la jauge pleine monte autant, mais elle ne commence à monter qu'à tropCharge)
     // (lot A : trop chargée, au-delà de 88 % de la jauge, elle monte au-dessus de la barre ; avant : au-delà de 95 %)
@@ -2158,6 +2176,7 @@ function lancer(m, j, spec, cible, effleure, pied = 1) {
     // défenseur contre lui, ou quand la balle arrive fort (au-delà de 9 m/s), et l'IA la cadre moins bien
     if (rep) sig += rep.erreur + (5 * pr + 6 * clamp((hypot(b.v.x, b.v.y, b.v.z) - 9) / 6, 0, 1.2) + (spec.humain ? 0 : 3)) * DEG;
     if (sur) sig *= ELAN.frappe.erreur;
+    if (m.arret) sig *= JEU.coupFranc.calme; // (24/12 : la balle posée, personne sur lui, il a le temps)
     sig *= (1 - JEU.aideHumain.tir * aide) * j.k.visee; // (17/12 soir : 0,3 avant ; « que les tirs soient mieux gérables »)
     // (lot A, profondeur technique) la frappe parfaite : un second appui à 0,07 s de l'impact ; raté : plus d'erreur
     if (spec.timing === 'parfait') sig /= 2.5; else if (spec.timing === 'rate') sig *= 1.6;
@@ -2165,24 +2184,37 @@ function lancer(m, j, spec, cible, effleure, pied = 1) {
     h = atan2(cx - b.p.x, cible.z - b.p.z);
     const dh = hypot(cx - b.p.x, cible.z - b.p.z);
     // la hauteur à la ligne : un premier jet sous gravité, puis deux corrections par l'intégrateur (traînée, effet) ;
-    // (une frappe brossée : la direction aussi, trois fois, pour que la courbe finisse sur la cible)
+    // (une frappe brossée : la direction aussi, jusqu'à ce que la courbe finisse sur la cible)
     let t = dh / (v0 * 0.92);
     let vyv = (yv - b.p.y + 0.5 * G * t * t) / t;
     if (spec.type === 'lobFrappe') { vyv = Math.min(9, vyv + 4); }
-    const nk = spec.type === 'lobFrappe' ? 0 : brosse ? 3 : 2;
+    const nk = spec.type === 'lobFrappe' ? 0 : brosse ? 6 : 2;
     for (let k = 0; k < nk; k++) {
       const vh = Math.sqrt(Math.max(1, v0 * v0 - vyv * vyv));
       const q = essai(b, sin(h) * vh, vyv, cos(h) * vh, { x: -cos(h) * 8, y: wy, z: sin(h) * 8 });
-      const r = predire(q, (x) => (x.p.z - cible.z) * Math.sign(cible.z - b.p.z) >= 0, 2);
+      const r = aLaLigne(q, cible.z, Math.sign(cible.z - b.p.z), predire); // (24/12 : un poteau ou la barre sur la première idée arrêtait le calcul)
       if (!r) break;
-      vyv += ((yv - r.p.y) / Math.max(0.2, r.t)) * 0.9;
-      if (brosse && Math.abs(cos(h)) > 0.3) h = enrouler(h - (r.p.x - cx) / (cos(h) * dh));
+      if (brosse) cx = auRas(cible.x, b, r.vx, r.vz);
+      if (k > 1 && Math.abs(r.x - cx) < 0.02 && Math.abs(r.y - yv) < 0.03) break;
+      vyv += ((yv - r.y) / Math.max(0.2, r.t)) * 0.9;
+      // (24/12 : elle divisait par le cosinus au lieu de le multiplier ; de face, rien ne se voyait ; à 45° du but, la frappe enroulée passait
+      // à deux mètres du poteau visé. x = bx + tan h·(cz − bz) : pour passer dx plus loin, tourner de dx·cos²h/(cz − bz))
+      if (brosse) h = enrouler(h - ((r.x - cx) * cos(h) * cos(h)) / (cible.z - b.p.z));
     }
     h += bruitH;
     w = { x: -cos(h) * 8, y: wy, z: sin(h) * 8 };
     vyv += rng.normal() * sig * v0 * 0.4;
     const vh = Math.sqrt(Math.max(1, v0 * v0 - vyv * vyv));
     vx = sin(h) * vh; vz = cos(h) * vh; vy = vyv;
+    // (24/12) un coup franc, le mur sur sa route : elle passe par-dessus et retombe où il vise (sim/mur.js) ; trop chargée, au-dessus de la barre
+    if (m.mur && m.arret && spec.ras) vy = Math.min(vy, 0.35); // (elle ne quitte pas l'herbe : sous leurs pieds, s'ils sautent)
+    else if (m.mur && m.arret && !rep) {
+      const trop = Math.max(0, p - (aide ? JEU.aideHumain.tropCharge : 0.88)), y = spec.y ?? hauteurParDessus(p) + 9 * trop;
+      const M = parLeMur(m, b, { x: vx, y: vy, z: vz, w }, cx, cible.z, y, wy ? Math.sign(wy) : pied === 0 ? -1 : 1, essaiMur, predire);
+      if (M) {
+        h = M.h + bruitH; vx = sin(h) * M.vh; vz = cos(h) * M.vh; vy = M.vy + rng.normal() * sig * hypot(M.vh, M.vy) * 0.4; w = M.w; clBrosse = M.cl;
+      }
+    }
   }
   if (effleure) {
     const dev = (rng.u() * 2 - 1) * 25 * DEG, c = cos(dev), sn = sin(dev);
@@ -2264,6 +2296,29 @@ function essai(b, vx, vy, vz, w) {
   essaiB.w.x = w.x; essaiB.w.y = w.y; essaiB.w.z = w.z;
   essaiB.cl = clBrosse;
   return essaiB;
+}
+
+/** (24/12) La même, avec sa portance à elle (sim/mur.js : par-dessus un mur). */
+function essaiMur(b, vx, vy, vz, w, cl) { const q = essai(b, vx, vy, vz, w); if (cl) q.cl = cl; return q; }
+
+const SANS_HASARD = { normal: () => 0, u: () => 0.5, entre: (a, b) => (a + b) / 2 }, apercuB = creerBalle();
+/**
+ * (24/12) La frappe d'une balle arrêtée telle qu'elle partirait maintenant, sans le hasard du pied : la vue dessine sa course pendant qu'un humain
+ * vise (rendu/visee.js). Le jeu n'en sait rien : une autre balle, un autre hasard, des copies. out : ses points { x, y, z }, de la balle à la ligne
+ * de but, un tous les `pas` ; rend leur nombre.
+ */
+export function apercuTir(m, j, spec, pied, out, pas = 4) {
+  const cl = clBrosse, b = copierBalle(m.balle, apercuB), zb = butDe(1 - j.e), v = Math.sign(zb - b.p.z);
+  const s = { ...spec, _cible: null, p: spec.bref || spec.pCharge == null ? null : spec.pCharge };
+  const M = Object.assign(Object.create(m), { balle: b, rng: { frappes: SANS_HASARD }, ev() {}, elan: [...(m.elan ?? [0, 0])], stats: { tirs: 0, passes: 0 }, passes: [], tirVu: null });
+  lancer(M, Object.create(j), s, viser(m, j, s, true), false, pied);
+  let n = 0, k = 0;
+  const noter = (q) => { const o = out[n++]; o.x = q.p.x; o.y = q.p.y; o.z = q.p.z; };
+  noter(b);
+  // (jusqu'à la ligne ; un poteau, la barre : elle s'arrête là)
+  predire(b, (q) => { const fini = (zb - q.p.z) * v <= 0.02 || q.v.z * v <= 0 || n >= out.length - 1; if (fini || ++k % pas === 0) noter(q); return fini; }, 2);
+  clBrosse = cl;
+  return n;
 }
 
 /** v0 d'un lob qui retombe à la distance voulue (dichotomie sur l'intégrateur, traînée comprise). */
@@ -2368,8 +2423,9 @@ export function chargerArret(m, j, spec, A) {
   if (spec.lache) return;
   spec.tient ??= m.t;
   syncCharge(j, spec);
+  if (m.mur && estFrappe(spec.type) && spec.type !== 'lobFrappe') viserMur(m, spec, !!j.int?.viseAuto);
   if (spec.tenu && A.pret != null && m.t - Math.max(spec.tient, A.pret) > JEU.tenue) { spec.tenu = false; spec.lache = true; }
-  if (!estFrappe(spec.type)) { spec.dx = A.ux; spec.dz = A.uz; }
+  if (!estFrappe(spec.type)) { spec.dx = A.montre?.x ?? A.ux; spec.dz = A.montre?.z ?? A.uz; spec.repos = !A.montre; }
   publierVisee(m, j, spec, viser(m, j, spec, true));
 }
 /** Pour le rendu : où part la balle d'une charge en cours (la flèche) et la jauge. */

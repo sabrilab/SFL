@@ -60,10 +60,12 @@ export function forcePour(d, T) {
 
 const REGLAGE = {
   pouce: 13, manette: 9, libre: 32, // écart-type (degrés) de ce que montre le stick ; au repos, son corps
+  arret: 70,                        // (24/12) balle arrêtée, sans rien montrer : le mieux placé, où qu'il soit devant lui (elle allait au second poteau, coupée une fois sur trois)
   reaction: 0.2, jambe: 0.55,       // un adversaire : le temps de comprendre (s), et jusqu'où sa jambe va (m)
   avance: 0.34,                     // l'avance qui suffit sur lui (s) : au-delà, elle ne compte plus
   force: [7.2, 14.5],               // m/s au départ
   arrive: [4.6, 10.5],              // m/s à l'arrivée : trop douce elle se coupe, trop forte elle se contrôle mal
+  part: 0.6, hors: 0.5,             // (24/12) derrière le tireur d'un coup franc : deux partenaires sont au moins à tant l'un de l'autre pour le stick (rad) ; un qu'on ne voit pas compte comme s'il était à tant de plus
 };
 
 /** L'avance (s) d'une balle partie de (bx, bz) à v0 vers (x, z) sur le premier adversaire qui peut la couper ; pour : celui à qui elle va, même d'en face (un duo dans la rue, aventure/echange.js). */
@@ -138,14 +140,46 @@ export function servir(m, j, o, { veut = null, profonde = 0, forte = false, forc
 function forcePourArriver(v, d) { const k = freinAir(v + 1.5), q = G1 / k; return Math.sqrt((v * v + q) * exp(2 * k * d) - q); }
 
 const oS = {}, uV = { dx: 0, dz: 0 };
+const pV = { a: 0, vu: false };
+/**
+ * (24/12) Derrière le tireur d'un coup franc (V : A.vue, sim/mur.js, vueTireur), la caméra est basse : les distances vers le but s'écrasent, et celui qu'on voit à
+ * gauche est à trente degrés de l'axe. Où son corps paraît dans l'image, vu de la balle : l'angle a, 0 vers le haut, positif vers la gauche ; et s'il est
+ * dans l'image (vu).
+ */
+function dansLaVue(V, b, x, z) {
+  const s = sin(V.a), c = cos(V.a), px = b.p.x - V.x, pz = b.p.z - V.z, qx = x - V.x, qz = z - V.z, fb = px * s + pz * c, f = qx * s + qz * c, l = qx * c - qz * s;
+  if (f < 0.6) { pV.a = l > 0 ? 2.6 : -2.6; pV.vu = false; return pV; }
+  const h = (V.corps - V.h) / f;
+  pV.a = atan2(l / f - (px * c - pz * s) / fb, h - (V.balle - V.h) / fb); pV.vu = Math.abs(l / f) < V.large && h > -V.bas;
+  return pV;
+}
+const montres = [];
+/**
+ * Celui que montre le stick dans cette image : chacun répond à la part du tour la plus proche de lui. Deux presque du même côté (l'un à côté du mur, l'autre au
+ * second poteau) : on écarte leurs parts, sinon on n'aurait jamais pu choisir le plus loin.
+ */
+function quiMontre(m, j, dx, dz, vue) {
+  const h = enrouler(atan2(dx, dz) - vue.axe); let n = 0;
+  for (const o of m.joueurs) {
+    if (o.absent || o.e !== j.e || o === j || o.gardien) continue;
+    const V = dansLaVue(vue, m.balle, o.p.x, o.p.z), Q = (montres[n++] ??= { o: null, a: 0, vu: false }); Q.o = o; Q.a = V.a; Q.vu = V.vu;
+  }
+  for (let i = 1; i < n; i++) for (let k = i; k > 0 && montres[k].a < montres[k - 1].a; k--) { const q = montres[k]; montres[k] = montres[k - 1]; montres[k - 1] = q; }
+  for (let t = 0; t < 4; t++) for (let i = 1; i < n; i++) { const e = (REGLAGE.part - (montres[i].a - montres[i - 1].a)) / 2; if (e > 0) { montres[i - 1].a -= e; montres[i].a += e; } }
+  let best = null, bd = Infinity;
+  for (let i = 0; i < n; i++) { const Q = montres[i], d = Math.abs(enrouler(Q.a - h)) + (Q.vu ? 0 : REGLAGE.hors); if (d < bd) { bd = d; best = Q.o; } }
+  return best;
+}
+
 /**
  * À qui le stick (dx, dz) demande la passe. aide : 1 au pouce, moins à la manette ; repos : le stick n'est pas poussé, il la donne au
  * mieux placé devant lui ; avant : celui qu'il avait choisi l'instant d'avant (l'élan est lancé, il ne change pas pour un rien). Ne
  * change rien au monde.
  */
-export function quiVise(m, j, dx, dz, aide = 1, repos = false, avant = null) {
+export function quiVise(m, j, dx, dz, aide = 1, repos = false, avant = null, vue = null) {
   const L = hypot(dx, dz); if (L < 1e-6) return null;
-  const b = m.balle, h = atan2(dx, dz), sig = repos ? REGLAGE.libre : aide >= 1 ? REGLAGE.pouce : REGLAGE.manette;
+  if (vue && !repos) return quiMontre(m, j, dx, dz, vue);
+  const b = m.balle, h = atan2(dx, dz), sig = repos ? (m.arret?.tireur === j.i ? REGLAGE.arret : REGLAGE.libre) : aide >= 1 ? REGLAGE.pouce : REGLAGE.manette;
   let best = null, bn = -Infinity;
   for (const o of m.joueurs) {
     if (o.absent || o.e !== j.e || o === j || o.gardien) continue;
@@ -156,7 +190,7 @@ export function quiVise(m, j, dx, dz, aide = 1, repos = false, avant = null) {
     // ce que vaut la passe, à l'œil : sa ligne, son défenseur, la distance
     const v0 = clamp(forcePourArriver(7.5, d), 8, 14), l = avanceSur(m, j.e, b.p.x, b.p.z, o.p.x + o.v.x * t * 0.7, o.p.z + o.v.z * t * 0.7, v0, 0.6);
     let lib = 4; for (const a of m.joueurs) if (!a.absent && a.e !== j.e && !a.gardien) lib = Math.min(lib, hypot(a.p.x - o.p.x, a.p.z - o.p.z));
-    const n = -0.5 * z2 + 0.7 * clamp(l / 0.4, -1, 1) + 0.14 * lib + (repos ? 0.05 * clamp(oz * sens(j.e), -6, 8) : 0) - (d < 2.5 ? 0.9 : 0) - 0.06 * Math.max(0, d - 13) + (o.i === avant ? 0.45 : 0);
+    const n = -0.5 * z2 + 0.7 * clamp(l / 0.4, -1, 1) + 0.14 * lib + (repos ? 0.05 * clamp(oz * sens(j.e), -6, 8) : 0) - (d < 2.5 ? 0.9 : 0) - 0.06 * Math.max(0, d - 13) + (o.i === avant ? 0.45 : 0) - (vue && !dansLaVue(vue, b, o.p.x, o.p.z).vu ? 2 : 0);
     if (n > bn) { bn = n; best = o; }
   }
   return best;

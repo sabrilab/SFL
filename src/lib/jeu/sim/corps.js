@@ -99,7 +99,8 @@ export function hancheA(nom, t) {
 /** La même, pour le geste en cours : dans sa fiche s'il est dessiné (le tacle glissé et son relevé, tacles.js), sinon dans son clip. */
 export function hancheDe(g) {
   const F = g.donnees?.releve ?? g.donnees?.F;
-  return F?.bassin ? courbe(F.bassin, g.t) : hancheA(g.nom, g.t);
+  // (24/12 : dans la fiche d'un défenseur éliminé, elimine.js, bassin est une part de sa penchée, un nombre : lu comme une courbe, il plantait)
+  return Array.isArray(F?.bassin) ? courbe(F.bassin, g.t) : hancheA(g.nom, g.t);
 }
 export const duree = (nom) => CLIPS[nom]?.dur ?? 1;
 /** L'instant d'impact d'un geste (s de clip) : le contact mesuré au pied, sinon l'impact noté. */

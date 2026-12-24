@@ -47,6 +47,7 @@ import { porteur, adversaireProche, aimantee, choisirPartenaire, vaJouer, suivre
 import { balleApres, predire } from './ballon.js';
 import { courseCombi, porteurCombi, passeCombi, uneTouche, espacer, espacerPlaces } from './phases.js';
 import { placerCorner } from './arrets.js';
+import { MUR, tenirMur } from './mur.js';
 import { tenir, tientGarde } from './defense.js';
 import { atan2, cos, exp, hypot, sin } from './maths.js';
 import { USURE } from './usure.js';
@@ -185,6 +186,7 @@ export function pasIA(m, j) {
   it.regard = b.p; it.souple = true;
   if (j.mode === 'pivot' || j.mode === 'frein') j._pivT = m.t;
   if (!libre(j) && j.mode !== 'frein') return;
+  if (m.mur && tenirMur(m, j)) return; // (24/12 : le coup franc est parti, il retombe et suit la balle des yeux)
   const p = porteur(m);
   const notre = p ? p.e === j.e : b.garde != null ? m.joueurs[b.garde].e === j.e : null;
   j.decision = (j.decision ?? rng.u() * 0.3) - PAS;
@@ -743,6 +745,7 @@ export function jouerArret(m, j, A) {
   const it = j.int, rng = m.rng.collectif, { o: proche, d: dp } = adversaireProche(m, j);
   it.action = null;
   if (!A.places) {
+    if (m.mur && tirerCoupFranc(m, it)) return true;
     decider(m, j, it, proche, dp, null);
     if (it.action) return true;
     const o = choisirPartenaire(m, j, A.ux, A.uz);
@@ -763,6 +766,21 @@ export function jouerArret(m, j, A) {
   it.action = passeVers(m, j, o, sol ? 'passe' : 'centre');
   if (!sol) { it.action.p = 0.9; it.action.tendu = Q.n !== 1 && u < 0.55; it.action.haut = Q.n === 1 && u < 0.35; }
   compter(m, sol ? 'cornerRetrait' : 'corner');
+  return true;
+}
+/**
+ * (24/12) Un coup franc, un mur devant lui (sim/mur.js) : plus il est près, plus il tire. Par-dessus, dans la lucarne que le mur cache ; de
+ * l'autre côté, enroulée, où attend le gardien ; ou au ras du sol, dessous, s'il saute. Faux : il la joue.
+ */
+function tirerCoupFranc(m, it) {
+  const W = m.mur, rng = m.rng.ia, u = rng.u(), v = rng.u(), c = W.cote, T = MUR.tir;
+  if (rng.u() > clamp(T.ose[0] - T.ose[1] * W.D, 0.3, 0.9)) return false;
+  let a;
+  if (u < T.dessus) a = { type: 'finesse', p: 0.55, x: c * (BUT_DL - 0.28 - 0.45 * v), y: 1.15 + 0.42 * rng.u() };
+  else if (u < T.dessus + T.autour) a = { type: 'frappe', p: 0.5 + 0.3 * v, x: -c * (BUT_DL - 0.24 - 0.3 * rng.u()), y: 0.3 + 1.1 * rng.u() };
+  else a = { type: 'frappe', ras: true, p: 0.6 + 0.3 * v, x: c * (0.35 + 0.8 * rng.u()), y: 0.15 };
+  it.action = a;
+  compter(m, a.ras ? 'coupFrancDessous' : a.x * c > 0 ? 'coupFrancDessus' : 'coupFrancAutour');
   return true;
 }
 /** Une passe de l'IA vers o : la force qu'il faut pour qu'elle lui arrive à 9 m/s (bola-app#32, lot A : la vitesse donnée telle quelle, v0). */
@@ -1352,9 +1370,14 @@ function devier(m, j, it, vx, vz) {
   if (force > 0) { it.allure *= Math.max(DEVIE.lent, 1 - 0.6 * force); it.sprint = 0; }
 }
 
-/** (23/12) Contourner sans à-coup, et une garde qui tient : ceux qui se placent pendant une balle arrêtée (monde.js). */
-export function eviter(m, j, it, garde = it.contenir) {
+/**
+ * (23/12) Contourner sans à-coup, et une garde qui tient : ceux qui se placent pendant une balle arrêtée (monde.js).
+ * (24/12) loin : il traverse le terrain, et regarde aussi une seconde devant lui (croiser). Sans cela, l'attaquant qui allait à son poste et le
+ * défenseur qui allait au mur couraient collés l'un à l'autre, et le premier emmenait le second à sept mètres de sa place.
+ */
+export function eviter(m, j, it, garde = it.contenir, loin = false) {
   const vx = it.dx, vz = it.dz;
+  if (loin) croiser(m, j, it);
   contourner(m, j, it); devier(m, j, it, vx, vz);
   it.contenir = tientGarde(m, j, garde || it.contenir, false, true);
 }

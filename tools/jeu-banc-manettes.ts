@@ -14,6 +14,7 @@
 // (23/12) Le gardien en main : R3, puis ✕ et le stick, L1 (trois lignes du tableau) ; loin du but, R3 ne prend rien.
 // (24/12) Les quatre dribbles qu'on s'est choisis (entrees/prises.js) : la même direction donne le même au pouce (Sprint glissé), à
 // la manette (R3 tenu, stick droit) et au clavier (U tenu, I J K L) ; et les 23 de l'écran « Dribbles », joués devant un défenseur.
+// (24/12) Un toucher plus court qu'une image sur Passe, Profondeur ou Tir : la passe part quand même.
 //
 // Couvert : zone morte et gâchettes ; marques et ordre des boutons (Xbox, DualSense, DualShock 4 sans mapping, manette
 // inconnue) ; sprint à la gâchette ; passe et frappe à la puissance d'appui ; lobée, profondeur, finesse ; crochet,
@@ -31,6 +32,8 @@ import * as Tch from '../src/lib/jeu/entrees/touches.js';
 import * as Pri from '../src/lib/jeu/entrees/prises.js';
 import * as Tac from '../src/lib/jeu/entrees/tactile.js';
 import * as Eco from '../src/lib/jeu/sim/ecole.js';
+import * as Cad from '../src/lib/jeu/entrees/cadre.js';
+import * as Cst from '../src/lib/jeu/sim/constantes.js';
 import fs from 'node:fs';
 import path from 'node:path';
 
@@ -288,6 +291,41 @@ function deuxManettes(graine: number) {
   verifier('débranchement à chaud', reprise && nan === 0 && P.m.controle[1] != null, `l'IA reprend les Blancs au pas suivant : ${reprise} ; rebranchée : joueur ${P.m.controle[1]} ; NaN ${nan}`);
 }
 
+// ── (24/12) derrière le tireur, la gauche et la droite de l'écran sont les deux poteaux (entrees/cadre.js) ──
+{
+  const { versTerrain, versEcran, garderSens, SENS }: Any = Cad, { BUT_DL, butDe, sens }: Any = Cst;
+  // en tribune, rien n'a changé ; et l'écran et le terrain se répondent, où que regarde la caméra
+  let ecart = 0;
+  for (let k = 0; k < 24; k++) for (const [sx, sy] of [[1, 0], [0, 1], [-0.6, 0.8], [0.3, -0.2]]) {
+    const f = { x: Math.sin(k * 0.26), z: Math.cos(k * 0.26) }, v = versTerrain(f, sx, sy), e = versEcran(f, v.x, v.z), d = versTerrain({ x: -1, z: 0 }, sx, sy), a = versJeu(sx, sy);
+    ecart = Math.max(ecart, Math.hypot(e.sx - sx, e.sy - sy), Math.hypot(d.x - a.x, d.z - a.z));
+  }
+  // un coup franc par équipe et par côté, le stick tenu depuis avant le sifflet : il ne compte pas. Puis il pousse la visée : à droite, elle va jusqu'au
+  // poteau de droite de l'écran ; lâché, elle y reste ; trois images à gauche, comme une touche du clavier, elle bouge de quelques centimètres ; à fond à gauche, l'autre poteau
+  let bons = 0, cas = 0; const dit: string[] = [];
+  for (const e of [0, 1]) for (const bx of [-3.2, 0, 3.2]) {
+    const m: Any = creerMonde({ graine: 5 + cas, humains: [e === 0, e === 1], aides: [0.5, 0.5] }); demarrer(m, { intro: false });
+    const cmd = creerCommande(), P = pad(), zb = butDe(1 - e), z = zb - 8.4 * sens(e), b = m.balle, autre = m.joueurs.find((q: Any) => q.e !== e && !q.gardien); cas++;
+    b.possesseur = b.dernier = autre.i; m.avantage = { e, x: bx, z, t0: m.t - 9, victime: m.joueurs.find((q: Any) => q.e === e && !q.gardien).i, fautif: null };
+    const L = Math.hypot(bx, zb - z), f = { x: -bx / L, z: (zb - z) / L }, droite = Math.sign(versTerrain(f, 1, 0).x), bord = BUT_DL - 0.35, vue: number[] = []; let t = 0, pret = -1, tot = NaN;
+    for (let i = 0; i < 1500 && vue.length < 4; i++) {
+      const A = m.arret; if (A?.pret != null && pret < 0) pret = i;
+      if (A && m.mur && Number.isNaN(tot) && A.age > 0.9) tot = Math.abs(A.visee - m.mur.cote * bord); // (tenu pendant qu'on courait : la visée n'a pas bougé)
+      const n = pret < 0 ? -1 : i - pret; P.ax[0] = !A || A.age < 1 ? -droite * Math.sign(m.mur?.cote ?? 1) : n < 10 ? 0 : n < 80 ? 1 : n < 100 ? 0 : n < 103 ? -1 : n < 120 ? 0 : n < 200 ? -1 : 0;
+      if (n === 78 || n === 98 || n === 118 || n === 198) vue.push(A?.visee ?? NaN);
+      lireManette(cmd, P, t, m, e, (sx: number, sy: number) => versTerrain(f, sx, sy)); for (let k = 0; k < 2; k++) { pas(m, [e === 0 ? intentionDe(cmd) : null, e === 1 ? intentionDe(cmd) : null]); m.evts.length = 0; } t += 1 / 60;
+    }
+    const [plein, lache, touche, gauche] = vue.map((x) => (x * droite) / bord), bouge = (lache - touche) * bord;
+    if (m.arret?.genre === 'coupFranc' && tot < 1e-9 && plein > 0.99 && Math.abs(lache - plein) < 0.03 && bouge > 0.01 && bouge < 0.2 && gauche < -0.99) bons++; else dit.push(`${e ? 'Blancs' : 'Noirs'} x ${bx} : avant ${f2(tot)}, ${vue.map(f2).join(' ')}`);
+  }
+  // la coupe vers la tribune : le stick tenu garde le sens qu'il avait ; tourné, lâché ou passé 1,6 s, il reprend celui de l'image
+  const but = { x: 0, z: -1 }, tribune = { x: -1, z: 0 }, S: Any = {}, garde = (tt: number, sx: number, sy: number, tient = true) => garderSens(S, tt < 1 ? but : tribune, tient, sx, sy, tt) === but;
+  let tenu = true; for (let tt = 0; tt < 1 + SENS.max - 0.05; tt += 1 / 60) tenu = garde(tt, 0, 1) && tenu; const fini = !garde(1 + SENS.max + 0.1, 0, 1);
+  const T: Any = {}; garderSens(T, but, true, 0, 1, 0); const tourne = garderSens(T, tribune, true, 1, 0, 1 / 60) === tribune;
+  const V: Any = {}; garderSens(V, but, true, 0, 1, 0); const lache = garderSens(V, tribune, true, 0, 1, 0.5) === tribune;
+  verifier('Derrière le tireur, le stick vise les poteaux', ecart < 1e-9 && bons === cas && tenu && fini && tourne && lache, `en tribune, comme avant (écart ${ecart.toExponential(0)}) ; ${bons} coups francs sur ${cas} : à droite, lâché, un petit coup, à gauche${dit.length ? ` ; ${dit.join(' | ')}` : ''} ; après la coupe, tenu ${tenu}, ${f2(SENS.max)} s au plus ${fini}, tourné ${tourne}, lâché ${lache}`);
+}
+
 // ── l'IA contre l'IA : la même empreinte qu'avant les manettes ──
 {
   const m: Any = creerMonde({ graine: 7, duree: 150, humains: [false, false], aides: [0, 0] });
@@ -314,7 +352,7 @@ function deuxManettes(graine: number) {
   // au lot C ; la même que celle du banc physique, npx tsx tools/jeu-banc.ts --graine=7)
   // (14/12 : l'élan de Bola 27 réuni avec la passe #32 ; 72b56bf5 à la passe #32 seule, bac69fd2 à l'élan seul)
   // (22/12 : la balle jouée par de vraies touches, sim/foulee.js, cb74d363 ; avant, 0d8f5b60)
-  const REF = 'c709cd46'; // (24/12 dans l'après-midi : les défenseurs sous un centre, sim/centres.js, et devant une frappe, sim/contre.js, 860362fc avant ; 24/12 à midi : dix-huit fêtes de but, les copains qui courent tout de suite vers le buteur, sim/fete.js, et les ailiers qui gardent leur couloir, sim/ia.js, appel, bde656f8 avant ; 24/12 au matin : petit pont, lignes, balle suivie, bon pied, allures qui retombent, tacle glissé, corps au sol, sim/pont.js, gestes.js, corps.js, tacles.js, contacts.js, 95968826 avant ; 24/12 : le défenseur lit le dribble, sim/elimine.js, il s'écarte une fois passé, sim/contacts.js, et la poussée du ballon en ligne droite, sim/gestes.js, 859fdc34 avant ; 23/12 : un joueur couché se contourne et s'enjambe, il se relève à côté de l'autre, sim/contacts.js, 98719f74 avant ; leurs allures, sim/ia.js, ALLURES, 8477d3e6 avant ; leurs courses, CORPS.souple, d4027890 avant ; le gardien écrit, sim/gardien-parades.js ; 22/12 : dribbles, tacles, passes, frappes et contrôles dessinés, sim/figures.js, tacles.js, frappes.js et controles.js, joués aussi par l'IA)
+  const REF = '74b7c33e'; // (24/12 au soir : le mur et le marquage sur balle arrêtée, sim/mur.js, les frappes enroulées qui arrivent où elles visent, sim/gestes.js, lancer, et le gardien qui relit une balle déviée, sim/gardien.js, deviee, c709cd46 avant ; 24/12 dans l'après-midi : les défenseurs sous un centre, sim/centres.js, et devant une frappe, sim/contre.js, 860362fc avant ; 24/12 à midi : dix-huit fêtes de but, les copains qui courent tout de suite vers le buteur, sim/fete.js, et les ailiers qui gardent leur couloir, sim/ia.js, appel, bde656f8 avant ; 24/12 au matin : petit pont, lignes, balle suivie, bon pied, allures qui retombent, tacle glissé, corps au sol, sim/pont.js, gestes.js, corps.js, tacles.js, contacts.js, 95968826 avant ; 24/12 : le défenseur lit le dribble, sim/elimine.js, il s'écarte une fois passé, sim/contacts.js, et la poussée du ballon en ligne droite, sim/gestes.js, 859fdc34 avant ; 23/12 : un joueur couché se contourne et s'enjambe, il se relève à côté de l'autre, sim/contacts.js, 98719f74 avant ; leurs allures, sim/ia.js, ALLURES, 8477d3e6 avant ; leurs courses, CORPS.souple, d4027890 avant ; le gardien écrit, sim/gardien-parades.js ; 22/12 : dribbles, tacles, passes, frappes et contrôles dessinés, sim/figures.js, tacles.js, frappes.js et controles.js, joués aussi par l'IA)
   verifier('IA contre IA inchangée (graine 7)', empreinte(m) === REF, `${empreinte(m)} (attendu ${REF}, celle du banc physique)`);
 }
 
@@ -805,6 +843,30 @@ ESSAIS.changerA.suite = appuyer(['LB'], 3);
   verifier('les quatre dribbles : pouce, manette, clavier', ecarts.length === 0, ecarts.length ? ecarts.join(' ; ') : `${SENS.map((s: string) => `${s} ${titreDe(PRISES[s])}`).join(', ')} : les mêmes partout, celles qu'on change aussi ; touché, le jeu choisit`);
   const longs = DRIBBLES.filter((d: Any) => courtDe(d.nom).length > 13).map((d: Any) => courtDe(d.nom));
   verifier('leurs noms tiennent autour du bouton', longs.length === 0 && new Set(DRIBBLES.map((d: Any) => courtDe(d.nom))).size === DRIBBLES.length, longs.length ? longs.join(', ') : `${DRIBBLES.length} noms, 13 lettres au plus, tous différents`);
+}
+
+// ── (24/12) un toucher plus court qu'une image, ou que l'attente d'un glissé (60 ms) : posé et levé avant que le jeu ait regardé ──
+{
+  /** Ce que demandent les boutons ks, tenus tant d'images (0 : posés et levés entre deux images). */
+  const touche = (ks: number[], images: number) => {
+    const m = monde({ partenaire: [3, 5, -4] }), T = Tac.creerTactile() as Any, c = creerCommande(), noms: string[] = [];
+    let t = 0;
+    for (let i = 0; i < 40; i++) {
+      if (i === 2) for (const k of ks) (Tac as Any).tenir(T, k, true);
+      if (i === 2 + images) for (const k of ks) (Tac as Any).tenir(T, k, false);
+      lireManette(c, (Tac as Any).etatTactile(T, t), t, m, 0, versJeu);
+      for (let k = 0; k < 2; k++) { const it = intentionDe(c); if (it.action) noms.push(it.action.nom ?? it.action.type); pas(m, [it, null]); m.evts.length = 0; }
+      t += 1 / 60;
+    }
+    return noms.join('/');
+  };
+  const TOUCHES: [string, number[]][] = [['Passe', [K.A]], ['Passe lobée', [K.X]], ['Profondeur', [K.Y]], ['Profondeur lobée', [K.LB, K.Y]], ['Tir', [K.B]]];
+  const faux: string[] = [], vus: string[] = [];
+  for (const [nom, ks] of TOUCHES) {
+    const att = touche(ks, 5), court = [0, 1, 2].map((n) => touche(ks, n));
+    if (!att || court.some((x) => x !== att)) faux.push(`${nom} : ${court.map((x) => x || 'rien').join(', ')} (attendu ${att || 'une action'})`); else vus.push(nom);
+  }
+  verifier('un toucher très court part quand même', faux.length === 0, faux.length ? faux.join(' ; ') : `${vus.join(', ')} : posés et levés entre deux images, comme tenus cinq`);
 }
 
 // ── (24/12) l'écran « Dribbles » : chacun passe devant un défenseur, pour les deux équipes, et rejoué donne la même chose ──

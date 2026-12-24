@@ -135,10 +135,10 @@ const mieux = nouveau(), pire = nouveau();
  * Le meilleur coup de pied possible maintenant : quel pied, dans combien de temps (T), le cap du corps au contact, où sera la
  * balle, quand se pose l'appui. attente : depuis quand il attend (s) ; plus il attend, moins il est difficile. mini : le temps
  * qu'il lui faut au moins (s) ; pied : celui qui est déjà derrière, prêt (l'élan est pris, il part plus vite) ; presse : un adversaire
- * sur lui (0 à 1), il joue au plus vite. Renvoie le choix (ok : il part), ou, s'il n'y en a pas, le moins mauvais (ok faux) : x, z
+ * sur lui (0 à 1), il joue au plus vite ; seul : ce pied-là et pas l'autre (au coup franc, il s'est placé pour lui). Renvoie le choix (ok : il part), ou, s'il n'y en a pas, le moins mauvais (ok faux) : x, z
  * est l'endroit où son corps doit aller.
  */
-export function choisirTir(j, b, cible, commande, humain, attente = 0, mini = 0, pied = null, presse = 0) {
+export function choisirTir(j, b, cible, commande, humain, attente = 0, mini = 0, pied = null, presse = 0, seul = null) {
   const F = TIRS[commande] ?? TIRS.passe, s0 = hypot(j.v.x, j.v.z), lance = s0 > 1.2;
   const [T0, Tb, T1] = humain ? F.T : F.Tia, Tn = Tb - (Tb - T0) * presse, hv = s0 > 0.4 ? atan2(j.v.x, j.v.z) : j.cap;
   // (à petits pas aussi, c'est la foulée qui dit quel pied porte)
@@ -151,6 +151,7 @@ export function choisirTir(j, b, cible, commande, humain, attente = 0, mini = 0,
   const dx0 = (b.p.x - j.p.x) * cos(j.cap) - (b.p.z - j.p.z) * sin(j.cap), autre = lance ? 0 : 0.5 * clamp((Math.abs(dx0) - 0.04) / 0.08, 0, 1);
   mieux.cout = Infinity; pire.cout = Infinity;
   for (let p = 0; p < 2; p++) {
+    if (seul != null && p !== seul) continue;
     const c = p === 0 ? 1 : -1, xO = phasePied(j.phase, 1 - p), xS = phasePied(j.phase, p);
     for (let T = debut; T <= fin + 1e-6; T += 2 * PAS) {
       if (hauteurApres(b, T) > 0.5) continue;

@@ -680,7 +680,7 @@ bien fait, au bon moment », « tu m'avais dit sombrero, j'ai jamais vu comment 
   brusques sans raison, 6 par minute (16 avant). Demi-tour en plein sprint, balle au pied : gardée 24 fois sur 24, comme avant. Pied qui passe l'axe
   du corps de plus de 22 cm : 9 % des touches (17 avant), virage à 90° en 0,60 s comme avant. Tacle glissé de face : la balle 40 fois sur 40 (30 avant). Contrôle en l'air où la balle
   passe à travers le corps : 6 sur 301 (43 sur 210 avant).
-- Empreinte de la graine 7 : `c709cd46` (`860362fc` avant les défenseurs du 24/12, `bde656f8` avant les fêtes de but).
+- Empreinte de la graine 7 : `74b7c33e` (`c709cd46` avant les coups francs du 24/12 au soir, `860362fc` avant les défenseurs, `bde656f8` avant les fêtes de but).
 
 ## Départs, freinages, changements d'appui, foulée (22/12/2026)
 
@@ -796,6 +796,35 @@ proche ; et une frappe sur trois passait à moins d'un mètre d'un adversaire pl
 - **Après** : le claquement du ballon (`contre`, `balleCorps`, rendu/son.js), le tireur qui peste, un copain qui applaudit (rendu/vie.js).
 - **Le banc** : `npx tsx tools/jeu-banc-defense.ts` (22 s). À l'écran : `__bolaJeu._test.scenario('contreJambe')`, `'contreCorps'`,
   `'centreDispute'`.
+
+## Les coups francs : le mur, le viseur, la caméra (24/12/2026, au soir)
+
+Avant, sur un coup franc, les adversaires reculaient à trois mètres et regardaient ; on visait de la caméra du bord, sans voir le but de face.
+Trouvé en chemin : une frappe enroulée depuis le côté, en plein jeu aussi, partait à plus de trois mètres du point visé, et la flèche creuse
+d'une balle arrêtée se trompait de partenaire une fois sur deux.
+
+- **Le mur** (`sim/mur.js`, l'en-tête fait référence ; `m.mur`) : à moins de 13,5 m d'un but qu'on voit un peu, deux joueurs se mettent épaule contre
+  épaule sur la ligne du premier poteau, le gardien prend l'autre côté. Prêt en 3,2 s, le tireur attend. Ils sautent quand la frappe part
+  par-dessus (6 fois sur 10 au plus), et une balle au ras du sol passe alors dessous. Derrière une épaule, le gardien lit la balle plus tard (`cacheMur`,
+  0,26 s au plus). Un joueur tenu par un humain n'y va jamais.
+- **Les autres** (`placerDefense`, `placerAttaque`) : chacun son homme, sur coup franc comme sur touche ; ils s'évitent en chemin (`eviter(…, true)`,
+  `leverLePied`) et échangent leurs places au lieu de se croiser.
+- **La frappe** (`parLeMur`, `viserMur`, `lancer` dans gestes.js) : par-dessus avec un effet qui la rabat sous la barre, de l'autre côté du mur, ou dessous
+  (jauge courte). Du pied qui l'enroule vers le premier poteau : du droit si le mur est à sa gauche, du gauche s'il est à sa droite (`A.c`, `choisirTir`, `seul`).
+- **Le viseur** (`sim/arrets.js`, `VISEUR` ; `A.visee`, `A.vue`) : le stick le pousse le long du but, il reste où on le lâche. Bouton Tir tenu : la jauge ;
+  court, dessous ; plus long, dessus. La course de la balle se dessine en pointillés (`rendu/visee.js`), calculée par le tir lui-même (`apercuTir`).
+- **La caméra** (`rendu/camera.js`, `placerCoupFranc`, `cameraCoupFranc` ; `vueTireur` de sim/mur.js) : derrière le tireur, la balle, les deux poteaux et lui dans
+  l'image, du téléphone debout à l'ordinateur. Le stick y vise le partenaire qu'on voit dans cette direction de l'image (`quiMontre`, sim/vision.js), pas
+  celui du plan du terrain : une caméra basse écrase les distances.
+- **La flèche creuse** (`ciblePasse`, gestes.js) : sur coup franc, touche et corner, elle est sur celui que la passe servira, stick poussé ou non ; le
+  partenaire est retenu à l'appui. Sans stick, la passe va au mieux placé (91 % reçues, 65 avant).
+- **L'effet qui arrive** (`lancer`, `aLaLigne`, `auRas`) : on corrige la visée là où la balle passe la ligne de but, six fois pour une frappe qui tourne.
+  Près de la ligne de fond, l'effet s'efface et la balle passe au ras du poteau au lieu de taper dedans. Tendue, enroulée ou de l'extérieur, de 6 à
+  9 m, jusqu'à 76° de l'axe : à 11 cm près, 104 dedans sur 104 (en ligne avant : souvent plus de 3 m à côté).
+- **Un toucher très court** (`entrees/tactile.js`, `tenir`) : posé et levé en moins de 60 ms, il était perdu sur Passe, Profondeur, Centre ; il part.
+- **Mesuré** : un coup franc bien visé entre une fois sur trois, 97 % cadrés ; entre joueurs de l'ordinateur, 3,1 buts par match (2,9 avant).
+- **Les bancs** : `tools/jeu-banc-defense.ts` (le mur), `tools/jeu-banc-passes.ts` (la flèche creuse, où passe une frappe), `tools/jeu-banc.ts --partie=reste` (la
+  caméra), `tools/jeu-banc-manettes.ts` (le toucher court). À l'écran : `_test.scenario('coupFrancMur')`, `'coupFrancVise'`.
 
 ## Les contrôles de balle, dessinés à la main (22/12/2026)
 
@@ -929,6 +958,8 @@ plus naturel ». Avant, une capture se jouait telle quelle : la même longue dé
   au ras du sol, fente, pied, croix, plongeon à deux mains, à une main, dans les pieds de l'autre.
 - **Ce qu'il lit** (`sim/gardien.js`) : un petit saut quand un adversaire arme sa frappe (`veiller`), la jambe du bon côté chargée un dixième de
   seconde plus tard, puis la parade au dernier moment utile (`tropTot`). Il monte quand le jeu est loin (`PLACE`).
+- **Une balle déviée** (24/12, `deviee`) : un tir contré qui file encore dans son but, il le relit depuis ce contact, avec un temps de réaction, et part vers
+  son nouveau chemin. Avant, à plus de 75 cm de lui, il ne bougeait pas une fois sur trois.
 - **Sa force** : `LECTURE`, seul endroit à régler. Une balle près de lui, il l'a ; un tir fort et placé passe au bout de ses gants (`enRetard`,
   `decider`). Rien n'est tiré au sort au contact : c'est la géométrie.
 - **Le rendu** : `rendu/gardien-corps.js` (garde sur ses appuis, pas glissés, parades, balle contre la poitrine) et `rendu/gardien-humeurs.js`
