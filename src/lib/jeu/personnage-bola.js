@@ -100,6 +100,8 @@ function sculpter(p) {
   const X = Math.abs(p[0]), Y = p[1], av = lisse(p[2], 0.0, 0.045), s = Math.sign(p[0]); if (!av) return; let a = 0, b = 0, c = 0;
   for (const [cx, cy, rx, ry, dx, dy, dz] of PLANS) { const k = Math.exp(-(((X - cx) / rx) ** 2) - ((Y - cy) / ry) ** 2); a += k * dx; b += k * dy; c += k * dz; }
   p[0] += s * a * av * lisse(X, 0, 0.006); p[1] += b * av; p[2] += c * av;
+  // (24/12) le nez plus court, mesuré sur ses images (de l'œil à sa base : 0,65 fois l'écart des yeux, pas 0,82), les narines moins ouvertes
+  { const n = Math.exp(-((X / 0.0235) ** 4) - ((Y - 0.0470) / (Y < 0.047 ? 0.0095 : 0.0190)) ** 2) * lisse(p[2], 0.070, 0.092); if (n > 0.01) { p[1] += 0.0068 * n; p[0] -= p[0] * 0.08 * n; p[2] -= 0.0012 * n; } }
   // (24/12) des lèvres équilibrées, comme sur ses images : celle du haut plus pleine, celle du bas moins lourde, surtout vers les coins
   const m = Math.exp(-((X / 0.0250) ** 4)) * lisse(p[2], 0.065, 0.085), f = (u) => u * Math.exp((1 - u * u) / 2); if (m > 0.01) p[1] += m * (Y > 0.0236 ? 0.0014 * f((Y - 0.0236) / 0.0080) : (0.0016 + 0.0018 * lisse(X, 0.006, 0.020)) * f((0.0236 - Y) / 0.0088));
 }
@@ -196,7 +198,7 @@ function peigne(air) {
 function joueLisse(g) {
   const N = g.attributes.normal, R = g.attributes.aRepos, ix = g.index?.array; if (!R || !ix) return g;
   const n = N.count, w = new Float32Array(n), a = new Float32Array(n * 3), v = [0, 0, 0];
-  for (let i = 0; i < n; i++) { const x = Math.abs(R.getX(i)), y = R.getY(i); const sousOeil = lisse(y, 0.066, 0.074), o = 0.010 * sousOeil; w[i] = lisse(x, 0.026 - o, 0.036 - o) * (1 - lisse(x, 0.066, 0.074)) * lisse(y, 0.006, 0.026) * (1 - lisse(y, 0.0835, 0.0900)) * lisse(R.getZ(i), 0.0, 0.02) + lisse(y, 0.122, 0.132) * (1 - lisse(x, 0.056, 0.070)) * lisse(R.getZ(i), 0.0, 0.02); }
+  for (let i = 0; i < n; i++) { const x = Math.abs(R.getX(i)), y = R.getY(i); const sousOeil = lisse(y, 0.066, 0.074), o = 0.010 * sousOeil; w[i] = lisse(x, 0.026 - o, 0.036 - o) * (1 - lisse(x, 0.066, 0.074)) * lisse(y, 0.006, 0.026) * (1 - lisse(y, 0.0835, 0.0900)) * lisse(R.getZ(i), 0.0, 0.02) + Math.max(lisse(y, 0.122, 0.132), lisse(y, 0.104, 0.112) * (1 - lisse(x, 0.012, 0.020))) * (1 - lisse(x, 0.062, 0.074)) * lisse(R.getZ(i), 0.0, 0.02); }
   for (let tour = 0; tour < 14; tour++) {
     a.fill(0);
     for (let t = 0; t < ix.length; t += 3) for (let k = 0; k < 3; k++) { const i = ix[t + k], j = ix[t + ((k + 1) % 3)]; if (!w[i] && !w[j]) continue; a[i * 3] += N.getX(j); a[i * 3 + 1] += N.getY(j); a[i * 3 + 2] += N.getZ(j); a[j * 3] += N.getX(i); a[j * 3 + 1] += N.getY(i); a[j * 3 + 2] += N.getZ(i); }
