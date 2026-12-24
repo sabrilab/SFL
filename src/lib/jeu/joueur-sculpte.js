@@ -47,6 +47,9 @@ float creux( float d, float l ) { return exp( - d * d / ( l * l ) ); }
 float net( float d ) { float w = clamp( fwidth( d ) * 0.75, 1e-5, 0.008 ); return smoothstep( - w, w, d ); }
 float hash( vec3 p ) { return fract( sin( dot( p, vec3( 127.1, 311.7, 74.7 ) ) ) * 43758.5453 ); }
 float grain( vec3 p ) { vec3 i = floor( p ), f = fract( p ); f = f * f * ( 3.0 - 2.0 * f ); return mix( mix( mix( hash( i ), hash( i + vec3( 1, 0, 0 ) ), f.x ), mix( hash( i + vec3( 0, 1, 0 ) ), hash( i + vec3( 1, 1, 0 ) ), f.x ), f.y ), mix( mix( hash( i + vec3( 0, 0, 1 ) ), hash( i + vec3( 1, 0, 1 ) ), f.x ), mix( hash( i + vec3( 0, 1, 1 ) ), hash( i + vec3( 1, 1, 1 ) ), f.x ), f.y ), f.z ); }
+// (24/12) la peau n'est plus lisse : des pores et un grain fin de près, des marbrures très douces, le sang aux joues et au nez, le front et le nez plus brillants
+float pores( vec3 q ) { float a = grain( q * 1150.0 ), b = grain( q * vec3( 620.0, 460.0, 620.0 ) + 7.0 ); return 0.6 * smoothstep( 0.42, 0.95, a ) + 0.4 * b; }
+vec3 marbre( vec3 q ) { float a = grain( q * 62.0 ) - 0.5, b = grain( q * 150.0 + 3.0 ) - 0.5; return 1.0 + a * vec3( 0.050, 0.095, 0.115 ) + b * vec3( 0.030, 0.050, 0.055 ); }
 float proche( float a ) { return smoothstep( 0.0009, 0.0003, a ); }
 // (24/12) les poils de la barbe : couchés vers le menton, par petites touffes ; 0 : le creux, 1 : le brin. De loin, une masse unie.
 float brinB( vec3 q ) { float a = 0.075 * atan( q.x, q.z + 0.010 ) + 0.42 * q.y * sign( q.x ) * smoothstep( 0.006, 0.030, abs( q.x ) ), t = grain( vec3( a * 330.0, q.y * 75.0, 7.0 ) ); a += 0.0016 * ( t - 0.5 );
@@ -90,6 +93,7 @@ c *= 0.94 + 0.12 * grain( vPose * 90.0 ); hR += 0.00007 * ( grain( vPose * 1500.
   float noir = smoothstep( 0.45, 0.12, dot( c, vec3( 0.33 ) ) / dot( uPeau, vec3( 0.33 ) ) ) * step( vPose.y, 1.69 ), brin = noir > 0.01 ? grain( vPose * vec3( 1100.0, 260.0, 700.0 ) + 7.0 * grain( vPose * 130.0 ) ) : 0.5;
   c *= mix( 1.0, 0.55 + 0.95 * brin, noir ); hR += 0.00035 * brin * noir * proche( pr * 0.5 );
 #endif
+{ float po = pores( vPose ), vu = proche( pr * 0.6 ); c *= marbre( vPose * 0.7 ) * ( 1.0 - 0.09 * vu * po ); hR -= 0.00010 * po * vu; }
 float o = clamp( vOmbre, 0.0, 1.0 ); c *= vec3( pow( o, 0.32 ), pow( o, 0.62 ), pow( o, 0.74 ) );
 diffuseColor.rgb = c; brillant = brillantM;
 #ifndef JEU
@@ -237,7 +241,8 @@ float zPhoto = 1.0, pat = 1.0, poilP = 0.0; vec3 c = uPeau * part; { float levre
 float jointure = 0.0, sansLisere = 0.0; { // (passe 13) là où les lèvres se touchent : une ligne douce et sombre, mate, jamais un trait blanc
   float X = abs( vRepos.x ), k = min( 1.0, X / 0.0252 ), jl = vRepos.y - 0.0235 - 0.0023 * k * k; jointure = exp( - pow( jl / ( jl > 0.0 ? 0.0009 : 0.0014 ), 2.0 ) ) * smoothstep( 0.0285, 0.0235, X ) * smoothstep( 0.080, 0.088, vRepos.z ); c *= 1.0 - vec3( 0.58, 0.72, 0.72 ) * jointure;
   sansLisere = max( smoothstep( 0.0300, 0.0245, X ) * smoothstep( 0.0048, 0.0030, abs( jl ) ) * smoothstep( 0.066, 0.076, vRepos.z ), smoothstep( 0.012, -0.006, vRepos.y ) * smoothstep( 0.075, 0.050, X ) * smoothstep( 0.0, 0.03, vRepos.z ) ); } // (ni entre les lèvres, ni sous le menton : la lumière de contour y dessinait des traits blancs)
-c *= 0.97 + 0.06 * grain( vPose * 80.0 ); c *= vec3( pow( o, 0.45 ), pow( o, 0.58 ), pow( o, 0.62 ) ); float poilu = max( rase, zb ); float bB = brinB( vRepos ) * zb; hR += 0.00006 * bB; c = mix( c, uPoil * ( 0.7 + 0.5 * s ) * mix( 1.0, 0.45 + 1.20 * brinB( vRepos ), zb ) + uPeau * 0.030 * bB, clamp( poilu * ( 0.86 + 0.28 * s ), 0.0, 1.0 ) ); diffuseColor.rgb = c; brillant = 1.0 + 0.7 * max( poilu, poilP ) + 2.0 * ( 1.0 - smoothstep( 0.30, 0.55, part.g / max( part.r, 0.001 ) ) ) + 2.5 * max( jointure, sansLisere * step( 0.012, vRepos.y ) );`; // (le dedans de la bouche ne luit pas)
+float ax = abs( vRepos.x ), devant = smoothstep( 0.015, 0.050, vRepos.z ), sang = devant * ( 0.38 * tache( vec2( ax, vRepos.y ), vec2( 0.046, 0.064 ), vec2( 0.020, 0.015 ) ) + 0.55 * tache( vec2( ax, vRepos.y ), vec2( 0.0, 0.052 ), vec2( 0.016, 0.011 ) ) ), gras = devant * max( max( tache( vec2( ax, vRepos.y ), vec2( 0.0, 0.066 ), vec2( 0.008, 0.024 ) ), 0.8 * tache( vec2( ax, vRepos.y ), vec2( 0.0, 0.134 ), vec2( 0.034, 0.016 ) ) ), 0.7 * tache( vec2( ax, vRepos.y ), vec2( 0.050, 0.078 ), vec2( 0.012, 0.007 ) ) ), po = pores( vRepos ), vu = proche( length( fwidth( vRepos ) ) );
+c *= marbre( vRepos ) * mix( vec3( 1.0 ), vec3( 1.10, 0.86, 0.82 ), sang ) * ( 1.0 - 0.10 * vu * po ); hR -= 0.00011 * po * vu; c *= 0.97 + 0.06 * grain( vPose * 80.0 ); c *= vec3( pow( o, 0.45 ), pow( o, 0.58 ), pow( o, 0.62 ) ); float poilu = max( rase, zb ); float bB = brinB( vRepos ) * zb; hR += 0.00006 * bB; c = mix( c, uPoil * ( 0.7 + 0.5 * s ) * mix( 1.0, 0.45 + 1.20 * brinB( vRepos ), zb ) + uPeau * 0.030 * bB, clamp( poilu * ( 0.86 + 0.28 * s ), 0.0, 1.0 ) ); diffuseColor.rgb = c; brillant = 1.0 - 0.26 * gras + 0.10 * po * vu + 0.7 * max( poilu, poilP ) + 2.0 * ( 1.0 - smoothstep( 0.30, 0.55, part.g / max( part.r, 0.001 ) ) ) + 2.5 * max( jointure, sansLisere * step( 0.012, vRepos.y ) );`; // (le dedans de la bouche ne luit pas)
 // (23/12, Bola : « juste la forme ») des masses unies : la lumière et les creux font le dessin, à peine un fil dans le sens de la mèche
 const POIL_BASE = `${PART}
 float fil = grain( vPose * vec3( 420.0, 110.0, 420.0 ) ), tr = vPart.b * 2.0 - 1.0, onde = 0.7 * grain( vPose * 130.0 ), net1 = smoothstep( 0.17, 0.05, fwidth( tr ) ); // les brins : des sillons qui suivent la mèche (vPart.b, coupes.py)
@@ -295,7 +300,7 @@ function matiere(genre, code, U, { rugueux, tete = false, base = false, double =
   ${modele(genre)}
   totalEmissiveRadiance += ( 0.35 * diffuseColor.rgb + vec3( 0.040, 0.046, 0.058 ) ) * ${genre === 'yeux' ? '0.0' : genre === 'cheveux' ? '0.35' : '1.25'} * bordL * bordL * bordL * smoothstep( - 0.35, 0.55, dot( normal, hautV ) + 0.45 * abs( normal.x ) ) * faceDirection; ${genre === 'peau' && base ? 'totalEmissiveRadiance *= 1.0 - sansLisere; ' : ''}}`).replace('#include <roughnessmap_fragment>', 'float roughnessFactor = clamp( roughness * brillant, 0.05, 1.0 );');
   };
-  m.customProgramCacheKey = () => `bola-sculpte-v106:${genre}:${tete}:${base}:${visage ? 'v' : ''}${U.uVisage ? 'p' : ''}|${cle}`; return m;
+  m.customProgramCacheKey = () => `bola-sculpte-v108:${genre}:${tete}:${base}:${visage ? 'v' : ''}${U.uVisage ? 'p' : ''}|${cle}`; return m;
 }
 
 /** La sculpture légère, chargée une fois ; à attendre avant de bâtir un joueur (elle échoue : le modèle d'avant). */
