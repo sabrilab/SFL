@@ -164,6 +164,10 @@ const EPAULE_X = 0.17, jambeX = (y) => 0.100 + 0.040 * lisse(0.85 - y, 0, 0.5);
  * (24/12, à côté de ses images) La silhouette d'un sportif, pour tous : la poitrine et le dos plus larges, la taille plus fine, l'avant-bras
  * plein près du coude et fin au poignet. Autour des os, comme la carrure : le corps et la tenue ensemble.
  */
+/** Le col vient près du cou, comme un vrai maillot : un seul geste, fondu dans les épaules. */
+function serrerCol(p) {
+  const r = Math.hypot(p[0], p[2] + 0.013), k = 0.11 * lisse(p[1], 1.40, 1.45) * (1 - lisse(r, 0.080, 0.135)); p[0] *= 1 - k; p[2] = -0.013 + (p[2] + 0.013) * (1 - k);
+}
 const DOIGTS_Z = [0.0195, -0.0095, -0.0345, -0.0582]; // l'axe de chaque doigt, bras en croix (corps.py, DOIGTS)
 function athlete(p) {
   const s = Math.sign(p[0]), X = Math.abs(p[0]), y = p[1], g = (v, o, l) => Math.exp(-(((v - o) / l) ** 2)), av = lisse(p[2], -0.05, 0.05), ar = 1 - av; // (av : du dos au ventre, sans marche sur la couture)
@@ -197,7 +201,7 @@ function gabarit(c) {
 }
 /** Une pièce du corps ou de la tenue, à la carrure du joueur (neuf tailles, gardées). */
 export function auGabarit(nom, g, carrure) {
-  const c = Math.round(carrure * 4) / 4; if (nom === 'crampons' || nom === 'bas') return g; return memoire(`c${nom}${c}`, 120, () => { const d = deformer(g, gabarit(c)); return nom === 'short' ? devantDroit(d) : d; });
+  const c = Math.round(carrure * 4) / 4; if (nom === 'crampons' || nom === 'bas') return g; return memoire(`c${nom}${c}`, 120, () => { const f = gabarit(c), d = deformer(g, nom === 'maillot' ? (p) => { serrerCol(p); f(p); } : f); return nom === 'short' ? devantDroit(d) : d; });
 }
 /** De combien les épaules s'écartent (l'os du bras). */
 export const epaules = (carrure) => 1 + (carrure > 0 ? 0.05 : 0.04) * Math.round(carrure * 4) / 4;
