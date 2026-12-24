@@ -32,7 +32,7 @@ def peigner(o, t, L):
     if A:
         A, B, R = np.concatenate(A), np.concatenate(B), np.concatenate(R); D = B - A; l = (D * D).sum(1) + 1e-12
         for i, p in enumerate(P):
-            q = np.clip(((p - A) * D).sum(1) / l, 0, 1); e = p - A - D * q[:, None]; k = int(np.argmin(np.linalg.norm(e, axis=1) - R)); N = np.array(T.find_nearest(Vector(p))[1]); w = np.cross(D[k] / math.sqrt(l[k]), N); w /= np.linalg.norm(w) + 1e-9; b[i] = .5 + .5 * np.clip((e[k] @ w) / (R[k] * 1.25), -1, 1)
+            q = np.clip(((p - A) * D).sum(1) / l, 0, 1); e = p - A - D * q[:, None]; ec = np.linalg.norm(e, axis=1) - R; k = int(np.argmin(ec)); N = np.array(T.find_nearest(Vector(p))[1]); w = np.cross(D[k] / math.sqrt(l[k]), N); w /= np.linalg.norm(w) + 1e-9; b[i] = .5 + .5 * np.clip((e[k] @ w) / (R[k] * 1.25), -1, 1) if ec[k] < .0030 else 0.   # loin de toute mèche : la calotte, un duvet court
     E = np.array([e.vertices[:] for e in o.data.edges])                        # adouci d'un voisin à l'autre : pas de zigzag d'un triangle à l'autre
     for _ in range(2):
         s, k = np.zeros(len(b)), np.zeros(len(b)); [(np.add.at(s, E[:, i], b[E[:, 1 - i]]), np.add.at(k, E[:, i], 1)) for i in (0, 1)]; b = .5 * b + .5 * s / np.maximum(k, 1)
@@ -77,19 +77,19 @@ dessus = lambda x, y, z: (y > ligne(x, z) + .004) * (y > np.where(z > .03, .140,
 def rase(t, n=520):
     """La tondeuse : une peau de cheveux, nette au front."""
     return masse('rase', t, [calotte(t, lambda x, y, z: .0024 * lisse(y - ligne(x, z), 0, .004) * lisse(y, .098, .160))], n, .0013, 2, -.0004)
-def court(t, n=1800, graine=2):
-    """Court partout, couché vers l'avant ; la ligne du front reste nette, rien ne coule aux tempes."""
-    r = np.random.default_rng(graine); T = arbre(t); f = lambda x, y, z: (.0062 + .0030 * lisse(y, .165, .195)) * lisse(y - ligne(x, z), 0, .005) * lisse(y, .116, .162); P, _ = semer(t, 95, lambda x, y, z: (y > ligne(x, z) + .012) * (y > .164), graine, .0098)
-    return masse('court', t, [calotte(t, f)] + [coiffer(T, p, lambda K, u: (.35 * K[0] / .06 + .25 + .30 * math.sin(4 * u + 90 * p[0]), .0, 1.), r.uniform(.024, .034), lambda u, h=r.uniform(.8, 1.25): .0085 + .0045 * h * math.sin(math.pi * min(1, .2 + .75 * u)), 9, rayon=r.uniform(.0056, .0070), bout=.34, bas=.1645) for p in P], n, .0018, poli=3, ras_=-.0008)
+def court(t, n=3000, graine=2):
+    """Court partout, en mèches fines et effilées couchées vers l'avant ; elles raccourcissent vers les côtés, sans marche ; la ligne du front reste nette."""
+    r = np.random.default_rng(graine); T = arbre(t); f = lambda x, y, z: (.0040 + .0040 * lisse(y, .160, .195)) * lisse(y - ligne(x, z), 0, .005) * lisse(y, .116, .162); P, _ = semer(t, 230, lambda x, y, z: (y > ligne(x, z) + .007) * (y > .148), graine, .0074); cote = lambda p: .42 + .58 * float(lisse(repere(p)[1], .148, .182))
+    return masse('court', t, [calotte(t, f)] + [coiffer(T, p, lambda K, u: (.35 * K[0] / .06 + .25 + .30 * math.sin(4 * u + 90 * p[0]), .0, 1.), r.uniform(.024, .034) * cote(p), lambda u, h=r.uniform(.7, 1.45), e=cote(p): e * (.0068 + .0062 * h * math.sin(math.pi * min(1, .2 + .72 * u))), 10, rayon=r.uniform(.0038, .0052) * (.55 + .45 * cote(p)), bout=.10, bas=.140) for p in P], n, .0014, poli=2, ras_=-.0008, ile=400)
 def releve(t, n=2400, graine=17):
     """Relevé au-dessus du front et couché de côté, les côtés courts."""
     r = np.random.default_rng(graine); T = arbre(t); f = lambda x, y, z: (.0095 + .0100 * lisse(z, .01, .07)) * (1 - .72 * lisse(np.abs(x), .034, .062)) * lisse(y - ligne(x, z), 0, .009) * lisse(y, .120, .176); P, _ = semer(t, 80, lambda x, y, z: (y > ligne(x, z) + .003) * (y > .166) * (np.abs(x) < .054), graine, .0102)
     def sens(K, u): av = lisse(K[2], .020, .070); return (.42 - .25 * K[0] / .05, .75 * av * (1 - u), -.45 - .45 * (1 - av))
     return masse('releve', t, [calotte(t, f)] + [coiffer(T, p, lambda K, u, a=r.normal(0, .28): tuple(np.array(sens(K, u)) + np.array([a, 0, .12 * math.sin(5 * u + 9 * a)])), r.uniform(.044, .072), lambda u, d=float(lisse(-p[1], -.01, .07)), k=r.uniform(.72, 1.22): .0095 + (.004 + .0175 * d * k) * math.sin(math.pi * min(1, .10 + .75 * u)), 12, rayon=r.uniform(.0050, .0086), bout=.14, bas=.168) for p in P], n, .0018, 4, -.0008)
-def degrade_(t, n=1300, graine=6):
+def degrade_(t, n=2200, graine=6):
     """Le dégradé : les côtés rasés, le dessus en brosse douce."""
-    r = np.random.default_rng(graine); T = arbre(t); f = lambda x, y, z: .0130 * lisse(y - ligne(x, z), 0, .007) * lisse(y, .128, .172); P, _ = semer(t, 80, lambda x, y, z: (y > ligne(x, z) + .008) * (y > .158), graine, .0105)
-    return masse('degrade', t, [calotte(t, f)] + [coiffer(T, p, lambda K, u: (.9 * K[0] / .06 + r.normal(0, .3), .6, .7), r.uniform(.014, .020), lambda u: .010 + .008 * u, 6, rayon=r.uniform(.0056, .0074), bout=.4) for p in P], n, ras_=-.0008)
+    r = np.random.default_rng(graine); T = arbre(t); f = lambda x, y, z: .0130 * lisse(y - ligne(x, z), 0, .007) * lisse(y, .128, .172); P, _ = semer(t, 170, lambda x, y, z: (y > ligne(x, z) + .008) * (y > .156), graine, .0078)
+    return masse('degrade', t, [calotte(t, f)] + [coiffer(T, p, lambda K, u: (.9 * K[0] / .06 + r.normal(0, .3), .6, .7), r.uniform(.014, .020), lambda u: .010 + .008 * u, 8, rayon=r.uniform(.0038, .0052), bout=.16) for p in P], n, .0014, 2, -.0008, 400)
 def meche(t, n=1700, graine=4):
     """Coiffé en arrière, de larges mèches couchées (l'image de Bola)."""
     r = np.random.default_rng(graine); T = arbre(t); f = lambda x, y, z: (.0105 + .006 * lisse(z, .02, .07)) * lisse(y - ligne(x, z), 0, .008) * lisse(y, .126, .170); P, _ = semer(t, 85, lambda x, y, z: (y > ligne(x, z) + .003) * (y > .148), graine, .0105)
@@ -130,37 +130,37 @@ def locks(t, n=2600, graine=13):
         def sens(K, u, a=a): d = K - SOMMET; h = np.hypot(d[0], d[2]) + 1e-6; av = lisse(K[2], .03, .08); c = 1. if K[0] >= 0 else -1.; return (.7 * d[0] / h + c * av * 1.3 + a, -.7 - 1.9 * lisse(h, .05, .085) * (1 - .6 * av), d[2] / h * (1 - 1.1 * av) - av * .7)
         L.append(coiffer(T, p, sens, r.uniform(.105, .165), lambda u: .0095 + .003 * u, 16, chute=1, rayon=r.uniform(.0052, .0062), bout=.75, bas=-.02))
     return masse('locks', t, L, n, .0017, 2)
-def frange(t, n=1900, graine=31):
+def frange(t, n=2900, graine=31):
     """La frange qui tombe sur le front, un peu de côté ; les côtés courts mais pleins."""
-    r = np.random.default_rng(graine); T = arbre(t); f = lambda x, y, z: .0100 * lisse(y - ligne(x, z), 0, .007) * lisse(y, .108, .150); P, _ = semer(t, 100, lambda x, y, z: (y > ligne(x, z) + .014) * (y > .152), graine, .0098)
+    r = np.random.default_rng(graine); T = arbre(t); f = lambda x, y, z: .0100 * lisse(y - ligne(x, z), 0, .007) * lisse(y, .108, .150); P, _ = semer(t, 175, lambda x, y, z: (y > ligne(x, z) + .014) * (y > .148), graine, .0080)
     def sens(K, u): h = np.hypot(K[0], K[2] + .02) + 1e-6; av = lisse(K[2], -.03, .02); return (.40 * av + .55 * K[0] / h, -.25 - .9 * lisse(K[2], .055, .085), (K[2] + .02) / h * (1 - av) + 1.0 * av)
-    return masse('frange', t, [calotte(t, f)] + [coiffer(T, p, sens, r.uniform(.040, .058) * (1 + .35 * lisse(-p[1], .0, .05)), lambda u: .0105 - .0045 * u, 11, rayon=r.uniform(.0056, .0074), bout=.22, bas=.139 + r.uniform(0, .008)) for p in P], n, .0019, 3, -.0008)
-def plaque(t, n=1900, graine=33):
+    return masse('frange', t, [calotte(t, f)] + [coiffer(T, p, sens, r.uniform(.040, .058) * (1 + .35 * lisse(-p[1], .0, .05)), lambda u, h=r.uniform(-.0012, .0034): .0100 + h - .0045 * u, 12, rayon=r.uniform(.0038, .0056), bout=.10, bas=.137 + r.uniform(0, .010)) for p in P], n, .0014, 2, -.0008, 400)
+def plaque(t, n=2600, graine=33):
     """Plaqués en arrière : une nappe lisse, à peine peignée."""
-    r = np.random.default_rng(graine); T = arbre(t); f = lambda x, y, z: .0060 * lisse(y - ligne(x, z), 0, .006) * lisse(y, .104, .140); P, _ = semer(t, 105, lambda x, y, z: (y > ligne(x, z) + .002) * (y > .128), graine, .0088)
-    return masse('plaque', t, [calotte(t, f)] + [coiffer(T, p, lambda K, u: (.25 * K[0] / .06, -.10 - .5 * lisse(np.abs(K[0]), .04, .07), -1.), r.uniform(.060, .085), lambda u: .0072 + .0020 * math.sin(math.pi * u), 11, rayon=r.uniform(.0050, .0066), bout=.12, bas=.108) for p in P], n, .0018, 2, -.0008)
+    r = np.random.default_rng(graine); T = arbre(t); f = lambda x, y, z: .0060 * lisse(y - ligne(x, z), 0, .006) * lisse(y, .104, .140); P, _ = semer(t, 165, lambda x, y, z: (y > ligne(x, z) + .002) * (y > .128), graine, .0076)
+    return masse('plaque', t, [calotte(t, f)] + [coiffer(T, p, lambda K, u: (.25 * K[0] / .06, -.10 - .5 * lisse(np.abs(K[0]), .04, .07), -1.), r.uniform(.060, .085), lambda u, h=r.uniform(.4, 2.2): .0068 + .0020 * h * math.sin(math.pi * u), 12, rayon=r.uniform(.0036, .0052), bout=.10, bas=.108) for p in P], n, .0014, 2, -.0008, 400)
 def repere(p):
     """Un point du monde, dans le repère de la tête (le kit)."""
     return (versJeu(np.asarray(p)[None])[0] - [0, HAUT, 0]) / ECHELLE
-def raie(t, n=2400, graine=41):
+def raie(t, n=3300, graine=41):
     """La raie de côté : un sillon net, le dessus couché de l'autre côté et vers l'arrière ; les côtés courts."""
     r = np.random.default_rng(graine); T = arbre(t); xr = .031; sillon = lambda x, z: 1 - .85 * np.exp(-((x - xr) / .0030) ** 2) * lisse(z, -.045, -.020)
     f = lambda x, y, z: (.0100 + .0070 * lisse(z, .01, .07)) * (1 - .62 * lisse(x, xr, xr + .010)) * (1 - .55 * lisse(-x, .040, .064)) * lisse(y - ligne(x, z), 0, .008) * lisse(y, .118, .170) * sillon(x, z)
-    P, _ = semer(t, 92, lambda x, y, z: (y > ligne(x, z) + .003) * (y > .160) * (x < xr - .005) * (x > -.056), graine, .0098)
+    P, _ = semer(t, 150, lambda x, y, z: (y > ligne(x, z) + .003) * (y > .156) * (x < xr - .005) * (x > -.058), graine, .0080)
     def sens(K, u): av = lisse(K[2], .010, .070); return (-1., .55 * av * (1 - u), -.30 - .55 * u - .25 * (1 - av))
     L = [calotte(t, f)]
     for p in P:
-        J = repere(p); av = float(lisse(J[2], .0, .07)); L.append(coiffer(T, p, sens, r.uniform(.056, .078), lambda u, a=av, k=r.uniform(.85, 1.15): .0085 + (.004 + .0165 * a * k) * math.sin(math.pi * min(1, .16 + .72 * u)), 13, rayon=r.uniform(.0056, .0080), bout=.14, bas=.146))
-    return masse('raie', t, L, n, .0018, 3, -.0008)
-def rideau(t, n=2600, graine=43):
+        J = repere(p); av = float(lisse(J[2], .0, .07)); L.append(coiffer(T, p, sens, r.uniform(.056, .078), lambda u, a=av, k=r.uniform(.85, 1.15): .0085 + (.004 + .0165 * a * k) * math.sin(math.pi * min(1, .16 + .72 * u)), 14, rayon=r.uniform(.0040, .0060), bout=.10, bas=.146))
+    return masse('raie', t, L, n, .0014, 2, -.0008, 400)
+def rideau(t, n=3300, graine=43):
     """La raie au milieu, deux pans souples qui s'ouvrent sur le front et tombent aux tempes."""
     r = np.random.default_rng(graine); T = arbre(t); f = lambda x, y, z: .0115 * lisse(y - ligne(x, z), 0, .008) * lisse(y, .096, .140) * (1 - .75 * np.exp(-(x / .0030) ** 2) * lisse(z, -.03, .0))
-    P, _ = semer(t, 130, lambda x, y, z: (y > ligne(x, z) + .004) * (y > .150) * (np.abs(x) > .004), graine, .0090); L = [calotte(t, f)]
+    P, _ = semer(t, 175, lambda x, y, z: (y > ligne(x, z) + .004) * (y > .150) * (np.abs(x) > .004), graine, .0078); L = [calotte(t, f)]
     for p in P:
         J = repere(p); c = 1. if J[0] >= 0 else -1.; av = float(lisse(J[2], .0, .06)); o = r.uniform(-.25, .25)
         def sens(K, u, c=c, av=av, o=o): return (c * (1.0 - .95 * u), -.10 - (.9 + .7 * av) * u, av * (.55 - 1.1 * u) - .75 * (1 - av) + o)
-        L.append(coiffer(T, p, sens, r.uniform(.058, .076), lambda u, av=av: .0100 + (.003 + .0090 * av) * math.sin(math.pi * min(1, .10 + .75 * u)), 14, chute=1, rayon=r.uniform(.0054, .0074), bout=.12, bas=.112 + r.uniform(0, .010)))
-    return masse('rideau', t, L, n, .0018, 3, -.0008)
+        L.append(coiffer(T, p, sens, r.uniform(.058, .076), lambda u, av=av: .0100 + (.003 + .0090 * av) * math.sin(math.pi * min(1, .10 + .75 * u)), 15, chute=1, rayon=r.uniform(.0040, .0058), bout=.08, bas=.112 + r.uniform(0, .010)))
+    return masse('rideau', t, L, n, .0014, 2, -.0008, 400)
 def toupet(t, n=3200, graine=45):
     """Des boucles hautes sur le dessus, qui avancent au bord du front ; les côtés rasés."""
     r = np.random.default_rng(graine); T = arbre(t); bord = lambda x, z: .166 - .010 * lisse(-z, .0, .06); f = lambda x, y, z: .0150 * lisse(y - ligne(x, z), 0, .010) * lisse(y, bord(x, z) - .008, bord(x, z) + .012)

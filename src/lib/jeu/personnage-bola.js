@@ -93,7 +93,13 @@ function sculpter(p) {
   p[0] += s * a * av * lisse(X, 0, 0.006); p[1] += b * av; p[2] += c * av;
 }
 /** Les traits : la même déformation pour la peau, les cheveux, la barbe, les sourcils et les lunettes. p : un point du repère de la tête. */
+/** (24/12) L'air de chacun au repos, tiré de son visage et toujours le même : sourire, côté du sourire, sourcils, yeux. De −1 à 1. */
+function humeur(forme) {
+  let h = 2166136261; for (const c of JSON.stringify(forme ?? '')) h = Math.imul(h ^ c.charCodeAt(0), 16777619); const n = () => { h = Math.imul(h ^ (h >>> 15), 2246822519) ^ (h >>> 13); h = Math.imul(h, 3266489917); return ((h ^ (h >>> 16)) >>> 0) / 2147483648 - 1; };
+  return { sourire: n(), biais: n(), front: n(), arc: n(), oeil: n() };
+}
 function traits(A, globe = false) {
+  const air = A.photo && !globe ? humeur(A.photo.forme) : null;
   const mesure = A.photo ? moule(A.photo.forme, globe) : A.portrait ? mesures(A.portrait, globe) : null, V = VISAGES[A.forme] ?? VISAGES.ovale, mach = V.mach * (1 + 0.085 * A.machoire), ment = V.menton * (1 + 0.13 * A.menton), joues = V.joues * 0.5 + 0.7 * A.joues;
   return (p) => {
     const touffe = A.photo && !globe && !A.photo.autreBarbe ? (EPAIS[A.barbe] ?? 0) * (A.photo.longue ? 1.9 : 1) : 0; // la barbe : la mâchoire et le menton s'épaississent, la peinture suit
@@ -104,7 +110,8 @@ function traits(A, globe = false) {
       sculpter(p); { const k = lisse(-0.014 - p[1], 0, 0.034) * lisse(p[1], -0.120, -0.070) * lisse(0.030 - p[2], -0.03, 0.02); p[0] *= 1 - 0.10 * k; } // le cou plus fin que la mâchoire
       // (24/12, à côté de ses images) un sourire léger qui remonte la joue, l'œil plus grand, le nez plus fin, le front moins haut
       const jo = Math.exp(-(((X - 0.044) / 0.016) ** 2 + ((p[1] - 0.056) / 0.014) ** 2)) * av, nz = Math.exp(-((X / 0.026) ** 4 + ((p[1] - 0.058) / 0.026) ** 2)) * av;
-      p[1] += 0.0039 * coin + 0.0016 * jo + (p[1] - 0.0975) * 0.26 * o + 0.0030 * nz; p[0] += Math.sign(p[0]) * (0.0022 * coin + (X - 0.0338) * 0.09 * o) - p[0] * 0.10 * nz; p[2] += 0.0014 * jo - 0.0016 * nz; if (p[1] > 0.122) p[1] -= 0.10 * (p[1] - 0.122) * lisse(p[1], 0.122, 0.15); }
+      const cote = 1 + 0.55 * air.biais * Math.sign(p[0]), ri = (1 + 0.95 * air.sourire) * cote, tete = Math.exp(-(((X - 0.016) / 0.013) ** 2 + ((p[1] - 0.115) / 0.013) ** 2)) * av, queue = Math.exp(-(((X - 0.045) / 0.015) ** 2 + ((p[1] - 0.118) / 0.013) ** 2)) * av;
+      p[1] += 0.0042 * coin * ri + 0.0018 * jo * ri + (p[1] - 0.0975) * (0.25 + 0.07 * air.oeil) * o + 0.0030 * nz + 0.0030 * air.front * tete + 0.0027 * (air.arc + 0.5 * air.biais * Math.sign(p[0])) * queue; p[0] += Math.sign(p[0]) * (0.0022 * coin + (X - 0.0338) * 0.09 * o) - p[0] * 0.10 * nz; p[2] += 0.0014 * jo - 0.0016 * nz; if (p[1] > 0.122) p[1] -= 0.10 * (p[1] - 0.122) * lisse(p[1], 0.122, 0.15); }
     if (A.photo && !globe) { const X = Math.abs(p[0]), l = lisse(p[2], 0.070, 0.090) * Math.exp(-((X / 0.024) ** 4 + ((p[1] - 0.0240) / 0.0120) ** 4)); p[1] += (p[1] - 0.0245) * 0.20 * l; p[2] += 0.0014 * l; } // (24/12) les lèvres pleines de ses images
     mesure?.(p); let [x, y, z] = p; const c = lisse(y, -0.075, -0.030); if (!c) return; const s = Math.sign(x), X0 = x, Y0 = y, Z0 = z;
     const boule = (cx, cy, cz, rx, ry, rz) => 1 - lisse(Math.hypot((Math.abs(x) - cx) / rx, (y - cy) / ry, (z - cz) / rz), 0.25, 1);
