@@ -149,11 +149,11 @@ function coiffe(g, haut, suite, long = false) {
   const k = haut ? Math.max(0.90, Math.min(1.7, (Math.max(0.214, haut) - 0.165) / (y - 0.165))) : 0.95;
   return (p) => { if (p[1] > 0.165) p[1] = 0.165 + (p[1] - 0.165) * (1 + (k - 1) * lisse(p[1], 0.165, 0.190)); p[0] *= 0.955 + 0.06 * Math.max(0, k - 1) * lisse(p[1], 0.13, 0.18); if (long) { const b = lisse(0.135 - p[1], 0, 0.05); p[0] *= 1 - 0.13 * b; p[2] -= 0.022 * b; } suite(p); }; // (longs : passés derrière les oreilles)
 }
-/** (24/12) Des joues lisses : la lumière y glisse d'un seul plan, sans accrocher les petites bosses. Le nez, la bouche, l'œil et la mâchoire gardent leur relief. */
+/** (24/12) Des joues et un front lisses : la lumière y glisse d'un seul plan, sans accrocher les petites bosses. Le nez, la bouche, l'œil et la mâchoire gardent leur relief. */
 function joueLisse(g) {
   const N = g.attributes.normal, R = g.attributes.aRepos, ix = g.index?.array; if (!R || !ix) return g;
   const n = N.count, w = new Float32Array(n), a = new Float32Array(n * 3), v = [0, 0, 0];
-  for (let i = 0; i < n; i++) { const x = Math.abs(R.getX(i)), y = R.getY(i); w[i] = lisse(x, 0.026, 0.036) * (1 - lisse(x, 0.066, 0.074)) * lisse(y, 0.006, 0.026) * (1 - lisse(y, 0.074, 0.086)) * lisse(R.getZ(i), 0.0, 0.02); }
+  for (let i = 0; i < n; i++) { const x = Math.abs(R.getX(i)), y = R.getY(i); w[i] = lisse(x, 0.026, 0.036) * (1 - lisse(x, 0.066, 0.074)) * lisse(y, 0.006, 0.026) * (1 - lisse(y, 0.074, 0.086)) * lisse(R.getZ(i), 0.0, 0.02) + lisse(y, 0.122, 0.132) * (1 - lisse(x, 0.056, 0.070)) * lisse(R.getZ(i), 0.0, 0.02); }
   for (let tour = 0; tour < 14; tour++) {
     a.fill(0);
     for (let t = 0; t < ix.length; t += 3) for (let k = 0; k < 3; k++) { const i = ix[t + k], j = ix[t + ((k + 1) % 3)]; if (!w[i] && !w[j]) continue; a[i * 3] += N.getX(j); a[i * 3 + 1] += N.getY(j); a[i * 3 + 2] += N.getZ(j); a[j * 3] += N.getX(i); a[j * 3 + 1] += N.getY(i); a[j * 3 + 2] += N.getZ(i); }

@@ -199,7 +199,7 @@ float zPhoto = 1.0, pat = 1.0, poilP = 0.0; vec3 c = uPeau * part; { float levre
     float clairP = 0.10 * tache( pf, vec2( 0.050, 0.0745 ), vec2( 0.012, 0.0055 ) ) + 0.05 * tache( pf, vec2( 0.0, 0.0820 ), vec2( 0.0050, 0.0200 ) ) + 0.08 * tache( pf, vec2( 0.0, 0.132 ), vec2( 0.030, 0.012 ) ) + 0.10 * tache( pf, vec2( 0.0, 0.0165 ), vec2( 0.0110, 0.0024 ) );
     { vec2 e = ( pf - vec2( 0.0338, 0.0985 ) ) / vec2( 0.0185, 0.0088 ); vrai = mix( vrai, vec3( 1.0, 0.94, 0.91 ), smoothstep( 1.35, 0.75, dot( e, e ) ) * ( 1.0 - zs ) ); } // (la photo a l'œil ouvert : la paupière, elle, est de la peau)
     vrai *= mix( vec3( 1.0 ), kt, 0.60 ) * ( 1.0 - creuxP * vec3( 0.86, 1.0, 1.02 ) ) * ( 1.0 + clairP );
-    c = mix( c * kt * mix( vec3( 1.0 ), vec3( 0.86, 0.78, 0.80 ), levre ), mix( uPeau * vrai * mix( vec3( 1.0 ), vec3( 0.90, 0.66, 0.66 ), levre ), uPoil * ( 0.45 + 1.15 * g2 ) + uPeau * 0.016, 0.90 * zp * smoothstep( 0.0, 1.0, dens ) ), fv ); hR += 0.00015 * fv * zp * dens;
+    c = mix( c * kt * mix( vec3( 1.0 ), vec3( 0.86, 0.78, 0.80 ), levre ), mix( uPeau * vrai * mix( vec3( 1.0 ), vec3( 0.80, 0.57, 0.55 ), levre ), uPoil * ( 0.45 + 1.15 * g2 ) + uPeau * 0.016, 0.90 * zp * smoothstep( 0.0, 1.0, dens ) ), fv ); hR += 0.00015 * fv * zp * dens;
     // la patte : de la tempe à la barbe, aussi fournie que la barbe de la photo l'est à la mâchoire
     pat = dru * max( fournie, 0.55 ); poilP = fv * zp * dens; zPhoto = 1.0 - fv * ( 1.0 - smoothstep( 0.0, 0.010, X - mix( 0.030, 0.044, fournie ) ) * smoothstep( -0.030, -0.010, Y ) * smoothstep( 0.125, 0.105, Y ) ); }
 #else
@@ -217,10 +217,11 @@ float zPhoto = 1.0, pat = 1.0, poilP = 0.0; vec3 c = uPeau * part; { float levre
 c *= 0.97 + 0.06 * grain( vPose * 80.0 ); c *= vec3( pow( o, 0.45 ), pow( o, 0.58 ), pow( o, 0.62 ) ); float poilu = max( rase, zb ); c = mix( c, uPoil * ( 0.7 + 0.5 * s ), clamp( poilu * ( 0.86 + 0.28 * s ), 0.0, 1.0 ) ); diffuseColor.rgb = c; brillant = 1.0 + 0.7 * max( poilu, poilP ) + 2.0 * ( 1.0 - smoothstep( 0.30, 0.55, part.g / max( part.r, 0.001 ) ) );`; // (le dedans de la bouche ne luit pas)
 // (23/12, Bola : « juste la forme ») des masses unies : la lumière et les creux font le dessin, à peine un fil dans le sens de la mèche
 const POIL_BASE = `${PART}
-float fil = grain( vPose * vec3( 420.0, 110.0, 420.0 ) ), tr = vPart.b * 2.0 - 1.0, onde = 1.6 * grain( vPose * 130.0 ), net1 = smoothstep( 0.17, 0.05, fwidth( tr ) ); // les brins : des sillons qui suivent la mèche (vPart.b, coupes.py)
+float fil = grain( vPose * vec3( 420.0, 110.0, 420.0 ) ), tr = vPart.b * 2.0 - 1.0, onde = 0.7 * grain( vPose * 130.0 ), net1 = smoothstep( 0.17, 0.05, fwidth( tr ) ); // les brins : des sillons qui suivent la mèche (vPart.b, coupes.py)
 float sil = ( 0.65 * sin( tr * 17.0 + onde ) + 0.35 * sin( tr * 34.0 + 2.3 * onde ) ) * net1 * smoothstep( 1.0, 0.80, abs( tr ) ), entre = smoothstep( 0.55, 1.0, abs( tr ) );
-vec3 c = uPoil * ( 0.34 + 0.86 * o * o ) * ( 0.88 + 0.24 * fil ) * ( 1.0 + 0.28 * sil ) * ( 1.0 - 0.38 * entre ); hR += 0.00022 * sil; brillant = 1.34 + 0.18 * fil - 0.16 * sil;
-{ float dosM = ( 1.0 - smoothstep( 0.0, 0.85, abs( tr ) ) ) * o, ciel = smoothstep( -0.10, 0.85, vNPose.y ); c += uPoil * vec3( 1.09, 1.0, 0.88 ) * dosM * ( 0.30 + 1.05 * ciel ) * ( 0.55 + 0.45 * sil + 0.35 * fil ); } // (24/12, « plastique ») satinés : le dos de chaque mèche prend une lumière chaude, brin par brin, au lieu d'un reflet dur
+vec3 c = uPoil * ( 0.34 + 0.86 * o * o ) * ( 0.94 + 0.12 * fil ) * ( 1.0 + 0.17 * sil ) * ( 1.0 - 0.30 * entre ); hR += 0.00010 * sil; brillant = 1.18 + 0.12 * fil - 0.10 * sil;
+{ float dosM = ( 1.0 - smoothstep( 0.0, 0.85, abs( tr ) ) ) * o, ciel = smoothstep( -0.10, 0.85, vNPose.y ); c += uPoil * vec3( 1.09, 1.0, 0.88 ) * dosM * ( 0.30 + 1.05 * ciel ) * ( 0.66 + 0.26 * sil + 0.22 * fil );
+  vec3 d = normalize( vec3( vRepos.x, vRepos.y - 0.095, vRepos.z + 0.012 ) ); float anneau = exp( - pow( ( d.y - 0.80 + 0.10 * d.x ) / 0.17, 2.0 ) ) * smoothstep( -0.55, 0.30, d.z ); c += ( uPoil * 1.35 + vec3( 0.014, 0.012, 0.010 ) ) * anneau * dosM * ( 0.75 + 0.35 * sil ); } // (24/12) le reflet large et doux qui fait le tour du crâne, pris par le dos des mèches // (24/12, « plastique ») satinés : le dos de chaque mèche prend une lumière chaude, brin par brin, au lieu d'un reflet dur
 { // (24/12) les côtés courts, sans mèche : un duvet couché vers l'arrière, mat, au lieu d'une coque lisse
   vec2 q = vec2( vRepos.z + 0.35 * vRepos.y, vRepos.y ); float net3 = proche( fwidth( vRepos.y ) * 1.1 ), g3 = 0.6 * grain( vec3( q.x * 260.0, q.y * 1300.0, 5.0 ) ) + 0.4 * grain( vec3( q.x * 520.0, q.y * 2600.0, 2.0 ) ), nu = smoothstep( 0.90, 1.0, abs( tr ) ) * net3; c = mix( c, mix( uPoil * ( 0.42 + 1.05 * g3 ) * ( 0.5 + 0.5 * o ), uPeau * 0.30, 0.22 * smoothstep( 0.55, 0.25, g3 ) ), 0.80 * nu ); brillant = mix( brillant, 1.9, nu ); hR += 0.00018 * g3 * nu; }
 if ( vPart.g < 0.5 ) { float g1 = grain( vRepos * vec3( 1500.0, 500.0, 1500.0 ) ), z = clamp( smoothstep( 0.12, 0.85, zoneB( vRepos ) ) * ( 0.92 + 0.20 * g1 ), 0.0, 1.0 ); c = mix( uPeau * 0.62, uPoil * ( 0.85 + 0.45 * g1 ), max( z, 0.55 ) ); brillant = 1.5; } // la barbe : elle naît de la peau
@@ -268,7 +269,7 @@ function matiere(genre, code, U, { rugueux, tete = false, base = false, double =
   ${modele(genre)}
   totalEmissiveRadiance += ( 0.35 * diffuseColor.rgb + vec3( 0.040, 0.046, 0.058 ) ) * ${genre === 'yeux' ? '0.0' : genre === 'cheveux' ? '0.35' : '1.25'} * bordL * bordL * bordL * smoothstep( - 0.35, 0.55, dot( normal, hautV ) + 0.45 * abs( normal.x ) ) * faceDirection; }`).replace('#include <roughnessmap_fragment>', 'float roughnessFactor = clamp( roughness * brillant, 0.05, 1.0 );');
   };
-  m.customProgramCacheKey = () => `bola-sculpte-v62:${genre}:${tete}:${base}:${visage ? 'v' : ''}${U.uVisage ? 'p' : ''}|${cle}`; return m;
+  m.customProgramCacheKey = () => `bola-sculpte-v64:${genre}:${tete}:${base}:${visage ? 'v' : ''}${U.uVisage ? 'p' : ''}|${cle}`; return m;
 }
 
 /** La sculpture légère, chargée une fois ; à attendre avant de bâtir un joueur (elle échoue : le modèle d'avant). */
