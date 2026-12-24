@@ -645,11 +645,15 @@ bien fait, au bon moment », « tu m'avais dit sombrero, j'ai jamais vu comment 
   sans lui, un défenseur cassé en deux s'asseyait par terre.
 - **Près d'une ligne, il la longe** (`longerLigne`, `sim/gestes.js`, `JEU.regul.ligne`) : le stick poussé vers la ligne, il freine à temps pour s'arrêter avec
   sa balle à 45 cm d'elle, et sa course se couche le long. Un contrôle dessiné ou non reste dedans, son rebond compris (`garderDedans`,
-  `controlerDedans`). Rien ne change dans la rue, où il y a des murs. `LX`, `DEDANS` (`sim/constantes.js`) suivent le terrain choisi.
+  `controlerDedans`). Seulement sur un terrain (`aDesLignes`) : dans la rue il y a des murs, et la ville n'a pas de lignes. `LX`, `DEDANS`
+  (`sim/constantes.js`) suivent le terrain choisi.
 - **La balle poussée en fin de percée** : il court derrière elle à sa vitesse tant qu'elle file (`suivre`, `j.suit`, `j.cdV`), au lieu de reprendre son trot et
   de la laisser partir. Une touche pour s'arrêter s'annule s'il repart.
 - **La balle qui retombe d'un contrôle** de la cuisse ou de la poitrine : il court sous elle (`suivreChute`), et rien ne l'en détourne tant qu'elle est en
   l'air (`retombe`). `amortir` ne pose plus `j.conduit` : ce mot fige son pas jusqu'à la prochaine touche, il ne doit servir qu'à une balle au sol.
+- **Elle retombe à côté de lui, jamais à travers** : il veut repartir dans son dos, la balle est encore devant sa poitrine. `aCoteDeLui` choisit de quel côté elle
+  part, d'après le trajet de son corps instant par instant, et c'est lui qui tourne autour ; `laisserTomber` l'empêche de courir dans une balle qui
+  rebondit à hauteur de corps.
 - **Une balle rapide se contrôle** : plus vite que `JEU.aimant.vPrise` (3,5 m/s) vers lui, elle ne lui est plus donnée sans geste. Une tête envoyée à plus de
   3 m/s d'écart est une balle à tout le monde.
 - **La balle est derrière lui** (à 1,4 m ou plus) : un joueur de l'ordinateur va d'abord la chercher (`conduire`, `sim/ia.js`), au lieu de faire demi-tour sans elle.
@@ -665,16 +669,18 @@ bien fait, au bon moment », « tu m'avais dit sombrero, j'ai jamais vu comment 
 - **Le tacle glissé** (`lancerGlisse`, `sim/tacles.js`) : il cherche le premier instant où sa semelle atteint la balle. De face, elle vient aussi vite que
   lui : l'ancien calcul sautait d'un instant à l'autre et visait un demi-mètre à côté, une fois sur quatre.
 - **Un corps au sol arrête la balle** (`balleCorps`, `sim/contacts.js`, `BALLE_CORPS.glisse`) : une glissade manquée, un joueur tombé ou qui se relève.
-  Conduite, elle leur passait au travers.
+  Conduite, elle leur passait au travers. Et le tacleur qui glisse pousse de côté celui qui est resté debout (`pousserAuPassage`) : son buste lui
+  passait à travers les jambes.
 - **Les bras du sprint** (`COUREUR`, `rendu/demarche.js`) : le coude s'ouvre quand la main descend, se referme quand elle monte, et ne passe plus sous
   70° : les poings montaient devant la bouche.
 - **Les miettes** (`rendu/miettes.js`) remplacent l'onde blanche au sol de l'accélération et de la charge : freiner, couper sa course ou tacler arrache quelques
   miettes de caoutchouc et de fibre, en un seul appel de dessin. Aucune sur un terrain vu de loin : sous un pixel et demi, elles s'effacent.
-- **Mesuré**, contre la version d'avant : petit pont en vrai match repris derrière le défenseur 78 fois sur 100 (31 avant, 80 essais) ; course vers une ligne
+- **Mesuré**, contre la version d'avant : petit pont en vrai match, la balle reprise derrière le défenseur 74 fois sur 100 (31 avant, 81 essais) ; course vers une ligne
   balle au pied, 0 sortie sur 48 (38 avant) ; balle à plus de 1,15 m de celui qui la conduit, 0,6 s par match (2,1 avant) ; coups de frein
   brusques sans raison, 6 par minute (16 avant). Demi-tour en plein sprint, balle au pied : gardée 24 fois sur 24, comme avant. Pied qui passe l'axe
-  du corps de plus de 22 cm : 9 % des touches (17 avant), virage à 90° en 0,60 s comme avant. Tacle glissé de face : la balle 40 fois sur 40 (30 avant).
-- Empreinte de la graine 7 : `57922720`.
+  du corps de plus de 22 cm : 9 % des touches (17 avant), virage à 90° en 0,60 s comme avant. Tacle glissé de face : la balle 40 fois sur 40 (30 avant). Contrôle en l'air où la balle
+  passe à travers le corps : 6 sur 301 (43 sur 210 avant).
+- Empreinte de la graine 7 : `bde656f8`.
 
 ## Départs, freinages, changements d'appui, foulée (22/12/2026)
 

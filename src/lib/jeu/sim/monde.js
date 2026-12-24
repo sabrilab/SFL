@@ -52,7 +52,7 @@ import { creerEffectifs, poserJoueur, pasSouffle, souffler, entraineur, ordonner
 import { majPhases } from './phases.js';
 import { creerCorps, pasCorps, libre, lancerGeste, finirGeste, clamp, impactDe, duree, enrouler, racineA, versMonde, vitesseVoulue } from './corps.js';
 import { creerBalle, pasBalle, antiBlocage, poserBalle, imaginerBalle, avantChoc, apresChoc } from './ballon.js';
-import { adversaireProche, attendreControle, choisirPartenaire, enPrise, lacherPrise, laisserVenir, oublierControles, retombe, pasPourLui, pasPrise, preparerPrises, pasConduite, pasControle, peutControler, demanderFrappe, pasDemande, chargerArret, conduitEncore, feindreTir, pasFrappe, porteur, vaJouer, pasAnticipation, estFrappe, gestePrise, prendreBalle, rouler, programmer, pasProgramme, marquerTouche, vitesseTouche, amortir, poserPied, noterVeut, annulerTouche, chasser, rencontre, donnerVif } from './gestes.js';
+import { adversaireProche, attendreControle, choisirPartenaire, enPrise, lacherPrise, laisserTomber, laisserVenir, oublierControles, retombe, pasPourLui, pasPrise, preparerPrises, pasConduite, pasControle, peutControler, demanderFrappe, pasDemande, chargerArret, conduitEncore, feindreTir, pasFrappe, porteur, vaJouer, pasAnticipation, estFrappe, gestePrise, prendreBalle, rouler, programmer, pasProgramme, marquerTouche, vitesseTouche, amortir, poserPied, noterVeut, annulerTouche, chasser, rencontre, donnerVif } from './gestes.js';
 import { pasCorpsACorps, desequilibrer, demeler, balleCorps, preparerContres } from './contacts.js';
 import { demanderTacle, pasTacle } from './tacles.js';
 import { pasGardien, pasCorpsGardien, contactGardien, tenirBalle, donnerAuGardien } from './gardien.js';
@@ -1353,6 +1353,7 @@ function avancerMonde(m, entrees) {
     if (j.ponte) pasPonte(m, j);
     if (j.g?.type === 'elimine') pasElimine(m, j); // (23/12 : pris par un dribble, il suit des yeux celui qui passe ; elimine.js)
     pasCorps(j, PAS, p === j);
+    if (p === j && j.mode === 'loco') laisserTomber(j, b, j.v, CORPS.frein * PAS); // (24/12 : sa balle rebondit devant lui, il ne court pas à travers)
     if (fig && j.g !== fig) finFigure(m, j, fig);
     if (j.g?.type === 'frappe') pasFrappe(m, j, PAS);
     if (j.vise && !j.demande && !(j.g?.type === 'frappe' && !j.g.fait)) j.vise = null;

@@ -337,6 +337,17 @@ export function noterVeut(m, j, it) {
 }
 /** Sa balle retombe devant lui, jusqu'à ce que son pied la prenne (amortir). */
 export const retombe = (m, j) => m.balle.possesseur === j.i && (m.t - (j.chuteT ?? -9) < 1.5 * PAS || j.tp?.type === 'amorti');
+const vS = { x: 0, z: 0 };
+/**
+ * (24/12) Sa balle est encore à hauteur de ses genoux, de ses cuisses ou de sa poitrine : il ne marche pas dedans, il la laisse descendre devant
+ * lui ou il tourne autour. V : la vitesse qu'il voudrait, ou la sienne ; ce qui le mène dans la balle en est ôté, de max m/s au plus.
+ */
+export function laisserTomber(j, b, V, max = 9) {
+  if (b.p.y < 0.35 || b.p.y > 1.75) return;
+  const x = b.p.x - j.p.x, z = b.p.z - j.p.z, D = hypot(x, z); if (D > 1.2 || D < 1e-6) return;
+  const vers = (V.x * x + V.z * z) / D, elle = (b.v.x * x + b.v.z * z) / D, trop = vers - Math.max(-1, elle + (D - 0.3) / 0.12);
+  if (trop > 0) { const q = Math.min(trop, max); V.x -= (x / D) * q; V.z -= (z / D) * q; }
+}
 /** Le corps va là où sa balle retombe, un pas derrière elle dans le sens de sa suite (le stick) ; vrai s'il la suit. */
 export function suivreChute(m, j, it) {
   const b = m.balle, V = noterVeut(m, j, it);
@@ -344,8 +355,10 @@ export function suivreChute(m, j, it) {
   const h = Math.max(0.1, tempsDescente(b, POSE)), va = V.a > 0.05, ux = va ? V.dx : sin(j.cap), uz = va ? V.dz : cos(j.cap);
   const dx = b.p.x + b.v.x * h - ux * 0.48 - j.p.x, dz = b.p.z + b.v.z * h - uz * 0.48 - j.p.z, d = hypot(dx, dz), v = Math.min(d / h, 5.5);
   it.regard = b.p; it.sprint = 0; it.vaBalle = true;
-  if (d < 0.06) { it.dx = 0; it.dz = 0; it.allure = 0; return true; }
-  it.dx = dx / d; it.dz = dz / d; it.allure = Math.min(1, v / CORPS.vTrot);
+  vS.x = d > 1e-6 ? (dx / d) * v : 0; vS.z = d > 1e-6 ? (dz / d) * v : 0; laisserTomber(j, b, vS);
+  const w = hypot(vS.x, vS.z);
+  if (d < 0.06 || w < 0.15) { it.dx = 0; it.dz = 0; it.allure = 0; return true; }
+  it.dx = vS.x / w; it.dz = vS.z / w; it.allure = Math.min(1, w / CORPS.vTrot);
   // (elle retombe derrière lui, tout près : il recule sous elle, sans se retourner)
   if (d < 0.7 && it.dx * sin(j.cap) + it.dz * cos(j.cap) < 0) it.contenir = true;
   return true;
@@ -419,6 +432,8 @@ function pousserDevant(m, j, ux, uz, s, hu, raison) {
 
 /** Un joueur tenu à la main, sans les aides : la balle va où il la pousse, dehors s'il le faut. */
 const sansAide = (m, j) => m.humains[j.e] && m.controle[j.e] === j.i && m.aides[j.e] < 1;
+/** Des lignes à ne pas passer : sur un terrain, pas dans la rue (des murs) ni en ville (aventure/balade.js : un monde sans terrain, à des centaines de mètres du centre). */
+const aDesLignes = (m) => m.terrain === 'salle' || m.terrain === 'hippodrome';
 const eD = { x: 0, z: 0 };
 /**
  * (24/12, « trop de sorties de terrain ») Près d'une ligne, sa touche est plus courte : quand il reprendra la balle (dans T s, un peu plus :
@@ -438,7 +453,7 @@ function garderDedans(b, vx, vz, T, rot, vol = 0) {
  */
 function controlerDedans(m, j, vx, vz, vy) {
   const b = m.balle;
-  if (m.terrain === 'rue' || sansAide(m, j)) { eD.x = vx; eD.z = vz; }
+  if (!aDesLignes(m) || sansAide(m, j)) { eD.x = vx; eD.z = vz; }
   else garderDedans(b, vx, vz, 0.3, 1, b.p.y > 0.45 ? (vy + Math.sqrt(vy * vy + 2 * G * (b.p.y - 0.3))) / G : 0);
 }
 
@@ -642,7 +657,7 @@ function conduireParTouches(m, j, ux, uz, s, d) {
     const ox = vx - j.v.x, oz = vz - j.v.z, o = hypot(ox, oz), oMax = raison === 'sous' || raison === 'presse' ? C.dvSous : C.dv;
     if (o > oMax) { vx = j.v.x + (ox / o) * oMax; vz = j.v.z + (oz / o) * oMax; }
   }
-  if (m.terrain !== 'rue' && !sansAide(m, j)) { garderDedans(b, vx, vz, T, rot); vx = eD.x; vz = eD.z; }
+  if (aDesLignes(m) && !sansAide(m, j)) { garderDedans(b, vx, vz, T, rot); vx = eD.x; vz = eD.z; }
   b.v.x = vx; b.v.z = vz; if (b.p.y < R + 0.03) b.v.y = Math.min(b.v.y, 0);
   b.w.x = (vz / R) * rot; b.w.z = (-vx / R) * rot; b.w.y = 0;
   const surface = j.ct?.surface ?? 'avant';
@@ -970,7 +985,14 @@ export function pasControle(m, j, contact = false, aimant = false) {
     const sv = part * vin;
     ox = j.v.x + dx * sv; oz = j.v.z + dz * sv; oy = surface === 'pied' ? 0.3 + rng.u() * 0.8 : Math.abs(vry) * 0.3 + 0.5;
     rate = true;
-  } else if (!remise) { controlerDedans(m, j, ox, oz, oy); ox = eD.x; oz = eD.z; }
+  } else if (!remise) {
+    controlerDedans(m, j, ox, oz, oy); ox = eD.x; oz = eD.z;
+    // (24/12 : amortie de la tête, de la poitrine ou de la cuisse, elle retombe du côté d'où elle vient, pas à travers lui)
+    if (surface !== 'pied' && !tete) {
+      const x = b.p.x - j.p.x, z = b.p.z - j.p.z, D = hypot(x, z), nx = D > 0.12 ? x / D : sin(j.cap), nz = D > 0.12 ? z / D : cos(j.cap), w = (ox - j.v.x) * nx + (oz - j.v.z) * nz;
+      if (w < 0.8) { ox += nx * (0.8 - w); oz += nz * (0.8 - w); }
+    }
+  }
   const bvx = b.v.x, bvz = b.v.z, b0T = b.dernierT;
   b.v.x = ox; b.v.y = oy; b.v.z = oz;
   if (b.p.y < R + 0.02 && oy <= 0) rouler(b); else { b.w.x *= 0.3; b.w.y *= 0.3; b.w.z *= 0.3; }
@@ -1203,11 +1225,30 @@ function sortiePrise(j, D, t, retard, V, out) {
 /** Prise en l'air : elle retombe devant lui, un pied plus loin que là où son corps sera quand elle arrivera à hauteur de ce pied. */
 function sortieAir(j, D, t, retard, V, out) {
   const S = FICHES[D.type], c = D.c, ici = D.F.touches[0].ici, y1 = Math.max(POSE, D.y - (D.jambe ? 0.16 : 0.03)), tc = S.tient + (S.vy + Math.sqrt(S.vy * S.vy + 2 * G * (y1 - POSE))) / G;
-  corpsPrise(j, D, t - retard, retard, qB); const s0 = sin(qB.cap), k0 = cos(qB.cap), x0 = qB.x + c * ici[0] * k0 + ici[1] * s0, z0 = qB.z - c * ici[0] * s0 + ici[1] * k0;
+  corpsPrise(j, D, t - retard, retard, qB); const s0 = sin(qB.cap), k0 = cos(qB.cap), rx = c * ici[0] * k0 + ici[1] * s0, rz = -c * ici[0] * s0 + ici[1] * k0, x0 = qB.x + rx, z0 = qB.z + rz, h0 = qB.cap;
   corpsPrise(j, D, t - retard, retard + tc, qB);
-  const h = V.stop ? qB.cap : V.h, d1 = V.stop ? 0.54 : 0.56, x = qB.x + sin(h) * d1 + c * cos(h) * 0.07 - x0, z = qB.z + cos(h) * d1 - c * sin(h) * 0.07 - z0, d = hypot(x, z), v = Math.min(d / Math.max(0.12, tc), V.stop ? 1.6 : 5.2);
+  const d1 = V.stop ? 0.54 : 0.56, fx = qB.x, fz = qB.z, h = aCoteDeLui(j, D, t, retard, x0, z0, V.stop ? qB.cap : V.h, d1, tc, enrouler(qB.cap - h0)), x = fx + sin(h) * d1 + c * cos(h) * 0.07 - x0, z = fz + cos(h) * d1 - c * sin(h) * 0.07 - z0, d = hypot(x, z), v = Math.min(d / Math.max(0.12, tc), V.stop ? 1.6 : 5.2);
   out.x = (x / (d || 1)) * v; out.z = (z / (d || 1)) * v;
   return out;
+}
+/**
+ * (24/12) Prise de la poitrine, de la cuisse ou du pied levé, elle retombe à côté de lui, jamais à travers : il veut repartir dans son dos, la
+ * balle est devant lui, elle le traversait pendant qu'il se retournait. Elle va de (x0, z0) à d m de lui, dans la direction h, T s plus tard ;
+ * on la ramène du côté où il tourne (tour) jusqu'à ce que son vol évite le corps qui bouge, et c'est lui qui tourne autour. t : l'instant du
+ * geste où elle part, dans retard s. Rend la direction.
+ */
+const corpsVol = Array.from({ length: 9 }, () => ({ x: 0, z: 0, cap: 0 }));
+function aCoteDeLui(j, D, t, retard, x0, z0, h, d, T, tour) {
+  const N = corpsVol.length; for (let i = 0; i < N; i++) corpsPrise(j, D, t - retard, retard + (T * (i + 1)) / N, corpsVol[i]);
+  corpsPrise(j, D, t - retard, retard, qB); const rx = x0 - qB.x, rz = z0 - qB.z, F = corpsVol[N - 1], lim = Math.min(hypot(rx, rz), 0.28) - 0.02, hr = atan2(rx, rz), e = enrouler(hr - h);
+  const c = Math.abs(tour) > 0.3 && Math.abs(e) > 1.6 ? -Math.sign(tour) : Math.sign(e) || 1; let mieux = -1, bon = hr;
+  for (let k = 0; k < 40; k++) {
+    const a = h + c * 0.08 * k, vx = F.x + sin(a) * d - x0, vz = F.z + cos(a) * d - z0; let pres = 9;
+    for (let i = 0; i < N; i++) { const u = (i + 1) / N; pres = Math.min(pres, hypot(x0 + vx * u - corpsVol[i].x, z0 + vz * u - corpsVol[i].z)); }
+    if (pres >= lim) return a;
+    if (pres > mieux) { mieux = pres; bon = a; }
+  }
+  return bon;
 }
 /**
  * La balle ne repart pas à travers lui : ni dans sa jambe d'appui, qui ne bouge pas, ni dans son corps, qui se retourne et s'en va. Elle

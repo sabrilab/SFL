@@ -216,11 +216,27 @@ const COUCHE = {
   bas: [0.3, 0.6],                          // m : le bassin sous 0,3, il est couché ; au-dessus de 0,6, il tombe encore
   large: 0.36, jambes: 0.5, zone: 0.3,      // m : du milieu du corps à celui qui est à côté, au buste puis à ses jambes, écartées ; et où celui-ci ralentit déjà
   marche: 2.2, course: 3.6, vite: 1.6,      // m/s : jusque-là il en fait le tour ; à partir de là il l'enjambe ; le pas de côté
+  glisse: [-0.7, 0.3, 0.52, 2.6],           // (24/12) en pleine glissade : de sa tête à ses cuisses, la place qu'il prend de côté (m), et à quelle vitesse il pousse qui est debout
 };
 const VENTRE = new Set(['fall_trip', 'getup_ventre']);
+/**
+ * (24/12) Il glisse, la balle ou les jambes déjà prises : son buste ne passe pas à travers celui qui est resté debout, il le pousse de côté.
+ * (Le pied qui balaie devant lui, c'est tacles.js ; qui saute par-dessus n'est pas touché.)
+ */
+function pousserAuPassage(m, A, dt) {
+  const fx = sin(A.cap), fz = cos(A.cap), [l0, l1, large, vite] = COUCHE.glisse;
+  for (const o of m.joueurs) {
+    if (o === A || o.absent || o.mode === 'sol' || o.mode === 'releve' || o.g?.type === 'saut') continue;
+    const dx = o.p.x - A.p.x, dz = o.p.z - A.p.z, l = dx * fx + dz * fz;
+    if (l < l0 || l > l1) continue;
+    const g = dx * fz - dz * fx, c = g < 0 ? -1 : 1, d = Math.abs(g);
+    if (d < large) ecarter(A, o, c * fz, -c * fx, Math.min(vite * dt, large - d), 0, 1);
+  }
+}
 function pasCouches(m, dt) {
   for (const A of m.joueurs) {
     if (A.absent || (A.mode !== 'sol' && A.mode !== 'releve') || !A.g) continue;
+    if (A.g.type === 'tacle' && hancheDe(A.g) < COUCHE.bas[0]) pousserAuPassage(m, A, dt);
     // (en pleine glissade, c'est le tacle qui décide : tacles.js)
     const bas = (1 - clamp((hancheDe(A.g) - COUCHE.bas[0]) / (COUCHE.bas[1] - COUCHE.bas[0]), 0, 1)) * (1 - clamp(hypot(A.v.x, A.v.z) - 1, 0, 1));
     if (bas <= 0) continue;

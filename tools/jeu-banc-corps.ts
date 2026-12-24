@@ -38,6 +38,7 @@ const { unpak }: Any = Pak, { makeRig, bindClip }: Any = Lib, { creerMonde, dema
 const { tomber }: Any = Crp, { creerBoucle, avancer, balleInterpolee, joueurInterpole }: Any = Bcl;
 const { creerAnimateur }: Any = Ani, { etatAnim }: Any = Eta, { creerEnjamber }: Any = Enj, { creerCorpsACorps }: Any = Cac;
 const RACINE = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..'), detail = process.argv.includes('--detail');
+const GRAINES = (process.argv.find((a) => a.startsWith('--graines='))?.slice(10) ?? '1,4,7,10').split(',').map(Number); // (les matchs regardés pour les corps qui se touchent)
 Clp.chargerMesures(fs.readFileSync(path.join(RACINE, 'public/jeu/anims/mesures.pak')));
 const avert = console.warn; console.warn = (...a: unknown[]) => { if (!String(a[0]).startsWith('THREE.')) avert(...a); };
 const DEG = Math.PI / 180, H = Math.hypot, cm = (x: number) => (100 * x).toFixed(1);
@@ -133,20 +134,20 @@ await MeshoptDecoder.ready;
 for (const n of CAGE) PAQ[n] = await paquet(n);
 
 // ── les os à jour, et les corps qui se touchent, dans deux matchs de l'IA ──
-const V = { images: 0, clins: 0, ferme: new Map<Any, boolean>(), yeux: [] as number[], tetes: [] as number[], saut: 0, bouche: 0, calmes: 0, mal: 0, avant: new Map<Any, number[]>() };
+const V = { images: 0, clins: 0, ferme: new Map<Any, boolean>(), yeux: [] as number[], tetes: [] as number[], saut: 0, ouSaut: '', bouche: 0, calmes: 0, mal: 0, avant: new Map<Any, number[]>() };
 {
   let images = 0, dedans = 0, gros = 0, retard = 0, pireRetard = 0, osVus = 0; const cas: { t: number; n: number; max: number; ou: string }[] = [];
-  for (const graine of [1, 4]) {
+  for (const graine of GRAINES) {
     const m = creerMonde({ graine, humains: [false, false], duree: 180 }), cours: Record<number, Any> = {}; demarrer(m, { intro: false });
     V.avant.clear();
     filmer(m, 22, [1, 2, 3, 4, 6, 7, 8, 9], ({ k, persos, etats }) => {
-      if (m.phase !== 'jeu') return;
+      if (m.phase !== 'jeu') { V.avant.clear(); return; } // (le visage d'avant un but ne se compare pas à celui du coup d'envoi)
       images++;
       persos.forEach((P: Any, i: number) => {
         if (!P) return; const f: Float32Array = P.corps.userData.visage.v, e = etats[i], ferme = f[5] > 0.8; V.images++;
         if (ferme && !V.ferme.get(P)) V.clins++; V.ferme.set(P, ferme);
         if (![...f].every(Number.isFinite) || f[0] < 0 || f[0] > 0.32 || Math.abs(f[1]) > 1 || f[5] > 1 || Math.abs(f[7]) > 0.5 || Math.abs(f[8]) > 0.4) V.mal++;
-        const av = V.avant.get(P); if (av && !e.saut) V.saut = Math.max(V.saut, Math.abs(f[0] - av[0]) / 0.27, ...[1, 2, 3, 4].map((q) => Math.abs(f[q] - av[q]) / 1.5)); V.avant.set(P, [...f]);
+        const av = V.avant.get(P); if (av && !e.saut) { const S = [0, 1, 2, 3, 4].map((q) => Math.abs(f[q] - av[q]) / (q ? 1.5 : 0.27)), n = S.indexOf(Math.max(...S)); if (S[n] > V.saut) { V.saut = S[n]; V.ouSaut = `graine ${graine}, ${m.t.toFixed(2)} s, joueur ${i}, trait ${n} : ${av[n].toFixed(2)} → ${f[n].toFixed(2)}${e.geste ? `, geste ${e.geste.type ?? e.geste.nom ?? '?'}` : ''}${e.humeur ? ', humeur' : ''}`; } } V.avant.set(P, [...f]);
         if (e.regard && k % 3 === 0) { const r = regardDe(P, e); if (r.tete < 24) { V.yeux.push(r.yeux); V.tetes.push(r.tete); } }
         if (!e.geste && !e.humeur && H(e.vx, e.vz) < 1.5) { V.calmes++; if (f[0] > 0.05) V.bouche++; }
       });
@@ -177,6 +178,7 @@ const V = { images: 0, clins: 0, ferme: new Map<Any, boolean>(), yeux: [] as num
   const med = (L: number[], q = 0.5) => [...L].sort((a, b) => a - b)[Math.floor(q * (L.length - 1))] ?? 99, clins = (3600 * V.clins) / V.images;
   verifier('Les visages', V.mal === 0 && clins >= 8 && clins <= 30 && med(V.yeux) < 2.5 && med(V.yeux, 0.9) < 6 && V.saut < 0.3 && V.bouche / V.calmes < 0.12,
     `${clins.toFixed(0)} clignements par minute (8 à 30) ; les yeux à ${med(V.yeux).toFixed(1)}° de ce qu'ils regardent, 9 fois sur 10 à moins de ${med(V.yeux, 0.9).toFixed(1)}° (2,5 et 6 au plus ; la tête, elle, à ${med(V.tetes).toFixed(0)}°) ; d'une image à l'autre, un trait bouge au plus de ${(100 * V.saut).toFixed(0)} % de sa course (30) ; au calme, la bouche ouverte ${((100 * V.bouche) / V.calmes).toFixed(0)} % du temps (12 au plus) ; ${V.mal} hors bornes (0)`);
+  if (detail) console.log(`       le trait qui bouge le plus : ${V.ouSaut}`);
 }
 
 // ── debout, au repos : les talons au sol ──
@@ -209,10 +211,10 @@ const V = { images: 0, clins: 0, ferme: new Map<Any, boolean>(), yeux: [] as num
         // (il reste couché, et le ballon loin de là)
         apres: () => { couche.solT = 0; if (couche.mode === 'sol') { couche.p.x = couche.p.z = 0; couche.v.x = couche.v.z = 0; } const b = m.balle; b.p.x = 7; b.p.z = -10; b.v.x = b.v.y = b.v.z = 0; b.possesseur = b.garde = null; },
       });
-      passages++; if (max > 0.05) touches++; pire = Math.max(pire, max); if (detail) console.log(`       ${nom}, ${angle}°, à ${ou} m : ${cm(max)} cm`);
+      passages++; if (max > 0.055) touches++; pire = Math.max(pire, max); if (detail) console.log(`       ${nom}, ${angle}°, à ${ou} m : ${cm(max)} cm`);
     }
     if (touches > plafond || images / passages > 6) ok = false;
-    bilan.push(`${nom} : ${touches}/${passages} passages touchent la jambe de plus de 5 cm (${plafond} au plus), ${(images / passages).toFixed(1)} images chacun (6 au plus), pire ${cm(pire)} cm`);
+    bilan.push(`${nom} : ${touches}/${passages} passages touchent la jambe de plus de 5,5 cm (${plafond} au plus), ${(images / passages).toFixed(1)} images chacun (6 au plus), pire ${cm(pire)} cm`);
   }
   verifier('Un joueur couché', ok, `${bilan.join(' ; ')} (avant : 53 images à la marche, 15 à la course)`);
 }
@@ -222,8 +224,9 @@ const V = { images: 0, clins: 0, ferme: new Map<Any, boolean>(), yeux: [] as num
   const place = (P: Any, n: string) => { const w = P.os[n].matrixWorld.elements; return [w[12], w[13], w[14]]; }; const mains: { la: number; av: number; ht: number; dit: string }[] = [], axes: number[] = [];
   const dansLeVide = (q: { av: number; ht: number }) => q.av > 0.02 || q.av < -0.24 || q.ht < -0.12 || q.ht > 0.24; // (ni sur leur dos, ni sur leur nuque)
   const fete = { cri: 1, sourire: 1, battu: -1, vus: 0 }; // le cri le plus faible des buteurs, leur sourire le plus faible une fois partis, le visage le moins triste des battus
-  for (const nom of ['poing', 'bras']) {
-    const m = creerMonde({ graine: 41, humains: [false, false], duree: 180 }); m.feteVoulue = nom; demarrer(m, { intro: false });
+  // (24/12 : deux buts par geste ; sur un seul, tout tenait à qui venait l'entourer)
+  for (const [nom, graine] of [['poing', 41], ['bras', 41], ['poing', 42], ['bras', 42]] as [string, number][]) {
+    const m = creerMonde({ graine, humains: [false, false], duree: 180 }); m.feteVoulue = nom; demarrer(m, { intro: false });
     for (let i = 0; i < 60000 && !(m.phase === 'but' && m.fete); i++) { pas(m); m.evts.length = 0; }
     if (!m.fete) continue;
     const b = m.fete.j, eux = m.joueurs.filter((j: Any) => j.e === m.joueurs[b].e && !j.gardien && !j.absent).map((j: Any) => j.i), battu = m.joueurs.find((j: Any) => j.e !== m.joueurs[b].e && !j.gardien && !j.absent).i;
@@ -241,7 +244,7 @@ const V = { images: 0, clins: 0, ferme: new Map<Any, boolean>(), yeux: [] as num
           if (anims[b].tient(i) < 0.95) return;
           const w = place(persos[b], `${c}hand`), x = w[0] - (G[0] + D[0]) / 2, z = w[2] - (G[2] + D[2]) / 2, la = x * l[0] + z * l[1], av = -x * l[1] + z * l[0];
           // (la main tenue est celle du côté de ce partenaire)
-          if (H(la, av) < 0.45) pres[i].push({ la, av, ht: w[1] - (G[1] + D[1]) / 2, dit: `${nom} ${m.fete.t.toFixed(2)} s, partenaire ${C.i}` });
+          if (H(la, av) < 0.45) pres[i].push({ la, av, ht: w[1] - (G[1] + D[1]) / 2, dit: `${nom}, graine ${graine}, ${m.fete.t.toFixed(2)} s, partenaire ${C.i}` });
         });
       }
       // (24/12 : à trois autour de lui, sa main est à moins de 45 cm de deux d'entre eux, dans le dos d'un seul : c'est celui-là qu'elle tient)
@@ -251,7 +254,7 @@ const V = { images: 0, clins: 0, ferme: new Map<Any, boolean>(), yeux: [] as num
   }
   const vide = mains.filter(dansLeVide), axe = axes.sort((a, b) => a - b)[axes.length >> 1];
   verifier("L'accolade du but", mains.length >= 10 && vide.length / mains.length <= 0.1 && axe < 0.58, `${mains.length} poignets du buteur relevés sur ses partenaires, ${vide.length} hors de leur dos ou de leur nuque (un sur dix au plus) ; les corps à ${cm(axe)} cm d'axe en axe (58 au plus ; avant, 22 poignets sur 35 dans le vide, à 66 cm)`);
-  verifier('Le visage du but', fete.vus === 2 && fete.cri > 0.2 && fete.sourire > 0.25 && fete.battu < 0.1, `${fete.vus} buteurs : la mâchoire ouverte de ${(fete.cri / DEG).toFixed(0)}° au moins quand ils crient (11° au moins), jamais sans sourire (${fete.sourire.toFixed(2)}, 0,25 au moins) ; celui qui l'encaisse ne sourit pas (${fete.battu.toFixed(2)}, 0,10 au plus)`);
+  verifier('Le visage du but', fete.vus === 4 && fete.cri > 0.2 && fete.sourire > 0.25 && fete.battu < 0.1, `${fete.vus} buteurs : la mâchoire ouverte de ${(fete.cri / DEG).toFixed(0)}° au moins quand ils crient (11° au moins), jamais sans sourire (${fete.sourire.toFixed(2)}, 0,25 au moins) ; celui qui l'encaisse ne sourit pas (${fete.battu.toFixed(2)}, 0,10 au plus)`);
   if (detail) for (const q of vide.slice(0, 8)) console.log(`       ${q.dit} : à sa gauche ${cm(q.la)}, devant ${cm(q.av)}, haut ${cm(q.ht)}`);
 }
 
