@@ -157,10 +157,10 @@ def flancs(t, T, r, bas, larg=.0092, n=46, haut_=.0118, pose=0.):
         def sens(K, u, a=a): v = float(lisse(K[2], -.066, .030)); return (.40 * math.copysign(1, K[0]), -.80 + .28 * v, -.34 + 1.16 * v + a)
         L.append(coiffer(T, p, sens, r.uniform(.044, .058) * e, lambda u, e=e, h=r.uniform(.9, 1.1): (-.004 + (.004 + haut_ * e * h) * float(lisse(u, -.35, .50))) * (1 - pose * float(lisse(u, .40, 1))), 11, rayon=r.uniform(.9, 1.1) * larg * e, bout=.05, bas=bas))
     return L
-def sculpter(nom, t, f, vent, larg, creux, n, graine=5, tour=.5, axe=(0, .112, -.012), pointes=None, travers=False):
+def sculpter(nom, t, f, vent, larg, creux, n, graine=5, tour=.5, axe=(0, .112, -.012), pointes=None, travers=False, epi=None):
     """Une seule masse coiffée, taillée comme dans l'argile (ses images) : le volume f, puis de longs sillons qui suivent vent(a, w), le peigne.
     a : l'angle autour de la tête, d'une oreille à l'autre ; w : l'avancée du front vers la nuque ; larg et creux(a, w) : la largeur (en angle) et la profondeur des mèches.
-    pointes(x, y, z) : de combien les mèches dépassent, chacune finit en pointe ; travers : elles partent de la raie du milieu et tombent sur les côtés."""
+    pointes(x, y, z) : de combien les mèches dépassent, chacune finit en pointe ; travers : elles partent de la raie du milieu et tombent sur les côtés ; epi : elles partent en étoile de ce point."""
     o = t.copy(); o.data = t.data.copy(); bpy.context.collection.objects.link(o); K = kit(points(o)); e = f(K[:, 0], K[:, 1] + (pointes(*K.T) * 1.3 if pointes else 0), K[:, 2]); b = bmesh.new(); b.from_mesh(o.data); b.verts.ensure_lookup_table()
     bmesh.ops.delete(b, geom=[q for q in b.faces if max(e[v.index] for v in q.verts) <= 1e-5], context='FACES'); bmesh.ops.delete(b, geom=[v for v in b.verts if not v.link_faces], context='VERTS')
     b.to_mesh(o.data); b.free(); m = o.modifiers.new('s', 'SUBSURF'); m.levels = 2; m.subdivision_type = 'SIMPLE'; appliquer(o); T = arbre(t)
@@ -171,6 +171,8 @@ def sculpter(nom, t, f, vent, larg, creux, n, graine=5, tour=.5, axe=(0, .112, -
             s = v * 1.; c = np.ones(len(v)); [(np.add.at(s, A[:, i], v[A[:, 1 - i]]), np.add.at(c, A[:, i], 1)) for i in (0, 1)]; v = s / c.reshape(-1, *[1] * (v.ndim - 1))
         return v
     N = lisser(N, 30); N /= np.linalg.norm(N, axis=1)[:, None]; K = kit(P); d = K - np.array(axe); r = np.linalg.norm(d, axis=1); w = np.arccos(np.clip(d[:, 2] / r, -1, 1)); a = np.arctan2(d[:, 0], d[:, 1])
+    if epi:
+        h = np.array(epi) - np.array(axe); h /= np.linalg.norm(h); av = np.array([0, 0, 1.]) - h * h[2]; av /= np.linalg.norm(av); c = np.cross(h, av); w = np.arccos(np.clip(d @ h / r, -1, 1)); a = np.arctan2(d @ c, d @ av)
     if travers: a, w = np.where(a > 0, w, w - 3.2), np.abs(a)
     a0 = a.copy()                                                          # remonter chaque point jusqu'à la racine de sa mèche, au front
     for k in range(40): v = w * (1 - (k + .5) / 40); a0 = a0 - vent(a0, v) * w / 40
@@ -238,11 +240,11 @@ def locks(t, n=0, graine=13):
         def sens(K, u, a=a, c0=c0, o=o): h = np.hypot(K[0], K[2] + .01) + 1e-6; av = lisse(K[2], .005, .050); bord = lisse(h, .045, .080) * (1 - av) + av * lisse(np.abs(K[0]), .056, .074); return ((.80 * K[0] / h * (1 - av) + c0 * 1.05 * av) * (1 - .92 * bord) + a * (1 - bord) + .05 * math.sin(o + 8 * u), -.10 - 2.4 * bord, (K[2] + .01) / h * (1 - av) * (1 - .92 * bord) - .62 * av)
         L.append(coiffer(T, p, sens, .062 + .100 * haute * r.uniform(.85, 1.12), lambda u, k=r.uniform(.85, 1.2), e=haute: (.0066 + .0062 * e) * k, 12, chute=1, racine=.62, rayon=r.uniform(.0056, .0068), bout=.62, bas=-.018 + r.uniform(0, .030)))
     return lames('locks', t, calotte(t, f), L, .95)
-def frange(t, n=2900, graine=31):
-    """La frange qui tombe sur le front, un peu de côté ; les côtés courts mais pleins."""
-    r = np.random.default_rng(graine); T = arbre(t); f = lambda x, y, z: .0100 * lisse(y - ligne(x, z), 0, .007) * lisse(y, .108, .150); P, _ = semer(t, 105, lambda x, y, z: (y > ligne(x, z) + .012) * (y > .148) * (z > -.045), graine, .0108)
-    def sens(K, u): h = np.hypot(K[0], K[2] + .02) + 1e-6; av = lisse(K[2], -.03, .02); return (.40 * av + .55 * K[0] / h, -.25 - .9 * lisse(K[2], .055, .085), (K[2] + .02) / h * (1 - av) + 1.0 * av)
-    return lames('frange', t, calotte(t, f), [coiffer(T, p, sens, r.uniform(.064, .080) * (1 + .42 * lisse(-p[1], .0, .05)), lambda u, h=r.uniform(-.0010, .0016): -.004 + (.0180 + h) * float(lisse(u, -.15, .55)) - .0035 * u, 13, rayon=r.uniform(.0062, .0080), bout=.05, bas=.127 + r.uniform(0, .006)) for p in P] + nuque(t, T, r, .128), .50)
+def frange(t, n=5200, graine=31):
+    """La frange qui tombe sur le front, un peu de côté : de longues mèches qui partent de l'épi, chacune en pointe ; les côtés courts mais pleins."""
+    f = lambda x, y, z: (.0072 + .0056 * lisse(y, .150, .188) + .0016 * lisse(z, .04, .08)) * lisse(y - ligne(x, z), 0, .0042) * lisse(y, .112, .142)
+    vent = lambda a, w: .42 * lisse(w, .10, .5) * (1 - .6 * lisse(w, .8, 1.3))
+    return sculpter('frange', t, f, vent, .20, lambda a, w: .0038 * lisse(w, .06, .35), n, graine, epi=(.006, .200, -.040), pointes=lambda x, y, z: .004 + .024 * lisse(z, .020, .056) * lisse(-np.abs(x), -.070, -.050))
 def plaque(t, n=4600, graine=33):
     """Plaqués en arrière : une nappe près du crâne, peignée de sillons serrés."""
     f = lambda x, y, z: (.0050 + .0024 * lisse(y, .165, .195)) * lisse(y - ligne(x, z), 0, .0065) * lisse(y, .102, .128)
