@@ -18,12 +18,12 @@
 import { butDe } from '../sim/constantes.js';
 
 const VIES = new WeakMap(), LOIN = -99;
-/** Combien de temps chaque geste reste (s), et jusqu'à quelle vitesse on le garde (m/s). */
+/** Combien de temps chaque geste reste (s), et jusqu'à quelle vitesse on le garde (m/s) ; fin : plié en deux, il se redresse dès qu'il repart (25/12 : il trottinait, les mains sur les genoux). */
 const GESTES = {
   appel: { d: 1.25, v: 8 }, appelDevant: { d: 1.1, v: 8 }, pardon: { d: 1, v: 6.6 }, applaudit: { d: 1.3, v: 4.6 },
   tete: { d: 2.8, v: 4.4 }, depit: { d: 2.4, v: 4.4 }, cielRate: { d: 1.7, v: 4.4 },
-  uneHanche: { d: 4.2, v: 2.4 }, nuque: { d: 2.6, v: 2.4 }, secoueBras: { d: 1.9, v: 2.4 }, chaussette: { d: 2.05, v: 0.5 }, joue: { d: 1.12, v: 3.4 },
-  hanches: { d: 4, v: 2.4 }, souffle: { d: 5, v: 2.4 }, genouxMains: { d: 3.4, v: 0.8 }, front: { d: 1.35, v: 1.5 }, montre: { d: 1.5, v: 4 }, allez: { d: 1.15, v: 4 },
+  uneHanche: { d: 4.2, v: 2.4 }, nuque: { d: 2.6, v: 2.4 }, secoueBras: { d: 1.9, v: 2.4 }, chaussette: { d: 2.05, v: 0.5, fin: 0.5 }, joue: { d: 1.12, v: 3.4 },
+  hanches: { d: 4, v: 2.4 }, souffle: { d: 5, v: 2.4 }, genouxMains: { d: 3.4, v: 0.35, fin: 0.5 }, front: { d: 1.35, v: 1.5 }, montre: { d: 1.5, v: 4 }, allez: { d: 1.15, v: 4 },
 };
 const RATE = ['tete', 'cielRate', 'depit', 'tete', 'cielRate'];
 /** Le jeu arrêté, puis loin du jeu : ce que valent ces gestes, avant les goûts de chacun ; et ce que la fatigue y ajoute. */
@@ -136,7 +136,7 @@ function observer(M, V) {
       const G = GESTES[q.attend];
       if (!pres && s < G.v && j.mode === 'loco' && !j.gardien && !j.humeur) { q.nom = q.dernier = q.attend; q.t0 = M.t; q.fin = M.t + G.d; q.c = q.c1; q.attend = null; q.puis = Math.max(q.puis, q.fin + 0.8 + 2 * de(V)); } else if (M.t - q.des > 0.9) q.attend = null;
     }
-    if (q.nom && (M.t > q.fin || pres || s > GESTES[q.nom].v + 1 || (!mort && GESTES[q.nom].d > 3 && M.t - q.t0 > 0.5 && db < 9))) q.nom = null;
+    if (q.nom && (M.t > q.fin || pres || s > (GESTES[q.nom].fin ?? GESTES[q.nom].v + 1) || (!mort && GESTES[q.nom].d > 3 && M.t - q.t0 > 0.5 && db < 9))) q.nom = null;
     regarder(M, V, j, q, p, db);
   }
 }

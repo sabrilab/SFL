@@ -53,6 +53,16 @@ export function elanCorps(al, at, start, lance, out) {
   return out;
 }
 
+/**
+ * (25/12, Bola : « regarde tout ce qui ne fait pas naturel ») Les captures du demi-tour et de l'arrêt viennent d'un joueur lancé à fond :
+ * le bassin y tombe à 50 cm du sol, le buste couché à 63°, et le nôtre faisait pareil pour se retourner en marchant.
+ *   · profondeur : la capture le descend de `bas` (m), il allait à v (m/s) → de combien il descend vraiment ;
+ *   · penche : le buste est à `a` de la verticale (rad) → l'angle qu'il garde.
+ */
+export const PROFOND = { lent: 0.12, vite: 0.32, v: [2, 7], libre: 32 * DEG, plus: 14 * DEG };
+export const profondeur = (bas, v) => { const P = PROFOND, m = P.lent + (P.vite - P.lent) * part(v, P.v[0], P.v[1]); return bas > 0 ? m * (1 - Math.exp(-bas / m)) : bas; };
+export const penche = (a) => { const P = PROFOND; return a > P.libre ? P.libre + P.plus * (1 - Math.exp(-(a - P.libre) / P.plus)) : a; };
+
 /** Le choc : ce qu'une vitesse perdue d'un coup (un corps en heurte un autre) donne au buste. */
 export const CHOC = {
   jambes: 8,              // m/s² : ce que ses jambes prennent pendant le choc ; le reste, c'est le buste

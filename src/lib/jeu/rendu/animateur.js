@@ -57,7 +57,7 @@ import { creerExpression } from './visage.js';
 import { creerDemarche, demarcheDe } from './demarche.js';
 import { creerAttente } from './attente.js';
 import { creerCorpsFete } from './fetes.js';
-import { CHOC, appuiDepart, creerChoc, elanCorps } from './elan.js';
+import { CHOC, appuiDepart, creerChoc, elanCorps, penche } from './elan.js';
 import { courbe, lacetFigure } from '../sim/figures.js';
 
 // (21/12) les allures du joueur de champ, de l'arrêt au sprint : deux attentes (pret, repos), la marche, le trot, l'allure
@@ -808,6 +808,11 @@ export function creerAnimateur(perso, { gardien = false, reduit = false, versMon
     const devance = debout ? clamp(angle(e.cap - capV), -50 * DEG, 50 * DEG) * kG : 0;
     const dos = dosV * amp + poitrine * amp + clamp(hAv, -0.45, 0.7) * amp, flanc = clamp(hCote + 0.3 * fe, -0.5, 0.5) * amp, feinte = 0.3 * fe * amp;
     for (const o of [os.spine, os.spine1]) if (o) { tournerMonde(o, lateral, dos * 0.5); if (Math.abs(flanc) > 0.005) tournerMonde(o, avant, -flanc * 0.5); if (Math.abs(devance) > 0.01) tournerMonde(o, haut, devance * 0.3); if (Math.abs(ouvre + feinte) > 0.005) tournerMonde(o, haut, (ouvre + feinte) * 0.5); if (kA > 0.002) { tournerMonde(o, lateral, 4 * DEG * kA); tournerMonde(o, haut, cA * 8 * DEG * kA); } if (kV > 0.002) { tournerMonde(o, lateral, (tV ? 8 : 2) * DEG * kV * amp); tournerMonde(o, haut, (tV ? -cV * 9 : lV * 8) * DEG * kV * amp); } }
+    // (25/12) un demi-tour, un arrêt, un départ : son buste ne se couche pas au ras du sol, son bassin descend selon sa vitesse (elan.js)
+    const bB = debout && (!G || G.type === 'pivot') ? 1 : 0, bP = debout && (diag.etat === 'pivot' || diag.etat === 'arret') ? 1 : 0, vers = (x, b) => clamp((x ?? b) + clamp(b - (x ?? b), -dt / 0.12, dt / 0.05), 0, 1);
+    etat.kB = vers(etat.kB, bB); etat.kP = vers(etat.kP, bP); etat.vP = e.saut ? s : Math.max(s, (etat.vP ?? 0) - 4 * dt);
+    ctx.leve = etat.kP; ctx.lance = etat.vP;
+    if (etat.kB > 0.01) relever(etat.kB);
     const Cg = posture(e, W);
     if (Cg) {
       const k = Cg.envB * amp;
@@ -916,6 +921,16 @@ export function creerAnimateur(perso, { gardien = false, reduit = false, versMon
       A.bout.getWorldPosition(mainP); brasU[i].copy(lateral).multiplyScalar(sg * d);
       ik2(A.haut, A.milieu, A.bout, mainP.add(brasU[i]));
     }
+  }
+  const axeB = new THREE.Vector3();
+  /** Le buste trop couché se relève (elan.js, penche) : le bas du dos en prend la moitié, le milieu le reste. */
+  function relever(k) {
+    if (!os.hips || !os.neck || !os.spine || !os.spine1) return;
+    racine.updateMatrixWorld(true);
+    const h = os.hips.matrixWorld.elements, n = os.neck.matrixWorld.elements, x = n[12] - h[12], z = n[14] - h[14], l = Math.hypot(x, z), a = Math.atan2(l, n[13] - h[13]), t = (a - penche(a)) * k;
+    if (t < 0.003 || l < 1e-4) return;
+    axeB.set(z / l, 0, -x / l);
+    for (const o of [os.spine, os.spine1]) { tournerMonde(o, axeB, -0.55 * t); o.updateMatrixWorld(true); }
   }
   /** Les jambes, puis ce qui les suit : le maillot qu'on tire, la tête à part. ax, az : l'accélération (jeu). */
   function poserJambes(e, dt, W, ax, az) {
