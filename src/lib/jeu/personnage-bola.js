@@ -104,7 +104,8 @@ function traits(A, globe = false) {
       sculpter(p); { const k = lisse(-0.014 - p[1], 0, 0.034) * lisse(p[1], -0.120, -0.070) * lisse(0.030 - p[2], -0.03, 0.02); p[0] *= 1 - 0.10 * k; } // le cou plus fin que la mâchoire
       // (24/12, à côté de ses images) un sourire léger qui remonte la joue, l'œil plus grand, le nez plus fin, le front moins haut
       const jo = Math.exp(-(((X - 0.044) / 0.016) ** 2 + ((p[1] - 0.056) / 0.014) ** 2)) * av, nz = Math.exp(-((X / 0.026) ** 4 + ((p[1] - 0.058) / 0.026) ** 2)) * av;
-      p[1] += 0.0039 * coin + 0.0016 * jo + (p[1] - 0.0975) * 0.26 * o + 0.0014 * nz; p[0] += Math.sign(p[0]) * (0.0022 * coin + (X - 0.0338) * 0.09 * o) - p[0] * 0.10 * nz; p[2] += 0.0014 * jo - 0.0016 * nz; if (p[1] > 0.122) p[1] -= 0.10 * (p[1] - 0.122) * lisse(p[1], 0.122, 0.15); }
+      p[1] += 0.0039 * coin + 0.0016 * jo + (p[1] - 0.0975) * 0.26 * o + 0.0030 * nz; p[0] += Math.sign(p[0]) * (0.0022 * coin + (X - 0.0338) * 0.09 * o) - p[0] * 0.10 * nz; p[2] += 0.0014 * jo - 0.0016 * nz; if (p[1] > 0.122) p[1] -= 0.10 * (p[1] - 0.122) * lisse(p[1], 0.122, 0.15); }
+    if (A.photo && !globe) { const X = Math.abs(p[0]), l = lisse(p[2], 0.070, 0.090) * Math.exp(-((X / 0.024) ** 4 + ((p[1] - 0.0240) / 0.0120) ** 4)); p[1] += (p[1] - 0.0245) * 0.20 * l; p[2] += 0.0014 * l; } // (24/12) les lèvres pleines de ses images
     mesure?.(p); let [x, y, z] = p; const c = lisse(y, -0.075, -0.030); if (!c) return; const s = Math.sign(x), X0 = x, Y0 = y, Z0 = z;
     const boule = (cx, cy, cz, rx, ry, rz) => 1 - lisse(Math.hypot((Math.abs(x) - cx) / rx, (y - cy) / ry, (z - cz) / rz), 0.25, 1);
     let k = boule(0, 0.054, 0.120, 0.027, 0.034, 0.034); x *= 1 + 0.26 * A.nez * k; z += 0.0035 * A.nez * k; y -= 0.0018 * A.nez * k * lisse(0.06 - y, 0, 0.02);      // le nez
@@ -145,9 +146,9 @@ export function teteBola(base, A) {
   return memoire('t' + JSON.stringify([A.forme, A.joues, A.machoire, A.menton, A.nez, A.sourcils, A.levres, A.bouche, A.regard, A.oreilles, A.cheveux, A.barbe, A.lunettes, A.photo?.forme ?? A.portrait, A.photo?.haut, A.photo?.longue]), 60, () => {
     const t = traits(A), dans = (f) => (p) => { p[0] /= ECHELLE; p[1] = (p[1] - HAUT) / ECHELLE; p[2] = (p[2] - AVANT) / ECHELLE; f(p); p[0] *= ECHELLE; p[1] = p[1] * ECHELLE + HAUT; p[2] = p[2] * ECHELLE + AVANT; };
     const poser = (g, f = t) => repos(g, deformer(g, dans(f))), souder = (L) => (L.length > 1 ? mergeGeometries(L) : L[0]);
-    const S = base.sourcils, B = 14, bas = Array(B).fill(9), haut = Array(B).fill(-9), c = (x) => Math.min(B - 1, Math.floor(((Math.abs(x) / ECHELLE - 0.010) / 0.052) * B)), k = 1 + (A.sourcils >= 0 ? 0.55 : 0.42) * A.sourcils; // les sourcils : plus ou moins épais, autour de leur ligne
+    const S = base.sourcils, B = 14, bas = Array(B).fill(9), haut = Array(B).fill(-9), c = (x) => Math.min(B - 1, Math.floor(((Math.abs(x) / ECHELLE - 0.010) / 0.052) * B)), k = 1.10 + (A.sourcils >= 0 ? 0.55 : 0.42) * A.sourcils; // les sourcils : plus ou moins épais, autour de leur ligne
     for (let i = 0; i < S.attributes.position.count; i++) { const b = Math.max(0, c(S.attributes.position.getX(i))), y = (S.attributes.position.getY(i) - HAUT) / ECHELLE; bas[b] = Math.min(bas[b], y); haut[b] = Math.max(haut[b], y); }
-    const sourcils = poser(S, (p) => { const b = Math.max(0, c(p[0] * ECHELLE)); if (haut[b] > bas[b]) { const m = (bas[b] + haut[b]) / 2; p[1] = m + (p[1] - m) * k; } t(p); });
+    const sourcils = poser(S, (p) => { const b = Math.max(0, c(p[0] * ECHELLE)); if (haut[b] > bas[b]) { const m = (bas[b] + haut[b]) / 2; const u = b / (B - 1), droit = (bas[1] + haut[1]) / 2 * (1 - u) + (bas[B - 2] + haut[B - 2]) / 2 * u; p[1] = m + (p[1] - m) * k + (bas[1] < haut[1] && bas[B - 2] < haut[B - 2] ? 0.38 * (droit - m) : 0); } t(p); });
     const yeux = poser(base.yeux, traits(A, true)), oeil = [OEIL[0] * ECHELLE, OEIL[1] * ECHELLE + HAUT, OEIL[2] * ECHELLE + AVANT]; dans(traits(A, true))(oeil); yeux.userData = { oeil }; // (le centre du sien, autour duquel il tourne ; un objet neuf : clone() partage celui de la base)
     return {
       tete: poser(base.tete), yeux,
@@ -163,14 +164,16 @@ const EPAULE_X = 0.17, jambeX = (y) => 0.100 + 0.040 * lisse(0.85 - y, 0, 0.5);
  * (24/12, à côté de ses images) La silhouette d'un sportif, pour tous : la poitrine et le dos plus larges, la taille plus fine, l'avant-bras
  * plein près du coude et fin au poignet. Autour des os, comme la carrure : le corps et la tenue ensemble.
  */
+const DOIGTS_Z = [0.0195, -0.0095, -0.0345, -0.0582]; // l'axe de chaque doigt, bras en croix (corps.py, DOIGTS)
 function athlete(p) {
-  const s = Math.sign(p[0]), X = Math.abs(p[0]), y = p[1], g = (v, o, l) => Math.exp(-(((v - o) / l) ** 2));
+  const s = Math.sign(p[0]), X = Math.abs(p[0]), y = p[1], g = (v, o, l) => Math.exp(-(((v - o) / l) ** 2)), av = lisse(p[2], -0.05, 0.05), ar = 1 - av; // (av : du dos au ventre, sans marche sur la couture)
   if (y > 0.93 && X < 0.32) { // le buste
     const b = 1 - lisse(X, 0.17, 0.32), k = (0.060 * g(y, 1.335, 0.095) - 0.055 * g(y, 1.075, 0.085)) * lisse(y, 0.93, 0.99) * lisse(1.47 - y, 0, 0.05);
-    p[0] = s * (X + Math.min(X, 0.17) * k * b); p[2] = -0.02 + (p[2] + 0.02) * (1 + ((p[2] > 0 ? -0.11 : 0.055) * g(y, p[2] > 0 ? 1.27 : 1.32, 0.08) + (p[2] > 0 ? 0.02 : -0.045) * g(y, 1.06, 0.08)) * b * lisse(y, 0.93, 0.99)); }
+    p[0] = s * (X + Math.min(X, 0.17) * k * b); p[2] = -0.02 + (p[2] + 0.02) * (1 + (-0.11 * av * g(y, 1.27, 0.08) + 0.055 * ar * g(y, 1.32, 0.08) + (0.02 * av - 0.045 * ar) * g(y, 1.06, 0.08)) * b * lisse(y, 0.93, 0.99)); }
   if (y > 1.2 && X > 0.24) { // le bras : l'épaule et le biceps, l'avant-bras, le poignet
-    const k = 1 + 0.07 * g(X, 0.40, 0.05) + 0.11 * g(X, 0.535, 0.060) - 0.035 * g(X, 0.700, 0.040) - 0.17 * g(X, 0.762, 0.034); p[1] = 1.419 + (p[1] - 1.419) * k; p[2] = -0.037 + (p[2] + 0.037) * k; }
-  if (y < 0.95 && y > 0.6 && X < 0.32) p[2] = -0.012 + (p[2] + 0.012) * (1 - (p[2] > 0 ? 0.13 : 0.09) * g(y, 0.81, 0.075)); // le bassin : ni ventre ni fesses qui débordent du short
+    const k = 1 - 0.05 * lisse(X, 0.36, 0.44) * lisse(0.72 - X, 0, 0.06) + 0.05 * g(X, 0.40, 0.05) + 0.08 * g(X, 0.535, 0.060) - 0.035 * g(X, 0.700, 0.040) - 0.17 * g(X, 0.762, 0.034); p[1] = 1.419 + (p[1] - 1.419) * k; p[2] = -0.037 + (p[2] + 0.037) * k; }
+  if (X > 0.795 && y > 1.2) { let c = DOIGTS_Z[0]; for (const d of DOIGTS_Z) if (Math.abs(p[2] - d) < Math.abs(p[2] - c)) c = d; p[2] = c + (p[2] - c) * (1 - 0.14 * lisse(X, 0.800, 0.822)); } // les doigts : plus fins, un jour entre chacun
+  if (y < 0.95 && y > 0.6 && X < 0.32) p[2] = -0.012 + (p[2] + 0.012) * (1 - (0.09 + 0.04 * av) * g(y, 0.81, 0.075)); // le bassin : ni ventre ni fesses qui débordent du short
 }
 /** (24/12, « de la finesse ») Le short tombe droit devant : la lumière glisse d'une hanche à l'autre au lieu de dessiner deux bosses. */
 function devantDroit(g) {
