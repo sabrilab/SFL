@@ -185,7 +185,9 @@ const EPAULE_X = 0.17, jambeX = (y) => 0.100 + 0.040 * lisse(0.85 - y, 0, 0.5);
  */
 /** Le col vient près du cou, comme un vrai maillot : un seul geste, fondu dans les épaules. */
 function serrerCol(p) {
-  const r = Math.hypot(p[0], p[2] + 0.013), k = 0.11 * lisse(p[1], 1.40, 1.45) * (1 - lisse(r, 0.080, 0.135)); p[0] *= 1 - k; p[2] = -0.013 + (p[2] + 0.013) * (1 - k);
+  const r = Math.hypot(p[0], p[2] + 0.013), k = 0.15 * lisse(p[1], 1.40, 1.45) * (1 - lisse(r, 0.080, 0.135)); p[0] *= 1 - k; p[2] = -0.013 + (p[2] + 0.013) * (1 - k);
+  // (24/12, à côté de ses images) un V moins profond, et le col qui monte un peu contre le cou
+  const X = Math.abs(p[0]), av = lisse(p[2], -0.013, 0.022); p[1] += 0.026 * av * Math.max(0, 1 - Math.hypot(X, 0.003) / 0.068) * lisse(p[1], 1.34, 1.425) + 0.007 * (1 - lisse(r, 0.080, 0.125)) * lisse(p[1], 1.44, 1.48);
 }
 const DOIGTS_Z = [0.0195, -0.0095, -0.0345, -0.0582]; // l'axe de chaque doigt, bras en croix (corps.py, DOIGTS)
 function athlete(p) {
