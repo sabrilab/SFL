@@ -105,6 +105,9 @@ export function creerExpression(perso, graine = 1, versMonde3 = null) {
       case 'ciel': mele(age < 1.3 ? E.tendre : E.sourire, 1); break;
       case 'check': case 'applaudit': mele(moral < 0 ? E.pardon : E.sourire, moral < 0 ? 0.5 : 0.75); break;
       case 'appel': voix(age, 0.05, 3, 1); break;
+      // (23/12, la mi-temps, sim/pause.js) il lui parle, en trois phrases ; l'autre écoute, et répond d'un mot
+      case 'coteACote': mele(moral < 0 ? E.attention : E.sourire, moral < 0 ? 0.6 : 0.35); voix(age, 0.3, 5, 0.75); voix(age, 2.05, 2, 0.8); voix(age, 3.1, 4, 0.75); break;
+      case 'ecoute': mele(moral < 0 ? E.attention : E.sourire, moral < 0 ? 0.5 : age > 3 ? 0.65 : 0.25); voix(age, 2.85, 1, 0.6); voix(age, 3.7, 2, 0.6); break;
       case 'appelDevant': voix(age, 0.08, 2, 1); break;
       case 'montre': voix(age, 0.1, 2, 0.7); break;
       case 'crie': mele(E.colere, 0.5); voix(age, 0.05, 6, 1.15); break;
@@ -128,7 +131,7 @@ export function creerExpression(perso, graine = 1, versMonde3 = null) {
     S.T += dt; om = 16; C.fill(0); F.travers[0] = travers[0]; F.travers[1] = travers[1]; F.salon = salon;
     const s = Math.hypot(e.vx, e.vz), G = e.geste, K = e.corpsG, moral = e.moral ?? 0;
     // le fond : content, abattu, chez lui
-    if (e.salon) mele(salon, 1); else if (moral > 0) mele(E.sourire, 0.6); else if (moral < 0) mele(E.depit, 0.8);
+    if (e.salon) mele(salon, 1); else if (moral > 0) mele(E.sourire, 0.6 * moral); else if (moral < 0) mele(E.depit, -0.8 * moral);
     if (e.balle || e.vient || e.garde > 0.3 || (K && K.alerte > 0.5)) mele(E.attention, 0.75);
     // l'effort de la course monte vite et redescend lentement ; la bouche suit le souffle
     const court = borne((s - 3.4) / 3.6, 0, 1) * 0.75 + 0.5 * (e.las ?? 0);

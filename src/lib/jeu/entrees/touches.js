@@ -9,7 +9,8 @@
 // ○ récupérer du pied et prendre la balle libre) ; ce qu'il ne cite pas suit la disposition standard des jeux de foot
 // console (R1 + ○ enroulée, L2 + ○ extérieur, R1 + □ centre tendu, R1 + △ profondeur appuyée, L1 + ✕ une-deux, ○ puis
 // ✕ feinte de frappe, L2 protéger / contenir, L1 + R1 jongler, stick droit gestes ; depuis le 22/12, R3 tire un dribble au
-// hasard et la semelle passe à L2 + R3). Le clavier et le pouce
+// hasard et la semelle passe à L2 + R3 ; depuis le 23/12, R3 tenu et le stick droit vers un bord de l'écran font l'un des quatre
+// dribbles qu'on s'est choisis, entrees/prises.js, et le sombrero au stick est à L2). Le clavier et le pouce
 // suivent la même logique. Rien d'autre n'est repris de ces jeux : ni nom, ni visuel, ni menu.
 //
 // Une ligne : { id, partie ('attaque' | 'libre' | 'gestes' | 'defense' | 'jeu'), action, xbox, ps, clavier, pouce,
@@ -28,7 +29,8 @@
 // Le clavier : flèches = stick gauche, Maj = R2, D = ✕, Espace (ou E) = ○, S = □, F = △, Q = L1, R = R1, C = L2,
 // U = R3, 1 2 3 = la croix (la tactique : pressing haut, équilibre, bloc bas), H = le panneau des touches (bola-app#32,
 // lot C ; ni une touche de jeu, ni une prise de main pendant « IA contre IA »), I J K L = stick droit, relatives au joueur comme les gestes (I devant lui, K derrière, J sa gauche, L sa
-// droite ; deux touches enchaînées font un quart de cercle, trois un demi-cercle), Échap ou P = pause. (Ni Ctrl ni Alt :
+// droite ; deux touches enchaînées font un quart de cercle, trois un demi-cercle ; U tenu, le haut, le bas, la gauche et la droite
+// de l'écran, pour les quatre dribbles), Échap ou P = pause. (Ni Ctrl ni Alt :
 // Ctrl + W ferme l'onglet, Alt ouvre le menu.) D et Espace gardent la passe et la frappe de #27 ; en défense, S tacle et
 // Espace récupère (#27 : Espace tacle glissé, S tacle debout).
 // Le pouce : un doigt, le stick qui naît sous lui (courir, loin = sprint), toucher = passe (balle libre : la prendre ;
@@ -64,7 +66,7 @@ export const TOUCHES = [
   { id: 'profondeur', partie: 'attaque', action: 'Passe en profondeur', xbox: 'Y', ps: '△', clavier: 'F', pouce: '—', attendu: 'profondeur', geste: 'intérieur du pied dans la course du receveur', court: 'Profondeur', panneau: { attaque: 4 }, charge: true },
   { id: 'profondeurLobee', partie: 'attaque', action: 'Profondeur lobée', xbox: 'LB + Y', ps: 'L1 + △', clavier: 'Q + F', pouce: '—', attendu: 'profondeur', geste: 'pied sous la balle, petit lob par-dessus la défense', court: 'Profondeur lobée', panneau: { attaque: 4 }, charge: true },
   { id: 'profondeurTendue', partie: 'attaque', action: 'Profondeur appuyée', xbox: 'RB + Y', ps: 'R1 + △', clavier: 'R + F', pouce: '—', attendu: 'profondeur', geste: 'coup sec, balle rapide au sol', court: 'Profondeur appuyée', panneau: { attaque: 4 }, charge: true },
-  { id: 'dribble', partie: 'attaque', action: 'Dribble (au hasard, selon le moment)', xbox: 'R3', ps: 'R3', clavier: 'U', pouce: 'toucher à deux doigts', attendu: 'dribble', geste: 'un des dix-huit dribbles dessinés, du côté du stick', court: 'Dribble', panneau: { attaque: 9 } },
+  { id: 'dribble', partie: 'attaque', action: 'Dribble (au hasard, selon le moment)', xbox: 'R3', ps: 'R3', clavier: 'U', pouce: 'toucher à deux doigts', attendu: 'dribble', geste: 'un des dribbles dessinés, celui qui va avec le moment, du côté du stick', court: 'Dribble', panneau: { attaque: 9 } },
   { id: 'semelle', partie: 'attaque', action: 'Semelle', xbox: 'LT + R3', ps: 'L2 + R3', clavier: 'C + U', pouce: '—', attendu: 'semelle', geste: 'semelle posée sur la balle' },
   { id: 'jongle', partie: 'attaque', action: 'Jongler', xbox: 'LB + RB tenus', ps: 'L1 + R1 tenus', clavier: 'Q + R tenus', pouce: '—', attendu: 'jongle', geste: 'kick up répété' },
   { id: 'percee', partie: 'attaque', action: 'Percée (un cran d\'élan)', xbox: 'L3', ps: 'L3', clavier: 'V', pouce: '—', attendu: 'percee', geste: 'départ en force, épaule en avant' },
@@ -74,6 +76,8 @@ export const TOUCHES = [
   { id: 'reprise', partie: 'libre', action: 'Reprise de volée', xbox: 'B en l\'air', ps: '○ en l\'air', clavier: 'Espace en l\'air', pouce: 'coup sec', attendu: null, geste: 'volée, ciseau ou tête selon la hauteur', court: 'Reprise', panneau: { libre: 2 } },
   { id: 'changerA', partie: 'libre', action: 'Changer (vers le ballon)', xbox: 'LB', ps: 'L1', clavier: 'Q', pouce: 'automatique', attendu: 'changer', geste: null, court: 'Changer', panneau: { libre: 3 } },
   // ── gestes au stick droit (balle au pied) ──
+  // (23/12, Bola : « tu m'avais dit Sombrero, j'ai jamais vu comment faire ») les quatre qu'on a sous le pouce : prises.js
+  { id: 'prises', partie: 'gestes', action: 'Tes quatre dribbles', xbox: 'R3 + RS', ps: 'R3 + RS', clavier: 'U + I J K L', pouce: 'Sprint, glissé', attendu: 'dribble', geste: 'le dribble de cette direction (l\'écran « Dribbles » les change)', court: 'Tes dribbles', panneau: { attaque: 10 } },
   { id: 'crochet', partie: 'gestes', action: 'Crochet', xbox: 'RS ←/→', ps: 'RS ←/→', clavier: 'J / L', pouce: '2e doigt ←/→', attendu: 'crochet', geste: 'l\'appui se plante, l\'intérieur, l\'extérieur ou le talon coupe la balle' },
   { id: 'crochetCourt', partie: 'gestes', action: 'Crochet court', xbox: 'LT + RS ←/→', ps: 'L2 + RS ←/→', clavier: 'C + J / L', pouce: '—', attendu: 'crochet', geste: 'crochet serré de l\'extérieur' },
   { id: 'feinte', partie: 'gestes', action: 'Feinte de corps', xbox: 'RS ←/→ arrêté', ps: 'RS ←/→ arrêté', clavier: 'J / L arrêté', pouce: '2e doigt ←/→ arrêté', attendu: 'feinte', geste: 'esquive du buste' },
@@ -87,7 +91,7 @@ export const TOUCHES = [
   { id: 'tirerArriere', partie: 'gestes', action: 'Tirer en arrière', xbox: 'RS ↓ tenu', ps: 'RS ↓ tenu', clavier: 'K tenu', pouce: '2e doigt ↓ tenu', attendu: 'tirerArriere', geste: 'râteau de la semelle, ou Cruyff derrière la jambe' },
   { id: 'pousser', partie: 'gestes', action: 'Pousser devant', xbox: 'RS ↑', ps: 'RS ↑', clavier: 'I', pouce: '2e doigt ↑', attendu: 'pousser', geste: 'touche longue devant' },
   { id: 'petitPont', partie: 'gestes', action: 'Petit pont', xbox: 'RS ↑ collé', ps: 'RS ↑ collé', clavier: 'I collé', pouce: '2e doigt ↑ collé', attendu: 'petitPont', geste: 'balle entre les jambes' },
-  { id: 'sombrero', partie: 'gestes', action: 'Sombrero', xbox: 'R3 + RS ↑', ps: 'R3 + RS ↑', clavier: 'U + I', pouce: '—', attendu: 'sombrero', geste: 'balle levée au-dessus du défenseur, du pied ou des talons (arc-en-ciel)' },
+  { id: 'sombrero', partie: 'gestes', action: 'Sombrero', xbox: 'LT + RS ↑', ps: 'L2 + RS ↑', clavier: 'C + I', pouce: '—', attendu: 'sombrero', geste: 'balle levée au-dessus du défenseur, du pied ou des talons (arc-en-ciel)' },
   // ── défense ──
   { id: 'courirD', partie: 'defense', action: 'Courir, sprint', xbox: 'LS, RT tenu', ps: 'LS, R2 tenu', clavier: 'flèches, Maj', pouce: 'glisser', attendu: null, geste: null, court: 'Courir', panneau: { defense: 0 } },
   { id: 'changer', partie: 'defense', action: 'Changer (vers le ballon)', xbox: 'LB', ps: 'L1', clavier: 'Q', pouce: 'automatique', attendu: 'changer', geste: null, court: 'Changer', panneau: { defense: 3 } },

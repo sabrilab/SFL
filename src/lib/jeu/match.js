@@ -82,11 +82,13 @@ import { creerSynchro, sansAction, PAS_PAR_TOUR } from './reseau/synchro.js';
 import { PAS, BALLON, butDe } from './sim/constantes.js';
 import { FETE, FINS } from './sim/fete.js';
 import { FINAL } from './sim/final.js';
+import { PAUSE, milieuPause } from './sim/pause.js';
 import { porteur, ciblePasse } from './sim/gestes.js';
 import { ordonner, souffleDe } from './sim/effectif.js';
 import { intentionVide } from './sim/ia.js';
 import { temperament } from './sim/caractere.js';
 import { SCENARIOS } from './sim/scenarios.js';
+import { creerEcole } from './rendu/ecole-vue.js';
 import { regarder } from './rendu/regard.js';
 import { poserVisage } from './rendu/visage.js';
 import { VISAGE } from './visage-bola.js';
@@ -98,7 +100,7 @@ import { creerCommande, lireManette, intentionDe, oublier, enAttaque, modificate
 import { creerClavier, creerEtatClavier, etatDepuisTouches } from './entrees/clavier.js';
 import { creerTactile, etatTactile, relacher } from './entrees/tactile.js';
 import { creerLecteur, oublierLecteur, lireGesteStick } from './entrees/geste-stick.js';
-import { CHECK_TELE, ARBITRE_TELE, COUPE_TELE, creerCameraTele, majCameraTele, poserFoyer, duelPresDuBut, tailleBallon } from './rendu/camera.js';
+import { CHECK_TELE, ARBITRE_TELE, COUPE_TELE, PAUSE_TELE, creerCameraTele, majCameraTele, poserFoyer, duelPresDuBut, tailleBallon } from './rendu/camera.js';
 import { creerTampon, enregistrer, lireTampon, creerRalenti, armerRalenti, suivreRalenti, lancerRalenti, simGelee, passerRalenti, avancerRalenti, dureeRalenti, cameraPlan, viderTampon } from './rendu/ralenti.js';
 import { creerOmbres, creerMarques, creerFilet, creerImpacts } from './rendu/effets.js';
 import { creerCorpsACorps } from './rendu/corps-a-corps.js';
@@ -641,7 +643,7 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, equ
   manettes.surTouches = (marque) => surTouches(marque);
   manettes.surPanneau = () => surPanneau();
   let pause = false, pauseManette = false;
-  const poserPause = (v, parManette = false, distant = false) => { if (v === pause) return; if (v && !(m().phase === 'jeu' || m().phase === 'engagement')) return; pause = v; pauseManette = v && parManette; etat.pause = pause; signaler(); if (ligne && !distant) ligne.envoyer({ t: 'pause', v }); };
+  const poserPause = (v, parManette = false, distant = false) => { if (v === pause || ecole.ouverte) return; if (v && !(m().phase === 'jeu' || m().phase === 'engagement')) return; pause = v; pauseManette = v && parManette; etat.pause = pause; signaler(); if (ligne && !distant) ligne.envoyer({ t: 'pause', v }); };
   manettes.surPause = () => poserPause(!pause, true);
   // au clavier : Échap ou P met en pause et reprend (sans manette, rien d'autre ne le pourrait)
   const clavierPause = (e) => { if (e.repeat) return; if (e.key === 'Escape' || e.key === 'p' || e.key === 'P') poserPause(!pause); };
@@ -687,9 +689,9 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, equ
   const dernierePasse = [null, null];
   // (17/12) d'où est partie la dernière frappe : le plan de la frappe du ralenti se pose derrière elle
   let dernierTir = null;
-  let numAnnonce = 0, tAnnonce = -1e9;
+  let numAnnonce = 0, tAnnonce = -1e9, dribbleFait = null; // { j, nom, t } : un défenseur vient de se faire prendre par celui qu'on tient
   const annoncer = (a, ecart) => {
-    if (banc.auto && !demo) return;
+    if ((banc.auto && !demo) || ecole.ouverte) return;
     const t = performance.now() / 1000;
     if (ecart && t - tAnnonce < ecart) return;
     tAnnonce = t; etat.annonce = { ...a, n: ++numAnnonce }; signaler();
@@ -710,7 +712,14 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, equ
   const trace = creerTrace(6); // (la course du ballon, pour les ralentis)
   let derniereSeconde = -1;
   let phaseVue = 'attente'; // (15/12) la phase vue à l'image d'avant (le sifflet du coup d'envoi au city)
-  let scene = null; // un scénario de capture en cours (sim/scenarios.js)
+  let scene = null; // un scénario de capture en cours (sim/scenarios.js), ou la leçon de l'écran « Dribbles »
+  // (23/12) l'écran « Dribbles » : ton joueur montre un dribble sur le terrain de l'accueil (rendu/ecole-vue.js) ; pour la page, le match est
+  // toujours en attente
+  const ecole = creerEcole({
+    neuf: (g, presents) => { const M = mondeNeuf(g, false, presents); demarrerMonde(M, { intro: false }); M.evts.length = 0; return M; },
+    montrer: (M, L) => { afficherMonde(M); scene = L; tousSautent = true; },
+    dire: (v) => { etat.ecole = v; signaler(); },
+  });
 
   // ── le pouce → l'intention des Noirs ──
   const entree = { dx: 0, dz: 0, allure: 0, sprint: 0, action: null, regard: null, contenir: false, protege: false, charge: false };
@@ -896,6 +905,8 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, equ
           if (eqDe(e.j) != null) { fait.arrets[eqDe(e.j)]++; if (e.type !== 'capte' || e.tir) annoncer({ type: 'arret', j: e.j, e: eqDe(e.j) }, 9); } break;
         case 'tacleBalle': case 'tacleJambes': if (e.type === 'tacleBalle' && eqDe(e.j) != null) fait.reprises[eqDe(e.j)]++; secouer(eqDe(e.j), EFFETS.tacle(), 14); break;
         case 'chute': if (joue(e.j)) secouer(eqDe(e.j), EFFETS.chute(), 22); break;
+        // (24/12, Bola : « on doit voir vraiment que le dribble a fonctionné quand il est bien fait ») le tien : il est pris
+        case 'trompe': case 'petitPont': if (joue(e.j) && (e.type === 'trompe' || e.passe)) { dribbleFait = { j: e.j, nom: e.nom ?? 'petitPont', t: M.t }; secouer(eqDe(e.j), EFFETS.percee(), 14); } break;
         case 'epauleTouche': for (const i of [e.a, e.b]) if (joue(i) && eq[eqDe(i)]) manettes.vibrer(eqDe(i), EFFETS.touche()); break;
         case 'epaule': for (const i of [e.a, e.b]) if (joue(i) && eq[eqDe(i)]) manettes.vibrer(eqDe(i), EFFETS.epaule()); break;
         case 'poteau': annoncer({ type: 'poteau', j: e.j ?? null, e: eqDe(e.j) }, 6); if (!banc.auto) { for (const k of [0, 1]) if (eq[k]) manettes.vibrer(k, EFFETS.poteau()); if (!eq[moi] && M.humains[moi]) vibrer(12); } grosseAction(e.force > 7); break;
@@ -935,6 +946,12 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, equ
         default: break;
       }
     }
+    // (24/12) une demi-seconde plus tard il a toujours la balle : la languette du score dit lequel c'était
+    if (dribbleFait && (M.t < dribbleFait.t || M.t - dribbleFait.t > 0.55)) {
+      const { j, nom, t } = dribbleFait, b = M.balle;
+      if (M.t >= t && M.phase === 'jeu' && (b.possesseur === j || (b.possesseur == null && b.recepteur === j)) && M.humains[eqDe(j)]) annoncer({ type: 'dribble', nom, j, e: eqDe(j) }, 2.5);
+      dribbleFait = null;
+    }
     // le son (rendu/son.js) : ce que la simulation vient de faire ; coupé au banc qui fait jouer l'IA seule
     if (!banc.auto && M.evts.length) {
       planSons(M.evts, M, sons); if (arbitre) for (const x of sons) if (x.s === 'sifflet') x.retard = SIFFLE; // (23/12 : le temps qu'il porte le sifflet à la bouche)
@@ -972,6 +989,7 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, equ
   }
 
   function majEtat() {
+    if (ecole.ouverte) return;
     const M = m();
     // (23/12) au coup de sifflet final, les derniers plans d'abord (sim/final.js) : pour la page, c'est « sifflet » ; « fin » vient avec le score
     const phase = finaleDe(M) ? 'sifflet' : M.phase, changePhase = etat.phase !== phase;
@@ -1102,6 +1120,9 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, equ
   // (23/12) les plans de la fin du match (sim/final.js) : finVue, celle dont on a vu le score ; tousSautent, sous le volet, chacun a repris sa place
   let finVue = null, finVolet = null, finApres = null, planFin = null, tousSautent = false;
   const finaleDe = (M) => (M.phase === 'fin' && M.final && M.final !== finVue && !scene && !cam.fixe && !ar.actif && !renderer.xr.isPresenting ? M.final : null);
+  // (23/12) la mi-temps filmée de près (sim/pause.js), tant qu'elle dure ; ensuite, son tableau (page.tsx)
+  let pauseVue = null;
+  const pauseDe = (M) => (M.phase === 'mitemps' && M.mitemps && !M.mitemps.fini && !reduit && !scene && !cam.fixe && !ar.actif && !renderer.xr.isPresenting ? M.mitemps : null);
   function suivreFin(M) {
     const T = M.phase === 'fin' ? M.final : null;
     if (T?.fini && finVolet !== T && finaleDe(M)) { finVolet = T; if (!gele) sousLeVolet(() => { finVue = T; majEtat(); }); }
@@ -1111,10 +1132,11 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, equ
   function suivreCoupe(M) {
     const C = M.coupe && M.phase === 'jeu' && M.t >= M.coupe.de && !reduit && !cam.fixe && !ar.actif ? M.coupe : null;
     const tS = siffle ? M.t - siffle.t0 : -1, A = !C && tS >= ARBITRE_TELE.de && tS < ARBITRE_TELE.a && M.phase === 'jeu' && !!M.arret && !reduit && !cam.fixe && !ar.actif;
-    if ((coupeVue && !C) || (arbitreVu && !A)) raccord = true;
+    const P = pauseDe(M);
+    if ((coupeVue && !C) || (arbitreVu && !A) || (pauseVue && !P)) raccord = true;
     if (siffle && (arbitreVu ? !A : tS < 0 || tS > ARBITRE_TELE.a)) siffle = null;
-    coupeVue = C; arbitreVu = A;
-    if (etat.coupe !== (!!C || A)) { etat.coupe = !!C || A; signaler(); }
+    coupeVue = C; arbitreVu = A; pauseVue = P;
+    const de = !!C || A || !!P; if (etat.coupe !== de) { etat.coupe = de; signaler(); }
   }
   function poserTout(dt) {
     const M = m(), bc = boucleSim;
@@ -1224,7 +1246,7 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, equ
   /** (lot C) Les repères : le chevron du joueur tenu de chaque équipe humaine, le receveur d'une passe, la jauge, le
    *  numéro de manette (deux humains), la flèche au sol de la charge. */
   function majReperes(M, dt) {
-    const visibleJeu = !banc.auto && !demo && !coupeVue && !arbitreVu && (M.phase === 'jeu' || M.phase === 'engagement');
+    const visibleJeu = !banc.auto && !demo && !ecole.prete && !coupeVue && !arbitreVu && (M.phase === 'jeu' || M.phase === 'engagement');
     // une taille constante à l'écran : sprites sans perspective, l'échelle est en « mètres à 1 m » (px × 2 tan(fov/2) / h)
     const u = (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2)) / Math.max(1, ch);
     const eq = manettes.equipes(), deux = !!(M.humains[0] && M.humains[1]);
@@ -1309,8 +1331,8 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, equ
     }
   }
 
-  /** Le milieu des deux du check (sim/final.js), et sa vitesse. */
-  const deuxVus = { x: 0, z: 0, cap: 0, vx: 0, vz: 0 };
+  /** Le milieu des deux du check (sim/final.js), ou de ceux de la mi-temps (sim/pause.js), et sa vitesse. */
+  const deuxVus = { x: 0, z: 0, cap: 0, vx: 0, vz: 0 }, milieuVu = { x: 0, z: 0 };
   function entreEux(P) {
     const A = vus[P.a].interp, B = vus[P.b].interp, a = m().joueurs[P.a].v, b = m().joueurs[P.b].v;
     deuxVus.x = (A.x + B.x) / 2; deuxVus.z = (A.z + B.z) / 2; deuxVus.cap = A.cap; deuxVus.vx = (a.x + b.x) / 2; deuxVus.vz = (a.z + b.z) / 2;
@@ -1320,6 +1342,11 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, equ
     const M = m();
     const salon = vitrineActive(); if (lumiereDecor) pl.scene.userData.lumiere = salon ? lumiereSalon : lumiereDecor;
     if (salon) { cameraVitrine(); return; }
+    if (ecole.prete) {
+      ecole.cadrer(vus, Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2), camera.aspect, dt, cam.pos, cam.regard);
+      versMonde(cam.pos, camera.position); camera.lookAt(versMonde(cam.regard, w)); flou.force = 0;
+      return;
+    }
     flou.force = 0; flou.rayon = 0.0045;
     // le banc peut poser la caméra (plan serré, immobile pendant la pose : aucun tremblement)
     if (cam.fixe) {
@@ -1331,25 +1358,31 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, equ
     }
     const ph = M.phase;
     // (après la ligne, la caméra de la télé reste 0,6 s sur le but ; puis celle de la fête attend le buteur au bout de sa course :
-    // sim/fete.js, rendu/camera.js ; un buteur encore au sol se relève d'abord, filmé de près)
+    // sim/fete.js, rendu/camera.js)
+    // (23/12) un buteur encore au sol (ciseau, retourné, tête plongeante) : la télé glisse vers lui et se resserre pendant qu'il se relève,
+    // puis la coupe le prend de face, lancé vers la caméra. Avant, un gros plan d'une demi-seconde, dans son dos, derrière deux défenseurs
     // (23/12) la fin du match, plan par plan (sim/final.js) : la télé quitte la balle pour les gagnants, la fête de la vedette, puis le check
-    const T = finaleDe(M), check = T?.plan === 'check' ? T.paires[0] : null;
-    const F = ph === 'but' ? M.fete : null, fete = T ? (T.plan === 'fete' ? M.fete : null) : F && F.t > FETE.coupe && F.etape >= 1 ? F : null;
+    // (23/12) la mi-temps (sim/pause.js) : la télé va vers ton joueur et celui qui le rejoint, puis recule devant eux
+    const T = finaleDe(M), check = T?.plan === 'check' ? T.paires[0] : null, Pa = pauseVue, marche = Pa?.plan === 'marche' ? Pa : null;
+    const F = ph === 'but' ? M.fete : null, fete = T ? (T.plan === 'fete' ? M.fete : null) : F && F.t > FETE.coupe && (F.etape > 1 || (F.etape === 1 && F.tE > 0.28)) ? F : null; // (tE : il a fini de se tourner)
     // (23/12) un plan de coupe (sim/coupe.js) : la caméra de la fête, plus près, sur celui qui vient de manquer, ou sur le gardien
-    const C = coupeVue, sujet = C ? C.j : T ? M.fete?.j ?? T.paires?.[0]?.a ?? placeDe(moi) : ph === 'but' && cam.buteur != null ? cam.buteur : placeDe(moi);
-    const face = ph === 'intro' || (ph === 'fin' && T?.plan !== 'tele') || ph === 'attente' || !!C || !!fete || (!!F && F.t > FETE.coupe + 0.3) || arbitreVu;
+    const C = coupeVue, sujet = C ? C.j : marche ? marche.a : T ? M.fete?.j ?? T.paires?.[0]?.a ?? placeDe(moi) : ph === 'but' && cam.buteur != null ? cam.buteur : placeDe(moi);
+    const face = ph === 'intro' || (ph === 'fin' && T?.plan !== 'tele') || ph === 'attente' || !!C || !!marche || !!fete || (!!F && F.t > FETE.auSol) || arbitreVu, releve = F && !face && F.etape < 1 && F.t > FETE.coupe - 0.2 ? vus[F.j].interp : null;
     const Ar = arbitreVu ? arbitre.vu : null; // (23/12) l'arbitre, qui siffle et montre
     // la caméra de la télé (rendu/camera.js : elle anticipe la balle, par un ressort critique ; aucun tremblement)
     const b = M.balle;
     const E = entreeCam;
     E.fov0 = cw > ch ? 34 : 60;
     E.large = cw > ch; E.petit = cw > ch && ch <= 500; E.px = cw; E.tactile = tactile.actif; E.fov = tele.fov ? E.fov0 : camera.fov; E.aspect = camera.aspect; E.intro = ph === 'intro' || ph === 'attente';
-    E.celebre = check ? entreEux(check) : Ar ?? (face ? vus[sujet].interp : null);
-    E.raccord = (raccord && ph === 'jeu' && !face) || (!!T && T.plan !== planFin); raccord = false; planFin = T?.plan ?? null;
+    E.celebre = check || marche ? entreEux(check ?? marche) : Ar ?? (face ? vus[sujet].interp : null);
+    E.raccord = (raccord && (ph === 'jeu' || ph === 'mitemps') && !face) || (!!T && T.plan !== planFin); raccord = false; planFin = T?.plan ?? null;
     E.bassin = ph === 'but' && face && cam.buteur != null ? w.setFromMatrixPosition(vus[cam.buteur].perso.os.hips.matrixWorld).y : null;
     E.balle.x = bInterp.x; E.balle.y = bInterp.y; E.balle.z = bInterp.z; E.balle.vx = b.v.x; E.balle.vz = b.v.z;
     E.zBut = b.tir ? butDe(1 - b.tir.e) : ph === 'but' && M.butEquipe != null ? butDe(1 - M.butEquipe) : null;
+    if (releve) { E.balle.x = releve.x; E.balle.y = 0; E.balle.z = releve.z; E.balle.vx = E.balle.vz = 0; E.zBut = null; }
+    E.pres = releve ? 0.6 : null;
     if (T?.plan === 'tele') { const V = vus[sujet].interp; E.balle.x = V.x; E.balle.y = 0; E.balle.z = V.z; E.balle.vx = E.balle.vz = 0; E.zBut = null; }
+    if (Pa && !marche) { const V = entreEux(Pa); E.balle.x = V.x; E.balle.y = 0; E.balle.z = V.z; E.balle.vx = E.balle.vz = 0; E.zBut = null; }
     E.fete = null; feteVue.cadre = null;
     if (C) {
       const v = M.joueurs[C.j].v, s = miroir ? -1 : 1;
@@ -1374,6 +1407,11 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, equ
       const s = miroir ? -1 : 1;
       feteVue.x = check.cx * s; feteVue.z = check.cz * s; feteVue.fx = check.x * s; feteVue.fz = check.z * s; feteVue.h = FINAL.h; feteVue.cote = check.cote;
       feteVue.haut = Math.max(teteY(check.a), teteY(check.b)) + 0.27; feteVue.t = reduit ? -1 : T.tP - 0.4; feteVue.cadre = CHECK_TELE; E.fete = feteVue;
+    }
+    if (marche) { // (elle recule d'un trait, à l'instant affiché : leurs pas ne la secouent pas)
+      const s = miroir ? -1 : 1, Q = milieuPause(marche, instantAffiche(boucleSim), milieuVu);
+      feteVue.fx = Q.x * s; feteVue.fz = Q.z * s; feteVue.x = (Q.x + Math.sin(marche.cam) * PAUSE.d) * s; feteVue.z = (Q.z + Math.cos(marche.cam) * PAUSE.d) * s; feteVue.h = PAUSE.h; feteVue.cote = -marche.g;
+      feteVue.haut = Math.max(teteY(marche.a), teteY(marche.b)) + 0.27; feteVue.t = marche.tP - 0.6; feteVue.cadre = PAUSE_TELE; E.fete = feteVue;
     }
     // (15/12, en ligne) l'invité : la caméra est calculée dans le repère « vu » (le jeu retourné), voir poserMiroir
     if (miroir) {
@@ -1403,7 +1441,7 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, equ
     majCameraTele(tele, E, dt);
     { const f = tele.fov ?? E.fov0; if ((tele.fov || zoomee) && Math.abs(camera.fov - f) > 0.005) { camera.fov = f; camera.updateProjectionMatrix(); } zoomee = !!tele.fov; }
     // (pendant la fête, ses partenaires sont autour de lui : seul celui qui passe sous le nez de la caméra s'efface)
-    if (face && ph !== 'intro' && !reduit) degagerVue(tele.pos, E.celebre, filme, sens, (fete || C || check) && !Ar ? 1.7 : Infinity);
+    if (face && ph !== 'intro' && !reduit) degagerVue(tele.pos, E.celebre, filme, sens, (fete || C || check || marche) && !Ar ? 1.7 : Infinity);
     cam.pos.set(tele.pos.x, tele.pos.y, tele.pos.z); cam.regard.set(tele.regard.x, tele.regard.y, tele.regard.z);
     cam.recul = tele.recul;
     // (23/12) la barrière du côté de la caméra s'efface autour d'un ballon bas joué contre elle (plateau-hippodrome.js, effacer)
@@ -1428,7 +1466,7 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, equ
     // (22/12) un joueur filmé en pied (la présentation, le but, la fin) : le décor se floute derrière lui à mesure que la caméra
     // arrive, et redevient net quand elle repart
     flouT = tele.coupe ? (face ? 1 : 0) : flouT + ((face ? 1 : 0) - flouT) * (1 - Math.exp(-dt * 6));
-    if (face) flouQui = check ? entreEux(check) : Ar ?? vus[sujet].interp;
+    if (face) flouQui = check || marche ? entreEux(check ?? marche) : Ar ?? vus[sujet].interp;
     if (flouQui && flouT > 0.02) { const d = camera.position.distanceTo(versMondeJeu({ x: flouQui.x, y: 1.2, z: flouQui.z }, w)); flou.force = flouT * clamp((9 - d) / 3.5, 0, 1); flou.net = d + 0.7; }
   }
   // (22/12) le flou d'arrière-plan (rendu/image.js) : l'accueil, un joueur filmé en pied et les ralentis ; jamais en jeu
@@ -1554,20 +1592,20 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, equ
   // passer le ralenti : un toucher (la page), A / ✕ (manettes.js), Entrée, Espace, D ou Échap
   const clavierRalenti = (e) => {
     if (e.repeat) return;
-    if ((simGelee(RL) || m().phase === 'but' || coupeVue || arbitreVu || finaleDe(m())) && ['Enter', ' ', 'd', 'D', 'Escape'].includes(e.key)) passer();
+    if ((simGelee(RL) || m().phase === 'but' || coupeVue || arbitreVu || pauseVue || finaleDe(m())) && ['Enter', ' ', 'd', 'D', 'Escape'].includes(e.key)) passer();
     // (la mi-temps se termine de même ; pas quand un bouton de la page a le focus, il a déjà sa réponse)
     else if (m().phase === 'mitemps' && (e.key === 'Enter' || e.key === ' ') && !e.target?.closest?.('button')) ordre({ pret: true });
   };
   // (15/12, en ligne) passer le ralenti le passe aussi chez l'autre : personne n'attend l'autre devant une image figée
   // (23/12) la fête du but se passe de même (sim/fete.js, passerFete) : le ralenti suit ; un second toucher le passe aussi. Et le plan
-  // de coupe (sim/coupe.js), qu'une touche de jeu passe déjà, et les plans de la fin (sim/final.js) : le score tout de suite
+  // de coupe (sim/coupe.js), qu'une touche de jeu passe déjà, la mi-temps (sim/pause.js) et les plans de la fin (sim/final.js) : le score tout de suite
   function passer(distant = false) {
     if (simGelee(RL)) { sousLeVolet(() => passerRalenti(RL)); if (ligne && !distant) ligne.envoyer({ t: 'passer' }); return; }
     if (arbitreVu && !distant) siffle.t0 = -99; // (la télé revient à la balle)
-    if (!distant && !demo && (m().phase === 'but' || coupeVue || finaleDe(m())) && m().humains[moi]) ordre({ passer: true });
+    if (!distant && !demo && (m().phase === 'but' || coupeVue || pauseVue || finaleDe(m())) && m().humains[moi]) ordre({ passer: true });
   }
   addEventListener('keydown', clavierRalenti);
-  manettes.surPasser = () => { if (m().phase === 'mitemps') ordre({ pret: true }); else passer(); };
+  manettes.surPasser = () => { if (m().phase === 'mitemps' && !pauseVue) ordre({ pret: true }); else passer(); };
 
   // ── la qualité adaptative : d'abord la définition (0,7 au plus bas), puis, si les images restent lentes, le halo,
   // puis les fibres du gazon et les flashs, puis les sièges vides ; tout revient quand les images redeviennent rapides ──
@@ -1658,6 +1696,7 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, equ
     // (le banc qui fixe le pas des images, banc.pas, fixe aussi celui du ralenti : des captures au plan près)
     if (simGelee(RL)) { son.foule(0.3); lireRalenti(banc.pas > 0 ? banc.pas : dtReel); return; }
     if (ralentiFin > 0) { ralentiFin -= dtReel; if (ralentiFin <= 0) ralenti = 1; }
+    if (ecole.ouverte) ralenti = ecole.image(dtReel);
     let dtJeu = dtReel * ralenti;
     if (!gele) {
       if (banc.pas > 0) { avancerPas(boucleSim, Math.max(1, Math.round(banc.pas / PAS)), lireEntrees); dtJeu = banc.pas; }
@@ -1696,7 +1735,7 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, equ
     poserTout(dtJeu);
     portraits.prendre();
     if (figurants) figurants.maj(dtJeu, balle.getWorldPosition(vFigurants));
-    arbitre?.maj(dtJeu, m(), balle.position, arbitreVu ? null : camera);
+    arbitre?.montrer(!ecole.prete); if (!ecole.prete) arbitre?.maj(dtJeu, m(), balle.position, arbitreVu ? null : camera);
     peindreEcran(`${etat.noirs}-${etat.blancs}-${horlogeTexte(etat.reste)}`, etat.noirs, etat.blancs, horlogeTexte(etat.reste));
     majCamera(Math.max(dtJeu, 1 / 120));
     if (banc.rendu && !sauter) dessiner(performance.now() / 1000);
@@ -1731,20 +1770,27 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, equ
   signaler();
 
   let ligneVoulue = false; // le monde qui vient est celui d'une partie en ligne
-  /** Un nouveau monde (graine), avec ou sans humain (banc.auto). */
-  function nouveauMonde(g = graine, { auto = banc.auto, presents = null } = {}) {
-    graine = g;
-    monde0 = creerMonde({ graine: g, duree, humains: auto ? [false, false] : [true, false], aides: auto ? [0, 0] : [1, 0], presents, tactiques: banc.auto || presents ? null : tactiquesTirees, ...reglesMatch() });
-    boucleSim = creerBoucle(monde0); boucleSim.note = (M) => trace.noter(M);
-    // (22/12) la composition choisie au salon revient à chaque match ; en ligne, elle part vers l'autre appareil (lancerEnLigne)
-    ordresALire.length = ordresPartis.length = 0;
-    if (!ligneVoulue) for (const e of [0, 1]) if (choisie[e]) for (const o of ordresVers(choisie[e])) ordonner(monde0, e, o);
+  function mondeNeuf(g, auto, presents) {
+    return creerMonde({ graine: g, duree, humains: auto ? [false, false] : [true, false], aides: auto ? [0, 0] : [1, 0], presents, tactiques: banc.auto || presents ? null : tactiquesTirees, ...reglesMatch() });
+  }
+  /** Ce monde-là à l'écran : chacun reprend son corps, et ce que l'affichage gardait de l'ancien est oublié. */
+  function afficherMonde(M) {
+    monde0 = M; boucleSim = creerBoucle(monde0); boucleSim.note = (q) => trace.noter(q);
     monde0.evts.length = 0; changes[0] = changes[1] = null;
     majFiches(); poserCorps();
     banc.stats = monde0.stats;
     ralenti = 1; ralentiFin = 0; cam.buteur = null; scene = null;
     if (simGelee(RL)) finirRalenti();
     RL.etat = 'direct'; viderTampon(tampon); trace.vider(); marques.vider(); filet?.vider(); impacts.vider();
+  }
+  /** Un nouveau monde (graine), avec ou sans humain (banc.auto). */
+  function nouveauMonde(g = graine, { auto = banc.auto, presents = null } = {}) {
+    graine = g; ecole.oublier();
+    const M = mondeNeuf(g, auto, presents);
+    // (22/12) la composition choisie au salon revient à chaque match ; en ligne, elle part vers l'autre appareil (lancerEnLigne)
+    ordresALire.length = ordresPartis.length = 0;
+    if (!ligneVoulue) for (const e of [0, 1]) if (choisie[e]) for (const o of ordresVers(choisie[e])) ordonner(M, e, o);
+    afficherMonde(M);
     return monde0;
   }
 
@@ -1813,6 +1859,14 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, equ
     },
     /** (15/12) l'accueil en salon : { equipe, pote } (ton camp, ton pote est-il là), ou null pour l'ancien accueil */
     vitrine(o) { vitrine = o ? { equipe: o.equipe === 1 ? 1 : 0, pote: !!o.pote } : null; if (!vitrine && etat.plus) { etat.plus = null; signaler(); } },
+    /** (23/12) l'écran « Dribbles » : ton joueur montre celui-là, en boucle ; zone { x, y, l, h } : la part libre de l'écran. null : l'accueil
+     *  revient. Faux si un match est en cours ou vient de finir : il reste à l'écran, sans démonstration. */
+    ecole(nom, zone) {
+      if (!nom) { if (ecole.ouverte) { nouveauMonde(graine); tousSautent = true; majEtat(); signaler(); } return false; }
+      if (!ecole.ouverte && (m().phase !== 'attente' || ar.actif)) return false;
+      ecole.montrer(nom, vitrine?.equipe ?? moi, zone);
+      return true;
+    },
     /** (bola-app#32, lot B) « IA contre IA » : depuis l'attente ou la fin, un nouveau match ; en pause, l'IA prend les deux
      *  équipes du match en cours (et la pause se lève). Une manette, une touche ou un toucher reprend la main. */
     demo() {
@@ -1871,7 +1925,7 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, equ
     compo, ordre, equipes: changerEquipes,
     etiquette(o) {
       const M = m(), T = finaleDe(M), P = T?.plan === 'check' ? T.paires[0] : null;
-      const j = etat.ralenti ? RL.info?.j : M.phase === 'but' ? cam.buteur : coupeVue ? coupeVue.j : P ? (P.b === placeDe(moi) ? P.b : P.a) : T?.plan === 'fete' ? M.fete?.j : null;
+      const j = etat.ralenti ? RL.info?.j : M.phase === 'but' ? cam.buteur : coupeVue ? coupeVue.j : pauseVue?.plan === 'marche' ? pauseVue.a : P ? (P.b === placeDe(moi) ? P.b : P.a) : T?.plan === 'fete' ? M.fete?.j : null;
       const R0 = j != null ? vus[j]?.perso.racine : null;
       o.on = false;
       if (!R0 || !R0.visible || ar.actif) return o;
@@ -1899,7 +1953,7 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, equ
     jaugeTactile: () => (tactileJoue() ? cmdTactile.p : 0),
     // banc d'essai (?banc) : l'état, la graine, des pas exacts, l'empreinte, les scénarios de capture
     _test: {
-      etat, banc, reperes, fleches, pouce, manettes, clavier, cmdClavier, tactile, cmdTactile, arbitre, loin,
+      etat, banc, reperes, fleches, pouce, manettes, clavier, cmdClavier, tactile, cmdTactile, arbitre, loin, ecole,
       get pause() { return pause; },
       get demo() { return demo; },
       get monde() { return m(); },

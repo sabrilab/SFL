@@ -22,11 +22,10 @@ import { atan2, cos, hypot, sin, exp } from './maths.js';
 import { clamp, enrouler, lancerGeste, finirGeste, libre } from './corps.js';
 import { annoncer, phasePied } from './foulee.js';
 import { porteur, rouler, vitesseTouche, balleApres, hauteurApres, annulerTouche, chasser } from './gestes.js';
-import { desequilibrer } from './contacts.js';
 import { copierBalle, creerBalle, pasBalle, viser as lancerVers } from './ballon.js';
-import { FIGURES, courbe, allureFigure, planifier, corriger, auPlan, vuDuCorps, duDepart, versDepart, sortieDe } from './figures.js';
-import { demanderPont, devantLui, ouvreBientot } from './pont.js';
-import { USURE } from './usure.js';
+import { FIGURES, courbe, allureFigure, planifier, corriger, auPlan, vuDuCorps, duDepart, versDepart, sortieDe, parDessous } from './figures.js';
+import { demanderGrandPont, demanderPont, devantLui, grandPontPossible, ouvreBientot } from './pont.js';
+import { credule, juger, leurrer, lire, partFaux, REACTIONS } from './elimine.js';
 
 const ATTENTE = 0.42;   // s : au plus, entre la commande et le départ du geste
 const PORTEE = 0.92;    // m : au-delà, au contact, le pied n'atteint plus le ballon : le geste s'arrête
@@ -63,7 +62,7 @@ function axe(j, b, F, c) {
  * R reçoit de quoi le lancer.
  */
 function essayer(m, j, F, c, vers, R, allure = 1, ouvre = 0) {
-  const b = m.balle, T = F.touches[0], h0 = axe(j, b, F, c), sn = sin(h0), cs = cos(h0);
+  R.j = j.i; const b = m.balle, T = F.touches[0], h0 = axe(j, b, F, c), sn = sin(h0), cs = cos(h0);
   R.F = F; R.c = c; R.vers = vers; R.x0 = j.p.x; R.z0 = j.p.z; R.h0 = h0; R.allure = allure; R.ouvre = ouvre;
   R.vz = Math.max(0, j.v.x * sn + j.v.z * cs); R.vx = c * (j.v.x * cs - j.v.z * sn); R.s0 = allure * R.vz;
   const av = vers == null ? null : c * enrouler(vers - h0);
@@ -93,10 +92,12 @@ function grille(F) {
 }
 /**
  * La place : le geste R joué d'avance contre le défenseur o ; renvoie à combien de lui (m) passent, au plus près, le ballon et le
- * corps. Le corps suit sa fiche, le ballon va d'une touche à l'autre ; o garde sa course et la corrige vers le ballon, puis freine
- * quand la feinte le prend (tromper), et repart.
+ * corps. Le corps suit sa fiche, le ballon va d'une touche à l'autre ; o garde sa course et la corrige vers le ballon ; si la feinte
+ * le prend (elimine.js), il part du mauvais côté, et ne revient qu'ensuite.
  */
 const VIRE = 7, FREINE = 13;
+/** Ce que vaut la feinte d'un geste (1 : un passement) : un double passement ou une roulette en valent un peu plus. */
+const forceDe = (F) => (F.trompe ? 1 + 0.35 * (F.trompe.plante - 0.45) : 1);
 function place(m, R, o) {
   const F = R.F, G = grille(F), b = m.balle, s = allureFigure(R.s0), sn = sin(R.h0), cs = cos(R.h0), T = F.touches, Tr = F.trompe;
   let x = 0, z = 0; const ex = R.ex, ez = R.ez, t0 = T[0].t, so = sin(R.out), co = cos(R.out);
@@ -112,8 +113,8 @@ function place(m, R, o) {
     eB.x = G.x[i] + (G.x[i + 1] - G.x[i]) * u + ca * px + sa * pz; eB.z = G.z[i] + (G.z[i + 1] - G.z[i]) * u - sa * px + ca * pz;
   };
   versDepart(R, o.p.x, o.p.z, eA);
-  let ox = eA.x, oz = eA.z, vx = R.c * (o.v.x * cs - o.v.z * sn), vz = o.v.x * sn + o.v.z * cs, plante = o.plante, pire = 9;
-  const vmax = Math.max(3, hypot(vx, vz)), cru = o.trompeNom === F.nom && m.t - o.trompeT < 4 ? 0.35 : 1;
+  let ox = eA.x, oz = eA.z, vx = R.c * (o.v.x * cs - o.v.z * sn), vz = o.v.x * sn + o.v.z * cs, plante = o.plante, pire = 9, pris = -1;
+  const vmax = Math.max(3, hypot(vx, vz));
   versDepart(R, b.p.x, b.p.z, eA);
   let ax = eA.x, az = eA.z, ta = 0, k = 0, tb = t0, V = T[0].ici; vu(tb, V[0], V[1]);
   let bx = eB.x, bz = eB.z;
@@ -128,10 +129,16 @@ function place(m, R, o) {
     const u = tb > ta ? (t - ta) / (tb - ta) : 1, px = ax + (bx - ax) * u, pz = az + (bz - az) * u, dx = px - ox, dz = pz - oz, d = hypot(dx, dz);
     // (le corps entre eux deux : il ne voit plus le ballon)
     const cx = G.x[i] - ox, cz = G.z[i] - oz, dc = hypot(cx, cz), cache = d > dc && dx * cx + dz * cz > 0.85 * d * dc ? 0.35 : 0;
-    pire = k && T[Math.min(k, T.length) - 1].leve ? Math.min(pire, dc + 0.15) : Math.min(pire, d + cache, dc + 0.15); // (levé, il lui passe au-dessus)
-    if (Tr && Math.abs(t - Tr.t) < H / 2 && dc < Tr.rayon && -cz > 0.2 * dc - (F.nom === 'roulette' ? 9 : 0)) plante = Math.max(plante, Tr.plante * cru);
+    const Tk = k ? T[Math.min(k, T.length) - 1] : null;
+    pire = Tk?.leve ? Math.min(pire, dc + 0.15) : Math.min(pire, d + cache + (Tk?.monte ? 0.25 : 0), dc + 0.15); // (levé, il lui passe au-dessus ; ou au-dessus du pied)
+    if (Tr && Math.abs(t - Tr.t) < H / 2 && -cz > 0.2 * dc - (F.nom === 'roulette' ? 9 : 0)) {
+      // (23/12 : la feinte, telle qu'il la lira à cet endroit et à cette allure ; éliminé, il part de l'autre côté et ne revient qu'ensuite)
+      const bx1 = i ? (G.x[i + 1] - G.x[i]) / H : 0, bz1 = i ? (G.z[i + 1] - G.z[i]) / H : s, va = (vx * cx + vz * cz) / (dc || 1), w = juger(lire(m, m.joueurs[R.j], o, F.nom, forceDe(F), d, va - (bx1 * cx + bz1 * cz) / (dc || 1), va, -vx));
+      if (w === 'elimine') pris = t; else if (w) plante = Math.max(plante, 0.3);
+    }
     const v = hypot(vx, vz);
-    if (plante > 0) { plante -= H; const f = v > 0.6 ? Math.max(0.6, v - FREINE * H) / v : 1; vx *= f; vz *= f; }
+    if (pris >= 0 && t - pris < REACTIONS.contrepied.revient) { vx = -partFaux(t - pris); vz *= 0.9; }
+    else if (plante > 0) { plante -= H; const f = v > 0.6 ? Math.max(0.6, v - FREINE * H) / v : 1; vx *= f; vz *= f; }
     else { vx += (dx / (d || 1)) * VIRE * H; vz += (dz / (d || 1)) * VIRE * H; const w = hypot(vx, vz); if (w > vmax) { vx *= vmax / w; vz *= vmax / w; } }
     ox += vx * H; oz += vz * H;
   }
@@ -181,21 +188,31 @@ const R0 = {};
 const LANCE = { virgule: 'derriere', derriere: 'roulette', retrait: 'roule' };
 // (23/12) ce que le stick droit demande par son genre, et les dessins qui y répondent
 const GENRES = { crochet: ['crochet', 'crochetExt', 'crochetTalon'], crochetCourt: ['crochetExt', 'crochet'], tirerArriere: ['rateau', 'cruyff'], sombrero: ['sombrero', 'arcEnCiel'] };
-/** L'arc-en-ciel lui prend une seconde, le dos tourné à la balle : il lui faut de la place, et ne pas courir. */
-const arcPossible = (s, D) => s < FIGURES.arcEnCiel.vmax && (!D.o || (D.d > 1.2 && D.d < 3.8));
+/**
+ * L'arc-en-ciel : il ne court pas, et quand le ballon quitte son talon, 0,66 s plus tard et un bon mètre plus loin, il reste de la place
+ * jusqu'à celui qu'il lobe (23/12 : parti trop près, ils finissaient poitrine contre poitrine ; de près, c'est le sombrero).
+ */
+function arcPossible(j, s, D) {
+  if (s >= FIGURES.arcEnCiel.vmax) return false;
+  if (!D.o) return true;
+  const o = D.o, vient = -(o.v.x * (o.p.x - j.p.x) + o.v.z * (o.p.z - j.p.z)) / D.d, reste = D.d - 0.97 - 0.22 * s - 0.66 * clamp(vient, -1, 6);
+  return reste > 0.95 && reste < 3;
+}
 
 /**
  * Demande une figure (son nom, ou 'dribble' : au hasard), vers (dx, dz) (0, 0 : pas de direction). Elle part tout de suite si
- * tout y est, sinon elle se prépare (pasDribble). Faux si le ballon n'est pas à lui.
+ * tout y est, sinon elle se prépare (pasDribble). juste : celle-là et pas une autre, il freine s'il le faut (23/12 : un dribble demandé par
+ * son nom, entrees/prises.js). Faux si le ballon n'est pas à lui.
  */
-export function demanderFigure(m, j, nom, dx = 0, dz = 0) {
+export function demanderFigure(m, j, nom, dx = 0, dz = 0, juste = false) {
   const b = m.balle, s = hypot(j.v.x, j.v.z);
   if (!libre(j) || porteur(m) !== j || b.p.y > 0.6 || hypot(b.p.x - j.p.x, b.p.z - j.p.z) > 2.2) return false;
   const vers = hypot(dx, dz) > 0.2 ? atan2(dx, dz) : null;
   annulerTouche(m, j); j.tp = null;
   if (nom === 'dribble') nom = choisirDribble(m, j, vers);
-  if (nom === 'pont') return demanderPont(m, j);
-  while (s > (FIGURES[nom].vmax ?? 99) && LANCE[nom]) nom = LANCE[nom]; // (trop lancé pour s'arrêter : le même genre de geste, en courant)
+  if (nom === 'pont') return demanderPont(m, j) || demanderGrandPont(m, j); // (23/12) trop loin de lui pour ses jambes : à côté ; personne : devant
+  if (nom === 'grandPont') return demanderGrandPont(m, j);
+  if (!juste) while (s > (FIGURES[nom].vmax ?? 99) && LANCE[nom]) nom = LANCE[nom]; // (trop lancé pour s'arrêter : le même genre de geste, en courant)
   j.prepa = { nom, t0: m.t, vers, c: cote(j, vers) };
   pasDribble(m, j);
   return true;
@@ -206,7 +223,7 @@ export function demanderGeste(m, j, genre, dx = 0, dz = 0) {
   let nom = noms[0], prix = Infinity;
   for (const n of noms) {
     const F = FIGURES[n], deja = j.derniers?.indexOf(n) ?? -1;
-    if (s < (F.vmin ?? 0) || (n === 'arcEnCiel' && !arcPossible(s, D))) continue;
+    if (s < (F.vmin ?? 0) || (n === 'arcEnCiel' && !arcPossible(j, s, D))) continue;
     const p = (c ? unCote(m, j, F, c, vers, D.o, R0) : deuxCotes(m, j, F, R0)) + Math.max(0, s - (F.vmax ?? 99)) + (deja < 0 ? 0 : deja === 0 ? 1.2 : 0.4);
     if (p < prix) { prix = p; nom = n; }
   }
@@ -270,10 +287,11 @@ function lancer(m, j, R) {
   m.ev('dribble', { j: j.i, nom: F.nom, cote: R.c });
 }
 
-// (23/12) net : à quelle hauteur il passe au moins au-dessus du défenseur (m) ; vu : jusqu'où il en cherche un ; derriere : à combien de lui
-// il retombe (essayés dans cet ordre) ; plus : en combien de temps de plus ou de moins ; cote : de combien il est décalé du côté où le joueur
-// le contourne ; plante, sourd : le défenseur le regarde passer, puis se retourne ; reprend : à partir d'où il peut le reprendre (part du vol)
-const LEVE = { net: 2.1, vu: 4.4, derriere: [1.2, 1.5, 0.95, 1.9, 2.3, 2.7], plus: [0, 0.12, -0.1], cote: 0.6, plante: 0.5, sourd: 0.85, reprend: 0.62 }, eL = { x: 0, y: 0, z: 0, vol: 1, o: null };
+// (23/12) net : à tant du défenseur (m, + : derrière lui), il passe au moins à telle hauteur : sa poitrine et sa tête sont dessous ; rase : ce qui
+// peut manquer, en tout ; vu : jusqu'où il en cherche un ; derriere : à combien de lui il retombe (essayés dans cet ordre) ; plus : en combien de
+// temps de plus ou de moins ; cote : de combien il est décalé du côté où le joueur le contourne ; sourd : le défenseur le regarde passer, puis se
+// retourne ; reprend : à partir d'où il peut le reprendre (part du vol)
+const LEVE = { net: [[-0.32, 1.62], [-0.2, 1.86], [-0.08, 1.93], [0.32, 1.94]], vu: 4.4, derriere: [2.6, 2.3, 2.9, 1.9, 1.5, 1.2, 0.95], plus: [0.12, 0, 0.22, -0.1, 0.36], cote: 0.6, sourd: 0.85, reprend: 0.62, rase: 0.06 }, eL = { x: 0, y: 0, z: 0, vol: 1, o: null, passe: true };
 /**
  * Un ballon levé depuis (x, y, z) (T.leve : { vol, haut } il est à « haut » m de l'herbe au bout de « vol » s) : il passe au-dessus du
  * défenseur qu'il a devant lui, hors de portée de sa tête, et retombe derrière (à « loin » m de lui si possible, 1,2 sinon), du côté où il
@@ -285,17 +303,18 @@ function ouLever(m, j, D, T, x, y, z, out) {
   let o = null, dist = 0, ux = sin(a), uz = cos(a);
   for (const q of m.joueurs) {
     if (q.e === j.e || q.absent || q.mode === 'sol') continue;
-    const rx = q.p.x + 0.3 * q.v.x - x, rz = q.p.z + 0.3 * q.v.z - z, d = hypot(rx, rz);
+    const rx = q.p.x + 0.12 * q.v.x - x, rz = q.p.z + 0.12 * q.v.z - z, d = hypot(rx, rz); // (pris, il s'arrête presque tout de suite)
     if (d > 0.3 && d < LEVE.vu && rx * sn + rz * cs > 0.72 * d && (!o || d < dist)) { o = q; dist = d; ux = rx / d; uz = rz / d; }
   }
-  const court = 2.4 + 0.85 * s * vol, bx = BX - 0.6, bz = LB - 0.8, k0 = o ? LEVE.cote * D.c : 0; let bon = Infinity;
+  const court = 3.2 + 0.85 * s * vol, bx = BX - 0.6, bz = LB - 0.8, k0 = o ? LEVE.cote * D.c : 0; let bon = Infinity;
   for (const p of LEVE.plus) for (const w of o ? LEVE.derriere : [0]) {
     const h = vol + p, L = o ? dist + w : Math.max(T.leve.mini ?? 1.9, s + (T.leve.plus ?? 0.4)) * h, vh = L / h, vy = (haut - y) / h + (G * h) / 2;
     const px = x + ux * L + uz * k0, pz = z + uz * L - ux * k0;
-    let cout = 2 * Math.abs(p) + (o ? 0.5 * Math.abs(w - (T.leve.loin ?? 1.2)) : 0) + 2 * Math.max(0, L - court) + 3 * (Math.max(0, Math.abs(px) - bx) + Math.max(0, Math.abs(pz) - bz));
-    if (o) for (const e of [-0.28, 0.28]) { const q = Math.max(0, (dist + e) / vh); cout += 6 * Math.max(0, LEVE.net - (y + vy * q - 0.5 * G * q * q)); }
+    let cout = 1.2 * Math.abs(p) + (o ? 0.5 * Math.abs(w - (T.leve.loin ?? 1.2)) : 0) + 2 * Math.max(0, L - court) + 3 * (Math.max(0, Math.abs(px) - bx) + Math.max(0, Math.abs(pz) - bz));
+    let bas = 0; if (o) for (const [e, H0] of LEVE.net) { const q = Math.max(0, (dist + e) / vh); bas += Math.max(0, H0 - (y + vy * q - 0.5 * G * q * q)); }
+    cout += 6 * bas + (bas < LEVE.rase ? 0 : 1.5);
     for (const q of m.joueurs) if (q.e !== j.e && !q.absent && q !== o && q.mode !== 'sol') cout += 1.5 * Math.max(0, 1.7 - hypot(q.p.x + 0.4 * q.v.x - px, q.p.z + 0.4 * q.v.z - pz)); // (pas dans les pieds d'un autre)
-    if (cout < bon) { bon = cout; out.x = clamp(px, -bx, bx); out.z = clamp(pz, -bz, bz); out.y = haut; out.vol = h; out.o = o; }
+    if (cout < bon) { bon = cout; out.x = clamp(px, -bx, bx); out.z = clamp(pz, -bz, bz); out.y = haut; out.vol = h; out.o = o; out.passe = bas < LEVE.rase; }
   }
   return out;
 }
@@ -308,10 +327,14 @@ function lever(m, j, D, T) {
   // (il court dessous, en contournant celui qu'il vient de lober : pont.js, sousElle)
   const q = eL.o, rx = (q ? q.p.x : eL.x) - b.p.x, rz = (q ? q.p.z : eL.z) - b.p.z, L = hypot(rx, rz) || 1;
   j.pont = { o: q ? q.i : null, c: D.c, ux: rx / L, uz: rz / L, t: m.t, non: 0, leve: true };
+  // (23/12 : celui qu'il lobe, s'il est pris, lève la tête, recule et se retourne ; les autres regardent passer le ballon un instant)
   for (const o of m.joueurs) {
-    if (o.e === j.e || o.gardien || o.absent || o.mode !== 'loco') continue;
+    if (o.e === j.e || o.gardien || o.absent || (o.mode !== 'loco' && o.mode !== 'frein')) continue;
     const rx = o.p.x - j.p.x, rz = o.p.z - j.p.z, d = hypot(rx, rz);
-    if (o === q || (d < 3.2 && rx * sn + rz * cs > 0.2 * d)) { const k = credule(m, j, o); o.plante = Math.max(o.plante, LEVE.plante * k); o.recup = Math.max(o.recup, LEVE.sourd * k); }
+    if (o !== q && !(d < 3.2 && rx * sn + rz * cs > 0.2 * d)) continue;
+    if (o === q && !eL.passe) continue; // (trop près : elle lui arrive dans la tête, il n'a plus qu'à la prendre)
+    o.recup = Math.max(o.recup, LEVE.sourd * credule(m, j, o));
+    if (o === q) leurrer(m, j, [o], D.nom, forceDe(D.F), D.c, D.h0); else o.plante = Math.max(o.plante, 0.3);
   }
   m.ev('sombrero', { j: j.i, nom: D.nom });
 }
@@ -351,25 +374,17 @@ function viser(m, j, D, t, T, x, z, vx, vz, out) {
 }
 
 /**
- * À quel point o croit au geste de j (1 : comme tout le monde) : son équipe (m.force, 1,45 au plus dur), la ruse de l'un (DRI),
- * la lecture de l'autre (DEF). Les dribbles, le crochet, le sombrero et la feinte de frappe (monde.js) passent tous par là.
+ * Ce que le geste fait à celui qui est en face (23/12) : au bon moment, il part du mauvais côté et il est éliminé ; à moitié, il fait un
+ * faux pas ; trop tôt, trop tard ou deux fois de suite, il ne s'y laisse pas prendre (elimine.js). Un second défenseur derrière lui ne
+ * fait qu'un faux pas.
  */
-export function credule(m, j, o) { return clamp(1.6 - 0.6 * m.force[o.e], 0.6, 1.15) * j.k.ruse * o.k.lecture * (1 - USURE.dribble * j.usure); }
-
-/** Ce que le geste fait à ceux qui y croient : ils partent du mauvais côté, plantés un instant ; pas deux fois au même geste. */
 function tromper(m, j, D) {
-  const T = D.F.trompe, h = D.h0, sn = sin(h), cs = cos(h);
-  let n = 0;
-  for (const o of m.joueurs) {
-    if (o.e === j.e || o.gardien || o.absent || (o.mode !== 'loco' && o.mode !== 'frein')) continue;
+  const sn = sin(D.h0), cs = cos(D.h0);
+  leurrer(m, j, m.joueurs.filter((o) => {
+    if (o.e === j.e || o.gardien || o.absent || (o.mode !== 'loco' && o.mode !== 'frein')) return false;
     const rx = o.p.x - j.p.x, rz = o.p.z - j.p.z, d = hypot(rx, rz);
-    if (d > T.rayon || (rx * sn + rz * cs < 0.2 * d && D.nom !== 'roulette')) continue;
-    const deja = o.trompeNom === D.nom && m.t - o.trompeT < 4, mefiant = m.t - (o.trompeT ?? -9) < 3 ? 0.65 : 1;
-    o.trompeNom = D.nom; o.trompeT = m.t;
-    o.plante = Math.max(o.plante, T.plante * (deja ? 0.35 : mefiant) * credule(m, j, o));
-    if (!deja) { desequilibrer(m, o, T.des, { x: -D.c * cs, z: D.c * sn }); n++; }
-  }
-  if (n) m.ev('trompe', { j: j.i, n, nom: D.nom });
+    return d < 4.6 && (rx * sn + rz * cs > 0.2 * d || (D.nom === 'roulette' && d < 1.6));
+  }), D.nom, forceDe(D.F), D.c, D.h0);
 }
 
 /**
@@ -390,7 +405,7 @@ export function pasFigure(m, j) {
       const dv = hypot(b.v.x, b.v.z), ralenti = dv > 0.1 ? Math.max(0, 1 - (BALLON.muRoule * G * h) / dv) : 0;
       viser(m, j, D, t, T, x, z, b.v.x * ralenti, b.v.z * ralenti, eV);
       // (levé, ou roulé le long de la jambe : le pied vient de derrière et de dessous, quelle que soit l'allure du ballon)
-      const dessous = T.leve || T.guide; let ix = dessous ? eV.x : eV.x - b.v.x * ralenti, iz = dessous ? eV.z : eV.z - b.v.z * ralenti; const L = hypot(ix, iz) || 1; ix /= L; iz /= L;
+      const dessous = parDessous(T); let ix = dessous ? eV.x : eV.x - b.v.x * ralenti, iz = dessous ? eV.z : eV.z - b.v.z * ralenti; const L = hypot(ix, iz) || 1; ix /= L; iz /= L;
       const y = b.p.y > 0.2 ? hauteurApres(b, h) : b.p.y;
       if (D.dit !== D.k) { D.dit = D.k; annoncer(j, m.t + h, pied, T.surface, x, y, z, ix, iz, eV.x, eV.z); j.ct.tient = T.tient ?? 0; }
       else { const c = j.ct; c.t = m.t + h; c.x = x; c.y = y; c.z = z; c.dx = ix; c.dz = iz; c.vx = eV.x; c.vz = eV.z; }
@@ -405,7 +420,7 @@ export function pasFigure(m, j) {
     viser(m, j, D, t, T, b.p.x, b.p.z, b.v.x, b.v.z, eV);
     D.tenu = { x0: b.v.x, z0: b.v.z, x1: eV.x, z1: eV.z, t0: t };
     let ix = eV.x - b.v.x, iz = eV.z - b.v.z, dv = hypot(ix, iz) || 1; ix /= dv; iz /= dv;
-    if (T.leve) { D.tenu.y0 = b.v.y; D.tenu.y1 = eV.y; const L = hypot(eV.x, eV.z) || 1; ix = eV.x / L; iz = eV.z / L; dv = hypot(dv, eV.y - b.v.y); }
+    if (T.leve || T.monte) { D.tenu.y0 = b.v.y; D.tenu.y1 = T.monte ?? eV.y; const L = hypot(eV.x, eV.z) || 1; ix = eV.x / L; iz = eV.z / L; dv = hypot(dv, D.tenu.y1 - b.v.y); }
     if (T.guide) {
       auPlan(D.plan, t, eC); duDepart(D, eC.x, eC.z, eB); D.guide = { x: b.p.x, z: b.p.z, x0: j.p.x - eB.x, z0: j.p.z - eB.z, ox: 0, oz: 0 }; ix = eV.x; iz = eV.z; dv = 1.5;
     }
@@ -421,7 +436,7 @@ export function pasFigure(m, j) {
     b.v.x = clamp((eG.x - b.p.x) / PAS, -9, 9); b.v.y = clamp((eG.y - b.p.y) / PAS, -9, 9); b.v.z = clamp((eG.z - b.p.z) / PAS, -9, 9); b.w.y = b.w.z = b.w.x = 0; b.sol = false;
   } else {
     b.v.x = K.x0 + (K.x1 - K.x0) * k; b.v.z = K.z0 + (K.z1 - K.z0) * k;
-    if (T.leve) { b.v.y = K.y0 + (K.y1 - K.y0) * k; b.w.x *= 0.7; b.w.y *= 0.7; b.w.z *= 0.7; b.sol = false; }
+    if (T.leve || T.monte) { b.v.y = K.y0 + (K.y1 - K.y0) * k; b.w.x *= 0.7; b.w.y *= 0.7; b.w.z *= 0.7; b.sol = false; }
     else { b.v.y = Math.min(0, b.v.y); rouler(b); if (T.surface === 'semelle') b.w.y = 0; }
   }
   if (t < T.t + (T.tient ?? 0) + PAS) { j.ct.x = b.p.x; j.ct.y = b.p.y; j.ct.z = b.p.z; }
@@ -470,11 +485,14 @@ export function choisirDribble(m, j, vers = null) {
   const s = hypot(j.v.x, j.v.z), D = devant(m, j), c = cote(j, vers);
   const a = vers == null ? 0 : Math.abs(enrouler(vers - D.h)) * (180 / Math.PI), pres = D.d < 2.4, loin = D.d > 4.5;
   const vire = vers == null ? (pres ? 0.8 : 0.3) : a < 35 ? 0.3 : a < 130 ? 0.8 + 2.4 * clamp((a - 40) / 45, 0, 1) : 0.6, dos = a > 125 ? 4 : 0;
-  const rx = D.o ? Math.abs(D.lat) / D.d : 1, leve = D.d > 0.9 && D.d < 3.5 && rx < 0.55 && a < 70 && !D.o.gardien ? 0.6 * j.k.ruse * j.k.ruse : 0;
+  const rx = D.o ? Math.abs(D.lat) / D.d : 1, leve = D.d > 0.9 && D.d < 4.6 && rx < 0.55 && a < 70 && !D.o.gardien ? 0.6 * j.k.ruse * j.k.ruse : 0;
+  // (23/12) une jambe se tend vers la balle, ou va le faire : la louche passe par-dessus
+  const louche = !D.o || D.d > 2.6 || a > 85 ? 0 : D.o.g?.type === 'tacleDebout' ? 3 : D.o._ten?.pousse && m.t < D.o._ten.jusque ? 2 : 0.6;
   const P = s > 2.2
-    ? { passement: loin ? 1.3 : 1, passement2: pres ? 0.4 : 1.1, croqueta: pres ? 1.7 : 0.9, elastico: pres ? 1.5 : 0.8, roule: 0.8, feinteCorps: pres ? 1.2 : 0.8, roulette: pres ? 1.6 : 0.45, derriere: a > 60 ? 5 : 0.4, retrait: a > 60 ? 3 : 0.4, crochet: vire, crochetExt: a < 115 ? vire : 0.4, crochetTalon: 0.8 * vire, rateau: dos, cruyff: dos }
-    : { retrait: 1.1, derriere: a > 45 ? 1.4 : 0.7, pianote: pres ? 0.3 : 0.9, passement: 0.7, elastico: 0.9, roule: 0.8, feinteCorps: 0.7, croqueta: 0.7, roulette: pres ? 0.9 : 0.3, virgule: a > 95 ? 4 : 0, crochet: 0.7 * vire, crochetExt: a < 115 ? 0.7 * vire : 0.3, rateau: dos };
-  P.sombrero = leve; P.arcEnCiel = D.d > 1.2 ? 0.8 * leve : 0;
+    ? { passement: loin ? 1.3 : 1, passement2: pres ? 0.4 : 1.1, croqueta: pres ? 1.7 : 0.9, elastico: pres ? 1.5 : 0.8, roule: 0.8, feinteCorps: pres ? 1.2 : 0.8, roulette: pres ? 1.6 : 0.45, derriere: a > 60 ? 5 : 0.4, retrait: a > 60 ? 3 : 0.4, crochet: vire, crochetExt: a < 115 ? vire : 0.4, crochetTalon: 0.8 * vire, rateau: dos, cruyff: dos,
+      arretDepart: a < 50 ? (pres ? 0.8 : 1) : 0, talonTalon: a < 50 ? 0.9 : 0, louche }
+    : { retrait: 1.1, derriere: a > 45 ? 1.4 : 0.7, pianote: pres ? 0.3 : 0.9, passement: 0.7, elastico: 0.9, roule: 0.8, feinteCorps: 0.7, croqueta: 0.7, roulette: pres ? 0.9 : 0.3, virgule: a > 95 ? 4 : 0, crochet: 0.7 * vire, crochetExt: a < 115 ? 0.7 * vire : 0.3, rateau: dos, louche };
+  P.sombrero = D.d < 3.5 ? leve : 0; P.arcEnCiel = leve && arcPossible(j, s, D) ? 0.8 * leve : 0;
   let total = 0;
   const noms = Object.keys(P);
   for (const n of noms) {
@@ -489,6 +507,9 @@ export function choisirDribble(m, j, vers = null) {
   // (22/12) quelqu'un devant lui, dont les jambes s'ouvrent : le petit pont, une fois sur deux ou trois (sim/pont.js)
   const o = a < 50 && hypot(m.balle.p.x - j.p.x, m.balle.p.z - j.p.z) < 1 ? devantLui(m, j) : null, dejaPont = j.derniers?.indexOf('pont') ?? -1;
   if (o && ouvreBientot(m, j, o) < 0.3) { P.pont = Math.max(0.5, 0.7 * total) * (dejaPont < 0 ? 1 : dejaPont === 0 ? 0.15 : 0.5); total += P.pont; noms.push('pont'); }
+  // (23/12) lancé, un défenseur devant et de la place derrière lui : le grand pont
+  const og = s > 3 && a < 60 && hypot(m.balle.p.x - j.p.x, m.balle.p.z - j.p.z) < 1 ? grandPontPossible(m, j) : null, dejaG = j.derniers?.indexOf('grandPont') ?? -1;
+  if (og) { P.grandPont = Math.max(0.3, 0.3 * total) * (dejaG < 0 ? 1 : dejaG === 0 ? 0.05 : 0.4); total += P.grandPont; noms.push('grandPont'); }
   let u = m.rng.dribbles.u() * total;
   for (const n of noms) { u -= P[n]; if (u <= 0) return n; }
   return noms[0];

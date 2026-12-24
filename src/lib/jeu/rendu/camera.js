@@ -91,7 +91,7 @@ export function tailleBallon(l, h) {
  */
 const FENETRES = {
   paysageDoigt: { ballon: { x: 0.78, xb: 0.45, haut: 0.8, bas: -0.24 }, chute: { x: 0.82, xb: 0.42, haut: 0.84, bas: -0.5 }, moi: { x: 0.9, xb: 0.62, haut: 0.86, bas: -0.74 } },
-  paysage: { ballon: { x: 0.84, xb: 0.8, haut: 0.82, bas: -0.74 }, chute: { x: 0.86, xb: 0.86, haut: 0.84, bas: -0.78 }, moi: { x: 0.92, xb: 0.92, haut: 0.88, bas: -0.86 } },
+  paysage: { ballon: { x: 0.84, xb: 0.8, haut: 0.82, bas: -0.46 }, chute: { x: 0.86, xb: 0.86, haut: 0.84, bas: -0.78 }, moi: { x: 0.92, xb: 0.92, haut: 0.88, bas: -0.86 } },
   portrait: { ballon: { x: 0.76, xb: 0.76, haut: 0.7, bas: -0.42 }, chute: { x: 0.8, xb: 0.8, haut: 0.76, bas: -0.46 }, moi: { x: 0.88, xb: 0.88, haut: 0.8, bas: -0.5 } },
 };
 const RECUL = 1.32; // la caméra recule au plus d'un tiers pour tenir tout le monde
@@ -109,6 +109,11 @@ export const FETE_TELE = { w: 8, wZoom: 3.4, large: { voit: 3.1, serre: 15, tete
 export const COUPE_TELE = { large: { voit: 1.95, serre: 12, tete: 0.62 }, debout: { voit: 2.75, serre: 20, tete: 0.4 }, avance: 0.07, tourne: 0.09, tiers: 0.236 };
 /** (23/12) Le cadre du check, au coup de sifflet final (sim/final.js) : deux joueurs de trois quarts, au milieu, sous le tableau et le nom ; au téléphone tenu droit, de plus loin pour les avoir tous les deux. */
 export const CHECK_TELE = { large: { voit: 2.05, serre: 14, tete: 0.44 }, debout: { voit: 3.3, serre: 24, tete: 0.4 }, avance: 0.09, tourne: 0.13, tiers: 0 };
+/**
+ * (23/12) La mi-temps (sim/pause.js) : deux partenaires marchent vers elle, elle recule devant eux du même pas. En largeur, eux au nombre d'or,
+ * et le troisième de l'autre côté, derrière ; debout, eux au milieu.
+ */
+export const PAUSE_TELE = { large: { voit: 2.3, serre: 13, tete: 0.52 }, debout: { voit: 3.5, serre: 24, tete: 0.4 }, avance: 0.1, tourne: 0.07, tiers: 0.236 };
 /**
  * (23/12) L'arbitre qui siffle un coup franc (rendu/arbitre.js) : de quand à quand après la faute (s ; le coup franc se joue au plus tôt à 1,2 s :
  * sim/constantes.js), et le cadre : à la taille, le bras tendu dans l'image ; au téléphone tenu droit, de plus loin.
@@ -216,11 +221,11 @@ export function poserFoyer(c, x, z) { c.f.x = x; c.f.z = z; c.f.xv = 0; c.f.zv =
 /**
  * Une image. E : { phase, phaseT, butPause, balle {x,y,z,vx,vz}, zBut (le but visé par une frappe, ou null),
  * large (paysage), petit (un téléphone tenu en largeur), px (la largeur de l'écran, en points), tactile (les commandes au doigt sont à l'écran), fov (degrés, vertical), aspect, celebre {x,z,cap} (le joueur filmé en pied, ou null : plan de la télé),
- * autres (la place des autres joueurs [{ x, z }], ou null : la caméra d'un visage évite de les avoir devant elle), intro (plan de l'intro et de l'attente), duel (un porteur pressé près d'un but), moi { x, z, part } (le joueur que le seul
+ * autres (la place des autres joueurs [{ x, z }], ou null : la caméra d'un visage évite de les avoir devant elle), intro (plan de l'intro et de l'attente), duel (un porteur pressé près d'un but), pres (la part de sa distance où se resserrer, ou null : le buteur qui se relève), moi { x, z, part } (le joueur que le seul
  * humain tient, ou null ; part, 0 à 1 : ce qu'il compte), chute { x, z } (là où une balle en l'air retombe, ou null), fond { x, z } (balle arrêtée : là où ses partenaires attendent, ou null) }.
  * fete : la caméra de la fête du but, ou null { x, z, h (sa place), y (la hauteur visée quand il s'arrête), fx, fz (là où il finit), t (depuis
  * qu'il finit sa course, en s, négatif avant), cote (±1) } ; celebre porte alors aussi sa vitesse (vx, vz). (23/12) Pour un plan de
- * coupe, la même, avec cadre : COUPE_TELE (CHECK_TELE au check de la fin). raccord : la balle vient d'être reposée ailleurs, une coupe au lieu d'un panoramique.
+ * coupe, la même, avec cadre : COUPE_TELE (CHECK_TELE au check de la fin, PAUSE_TELE à la mi-temps : là, x, z, fx, fz avancent avec eux). raccord : la balle vient d'être reposée ailleurs, une coupe au lieu d'un panoramique.
  * Écrit c.pos et c.regard (repère du jeu), et c.fov : l'angle voulu (deg), ou null (celui de l'écran).
  */
 export function majCameraTele(c, E, dt, P = CAMERA_TELE) {
@@ -280,7 +285,10 @@ export function majCameraTele(c, E, dt, P = CAMERA_TELE) {
     const lim = large ? (petit ? 21 : 19) - L / 2 + 2 * c.recul : 11 + 2.5 * c.recul;
     const fx = clamp(c.f.x, -6, 6), fz = clamp(c.f.z, -lim, lim);
     voulu.x = large ? D0 * 0.87 + X0 + 0.3 * Math.max(0, fx) * smooth(suit, 0.3, 0.5) : 15.5; voulu.y = large ? D0 * 0.493 : 11; voulu.z = fz;
-    let rx = fx * suit + (large ? X0 : 0.6);
+    // (23/12, mesuré sur la vidéo de FC Mobile de Sabri : le ballon y reste entre 41 et 56 % de la hauteur de l'image) quand le jeu
+    // passe de l'autre côté du terrain, le regard l'y suit presque en entier : le ballon collait au tiers du haut (33 %), sous
+    // le score, au-dessus d'une demi-image de pelouse vide
+    let rx = fx * (large && fx < 0 ? suit + 0.4 : suit) + (large ? X0 : 0.6);
     if (!large) {
       // au téléphone, le panneau proche (x = +10) reste au-dessus de 72 % de la hauteur de l'écran (au-dessus du
       // pouce) quand la balle s'en approche : le foyer glisse vers lui, au même ressort (aucune secousse)
@@ -300,7 +308,7 @@ export function majCameraTele(c, E, dt, P = CAMERA_TELE) {
       k = 1 + (clamp(besoin / Math.max(1, demi), 1, 1.7) - 1) * c.recul;
     }
     // le duel près d'un but : un peu plus serré (le recul d'une frappe l'emporte)
-    ressortCritique(c.zoom, 's', E.duel && zBut == null ? P.serre : 1, 2.2, dt);
+    ressortCritique(c.zoom, 's', E.pres ?? (E.duel && zBut == null ? P.serre : 1), E.pres ? 3.4 : 2.2, dt);
     k *= c.zoom.s;
     voulu.x = regard.x + (voulu.x - regard.x) * k; voulu.y = regard.y + (voulu.y - regard.y) * k;
     // le ballon dans sa fenêtre : là où il sera quand le cadre arrivera (0,2 s), et jamais au-delà de la ligne de plus de 1 m ;

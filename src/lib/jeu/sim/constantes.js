@@ -107,6 +107,7 @@ export const CORPS = {
   // (22/12) deux corps ne s'arrêtent pas net l'un contre l'autre : à g m de se toucher, ils ne s'approchent pas plus vite que
   // amorti × g m/s (les bras, le buste et un appui prennent le choc en un dixième de seconde) ; zone : d'où on le regarde (m)
   amorti: 14, amortiZone: 0.6,
+  efface: { d: 0.5, prend: 0.03, revient: 0.4 }, // (24/12) celui qu'on vient d'éliminer s'efface : à tant d'axe en axe (l'épaule), il prend tant de la vitesse qui va sur lui à chaque pas, et reprend sa place en tant (contacts.js, cede)
   hanche: 0.957,                    // m : hanche du footballeur Ch38 (clips en hanches)
 };
 
@@ -210,12 +211,14 @@ export const JEU = {
   //   min     s entre deux touches ; rot : part de rotation de roulement donnée par le pied (0 = elle glisse d'abord,
   //   freine vite et le joueur la rattrape ; 1 = elle roule tout de suite) ; lat : m, de part et d'autre de l'axe (un
   //   pied puis l'autre au trot) ; zoneLat m : au-delà, de côté, il la corrige ; dv m/s : l'écart de vitesse au plus
-  //   (15/12 nuit, Sabri : « il colle encore un peu ») en ligne droite : une touche toutes les pasTrot foulées (pasSprint en
-  //   sprint), tMax s au plus, sans rotation donnée (rotDroit), et dvDroit m/s de plus que le joueur au plus : la balle
-  //   va de ~0,45 à ~0,85 m devant lui au trot (0,55 à 1 m en sprint), au lieu de rester à 0,5 m à 10 cm près ;
+  //   (dvSous : quand il la joue sous lui, d'un pas pressé) ; tMax s : en virage, la touche suivante au plus tard ;
   //   serre   (22/12) un adversaire arrive devant (à moins de `de` m dans `h` s, à fond `sur` m plus près, l'écart de côté compté
-  //   `cote` fois) : une touche toutes les `pas` foulées, `dv` m/s de plus que lui au plus (gestes.js, serrer)
-  conduite: { touches: true, portee: 1.15, jambe: 0.66, tour: 0.58, fente: 2.2, pres: 0.33, presV: 0.03, min: 0.08, vue: 0.1, largeur: 0.29, rot: 0.2, rotDroit: 0, pasTrot: 2, pasSprint: 2.5, tMax: 0.75, dvDroit: 2.3, dv: 6, lat: 0.11, zoneLat: 0.27, change: 0.5, retient: 7, relance: 0.12, serre: { h: 0.3, de: 4.2, sur: 1.7, cote: 1.3, pas: 1, dv: 1.5 } },
+  //   `cote` fois) : il la garde plus près de lui (gestes.js, serrer)
+  //   poussee (24/12) la touche en ligne droite (gestes.js pousserDevant) : tMax s, jusqu'où il compte ses pas ; loin m : l'avance qu'elle
+  //   prend au plus (serre : quand un adversaire arrive) ; roule : la part de sa rotation que le pied lui laisse, au trot, en sprint ; rien :
+  //   celle qu'il lui donne quand elle ne roulait pas ; but m : à cette distance du but adverse, il la garde un pas plus près ; lance m/s :
+  //   au-dessus, il a fini d'accélérer, il la garde aussi un pas plus près
+  conduite: { poussee: { tMax: 1.2, loin: 1.25, serre: 0.8, roule: [0.5, 0.7], rien: 0.35, but: 10, lance: 6.2 }, touches: true, portee: 1.15, jambe: 0.66, tour: 0.58, fente: 2.2, pres: 0.33, presV: 0.03, min: 0.08, vue: 0.1, largeur: 0.29, rot: 0.2, tMax: 0.75, dvSous: 2.3, dv: 6, lat: 0.11, zoneLat: 0.27, change: 0.5, retient: 7, relance: 0.12, serre: { h: 0.3, de: 4.2, sur: 1.7, cote: 1.3 } },
   aide: { pouce: 1, manette: 0.5, ia: 0 },
   coneAide: { pouce: (45 * Math.PI) / 180, manette: (30 * Math.PI) / 180 },
   duree: 150,                       // s : un match
@@ -243,6 +246,9 @@ export const JEU = {
 // simulation) et un peu avec le temps ; elle relève la vitesse de pointe de toute l'équipe ; elle se dépense : un cran
 // pour une percée (L3 / stick gauche cliqué), deux crans pour une frappe surpuissante (frappe armée à 85 % au moins).
 // RÈGLE BOLA À FAIRE VALIDER PAR SABRI. actif: false = le jeu d'avant (aucune jauge, aucun pouvoir).
+// (23/12) il vient d'éliminer son défenseur (elimine.js) : dès que son geste finit, tant de secondes, à v m/s au moins s'il pousse le stick
+export const ELANCE = { duree: 0.55, v: 6.3 };
+
 export const ELAN = {
   actif: true,
   parSeconde: 0.012,                // la jauge monte seule : pleine en 83 s sans rien faire

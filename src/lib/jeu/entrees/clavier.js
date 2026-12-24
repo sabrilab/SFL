@@ -5,7 +5,8 @@
 //   1 2 3 la croix (↑ ← ↓ : la tactique).
 // I J K L sont RELATIVES AU JOUEUR, comme les gestes : I devant lui, K derrière, J sa gauche, L sa droite (on ne
 // cherche pas où il regarde à l'écran) ; la page passe le cap du joueur tenu, et l'état de manette rendu est le stick
-// d'écran qui va dans cette direction.
+// d'écran qui va dans cette direction. (23/12) U tenu, elles sont le haut, la gauche, le bas et la droite de l'écran : les quatre
+// dribbles de prises.js, aux mêmes directions qu'autour du bouton de l'écran.
 // Le stick droit au clavier garde sa dernière direction 0,09 s après qu'on a lâché I J K L : deux touches enchaînées
 // sans se chevaucher font encore un quart de cercle (I puis L), trois un demi-cercle (K puis L puis I).
 // Les touches sont lues par leur caractère (e.key, en minuscule) : la même lettre sur un clavier AZERTY ou QWERTY ;
@@ -52,7 +53,7 @@ export function etatDepuisTouches(tenues, t, etat, cap = null, versEcran = null)
   const Lr = Math.hypot(av, ga);
   if (Lr) {
     av /= Lr; ga /= Lr;
-    if (cap != null && versEcran) {
+    if (cap != null && versEcran && !etat.b[BOUTON.u]) {
       // devant (sin cap, cos cap), gauche (cos cap, −sin cap) ; puis vers l'écran (y de la manette vers le bas)
       const gx = av * Math.sin(cap) + ga * Math.cos(cap), gz = av * Math.cos(cap) - ga * Math.sin(cap);
       const e = versEcran(gx, gz);

@@ -12,6 +12,8 @@
 // exporté en Markdown (--touches=chemin.md).
 //
 // (23/12) Le gardien en main : R3, puis ✕ et le stick, L1 (trois lignes du tableau) ; loin du but, R3 ne prend rien.
+// (24/12) Les quatre dribbles qu'on s'est choisis (entrees/prises.js) : la même direction donne le même au pouce (Sprint glissé), à
+// la manette (R3 tenu, stick droit) et au clavier (U tenu, I J K L) ; et les 23 de l'écran « Dribbles », joués devant un défenseur.
 //
 // Couvert : zone morte et gâchettes ; marques et ordre des boutons (Xbox, DualSense, DualShock 4 sans mapping, manette
 // inconnue) ; sprint à la gâchette ; passe et frappe à la puissance d'appui ; lobée, profondeur, finesse ; crochet,
@@ -26,6 +28,9 @@ import * as Clp from '../src/lib/jeu/sim/clips.js';
 import * as Gs from '../src/lib/jeu/entrees/geste-stick.js';
 import * as Clv from '../src/lib/jeu/entrees/clavier.js';
 import * as Tch from '../src/lib/jeu/entrees/touches.js';
+import * as Pri from '../src/lib/jeu/entrees/prises.js';
+import * as Tac from '../src/lib/jeu/entrees/tactile.js';
+import * as Eco from '../src/lib/jeu/sim/ecole.js';
 import fs from 'node:fs';
 import path from 'node:path';
 
@@ -309,7 +314,7 @@ function deuxManettes(graine: number) {
   // au lot C ; la même que celle du banc physique, npx tsx tools/jeu-banc.ts --graine=7)
   // (14/12 : l'élan de Bola 27 réuni avec la passe #32 ; 72b56bf5 à la passe #32 seule, bac69fd2 à l'élan seul)
   // (22/12 : la balle jouée par de vraies touches, sim/foulee.js, cb74d363 ; avant, 0d8f5b60)
-  const REF = '859fdc34'; // (23/12 : un joueur couché se contourne et s'enjambe, il se relève à côté de l'autre, sim/contacts.js, 98719f74 avant ; leurs allures, sim/ia.js, ALLURES, 8477d3e6 avant ; leurs courses, CORPS.souple, d4027890 avant ; le gardien écrit, sim/gardien-parades.js ; 22/12 : dribbles, tacles, passes, frappes et contrôles dessinés, sim/figures.js, tacles.js, frappes.js et controles.js, joués aussi par l'IA)
+  const REF = '95968826'; // (24/12 : le défenseur lit le dribble, sim/elimine.js, il s'écarte une fois passé, sim/contacts.js, et la poussée du ballon en ligne droite, sim/gestes.js, 859fdc34 avant ; 23/12 : un joueur couché se contourne et s'enjambe, il se relève à côté de l'autre, sim/contacts.js, 98719f74 avant ; leurs allures, sim/ia.js, ALLURES, 8477d3e6 avant ; leurs courses, CORPS.souple, d4027890 avant ; le gardien écrit, sim/gardien-parades.js ; 22/12 : dribbles, tacles, passes, frappes et contrôles dessinés, sim/figures.js, tacles.js, frappes.js et controles.js, joués aussi par l'IA)
   verifier('IA contre IA inchangée (graine 7)', empreinte(m) === REF, `${empreinte(m)} (attendu ${REF}, celle du banc physique)`);
 }
 
@@ -350,6 +355,7 @@ function deuxManettes(graine: number) {
 
 // ══ bola-app#26, lot 3 : touches et gestes ══
 const { creerLecteur, lireGesteStick, stickDoigt }: Any = Gs;
+const { lirePrises, poserPrise, demandeDe, titreDe, courtDe, DRIBBLES, PRISES, SENS }: Any = Pri;
 const { etatDepuisTouches, creerEtatClavier }: Any = Clv;
 const { TOUCHES, touchesMarkdown }: Any = Tch;
 
@@ -366,7 +372,7 @@ const { TOUCHES, touchesMarkdown }: Any = Tch;
   const jouerMotif = (cap: number, angles: number[], n: number, s = 4, opts: Any = {}) => {
     const L = creerLecteur(), M = fauxMonde(cap, s, opts.devant), j = M.joueurs[0];
     let t = 0, a: Any = null;
-    const lire = (sx: number, sy: number) => { const r = lireGesteStick(L, sx, sy, t, M, j, versJeu, !!opts.fin, !!opts.r3); if (r && !a) a = r; t += 1 / 60; };
+    const lire = (sx: number, sy: number) => { const r = lireGesteStick(L, sx, sy, t, M, j, versJeu, !!opts.fin); if (r && !a) a = r; t += 1 / 60; };
     for (const ang of angles) for (let i = 0; i < n; i++) { const e = ecran(cap, ang); lire(e.sx, e.sy); }
     for (let i = 0; i < 3; i++) lire(0, 0);
     return a;
@@ -378,7 +384,7 @@ const { TOUCHES, touchesMarkdown }: Any = Tch;
     cas.push([`${capDeg}° coup sec droite à l'arrêt`, () => jouerMotif(cap, [REL.droite], 6, 0), 'feinte']);
     cas.push([`${capDeg}° coup sec avant`, () => jouerMotif(cap, [REL.avant], 6), 'pousser']);
     cas.push([`${capDeg}° coup sec avant, défenseur collé`, () => jouerMotif(cap, [REL.avant], 6, 4, { devant: true }), 'petitPont']);
-    cas.push([`${capDeg}° R3 + coup sec avant`, () => jouerMotif(cap, [REL.avant], 6, 4, { r3: true }), 'sombrero']);
+    cas.push([`${capDeg}° L2 + coup sec avant, un défenseur devant`, () => jouerMotif(cap, [REL.avant], 6, 4, { fin: true, devant: true }), 'sombrero']);
     cas.push([`${capDeg}° coup sec arrière`, () => jouerMotif(cap, [REL.arriere], 6), 'talonnade']);
     cas.push([`${capDeg}° arrière maintenu`, () => jouerMotif(cap, [REL.arriere], 30), 'tirerArriere']);
     cas.push([`${capDeg}° quart avant → gauche`, () => jouerMotif(cap, [0, 0.4, 0.8, 1.2, 1.57], 3), 'passement']);
@@ -409,15 +415,15 @@ const BTN: Record<string, number> = { A: K.A, B: K.B, X: K.X, Y: K.Y, LB: K.LB, 
 const TOUCHE: Record<string, string> = { A: 'd', B: ' ', X: 's', Y: 'f', LB: 'q', RB: 'r', LT: 'c', RT: 'shift', L3: 'v', R3: 'u', HAUT: '1', GAUCHE: '2', BAS: '3' };
 /** n images identiques. */
 const tenir = (n: number, im: Image = {}): Image[] => Array.from({ length: n }, () => im);
-/** Les touches tenues qui font cette image au clavier (I J K L relatives au joueur de cap « cap »). */
+/** Les touches tenues qui font cette image au clavier (I J K L relatives au joueur de cap « cap », sauf U tenu). */
 const versEcran = (gx: number, gz: number) => ({ sx: -gz, sy: -gx });
 function touchesDe(im: Image, cap: number | null) {
   const s = new Set<string>();
   for (const b of im.b ?? []) s.add(TOUCHE[b]);
   const [lx, ly] = im.ls ?? [0, 0], [rx, ry] = im.rs ?? [0, 0];
   if (lx > 0.3) s.add('arrowright'); if (lx < -0.3) s.add('arrowleft'); if (ly > 0.3) s.add('arrowup'); if (ly < -0.3) s.add('arrowdown');
-  if ((rx || ry) && cap == null) {
-    // (en défense : le haut, la gauche, le bas, la droite de l'écran)
+  if ((rx || ry) && (cap == null || im.b?.includes('R3'))) {
+    // (en défense, ou U tenu, 23/12 : le haut, la gauche, le bas, la droite de l'écran)
     if (ry > 0.3) s.add('i'); if (ry < -0.3) s.add('k'); if (rx < -0.3) s.add('j'); if (rx > 0.3) s.add('l');
   } else if (rx || ry) {
     const g = versJeu(rx, ry), fx = Math.sin(cap as number), fz = Math.cos(cap as number);
@@ -541,7 +547,9 @@ const ESSAIS: Record<string, { S: Situation; suite: Image[]; ev?: string | ((r: 
   tirerArriere: { S: COURSE, suite: [...tenir(30, { rs: AR }), ...tenir(3)], ev: 'tirerArriere' },
   pousser: { S: COURSE, suite: sec(AV), ev: 'pousser' },
   petitPont: { S: { adv: [[7, 0, 3.0]] }, suite: sec(AV), ev: 'petitPont' },
-  sombrero: { S: {}, suite: [...tenir(3, { b: ['R3'] }), ...tenir(5, { b: ['R3'], rs: AV }), ...tenir(10, { b: ['R3'] }), ...tenir(3)], ev: 'sombrero', apres: 120 },
+  sombrero: { S: { adv: [[7, 0, 1.6]] }, suite: sec(AV, ['LT']), ev: 'sombrero', apres: 120 },
+  // (23/12) R3 tenu et le stick vers le haut de l'écran (sa droite ici : il regarde la droite de l'écran) : le dribble rangé en haut
+  prises: { S: { v: 4.2, adv: [[7, 0, 0.6]] }, suite: [...tenir(3, { b: ['R3'] }), ...tenir(5, { b: ['R3'], rs: GA }), ...tenir(10, { b: ['R3'] }), ...tenir(3)], ev: (r) => r.evts.some((e: Any) => e.type === 'dribble' && e.nom === lirePrises().haut) && r.evts.some((e: Any) => e.type === 'sombrero'), verif: (a) => a.nom === 'sombrero', apres: 120 },
   // (l'élan : la jauge est remplie avant l'essai ; en défense, la percée emporte la balle du porteur)
   percee: { S: { ...COURSE, elan: 1 }, suite: appuyer(['L3'], 3, AV), ev: 'percee' },
   perceeD: { S: { defense: true, elan: 1 }, suite: appuyer(['L3'], 3, AV), ev: (r) => r.evts.some((e: Any) => e.type === 'percee') && r.evts.some((e: Any) => e.type === 'charge') },
@@ -751,7 +759,7 @@ ESSAIS.changerA.suite = appuyer(['LB'], 3);
     for (const im of [{}, ...E.suite] as Image[]) {
       const [rx, ry] = im.rs ?? [0, 0];
       const g = stickDoigt(rx * 60, -ry * 60);
-      const a = lireGesteStick(L, g.x, g.y, t, m, j, versJeu, (im.b ?? []).includes('LT'), (im.b ?? []).includes('R3'));
+      const a = lireGesteStick(L, g.x, g.y, t, m, j, versJeu, (im.b ?? []).includes('LT'));
       if (a) out.push(a.nom ?? a.type);
       const cap = E.S.cap ?? Math.PI, al = E.S.v ? 1 : 0;
       for (let k = 0; k < 2; k++) { pas(m, [{ dx: Math.sin(cap) * al, dz: Math.cos(cap) * al, allure: al, sprint: 0, action: null, regard: m.balle.p }, null]); m.evts.length = 0; }
@@ -760,6 +768,57 @@ ESSAIS.changerA.suite = appuyer(['LB'], 3);
     if (out.join('/') !== pad1) ecarts.push(`${id} : manette ${pad1} ≠ pouce ${out.join('/')}`);
   }
   verifier('mêmes gestes au pouce (second doigt)', ecarts.length === 0, ecarts.length ? ecarts.join(' ; ') : `${AU_POUCE.length} gestes du stick droit, identiques`);
+}
+
+// ── (24/12) les quatre dribbles : la direction du pouce, du stick ou de la touche, le même dribble ──
+{
+  const ECRAN: Record<string, [number, number]> = { haut: [0, 1], droite: [1, 0], bas: [0, -1], gauche: [-1, 0] };
+  const S: Situation = { v: 4.2, adv: [[7, 0, 0.6]] };
+  /** Ce qui sort d'un pouce qui glisse sur Sprint ; tard : la balle est à deux mètres devant lui, elle lui arrive après le geste. */
+  const pouce = (sens: string | null, tard = false) => {
+    const m = monde(S), T = Tac.creerTactile() as Any, c = creerCommande(), b = m.balle, noms: string[] = [];
+    let t = 0;
+    if (tard) { b.possesseur = null; b.p.z = m.joueurs[4].p.z - 1.7; b.v.z = 0; }
+    for (let i = 0; i < 40; i++) {
+      if (i === 2) { const [x, y] = sens ? ECRAN[sens] : [0, 0]; (Tac as Any).dribbler(T, x, -y, sens ? lirePrises()[sens] : null); }
+      T.stick.x = 1;
+      lireManette(c, (Tac as Any).etatTactile(T, t), t, m, 0, versJeu);
+      for (let k = 0; k < 2; k++) { const it = intentionDe(c); if (it.action) noms.push(it.action.nom ?? it.action.type); pas(m, [it, null]); m.evts.length = 0; }
+      t += 1 / 60;
+    }
+    return noms.join('/');
+  };
+  const suite = (sens: string) => [...tenir(3, { b: ['R3'] }), ...tenir(5, { b: ['R3'], rs: ECRAN[sens] }), ...tenir(6, { b: ['R3'] }), ...tenir(3)];
+  const deTous = (sens: string) => [pouce(sens), ...(['pad', 'clavier'] as const).map((app) => jouerSuite(S, suite(sens), app, 0).actions.map((a: Any) => a.nom ?? a.type).join('/'))];
+  const ecarts: string[] = [];
+  const essai = (quoi: string) => { for (const s of SENS) { const v = deTous(s), att = lirePrises()[s]; if (v.some((x) => x !== att)) ecarts.push(`${quoi}, ${s} : ${v.join(' ≠ ')} (attendu ${att})`); } };
+  essai("celles d'origine");
+  poserPrise('haut', 'louche'); poserPrise('gauche', 'rateau'); // (le râteau était en bas : les deux échangent)
+  if (lirePrises().bas !== PRISES.gauche) ecarts.push(`l'échange : en bas ${lirePrises().bas}`);
+  essai('changées');
+  for (const s of SENS) poserPrise(s, PRISES[s]);
+  // touché : le jeu choisit ; demandé juste avant que la balle lui arrive : il l'attend ; R3 lâché avant le stick : un seul dribble
+  if (pouce(null) !== 'dribble') ecarts.push(`touché : ${pouce(null)}`);
+  if (pouce('haut', true) !== 'sombrero') ecarts.push(`balle pas encore là : ${pouce('haut', true) || 'rien'}`);
+  const lache = jouerSuite(S, [...tenir(3, { b: ['R3'] }), ...tenir(3, { b: ['R3'], rs: ECRAN.bas }), ...tenir(5, { rs: ECRAN.bas }), ...tenir(4)], 'pad', 0).actions.map((a: Any) => a.nom ?? a.type).join('/');
+  if (lache !== 'rateau') ecarts.push(`R3 lâché avant le stick : ${lache}`);
+  verifier('les quatre dribbles : pouce, manette, clavier', ecarts.length === 0, ecarts.length ? ecarts.join(' ; ') : `${SENS.map((s: string) => `${s} ${titreDe(PRISES[s])}`).join(', ')} : les mêmes partout, celles qu'on change aussi ; touché, le jeu choisit`);
+  const longs = DRIBBLES.filter((d: Any) => courtDe(d.nom).length > 13).map((d: Any) => courtDe(d.nom));
+  verifier('leurs noms tiennent autour du bouton', longs.length === 0 && new Set(DRIBBLES.map((d: Any) => courtDe(d.nom))).size === DRIBBLES.length, longs.length ? longs.join(', ') : `${DRIBBLES.length} noms, 13 lettres au plus, tous différents`);
+}
+
+// ── (24/12) l'écran « Dribbles » : chacun passe devant un défenseur, pour les deux équipes, et rejoué donne la même chose ──
+{
+  const { presentsDe, creerLecon, repeter }: Any = Eco;
+  const rates: string[] = [];
+  let essais = 0;
+  for (const e of [0, 1]) for (const { nom } of DRIBBLES) {
+    const neuf = (g: number) => { essais++; const m: Any = creerMonde({ graine: g, humains: [true, false], aides: [1, 0], presents: presentsDe(nom, e) }); demarrer(m, { intro: false }); m.evts.length = 0; return m; };
+    const o = repeter(neuf, demandeDe(nom, null), e), m = neuf(o.graine), L = creerLecon(m, o);
+    while (!L.fini) { pas(m, L.entrees(m)); L.voir(m.evts); m.evts.length = 0; }
+    if (o.n < 0.99 || L.note(m) !== o.n) rates.push(`${nom} (équipe ${e}) : ${o.n.toFixed(1)}, rejoué ${L.note(m).toFixed(1)}`);
+  }
+  verifier("l'école des dribbles", rates.length === 0, rates.length ? rates.join(' ; ') : `${DRIBBLES.length} dribbles, deux équipes, ${essais} essais : tous réussis, et pareils rejoués`);
 }
 
 // ── l'enchaînement : crochet → roulette → frappe (l'élan de la frappe part moins de 1,4 s après le crochet ; 23/12 : trois gestes dessinés à la suite, 1,2 avant) ──
@@ -815,7 +874,7 @@ ESSAIS.changerA.suite = appuyer(['LB'], 3);
 
 // ── aucun geste en défense ──
 {
-  const motifs: Image[][] = [sec(GA), sec(AV), sec(AR), [...tenir(30, { rs: AR }), ...tenir(3)], [...tenir(3, { rs: AR }), ...tenir(3, { rs: GA }), ...tenir(3, { rs: AV }), ...tenir(3)], tenir(60, { b: ['LB', 'RB'] }), [...tenir(3, { b: ['R3'] }), ...tenir(3)]];
+  const motifs: Image[][] = [sec(GA), sec(AV), sec(AR), [...tenir(30, { rs: AR }), ...tenir(3)], [...tenir(3, { rs: AR }), ...tenir(3, { rs: GA }), ...tenir(3, { rs: AV }), ...tenir(3)], tenir(60, { b: ['LB', 'RB'] }), [...tenir(3, { b: ['R3'] }), ...tenir(3)], [...tenir(3, { b: ['R3'] }), ...tenir(5, { b: ['R3'], rs: GA }), ...tenir(3)]];
   const GESTES = ['crochet', 'feinte', 'passement', 'roulette', 'talonnade', 'tirerArriere', 'pousser', 'petitPont', 'sombrero', 'jongle', 'semelle', 'feinteFrappe', 'dribble', 'figure'];
   const vus: string[] = [];
   for (const su of motifs) {

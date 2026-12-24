@@ -15,7 +15,7 @@
 //
 // Repères : la simulation écrit dans celui du jeu ; versMonde3 (une rotation) mène au monde affiché, où les jambes sont posées.
 import * as THREE from 'three';
-import { allureFigure, courbe, auPlan, vuDuCorps, duDepart, lacetFigure } from '../sim/figures.js';
+import { allureFigure, courbe, auPlan, vuDuCorps, duDepart, lacetFigure, parDessous } from '../sim/figures.js';
 import { BALLON, G as PESANTEUR } from '../sim/constantes.js';
 import { guider } from '../sim/dribbles.js';
 import { sortie } from './pied.js';
@@ -83,7 +83,7 @@ function spline(n, T, W, m0, mn, t) {
 export function creerPiedsFigure(versMonde3) {
   const V = () => new THREE.Vector3();
   const noeud = () => ({ t: 0, x: 0, z: 0, h: 0, l: 0, g: 0, vx: 0, vz: 0, vh: 0, vl: 0, vg: 0 });
-  const etats = [0, 1].map(() => ({ fil: null, role: 1, passages: [], i: 0, mode: 'sol', n0: noeud(), fin: noeud(), fige: [], pose: 0, ec: 0, l0: 0, dx: 0, dz: 1, c0: V(), roule: 0, ex: 0, ez: 0, bord: 0, contact: null, prec: noeud(), ici: noeud(), manque: 0, loin: false }));
+  const etats = [0, 1].map(() => ({ fil: null, role: 1, passages: [], i: 0, mode: 'sol', n0: noeud(), fin: noeud(), fige: [], pose: 0, ec: 0, l0: 0, dx: 0, dz: 1, c0: V(), roule: 0, ex: 0, ez: 0, bord: 0, contact: null, prec: noeud(), ici: noeud(), manque: 0, loin: false, saute: false }));
   const C = [0, 1].map(() => ({ pied: 0, tau: 0, surface: 'avant', d: V(), b: V(), avant: 0.1, apres: 0.1, manque: 0 }));
   const but = { A: V(), q: new THREE.Quaternion(), lacet: 0, tangage: 0 }, L = { lacet: 0, tangage: 0 }, qi = new THREE.Quaternion();
   const a = V(), b = V(), v = V(), v2 = V(), v3 = V(), o0 = V(), h0 = V(), h1 = V(), eC = { x: 0, z: 0, cap: 0 }, eB = { x: 0, z: 0 }, eG = { x: 0, y: 0, z: 0 };
@@ -112,7 +112,7 @@ export function creerPiedsFigure(versMonde3) {
     return out.sub(v3).multiplyScalar(1 / Math.max(0.05, T.va[0] - te));
   }
   /** (23/12) À l'instant u, le ballon est-il parti en l'air pour de bon (un sombrero, un arc-en-ciel) ? Il ne gêne plus aucun pied. */
-  const envole = (u) => D.envol != null || F.touches.some((T) => T.leve && u > T.t + (T.tient ?? 0));
+  const envole = (u) => D.envol != null || F.touches.some((T) => (T.leve || T.monte) && u > T.t + (T.tient ?? 0));
   /** Où sera le ballon à l'instant u : il roule, et chaque touche d'ici là le renvoie comme la fiche le dit. */
   function ballonA(u, out) {
     let t0 = t; out.copy(o.ballon); versMonde3(v.set(fig.v.x, 0, fig.v.z), v);
@@ -163,7 +163,7 @@ export function creerPiedsFigure(versMonde3) {
     const h = o.bas(P, but.A, but.q) - o.y0; N.h = Math.max(0.008, h);
     // (23/12) glissé sous elle pour la lever, il ne passe pas sous l'herbe : il reste dessus, et il recule de ce qu'il prendrait à la balle
     // (vus du pied : le ballon, et vers où il s'en écarte)
-    if (S.T.leve || S.T.guide) {
+    if (parDessous(S.T)) {
       v3.copy(c).sub(but.A); v3.y -= N.h - h; v3.applyQuaternion(qi.copy(but.q).conjugate()); v.set(dx, 0, dz).applyQuaternion(qi);
       const rec = sortie(v3.dot(P.f), v3.y, v3.dot(P.l) * P.sg, v.dot(P.f), v.y, v.dot(P.l) * P.sg, o.rayon); N.x -= dx * rec; N.z -= dz * rec;
     }
@@ -324,12 +324,12 @@ export function creerPiedsFigure(versMonde3) {
   }
   /**
    * Il vient de quitter le sol, et la fiche ne remet de pied dans l'herbe que bien plus tard (la foulée l'a pris au bout de son
-   * appui) : un corps ne plane pas, il rebondit sur ce pied, un petit saut d'appui, et repart.
+   * appui) : un corps ne plane pas, il rebondit sur ce pied, un petit saut d'appui, et repart. `vite` : dans combien de temps il se repose.
    */
-  function rebondir(i) {
+  function rebondir(i, vite = 0.13) {
     const Z = etats[i], A = etats[1 - i], S = Z.fil[Z.i];
     if (!S || !A.fil || A.mode === 'sol' || Math.min(porteA(Z), porteA(A)) - t < VOL) return;
-    const t0 = t + 0.13, t1 = Math.min(t0 + 0.17, S.t0 - 0.15);
+    const t0 = t + vite, t1 = Math.min(t0 + 0.17, S.t0 - 0.15);
     if (t1 - t0 < 0.05) return;
     Z.fil = Z.fil.slice(); Z.fil.splice(Z.i, 0, { sol: true, t0, t1, A: [t0, t1, Z.role * 0.1, 0, 0], T: null, k: -1 });
   }
@@ -346,7 +346,7 @@ export function creerPiedsFigure(versMonde3) {
     } else {
       ballonA(u, b); const vx = v.x, vz = v.z; vitesseApres(S.k, v2);
       if (F.air) b.y = o.y0 + D.y + fig.dy; else if (T.y) b.y = o.y0 + T.y + fig.dy;
-      if (T.guide || T.leve) { const l = v2.length() || 1; Z.dx = v2.x / l; Z.dz = v2.z / l; return; } // (pris par-dessous)
+      if (parDessous(T)) { const l = v2.length() || 1; Z.dx = v2.x / l; Z.dz = v2.z / l; return; } // (pris par-dessous)
       if (D.type === 'volee') { duCorps(u, 0, 0, v3); duCorps(u, 0, 1, v); Z.dx = v.x - v3.x; Z.dz = v.z - v3.z; return; } // (prise par-dessous, face à elle)
       const l = Math.hypot(v2.x - vx, v2.z - vz) || 1; dx = (v2.x - vx) / l; dz = (v2.z - vz) / l;
     }
@@ -376,7 +376,7 @@ export function creerPiedsFigure(versMonde3) {
     Z.s0 = 0.125;
     noeudContact(Z, P, S, b, dx, dz, u, N);
     if (T.surface === 'semelle') { versMonde3(v.set(fig.v.x, 0, fig.v.z), v); N.vx = v.x * 0.8; N.vz = v.z * 0.8; N.vh = -0.5; } // elle se pose dessus, à sa vitesse
-    else { N.vx = ax * 0.85; N.vz = az * 0.85; N.vh = F.air ? -0.7 : T.leve || T.guide ? 1.2 : 0; } // (en l'air : il redescend déjà avec elle ; pour la lever, il monte)
+    else { N.vx = ax * 0.85; N.vz = az * 0.85; N.vh = F.air ? -0.7 : parDessous(T) ? 1.2 : 0; } // (en l'air : il redescend déjà avec elle ; pour la lever, il monte)
     N.vl = N.vg = 0;
     return N;
   }
@@ -558,7 +558,7 @@ export function creerPiedsFigure(versMonde3) {
         if (Z.fil) { if (recrite) relire(Z, P, dt); continue; }
         neufs = true;
         const role = (i === 0) === (D.c > 0) ? 'S' : 'O';
-        Z.fil = filDe(F, role); Z.role = role === 'S' ? 1 : -1; Z.passages = F.passages?.[role] ?? []; Z.i = 0; Z.pose = 0; Z.prec.t = 0; Z.fige.length = 0; Z.s0 = 0.125; Z.roule = 0; Z.retenu = false;
+        Z.fil = filDe(F, role); Z.role = role === 'S' ? 1 : -1; Z.passages = F.passages?.[role] ?? []; Z.i = 0; Z.pose = 0; Z.prec.t = 0; Z.fige.length = 0; Z.s0 = 0.125; Z.roule = 0; Z.retenu = false; Z.saute = false;
         if (F.tir && role === 'S') {
           Z.touche = Z.fil.find((x) => !x.sol); Z.ec = 0;
           if (P.sol) { Z.mode = 'sol'; Z.pose = t; Z.l0 = pres(P.lacet, capCorps(t)); } else partir(i, dt);
@@ -572,11 +572,13 @@ export function creerPiedsFigure(versMonde3) {
           else {
             // la fiche le voulait posé, il est encore en l'air : un petit pas d'ajustement, tout de suite (ou jamais, si elle le relève)
             Z.mode = 'air'; decoller(Z, P, dt, true);
-            if (S.t1 - t < 0.13 && Z.i < Z.fil.length - 1) Z.i++; else Z.pose = t + clamp(0.35 * (S.t1 - t), 0.05, 0.085);
+            if (S.t1 - t < 0.13 && Z.i < Z.fil.length - 1) { Z.i++; Z.saute = true; } else Z.pose = t + clamp(0.35 * (S.t1 - t), 0.05, 0.085);
           }
         } else { Z.mode = P.sol ? 'sol' : 'air'; decoller(Z, P, dt, true); }
       }
       if (F.ctl && !F.air && neufs) replacer(D.c > 0 ? 1 : 0);
+      // (24/12) les deux en l'air, et la fiche n'en repose aucun avant longtemps : celui qu'elle voulait encore posé finit son pas
+      if (neufs) for (let i = 0; i < 2; i++) if (etats[i].saute) { etats[i].saute = false; rebondir(i, 0.06); }
       pied(0, dt); pied(1, dt);
     },
   };
@@ -599,12 +601,29 @@ function suivre(R, cle, cible, dt, w) {
   return x;
 }
 
+const PAUME = 0.05, BOUT = 0.15; // m : le poignet au-dessus de l'herbe, la main à plat ; appuyée du bout des doigts
+
 /** La pose du haut du corps pendant une figure : maj(fig, m, dt) → les os, du bassin aux mains. */
-export function creerCorpsFigure(perso) {
+export function creerCorpsFigure(perso, versMonde3) {
   const pose = creerPose(perso);
   if (!pose) return null;
-  const P = poseNeuve();
+  const P = poseNeuve(), V = () => new THREE.Vector3(), M = V(), pole = V(), doigts = V(), paume = V(), qMain = new THREE.Quaternion(), eM = { x: 0, z: 0 };
   let R = {};
+  /**
+   * (23/12) Une main dans l'herbe (F.main : { pied : de quel côté, t : [elle part, elle est posée, elle repart, elle est rendue], x, z :
+   * où, vu du corps quand elle s'y pose, bout : du bout des doigts }) : l'appui a glissé (sim/elimine.js), il se rattrape. Elle ne bouge
+   * pas tant qu'elle porte.
+   */
+  function appuyer(fig) {
+    const { F, c } = fig.D, m = F.main, t = fig.t, k = lisse((t - m.t[0]) / (m.t[1] - m.t[0])) * (1 - lisse((t - m.t[2]) / (m.t[3] - m.t[2])));
+    if (k < 0.002) return;
+    const s = m.pied === 'S' ? c : -c, i = s > 0 ? 0 : 1; // (i : 0, la gauche ; s : son côté, + à gauche)
+    vuDuCorps(fig.D.plan, m.t[1], m.x, m.z, eM); duDepart(fig.D, eM.x, eM.z, eM);
+    versMonde3(M.set(eM.x, m.bout ? BOUT : PAUME, eM.z), M); pose.duMonde(M);
+    pole.set(s * 0.8, 0.3, -0.5);
+    if (m.bout) pose.main(i, M, pole, pose.mainVers(i, doigts.set(s * 0.2, -0.93, 0.3), paume.set(-s * 0.35, -0.25, -0.9), qMain), k);
+    else pose.main(i, M, pole, s * 34 * DEG, k);
+  }
   return {
     pose, P,
     commencer() { R = {}; },
@@ -629,7 +648,7 @@ export function creerCorpsFigure(perso) {
       P.tr = suivre(R, 'tr', roulis, dt, 17);
       // la tête : droite, tournée vers ce qu'il regarde (70° du thorax au plus)
       P.hl = P.tl + suivre(R, 'hl', clamp(m.tete.lacet - P.tl, -70 * DEG, 70 * DEG), dt, 11);
-      P.ht = suivre(R, 'ht', clamp(m.tete.tangage, -10 * DEG, 42 * DEG), dt, 11);
+      P.ht = suivre(R, 'ht', clamp(m.tete.tangage, Math.min(-10, F.leve ?? 0) * DEG, Math.max(42, F.baisse ?? 0) * DEG), dt, 11);
       P.hr = 0.25 * P.tr;
       for (let i = 0; i < 2; i++) {
         const b = P.bras[i], sg = i ? -1 : 1, B = F.bras?.[(i === 0) === (c > 0) ? 'S' : 'O'];
@@ -643,6 +662,7 @@ export function creerCorpsFigure(perso) {
         b.dedans = BASE.dedans * DEG;
       }
       pose.poser(P);
+      if (F.main && versMonde3) appuyer(fig);
       return tourneB;
     },
   };

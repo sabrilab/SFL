@@ -194,7 +194,7 @@ export function creerAnimateur(perso, { gardien = false, reduit = false, versMon
   // (21/12) les jambes d'un joueur de champ : des pas posés dans le monde, le pied à la balle (rendu/jambes.js)
   const jambes = creerJambes(perso);
   // (22/12) les dribbles dessinés à la main : aucun clip, les pieds et le haut du corps viennent de leur fiche
-  const dessin = jambes && versMonde3 ? { corps: creerCorpsFigure(perso), tir: creerCorpsTir(perso), controle: creerCorpsControle(perso), garde: creerCorpsGarde(perso), contact: creerCorpsContact(perso), bouclier: creerCorpsBouclier(perso), pieds: creerPiedsFigure(versMonde3), glisse: null } : null;
+  const dessin = jambes && versMonde3 ? { corps: creerCorpsFigure(perso, versMonde3), tir: creerCorpsTir(perso), controle: creerCorpsControle(perso), garde: creerCorpsGarde(perso), contact: creerCorpsContact(perso), bouclier: creerCorpsBouclier(perso), pieds: creerPiedsFigure(versMonde3), glisse: null } : null;
   if (dessin?.corps && !gardien) dessin.reflexe = creerCorpsReflexe(perso, dessin.corps.pose); // une balle qui passe tout près : la jambe tendue, ou l'épaule tournée
   if (dessin?.corps) dessin.glisse = creerCorpsGlisse(dessin.corps.pose); // le tacle glissé, sur la hanche, et son relevé
   if (dessin?.glisse) dessin.reprise = creerCorpsReprise(dessin.corps.pose); // la volée, le ciseau, le retourné, la tête
@@ -729,7 +729,7 @@ export function creerAnimateur(perso, { gardien = false, reduit = false, versMon
     // (bousculé, son pied le rattrape et le ramène, mais son buste, lui, ne se rejette pas aussitôt sur celui qui vient de le pousser)
     let aC = al, tC = at; const Bo = e.bousc;
     if (Bo && Bo.age < 0.7) { const bt = Bo.x * cv - Bo.z * sv, bv = Bo.x * sv + Bo.z * cv, r = -(at * bt + al * bv); if (r > 0) { const f = 0.8 * r * (1 - lisse((Bo.age - 0.35) / 0.35)); tC += bt * f; aC += bv * f; } }
-    const wS = lo.start * (1 - W), E = elanCorps(aC, tC, wS, elanE);
+    const wS = lo.start * (1 - W), E = elanCorps(aC, tC, wS, bande(s, 2.8, 4.6), elanE);
     const bascule = ressort(etat, 'bA', E.bascule * kG * kD, dt, 13);
     const roule = ressort(etat, 'bR', E.roule * kG * kD, dt, 13);
     // le buste, au-dessus : il s'engage au départ, se replie vers l'avant quand les jambes freinent
@@ -954,7 +954,7 @@ export function creerAnimateur(perso, { gardien = false, reduit = false, versMon
       q.x = dx * lateral.x + dz * lateral.z; q.z = dx * avant.x + dz * avant.z;
     }
     // le regard : le ballon, puis la sortie dès qu'il l'a bien au pied
-    const T = F.touches[F.touches.length - 1], quitte = F.regard ?? T.t + 0.04;
+    const T = F.touches[F.touches.length - 1], quitte = F.regard ?? T.t + 0.04; // (23/12 : aucune touche, le défenseur qu'on dribble : il ne la quitte pas des yeux)
     let dx, dz, y = 0;
     // (un coup de pied : la balle, avant et après, elle part là où il l'envoie ; en profondeur, d'abord celui qui court)
     const tir = FG.D.tir, versLa = tir ? styleTir(F.tir).regard && FG.t < T.t - 0.12 : FG.t >= quitte;
@@ -965,7 +965,7 @@ export function creerAnimateur(perso, { gardien = false, reduit = false, versMon
       const R = vuD.regard; R.x = e.pos.x + dx; R.y = y; R.z = e.pos.z + dz; vuD.pos = e.pos; vuD.saut = e.saut;
       const Vu = yeux.viser(vuD, capV, 0, dt, 1.6 * (perso.taille ?? 1)); tetD.lacet = Vu.lacet; tetD.tangage = Vu.tangage; // (les mêmes yeux qu'en courant : ils ne sautent pas d'un geste à l'autre)
     } else { tetD.lacet = Dd > 0.12 ? angle(Math.atan2(dx, dz) - capV) * clamp(Dd / 0.5, 0.25, 1) : 0; tetD.tangage = baisser(y, Dd); }
-    tetD.tangage = clamp(tetD.tangage, (F.air ? -30 : -8) * DEG, 34 * DEG); // (en l'air, il lève les yeux vers elle)
+    tetD.tangage = clamp(tetD.tangage, (F.air ? -30 : F.leve ?? -8) * DEG, (F.baisse ?? 34) * DEG); // (en l'air, il lève les yeux vers elle ; 23/12 : F.leve, F.baisse, le défenseur qui la voit lui passer au-dessus, ou entre les jambes)
     infosD.amp = amp;
     corpsDe(FG.D).maj(FG, infosD, dt);
     racine.updateMatrixWorld(true);
