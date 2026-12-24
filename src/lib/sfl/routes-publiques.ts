@@ -15,7 +15,10 @@
 //     pas elle, et n'héritent de rien ;
 //   · une autre adresse entière : la présentation de Bola Club, /club, le
 //     point d'arrivée de la campagne de mails vers les clubs (27/11/2026),
-//     traitée comme /sfl partout.
+//     traitée comme /sfl partout ;
+//   · la plaquette de sponsoring, /sfl/sponsoring (17/12/2026), envoyée par
+//     un lien aux partenaires : une adresse entière elle aussi, traitée comme
+//     /club (ni barre, ni accueil, ni guide).
 //
 // Pur : ni React, ni navigateur.
 
@@ -47,9 +50,17 @@ export function estPageClub(chemin: string | null | undefined): boolean {
   return chemin === CHEMIN_CLUB;
 }
 
-/** Une page de présentation plein écran (/sfl, /club) : ni barre, ni accueil, ni guide. */
+/** L'adresse de la plaquette de sponsoring. */
+export const CHEMIN_SPONSORING = `${CHEMIN_SFL}/sponsoring`;
+
+/** Est-ce la plaquette de sponsoring ? L'adresse entière, à la lettre (la barre finale tolérée). */
+export function estPageSponsoring(chemin: string | null | undefined): boolean {
+  return chemin === CHEMIN_SPONSORING || chemin === `${CHEMIN_SPONSORING}/`;
+}
+
+/** Une page de présentation plein écran (/sfl, /club, /sfl/sponsoring) : ni barre, ni accueil, ni guide. */
 export function estPageVitrine(chemin: string | null | undefined): boolean {
-  return estPageSfl(chemin) || estPageClub(chemin);
+  return estPageSfl(chemin) || estPageClub(chemin) || estPageSponsoring(chemin);
 }
 
 /** La porte laisse-t-elle passer cette adresse sans compte ? */
