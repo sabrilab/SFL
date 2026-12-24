@@ -174,6 +174,12 @@ function repos(g, n) {
   n.setAttribute('aRepos', new THREE.BufferAttribute(R, 3)); return n;
 }
 /** Une barbe se reconnaît à son vert nul (joueur-sculpte.js, POIL_BASE) : son bord se fond dans la peau. */
+/** Sur la joue, au-dessus de sa ligne (zoneB, joueur-sculpte.js), la barbe s'enfonce dans la peau : pas de marche, pas de pointe de profil. */
+const JOUE_BARBE = [[0, 0.0425], [0.012, 0.0418], [0.026, 0.0380], [0.034, 0.0345], [0.046, 0.0310], [0.060, 0.0470], [0.070, 0.105], [0.080, 0.135]];
+function rentrerBarbe(p) {
+  const X = Math.abs(p[0]); if (X < 0.030 || X > 0.066) return; const i = JOUE_BARBE.findIndex((q) => q[0] > X), a = JOUE_BARBE[i - 1], b = JOUE_BARBE[i], haut = a[1] + ((b[1] - a[1]) * (X - a[0])) / (b[0] - a[0]);
+  const k = 0.0040 * lisse(p[1], haut - 0.0070, haut + 0.0010) * lisse(X, 0.030, 0.036), l = Math.hypot(p[0], p[2] - 0.03) || 1; p[0] -= (k * p[0]) / l; p[2] -= (k * (p[2] - 0.03)) / l;
+}
 function barbu(g) { const C = g.attributes.aPart = g.attributes.aPart.clone(); for (let i = 0; i < C.count; i++) C.setY(i, 0); return g; }
 /** La tête de ce joueur : { tete, yeux, poils, lunettes? }, à partir des pièces de base (tete.bin). */
 /** La coupe à la hauteur que la photo montre (haut : le sommet des cheveux, repère de la tête) ; les côtés un peu plus près du crâne. */
@@ -234,7 +240,7 @@ export function teteBola(base, A) {
     };
     return {
       tete: joueLisse(poser(base.tete)), yeux,
-      poils: souder([sourcils, poser(base.cils), ...(base[A.cheveux] && A.cheveux !== 'rase' ? [coupe()] : []), ...((!A.photo || A.photo.autreBarbe) && VOLUMES.has(A.barbe) ? [barbu(poser(base[A.barbe]))] : [])]),
+      poils: souder([sourcils, poser(base.cils), ...(base[A.cheveux] && A.cheveux !== 'rase' ? [coupe()] : []), ...((!A.photo || A.photo.autreBarbe) && VOLUMES.has(A.barbe) ? [barbu(poser(base[A.barbe], (p) => { rentrerBarbe(p); t(p); }))] : [])]),
       ...(A.lunettes !== 'aucune' && base['lunettes-' + A.lunettes] ? { lunettes: poser(base['lunettes-' + A.lunettes]) } : {}),
     };
   });

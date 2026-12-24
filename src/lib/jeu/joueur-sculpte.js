@@ -256,7 +256,7 @@ vec3 c = uPoil * ( 0.16 + 0.88 * o * o ) * ( 0.94 + 0.12 * fil ) * ( 1.0 + 0.24 
   vec3 d = normalize( vec3( vRepos.x, vRepos.y - 0.095, vRepos.z + 0.012 ) ); float anneau = exp( - pow( ( d.y - 0.80 + 0.10 * d.x ) / 0.17, 2.0 ) ) * smoothstep( -0.55, 0.30, d.z ); c += ( uPoil * 1.35 + vec3( 0.014, 0.012, 0.010 ) ) * anneau * dosM * ( 0.75 + 0.35 * sil ); } // (24/12) le reflet large et doux qui fait le tour du crâne, pris par le dos des mèches // (24/12, « plastique ») satinés : le dos de chaque mèche prend une lumière chaude, brin par brin, au lieu d'un reflet dur
 { // (24/12) les côtés courts, sans mèche : un duvet couché vers l'arrière, mat, au lieu d'une coque lisse
   vec2 q = vec2( vRepos.z + 0.35 * vRepos.y, vRepos.y ); float net3 = proche( fwidth( vRepos.y ) * 1.1 ), g3 = 0.6 * grain( vec3( q.x * 260.0, q.y * 1300.0, 5.0 ) ) + 0.4 * grain( vec3( q.x * 520.0, q.y * 2600.0, 2.0 ) ), nu = smoothstep( 0.90, 1.0, abs( tr ) ) * net3; c = mix( c, mix( uPoil * ( 0.42 + 1.05 * g3 ) * ( 0.5 + 0.5 * o ), uPeau * 0.30, 0.22 * smoothstep( 0.55, 0.25, g3 ) ), 0.80 * nu ); brillant = mix( brillant, 1.9, nu ); hR += 0.00018 * g3 * nu; }
-if ( vPart.g < 0.5 ) { float g1 = grain( vRepos * vec3( 1500.0, 500.0, 1500.0 ) ), z = clamp( smoothstep( 0.12, 0.85, zoneB( vRepos ) ) * ( 0.92 + 0.20 * g1 ), 0.0, 1.0 ); c = mix( uPeau * 0.62, uPoil * ( 0.85 + 0.45 * g1 ), max( z, 0.55 ) ); brillant = 1.5; } // la barbe : elle naît de la peau
+if ( vPart.g < 0.5 ) { float g1 = grain( vRepos * vec3( 1500.0, 500.0, 1500.0 ) ); if ( zoneB( vRepos ) + 0.40 * ( g1 - 0.5 ) < 0.24 ) discard; float z = clamp( smoothstep( 0.12, 0.85, zoneB( vRepos ) ) * ( 0.92 + 0.20 * g1 ), 0.0, 1.0 ); c = mix( uPeau * 0.62, uPoil * ( 0.85 + 0.45 * g1 ), max( z, 0.78 ) ); brillant = 1.5; } // la barbe : elle naît de la peau
 if ( vPart.g > 0.88 ) { // le sourcil (24/12) : des poils debout près du nez, couchés vers la tempe, plus rares au bord et à la tête
   float X = abs( vRepos.x ), t = smoothstep( 0.010, 0.030, X ), a = mix( 1.15, 0.22, t ) - 0.55 * smoothstep( 0.040, 0.058, X ); vec2 q = vec2( X * cos( a ) + vRepos.y * sin( a ), vRepos.y * cos( a ) - X * sin( a ) );
   float f = 0.65 * grain( vec3( q.x * 130.0, q.y * 1250.0, 3.0 ) ) + 0.35 * grain( vec3( q.x * 260.0, q.y * 2600.0, 9.0 ) ), v = abs( tr ), d = ( 1.0 - smoothstep( 0.45, 1.05, v ) ) * smoothstep( 0.0085, 0.0170, X ), net2 = proche( fwidth( vRepos.y ) * 1.6 );
@@ -304,7 +304,7 @@ function matiere(genre, code, U, { rugueux, tete = false, base = false, double =
   ${modele(genre)}
   totalEmissiveRadiance += ( 0.35 * diffuseColor.rgb + vec3( 0.040, 0.046, 0.058 ) ) * ${genre === 'yeux' ? '0.0' : genre === 'cheveux' ? '0.35' : '1.25'} * bordL * bordL * bordL * smoothstep( - 0.35, 0.55, dot( normal, hautV ) + 0.45 * abs( normal.x ) ) * faceDirection; ${genre === 'peau' && base ? 'totalEmissiveRadiance *= 1.0 - sansLisere; ' : ''}}`).replace('#include <roughnessmap_fragment>', 'float roughnessFactor = clamp( roughness * brillant, 0.05, 1.0 );');
   };
-  m.customProgramCacheKey = () => `bola-sculpte-v142:${genre}:${tete}:${base}:${visage ? 'v' : ''}${U.uVisage ? 'p' : ''}|${cle}`; return m;
+  m.customProgramCacheKey = () => `bola-sculpte-v144:${genre}:${tete}:${base}:${visage ? 'v' : ''}${U.uVisage ? 'p' : ''}|${cle}`; return m;
 }
 
 /** La sculpture légère, chargée une fois ; à attendre avant de bâtir un joueur (elle échoue : le modèle d'avant). */
