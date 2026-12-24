@@ -256,6 +256,18 @@ function joueLisse(g) {
   }
   return g;
 }
+/**
+ * (24/12, à côté de ses images) La ligne de la bouche : le bord de la lèvre du bas, en dents de scie dans le maillage, est reposé d'un seul
+ * trait sous la lèvre du haut, dont on relève la courbe une fois ses traits posés. Le reste de la lèvre suit, de moins en moins.
+ */
+const BORD_HAUT = [[0.0012, 0.0244, 0.1074], [0.0036, 0.0245, 0.1078], [0.0080, 0.0256, 0.1059], [0.0141, 0.0259, 0.1043], [0.0187, 0.0260, 0.1017], [0.0248, 0.0262, 0.0974], [0.0275, 0.0265, 0.0961]];
+function ourler(t) {
+  const [G, D] = [-1, 1].map((s) => { let n = 0, a = 0, b = 0, c = 0, d = 0; for (const [x, y, z] of BORD_HAUT) { const p = [s * x, y, z], u = (x / 0.028) ** 2; t(p); n++; a += u; b += u * u; c += p[1]; d += u * p[1]; } const k = (n * d - a * c) / (n * b - a * a); return [(c - k * a) / n, k]; });
+  return (p) => {
+    const X = Math.abs(p[0]), y = p[1], u = (X / 0.028) ** 2, bas = 0.0145 + 0.0095 * u, w = y < 0.0235 + 0.0018 * Math.min(1, X / 0.018) ? lisse(y, bas, bas + 0.0035) * lisse(0.0290 - X, 0, 0.004) * lisse(p[2], 0.088, 0.096) : 0, [h, k] = p[0] < 0 ? G : D, [H, K] = p[0] < 0 ? D : G, m = 0.5 * (1 - lisse(X, 0, 0.004));
+    t(p); if (w) p[1] += w * ((h + k * u) * (1 - m) + (H + K * u) * m - 0.0004 - Math.max(0, 0.0212 - y) - p[1]);
+  };
+}
 export function teteBola(base, A) {
   return memoire('t' + JSON.stringify([A.forme, A.joues, A.machoire, A.menton, A.nez, A.sourcils, A.levres, A.bouche, A.regard, A.oreilles, A.cheveux, A.barbe, A.lunettes, A.photo?.forme, A.portrait, A.photo?.haut, A.photo?.longue, A.photo?.sourcils]), 60, () => {
     const t = traits(A), dans = (f) => (p) => { p[0] /= ECHELLE; p[1] = (p[1] - HAUT) / ECHELLE; p[2] = (p[2] - AVANT) / ECHELLE; f(p); p[0] *= ECHELLE; p[1] = p[1] * ECHELLE + HAUT; p[2] = p[2] * ECHELLE + AVANT; };
@@ -281,7 +293,7 @@ export function teteBola(base, A) {
       return poser(libre && air.biais > 0 ? miroir(g) : g, coiffe(g, A.photo.haut, t, A.cheveux === 'long', libre ? peigne(air) : null));
     };
     return {
-      tete: joueLisse(poser(base.tete)), yeux,
+      tete: joueLisse(poser(base.tete, ourler(t))), yeux,
       poils: souder([sourcils, poser(base.cils), ...(base[A.cheveux] && A.cheveux !== 'rase' ? [coupe()] : []), ...((!A.photo || A.photo.autreBarbe) && VOLUMES.has(A.barbe) ? [barbu(poser(base[A.barbe], (p) => { rentrerBarbe(p); t(p); }))] : [])]),
       ...(A.lunettes !== 'aucune' && base['lunettes-' + A.lunettes] ? { lunettes: poser(base['lunettes-' + A.lunettes]) } : {}),
     };
@@ -322,7 +334,8 @@ function athlete(p) {
   if (y > 1.2 && X > 0.24) { // le bras : l'épaule et le biceps, l'avant-bras, le poignet
     const k = 1 - 0.05 * lisse(X, 0.36, 0.44) * lisse(0.72 - X, 0, 0.06) + 0.05 * g(X, 0.40, 0.05) + 0.035 * g(X, 0.462, 0.035) + 0.045 * g(X, 0.530, 0.065) - 0.045 * g(X, 0.660, 0.045) - 0.07 * lisse(X, 0.700, 0.740); p[1] = 1.417 + (p[1] - 1.417) * k * (1 - (p[1] > 1.417 ? 0.34 : 0.10) * g(X, 0.712, 0.034)); p[2] = -0.037 + (p[2] + 0.037) * k * (1 - (p[2] > -0.037 ? 0.20 : 0.06) * g(X, 0.708, 0.026)); }
   if (y > 1.2 && X > 0.40 && X < 0.53) p[2] -= 0.0085 * g(X, 0.462, 0.020) * lisse(-0.037 - p[2], 0, 0.030); // la pointe du coude : plié, il ne finit plus en carré
-  if (X > 0.795 && y > 1.2) { let c = DOIGTS_Z[0]; for (const d of DOIGTS_Z) if (Math.abs(p[2] - d) < Math.abs(p[2] - c)) c = d; p[2] = c + (p[2] - c) * (1 - 0.14 * lisse(X, 0.800, 0.822)); } // les doigts : plus fins, un jour entre chacun
+  if (X > 0.795 && y > 1.2) { let c = DOIGTS_Z[0]; for (const d of DOIGTS_Z) if (Math.abs(p[2] - d) < Math.abs(p[2] - c)) c = d; const o = 1.4085 - 0.024 * lisse(X, 0.812, 0.890) - 0.004 * lisse(X, 0.80, 0.83), f = lisse(X, 0.800, 0.822); p[2] = c + (p[2] - c) * (1 - 0.05 * f); p[1] = o + (p[1] - o) * (1 + 0.16 * f); } // les doigts : ronds et charnus comme sur ses images, un jour entre chacun
+  if (y > 1.2 && X > 0.700 && X < 0.830) { const k = lisse(X, 0.700, 0.745) * lisse(0.830 - X, 0, 0.040) * (1 - lisse(p[2], 0.002, 0.018)), q = 1.4115; p[1] = q + (p[1] - q) * (1 + (p[1] < q ? 0.30 : 0.10) * k); } // la paume épaisse, le talon de la main plein
   if (y < 0.95 && y > 0.6 && X < 0.32) p[2] = -0.012 + (p[2] + 0.012) * (1 - (0.09 + 0.04 * av) * g(y, 0.81, 0.075)); // le bassin : ni ventre ni fesses qui débordent du short
 }
 /** (24/12, « de la finesse ») Le short tombe droit devant : la lumière glisse d'une hanche à l'autre au lieu de dessiner deux bosses. */
