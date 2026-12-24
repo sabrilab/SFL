@@ -841,7 +841,9 @@ partait à 80 km/h : zéro but en cinq cents essais.
   situations ne fait pas mieux. Une fois l'élan pris, le geste ne change plus.
 - **L'enroulée revient de l'extérieur du poteau visé** (`gestes.js`, `lancer`, `dehorsDe`), et du pied dont l'intérieur la fait tourner de ce côté (`frapperAuSol`).
   Elle tournait selon le côté d'où il tirait : vers le premier poteau, elle partait au large du second et revenait droit sur le gardien (17 buts sur 100, 45
-  maintenant), une fois sur deux du mauvais pied. Sur coup franc, elle contourne toujours le mur.
+  maintenant), une fois sur deux du mauvais pied. Sur coup franc, elle contourne toujours le mur. Si l'autre pied est prêt un dixième de seconde avant, il la
+  prend de l'extérieur, la **trivela** (`TRIVELA`) : elle tourne du même côté, et la balle part aussi vite qu'avant (19 images après l'appui en course, 22 au pire).
+  Une enroulée sur vingt en plein match.
 - **La lucarne** : une frappe tendue vers le haut du but, là où ses mains montent en dernier ; c'est avec elle, et l'enroulée, qu'on marque de loin.
 - **Le piqué** (`tracerPique`, `PIQUE`) : par-dessus ses mains là où elles seront, et sous la barre ; l'intégrateur du ballon a le dernier mot. Le jeu ne le tente que
   gardien sorti, sur le porteur, avec la place de retomber derrière lui.
@@ -859,8 +861,8 @@ partait à 80 km/h : zéro but en cinq cents essais.
 
 Quand l'attaque était en place depuis quatre secondes, une fois sur quatre elle n'occupait qu'un côté du terrain : l'ailier côté faible se tenait à 5,4 m de
 l'axe, sur neuf mètres jusqu'à la ligne. Les ailiers visent maintenant 7,6 m (côté balle) et 7,2 m (côté faible), le pivot qui s'ouvre 6,4 m (`sim/tactique.js`,
-`placePoste` ; pareil en 3-1). Mesuré sur 24 matchs avec une main simple : les deux côtés occupés 78 à 82 fois sur 100, contre 74 ; largeur 12,5 m au lieu
-de 11,8 ; passes reçues 86 à 90 %, comme avant ; ni plus de sorties, ni plus de buts (3,4 par match entre joueurs de l'ordinateur sur 56 matchs, 3,0 avant).
+`placePoste` ; pareil en 3-1). Mesuré sur 24 matchs avec une main simple, attaque en place depuis quatre secondes : les deux côtés occupés 77 fois sur 100, contre 70 ;
+largeur 12,4 m au lieu de 11,7 ; passes reçues 86 à 90 %, comme avant ; ni plus de sorties, ni plus de buts (3,4 par match entre joueurs de l'ordinateur sur 56 matchs, 3,0 avant).
 
 ## Les contrôles de balle, dessinés à la main (22/12/2026)
 

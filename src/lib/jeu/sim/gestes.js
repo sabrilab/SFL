@@ -1608,6 +1608,8 @@ export function pasDemande(m, j) {
 }
 
 const RJ = { x: 0, z: 0, t: 0, v: 0 };
+/** L'enroulée se fait de l'extérieur de l'autre pied s'il est prêt au moins tant avant (s). */
+const TRIVELA = 0.1;
 /** De quel côté du but est le poteau visé (−1 ou 1). */
 const dehorsDe = (j, cible) => Math.sign(cible.x || j.p.x || 1);
 /**
@@ -1623,10 +1625,17 @@ function frapperAuSol(m, j, dm, cible, sienne) {
   // (24/12) et l'enroulée que le jeu choisit, le pied dont l'intérieur la fait tourner du bon côté (lancer)
   const A = m.arret, enroule = !A && spec.auto && spec.type === 'finesse' ? (sens(j.e) * dehorsDe(j, cible) < 0 ? 1 : 0) : null;
   const seul = A?.axe != null && A.tireur === j.i ? (A.c > 0 ? 1 : 0) : enroule;
-  const C = choisirTir(j, b, cible, commande, !!spec.humain, att, spec.tenu ? CHARGE + 0.125 : 0, dm.pied, clamp((1.5 - adversaireProche(m, j).d) / 0.7, 0, 1), seul);
+  const essai = (geste, pied) => choisirTir(j, b, cible, geste, !!spec.humain, att, spec.tenu ? CHARGE + 0.125 : 0, dm.pied, clamp((1.5 - adversaireProche(m, j).d) / 0.7, 0, 1), pied);
+  let C = essai(commande, seul), geste = commande;
+  // (24/12) l'autre pied est prêt bien avant : il la prend de l'extérieur, la trivela, et elle tourne du même côté. Attendre le bon pied coûtait jusqu'à
+  // un demi-pas : trente images entre l'appui et la balle, au lieu de vingt et une. (choisirTir rend toujours le même objet : on le refait.)
+  if (enroule != null) {
+    const T = C.ok ? C.T : Infinity; C = essai('exterieur', 1 - enroule);
+    if (C.ok && C.T < T - TRIVELA) geste = 'exterieur'; else C = essai(commande, seul);
+  }
   if (C.ok) {
     spec.commande ??= commande;
-    const D = lancerTir(m, j, C, commande, spec); D.aimant = sienne; D.tient = dm.tient;
+    const D = lancerTir(m, j, C, geste, spec); D.aimant = sienne; D.tient = dm.tient;
     // (cote : où sera la balle quand il la frappera, à sa gauche si > 0)
     m.ev('elan', { j: j.i, nom: j.g.nom, pied: C.pied, cote: D.c * D.F.touches[0].ici[0], y: b.p.y, aerien: false, geste: spec.type, commande: spec.commande });
     return;
