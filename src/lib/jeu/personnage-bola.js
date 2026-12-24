@@ -149,6 +149,18 @@ function coiffe(g, haut, suite, long = false) {
   const k = haut ? Math.max(0.90, Math.min(1.7, (Math.max(0.214, haut) - 0.165) / (y - 0.165))) : 0.95;
   return (p) => { if (p[1] > 0.165) p[1] = 0.165 + (p[1] - 0.165) * (1 + (k - 1) * lisse(p[1], 0.165, 0.190)); p[0] *= 0.955 + 0.06 * Math.max(0, k - 1) * lisse(p[1], 0.13, 0.18); if (long) { const b = lisse(0.135 - p[1], 0, 0.05); p[0] *= 1 - 0.13 * b; p[2] -= 0.022 * b; } suite(p); }; // (longs : passés derrière les oreilles)
 }
+/** (24/12) Des joues lisses : la lumière y glisse d'un seul plan, sans accrocher les petites bosses. Le nez, la bouche, l'œil et la mâchoire gardent leur relief. */
+function joueLisse(g) {
+  const N = g.attributes.normal, R = g.attributes.aRepos, ix = g.index?.array; if (!R || !ix) return g;
+  const n = N.count, w = new Float32Array(n), a = new Float32Array(n * 3), v = [0, 0, 0];
+  for (let i = 0; i < n; i++) { const x = Math.abs(R.getX(i)), y = R.getY(i); w[i] = lisse(x, 0.026, 0.036) * (1 - lisse(x, 0.066, 0.074)) * lisse(y, 0.006, 0.026) * (1 - lisse(y, 0.074, 0.086)) * lisse(R.getZ(i), 0.0, 0.02); }
+  for (let tour = 0; tour < 14; tour++) {
+    a.fill(0);
+    for (let t = 0; t < ix.length; t += 3) for (let k = 0; k < 3; k++) { const i = ix[t + k], j = ix[t + ((k + 1) % 3)]; if (!w[i] && !w[j]) continue; a[i * 3] += N.getX(j); a[i * 3 + 1] += N.getY(j); a[i * 3 + 2] += N.getZ(j); a[j * 3] += N.getX(i); a[j * 3 + 1] += N.getY(i); a[j * 3 + 2] += N.getZ(i); }
+    for (let i = 0; i < n; i++) { if (!w[i]) continue; const l = Math.hypot(a[i * 3], a[i * 3 + 1], a[i * 3 + 2]) || 1; for (let k = 0; k < 3; k++) v[k] = N.getComponent(i, k) * (1 - 0.7 * w[i]) + (a[i * 3 + k] / l) * 0.7 * w[i]; const m = Math.hypot(...v) || 1; N.setXYZ(i, v[0] / m, v[1] / m, v[2] / m); }
+  }
+  return g;
+}
 export function teteBola(base, A) {
   return memoire('t' + JSON.stringify([A.forme, A.joues, A.machoire, A.menton, A.nez, A.sourcils, A.levres, A.bouche, A.regard, A.oreilles, A.cheveux, A.barbe, A.lunettes, A.photo?.forme ?? A.portrait, A.photo?.haut, A.photo?.longue]), 60, () => {
     const t = traits(A), dans = (f) => (p) => { p[0] /= ECHELLE; p[1] = (p[1] - HAUT) / ECHELLE; p[2] = (p[2] - AVANT) / ECHELLE; f(p); p[0] *= ECHELLE; p[1] = p[1] * ECHELLE + HAUT; p[2] = p[2] * ECHELLE + AVANT; };
@@ -158,7 +170,7 @@ export function teteBola(base, A) {
     const sourcils = poser(S, (p) => { const b = Math.max(0, c(p[0] * ECHELLE)); if (haut[b] > bas[b]) { const m = (bas[b] + haut[b]) / 2; const u = b / (B - 1), droit = (bas[1] + haut[1]) / 2 * (1 - u) + (bas[B - 2] + haut[B - 2]) / 2 * u; p[1] = m + (p[1] - m) * k + (bas[1] < haut[1] && bas[B - 2] < haut[B - 2] ? 0.38 * (droit - m) : 0); } t(p); });
     const yeux = poser(base.yeux, traits(A, true)), oeil = [OEIL[0] * ECHELLE, OEIL[1] * ECHELLE + HAUT, OEIL[2] * ECHELLE + AVANT]; dans(traits(A, true))(oeil); yeux.userData = { oeil }; // (le centre du sien, autour duquel il tourne ; un objet neuf : clone() partage celui de la base)
     return {
-      tete: poser(base.tete), yeux,
+      tete: joueLisse(poser(base.tete)), yeux,
       poils: souder([sourcils, poser(base.cils), ...(base[A.cheveux] && A.cheveux !== 'rase' ? [poser(base[A.cheveux], A.photo ? coiffe(base[A.cheveux], A.photo.haut, t, A.cheveux === 'long') : t)] : []), ...((!A.photo || A.photo.autreBarbe) && VOLUMES.has(A.barbe) ? [barbu(poser(base[A.barbe]))] : [])]),
       ...(A.lunettes !== 'aucune' && base['lunettes-' + A.lunettes] ? { lunettes: poser(base['lunettes-' + A.lunettes]) } : {}),
     };
