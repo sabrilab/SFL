@@ -19,6 +19,7 @@ import * as Mon from '../src/lib/jeu/sim/monde.js';
 import * as Gst from '../src/lib/jeu/sim/gestes.js';
 import * as Bal from '../src/lib/jeu/sim/ballon.js';
 import * as Cst from '../src/lib/jeu/sim/constantes.js';
+import { hauteurMur } from '../src/lib/jeu/sim/mur.js';
 import { intentionVide } from '../src/lib/jeu/sim/ia.js';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -143,7 +144,7 @@ function coupsFrancs(graine: number, secondes: number, tenue: number | null, mon
       }
       // (sa hauteur au plan du mur)
       if (W && parti != null && C.plan == null) { const b = m.balle, d0 = (avant - W.x) * W.ux + (avantZ - W.z) * W.uz, d1 = (b.p.x - W.x) * W.ux + (b.p.z - W.z) * W.uz; if (d0 < W.d && d1 >= W.d) C.plan = haut; }
-      if (parti != null) for (const ev of m.evts) { if (ev.type === 'but') C.but = true; if (ev.type === 'contre' && W?.places[ev.j] && m.t - parti < 0.5) C.contre = true; }
+      if (parti != null) for (const ev of m.evts) { if (ev.type === 'but') C.but = true; if (ev.type === 'contre' && W?.places[ev.j] && m.t - parti < 0.5) C.contre = true; if (ev.type === 'controle' && W?.places[ev.j] && hauteurMur(m, m.joueurs[ev.j]) > 0.05) C.enAir = true; }
       if ((parti != null && m.t - parti > 2.2) || (A == null && m.t - C.t > 3) || (A && parti == null && m.t - C.t0 > 14)) { if (A) L.push(C); C = null; dernier = m.t; m.humains[0] = m.humains[1] = false; }
     } else if (m.phase !== 'jeu') { dernier = m.t; if (m.phase === 'but') m.phaseT = Math.min(m.phaseT, 0.05); }
     m.evts.length = 0;
@@ -158,10 +159,11 @@ function coupsFrancs(graine: number, secondes: number, tenue: number | null, mon
     `${tous.length} coups francs : ils sont deux dans ${pct(nb(tous, (c) => c.hommes === 2), tous.length)} ; prêts ${f2(quantile(pret, 0.5))} s après le coup de sifflet (98e : ${f2(quantile(pret, 0.98))}) ; à ${f2(quantile(ecart, 0.9))} m de leur place (90e) ; à ${f2(quantile(entre, 0.5))} m l'un de l'autre quand elle part (${f2(quantile(entre, 0.9))} au 90e)`);
   verifier('Les trois mètres', Math.min(...lire(tous, 'hommesA')) >= 2.9 && quantile(lire(tous, 'proche'), 0.02) >= 2.7, `le mur à ${f2(Math.min(...lire(tous, 'hommesA')))} m au moins, les autres à ${f2(quantile(lire(tous, 'proche'), 0.02))} m (2e centile)`);
   verifier('Le bon pied', nb(tous, (c) => c.pied === false) === 0, `${nb(tous, (c) => c.pied === false)} frappe(s) ou passe(s) du pied pour lequel il ne s'était pas placé, sur ${nb(tous, (c) => c.pied != null)}`);
-  verifier('Par-dessus le mur', nb(F, (c) => c.contre) / F.length <= 0.05 && nb(F, (c) => c.cadre) / F.length >= 0.9 && nb(F, (c) => c.but) / F.length >= 0.18 && nb(F, (c) => c.but) / F.length <= 0.55,
+  // (cadrées : les autres, de près et sans viser, touchent le poteau du côté ouvert ; 96 % sur 280 frappes)
+  verifier('Par-dessus le mur', nb(F, (c) => c.contre) / F.length <= 0.05 && nb(F, (c) => c.cadre) / F.length >= 0.85 && nb(F, (c) => c.but) / F.length >= 0.18 && nb(F, (c) => c.but) / F.length <= 0.55,
     `${F.length} frappes d'un appui bref : ${pct(nb(F, (c) => c.contre), F.length)} dans le mur, ${pct(nb(F, (c) => c.cadre), F.length)} cadrées, ${pct(nb(F, (c) => c.but), F.length)} au fond ; elles passent à ${f2(quantile(lire(F, 'plan'), 0.1))} m au moins (10e) ; il saute ${pct(nb(F, (c) => c.saute), F.length)}`);
   const J = B.filter((c) => c.saute), R0 = B.filter((c) => !c.saute);
-  verifier('Dessous', nb(R0, (c) => c.contre) / Math.max(1, R0.length) >= 0.6 && nb(J, (c) => c.but) > nb(J, (c) => c.contre) && nb(B, (c) => c.but) / B.length <= 0.5, `${B.length} frappes au ras du sol : ils sautent ${pct(J.length, B.length)}, et alors ${pct(nb(J, (c) => c.but), J.length)} vont au fond ; sinon le mur en arrête ${pct(nb(R0, (c) => c.contre), R0.length)}`);
+  verifier('Dessous', nb(R0, (c) => c.contre) / Math.max(1, R0.length) >= 0.6 && nb(J, (c) => c.but) > nb(J, (c) => c.contre) && nb(J, (c) => c.enAir) === 0 && nb(B, (c) => c.but) / B.length <= 0.5, `${B.length} frappes au ras du sol : ils sautent ${pct(J.length, B.length)}, et alors ${pct(nb(J, (c) => c.but), J.length)} vont au fond (${nb(J, (c) => c.enAir)} prise(s) par un joueur en l'air) ; sinon le mur en arrête ${pct(nb(R0, (c) => c.contre), R0.length)}`);
   const T = ia.filter((c) => c.tir); verifier("L'IA", nb(T, (c) => c.but) / T.length <= 0.34 && T.length / ia.length >= 0.5, `${ia.length} coups francs : ${pct(T.length, ia.length)} frappés, ${pct(nb(T, (c) => c.but), T.length)} de ceux-là au fond`);
   // la course dessinée : la vraie (à l'erreur du pied près), et le match n'en sait rien
   const vu = coupsFrancs(306, 150, 0.45, true), sans = coupsFrancs(306, 150, 0.45), E = vu.L.filter((c) => c.dit && c.la).map((c) => H(c.dit.x - c.la.x, c.dit.y - c.la.y));

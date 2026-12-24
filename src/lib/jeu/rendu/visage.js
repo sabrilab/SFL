@@ -114,6 +114,7 @@ export function creerExpression(perso, graine = 1, versMonde3 = null) {
       case 'appelDevant': voix(age, 0.08, 2, 1); break;
       case 'montre': voix(age, 0.1, 2, 0.7); break;
       case 'crie': mele(E.colere, 0.5); voix(age, 0.05, 6, 1.15); break;
+      case 'mur': mele(E.attention, 0.8); voix(age, 0.08, 7, 1.15); break; // (24/12, le gardien règle son mur)
       case 'allez': mele(E.attention, 0.7); voix(age, 0.1, 3, 0.95); break;
       case 'arbAvantage': mele(E.attention, 0.6); voix(age, 0.24, 3, 1.05); break; // (23/12, l'arbitre : « avantage ! », « jouez ! »)
       case 'arbRien': mele(E.attention, 0.6); voix(age, 0.12, 2, 0.95); break;

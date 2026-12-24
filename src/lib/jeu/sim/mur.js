@@ -16,7 +16,8 @@
 //
 // m.mur : { hommes (leurs indices), places (celle de chacun, par indice : x, z, rang), x, z (la balle posée), cote (1 ou -1 : le côté x du premier poteau), D (de la balle au
 // but, m), d (de la balle au mur), ux, uz (de la balle vers lui), vu (la frappe pour laquelle ils ont choisi de sauter ou non), frappe (l'heure
-// où ils l'ont vue partir), t0 (le début de leur saut, ou null), fin (l'heure où il se défait, ou null) }. Le dessin : rendu/mur.js.
+// où ils l'ont vue partir), t0 (le début de leur saut, ou null), fin (l'heure où il se défait, ou null), regle (vrai : le gardien est
+// à son poteau, il les place ; faux : c'est fait) }. Le dessin : rendu/mur.js.
 //
 // Pur : ni three, ni DOM ; les maths de maths.js (le jeu en ligne).
 import { BUT_DL, BX, BZ, JEU, butDe } from './constantes.js';
@@ -35,8 +36,11 @@ export const MUR = {
   saute: [0.6, 0.3],                   // ils sautent : tant de fois quand elle part par-dessus, moins souvent quand il la frappe au ras du sol (ils lisent son corps)
   saut: { avant: 0.26, plie: 0.26, vol: 0.52, h: 0.33, decale: 0.035 }, // la jambe du tireur part, tant de secondes avant la balle ; ils plient, ils volent (s), haut de tant (m) ; le second, un rien après
   tient: [0.4, 0.2],                   // la balle partie, ils restent là encore (s) ; s'ils ont sauté, jusqu'à tant après être retombés
-  gardien: [0.55, 0.75],               // le gardien : du côté ouvert, à tant de l'axe du but ; devant sa ligne (m)
-  cache: [0.26, 0.42, 0.2],            // la balle part derrière une épaule : il la lit jusqu'à tant plus tard (s) ; à moins de tant de sa ligne de vue (m), sur tant (m)
+  gardien: [0.55, 0.28, 0.75],         // le gardien : du côté ouvert, à tant de l'axe du but, de près et de loin ; devant sa ligne (m)
+  regle: [0.95, 0.5, 0.75, 1.7, 0.3],  // avant, il le règle de son poteau : à tant de l'axe, devant sa ligne (m), tant qu'un des deux est à plus de tant de sa place (m), tant de secondes au plus ; on l'attend à tant de la sienne (m)
+  cache: [0.26, 0.12, 0.42, 0.2],      // la balle part derrière une épaule : il la lit jusqu'à tant plus tard (s), de près et de loin ; à moins de tant de sa ligne de vue (m), sur tant (m)
+  recule: [8.5, 12],                   // « de près », « de loin » : la balle à ces distances du but (m)
+  pres: 9.5,                           // de plus près (m), sans rien viser, l'autre côté du mur : par-dessus, elle doit monter si raide qu'il la cueille
   large: [0.9, 7, 6],                  // il marque de plus loin (m) quand le sien est à plus de tant de son but (m), peu à peu sur tant (m)
   devant: 0.55,                        // celui qui n'a personne à prendre : à tant de plus que la distance réglementaire, entre la balle et le but (m)
   rebond: [2.9, 4.2, 1.9, 2.2],         // au second poteau : à tant de l'axe et de la ligne (m), puis, quand le tireur s'élance, à tant
@@ -49,7 +53,7 @@ export const MUR = {
   // la caméra, derrière le tireur (rendu/camera.js) : à tant de la balle, au moins pres si le terrain l'en empêche ; sa hauteur ; tournée autour d'elle d'au plus tant
   // (rad) pour rester sur le terrain, à moins de bords de l'axe et du milieu (m)
   vue: { d: 7.6, pres: 4.6, h: 2.45, tourne: 1.1, bords: [9.3, 14.6] },
-  tir: { ose: [1.35, 0.06], dessus: 0.6, autour: 0.15 }, // l'ordinateur : il tire plus souvent de près (a - b * distance) ; par-dessus, de l'autre côté, sinon dessous
+  tir: { ose: [1.35, 0.06], dessus: [0.15, 0.72], autour: [0.6, 0.12], entre: [8, 10.5] }, // l'ordinateur : il tire plus souvent de près (a - b * distance) ; par-dessus, de l'autre côté (de près, de loin, entre ces distances), sinon dessous
 };
 /**
  * D'où on voit un coup franc devant un mur. (bx, bz) : la balle ; zb : la ligne de but ; cote (1 : le tireur est à droite de la balle, vu d'elle ; -1 : à gauche).
@@ -129,7 +133,7 @@ export function ouvrirMur(m, A) {
       let nx = uz, nz = -ux; if (nx * cote < 0) { nx = -nx; nz = -nz; }
       const d = clamp(MUR.distance[0] * D, MUR.distance[1], MUR.distance[2]), n = Math.min(2, surs.length, nous.length - 1);
       const ou = []; for (let k = 0; k < n; k++) { const r = MUR.dehors + k * MUR.epaule; ou.push({ x: A.x + ux * d - nx * r, z: A.z + uz * d - nz * r }); }
-      const W = { hommes: [], places: {}, cote, D, d, x: A.x, z: A.z, ux, uz, vu: null, frappe: null, t0: null, fin: null };
+      const W = { hommes: [], places: {}, cote, D, d, x: A.x, z: A.z, ux, uz, vu: null, frappe: null, t0: null, fin: null, regle: null };
       partager(surs, ou).forEach((k, i) => { if (k >= 0) { W.hommes[k] = surs[i].i; W.places[surs[i].i] = { ...ou[k], rang: k }; } });
       m.mur = W; reste = nous.filter((j) => !W.places[j.i]);
       const s = Math.sign(zb), [rx, rz] = MUR.rebond, postes = [{ x: -cote * rx, z: zb - s * rz, rebond: true }, { x: clamp(A.x - cote * MUR.appui[0], 0.7 - BX, BX - 0.7), z: A.z - s * MUR.appui[1] }, { x: 0.3 * A.x, z: A.z - s * MUR.couvre }].slice(0, eux.length);
@@ -246,6 +250,8 @@ export function murEnPlace(m) {
     if (!debout(j)) continue;
     if (hypot(Q.x - j.p.x, Q.z - j.p.z) > 0.16 || Math.abs(enrouler(atan2(b.x - j.p.x, b.z - j.p.z) - j.cap)) > 0.35) return false;
   }
+  const k = m.joueurs.find((j) => j.gardien && !j.absent && j.e === m.joueurs[W.hommes[0]]?.e);
+  if (k && Math.abs(k.p.x - ouAttend(W)) > MUR.regle[4]) return false;
   for (const j of m.joueurs) {
     const S = m.arret?.prend?.[j.i];
     if (j.absent || !S || S.x == null || hypot(j.v.x, j.v.z) < 2.2) continue;
@@ -255,9 +261,21 @@ export function murEnPlace(m) {
   return true;
 }
 
-/** Le gardien, derrière un mur : du côté qu'il ne couvre pas, un pas devant sa ligne. */
+/** L'un d'eux court encore vers sa place (il s'est relevé tard, il vient de loin) : on l'attend un peu plus. */
+export const murEnRoute = (m) => !!m.mur && m.mur.hommes.some((i) => { const j = m.joueurs[i], Q = m.mur.places[i]; return debout(j) && hypot(Q.x - j.p.x, Q.z - j.p.z) > 0.8; });
+
+/** 0 : la balle est près du but ; 1 : loin. De loin, elle a le temps de retomber vite sous la barre : le gardien se tient plus au milieu, et la voit plus tôt. */
+const deLoin = (W) => clamp((W.D - MUR.recule[0]) / (MUR.recule[1] - MUR.recule[0]), 0, 1);
+/** Où il attend la frappe, d'un poteau à l'autre (x) : du côté que le mur ne couvre pas. */
+const ouAttend = (W) => -W.cote * (MUR.gardien[0] + (MUR.gardien[1] - MUR.gardien[0]) * deLoin(W));
+/**
+ * Le gardien, derrière un mur : du côté qu'il ne couvre pas, un pas devant sa ligne. (24/12) D'abord au poteau que le mur couvre, dans l'axe de la
+ * balle, le temps de les placer (son bras, sa voix : rendu/gardien-humeurs.js) ; puis il recule de son côté, et on l'attend (murEnPlace).
+ */
 export function placerGardienMur(m, k) {
-  const it = k.int, W = m.mur, zb = butDe(k.e), x = -W.cote * MUR.gardien[0], z = zb - Math.sign(zb) * MUR.gardien[1], dx = x - k.p.x, dz = z - k.p.z, d = hypot(dx, dz);
+  const A = m.arret, R = MUR.regle, W = m.mur;
+  if (W.regle !== false) W.regle = A.pret == null && A.age < R[3] && W.hommes.some((i) => { const j = m.joueurs[i], Q = W.places[i]; return debout(j) && hypot(Q.x - j.p.x, Q.z - j.p.z) > R[2]; });
+  const it = k.int, zb = butDe(k.e), x = W.regle ? W.cote * R[0] : ouAttend(W), z = zb - Math.sign(zb) * (W.regle ? R[1] : MUR.gardien[2]), dx = x - k.p.x, dz = z - k.p.z, d = hypot(dx, dz);
   it.dx = 0; it.dz = 0; it.allure = 0; it.sprint = 0;
   if (d > 0.14) { it.dx = dx / d; it.dz = dz / d; it.allure = clamp(d / 1.5, 0.2, 1); }
 }
@@ -271,8 +289,8 @@ export function cacheMur(m, k) {
   if (!W) return 0;
   const dx = W.x - k.p.x, dz = W.z - k.p.z, L = hypot(dx, dz) || 1;
   let c = 0;
-  for (const i of W.hommes) { const o = m.joueurs[i], l = Math.abs((o.p.x - k.p.x) * dz - (o.p.z - k.p.z) * dx) / L; c = Math.max(c, clamp((MUR.cache[1] - l) / MUR.cache[2], 0, 1)); }
-  return MUR.cache[0] * c;
+  for (const i of W.hommes) { const o = m.joueurs[i], l = Math.abs((o.p.x - k.p.x) * dz - (o.p.z - k.p.z) * dx) / L; c = Math.max(c, clamp((MUR.cache[2] - l) / MUR.cache[3], 0, 1)); }
+  return (MUR.cache[0] + (MUR.cache[1] - MUR.cache[0]) * deLoin(W)) * c;
 }
 
 /** De combien les pieds d'un homme du mur sont au-dessus de l'herbe, maintenant (m). */
@@ -335,6 +353,8 @@ export function viserMur(m, spec, doigt = false) {
   if (spec.r2 || !cacheLeBut(m, spec.x)) {
     // (la visée a quitté le mur pendant qu'il arme : elle redevient celle de sa touche)
     if (spec._mur) { spec.type = spec._mur.type; spec.ras = spec._mur.ras; spec.y = spec._mur.y; spec._mur = null; }
+    // (visée au doigt, le jeu choisirait l'enroulée, gestes.js frappeAuto : de ce côté-là, le gardien la voit partir et l'attend. La frappe tendue)
+    if (spec.auto && spec.type === 'finesse') { spec.type = 'frappe'; spec.commande = 'frappe'; }
     return;
   }
   spec._mur ??= { type: spec.type, ras: spec.ras, y: spec.y };

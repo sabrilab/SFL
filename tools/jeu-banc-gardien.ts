@@ -71,4 +71,24 @@ verifier('ses gants sont sur la balle', D.filter((x) => x < 0.3).length > 0.8 * 
 verifier('il fait un geste', T.filter((r) => r.geste !== 'rien').length > 0.93 * T.length, `sur ${pc(T.filter((r) => r.geste !== 'rien').length, T.length)} des tirs`);
 const s = T.filter((r) => !r.but).length / T.length;
 verifier('ni mur ni passoire', s > 0.6 && s < 0.93, `${Math.round(100 * s)} % des tirs cadrés arrêtés`);
+
+// ── (24/12) seul face à lui ── un humain court au but, le stick vers le but, et frappe entre 5 et 11 m sans viser du doigt ; il marquait 5 fois sur 100
+function percee(graine: number): string {
+  const m: Any = creerMonde({ graine, humains: [true, false], aides: [1, 0], presents: [4, 5] }); demarrer(m, { intro: false }); m.controleFixe = [4, null];
+  const j = m.joueurs[4], k = m.joueurs[5], b = m.balle, x = -7 + 14 * u(), z = -2 + 2 * u(), d = 5 + 6 * u(), tient = u() < 0.4 ? 0.08 : 0.2 + 0.5 * u(), c = Math.atan2(-x, -15 - z);
+  j.p.x = x; j.p.z = z; j.cap = c; b.p.x = x + 0.5 * Math.sin(c); b.p.z = z + 0.5 * Math.cos(c); b.p.y = 0.11; b.possesseur = b.dernier = 4; k.p.x = 0; k.p.z = -13.5; m.evts.length = 0;
+  let t0: number | null = null, tir: number | null = null;
+  for (let i = 0; i < 900; i++) {
+    const L = Math.hypot(j.p.x, 15 + j.p.z) || 1, it: Any = { dx: -j.p.x / L, dz: (-15 - j.p.z) / L, allure: 1, sprint: 0.4, stickHumain: 1, action: null }, X = it.dx * 1.15;
+    if (t0 == null && L < d) { t0 = m.t; it.action = { type: 'frappe', commande: 'frappe', charge: true, x: X, p: null }; }
+    if (t0 != null) { const p = m.t - t0; it.viseX = X; it.tenir = p < tient; it.puissance = Math.min(1, Math.min(p, tient) / 0.9); it.bref = tient < 0.15; }
+    pas(m, [it, null]); if (b.tir) tir ??= m.t;
+    for (const e of m.evts) { if (e.type === 'but') return 'but'; if (tir != null && (e.type === 'parade' || e.type === 'capte')) return 'arret'; }
+    m.evts.length = 0; if (tir != null && m.t > tir + 1.5) return 'dehors';
+  }
+  return 'rien';
+}
+const Q: Any = { but: 0, arret: 0, dehors: 0, rien: 0 }; for (let i = 0; i < 400; i++) Q[percee(3000 + 3 * i)]++;
+const tq = Q.but + Q.arret + Q.dehors;
+verifier('seul face à lui, sans viser', Q.but > 0.15 * tq && Q.but < 0.42 * tq, `${pc(Q.but, tq)} de buts, ${pc(Q.arret, tq)} d'arrêts, ${pc(Q.dehors, tq)} à côté ou sur le poteau (${tq} tirs)`);
 if (echecs) process.exitCode = 1;

@@ -60,8 +60,8 @@ export function ouvrirArret(m, A) {
   placeTireur(A);
   ouvrirMur(m, A); // (24/12) au coup franc et à la touche : le mur, et qui prend qui
   A.vue = null;
-  if (m.mur) { // (sans rien viser : la lucarne que le mur cache)
-    A.axe = atan2(A.ux, A.uz); A.visee = m.mur.cote * VISEUR.bord; placeTireur(A);
+  if (m.mur) { // (sans rien viser : la lucarne que le mur cache ; tout près du but, l'autre côté)
+    A.axe = atan2(A.ux, A.uz); A.visee = (m.mur.D < MUR.pres ? -1 : 1) * m.mur.cote * VISEUR.bord; placeTireur(A);
     A.vue = vueTireur(A.x, A.z, zb, -A.c, { ...VISEUR.vue, axe: A.axe, h: MUR.vue.h });
   }
 }

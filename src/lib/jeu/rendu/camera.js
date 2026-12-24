@@ -250,11 +250,12 @@ export function ecartPelouse(I, a, d, autres = null, demi = 0.5) {
  * la balle. large et debout : l'angle (deg), au plus, et où est la balle dans l'image (part de demi-écran, sous le milieu) ; remplit : la part de la largeur que
  * prend ce qu'elle doit tenir.
  * avance : pendant qu'il vise, elle vient de si peu (part de la distance, en s secondes) ; suit : la balle partie, le regard va vers le but et
- * la suit d'un peu (w : pulsation du ressort), elle avance de tant (m) et serre l'angle (part).
+ * la suit d'un peu (w : pulsation du ressort), elle avance de tant (m), monte de tant (m), comme au bout d'une grue, et serre l'angle (part). Sans
+ * monter, le mur et le tireur, qui court voir, étaient devant le but quand la balle y entrait.
  */
 export const COUP_FRANC_TELE = {
   large: { fov: 31, max: 46, balle: -0.42 }, debout: { fov: 50, max: 78, balle: -0.34 }, remplit: 0.8,
-  avance: 0.07, s: 3.5, w: 3.4, suit: 0.3, pas: 1.5, serre: 0.86,
+  avance: 0.07, s: 3.5, w: 3.4, suit: 0.3, pas: 1.5, monte: 1.7, serre: 0.86,
 };
 /**
  * Où la poser pour un coup franc : F { x, z (la balle), zb (la ligne de but), cote (1 : le tireur est à droite de la balle, vu d'elle ; -1 : à gauche) },
@@ -268,7 +269,8 @@ export function placerCoupFranc(F, E, K) {
   K.fov = clamp((2 * Math.atan(Math.tan(Math.min(1.2, K.demi / COUP_FRANC_TELE.remplit)) / E.aspect) * 180) / Math.PI, N.fov, N.max);
   K.p = -Math.atan((K.y - 0.11) / Math.hypot(bx - K.x, bz - K.z)) - Math.atan(N.balle * Math.tan((K.fov * Math.PI) / 360));
   // et la balle partie : le but, un peu au-dessus de la ligne
-  K.a1 = Math.atan2(-K.x, F.zb - K.z); K.p1 = -Math.atan((K.y - 1.15) / Math.hypot(K.x, F.zb - K.z));
+  K.monte = E.reduit ? 0 : COUP_FRANC_TELE.monte;
+  K.a1 = Math.atan2(-K.x, F.zb - K.z); K.p1 = -Math.atan((K.y + K.monte - 1.05) / (Math.hypot(K.x, F.zb - K.z) - COUP_FRANC_TELE.pas));
   return K;
 }
 
@@ -434,7 +436,7 @@ function cameraCoupFranc(c, E, dt, coupe) {
   // elle vient doucement pendant qu'il vise ; la balle partie, elle avance encore, et le regard passe de lui au but, avec la balle
   ressortCritique(K, 'u', F.partie ? 1 : 0, T.w, dt);
   const vient = E.reduit ? 0 : T.avance * smooth(F.t, 0, T.s), dx = F.x - K.x, dz = F.z - K.z, l = Math.hypot(dx, dz) || 1, k = vient + (T.pas * K.u) / l;
-  c.pos.x = K.x + dx * k; c.pos.z = K.z + dz * k; c.pos.y = K.y - 0.1 * K.u;
+  c.pos.x = K.x + dx * k; c.pos.z = K.z + dz * k; c.pos.y = K.y + K.monte * K.u;
   const bx = b.x - c.pos.x, bz = b.z - c.pos.z, L = Math.hypot(bx, bz) || 1, ecart = (a) => Math.atan2(Math.sin(a - K.a1), Math.cos(a - K.a1));
   ressortCritique(K, 'ga', K.a1 + T.suit * clamp(ecart(Math.atan2(bx, bz)), -0.3, 0.3), 6, dt);
   ressortCritique(K, 'gp', K.p1 + T.suit * clamp(Math.atan((b.y - c.pos.y) / L) - K.p1, -0.12, 0.3), 6, dt);

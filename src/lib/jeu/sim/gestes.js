@@ -42,7 +42,7 @@ import { FICHES, choisirPrise, corpsPrise, PORTEE_PRISE, recalerPrise, suitePris
 import { choisirAir, TEMPS_AIR, tracerAir } from './aeriens.js';
 import { parDessus, quiVise, servicePasse } from './vision.js';
 import { donner } from './appels.js';
-import { aLaLigne, hauteurParDessus, parLeMur, viserMur } from './mur.js';
+import { aLaLigne, hauteurMur, hauteurParDessus, parLeMur, viserMur } from './mur.js';
 import { choisirReprise, estTete, finitAuSol, recalerReprise, rejoindreVol, REPRISES, tracerReprise, volDe } from './reprises.js';
 
 export { balleApres, hauteurApres };
@@ -880,6 +880,9 @@ export function peutControler(m, j, contact = false, haut = 2) {
   if (b.dernier != null && m.joueurs[b.dernier].e !== j.e && m.t - b.dernierT < 0.25) return false;
   if (pos && pos !== j && pos.e === j.e && hypot(pos.p.x - b.p.x, pos.p.z - b.p.z) < 1.2) return false;
   if (b.p.y > haut) return false;
+  // (24/12) en l'air, dans le mur d'un coup franc : elle passe sous ses pieds ou elle le heurte (contacts.js), il ne la prend pas. Une fois sur
+  // trois, la frappe au ras du sol lui restait dans le pied, trente centimètres plus bas
+  if (m.mur?.t0 != null && hauteurMur(m, j) > 0.05) return false;
   // (bola-app#26, lot 2) il a demandé une reprise : la balle aérienne se frappe, elle ne se contrôle pas
   if (j.demande && b.p.y > 0.35 && !contact) return false;
   // (après un coup franc, les adversaires ne la touchent pas tant qu'elle n'est pas jouée)
@@ -1544,7 +1547,7 @@ export function pasDemande(m, j) {
   j.arme = null;
   // (22/12 : le stick d'abord, sa course ensuite. Lu après, tant que le doigt n'était pas levé, il montrait sa course : une passe sur sept,
   // demandée sous pression, partait devant lui et pas vers le coéquipier visé)
-  if (j.vif) { if (j.tp?.type === 'passeVive') syncCharge(j, j.tp.a.spec); garderCourse(m, j); }
+  if (j.vif) { if (j.tp?.type === 'passeVive') syncCharge(m, j, j.tp.a.spec); garderCourse(m, j); }
   if (!dm) return;
   const b = m.balle, spec = dm.spec, p = porteur(m), prise = p && p.e !== j.e && p !== j;
   // (22/12) la balle qu'il voulait frapper vient d'arriver à lui : il a de nouveau le temps de se tourner et de la frapper. Contrôlée
@@ -1555,7 +1558,7 @@ export function pasDemande(m, j) {
   }
   // (tenue pendant un contrôle, un demi-tour, un geste : elle attend qu'il ait fini, la visée reste affichée)
   if (dm.tenue && !libre(j) && j.mode !== 'sol' && j.mode !== 'releve' && b.garde == null && !prise) {
-    syncCharge(j, spec); dm.t0 = m.t;
+    syncCharge(m, j, spec); dm.t0 = m.t;
     if (spec.humain) publierVisee(m, j, spec, viser(m, j, spec, true));
     if (spec.tenu) return;
   }
@@ -1568,7 +1571,7 @@ export function pasDemande(m, j) {
     if (spec.humain && (j.mode === 'pivot' || j.g?.type === 'controle' || (dm.tenue && j.mode !== 'sol' && j.mode !== 'releve')) && b.garde == null && (p === j || p == null) && !j.file) j.file = { a: spec, t: m.t };
     j.demande = null; j.vise = null; return;
   }
-  syncCharge(j, spec);
+  syncCharge(m, j, spec);
   resoudreR2(b, spec);
   const cible = viser(m, j, spec, true);
   if (spec.humain) publierVisee(m, j, spec, cible);
@@ -1882,7 +1885,7 @@ export function pasFrappe(m, j) {
   const g = j.g;
   if (!g || g.type !== 'frappe' || g.fait) return;
   const spec = g.donnees.spec, tir = !!g.donnees.tir;
-  syncCharge(j, spec);
+  syncCharge(m, j, spec);
   // (bola-app#32, lot A) la charge d'une reprise en l'air : la balle n'attend pas, le coup part à son heure avec la puissance
   // du moment (22/12 ; avant, l'élan restait armé, le joueur figé, et la balle passait)
   if (spec.charge && spec.tenu && g.t >= g.impact - JEU.arme * g.taux) { spec.tenu = false; spec.lache = true; }
@@ -2369,7 +2372,7 @@ function vitesseDepart(spec, d) {
   return V0[0] + V0[1] * p + (spec.ras ? 2.5 : 0);
 }
 /** La charge d'un humain suit son intention : touche tenue, puissance, visée au stick ; figée au relâché. */
-function syncCharge(j, spec) {
+function syncCharge(m, j, spec) {
   if (!spec.charge || spec.lache) return;
   const it = j.int;
   spec.tenu = !!it?.tenir;
@@ -2380,11 +2383,12 @@ function syncCharge(j, spec) {
   // partait vers le stick du moment, à 55° de celui de l'appui
   if (spec.tenu && it?.viseAuto && it.viseX != null && estFrappe(spec.type)) {
     // (15/12) la visée au doigt depuis le bouton Tir : le côté du but, et la frappe que la situation appelle
-    spec.x = it.viseX; frappeAuto(j, spec);
+    spec.x = it.viseX; spec.doigt = true; frappeAuto(j, spec);
   } else if (spec.tenu && it && (it.allure ?? 0) > 0.3 && (it.dx || it.dz)) {
-    if (estFrappe(spec.type)) { if (it.viseX != null) spec.x = it.viseX; }
+    if (estFrappe(spec.type)) { if (it.viseX != null && !spec.doigt) { spec.x = it.viseX; spec.stick = null; } }
     else { spec.dx = it.dx; spec.dz = it.dz; }
   }
+  if (spec.humain && j.aide > 0 && !spec.doigt && !m.arret && estFrappe(spec.type) && spec.type !== 'lobFrappe') viserLeCoin(m, j, spec);
   if (!spec.tenu) spec.lache = true;
 }
 /**
@@ -2404,6 +2408,28 @@ function frappeAuto(j, spec) {
   else if (D < A.ras) { spec.type = 'frappe'; spec.ras = true; spec.y = 0.15; spec.commande = 'ras'; }
   else { spec.type = 'frappe'; spec.ras = false; spec.y = undefined; spec.commande = 'frappe'; }
 }
+/** (24/12) De quel côté le gardien laisse le plus de place à la frappe de j, vu de la balle (m, positif : les x positifs) ; x : le coin visé, à tant de l'axe. */
+export function coinOuvert(m, j, x) {
+  const zb = butDe(1 - j.e), b = m.balle.p, k = m.joueurs.find((o) => o.gardien && !o.absent && o.e !== j.e);
+  if (!k) return 0;
+  const de = (q) => { const dx = q - b.x, dz = zb - b.z; return Math.abs((k.p.x - b.x) * dz - (k.p.z - b.z) * dx) / (hypot(dx, dz) || 1); };
+  return de(x) - de(-x);
+}
+/**
+ * (24/12) Un humain frappe sans viser du doigt : le jeu comprend quel coin il veut. Son stick dit de quel côté ; droit au but ou lâché, c'est celui
+ * que le gardien laisse le plus ouvert, vu de la balle. Avant, la balle partait où pointait sa course, presque au milieu, sur lui : 0 à 3 % de
+ * buts, seul face à lui à neuf mètres. La frappe est celle que la situation appelle (frappeAuto), comme au doigt. Aides coupées : où il pointe.
+ */
+function viserLeCoin(m, j, spec) {
+  spec.stick ??= spec.x ?? 0;
+  const V = JEU.viseeTir, X = BUT_DL - V.coin, zb = butDe(1 - j.e), b = m.balle.p;
+  // (droit au but : ce que le stick donnerait s'il le visait ; il choisit un côté dès qu'il s'en écarte)
+  const e = spec.stick === 0 ? 0 : spec.stick - ((BUT_DL - 0.35) * -b.x) / (hypot(b.x, zb - b.z) || 1);
+  let c = Math.abs(e) > V.stick ? Math.sign(e) : 0;
+  if (!c) { const g = coinOuvert(m, j, X), loin = b.x > 0 ? -1 : 1; c = Math.abs(g) < 0.12 ? spec.cote ?? loin : Math.sign(g); }
+  spec.cote = c; spec.x = c * X;
+  if (b.y < 0.45) frappeAuto(j, spec);
+}
 /** R2 + ○ : forte à ras de terre si la balle est au sol, acrobatique si elle est en l'air (décidé une fois). */
 function resoudreR2(b, spec) {
   if (!spec.r2 || spec.r2Fait) return;
@@ -2422,7 +2448,7 @@ export function chargerArret(m, j, spec, A) {
   } else if (A.genre === 'corner' && spec.type === 'profondeur') Object.assign(spec, { type: 'passe', puissante: false, commande: 'passe', lobe: false });
   if (spec.lache) return;
   spec.tient ??= m.t;
-  syncCharge(j, spec);
+  syncCharge(m, j, spec);
   if (m.mur && estFrappe(spec.type) && spec.type !== 'lobFrappe') viserMur(m, spec, !!j.int?.viseAuto);
   if (spec.tenu && A.pret != null && m.t - Math.max(spec.tient, A.pret) > JEU.tenue) { spec.tenu = false; spec.lache = true; }
   if (!estFrappe(spec.type)) { spec.dx = A.montre?.x ?? A.ux; spec.dz = A.montre?.z ?? A.uz; spec.repos = !A.montre; }

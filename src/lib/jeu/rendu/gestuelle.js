@@ -333,6 +333,11 @@ const OS = ['spine', 'spine1', 'spine2', 'neck', 'head', 'leftshoulder', 'leftar
 // ce qui se résorbe d'une attitude à l'autre : le tronc, la tête, les bras (gauche, droite), les doigts
 const CLES = ['h', 'x', 'z', 'bt', 'br', 'tl', 'tt', 'tr', 'hl', 'ht', 'hr', 'og', 'dg', 'cg', 'eg', 'ug', 'od', 'dd', 'cd', 'ed', 'ud', 'fg', 'fd', 'ig', 'id', 'dos', 'lib', 'lg', 'ld'];
 const vide = () => Object.fromEntries(CLES.map((k) => [k, 0]));
+/**
+ * (24/12) La taille de sa tête par rapport à celle sur laquelle ces gestes ont été posés : son os la porte (joueur-sculpte.js). Une main sur le
+ * crâne, le front ou la nuque suit donc la tête quand on la redessine (elle flottait à deux centimètres au-dessus de la nouvelle).
+ */
+const TETE = 1.04, tailleTete = (o) => (o ? o.scale.x / TETE : 1);
 /** (24/12) Le berceau va et vient : + à sa gauche ; tous au même instant (sim/fete.js). */
 const balance = (t) => lisse((t - 0.3) / 0.45) * Math.sin(TAU * 0.66 * (t - 0.3));
 
@@ -357,6 +362,8 @@ export function creerGestuelle(perso, { fiches = null, bassin = true } = {}) {
   // les endroits du corps
   const H = V(), G = V(), D = V(), C = V(), N = V(), d = V(), pole = V(), M = V(), w = V(), RT = Q(), RH = Q(), RB = Q(), qM = Q(), av = V(), la = V(), montre = V();
 
+  /** Un point de sa tête (m, vu d'elle), mis à sa taille et rangé dans C. */
+  const surTete = (x, y, z) => { pose.lieu('head', H); return C.set(x, y, z).multiplyScalar(tailleTete(os[OS.indexOf('head')])).applyQuaternion(RH).add(H); };
   /** Une main posée à plat : la paume en C sur une surface tournée vers N (dehors), les doigts vers d. */
   function aPlat(i) { d.normalize(); N.normalize(); M.copy(C).addScaledVector(N, 0.026).addScaledVector(d, -0.082); w.copy(N).negate(); pose.mainVers(i, d, w, qM); }
   /** Les épaules et le dos de l'autre, vus d'ici : G et D ses épaules, av devant lui. Rend false s'il n'est pas là. */
@@ -369,13 +376,13 @@ export function creerGestuelle(perso, { fiches = null, bassin = true } = {}) {
   const CIBLES = {
     /** Les doigts croisés sur le haut du crâne. */
     crane(i, sg) {
-      pose.lieu('head', H); C.set(sg * 0.055, 0.243, -0.02).applyQuaternion(RH).add(H); N.set(sg * 0.38, 0.9, -0.18).applyQuaternion(RH); d.set(-sg * 0.78, 0.3, -0.42).applyQuaternion(RH);
+      surTete(sg * 0.055, 0.243, -0.02); N.set(sg * 0.38, 0.9, -0.18).applyQuaternion(RH); d.set(-sg * 0.78, 0.3, -0.42).applyQuaternion(RH);
       aPlat(i); pole.set(sg * 1, -0.15, 0.3).applyQuaternion(RT); return true;
     },
     /** La main en cornet derrière l'oreille. */
     oreille(i, sg) {
-      pose.lieu('head', H); d.set(-sg * 0.1, 0.94, -0.18).applyQuaternion(RH).normalize(); N.set(sg * 0.5, 0.1, -0.86).applyQuaternion(RH).normalize();
-      C.set(sg * 0.112, 0.115, -0.02).applyQuaternion(RH).add(H); aPlat(i); pole.set(sg * 0.95, -0.55, 0.25).applyQuaternion(RT); return true;
+      surTete(sg * 0.112, 0.115, -0.02); d.set(-sg * 0.1, 0.94, -0.18).applyQuaternion(RH).normalize(); N.set(sg * 0.5, 0.1, -0.86).applyQuaternion(RH).normalize();
+      aPlat(i); pole.set(sg * 0.95, -0.55, 0.25).applyQuaternion(RT); return true;
     },
     /** La main levée à côté de la tête, la paume devant, les doigts vers le ciel. */
     leve(i, sg) {
@@ -385,8 +392,8 @@ export function creerGestuelle(perso, { fiches = null, bassin = true } = {}) {
     },
     /** Le revers de la main sur le front : la paume dehors, elle glisse de l'autre tempe vers la sienne. */
     front(i, sg) {
-      const x = -0.045 + 0.1 * lisse((t - 0.36) / 0.46); pose.lieu('head', H); N.set(sg * x * 3.4, 0.22, 0.95).applyQuaternion(RH).normalize();
-      C.set(sg * x, 0.178, 0.112 - 2.6 * x * x).applyQuaternion(RH).add(H); d.set(-sg * 0.92, 0.3, 0.1 - 2.2 * x).applyQuaternion(RH).normalize();
+      const x = -0.045 + 0.1 * lisse((t - 0.36) / 0.46); surTete(sg * x, 0.178, 0.112 - 2.6 * x * x); N.set(sg * x * 3.4, 0.22, 0.95).applyQuaternion(RH).normalize();
+      d.set(-sg * 0.92, 0.3, 0.1 - 2.2 * x).applyQuaternion(RH).normalize();
       M.copy(C).addScaledVector(N, 0.022).addScaledVector(d, -0.05); pose.mainVers(i, d, N, qM); pole.set(sg * 0.85, -0.2, 0.5).applyQuaternion(RT); return true;
     },
     hanche(i, sg) {
@@ -419,7 +426,7 @@ export function creerGestuelle(perso, { fiches = null, bassin = true } = {}) {
      */
     nuque(i, sg) {
       const e = lisse((t - 0.28) / 0.36) * (1 - lisse((t - 1.66) / 0.36)), x = e * Math.sin(TAU * 1.5 * t), A = (62 + 112 * e) * DEG, r = 0.185 - 0.1 * e + 0.022 * Math.sin(Math.PI * e);
-      pose.lieu('head', H); C.set(sg * (r * Math.sin(A) + 0.012 * x), 0.028 + 0.01 * x + 0.035 * (1 - e), r * Math.cos(A)).applyQuaternion(RH).add(H);
+      surTete(sg * (r * Math.sin(A) + 0.012 * x), 0.028 + 0.01 * x + 0.035 * (1 - e), r * Math.cos(A));
       N.set(sg * Math.sin(A), 0.12 * e, Math.cos(A)).applyQuaternion(RH); d.set(-sg * (0.12 + 0.83 * e), 0.9 - 0.66 * e, -0.42 + 0.37 * e).applyQuaternion(RH); d.addScaledVector(N, -d.dot(N) / N.lengthSq());
       aPlat(i); pole.set(sg * (0.55 + 0.35 * e), -0.8 + 0.92 * e, 0.45).applyQuaternion(RT); return true;
     },
@@ -447,8 +454,8 @@ export function creerGestuelle(perso, { fiches = null, bassin = true } = {}) {
     },
     /** (24/12) Les deux mains l'une contre l'autre, sous la joue du côté c : celle de l'autre côté contre elle, par le dos de la main. */
     oreiller(i, sg) {
-      const k = c > 0 ? 1 : -1, loin = i === (c > 0 ? 0 : 1); pose.lieu('head', H); d.set(-k * 0.04, 0.76, -0.64).normalize(); N.set(loin ? -k : k, 0.05, 0.1).normalize();
-      M.set(k * (loin ? 0.132 : 0.1), 0.046, 0.05).addScaledVector(d, -0.095).applyQuaternion(RH).add(H); d.addScaledVector(N, -0.175).applyQuaternion(RH).normalize(); N.applyQuaternion(RH);
+      const k = c > 0 ? 1 : -1, loin = i === (c > 0 ? 0 : 1); surTete(k * (loin ? 0.132 : 0.1), 0.046, 0.05); d.set(-k * 0.04, 0.76, -0.64).normalize(); N.set(loin ? -k : k, 0.05, 0.1).normalize();
+      M.copy(d).multiplyScalar(-0.095).applyQuaternion(RH).add(C); d.addScaledVector(N, -0.175).applyQuaternion(RH).normalize(); N.applyQuaternion(RH);
       pose.mainVers(i, d, N, qM); pole.set(loin ? sg * 0.7 : k * 0.25, -0.95, 0.35).applyQuaternion(RT); return true;
     },
     /** (24/12) Du plat de la main sur l'autre épaule, du cou vers le bras, deux fois ; elle revient par au-dessus. */
@@ -486,7 +493,7 @@ export function creerGestuelle(perso, { fiches = null, bassin = true } = {}) {
       if (!lAutre()) return false;
       const x = Math.sin(TAU * 2.4 * t); w.copy(H).multiplyScalar(-1).setY(0).normalize(); // (d'où je viens)
       N.copy(w).multiplyScalar(0.7).addScaledVector(av, -0.12 + 0.2 * x); N.y += 0.68; N.normalize();
-      C.copy(H).addScaledVector(N, 0.112); C.y += 0.128; d.copy(w).multiplyScalar(-0.62).addScaledVector(av, 0.16); d.y += 0.74; d.addScaledVector(N, -d.dot(N)); aPlat(i);
+      const k = tailleTete(autre.rig.bones.get('head').obj); C.copy(H).addScaledVector(N, 0.112 * k); C.y += 0.128 * k; d.copy(w).multiplyScalar(-0.62).addScaledVector(av, 0.16); d.y += 0.74; d.addScaledVector(N, -d.dot(N)); aPlat(i);
       pole.set(sg * 0.45, -0.95, 0.1); return true;
     },
     /**
