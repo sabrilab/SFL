@@ -122,7 +122,7 @@ function galber(p) {
   if (Y < -0.005) { // le cou : du haut (0.056, −0.012, −0.012) au creux (0.010, −0.112, 0.040)
     const t = Math.min(1, Math.max(0, (-0.012 - Y) / 0.100)), dx = X - (0.056 - 0.046 * t), dz = Z - (-0.012 + 0.052 * t), dehors = lisse(-0.018 - Y, 0, 0.018), k = Math.exp(-(dx * dx + dz * dz) / 0.00040) * dehors, l = Math.hypot(X, Z + 0.02) || 1;
     const creux = Math.exp(-((X / 0.009) ** 2) - ((Y + 0.112) / 0.020) ** 2) * lisse(Z, 0, 0.02);
-    p[0] += s * ((0.0042 * k * X) / l + X * 0.27 * bas); p[2] += (0.0050 * k * (Z + 0.02)) / l - 0.004 * creux; }
+    p[0] += s * ((0.0042 * k * X) / l + X * 0.34 * bas); p[2] += (0.0050 * k * (Z + 0.02)) / l - 0.004 * creux; }
   const m = lisse(0.040 - Y, 0, 0.055) * lisse(Y, -0.050, -0.030) * lisse(Z, 0.005, 0.070); p[0] -= p[0] * 0.095 * m; // la mâchoire
   // (24/12, passe 11) les lignes du visage, comme taillées : la pommette avance, la joue se creuse dessous en biais jusqu'à la bouche, l'angle de la mâchoire reste net, les tempes rentrent
   const av = lisse(Z, 0.005, 0.045), os = Math.exp(-(((X - 0.058) / 0.017) ** 2) - ((Y - 0.0700 - 0.25 * (X - 0.058)) / 0.0100) ** 2) * av, joue = Math.exp(-(((X - 0.052) / 0.016) ** 2) - ((Y - 0.0340 - 0.50 * (X - 0.052)) / 0.0150) ** 2) * av;
@@ -136,6 +136,9 @@ function galber(p) {
     const l2 = lisse(Z, -0.026, -0.006) * (1 - lisse(Z, 0.040, 0.066)) * cote, arcade = Math.exp(-(((Y - 0.0735) / 0.0085) ** 2)) * l2, creux = Math.exp(-(((Y - 0.0440) / 0.0170) ** 2)) * l2, tempeC = Math.exp(-(((Y - 0.1130) / 0.0190) ** 2)) * lisse(Z, -0.012, 0.012) * (1 - lisse(Z, 0.045, 0.066)) * cote;
     const fin = 0.30 * Math.max(0, X - 0.024) * lisse(0.016 - Y, 0, 0.040) * lisse(Z, -0.012, 0.014); // (vers le menton, elle s'affine sans coin)
     p[0] += s * (0.0012 * bord - fin - 0.0100 * sous - 0.0018 * sillon + 0.0018 * arcade - 0.0020 * creux - 0.0020 * tempeC); }
+  // l'arcade avance au-dessus de l'œil, l'orbite se creuse à côté du nez : le regard a une ombre à lui, comme sur ses images
+  { const f = lisse(Z, 0.040, 0.062), arc = Math.exp(-(((Y - 0.1010 + 0.10 * Math.max(0, X - 0.034)) / 0.0085) ** 2)) * lisse(X, 0.004, 0.016) * (1 - lisse(X, 0.046, 0.062)) * f, coin = Math.exp(-(((X - 0.0165) / 0.0065) ** 2) - ((Y - 0.0880) / 0.0085) ** 2) * f;
+    p[2] += 0.0034 * arc - 0.0030 * coin; }
   p[0] *= 1 - 0.045 * lisse(Y, 0.128, 0.195) * lisse(X, 0.0, 0.05); // (le haut du crâne s'arrondit de face, plus de coins)
   // (24/12, passe 14, vu de trois quarts) la bouche suit l'arrondi des dents : ses coins reculent, les lèvres sortent moins ; la joue reste pleine à côté
   const bouche = Math.exp(-(((Y - 0.0225) / 0.0165) ** 2)) * lisse(Z, 0.055, 0.080); p[2] -= (0.0014 + 0.0056 * lisse(X, 0.006, 0.030) * (1 - lisse(X, 0.034, 0.052))) * bouche;
