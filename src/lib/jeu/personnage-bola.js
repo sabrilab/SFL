@@ -306,9 +306,35 @@ function ourler(t) {
     t(p); if (w) p[1] += w * ((h + k * u) * (1 - m) + (H + K * u) * m - 0.0004 - Math.max(0, 0.0212 - y) - p[1]);
   };
 }
+/**
+ * (24/12, vu de trois quarts, à côté de ses images) La joue pleine : une fois ses traits posés, le côté du visage se creusait entre la pommette et
+ * la mâchoire, comme un sablier. On relève la largeur autour de la tête, et ce creux est comblé d'une ligne tendue, un peu bombée : chacun garde
+ * sa pommette et sa mâchoire. Rend la suite à donner à chaque point déjà posé.
+ */
+const JOUE = { a0: 0.32, da: 0.12, na: 10, y0: -0.030, dy: 0.005, ny: 24 };
+function joueTendue(g, t) {
+  const { a0, da, na, y0, dy, ny } = JOUE, R = new Float32Array(na * ny), P = g.attributes.position, p = [0, 0, 0];
+  for (let i = 0; i < P.count; i++) {
+    p[0] = P.getX(i) / ECHELLE; p[1] = (P.getY(i) - HAUT) / ECHELLE; p[2] = (P.getZ(i) - AVANT) / ECHELLE;
+    if (p[1] < -0.06 || p[1] > 0.12 || p[2] < 0) continue; t(p);
+    const a = Math.round((Math.atan2(Math.abs(p[0]), p[2]) - a0) / da), y = Math.round((p[1] - y0) / dy); if (a < 0 || a >= na || y < 0 || y >= ny) continue;
+    R[a * ny + y] = Math.max(R[a * ny + y], Math.hypot(p[0], p[2]));
+  }
+  let D = new Float32Array(na * ny);
+  for (let a = 0; a < na; a++) {
+    const r = (y) => R[a * ny + y], cime = (u, v) => { let m = u; for (let y = u; y <= v; y++) if (r(y) > r(m)) m = y; return m; }, b = cime(4, 11), h = cime(17, 22); if (!r(b) || !r(h)) continue;
+    for (let y = b + 1; y < h; y++) { const u = (y - b) / (h - b); if (r(y)) D[a * ny + y] = Math.max(0, r(b) + (r(h) - r(b)) * u + 0.0022 * 4 * u * (1 - u) - r(y)); }
+  }
+  for (let k = 0; k < 3; k++) { const E = new Float32Array(D.length); for (let a = 0; a < na; a++) for (let y = 0; y < ny; y++) { let v = 0, n = 0; for (let i = -1; i < 2; i++) for (let j = -1; j < 2; j++) if (a + i >= 0 && a + i < na && y + j >= 0 && y + j < ny) { const w = (2 - Math.abs(i)) * (2 - Math.abs(j)); v += w * D[(a + i) * ny + y + j]; n += w; } E[a * ny + y] = v / n; } D = E; }
+  return (q) => {
+    if (q[2] < 0.002) return; const a = Math.atan2(Math.abs(q[0]), q[2]), A = Math.min(na - 1.001, Math.max(0, (a - a0) / da)), Y = (q[1] - y0) / dy; if (Y <= 0 || Y >= ny - 1) return;
+    const i = A | 0, j = Y | 0, u = A - i, v = Y - j, d = (D[i * ny + j] * (1 - v) + D[i * ny + j + 1] * v) * (1 - u) + (D[(i + 1) * ny + j] * (1 - v) + D[(i + 1) * ny + j + 1] * v) * u;
+    const r = Math.hypot(q[0], q[2]) || 1, k = (0.95 * d * lisse(a, 0.30, 0.50) * (1 - lisse(a, 1.38, 1.54))) / r; q[0] *= 1 + k; q[2] *= 1 + k;
+  };
+}
 export function teteBola(base, A) {
   return memoire('t' + JSON.stringify([A.forme, A.joues, A.machoire, A.menton, A.nez, A.sourcils, A.levres, A.bouche, A.regard, A.oreilles, A.cheveux, A.barbe, A.lunettes, A.photo?.forme, A.portrait, A.photo?.haut, A.photo?.longue, A.photo?.sourcils]), 60, () => {
-    const t = traits(A), dans = (f) => (p) => { p[0] /= ECHELLE; p[1] = (p[1] - HAUT) / ECHELLE; p[2] = (p[2] - AVANT) / ECHELLE; f(p); p[0] *= ECHELLE; p[1] = p[1] * ECHELLE + HAUT; p[2] = p[2] * ECHELLE + AVANT; };
+    const pose = traits(A), tendue = joueTendue(base.tete, pose), t = (p) => { pose(p); tendue(p); }, dans = (f) => (p) => { p[0] /= ECHELLE; p[1] = (p[1] - HAUT) / ECHELLE; p[2] = (p[2] - AVANT) / ECHELLE; f(p); p[0] *= ECHELLE; p[1] = p[1] * ECHELLE + HAUT; p[2] = p[2] * ECHELLE + AVANT; };
     const poser = (g, f = t) => repos(g, deformer(g, dans(f))), souder = (L) => (L.length > 1 ? mergeGeometries(L) : L[0]);
     // (24/12, à côté de ses images) les sourcils : épais, taillés, bas près du nez, cassés aux deux tiers, la queue fine. La bande du kit est redessinée, colonne par colonne.
     const S = base.sourcils, B = 14, bas = Array(B).fill(9), haut = Array(B).fill(-9), col = (x) => Math.min(B - 1, Math.max(0, ((Math.abs(x) - 0.010) / 0.052) * B - 0.5)), lu = A.photo?.sourcils, gros = 1 + (lu ? 0.24 : A.sourcils >= 0 ? 0.42 : 0.30) * (A.sourcils - 0.2);
@@ -382,6 +408,7 @@ function athlete(p) {
   if (y > 1.2 && X > 0.24) { // le bras : l'épaule et le biceps, l'avant-bras, le poignet
     const k = 1 - 0.05 * lisse(X, 0.36, 0.44) * lisse(0.72 - X, 0, 0.06) + 0.015 * g(X, 0.40, 0.05) + 0.035 * g(X, 0.462, 0.030) + 0.045 * g(X, 0.545, 0.060) + 0.085 * g(X, 0.650, 0.055) + 0.095 * g(X, 0.715, 0.050) - 0.015 * lisse(X, 0.735, 0.775); p[1] = 1.417 + (p[1] - 1.417) * k * (1 - (p[1] > 1.417 ? 0.22 : 0.06) * g(X, 0.712, 0.034)); p[2] = -0.037 + (p[2] + 0.037) * k * (1 - (p[2] > -0.037 ? 0.10 : 0.03) * g(X, 0.708, 0.026)); }
   if (y > 1.2 && X > 0.40 && X < 0.53) p[2] -= 0.0085 * g(X, 0.462, 0.020) * lisse(-0.037 - p[2], 0, 0.030); // la pointe du coude : plié, il ne finit plus en carré
+  if (y > 1.2 && X > 0.34 && X < 0.56) p[2] += 0.0085 * g(X, 0.446, 0.034) * lisse(p[2] + 0.037, 0, 0.030); // le pli du coude : le biceps y descend en pente douce, sans marche
   if (X > 0.795 && y > 1.2) { let c = DOIGTS_Z[0]; for (const d of DOIGTS_Z) if (Math.abs(p[2] - d) < Math.abs(p[2] - c)) c = d; const o = 1.4085 - 0.024 * lisse(X, 0.812, 0.890) - 0.004 * lisse(X, 0.80, 0.83), f = lisse(X, 0.800, 0.822); p[2] = c + (p[2] - c) * (1 - 0.05 * f); p[1] = o + (p[1] - o) * (1 + 0.16 * f); } // les doigts : ronds et charnus comme sur ses images, un jour entre chacun
   if (y > 1.2 && X > 0.700 && X < 0.830) { const k = lisse(X, 0.700, 0.745) * lisse(0.830 - X, 0, 0.040) * (1 - lisse(p[2], 0.002, 0.018)), q = 1.4115; p[1] = q + (p[1] - q) * (1 + (p[1] < q ? 0.30 : 0.10) * k); } // la paume épaisse, le talon de la main plein
   if (y < 0.95 && y > 0.6 && X < 0.32) p[2] = -0.012 + (p[2] + 0.012) * (1 - (0.09 + 0.04 * av) * g(y, 0.81, 0.075)); // le bassin : ni ventre ni fesses qui débordent du short
