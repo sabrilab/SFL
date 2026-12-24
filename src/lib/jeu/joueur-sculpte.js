@@ -255,6 +255,8 @@ float zPhoto = 1.0, pat = 1.0, poilP = 0.0; vec3 c = uPeau * part; { float levre
 #else
   c *= teint( vRepos, hR ) * mix( vec3( 1.0 ), vec3( 0.86, 0.78, 0.80 ), levre );
 #endif
+  { vec2 q = vec2( abs( vRepos.x ), vRepos.y ); float dv = vRire * smoothstep( 0.050, 0.066, vRepos.z ), pli = max( trait2( q, vec2( 0.0210, 0.0490 ), vec2( 0.0320, 0.0400 ), 0.0030 ), 0.85 * trait2( q, vec2( 0.0320, 0.0400 ), vec2( 0.0370, 0.0270 ), 0.0030 ) );
+    c *= 1.0 - dv * 0.46 * pli * vec3( 0.80, 1.0, 1.02 ); c *= 1.0 + dv * 0.10 * tache( q, vec2( 0.0400, 0.0440 ), vec2( 0.0090, 0.0100 ) ); hR -= dv * 0.00025 * pli; } // (24/12) le sourire creuse son pli, de la narine au coin de la bouche, et la joue monte à côté
 } float s = grain( vRepos * vec3( 1500.0, 700.0, 1500.0 ) ), rase = rasC( vRepos, uRase.y ) * uRase.x, zone = zoneB( vRepos ), zb; { // la patte touche l'oreille et rejoint les cheveux
   float Y = vRepos.y, zv = mix( 0.052, 0.0320, smoothstep( 0.010, 0.080, Y ) ) + 0.10 * ( 0.09 - Y ) * step( 0.09, Y ), zr = mix( 0.026, 0.0150, smoothstep( 0.010, 0.075, Y ) );
   float cote = smoothstep( zr - 0.003, zr + 0.004, vRepos.z ) * smoothstep( zv + 0.0025, zv - 0.0045, vRepos.z ) * smoothstep( 0.130, 0.120, Y ) * smoothstep( -0.016, -0.006, Y - 0.35 * max( 0.030 - vRepos.z, 0.0 ) ) * step( 0.040, abs( vRepos.x ) ) * smoothstep( 0.0765, 0.0735, abs( vRepos.x ) );
@@ -342,14 +344,14 @@ function matiere(genre, code, U, { rugueux, tete = false, base = false, double =
   m.onBeforeCompile = (s, r) => {
     if (jeu) avant.call(m, s, r);
     Object.assign(s.uniforms, U); s.uniforms.uStade = STADE; const types = Object.entries(U).map(([k, { value: v }]) => `uniform ${v?.isTexture || k === 'uNum' ? 'sampler2D' : v?.isColor || v?.isVector3 ? 'vec3' : v?.isVector4 ? 'vec4' : 'float'} ${k};`).join(' ');
-    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 aOmbre; varying vec3 vPose, vNPose; varying float vOmbre, vCol;' + (base ? ' attribute vec4 aPart; attribute vec3 aRepos; varying vec4 vPart; varying vec3 vRepos; varying float vLid;' : '')).replace('#include <begin_vertex>', '#include <begin_vertex>\n\tvPose = position; vNPose = normal; ' + (base ? 'vPart = aPart; vRepos = aRepos; vLid = 0.0; vOmbre = aPart.a;' : 'vOmbre = aOmbre.x; vCol = aOmbre.y;') + (!visage ? '' : genre === 'yeux' ? SUITE_YEUX + ' vLid = uVisB.z;' : genre === 'peau' ? SUITE_PEAU + ' vLid = max( aVis.w, 0.0 ) * uVisB.z;' : ''));
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 aOmbre; varying vec3 vPose, vNPose; varying float vOmbre, vCol;' + (base ? ' attribute vec4 aPart; attribute vec3 aRepos; varying vec4 vPart; varying vec3 vRepos; varying float vLid, vRire;' : '')).replace('#include <begin_vertex>', '#include <begin_vertex>\n\tvPose = position; vNPose = normal; ' + (base ? 'vPart = aPart; vRepos = aRepos; vLid = 0.0; vRire = 0.0; vOmbre = aPart.a;' : 'vOmbre = aOmbre.x; vCol = aOmbre.y;') + (!visage ? '' : genre === 'yeux' ? SUITE_YEUX + ' vLid = uVisB.z;' : genre === 'peau' ? SUITE_PEAU + ' vLid = max( aVis.w, 0.0 ) * uVisB.z;' : ''));
     // (24/12) l'endroit du tissu se lit sur sa normale, pas sur le triangle : une facette écrasée par la pose se retournait et faisait un point clair
     if (genre === 'maillot' || genre === 'short') s.fragmentShader = s.fragmentShader.replace('#include <normal_pars_fragment>', '#include <normal_pars_fragment>\nbool endroit() { float d = dot( normalize( vNormal ), normalize( vViewPosition ) ); return d > 0.12 || ( d > - 0.45 && gl_FrontFacing ); }').replace('#include <normal_fragment_begin>', THREE.ShaderChunk.normal_fragment_begin.replace('gl_FrontFacing', 'endroit()'));
     if (U.uVisage) s.fragmentShader = '#define VISAGE_PHOTO\n' + s.fragmentShader;
     // la paupière fermée regarde devant elle : ses normales, prises œil ouvert dans le creux de l'orbite, la laissaient noire
     if (visage && genre === 'peau') s.vertexShader = s.vertexShader.replace('#include <morphnormal_vertex>', '{ float l = smoothstep( 0.05, 0.75, max( aVis.w, 0.0 ) * uVisB.z ); objectNormal = normalize( mix( objectNormal, vec3( sign( position.x ) * smoothstep( 0.010, 0.060, abs( position.x ) ) * 0.55, 0.12, 0.83 ), 0.85 * l ) ); }\n#include <morphnormal_vertex>');
     if (visage) brancherVisage(s, visage, genre === 'yeux'); // (23/12) la bouche, les yeux, les sourcils bougent : la tête seulement
-    s.fragmentShader = s.fragmentShader.replace('#include <map_pars_fragment>', `#include <map_pars_fragment>\nuniform float uStade; ${types}${base ? ' varying vec4 vPart; varying vec3 vRepos; varying float vLid;' : ''}${COMMUN}${LOGO}${base ? POILS + TEINT : ''}`).replace('#include <map_fragment>', code)
+    s.fragmentShader = s.fragmentShader.replace('#include <map_pars_fragment>', `#include <map_pars_fragment>\nuniform float uStade; ${types}${base ? ' varying vec4 vPart; varying vec3 vRepos; varying float vLid, vRire;' : ''}${COMMUN}${LOGO}${base ? POILS + TEINT : ''}`).replace('#include <map_fragment>', code)
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nif ( hR != 0.0 || penteR != vec2( 0.0 ) ) normal = relief( normal, hR, faceDirection );').replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
 { float bordL = 1.0 - clamp( dot( normal, normalize( vViewPosition ) ), 0.0, 1.0 ); vec3 hautV = normalize( ( viewMatrix * vec4( 0.0, 1.0, 0.0, 0.0 ) ).xyz ); // le liseré de lumière des studios : il détache le joueur du fond
   ${modele(genre, base)}
@@ -359,7 +361,7 @@ function matiere(genre, code, U, { rugueux, tete = false, base = false, double =
     if (jeu && TIENT[genre]) s.fragmentShader = s.fragmentShader.replace('#include <opaque_fragment>', `{ vec3 pl = vec3( 0.30, 0.59, 0.11 ); float lm = dot( outgoingLight, pl ), ld = max( dot( diffuseColor.rgb, pl ), 0.001 ); outgoingLight = mix( outgoingLight, diffuseColor.rgb * lm / ld, ${TIENT[genre]} )${genre === 'peau' || genre === 'cheveux' ? '' : ' * ( 1.0 + 0.16 * smoothstep( 0.25, 0.60, ld ) ) * mix( vec3( 1.0 ), vec3( 1.10, 1.0, 0.78 ), uStade * smoothstep( 0.25, 0.03, ld ) )'}; }\n#include <opaque_fragment>`);
     if (genre === 'yeux') s.fragmentShader = s.fragmentShader.replace('#include <opaque_fragment>', '{ vec3 pl = vec3( 0.30, 0.59, 0.11 ); outgoingLight = mix( outgoingLight, diffuseColor.rgb * dot( outgoingLight, pl ) / max( dot( diffuseColor.rgb, pl ), 0.001 ), 0.85 ); }\n#include <opaque_fragment>');
   };
-  m.customProgramCacheKey = () => `bola-sculpte-v220:${genre}:${tete}:${base}:${visage ? 'v' : ''}${U.uVisage ? 'p' : ''}|${cle}`; return m;
+  m.customProgramCacheKey = () => `bola-sculpte-v223:${genre}:${tete}:${base}:${visage ? 'v' : ''}${U.uVisage ? 'p' : ''}|${cle}`; return m;
 }
 
 /** La distance au bord de l'encolure (m), positive sous le tissu : la même que dans les nuanceurs (LOGO, encolure). */

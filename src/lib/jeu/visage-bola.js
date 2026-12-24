@@ -35,7 +35,7 @@ const levres = (X) => LEVRES.y + (COIN.y - LEVRES.y) * Math.min(1, X / COIN.X) *
 const bordHaut = (X) => { const d = X - FENTE.haut[0]; return FENTE.haut[1] - (d < 0 ? 0.0046 * (d / 0.0165) ** 2 : 0.0018 * (d / 0.009) ** 2); };
 const bordBas = (X) => { const d = X - FENTE.bas[0]; return FENTE.bas[1] + 0.0028 * (d < 0 ? (d / 0.0115) ** 2 : (d / 0.0095) ** 2.4); };
 /** La largeur de l'œil : ce que la paupière descend, du coin (0) au milieu (1). */
-const fente = (X) => { const c = 0.479 * FENTE.dedans + 0.521 * FENTE.dehors; return arc((X - c) / (X < c ? c - FENTE.dedans : FENTE.dehors - c)); };
+const fente = (X) => { const c = 0.479 * FENTE.dedans + 0.521 * FENTE.dehors; return X < c ? arc((X - c) / (c - FENTE.dedans)) : arc((X - c) / (FENTE.dehors + 0.0028 - c)) ** 0.70; }; // (24/12 : vers la tempe, elle descend presque autant qu'au milieu : l'œil fermé ne garde plus d'encoche au coin)
 
 /**
  * Ce qu'un point suit : [mâchoire 0 à 1, coin de la bouche 0 à 1, lèvre (+ du haut, − du bas) ou sourcil, paupière (+ du haut, − du bas)].
@@ -182,4 +182,4 @@ export function brancherVisage(s, visage, yeux) {
 /** Après « vNPose = normal » et « vPart = aPart » : la normale tournée (l'éclat de l'œil ne tourne pas avec lui), et l'ombre des paupières. */
 export const SUITE_YEUX = ' vNPose = nVis; vPart.a = ombreOeil; vOeil = aVis.w;';
 /** Sur la peau : la paupière qui descend se déplisse, son creux s'éclaire. */
-export const SUITE_PEAU = ' vPart.a = mix( vPart.a, 0.97, 0.85 * max( aVis.w, 0.0 ) * uVisB.z );';
+export const SUITE_PEAU = ' vPart.a = mix( vPart.a, 0.97, 0.85 * max( aVis.w, 0.0 ) * uVisB.z ); vRire = clamp( uVisA.y, 0.0, 1.0 );';
