@@ -6,7 +6,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { KITS, M, chargerLogos } from './maillot.js';
 import { eclairer } from './rendu/lumiere.js';
-import { reglages, teteBola, auGabarit, epaules } from './personnage-bola.js';
+import { airDePres, reglages, teteBola, auGabarit, epaules } from './personnage-bola.js';
 import { SUITE_PEAU, SUITE_YEUX, animerTete, brancherVisage, creerVisage } from './visage-bola.js';
 
 /** La version légère, celle du jeu (tools/bola27/modele/alleger.mjs) : 23 000 sommets au lieu de 460 000. */
@@ -16,7 +16,7 @@ const TETE = DOSSIER_JEU + '/tete.bin';
 /** Les épaules du personnage : la clavicule s'allonge d'autant, et l'épaule tombe (m) : la ligne descend du cou au bras, comme sous un vrai maillot. */
 const CARRURE = 1.05, EPAULE = 0.038;
 /** (23/12, « encore caricatural ») la tête, un peu plus petite sur le corps : un adulte, comme sur ses images. L'os la porte : traits, cheveux et expressions suivent. */
-const TAILLE_TETE = 1.04, COU = 0.014; // (24/12) mesurée sur ses images en pied : un peu plus de sept têtes dans la hauteur ; elle descend à peine (m), le col couvre le bas du cou
+const TAILLE_TETE = 1.04, COU = 0.002; // (24/12) mesurée sur ses images en pied : un peu plus de sept têtes dans la hauteur ; elle descend à peine (m), le col couvre le bas du cou
 
 const caches = new Map(), une = (k, f) => { if (!caches.has(k)) caches.set(k, f()); return caches.get(k); };
 const lin = (c) => new THREE.Color().setRGB(c[0] / 255, c[1] / 255, c[2] / 255, THREE.SRGBColorSpace);
@@ -97,7 +97,7 @@ float brillantM = 1.0; vec3 c = uPeau; float pr = fwidth( vPose.x ) + fwidth( vP
     float s = ht * ( 0.20 * creux( an - 1.45, 0.30 ) + 0.22 * creux( an + 1.05, 0.40 ) ) + av * ( 0.18 * creux( an - 1.70 - 1.2 * ( X - 0.52 ), 0.20 ) + 0.16 * creux( an + 0.55, 0.28 ) ) + 0.07 * creux( X - 0.452, 0.010 ) * creux( an - 0.15, 0.8 ) + 0.13 * creux( X - 0.462, 0.026 ) * creux( an - 1.5, 0.5 ) + 0.26 * smoothstep( 0.385, 0.325, X );
     s += 0.30 * smoothstep( 0.25, -0.95, sin( an ) ) + 0.12 * smoothstep( 0.35, -0.9, cos( an ) ); // le dessous, tourné vers le corps quand le bras tombe, et l'arrière
     { float jy = vPose.y, jb = step( jy, 0.9 ), dx = X - mix( 0.129, 0.107, smoothstep( 0.43, 0.72, jy ) ); c *= 1.0 - jb * ( 0.30 * smoothstep( 0.005, -0.050, dx ) + 0.12 * smoothstep( 0.0, -0.05, vPose.z ) + 0.20 * creux( jy - 0.470, 0.016 ) * smoothstep( 0.0, 0.03, vPose.z ) + 0.14 * creux( abs( dx ) - 0.030, 0.008 ) * creux( jy - 0.53, 0.05 ) * smoothstep( 0.0, 0.03, vPose.z ) ) * vec3( 0.70, 1.0, 1.06 ); } // le dedans des jambes, le dessous du genou
-    hR -= 0.0085 * br * s; c *= mix( vec3( 1.0 ), vec3( 0.96, 0.92, 0.885 ), br * smoothstep( 0.30, 0.36, X ) ); c *= 1.0 - br * min( 2.3 * s, 0.60 ) * vec3( 0.80, 1.0, 1.04 ); c *= 1.0 + 0.24 * br * ( ht * creux( an - 0.55, 0.45 ) + av * creux( an - 0.75, 0.40 ) ); } // (24/12) la peau des bras aussi chaude que le visage, le dessus du muscle pris par la lumière
+    hR -= 0.0085 * br * s; c *= mix( vec3( 1.0 ), vec3( 0.96, 0.92, 0.885 ), br * smoothstep( 0.30, 0.36, X ) ); c *= 1.0 - br * min( 1.55 * s, 0.42 ) * vec3( 0.90, 1.0, 1.0 ); c *= 1.0 + 0.24 * br * ( ht * creux( an - 0.55, 0.45 ) + av * creux( an - 0.75, 0.40 ) ); } // (24/12) la peau des bras aussi chaude que le visage, le dessus du muscle pris par la lumière
 #endif
 #ifndef JEU
 c *= 0.94 + 0.12 * grain( vPose * 90.0 ); hR += 0.00007 * ( grain( vPose * 1500.0 ) - 0.5 ) * proche( pr );
@@ -134,7 +134,7 @@ if ( uNumOn > 0.5 && dos > 0.5 && manche < 0.5 ) { vec2 n = vec2( 0.5 - vPose.x 
 float modele = 0.42 * smoothstep( 0.075, 0.165, pX ) * ( 1.0 - smoothstep( 1.33, 1.42, pY ) ) + 0.20 * creux( pY - 1.225 + 0.35 * abs( pX - 0.075 ), 0.034 ) * step( vPose.z, 1.0 ) * ( 1.0 - dos ) * smoothstep( 0.15, 0.10, pX ) + 0.15 * creux( pX, 0.022 ) * creux( pY - 1.30, 0.075 ) * ( 1.0 - dos ) + 0.28 * manche * smoothstep( 1.425, 1.365, pY ) + 0.10 * smoothstep( 1.08, 0.93, pY );
 // (24/12) les plis : ils partent de l'aisselle vers la poitrine, et de la taille vers le ventre ; pas les mêmes à gauche et à droite
 { vec2 q = vec2( pX, pY ); float g = step( 0.0, vPose.x ), f = 0.0; if ( manche < 0.5 ) {
-  f += pli( q, vec2( 0.172, 1.335 ), vec2( 0.070, 1.262 - 0.012 * g ), 0.0060, 0.006 ) + 0.85 * pli( q, vec2( 0.172, 1.312 ), vec2( 0.095, 1.196 + 0.010 * g ), 0.0065, 0.008 ) + 0.6 * pli( q, vec2( 0.170, 1.290 ), vec2( 0.125, 1.140 ), 0.0060, 0.005 );
+  f += 0.80 * pli( q, vec2( 0.176, 1.330 ), vec2( 0.082, 1.232 - 0.014 * g ), 0.0095, 0.010 ) + 0.55 * pli( q, vec2( 0.172, 1.286 ), vec2( 0.112 + 0.008 * g, 1.120 ), 0.0105, 0.008 );
   f += 0.38 * pli( q, vec2( 0.158, 1.108 - 0.046 * g ), vec2( 0.040 + 0.030 * g, 1.066 - 0.022 * g ), 0.0070, -0.007 ) + 0.30 * pli( q, vec2( 0.158, 1.040 + 0.058 * g ), vec2( 0.066 - 0.030 * g, 1.018 + 0.062 * g ), 0.0065, -0.006 ) + 0.22 * pli( q, vec2( 0.160, 1.004 ), vec2( 0.070 - 0.020 * g, 0.990 ), 0.0060, -0.004 );
   // (24/12) le maillot est ample : il tombe de la poitrine à l'ourlet en deux longs plis, et tire un peu de l'épaule vers le col
   f += 0.75 * pli( q, vec2( 0.112 + 0.008 * g, 1.215 ), vec2( 0.128 - 0.012 * g, 0.965 ), 0.0085, 0.007 ) + 0.55 * pli( q, vec2( 0.052 - 0.014 * g, 1.150 ), vec2( 0.038 + 0.016 * g, 0.960 ), 0.0090, -0.006 ) + 0.5 * pli( q, vec2( 0.158, 1.392 ), vec2( 0.092, 1.350 - 0.010 * g ), 0.0065, 0.005 );
@@ -315,7 +315,7 @@ const modele = (genre, base) => {
   if (genre !== 'peau' && genre !== 'maillot' && genre !== 'short') return '';
   const [ombre, jour] = genre === 'peau' ? ['0.80, 0.665, 0.61', '1.20, 1.13, 1.06'] : genre === 'short' ? ['0.88, 0.88, 0.90', '1.04, 1.04, 1.03'] : ['0.66, 0.665, 0.69', '1.05, 1.05, 1.04'];
   return `vec3 studio = normalize( hautV * 0.80 + vec3( 0.46, 0.0, 0.42 ) ); float cleS = dot( normal, studio ); diffuseColor.rgb *= mix( vec3( ${ombre} ), vec3( ${jour} ), smoothstep( ${genre === 'peau' ? '- 0.65, 0.90' : '- 0.40, 0.80'}, cleS ) );`
-    + (genre === 'peau' ? `\n#ifndef TETE\n float loinP = smoothstep( 5.0, 13.0, vViewPosition.z ); diffuseColor.rgb *= mix( mix( vec3( ${base ? '0.80, 0.69, 0.645' : '0.54, 0.445, 0.42'} ), vec3( 0.86, 0.78, 0.75 ), loinP ), vec3( 1.32, 1.30, 1.27 ) * ( 1.0 + 0.10 * loinP ), smoothstep( - 0.12, 0.92, cleS + 0.10 * dot( normal, hautV ) ) );\n#endif\n diffuseColor.rgb = mix( vec3( dot( diffuseColor.rgb, vec3( 0.30, 0.59, 0.11 ) ) ), diffuseColor.rgb, 0.98 ); totalEmissiveRadiance += ( diffuseColor.rgb * 0.8 + 0.05 ) * vec3( 1.0, 0.95, 0.90 ) * 0.42 * pow( clamp( dot( normal, normalize( studio + normalize( vViewPosition ) ) ), 0.0, 1.0 ), 12.0 ); { float bord = 1.0 - clamp( dot( normal, normalize( vViewPosition ) ), 0.0, 1.0 ); totalEmissiveRadiance += ( diffuseColor.rgb * 0.75 + 0.05 ) * vec3( 0.96, 0.98, 1.06 ) * 1.25 ${base ? '* ( 1.0 - sansLisere ) ' : ''}* smoothstep( 0.45, 1.0, bord ) * ( 0.35 + 0.65 * smoothstep( - 0.35, 0.45, dot( normal, hautV ) ) ); }` : '')
+    + (genre === 'peau' ? `\n#ifndef TETE\n float loinP = smoothstep( 5.0, 13.0, vViewPosition.z ); diffuseColor.rgb *= mix( mix( vec3( ${base ? '0.80, 0.69, 0.645' : '0.66, 0.575, 0.55'} ), vec3( 0.86, 0.78, 0.75 ), loinP ), vec3( 1.32, 1.30, 1.27 ) * ( 1.0 + 0.10 * loinP ), smoothstep( - 0.12, 0.92, cleS + 0.10 * dot( normal, hautV ) ) );\n#endif\n diffuseColor.rgb = mix( vec3( dot( diffuseColor.rgb, vec3( 0.30, 0.59, 0.11 ) ) ), diffuseColor.rgb, 0.98 ); totalEmissiveRadiance += ( diffuseColor.rgb * 0.8 + 0.05 ) * vec3( 1.0, 0.95, 0.90 ) * 0.42 * pow( clamp( dot( normal, normalize( studio + normalize( vViewPosition ) ) ), 0.0, 1.0 ), 12.0 ); { float bord = 1.0 - clamp( dot( normal, normalize( vViewPosition ) ), 0.0, 1.0 ); totalEmissiveRadiance += ( diffuseColor.rgb * 0.75 + 0.05 ) * vec3( 0.96, 0.98, 1.06 ) * 1.25 ${base ? '* ( 1.0 - sansLisere ) ' : ''}* smoothstep( 0.45, 1.0, bord ) * ( 0.35 + 0.65 * smoothstep( - 0.35, 0.45, dot( normal, hautV ) ) ); }` : '')
     // (24/12) sous la joue et au bord de la mâchoire, le maillot et le sol renvoient de la lumière : plus de tache sale de trois quarts
     + (genre === 'peau' && base ? `\n{ float bj = smoothstep( 0.026, 0.048, abs( vRepos.x ) ) * ( 1.0 + 0.9 * smoothstep( 0.012, - 0.012, vRepos.y ) ) * smoothstep( - 0.062, - 0.034, vRepos.y ) * smoothstep( 0.070, 0.040, vRepos.y ) * ( 1.0 - 0.8 * smoothstep( 0.03, 0.01, diffuseColor.r ) ); totalEmissiveRadiance += diffuseColor.rgb * vec3( 0.62, 0.60, 0.58 ) * bj * smoothstep( 0.20, - 0.45, dot( normal, hautV ) ); }` : '');
 };
@@ -351,7 +351,7 @@ function matiere(genre, code, U, { rugueux, tete = false, base = false, double =
     if (jeu && TIENT[genre]) s.fragmentShader = s.fragmentShader.replace('#include <opaque_fragment>', `{ vec3 pl = vec3( 0.30, 0.59, 0.11 ); float lm = dot( outgoingLight, pl ), ld = max( dot( diffuseColor.rgb, pl ), 0.001 ); outgoingLight = mix( outgoingLight, diffuseColor.rgb * lm / ld, ${TIENT[genre]} )${genre === 'peau' || genre === 'cheveux' ? '' : ' * ( 1.0 + 0.16 * smoothstep( 0.25, 0.60, ld ) ) * mix( vec3( 1.0 ), vec3( 1.10, 1.0, 0.78 ), uStade * smoothstep( 0.25, 0.03, ld ) )'}; }\n#include <opaque_fragment>`);
     if (genre === 'yeux') s.fragmentShader = s.fragmentShader.replace('#include <opaque_fragment>', '{ vec3 pl = vec3( 0.30, 0.59, 0.11 ); outgoingLight = mix( outgoingLight, diffuseColor.rgb * dot( outgoingLight, pl ) / max( dot( diffuseColor.rgb, pl ), 0.001 ), 0.85 ); }\n#include <opaque_fragment>');
   };
-  m.customProgramCacheKey = () => `bola-sculpte-v200:${genre}:${tete}:${base}:${visage ? 'v' : ''}${U.uVisage ? 'p' : ''}|${cle}`; return m;
+  m.customProgramCacheKey = () => `bola-sculpte-v201:${genre}:${tete}:${base}:${visage ? 'v' : ''}${U.uVisage ? 'p' : ''}|${cle}`; return m;
 }
 
 /** La distance au bord de l'encolure (m), positive sous le tissu : la même que dans les nuanceurs (LOGO, encolure). */
@@ -406,6 +406,7 @@ export async function sculpterJoueur(corps, squelette, { dossier = DOSSIER_JEU, 
     for (const n of Object.keys(G)) G[n] = auGabarit(n, G[n], B.A.carrure);
     G.chair = une(`chair${Math.round(B.A.carrure * 4)}`, () => mergeGeometries([G.bras, G.jambe])); delete G.bras; delete G.jambe; Object.assign(G, H);
     const visage = corps.userData.visage = creerVisage(H.yeux.userData.oeil, H.tete); // (23/12) son visage à lui, que rendu/visage.js fait vivre
+    visage.air = airDePres(apparence.photo?.forme ?? apparence); // (24/12) l'air qu'il a au calme, le même que dans « Ton joueur »
     const peint = B.A.photo ? await image(B.A.photo.image).catch(() => null) : null; // le visage peint d'après la photo
     T.tete = matiereJ('peau', PEAU_BASE, { uPeau, uPoil: uP, uRase, ...(peint && { uVisage: u(peint), uAutreBarbe: u(B.A.photo.autreBarbe ? 1 : 0) }) }, { rugueux: 0.60, base: true, douceur: 0.16, visage }); T.yeux = matiereJ('yeux', OEIL_BASE, { uIris: u(new THREE.Color(iris)) }, { rugueux: 0.10, base: true, visage });
     T.poils = matiereJ('cheveux', POIL_BASE, poils, { rugueux: 0.55, base: true, visage }); T.lunettes = matiereJ('lunettes', MONTURE, { uTeinte: u(new THREE.Color(B.A.lunettes === 'epaisses' ? 0x0c0c0e : 0x6d6a64)) }, { rugueux: 0.28, base: true });
