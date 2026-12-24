@@ -144,7 +144,9 @@ function essayer(m, j, k, nom, geste, type, q, tenue, y, x, plus = 0) {
  * Rend { nom ('ras', 'finesse', 'frappe', 'pique' ; null : aucun), x, y (à la ligne ; null : au geste de la donner), p (la puissance), P (ses chances) }.
  */
 export function choisirFrappe(m, j, p, cote, X, vise = null, deja = null) {
-  const C = CHOIX, k = gardienDe(m, j.e), b = m.balle, tenue = p != null, peut = (nom) => !deja || deja === nom;
+  const C = CHOIX, k = gardienDe(m, j.e), b = m.balle, tenue = p != null;
+  // (trop chargée, elle part en force et passe au-dessus, quel que soit l'élan pris : aucun geste ne rattrape la jauge)
+  const trop = tenue && p > JEU.aideHumain.tropCharge, peut = (nom) => (trop ? nom === 'frappe' : !deja || deja === nom);
   G0.nom = null; G0.P = -1;
   const biais = Math.abs(b.p.x) / Math.max(0.5, Math.abs(butDe(1 - j.e) - b.p.z)) > C.biais * DEG;
   for (let c = -1; c <= 1; c += 2) {
@@ -157,7 +159,7 @@ export function choisirFrappe(m, j, p, cote, X, vise = null, deja = null) {
     }
     if (peut('frappe')) {
       // (tendue, à mi-hauteur ; ou en force : tenue, c'est la jauge qui donne sa hauteur, comme dans gestes.js)
-      if (!tenue || p > 0.2) essayer(m, j, k, 'frappe', 'tendue', 'frappe', p ?? 0.8, tenue, 0.5, x);
+      if (!trop && (!tenue || p > 0.2)) essayer(m, j, k, 'frappe', 'tendue', 'frappe', p ?? 0.8, tenue, 0.5, x);
       if (!tenue || p > 0.45) essayer(m, j, k, 'frappe', 'frappe', 'frappe', p ?? 0.55, tenue, tenue ? Math.min(2.6, 0.25 + 2.25 * (p - 0.3)) : 1.45, x);
     }
     // (le gardien sur lui, sorti de son but : par-dessus)
@@ -165,5 +167,6 @@ export function choisirFrappe(m, j, p, cote, X, vise = null, deja = null) {
       const P = chancesPique(m, j, k, x * 0.6); if (P > G0.P) { G0.P = P; G0.nom = 'pique'; G0.x = x * 0.6; G0.y = null; G0.p = 0.45; }
     }
   }
+  if (trop) G0.y = null; // (sa hauteur, c'est la jauge : gestes.js, lancer)
   return G0;
 }

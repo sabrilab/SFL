@@ -2416,7 +2416,8 @@ function frappeAuto(m, j, spec, cote, X, vise = null) {
   const bref = spec.bref || spec.pCharge == null || (spec.tenu && spec.pCharge < JEU.bref / JEU.jauge), elan = j.g?.donnees?.spec === spec && !j.g.fait;
   const q = choisirFrappe(m, j, bref ? null : clamp(spec.pCharge, 0, 1), cote, X, vise, elan ? spec.commande : null);
   if (!q.nom) return;
-  spec.type = q.nom === 'finesse' ? 'finesse' : q.nom === 'pique' ? 'lobFrappe' : 'frappe'; spec.ras = q.nom === 'ras'; spec.commande = q.nom;
+  spec.type = q.nom === 'finesse' ? 'finesse' : q.nom === 'pique' ? 'lobFrappe' : 'frappe'; spec.ras = q.nom === 'ras';
+  if (!elan) spec.commande = q.nom; // (trop chargée en plein élan, la balle s'envole, la jambe finit le geste qu'elle a commencé)
   spec.x = q.x; spec.y = q.y ?? undefined; spec.juste = bref ? q.p : null; spec.cote = Math.sign(q.x);
 }
 /** (24/12) De quel côté le gardien laisse le plus de place à la frappe de j, vu de la balle (m, positif : les x positifs) ; x : le coin visé, à tant de l'axe. */
