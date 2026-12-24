@@ -154,10 +154,27 @@ function repos(g, n) {
 function barbu(g) { const C = g.attributes.aPart = g.attributes.aPart.clone(); for (let i = 0; i < C.count; i++) C.setY(i, 0); return g; }
 /** La tête de ce joueur : { tete, yeux, poils, lunettes? }, à partir des pièces de base (tete.bin). */
 /** La coupe à la hauteur que la photo montre (haut : le sommet des cheveux, repère de la tête) ; les côtés un peu plus près du crâne. */
-function coiffe(g, haut, suite, long = false) {
+function coiffe(g, haut, suite, long = false, propre = null) {
   const P = g.attributes.position; let y = 0; for (let i = 0; i < P.count; i++) y = Math.max(y, (P.getY(i) - HAUT) / ECHELLE);
   const k = haut ? Math.max(0.90, Math.min(1.7, (Math.max(0.214, haut) - 0.165) / (y - 0.165))) : 0.95;
-  return (p) => { if (p[1] > 0.165) p[1] = 0.165 + (p[1] - 0.165) * (1 + (k - 1) * lisse(p[1], 0.165, 0.190)); p[0] *= 0.955 + 0.06 * Math.max(0, k - 1) * lisse(p[1], 0.13, 0.18); if (long) { const b = lisse(0.135 - p[1], 0, 0.05); p[0] *= 1 - 0.13 * b; p[2] -= 0.022 * b; } suite(p); }; // (longs : passés derrière les oreilles)
+  return (p) => { propre?.(p); if (p[1] > 0.165) p[1] = 0.165 + (p[1] - 0.165) * (1 + (k - 1) * lisse(p[1], 0.165, 0.190)); p[0] *= 0.955 + 0.06 * Math.max(0, k - 1) * lisse(p[1], 0.13, 0.18); if (long) { const b = lisse(0.135 - p[1], 0, 0.05); p[0] *= 1 - 0.13 * b; p[2] -= 0.022 * b; } suite(p); }; // (longs : passés derrière les oreilles)
+}
+/** (24/12) Deux joueurs n'ont jamais tout à fait la même coupe : la même sculpture, dans un miroir pour la moitié d'entre eux… */
+const A_SENS = new Set(['raie', 'releve', 'chignon', 'tresses']); // (la raie reste du côté de la photo ; les rangs restent droits)
+function miroir(g) {
+  const n = g.clone(), P = n.attributes.position, N = n.attributes.normal, X = n.index.array; for (let i = 0; i < P.count; i++) { P.setX(i, -P.getX(i)); N.setX(i, -N.getX(i)); }
+  for (let t = 0; t < X.length; t += 3) { const a = X[t]; X[t] = X[t + 1]; X[t + 1] = a; } return n;
+}
+/** … puis repeignée à sa façon : la mèche du front plus ou moins longue et décalée, le dessus qui penche, des creux et des bosses à lui. Rien ne rentre dans le crâne. */
+function peigne(air) {
+  const a = air.arc * 3.1, b = air.oeil * 3.1, c = air.biais * 3.1, pointe = 0.5 + 0.5 * air.front;
+  return (p) => {
+    const [x, y, z] = p, dessus = lisse(y, 0.150, 0.180), front = lisse(z, 0.050, 0.080) * (1 - lisse(Math.abs(x), 0.045, 0.062));
+    if (y < 0.166) p[1] += (0.166 - y) * front * (0.95 - 0.95 * pointe) * lisse(y, 0.120, 0.140); // la pointe du milieu, de très courte à entière
+    p[0] += dessus * (0.0060 * air.biais * front + 0.0032 * Math.sin(62 * z + a) + 0.0022 * Math.sin(95 * y + b));
+    p[1] += dessus * (0.0028 * (1 + Math.sin(74 * x + 48 * z + c)) + 0.0022 * (1 + Math.sin(118 * x - 60 * z + a)) + 0.06 * Math.max(0, x * Math.sign(air.arc)));
+    p[2] += dessus * 0.0030 * Math.sin(70 * x + b);
+  };
 }
 /** (24/12) Des joues et un front lisses : la lumière y glisse d'un seul plan, sans accrocher les petites bosses. Le nez, la bouche, l'œil et la mâchoire gardent leur relief. */
 function joueLisse(g) {
@@ -179,9 +196,13 @@ export function teteBola(base, A) {
     for (let i = 0; i < S.attributes.position.count; i++) { const b = Math.max(0, c(S.attributes.position.getX(i))), y = (S.attributes.position.getY(i) - HAUT) / ECHELLE; bas[b] = Math.min(bas[b], y); haut[b] = Math.max(haut[b], y); }
     const sourcils = poser(S, (p) => { const b = Math.max(0, c(p[0] * ECHELLE)); if (haut[b] > bas[b]) { const m = (bas[b] + haut[b]) / 2; const u = b / (B - 1), droit = (bas[1] + haut[1]) / 2 * (1 - u) + (bas[B - 2] + haut[B - 2]) / 2 * u; p[1] = m + (p[1] - m) * k + (bas[1] < haut[1] && bas[B - 2] < haut[B - 2] ? 0.38 * (droit - m) : 0); } t(p); });
     const yeux = poser(base.yeux, traits(A, true)), oeil = [OEIL[0] * ECHELLE, OEIL[1] * ECHELLE + HAUT, OEIL[2] * ECHELLE + AVANT]; dans(traits(A, true))(oeil); yeux.userData = { oeil }; // (le centre du sien, autour duquel il tourne ; un objet neuf : clone() partage celui de la base)
+    const coupe = () => { // la coupe de la sculpture, puis la sienne
+      const g = base[A.cheveux]; if (!A.photo) return poser(g, t); const air = humeur(A.photo.forme), libre = !A_SENS.has(A.cheveux);
+      return poser(libre && air.biais > 0 ? miroir(g) : g, coiffe(g, A.photo.haut, t, A.cheveux === 'long', libre ? peigne(air) : null));
+    };
     return {
       tete: joueLisse(poser(base.tete)), yeux,
-      poils: souder([sourcils, poser(base.cils), ...(base[A.cheveux] && A.cheveux !== 'rase' ? [poser(base[A.cheveux], A.photo ? coiffe(base[A.cheveux], A.photo.haut, t, A.cheveux === 'long') : t)] : []), ...((!A.photo || A.photo.autreBarbe) && VOLUMES.has(A.barbe) ? [barbu(poser(base[A.barbe]))] : [])]),
+      poils: souder([sourcils, poser(base.cils), ...(base[A.cheveux] && A.cheveux !== 'rase' ? [coupe()] : []), ...((!A.photo || A.photo.autreBarbe) && VOLUMES.has(A.barbe) ? [barbu(poser(base[A.barbe]))] : [])]),
       ...(A.lunettes !== 'aucune' && base['lunettes-' + A.lunettes] ? { lunettes: poser(base['lunettes-' + A.lunettes]) } : {}),
     };
   });
@@ -202,7 +223,7 @@ function serrerCol(p) {
 /** (24/12, à côté de ses images) Le maillot tombe de la poitrine à l'ourlet : il ne serre plus la taille, ni les reins. */
 function tomber(p) {
   const X = Math.abs(p[0]), y = p[1], k = lisse(1.27 - y, 0, 0.16) * (1 - lisse(X, 0.19, 0.24)), creux = Math.exp(-(((y - 1.075) / 0.095) ** 2));
-  p[0] *= 1 + k * (0.035 + 0.075 * creux); p[2] = -0.02 + (p[2] + 0.02) * (1 + k * (0.03 + (p[2] > -0.02 ? 0.05 : 0.09) * creux));
+  p[0] *= 1 + k * (0.060 + 0.120 * creux); p[2] = -0.02 + (p[2] + 0.02) * (1 + k * (0.055 + (p[2] > -0.02 ? 0.09 : 0.14) * creux));
 }
 const DOIGTS_Z = [0.0195, -0.0095, -0.0345, -0.0582]; // l'axe de chaque doigt, bras en croix (corps.py, DOIGTS)
 function athlete(p) {

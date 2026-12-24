@@ -160,8 +160,9 @@ const PART = `vec3 part = vPart.rgb * vPart.rgb * 1.6; float o = clamp( vPart.a,
 // du point sur la tête d'avant ses traits (vRepos) : ligne() et zone_barbe() de tools/bola27/blender/cheveux.py. Ni escalier, ni masque.
 const POILS = `
 float ligneC( vec3 q ) { float X = abs( q.x ), k; float y = mix( 0.1600 + 0.004 * smoothstep( 0.0, 0.03, X ) - 0.006 * smoothstep( 0.045, 0.06, X ), 0.1330 - 0.060 * smoothstep( 0.052, 0.030, q.z ), smoothstep( 0.076, 0.050, q.z ) );
-  y = mix( y, 0.118, smoothstep( 0.022, 0.010, q.z ) ); return mix( y, 0.030, smoothstep( -0.022, -0.066, q.z ) ); } // (elle contourne l'oreille puis descend droit vers la nuque)
+  y = mix( y, 0.1095, smoothstep( 0.022, 0.010, q.z ) ); return mix( y, 0.030, smoothstep( -0.022, -0.066, q.z ) ); } // (elle contourne l'oreille puis descend droit vers la nuque)
 float rasC( vec3 q, float plein ) { float recul = step( 1.5, plein ); plein = min( plein, 1.0 ); q.y -= recul * ( 0.0075 + 0.0190 * smoothstep( 0.014, 0.040, abs( q.x ) ) * smoothstep( 0.066, 0.052, abs( q.x ) ) ) * smoothstep( 0.030, 0.062, q.z ); float l = ( q.z > 0.055 ? 0.0022 : 0.0055 ) + 0.0022 * plein + 0.0140 * smoothstep( -0.020, -0.042, q.z ), a = smoothstep( 0.012, 0.060, - q.z ), t = mix( smoothstep( - l, l, q.y - ligneC( q ) ), smoothstep( 0.012, 0.070, q.y ), a ), d = mix( smoothstep( 0.066, 0.124, q.y ), smoothstep( 0.02, 0.13, q.y ), a );
+  t *= 1.0 - smoothstep( 0.0765, 0.0785, abs( q.x ) ) * smoothstep( 0.128, 0.122, q.y ) * smoothstep( -0.046, -0.038, q.z ) * smoothstep( 0.024, 0.016, q.z ); // le dégradé descend jusqu'à l'oreille, jamais dessus
   return t * mix( 0.42 - 0.12 * a + 0.56 * d, 0.66 + 0.42 * mix( smoothstep( 0.0, 0.020, q.y - ligneC( q ) ), 1.0, a ), plein ); }
 float seg( float x, float a, float b, float u, float v ) { return x < a || x >= b ? 0.0 : mix( u, v, ( x - a ) / ( b - a ) ); }
 float zoneB( vec3 q ) { float X = abs( q.x ), haut = seg( X, 0.0, 0.012, 0.0425, 0.0418 ) + seg( X, 0.012, 0.026, 0.0418, 0.0380 ) + seg( X, 0.026, 0.034, 0.0380, 0.0250 ) + seg( X, 0.034, 0.048, 0.0250, 0.0310 ) + seg( X, 0.048, 0.060, 0.0310, 0.0470 ) + seg( X, 0.060, 0.070, 0.0470, 0.105 ) + seg( X, 0.070, 0.080, 0.105, 0.135 ) + step( 0.080, X ) * 0.135;
@@ -275,7 +276,7 @@ function matiere(genre, code, U, { rugueux, tete = false, base = false, double =
   ${modele(genre)}
   totalEmissiveRadiance += ( 0.35 * diffuseColor.rgb + vec3( 0.040, 0.046, 0.058 ) ) * ${genre === 'yeux' ? '0.0' : genre === 'cheveux' ? '0.35' : '1.25'} * bordL * bordL * bordL * smoothstep( - 0.35, 0.55, dot( normal, hautV ) + 0.45 * abs( normal.x ) ) * faceDirection; }`).replace('#include <roughnessmap_fragment>', 'float roughnessFactor = clamp( roughness * brillant, 0.05, 1.0 );');
   };
-  m.customProgramCacheKey = () => `bola-sculpte-v82:${genre}:${tete}:${base}:${visage ? 'v' : ''}${U.uVisage ? 'p' : ''}|${cle}`; return m;
+  m.customProgramCacheKey = () => `bola-sculpte-v83:${genre}:${tete}:${base}:${visage ? 'v' : ''}${U.uVisage ? 'p' : ''}|${cle}`; return m;
 }
 
 /** La sculpture légère, chargée une fois ; à attendre avant de bâtir un joueur (elle échoue : le modèle d'avant). */
