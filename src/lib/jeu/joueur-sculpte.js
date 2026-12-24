@@ -16,7 +16,7 @@ const TETE = DOSSIER_JEU + '/tete.bin';
 /** Les épaules du personnage : la clavicule s'allonge d'autant, et l'épaule tombe (m) : la ligne descend du cou au bras, comme sous un vrai maillot. */
 const CARRURE = 0.97, EPAULE = 0.038;
 /** (23/12, « encore caricatural ») la tête, un peu plus petite sur le corps : un adulte, comme sur ses images. L'os la porte : traits, cheveux et expressions suivent. */
-const TAILLE_TETE = 0.95, COU = -0.008; // (24/12) mesurée sur ses images en pied : un peu plus de sept têtes dans la hauteur ; elle monte de 8 mm : on voit le cou, le menton reste près du col
+const TAILLE_TETE = 0.95, TAILLE_MAIN = 0.86, COU = -0.008; // (24/12) mesurée sur ses images en pied : un peu plus de sept têtes dans la hauteur ; elle monte de 8 mm : on voit le cou, le menton reste près du col
 
 const caches = new Map(), une = (k, f) => { if (!caches.has(k)) caches.set(k, f()); return caches.get(k); };
 const lin = (c) => new THREE.Color().setRGB(c[0] / 255, c[1] / 255, c[2] / 255, THREE.SRGBColorSpace);
@@ -422,6 +422,7 @@ export async function sculpterJoueur(corps, squelette, { dossier = DOSSIER_JEU, 
   for (const [nom, g] of Object.entries(G)) { const o = new THREE.SkinnedMesh(g, T[nom]); o.name = 'Bola_' + nom; o.castShadow = nom !== 'yeux'; o.receiveShadow = !jeu; o.frustumCulled = false; o.position.copy(modele.position); o.quaternion.copy(modele.quaternion); o.scale.copy(modele.scale); modele.parent.add(o); o.bind(squelette, modele.bindMatrix); pieces[nom] = o; }
   // sa carrure et sa tête, sur les os. (24/12) À appeler après makeRig, qui remet le squelette au repos : avant, ces réglages étaient perdus
   const bras = [], poserOs = () => squelette.bones.forEach((b) => {
+    if (jeu && base && /(Left|Right)Hand$/i.test(b.name)) b.scale.setScalar(TAILLE_MAIN);
     if (jeu && base && /Head$/i.test(b.name)) { b.scale.setScalar(TAILLE_TETE); const c = new THREE.Vector4(0, -COU, 0, 0).applyMatrix4(modele.bindMatrix).applyMatrix4(squelette.boneInverses[squelette.bones.indexOf(b.parent)]); b.position.add(new THREE.Vector3(c.x, c.y, c.z)); }
     if (!jeu || !/(Left|Right)Arm$/i.test(b.name)) return;
     const bas = new THREE.Vector4(0, -EPAULE, 0, 0).applyMatrix4(modele.bindMatrix).applyMatrix4(squelette.boneInverses[squelette.bones.indexOf(b.parent)]); b.position.multiplyScalar(CARRURE * epaules(B.A.carrure)).add(new THREE.Vector3(bas.x, bas.y, bas.z));
