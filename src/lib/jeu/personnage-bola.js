@@ -147,6 +147,11 @@ function galber(p) {
     p[2] += 0.0034 * arc - 0.0030 * coin; }
   // (24/12, passe 18, vu de trois quarts) l'os de la tempe passe devant l'œil : son coin ne dépasse plus du visage
   { const h = Math.exp(-(((Y - 0.0880) / 0.0190) ** 2)) * lisse(Z, 0.018, 0.040), b = h * lisse(X, 0.046, 0.057); p[0] += s * 0.0046 * b * (1 - lisse(X, 0.070, 0.084)); p[2] += 0.0050 * b; }
+  // (24/12, passe 21, vu en terre) le cou d'un sportif : presque aussi large que la mâchoire de face, plus épais de profil ; il rejoint sa taille d'avant au ras du col
+  { const k = lisse(0.006 - Y, 0, 0.024) * (1 - lisse(-0.022 - Y, 0, 0.032)) * (1 - lisse(Z, 0.040, 0.062)); p[0] += p[0] * 0.12 * k; p[2] += (Z + 0.02) * 0.07 * k; }
+  // le bout du nez : une boule, et des ailes plus pleines
+  { const f = lisse(Z, 0.074, 0.088), boule = Math.exp(-(((X - 0.0060) / 0.0085) ** 2) - ((Y - 0.0520) / 0.0085) ** 2) * f, aile = Math.exp(-(((X - 0.0150) / 0.0060) ** 2) - ((Y - 0.0490) / 0.0075) ** 2) * lisse(Z, 0.066, 0.078);
+    p[0] += s * (0.0014 * boule * Math.min(1, X / 0.004) + 0.0017 * aile); p[2] += 0.0016 * boule; }
   p[0] *= 1 - 0.045 * lisse(Y, 0.128, 0.195) * lisse(X, 0.0, 0.05); // (le haut du crâne s'arrondit de face, plus de coins)
   // (24/12, passe 14, vu de trois quarts) la bouche suit l'arrondi des dents : ses coins reculent, les lèvres sortent moins ; la joue reste pleine à côté
   const bouche = Math.exp(-(((Y - 0.0225) / 0.0165) ** 2)) * lisse(Z, 0.055, 0.080); p[2] -= (0.0042 + 0.0044 * lisse(X, 0.006, 0.030) * (1 - lisse(X, 0.034, 0.052))) * bouche;
