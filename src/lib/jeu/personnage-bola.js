@@ -145,6 +145,8 @@ function galber(p) {
   // l'arcade avance au-dessus de l'œil, l'orbite se creuse à côté du nez : le regard a une ombre à lui, comme sur ses images
   { const f = lisse(Z, 0.040, 0.062), arc = Math.exp(-(((Y - 0.1010 + 0.10 * Math.max(0, X - 0.034)) / 0.0085) ** 2)) * lisse(X, 0.004, 0.016) * (1 - lisse(X, 0.046, 0.062)) * f, coin = Math.exp(-(((X - 0.0165) / 0.0065) ** 2) - ((Y - 0.0880) / 0.0085) ** 2) * f;
     p[2] += 0.0034 * arc - 0.0030 * coin; }
+  // (24/12, passe 18, vu de trois quarts) l'os de la tempe passe devant l'œil : son coin ne dépasse plus du visage
+  { const h = Math.exp(-(((Y - 0.0880) / 0.0190) ** 2)) * lisse(Z, 0.018, 0.040), b = h * lisse(X, 0.046, 0.057); p[0] += s * 0.0046 * b * (1 - lisse(X, 0.070, 0.084)); p[2] += 0.0050 * b; }
   p[0] *= 1 - 0.045 * lisse(Y, 0.128, 0.195) * lisse(X, 0.0, 0.05); // (le haut du crâne s'arrondit de face, plus de coins)
   // (24/12, passe 14, vu de trois quarts) la bouche suit l'arrondi des dents : ses coins reculent, les lèvres sortent moins ; la joue reste pleine à côté
   const bouche = Math.exp(-(((Y - 0.0225) / 0.0165) ** 2)) * lisse(Z, 0.055, 0.080); p[2] -= (0.0042 + 0.0044 * lisse(X, 0.006, 0.030) * (1 - lisse(X, 0.034, 0.052))) * bouche;
