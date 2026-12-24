@@ -226,5 +226,7 @@ function etatGardien(M, j, I, balle, cache, e) {
   K.saute = j.saute ? M.t - j.saute.t : null; K.sauteT = j.saute?.t ?? null;
   if (j.charge) { (K.ch ??= { c: 0, t: 0 }).c = j.charge.c; K.ch.t = M.t - j.charge.t; K.charge = K.ch; } else K.charge = null;
   K.humeur = humeurDe(M, j, cache, !D);
+  // (24/12) il règle son mur : il regarde ceux qu'il place
+  if (K.humeur?.nom === 'mur' && M.mur) { const V = (K.eux ??= { x: 0, y: 1.45, z: 0 }), H = M.mur.hommes; V.x = V.z = 0; for (const i of H) { V.x += M.joueurs[i].p.x / H.length; V.z += M.joueurs[i].p.z / H.length; } K.regard = V; }
   e.corpsG = K;
 }

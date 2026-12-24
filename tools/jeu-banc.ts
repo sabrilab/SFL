@@ -390,6 +390,7 @@ for (let g = 1; g <= N; g++) {
         const A = m.joueurs[a], B = m.joueurs[c];
         // (deux joueurs tombés l'un sur l'autre se relèvent emmêlés : on les compte une demi-seconde après)
         if (locoDepuis[a] < 0.5 || locoDepuis[c] < 0.5) continue;
+        if (m.mur?.places[a] && m.mur.places[c]) continue; // (24/12 : le mur d'un coup franc, épaule contre épaule exprès, sim/mur.js)
         // (24/12 : celui qu'on vient d'éliminer s'efface, l'autre le frôle de l'épaule : contacts.js, cede)
         const k = Math.max(0, ...[[A, B], [B, A]].map(([x, y]) => (x.cedeA === y.i ? 1 - (m.t - x.cedeT) / CORPS.efface.revient : 0)));
         const pen = 2 * CORPS.rayon - k * (2 * CORPS.rayon - CORPS.efface.d) - Math.hypot(A.p.x - B.p.x, A.p.z - B.p.z);

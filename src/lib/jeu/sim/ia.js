@@ -43,7 +43,7 @@ let BX, BZ;
 suivreTerrain(() => { BX = TERRAIN.l / 2 + 1; BZ = LB - 0.3; });
 import { av, zDe, planDe, styleDe, phaseDe, cibleAttaque, chanceBut } from './tactique.js';
 import { clamp, libre } from './corps.js';
-import { porteur, adversaireProche, aimantee, choisirPartenaire, vaJouer, suivreChute, hauteurApres, retombe } from './gestes.js';
+import { porteur, adversaireProche, aimantee, choisirPartenaire, coinOuvert, vaJouer, suivreChute, hauteurApres, retombe } from './gestes.js';
 import { balleApres, predire } from './ballon.js';
 import { courseCombi, porteurCombi, passeCombi, uneTouche, espacer, espacerPlaces } from './phases.js';
 import { placerCorner } from './arrets.js';
@@ -921,19 +921,20 @@ function decider(m, j, it, proche, dp, coin) {
 /**
  * (lot B) La frappe de l'IA : vers le côté que le gardien couvre le moins (trois fois sur quatre) ; le geste suit la
  * situation : piqué (L1 + ○) sur un gardien sorti de plus de 2,4 m, de 5 à 12 m ; enroulée (R1 + ○) d'un angle (à plus
- * de 2,2 m de l'axe, de 5,5 à 12 m), vers le second poteau ; à ras de terre (R2 + ○) de près (moins de 8 m) une fois
+ * de 2,2 m de l'axe, de 5,5 à 12 m), quand c'est le second poteau qu'elle vise ; à ras de terre (R2 + ○) de près (moins de 8 m) une fois
  * sur deux ; sinon la frappe du cou-de-pied, à mi-hauteur.
  */
 function frapperIA(m, j, it, xg) {
   const rng = m.rng.ia, zb = butDe(1 - j.e);
   const g = m.joueurs.find((o) => o.gardien && !o.absent && o.e !== j.e);
   const dBut = hypot(j.p.x, zb - j.p.z);
-  const cote = g ? (g.p.x > 0 ? -1 : 1) : rng.u() < 0.5 ? -1 : 1;
+  // (24/12 : vu de la balle, gestes.js ; il comparait la place du gardien à l'axe du but, et tirait du côté qu'il venait de fermer)
+  const cote = g ? (coinOuvert(m, j, BUT_DL - 0.45) < 0 ? -1 : 1) : rng.u() < 0.5 ? -1 : 1;
   const x = (rng.u() < 0.75 ? cote : -cote) * (0.6 + rng.u() * (BUT_DL - 0.95));
   const sorti = g && Math.abs(g.p.z - zb) > 2.4;
   let a;
   if (sorti && dBut > 5 && dBut < 12) a = { type: 'lobFrappe', p: 0.45, x: x * 0.6 };
-  else if (Math.abs(j.p.x) > 2.2 && dBut > 5.5 && dBut < 12) a = { type: 'finesse', p: 0.5 + rng.u() * 0.3, x: -Math.sign(j.p.x) * (0.7 + rng.u() * 0.6), y: 0.5 + rng.u() * 0.8 };
+  else if (Math.abs(j.p.x) > 2.2 && dBut > 5.5 && dBut < 12 && x * j.p.x < 0) a = { type: 'finesse', p: 0.5 + rng.u() * 0.3, x: -Math.sign(j.p.x) * (0.7 + rng.u() * 0.6), y: 0.5 + rng.u() * 0.8 };
   else if (dBut < 8 && rng.u() < 0.5) a = { type: 'frappe', ras: true, p: 0.8, x, y: 0.15 };
   else a = { type: 'frappe', p: 0.45 + rng.u() * 0.4, x, y: 0.3 + rng.u() * 1.1 };
   // (l'élan) deux crans de jauge : l'IA arme sa frappe à fond, elle part surpuissante

@@ -680,7 +680,7 @@ bien fait, au bon moment », « tu m'avais dit sombrero, j'ai jamais vu comment 
   brusques sans raison, 6 par minute (16 avant). Demi-tour en plein sprint, balle au pied : gardée 24 fois sur 24, comme avant. Pied qui passe l'axe
   du corps de plus de 22 cm : 9 % des touches (17 avant), virage à 90° en 0,60 s comme avant. Tacle glissé de face : la balle 40 fois sur 40 (30 avant). Contrôle en l'air où la balle
   passe à travers le corps : 6 sur 301 (43 sur 210 avant).
-- Empreinte de la graine 7 : `74b7c33e` (`c709cd46` avant les coups francs du 24/12 au soir, `860362fc` avant les défenseurs, `bde656f8` avant les fêtes de but).
+- Empreinte de la graine 7 : `e23163ac` (`74b7c33e` avant le gardien de côté et son mur du 24/12 au soir, `c709cd46` avant les coups francs du 24/12 au soir, `860362fc` avant les défenseurs, `bde656f8` avant les fêtes de but).
 
 ## Départs, freinages, changements d'appui, foulée (22/12/2026)
 
@@ -960,6 +960,15 @@ plus naturel ». Avant, une capture se jouait telle quelle : la même longue dé
   seconde plus tard, puis la parade au dernier moment utile (`tropTot`). Il monte quand le jeu est loin (`PLACE`).
 - **Une balle déviée** (24/12, `deviee`) : un tir contré qui file encore dans son but, il le relit depuis ce contact, avec un temps de réaction, et part vers
   son nouveau chemin. Avant, à plus de 75 cm de lui, il ne bougeait pas une fois sur trois.
+- **De côté** (24/12, `surAngle`, `BORD`) : sur la bissectrice, et il sort moins quand elle l'emmènerait loin de son poteau. Avant, un porteur seul à 45° et
+  sept mètres le trouvait devant le second poteau : le premier était ouvert, 85 buts sur 100.
+- **Son mur** (24/12, `sim/mur.js`, `placerGardienMur` ; humeur `mur` de `rendu/gardien-humeurs.js`) : sur un coup franc, il va au poteau que le mur couvre, pousse
+  ses deux joueurs d'un bras en criant, la main en porte-voix, les arrête de la paume, puis recule de son côté. On l'attend (`murEnPlace`).
+- **Le tir d'un humain sans viser** (24/12, `sim/gestes.js`, `viserLeCoin` ; `JEU.viseeTir`, `coin`, `stick`) : il cherche le coin que le gardien laisse
+  ouvert, du côté du stick s'il en montre un. Avant, il partait où pointait la course, sur le gardien : seul face à lui, 5 % de buts, contre 40 % en visant au
+  doigt. Maintenant 28 et 35 % (700 percées, 5 à 11 m).
+- **L'ordinateur** vise maintenant le coin ouvert vu de la balle (`coinOuvert`, `frapperIA`), plus d'après la place du gardien dans son but : 3,4 buts
+  par match entre deux ordinateurs (3,1 avant), et plus d'arrêts (5,8 contre 4,6). Le gardien de côté seul les faisait tomber à 2,3.
 - **Sa force** : `LECTURE`, seul endroit à régler. Une balle près de lui, il l'a ; un tir fort et placé passe au bout de ses gants (`enRetard`,
   `decider`). Rien n'est tiré au sort au contact : c'est la géométrie.
 - **Le rendu** : `rendu/gardien-corps.js` (garde sur ses appuis, pas glissés, parades, balle contre la poitrine) et `rendu/gardien-humeurs.js`
