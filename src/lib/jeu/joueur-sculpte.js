@@ -16,7 +16,7 @@ const TETE = DOSSIER_JEU + '/tete.bin';
 /** Les épaules du personnage : la clavicule s'allonge d'autant, et l'épaule tombe (m) : la ligne descend du cou au bras, comme sous un vrai maillot. */
 const CARRURE = 1.09, EPAULE = 0.038;
 /** (23/12, « encore caricatural ») la tête, un peu plus petite sur le corps : un adulte, comme sur ses images. L'os la porte : traits, cheveux et expressions suivent. */
-const TAILLE_TETE = 0.93, COU = 0.015; // (24/12) et la tête descend un peu (m) : le cou n'est plus trop long
+const TAILLE_TETE = 0.93, COU = 0.003; // (24/12) et la tête descend à peine (m) : le col remonté couvre déjà le bas du cou
 
 const caches = new Map(), une = (k, f) => { if (!caches.has(k)) caches.set(k, f()); return caches.get(k); };
 const lin = (c) => new THREE.Color().setRGB(c[0] / 255, c[1] / 255, c[2] / 255, THREE.SRGBColorSpace);
@@ -161,7 +161,8 @@ float ligneC( vec3 q ) { float X = abs( q.x ), k; float y = mix( 0.1600 + 0.004 
 float rasC( vec3 q, float plein ) { float recul = step( 1.5, plein ); plein = min( plein, 1.0 ); q.y -= recul * ( 0.0075 + 0.0190 * smoothstep( 0.014, 0.040, abs( q.x ) ) * smoothstep( 0.066, 0.052, abs( q.x ) ) ) * smoothstep( 0.030, 0.062, q.z ); float l = ( q.z > 0.055 ? 0.0022 : 0.0055 ) + 0.0022 * plein + 0.0140 * smoothstep( -0.020, -0.042, q.z ), a = smoothstep( 0.012, 0.060, - q.z ), t = mix( smoothstep( - l, l, q.y - ligneC( q ) ), smoothstep( 0.012, 0.070, q.y ), a ), d = mix( smoothstep( 0.066, 0.124, q.y ), smoothstep( 0.02, 0.13, q.y ), a );
   return t * mix( 0.42 - 0.12 * a + 0.56 * d, 0.66 + 0.42 * mix( smoothstep( 0.0, 0.020, q.y - ligneC( q ) ), 1.0, a ), plein ); }
 float seg( float x, float a, float b, float u, float v ) { return x < a || x >= b ? 0.0 : mix( u, v, ( x - a ) / ( b - a ) ); }
-float zoneB( vec3 q ) { float X = abs( q.x ), haut = seg( X, 0.0, 0.012, 0.0425, 0.0418 ) + seg( X, 0.012, 0.026, 0.0418, 0.0380 ) + seg( X, 0.026, 0.034, 0.0380, 0.0250 ) + seg( X, 0.034, 0.048, 0.0250, 0.0310 ) + seg( X, 0.048, 0.060, 0.0310, 0.0530 ) + seg( X, 0.060, 0.070, 0.0530, 0.105 ) + seg( X, 0.070, 0.080, 0.105, 0.135 ) + step( 0.080, X ) * 0.135;
+float zoneB( vec3 q ) { float X = abs( q.x ), haut = seg( X, 0.0, 0.012, 0.0425, 0.0418 ) + seg( X, 0.012, 0.026, 0.0418, 0.0380 ) + seg( X, 0.026, 0.034, 0.0380, 0.0250 ) + seg( X, 0.034, 0.048, 0.0250, 0.0310 ) + seg( X, 0.048, 0.060, 0.0310, 0.0470 ) + seg( X, 0.060, 0.070, 0.0470, 0.105 ) + seg( X, 0.070, 0.080, 0.105, 0.135 ) + step( 0.080, X ) * 0.135;
+  { float zq = clamp( ( 0.076 - q.z ) / 0.040, 0.0, 1.0 ); haut = mix( haut, 0.0265 + 0.048 * zq * zq * zq, smoothstep( 0.040, 0.050, X ) ); } // sur le côté, une seule courbe du coin de la bouche à la patte
   float bas = q.z < 0.02 ? mix( 0.02, -0.012, clamp( ( q.z + 0.02 ) / 0.04, 0.0, 1.0 ) ) : mix( -0.012, -0.030, clamp( ( q.z - 0.02 ) / 0.04, 0.0, 1.0 ) );
   float k = smoothstep( -0.0010, 0.0028 + 0.0125 * smoothstep( 0.028, 0.045, X ), haut - q.y ) * smoothstep( -0.002, 0.010, q.y - bas ) * smoothstep( 0.010, 0.022, q.z ), w = ( q.y - 0.0232 ) / ( q.y > 0.0232 ? 0.0082 : 0.0096 ), u = q.x / 0.0246;
   k *= smoothstep( 0.90, 1.20, u * u + w * w ); float e = 0.017 + 0.015 * smoothstep( -0.012, 0.055, q.y ); k *= smoothstep( e - 0.002, e + 0.012, q.z ); { vec2 f = vec2( ( X - 0.0165 ) / 0.0090, ( q.y - 0.0078 ) / 0.0046 ); k *= ( 0.95 + 0.05 * smoothstep( 0.10, 1.30, dot( f, f ) ) ) * ( 1.0 - 0.25 * smoothstep( 0.028, 0.031, q.y ) * step( X, 0.030 ) ); }
@@ -206,10 +207,10 @@ float zPhoto = 1.0, pat = 1.0, poilP = 0.0; vec3 c = uPeau * part; { float levre
   c *= teint( vRepos, hR ) * mix( vec3( 1.0 ), vec3( 0.86, 0.78, 0.80 ), levre );
 #endif
 } float s = grain( vRepos * vec3( 1500.0, 700.0, 1500.0 ) ), rase = rasC( vRepos, uRase.y ) * uRase.x, zone = zoneB( vRepos ), zb; { // la patte touche l'oreille et rejoint les cheveux
-  float Y = vRepos.y, zv = mix( 0.058, 0.0335, smoothstep( 0.036, 0.078, Y ) ) + 0.10 * ( 0.09 - Y ) * step( 0.09, Y ), zr = mix( 0.026, 0.0150, smoothstep( 0.010, 0.075, Y ) );
+  float Y = vRepos.y, zv = mix( 0.052, 0.0320, smoothstep( 0.010, 0.080, Y ) ) + 0.10 * ( 0.09 - Y ) * step( 0.09, Y ), zr = mix( 0.026, 0.0150, smoothstep( 0.010, 0.075, Y ) );
   float cote = smoothstep( zr - 0.003, zr + 0.004, vRepos.z ) * smoothstep( zv + 0.0025, zv - 0.0045, vRepos.z ) * smoothstep( 0.130, 0.120, Y ) * smoothstep( -0.016, -0.006, Y - 0.35 * max( 0.030 - vRepos.z, 0.0 ) ) * step( 0.040, abs( vRepos.x ) ) * smoothstep( 0.0765, 0.0735, abs( vRepos.x ) );
   cote *= mix( smoothstep( 0.104, 0.060, Y ), 1.0, uRase.x ); // (crâne nu : la patte se fond)
-  zone = max( zone * ( 1.0 - smoothstep( 0.040, 0.056, Y ) ), cote ); } zb = zone * ( uRase.w < 0.5 ? 1.0 : uRase.w < 1.5 ? smoothstep( 0.027, 0.018, abs( vRepos.x ) - 0.013 * smoothstep( -0.022, 0.022, vRepos.y ) ) : max( smoothstep( 0.024, 0.029, vRepos.y ) * smoothstep( 0.036, 0.026, abs( vRepos.x ) ), 0.62 * smoothstep( 0.013, 0.004, abs( vRepos.x ) - 0.25 * vRepos.y ) * smoothstep( 0.014, 0.009, vRepos.y ) ) ) * uRase.z * zPhoto * pat; rase *= zPhoto;
+  zone = max( zone * ( 1.0 - smoothstep( 0.052, 0.080, Y ) ), cote ); } zb = zone * ( uRase.w < 0.5 ? 1.0 : uRase.w < 1.5 ? smoothstep( 0.027, 0.018, abs( vRepos.x ) - 0.013 * smoothstep( -0.022, 0.022, vRepos.y ) ) : max( smoothstep( 0.024, 0.029, vRepos.y ) * smoothstep( 0.036, 0.026, abs( vRepos.x ) ), 0.62 * smoothstep( 0.013, 0.004, abs( vRepos.x ) - 0.25 * vRepos.y ) * smoothstep( 0.014, 0.009, vRepos.y ) ) ) * uRase.z * zPhoto * pat; rase *= zPhoto;
 { // l'oreille : l'ourlet, le pli dessous, le creux, le lobe plus chaud
   vec2 e = vec2( vRepos.z + 0.0150 - 0.16 * ( vRepos.y - 0.088 ), vRepos.y - 0.088 ); float re = length( e / vec2( 0.0165, 0.0345 ) ), ore = smoothstep( 0.0755, 0.0790, abs( vRepos.x ) ) * smoothstep( 1.25, 1.05, re ) * smoothstep( 0.0, 0.3, vNPose.x * sign( vRepos.x ) );
   float pliO = creux( re - 0.70, 0.085 ) * smoothstep( -0.017, -0.004, e.y ), cq = length( ( e - vec2( 0.0030, -0.0050 ) ) / vec2( 0.0072, 0.0125 ) ), conque = smoothstep( 1.15, 0.55, cq ), triangle = 0.6 * tache( e, vec2( 0.0015, 0.0160 ), vec2( 0.0042, 0.0050 ) );
@@ -247,9 +248,9 @@ const LUMIERE = { peau: 'peau', crampons: 'crampons', cheveux: 'cheveux', yeux: 
  */
 const modele = (genre) => {
   if (genre !== 'peau' && genre !== 'maillot' && genre !== 'short') return '';
-  const [ombre, jour] = genre === 'peau' ? ['0.70, 0.57, 0.53', '1.17, 1.13, 1.09'] : genre === 'short' ? ['0.88, 0.89, 0.93', '1.04, 1.04, 1.03'] : ['0.76, 0.78, 0.84', '1.05, 1.05, 1.04'];
+  const [ombre, jour] = genre === 'peau' ? ['0.66, 0.565, 0.54', '1.15, 1.13, 1.11'] : genre === 'short' ? ['0.88, 0.89, 0.93', '1.04, 1.04, 1.03'] : ['0.76, 0.78, 0.84', '1.05, 1.05, 1.04'];
   return `vec3 studio = normalize( hautV * 0.80 + vec3( 0.46, 0.0, 0.42 ) ); float cleS = dot( normal, studio ); diffuseColor.rgb *= mix( vec3( ${ombre} ), vec3( ${jour} ), smoothstep( - 0.40, 0.80, cleS ) );`
-    + (genre === 'peau' ? ` totalEmissiveRadiance += diffuseColor.rgb * vec3( 0.95, 0.90, 0.86 ) * 0.12 * pow( clamp( dot( normal, normalize( studio + normalize( vViewPosition ) ) ), 0.0, 1.0 ), 22.0 );` : '');
+    + (genre === 'peau' ? ` diffuseColor.rgb = mix( vec3( dot( diffuseColor.rgb, vec3( 0.30, 0.59, 0.11 ) ) ), diffuseColor.rgb, 0.88 ); totalEmissiveRadiance += diffuseColor.rgb * vec3( 0.95, 0.90, 0.86 ) * 0.08 * pow( clamp( dot( normal, normalize( studio + normalize( vViewPosition ) ) ), 0.0, 1.0 ), 22.0 ); { float bord = 1.0 - clamp( dot( normal, normalize( vViewPosition ) ), 0.0, 1.0 ); totalEmissiveRadiance += ( diffuseColor.rgb * 0.75 + 0.05 ) * vec3( 0.96, 0.98, 1.06 ) * 1.25 * smoothstep( 0.52, 0.92, bord ) * ( 0.35 + 0.65 * smoothstep( - 0.35, 0.45, dot( normal, hautV ) ) ); }` : '');
 };
 
 function matiere(genre, code, U, { rugueux, tete = false, base = false, double = false, douceur = 0, jeu = false, visage = null }) {
@@ -271,7 +272,7 @@ function matiere(genre, code, U, { rugueux, tete = false, base = false, double =
   ${modele(genre)}
   totalEmissiveRadiance += ( 0.35 * diffuseColor.rgb + vec3( 0.040, 0.046, 0.058 ) ) * ${genre === 'yeux' ? '0.0' : genre === 'cheveux' ? '0.35' : '1.25'} * bordL * bordL * bordL * smoothstep( - 0.35, 0.55, dot( normal, hautV ) + 0.45 * abs( normal.x ) ) * faceDirection; }`).replace('#include <roughnessmap_fragment>', 'float roughnessFactor = clamp( roughness * brillant, 0.05, 1.0 );');
   };
-  m.customProgramCacheKey = () => `bola-sculpte-v71:${genre}:${tete}:${base}:${visage ? 'v' : ''}${U.uVisage ? 'p' : ''}|${cle}`; return m;
+  m.customProgramCacheKey = () => `bola-sculpte-v78:${genre}:${tete}:${base}:${visage ? 'v' : ''}${U.uVisage ? 'p' : ''}|${cle}`; return m;
 }
 
 /** La sculpture légère, chargée une fois ; à attendre avant de bâtir un joueur (elle échoue : le modèle d'avant). */
