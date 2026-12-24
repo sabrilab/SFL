@@ -233,8 +233,10 @@ diffuseColor.rgb = c;`;
 const MONTURE = `${PART}
 diffuseColor.rgb = uTeinte * ( 0.4 + 0.6 * o );`;
 const OEIL_BASE = `${PART}
-float blanc = step( 0.5, vPart.b ) * step( 0.42, vPart.r ); diffuseColor.rgb = mix( mix( vec3( dot( uIris, vec3( 0.3, 0.6, 0.1 ) ) ), uIris, 0.82 ) * 0.74 * part.r, vec3( 0.80, 0.755, 0.72 ) * part.r, blanc ) * ( 0.25 + 0.75 * o );
-if ( vOeil > 0.5 ) { vec2 q = vNPose.xy - vec2( 0.16, 0.17 ); float dv = step( 0.0, vNPose.z ); diffuseColor.rgb *= ( 1.0 + 0.75 * ( 1.0 - blanc ) * smoothstep( 0.10, - 0.30, vNPose.y ) ) * ( 1.0 - 0.50 * smoothstep( 0.02, 0.34, vNPose.y ) ) * ( 1.0 - 0.22 * blanc * smoothstep( 0.25, 0.62, abs( vNPose.x ) ) ); // l'ombre de la paupière, les coins plus sombres : un regard posé
+float blanc = step( 0.5, vPart.b ) * step( 0.42, vPart.r ); diffuseColor.rgb = mix( mix( vec3( dot( uIris, vec3( 0.3, 0.6, 0.1 ) ) ), uIris, 0.88 ) * 0.95 * part.r, vec3( 0.80, 0.755, 0.72 ) * part.r, blanc ) * ( 0.25 + 0.75 * o );
+if ( vOeil > 0.5 ) { float ri = length( vNPose.xy ), bi = fwidth( ri ) * 0.7 + 0.008; blanc = vNPose.z > 0.0 ? smoothstep( 0.590 - bi, 0.590 + bi, ri ) : 1.0; // (24/12) l'iris dessiné : plus large, un bord sombre, des fibres claires en bas, une pupille nette
+  float an = atan( vNPose.y, vNPose.x ), fib = 0.5 + 0.25 * sin( an * 23.0 ) + 0.25 * sin( an * 41.0 + 1.7 ); vec3 iris = uIris * ( 0.90 + 0.30 * fib * smoothstep( 0.22, 0.42, ri ) ) * ( 1.0 - 0.72 * smoothstep( 0.45, 0.590, ri ) ) * smoothstep( 0.245 - bi, 0.245 + bi, ri );
+  diffuseColor.rgb = mix( iris + 0.006, vec3( 0.70, 0.655, 0.625 ), blanc ) * ( 0.25 + 0.75 * o ); vec2 q = vNPose.xy - vec2( 0.16, 0.17 ); float dv = step( 0.0, vNPose.z ); diffuseColor.rgb *= ( 1.0 + 0.75 * ( 1.0 - blanc ) * smoothstep( 0.10, - 0.30, vNPose.y ) ) * ( 1.0 - 0.38 * smoothstep( 0.04, 0.36, vNPose.y ) ) * ( 1.0 - 0.22 * blanc * smoothstep( 0.25, 0.62, abs( vNPose.x ) ) ); // l'ombre de la paupière, les coins plus sombres : un regard posé
   diffuseColor.rgb += 0.95 * dv * smoothstep( 0.092, 0.070, length( q ) ) + 0.22 * dv * smoothstep( 0.070, 0.030, length( vNPose.xy + vec2( 0.17, 0.19 ) ) ); }
 else { float langue = step( 0.05, part.r - part.g ); diffuseColor.rgb = mix( vec3( 0.93, 0.90, 0.85 ) * part.r, vec3( 0.52, 0.13, 0.12 ) * part.r, langue ) * o; brillant = mix( 3.6, 7.0, langue ); }`; // (hors de l'œil : les dents, la langue, visage-bola.js)
 
@@ -269,7 +271,7 @@ function matiere(genre, code, U, { rugueux, tete = false, base = false, double =
   ${modele(genre)}
   totalEmissiveRadiance += ( 0.35 * diffuseColor.rgb + vec3( 0.040, 0.046, 0.058 ) ) * ${genre === 'yeux' ? '0.0' : genre === 'cheveux' ? '0.35' : '1.25'} * bordL * bordL * bordL * smoothstep( - 0.35, 0.55, dot( normal, hautV ) + 0.45 * abs( normal.x ) ) * faceDirection; }`).replace('#include <roughnessmap_fragment>', 'float roughnessFactor = clamp( roughness * brillant, 0.05, 1.0 );');
   };
-  m.customProgramCacheKey = () => `bola-sculpte-v64:${genre}:${tete}:${base}:${visage ? 'v' : ''}${U.uVisage ? 'p' : ''}|${cle}`; return m;
+  m.customProgramCacheKey = () => `bola-sculpte-v68:${genre}:${tete}:${base}:${visage ? 'v' : ''}${U.uVisage ? 'p' : ''}|${cle}`; return m;
 }
 
 /** La sculpture légère, chargée une fois ; à attendre avant de bâtir un joueur (elle échoue : le modèle d'avant). */

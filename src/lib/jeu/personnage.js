@@ -176,7 +176,7 @@ function corpsSansTete(o, sansCou = false) {
 
 // (22/12) les mains : les clips n'animent pas les doigts, qui restaient raides, la main à plat, dans tout le jeu. Ils
 // prennent une fois pour toutes la main détendue de celui qui court, à demi fermée (degrés de flexion des trois phalanges)
-const DOIGTS = { index: [30, 44, 22], middle: [34, 48, 24], ring: [38, 50, 25], pinky: [42, 52, 26], thumb: [12, 18, 24] };
+const DOIGTS = { index: [12, 26, 14], middle: [20, 34, 18], ring: [27, 40, 20], pinky: [32, 42, 20], thumb: [4, 8, 12] };
 /** Plie les doigts du squelette, à la part donnée (1 : la main détendue ; moins : plus ouverte, le gardien). */
 function plierDoigts(rig, part = 1) {
   const d = new THREE.Vector3(), axe = new THREE.Vector3(), q = new THREE.Quaternion();
@@ -192,7 +192,7 @@ function plierDoigts(rig, part = 1) {
     const m1 = rig.bones.get(`${cote}handmiddle1`), m2 = rig.bones.get(`${cote}handmiddle2`);
     if (k === 1 && m1 && m2 && doigt !== 'thumb' && doigt !== 'middle') {
       axe.copy(m2.wp).sub(m1.wp).normalize();
-      const e = Math.acos(THREE.MathUtils.clamp(axe.dot(d), -1, 1)) * 0.8;
+      const e = Math.acos(THREE.MathUtils.clamp(axe.dot(d), -1, 1)) * 0.62;
       axe.crossVectors(d, axe);
       if (axe.lengthSq() > 1e-12) os.obj.quaternion.multiply(q.setFromAxisAngle(axe.normalize().applyQuaternion(q.copy(os.wq).invert()), e));
     }
