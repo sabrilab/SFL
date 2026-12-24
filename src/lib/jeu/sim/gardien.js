@@ -115,7 +115,10 @@ export function pasGardien(m, k, src = null) {
       const fin = predire(b, (q) => (q.p.z - zb) * Math.sign(zb) >= 0, 2.2);
       const courbe = fin ? 0.07 * clamp(Math.abs(b.p.x + (b.v.x / Math.max(1, Math.abs(b.v.z))) * Math.abs(zb - b.p.z) - fin.p.x) / 0.6, 0, 1) : 0;
       const vol = (passage(m, k)?.t ?? fin?.t ?? 9) + (m.t - t.t0), base = (m.rng.gardiens.entre(0.23, 0.32) + pres) / (m.force[k.e] * k.k.reflexe); // (17/12 soir, « améliore le gardien » : 0,26 à 0,36 avant)
-      k.lecture = { t0: t.t0, reaction: Math.min(base, Math.max(0.15, vol - 0.12)) + courbe + cacheMur(m, k), tard: enRetard(m, k), prochaine: 0, fait: false, pred: null, vu: false, de: hypot(b.p.x - k.p.x, b.p.z - k.p.z) };
+      // (24/12) une balle moins forte, il la voit venir : il se garde le temps d'un vrai plongeon. Une enroulée de sept mètres (0,45 s de vol) le trouvait planté,
+      // et il écartait les bras quand elle était sur lui
+      const laisse = 0.12 + 0.05 * clamp((21 - hypot(b.v.x, b.v.z)) / 5, 0, 1);
+      k.lecture = { t0: t.t0, reaction: Math.min(base + courbe, Math.max(0.15, vol - laisse)) + cacheMur(m, k), tard: enRetard(m, k), prochaine: 0, fait: false, pred: null, vu: false, de: hypot(b.p.x - k.p.x, b.p.z - k.p.z) };
       k.charge = null;
     }
     const L = k.lecture;
@@ -185,7 +188,7 @@ export function pasGardien(m, k, src = null) {
   if (m.sortie?.[k.e] && dBut < 10 && b.p.y < 1.5) { cx = b.p.x + b.v.x * 0.2; cz = b.p.z + b.v.z * 0.2; vise = true; }
   const dx = cx - k.p.x, dz = cz - k.p.z, d = hypot(dx, dz);
   // (23/12) en main : le stick le place (la sortie tenue l'emporte)
-  if (main && !m.sortie?.[k.e]) { deplacer(k, src, src.sprint > 0.3 ? GARDIEN.course : GARDIEN.v); it.contenir = src.sprint <= 0.3; } else if (d > (hypot(k.v.x, k.v.z) > 0.3 ? 0.07 : 0.2) && !(k.saute && !vise)) {
+  if (main && !m.sortie?.[k.e]) { deplacer(k, src, src.sprint > 0.3 ? GARDIEN.course : GARDIEN.v); it.contenir = src.sprint <= 0.3; } else if (d > (hypot(k.v.x, k.v.z) > 0.3 ? 0.07 : 0.14) && !(k.saute && !vise)) {
     it.dx = dx / d; it.dz = dz / d;
     it.allure = clamp(d / 1.5, 0.2, 1); it.sprint = vise ? 0.3 : 0;
     it.contenir = !vise;
@@ -252,19 +255,26 @@ function ramasser(m, k) {
   parer(m, k, 'ramasse', { l: deCote(k, t2.x, t2.z), Y: Math.max(R, hauteurApres(b, T)), Z: devant(k, t2.x, t2.z), T });
 }
 
+/** Jusqu'où il s'écarte de l'axe du but (m) : son poteau sur sa ligne, un peu dehors quand il est sorti ; et ce qu'il garde devant sa ligne. */
+const BORD = { ligne: 0.25, sorti: 0.45, de: 0.5, sur: 0.8 };
+const bordDe = (prof) => BUT_DL - BORD.ligne + BORD.sorti * lisse((prof - BORD.de) / BORD.sur);
 /**
- * Le point sur la bissectrice de l'angle balle-poteaux, à la profondeur prof de la ligne de but zb (vers le terrain).
- * La balle derrière la ligne ou presque sur elle : le poteau le plus proche, devant la ligne.
+ * Le point sur la bissectrice de l'angle balle-poteaux, à la profondeur prof de la ligne de but zb (vers le terrain). La balle sur le côté, il reste sur
+ * elle et sort moins (24/12 : il gardait sa profondeur sans dépasser son poteau ; un porteur seul à 45° et 7 m le trouvait devant le second poteau,
+ * et tout le premier était ouvert). La balle derrière la ligne ou presque sur elle : le poteau le plus proche, devant la ligne.
  */
 export function surAngle(bx, bz, zb, prof) {
-  const dedans = -Math.sign(zb), zk = zb + dedans * prof;
+  const dedans = -Math.sign(zb), bas = Math.min(prof, BORD.de);
   const u1x = -BUT_DL - bx, u1z = zb - bz, u2x = BUT_DL - bx, u2z = zb - bz;
   const l1 = hypot(u1x, u1z) || 1, l2 = hypot(u2x, u2z) || 1;
   const vx = u1x / l1 + u2x / l2, vz = u1z / l1 + u2z / l2;
   // (la bissectrice doit aller vers le but : sinon, la balle est sur la ligne ou derrière)
-  if ((bz - zk) * dedans < 0.3 || vz * -dedans < 0.15) return { x: clamp(bx, -BUT_DL + 0.25, BUT_DL - 0.25), z: zk };
-  const t = (zk - bz) / vz;
-  return { x: clamp(bx + vx * t, -BUT_DL + 0.2, BUT_DL - 0.2), z: zk };
+  const mene = vz * -dedans >= 0.15, enX = (p) => bx + (vx * (zb + dedans * p - bz)) / vz, tient = (p) => (bz - zb - dedans * p) * dedans >= 0.3 && Math.abs(enX(p)) <= bordDe(p);
+  if (mene && tient(prof)) return { x: enX(prof), z: zb + dedans * prof };
+  if (!mene || !tient(bas)) return { x: clamp(bx, -bordDe(bas), bordDe(bas)), z: zb + dedans * bas };
+  let a = bas, c = prof;
+  for (let i = 0; i < 9; i++) { const p = (a + c) / 2; if (tient(p)) a = p; else c = p; }
+  return { x: enX(a), z: zb + dedans * a };
 }
 
 /**
@@ -475,7 +485,7 @@ function decider(m, k, r, dedans = false, tard = 0) {
   const q = k.charge ? 0.7 : 0, pres = T < 0.2 && b.tir && (k.lecture?.de ?? 9) < 5;
   let nom, une = null;
   if (dedans) nom = 'plongeon';
-  else if (pres && L < 0.7 && Y < 1.25) nom = 'croix';
+  else if (pres && L < 0.6 && Y < 1.25) nom = 'croix'; // (24/12 : 0,7 avant ; à cette distance-là, la balle passait entre son bras et sa jambe)
   else if (L < (Y > 0.6 && Y < 1.5 ? 0.24 + 1.1 * T : 0.18 + 0.7 * T)) nom = Y < 0.6 ? 'ramasse' : Y < 1.5 ? 'face' : 'haut'; // (le temps d'un pas : il se met devant)
   else if (L < 0.8 && Y < 0.4 && T < 0.15) nom = 'pied';
   else if (L < 0.55 && Y > 0.3 && Y < 0.8 && T < 0.2) nom = 'fente';

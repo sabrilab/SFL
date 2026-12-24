@@ -7,7 +7,7 @@ import { PAS, BALLON } from './constantes.js';
 import { rouler, demanderFrappe } from './gestes.js';
 import { faute } from './contacts.js';
 import { tomber } from './corps.js';
-import { cos, hypot, sin } from './maths.js';
+import { atan2, cos, hypot, sin } from './maths.js';
 import { scenesGardien } from './scenarios-gardien.js';
 
 const R = BALLON.R;
@@ -498,5 +498,28 @@ function sceneMur(graine, bx, bz, tient, x, stick = null) {
 SCENARIOS.coupFrancMur = sceneMur(3, 2.4, -6, 0.5, 1.15);
 // (il vise au stick, d'un poteau à l'autre, puis charge)
 SCENARIOS.coupFrancVise = sceneMur(3, -1.6, -5.4, 0.5, null, (it, t) => { const s = Math.sin(Math.min(t, 1.55) * 3.4); it.dx = Math.sign(s); it.dz = -0.001; it.allure = Math.min(1, Math.abs(s)); });
+
+// (24/12) seul face au gardien, venu du côté (a : degrés, à gauche si négatif) : il court au but et frappe à « d » m, sans viser (gestes.js, viserLeCoin)
+function sceneSeul(graine, a, d, tient = 0.08) {
+  return {
+    graine, presents: [0, 4, 5, 7],
+    creer(M) {
+      M.humains = [true, false]; M.controleFixe = [4, null];
+      const j = M.joueurs[4], r = (a * Math.PI) / 180, x = sin(r) * (d + 4), z = -15 + cos(r) * (d + 4), c = atan2(-x, -15 - z); let t0 = null;
+      poser(j, x, z, c, sin(c) * 4, cos(c) * 4); balleA(M, x + 0.5 * sin(c), z + 0.5 * cos(c), sin(c) * 4.5, cos(c) * 4.5, 4);
+      poser(M.joueurs[5], 0, -14, 0); poser(M.joueurs[7], -0.5 * x, z + 3, c); poser(M.joueurs[0], 0, 14, Math.PI);
+      return {
+        entrees(m) {
+          const L = hypot(j.p.x, -15 - j.p.z) || 1, it = intention(-j.p.x / L, (-15 - j.p.z) / L, 0.9, 0), x0 = (-j.p.x / L) * 1.15;
+          if (t0 == null && L < d + 0.6) { t0 = m.t; it.action = { type: 'frappe', commande: 'frappe', charge: true, x: x0, humain: true }; }
+          if (t0 != null) { const p = m.t - t0; it.viseX = x0; it.tenir = p < tient; it.puissance = Math.min(1, Math.min(p, tient) / 0.9); it.bref = tient < 0.15; if (p > 1) it.allure = 0; }
+          return [it, null];
+        },
+      };
+    },
+  };
+}
+SCENARIOS.seulDeCote = sceneSeul(3, 45, 7);
+SCENARIOS.seulDeFace = sceneSeul(5, 8, 7.5, 0.4);
 
 export { PAS };

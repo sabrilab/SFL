@@ -59,7 +59,7 @@ import { pasContre, pasContres } from './contre.js';
 import { pasGardien, pasCorpsGardien, contactGardien, tenirBalle, donnerAuGardien } from './gardien.js';
 import { pasIA, intentionVide, conduire, aller, contourner, eviter, auDevant, jouerArret, presseurDe } from './ia.js';
 import { ouvrirArret, placerCorner, placerGardienCorner, placerTireur, viserArret } from './arrets.js';
-import { murEnPlace, pasMur, placerAttaque, placerDefense, placerGardienMur } from './mur.js';
+import { murEnPlace, murEnRoute, pasMur, placerAttaque, placerDefense, placerGardienMur } from './mur.js';
 import { PLAN, fermerCoupe, laisserVoir, ouvrirCoupe, pasCoupe, pasFilme } from './coupe.js';
 import { pasIADuel } from './duel.js';
 import { AUTO, cadrer, suivreSeul } from './defense.js';
@@ -1076,7 +1076,7 @@ function pasArret(m, entrees) {
   // (correctifs #26 : passé 4,5 s, la reprise attend encore que les adversaires soient à 2,4 m au moins, 6 s au plus ;
   // un fautif relevé tard sur le point du coup franc restait à 1,2 m de la balle)
   const presque = m.joueurs.every((o) => o.absent || o.gardien || o.e === A.e || hypot(o.p.x - A.x, o.p.z - A.z) >= dist - 0.6);
-  if ((A.t <= 0 && A.place && loin && murEnPlace(m)) || (A.age > 4.5 && presque) || A.age > 6) { A.pret = m.t; m.ev('pret', { e: A.e, j: A.tireur, genre: A.genre }); }
+  if ((A.t <= 0 && A.place && loin && murEnPlace(m)) || (A.age > 4.5 && presque && !murEnRoute(m)) || A.age > 6) { A.pret = m.t; m.ev('pret', { e: A.e, j: A.tireur, genre: A.genre }); }
 }
 
 /**

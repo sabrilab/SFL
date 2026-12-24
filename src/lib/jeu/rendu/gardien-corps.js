@@ -326,6 +326,8 @@ export function creerCorpsGardien(perso, pose) {
     // (le plan de coupe, sim/coupe.js : la télé est sur lui) il tire son poing du front à la hanche, deux fois, et tout son corps descend avec lui
     rage: { monte: 0.13, tient: 1.05, rend: 0.3, dos: 2, baisse: -8, bas: -0.3, coup: (t) => bosse((t - 0.25) / 0.34) + 0.7 * bosse((t - 0.8) / 0.32), main: (t, i, c) => { const y = tirer(t, 0.28, 1.7, 1.04) + tirer(t - 0.58, 0.24, 1.46, 1.04) - 1.04, h = lisse((y - 1.04) / 0.5), k = (c > 0) === (i === 0) ? 1 : 0.42; return [0.31 - 0.05 * h, mix(1.02, y, k), 0.26 + 0.1 * k * h]; }, ferme: [1, 1] },
     crie: { monte: 0.22, tient: 1, rend: 0.35, dos: 6, baisse: 0, lacet: 14, main: (t, i, c) => ((c > 0) === (i === 0) ? [0.5 + 0.03 * Math.sin(t * 11), 1.24, 0.42] : [0.27, 1.0, 0.2]), ferme: [0, 0], index: 1 },
+    // (un coup franc : rendu/gardien-humeurs.js) il les pousse d'un bras, du côté c, à grands gestes, l'autre main près de la bouche ; v : ils y sont, sa paume les arrête
+    mur: { monte: 0.24, tient: 5, rend: 0.3, dos: 0, baisse: 0, bas: -0.35, lacet: 9, main: (t, i, c, v) => { if ((c > 0) !== (i === 0)) return [mix(0.13, 0.3, v), mix(1.47, 1.0, v), mix(0.2, 0.22, v)]; const p = 0.5 - 0.5 * Math.cos(t * 11.5); return [mix(0.46 + 0.29 * p, 0.33, v), mix(1.34 + 0.08 * p, 1.36, v), mix(0.36 - 0.16 * p, 0.5, v)]; }, ferme: [-0.15, -0.15] },
     bravo: { monte: 0.24, tient: 1.7, rend: 0.45, dos: -4, baisse: 0, main: (t, i) => [0.36 + 0.02 * Math.sin(t * 5 + i), 1.74 + 0.05 * Math.sin(t * 6.5 + i * 2), 0.12], ferme: [0.95, 0.95] },
     battu: { monte: 0.45, tient: 2.4, rend: 0.6, dos: 24, baisse: 30, bas: 0.2, non: 11, main: () => [0.24, 0.93, 0.06], ferme: [0.2, 0.2] },
     tete: { monte: 0.4, tient: 1.5, rend: 0.5, dos: 3, baisse: 8, non: 7, main: () => [0.13, 1.58, 0.02], ferme: [-0.2, -0.2] },
@@ -342,7 +344,8 @@ export function creerCorpsGardien(perso, pose) {
     const w = lisse(X.t / N.monte) * (1 - lisse((X.t - N.monte - N.tient) / N.rend)) * (X.k ?? 1); if (w <= 0) return null;
     const h = N.coup?.(X.t) ?? 0; // (un coup sec : le dos, la tête et les hanches y vont aussi)
     Hs.w = w; Hs.dos = N.dos + 15 * h; Hs.baisse = N.baisse + 12 * h; Hs.bas = (N.bas ?? 0) + 1.7 * h; Hs.lacet = ((N.lacet ?? 0) + 9 * h) * (X.c ?? 1); Hs.N = N; Hs.nom = X.nom; Hs.c = X.c ?? 1; Hs.non = (N.non ?? 0) * Math.sin(X.t * 5.4) * bosse((X.t - 0.5) / 1.9);
-    for (let i = 0; i < 2; i++) Hs.main[i] = N.main(X.t, i, X.c ?? 1);
+    for (let i = 0; i < 2; i++) Hs.main[i] = N.main(X.t, i, X.c ?? 1, lisse(X.v ?? 0));
+    Hs.v = lisse(X.v ?? 0);
     return Hs;
   }
   function mainsHumeur(U, w, a) {
@@ -353,6 +356,11 @@ export function creerCorpsGardien(perso, pose) {
       else if (U.nom === 'tete') { tmp.set(-sg * 0.75, 0.35, -0.5); pole2.set(-sg * 0.6, -0.75, -0.1); B.set(sg * 0.95, 0.15, 0.1); }
       else if (U.nom === 'bravo') { tmp.set(-sg * 0.1, 0.98, 0.1); pole2.set(-sg * 0.35, 0, 0.9); B.set(sg * 0.95, -0.1, 0.1); }
       else if (U.nom === 'tape') { tmp.set(-sg * 0.1, 0.75, 0.6); pole2.set(-sg, 0, 0.1); B.set(sg * 0.85, -0.5, -0.2); }
+      else if (U.nom === 'mur') {
+        // (il pousse l'air de côté, la paume dehors ; puis la paume vers eux, les doigts au ciel ; l'autre en porte-voix, puis basse)
+        if ((U.c > 0) === (i === 0)) { tmp.set(sg * mix(0.35, 0, U.v), mix(0.72, 0.97, U.v), mix(0.45, 0.22, U.v)); pole2.set(sg * mix(0.85, 0.05, U.v), mix(-0.3, -0.1, U.v), mix(0.25, 1, U.v)); B.set(sg * 0.35, -0.92, -0.2); }
+        else { tmp.set(-sg * mix(0.15, 0.2, U.v), mix(0.95, 0.4, U.v), mix(0.3, 0.8, U.v)); pole2.set(-sg * mix(0.75, 0.9, U.v), mix(0, -0.2, U.v), mix(0.6, 0.1, U.v)); B.set(sg * mix(0.4, 0.8, U.v), mix(-0.95, -0.6, U.v), -0.1); }
+      }
       else if (montre) { tmp.set(sg * 0.6, 0.12, 0.8); pole2.set(-sg * 0.2, -1, 0); B.set(sg * 0.4, -0.85, -0.2); }
       else { tmp.set(-sg * 0.2, 0.75, 0.6); pole2.set(-sg * 0.8, -0.1, -0.5); B.set(sg * 0.6, -0.8, -0.3); }
       d.lerp(tmp, w); n.lerp(pole2, w); pole.lerp(B, w);
