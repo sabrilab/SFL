@@ -884,9 +884,10 @@ if (fait('reste')) {
 }
 if (fait('reste')) {
   // le petit pont (22/12, lot 8, sim/pont.js) : il passe quand les jambes de l'autre s'ouvrent. Un défenseur qui court les
-  // ouvre une foulée sur deux ; posé en garde, il les a fermées ; pris par une feinte, il les rouvre. Et quand la balle est passée,
-  // le dribbleur contourne l'autre et la reprend, elle n'est pas perdue derrière lui
-  const essai = (g: number, defend: 'court' | 'garde' | 'feinte') => {
+  // ouvre une foulée sur deux ; pris par une feinte, il les rouvre ; posé en garde, il les a fermées : (24/12) demandé au bon moment, à un ou
+  // deux mètres, le dribbleur attend qu'elles s'ouvrent ou les fait ouvrir d'un coup d'épaule, et ça passe ; demandé trop tard, le nez sur
+  // lui, ça bute. Et quand la balle est passée, le dribbleur contourne l'autre et la reprend, elle n'est pas perdue derrière lui
+  const essai = (g: number, defend: 'court' | 'garde' | 'feinte', demande = 1.75) => {
     const m: Any = creerMonde({ graine: 40 + g, humains: [true, true], aides: [1, 0], presents: [0, 4, 5, 6] });
     demarrer(m, { intro: false }); m.controleFixe = [4, 6];
     const p = m.joueurs[4], o = m.joueurs[6], b = m.balle, v = 2.2 + (g % 3) * 0.6, dD = defend === 'court' ? 4.2 : 3.4;
@@ -896,7 +897,7 @@ if (fait('reste')) {
     let dem = false, fei = defend !== 'feinte', tf = -9, tp = -9, passe: boolean | null = null, repris = -1, perdu = false;
     for (let i = 0; i < 420; i++) {
       const d = Math.hypot(o.p.x - p.p.x, o.p.z - p.p.z), e: Any = { dx: 0, dz: -1, allure: v / 6.2, sprint: 0, stickHumain: 1 };
-      if (!fei && d < 2.5) { fei = true; tf = m.t; e.action = { type: 'passement', dx: 1, dz: 0 }; } else if (fei && !dem && d < 1.75 && m.t - tf > 0.5) { dem = true; e.action = { type: 'petitPont' }; }
+      if (!fei && d < 2.5) { fei = true; tf = m.t; e.action = { type: 'passement', dx: 1, dz: 0 }; } else if (fei && !dem && d < demande && m.t - tf > 0.5) { dem = true; e.action = { type: 'petitPont' }; }
       const dx = p.p.x - o.p.x, dz = p.p.z - o.p.z, L = Math.hypot(dx, dz) || 1, vu = { x: b.p.x, z: b.p.z };
       pas(m, [e, defend === 'court' && tp < 0 ? { dx: dx / L, dz: dz / L, allure: 0.4, sprint: 0, regard: vu } : { dx: 0, dz: 0, allure: 0, contenir: defend !== 'court', regard: vu }]);
       for (const x of m.evts) if (x.type === 'petitPont') { passe = x.passe; tp = m.t; }
@@ -906,12 +907,12 @@ if (fait('reste')) {
     }
     return { passe, repris, perdu };
   };
-  const bilan = (d: 'court' | 'garde' | 'feinte') => { const L = Array.from({ length: 24 }, (_, g) => essai(g, d)), jouees = L.filter((x) => x.passe != null), ok = L.filter((x) => x.passe), r = ok.filter((x) => x.repris >= 0).map((x) => x.repris).sort((a, c) => a - c); return { n: jouees.length, passe: ok.length, repris: r.length, t: r[Math.floor(r.length * 0.9)] ?? 9 }; };
-  const court = bilan('court'), garde = bilan('garde'), feinte = bilan('feinte');
+  const bilan = (d: 'court' | 'garde' | 'feinte', demande = 1.75) => { const L = Array.from({ length: 24 }, (_, g) => essai(g, d, demande)), jouees = L.filter((x) => x.passe != null), ok = L.filter((x) => x.passe), r = ok.filter((x) => x.repris >= 0).map((x) => x.repris).sort((a, c) => a - c); return { n: jouees.length, passe: ok.length, repris: r.length, t: r[Math.floor(r.length * 0.9)] ?? 9 }; };
+  const court = bilan('court'), garde = bilan('garde'), tard = bilan('garde', 1.25), feinte = bilan('feinte');
   const dit = (x: Any) => `${x.passe} passés sur ${x.n}, ${x.repris} repris (${f2(x.t)} s)`;
-  verifier('Petit pont', court.n >= 18 && court.passe >= court.n * 0.4 && garde.n >= 18 && garde.passe <= garde.n * 0.2 && feinte.n >= 14 && feinte.passe >= feinte.n * 0.6
-    && court.repris >= court.passe * 0.8 && feinte.repris >= feinte.passe * 0.8 && Math.max(court.t, feinte.t) <= 1.75,
-    `le défenseur court vers lui : ${dit(court)} ; posé en garde : ${dit(garde)} ; pris par une feinte : ${dit(feinte)}`);
+  verifier('Petit pont', court.n >= 18 && court.passe >= court.n * 0.4 && garde.n >= 18 && garde.passe >= garde.n * 0.8 && tard.passe <= 24 * 0.2 && feinte.n >= 14 && feinte.passe >= feinte.n * 0.6
+    && court.repris >= court.passe * 0.8 && garde.repris >= garde.passe * 0.8 && feinte.repris >= feinte.passe * 0.8 && Math.max(court.t, garde.t, feinte.t) <= 1.75,
+    `le défenseur court vers lui : ${dit(court)} ; posé en garde : ${dit(garde)}, et demandé trop tard ${tard.passe} sur ${tard.n} ; pris par une feinte : ${dit(feinte)}`);
 }
 
 // ─────────────────────────── duels, ballon, IA collective (bola-app#26, lot 2) ───────────────────────────
@@ -1366,13 +1367,14 @@ if (fait('reste')) {
     for (const g of [1, 2]) {
       const m: Any = creerMonde({ graine: g, humains: [false, false], aides: [0, 0] }); demarrer(m, { intro: false });
       const bc: Any = creerBoucle(m); for (const s of S) poserFoyer(s.c, 0, 0);
-      for (let i = 0; i < 9000 && m.phase !== 'fin'; i++) {
-        avancer(bc, dt, null, 1); m.evts.length = 0;
+      // (24/12 : i < 0, l'avant-match, la caméra finit de se poser ; sans lui, elle comptait une demi-seconde hors de l'écran à chaque coup d'envoi)
+      for (let i = -120; i < 9000 && m.phase !== 'fin'; i++) {
+        if (i >= 0) { avancer(bc, dt, null, 1); m.evts.length = 0; }
         const b = m.balle, zBut = b.tir ? Cst.butDe(1 - b.tir.e) : null, duel = m.phase === 'jeu' && duelPresDuBut(m, porteur(m));
         for (const s of S) {
           const large = s.l > s.h, fov = large ? 34 : 60, asp = s.l / s.h, c = s.c;
           majCameraTele(c, E0({ large, petit: large && s.h <= 500, px: s.l, tactile: s.doigt, fov, aspect: asp, zBut, duel, balle: { x: b.p.x, y: b.p.y, z: b.p.z, vx: b.v.x, vz: b.v.z } }), dt);
-          if (m.phase !== 'jeu') continue;
+          if (m.phase !== 'jeu' || i < 0) continue;
           const a = Math.atan2(c.pos.y - c.regard.y, c.pos.x - c.regard.x), t = Math.tan((fov * Math.PI) / 360);
           const dx = c.pos.x - b.p.x, dy = c.pos.y - b.p.y, prof = dx * Math.cos(a) + dy * Math.sin(a);
           const x = 0.5 - (b.p.z - c.pos.z) / (prof * t * asp) / 2, y = 0.5 - (dx * Math.sin(a) - dy * Math.cos(a)) / (prof * t) / 2;

@@ -43,7 +43,7 @@ let BX, BZ;
 suivreTerrain(() => { BX = TERRAIN.l / 2 + 1; BZ = LB - 0.3; });
 import { av, zDe, planDe, styleDe, phaseDe, cibleAttaque, chanceBut } from './tactique.js';
 import { clamp, libre } from './corps.js';
-import { porteur, adversaireProche, aimantee, choisirPartenaire, vaJouer, suivreChute, hauteurApres } from './gestes.js';
+import { porteur, adversaireProche, aimantee, choisirPartenaire, vaJouer, suivreChute, hauteurApres, retombe } from './gestes.js';
 import { balleApres, predire } from './ballon.js';
 import { courseCombi, porteurCombi, passeCombi, uneTouche, espacer, espacerPlaces } from './phases.js';
 import { placerCorner } from './arrets.js';
@@ -707,7 +707,8 @@ function porteurIA(m, j, it) {
   // il garde la balle : il court vers elle quand elle file devant
   conduire(m, j, it);
   // il protège un moment, puis s'en va de l'autre côté (dans un coin : vers le terrain, pas dans les panneaux)
-  j.protegeT = proche && dp < 1.4 && hypot(j.v.x, j.v.z) < 2 ? (j.protegeT ?? 0) + PAS : 0;
+  // (24/12 : sa balle retombe encore, ou roule devant lui : il va d'abord la chercher ; il lui tournait autour, elle s'en allait)
+  j.protegeT = proche && dp < 1.4 && hypot(j.v.x, j.v.z) < 2 && !retombe(m, j) && hypot(m.balle.p.x - j.p.x, m.balle.p.z - j.p.z) < 0.75 ? (j.protegeT ?? 0) + PAS : 0;
   if (j.protegeT > 0 && j.protegeT < (coin ? 0.6 : 1.2 * j.k.aime.garder)) { it.protege = true; it.regard = proche.p; }
   else if (j.protegeT > 0 && proche) {
     let ax = j.p.x - proche.p.x, az = j.p.z - proche.p.z, L = hypot(ax, az) || 1; ax /= L; az /= L;
@@ -1408,6 +1409,12 @@ export function conduire(m, j, it) {
   if (d > 0.3 && d < 1.4 && al0 < 0.35 && b.p.y < 0.4 && hypot(b.v.x, b.v.z) < hypot(j.v.x, j.v.z) + 0.5) {
     it.dx = rx / d; it.dz = rz / d; it.allure = Math.min(Math.max(it.allure, 0.4), 0.6); it.sprint = 0;
     it.recupere = true; // (ce n'est pas un demi-tour demandé : monde.js ne le change pas en crochet)
+    return;
+  }
+  // (24/12) elle est plus loin et il n'allait pas vers elle : il va d'abord la chercher (il repartait sans elle, demi-tour compris)
+  if (d >= 1.4 && al0 < 0.35 && !j.aide) {
+    const t = clamp(d / 6, 0.1, 0.5), tx = b.p.x + b.v.x * t - j.p.x, tz = b.p.z + b.v.z * t - j.p.z, L = hypot(tx, tz) || 1;
+    it.dx = tx / L; it.dz = tz / L; it.allure = 1; it.sprint = Math.max(it.sprint, 0.6); it.recupere = true; it.regard = b.p;
     return;
   }
   if (d < 0.35) return;

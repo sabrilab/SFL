@@ -216,11 +216,27 @@ const COUCHE = {
   bas: [0.3, 0.6],                          // m : le bassin sous 0,3, il est couché ; au-dessus de 0,6, il tombe encore
   large: 0.36, jambes: 0.5, zone: 0.3,      // m : du milieu du corps à celui qui est à côté, au buste puis à ses jambes, écartées ; et où celui-ci ralentit déjà
   marche: 2.2, course: 3.6, vite: 1.6,      // m/s : jusque-là il en fait le tour ; à partir de là il l'enjambe ; le pas de côté
+  glisse: [-0.7, 0.3, 0.52, 2.6],           // (24/12) en pleine glissade : de sa tête à ses cuisses, la place qu'il prend de côté (m), et à quelle vitesse il pousse qui est debout
 };
 const VENTRE = new Set(['fall_trip', 'getup_ventre']);
+/**
+ * (24/12) Il glisse, la balle ou les jambes déjà prises : son buste ne passe pas à travers celui qui est resté debout, il le pousse de côté.
+ * (Le pied qui balaie devant lui, c'est tacles.js ; qui saute par-dessus n'est pas touché.)
+ */
+function pousserAuPassage(m, A, dt) {
+  const fx = sin(A.cap), fz = cos(A.cap), [l0, l1, large, vite] = COUCHE.glisse;
+  for (const o of m.joueurs) {
+    if (o === A || o.absent || o.mode === 'sol' || o.mode === 'releve' || o.g?.type === 'saut') continue;
+    const dx = o.p.x - A.p.x, dz = o.p.z - A.p.z, l = dx * fx + dz * fz;
+    if (l < l0 || l > l1) continue;
+    const g = dx * fz - dz * fx, c = g < 0 ? -1 : 1, d = Math.abs(g);
+    if (d < large) ecarter(A, o, c * fz, -c * fx, Math.min(vite * dt, large - d), 0, 1);
+  }
+}
 function pasCouches(m, dt) {
   for (const A of m.joueurs) {
     if (A.absent || (A.mode !== 'sol' && A.mode !== 'releve') || !A.g) continue;
+    if (A.g.type === 'tacle' && hancheDe(A.g) < COUCHE.bas[0]) pousserAuPassage(m, A, dt);
     // (en pleine glissade, c'est le tacle qui décide : tacles.js)
     const bas = (1 - clamp((hancheDe(A.g) - COUCHE.bas[0]) / (COUCHE.bas[1] - COUCHE.bas[0]), 0, 1)) * (1 - clamp(hypot(A.v.x, A.v.z) - 1, 0, 1));
     if (bas <= 0) continue;
@@ -451,11 +467,18 @@ export function balleCorps(m) {
   const R = BALLON.R;
   for (const j of m.joueurs) {
     if (j.absent || j.gardien) continue;
-    if (tenue && (j.e === P.e || j.mode === 'sol' || j.mode === 'releve')) continue;
+    // (24/12 : au sol, il l'arrête comme les autres : conduite, elle traversait le corps d'un joueur couché)
+    if (tenue && j.e === P.e && j.mode !== 'sol' && j.mode !== 'releve') continue;
     if (j.i === b.possesseur && j.mode !== 'sol' && j.mode !== 'releve') continue;
     // (22/12 : le coup de pied parti, ses jambes arrêtent de nouveau une balle qui lui revient)
-    if ((j.demande && !j.demande.tenue) || (j.g?.type === 'frappe' && (!j.g.fait || j.g.age - j.g.impactAge < 0.2)) || j.g?.type === 'tacle' || j.g?.type === 'tacleDebout') continue;
+    if ((j.demande && !j.demande.tenue) || (j.g?.type === 'frappe' && (!j.g.fait || j.g.age - j.g.impactAge < 0.2)) || j.g?.type === 'tacleDebout') continue;
+    // (24/12) la glissade : sa jambe la joue d'abord (tacles.js, pasGlisse) ; manquée, c'est son corps, une fois couché, qui l'arrête. La balle
+    // lui passait au travers, du bassin aux épaules
+    const glisse = j.g?.type === 'tacle';
+    if (glisse && (j.g.donnees.emmene || hancheDe(j.g) > BC.glisse[0])) continue;
     if (b.dernier === j.i && m.t - b.dernierT < BC.ignore) continue;
+    // (il saute par-dessus la glissade : ses jambes sont en l'air, elle passe dessous)
+    if (j.g?.type === 'saut' && b.p.y < 0.4 && j.g.t > 0.2 * j.g.fin && j.g.t < 0.75 * j.g.fin) continue;
     // (un petit pont réussi : ses jambes écartées laissent passer la balle, monde.js)
     if ((j.ouvertT ?? -9) > m.t) continue;
     // (22/12 : il va la prendre du pied, le contact est prévu ; ses tibias ne la renvoient pas avant)
@@ -477,7 +500,7 @@ export function balleCorps(m) {
     if (j.mode === 'sol') {
       const [hl, y, rr] = BC.sol;
       const fx = sin(j.cap), fz = cos(j.cap);
-      const u = clamp(dx0 * fx + dz0 * fz, -hl, hl);
+      const u = glisse ? clamp(dx0 * fx + dz0 * fz, BC.glisse[1], BC.glisse[2]) : clamp(dx0 * fx + dz0 * fz, -hl, hl);
       pc.x = j.p.x + fx * u; pc.y = y; pc.z = j.p.z + fz * u; r = rr;
     } else {
       const caps = j.mode === 'releve' ? [BC.releve] : [BC.jambes, BC.buste];
@@ -518,6 +541,7 @@ export function balleCorps(m) {
     if (vin < 1.5) continue;
     if (b.possesseur !== j.i) b.possesseur = null;
     if (b.tir && b.tir.e !== j.e) m.ev('contre', { j: j.i, v: vin });
+    if (glisse && !j.g.donnees.balle) { j.g.donnees.balle = m.t; j.g.donnees.issue = 'corps'; m.ev('tacleContre', { j: j.i, o: P?.i ?? null, glisse: true, h: hancheDe(j.g) }); }
     b.tir = null;
     if (b.recepteur != null && b.recepteur !== j.i) b.recepteur = null;
     b.dernier = j.i; b.dernierT = m.t;

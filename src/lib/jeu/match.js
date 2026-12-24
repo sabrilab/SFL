@@ -102,7 +102,8 @@ import { creerTactile, etatTactile, relacher } from './entrees/tactile.js';
 import { creerLecteur, oublierLecteur, lireGesteStick } from './entrees/geste-stick.js';
 import { CHECK_TELE, ARBITRE_TELE, COUPE_TELE, PAUSE_TELE, creerCameraTele, majCameraTele, poserFoyer, duelPresDuBut, tailleBallon } from './rendu/camera.js';
 import { creerTampon, enregistrer, lireTampon, creerRalenti, armerRalenti, suivreRalenti, lancerRalenti, simGelee, passerRalenti, avancerRalenti, dureeRalenti, cameraPlan, viderTampon } from './rendu/ralenti.js';
-import { creerOmbres, creerMarques, creerFilet, creerImpacts } from './rendu/effets.js';
+import { creerOmbres, creerMarques, creerFilet } from './rendu/effets.js';
+import { creerMiettes } from './rendu/miettes.js';
 import { creerCorpsACorps } from './rendu/corps-a-corps.js';
 import { creerEnjamber } from './rendu/enjamber.js';
 import { creerChoc, creerPeau, creerTrace } from './rendu/ballon-choc.js';
@@ -453,7 +454,7 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, equ
   const marques = creerMarques(monde);
   // (bola-app#32, lot C) le vrai filet des buts (rendu/effets.js) : construit sur le cadre, une toile que la balle pousse
   const filet = creerFilet(monde, pl.scene);
-  const impacts = creerImpacts(monde);
+  const miettes = creerMiettes(monde); // (24/12) ce qu'un appui fort arrache au synthétique
   const son = creerSon({ reduit });
   const sons = [];
   // (leurs programmes liés au chargement, pas à la première image du match)
@@ -897,7 +898,7 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, equ
       figurants?.evenement(e, M); // (23/12) le public réagit : un but, une parade, un poteau, un petit pont, une faute
       arbitre?.evenement(e, M); // et l'arbitre siffle, montre de quel côté
       switch (e.type) {
-        case 'frappe': if (eqDe(e.j) != null) { fait.frappes[eqDe(e.j)]++; const J = M.joueurs[e.j], D = J.g?.donnees; dernierTir = { j: e.j, x: J.p.x, z: J.p.z, t: M.t, geste: D?.rep ? { t: 0, hb: D.hb, vient: D.hb + D.c * D.delta, c: D.c, sol: D.tombe != null } : null }; } secouer(eqDe(e.j), EFFETS.frappe(e.p ?? 0.5), 18); break;
+        case 'frappe': if (eqDe(e.j) != null) { fait.frappes[eqDe(e.j)]++; const J = M.joueurs[e.j], D = J.g?.donnees; dernierTir = { j: e.j, x: J.p.x, z: J.p.z, t: M.t, geste: D?.rep ? { t: 0, hb: D.hb, vient: D.hb + D.c * D.delta, c: D.c, sol: D.tombe != null } : null }; } miettes.frappe(M.t, M.balle.p, M.balle.v.x, M.balle.v.z, pl.pelouse?.hauteur ?? 0.036); secouer(eqDe(e.j), EFFETS.frappe(e.p ?? 0.5), 18); break;
         case 'passe': if (eqDe(e.j) != null) dernierePasse[eqDe(e.j)] = { j: e.j, t: M.t }; if (!eq[eqDe(e.j)]) secouer(eqDe(e.j), null, 8); break;
         case 'arret': case 'parade': case 'capte':
           // (bola-app#32, lot C) une parade du gardien : un ralenti bref pour le spectateur (IA contre IA)
@@ -938,9 +939,9 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, equ
         case 'changement': changes[e.e] ??= auJeu.slice(e.e * 5, e.e * 5 + 5); majFiches(); poserCorps(); break;
         // l'élan (sim/constantes.js, ELAN) : l'impact se lit au sol, sur la balle, dans la manette et dans un temps
         // très court de jeu ralenti ; la caméra, elle, ne bouge pas
-        case 'surpuissance': { const J = M.joueurs[e.j]; impacts.onde(M.t, J.p.x, J.p.z, 1); /* (17/12, Sabri : le tracé derrière la balle « fait très bas de gamme ») plus de sillage */ if (!reduit && !banc.auto) { ralenti = 0.22; ralentiFin = 0.16; } secouer(e.e, EFFETS.surpuissance(), [40, 30, 40]); break; }
-        case 'percee': { const J = M.joueurs[e.j]; impacts.onde(M.t, J.p.x, J.p.z, 0.3); secouer(e.e, EFFETS.percee(), 16); break; }
-        case 'charge': { if (eqDe(e.j) != null) fait.reprises[eqDe(e.j)]++; impacts.onde(M.t, e.x, e.z, 0.75); if (!reduit && !banc.auto) { ralenti = 0.3; ralentiFin = 0.12; } secouer(eqDe(e.j), EFFETS.charge(), 30); if (joue(e.o)) secouer(eqDe(e.o), EFFETS.chute(), 22); break; }
+        case 'surpuissance': { /* (17/12, Sabri : le tracé derrière la balle « fait très bas de gamme ») plus de sillage */ if (!reduit && !banc.auto) { ralenti = 0.22; ralentiFin = 0.16; } secouer(e.e, EFFETS.surpuissance(), [40, 30, 40]); break; }
+        case 'percee': secouer(e.e, EFFETS.percee(), 16); break;
+        case 'charge': { if (eqDe(e.j) != null) fait.reprises[eqDe(e.j)]++; if (!reduit && !banc.auto) { ralenti = 0.3; ralentiFin = 0.12; } secouer(eqDe(e.j), EFFETS.charge(), 30); if (joue(e.o)) secouer(eqDe(e.o), EFFETS.chute(), 22); break; }
         // (bola-app#32, lot B) le plan d'une équipe change : son court libellé (la page l'affiche un instant)
         case 'tactique': if (!e.meme || !e.auto) { etat.tactique = libelleTactique([e.e], ++numTactique); signaler(); } break;
         default: break;
@@ -1111,7 +1112,6 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, equ
 
   // ── le rendu d'un état (interpolé) ──
   const sautes = new Uint8Array(10);
-  const appuis = [];
   // (23/12) le plan de coupe à l'écran (sim/coupe.js : une occasion manquée, un bel arrêt), ou null ; raccord : la télé revient à la balle
   // par une coupe ; mainsSaut : le gardien à qui on vient de rendre la balle
   let coupeVue = null, raccord = false, mainsSaut = -1;
@@ -1184,16 +1184,11 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, equ
     if (salon) poserVitrine();
     ombres.maj(vus, bInterp, false, kBalle, pl.pelouse?.hauteur);
     pl.capsules?.maj(vus, balle.visible ? versMondeJeu(bVue, w) : null, R * kBalle);
-    // l'herbe qui marque : les corps qui glissent, et les crampons d'un appui fort (un nouvel appui de la sim)
-    appuis.length = 0;
-    for (let i = 0; i < vus.length; i++) {
-      const j = M.joueurs[i], c = vus[i].cache;
-      if (j.appuiT != null && j.appuiT !== c.appuiVu) { c.appuiVu = j.appuiT; if ((j.appuiF ?? 0) > 0.6) { const P = ombres.pieds[i]; if (P) appuis.push({ x: P.x, z: P.z, ang: P.ang }); } }
-    }
-    if (dt > 0) marques.maj(M.t, ombres.bassins, appuis);
+    // l'herbe qui marque : les corps qui glissent
+    if (dt > 0) marques.maj(M.t, ombres.bassins);
     // (lot C) le filet suit la balle affichée (sa toile ne travaille que la balle près d'un but, ou tant qu'il bouge)
     filet?.suivre(bInterp, M.t);
-    impacts.maj(M.t, bInterp);
+    miettes.maj(M.t, dt, M.joueurs, ombres.pieds, ombres.bassins, pl.pelouse?.hauteur ?? 0.036); // (24/12) ce qu'un appui fort en arrache
     if (dt > 0) enregistrerImage(M);
     majReperes(M, dt);
   }
@@ -1781,7 +1776,7 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, equ
     banc.stats = monde0.stats;
     ralenti = 1; ralentiFin = 0; cam.buteur = null; scene = null;
     if (simGelee(RL)) finirRalenti();
-    RL.etat = 'direct'; viderTampon(tampon); trace.vider(); marques.vider(); filet?.vider(); impacts.vider();
+    RL.etat = 'direct'; viderTampon(tampon); trace.vider(); marques.vider(); filet?.vider(); miettes.vider();
   }
   /** Un nouveau monde (graine), avec ou sans humain (banc.auto). */
   function nouveauMonde(g = graine, { auto = banc.auto, presents = null } = {}) {
@@ -2006,7 +2001,7 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, equ
       removeEventListener('keydown', clavierPause);
       removeEventListener('keydown', clavierRalenti);
       renderer.domElement.removeEventListener('pointerdown', toucherDemo);
-      son.detruire(); ombres.liberer(); marques.liberer(); filet?.liberer(); impacts.liberer(); chute.liberer();
+      son.detruire(); ombres.liberer(); marques.liberer(); filet?.liberer(); miettes.liberer(); chute.liberer();
       ro.disconnect();
       pouce.detruire();
       clavier.detruire();

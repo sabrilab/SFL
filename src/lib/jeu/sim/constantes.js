@@ -29,6 +29,7 @@ export const TERRAINS = {
 /** Le terrain en cours (les cotes de TERRAINS, et cle : 'match' ou 'rue'). */
 export const TERRAIN = { cle: '', L: 0, l: 0, TL: 0, Tl: 0, panneau: 0, filet: 0, but: [0, 0, 0], surface: 0 };
 export let LB, BX, BZ;                    // ligne de but (15 m) ; panneaux de côté (10 m) ; panneaux du fond (16 m)
+export let LX, DEDANS;                    // ligne de touche (9 m) ; jusqu'où l'on garde sa balle, de côté : 40 cm avant la ligne, 60 avant un mur
 export let BUT_DL, BUT_H, BUT_P;          // demi-largeur, hauteur et profondeur du but
 // (bola-app#32, lot C) le cadre du filet, vu de côté (celui des tubes du plateau, plateau-code.js, mesuré sur le GLB) :
 // le toit part de la barre (0 ; 2 m) et descend jusqu'au coin (0,54 m derrière la ligne ; 1,6 m), le fond descend de ce
@@ -43,7 +44,7 @@ export function poserTerrain(nom) {
   const cle = nom === 'rue' ? 'rue' : 'match';
   if (TERRAIN.cle === cle) return;
   Object.assign(TERRAIN, TERRAINS[cle], { cle });
-  LB = TERRAIN.L / 2; BX = TERRAIN.Tl / 2; BZ = TERRAIN.TL / 2;
+  LB = TERRAIN.L / 2; BX = TERRAIN.Tl / 2; BZ = TERRAIN.TL / 2; LX = TERRAIN.l / 2; DEDANS = Math.min(LX - 0.4, BX - 0.6);
   BUT_DL = TERRAIN.but[0] / 2; BUT_H = TERRAIN.but[1]; BUT_P = TERRAIN.but[2];
   BUT_COIN = [BUT_P * 0.6, BUT_H * 0.8]; HAUT_FILET = TERRAIN.panneau + TERRAIN.filet;
   for (const f of suiveurs) f();
@@ -70,6 +71,7 @@ export const CORPS = {
   vProtege: 2.4, capBouclier: 7.5,  // m/s, rad/s : en protégeant la balle
   a0: 9,                            // m/s² : poussée d'accélération à l'arrêt, a(v) = a0 (1 − v / (1,08 v_cible))
   frein: 16, freinPlante: 16,       // m/s² : arrêt au relâché du stick (net), freinage sur appuis plantés (coupe, demi-tour)
+  leve: 6.5,                        // (24/12) m/s² : il ralentit sans s'arrêter (corps.js, ralentir) : il lève le pied
   freinIA: 11,                      // (22/12) m/s² : celui d'un joueur que personne ne tient au stick, sans balle : il s'arrête en deux appuis, pas d'un coup
   capArret: 5.5,                    // (22/12) rad/s : il freine et regarde ailleurs : ses hanches s'ouvrent pendant qu'il freine
   freinGeste: 9,                    // m/s² : un geste sur place (passe, frappe, contrôle arrêtés) : l'ancien freinage planté
@@ -142,6 +144,7 @@ export const BALLE_CORPS = {
   buste: [0.9, 1.6, 0.2],           // de 0,9 à 1,6 m, rayon 0,2 m
   sol: [0.8, 0.15, 0.15],           // au sol : couché le long du cap, demi-longueur 0,8 m, à 0,15 m de haut, rayon 0,15 m
   releve: [0, 0.7, 0.18],           // pendant le relevé
+  glisse: [0.42, -0.45, 0.35],      // (24/12) une glissade : couché dès que son bassin est sous 0,42 m ; du haut du dos aux cuisses, le long de sa course (m)
   e: 0.3, mu: 0.5,                  // restitution, frottement tangent (part de l'impulsion normale)
   sortPasse: 0.28, axe: 0.16,       // (17/12) la passe sort du pressing : ce temps-là, un adversaire ne la contre que si elle vient droit sur lui (m de son axe)
   ignore: 0.15,                     // s : le joueur qui vient de toucher la balle ne la gêne pas
@@ -174,11 +177,13 @@ export const JEU = {
   // ou à la récupération au pied. Une balle libre au sol se prend à 1,2 m par l'humain qui a appuyé sur ○ / B (qui va la
   // chercher jusqu'à 2,5 m, pendant 1 s : prendreT), à la portée du pied par l'IA (priseIA, correctifs #32). Le ressort qui
   // la ramenait au pied a disparu : la conduite et la protection se font par touches (conduite, plus bas)
-  aimant: { rayon: 1.4, prise: 1.2, passe: 0.72, priseIA: 0.8, vPasse: 12.5, vLibreIA: 5.5, prendre: 2.5, prendreT: 1.0, garde: 1.0, gardeArme: 1.6 },
+  // (24/12) vPrise m/s : plus vite que ça vers lui, une balle libre ne se prend pas d'un coup, il la contrôle (gestes.js, pasControle)
+  aimant: { rayon: 1.4, prise: 1.2, passe: 0.72, priseIA: 0.8, vPasse: 12.5, vLibreIA: 5.5, vPrise: 3.5, prendre: 2.5, prendreT: 1.0, garde: 1.0, gardeArme: 1.6 },
   // (15/12 nuit, Sabri : « un système qui contrôle bien le gameplay », passes plus faciles à recevoir, moins de sorties)
   // la régulation, pour l'équipe qui a les aides (le receveur, la ligne) et pour toute balle libre (la lisière) :
   //   reprendre s : le receveur humain vient au ballon même stick poussé ; il reprend la main en poussant à l'opposé ce temps-là ;
-  //   ligne     m : balle au pied, le stick ne le fait plus sortir à moins de cette distance d'une ligne (il la longe) ;
+  //   ligne     [m, m/s²] : balle au pied, il s'arrête avec elle à cette distance d'une ligne, en freinant ainsi au plus, et la longe
+  //             (24/12, gestes.js longerLigne ; il ne la longeait qu'arrivé dessus, et sa balle, elle, sortait) ;
   //   bande m, vBande m/s, aBande m/s² : la lisière (monde.js) ; bande: 0 la coupe.
   // (17/12, Sabri : « quand la balle est en l'air, c'est un peu hasardeux », au téléphone) la balle en l'air, avec les aides :
   //   haut m : elle se contrôle toute seule (cuisse, poitrine) sous cette hauteur, en retombant ; rayon m : le stick poussé
@@ -197,7 +202,7 @@ export const JEU = {
   controleA: 0.58, // (21/12) m, du corps à la balle : où le pied d'un contrôle la rencontre
   ouverture: 0.7, // (17/12) rad : l'angle dont le receveur d'une passe s'ouvre vers sa suite, au lieu de l'attendre de face
   aerien: { haut: 1.5, rayon: 4.5 },
-  regul: { reprendre: 0.3, ligne: 0.9, bande: 3.5, vBande: 9, aBande: 12 },
+  regul: { reprendre: 0.3, ligne: [0.45, 9], bande: 3.5, vBande: 9, aBande: 12 },
   // (15/12, Sabri : « le ballon, il avance pas de manière télécommandée devant le joueur […] il y a un pied qui fait
   // partir le ballon, peut-être un autre qui le reprend ») la conduite par touches (gestes.js, conduireParTouches) : entre
   // deux touches la balle est libre (elle glisse puis roule, ballon.js). touches: false rend l'aimant de #32.

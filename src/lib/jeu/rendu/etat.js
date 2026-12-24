@@ -161,6 +161,9 @@ export function etatAnim(M, j, I, porteur, balle, cache, rayon = 0.11, dy = 0) {
   // (22/12) la balle lui passe entre les jambes (sim/pont.js) : depuis quand, quand elle est sous lui, et de quel côté l'autre s'en va
   const po = j.ponte, ap = po ? M.t - po.t : -1;
   e.ponte = po && ap >= 0 && ap < po.passe - po.t + 0.75 && j.mode === 'loco' ? Object.assign((cache.po ??= {}), { age: ap, tp: po.passe - po.t, l: po.c * (po.uz * Math.cos(I.cap) + po.ux * Math.sin(I.cap)) }) : null;
+  // (24/12) l'appel d'un petit pont : son épaule part d'un côté (c, 1 : sa gauche), l'autre y va (sim/pont.js)
+  const fa = j.epauleFeinte ? M.t - j.epauleFeinte.t - (I.retard ?? 0) : -1;
+  e.appel = fa >= 0 && fa < 0.7 && j.mode === 'loco' ? Object.assign((cache.fa ??= {}), { c: j.epauleFeinte.c, age: fa }) : null;
   // (22/12) il protège sa balle (sim/bouclier.js) : de quel côté est l'autre, et où il est, affiché
   const bq = porteur === j ? j.bq : null, bo = bq ? M.joueurs[bq.o] : null;
   e.bouclier = bo ? Object.assign((cache.bq ??= {}), { i: bq.o, c: bq.c, x: bo.p.x, z: bo.p.z, t: M.t - bq.t }) : null;

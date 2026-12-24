@@ -17,7 +17,7 @@
 //     et l'allure baisse juste ce qu'il faut pour que le ballon passe à côté de lui. Collé, on ne tente pas un double passement.
 //   · Le hasard (choisirDribble) ne tire que parmi ce qui a du sens : l'allure, le défenseur, la place, le stick, le ballon ; et
 //     jamais deux fois de suite le même.
-import { PAS, G, BX, LB, BALLON } from './constantes.js';
+import { PAS, G, DEDANS, LB, BALLON } from './constantes.js';
 import { atan2, cos, hypot, sin, exp } from './maths.js';
 import { clamp, enrouler, lancerGeste, finirGeste, libre } from './corps.js';
 import { annoncer, phasePied } from './foulee.js';
@@ -173,7 +173,7 @@ function devant(m, j) {
 }
 /** Les deux côtés d'une fiche quand le stick n'en demande aucun : loin du défenseur, loin de la ligne, et du bon pied. */
 function deuxCotes(m, j, F, R) {
-  const D = devant(m, j), bord = (c) => { const x = j.p.x + c * D.cs * 1.6; return Math.max(0, Math.abs(x) - (BX - 0.7)) * 1.5; };
+  const D = devant(m, j), bord = (c) => { const x = j.p.x + c * D.cs * 1.6; return Math.max(0, Math.abs(x) - DEDANS + 0.1) * 1.5; };
   const biais = (c) => bord(c) + (D.d < 5 ? 0.7 * clamp((c * D.lat) / 0.8, -1, 1) : 0);
   const a = unCote(m, j, F, 1, null, D.o, R1) + biais(1), z = unCote(m, j, F, -1, null, D.o, R2) + biais(-1);
   Object.assign(R, a <= z ? R1 : R2);
@@ -259,7 +259,10 @@ export function pasDribble(m, j) {
   const b = m.balle, s = hypot(j.v.x, j.v.z), d = hypot(b.p.x - j.p.x, b.p.z - j.p.z);
   if (u >= 1.15 && (d < 0.95 || m.t - Q.t0 > 1)) { j.prepa = null; return; }
   // il va au ballon, la foulée se règle sur l'entrée du geste
-  if (d > 0.5) chasser(m, j, sin(R0.h0), cos(R0.h0), s, d, false); else j.conduit = 1;
+  if (d > 0.5) chasser(m, j, sin(R0.h0), cos(R0.h0), s, d, false);
+  // (24/12) elle roule au moins aussi vite que lui, qui ralentit : il l'accompagne ; il la laissait filer, et son pied passait derrière elle
+  else if (d > 0.3 && hypot(b.v.x, b.v.z) > 1.5 && (b.v.x - j.v.x) * (b.p.x - j.p.x) + (b.v.z - j.v.z) * (b.p.z - j.p.z) > -0.15 * d) { chasser(m, j, sin(R0.h0), cos(R0.h0), s, d, false); j.ch.v = Math.min(hypot(b.v.x, b.v.z), F.vmax ?? 99); }
+  else j.conduit = 1;
   let e = F.entree.phase - phasePied(j.phase, R0.c > 0 ? 0 : 1); e -= Math.floor(e);
   j.rythme = e > 0.5 ? -0.3 : 0.5;
 }
@@ -306,7 +309,7 @@ function ouLever(m, j, D, T, x, y, z, out) {
     const rx = q.p.x + 0.12 * q.v.x - x, rz = q.p.z + 0.12 * q.v.z - z, d = hypot(rx, rz); // (pris, il s'arrête presque tout de suite)
     if (d > 0.3 && d < LEVE.vu && rx * sn + rz * cs > 0.72 * d && (!o || d < dist)) { o = q; dist = d; ux = rx / d; uz = rz / d; }
   }
-  const court = 3.2 + 0.85 * s * vol, bx = BX - 0.6, bz = LB - 0.8, k0 = o ? LEVE.cote * D.c : 0; let bon = Infinity;
+  const court = 3.2 + 0.85 * s * vol, bx = DEDANS, bz = LB - 0.8, k0 = o ? LEVE.cote * D.c : 0; let bon = Infinity;
   for (const p of LEVE.plus) for (const w of o ? LEVE.derriere : [0]) {
     const h = vol + p, L = o ? dist + w : Math.max(T.leve.mini ?? 1.9, s + (T.leve.plus ?? 0.4)) * h, vh = L / h, vy = (haut - y) / h + (G * h) / 2;
     const px = x + ux * L + uz * k0, pz = z + uz * L - ux * k0;

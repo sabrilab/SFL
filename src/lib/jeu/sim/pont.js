@@ -4,8 +4,12 @@
 //   · ses jambes (jambesOuvertes) : en garde, de profil, un pied devant l'autre, il ferme l'angle. Elles s'ouvrent quand il glisse de
 //     côté et que son pied vient de s'écarter, quand il tend le pied vers la balle, quand une feinte l'a planté ; et s'il court,
 //     entre deux appuis. Il faut donc le faire bouger ;
-//   · le bon moment (pasPont) : demandé, il part pour que la balle arrive entre ses pieds quand ils sont écartés ; au bout de
-//     PONT.patience s, ou trop près de lui, il part quand même, et la balle bute dans ses jambes ;
+//   · le bon moment (attendre) : demandé, il part pour que la balle arrive entre ses pieds quand ils sont écartés ;
+//   · (24/12) l'appel : ils sont fermés, et rien ne va les ouvrir (un défenseur qui vient droit, qui recule droit, qui attend). Mesuré
+//     dans de vrais matchs, c'était deux fois sur trois, et la balle butait dans ses jambes. Alors il les lui fait ouvrir, comme on
+//     fait dans la rue : l'épaule part d'un côté, comme s'il y allait ; l'autre lit ce geste comme n'importe quel dribble (elimine.js : le
+//     moment, la ruse, la lecture, la mémoire). Au bon moment il mord, un grand pas de ce côté, et la balle passe entre les deux
+//     pieds ; trop tôt, trop tard ou déjà vu, il ne bouge pas, et elle bute dans ses jambes ;
 //   · la balle est dosée pour être reprise derrière ; celui qui le tente passe tout seul du côté que l'autre quitte et va la chercher
 //     (le stick tiré en arrière l'arrête) ;
 //   · l'autre reste planté, jambes écartées (j.ponte, pour le dessin : rendu/duels.js) ; elle passe, ses pieds se referment trop tard, il
@@ -14,15 +18,15 @@
 //     l'autre côté, puis la reprend derrière lui, s'il y a la place (demanderGrandPont, la même course que ci-dessus : pasPont).
 //
 // Pur : ni three, ni DOM ; les maths de maths.js (le jeu en ligne).
-import { BX, CORPS, G, LB } from './constantes.js';
+import { CORPS, DEDANS, G, LB } from './constantes.js';
 import { atan2, cos, hypot, sin } from './maths.js';
 import { cadence, clamp, enrouler, libre } from './corps.js';
 import { cadenceGarde, decalageGarde, enGarde } from './garde.js';
 import { balleApres } from './ballon.js';
 import { porteur, programmer, chasser, envieDuPied, vitesseTouche } from './gestes.js';
-import { eliminer, leurrer } from './elimine.js';
+import { eliminer, entrePieds, juger, leurrer, LECTURE, lire } from './elimine.js';
 
-const frac = (x) => x - Math.floor(x), eS = { x: 0, z: 0 };
+const frac = (x) => x - Math.floor(x), eS = { x: 0, z: 0 }, eO = { x: 0, z: 0 };
 
 /** Les réglages (m, s, m/s, rad). */
 export const PONT = {
@@ -30,6 +34,8 @@ export const PONT = {
   patience: 0.36, approche: 0.6,    // le temps d'attendre que ses jambes s'ouvrent ; et celui d'arriver à portée
   trompe: 1,                        // pris par une feinte (dribbles.js tromper), il est ouvert encore tant
   touche: 0.075,                    // de la décision au contact du pied, d'habitude
+  force: 1.12, lit: 0.09, tot: 0.2, // (24/12) l'appel : ce qu'il vaut (elimine.js ; 1 : un passement) ; l'autre y répond tant après ; et il le commence quand la balle est encore à tant de plus que le bon moment
+  biais: 0.5,                       // et de combien sa course y va (part de l'avant)
   v: [3.6, 0.42, 4.5, 7],           // la balle : tant, plus tant de sa course, entre tant et tant
   plante: 0.6, sourd: 0.45, ferme: 0.02, // l'autre : planté tant, il ne touche plus la balle de tant après son passage ; ses pieds se referment tant avant elle
   cote: 0.86, passe: 0.12, file: 0.12, // il passe à tant de lui ; à tant derrière lui, il file droit sur la balle, et il ne la reprend pas avant tant après son passage (il la rattrapait sous l'autre)
@@ -54,7 +60,9 @@ const passable = (o) => o.mode === 'loco' || o.g?.type === 'tacleDebout' || o.g?
 /** Dans t secondes, une balle passera-t-elle entre ses jambes ? */
 export function jambesOuvertes(m, o, t = 0) {
   if (o.g?.type === 'tacleDebout' && !o.g.fait) return true;
-  if (o.g?.type === 'elimine') return o.g.nom !== 'ferme' && o.g.t + t < o.g.donnees.F.revient; // (23/12 : pris par un dribble, un pied planté loin de l'autre ; elimine.js)
+  // (23/12 : pris par un dribble, un pied planté loin de l'autre ; elimine.js ; 24/12 : un faux pas devant un vrai dribble, il ne se referme pas tout de
+  // suite non plus : entre la fin du faux pas et sa garde retrouvée, la balle butait dans ses jambes)
+  if (o.g?.type === 'elimine') return !/ferme/.test(o.g.nom) && (o.g.t + t < o.g.donnees.F.revient || (o.g.nom === 'hesite' && m.t + t - o.prisT < PONT.trompe));
   if (o.mode !== 'loco') return false;
   if (o.plante > t + 0.05 || m.t + t - o.prisT < PONT.trompe) return true;
   const s = hypot(o.v.x, o.v.z);
@@ -68,9 +76,17 @@ export function jambesOuvertes(m, o, t = 0) {
   return u > 0.2 && u < 0.8;
 }
 
+/** (24/12) … et y passera-t-elle encore un peu plus tôt ou un peu plus tard ? (le pied ne la touche jamais tout à fait à l'instant prévu) */
+const grandOuvertes = (m, o, t) => jambesOuvertes(m, o, t) && (o.g?.type === 'elimine' || (jambesOuvertes(m, o, t - 0.04) && jambesOuvertes(m, o, t + 0.05)));
+
 const vitesse = (s) => clamp(PONT.v[0] + PONT.v[1] * s, PONT.v[2], PONT.v[3]);
-/** Le temps que met la balle, partie à v, pour arriver entre ses pieds, à L m, lui qui vient à elle (ou recule) à vo. */
-const trajet = (L, v, vo) => clamp((L - 0.05) / Math.max(1.5, v - vo), 0.04, 0.5);
+/** (24/12) Où sera le milieu de ses pieds dans t secondes : pris, sa fiche le dit ; planté, il s'arrête ; sinon il continue. */
+function ouSera(o, t, out) {
+  if (o.g?.type === 'elimine') return entrePieds(o, t, out);
+  const s = hypot(o.v.x, o.v.z), t1 = o.plante > 0 ? Math.min(t, Math.max(0, s - 0.6) / CORPS.frein) : t, k = o.plante > 0 && s > 0.6 ? (s * t1 - (CORPS.frein * t1 * t1) / 2 + 0.6 * (t - t1)) / s : t;
+  out.x = o.p.x + o.v.x * k; out.z = o.p.z + o.v.z * k;
+  return out;
+}
 
 /** Celui entre les jambes de qui j peut la glisser : le plus proche devant lui, debout. */
 export function devantLui(m, j, loin = PONT.loin, axe = PONT.axe) {
@@ -84,19 +100,24 @@ export function devantLui(m, j, loin = PONT.loin, axe = PONT.axe) {
   }
   return best;
 }
-/** Vu de la balle : jusqu'à o, et quand elle y serait si le pied la touchait dans h s. */
+/** Vu de la balle : jusqu'à o (L : maintenant), vers où et à quelle vitesse la pousser si le pied la touche dans h s, et quand elle serait entre ses pieds. */
 const V = { ux: 0, uz: 1, L: 0, v: 0, t: 0 };
 function vers(m, j, o, h) {
-  const b = m.balle.p, rx = o.p.x - b.x, rz = o.p.z - b.z, L = hypot(rx, rz) || 1e-6;
-  V.ux = rx / L; V.uz = rz / L; V.L = L; V.v = vitesse(hypot(j.v.x, j.v.z));
-  V.t = h + trajet(L, V.v, o.v.x * V.ux + o.v.z * V.uz);
+  const b = m.balle, bx = b.p.x + b.v.x * h, bz = b.p.z + b.v.z * h; let t = 0.3;
+  V.v = vitesse(hypot(j.v.x, j.v.z)); V.L = hypot(o.p.x - b.p.x, o.p.z - b.p.z);
+  for (let i = 0; i < 3; i++) {
+    ouSera(o, h + t, eO);
+    const rx = eO.x - bx, rz = eO.z - bz, L = hypot(rx, rz) || 1e-6;
+    V.ux = rx / L; V.uz = rz / L; t = clamp(L / Math.max(1.5, V.v - 0.6 * t), 0.04, 0.7);
+  }
+  V.t = h + t;
   return V;
 }
 
 /** Dans combien de temps s'ouvriront-elles, à la balle qui partirait alors ? Infinity : pas d'ici la fin de PONT.patience. */
 export function ouvreBientot(m, j, o) {
   const t0 = vers(m, j, o, PONT.touche).t;
-  for (let t = 0; t <= PONT.patience; t += 0.03) if (jambesOuvertes(m, o, t0 + t)) return t;
+  for (let t = 0; t <= PONT.patience; t += 0.03) if (grandOuvertes(m, o, t0 + t)) return t;
   return Infinity;
 }
 
@@ -106,24 +127,42 @@ export function demanderPont(m, j) {
   if (!libre(j) || porteur(m) !== j || b.p.y > 0.4 || hypot(b.p.x - j.p.x, b.p.z - j.p.z) > 1.3) return false;
   const o = devantLui(m, j, PONT.vu);
   if (!o) return false;
-  j.prepa = { nom: 'pont', t0: m.t, o: o.i };
+  j.prepa = { nom: 'pont', t0: m.t, o: o.i, t1: null, app: null, c: 0, lu: false };
   attendre(m, j);
   return true;
 }
-/** Il attend que l'autre s'ouvre, en allant sur la balle. */
+/** Il va sur l'autre ; ses jambes s'ouvrent, il la glisse ; sinon, au bon moment, il lui fait croire qu'il part d'un côté. */
 function attendre(m, j) {
   const Q = j.prepa, b = m.balle, o = m.joueurs[Q.o], s = hypot(j.v.x, j.v.z), d = hypot(b.p.x - j.p.x, b.p.z - j.p.z);
   if (!libre(j) || porteur(m) !== j || j.demande || b.p.y > 0.4 || !passable(o)) { j.prepa = null; return; }
-  const A = vers(m, j, o, PONT.touche);
-  if (A.L > PONT.loin) {
-    if (m.t - Q.t0 > PONT.approche) { j.prepa = null; return; }
-    Q.t1 = m.t;
-  } else if (jambesOuvertes(m, o, A.t) || A.L < PONT.pres || m.t - (Q.t1 ?? Q.t0) > PONT.patience) {
+  if (Q.app != null && !Q.lu && m.t - Q.app >= PONT.lit - 1e-9) { Q.lu = true; mordre(m, j, o, Q.c); }
+  const A = vers(m, j, o, PONT.touche), pret = A.L < PONT.loin || Q.lu;
+  if (pret) Q.t1 ??= m.t;
+  if ((pret && grandOuvertes(m, o, A.t)) || A.L < PONT.pres || (Q.lu && ouvreBientot(m, j, o) > 0.14)) {
     j.prepa = null;
-    programmer(m, j, 'petitPont', A.ux, A.uz, { o: o.i }, { max: 0.12 });
+    programmer(m, j, 'petitPont', A.ux, A.uz, { o: o.i, c: Q.app == null ? 0 : -Q.c }, { max: 0.12 });
     return;
   }
+  if (Q.app == null) {
+    // (à quelle vitesse la balle et lui se rapprochent : le bon moment, elimine.js ; trop loin encore, il s'approche ; l'autre recule aussi vite : à côté)
+    const vc = clamp((j.v.x - o.v.x) * A.ux + (j.v.z - o.v.z) * A.uz, 0, 7), bon = LECTURE.loin[0] + LECTURE.loin[1] * vc;
+    if (A.L < bon + PONT.tot + PONT.lit * vc) {
+      if (!pret || ouvreBientot(m, j, o) > 0.1 || m.t - Q.t1 > PONT.patience) { Q.app = m.t; Q.c = -quelCote(m, j, o, A.ux, A.uz); j.epauleFeinte = { t: m.t, c: Q.c }; }
+    } else if (m.t - Q.t0 > PONT.approche) { j.prepa = null; demanderGrandPont(m, j); return; }
+  }
+  if (Q.app != null) { // (sa course y va aussi, le temps d'un pas)
+    const it = j.int, dx = A.ux + PONT.biais * Q.c * A.uz, dz = A.uz - PONT.biais * Q.c * A.ux, l = hypot(dx, dz);
+    it.dx = dx / l; it.dz = dz / l; it.allure = Math.max(it.allure ?? 0, 0.8);
+  }
   if (d > 0.5) chasser(m, j, A.ux, A.uz, s, d, false); else j.conduit = 1;
+}
+/** (24/12) L'épaule est partie du côté c (1 : à la gauche de j) : o y croit, ou non. */
+function mordre(m, j, o, c) {
+  if (o.mode !== 'loco') return; // (il se jette déjà, ou un autre geste l'a pris : ses jambes sont ce qu'elles sont)
+  const b = m.balle, rx = o.p.x - j.p.x, rz = o.p.z - j.p.z, L = hypot(rx, rz) || 1, ux = rx / L, uz = rz / L, wx = c * uz, wz = -c * ux;
+  const va = -(o.v.x * ux + o.v.z * uz), q = lire(m, j, o, 'petitPont', PONT.force, hypot(b.p.x - o.p.x, b.p.z - o.p.z), va + j.v.x * ux + j.v.z * uz, va, o.v.x * wx + o.v.z * wz), R = juger(q);
+  if (q > 0) { o.trompeNom = 'petitPont'; o.trompeT = m.t; }
+  if (R) { o.prisT = R === 'elimine' ? m.t : o.prisT; eliminer(m, j, o, 'petitPont', wx, wz, R === 'elimine' ? 'mord' : 'hesite'); } else { o.lit = m.t + 0.6; o.essai = 0; }
 }
 
 /** De quel côté passer (1 : à gauche de la balle) : celui que l'autre quitte, celui du stick, là où il y a de la place. */
@@ -133,7 +172,7 @@ function quelCote(m, j, o, ux, uz) {
   if (Vt?.t === m.t && Vt.a > 0.3) n += 0.9 * (Vt.dx * lx + Vt.dz * lz);
   for (const c of [1, -1]) {
     const x = o.p.x + c * lx * PONT.cote + ux * 0.6, z = o.p.z + c * lz * PONT.cote + uz * 0.6;
-    if (Math.abs(x) > BX - 0.6) n -= c * 3;
+    if (Math.abs(x) > DEDANS) n -= c * 3;
     for (const q of m.joueurs) if (q !== j && q !== o && !q.absent) n -= c * 1.2 * Math.max(0, 1 - hypot(q.p.x - x, q.p.z - z) / 1.4);
   }
   return n >= 0 ? 1 : -1;
@@ -141,19 +180,17 @@ function quelCote(m, j, o, ux, uz) {
 
 /** Le pied est à la balle : elle part entre ses pieds (croit : à quel point il se fait prendre, dribbles.js credule). */
 export function jouerPont(m, j, a, croit) {
-  const b = m.balle, o = m.joueurs[a.o], A = vers(m, j, o, 0), vo = o.plante > 0 ? 0 : A.t;
-  // (là où il sera quand elle arrive)
-  const rx = o.p.x + o.v.x * vo - b.p.x, rz = o.p.z + o.v.z * vo - b.p.z, L = hypot(rx, rz) || 1e-6, ux = rx / L, uz = rz / L;
+  const b = m.balle, o = m.joueurs[a.o], A = vers(m, j, o, 0), ux = A.ux, uz = A.uz; // (là où seront ses pieds quand elle arrive)
   const passe = jambesOuvertes(m, o, A.t);
   b.v.x = ux * A.v; b.v.z = uz * A.v; b.v.y = 0;
   b.possesseur = null; b.recepteur = passe ? j.i : null;
   j.horsAimant = m.t + 0.2;
+  j.recup = Math.max(j.recup, A.t + PONT.file); // (24/12 : elle bute dans ses jambes ; il ne la reprend pas avant, il la rattrapait aussitôt et rien ne se voyait)
   if (passe) {
     o.ouvertT = m.t + A.t + 0.25; o.recup = Math.max(o.recup, A.t + PONT.sourd);
     o.plante = Math.max(o.plante, PONT.plante * croit);
-    const c = quelCote(m, j, o, ux, uz);
+    const c = a.c || quelCote(m, j, o, ux, uz);
     o.ponte = { t: m.t, passe: m.t + A.t, ux, uz, c, de: j.i, ferme: false };
-    j.recup = Math.max(j.recup, A.t + PONT.file);
     j.pont = { o: o.i, c, ux, uz, t: m.t, non: 0 };
   }
   (j.derniers ??= []).unshift('pont'); j.derniers.length = Math.min(3, j.derniers.length);
@@ -177,7 +214,7 @@ function grand(m, j, o, h) {
     const e = (GRAND.cote * (L + R)) / L, x = ox + ux * R - c * lx * e, z = oz + uz * R - c * lz * e, qx = ox + c * lx * GRAND.large, qz = oz + c * lz * GRAND.large;
     const t = course(hypot(qx - jx, qz - jz) + hypot(x - qx, z - qz), s), v = vitesseTouche(hypot(x - bx, z - bz), t, 1);
     // (la balle dans le terrain, lui aussi ; personne d'autre pour l'intercepter ; plutôt le côté du stick, et celui que l'autre quitte)
-    let p = 1.6 * t + 3 * (Math.max(0, Math.abs(x) - BX + 0.7) + Math.max(0, Math.abs(z) - LB + 1.2) + Math.max(0, Math.abs(qx) - BX + 0.5)) + 1.2 * Math.max(0, v - 8.5) + 0.35 * c * (o.v.x * lx + o.v.z * lz);
+    let p = 1.6 * t + 3 * (Math.max(0, Math.abs(x) - DEDANS + 0.1) + Math.max(0, Math.abs(z) - LB + 1.2) + Math.max(0, Math.abs(qx) - DEDANS - 0.1)) + 1.2 * Math.max(0, v - 8.5) + 0.35 * c * (o.v.x * lx + o.v.z * lz);
     if (stick) p -= 0.9 * c * (Vt.dx * lx + Vt.dz * lz);
     for (const q of m.joueurs) {
       if (q === j || q === o || q.absent || q.mode === 'sol') continue;
@@ -226,7 +263,8 @@ export function pasPonte(m, o) {
   const P = o.ponte;
   if (P.ferme || m.t < P.passe - PONT.ferme) return;
   P.ferme = true;
-  if (o.mode === 'loco' || o.g?.type === 'elimine') { o.prisT = m.t; eliminer(m, m.joueurs[P.de], o, 'petitPont', -P.c * P.uz, P.c * P.ux); }
+  // (24/12 : il avait mordu ; tout son poids est sur une jambe, c'est l'autre qui revient, trop tard)
+  if (o.mode === 'loco' || o.g?.type === 'elimine') { o.prisT = m.t; eliminer(m, m.joueurs[P.de], o, 'petitPont', -P.c * P.uz, P.c * P.ux, o.g?.nom === 'mord' ? 'referme' : null); }
 }
 
 /** À chaque pas : il attend l'ouverture ; puis il contourne l'autre et va chercher sa balle derrière lui. */

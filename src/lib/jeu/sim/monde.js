@@ -50,9 +50,9 @@ import { creerHasard, creerFlux } from './hasard.js';
 import { creerTactique, tactiqueTiree, majTactiques, choisirPlan, DISPOSITIFS } from './tactique.js';
 import { creerEffectifs, poserJoueur, pasSouffle, souffler, entraineur, ordonner } from './effectif.js';
 import { majPhases } from './phases.js';
-import { creerCorps, pasCorps, libre, lancerGeste, finirGeste, clamp, impactDe, duree, enrouler, racineA, versMonde } from './corps.js';
+import { creerCorps, pasCorps, libre, lancerGeste, finirGeste, clamp, impactDe, duree, enrouler, racineA, versMonde, vitesseVoulue } from './corps.js';
 import { creerBalle, pasBalle, antiBlocage, poserBalle, imaginerBalle, avantChoc, apresChoc } from './ballon.js';
-import { adversaireProche, attendreControle, choisirPartenaire, enPrise, lacherPrise, laisserVenir, oublierControles, pasPourLui, pasPrise, preparerPrises, pasConduite, pasControle, peutControler, demanderFrappe, pasDemande, chargerArret, conduitEncore, feindreTir, pasFrappe, porteur, vaJouer, pasAnticipation, estFrappe, gestePrise, prendreBalle, rouler, programmer, pasProgramme, marquerTouche, vitesseTouche, amortir, poserPied, noterVeut, annulerTouche, chasser, rencontre, donnerVif } from './gestes.js';
+import { adversaireProche, attendreControle, choisirPartenaire, enPrise, lacherPrise, laisserTomber, laisserVenir, oublierControles, retombe, pasPourLui, pasPrise, preparerPrises, pasConduite, pasControle, peutControler, demanderFrappe, pasDemande, chargerArret, conduitEncore, feindreTir, pasFrappe, porteur, vaJouer, pasAnticipation, estFrappe, gestePrise, prendreBalle, rouler, programmer, pasProgramme, marquerTouche, vitesseTouche, amortir, poserPied, noterVeut, annulerTouche, chasser, rencontre, donnerVif } from './gestes.js';
 import { pasCorpsACorps, desequilibrer, demeler, balleCorps, preparerContres } from './contacts.js';
 import { demanderTacle, pasTacle } from './tacles.js';
 import { pasGardien, pasCorpsGardien, contactGardien, tenirBalle, donnerAuGardien } from './gardien.js';
@@ -865,20 +865,32 @@ function horsJeu(m) {
 }
 
 /**
- * (15/12, « trop de sorties de terrain ») Balle au pied, le porteur longe la ligne au lieu de la franchir : à moins de
- * JEU.regul.ligne m d'une ligne, la part de son intention qui sort du terrain s'efface (le porteur humain qui a les
+ * (15/12, « trop de sorties de terrain ») Balle au pied, le porteur longe la ligne au lieu de la franchir (le porteur humain qui a les
  * aides, et l'IA). Devant le but, rien : on entre dans le but balle au pied.
+ * (24/12 : la part de son intention qui sort du terrain ne s'effaçait qu'à 90 cm de la ligne ; lancé, il l'avait déjà franchie, et la balle,
+ * un mètre devant lui, avant lui : 38 courses sur 48) Il la voit venir : vers elle, il ne va jamais plus vite que ce qu'il sait freiner
+ * (JEU.regul.ligne : à quelle distance il s'arrête, sa balle devant lui, et ce qu'il y met, m/s²) ; sa course se couche le long, et il y
+ * garde l'essentiel de son allure.
  */
 function longerLigne(j) {
-  const it = j.int;
-  if (!((it.allure ?? 0) > 0.05)) return;
-  const L = JEU.regul.ligne, mx = TERRAIN.l / 2 - Math.abs(j.p.x), mz = LB - Math.abs(j.p.z);
-  let ix = it.dx ?? 0, iz = it.dz ?? 0, change = false;
-  if (mx < L && ix * Math.sign(j.p.x) > 0) { ix *= clamp((mx - 0.2) / (L - 0.2), 0, 1); change = true; }
-  if (mz < L && iz * Math.sign(j.p.z) > 0 && Math.abs(j.p.x) > BUT_DL) { iz *= clamp((mz - 0.2) / (L - 0.2), 0, 1); change = true; }
-  if (!change) return;
+  const it = j.int, vt = vitesseVoulue(j, it, true);
+  if (!((it.allure ?? 0) > 0.05) || vt < 0.1 || !(it.dx || it.dz)) return;
+  const [garde, a] = JEU.regul.ligne, sx = Math.sign(j.p.x), sz = Math.sign(j.p.z), n0 = hypot(it.dx, it.dz), ux = it.dx / n0, uz = it.dz / n0;
+  const auPlus = (reste) => Math.min(1, Math.sqrt(2 * a * Math.max(0, reste - garde)) / vt);
+  const mx = auPlus(TERRAIN.l / 2 - Math.abs(j.p.x)), mz = Math.abs(j.p.x) > BUT_DL ? auPlus(LB - Math.abs(j.p.z)) : 1;
+  let ix = ux, iz = uz;
+  const dx = ux * sx > mx, dz = uz * sz > mz;
+  if (!dx && !dz) return;
+  // (ce qu'il perd vers la ligne, il le reprend en partie le long d'elle)
+  if (dx) { ix = sx * mx; if (!dz) iz = Math.sign(uz) * Math.sqrt(Math.abs(uz)); }
+  if (dz) { iz = sz * mz; if (!dx) ix = Math.sign(ux) * Math.sqrt(Math.abs(ux)); }
+  if (ix * sx > mx) ix = sx * mx;
+  if (iz * sz > mz) iz = sz * mz;
   const n = hypot(ix, iz);
-  if (n > 0.05) { it.dx = ix / n; it.dz = iz / n; it.allure *= Math.max(0.35, n); } else it.allure = 0;
+  if (n < 0.98) { j.suit = Math.min(j.suit, n * vt); if (j.percee > 0) j.percee = j.perceeV = 0; } // (sa percée s'arrête là)
+  if (n < 0.05) { it.allure = 0; it.sprint = 0; return; }
+  it.dx = ix / n; it.dz = iz / n;
+  if (n < 1) { const v = Math.min(1, (n * vt) / Math.max(0.1, vitesseVoulue(j, it, true, true))) * (it.allure * CORPS.vTrot + (it.sprint ?? 0) * (CORPS.vSprint - CORPS.vTrot)); it.allure = Math.min(1, v / CORPS.vTrot); it.sprint = clamp((v - CORPS.vTrot) / (CORPS.vSprint - CORPS.vTrot), 0, 1); }
 }
 
 /**
@@ -1257,7 +1269,7 @@ function avancerMonde(m, entrees) {
         if (db < AH.recup + USURE.reprend * p.usure && db < dp - 0.1 && (bx * sin(j.cap) + bz * cos(j.cap)) / (db || 1) > AH.recupAxe) { j.int.action = { type: 'tacle', glisse: false, commande: 'recuperer' }; j.recupAutoT = m.t; }
       }
       if (p === j && m.aides[e] >= 1 && m.terrain !== 'rue') longerLigne(j);
-      if (p === j && m.aides[e] >= 1) { const { o, d } = adversaireProche(m, j); protegeAuto(m, j, o, d); } // (22/12) quelqu'un sur lui, stick lâché : son corps fait écran
+      if (p === j && m.aides[e] >= 1 && !retombe(m, j)) { const { o, d } = adversaireProche(m, j); protegeAuto(m, j, o, d); } // (22/12) quelqu'un sur lui, stick lâché : son corps fait écran
       if (p === j && !j.int.protege) conduire(m, j, j.int);
       // (bola-app#32, lot A) ○ sur une balle libre : il va la chercher (elle vient au pied à 1,2 m, plus bas) ; (lot A2) il
       // ralentit en arrivant, pour l'amorti du pied (gestes.js gestePrise)
@@ -1341,6 +1353,7 @@ function avancerMonde(m, entrees) {
     if (j.ponte) pasPonte(m, j);
     if (j.g?.type === 'elimine') pasElimine(m, j); // (23/12 : pris par un dribble, il suit des yeux celui qui passe ; elimine.js)
     pasCorps(j, PAS, p === j);
+    if (p === j && j.mode === 'loco') laisserTomber(j, b, j.v, CORPS.frein * PAS); // (24/12 : sa balle rebondit devant lui, il ne court pas à travers)
     if (fig && j.g !== fig) finFigure(m, j, fig);
     if (j.g?.type === 'frappe') pasFrappe(m, j, PAS);
     if (j.vise && !j.demande && !(j.g?.type === 'frappe' && !j.g.fait)) j.vise = null;
@@ -1413,7 +1426,9 @@ function avancerMonde(m, entrees) {
         // (correctifs #32) la passe qui arrive à son receveur : le contrôle (orienté, il est venu au-devant) ; la balle
         // libre prise sur ○ ou par l'IA : la prise aimantée (gestes.js prendreBalle), sans sortie de contrôle
         const priseHumaine = !bPour && m.humains[best.e] && m.controle[best.e] === best.i && best.prendreT > m.t;
-        touche = bPour ? pasControle(m, best, false, true) : prendreBalle(m, best);
+        // (24/12 : une balle qui passe à cinq mètres par seconde ne devient pas la sienne parce qu'elle est près de lui ; il la contrôle, ou
+        // elle continue. Elle était à lui sans qu'il l'ait touchée, il la croyait à ses pieds et partait sans elle)
+        touche = bPour ? pasControle(m, best, false, true) : hypot(b.v.x - best.v.x, b.v.z - best.v.z) > JEU.aimant.vPrise ? pasControle(m, best) : prendreBalle(m, best);
         if (touche) { best.prendreT = 0; best.priseGeste = priseHumaine ? m.t : null; }
       }
     }

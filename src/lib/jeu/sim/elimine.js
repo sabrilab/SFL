@@ -19,7 +19,7 @@
 import { ELANCE } from './constantes.js';
 import { atan2, cos, hypot, sin } from './maths.js';
 import { clamp, enrouler, lancerGeste, tomber } from './corps.js';
-import { courbe, planifier } from './figures.js';
+import { courbe, duDepart, planifier, vuDuCorps } from './figures.js';
 import { USURE } from './usure.js';
 
 /** Les réglages de la lecture (m, s, m/s). */
@@ -230,12 +230,53 @@ export const REACTIONS = {
       O: [[-1, 0.05, -0.26, 0, -14, -6], [0.17, 0.7, -0.075, -0.02, 12, -70], [0.86, 1.02, -0.11, 0.1, 2, 0]],
     },
     passages: { S: [[0.09, 0.17, 0.03, 0.07, 'corps', 0, -8]], O: [[0.11, -0.17, 0, 0.07, 'corps', 0, -8]] },
-    haut: [[0, -0.17], [0.09, -0.06], [0.2, -0.17], [0.36, -0.21], [0.56, -0.13], [0.8, -0.08], [1.04, -0.02]],
+    haut: [[0, -0.15], [0.09, -0.04], [0.2, 0], [0.32, 0.03], [0.44, 0.02], [0.58, -0.07], [0.8, -0.07], [1.04, -0.02]], bassin: 0.62, // (24/12 : plié aux hanches, les jambes presque droites ; il s'asseyait)
     ecart: [[0, 0]],
-    penche: [[0, 16], [0.12, 22], [0.28, 39], [0.42, 38], [0.6, 22], [0.8, 16], [1.04, 12]],
+    penche: [[0, 16], [0.12, 26], [0.28, 46], [0.42, 42], [0.6, 22], [0.8, 16], [1.04, 12]],
     roulis: [[0, 0], [0.3, 3], [0.62, -12], [1.04, 0]],
     epaules: [[0, 0], [0.3, 6], [0.5, 0], [0.66, -24], [0.88, -10], [1.04, 0]],
     bras: { S: [[0, 0, 0, 0], [0.14, 24, 30, -30], [0.3, -4, 46, -44], [0.44, 0, 40, -40], [0.7, 16, 0, -8], [1.04, 0, 0, 0]], O: [[0, 0, 0, 0], [0.14, 24, 30, -30], [0.3, -4, 50, -44], [0.44, 0, 40, -40], [0.7, 14, 14, 0], [1.04, 0, 0, 0]] },
+    regard: 9, baisse: 62,
+  },
+
+  // Il mord (24/12) : l'épaule du porteur est partie de ce côté, il y va d'un grand pas, tout le poids sur cette jambe, l'autre pied resté loin
+  // derrière. Entre les deux, la place d'une balle (sim/pont.js). Si elle ne vient pas, il se reprend.
+  mord: {
+    duree: 0.9, fin: { pied: 'O', phase: 0.12 }, revient: 0.62,
+    vitesse: [[0, 1, 0], [0.16, 0.45, 0], [0.34, 0, 0]],
+    cote: [[0, 0], [0.06, 0.8], [0.15, 2], [0.26, 1.3], [0.4, 0.25], [0.52, 0]],
+    sort: [[0.6, 0, 0], [0.9, 0, 2.2]],
+    tourne: [[0.56, 0], [0.9, 1]],
+    appuis: { S: [[0.17, 0.76, 0.5, 0.1, 16, 40]], O: [[-1, 0.62, -0.24, 0, -10, 12], [0.84, 9, -0.1, 0.16, 0]] },
+    haut: [[0, -0.05], [0.1, -0.1], [0.22, -0.19], [0.42, -0.2], [0.64, -0.12], [0.9, -0.03]],
+    ecart: [[0, 0], [0.17, 0.05], [0.4, 0.06], [0.62, 0], [0.9, 0]],
+    tourneB: [[0, 0], [0.18, 14], [0.44, 10], [0.7, -10], [0.9, 0]],
+    penche: [[0, 12], [0.2, 16], [0.44, 20], [0.66, 16], [0.9, 12]],
+    roulis: [[0, 0], [0.17, 13], [0.32, 15], [0.5, 8], [0.68, -8], [0.9, 0]],
+    epaules: [[0, 0], [0.16, 16], [0.36, 12], [0.6, -14], [0.9, 0]],
+    bras: { S: [[0, 0, 0, 0], [0.2, 34, 6, -34], [0.44, 38, 0, -34], [0.66, 16, 10, -10], [0.9, 0, 0, 0]], O: [[0, 0, 0, 0], [0.2, 26, 22, -24], [0.44, 34, 12, -30], [0.66, 14, -8, 0], [0.9, 0, 0, 0]] },
+    regard: 9,
+  },
+
+  // … et elle vient : elle passe entre ses pieds. L'autre jambe se rabat, trop tard ; plié en deux sur celle qui porte, il la cherche sous lui,
+  // puis se retourne.
+  referme: {
+    duree: 1.1, fin: { pied: 'S', phase: 0.12 }, revient: 0.66,
+    vitesse: [[0, 0.6, 0], [0.2, 0.1, 0], [0.4, 0, 0]],
+    cote: [[0, 0.3], [0.2, 0.1], [0.4, 0]],
+    sort: [[0.6, 0, 0], [0.84, 0, 1.3], [1.1, 0, 3.2]],
+    tourne: [[0.42, 0], [1.0, 1]],
+    appuis: {
+      S: [[-1, 0.6, 0.24, 0.06, 14, 60], [1.05, 9, 0.1, 0.16, 0]],
+      O: [[0.17, 0.44, -0.08, 0.04, 6, 0], [0.72, 1.0, -0.12, 0.04, 2, 0]],
+    },
+    passages: { O: [[0.09, -0.28, 0.02, 0.05, 'corps', 0, -10]] },
+    haut: [[0, -0.19], [0.12, -0.12], [0.27, 0.03], [0.44, 0.03], [0.62, -0.06], [0.84, -0.06], [1.1, -0.02]], bassin: 0.62, // (plié aux hanches, les jambes presque droites : il cherche la balle entre ses pieds)
+    ecart: [[0, 0.05], [0.2, 0.06], [0.44, 0.04], [0.7, 0]],
+    penche: [[0, 16], [0.14, 30], [0.29, 47], [0.42, 42], [0.6, 22], [0.84, 16], [1.1, 12]],
+    roulis: [[0, 10], [0.2, 5], [0.5, 0], [0.7, -12], [1.1, 0]],
+    epaules: [[0, 10], [0.3, 6], [0.52, 0], [0.7, -24], [0.92, -10], [1.1, 0]],
+    bras: { S: [[0, 30, 6, -30], [0.16, 28, 30, -34], [0.32, 2, 46, -44], [0.46, 4, 40, -40], [0.74, 16, 0, -8], [1.1, 0, 0, 0]], O: [[0, 26, 16, -26], [0.16, 30, 34, -34], [0.32, 0, 50, -44], [0.46, 2, 40, -40], [0.74, 14, 14, 0], [1.1, 0, 0, 0]] },
     regard: 9, baisse: 62,
   },
 
@@ -329,6 +370,17 @@ export function pasElimine(m, o) {
   if (g.t >= D.F.tourne[0][0] - 1e-6) return;
   const out = retour(m, o, D);
   if (Math.abs(out - D.out) > 0.05) { D.out = out; D.plan = planifier(D.F, D); }
+}
+
+const eP = { x: 0, z: 0 };
+/** (24/12) Le milieu de ses deux appuis dans t secondes, d'après sa fiche (un pied en l'air compte pour là où il se posera) : c'est là que passe un petit pont. */
+export function entrePieds(o, t, out) {
+  const g = o.g, D = g.donnees, u = g.t + t; let x = 0, z = 0;
+  for (const c of 'SO') {
+    const L = D.F.appuis[c], A = L.find((q) => q[1] > u) ?? L[L.length - 1];
+    vuDuCorps(D.plan, Math.max(0, A[0]), A[2], A[3], eP); x += eP.x / 2; z += eP.z / 2;
+  }
+  return duDepart(D, x, z, out);
 }
 
 /** Il est hors du coup encore tant de secondes (ia.js, rolesDefense : un autre monte sur le porteur). */

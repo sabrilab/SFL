@@ -196,18 +196,19 @@ function cadenceAppuis(j, s, f) {
  * sur sa balle un pas trop tôt, et la touchait deux fois de suite.)
  */
 export function prochainsPas(j, it, hv, xv, T, out) {
-  const vt = vitesseVoulue(j, it, true), dt = 1 / 60, accF = 1 - 0.6 * clamp(j.d, 0, 1), vif = C.a0 * j.k.vif * accF, om = (C.aLat * C.balleLat * accF);
-  const premier = vt > 2 && (it.stickHumain ?? 0) > 0.5 ? 2.4 : 1, kA = 1 - exp(-dt * 2 * Math.PI * 4);
+  // (24/12 : sa percée finit, il reprend son allure ; elle comptait jusqu'au bout, et la balle partait à dix mètres par seconde sans lui)
+  const vS = vitesseVoulue(j, it, true, true), vP = Math.max(vS, j.percee > 0 ? ELAN.percee.vBalle : 0), dt = 1 / 60, accF = 1 - 0.6 * clamp(j.d, 0, 1), vif = C.a0 * j.k.vif * accF, om = (C.aLat * C.balleLat * accF);
+  const premier = vS > 2 && (it.stickHumain ?? 0) > 0.5 ? 2.4 : 1, kA = 1 - exp(-dt * 2 * Math.PI * 4);
   let s = hypot(j.v.x, j.v.z), h = s > 0.05 ? atan2(j.v.x, j.v.z) : hv, x = j.p.x, z = j.p.z, ph = j.phase, a = j.aLong, n = 0;
   for (let i = 1; i <= T * 60 && n < out.length; i++) {
-    const delta = enrouler(hv - h), ad = Math.abs(delta);
+    const delta = enrouler(hv - h), ad = Math.abs(delta), vt = i * dt < j.percee ? vP : vS;
     let v = vt;
     if (s < 0.4) h = hv;
     else {
       if (ad > Math.PI / 2) v = Math.min(vt, 0.5 * s); else if (ad > Math.PI / 4) v = vt * (1 - (0.35 * (ad - Math.PI / 4)) / (Math.PI / 4));
       const m = Math.min(C.lacetMax, om / Math.max(0.1, s)); h += clamp(delta, -m * dt, m * dt);
     }
-    const s1 = s < v ? Math.min(v, s + vif * (s < 1.4 ? premier : 1) * Math.max(0.15, 1 - s / (1.08 * v)) * dt) : Math.max(v, s - C.frein * dt);
+    const s1 = s < v ? Math.min(v, s + vif * (s < 1.4 ? premier : 1) * Math.max(0.15, 1 - s / (1.08 * v)) * dt) : Math.max(v, s - ralentir(s, v, ad) * dt);
     a += ((s1 - s) / dt - a) * kA; s = s1; x += sin(h) * s * dt; z += cos(h) * s * dt;
     let f = cadence(s, true);
     if (a > 2.5 && s < 5.6) f += (Math.max(f, APPUIS.depart) - f) * clamp((a - 2.5) / 3, 0, 1);
@@ -242,6 +243,7 @@ export function creerCorps(i, e, role) {
     aLong: 0, aLat: 0,     // accélérations (m/s²), filtrées, pour le buste et le roulis
     solT: 0,               // temps passé au sol
     recup: 0,              // ne peut plus toucher la balle pendant ce temps (s)
+    suit: 0,               // (24/12) à quelle vitesse au moins il court derrière la balle qu'il vient de pousser (gestes.js, suivre)
     rattrape: 0,           // (24/12) il court sur la balle qu'il veut frapper, il ne la conduit plus : son allure d'homme sans ballon (en pas ; gestes.js approcher)
     plante: 0,             // planté (après un tacle raté, une roulette subie) : s
     intouchable: 0,
@@ -408,7 +410,15 @@ export function trebucher(j) {
   j.recup = Math.max(j.recup, 0.5);
 }
 
-function vitesseVoulue(j, it, balle) {
+/**
+ * (24/12, Bola : « tout ce qui est fait pas naturel ») Ce qu'il perd par seconde quand il court à s et veut courir à vt, vers un cap écarté de
+ * ad : lancé, il lève le pied, sa course retombe en quelques appuis. Il ne plante ses appuis que pour marcher, s'arrêter ou casser sa course.
+ * (Avant, de la pointe au trot en un dixième et demi, sans rien changer à sa foulée, quarante fois par minute de jeu.)
+ */
+export const ralentir = (s, vt, ad) => C.leve + (C.frein - C.leve) * Math.max(clamp((s - vt - 3) / 2.5, 0, 1), clamp((ad - 0.35) / 0.4, 0, 1));
+
+/** À quelle vitesse il veut courir (m/s) ; seul : par lui-même, une fois sa percée finie. */
+export function vitesseVoulue(j, it, balle, seul = false) {
   // (l'élan de l'équipe relève la pointe de vitesse : j.elan, posé par le monde à chaque pas)
   // (22/12 : et le joueur a la sienne, un peu moins quand le souffle manque : caractere.js)
   const ke = (1 + ELAN.vitesse * (j.elan ?? 0)) * (j.vite ?? 1) * j.k.vite * j.frais;
@@ -416,8 +426,9 @@ function vitesseVoulue(j, it, balle) {
   if (it.v > 0) return it.v * (1 - 0.5 * clamp(j.d, 0, 1)); // (il va chercher sa balle : gestes.js chasser)
   if (balle && !(j.rattrape > 0)) v = Math.min(v * C.balleV * j.k.vBalle, C.vSprintBalle * ke * j.k.vBalle) * (1 - USURE.vitesse * j.usure); // (23/12 : la balle gardée trop longtemps, usure.js)
   // (la percée : la pointe monte d'un coup, le temps de la poussée)
-  if (j.percee > 0) v = Math.max(v, balle ? ELAN.percee.vBalle : ELAN.percee.v);
-  if (j.elance > 0 && balle && it.allure > 0.6) v = Math.max(v, ELANCE.v * j.k.vBalle);
+  if (j.percee > 0 && !seul) v = Math.max(v, balle ? ELAN.percee.vBalle : ELAN.percee.v);
+  if (j.elance > 0 && balle && it.allure > 0.6 && !seul) v = Math.max(v, ELANCE.v * j.k.vBalle);
+  if (j.suit > 0 && balle && !seul) v = Math.max(v, Math.min(j.suit, C.vSprintBalle * ke * j.k.vBalle)); // (24/12 : sa balle file devant ; gestes.js, suivre)
   if (it.contenir) v = Math.min(v, C.vChasse);
   if (it.protege) v = Math.min(v, C.vProtege);
   if (j.plante > 0) v = Math.min(v, 0.6);
@@ -492,6 +503,23 @@ export function corpsApres(j, h, out) {
  */
 const virage = (a, max, acc) => { const b = Math.abs(a); return Math.sign(a) * Math.min(max, b * C.souple.raide, Math.sqrt(acc * b)); };
 
+/** (24/12) Son corps et sa course font plus que cet angle (rad) : il va de côté ou en arrière, face au jeu. */
+const DE_DOS = 1.2;
+/**
+ * (24/12) Il reculait ou glissait face au jeu (il sort de sa garde) et veut aller ailleurs : ses jambes freinent et poussent tout droit
+ * de l'une à l'autre. Il passait par le demi-tour d'un coureur : son corps se retournait d'un coup vers sa course (jusqu'à 130° en une
+ * image), puis pivotait sur place pour revenir là où il regardait déjà. Rend sa vitesse.
+ */
+function repartir(j, hv, vc, acc, dt) {
+  const dx = sin(hv) * vc - j.v.x, dz = cos(hv) * vc - j.v.z, d = hypot(dx, dz), s = hypot(j.v.x, j.v.z);
+  if (d < 1e-6) return s;
+  // (il plante le pied pour freiner ; l'élan perdu, celui que tient une main repart fort, comme de l'arrêt)
+  const contre = s > 0.05 ? clamp(-(dx * j.v.x + dz * j.v.z) / (d * s), 0, 1) : 0, pousse = j.heurt > 0 ? C.heurt.a : s < 1.4 && (j.int?.stickHumain ?? 0) > 0.5 ? 2.4 : 1;
+  const k = Math.min(1, ((C.freinPlante * contre + C.a0 * j.k.vif * pousse * (1 - contre)) * acc * dt) / d);
+  j.v.x += dx * k; j.v.z += dz * k;
+  return hypot(j.v.x, j.v.z);
+}
+
 /**
  * La locomotion d'un pas : l'intention devient une vitesse et un cap, dans les limites du corps.
  * balle : le joueur conduit la balle (pénalités).
@@ -503,6 +531,7 @@ export function pasCorps(j, dt, balle) {
   if (j.chasse > 0) j.chasse--;
   if (j.conduit > 0) j.conduit--;
   if (j.rattrape > 0) j.rattrape--;
+  if (!balle) j.suit = 0;
   const autour = j.autour > 0; if (autour) j.autour--;
   const it = va ? j.ch : j.int;
   const vx0 = j.v.x, vz0 = j.v.z;
@@ -524,7 +553,7 @@ export function pasCorps(j, dt, balle) {
     const vc = veut ? vitesseVoulue(j, it, balle) : 0;
     const accF = 1 - 0.6 * clamp(j.d, 0, 1);
     const aLat = C.aLat * (balle ? C.balleLat : 1) * accF;
-    const S = C.souple, souple = !balle && !j.gardien && !!it?.souple, h0 = h, s0 = s, suivi = j.courbe;
+    const S = C.souple, souple = !balle && !j.gardien && !!it?.souple, h0 = h, s0 = s, suivi = j.courbe; let face = null;
     j.courbe = 0;
     if (conduit && !va && j.mode === 'loco' && s > 0.35 && balleIgnore(j, veut ? atan2(it.dx, it.dz) : null)) {
       // (21/12) le stick vient de changer, la balle ne le sait pas encore : ce pas-ci, il court comme au précédent
@@ -577,8 +606,9 @@ export function pasCorps(j, dt, balle) {
       // (22/12 : quelqu'un sur son chemin, il le contourne ; contacts.js)
       const hv = autour ? j.autourH : atan2(it.dx, it.dz);
       const delta = enrouler(hv - h);
-      const ad = Math.abs(delta);
-      if (!va && !it.contenir && !it.protege && s > C.pivotVitesse && ad > (150 * Math.PI) / 180) {
+      const ad = Math.abs(delta), dedos = !balle && !j.gardien && !it.protege && s >= 0.4 && Math.abs(enrouler(h - j.cap)) > DE_DOS;
+      if (dedos && ad > 0.6) { j.coupeP = -1; if (Math.abs(enrouler(hv - j.cap)) < 2.2) face = hv; s = repartir(j, hv, vc, accF, dt); }
+      else if (!va && !it.contenir && !it.protege && s > C.pivotVitesse && ad > (150 * Math.PI) / 180) {
         j.mode = 'frein';
         j.cible = hv;
         // (le temps d'attendre son pied d'appel en freinant, il doit encore être lancé)
@@ -586,7 +616,7 @@ export function pasCorps(j, dt, balle) {
         if (j.volte) { j.pivotCote = coteVolte(j, enrouler(hv - h)); j.volte = s - (C.freinPlante * Math.max(0, attenteVolte(j, j.pivotCote))) / (1.3 * cadence(s, balle)) >= C.volte.v; }
         if (!j.volte) j.pivotCote = cotePivot(j, enrouler(hv - h), s, balle);
       } else {
-        let vt = vc, freinage = C.frein;
+        let vt = vc, freinage = j.gardien ? C.frein : -1;
         if (s < 0.4) {
           h = hv; // au départ arrêté : on part dans la direction voulue
           if (j.immobile > APPUIS.repos && !balle && !j.gardien) premierPas(j, hv);
@@ -614,7 +644,7 @@ export function pasCorps(j, dt, balle) {
         const premier = s < 1.4 && vt > 2 && (it.stickHumain ?? 0) > 0.5 ? 2.4 : j.pont ? 1.7 : 1;
         const doux = souple && it.doux ? S.doux : 1; // (23/12) sans hâte, il se lance et freine en douceur (sim/ia.js, ALLURES)
         if (s < vt) s = Math.min(vt, s + C.a0 * doux * j.k.vif * (j.heurt > 0 ? C.heurt.a : premier) * accF * Math.max(0.15, 1 - s / (1.08 * vt)) * dt);
-        else s = Math.max(vt, s - freinage * doux * dt);
+        else s = Math.max(vt, s - (freinage < 0 ? ralentir(s, vt, ad) : freinage) * doux * dt);
         j.v.x = sin(h) * s; j.v.z = cos(h) * s;
       }
     }
@@ -641,7 +671,7 @@ export function pasCorps(j, dt, balle) {
       }
       // (22/12) il va frapper : ses pas le mènent à la balle, son corps se tourne déjà vers ce qu'il va faire (gestes.js approcher)
       const tourne = it?.tourne != null && sp < 1.8;
-      if (tourne) capVoulu = it.tourne;
+      if (tourne) capVoulu = it.tourne; else if (face != null) capVoulu = face;
       else if (j.ouvre && r && sp < 0.6) capVoulu = enrouler(capVoulu + j.ouvre); // (17/12) le receveur ouvert vers sa suite
       // (22/12) un gardien qui regarde une balle à ses pieds ne tourne pas sur lui-même pour la suivre ; il se tourne à 7 rad/s
       // au plus (il va de côté et en arrière sans se retourner), et sans hâte quand il a la balle en main (it.lacet, gardien.js)
