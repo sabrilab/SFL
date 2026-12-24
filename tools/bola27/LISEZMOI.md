@@ -929,6 +929,8 @@ plus naturel ». Avant, une capture se jouait telle quelle : la même longue dé
   au ras du sol, fente, pied, croix, plongeon à deux mains, à une main, dans les pieds de l'autre.
 - **Ce qu'il lit** (`sim/gardien.js`) : un petit saut quand un adversaire arme sa frappe (`veiller`), la jambe du bon côté chargée un dixième de
   seconde plus tard, puis la parade au dernier moment utile (`tropTot`). Il monte quand le jeu est loin (`PLACE`).
+- **Une balle déviée** (24/12, `deviee`) : un tir contré qui file encore dans son but, il le relit depuis ce contact, avec un temps de réaction, et part vers
+  son nouveau chemin. Avant, à plus de 75 cm de lui, il ne bougeait pas une fois sur trois.
 - **Sa force** : `LECTURE`, seul endroit à régler. Une balle près de lui, il l'a ; un tir fort et placé passe au bout de ses gants (`enRetard`,
   `decider`). Rien n'est tiré au sort au contact : c'est la géométrie.
 - **Le rendu** : `rendu/gardien-corps.js` (garde sur ses appuis, pas glissés, parades, balle contre la poitrine) et `rendu/gardien-humeurs.js`
