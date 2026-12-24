@@ -123,7 +123,7 @@ float pX = abs( vPose.x ), pY = vPose.y, dos = step( vPose.z, 0.0 ), pr = fwidth
 float manche = step( 1.30, pY ) * smoothstep( 0.0, 0.003, pX - bE ), dC = vCol * 0.1, dM = 0.338 - pX, l = ${(M.rayure * 2).toFixed(4)};
 vec3 c = mix( cFond, mix( cFond, cRaie, net( abs( fract( vPose.x / l ) - 0.5 ) * l - l * 0.25 ) ), 1.0 - manche );
 c = mix( c, cLis, manche * ( net( dM - 0.013 ) * net( 0.024 - dM ) + net( dM - 0.032 ) * net( 0.043 - dM ) ) );
-float col = max( net( 0.0135 - dC ), ( endroit() ? step( encolure( vPose ), 0.0005 ) : 1.0 ) * step( 1.36, pY ) * ( 1.0 - manche ) ); c = mix( c, cLis, col ); float croise = col * creux( vPose.x + 0.004 - 0.55 * ( pY - 1.40 ), 0.0011 ) * step( vPose.z, 1.0 ) * step( 0.0, vPose.z ) * smoothstep( 0.022, 0.010, pX ); c *= 1.0 - 0.45 * croise; hR += col * ( 0.00010 * sin( dC * 5200.0 ) * proche( pr * 1.2 ) - 0.0005 * croise ); // (l'envers du col est de la couleur du col)
+float col = max( net( 0.0135 - dC ), ( endroit() ? step( encolure( vPose ), 0.0005 ) : 1.0 ) * step( 1.36, pY ) * ( 1.0 - manche ) ); c = mix( c, cLis, col ); float croise = col * creux( vPose.x + 0.004 - 0.55 * ( pY - 1.40 ), 0.0016 ) * step( vPose.z, 1.0 ) * step( 0.0, vPose.z ) * smoothstep( 0.022, 0.010, pX ); c *= 1.0 - 0.62 * croise; c += col * vec3( 0.016, 0.0165, 0.019 ) * step( cLis.g, 0.2 ) * smoothstep( 0.0125, 0.004, abs( dC - 0.0045 ) * 3.0 ); hR += col * ( 0.00010 * sin( dC * 5200.0 ) * proche( pr * 1.2 ) - 0.0005 * croise ); // (l'envers du col est de la couleur du col)
 float cE = creux( pX - bE, 0.0014 ) * step( 1.30, pY ), cC = creux( vPose.z + 0.006, 0.0013 ) * step( pY, 1.33 ) * step( 0.11, pX ), pts = 0.55 + 0.45 * smoothstep( 0.35, 0.65, abs( fract( ( pX + pY + vPose.z ) * 330.0 ) - 0.5 ) * 2.0 );
 float cO = creux( pY - 0.9500, 0.0011 ), cS = manche * creux( dM - 0.0115, 0.0011 ), cK = creux( dC - 0.0150, 0.0011 );
 float co = max( max( 0.60 * cE, cC ), max( cO, max( cS, cK ) ) ); c *= 1.0 - ( 0.30 + 0.12 * pts ) * co;
@@ -135,7 +135,7 @@ float modele = 0.42 * smoothstep( 0.075, 0.165, pX ) * ( 1.0 - smoothstep( 1.33,
 // (24/12) les plis : ils partent de l'aisselle vers la poitrine, et de la taille vers le ventre ; pas les mêmes à gauche et à droite
 { vec2 q = vec2( pX, pY ); float g = step( 0.0, vPose.x ), f = 0.0; if ( manche < 0.5 ) {
   f += 0.80 * pli( q, vec2( 0.176, 1.330 ), vec2( 0.082, 1.232 - 0.014 * g ), 0.0095, 0.010 ) + 0.55 * pli( q, vec2( 0.172, 1.286 ), vec2( 0.112 + 0.008 * g, 1.120 ), 0.0105, 0.008 );
-  f += 0.38 * pli( q, vec2( 0.158, 1.108 - 0.046 * g ), vec2( 0.040 + 0.030 * g, 1.066 - 0.022 * g ), 0.0070, -0.007 ) + 0.30 * pli( q, vec2( 0.158, 1.040 + 0.058 * g ), vec2( 0.066 - 0.030 * g, 1.018 + 0.062 * g ), 0.0065, -0.006 ) + 0.22 * pli( q, vec2( 0.160, 1.004 ), vec2( 0.070 - 0.020 * g, 0.990 ), 0.0060, -0.004 );
+  f += 0.14 * pli( q, vec2( 0.158, 1.108 - 0.046 * g ), vec2( 0.040 + 0.030 * g, 1.066 - 0.022 * g ), 0.0070, -0.007 ) + 0.10 * pli( q, vec2( 0.158, 1.040 + 0.058 * g ), vec2( 0.066 - 0.030 * g, 1.018 + 0.062 * g ), 0.0065, -0.006 ) + 0.08 * pli( q, vec2( 0.160, 1.004 ), vec2( 0.070 - 0.020 * g, 0.990 ), 0.0060, -0.004 );
   // (24/12) le maillot est ample : il tombe de la poitrine à l'ourlet en deux longs plis, et tire un peu de l'épaule vers le col
   f += 0.75 * pli( q, vec2( 0.112 + 0.008 * g, 1.215 ), vec2( 0.128 - 0.012 * g, 0.965 ), 0.0085, 0.007 ) + 0.55 * pli( q, vec2( 0.052 - 0.014 * g, 1.150 ), vec2( 0.038 + 0.016 * g, 0.960 ), 0.0090, -0.006 ) + 0.5 * pli( q, vec2( 0.158, 1.392 ), vec2( 0.092, 1.350 - 0.010 * g ), 0.0065, 0.005 );
   } else f += 0.7 * pli( vec2( pX, vPose.z ), vec2( 0.215, 0.030 ), vec2( 0.305, -0.020 - 0.012 * g ), 0.0060, 0.004 ) + 0.6 * pli( vec2( pX, vPose.z ), vec2( 0.225, -0.070 ), vec2( 0.310, -0.040 ), 0.0060, -0.004 );
@@ -351,7 +351,7 @@ function matiere(genre, code, U, { rugueux, tete = false, base = false, double =
     if (jeu && TIENT[genre]) s.fragmentShader = s.fragmentShader.replace('#include <opaque_fragment>', `{ vec3 pl = vec3( 0.30, 0.59, 0.11 ); float lm = dot( outgoingLight, pl ), ld = max( dot( diffuseColor.rgb, pl ), 0.001 ); outgoingLight = mix( outgoingLight, diffuseColor.rgb * lm / ld, ${TIENT[genre]} )${genre === 'peau' || genre === 'cheveux' ? '' : ' * ( 1.0 + 0.16 * smoothstep( 0.25, 0.60, ld ) ) * mix( vec3( 1.0 ), vec3( 1.10, 1.0, 0.78 ), uStade * smoothstep( 0.25, 0.03, ld ) )'}; }\n#include <opaque_fragment>`);
     if (genre === 'yeux') s.fragmentShader = s.fragmentShader.replace('#include <opaque_fragment>', '{ vec3 pl = vec3( 0.30, 0.59, 0.11 ); outgoingLight = mix( outgoingLight, diffuseColor.rgb * dot( outgoingLight, pl ) / max( dot( diffuseColor.rgb, pl ), 0.001 ), 0.85 ); }\n#include <opaque_fragment>');
   };
-  m.customProgramCacheKey = () => `bola-sculpte-v201:${genre}:${tete}:${base}:${visage ? 'v' : ''}${U.uVisage ? 'p' : ''}|${cle}`; return m;
+  m.customProgramCacheKey = () => `bola-sculpte-v203:${genre}:${tete}:${base}:${visage ? 'v' : ''}${U.uVisage ? 'p' : ''}|${cle}`; return m;
 }
 
 /** La distance au bord de l'encolure (m), positive sous le tissu : la même que dans les nuanceurs (LOGO, encolure). */

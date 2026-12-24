@@ -205,7 +205,7 @@ function traitsPoses(A, globe = false, nu = false) {
     if (A.photo && !globe) { const X = Math.abs(p[0]), l = lisse(p[2], 0.070, 0.090) * Math.exp(-((X / 0.024) ** 4 + ((p[1] - 0.0240) / 0.0120) ** 4)); { const li = 0.0235 + 0.0023 * Math.min(1, X / 0.0252) ** 2 + 0.0006; if (p[1] < li) p[1] += (0.0015 + 0.0009 * Math.exp(-(((X - 0.0135) / 0.007) ** 2))) * lisse(li - p[1], 0, 0.0007) * lisse(p[1], 0.0125, 0.0190) * lisse(X, 0.002, 0.011) * lisse(0.0270 - X, 0, 0.006) * lisse(p[2], 0.080, 0.092); } // (passe 13 : les lèvres se touchent jusqu'au coin)
       { const m = lisse(p[2], 0.074, 0.088); p[1] += 0.0020 * m * Math.exp(-((X / 0.0115) ** 2)) * Math.exp(-(((p[1] - 0.0225) / 0.0085) ** 4)) - 0.0024 * m * Math.exp(-(((X - 0.0135) / 0.0070) ** 2)) * Math.exp(-(((p[1] - 0.0165) / 0.0048) ** 2)); } // (24/12, à côté de ses images) la fente presque droite au lieu d'un V, la lèvre du bas large et ronde
      
-      p[1] += (p[1] - 0.0245) * (p[1] > 0.0245 ? 0.10 : -0.16) * l; p[2] += 0.0012 * l; const m = lisse(p[2], 0.050, 0.078) * Math.exp(-((X / 0.036) ** 4 + ((p[1] - 0.0235) / 0.0150) ** 4)); p[0] *= 1 - 0.01 * m; } // (24/12) les lèvres pleines de ses images
+      p[1] += (p[1] - 0.0245) * (p[1] > 0.0245 ? 0.20 : -0.02) * l; p[2] += 0.0018 * l; const m = lisse(p[2], 0.050, 0.078) * Math.exp(-((X / 0.036) ** 4 + ((p[1] - 0.0235) / 0.0150) ** 4)); p[0] *= 1 - 0.01 * m; } // (24/12) les lèvres pleines de ses images
     mesure?.(p); let [x, y, z] = p; const c = lisse(y, -0.075, -0.030); if (!c) return; const s = Math.sign(x), X0 = x, Y0 = y, Z0 = z;
     const boule = (cx, cy, cz, rx, ry, rz) => 1 - lisse(Math.hypot((Math.abs(x) - cx) / rx, (y - cy) / ry, (z - cz) / rz), 0.25, 1);
     let k = boule(0, 0.054, 0.120, 0.027, 0.034, 0.034); x *= 1 + 0.26 * A.nez * k; z += 0.0035 * A.nez * k; y -= 0.0018 * A.nez * k * lisse(0.06 - y, 0, 0.02);      // le nez
@@ -413,6 +413,10 @@ function polir(g, poids, tours = 6, lumiere = 3) {
   const Q = new THREE.BufferAttribute(new Float32Array(n * 3), 3); for (let i = 0; i < n; i++) Q.setXYZ(i, N.getX(meme[i]), N.getY(meme[i]), N.getZ(meme[i]));
   for (let t = 0; t < tours; t++) { passe(P, 0.55); passe(P, -0.57); }
   for (let t = 0; t < lumiere; t++) passe(Q, 0.6);
+  const O = g.attributes.aOmbre; if (O) { // (l'ombre cuite se fond aussi : plus de taches à bord franc sur le flanc)
+    let o = new Float32Array(n); for (let i = 0; i < n; i++) o[i] = O.getX(meme[i]);
+    for (let t = 0; t < lumiere; t++) { const q = o.slice(); for (const [i, v] of L) { let m = 0; for (const j of v) m += o[j]; q[i] = o[i] + (m / v.length - o[i]) * 0.6 * W[i]; } o = q; }
+    for (let i = 0; i < n; i++) if (W[i] > 0) O.setX(i, o[meme[i]]); }
   const F = new Float32Array(n * 3); for (let i = 0; i < n; i++) { const j = meme[i], x = Q.getX(j), y = Q.getY(j), z = Q.getZ(j), l = Math.hypot(x, y, z) || 1; F[i * 3] = x / l; F[i * 3 + 1] = y / l; F[i * 3 + 2] = z / l; if (W[i] > 0 && j !== i) P.setXYZ(i, P.getX(j), P.getY(j), P.getZ(j)); }
   for (let i = 0; i < n; i++) if (W[i] > 0) N.setXYZ(i, F[i * 3], F[i * 3 + 1], F[i * 3 + 2]); // (dans le même format, pour rester d'une pièce avec les jambes)
   return g;
@@ -420,7 +424,7 @@ function polir(g, poids, tours = 6, lumiere = 3) {
 /** Le bras : la pointe du coude, le dos de la main et les doigts. Le maillot : la nuque et les épaules. */
 const POLI_BRAS = (x, y) => { const X = Math.abs(x); return y < 1.2 ? 0 : Math.max(lisse(X, 0.40, 0.44) * lisse(0.54 - X, 0, 0.04), 0.9 * lisse(X, 0.70, 0.74)); };
 const POLI_SHORT = (x, y, z) => 0.9 * lisse(0.01 - z, 0, 0.04) * lisse(y, 0.60, 0.65); // (derrière, le tissu tombe sans bosses)
-const POLI_DOS = (x, y, z) => lisse(y, 1.27, 1.33) * lisse(-0.02 - z, 0, 0.03) * lisse(0.17 - Math.abs(x), 0, 0.04);
+const POLI_DOS = (x, y, z) => { const X = Math.abs(x); return Math.max(lisse(y, 1.27, 1.33) * lisse(-0.02 - z, 0, 0.03) * lisse(0.17 - X, 0, 0.04), 0.75 * lisse(y, 0.965, 1.0) * (1 - lisse(y, 1.26, 1.33)) * lisse(0.24 - X, 0, 0.03)); }; // (et le buste : un tissu calme, comme sur ses images)
 /** (24/12) La jambe, du genou à la chaussure, mesurée sur ses images : le mollet plein, plus en arrière et en dehors, puis une cheville fine. La peau et la chaussette suivent ensemble. */
 const JAMBE = [[0.115, 1], [0.150, 0.90], [0.205, 0.85], [0.260, 0.93], [0.330, 1.06], [0.380, 1.07], [0.440, 1.01], [0.500, 1]];
 function galberJambe(p) {
