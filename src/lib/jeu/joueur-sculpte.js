@@ -70,21 +70,21 @@ float brillantM = 1.0; vec3 c = uPeau; float pr = fwidth( vPose.x ) + fwidth( vP
   c = mix( c, uPeau * 0.10, smoothstep( 0.0, 0.004, li ) * smoothstep( 1.676, 1.684, vPose.y ) );
   c = mix( uPeau, c, smoothstep( 1.500, 1.530, vPose.y ) * smoothstep( -0.105, -0.095, vPose.z ) );
 #else
-  c = mix( c, uPeau * vec3( 0.98, 0.78, 0.71 ), 0.55 * smoothstep( 0.745, 0.86, abs( vPose.x ) ) + 0.35 * creux( vPose.y - 0.515, 0.04 ) * step( vPose.y, 0.8 ) + 0.35 * creux( abs( vPose.x ) - 0.462, 0.025 ) );
+  c = mix( c, uPeau * vec3( 0.98, 0.84, 0.79 ), 0.55 * smoothstep( 0.745, 0.86, abs( vPose.x ) ) + 0.35 * creux( vPose.y - 0.515, 0.04 ) * step( vPose.y, 0.8 ) + 0.35 * creux( abs( vPose.x ) - 0.462, 0.025 ) );
   // (24/12) les mains, là où elles sont sculptées (tools/bola27/modele/corps.py, DOIGTS) : l'ombre entre les doigts, le pli des phalanges, l'ongle
   if ( abs( vPose.x ) > 0.755 && vPose.y > 1.2 ) { float X = abs( vPose.x ), Z = vPose.z, dos = smoothstep( 0.15, 0.6, vNPose.y ), pli = 0.0, ongle = 0.0, bordO = 0.0, fd = smoothstep( 0.783, 0.806, X );
     float entre = max( creux( Z - 0.0015 - 0.06 * ( X - 0.80 ), 0.0030 ), max( creux( Z + 0.0235, 0.0030 ), creux( Z + 0.0468, 0.0028 ) ) ) * fd;
     #define DOIGT( zd, a, b, o ) { float l = smoothstep( 0.0115, 0.0075, abs( Z - zd ) ); pli += l * ( 0.8 * creux( X - a, 0.0016 ) + creux( X - b, 0.0014 ) ); float e = length( vec2( ( X - o ) / 0.0062, ( Z - zd ) / 0.0064 ) ), n = smoothstep( 0.30, 0.55, dot( vNPose, vec3( 0.54 * sign( vPose.x ), 0.84, 0.0 ) ) ); ongle += n * smoothstep( 1.05, 0.90, e ); bordO += n * creux( e - 1.08, 0.16 ); }
     DOIGT( 0.0195, 0.822, 0.849, 0.8680 ) DOIGT( -0.0095, 0.831, 0.861, 0.8820 ) DOIGT( -0.0345, 0.826, 0.853, 0.8720 ) DOIGT( -0.0582, 0.813, 0.834, 0.8490 )
     { float e = length( vec2( ( X - 0.7890 ) / 0.0075, ( vPose.y - 1.3690 ) / 0.0078 ) ), n = smoothstep( 0.40, 0.65, dot( vNPose, normalize( vec3( 0.25 * sign( vPose.x ), 0.50, 0.83 ) ) ) ); ongle += n * smoothstep( 1.05, 0.90, e ); bordO += n * creux( e - 1.08, 0.16 ); }
-    c *= 1.0 - vec3( 0.62, 1.0, 1.06 ) * min( 0.7, 0.55 * entre + 0.30 * pli * dos + 0.34 * bordO + 0.22 * smoothstep( 0.1, -0.7, vNPose.y ) ); c = mix( c, uPeau * vec3( 1.20, 1.10, 1.08 ) + 0.07, 0.90 * clamp( ongle, 0.0, 1.0 ) ); brillantM = mix( 1.0, 0.62, clamp( ongle, 0.0, 1.0 ) );
+    c *= 1.0 - vec3( 0.62, 1.0, 1.06 ) * min( 0.7, 0.55 * entre + 0.30 * pli * dos + 0.16 * bordO + 0.22 * smoothstep( 0.1, -0.7, vNPose.y ) ); c = mix( c, uPeau * vec3( 1.20, 1.10, 1.08 ) + 0.07, 0.90 * clamp( ongle, 0.0, 1.0 ) ); brillantM = mix( 1.0, 0.62, clamp( ongle, 0.0, 1.0 ) );
     c = mix( c, c * vec3( 1.06, 0.88, 0.84 ), dos * creux( X - 0.792, 0.010 ) * 0.7 ); hR -= 0.0010 * entre + 0.0004 * pli * dos + 0.0004 * bordO; }
   // les muscles peints : le sillon du biceps, le pli du coude, le long de l'avant-bras ; le dessous du bras plus sombre
   { float X = abs( vPose.x ), an = atan( vPose.y - 1.419, vPose.z + 0.037 ), br = step( 1.2, vPose.y ), ht = smoothstep( 0.31, 0.34, X ) * smoothstep( 0.455, 0.42, X ), av = smoothstep( 0.465, 0.495, X ) * smoothstep( 0.66, 0.58, X );
     float s = ht * ( 0.20 * creux( an - 1.45, 0.30 ) + 0.22 * creux( an + 1.05, 0.40 ) ) + av * ( 0.18 * creux( an - 1.70 - 1.2 * ( X - 0.52 ), 0.20 ) + 0.16 * creux( an + 0.55, 0.28 ) ) + 0.07 * creux( X - 0.452, 0.010 ) * creux( an - 0.15, 0.8 ) + 0.13 * creux( X - 0.462, 0.026 ) * creux( an - 1.5, 0.5 ) + 0.26 * smoothstep( 0.385, 0.325, X );
     s += 0.30 * smoothstep( 0.25, -0.95, sin( an ) ) + 0.12 * smoothstep( 0.35, -0.9, cos( an ) ); // le dessous, tourné vers le corps quand le bras tombe, et l'arrière
     { float jy = vPose.y, jb = step( jy, 0.9 ), dx = X - mix( 0.129, 0.107, smoothstep( 0.43, 0.72, jy ) ); c *= 1.0 - jb * ( 0.30 * smoothstep( 0.005, -0.050, dx ) + 0.12 * smoothstep( 0.0, -0.05, vPose.z ) + 0.20 * creux( jy - 0.470, 0.016 ) * smoothstep( 0.0, 0.03, vPose.z ) + 0.14 * creux( abs( dx ) - 0.030, 0.008 ) * creux( jy - 0.53, 0.05 ) * smoothstep( 0.0, 0.03, vPose.z ) ) * vec3( 0.70, 1.0, 1.06 ); } // le dedans des jambes, le dessous du genou
-    hR -= 0.0042 * br * s; c *= mix( vec3( 1.0 ), vec3( 0.97, 0.90, 0.84 ), br * smoothstep( 0.30, 0.36, X ) ); c *= 1.0 - br * min( 2.3 * s, 0.60 ) * vec3( 0.80, 1.0, 1.04 ); c *= 1.0 + 0.16 * br * ( ht * creux( an - 0.55, 0.45 ) + av * creux( an - 0.75, 0.40 ) ); } // (24/12) la peau des bras aussi chaude que le visage, le dessus du muscle pris par la lumière
+    hR -= 0.0085 * br * s; c *= mix( vec3( 1.0 ), vec3( 0.96, 0.92, 0.885 ), br * smoothstep( 0.30, 0.36, X ) ); c *= 1.0 - br * min( 2.3 * s, 0.60 ) * vec3( 0.80, 1.0, 1.04 ); c *= 1.0 + 0.24 * br * ( ht * creux( an - 0.55, 0.45 ) + av * creux( an - 0.75, 0.40 ) ); } // (24/12) la peau des bras aussi chaude que le visage, le dessus du muscle pris par la lumière
 #endif
 #ifndef JEU
 c *= 0.94 + 0.12 * grain( vPose * 90.0 ); hR += 0.00007 * ( grain( vPose * 1500.0 ) - 0.5 ) * proche( pr );
@@ -278,7 +278,7 @@ const modele = (genre) => {
   if (genre !== 'peau' && genre !== 'maillot' && genre !== 'short') return '';
   const [ombre, jour] = genre === 'peau' ? ['0.66, 0.565, 0.54', '1.01, 0.965, 0.93'] : genre === 'short' ? ['0.88, 0.89, 0.93', '1.04, 1.04, 1.03'] : ['0.64, 0.665, 0.74', '1.05, 1.05, 1.04'];
   return `vec3 studio = normalize( hautV * 0.80 + vec3( 0.46, 0.0, 0.42 ) ); float cleS = dot( normal, studio ); diffuseColor.rgb *= mix( vec3( ${ombre} ), vec3( ${jour} ), smoothstep( - 0.40, 0.80, cleS ) );`
-    + (genre === 'peau' ? ` diffuseColor.rgb = mix( vec3( dot( diffuseColor.rgb, vec3( 0.30, 0.59, 0.11 ) ) ), diffuseColor.rgb, 0.93 ); totalEmissiveRadiance += diffuseColor.rgb * vec3( 0.95, 0.90, 0.86 ) * 0.08 * pow( clamp( dot( normal, normalize( studio + normalize( vViewPosition ) ) ), 0.0, 1.0 ), 22.0 ); { float bord = 1.0 - clamp( dot( normal, normalize( vViewPosition ) ), 0.0, 1.0 ); totalEmissiveRadiance += ( diffuseColor.rgb * 0.75 + 0.05 ) * vec3( 0.96, 0.98, 1.06 ) * 1.25 * smoothstep( 0.52, 0.92, bord ) * ( 0.35 + 0.65 * smoothstep( - 0.35, 0.45, dot( normal, hautV ) ) ); }` : '');
+    + (genre === 'peau' ? `\n#ifndef TETE\n diffuseColor.rgb *= mix( vec3( 0.68, 0.60, 0.58 ), vec3( 1.06 ), smoothstep( - 0.05, 0.72, cleS + 0.10 * dot( normal, hautV ) ) );\n#endif\n diffuseColor.rgb = mix( vec3( dot( diffuseColor.rgb, vec3( 0.30, 0.59, 0.11 ) ) ), diffuseColor.rgb, 0.86 ); totalEmissiveRadiance += diffuseColor.rgb * vec3( 0.95, 0.90, 0.86 ) * 0.17 * pow( clamp( dot( normal, normalize( studio + normalize( vViewPosition ) ) ), 0.0, 1.0 ), 22.0 ); { float bord = 1.0 - clamp( dot( normal, normalize( vViewPosition ) ), 0.0, 1.0 ); totalEmissiveRadiance += ( diffuseColor.rgb * 0.75 + 0.05 ) * vec3( 0.96, 0.98, 1.06 ) * 1.25 * smoothstep( 0.52, 0.92, bord ) * ( 0.35 + 0.65 * smoothstep( - 0.35, 0.45, dot( normal, hautV ) ) ); }` : '');
 };
 
 function matiere(genre, code, U, { rugueux, tete = false, base = false, double = false, douceur = 0, jeu = false, visage = null }) {
@@ -300,7 +300,7 @@ function matiere(genre, code, U, { rugueux, tete = false, base = false, double =
   ${modele(genre)}
   totalEmissiveRadiance += ( 0.35 * diffuseColor.rgb + vec3( 0.040, 0.046, 0.058 ) ) * ${genre === 'yeux' ? '0.0' : genre === 'cheveux' ? '0.35' : '1.25'} * bordL * bordL * bordL * smoothstep( - 0.35, 0.55, dot( normal, hautV ) + 0.45 * abs( normal.x ) ) * faceDirection; ${genre === 'peau' && base ? 'totalEmissiveRadiance *= 1.0 - sansLisere; ' : ''}}`).replace('#include <roughnessmap_fragment>', 'float roughnessFactor = clamp( roughness * brillant, 0.05, 1.0 );');
   };
-  m.customProgramCacheKey = () => `bola-sculpte-v109:${genre}:${tete}:${base}:${visage ? 'v' : ''}${U.uVisage ? 'p' : ''}|${cle}`; return m;
+  m.customProgramCacheKey = () => `bola-sculpte-v112:${genre}:${tete}:${base}:${visage ? 'v' : ''}${U.uVisage ? 'p' : ''}|${cle}`; return m;
 }
 
 /** La sculpture légère, chargée une fois ; à attendre avant de bâtir un joueur (elle échoue : le modèle d'avant). */

@@ -32,7 +32,7 @@ def bras(P):
         for j in (1, 2): f = union(f, boule(P, np.array(o[j]) + (0, .0014, 0), r[j] * .90), .004)
         if k != 'pouce': tendon = tige(P, (.700, 1.4185, -.036 + (o[0][2] + .036) * .5), np.array(o[0]) + (0, .0035, 0), .0010, .0070); main = union(main, tendon, .012)
         u = np.array(o[3]) - np.array(o[2]); u /= np.linalg.norm(u); h = np.cross((0, 0, 1), u) if k != 'pouce' else np.array((.25, .80, .55)); h /= np.linalg.norm(h); l = np.cross(u, h); q = P - (np.array(o[3]) + h * r[3] * .92 - u * .0005).astype(F); q = np.stack([q @ u.astype(F), q @ h.astype(F), q @ l.astype(F)], 1)
-        f = creuse(f, ellipse(q, (0, .0006, 0), (.0070, .0014, r[3] * .78)), .0004)      # l'ongle, dans son lit
+        if k != 'pouce': f = creuse(f, ellipse(q, (0, .0006, 0), (.0070, .0014, r[3] * .78)), .0004)      # l'ongle, dans son lit, sauf au pouce : un ongle peint, plus net
         main = union(main, f, .0058 if k != 'pouce' else .009)
     return main
 

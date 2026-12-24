@@ -236,7 +236,7 @@ function tomber(p) {
 }
 /** (24/12, passe 12) Le short : chaque jambe se resserre un peu vers l'ourlet, autour de la cuisse. */
 function resserrer(p) {
-  const s = Math.sign(p[0]), X = Math.abs(p[0]), y = p[1], k = 0.11 * lisse(0.84 - y, 0, 0.16), j = jambeX(y);
+  const s = Math.sign(p[0]), X = Math.abs(p[0]), y = p[1], k = 0.11 * lisse(0.84 - y, 0, 0.16) + 0.13 * Math.exp(-(((y - 0.835) / 0.085) ** 2)), j = jambeX(y);
   if (X > j) p[0] = s * (j + (X - j) * (1 - k)); p[2] = -0.012 + (p[2] + 0.012) * (1 - 0.7 * k);
 }
 const DOIGTS_Z = [0.0195, -0.0095, -0.0345, -0.0582]; // l'axe de chaque doigt, bras en croix (corps.py, DOIGTS)
@@ -246,7 +246,7 @@ function athlete(p) {
     const b = 1 - lisse(X, 0.17, 0.32), k = (0.060 * g(y, 1.335, 0.095) - 0.055 * g(y, 1.075, 0.085)) * lisse(y, 0.93, 0.99) * lisse(1.47 - y, 0, 0.05);
     p[0] = s * (X + Math.min(X, 0.17) * k * b); p[2] = -0.02 + (p[2] + 0.02) * (1 + (-0.11 * av * g(y, 1.27, 0.08) + 0.055 * ar * g(y, 1.32, 0.08) + (0.02 * av - 0.045 * ar) * g(y, 1.06, 0.08)) * b * lisse(y, 0.93, 0.99)); }
   if (y > 1.2 && X > 0.24) { // le bras : l'épaule et le biceps, l'avant-bras, le poignet
-    const k = 1 - 0.05 * lisse(X, 0.36, 0.44) * lisse(0.72 - X, 0, 0.06) + 0.05 * g(X, 0.40, 0.05) + 0.08 * g(X, 0.535, 0.060) - 0.04 * g(X, 0.665, 0.030) - 0.07 * lisse(X, 0.700, 0.740); p[1] = 1.417 + (p[1] - 1.417) * k * (1 - (p[1] > 1.417 ? 0.34 : 0.10) * g(X, 0.712, 0.034)); p[2] = -0.037 + (p[2] + 0.037) * k * (1 - (p[2] > -0.037 ? 0.20 : 0.06) * g(X, 0.708, 0.026)); }
+    const k = 1 - 0.05 * lisse(X, 0.36, 0.44) * lisse(0.72 - X, 0, 0.06) + 0.05 * g(X, 0.40, 0.05) + 0.035 * g(X, 0.462, 0.035) + 0.045 * g(X, 0.530, 0.065) - 0.045 * g(X, 0.660, 0.045) - 0.07 * lisse(X, 0.700, 0.740); p[1] = 1.417 + (p[1] - 1.417) * k * (1 - (p[1] > 1.417 ? 0.34 : 0.10) * g(X, 0.712, 0.034)); p[2] = -0.037 + (p[2] + 0.037) * k * (1 - (p[2] > -0.037 ? 0.20 : 0.06) * g(X, 0.708, 0.026)); }
   if (y > 1.2 && X > 0.40 && X < 0.53) p[2] -= 0.0085 * g(X, 0.462, 0.020) * lisse(-0.037 - p[2], 0, 0.030); // la pointe du coude : plié, il ne finit plus en carré
   if (X > 0.795 && y > 1.2) { let c = DOIGTS_Z[0]; for (const d of DOIGTS_Z) if (Math.abs(p[2] - d) < Math.abs(p[2] - c)) c = d; p[2] = c + (p[2] - c) * (1 - 0.14 * lisse(X, 0.800, 0.822)); } // les doigts : plus fins, un jour entre chacun
   if (y < 0.95 && y > 0.6 && X < 0.32) p[2] = -0.012 + (p[2] + 0.012) * (1 - (0.09 + 0.04 * av) * g(y, 0.81, 0.075)); // le bassin : ni ventre ni fesses qui débordent du short
