@@ -134,8 +134,10 @@ function galber(p) {
     const bord = Math.exp(-(((d - 0.006) / 0.0085) ** 2)) * long * cote, sous = lisse(-d, -0.002, 0.016) * (1 - lisse(-d, 0.034, 0.075)) * lisse(Z, -0.046, -0.004) * (1 - lisse(Z, 0.055, 0.075)) * cote;
     const sillon = Math.exp(-(((Z + 0.026) / 0.0120) ** 2)) * lisse(Y, 0.004, 0.020) * (1 - lisse(Y, 0.028, 0.040)) * cote;
     const l2 = lisse(Z, -0.026, -0.006) * (1 - lisse(Z, 0.040, 0.066)) * cote, arcade = Math.exp(-(((Y - 0.0735) / 0.0085) ** 2)) * l2, creux = Math.exp(-(((Y - 0.0440) / 0.0170) ** 2)) * l2, tempeC = Math.exp(-(((Y - 0.1130) / 0.0190) ** 2)) * lisse(Z, -0.012, 0.012) * (1 - lisse(Z, 0.045, 0.066)) * cote;
-    const fin = 0.30 * Math.max(0, X - 0.024) * lisse(0.016 - Y, 0, 0.040) * lisse(Z, -0.012, 0.014); // (vers le menton, elle s'affine sans coin)
+    const fin = 0.17 * Math.max(0, X - 0.030) * lisse(0.016 - Y, 0, 0.040) * lisse(Z, -0.012, 0.014); // (vers le menton, elle s'affine sans coin)
     p[0] += s * (0.0012 * bord - fin - 0.0100 * sous - 0.0018 * sillon + 0.0018 * arcade - 0.0020 * creux - 0.0020 * tempeC); }
+  // (24/12, passe 15, de face) le menton large et plat de ses images, à la place d'un coin
+  { const k = lisse(0.006 - Y, 0, 0.022) * lisse(Y, -0.062, -0.040) * lisse(Z, 0.030, 0.062); p[0] *= 1 + 0.15 * k * (1 - lisse(X, 0.026, 0.050)); }
   // l'arcade avance au-dessus de l'œil, l'orbite se creuse à côté du nez : le regard a une ombre à lui, comme sur ses images
   { const f = lisse(Z, 0.040, 0.062), arc = Math.exp(-(((Y - 0.1010 + 0.10 * Math.max(0, X - 0.034)) / 0.0085) ** 2)) * lisse(X, 0.004, 0.016) * (1 - lisse(X, 0.046, 0.062)) * f, coin = Math.exp(-(((X - 0.0165) / 0.0065) ** 2) - ((Y - 0.0880) / 0.0085) ** 2) * f;
     p[2] += 0.0034 * arc - 0.0030 * coin; }
@@ -169,7 +171,7 @@ function justesse(forme, f) {
   const photo = (i) => { const b = base(i), u = borner(((b[0] - x0) / (x1 - x0)) * (nx - 1), 0, nx - 1.001), v = borner(((b[1] - y0) / (y1 - y0)) * (ny - 1), 0, ny - 1.001), c = u | 0, l = v | 0, g = (m, n, k) => forme[(n * nx + m) * 3 + k]; return b.map((z, k) => z + pas * ((g(c, l, k) * (1 - u + c) + g(c + 1, l, k) * (u - c)) * (1 - v + l) + (g(c, l + 1, k) * (1 - u + c) + g(c + 1, l + 1, k) * (u - c)) * (v - l))); };
   const jeu = (i) => { const p = base(i); f(p); return p; }, yeuxP = loin(photo(33), photo(263)), yeuxJ = loin(jeu(33), jeu(263)), ecart = {};
   for (const k in JUSTE) { const [a, b, pente, mF, mP] = JUSTE[k]; ecart[k] = [(mP + 1.12 * pente * (loin(photo(a), photo(b)) / yeuxP - mF)) * yeuxJ, loin(jeu(a), jeu(b))]; } // (à peine appuyé : 1,12)
-  const large = borner(1.07 * ecart.bouche[0] / ecart.bouche[1], 0.86, 1.24) - 1, monte = borner(ecart.philtre[1] - ecart.philtre[0], -0.005, 0.005), menton = borner(ecart.bas[1] - ecart.bas[0], -0.009, 0.009), fente = borner(jeu(13)[1] - jeu(14)[1] - 0.0009, -0.001, 0.0060);
+  const large = borner(1.02 * ecart.bouche[0] / ecart.bouche[1], 0.86, 1.24) - 1, monte = borner(ecart.philtre[1] - ecart.philtre[0], -0.005, 0.005), menton = borner(ecart.bas[1] - ecart.bas[0], -0.009, 0.009), fente = borner(jeu(13)[1] - jeu(14)[1] - 0.0009, -0.001, 0.0060);
   return (p) => { // p : le point de repos ; rend sa correction
     const X = Math.abs(p[0]), Y = p[1], av = lisse(p[2], 0.040, 0.078), b = av * Math.exp(-((X / 0.046) ** 4)), m = b * lisse(0.0455 - Y, 0, 0.0125) * lisse(Y, -0.012, 0.012), c = lisse(0.012 - Y, 0, 0.030) * lisse(p[2], -0.010, 0.045) * lisse(Y, -0.075, -0.030);
     const l = lisse(0.0238 - Y, 0, 0.0006) * lisse(Y, 0.0060, 0.0190) * Math.exp(-((X / 0.0235) ** 4)) * lisse(p[2], 0.070, 0.088);
@@ -193,7 +195,7 @@ function traitsPoses(A, globe = false, nu = false) {
   return (p) => {
     const touffe = A.photo && !globe && !nu && !A.photo.autreBarbe ? (EPAIS[A.barbe] ?? 0) * (A.photo.longue ? 1.9 : 1) : 0; // la barbe : la mâchoire et le menton s'épaississent, la peinture suit
     if (touffe) { const X = Math.abs(p[0]), t = touffe * lisse(0.046 - p[1], 0, 0.030) * (0.30 * lisse(p[2], 0.0, 0.030) + 0.70 * lisse(p[2], 0.035, 0.080)) * lisse(p[1], -0.055, -0.020) * (1 - Math.exp(-((X / 0.024) ** 2 + ((p[1] - 0.0235) / 0.013) ** 2)));
-      const nx = p[0] * 1.1, nz = p[2] - 0.035, ny = (p[1] - 0.020) * 0.9, L = Math.hypot(nx, ny, nz) || 1; p[0] += (t * nx) / L; p[1] += (t * ny) / L; p[2] += (t * nz) / L; const tombe = A.photo.longue ? 1 : A.barbe === 'pleine' ? 0.42 : 0; if (tombe) { const b = lisse(0.012 - p[1], 0, 0.030) * (A.photo.longue ? lisse(p[2], 0.030, 0.075) : lisse(p[2], 0.006, 0.056)) * lisse(p[1], -0.075, -0.040); p[1] -= 0.026 * b * tombe; if (!A.photo.longue) p[0] *= 1 + 0.16 * b; p[2] += 0.006 * b * tombe; } }
+      const nx = p[0] * 1.1, nz = p[2] - 0.035, ny = (p[1] - 0.020) * 0.9, L = Math.hypot(nx, ny, nz) || 1; p[0] += (t * nx) / L; p[1] += (t * ny) / L; p[2] += (t * nz) / L; const tombe = A.photo.longue ? 1 : A.barbe === 'pleine' ? 0.42 : 0; if (tombe) { const b = lisse(0.012 - p[1], 0, 0.030) * (A.photo.longue ? lisse(p[2], 0.030, 0.075) : lisse(p[2], 0.006, 0.056)) * lisse(p[1], -0.075, -0.040); p[1] -= 0.026 * b * tombe; if (!A.photo.longue) p[0] *= 1 + 0.07 * b; p[2] += 0.006 * b * tombe; } }
     if (A.photo && !globe) { // au repos, l'air vivant de ses images : les coins de la bouche à peine relevés, l'œil un peu plus ouvert
       const X = Math.abs(p[0]), av = lisse(p[2], 0.050, 0.075), coin = Math.exp(-(((X - 0.0290) / 0.0125) ** 2 + ((p[1] - 0.0255) / 0.0115) ** 2)) * av, o = Math.exp(-(((X - 0.0338) / 0.020) ** 2 + ((p[1] - 0.0985) / 0.012) ** 2)) * av;
       sculpter(p, nez); { const k = lisse(-0.014 - p[1], 0, 0.034) * lisse(p[1], -0.120, -0.070) * lisse(0.030 - p[2], -0.03, 0.02); p[0] *= 1 - 0.07 * k; } // le cou plus fin que la mâchoire
@@ -201,11 +203,11 @@ function traitsPoses(A, globe = false, nu = false) {
       // (24/12, à côté de ses images) un sourire léger qui remonte la joue, l'œil plus grand, le nez plus fin, le front moins haut
       const jo = Math.exp(-(((X - 0.044) / 0.016) ** 2 + ((p[1] - 0.056) / 0.014) ** 2)) * av, nz = Math.exp(-((X / 0.026) ** 4 + ((p[1] - 0.058) / 0.026) ** 2)) * av;
       const cote = 1 + 0.18 * air.biais * Math.abs(air.biais) * lisse(X, 0, 0.012) * Math.sign(p[0]), ri = (1 + 0.60 * air.sourire) * cote, tete = Math.exp(-(((X - 0.016) / 0.013) ** 2 + ((p[1] - 0.115) / 0.013) ** 2)) * av, queue = Math.exp(-(((X - 0.045) / 0.015) ** 2 + ((p[1] - 0.118) / 0.013) ** 2)) * av;
-      p[1] += 0.0046 * coin * (0.55 + 0.45 * ri) + 0.0022 * jo * ri - 0.0004 * tete + 0.0008 * queue + (p[1] - 0.0975) * ((p[1] > 0.0975 ? 0.00 : 0.20) + 0.08 * air.oeil) * o + 0.0030 * nz + 0.0026 * air.front * tete + 0.0027 * (air.arc + 0.3 * air.biais * Math.sign(p[0])) * queue; p[0] += Math.sign(p[0]) * (0.0022 * coin + (X - 0.0338) * 0.25 * o) - p[0] * 0.10 * nz; p[2] += 0.0024 * jo - 0.0016 * nz; if (p[1] > 0.122) p[1] -= 0.10 * (p[1] - 0.122) * lisse(p[1], 0.122, 0.15); }
+      p[1] += 0.0046 * coin * (0.55 + 0.45 * ri) + 0.0022 * jo * ri - 0.0004 * tete + 0.0008 * queue + (p[1] - 0.0975) * ((p[1] > 0.0975 ? -0.10 : 0.06) + 0.08 * air.oeil) * o + 0.0030 * nz + 0.0026 * air.front * tete + 0.0027 * (air.arc + 0.3 * air.biais * Math.sign(p[0])) * queue; p[0] += Math.sign(p[0]) * (0.0022 * coin + (X - 0.0338) * 0.15 * o) - p[0] * 0.10 * nz; p[2] += 0.0024 * jo - 0.0016 * nz; if (p[1] > 0.122) p[1] -= 0.10 * (p[1] - 0.122) * lisse(p[1], 0.122, 0.15); }
     if (A.photo && !globe) { const X = Math.abs(p[0]), l = lisse(p[2], 0.070, 0.090) * Math.exp(-((X / 0.024) ** 4 + ((p[1] - 0.0240) / 0.0120) ** 4)); { const li = 0.0235 + 0.0023 * Math.min(1, X / 0.0252) ** 2 + 0.0006; if (p[1] < li) p[1] += (0.0015 + 0.0009 * Math.exp(-(((X - 0.0135) / 0.007) ** 2))) * lisse(li - p[1], 0, 0.0007) * lisse(p[1], 0.0125, 0.0190) * lisse(X, 0.002, 0.011) * lisse(0.0270 - X, 0, 0.006) * lisse(p[2], 0.080, 0.092); } // (passe 13 : les lèvres se touchent jusqu'au coin)
       { const m = lisse(p[2], 0.074, 0.088); p[1] += 0.0020 * m * Math.exp(-((X / 0.0115) ** 2)) * Math.exp(-(((p[1] - 0.0225) / 0.0085) ** 4)) - 0.0024 * m * Math.exp(-(((X - 0.0135) / 0.0070) ** 2)) * Math.exp(-(((p[1] - 0.0165) / 0.0048) ** 2)); } // (24/12, à côté de ses images) la fente presque droite au lieu d'un V, la lèvre du bas large et ronde
      
-      p[1] += (p[1] - 0.0245) * (p[1] > 0.0245 ? 0.10 : -0.16) * l; p[2] += 0.0012 * l; const m = lisse(p[2], 0.050, 0.078) * Math.exp(-((X / 0.036) ** 4 + ((p[1] - 0.0235) / 0.0150) ** 4)); p[0] *= 1 - 0.01 * m; } // (24/12) les lèvres pleines de ses images
+      p[1] += (p[1] - 0.0245) * (p[1] > 0.0245 ? 0.20 : -0.02) * l; p[2] += 0.0018 * l; const m = lisse(p[2], 0.050, 0.078) * Math.exp(-((X / 0.036) ** 4 + ((p[1] - 0.0235) / 0.0150) ** 4)); p[0] *= 1 - 0.01 * m; } // (24/12) les lèvres pleines de ses images
     mesure?.(p); let [x, y, z] = p; const c = lisse(y, -0.075, -0.030); if (!c) return; const s = Math.sign(x), X0 = x, Y0 = y, Z0 = z;
     const boule = (cx, cy, cz, rx, ry, rz) => 1 - lisse(Math.hypot((Math.abs(x) - cx) / rx, (y - cy) / ry, (z - cz) / rz), 0.25, 1);
     let k = boule(0, 0.054, 0.120, 0.027, 0.034, 0.034); x *= 1 + 0.26 * A.nez * k; z += 0.0035 * A.nez * k; y -= 0.0018 * A.nez * k * lisse(0.06 - y, 0, 0.02);      // le nez
@@ -322,6 +324,15 @@ export function teteBola(base, A) {
   });
 }
 
+/** (24/12, à côté de ses images) Le crampon : le bout était plat et long comme un bec. L'avant du pied se bombe, la pointe recule un peu et s'arrondit ; la semelle ne bouge pas. */
+export function chausser(p) {
+  const z = p[2], haut = lisse(p[1], 0.012, 0.050), k = lisse(z, 0.045, 0.105) * (1 - lisse(z, 0.158, 0.180));
+  p[1] += 0.0105 * k * haut;
+  const col = lisse(p[1], 0.070, 0.086) * (1 - lisse(z, 0.004, 0.018)); // (le col se dégage un peu de la chaussette, elle ne le mord plus)
+  if (col > 0) { const x = Math.abs(p[0]) - 0.1461, zz = z + 0.047, r = Math.hypot(x, zz) || 1; p[0] += Math.sign(p[0]) * 0.0042 * col * x / r; p[2] += 0.0042 * col * zz / r; }
+  if (z > 0.09) p[2] = 0.09 + (z - 0.09) * 0.86;
+}
+
 // ── le corps : la carrure, autour des os (pose de liaison, en T) ──
 const EPAULE_X = 0.17, jambeX = (y) => 0.100 + 0.040 * lisse(0.85 - y, 0, 0.5);
 /**
@@ -350,9 +361,9 @@ function resserrer(p) {
 const DOIGTS_Z = [0.0195, -0.0095, -0.0345, -0.0582]; // l'axe de chaque doigt, bras en croix (corps.py, DOIGTS)
 function athlete(p) {
   const s = Math.sign(p[0]), X = Math.abs(p[0]), y = p[1], g = (v, o, l) => Math.exp(-(((v - o) / l) ** 2)), av = lisse(p[2], -0.05, 0.05), ar = 1 - av; // (av : du dos au ventre, sans marche sur la couture)
-  if (y > 0.60 && y <= 0.93 && X < 0.32) p[0] *= 1 - 0.055 * lisse(y, 0.70, 0.93); // (24/12) les hanches suivent la taille : le V de ses images
+  if (y > 0.60 && y <= 0.93 && X < 0.32) p[0] *= 1 - 0.080 * lisse(y, 0.70, 0.93); // (24/12) les hanches suivent la taille : le V de ses images
   if (y > 0.93 && X < 0.32) { // le buste
-    const b = 1 - lisse(X, 0.17, 0.32), k = (0.060 * g(y, 1.335, 0.095) - (0.055 + 0.042 * g(y, 1.10, 0.095)) * lisse(1.27 - y, 0, 0.17)) * lisse(1.47 - y, 0, 0.05);
+    const b = 1 - lisse(X, 0.17, 0.32), k = (0.092 * g(y, 1.335, 0.095) - (0.080 + 0.060 * g(y, 1.09, 0.100)) * lisse(1.27 - y, 0, 0.17)) * lisse(1.47 - y, 0, 0.05);
     p[0] = s * (X + Math.min(X, 0.17) * k * b); p[2] = -0.02 + (p[2] + 0.02) * (1 + (-0.11 * av * g(y, 1.27, 0.08) + 0.055 * ar * g(y, 1.32, 0.08) + (0.02 * av - 0.045 * ar) * g(y, 1.06, 0.08)) * b * lisse(y, 0.93, 0.99)); }
   if (y > 1.2 && X > 0.24) { // le bras : l'épaule et le biceps, l'avant-bras, le poignet
     const k = 1 - 0.05 * lisse(X, 0.36, 0.44) * lisse(0.72 - X, 0, 0.06) + 0.015 * g(X, 0.40, 0.05) + 0.035 * g(X, 0.462, 0.030) + 0.045 * g(X, 0.545, 0.060) + 0.085 * g(X, 0.650, 0.055) + 0.095 * g(X, 0.715, 0.050) - 0.015 * lisse(X, 0.735, 0.775); p[1] = 1.417 + (p[1] - 1.417) * k * (1 - (p[1] > 1.417 ? 0.22 : 0.06) * g(X, 0.712, 0.034)); p[2] = -0.037 + (p[2] + 0.037) * k * (1 - (p[2] > -0.037 ? 0.10 : 0.03) * g(X, 0.708, 0.026)); }
@@ -413,6 +424,10 @@ function polir(g, poids, tours = 6, lumiere = 3) {
   const Q = new THREE.BufferAttribute(new Float32Array(n * 3), 3); for (let i = 0; i < n; i++) Q.setXYZ(i, N.getX(meme[i]), N.getY(meme[i]), N.getZ(meme[i]));
   for (let t = 0; t < tours; t++) { passe(P, 0.55); passe(P, -0.57); }
   for (let t = 0; t < lumiere; t++) passe(Q, 0.6);
+  const O = g.attributes.aOmbre; if (O) { // (l'ombre cuite se fond aussi : plus de taches à bord franc sur le flanc)
+    let o = new Float32Array(n); for (let i = 0; i < n; i++) o[i] = O.getX(meme[i]);
+    for (let t = 0; t < lumiere; t++) { const q = o.slice(); for (const [i, v] of L) { let m = 0; for (const j of v) m += o[j]; q[i] = o[i] + (m / v.length - o[i]) * 0.6 * W[i]; } o = q; }
+    for (let i = 0; i < n; i++) if (W[i] > 0) O.setX(i, o[meme[i]]); }
   const F = new Float32Array(n * 3); for (let i = 0; i < n; i++) { const j = meme[i], x = Q.getX(j), y = Q.getY(j), z = Q.getZ(j), l = Math.hypot(x, y, z) || 1; F[i * 3] = x / l; F[i * 3 + 1] = y / l; F[i * 3 + 2] = z / l; if (W[i] > 0 && j !== i) P.setXYZ(i, P.getX(j), P.getY(j), P.getZ(j)); }
   for (let i = 0; i < n; i++) if (W[i] > 0) N.setXYZ(i, F[i * 3], F[i * 3 + 1], F[i * 3 + 2]); // (dans le même format, pour rester d'une pièce avec les jambes)
   return g;
@@ -420,7 +435,7 @@ function polir(g, poids, tours = 6, lumiere = 3) {
 /** Le bras : la pointe du coude, le dos de la main et les doigts. Le maillot : la nuque et les épaules. */
 const POLI_BRAS = (x, y) => { const X = Math.abs(x); return y < 1.2 ? 0 : Math.max(lisse(X, 0.40, 0.44) * lisse(0.54 - X, 0, 0.04), 0.9 * lisse(X, 0.70, 0.74)); };
 const POLI_SHORT = (x, y, z) => 0.9 * lisse(0.01 - z, 0, 0.04) * lisse(y, 0.60, 0.65); // (derrière, le tissu tombe sans bosses)
-const POLI_DOS = (x, y, z) => lisse(y, 1.27, 1.33) * lisse(-0.02 - z, 0, 0.03) * lisse(0.17 - Math.abs(x), 0, 0.04);
+const POLI_DOS = (x, y, z) => { const X = Math.abs(x); return Math.max(lisse(y, 1.27, 1.33) * lisse(-0.02 - z, 0, 0.03) * lisse(0.17 - X, 0, 0.04), 0.75 * lisse(y, 0.965, 1.0) * (1 - lisse(y, 1.26, 1.33)) * lisse(0.24 - X, 0, 0.03)); }; // (et le buste : un tissu calme, comme sur ses images)
 /** (24/12) La jambe, du genou à la chaussure, mesurée sur ses images : le mollet plein, plus en arrière et en dehors, puis une cheville fine. La peau et la chaussette suivent ensemble. */
 const JAMBE = [[0.115, 1], [0.150, 0.90], [0.205, 0.85], [0.260, 0.93], [0.330, 1.06], [0.380, 1.07], [0.440, 1.01], [0.500, 1]];
 function galberJambe(p) {
@@ -433,7 +448,7 @@ function galberJambe(p) {
 const MONTE = 0.050;
 /** Une pièce du corps ou de la tenue, à la carrure du joueur (neuf tailles, gardées). */
 export function auGabarit(nom, g, carrure) {
-  const c = Math.round(carrure * 4) / 4; if (nom === 'crampons') return g; if (nom === 'bas') return memoire('bas-galbe', 120, () => deformer(g, (p) => { p[1] += MONTE * lisse(p[1], 0.24, 0.412); galberJambe(p); const h = 0.085 * lisse(p[1], 0.41, 0.455), s = p[0] < 0 ? -1 : 1; p[0] += (p[0] - s * 0.1275) * h; p[2] += (p[2] + 0.006) * h + (p[2] > 0 ? 0.0065 * lisse(p[1], 0.42, 0.452) : 0); })); return memoire(`c${nom}${c}`, 120, () => { const f = gabarit(c), d = deformer(g, nom === 'maillot' ? (p) => { serrerCol(p); f(p); tomber(p); } : nom === 'short' ? (p) => { f(p); resserrer(p); } : nom === 'jambe' ? (p) => { f(p); galberJambe(p); } : f); return nom === 'short' ? polir(devantDroit(d), POLI_SHORT, 10, 6) : nom === 'maillot' ? encoler(polir(d, POLI_DOS, 14, 10)) : nom === 'bras' ? polir(d, POLI_BRAS) : d; });
+  const c = Math.round(carrure * 4) / 4; if (nom === 'crampons') return memoire('crampons-galbe', 1, () => polir(deformer(g, chausser), (x, y, z) => lisse(y, 0.058, 0.070) * (1 - lisse(z, 0.004, 0.018)), 16, 8)); if (nom === 'bas') return memoire('bas-galbe', 120, () => polir(deformer(g, (p) => { p[1] += MONTE * lisse(p[1], 0.24, 0.412); galberJambe(p); const h = 0.085 * lisse(p[1], 0.41, 0.455), s = p[0] < 0 ? -1 : 1; p[0] += (p[0] - s * 0.1275) * h; p[2] += (p[2] + 0.006) * h + (p[2] > 0 ? 0.0065 * lisse(p[1], 0.42, 0.452) : 0); }), (x, y) => lisse(y, 0.105, 0.13) * (y > 0.405 ? 1 : 0.4), 10, 5)); return memoire(`c${nom}${c}`, 120, () => { const f = gabarit(c), d = deformer(g, nom === 'maillot' ? (p) => { serrerCol(p); f(p); tomber(p); } : nom === 'short' ? (p) => { f(p); resserrer(p); } : nom === 'jambe' ? (p) => { f(p); galberJambe(p); } : f); return nom === 'short' ? polir(devantDroit(d), POLI_SHORT, 10, 6) : nom === 'maillot' ? encoler(polir(d, POLI_DOS, 14, 10)) : nom === 'bras' ? polir(d, POLI_BRAS) : d; });
 }
 /** De combien les épaules s'écartent (l'os du bras). */
 export const epaules = (carrure) => 1 + (carrure > 0 ? 0.05 : 0.04) * Math.round(carrure * 4) / 4;
