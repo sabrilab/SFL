@@ -117,7 +117,7 @@ function osProches(P, sources) {
   return [r[0].si.slice(r[1] * 4, r[1] * 4 + 4), r[0].sw.slice(r[1] * 4, r[1] * 4 + 4)];
 }
 
-/** Le point le plus loin d'une pièce, vu de l'axe (x0, z0), à la hauteur y, dans la direction (dx, dz) ; −1 : rien par là. */
+/** Le point le plus loin d'une pièce, vu de l'axe (x0, z0), à la hauteur y, dans la direction (dx, dz). Rien par là : le corps a changé, on s'arrête (24/12 : −1, et la veste s'ouvrait en assiette d'un mètre). */
 function rayon(g, x0, z0, y, dx, dz) {
   let m = -1;
   for (let t = 0; t < g.X.length; t += 3) {
@@ -126,6 +126,7 @@ function rayon(g, x0, z0, y, dx, dz) {
     if (S.length < 2) continue; const [p, q] = S, a = p[0] * dz - p[1] * dx, b = q[0] * dz - q[1] * dx; if ((a > 0) === (b > 0)) continue;
     const u = a / (a - b), d = (p[0] + (q[0] - p[0]) * u) * dx + (p[1] + (q[1] - p[1]) * u) * dz; if (d > m) m = d;
   }
+  if (m < 0) throw new Error(`foule : le corps ne passe plus par y = ${y.toFixed(3)} (x0 ${x0.toFixed(3)}, z0 ${z0.toFixed(3)}, vers ${dx.toFixed(2)}, ${dz.toFixed(2)})`);
   return m;
 }
 
@@ -168,8 +169,10 @@ function yeux() {
 // ── ce qu'on lui met : [où, le centre du tour] ; les rayons se lisent sur le corps ──
 /** La manche : [|x|, centre y, centre z] ; le bras y tient avec près d'un centimètre d'aisance. Les deux derniers rangs rentrent : l'épaisseur, puis le dedans, fermé sur le poignet. */
 const EPAULE = 0.300, POIGNET = 0.680, MANCHE = [[0.332, 1.418, -0.031], [0.366, 1.418, -0.034], [0.402, 1.418, -0.037], [0.436, 1.418, -0.040], [0.464, 1.418, -0.041], [0.492, 1.419, -0.040], [0.535, 1.419, -0.039], [0.585, 1.4195, -0.039], [0.640, 1.419, -0.037], [POIGNET, 1.417, -0.033], [POIGNET - 0.002, 1.417, -0.033], [POIGNET - 0.012, 1.417, -0.033]];
+/** Le bas du maillot : la veste et la ceinture se calent dessus (le corps du 23/12 au soir a les jambes plus longues, il est monté de 4 cm). */
+const BAS = J.maillot.P.reduce((m, v, i) => (i % 3 === 1 ? Math.min(m, v) : m), 9);
 /** Le bas de la veste, droit ; puis le dedans, fermé sur la ceinture. */
-const OURLET = 0.965, BASQUE = [0.93, 0.893, 0.896, 0.925];
+const OURLET = BAS + 0.073, BASQUE = [0.038, 0.001, 0.004, 0.033].map((v) => BAS + v);
 /** La jambe du pantalon : [y, centre x, centre z, demi-largeur, demi-profondeur], avec 1 à 2 cm d'aisance. */
 const FOURCHE = 0.668, CUISSE = [
   [0.635, 0.112, 0.006, 0.088, 0.092], [0.59, 0.116, 0.002, 0.082, 0.086], [0.545, 0.121, -0.002, 0.0775, 0.0815], [0.505, 0.126, -0.004, 0.0725, 0.0775], [0.455, 0.129, -0.009, 0.0705, 0.0755],
@@ -190,27 +193,27 @@ function veste(bras) {
         const [x, cy, cz] = MANCHE[r], [, oy, oz] = MANCHE[0], l = Math.hypot(y - oy, z - oz) || 1, dy = (y - oy) / l, dz = (z - oz) / l, t = pas(x, EPAULE, 0.395);
         const R = (t < 1 ? l * (1 - t) : 0) + (rayon(B, cy, cz, c * Math.max(0.325, Math.min(x, 0.676)), dy, dz) + 0.0095 + 0.003 * pas(x, 0.62, 0.68)) * t - Math.max(0, r - MANCHE.length + 3) * 0.007; return [c * x, cy + dy * R, cz + dz * R];
       }, (r, p) => (r > MANCHE.length - 3 ? 0.35 : 0.9 - 0.08 * pas(1.418 - p[1], 0.01, 0.05)), (r) => (r < 1 ? [M].map(couche) : [bras])));
-    } else if (m[1] < 1.1) neufs.push(...prolonger(g, bord, BASQUE.length, ([x, , z], r) => { const l = Math.hypot(x, z) || 1, R = rayon(J.maillot, 0, 0, Math.max(BASQUE[r], 0.9), x / l, z / l) - [0, 0, 0.008, 0.034][r]; return [(x / l) * R, BASQUE[r], (z / l) * R]; }, (r) => (r > 1 ? 0.35 : 0.9), () => [J.maillot]));
+    } else if (m[1] < 1.1) neufs.push(...prolonger(g, bord, BASQUE.length, ([x, , z], r) => { const l = Math.hypot(x, z) || 1, R = rayon(J.maillot, 0, 0, Math.max(BASQUE[r], BAS + 0.008), x / l, z / l) - [0, 0, 0.008, 0.034][r]; return [(x / l) * R, BASQUE[r], (z / l) * R]; }, (r) => (r > 1 ? 0.35 : 0.9), () => [J.maillot]));
     else neufs.push(...prolonger(g, bord, 4, ([x, y, z], r) => { // l'encolure en V se ferme, et monte sur le cou
       const l = Math.hypot(x - x0, z - z0) || 1, dx = (x - x0) / l, dz = (z - z0) / l, haut = 1.512 - 0.030 * pas(dz, -0.2, 0.95), peau = (v) => rayon(H.tete, x0, z0, v, dx, dz);
       const v = r === 0 ? y + (haut - y) * 0.45 : r === 1 ? haut : haut + 0.026 - 0.004 * (r === 3), R = r === 0 ? Math.max(l + (peau(haut) + 0.009 - l) * 0.45, peau(v) + 0.007) : peau(v) + [0, 0.0095, 0.0085, 0.0015][r]; return [x0 + dx * R, v, z0 + dz * R];
     }, (r) => [0.92, 0.72, 0.92, 0.35][r], (r) => (r < 1 ? [entier] : [H.tete])));
   }
   // le buste : droit de la poitrine aux hanches, plus rien des pectoraux ; les manches : un doigt d'aisance
-  return ample(lisser(g, d0, neufs), 5, ([x, y]) => pas(Math.abs(x), 0.655, 0.60) * pas(y, 0.905, 0.945) * (1 - pas(y, 1.435, 1.475) * pas(Math.abs(x), 0.16, 0.12)),
+  return ample(lisser(g, d0, neufs), 5, ([x, y]) => pas(Math.abs(x), 0.655, 0.60) * pas(y, BAS + 0.013, BAS + 0.053) * (1 - pas(y, 1.435, 1.475) * pas(Math.abs(x), 0.16, 0.12)),
     ([x, y, z]) => { const buste = pas(Math.abs(x), 0.235, 0.19); return 0.011 + buste * (0.008 + 0.020 * pas(y, 1.27, 1.12) * (z > -0.02 ? 1 : 0.75)); });
 }
 /** Le pantalon : le short jusqu'à la fourche, et deux jambes droites jusqu'à la chaussure. */
 function pantalon() {
   // (la ceinture passe sous le bas de la veste : plus fine, et coupée juste au-dessus)
-  const g = reduire(bouger(couper(J.short, (x, y) => Math.min(y - FOURCHE, 0.938 - y)), ([x, y, z]) => { const k = 1 - 0.13 * pas(y, 0.850, 0.892); return [x * k, y, z * k]; }), 150, undefined, 60), d0 = g.n, S = [J.jambe, J.bas, couper(J.short, (x, y) => y - 0.6)], neufs = [];
+  const g = reduire(bouger(couper(J.short, (x, y) => Math.min(y - FOURCHE, BAS + 0.046 - y)), ([x, y, z]) => { const k = 1 - 0.13 * pas(y, BAS - 0.042, BAS); return [x * k, y, z * k]; }), 150, undefined, 60), d0 = g.n, S = [J.jambe, J.bas, couper(J.short, (x, y) => y - 0.6)], neufs = [];
   for (const bord of boucles(g)) {
     const m = [0, 1, 2].map((k) => bord.reduce((s, i) => s + g.P[i * 3 + k], 0) / bord.length); if (m[1] > 0.8 || Math.abs(m[0]) < 0.03) continue; const c = Math.sign(m[0]);
     neufs.push(...prolonger(g, bord, CUISSE.length, ([x, , z], r) => {
       const [y, cx, cz, a, b] = CUISSE[r], l = Math.hypot(x - m[0], z - m[2]) || 1, dx = (x - m[0]) / l, dz = (z - m[2]) / l, E = 1 / Math.hypot(dx / a, dz / b), t = pas(y, FOURCHE + 0.02, 0.60), R = l + (E - l) * t; return [m[0] + (c * cx - m[0]) * t + dx * R, y, m[2] + (cz - m[2]) * t + dz * R];
     }, (r, p) => 0.94 - 0.42 * pas(-(p[0] - m[0]) * c, 0.02, 0.07) * pas(p[1], 0.35, 0.7) - 0.12 * pas(p[1], 0.11, 0.05), () => S));
   }
-  return ample(lisser(g, d0, neufs), 2, ([, y]) => pas(y, 0.05, 0.09) * pas(y, 0.885, 0.84), ([, y]) => 0.007 + 0.006 * pas(y, 0.62, 0.42));
+  return ample(lisser(g, d0, neufs), 2, ([, y]) => pas(y, 0.05, 0.09) * pas(y, BAS - 0.007, BAS - 0.052), ([, y]) => 0.007 + 0.006 * pas(y, 0.62, 0.42));
 }
 /**
  * (23/12) Une veste et un pantalon ne sont pas un maillot : le muscle ne se voit plus dessous (les points se lissent entre voisins) et le tissu

@@ -2,8 +2,10 @@
 //   → public/jeu/chars/foule.bin   le corps du spectateur, ses cheveux, ses barbes (sculpter.mjs), sur vingt-deux os
 //   → public/jeu/anims/foule.pak   ce qu'il fait (CLIPS), filmé sur le personnage du jeu : ses attentes, ses joies, et les attitudes
 //                                  dessinées de rendu/gestuelle.js. Brouillé comme les autres (les mouvements viennent de Mixamo).
-// À relancer quand le corps change (joueur.bin, tete.bin, la carrure de joueur-sculpte.js) ou quand on touche à CLIPS ou à FICHES. Le jeu
-// ne lit que ces deux fichiers (src/lib/jeu/rendu/foule.js) : ni corps caché à charger, ni paquet d'animations en plus sur le téléphone.
+// À relancer quand le corps change (joueur.bin, tete.bin, la carrure ou la taille de tête de joueur-sculpte.js) ou quand on touche à CLIPS
+// ou à FICHES, PUIS À REGARDER dans un match à Marcq (?terrain=hippodrome) : le 24/12, un ourlet remonté de 4 cm avait ouvert les vestes en
+// assiette, et une tête réduite sur son os flottait 15 cm au-dessus du col. Le jeu ne lit que ces deux fichiers (src/lib/jeu/rendu/foule.js) :
+// ni corps caché à charger, ni paquet d'animations en plus sur le téléphone.
 //
 // foule.bin : [u32 taille de l'en-tête][JSON { pièce: { n, t, a: [min xyz], b: [étendue xyz] } }], puis par pièce, chaque bloc calé sur 4
 // octets : positions u16×3, normales i8×3, teinte u8×4 (la part de la couleur, /1,6 ; l'ombre), zone u8, os u8×4, poids u8×4, triangles u16×3.
@@ -68,11 +70,11 @@ window.__pretes = async () => {
 /** Le squelette, debout, les mains détendues : ses os dans l'ordre des pièces, et de quoi passer de la pose de liaison à chacun. */
 window.__squelette = (OS) => {
   const debout = P.actions.s_attend; P.mixer.stopAllAction(); debout.reset().play(); debout.time = 2; P.mixer.update(0); P.racine.updateMatrixWorld(true); I.copy(P.racine.matrixWorld).invert(); let B = null; P.corps.traverse((o) => { if (o.isSkinnedMesh && !B) B = o.bindMatrix; });
-  const cle = new Map([...P.rig.bones].map(([k, b]) => [b.obj, k])), sk = P.squelette, R = [];
+  const cle = new Map([...P.rig.bones].map(([k, b]) => [b.obj, k])), sk = P.squelette, R = [], taille = (b) => { mat(0, b); return (e.x + e.y + e.z) / 3; }, ech = taille(sk.bones[0]);
   sk.bones.forEach((b, i) => {
-    mat(0, b); const ech = (e.x + e.y + e.z) / 3; let a = b; while (a && !OS.includes(cle.get(a))) a = a.parent; // (l'os gardé qui le porte)
+    const k = taille(b) / ech; let a = b; while (a && !OS.includes(cle.get(a))) a = a.parent; // (l'os gardé qui le porte)
     const L = new THREE.Matrix4().multiplyMatrices(sk.boneInverses[i], B), l = new THREE.Vector3().setFromMatrixPosition(L).multiplyScalar(ech); // (l'os, rigide et en mètres ; les points, eux, sont agrandis d'autant)
-    R.push({ nom: cle.get(b) ?? b.name, ech, a: a ? OS.indexOf(cle.get(a)) : 0, W: new THREE.Matrix4().compose(p, q, new THREE.Vector3(1, 1, 1)).toArray(), L: L.setPosition(l).toArray() });
+    R.push({ nom: cle.get(b) ?? b.name, ech, k, a: a ? OS.indexOf(cle.get(a)) : 0, W: new THREE.Matrix4().compose(p, q, new THREE.Vector3(1, 1, 1)).toArray(), L: L.setPosition(l).toArray() });
   });
   return R;
 };
@@ -115,8 +117,10 @@ const conj = (q) => [-q[0], -q[1], -q[2], q[3]];
 const PERE = OS.map((n) => ({ hips: -1, spine: 0, spine1: 1, spine2: 2, neck: 3, head: 4, leftshoulder: 3, rightshoulder: 3, leftupleg: 0, rightupleg: 0 })[n] ?? OS.indexOf(n) - 1);
 const de = OS.map((n) => SQ.findIndex((b) => b.nom === n)); if (de.includes(-1)) throw new Error('il manque un os : ' + OS[de.indexOf(-1)]);
 const squelette = OS.map((nom, i) => { const b = SQ[de[i]], a = i ? SQ[de[PERE[i]]] : null; return { nom, pere: PERE[i], t: a ? pt(mul(inv(a.W), b.W), [0, 0, 0]) : [0, 0, 0], iq: quat(b.L), it: b.L.slice(12, 15) }; });
-// (un doigt détendu, collé à sa main : de la pose de liaison à la main, par le doigt)
-const ECH = SQ[0].ech, colle = SQ.map((b) => (b.a === de.indexOf(SQ.indexOf(b)) ? null : mul(inv(SQ[de[b.a]].L), mul(inv(SQ[de[b.a]].W), mul(b.W, b.L)))));
+// (un doigt détendu, collé à sa main : de la pose de liaison à la main, par le doigt. 24/12 : et la tête, que joueur-sculpte.js rapetisse sur
+//  son os (TAILLE_TETE) : ses points se resserrent autour de lui, une fois pour toutes ; sans cela, elle flottait 15 cm au-dessus du col)
+const echelle = (k) => [k, 0, 0, 0, 0, k, 0, 0, 0, 0, k, 0, 0, 0, 0, 1];
+const ECH = SQ[0].ech, colle = SQ.map((b) => { const a = SQ[de[b.a]]; return a === b && Math.abs(b.k - 1) < 1e-4 ? null : mul(inv(a.L), mul(inv(a.W), mul(b.W, mul(echelle(b.k), b.L)))); });
 
 // ── le corps ──
 /** Chaque point d'une pièce suit le doigt qui le tient, puis ne dépend plus que de l'os gardé qui le porte. */
