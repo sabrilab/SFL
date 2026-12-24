@@ -2,7 +2,7 @@
 //
 //   · Il a la balle dans les mains : c'est lui qu'on tient. Le stick le fait marcher dans sa surface, la balle contre lui ; Passe
 //     la lance à la main au partenaire visé, les touches des ballons en l'air et de la frappe la dégagent au pied, loin. Sans rien
-//     pendant une seconde et demie, ou au bout de cinq et demie, il relance tout seul, comme celui de l'IA.
+//     pendant une seconde et demie, ou au bout de quatre, il relance tout seul, comme celui de l'IA.
 //   · L'autre équipe attaque : une touche (l'action « gardien ») le prend en main, ses quatre joueurs de champ défendent seuls. Le
 //     stick le déplace en pas chassés dans sa surface, face à la balle ; lâché, il se replace tout seul sur l'angle. L'action
 //     « plonger », du côté du stick (gardien.js) : la balle est déjà frappée, il part tout de suite, sans temps de réaction ; pas
@@ -26,7 +26,7 @@ export const GARDIEN = {
   v: 3.6, course: 5.4,       // en pas chassés ; au sprint
   marche: 2.1,               // la balle dans les mains
   bord: 0.4, ligne: 0.35,    // il reste à tant du bord de sa surface, et devant sa ligne
-  seul: 1.5, tient: 5.5,     // la balle dans les mains : il relance seul après tant sans rien, ou après tant en tout
+  seul: 1.5, tient: 4,       // la balle dans les mains : il relance seul après tant sans rien, ou après tant en tout
   propose: 12, retire: 14.5, // la touche se montre quand la balle est à moins de tant de son but ; elle s'efface au-delà de tant
   rend: 16.5, rendT: 0.8,    // la balle à plus de tant de son but depuis tant : la main revient à un joueur de champ
   plonge: { attend: 0.22, pousse: 3, x: 1.3, y: 0.55, t: 0.36 }, // plonger avant le tir : l'appel dure tant au plus, à tant de m/s ; parti pour rien, où vont ses mains, en combien de temps

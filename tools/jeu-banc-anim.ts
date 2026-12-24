@@ -491,8 +491,8 @@ function mesurerSorties() {
 }
 
 if (!figuresSeules) {
-// 1) des matchs IA contre IA
-for (let g = 1; g <= (vite ? 2 : 4); g++) {
+// 1) des matchs IA contre IA (24/12 : quatre, et d'autres tant qu'aucun buteur n'a fêté le sien ; tout tenait au hasard d'un but en une minute)
+for (let g = 1; g <= (vite ? 2 : 4) || (g <= 10 && !vus.has('fete')); g++) {
   const M: Any = creerMonde({ graine: 30 + g, duree: 60, humains: [false, false], aides: [0, 0] });
   demarrer(M, { intro: false });
   suivre(M, `match${g}`, 75, null);

@@ -679,7 +679,7 @@ bien fait, au bon moment », « tu m'avais dit sombrero, j'ai jamais vu comment 
   brusques sans raison, 6 par minute (16 avant). Demi-tour en plein sprint, balle au pied : gardée 24 fois sur 24, comme avant. Pied qui passe l'axe
   du corps de plus de 22 cm : 9 % des touches (17 avant), virage à 90° en 0,60 s comme avant. Tacle glissé de face : la balle 40 fois sur 40 (30 avant). Contrôle en l'air où la balle
   passe à travers le corps : 6 sur 301 (43 sur 210 avant).
-- Empreinte de la graine 7 : `918ec048` (`e23163ac` avant l'enroulée plus vive et le vrai piqué, `74b7c33e` avant le gardien de côté et son mur du 24/12 au soir, `c709cd46` avant les coups francs du 24/12 au soir, `860362fc` avant les défenseurs, `bde656f8` avant les fêtes de but).
+- Empreinte de la graine 7 : `ba39c441` (`e913a184` avant les ailiers près de la ligne, `918ec048` avant le gardien seul face à un tireur, `e23163ac` avant l'enroulée plus vive et le vrai piqué, `74b7c33e` avant le gardien de côté et son mur du 24/12 au soir, `c709cd46` avant les coups francs du 24/12 au soir, `860362fc` avant les défenseurs, `bde656f8` avant les fêtes de but).
 
 ## Départs, freinages, changements d'appui, foulée (22/12/2026)
 
@@ -836,18 +836,39 @@ d'où l'on ratait toujours (un appui bref à neuf mètres et 40° : 3 buts sur 1
 partait à 80 km/h : zéro but en cinq cents essais.
 
 - **Le choix** (`sim/tir-choix.js`, l'en-tête fait référence ; `choisirFrappe`, appelé par `frappeAuto`) : pour chaque geste (à ras de terre, enroulée haute ou basse,
-  tendue, en force, piqué) et chaque coin, où la balle passe du gardien, quand, à quelle hauteur, et ce qu'elle a de chances d'entrer (`chances`). Ce que
-  chaque geste perd en route en plein match est appris sur 1 250 frappes tirées au hasard (`CHOIX.perd`). Une fois l'élan pris, le geste ne change plus.
+  tendue, en force, piqué) et chaque coin, où la balle passe du gardien, quand, à quelle hauteur, et ce qu'elle a de chances d'entrer (`chances`). Vérifié
+  sur 364 situations prises dans de vrais matchs, rejouées 14 560 fois : 25 buts sur 100, contre 15 si le geste est tiré au hasard ; un modèle appris sur ces
+  situations ne fait pas mieux. Une fois l'élan pris, le geste ne change plus.
+- **L'enroulée revient de l'extérieur du poteau visé** (`gestes.js`, `lancer`, `dehorsDe`), et du pied dont l'intérieur la fait tourner de ce côté (`frapperAuSol`).
+  Elle tournait selon le côté d'où il tirait : vers le premier poteau, elle partait au large du second et revenait droit sur le gardien (17 buts sur 100, 45
+  maintenant), une fois sur deux du mauvais pied. Sur coup franc, elle contourne toujours le mur. Si l'autre pied est prêt un dixième de seconde avant, il la
+  prend de l'extérieur, la **trivela** (`TRIVELA`) : elle tourne du même côté, et la balle part aussi vite qu'avant (19 images après l'appui en course, 22 au pire).
+  Une enroulée sur vingt en plein match.
+- **La lucarne** : une frappe tendue vers le haut du but, là où ses mains montent en dernier ; c'est avec elle, et l'enroulée, qu'on marque de loin.
 - **Le piqué** (`tracerPique`, `PIQUE`) : par-dessus ses mains là où elles seront, et sous la barre ; l'intégrateur du ballon a le dernier mot. Le jeu ne le tente que
   gardien sorti, sur le porteur, avec la place de retomber derrière lui.
-- **Le coin** (`viserLeCoin`, `JEU.viseeTir`) : au stick, à 42 cm du poteau ; sans viser, de 60 cm (sept mètres) à un mètre (douze) : de loin, choisir son côté paie.
+- **Le coin** (`viserLeCoin`, `JEU.viseeTir`) : au stick, à 42 cm du poteau ; sans viser, de 60 cm (sept mètres) à 84 (douze) : de loin, choisir son côté paie.
 - **La jauge** (`vitesseTir`, `JEU.jaugeTir`) : tenue un quart de seconde, la frappe était plus molle que d'un simple appui. Elle part du tiers de la force. Trop chargée (au-delà de
   94 %), elle part toujours en force et passe au-dessus.
-- **Mesuré**, seul face à lui (niveau 1), de face et de côté, un appui bref sans viser : 80 % de buts à 5,5 et 7 m, 47 % à 8,5 m, 22 % à 10 m, 13 % à 12 m ; en
-  poussant le stick vers un coin, 40 % à 10 m. Trop attendu, à moins d'un mètre de lui, il l'a. En plein match, un tir sur quatre, comme avant : ce qui
+- **Mesuré**, seul face au gardien du 24/12 au soir (il s'étale de tout près, il saute sur un piqué), de face et à 20° : d'un simple appui sans viser, 71 à 78 % de
+  buts à 5,5 et 7 m, 45 à 56 % à 8,5 m, 30 % à 10 m, 35 % à 12 m ; en poussant le stick vers un coin, 54 à 73 % à 10 m ; tenu 0,4 s, 90 % à 8,5 m et 57 % à
+  12 m, mais 15 % à 5,5 m : trop attendu, il est déjà dessus. En plein match (64 matchs, une main simple), 23 tirs sur 100 entrent, 2,0 buts à 2,2 : ce qui
   compte, c'est d'où l'on tire et le défenseur.
 - **Essayé, écarté** : la frappe de la pointe, sans élan, quand un défenseur est sur lui (12 buts sur 100, contre 22 à ras de terre dans les mêmes
   situations : trop molle, le gardien l'attend) ; moins de tirs d'angle fermé pour l'ordinateur (ils entrent autant que les autres).
+
+## Des joueurs qui prennent toute la largeur (24/12/2026, 23 h)
+
+Quand l'attaque était en place depuis quatre secondes, une fois sur quatre elle n'occupait qu'un côté du terrain : l'ailier côté faible se tenait à 5,4 m de
+l'axe, sur neuf mètres jusqu'à la ligne. Les ailiers visent maintenant 7,6 m (côté balle) et 7,2 m (côté faible), le pivot qui s'ouvre 6,4 m (`sim/tactique.js`,
+`placePoste` ; pareil en 3-1). Mesuré sur 24 matchs avec une main simple, attaque en place depuis quatre secondes : les deux côtés occupés 77 fois sur 100, contre 70 ;
+largeur 12,4 m au lieu de 11,7 ; passes reçues 86 à 90 %, comme avant ; pas plus de sorties ; 3,4 buts par match entre joueurs de l'ordinateur sur 56 matchs, contre 3,0 (l'écart est de l'ordre du hasard).
+
+- **Le 2-2 est un carré** : quand le dernier de l'équipe avait la balle, l'autre défenseur passait derrière lui, du même côté, et les deux attaquants jouaient à
+  3 et 4,6 m de l'axe : on ne le distinguait plus du 1-1-2 (0,10 m d'écart sur 72 matchs). Il reste maintenant de son côté, à sa hauteur (`_postes[e].derriere`), et
+  les deux de devant tiennent leur couloir près de la ligne tant que personne ne centre (`tientCote`, `sim/ia.js`) : 0,42 m d'écart.
+- **Le banc** des frappes et de la largeur : `npx tsx tools/jeu-banc-frappes.ts` (60 s). Seul face au gardien à trois distances, la frappe trop chargée, l'effet de
+  l'enroulée (elle revient de l'extérieur du poteau visé, et le pied qu'on voit lui donne bien cet effet), le délai de l'appui à la balle, les deux côtés occupés.
 
 ## Les contrôles de balle, dessinés à la main (22/12/2026)
 
@@ -985,6 +1006,14 @@ plus naturel ». Avant, une capture se jouait telle quelle : la même longue dé
   son nouveau chemin. Avant, à plus de 75 cm de lui, il ne bougeait pas une fois sur trois.
 - **De côté** (24/12, `surAngle`, `BORD`) : sur la bissectrice, et il sort moins quand elle l'emmènerait loin de son poteau. Avant, un porteur seul à 45° et
   sept mètres le trouvait devant le second poteau : le premier était ouvert, 85 buts sur 100.
+- **Seul face à lui, tout près** (24/12 au soir, `sim/gardien.js`). Sur une frappe de trois mètres, il n'a pas le temps de voir : à l'instant où l'autre arme, il
+  s'étale, bras et jambes en croix, un peu moins d'une fois sur deux (`barrer`, `BARRAGE.part`, le réglage de force de près), jamais sur une passe ni tenu par un humain.
+  Sinon, elle l'a déjà passé : une jambe part, il ne plonge plus derrière elle (`passee`). Un piqué : il se tourne, court vers son but et la cueille s'il est
+  dessous, saute la chasser d'une main s'il est à portée, court sans se jeter s'il est trop loin (`parDessus`, `reculer`, `RECUL`) ; son bassin reste devant sa ligne
+  (`borne`, sinon il finissait à travers le filet). Un appui bref entre 5 et 11 m : 51 % de buts (54 sans tout cela) ; en match entier au téléphone, 25 %
+  des frappes entrent (64 matchs, 26 à 27 avant).
+- **Un porteur dos au but, à un pas** (24/12 au soir) : il se couchait à travers ses talons. Il le gêne d'un appui sur l'autre, entre lui et le but, puis le
+  contourne du côté de la balle (`gener`, `GENE`), jamais plus haut que 3,2 m ; il ne va dans les pieds que si la balle se montre (`cachee`, `SORTIE`).
 - **Son mur** (24/12, `sim/mur.js`, `placerGardienMur` ; humeur `mur` de `rendu/gardien-humeurs.js`) : sur un coup franc, il va au poteau que le mur couvre, pousse
   ses deux joueurs d'un bras en criant, la main en porte-voix, les arrête de la paume, puis recule de son côté. On l'attend (`murEnPlace`).
 - **Le tir d'un humain sans viser** (24/12, `sim/gestes.js`, `viserLeCoin` ; `JEU.viseeTir`, `coin`, `stick`) : il cherche le coin que le gardien laisse
@@ -998,7 +1027,7 @@ plus naturel ». Avant, une capture se jouait telle quelle : la même longue dé
   (le poing, l'ordre à la défense, les mains sur les hanches ou la tête, les bras en l'air) ; elles se coupent dès que la balle revient.
 - **Vérifier** : `npx tsx tools/jeu-banc-gardien.ts` (420 frappes : ce qu'il arrête, d'où, par quel geste ; gants à moins de 30 cm de la balle),
   `npx tsx tools/jeu-banc-gestes.ts --gardien` ; à l'écran, `?banc` puis `__bolaJeu._test.scenario('gHaut')` (`sim/scenarios-gardien.js` :
-  gHaut, gBas, gFace, gRas, gReflexe, gMilieu, gLucarne, gPlacement, gDuel, gCentre, gDouble).
+  gHaut, gBas, gFace, gRas, gReflexe, gMilieu, gLucarne, gPlacement, gDuel, gCentre, gDouble, gPique, gRecul, gBarrage, gDos).
 
 ## Se comprendre, le ballon, la fête du but, la vie sans ballon (23/12/2026)
 

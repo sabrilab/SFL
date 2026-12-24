@@ -19,7 +19,38 @@ export const tirDe = (balleA, { x, z, vx, vy, p = 0.42, type = 'frappe', gx = 0,
   },
 });
 
+/** (24/12) Un humain file seul au but et frappe d'un appui de h s quand la balle est à D m de la ligne ; le jeu choisit le geste (tir-choix.js). */
+export const seulVers = (balleA, { x, z, D, h = 0.1, graine }) => ({
+  graine, presents: [4, 5], pas: 520,
+  creer(M) {
+    M.humains = [true, false]; M.aides = [1, 0]; M.controleFixe = [4, null];
+    const c = Math.atan2(-x, -15 - z), ux = sin(c), uz = cos(c), b = M.balle;
+    poser(M.joueurs[4], x, z, c, ux * 5, uz * 5); balleA(M, x + ux * 0.5, z + uz * 0.5, ux * 5, uz * 5, 4); poser(M.joueurs[5], 0.15 * x, -14.4, 0);
+    let t0 = null;
+    return {
+      entrees(m) {
+        const part = t0 == null && b.p.z < -15 + D; if (part) t0 = m.t;
+        const p = t0 == null ? 0 : m.t - t0, va = t0 == null || p < 0.5;
+        return [int(va ? ux : 0, va ? uz : 0, va ? 1 : 0, 0, { action: part ? { type: 'frappe', charge: true, humain: true, x: 1.15 * ux } : null, viseX: 1.15 * ux, tenir: t0 != null && p < h, puissance: Math.min(1, Math.min(p, h) / 0.9), bref: h < 0.15, stickHumain: 1 }), null];
+      },
+    };
+  },
+});
+
 export const scenesGardien = (balleA) => ({
+  // (24/12) seul face à lui : par-dessus lui étalé (il se relève et court), par-dessus lui debout (il recule et la cueille), de trois mètres (il s'étale) ; et
+  // un porteur qui lui tourne le dos
+  gPique: seulVers(balleA, { x: 1.2, z: -5.4, D: 5.5, graine: 2 }),
+  gRecul: seulVers(balleA, { x: 1.4, z: -5, D: 5.5, graine: 1 }),
+  gBarrage: seulVers(balleA, { x: -1, z: -4, D: 6.6, graine: 3 }),
+  gDos: {
+    graine: 7, presents: [4, 5], pas: 480,
+    creer(M) {
+      M.humains = [true, false]; M.aides = [1, 0]; M.controleFixe = [4, null];
+      poser(M.joueurs[4], 0.4, -11.4, 0); balleA(M, 0.4, -10.98, 0, 0, 4); poser(M.joueurs[5], 0.2, -13.6, 0);
+      return { entrees: () => [int(0, 0, 0), null] };
+    },
+  },
   gHaut: tirDe(balleA, { x: 0.3, z: -3.4, vx: 0.86, vy: 1.35, p: 0.46 }),
   gBas: tirDe(balleA, { x: 0.2, z: -4.4, vx: -0.8, vy: 0.2, p: 0.36 }),
   gFace: tirDe(balleA, { x: 0.4, z: -4.6, vx: 0.08, vy: 1.05, p: 0.45 }),

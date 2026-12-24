@@ -223,7 +223,7 @@ const V = { images: 0, clins: 0, ferme: new Map<Any, boolean>(), yeux: [] as num
 {
   const place = (P: Any, n: string) => { const w = P.os[n].matrixWorld.elements; return [w[12], w[13], w[14]]; }; const mains: { la: number; av: number; ht: number; dit: string }[] = [], axes: number[] = [];
   const dansLeVide = (q: { av: number; ht: number }) => q.av > 0.02 || q.av < -0.24 || q.ht < -0.12 || q.ht > 0.24; // (ni sur leur dos, ni sur leur nuque)
-  const fete = { cri: 1, sourire: 1, battu: -1, vus: 0 }; // le cri le plus faible des buteurs, leur sourire le plus faible une fois partis, le visage le moins triste des battus
+  const fete = { cris: [] as number[], sourire: 1, battu: -1, vus: 0 }; // le cri de chaque buteur, leur sourire le plus faible une fois partis, le visage le moins triste des battus
   // (24/12 : deux buts par geste ; sur un seul, tout tenait à qui venait l'entourer)
   for (const [nom, graine] of [['poing', 41], ['bras', 41], ['poing', 42], ['bras', 42]] as [string, number][]) {
     const m = creerMonde({ graine, humains: [false, false], duree: 180 }); m.feteVoulue = nom; demarrer(m, { intro: false });
@@ -250,11 +250,13 @@ const V = { images: 0, clins: 0, ferme: new Map<Any, boolean>(), yeux: [] as num
       // (24/12 : à trois autour de lui, sa main est à moins de 45 cm de deux d'entre eux, dans le dos d'un seul : c'est celui-là qu'elle tient)
       for (const P of pres) if (P.length) mains.push(P.find((q) => !dansLeVide(q)) ?? P.reduce((p, q) => (H(q.la, q.av) < H(p.la, p.av) ? q : p)));
     });
-    fete.cri = Math.min(fete.cri, cri);
+    fete.cris.push(cri);
   }
   const vide = mains.filter(dansLeVide), axe = axes.sort((a, b) => a - b)[axes.length >> 1];
   verifier("L'accolade du but", mains.length >= 10 && vide.length / mains.length <= 0.1 && axe < 0.58, `${mains.length} poignets du buteur relevés sur ses partenaires, ${vide.length} hors de leur dos ou de leur nuque (un sur dix au plus) ; les corps à ${cm(axe)} cm d'axe en axe (58 au plus ; avant, 22 poignets sur 35 dans le vide, à 66 cm)`);
-  verifier('Le visage du but', fete.vus === 4 && fete.cri > 0.2 && fete.sourire > 0.25 && fete.battu < 0.1, `${fete.vus} buteurs : la mâchoire ouverte de ${(fete.cri / DEG).toFixed(0)}° au moins quand ils crient (11° au moins), jamais sans sourire (${fete.sourire.toFixed(2)}, 0,25 au moins) ; celui qui l'encaisse ne sourit pas (${fete.battu.toFixed(2)}, 0,10 au plus)`);
+  // (24/12 : ses cris sont tirés au sort, rendu/visage.js, joie ; un sur quatre peut être coupé court, aucun ne garde la bouche fermée)
+  fete.cris.sort((a, b) => a - b);
+  verifier('Le visage du but', fete.vus === 4 && fete.cris[1] > 0.2 && fete.cris[0] > 0.1 && fete.sourire > 0.25 && fete.battu < 0.1, `${fete.vus} buteurs : la mâchoire ouverte de ${fete.cris.map((c) => (c / DEG).toFixed(0)).join(', ')}° quand ils crient (11° au moins, sauf un), jamais sans sourire (${fete.sourire.toFixed(2)}, 0,25 au moins) ; celui qui l'encaisse ne sourit pas (${fete.battu.toFixed(2)}, 0,10 au plus)`);
   if (detail) for (const q of vide.slice(0, 8)) console.log(`       ${q.dit} : à sa gauche ${cm(q.la)}, devant ${cm(q.av)}, haut ${cm(q.ht)}`);
 }
 

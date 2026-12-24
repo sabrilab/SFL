@@ -1146,7 +1146,7 @@ function attaque(m, j, it, cx, cz, vmax, p) {
   // marquée de près (à moins de 2,2 m) se démarque où elle peut
   // (22/12) en 2-2, le second défenseur tient sa ligne comme le fixo : ses appels vers l'avant défaisaient le carré
   const soutien = tientLigne(m, j);
-  const ala = !soutien && (poste === 'aileBalle' || poste === 'aileFaible') && p && p.e === j.e && adversaireProche(m, j).d > 2.2;
+  const ala = !soutien && tientCote(m, j) && p && p.e === j.e && adversaireProche(m, j).d > 2.2;
   const a = appel(m, j, cx, cz, p, soutien, ala);
   j.intention = soutien ? 'soutien' : poste === 'aileBalle' ? 'ecartement' : poste === 'pivot' ? 'pivot' : 'diagonale';
   if (!a) return { cx, cz, vmax };
@@ -1156,6 +1156,8 @@ function attaque(m, j, it, cx, cz, vmax, p) {
   return { cx: a.x, cz: a.z, vmax: phase === 'transOff' ? 7.0 : tete ? 6.2 : 5.4 };
 }
 const b0 = (m) => m.balle;
+/** Il garde son côté du terrain : les ailiers, et en 2-2 les deux attaquants. */
+const tientCote = (m, j) => j.poste === 'aileBalle' || j.poste === 'aileFaible' || (j.poste === 'pivot' && m.tactique?.[j.e]?.dispositif === 'carre');
 /** Il reste derrière la balle : le fixo, et en 2-2 l'autre défenseur. */
 const tientLigne = (m, j) => j.poste === 'fixo' || (j.poste === 'aileBalle' && m.tactique?.[j.e]?.dispositif === 'carre');
 
@@ -1181,7 +1183,7 @@ function appelProfondeur(m, j, p, phase) {
   j.profRepos = m.t + 0.6;
   if (m.rng.collectif.u() > 0.3 * styleDe(m, e).profondeur * j.k.aime.appeler) return null;
   // (correctifs #32, D7 : une ala libre fait son appel dans son couloir ; le pivot, ou une ala marquée, vers l'axe)
-  const x = (j.poste === 'aileBalle' || j.poste === 'aileFaible') && adversaireProche(m, j).d > 2.2 ? clamp(j.p.x, -6.5, 6.5) : clamp(j.p.x * 0.7, -6.5, 6.5);
+  const x = tientCote(m, j) && adversaireProche(m, j).d > 2.2 ? clamp(j.p.x, -6.5, 6.5) : clamp(j.p.x * 0.7, -6.5, 6.5);
   j.prof = { x, z: zDe(e, cible), t: m.t + 1.6 };
   m.stats.profondeurs = (m.stats.profondeurs ?? 0) + 1;
   m.ev('appel', { j: j.i, x, z: j.prof.z, profondeur: true });
