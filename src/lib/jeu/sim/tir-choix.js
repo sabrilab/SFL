@@ -17,9 +17,10 @@
 // frappe prise au hasard y marque 15 fois sur 100 ; celle que ce calcul choisit, 25. Un modèle appris sur ces situations (le défenseur, l'angle,
 // la distance) ne fait pas mieux.
 //
-// Mesuré (gardien de niveau 1, un appui bref, sans viser) : 71 à 83 % de buts seul à 5,5 et 7 m, 38 à 54 % à 8,5 m, 17 à 29 % à 10 m, 13 % à 12 m,
-// de face comme de côté ; en choisissant son côté au stick, moitié plus à 10 m. En plein match, le geste compte bien moins que
-// l'endroit et le défenseur : un tir sur quatre entre, comme avant.
+// Mesuré, seul face au gardien d'aujourd'hui, qui s'étale de tout près et saute sur un piqué (niveau 1, de face et à 20°) : d'un simple appui sans viser,
+// 71 à 78 % de buts à 5,5 et 7 m, 45 à 56 % à 8,5 m, 30 % à 10 m, 35 % à 12 m ; en choisissant son côté au stick, 54 à 73 % à 10 m ; en tenant quatre
+// dixièmes de seconde de plus, 90 % à 8,5 m et 57 % à 12 m, mais 15 % de tout près : il est déjà sur elle. En plein match, le geste compte bien
+// moins que l'endroit et le défenseur : un tir sur quatre entre, comme avant.
 //
 // Pur : ni three, ni DOM ; les maths de maths.js (le jeu en ligne).
 import { BALLON, BUT_DL, CORPS, G, JEU, butDe } from './constantes.js';

@@ -165,8 +165,8 @@ const AUTRES = {
   },
   trois: {
     fixo: (s, x, a) => [clamp(x * 0.2, -2.5, 2.5), clamp(a - 6, -10.5, 1)],
-    aileBalle: (s, x, a) => [s * 7.2, clamp(a - 0.5, -8, 8)],
-    aileFaible: (s, x, a) => [-s * 6.2, clamp(a - 2.5, -9, 5.5)],
+    aileBalle: (s, x, a) => [s * 7.6, clamp(a - 0.5, -8, 8)],
+    aileFaible: (s, x, a) => [-s * 7, clamp(a - 2.5, -9, 5.5)],
     pivot: (s, x, a, k, f) => [clamp(-x * 0.25 * (1 - k) - s * k * (2.8 - 1.8 * f), -4, 4), clamp(a + 8, 4.5, 11.5)],
   },
   deux: {
@@ -179,7 +179,7 @@ const AUTRES = {
 /**
  * La place d'un poste d'attaque de l'équipe e (repère du jeu), pour la balle en (xB, aB) : le losange 1-2-1 qui suit la
  * balle. Le fixo 6,5 m derrière la balle, du côté de la balle (la passe en retrait, l'équilibre) ; l'ala côté balle
- * le long du panneau (x = ± 7,2 m), un peu devant la balle ; l'ala côté faible plus rentré, qui attaque le second
+ * le long de la ligne (x = ± 7,6 m), un peu devant la balle ; l'ala côté faible plus rentré, qui attaque le second
  * poteau quand la balle approche du but ; le pivot 6,5 m devant la balle, entre +4,5 et +11,5 m (le second point de
  * pénalty du futsal, à l'échelle), légèrement à l'opposé de la balle ; près du but, il s'écarte côté faible, ou attaque
  * le second poteau si la balle est sur un côté.
@@ -196,14 +196,16 @@ export function placePoste(m, e, poste, xB, aB, out = { x: 0, z: 0 }) {
     // (près du but, il s'écarte de l'axe d'un porteur central, côté faible : il ouvre l'angle de passe et l'espace de la
     // frappe ; le porteur sur un côté, il attaque le second poteau, pour le centre)
     const k = clamp((aB - 4) / 4, 0, 1), flanc = clamp((Math.abs(xB) - 2.5) / 2.5, 0, 1);
-    a = clamp(aB + 6.5, 4.5, 11.5) + k * flanc; x = m._postes?.[e].ouvre ? s * 5.6 : clamp(-xB * 0.25 * (1 - k) - s * k * (2.8 - 1.8 * flanc), -4, 4);
+    a = clamp(aB + 6.5, 4.5, 11.5) + k * flanc; x = m._postes?.[e].ouvre ? s * 6.4 : clamp(-xB * 0.25 * (1 - k) - s * k * (2.8 - 1.8 * flanc), -4, 4);
   }
-  else if (poste === 'aileBalle') { a = clamp(aB + 2, -7, 10.5); x = s * 7.2; }
+  else if (poste === 'aileBalle') { a = clamp(aB + 2, -7, 10.5); x = s * 7.6; }
   else {
     // (correctifs #32, D7 du contrôle du jeu : l'ala côté faible garde la largeur, à 4,8 m au moins de l'axe, même près
     // du but ; avant, il rentrait à 2,8 m et l'attaque n'avait plus qu'un côté : la forme 1-2-1 tenait 6 à 28 % du temps)
+    // (24/12, au soir) à 7,2 m de l'axe, à moins de deux mètres de la ligne : il en était à 5,4, et une fois sur quatre l'attaque en place n'occupait
+    // qu'un côté du terrain
     const k = clamp((aB - 4) / 5, 0, 1);
-    a = clamp(aB + 3.5, -5, 10) * (1 - k) + 11 * k; x = -s * (5.6 - 0.8 * k);
+    a = clamp(aB + 3.5, -5, 10) * (1 - k) + 11 * k; x = -s * (7.2 - k);
   }
   out.x = x; out.z = zDe(e, a);
   return out;
