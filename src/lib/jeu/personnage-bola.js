@@ -142,7 +142,7 @@ function justesse(forme, f) {
   const photo = (i) => { const b = base(i), u = borner(((b[0] - x0) / (x1 - x0)) * (nx - 1), 0, nx - 1.001), v = borner(((b[1] - y0) / (y1 - y0)) * (ny - 1), 0, ny - 1.001), c = u | 0, l = v | 0, g = (m, n, k) => forme[(n * nx + m) * 3 + k]; return b.map((z, k) => z + pas * ((g(c, l, k) * (1 - u + c) + g(c + 1, l, k) * (u - c)) * (1 - v + l) + (g(c, l + 1, k) * (1 - u + c) + g(c + 1, l + 1, k) * (u - c)) * (v - l))); };
   const jeu = (i) => { const p = base(i); f(p); return p; }, yeuxP = loin(photo(33), photo(263)), yeuxJ = loin(jeu(33), jeu(263)), ecart = {};
   for (const k in JUSTE) { const [a, b, pente, mF, mP] = JUSTE[k]; ecart[k] = [(mP + 1.12 * pente * (loin(photo(a), photo(b)) / yeuxP - mF)) * yeuxJ, loin(jeu(a), jeu(b))]; } // (à peine appuyé : 1,12)
-  const large = borner(ecart.bouche[0] / ecart.bouche[1], 0.80, 1.18) - 1, monte = borner(ecart.philtre[1] - ecart.philtre[0], -0.005, 0.005), menton = borner(ecart.bas[1] - ecart.bas[0], -0.009, 0.009), fente = borner(jeu(13)[1] - jeu(14)[1] - 0.0009, -0.001, 0.0045);
+  const large = borner(ecart.bouche[0] / ecart.bouche[1], 0.80, 1.18) - 1, monte = borner(ecart.philtre[1] - ecart.philtre[0], -0.005, 0.005), menton = borner(ecart.bas[1] - ecart.bas[0], -0.009, 0.009), fente = borner(jeu(13)[1] - jeu(14)[1] - 0.0009, -0.001, 0.0060);
   return (p) => { // p : le point de repos ; rend sa correction
     const X = Math.abs(p[0]), Y = p[1], av = lisse(p[2], 0.040, 0.078), b = av * Math.exp(-((X / 0.046) ** 4)), m = b * lisse(0.0455 - Y, 0, 0.0125) * lisse(Y, -0.012, 0.012), c = lisse(0.012 - Y, 0, 0.030) * lisse(p[2], -0.010, 0.045) * lisse(Y, -0.075, -0.030);
     const l = lisse(0.0238 - Y, 0, 0.0006) * lisse(Y, 0.0060, 0.0190) * Math.exp(-((X / 0.0235) ** 4)) * lisse(p[2], 0.070, 0.088);
@@ -241,11 +241,14 @@ function joueLisse(g) {
   return g;
 }
 export function teteBola(base, A) {
-  return memoire('t' + JSON.stringify([A.forme, A.joues, A.machoire, A.menton, A.nez, A.sourcils, A.levres, A.bouche, A.regard, A.oreilles, A.cheveux, A.barbe, A.lunettes, A.photo?.forme ?? A.portrait, A.photo?.haut, A.photo?.longue]), 60, () => {
+  return memoire('t' + JSON.stringify([A.forme, A.joues, A.machoire, A.menton, A.nez, A.sourcils, A.levres, A.bouche, A.regard, A.oreilles, A.cheveux, A.barbe, A.lunettes, A.photo?.forme ?? A.portrait, A.photo?.haut, A.photo?.longue, A.photo?.sourcils]), 60, () => {
     const t = traits(A), dans = (f) => (p) => { p[0] /= ECHELLE; p[1] = (p[1] - HAUT) / ECHELLE; p[2] = (p[2] - AVANT) / ECHELLE; f(p); p[0] *= ECHELLE; p[1] = p[1] * ECHELLE + HAUT; p[2] = p[2] * ECHELLE + AVANT; };
     const poser = (g, f = t) => repos(g, deformer(g, dans(f))), souder = (L) => (L.length > 1 ? mergeGeometries(L) : L[0]);
     // (24/12, à côté de ses images) les sourcils : épais, taillés, bas près du nez, cassés aux deux tiers, la queue fine. La bande du kit est redessinée, colonne par colonne.
-    const S = base.sourcils, B = 14, bas = Array(B).fill(9), haut = Array(B).fill(-9), col = (x) => Math.min(B - 1, Math.max(0, ((Math.abs(x) - 0.010) / 0.052) * B - 0.5)), gros = 1 + (A.sourcils >= 0 ? 0.42 : 0.30) * (A.sourcils - 0.2);
+    const S = base.sourcils, B = 14, bas = Array(B).fill(9), haut = Array(B).fill(-9), col = (x) => Math.min(B - 1, Math.max(0, ((Math.abs(x) - 0.010) / 0.052) * B - 0.5)), lu = A.photo?.sourcils, gros = 1 + (lu ? 0.24 : A.sourcils >= 0 ? 0.42 : 0.30) * (A.sourcils - 0.2);
+    // (24/12) la forme du sourcil de chacun, lue sur sa photo (sourcilsDe) : fin ou fourni, plein ou léger près du nez, plat ou en arc
+    const long = (l, u) => { const T = [0.12, 0.3, 0.5, 0.7]; if (u <= T[0]) return l[0]; for (let i = 1; i < 4; i++) if (u <= T[i]) return l[i - 1] + (l[i] - l[i - 1]) * lisse(u, T[i - 1], T[i]); return l[3]; };
+    const fourni = lu?.slice(0, 4).map((v, i) => Math.max(i ? 0.54 : 0.64, Math.min(1.30, (v / 100) ** 0.75))), creux = lu ? lu.slice(4).reduce((s, v) => s + v / 4, 0) : 0, arc = lu?.slice(4).map((v) => 0.00006 * Math.max(-14, Math.min(14, v - creux)));
     for (let i = 0; i < S.attributes.position.count; i++) { const b = Math.round(col(S.attributes.position.getX(i) / ECHELLE)), y = (S.attributes.position.getY(i) - HAUT) / ECHELLE; bas[b] = Math.min(bas[b], y); haut[b] = Math.max(haut[b], y); }
     const entre = (l, x) => { const i = Math.min(B - 2, x | 0); return l[i] + (l[i + 1] - l[i]) * (x - i); };
     // (24/12) l'air fâché : une fois ses traits posés, la pente du sourcil, du nez vers la tempe, est ramenée à celle d'un visage au repos
@@ -253,7 +256,7 @@ export function teteBola(base, A) {
     // (24/12) trop hauts, ils donnent l'air étonné : au-delà d'un écart ordinaire avec l'œil, on les ramène, de la même hauteur des deux côtés
     const descend = (() => { let e = 0; for (const s of [-1, 1]) { const a = [s * 0.034, 0.1160, 0.095], b = [s * 0.034, 0.0985, 0.092]; t(a); t(b); e += (a[1] - b[1]) / 2; } return 0.0012 + 0.75 * Math.max(0, e - 0.0165); })();
     const sourcils = poser(S, (p) => { const x = col(p[0]), u = x / (B - 1), b = entre(bas, x), h = entre(haut, x), v = Math.max(-0.5, Math.min(0.5, (p[1] - b) / Math.max(1e-4, h - b) - 0.5));
-      const ligne = u < 0.64 ? 0.1137 + 0.0034 * lisse(u, -0.10, 0.70) : 0.11705 - 0.0080 * ((u - 0.64) / 0.36) ** 1.35, ep = 0.0098 * gros * lisse(u, -0.30, 0.03) * (1 - 0.72 * lisse(u, 0.45, 1.0)); p[1] = ligne + v * ep; p[2] += 0.0008 + 0.0016 * (1 - 4 * v * v) * lisse(u, 0, 0.12) * lisse(1 - u, 0, 0.25); t(p); p[1] -= pente[p[0] < 0 ? 0 : 1] * (Math.min(Math.abs(p[0]), 0.050) - 0.034) + descend; });
+      const ligne = u < 0.64 ? 0.1137 + 0.0034 * lisse(u, -0.10, 0.70) : 0.11705 - 0.0080 * ((u - 0.64) / 0.36) ** 1.35, ep = 0.0098 * gros * (lu ? long(fourni, u) : 1) * lisse(u, -0.30, 0.03) * (1 - 0.72 * lisse(u, 0.45, 1.0)); p[1] = ligne + v * ep + (lu ? long(arc, u) : 0); p[2] += 0.0008 + 0.0016 * (1 - 4 * v * v) * lisse(u, 0, 0.12) * lisse(1 - u, 0, 0.25); t(p); p[1] -= pente[p[0] < 0 ? 0 : 1] * (Math.min(Math.abs(p[0]), 0.050) - 0.034) + descend; });
     // (24/12) les dents et la langue sont dans la pièce des yeux : elles suivent la bouche de ce joueur, pas son œil (elles perçaient la joue d'un visage étroit)
     const globe = traits(A, true), dent = (p) => { const X = Math.min(Math.abs(p[0]), 0.0245), l = (X / 0.0252) ** 2, q = [Math.sign(p[0]) * X, 0.0235 + 0.0023 * l, 0.1062 - 0.0098 * l], [x, y, z] = q; t(q); p[0] += q[0] - x; p[1] += q[1] - y; p[2] += q[2] - z; };
     const yeux = poser(base.yeux, (p) => (p[1] < 0.060 ? dent : globe)(p)), oeil = [OEIL[0] * ECHELLE, OEIL[1] * ECHELLE + HAUT, OEIL[2] * ECHELLE + AVANT]; dans(globe)(oeil); yeux.userData = { oeil }; // (le centre du sien, autour duquel il tourne ; un objet neuf : clone() partage celui de la base)

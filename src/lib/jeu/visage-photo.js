@@ -102,6 +102,22 @@ export function peinture(pixels, points, { ombre = 0.85, rayon = 4, longue = fal
   return { data: out, width: l, height: h, peau };
 }
 
+/** Les sourcils de chacun, lus sur sa peinture en quatre endroits, du nez vers la tempe : l'épaisseur (% de l'ordinaire), puis la hauteur de la ligne (dixièmes de mm d'écart). */
+const SOURCIL = [[0.12, 6.28, 110.18], [0.3, 9.8, 112.92], [0.5, 7.97, 114.87], [0.7, 7.71, 115.64]];
+export function sourcilsDe({ data, width: l, height: h }) {
+  const { x0, x1, y0, y1 } = TOILE, borner = (v, a, b) => Math.max(a, Math.min(b, v)), E = [], H = [];
+  for (const [u, ep, ligne] of SOURCIL) {
+    let e = 0, y = 0;
+    for (const s of [-1, 1]) {
+      const cx = Math.floor(((s * (0.010 + 0.052 * u) - x0) / (x1 - x0)) * l); let m = 0, my = 0;
+      for (let j = 0; j < h; j++) { const ky = y1 - (j / h) * (y1 - y0); if (ky <= 0.101 || ky >= 0.128) continue; let v = 0; for (let i = cx - 3; i <= cx + 3; i++) { const o = (j * l + i) * 4; v += (data[o] + data[o + 1] + data[o + 2]) / 21; } v = borner((150 - v) / 110, 0, 1); m += v; my += v * ky; }
+      e += (m * (y1 - y0) * 1000) / h / 2; y += m > 0.5 ? ((my / m) * 1000) / 2 : ligne / 2;
+    }
+    E.push(Math.round(borner((100 * e) / ep, 20, 200))); H.push(Math.round(borner((y - ligne) * 10, -30, 30)));
+  }
+  return [...E, ...H];
+}
+
 /** Le sommet des cheveux (m, repère de la tête) : on monte du front, tant que c'est sombre. null si on ne le trouve pas. */
 export function hauteurCheveux({ data, width: w, height: h }, points) {
   const q = (i) => { const p = points[i]; return Array.isArray(p) ? [p[0] * w, p[1] * h] : [p.x * w, p.y * h]; }, a = q(468), b = q(473), e = D / Math.abs(b[0] - a[0]), ox = (a[0] + b[0]) / 2, oy = (a[1] + b[1]) / 2, T = [];
@@ -126,5 +142,5 @@ export function photoDe(source, { points, w, h }, barbe) {
   const k = Math.min(1, 1100 / Math.max(w, h)), c = document.createElement('canvas'); c.width = Math.round(w * k); c.height = Math.round(h * k);
   const g = c.getContext('2d', { willReadFrequently: true }); g.imageSmoothingQuality = 'high'; g.drawImage(source, 0, 0, c.width, c.height);
   const pixels = g.getImageData(0, 0, c.width, c.height), haut = hauteurCheveux(pixels, points), r = peinture(pixels, points), d = document.createElement('canvas'); d.width = r.width; d.height = r.height; d.getContext('2d').putImageData(new ImageData(r.data, r.width, r.height), 0, 0);
-  return { image: d.toDataURL('image/webp', 0.9), peau: r.peau.map((v) => +v.toFixed(4)), forme: formeDe(points, w, h), barbe, teinteCheveux: brunOuNoir(pixels, points), ...(haut && { haut: Math.min(0.262, haut) }) };
+  return { image: d.toDataURL('image/webp', 0.9), peau: r.peau.map((v) => +v.toFixed(4)), forme: formeDe(points, w, h), sourcils: sourcilsDe(r), barbe, teinteCheveux: brunOuNoir(pixels, points), ...(haut && { haut: Math.min(0.262, haut) }) };
 }
