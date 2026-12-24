@@ -96,12 +96,17 @@ const PLANS = [
   [11.5, 80, 4.5, 14, -0.9, 0, -2.0], [0, 80, 5, 17, 0, 0, 1.4], [22, 55, 5, 6, 0, 0, -1.8], // les flancs du nez, son arête, le pli de l'aile
   [0, 9.5, 17, 5, 0, 0, -2.0], [0, -14, 15, 11, 0, -1.2, 2.6], [30, -13, 11, 11, -1.4, 0, -1.2], [60, 4, 10, 14, 2.0, -0.6, 0.6], // sous la lèvre, le menton, l'angle de la mâchoire
 ].map((l) => l.map((v) => v / 1000));
-function sculpter(p) {
+/** Le nez se raccourcit d'autant plus qu'il est long sur la photo (sa base face aux yeux) ; un nez déjà court ne bouge presque pas. */
+function nezCourt(forme) {
+  const { nx, ny, y0, y1, pas } = GRILLE, dy = (y) => { const v = ((y - y0) / (y1 - y0)) * (ny - 1), j = v | 0, u = v - j, n = (k) => forme[(k * nx + (nx >> 1)) * 3 + 1] * pas; return n(j) * (1 - u) + n(j + 1) * u; };
+  return Math.min(1.1, Math.max(0.12, (0.0045 - dy(0.047) + dy(0.098)) / 0.0060));
+}
+function sculpter(p, nez) {
   const X = Math.abs(p[0]), Y = p[1], av = lisse(p[2], 0.0, 0.045), s = Math.sign(p[0]); if (!av) return; let a = 0, b = 0, c = 0;
   for (const [cx, cy, rx, ry, dx, dy, dz] of PLANS) { const k = Math.exp(-(((X - cx) / rx) ** 2) - ((Y - cy) / ry) ** 2); a += k * dx; b += k * dy; c += k * dz; }
   p[0] += s * a * av * lisse(X, 0, 0.006); p[1] += b * av; p[2] += c * av;
   // (24/12) le nez plus court, mesuré sur ses images (de l'œil à sa base : 0,65 fois l'écart des yeux, pas 0,82), les narines moins ouvertes
-  { const n = Math.exp(-((X / 0.0235) ** 4) - ((Y - 0.0470) / (Y < 0.047 ? 0.0095 : 0.0190)) ** 2) * lisse(p[2], 0.070, 0.092); if (n > 0.01) { p[1] += 0.0068 * n; p[0] -= p[0] * 0.08 * n; p[2] -= 0.0012 * n; } }
+  { const n = Math.exp(-((X / 0.0235) ** 4) - ((Y - 0.0470) / (Y < 0.047 ? 0.0095 : 0.0190)) ** 2) * lisse(p[2], 0.070, 0.092) * nez; if (n > 0.01) { p[1] += 0.0068 * n; p[0] -= p[0] * 0.08 * n; p[2] -= 0.0012 * n; } }
   // (24/12) des lèvres équilibrées, comme sur ses images : celle du haut plus pleine, celle du bas moins lourde, surtout vers les coins
   const m = Math.exp(-((X / 0.0250) ** 4)) * lisse(p[2], 0.065, 0.085), f = (u) => u * Math.exp((1 - u * u) / 2); if (m > 0.01) p[1] += m * (Y > 0.0236 ? 0.0014 * f((Y - 0.0236) / 0.0080) : (0.0016 + 0.0018 * lisse(X, 0.006, 0.020)) * f((0.0236 - Y) / 0.0088));
 }
@@ -125,7 +130,7 @@ function humeur(forme) {
   return { sourire: n(), biais: n(), front: n(), arc: n(), oeil: n() };
 }
 function traits(A, globe = false) {
-  const air = A.photo && !globe ? humeur(A.photo.forme) : null;
+  const air = A.photo && !globe ? humeur(A.photo.forme) : null, nez = air ? nezCourt(A.photo.forme) : 0;
   const mesure = A.photo ? moule(A.photo.forme, globe) : A.portrait ? mesures(A.portrait, globe) : null, V = VISAGES[A.forme] ?? VISAGES.ovale, mach = V.mach * (1 + 0.085 * A.machoire), ment = V.menton * (1 + 0.13 * A.menton), joues = V.joues * 0.5 + 0.7 * A.joues;
   return (p) => {
     const touffe = A.photo && !globe && !A.photo.autreBarbe ? (EPAIS[A.barbe] ?? 0) * (A.photo.longue ? 1.9 : 1) : 0; // la barbe : la mâchoire et le menton s'épaississent, la peinture suit
@@ -133,7 +138,7 @@ function traits(A, globe = false) {
       const nx = p[0] * 1.1, nz = p[2] - 0.035, ny = (p[1] - 0.020) * 0.9, L = Math.hypot(nx, ny, nz) || 1; p[0] += (t * nx) / L; p[1] += (t * ny) / L; p[2] += (t * nz) / L; const tombe = A.photo.longue ? 1 : A.barbe === 'pleine' ? 0.42 : 0; if (tombe) { const b = lisse(0.012 - p[1], 0, 0.030) * (A.photo.longue ? lisse(p[2], 0.030, 0.075) : lisse(p[2], 0.006, 0.056)) * lisse(p[1], -0.075, -0.040); p[1] -= 0.026 * b * tombe; if (!A.photo.longue) p[0] *= 1 + 0.16 * b; p[2] += 0.006 * b * tombe; } }
     if (A.photo && !globe) { // au repos, l'air vivant de ses images : les coins de la bouche à peine relevés, l'œil un peu plus ouvert
       const X = Math.abs(p[0]), av = lisse(p[2], 0.050, 0.075), coin = Math.exp(-(((X - 0.0290) / 0.0125) ** 2 + ((p[1] - 0.0255) / 0.0115) ** 2)) * av, o = Math.exp(-(((X - 0.0338) / 0.020) ** 2 + ((p[1] - 0.0985) / 0.012) ** 2)) * av;
-      sculpter(p); { const k = lisse(-0.014 - p[1], 0, 0.034) * lisse(p[1], -0.120, -0.070) * lisse(0.030 - p[2], -0.03, 0.02); p[0] *= 1 - 0.07 * k; } // le cou plus fin que la mâchoire
+      sculpter(p, nez); { const k = lisse(-0.014 - p[1], 0, 0.034) * lisse(p[1], -0.120, -0.070) * lisse(0.030 - p[2], -0.03, 0.02); p[0] *= 1 - 0.07 * k; } // le cou plus fin que la mâchoire
       galber(p);
       // (24/12, à côté de ses images) un sourire léger qui remonte la joue, l'œil plus grand, le nez plus fin, le front moins haut
       const jo = Math.exp(-(((X - 0.044) / 0.016) ** 2 + ((p[1] - 0.056) / 0.014) ** 2)) * av, nz = Math.exp(-((X / 0.026) ** 4 + ((p[1] - 0.058) / 0.026) ** 2)) * av;
