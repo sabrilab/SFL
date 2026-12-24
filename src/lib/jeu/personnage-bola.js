@@ -188,9 +188,13 @@ function fendre(M) {
     const X = Math.abs(p[0]), k = (1 - lisse(Math.hypot((X - 0.0338) / 0.026, (p[1] - 0.0985) / 0.0165), 0.42, 1)) * lisse(p[2], 0.050, 0.070); if (!k) return;
     const x = X - 0.0338, y = p[1] - 0.0985; p[0] = Math.sign(p[0]) * (X + x * (L / 0.0165) * k); p[1] += (y * (O / 0.0062) + x * (T / 0.0165)) * k; p[2] += avance * k; };
 }
+/** (24/12, mesuré sur ses images) De l'œil au menton : 0,79 fois la largeur du visage, le nôtre faisait 0,88. Le bas du visage se ramasse, le cou absorbe l'écart. */
+function ramasser(p) { const d = 0.0940 - p[1]; if (d > 0) p[1] += 0.078 * Math.min(d, 0.130) * lisse(d, 0, 0.030) * (1 - lisse(d, 0.132, 0.180)); }
 function traits(A, globe = false) {
   const f = traitsPoses(A, globe); if (!A.photo || globe) return f; const juste = justesse(A.photo.forme, traitsPoses(A, false, true)), oeil = fendre(A.portrait);
-  return (p) => { const [kx, dy] = juste(p); oeil?.(p); f(p); p[0] *= 1 + kx; p[1] += dy; };
+  const pose = (p) => { const [kx, dy] = juste(p); oeil?.(p); f(p); p[0] *= 1 + kx; p[1] += dy; ramasser(p); }, haut = [0, -0.036, 0.052]; pose(haut); const tire = haut[1] + 0.036;
+  // (24/12) un menton qui descend tire la gorge avec lui, en pente douce jusqu'au col : elle se repliait en un trait sombre
+  return (p) => { const Y = p[1], Z = p[2]; pose(p); const k = lisse(-0.036 - Y, 0, 0.005) * lisse(Z, 0.0, 0.035) * (1 - lisse(Z, 0.058, 0.072)); if (k) p[1] += (Y + tire * (1 - lisse(-0.036 - Y, 0, 0.080)) - p[1]) * k; };
 }
 function traitsPoses(A, globe = false, nu = false) {
   const air = A.photo && !globe ? humeur(A.photo.forme) : null, nez = air ? nezCourt(A.photo.forme) : 0;
