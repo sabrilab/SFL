@@ -47,7 +47,7 @@ if (!PARTIE) void (async () => {
 })();
 (Clp as Any).chargerMesures(fs.readFileSync(path.join(RACINE, 'public/jeu/anims/mesures.pak')));
 // (22/12 : 72 matchs pour les goûts : à 24, quarante frappes et vingt tacles par camp, le hasard suffisait à cacher la différence)
-const N = Number(process.argv.find((a) => a.startsWith('--matchs='))?.slice(9) ?? (PARTIE === 'gouts' ? 72 : 24));
+const N = Number(process.argv.find((a) => a.startsWith('--matchs='))?.slice(9) ?? (PARTIE === 'gouts' || PARTIE.startsWith('dispositif-') ? 72 : 24));
 const REF = /REF = '([0-9a-f]+)'/.exec(fs.readFileSync(path.join(RACINE, 'tools/jeu-banc-manettes.ts'), 'utf8'))?.[1];
 let echecs = 0;
 const verifier = (nom: string, ok: boolean, detail: string) => { console.log(`${ok ? 'ok   ' : 'ÉCHEC'} ${nom} : ${detail}`); if (!ok) echecs++; };
@@ -189,6 +189,7 @@ if (PARTIE === 'mesures') {
 // différents, et leur hasard (0,5 à 1,5 m) valait presque l'écart cherché.
 // (22/12, passes dessinées) un passeur ne s'arrête plus pour donner sa balle, il finit 0,6 m plus loin : le 2-2 est à 0,30 m du 1-1-2
 // au lieu de 0,44, à 0,05 près sur 20 matchs. Deux fois plus de matchs, et 0,15 m d'écart au moins (0,25 sur 12 matchs avant).
+// (24/12) et 72 : sur 24, l'écart allait de 0,13 à 0,41 d'une retouche du gardien à l'autre ; sur 72, 0,19 et 0,21.
 if (PARTIE.startsWith('dispositif-')) {
   const T = Tac as Any, id = PARTIE.slice(11), n = Math.max(6, N);
   const POSTES = ['fixo', 'aileBalle', 'aileFaible', 'pivot'], loin: Record<string, number> = Object.fromEntries(T.ORDRE_DISPOSITIFS.map((d: string) => [d, 0]));

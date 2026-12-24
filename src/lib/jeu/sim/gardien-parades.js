@@ -70,13 +70,13 @@ const DEBOUT = {
 
 /**
  * La parade de nom `nom` vers le point (L de son côté c, Y de haut, Z devant lui), que la balle atteint dans T s. q : de combien il s'est
- * déjà chargé de ce côté ; v et f : sa vitesse vers ce côté et devant lui (m/s) ; couche : il se couche sur elle, dans les pieds de l'autre ; une : une main au lieu de deux ('S' : celle du côté où il part, 'O' : l'autre).
+ * déjà chargé de ce côté ; v et f : sa vitesse vers ce côté et devant lui (m/s) ; couche : il se couche sur elle, dans les pieds de l'autre ; borne : son bassin ne va pas plus loin de ce côté, glissade comprise (m : il plonge vers son propre but) ; une : une main au lieu de deux ('S' : celle du côté où il part, 'O' : l'autre).
  */
-export function preparer(nom, { cap, c, L, Y, Z = 0.3, T, q = 0, v = 0, f = 0, une = null, couche = false }) {
+export function preparer(nom, { cap, c, L, Y, Z = 0.3, T, q = 0, v = 0, f = 0, une = null, couche = false, borne = Infinity }) {
   T = Math.max(0.05, T);
   // (une balle plus loin devant lui que ses bras : tout son corps y va)
   const F = clamp(Z - 0.36, 0, 0.05 + 3 * T);
-  const D = { nom, cap, c, L, Y: Math.max(0.1, Y), Z: Math.min(0.6, Z - F), F, f: clamp(f, -2.5, 3.5), T, q, v: clamp(v, -1.5, 2.8), une, couche, y0: CORPS_G.pret - 0.05 * q, r0: (4 + 10 * q) * DEG, cx: 0, cy: 0, capte: null, re: null, tVise: Math.max(0.05, T), manque: 0 };
+  const D = { nom, cap, c, L, Y: Math.max(0.1, Y), Z: Math.min(0.6, Z - F), F, f: clamp(f, -2.5, 3.5), T, q, v: clamp(v, -1.5, 2.8), une, couche, borne, y0: CORPS_G.pret - 0.05 * q, r0: (4 + 10 * q) * DEG, cx: 0, cy: 0, capte: null, re: null, tVise: Math.max(0.05, T), manque: 0 };
   if (nom === 'plongeon') plongeon(D); else debout(D);
   // (trop court : ses bras finissent de se tendre vers elle, juste après son passage)
   D.cx = 0; D.cy = 0;
@@ -93,6 +93,7 @@ function plongeon(D) {
   // (une balle bien plus haute ou plus basse que ses hanches : ce qu'il lui reste de bras de côté)
   const dy = clamp(D.Y - D.yc, -0.9 * R, 0.9 * R), H = Math.sqrt(R * R - dy * dy), peut = elan(T, D.q) + Math.max(0, D.v) * T * 0.5;
   D.S = D.couche ? clamp(D.L - 0.8 * H, -0.45, peut) : clamp(D.L - H, 0.2 * D.L, peut);
+  if (D.S > D.borne) D.S = D.borne;
   D.portee = Math.min(D.L, D.S + H); D.manque = D.L - D.portee; D.yh = D.yc + dy;
   // il pousse de plus en plus ; lancé, il garde son élan
   D.vS = D.couche ? 0.4 : clamp((1.5 * D.S) / T, 0.7, POUSSE.v + 0.6);
@@ -104,6 +105,7 @@ function plongeon(D) {
   // il retombe : la pesanteur ; puis il glisse
   const h = Math.max(0.01, D.yc - CORPS_G.sol), vol = (D.vY + Math.sqrt(D.vY * D.vY + 2 * G * h)) / G;
   D.Tl = T + Math.max(0.05, vol); D.vL = Math.max(-3.4, D.vY - G * vol);
+  if (D.borne < 9) { const b = D.Tl - T, G2 = POUSSE.glisse; D.vS = Math.min(D.vS, G2 * (Math.sqrt(b * b + (2 * Math.max(0, D.borne - D.S)) / G2) - b)); }
   D.xl = D.S + D.vS * (D.Tl - T); D.Tg = D.vS / POUSSE.glisse;
   // (le corps est à plat un peu après la hanche ; il ne se relève pas avant)
   D.Tr = D.Tl + Math.max(0.17, 0.62 * D.Tg) + 0.05;

@@ -199,6 +199,6 @@ function frappes() {
 }
 
 const t0 = performance.now();
-courses(); roulement(); frappes(); auPouce(MATCHS); choix(Math.max(2, MATCHS >> 1)); fleche(Math.max(2, MATCHS >> 2));
+courses(); roulement(); frappes(); auPouce(MATCHS); choix(Math.max(2, MATCHS >> 1)); fleche(Math.max(5, MATCHS >> 1));
 console.log(`${echecs ? `${echecs} contrôle(s) en échec` : 'tout passe'}, ${((performance.now() - t0) / 1000).toFixed(0)} s`);
 process.exit(echecs ? 1 : 0);

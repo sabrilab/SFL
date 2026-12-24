@@ -679,7 +679,7 @@ bien fait, au bon moment », « tu m'avais dit sombrero, j'ai jamais vu comment 
   brusques sans raison, 6 par minute (16 avant). Demi-tour en plein sprint, balle au pied : gardée 24 fois sur 24, comme avant. Pied qui passe l'axe
   du corps de plus de 22 cm : 9 % des touches (17 avant), virage à 90° en 0,60 s comme avant. Tacle glissé de face : la balle 40 fois sur 40 (30 avant). Contrôle en l'air où la balle
   passe à travers le corps : 6 sur 301 (43 sur 210 avant).
-- Empreinte de la graine 7 : `918ec048` (`e23163ac` avant l'enroulée plus vive et le vrai piqué, `74b7c33e` avant le gardien de côté et son mur du 24/12 au soir, `c709cd46` avant les coups francs du 24/12 au soir, `860362fc` avant les défenseurs, `bde656f8` avant les fêtes de but).
+- Empreinte de la graine 7 : `e913a184` (`918ec048` avant le gardien seul face à un tireur, `e23163ac` avant l'enroulée plus vive et le vrai piqué, `74b7c33e` avant le gardien de côté et son mur du 24/12 au soir, `c709cd46` avant les coups francs du 24/12 au soir, `860362fc` avant les défenseurs, `bde656f8` avant les fêtes de but).
 
 ## Départs, freinages, changements d'appui, foulée (22/12/2026)
 
@@ -985,6 +985,14 @@ plus naturel ». Avant, une capture se jouait telle quelle : la même longue dé
   son nouveau chemin. Avant, à plus de 75 cm de lui, il ne bougeait pas une fois sur trois.
 - **De côté** (24/12, `surAngle`, `BORD`) : sur la bissectrice, et il sort moins quand elle l'emmènerait loin de son poteau. Avant, un porteur seul à 45° et
   sept mètres le trouvait devant le second poteau : le premier était ouvert, 85 buts sur 100.
+- **Seul face à lui, tout près** (24/12 au soir, `sim/gardien.js`). Sur une frappe de trois mètres, il n'a pas le temps de voir : à l'instant où l'autre arme, il
+  s'étale, bras et jambes en croix, un peu moins d'une fois sur deux (`barrer`, `BARRAGE.part`, le réglage de force de près), jamais sur une passe ni tenu par un humain.
+  Sinon, elle l'a déjà passé : une jambe part, il ne plonge plus derrière elle (`passee`). Un piqué : il se tourne, court vers son but et la cueille s'il est
+  dessous, saute la chasser d'une main s'il est à portée, court sans se jeter s'il est trop loin (`parDessus`, `reculer`, `RECUL`) ; son bassin reste devant sa ligne
+  (`borne`, sinon il finissait à travers le filet). Un appui bref entre 5 et 11 m : 51 % de buts (54 sans tout cela) ; en match entier au téléphone, 25 %
+  des frappes entrent (64 matchs, 26 à 27 avant).
+- **Un porteur dos au but, à un pas** (24/12 au soir) : il se couchait à travers ses talons. Il le gêne d'un appui sur l'autre, entre lui et le but, puis le
+  contourne du côté de la balle (`gener`, `GENE`), jamais plus haut que 3,2 m ; il ne va dans les pieds que si la balle se montre (`cachee`, `SORTIE`).
 - **Son mur** (24/12, `sim/mur.js`, `placerGardienMur` ; humeur `mur` de `rendu/gardien-humeurs.js`) : sur un coup franc, il va au poteau que le mur couvre, pousse
   ses deux joueurs d'un bras en criant, la main en porte-voix, les arrête de la paume, puis recule de son côté. On l'attend (`murEnPlace`).
 - **Le tir d'un humain sans viser** (24/12, `sim/gestes.js`, `viserLeCoin` ; `JEU.viseeTir`, `coin`, `stick`) : il cherche le coin que le gardien laisse
@@ -998,7 +1006,7 @@ plus naturel ». Avant, une capture se jouait telle quelle : la même longue dé
   (le poing, l'ordre à la défense, les mains sur les hanches ou la tête, les bras en l'air) ; elles se coupent dès que la balle revient.
 - **Vérifier** : `npx tsx tools/jeu-banc-gardien.ts` (420 frappes : ce qu'il arrête, d'où, par quel geste ; gants à moins de 30 cm de la balle),
   `npx tsx tools/jeu-banc-gestes.ts --gardien` ; à l'écran, `?banc` puis `__bolaJeu._test.scenario('gHaut')` (`sim/scenarios-gardien.js` :
-  gHaut, gBas, gFace, gRas, gReflexe, gMilieu, gLucarne, gPlacement, gDuel, gCentre, gDouble).
+  gHaut, gBas, gFace, gRas, gReflexe, gMilieu, gLucarne, gPlacement, gDuel, gCentre, gDouble, gPique, gRecul, gBarrage, gDos).
 
 ## Se comprendre, le ballon, la fête du but, la vie sans ballon (23/12/2026)
 
