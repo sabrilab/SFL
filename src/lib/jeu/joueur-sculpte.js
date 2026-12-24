@@ -16,7 +16,7 @@ const TETE = DOSSIER_JEU + '/tete.bin';
 /** Les épaules du personnage : la clavicule s'allonge d'autant, et l'épaule tombe (m) : la ligne descend du cou au bras, comme sous un vrai maillot. */
 const CARRURE = 1.09, EPAULE = 0.038;
 /** (23/12, « encore caricatural ») la tête, un peu plus petite sur le corps : un adulte, comme sur ses images. L'os la porte : traits, cheveux et expressions suivent. */
-const TAILLE_TETE = 0.91;
+const TAILLE_TETE = 0.93, COU = 0.015; // (24/12) et la tête descend un peu (m) : le cou n'est plus trop long
 
 const caches = new Map(), une = (k, f) => { if (!caches.has(k)) caches.set(k, f()); return caches.get(k); };
 const lin = (c) => new THREE.Color().setRGB(c[0] / 255, c[1] / 255, c[2] / 255, THREE.SRGBColorSpace);
@@ -127,9 +127,9 @@ float bord = net( 0.0055 - abs( pX - 0.196 + 0.0 ) ) * 0.0; c *= 1.0 - 0.5 * co;
 if ( vPose.z > 0.0 ) { vec4 L = poseLogo( uSfl, vPose.xy, vec2( 0.150, 0.668 ), uT.xy * 0.75 ); c = mix( c, L.rgb, L.a ); hR += 0.0004 * L.a; }
 // (24/12) les plis partent de l'entrejambe vers les hanches et tombent le long de la cuisse ; devant, plus d'ombre ronde sous le ventre
 { vec2 q = vec2( pX, pY ); float g = step( 0.0, vPose.x ), av = smoothstep( -0.01, 0.03, vPose.z ), f = 0.0;
-  f += av * ( pli( q, vec2( 0.022, 0.792 ), vec2( 0.120, 0.842 + 0.008 * g ), 0.0060, 0.006 ) + 0.9 * pli( q, vec2( 0.026, 0.772 ), vec2( 0.150, 0.790 - 0.010 * g ), 0.0066, 0.008 ) + 0.7 * pli( q, vec2( 0.040, 0.750 ), vec2( 0.130, 0.700 + 0.010 * g ), 0.0066, 0.006 ) );
+  f += av * ( 0.45 * pli( q, vec2( 0.030, 0.800 ), vec2( 0.105, 0.868 + 0.008 * g ), 0.0070, 0.006 ) + 0.35 * pli( q, vec2( 0.040, 0.770 ), vec2( 0.135, 0.822 - 0.010 * g ), 0.0076, 0.008 ) + 0.55 * pli( q, vec2( 0.060, 0.745 ), vec2( 0.092 + 0.010 * g, 0.650 ), 0.0080, 0.006 ) );
   f += 0.45 * pli( vec2( pY, pX ), vec2( 0.720, 0.175 - 0.012 * g ), vec2( 0.630, 0.165 ), 0.0070, 0.004 );
-  c *= 1.0 - ( f > 0.0 ? 0.34 : 0.42 ) * f; hR -= 0.0022 * f; vOmbreS = mix( vOmbre, max( vOmbre, 0.80 ), 0.75 * av * smoothstep( 0.70, 0.76, pY ) ); }
+  c *= 1.0 - ( f > 0.0 ? 0.34 : 0.42 ) * f; hR -= 0.0022 * f; vOmbreS = mix( vOmbre, max( vOmbre, 0.92 ), 0.95 * av * smoothstep( 0.70, 0.76, pY ) ); }
 float o = clamp( vOmbreS, 0.0, 1.0 ); c *= 0.62 + 0.55 * o; if ( ! gl_FrontFacing ) c *= pY < 0.655 ? 0.3 : 0.9; diffuseColor.rgb = c;`;
 const BAS = `
 float pr = fwidth( vPose.x ) + fwidth( vPose.y ) + fwidth( vPose.z ), a = atan( vPose.z + 0.02, abs( vPose.x ) - 0.137 ), bande = net( 0.0040 - abs( vPose.y - 0.392 ) ) + net( 0.0040 - abs( vPose.y - 0.378 ) );
@@ -235,6 +235,17 @@ if ( vOeil > 0.5 ) { vec2 q = vNPose.xy - vec2( 0.16, 0.17 ); float dv = step( 0
 else { float langue = step( 0.05, part.r - part.g ); diffuseColor.rgb = mix( vec3( 0.93, 0.90, 0.85 ) * part.r, vec3( 0.52, 0.13, 0.12 ) * part.r, langue ) * o; brillant = mix( 3.6, 7.0, langue ); }`; // (hors de l'œil : les dents, la langue, visage-bola.js)
 
 const LUMIERE = { peau: 'peau', crampons: 'crampons', cheveux: 'cheveux', yeux: 'oeil' }; // le reste : du tissu
+/**
+ * (24/12, Bola : « c pas encore ça ») une lumière de studio, posée en haut et un peu de côté, qui suit la caméra : les lampes des
+ * stades sont si nombreuses qu'elles aplatissent bras, jambes et visage. L'ombre de la peau est chaude ; le tissu en prend moins.
+ */
+const modele = (genre) => {
+  if (genre !== 'peau' && genre !== 'maillot' && genre !== 'short') return '';
+  const [ombre, jour] = genre === 'peau' ? ['0.70, 0.57, 0.53', '1.17, 1.13, 1.09'] : genre === 'short' ? ['0.88, 0.89, 0.93', '1.04, 1.04, 1.03'] : ['0.76, 0.78, 0.84', '1.05, 1.05, 1.04'];
+  return `vec3 studio = normalize( hautV * 0.80 + vec3( 0.46, 0.0, 0.42 ) ); float cleS = dot( normal, studio ); diffuseColor.rgb *= mix( vec3( ${ombre} ), vec3( ${jour} ), smoothstep( - 0.40, 0.80, cleS ) );`
+    + (genre === 'peau' ? ` totalEmissiveRadiance += diffuseColor.rgb * vec3( 0.95, 0.90, 0.86 ) * 0.20 * pow( clamp( dot( normal, normalize( studio + normalize( vViewPosition ) ) ), 0.0, 1.0 ), 22.0 );` : '');
+};
+
 function matiere(genre, code, U, { rugueux, tete = false, base = false, double = false, douceur = 0, jeu = false, visage = null }) {
   const m = new (jeu ? THREE.MeshStandardMaterial : THREE.MeshPhysicalMaterial)({ color: 0xffffff, roughness: rugueux, metalness: 0, side: double ? THREE.DoubleSide : THREE.FrontSide });
   if (douceur && !jeu) { m.sheen = douceur; m.sheenRoughness = 0.45; m.sheenColor = new THREE.Color(genre === 'peau' ? 0xffb8a0 : 0xffffff); }
@@ -251,9 +262,10 @@ function matiere(genre, code, U, { rugueux, tete = false, base = false, double =
     s.fragmentShader = s.fragmentShader.replace('#include <map_pars_fragment>', `#include <map_pars_fragment>\n${types}${base ? ' varying vec4 vPart; varying vec3 vRepos;' : ''}${COMMUN}${LOGO}${base ? POILS + TEINT : ''}`).replace('#include <map_fragment>', code)
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nif ( hR != 0.0 ) normal = relief( normal, hR, faceDirection );').replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
 { float bordL = 1.0 - clamp( dot( normal, normalize( vViewPosition ) ), 0.0, 1.0 ); vec3 hautV = normalize( ( viewMatrix * vec4( 0.0, 1.0, 0.0, 0.0 ) ).xyz ); // le liseré de lumière des studios : il détache le joueur du fond
+  ${modele(genre)}
   totalEmissiveRadiance += ( 0.35 * diffuseColor.rgb + vec3( 0.040, 0.046, 0.058 ) ) * ${genre === 'yeux' ? '0.0' : genre === 'cheveux' ? '0.35' : '1.25'} * bordL * bordL * bordL * smoothstep( - 0.35, 0.55, dot( normal, hautV ) + 0.45 * abs( normal.x ) ) * faceDirection; }`).replace('#include <roughnessmap_fragment>', 'float roughnessFactor = clamp( roughness * brillant, 0.05, 1.0 );');
   };
-  m.customProgramCacheKey = () => `bola-sculpte-v47:${genre}:${tete}:${base}:${visage ? 'v' : ''}${U.uVisage ? 'p' : ''}|${cle}`; return m;
+  m.customProgramCacheKey = () => `bola-sculpte-v49:${genre}:${tete}:${base}:${visage ? 'v' : ''}${U.uVisage ? 'p' : ''}|${cle}`; return m;
 }
 
 /** La sculpture légère, chargée une fois ; à attendre avant de bâtir un joueur (elle échoue : le modèle d'avant). */
@@ -290,7 +302,7 @@ export async function sculpterJoueur(corps, squelette, { dossier = DOSSIER_JEU, 
   for (const [nom, g] of Object.entries(G)) { const o = new THREE.SkinnedMesh(g, T[nom]); o.name = 'Bola_' + nom; o.castShadow = nom !== 'yeux'; o.receiveShadow = !jeu; o.frustumCulled = false; o.position.copy(modele.position); o.quaternion.copy(modele.quaternion); o.scale.copy(modele.scale); modele.parent.add(o); o.bind(squelette, modele.bindMatrix); pieces[nom] = o; }
   // sa carrure et sa tête, sur les os. (24/12) À appeler après makeRig, qui remet le squelette au repos : avant, ces réglages étaient perdus
   const poserOs = () => squelette.bones.forEach((b) => {
-    if (jeu && base && /Head$/i.test(b.name)) b.scale.setScalar(TAILLE_TETE);
+    if (jeu && base && /Head$/i.test(b.name)) { b.scale.setScalar(TAILLE_TETE); const c = new THREE.Vector4(0, -COU, 0, 0).applyMatrix4(modele.bindMatrix).applyMatrix4(squelette.boneInverses[squelette.bones.indexOf(b.parent)]); b.position.add(new THREE.Vector3(c.x, c.y, c.z)); }
     if (!jeu || !/(Left|Right)Arm$/i.test(b.name)) return;
     const bas = new THREE.Vector4(0, -EPAULE, 0, 0).applyMatrix4(modele.bindMatrix).applyMatrix4(squelette.boneInverses[squelette.bones.indexOf(b.parent)]); b.position.multiplyScalar(CARRURE * epaules(B.A.carrure)).add(new THREE.Vector3(bas.x, bas.y, bas.z));
   });
