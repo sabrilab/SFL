@@ -64,7 +64,7 @@ function mesures(M, globe) {
 /** Entre deux points de la grille, une courbe qui passe par eux sans se casser (Catmull-Rom) : des droites laissaient un pli sur la pommette. */
 const poids = (t) => [t * (-0.5 + t * (1 - 0.5 * t)), 1 + t * t * (1.5 * t - 2.5), t * (0.5 + t * (2 - 1.5 * t)), t * t * (0.5 * t - 0.5)], borne = (i, n) => Math.max(0, Math.min(n - 1, i));
 /** De combien les traits s'éloignent de la moyenne, en plus de la photo. */
-const CARACTERE = 0.85;
+const CARACTERE = 0.55; // (24/12, « c'est pas encore ça ») 0,85 grossissait les nez et creusait les joues : la caricature
 /** La forme prise sur la photo (visage-photo.js, formeDe) : chaque endroit de la tête suit le point du visage le plus proche. */
 function moule(forme, globe) {
   const G = forme.map((v, i) => { const e = v - FORME_MOYENNE[i]; return v + (CARACTERE * e) / (1 + Math.abs(e) / 16); }); // (4 mm d'écart : la moitié de l'élan)
@@ -82,7 +82,7 @@ const EPAIS = { pleine: 0.0080, courte: 0.0030, bouc: 0.0025 };
  * tous, posé avant la forme de la photo : la ressemblance ne change pas.
  */
 const PLANS = [
-  [54, 71, 15, 10, 1.6, 0.6, 3.0], [50, 43, 14, 13, -4.2, 0, -3.0], // la pommette, le creux de la joue
+  [54, 71, 16, 11, 1.2, 0.6, 2.4], [50, 43, 16, 15, -2.0, 0, -1.4], // la pommette, le creux de la joue
   [31, 118, 17, 6, 0, -0.5, 2.6], [15.5, 101, 5.5, 8, 0, 0, -2.6], [66, 116, 9, 16, -2.4, 0, -0.6], // l'arcade, le coin de l'œil, la tempe
   [11.5, 80, 4.5, 14, -0.9, 0, -2.0], [0, 80, 5, 17, 0, 0, 1.4], [22, 55, 5, 6, 0, 0, -1.8], // les flancs du nez, son arête, le pli de l'aile
   [0, 9.5, 17, 5, 0, 0, -2.0], [0, -14, 15, 11, 0, -1.2, 2.6], [30, -13, 11, 11, -1.4, 0, -1.2], [60, 4, 10, 14, 2.0, -0.6, 0.6], // sous la lèvre, le menton, l'angle de la mâchoire
@@ -102,7 +102,9 @@ function traits(A, globe = false) {
     if (A.photo && !globe) { // au repos, l'air vivant de ses images : les coins de la bouche à peine relevés, l'œil un peu plus ouvert
       const X = Math.abs(p[0]), av = lisse(p[2], 0.050, 0.075), coin = Math.exp(-(((X - 0.0275) / 0.0095) ** 2 + ((p[1] - 0.0255) / 0.0100) ** 2)) * av, o = Math.exp(-(((X - 0.0338) / 0.020) ** 2 + ((p[1] - 0.0985) / 0.012) ** 2)) * av;
       sculpter(p); { const k = lisse(-0.014 - p[1], 0, 0.034) * lisse(p[1], -0.120, -0.070) * lisse(0.030 - p[2], -0.03, 0.02); p[0] *= 1 - 0.10 * k; } // le cou plus fin que la mâchoire
-      p[1] += 0.0027 * coin + (p[1] - 0.0975) * 0.17 * o; p[0] += Math.sign(p[0]) * 0.0012 * coin; }
+      // (24/12, à côté de ses images) un sourire léger qui remonte la joue, l'œil plus grand, le nez plus fin, le front moins haut
+      const jo = Math.exp(-(((X - 0.044) / 0.016) ** 2 + ((p[1] - 0.056) / 0.014) ** 2)) * av, nz = Math.exp(-((X / 0.026) ** 4 + ((p[1] - 0.058) / 0.026) ** 2)) * av;
+      p[1] += 0.0039 * coin + 0.0016 * jo + (p[1] - 0.0975) * 0.26 * o + 0.0014 * nz; p[0] += Math.sign(p[0]) * (0.0022 * coin + (X - 0.0338) * 0.09 * o) - p[0] * 0.10 * nz; p[2] += 0.0014 * jo - 0.0016 * nz; if (p[1] > 0.122) p[1] -= 0.10 * (p[1] - 0.122) * lisse(p[1], 0.122, 0.15); }
     mesure?.(p); let [x, y, z] = p; const c = lisse(y, -0.075, -0.030); if (!c) return; const s = Math.sign(x), X0 = x, Y0 = y, Z0 = z;
     const boule = (cx, cy, cz, rx, ry, rz) => 1 - lisse(Math.hypot((Math.abs(x) - cx) / rx, (y - cy) / ry, (z - cz) / rz), 0.25, 1);
     let k = boule(0, 0.054, 0.120, 0.027, 0.034, 0.034); x *= 1 + 0.26 * A.nez * k; z += 0.0035 * A.nez * k; y -= 0.0018 * A.nez * k * lisse(0.06 - y, 0, 0.02);      // le nez
@@ -157,11 +159,23 @@ export function teteBola(base, A) {
 
 // ── le corps : la carrure, autour des os (pose de liaison, en T) ──
 const EPAULE_X = 0.17, jambeX = (y) => 0.100 + 0.040 * lisse(0.85 - y, 0, 0.5);
+/**
+ * (24/12, à côté de ses images) La silhouette d'un sportif, pour tous : la poitrine et le dos plus larges, la taille plus fine, l'avant-bras
+ * plein près du coude et fin au poignet. Autour des os, comme la carrure : le corps et la tenue ensemble.
+ */
+function athlete(p) {
+  const s = Math.sign(p[0]), X = Math.abs(p[0]), y = p[1], g = (v, o, l) => Math.exp(-(((v - o) / l) ** 2));
+  if (y > 0.93 && X < 0.32) { // le buste
+    const b = 1 - lisse(X, 0.17, 0.32), k = (0.060 * g(y, 1.335, 0.095) - 0.055 * g(y, 1.075, 0.085)) * lisse(y, 0.93, 0.99) * lisse(1.47 - y, 0, 0.05);
+    p[0] = s * (X + Math.min(X, 0.17) * k * b); p[2] = -0.02 + (p[2] + 0.02) * (1 + (0.055 * g(y, 1.32, 0.08) - 0.045 * g(y, 1.06, 0.08)) * b * lisse(y, 0.93, 0.99)); }
+  if (y > 1.2 && X > 0.24) { // le bras : l'épaule et le biceps, l'avant-bras, le poignet
+    const k = 1 + 0.07 * g(X, 0.40, 0.05) + 0.11 * g(X, 0.535, 0.060) - 0.07 * g(X, 0.715, 0.035); p[1] = 1.419 + (p[1] - 1.419) * k; p[2] = -0.037 + (p[2] + 0.037) * k; }
+}
 /** Ce qui s'écarte des os du joueur : le torse, les bras, les jambes ; ni les mains, ni les pieds. c : −1 fin, 1 costaud. */
 function gabarit(c) {
   const buste = 1 + (c > 0 ? 0.075 : 0.055) * c, ventre = 1 + (c > 0 ? 0.13 : 0.06) * c, bras = 1 + (c > 0 ? 0.15 : 0.10) * c, cuisse = 1 + (c > 0 ? 0.10 : 0.08) * c;
   return (p) => {
-    const x = p[0], X = Math.abs(x), y = p[1], z = p[2], s = Math.sign(x);
+    athlete(p); const x = p[0], X = Math.abs(x), y = p[1], z = p[2], s = Math.sign(x);
     if (y > 1.02 || X > 0.30) { const b = lisse(X, 0.15, 0.24), m = 1 - lisse(X, 0.60, 0.68), e = 1 + (bras - 1) * m, t = lisse(1.50 - y, 0, 0.05);
       p[0] = s * (X <= EPAULE_X ? X * (1 + (buste - 1) * t) : X + EPAULE_X * (buste - 1) * (1 - lisse(X, 0.17, 0.30)) * t); p[1] = y + (y - 1.418) * (e - 1) * b; p[2] = (z + 0.03) * (1 + (e - 1) * b + (ventre - 1) * (1 - b) * t) - 0.03; return; }
     const h = lisse(0.86 - y, 0, 0.10), j = jambeX(y), m = lisse(y, 0.10, 0.22), e = 1 + (cuisse - 1) * m; // de la taille aux jambes
@@ -170,7 +184,7 @@ function gabarit(c) {
 }
 /** Une pièce du corps ou de la tenue, à la carrure du joueur (neuf tailles, gardées). */
 export function auGabarit(nom, g, carrure) {
-  const c = Math.round(carrure * 4) / 4; if (!c || nom === 'crampons') return g; return memoire(`c${nom}${c}`, 120, () => deformer(g, gabarit(c)));
+  const c = Math.round(carrure * 4) / 4; if (nom === 'crampons' || nom === 'bas') return g; return memoire(`c${nom}${c}`, 120, () => deformer(g, gabarit(c)));
 }
 /** De combien les épaules s'écartent (l'os du bras). */
 export const epaules = (carrure) => 1 + (carrure > 0 ? 0.05 : 0.04) * Math.round(carrure * 4) / 4;
