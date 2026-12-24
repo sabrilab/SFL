@@ -36,7 +36,9 @@ function souder(g) {
   for (let i = 0; i < g.n; i++) { const l = Math.hypot(N[i * 3], N[i * 3 + 1], N[i * 3 + 2]) || 1; for (let k = 0; k < 3; k++) N[i * 3 + k] /= l; }
   return ranger({ ...g, N, X: g.X.map((i) => de[i]) });
 }
-const J = lire(D + 'joueur.bin', false), H = lire(D + 'tete.bin', true); for (const G of [J, H]) for (const k of Object.keys(G)) G[k] = souder(G[k]);
+// (24/12) Les coupes des joueurs sont faites de mèches séparées, qu'on ne peut pas réduire à 200 points sans les perdre : la foule garde ces
+// trois-là en masses pleines (coupes-pleines.bin, les mêmes coupes avant les mèches).
+const J = lire(D + 'joueur.bin', false), H = { ...lire(D + 'tete.bin', true), ...lire(new URL('./coupes-pleines.bin', import.meta.url), true) }; for (const G of [J, H]) for (const k of Object.keys(G)) G[k] = souder(G[k]);
 
 /** Garde ce qui est du bon côté (f(x, y, z) ≥ 0) ; les triangles à cheval sont coupés net. */
 function couper(g, f) {
