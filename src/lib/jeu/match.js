@@ -528,8 +528,8 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, equ
         camera.fov = THREE.MathUtils.radToDeg(2 * Math.atan(Math.tan(THREE.MathUtils.degToRad(13)) / Math.min(1, camera.aspect)));
         camera.far = 4; // (derrière le fond, rien n'est dessiné)
         camera.updateProjectionMatrix();
-        camera.position.set(pt.x + av.x * 1.25 + av.z * 0.16, pt.y + 0.05, pt.z + av.z * 1.25 - av.x * 0.16);
-        camera.lookAt(pt.x, pt.y - 0.02, pt.z);
+        camera.position.set(pt.x + av.x * 1.25 + av.z * 0.16, pt.y + 0.10, pt.z + av.z * 1.25 - av.x * 0.16);
+        camera.lookAt(pt.x, pt.y + 0.04, pt.z); // (24/12) la tête est à sa vraie taille : le haut des coiffures reste dans la photo
         camera.updateMatrixWorld();
         poserVisage(perso); regarder(perso, camera.position, 0.92); // (23/12) la photo de sa carte : un sourire à peine, les yeux ouverts, sur l'objectif
         fond.position.copy(pt).addScaledVector(av, -0.6); fond.quaternion.copy(camera.quaternion); fond.visible = true;

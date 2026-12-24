@@ -302,9 +302,17 @@ function encoler(g) {
   for (let i = 0; i < n; i++) { const x = P.getX(i), y = P.getY(i), z = P.getZ(i); if (y < 1.33 || Math.abs(x) > 0.17) continue; let m = 0.25; for (const [ax, ay, az, dx, dy, dz, l] of S) { const t = Math.min(1, Math.max(0, ((x - ax) * dx + (y - ay) * dy + (z - az) * dz) / l)), u = x - ax - t * dx, v = y - ay - t * dy, w = z - az - t * dz, d = u * u + v * v + w * w; if (d < m) m = d; } C[i * 2 + 1] = Math.sqrt(m) * 10; }
   g.setAttribute('aOmbre', new THREE.BufferAttribute(C, 2)); return g;
 }
+/** (24/12) La jambe, du genou à la chaussure, mesurée sur ses images : le mollet plein, plus en arrière et en dehors, puis une cheville fine. La peau et la chaussette suivent ensemble. */
+const JAMBE = [[0.115, 1], [0.150, 0.90], [0.205, 0.85], [0.260, 0.93], [0.330, 1.06], [0.380, 1.07], [0.440, 1.01], [0.500, 1]];
+function galberJambe(p) {
+  const y = p[1]; if (y <= 0.115 || y >= 0.5) return;
+  let k = 0; while (y > JAMBE[k + 1][0]) k++; const [y0, a] = JAMBE[k], [y1, b] = JAMBE[k + 1], t = (y - y0) / (y1 - y0), e = a + (b - a) * t * t * (3 - 2 * t);
+  const s = p[0] < 0 ? -1 : 1, q = (y - 0.1194) / 0.3999, x = s * (0.1461 - 0.0210 * q), z = -0.038 + 0.036 * q, m = Math.max(0, 1 - ((y - 0.355) / 0.095) ** 2);
+  p[0] = x + (p[0] - x) * e; p[2] = z + (p[2] - z) * e - (p[2] < z ? 0.006 * m : 0);
+}
 /** Une pièce du corps ou de la tenue, à la carrure du joueur (neuf tailles, gardées). */
 export function auGabarit(nom, g, carrure) {
-  const c = Math.round(carrure * 4) / 4; if (nom === 'crampons' || nom === 'bas') return g; return memoire(`c${nom}${c}`, 120, () => { const f = gabarit(c), d = deformer(g, nom === 'maillot' ? (p) => { serrerCol(p); f(p); tomber(p); } : nom === 'short' ? (p) => { f(p); resserrer(p); } : f); return nom === 'short' ? devantDroit(d) : nom === 'maillot' ? encoler(d) : d; });
+  const c = Math.round(carrure * 4) / 4; if (nom === 'crampons') return g; if (nom === 'bas') return memoire('bas-galbe', 120, () => deformer(g, galberJambe)); return memoire(`c${nom}${c}`, 120, () => { const f = gabarit(c), d = deformer(g, nom === 'maillot' ? (p) => { serrerCol(p); f(p); tomber(p); } : nom === 'short' ? (p) => { f(p); resserrer(p); } : nom === 'jambe' ? (p) => { f(p); galberJambe(p); } : f); return nom === 'short' ? devantDroit(d) : nom === 'maillot' ? encoler(d) : d; });
 }
 /** De combien les épaules s'écartent (l'os du bras). */
 export const epaules = (carrure) => 1 + (carrure > 0 ? 0.05 : 0.04) * Math.round(carrure * 4) / 4;
