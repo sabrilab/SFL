@@ -79,6 +79,13 @@ def lisiere(t, P, x0, x1, bas=.12, pas=.0098, dedans=.0022):
     for p in B[np.argsort(B[:, 0])]:
         if all(np.linalg.norm(p - q) > pas for q in R): R.append(p)
     return np.array(R + [p for p in P if all(np.linalg.norm(p - q) > pas * .8 for q in R)])
+def milieu(t, P, ecart=.0046, pas=.0088, fond=-.052):
+    """La raie au milieu : une rangée de racines de chaque côté, au ras du trait ; celles de P trop près s'effacent."""
+    V = points(t); J = versJeu(V); J[:, 1] -= HAUT; J /= ECHELLE; x = np.abs(J[:, 0]); B = V[(np.abs(x - ecart) < .0024) * (J[:, 1] > ligne(J[:, 0], J[:, 2]) + .003) * (J[:, 1] > .13) * (J[:, 2] > fond)]; R = []
+    for c in (1, -1):
+        for p in sorted((q for q in B if repere(q)[0] * c > 0), key=lambda q: -repere(q)[2]):
+            if all(np.linalg.norm(p - q) > pas for q in R if repere(q)[0] * c > 0): R.append(p)
+    return np.array(R + [p for p in P if all(np.linalg.norm(p - q) > pas * .62 for q in R)])
 def lame(v, T, plat=.62):
     """Une mèche de modélisateur : une lame bombée, posée à plat sur le crâne, l'arête au milieu et les bords fins."""
     W = np.array([tuple(p) for p in v]).reshape(-1, 8, 3); C = W.mean(1); R = np.linalg.norm(W - C[:, None], axis=2).mean(1); D = np.gradient(C, axis=0); D /= np.linalg.norm(D, axis=1)[:, None] + 1e-12; V, F = [], []; g = None
@@ -166,7 +173,7 @@ def afro(t, n=0, graine=8):
     return lames('afro', t, calotte(t, f), L, .74)
 def long_(t, n=0, graine=11):
     """Longs, la raie au milieu : de grandes lames qui passent derrière les oreilles et tombent sur la nuque, les pointes inégales."""
-    r = np.random.default_rng(graine); T = arbre(t); f = lambda x, y, z: .0070 * (1 - .62 * np.exp(-(x / .016) ** 2) * lisse(y, .120, .150)) * lisse(y - ligne(x, z), 0, .008) * lisse(y, .030, .060); P, _ = semer(t, 150, lambda x, y, z: (y > ligne(x, z) + .003) * (y > np.where(z < -.03, .042, .108)), graine, .0104); P = lisiere(t, P, -.08, .08, .112, .0086); L = []
+    r = np.random.default_rng(graine); T = arbre(t); f = lambda x, y, z: .0070 * (1 - .62 * np.exp(-(x / .016) ** 2) * lisse(y, .120, .150)) * lisse(y - ligne(x, z), 0, .008) * lisse(y, .030, .060); P, _ = semer(t, 150, lambda x, y, z: (y > ligne(x, z) + .003) * (y > np.where(z < -.03, .042, .108)), graine, .0104); P = milieu(t, lisiere(t, P, -.08, .08, .112, .0086)); L = []
     for p in sorted(P, key=lambda p: repere(p)[1]):
         J = repere(p); o = r.uniform(0, 6.28); g = r.uniform(.05, .12); c0 = 1. if J[0] >= 0 else -1.; haute = float(lisse(J[1], .06, .17))
         def sens(K, u, o=o, g=g, c0=c0): b = lisse(-K[2], -.005, .055); a = lisse(np.abs(K[0]), .02, .068); return (c0 * .80 * (1 - a) * (1 - b) - .30 * K[0] / .06 * b + g * math.sin(o + 6 * u), -.16 - 1.7 * max(a * lisse(-K[2], -.045, .02), b * lisse(-K[2], .02, .07)), -1.05 * (1 - lisse(-K[2], .035, .085)))
@@ -174,7 +181,7 @@ def long_(t, n=0, graine=11):
     return lames('long', t, calotte(t, f), L, .46)
 def locks(t, n=0, graine=13):
     """Des locks : des cordes séparées, une raie au milieu, qui retombent autour du visage et sur la nuque."""
-    r = np.random.default_rng(graine); T = arbre(t); f = lambda x, y, z: .0052 * (1 - .60 * lisse(y, .150, .185)) * lisse(y - ligne(x, z), 0, .008) * lisse(y, .050, .080); P, _ = semer(t, 125, lambda x, y, z: (y > ligne(x, z) + .004) * (y > np.where(z < -.03, .078, .124)), graine, .0122); P = lisiere(t, P, -.07, .07, .124, .0125); L = []
+    r = np.random.default_rng(graine); T = arbre(t); f = lambda x, y, z: .0052 * (1 - .60 * lisse(y, .150, .185)) * lisse(y - ligne(x, z), 0, .008) * lisse(y, .050, .080); P, _ = semer(t, 125, lambda x, y, z: (y > ligne(x, z) + .004) * (y > np.where(z < -.03, .078, .124)), graine, .0122); P = milieu(t, lisiere(t, P, -.07, .07, .124, .0125), .0056, .0112); L = []
     for p in sorted(P, key=lambda p: repere(p)[1]):
         J = repere(p); a = r.normal(0, .12); c0 = 1. if J[0] >= 0 else -1.; haute = float(lisse(J[1], .08, .18)); o = r.uniform(0, 6.28)
         def sens(K, u, a=a, c0=c0, o=o): h = np.hypot(K[0], K[2] + .01) + 1e-6; av = lisse(K[2], .005, .050); bord = lisse(h, .045, .080) * (1 - av) + av * lisse(np.abs(K[0]), .056, .074); return ((.80 * K[0] / h * (1 - av) + c0 * 1.05 * av) * (1 - .92 * bord) + a * (1 - bord) + .05 * math.sin(o + 8 * u), -.10 - 2.4 * bord, (K[2] + .01) / h * (1 - av) * (1 - .92 * bord) - .62 * av)

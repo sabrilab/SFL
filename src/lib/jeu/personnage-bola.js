@@ -8,6 +8,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { normaliserApparence, MESURES } from './tete-pate.js';
 import { GRILLE } from './visage-photo.js';
+import { POINTS } from './visage-points.js';
 
 /** Les teintes du personnage, dans l'ordre de PEAUX, TEINTES_CHEVEUX et YEUX (tete-pate.js) : les mêmes, vues sous nos lampes. */
 const PEAU = ['#dfb79d', '#cb9d7f', '#b68665', '#8f6044', '#694531', '#472e24'], POIL = ['#1f1713', '#2e2119', '#4a3120', '#85552d', '#c79d5c', '#9b9994'], IRIS = ['#3a2212', '#5a3418', '#7d5722', '#5f7a3c', '#4f86a6', '#7f8f9c'];
@@ -94,6 +95,7 @@ const PLANS = [
   [54, 71, 16, 11, 1.2, 0.6, 2.4], [50, 43, 16, 15, -2.0, 0, -1.4], // la pommette, le creux de la joue
   [31, 118, 17, 6, 0, -0.5, 2.6], [15.5, 101, 5.5, 8, 0, 0, -2.6], [66, 116, 9, 16, -2.4, 0, -0.6], // l'arcade, le coin de l'œil, la tempe
   [11.5, 80, 4.5, 14, -0.9, 0, -2.0], [0, 80, 5, 17, 0, 0, 1.4], [22, 55, 5, 6, 0, 0, -1.8], // les flancs du nez, son arête, le pli de l'aile
+  [13, 38.5, 15, 5.5, 0, 0, -1.2], [0, 30.5, 27, 7.5, 0, 0, -2.4], // entre le nez et la lèvre : à plat, plus de coussin
   [0, 9.5, 17, 5, 0, 0, -2.0], [0, -14, 15, 11, 0, -1.2, 2.6], [30, -13, 11, 11, -1.4, 0, -1.2], [60, 4, 10, 14, 2.0, -0.6, 0.6], // sous la lèvre, le menton, l'angle de la mâchoire
 ].map((l) => l.map((v) => v / 1000));
 /** Le nez se raccourcit d'autant plus qu'il est long sur la photo (sa base face aux yeux) ; un nez déjà court ne bouge presque pas. */
@@ -129,11 +131,32 @@ function humeur(forme) {
   let h = 2166136261; for (const c of JSON.stringify(forme ?? '')) h = Math.imul(h ^ c.charCodeAt(0), 16777619); const n = () => { h = Math.imul(h ^ (h >>> 15), 2246822519) ^ (h >>> 13); h = Math.imul(h, 3266489917); return ((h ^ (h >>> 16)) >>> 0) / 2147483648 - 1; };
   return { sourire: n(), biais: n(), front: n(), arc: n(), oeil: n() };
 }
+/**
+ * (24/12, « les traits sont pas reconnus ») La justesse : une fois tous les traits posés, la bouche et le menton sont ramenés aux proportions
+ * de la photo. Les points du lecteur de visage passent par la même déformation ; on mesure, et on corrige l'écart. Chaque ligne : les deux
+ * points, puis de la grille de la photo à la vraie photo (la pente, la moyenne de la grille, celle des photos), relevé sur 42 joueurs.
+ */
+const JUSTE = { bouche: [61, 291, 1.225, 0.583, 0.575], philtre: [2, 0, 1.365, 0.198, 0.196], bas: [2, 152, 0.964, 0.824, 0.860] };
+function justesse(forme, f) {
+  const { nx, ny, x0, x1, y0, y1, pas } = GRILLE, borner = (v, a, b) => Math.max(a, Math.min(b, v)), base = (i) => POINTS[i].map((v) => v / 1e4), loin = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+  const photo = (i) => { const b = base(i), u = borner(((b[0] - x0) / (x1 - x0)) * (nx - 1), 0, nx - 1.001), v = borner(((b[1] - y0) / (y1 - y0)) * (ny - 1), 0, ny - 1.001), c = u | 0, l = v | 0, g = (m, n, k) => forme[(n * nx + m) * 3 + k]; return b.map((z, k) => z + pas * ((g(c, l, k) * (1 - u + c) + g(c + 1, l, k) * (u - c)) * (1 - v + l) + (g(c, l + 1, k) * (1 - u + c) + g(c + 1, l + 1, k) * (u - c)) * (v - l))); };
+  const jeu = (i) => { const p = base(i); f(p); return p; }, yeuxP = loin(photo(33), photo(263)), yeuxJ = loin(jeu(33), jeu(263)), ecart = {};
+  for (const k in JUSTE) { const [a, b, pente, mF, mP] = JUSTE[k]; ecart[k] = [(mP + 1.12 * pente * (loin(photo(a), photo(b)) / yeuxP - mF)) * yeuxJ, loin(jeu(a), jeu(b))]; } // (à peine appuyé : 1,12)
+  const large = borner(ecart.bouche[0] / ecart.bouche[1], 0.80, 1.18) - 1, monte = borner(ecart.philtre[1] - ecart.philtre[0], -0.005, 0.005), menton = borner(ecart.bas[1] - ecart.bas[0], -0.009, 0.009), fente = borner(jeu(13)[1] - jeu(14)[1] - 0.0009, -0.001, 0.0045);
+  return (p) => { // p : le point de repos ; rend sa correction
+    const X = Math.abs(p[0]), Y = p[1], av = lisse(p[2], 0.040, 0.078), b = av * Math.exp(-((X / 0.046) ** 4)), m = b * lisse(0.0455 - Y, 0, 0.0125) * lisse(Y, -0.012, 0.012), c = lisse(0.012 - Y, 0, 0.030) * lisse(p[2], -0.010, 0.045) * lisse(Y, -0.075, -0.030);
+    const l = lisse(0.0238 - Y, 0, 0.0006) * lisse(Y, 0.0060, 0.0190) * Math.exp(-((X / 0.0235) ** 4)) * lisse(p[2], 0.070, 0.088);
+    return [large * av * Math.exp(-((X / 0.043) ** 4) - ((Y - 0.0235) / 0.0190) ** 4), monte * m + menton * c + fente * l]; };
+}
 function traits(A, globe = false) {
+  const f = traitsPoses(A, globe); if (!A.photo || globe) return f; const juste = justesse(A.photo.forme, traitsPoses(A, false, true));
+  return (p) => { const [kx, dy] = juste(p); f(p); p[0] *= 1 + kx; p[1] += dy; };
+}
+function traitsPoses(A, globe = false, nu = false) {
   const air = A.photo && !globe ? humeur(A.photo.forme) : null, nez = air ? nezCourt(A.photo.forme) : 0;
   const mesure = A.photo ? moule(A.photo.forme, globe) : A.portrait ? mesures(A.portrait, globe) : null, V = VISAGES[A.forme] ?? VISAGES.ovale, mach = V.mach * (1 + 0.085 * A.machoire), ment = V.menton * (1 + 0.13 * A.menton), joues = V.joues * 0.5 + 0.7 * A.joues;
   return (p) => {
-    const touffe = A.photo && !globe && !A.photo.autreBarbe ? (EPAIS[A.barbe] ?? 0) * (A.photo.longue ? 1.9 : 1) : 0; // la barbe : la mâchoire et le menton s'épaississent, la peinture suit
+    const touffe = A.photo && !globe && !nu && !A.photo.autreBarbe ? (EPAIS[A.barbe] ?? 0) * (A.photo.longue ? 1.9 : 1) : 0; // la barbe : la mâchoire et le menton s'épaississent, la peinture suit
     if (touffe) { const X = Math.abs(p[0]), t = touffe * lisse(0.046 - p[1], 0, 0.030) * (0.30 * lisse(p[2], 0.0, 0.030) + 0.70 * lisse(p[2], 0.035, 0.080)) * lisse(p[1], -0.055, -0.020) * (1 - Math.exp(-((X / 0.024) ** 2 + ((p[1] - 0.0235) / 0.013) ** 2)));
       const nx = p[0] * 1.1, nz = p[2] - 0.035, ny = (p[1] - 0.020) * 0.9, L = Math.hypot(nx, ny, nz) || 1; p[0] += (t * nx) / L; p[1] += (t * ny) / L; p[2] += (t * nz) / L; const tombe = A.photo.longue ? 1 : A.barbe === 'pleine' ? 0.42 : 0; if (tombe) { const b = lisse(0.012 - p[1], 0, 0.030) * (A.photo.longue ? lisse(p[2], 0.030, 0.075) : lisse(p[2], 0.006, 0.056)) * lisse(p[1], -0.075, -0.040); p[1] -= 0.026 * b * tombe; if (!A.photo.longue) p[0] *= 1 + 0.16 * b; p[2] += 0.006 * b * tombe; } }
     if (A.photo && !globe) { // au repos, l'air vivant de ses images : les coins de la bouche à peine relevés, l'œil un peu plus ouvert
