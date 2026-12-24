@@ -103,8 +103,8 @@ def cacher(o, t, rayons=56, portee=.10):
 def lames(nom, t, socle, L, plat=.62):
     """Des mèches qui restent séparées, l'une sur l'autre comme des tuiles, au-dessus d'une calotte : rien n'est fondu, chaque bord se lit."""
     T = arbre(t); o = masse(nom, t, [socle], 700, .0020, 3); V = [tuple(p) for p in points(o)]; F = [tuple(p.vertices) for p in o.data.polygons]; b = [0.] * len(V); bpy.data.objects.remove(o)
-    for v, _ in L:
-        k = len(V); v, f = lame(v, T, plat); V += [tuple(p) for p in v]; F += [tuple(i + k for i in g) for g in f]; b += list(BRIN) * (len(v) // 5)
+    for v, _, *A in L:                                                      # (A : la boule sur laquelle la lame se pose, à la place du crâne)
+        k = len(V); v, f = lame(v, A[0] if A else T, plat); V += [tuple(p) for p in v]; F += [tuple(i + k for i in g) for g in f]; b += list(BRIN) * (len(v) // 5)
     o = objet(nom, V, F); a = o.data.attributes.new('brin', 'FLOAT', 'POINT'); a.data.foreach_set('value', np.array(b, 'f')); m = bmesh.new(); m.from_mesh(o.data); bmesh.ops.recalc_face_normals(m, faces=m.faces); m.to_mesh(o.data); m.free(); cacher(o, t); o.data.polygons.foreach_set('use_smooth', [True] * len(o.data.polygons))
     o.data.materials.append(bpy.data.materials.get('x') or matiere('x', '#101010')); return o
 dessus = lambda x, y, z: (y > ligne(x, z) + .004) * (y > np.where(z > .03, .140, .140 - .030 * lisse(z, 0, -.07)))
@@ -223,20 +223,24 @@ def milong(t, n=3900, graine=47):
         def sens(K, u, o=o, g=g): c = 1. if K[0] >= 0 else -1.; b = lisse(-K[2], -.02, .045); a = lisse(np.abs(K[0]), .03, .07); return (c * .10 * (1 - b) - .45 * c * a * u - .25 * c * b * a + g * math.sin(o + 9 * u), -.10 - 1.0 * a * lisse(u, .2, .6) - 1.9 * b, -1.0 * (1 - b) + .30 * b)
         L.append(coiffer(T, p, sens, r.uniform(.120, .160), lambda u, k=r.uniform(.8, 1.2), av=float(lisse(J[2], .03, .08)): .0090 + .0100 * k * av * math.sin(math.pi * min(1, u * 2.2)) + .0030 * k, 16, chute=1, rayon=r.uniform(.0070, .0092), bout=.05, bas=.016 + r.uniform(0, .024), colle=.9, racine=.15))
     return lames('milong', t, L[0], L[1:], .50)
-def epi(t, n=2900, graine=49):
-    """Des mèches pointues dressées vers le haut et le côté ; les côtés courts."""
-    r = np.random.default_rng(graine); T = arbre(t); f = lambda x, y, z: .0100 * (1 - .60 * lisse(np.abs(x), .040, .062)) * lisse(y - ligne(x, z), 0, .008) * lisse(y, .122, .172); P, N = semer(t, 135, lambda x, y, z: (y > ligne(x, z) + .004) * (y > .160) * (np.abs(x) < .056), graine, .0078); L = [calotte(t, f)]
+def epi(t, n=0, graine=49):
+    """Des mèches pointues dressées vers le haut et le côté, en lames séparées ; les côtés à la tondeuse."""
+    r = np.random.default_rng(graine); T = arbre(t); f = lambda x, y, z: .0090 * (1 - .60 * lisse(np.abs(x), .040, .062)) * lisse(y - ligne(x, z), 0, .008) * lisse(y, .142, .172); P, N = semer(t, 175, lambda x, y, z: (y > ligne(x, z) + .001) * (y > .143) * (np.abs(x) < .066), graine, .0076); L = []
     for p, q in zip(P, N):
-        J = repere(p); av = float(lisse(J[2], -.02, .07)); d = jeu(np.array([.55 + r.normal(0, .18), .85, .15 - .55 * (1 - av) + r.normal(0, .15)])); l = r.uniform(.024, .034) + .016 * av; k = np.linspace(0, 1, 9)[:, None]; b = jeu(np.array([.85, -.15, -.35]))
-        L.append(tube(p + q * .004 + (q * .45 + d * .75) * l * k + b * l * .45 * k ** 2, r.uniform(.0044, .0060) * np.array([.8, 1, 1.05, 1, .9, .74, .55, .34, .12]), 7))
-    return masse('epi', t, L, n, .0015, 2, -.0008)
-def twists(t, n=3000, graine=51):
-    """Des vanilles courtes, dressées tout autour du dessus ; dégradé dessous (l'image de Bola)."""
-    r = np.random.default_rng(graine); f = lambda x, y, z: .0065 * lisse(y - ligne(x, z), 0, .007) * lisse(y, .134, .158); P, N = semer(t, 120, lambda x, y, z: (y > ligne(x, z) + .004) * (y > .150 - .012 * lisse(-z, .0, .06)), graine, .0112); L = [calotte(t, f)]
+        J = repere(p); av = float(lisse(J[2], -.02, .07)); d = jeu(np.array([.55 + r.normal(0, .16), .85, .15 - .55 * (1 - av) + r.normal(0, .13)])); l = r.uniform(.026, .036) + .016 * av; k = np.linspace(0, 1, 8)[:, None]; b = jeu(np.array([.85, -.15, -.35]))
+        L.append(tube(p + q * .002 + (q * .42 + d * .75) * l * k + b * l * .50 * k ** 2, r.uniform(.0062, .0082) * np.array([.85, 1, 1.05, .98, .84, .62, .36, .08]), 8))
+    return lames('epi', t, calotte(t, f), L, .62)
+class Axe:
+    """Le fil d'une corde : ses lames se tournent vers le dehors, sans regarder le crâne."""
+    def __init__(self, C): self.C = np.asarray(C)
+    def find_nearest(self, c): c = np.array(c); q = self.C[np.argmin(((self.C - c) ** 2).sum(1))]; d = c - q; return q, d / (np.linalg.norm(d) + 1e-9), 0, 0
+def twists(t, n=0, graine=51):
+    """Des vanilles courtes : chacune est une petite corde torsadée, dressée sur le dessus ; dégradé dessous (l'image de Bola)."""
+    r = np.random.default_rng(graine); f = lambda x, y, z: .0085 * lisse(y - ligne(x, z), 0, .007) * lisse(y, .134, .158); P, N = semer(t, 100, lambda x, y, z: (y > ligne(x, z) + .001) * (y > .146 - .012 * lisse(-z, .0, .06)), graine, .0118); L = []
     for p, q in zip(P, N):
-        J = repere(p); e = .62 + .38 * float(lisse(J[1], .150, .185)); d = q + jeu(np.array([0, .45, .10])) + r.normal(0, .12, 3); d /= np.linalg.norm(d); w = np.cross(d, r.normal(size=3)); w /= np.linalg.norm(w); k = np.linspace(0, 1, 9)[:, None]; l = r.uniform(.022, .030) * e
-        L.append(tube(p + d * l * k + w * .0050 * k ** 2, r.uniform(.0056, .0066) * (.8 + .2 * e) * np.array([1.05, 1.08, 1.02, .98, .92, .82, .68, .50, .22]), 7))
-    return masse('twists', t, L, n, .0016, 2, -.0008)
+        J = repere(p); e = .70 + .30 * float(lisse(J[1], .150, .185)); d = q + jeu(np.array([0, .30, .16])) + r.normal(0, .15, 3); d /= np.linalg.norm(d); w = np.cross(d, r.normal(size=3)); w /= np.linalg.norm(w); v = np.cross(d, w); k = np.linspace(0, 1, 8); l = r.uniform(.026, .033) * e; o = r.uniform(0, 6.28); axe = lambda k: p + d * l * k[:, None] + w * (.0075 * k ** 2)[:, None]; A = Axe(axe(np.linspace(-.2, 1.1, 30)))
+        for c in (0, math.pi): a = o + c + 5.2 * k; h = .0046 * e * np.array([1, 1, 1, 1, .98, .92, .76, .40]); L.append((*tube(axe(k) + h[:, None] * (np.cos(a)[:, None] * w + np.sin(a)[:, None] * v), .0064 * e * np.array([1, 1.02, 1.04, 1.02, 1, .95, .82, .48]), 8), A))
+    return lames('twists', t, calotte(t, f), L, .95)
 def tresses(t, n=3600):
     """Des tresses collées : neuf rangs du front à la nuque, la peau nette entre eux."""
     T = arbre(t); C = np.array([0, .105, -.005]); L = []
@@ -250,15 +254,15 @@ def tresses(t, n=3600):
         Q = np.array(Q); d = np.r_[0, np.cumsum(np.linalg.norm(np.diff(Q, axis=0), axis=1))]; m = int(d[-1] / .0016); u = np.linspace(0, d[-1], m); W = np.stack([np.interp(u, d, Q[:, k]) for k in range(3)], 1); R = .0049 * (.80 + .30 * np.abs(np.sin(u / .0088 * math.pi + i))) * np.clip(np.minimum(u, d[-1] - u) / .006, .45, 1)
         for k in range(0, m - 1, 30): L.append(tube(W[k:k + 32], R[k:k + 32], 8))                       # (en tronçons : peigner lit les mèches de moins de 40 rangs)
     return masse('tresses', t, L, n, .0013, 1, -.0010, 200)
-def chignon(t, n=3100, graine=53):
-    """Attachés : tirés en arrière, un chignon haut derrière la tête."""
-    r = np.random.default_rng(graine); T = arbre(t); f = lambda x, y, z: .0066 * lisse(y - ligne(x, z), 0, .006) * lisse(y, .060, .112); P, _ = semer(t, 210, lambda x, y, z: (y > ligne(x, z) + .002) * (y > .085), graine, .0070); B = np.array([0, .178, -.086]); L = [calotte(t, f)]
+def chignon(t, n=0, graine=53):
+    """Attachés : de longues lames tirées en arrière, un chignon haut enroulé derrière la tête."""
+    r = np.random.default_rng(graine); T = arbre(t); f = lambda x, y, z: .0066 * lisse(y - ligne(x, z), 0, .006) * lisse(y, .060, .112); P, _ = semer(t, 190, lambda x, y, z: (y > ligne(x, z) + .0005) * (y > np.where(np.abs(x) > .055, .104, .062)), graine, .0074); B = np.array([0, .178, -.086]); L = []
     def sens(K, u): d = B - K; return d / (np.linalg.norm(d) + 1e-9)
-    for p in P: L.append(coiffer(T, p, sens, min(.10, .92 * ECHELLE * float(np.linalg.norm(repere(p) - B))), lambda u: .0074 + .0016 * math.sin(math.pi * u), 11, rayon=r.uniform(.0036, .0050), bout=.22))
-    c = jeu(monde(B + np.array([0, .012, -.014])))
-    for i in range(9):                                                      # le chignon : des mèches enroulées
-        a = np.linspace(0, 2 * math.pi, 20) + i; e = jeu(np.array([math.sin(i * .7), .5 * math.cos(i * 1.1), 1.2 * math.cos(i * .7)])); e /= np.linalg.norm(e); u = np.cross(e, [.3, .5, .8]); u /= np.linalg.norm(u); w = np.cross(e, u); L.append(tube(c + .0165 * (np.cos(a)[:, None] * u + np.sin(a)[:, None] * w) + e * .003, np.full(20, .0088), 8))
-    return masse('chignon', t, L, n, .0015, 2, -.0010)
+    for p in P: L.append(coiffer(T, p, sens, min(.085, .92 * ECHELLE * float(np.linalg.norm(repere(p) - B))), lambda u: .0078 + .0026 * math.sin(math.pi * u), 9, rayon=r.uniform(.0052, .0072), bout=.12, racine=.45))
+    c = jeu(monde(B + np.array([0, .014, -.018]))); m = bmesh.new(); bmesh.ops.create_icosphere(m, subdivisions=3, radius=.0215); bmesh.ops.translate(m, verts=m.verts, vec=Vector(c)); A = BVHTree.FromBMesh(m); boule = ([tuple(v.co) for v in m.verts], [tuple(v.index for v in g.verts) for g in m.faces]); m.free(); X = np.array(jeu(np.array([1., 0, 0]))); Y = np.array(jeu(np.array([0, .55, -.83]))); Z = np.cross(X, Y)
+    for i in range(16):                                                     # le chignon : des lames enroulées autour, l'une sur l'autre
+        i0 = r.uniform(0, 6.28); b = -.85 + 1.75 * i / 15; k = np.linspace(0, 1, 13); a = i0 + 3.4 * k; h = np.clip(b + .30 * k, -.95, .97); q = np.sqrt(1 - h ** 2); L.append((*tube(c + .0225 * (q * np.cos(a))[:, None] * X + .0225 * (q * np.sin(a))[:, None] * Z + .0205 * h[:, None] * Y, .0068 * np.sqrt(np.clip(np.minimum(4 * k + .15, 3 * (1 - k) + .05), 0, 1)), 8), A))
+    s = calotte(t, f); o = len(s[0]); return lames('chignon', t, ([*map(tuple, s[0]), *boule[0]], [*map(tuple, s[1]), *(tuple(i + o for i in g) for g in boule[1])]), L, .60)
 COUPES = {'rase': rase, 'court': court, 'degrade': degrade_, 'meche': meche, 'boucle': boucle, 'frise': frise, 'afro': afro, 'long': long_, 'locks': locks, 'frange': frange, 'plaque': plaque, 'releve': releve,
           'raie': raie, 'rideau': rideau, 'toupet': toupet, 'milong': milong, 'epi': epi, 'twists': twists, 'tresses': tresses, 'chignon': chignon}
 

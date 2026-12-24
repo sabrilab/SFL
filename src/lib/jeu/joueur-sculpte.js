@@ -122,7 +122,7 @@ float modele = 0.42 * smoothstep( 0.075, 0.165, pX ) * ( 1.0 - smoothstep( 1.33,
 // (24/12) les plis : ils partent de l'aisselle vers la poitrine, et de la taille vers le ventre ; pas les mêmes à gauche et à droite
 { vec2 q = vec2( pX, pY ); float g = step( 0.0, vPose.x ), f = 0.0; if ( manche < 0.5 ) {
   f += pli( q, vec2( 0.172, 1.335 ), vec2( 0.070, 1.262 - 0.012 * g ), 0.0060, 0.006 ) + 0.85 * pli( q, vec2( 0.172, 1.312 ), vec2( 0.095, 1.196 + 0.010 * g ), 0.0065, 0.008 ) + 0.6 * pli( q, vec2( 0.170, 1.290 ), vec2( 0.125, 1.140 ), 0.0060, 0.005 );
-  f += 0.9 * pli( q, vec2( 0.158, 1.108 - 0.046 * g ), vec2( 0.040 + 0.030 * g, 1.066 - 0.022 * g ), 0.0070, -0.007 ) + 0.8 * pli( q, vec2( 0.158, 1.040 + 0.058 * g ), vec2( 0.066 - 0.030 * g, 1.018 + 0.062 * g ), 0.0065, -0.006 ) + 0.6 * pli( q, vec2( 0.160, 1.004 ), vec2( 0.070 - 0.020 * g, 0.990 ), 0.0060, -0.004 );
+  f += 0.38 * pli( q, vec2( 0.158, 1.108 - 0.046 * g ), vec2( 0.040 + 0.030 * g, 1.066 - 0.022 * g ), 0.0070, -0.007 ) + 0.30 * pli( q, vec2( 0.158, 1.040 + 0.058 * g ), vec2( 0.066 - 0.030 * g, 1.018 + 0.062 * g ), 0.0065, -0.006 ) + 0.22 * pli( q, vec2( 0.160, 1.004 ), vec2( 0.070 - 0.020 * g, 0.990 ), 0.0060, -0.004 );
   // (24/12) le maillot est ample : il tombe de la poitrine à l'ourlet en deux longs plis, et tire un peu de l'épaule vers le col
   f += 0.75 * pli( q, vec2( 0.112 + 0.008 * g, 1.215 ), vec2( 0.128 - 0.012 * g, 0.965 ), 0.0085, 0.007 ) + 0.55 * pli( q, vec2( 0.052 - 0.014 * g, 1.150 ), vec2( 0.038 + 0.016 * g, 0.960 ), 0.0090, -0.006 ) + 0.5 * pli( q, vec2( 0.158, 1.392 ), vec2( 0.092, 1.350 - 0.010 * g ), 0.0065, 0.005 );
   } else f += 0.7 * pli( vec2( pX, vPose.z ), vec2( 0.215, 0.030 ), vec2( 0.305, -0.020 - 0.012 * g ), 0.0060, 0.004 ) + 0.6 * pli( vec2( pX, vPose.z ), vec2( 0.225, -0.070 ), vec2( 0.310, -0.040 ), 0.0060, -0.004 );
@@ -300,7 +300,7 @@ function matiere(genre, code, U, { rugueux, tete = false, base = false, double =
   ${modele(genre)}
   totalEmissiveRadiance += ( 0.35 * diffuseColor.rgb + vec3( 0.040, 0.046, 0.058 ) ) * ${genre === 'yeux' ? '0.0' : genre === 'cheveux' ? '0.35' : '1.25'} * bordL * bordL * bordL * smoothstep( - 0.35, 0.55, dot( normal, hautV ) + 0.45 * abs( normal.x ) ) * faceDirection; ${genre === 'peau' && base ? 'totalEmissiveRadiance *= 1.0 - sansLisere; ' : ''}}`).replace('#include <roughnessmap_fragment>', 'float roughnessFactor = clamp( roughness * brillant, 0.05, 1.0 );');
   };
-  m.customProgramCacheKey = () => `bola-sculpte-v108:${genre}:${tete}:${base}:${visage ? 'v' : ''}${U.uVisage ? 'p' : ''}|${cle}`; return m;
+  m.customProgramCacheKey = () => `bola-sculpte-v109:${genre}:${tete}:${base}:${visage ? 'v' : ''}${U.uVisage ? 'p' : ''}|${cle}`; return m;
 }
 
 /** La sculpture légère, chargée une fois ; à attendre avant de bâtir un joueur (elle échoue : le modèle d'avant). */
