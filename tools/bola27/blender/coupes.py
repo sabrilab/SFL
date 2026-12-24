@@ -215,11 +215,14 @@ def meche(t, n=4600, graine=4):
 def boucle(t, n=5000, graine=5):
     """De grosses mèches souples et ondulées, rangées depuis l'épi, qui avancent et retombent au bord du front ; dégradées sur les côtés (l'image de Bola)."""
     r = np.random.default_rng(graine); T = arbre(t); f = lambda x, y, z: (.0095 + .0055 * lisse(y, .175, .200)) * lisse(y - ligne(x, z), 0, .008) * lisse(y, .126, .160)
-    P, _ = semer(t, 150, lambda x, y, z: dessus(x, y, z) * (y > .146 - .012 * lisse(-z, 0, .05)), graine, .0104); L = [calotte(t, f)]
+    P, _ = semer(t, 105, lambda x, y, z: dessus(x, y, z) * (y > .146 - .012 * lisse(-z, 0, .05)), graine, .0128); L = [calotte(t, f)]
     for p in P:
-        J = repere(p); e = .66 + .34 * float(lisse(J[1], .140, .172)); av = float(lisse(J[2], .020, .070)); o, g = r.uniform(0, 6.28), r.uniform(.50, .78)
+        J = repere(p); e = .66 + .34 * float(lisse(J[1], .140, .172)); av = float(lisse(J[2], .020, .070)); o, g = r.uniform(0, 6.28), r.uniform(.42, .66)
         def sens(K, u, o=o, g=g): dx, dz = K[0], K[2] + .030; h = np.hypot(dx, dz) + 1e-6; q = g * math.sin(o + 10. * u); c, i = math.cos(q), math.sin(q); return ((dx * c - dz * i) / h, -.30, (dx * i + dz * c) / h)
-        L.append(coiffer(T, p, sens, r.uniform(.038, .050) * e * (1 - .22 * av), lambda u, e=e, k=r.uniform(.8, 1.25), av=av, o=o: e * (.0098 + .0080 * k * (1 + .35 * av) * math.sin(math.pi * min(1, .16 + .78 * u)) + .0016 * math.sin(o + 11 * u)), 15, rayon=r.uniform(.0056, .0070) * e, bout=.46, bas=.126 + .022 * av - .020 * float(lisse(-J[2], .02, .05))))
+        L.append(coiffer(T, p, sens, r.uniform(.040, .054) * e * (1 - .22 * av), lambda u, e=e, k=r.uniform(.8, 1.25), av=av, o=o: e * (.0098 + .0080 * k * (1 + .35 * av) * math.sin(math.pi * min(1, .16 + .78 * u)) + .0016 * math.sin(o + 11 * u)), 15, rayon=r.uniform(.0076, .0096) * e, bout=.42, bas=.126 + .022 * av - .020 * float(lisse(-J[2], .02, .05))))
+    for p in [q for q in P if np.hypot(repere(q)[0], repere(q)[2] + .036) < .026 and repere(q)[1] > .15]:                                # l'épi : quelques mèches le traversent, plus de crâne lisse
+        o = r.uniform(0, 6.28); sens = lambda K, u, o=o: (.75 * math.sin(o + 9 * u) - 6 * K[0], -.12, 1.)
+        L.append(coiffer(T, p, sens, r.uniform(.040, .050), lambda u, k=r.uniform(.9, 1.2): .0150 + .0050 * k * math.sin(math.pi * min(1, .16 + .78 * u)), 15, rayon=r.uniform(.0078, .0094), bout=.46, bas=.126))
     return lames('boucle', t, L[0], L[1:], .74)
 def frise(t, n=0, graine=21):
     """De grandes boucles en volume, qui débordent des tempes : des mèches souples et ondulées, serrées, qui retombent."""
