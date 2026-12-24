@@ -213,7 +213,7 @@ vec3 teint( vec3 q, inout float h ) { vec2 p = vec2( abs( q.x ), q.y ); float av
   k *= 1.0 - 0.46 * bord * vec3( 0.8, 1.0, 1.0 ); k *= 1.0 - 0.46 * smoothstep( -0.022, -0.050, q.y + 0.50 * max( p.x - 0.026, 0.0 ) ) * smoothstep( 0.066, 0.040, p.x ) * ( 1.0 - 0.80 * smoothstep( -0.052, -0.118, q.y ) ) * smoothstep( -0.050, 0.010, q.z ) * vec3( 0.76, 1.0, 1.05 ); /* l'ombre de la mâchoire sur le cou : la tête se détache */ k *= 1.0 + 0.16 * corde; h += av * ( - 0.0003 * pli - 0.0009 * creuse ) + 0.0034 * corde; return k; }`;
 const PEAU_BASE = `${PART}
 { float nu = smoothstep( 0.0, -0.040, vRepos.y ) * smoothstep( 0.0, -0.028, vRepos.z ); part = mix( part, vec3( 0.98, 0.96, 0.95 ), nu ); o = mix( o, 1.0, 0.75 * nu ); } // (24/12) la nuque : sans les taches des deux rigoles
-if ( vPose.y < 1.50 && encolure( vPose ) > mix( 0.012, 0.030, smoothstep( - 0.010, 0.030, vPose.z ) ) ) discard; // (sous le maillot, pas de peau : elle ne perce jamais, tête tournée comprise)
+if ( vPose.y < 1.50 && encolure( vPose ) > mix( 0.002, 0.030, smoothstep( - 0.010, 0.030, vPose.z ) ) ) discard; // (sous le maillot, pas de peau : elle ne perce jamais, tête tournée comprise)
 #define LUMV( px, py ) dot( ( texture2D( uVisage, vec2( ( ( px ) + 0.08 ) / 0.16, ( ( py ) + 0.045 ) / 0.2 ), 2.0 ).rgb + texture2D( uVisage, vec2( ( 0.08 - ( px ) ) / 0.16, ( ( py ) + 0.045 ) / 0.2 ), 2.0 ).rgb ) / 0.72, vec3( 0.30, 0.59, 0.11 ) )
 float zPhoto = 1.0, pat = 1.0, poilP = 0.0; vec3 c = uPeau * part; { float levre = 1.0 - smoothstep( 0.62, 0.80, part.g / max( part.r, 0.001 ) ); float fv = 0.0;
   // (24/12, passe 15) la bouche en une seule forme : sous la fente, la lèvre du bas est pleine au milieu et s'éteint aux coins ; la barbe commence pile à son bord. dl : moins de 1, dans les lèvres
@@ -359,7 +359,7 @@ function matiere(genre, code, U, { rugueux, tete = false, base = false, double =
     if (jeu && TIENT[genre]) s.fragmentShader = s.fragmentShader.replace('#include <opaque_fragment>', `{ vec3 pl = vec3( 0.30, 0.59, 0.11 ); float lm = dot( outgoingLight, pl ), ld = max( dot( diffuseColor.rgb, pl ), 0.001 ); outgoingLight = mix( outgoingLight, diffuseColor.rgb * lm / ld, ${TIENT[genre]} )${genre === 'peau' || genre === 'cheveux' ? '' : ' * ( 1.0 + 0.16 * smoothstep( 0.25, 0.60, ld ) ) * mix( vec3( 1.0 ), vec3( 1.10, 1.0, 0.78 ), uStade * smoothstep( 0.25, 0.03, ld ) )'}; }\n#include <opaque_fragment>`);
     if (genre === 'yeux') s.fragmentShader = s.fragmentShader.replace('#include <opaque_fragment>', '{ vec3 pl = vec3( 0.30, 0.59, 0.11 ); outgoingLight = mix( outgoingLight, diffuseColor.rgb * dot( outgoingLight, pl ) / max( dot( diffuseColor.rgb, pl ), 0.001 ), 0.85 ); }\n#include <opaque_fragment>');
   };
-  m.customProgramCacheKey = () => `bola-sculpte-v219:${genre}:${tete}:${base}:${visage ? 'v' : ''}${U.uVisage ? 'p' : ''}|${cle}`; return m;
+  m.customProgramCacheKey = () => `bola-sculpte-v220:${genre}:${tete}:${base}:${visage ? 'v' : ''}${U.uVisage ? 'p' : ''}|${cle}`; return m;
 }
 
 /** La distance au bord de l'encolure (m), positive sous le tissu : la même que dans les nuanceurs (LOGO, encolure). */
