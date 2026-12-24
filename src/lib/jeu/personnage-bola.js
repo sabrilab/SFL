@@ -228,6 +228,13 @@ function serrerCol(p) {
 function tomber(p) {
   const X = Math.abs(p[0]), y = p[1], k = lisse(1.27 - y, 0, 0.16) * (1 - lisse(X, 0.19, 0.24)), creux = Math.exp(-(((y - 1.075) / 0.095) ** 2));
   p[0] *= 1 + k * (0.060 + 0.120 * creux); p[2] = -0.02 + (p[2] + 0.02) * (1 + k * (0.055 + (p[2] > -0.02 ? 0.09 : 0.14) * creux));
+  // (24/12, passe 12) la manche suit le bras : l'ourlet se resserre autour de lui, au lieu de s'évaser
+  if (y > 1.2) { const m = 0.17 * lisse(X, 0.225, 0.325); p[1] = 1.417 + (y - 1.417) * (1 - m * (y < 1.417 ? 0.85 : 0.25)); p[2] = -0.037 + (p[2] + 0.037) * (p[2] > -0.037 ? 1 - 0.8 * m : 1 + 0.15 * m); } // (derrière, le triceps garde sa place)
+}
+/** (24/12, passe 12) Le short : chaque jambe se resserre un peu vers l'ourlet, autour de la cuisse. */
+function resserrer(p) {
+  const s = Math.sign(p[0]), X = Math.abs(p[0]), y = p[1], k = 0.11 * lisse(0.84 - y, 0, 0.16), j = jambeX(y);
+  if (X > j) p[0] = s * (j + (X - j) * (1 - k)); p[2] = -0.012 + (p[2] + 0.012) * (1 - 0.7 * k);
 }
 const DOIGTS_Z = [0.0195, -0.0095, -0.0345, -0.0582]; // l'axe de chaque doigt, bras en croix (corps.py, DOIGTS)
 function athlete(p) {
@@ -263,7 +270,7 @@ function gabarit(c) {
 }
 /** Une pièce du corps ou de la tenue, à la carrure du joueur (neuf tailles, gardées). */
 export function auGabarit(nom, g, carrure) {
-  const c = Math.round(carrure * 4) / 4; if (nom === 'crampons' || nom === 'bas') return g; return memoire(`c${nom}${c}`, 120, () => { const f = gabarit(c), d = deformer(g, nom === 'maillot' ? (p) => { serrerCol(p); f(p); tomber(p); } : f); return nom === 'short' ? devantDroit(d) : d; });
+  const c = Math.round(carrure * 4) / 4; if (nom === 'crampons' || nom === 'bas') return g; return memoire(`c${nom}${c}`, 120, () => { const f = gabarit(c), d = deformer(g, nom === 'maillot' ? (p) => { serrerCol(p); f(p); tomber(p); } : nom === 'short' ? (p) => { f(p); resserrer(p); } : f); return nom === 'short' ? devantDroit(d) : d; });
 }
 /** De combien les épaules s'écartent (l'os du bras). */
 export const epaules = (carrure) => 1 + (carrure > 0 ? 0.05 : 0.04) * Math.round(carrure * 4) / 4;
