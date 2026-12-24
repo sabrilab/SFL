@@ -321,6 +321,8 @@ const modele = (genre, base) => {
 };
 
 /** En match, ce que chaque matière garde de sa couleur propre sous la lumière verte et bleue du stade. */
+/** 1 dans le stade, dont l'image bleuit les noirs ; moins dans un studio (avatar-apercu.js) : là, un noir trop réchauffé tirerait vers le vert. */
+export const STADE = { value: 1 };
 const TIENT = { maillot: '0.90', short: '0.95', bas: '0.90', cheveux: '0.60', peau: '0.45' };
 function matiere(genre, code, U, { rugueux, tete = false, base = false, double = false, douceur = 0, jeu = false, visage = null }) {
   const m = new (jeu ? THREE.MeshStandardMaterial : THREE.MeshPhysicalMaterial)({ color: 0xffffff, roughness: rugueux, metalness: 0, side: double ? THREE.DoubleSide : THREE.FrontSide });
@@ -331,7 +333,7 @@ function matiere(genre, code, U, { rugueux, tete = false, base = false, double =
   const avant = m.onBeforeCompile, cle = jeu ? m.customProgramCacheKey() : '';
   m.onBeforeCompile = (s, r) => {
     if (jeu) avant.call(m, s, r);
-    Object.assign(s.uniforms, U); const types = Object.entries(U).map(([k, { value: v }]) => `uniform ${v?.isTexture || k === 'uNum' ? 'sampler2D' : v?.isColor || v?.isVector3 ? 'vec3' : v?.isVector4 ? 'vec4' : 'float'} ${k};`).join(' ');
+    Object.assign(s.uniforms, U); s.uniforms.uStade = STADE; const types = Object.entries(U).map(([k, { value: v }]) => `uniform ${v?.isTexture || k === 'uNum' ? 'sampler2D' : v?.isColor || v?.isVector3 ? 'vec3' : v?.isVector4 ? 'vec4' : 'float'} ${k};`).join(' ');
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 aOmbre; varying vec3 vPose, vNPose; varying float vOmbre, vCol;' + (base ? ' attribute vec4 aPart; attribute vec3 aRepos; varying vec4 vPart; varying vec3 vRepos; varying float vLid;' : '')).replace('#include <begin_vertex>', '#include <begin_vertex>\n\tvPose = position; vNPose = normal; ' + (base ? 'vPart = aPart; vRepos = aRepos; vLid = 0.0; vOmbre = aPart.a;' : 'vOmbre = aOmbre.x; vCol = aOmbre.y;') + (!visage ? '' : genre === 'yeux' ? SUITE_YEUX + ' vLid = uVisB.z;' : genre === 'peau' ? SUITE_PEAU + ' vLid = max( aVis.w, 0.0 ) * uVisB.z;' : ''));
     // (24/12) l'endroit du tissu se lit sur sa normale, pas sur le triangle : une facette écrasée par la pose se retournait et faisait un point clair
     if (genre === 'maillot' || genre === 'short') s.fragmentShader = s.fragmentShader.replace('#include <normal_pars_fragment>', '#include <normal_pars_fragment>\nbool endroit() { float d = dot( normalize( vNormal ), normalize( vViewPosition ) ); return abs( d ) > 0.12 ? d > 0.0 : gl_FrontFacing; }').replace('#include <normal_fragment_begin>', THREE.ShaderChunk.normal_fragment_begin.replace('gl_FrontFacing', 'endroit()'));
@@ -339,17 +341,17 @@ function matiere(genre, code, U, { rugueux, tete = false, base = false, double =
     // la paupière fermée regarde devant elle : ses normales, prises œil ouvert dans le creux de l'orbite, la laissaient noire
     if (visage && genre === 'peau') s.vertexShader = s.vertexShader.replace('#include <morphnormal_vertex>', '{ float l = smoothstep( 0.05, 0.75, max( aVis.w, 0.0 ) * uVisB.z ); objectNormal = normalize( mix( objectNormal, vec3( sign( position.x ) * smoothstep( 0.010, 0.060, abs( position.x ) ) * 0.55, 0.12, 0.83 ), 0.85 * l ) ); }\n#include <morphnormal_vertex>');
     if (visage) brancherVisage(s, visage, genre === 'yeux'); // (23/12) la bouche, les yeux, les sourcils bougent : la tête seulement
-    s.fragmentShader = s.fragmentShader.replace('#include <map_pars_fragment>', `#include <map_pars_fragment>\n${types}${base ? ' varying vec4 vPart; varying vec3 vRepos; varying float vLid;' : ''}${COMMUN}${LOGO}${base ? POILS + TEINT : ''}`).replace('#include <map_fragment>', code)
+    s.fragmentShader = s.fragmentShader.replace('#include <map_pars_fragment>', `#include <map_pars_fragment>\nuniform float uStade; ${types}${base ? ' varying vec4 vPart; varying vec3 vRepos; varying float vLid;' : ''}${COMMUN}${LOGO}${base ? POILS + TEINT : ''}`).replace('#include <map_fragment>', code)
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nif ( hR != 0.0 || penteR != vec2( 0.0 ) ) normal = relief( normal, hR, faceDirection );').replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
 { float bordL = 1.0 - clamp( dot( normal, normalize( vViewPosition ) ), 0.0, 1.0 ); vec3 hautV = normalize( ( viewMatrix * vec4( 0.0, 1.0, 0.0, 0.0 ) ).xyz ); // le liseré de lumière des studios : il détache le joueur du fond
   ${modele(genre, base)}
   totalEmissiveRadiance += ( 0.35 * diffuseColor.rgb + vec3( 0.040, 0.046, 0.058 ) ) * ${genre === 'yeux' ? '0.0' : genre === 'cheveux' ? '0.35' : '1.25'} * bordL * bordL * bordL * smoothstep( - 0.35, 0.55, dot( normal, hautV ) + 0.45 * abs( normal.x ) ) * faceDirection; ${genre === 'peau' && base ? 'totalEmissiveRadiance *= 1.0 - sansLisere; ' : ''}}`).replace('#include <roughnessmap_fragment>', 'float roughnessFactor = clamp( roughness * brillant, 0.05, 1.0 );');
     // (24/12) la pelouse se reflétait dans l'œil : tous les yeux marron devenaient verts en match. L'œil garde la force de la lumière, pas sa couleur
     // (24/12) la pelouse et le ciel bleutaient le maillot blanc et le short noir, et verdissaient la barbe : la matière garde la force de la lumière, presque pas sa couleur (et l'image du stade bleuit les noirs : ils partent un peu plus chauds)
-    if (jeu && TIENT[genre]) s.fragmentShader = s.fragmentShader.replace('#include <opaque_fragment>', `{ vec3 pl = vec3( 0.30, 0.59, 0.11 ); float lm = dot( outgoingLight, pl ), ld = max( dot( diffuseColor.rgb, pl ), 0.001 ); outgoingLight = mix( outgoingLight, diffuseColor.rgb * lm / ld, ${TIENT[genre]} )${genre === 'peau' || genre === 'cheveux' ? '' : ' * ( 1.0 + 0.16 * smoothstep( 0.25, 0.60, ld ) ) * mix( vec3( 1.10, 1.0, 0.78 ), vec3( 1.0 ), smoothstep( 0.03, 0.25, ld ) )'}; }\n#include <opaque_fragment>`);
+    if (jeu && TIENT[genre]) s.fragmentShader = s.fragmentShader.replace('#include <opaque_fragment>', `{ vec3 pl = vec3( 0.30, 0.59, 0.11 ); float lm = dot( outgoingLight, pl ), ld = max( dot( diffuseColor.rgb, pl ), 0.001 ); outgoingLight = mix( outgoingLight, diffuseColor.rgb * lm / ld, ${TIENT[genre]} )${genre === 'peau' || genre === 'cheveux' ? '' : ' * ( 1.0 + 0.16 * smoothstep( 0.25, 0.60, ld ) ) * mix( vec3( 1.0 ), vec3( 1.10, 1.0, 0.78 ), uStade * smoothstep( 0.25, 0.03, ld ) )'}; }\n#include <opaque_fragment>`);
     if (genre === 'yeux') s.fragmentShader = s.fragmentShader.replace('#include <opaque_fragment>', '{ vec3 pl = vec3( 0.30, 0.59, 0.11 ); outgoingLight = mix( outgoingLight, diffuseColor.rgb * dot( outgoingLight, pl ) / max( dot( diffuseColor.rgb, pl ), 0.001 ), 0.85 ); }\n#include <opaque_fragment>');
   };
-  m.customProgramCacheKey = () => `bola-sculpte-v198:${genre}:${tete}:${base}:${visage ? 'v' : ''}${U.uVisage ? 'p' : ''}|${cle}`; return m;
+  m.customProgramCacheKey = () => `bola-sculpte-v199:${genre}:${tete}:${base}:${visage ? 'v' : ''}${U.uVisage ? 'p' : ''}|${cle}`; return m;
 }
 
 /** La distance au bord de l'encolure (m), positive sous le tissu : la même que dans les nuanceurs (LOGO, encolure). */

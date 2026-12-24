@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { creerPersonnage } from './personnage.js';
+import { STADE } from './joueur-sculpte.js';
 import { airDePres } from './personnage-bola.js';
 import { creerPoseRepos } from './pose-repos.js';
 
@@ -15,6 +16,7 @@ export function creerApercu(conteneur, { reduit = false, tenue = 'blancs', surPr
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1;
   renderer.setClearColor(0x000000, 0);
+  STADE.value = 0.4;
   const toile = renderer.domElement;
   toile.style.display = 'block'; toile.style.width = '100%'; toile.style.height = '100%'; toile.style.touchAction = 'none';
   conteneur.appendChild(toile);
@@ -96,7 +98,7 @@ export function creerApercu(conteneur, { reduit = false, tenue = 'blancs', surPr
     montrer,
     cadrer(plan) { but = CADRES[plan] ?? CADRES.tete; },
     detruire() {
-      vivant = false;
+      vivant = false; STADE.value = 1;
       cancelAnimationFrame(boucle); obs.disconnect();
       if (perso) jeter(perso);
       scene.environment?.dispose();
