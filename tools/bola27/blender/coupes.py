@@ -202,11 +202,10 @@ def releve(t, n=4600, graine=17):
     f = lambda x, y, z: (.0030 + lisse(y, .164, .190) * (.0070 + .0190 * lisse(z, -.005, .062) * (1 - .55 * lisse(np.abs(x), .030, .062)))) * lisse(y - ligne(x, z), 0, .0070) * lisse(y, .132, .172)
     vent = lambda a, w: -.34 * lisse(w, .05, .6) * (1 - lisse(w, .9, 1.6)) * lisse(-np.abs(a), -1.3, -.6)
     return sculpter('releve', t, f, vent, .19, lambda a, w: .0020 + .0036 * lisse(-np.abs(a), -1.0, -.5), n, graine)
-def degrade_(t, n=0, graine=6):
-    """Le dégradé : les côtés rasés, le dessus en brosse douce, des lames courtes couchées vers l'avant."""
-    r = np.random.default_rng(graine); T = arbre(t); f = lambda x, y, z: .0095 * (1 - .60 * lisse(y, .172, .192)) * lisse(y - ligne(x, z), 0, .007) * lisse(y, .128, .172); P, _ = semer(t, 150, lambda x, y, z: (y > ligne(x, z) + .004) * (y > .150), graine, .0100); P = lisiere(t, P, -.055, .055, .146)
-    def sens(K, u, a): h = np.hypot(K[0], K[2] + .035) + 1e-6; d = lisse(K[2], -.030, .025); av = lisse(K[2], .030, .066); return (K[0] / h * (1 - .55 * d) + .25 * d + a, .10 + .35 * av, ((K[2] + .035) / h * (1 - d) + d) * (1 - .75 * av))
-    return lames('degrade', t, calotte(t, f), [coiffer(T, p, lambda K, u, a=r.normal(0, .16): sens(K, u, a), r.uniform(.030, .040) * (1 - .25 * float(lisse(repere(p)[2], .02, .07))), lambda u, h=r.uniform(.9, 1.15): -.003 + .0185 * h * float(lisse(u, -.35, .80)), 9, rayon=r.uniform(.0058, .0074), bout=.08) for p in sorted(P, key=lambda p: -repere(p)[2])], .62)
+def degrade_(t, n=0, graine=7):
+    """Court et bouclé serré sur le dessus, les côtés en dégradé."""
+    f = lambda x, y, z: .0085 * lisse(y - ligne(x, z), 0, .008) * lisse(y, .146, .170)
+    return grappe('degrade', t, f, graine, 175, .0088, lambda J: .0064, .0056, (.020, .028), (.0062, .0076), 9., lambda z: .160 - .010 * lisse(-z, .0, .06), lambda J: .146, .78)
 def meche(t, n=4600, graine=4):
     """Coiffé en arrière, de longues mèches couchées de l'avant à la nuque (l'image de Bola)."""
     f = lambda x, y, z: (.0062 + .0048 * lisse(y, .165, .195) + .0040 * lisse(z, .02, .065)) * lisse(y - ligne(x, z), 0, .0070) * lisse(y, .112, .150)
@@ -317,15 +316,15 @@ def tresses(t, n=3600):
         Q = np.array(Q); d = np.r_[0, np.cumsum(np.linalg.norm(np.diff(Q, axis=0), axis=1))]; m = int(d[-1] / .0016); u = np.linspace(0, d[-1], m); W = np.stack([np.interp(u, d, Q[:, k]) for k in range(3)], 1); R = .0049 * (.80 + .30 * np.abs(np.sin(u / .0088 * math.pi + i))) * np.clip(np.minimum(u, d[-1] - u) / .006, .45, 1)
         for k in range(0, m - 1, 30): L.append(tube(W[k:k + 32], R[k:k + 32], 8))                       # (en tronçons : peigner lit les mèches de moins de 40 rangs)
     return masse('tresses', t, L, n, .0013, 1, -.0010, 200)
-def chignon(t, n=0, graine=53):
-    """Attachés : de longues lames tirées en arrière, un chignon haut enroulé derrière la tête."""
-    r = np.random.default_rng(graine); T = arbre(t); f = lambda x, y, z: .0066 * lisse(y - ligne(x, z), 0, .006) * lisse(y, .060, .112); P, _ = semer(t, 190, lambda x, y, z: (y > ligne(x, z) + .0005) * (y > np.where(np.abs(x) > .055, .104, .062)), graine, .0074); B = np.array([0, .178, -.086]); L = []
-    def sens(K, u): d = B - K; return d / (np.linalg.norm(d) + 1e-9)
-    for p in P: L.append(coiffer(T, p, sens, min(.085, .92 * ECHELLE * float(np.linalg.norm(repere(p) - B))), lambda u: .0078 + .0026 * math.sin(math.pi * u), 9, rayon=r.uniform(.0052, .0072), bout=.12, racine=.45))
+def chignon(t, n=4600, graine=53):
+    """Attachés : une seule masse tirée en arrière, un chignon haut enroulé derrière la tête."""
+    r = np.random.default_rng(graine); B = np.array([0, .178, -.086]); L = []
+    def f(x, y, z): bas = np.where(np.abs(x) > .050, .092, .058); return (.0070 + .0040 * lisse(z, .010, .060)) * lisse(y - ligne(x, z), 0, .0070) * lisse(y, bas, bas + .022)
+    o = sculpter('tire', t, f, lambda a, w: .05 * np.sin(4 * w), .150, lambda a, w: .0034 * lisse(w, .10, .50), n, graine, axe=(0, .100, -.005), epi=tuple(B))
     c = jeu(monde(B + np.array([0, .014, -.018]))); m = bmesh.new(); bmesh.ops.create_icosphere(m, subdivisions=3, radius=.0215); bmesh.ops.translate(m, verts=m.verts, vec=Vector(c)); A = BVHTree.FromBMesh(m); boule = ([tuple(v.co) for v in m.verts], [tuple(v.index for v in g.verts) for g in m.faces]); m.free(); X = np.array(jeu(np.array([1., 0, 0]))); Y = np.array(jeu(np.array([0, .55, -.83]))); Z = np.cross(X, Y)
     for i in range(16):                                                     # le chignon : des lames enroulées autour, l'une sur l'autre
         i0 = r.uniform(0, 6.28); b = -.85 + 1.75 * i / 15; k = np.linspace(0, 1, 13); a = i0 + 3.4 * k; h = np.clip(b + .30 * k, -.95, .97); q = np.sqrt(1 - h ** 2); L.append((*tube(c + .0225 * (q * np.cos(a))[:, None] * X + .0225 * (q * np.sin(a))[:, None] * Z + .0205 * h[:, None] * Y, .0068 * np.sqrt(np.clip(np.minimum(4 * k + .15, 3 * (1 - k) + .05), 0, 1)), 8), A))
-    s = calotte(t, f); o = len(s[0]); return lames('chignon', t, ([*map(tuple, s[0]), *boule[0]], [*map(tuple, s[1]), *(tuple(i + o for i in g) for g in boule[1])]), L, .60)
+    q = lames('chignon', t, boule, L, .60); bpy.ops.object.select_all(action='DESELECT'); o.select_set(True); q.select_set(True); bpy.context.view_layer.objects.active = q; bpy.ops.object.join(); return q
 COUPES = {'rase': rase, 'court': court, 'degrade': degrade_, 'meche': meche, 'boucle': boucle, 'frise': frise, 'afro': afro, 'long': long_, 'locks': locks, 'frange': frange, 'plaque': plaque, 'releve': releve,
           'raie': raie, 'rideau': rideau, 'toupet': toupet, 'milong': milong, 'epi': epi, 'twists': twists, 'tresses': tresses, 'chignon': chignon}
 
