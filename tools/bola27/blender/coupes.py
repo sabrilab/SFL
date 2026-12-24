@@ -77,10 +77,10 @@ dessus = lambda x, y, z: (y > ligne(x, z) + .004) * (y > np.where(z > .03, .140,
 def rase(t, n=520):
     """La tondeuse : une peau de cheveux, nette au front."""
     return masse('rase', t, [calotte(t, lambda x, y, z: .0024 * lisse(y - ligne(x, z), 0, .004) * lisse(y, .098, .160))], n, .0013, 2, -.0004)
-def court(t, n=3000, graine=2):
+def court(t, n=4200, graine=5):
     """Court partout, en mèches fines et effilées couchées vers l'avant ; elles raccourcissent vers les côtés, sans marche ; la ligne du front reste nette."""
-    r = np.random.default_rng(graine); T = arbre(t); f = lambda x, y, z: (.0040 + .0040 * lisse(y, .160, .195)) * lisse(y - ligne(x, z), 0, .005) * lisse(y, .116, .162); P, _ = semer(t, 230, lambda x, y, z: (y > ligne(x, z) + .007) * (y > .148), graine, .0074); cote = lambda p: .42 + .58 * float(lisse(repere(p)[1], .148, .182))
-    return masse('court', t, [calotte(t, f)] + [coiffer(T, p, lambda K, u: (.35 * K[0] / .06 + .25 + .30 * math.sin(4 * u + 90 * p[0]), .0, 1.), r.uniform(.024, .034) * cote(p), lambda u, h=r.uniform(.7, 1.45), e=cote(p): e * (.0068 + .0062 * h * math.sin(math.pi * min(1, .2 + .72 * u))), 10, rayon=r.uniform(.0038, .0052) * (.55 + .45 * cote(p)), bout=.10, bas=.140) for p in P], n, .0014, poli=2, ras_=-.0008, ile=400)
+    r = np.random.default_rng(graine); T = arbre(t); f = lambda x, y, z: (.0032 + .0024 * lisse(y, .160, .195)) * lisse(y - ligne(x, z), 0, .005) * lisse(y, .116, .162); P, _ = semer(t, 200, lambda x, y, z: (y > ligne(x, z) + .007) * (y > .148), graine, .0080); cote = lambda p: .42 + .58 * float(lisse(repere(p)[1], .148, .182))
+    return masse('court', t, [calotte(t, f)] + [coiffer(T, p, lambda K, u: (.12 * K[0] / .06 + .28 + .20 * math.sin(3 * u + 60 * p[0]), .0, 1.), r.uniform(.034, .045) * cote(p), lambda u, h=r.uniform(.45, 1.55), e=cote(p): e * (.0068 + .0062 * h * math.sin(math.pi * min(1, .2 + .72 * u))), 10, rayon=r.uniform(.0040, .0052) * (.55 + .45 * cote(p)), bout=.10, bas=.140) for p in P], n, .0012, poli=1, ras_=-.0008, ile=400)
 def releve(t, n=2400, graine=17):
     """Relevé au-dessus du front et couché de côté, les côtés courts."""
     r = np.random.default_rng(graine); T = arbre(t); f = lambda x, y, z: (.0095 + .0100 * lisse(z, .01, .07)) * (1 - .72 * lisse(np.abs(x), .034, .062)) * lisse(y - ligne(x, z), 0, .009) * lisse(y, .120, .176); P, _ = semer(t, 80, lambda x, y, z: (y > ligne(x, z) + .003) * (y > .166) * (np.abs(x) < .054), graine, .0102)
