@@ -142,6 +142,7 @@ BALLON.kAir = (BALLON.air * BALLON.section) / (2 * BALLON.masse); // k_d = ρ A 
 export const BALLE_CORPS = {
   jambes: [0, 0.9, 0.14],           // capsule verticale : du sol à 0,9 m, rayon 0,14 m
   buste: [0.9, 1.6, 0.2],           // de 0,9 à 1,6 m, rayon 0,2 m
+  mur: [0, 0.9, 0.2],               // (24/12) les jambes d'un homme du mur, côte à côte avec l'autre : pas de trou entre eux (sim/mur.js)
   sol: [0.8, 0.15, 0.15],           // au sol : couché le long du cap, demi-longueur 0,8 m, à 0,15 m de haut, rayon 0,15 m
   releve: [0, 0.7, 0.18],           // pendant le relevé
   glisse: [0.42, -0.45, 0.35],      // (24/12) une glissade : couché dès que son bassin est sous 0,42 m ; du haut du dos aux cuisses, le long de sa course (m)
@@ -232,7 +233,7 @@ export const JEU = {
   // faute sifflée, décision de #23). false = plus aucune faute (le jeu redevient celui de #23 : la chute suffit).
   fautes: true,
   avantage: 2.5,                    // s : l'équipe fautée garde (ou reprend) la balle dans ce délai : l'avantage joue
-  coupFranc: { distance: 3 }, // m : les adversaires, tant que la balle posée n'est pas jouée
+  coupFranc: { distance: 3, calme: 0.6 }, // m : les adversaires, tant que la balle posée n'est pas jouée ; (24/12) l'écart de sa frappe, balle posée
   // (23/12, Bola : « marquer un temps de pause avant de jouer les corners […] que le joueur se retrouve derrière la balle ») la balle arrêtée
   // (sim/arrets.js) : pause s, au moins, avant qu'on puisse la jouer ; recul m, du tireur à la balle ; va m/s : il y va ; regarde s : l'IA lève
   // la tête, puis la joue ; tour m/s : ses pas autour d'elle ; patience s : au bout, l'IA la joue pour un humain qui ne fait rien ; rentre m :

@@ -9,6 +9,7 @@ import { butDe } from '../sim/constantes.js';
 import { enGarde } from '../sim/garde.js';
 import { PLAN2 } from './camera.js';
 import { humeurDe } from './gardien-humeurs.js';
+import { dansLeMur } from './mur.js';
 import { foulee, reflexeDe } from './reflexes.js';
 import { ailleurs, gesteLibre, vieDe } from './vie.js';
 
@@ -117,7 +118,7 @@ export function etatAnim(M, j, I, porteur, balle, cache, rayon = 0.11, dy = 0) {
   let calme = 1; e.mort = !(M.phase === 'jeu' && !M.hors && !M.arret); // (24/12 : le jeu est arrêté)
   if (e.mort) {
     // (24/12) la balle posée, on attend debout ; le tireur est prêt, ceux que ça regarde se tiennent prêts ; il prend son élan, ils se baissent
-    if (arret && arret.pret != null) { const c = arret.part != null ? 0 : 0.3; calme = arret.places?.[j.i] ? c : Math.max(c, Math.min(1, (loinB - 7) / 5)); }
+    if (arret && arret.pret != null) { const mur = !!M.mur?.places[j.i], c = arret.part != null ? (mur ? 0.15 : 0) : mur ? 0.6 : 0.3; calme = arret.places?.[j.i] || mur ? c : Math.max(c, Math.min(1, (loinB - 7) / 5)); }
   } else {
     calme = Math.max(0, Math.min(1, (loinB - 7) / 5));
     if (M.balle.possesseur === j.i && !j.gardien) {
@@ -150,10 +151,12 @@ export function etatAnim(M, j, I, porteur, balle, cache, rayon = 0.11, dy = 0) {
   } else e.glisse = null;
   e.prepa = !!j.prepa;
   // (23/12) ce que disent ses bras et sa tête (rendu/gestuelle.js) : quoi, depuis quand, de quel côté, avec qui (autre : son corps, donné par la page)
-  const hu = j.humeur ?? (vie ? gesteLibre(vie, j) : null), ha = hu ? M.t - hu.t0 - (I.retard ?? 0) : -1;
+  // (24/12) dans le mur d'un coup franc : ses mains, son saut (rendu/mur.js)
+  e.mur = dansLeMur(M, j, I.retard ?? 0, cache);
+  const hu = j.humeur ?? e.mur?.carte ?? (vie ? gesteLibre(vie, j) : null), ha = hu ? M.t - hu.t0 - (I.retard ?? 0) : -1;
   e.humeur = hu && ha >= 0 ? Object.assign((cache.hu ??= { autre: null }), { nom: hu.nom, age: ha, c: hu.c, i: hu.i ?? null, t0: hu.t0, vers: hu.vers ?? null }) : null; // (vers : ce qu'il montre, une direction du jeu)
   // (23/12) une balle qui lui échappe de peu, une frappe qui arrive sur lui (rendu/reflexes.js) : il tend la jambe, il se protège
-  const rx = vie && !e.contact ? reflexeDe(M, j) : null;
+  const rx = vie && !e.contact && !e.mur ? reflexeDe(M, j) : null;
   e.reflexe = rx ? Object.assign((cache.rx ??= {}), rx, { id: rx.t0, age: M.t - rx.t0 - (I.retard ?? 0) }) : null;
   const dph = vie ? foulee(M, j) : 0; if (dph) e.phase = (j.phase + dph + 2) % 2; // (en course, le pied qu'il a tendu s'est posé avant son heure)
   // (et le buteur, ses partenaires sur lui : qui est à sa gauche, à sa droite ; -1 : personne)

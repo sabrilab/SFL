@@ -176,7 +176,8 @@ export function oublier(cmd) {
 
 /**
  * Lit l'état d'une manette pour l'équipe e, dans le monde M, à l'heure t (s).
- * versJeu(sx, sy) : l'écran (sx vers la droite, sy vers le haut) → le repère du jeu { x, z }, selon la caméra.
+ * versJeu(sx, sy) : l'écran (sx vers la droite, sy vers le haut) → le repère du jeu { x, z }, selon la caméra ; (24/12) le stick de
+ * course lui passe cmd, sa mémoire : tenu pendant que la caméra change de côté, il garde son sens (cadre.js).
  */
 /** L'équipe e attaque-t-elle (phaseDe : elle a la balle ou sa passe est en route, ou une balle libre est près d'elle) ? */
 export function enAttaque(M, e) {
@@ -191,6 +192,15 @@ function dansLeDos(j, p) {
   const s = Math.hypot(p.v.x, p.v.z);
   const fx = s > 0.8 ? p.v.x / s : Math.sin(p.cap), fz = s > 0.8 ? p.v.z / s : Math.cos(p.cap);
   return d < 0.95 && d > 1e-6 && rx * fx + rz * fz < -0.35 * d;
+}
+
+/**
+ * Le côté du but que montre un stick ou un doigt (sx vers la droite de l'écran, sy vers le haut) : x du jeu, -1 à 1. (24/12) Quand la caméra est
+ * derrière le tireur (cadre.js), la gauche et la droite de l'écran sont les deux poteaux, même de biais.
+ */
+function coteBut(versJeu, sx, sy) {
+  const r = versJeu(1, 0);
+  return Math.max(-1, Math.min(1, Math.abs(r.x) > 0.25 ? Math.sign(r.x) * sx : versJeu(sx, sy).x));
 }
 
 export function lireManette(cmd, etat, t, M, e, versJeu) {
@@ -215,11 +225,11 @@ export function lireManette(cmd, etat, t, M, e, versJeu) {
   else if (bas(B.BAS)) cmd.tactique = 'blocBas';
   else if (bas(B.GAUCHE) || bas(B.DROITE)) cmd.tactique = 'equilibre';
   if (st.amp > 0) {
-    const g = versJeu(sx, sy);
+    const g = versJeu(sx, sy, cmd);
     it.dx = g.x; it.dz = g.z; it.allure = st.amp;
   }
   it.sprint = it.allure > 0 ? gachette(b[B.RT] ?? 0) : 0;
-  const dirStick = st.amp > 0.3 ? versJeu(sx, sy) : null;
+  const dirStick = st.amp > 0.3 ? versJeu(sx, sy, cmd) : null;
 
   const p = porteur(M);
   const enMain = phaseDe(M, e) === 'gardien', attaque = !enMain && enAttaque(M, e);
@@ -237,7 +247,7 @@ export function lireManette(cmd, etat, t, M, e, versJeu) {
     it.protege = lt && p === j && st.amp < 0.2;
     if (lt && st.amp >= 0.2) { it.allure = Math.min(it.allure, 0.6); it.sprint = 0; }
     const { lb, rb, r2 } = modificateursDe(b);
-    let viseX = dirStick ? Math.max(-1, Math.min(1, dirStick.x)) * (BUT_DL - 0.35) : 0;
+    let viseX = dirStick ? coteBut(versJeu, sx / st.amp, sy / st.amp) * (BUT_DL - 0.35) : 0;
     // (15/12, Sabri : « quand on clique sur le tir, on peut choisir, au niveau du bouton, les directions ») le doigt
     // glissé depuis le bouton Tir vise : sa direction (repère du jeu) donne le côté du but, sa course l'écart au centre
     // (à fond : le poteau) ; la simulation choisit alors la frappe (gestes.js frappeAuto : enroulée, à ras de terre, en force)
@@ -246,8 +256,8 @@ export function lireManette(cmd, etat, t, M, e, versJeu) {
     if (V?.on) {
       const amp = Math.min(1, Math.hypot(V.x, V.y));
       if (amp > 0.2) {
-        const g = versJeu(V.x / amp, -V.y / amp), gl = Math.hypot(g.x, g.z) || 1;
-        viseX = Math.max(-1, Math.min(1, (g.x / gl) * amp * 1.15)) * (BUT_DL - 0.35);
+        const l = Math.hypot(V.x, V.y), k = (amp * 1.15) / l;
+        viseX = coteBut(versJeu, V.x * k, -V.y * k) * (BUT_DL - 0.35);
         viseAuto = true;
       }
     }

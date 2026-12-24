@@ -293,6 +293,18 @@ export const ATTITUDES = {
     a: [[0, 20, 10, 40, 8, 0], [0.28, 66, 48, 86, 10, 0], [0.5, 72, 50, 90, 10, 0], [0.64, 66, 48, 88, 10, 0], [0.78, 71, 50, 88, 10, 0], [1.15, 20, 8, 36, 8, 0]],
     doigts: [[0, 0, 0, 0, 0], [0.3, 0.5, 0, 0, 0], [0.9, 0.2, 0, 0, 0]], foulee: { a: 0.15, b: 1, dos: 0.5, saute: 0, libreB: 1 },
   },
+  // ── le mur d'un coup franc (24/12, rendu/mur.js) ──
+  mur: { // les mains croisées devant, une épaule contre l'autre ; il souffle, il attend
+    tronc: [[0, 0, 0, 0, 0, 5, 0], [0.4, 0, 0, 1, 0, 6, 0], [2, 0, 0, 1, 2, 8, 1], [3.8, 0, 0, 1, -2, 6, -1]], tete: [[0, 0, 0, 0, 1], [1.6, 0, 3, 0, 1], [3.2, 2, 0, 1, 1]],
+    a: [[0, 20, 6, 40, 6, 0], [0.32, 17, 20, 40, 36, 0]], b: [[0, 20, 6, 40, 6, 0], [0.4, 17, 20, 40, 36, 0]],
+    mainA: { ou: 'devantDessus', k: [[0.06, 0], [0.42, 1]] }, mainB: { ou: 'devantDessous', k: [[0, 0], [0.34, 1]] }, doigts: [[0, 0, 0, 0, 0], [0.4, 0.15, 0.1, 0, 0]], foulee: { a: 0.1, b: 0.1, dos: 0.3, saute: 0 },
+  },
+  murFrappe: { // la jambe du tireur part : il se ramasse ; il frappe (0,26 s) : la tête rentre, tournée, puis il la suit des yeux
+    tronc: [[0, 0, 0, 1, 0, 7, 0], [0.16, 0, 0, 5, 0, 17, 0], [0.3, 0, 0, 0, 5, 9, 2], [0.5, 0, 0, 2, 9, 13, 3], [0.8, 0, 0, 3, 5, 13, 1], [1.2, 0, 0, 1, 0, 6, 0]],
+    tete: [[0, 0, 0, 0, 1], [0.2, 0, 4, 0, 1], [0.32, 20, 19, 7, 0.35], [0.6, 24, 21, 8, 0.3], [0.8, 6, 5, 2, 0.8], [1.1, 0, 0, 0, 1]],
+    a: [[0, 17, 20, 40, 36, 0], [0.4, 20, 26, 50, 40, 0]], b: [[0, 17, 20, 40, 36, 0], [0.4, 20, 26, 50, 40, 0]],
+    mainA: { ou: 'devantDessus', k: [[0, 1], [0.84, 1], [1.2, 0]] }, mainB: { ou: 'devantDessous', k: [[0, 1], [0.8, 1], [1.16, 0]] }, doigts: [[0, 0.15, 0.1, 0, 0], [0.3, 0.45, 0.4, 0, 0], [1, 0, 0, 0, 0]],
+  },
   // ── ceux qui l'ont pris ──
   tete: { // les deux mains sur la tête, puis elles retombent
     tronc: [[0, 0, 0, 0, 0, 4, 0], [0.5, 0, 0.005, 0, 0, -5, 0], [2.1, 0, 0.005, 0, 0, -2, 0], [2.7, 0.004, 0, 2, 0, 13, 0]], tete: [[0, 0, 0, 0, 0.8], [0.5, 0, -6, 0, 0.35], [1.9, 0, 4, 0, 0.35], [2.6, 0, 24, 0, 0.1]],
@@ -392,6 +404,9 @@ export function creerGestuelle(perso, { fiches = null, bassin = true } = {}) {
     },
     croiseDessus(i, sg) { return croise(i, sg, 0.012, -0.196, 0.212, 0.14); },
     croiseDessous(i, sg) { return croise(i, sg, 0.012, -0.252, 0.166, -0.06); },
+    /** (24/12) Devant lui, en bas : une main sur l'autre, les doigts vers l'herbe. Le mur d'un coup franc. */
+    devantDessus(i, sg) { return devant(i, sg, 0.03); },
+    devantDessous(i, sg) { return devant(i, sg, 0); },
     applaudit(i, sg) {
       pose.lieu('leftarm', G); pose.lieu('rightarm', D); const e = 0.5 - 0.5 * Math.cos(TAU * 3.1 * t), q = 0.012 + 0.13 * e * e;
       M.set(sg * (q + 0.03), -0.09 + 0.02 * e, 0.27).applyQuaternion(RT).addScaledVector(G, 0.5).addScaledVector(D, 0.5);
@@ -514,6 +529,11 @@ export function creerGestuelle(perso, { fiches = null, bassin = true } = {}) {
       C.addScaledVector(av, 0.128).addScaledVector(w, 0.015); C.y -= 0.085 + 0.01 * Math.sin(TAU * 1.9 * t); N.copy(av); N.y += 0.12; d.copy(w); d.y += 0.28; aPlat(i); pole.set(0, -0.85, 0).addScaledVector(av, 0.45); return true;
     },
   };
+  /** Une main au bas du ventre, à z de plus devant ; elle suit le buste plus que le bassin : un bras n'est pas si long. */
+  function devant(i, sg, z) {
+    pose.lieu('hips', H); C.set(sg * 0.012, 0.055, 0.118 + z).applyQuaternion(RB).add(H); N.set(sg * 0.12, 0.05, 1).applyQuaternion(RB); d.set(-sg * 0.5, -0.86, 0.02).applyQuaternion(RB);
+    aPlat(i); pole.set(sg * 0.9, -0.1, -0.42).applyQuaternion(RT); return true;
+  }
   /** Un avant-bras en travers de la poitrine, la main sur l'autre bras. */
   function croise(i, sg, x, y, z, haut) {
     pose.lieu('leftarm', G); pose.lieu('rightarm', D); M.set(sg * x, y, z).applyQuaternion(RT).addScaledVector(G, 0.5).addScaledVector(D, 0.5);

@@ -3,6 +3,8 @@
 //   · un humain qui joue au pouce, à 12° près : il choisit un partenaire à l'œil, pousse le stick vers lui, appuie. À qui elle part, qui la
 //     reçoit, combien de passes sont prises, et ce que valent celles vers un partenaire démarqué dont la ligne est libre ;
 //   · combien de partenaires le porteur peut servir à chaque instant d'un match entre deux équipes de l'IA.
+//   · (24/12) balle arrêtée : la flèche creuse au-dessus d'un partenaire est bien sur celui qui reçoit la passe ;
+//   · (24/12) une frappe sans hasard, de partout devant le but : elle passe la ligne où elle est visée, l'enroulée comprise.
 import fs from 'node:fs';
 import path from 'node:path';
 import * as Clp from '../src/lib/jeu/sim/clips.js';
@@ -16,7 +18,7 @@ import * as Com from '../src/lib/jeu/entrees/commande.js';
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type Any = any;
 (Clp as Any).chargerMesures(fs.readFileSync(path.join(path.dirname(new URL(import.meta.url).pathname), '..', 'public/jeu/anims/mesures.pak')));
-const { creerMonde, demarrer, pas }: Any = Mon, { aller }: Any = Ia, { tempsCourse, roule, servir }: Any = Vis, { predire, creerBalle }: Any = Bal, { rouler }: Any = Ges;
+const { creerMonde, demarrer, pas }: Any = Mon, { aller, intentionVide }: Any = Ia, { tempsCourse, roule, servir }: Any = Vis, { predire, creerBalle, pasBalle }: Any = Bal, { rouler, ciblePasse, pasFrappe }: Any = Ges;
 const { creerCommande, lireManette, intentionDe, BOUTONS: K }: Any = Com;
 const MATCHS = +(process.argv[2] ?? 8), H = Math.hypot;
 
@@ -136,7 +138,67 @@ function choix(graines: number) {
   verifier('Des partenaires à servir', moyenne > 1.7 && part(N[0], instants) < 12, `${moyenne.toFixed(2)} en moyenne sur 3, aucun ${pc(N[0], instants)} du temps, un vers l'avant ${pc(devant, instants)} (${instants} instants)`);
 }
 
+/** (24/12) La balle est arrêtée, un humain la donne d'un appui bref, une fois sur trois sans toucher le stick : la flèche creuse (ciblePasse) était-elle
+ *  au-dessus de celui à qui elle part, et la reçoit-il ? (En ligne jusque-là, elle se trompait neuf fois sur dix sur un corner, deux sur trois sur un coup franc.) */
+function fleche(graines: number) {
+  const GENRES = ['touche', 'corner', 'coup franc devant le mur', 'coup franc de loin'], T = GENRES.map(() => ({ n: 0, vraie: 0, recue: 0 }));
+  for (let g = 1; g <= graines; g++) {
+    const m: Any = creerMonde({ graine: g, aides: [1, 0], duree: 900 }), b = m.balle; demarrer(m, { intro: false }); let repos = 0;
+    const jusqua = (ok: () => boolean, max: number, main: () => Any = () => null) => { const fin = m.t + max; while (!ok() && m.t < fin && m.phase !== 'fin') { pas(m, main()); m.evts.length = 0; } return ok(); };
+    for (let n = 0; n < 32; n++) {
+      if (!jusqua(() => m.phase === 'jeu' && !m.arret && !m.hors && !m.avantage && m.t > repos, 30)) continue;
+      // la situation : la balle passe la ligne, touchée en dernier par un Blanc, ou une faute de Blanc attend son coup franc
+      const q = n % 4, K = T[q], cote = (n >> 2) % 2 ? 1 : -1, r = ((n * 37 + g * 11) % 100) / 100, a = 40 * r;
+      Object.assign(b, { garde: null, tir: null, recepteur: null, possesseur: null, dernier: 6, dernierT: m.t }); m.derniere = 1; for (const o of m.joueurs) o.demande = null;
+      if (q >= 2) { b.possesseur = 6; m.avantage = { e: 0, x: 6 * cote * r, z: q === 2 ? 2 * r - 7.5 : 1 + 6 * r, t0: m.t - 9, victime: 3, fautif: null }; }
+      else { Object.assign(b.p, q ? { x: cote * (3 + 4 * r), y: 0.11, z: -15.3 } : { x: 9.4 * cote, y: 0.11, z: 20 * r - 11 }); Object.assign(b.v, q ? { x: 0, y: 0, z: -7 } : { x: 7 * cote, y: 0, z: 0 }); b.w.x = b.w.y = b.w.z = 0; }
+      if (!jusqua(() => m.arret?.e === 0, 6)) continue;
+      const A = m.arret, moi = m.joueurs[A.tireur]; let montre = -1, presse = 0; m.humains[0] = true;
+      const donnee = jusqua(() => m.arret !== A, 14, () => {
+        const it: Any = intentionVide({}); it.regard = null; m.controle[0] = A.tireur; if (A.pret == null) return [it, null];
+        if (n % 3 && m.t - A.pret < 0.35) { it.dx = Math.sin(a); it.dz = Math.cos(a); it.allure = 1; }
+        if (!presse && m.t - A.pret > 0.6) { presse = m.t; montre = ciblePasse(m, moi)?.i ?? -1; it.action = { type: 'passe', charge: true, humain: true }; }
+        if (presse) { it.tenir = m.t - presse < 0.08; it.bref = !it.tenir; it.puissance = 0.09; }
+        return [it, null];
+      });
+      m.humains[0] = false; if (!donnee || !presse) continue;
+      const pour = moi.g?.donnees?.spec?.cible ?? b.recepteur ?? -1, t = m.t, qui = () => b.possesseur ?? b.garde; K.n++; if (pour === montre) K.vraie++;
+      if (jusqua(() => qui() != null && qui() !== moi.i && m.t - t > 0.15, 4) && qui() === pour) K.recue++;
+      repos = m.t + 0.8;
+    }
+  }
+  verifier('La flèche creuse ne ment pas', T.every((k) => k.n > 8 && part(k.vraie, k.n) >= 90), T.map((k, i) => `${GENRES[i]} ${pc(k.vraie, k.n)} de ${k.n}`).join(', '));
+  verifier('Balle arrêtée, elle arrive', T.every((k, i) => i === 1 || part(k.recue, k.n) > 70), T.map((k, i) => `${GENRES[i]} ${pc(k.recue, k.n)}`).join(', '));
+}
+
+/** (24/12) Une frappe sans hasard, des deux pieds, de deux distances, de face jusqu'à presque la ligne de but : l'écart entre le point visé et celui où elle
+ *  passe la ligne (au premier poteau, quand l'angle se ferme, elle passe au ras de lui : là, on demande seulement qu'elle rentre), et aucune sur un poteau.
+ *  (En ligne jusque-là, l'enroulée tirée de côté passait à deux ou trois mètres du poteau visé, une fois sur dix.) */
+function frappes() {
+  const m: Any = creerMonde({ graine: 7, humains: [true, false], aides: [1, 0] }), b = m.balle, j = m.joueurs[3], LIGNE = -15, N: Record<string, string> = { frappe: 'tendue', finesse: 'enroulée', exterieur: 'extérieur du pied' }; demarrer(m, { intro: false });
+  for (let k = 0; k < 400; k++) { pas(m, [null, null]); m.evts.length = 0; }
+  m.rng.frappes.normal = () => 0; m.arret = null; j.aide = 1; for (const o of m.joueurs) if (o !== j) { o.p.x = 9; o.p.z = 14; }
+  const dit: string[] = []; let bon = true;
+  for (const type of ['frappe', 'finesse', 'exterieur']) {
+    const E: number[] = []; let dedans = 0, n = 0;
+    for (const d of [6, 9]) for (const deg of [0, 20, -20, 35, -35, 45, -45, 55, -55, 62, -62, 76, -76]) for (const pied of [0, 1]) for (const x of [-1.15, 1.15]) {
+      const a = (deg * Math.PI) / 180, X = d * Math.sin(a), Z = LIGNE + d * Math.cos(a), cap = Math.atan2(x - X, LIGNE - Z);
+      Object.assign(b.p, { x: X, y: 0.11, z: Z }); for (const c of ['x', 'y', 'z']) { b.v[c] = 0; b.w[c] = 0; } Object.assign(b, { tir: null, garde: null, possesseur: j.i, dernier: j.i, dernierT: m.t - 1 });
+      Object.assign(j.p, { x: X - 0.35 * Math.sin(cap), z: Z - 0.35 * Math.cos(cap) }); j.v.x = j.v.z = 0; j.cap = cap; j.mode = 'geste';
+      j.g = { type: 'frappe', nom: 'tir_frappe', t: 1, impact: 1, taux: 1, age: 1, fin: 2, fait: false, donnees: { spec: { type, x, humain: true, p: 0.5 }, tir: true, pied, tient: 0, t0: 0 } };
+      pasFrappe(m, j); j.g = null; j.mode = 'loco';
+      const q = creerBalle(); for (const c of ['p', 'v', 'w']) Object.assign(q[c], b[c]); q.cl = b.cl;
+      let poteau = false, ou = 9, px = q.p.x, pz = q.p.z;
+      for (let k = 0; k < 400 && !poteau && q.p.z > LIGNE; k++) { px = q.p.x; pz = q.p.z; pasBalle(q, (c: string) => { if (c === 'poteau') poteau = true; }); if (q.p.z <= LIGNE) ou = px + ((q.p.x - px) * (pz - LIGNE)) / (pz - q.p.z); }
+      n++; if (!poteau && Math.abs(ou) < 1.39) dedans++;
+      if (Math.abs(deg) < 50 || x * X < 0) E.push(Math.abs(ou - x));
+    }
+    dit.push(`${N[type]} ${(100 * quantile(E, 0.5)).toFixed(0)} cm, 95 % sous ${(100 * quantile(E, 0.95)).toFixed(0)} cm, ${dedans} dedans sur ${n}`); bon &&= quantile(E, 0.5) < 0.08 && quantile(E, 0.95) < 0.2 && dedans >= n - 2;
+  }
+  verifier('Elle passe où il vise', bon, dit.join(' ; '));
+}
+
 const t0 = performance.now();
-courses(); roulement(); auPouce(MATCHS); choix(Math.max(2, MATCHS >> 1));
+courses(); roulement(); frappes(); auPouce(MATCHS); choix(Math.max(2, MATCHS >> 1)); fleche(Math.max(2, MATCHS >> 2));
 console.log(`${echecs ? `${echecs} contrôle(s) en échec` : 'tout passe'}, ${((performance.now() - t0) / 1000).toFixed(0)} s`);
 process.exit(echecs ? 1 : 0);

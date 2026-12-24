@@ -59,6 +59,7 @@ import { pasContre, pasContres } from './contre.js';
 import { pasGardien, pasCorpsGardien, contactGardien, tenirBalle, donnerAuGardien } from './gardien.js';
 import { pasIA, intentionVide, conduire, aller, contourner, eviter, auDevant, jouerArret, presseurDe } from './ia.js';
 import { ouvrirArret, placerCorner, placerGardienCorner, placerTireur, viserArret } from './arrets.js';
+import { murEnPlace, pasMur, placerAttaque, placerDefense, placerGardienMur } from './mur.js';
 import { PLAN, fermerCoupe, laisserVoir, ouvrirCoupe, pasCoupe, pasFilme } from './coupe.js';
 import { pasIADuel } from './duel.js';
 import { AUTO, cadrer, suivreSeul } from './defense.js';
@@ -1000,7 +1001,7 @@ function arreter(m, A) {
 /**
  * (23/12) Pendant la balle arrêtée (sim/arrets.js) : elle ne bouge pas tant qu'un pied ne l'a pas frappée. Le tireur va derrière elle, les
  * adversaires reculent à 3 m, les coéquipiers se placent (au corner, chacun sa place ; sinon, l'IA), les gardiens restent dans leur but.
- * Prêt : la pause passée, le tireur à sa place et les adversaires à 3 m (4,5 s au plus, 6 s si un adversaire n'est pas encore à 2,4 m).
+ * Prêt : la pause passée, le tireur à sa place, le mur en place et les adversaires à 3 m (4,5 s au plus, 6 s si un adversaire n'est pas encore à 2,4 m).
  * Ensuite, le stick d'un humain tourne autour de la balle, et sa passe, son centre ou sa frappe part de là.
  */
 function pasArret(m, entrees) {
@@ -1016,13 +1017,14 @@ function pasArret(m, entrees) {
     if (j === T) { pasTireur(m, A, T, src); continue; }
     const it = intentionVide(j.int);
     it.regard = b.p; it.souple = true;
-    if (j.gardien) { pasGardien(m, j); if (A.genre === 'corner' && j.e !== A.e) placerGardienCorner(A, j); continue; }
+    if (j.gardien) { pasGardien(m, j); if (A.genre === 'corner' && j.e !== A.e) placerGardienCorner(A, j); else if (m.mur && j.e !== A.e) placerGardienMur(m, j); continue; }
     const d = hypot(j.p.x - A.x, j.p.z - A.z);
     if (j.e !== A.e) {
       // (celui que tient l'humain d'en face va où il veut, hors des 3 m : il prend qui il veut)
       if (srcA && j === tenu && (srcA.allure ?? 0) > 0.1) { copierIntention(j, srcA); it.action = null; it.vaBalle = false; it.tire = false; it.charge = false; }
-      else if (!placerCorner(m, A, j) && A.genre === 'corner') { pasIA(m, j); it.action = null; }
-      if (d < dist + 0.3) {
+      else if (!placerCorner(m, A, j) && !placerDefense(m, A, j) && A.genre === 'corner') { pasIA(m, j); it.action = null; }
+      // (24/12) ceux du mur en font le tour d'eux-mêmes (sim/mur.js) : renvoyés en arrière en longeant les 3 m, ils tournaient autour de leur place
+      if (d < (m.mur?.places[j.i] ? dist - 0.4 : dist + 0.3)) {
         // (bola-app#32 : le point de recul est gardé 0,6 s ; recalculé à chaque pas, il sautait d'un côté à l'autre pour
         // quelques millimètres et le joueur, plus vif, oscillait sur place)
         if (!j.recul || j.recul.arret !== A || m.t > j.recul.t + 0.6) j.recul = { ...pointRecul(m, j, A.x, A.z, dist + 0.6), t: m.t, arret: A };
@@ -1046,6 +1048,7 @@ function pasArret(m, entrees) {
       continue;
     }
     if (placerCorner(m, A, j)) { eviter(m, j, it); continue; }
+    if (placerAttaque(m, A, j)) continue;
     pasIA(m, j);
     j.int.action = null;
   }
@@ -1055,6 +1058,7 @@ function pasArret(m, entrees) {
     if (j.gardien && pasCorpsGardien(j, PAS, m)) { borner(j); continue; }
     pasCorps(j, PAS, false);
   }
+  if (m.mur) pasMur(m, T); // (il saute quand la frappe arrive)
   if (T.g?.type === 'frappe') pasFrappe(m, T);
   pasCorpsACorps(m, PAS);
   for (const j of m.joueurs) if (!j.absent) borner(j);
@@ -1072,7 +1076,7 @@ function pasArret(m, entrees) {
   // (correctifs #26 : passé 4,5 s, la reprise attend encore que les adversaires soient à 2,4 m au moins, 6 s au plus ;
   // un fautif relevé tard sur le point du coup franc restait à 1,2 m de la balle)
   const presque = m.joueurs.every((o) => o.absent || o.gardien || o.e === A.e || hypot(o.p.x - A.x, o.p.z - A.z) >= dist - 0.6);
-  if ((A.t <= 0 && A.place && loin) || (A.age > 4.5 && presque) || A.age > 6) { A.pret = m.t; m.ev('pret', { e: A.e, j: A.tireur, genre: A.genre }); }
+  if ((A.t <= 0 && A.place && loin && murEnPlace(m)) || (A.age > 4.5 && presque) || A.age > 6) { A.pret = m.t; m.ev('pret', { e: A.e, j: A.tireur, genre: A.genre }); }
 }
 
 /**
@@ -1090,7 +1094,8 @@ function pasTireur(m, A, T, src) {
   if (!T.demande && A.spec && libre(T)) {
     const S = A.spec;
     chargerArret(m, T, S, A);
-    if (!S.tenu && A.pret != null) { elancer(m, A); T.demande = { spec: S, t0: m.t }; A.spec = null; }
+    // (24/12) une passe : à celui qu'il a vu désigné en appuyant, même si un autre se démarque pendant l'élan
+    if (!S.tenu && A.pret != null) { S.cible ??= S._qui ?? undefined; elancer(m, A); T.demande = { spec: S, t0: m.t }; A.spec = null; }
   } else if (!T.demande && A.pret != null && libre(T) && m.t - A.pret > (src || m.humains[A.e] ? JEU.arrets.patience : A.regarde)) {
     if (jouerArret(m, T, A)) { elancer(m, A); T.demande = { spec: it.action, t0: m.t }; }
     it.action = null;
@@ -1165,6 +1170,7 @@ function avancerMonde(m, entrees) {
   m.t += PAS; m.pas++;
   const b = m.balle;
   if (m.phase === 'attente') return;
+  if (m.mur && !m.arret) pasMur(m, null); // (24/12) le coup franc est tiré : le mur retombe et se défait
   // (22/12) les ordres d'une partie en ligne : un changement, le dispositif, prêt à reprendre (sim/effectif.js)
   // (23/12 : le match fini, il n'en reste qu'un, passer la fin)
   if (entrees) for (const e of [0, 1]) { const l = entrees[e]?.ordres; if (m.humains[e] && Array.isArray(l)) for (const o of l.slice(0, 16)) if (m.phase !== 'fin' || o?.passer) ordonner(m, e, o); }

@@ -100,6 +100,7 @@ import { creerCommande, lireManette, intentionDe, oublier, enAttaque, modificate
 import { creerClavier, creerEtatClavier, etatDepuisTouches } from './entrees/clavier.js';
 import { creerTactile, etatTactile, relacher } from './entrees/tactile.js';
 import { creerLecteur, oublierLecteur, lireGesteStick } from './entrees/geste-stick.js';
+import { garderSens, versEcran, versTerrain } from './entrees/cadre.js';
 import { ARBITRE_TELE, CADRES_FETE, CHECK_TELE, COUPE_TELE, PAUSE_TELE, PLAN2, creerCameraTele, duelPresDuBut, majCameraTele, poserFoyer, secondPlan, tailleBallon } from './rendu/camera.js';
 import { creerTampon, enregistrer, lireTampon, creerRalenti, armerRalenti, suivreRalenti, lancerRalenti, simGelee, passerRalenti, avancerRalenti, degagerPlans, dureeRalenti, cameraPlan, viderTampon } from './rendu/ralenti.js';
 import { creerOmbres, creerMarques, creerFilet } from './rendu/effets.js';
@@ -108,6 +109,7 @@ import { creerCorpsACorps } from './rendu/corps-a-corps.js';
 import { creerEnjamber } from './rendu/enjamber.js';
 import { creerChoc, creerPeau, creerTrace } from './rendu/ballon-choc.js';
 import { creerChute } from './rendu/chute.js';
+import { creerVisee } from './rendu/visee.js';
 import { creerSon, planSons, niveauFoule } from './rendu/son.js';
 import { hasard, normaliserApparence, tirerApparence } from './tete-pate.js';
 import * as TetePate from './tete-pate.js';
@@ -153,6 +155,11 @@ export function profilTire(n) {
 
 // (17/12) les postes de l'app (les cartes BolaCard) pour les rôles du jeu : gardien, défenseur central, latéral, relayeur,
 // attaquant ; et l'accent des six stats (VIT TIR PAS DRI DEF PHY ; pour un gardien, les six cases de gardien)
+/**
+ * (24/12) Le coup franc filmé de derrière le tireur (rendu/camera.js, COUP_FRANC_TELE) : sans arbitre à l'écran, la caméra y passe tant après la
+ * faute ; la balle partie, elle revient en tribune tant après qu'on sait (arrêtée, déviée, dehors), plus tôt pour une passe, au plus tard à max (s).
+ */
+const TIR_VU = { attend: 0.7, apres: 0.5, passe: 0.2, max: 2.6 };
 const POSTES_CARTE = { G: 'G', D: 'DC', L: 'DG', R: 'MC', A: 'AT' };
 const ACCENTS = { G: [0, -4, 2, -6, 6, 4], D: [-2, -8, 0, -4, 9, 6], L: [6, -4, 2, 2, 3, 0], R: [0, 2, 8, 4, 0, -2], A: [4, 9, -1, 5, -9, 0] };
 /**
@@ -627,10 +634,16 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, equ
   // (17/12, Sabri : « quand la balle est en l'air, c'est un peu hasardeux » ; 22/12 : « on voit pas où elle va arriver ») le
   // point de chute d'une balle en l'air, au sol (rendu/chute.js) ; en jeu et pour un humain, jamais dans les cinématiques
   const chute = creerChute(monde);
+  // (24/12) la course de la frappe d'un coup franc, pendant qu'on la charge (rendu/visee.js)
+  const visee = creerVisee(monde), vueVisee = { hauteur: 1, tan: 1, dpr: 1 };
   const pouce = creerPouce(renderer.domElement);
   // l'écran vu de la tribune : la droite de l'écran = vers le but attaqué par les Noirs (-z), le haut = vers -x
-  const ecranVersJeu = (sx, sy) => (miroir ? { x: sy, z: sx } : { x: -sy, z: -sx });
-  const jeuVersEcran = (gx, gz) => (miroir ? { sx: gz, sy: gx } : { sx: -gz, sy: -gx });
+  // (24/12) sauf pendant un coup franc devant un mur : la caméra est derrière le tireur, le haut de l'écran est le but (tirVu, plus bas ;
+  // entrees/cadre.js). tient : la commande dont c'est le stick de course ; tenu quand la caméra revient en tribune, il garde son sens
+  const TRIBUNE = [{ x: -1, z: 0 }, { x: 1, z: 0 }];
+  const versOu = () => (tirVu ? tirVu.vers : TRIBUNE[miroir ? 1 : 0]);
+  const ecranVersJeu = (sx, sy, tient = null) => versTerrain(tient ? garderSens(tient, versOu(), !tirVu, sx, sy, performance.now() / 1000) : versOu(), sx, sy);
+  const jeuVersEcran = (gx, gz) => versEcran(versOu(), gx, gz);
   const manettes = creerManettes({ versJeu: ecranVersJeu });
   // le clavier : une manette de touches, pour les Noirs ; le second doigt du pouce : le stick droit
   const clavier = creerClavier();
@@ -728,7 +741,7 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, equ
   function lireEntree() {
     const st = pouce.stick, amp = Math.min(1, Math.hypot(st.x, st.y));
     if (amp > 0.3) pouce.vu = performance.now();
-    const g = ecranVersJeu(st.x / (amp || 1), st.y / (amp || 1));
+    const g = ecranVersJeu(st.x / (amp || 1), st.y / (amp || 1), pouce);
     entree.dx = amp > 0.05 ? g.x : 0; entree.dz = amp > 0.05 ? g.z : 0;
     entree.allure = amp > 0.05 ? Math.min(1, amp / 0.85) : 0;
     entree.sprint = amp > 0.85 ? (amp - 0.85) / 0.15 : 0;
@@ -1117,6 +1130,26 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, equ
   let coupeVue = null, raccord = false, mainsSaut = -1;
   // (23/12) l'arbitre à l'écran quand il siffle un coup franc, de près, le temps que la balle soit reposée (JEU.arrets.coupFranc) : { t0, e }, et s'il y est
   let siffle = null, arbitreVu = false;
+  // (24/12) le coup franc devant un mur, vu de derrière le tireur (rendu/camera.js, COUP_FRANC_TELE) : { A (la balle arrêtée), vers (où regarde la
+  // caméra, repère du jeu), x, z, zb, cote, t0, part (l'heure où la balle est partie), sait (celle où l'on sait : arrêtée, déviée, dehors) }, ou null
+  let tirVu = null;
+  const tirDe = (M) => {
+    const W = M.mur, A = M.arret, V = tirVu;
+    if (cam.fixe || ar.actif || renderer.xr.isPresenting) return null;
+    if (!V) {
+      // (après l'arbitre ; sans lui, le temps de voir la faute)
+      if (!W || !A || A.genre !== 'coupFranc' || M.phase !== 'jeu' || arbitreVu || siffle || A.age < TIR_VU.attend) return null;
+      const zb = butDe(1 - A.e), L = Math.hypot(A.x, zb - A.z) || 1;
+      return { A, vers: { x: -A.x / L, z: (zb - A.z) / L }, x: A.x, z: A.z, zb, cote: -A.c, t0: M.t, part: null, sait: null };
+    }
+    if (M.arret === V.A) return M.phase === 'jeu' ? V : null;
+    if (M.phase !== 'jeu' && M.phase !== 'but') return null;
+    V.part ??= M.t;
+    // (la balle vole : on reste ; arrêtée, déviée ou dehors : le temps de le voir ; un but : jusqu'à la fête)
+    if (M.phase === 'but') return V;
+    if (V.sait == null && !M.balle.tir) V.sait = M.t;
+    return M.t - V.part > TIR_VU.max || (V.sait != null && M.t - V.sait > (V.sait - V.part < 0.1 ? TIR_VU.passe : TIR_VU.apres)) || M.arret ? null : V;
+  };
   // (23/12) les plans de la fin du match (sim/final.js) : finVue, celle dont on a vu le score ; tousSautent, sous le volet, chacun a repris sa place
   let finVue = null, finVolet = null, finApres = null, planFin = null, tousSautent = false;
   const finaleDe = (M) => (M.phase === 'fin' && M.final && M.final !== finVue && !scene && !cam.fixe && !ar.actif && !renderer.xr.isPresenting ? M.final : null);
@@ -1136,6 +1169,7 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, equ
     if ((coupeVue && !C) || (arbitreVu && !A) || (pauseVue && !P)) raccord = true;
     if (siffle && (arbitreVu ? !A : tS < 0 || tS > ARBITRE_TELE.a)) siffle = null;
     coupeVue = C; arbitreVu = A; pauseVue = P;
+    tirVu = C || P ? null : tirDe(M);
     const de = !!C || A || !!P; if (etat.coupe !== de) { etat.coupe = de; signaler(); }
   }
   function poserTout(dt) {
@@ -1249,14 +1283,16 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, equ
     for (const e of [0, 1]) {
       const R = reperes[e], q = M.controle[e];
       const voit = visibleJeu && M.humains[e] && q != null;
-      R.chevron.visible = voit;
+      // (24/12) derrière le tireur d'un coup franc, on sait qui c'est : son repère cachait le mur et le but
+      const vise = !!tirVu && q === tirVu.A.tireur;
+      R.chevron.visible = voit && !vise;
       const f = e === moi && !eq[moi] && clavierJoue() ? cmdClavier.p : e === moi && !eq[moi] && tactileJoue() ? cmdTactile.p : manettes.jauge(e);
       const jauge = voit && f > 0.02;
       R.piste.visible = jauge; R.rempli.visible = jauge;
       const nm = voit && deux && eq[e] ? eq[e].index + 1 : 0;
       R.numero.visible = nm > 0;
       const us = voit ? M.joueurs[q].usure : 0;
-      R.vide.visible = us > 0.004;
+      R.vide.visible = us > 0.004 && !vise;
       if (voit) {
         const I = vus[q].interp;
         // au-dessus de la tête (au sol, un tacle, une chute : plus bas, jamais sous 0,95 m), sans suivre le balancement
@@ -1295,7 +1331,7 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, equ
       }
       // (lot A) la flèche de la charge
       const fl = fleches[e], V = q != null ? M.joueurs[q].vise : null;
-      fl.visible = visibleJeu && !!V;
+      fl.visible = visibleJeu && !!V && !(tirVu && (visee.montre || !M.arret || M.arret.part != null)); // (24/12 : devant un mur, la frappe a la sienne, en l'air)
       if (fl.visible) {
         const I = vus[q].interp, dx = V.x - I.x, dz = V.z - I.z, a = Math.atan2(dx, dz);
         fl.position.set(I.x + Math.sin(a) * 0.45, 0.06, I.z + Math.cos(a) * 0.45);
@@ -1306,6 +1342,10 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, equ
     // le point de chute d'une balle en l'air, et celui de la passe en l'air qu'on est en train de charger
     const V = [0, 1].map((e) => (M.humains[e] && M.controle[e] != null ? M.joueurs[M.controle[e]].vise : null)).find((q) => q?.haut) ?? null;
     chute.maj(M, visibleJeu && !!(M.humains[0] || M.humains[1]), V, dt, Math.min(cw, ch) <= 500 ? 1.2 : 1);
+    // (24/12) le tireur d'un coup franc que tient un humain d'ici : en ligne, l'autre ne voit pas où il vise
+    const At = tirVu && visibleJeu ? M.arret : null, tireur = At && M.humains[At.e] && (!ligne || At.e === moi) ? M.joueurs[At.tireur] : null;
+    vueVisee.hauteur = renderer.domElement.height; vueVisee.dpr = renderer.domElement.height / Math.max(1, ch); vueVisee.tan = Math.tan((camera.fov * Math.PI) / 360);
+    visee.maj(M, tireur, dt, vueVisee, reduit);
   }
 
   function versMondeDir(v, out) { return miroir ? out.set(-v.z, v.y, v.x) : out.set(v.z, v.y, -v.x); }
@@ -1349,7 +1389,7 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, equ
   }
 
   /** Le milieu des deux du check (sim/final.js), ou de ceux de la mi-temps (sim/pause.js), et sa vitesse. */
-  const deuxVus = { x: 0, z: 0, cap: 0, vx: 0, vz: 0 }, milieuVu = { x: 0, z: 0 };
+  const deuxVus = { x: 0, z: 0, cap: 0, vx: 0, vz: 0 }, milieuVu = { x: 0, z: 0 }, tirCam = { x: 0, z: 0, zb: 0, cote: 1, t: 0, partie: false };
   function entreEux(P) {
     const A = vus[P.a].interp, B = vus[P.b].interp, a = m().joueurs[P.a].v, b = m().joueurs[P.b].v;
     deuxVus.x = (A.x + B.x) / 2; deuxVus.z = (A.z + B.z) / 2; deuxVus.cap = A.cap; deuxVus.vx = (a.x + b.x) / 2; deuxVus.vz = (a.z + b.z) / 2;
@@ -1462,6 +1502,10 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, equ
       const s = miroir ? -1 : 1, zb = butDe(1 - arret.e), v = Math.sign(zb);
       fondVu.x = arret.places ? -2.3 * Math.sign(arret.x) * s : -2; fondVu.z = (arret.places ? zb - 2.6 * v : clamp(arret.z + 3 * v, -13, 13)) * s;
     }
+    // (24/12) un coup franc devant un mur : derrière le tireur
+    const V = !face ? tirVu : null;
+    E.coupFranc = V ? tirCam : null; E.reduit = reduit;
+    if (V) { const s = miroir ? -1 : 1; tirCam.x = V.x * s; tirCam.z = V.z * s; tirCam.zb = V.zb * s; tirCam.cote = V.cote; tirCam.t = M.t - V.t0; tirCam.partie = V.part != null; }
     const filme = face && !Ar ? sujet : -1, sens = miroir ? -1 : 1;
     if (face) for (let i = 0; i < vus.length; i++) { const v = vus[i].interp, a = autresVus[i]; a.x = i === filme || M.joueurs[i].absent ? 1e3 : v.x * sens; a.z = v.z * sens; }
     E.autres = face ? autresVus : null;
@@ -1469,11 +1513,12 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, equ
     { const f = tele.fov ?? E.fov0; if ((tele.fov || zoomee) && Math.abs(camera.fov - f) > 0.005) { camera.fov = f; camera.updateProjectionMatrix(); } zoomee = !!tele.fov; }
     // (pendant la fête, ses partenaires sont autour de lui : seul celui qui passe sous le nez de la caméra s'efface)
     if (face && ph !== 'intro' && !reduit) degagerVue(tele.pos, E.celebre, filme, sens, (fete || C || check || marche) && !Ar ? 1.7 : Infinity);
+    if (V) degagerVue(tele.pos, E.balle, V.A.tireur, sens, V.part == null ? 4.6 : 2.2);
     cam.pos.set(tele.pos.x, tele.pos.y, tele.pos.z); cam.regard.set(tele.regard.x, tele.regard.y, tele.regard.z);
     cam.recul = tele.recul;
     // (23/12) la barrière du côté de la caméra s'efface autour d'un ballon bas joué contre elle (plateau-hippodrome.js, effacer)
     if (pl.effacer) {
-      const bas = face ? 0 : THREE.MathUtils.smoothstep(E.balle.x, 6.2, 7.8) * (1 - THREE.MathUtils.smoothstep(E.balle.y, 1.1, 2));
+      const bas = face || V ? 0 : THREE.MathUtils.smoothstep(E.balle.x, 6.2, 7.8) * (1 - THREE.MathUtils.smoothstep(E.balle.y, 1.1, 2));
       barriereVue += (bas - barriereVue) * (1 - Math.exp(-dt / 0.14)); pl.effacer(E.balle.z, 0.8 * barriereVue);
     }
     versMonde(cam.pos, camera.position);
@@ -2041,7 +2086,7 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, equ
       removeEventListener('keydown', clavierPause);
       removeEventListener('keydown', clavierRalenti);
       renderer.domElement.removeEventListener('pointerdown', toucherDemo);
-      son.detruire(); ombres.liberer(); marques.liberer(); filet?.liberer(); miettes.liberer(); chute.liberer();
+      son.detruire(); ombres.liberer(); marques.liberer(); filet?.liberer(); miettes.liberer(); chute.liberer(); visee.liberer();
       ro.disconnect();
       pouce.detruire();
       clavier.detruire();

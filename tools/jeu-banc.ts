@@ -27,6 +27,7 @@ import * as Clp from '../src/lib/jeu/sim/clips.js';
 import * as Ctc from '../src/lib/jeu/sim/contacts.js';
 import * as Crp2 from '../src/lib/jeu/sim/corps.js';
 import * as Cam from '../src/lib/jeu/rendu/camera.js';
+import * as Mur from '../src/lib/jeu/sim/mur.js';
 import * as Ral from '../src/lib/jeu/rendu/ralenti.js';
 import * as Eff from '../src/lib/jeu/rendu/effets.js';
 import * as Son from '../src/lib/jeu/rendu/son.js';
@@ -1399,6 +1400,26 @@ if (fait('reste')) {
     const tailles = S.map((s) => ({ nom: s.nom, j: (100 * med(s.joueur)) / s.h, b: med(s.ballon), r: (100 * med(s.ballon)) / med(s.joueur), v: (100 * s.vus) / Math.max(1, s.partenaires), couche: s.l > s.h }));
     verifier("Les tailles à l'écran", tailles.every((q) => q.j > (q.couche ? 10.8 : 6.4) && q.b > 10 && q.r > 15 && q.r < 21.5 && q.v > (q.couche ? 70 : 47)), tailles.map((q) => `${q.nom} : joueur ${f2(q.j)} % de la hauteur, ballon ${f2(q.b)} points (${f2(q.r)} % du joueur), ${f2(q.v)} % des partenaires à l'image`).join(' ; '));
     verifier("Le ballon à l'image", ok, S.map((s) => `${s.nom} : hors de l'écran ${f2((100 * s.hors) / s.n)} %, dans un coin mal vu ${f2((100 * s.malVu) / Math.max(1, s.coin))} %`).join(' ; '));
+  }
+
+  // ── (24/12) le coup franc devant un mur : la caméra passe derrière le tireur ──
+  {
+    // de toutes les places d'où il y a un mur, à toutes les tailles d'écran : la balle, le but entier et le tireur, des pieds à la tête, sont à l'image
+    const { placerCoupFranc }: Any = Cam, { MUR }: Any = Mur;
+    const formats = [['téléphone couché', 844, 390], ['petit téléphone couché', 667, 375], ['ordinateur', 1440, 900], ['tablette couchée', 1180, 820], ['tablette debout', 820, 1180], ['petit téléphone debout', 375, 667], ['téléphone debout', 390, 844]] as const;
+    let places = 0, dehors = 0, loin = 0, pres = Infinity; const pire: Record<string, number> = {};
+    for (const [nom, w, h] of formats) for (let x = -7.5; x <= 7.5; x += 0.5) for (let z = -8.4; z <= 0; z += 0.7) for (const cote of [1, -1]) {
+      const D = Math.hypot(x, 15 + z), a = Math.abs(Math.atan2(1.5 - x, -15 - z) - Math.atan2(-1.5 - x, -15 - z)), ouvert = Math.min(a, 2 * Math.PI - a);
+      if (D > MUR.loin || D < 6.6 || ouvert < MUR.ouvert) continue;
+      const asp = w / h, C: Any = placerCoupFranc({ x, z, zb: -15, cote }, { large: w > h, aspect: asp }, {}); places++; pres = Math.min(pres, Math.hypot(C.x - x, C.z - z));
+      const sa = Math.sin(C.a), ca = Math.cos(C.a), sp = Math.sin(C.p), cp = Math.cos(C.p), t = Math.tan((C.fov * Math.PI) / 360);
+      const u = Math.atan2(-x, -15 - z), r = MUR.recul * Math.cos(MUR.decale), q = MUR.recul * Math.sin(MUR.decale) * cote, tx = x - Math.sin(u) * r - Math.cos(u) * q, tz = z - Math.cos(u) * r + Math.sin(u) * q;
+      for (const [px, py, pz] of [[x, 0.11, z], [-1.5, 0, -15], [1.5, 0, -15], [-1.5, 2, -15], [1.5, 2, -15], [tx, 0, tz], [tx, 1.8, tz]]) {
+        const dx = px - C.x, dy = py - C.y, dz = pz - C.z, av = (dx * sa + dz * ca) * cp + dy * sp, k = Math.max(Math.abs((dz * sa - dx * ca) / (av * t * asp)), Math.abs((dy * cp - (dx * sa + dz * ca) * sp) / (av * t)));
+        if (k > 1) { dehors++; loin = Math.max(loin, k); } pire[nom] = Math.max(pire[nom] ?? 0, k);
+      }
+    }
+    verifier('La caméra du coup franc', places > 2000 && dehors <= 12 && loin < 1.1 && Math.max(pire['téléphone couché'], pire['petit téléphone couché']) <= 1 && pres > 4, `${places} places et écrans : ${dehors} point(s) hors de l'image (au plus ${f2(loin)} fois sa moitié) ; le plus près du bord, 1 = le bord : ${Object.entries(pire).map(([n, k]) => `${n} ${f2(k)}`).join(', ')} ; à ${f2(pres)} m de la balle au moins`);
   }
 
   // ── le ralenti : le tampon ──

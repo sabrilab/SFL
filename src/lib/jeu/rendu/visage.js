@@ -163,6 +163,7 @@ export function creerExpression(perso, graine = 1, versMonde3 = null) {
       if (G.type === 'contre') ferme = fenetre(-tau, -0.1, 0.2, 0.07); // (24/12 : la balle lui arrive dessus)
     }
     if (K?.D) dur = Math.max(dur, 0.8 * fenetre(K.t, 0.04, 1.1, 0.14));
+    if (e.mur?.frappe >= 0) { dur = Math.max(dur, 0.8 * fenetre(e.mur.frappe, 0.16, 0.72, 0.1)); ferme = Math.max(ferme, fenetre(e.mur.frappe, 0.24, 0.62, 0.06)); } // (24/12, le mur : elle part, il ferme les yeux)
     if (e.epaule) dur = Math.max(dur, 0.85); else if (e.bouclier || e.contreDos) dur = Math.max(dur, 0.4);
     if (e.reflexe?.nom === 'tend') dur = Math.max(dur, 0.7 * fenetre(e.reflexe.age, 0, 0.5, 0.12));
     if (dur > 0.01) { mele(E.effort, dur); om = 22; }
