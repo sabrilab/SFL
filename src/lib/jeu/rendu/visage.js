@@ -49,6 +49,8 @@ const JOIE = { cOuverts: 0.85, cAvion: 0.8, cDoigt: 0.75, cPoing: 0.9, cOreille:
   ventre: 0.75, roue: 0.75, salto: 0.85, barque: 0.35, assise: 0.35 }; // (24/12)
 /** Ce que coûte un geste, au moment où il porte (0 à 1) ; les autres ne se voient pas sur le visage. */
 const EFFORTS = { frappe: 1, acrobatique: 1, finesse: 0.7, exterieur: 0.7, lobFrappe: 0.5, centre: 0.7, lob: 0.45, profondeur: 0.4, passe: 0.25, relance: 0.7, saut: 0.75, tacle: 0.9, tacleDebout: 0.8, contre: 0.9, trebuche: 0.7, releve: 0.35, pivot: 0.3, dribble: 0.35, roulette: 0.35 };
+/** Ce qu'il garde de son air à lui quand il joue (1 : comme sur sa carte). */
+const CALME = 0.75;
 const portee = { lacet: 27 * DEG, haut: 15 * DEG, bas: 21 * DEG }; // ce que l'œil tourne au plus
 
 const q1 = new THREE.Quaternion(), v1 = new THREE.Vector3(), d1 = new THREE.Vector3(), mR = new THREE.Matrix4(), vu = { lacet: 0, tangage: 0 };
@@ -136,11 +138,12 @@ export function creerExpression(perso, graine = 1, versMonde3 = null) {
   /** Le visage de cette image. e : rendu/etat.js ; sol : ses os sont posés, sa tête ne bougera plus. */
   function maj(e, dt) {
     const F = perso.corps.userData.visage; if (!F) return;
-    S.T += dt; om = 16; C.fill(0); F.travers[0] = travers[0]; F.travers[1] = travers[1]; F.salon = salon;
+    S.T += dt; om = 16; C.fill(0); const air = F.air?.v, biais = F.air?.travers ?? travers; F.travers[0] = biais[0]; F.travers[1] = biais[1]; F.salon = air ?? salon;
+    if (air) mele(air, CALME * (1 - S.effort)); // (24/12) au calme, chacun son air (airDePres, personnage-bola.js) ; tout le reste passe par-dessus
     const s = Math.hypot(e.vx, e.vz), G = e.geste, K = e.corpsG, moral = e.moral ?? 0;
     // le fond : content, abattu, chez lui
-    if (e.salon) mele(salon, 1); else if (moral > 0) mele(E.sourire, 0.6 * moral); else if (moral < 0) mele(E.depit, -0.8 * moral);
-    if (e.balle || e.vient || e.garde > 0.3 || (K && K.alerte > 0.5)) mele(E.attention, 0.75);
+    if (e.salon) mele(F.salon, 1); else if (moral > 0) mele(E.sourire, 0.6 * moral); else if (moral < 0) mele(E.depit, -0.8 * moral);
+    if (e.balle || e.vient || e.garde > 0.3 || (K && K.alerte > 0.5)) mele(E.attention, air ? 0.6 : 0.75);
     // l'effort de la course monte vite et redescend lentement ; la bouche suit le souffle
     const court = borne((s - 3.4) / 3.6, 0, 1) * 0.75 + 0.5 * (e.las ?? 0);
     const h = humeurDe(e, K);

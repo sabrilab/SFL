@@ -6,7 +6,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { KITS, M, chargerLogos } from './maillot.js';
 import { eclairer } from './rendu/lumiere.js';
-import { reglages, teteBola, auGabarit, epaules } from './personnage-bola.js';
+import { airDePres, reglages, teteBola, auGabarit, epaules } from './personnage-bola.js';
 import { SUITE_PEAU, SUITE_YEUX, animerTete, brancherVisage, creerVisage } from './visage-bola.js';
 
 /** La version légère, celle du jeu (tools/bola27/modele/alleger.mjs) : 23 000 sommets au lieu de 460 000. */
@@ -16,7 +16,7 @@ const TETE = DOSSIER_JEU + '/tete.bin';
 /** Les épaules du personnage : la clavicule s'allonge d'autant, et l'épaule tombe (m) : la ligne descend du cou au bras, comme sous un vrai maillot. */
 const CARRURE = 1.05, EPAULE = 0.038;
 /** (23/12, « encore caricatural ») la tête, un peu plus petite sur le corps : un adulte, comme sur ses images. L'os la porte : traits, cheveux et expressions suivent. */
-const TAILLE_TETE = 1.04, COU = 0.014; // (24/12) mesurée sur ses images en pied : un peu plus de sept têtes dans la hauteur ; elle descend à peine (m), le col couvre le bas du cou
+const TAILLE_TETE = 1.04, COU = 0.002; // (24/12) mesurée sur ses images en pied : un peu plus de sept têtes dans la hauteur ; elle descend à peine (m), le col couvre le bas du cou
 
 const caches = new Map(), une = (k, f) => { if (!caches.has(k)) caches.set(k, f()); return caches.get(k); };
 const lin = (c) => new THREE.Color().setRGB(c[0] / 255, c[1] / 255, c[2] / 255, THREE.SRGBColorSpace);
@@ -406,6 +406,7 @@ export async function sculpterJoueur(corps, squelette, { dossier = DOSSIER_JEU, 
     for (const n of Object.keys(G)) G[n] = auGabarit(n, G[n], B.A.carrure);
     G.chair = une(`chair${Math.round(B.A.carrure * 4)}`, () => mergeGeometries([G.bras, G.jambe])); delete G.bras; delete G.jambe; Object.assign(G, H);
     const visage = corps.userData.visage = creerVisage(H.yeux.userData.oeil, H.tete); // (23/12) son visage à lui, que rendu/visage.js fait vivre
+    visage.air = airDePres(apparence.photo?.forme ?? apparence); // (24/12) l'air qu'il a au calme, le même que dans « Ton joueur »
     const peint = B.A.photo ? await image(B.A.photo.image).catch(() => null) : null; // le visage peint d'après la photo
     T.tete = matiereJ('peau', PEAU_BASE, { uPeau, uPoil: uP, uRase, ...(peint && { uVisage: u(peint), uAutreBarbe: u(B.A.photo.autreBarbe ? 1 : 0) }) }, { rugueux: 0.60, base: true, douceur: 0.16, visage }); T.yeux = matiereJ('yeux', OEIL_BASE, { uIris: u(new THREE.Color(iris)) }, { rugueux: 0.10, base: true, visage });
     T.poils = matiereJ('cheveux', POIL_BASE, poils, { rugueux: 0.55, base: true, visage }); T.lunettes = matiereJ('lunettes', MONTURE, { uTeinte: u(new THREE.Color(B.A.lunettes === 'epaisses' ? 0x0c0c0e : 0x6d6a64)) }, { rugueux: 0.28, base: true });

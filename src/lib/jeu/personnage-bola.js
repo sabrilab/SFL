@@ -128,6 +128,15 @@ function galber(p) {
   const av = lisse(Z, 0.005, 0.045), os = Math.exp(-(((X - 0.058) / 0.017) ** 2) - ((Y - 0.0700 - 0.25 * (X - 0.058)) / 0.0100) ** 2) * av, joue = Math.exp(-(((X - 0.052) / 0.016) ** 2) - ((Y - 0.0340 - 0.50 * (X - 0.052)) / 0.0150) ** 2) * av;
   const angle = Math.exp(-(((X - 0.060) / 0.012) ** 2) - ((Y - 0.0040) / 0.0110) ** 2) * lisse(Z, -0.010, 0.020), tempe = Math.exp(-(((X - 0.064) / 0.012) ** 2) - ((Y - 0.1200) / 0.0160) ** 2) * av;
   p[0] += s * (0.0030 * os - 0.0024 * joue + 0.0016 * angle - 0.0006 * tempe); p[2] += 0.0026 * os - 0.0018 * joue;
+  // (24/12, « la modélisation », vu en terre) la ligne de la mâchoire, de l'oreille au menton : un bord franc, et le cou qui rentre dessous ;
+  // l'os de la joue file jusqu'à l'oreille, le creux dessous ; la tempe se creuse : le côté du visage n'est plus un seul plan
+  { const long = lisse(Z, -0.026, -0.008), d = Y - (0.020 - 0.054 * Math.min(1, Math.max(0, (Z + 0.016) / 0.090)) ** 0.80), cote = lisse(X, 0.014, 0.034);
+    const bord = Math.exp(-(((d - 0.006) / 0.0085) ** 2)) * long * cote, sous = lisse(-d, -0.002, 0.016) * (1 - lisse(-d, 0.034, 0.075)) * lisse(Z, -0.046, -0.004) * (1 - lisse(Z, 0.055, 0.075)) * cote;
+    const sillon = Math.exp(-(((Z + 0.026) / 0.0120) ** 2)) * lisse(Y, 0.004, 0.020) * (1 - lisse(Y, 0.028, 0.040)) * cote;
+    const l2 = lisse(Z, -0.026, -0.006) * (1 - lisse(Z, 0.040, 0.066)) * cote, arcade = Math.exp(-(((Y - 0.0735) / 0.0085) ** 2)) * l2, creux = Math.exp(-(((Y - 0.0440) / 0.0170) ** 2)) * l2, tempeC = Math.exp(-(((Y - 0.1130) / 0.0190) ** 2)) * lisse(Z, -0.012, 0.012) * (1 - lisse(Z, 0.045, 0.066)) * cote;
+    const fin = 0.30 * Math.max(0, X - 0.024) * lisse(0.016 - Y, 0, 0.040) * lisse(Z, -0.012, 0.014); // (vers le menton, elle s'affine sans coin)
+    p[0] += s * (0.0012 * bord - fin - 0.0100 * sous - 0.0018 * sillon + 0.0018 * arcade - 0.0020 * creux - 0.0020 * tempeC); }
+  p[0] *= 1 - 0.045 * lisse(Y, 0.128, 0.195) * lisse(X, 0.0, 0.05); // (le haut du crâne s'arrondit de face, plus de coins)
   // (24/12, passe 14, vu de trois quarts) la bouche suit l'arrondi des dents : ses coins reculent, les lèvres sortent moins ; la joue reste pleine à côté
   const bouche = Math.exp(-(((Y - 0.0225) / 0.0165) ** 2)) * lisse(Z, 0.055, 0.080); p[2] -= (0.0014 + 0.0056 * lisse(X, 0.006, 0.030) * (1 - lisse(X, 0.034, 0.052))) * bouche;
 }
@@ -257,7 +266,8 @@ function peigne(air) {
 function joueLisse(g) {
   const N = g.attributes.normal, R = g.attributes.aRepos, ix = g.index?.array; if (!R || !ix) return g;
   const n = N.count, w = new Float32Array(n), a = new Float32Array(n * 3), v = [0, 0, 0];
-  for (let i = 0; i < n; i++) { const x = Math.abs(R.getX(i)), y = R.getY(i); const sousOeil = lisse(y, 0.066, 0.074), o = 0.010 * sousOeil; w[i] = lisse(x, 0.026 - o, 0.036 - o) * (1 - lisse(x, 0.066, 0.074)) * lisse(y, 0.006, 0.026) * (1 - lisse(y, 0.0835, 0.0900)) * lisse(R.getZ(i), 0.0, 0.02) + Math.max(lisse(y, 0.122, 0.132), lisse(y, 0.104, 0.112) * (1 - lisse(x, 0.012, 0.020))) * (1 - lisse(x, 0.062, 0.074)) * lisse(R.getZ(i), 0.0, 0.02); }
+  for (let i = 0; i < n; i++) { const x = Math.abs(R.getX(i)), y = R.getY(i); const sousOeil = lisse(y, 0.066, 0.074), o = 0.010 * sousOeil; w[i] = lisse(x, 0.026 - o, 0.036 - o) * (1 - lisse(x, 0.066, 0.074)) * lisse(y, 0.006, 0.026) * (1 - lisse(y, 0.0835, 0.0900)) * lisse(R.getZ(i), 0.0, 0.02) + Math.max(lisse(y, 0.122, 0.132), lisse(y, 0.104, 0.112) * (1 - lisse(x, 0.012, 0.020))) * (1 - lisse(x, 0.062, 0.074)) * lisse(R.getZ(i), 0.0, 0.02);
+    { const z = R.getZ(i); w[i] = Math.max(w[i], 0.75 * lisse(x, 0.022, 0.036) * lisse(0.040 - y, 0, 0.012) * lisse(0.010 - z, 0, 0.016) * lisse(z, -0.075, -0.055)); } } // (l'arrière de la mâchoire et le côté du cou : un modelé sans petites bosses)
   for (let tour = 0; tour < 14; tour++) {
     a.fill(0);
     for (let t = 0; t < ix.length; t += 3) for (let k = 0; k < 3; k++) { const i = ix[t + k], j = ix[t + ((k + 1) % 3)]; if (!w[i] && !w[j]) continue; a[i * 3] += N.getX(j); a[i * 3 + 1] += N.getY(j); a[i * 3 + 2] += N.getZ(j); a[j * 3] += N.getX(i); a[j * 3 + 1] += N.getY(i); a[j * 3 + 2] += N.getZ(i); }
@@ -342,7 +352,7 @@ function athlete(p) {
     const b = 1 - lisse(X, 0.17, 0.32), k = (0.060 * g(y, 1.335, 0.095) - (0.055 + 0.042 * g(y, 1.10, 0.095)) * lisse(1.27 - y, 0, 0.17)) * lisse(1.47 - y, 0, 0.05);
     p[0] = s * (X + Math.min(X, 0.17) * k * b); p[2] = -0.02 + (p[2] + 0.02) * (1 + (-0.11 * av * g(y, 1.27, 0.08) + 0.055 * ar * g(y, 1.32, 0.08) + (0.02 * av - 0.045 * ar) * g(y, 1.06, 0.08)) * b * lisse(y, 0.93, 0.99)); }
   if (y > 1.2 && X > 0.24) { // le bras : l'épaule et le biceps, l'avant-bras, le poignet
-    const k = 1 - 0.05 * lisse(X, 0.36, 0.44) * lisse(0.72 - X, 0, 0.06) + 0.05 * g(X, 0.40, 0.05) - 0.015 * g(X, 0.462, 0.030) + 0.066 * g(X, 0.530, 0.050) - 0.085 * g(X, 0.660, 0.055) - 0.07 * lisse(X, 0.700, 0.740); p[1] = 1.417 + (p[1] - 1.417) * k * (1 - (p[1] > 1.417 ? 0.34 : 0.10) * g(X, 0.712, 0.034)); p[2] = -0.037 + (p[2] + 0.037) * k * (1 - (p[2] > -0.037 ? 0.20 : 0.06) * g(X, 0.708, 0.026)); }
+    const k = 1 - 0.05 * lisse(X, 0.36, 0.44) * lisse(0.72 - X, 0, 0.06) + 0.015 * g(X, 0.40, 0.05) + 0.035 * g(X, 0.462, 0.030) + 0.045 * g(X, 0.545, 0.060) + 0.085 * g(X, 0.650, 0.055) + 0.095 * g(X, 0.715, 0.050) - 0.015 * lisse(X, 0.735, 0.775); p[1] = 1.417 + (p[1] - 1.417) * k * (1 - (p[1] > 1.417 ? 0.22 : 0.06) * g(X, 0.712, 0.034)); p[2] = -0.037 + (p[2] + 0.037) * k * (1 - (p[2] > -0.037 ? 0.10 : 0.03) * g(X, 0.708, 0.026)); }
   if (y > 1.2 && X > 0.40 && X < 0.53) p[2] -= 0.0085 * g(X, 0.462, 0.020) * lisse(-0.037 - p[2], 0, 0.030); // la pointe du coude : plié, il ne finit plus en carré
   if (X > 0.795 && y > 1.2) { let c = DOIGTS_Z[0]; for (const d of DOIGTS_Z) if (Math.abs(p[2] - d) < Math.abs(p[2] - c)) c = d; const o = 1.4085 - 0.024 * lisse(X, 0.812, 0.890) - 0.004 * lisse(X, 0.80, 0.83), f = lisse(X, 0.800, 0.822); p[2] = c + (p[2] - c) * (1 - 0.05 * f); p[1] = o + (p[1] - o) * (1 + 0.16 * f); } // les doigts : ronds et charnus comme sur ses images, un jour entre chacun
   if (y > 1.2 && X > 0.700 && X < 0.830) { const k = lisse(X, 0.700, 0.745) * lisse(0.830 - X, 0, 0.040) * (1 - lisse(p[2], 0.002, 0.018)), q = 1.4115; p[1] = q + (p[1] - q) * (1 + (p[1] < q ? 0.30 : 0.10) * k); } // la paume épaisse, le talon de la main plein
