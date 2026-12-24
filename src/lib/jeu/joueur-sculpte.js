@@ -71,7 +71,7 @@ ${ENCOLURE}`;
 
 const PEAU = `
 #ifndef TETE
-if ( vPose.y < 0.462 && vPose.y > 0.16 ) discard; // (sous la chaussette, pas de peau : elle ne perce jamais, genou plié compris)
+if ( vPose.y < 0.479 && vPose.y > 0.16 ) discard; // (sous la chaussette, pas de peau : elle ne perce jamais, genou plié compris)
 #endif
 float brillantM = 1.0; vec3 c = uPeau; float pr = fwidth( vPose.x ) + fwidth( vPose.y ) + fwidth( vPose.z );
 #ifdef TETE
@@ -153,21 +153,22 @@ if ( vPose.z > 0.0 ) { vec4 L = poseLogo( uSfl, vPose.xy, vec2( 0.150, 0.668 ), 
   c *= 1.0 - ( f > 0.0 ? 0.34 : 0.42 ) * f; hR -= 0.0022 * f; vOmbreS = mix( vOmbre, max( vOmbre, 0.92 ), 0.95 * av * smoothstep( 0.70, 0.76, pY ) ); }
 float o = clamp( vOmbreS, 0.0, 1.0 ); c *= 0.62 + 0.55 * o; if ( ! endroit() ) c *= pY < 0.655 ? 0.62 : 0.9; diffuseColor.rgb = c;`;
 const BAS = `
+if ( vPose.y < 0.0880 ) discard; // (dans le crampon, la chaussette ne perce jamais)
 float pr = fwidth( vPose.x ) + fwidth( vPose.y ) + fwidth( vPose.z ), a = atan( vPose.z + 0.02, abs( vPose.x ) - 0.137 ), bande = net( 0.0040 - abs( vPose.y - 0.440 ) ) + net( 0.0040 - abs( vPose.y - 0.425 ) );
 vec3 c = mix( cFond, cLis, bande ); float maille = sin( a * 90.0 ); hR += 0.00016 * maille * smoothstep( 0.0016, 0.0005, pr ); c *= 0.95 + 0.05 * maille * proche( pr );
 // (24/12, à côté de ses images) le protège-tibia se devine sous la chaussette, le revers est côtelé, le tissu se tasse un peu à la cheville
 { float q = ( vPose.y - 0.1194 ) / 0.3999, xc = 0.1461 - 0.0210 * q, av = smoothstep( 0.0, 0.016, vPose.z + 0.038 - 0.036 * q ); vec2 b = abs( vec2( abs( vPose.x ) - xc, vPose.y - 0.262 ) ) - vec2( 0.0270 + 0.030 * ( vPose.y - 0.262 ), 0.098 ) + 0.016;
   float d = length( max( b, 0.0 ) ) + min( max( b.x, b.y ), 0.0 ) - 0.016, plaque = smoothstep( 0.0030, - 0.0030, d ) * av, bordP = creux( d - 0.0012, 0.0026 ) * av;
   float cote = smoothstep( 0.4465, 0.4480, vPose.y ), gorge = creux( vPose.y - 0.4472, 0.0013 ), tasse = 0.0; { float y = vPose.y - 0.006 * sin( a * 2.0 + 1.0 ); tasse = ( creux( y - 0.142, 0.0030 ) + 0.7 * creux( y - 0.157, 0.0034 ) + 0.45 * creux( y - 0.174, 0.0036 ) ) * ( 0.55 + 0.45 * sin( a * 3.0 + 0.7 ) ); }
-  hR += 0.0016 * plaque - 0.0011 * tasse - 0.0008 * gorge + 0.00035 * cote * maille; c *= 1.0 - vec3( 1.0, 0.97, 0.90 ) * ( 0.17 * bordP + 0.16 * tasse + 0.20 * gorge + 0.05 * cote * ( 0.5 - 0.5 * maille ) ); c *= 1.0 + 0.03 * plaque; }
-float o = clamp( vOmbre, 0.0, 1.0 ); c *= vec3( pow( o, 0.9 ), pow( o, 0.92 ), pow( o, 0.85 ) ); if ( ! gl_FrontFacing ) c *= 0.4; diffuseColor.rgb = c;`;
+  hR += 0.0016 * plaque - 0.0011 * tasse - 0.0008 * gorge + 0.00026 * cote * maille * smoothstep( 0.0014, 0.0005, pr ); c *= 1.0 - vec3( 1.0, 0.97, 0.90 ) * ( 0.17 * bordP + 0.16 * tasse + 0.20 * gorge + 0.05 * cote * ( 0.5 - 0.5 * maille ) ); c *= 1.0 + 0.03 * plaque; }
+float o = clamp( vOmbre, 0.0, 1.0 ); c *= vec3( pow( o, 0.9 ), pow( o, 0.92 ), pow( o, 0.85 ) ); c += 0.012 * ( 1.0 - c ); if ( ! gl_FrontFacing ) c *= 0.4; diffuseColor.rgb = c;`;
 // (23/12, Bola : « des crampons stylés, avec le logo Bola ») la tige unie, le logo sur le côté du dehors, la semelle et les lacets à part
 const CRAMPONS = `
 float pX = abs( vPose.x ), z = vPose.z, y = vPose.y, pr = fwidth( z ) + fwidth( y ); vec3 c = cFond;
-float semelle = net( 0.0215 - y + 0.013 * smoothstep( 0.120, 0.180, z ) ), axe = 0.147 + 0.17 * max( z - 0.02, 0.0 ) - 0.006 * smoothstep( 0.03, 0.075, y );
+float semelle = net( 0.0207 - y + 0.0065 * smoothstep( 0.085, 0.160, z ) + 0.0015 * smoothstep( 0.02, 0.08, - z ) ), axe = 0.147 + 0.17 * max( z - 0.02, 0.0 ) - 0.006 * smoothstep( 0.03, 0.075, y );
 float lacet = net( 0.0148 - abs( pX - axe ) ) * net( 0.0024 - abs( fract( ( z - 0.022 - ( pX - axe ) * 0.10 ) / 0.014 + 0.5 ) - 0.5 ) * 0.014 ) * step( 0.014, z ) * step( z, 0.084 ) * step( 0.04, y );
-c = mix( c, cLis, max( lacet, semelle ) ); c = mix( c, cFond, semelle * net( 0.0095 - y ) );
-float talon = net( - 0.074 - z ) * net( y - 0.040 ) * net( 0.074 - y ); c = mix( c, cLis, talon );
+c = mix( c, cLis, max( lacet, semelle ) ); c = mix( c, cFond, semelle * net( 0.0084 - y ) );
+float talon = net( - 0.076 - z ) * net( y - 0.047 ) * net( 0.073 - y ); c = mix( c, cLis, talon );
 hR += - 0.0005 * creux( z + 0.022 + 0.35 * ( y - 0.05 ), 0.0011 ) - 0.0005 * creux( z - 0.118 + 0.4 * ( pX - axe ) * ( pX - axe ) / 0.03, 0.0012 );
 if ( vNPose.x * sign( vPose.x ) > 0.15 && semelle < 0.5 ) { vec2 q = vec2( - sign( vPose.x ) * ( z - 0.050 ), y - 0.0435 + 0.14 * ( z - 0.05 ) ); vec4 L = poseLogo( uBola, q, vec2( 0.0 ), uT.zw * 1.22 ); c = mix( c, L.rgb, L.a ); }
 float o = clamp( vOmbre, 0.0, 1.0 ); c *= vec3( pow( o, 0.85 ) ); diffuseColor.rgb = c; brillant = mix( 1.0, 1.6, max( lacet, semelle ) );`;
@@ -358,7 +359,7 @@ function matiere(genre, code, U, { rugueux, tete = false, base = false, double =
     if (jeu && TIENT[genre]) s.fragmentShader = s.fragmentShader.replace('#include <opaque_fragment>', `{ vec3 pl = vec3( 0.30, 0.59, 0.11 ); float lm = dot( outgoingLight, pl ), ld = max( dot( diffuseColor.rgb, pl ), 0.001 ); outgoingLight = mix( outgoingLight, diffuseColor.rgb * lm / ld, ${TIENT[genre]} )${genre === 'peau' || genre === 'cheveux' ? '' : ' * ( 1.0 + 0.16 * smoothstep( 0.25, 0.60, ld ) ) * mix( vec3( 1.0 ), vec3( 1.10, 1.0, 0.78 ), uStade * smoothstep( 0.25, 0.03, ld ) )'}; }\n#include <opaque_fragment>`);
     if (genre === 'yeux') s.fragmentShader = s.fragmentShader.replace('#include <opaque_fragment>', '{ vec3 pl = vec3( 0.30, 0.59, 0.11 ); outgoingLight = mix( outgoingLight, diffuseColor.rgb * dot( outgoingLight, pl ) / max( dot( diffuseColor.rgb, pl ), 0.001 ), 0.85 ); }\n#include <opaque_fragment>');
   };
-  m.customProgramCacheKey = () => `bola-sculpte-v214:${genre}:${tete}:${base}:${visage ? 'v' : ''}${U.uVisage ? 'p' : ''}|${cle}`; return m;
+  m.customProgramCacheKey = () => `bola-sculpte-v219:${genre}:${tete}:${base}:${visage ? 'v' : ''}${U.uVisage ? 'p' : ''}|${cle}`; return m;
 }
 
 /** La distance au bord de l'encolure (m), positive sous le tissu : la même que dans les nuanceurs (LOGO, encolure). */

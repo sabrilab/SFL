@@ -369,15 +369,6 @@ export function teteBola(base, A) {
   });
 }
 
-/** (24/12, à côté de ses images) Le crampon : le bout était plat et long comme un bec. L'avant du pied se bombe, la pointe recule un peu et s'arrondit ; la semelle ne bouge pas. */
-export function chausser(p) {
-  const z = p[2], haut = lisse(p[1], 0.012, 0.050), k = lisse(z, 0.045, 0.105) * (1 - lisse(z, 0.158, 0.180));
-  p[1] += 0.0105 * k * haut;
-  const col = lisse(p[1], 0.070, 0.086) * (1 - lisse(z, 0.004, 0.018)); // (le col se dégage un peu de la chaussette, elle ne le mord plus)
-  if (col > 0) { const x = Math.abs(p[0]) - 0.1461, zz = z + 0.047, r = Math.hypot(x, zz) || 1; p[0] += Math.sign(p[0]) * 0.0042 * col * x / r; p[2] += 0.0042 * col * zz / r; }
-  if (z > 0.09) p[2] = 0.09 + (z - 0.09) * 0.86;
-}
-
 // ── le corps : la carrure, autour des os (pose de liaison, en T) ──
 const EPAULE_X = 0.17, jambeX = (y) => 0.100 + 0.040 * lisse(0.85 - y, 0, 0.5);
 /**
@@ -494,7 +485,7 @@ function galberJambe(p) {
 const MONTE = 0.050;
 /** Une pièce du corps ou de la tenue, à la carrure du joueur (neuf tailles, gardées). */
 export function auGabarit(nom, g, carrure) {
-  const c = Math.round(carrure * 4) / 4; if (nom === 'crampons') return memoire('crampons-galbe', 1, () => polir(deformer(g, chausser), (x, y, z) => lisse(y, 0.058, 0.070) * (1 - lisse(z, 0.004, 0.018)), 16, 8)); if (nom === 'bas') return memoire('bas-galbe', 120, () => polir(deformer(g, (p) => { p[1] += MONTE * lisse(p[1], 0.24, 0.412); galberJambe(p); const h = 0.085 * lisse(p[1], 0.41, 0.455), s = p[0] < 0 ? -1 : 1; p[0] += (p[0] - s * 0.1275) * h; p[2] += (p[2] + 0.006) * h + (p[2] > 0 ? 0.0065 * lisse(p[1], 0.42, 0.452) : 0); }), (x, y) => lisse(y, 0.105, 0.13) * (y > 0.405 ? 1 : 0.4), 10, 5)); return memoire(`c${nom}${c}`, 120, () => { const f = gabarit(c), d = deformer(g, nom === 'maillot' ? (p) => { serrerCol(p); f(p); tomber(p); } : nom === 'short' ? (p) => { f(p); resserrer(p); } : nom === 'jambe' ? (p) => { f(p); galberJambe(p); } : f); return nom === 'short' ? polir(devantDroit(d), POLI_SHORT, 10, 6) : nom === 'maillot' ? encoler(polir(d, POLI_DOS, 14, 10)) : nom === 'bras' ? polir(d, POLI_BRAS) : d; });
+  const c = Math.round(carrure * 4) / 4; if (nom === 'crampons') return g; if (nom === 'bas') return memoire('bas-galbe', 120, () => polir(deformer(g, (p) => { { const b = 1 - lisse(p[1], 0.080, 0.104), c = p[0] < 0 ? -0.1465 : 0.1465; p[0] = c + (p[0] - c) * (1 - 0.28 * b); p[2] = -0.034 + (p[2] + 0.034) * (1 - 0.10 * b); p[1] -= 0.006 * b; } /* (le bas de la chaussette rentre dans le crampon) */ p[1] += MONTE * lisse(p[1], 0.24, 0.412); galberJambe(p); const h = 0.045 * lisse(p[1], 0.41, 0.455), s = p[0] < 0 ? -1 : 1; p[0] += (p[0] - s * 0.1275) * h; p[2] += (p[2] + 0.006) * h + (p[2] > 0 ? 0.0055 * lisse(p[1], 0.42, 0.452) : 0); }), (x, y) => lisse(y, 0.105, 0.13) * (y > 0.405 ? 1 : 0.4), 10, 5)); return memoire(`c${nom}${c}`, 120, () => { const f = gabarit(c), d = deformer(g, nom === 'maillot' ? (p) => { serrerCol(p); f(p); tomber(p); } : nom === 'short' ? (p) => { f(p); resserrer(p); } : nom === 'jambe' ? (p) => { f(p); galberJambe(p); } : f); return nom === 'short' ? polir(devantDroit(d), POLI_SHORT, 10, 6) : nom === 'maillot' ? encoler(polir(d, POLI_DOS, 14, 10)) : nom === 'bras' ? polir(d, POLI_BRAS) : d; });
 }
 /** De combien les épaules s'écartent (l'os du bras). */
 export const epaules = (carrure) => 1 + (carrure > 0 ? 0.05 : 0.04) * Math.round(carrure * 4) / 4;
