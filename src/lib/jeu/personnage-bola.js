@@ -361,9 +361,9 @@ function resserrer(p) {
 const DOIGTS_Z = [0.0195, -0.0095, -0.0345, -0.0582]; // l'axe de chaque doigt, bras en croix (corps.py, DOIGTS)
 function athlete(p) {
   const s = Math.sign(p[0]), X = Math.abs(p[0]), y = p[1], g = (v, o, l) => Math.exp(-(((v - o) / l) ** 2)), av = lisse(p[2], -0.05, 0.05), ar = 1 - av; // (av : du dos au ventre, sans marche sur la couture)
-  if (y > 0.60 && y <= 0.93 && X < 0.32) p[0] *= 1 - 0.055 * lisse(y, 0.70, 0.93); // (24/12) les hanches suivent la taille : le V de ses images
+  if (y > 0.60 && y <= 0.93 && X < 0.32) p[0] *= 1 - 0.080 * lisse(y, 0.70, 0.93); // (24/12) les hanches suivent la taille : le V de ses images
   if (y > 0.93 && X < 0.32) { // le buste
-    const b = 1 - lisse(X, 0.17, 0.32), k = (0.060 * g(y, 1.335, 0.095) - (0.055 + 0.042 * g(y, 1.10, 0.095)) * lisse(1.27 - y, 0, 0.17)) * lisse(1.47 - y, 0, 0.05);
+    const b = 1 - lisse(X, 0.17, 0.32), k = (0.092 * g(y, 1.335, 0.095) - (0.080 + 0.060 * g(y, 1.09, 0.100)) * lisse(1.27 - y, 0, 0.17)) * lisse(1.47 - y, 0, 0.05);
     p[0] = s * (X + Math.min(X, 0.17) * k * b); p[2] = -0.02 + (p[2] + 0.02) * (1 + (-0.11 * av * g(y, 1.27, 0.08) + 0.055 * ar * g(y, 1.32, 0.08) + (0.02 * av - 0.045 * ar) * g(y, 1.06, 0.08)) * b * lisse(y, 0.93, 0.99)); }
   if (y > 1.2 && X > 0.24) { // le bras : l'épaule et le biceps, l'avant-bras, le poignet
     const k = 1 - 0.05 * lisse(X, 0.36, 0.44) * lisse(0.72 - X, 0, 0.06) + 0.015 * g(X, 0.40, 0.05) + 0.035 * g(X, 0.462, 0.030) + 0.045 * g(X, 0.545, 0.060) + 0.085 * g(X, 0.650, 0.055) + 0.095 * g(X, 0.715, 0.050) - 0.015 * lisse(X, 0.735, 0.775); p[1] = 1.417 + (p[1] - 1.417) * k * (1 - (p[1] > 1.417 ? 0.22 : 0.06) * g(X, 0.712, 0.034)); p[2] = -0.037 + (p[2] + 0.037) * k * (1 - (p[2] > -0.037 ? 0.10 : 0.03) * g(X, 0.708, 0.026)); }

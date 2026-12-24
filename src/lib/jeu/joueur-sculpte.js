@@ -16,7 +16,7 @@ const TETE = DOSSIER_JEU + '/tete.bin';
 /** Les épaules du personnage : la clavicule s'allonge d'autant, et l'épaule tombe (m) : la ligne descend du cou au bras, comme sous un vrai maillot. */
 const CARRURE = 1.05, EPAULE = 0.038;
 /** (23/12, « encore caricatural ») la tête, un peu plus petite sur le corps : un adulte, comme sur ses images. L'os la porte : traits, cheveux et expressions suivent. */
-const TAILLE_TETE = 1.04, COU = 0.002; // (24/12) mesurée sur ses images en pied : un peu plus de sept têtes dans la hauteur ; elle descend à peine (m), le col couvre le bas du cou
+const TAILLE_TETE = 1.04, COU = -0.018; // (24/12) mesurée sur ses images en pied : un peu plus de sept têtes dans la hauteur ; elle monte de 18 mm, on voit le cou
 
 const caches = new Map(), une = (k, f) => { if (!caches.has(k)) caches.set(k, f()); return caches.get(k); };
 const lin = (c) => new THREE.Color().setRGB(c[0] / 255, c[1] / 255, c[2] / 255, THREE.SRGBColorSpace);
