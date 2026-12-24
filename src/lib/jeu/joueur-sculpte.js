@@ -216,7 +216,7 @@ if ( vPose.y < 1.50 && encolure( vPose ) > mix( 0.012, 0.030, smoothstep( - 0.01
 #define LUMV( px, py ) dot( ( texture2D( uVisage, vec2( ( ( px ) + 0.08 ) / 0.16, ( ( py ) + 0.045 ) / 0.2 ), 2.0 ).rgb + texture2D( uVisage, vec2( ( 0.08 - ( px ) ) / 0.16, ( ( py ) + 0.045 ) / 0.2 ), 2.0 ).rgb ) / 0.72, vec3( 0.30, 0.59, 0.11 ) )
 float zPhoto = 1.0, pat = 1.0, poilP = 0.0; vec3 c = uPeau * part; { float levre = 1.0 - smoothstep( 0.62, 0.80, part.g / max( part.r, 0.001 ) ); float fv = 0.0;
   // (24/12, passe 15) la bouche en une seule forme : sous la fente, la lèvre du bas est pleine au milieu et s'éteint aux coins ; la barbe commence pile à son bord. dl : moins de 1, dans les lèvres
-  float dl; { float X = abs( vRepos.x ), k = min( 1.0, X / 0.0258 ), fe = 0.0235 + 0.0023 * k * k, t = ( fe - vRepos.y ) / ( vRepos.y > fe ? 0.0082 : max( 0.0007, 0.0088 * pow( 1.0 - k * k, 0.42 ) ) ); vec2 h = vec2( vRepos.x / 0.0242, ( vRepos.y - fe ) / 0.0082 ); dl = vRepos.y > fe ? dot( h, h ) : max( t * t, pow( X / 0.0262, 6.0 ) );
+  float dl; { float X = abs( vRepos.x ), k = min( 1.0, X / 0.0258 ), fe = 0.0235 + 0.0023 * k * k, t = ( fe - vRepos.y ) / ( vRepos.y > fe ? 0.0082 : max( 0.0007, 0.0076 * pow( 1.0 - k * k, 0.50 ) ) ); vec2 h = vec2( vRepos.x / 0.0242, ( vRepos.y - fe ) / 0.0082 ); dl = vRepos.y > fe ? dot( h, h ) : max( t * t, pow( X / 0.0262, 6.0 ) );
     float basL = smoothstep( fe + 0.0004, fe - 0.0002, vRepos.y ) * smoothstep( 0.065, 0.078, vRepos.z ) * smoothstep( -0.002, 0.004, vRepos.y ); levre = mix( levre, smoothstep( 1.26, 0.74, dl ), basL ); }
   { float X = abs( vRepos.x ), arc = 0.0315 + 0.0022 * smoothstep( 0.0, 0.0075, X ) - 0.0072 * pow( min( X / 0.0275, 1.2 ), 2.2 ); levre = max( levre, smoothstep( arc + 0.0008, arc - 0.0008, vRepos.y ) * smoothstep( 0.0238, 0.0246, vRepos.y ) * smoothstep( 0.0285, 0.0265, X ) * smoothstep( 0.070, 0.080, vRepos.z ) ); } // (24/12) la lèvre du haut va jusqu'à son arête : elle se lisait comme un coussin de peau
 #ifdef VISAGE_PHOTO
@@ -358,7 +358,7 @@ function matiere(genre, code, U, { rugueux, tete = false, base = false, double =
     if (jeu && TIENT[genre]) s.fragmentShader = s.fragmentShader.replace('#include <opaque_fragment>', `{ vec3 pl = vec3( 0.30, 0.59, 0.11 ); float lm = dot( outgoingLight, pl ), ld = max( dot( diffuseColor.rgb, pl ), 0.001 ); outgoingLight = mix( outgoingLight, diffuseColor.rgb * lm / ld, ${TIENT[genre]} )${genre === 'peau' || genre === 'cheveux' ? '' : ' * ( 1.0 + 0.16 * smoothstep( 0.25, 0.60, ld ) ) * mix( vec3( 1.0 ), vec3( 1.10, 1.0, 0.78 ), uStade * smoothstep( 0.25, 0.03, ld ) )'}; }\n#include <opaque_fragment>`);
     if (genre === 'yeux') s.fragmentShader = s.fragmentShader.replace('#include <opaque_fragment>', '{ vec3 pl = vec3( 0.30, 0.59, 0.11 ); outgoingLight = mix( outgoingLight, diffuseColor.rgb * dot( outgoingLight, pl ) / max( dot( diffuseColor.rgb, pl ), 0.001 ), 0.85 ); }\n#include <opaque_fragment>');
   };
-  m.customProgramCacheKey = () => `bola-sculpte-v208:${genre}:${tete}:${base}:${visage ? 'v' : ''}${U.uVisage ? 'p' : ''}|${cle}`; return m;
+  m.customProgramCacheKey = () => `bola-sculpte-v209:${genre}:${tete}:${base}:${visage ? 'v' : ''}${U.uVisage ? 'p' : ''}|${cle}`; return m;
 }
 
 /** La distance au bord de l'encolure (m), positive sous le tissu : la même que dans les nuanceurs (LOGO, encolure). */

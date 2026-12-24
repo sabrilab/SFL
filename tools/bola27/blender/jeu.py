@@ -24,11 +24,11 @@ def ombres(P, N, T, n=72, portee=.09):
     return r
 def globes():
     """Les deux yeux : des anneaux posés aux bords de la pupille et de l'iris, une couleur par anneau."""
-    V, F, C, Nn = [], [], [], []; R = R_OEIL * ECHELLE; pas = [(0, .004, 1), (.205, .004, 1), (.225, .8, 0), (.35, 1.9, 0), (.43, .7, 0), (.47, .14, 0), (.50, .72, 1), (.75, .74, 1), (.97, .50, 1)]
+    V, F, C, Nn = [], [], [], []; R = R_OEIL * ECHELLE; pas = [(0, .004, 1), (.205, .004, 1), (.225, .8, 0), (.35, 1.9, 0), (.43, .7, 0), (.47, .14, 0), (.50, .72, 1), (.75, .74, 1), (.97, .50, 1), (1., .42, 1, 0.), (.90, .36, 1, -1.)]                                      # (24/12, passe 17) le globe fait le tour : de trois quarts, un trou noir au coin du nez
     for s in (1, -1):
         c = monde(OEIL * [s, 1, 1]); o = len(V); m = 28
-        for r, v, blanc in pas:
-            for k in range(m): a = 2 * math.pi * k / m; q = np.array([r * math.cos(a), r * math.sin(a), math.sqrt(1 - r * r)]); V.append(c + R * q); Nn.append(q); C.append((v, blanc))
+        for r, v, blanc, *d in pas:
+            for k in range(m): a = 2 * math.pi * k / m; q = np.array([r * math.cos(a), r * math.sin(a), (d[0] if d else 1) * math.sqrt(1 - r * r)]); coin = abs(math.cos(a)) * max(0., r - .55) / .45 * (.34 if s * math.cos(a) < 0 else .15); V.append(c + R * q * [1 + coin, 1, 1] - np.array([0, 0, R * coin * (0 if s * math.cos(a) < 0 else .9)])); Nn.append(q); C.append((v, blanc))
         for i in range(len(pas) - 1):
             for k in range(m): a, b = o + i * m + k, o + i * m + (k + 1) % m; F += [(a, a + m, b + m), (a, b + m, b)]
     return np.array(V), np.array(Nn), np.array(F), np.array(C)
@@ -41,7 +41,7 @@ vide(); PEAU = '#b9774c'; peau = np.array(lin(PEAU)[:3]); m = matiere('x', '#101
 def nue():
     t = tete(3, gorge()); teindre(t, PEAU, coupe=None, ombre=0); return t
 t3 = nue(); G = yeux()
-S = alleger(joindre(sourcils(t3, m, epais=.0019)), 300); K = alleger(joindre(cils(t3, G, m)), 220)
+S = alleger(joindre(sourcils(t3, m, epais=.0019)), 300); K = alleger(joindre(cils(t3, G, m)), 560)
 H = {k: f(t3) for k, f in COUPES.items()}; seule = lambda x, y, z: 1 - lisse(np.abs(x) - .013 * lisse(y, -.022, .022), .018, .025)
 H.update({'courte': barbe_nette(t3, 'courte', .0030, 900), 'pleine': barbe_nette(t3, 'pleine', .0072, 1000), 'bouc': barbe_nette(t3, 'bouc', .0052, 600, seule)}); OM, PO = ombre_barbe(t3)
 LU = {'lunettes-epaisses': lunettes('le', .0285, .0215, .0026, 3.), 'lunettes-rondes': lunettes('lr', .0255, .0245, .0011, 2.), 'lunettes-fines': lunettes('lf', .0290, .0225, .0011, 2.6)}

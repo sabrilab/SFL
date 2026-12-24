@@ -141,12 +141,13 @@ function galber(p) {
   { const k = lisse(0.010 - Y, 0, 0.022) * lisse(Y, -0.062, -0.040) * lisse(Z, 0.030, 0.062); p[0] *= 1 + 0.15 * k * (1 - lisse(X, 0.026, 0.050)); }
   // (24/12, passe 16) la mâchoire carrée de ses images : le bas du visage presque aussi large que la joue, l'angle sous l'oreille bien posé
   p[0] += s * 0.0038 * Math.exp(-(((Y - 0.022) / 0.034) ** 2)) * lisse(Z, -0.030, -0.006) * (1 - lisse(Z, 0.052, 0.076)) * lisse(X, 0.018, 0.042);
+  { const c = 0.0050 * Math.exp(-(((X - 0.038) / 0.015) ** 2) - ((Y + 0.010) / 0.014) ** 2) * lisse(Z, 0.030, 0.056); p[0] += s * c * 0.75; p[2] += c * 0.65; } // (24/12, vu de trois quarts) plus d'encoche entre le menton et l'angle de la mâchoire
   // l'arcade avance au-dessus de l'œil, l'orbite se creuse à côté du nez : le regard a une ombre à lui, comme sur ses images
   { const f = lisse(Z, 0.040, 0.062), arc = Math.exp(-(((Y - 0.1010 + 0.10 * Math.max(0, X - 0.034)) / 0.0085) ** 2)) * lisse(X, 0.004, 0.016) * (1 - lisse(X, 0.046, 0.062)) * f, coin = Math.exp(-(((X - 0.0165) / 0.0065) ** 2) - ((Y - 0.0880) / 0.0085) ** 2) * f;
     p[2] += 0.0034 * arc - 0.0030 * coin; }
   p[0] *= 1 - 0.045 * lisse(Y, 0.128, 0.195) * lisse(X, 0.0, 0.05); // (le haut du crâne s'arrondit de face, plus de coins)
   // (24/12, passe 14, vu de trois quarts) la bouche suit l'arrondi des dents : ses coins reculent, les lèvres sortent moins ; la joue reste pleine à côté
-  const bouche = Math.exp(-(((Y - 0.0225) / 0.0165) ** 2)) * lisse(Z, 0.055, 0.080); p[2] -= (0.0014 + 0.0056 * lisse(X, 0.006, 0.030) * (1 - lisse(X, 0.034, 0.052))) * bouche;
+  const bouche = Math.exp(-(((Y - 0.0225) / 0.0165) ** 2)) * lisse(Z, 0.055, 0.080); p[2] -= (0.0042 + 0.0044 * lisse(X, 0.006, 0.030) * (1 - lisse(X, 0.034, 0.052))) * bouche;
 }
 /** Les traits : la même déformation pour la peau, les cheveux, la barbe, les sourcils et les lunettes. p : un point du repère de la tête. */
 /** (24/12) L'air de chacun au repos, tiré de son visage et toujours le même : sourire, côté du sourire, sourcils, yeux. De −1 à 1. */
