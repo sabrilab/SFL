@@ -7,6 +7,7 @@ import { mainsSurBalle } from '../sim/gardien.js';
 import { RELEVE, corpsNeuf, corpsParade } from '../sim/gardien-parades.js';
 import { butDe } from '../sim/constantes.js';
 import { enGarde } from '../sim/garde.js';
+import { PLAN2 } from './camera.js';
 import { humeurDe } from './gardien-humeurs.js';
 import { foulee, reflexeDe } from './reflexes.js';
 import { ailleurs, gesteLibre, vieDe } from './vie.js';
@@ -24,8 +25,11 @@ function regardFete(M, j, out) {
   if (j === B) {
     // (il court dos à nous : il regarde devant lui)
     const face = F.etape >= 2 || Math.cos(F.cam - F.h) > 0.3;
+    // (le nom dans le dos, 24/12 : après le changement de plan, la caméra est devant lui)
+    if (N.dos && F.etape === 3 && F.tE > PLAN2.de) { out.x = F.fx + 3 * Math.sin(F.face); out.z = F.fz + 3 * Math.cos(F.face); out.y = 1.58; return out; }
     out.x = F.etape === 0 ? M.balle.p.x : face ? F.cx : j.p.x + 6 * F.ux; out.z = F.etape === 0 ? M.balle.p.z : face ? F.cz : j.p.z + 6 * F.uz; out.y = F.etape === 0 ? M.balle.p.y : face ? N.h : 1.6;
-  } else if (j.e === B.e) { const q = j.int?.regard ?? B.p; out.x = q.x; out.z = q.z; out.y = F.nom === 'genoux' && F.etape >= 2 ? 0.98 : 1.55; }
+  } else if (j.e === B.e && N.avec?.debout && j.humeur?.nom === F.nom) { out.x = F.cx; out.z = F.cz; out.y = N.h; // (le même geste que lui, les yeux au même endroit)
+  } else if (j.e === B.e) { const q = j.int?.regard ?? B.p; out.x = q.x; out.z = q.z; out.y = F.etape < 2 ? 1.55 : N.aGenoux ? 0.98 : N.avec?.assis ? 0.85 : 1.55; }
   else { const va = !!j._fete?.part, q = va ? j._fete.reg : M.balle.p; out.x = q.x; out.z = q.z; out.y = va ? 0.2 : M.balle.p.y; } // (il s'en va : les yeux par terre)
   return out;
 }
@@ -35,9 +39,11 @@ function partenairesSurLui(M, j, I, out) {
   const cs = Math.cos(I.cap), sn = Math.sin(I.cap), D = out.d, V = out.vient;
   out.i[0] = out.i[1] = -1; D[0] = D[1] = 9; V[0] = V[1] = 0;
   for (const C of M.fete.copains ?? []) {
+    if (C.suit && !FINS[M.fete.nom].aGenoux) continue; // (24/12 : à la barque, au berceau, chacun à sa place ; à plat ventre, il les prend par le cou)
     const o = M.joueurs[C.i], dx = o.p.x - j.p.x, dz = o.p.z - j.p.z, l = dx * cs - dz * sn, f = dx * sn + dz * cs, d = Math.hypot(dx, dz), i = l > 0 ? 0 : 1;
     // (il arrive à sa place de ce côté-là : le bras se lève et le laisse passer dessous ; 23/12)
-    if (!C.la) { const cote = Math.sin(M.fete.cam + C.a - I.cap); if (d < 1.5 && Math.abs(cote) > 0.5) { const q = cote > 0 ? 0 : 1; V[q] = Math.max(V[q], Math.min(1, (1.5 - d) / 0.5)); } }
+    // (24/12 : pas tant que l'autre attend à un mètre qu'il ait fini son geste : le bras restait à moitié levé)
+    if (!C.la && !(M.fete.t < C.arrive - 0.55)) { const cote = Math.sin(M.fete.face + C.a - I.cap); if (d < 1.5 && Math.abs(cote) > 0.5) { const q = cote > 0 ? 0 : 1; V[q] = Math.max(V[q], Math.min(1, (1.5 - d) / 0.5)); } }
     if (!C.la || Math.abs(l) < 0.34 || f < -0.55 || d > 0.95 || d >= D[i]) continue;
     out.i[i] = C.i; D[i] = d;
   }
@@ -152,6 +158,13 @@ export function etatAnim(M, j, I, porteur, balle, cache, rayon = 0.11, dy = 0) {
   const dph = vie ? foulee(M, j) : 0; if (dph) e.phase = (j.phase + dph + 2) % 2; // (en course, le pied qu'il a tendu s'est posé avant son heure)
   // (et le buteur, ses partenaires sur lui : qui est à sa gauche, à sa droite ; -1 : personne)
   e.prend = M.fete && M.fete.j === j.i && M.fete.etape >= 2 ? partenairesSurLui(M, j, I, (cache.prend ??= { i: [-1, -1], d: [9, 9], qui: [null, null], vient: [0, 0] })) : null;
+  // (24/12) ils sautent tous ensemble : lui et ceux qui le tiennent (sim/fete.js, F.saute ; rendu/saut-ensemble.js)
+  e.saute = null;
+  if (M.fete?.saute != null) {
+    const F = M.fete; let la = F.j === j.i; for (const C of F.copains ?? []) if (C.i === j.i) la = C.la;
+    if (la && F.t > F.saute) e.saute = Object.assign((cache.sa ??= {}), { t: F.t - F.saute - (I.retard ?? 0), dec: 0.03 + 0.013 * (((j.i * 7) % 5) - 2), k: 0.86 + 0.07 * ((j.i * 3) % 5) });
+  }
+  if (e.glisse) e.glisse.saute = e.saute;
   e.arme = j.arme ?? null; // (22/12) arrêté, il charge sa frappe : le pied qui attend derrière (sim/gestes.js, armer)
   e.heurte = M.t - (j.corpsT ?? -9) < 0.03; // (22/12) un autre corps le touche et le freine (sim/contacts.js)
   // (22/12) il court et ne veut plus aller nulle part : il s'arrête pour de bon (rendu/elan.js)

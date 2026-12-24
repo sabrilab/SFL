@@ -15,6 +15,7 @@
 //   a, b    [t, ouvert, devant, coude, dedans, tourne]
 //   mainA, mainB   { ou (CIBLES), k: [t, poids] }
 //   doigts  [t, a, b, index a, index b]   1 : le poing, -1 : ouverte, 0 : détendue ; l'index : 1 tendu, -1 il pince avec le pouce
+//   forme   { nom (FORMES, rendu/doigts.js), k: [t, poids] }   les deux mains prennent cette forme-là (la moitié d'un cœur, à plat)
 //   vers    [t, buste, tête]   s'il montre quelque chose (e.humeur.vers) : la part de l'angle que prennent son buste et sa tête
 //   foulee  { a, b (part du balancement de la course gardée par ce bras), dos (part du dos qui reste à la course), saute (degrés, à chaque pas),
 //             libre (1 : ses deux bras restent à ses pas), libreB (1 : l'autre bras y reste) }
@@ -107,6 +108,44 @@ export const ATTITUDES = {
     tete: [[0, 0, 0, 0, 1], [0.25, 0, 0, 0, 0.9], [0.95, 0, -6, 0, 0.95], [1.3, 0, 2, 0, 1], [2.5, 0, -7, 0, 0.95]],
     a: [[0, 36, 44, 100, 24, 0], [0.24, 38, 50, 112, 48, 0], [1.02, 40, 56, 112, 40, 0], [1.24, 30, 84, 16, 6, 0], [1.42, 26, 80, 7, 4, 0], [2.1, 24, 78, 12, 4, 0], [2.6, 40, 48, 112, 46, 0]], b: [[0, 26, 10, 70, 12, 0], [0.4, 26, -8, 60, 10, 0], [1.3, 26, -14, 66, 10, 0]],
     mainA: { ou: 'coeurFrappe', k: [[0.06, 0], [0.22, 1], [0.98, 1], [1.1, 0], [2.3, 0], [2.7, 1]] }, doigts: [[0, 0.6, 0.5, 0, 0], [0.16, 1, 0.8, 0, 0], [1.0, 1, 0.8, 0, 0], [1.12, 1, 0.8, 1, 0], [2.2, 1, 0.8, 1, 0], [2.5, -0.4, 0.4, 0, 0]],
+  },
+  // (24/12, six de plus : Bola, « des animations similaires à FC Mobile et à FIFA »)
+  rage: { // les deux poings : il se redresse, les ramène d'un coup devant lui, plié sur ses jambes, et crie vers nous ; et une deuxième fois
+    tronc: [[0, 0, 0, 0, 0, 7, 0], [0.24, 0, 0.015, -5, 0, -15, 0], [0.42, 0.1, 0.05, 14, 0, 29, 0], [0.66, 0.085, 0.04, 11, 5, 21, 2], [1.02, 0.085, 0.04, 11, -4, 23, -2], [1.24, 0.005, 0.015, -4, 0, -13, 0], [1.42, 0.12, 0.06, 17, 0, 33, 0], [1.8, 0.09, 0.04, 11, -4, 21, -2], [2.3, 0.02, 0.01, 0, 2, -4, 1], [3, 0.01, 0.005, 0, -2, -5, -1]],
+    tete: [[0, 0, 0, 0, 1], [0.24, 0, -21, 0, 0.5], [0.42, 0, 0, 0, 0.9], [1.02, 0, -3, 0, 0.9], [1.24, 0, -20, 0, 0.5], [1.42, 0, 0, 0, 0.9], [1.8, 0, -3, 0, 0.9], [2.4, 0, -10, 0, 0.9]],
+    a: [[0, 38, 24, 84, 10, 0], [0.12, 40, 30, 116, 0, 0], [0.24, 38, 34, 128, -6, 0], [0.4, 25, 30, 84, 12, 0], [0.6, 29, 22, 108, 16, 0], [1.02, 29, 23, 106, 16, 0], [1.13, 34, 30, 120, 0, 0], [1.24, 38, 36, 130, -6, 0], [1.41, 24, 32, 82, 12, 0], [1.8, 29, 22, 108, 16, 0], [2.4, 46, 10, 88, 6, 0]],
+    b: [[0, 38, 24, 84, 10, 0], [0.13, 38, 32, 118, 0, 0], [0.25, 36, 36, 130, -6, 0], [0.42, 26, 32, 82, 13, 0], [0.62, 30, 21, 110, 17, 0], [1.02, 30, 22, 108, 17, 0], [1.14, 34, 32, 122, 0, 0], [1.25, 36, 38, 132, -6, 0], [1.43, 25, 34, 80, 13, 0], [1.8, 30, 21, 110, 17, 0], [2.4, 48, 8, 90, 6, 0]],
+    doigts: [[0, 0.6, 0.6, 0, 0], [0.12, 1, 1, 0, 0]],
+    vie(X, t) { const k = Math.max(lisse((t - 0.42) / 0.08) * (1 - lisse((t - 0.8) / 0.3)), lisse((t - 1.42) / 0.08) * (1 - lisse((t - 1.8) / 0.35))), s = k * Math.sin(TAU * 5.2 * t); X.ca += 5 * s; X.cb += 4.4 * s; X.tt += 1.2 * s; }, // (la voix lui secoue les bras)
+  },
+  coeur: { // les deux mains font un cœur devant le visage, il nous le tend, puis le montre un peu plus haut
+    tronc: [[0, 0, 0, 0, 0, 7, 0], [0.4, 0.004, 0.005, -1, 0, 2, 0], [0.72, 0.012, -0.03, 3, -4, 8, -2], [1.5, 0.008, -0.015, 1, 3, 2, 2], [2.4, 0.008, -0.01, 1, -3, 3, -2]], tete: [[0, 0, 0, 0, 1], [0.4, 0, 3, -5, 0.95], [1.5, 0, -4, 7, 0.95], [2.4, 0, -2, -6, 0.95]],
+    a: [[0, 40, 40, 90, 10, 0], [0.34, 46, 72, 96, 30, 0]], b: [[0, 40, 40, 90, 10, 0], [0.36, 46, 72, 96, 30, 0]],
+    mainA: { ou: 'faitCoeur', k: [[0.06, 0], [0.4, 1]] }, mainB: { ou: 'faitCoeur', k: [[0.06, 0], [0.4, 1]] }, doigts: [[0, 0, 0, 0, 0], [0.2, -0.4, -0.4, 0, 0]], forme: { nom: 'coeur', k: [[0.12, 0], [0.4, 1]] },
+  },
+  dodo: { // les deux mains sous la joue, la tête posée dessus, les yeux fermés ; puis il nous regarde en souriant
+    tronc: [[0, 0, 0, 0, 0, 7, 0], [0.45, 0.006, 0, 1, 7, 4, 9], [1.7, 0.006, 0, 1, 5, 5, 11], [2.6, 0.004, 0, 1, 4, 3, 7]], tete: [[0, 0, 0, 0, 1], [0.46, 9, 9, 31, 0.6], [1.7, 7, 11, 34, 0.6], [2.6, 3, 2, 22, 0.9]],
+    a: [[0, 38, 44, 96, 10, 0], [0.36, 48, 66, 126, 10, 0]], b: [[0, 38, 44, 96, 10, 0], [0.36, 26, 76, 118, 46, 0]],
+    mainA: { ou: 'oreiller', k: [[0.06, 0], [0.4, 1]] }, mainB: { ou: 'oreiller', k: [[0.06, 0], [0.42, 1]] }, doigts: [[0, 0, 0, 0, 0], [0.24, -0.6, -0.6, 0, 0]], forme: { nom: 'plate', k: [[0.08, 0], [0.3, 1]] },
+    vie(X, t) { const q = lisse((t - 0.5) / 0.4) * Math.sin(TAU * 0.42 * (t - 0.5)); X.tr += 2.4 * q; X.hr += 1.6 * q; X.h -= 0.004 * (1 + q); }, // (il se berce)
+  },
+  epaules: { // il époussette une épaule, deux coups, puis l'autre ; le menton haut
+    tronc: [[0, 0, 0, 0, 0, 7, 0], [0.36, 0.002, 0.01, -2, 8, -3, 3], [1.02, 0.002, 0.01, -2, 7, -4, 3], [1.42, 0.002, 0.01, -2, -8, -3, -3], [2.1, 0.002, 0.01, -2, -6, -4, -3], [2.7, 0, 0.01, -2, 0, -6, 0]],
+    tete: [[0, 0, 0, 0, 1], [0.34, -34, 9, -6, 0.2], [0.86, -30, 8, -6, 0.2], [1.06, 0, -6, 3, 0.95], [1.42, 34, 9, 6, 0.2], [1.94, 30, 8, 6, 0.2], [2.16, 0, -7, -3, 0.95]],
+    a: [[0, 36, 44, 96, 14, 0], [0.3, 40, 74, 112, 60, 0], [1.02, 40, 70, 112, 56, 0], [1.4, 24, 0, 34, 10, 0]], b: [[0, 26, 6, 56, 10, 0], [0.4, 22, -2, 30, 8, 0], [1.02, 24, 10, 50, 10, 0], [1.36, 40, 74, 112, 60, 0], [2.1, 40, 70, 112, 56, 0], [2.6, 24, 0, 34, 10, 0]],
+    mainA: { ou: 'epousse', k: [[0.06, 0], [0.32, 1], [0.94, 1], [1.16, 0]] }, mainB: { ou: 'epousse', k: [[1.08, 0], [1.36, 1], [2.02, 1], [2.26, 0]] }, doigts: [[0, 0, 0, 0, 0], [0.25, -0.75, 0, 0, 0], [1.1, -0.3, -0.75, 0, 0], [2.3, 0, 0, 0, 0]], forme: { nom: 'plate', k: [[0.08, 0], [0.3, 0.8], [2.1, 0.8], [2.5, 0]] },
+  },
+  dos: { // le dos à nous, il regarde par-dessus son épaule, les deux index vers son nom
+    tronc: [[0, 0, 0, 0, 0, 7, 0], [0.45, 0.002, 0, 0, 9, -3, 2], [1.5, 0.002, 0, 0, 6, -5, -1], [2.6, 0, 0, 0, 0, -2, 0]], tete: [[0, 0, 0, 0, 1], [0.5, 74, 4, 6, 0], [1.4, 72, 0, 8, 0], [1.9, 0, -5, 0, 0.6], [2.6, 0, -4, 0, 0.6]],
+    a: [[0, 40, 40, 90, 10, 0], [0.18, 92, 40, 104, 0, 0], [0.36, 132, 24, 138, 0, 0]], b: [[0, 40, 40, 90, 10, 0], [0.2, 92, 40, 104, 0, 0], [0.4, 132, 24, 138, 0, 0]],
+    mainA: { ou: 'nomDos', k: [[0.16, 0], [0.46, 1]] }, mainB: { ou: 'nomDos', k: [[0.18, 0], [0.5, 1]] }, doigts: [[0, 0.4, 0.4, 0, 0], [0.24, 1, 1, 1, 1]],
+    vie(X, t) { const s = Math.max(0, Math.sin(TAU * 1.7 * clamp(t - 0.62, 0, 1.18))); X.h += 0.006 * s; X.tt -= 2 * s; },
+  },
+  berceau: { // un enfant dans les bras, il le berce : le poids passe d'un pied sur l'autre, les yeux sur lui, puis sur nous
+    tronc: [[0, 0, 0, 0, 0, 7, 0], [0.45, 0.012, 0, 2, 0, 8, 0]], tete: [[0, 0, 0, 0, 1], [0.45, 0, 27, 0, 0.1], [1.5, 0, 25, 0, 0.1], [1.95, 0, -3, 0, 0.9], [3, 0, 2, 0, 0.8]],
+    a: [[0, 34, 34, 84, 20, 0], [0.36, 30, 34, 92, 62, 0]], b: [[0, 34, 34, 84, 20, 0], [0.36, 30, 28, 92, 64, 0]],
+    mainA: { ou: 'berce', k: [[0.04, 0], [0.38, 1]] }, mainB: { ou: 'berce', k: [[0.04, 0], [0.4, 1]] }, doigts: [[0, 0, 0, 0, 0], [0.3, -0.35, -0.35, 0, 0]],
+    vie(X, t) { const s = balance(t), e = lisse((t - 0.3) / 0.4); X.x = 0.065 * s; X.br = -4 * s; X.tl += 23 * s; X.tr += 8 * s; X.hl += 26 * s * (1 - 0.7 * lisse((t - 1.5) / 0.4)); X.hr += 5 * s; X.h -= 0.018 * e * s * s; },
   },
   // ── ses partenaires ──
   acclame: { // les bras au ciel, les poings serrés
@@ -280,8 +319,10 @@ export const ATTITUDES = {
 
 const OS = ['spine', 'spine1', 'spine2', 'neck', 'head', 'leftshoulder', 'leftarm', 'leftforearm', 'lefthand', 'rightshoulder', 'rightarm', 'rightforearm', 'righthand'], DOS = 3, BRAS = 5;
 // ce qui se résorbe d'une attitude à l'autre : le tronc, la tête, les bras (gauche, droite), les doigts
-const CLES = ['h', 'z', 'bt', 'tl', 'tt', 'tr', 'hl', 'ht', 'hr', 'og', 'dg', 'cg', 'eg', 'ug', 'od', 'dd', 'cd', 'ed', 'ud', 'fg', 'fd', 'ig', 'id', 'dos', 'lib', 'lg', 'ld'];
+const CLES = ['h', 'x', 'z', 'bt', 'br', 'tl', 'tt', 'tr', 'hl', 'ht', 'hr', 'og', 'dg', 'cg', 'eg', 'ug', 'od', 'dd', 'cd', 'ed', 'ud', 'fg', 'fd', 'ig', 'id', 'dos', 'lib', 'lg', 'ld'];
 const vide = () => Object.fromEntries(CLES.map((k) => [k, 0]));
+/** (24/12) Le berceau va et vient : + à sa gauche ; tous au même instant (sim/fete.js). */
+const balance = (t) => lisse((t - 0.3) / 0.45) * Math.sin(TAU * 0.66 * (t - 0.3));
 
 /**
  * fiches : d'autres attitudes, en plus de celles d'ici (les réactions d'un gardien, rendu/gardien-*.js) ; bassin : faux si personne ne
@@ -299,7 +340,7 @@ export function creerGestuelle(perso, { fiches = null, bassin = true } = {}) {
   const X = vide(), avant = vide(), dec = vide(), decV = vide(), affX = vide(), affV = vide();
   const A = {}; // (la fiche, vue du côté c, puis rangée à gauche et à droite)
   const mains = [{ ou: null, w: 0, v: 0 }, { ou: null, w: 0, v: 0 }];
-  const S = { k: 0, kV: 0, nom: null, c: 1, bas: 0, doigts: [0, 0], index: [0, 0] }, jambes = [0, 1].map(() => ({ A: V(), K: V(), q: Q() }));
+  const S = { k: 0, kV: 0, nom: null, c: 1, bas: 0, doigts: [0, 0], index: [0, 0], forme: null, formeK: 0 }, jambes = [0, 1].map(() => ({ A: V(), K: V(), q: Q() }));
   let F = null, c = 1, t = 0, tDec = 9, t0 = null, autre = null, temps = 0, regard = 1, versB = 0, versT = 0;
   // les endroits du corps
   const H = V(), G = V(), D = V(), C = V(), N = V(), d = V(), pole = V(), M = V(), w = V(), RT = Q(), RH = Q(), RB = Q(), qM = Q(), av = V(), la = V(), montre = V();
@@ -383,6 +424,36 @@ export function creerGestuelle(perso, { fiches = null, bassin = true } = {}) {
       C.copy(G).lerp(H, 0.2); N.copy(H).sub(G).normalize(); w.set(0, 0, 1).addScaledVector(N, -N.z).normalize(); C.addScaledVector(w, 0.062); d.copy(N).negate().addScaledVector(w, 0.12); d.x += sg * 0.12; N.copy(w);
       aPlat(i); pole.set(sg * 0.85, 0.35, -0.2); return true;
     },
+    /** (24/12) La moitié d'un cœur : les doigts montent et se courbent vers ceux de l'autre main, les pouces se touchent en bas ; il nous le tend. */
+    faitCoeur(i, sg) {
+      const u = lisse((t - 0.5) / 0.26), h = 0.05 * lisse((t - 1.2) / 0.4); pose.lieu('leftarm', G); pose.lieu('rightarm', D);
+      M.set(sg * 0.12, -0.2 + 2 * h, 0.27 + 0.1 * u - 0.03 * lisse((t - 1) / 0.4)).applyQuaternion(RT).addScaledVector(G, 0.5).addScaledVector(D, 0.5);
+      d.set(-sg * 0.34, 0.94, 0.04).applyQuaternion(RT).normalize(); N.set(-sg * 0.94, -0.34, 0.02).applyQuaternion(RT).normalize(); pose.mainVers(i, d, N, qM); pole.set(sg * 0.85, -1, -0.12).applyQuaternion(RT); return true;
+    },
+    /** (24/12) Les deux mains l'une contre l'autre, sous la joue du côté c : celle de l'autre côté contre elle, par le dos de la main. */
+    oreiller(i, sg) {
+      const k = c > 0 ? 1 : -1, loin = i === (c > 0 ? 0 : 1); pose.lieu('head', H); d.set(-k * 0.04, 0.76, -0.64).normalize(); N.set(loin ? -k : k, 0.05, 0.1).normalize();
+      M.set(k * (loin ? 0.132 : 0.1), 0.046, 0.05).addScaledVector(d, -0.095).applyQuaternion(RH).add(H); d.addScaledVector(N, -0.175).applyQuaternion(RH).normalize(); N.applyQuaternion(RH);
+      pose.mainVers(i, d, N, qM); pole.set(loin ? sg * 0.7 : k * 0.25, -0.95, 0.35).applyQuaternion(RT); return true;
+    },
+    /** (24/12) Du plat de la main sur l'autre épaule, du cou vers le bras, deux fois ; elle revient par au-dessus. */
+    epousse(i, sg) {
+      const t1 = i === (c > 0 ? 0 : 1) ? 0.34 : 1.38, x = clamp((t - t1) / 0.29, 0, 1.999), f = x - Math.floor(x), va = f < 0.55, u = va ? lisse(f / 0.55) : 1 - lisse((f - 0.55) / 0.45), y = va ? 0 : 0.05 * Math.sin(Math.PI * (f - 0.55) / 0.45);
+      pose.lieu(i ? 'leftarm' : 'rightarm', H); C.set(sg * (0.07 - 0.12 * u), 0.068 - 0.028 * u + y, 0.012).applyQuaternion(RT).add(H);
+      N.set(-sg * 0.3 * u, 1, 0.12).applyQuaternion(RT); d.set(-sg * 0.92, 0.02 - 0.3 * u, -0.34).applyQuaternion(RT); aPlat(i); pole.set(sg * 0.1, -0.35, 1).applyQuaternion(RT); return true;
+    },
+    /** (24/12) Le coude en l'air, la main passe derrière l'épaule et l'index descend vers son nom ; deux coups. */
+    nomDos(i, sg) {
+      const x = 0.022 * Math.max(0, Math.sin(TAU * 1.7 * clamp(t - 0.62, 0, 1.18))); pose.lieu('leftarm', G); pose.lieu('rightarm', D); d.set(-sg * 0.42, -0.88, -0.1).normalize();
+      M.set(sg * 0.172 + d.x * x, 0.115 + d.y * x, -0.112).applyQuaternion(RT).addScaledVector(G, 0.5).addScaledVector(D, 0.5); d.applyQuaternion(RT); N.set(0, -0.12, 1).applyQuaternion(RT);
+      pose.mainVers(i, d, N, qM); pole.set(sg * 0.55, 0.8, 0.3).applyQuaternion(RT); return true;
+    },
+    /** (24/12) L'avant-bras couché devant le ventre, la paume au ciel ; les deux se balancent ensemble. */
+    berce(i, sg) {
+      const s = balance(t), loin = i === (c > 0 ? 0 : 1); pose.lieu('leftarm', G); pose.lieu('rightarm', D);
+      M.set(sg * 0.03 + 0.075 * s, -0.315 + 0.045 * s * s, loin ? 0.305 : 0.24).applyQuaternion(RT).addScaledVector(G, 0.5).addScaledVector(D, 0.5);
+      d.set(-sg * 0.97, 0.08 - sg * 0.2 * s, 0.12).applyQuaternion(RT).normalize(); N.set(-0.2 * s, 1, -0.12).applyQuaternion(RT).normalize(); pose.mainVers(i, d, N, qM); pole.set(sg * 0.9, -0.55, -0.12).applyQuaternion(RT); return true;
+    },
     /** Dans son dos, sur l'omoplate la plus loin. */
     sonDos(i) {
       if (!lAutre()) return false;
@@ -455,7 +526,7 @@ export function creerGestuelle(perso, { fiches = null, bassin = true } = {}) {
     A.h = -l(F.tronc, 1); A.z = -l(F.tronc, 2); A.bt = l(F.tronc, 3); A.tl = c * l(F.tronc, 4); A.tt = l(F.tronc, 5); A.tr = c * l(F.tronc, 6);
     A.hl = c * l(F.tete, 1); A.ht = l(F.tete, 2); A.hr = c * l(F.tete, 3); A.regard = l(F.tete, 4);
     A.oa = l(a, 1); A.da = l(a, 2); A.ca = l(a, 3); A.ea = l(a, 4); A.ua = l(a, 5); A.ob = l(b, 1); A.db = l(b, 2); A.cb = l(b, 3); A.eb = l(b, 4); A.ub = l(b, 5);
-    A.dos = f?.dos ?? 0; A.lib = f?.libre ?? 0; X.lg = c > 0 ? 0 : f?.libreB ?? 0; X.ld = c > 0 ? f?.libreB ?? 0 : 0;
+    A.x = A.br = 0; A.dos = f?.dos ?? 0; A.lib = f?.libre ?? 0; X.lg = c > 0 ? 0 : f?.libreB ?? 0; X.ld = c > 0 ? f?.libreB ?? 0 : 0;
     // la course : un bras va devant quand le pied d'en face se pose (gauche : phase 0) ; tout saute un peu à chaque pas
     if (va > 0) {
       const g = Math.cos(TAU * ph), na = c > 0 ? -g : g, saute = f.saute * va * Math.sin(2 * TAU * ph + 0.6);
@@ -464,7 +535,7 @@ export function creerGestuelle(perso, { fiches = null, bassin = true } = {}) {
     F.vie?.(A, t, c, ph, va);
     // il souffle
     const r = Math.sin(temps * 2.9); A.tt -= 1.1 * r; A.oa += 0.7 * r; A.ob += 0.7 * r;
-    for (const k of ['h', 'z', 'bt', 'tl', 'tt', 'tr', 'hl', 'ht', 'hr', 'dos', 'lib']) X[k] = A[k];
+    for (const k of ['h', 'x', 'z', 'bt', 'br', 'tl', 'tt', 'tr', 'hl', 'ht', 'hr', 'dos', 'lib']) X[k] = A[k];
     const [g, dr] = c > 0 ? ['a', 'b'] : ['b', 'a'];
     for (const [x, y] of [['o', 'o'], ['d', 'd'], ['c', 'c'], ['e', 'e'], ['u', 'u']]) { X[x + 'g'] = A[y + g]; X[x + 'd'] = A[y + dr]; }
     const fa = l(F.doigts, 1), fb = l(F.doigts, 2), ia = l(F.doigts, 3), ib = l(F.doigts, 4);
@@ -502,12 +573,12 @@ export function creerGestuelle(perso, { fiches = null, bassin = true } = {}) {
     { const k = 1 - Math.exp(-dt * 11), v = I.vers && F.vers; versB += ((v ? phi * courbe(v, t, 1) : 0) - versB) * k; versT += ((v ? courbe(v, t, 2) : 0) - versT) * k; }
 
     const x = affX, T = I.tete, kB = bassin ? S.k : 0;
-    P.h = (x.h - 0.11 * S.bas) * kB; P.x = 0; P.z = (x.z - 0.1 * S.bas) * kB; P.bl = 0; P.bt = (x.bt + 20 * S.bas) * DEG * kB; P.br = 0;
+    P.h = (x.h - 0.11 * S.bas) * kB; P.x = x.x * kB; P.z = (x.z - 0.1 * S.bas) * kB; P.bl = 0; P.bt = (x.bt + 20 * S.bas) * DEG * kB; P.br = x.br * DEG * kB;
     P.tl = x.tl * DEG + versB; P.tt = (x.tt + 34 * S.bas) * DEG; P.tr = x.tr * DEG;
     P.hl = x.hl * DEG + regard * T.lacet; P.hl = clamp(P.hl + (phi - P.hl) * versT, P.tl - 68 * DEG, P.tl + 68 * DEG); P.ht = x.ht * DEG + regard * T.tangage; P.hr = x.hr * DEG;
     for (let i = 0; i < 2; i++) { const b = P.bras[i], q = i ? 'd' : 'g'; b.ouvert = x['o' + q] * DEG; b.devant = x['d' + q] * DEG; b.coude = clamp(x['c' + q], 2, 146) * DEG; b.dedans = x['e' + q] * DEG; b.tourne = x['u' + q] * DEG; }
     for (let i = 0; i < os.length; i++) if (os[i]) q0[i].copy(os[i].quaternion);
-    const plie = Math.abs(P.h) + Math.abs(P.z) + 0.3 * Math.abs(P.bt) > 1e-4;
+    const plie = Math.abs(P.h) + Math.abs(P.x) + Math.abs(P.z) + 0.3 * Math.abs(P.bt) > 1e-4;
     if (plie) pose.retenirJambes(jambes);
     pose.poser(P);
     if (plie) pose.rendreJambes(jambes);
@@ -527,6 +598,7 @@ export function creerGestuelle(perso, { fiches = null, bassin = true } = {}) {
       const p = S.k * (i < DOS ? 1 - x.dos : i >= BRAS ? (1 - x.lib) * (1 - (i < BRAS + 4 ? x.lg : x.ld)) : 1); if (p < 0.999) { q1.copy(o.quaternion); o.quaternion.copy(q0[i]).slerp(q1, p); }
     }
     S.doigts[0] = x.fg * S.k; S.doigts[1] = x.fd * S.k; S.index[0] = clamp(x.ig, -1, 1) * S.k; S.index[1] = clamp(x.id, -1, 1) * S.k;
+    S.forme = F.forme?.nom ?? null; S.formeK = S.forme ? courbe(F.forme.k, t, 1) * S.k : 0;
     return S;
   }
   const prises = [0, 1].map(() => ({ w: 0, v: 0, qui: null, cote: 1, o: 0, ov: 0 }));

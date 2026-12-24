@@ -20,6 +20,7 @@
 import * as THREE from 'three';
 import { courbe } from '../sim/figures.js';
 import { creerPose, poseNeuve } from './pose.js';
+import { ENSEMBLE, sauter } from './saut-ensemble.js';
 
 const DEG = Math.PI / 180, TAU = 2 * Math.PI;
 const clamp = THREE.MathUtils.clamp;
@@ -105,6 +106,7 @@ export function creerAttente(perso, D, graine = 1) {
   // et le chemin écrit d'un pied (i ; x, y, z : sa place, et la pointe au-dessus de l'herbe, m, dans le monde ; lacet, talon : rad)
   const fiche = { i: 0, x: 0, y: 0, z: 0, lacet: 0, talon: 0 }, W = V(), X = { dehors: 0, devant: 0, haut: 0, lacet: 0, talon: 0 };
   const J = { k: 0, mene: false, leve: -1, duree: 0.3, haut: 0.03, talon: [0, 0], saut: 0, tendue: 0.99, fiche: null };
+  const SE = { w: 0, y: 0, sous: 0, vole: 0 }; // (le saut tous ensemble)
   let R = {}, c = 1, tient = 0, patiente = 0, pied = -1, temps = entre(0, 30), saut = null, arretT = 0, prochain = 0;
   let geste = null, calmeT = 0, prochainPied = 0, force = null; // (geste : { F, i, de: {x, z, lacet}, lance })
 
@@ -162,7 +164,7 @@ export function creerAttente(perso, D, graine = 1) {
       Q.au.x = mix(Q.but.x, sg * lp, a); Q.au.z = mix(Q.but.z, sg * moi.devant * 0.045, a); Q.au.lac = mix(Q.but.lac, sg * 13 * DEG, a); Q.au.talon = Q.but.talon * (1 - a);
     }
     if (pied >= 0 && !I.pieds[pied].sol) { pied = -1; patiente = entre(0.1, 0.32) * (1 - 0.5 * a); }
-    if (mene && pied < 0 && enLair < 0 && patiente <= 0 && !saut && !geste) {
+    if (mene && pied < 0 && enLair < 0 && patiente <= 0 && !saut && !geste && !e.saute) {
       const m0 = F0.ec / en(K.pas.ecart) + F0.to / (en(K.pas.tour) * DEG), m1 = F1.ec / en(K.pas.ecart) + F1.to / (en(K.pas.tour) * DEG);
       if (Math.max(m0, m1) > 1) pied = m0 > m1 ? 0 : 1;
     }
@@ -170,7 +172,7 @@ export function creerAttente(perso, D, graine = 1) {
     // son pied libre : il tape de la pointe, fait tourner sa cheville, secoue sa jambe
     calmeT = I.calme > 0.92 && k > 0.95 ? calmeT + dt : 0;
     if (geste && (k < 0.9 || !mene || (I.calme < 0.8 && !geste.lance))) geste = null; // (le jeu revient, il s'en va : le pas se finit sans fiche)
-    if (!geste && mene && pied < 0 && enLair < 0 && !saut && patiente < 0.1 && (force || (calmeT > prochainPied && (!e.humeur || AVEC.has(e.humeur.nom))))) {
+    if (!geste && mene && pied < 0 && enLair < 0 && !saut && !e.saute && patiente < 0.1 && (force || (calmeT > prochainPied && (!e.humeur || AVEC.has(e.humeur.nom))))) {
       if (force || de() < moi.souvent) {
         let q = de() * moi.pieds.reduce((x, y) => x + y, 0), n = 0; while (n < PIEDS.length - 1 && (q -= moi.pieds[n]) > 0) n++;
         const i = c > 0 ? 1 : 0, P = I.pieds[i]; geste = { F: PIED[force ?? PIEDS[n]], i, de: { x: P.x, z: P.z, lacet: P.lacet }, lance: false }; tient = Math.max(tient, geste.F.d + 0.5);
@@ -198,6 +200,9 @@ export function creerAttente(perso, D, graine = 1) {
         if (v > 0 && i < saut.n) { y = 4 * h * v * (1 - v); vole = Math.min(1, 6 * v * (1 - v)); } else sous = Math.sin(Math.PI * clamp(x / X.sol, 0, 1));
       }
     }
+    // (24/12) la fête : tous ensemble, sur la même horloge
+    let plie = K.saute.plie, pointe = K.saute.pointe, bas = K.saute.talon;
+    if (e.saute && sauter(e.saute, SE).w > 0) { wS = SE.w; y = SE.y; sous = SE.sous; vole = SE.vole; plie = ENSEMBLE.plie; pointe = ENSEMBLE.pointe; bas = ENSEMBLE.talon; }
     J.saut = y * k;
 
     // ── le bassin : au-dessus de ce qui porte ──
@@ -217,7 +222,7 @@ export function creerAttente(perso, D, graine = 1) {
       hs += Math.exp(-120 * h);
     }
     if (hs > 0) R.but = -Math.log(hs) / 120;
-    P.h = clamp(suivre(R, 'h', R.but ?? -0.03, dt, 15), -0.2, 0.03) + y - K.saute.plie * wS * sous + 0.002 * souffle;
+    P.h = clamp(suivre(R, 'h', R.but ?? -0.03, dt, 15), -0.2, 0.03) + y - plie * wS * sous + 0.002 * souffle;
 
     // ── le buste, la tête, les bras ──
     const tr = u * K.contre * (1 - 0.4 * a), tt = en(K.buste) + moi.dos + 5 * las - (0.8 + 1.5 * las) * souffle + 5 * wS;
@@ -238,7 +243,7 @@ export function creerAttente(perso, D, graine = 1) {
       const Q = cotes[i], lac = Q.au.lac;
       pole.set(Math.sin(lac) + 0.12 * Q.sg, 0, Math.cos(lac));
       pose.jambe(i, A.set(Q.au.x, Q.y0, Q.z0 + Q.au.z), pole, lac, 0, 0);
-      J.talon[i] = suivre(R, `t${i}`, (en(K.talon) + K.danse * a * lisse((0.5 - part[i]) / 0.3)) * DEG + Q.au.talon * lisse((0.5 - part[i]) / 0.3), dt, 13) * (1 - wS) + (K.saute.talon + (K.saute.pointe - K.saute.talon) * vole) * DEG * wS;
+      J.talon[i] = suivre(R, `t${i}`, (en(K.talon) + K.danse * a * lisse((0.5 - part[i]) / 0.3)) * DEG + Q.au.talon * lisse((0.5 - part[i]) / 0.3), dt, 13) * (1 - wS) + (bas + (pointe - bas) * vole) * DEG * wS;
     }
     if (k < 0.999) { for (let i = 0; i < os.length; i++) os[i].quaternion.slerp(q0[i], 1 - k); hanches.position.lerp(p0, 1 - k); }
     corps.position.y *= 1 - k;

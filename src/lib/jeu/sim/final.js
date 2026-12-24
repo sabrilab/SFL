@@ -190,7 +190,7 @@ export function pasFinal(m) {
   if (T.fini && T.tF >= FINAL.cache) {
     // (le volet couvre l'image : la vedette se relève, les couples se séparent)
     T.apres = true;
-    if (F) { const V = m.joueurs[F.j]; if (V.g?.type === 'fete') { V.g = null; V.mode = 'loco'; } }
+    if (F) for (const V of m.joueurs) if (V.g?.type === 'fete' && V.g.donnees?.fete) { V.g = null; V.mode = 'loco'; }
     fermerFete(m);
     for (const j of m.joueurs) { j.check = null; j.yeux = null; j.serreQui = null; }
     return;

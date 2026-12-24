@@ -101,7 +101,42 @@ const RECUL = 1.32; // la caméra recule au plus d'un tiers pour tenir tout le m
  * zoom (deg), et tete, où est le haut de sa tête (part de demi-écran au-dessus du milieu : son nom et le score tiennent au-dessus) ; avance : de combien elle se rapproche quand il s'est arrêté (part de la distance), et tourne : de combien elle tourne autour
  * de lui (rad), en s secondes ; tiers : sa place à droite du milieu, en part de demi-écran (en largeur : sa carte est à gauche).
  */
-export const FETE_TELE = { w: 8, wZoom: 3.4, large: { voit: 3.1, serre: 15, tete: 0.5 }, debout: { voit: 4.3, serre: 24, tete: 0.4 }, avance: 0.1, tourne: 0.13, s: 2.7, tiers: 0.4 };
+export const FETE_TELE = { w: 8, wZoom: 3.4, large: { voit: 3.1, serre: 15, tete: 0.5 }, debout: { voit: 4.3, serre: 24, tete: 0.4 }, avance: 0.1, tourne: 0.13, s: 2.7, tiers: 0.4, suit: 0.42 };
+/** (24/12) Vue de côté (la roue, le salto, le saut qui se retourne), elle file à côté de lui ; la barque : toute la rangée dans l'image, lui devant, à droite. */
+export const CADRES_FETE = {
+  cote: { ...FETE_TELE, suit: 0.66, droite: true },
+  bas: { ...FETE_TELE, large: { ...FETE_TELE.large, tete: 0.22 }, droite: true }, // (couché : lui au milieu de la hauteur, moins d'herbe vide, et la tête des siens debout reste dans l'image)
+  ligne: { large: { voit: 2.55, serre: 14, tete: 0.42 }, debout: { voit: 4.6, serre: 24, tete: 0.36 }, avance: 0.08, tourne: 0.1, tiers: 0.24, suit: 0.42 },
+  barque: { large: { voit: 2.5, serre: 14, tete: 0.34 }, debout: { voit: 5, serre: 26, tete: 0.3 }, avance: 0.07, tourne: 0.09, tiers: 0.44, suit: 0.6, droite: true },
+};
+/**
+ * (24/12) Quand il a fini, la fête change de plan, une fois (Sabri, 15/12 : « change de plan parfois : à la fin, la célébration du mec en gros
+ * plan ; un plan de très loin, un plan aérien »). de : combien de temps après la fin de sa course (s) ; pour chaque plan : a, l'angle, compté
+ * du premier (deg) ; d et h, à combien de lui et à quelle hauteur (m) ; et le cadre, comme au-dessus.
+ *   gros : lui et ceux qui le tiennent, au visage ; ciel : d'en haut, toute la mêlée ; loin : de l'autre côté, eux et ceux qui regardent le
+ *   match ; proue : la barque, de face, les rameurs l'un derrière l'autre.
+ */
+export const PLAN2 = {
+  de: 1.25,
+  gros: { a: 20, d: 2.05, h: 1.58, large: { voit: 1.45, serre: 12, tete: 0.62 }, debout: { voit: 2.2, serre: 24, tete: 0.42 }, avance: 0.08, tourne: 0.08, tiers: 0.236, suit: 0 },
+  ciel: { a: 34, d: 4, h: 4.1, large: { voit: 2.35, serre: 14, tete: 0.6 }, debout: { voit: 4, serre: 24, tete: 0.4 }, avance: 0.12, tourne: 0.22, tiers: 0.2, suit: 0 },
+  loin: { a: 128, d: 8.6, h: 1.3, large: { voit: 2.9, serre: 11, tete: 0.5 }, debout: { voit: 4.6, serre: 20, tete: 0.36 }, avance: 0.1, tourne: 0.06, tiers: 0.236, suit: 0 },
+  rangee: { a: 57, d: 3.7, h: 1.34, large: { voit: 2.1, serre: 14, tete: 0.56 }, debout: { voit: 3.4, serre: 24, tete: 0.4 }, avance: 0.1, tourne: 0.07, tiers: 0.12, suit: 0 },
+  proue: { a: 22, d: 3.1, h: 1.02, large: { voit: 2, serre: 14, tete: 0.5 }, debout: { voit: 3, serre: 24, tete: 0.4 }, avance: 0.1, tourne: 0.1, tiers: 0.1, suit: 0 },
+};
+/** Le second plan de la fête F : { nom, x, z, h, cote }, là où la caméra peut se poser et où personne ne le cache (libre(x, z, h)), ou null s'il n'y a pas la place. */
+export function secondPlan(F, libre) {
+  const noms = F.nom === 'barque' ? ['proue', 'ciel'] : F.nom === 'berceau' ? ['rangee', 'gros'] : F.nom === 'ventre' ? ['ciel', 'gros'] : F.v < 0.5 ? ['gros', 'ciel'] : F.v < 0.84 ? ['ciel', 'gros'] : ['loin', 'gros'], c0 = F.u < 0.5 ? 1 : -1;
+  for (const nom of noms) {
+    // (la barque se voit de sa proue, la file derrière lui, même de haut ; du côté où était la caméra)
+    const N = PLAN2[nom], file = F.nom === 'barque', base = file ? F.hf : nom === 'gros' || nom === 'rangee' ? F.face : F.cam, cote = file ? (Math.sin(F.cam - F.hf) >= 0 ? 1 : -1) : c0;
+    for (const g of nom === 'proue' ? [cote] : [cote, -cote]) for (const k of [1, 0.85, 0.72]) {
+      const b = base + (g * N.a * Math.PI) / 180, x = F.fx + Math.sin(b) * N.d * k, z = F.fz + Math.cos(b) * N.d * k;
+      if (libre(x, z, N.h)) return { nom, x, z, h: N.h, cote: g };
+    }
+  }
+  return null;
+}
 /**
  * (23/12) Le cadre d'un plan de coupe (sim/coupe.js : une occasion manquée, un bel arrêt) : la même caméra basse, plus près. À la
  * taille, tourné vers l'air qu'il a devant lui, au nombre d'or de l'image (tiers, part de la demi-largeur : 0,236 = 0,618 de l'écran).
@@ -359,14 +394,15 @@ export function majCameraTele(c, E, dt, P = CAMERA_TELE) {
 /** Une image de la caméra de la fête (E.fete). */
 function cameraFete(c, E, dt, coupe) {
   const T = FETE_TELE, F = E.fete, I = E.celebre, N = F.cadre ?? T, L = E.large ? N.large : N.debout, base = (E.fov0 * Math.PI) / 180;
-  // sa place : là où elle l'attend ; quand il a fini, elle avance vers lui et tourne un peu, sans jamais s'arrêter d'un coup
-  const u = smooth(F.t, -0.15, T.s), dx = F.x - F.fx, dz = F.z - F.fz, a = Math.atan2(dx, dz) + F.cote * N.tourne * u, d0 = Math.hypot(dx, dz) * (1 - N.avance * u);
-  c.pos.x = F.fx + Math.sin(a) * d0; c.pos.z = F.fz + Math.cos(a) * d0; c.pos.y = F.h;
   // le cadreur : il vise là où il est (la vitesse compense le retard du ressort)
   const w = T.w, r = c.regard, tx = I.x + ((I.vx ?? 0) * 2) / w, tz = I.z + ((I.vz ?? 0) * 2) / w;
   const S = (c.suivi ??= { x: 0, y: 0, z: 0 });
   if (coupe) { S.x = I.x; S.z = I.z; S.xv = I.vx ?? 0; S.zv = I.vz ?? 0; }
   else { ressortCritique(S, 'x', tx, w, dt); ressortCritique(S, 'z', tz, w, dt); }
+  // sa place : là où elle l'attend ; quand il a fini, elle avance vers lui et tourne un peu, sans jamais s'arrêter d'un coup
+  // (24/12 : et pendant sa course, elle recule devant lui, ou file à côté de lui : elle fait N.suit de son chemin)
+  const u = smooth(F.t, -0.15, T.s), dx = F.x - F.fx, dz = F.z - F.fz, a = Math.atan2(dx, dz) + F.cote * N.tourne * u, d0 = Math.hypot(dx, dz) * (1 - N.avance * u), k = N.suit ?? 0;
+  c.pos.x = F.fx + Math.sin(a) * d0 + (S.x - F.fx) * k; c.pos.z = F.fz + Math.cos(a) * d0 + (S.z - F.fz) * k; c.pos.y = F.h;
   // son zoom : il garde sa taille pendant qu'il court vers elle ; arrivé, l'angle de l'écran
   const vx = S.x - c.pos.x, vz = S.z - c.pos.z, D = Math.hypot(vx, vz) || 1, veut = clamp(2 * Math.atan(L.voit / (2 * D)), (L.serre * Math.PI) / 180, base);
   if (coupe) { c.angle = veut; c.anglev = 0; } else ressortCritique(c, 'angle', veut, T.wZoom * 1.6, dt);
@@ -375,7 +411,7 @@ function cameraFete(c, E, dt, coupe) {
   const y = F.haut - L.tete * D * Math.tan(c.angle / 2);
   if (coupe) { S.y = y; S.yv = 0; } else ressortCritique(S, 'y', y, 6, dt);
   // en largeur, sa carte et « BUT » sont à gauche : lui, à droite du milieu (un plan de coupe : du côté qui lui laisse de l'air)
-  const l = (L.tiers ?? (E.large ? N.tiers : 0)) * (F.cadre ? F.cote : 1) * Math.tan(c.angle / 2) * E.aspect, q = l / Math.sqrt(1 + l * l), p = 1 / Math.sqrt(1 + l * l);
+  const l = (L.tiers ?? (E.large ? N.tiers : 0)) * (F.cadre && !N.droite ? F.cote : 1) * Math.tan(c.angle / 2) * E.aspect, q = l / Math.sqrt(1 + l * l), p = 1 / Math.sqrt(1 + l * l);
   r.x = c.pos.x + vx * p + vz * q; r.z = c.pos.z + vz * p - vx * q; r.y = S.y;
   for (const k2 of AXES) c.pos[VITESSE[k2]] = c.regard[VITESSE[k2]] = 0;
 }

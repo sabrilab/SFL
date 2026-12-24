@@ -45,7 +45,8 @@ export const EXPRESSIONS = {
 };
 const E = EXPRESSIONS;
 /** Ceux qui fêtent un but : à quel point ils crient, le reste du temps ils sourient. */
-const JOIE = { cOuverts: 0.85, cAvion: 0.8, cDoigt: 0.75, cPoing: 0.9, cOreille: 0.6, cBadge: 0.8, ouverts: 0.7, badge: 0.7, acclame: 0.85, cJoie: 0.8, approche: 0.65, accolade: 0.4, accoladeDos: 0.6, tape: 0.45, bravo: 0.8, poing: 0.85, volte: 0.8, genoux: 0.9 };
+const JOIE = { cOuverts: 0.85, cAvion: 0.8, cDoigt: 0.75, cPoing: 0.9, cOreille: 0.6, cBadge: 0.8, ouverts: 0.7, badge: 0.7, acclame: 0.85, cJoie: 0.8, approche: 0.65, accolade: 0.4, accoladeDos: 0.6, tape: 0.45, bravo: 0.8, poing: 0.85, volte: 0.8, genoux: 0.9,
+  ventre: 0.75, roue: 0.75, salto: 0.85, barque: 0.35, assise: 0.35 }; // (24/12)
 /** Ce que coûte un geste, au moment où il porte (0 à 1) ; les autres ne se voient pas sur le visage. */
 const EFFORTS = { frappe: 1, acrobatique: 1, finesse: 0.7, exterieur: 0.7, lobFrappe: 0.5, centre: 0.7, lob: 0.45, profondeur: 0.4, passe: 0.25, relance: 0.7, saut: 0.75, tacle: 0.9, tacleDebout: 0.8, trebuche: 0.7, releve: 0.35, pivot: 0.3, dribble: 0.35, roulette: 0.35 };
 const portee = { lacet: 27 * DEG, haut: 15 * DEG, bas: 21 * DEG }; // ce que l'œil tourne au plus
@@ -115,7 +116,14 @@ export function creerExpression(perso, graine = 1, versMonde3 = null) {
       case 'arbAvantage': mele(E.attention, 0.6); voix(age, 0.24, 3, 1.05); break; // (23/12, l'arbitre : « avantage ! », « jouez ! »)
       case 'arbRien': mele(E.attention, 0.6); voix(age, 0.12, 2, 0.95); break;
       case 'pardon': mele(E.pardon, 1); break;
-      case 'poing': case 'rage': if (age < 1.2) { mele(E.rage, 1); C[0] *= 0.93 + 0.07 * Math.sin(29 * S.T); } else mele(E.fier, 1); om = 20; break;
+      // (24/12 : le cri deux fois ; il montre son cœur, son nom ; il s'endort, puis sourit ; il regarde l'enfant, puis nous)
+      case 'rage': if (age < 0.36 || (age > 1.02 && age < 1.36)) mele(E.effort, 0.8); else if (age < 2.2) { mele(E.rage, 1); C[0] *= 1.08 * (0.93 + 0.07 * Math.sin(29 * S.T)); } else mele(E.fier, 1); om = 22; break;
+      case 'coeur': mele(age < 0.4 ? E.sourire : E.rire, 0.9); break;
+      case 'dodo': mele(E.tendre, 1); if (age > 0.34 && age < 1.75) { C[5] = 1; C[6] = 0.5; C[1] = 0.35; } break;
+      case 'epaules': mele(E.fier, 1); C[1] = 0.55; break;
+      case 'dos': joie(age, 0.5); break;
+      case 'berceau': mele(age < 1.7 ? E.tendre : E.sourire, 1); if (age < 1.7) C[5] = 0.42; break;
+      case 'poing': if (age < 1.2) { mele(E.rage, 1); C[0] *= 0.93 + 0.07 * Math.sin(29 * S.T); } else mele(E.fier, 1); om = 20; break;
       case 'cielRate': if (age < 0.55) mele(E.rate, 1); else mele(age < 1.5 ? E.ahuri : E.depit, 0.85); om = 13; break;
       case 'tete': mele(age < 1.5 ? E.ahuri : E.depit, 0.95); om = 12; break;
       case 'hanches': case 'battu': mele(E.depit, 0.9); om = 9; break;

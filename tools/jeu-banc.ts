@@ -1364,7 +1364,8 @@ if (fait('reste')) {
   {
     const F: Any[] = [['téléphone debout', 390, 844, false], ['petit téléphone couché', 667, 375, true], ['téléphone couché', 844, 390, true], ['tablette couchée', 1180, 820, true], ['ordinateur', 1440, 900, false]];
     const S = F.map(([nom, l, h, doigt]) => ({ nom, l, h, doigt, c: creerCameraTele() as Any, n: 0, hors: 0, coin: 0, malVu: 0, joueur: [] as number[], ballon: [] as number[], vus: 0, partenaires: 0 }));
-    for (const g of [1, 2]) {
+    // (24/12 : quatre matchs au lieu de deux : sur douze, le ballon fait 19 à 21,6 % du joueur d'un match à l'autre, selon le côté où l'on joue)
+    for (const g of [1, 2, 3, 4]) {
       const m: Any = creerMonde({ graine: g, humains: [false, false], aides: [0, 0] }); demarrer(m, { intro: false });
       const bc: Any = creerBoucle(m); for (const s of S) poserFoyer(s.c, 0, 0);
       // (24/12 : i < 0, l'avant-match, la caméra finit de se poser ; sans lui, elle comptait une demi-seconde hors de l'écran à chaque coup d'envoi)
@@ -1417,6 +1418,19 @@ if (fait('reste')) {
     const garde = T2.t[(T2.debut + T2.n - 1) % T2.cap] - T2.t[T2.debut];
     verifier('Ralenti : le tampon', lin && angle && Math.abs(qn - 1) < 1e-5 && pris === 10 * RALENTI.frequence + 1 && T2.n === T2.cap && Math.abs(garde - (T2.cap - 1) / RALENTI.frequence) < 1e-6 && garde >= RALENTI.duree,
       `interpolation linéaire ${lin ? 'juste' : 'FAUSSE'}, angle par le plus court chemin ${angle ? 'oui' : 'NON'} (${f2(out[1])}), quaternion unitaire (${qn.toFixed(6)}) ; 1201 images proposées à 120/s : ${pris} prises, ${T2.n}/${T2.cap} gardées, ${f2(garde)} s`);
+  }
+  // (24/12) un défenseur contre l'objectif : le plan laisse sa place, l'autre angle du but reste ; personne : rien ne change ; et le film du match ne coûte rien
+  {
+    const { degagerPlans, bouche }: Any = Ral;
+    const essai = (corps: Any[]) => {
+      const T: Any = creerTampon(1, Uint8Array.from([0])); for (let t = 6; t <= 11; t += 1 / 60) enregistrer(T, t, (D: Float32Array, o: number) => { D[o] = t; });
+      const R: Any = creerRalenti(); armerRalenti(R, 10, { zBut: -15, xBut: 0.4, buteur: { x: 2, z: -8 }, j: 9, e: 1, cible: { x: 2, z: -8, fx: 0, fz: 1 } }); suivreRalenti(R, T, 11);
+      const lire = (t: number) => ({ balle: { x: 2 - 1.6 * Math.max(0, Math.min(1, t - 9)), y: 0.4, z: -8 - 7 * Math.max(0, Math.min(1, t - 9)) }, corps }), vue = () => 0.75;
+      degagerPlans(R, T, lire, vue);
+      return { noms: R.plans.map((q: Any) => q.nom).join('+'), b: bouche({ ...PLANS_RALENTI[0], de: 7.8, a: 10.6 }, R.info, lire, vue) };
+    };
+    const vide = essai([null, { x: 3, z: -4 }]), pres = essai([null, { x: 0, z: -14.2 }]);
+    verifier("Ralenti : personne devant l'objectif", vide.noms === 'frappe+derriere' && vide.b === 0 && pres.noms === 'frappe+rasant' && pres.b > 0.16, `libre : ${vide.noms} (${f2(100 * vide.b)} % de l'image) ; un défenseur à 1,5 m de la caméra du filet (${f2(100 * pres.b)} %) : ${pres.noms}`);
   }
   // ── le ralenti contre la vraie simulation : la sim ne bouge pas pendant la lecture ; le match qui suit est le même ──
   {

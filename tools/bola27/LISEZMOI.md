@@ -680,7 +680,7 @@ bien fait, au bon moment », « tu m'avais dit sombrero, j'ai jamais vu comment 
   brusques sans raison, 6 par minute (16 avant). Demi-tour en plein sprint, balle au pied : gardée 24 fois sur 24, comme avant. Pied qui passe l'axe
   du corps de plus de 22 cm : 9 % des touches (17 avant), virage à 90° en 0,60 s comme avant. Tacle glissé de face : la balle 40 fois sur 40 (30 avant). Contrôle en l'air où la balle
   passe à travers le corps : 6 sur 301 (43 sur 210 avant).
-- Empreinte de la graine 7 : `bde656f8`.
+- Empreinte de la graine 7 : `860362fc` (`bde656f8` avant les fêtes de but du 24/12).
 
 ## Départs, freinages, changements d'appui, foulée (22/12/2026)
 
@@ -1077,6 +1077,42 @@ rejouait deux captures, les mêmes pour les dix : pieds écartés et parallèles
   il passait à travers sans ralentir et finissait plus loin que s'il n'avait rien touché. Lancé, il glisse 3,65 m au lieu de 4,26.
 - **Mesuré** (un humain qui tacle dès qu'il peut, huit matchs) : deux joueurs au sol passaient l'un dans l'autre plus de 0,3 s 22 fois sur 53,
   jamais sur 53 maintenant. Empreinte de la graine 7 inchangée, `bde656f8`.
+
+## Les fêtes de but (24/12/2026)
+
+« Un jeu triple A, avec des animations similaires à FC Mobile et à FIFA 27. » Il y en avait huit, jouées par le buteur seul ; il y en a
+dix-huit, et ses copains en sont.
+
+- **Les fins** (`FINS`, `sim/fete.js`). Dessinées en entier, jambes comprises (`FEUILLES`, `rendu/fetes.js`) : `genoux`, `volte`, `poing`, `ventre`,
+  `roue`, `salto`, `barque`. Debout, les bras et la tête par-dessus le corps (`ATTITUDES`, `rendu/gestuelle.js`) : `bras`, `ciel`, `oreille`, `ouverts`,
+  `badge`, `rage`, `coeur`, `dodo`, `epaules`, `dos`, `berceau`. Le tirage est à la simulation : la même fête sur les deux écrans en ligne. Une équipe
+  n'en refait pas une avant d'avoir joué la moitié des autres (`m.derniereFete`).
+- **Ses copains** partent vers lui dès le but, attendent un peu plus loin tant qu'il fait son geste (`seul`, en secondes), puis le prennent dans
+  leurs bras. `avec` : ils font la même chose que lui, chacun à sa place. `assis`, ils glissent s'asseoir derrière lui (`barque`) ; `debout`, à ses
+  côtés (`berceau`). `C.suit` tient leur course et leur glissade. `rendu/saut-ensemble.js` : ceux qui se tiennent sautent sur le même temps.
+- **La place et l'élan** (`choisirLieu`, `elan`, `sim/fete.js`) : une figure a besoin de sa course. Une place trop près pour prendre son élan est
+  refusée, et il ne s'élance qu'à la bonne distance, sinon il ouvre les bras (`ouverts`). `F.ax, F.az` : la place prévue, que cadre le premier plan ;
+  `F.fx, F.fz` : là où il finit vraiment, recalculée au départ de la figure, que cadre le second. Tant qu'il est lancé, personne à pied ne reste sur
+  sa route (`lance`, `pasCopain`) : un copain le poussait dans la barrière au milieu de sa roue. Ceux de la barque longent la file et s'assoient par le
+  côté, sans passer devant lui.
+- **La barrière dans l'image** (`barreDevant`, `BARRE`) : à moins de 2,5 m de l'objectif, la lisse blanche mangeait l'image. Elle compte dans le choix
+  de la place, et le second plan refuse un angle bas où elle passe devant.
+- **La caméra** (`rendu/camera.js`) : elle recule devant lui (`CADRES_FETE`), puis coupe une fois sur un second plan (`PLAN2`, `secondPlan`) : de près, de
+  haut ou de loin, selon la fête. `placeLibre` (`match.js`) cherche l'angle où personne ne le cache. `F.face` : là où son visage finit, l'autre côté pour
+  `dos`, où il montre son nom. `bas` (`ventre`) : lui couché au milieu de la hauteur, et la tête des copains debout reste dans l'image. Au coup de
+  sifflet final, pas de second plan : la fin du match arrive.
+- **Les doigts** (`FORMES`, `rendu/doigts.js`) : `coeur`, la moitié d'un cœur, et `plate`. Une main menée par `mainVers` vise 10° à côté du majeur, vers la
+  paume : pour joindre deux mains à plat, compenser (`oreiller`, `faitCoeur`).
+- **En ajouter une** : une ligne dans `FINS`, une fiche dans `FEUILLES` ou `ATTITUDES` (`doigts` y est obligatoire), une mine dans `rendu/visage.js`. Pour la
+  voir : `m.feteVoulue = 'coeur'` avant le but. Régler les mains sur le corps du jeu (`creerPersonnage({ nouveau: true })`) : l'ancien a les épaules
+  3 cm plus étroites, et un cœur bien fermé sur lui bâille de 13 cm dans le match.
+- **Mesuré**, sur 35 buts tirés au sort : dix-sept fêtes différentes, 5,6 s en moyenne, 8,3 s au plus ; un toucher la passe toujours. Deux corps ne
+  s'approchent pas à moins de 43 cm, d'axe en axe. Le berceau : trois copains en place 17 fois sur 20.
+- **Le ralenti** (`rendu/ralenti.js`, `degagerPlans`) : avant de se jouer, chaque plan bas se déroule à blanc dans le tampon ; si un joueur (hors le gardien)
+  prend plus de 8 % de l'image contre l'objectif, un autre angle le remplace. La caméra au ras du sol lève les yeux avec une balle haute ; celle du
+  ciel est descendue de 24 à 15,5 m.
+- **Au passage, les ailiers** (`appel`, `sim/ia.js`) : une course choisie à un autre poste restait la leur après une rotation, à trois mètres de l'axe.
+  Elle tombe dès qu'elle sort de leur couloir. Sur douze matchs, les deux côtés tenus 45 → 51 % du temps, 54 → 61 % avant les sept derniers mètres.
 
 ## Les corps qui se touchent (23/12/2026)
 

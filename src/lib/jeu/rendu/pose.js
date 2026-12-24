@@ -206,6 +206,16 @@ export function creerPose(perso) {
     const b = bras[i]; w1.copy(N).addScaledVector(d, -N.dot(d)).normalize(); w2.set(0, -1, 0).addScaledVector(b.v, b.v.y).normalize();
     return mener(b.v, w2, d, w1, out);
   }
+  const COTE = [['leftarm', 'leftforearm', 'lefthand'], ['rightarm', 'rightforearm', 'righthand']], w5 = V(), w6 = V(), w7 = V(), qS = Q();
+  /**
+   * La main i, jamais sous l'herbe (24/12) : son point le plus bas, le poignet ou le bout des doigts à long m de lui, remonte à marge m ;
+   * le coude reste du même côté, la main tournée pareil.
+   */
+  function mainSurLHerbe(i, long, marge) {
+    const b = bras[i], c = COTE[i]; sansLiaison(b.ma, qS);
+    const bas = lieu(c[2], w5).y + Math.min(0, w6.copy(b.v).applyQuaternion(qS).y * long) - marge; if (bas >= 0) return;
+    lieu(c[1], w7).sub(lieu(c[0], w6)); w5.y -= bas; main(i, w5, w7, qS, 1);
+  }
   /**
    * La main i en M (le poignet, m), le coude vers pole ; les doigts vers le lacet dit, la paume vers l'herbe (ou orientée : mainVers, à la
    * place du lacet) ; poids : de la pose des bras (0) à là (1).
@@ -254,5 +264,5 @@ export function creerPose(perso) {
   const duMonde = (v) => v.applyMatrix4(m.copy(corps.matrixWorld).invert()).multiplyScalar(S);
   /** L'orientation du bassin, tel que la dernière pose l'a laissé. */
   const bassin = (out) => out.copy(RB);
-  return { poser, relire, jambe, retenirJambes, rendreJambes, genou, main, mainVers, bassin, pivot, lieu, orienter, qPied, piedVers, versHanche, duMonde, hanches: (H0.y - sol) * S, jambes: PJ, bras: PM };
+  return { poser, relire, jambe, retenirJambes, rendreJambes, genou, main, mainVers, mainSurLHerbe, bassin, pivot, lieu, orienter, qPied, piedVers, versHanche, duMonde, hanches: (H0.y - sol) * S, jambes: PJ, bras: PM };
 }

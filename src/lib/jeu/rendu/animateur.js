@@ -994,7 +994,9 @@ export function creerAnimateur(perso, { gardien = false, reduit = false, versMon
     I.vers = e.humeur?.vers ? versMonde3(e.humeur.vers, montreG) : null; // (ce qu'il montre du bras)
     const S = gestuelle.maj(e, dt, I), k = gestuelle.prendre(e.prend, dt);
     const repos = allure ? allure.main(Math.hypot(e.vx, e.vz), 1 - (S ? S.k : 0)) : 0; // (ses mains, quand elles ne disent rien : demarche.js)
-    for (let i = 0; i < 2; i++) { const p = gestuelle.prise(i); doigts.vers(i, ((S ? S.doigts[i] : 0) + repos) * (1 - p) - 0.25 * p, (S ? S.index[i] : 0) * (1 - p), dt); }
+    for (let i = 0; i < 2; i++) { // (une forme à deux mains, un cœur, se défait dès que l'une des deux part vers un copain)
+      const p = gestuelle.prise(i); doigts.vers(i, ((S ? S.doigts[i] : 0) + repos) * (1 - p) - 0.25 * p, (S ? S.index[i] : 0) * (1 - p), dt, S?.forme, (S?.formeK ?? 0) * (1 - Math.max(p, gestuelle.prise(1 - i))));
+    }
     if (S || k > 0) racine.updateMatrixWorld(true);
   }
 

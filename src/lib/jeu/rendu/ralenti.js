@@ -25,7 +25,8 @@
 // ciseau, d'un retourné ou d'une tête commence par le geste, filmé de tout près : planGeste. (23/12, Bola : « le flou d'optique, il est trop
 // puissant, donc ça fait pas réaliste ») c.flou : ce que cette optique-là floute, comme les caméras d'un match : un peu derrière un visage,
 // presque rien derrière une action, où l'on veut voir le but et les autres joueurs. (23/12) La fête se voit maintenant en direct, d'une caméra
-// qui attend le buteur (rendu/camera.js) : le ralenti ne la montre plus, deux angles du but, et on rejoue.
+// qui attend le buteur (rendu/camera.js) : le ralenti ne la montre plus, deux angles du but, et on rejoue. (24/12) Un plan bouché par un corps
+// contre l'objectif laisse la place à un autre (degagerPlans).
 import { ecartPelouse } from './camera.js';
 
 const RAD = Math.PI / 180;
@@ -197,6 +198,50 @@ export function avancerRalenti(R, T, dtReel, out = {}) {
 /** Durée à l'écran de toute la lecture (s). */
 export const dureeRalenti = (R) => (R.liste ?? []).reduce((s, p) => s + p.ecran, 0);
 
+// ─────────────────────────── personne devant l'objectif (24/12) ───────────────────────────
+// Un défenseur qui rentre dans son but passait à un mètre de la caméra du filet : son dos prenait la moitié de l'image pendant que la balle
+// entrait. Le tampon sait d'avance où sera chacun : le plan se joue à blanc, et s'il est bouché, un autre prend sa place.
+const PRES = 2.6, LARGE = 0.28, BOUCHE = 0.08, AUTRES_PLANS = [PLANS_RALENTI[1], PLANS_RALENTI[0], PLAN_AERIEN, PLANS_RALENTI[2], PLAN_FRAPPE];
+/**
+ * La part de l'image, en largeur, que des corps tout près de l'objectif prennent pendant ce plan (0 : personne). lire(t) : { balle, corps [{ x, z }
+ * ou null : absent, ou le gardien, qui fait partie du plan] } à cet instant du tampon ; vue(c) : la demi-largeur de l'image à un mètre. Vu de haut, ou d'un plan qui cache déjà ceux qui
+ * passent devant le buteur (match.js, degagerVue) : 0.
+ */
+export function bouche(plan, info, lire, vue) {
+  if (plan.nom !== 'derriere' && plan.nom !== 'rasant') return 0;
+  const c = {}, n = 14; let s = 0;
+  for (let k = 0; k <= n; k++) {
+    const I = lire(plan.de + ((plan.a - plan.de) * k) / n);
+    cameraPlan(c, plan, info, I.balle, (plan.a - plan.de) / plan.vitesse / n, k === 0);
+    const P = c.pos, dx = c.regard.x - P.x, dz = c.regard.z - P.z, L = Math.hypot(dx, dz) || 1, th = vue(c); let pris = 0;
+    for (const b of I.corps) {
+      if (!b) continue;
+      const x = b.x - P.x, z = b.z - P.z, f = (x * dx + z * dz) / L, l = Math.abs(x * dz - z * dx) / L, demi = f * th;
+      if (f > 0.15 && f < PRES) pris += Math.max(0, Math.min(demi, l + LARGE) - Math.max(-demi, l - LARGE)) / (2 * demi);
+    }
+    s += Math.min(1, pris);
+  }
+  return s / (n + 1);
+}
+/** Les plans du ralenti qui va se jouer, sans personne devant l'objectif. À appeler une fois le tampon figé, avant lancerRalenti. */
+export function degagerPlans(R, T, lire, vue) {
+  if (R.etat !== 'pret' || !R.variantes) return;
+  const d = tempsDebut(T), f = tempsFin(T), pris = (p) => bouche({ ...p, de: Math.max(d, R.tBut + p.de), a: Math.min(f, R.tBut + p.a) }, R.info, lire, vue);
+  // (une reprise en l'air se comprend de haut : le centre, puis la tête)
+  const autres = R.info?.geste ? [PLAN_AERIEN, ...AUTRES_PLANS] : AUTRES_PLANS;
+  R.plans = R.plans.map((p, i) => {
+    let q = p, mieux = pris(p);
+    if (mieux <= BOUCHE) return p;
+    for (const o of autres) {
+      if (R.plans.some((x, k) => k !== i && x.nom === o.nom)) continue;
+      const e = pris(o);
+      if (e < mieux - 0.02) { mieux = e; q = o; }
+      if (e <= BOUCHE) break;
+    }
+    return q;
+  });
+}
+
 // ─────────────────────────── les caméras des plans ───────────────────────────
 /**
  * La caméra d'un plan (repère du jeu), qui suit la balle par un filtre doux (aucun tremblement) : c garde l'état
@@ -225,7 +270,8 @@ export function cameraPlan(c, plan, info, balle, dt, premier) {
     const bx = info.buteur.x, bz = info.buteur.z;
     const cote = bx >= 0 ? 1 : -1, mz = (bz + info.zBut) / 2;
     pos.x = Math.max(-8.5, Math.min(8.5, cote * (Math.abs(bx) + 3.6))); pos.y = 0.5; pos.z = mz;
-    regard.x = suivi.x; regard.y = 0.55; regard.z = suivi.z * 0.7 + mz * 0.3;
+    // (24/12 : elle lève les yeux avec une balle haute ; sur une tête, elle ne montrait que des genoux)
+    regard.x = suivi.x; regard.y = 0.55 + 0.45 * Math.max(0, Math.min(1.7, suivi.y - 0.5)); regard.z = suivi.z * 0.7 + mz * 0.3;
     c.fov = 50;
   } else if (plan.nom === 'frappe') {
     // (17/12) derrière l'épaule du buteur, à 1,25 m du sol, tournée vers le but ; elle glisse de côté (0,15 m/s, sans
@@ -273,7 +319,7 @@ export function cameraPlan(c, plan, info, balle, dt, premier) {
     // de très loin et de très haut, derrière le rond central : tout le camp, le tir qui file vers le but
     const cote = info.buteur.x >= 0 ? 1 : -1;
     if (info.plafond) { pos.x = cote * 6.4; pos.y = info.plafond; pos.z = info.zBut - s * 17.5; c.fov = 64; } // (en salle : une grue, sous le cube)
-    else { pos.x = cote * 3.5; pos.y = 24; pos.z = info.zBut - s * 27; c.fov = 58; }
+    else { pos.x = cote * 3.5; pos.y = 15.5; pos.z = info.zBut - s * 19; c.fov = 58; } // (24/12 : à 24 m de haut, sur un téléphone, on ne voyait plus la balle)
     regard.x = suivi.x * 0.25; regard.y = 0; regard.z = info.zBut - s * (info.plafond ? 5 : 8); regard.z += (suivi.z - regard.z) * 0.2;
   } else {
     // du cube : en plongée entre le buteur et le but, la balle au centre

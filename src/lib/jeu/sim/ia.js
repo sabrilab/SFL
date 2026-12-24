@@ -1197,7 +1197,9 @@ function appel(m, j, cx0, cz0, p, fixo = false, largeur = false) {
   best = { x: best.x, z: best.z, sc: bs };
   // (il ne change d'appel que pour un espace nettement meilleur, ou si le sien n'est plus près de son poste : pas
   // d'hésitation d'une case à l'autre)
-  const garde = j.appel && hypot(j.appel.x - cx0, j.appel.z - cz0) < 4.5 && best && best.sc < (j.appel.sc ?? -Infinity) + 0.8;
+  // (24/12) l'appel d'avant tient-il encore dans le couloir de l'ala ? Il restait bloqué à trois mètres de l'axe après une rotation
+  const dedans = !largeur || !j.appel || (j.appel.x * cx0 > 0 && Math.abs(j.appel.x) >= Math.abs(cx0) - 1);
+  const garde = dedans && j.appel && hypot(j.appel.x - cx0, j.appel.z - cz0) < 4.5 && best && best.sc < (j.appel.sc ?? -Infinity) + 0.8;
   if (garde) { j.appel.sc = Math.max(j.appel.sc - 0.05, best.sc - 0.79); return j.appel; }
   if (best && j.appel && hypot(best.x - j.appel.x, best.z - j.appel.z) > 2.5) { m.stats.appels++; m.ev('appel', { j: j.i, x: best.x, z: best.z }); }
   j.appel = best;
