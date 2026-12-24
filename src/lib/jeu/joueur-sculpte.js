@@ -16,7 +16,7 @@ const TETE = DOSSIER_JEU + '/tete.bin';
 /** Les épaules du personnage : la clavicule s'allonge d'autant, et l'épaule tombe (m) : la ligne descend du cou au bras, comme sous un vrai maillot. */
 const CARRURE = 1.05, EPAULE = 0.038;
 /** (23/12, « encore caricatural ») la tête, un peu plus petite sur le corps : un adulte, comme sur ses images. L'os la porte : traits, cheveux et expressions suivent. */
-const TAILLE_TETE = 1.04, COU = -0.018; // (24/12) mesurée sur ses images en pied : un peu plus de sept têtes dans la hauteur ; elle monte de 18 mm, on voit le cou
+const TAILLE_TETE = 0.95, COU = -0.018; // (24/12) mesurée sur ses images en pied : un peu plus de sept têtes dans la hauteur ; elle monte de 18 mm, on voit le cou
 
 const caches = new Map(), une = (k, f) => { if (!caches.has(k)) caches.set(k, f()); return caches.get(k); };
 const lin = (c) => new THREE.Color().setRGB(c[0] / 255, c[1] / 255, c[2] / 255, THREE.SRGBColorSpace);
@@ -211,11 +211,12 @@ vec3 teint( vec3 q, inout float h ) { vec2 p = vec2( abs( q.x ), q.y ); float av
   float corde = trait2( p, vec2( 0.056, -0.020 ), vec2( 0.012, -0.112 ), 0.0075 ) * cou * smoothstep( -0.02, 0.0, q.z ), bord = trait2( p, vec2( 0.044, -0.026 ), vec2( 0.000, -0.108 ), 0.0100 ) * cou * smoothstep( -0.02, 0.0, q.z );
   k *= 1.0 - 0.46 * bord * vec3( 0.8, 1.0, 1.0 ); k *= 1.0 - 0.46 * smoothstep( -0.022, -0.050, q.y + 0.50 * max( p.x - 0.026, 0.0 ) ) * smoothstep( 0.066, 0.040, p.x ) * ( 1.0 - 0.80 * smoothstep( -0.052, -0.118, q.y ) ) * smoothstep( -0.050, 0.010, q.z ) * vec3( 0.76, 1.0, 1.05 ); /* l'ombre de la mâchoire sur le cou : la tête se détache */ k *= 1.0 + 0.16 * corde; h += av * ( - 0.0006 * pli - 0.0009 * creuse ) + 0.0034 * corde; return k; }`;
 const PEAU_BASE = `${PART}
+{ float nu = smoothstep( 0.0, -0.040, vRepos.y ) * smoothstep( 0.0, -0.028, vRepos.z ); part = mix( part, vec3( 0.98, 0.96, 0.95 ), nu ); o = mix( o, 1.0, 0.75 * nu ); } // (24/12) la nuque : sans les taches des deux rigoles
 if ( vPose.y < 1.50 && encolure( vPose ) > mix( 0.012, 0.030, smoothstep( - 0.010, 0.030, vPose.z ) ) ) discard; // (sous le maillot, pas de peau : elle ne perce jamais, tête tournée comprise)
 #define LUMV( px, py ) dot( ( texture2D( uVisage, vec2( ( ( px ) + 0.08 ) / 0.16, ( ( py ) + 0.045 ) / 0.2 ), 2.0 ).rgb + texture2D( uVisage, vec2( ( 0.08 - ( px ) ) / 0.16, ( ( py ) + 0.045 ) / 0.2 ), 2.0 ).rgb ) / 0.72, vec3( 0.30, 0.59, 0.11 ) )
 float zPhoto = 1.0, pat = 1.0, poilP = 0.0; vec3 c = uPeau * part; { float levre = 1.0 - smoothstep( 0.62, 0.80, part.g / max( part.r, 0.001 ) ); float fv = 0.0;
   // (24/12, passe 15) la bouche en une seule forme : sous la fente, la lèvre du bas est pleine au milieu et s'éteint aux coins ; la barbe commence pile à son bord. dl : moins de 1, dans les lèvres
-  float dl; { float X = abs( vRepos.x ), k = min( 1.0, X / 0.0258 ), fe = 0.0235 + 0.0023 * k * k, t = ( fe - vRepos.y ) / ( vRepos.y > fe ? 0.0082 : max( 0.0007, 0.0094 * pow( 1.0 - k * k, 0.62 ) ) ); vec2 h = vec2( vRepos.x / 0.0242, ( vRepos.y - fe ) / 0.0082 ); dl = vRepos.y > fe ? dot( h, h ) : max( t * t, pow( X / 0.0262, 6.0 ) );
+  float dl; { float X = abs( vRepos.x ), k = min( 1.0, X / 0.0258 ), fe = 0.0235 + 0.0023 * k * k, t = ( fe - vRepos.y ) / ( vRepos.y > fe ? 0.0082 : max( 0.0007, 0.0088 * pow( 1.0 - k * k, 0.42 ) ) ); vec2 h = vec2( vRepos.x / 0.0242, ( vRepos.y - fe ) / 0.0082 ); dl = vRepos.y > fe ? dot( h, h ) : max( t * t, pow( X / 0.0262, 6.0 ) );
     float basL = smoothstep( fe + 0.0004, fe - 0.0002, vRepos.y ) * smoothstep( 0.065, 0.078, vRepos.z ) * smoothstep( -0.002, 0.004, vRepos.y ); levre = mix( levre, smoothstep( 1.26, 0.74, dl ), basL ); }
   { float X = abs( vRepos.x ), arc = 0.0315 + 0.0022 * smoothstep( 0.0, 0.0075, X ) - 0.0072 * pow( min( X / 0.0275, 1.2 ), 2.2 ); levre = max( levre, smoothstep( arc + 0.0008, arc - 0.0008, vRepos.y ) * smoothstep( 0.0238, 0.0246, vRepos.y ) * smoothstep( 0.0285, 0.0265, X ) * smoothstep( 0.070, 0.080, vRepos.z ) ); } // (24/12) la lèvre du haut va jusqu'à son arête : elle se lisait comme un coussin de peau
 #ifdef VISAGE_PHOTO
@@ -223,6 +224,7 @@ float zPhoto = 1.0, pat = 1.0, poilP = 0.0; vec3 c = uPeau * part; { float levre
   vec2 kv = vec2( vRepos.x, max( vRepos.y, - 0.0200 ) ); vec3 vrai = texture2D( uVisage, vec2( ( kv.x + 0.08 ) / 0.16, ( kv.y + 0.045 ) / 0.2 ) ).rgb / 0.36, doux = texture2D( uVisage, vec2( ( kv.x + 0.08 ) / 0.16, ( kv.y + 0.045 ) / 0.2 ), 2.0 ).rgb / 0.36;
   fv = ( 1.0 - smoothstep( 0.057, 0.071, abs( vRepos.x ) ) ) * ( 1.0 - smoothstep( 0.128, 0.146, vRepos.y ) ) * smoothstep( 0.008, 0.044, vRepos.z ) * mix( smoothstep( 0.044, 0.066, vRepos.z ), 1.0, smoothstep( - 0.030, - 0.004, vRepos.y ) );
   fv *= 1.0 - uAutreBarbe * ( 1.0 - smoothstep( 0.044, 0.054, vRepos.y ) );
+  fv *= smoothstep( - 0.064, - 0.050, vRepos.y ); // (24/12) plus bas, c'est le cou : le bouc y laissait un trait
   // (23/12, passe 7) la barbe et les sourcils : un bord net, comme sculpté, à la place du flou de la photo
   { float X = abs( vRepos.x ), Y = vRepos.y, Lv = dot( mix( vrai, doux, 0.85 ), vec3( 0.30, 0.59, 0.11 ) ), g2 = grain( vRepos * vec3( 1100.0, 500.0, 1100.0 ) ); 
     float zs = smoothstep( 0.1035, 0.1070, Y ) * smoothstep( 0.0050, 0.0090, X ) * smoothstep( 0.1300, 0.1260, Y + 0.0080 * smoothstep( 0.042, 0.053, X ) ) * smoothstep( 0.0600, 0.0560, X ), zm = smoothstep( 0.0475, 0.0430, Y ) * smoothstep( 0.80, 1.15, dl ) * ( 1.0 - uAutreBarbe );
@@ -246,7 +248,7 @@ float zPhoto = 1.0, pat = 1.0, poilP = 0.0; vec3 c = uPeau * part; { float levre
     float clairP = 0.17 * tache( pf, vec2( 0.050, 0.0735 ), vec2( 0.013, 0.0065 ) ) + 0.07 * tache( pf, vec2( 0.0, 0.0820 ), vec2( 0.0050, 0.0200 ) ) + 0.08 * tache( pf, vec2( 0.0, 0.132 ), vec2( 0.030, 0.012 ) ) + 0.10 * tache( pf, vec2( 0.0, 0.0165 ), vec2( 0.0110, 0.0024 ) );
     { vec2 e = ( pf - vec2( 0.0338, 0.0985 ) ) / vec2( 0.0185, 0.0088 ); vrai = mix( vrai, vec3( 1.0, 0.94, 0.91 ), smoothstep( 1.35, 0.75, dot( e, e ) ) * ( 1.0 - zs ) ); vrai *= 1.0 - vec3( 0.18, 0.25, 0.27 ) * creux( length( e * vec2( 1.0, 0.92 ) ) - 0.90, 0.20 ) * smoothstep( 0.1000, 0.0955, Y ); } // (la photo a l'œil ouvert : la paupière, elle, est de la peau)
     vrai *= mix( vec3( 1.0 ), kt, 0.60 ) * ( 1.0 - creuxP * vec3( 0.86, 1.0, 1.02 ) ) * ( 1.0 + clairP );
-    c = mix( c * kt * mix( vec3( 1.0 ), vec3( 0.86, 0.78, 0.80 ), levre ), mix( uPeau * vrai * mix( vec3( 1.0 ), mix( vec3( 0.83, 0.610, 0.615 ), vec3( 1.10, 0.86, 0.87 ), smoothstep( 0.0215, 0.0250, Y ) ) * ( 1.0 - 0.42 * smoothstep( 0.011, 0.024, X ) * step( Y, 0.0240 ) ), levre ), uPoil * ( 0.24 + 0.95 * brinB( vRepos ) ) * ( 0.85 + 0.30 * g2 ) + uPeau * 0.012 * brinB( vRepos ), 0.90 * zp * smoothstep( 0.0, 1.0, dens ) ), fv ); hR += 0.00008 * brinB( vRepos ) * fv * zp * dens;
+    c = mix( c * kt * mix( vec3( 1.0 ), vec3( 0.86, 0.78, 0.80 ), levre ), mix( uPeau * vrai * mix( vec3( 1.0 ), mix( vec3( 0.84, 0.690, 0.735 ), vec3( 0.98, 0.76, 0.80 ), smoothstep( 0.0215, 0.0250, Y ) ) * ( 1.0 - 0.42 * smoothstep( 0.011, 0.024, X ) * step( Y, 0.0240 ) ), levre ), uPoil * ( 0.24 + 0.95 * brinB( vRepos ) ) * ( 0.85 + 0.30 * g2 ) + uPeau * 0.012 * brinB( vRepos ), 0.90 * zp * smoothstep( 0.0, 1.0, dens ) ), fv ); hR += 0.00008 * brinB( vRepos ) * fv * zp * dens;
     // la patte : de la tempe à la barbe, aussi fournie que la barbe de la photo l'est à la mâchoire
     pat = max( dru * max( fournie, 0.55 ), 0.62 * step( 0.9, uRase.z ) * step( uRase.w, 0.5 ) ); poilP = fv * zp * dens; zPhoto = 1.0 - fv * ( 1.0 - smoothstep( 0.0, mix( 0.026, 0.012, smoothstep( 0.70, 0.95, fournie ) ), X - mix( 0.026, 0.044, fournie ) ) * smoothstep( -0.030, -0.010, Y ) * smoothstep( 0.125, 0.105, Y ) ); }
 #else
@@ -356,7 +358,7 @@ function matiere(genre, code, U, { rugueux, tete = false, base = false, double =
     if (jeu && TIENT[genre]) s.fragmentShader = s.fragmentShader.replace('#include <opaque_fragment>', `{ vec3 pl = vec3( 0.30, 0.59, 0.11 ); float lm = dot( outgoingLight, pl ), ld = max( dot( diffuseColor.rgb, pl ), 0.001 ); outgoingLight = mix( outgoingLight, diffuseColor.rgb * lm / ld, ${TIENT[genre]} )${genre === 'peau' || genre === 'cheveux' ? '' : ' * ( 1.0 + 0.16 * smoothstep( 0.25, 0.60, ld ) ) * mix( vec3( 1.0 ), vec3( 1.10, 1.0, 0.78 ), uStade * smoothstep( 0.25, 0.03, ld ) )'}; }\n#include <opaque_fragment>`);
     if (genre === 'yeux') s.fragmentShader = s.fragmentShader.replace('#include <opaque_fragment>', '{ vec3 pl = vec3( 0.30, 0.59, 0.11 ); outgoingLight = mix( outgoingLight, diffuseColor.rgb * dot( outgoingLight, pl ) / max( dot( diffuseColor.rgb, pl ), 0.001 ), 0.85 ); }\n#include <opaque_fragment>');
   };
-  m.customProgramCacheKey = () => `bola-sculpte-v204:${genre}:${tete}:${base}:${visage ? 'v' : ''}${U.uVisage ? 'p' : ''}|${cle}`; return m;
+  m.customProgramCacheKey = () => `bola-sculpte-v208:${genre}:${tete}:${base}:${visage ? 'v' : ''}${U.uVisage ? 'p' : ''}|${cle}`; return m;
 }
 
 /** La distance au bord de l'encolure (m), positive sous le tissu : la même que dans les nuanceurs (LOGO, encolure). */
