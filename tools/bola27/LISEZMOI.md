@@ -862,7 +862,13 @@ partait à 80 km/h : zéro but en cinq cents essais.
 Quand l'attaque était en place depuis quatre secondes, une fois sur quatre elle n'occupait qu'un côté du terrain : l'ailier côté faible se tenait à 5,4 m de
 l'axe, sur neuf mètres jusqu'à la ligne. Les ailiers visent maintenant 7,6 m (côté balle) et 7,2 m (côté faible), le pivot qui s'ouvre 6,4 m (`sim/tactique.js`,
 `placePoste` ; pareil en 3-1). Mesuré sur 24 matchs avec une main simple, attaque en place depuis quatre secondes : les deux côtés occupés 77 fois sur 100, contre 70 ;
-largeur 12,4 m au lieu de 11,7 ; passes reçues 86 à 90 %, comme avant ; ni plus de sorties, ni plus de buts (3,4 par match entre joueurs de l'ordinateur sur 56 matchs, 3,0 avant).
+largeur 12,4 m au lieu de 11,7 ; passes reçues 86 à 90 %, comme avant ; pas plus de sorties ; 3,4 buts par match entre joueurs de l'ordinateur sur 56 matchs, contre 3,0 (l'écart est de l'ordre du hasard).
+
+- **Le 2-2 est un carré** : quand le dernier de l'équipe avait la balle, l'autre défenseur passait derrière lui, du même côté, et les deux attaquants jouaient à
+  3 et 4,6 m de l'axe : on ne le distinguait plus du 1-1-2 (0,10 m d'écart sur 72 matchs). Il reste maintenant de son côté, à sa hauteur (`_postes[e].derriere`), et
+  les deux de devant tiennent leur couloir près de la ligne tant que personne ne centre (`tientCote`, `sim/ia.js`) : 0,42 m d'écart.
+- **Le banc** des frappes et de la largeur : `npx tsx tools/jeu-banc-frappes.ts` (60 s). Seul face au gardien à trois distances, la frappe trop chargée, l'effet de
+  l'enroulée (elle revient de l'extérieur du poteau visé, et le pied qu'on voit lui donne bien cet effet), le délai de l'appui à la balle, les deux côtés occupés.
 
 ## Les contrôles de balle, dessinés à la main (22/12/2026)
 

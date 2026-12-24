@@ -159,9 +159,11 @@ const AUTRES = {
   carre: {
     // (les deux de derrière sont sur la même ligne, un de chaque côté : c'est ce qui fait le carré à l'œil)
     fixo: (s, x, a) => [clamp(-s * 3 + x * 0.1, -3.8, 3.8), clamp(a - 5.5, -10.5, 2)],
-    aileBalle: (s, x, a) => [s * 5, clamp(a - 4, -9.5, 4)],
-    pivot: (s, x, a, k, f) => [s * (3 - 1.4 * k * f), clamp(a + 6, 3, 11.5)],
-    aileFaible: (s, x, a, k, f) => [-s * (4.6 - 1.8 * k * f), clamp(a + 5, 1, 11)],
+    // (24/12, au soir) et les deux de devant ouvrent le terrain, près de la ligne, tant que personne ne centre : à 3 et 4,6 m de l'axe, c'était le 1-1-2
+    // (et l'un des deux de derrière a la balle : l'autre reste de son côté à lui, à sa hauteur ; il passait derrière le porteur, et le carré n'était plus qu'un triangle)
+    aileBalle: (s, x, a, k, f, S) => (S?.derriere ? [-s * 4.6, clamp(a - 1, -10, 3)] : [s * 5, clamp(a - 4, -9.5, 4)]),
+    pivot: (s, x, a, k, f) => [s * (5.8 - 4.2 * k * f), clamp(a + 6, 3, 11.5)],
+    aileFaible: (s, x, a, k, f) => [-s * (6.6 - 3.8 * k * f), clamp(a + 5, 1, 11)],
   },
   trois: {
     fixo: (s, x, a) => [clamp(x * 0.2, -2.5, 2.5), clamp(a - 6, -10.5, 1)],
@@ -189,7 +191,7 @@ export function placePoste(m, e, poste, xB, aB, out = { x: 0, z: 0 }) {
   let x, a;
   if (forme && forme !== 'losange') {
     const k = clamp((aB - 4) / 4, 0, 1), flanc = clamp((Math.abs(xB) - 2.5) / 2.5, 0, 1);
-    [x, a] = AUTRES[forme][poste](s, xB, aB, k, flanc);
+    [x, a] = AUTRES[forme][poste](s, xB, aB, k, flanc, m._postes?.[e]);
   }
   else if (poste === 'fixo') { a = clamp(aB - 6.5, -10.5, 3); x = clamp(xB * 0.3, -3.5, 3.5); }
   else if (poste === 'pivot') {
@@ -249,6 +251,7 @@ export function postesAttaque(m, e, p) {
   }
   // (23/12) l'ailier de la balle rentre dans l'axe avec elle : le pivot s'ouvre dans le couloir qu'il a laissé, toujours devant lui ; avant,
   // personne ne tenait plus ce côté
+  S.derriere = !!porteurE && porteurE.poste === 'fixo'; // (le porteur est le dernier de son équipe)
   S.ouvre = !!porteurE && porteurE.poste === 'aileBalle' && Math.abs(porteurE.p.x) < (S.ouvre ? 4.8 : 3.8);
   if (!autres.length) return;
   // les places des postes restants, puis la répartition la plus courte (au plus 4! = 24 permutations)
