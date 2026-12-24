@@ -28,7 +28,7 @@ def globes():
     for s in (1, -1):
         c = monde(OEIL * [s, 1, 1]); o = len(V); m = 28
         for r, v, blanc, *d in pas:
-            for k in range(m): a = 2 * math.pi * k / m; q = np.array([r * math.cos(a), r * math.sin(a), (d[0] if d else 1) * math.sqrt(1 - r * r)]); coin = abs(math.cos(a)) * max(0., r - .55) / .45 * (.34 if s * math.cos(a) < 0 else .20); V.append(c + R * q * [1 + coin, 1, 1]); Nn.append(q); C.append((v, blanc))
+            for k in range(m): a = 2 * math.pi * k / m; q = np.array([r * math.cos(a), r * math.sin(a), (d[0] if d else 1) * math.sqrt(1 - r * r)]); coin = abs(math.cos(a)) * max(0., r - .55) / .45 * (.34 if s * math.cos(a) < 0 else .15); V.append(c + R * q * [1 + coin, 1, 1] - np.array([0, 0, R * coin * (0 if s * math.cos(a) < 0 else .9)])); Nn.append(q); C.append((v, blanc))
         for i in range(len(pas) - 1):
             for k in range(m): a, b = o + i * m + k, o + i * m + (k + 1) % m; F += [(a, a + m, b + m), (a, b + m, b)]
     return np.array(V), np.array(Nn), np.array(F), np.array(C)
