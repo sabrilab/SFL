@@ -60,6 +60,9 @@ const LOGO = `vec4 poseLogo( sampler2D t, vec2 p, vec2 c, vec2 l ) { vec2 q = ve
 float encolure( vec3 p ) { float ax = abs( p.x ), r = p.y < 1.36 ? 0.5 : ( length( vec2( ax / 0.076, ( p.z + 0.013 ) / ( p.z > - 0.013 ? 0.073 : 0.063 ) ) ) - 1.0 ) * 0.068; float v = ( 1.4175 + 1.00 * sqrt( ax * ax + 1e-5 ) + 0.026 * smoothstep( - 0.013, 0.022, p.z ) * max( 0.0, 1.0 - length( vec2( ax, 0.003 ) ) / ( 0.068 * 0.85 ) ) - p.y ) / 1.414 + 0.12 * ( 1.0 - smoothstep( - 0.040, 0.022, p.z ) ), h = clamp( 0.5 + 0.5 * ( v - r ) / 0.030, 0.0, 1.0 ); return p.y < 1.36 ? min( r, v ) : mix( v, r, h ) - 0.0085 * h * ( 1.0 - h ); }`;
 
 const PEAU = `
+#ifndef TETE
+if ( vPose.y < 0.462 && vPose.y > 0.16 ) discard; // (sous la chaussette, pas de peau : elle ne perce jamais, genou plié compris)
+#endif
 float brillantM = 1.0; vec3 c = uPeau; float pr = fwidth( vPose.x ) + fwidth( vPose.y ) + fwidth( vPose.z );
 #ifdef TETE
   vec3 cou = uPeau; vec2 a = vec2( ( vPose.x + 0.10 ) / 0.20, ( vPose.y - 1.49 ) / 0.30 ), b = vec2( ( mix( vPose.z, - 0.058 - 0.4 * abs( vPose.x ), smoothstep( - 0.45, - 0.75, vNPose.z ) ) + 0.11 ) / 0.27, a.y );
@@ -126,7 +129,7 @@ float modele = 0.42 * smoothstep( 0.075, 0.165, pX ) * ( 1.0 - smoothstep( 1.33,
   // (24/12) le maillot est ample : il tombe de la poitrine à l'ourlet en deux longs plis, et tire un peu de l'épaule vers le col
   f += 0.75 * pli( q, vec2( 0.112 + 0.008 * g, 1.215 ), vec2( 0.128 - 0.012 * g, 0.965 ), 0.0085, 0.007 ) + 0.55 * pli( q, vec2( 0.052 - 0.014 * g, 1.150 ), vec2( 0.038 + 0.016 * g, 0.960 ), 0.0090, -0.006 ) + 0.5 * pli( q, vec2( 0.158, 1.392 ), vec2( 0.092, 1.350 - 0.010 * g ), 0.0065, 0.005 );
   } else f += 0.7 * pli( vec2( pX, vPose.z ), vec2( 0.215, 0.030 ), vec2( 0.305, -0.020 - 0.012 * g ), 0.0060, 0.004 ) + 0.6 * pli( vec2( pX, vPose.z ), vec2( 0.225, -0.070 ), vec2( 0.310, -0.040 ), 0.0060, -0.004 );
-  f *= 1.0 - col; c *= 1.0 - ( f > 0.0 ? 0.27 : 0.12 ) * f * vec3( 1.0, 0.97, 0.90 ); hR -= 0.0025 * f; }
+  f *= 1.0 - col; c *= 1.0 - ( f > 0.0 ? 0.27 : 0.12 ) * f * vec3( 1.0, 0.97, 0.90 ); hR -= 0.0025 * f; float sombre = 1.0 - step( 0.2, cFond.g ); c = mix( c, c * 1.55 + vec3( 0.0040, 0.0044, 0.0056 ), sombre * ( 1.0 - col ) ); c += sombre * vec3( 0.016, 0.0175, 0.021 ) * max( 0.0, - f ) + sombre * vec3( 0.011, 0.012, 0.0145 ) * smoothstep( 0.13, 0.02, abs( pX - 0.075 ) ) * smoothstep( 1.20, 1.36, pY ); }
 c *= ( 1.0 - modele * vec3( 1.0, 0.96, 0.88 ) ) * mix( 1.0, 0.93, step( 0.4, cFond.g ) );
 float o = clamp( vOmbre, 0.0, 1.0 ); c *= vec3( pow( o, 1.25 ), pow( o, 1.25 ), pow( o, 1.12 ) ); if ( ! gl_FrontFacing ) c *= ( pX > 0.29 || pY < 0.967 || dC < 0.03 ) ? 0.35 : 0.72; diffuseColor.rgb = c;`;
 const SHORT = `
@@ -140,7 +143,7 @@ if ( vPose.z > 0.0 ) { vec4 L = poseLogo( uSfl, vPose.xy, vec2( 0.150, 0.668 ), 
   c *= 1.0 - ( f > 0.0 ? 0.34 : 0.42 ) * f; hR -= 0.0022 * f; vOmbreS = mix( vOmbre, max( vOmbre, 0.92 ), 0.95 * av * smoothstep( 0.70, 0.76, pY ) ); }
 float o = clamp( vOmbreS, 0.0, 1.0 ); c *= 0.62 + 0.55 * o; if ( ! gl_FrontFacing ) c *= pY < 0.655 ? 0.3 : 0.9; diffuseColor.rgb = c;`;
 const BAS = `
-float pr = fwidth( vPose.x ) + fwidth( vPose.y ) + fwidth( vPose.z ), a = atan( vPose.z + 0.02, abs( vPose.x ) - 0.137 ), bande = net( 0.0040 - abs( vPose.y - 0.392 ) ) + net( 0.0040 - abs( vPose.y - 0.378 ) );
+float pr = fwidth( vPose.x ) + fwidth( vPose.y ) + fwidth( vPose.z ), a = atan( vPose.z + 0.02, abs( vPose.x ) - 0.137 ), bande = net( 0.0040 - abs( vPose.y - 0.440 ) ) + net( 0.0040 - abs( vPose.y - 0.425 ) );
 vec3 c = mix( cFond, cLis, bande ); float maille = sin( a * 90.0 ); hR += 0.00016 * maille * smoothstep( 0.0016, 0.0005, pr ); c *= 0.95 + 0.05 * maille * proche( pr );
 float o = clamp( vOmbre, 0.0, 1.0 ); c *= vec3( pow( o, 0.9 ), pow( o, 0.92 ), pow( o, 0.85 ) ); if ( ! gl_FrontFacing ) c *= 0.4; diffuseColor.rgb = c;`;
 // (23/12, Bola : « des crampons stylés, avec le logo Bola ») la tige unie, le logo sur le côté du dehors, la semelle et les lacets à part
@@ -185,11 +188,11 @@ float tache( vec2 p, vec2 o, vec2 r ) { vec2 d = ( p - o ) / r; return exp( - do
 vec3 teint( vec3 q, inout float h ) { vec2 p = vec2( abs( q.x ), q.y ); float av = smoothstep( 0.015, 0.045, q.z ), cou = smoothstep( -0.024, -0.044, q.y );
   float joue = tache( p, vec2( 0.045, 0.066 ), vec2( 0.017, 0.013 ) ), creuse = trait2( p, vec2( 0.066, 0.064 ), vec2( 0.041, 0.034 ), 0.0085 ), pli = trait2( p, vec2( 0.0185, 0.0560 ), vec2( 0.0325, 0.0300 ), 0.0024 );
   float nez = tache( p, vec2( 0.0, 0.053 ), vec2( 0.017, 0.010 ) ), orbite = tache( p, vec2( 0.0220, 0.1045 ), vec2( 0.0085, 0.0085 ) ), cerne = trait2( p, vec2( 0.0235, 0.0885 ), vec2( 0.0440, 0.0870 ), 0.0040 ), tempe = tache( p, vec2( 0.0680, 0.118 ), vec2( 0.012, 0.022 ) );
-  vec3 k = vec3( 1.0 ); k = mix( k, vec3( 1.10, 0.90, 0.86 ), av * min( 1.0, 0.16 * joue + 0.36 * nez ) ); k *= 1.0 - av * ( 0.06 * creuse * vec3( 0.90, 1.0, 1.02 ) + 0.16 * pli * vec3( 0.7, 1.0, 1.0 ) + 0.22 * orbite * vec3( 0.7, 1.0, 0.95 ) + 0.30 * cerne * vec3( 0.7, 1.0, 0.9 ) + 0.14 * tempe );
+  vec3 k = vec3( 1.0 ); k = mix( k, vec3( 1.10, 0.90, 0.86 ), av * min( 1.0, 0.16 * joue + 0.36 * nez ) ); k *= 1.0 - av * ( 0.06 * creuse * vec3( 0.90, 1.0, 1.02 ) + 0.16 * pli * vec3( 0.7, 1.0, 1.0 ) + 0.22 * orbite * vec3( 0.7, 1.0, 0.95 ) + 0.08 * cerne * vec3( 0.7, 1.0, 0.9 ) + 0.14 * tempe );
   // (24/12, à côté de ses images) les plans du visage : l'arête du nez et ses ailes, le dessous du nez et de la lèvre, le tour du visage dans l'ombre
   float flanc = trait2( p, vec2( 0.0125, 0.1000 ), vec2( 0.0150, 0.0600 ), 0.0052 ), aile = trait2( p, vec2( 0.0170, 0.0610 ), vec2( 0.0185, 0.0515 ), 0.0022 ), arete = creux( q.x, 0.0040 ) * smoothstep( 0.052, 0.062, q.y ) * smoothstep( 0.108, 0.096, q.y );
   float sousNez = tache( p, vec2( 0.0, 0.0440 ), vec2( 0.0130, 0.0036 ) ), sousLevre = tache( p, vec2( 0.0, 0.0105 ), vec2( 0.0150, 0.0034 ) ), tour = smoothstep( 0.046, 0.071, p.x ) * smoothstep( -0.030, 0.0, q.y ), pomme = trait2( p, vec2( 0.034, 0.0660 ), vec2( 0.062, 0.0760 ), 0.0075 ), sousPomme = trait2( p, vec2( 0.040, 0.0340 ), vec2( 0.066, 0.0560 ), 0.0095 );
-  k *= 1.0 - av * ( 0.32 * flanc + 0.40 * aile + 0.26 * sousNez + 0.20 * sousLevre + 0.28 * tour ) * vec3( 0.74, 1.0, 1.06 ); k *= 1.0 + 0.07 * av * arete; k *= 1.0 - 0.24 * av * sousPomme * vec3( 0.76, 1.0, 1.05 ); k *= 1.0 + 0.09 * av * pomme;
+  k *= 1.0 - av * ( 0.32 * flanc + 0.40 * aile + 0.26 * sousNez + 0.20 * sousLevre + 0.28 * tour ) * vec3( 0.74, 1.0, 1.06 ); k *= 1.0 + 0.07 * av * arete; k *= 1.0 - 0.15 * av * sousPomme * vec3( 0.90, 1.0, 1.02 ); k *= 1.0 + 0.09 * av * pomme;
   float corde = trait2( p, vec2( 0.056, -0.020 ), vec2( 0.012, -0.112 ), 0.0075 ) * cou * smoothstep( -0.02, 0.0, q.z ), bord = trait2( p, vec2( 0.044, -0.026 ), vec2( 0.000, -0.108 ), 0.0100 ) * cou * smoothstep( -0.02, 0.0, q.z );
   k *= 1.0 - 0.46 * bord * vec3( 0.8, 1.0, 1.0 ); k *= 1.0 - 0.58 * smoothstep( -0.022, -0.046, q.y ) * ( 1.0 - 0.80 * smoothstep( -0.052, -0.118, q.y ) ) * smoothstep( -0.050, 0.010, q.z ) * vec3( 0.76, 1.0, 1.05 ); /* l'ombre de la mâchoire sur le cou : la tête se détache */ k *= 1.0 + 0.16 * corde; h += av * ( - 0.0006 * pli - 0.0009 * creuse ) + 0.0034 * corde; return k; }`;
 const PEAU_BASE = `${PART}
@@ -219,11 +222,11 @@ float zPhoto = 1.0, pat = 1.0, poilP = 0.0; vec3 c = uPeau * part; { float levre
     vrai = mix( vrai, vec3( 1.0, 0.985, 0.975 ), max( 0.62, smoothstep( 0.082, 0.094, Y ) ) ); // (passe 9, « encore caricatural ») la photo donne la forme et la barbe ; la peau est celle du peintre, les sourcils sont sculptés
      vrai = mix( mix( vrai, vec3( 1.0, 0.97, 0.95 ) * min( 1.0, Lv + 0.35 ), 0.75 * zp * dens ), vrai, 1.0 - zp );
     vec3 kt = teint( vRepos, hR ); vec2 pf = vec2( X, Y ); // (passe 8) la photo garde ses couleurs, le peintre repasse les plans : creux des joues, orbites, paupière, dessous du nez et des lèvres
-    float creuxP = 0.17 * tache( pf, vec2( 0.052, 0.040 ), vec2( 0.013, 0.015 ) ) + 0.12 * tache( pf, vec2( 0.062, 0.112 ), vec2( 0.010, 0.020 ) ) + 0.24 * tache( pf, vec2( 0.0165, 0.1000 ), vec2( 0.0055, 0.0075 ) ) + 0.24 * trait2( pf, vec2( 0.0200, 0.1070 ), vec2( 0.0480, 0.1080 ), 0.0028 ) + 0.26 * trait2( pf, vec2( 0.0, 0.0425 ), vec2( 0.0130, 0.0440 ), 0.0034 ) + 0.24 * tache( pf, vec2( 0.0, 0.0100 ), vec2( 0.0170, 0.0036 ) ) + 0.22 * trait2( pf, vec2( 0.0130, 0.0900 ), vec2( 0.0165, 0.0620 ), 0.0042 ) + 0.13 * trait2( pf, vec2( 0.0205, 0.0520 ), vec2( 0.0310, 0.0350 ), 0.0030 );
+    float creuxP = 0.10 * tache( pf, vec2( 0.052, 0.040 ), vec2( 0.013, 0.015 ) ) + 0.12 * tache( pf, vec2( 0.062, 0.112 ), vec2( 0.010, 0.020 ) ) + 0.24 * tache( pf, vec2( 0.0165, 0.1000 ), vec2( 0.0055, 0.0075 ) ) + 0.24 * trait2( pf, vec2( 0.0200, 0.1070 ), vec2( 0.0480, 0.1080 ), 0.0028 ) + 0.26 * trait2( pf, vec2( 0.0, 0.0425 ), vec2( 0.0130, 0.0440 ), 0.0034 ) + 0.24 * tache( pf, vec2( 0.0, 0.0100 ), vec2( 0.0170, 0.0036 ) ) + 0.22 * trait2( pf, vec2( 0.0130, 0.0900 ), vec2( 0.0165, 0.0620 ), 0.0042 ) + 0.13 * trait2( pf, vec2( 0.0205, 0.0520 ), vec2( 0.0310, 0.0350 ), 0.0030 );
     float clairP = 0.17 * tache( pf, vec2( 0.050, 0.0735 ), vec2( 0.013, 0.0065 ) ) + 0.07 * tache( pf, vec2( 0.0, 0.0820 ), vec2( 0.0050, 0.0200 ) ) + 0.08 * tache( pf, vec2( 0.0, 0.132 ), vec2( 0.030, 0.012 ) ) + 0.10 * tache( pf, vec2( 0.0, 0.0165 ), vec2( 0.0110, 0.0024 ) );
     { vec2 e = ( pf - vec2( 0.0338, 0.0985 ) ) / vec2( 0.0185, 0.0088 ); vrai = mix( vrai, vec3( 1.0, 0.94, 0.91 ), smoothstep( 1.35, 0.75, dot( e, e ) ) * ( 1.0 - zs ) ); } // (la photo a l'œil ouvert : la paupière, elle, est de la peau)
     vrai *= mix( vec3( 1.0 ), kt, 0.60 ) * ( 1.0 - creuxP * vec3( 0.86, 1.0, 1.02 ) ) * ( 1.0 + clairP );
-    c = mix( c * kt * mix( vec3( 1.0 ), vec3( 0.86, 0.78, 0.80 ), levre ), mix( uPeau * vrai * mix( vec3( 1.0 ), mix( vec3( 0.71, 0.49, 0.48 ), vec3( 1.12, 0.74, 0.70 ), smoothstep( 0.0215, 0.0255, Y ) ), levre ), uPoil * ( 0.24 + 0.95 * brinB( vRepos ) ) * ( 0.85 + 0.30 * g2 ) + uPeau * 0.012 * brinB( vRepos ), 0.90 * zp * smoothstep( 0.0, 1.0, dens ) ), fv ); hR += 0.00008 * brinB( vRepos ) * fv * zp * dens;
+    c = mix( c * kt * mix( vec3( 1.0 ), vec3( 0.86, 0.78, 0.80 ), levre ), mix( uPeau * vrai * mix( vec3( 1.0 ), mix( vec3( 0.80, 0.61, 0.60 ), vec3( 1.36, 1.02, 0.97 ), smoothstep( 0.0215, 0.0250, Y ) ) * ( 1.0 - 0.22 * smoothstep( 0.013, 0.023, X ) * step( Y, 0.0235 ) ), levre ), uPoil * ( 0.24 + 0.95 * brinB( vRepos ) ) * ( 0.85 + 0.30 * g2 ) + uPeau * 0.012 * brinB( vRepos ), 0.90 * zp * smoothstep( 0.0, 1.0, dens ) ), fv ); hR += 0.00008 * brinB( vRepos ) * fv * zp * dens;
     // la patte : de la tempe à la barbe, aussi fournie que la barbe de la photo l'est à la mâchoire
     pat = max( dru * max( fournie, 0.55 ), 0.62 * step( 0.9, uRase.z ) * step( uRase.w, 0.5 ) ); poilP = fv * zp * dens; zPhoto = 1.0 - fv * ( 1.0 - smoothstep( 0.0, 0.010, X - mix( 0.030, 0.044, fournie ) ) * smoothstep( -0.030, -0.010, Y ) * smoothstep( 0.125, 0.105, Y ) ); }
 #else
@@ -241,7 +244,7 @@ float zPhoto = 1.0, pat = 1.0, poilP = 0.0; vec3 c = uPeau * part; { float levre
 float jointure = 0.0, sansLisere = 0.0; { // (passe 13) là où les lèvres se touchent : une ligne douce et sombre, mate, jamais un trait blanc
   float X = abs( vRepos.x ), k = min( 1.0, X / 0.0252 ), jl = vRepos.y - 0.0235 - 0.0023 * k * k; jointure = exp( - pow( jl / ( jl > 0.0 ? 0.0009 : 0.0014 ), 2.0 ) ) * smoothstep( 0.0285, 0.0235, X ) * smoothstep( 0.080, 0.088, vRepos.z ); c *= 1.0 - vec3( 0.58, 0.72, 0.72 ) * jointure;
   sansLisere = max( smoothstep( 0.0300, 0.0245, X ) * smoothstep( 0.0048, 0.0030, abs( jl ) ) * smoothstep( 0.066, 0.076, vRepos.z ), smoothstep( 0.012, -0.006, vRepos.y ) * smoothstep( 0.075, 0.050, X ) * smoothstep( 0.0, 0.03, vRepos.z ) ); } // (ni entre les lèvres, ni sous le menton : la lumière de contour y dessinait des traits blancs)
-float ax = abs( vRepos.x ), devant = smoothstep( 0.015, 0.050, vRepos.z ), sang = devant * ( 0.58 * tache( vec2( ax, vRepos.y ), vec2( 0.046, 0.060 ), vec2( 0.020, 0.015 ) ) + 0.55 * tache( vec2( ax, vRepos.y ), vec2( 0.0, 0.052 ), vec2( 0.016, 0.011 ) ) ), gras = devant * max( max( tache( vec2( ax, vRepos.y ), vec2( 0.0, 0.066 ), vec2( 0.008, 0.024 ) ), 0.8 * tache( vec2( ax, vRepos.y ), vec2( 0.0, 0.134 ), vec2( 0.034, 0.016 ) ) ), 0.7 * tache( vec2( ax, vRepos.y ), vec2( 0.050, 0.078 ), vec2( 0.012, 0.007 ) ) ), po = pores( vRepos ), vu = proche( length( fwidth( vRepos ) ) );
+float ax = abs( vRepos.x ), devant = smoothstep( 0.015, 0.050, vRepos.z ), sang = devant * ( 0.30 * tache( vec2( ax, vRepos.y ), vec2( 0.046, 0.060 ), vec2( 0.022, 0.017 ) ) + 0.55 * tache( vec2( ax, vRepos.y ), vec2( 0.0, 0.052 ), vec2( 0.016, 0.011 ) ) ), gras = devant * max( max( tache( vec2( ax, vRepos.y ), vec2( 0.0, 0.066 ), vec2( 0.008, 0.024 ) ), 0.8 * tache( vec2( ax, vRepos.y ), vec2( 0.0, 0.134 ), vec2( 0.034, 0.016 ) ) ), 0.7 * tache( vec2( ax, vRepos.y ), vec2( 0.050, 0.078 ), vec2( 0.012, 0.007 ) ) ), po = pores( vRepos ), vu = proche( length( fwidth( vRepos ) ) );
 c *= 1.0 - vec3( 0.13, 0.20, 0.23 ) * smoothstep( 0.140, 0.185, vRepos.y ); c *= marbre( vRepos ) * mix( vec3( 1.0 ), vec3( 1.10, 0.86, 0.82 ), sang ) * ( 1.0 - 0.10 * vu * po ); hR -= 0.00011 * po * vu; c *= 0.97 + 0.06 * grain( vPose * 80.0 ); c *= vec3( pow( o, 0.45 ), pow( o, 0.58 ), pow( o, 0.62 ) ); float poilu = max( rase, zb ); float bB = brinB( vRepos ) * zb; hR += 0.00006 * bB; c = mix( c, uPoil * ( 0.7 + 0.5 * s ) * mix( 1.0, 0.36 + 0.80 * brinB( vRepos ), zb ) + uPeau * 0.012 * bB, clamp( poilu * ( 0.86 + 0.28 * s ), 0.0, 1.0 ) * ( 1.0 - poilP ) ); diffuseColor.rgb = c; brillant = 1.0 - 0.26 * gras + 0.10 * po * vu + 0.7 * max( poilu, poilP ) + 2.0 * ( 1.0 - smoothstep( 0.30, 0.55, part.g / max( part.r, 0.001 ) ) ) + 2.5 * max( jointure, sansLisere * step( 0.012, vRepos.y ) );`; // (le dedans de la bouche ne luit pas)
 // (23/12, Bola : « juste la forme ») des masses unies : la lumière et les creux font le dessin, à peine un fil dans le sens de la mèche
 const POIL_BASE = `${PART}
@@ -257,7 +260,7 @@ if ( vPart.g < 0.5 ) { float g1 = grain( vRepos * vec3( 1500.0, 500.0, 1500.0 ) 
 if ( vPart.g > 0.88 ) { // le sourcil (24/12) : des poils debout près du nez, couchés vers la tempe, plus rares au bord et à la tête
   float X = abs( vRepos.x ), t = smoothstep( 0.010, 0.030, X ), a = mix( 1.15, 0.22, t ) - 0.55 * smoothstep( 0.040, 0.058, X ); vec2 q = vec2( X * cos( a ) + vRepos.y * sin( a ), vRepos.y * cos( a ) - X * sin( a ) );
   float f = 0.65 * grain( vec3( q.x * 130.0, q.y * 1250.0, 3.0 ) ) + 0.35 * grain( vec3( q.x * 260.0, q.y * 2600.0, 9.0 ) ), v = abs( tr ), d = ( 1.0 - smoothstep( 0.45, 1.05, v ) ) * smoothstep( 0.0085, 0.0170, X ), net2 = proche( fwidth( vRepos.y ) * 1.6 );
-  f = mix( 0.5, f, net2 ); c = mix( uPeau * 0.46, uPoil * ( 0.80 + 0.26 * f ), smoothstep( 0.62, 0.20, f * ( 1.0 - 0.80 * d ) - 0.55 * d + 0.10 ) ) * ( 0.86 + 0.14 * smoothstep( -0.6, 0.5, vNPose.y ) ); brillant = 1.7; }
+  f = mix( 0.5, f, net2 ); c = mix( uPeau * 0.46, ( uPoil * ( 0.70 + 0.75 * f ) + uPeau * 0.055 * f ), smoothstep( 0.62, 0.20, f * ( 1.0 - 0.80 * d ) - 0.55 * d + 0.10 ) ) * ( 0.70 + 0.55 * smoothstep( -0.5, 0.8, vNPose.y ) ); hR += 0.00030 * f * net2; brillant = 1.35; }
 diffuseColor.rgb = c;`;
 const MONTURE = `${PART}
 diffuseColor.rgb = uTeinte * ( 0.4 + 0.6 * o );`;
@@ -301,7 +304,7 @@ function matiere(genre, code, U, { rugueux, tete = false, base = false, double =
   ${modele(genre)}
   totalEmissiveRadiance += ( 0.35 * diffuseColor.rgb + vec3( 0.040, 0.046, 0.058 ) ) * ${genre === 'yeux' ? '0.0' : genre === 'cheveux' ? '0.35' : '1.25'} * bordL * bordL * bordL * smoothstep( - 0.35, 0.55, dot( normal, hautV ) + 0.45 * abs( normal.x ) ) * faceDirection; ${genre === 'peau' && base ? 'totalEmissiveRadiance *= 1.0 - sansLisere; ' : ''}}`).replace('#include <roughnessmap_fragment>', 'float roughnessFactor = clamp( roughness * brillant, 0.05, 1.0 );');
   };
-  m.customProgramCacheKey = () => `bola-sculpte-v133:${genre}:${tete}:${base}:${visage ? 'v' : ''}${U.uVisage ? 'p' : ''}|${cle}`; return m;
+  m.customProgramCacheKey = () => `bola-sculpte-v139:${genre}:${tete}:${base}:${visage ? 'v' : ''}${U.uVisage ? 'p' : ''}|${cle}`; return m;
 }
 
 /** La sculpture légère, chargée une fois ; à attendre avant de bâtir un joueur (elle échoue : le modèle d'avant). */
@@ -320,9 +323,9 @@ export async function sculpterJoueur(corps, squelette, { dossier = DOSSIER_JEU, 
   const T = {
     ...(!base && { tete: matiereJ('peau', PEAU, chair, { rugueux: 0.58, tete: true, douceur: 0.16 }) }), bras: matiereJ('peau', PEAU, { uPeau }, { rugueux: 0.61, douceur: 0.16 }),
     cheveux: matiereJ('cheveux', CHEVEUX, { uPoil: u(new THREE.Color(poil)) }, { rugueux: 0.62 }),
-    maillot: matiereJ('maillot', MAILLOT, { cFond: u(lin(K.fond)), cRaie: u(lin(K.rayure)), cLis: u(lin(K.lisere)), cNum: u(new THREE.Color(K.num)), uSfl, uBola: u(logo('bola-' + (K.logo ?? kit), b)), uT, uNum: u(numero?.toile ?? null), uNumOn: u(numero?.toile ? 1 : 0), uNumY: u(numero?.place ?? new THREE.Vector3(1, 1, 1)) }, { rugueux: 0.56, double: true, douceur: 0.25 }),
-    short: matiereJ('short', SHORT, { cFond: u(lin([38, 40, 47])), uSfl, uT }, { rugueux: 0.70, double: true, douceur: 0.30 }), bas: matiereJ('bas', BAS, { cFond: u(lin(K.fond)), cLis: u(lin(K.lisere)) }, { rugueux: 0.8, double: true }),
-    crampons: matiereJ('crampons', CRAMPONS, { cFond: u(lin(K.semelle ?? [26, 26, 29])), cLis: u(lin(K.crampon ?? [232, 232, 229])), uBola: u(logo('bola-crampon-' + (K.crampon ? 'blancs' : 'noirs'), L.bola[K.crampon ? 'blancs' : 'noirs'])), uT }, { rugueux: 0.34 }),
+    maillot: matiereJ('maillot', MAILLOT, { cFond: u(lin(K.fond)), cRaie: u(lin(K.rayure)), cLis: u(lin(K.lisere)), cNum: u(new THREE.Color(K.num)), uSfl, uBola: u(logo('bola-' + (K.logo ?? kit), b)), uT, uNum: u(numero?.toile ?? null), uNumOn: u(numero?.toile ? 1 : 0), uNumY: u(numero?.place ?? new THREE.Vector3(1, 1, 1)) }, { rugueux: 0.80, double: true, douceur: 0.35 }),
+    short: matiereJ('short', SHORT, { cFond: u(lin([38, 40, 47])), uSfl, uT }, { rugueux: 0.82, double: true, douceur: 0.35 }), bas: matiereJ('bas', BAS, { cFond: u(lin(K.fond)), cLis: u(lin(K.lisere)) }, { rugueux: 0.8, double: true }),
+    crampons: matiereJ('crampons', CRAMPONS, { cFond: u(lin(K.semelle ?? [26, 26, 29])), cLis: u(lin(K.crampon ?? [232, 232, 229])), uBola: u(logo('bola-crampon-' + (K.crampon ? 'blancs' : 'noirs'), L.bola[K.crampon ? 'blancs' : 'noirs'])), uT }, { rugueux: 0.50 }),
     yeux: matiereJ('yeux', YEUX, { uIris: u(new THREE.Color(iris)) }, { rugueux: 0.12 }),
   };
   T.jambe = T.chair = T.bras;

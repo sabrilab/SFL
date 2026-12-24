@@ -100,6 +100,8 @@ function sculpter(p) {
   const X = Math.abs(p[0]), Y = p[1], av = lisse(p[2], 0.0, 0.045), s = Math.sign(p[0]); if (!av) return; let a = 0, b = 0, c = 0;
   for (const [cx, cy, rx, ry, dx, dy, dz] of PLANS) { const k = Math.exp(-(((X - cx) / rx) ** 2) - ((Y - cy) / ry) ** 2); a += k * dx; b += k * dy; c += k * dz; }
   p[0] += s * a * av * lisse(X, 0, 0.006); p[1] += b * av; p[2] += c * av;
+  // (24/12) des lèvres équilibrées, comme sur ses images : celle du haut plus pleine, celle du bas moins lourde, surtout vers les coins
+  const m = Math.exp(-((X / 0.0250) ** 4)) * lisse(p[2], 0.065, 0.085), f = (u) => u * Math.exp((1 - u * u) / 2); if (m > 0.01) p[1] += m * (Y > 0.0236 ? 0.0014 * f((Y - 0.0236) / 0.0080) : (0.0016 + 0.0018 * lisse(X, 0.006, 0.020)) * f((0.0236 - Y) / 0.0088));
 }
 /** (24/12, à côté de ses images) Le cou s'évase vers les épaules, ses deux muscles descendent de l'oreille au creux du col ; la mâchoire s'affine vers le menton. */
 function galber(p) {
@@ -194,7 +196,7 @@ function peigne(air) {
 function joueLisse(g) {
   const N = g.attributes.normal, R = g.attributes.aRepos, ix = g.index?.array; if (!R || !ix) return g;
   const n = N.count, w = new Float32Array(n), a = new Float32Array(n * 3), v = [0, 0, 0];
-  for (let i = 0; i < n; i++) { const x = Math.abs(R.getX(i)), y = R.getY(i); w[i] = lisse(x, 0.026, 0.036) * (1 - lisse(x, 0.066, 0.074)) * lisse(y, 0.006, 0.026) * (1 - lisse(y, 0.074, 0.086)) * lisse(R.getZ(i), 0.0, 0.02) + lisse(y, 0.122, 0.132) * (1 - lisse(x, 0.056, 0.070)) * lisse(R.getZ(i), 0.0, 0.02); }
+  for (let i = 0; i < n; i++) { const x = Math.abs(R.getX(i)), y = R.getY(i); const sousOeil = lisse(y, 0.066, 0.074), o = 0.010 * sousOeil; w[i] = lisse(x, 0.026 - o, 0.036 - o) * (1 - lisse(x, 0.066, 0.074)) * lisse(y, 0.006, 0.026) * (1 - lisse(y, 0.0835, 0.0900)) * lisse(R.getZ(i), 0.0, 0.02) + lisse(y, 0.122, 0.132) * (1 - lisse(x, 0.056, 0.070)) * lisse(R.getZ(i), 0.0, 0.02); }
   for (let tour = 0; tour < 14; tour++) {
     a.fill(0);
     for (let t = 0; t < ix.length; t += 3) for (let k = 0; k < 3; k++) { const i = ix[t + k], j = ix[t + ((k + 1) % 3)]; if (!w[i] && !w[j]) continue; a[i * 3] += N.getX(j); a[i * 3 + 1] += N.getY(j); a[i * 3 + 2] += N.getZ(j); a[j * 3] += N.getX(i); a[j * 3 + 1] += N.getY(i); a[j * 3 + 2] += N.getZ(i); }
@@ -215,7 +217,7 @@ export function teteBola(base, A) {
     // (24/12) trop hauts, ils donnent l'air étonné : au-delà d'un écart ordinaire avec l'œil, on les ramène, de la même hauteur des deux côtés
     const descend = (() => { let e = 0; for (const s of [-1, 1]) { const a = [s * 0.034, 0.1160, 0.095], b = [s * 0.034, 0.0985, 0.092]; t(a); t(b); e += (a[1] - b[1]) / 2; } return 0.0012 + 0.75 * Math.max(0, e - 0.0165); })();
     const sourcils = poser(S, (p) => { const x = col(p[0]), u = x / (B - 1), b = entre(bas, x), h = entre(haut, x), v = Math.max(-0.5, Math.min(0.5, (p[1] - b) / Math.max(1e-4, h - b) - 0.5));
-      const ligne = u < 0.64 ? 0.1137 + 0.0034 * lisse(u, -0.10, 0.70) : 0.11705 - 0.0080 * ((u - 0.64) / 0.36) ** 1.35, ep = 0.0098 * gros * lisse(u, -0.10, 0.10) * (1 - 0.72 * lisse(u, 0.45, 1.0)); p[1] = ligne + v * ep; p[2] += 0.0008; t(p); p[1] -= pente[p[0] < 0 ? 0 : 1] * (Math.min(Math.abs(p[0]), 0.050) - 0.034) + descend; });
+      const ligne = u < 0.64 ? 0.1137 + 0.0034 * lisse(u, -0.10, 0.70) : 0.11705 - 0.0080 * ((u - 0.64) / 0.36) ** 1.35, ep = 0.0098 * gros * lisse(u, -0.10, 0.10) * (1 - 0.72 * lisse(u, 0.45, 1.0)); p[1] = ligne + v * ep; p[2] += 0.0008 + 0.0016 * (1 - 4 * v * v) * lisse(u, 0, 0.12) * lisse(1 - u, 0, 0.25); t(p); p[1] -= pente[p[0] < 0 ? 0 : 1] * (Math.min(Math.abs(p[0]), 0.050) - 0.034) + descend; });
     const yeux = poser(base.yeux, traits(A, true)), oeil = [OEIL[0] * ECHELLE, OEIL[1] * ECHELLE + HAUT, OEIL[2] * ECHELLE + AVANT]; dans(traits(A, true))(oeil); yeux.userData = { oeil }; // (le centre du sien, autour duquel il tourne ; un objet neuf : clone() partage celui de la base)
     const coupe = () => { // la coupe de la sculpture, puis la sienne
       const g = base[A.cheveux]; if (!A.photo) return poser(g, t); const air = humeur(A.photo.forme), libre = !A_SENS.has(A.cheveux);
@@ -281,7 +283,7 @@ function gabarit(c) {
     athlete(p); const x = p[0], X = Math.abs(x), y = p[1], z = p[2], s = Math.sign(x);
     if (y > 1.02 || X > 0.30) { const b = lisse(X, 0.15, 0.24), m = 1 - lisse(X, 0.60, 0.68), e = 1 + (bras - 1) * m, t = lisse(1.50 - y, 0, 0.05);
       p[0] = s * (X <= EPAULE_X ? X * (1 + (buste - 1) * t) : X + EPAULE_X * (buste - 1) * (1 - lisse(X, 0.17, 0.30)) * t); p[1] = y + (y - 1.418) * (e - 1) * b; p[2] = (z + 0.03) * (1 + (e - 1) * b + (ventre - 1) * (1 - b) * t) - 0.03; return; }
-    const h = lisse(0.86 - y, 0, 0.10), j = jambeX(y), m = lisse(y, 0.40, 0.52), e = (1 + (cuisse - 1) * m) * (1 - 0.13 * lisse(0.418 - y, 0, 0.014) * lisse(y, 0.10, 0.16)); // de la taille aux jambes ; sous la chaussette, la peau rentre : genou plié, elle ne perce plus
+    const h = lisse(0.86 - y, 0, 0.10), j = jambeX(y), m = lisse(y, 0.40, 0.52), e = (1 + (cuisse - 1) * m) * (1 - 0.13 * lisse(0.468 - y, 0, 0.014) * lisse(y, 0.10, 0.16)); // de la taille aux jambes ; sous la chaussette, la peau rentre : genou plié, elle ne perce plus
     p[0] = s * (X * buste * (1 - h) + (j + (X - j) * e + j * 0.10 * Math.max(0, c) * lisse(y, 0.45, 0.80)) * h); p[2] = (z + 0.012) * (1 + (ventre - 1) * (1 - h) + (e - 1) * h) - 0.012;
   };
 }
@@ -310,9 +312,11 @@ function galberJambe(p) {
   const s = p[0] < 0 ? -1 : 1, q = (y - 0.1194) / 0.3999, x = s * (0.1461 - 0.0210 * q), z = -0.038 + 0.036 * q, m = Math.max(0, 1 - ((y - 0.355) / 0.095) ** 2);
   p[0] = x + (p[0] - x) * e; p[2] = z + (p[2] - z) * e - (p[2] < z ? 0.006 * m : 0);
 }
+/** (24/12) La chaussette monte jusque sous le genou, comme sur ses images. */
+const MONTE = 0.050;
 /** Une pièce du corps ou de la tenue, à la carrure du joueur (neuf tailles, gardées). */
 export function auGabarit(nom, g, carrure) {
-  const c = Math.round(carrure * 4) / 4; if (nom === 'crampons') return g; if (nom === 'bas') return memoire('bas-galbe', 120, () => deformer(g, galberJambe)); return memoire(`c${nom}${c}`, 120, () => { const f = gabarit(c), d = deformer(g, nom === 'maillot' ? (p) => { serrerCol(p); f(p); tomber(p); } : nom === 'short' ? (p) => { f(p); resserrer(p); } : nom === 'jambe' ? (p) => { f(p); galberJambe(p); } : f); return nom === 'short' ? devantDroit(d) : nom === 'maillot' ? encoler(d) : d; });
+  const c = Math.round(carrure * 4) / 4; if (nom === 'crampons') return g; if (nom === 'bas') return memoire('bas-galbe', 120, () => deformer(g, (p) => { p[1] += MONTE * lisse(p[1], 0.24, 0.412); galberJambe(p); const h = 0.085 * lisse(p[1], 0.41, 0.455), s = p[0] < 0 ? -1 : 1; p[0] += (p[0] - s * 0.1275) * h; p[2] += (p[2] + 0.006) * h + (p[2] > 0 ? 0.0065 * lisse(p[1], 0.42, 0.452) : 0); })); return memoire(`c${nom}${c}`, 120, () => { const f = gabarit(c), d = deformer(g, nom === 'maillot' ? (p) => { serrerCol(p); f(p); tomber(p); } : nom === 'short' ? (p) => { f(p); resserrer(p); } : nom === 'jambe' ? (p) => { f(p); galberJambe(p); } : f); return nom === 'short' ? devantDroit(d) : nom === 'maillot' ? encoler(d) : d; });
 }
 /** De combien les épaules s'écartent (l'os du bras). */
 export const epaules = (carrure) => 1 + (carrure > 0 ? 0.05 : 0.04) * Math.round(carrure * 4) / 4;
