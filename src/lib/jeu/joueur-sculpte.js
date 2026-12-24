@@ -48,10 +48,13 @@ float net( float d ) { float w = clamp( fwidth( d ) * 0.75, 1e-5, 0.008 ); retur
 float hash( vec3 p ) { return fract( sin( dot( p, vec3( 127.1, 311.7, 74.7 ) ) ) * 43758.5453 ); }
 float grain( vec3 p ) { vec3 i = floor( p ), f = fract( p ); f = f * f * ( 3.0 - 2.0 * f ); return mix( mix( mix( hash( i ), hash( i + vec3( 1, 0, 0 ) ), f.x ), mix( hash( i + vec3( 0, 1, 0 ) ), hash( i + vec3( 1, 1, 0 ) ), f.x ), f.y ), mix( mix( hash( i + vec3( 0, 0, 1 ) ), hash( i + vec3( 1, 0, 1 ) ), f.x ), mix( hash( i + vec3( 0, 1, 1 ) ), hash( i + vec3( 1, 1, 1 ) ), f.x ), f.y ), f.z ); }
 float proche( float a ) { return smoothstep( 0.0009, 0.0003, a ); }
+// (24/12) les poils de la barbe : couchés vers le menton, par petites touffes ; 0 : le creux, 1 : le brin. De loin, une masse unie.
+float brinB( vec3 q ) { float a = 0.075 * atan( q.x, q.z + 0.010 ) + 0.42 * q.y * sign( q.x ) * smoothstep( 0.006, 0.030, abs( q.x ) ), t = grain( vec3( a * 330.0, q.y * 75.0, 7.0 ) ); a += 0.0016 * ( t - 0.5 );
+  float f = 0.30 * t + 0.42 * grain( vec3( a * 1050.0, q.y * 120.0, 4.0 ) ) + 0.28 * grain( vec3( a * 2100.0, q.y * 210.0, 2.0 ) ); return mix( 0.5, smoothstep( 0.24, 0.76, f ), smoothstep( 0.0014, 0.0005, fwidth( q.y ) + fwidth( a ) ) ); }
 // un pli de tissu, de a vers b, un peu arqué : le creux sombre (+) et sa crête claire (-) au-dessus
 float pli( vec2 p, vec2 a, vec2 b, float l, float arc ) { vec2 d = b - a; float L = length( d ), t = dot( p - a, d ) / ( L * L ), s = dot( p - a, vec2( - d.y, d.x ) / L ) - arc * 4.0 * t * ( 1.0 - t ), k = smoothstep( 0.0, 0.25, t ) * smoothstep( 1.0, 0.45, t ); l *= 0.7 + 0.8 * t; return k * ( creux( s, l ) - 0.65 * creux( s - 1.9 * l, 1.2 * l ) ); }`;
 const LOGO = `vec4 poseLogo( sampler2D t, vec2 p, vec2 c, vec2 l ) { vec2 q = vec2( ( p.x - c.x ) / l.x + 0.5, 0.5 - ( p.y - c.y ) / l.y ); vec4 L = texture2D( t, q ); L.a *= step( abs( q.x - 0.5 ), 0.5 ) * step( abs( q.y - 0.5 ), 0.5 ); return L; }
-float encolure( vec3 p ) { float ax = abs( p.x ), r = p.y < 1.36 ? 0.5 : ( length( vec2( ax / 0.076, ( p.z + 0.013 ) / ( p.z > - 0.013 ? 0.073 : 0.063 ) ) ) - 1.0 ) * 0.068; return min( r, ( 1.4175 + 1.00 * sqrt( ax * ax + 1e-5 ) + 0.026 * smoothstep( - 0.013, 0.022, p.z ) * max( 0.0, 1.0 - length( vec2( ax, 0.003 ) ) / ( 0.068 * 0.85 ) ) - p.y ) / 1.414 + 0.12 * ( 1.0 - smoothstep( - 0.025, 0.015, p.z ) ) ); }`;
+float encolure( vec3 p ) { float ax = abs( p.x ), r = p.y < 1.36 ? 0.5 : ( length( vec2( ax / 0.076, ( p.z + 0.013 ) / ( p.z > - 0.013 ? 0.073 : 0.063 ) ) ) - 1.0 ) * 0.068; float v = ( 1.4175 + 1.00 * sqrt( ax * ax + 1e-5 ) + 0.026 * smoothstep( - 0.013, 0.022, p.z ) * max( 0.0, 1.0 - length( vec2( ax, 0.003 ) ) / ( 0.068 * 0.85 ) ) - p.y ) / 1.414 + 0.12 * ( 1.0 - smoothstep( - 0.040, 0.022, p.z ) ), h = clamp( 0.5 + 0.5 * ( v - r ) / 0.014, 0.0, 1.0 ); return p.y < 1.36 ? min( r, v ) : mix( v, r, h ) - 0.004 * h * ( 1.0 - h ); }`;
 
 const PEAU = `
 float brillantM = 1.0; vec3 c = uPeau; float pr = fwidth( vPose.x ) + fwidth( vPose.y ) + fwidth( vPose.z );
@@ -103,7 +106,7 @@ float pX = abs( vPose.x ), pY = vPose.y, dos = step( vPose.z, 0.0 ), pr = fwidth
 float manche = step( 1.30, pY ) * smoothstep( 0.0, 0.003, pX - bE ), dC = length( vec2( encolure( vPose ), smoothstep( -0.02, -0.05, vPose.z ) * max( 1.489 + 0.08 * pX - pY, 0.0 ) ) ), dM = 0.338 - pX, l = ${(M.rayure * 2).toFixed(4)};
 vec3 c = mix( cFond, mix( cFond, cRaie, net( abs( fract( vPose.x / l ) - 0.5 ) * l - l * 0.25 ) ), 1.0 - manche );
 c = mix( c, cLis, manche * ( net( dM - 0.013 ) * net( 0.024 - dM ) + net( dM - 0.032 ) * net( 0.043 - dM ) ) );
-float col = net( 0.0135 - dC ); c = mix( c, cLis, col );
+float col = max( net( 0.0135 - dC ), ( gl_FrontFacing ? step( encolure( vPose ), 0.0005 ) : 1.0 ) * step( 1.36, pY ) * ( 1.0 - manche ) ); c = mix( c, cLis, col ); // (l'envers du col est de la couleur du col)
 float cE = creux( pX - bE, 0.0014 ) * step( 1.30, pY ), cC = creux( vPose.z + 0.006, 0.0013 ) * step( pY, 1.33 ) * step( 0.11, pX ), pts = 0.55 + 0.45 * smoothstep( 0.35, 0.65, abs( fract( ( pX + pY + vPose.z ) * 330.0 ) - 0.5 ) * 2.0 );
 float cO = creux( pY - 0.9500, 0.0011 ), cS = manche * creux( dM - 0.0115, 0.0011 ), cK = creux( dC - 0.0150, 0.0011 );
 float co = max( max( 0.35 * cE, cC ), max( cO, max( cS, cK ) ) ); c *= 1.0 - 0.24 * co - 0.0 * pts;
@@ -200,7 +203,7 @@ float zPhoto = 1.0, pat = 1.0, poilP = 0.0; vec3 c = uPeau * part; { float levre
     float clairP = 0.10 * tache( pf, vec2( 0.050, 0.0745 ), vec2( 0.012, 0.0055 ) ) + 0.05 * tache( pf, vec2( 0.0, 0.0820 ), vec2( 0.0050, 0.0200 ) ) + 0.08 * tache( pf, vec2( 0.0, 0.132 ), vec2( 0.030, 0.012 ) ) + 0.10 * tache( pf, vec2( 0.0, 0.0165 ), vec2( 0.0110, 0.0024 ) );
     { vec2 e = ( pf - vec2( 0.0338, 0.0985 ) ) / vec2( 0.0185, 0.0088 ); vrai = mix( vrai, vec3( 1.0, 0.94, 0.91 ), smoothstep( 1.35, 0.75, dot( e, e ) ) * ( 1.0 - zs ) ); } // (la photo a l'œil ouvert : la paupière, elle, est de la peau)
     vrai *= mix( vec3( 1.0 ), kt, 0.60 ) * ( 1.0 - creuxP * vec3( 0.86, 1.0, 1.02 ) ) * ( 1.0 + clairP );
-    c = mix( c * kt * mix( vec3( 1.0 ), vec3( 0.86, 0.78, 0.80 ), levre ), mix( uPeau * vrai * mix( vec3( 1.0 ), vec3( 0.80, 0.57, 0.55 ), levre ), uPoil * ( 0.45 + 1.15 * g2 ) + uPeau * 0.016, 0.90 * zp * smoothstep( 0.0, 1.0, dens ) ), fv ); hR += 0.00015 * fv * zp * dens;
+    c = mix( c * kt * mix( vec3( 1.0 ), vec3( 0.86, 0.78, 0.80 ), levre ), mix( uPeau * vrai * mix( vec3( 1.0 ), vec3( 0.80, 0.57, 0.55 ), levre ), uPoil * ( 0.30 + 1.50 * brinB( vRepos ) ) * ( 0.85 + 0.30 * g2 ) + uPeau * 0.034 * brinB( vRepos ), 0.90 * zp * smoothstep( 0.0, 1.0, dens ) ), fv ); hR += 0.00008 * brinB( vRepos ) * fv * zp * dens;
     // la patte : de la tempe à la barbe, aussi fournie que la barbe de la photo l'est à la mâchoire
     pat = dru * max( fournie, 0.55 ); poilP = fv * zp * dens; zPhoto = 1.0 - fv * ( 1.0 - smoothstep( 0.0, 0.010, X - mix( 0.030, 0.044, fournie ) ) * smoothstep( -0.030, -0.010, Y ) * smoothstep( 0.125, 0.105, Y ) ); }
 #else
@@ -215,7 +218,7 @@ float zPhoto = 1.0, pat = 1.0, poilP = 0.0; vec3 c = uPeau * part; { float levre
   vec2 e = vec2( vRepos.z + 0.0150 - 0.16 * ( vRepos.y - 0.088 ), vRepos.y - 0.088 ); float re = length( e / vec2( 0.0165, 0.0345 ) ), ore = smoothstep( 0.0755, 0.0790, abs( vRepos.x ) ) * smoothstep( 1.25, 1.05, re ) * smoothstep( 0.0, 0.3, vNPose.x * sign( vRepos.x ) );
   float pliO = creux( re - 0.70, 0.085 ) * smoothstep( -0.017, -0.004, e.y ), cq = length( ( e - vec2( 0.0030, -0.0050 ) ) / vec2( 0.0072, 0.0125 ) ), conque = smoothstep( 1.15, 0.55, cq ), triangle = 0.6 * tache( e, vec2( 0.0015, 0.0160 ), vec2( 0.0042, 0.0050 ) );
   c *= 1.0 - ore * ( 0.40 * pliO + 0.50 * conque + 0.45 * triangle ) * vec3( 0.78, 1.0, 1.04 ); c = mix( c, c * vec3( 1.10, 0.90, 0.86 ), ore * 0.6 * smoothstep( 0.75, 1.0, re ) ); hR -= ore * ( 0.0011 * pliO + 0.0014 * conque + 0.0008 * triangle ); }
-c *= 0.97 + 0.06 * grain( vPose * 80.0 ); c *= vec3( pow( o, 0.45 ), pow( o, 0.58 ), pow( o, 0.62 ) ); float poilu = max( rase, zb ); c = mix( c, uPoil * ( 0.7 + 0.5 * s ), clamp( poilu * ( 0.86 + 0.28 * s ), 0.0, 1.0 ) ); diffuseColor.rgb = c; brillant = 1.0 + 0.7 * max( poilu, poilP ) + 2.0 * ( 1.0 - smoothstep( 0.30, 0.55, part.g / max( part.r, 0.001 ) ) );`; // (le dedans de la bouche ne luit pas)
+c *= 0.97 + 0.06 * grain( vPose * 80.0 ); c *= vec3( pow( o, 0.45 ), pow( o, 0.58 ), pow( o, 0.62 ) ); float poilu = max( rase, zb ); float bB = brinB( vRepos ) * zb; hR += 0.00006 * bB; c = mix( c, uPoil * ( 0.7 + 0.5 * s ) * mix( 1.0, 0.45 + 1.20 * brinB( vRepos ), zb ) + uPeau * 0.030 * bB, clamp( poilu * ( 0.86 + 0.28 * s ), 0.0, 1.0 ) ); diffuseColor.rgb = c; brillant = 1.0 + 0.7 * max( poilu, poilP ) + 2.0 * ( 1.0 - smoothstep( 0.30, 0.55, part.g / max( part.r, 0.001 ) ) );`; // (le dedans de la bouche ne luit pas)
 // (23/12, Bola : « juste la forme ») des masses unies : la lumière et les creux font le dessin, à peine un fil dans le sens de la mèche
 const POIL_BASE = `${PART}
 float fil = grain( vPose * vec3( 420.0, 110.0, 420.0 ) ), tr = vPart.b * 2.0 - 1.0, onde = 0.7 * grain( vPose * 130.0 ), net1 = smoothstep( 0.17, 0.05, fwidth( tr ) ); // les brins : des sillons qui suivent la mèche (vPart.b, coupes.py)
@@ -272,7 +275,7 @@ function matiere(genre, code, U, { rugueux, tete = false, base = false, double =
   ${modele(genre)}
   totalEmissiveRadiance += ( 0.35 * diffuseColor.rgb + vec3( 0.040, 0.046, 0.058 ) ) * ${genre === 'yeux' ? '0.0' : genre === 'cheveux' ? '0.35' : '1.25'} * bordL * bordL * bordL * smoothstep( - 0.35, 0.55, dot( normal, hautV ) + 0.45 * abs( normal.x ) ) * faceDirection; }`).replace('#include <roughnessmap_fragment>', 'float roughnessFactor = clamp( roughness * brillant, 0.05, 1.0 );');
   };
-  m.customProgramCacheKey = () => `bola-sculpte-v78:${genre}:${tete}:${base}:${visage ? 'v' : ''}${U.uVisage ? 'p' : ''}|${cle}`; return m;
+  m.customProgramCacheKey = () => `bola-sculpte-v82:${genre}:${tete}:${base}:${visage ? 'v' : ''}${U.uVisage ? 'p' : ''}|${cle}`; return m;
 }
 
 /** La sculpture légère, chargée une fois ; à attendre avant de bâtir un joueur (elle échoue : le modèle d'avant). */
