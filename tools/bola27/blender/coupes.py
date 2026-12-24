@@ -290,7 +290,7 @@ def epi(t, n=0, graine=52):
     """Des mèches pointues dressées vers le haut et le côté, en lames séparées ; les côtés à la tondeuse."""
     r = np.random.default_rng(graine); T = arbre(t); f = lambda x, y, z: .0090 * (1 - .60 * lisse(np.abs(x), .040, .062)) * lisse(y - ligne(x, z), 0, .008) * lisse(y, .142, .172); P, N = semer(t, 78, lambda x, y, z: (y > ligne(x, z) + .001) * (y > .143) * (np.abs(x) < .066), graine, .0122); L = []
     for p, q in zip(P, N):
-        J = repere(p); av = float(lisse(J[2], -.02, .07)); d = jeu(np.array([.55 + r.normal(0, .10), .85, .15 - .55 * (1 - av) + r.normal(0, .08)])); l = r.uniform(.030, .038) + .012 * av; k = np.linspace(0, 1, 10)[:, None]; b = jeu(np.array([.85, -.15, -.35]))
+        J = repere(p); l0 = 1 - .45 * float(lisse(J[0], .025, .060)) * float(lisse(-J[2], .0, .04)); av = float(lisse(J[2], -.02, .07)); d = jeu(np.array([.55 + r.normal(0, .10), .85, .15 - .55 * (1 - av) + r.normal(0, .08)])); l = r.uniform(.030, .038) + .012 * av; l *= l0; k = np.linspace(0, 1, 10)[:, None]; b = jeu(np.array([.85, -.15, -.35]))
         L.append(tube(p + q * .002 + (q * .50 + d * .62) * l * k + b * l * .62 * k ** 2, r.uniform(.0112, .0136) * np.array([.80, 1, 1.08, 1.08, 1.0, .88, .70, .49, .26, .05]), 8))
     return lames('epi', t, calotte(t, f), L, .62)
 class Axe:
