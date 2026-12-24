@@ -305,7 +305,9 @@ export async function creerHippodrome(renderer, options = {}) {
   // ---- les sols : l'herbe partout, puis les aplats (piste, terrains, allées, parking), chacun un peu au-dessus
   const herbeTex = texDe(peindreSol("#5a6f38", 34, 11, 60), 1); herbeTex.repeat.set(260, 260);
   const matHerbe = solVivant(new THREE.MeshLambertMaterial({ map: herbeTex }), { cle: "herbe" });
-  { const g = new THREE.CircleGeometry(1300, 48); g.rotateX(-Math.PI / 2); const sol = new THREE.Mesh(g, matHerbe); sol.receiveShadow = !!Q.ombres; sol.name = "herbe"; dehors.add(sol); }
+  // (25/12 : des anneaux de plus en plus larges ; d'un seul tenant, ses 48 quartiers se rejoignaient sous le rond central et pouvaient passer
+  // devant tout le reste le temps d'une image, voir `carreaux`, rendu/pelouse.js)
+  { const R = 1300, g = new THREE.RingGeometry(0, R, 48, 9), P = g.attributes.position; for (let i = 0; i < P.count; i++) { const x = P.getX(i), y = P.getY(i), k = (Math.hypot(x, y) / R) ** 2; P.setXY(i, x * k, y * k); g.attributes.uv.setXY(i, ((x * k) / R + 1) / 2, ((y * k) / R + 1) / 2); } g.rotateX(-Math.PI / 2); const sol = new THREE.Mesh(g, matHerbe); sol.receiveShadow = !!Q.ombres; sol.name = "herbe"; dehors.add(sol); }
   const decal = (m, k) => { m.polygonOffset = true; m.polygonOffsetFactor = -k; m.polygonOffsetUnits = -k * 2; return m; };
   const posee = (g, mat, nom, parent = dehors, recoit = true) => { if (!g) return null; const o = new THREE.Mesh(g, mat); o.name = nom; o.receiveShadow = recoit && !!Q.ombres; o.matrixAutoUpdate = false; o.updateMatrix(); parent.add(o); return o; };
   const ombres = []; // [x, z, hauteur du houppier (0 : un mât), rayon] : les ombres portées, peintes plus bas
