@@ -48,7 +48,7 @@ const E = EXPRESSIONS;
 const JOIE = { cOuverts: 0.85, cAvion: 0.8, cDoigt: 0.75, cPoing: 0.9, cOreille: 0.6, cBadge: 0.8, ouverts: 0.7, badge: 0.7, acclame: 0.85, cJoie: 0.8, approche: 0.65, accolade: 0.4, accoladeDos: 0.6, tape: 0.45, bravo: 0.8, poing: 0.85, volte: 0.8, genoux: 0.9,
   ventre: 0.75, roue: 0.75, salto: 0.85, barque: 0.35, assise: 0.35 }; // (24/12)
 /** Ce que coûte un geste, au moment où il porte (0 à 1) ; les autres ne se voient pas sur le visage. */
-const EFFORTS = { frappe: 1, acrobatique: 1, finesse: 0.7, exterieur: 0.7, lobFrappe: 0.5, centre: 0.7, lob: 0.45, profondeur: 0.4, passe: 0.25, relance: 0.7, saut: 0.75, tacle: 0.9, tacleDebout: 0.8, trebuche: 0.7, releve: 0.35, pivot: 0.3, dribble: 0.35, roulette: 0.35 };
+const EFFORTS = { frappe: 1, acrobatique: 1, finesse: 0.7, exterieur: 0.7, lobFrappe: 0.5, centre: 0.7, lob: 0.45, profondeur: 0.4, passe: 0.25, relance: 0.7, saut: 0.75, tacle: 0.9, tacleDebout: 0.8, contre: 0.9, trebuche: 0.7, releve: 0.35, pivot: 0.3, dribble: 0.35, roulette: 0.35 };
 const portee = { lacet: 27 * DEG, haut: 15 * DEG, bas: 21 * DEG }; // ce que l'œil tourne au plus
 
 const q1 = new THREE.Quaternion(), v1 = new THREE.Vector3(), d1 = new THREE.Vector3(), mR = new THREE.Matrix4(), vu = { lacet: 0, tangage: 0 };
@@ -157,6 +157,7 @@ export function creerExpression(perso, graine = 1, versMonde3 = null) {
       const n = EFFORTS[G.type], tau = G.impact != null ? (G.impact - G.t) / (G.taux || 1) : 0;
       dur = n * (G.type === 'tacle' ? fenetre(G.t, -0.02, 0.75, 0.12) : G.type === 'releve' || G.type === 'pivot' ? 1 : fenetre(-tau, -0.26, 0.16, 0.12));
       if (e.glisse?.D?.pied === 'tete' || G.surface === 'tete') { dur = Math.max(dur, 0.85 * fenetre(-tau, -0.22, 0.14, 0.1)); ferme = fenetre(-tau, -0.06, 0.09, 0.045); }
+      if (G.type === 'contre') ferme = fenetre(-tau, -0.1, 0.2, 0.07); // (24/12 : la balle lui arrive dessus)
     }
     if (K?.D) dur = Math.max(dur, 0.8 * fenetre(K.t, 0.04, 1.1, 0.14));
     if (e.epaule) dur = Math.max(dur, 0.85); else if (e.bouclier || e.contreDos) dur = Math.max(dur, 0.4);

@@ -100,9 +100,25 @@ function course(dx, dz, v0x, v0z, T, vite, freine) {
 }
 
 /**
+ * (24/12) Quelqu'un dans sa jambe ? De l'axe du plus gênant à la jambe qui passe, de son corps (x, z) à la balle et un peu au-delà, dans
+ * T s. (Mesuré : une reprise du pied sur trois traversait un adversaire. Il y va plutôt de la tête, ou d'un autre côté.)
+ */
+const SUIT = 0.3, GENE = [0.28, 0.62];
+function degage(j, autour, T, x, z, bx, bz) {
+  const dx = bx - x, dz = bz - z, l = hypot(dx, dz) || 1, t = Math.min(T, 0.4); let d = 9;
+  for (const o of autour) {
+    if (o === j || o.absent) continue;
+    const ex = o.p.x + o.v.x * t - x, ez = o.p.z + o.v.z * t - z, u = clamp((ex * dx + ez * dz) / l, 0, l + SUIT);
+    d = Math.min(d, hypot(ex - (dx / l) * u, ez - (dz / l) * u));
+  }
+  return d;
+}
+
+/**
  * La meilleure reprise de cette balle : le geste, le côté, l'instant (T, dans combien de temps), le cap du corps, l'endroit où il doit
  * être. o : { humain, envie (0 à 1 : son humeur, tirée une fois par balle), avant (son idée d'il y a un instant), t (l'heure), force (un
- * type imposé) }.
+ * type imposé), tMin, tMax (24/12 : au plus tôt, au plus tard ; avant qu'un autre ne la prenne, ou en même temps que lui), autour (24/12 :
+ * les joueurs du match : on ne lance pas la jambe dans le corps d'un autre) }.
  * ok : il part maintenant ; sinon, qu'il aille en (x, z), tourné vers hc. null : elle ne passera pas à sa portée.
  */
 export function choisirReprise(j, V, cible, spec, o) {
@@ -115,8 +131,10 @@ export function choisirReprise(j, V, cible, spec, o) {
   if (spec.acro || e < H0[0]) { GOUT.ciseau = GOUT.retourne = 0.9; if (spec.acro) GOUT.volee = -1.5; } else if (e < H0[1]) GOUT.volee = GOUT.voleeCote = 0.5;
   else if (e < H0[2]) GOUT.tete = GOUT.teteSautee = GOUT.tetePlongeante = 0.35; else if (e < H0[3]) GOUT.teteSautee = 0.9; else GOUT.tetePlongeante = 1;
   bon.k = Infinity;
+  const tMin = o.tMin ?? 0, tMax = o.tMax ?? 9;
   for (let i = V.i + 9; i < V.n - 1; i += 2) {
     const T = (i - V.i) * H, y = V.y[i];
+    if (T < tMin) continue; if (T > tMax) break;
     if (y < 0.34 || y > 2.36) continue;
     const bx = V.x[i], bz = V.z[i], loin = hypot(bx - j.p.x, bz - j.p.z);
     if (loin > 1.1 + 6.6 * T) continue;
@@ -166,9 +184,15 @@ export function choisirReprise(j, V, cible, spec, o) {
           // (il garde son idée : le même geste, au même endroit du vol)
           if (o.avant && o.avant.type === F.nom && o.avant.c === c) k -= 0.2 + 0.3 * Math.max(0, 1 - Math.abs(o.t + T - o.avant.t) / 0.12);
           if (k >= bon.k) continue;
+          const px = bx - sh * qz - ch * c * qx, pz = bz - ch * qz + sh * c * qx;
+          if (!tete && o.autour) {
+            const libre = degage(j, o.autour, T, px, pz, bx, bz);
+            if (libre < GENE[0] && !o.humain) continue;
+            k += (o.humain ? 0.7 : 1.4) * clamp((GENE[1] - libre) / (GENE[1] - GENE[0]), 0, 1); if (k >= bon.k) continue;
+          }
           bon.k = k; bon.type = F.nom; bon.c = c; bon.pied = tete ? 'tete' : c > 0 ? 0 : 1; bon.T = T; bon.saut = saute; bon.hb = hb; bon.hc = hc; bon.ouvre = A;
           bon.bx = bx; bon.by = y; bon.bz = bz; bon.qx = qx; bon.qz = qz; bon.delta = d; bon.vi = vi;
-          bon.x = bx - sh * qz - ch * c * qx; bon.z = bz - ch * qz + sh * c * qx;
+          bon.x = px; bon.z = pz;
           bon.ok = T <= F.T[1] + 0.02;
         }
       }
@@ -294,7 +318,9 @@ export function tracerReprise(j, C, spec) {
  */
 export function recalerReprise(j, g, b) {
   const D = g.donnees, F = REPRISES[D.nom], reste = D.T - g.t;
-  if (reste > PAS * 0.5 && (--D.relu < 0 || D.touche !== b.dernierT)) {
+  // (24/12 : il saute avec un autre, qui l'a touchée le premier : il finit son saut là où elle était)
+  if (D.dispute != null && b.dernierT > D.t0) { /* elle n'est plus là */ }
+  else if (reste > PAS * 0.5 && (--D.relu < 0 || D.touche !== b.dernierT)) {
     D.relu = 6; D.touche = b.dernierT;
     const r = predire(b, (q, t) => t >= reste - PAS * 0.5, reste + PAS); if (r) { D.bx = r.p.x; D.by = r.p.y; D.bz = r.p.z; }
   } else if (reste <= PAS * 0.5) { D.bx = b.p.x; D.by = b.p.y; D.bz = b.p.z; }

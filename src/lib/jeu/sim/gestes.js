@@ -1804,10 +1804,12 @@ const REGARDE = [2, 6];
  */
 function reprendre(m, j, dm, cible) {
   const b = m.balle, spec = dm.spec, V = volDe(m, dm);
+  // (24/12) un défenseur qui veut la prendre avant un autre (spec.avant : l'heure de l'autre) : trop tard, il renonce (sim/centres.js)
+  if (spec.avant != null && (spec.touche !== b.dernierT || spec.avant < m.t + 0.12)) { j.demande = null; return true; }
   dm.envie ??= m.rng.frappes.u();
   let C = null;
   if (!((dm.pas = (dm.pas ?? 0) - 1) > 0)) {
-    C = choisirReprise(j, V, cible, spec, { humain: !!spec.humain, envie: dm.envie, avant: dm.rep, t: m.t, force: spec.force });
+    C = choisirReprise(j, V, cible, spec, { humain: !!spec.humain, envie: dm.envie, avant: dm.rep, t: m.t, force: spec.force, tMax: spec.avant != null ? spec.avant - m.t : undefined, autour: m.joueurs });
     if (C && C.ok) {
       lancerReprise(m, j, C, dm);
       m.stats.aeriens++;
@@ -1819,6 +1821,7 @@ function reprendre(m, j, dm, cible) {
   }
   const A = dm.rep;
   if (A) { sePlacer(j, A.x, A.z, A.t - m.t, A.hc, REPRISES[A.type].elan); return true; }
+  if (spec.avant != null) { j.demande = null; return true; }
   // rien ne tombe juste : un petit rebond se frappe comme au sol ; sinon il court dessous
   let haut = 0; for (let i = V.i; i < V.n && i < V.i + 30; i++) haut = Math.max(haut, V.y[i]);
   if (haut < 0.42) return false;
@@ -1841,7 +1844,7 @@ function sePlacer(j, x, z, T, hc, elan = 0) {
   it.dx = dx / L; it.dz = dz / L; it.allure = Math.min(1, v / CORPS.vTrot); it.sprint = clamp((v - CORPS.vTrot) / (CORPS.vSprint - CORPS.vTrot), 0, 1);
 }
 /** La reprise choisie part : son trajet, et le geste qui le suit. */
-function lancerReprise(m, j, C, dm) {
+export function lancerReprise(m, j, C, dm) {
   const spec = dm.spec; j.demande = null; annulerTouche(m, j);
   const D = tracerReprise(j, C, spec);
   D.t0 = m.t; D.t1 = dm.t1; D.envie = dm.envie;
@@ -1857,7 +1860,7 @@ function pasReprise(m, j, cible) {
   D.hb = atan2(cible.x - D.bx, cible.z - D.bz);
   // un autre l'a touchée, elle n'arrivera pas là : tant qu'il a ses deux pieds au sol, il garde sa course, et la demande d'un humain attend
   const prise = b.dernier !== j.i && b.dernierT > D.t0 && b.possesseur != null && b.possesseur !== j.i;
-  if (reste > D.saut + 0.1 && (prise || D.manque > 0.25) && m.t - (D.t1 ?? D.t0) < 1.2) {
+  if (reste > D.saut + 0.1 && (prise || D.manque > 0.25) && m.t - (D.t1 ?? D.t0) < 1.2 && D.dispute == null) {
     j.vise = null; finirGeste(j);
     if (!prise && (D.spec.humain || j.aide)) j.demande = { spec: D.spec, t0: m.t - 0.2, t1: D.t1 ?? D.t0, envie: D.envie };
   }
@@ -1914,6 +1917,9 @@ function frapper(m, j, cible) {
   // (22/12) en l'air : la jambe (ou la tête) va jusqu'à sa portée (reprises.js) ; un peu plus loin, il l'effleure ; au-delà, il passe à côté
   else { D.manque = recalerReprise(j, g, b); portee = D.manque > 0 ? JEU.porteeFrappe + 0.01 + 2.5 * D.manque : 0.1; }
   if (D.tir && portee <= 0.6) { const L = hypot(cible.x - b.p.x, cible.z - b.p.z) || 1, ux = (cible.x - b.p.x) / L, uz = (cible.z - b.p.z) / L; annoncer(j, m.t, g.donnees.pied, surfaceFrappe(spec), b.p.x, b.p.y, b.p.z, ux, uz, ux * 5, uz * 5); }
+  if (D.dispute != null && (b.dernierT > D.t0 || portee > JEU.porteeFrappe)) return; // (24/12 : il a sauté avec l'autre, qui l'a touchée ; sim/centres.js)
+  // (en l'air, un adversaire vient de la jouer à l'instant, juste avant lui : elle est partie)
+  if (!D.tir && b.dernier !== j.i && b.dernier != null && m.t - b.dernierT < 0.06 && m.joueurs[b.dernier].e !== j.e) return;
   m.journal?.('impact', j.i, portee, g.nom, hypot(j.v.x, j.v.z), m.t - (g.donnees.t0 ?? 0));
   m.stats.impacts.push(portee);
   if (portee > 0.6) { m.ev('rate', { j: j.i, portee }); return; }

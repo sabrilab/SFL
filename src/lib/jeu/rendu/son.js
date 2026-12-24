@@ -46,6 +46,9 @@ export function planSons(evts, M, out = []) {
         else if (e.genre === 'filet') out.push({ s: 'filet', g: clamp(e.f / 16, 0.2, 1), pan: panDe(e.z) });
         break;
       case 'tacleBalle': case 'tacleJambes': out.push({ s: 'tacle', g: 0.55, pan: panDe(bz) }); break;
+      // (24/12) une frappe contrée : le cuir qui claque sur une jambe ; une balle qui dévie d'un corps : un coup mat
+      case 'contre': out.push({ s: 'contre', g: clamp(0.35 + (e.v ?? 12) / 40, 0.45, 1), pan: panDe(bz) }); break;
+      case 'balleCorps': if (!out.some((x) => x.s === 'contre')) out.push({ s: 'controle', g: clamp(0.2 + (e.v ?? 8) / 50, 0.3, 0.6), pan: panDe(bz) }); break;
       case 'chute': out.push({ s: 'chute', g: 0.45, pan: panDe(bz) }); break;
       // (22/12) épaule contre épaule : un coup mat, plus lourd quand l'un des deux plie
       case 'epauleTouche': out.push({ s: 'epaule', g: 0.4, pan: panDe(M.joueurs[e.a]?.p.z ?? bz) }); break;
@@ -187,6 +190,7 @@ export function creerSon({ reduit = false } = {}) {
         osc('triangle', 318, 306, t + 0.02, 0.3, 0.09 * g, out);
         break;
       case 'epaule': osc('sine', 98, 56, t, 0.09, 0.55 * g, out); souffle(t, 0.1, 0.5 * g, 'lowpass', 430, 0.8, out, 0.006); break;
+      case 'contre': osc('sine', 142, 60, t, 0.1, 0.75 * g, out); souffle(t, 0.045, 0.7 * g, 'bandpass', 1250, 0.8, out, 0.002); souffle(t, 0.1, 0.4 * g, 'lowpass', 460, 0.8, out, 0.004); break;
       case 'tacle': souffle(t, 0.22, 0.45 * g, 'lowpass', 520, 0.8, out, 0.01); break;
       case 'check': souffle(t + 0.24, 0.05, 0.75 * g, 'bandpass', 1500, 0.9, out, 0.002); souffle(t + 0.24, 0.09, 0.4 * g, 'lowpass', 600, 0.8, out, 0.002); for (const q of [1.02, 1.37]) souffle(t + q, 0.11, 0.42 * g, 'lowpass', 340, 0.8, out, 0.004); break;
       case 'chute': souffle(t, 0.18, 0.5 * g, 'lowpass', 300, 0.8, out, 0.005); osc('sine', 80, 50, t, 0.12, 0.4 * g, out); break;

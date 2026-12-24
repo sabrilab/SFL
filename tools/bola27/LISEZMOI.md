@@ -680,7 +680,7 @@ bien fait, au bon moment », « tu m'avais dit sombrero, j'ai jamais vu comment 
   brusques sans raison, 6 par minute (16 avant). Demi-tour en plein sprint, balle au pied : gardée 24 fois sur 24, comme avant. Pied qui passe l'axe
   du corps de plus de 22 cm : 9 % des touches (17 avant), virage à 90° en 0,60 s comme avant. Tacle glissé de face : la balle 40 fois sur 40 (30 avant). Contrôle en l'air où la balle
   passe à travers le corps : 6 sur 301 (43 sur 210 avant).
-- Empreinte de la graine 7 : `860362fc` (`bde656f8` avant les fêtes de but du 24/12).
+- Empreinte de la graine 7 : `c709cd46` (`860362fc` avant les défenseurs du 24/12, `bde656f8` avant les fêtes de but).
 
 ## Départs, freinages, changements d'appui, foulée (22/12/2026)
 
@@ -775,6 +775,27 @@ sans aucun geste.
 - **Régler un geste** : ses lignes dans `REPRISES`, puis sa fiche dans `rendu/reprises.js`, puis `npx tsx tools/jeu-banc-anim.ts` et
   « Ciseaux et retournés » de `npx tsx tools/jeu-banc.ts --vite --partie=ciseaux`.
 - Les clips `volley`, `bicycle` et `header2` ne servent plus au match ; `shoot2` et `head_std` servent encore à la ville et aux jongles.
+
+## Les défenseurs : sous un centre, devant une frappe (24/12/2026)
+
+« Un jeu triple A, avec des animations similaires à FC Mobile et à FIFA 27. » Mesuré avant : sur 84 reprises, pas un geste du défenseur le plus
+proche ; et une frappe sur trois passait à moins d'un mètre d'un adversaire planté devant elle, les bras ballants.
+
+- **Sous un centre** (`sim/centres.js`, l'en-tête fait référence) : `balleHaute` lit le vol (qui l'attend, où, quand, de la tête ou du pied), une
+  fois par pas pour tous ; `defendreHaute`, appelé par `pasIA`, le mène à son homme (côté but, à un bras ; plus loin s'il arme une volée), en
+  courant puis en pas chassés, les yeux sur la balle, une main sur lui (`e.contreDos`, `e.haute`, rendu/etat.js, duels.js). Il la dégage avant lui
+  quand elle passe d'abord à sa portée, sinon il saute avec lui (`dispute`, événement `duelTete`) : le premier sur elle la touche, l'autre finit
+  son saut. « J'ai ! » (`dejaDessus`) : deux joueurs de la même équipe n'y vont plus ensemble. Sur corner, celui qui marque le receveur aussi.
+- **Devant une frappe** (`sim/contre.js`) : il voit la jambe partir (`lire`), se trompe un peu de direction, glisse vers la route de la balle, et se
+  jette juste à temps : `barrage` (la jambe en travers, les mains dans le dos, la tête détournée) ou `rempart` (de côté, le genou levé). Rien ne
+  se décide à l'impact : la jambe qu'on voit est dans la simulation (`jambeContre`, lue par `balleCorps`), la balle la touche ou elle passe. Une
+  feinte de frappe le trouve en l'air. Le bouton du tacle fait pareil quand l'adversaire frappe et que la balle est à plus d'un mètre ; aucun
+  bouton de plus. Dans les fiches : `dos` (les mains dans le dos) et `detourne` (la tête qui se cache) sont lus par `rendu/figures.js`.
+- **Le dosage** (`CONTRE.lit`, `trompe`, `va`) : au niveau normal, un tir au coin avec un défenseur en garde à un ou deux mètres est contré 23 fois
+  sur 100, 14 en facile, 48 au plus dur ; entre joueurs de l'ordinateur, 17 % des frappes, et 3,3 buts par match (2,9 avant).
+- **Après** : le claquement du ballon (`contre`, `balleCorps`, rendu/son.js), le tireur qui peste, un copain qui applaudit (rendu/vie.js).
+- **Le banc** : `npx tsx tools/jeu-banc-defense.ts` (22 s). À l'écran : `__bolaJeu._test.scenario('contreJambe')`, `'contreCorps'`,
+  `'centreDispute'`.
 
 ## Les contrôles de balle, dessinés à la main (22/12/2026)
 
@@ -1128,6 +1149,8 @@ Suite de « une grosse passe globale de naturalité, d'humain » : tout le jeu r
 - **La main sur l'autre** (`rendu/corps-a-corps.js`, une fois TOUS les joueurs posés) : un avant-bras qui entre dans un corps voisin en
   ressort, du côté de sa propre épaule. Dans les duels, la main vise le torse dessiné (`torseDe`, `paumeSur`, rendu/duels.js), pas la place
   du joueur dans la simulation. Un bras qui tient quelqu'un (`anim.tient(i)`) reste contre lui.
+- **Les têtes** (24/12, même fichier, `CRANE`, `PLIE`) : deux têtes qui se rentraient dedans s'écartent, le dos et la nuque plient un peu, chacun la
+  moitié ; contre un torse, la tête seule. Elles passent avant les bras, qui se règlent sur les corps corrigés.
 - **Un joueur couché** (`pasCouches`, `COUCHE`, sim/contacts.js) : celui qui marche en fait le tour ; à partir de 3,6 m/s il passe
   par-dessus, le rendu lève et replace ses pieds (`rendu/enjamber.js`, `ctx.enjambe` dans rendu/jambes.js). Celui qui se relève reprend sa
   place (`pasReleves`) ; celui qui tombe est encore un corps tant que son bassin est au-dessus de 0,6 m (`aTerre`).

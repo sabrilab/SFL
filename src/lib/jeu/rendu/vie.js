@@ -5,7 +5,8 @@
 //   · IL LA DEMANDE. Il part dans l'espace (sim/appels.js), ou il est seul à portée du porteur : un bras en l'air, ou le doigt vers là où
 //     il la veut. La passe part, il baisse le bras et court.
 //   · IL L'A RATÉE. Son tir passe à côté, tape le poteau ou finit dans les gants : les mains sur la tête, la tête vers le ciel, ou un bras
-//     qui jette tout ; celui qui la lui avait donnée applaudit quand même. Sa passe est coupée : une main levée, pardon.
+//     qui jette tout ; celui qui la lui avait donnée applaudit quand même. Un défenseur s'est jeté devant (24/12) : un des siens frappe dans
+//     ses mains. Sa passe est coupée : une main levée, pardon.
 //   · LE JEU EST ARRÊTÉ. Chacun souffle à sa façon : les mains sur les hanches ou sur les genoux, un revers sur le front, un doigt vers
 //     celui qu'il faut prendre, deux claquements de mains pour repartir.
 //   · LOIN DU JEU (24/12), arrêté, il attend, et ce n'est jamais deux fois pareil : une main sur la hanche, sur la nuque, il remonte sa
@@ -75,6 +76,12 @@ function observer(M, V) {
     if (dehors || pris || repousse) {
       demander(M, V, T.j, RATE[V.n++ % RATE.length], 0.12 + 0.2 * de(V));
       if (T.passeur != null && de(V) < 0.7) demander(M, V, T.passeur, 'applaudit', 0.45 + 0.3 * de(V));
+      V.tir = null;
+    } else if (!b.tir && b.dernier != null && !J[b.dernier].gardien && J[b.dernier].e !== T.e && b.dernierT > T.t0) {
+      // (24/12, sim/contre.js) un défenseur s'est jeté devant : une fois sur deux le tireur n'en revient pas, et un copain de l'autre frappe dans ses mains
+      if (de(V) < 0.5) demander(M, V, T.j, RATE[V.n++ % RATE.length], 0.2 + 0.2 * de(V));
+      let o = null, bd = 15; for (const k of J) if (k.e === J[b.dernier].e && k.i !== b.dernier && !k.gardien && !k.absent) { const d = dist(k.p, J[b.dernier].p); if (d < bd) { bd = d; o = k; } }
+      if (o && de(V) < 0.6) demander(M, V, o.i, 'allez', 0.45 + 0.4 * de(V));
       V.tir = null;
     } else if (M.t - T.t0 > 2.6 || (p && !p.gardien)) V.tir = null;
   }

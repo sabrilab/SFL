@@ -439,4 +439,34 @@ SCENARIOS.tacleSaut = {
   },
 };
 
+// (24/12, lot 26) la frappe contrée : un défenseur de l'IA devant le tireur, à « dist » m du ballon et « lat » m de sa route (vers la gauche
+// de celui qui la regarde venir). Basse, il jette la jambe en travers ; haute, il se met de côté et la prend dans le corps (sim/contre.js).
+function sceneContre(graine, lat, dist, y, cap = 0) {
+  return {
+    graine, presents: [0, 4, 5, 7],
+    creer(M) {
+      M.humains = [true, false]; M.controleFixe = [4, null]; M.force = [1, 1.3];
+      poser(M.joueurs[4], -0.05, -2.4, Math.PI); balleA(M, 0.08, -3, 0, 0, 4);
+      const L = hypot(0.08, 12), ux = -0.08 / L, uz = -12 / L;
+      poser(M.joueurs[7], 0.08 + ux * dist + lat * uz, -3 + uz * dist + lat * ux, cap); poser(M.joueurs[5], 0.2, -14.3, 0); poser(M.joueurs[0], 0, 14, Math.PI);
+      let n = 0;
+      return { entrees() { n++; return [intention(0, 0, 0, 0, { action: n === 10 ? { type: 'frappe', p: 0.5, x: 0, y } : null }), null]; } };
+    },
+  };
+}
+SCENARIOS.contreJambe = sceneContre(4, 0.55, 2.4, 0.5);
+SCENARIOS.contreCorps = sceneContre(10, 0.6, 2.6, 2.4);
+// (24/12, lot 26) le centre disputé : l'ailier la lève, le receveur va la chercher, le défenseur part de derrière lui et monte avec lui
+// (sim/centres.js).
+SCENARIOS.centreDispute = {
+  graine: 21, presents: [0, 1, 4, 5, 7],
+  creer(M) {
+    M.humains = [true, false]; M.controleFixe = [1, null]; M.force = [1, 1.2];
+    poser(M.joueurs[1], -6.5, -9.5, Math.PI / 2); balleA(M, -6.05, -9.5, 0, 0, 1);
+    poser(M.joueurs[4], 0.4, -10.6, Math.PI); poser(M.joueurs[5], 0, -14.2, 0); poser(M.joueurs[7], 1.3, -12.5, 0); poser(M.joueurs[0], 0, 14, Math.PI);
+    let n = 0;
+    return { entrees() { n++; return [intention(0, 0, 0, 0, { action: n === 12 ? { type: 'centre', haut: true, p: 0.8, cible: 4 } : null }), null]; } };
+  },
+};
+
 export { PAS };

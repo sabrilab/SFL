@@ -66,6 +66,8 @@ export const GARDE_CORPS = {
   main: { haut: 1.16, torse: 0.13, part: 0.66, bras: [0.44, 0.7] }, // dans le dos d'un porteur qui protège : sa main sur lui, à cette hauteur, à tant de son axe ; et la portée du bras
   // un petit pont (sim/pont.js) : ses pieds s'écartent de tant, il tombe sur ses jambes, se plie et la cherche entre ses pieds, les bras écartés
   pont: { large: 0.17, bas: 0.055, buste: 27, tete: 46, bras: 34, ferme: 0.1 },
+  // (24/12) un centre arrive (sim/centres.js) : il se redresse de tant (0 à 1), lève la tête jusque-là, ouvre les bras, les pieds plus serrés : prêt à sauter
+  haute: { droit: 0.62, buste: 7, leve: 40, bras: 15, coude: 12, large: 0.035 },
 };
 
 const OS = ['hips', 'spine', 'spine1', 'spine2', 'neck', 'head', 'leftupleg', 'leftleg', 'rightupleg', 'rightleg',
@@ -125,7 +127,7 @@ export function creerCorpsGarde(perso) {
     const k = etat.k = clamp(suivre(R, 'k', veut, dt, veut > (R.k ?? 0) ? K.monte : K.rend), 0, 1);
     if (k <= 0.002) return null;
     temps += dt;
-    const T = suivre(R, 'T', e.garde || (R.T ?? 1), dt, 5);
+    const T = suivre(R, 'T', e.garde || (R.T ?? 1), dt, 5), U = suivre(R, 'U', e.haute ?? 0, dt, 9), bas = 1 - K.haute.droit * U; // (U : la balle est en l'air)
 
     // ── les pas, et d'où il va, vu de lui : vers sa gauche (dl), vers l'avant (df) ──
     pas.maj(e, Math.sin(I.capV), Math.cos(I.capV));
@@ -134,7 +136,7 @@ export function creerCorpsGarde(perso) {
     if (e.gCote) cote = e.gCote; else if (!cote) cote = I.devantD ? 1 : -1;
     const ouv = etat.ouv = suivre(R, 'ouv', cote, dt, 10.5);
 
-    J.k = k; J.talon = K.talon * DEG * (1 - 0.6 * ouvre); J.large = (K.large - 0.05 * (1 - T)) - 0.035 * (1 - l2) * Math.min(1, s / 2.5) + K.pont.large * ouvre;
+    J.k = k; J.talon = K.talon * DEG * (1 - 0.6 * ouvre); J.large = (K.large - 0.05 * (1 - T)) - K.haute.large * U - 0.035 * (1 - l2) * Math.min(1, s / 2.5) + K.pont.large * ouvre;
     for (let i = 0; i < 2; i++) { const c = i ? -1 : 1; J.etage[i] = -c * ouv * K.etage * (1 - ouvre); J.lacet[i] = (c * K.pied + ouv * K.piedOuv) * DEG; }
 
     // ── le corps ──
@@ -142,12 +144,12 @@ export function creerCorpsGarde(perso) {
     const ph = e.phase, danse = 0.016 * va * l2 * Math.cos(TAU * (ph - (lat > 0 ? r : 0))) + 0.008 * va * (1 - l2) * Math.cos(2 * TAU * (ph - 0.12));
     const calme = 1 - va, souffle = Math.sin(temps * 2.1), balance = Math.sin(temps * 1.17 + 1) * calme;
     const penL = 0.36 * Math.atan2(I.at, G), penF = clamp(0.26 * Math.atan2(I.al, G), -7 * DEG, 9 * DEG);
-    P.h = suivre(R, 'h', -(0.045 + (K.bas - 0.045) * T) + 0.012 * va, dt, 16) + danse + 0.004 * souffle * calme;
-    P.x = suivre(R, 'x', 0.022 * balance + 0.03 * clamp(I.at / 10, -1, 1), dt, 11); P.z = suivre(R, 'z', -K.recule * T, dt, 12);
-    P.bl = ouv * K.ouvre * DEG; P.bt = suivre(R, 'bt', (6 + (K.bassin - 6) * T) * DEG + 0.4 * penF, dt, 13); P.br = suivre(R, 'br', clamp(0.45 * penL, -9 * DEG, 9 * DEG), dt, 13);
-    P.tl = ouv * K.epaules * DEG + suivre(R, 'tl', 4 * DEG * lat * va, dt, 10); P.tt = suivre(R, 'tt', (11 + (K.buste - 11) * T - 3 * clamp(-df, 0, 1) * va) * DEG + penF, dt, 13) + 1.2 * DEG * souffle * calme;
+    P.h = suivre(R, 'h', -(0.045 + (K.bas - 0.045) * T) * bas + 0.012 * va, dt, 16) + danse + 0.004 * souffle * calme;
+    P.x = suivre(R, 'x', 0.022 * balance + 0.03 * clamp(I.at / 10, -1, 1), dt, 11); P.z = suivre(R, 'z', -K.recule * T * bas, dt, 12);
+    P.bl = ouv * K.ouvre * DEG; P.bt = suivre(R, 'bt', (6 + (K.bassin - 6) * T) * bas * DEG + 0.4 * penF, dt, 13); P.br = suivre(R, 'br', clamp(0.45 * penL, -9 * DEG, 9 * DEG), dt, 13);
+    P.tl = ouv * K.epaules * DEG + suivre(R, 'tl', 4 * DEG * lat * va, dt, 10); P.tt = suivre(R, 'tt', (11 + (K.buste - 11) * T - 3 * clamp(-df, 0, 1) * va + (K.haute.buste - 11 - (K.buste - 11) * T) * U) * DEG + penF, dt, 13) + 1.2 * DEG * souffle * calme;
     P.tr = suivre(R, 'tr', clamp(penL, -15 * DEG, 15 * DEG), dt, 11);
-    P.hl = suivre(R, 'hl', clamp(I.tete.lacet, -62 * DEG, 62 * DEG), dt, 14); P.ht = suivre(R, 'ht', clamp(I.tete.tangage, -8 * DEG, 30 * DEG), dt, 11); P.hr = 0.25 * P.tr;
+    P.hl = suivre(R, 'hl', clamp(I.tete.lacet, -62 * DEG, 62 * DEG), dt, 14); P.ht = suivre(R, 'ht', clamp(I.tete.tangage, (-8 - (K.haute.leve - 8) * U) * DEG, 30 * DEG), dt, 11); P.hr = 0.25 * P.tr;
     if (Po) {
       // (elle est sous lui, puis derrière : ses yeux la suivent entre ses pieds, et il se tourne du côté par où l'autre s'en va)
       P.h -= K.pont.bas * ouvre; P.tt += K.pont.buste * DEG * plie; P.bt += 6 * DEG * plie;
@@ -157,8 +159,8 @@ export function creerCorpsGarde(perso) {
       const A = P.bras[i], c = i ? -1 : 1, av = -c * ouv; // (+1 : le bras du pied avant)
       const ecarte = 24 + 16 * T + 5 * va * Math.cos(TAU * (ph - (lat > 0 ? r : 0)) + Math.PI) * l2 + 12 * clamp((-c * P.tr) / (14 * DEG), -0.4, 1);
       const pas = 9 * va * (1 - l2) * Math.sin(TAU * (ph - (i ? 0 : 0.5)));
-      A.ouvert = suivre(R, `o${i}`, (ecarte + K.pont.bras * ouvre) * DEG, dt, 15); A.devant = suivre(R, `d${i}`, (1 + 13 * av + pas) * DEG, dt, 12);
-      A.coude = suivre(R, `c${i}`, (54 + 8 * T - 7 * av) * DEG, dt, 12); A.dedans = suivre(R, `e${i}`, (12 + 8 * av) * DEG, dt, 12);
+      A.ouvert = suivre(R, `o${i}`, (ecarte + K.pont.bras * ouvre + K.haute.bras * U) * DEG, dt, 15); A.devant = suivre(R, `d${i}`, (1 + 13 * av + pas) * DEG, dt, 12);
+      A.coude = suivre(R, `c${i}`, (54 + 8 * T - 7 * av + K.haute.coude * U) * DEG, dt, 12); A.dedans = suivre(R, `e${i}`, (12 + 8 * av) * DEG, dt, 12);
     }
 
     // la pose de la course, puis la sienne, mélangées

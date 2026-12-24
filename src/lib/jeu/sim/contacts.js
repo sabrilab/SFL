@@ -25,6 +25,7 @@ import { enPrise, pasControle, aimantee, rencontre, vaJouer } from './gestes.js'
 import { annoncer, arrivee } from './foulee.js';
 import { pasEpaules } from './epaule.js';
 import { sortirBalle } from './ballon.js';
+import { jambeContre } from './contre.js';
 import { atan2, cos, hypot, sin } from './maths.js';
 
 /**
@@ -555,7 +556,7 @@ export function balleCorps(m) {
       if (vb > 3 && Math.abs(dx0 * b.v.z - dz0 * b.v.x) / vb > BC.axe) continue;
     }
     // le point le plus proche sur l'axe de la capsule touchée, et son rayon
-    let r = 0;
+    let r = 0, qx = b.p.x, qy = b.p.y, qz = b.p.z;
     if (j.mode === 'sol') {
       const [hl, y, rr] = BC.sol;
       const fx = sin(j.cap), fz = cos(j.cap);
@@ -569,13 +570,16 @@ export function balleCorps(m) {
         const d = hypot(dx0, b.p.y - y, dz0) - rr;
         if (d < best) { best = d; pc.x = j.p.x; pc.y = y; pc.z = j.p.z; r = rr; }
       }
+      // (24/12) il se jette devant une frappe : la jambe lancée en travers, ou le genou remonté, l'arrête aussi (contre.js)
+      const J = j.g?.type === 'contre' ? jambeContre(j, b) : null;
+      if (J && J.e < best) { pc.x = J.x; pc.y = J.y; pc.z = J.z; r = J.r; qx = J.qx; qy = J.qy; qz = J.qz; }
     }
-    let nx = b.p.x - pc.x, ny = b.p.y - pc.y, nz = b.p.z - pc.z;
+    let nx = qx - pc.x, ny = qy - pc.y, nz = qz - pc.z;
     const d = hypot(nx, ny, nz);
     if (d >= r + R || d < 1e-6) continue;
     if (tenue && -((b.v.x - j.v.x) * nx + (b.v.z - j.v.z) * nz) / d < BC.vTibia) continue;
     // un joueur debout et libre qui la reçoit dans les jambes ou le buste : un contrôle (moins bon), pas un rebond
-    if (!tenue && j.mode !== 'sol' && j.mode !== 'releve' && b.p.y < 1.45 && pasControle(m, j, true)) return j.i;
+    if (!tenue && j.mode !== 'sol' && j.mode !== 'releve' && j.g?.type !== 'contre' && b.p.y < 1.45 && pasControle(m, j, true)) return j.i;
     nx /= d; ny /= d; nz /= d;
     // hors de la capsule
     sortirBalle(b, pc.x, pc.y, pc.z, nx, ny, nz, r + R);
@@ -600,6 +604,7 @@ export function balleCorps(m) {
     if (vin < 1.5) continue;
     if (b.possesseur !== j.i) b.possesseur = null;
     if (b.tir && b.tir.e !== j.e) m.ev('contre', { j: j.i, v: vin });
+    if (j.g?.type === 'contre') { j.g.donnees.touche = m.t; j.g.finApresImpact = Math.max(0, j.g.age - (j.g.impactAge ?? j.g.age)) + j.g.donnees.N.revient; }
     if (glisse && !j.g.donnees.balle) { j.g.donnees.balle = m.t; j.g.donnees.issue = 'corps'; m.ev('tacleContre', { j: j.i, o: P?.i ?? null, glisse: true, h: hancheDe(j.g) }); }
     b.tir = null;
     if (b.recepteur != null && b.recepteur !== j.i) b.recepteur = null;

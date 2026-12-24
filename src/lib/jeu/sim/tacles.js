@@ -22,6 +22,7 @@ import { courbe, planifier, corriger, auPlan, vuDuCorps, duDepart, versDepart } 
 import { atan2, cos, hypot, sin } from './maths.js';
 import { CLIPS } from './clips.js';
 import { USURE } from './usure.js';
+import { contrer } from './contre.js';
 
 const DEG = Math.PI / 180, R = BALLON.R;
 const mele = (a, b, u) => a + (b - a) * clamp(u, 0, 1);
@@ -492,7 +493,8 @@ export function demanderTacle(m, j, glisse) {
   if (!libre(j) || j.gardien) return false;
   // (22/12) pris par une feinte, il est planté sur ses appuis : pas de tacle avant de les avoir repris
   if (j.plante > (m.humains[j.e] && m.controle[j.e] === j.i ? 0.3 : 0.08)) return false;
-  if (glisse) lancerGlisse(m, j); else lancerDebout(m, j);
+  // (24/12) un adversaire frappe et la balle est hors de portée de son pied : il se jette devant (contre.js)
+  if (glisse) lancerGlisse(m, j); else if (!contrer(m, j)) lancerDebout(m, j);
   m.stats.tacles++;
   return true;
 }

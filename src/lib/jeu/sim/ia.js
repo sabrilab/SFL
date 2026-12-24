@@ -53,6 +53,7 @@ import { USURE } from './usure.js';
 import { allerLaPrendre, avanceSur, rouleAuSol } from './vision.js';
 import { appelVu, passeEtVa } from './appels.js';
 import { horsDuCoup } from './elimine.js';
+import { balleHaute, CENTRE, defendreHaute, dejaDessus } from './centres.js';
 
 /** Remet une intention à zéro. */
 export function intentionVide(it = {}) {
@@ -211,6 +212,8 @@ export function pasIA(m, j) {
     if (c) { cx = c.x; cz = c.z; j.intention = c.nom; vmax = hypot(c.x - j.p.x, c.z - j.p.z) > 4 ? 6.4 : 5.4; }
     else { cx = j.p.x; cz = j.p.z; }
   }
+  // (24/12) une balle en l'air pour un adversaire : le premier sur lui le prend, l'attaque ou saute avec lui (sim/centres.js)
+  if (vers && vers.e !== j.e && balleHaute(m) && rolesDefense(m, j.e, vers, false).chasseur === j.i && defendreHaute(m, j, it)) return;
   if (notre !== true && b.garde == null) {
     const R = rolesDefense(m, j.e, tenant, notreT), coupe = vers && vers.e !== j.e && j.i === R.chasseur ? (pourSoi(m) ? gagner(m, j, vers) : couper(m, j)) : null;
     if (j.i === R.chasseur && R.attente && !coupe) {
@@ -341,7 +344,7 @@ export function pasIA(m, j) {
  */
 const ANNEAU = 7.0;
 /** (15/12) Les rôles qui jouent la balle (ils gardent leur place à l'espacement) et les courses des combinaisons. */
-const PRIO = new Set(['presse', 'balle', 'coupe', 'recoit', 'cadre', 'couvre', 'double']);
+const PRIO = new Set(['presse', 'balle', 'coupe', 'recoit', 'cadre', 'couvre', 'double', 'marque']);
 const COMBI = new Set(['appel', 'dedoublement', 'decroche', 'appelCroise', 'appui', 'largeur', 'troisieme']);
 
 /** (22/12) Un porteur immobile : au bout de sort s le presseur vient, au bout de deux s un second ; il tacle franchement. */
@@ -536,7 +539,7 @@ const NP = PRISES_AIR.length;
  * (22/12, lot 7) Entre les deux, celle qui lui demande le moins de chemin : la poitrine si elle lui passe à cette hauteur, la cuisse,
  * le pied qui monte la chercher, ou le rebond ; à distance égale, l'une ou l'autre, une fois pour chaque balle.
  */
-function rdv(m, j) {
+export function rdv(m, j) {
   const b = m.balle;
   if (b.garde != null || (b.p.y < 0.5 && b.v.y < 1)) { j.rdv = null; return null; }
   if (m.t >= (j.rdvT ?? -9) || j.rdvB !== b.dernierT) {
@@ -554,7 +557,7 @@ function rdv(m, j) {
         const c = P[k], A = PRISES_AIR[k], x = clamp(c.x + c.ux * A.recul, -BX + 0.4, BX - 0.4), z = clamp(c.z + c.uz * A.recul, -BZ + 0.4, BZ - 0.4);
         const gout = (Math.abs(Math.round(b.dernierT * 120) * 7919 + j.i * 104729 + k * 15485863) % 997) / 997;
         const v = A.cout + 0.5 * gout + 0.35 * hypot(x - j.p.x, z - j.p.z) + 5 * Math.max(0, tempsArrivee(j, x, z) - c.t) - (k === avant ? 0.35 : 0);
-        if (v < bc) { bc = v; R = { x, z, k, b: b.dernierT }; }
+        if (v < bc) { bc = v; R = { x, z, k, b: b.dernierT, t: m.t + c.t }; }
       }
       j.rdv = R;
     }
@@ -929,7 +932,9 @@ function frapperIA(m, j, it, xg) {
 function auCoin(m, j, it, p) {
   const K = m.coin, b = m.balle;
   if (m.t > K.fin || p || b.garde != null || (b.p.y < 0.4 && b.v.y <= 0)) { m.coin = null; return false; }
-  if (b.recepteur === j.i || (j.e !== K.e && rolesDefense(m, j.e, null, null).chasseur === j.i)) return false;
+  // (24/12 : celui qui prend l'homme qui l'attend, sim/centres.js ; plus de receveur, celui qui y sera le premier)
+  const H = balleHaute(m), v = H && H.R.e === K.e ? H.R : null;
+  if (b.recepteur === j.i || (j.e !== K.e && rolesDefense(m, j.e, v, v ? false : null).chasseur === j.i)) return false;
   if (!placerCorner(m, K, j)) return false;
   reprise(m, j, it, j.e === K.e);
   return true;
@@ -967,7 +972,7 @@ function rolesDefense(m, e, p, notre) {
   R.pas = m.pas;
   const b = m.balle, plan = planDe(m, e);
   // (23/12) une passe adverse vient de partir : le temps de la lire, chacun garde son rôle
-  if (p && notre === false && b.possesseur == null && b.recepteur === p.i && m.t - b.dernierT < LIT && R.chasseur != null && m.joueurs[R.chasseur].e === e) return R;
+  if (p && notre === false && b.possesseur == null && b.recepteur === p.i && m.t - b.dernierT < (balleHaute(m) ? CENTRE.lit : LIT) && R.chasseur != null && m.joueurs[R.chasseur].e === e) return R;
   // qui va chercher la balle : celui de l'équipe qui y arrive le premier (sauf le joueur humain, qui choisit)
   // (23/12 : stick lâché en défense, le joueur tenu joue son rôle comme les autres ; m.mainLibre, monde.js)
   // (et quand il tient son gardien, les quatre défendent seuls)
@@ -975,8 +980,10 @@ function rolesDefense(m, e, p, notre) {
   const ia = m.joueurs.filter((o) => o.e === e && !o.gardien && !o.absent && o.i !== humain);
   // (23/12) une passe adverse en route : le plus près de celui qui va la recevoir, ou celui qui peut la couper ; une balle libre : elle
   const vol = !!p && notre === false && b.possesseur == null && b.recepteur === p.i && !pourSoi(m);
+  // (24/12 : en l'air, le plus près de l'endroit où l'autre la reprendra ; sim/centres.js)
+  const haute = vol ? balleHaute(m) : null, vx = haute ? haute.x : p?.p.x, vz = haute ? haute.z : p?.p.z;
   const T = (m._tb ??= m.joueurs.map(() => 0)), tb = (o) => T[o.i];
-  for (const o of m.joueurs) if (o.e === e && !o.gardien) T[o.i] = vol ? tempsArrivee(o, p.p.x, p.p.z) - (couper(m, o) ? 9 : 0) : tempsArrivee(o, b.p.x + b.v.x * 0.3, b.p.z + b.v.z * 0.3);
+  for (const o of m.joueurs) if (o.e === e && !o.gardien) T[o.i] = vol ? tempsArrivee(o, vx, vz) - (couper(m, o) ? 9 : 0) : tempsArrivee(o, b.p.x + b.v.x * 0.3, b.p.z + b.v.z * 0.3);
   for (const o of ia) T[o.i] += horsDuCoup(o); // (23/12 : le porteur vient de l'éliminer, c'est à un autre de monter)
   ia.sort((a, c) => tb(a) - tb(c));
   const prochain = b.recepteur != null && m.joueurs[b.recepteur].e === e ? b.recepteur : null;
@@ -1217,7 +1224,7 @@ function reprise(m, j, it, nousAvons) {
   if (b.garde != null || j.demande || m.t < (j.airT ?? -9)) return;
   if (b.p.y < 0.5 && b.v.y < 1) return;
   if (b.possesseur != null && b.possesseur !== j.i && m.joueurs[b.possesseur].e === j.e) return;
-  if (hypot(b.p.x - j.p.x, b.p.z - j.p.z) > 6) return;
+  if (hypot(b.p.x - j.p.x, b.p.z - j.p.z) > 6 || dejaDessus(m, j)) return;
   j.airT = m.t + 0.1;
   // (22/12 : il la voit venir plus tôt, et d'un peu plus loin : un ciseau ou un retourné demande une demi-seconde et un ou deux pas)
   const r = predire(b, (q) => hypot(q.p.x - j.p.x, q.p.z - j.p.z) < 1.3 && q.p.y > 0.45 && q.p.y < 2.2, 0.75);

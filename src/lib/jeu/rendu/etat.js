@@ -187,6 +187,10 @@ export function etatAnim(M, j, I, porteur, balle, cache, rayon = 0.11, dy = 0) {
   // et celui qui est contre son dos : une main sur lui
   const pd = porteur && porteur !== j && porteur.bq?.o === j.i && !j.gardien ? porteur : null;
   e.contreDos = pd && Math.hypot(pd.p.x - I.x, pd.p.z - I.z) < 1.15 ? Object.assign((cache.cd ??= {}), { i: pd.i, x: pd.p.x, z: pd.p.z, cap: pd.cap, c: pd.bq.c }) : null;
+  // (24/12) un centre est en l'air et il a pris son homme (sim/centres.js) : droit, prêt à sauter, la balle des yeux, l'homme de la main
+  const mR = j._mq && M.t - j._mq.t < 0.05 && M.balle.recepteur != null ? M.joueurs[M.balle.recepteur] : null, prend = mR && mR.e !== j.e;
+  e.haute = prend ? 1 : 0; if (prend) e.vient = true;
+  if (prend && !e.contreDos && Math.hypot(mR.p.x - I.x, mR.p.z - I.z) < 1.15) e.contreDos = Object.assign((cache.cd ??= {}), { i: mR.i, x: mR.p.x, z: mR.p.z, cap: mR.cap, c: (mR.p.x - I.x) * Math.cos(I.cap) - (mR.p.z - I.z) * Math.sin(I.cap) > 0 ? -1 : 1 }); // (la main de son côté)
   // (22/12) en garde, face au porteur (rendu/duels.js) : de tout son cœur à moins de 4 m de la balle, plus droit de loin
   // (24/12 : la balle arrêtée, personne ne reste accroupi à la regarder ; la garde revient quand le tireur prend son élan)
   const glisse = enGarde(j, porteur === j), joue = !e.mort || arret?.part != null;

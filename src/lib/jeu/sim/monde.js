@@ -55,6 +55,7 @@ import { creerBalle, pasBalle, antiBlocage, poserBalle, imaginerBalle, avantChoc
 import { adversaireProche, attendreControle, choisirPartenaire, enPrise, lacherPrise, laisserTomber, laisserVenir, oublierControles, retombe, pasPourLui, pasPrise, preparerPrises, pasConduite, pasControle, peutControler, demanderFrappe, pasDemande, chargerArret, conduitEncore, feindreTir, pasFrappe, porteur, vaJouer, pasAnticipation, estFrappe, gestePrise, prendreBalle, rouler, programmer, pasProgramme, marquerTouche, vitesseTouche, amortir, poserPied, noterVeut, annulerTouche, chasser, rencontre, donnerVif } from './gestes.js';
 import { pasCorpsACorps, desequilibrer, demeler, balleCorps, preparerContres } from './contacts.js';
 import { demanderTacle, pasTacle } from './tacles.js';
+import { pasContre, pasContres } from './contre.js';
 import { pasGardien, pasCorpsGardien, contactGardien, tenirBalle, donnerAuGardien } from './gardien.js';
 import { pasIA, intentionVide, conduire, aller, contourner, eviter, auDevant, jouerArret, presseurDe } from './ia.js';
 import { ouvrirArret, placerCorner, placerGardienCorner, placerTireur, viserArret } from './arrets.js';
@@ -424,7 +425,7 @@ function agir(m, j) {
     // (0,9 s ; une reprise sur une balle en route vers lui, jusqu'à son arrivée : 1,4 s) au lieu d'être perdu ; un pivot
     // se coupe à 30 % comme un geste coupable (la réactivité avant la beauté du clip)
     // (22/12 : un tacle debout qui vient de gagner la balle aussi : sa passe part tout de suite)
-    const coupe = j.g && (j.mode === 'geste' ? coupable(j.g) || (j.g.type === 'tacleDebout' && j.g.fait && j.g.age - j.g.impactAge > 0.05 && porteur(m) === j) : j.mode === 'pivot' && j.g.t >= COUPE * j.g.fin);
+    const coupe = j.g && (j.mode === 'geste' ? coupable(j.g) || ((j.g.type === 'tacleDebout' || j.g.type === 'contre') && j.g.fait && j.g.age - j.g.impactAge > 0.05 && porteur(m) === j) : j.mode === 'pivot' && j.g.t >= COUPE * j.g.fin);
     if (m.t - F.t > (F.attend ? 1.4 : 0.9)) j.file = null;
     else if ((libre(j) && !prisPied(j) && !enPrepa(j)) || coupe) {
       if (!libre(j)) { const piv = j.mode === 'pivot'; if (enPrise(j) && !j.g.donnees.fait) lacherPrise(m, j); else finirGeste(j); if (piv) j.mode = 'loco'; j.recup = 0; }
@@ -1334,6 +1335,7 @@ function avancerMonde(m, entrees) {
   for (const j of m.joueurs) if (j.int?.protege && b.possesseur === j.i && !j.gardien && !j.absent) { const { o, d } = adversaireProche(m, j); pasBouclier(m, j, o, d); } else j.bq = null;
   if (ELAN.actif) for (const e of [0, 1]) m.elan[e] = Math.min(1, m.elan[e] + ELAN.parSeconde * PAS);
   for (const j of m.joueurs) j.elan = ELAN.actif ? m.elan[j.e] : 0;
+  pasContres(m); // (24/12) une frappe part : ceux qui sont devant se placent, puis se jettent (sim/contre.js)
   for (const j of m.joueurs) if (!j.absent) { agir(m, j); pasDemande(m, j); pasAnticipation(m, j); if (j.prepa?.nom === 'semelle') pasSemelle(m, j); else if (j.pont || j.prepa?.nom === 'pont') pasPont(m, j); else pasDribble(m, j); }
   const p = porteur(m);
   for (let i = 0; i < m.joueurs.length; i++) {
@@ -1358,6 +1360,7 @@ function avancerMonde(m, entrees) {
     if (j.g?.type === 'frappe') pasFrappe(m, j, PAS);
     if (j.vise && !j.demande && !(j.g?.type === 'frappe' && !j.g.fait)) j.vise = null;
     if (j.g?.type === 'tacle' || j.g?.type === 'tacleDebout') pasTacle(m, j);
+    else if (j.g?.type === 'contre') pasContre(m, j);
   }
   // (avant le corps à corps : la percée emporte la balle, elle ne finit pas en simple collision)
   if (ELAN.actif) pasCharges(m);

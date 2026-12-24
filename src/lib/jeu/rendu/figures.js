@@ -607,7 +607,7 @@ const PAUME = 0.05, BOUT = 0.15; // m : le poignet au-dessus de l'herbe, la main
 export function creerCorpsFigure(perso, versMonde3) {
   const pose = creerPose(perso);
   if (!pose) return null;
-  const P = poseNeuve(), V = () => new THREE.Vector3(), M = V(), pole = V(), doigts = V(), paume = V(), qMain = new THREE.Quaternion(), eM = { x: 0, z: 0 };
+  const P = poseNeuve(), V = () => new THREE.Vector3(), M = V(), pole = V(), doigts = V(), paume = V(), milieu = V(), qMain = new THREE.Quaternion(), qDos = new THREE.Quaternion(), eM = { x: 0, z: 0 };
   let R = {};
   /**
    * (23/12) Une main dans l'herbe (F.main : { pied : de quel côté, t : [elle part, elle est posée, elle repart, elle est rendue], x, z :
@@ -623,6 +623,21 @@ export function creerCorpsFigure(perso, versMonde3) {
     pole.set(s * 0.8, 0.3, -0.5);
     if (m.bout) pose.main(i, M, pole, pose.mainVers(i, doigts.set(s * 0.2, -0.93, 0.3), paume.set(-s * 0.35, -0.25, -0.9), qMain), k);
     else pose.main(i, M, pole, s * 34 * DEG, k);
+  }
+  /**
+   * (24/12) Les deux mains dans le dos (F.dos : [elles partent, elles y sont, elles repartent, elles sont rendues]) : l'une dans l'autre,
+   * au creux des reins, les paumes dehors, les coudes derrière. Un défenseur qui se jette devant une frappe les cache (sim/contre.js).
+   */
+  function derriere(F, t) {
+    const T = F.dos, k = lisse((t - T[0]) / (T[1] - T[0])) * (1 - lisse((t - T[2]) / (T[3] - T[2])));
+    if (k < 0.002) return;
+    pose.orienter(P.tl, P.tt, P.tr, qDos); milieu.copy(pose.lieu('leftarm', M)).add(pose.lieu('rightarm', pole)).multiplyScalar(0.5);
+    for (let i = 0; i < 2; i++) {
+      const s = i ? -1 : 1;
+      M.set(s * 0.035, -0.375, i ? -0.2 : -0.168).applyQuaternion(qDos).add(milieu);
+      doigts.set(-s * 0.86, -0.42, 0.04).applyQuaternion(qDos); paume.set(-s * 0.1, 0.1, -1).applyQuaternion(qDos);
+      pose.main(i, M, pole.set(s * 0.85, 0.12, -0.55).applyQuaternion(qDos), pose.mainVers(i, doigts, paume, qMain), k);
+    }
   }
   return {
     pose, P,
@@ -647,9 +662,11 @@ export function creerCorpsFigure(perso, versMonde3) {
       P.tt = suivre(R, 'tt', penche + 3 * DEG, dt, 18);
       P.tr = suivre(R, 'tr', roulis, dt, 17);
       // la tête : droite, tournée vers ce qu'il regarde (70° du thorax au plus)
-      P.hl = P.tl + suivre(R, 'hl', clamp(m.tete.lacet - P.tl, -70 * DEG, 70 * DEG), dt, 11);
-      P.ht = suivre(R, 'ht', clamp(m.tete.tangage, Math.min(-10, F.leve ?? 0) * DEG, Math.max(42, F.baisse ?? 0) * DEG), dt, 11);
-      P.hr = 0.25 * P.tr;
+      // (24/12) F.detourne : la balle lui arrive dessus à trente mètres par seconde, il rentre la tête et la tourne de l'autre côté
+      const fuit = piste(F.detourne, t), vif = 11 + 13 * fuit;
+      P.hl = P.tl + suivre(R, 'hl', clamp(m.tete.lacet + (-c * 40 * DEG + P.tl - m.tete.lacet) * fuit - P.tl, -70 * DEG, 70 * DEG), dt, vif);
+      P.ht = suivre(R, 'ht', clamp(m.tete.tangage + (P.tt + 12 * DEG - m.tete.tangage) * fuit, Math.min(-10, F.leve ?? 0) * DEG, Math.max(42, F.baisse ?? 0) * DEG), dt, vif);
+      P.hr = 0.25 * P.tr - c * 7 * DEG * fuit;
       for (let i = 0; i < 2; i++) {
         const b = P.bras[i], sg = i ? -1 : 1, B = F.bras?.[(i === 0) === (c > 0) ? 'S' : 'O'];
         // à l'opposé des jambes ; il s'ouvre quand on tourne, quand le buste penche de l'autre côté, quand la jambe d'en face s'écarte
@@ -663,6 +680,7 @@ export function creerCorpsFigure(perso, versMonde3) {
       }
       pose.poser(P);
       if (F.main && versMonde3) appuyer(fig);
+      if (F.dos) derriere(F, t);
       return tourneB;
     },
   };
