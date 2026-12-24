@@ -64,8 +64,10 @@ vec3 mecheB( vec3 q, float e, out float a ) { a = 0.082 * atan( q.x, q.z + 0.006
   return r; }
 // un pli de tissu, de a vers b, un peu arqué : le creux sombre (+) et sa crête claire (-) au-dessus
 float pli( vec2 p, vec2 a, vec2 b, float l, float arc ) { vec2 d = b - a; float L = length( d ), t = dot( p - a, d ) / ( L * L ), s = dot( p - a, vec2( - d.y, d.x ) / L ) - arc * 4.0 * t * ( 1.0 - t ), k = smoothstep( 0.0, 0.25, t ) * smoothstep( 1.0, 0.45, t ); l *= 0.7 + 0.8 * t; return k * ( creux( s, l ) - 0.65 * creux( s - 1.9 * l, 1.2 * l ) ); }`;
+/** La distance au bord de l'encolure (m), positive sur le tissu. */
+const ENCOLURE = `float encolure( vec3 p ) { float ax = abs( p.x ), r = p.y < 1.36 ? 0.5 : ( length( vec2( ax / 0.076, ( p.z + 0.013 ) / ( p.z > - 0.013 ? 0.073 : 0.063 ) ) ) - 1.0 ) * 0.068; float v = ( 1.4175 + 1.00 * sqrt( ax * ax + 1e-5 ) + 0.026 * smoothstep( - 0.013, 0.022, p.z ) * max( 0.0, 1.0 - length( vec2( ax, 0.003 ) ) / ( 0.068 * 0.85 ) ) - p.y ) / 1.414 + 0.12 * ( 1.0 - smoothstep( - 0.040, 0.022, p.z ) ), h = clamp( 0.5 + 0.5 * ( v - r ) / 0.030, 0.0, 1.0 ); return p.y < 1.36 ? min( r, v ) : mix( v, r, h ) - 0.0085 * h * ( 1.0 - h ); }`;
 const LOGO = `vec4 poseLogo( sampler2D t, vec2 p, vec2 c, vec2 l ) { vec2 q = vec2( ( p.x - c.x ) / l.x + 0.5, 0.5 - ( p.y - c.y ) / l.y ); vec4 L = texture2D( t, q ); L.a *= step( abs( q.x - 0.5 ), 0.5 ) * step( abs( q.y - 0.5 ), 0.5 ); return L; }
-float encolure( vec3 p ) { float ax = abs( p.x ), r = p.y < 1.36 ? 0.5 : ( length( vec2( ax / 0.076, ( p.z + 0.013 ) / ( p.z > - 0.013 ? 0.073 : 0.063 ) ) ) - 1.0 ) * 0.068; float v = ( 1.4175 + 1.00 * sqrt( ax * ax + 1e-5 ) + 0.026 * smoothstep( - 0.013, 0.022, p.z ) * max( 0.0, 1.0 - length( vec2( ax, 0.003 ) ) / ( 0.068 * 0.85 ) ) - p.y ) / 1.414 + 0.12 * ( 1.0 - smoothstep( - 0.040, 0.022, p.z ) ), h = clamp( 0.5 + 0.5 * ( v - r ) / 0.030, 0.0, 1.0 ); return p.y < 1.36 ? min( r, v ) : mix( v, r, h ) - 0.0085 * h * ( 1.0 - h ); }`;
+${ENCOLURE}`;
 
 const PEAU = `
 #ifndef TETE
@@ -204,6 +206,7 @@ vec3 teint( vec3 q, inout float h ) { vec2 p = vec2( abs( q.x ), q.y ); float av
   float corde = trait2( p, vec2( 0.056, -0.020 ), vec2( 0.012, -0.112 ), 0.0075 ) * cou * smoothstep( -0.02, 0.0, q.z ), bord = trait2( p, vec2( 0.044, -0.026 ), vec2( 0.000, -0.108 ), 0.0100 ) * cou * smoothstep( -0.02, 0.0, q.z );
   k *= 1.0 - 0.46 * bord * vec3( 0.8, 1.0, 1.0 ); k *= 1.0 - 0.46 * smoothstep( -0.022, -0.050, q.y + 0.50 * max( p.x - 0.026, 0.0 ) ) * smoothstep( 0.066, 0.040, p.x ) * ( 1.0 - 0.80 * smoothstep( -0.052, -0.118, q.y ) ) * smoothstep( -0.050, 0.010, q.z ) * vec3( 0.76, 1.0, 1.05 ); /* l'ombre de la mâchoire sur le cou : la tête se détache */ k *= 1.0 + 0.16 * corde; h += av * ( - 0.0006 * pli - 0.0009 * creuse ) + 0.0034 * corde; return k; }`;
 const PEAU_BASE = `${PART}
+if ( vPose.y < 1.50 && encolure( vPose ) > mix( 0.012, 0.030, smoothstep( - 0.010, 0.030, vPose.z ) ) ) discard; // (sous le maillot, pas de peau : elle ne perce jamais, tête tournée comprise)
 #define LUMV( px, py ) dot( ( texture2D( uVisage, vec2( ( ( px ) + 0.08 ) / 0.16, ( ( py ) + 0.045 ) / 0.2 ), 2.0 ).rgb + texture2D( uVisage, vec2( ( 0.08 - ( px ) ) / 0.16, ( ( py ) + 0.045 ) / 0.2 ), 2.0 ).rgb ) / 0.72, vec3( 0.30, 0.59, 0.11 ) )
 float zPhoto = 1.0, pat = 1.0, poilP = 0.0; vec3 c = uPeau * part; { float levre = 1.0 - smoothstep( 0.62, 0.80, part.g / max( part.r, 0.001 ) ); float fv = 0.0;
   // (24/12, passe 15) la bouche en une seule forme : sous la fente, la lèvre du bas est pleine au milieu et s'éteint aux coins ; la barbe commence pile à son bord. dl : moins de 1, dans les lèvres
@@ -346,11 +349,36 @@ function matiere(genre, code, U, { rugueux, tete = false, base = false, double =
     if (jeu && TIENT[genre]) s.fragmentShader = s.fragmentShader.replace('#include <opaque_fragment>', `{ vec3 pl = vec3( 0.30, 0.59, 0.11 ); float lm = dot( outgoingLight, pl ), ld = max( dot( diffuseColor.rgb, pl ), 0.001 ); outgoingLight = mix( outgoingLight, diffuseColor.rgb * lm / ld, ${TIENT[genre]} )${genre === 'peau' || genre === 'cheveux' ? '' : ' * ( 1.0 + 0.16 * smoothstep( 0.25, 0.60, ld ) ) * mix( vec3( 1.10, 1.0, 0.78 ), vec3( 1.0 ), smoothstep( 0.03, 0.25, ld ) )'}; }\n#include <opaque_fragment>`);
     if (genre === 'yeux') s.fragmentShader = s.fragmentShader.replace('#include <opaque_fragment>', '{ vec3 pl = vec3( 0.30, 0.59, 0.11 ); outgoingLight = mix( outgoingLight, diffuseColor.rgb * dot( outgoingLight, pl ) / max( dot( diffuseColor.rgb, pl ), 0.001 ), 0.85 ); }\n#include <opaque_fragment>');
   };
-  m.customProgramCacheKey = () => `bola-sculpte-v196:${genre}:${tete}:${base}:${visage ? 'v' : ''}${U.uVisage ? 'p' : ''}|${cle}`; return m;
+  m.customProgramCacheKey = () => `bola-sculpte-v198:${genre}:${tete}:${base}:${visage ? 'v' : ''}${U.uVisage ? 'p' : ''}|${cle}`; return m;
+}
+
+/** La distance au bord de l'encolure (m), positive sous le tissu : la même que dans les nuanceurs (LOGO, encolure). */
+function encolure(X, y, z) {
+  const S = THREE.MathUtils.smoothstep, ax = Math.abs(X); if (y < 1.36) return 0.5;
+  const r = (Math.hypot(ax / 0.076, (z + 0.013) / (z > -0.013 ? 0.073 : 0.063)) - 1) * 0.068, v = (1.4175 + Math.sqrt(ax * ax + 1e-5) + 0.026 * S(z, -0.013, 0.022) * Math.max(0, 1 - Math.hypot(ax, 0.003) / 0.0578) - y) / 1.414 + 0.12 * (1 - S(z, -0.040, 0.022));
+  const h = Math.max(0, Math.min(1, 0.5 + (0.5 * (v - r)) / 0.030)); return v + (r - v) * h - 0.0085 * h * (1 - h);
+}
+/**
+ * (24/12) Le bas du cou tient au col : la tête tournée, il suivait le cou et perçait le maillot dans le dos. Près du col, un point de la
+ * peau prend peu à peu les os du point de tissu le plus proche ; plus haut, le cou tourne comme avant.
+ */
+function tenirAuCol(tete, maillot) {
+  const P = tete.attributes.position, I = tete.attributes.skinIndex, W = tete.attributes.skinWeight, Q = maillot.attributes.position, J = maillot.attributes.skinIndex, V = maillot.attributes.skinWeight, haut = [];
+  for (let j = 0; j < Q.count; j++) if (Q.getY(j) > 1.36) haut.push(j);
+  const lu = (A, i, c) => A.array[i * 4 + c], total = (A, i) => lu(A, i, 0) + lu(A, i, 1) + lu(A, i, 2) + lu(A, i, 3) || 1;
+  for (let i = 0; i < P.count; i++) {
+    const x = P.getX(i), y = P.getY(i), z = P.getZ(i); if (y > 1.56) continue;
+    const k = THREE.MathUtils.smoothstep(encolure(x, y, z), -0.055, -0.004) * (1 - THREE.MathUtils.smoothstep(y, 1.462, 1.56)); if (k <= 0) continue;
+    let pres = haut[0], d0 = 9; for (const j of haut) { const d = (Q.getX(j) - x) ** 2 + (Q.getY(j) - y) ** 2 + (Q.getZ(j) - z) ** 2; if (d < d0) { d0 = d; pres = j; } }
+    const os = new Map(), a = total(W, i), b = total(V, pres), plus = (o, w) => w > 0 && os.set(o, (os.get(o) ?? 0) + w);
+    for (let c = 0; c < 4; c++) { plus(lu(I, i, c), ((1 - k) * lu(W, i, c)) / a); plus(lu(J, pres, c), (k * lu(V, pres, c)) / b); }
+    const L = [...os].sort((m, n) => n[1] - m[1]).slice(0, 4), somme = L.reduce((t, l) => t + l[1], 0); let reste = 255;
+    for (let c = 3; c >= 0; c--) { const w = c && L[c] ? Math.round((255 * L[c][1]) / somme) : 0; I.array[i * 4 + c] = L[c]?.[0] ?? 0; W.array[i * 4 + c] = c ? w : reste; reste -= w; }
+  }
 }
 
 /** La sculpture légère, chargée une fois ; à attendre avant de bâtir un joueur (elle échoue : le modèle d'avant). */
-export const chargerSculpte = () => une(DOSSIER_JEU, () => Promise.all([lire(DOSSIER_JEU), lire(DOSSIER_JEU, TETE)]).then(([corps, base]) => Object.assign(corps, { base: animerTete(base) })).catch((e) => { caches.delete(DOSSIER_JEU); throw e; }));
+export const chargerSculpte = () => une(DOSSIER_JEU, () => Promise.all([lire(DOSSIER_JEU), lire(DOSSIER_JEU, TETE)]).then(([corps, base]) => { tenirAuCol(base.tete, corps.maillot); return Object.assign(corps, { base: animerTete(base) }); }).catch((e) => { caches.delete(DOSSIER_JEU); throw e; }));
 
 /**
  * Les pièces du joueur, posées sur le squelette ; celles du modèle d'avant disparaissent. apparence : le personnage Bola du jeu, version
