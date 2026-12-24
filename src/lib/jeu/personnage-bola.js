@@ -110,7 +110,9 @@ function sculpter(p, nez) {
   // (24/12) le nez plus court, mesuré sur ses images (de l'œil à sa base : 0,65 fois l'écart des yeux, pas 0,82), les narines moins ouvertes
   { const n = Math.exp(-((X / 0.0235) ** 4) - ((Y - 0.0470) / (Y < 0.047 ? 0.0095 : 0.0190)) ** 2) * lisse(p[2], 0.070, 0.092) * nez; if (n > 0.01) { p[1] += 0.0068 * n; p[0] -= p[0] * 0.15 * n; p[2] -= 0.0012 * n; } }
   // (24/12) la base du nez se couche : la pointe descend, l'arrière remonte ; de face on ne voit plus dans les narines, comme sur ses images
-  { const n = Math.exp(-((X / 0.0215) ** 4) - ((Y - 0.0500) / (Y < 0.05 ? 0.0100 : 0.0130)) ** 2) * lisse(p[2], 0.074, 0.086); p[1] -= 0.30 * n * Math.max(-0.008, Math.min(0.014, p[2] - 0.0900)); }
+  { const n = Math.exp(-((X / 0.0215) ** 4) - ((Y - 0.0500) / (Y < 0.05 ? 0.0100 : 0.0130)) ** 2) * lisse(p[2], 0.074, 0.086); p[1] -= 0.20 * n * Math.max(-0.010, Math.min(0.010, p[2] - 0.0920)); }
+  // (24/12, vu de profil) le nez dépasse moins et sa pointe s'arrondit
+  { const n = Math.exp(-((X / 0.0230) ** 4)) * lisse(Y, 0.034, 0.044) * (1 - lisse(Y, 0.058, 0.100)), e = p[2] - 0.1020; if (e > 0) p[2] -= n * e * 0.26 * lisse(e, 0.0, 0.010); }
   // (24/12) des lèvres équilibrées, comme sur ses images : celle du haut plus pleine, celle du bas moins lourde, surtout vers les coins
   const m = Math.exp(-((X / 0.0250) ** 4)) * lisse(p[2], 0.065, 0.085), f = (u) => u * Math.exp((1 - u * u) / 2); if (m > 0.01) p[1] += m * (Y > 0.0236 ? 0.0014 * f((Y - 0.0236) / 0.0080) : (0.0016 + 0.0018 * lisse(X, 0.006, 0.020)) * f((0.0236 - Y) / 0.0088));
 }
