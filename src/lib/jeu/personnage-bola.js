@@ -227,7 +227,7 @@ function gabarit(c) {
     athlete(p); const x = p[0], X = Math.abs(x), y = p[1], z = p[2], s = Math.sign(x);
     if (y > 1.02 || X > 0.30) { const b = lisse(X, 0.15, 0.24), m = 1 - lisse(X, 0.60, 0.68), e = 1 + (bras - 1) * m, t = lisse(1.50 - y, 0, 0.05);
       p[0] = s * (X <= EPAULE_X ? X * (1 + (buste - 1) * t) : X + EPAULE_X * (buste - 1) * (1 - lisse(X, 0.17, 0.30)) * t); p[1] = y + (y - 1.418) * (e - 1) * b; p[2] = (z + 0.03) * (1 + (e - 1) * b + (ventre - 1) * (1 - b) * t) - 0.03; return; }
-    const h = lisse(0.86 - y, 0, 0.10), j = jambeX(y), m = lisse(y, 0.10, 0.22), e = 1 + (cuisse - 1) * m; // de la taille aux jambes
+    const h = lisse(0.86 - y, 0, 0.10), j = jambeX(y), m = lisse(y, 0.40, 0.52), e = (1 + (cuisse - 1) * m) * (1 - 0.13 * lisse(0.418 - y, 0, 0.014) * lisse(y, 0.10, 0.16)); // de la taille aux jambes ; sous la chaussette, la peau rentre : genou plié, elle ne perce plus
     p[0] = s * (X * buste * (1 - h) + (j + (X - j) * e + j * 0.10 * Math.max(0, c) * lisse(y, 0.45, 0.80)) * h); p[2] = (z + 0.012) * (1 + (ventre - 1) * (1 - h) + (e - 1) * h) - 0.012;
   };
 }
