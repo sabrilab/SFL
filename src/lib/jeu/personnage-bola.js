@@ -295,6 +295,7 @@ function tomber(p) {
 function resserrer(p) {
   const s = Math.sign(p[0]), X = Math.abs(p[0]), y = p[1], k = 0.11 * lisse(0.84 - y, 0, 0.16) + 0.13 * Math.exp(-(((y - 0.835) / 0.085) ** 2)), j = jambeX(y);
   if (X > j) p[0] = s * (j + (X - j) * (1 - k)); p[2] = -0.012 + (p[2] + 0.012) * (1 - 0.7 * k);
+  const ar = lisse(0.045 - p[2], 0, 0.125) * lisse(0.76 - y, 0, 0.13); p[2] += 0.014 * ar; p[1] += 0.016 * ar; // (24/12) derrière, l'ourlet suit la cuisse : jambes fléchies, il ne pend plus en rond de chaque côté
 }
 const DOIGTS_Z = [0.0195, -0.0095, -0.0345, -0.0582]; // l'axe de chaque doigt, bras en croix (corps.py, DOIGTS)
 function athlete(p) {
