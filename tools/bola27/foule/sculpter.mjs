@@ -37,7 +37,7 @@ function souder(g) {
   return ranger({ ...g, N, X: g.X.map((i) => de[i]) });
 }
 // (24/12) Les coupes des joueurs sont faites de mèches séparées, qu'on ne peut pas réduire à 200 points sans les perdre : la foule garde ces
-// cinq-là en masses pleines (coupes-pleines.bin, les mêmes coupes avant les mèches).
+// sept-là en masses pleines (coupes-pleines.bin, les mêmes coupes avant les mèches). Une coupe qui se vide à la réduction arrête tout (plus bas).
 const J = lire(D + 'joueur.bin', false), H = { ...lire(D + 'tete.bin', true), ...lire(new URL('./coupes-pleines.bin', import.meta.url), true) }; for (const G of [J, H]) for (const k of Object.keys(G)) G[k] = souder(G[k]);
 
 /** Garde ce qui est du bon côté (f(x, y, z) ≥ 0) ; les triangles à cheval sont coupés net. */
@@ -247,7 +247,10 @@ export function sculpter(plier) {
       [ZONE.peau, reduire(couper(H.tete, (x, y) => y - 1.478), 700, visage)], [ZONE.propre, yeux()], [ZONE.poil, reduire(H.sourcils, 40)],
     ],
   }, R = {};
-  for (const [nom, n] of Object.entries(COUPES)) PIECES[nom] = [[ZONE.poil, reduire(H[nom], n)]];
+  for (const [nom, n] of Object.entries(COUPES)) {
+    const g = reduire(H[nom], n); if (g.n < 0.8 * n) throw new Error(`foule : la coupe ${nom} se vide à la réduction (${g.n} points sur ${n}) : en garder une masse pleine dans coupes-pleines.bin`);
+    PIECES[nom] = [[ZONE.poil, g]];
+  }
   for (const [nom, L] of Object.entries(PIECES)) {
     const g = { n: 0, P: [], N: [], T: [], Z: [], si: [], sw: [], X: [] }; R[nom] = g;
     for (const [z, q] of L) { g.X.push(...q.X.map((i) => i + g.n)); for (const c of ['P', 'N', 'T', 'si', 'sw']) for (const v of q[c]) g[c].push(v); for (let i = 0; i < q.n; i++) g.Z.push(z); g.n += q.n; }

@@ -1128,6 +1128,8 @@ rejouait deux captures, les mêmes pour les dix : pieds écartés et parallèles
   prend son élan (`arret.part`), ils descendent en garde. Avant, tous attendaient le corner accroupis. Le sautillement sur place n'existe
   que là. L'arbitre a les siens (`rendu/arbitre.js`).
 - **Les gestes** : `uneHanche`, `nuque`, `secoueBras`, `chaussette`, `joue` (`rendu/gestuelle.js`) ; qui fait quoi et quand : `rendu/vie.js`.
+- **Une main sur la tête** (`crane`, `oreille`, `front`, `nuque`, `oreiller`, `saTete`) suit la taille de la tête, que porte son os (`tailleTete`) :
+  rien à retoucher ici quand `TAILLE_TETE` change (joueur-sculpte.js) ; la foule, elle, est à refaire.
 - **Le coude** : `pose.js`, `main()`. La normale du pli était à l'envers depuis le 22/12 : toute main menée quelque part (gestes, fêtes,
   accolades, bouclier, gardien, chutes) avait le coude monté à l'envers. `pole` dit où pointe le coude.
 - **La dernière clé des clips en miroir** : à l'instant exact de la fin, le mixeur de three revient au début ; `tools/jeu-anims.mjs` lisait
@@ -1239,7 +1241,8 @@ corps de l'ancien modèle, la moitié de ce que le téléphone dessinait. Rendu 
   pont, faute, fin), et tout le monde ne réagit pas. Un geste : `p.fait(nom, { fondu, duree })`.
 - **Leurs fichiers** : `public/jeu/chars/foule.bin` (le corps, les coupes) et `public/jeu/anims/foule.pak` (leurs poses), taillés dans NOTRE joueur.
   **À refaire quand `sculpte/joueur.bin`, `sculpte/tete.bin` ou la carrure changent** (4 s, toujours le même résultat) :
-  `BOLA27_CHROMIUM=… node --no-warnings tools/bola27/foule/faire.mjs`.
+  `BOLA27_CHROMIUM=… node --no-warnings tools/bola27/foule/faire.mjs`. Les coupes des joueurs sont faites de mèches séparées, qu'une réduction à
+  230 points vide : la foule porte les mêmes en masses pleines (`foule/coupes-pleines.bin`), et `faire.mjs` s'arrête si l'une d'elles se vide.
 - **L'arbitre** (`rendu/arbitre.js`) : le même corps et le même animateur que les joueurs, sa ligne derrière la barrière d'en face. Ses signes
   sont des fiches de `rendu/gestuelle.js` passées à `creerAnimateur(perso, { fiches })`. Le coup de sifflet part quand il l'a aux lèvres :
   `SIFFLE`, que `match.js` ajoute aux sons `sifflet` (`x.retard`). `ARBITRE_TELE` (`rendu/camera.js`) : la télé le montre au coup franc ; une
