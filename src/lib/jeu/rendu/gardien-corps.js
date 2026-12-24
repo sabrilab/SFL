@@ -13,6 +13,7 @@
 import * as THREE from 'three';
 import { corpsNeuf, corpsParade } from '../sim/gardien-parades.js';
 import { creerDoigts } from './doigts.js';
+import { tailleTete } from './gestuelle.js';
 import { creerMembres } from './membres.js';
 import { poseNeuve } from './pose.js';
 
@@ -56,7 +57,7 @@ export function creerCorpsGardien(perso, pose) {
   const P = poseNeuve(), k = (pose.jambes[0].l1 + pose.jambes[0].l2) / JAMBE, mb = creerMembres(pose), doigts = creerDoigts(perso);
   P.hanches = V();
   const L = [{ i: 0, sg: 1 }, { i: 1, sg: -1 }], EP = ['leftarm', 'rightarm'], HA = ['leftupleg', 'rightupleg'];
-  const A = V(), B = V(), H = V(), M = V(), d = V(), n = V(), pole = V(), pole2 = V(), tmp = V(), qF = Q(), qG = Q(), qB = Q(), qM = Q();
+  const A = V(), B = V(), H = V(), M = V(), d = V(), n = V(), pole = V(), pole2 = V(), tmp = V(), qF = Q(), qG = Q(), qB = Q(), qM = Q(), lieuT = V(), crane = perso.rig?.bones.get('head')?.obj;
   const o = corpsNeuf();
   // ses pieds dans le jeu : l'avant de la semelle (x, z), son cap ; en l'air : v (d'où, vers où, depuis quand, pour combien de temps)
   const pieds = [0, 1].map(() => ({ x: 0, z: 0, cap: 0, y: 0, tang: 0, v: null, V: { t: 0, T: 0.16, x0: 0, z0: 0, c0: 0, x1: 0, z1: 0, c1: 0, h: 0.04 } }));
@@ -353,7 +354,12 @@ export function creerCorpsGardien(perso, pose) {
       const sg = L[i].sg, montre = U.nom === 'crie' && (U.c > 0) === (i === 0), g = lisse(a / 0.5);
       d.set(sg * mix(0.05, 0.3, g), mix(-0.92, 0.45, g), mix(0.35, 0.75, g)); n.set(-sg * mix(0.95, 0.3, g), mix(0, 0.2, g), mix(0.1, 0.9, g)); pole.set(sg * 0.75, -0.5, -0.6);
       if (U.nom === 'battu') { tmp.set(-sg * 0.45, -0.35, 0.8); pole2.set(-sg * 0.9, 0, -0.1); B.set(sg * 0.95, 0.05, -0.45); } // (les mains sur les hanches, les coudes dehors)
-      else if (U.nom === 'tete') { tmp.set(-sg * 0.75, 0.35, -0.5); pole2.set(-sg * 0.6, -0.75, -0.1); B.set(sg * 0.95, 0.15, 0.1); }
+      else if (U.nom === 'tete') {
+        // (24/12 : posées sur le crâne, où qu'il aille et quelle que soit sa taille ; à une place fixe du corps, elles étaient tombées sur son cou avec le nouveau corps)
+        pose.orienter(P.hl, P.ht, P.hr, qB); pose.lieu('head', H);
+        lieuT.set(sg * 0.06, 0.236, -0.015).multiplyScalar(tailleTete(crane)).applyQuaternion(qB).add(H).lerp(mains[i], 1 - w);
+        tmp.set(-sg * 0.78, 0.12, -0.42).applyQuaternion(qB); pole2.set(-sg * 0.34, -0.93, 0.15).applyQuaternion(qB); B.set(sg * 0.95, -0.1, 0.25);
+      }
       else if (U.nom === 'bravo') { tmp.set(-sg * 0.1, 0.98, 0.1); pole2.set(-sg * 0.35, 0, 0.9); B.set(sg * 0.95, -0.1, 0.1); }
       else if (U.nom === 'tape') { tmp.set(-sg * 0.1, 0.75, 0.6); pole2.set(-sg, 0, 0.1); B.set(sg * 0.85, -0.5, -0.2); }
       else if (U.nom === 'mur') {
@@ -364,7 +370,7 @@ export function creerCorpsGardien(perso, pose) {
       else if (montre) { tmp.set(sg * 0.6, 0.12, 0.8); pole2.set(-sg * 0.2, -1, 0); B.set(sg * 0.4, -0.85, -0.2); }
       else { tmp.set(-sg * 0.2, 0.75, 0.6); pole2.set(-sg * 0.8, -0.1, -0.5); B.set(sg * 0.6, -0.8, -0.3); }
       d.lerp(tmp, w); n.lerp(pole2, w); pole.lerp(B, w);
-      poserMain(i, mains[i]);
+      poserMain(i, U.nom === 'tete' ? lieuT : mains[i]);
       doigts?.vers(i, mix(-0.55 * a, U.N.ferme[i] ?? 0, w) + (montre ? 0.9 * w : 0), montre ? w : 0, K1.dt);
     }
   }
