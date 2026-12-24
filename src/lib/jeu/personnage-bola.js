@@ -151,9 +151,10 @@ function justesse(forme, f) {
 /** (24/12) L'œil de chacun, mesuré sur sa photo (portrait : largeur, ouverture, pente) : la grille de la photo est trop large pour lui. */
 function fendre(M) {
   if (!M) return null; const v = (i, a) => Math.max(-a, Math.min(a, M[MESURES.indexOf(i)] ?? 0)) / 1000 * D, plein = (e, plus, moins) => e * (e > 0 ? plus : moins), L = plein(v('oeilL', 16), 1.4, 0.9), O = plein(v('oeilO', 18), 1.05, 0.75) + 0.0006, T = 1.8 * v('oeilT', 12); // (jamais endormi : on ferme moins qu'on n'ouvre)
+  const avance = 0.0004 + 1.3 * Math.max(0, -O) + 1.1 * Math.max(0, -L) + 0.4 * Math.abs(T); // un œil plus petit : ses paupières passent devant le globe, qui les perçait au coin
   return (p) => {
     const X = Math.abs(p[0]), k = (1 - lisse(Math.hypot((X - 0.0338) / 0.026, (p[1] - 0.0985) / 0.0165), 0.42, 1)) * lisse(p[2], 0.050, 0.070); if (!k) return;
-    const x = X - 0.0338, y = p[1] - 0.0985; p[0] = Math.sign(p[0]) * (X + x * (L / 0.0165) * k); p[1] += (y * (O / 0.0062) + x * (T / 0.0165)) * k; };
+    const x = X - 0.0338, y = p[1] - 0.0985; p[0] = Math.sign(p[0]) * (X + x * (L / 0.0165) * k); p[1] += (y * (O / 0.0062) + x * (T / 0.0165)) * k; p[2] += avance * k; };
 }
 function traits(A, globe = false) {
   const f = traitsPoses(A, globe); if (!A.photo || globe) return f; const juste = justesse(A.photo.forme, traitsPoses(A, false, true)), oeil = fendre(A.portrait);
