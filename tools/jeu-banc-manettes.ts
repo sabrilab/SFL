@@ -34,6 +34,7 @@ import * as Tac from '../src/lib/jeu/entrees/tactile.js';
 import * as Eco from '../src/lib/jeu/sim/ecole.js';
 import * as Cad from '../src/lib/jeu/entrees/cadre.js';
 import * as Cst from '../src/lib/jeu/sim/constantes.js';
+import { MUR } from '../src/lib/jeu/sim/mur.js';
 import fs from 'node:fs';
 import path from 'node:path';
 
@@ -305,12 +306,12 @@ function deuxManettes(graine: number) {
   let bons = 0, cas = 0; const dit: string[] = [];
   for (const e of [0, 1]) for (const bx of [-3.2, 0, 3.2]) {
     const m: Any = creerMonde({ graine: 5 + cas, humains: [e === 0, e === 1], aides: [0.5, 0.5] }); demarrer(m, { intro: false });
-    const cmd = creerCommande(), P = pad(), zb = butDe(1 - e), z = zb - 8.4 * sens(e), b = m.balle, autre = m.joueurs.find((q: Any) => q.e !== e && !q.gardien); cas++;
+    const cmd = creerCommande(), P = pad(), zb = butDe(1 - e), z = zb - (cas % 2 ? 11 : 8) * sens(e), b = m.balle, autre = m.joueurs.find((q: Any) => q.e !== e && !q.gardien); cas++;
     b.possesseur = b.dernier = autre.i; m.avantage = { e, x: bx, z, t0: m.t - 9, victime: m.joueurs.find((q: Any) => q.e === e && !q.gardien).i, fautif: null };
     const L = Math.hypot(bx, zb - z), f = { x: -bx / L, z: (zb - z) / L }, droite = Math.sign(versTerrain(f, 1, 0).x), bord = BUT_DL - 0.35, vue: number[] = []; let t = 0, pret = -1, tot = NaN;
     for (let i = 0; i < 1500 && vue.length < 4; i++) {
       const A = m.arret; if (A?.pret != null && pret < 0) pret = i;
-      if (A && m.mur && Number.isNaN(tot) && A.age > 0.9) tot = Math.abs(A.visee - m.mur.cote * bord); // (tenu pendant qu'on courait : la visée n'a pas bougé)
+      if (A && m.mur && Number.isNaN(tot) && A.age > 0.9) tot = Math.abs(A.visee - (m.mur.D < MUR.pres ? -1 : 1) * m.mur.cote * bord); // (tenu pendant qu'on courait : la visée n'a pas bougé ; de près, elle commence du côté ouvert)
       const n = pret < 0 ? -1 : i - pret; P.ax[0] = !A || A.age < 1 ? -droite * Math.sign(m.mur?.cote ?? 1) : n < 10 ? 0 : n < 80 ? 1 : n < 100 ? 0 : n < 103 ? -1 : n < 120 ? 0 : n < 200 ? -1 : 0;
       if (n === 78 || n === 98 || n === 118 || n === 198) vue.push(A?.visee ?? NaN);
       lireManette(cmd, P, t, m, e, (sx: number, sy: number) => versTerrain(f, sx, sy)); for (let k = 0; k < 2; k++) { pas(m, [e === 0 ? intentionDe(cmd) : null, e === 1 ? intentionDe(cmd) : null]); m.evts.length = 0; } t += 1 / 60;

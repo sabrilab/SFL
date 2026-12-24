@@ -42,7 +42,7 @@ import { FICHES, choisirPrise, corpsPrise, PORTEE_PRISE, recalerPrise, suitePris
 import { choisirAir, TEMPS_AIR, tracerAir } from './aeriens.js';
 import { parDessus, quiVise, servicePasse } from './vision.js';
 import { donner } from './appels.js';
-import { aLaLigne, hauteurParDessus, parLeMur, viserMur } from './mur.js';
+import { aLaLigne, hauteurMur, hauteurParDessus, parLeMur, viserMur } from './mur.js';
 import { choisirReprise, estTete, finitAuSol, recalerReprise, rejoindreVol, REPRISES, tracerReprise, volDe } from './reprises.js';
 
 export { balleApres, hauteurApres };
@@ -880,6 +880,9 @@ export function peutControler(m, j, contact = false, haut = 2) {
   if (b.dernier != null && m.joueurs[b.dernier].e !== j.e && m.t - b.dernierT < 0.25) return false;
   if (pos && pos !== j && pos.e === j.e && hypot(pos.p.x - b.p.x, pos.p.z - b.p.z) < 1.2) return false;
   if (b.p.y > haut) return false;
+  // (24/12) en l'air, dans le mur d'un coup franc : elle passe sous ses pieds ou elle le heurte (contacts.js), il ne la prend pas. Une fois sur
+  // trois, la frappe au ras du sol lui restait dans le pied, trente centimètres plus bas
+  if (m.mur?.t0 != null && hauteurMur(m, j) > 0.05) return false;
   // (bola-app#26, lot 2) il a demandé une reprise : la balle aérienne se frappe, elle ne se contrôle pas
   if (j.demande && b.p.y > 0.35 && !contact) return false;
   // (après un coup franc, les adversaires ne la touchent pas tant qu'elle n'est pas jouée)

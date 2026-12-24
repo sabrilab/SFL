@@ -805,14 +805,15 @@ d'une balle arrêtée se trompait de partenaire une fois sur deux.
 
 - **Le mur** (`sim/mur.js`, l'en-tête fait référence ; `m.mur`) : à moins de 13,5 m d'un but qu'on voit un peu, deux joueurs se mettent épaule contre
   épaule sur la ligne du premier poteau, le gardien prend l'autre côté. Prêt en 3,2 s, le tireur attend. Ils sautent quand la frappe part
-  par-dessus (6 fois sur 10 au plus), et une balle au ras du sol passe alors dessous. Derrière une épaule, le gardien lit la balle plus tard (`cacheMur`,
-  0,26 s au plus). Un joueur tenu par un humain n'y va jamais.
+  par-dessus (6 fois sur 10 au plus), et une balle au ras du sol passe alors dessous ; en l'air, aucun ne la prend (`peutControler`). Derrière une épaule, le gardien lit la balle plus tard (`cacheMur`,
+  0,26 s au plus de près, 0,12 de loin, où il se tient plus au milieu : `MUR.gardien`, `recule`). Un joueur tenu par un humain n'y va jamais.
 - **Les autres** (`placerDefense`, `placerAttaque`) : chacun son homme, sur coup franc comme sur touche ; ils s'évitent en chemin (`eviter(…, true)`,
   `leverLePied`) et échangent leurs places au lieu de se croiser.
 - **La frappe** (`parLeMur`, `viserMur`, `lancer` dans gestes.js) : par-dessus avec un effet qui la rabat sous la barre, de l'autre côté du mur, ou dessous
   (jauge courte). Du pied qui l'enroule vers le premier poteau : du droit si le mur est à sa gauche, du gauche s'il est à sa droite (`A.c`, `choisirTir`, `seul`).
 - **Le viseur** (`sim/arrets.js`, `VISEUR` ; `A.visee`, `A.vue`) : le stick le pousse le long du but, il reste où on le lâche. Bouton Tir tenu : la jauge ;
-  court, dessous ; plus long, dessus. La course de la balle se dessine en pointillés (`rendu/visee.js`), calculée par le tir lui-même (`apercuTir`).
+  court, dessous ; plus long, dessus. Il part de la lucarne que le mur cache ; à moins de 9,5 m, de l'autre côté (`MUR.pres`) : si près, la
+  balle doit monter trop raide pour passer le mur, le gardien la cueille. La course de la balle se dessine en pointillés (`rendu/visee.js`), calculée par le tir lui-même (`apercuTir`).
 - **La caméra** (`rendu/camera.js`, `placerCoupFranc`, `cameraCoupFranc` ; `vueTireur` de sim/mur.js) : derrière le tireur, la balle, les deux poteaux et lui dans
   l'image, du téléphone debout à l'ordinateur. Le stick y vise le partenaire qu'on voit dans cette direction de l'image (`quiMontre`, sim/vision.js), pas
   celui du plan du terrain : une caméra basse écrase les distances.
@@ -822,7 +823,8 @@ d'une balle arrêtée se trompait de partenaire une fois sur deux.
   Près de la ligne de fond, l'effet s'efface et la balle passe au ras du poteau au lieu de taper dedans. Tendue, enroulée ou de l'extérieur, de 6 à
   9 m, jusqu'à 76° de l'axe : à 11 cm près, 104 dedans sur 104 (en ligne avant : souvent plus de 3 m à côté).
 - **Un toucher très court** (`entrees/tactile.js`, `tenir`) : posé et levé en moins de 60 ms, il était perdu sur Passe, Profondeur, Centre ; il part.
-- **Mesuré** : un coup franc bien visé entre une fois sur trois, 97 % cadrés ; entre joueurs de l'ordinateur, 3,1 buts par match (2,9 avant).
+- **Mesuré** : un appui bref sur Tir, sans viser, entre une fois sur quatre, de près comme de loin ; bien chargé, de 11 à 13 m, 38 fois sur 100. (Le 24/12 à
+  18 h 29, de loin, 66 fois sur 100, et jamais de près.) Entre joueurs de l'ordinateur, 3,1 buts par match (2,9 avant).
 - **Les bancs** : `tools/jeu-banc-defense.ts` (le mur), `tools/jeu-banc-passes.ts` (la flèche creuse, où passe une frappe), `tools/jeu-banc.ts --partie=reste` (la
   caméra), `tools/jeu-banc-manettes.ts` (le toucher court). À l'écran : `_test.scenario('coupFrancMur')`, `'coupFrancVise'`.
 

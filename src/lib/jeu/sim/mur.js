@@ -35,8 +35,10 @@ export const MUR = {
   saute: [0.6, 0.3],                   // ils sautent : tant de fois quand elle part par-dessus, moins souvent quand il la frappe au ras du sol (ils lisent son corps)
   saut: { avant: 0.26, plie: 0.26, vol: 0.52, h: 0.33, decale: 0.035 }, // la jambe du tireur part, tant de secondes avant la balle ; ils plient, ils volent (s), haut de tant (m) ; le second, un rien après
   tient: [0.4, 0.2],                   // la balle partie, ils restent là encore (s) ; s'ils ont sauté, jusqu'à tant après être retombés
-  gardien: [0.55, 0.75],               // le gardien : du côté ouvert, à tant de l'axe du but ; devant sa ligne (m)
-  cache: [0.26, 0.42, 0.2],            // la balle part derrière une épaule : il la lit jusqu'à tant plus tard (s) ; à moins de tant de sa ligne de vue (m), sur tant (m)
+  gardien: [0.55, 0.28, 0.75],         // le gardien : du côté ouvert, à tant de l'axe du but, de près et de loin ; devant sa ligne (m)
+  cache: [0.26, 0.12, 0.42, 0.2],      // la balle part derrière une épaule : il la lit jusqu'à tant plus tard (s), de près et de loin ; à moins de tant de sa ligne de vue (m), sur tant (m)
+  recule: [8.5, 12],                   // « de près », « de loin » : la balle à ces distances du but (m)
+  pres: 9.5,                           // de plus près (m), sans rien viser, l'autre côté du mur : par-dessus, elle doit monter si raide qu'il la cueille
   large: [0.9, 7, 6],                  // il marque de plus loin (m) quand le sien est à plus de tant de son but (m), peu à peu sur tant (m)
   devant: 0.55,                        // celui qui n'a personne à prendre : à tant de plus que la distance réglementaire, entre la balle et le but (m)
   rebond: [2.9, 4.2, 1.9, 2.2],         // au second poteau : à tant de l'axe et de la ligne (m), puis, quand le tireur s'élance, à tant
@@ -49,7 +51,7 @@ export const MUR = {
   // la caméra, derrière le tireur (rendu/camera.js) : à tant de la balle, au moins pres si le terrain l'en empêche ; sa hauteur ; tournée autour d'elle d'au plus tant
   // (rad) pour rester sur le terrain, à moins de bords de l'axe et du milieu (m)
   vue: { d: 7.6, pres: 4.6, h: 2.45, tourne: 1.1, bords: [9.3, 14.6] },
-  tir: { ose: [1.35, 0.06], dessus: 0.6, autour: 0.15 }, // l'ordinateur : il tire plus souvent de près (a - b * distance) ; par-dessus, de l'autre côté, sinon dessous
+  tir: { ose: [1.35, 0.06], dessus: [0.15, 0.72], autour: [0.6, 0.12], entre: [8, 10.5] }, // l'ordinateur : il tire plus souvent de près (a - b * distance) ; par-dessus, de l'autre côté (de près, de loin, entre ces distances), sinon dessous
 };
 /**
  * D'où on voit un coup franc devant un mur. (bx, bz) : la balle ; zb : la ligne de but ; cote (1 : le tireur est à droite de la balle, vu d'elle ; -1 : à gauche).
@@ -255,9 +257,11 @@ export function murEnPlace(m) {
   return true;
 }
 
+/** 0 : la balle est près du but ; 1 : loin. De loin, elle a le temps de retomber vite sous la barre : le gardien se tient plus au milieu, et la voit plus tôt. */
+const deLoin = (W) => clamp((W.D - MUR.recule[0]) / (MUR.recule[1] - MUR.recule[0]), 0, 1);
 /** Le gardien, derrière un mur : du côté qu'il ne couvre pas, un pas devant sa ligne. */
 export function placerGardienMur(m, k) {
-  const it = k.int, W = m.mur, zb = butDe(k.e), x = -W.cote * MUR.gardien[0], z = zb - Math.sign(zb) * MUR.gardien[1], dx = x - k.p.x, dz = z - k.p.z, d = hypot(dx, dz);
+  const it = k.int, W = m.mur, zb = butDe(k.e), G = MUR.gardien, x = -W.cote * (G[0] + (G[1] - G[0]) * deLoin(W)), z = zb - Math.sign(zb) * G[2], dx = x - k.p.x, dz = z - k.p.z, d = hypot(dx, dz);
   it.dx = 0; it.dz = 0; it.allure = 0; it.sprint = 0;
   if (d > 0.14) { it.dx = dx / d; it.dz = dz / d; it.allure = clamp(d / 1.5, 0.2, 1); }
 }
@@ -271,8 +275,8 @@ export function cacheMur(m, k) {
   if (!W) return 0;
   const dx = W.x - k.p.x, dz = W.z - k.p.z, L = hypot(dx, dz) || 1;
   let c = 0;
-  for (const i of W.hommes) { const o = m.joueurs[i], l = Math.abs((o.p.x - k.p.x) * dz - (o.p.z - k.p.z) * dx) / L; c = Math.max(c, clamp((MUR.cache[1] - l) / MUR.cache[2], 0, 1)); }
-  return MUR.cache[0] * c;
+  for (const i of W.hommes) { const o = m.joueurs[i], l = Math.abs((o.p.x - k.p.x) * dz - (o.p.z - k.p.z) * dx) / L; c = Math.max(c, clamp((MUR.cache[2] - l) / MUR.cache[3], 0, 1)); }
+  return (MUR.cache[0] + (MUR.cache[1] - MUR.cache[0]) * deLoin(W)) * c;
 }
 
 /** De combien les pieds d'un homme du mur sont au-dessus de l'herbe, maintenant (m). */

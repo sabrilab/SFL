@@ -769,15 +769,16 @@ export function jouerArret(m, j, A) {
   return true;
 }
 /**
- * (24/12) Un coup franc, un mur devant lui (sim/mur.js) : plus il est près, plus il tire. Par-dessus, dans la lucarne que le mur cache ; de
- * l'autre côté, enroulée, où attend le gardien ; ou au ras du sol, dessous, s'il saute. Faux : il la joue.
+ * (24/12) Un coup franc, un mur devant lui (sim/mur.js) : plus il est près, plus il tire. Par-dessus, dans la lucarne que le mur cache, de loin
+ * surtout ; de l'autre côté, où attend le gardien, de près surtout ; ou au ras du sol, dessous, s'il saute. Faux : il la joue.
  */
 function tirerCoupFranc(m, it) {
-  const W = m.mur, rng = m.rng.ia, u = rng.u(), v = rng.u(), c = W.cote, T = MUR.tir;
+  const W = m.mur, rng = m.rng.ia, u = rng.u(), v = rng.u(), c = W.cote, T = MUR.tir, k = clamp((W.D - T.entre[0]) / (T.entre[1] - T.entre[0]), 0, 1);
+  const dessus = T.dessus[0] + (T.dessus[1] - T.dessus[0]) * k, autour = T.autour[0] + (T.autour[1] - T.autour[0]) * k;
   if (rng.u() > clamp(T.ose[0] - T.ose[1] * W.D, 0.3, 0.9)) return false;
   let a;
-  if (u < T.dessus) a = { type: 'finesse', p: 0.55, x: c * (BUT_DL - 0.28 - 0.45 * v), y: 1.15 + 0.42 * rng.u() };
-  else if (u < T.dessus + T.autour) a = { type: 'frappe', p: 0.5 + 0.3 * v, x: -c * (BUT_DL - 0.24 - 0.3 * rng.u()), y: 0.3 + 1.1 * rng.u() };
+  if (u < dessus) a = { type: 'finesse', p: 0.55, x: c * (BUT_DL - 0.28 - 0.45 * v), y: 1.15 + 0.42 * rng.u() };
+  else if (u < dessus + autour) a = { type: 'frappe', p: 0.5 + 0.3 * v, x: -c * (BUT_DL - 0.24 - 0.3 * rng.u()), y: 0.3 + 1.1 * rng.u() };
   else a = { type: 'frappe', ras: true, p: 0.6 + 0.3 * v, x: c * (0.35 + 0.8 * rng.u()), y: 0.15 };
   it.action = a;
   compter(m, a.ras ? 'coupFrancDessous' : a.x * c > 0 ? 'coupFrancDessus' : 'coupFrancAutour');
