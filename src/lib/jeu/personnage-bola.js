@@ -136,11 +136,11 @@ function galber(p) {
     const derriere = lisse(-0.015 - Z, 0, 0.018) * (1 - lisse(-0.017 - Z, 0.006, 0.066)) * lisse(Y, -0.075, -0.010) * (1 - lisse(Y, 0.016, 0.046)) * cote; // (24/12, passe 16, vu de profil) la branche de la mâchoire, sous l'oreille : le cou passe derrière elle
     const l2 = lisse(Z, -0.026, -0.006) * (1 - lisse(Z, 0.040, 0.066)) * cote, arcade = Math.exp(-(((Y - 0.0735) / 0.0085) ** 2)) * l2, creux = Math.exp(-(((Y - 0.0440) / 0.0170) ** 2)) * l2, tempeC = Math.exp(-(((Y - 0.1130) / 0.0190) ** 2)) * lisse(Z, -0.012, 0.012) * (1 - lisse(Z, 0.045, 0.066)) * cote;
     const fin = 0.12 * Math.max(0, X - 0.030) * lisse(0.016 - Y, 0, 0.040) * lisse(Z, -0.012, 0.014); // (vers le menton, elle s'affine sans coin)
-    p[0] += s * (0.0028 * bord - 0.0044 * derriere - fin - 0.0072 * sous - 0.0018 * sillon + 0.0018 * arcade - 0.0020 * creux - 0.0020 * tempeC); }
+    p[0] += s * (0.0018 * bord - 0.0044 * derriere - fin - 0.0072 * sous - 0.0018 * sillon + 0.0018 * arcade - 0.0020 * creux - 0.0020 * tempeC); }
   // (24/12, passe 15, de face) le menton large et plat de ses images, à la place d'un coin
   { const k = lisse(0.010 - Y, 0, 0.022) * lisse(Y, -0.062, -0.040) * lisse(Z, 0.030, 0.062); p[0] *= 1 + 0.15 * k * (1 - lisse(X, 0.026, 0.050)); }
   // (24/12, passe 16) la mâchoire carrée de ses images : le bas du visage presque aussi large que la joue, l'angle sous l'oreille bien posé
-  p[0] += s * 0.0038 * Math.exp(-(((Y - 0.022) / 0.034) ** 2)) * lisse(Z, -0.050, -0.012) * (1 - lisse(Z, 0.052, 0.076)) * lisse(X, 0.018, 0.042);
+  p[0] += s * 0.0038 * Math.exp(-(((Y - 0.022) / 0.034) ** 2)) * lisse(Z, -0.030, -0.006) * (1 - lisse(Z, 0.052, 0.076)) * lisse(X, 0.018, 0.042);
   // l'arcade avance au-dessus de l'œil, l'orbite se creuse à côté du nez : le regard a une ombre à lui, comme sur ses images
   { const f = lisse(Z, 0.040, 0.062), arc = Math.exp(-(((Y - 0.1010 + 0.10 * Math.max(0, X - 0.034)) / 0.0085) ** 2)) * lisse(X, 0.004, 0.016) * (1 - lisse(X, 0.046, 0.062)) * f, coin = Math.exp(-(((X - 0.0165) / 0.0065) ** 2) - ((Y - 0.0880) / 0.0085) ** 2) * f;
     p[2] += 0.0034 * arc - 0.0030 * coin; }
@@ -203,6 +203,7 @@ function traitsPoses(A, globe = false, nu = false) {
       const X = Math.abs(p[0]), av = lisse(p[2], 0.050, 0.075), coin = Math.exp(-(((X - 0.0290) / 0.0125) ** 2 + ((p[1] - 0.0255) / 0.0115) ** 2)) * av, o = Math.exp(-(((X - 0.0338) / 0.020) ** 2 + ((p[1] - 0.0985) / 0.012) ** 2)) * av;
       sculpter(p, nez); { const k = lisse(-0.014 - p[1], 0, 0.034) * lisse(p[1], -0.120, -0.070) * lisse(0.030 - p[2], -0.03, 0.02); p[0] *= 1 - 0.02 * k; } // le cou plus fin que la mâchoire
       galber(p);
+      if (touffe) p[0] *= 1 - (A.photo.longue ? 0.26 : 0.17) * lisse(-0.012 - p[1], 0, 0.046) * lisse(p[2], 0.018, 0.056); // (24/12, passe 16) la barbe finit en rond, plus en carré
       // (24/12, à côté de ses images) un sourire léger qui remonte la joue, l'œil plus grand, le nez plus fin, le front moins haut
       const jo = Math.exp(-(((X - 0.044) / 0.016) ** 2 + ((p[1] - 0.056) / 0.014) ** 2)) * av, nz = Math.exp(-((X / 0.026) ** 4 + ((p[1] - 0.058) / 0.026) ** 2)) * av;
       const cote = 1 + 0.18 * air.biais * Math.abs(air.biais) * lisse(X, 0, 0.012) * Math.sign(p[0]), ri = (1 + 0.60 * air.sourire) * cote, tete = Math.exp(-(((X - 0.016) / 0.013) ** 2 + ((p[1] - 0.115) / 0.013) ** 2)) * av, queue = Math.exp(-(((X - 0.045) / 0.015) ** 2 + ((p[1] - 0.118) / 0.013) ** 2)) * av;
