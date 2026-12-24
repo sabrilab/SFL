@@ -176,7 +176,7 @@ function corpsSansTete(o, sansCou = false) {
 
 // (22/12) les mains : les clips n'animent pas les doigts, qui restaient raides, la main à plat, dans tout le jeu. Ils
 // prennent une fois pour toutes la main détendue de celui qui court, à demi fermée (degrés de flexion des trois phalanges)
-const DOIGTS = { index: [12, 26, 14], middle: [20, 34, 18], ring: [27, 40, 20], pinky: [32, 42, 20], thumb: [4, 8, 12] };
+const DOIGTS = { index: [9, 22, 12], middle: [14, 28, 15], ring: [19, 34, 17], pinky: [23, 37, 18], thumb: [4, 8, 12] };
 /** Plie les doigts du squelette, à la part donnée (1 : la main détendue ; moins : plus ouverte, le gardien). */
 function plierDoigts(rig, part = 1) {
   const d = new THREE.Vector3(), axe = new THREE.Vector3(), q = new THREE.Quaternion();
