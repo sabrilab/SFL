@@ -271,6 +271,11 @@ function peigne(air) {
     p[2] += dessus * 0.0030 * Math.sin(70 * x + b);
   };
 }
+/** (24/12, vu de dos) La nuque de la sculpture avait deux rigoles au-dessus du col : elle est polie une fois pour toutes. */
+function nuqueLisse(g) {
+  if (!g.userData.nuque) { g.userData.nuque = true; polir(g, (x, y, z) => { const Y = (y - HAUT) / ECHELLE, Z = (z - AVANT) / ECHELLE; return lisse(0.020 - Y, 0, 0.040) * lisse(-0.004 - Z, 0, 0.026); }, 30, 8); }
+  return g;
+}
 /** (24/12) Des joues et un front lisses : la lumière y glisse d'un seul plan, sans accrocher les petites bosses. Le nez, la bouche, l'œil et la mâchoire gardent leur relief. */
 function joueLisse(g) {
   const N = g.attributes.normal, R = g.attributes.aRepos, ix = g.index?.array; if (!R || !ix) return g;
@@ -321,7 +326,7 @@ export function teteBola(base, A) {
       return poser(libre && air.biais > 0 ? miroir(g) : g, coiffe(g, A.photo.haut, t, A.cheveux === 'long', libre ? peigne(air) : null));
     };
     return {
-      tete: joueLisse(poser(base.tete, ourler(t))), yeux,
+      tete: joueLisse(poser(nuqueLisse(base.tete), ourler(t))), yeux,
       poils: souder([sourcils, poser(base.cils), ...(base[A.cheveux] && A.cheveux !== 'rase' ? [coupe()] : []), ...((!A.photo || A.photo.autreBarbe) && VOLUMES.has(A.barbe) ? [barbu(poser(base[A.barbe], (p) => { rentrerBarbe(p); t(p); }))] : [])]),
       ...(A.lunettes !== 'aucune' && base['lunettes-' + A.lunettes] ? { lunettes: poser(base['lunettes-' + A.lunettes]) } : {}),
     };
