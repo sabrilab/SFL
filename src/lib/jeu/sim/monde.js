@@ -57,6 +57,7 @@ import { pasCorpsACorps, desequilibrer, demeler, balleCorps, preparerContres } f
 import { demanderTacle, pasTacle } from './tacles.js';
 import { pasContre, pasContres } from './contre.js';
 import { pasGardien, pasCorpsGardien, contactGardien, tenirBalle, donnerAuGardien, placeGardien } from './gardien.js';
+import { arreterJeu, surSaLancee } from './lancee.js';
 import { pasIA, intentionVide, conduire, aller, contourner, eviter, auDevant, jouerArret, placeSortie, presseurDe } from './ia.js';
 import { ouvrirArret, placeArret, placerCorner, placerGardienCorner, placerTireur, placesCorner, viserArret } from './arrets.js';
 import { fermerMur, murEnPlace, murEnRoute, pasMur, placerAttaque, placerDefense, placerGardienMur } from './mur.js';
@@ -879,7 +880,8 @@ function horsJeu(m) {
 
 /**
  * (15/12, « trop de sorties de terrain ») Balle au pied, le porteur longe la ligne au lieu de la franchir (le porteur humain qui a les
- * aides, et l'IA). Devant le but, rien : on entre dans le but balle au pied.
+ * aides, et l'IA). Devant le but d'en face, rien : on y entre balle au pied. Devant le sien, c'est une ligne comme les autres (25/12 : lancé
+ * vers lui, il finissait dans son propre filet, la balle avec lui ou laissée sur la ligne).
  * (24/12 : la part de son intention qui sort du terrain ne s'effaçait qu'à 90 cm de la ligne ; lancé, il l'avait déjà franchie, et la balle,
  * un mètre devant lui, avant lui : 38 courses sur 48) Il la voit venir : vers elle, il ne va jamais plus vite que ce qu'il sait freiner
  * (JEU.regul.ligne : à quelle distance il s'arrête, sa balle devant lui, et ce qu'il y met, m/s²) ; sa course se couche le long, et il y
@@ -890,7 +892,7 @@ function longerLigne(j) {
   if (!((it.allure ?? 0) > 0.05) || vt < 0.1 || !(it.dx || it.dz)) return;
   const [garde, a] = JEU.regul.ligne, sx = Math.sign(j.p.x), sz = Math.sign(j.p.z), n0 = hypot(it.dx, it.dz), ux = it.dx / n0, uz = it.dz / n0;
   const auPlus = (reste) => Math.min(1, Math.sqrt(2 * a * Math.max(0, reste - garde)) / vt);
-  const mx = auPlus(TERRAIN.l / 2 - Math.abs(j.p.x)), mz = Math.abs(j.p.x) > BUT_DL ? auPlus(LB - Math.abs(j.p.z)) : 1;
+  const mx = auPlus(TERRAIN.l / 2 - Math.abs(j.p.x)), mz = Math.abs(j.p.x) > BUT_DL || sz === Math.sign(butDe(j.e)) ? auPlus(LB - Math.abs(j.p.z)) : 1;
   let ix = ux, iz = uz;
   const dx = ux * sx > mx, dz = uz * sz > mz;
   if (!dx && !dz) return;
@@ -1297,7 +1299,7 @@ function avancerMonde(m, entrees) {
     for (const j of m.joueurs) { intentionVide(j.int); j.int.regard = b.p; }
     pasFete(m); // (23/12) le buteur court, les autres le rejoignent ou repartent
     pasFinal(m); // (et, le match fini, ils se retrouvent : sim/final.js)
-    for (const j of m.joueurs) pasMort(m, j);
+    for (const j of m.joueurs) { surSaLancee(m, j); pasMort(m, j); }
     // (pendant le ralenti du but et la fin, les corps se démêlent aussi : personne ne se fond dans un autre)
     demeler(m);
     for (const j of m.joueurs) borner(j);
@@ -1604,7 +1606,7 @@ function but(m, e) {
   // (25/12) déviée par le gardien ou par un défenseur, elle reste à celui qui l'a frappée (elle allait à la pointe, qui fêtait le but d'un autre)
   const tireur = d && d.e === e ? d : m.joueurs[m.aTouche[e]] ?? m.joueurs.find((j) => j.e === e && j.role === 'A');
   m.buteur = m.marque[e] = tireur.i; m.butEquipe = e; m.fetee = false; m.attente = 0;
-  m.phase = 'but'; m.phaseT = ouvrirFete(m, tireur) ? FETE.max : JEU.butPause; // (dans la rue, le geste sur place d'avant)
+  arreterJeu(m); m.phase = 'but'; m.phaseT = ouvrirFete(m, tireur) ? FETE.max : JEU.butPause; // (dans la rue, le geste sur place d'avant)
   b.tir = null; b.recepteur = null; b.possesseur = null;
   m.avantage = null; m.ecart = null;
   m.ev('but', { e, j: tireur.i });
@@ -1615,7 +1617,7 @@ const placeEngagement = (m, j) => (DISPOSITIFS[m.tactique?.[j.e]?.dispositif] ??
 
 /** (22/12) La mi-temps : le jeu s'arrête, chacun souffle et regagne sa place en marchant ; les Blancs engagent la seconde. */
 function commencerMiTemps(m) {
-  m.phase = 'mitemps'; m.phaseT = 0; m.periode = 2; m.pret[0] = m.pret[1] = false; fermerCoupe(m);
+  arreterJeu(m); m.phase = 'mitemps'; m.phaseT = 0; m.periode = 2; m.pret[0] = m.pret[1] = false; fermerCoupe(m);
   m.avantage = null; m.arret = null; m.ecart = null; m.hors = null;
   for (const j of m.joueurs) { j.demande = null; j.file = j.apres = null; j.tp = null; j.prepa = null; j.pont = null; }
   m.balle.garde = null; m.balle.recepteur = null; m.balle.tir = null;
@@ -1631,14 +1633,14 @@ function pasMiTemps(m) {
   pasPause(m);
   for (const j of m.joueurs) {
     intentionVide(j.int);
-    if (dansPause(m, j)) { pasMarcheur(m, j); pasMort(m, j); continue; }
+    if (dansPause(m, j)) { pasMarcheur(m, j); surSaLancee(m, j); pasMort(m, j); continue; }
     if (!j.absent && !j.gardien && m.phaseT > 0.6) {
       const [x, f] = placeEngagement(m, j), px = j.e === 1 && j.role === 'A' ? 0 : (x * TERRAIN.l) / 18, pz = j.e === 1 && j.role === 'A' ? -sens(1) * 0.4 : sens(j.e) * f * LB;
       // (23/12 : pendant la scène, ils ont le temps, ils marchent)
       if (hypot(px - j.p.x, pz - j.p.z) > 0.4) aller(j, j.int, px, pz, P && !P.fini ? 1.7 : 2.6);
       j.int.souple = j.int.doux = true;
     }
-    j.int.regard = b.p; laisserPasser(m, j); pasMort(m, j);
+    j.int.regard = b.p; surSaLancee(m, j); laisserPasser(m, j); pasMort(m, j);
   }
   demeler(m);
   for (const j of m.joueurs) borner(j);
@@ -1651,7 +1653,7 @@ function pasMiTemps(m) {
 
 /** Le coup de sifflet final. (23/12) Chacun finit son geste, puis les gagnants fêtent et les battus encaissent (sim/final.js) ; dans la rue, sur place. */
 function fin(m) {
-  m.phase = 'fin'; fermerFete(m); fermerCoupe(m);
+  arreterJeu(m); m.phase = 'fin'; fermerFete(m); fermerCoupe(m);
   const gagne = m.score[0] > m.score[1] ? 0 : m.score[1] > m.score[0] ? 1 : -1, b = m.balle;
   m.avantage = null; m.arret = null; m.ecart = null; m.hors = null;
   for (const j of m.joueurs) { j.demande = null; j.file = j.apres = null; j.tp = null; j.prepa = null; j.pont = null; }

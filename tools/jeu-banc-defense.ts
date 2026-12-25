@@ -13,7 +13,9 @@
 //     le mur défait, ses hommes repartent en marchant, rien ne les écarte d'un coup ;
 //   · un but dévié par le gardien est à celui qui a frappé ;
 //   · (lot 34) à la touche et à la sortie de but aussi, l'image coupe et chacun est à sa place : la balle ne saute plus d'un endroit à l'autre,
-//     et la première passe arrive.
+//     et la première passe arrive ;
+//   · (lot 35) lancé vers son propre but, la balle au pied ou reçue en l'air, il ne la met pas dans son filet ; et devant une balle qui y roule
+//     toute seule, le dernier homme la sort.
 //
 //   npx tsx tools/jeu-banc-defense.ts                 environ 60 s
 //   npx tsx tools/jeu-banc-defense.ts --graines=1,2   les graines des matchs (1, 7 et 13 par défaut)
@@ -187,6 +189,40 @@ function coupsFrancs(graine: number, secondes: number, tenue: number | null, mon
     frappes.push(tireur); donnes.push(m.evts.find((x: Any) => x.type === 'but')?.j ?? -1);
   }
   verifier('Le but dévié', donnes.every((j, k) => j === frappes[k]), `frappé par ${frappes.join(', ')}, dévié par le gardien : donné à ${donnes.join(', ')}`);
+}
+
+// ── (lot 35) devant son propre but ──
+{
+  const pose = (j: Any, x: number, z: number, vx = 0, vz = 0) => { poser(j, x, z, Math.atan2(vx, vz || 0.001)); j.v.x = vx; j.v.z = vz; j.recup = 0; j.demande = j.tp = j.prepa = null; };
+  /** Les Noirs défendent z = +15, leur gardien est au sol ; tous les autres sont loin. al : le hasard de la scène. */
+  const seul = (graine: number, humain: boolean) => {
+    const m: Any = creerMonde({ graine: 700 + graine, humains: [humain, false], aides: [humain ? 1 : 0, 0] }), b = m.balle, J = m.joueurs; demarrer(m, { intro: false });
+    let h = graine * 7919 + 11; const al = (p: number, q: number) => { h = (h * 16807) % 2147483647; return p + (q - p) * (h / 2147483647); }; al(0, 1);
+    for (let i = 0; i < 60; i++) pas(m, [null, null]);
+    for (let k = 1; k < 5; k++) { pose(J[k], (k - 2) * 2.5, -(6 + k)); pose(J[5 + k], (k - 2) * 2.5, -(9 + k)); } pose(J[5], 0, -14.4); pose(J[0], al(0, 1) < 0.5 ? 2.7 : -2.7, 14.3); J[0].mode = 'sol'; J[0].recup = 3;
+    m.phase = 'jeu'; m.arret = m.hors = m.avantage = m.coupe = null; b.garde = b.tir = b.recepteur = b.possesseur = null; b.dernier = 9; b.dernierT = m.t - 0.4; b.w.x = b.w.y = b.w.z = 0; m.evts.length = 0;
+    return { m, b, al, D: J[3] };
+  };
+  const pied = { n: 0, buts: 0 }, air = { n: 0, buts: 0 }, libre = { n: 0, jambe: 0, buts: 0 };
+  for (let g = 1; g <= 40; g++) for (const haute of [false, true]) {
+    const { m, b, al, D } = seul(g, true), v = al(3.5, 6.5), x = al(-1, 1), z = haute ? al(9.5, 11.5) : al(8.5, 11), T = 0.45; pose(D, x, z, 0, v); m.controleFixe = [3, null];
+    if (haute) { const y = al(0.6, 1.75); b.p.x = x + al(-0.6, 0.6); b.p.y = al(0.8, 1.6); b.p.z = z - al(0.5, 3); b.v.x = (x - b.p.x) / T; b.v.z = (z + v * T - b.p.z) / T; b.v.y = (y - b.p.y + 4.905 * T * T) / T; }
+    else { b.possesseur = b.dernier = 3; b.p.x = x; b.p.y = 0.11; b.p.z = z + 0.6; b.v.x = b.v.y = 0; b.v.z = v; rouler(b); }
+    const it: Any = Object.assign(intentionVide(), { dx: 0, dz: 1, allure: 1, sprint: v > 5 ? 1 : 0 }), C = haute ? air : pied; let sienne = false;
+    // (une balle qui lui tape dans le dos en allant au but n'est pas un contrôle : on ne la compte pas)
+    let dos = false;
+    for (let i = 0; i < 200 && m.phase === 'jeu' && !m.hors && !dos; i++) { pas(m, [it, null]); if (b.dernier !== 3) { if (sienne) break; } else if (!sienne) { sienne = true; dos = haute && !m.evts.some((e: Any) => e.type === 'controle' && e.j === 3); } m.evts.length = 0; }
+    if (sienne && !dos) { C.n++; if (m.phase === 'but') C.buts++; }
+  }
+  for (let g = 1; g <= 40; g++) {
+    const { m, b, al, D } = seul(g, false), v = al(3, 9), x0 = al(-1.2, 1.2), xb = al(-1, 1), d = Math.min(9, v * al(1, 1.25)), l = H(xb - x0, d), ux = (xb - x0) / l, uz = d / l, av = l - al(0.8, 2), lat = al(0.3, 1.5) * (g % 2 ? 1 : -1);
+    pose(D, x0 + ux * av + uz * lat, 15 - d + uz * av - ux * lat); D.cap = Math.atan2(-ux * av - uz * lat, -uz * av + ux * lat);
+    b.p.x = x0; b.p.y = 0.11; b.p.z = 15 - d; b.v.x = ux * v; b.v.y = 0; b.v.z = uz * v; rouler(b); libre.n++; let jambe = false;
+    for (let i = 0; i < 260 && m.phase === 'jeu' && !m.hors; i++) { pas(m, [null, null]); if (m.evts.some((e: Any) => e.type === 'jette' && e.j === 3)) jambe = true; m.evts.length = 0; if (b.v.z < 0.3) break; }
+    if (jambe) libre.jambe++; if (m.phase === 'but') libre.buts++;
+  }
+  verifier('Devant son but', pied.n >= 36 && pied.buts === 0 && air.n >= 24 && air.buts <= 1, `lancé vers lui, stick poussé : ${pied.n} balles au pied, ${pied.buts} dans son filet ; ${air.n} reçues en l'air, ${air.buts}`);
+  verifier('Une balle qui y roule seule', libre.buts <= 1 && libre.jambe >= 2, `${libre.n} fois, un défenseur près de sa ligne : ${libre.buts} entre(nt), ${libre.jambe} sorties d'une jambe tendue`);
 }
 
 // ── (lot 33) la faute vue, l'image coupe : chacun est déjà à sa place, loin du but comme devant un mur ──

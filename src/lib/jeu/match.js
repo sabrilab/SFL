@@ -102,7 +102,8 @@ import { creerTactile, etatTactile, relacher } from './entrees/tactile.js';
 import { creerLecteur, oublierLecteur, lireGesteStick } from './entrees/geste-stick.js';
 import { garderSens, versEcran, versTerrain } from './entrees/cadre.js';
 import { ARBITRE_TELE, CADRES_FETE, CHECK_TELE, CORNER_TELE, COUPE_TELE, PAUSE_TELE, PLAN2, creerCameraTele, duelPresDuBut, majCameraTele, poserFoyer, quiSuivre, secondPlan, tailleBallon } from './rendu/camera.js';
-import { creerTampon, enregistrer, lireTampon, creerRalenti, armerRalenti, suivreRalenti, lancerRalenti, simGelee, passerRalenti, avancerRalenti, degagerPlans, dureeRalenti, cameraPlan, viderTampon } from './rendu/ralenti.js';
+import { creerTampon, enregistrer, lireTampon, lireQuelques, creerRalenti, armerRalenti, choisirPlans, suivreRalenti, lancerRalenti, simGelee, passerRalenti, avancerRalenti, dureeRalenti, viderTampon } from './rendu/ralenti.js';
+import { cameraPlan, fovPlan, retenirTir, decrireBut } from './rendu/ralenti-plans.js';
 import { creerOmbres, creerMarques, creerFilet } from './rendu/effets.js';
 import { creerMiettes } from './rendu/miettes.js';
 import { creerCorpsACorps } from './rendu/corps-a-corps.js';
@@ -731,10 +732,15 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, equ
   let ligne = null;
   const signaler = () => surEtat({ ...etat });
   let ralenti = 1, ralentiFin = 0;
+  // (25/12) le temps du but : lent quand la balle entre, puis il reprend sa vitesse en un quart de seconde. Avant : un tiers de la vitesse pendant une
+  // seconde, puis d'un coup, sur dix joueurs à l'arrêt. v : la part de la vitesse ; tient, rend : combien de temps, et en combien il la retrouve (s)
+  const TEMPS_BUT = { v: 0.36, tient: 0.38, rend: 0.24 };
+  let ralentiRend = 0;
   const cam = { pos: new THREE.Vector3(0, 8.5, 12), regard: new THREE.Vector3(0, 0, 0), buteur: null, recul: 0 };
   const tele = creerCameraTele();
   const entreeCam = { balle: { x: 0, y: 0, z: 0, vx: 0, vz: 0 }, celebre: null, zBut: null, large: false, fov: 60, aspect: 1, intro: true, duel: false, raccord: false };
-  const w = new THREE.Vector3();
+  const w = new THREE.Vector3(), wNom = new THREE.Vector3();
+  let nomTu = -9; // (25/12) quand (s) quelqu'un est passé devant le joueur dont on affiche le nom
   const qBalle = new THREE.Quaternion(), axeB = new THREE.Vector3();
   const bInterp = { x: 0, y: R, z: 0 }, choc = creerChoc();
   const trace = creerTrace(6); // (la course du ballon, pour les ralentis)
@@ -930,7 +936,7 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, equ
       figurants?.evenement(e, M); // (23/12) le public réagit : un but, une parade, un poteau, un petit pont, une faute
       arbitre?.evenement(e, M); // et l'arbitre siffle, montre de quel côté
       switch (e.type) {
-        case 'frappe': if (eqDe(e.j) != null) { fait.frappes[eqDe(e.j)]++; const J = M.joueurs[e.j], D = J.g?.donnees; dernierTir = { j: e.j, x: J.p.x, z: J.p.z, t: M.t, geste: D?.rep ? { t: 0, hb: D.hb, vient: D.hb + D.c * D.delta, c: D.c, sol: D.tombe != null } : null }; } miettes.frappe(M.t, M.balle.p, M.balle.v.x, M.balle.v.z, pl.pelouse?.hauteur ?? 0.036); secouer(eqDe(e.j), EFFETS.frappe(e.p ?? 0.5), 18); break;
+        case 'frappe': if (eqDe(e.j) != null) { fait.frappes[eqDe(e.j)]++; dernierTir = retenirTir(M, e.j); } miettes.frappe(M.t, M.balle.p, M.balle.v.x, M.balle.v.z, pl.pelouse?.hauteur ?? 0.036); secouer(eqDe(e.j), EFFETS.frappe(e.p ?? 0.5), 18); break;
         case 'passe': if (eqDe(e.j) != null) dernierePasse[eqDe(e.j)] = { j: e.j, t: M.t }; if (!eq[eqDe(e.j)]) secouer(eqDe(e.j), null, 8); break;
         case 'arret': case 'parade': case 'capte':
           // (bola-app#32, lot C) une parade du gardien : un ralenti bref pour le spectateur (IA contre IA)
@@ -956,9 +962,9 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, equ
             etat.buts = [...etat.buts, b];
             annoncer({ type: 'but', ...b }, 0);
           }
-          if (!reduit) { ralenti = 0.3; ralentiFin = 1.1; }
+          if (!reduit) { ralenti = TEMPS_BUT.v; ralentiRend = TEMPS_BUT.rend; ralentiFin = TEMPS_BUT.tient + TEMPS_BUT.rend; }
           // (lot 4) le ralenti du but en plusieurs angles, joué quand la célébration a été vue (rendu/ralenti.js)
-          if (!banc.auto || banc.ralenti) { const B = M.joueurs[e.j]; armerRalenti(RL, M.t, { plafond: hippodrome ? 0 : 7.8, zBut: butDe(1 - e.e), xBut: M.balle.p.x, buteur: { x: B.p.x, z: B.p.z }, j: e.j, e: e.e, cible: { x: B.p.x, z: B.p.z, fx: 0, fz: 0 }, tir: dernierTir && dernierTir.j === e.j && M.t - dernierTir.t < 3 ? { x: dernierTir.x, z: dernierTir.z } : null, geste: dernierTir?.geste && dernierTir.j === e.j && M.t - dernierTir.t < 2.2 ? { ...dernierTir.geste, t: dernierTir.t - M.t } : null }); }
+          if (!banc.auto || banc.ralenti) armerRalenti(RL, M.t, decrireBut(M, e.e, e.j, dernierTir, hippodrome ? 0 : 7.8));
           secouer(e.e, EFFETS.but(), [30, 40, 60]);
           break;
         // (23/12) tous reposés à leur place : même à un demi-mètre de là, ils y sont d'un coup, les pieds sous eux (le gardien, lui, y glissait)
@@ -975,9 +981,9 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, equ
         case 'changement': changes[e.e] ??= auJeu.slice(e.e * 5, e.e * 5 + 5); majFiches(); poserCorps(); break;
         // l'élan (sim/constantes.js, ELAN) : l'impact se lit au sol, sur la balle, dans la manette et dans un temps
         // très court de jeu ralenti ; la caméra, elle, ne bouge pas
-        case 'surpuissance': { /* (17/12, Sabri : le tracé derrière la balle « fait très bas de gamme ») plus de sillage */ if (!reduit && !banc.auto) { ralenti = 0.22; ralentiFin = 0.16; } secouer(e.e, EFFETS.surpuissance(), [40, 30, 40]); break; }
+        case 'surpuissance': { /* (17/12, Sabri : le tracé derrière la balle « fait très bas de gamme ») plus de sillage */ if (!reduit && !banc.auto) { ralenti = 0.22; ralentiFin = 0.16; ralentiRend = 0; } secouer(e.e, EFFETS.surpuissance(), [40, 30, 40]); break; }
         case 'percee': secouer(e.e, EFFETS.percee(), 16); break;
-        case 'charge': { if (eqDe(e.j) != null) fait.reprises[eqDe(e.j)]++; if (!reduit && !banc.auto) { ralenti = 0.3; ralentiFin = 0.12; } secouer(eqDe(e.j), EFFETS.charge(), 30); if (joue(e.o)) secouer(eqDe(e.o), EFFETS.chute(), 22); break; }
+        case 'charge': { if (eqDe(e.j) != null) fait.reprises[eqDe(e.j)]++; if (!reduit && !banc.auto) { ralenti = 0.3; ralentiFin = 0.12; ralentiRend = 0; } secouer(eqDe(e.j), EFFETS.charge(), 30); if (joue(e.o)) secouer(eqDe(e.o), EFFETS.chute(), 22); break; }
         // (bola-app#32, lot B) le plan d'une équipe change : son court libellé (la page l'affiche un instant)
         case 'tactique': if (!e.meme || !e.auto) { etat.tactique = libelleTactique([e.e], ++numTactique); signaler(); } break;
         default: break;
@@ -1008,7 +1014,7 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, equ
    */
   function grosseAction(oui) {
     if (!oui || !demo || reduit || ralentiFin > 0) return;
-    ralenti = 0.45; ralentiFin = 0.6;
+    ralenti = 0.45; ralentiFin = 0.6; ralentiRend = 0;
   }
 
   // (22/12) les cinq qui jouaient avant le ou les changements de chaque équipe, tant que la télé ne les a pas annoncés
@@ -1616,11 +1622,11 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, equ
   let arrFov = false, zoomee = false;
 
   // ── le ralenti du but (rendu/ralenti.js) : le tampon de ce que l'écran a montré, relu sans faire avancer la sim ──
-  // une image = pour chaque joueur : visible, x, z, cap, le corps (position, quaternion), son visage (23/12, visage-bola.js), chaque os
+  // une image = pour chaque joueur : visible, x, z, cap, son bassin (x, z, y : où est vraiment son corps, pour choisir les plans), le corps (position, quaternion), son visage (23/12, visage-bola.js), chaque os
   // (position, quaternion) ; puis le ballon (position, quaternion). RALENTI.frequence images par seconde de jeu (rendu/ralenti.js).
   const genres = [];
   const pousser = (g, n = 1) => { for (let i = 0; i < n; i++) genres.push(i === 0 ? g : 0); };
-  for (const { os: l } of vus) { pousser(3); pousser(0, 2); pousser(2); pousser(0, 3); pousser(1, 4); pousser(0, VISAGE.length); for (let i = 0; i < l.length; i++) { pousser(0, 3); pousser(1, 4); } }
+  for (const { os: l } of vus) { pousser(3); pousser(0, 2); pousser(2); pousser(0, 3); pousser(0, 3); pousser(1, 4); pousser(0, VISAGE.length); for (let i = 0; i < l.length; i++) { pousser(0, 3); pousser(1, 4); } }
   pousser(0, 3); pousser(1, 4);
   const tampon = creerTampon(genres.length, Uint8Array.from(genres));
   const RL = creerRalenti({ reduit });
@@ -1629,10 +1635,12 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, equ
   let planR = null;
   const ecrireQ = (D, o, q) => { D[o] = q.x; D[o + 1] = q.y; D[o + 2] = q.z; D[o + 3] = q.w; return o + 4; };
   const ecrireV = (D, o, v) => { D[o] = v.x; D[o + 1] = v.y; D[o + 2] = v.z; return o + 3; };
+  const versJeu = new THREE.Matrix4(), bassin = new THREE.Vector3();
   function ecrireImage(D, o) {
+    versJeu.copy(monde.matrixWorld).invert();
     for (let k = 0; k < vus.length; k++) {
-      const r = vus[k].perso.racine, c = vus[k].perso.corps;
-      D[o++] = r.visible ? 1 : 0; D[o++] = r.position.x; D[o++] = r.position.z; D[o++] = r.rotation.y;
+      const r = vus[k].perso.racine, c = vus[k].perso.corps, h = vus[k].perso.os.hips; h.updateWorldMatrix(true, false); bassin.setFromMatrixPosition(h.matrixWorld).applyMatrix4(versJeu);
+      D[o++] = r.visible ? 1 : 0; D[o++] = r.position.x; D[o++] = r.position.z; D[o++] = r.rotation.y; D[o++] = bassin.x; D[o++] = bassin.z; D[o++] = bassin.y;
       o = ecrireV(D, o, c.position); o = ecrireQ(D, o, c.quaternion);
       const f = c.userData.visage?.v; for (let i = 0; i < VISAGE.length; i++) D[o++] = f ? f[i] : 0;
       for (const b of vus[k].os) { o = ecrireV(D, o, b.position); o = ecrireQ(D, o, b.quaternion); }
@@ -1643,7 +1651,7 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, equ
     let o = 0;
     for (let k = 0; k < vus.length; k++) {
       const r = vus[k].perso.racine, c = vus[k].perso.corps;
-      r.visible = D[o++] > 0.5; r.position.set(D[o++], 0, D[o++]); r.rotation.y = D[o++];
+      r.visible = D[o++] > 0.5; r.position.set(D[o++], 0, D[o++]); r.rotation.y = D[o++]; o += 3;
       c.position.set(D[o], D[o + 1], D[o + 2]); c.quaternion.set(D[o + 3], D[o + 4], D[o + 5], D[o + 6]); o += 7;
       const F = c.userData.visage; if (F) { for (let i = 0; i < VISAGE.length; i++) F.v[i] = D[o + i]; F.maj(); } o += VISAGE.length;
       for (const b of vus[k].os) { b.position.set(D[o], D[o + 1], D[o + 2]); b.quaternion.set(D[o + 3], D[o + 4], D[o + 5], D[o + 6]); o += 7; }
@@ -1677,15 +1685,20 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, equ
     voletT -= dt;
     if (voletT <= 0) { const f = voletFait; voletFait = null; f?.(); }
   }
-  // (24/12) où est chacun à un instant du tampon : un plan que quelqu'un boucherait laisse la place à un autre (degagerPlans)
-  const departs = [0]; for (const { os: l } of vus) departs.push(departs.at(-1) + 11 + VISAGE.length + 7 * l.length);
+  // (24/12) où est chacun à un instant du tampon : le ralenti essaie ses caméras à blanc, et garde celles où l'on voit la balle et le buteur
+  // (25/12, rendu/ralenti-plans.js). On ne relit que ça, pas les os.
+  const departs = [0]; for (const { os: l } of vus) departs.push(departs.at(-1) + 14 + VISAGE.length + 7 * l.length);
+  const lus = [...vus.flatMap((_, k) => [0, 4, 5, 6].map((q) => departs[k] + q)), ...[0, 1, 2].map((q) => departs.at(-1) + q)], lu = new Float32Array(lus.length), lui = [0, 0, 0], ouLui = { x: 0, z: 0 }, ouBalle = { x: 0, y: 0, z: 0 };
   function placesA(t) {
-    lireTampon(tampon, t, imageR); const D = imageR, o = departs.at(-1);
-    return { balle: { x: D[o], y: D[o + 1], z: D[o + 2] }, corps: vus.map((_, k) => (D[departs[k]] > 0.5 && !m().joueurs[k].gardien ? { x: D[departs[k] + 1], z: D[departs[k] + 2] } : null)) };
+    const D = lireQuelques(tampon, t, lus, lu), o = lus.length - 3;
+    return { balle: { x: D[o], y: D[o + 1], z: D[o + 2] }, corps: vus.map((_, k) => (D[4 * k] > 0.5 ? { x: D[4 * k + 1], z: D[4 * k + 2], y: D[4 * k + 3], gardien: !!m().joueurs[k].gardien } : null)) };
   }
-  const fovRalenti = (c) => (cw > ch ? c.fov * 0.62 : c.debout ?? c.fov);
-  function commencerRalenti() {
-    degagerPlans(RL, tampon, placesA, (c) => Math.tan(THREE.MathUtils.degToRad(fovRalenti(c)) / 2) * (cw / ch));
+  const fovRalenti = (c) => fovPlan(c, cw > ch);
+  function commencerRalenti(impose = null) {
+    const I = RL.info, ici = [departs[I.j] + 4, departs[I.j] + 5], la = [0, 1, 2].map((q) => departs.at(-1) + q);
+    I.lui = (t) => { lireQuelques(tampon, RL.tBut + t, ici, lui); ouLui.x = lui[0]; ouLui.z = lui[1]; return ouLui; };
+    I.balle = (t) => { lireQuelques(tampon, RL.tBut + t, la, lui); ouBalle.x = lui[0]; ouBalle.y = lui[1]; ouBalle.z = lui[2]; return ouBalle; };
+    choisirPlans(RL, tampon, placesA, (c) => { const y = Math.tan(THREE.MathUtils.degToRad(fovRalenti(c)) / 2); return { x: y * (cw / ch), y }; }, impose);
     if (!lancerRalenti(RL, tampon)) return;
     ecrireImage(sauveR, 0);
     planR = null; barriereVue = 0; pl.effacer?.(0, 0);
@@ -1709,7 +1722,7 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, equ
     lireTampon(tampon, o.t, imageR);
     poserImage(imageR, o.t);
     const premier = o.plan !== planR; planR = o.plan;
-    for (const v of vus) v.perso.majTissu?.(premier ? 0 : dtReel * o.plan.vitesse);
+    for (const v of vus) v.perso.majTissu?.(premier ? 0 : dtReel * o.vitesse);
     // (15/12) le gros plan de la célébration : où est le buteur à cette image, et vers où il regarde (repère du jeu)
     const RB = RL.info.j != null ? vus[RL.info.j]?.perso.racine : null;
     if (RB && RL.info.cible) {
@@ -1718,10 +1731,10 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, equ
       C.x = RB.position.x; C.z = RB.position.z; C.fx = Math.sin(ry); C.fz = Math.cos(ry);
       if (o.plan.nom === 'geste') C.y = vus[RL.info.j].perso.os.hips.getWorldPosition(w).y;
     }
-    cameraPlan(camR, o.plan, RL.info, balle.position, dtReel, premier);
-    // (15/12, reste : « un joueur passe parfois devant la caméra du gros plan ») au gros plan et au plan de la frappe, un
-    // joueur entre la caméra et le buteur est caché le temps de l'image (la suivante le repose depuis le tampon)
-    if ((o.plan.nom === 'celebration' || o.plan.nom === 'frappe' || o.plan.nom === 'geste') && RB) degagerVue(camR.pos, RB.position, RL.info.j);
+    cameraPlan(camR, o.plan, RL.info, balle.position, dtReel, premier, o.t - RL.tBut);
+    // (15/12, reste : « un joueur passe parfois devant la caméra du gros plan ») au gros plan d'un geste, un joueur entre la caméra et le buteur
+    // est caché le temps de l'image (la suivante le repose depuis le tampon) ; ailleurs, le plan est choisi pour que personne n'y passe
+    if (o.plan.nom === 'geste' && RB) degagerVue(camR.pos, RB.position, RL.info.j);
     const f = fovRalenti(camR);
     if (camera.fov !== f) { camera.fov = f; camera.updateProjectionMatrix(); }
     versMondeJeu(camR.pos, camera.position);
@@ -1732,8 +1745,8 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, equ
     pl.capsules?.maj(vus, versMondeJeu(balle.position, w), R * kBalle);
     filet?.suivre(balle.position, o.t);
     // (23/12) le tampon ne garde pas le public : il revit le but, au ralenti lui aussi (avant, il restait figé derrière le filet)
-    figurants?.revoir(o.t - RL.tBut, dtReel * o.plan.vitesse, premier, RL.info.e, balle.getWorldPosition(vFigurants));
-    arbitre?.revoir(o.t - RL.tBut, dtReel * o.plan.vitesse, premier, balle.position, camera);
+    figurants?.revoir(o.t - RL.tBut, dtReel * o.vitesse, premier, RL.info.e, balle.getWorldPosition(vFigurants));
+    arbitre?.revoir(o.t - RL.tBut, dtReel * o.vitesse, premier, balle.position, camera);
     peindreEcran(`${etat.noirs}-${etat.blancs}-${horlogeTexte(etat.reste)}`, etat.noirs, etat.blancs, horlogeTexte(etat.reste));
     if (banc.rendu) dessiner(performance.now() / 1000);
   }
@@ -1843,7 +1856,11 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, equ
     pasVolet(banc.pas > 0 ? banc.pas : dtReel);
     // (le banc qui fixe le pas des images, banc.pas, fixe aussi celui du ralenti : des captures au plan près)
     if (simGelee(RL)) { son.foule(0.3); lireRalenti(banc.pas > 0 ? banc.pas : dtReel); return; }
-    if (ralentiFin > 0) { ralentiFin -= dtReel; if (ralentiFin <= 0) ralenti = 1; }
+    if (ralentiFin > 0) {
+      ralentiFin -= dtReel;
+      if (ralentiFin <= 0) { ralenti = 1; ralentiRend = 0; }
+      else if (ralentiFin < ralentiRend) { const u = 1 - ralentiFin / ralentiRend; ralenti = TEMPS_BUT.v + (1 - TEMPS_BUT.v) * u * u * (3 - 2 * u); }
+    }
     if (ecole.ouverte) ralenti = ecole.image(dtReel);
     let dtJeu = dtReel * ralenti;
     if (!gele) {
@@ -1927,7 +1944,7 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, equ
     monde0.evts.length = 0; changes[0] = changes[1] = null;
     majFiches(); poserCorps();
     banc.stats = monde0.stats;
-    ralenti = 1; ralentiFin = 0; cam.buteur = null; scene = null;
+    ralenti = 1; ralentiFin = ralentiRend = 0; cam.buteur = null; scene = null;
     if (simGelee(RL)) finirRalenti();
     RL.etat = 'direct'; viderTampon(tampon); trace.vider(); marques.vider(); filet?.vider(); miettes.vider();
   }
@@ -1990,6 +2007,21 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, equ
     // la caméra se pose tout de suite de ce côté du terrain
     poserFoyer(tele, 0, 0);
     majEtat(); signaler();
+  }
+
+  /**
+   * (25/12) L'étiquette posée en p (au-dessus de la tête de j) se lit-elle comme le nom d'un autre ? Oui, si quelqu'un passe devant lui, à un pas au
+   * moins : au bord du but, « Sidali » flottait sur la tête du défenseur qui le cachait.
+   */
+  function nomAUnAutre(j, p) {
+    const V = camera.matrixWorldInverse, large = Math.tan((camera.fov * Math.PI) / 360) * camera.aspect * 0.09;
+    wNom.copy(p).applyMatrix4(V); const d = -wNom.z, x = wNom.x / d; if (!(d > 0.3)) return false;
+    for (let k = 0; k < vus.length; k++) {
+      const o = vus[k]; if (k === j || !o?.perso.racine.visible || !o.perso.os?.head) continue;
+      o.perso.os.head.getWorldPosition(wNom).applyMatrix4(V); const e = -wNom.z;
+      if (e > 0.3 && e < d - 0.9 && Math.abs(wNom.x / e - x) < large + 0.14 / e) return true;
+    }
+    return false;
   }
 
   return {
@@ -2077,14 +2109,18 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, equ
       const R0 = j != null ? vus[j]?.perso.racine : null;
       o.on = false;
       if (!R0 || !R0.visible || ar.actif) return o;
+      // (25/12) le second angle d'un ralenti suit la balle : son nom est passé avec la frappe
+      if (etat.ralenti && RL.plan > 0) return o;
       const tete = vus[j].perso.os?.head;
       if (tete) { tete.getWorldPosition(w); w.y += 0.36; } else { R0.getWorldPosition(w); w.y += 2.05; }
+      const quand = performance.now() / 1000;
+      if (nomAUnAutre(j, w)) nomTu = quand;
       // (22/12) seulement en plan rapproché : sur la caméra du match, juste après le but, le nom flottait au milieu de l'écran, sur
       // le mot BUT. Un corps de 1,8 m doit y tenir plus d'un quart de la hauteur
       const loin = w.distanceTo(camera.position) * Math.tan((camera.fov * Math.PI) / 360) * 2;
       if (loin > 1.8 / 0.26) return o;
       w.project(camera);
-      if (w.z > 1 || Math.abs(w.x) > 1.05 || Math.abs(w.y) > 1.05) return o;
+      if (w.z > 1 || Math.abs(w.x) > 1.05 || Math.abs(w.y) > 1.05 || quand - nomTu < 0.4) return o;
       o.on = true; o.x = (w.x + 1) / 2; o.y = (1 - w.y) / 2; o.e = M.joueurs[j].e; o.j = j;
       return o;
     },
@@ -2121,7 +2157,9 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, equ
       geler: (v = true) => { gele = v; },
       empreinte: () => empreinte(m()),
       /** (lot 4) le ralenti du but, la qualité adaptative, les effets */
-      get ralenti() { const P = RL.liste?.[RL.plan]; return { etat: RL.etat, plan: RL.plan, nom: P?.nom ?? null, u: P ? RL.tPlan / P.ecran : 0, images: tampon.n, de: tampon.n ? tampon.t[tampon.debut] : null }; },
+      /** (25/12) le ralenti du dernier but tout de suite, sous ces caméras-là : [la frappe, le but] ; à appeler tampon figé (etat « pret » ou « lecture ») */
+      revoir: (noms = null) => { if (RL.etat === 'lecture') RL.etat = 'pret'; if (RL.etat === 'pret') commencerRalenti(noms); return (RL.liste ?? []).map((p) => `${p.nom}${p.cote ?? ''} ${p.cout?.toFixed(2)}`); },
+      get ralenti() { const P = RL.liste?.[RL.plan]; return { etat: RL.etat, plan: RL.plan, nom: P ? P.nom + (P.cote ?? '') : null, t: P ? sortieR.t - RL.tBut : null, reste: dureeRalenti(RL) - RL.lu, u: P ? RL.tPlan / P.ecran : 0, images: tampon.n, de: tampon.n ? tampon.t[tampon.debut] : null }; },
       passer: () => passerRalenti(RL),
       qualite: (n) => { if (n != null) poserNiveau(n); return { niveau, echelle, mode, reglage: qualite, moyenne }; },
       ombres, marques, filet, son, plateau: pl,

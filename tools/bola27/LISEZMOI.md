@@ -679,7 +679,7 @@ bien fait, au bon moment », « tu m'avais dit sombrero, j'ai jamais vu comment 
   brusques sans raison, 6 par minute (16 avant). Demi-tour en plein sprint, balle au pied : gardée 24 fois sur 24, comme avant. Pied qui passe l'axe
   du corps de plus de 22 cm : 9 % des touches (17 avant), virage à 90° en 0,60 s comme avant. Tacle glissé de face : la balle 40 fois sur 40 (30 avant). Contrôle en l'air où la balle
   passe à travers le corps : 6 sur 301 (43 sur 210 avant).
-- Empreinte de la graine 7 : `b266ef6a` (`c42e19e8` avant la touche et la sortie de but où chacun est à sa place, `8ed03be7` avant que les gardiens soient dans leur but à la coupe d'un coup franc, `290fb659` avant le corner où chacun est à sa place, `132c370d` avant la sortie des tacles et les joueurs qui se contournent du bon côté, `ba39c441` avant que les joueurs sans ballon gardent leur course, `e913a184` avant les ailiers près de la ligne, `918ec048` avant le gardien seul face à un tireur, `e23163ac` avant l'enroulée plus vive et le vrai piqué, `74b7c33e` avant le gardien de côté et son mur du 24/12 au soir, `c709cd46` avant les coups francs du 24/12 au soir, `860362fc` avant les défenseurs, `bde656f8` avant les fêtes de but).
+- Empreinte de la graine 7 : `420c2fa7` (`b266ef6a` avant que chacun garde son élan quand le jeu s'arrête, `c42e19e8` avant la touche et la sortie de but où chacun est à sa place, `8ed03be7` avant que les gardiens soient dans leur but à la coupe d'un coup franc, `290fb659` avant le corner où chacun est à sa place, `132c370d` avant la sortie des tacles et les joueurs qui se contournent du bon côté, `ba39c441` avant que les joueurs sans ballon gardent leur course, `e913a184` avant les ailiers près de la ligne, `918ec048` avant le gardien seul face à un tireur, `e23163ac` avant l'enroulée plus vive et le vrai piqué, `74b7c33e` avant le gardien de côté et son mur du 24/12 au soir, `c709cd46` avant les coups francs du 24/12 au soir, `860362fc` avant les défenseurs, `bde656f8` avant les fêtes de but).
 
 ## Départs, freinages, changements d'appui, foulée (22/12/2026)
 
@@ -765,7 +765,7 @@ sans aucun geste.
   (`genouSol` : le genou ne bouge plus, le bassin tourne autour), plante le pied et se redresse en avançant (`GLISSE.lent.avance`).
   Après une tête plongeante, il glisse sur le ventre, pousse sur les mains et ramène un pied (`DU_VENTRE`). Un buteur se relève avant
   de fêter (`attente`, `sim/monde.js`).
-- **Le ralenti** (`rendu/ralenti.js`, plan `geste`) : après un but sur une reprise, le premier plan est tout près de lui, de trois
+- **Le ralenti** (`rendu/ralenti-plans.js`, caméra `geste`) : après un but sur une reprise, le premier plan est tout près de lui, de trois
   quarts, au tiers de la vitesse.
 - **Deux garde-fous pour tout le corps** : un genou ne passe plus sous l'herbe (`surLHerbe`, `rendu/pose.js`), et la jambe qui évite
   la balle garde son côté (`degagerTibia`, `rendu/jambes.js` ; elle en changeait à chaque image quand la balle était dans son axe).
@@ -1223,9 +1223,7 @@ dix-huit, et ses copains en sont.
   3 cm plus étroites, et un cœur bien fermé sur lui bâille de 13 cm dans le match.
 - **Mesuré**, sur 35 buts tirés au sort : dix-sept fêtes différentes, 5,6 s en moyenne, 8,3 s au plus ; un toucher la passe toujours. Deux corps ne
   s'approchent pas à moins de 43 cm, d'axe en axe. Le berceau : trois copains en place 17 fois sur 20.
-- **Le ralenti** (`rendu/ralenti.js`, `degagerPlans`) : avant de se jouer, chaque plan bas se déroule à blanc dans le tampon ; si un joueur (hors le gardien)
-  prend plus de 8 % de l'image contre l'objectif, un autre angle le remplace. La caméra au ras du sol lève les yeux avec une balle haute ; celle du
-  ciel est descendue de 24 à 15,5 m.
+- **Le ralenti** : un réalisateur choisit les caméras depuis le 25/12 (`rendu/ralenti-plans.js`, « Le but, de la frappe au ralenti », plus bas).
 - **Au passage, les ailiers** (`appel`, `sim/ia.js`) : une course choisie à un autre poste restait la leur après une rotation, à trois mètres de l'axe.
   Elle tombe dès qu'elle sort de leur couloir. Sur douze matchs, les deux côtés tenus 45 → 51 % du temps, 54 → 61 % avant les sept derniers mètres.
 
@@ -1370,7 +1368,7 @@ million de triangles, le Stade BOLA de 141 à 114 appels et de 0,87 à 0,46 mill
 - **L'arrière-plan flou** : `image.flou = { force, net, rayon, permis }` (rendu/image.js), à l'accueil, sur un joueur filmé
   en pied et aux ralentis ; jamais en jeu, rien ne coûte quand `force` vaut 0, et la qualité 3 et plus l'éteint. (23/12, Bola : « trop
   puissant, donc ça fait pas réaliste ») Il suit une optique de caméra de match : 1 % de la hauteur de l'image au plus loin derrière un
-  visage, 0,4 % derrière une action (`FLOU_PLAN`, rendu/ralenti.js), au lieu de 3,4 % partout.
+  visage, 0,4 % derrière une action (`FLOU_PLAN`, rendu/ralenti-plans.js), au lieu de 3,4 % partout.
 - **Le tissu** : `perso.majTissu?.(dt)`, appelé une fois les os posés, dans le match et dans la lecture du ralenti (dt nul : au repos).
 - **Après un but** : `rendu/camera.js` coupe sur le buteur au lieu d'y voler, depuis la pelouse (`ecartPelouse`), du côté où
   personne ne passe devant ; en largeur, il se tient au tiers droit, à côté du titre et de sa carte.
@@ -1510,6 +1508,46 @@ sortie de but, elle sautait dans les gants (8 m, une fois sur deux), le gardien 
   pouce ; sortie de but 3,28 puis 2,60 s, 89 puis 100. Sur 24 matchs, plus un saut de balle dans les gants ni au coup de sifflet (3,5 par match avant) ; en jeu, il en reste
   un tous les quatre matchs, de moins de 25 cm, sur un choc.
 - **Les bancs** : « La touche », « La sortie de but », « La coupe du coup franc » (`jeu-banc-defense.ts`).
+
+### Le but, de la frappe au ralenti (25/12/2026, le soir)
+
+Quatre matchs joués au pouce, relus image par image à côté de FC Mobile, et soixante buts mesurés. À l'instant le plus fort du match, tout s'arrêtait : la balle passait la
+ligne, les dix plantaient leurs appuis dans le même dixième de seconde, et le ralenti du temps tenait cette image figée une seconde. Le vrai ralenti jouait ses caméras à tour
+de rôle : derrière le buteur, la balle hors du cadre trois secondes sur quatre ; dans le but, le dos du gardien ; au sol, une seconde d'herbe vide.
+
+- **Chacun garde son élan** (`sim/lancee.js` `arreterJeu`, `surSaLancee`, `LANCEE`) : le jeu s'arrête, pas les corps. Celui qui courait lève le pied, passe au trot, puis au pas,
+  et c'est là qu'il se retourne. Au but, à la mi-temps, au coup de sifflet final. Ce que la fête, la pause ou la fin demandent à un joueur passe avant ; un gardien garde ses
+  réactions. À appeler une fois les intentions posées, juste avant `pasMort`.
+- **La fête part tout de suite** (`sim/fete.js` `FETE.comprend` 0,12 s, `pasCompris`, `pasBattu`) : les siens lèvent les bras en courant, le buteur est déjà lancé, un battu porte
+  les mains à la tête une fois assez lent pour ça (`LENT`). Le lieu de la fête se choisit d'après l'endroit où la course de chacun le mène (`ouIlFinit`), pas où il est.
+- **Le temps ralenti du but** (`match.js` `TEMPS_BUT`, `ralentiRend`) : 0,38 s à un peu plus du tiers de la vitesse, sur la balle dans le filet, puis il se rend en 0,24 s.
+- **Devant son propre but** (`sim/gestes.js` `garderDedans`, son dernier paramètre ; `pasControle`, `poserPied`) : la ligne de son but est pour lui une ligne comme les autres.
+  Lancé vers son camp, il la poussait, la contrôlait ou la remettait de la tête dans son propre filet ; il s'arrête maintenant avec elle, ou il longe sa ligne (`monde.js`
+  `longerLigne`). Sans les aides (à la manette), la balle va toujours où on la pousse.
+- **Une balle qui y roule toute seule** (`sim/contre.js` `filer`, `CONTRE.libre`) : déviée, repoussée par le poteau, elle n'a plus de tireur à lire ; le défenseur d'à côté la
+  regardait entrer. Il tend la jambe, comme devant une frappe. L'événement `jette` a alors `de: null`.
+
+**Le réalisateur du ralenti** (`rendu/ralenti-plans.js` ; `rendu/ralenti.js` ne garde que le tampon et la lecture). Le tampon sait tout d'avance, comme quelqu'un qui a déjà vu
+l'action. `realiser` essaie donc chaque caméra à blanc, sur l'enregistrement et à la taille de l'écran, note ce qu'on y verrait (`noter` : la balle et le buteur dans le cadre et
+pas cachés, le buteur en pied et pas tout petit, personne contre l'objectif, le filet, un mouvement doux) et en garde deux : une pour la frappe, une pour la balle qui entre,
+jamais du même axe, et pas celles des buts d'avant si une autre fait presque aussi bien.
+
+- **Les caméras** (`CAMERAS`) : `epaule` derrière le buteur, `face` au-dessus de la barre, `geste` tout près d'une reprise en l'air, `cote` au bord du terrain, `poteau` au ras du
+  sol à côté du but, `filet` dans un coin du but, `grue` de haut derrière lui, `cube` à la verticale. Les deux dernières restent rares (`aime`). Ajouter une caméra : sa fiche, sa
+  place dans `cameraPlan`, son nom dans `FRAPPE`, `GESTE` ou `ENTREE`.
+- **Le temps** (`tempsFrappe`, `tempsBut`) : vite pendant l'élan, presque arrêté quand le pied touche, puis quand elle passe la ligne. Cinq secondes au lieu de huit. Les durées ne
+  dépendent que du but : en ligne, les deux écrans finissent ensemble, même avec deux caméras différentes.
+- **La touche qu'on revoit** (`retenirTir`, `decrireBut`) est celle qui l'a envoyée au fond : la frappe, même déviée depuis ; un rebond repris ou une balle poussée par un
+  partenaire, c'est cette touche-là ; un but contre son camp, celui qui l'a mis.
+- **Le nom du buteur** (`match.js` `etiquette`) : sur le premier angle seulement, le second suit la balle. Ici comme dans la fête, il s'efface une demi-seconde quand quelqu'un passe
+  devant lui (`nomAUnAutre`) : on le lisait au-dessus de la tête du défenseur qui le cachait.
+- **Essayer** : `_test.revoir()` dans la page rejoue le dernier but tel que le réalisateur le filme, `_test.revoir(['epaule', 'filet'])` impose les deux caméras ; il rend leurs notes (la plus basse gagne).
+- **Mesuré**, avant puis après. Le buteur court 1,38 puis 0,65 s après le but, les bras se lèvent à 0,98 puis 0,34 s ; à 1,2 s, 7 coureurs sur 10 étaient arrêtés, puis 3. Au
+  coup de sifflet final, 92 % des joueurs étaient plantés à 0,6 s, puis 31. Ralenti, sur soixante buts au téléphone couché : 7,9 puis 5,2 s ; la balle hors du cadre 1,25 puis
+  0,05 s ; un corps devant l'objectif 2,56 puis 0,33 s. Lancé vers son but, stick poussé : 32 balles au pied sur 40 finissaient dans son filet, 24 sur 33 reçues en l'air ; plus
+  aucune.
+- **Les bancs** : « Ralenti : … » et surtout « Ralenti : ce que l'on voit » (`jeu-banc.ts --partie=reste`), qui refait passer de vrais buts devant les caméras choisies ; « Devant
+  son but » et « Une balle qui y roule seule » (`jeu-banc-defense.ts`).
 
 Le mot sous le nom d'un joueur filmé est son caractère ; « Passeur » sous celui qui vient de marquer se lisait comme une erreur : c'est « Meneur » (`sim/caractere.js`).
 

@@ -372,7 +372,9 @@ export function suivreChute(m, j, it) {
 export function poserPied(m, j, T) {
   const b = m.balle, V = j.veut, va = V?.t >= m.t - 2 * PAS && V.a > 0.05, h = va ? atan2(V.dx, V.dz) : j.cap;
   const v = va ? clamp(j.v.x * sin(h) + j.v.z * cos(h) + 1, 1, 6) : 0.1;
-  b.v.x = sin(h) * v; b.v.z = cos(h) * v; b.v.y = 0; rouler(b);
+  b.v.x = sin(h) * v; b.v.z = cos(h) * v; b.v.y = 0;
+  if (va && aDesLignes(m) && !sansAide(m, j)) { garderDedans(b, b.v.x, b.v.z, 0.35, 1, 0, Math.sign(butDe(j.e))); b.v.x = eD.x; b.v.z = eD.z; } // (25/12 : près d'une ligne, comme ses autres touches)
+  rouler(b);
   j.cdT = m.t; j.cdU = va ? h : ARRETE; j.cdSuite = m.t + 0.3; j.cdPrevu = null;
   m.ev('pousse', { j: j.i, v: hypot(b.v.x - j.v.x, b.v.z - j.v.z), pied: T.pied, raison: 'amorti', surface: j.ct?.surface ?? 'interieur' });
 }
@@ -443,14 +445,15 @@ const eD = { x: 0, z: 0 };
 /**
  * (24/12, « trop de sorties de terrain ») Près d'une ligne, sa touche est plus courte : quand il reprendra la balle (dans T s, un peu plus :
  * lui aussi ralentit vers la ligne), elle sera encore dedans ; déjà sur la ligne, il la ramène. Poussée comme en plein champ, elle sortait un
- * mètre devant lui, sans personne autour. Devant le but, rien : elle y entre. Écrit dans eD la vitesse qu'il lui donne.
+ * mètre devant lui, sans personne autour. Devant le but de l'autre, rien : elle y entre. Devant le sien (chez : de quel côté il est), c'est une
+ * ligne comme les autres (25/12 : revenu à toutes jambes, il la contrôlait dans son propre filet). Écrit dans eD la vitesse qu'il lui donne.
  */
-function garderDedans(b, vx, vz, T, rot, vol = 0) {
+function garderDedans(b, vx, vz, T, rot, vol = 0, chez = 0) {
   eD.x = vx; eD.z = vz;
   const v = hypot(vx, vz); if (v < 0.05) return;
   const c = vol + cheminSol(v, rot * v, T + 0.3) / v, x = (LX - 0.12 - Math.abs(b.p.x)) / c, z = (LB - 0.12 - Math.abs(b.p.z)) / c;
   if (vx * Math.sign(b.p.x) > x) eD.x = Math.sign(b.p.x) * Math.max(x, -1.5);
-  if (vz * Math.sign(b.p.z) > z && Math.abs(b.p.x) > BUT_DL - 0.15) eD.z = Math.sign(b.p.z) * Math.max(z, -1.5);
+  if (vz * Math.sign(b.p.z) > z && (Math.abs(b.p.x) > BUT_DL - 0.15 || Math.sign(b.p.z) === chez)) eD.z = Math.sign(b.p.z) * Math.max(z, -1.5);
 }
 /**
  * Un contrôle qu'il tient, même un peu long, ne sort pas tout seul non plus : il la rabat le long de la ligne. vy : ce qu'elle monte encore,
@@ -459,7 +462,7 @@ function garderDedans(b, vx, vz, T, rot, vol = 0) {
 function controlerDedans(m, j, vx, vz, vy) {
   const b = m.balle;
   if (!aDesLignes(m) || sansAide(m, j)) { eD.x = vx; eD.z = vz; }
-  else garderDedans(b, vx, vz, 0.3, 1, b.p.y > 0.45 ? (vy + Math.sqrt(vy * vy + 2 * G * (b.p.y - 0.3))) / G : 0);
+  else garderDedans(b, vx, vz, 0.3, 1, b.p.y > 0.45 ? (vy + Math.sqrt(vy * vy + 2 * G * (b.p.y - 0.3))) / G : 0, Math.sign(butDe(j.e)));
 }
 
 /**
@@ -662,7 +665,7 @@ function conduireParTouches(m, j, ux, uz, s, d) {
     const ox = vx - j.v.x, oz = vz - j.v.z, o = hypot(ox, oz), oMax = raison === 'sous' || raison === 'presse' ? C.dvSous : C.dv;
     if (o > oMax) { vx = j.v.x + (ox / o) * oMax; vz = j.v.z + (oz / o) * oMax; }
   }
-  if (aDesLignes(m) && !sansAide(m, j)) { garderDedans(b, vx, vz, T, rot); vx = eD.x; vz = eD.z; }
+  if (aDesLignes(m) && !sansAide(m, j)) { garderDedans(b, vx, vz, T, rot, 0, Math.sign(butDe(j.e))); vx = eD.x; vz = eD.z; }
   b.v.x = vx; b.v.z = vz; if (b.p.y < R + 0.03) b.v.y = Math.min(b.v.y, 0);
   b.w.x = (vz / R) * rot; b.w.z = (-vx / R) * rot; b.w.y = 0;
   const surface = j.ct?.surface ?? 'avant';
@@ -952,6 +955,8 @@ export function pasControle(m, j, contact = false, aimant = false) {
   const V = noterVeut(m, j, it);
   let ux = V.dx, uz = V.dz;
   if (!(ux || uz) || V.a < 0.03) { ux = 0; uz = sens(j.e); }
+  // (25/12 : l'ordinateur court vers la balle, souvent vers son propre but ; de la tête, c'est là qu'il la remettait. Il l'envoie où il veut jouer)
+  if (surface === 'tete' && !(m.humains[j.e] && m.controle[j.e] === j.i)) { suiteDe(m, j, VP); ux = sin(VP.h); uz = cos(VP.h); }
   const L = hypot(ux, uz) || 1; ux /= L; uz /= L;
   const sj = hypot(j.v.x, j.v.z);
   // (22/12) poussée selon ce que sa course lui donne déjà dans cette direction : lancée à contre-course à la vitesse de sa
@@ -1003,6 +1008,12 @@ export function pasControle(m, j, contact = false, aimant = false) {
     if (surface !== 'pied' && !tete) {
       const x = b.p.x - j.p.x, z = b.p.z - j.p.z, D = hypot(x, z), nx = D > 0.12 ? x / D : sin(j.cap), nz = D > 0.12 ? z / D : cos(j.cap), w = (ox - j.v.x) * nx + (oz - j.v.z) * nz;
       if (w < 0.8) { ox += nx * (0.8 - w); oz += nz * (0.8 - w); }
+      // (25/12 : lancé vers son propre but, c'est dans son filet qu'il la faisait retomber, devant lui : elle tombe à côté)
+      const chez = Math.sign(butDe(j.e));
+      if (oz * chez > 0.5 && aDesLignes(m) && !sansAide(m, j)) {
+        controlerDedans(m, j, ox, oz, oy);
+        if ((oz - eD.z) * chez > 0.4) { const c = Math.sign(Math.abs(b.p.x) > 0.4 ? b.p.x : ox || 1); ox = c * clamp(ox * c, 1.8, 3); oz = eD.z; }
+      }
     }
   }
   const bvx = b.v.x, bvz = b.v.z, b0T = b.dernierT;
@@ -1170,7 +1181,7 @@ function longerLigne(m, j, out, h) {
   const mur = m.terrain === 'rue', L = 0.42 * out.v + 0.7, sx = Math.sign(pB0.x) || 1, sz = Math.sign(pB0.z) || 1; let s = sin(out.h), k = cos(out.h);
   // (la part de sa sortie qu'il peut mettre vers la ligne ; à moins de 25 cm d'elle, aucune : il rentre un peu)
   const part = (reste) => clamp(reste / L, -0.3, 1);
-  const mx = part((mur ? BX - 0.35 : LX - 0.25) - Math.abs(pB0.x)), mz = Math.abs(pB0.x) < BUT_DL - 0.2 ? 1 : part((mur ? BZ - 0.35 : LB - 0.25) - Math.abs(pB0.z));
+  const mx = part((mur ? BX - 0.35 : LX - 0.25) - Math.abs(pB0.x)), mz = Math.abs(pB0.x) < BUT_DL - 0.2 && sz !== Math.sign(butDe(j.e)) ? 1 : part((mur ? BZ - 0.35 : LB - 0.25) - Math.abs(pB0.z));
   if (s * sx <= mx && k * sz <= mz) return;
   // (droit sur la ligne : du côté du but d'en face)
   if (s * sx > mx) { s = sx * mx; k = Math.sign(Math.abs(k) > 0.12 ? k : butDe(1 - j.e) - pB0.z) * Math.sqrt(1 - mx * mx); }

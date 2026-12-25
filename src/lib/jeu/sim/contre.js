@@ -12,8 +12,11 @@
 //
 // Un joueur tenu, stick poussé, ne se jette pas tout seul : c'est le bouton du tacle, la balle hors de portée d'un pied (tacles.js, demanderTacle).
 //
+// (25/12) Une balle qui n'a plus de tireur va parfois au but toute seule : une frappe déviée, repoussée par le poteau, un contrôle raté. Elle n'a
+// pas de jambe à lire, seulement une route (filer) : celui qui est à côté tend la sienne, comme devant une frappe. Il s'arrêtait à la regarder entrer.
+//
 // Les fiches se lisent comme celles des tacles (S : le côté de la jambe qui se lève ; x vers S, z devant ; mètres, secondes, degrés).
-import { BALLON, G, PAS } from './constantes.js';
+import { BALLON, BUT_DL, BUT_H, G, LB, PAS, butDe } from './constantes.js';
 import { clamp, enrouler, lancerGeste, libre } from './corps.js';
 import { estFrappe } from './gestes.js';
 import { REPRISES, estTete } from './reprises.js';
@@ -37,6 +40,7 @@ export const CONTRE = {
   vite: 4.8,              // m/s : lancé plus vite que ça, il ne se jette pas d'une jambe
   rythme: [0.8, 1.35],    // la fiche, plus lente ou plus vive
   epais: [0.075, 0.13],   // m : la jambe, le pied ouvert au bout
+  libre: { v: [1.8, 11], t: 1.3, large: 0.2, garde: 0.8, tourne: 0.16 }, // une balle sans tireur : sa vitesse (m/s), dans combien de temps elle entre (s), à combien du poteau (m), le gardien l'a (m), ce qui en fait une autre balle (rad)
 };
 
 export const JETS = {
@@ -102,6 +106,20 @@ function lire(m, s) {
   L.v = (D.rep && estTete(D.rep) ? 8 + 7 * p : vitesseTir(spec.type, p, !!m.arret, tenueEnJeu(m, spec))) * (D.rep ? REPRISES[D.rep].force : 1);
   return true;
 }
+/** Une balle sans tireur qui va entrer toute seule dans le but de l'équipe e : la même lecture, prise sur elle. Rend e, ou -1. */
+function filer(m) {
+  const b = m.balle, F = CONTRE.libre, v = hypot(b.v.x, b.v.z);
+  if (b.possesseur != null || b.garde != null || b.recepteur != null || b.filet || v < F.v[0] || v > F.v[1]) return -1;
+  const sz = Math.sign(b.v.z), d = (LB - b.p.z * sz), t = d / Math.abs(b.v.z); if (d < 0.25 || !(t < F.t)) return -1;
+  const x = b.p.x + b.v.x * t, haut = b.p.y + (b.v.y - 0.5 * G * t) * t; if (Math.abs(x) > BUT_DL + F.large || haut > BUT_H) return -1;
+  const e = butDe(0) * sz > 0 ? 0 : 1, k = m.joueurs.find((o) => o.e === e && o.gardien && !o.absent);
+  L.de = null; L.t = 0; L.x = b.p.x; L.y = b.p.y; L.z = b.p.z; L.v = v; L.ux = b.v.x / v; L.uz = b.v.z / v; L.d = d / Math.abs(L.uz); L.cy = Math.max(R, haut);
+  // (le gardien est dessus : elle est à lui)
+  if (k && k.mode !== 'sol') { const px = k.p.x - L.x, pz = k.p.z - L.z, l = px * L.ux + pz * L.uz; if (l > 0 && Math.abs(px * L.uz - pz * L.ux) < F.garde) return -1; }
+  // (la même balle, tant que rien ne l'a détournée : on ne la relit pas à chaque pas)
+  const N = m._file, h = atan2(L.ux, L.uz); if (!N || N.dernierT !== b.dernierT || Math.abs(enrouler(h - N.h)) > F.tourne || m.t - N.t > 0.1) m._file = { fait: false, libre: true, dernierT: b.dernierT, h, t: m.t }; else { N.h = h; N.t = m.t; }
+  L.g = m._file; return e;
+}
 /** Il se trompe : la même route, tournée de a. */
 function tourner(a) { const s = sin(a), c = cos(a), x = L.ux * c + L.uz * s; L.uz = -L.ux * s + L.uz * c; L.ux = x; }
 /** La hauteur de la balle à l m de son départ (elle retombe : elle est partie un peu plus haut que la ligne droite). */
@@ -150,7 +168,7 @@ function jeter(m, o, N, T) {
   placer(o, D, q, 0);
   o.tp = null; o.prepa = null; o.pont = null; o.demande = null; o.vise = null; o.file = o.apres = null; o.chasse = 0;
   lancerGeste(o, N.nom, { type: 'contre', taux, fin: D.F.duree, impact: N.impact, donnees: D });
-  m.ev('jette', { j: o.i, de: L.de.i, nom: N.nom });
+  m.ev('jette', { j: o.i, de: L.de?.i ?? null, nom: N.nom });
   return D;
 }
 /** L'endroit que vise son pied, dans le monde (D.but : la balle ; D.pied : lui, juste derrière elle). */
@@ -164,22 +182,23 @@ function placer(o, D, q, t) {
 /** À chaque pas du jeu, avant les gestes : ceux qui sont devant une frappe qui part se placent, puis se jettent. */
 export function pasContres(m) {
   if (m.duel) return;
-  for (const s of m.joueurs) {
-    if (s.absent || !lire(m, s)) continue;
-    const ux = L.ux, uz = L.uz;
+  for (let i = 0; i <= m.joueurs.length; i++) {
+    const s = m.joueurs[i] ?? null, chez = s ? 1 - s.e : filer(m); // (le dernier tour : la balle sans tireur, et ceux dont elle menace le but)
+    if (s ? s.absent || !lire(m, s) : chez < 0) continue;
+    const ux = L.ux, uz = L.uz, coup = L.g;
     for (const o of m.joueurs) {
-      if (o.e === s.e || o.absent || o.gardien || !libre(o) || o.ep || o.demande || o.plante > 0.08) continue;
+      if (o.e !== chez || o.absent || o.gardien || !libre(o) || o.ep || o.demande || o.plante > 0.08) continue;
       const main = m.humains[o.e] && m.controle[o.e] === o.i; // (tenu, stick poussé : c'est à lui d'appuyer ; il se jette tout seul s'il est en garde)
       if (main && !m.mainLibre?.[o.e] && !o.int?.contenir) continue;
       let K = o._ctr;
-      if (K?.g !== s.g) {
+      if (K?.g !== coup) {
         const N = 0.5 + 0.5 * (m.force?.[o.e] ?? 1), D = m.rng.duels; // (son niveau : il voit plus tôt, il se trompe moins)
-        K = o._ctr = { g: s.g, t: m.t + CONTRE.lit[0] + (CONTRE.lit[1] - CONTRE.lit[0]) * D.u() / N, a: (D.normal() * CONTRE.trompe * o.k.suit) / N, u: D.u(), va: null };
+        K = o._ctr = { g: coup, t: m.t + CONTRE.lit[0] + (CONTRE.lit[1] - CONTRE.lit[0]) * D.u() / N, a: (D.normal() * CONTRE.trompe * o.k.suit) / N, u: D.u(), va: null };
       }
       if (K.va === false || m.t < K.t) continue;
       L.ux = ux; L.uz = uz; tourner(K.a);
       if (!situer(o) || !W.nom || !voit(o)) continue;
-      K.va ??= K.u < CONTRE.va[0] + (CONTRE.va[1] - CONTRE.va[0]) * lisse((Math.abs(W.co) - 0.2) / 0.8);
+      K.va ??= !!coup.libre || K.u < CONTRE.va[0] + (CONTRE.va[1] - CONTRE.va[0]) * lisse((Math.abs(W.co) - 0.2) / 0.8);
       if (!K.va) continue;
       const N = JETS[W.nom], v = hypot(o.v.x, o.v.z);
       if (W.T < 0.1 || (v > CONTRE.vite && W.nom === 'barrage')) { K.va = W.T >= 0.1; continue; } // (trop tard ; ou lancé trop vite pour l'instant)
@@ -213,8 +232,8 @@ export function contrer(m, j) {
 export function pasContre(m, j) {
   const g = j.g, D = g.donnees, N = D.N, h = (N.impact - g.t) / g.taux;
   if (!g.fait) {
-    const de = h > N.engage && !D.coup.fait ? m.joueurs.find((o) => o.g === D.coup) : null;
-    if (de && lire(m, de)) {
+    const seule = !!D.coup.libre, de = h > N.engage && !D.coup.fait && !seule ? m.joueurs.find((o) => o.g === D.coup) : null;
+    if (h > N.engage && (seule ? filer(m) === j.e && L.g === D.coup : de && lire(m, de))) {
       tourner(D.trompe); let deja = 0; for (const k of D.rattrape) deja += hypot(k[2], k[3]);
       const q = viser(D, Math.max(0, N.pas - deja));
       if (hypot(q.ex, q.ez) > 0.02) { D.rattrape.push([g.t, N.impact, q.ex, q.ez]); corriger(D.plan, g.t, N.impact, q.ex, q.ez); }

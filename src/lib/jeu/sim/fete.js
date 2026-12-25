@@ -25,14 +25,15 @@ import { cadence, clamp, enrouler, lancerGeste } from './corps.js';
 import { courbe } from './figures.js';
 import { phasePied } from './foulee.js';
 import { aller, contourner } from './ia.js';
+import { ouIlFinit } from './lancee.js';
 import { acos, atan2, cos, hypot, sin } from './maths.js';
 
 const DEG = Math.PI / 180, SPRINT = 0.32; // (part du sprint, dans sa course)
 
 /** Les réglages (s, m, m/s). */
 export const FETE = {
-  comprend: 0.3,     // après le but, avant qu'il parte
-  coupe: 0.62,       // la caméra passe près de lui (rendu/camera.js)
+  comprend: 0.12,    // après le but, avant qu'il parte (25/12 : 0,3 avant, après avoir pilé ; il le sait avant tout le monde, et il court déjà)
+  coupe: 0.72,       // la caméra passe près de lui (rendu/camera.js)
   auSol: 2.6,        // s'il est encore au sol, la télé l'attend jusque-là (match.js)
   v: 5.9,            // il court
   tient: 2.75,       // après sa fin de course, ce que dure encore la fête (24/12 : 2,15 avant ; un second plan, rendu/camera.js)
@@ -167,6 +168,8 @@ export function barreDevant(cx, cz, fx, fz) {
 /** Où il finit, d'où on le regarde : la direction, la longueur et le côté de la caméra les moins gênés. Rend false s'il n'y a pas la place. */
 function choisirLieu(m, F, j) {
   const N = FINS[F.nom], s = hypot(j.v.x, j.v.z), cap = s > 1.2 ? atan2(j.v.x, j.v.z) : j.cap, zb = butDe(1 - j.e), dehors = m.terrain === 'hippodrome';
+  // (25/12) les autres courent encore : là où leur lancée les mène, à mi-chemin (sa course) et au bout (la fin)
+  for (const o of m.joueurs) { const M = (o._ou ??= [{ x: 0, z: 0 }, { x: 0, z: 0 }]); ouIlFinit(o, 0.55, M[0]); ouIlFinit(o, 1, M[1]); }
   let mieux = Infinity;
   for (let k = 0; k < CAPS; k++) {
     const h = (k * 2 * Math.PI) / CAPS, ux = sin(h), uz = cos(h), tourne = Math.abs(enrouler(h - cap)) / Math.PI;
@@ -176,7 +179,7 @@ function choisirLieu(m, F, j) {
       let c0 = (s > 2 ? 1 : 0.55) * tourne + (tourne > 0.8 && s > 3 ? 0.5 : 0) + 0.09 * Math.abs(D - (F.finale ? 4.8 : 7.6)) + 0.55 * clamp((4.6 - Math.abs(fx)) / 4.6, 0, 1) + (Math.abs(fz - zb) > 13 ? 0.3 : 0);
       for (const o of m.joueurs) {
         if (o === j || o.absent) continue;
-        c0 += 0.6 * clamp((1.5 - ecart(j.p.x, j.p.z, fx, fz, o.p.x, o.p.z)) / 0.9, 0, 1) * (o.gardien ? 1.4 : 1);
+        c0 += 0.6 * clamp((1.5 - ecart(j.p.x, j.p.z, fx, fz, o._ou[0].x, o._ou[0].z)) / 0.9, 0, 1) * (o.gardien ? 1.4 : 1);
         // (24/12) ceux qui vont finir comme lui lui courent après : il ne part pas vers eux
         if (N.avec && o.e === j.e && !o.gardien) c0 += 0.3 * clamp(((o.p.x - j.p.x) * ux + (o.p.z - j.p.z) * uz - 0.35 * D) / 2, 0, 1);
       }
@@ -188,7 +191,7 @@ function choisirLieu(m, F, j) {
         let c1 = c0 + 0.22 * m.rng.fetes.u();
         for (const o of m.joueurs) {
           if (o === j || o.absent) continue;
-          c1 += 0.8 * clamp(0.4 + dansLeChamp(cx, cz, fx, fz, o.p.x, o.p.z), 0, 1) + 0.6 * clamp(0.4 + dansLeChamp(cx + SUIT * (j.p.x - fx), cz + SUIT * (j.p.z - fz), j.p.x, j.p.z, o.p.x, o.p.z), 0, 1);
+          c1 += 0.8 * clamp(0.4 + dansLeChamp(cx, cz, fx, fz, o._ou[1].x, o._ou[1].z), 0, 1) + 0.6 * clamp(0.4 + dansLeChamp(cx + SUIT * (j.p.x - fx), cz + SUIT * (j.p.z - fz), j.p.x, j.p.z, o._ou[0].x, o._ou[0].z), 0, 1);
         }
         const vx = sin(b), vz = cos(b), barre = barreDevant(cx, cz, fx, fz);
         c1 += 0.7 * clamp((BARRE - barre) / 1.2, 0, 1);
@@ -250,7 +253,7 @@ function partir(m, F, j) {
   F.etape = 1; F.tE = 0; F.dt0 = F.t;
   F.tFin = F.t + F.long / (0.9 * FETE.v) + 0.55 - 0.05 * s + (N.dessin ? 0.25 : 0.2);
   F.cote = sin(F.cam - F.h) >= 0 ? 1 : -1; F.face = N.dos ? enrouler(F.cam + Math.PI) : F.cam;
-  humeur(m, j, N.court[Math.floor(F.u * N.court.length) % N.court.length], F.v < 0.5 ? 1 : -1, null, 0.12);
+  humeur(m, j, N.court[Math.floor(F.u * N.court.length) % N.court.length], F.v < 0.5 ? 1 : -1, null, 0.05);
   // ses partenaires : chacun prend la place de son côté, du plus près au plus loin
   const P = [];
   for (const o of m.joueurs) if (o.e === j.e && o !== j && !o.gardien && !o.absent) P.push(o);
@@ -480,6 +483,18 @@ function pasCopain(m, F, o, C) {
   humeur(m, o, fait, g, F.j);
 }
 
+/**
+ * (25/12) Les siens l'ont vue entrer en même temps que lui : les bras se lèvent tout de suite, chacun sur sa lancée (lancee.js). S'il est au sol
+ * ou finit son geste, ils accourent.
+ */
+function pasCompris(m, F, o) {
+  const it = o.int, B = m.joueurs[F.j].p, dx = o.p.x - B.x, dz = o.p.z - B.z, d = hypot(dx, dz) || 1;
+  it.regard = B;
+  if (o.mode !== 'loco' && o.mode !== 'frein') return;
+  if (F.t > 0.04 + 0.045 * (o.i % 4)) humeur(m, o, 'acclame', o.i % 2 ? 1 : -1);
+  if (F.t > 0.5 && d > 2.7) { aller(o, it, B.x + (dx / d) * 2.4, B.z + (dz / d) * 2.4, 4.6); contourner(m, o, it); }
+}
+
 /** Un partenaire de trop (un effectif réduit, une fête sur place) : il fête de loin. */
 function pasLoin(m, F, o) {
   o.int.regard = m.joueurs[F.j].p;
@@ -487,15 +502,18 @@ function pasLoin(m, F, o) {
   if (F.t >= 0.35) humeur(m, o, F.t < 3.2 ? 'acclame' : 'applaudit', o.i % 2 ? 1 : -1, null, 0.15);
 }
 
+/** L'allure (m/s) au-dessous de laquelle un battu fait ce geste. */
+const LENT = { tete: 4.2, hanches: 2.2, depit: 9, genouxMains: 0.6 };
 /** Un battu : il encaisse, puis regagne son camp en marchant, loin de la fête. */
 function pasBattu(m, F, o) {
   const it = o.int, U = o._fete, b = m.balle.p;
   it.regard = b;
   if (!U || (o.mode !== 'loco' && o.mode !== 'frein')) return;
-  const part = 0.5 + 1.3 * U.v;
-  humeur(m, o, U.u < 0.3 ? 'tete' : U.u < 0.62 ? 'hanches' : U.u < 0.82 ? 'depit' : 'genouxMains', U.v < 0.5 ? 1 : -1, null, 0.1 + 0.35 * U.v);
+  // (25/12 : sur sa lancée, il lève le pied ; les mains vont à sa tête, à ses hanches ou à ses genoux quand il est assez lent pour ça)
+  const part = 0.5 + 1.3 * U.v, s = hypot(o.v.x, o.v.z), nom = U.u < 0.3 ? 'tete' : U.u < 0.62 ? 'hanches' : U.u < 0.82 ? 'depit' : 'genouxMains';
+  if (o.humeur || s < LENT[nom]) humeur(m, o, nom, U.v < 0.5 ? 1 : -1, null, Math.max(0.04, 0.1 + 0.35 * U.v - F.t));
   const pres = F.etape >= 1 && hypot(o.p.x - F.fx, o.p.z - F.fz) < 3.4; // (les mains sur les genoux, il reste là, sauf si la fête vient chez lui)
-  if (F.t < part || (U.u >= 0.82 && !pres)) return;
+  if (F.t < part || (s > 1.9 && F.t < part + 0.9) || (U.u >= 0.82 && !pres)) return;
   // (vers sa place du coup d'envoi ; il s'écarte de celui qui fête et de la caméra)
   const zp = sens(o.e) * -LB * 0.42, xp = clamp(o.p.x, -6, 6);
   let dx = xp - o.p.x, dz = zp - o.p.z; const L = hypot(dx, dz);
@@ -526,7 +544,7 @@ export function pasFete(m) {
     if (o.check) continue; // (au sifflet final, ceux qui se retrouvent : sim/final.js)
     if (o.e !== j.e) { pasBattu(m, F, o); continue; }
     const C = F.copains?.find((q) => q.i === o.i);
-    if (C) { pasCopain(m, F, o, C); if (F.etape && !o.g && !C.la && (F.etape < 3 || hypot(o.p.x - j.p.x, o.p.z - j.p.z) > 1.3) && !(FINS[F.nom].dos && F.t > C.arrive - 0.55)) horsChamp(F, j, o, o.int); } else pasLoin(m, F, o);
+    if (C) { pasCopain(m, F, o, C); if (F.etape && !o.g && !C.la && (F.etape < 3 || hypot(o.p.x - j.p.x, o.p.z - j.p.z) > 1.3) && !(FINS[F.nom].dos && F.t > C.arrive - 0.55)) horsChamp(F, j, o, o.int); } else if (F.etape) pasLoin(m, F, o); else pasCompris(m, F, o);
   }
   if (F.passe || F.t > FETE.max - FETE.sort) m.phaseT = Math.min(m.phaseT, FETE.sort);
 }

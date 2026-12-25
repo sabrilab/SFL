@@ -31,6 +31,7 @@ import * as Crp2 from '../src/lib/jeu/sim/corps.js';
 import * as Cam from '../src/lib/jeu/rendu/camera.js';
 import * as Mur from '../src/lib/jeu/sim/mur.js';
 import * as Ral from '../src/lib/jeu/rendu/ralenti.js';
+import * as Pla from '../src/lib/jeu/rendu/ralenti-plans.js';
 import * as Eff from '../src/lib/jeu/rendu/effets.js';
 import * as Son from '../src/lib/jeu/rendu/son.js';
 import * as Pol from '../src/lib/jeu/police.js';
@@ -1476,7 +1477,13 @@ if (fait('reste')) {
   }
 
   // ── le ralenti : le tampon ──
-  const { creerTampon, enregistrer, lireTampon, creerRalenti, armerRalenti, suivreRalenti, lancerRalenti, simGelee, passerRalenti, avancerRalenti, dureeRalenti, RALENTI, PLANS_RALENTI, cameraPlan }: Any = Ral;
+  const { creerTampon, enregistrer, lireTampon, lireQuelques, creerRalenti, armerRalenti, suivreRalenti, choisirPlans, lancerRalenti, simGelee, passerRalenti, avancerRalenti, dureeRalenti, RALENTI }: Any = Ral;
+  const { CAMERAS, cameraPlan, fovPlan, projeter, realiser, instantTir, retenirTir, decrireBut }: Any = Pla;
+  // l'image d'un téléphone couché, et ce que le réalisateur relit : la balle, les dix corps (x, z, la hauteur du bassin)
+  const vue = (c: Any) => { const h = Math.tan((fovPlan(c, true) * Math.PI) / 360); return { x: (h * 844) / 390, y: h }; };
+  const LIRE = 10 * 3 + 3;
+  const film = (m: Any) => (D: Float32Array, o: number) => { for (const j of m.joueurs) { D[o++] = j.p.x; D[o++] = j.p.z; D[o++] = j.mode === 'sol' ? 0.3 : 0.93; } D[o++] = m.balle.p.x; D[o++] = m.balle.p.y; D[o++] = m.balle.p.z; };
+  const lecteur = (T: Any) => { const I = new Float32Array(LIRE); return (t: number) => { lireTampon(T, t, I); return { balle: { x: I[30], y: I[31], z: I[32] }, corps: Array.from({ length: 10 }, (_, k) => ({ x: I[k * 3], z: I[k * 3 + 1], y: I[k * 3 + 2], gardien: k % 5 === 0 })) }; }; };
   {
     const T: Any = creerTampon(7, Uint8Array.from([0, 2, 1, 0, 0, 0, 3]));
     const ecr = (t: number) => (D: Float32Array, o: number) => { const a = t * 0.8; D[o] = t * 2; D[o + 1] = t < 0.5 ? 3.1 : -3.1; D[o + 2] = 0; D[o + 3] = Math.sin(a / 2); D[o + 4] = 0; D[o + 5] = Math.cos(a / 2); D[o + 6] = t < 0.5 ? 0 : 1; };
@@ -1486,25 +1493,37 @@ if (fait('reste')) {
     const lin = Math.abs(out[0] - (1 + 2 / 60)) < 1e-4;
     lireTampon(T, 14.5 / 30, out); const angle = Math.abs(Math.abs(out[1]) - Math.PI) < 0.06; // 3,1 → −3,1 par π, pas par 0
     const qn = Math.hypot(out[2], out[3], out[4], out[5]);
+    const peu = lireQuelques(T, 14.5 / 30, [0, 6], [0, 0]); lireTampon(T, 14.5 / 30, out); const memes = Math.abs(peu[0] - out[0]) < 1e-5; // (deux nombres de l'image, sans relire les os)
     // l'anneau : de 10 s à 120 images/s, il n'en prend que RALENTI.frequence par seconde (60 depuis le 23/12, 30 avant) et garde les 4,6 dernières secondes
     const T2: Any = creerTampon(1, Uint8Array.from([0]));
     let pris = 0; for (let i = 0; i <= 1200; i++) if (enregistrer(T2, i / 120, (D: Float32Array, o: number) => { D[o] = i; })) pris++;
     const garde = T2.t[(T2.debut + T2.n - 1) % T2.cap] - T2.t[T2.debut];
-    verifier('Ralenti : le tampon', lin && angle && Math.abs(qn - 1) < 1e-5 && pris === 10 * RALENTI.frequence + 1 && T2.n === T2.cap && Math.abs(garde - (T2.cap - 1) / RALENTI.frequence) < 1e-6 && garde >= RALENTI.duree,
+    verifier('Ralenti : le tampon', lin && angle && memes && Math.abs(qn - 1) < 1e-5 && pris === 10 * RALENTI.frequence + 1 && T2.n === T2.cap && Math.abs(garde - (T2.cap - 1) / RALENTI.frequence) < 1e-6 && garde >= RALENTI.duree,
       `interpolation linéaire ${lin ? 'juste' : 'FAUSSE'}, angle par le plus court chemin ${angle ? 'oui' : 'NON'} (${f2(out[1])}), quaternion unitaire (${qn.toFixed(6)}) ; 1201 images proposées à 120/s : ${pris} prises, ${T2.n}/${T2.cap} gardées, ${f2(garde)} s`);
   }
-  // (24/12) un défenseur contre l'objectif : le plan laisse sa place, l'autre angle du but reste ; personne : rien ne change ; et le film du match ne coûte rien
+  // (25/12) le réalisateur : un tir de sept mètres, personne autour, il choisit deux caméras ; un défenseur se plante devant chacune : il en prend
+  // deux autres, où l'on voit encore la balle et le buteur. Et chaque caméra, à chacune de ses places, sur ce tir et sur une volée : dans l'enceinte,
+  // au-dessus du gazon, et elle regarde quelque chose
   {
-    const { degagerPlans, bouche }: Any = Ral;
-    const essai = (corps: Any[]) => {
-      const T: Any = creerTampon(1, Uint8Array.from([0])); for (let t = 6; t <= 11; t += 1 / 60) enregistrer(T, t, (D: Float32Array, o: number) => { D[o] = t; });
-      const R: Any = creerRalenti(); armerRalenti(R, 10, { zBut: -15, xBut: 0.4, buteur: { x: 2, z: -8 }, j: 9, e: 1, cible: { x: 2, z: -8, fx: 0, fz: 1 } }); suivreRalenti(R, T, 11);
-      const lire = (t: number) => ({ balle: { x: 2 - 1.6 * Math.max(0, Math.min(1, t - 9)), y: 0.4, z: -8 - 7 * Math.max(0, Math.min(1, t - 9)) }, corps }), vue = () => 0.75;
-      degagerPlans(R, T, lire, vue);
-      return { noms: R.plans.map((q: Any) => q.nom).join('+'), b: bouche({ ...PLANS_RALENTI[0], de: 7.8, a: 10.6 }, R.info, lire, vue) };
-    };
-    const vide = essai([null, { x: 3, z: -4 }]), pres = essai([null, { x: 0, z: -14.2 }]);
-    verifier("Ralenti : personne devant l'objectif", vide.noms === 'frappe+derriere' && vide.b === 0 && pres.noms === 'frappe+rasant' && pres.b > 0.16, `libre : ${vide.noms} (${f2(100 * vide.b)} % de l'image) ; un défenseur à 1,5 m de la caméra du filet (${f2(100 * pres.b)} %) : ${pres.noms}`);
+    const buteur = { x: 2, z: -8, y: 0.93 }, balle = (t: number) => { const u = Math.max(0, Math.min(1.08, t + 1)); return { x: 2 - 1.6 * u, y: 0.4, z: -8 - 7 * u }; };
+    const info = (o: Any = {}) => ({ zBut: -15, xBut: 0.4, buteur, j: 1, e: 0, plafond: 0, cible: { ...buteur }, tir: { x: 2, z: -8, t: -1 }, ...o });
+    const choisir = (corps: Any[], o: Any = {}) => realiser(info(o), (t: number) => ({ balle: balle(t), corps }), vue);
+    const nom = (p: Any) => p.nom + (p.cote > 0 ? '+' : '-');
+    const devant = (p: Any, t: number) => { const c: Any = {}, I = info({ balle, lui: () => buteur }); cameraPlan(c, p, I, balle(t), dt, true, t); const dx = c.regard.x - c.pos.x, dz = c.regard.z - c.pos.z, l = Math.hypot(dx, dz) || 1; return { x: c.pos.x + (dx / l) * 1.3, z: c.pos.z + (dz / l) * 1.3, y: 0.93 }; };
+    const libre = choisir([null, buteur]), gene = choisir([null, buteur, devant(libre[0], -1), devant(libre[1], -0.1)]);
+    verifier("Ralenti : personne devant l'objectif", libre.every((p: Any) => p.cout < 0.25) && gene.every((p: Any, k: number) => nom(p) !== nom(libre[k]) && p.cout < 0.45),
+      `libre : ${libre.map((p: Any) => `${nom(p)} (${f2(p.cout)})`).join(' puis ')} ; un défenseur à 1,3 m de chacune : ${gene.map((p: Any) => `${nom(p)} (${f2(p.cout)})`).join(' puis ')}`);
+    const mal: string[] = []; let vues = 0;
+    const volee = { t: -0.5, hb: 2.9, vient: 1.4, c: 1, sol: false };
+    for (const n of Object.keys(CAMERAS)) for (const cote of CAMERAS[n].cotes) {
+      const I = info({ balle, lui: () => buteur, ...(n === 'geste' ? { geste: volee } : {}) }), p = choisir([null, buteur], { geste: volee })[0], c: Any = {}; vues++;
+      for (let k = 0; k <= 40; k++) {
+        const t = -1.1 + k * 0.044; cameraPlan(c, { ...p, nom: n, cote }, I, balle(t), dt, k === 0, t);
+        const d = Math.hypot(c.pos.x - c.regard.x, c.pos.y - c.regard.y, c.pos.z - c.regard.z);
+        if (!(c.pos.y > 0.6 && Math.abs(c.pos.x) < 9.7 && Math.abs(c.pos.z) < 15.7 && d > 0.8 && d < 16 && c.large > 12 && c.large < 56 && c.debout <= 66)) { mal.push(`${n}${cote} à ${f2(t)} s (${f2(c.pos.x)} ; ${f2(c.pos.y)} ; ${f2(c.pos.z)}, regard à ${f2(d)} m, ${f2(c.large)}°)`); break; }
+      }
+    }
+    verifier('Ralenti : caméras des plans', mal.length === 0 && vues >= 18, `${vues} places de caméra essayées : au-dessus du gazon, dans l'enceinte, entre 0,8 et 16 m de ce qu'elles regardent${mal.length ? ' ; SAUF ' + mal.join(', ') : ''}`);
   }
   // ── le ralenti contre la vraie simulation : la sim ne bouge pas pendant la lecture ; le match qui suit est le même ──
   {
@@ -1513,32 +1532,45 @@ if (fait('reste')) {
     const jouer = (avecRalenti: boolean, reduit = false, graine = G) => {
       const m: Any = creerMonde({ graine, humains: [false, false], aides: [0, 0] }); demarrer(m, { intro: false });
       const bc: Any = creerBoucle(m);
-      const T: Any = creerTampon(2 * 10 + 3, Uint8Array.from(Array(23).fill(0)));
-      const R: Any = creerRalenti({ reduit });
+      const T: Any = creerTampon(LIRE, new Uint8Array(LIRE)), lire = lecteur(T), cadrage: Any[] = [];
+      const R: Any = creerRalenti({ reduit }); let tir: Any = null;
       const lectures: Any[] = []; let cur: Any = null, buts = 0, filets = 0, butsAvecFilet = 0, tBut = -9;
       const sortie: Any = {};
       let images = 0;
       // (correctifs #26 : un but marqué juste avant FIN va au bout de sa phase « but », et de son ralenti)
       while ((m.pas < FIN || m.phase === 'but' || (avecRalenti && simGelee(R))) && images < 400000) {
         images++;
-        if (avecRalenti && R.etat === 'pret' && m.phase === 'but' && m.phaseT < 0.12) { if (lancerRalenti(R, T)) cur = { pas: m.pas, emp: empreinte(m), plans: [] as string[], ecran: dureeRalenti(R), duree: 0, pasPendant: 0 }; }
+        if (avecRalenti && R.etat === 'pret' && m.phase === 'but' && m.phaseT < 0.12) { choisirPlans(R, T, lire, vue); if (lancerRalenti(R, T)) cur = { pas: m.pas, emp: empreinte(m), plans: [] as string[], ecran: dureeRalenti(R), duree: 0, pasPendant: 0, c: {}, plan: null, n: 0, balle: 0, clef: 0, buteur: 0, frappe: 0, dos: 0, vide: 0, tour: 0, coup: 0, D: [] as number[][] }; }
         if (avecRalenti && simGelee(R)) {
           const p0 = m.pas; const o = avancerRalenti(R, T, dt, sortie);
-          if (!o.fini) { cur.duree += dt; if (cur.plans[cur.plans.length - 1] !== o.plan.nom) cur.plans.push(o.plan.nom); }
+          if (!o.fini) {
+            cur.duree += dt; if (cur.plans[cur.plans.length - 1] !== o.plan.nom) cur.plans.push(o.plan.nom);
+            // (25/12) ce que montre chaque image : la balle (de la frappe au but), le buteur (à la frappe), un corps contre l'objectif, personne ; et comment tourne la caméra
+            const I = lire(o.t), t = o.t - R.tBut, N = R.info, J = I.corps[N.j], F = instantTir(N), neuf = cur.plan !== o.plan, c = cur.c; cur.plan = o.plan; if (neuf) cur.D = [];
+            N.cible.x = J.x; N.cible.z = J.z; N.cible.y = J.y; cameraPlan(c, o.plan, N, I.balle, dt, neuf, t);
+            const v = vue(c), dans = (x: number, y: number, z: number) => { const q = projeter(c, v, x, y, z); return q.d > 0.2 && Math.abs(q.x) < 1 && Math.abs(q.y) < 1; };
+            if (t > F - 0.1 && t < 0.05) { cur.clef++; if (dans(I.balle.x, I.balle.y, I.balle.z)) cur.balle++; }
+            if (Math.abs(t - F) < 0.1) { cur.frappe++; if (dans(J.x, 0.95, J.z)) cur.buteur++; }
+            if (I.corps.some((b: Any, k: number) => { const q = projeter(c, v, b.x, 1, b.z); return k !== N.j && !b.gardien && q.d > 0.1 && Math.abs(q.x) < 1 && 0.45 / (q.d * v.x * 2) > 0.2; })) cur.dos += dt;
+            if (!I.corps.some((b: Any) => !b.gardien && dans(b.x, 1, b.z))) cur.vide += dt;
+            const l = Math.hypot(c.regard.x - c.pos.x, c.regard.y - c.pos.y, c.regard.z - c.pos.z), u = [(c.regard.x - c.pos.x) / l, (c.regard.y - c.pos.y) / l, (c.regard.z - c.pos.z) / l], [p2, p1] = cur.D.slice(-2).length === 2 ? cur.D.slice(-2) : [null, cur.D[0] ?? null]; cur.D.push(u);
+            if (p1) cur.tour = Math.max(cur.tour, (Math.hypot(u[0] - p1[0], u[1] - p1[1], u[2] - p1[2]) * 60 * 180) / Math.PI); if (p1 && p2) cur.coup = Math.max(cur.coup, (Math.hypot(u[0] - 2 * p1[0] + p2[0], u[1] - 2 * p1[1] + p2[1], u[2] - 2 * p1[2] + p2[2]) * 180) / Math.PI);
+          }
           cur.pasPendant += m.pas - p0;
-          if (o.fini) { cur.empApres = empreinte(m); cur.pasApres = m.pas; lectures.push(cur); cur = null; }
+          if (o.fini) { cur.empApres = empreinte(m); cur.pasApres = m.pas; lectures.push(cur); cadrage.push(cur); cur = null; }
           continue;
         }
         avancer(bc, dt, null, 1);
         for (const e of m.evts) {
-          if (e.type === 'but') { buts++; tBut = e.t; if (avecRalenti) armerRalenti(R, m.t, { zBut: Cst.butDe(1 - e.e), xBut: m.balle.p.x, buteur: { x: 0, z: 0 } }); }
+          if (e.type === 'frappe' && e.j != null) tir = retenirTir(m, e.j);
+          if (e.type === 'but') { buts++; tBut = e.t; if (avecRalenti) armerRalenti(R, m.t, decrireBut(m, e.e, e.j, tir)); }
           if (e.type === 'balleChoc' && e.genre === 'filet') { filets++; if (e.t - tBut < 0.6 && e.t >= tBut) { butsAvecFilet++; tBut = -9; } }
         }
         m.evts.length = 0;
-        if (m.phase === 'jeu' || m.phase === 'but' || m.phase === 'engagement') enregistrer(T, m.t, (D: Float32Array, o: number) => { for (const j of m.joueurs) { D[o++] = j.p.x; D[o++] = j.p.z; } D[o++] = m.balle.p.x; D[o++] = m.balle.p.y; D[o++] = m.balle.p.z; });
+        if (m.phase === 'jeu' || m.phase === 'but' || m.phase === 'engagement') enregistrer(T, m.t, film(m));
         if (avecRalenti) suivreRalenti(R, T, m.t);
       }
-      return { m, lectures, buts, filets, butsAvecFilet, emp: empreinte(m), pas: m.pas };
+      return { m, lectures, cadrage, buts, filets, butsAvecFilet, emp: empreinte(m), pas: m.pas };
     };
     const A = jouer(true), B = jouer(false);
     // (22/12 : la première graine, à partir de 7, où quelqu'un marque : un réglage de l'IA change les buts de chaque graine)
@@ -1547,29 +1579,27 @@ if (fait('reste')) {
     // une seconde graine, plus riche en buts : mêmes exigences
     const A2 = jouer2(true), B2 = jouer2(false);
     const L = [...A.lectures, ...A2.lectures];
-    // (15/12 : les plans varient d'un but à l'autre, chaque ralenti suit une des listes de VARIANTES_RALENTI)
-    const listes = (Ral as Any).VARIANTES_RALENTI.map((v: Any) => v.map((p: Any) => p.nom).join(','));
-    const plansOk = L.length > 0 && L.every((l: Any) => listes.includes(l.plans.join(',')));
+    const plansOk = L.length > 0 && L.every((l: Any) => l.plans.length === 2 && ['epaule', 'face', 'cote', 'grue', 'geste'].includes(l.plans[0]) && ['poteau', 'filet', 'cote', 'grue', 'cube'].includes(l.plans[1]));
     const geles = L.every((l: Any) => l.pasPendant === 0 && l.empApres === l.emp && l.pasApres === l.pas);
     const durees = L.map((l: Any) => l.duree);
     verifier('Ralenti : la simulation n\'avance jamais pendant la lecture', L.length === A.buts + A2.buts && geles && A.emp === B.emp && A.pas === B.pas && A2.emp === B2.emp && A2.pas === B2.pas,
       `graines ${G} et 7 : ${A.buts + A2.buts} buts, ${L.length} ralentis ; pas faits pendant les lectures : ${L.reduce((s: number, l: Any) => s + l.pasPendant, 0)} ; empreinte avant/après chaque lecture identique : ${geles ? 'oui' : 'NON'} ; fin des matchs avec ralentis ${A.emp}, ${A2.emp} = sans ${B.emp}, ${B2.emp}`);
-    verifier('Ralenti : trois plans, durée', plansOk && durees.every((d: number) => d > 6 && d < 13), `plans ${[...new Set(L.map((l: Any) => l.plans.join(' → ')))].join(' | ') || '—'} ; durées à l'écran ${durees.map((d: number) => d.toFixed(1)).join(', ')} s (6 à 13 s)`);
+    verifier('Ralenti : deux plans, durée', plansOk && durees.every((d: number) => d > 4 && d < 7), `plans ${[...new Set(L.map((l: Any) => l.plans.join(' → ')))].join(' | ') || '—'} ; durées à l'écran ${durees.map((d: number) => d.toFixed(1)).join(', ')} s (4 à 7 s)`);
     // mouvement réduit : jamais de ralenti, et passer arrête tout de suite
     const R2: Any = creerRalenti({ reduit: false }), T3: Any = creerTampon(1, Uint8Array.from([0]));
     for (let i = 0; i < 200; i++) enregistrer(T3, i / 30, (D: Float32Array, o: number) => { D[o] = i; });
-    armerRalenti(R2, 5, { zBut: 15, xBut: 0, buteur: { x: 0, z: 10 } }); suivreRalenti(R2, T3, 6.5) /* (15/12 : 6,5 et non 6, on garde 1,4 s après le but pour la célébration) */; lancerRalenti(R2, T3);
+    armerRalenti(R2, 5, { zBut: 15, xBut: 0, buteur: { x: 0, z: 10 } }); suivreRalenti(R2, T3, 6.5); lancerRalenti(R2, T3);
     const avant = simGelee(R2); passerRalenti(R2); const o = avancerRalenti(R2, T3, dt, {});
     verifier('Ralenti : mouvement réduit, passer', C.lectures.length === 0 && C.buts > 0 && avant && o.fini && !simGelee(R2) && !T3.fige,
       `mouvement réduit : ${C.lectures.length} ralenti pour ${C.buts} buts ; passer : lecture ${avant ? 'en cours' : 'ABSENTE'} → ${o.fini ? 'finie à l\'image suivante' : 'CONTINUE'}`);
-    // (22/12 : il faut quatre buts pour en juger ; quand ces deux matchs n'en ont pas assez, on en joue d'autres)
-    const M = [A, A2]; for (let g = 21; g <= 28 && M.reduce((n, k) => n + k.buts, 0) < 4; g++) M.push(jouer(false, false, g));
+    // (22/12 : il faut des buts pour en juger ; quand ces deux matchs n'en ont pas assez, on en joue d'autres)
+    const M = [A, A2]; for (let g = 21; g <= 28 && M.reduce((n, k) => n + k.buts, 0) < 8; g++) M.push(jouer(true, false, g));
     const butsVus = M.reduce((n, k) => n + k.buts, 0), butsFilet = M.reduce((n, k) => n + k.butsAvecFilet, 0);
     verifier('Filet : chaque but secoue le filet', butsVus > 1 && butsFilet >= Math.ceil(butsVus * 0.7), `${butsFilet}/${butsVus} buts suivis d'un choc dans le filet en moins de 0,6 s (${M.reduce((n, k) => n + k.filets, 0)} chocs de filet dans ${M.length} matchs)`);
-    // les caméras des plans : finies, au-dessus du gazon, et qui regardent vers la balle
-    let okCam = true;
-    for (const p of [...PLANS_RALENTI, (Ral as Any).PLAN_CELEBRATION, (Ral as Any).PLAN_AERIEN]) { const c: Any = {}; for (let i = 0; i < 30; i++) cameraPlan(c, p, { zBut: -15, xBut: 0.5, buteur: { x: 2, z: -9 }, cible: { x: 1, z: -8, fx: 0, fz: 1 } }, { x: 0.5, y: 0.3, z: -13 + i * 0.01 }, dt, i === 0); const d = Math.hypot(c.pos.x - c.regard.x, c.pos.y - c.regard.y, c.pos.z - c.regard.z); if (!(c.pos.y > 0.3 && d > 1 && d < (p.nom === 'aerien' ? 45 : 15) && Number.isFinite(c.fov))) okCam = false; }
-    verifier('Ralenti : caméras des plans', okCam, 'derrière le but, au ras du gazon, du cube, célébration, aérien : au-dessus du gazon, entre 1 et 15 m de ce qu\'elles regardent (45 m pour le plan aérien)');
+    // (25/12) sur ces vrais buts, l'image du ralenti : la balle de la frappe au but, le buteur quand il frappe, pas de dos en gros plan, jamais d'herbe vide, une caméra qui tourne sans à-coup
+    const V = M.flatMap((k) => k.cadrage), moy = (f: Any) => V.reduce((n, q) => n + f(q), 0) / Math.max(1, V.length), balleVue = moy((q: Any) => q.balle / Math.max(1, q.clef)), buteurVu = moy((q: Any) => q.buteur / Math.max(1, q.frappe)), dos = moy((q: Any) => q.dos), vide = moy((q: Any) => q.vide), tour = Math.max(...V.map((q) => q.tour)), coup = Math.max(...V.map((q) => q.coup));
+    verifier('Ralenti : ce que l\'on voit', V.length >= 6 && balleVue >= 0.92 && buteurVu >= 0.9 && dos <= 0.6 && vide <= 0.3 && tour < 170 && coup < 1.2,
+      `${V.length} vrais buts : la balle dans l'image ${(100 * balleVue).toFixed(0)} % du temps de la frappe au but, le buteur ${(100 * buteurVu).toFixed(0)} % à la frappe ; un joueur contre l'objectif ${f2(dos)} s, personne ${f2(vide)} s ; la caméra tourne au plus à ${tour.toFixed(0)}° par seconde, sans à-coup (${f2(coup)}° d'une image à l'autre)`);
   }
 
   // ── effets : le filet, les ombres, l'herbe ──
