@@ -77,7 +77,7 @@ import { creerAnimateur } from './rendu/animateur.js';
 import { demarcheDe } from './rendu/demarche.js';
 import { etatAnim } from './rendu/etat.js';
 import { creerMonde, demarrer as demarrerMonde, empreinte } from './sim/monde.js';
-import { creerBoucle, avancer, avancerPas, pasSuivant, joueurInterpole, balleInterpolee, instantAffiche } from './sim/boucle.js';
+import { creerBoucle, avancer, avancerPas, pasSuivant, couper, joueurInterpole, balleInterpolee, instantAffiche } from './sim/boucle.js';
 import { creerSynchro, sansAction, PAS_PAR_TOUR } from './reseau/synchro.js';
 import { BALLON, BX, BZ, LB, PAS, butDe } from './sim/constantes.js';
 import { BARRE, FETE, FINS, barreDevant } from './sim/fete.js';
@@ -964,8 +964,10 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, equ
         // (23/12) tous reposés à leur place : même à un demi-mètre de là, ils y sont d'un coup, les pieds sous eux (le gardien, lui, y glissait)
         case 'engagement': etat.message = null; etat.buteur = null; tousSautent = true; break;
         // (23/12) la balle est reposée au corner, ou dans les gants du gardien : une coupe, comme à la télé (avant, la caméra traversait
-        // l'herbe vide jusqu'à elle), et ses mains sont dessus à la première image. (25/12) Au corner, les dix sont reposés, comme au coup d'envoi
-        case 'sortieBut': case 'corner': if (!coupeVue) raccord = true; if (e.type === 'sortieBut') mainsSaut = e.j; else tousSautent = true; break;
+        // l'herbe vide jusqu'à elle), et ses mains sont dessus à la première image. (25/12) Les dix sont reposés, comme au coup d'envoi ; et à la touche
+        // aussi, où elle sautait sous nos yeux. Un ralenti ne commence pas avant
+        case 'sortieBut': aRelancer = true; // (fallthrough)
+        case 'corner': case 'touche': if (!coupeVue) raccord = true; tousSautent = true; if (RL.etat === 'direct') viderTampon(tampon); break;
         case 'coupFranc': if (arbitre) siffle = { t0: M.t, e: e.e }; break;
         // (25/12) on a vu la faute, ou l'arbitre est à l'écran : une coupe là aussi, et un ralenti ne commence pas avant
         case 'installe': raccord = tousSautent = true; if (RL.etat === 'direct') viderTampon(tampon); break;
@@ -1147,8 +1149,8 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, equ
   // ── le rendu d'un état (interpolé) ──
   const sautes = new Uint8Array(10);
   // (23/12) le plan de coupe à l'écran (sim/coupe.js : une occasion manquée, un bel arrêt), ou null ; raccord : la télé revient à la balle
-  // par une coupe ; mainsSaut : le gardien à qui on vient de rendre la balle
-  let coupeVue = null, raccord = false, mainsSaut = -1;
+  // par une coupe
+  let coupeVue = null, raccord = false, aRelancer = false; // (aRelancer : la sortie de but, tant que le gardien a la balle dans les mains)
   // (23/12) l'arbitre à l'écran quand il siffle un coup franc, de près, le temps que la balle soit reposée (JEU.arrets.coupFranc) : { t0, e }, et s'il y est
   let siffle = null, arbitreVu = false;
   // (24/12) le coup franc devant un mur, vu de derrière le tireur (rendu/camera.js, COUP_FRANC_TELE) : { A (la balle arrêtée), vers (où regarde la
@@ -1205,7 +1207,7 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, equ
   function poserTout(dt) {
     const M = m(), bc = boucleSim;
     const p = porteur(M);
-    suivreCoupe(M); suivreFin(M);
+    suivreCoupe(M); suivreFin(M); if (tousSautent) couper(bc);
     // (22/12) le ballon d'abord : les pieds visent celui de cette image, pas celui de la précédente (à 10 m/s, 17 cm d'écart)
     balleInterpolee(bc, bInterp);
     const dyB = LEVE + R * (kBalle - 1), E = M.balle.ecrase, tB = instantAffiche(bc);
@@ -1223,7 +1225,7 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, equ
       v.perso.racine.position.set(I.x, 0, I.z);
       v.perso.racine.rotation.y = I.cap;
       v.perso.racine.visible = !j.absent;
-      v.cache.saut = saut || tousSautent || i === mainsSaut;
+      v.cache.saut = saut || tousSautent;
       const e = etatAnim(M, j, I, p, bVue, v.cache, R * kBalle, dyB);
       if (e.humeur) e.humeur.autre = e.humeur.i != null ? vus[e.humeur.i]?.perso ?? null : null; // (23/12) celui qu'il prend par l'épaule
       if (e.prend) for (let q = 0; q < 2; q++) e.prend.qui[q] = vus[e.prend.i[q]]?.perso ?? null;
@@ -1236,7 +1238,7 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, equ
     }
     mainsSurCorps.maj(vus, dt, sautent); // (23/12) la main de l'un se pose sur l'autre, elle n'y entre plus (rendu/corps-a-corps.js)
     for (let i = 0; i < vus.length; i++) vus[i].perso.majTissu?.(sautent(i) ? 0 : dt); // (23/12) le maillot et le short suivent le corps, une fois ses os posés (personnage.js)
-    mainsSaut = -1; tousSautent = false;
+    tousSautent = false;
     choc.caler(E, tB, R * kBalle, bVue, E ? vus[E.j]?.perso : null);
     bInterp.x = bVue.x; bInterp.y = Math.max(R, bVue.y - dyB); bInterp.z = bVue.z; bVue.y = bInterp.y + dyB;
     balle.position.set(bVue.x, bVue.y, bVue.z);
@@ -1485,6 +1487,7 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, equ
     E.large = cw > ch; E.petit = cw > ch && ch <= 500; E.px = cw; E.tactile = tactile.actif; E.fov = tele.fov ? E.fov0 : camera.fov; E.aspect = camera.aspect; E.intro = ph === 'intro' || ph === 'attente';
     E.celebre = check || marche ? entreEux(check ?? marche) : Ar ?? (face ? vus[sujet].interp : null);
     E.raccord = (raccord && (ph === 'jeu' || ph === 'mitemps') && !face) || (!!T && T.plan !== planFin); raccord = false; planFin = T?.plan ?? null;
+    E.aJouer = M.arret != null || b.garde != null;
     E.bassin = ph === 'but' && face && cam.buteur != null ? w.setFromMatrixPosition(vus[cam.buteur].perso.os.hips.matrixWorld).y : null;
     E.balle.x = bInterp.x; E.balle.y = bInterp.y; E.balle.z = bInterp.z; E.balle.vx = b.v.x; E.balle.vz = b.v.z;
     E.zBut = b.tir ? butDe(1 - b.tir.e) : ph === 'but' && M.butEquipe != null ? butDe(1 - M.butEquipe) : null;
@@ -1558,6 +1561,13 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, equ
       const s = miroir ? -1 : 1, zb = butDe(1 - arret.e), v = Math.sign(zb);
       fondVu.x = arret.places ? -2.3 * Math.sign(arret.x) * s : -2; fondVu.z = (arret.places ? zb - 2.6 * v : clamp(arret.z + 3 * v, -13, 13)) * s;
     }
+    // (25/12) à la sortie de but, celui des siens qui est de notre côté : il attendait sous le bas de l'image, derrière les boutons
+    if (b.garde == null || ph !== 'jeu') aRelancer = false;
+    if (aRelancer) {
+      const k = M.joueurs[b.garde], s = miroir ? -1 : 1; let q = null;
+      for (const j of M.joueurs) if (j.e === k.e && !j.gardien && !j.absent && Math.hypot(j.p.x - k.p.x, j.p.z - k.p.z) < 13 && (!q || j.p.x * s > q.p.x * s)) q = j;
+      if (q) { fondVu.x = q.p.x * s; fondVu.z = q.p.z * s; E.fond = fondVu; }
+    }
     // (24/12) un coup franc devant un mur : derrière le tireur
     const V = !face ? tirVu : null;
     E.coupFranc = V && !V.coin ? tirCam : null; E.corner = V?.coin ? tirCam : null; E.reduit = reduit;
@@ -1573,10 +1583,11 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, equ
     if (V?.coin) viderDevant(V.A);
     cam.pos.set(tele.pos.x, tele.pos.y, tele.pos.z); cam.regard.set(tele.regard.x, tele.regard.y, tele.regard.z);
     cam.recul = tele.recul;
-    // (23/12) la barrière du côté de la caméra s'efface autour d'un ballon bas joué contre elle (plateau-hippodrome.js, effacer)
+    // (23/12) la barrière du côté de la caméra s'efface autour d'un ballon bas joué contre elle (plateau-hippodrome.js, effacer) ; (25/12) au Stade
+    // BOLA, les panneaux (plateau.js), et tout de suite quand l'image coupe : à la touche, on voit les jambes de celui qui la joue
     if (pl.effacer) {
       const bas = face || V ? 0 : THREE.MathUtils.smoothstep(E.balle.x, 6.2, 7.8) * (1 - THREE.MathUtils.smoothstep(E.balle.y, 1.1, 2));
-      barriereVue += (bas - barriereVue) * (1 - Math.exp(-dt / 0.14)); pl.effacer(E.balle.z, 0.8 * barriereVue);
+      barriereVue += (bas - barriereVue) * (tele.coupe ? 1 : 1 - Math.exp(-dt / 0.14)); pl.effacer(E.balle.z, 0.8 * barriereVue);
     }
     versMonde(cam.pos, camera.position);
     camera.lookAt(versMonde(cam.regard, w));

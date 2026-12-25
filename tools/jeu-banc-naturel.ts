@@ -128,7 +128,7 @@ const pousse = (dx: number, dz: number) => { const d = H(dx, dz) || 1, it: Any =
 
 // ── en match : les Noirs tenus par une main toute simple (elle court à la balle, et prend à moins de 1,3 m) ──
 {
-  const tacles: Any[] = [], colles: number[] = []; let duree = 0, mains = 0, contre = 0;
+  const tacles: Any[] = [], colles: number[] = [], auCoin: number[] = []; let duree = 0, mains = 0, contre = 0;
   for (const g of graines) {
     const m: Any = creerMonde({ graine: g, duree: 150, humains: [true, false], aides: [1, 0] }); demarrer(m, { intro: false }); const b = m.balle, J = m.joueurs, E = new Map<number, Any>(); let T: Any = null, rep = 0;
     for (let i = 0; i < 260 * 120 && m.phase !== 'fin'; i++) {
@@ -151,13 +151,14 @@ const pousse = (dx: number, dz: number) => { const d = H(dx, dz) || 1, it: Any =
       for (let a = 1; a < 5; a++) for (let c = 6; c < 10; c++) {
         const p = J[a], q = J[c], loin = b.possesseur !== a && b.possesseur !== c && H(p.p.x - b.p.x, p.p.z - b.p.z) > 2.5 && H(q.p.x - b.p.x, q.p.z - b.p.z) > 2.5;
         const oui = loin && loinDe(p, q) < 0.8 && H(p.v.x, p.v.z) > 1.2 && H(q.v.x, q.v.z) > 1.2 && p.mode !== 'sol' && q.mode !== 'sol', k = a * 10 + c, x = E.get(k);
-        if (oui) { if (x) { x.n++; x.vu = m.t; } else E.set(k, { n: 1, vu: m.t }); } else if (x && m.t - x.vu > 0.15) { if (x.n * DT > 0.7) colles.push(x.n * DT); E.delete(k); }
+        if (oui) { if (x) { x.n++; x.vu = m.t; } else E.set(k, { n: 1, vu: m.t, coin: m.coin != null }); } else if (x && m.t - x.vu > 0.15) { if (x.n * DT > 0.7) (x.coin ? auCoin : colles).push(x.n * DT); E.delete(k); }
       }
     }
   }
   const n = tacles.length, repris = tacles.filter((t) => t.repris).length, M = graines.length;
   verifier('Le tacle debout gagné', n >= 12 && repris <= 0.05 * n + 1 && quantile(tacles.map((t) => t.colle), 0.5) <= 0.35, `${M} matchs, ${n} tacles : ${repris} fois la balle est reprise aussitôt par celui qui vient de la perdre ; les deux corps se touchent ${f2(quantile(tacles.map((t) => t.colle), 0.5))} s`);
-  verifier('Personne ne court collé pour rien', colles.length <= 1.5 * M, `${f2(duree / 60)} min : ${colles.length} fois plus de 0,7 s, la plus longue ${f2(Math.max(0, ...colles))} s`);
+  // (25/12, lot 34 : au corner, on court avec le sien, épaule contre épaule, c'est le métier : compté à part. Quatre matchs, trop peu pour les mêler)
+  verifier('Personne ne court collé pour rien', colles.length <= 0.75 * M + 1 && auCoin.length <= 2 * M && Math.max(0, ...auCoin) <= 1.4, `${f2(duree / 60)} min : ${colles.length} fois plus de 0,7 s, la plus longue ${f2(Math.max(0, ...colles))} s ; pendant un corner, avec le sien, ${auCoin.length} fois, ${f2(Math.max(0, ...auCoin))} s au plus`);
   verifier('Contre le gardien qui tient la balle', mains > 5 && contre <= 0.08 * mains, `${f2(mains)} s le pouce poussé vers lui, ${pct(contre, mains)} à moins de 90 cm`);
 }
 

@@ -310,6 +310,18 @@ async function monter(renderer, gltf, Q, { base = "./", largeur = 1080, hauteur 
           }`); }; m.customProgramCacheKey = () => cle + "|bola-plateau-laque-tribunes-v1"; } } // (l'arche du tunnel : c'est elle qui portait les deux points chauds)
   });
   for (const o of aRetirer) o.removeFromParent();
+  // (25/12) les panneaux du bord, un maillage par côté. Leur dos est dans la laque noire du décor (st_noir_brillant) : devant la caméra de la télé,
+  // il cachait les jambes de celui qui joue la touche ; vu de derrière le tireur d'un corner, ses tibias. Celui du côté de la caméra devient presque
+  // transparent autour d'un ballon bas (effacer, comme la barrière de Marcq, plateau-hippodrome.js) ; un corner retire les deux siens (ouvrirCoin), et la
+  // caméra sur pied qui se dresse entre lui et le but
+  const efface = { value: new THREE.Vector2(0, 0) }, laque = noeuds.st_noir_brillant, aPart = {};
+  for (const [nom, boites] of [["st_noir_brillant", { ...BORDS, ...CAMERAS }], ["st_mobilier", CAMERAS], ["st_emissifs", CAMERAS]]) if (noeuds[nom]) for (const [n, o] of detacher(noeuds[nom], boites)) (aPart[n] ??= []).push(o);
+  for (const o of aPart.bord_N ?? []) {
+    const m = laque.material.clone(), avant = laque.material.onBeforeCompile, cle = laque.material.customProgramCacheKey(); m.transparent = true;
+    m.onBeforeCompile = (s, r) => { avant(s, r); s.uniforms.uEfface = efface;
+      s.fragmentShader = "uniform vec2 uEfface;\n" + s.fragmentShader.replace("#include <opaque_fragment>", "diffuseColor.a *= 1.0 - uEfface.y * (1.0 - smoothstep(2.6, 5.6, abs(vMondeT.x - uEfface.x)));\n#include <opaque_fragment>"); };
+    m.customProgramCacheKey = () => cle + "|bola-plateau-bord-efface-v1"; o.material = m;
+  }
   marque("matieres");
 
   // ---- les écrans : une matière par plan, un emplacement par nom, l'ancre est le nœud du GLB
@@ -558,19 +570,49 @@ async function monter(renderer, gltf, Q, { base = "./", largeur = 1080, hauteur 
   }
   // (25/12) un corner, filmé de derrière le tireur (rendu/camera.js, CORNER_TELE) : des deux côtés qui touchent ce corner, le grillage et ses poteaux se
   // dresseraient entre la caméra et le jeu ; à l'ouest, un pilier de marbre, derrière les boutons. sx, sz : ce corner, vu du plateau (les signes de x et de
-  // z) ; 0 : tout revient
-  const ouverts = [];
+  // z) ; 0 : tout revient. Les panneaux de ces deux côtés s'en vont avec eux, dos et écran (l'écran se verrait à l'envers, par derrière)
+  const ouverts = []; let coin = "";
+  const majLeds = () => { for (const c of "NSEO") { const o = plansEcran["panneaux" + c]?.[0].o; if (o) o.visible = !coin.includes(c) && !(c === "N" && efface.value.y > 0.01); } };
   function ouvrirCoin(sx, sz) {
     for (const o of ouverts.splice(0)) o.visible = true;
+    const X = sx > 0 ? "E" : "O", Z = sz > 0 ? "S" : "N"; coin = sx ? X + Z : ""; majLeds();
     if (!sx) return;
-    const X = sx > 0 ? "E" : "O", Z = sz > 0 ? "S" : "N";
-    for (const n of ["grillage_" + X, "poteaux_" + X, "grillage_" + Z, "poteaux_" + Z, X === "O" && "st_marbre"]) { const o = n && noeuds[n]; if (o?.visible) { o.visible = false; ouverts.push(o); } }
+    const retire = (o) => { if (o?.visible) { o.visible = false; ouverts.push(o); } };
+    for (const n of ["grillage_" + X, "poteaux_" + X, "grillage_" + Z, "poteaux_" + Z, X === "O" && "st_marbre"]) if (n) retire(noeuds[n]);
+    for (const n of ["bord_" + X, "bord_" + Z, Z === "S" && "camera_" + X]) for (const o of aPart[n] ?? []) retire(o);
   }
+  /** Les panneaux du côté de la caméra s'effacent autour de x (la longueur du terrain), de force (0 à 1). */
+  function effacer(x, force) { efface.value.set(x, force); majLeds(); }
   marque("pret");
-  return { scene, camera, renderer, image, emplacements, pelouse, capsules, envCube, points, plans, cadrer, rendre, majTemps, temps, DIM, ouvrirCoin,
+  return { scene, camera, renderer, image, emplacements, pelouse, capsules, envCube, points, plans, cadrer, rendre, majTemps, temps, DIM, ouvrirCoin, effacer,
     lyres: lyresObj, flashs: flashsObj, infos,
     majOmbres() { renderer.shadowMap.needsUpdate = true; },
     majReflets() { cubeCam.update(renderer, scene); }, logos: { bola: logoBola, sfl: sigleSfl, symbole: logoSymbole } };
+}
+/** (25/12) Ce qui se retire de la vue, en boîtes du plateau [x de, à ; y jusqu'à ; z de, à] : le dos des panneaux du bord, côté par côté, et les deux
+ *  caméras sur pied derrière les lignes de but, entre un corner du fond et le but. */
+const BORDS = (() => { const X = DIM.TL / 2, Z = DIM.Tl / 2, h = DIM.panneau + 0.1, a = 0.05, b = 0.7;
+  return { bord_N: [-X - b, X + b, h, -Z - b, a - Z], bord_S: [-X - b, X + b, h, Z - a, Z + b], bord_E: [X - a, X + b, h, -Z - b, Z + b], bord_O: [-X - b, a - X, h, -Z - b, Z + b] }; })();
+const CAMERAS = { camera_E: [16.8, 18.3, 2.2, 2.9, 4.2], camera_O: [-18, -16.4, 2.2, 5.9, 7.2] };
+/** (25/12) Les triangles de o dont les trois points tiennent dans une de ces boîtes, sortis de lui : [nom, maillage], pour chacune. Mêmes sommets, même matière. */
+function detacher(o, boites) {
+  o.updateWorldMatrix(true, false);
+  const g = o.geometry, P = g.attributes.position, ix = g.index, v = new THREE.Vector3(), masque = new Uint8Array(P.count), noms = Object.keys(boites), lots = noms.map(() => []), reste = [];
+  for (let i = 0; i < P.count; i++) {
+    v.fromBufferAttribute(P, i).applyMatrix4(o.matrixWorld);
+    for (let k = 0; k < noms.length; k++) { const [x0, x1, y1, z0, z1] = boites[noms[k]]; if (v.x > x0 && v.x < x1 && v.y < y1 && v.z > z0 && v.z < z1) masque[i] |= 1 << k; }
+  }
+  for (let t = 0, n = ix ? ix.count : P.count; t < n; t += 3) {
+    const [a, b, c] = [0, 1, 2].map((k) => (ix ? ix.getX(t + k) : t + k)), m = masque[a] & masque[b] & masque[c];
+    (m ? lots[31 - Math.clz32(m & -m)] : reste).push(a, b, c);
+  }
+  if (lots.every((l) => !l.length)) return [];
+  g.setIndex(reste);
+  return noms.flatMap((nom, k) => {
+    if (!lots[k].length) return [];
+    const q = new THREE.BufferGeometry(); for (const [n, a] of Object.entries(g.attributes)) q.setAttribute(n, a); q.setIndex(lots[k]);
+    const d = new THREE.Mesh(q, o.material); d.name = nom; d.castShadow = o.castShadow; d.receiveShadow = o.receiveShadow; o.add(d); return [[nom, d]];
+  });
 }
 /** Un gabarit sans ses faces de dos, de dessous et de côté (repère du gabarit : +z vers le terrain, +y vers le haut). */
 function facesUtiles(g) {

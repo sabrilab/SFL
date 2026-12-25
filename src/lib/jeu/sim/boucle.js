@@ -32,6 +32,12 @@ function sauver(b) {
 }
 
 /**
+ * (25/12) L'image coupe : elle montre le dernier pas, sans rien d'avant. Chacun vient d'être posé à sa place ; à moins de quarante centimètres de là où il
+ * était, il y glissait sur une image (trois en ligne), et la balle aussi.
+ */
+export const couper = (b) => sauver(b);
+
+/**
  * Verse dt secondes réelles (× ralenti) et fait les pas qu'elles paient. entrees() rend les intentions humaines au
  * moment de chaque pas (lues une fois par image, tenues pendant ses pas). apres(n) est appelé après chaque pas.
  * Renvoie le nombre de pas faits.

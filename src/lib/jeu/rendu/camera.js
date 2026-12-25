@@ -105,7 +105,8 @@ export function tailleBallon(l, h) {
  * un bon tiers d'image de parc, et les partenaires du côté proche sous le bas de l'écran. À 26 %, les gens derrière la barrière se voient encore.
  * arret et fond : (25/12) une balle arrêtée. Au corner du côté de la caméra, le ballon restait au tiers bas de l'image, au-dessus d'une bande de
  * trottoir vide, et ceux qui attendent devant le but étaient sous le tableau du score. Le ballon peut descendre jusqu'à arret, entre les
- * deux pouces (et assez loin des boutons pour que le tireur ne soit pas dessous), et eux (fond) restent sous le tableau.
+ * deux pouces (et assez loin des boutons pour que le tireur ne soit pas dessous), et eux (fond) restent sous le tableau (dans le coin depuis,
+ * au doigt : app/jouer/page.tsx ; sa hauteur est la même).
  */
 const FENETRES = {
   paysageDoigt: { ciel: 0.48, arret: { xb: 0.39, bas: -0.5 }, fond: { x: 0.82, xb: 0.42, haut: 0.64, bas: -0.5 }, ballon: { x: 0.78, xb: 0.45, haut: 0.8, bas: -0.24 }, chute: { x: 0.82, xb: 0.42, haut: 0.84, bas: -0.5 }, moi: { x: 0.9, xb: 0.62, haut: 0.86, bas: -0.74 }, cible: { x: 0.92, xb: 0.8, haut: 0.88, bas: -0.8 } },
@@ -176,6 +177,8 @@ export const PAUSE_TELE = { large: { voit: 2.3, serre: 13, tete: 0.52 }, debout:
 export const ARBITRE_TELE = { de: 0.1, a: 1.4, large: { voit: 2.0, serre: 12, tete: 0.62 }, debout: { voit: 4, serre: 22, tete: 0.42, tiers: 0.3 }, avance: 0.06, tourne: 0.05, tiers: 0.236 };
 /** Après un plan de coupe, ou quand la balle est reposée loin : la télé rouvre serrée (part de sa distance), puis s'élargit. */
 const ROUVRE = 0.74;
+/** (25/12) Quand c'est à quelqu'un de la jouer (une touche, une sortie de but), presque ouverte dès la première image : il cherche à qui la donner. */
+const ROUVRE_ARRET = 0.93;
 
 /** Les repères P tiennent-ils ensemble à l'écran quand la caméra est à k fois sa distance ? Ce qui manque (0 : ils tiennent). */
 function manque(v, r, P, i0, n, t, aspect, k) {
@@ -347,7 +350,7 @@ export function poserFoyer(c, x, z) { c.f.x = x; c.f.z = z; c.f.xv = 0; c.f.zv =
  * avec le ballon : quiSuivre, ou null ; part, 0 à 1 : ce qu'il compte), cible { x, z, part } (celui à qui irait la passe du porteur, ou null), chute { x, z } (là où une balle en l'air retombe, ou null), fond { x, z } (balle arrêtée : là où ses partenaires attendent, ou null) }.
  * fete : la caméra de la fête du but, ou null { x, z, h (sa place), y (la hauteur visée quand il s'arrête), fx, fz (là où il finit), t (depuis
  * qu'il finit sa course, en s, négatif avant), cote (±1) } ; celebre porte alors aussi sa vitesse (vx, vz). (23/12) Pour un plan de
- * coupe, la même, avec cadre : COUPE_TELE (CHECK_TELE au check de la fin, PAUSE_TELE à la mi-temps : là, x, z, fx, fz avancent avec eux). raccord : la balle vient d'être reposée ailleurs, une coupe au lieu d'un panoramique.
+ * coupe, la même, avec cadre : COUPE_TELE (CHECK_TELE au check de la fin, PAUSE_TELE à la mi-temps : là, x, z, fx, fz avancent avec eux). raccord : la balle vient d'être reposée ailleurs, une coupe au lieu d'un panoramique ; aJouer : c'est à quelqu'un de la jouer (balle arrêtée, ou dans les gants), la télé rouvre large.
  * coupFranc : (24/12) un coup franc devant un mur, ou null (cameraCoupFranc) ; corner : (25/12) un corner, de même (cameraCorner).
  * Écrit c.pos et c.regard (repère du jeu), et c.fov : l'angle voulu (deg), ou null (celui de l'écran).
  */
@@ -382,7 +385,7 @@ export function majCameraTele(c, E, dt, P = CAMERA_TELE) {
     if (E.large && !E.intro) { const l = 0.34 * d * Math.tan((E.fov * Math.PI) / 360) * E.aspect; for (const q of [voulu, regard]) { q.x -= Math.cos(ang) * l; q.z += Math.sin(ang) * l; } }
   } else {
     const b = E.balle, large = E.large, zBut = E.zBut;
-    if (coupe) { poserFoyer(c, b.x, b.z); if (E.raccord) { c.zoom.s = ROUVRE; c.zoom.sv = 0; } }
+    if (coupe) { poserFoyer(c, b.x, b.z); if (E.raccord) { c.zoom.s = E.aJouer ? ROUVRE_ARRET : ROUVRE; c.zoom.sv = 0; } }
     // la cible du foyer : la balle et le but visé (une frappe), sinon là où va la balle
     let cx, cz;
     const kv = 1 - Math.exp(-dt / P.lisse);

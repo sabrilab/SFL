@@ -14,6 +14,8 @@
 //   · Ceux du tireur, devant un mur (placerAttaque) : un au second poteau, pour ce que le gardien repousse, un à côté de la balle, un derrière.
 //     Personne entre la balle et le but : ils s'y plantaient, devant leur propre tireur.
 //   · (25/12, à côté de FC Mobile) Ils n'y vont plus à pied : la faute vue, l'image coupe, et tous y sont (placeCoupFranc ; monde.js, installer).
+//   · La touche (25/12) : trois partenaires, trois choix, et aucun sur la route de l'autre (postesTouche) ; chacun son tour vient la chercher
+//     (seMontrer), et son défenseur le suit avec un temps de retard (placerDefense). Celui des adversaires qui n'a personne à prendre couvre l'axe.
 //
 // m.mur : { hommes (leurs indices), places (celle de chacun, par indice : x, z, rang), x, z (la balle posée), cote (1 ou -1 : le côté x du premier poteau), D (de la balle au
 // but, m), d (de la balle au mur), ux, uz (de la balle vers lui), vu (la frappe pour laquelle ils ont choisi de sauter ou non), frappe (l'heure
@@ -21,12 +23,12 @@
 // à son poteau, il les place ; faux : c'est fait) }. Le dessin : rendu/mur.js.
 //
 // Pur : ni three, ni DOM ; les maths de maths.js (le jeu en ligne).
-import { BUT_DL, BX, BZ, JEU, butDe } from './constantes.js';
+import { BUT_DL, BX, BZ, JEU, PAS, butDe } from './constantes.js';
 import { clamp, enrouler } from './corps.js';
 import { marquer } from './defense.js';
 import { aller, eviter } from './ia.js';
 import { acos, atan, atan2, cos, hypot, sin } from './maths.js';
-import { cibleAttaque } from './tactique.js';
+import { av, cibleAttaque, zDe } from './tactique.js';
 
 export const MUR = {
   loin: 13.5, ouvert: 0.17,            // un mur si la balle est à moins de tant du but (m) et le voit sous plus que cet angle (rad)
@@ -117,7 +119,7 @@ function partager(qui, ou, W = null) {
 
 /** La balle est posée (sim/arrets.js, ouvrirArret) : le mur s'il en faut un, et qui prend qui (A.prend, par joueur). Au corner, rien. */
 export function ouvrirMur(m, A) {
-  A.prend = null; A.postes = null; m.mur = null;
+  A.prend = null; A.postes = null; fermerMur(m);
   if (A.genre === 'corner') return;
   const zb = butDe(1 - A.e), autre = 1 - A.e, tenu = m.humains[autre] ? m.controle[autre] : null;
   const nous = m.joueurs.filter((j) => !j.absent && !j.gardien && j.e === autre), eux = m.joueurs.filter((j) => !j.absent && !j.gardien && j.e === A.e && j.i !== A.tireur);
@@ -144,10 +146,56 @@ export function ouvrirMur(m, A) {
     }
   }
   // les autres : les plus près du but d'abord ; celui de trop, entre la balle et le but
+  if (A.genre === 'touche') { postesTouche(A, eux); A.premier = Math.floor(3 * m.rng.collectif.u()); }
   const la = (o) => A.postes?.[o.i] ?? o.p, danger = eux.map((o) => ({ o, d: hypot(0.7 * la(o).x, zb - la(o).z) })).sort((a, b) => a.d - b.d).slice(0, m.mur ? reste.length : Math.max(1, reste.length - 1));
   const ou = danger.map(({ o }) => ({ x: la(o).x, z: la(o).z, sur: o.i }));
-  if (ou.length < reste.length) { const L = hypot(A.x, zb - A.z) || 1, r = JEU.coupFranc.distance + MUR.devant; ou.push({ x: A.x - (A.x / L) * r, z: A.z + ((zb - A.z) / L) * r, sur: null }); }
+  if (ou.length < reste.length) {
+    const L = hypot(A.x, zb - A.z) || 1, r = JEU.coupFranc.distance + MUR.devant, S = { x: A.x - (A.x / L) * r, z: A.z + ((zb - A.z) / L) * r, sur: null };
+    // (à la touche, loin de son but, il couvre l'axe : planté devant la balle, il coupait une passe sur deux le long de la ligne)
+    if (A.genre === 'touche') { const k = 1 - zoneTouche(av(A.e, A.z)).haut; S.x += (A.x * TOUCHE.libre[0] - S.x) * k; S.z += (A.z + zDe(A.e, TOUCHE.libre[1]) - S.z) * k; }
+    ou.push(S);
+  }
   partager(reste, ou, m.mur).forEach((k, i) => { if (k >= 0) A.prend[reste[i].i] = ou[k]; });
+  if (A.genre === 'touche') for (const j of reste) { const S = A.prend[j.i]; if (S) { S.retard = (RETARD[0] + (RETARD[1] - RETARD[0]) * m.rng.collectif.u()) * j.k.lecture; S.mx = null; } }
+}
+/** À la touche, il suit le sien avec tant de retard (s). */
+const RETARD = [0.12, 0.34];
+
+/**
+ * (25/12) La touche : trois partenaires, trois choix, et aucun sur la route de l'autre. Un tout près, à l'intérieur ; un devant ; un en face. Avant, ils
+ * allaient à leur poste d'attaque, et le plus proche était à neuf mètres. [x, du côté de la balle ; a, de combien devant elle ; et près du but d'en face :
+ * en retrait, à l'entrée de la surface, au second poteau, a compté du milieu]
+ */
+const TOUCHE = {
+  bas: [[4.9, 1], [7.2, 7.5], [0.5, 6]], milieu: [[5.2, -3.2], [7.4, 7], [1.2, 3.8]], haut: [[6.4, 4.6], [0.6, 6.6], [-2.8, 11.4]],
+  libre: [0.38, 6.5], // celui des adversaires qui n'a personne à prendre : dans l'axe, à cette part du côté de la balle, et de tant devant elle ; près de son but, entre elle et lui
+};
+/** Où en est la touche, pour l'équipe qui la joue : bas, dans son tiers (1), haut, près du but d'en face (1). */
+const zoneTouche = (a) => ({ bas: clamp((-5 - a) / 5, 0, 1), haut: clamp((a - 4) / 4, 0, 1) });
+function postesTouche(A, eux) {
+  const c = Math.sign(A.x) || 1, a = av(A.e, A.z), Z = zoneTouche(a);
+  // (celui en retrait suit la balle vers le fond, et colle plus à la ligne : à deux mètres du corner, son défenseur coupait la passe à l'entrée de la surface)
+  const fond = Math.max(0, a - 9);
+  const ou = TOUCHE.milieu.slice(0, eux.length).map((M, n) => {
+    const B = TOUCHE.bas[n], T = TOUCHE.haut[n], x = M[0] + (B[0] - M[0]) * Z.bas, d = M[1] + (B[1] - M[1]) * Z.bas;
+    return { x: c * (x + (T[0] + (n ? 0 : 0.35 * fond) - x) * Z.haut), z: zDe(A.e, a + d + (T[1] + (n ? 0 : a - 9 - 0.2 * fond) - a - d) * Z.haut), n };
+  });
+  A.postes = {}; partager(eux, ou).forEach((i, q) => { if (i >= 0) A.postes[eux[q].i] = ou[i]; });
+}
+/**
+ * (25/12) À la touche, il ne l'attend pas planté : un pas à l'opposé, il vient la chercher d'un coup, puis il y retourne en marchant ; chacun son tour. Son
+ * défenseur le suit avec un temps de retard (placerDefense) : c'est là qu'il est libre. Le tireur s'élance pour lui : il vient à elle. tour, feinte, vient
+ * (s) ; pas, de : de combien il s'écarte, puis vient, selon son poste (m) ; v : ses allures (m/s).
+ */
+const MONTRE = { tour: 2.6, feinte: 0.26, vient: 0.55, pas: 0.45, de: [1, 1.6, 1.8], v: [2.4, 5, 2.2] };
+function seMontrer(m, A, j, Q) {
+  const K = MONTRE, it = j.int, b = m.balle.p, dx = b.x - Q.x, dz = b.z - Q.z, l = hypot(dx, dz) || 1, T = m.joueurs[A.tireur], S = T.demande?.spec ?? T.g?.donnees?.spec;
+  const u = A.pret == null ? K.tour : (m.t - A.pret + (A.premier + Q.n) * (K.tour / 3)) % K.tour, pourLui = A.part != null && S?.cible === j.i;
+  const vient = pourLui || (u >= K.feinte && u < K.feinte + K.vient), r = vient ? K.de[Q.n] : u < K.feinte ? -K.pas : 0;
+  j.appel = null; it.regard = b;
+  aller(j, it, Q.x + (dx / l) * r, Q.z + (dz / l) * r, K.v[vient ? 1 : r ? 0 : 2]);
+  it.contenir = !vient && hypot(j.v.x, j.v.z) < 2.5;
+  eviter(m, j, it, it.contenir, true);
 }
 
 /** Hors du rond que la défense laisse à la balle (ou d'un rond de r m). */
@@ -198,7 +246,7 @@ function prendre(m, A, j, S, out) {
   if (S.sur == null) { out.x = S.x; out.z = S.z; return; }
   // (loin de son but, il ne le colle pas : il lui laisse la passe, et vient quand elle part)
   const o = m.joueurs[S.sur], gx = -o.p.x, gz = butDe(j.e) - o.p.z, L = hypot(gx, gz) || 1, l = MUR.large[0] * clamp((L - MUR.large[1]) / MUR.large[2], 0, 1);
-  marquer(j, o, A.x, A.z, out); out.x += (gx / L) * l; out.z += (gz / L) * l; horsDuRond(A, out);
+  marquer(j, o, A.x, A.z, out, 0.7, S.retard == null ? 0.28 : 0); out.x += (gx / L) * l; out.z += (gz / L) * l; horsDuRond(A, out);
 }
 /**
  * (25/12) La place de j au coup franc, à l'instant où l'image coupe (monde.js, installer) : au mur, ou à son poste ; sans mur, ses partenaires à celui du
@@ -220,6 +268,7 @@ export function placerDefense(m, A, j) {
   const S = A.prend?.[j.i];
   if (!S) return false;
   prendre(m, A, j, S, P);
+  if (S.retard != null && S.sur != null) { if (S.mx == null) { S.mx = P.x; S.mz = P.z; } const k = PAS / (PAS + S.retard); S.mx += (P.x - S.mx) * k; S.mz += (P.z - S.mz) * k; P.x = S.mx; P.z = S.mz; }
   it.regard = m.balle.p;
   const d = hypot(P.x - j.p.x, P.z - j.p.z);
   parLeTour(A, j, P.x, P.z);
@@ -228,10 +277,11 @@ export function placerDefense(m, A, j) {
   if (d > 2) { eviter(m, j, it, it.contenir, true); leverLePied(m, A, j); }
   return true;
 }
-/** Un partenaire du tireur (j), un mur devant : à son poste, face à la balle ; celui du second poteau y court quand le tireur s'élance. Faux sans mur. */
+/** Un partenaire du tireur (j), un mur devant, ou à la touche : à son poste, face à la balle ; celui du second poteau y court quand le tireur s'élance. Faux sans poste. */
 export function placerAttaque(m, A, j) {
-  const Q = m.mur && A.postes?.[j.i];
+  const Q = A.postes?.[j.i];
   if (!Q) return false;
+  if (A.genre === 'touche') { seMontrer(m, A, j, Q); return true; }
   const it = j.int, va = Q.rebond && A.part != null, zb = butDe(1 - A.e);
   const x = va ? -m.mur.cote * MUR.rebond[2] : Q.x, z = va ? zb - Math.sign(zb) * MUR.rebond[3] : Q.z;
   j.appel = null; it.regard = m.balle.p;

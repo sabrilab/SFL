@@ -5,8 +5,8 @@
 //   1. la balle est dehors : la caméra de la télé la suit encore un instant (PLAN.tele) ;
 //   2. une coupe : de près, celui qui vient de la manquer finit de freiner et fait quelques pas, les mains sur la tête, les yeux au ciel
 //      ou un bras qui jette tout ; ou le gardien qui vient de la sortir, le poing serré (rendu/gardien-humeurs.js) ;
-//   3. une coupe encore : pendant ce temps, hors de l'image, la balle est revenue (dans les gants, ou au point de corner) et chacun a
-//      regagné sa place sans courir. Le jeu reprend. (25/12 : le corner attend la fin du plan, et celui qu'on vient de voir peut le tirer)
+//   3. une coupe encore : la balle est dans les gants du gardien, debout au milieu de son but, ou au point de corner, et chacun est à sa
+//      place (25/12 : monde.js, installer). Le jeu reprend. Le corner attend la fin du plan : celui qu'on vient de voir peut le tirer.
 //
 // Pas à chaque fois : seulement une vraie occasion (tout près du cadre, ou de tout près), et jamais deux plans à moins de PLAN.repos s.
 // Une touche le passe, comme la fête du but ; elle ne sert alors qu'à ça (pasCoupe). L'horloge du match attend. Dans la rue, rien : la
@@ -35,7 +35,6 @@ export const PLAN = {
   loin: 9,           // … ou frappée d'aussi près
   passe: 0.25,       // on peut le passer à partir de là
   sort: 0.1,         // il se ferme
-  rend: 0.4,         // la balle est dans les gants avant qu'on revienne à lui
   freine: 0.42, v: 1.15, marche: 1.8, // il s'arrête, puis quelques pas
   d: 4.2,            // la caméra, d'où il finit
 };

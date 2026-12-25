@@ -242,10 +242,13 @@ export const JEU = {
   // la balle du corner, dans le terrain. (25/12) sort s : au corner, la balle dehors, la télé la suit encore, puis l'image coupe et chacun est à sa
   // place : la pause ne compte plus que le temps de lire l'image (avant, 4,2 s d'attente en tout, le temps que le tireur y aille) ; signe s : il lève le
   // bras, et ses partenaires partent, avant qu'il s'élance. Le coup franc de même : coupe s, le temps de voir la faute, puis chacun est à sa place, le
-  // mur aussi, et la pause compte depuis le coup de sifflet (avant, 3,3 s devant un mur, le temps qu'ils y aillent)
+  // mur aussi, et la pause compte depuis le coup de sifflet (avant, 3,3 s devant un mur, le temps qu'ils y aillent). La touche aussi : sort s, le temps
+  // de la voir sortir et taper le panneau (avant, elle sautait d'un mètre jusqu'à la ligne, sous nos yeux, et on attendait 2,3 s). La sortie de but :
+  // sort s, tir s après une frappe, puis le gardien a la balle dans les gants, chacun est à sa place, et il cherche à qui la donner, regarde s
   arrets: {
     corner: { sort: 0.95, pause: 0.6, recul: 1.25, va: 4.6, regarde: [0.8, 1.5], signe: 0.3 },
-    touche: { pause: 0.7, recul: 0.9, va: 5, regarde: [0.25, 0.6] },
+    touche: { sort: 0.55, pause: 0.5, recul: 0.9, va: 5, regarde: [0.25, 0.6] },
+    sortieBut: { sort: 0.95, tir: 1.15, regarde: [0.3, 0.7] },
     coupFranc: { coupe: 0.8, pause: 1.5, recul: 1.3, va: 4.6, regarde: [0.8, 1.5] },
     tour: 2.4, patience: 8, rentre: 0.3, loin: [4.5, 0.4, 1.8],
   },

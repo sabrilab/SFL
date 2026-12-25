@@ -56,12 +56,19 @@ function auMonde(k, q, out) {
   out.x = k.p.x + l * c + q.z * s; out.y = q.y; out.z = k.p.z - l * s + q.z * c;
   return out;
 }
-/** Sur sa ligne, ses gants s'arrêtent au poteau : ils ne le traversent pas. */
-function auPoteau(k, out) {
-  const zb = butDe(k.e);
-  if (Math.abs(out.z - zb) < 0.35 && out.y < BUT_H + 0.1) { const lim = BUT_DL - BALLON.poteauR - 0.08; if (out.x > lim) out.x = lim; else if (out.x < -lim) out.x = -lim; }
-  return out;
+/** Jusqu'où vont ses gants, entre ses poteaux (m, du milieu du but). */
+const ENTRE = BUT_DL - BALLON.poteauR - 0.08;
+/**
+ * Son bras, de son aplomb à la main q, bute-t-il sur un poteau : le croise-t-il, à moins de vingt centimètres de la ligne ? (25/12) Il passe devant sans le
+ * toucher, et il est libre quand il n'est pas entre ses poteaux. On ne regardait que la main : sorti ramasser une balle à cinq mètres du poteau, au bord
+ * de sa ligne, ses gants se retrouvaient au poteau, et la balle avec eux, trois mètres et demi plus loin.
+ */
+function buteAuPoteau(k, q) {
+  const s = q.x > 0 ? 1 : -1, x0 = s * k.p.x, x = s * q.x;
+  return x > ENTRE && x0 < ENTRE && q.y < BUT_H + 0.1 && Math.abs(k.p.z + ((q.z - k.p.z) * (ENTRE - x0)) / (x - x0) - butDe(k.e)) < 0.2;
 }
+/** Sur sa ligne, ses gants s'arrêtent au poteau : ils ne le traversent pas. */
+function auPoteau(k, out) { if (buteAuPoteau(k, out)) out.x = out.x > 0 ? ENTRE : -ENTRE; return out; }
 /** Ses mains dans le monde (x, y, z) : leur milieu, ou celle qui va seule à la balle. */
 export const mainsMonde = (k, out) => auPoteau(k, auMonde(k, corpsDe(k).m, out));
 
@@ -843,18 +850,24 @@ function surTrajet(T, t, out) {
 /**
  * Tenue de balle : dans les mains de l'arrêt (le clip), puis contre la poitrine ; pendant une relance, dans la main qui
  * lance. D'une place à la suivante, l'écart se referme en 0,23 s (le temps que ses mains
- * descendent à une balle au sol) : la balle ne saute jamais. k.tenue : { cle, x, y, z (l'écart,
- * repère du joueur), t }.
+ * descendent à une balle au sol) : la balle ne saute jamais. (25/12) Ses gants butent contre le poteau ; s'il s'en écarte, ils reviennent à leur place, à
+ * trois mètres par seconde au plus ; passés devant, ils sont libres, même s'il recule ensuite sur sa ligne. k.tenue : { cle, x, y, z (l'écart,
+ * repère du joueur), t, libre (passés devant), bute (ce que le poteau leur retire, m) }.
  */
 export function tenirBalle(m) {
   const b = m.balle;
   if (b.garde == null) return;
   const k = m.joueurs[b.garde], g = k.g;
   const cle = g?.type === 'relance' && TRAJETS[g.nom] ? g.nom : g?.donnees?.parade ? 'mains' : 'poitrine';
-  if (cle === 'poitrine') { t1.x = POITRINE.x; t1.y = POITRINE.y; t1.z = POITRINE.z; } else if (cle === 'mains') {
-    mainsMonde(k, t3); versLocal(k, t3.x, t3.z, t1); t1.y = t3.y;
-  } else surTrajet(TRAJETS[cle], g.t, t1);
   const T = (k.tenue ??= { cle: null, x: 0, y: 0, z: 0, t: 0 });
+  if (cle === 'poitrine') { t1.x = POITRINE.x; t1.y = POITRINE.y; t1.z = POITRINE.z; } else if (cle === 'mains') {
+    auMonde(k, corpsDe(k).m, t3);
+    const bute = buteAuPoteau(k, t3), x = t3.x;
+    if (T.cle !== cle) { T.libre = Math.abs(b.p.x) > ENTRE; T.bute = 0; }
+    if (Math.abs(x) <= ENTRE) T.libre = false; else if (!bute) T.libre = true;
+    T.bute = bute && !T.libre ? (x > 0 ? ENTRE : -ENTRE) - x : Math.sign(T.bute) * Math.max(0, Math.abs(T.bute) - 3 * PAS);
+    versLocal(k, x + T.bute, t3.z, t1); t1.y = t3.y;
+  } else surTrajet(TRAJETS[cle], g.t, t1);
   if (T.cle !== cle) { versLocal(k, b.p.x, b.p.z, t2); T.cle = cle; T.x = t2.x - t1.x; T.y = b.p.y - t1.y; T.z = t2.z - t1.z; T.t = 0; }
   T.t += PAS;
   const u = clamp(T.t / 0.23, 0, 1), f = 1 - u * u * (3 - 2 * u);

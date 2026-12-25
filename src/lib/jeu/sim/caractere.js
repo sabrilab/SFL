@@ -69,5 +69,5 @@ export function temperament(stats, poste = '', gardien = false) {
   const plus = { VIT: P === 'DD' || P === 'DG' || P === 'AG' || P === 'AD' ? 0.12 : 0, TIR: P === 'AT' ? 0.3 : 0, PAS: P === 'MC' ? 0.05 : 0, DRI: 0, DEF: P === 'DC' ? 0.3 : P === 'MDC' || P === 'DD' || P === 'DG' ? 0.1 : 0, PHY: P === 'MDC' ? 0.05 : 0 };
   let k = -1, v = 0.24;
   CLES.forEach((cle, i) => { const x = c[i] - moy + plus[cle]; if (x > v) { v = x; k = i; } });
-  return k < 0 ? (moy > -0.25 ? 'Complet' : 'Équipier') : ['Fusée', 'Buteur', 'Passeur', 'Dribbleur', 'Mur', 'Costaud'][k];
+  return k < 0 ? (moy > -0.25 ? 'Complet' : 'Équipier') : ['Fusée', 'Buteur', 'Meneur', 'Dribbleur', 'Mur', 'Costaud'][k];
 }

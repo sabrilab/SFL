@@ -31,7 +31,8 @@
 // (bola-app#32, lot C) Pendant le match, le panneau des touches (./panneau-touches.tsx) montre sur un côté les touches
 // utiles de l'appareil qui joue, selon la phase ; Vue / Share, H au clavier ou un toucher sur le panneau le masquent
 // (affiché par défaut, le choix gardé dans le navigateur) ; masqué, l'écran est propre (le mode d'un stream). En
-// paysage, le score et le temps sont plus grands (lisibles pour un spectateur en 16:9).
+// paysage, le score et le temps sont plus grands (lisibles pour un spectateur en 16:9). (25/12) Au doigt, ils sont en haut à
+// gauche (scoreAGauche) : au milieu, ils cachaient la flèche du joueur qu'on tient dès qu'il partait sur l'aile d'en face.
 // (14/12) « Sur la table » (./realite.tsx) : la réalité augmentée, le match en maquette sur la table, mêmes commandes.
 // (15/12) « À deux » (./en-ligne.tsx) : un match contre un pote, chacun sur son appareil (un code, un lien).
 // (15/12) « Ton avatar » (./avatar.tsx) : ta tête, de zéro ou d'après une photo, gardée sur l'appareil ; elle va à
@@ -431,6 +432,15 @@ export default function JouerPage() {
   useEffect(() => {
     if (match.current && jeuTactile) match.current.tactile.actif = paysageTactile;
   }, [paysageTactile, jeuTactile]);
+  // (25/12) Au doigt, le tableau du score est en haut à gauche, comme à la télé et dans FC Mobile. Au milieu, il passait devant l'aile
+  // d'en face : sur un téléphone couché, la flèche du joueur qu'on tient était dessous une seconde sur huit, une sur sept quand il avait
+  // la balle ; dans ce coin, une sur cent. Il reste au milieu quand le coin est pris : par le panneau des touches (clavier, manette),
+  // par les boutons de la réalité augmentée. Le match ne dit l'appareil qu'en jeu : entre deux, on garde le dernier connu. Un téléphone
+  // tenu droit a son panneau plus bas : à gauche aussi, la languette (« ARRÊT Adrien ») y tient, elle sortait de l'écran.
+  const panneauAGauche = etat?.panneau?.length ? etat.panneau.some((i) => i.e === 0 && i.appareil !== "tactile") : null;
+  const [coinPris, setCoinPris] = useState(false);
+  if (panneauAGauche != null && panneauAGauche !== coinPris) setCoinPris(panneauAGauche);
+  const scoreAGauche = (debout || (paysageTactile && !coinPris)) && !realite.etat.actif;
   const phaseVue = etat?.phase ?? "attente";
   // (17/12) la diffusion : les portraits des cartes (pris dans le match), le dernier but
   const portrait: Portrait = (P) => jeuCine?.portrait(P) ?? null;
@@ -604,47 +614,51 @@ export default function JouerPage() {
         <div className={cn("pointer-events-auto transition-opacity", (enJeu || histoire || realite.etat.actif) && "pointer-events-none opacity-0")}>
           <BoutonRetour parent="/" titre="Map" />
         </div>
-        {/* (17/12) le tableau de la télé : Noirs, Blancs, le temps, et sa languette (arrêt, poteau, dernière minute) ; il
-            arrive au coup d'envoi (pas pendant l'habillage de l'avant-match) */}
-        {etat && enJeu && !etat.ralenti && !dribbles && !(phase === "intro" && !reduit) && (
-          <div className="absolute left-1/2 top-[calc(env(safe-area-inset-top)+10px)] -translate-x-1/2">
-            <BandeauScore noirs={etat.noirs} blancs={etat.blancs} reste={phase === "sifflet" ? "FIN" : chrono(etat.reste)} annonce={etat.annonce ?? null} P={jeuCine?.joueursProfils ?? []} />
-          </div>
-        )}
-        {/* l'élan : trois crans par équipe sous le tableau (Noirs à gauche, Blancs à droite), qui se remplissent vers
-            l'extérieur ; un cran plein est blanc, deux crans pleins : la frappe surpuissante est prête */}
-        {etat && enJeu && !etat.ralenti && !dribbles && !plan && phase !== "but" && !(phase === "intro" && !reduit) && etat.elan && (
-          <div className="absolute left-1/2 top-[calc(env(safe-area-inset-top)+52px)] flex -translate-x-1/2 items-center gap-3">
-            {[0, 1].map((e) => (
-              <div key={e} className={cn("flex gap-[3px]", e === 0 && "flex-row-reverse")}>
-                {[0, 1, 2].map((n) => {
-                  const f = Math.max(0, Math.min(1, etat.elan[e] * 3 - n));
-                  return (
-                    <span key={n} className={cn("relative h-[5px] w-[22px] overflow-hidden rounded-full bg-black/55", etat.elan[e] * 3 >= 2 && n < 2 && "jeu-elan-pret")}>
-                      <span
-                        className={cn("absolute inset-y-0 bg-white transition-[width] duration-150", e === 0 ? "right-0" : "left-0", f < 1 && "opacity-45")}
-                        style={{ width: `${f * 100}%` }}
-                      />
-                    </span>
-                  );
-                })}
-              </div>
-            ))}
-          </div>
-        )}
       </div>
 
-      {/* (bola-app#32, lot B) le plan d'une équipe, un instant sous le score ; « IA contre IA » tant que l'IA joue seule */}
-      {etat && enJeu && !etat.ralenti && !plan && phase !== "but" && !(phase === "intro" && !reduit) && (etat.tactique || etat.demo) && (
-        <div className="pointer-events-none absolute inset-x-0 top-[calc(env(safe-area-inset-top)+52px)] flex flex-col items-center gap-1.5 landscape:top-[calc(env(safe-area-inset-top)+max(52px,6.6vh+16px))]">
-          {etat.demo && <span className="text-[11px] font-semibold uppercase tracking-[0.18em] text-white/60">IA contre IA</span>}
-          {etat.tactique && (
-            <div key={etat.tactique.n} className="jeu-tactique flex gap-1.5">
+      {/* (17/12) le tableau de la télé : Noirs, Blancs, le temps, et sa languette (arrêt, poteau, dernière minute) ; il arrive au
+          coup d'envoi (pas pendant l'habillage de l'avant-match). (25/12) Une seule colonne : le tableau, les crans de l'élan, le
+          plan ; au doigt, dans le coin (scoreAGauche). Avant, chacun avait sa hauteur : sur un téléphone le plan couvrait les crans,
+          sur un grand écran les crans mordaient le tableau */}
+      {etat && enJeu && !etat.ralenti && !dribbles && !(phase === "intro" && !reduit) && (
+        <div
+          className={cn(
+            "pointer-events-none absolute top-[calc(env(safe-area-inset-top)+10px)] flex flex-col items-center gap-1.5",
+            scoreAGauche ? "left-[max(16px,env(safe-area-inset-left))]" : "left-1/2 -translate-x-1/2",
+          )}
+        >
+          <BandeauScore noirs={etat.noirs} blancs={etat.blancs} reste={phase === "sifflet" ? "FIN" : chrono(etat.reste)} annonce={etat.annonce ?? null} P={jeuCine?.joueursProfils ?? []} />
+          {/* l'élan : trois crans par équipe sous le tableau (Noirs à gauche, Blancs à droite), qui se remplissent vers
+              l'extérieur ; un cran plein est blanc, deux crans pleins : la frappe surpuissante est prête */}
+          {!plan && phase !== "but" && etat.elan && (
+            <div className="flex items-center gap-3">
+              {[0, 1].map((e) => (
+                <div key={e} className={cn("flex gap-[3px]", e === 0 && "flex-row-reverse")}>
+                  {[0, 1, 2].map((n) => {
+                    const f = Math.max(0, Math.min(1, etat.elan[e] * 3 - n));
+                    return (
+                      <span key={n} className={cn("relative h-[5px] w-[22px] overflow-hidden rounded-full bg-black/55", etat.elan[e] * 3 >= 2 && n < 2 && "jeu-elan-pret")}>
+                        <span
+                          className={cn("absolute inset-y-0 bg-white transition-[width] duration-150", e === 0 ? "right-0" : "left-0", f < 1 && "opacity-45")}
+                          style={{ width: `${f * 100}%` }}
+                        />
+                      </span>
+                    );
+                  })}
+                </div>
+              ))}
+            </div>
+          )}
+          {/* (bola-app#32, lot B) le plan d'une équipe, un instant sous le score ; « IA contre IA » tant que l'IA joue seule */}
+          {!plan && phase !== "but" && etat.demo && <span className="text-[11px] font-semibold uppercase tracking-[0.18em] text-white/60">IA contre IA</span>}
+          {!plan && phase !== "but" && etat.tactique && (
+            // (sans largeur : deux plans côte à côte débordent, sans pousser le tableau)
+            <div key={etat.tactique.n} className={cn("jeu-tactique flex w-0 gap-1.5", scoreAGauche ? "self-start" : "justify-center")}>
               {etat.tactique.lignes.map((l) => (
                 <span
                   key={l.e}
                   className={cn(
-                    "rounded-full px-2.5 py-1 text-[12px] font-semibold leading-none",
+                    "whitespace-nowrap rounded-full px-2.5 py-1 text-[12px] font-semibold leading-none",
                     l.e === 0 ? "border border-white/70 bg-black text-white" : "bg-white text-black",
                   )}
                 >

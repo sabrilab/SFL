@@ -12,7 +12,9 @@
 //      l'horloge du match attend avec lui : personne ne gagne de temps en traînant ;
 //      (25/12, à côté de FC Mobile : quatre à cinq secondes à les regarder marcher) au corner, l'image coupe, et chacun est à sa place d'un coup
 //      (monde.js, installer). On le voit de derrière le tireur (vueCorner) : le stick montre l'un des trois qu'on y voit, de gauche à droite. Au coup
-//      franc de même, une fois la faute vue (JEU.arrets.coupFranc.coupe) : le tireur, le mur, le gardien, ceux qui attaquent, ceux qui les prennent ;
+//      franc de même, une fois la faute vue (JEU.arrets.coupFranc.coupe) : le tireur, le mur, le gardien, ceux qui attaquent, ceux qui les prennent. À la
+//      touche et à la sortie de but aussi (la balle y sautait d'un endroit à l'autre sous nos yeux) : trois partenaires, trois choix, qui viennent la
+//      chercher chacun son tour (mur.js, seMontrer) ; le gardien debout, la balle dans les gants (monde.js, sortirDuBut) ;
 //   3. il prend son élan (A.part) : ses partenaires attaquent leur place, la balle est mise là (A.places, lu par gestes.js viser) ; au contact,
 //      le jeu reprend.
 //

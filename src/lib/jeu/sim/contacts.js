@@ -549,8 +549,9 @@ export function balleCorps(m) {
     // (24/12 : au sol, il l'arrête comme les autres : conduite, elle traversait le corps d'un joueur couché)
     if (tenue && j.e === P.e && j.mode !== 'sol' && j.mode !== 'releve') continue;
     if (j.i === b.possesseur && j.mode !== 'sol' && j.mode !== 'releve') continue;
-    // (22/12 : le coup de pied parti, ses jambes arrêtent de nouveau une balle qui lui revient)
-    if ((j.demande && !j.demande.tenue) || (j.g?.type === 'frappe' && (!j.g.fait || j.g.age - j.g.impactAge < 0.2)) || j.g?.type === 'tacleDebout') continue;
+    // (22/12 : le coup de pied parti, ses jambes arrêtent de nouveau une balle qui lui revient ; 25/12 : et tout de suite celle qu'il a manquée. Elle lui
+    // entrait dans la poitrine, puis en ressortait d'un coup, vingt-six centimètres plus loin)
+    if ((j.demande && !j.demande.tenue) || (j.g?.type === 'frappe' && (!j.g.fait || (b.dernier === j.i && j.g.age - j.g.impactAge < 0.2))) || j.g?.type === 'tacleDebout') continue;
     // (24/12) la glissade : sa jambe la joue d'abord (tacles.js, pasGlisse) ; manquée, c'est son corps, une fois couché, qui l'arrête. La balle
     // lui passait au travers, du bassin aux épaules
     const glisse = j.g?.type === 'tacle';

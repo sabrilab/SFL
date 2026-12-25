@@ -11,7 +11,9 @@
 //     pendant qu'on vise est la vraie, sans rien changer au match. Sur les touches, les autres prennent leur homme ;
 //   · (lot 33) la faute vue, l'image coupe, et chacun est à sa place : personne sur personne, les adversaires à trois mètres, tout de suite prêts ;
 //     le mur défait, ses hommes repartent en marchant, rien ne les écarte d'un coup ;
-//   · un but dévié par le gardien est à celui qui a frappé.
+//   · un but dévié par le gardien est à celui qui a frappé ;
+//   · (lot 34) à la touche et à la sortie de but aussi, l'image coupe et chacun est à sa place : la balle ne saute plus d'un endroit à l'autre,
+//     et la première passe arrive.
 //
 //   npx tsx tools/jeu-banc-defense.ts                 environ 60 s
 //   npx tsx tools/jeu-banc-defense.ts --graines=1,2   les graines des matchs (1, 7 et 13 par défaut)
@@ -189,7 +191,7 @@ function coupsFrancs(graine: number, secondes: number, tenue: number | null, mon
 
 // ── (lot 33) la faute vue, l'image coupe : chacun est déjà à sa place, loin du but comme devant un mur ──
 {
-  const corps: number[] = [], adverses: number[] = [], nous: number[] = [], pret: number[] = [], marche: number[] = [], ecarts: number[] = []; let n = 0, murs = 0, dehors = 0;
+  const corps: number[] = [], adverses: number[] = [], nous: number[] = [], pret: number[] = [], marche: number[] = [], ecarts: number[] = [], roule: number[] = [], penche: number[] = []; let n = 0, murs = 0, dehors = 0;
   for (const g of [308, 309]) {
     const m: Any = creerMonde({ graine: g, duree: 900, humains: [false, false], aides: [0, 0] }); demarrer(m, { intro: false });
     let A: Any = null, dernier = m.t, t0 = 0, nb = 0, la: Any[] | null = null, mur = { L: [] as number[], t: -9 };
@@ -204,8 +206,10 @@ function coupsFrancs(graine: number, secondes: number, tenue: number | null, mon
       }
       // (le mur se défait : de combien chacun de ses hommes est déplacé à chaque pas, en plus de sa course)
       if (m.mur) mur = { L: m.mur.hommes, t: m.t };
-      const W = m.t - mur.t < 0.6 ? mur.L.map((k) => { const j = m.joueurs[k]; return { j, x: j.p.x, z: j.p.z }; }) : [];
+      const W = m.t - mur.t < 0.6 ? mur.L.map((k) => { const j = m.joueurs[k]; return { j, x: j.p.x, z: j.p.z }; }) : [], x0 = b.p.x, y0 = b.p.y, z0 = b.p.z, v0 = H(b.v.x, b.v.y, b.v.z);
       pas(m);
+      // (du coup de sifflet à la coupe, elle finit de rouler : de combien elle bouge à chaque pas, en plus de sa course)
+      if (m.arret?.genre === 'coupFranc' && m.arret.installe == null) roule.push(H(b.p.x - x0, b.p.y - y0, b.p.z - z0) - Math.max(v0, H(b.v.x, b.v.y, b.v.z)) / 120);
       if (!m.mur && !m.arret && m.phase === 'jeu') for (const o of W) ecarts.push(H(o.j.p.x - o.x - o.j.v.x / 120, o.j.p.z - o.z - o.j.v.z / 120));
       for (const e of m.evts) {
         if (e.type === 'coupFranc') { A = m.arret; t0 = m.t; la = null; }
@@ -215,14 +219,58 @@ function coupsFrancs(graine: number, secondes: number, tenue: number | null, mon
           for (const p of L) for (const q of L) if (p.i < q.i && !(m.mur?.places[p.i] && m.mur.places[q.i])) corps.push(H(p.p.x - q.p.x, p.p.z - q.p.z));
           adverses.push(Math.min(...L.filter((j: Any) => j.e !== A.e && !j.gardien).map(loin))); nous.push(Math.min(...L.filter((j: Any) => j.e === A.e && j.i !== A.tireur).map(loin)));
           dehors += L.filter((j: Any) => Math.abs(j.p.x) > TERRAIN.l / 2 + 0.7 || Math.abs(j.p.z) > TERRAIN.L / 2 + 0.7).length; la = L.map((j: Any) => ({ j, x: j.p.x, z: j.p.z }));
+          penche.push(Math.max(...L.map((j: Any) => H(j.aLong, j.aLat)))); // (debout tout de suite : rien de sa course d'avant, tout au plus son premier pas)
         }
         if (e.type === 'pret' && A && la) { pret.push(m.t - t0); marche.push(Math.max(...la.map((o) => H(o.j.p.x - o.x, o.j.p.z - o.z)))); la = null; }
       }
       m.evts.length = 0;
     }
   }
-  verifier('La coupe du coup franc', n >= 28 && murs >= 8 && n - murs >= 12 && Math.min(...corps) >= 0.6 && Math.min(...adverses) >= 3 && Math.min(...nous) >= 2.5 && dehors === 0 && Math.max(...pret) <= 1.7 && Math.max(...marche) <= 1.3 && ecarts.length > 400 && Math.max(...ecarts) <= 0.045,
-    `${n} fautes en plein match, ${murs} devant un mur : quand l'image coupe, les corps à ${f2(Math.min(...corps))} m au moins, les adversaires à ${f2(Math.min(...adverses))} m de la balle, ses partenaires à ${f2(Math.min(...nous))} m, ${dehors} dehors ; prêts ${f2(Math.max(...pret))} s après le coup de sifflet au plus, sans que personne ait fait plus de ${f2(Math.max(...marche))} m ; le mur défait, ses hommes sont écartés d'au plus ${(100 * Math.max(...ecarts)).toFixed(1)} cm par pas`);
+  verifier('La coupe du coup franc', n >= 28 && murs >= 8 && n - murs >= 12 && Math.min(...corps) >= 0.6 && Math.min(...adverses) >= 3 && Math.min(...nous) >= 2.5 && dehors === 0 && Math.max(...pret) <= 1.7 && Math.max(...marche) <= 1.3 && ecarts.length > 400 && Math.max(...ecarts) <= 0.045 && roule.length > 2000 && Math.max(...roule) <= 0.15 && Math.max(...penche) <= 3,
+    `${n} fautes en plein match, ${murs} devant un mur : quand l'image coupe, les corps à ${f2(Math.min(...corps))} m au moins, les adversaires à ${f2(Math.min(...adverses))} m de la balle, ses partenaires à ${f2(Math.min(...nous))} m, ${dehors} dehors ; prêts ${f2(Math.max(...pret))} s après le coup de sifflet au plus, sans que personne ait fait plus de ${f2(Math.max(...marche))} m ; le mur défait, ses hommes sont écartés d'au plus ${(100 * Math.max(...ecarts)).toFixed(1)} cm par pas ; du coup de sifflet à la coupe, la balle finit de rouler sans sauter (${(100 * Math.max(0, ...roule)).toFixed(1)} cm au plus) ; tous debout à la coupe (reste d'élan ${f2(Math.max(...penche))} m/s²)`);
+}
+
+// ── (lot 34) la touche et la sortie de but : l'image coupe, chacun est à sa place, et la première passe arrive ──
+{
+  const G: Any = {}; let vues = 0;
+  for (const genre of ['touche', 'sortieBut']) G[genre] = { n: 0, corps: [], adverses: [], jouee: [], arrive: 0, sauts: 0, dehors: 0, marche: [] };
+  for (const g of [313, 314, 315, 316]) {
+    const m: Any = creerMonde({ graine: g, duree: 900, humains: [false, false], aides: [0, 0] }); demarrer(m, { intro: false });
+    let c: Any = null, libre = m.t + 4;
+    for (let i = 0; i < 120 * 150; i++) {
+      const b = m.balle, { x, y, z } = b.p, v = H(b.v.x, b.v.y, b.v.z);
+      // (en plein jeu, la balle roule dehors : une touche, puis une sortie de but ; pour les uns, puis les autres ; d'un côté, puis de l'autre)
+      if (!c && m.phase === 'jeu' && !m.hors && !m.arret && b.garde == null && m.t > libre) {
+        const genre = vues % 2 ? 'sortieBut' : 'touche', e = (vues >> 1) % 2, cote = (vues >> 2) % 2 ? 1 : -1, zb = butDe(e), s = Math.sign(zb), d = m.joueurs.find((j: Any) => j.e !== e && !j.gardien && !j.absent); vues++;
+        b.possesseur = b.recepteur = b.garde = b.tir = null; b.dernier = d.i; b.dernierT = m.t; b.v.x = b.v.y = b.v.z = 0; b.p.y = 0.11;
+        if (genre === 'touche') { b.p.x = 8.6 * cote; b.p.z = ((vues * 47) % 27) - 13; b.v.x = 5 * cote; } else { b.p.x = (2.5 + (vues % 5)) * cote; b.p.z = zb - 0.6 * s; b.v.z = 6 * s; }
+        c = { genre, e, t: m.t, la: null };
+        pas(m); m.evts.length = 0; continue;
+      }
+      pas(m);
+      const Q = c && G[c.genre], qui = b.garde ?? b.possesseur;
+      if (c) {
+        // (la balle ne saute d'un endroit à l'autre que quand l'image coupe)
+        const coupe = m.evts.some((q: Any) => q.type === c.genre);
+        if (!c.parti && !coupe && H(b.p.x - x, b.p.y - y, b.p.z - z) - Math.max(v, H(b.v.x, b.v.y, b.v.z)) / 120 > 0.3) Q.sauts++;
+        if (coupe && !c.la) {
+          const L = m.joueurs.filter((j: Any) => !j.absent), loin = (j: Any) => H(j.p.x - b.p.x, j.p.z - b.p.z);
+          c.la = L.map((j: Any) => ({ j, x: j.p.x, z: j.p.z })); c.tireur = m.arret?.tireur ?? b.garde; c.coupe = m.t;
+          for (const p of L) for (const q of L) if (p.i < q.i) Q.corps.push(H(p.p.x - q.p.x, p.p.z - q.p.z));
+          Q.adverses.push(Math.min(...L.filter((j: Any) => j.e !== c.e).map(loin)));
+          Q.dehors += L.filter((j: Any) => j.i !== c.tireur && (Math.abs(j.p.x) > TERRAIN.l / 2 + 0.7 || Math.abs(j.p.z) > TERRAIN.L / 2 + 0.7)).length;
+        }
+        if (c.la && !c.parti && (c.genre === 'touche' ? !m.arret : b.garde !== c.tireur)) c.parti = m.t;
+        if (c.parti && qui != null && qui !== c.tireur) { Q.n++; Q.jouee.push(c.parti - c.t); if (m.joueurs[qui].e === c.e) Q.arrive++; c = null; libre = m.t + 2.5; }
+        else if (m.phase !== 'jeu' || m.avantage || m.t > c.t + 14 || (c.parti && (m.hors || m.arret))) { if (c.parti) { Q.n++; Q.jouee.push(c.parti - c.t); } c = null; libre = m.t + 3; }
+      }
+      if (m.phase === 'but') m.phaseT = Math.min(m.phaseT, 0.05);
+      m.evts.length = 0;
+    }
+  }
+  const T = G.touche, S = G.sortieBut, dit = (Q: Any) => `${Q.n}, jouées ${f2(quantile(Q.jouee, 0.5))} s après la sortie (${f2(quantile(Q.jouee, 0.9))} au 90e) ; à la coupe, les corps à ${f2(Math.min(...Q.corps))} m au moins, les adversaires à ${f2(Math.min(...Q.adverses))} m, ${Q.dehors} dehors ; la balle saute ${Q.sauts} fois hors d'une coupe ; la première passe arrive ${pct(Q.arrive, Q.n)}`;
+  verifier('La touche', T.n >= 40 && quantile(T.jouee, 0.5) <= 2.2 && Math.min(...T.corps) >= 0.6 && Math.min(...T.adverses) >= 3 && T.dehors === 0 && T.sauts === 0 && T.arrive / T.n >= 0.9, dit(T));
+  verifier('La sortie de but', S.n >= 40 && quantile(S.jouee, 0.5) <= 3.6 && Math.min(...S.corps) >= 0.6 && Math.min(...S.adverses) >= 5 && S.dehors === 0 && S.sauts === 0 && S.arrive / S.n >= 0.95, dit(S));
 }
 
 // ── (lot 27) sur les touches, chacun le sien ──

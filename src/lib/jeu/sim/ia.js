@@ -445,11 +445,11 @@ function blocVide() {
   const pl = () => ({ nom: '', x: 0, z: 0 });
   return { pas: -1, poste: new Array(16).fill(null), de: new Array(16).fill(null), deAvant: new Array(16).fill(null), pl: [pl(), pl(), pl(), pl()], places: null, pris: new Set(), occupe: new Set(), libres: [], restes: [], ordre: [] };
 }
-function defenseEquipe(m, e, p, notre) {
+function defenseEquipe(m, e, p, notre, tous = false) {
   m._bloc ??= [blocVide(), blocVide()];
   const D = m._bloc[e];
-  if (D.pas === m.pas) return D;
-  D.pas = m.pas;
+  if (D.pas === m.pas && D.tous === tous) return D;
+  D.pas = m.pas; D.tous = tous;
   const b = m.balle, plan = planDe(m, e);
   const q = p ?? (b.garde != null ? m.joueurs[b.garde] : null);
   const xB = q ? q.p.x : b.p.x, aB = av(e, q ? q.p.z : b.p.z);
@@ -485,7 +485,7 @@ function defenseEquipe(m, e, p, notre) {
   espacerPlaces(places, (nom) => (nom === 'couverture' || nom === 'haut' ? s : nom === 'faible' ? -s : 0));
   D.places = places;
   // qui prend quoi : les rôles d'abord (balle en jeu), puis les places libres au plus court
-  const humain = m.controle[e];
+  const humain = tous ? null : m.controle[e];
   const pris = D.pris, libres = D.libres;
   pris.clear(); libres.length = 0;
   D.poste.fill(null);
@@ -547,6 +547,18 @@ function defenseEquipe(m, e, p, notre) {
   // (sans place libre, il double la couverture, côté faible)
   for (const o of ordre) if (!D.poste[o.i]) D.poste[o.i] = places[2];
   return D;
+}
+/**
+ * (25/12) Le gardien k va relancer (une sortie de but), l'image coupe (monde.js, installer) : où est j à cet instant (out). Les siens, à leur poste
+ * d'attaque, hors du rond de la balle comme ils y seraient allés (dedans, ils en sortaient en courant, dos au gardien, dès la première image) ; ceux
+ * d'en face, à la place de leur bloc, celui que tient un humain aussi. Faux pour l'autre gardien.
+ */
+export function placeSortie(m, j, k, out) {
+  if (j.gardien) return false;
+  if (j.e !== k.e) { const c = defenseEquipe(m, j.e, null, false, true).poste[j.i]; out.x = c.x; out.z = c.z; return true; }
+  cibleAttaque(m, j, k, out);
+  const r = ANNEAU + 0.6; if (hypot(out.x - k.p.x, out.z - k.p.z) < r) { const S = horsDuRond(m, j, k.p, out.x, out.z, r); out.x = S.x; out.z = S.z; }
+  return true;
 }
 
 // (22/12) les hauteurs où prendre une balle qui retombe : de la tête, de la poitrine, de la cuisse, du pied levé, du pied au rebond ;

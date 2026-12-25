@@ -323,8 +323,9 @@ const ignoree = { max: 0, ou: '', n: 0 };
 // joueur derrière la balle, de la largeur des deux côtés (à ±4,5 m), un pivot devant ; mesurée toutes les 0,05 s
 const forme = { n: 0, largeur: 0, tout: 0 };
 let cfPoses = 0, cfSous = 0;
+// (25/12, lot 34) relevé quand l'image coupe : c'est là que la balle est posée ; au coup de sifflet, elle roule encore, à côté de celui qui vient de tomber
 const releverCoupFranc = (m: Any) => {
-  if (!m.evts.some((e: Any) => e.type === 'coupFranc')) return;
+  if (!m.evts.some((e: Any) => e.type === 'installe')) return;
   cfPoses++;
   const bp = m.balle.p;
   for (const j of m.joueurs) if (!j.absent && (j.mode === 'sol' || j.mode === 'releve')) {
@@ -449,14 +450,14 @@ if (fait('matchs')) {
   const mb = moy(buts);
   verifier(`Matchs IA contre IA (${N} × 150 s)`, nan === 0 && blocages === 0 && dehorsCorps === 0 && mb >= 1.5 && mb <= 10 && sansBut <= 0.25,
     `NaN ${nan}, blocages ${blocages}${detailsBlocage.length ? ' (' + detailsBlocage.slice(0, 4).join(', ') + ')' : ''}, corps hors du terrain ${dehorsCorps}, buts par match ${f2(mb)} (de ${Math.min(...buts)} à ${Math.max(...buts)}, ${(sansBut * 100).toFixed(0)} % sans but), relances de coin ${antiBlocages}`);
-  // (22/12 : les matchs de l'échantillon n'ont plus qu'une ou deux fautes ; six fautes sont provoquées, le porteur fauché par
+  // (22/12 : les matchs de l'échantillon n'ont plus qu'une ou deux fautes ; huit fautes sont provoquées, le porteur fauché par
   // derrière et de trois quarts, à deux allures, pour que le critère porte toujours sur de vrais coups francs)
-  for (const [dx, dz, cap, v] of [[-0.1, 6, Math.PI, 6.5], [-0.1, 6, Math.PI, 6], [0.1, 6, Math.PI, 6.5], [0.7, 5.9, Math.PI + 0.3, 6.5], [-0.7, 5.9, Math.PI - 0.3, 6.5], [0.7, 5.9, Math.PI + 0.3, 6]]) {
+  for (const [dx, dz, cap, v] of [[-0.1, 6, Math.PI, 6.5], [-0.1, 6, Math.PI, 6], [0.1, 6, Math.PI, 6.5], [0.7, 5.9, Math.PI + 0.3, 6.5], [-0.7, 5.9, Math.PI - 0.3, 6.5], [0.7, 5.9, Math.PI + 0.3, 6], [0.1, 6, Math.PI, 6], [0, 6.1, Math.PI, 6.3]]) {
     const S = (Scn as Any).SCENARIOS.tacleFaute, m: Any = creerMonde({ graine: S.graine, humains: [false, false], aides: [0, 0], presents: S.presents });
     demarrer(m, { intro: false });
     const sc = S.creer(m), T = m.joueurs[4];
     T.p.x = dx; T.p.z = dz; T.cap = cap; T.v.x = Math.sin(cap) * v; T.v.z = Math.cos(cap) * v;
-    for (let i = 0; i < 360; i++) { pas(m, sc.entrees(m)); releverCoupFranc(m); m.evts.length = 0; }
+    for (let i = 0; i < 540; i++) { pas(m, sc.entrees(m)); releverCoupFranc(m); m.evts.length = 0; }
   }
   verifier('Coup franc : balle à côté du joueur au sol', cfPoses >= 5 && cfSous === 0, `${cfPoses} coups francs, ${cfSous} balle(s) posée(s) à moins de 0,45 m d'un corps au sol (31 sur 58 avant le correctif)`);
   verifier('Balle jamais coincée (correctifs #26)', surPlaceMax.d <= 15, `au plus ${surPlaceMax.d.toFixed(1)} s dans un rond de 2 m en jeu (${surPlaceMax.ou}) ; borne 15 s`);
