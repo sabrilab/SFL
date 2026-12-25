@@ -2,6 +2,9 @@
 // souple, les épaules relâchées, les coudes pliés, chaque bras à sa façon. La boucle garde sa respiration ; seule la raideur
 // (jambes écartées, bras tendus et symétriques) s'en va. Sert à l'aperçu de « Ton joueur ».
 import * as THREE from 'three';
+import { creerGestuelle } from './rendu/gestuelle.js';
+import { creerDoigts } from './rendu/doigts.js';
+import { creerPose } from './rendu/pose.js';
 
 const X = [1, 0, 0], Y = [0, 1, 0], Z = [0, 0, 1];
 /** [os, axe du monde (le joueur regarde vers +z), degrés], dans l'ordre de la chaîne. */
@@ -16,10 +19,42 @@ const POSE_D = [
   ['rightarm', Z, 4.5], ['rightarm', X, 5], ['rightforearm', X, -13], ['rightforearm', Y, -4], ['rightforearm', Z, 1],
 ];
 
+/** (26/12) Les bras de ces poses-là : les mêmes gestes qu'en match (rendu/gestuelle.js), tenus. */
+const FICHES = {
+  brasCroises: {
+    tronc: [[0, 0.004, 0.01, -3, 3, -3, 1]], tete: [[0, -3, -1, 1, 0]], a: [[0, 27, 23, 97, 74, 0]], b: [[0, 26, 26, 95, 72, 0]],
+    doigts: [[0, 0.1, 0.2, 0, 0]],
+  },
+  mainsHanches: {
+    tronc: [[0, 0.004, 0, 1, 3, 0, 1]], tete: [[0, -3, 0, 1, 0]], a: [[0, 46, -16, 84, 20, 0]], b: [[0, 46, -16, 84, 20, 0]],
+    mainA: { ou: 'hanche', k: [[0, 1]] }, mainB: { ou: 'hanche', k: [[0, 1]] }, doigts: [[0, -0.2, -0.2, 0, 0]],
+  },
+};
+
+/**
+ * Les bras croisés pour de bon : la main du dessus tient l'autre bras, celle du dessous disparaît sous le coude. Du milieu des épaules (m) :
+ * poignet, doigts, paume, coude ; x : vers l'autre côté.
+ */
+const CROISES = [
+  { M: [0.105, -0.205, 0.215], d: [0.90, 0.16, -0.40], N: [0.30, -0.05, -0.95], coude: [-0.75, -0.80, 0.10] },
+  { M: [0.075, -0.262, 0.150], d: [0.93, 0.10, -0.36], N: [0.30, 0.10, -0.95], coude: [-0.75, -0.80, 0.05] },
+];
+const M = new THREE.Vector3(), O = new THREE.Vector3(), E = new THREE.Vector3(), d = new THREE.Vector3(), N = new THREE.Vector3(), qM = new THREE.Quaternion();
+function croiser(T, miroir) {
+  T.relire(); T.lieu('leftarm', O); O.add(T.lieu('rightarm', E)).multiplyScalar(0.5);
+  const cotes = miroir ? [1, 0] : [0, 1], cou = O.clone();
+  cotes.forEach((i, k) => { // (k 0 : dessus)
+    const C = CROISES[k], x = i ? 1 : -1, mis = (v, c) => v.set(x * c[0], c[1], c[2]);
+    mis(M, C.M).add(cou); T.mainVers(i, mis(d, C.d).normalize(), mis(N, C.N).normalize(), qM); T.main(i, M, mis(E, C.coude), qM, 1);
+  });
+}
+
 /** { retirer() avant le mixer, poser() après } : ce qu'on ajoute est toujours ôté d'abord, donc rien ne s'accumule. */
-export function creerPoseRepos(perso, miroir = false) {
+export function creerPoseRepos(perso, miroir = false, attitude = null) {
   const POSE = miroir ? POSE_D.map(([n, axe, deg]) => [n.startsWith('left') ? n.replace('left', 'right') : n.replace('right', 'left'), axe, axe === X ? deg : -deg]) : POSE_D; // (25/12) deux joueurs sur trois ne s'appuient pas sur la même jambe
-  const os = [...new Set(POSE.map((p) => p[0]))].map((n) => perso.os[n]).filter(Boolean), avant = os.map((b) => b.quaternion.clone());
+  const G = FICHES[attitude] ? creerGestuelle(perso, { fiches: FICHES }) : null, D = G && creerDoigts(perso), T = attitude === 'brasCroises' ? creerPose(perso) : null;
+  const noms = G ? Object.keys(perso.os).filter((n) => !/hand./.test(n)) : [...new Set(POSE.map((p) => p[0]))]; // (les doigts, eux, se reposent d'eux-mêmes)
+  const os = noms.map((n) => perso.os[n]).filter(Boolean), avant = os.map((b) => b.quaternion.clone());
   const q = new THREE.Quaternion(), w = new THREE.Quaternion(), r = new THREE.Quaternion(), a = new THREE.Vector3();
   let posee = false;
   return {
@@ -34,9 +69,17 @@ export function creerPoseRepos(perso, miroir = false) {
         q.setFromAxisAngle(a.set(...axe).applyQuaternion(r).applyQuaternion(w), THREE.MathUtils.degToRad(deg));
         b.quaternion.premultiply(q);
       }
+      if (!G) return;
+      perso.racine.updateMatrixWorld(true);
+      const S = G.maj({ humeur: { nom: attitude, age: 3, t0: 1, c: miroir ? -1 : 1, autre: null }, vx: 0, vz: 0, phase: 0, saut: false }, 1, { tete: { lacet: 0, tangage: 0 }, libre: 1, pieds: null });
+      if (T) { perso.racine.updateMatrixWorld(true); croiser(T, miroir); }
+      if (S && D) for (const i of [0, 1]) D.vers(i, S.doigts[i], S.index[i], 0);
     },
   };
 }
 
+const empreinte = (apparence) => { const t = JSON.stringify(apparence?.photo?.forme ?? apparence?.nom ?? ''); let h = 0; for (let i = 0; i < t.length; i++) h = (h * 31 + t.charCodeAt(i)) | 0; return h; };
 /** De quel côté ce joueur s'appuie : toujours le même pour un même visage. */
-export const miroirDe = (apparence) => { const t = JSON.stringify(apparence?.photo?.forme ?? apparence?.nom ?? ''); let h = 0; for (let i = 0; i < t.length; i++) h = (h * 31 + t.charCodeAt(i)) | 0; return (h & 1) === 1; };
+export const miroirDe = (apparence) => (empreinte(apparence) & 1) === 1;
+/** Comment il se tient : les bras le long du corps, croisés, ou les mains sur les hanches. Toujours pareil pour un même visage. */
+export const attitudeDe = (apparence) => [null, 'brasCroises', 'mainsHanches'][(empreinte(apparence) >>> 3) % 3];
