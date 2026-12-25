@@ -679,7 +679,7 @@ bien fait, au bon moment », « tu m'avais dit sombrero, j'ai jamais vu comment 
   brusques sans raison, 6 par minute (16 avant). Demi-tour en plein sprint, balle au pied : gardée 24 fois sur 24, comme avant. Pied qui passe l'axe
   du corps de plus de 22 cm : 9 % des touches (17 avant), virage à 90° en 0,60 s comme avant. Tacle glissé de face : la balle 40 fois sur 40 (30 avant). Contrôle en l'air où la balle
   passe à travers le corps : 6 sur 301 (43 sur 210 avant).
-- Empreinte de la graine 7 : `420c2fa7` (`b266ef6a` avant que chacun garde son élan quand le jeu s'arrête, `c42e19e8` avant la touche et la sortie de but où chacun est à sa place, `8ed03be7` avant que les gardiens soient dans leur but à la coupe d'un coup franc, `290fb659` avant le corner où chacun est à sa place, `132c370d` avant la sortie des tacles et les joueurs qui se contournent du bon côté, `ba39c441` avant que les joueurs sans ballon gardent leur course, `e913a184` avant les ailiers près de la ligne, `918ec048` avant le gardien seul face à un tireur, `e23163ac` avant l'enroulée plus vive et le vrai piqué, `74b7c33e` avant le gardien de côté et son mur du 24/12 au soir, `c709cd46` avant les coups francs du 24/12 au soir, `860362fc` avant les défenseurs, `bde656f8` avant les fêtes de but).
+- Empreinte de la graine 7 : `3cebe793` (`420c2fa7` avant qu'une intention vide efface aussi l'allure et le cap imposés, `b266ef6a` avant que chacun garde son élan quand le jeu s'arrête, `c42e19e8` avant la touche et la sortie de but où chacun est à sa place, `8ed03be7` avant que les gardiens soient dans leur but à la coupe d'un coup franc, `290fb659` avant le corner où chacun est à sa place, `132c370d` avant la sortie des tacles et les joueurs qui se contournent du bon côté, `ba39c441` avant que les joueurs sans ballon gardent leur course, `e913a184` avant les ailiers près de la ligne, `918ec048` avant le gardien seul face à un tireur, `e23163ac` avant l'enroulée plus vive et le vrai piqué, `74b7c33e` avant le gardien de côté et son mur du 24/12 au soir, `c709cd46` avant les coups francs du 24/12 au soir, `860362fc` avant les défenseurs, `bde656f8` avant les fêtes de but).
 
 ## Départs, freinages, changements d'appui, foulée (22/12/2026)
 
@@ -1196,7 +1196,7 @@ rejouait deux captures, les mêmes pour les dix : pieds écartés et parallèles
 ## Les fêtes de but (24/12/2026)
 
 « Un jeu triple A, avec des animations similaires à FC Mobile et à FIFA 27. » Il y en avait huit, jouées par le buteur seul ; il y en a
-dix-huit, et ses copains en sont.
+vingt-trois, et ses copains en sont (les cinq dernières, à plusieurs : « Des fêtes à deux, à trois, à quatre », plus bas).
 
 - **Les fins** (`FINS`, `sim/fete.js`). Dessinées en entier, jambes comprises (`FEUILLES`, `rendu/fetes.js`) : `genoux`, `volte`, `poing`, `ventre`,
   `roue`, `salto`, `barque`. Debout, les bras et la tête par-dessus le corps (`ATTITUDES`, `rendu/gestuelle.js`) : `bras`, `ciel`, `oreille`, `ouverts`,
@@ -1568,6 +1568,27 @@ un genou d'appui à 48° au lieu de 38. Trois causes, trois remèdes ; rien ne t
 - **Mesuré**, avant puis après, un match entier : en trottinant, le bassin à 0,845 puis 0,892 m, le genou d'appui à 48 puis 38°, le buste à 22 puis 18° ; en garde, 0,860 puis
   0,903 m, 53 puis 41° ; en marchant, 0,872 puis 0,887 m, 40 puis 33°.
 - **Le banc** : « Debout sur ses jambes » (`jeu-banc-anim.ts`).
+
+### Des fêtes à deux, à trois, à quatre (25/12/2026, le soir)
+
+La plus grosse famille du pack que Bola a repéré, ce sont les fêtes, et les plus belles se font à plusieurs. Dessinées ici, sans rien reprendre d'un clip.
+
+- **Celles à deux** (`DUOS`, `sim/fete-duo.js` ; `rendu/fetes-duo.js`) : `porte`, il saute dans les bras de celui qui l'attend, `surLeDos`, il grimpe sur son dos. Le
+  porteur est choisi au départ (`F.duo`, le passeur d'abord, `m.passeur`), les deux courses finissent au même instant, celui qui saute ne part que si l'autre est prêt (`pret`),
+  sinon la fête devient `ouverts`. Une fois en l'air, le corps du sauteur suit celui du porteur : `demeler` (`sim/contacts.js`) laisse cette paire tranquille.
+- **Celles où chacun a son rôle** : `photo` (un genou à terre, le pouce levé, les autres debout derrière lui), `cireur` (le premier copain met un genou à terre, `SUITES.cire`,
+  le buteur pose sa chaussure sur sa cuisse, `pose`, `apres`), `chut`. `avec.places`, `caps` et `gestes` : la place, le cap et le geste de chacun, de gauche à droite de ce que
+  voit la caméra. `attend` : combien de temps le buteur attend le premier avant de se rabattre sur `ouverts`.
+- **Ce qu'une feuille sait dire de plus** (`FEUILLES`, `rendu/fetes.js`) : `appuis … pour` et `cuisse` (un pied sur la cuisse d'un autre), `pose` (un poignet tenu là, de combien),
+  `frotte` (le chiffon : d'où à où, combien d'allers), `forme`, `pouce`, `hanche`, `quitteO`, `talonO`.
+- **L'accolade à quatre** : `PLACES` met un copain à chaque épaule et le dernier derrière, à 56 cm ; arrivé, chacun se resserre à petits pas jusqu'à sa place (`pasCopain`),
+  et renonce si un autre l'en empêche. Au premier saut commun, les pieds reviennent sous chacun pendant qu'il est en l'air (`place`, `rendu/saut-ensemble.js`, `attente.js`,
+  `jambes.js`) : ils restaient là où la course les avait laissés, et les jambes se croisaient. Un bras ne s'appuie que sur celui qu'il tient (`tientQui`, `rendu/corps-a-corps.js`) ;
+  repoussée par un troisième, sa main glisse le long de ce dos, elle n'y entre pas.
+- **Trois défauts anciens, trouvés en regardant** : `intentionVide` (`sim/ia.js`) gardait `v` et `tourne`, l'allure et le cap imposés de l'instant d'avant : un partenaire passait
+  toute la fête au pas, et le buteur fêtait tourné vers son dernier tir. `creerDoigts` (`rendu/doigts.js`) lisait -338° pour 22° quand la pose était écrite avec le signe opposé :
+  une main à moitié fermée passait ses doigts par le dos de la main, partout dans le jeu. `POING` fermait la dernière phalange de 25° de trop.
+- **Le banc** : `npx tsx tools/jeu-banc-fetes.ts` (une minute ; `--partie=jeu|corps`, `--detail`). Les corps posés hors du navigateur, pour tous les bancs : `tools/jeu-corps.ts`.
 
 Le mot sous le nom d'un joueur filmé est son caractère ; « Passeur » sous celui qui vient de marquer se lisait comme une erreur : c'est « Meneur » (`sim/caractere.js`).
 

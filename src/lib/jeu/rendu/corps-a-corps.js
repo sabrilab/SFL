@@ -23,7 +23,8 @@ const TOUCHE = 0.015;   // m : ce qu'une main garde d'appui dans le maillot
 const LARGE = 0.055, EPAIS = 0.8; // le tronc : deux capsules à LARGE de chaque côté de la colonne, à EPAIS de leur rayon
 const LOIN = 0.28;      // m : le plus qu'un poignet (ou un coude) recule
 const VA = 55, REVIENT = 9; // par seconde : la vitesse à laquelle l'écart arrive, et s'en va
-const TENU = 0.2;       // un bras qui tient l'autre (une accolade) : la part de l'écart qu'il garde
+const TENU = 0.2;       // un bras qui tient l'autre (une accolade) : la part de l'écart qu'il garde contre lui (25/12 : contre lui seul)
+const APPUI = 0.02;      // m : ce qu'elle s'enfonce dans le maillot de celui qu'il tient
 const CRANE = { haut: 0.1, r: 0.098, mou: 0.035, loin: 0.17, va: 40, revient: 7 }; // une tête : son milieu au-dessus de son os (m), son rayon, ce qu'elle voit venir, le plus qu'elle s'écarte, à quelle vitesse (par s)
 const PLIE = [['spine', 0.35], ['spine2', 0.3], ['neck', 0.35]]; // ce que chaque os du dos en prend
 // les places dans CORPS : tronc, épaules, tête, cuisses ; puis, par côté, le bras et l'avant-bras
@@ -45,7 +46,7 @@ function proches(A, a, B, b, ox = 0, oy = 0, oz = 0) {
 
 export function creerCorpsACorps() {
   const V = () => new THREE.Vector3(), corps = new WeakMap(), axe = V(), cible = V(), u = V(), d = V(), n = V(), w = V();
-  const neuf = () => ({ S: new Float64Array(CORPS.length * 6), lu: 0, l: [0, 0, 0], teteV: V(), tete: V(), bras: COTES.map((_, c) => ({ c, mainV: V(), coudeV: V(), main: V(), coude: V(), pm: 0, pc: 0, k: 1 })) });
+  const neuf = () => ({ S: new Float64Array(CORPS.length * 6), lu: 0, l: [0, 0, 0], teteV: V(), tete: V(), bras: COTES.map((_, c) => ({ c, mainV: V(), coudeV: V(), main: V(), coude: V(), pm: 0, pc: 0, k: 1, kt: 1, qui: null, pres: 9, vers: V() })) });
   let tour = 0;
   /** Où sont ses capsules (monde), relues une fois par image. */
   function lire(v) {
@@ -58,7 +59,7 @@ export function creerCorpsACorps() {
     }
     const e = EPAULES * 6, x = S[e] - S[e + 3], y = S[e + 1] - S[e + 4], z = S[e + 2] - S[e + 5], n = LARGE / (Math.hypot(x, y, z) || 1);
     C.l[0] = x * n; C.l[1] = y * n; C.l[2] = z * n; C.teteV.set(0, 0, 0);
-    for (const B of C.bras) { B.mainV.set(0, 0, 0); B.coudeV.set(0, 0, 0); B.pm = B.pc = 0; B.k = 1 - (1 - TENU) * (v.anim?.tient?.(B.c) ?? 0); }
+    for (const B of C.bras) { B.mainV.set(0, 0, 0); B.coudeV.set(0, 0, 0); B.pm = B.pc = 0; B.kt = 1 - (1 - TENU) * (v.anim?.tient?.(B.c) ?? 0); B.qui = v.anim?.tientQui?.(B.c) ?? null; B.pres = 9; }
     return C;
   }
   const rayon = (i, t) => CORPS[i][2] + (CORPS[i][3] - CORPS[i][2]) * t;
@@ -67,7 +68,9 @@ export function creerCorpsACorps() {
    * Il sort par où il est entré : du côté de sa propre épaule. (Par le plus court, une main au milieu du torse sortait dans le dos.)
    */
   function retenir(A, B, i, avantBras, ray, moitie) {
-    const R = rayon(i, K.s) + ray - TOUCHE; if (K.d >= R) return;
+    const R = rayon(i, K.s) + ray - TOUCHE;
+    if (B.appui && avantBras && moitie === 1 && K.d - R < B.pres) { B.pres = K.d - R; B.vers.set(K.x, K.y, K.z).normalize(); } // (celui qu'il tient : où il est, contre cette main)
+    if (K.d >= R) return;
     n.set(K.x, K.y, K.z);
     if (moitie === 1) { const e = EPAULES * 6 + (B.c ? 3 : 0), S = A.S, h = i * 6; w.set(S[e] - S[h] - (S[h + 3] - S[h]) * K.s + K.x, 0, S[e + 2] - S[h + 2] - (S[h + 5] - S[h + 2]) * K.s + K.z); const l = w.length(); if (l > 1e-3) n.addScaledVector(w, (0.8 * R) / l); }
     const l = n.length(); if (l < 1e-4) return; n.multiplyScalar(1 / l);
@@ -89,8 +92,12 @@ export function creerCorpsACorps() {
     }
     if (pire > 0) A.teteV.addScaledVector(n, pire);
   }
-  /** Les deux bras de A contre le corps de O. */
-  function contre(A, O) {
+  /**
+   * Les deux bras de A contre le corps de O (qui : son personnage). (25/12) Un bras ne s'appuie que sur celui qu'il tient : dans une accolade à
+   * quatre, il traversait la poitrine de celui d'à côté, de part en part. Des autres, il s'écarte.
+   */
+  function contre(A, O, qui) {
+    for (let c = 0; c < 2; c++) { const B = A.bras[c]; B.appui = !!B.qui && B.qui === qui; B.k = B.qui && !B.appui ? 1 : B.kt; }
     for (let c = 0; c < 2; c++) for (let q = 0; q < 2; q++) {
       const i = BRAS[c][q], B = A.bras[c];
       for (let g = -1; g < 2; g += 2) { proches(A.S, i * 6, O.S, TRONC, O.l[0] * g, O.l[1] * g, O.l[2] * g); retenir(A, B, i, q === 1, rayon(TRONC, K.t) * EPAIS, 1); }
@@ -142,7 +149,7 @@ export function creerCorpsACorps() {
       if (suivre(C.tete, C.teteV, dt, !!saute?.(i) || dt <= 0, CRANE.va, CRANE.revient)) plier(vus[i], C);
     }
     // puis les bras, sur ces corps-là
-    tour++; paires(vus, (a, b) => { const A = lire(a), B = lire(b); contre(A, B); contre(B, A); });
+    tour++; paires(vus, (a, b) => { const A = lire(a), B = lire(b); contre(A, B, b.perso); contre(B, A, a.perso); });
     for (let i = 0; i < vus.length; i++) {
       const { perso } = vus[i], C = corps.get(perso); if (!C) continue;
       const la = C.lu === tour, net = !!saute?.(i) || dt <= 0;
@@ -154,6 +161,8 @@ export function creerCorpsACorps() {
           u.setFromMatrixPosition(av.matrixWorld).sub(d.setFromMatrixPosition(ha.matrixWorld)); axe.crossVectors(u, B.coude);
           const l = u.length(), f = axe.length(); if (f > 1e-6 && l > 1e-3) { tournerMonde(ha, axe.multiplyScalar(1 / f), Math.min(0.9, f / (l * l))); ha.updateMatrixWorld(true); }
         }
+        // (25/12) repoussée par un autre, sa main glisse le long de celui qu'il tient, elle n'entre pas dans son dos
+        if (la && B.qui && B.pres < 9) { const q = B.pres + B.mainV.dot(B.vers); if (q < -APPUI) B.mainV.addScaledVector(B.vers, -APPUI - q); }
         if (suivre(B.main, B.mainV, dt, net)) ik2(ha, av, ma, cible.setFromMatrixPosition(ma.matrixWorld).add(B.main));
       }
     }

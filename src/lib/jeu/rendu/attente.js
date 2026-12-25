@@ -40,6 +40,7 @@ export const ATTENTE = {
   talon: [0, 7], danse: 15,         // le talon levé ; celui du pied soulagé, en plus, prêt à partir
   pas: { duree: [0.36, 0.2], haut: [0.026, 0.035], ecart: [0.065, 0.1], tour: [20, 30], attend: [0.22, 0.5] }, // un petit pas ; ce qui en demande un
   va: [5, 9],                       // rad/s : le poids passe d'une jambe à l'autre
+  serre: { large: 0.088, devant: 0.018, ouvre: 9, place: 13 }, // (25/12) dans une accolade : les pieds sous lui ; et à quelle vitesse ils y reviennent en l'air (par s)
   // il sautille : à la seconde, la hauteur, combien de fois, la part du temps au sol
   saute: { f: 2.35, h: 0.042, n: [3, 5], sol: 0.46, plie: 0.05, talon: 13, pointe: 27, bras: [24, 16, 74, 14] },
 };
@@ -62,6 +63,8 @@ const PIED = {
   },
 };
 const PIEDS = Object.keys(PIED), AVEC = new Set(['hanches', 'souffle', 'uneHanche', 'secoueBras']); // (les gestes des bras qui vont avec)
+/** (25/12) Dans les bras les uns des autres : les pieds rapprochés, sous lui. */
+const ACCOLE = new Set(['accolade', 'embrasse', 'accoladeDos', 'tape']);
 
 const OS = ['hips', 'spine', 'spine1', 'spine2', 'neck', 'head', 'leftupleg', 'leftleg', 'leftfoot', 'rightupleg', 'rightleg', 'rightfoot',
   'leftshoulder', 'leftarm', 'leftforearm', 'lefthand', 'rightshoulder', 'rightarm', 'rightforearm', 'righthand'];
@@ -106,8 +109,8 @@ export function creerAttente(perso, D, graine = 1) {
   // ce que lisent les jambes : quel pied lever (-1 : aucun), en combien de temps, à quelle hauteur ; ses talons ; le saut ; la jambe tendue ;
   // et le chemin écrit d'un pied (i ; x, y, z : sa place, et la pointe au-dessus de l'herbe, m, dans le monde ; lacet, talon : rad)
   const fiche = { i: 0, x: 0, y: 0, z: 0, lacet: 0, talon: 0 }, W = V(), X = { dehors: 0, devant: 0, haut: 0, lacet: 0, talon: 0 };
-  const J = { k: 0, mene: false, leve: -1, duree: 0.3, haut: 0.03, talon: [0, 0], saut: 0, recule: 0, tendue: 0.99, fiche: null };
-  const SE = { w: 0, y: 0, sous: 0, vole: 0 }; // (le saut tous ensemble)
+  const J = { k: 0, mene: false, leve: -1, duree: 0.3, haut: 0.03, talon: [0, 0], saut: 0, place: 0, recule: 0, tendue: 0.99, fiche: null };
+  const SE = { w: 0, y: 0, sous: 0, vole: 0, place: 0 }; // (le saut tous ensemble)
   const SM = { w: 0, y: 0, pied: 0, recule: 0, talon: 0, vole: 0 }; // (celui du mur)
   let R = {}, c = 1, tient = 0, patiente = 0, pied = -1, temps = entre(0, 30), saut = null, arretT = 0, prochain = 0;
   let geste = null, calmeT = 0, prochainPied = 0, force = null; // (geste : { F, i, de: {x, z, lacet}, lance })
@@ -139,7 +142,7 @@ export function creerAttente(perso, D, graine = 1) {
 
   function maj(e, dt, I) {
     const K = ATTENTE, k = I.k, neuf = !(J.k > 0.003);
-    J.k = k; J.leve = -1; J.mene = false; J.saut = J.recule = 0; J.fiche = null;
+    J.k = k; J.leve = -1; J.mene = false; J.saut = J.recule = J.place = 0; J.fiche = null;
     if (k <= 0.003) { J.k = 0; saut = geste = null; arretT = calmeT = 0; return null; }
     temps += dt;
     const a = lisse(1 - I.calme), las = e.las ?? 0, en = (x) => mix(x[0], x[1], a);
@@ -160,12 +163,14 @@ export function creerAttente(perso, D, graine = 1) {
       else for (let i = 0; i < 2; i++) { const Q = cotes[i]; Q.but.x = Q.G.x - (Q.au.x - Q.but.x); Q.but.z = Q.G.z - Q.z0 - (Q.au.z - Q.but.z); if (!(Q.but.talon > 0) || (i === 0) === (c > 0)) Q.but.talon = 0; } // (ses pieds restent où ils sont)
     }
     // les places de chacun : celles du repos, ou, près du jeu, de part et d'autre, un pied un peu devant
-    const lp = K.large[1] * moi.large;
+    const lp = K.large[1] * moi.large, Se = K.serre, sr = suivre(R, 'sr', e.saute || ACCOLE.has(e.humeur?.nom) ? 1 : 0, dt, 9);
     for (let i = 0; i < 2; i++) {
       const Q = cotes[i], sg = Q.sg;
-      Q.au.x = mix(Q.but.x, sg * lp, a); Q.au.z = mix(Q.but.z, sg * moi.devant * 0.045, a); Q.au.lac = mix(Q.but.lac, sg * 13 * DEG, a); Q.au.talon = Q.but.talon * (1 - a);
+      Q.au.x = mix(Q.but.x, sg * lp, a); Q.au.z = mix(Q.but.z, sg * moi.devant * 0.045, a); Q.au.lac = mix(Q.but.lac, sg * 13 * DEG, a); Q.au.talon = Q.but.talon * (1 - a) * (1 - sr);
+      if (sr > 0.002) { Q.au.x = mix(Q.au.x, sg * Se.large * moi.large, sr); Q.au.z = mix(Q.au.z, sg * moi.devant * Se.devant, sr); Q.au.lac = mix(Q.au.lac, sg * Se.ouvre * DEG, sr); }
     }
     if (pied >= 0 && !I.pieds[pied].sol) { pied = -1; patiente = entre(0.1, 0.32) * (1 - 0.5 * a); }
+    if (sr > 0.3) patiente = Math.min(patiente, 0.05); // (contre un autre : il se met d'aplomb tout de suite)
     if (mene && pied < 0 && enLair < 0 && patiente <= 0 && !saut && !geste && !e.saute && !(e.mur?.frappe >= 0)) {
       const m0 = F0.ec / en(K.pas.ecart) + F0.to / (en(K.pas.tour) * DEG), m1 = F1.ec / en(K.pas.ecart) + F1.to / (en(K.pas.tour) * DEG);
       if (Math.max(m0, m1) > 1) pied = m0 > m1 ? 0 : 1;
@@ -185,7 +190,7 @@ export function creerAttente(perso, D, graine = 1) {
     const veut = saut ? 0 : surLui || c * clamp(en(K.sur) * moi.sur, 0, 0.92) * (e.balle ? 0.7 : 1);
     const u = suivre(R, 'u', veut, dt, surLui ? 11 : en(K.va)), pG = clamp(0.5 + 0.5 * u, 0, 1), part = [pG, 1 - pG];
     J.mene = mene; if (pied >= 0 && part[pied] < 0.24) J.leve = pied;
-    J.duree = en(K.pas.duree); J.haut = en(K.pas.haut);
+    J.duree = en(K.pas.duree) * (1 - 0.35 * sr); J.haut = en(K.pas.haut);
     if (geste) { J.fiche = pasFiche(I); if (J.fiche && part[geste.i] < 0.16 && I.pieds[geste.i].sol) { J.leve = geste.i; J.duree = geste.F.d; } }
     const enPied = suivre(R, 'eq', geste?.lance ? 1 : 0, dt, 9); // (sur une jambe : les bras s'écartent un peu)
 
@@ -204,7 +209,7 @@ export function creerAttente(perso, D, graine = 1) {
     }
     // (24/12) la fête : tous ensemble, sur la même horloge
     let plie = K.saute.plie, pointe = K.saute.pointe, bas = K.saute.talon;
-    if (e.saute && sauter(e.saute, SE).w > 0) { wS = SE.w; y = SE.y; sous = SE.sous; vole = SE.vole; plie = ENSEMBLE.plie; pointe = ENSEMBLE.pointe; bas = ENSEMBLE.talon; }
+    if (e.saute && sauter(e.saute, SE).w > 0) { wS = SE.w; y = SE.y; sous = SE.sous; vole = SE.vole; J.place = Se.place * vole; plie = ENSEMBLE.plie; pointe = ENSEMBLE.pointe; bas = ENSEMBLE.talon; }
     // (24/12) le mur d'un coup franc : un saut, le bassin et les pieds chacun sa courbe
     let leve = null; if (e.mur?.saut > 0 && sautMur(e.mur.saut, SM).w > 0) { wS = SM.w; y = SM.y; sous = 0; vole = SM.vole; leve = SM.talon; J.recule = SM.recule * k; }
     J.saut = (leve == null ? y : SM.pied) * k;

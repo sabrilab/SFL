@@ -8,7 +8,12 @@
 //   · (24/12) ventre : il plonge, glisse à plat ventre les bras devant, tambourine sur l'herbe, puis se redresse à genoux ;
 //   · roue : un appel, une main puis l'autre sur l'herbe, les jambes passent au-dessus, il repart de face, les bras au ciel ;
 //   · salto : deux pas, un appel des deux pieds, le tour en avant, groupé, et il amortit sur ses jambes ;
-//   · barque : il s'assoit en glissant, puis rame, le buste d'abord, les bras ensuite ; assise : celui qui le rejoint à pied et s'assoit derrière.
+//   · barque : il s'assoit en glissant, puis rame, le buste d'abord, les bras ensuite ; assise : celui qui le rejoint à pied et s'assoit derrière ;
+//   · (25/12) porte : il saute dans les bras d'un des siens ; porteur : l'autre l'attrape ;
+//   · surLeDos : un des siens lui saute sur le dos ; dessous : lui le reçoit, le prend par les cuisses et le promène ;
+//   · photo : un genou à terre, une main sur la cuisse, le pouce levé ; les autres posent debout derrière lui (rendu/gestuelle.js) ;
+//   · cireur : il pose le pied sur la cuisse de l'autre, les mains sur les hanches, puis nous montre sa chaussure ; cire : l'autre, un genou à terre,
+//     la frotte des deux poings, puis ouvre les mains vers elle et lève les yeux vers lui.
 //
 // Repère des fiches : S, le côté du pied posé quand elle commence, O l'autre ; x vers S, z devant ; le temps t depuis le début (s).
 //
@@ -22,12 +27,23 @@
 //                l'axe de sa course, m : son élan l'amène au-dessus)
 //   genoux       à partir de quand les genoux portent : le bassin monte ou descend pour que le plus bas soit juste sur l'herbe
 //   mains        [t, S, O] : 0, la main détendue ; 1, le poing ; -1, la main ouverte
+//   forme        (25/12) { nom, main, k: [t, poids] } : la main S ou O prend cette forme-là (FORMES, rendu/doigts.js : le pouce levé)
 //   rame         (la barque) l'instant où il prend les rames : le buste et les mains suivent alors l'horloge de la fête, en cadence
 //   regard       [t, part] : combien la tête se tourne vers nous (1 si la fiche n'en dit rien)
 //   course       les appuis et les paumes se comptent de l'axe de la course, pas du corps qui a tourné (x : vers S, pour les deux mains)
+//   cote         (25/12) [de, à] : le haut du corps change de repère ; S devient le côté dit par la simulation (donnees.cote), pas celui du pied posé
+//   prises, tour (25/12) ce que ses mains et ses jambes tiennent de l'autre (rendu/fetes-duo.js) ; puis, vers : la prise suivante, et quand ; pour, dans un appui : l'instant où le corps est
+//                au-dessus de lui (il tourne : le pied se pose là où il sera au milieu de son appui)
+//   talonO       (25/12) [t, deg] : le talon du pied O, resté à sa place, qui se lève (un genou à terre : il pivote sur ses orteils)
+//   cuisse       (25/12) { S, O } : [t, poids], cette main sur sa cuisse S, juste au-dessus du genou
+//   pouce        (25/12) { S, O } : [t, poids, m], cette main devant l'épaule, le pouce en l'air, poussée de tant vers nous
+//   hanche       (25/12) { S, O } : [t, poids], cette main sur sa hanche
+//   pose         (25/12) { S } : [t, poids], ce pied à plat sur la cuisse de l'autre (rendu/fetes-duo.js)
+//   frotte       (25/12) { de, a, f, m } : de l'instant de à l'instant a, ses mains vont et viennent f fois par seconde sur ce qu'elles tiennent, les épaules avec (m, deg)
 //   paumes       (24/12) où et quand une main porte, à plat sur l'herbe : { de, a, x (vers l'extérieur de cette main), z, lacet, coude }
 import * as THREE from 'three';
 import { courbe } from '../sim/figures.js';
+import { creerPrises } from './fetes-duo.js';
 import { creerMembres } from './membres.js';
 import { poseNeuve } from './pose.js';
 import { ENSEMBLE, sauter } from './saut-ensemble.js';
@@ -37,6 +53,9 @@ const lisse = (u) => (u <= 0 ? 0 : u >= 1 ? 1 : u * u * (3 - 2 * u));
 const JAMBE = 0.784;   // m : de la hanche à la cheville, le corps pour lequel les fiches sont écrites
 const GENOU = 0.056;   // m : le milieu du genou au-dessus de l'herbe, le genou posé
 const PAUME = 0.045;   // m : le poignet, la main à plat sur l'herbe
+const PASSE = 0.05;    // m : la semelle au-dessus de l'herbe, au milieu d'un pas
+const SERRE = 0.125;   // m : la demi-largeur de ses appuis quand les siens sont contre lui
+const RAS = 0.028;     // s : un pied qui change d'appui est au-dessus de sa place ce temps-là avant de s'y poser, et quitte l'herbe avant d'en bouger
 const ROLES = ['S', 'O'], AXE_X = new THREE.Vector3(1, 0, 0), AXE_Y = new THREE.Vector3(0, 1, 0);
 /** La barque : un coup de rame toutes les T secondes, sur l'horloge de la fête, la même pour tous ceux qui rament. */
 const RAME = { T: 1.3, bassin: [5, -19], thorax: [44, -25], tete: [12, -8], loin: [0.13, 0.43, 0.72], pres: [0.17, 0.4, 0.1], coude: [0.75, -0.15, -0.8] };
@@ -130,6 +149,52 @@ export const FEUILLES = {
     mains: [[0, 0, 0], [0.3, -1, -1], [0.72, -1, -1], [0.94, 1, 1]],
     quitte: 0.62, quitteO: 0.67, appuis: { S: [], O: [] }, rame: 0.8,
   },
+  // (25/12) la photo : debout face à nous, un grand pas, et le genou de derrière se pose sur l'herbe ; une main sur l'autre genou, le pouce levé
+  photo: {
+    bassin: [[0, 0.86, 0, 0], [0.12, 0.855, -0.035, 0.02], [0.26, 0.82, -0.02, 0.14], [0.42, 0.7, 0, 0.32], [0.56, 0.55, 0.01, 0.42], [0.7, 0.442, 0.01, 0.455], [0.79, 0.425, 0.01, 0.46], [0.94, 0.434, 0.01, 0.455], [1.3, 0.432, 0.01, 0.455]],
+    hanches: [[0, 0, 0, 0], [0.2, -4, 4, 0], [0.42, -8, 10, 0], [0.62, -6, 10, 0], [0.8, -4, 5, 0], [1.1, -4, 1, 0]],
+    thorax: [[0, 0, 2, 0], [0.2, 4, 8, 0], [0.42, 6, 17, 0], [0.62, 4, 18, 0], [0.82, 2, 11, 0], [1.08, 0, -1, 0], [1.6, 3, -4, -2], [2.6, -2, -3, 2], [3.6, 0, -4, 0]],
+    tete: [[0, 0, 0, 0], [0.35, 0, 8, 0], [0.7, 0, 7, 0], [1.05, 0, -6, 0], [1.6, 0, -9, 5], [2.6, 0, -7, -3], [3.6, 0, -8, 2]],
+    S: [[0, 2, 3, 6, 0, 0], [0.2, 40, 4, 66, 0, 6], [0.34, 54, 5, 46, 0, -8], [0.46, 58, 6, 40, 0, -4], [0.7, 90, 7, 84, 0, 0], [1, 106, 7, 104, 0, 0]],
+    O: [[0, 2, 3, 6, 0, 0], [0.3, -10, 4, 26, 0, 20], [0.7, 2, 5, 90, 0, 40], [1, 0, 5, 92, 0, 40]],
+    brasS: [[0, 44, 14, 56, -10, 20], [0.2, 38, 4, 44, 0, 10], [0.45, 42, 10, 40, 0, 0], [0.8, 40, 42, 62, 6, 0], [1.1, 38, 44, 66, 8, 0]],
+    brasO: [[0, 44, 14, 56, -10, 20], [0.2, 38, 22, 48, 0, 10], [0.45, 44, 8, 46, 0, 0], [0.72, 40, 6, 84, 0, 0], [0.98, 44, 46, 96, -6, 0], [1.12, 44, 40, 86, -8, 0], [2.4, 43, 42, 90, -8, 0]],
+    mains: [[0, -0.8, -0.8], [0.4, -0.4, -0.2], [0.8, -0.2, 0.6]], forme: { nom: 'pouce', main: 'O', k: [[0.72, 0], [0.98, 1]] },
+    quitte: 0.12, quitteO: 9, talonO: [[0.16, 0], [0.4, 36], [0.72, 70]], appuis: { S: [{ de: 0.44, a: 9, x: 0.13, z: 0.8, lacet: 6 }], O: [] }, cuisse: { S: [[0.6, 0], [0.88, 1]] }, pouce: { O: [[0.66, 0, -0.03], [0.94, 1, 0.045], [1.14, 1, 0], [2.1, 1, 0.004], [2.3, 1, 0.03], [2.5, 1, 0]] },
+  },
+  // (25/12) le cireur. Lui : la jambe du côté de la caméra se lève haut, passe par-dessus et se pose sur la cuisse de l'autre ; les mains sur les
+  // hanches, il regarde le travail, puis nous ; et d'une main, il montre le résultat
+  cireur: {
+    bassin: [[0, 0.86, 0, 0], [0.14, 0.852, -0.03, -0.01], [0.32, 0.866, -0.05, -0.035], [0.52, 0.862, -0.045, -0.03], [0.62, 0.856, -0.042, -0.025], [0.9, 0.86, -0.042, -0.03], [3.6, 0.858, -0.04, -0.03]],
+    hanches: [[0, 0, 0, 0], [0.16, 0, 2, -2], [0.34, 3, -9, -6], [0.54, 2, -7, -5], [0.9, 2, -6, -4]],
+    thorax: [[0, 0, 4, 0], [0.16, -2, 7, 3], [0.34, -4, -1, 5], [0.54, 0, 3, 3], [0.9, 4, -4, 2], [1.7, 5, -6, 2], [2.45, 8, -5, 4], [2.9, 10, 1, 6], [3.5, 8, -4, 4]],
+    tete: [[0, 0, 14, 0], [0.3, 0, 24, 0], [1.0, 2, 26, 3], [1.5, 3, 24, 4], [1.85, 4, -6, 0], [2.4, 4, -8, 4], [3.2, 4, -7, -2]],
+    regard: [[0, 0], [1.5, 0], [1.9, 1]],
+    S: [[0, 2, 3, 6, 0, 0], [0.1, 6, 3, 20, 0, 14], [0.2, 62, 4, 116, 0, 18], [0.3, 116, 6, 124, 2, -6], [0.4, 127, 6, 98, 2, -8], [0.54, 112, 5, 70, 2, 14]],
+    O: [[0, 2, 3, 6, 0, 0]],
+    brasS: [[0, 32, 34, 18, 0, 0], [0.16, 44, 26, 34, 0, 0], [0.34, 58, 6, 48, 4, 0], [0.62, 46, -16, 84, 20, 0], [2.4, 46, -16, 84, 20, 0], [2.78, 46, 44, 34, -6, 46], [3.6, 44, 42, 38, -6, 46]],
+    brasO: [[0, 46, -14, 84, 20, 0], [0.2, 52, 4, 66, 10, 0], [0.62, 46, -16, 84, 20, 0]],
+    mains: [[0, 0, 0], [0.4, -0.2, -0.2], [2.35, -0.2, -0.2], [2.78, -0.9, -0.2]],
+    hanche: { S: [[0.36, 0], [0.7, 1], [2.35, 1], [2.62, 0]], O: [[0, 1], [0.12, 0.6], [0.3, 0.6], [0.56, 1]] },
+    quitte: 0.08, quitteO: 9, appuis: { S: [], O: [] }, prises: null, pose: { S: [[0.36, 0], [0.55, 1]] },
+  },
+  // celui qui cire : un grand pas, un genou à terre ; un poing de chaque côté de la chaussure, il tire son chiffon, les épaules avec ; un dernier
+  // coup d'œil, et les deux mains la présentent
+  cire: {
+    bassin: [[0, 0.86, 0, 0], [0.12, 0.855, -0.035, 0.02], [0.26, 0.82, -0.02, 0.14], [0.42, 0.7, 0, 0.32], [0.56, 0.55, 0.01, 0.42], [0.7, 0.442, 0.01, 0.455], [0.79, 0.425, 0.01, 0.46], [0.94, 0.434, 0.01, 0.455], [1.06, 0.426, 0.01, 0.452], [1.3, 0.432, 0.01, 0.45]],
+    hanches: [[0, 0, 0, 0], [0.2, -4, 4, 0], [0.42, -8, 10, 0], [0.62, -6, 10, 0], [0.8, -4, 6, 0], [1.1, -4, 5, 0], [2.95, -4, 5, 0], [3.25, -4, 0, 0]],
+    thorax: [[0, 0, 2, 0], [0.2, 4, 8, 0], [0.42, 6, 17, 0], [0.62, 4, 16, 0], [0.86, 2, 10, 0], [1.12, 0, 17, -2], [2.0, 0, 19, -3], [2.9, 0, 17, -2], [3.25, 0, -2, 0], [3.8, 0, -4, 0]],
+    tete: [[0, 0, 0, 0], [0.35, 0, 8, 0], [0.7, 0, 12, 0], [1.05, 0, 26, -4], [2.0, 0, 28, -6], [2.55, 0, 24, 6], [2.95, 0, 20, 0], [3.3, 0, -20, 4], [3.8, 0, -18, -3]],
+    regard: [[0, 0.6], [0.6, 0], [2.95, 0], [3.3, 0.7]],
+    S: [[0, 2, 3, 6, 0, 0], [0.2, 40, 4, 66, 0, 6], [0.34, 54, 5, 46, 0, -8], [0.46, 58, 6, 40, 0, -4], [0.7, 90, 7, 84, 0, 0], [1, 106, 7, 104, 0, 0]],
+    O: [[0, 2, 3, 6, 0, 0], [0.3, -10, 4, 26, 0, 20], [0.7, 2, 5, 90, 0, 40], [1, 0, 5, 92, 0, 40]],
+    brasS: [[0, 44, 14, 56, -10, 20], [0.2, 38, 4, 44, 0, 10], [0.45, 42, 10, 40, 0, 0], [0.8, 46, 24, 78, 6, 0], [1.1, 44, 10, 92, 8, 0], [2.95, 44, 10, 92, 8, 0], [3.25, 50, 36, 52, -8, 50], [3.8, 48, 34, 56, -8, 50]],
+    brasO: [[0, 44, 14, 56, -10, 20], [0.2, 38, 22, 48, 0, 10], [0.45, 44, 8, 46, 0, 0], [0.8, 46, 26, 78, 6, 0], [1.1, 44, 10, 92, 8, 0], [2.95, 44, 10, 92, 8, 0], [3.28, 52, 38, 50, -8, 50], [3.8, 50, 36, 54, -8, 50]],
+    mains: [[0, -0.8, -0.8], [0.4, -0.4, -0.4], [0.9, 0.6, 0.6], [1.12, 1, 1], [2.95, 1, 1], [3.2, -0.9, -0.9]],
+    quitte: 0.12, quitteO: 9, talonO: [[0.16, 0], [0.4, 36], [0.72, 70]], appuis: { S: [{ de: 0.44, a: 9, x: 0.13, z: 0.8, lacet: 6 }], O: [] },
+    prises: { S: { ou: 'saChaussure', k: [[0.96, 0], [1.2, 1], [2.9, 1], [3.12, 0]] }, O: { ou: 'saChaussure', k: [[1.0, 0], [1.24, 1], [2.92, 1], [3.14, 0]] } },
+    frotte: { de: 1.22, a: 2.88, f: 2.5, m: 6 },
+  },
   volte: {
     bassin: [[0, 0.85, 0, 0], [0.06, 0.81, 0, 0], [0.12, 0.835, 0, 0.01], [0.17, 0.94, 0, 0.02], [0.25, 1.106, 0, 0.02], [0.33, 1.208, 0, 0], [0.415, 1.243, 0, -0.01], [0.5, 1.204, 0, 0], [0.58, 1.102, 0, 0], [0.64, 0.985, 0, 0], [0.69, 0.868, 0, 0], [0.76, 0.772, 0, 0.01], [0.84, 0.742, 0, 0.02], [0.98, 0.768, 0, 0.02], [1.16, 0.796, 0, 0.02], [1.34, 0.8, -0.05, 0.02], [1.5, 0.806, -0.17, 0.02], [1.7, 0.826, -0.13, 0.01], [1.9, 0.838, -0.07, 0], [2.3, 0.85, -0.07, 0]],
     hanches: [COURSE.hanches, [0.08, -4, 5, 0], [0.17, 5, -2, 3], [0.3, 12, -5, 4], [0.45, 5, 2, 0], [0.66, 0, 5, 0], [0.82, 0, 15, 0], [1.0, 0, 6, 0], [1.3, 0, 1, 0], [1.52, -3, 3, 3], [1.76, 2, 3, -1], [2.1, 0, 1, 0]],
@@ -154,20 +219,85 @@ export const FEUILLES = {
     mains: [[0, 0, 0], [0.12, 1, 1], [1.7, 1, 1], [2.1, -1, -1]],
     quitte: 0.15, appuis: { S: [{ de: 0.83, a: 9, x: 0.14, z: 0.33, lacet: 14 }], O: [{ de: 0.63, a: 0.92, x: -0.06, z: 0.2, lacet: -4 }, { de: 1.04, a: 9, x: -0.16, z: 0.3, lacet: -12 }] },
   },
+  // (25/12, à deux : sim/fete-duo.js) il saute dans ses bras, les jambes autour de sa taille ; serré contre lui, puis le poing au ciel. S : d'abord
+  // le pied d'appel ; à partir de cote, le côté de l'objectif
+  porte: {
+    bassin: [[0, 0.85, 0, 0], [0.05, 0.815, 0, 0], [0.1, 0.855, 0, 0.01], [0.16, 0.97, 0, 0.02], [0.22, 1.082, 0, 0.02], [0.28, 1.158, 0, 0.02], [0.34, 1.2, 0, 0.02], [0.385, 1.208, 0, 0.02], [0.43, 1.195, 0, 0.02], [0.5, 1.145, 0, 0.03], [0.58, 1.085, 0, 0.03], [0.67, 1.045, 0, 0.03], [0.78, 1.045, 0, 0.03], [0.89, 1.012, 0, 0.03], [1.01, 1.092, 0, 0.03], [1.14, 1.06, 0, 0.03], [1.6, 1.066, 0, 0.03], [2.42, 1.064, 0, 0.03], [2.54, 1.036, 0, 0.03], [2.68, 1.092, 0, 0.03], [2.84, 1.056, 0, 0.03], [3, 1.066, 0, 0.03]],
+    hanches: [COURSE.hanches, [0.08, 3, 5, 0], [0.16, 6, -6, 2], [0.28, 4, -12, 2], [0.42, 0, -14, 0], [0.55, 0, -5, 1], [0.75, 0, 1, 3], [1.08, 0, 0, 3], [1.42, 0, -11, 0], [2.7, 0, -9, 0], [3.3, 0, 0, 2]],
+    thorax: [COURSE.thorax, [0.08, -4, 10, 0], [0.16, -6, 0, 0], [0.28, 0, -4, 0], [0.4, 0, 8, 0], [0.54, 0, 22, 6], [0.72, 0, 29, 10], [1, 0, 27, 10], [1.18, 0, 6, 4], [1.42, -6, -8, 0], [1.6, -8, -13, -2], [2, -5, -8, 0], [2.4, -8, -12, -2], [2.75, -6, -8, 0], [3.3, 0, 22, 8]],
+    tete: [COURSE.tete, [0.3, 0, -6, 0], [0.45, 0, 4, 8], [0.62, 10, 16, 16], [1, 12, 18, 16], [1.24, 4, -4, 6], [1.5, 0, -14, 0], [2, 0, -7, 2], [2.7, 0, -10, -2], [3.3, 8, 14, 14]],
+    regard: [[0, 1], [0.3, 0.6], [0.5, 0], [1.05, 0], [1.4, 1], [2.7, 1], [3.2, 0]],
+    S: [COURSE.S, [0.05, 14, 2, 38, 0, 4], [0.1, -4, 2, 26, 0, 26], [0.16, -18, 2, 6, 0, 50], [0.22, -16, 8, 36, 4, 44], [0.28, 8, 18, 66, 8, 34], [0.35, 44, 30, 72, 10, 22], [0.42, 66, 35, 60, 10, 14], [0.5, 76, 38, 70, 8, 16], [0.7, 80, 34, 88, 8, 20]],
+    O: [COURSE.O, [0.07, 40, 4, 108, 0, 20], [0.16, 80, 14, 96, 4, 14], [0.25, 68, 28, 72, 8, 12], [0.34, 56, 35, 64, 10, 12], [0.42, 62, 36, 60, 10, 12], [0.5, 78, 38, 70, 8, 16], [0.7, 80, 34, 88, 8, 20]],
+    brasS: [COURSE.brasS, [0.1, 40, 10, 70, 4, 0], [0.2, 52, 84, 48, -4, 0], [0.32, 56, 108, 30, -6, 0], [0.44, 40, 106, 46, 10, 0], [0.55, 34, 96, 70, 20, 0], [1.12, 40, 92, 60, 10, 0], [1.24, 80, 58, 98, 6, 0], [1.34, 112, 40, 80, 2, 0], [1.46, 150, 22, 30, 0, 0], [1.56, 166, 10, 8, 0, 0], [1.72, 150, 22, 52, 0, 0], [1.88, 166, 10, 8, 0, 0], [2.12, 152, 20, 48, 0, 0], [2.28, 166, 10, 8, 0, 0], [2.64, 162, 12, 14, 0, 0], [2.86, 112, 48, 62, 4, 0], [3.1, 48, 92, 66, 16, 0], [3.3, 34, 96, 70, 20, 0]],
+    brasO: [COURSE.brasO, [0.1, 40, 60, 66, 4, 0], [0.2, 54, 98, 40, -4, 0], [0.32, 56, 112, 26, -6, 0], [0.44, 40, 106, 46, 10, 0], [0.55, 34, 96, 70, 20, 0], [3, 34, 96, 70, 20, 0]],
+    mains: [[0, 0, 0], [0.15, -0.8, -0.8], [0.5, -0.4, -0.4], [1.04, -0.4, -0.4], [1.2, 1, -0.3], [2.7, 1, -0.3], [2.95, -0.4, -0.4]],
+    quitte: 0.16, appuis: { S: [], O: [] }, cote: [0.16, 0.42], tour: [[0.4, 0], [0.56, 1]],
+    prises: { S: { ou: 'sonCou', k: [[0.4, 0], [0.54, 1], [1.08, 1], [1.24, 0], [2.92, 0], [3.2, 1]] }, O: { ou: 'sonDos', k: [[0.4, 0], [0.54, 1]], puis: 'sonEpaule', vers: [[1.1, 0], [1.34, 1], [2.92, 1], [3.2, 0]] } },
+  },
+  // … et l'autre l'attrape : campé, il encaisse, recule un pied puis l'autre, et tourne à petits pas pour le montrer. S : le côté où il se tourne
+  porteur: {
+    bassin: [[0, 0.85, 0, 0], [0.16, 0.82, 0, 0], [0.34, 0.79, 0, 0.01], [0.42, 0.785, 0, 0.01], [0.52, 0.765, 0, -0.01], [0.64, 0.785, 0, -0.02], [0.78, 0.818, 0, 0], [0.88, 0.8, 0, 0], [1.0, 0.86, 0, 0], [1.12, 0.838, 0, 0], [1.3, 0.848, 0.01, 0], [1.6, 0.845, -0.01, 0], [1.95, 0.848, 0.01, 0], [2.42, 0.848, 0, 0], [2.54, 0.812, 0, 0], [2.68, 0.874, 0, 0], [2.84, 0.838, 0, 0], [3, 0.848, 0, 0]],
+    hanches: [[0, 0, 6, 0], [0.3, 0, 8, 0], [0.42, 0, 4, 0], [0.54, 0, -6, 0], [0.7, 0, -9, 2], [1, 0, -5, 0], [1.6, 0, -6, 0]],
+    thorax: [[0, 0, 14, 0], [0.3, 0, 14, 0], [0.4, 0, 8, 0], [0.5, 0, -8, 0], [0.64, 0, -15, 2], [0.85, 0, -11, 3], [1.1, 0, -8, 3], [1.6, 0, -9, 2], [2.54, 0, -5, 2], [2.7, 0, -10, 2], [3, 0, -8, 2]],
+    tete: [[0, 0, -6, 0], [0.34, 0, -14, 0], [0.5, -6, -2, 12], [0.7, -8, 4, 17], [1.08, -8, 4, 17], [1.45, 0, -10, 9], [2.2, 0, -6, 11], [2.7, 0, -10, 8], [3.25, -8, 4, 16]],
+    regard: [[0, 1], [0.34, 0.8], [0.5, 0], [1.2, 0], [1.5, 0.6], [2.7, 0.6], [3.2, 0]],
+    S: [[0, 10, 5, 14, 4, 0], [0.42, 14, 6, 26, 4, 0], [0.51, 4, 8, 44, 4, 20], [0.62, -12, 8, 18, 4, 14], [0.8, -6, 7, 16, 4, 4], [1.08, 4, 7, 18, 4, 4], [1.18, 22, 8, 50, 4, 8], [1.3, 8, 7, 16, 4, 0], [1.72, 6, 7, 18, 4, 4], [1.82, 22, 8, 50, 4, 8], [1.94, 8, 7, 14, 4, 0]],
+    O: [[0, 10, 5, 14, 4, 0], [0.7, 16, 6, 26, 4, 6], [0.82, 24, 8, 56, 4, 14], [0.94, 8, 7, 20, 4, 0], [1.4, 6, 7, 18, 4, 4], [1.5, 22, 8, 50, 4, 8], [1.62, 8, 7, 16, 4, 0], [2.06, 6, 7, 18, 4, 4], [2.16, 22, 8, 50, 4, 8], [2.28, 8, 7, 14, 4, 0]],
+    brasS: [[0, 50, 46, 40, 0, 40], [0.22, 80, 36, 26, -6, 20], [0.36, 80, 44, 30, -4, 10], [0.5, 58, 62, 62, 10, 0], [0.7, 44, 50, 60, 14, 0]],
+    brasO: [[0, 50, 46, 40, 0, 40], [0.24, 80, 36, 26, -6, 20], [0.37, 80, 44, 30, -4, 10], [0.5, 58, 62, 62, 10, 0], [0.7, 44, 50, 60, 14, 0]],
+    mains: [[0, -0.6, -0.6], [0.5, -0.15, -0.15]],
+    quitte: 0.41, quitteO: 0.72,
+    appuis: { S: [{ de: 0.62, a: 1.09, x: 0.17, z: -0.16, lacet: 14, pour: 0.8 }, { de: 1.28, a: 1.73, x: 0.16, z: -0.03, lacet: 12, pour: 1.5 }, { de: 1.92, a: 9, x: 0.16, z: -0.02, lacet: 12, pour: 2.2 }], O: [{ de: 0.92, a: 1.41, x: -0.16, z: 0.03, lacet: -12, pour: 1.16 }, { de: 1.6, a: 2.07, x: -0.16, z: 0.02, lacet: -12, pour: 1.84 }, { de: 2.26, a: 9, x: -0.16, z: 0.03, lacet: -12, pour: 2.4 }] },
+    prises: { S: { ou: 'saTaille', k: [[0.37, 0], [0.5, 1]], puis: 'sousCuisse', vers: [[0.86, 0], [1.06, 1]] }, O: { ou: 'saTaille', k: [[0.38, 0], [0.52, 1]], puis: 'sousCuisse', vers: [[0.9, 0], [1.1, 1]] } },
+  },
+  // (25/12) il lui saute sur le dos : le même appel, puis les cuisses autour de sa taille, un bras en travers de sa poitrine, l'autre poing au
+  // ciel. S : d'abord le pied d'appel ; à partir de cote, le côté de l'objectif
+  surLeDos: {
+    bassin: [[0, 0.85, 0, 0], [0.05, 0.815, 0, 0], [0.1, 0.855, 0, 0.01], [0.16, 0.97, 0, 0.02], [0.22, 1.076, 0, 0.02], [0.28, 1.144, 0, 0.02], [0.33, 1.168, 0, 0.02], [0.38, 1.152, 0, 0.02], [0.44, 1.1, 0, 0.02], [0.52, 1.035, 0, 0.02], [0.61, 1.005, 0, 0.02], [0.74, 1.03, 0, 0.02], [0.92, 1.062, 0, 0.02], [1.1, 1.05, 0, 0.02], [2.42, 1.05, 0, 0.02], [2.54, 1.022, 0, 0.02], [2.68, 1.076, 0, 0.02], [2.84, 1.042, 0, 0.02], [3, 1.05, 0, 0.02]],
+    hanches: [COURSE.hanches, [0.08, 3, 5, 0], [0.16, 6, -4, 2], [0.28, 3, -8, 2], [0.4, 0, 0, 0], [0.54, 0, 10, 0], [0.75, 0, 8, 1], [1.1, 0, 2, 2], [1.5, 0, 0, 0]],
+    thorax: [COURSE.thorax, [0.08, -4, 10, 0], [0.16, -6, 2, 0], [0.28, 0, 4, 0], [0.38, 0, 14, 2], [0.52, 0, 30, 6], [0.72, 0, 28, 8], [1, 0, 21, 8], [1.3, 0, 12, 4], [1.55, -7, 4, -2], [2, -4, 8, 0], [2.4, -7, 4, -2], [2.75, -5, 8, 0], [3.3, 0, 18, 6]],
+    tete: [COURSE.tete, [0.3, 0, -6, 0], [0.45, 0, 2, 4], [0.62, 4, 8, 12], [1, 6, 4, 12], [1.3, 2, -8, 6], [1.6, 0, -10, 0], [2.7, 0, -8, 0], [3.3, 5, 2, 10]],
+    regard: [[0, 0.6], [0.4, 0.6], [0.6, 0.9], [1.2, 1]],
+    S: [COURSE.S, [0.05, 14, 2, 38, 0, 4], [0.1, -4, 2, 26, 0, 26], [0.16, -18, 2, 6, 0, 50], [0.22, -10, 12, 50, 4, 44], [0.28, 24, 28, 82, 8, 34], [0.35, 60, 38, 86, 8, 24], [0.44, 78, 40, 86, 8, 18], [0.56, 84, 38, 92, 8, 16], [0.8, 80, 37, 90, 8, 20]],
+    O: [COURSE.O, [0.07, 40, 4, 108, 0, 20], [0.16, 80, 18, 104, 4, 14], [0.25, 80, 34, 92, 8, 12], [0.35, 78, 40, 86, 8, 14], [0.44, 80, 40, 86, 8, 16], [0.56, 84, 38, 92, 8, 16], [0.8, 80, 37, 90, 8, 20]],
+    brasS: [COURSE.brasS, [0.1, 40, 10, 70, 4, 0], [0.2, 52, 84, 48, -4, 0], [0.32, 52, 104, 34, -4, 0], [0.44, 36, 98, 60, 20, 0], [0.55, 30, 88, 84, 34, 0], [3.3, 30, 88, 84, 34, 0]],
+    brasO: [COURSE.brasO, [0.1, 40, 60, 66, 4, 0], [0.2, 54, 98, 40, -4, 0], [0.32, 54, 108, 30, -4, 0], [0.44, 38, 98, 58, 20, 0], [0.56, 30, 88, 84, 34, 0], [1.14, 36, 86, 78, 20, 0], [1.28, 80, 58, 98, 6, 0], [1.38, 112, 40, 80, 2, 0], [1.5, 150, 22, 30, 0, 0], [1.6, 166, 10, 10, 0, 0], [1.76, 148, 24, 56, 0, 0], [1.9, 166, 10, 10, 0, 0], [2.06, 148, 24, 56, 0, 0], [2.2, 166, 10, 10, 0, 0], [2.64, 160, 14, 18, 0, 0], [2.86, 110, 48, 64, 4, 0], [3.1, 44, 84, 80, 26, 0], [3.3, 30, 88, 84, 34, 0]],
+    mains: [[0, 0, 0], [0.15, -0.8, -0.8], [0.5, -0.3, -0.3], [1.1, -0.3, -0.3], [1.26, -0.3, 1], [2.75, -0.3, 1], [2.98, -0.3, -0.3]],
+    quitte: 0.16, appuis: { S: [], O: [] }, cote: [0.16, 0.42],
+    prises: { S: { ou: 'saPoitrine', k: [[0.36, 0], [0.52, 1]] }, O: { ou: 'saPoitrine', k: [[0.38, 0], [0.55, 1], [1.1, 1], [1.26, 0], [2.96, 0], [3.22, 1]] } },
+  },
+  // … et le buteur, les bras ouverts, le reçoit : il part en avant sous le choc, un pas, le prend par les cuisses, se redresse et le promène
+  dessous: {
+    bassin: [[0, 0.856, 0, 0], [0.3, 0.858, 0, 0], [0.38, 0.845, 0, 0.01], [0.48, 0.79, 0, 0.02], [0.58, 0.768, 0, 0.01], [0.74, 0.79, 0, 0], [0.92, 0.83, 0, 0], [1.1, 0.82, 0, 0], [1.4, 0.832, 0.012, 0], [1.72, 0.826, -0.012, 0], [2.06, 0.832, 0.012, 0], [2.42, 0.83, 0, 0], [2.54, 0.8, 0, 0], [2.68, 0.856, 0, 0], [2.84, 0.822, 0, 0], [3, 0.832, 0, 0]],
+    hanches: [[0, 0, -1, 0], [0.34, 0, 0, 0], [0.46, 0, 12, 0], [0.58, 0, 17, 0], [0.8, 0, 13, 1], [1.1, 0, 9, 1], [1.6, 0, 8, 0]],
+    thorax: [[0, 0, -8, 0], [0.34, 0, -7, 0], [0.44, 0, 8, 0], [0.55, 0, 27, 0], [0.72, 0, 25, 1], [1, 0, 18, 2], [1.4, 0, 14, 2], [1.75, 0, 15, -2], [2.1, 0, 13, 2], [2.54, 0, 17, 0], [2.7, 0, 11, 0], [3, 0, 14, 0]],
+    tete: [[0, 0, -10, 0], [0.36, 0, -8, 0], [0.44, 0, -14, 0], [0.54, 0, 4, 0], [0.75, 0, -4, -6], [1.1, 0, -8, -7], [2.5, 0, -8, -5], [3, 0, -6, -7]],
+    regard: [[0, 0.85], [0.44, 0.5], [0.6, 0.5], [0.9, 1]],
+    S: [[0, 2, 7, 8, 5, 0], [0.4, 4, 7, 14, 4, 6], [0.5, 28, 8, 50, 4, 10], [0.6, 24, 8, 26, 4, 0], [0.8, 10, 7, 18, 4, 0], [1.05, 2, 7, 18, 4, 6], [1.15, 24, 8, 50, 4, 8], [1.25, 9, 7, 18, 4, 0], [1.7, 4, 7, 20, 4, 5], [1.8, 24, 8, 50, 4, 8], [1.91, 9, 7, 16, 4, 0]],
+    O: [[0, 2, 7, 8, 5, 0], [0.68, -10, 7, 24, 4, 16], [0.78, 20, 8, 54, 4, 10], [0.88, 12, 7, 22, 4, 0], [1.38, 3, 7, 20, 4, 5], [1.48, 24, 8, 50, 4, 8], [1.58, 9, 7, 18, 4, 0], [2.05, 4, 7, 20, 4, 5], [2.15, 24, 8, 50, 4, 8], [2.25, 9, 7, 16, 4, 0]],
+    brasS: [[0, 50, 11, 52, -23, 79], [0.12, 54, 10, 46, -22, 76], [0.3, 84, 6, 28, -10, 50], [0.4, 80, 6, 20, -6, 40], [0.53, 46, 2, 14, 0, 10], [0.7, 42, 6, 44, 6, 0]],
+    brasO: [[0, 52, 11, 50, -23, 79], [0.12, 56, 10, 44, -22, 76], [0.3, 86, 6, 26, -10, 50], [0.41, 82, 6, 18, -6, 40], [0.54, 46, 2, 14, 0, 10], [0.71, 42, 6, 44, 6, 0]],
+    mains: [[0, -0.85, -0.85], [0.5, -0.5, -0.5], [0.7, 0, 0]],
+    quitte: 0.42, quitteO: 0.7,
+    appuis: { S: [{ de: 0.6, a: 1.05, x: 0.15, z: 0.17, lacet: 9, pour: 0.8 }, { de: 1.25, a: 1.7, x: 0.16, z: 0.02, lacet: 11, pour: 1.47 }, { de: 1.91, a: 9, x: 0.17, z: 0.03, lacet: 12, pour: 2.15 }], O: [{ de: 0.88, a: 1.38, x: -0.16, z: -0.06, lacet: -11, pour: 1.1 }, { de: 1.58, a: 2.05, x: -0.16, z: 0.03, lacet: -11, pour: 1.8 }, { de: 2.25, a: 9, x: -0.17, z: 0.02, lacet: -12, pour: 2.4 }] },
+    prises: { S: { ou: 'sesCuisses', k: [[0.51, 0], [0.7, 1]] }, O: { ou: 'sesCuisses', k: [[0.52, 0], [0.72, 1]] } },
+  },
 };
 
 /** pose : creerPose(perso). maj(gl) : gl = { D (g.donnees), t, pos (le corps affiché : x, z, cap), tete { lacet, tangage } (vers où il regarde) } */
 export function creerCorpsFete(pose) {
   if (!pose) return null;
   const V = () => new THREE.Vector3(), Q = () => new THREE.Quaternion();
-  const J = pose.jambes, k = (J[0].l1 + J[0].l2) / JAMBE, P = poseNeuve(), Mb = creerMembres(pose);
+  const J = pose.jambes, k = (J[0].l1 + J[0].l2) / JAMBE, P = poseNeuve(), Mb = creerMembres(pose), Pr = creerPrises(pose, Mb), tenu = [0, 0]; // (tenu : à quel point chaque main tient l'autre)
+  let avec = null; // (le personnage de cet autre)
   P.hanches = V();
   const Aw = V(), w = V(), a = V(), RB = Q(), q0 = Q(), AN = [0, 0, 0, 0, 0], sp = { x: 0, z: 0 };
   const jambes = { S: null, O: null };
-  for (const r of ROLES) jambes[r] = { i: 0, sg: 1, fen: [], A: V(), pole: V(), q: Q(), H: V() };
+  for (const r of ROLES) jambes[r] = { i: 0, sg: 1, fen: [], leve: 0, A: V(), pole: V(), q: Q(), H: V() };
   const paumes = { S: [], O: [] }, M = V(), coude = V();
   const rame = { M: V() }, SE = { w: 0, y: 0, sous: 0, vole: 0 };
-  const mains = [0, 0]; // (ce que font ses doigts, à gauche et à droite : rendu/doigts.js)
+  const mains = [0, 0], formes = [0, 0]; // (ce que font ses doigts, à gauche et à droite : rendu/doigts.js ; et de combien chaque main prend la forme de la fiche)
   let D = null, F = null, t = 0, pos = null, c = 1;
 
   const versCorps = (x, z, out) => { const sn = Math.sin(pos.cap), cs = Math.cos(pos.cap), dx = x - pos.x, dz = z - pos.z; out.x = dx * cs - dz * sn; out.z = dx * sn + dz * cs; return out; };
@@ -187,15 +317,19 @@ export function creerCorpsFete(pose) {
     Mb.axes(L, RB); for (let q = 0; q < 5; q++) AN[q] = courbe(K, t, q + 1) * DEG; AN[2] = clamp(AN[2], 0.02, 2.6); Mb.os(AN);
     L.A.copy(L.H).addScaledVector(Mb.u, j.l1).addScaledVector(Mb.s, j.l2); L.pole.copy(Mb.p); Mb.piedLibre(L, AN[4], L.q);
     let A = null, B = null; for (const W of L.fen) { if (W.de <= t) A = W; else { B = W; break; } }
-    if (A && !A.fixe) { situer(A, A.de); A.fixe = true; }
-    if (B && !B.fixe) situer(B, B.de);
-    const wa = A ? (t <= A.a ? 1 : 1 - lisse((t - A.a) / 0.1)) : 0, wb = B ? 1 - lisse((B.de - t) / 0.12) : 0;
-    if (wa > 0) poserPied(L, A, talonDe(A, Math.min(t, A.a)), wa);
-    if (wb > 0) poserPied(L, B, 0, wb);
+    if (A && !A.fixe) { situer(A, A.pour); A.fixe = true; }
+    if (B && !B.fixe) situer(B, B.pour);
+    // (25/12) d'un appui à l'autre, il quitte l'herbe avant d'avancer, et il est au-dessus de sa place avant de s'y poser : rien ne glisse au ras du sol
+    const wa = A ? 1 - lisse((t - A.a) / 0.1) : 0, wb = B ? 1 - lisse((B.de - t) / 0.12) : 0;
+    if (wa > 0) poserPied(L, A, Math.max(talonDe(A, Math.min(t, A.a)), F.talonO && r === 'O' ? courbe(F.talonO, t) * DEG : 0), wa, A.de > -1 ? 1 - lisse((t - A.a - RAS) / 0.1) : wa);
+    if (wb > 0) poserPied(L, B, 0, wb, 1 - lisse((B.de - t - RAS) / 0.12));
+    // (un pas : la semelle passe au-dessus de l'herbe, elle ne traîne pas)
+    const pas = A && B && t > A.a ? B.de - A.a : 9; L.leve = pas < 0.45 ? PASSE * k * Math.sin((Math.PI * (t - A.a)) / pas) : 0;
   }
-  function poserPied(L, W, talon, poids) {
+  /** poids : à quel point il est à sa hauteur, plat : au-dessus de sa place. */
+  function poserPied(L, W, talon, poids, plat) {
     versCorps(W.x, W.z, sp); Mb.planter(L, sp.x, sp.z, W.lacet - pos.cap, talon, L.H, Aw, q0);
-    L.A.lerp(Aw, poids); L.q.slerp(q0, poids);
+    L.A.set(L.A.x + (Aw.x - L.A.x) * plat, L.A.y + (Aw.y - L.A.y) * poids, L.A.z + (Aw.z - L.A.z) * plat); L.q.slerp(q0, poids);
     // (un pied posé : le genou regarde un peu où regarde le pied)
     a.set(Math.sin(J[L.i].eps), 0, Math.cos(J[L.i].eps)).applyQuaternion(q0); a.y = 0; if (a.lengthSq() > 0.05) L.pole.addScaledVector(a.normalize(), 0.7 * poids).normalize();
   }
@@ -219,34 +353,43 @@ export function creerCorpsFete(pose) {
     const A = RAME.loin, B = RAME.pres; rame.M.set(A[0] + (B[0] - A[0]) * br, A[1] + (B[1] - A[1]) * br + 0.05 * (ph < 0.5 ? Math.sin(2 * Math.PI * ph) : 0.7 * Math.sin(2 * Math.PI * ph)), A[2] + (B[2] - A[2]) * br).multiplyScalar(k);
   }
 
+  /** (25/12) Un saut vers quelqu'un dure ce qu'il faut pour l'atteindre (D.saut : [dessiné, réel], s) : la fiche s'étire jusque-là, puis suit. */
+  const duDessin = (x) => (D.saut ? (x < D.saut[1] ? (x * D.saut[0]) / D.saut[1] : x - D.saut[1] + D.saut[0]) : x);
+
   /** pieds : ses deux chevilles à l'image d'avant ({ x, z, lacet, tangage, sol }, repère du jeu). */
   function commencer(gl, pieds) {
-    D = gl.D; F = FEUILLES[D.fete]; c = D.c; pos = gl.pos; t = gl.t;
+    D = gl.D; F = FEUILLES[D.fete]; c = D.c; pos = gl.pos; t = duDessin(gl.t);
     for (const r of ROLES) {
       const L = jambes[r], i = (r === 'S') === (c > 0) ? 0 : 1, q = pieds[i];
       L.i = i; L.sg = i ? -1 : 1; L.fen.length = 0;
       if (r === 'S' || F.quitteO) L.fen.push({ de: -9, a: r === 'S' ? F.quitte : F.quitteO, x: q.x, z: q.z, lacet: q.lacet, talon0: clamp(q.tangage, 0, 62 * DEG), fixe: true });
-      for (const W of F.appuis[r]) L.fen.push({ de: W.de, a: W.a, x0: W.x, z0: W.z, loin: W.loin ?? 0, lac: W.lacet, x: 0, z: 0, lacet: 0, talon0: 0, fixe: false });
+      for (const W of F.appuis[r]) L.fen.push({ de: W.de, a: W.a, pour: W.pour ?? W.de, x0: W.x, z0: W.z, loin: W.loin ?? 0, lac: W.lacet, x: 0, z: 0, lacet: 0, talon0: 0, fixe: false });
       paumes[r].length = 0;
       for (const W of F.paumes?.[r] ?? []) paumes[r].push({ de: W.de, a: W.a, x0: r === 'S' || F.course ? W.x : -W.x, z0: W.z, loin: W.loin ?? 0, y: W.y, lac: r === 'S' || F.course ? W.lacet : -W.lacet, coude: W.coude ?? [0.9, 0.25, -0.5], x: 0, z: 0, lacet: 0, fixe: false });
     }
   }
 
   function maj(gl) {
-    D = gl.D; t = gl.t; pos = gl.pos;
+    D = gl.D; t = duDessin(gl.t); pos = gl.pos;
+    // (25/12) le côté du haut du corps : celui du pied posé, puis celui de l'objectif (cote)
+    const g = D.cote ?? c, wC = F.cote && g !== c ? lisse((t - F.cote[0]) / (F.cote[1] - F.cote[0])) : 0, k0 = c * (1 - wC) + g * wC;
     const l = (K, i) => courbe(K, t, i), fin = lisse((t - 1.5) / 0.6), souffle = fin * Math.sin(t * 3.6), v = clamp((D.v0 ?? 5.9) / 5.9, 0.8, 1.1);
     P.hanches.set(c * k * l(F.bassin, 2), k * l(F.bassin, 1) + 0.004 * souffle, k * v * l(F.bassin, 3));
     P.bl = c * l(F.hanches, 1) * DEG; P.bt = l(F.hanches, 2) * DEG; P.br = c * l(F.hanches, 3) * DEG;
-    P.tl = c * l(F.thorax, 1) * DEG; P.tt = (l(F.thorax, 2) - 2.2 * souffle) * DEG; P.tr = c * l(F.thorax, 3) * DEG;
+    P.tl = k0 * l(F.thorax, 1) * DEG; P.tt = (l(F.thorax, 2) - 2.2 * souffle) * DEG; P.tr = k0 * l(F.thorax, 3) * DEG;
     // la tête : vers nous (70° du buste au plus)
     const yeux = F.regard ? l(F.regard, 1) : 1;
-    P.hl = clamp(c * l(F.tete, 1) * DEG + yeux * gl.tete.lacet, P.tl - 70 * DEG, P.tl + 70 * DEG); P.ht = (l(F.tete, 2) - 1.2 * souffle) * DEG + 0.35 * yeux * gl.tete.tangage; P.hr = c * l(F.tete, 3) * DEG;
+    P.hl = clamp(k0 * l(F.tete, 1) * DEG + yeux * gl.tete.lacet, P.tl - 70 * DEG, P.tl + 70 * DEG); P.ht = (l(F.tete, 2) - 1.2 * souffle) * DEG + 0.35 * yeux * gl.tete.tangage; P.hr = k0 * l(F.tete, 3) * DEG;
     for (const r of ROLES) {
-      const i = (r === 'S') === (c > 0) ? 0 : 1, b = P.bras[i], K = r === 'S' ? F.brasS : F.brasO;
-      b.ouvert = (l(K, 1) + 2.4 * souffle) * DEG; b.devant = l(K, 2) * DEG; b.coude = l(K, 3) * DEG; b.dedans = l(K, 4) * DEG; b.tourne = l(K, 5) * DEG;
-      mains[i] = l(F.mains, r === 'S' ? 1 : 2);
+      const i = (r === 'S') === (c > 0) ? 0 : 1, b = P.bras[i], K = r === 'S' ? F.brasS : F.brasO, K2 = r === 'S' ? F.brasO : F.brasS;
+      const v2 = (q) => (wC > 0 ? l(K, q) * (1 - wC) + l(K2, q) * wC : l(K, q));
+      b.ouvert = (v2(1) + 2.4 * souffle) * DEG; b.devant = v2(2) * DEG; b.coude = v2(3) * DEG; b.dedans = v2(4) * DEG; b.tourne = v2(5) * DEG;
+      const R1 = (r === 'S') === (wC < 0.5) ? 'S' : 'O'; mains[i] = l(F.mains, R1 === 'S' ? 1 : 2); formes[i] = F.forme?.main === R1 ? l(F.forme.k, 1) : 0;
     }
     const wR = F.rame ? lisse((t - F.rame) / 0.5) : 0; if (wR > 0) ramer(wR);
+    // (25/12, le cireur) le chiffon va et vient : l'épaule qui tire s'abaisse et recule, la tête reste sur l'ouvrage
+    const K = F.frotte, va = K ? Math.sin(2 * Math.PI * K.f * (t - K.de)) * lisse((t - K.de) / 0.22) * (1 - lisse((t - K.a + 0.2) / 0.2)) : 0;
+    if (va) { P.tl += va * K.m * DEG; P.tr += 0.6 * va * K.m * DEG; P.hr -= 0.25 * va * K.m * DEG; }
     pose.orienter(P.bl, P.bt, P.br, RB);
     for (const r of ROLES) { const L = jambes[r]; pose.versHanche(L.i, RB, L.H).add(P.hanches); jambeA(L, r); }
     // les genoux portent : le plus bas des deux juste sur l'herbe
@@ -255,21 +398,32 @@ export function creerCorpsFete(pose) {
       let bas = 9; for (const r of ROLES) { const L = jambes[r]; Mb.axes(L, RB); for (let q = 0; q < 5; q++) AN[q] = courbe(F[r], t, q + 1) * DEG; Mb.os(AN); bas = Math.min(bas, L.H.y + Mb.u.y * J[L.i].l1); }
       const dy = (GENOU * k - bas) * wG; P.hanches.y += dy; for (const r of ROLES) { jambes[r].H.y += dy; jambes[r].A.y += dy; }
     }
-    // (24/12) les siens sont là : il saute avec eux, sur la même horloge (rendu/saut-ensemble.js)
-    if (gl.saute && sauter(gl.saute, SE).w > 0) {
+    // (24/12) les siens sont là : il saute avec eux, sur la même horloge (rendu/saut-ensemble.js) ; (25/12) les pieds écartés de sa réception
+    // reviennent sous lui au premier saut
+    if (gl.saute && sauter(gl.saute, SE).place > 0) for (const r of ROLES) { const L = jambes[r], x = L.sg * SERRE * k; if (L.A.x * L.sg > SERRE * k) L.A.x += (x - L.A.x) * SE.place; L.A.z += (clamp(L.A.z, -0.05 * k, 0.05 * k) - L.A.z) * SE.place; }
+    if (gl.saute && SE.w > 0) {
       const dy = SE.y - ENSEMBLE.plie * SE.w * SE.sous; P.hanches.y += dy;
       for (const r of ROLES) { const L = jambes[r], eps = J[L.i].eps; L.H.y += dy; L.A.y += SE.y; L.q.multiply(q0.setFromAxisAngle(AXE_Y, eps)).multiply(q0.setFromAxisAngle(AXE_X, ENSEMBLE.pointe * SE.vole * DEG)).multiply(q0.setFromAxisAngle(AXE_Y, -eps)); }
     }
     pose.poser(P);
+    // (25/12) l'autre, tel qu'il est : ses jambes autour de lui, puis ses mains
+    avec = gl.autre ?? null;
+    const autre = !!(F.prises || F.pose) && Pr.lire(gl.autre), wT = autre && F.tour ? l(F.tour, 1) : 0; tenu[0] = tenu[1] = 0;
+    if (wT > 0) for (const r of ROLES) Pr.tour(jambes[r], r, wT);
+    if (autre && F.pose) { const p = l(F.pose.S, 1); if (p > 0) Pr.surSaCuisse(jambes.S, p); }
     for (const r of ROLES) {
       const L = jambes[r];
-      // (jamais sous l'herbe)
-      const bas = Math.min(w.copy(J[L.i].avant).applyQuaternion(L.q).y, w.copy(J[L.i].talon).applyQuaternion(L.q).y) + L.A.y; if (bas < 0) L.A.y -= bas;
+      // (jamais sous l'herbe, ni au ras pendant un pas)
+      const bas = Math.min(w.copy(J[L.i].avant).applyQuaternion(L.q).y, w.copy(J[L.i].talon).applyQuaternion(L.q).y) + L.A.y; if (bas < L.leve) L.A.y += L.leve - bas;
       pose.jambe(L.i, L.A, L.pole, L.q);
       if (paumes[r].length) mainAuSol(r, L.i);
+      if (F.cuisse?.[r]) { const p = courbe(F.cuisse[r], t); if (p > 0) Pr.maCuisse(L.i, jambes.S, p); }
+      if (F.pouce?.[r]) { const p = courbe(F.pouce[r], t); if (p > 0) Pr.monPouce(L.i, p, courbe(F.pouce[r], t, 2)); }
+      if (F.hanche?.[r]) { const p = courbe(F.hanche[r], t); if (p > 0) Pr.maHanche(L.i, RB, p); }
+      if (autre && F.prises) { const W = F.prises[(r === 'S') === (wC < 0.5) ? 'S' : 'O'], p = courbe(W.k, t); if (p > 0) Pr.main(W.ou, L.i, p, W.puis, W.puis ? courbe(W.vers, t) : 0, va); tenu[L.i] = p; }
       if (wR > 0) { const sg = L.i ? -1 : 1; M.copy(rame.M); M.x *= sg; coude.set(sg * RAME.coude[0], RAME.coude[1], RAME.coude[2]); pose.main(L.i, M, coude, 0, wR); }
       const f = mains[L.i]; pose.mainSurLHerbe(L.i, 0.15 - (f > 0 ? 0.06 : 0.035) * f, 0.02);
     }
   }
-  return { P, mains, commencer, maj };
+  return { P, mains, formes, forme: () => F?.forme?.nom ?? null, commencer, maj, tient: (i) => tenu[i], avec: () => avec };
 }

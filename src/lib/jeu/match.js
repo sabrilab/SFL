@@ -1236,6 +1236,7 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, equ
       v.cache.saut = saut || tousSautent;
       const e = etatAnim(M, j, I, p, bVue, v.cache, R * kBalle, dyB);
       if (e.humeur) e.humeur.autre = e.humeur.i != null ? vus[e.humeur.i]?.perso ?? null : null; // (23/12) celui qu'il prend par l'épaule
+      if (e.glisse?.i != null) e.glisse.autre = vus[e.glisse.i]?.perso ?? null; // (25/12, à deux) … celui dans les bras de qui il saute
       if (e.prend) for (let q = 0; q < 2; q++) e.prend.qui[q] = vus[e.prend.i[q]]?.perso ?? null;
       if (e.bouclier) e.bouclier.autre = vus[e.bouclier.i]?.perso ?? null; // (23/12) … celui qu'il tient à distance, et celui dont il touche le dos
       if (e.contreDos) e.contreDos.autre = vus[e.contreDos.i]?.perso ?? null;

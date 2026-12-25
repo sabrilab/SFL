@@ -13,111 +13,20 @@
 //
 //   npx tsx tools/jeu-banc-corps.ts            environ 20 s
 //   npx tsx tools/jeu-banc-corps.ts --detail   et les pires cas, un par un
-import fs from 'node:fs';
-import path from 'node:path';
 import * as THREE from 'three';
-import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
-import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
-import * as Pak from '../src/lib/jeu/pakcodec.js';
-import * as Lib from '../src/lib/jeu/library.js';
-import * as Clp from '../src/lib/jeu/sim/clips.js';
 import * as Mon from '../src/lib/jeu/sim/monde.js';
-import * as Gst from '../src/lib/jeu/sim/gestes.js';
 import * as Crp from '../src/lib/jeu/sim/corps.js';
-import * as Bcl from '../src/lib/jeu/sim/boucle.js';
-import * as Ani from '../src/lib/jeu/rendu/animateur.js';
-import * as Eta from '../src/lib/jeu/rendu/etat.js';
-import * as Enj from '../src/lib/jeu/rendu/enjamber.js';
-import * as Cac from '../src/lib/jeu/rendu/corps-a-corps.js';
 import { CORPS } from '../src/lib/jeu/rendu/capsules.js';
-import { creerVisage } from '../src/lib/jeu/visage-bola.js';
+import { charger, entre, filmer, NOMS, place, segments } from './jeu-corps';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type Any = any;
-const { unpak }: Any = Pak, { makeRig, bindClip }: Any = Lib, { creerMonde, demarrer, pas }: Any = Mon, { porteur }: Any = Gst;
-const { tomber }: Any = Crp, { creerBoucle, avancer, balleInterpolee, joueurInterpole }: Any = Bcl;
-const { creerAnimateur }: Any = Ani, { etatAnim }: Any = Eta, { creerEnjamber }: Any = Enj, { creerCorpsACorps }: Any = Cac;
-const RACINE = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..'), detail = process.argv.includes('--detail');
+const { creerMonde, demarrer, pas }: Any = Mon, { tomber }: Any = Crp;
+const detail = process.argv.includes('--detail');
 const GRAINES = (process.argv.find((a) => a.startsWith('--graines='))?.slice(10) ?? '1,4,7,10').split(',').map(Number); // (les matchs regardés pour les corps qui se touchent)
-Clp.chargerMesures(fs.readFileSync(path.join(RACINE, 'public/jeu/anims/mesures.pak')));
-const avert = console.warn; console.warn = (...a: unknown[]) => { if (!String(a[0]).startsWith('THREE.')) avert(...a); };
 const DEG = Math.PI / 180, H = Math.hypot, cm = (x: number) => (100 * x).toFixed(1);
 let echecs = 0;
 function verifier(nom: string, ok: boolean, dit: string) { console.log(`${ok ? 'ok   ' : 'ÉCHEC'} ${nom} : ${dit}`); if (!ok) echecs++; }
-
-// ── les corps, comme dans la page ──
-const CHAMP = ['player', 'player2', 'player3', 'player4', 'player5', 'celeb', 'celeb2'], CAGE = ['keeper', 'keeper2', ...CHAMP], PAQ: Record<string, Any> = {};
-async function paquet(nom: string) {
-  const glb = unpak(new Uint8Array(fs.readFileSync(path.join(RACINE, `public/jeu/anims/${nom}.pak`))), nom);
-  const g: Any = await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).parseAsync(glb.buffer.slice(glb.byteOffset, glb.byteOffset + glb.byteLength), '');
-  g.scene.updateMatrixWorld(true);
-  const index = JSON.parse(fs.readFileSync(path.join(RACINE, 'public/jeu/anims/index.json'), 'utf8'))[nom] ?? {};
-  for (const c of g.animations) c.userData = { ...(index[c.name] ?? {}), pack: nom };
-  return { scene: g.scene, rig: makeRig(g.scene, false), clips: g.animations };
-}
-function creerPerso(gardien: boolean) {
-  const corps = PAQ.player.scene.clone(true); corps.scale.setScalar(Clp.HANCHE);
-  const racine = new THREE.Group(); racine.add(corps); racine.updateMatrixWorld(true);
-  const rig = makeRig(corps, false), mixer = new THREE.AnimationMixer(corps), actions: Record<string, Any> = {};
-  for (const p of gardien ? CAGE : CHAMP) for (const c of PAQ[p].clips) {
-    if (actions[c.name]) continue;
-    const b = bindClip(c, PAQ[p].rig, rig), a = mixer.clipAction(b);
-    if (!b.userData.loop) { a.setLoop(THREE.LoopOnce, 1); a.clampWhenFinished = true; }
-    actions[c.name] = a;
-  }
-  const os: Record<string, Any> = {}; for (const [k, b] of rig.bones) os[k] = b.obj;
-  return { racine, corps, rig, mixer, actions, os };
-}
-
-type Vue = { m: Any; k: number; persos: Any[]; anims: Any[]; etats: Any[] };
-/** Les corps gardés d'une scène à l'autre : les construire coûte plus cher que les animer. */
-const garde: { champ: Any[]; cage: Any[] } = { champ: [], cage: [] };
-/** Joue le monde `m` image par image, les corps des joueurs `qui` ; `voir` après chaque image, `apres` chaque pas de jeu. */
-function filmer(m: Any, secondes: number, qui: number[], voir: (v: Vue) => boolean | void, { entrees = null, apres = null }: { entrees?: Any; apres?: Any } = {}) {
-  let nC = 0, nG = 0;
-  const persos = m.joueurs.map((j: Any) => {
-    if (j.absent || !qui.includes(j.i)) return null;
-    const T = j.gardien ? garde.cage : garde.champ, n = j.gardien ? nG++ : nC++;
-    const P = (T[n] ??= creerPerso(j.gardien)); P.mixer.stopAllAction(); P.corps.userData.visage = creerVisage([0.036, 1.654, 0.089]); return P;
-  });
-  const anims = persos.map((P: Any, i: number) => P && creerAnimateur(P, { gardien: m.joueurs[i].gardien, versMonde3: (q: Any, o: Any) => o.set(q.x, q.y ?? 0, q.z) }));
-  const caches: Any[] = m.joueurs.map(() => ({})), etats: Any[] = [], I = m.joueurs.map(() => ({ x: 0, z: 0, cap: 0 })), bI = { x: 0, y: 0, z: 0 }, boucle = creerBoucle(m);
-  const enjamber = creerEnjamber(), corpsACorps = creerCorpsACorps(), vusE = persos.map((p: Any) => p && { perso: p }), vusC = persos.map((p: Any, i: number) => p && { perso: p, anim: anims[i] }).filter(Boolean);
-  for (let k = 0; k < secondes * 60; k++) {
-    avancer(boucle, 1 / 60, entrees, 1, () => { m.evts.length = 0; apres?.(m); });
-    const p = porteur(m); balleInterpolee(boucle, bI); enjamber.maj(vusE, m.joueurs);
-    for (let i = 0; i < persos.length; i++) {
-      const P = persos[i]; if (!P) continue;
-      joueurInterpole(boucle, i, I[i]); P.racine.position.set(I[i].x, 0, I[i].z); P.racine.rotation.y = I[i].cap;
-      const e = etatAnim(m, m.joueurs[i], I[i], p, bI, caches[i]), h = P.os.hips.matrixWorld.elements;
-      if (e.bouclier) e.bouclier.autre = persos[e.bouclier.i];
-      if (e.contreDos) e.contreDos.autre = persos[e.contreDos.i];
-      if (e.humeur) e.humeur.autre = e.humeur.i != null ? (persos[e.humeur.i] ?? null) : null;
-      if (e.prend) for (let q = 0; q < 2; q++) e.prend.qui[q] = persos[e.prend.i[q]] ?? null;
-      e.enjambe = enjamber.pour(i, h[12], h[14]);
-      anims[i].maj(e, 1 / 60); etats[i] = e;
-    }
-    corpsACorps.maj(vusC, 1 / 60, null);
-    if (voir({ m, k, persos, anims, etats }) === false) return;
-  }
-}
-
-// ── les corps vus comme des capsules (celles des ombres, rendu/capsules.js), un peu moins épaisses que le maillot ──
-const NOMS = ['tronc', 'épaules', 'tête', 'cuisse', 'cuisse', 'tibia', 'tibia', 'pied', 'pied', 'bras', 'bras', 'avant-bras', 'avant-bras'];
-const R0 = CORPS.map((c: Any) => c[2] * 0.92), R1 = CORPS.map((c: Any) => c[3] * 0.92), borne = (x: number) => Math.min(1, Math.max(0, x));
-const segments = (P: Any) => CORPS.map((c: Any) => {
-  const a = P.os[c[0]].matrixWorld.elements, b = P.os[c[1]].matrixWorld.elements, k = 1 + c[4];
-  return [a[12], a[13], a[14], (b[12] - a[12]) * k, (b[13] - a[13]) * k, (b[14] - a[14]) * k];
-});
-/** De combien la capsule i du corps A entre dans la capsule j du corps B (mètres ; négatif : elles ne se touchent pas). */
-function entre(A: number[][], i: number, B: number[][], j: number) {
-  const p = A[i], q = B[j], rx = p[0] - q[0], ry = p[1] - q[1], rz = p[2] - q[2];
-  const a = p[3] * p[3] + p[4] * p[4] + p[5] * p[5], e = q[3] * q[3] + q[4] * q[4] + q[5] * q[5], f = q[3] * rx + q[4] * ry + q[5] * rz, c = p[3] * rx + p[4] * ry + p[5] * rz;
-  const b = p[3] * q[3] + p[4] * q[4] + p[5] * q[5], den = a * e - b * b;
-  let s = den > 1e-9 ? borne((b * f - c * e) / den) : 0, t = (b * s + f) / e;
-  if (t < 0) { t = 0; s = borne(-c / a); } else if (t > 1) { t = 1; s = borne((b - c) / a); }
-  return R0[i] + (R1[i] - R0[i]) * s + R0[j] + (R1[j] - R0[j]) * t - H(rx + p[3] * s - q[3] * t, ry + p[4] * s - q[4] * t, rz + p[5] * s - q[5] * t);
-}
 
 /** L'angle entre l'axe des yeux d'un joueur et ce qu'il regarde, et entre sa tête et ce point (degrés). */
 const qT = new THREE.Quaternion(), vT = new THREE.Vector3(), vO = new THREE.Vector3(), vC = new THREE.Vector3(), mT = new THREE.Matrix4();
@@ -130,8 +39,7 @@ function regardDe(P: Any, e: Any) {
 }
 
 async function principal() {
-await MeshoptDecoder.ready;
-for (const n of CAGE) PAQ[n] = await paquet(n);
+await charger();
 
 // ── les os à jour, et les corps qui se touchent, dans deux matchs de l'IA ──
 const V = { images: 0, clins: 0, ferme: new Map<Any, boolean>(), yeux: [] as number[], tetes: [] as number[], saut: 0, ouSaut: '', bouche: 0, calmes: 0, mal: 0, avant: new Map<Any, number[]>() };
@@ -221,7 +129,7 @@ const V = { images: 0, clins: 0, ferme: new Map<Any, boolean>(), yeux: [] as num
 
 // ── l'accolade du but : les poignets du buteur chez le partenaire (sa gauche, devant, haut, du milieu de ses épaules) ──
 {
-  const place = (P: Any, n: string) => { const w = P.os[n].matrixWorld.elements; return [w[12], w[13], w[14]]; }; const mains: { la: number; av: number; ht: number; dit: string }[] = [], axes: number[] = [];
+  const mains: { la: number; av: number; ht: number; dit: string }[] = [], axes: number[] = [];
   const dansLeVide = (q: { av: number; ht: number }) => q.av > 0.02 || q.av < -0.24 || q.ht < -0.12 || q.ht > 0.24; // (ni sur leur dos, ni sur leur nuque)
   const fete = { cris: [] as number[], sourire: 1, battu: -1, vus: 0 }; // le cri de chaque buteur, leur sourire le plus faible une fois partis, le visage le moins triste des battus
   // (24/12 : deux buts par geste ; sur un seul, tout tenait à qui venait l'entourer ; 25/12 : les deux premières graines, à partir de 41, où l'on marque)
