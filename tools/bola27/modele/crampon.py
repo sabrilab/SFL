@@ -71,7 +71,7 @@ def plaque(marge, y): A = anneau(.1605 + marge, -.0930 - marge, 1., 2.45); d = n
 def bande(L, a): poser(np.concatenate(L), [(p, r, q) for p, q, r in tisser(L)], np.repeat(a, N))
 bande([plaque(-.0030, dessus), plaque(.0010, dessus)], [.6, .95])
 bande([plaque(.0010, dessus), plaque(.0018, lambda z: dessus(z) - .0012), plaque(.0014, lambda z: dessous(z) + .0016), plaque(-.0008, dessous)], [1., 1., .9, .7])
-A = plaque(-.0008, dessous); m = A.mean(0); m[1] = dessous(m[2]); B = m + (A - m) * .5; B[:, 1] = dessous(B[:, 2]); P = np.concatenate([A, B, [m]]); tr = [(p, r, q) for p, q, r in tisser([A, B])] + [(N + j, 2 * N, N + (j + 1) % N) for j in range(N)]; poser(P, tr, .6)
+A = plaque(-.0008, dessous); m = A.mean(0); m[1] = dessous(m[2]); B = m + (A - m) * .5; B[:, 1] = dessous(B[:, 2]); P = np.concatenate([A, B, [m]]); tr = [(p, r, q) for p, q, r in tisser([A, B])] + [(N + j, N + (j + 1) % N, 2 * N) for j in range(N)]; poser(P, tr, .6)
 # les barrettes : courtes, coniques
 for x0, z0, r0 in ((.139, .122, .0072), (.190, .112, .0072), (.137, .080, .0072), (.190, .070, .0072), (.166, .138, .0064), (.129, -.050, .0076), (.161, -.050, .0076), (.134, -.077, .0068), (.156, -.077, .0068)):
     a = np.arange(10) / 10 * 2 * np.pi; R = []
