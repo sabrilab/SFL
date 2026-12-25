@@ -1549,6 +1549,26 @@ jamais du même axe, et pas celles des buts d'avant si une autre fait presque au
 - **Les bancs** : « Ralenti : … » et surtout « Ralenti : ce que l'on voit » (`jeu-banc.ts --partie=reste`), qui refait passer de vrais buts devant les caméras choisies ; « Devant
   son but » et « Une balle qui y roule seule » (`jeu-banc-defense.ts`).
 
+### Debout sur ses jambes (25/12/2026, la nuit)
+
+À côté de FC Mobile, image par image : ses joueurs trottinent droits, les genoux bas, ses défenseurs sont grands ; les nôtres couraient « assis ». Un bassin 5 cm trop bas, c'est
+un genou d'appui à 48° au lieu de 38. Trois causes, trois remèdes ; rien ne touche à la simulation (même empreinte).
+
+- **La capture du trot était accroupie** (`tools/jeu-anims-manifest.mjs`, paquet `player4`). `trot` et `allure` viennent maintenant d'un coureur filmé sur un tapis roulant
+  (`treadmill_running`), une seule foulée de chacune de ses deux allures : `foulee` la coupe exactement et referme la boucle, `avance` lui rend la vitesse que le tapis lui prenait,
+  `fps: 60` parce qu'à 30 images par seconde un pied portait plus longtemps que l'autre, `dos` redresse le buste de 5°, `bras` ramène ses coudes le long du corps (il courait
+  les ailes ouvertes). `recule` est une vraie marche arrière, sous 1,7 m/s ; au-dessus, `back`, la course à reculons, qui la jouait au ralenti, accroupie.
+- **Le moindre pas était un départ de sprint** (`rendu/etat.js` `e.veut`, `rendu/elan.js` `forceAllure`, `PENTES.force`). La simulation donne 9 m/s² à tout le monde ; se décaler d'un
+  mètre jouait la capture du départ, et s'arrêter de marcher asseyait le joueur de 7 cm. Le corps ne met plus dans son élan que ce que demande l'allure qu'il quitte ou celle
+  qu'il veut : 40 % de la pente et rien des genoux au pas, tout à partir de 3,4 m/s.
+- **La garde** (`rendu/duels.js` `GARDE_CORPS`) : 9 cm sous sa hauteur debout au lieu de 11,8, encore 2,2 de moins quand il court à côté du porteur (`suit`) ; et de tout son cœur à
+  1,8 m de la balle, pas à 4 (`e.garde`, `rendu/etat.js`).
+- **Ce que chaque capture garde de trop bas** est rendu en centimètres par `HAUSSE` (`rendu/animateur.js`). Une capture d'allure changée : refaire `HAUSSE`, et `MOYENNES`
+  (`rendu/demarche.js`, où sont les bras en moyenne), sinon les façons de courir de chacun partent d'un mauvais point.
+- **Mesuré**, avant puis après, un match entier : en trottinant, le bassin à 0,845 puis 0,892 m, le genou d'appui à 48 puis 38°, le buste à 22 puis 18° ; en garde, 0,860 puis
+  0,903 m, 53 puis 41° ; en marchant, 0,872 puis 0,887 m, 40 puis 33°.
+- **Le banc** : « Debout sur ses jambes » (`jeu-banc-anim.ts`).
+
 Le mot sous le nom d'un joueur filmé est son caractère ; « Passeur » sous celui qui vient de marquer se lisait comme une erreur : c'est « Meneur » (`sim/caractere.js`).
 
 **À qui va le but.** Dévié par le gardien ou par un défenseur, il allait à la pointe de l'équipe : elle courait fêter le but d'un autre, avec son nom et sa carte (3 buts sur 38 dans des

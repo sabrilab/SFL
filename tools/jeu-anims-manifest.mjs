@@ -12,7 +12,9 @@
 // hit : instant d'impact (vitesse maximale de hitBone, entre hitAfter et hitBefore), hitAt : instant d'impact imposé
 // (s) ; unturn : le lacet du bassin est retiré et rendu à part (courbe turn) ; yaw : le corps entier tourné de cet angle autour de la verticale, sans
 // toucher au root motion (le tacle glissé : la glissade sur le dos de « sprint_to_backslide », tournée d'un demi-tour,
-// devient une glissade pieds devant) ; noRoot : pas de root motion (la simulation fait glisser le corps).
+// devient une glissade pieds devant) ; noRoot : pas de root motion (la simulation fait glisser le corps) ; foulee : une seule foulée
+// (from à to) d'une longue capture, refermée sur elle-même ; avance : la vitesse (m/s) d'un coureur filmé sur un tapis ; dos, bras : le buste
+// et le port des bras, corrigés d'un bout à l'autre (degrés, tools/jeu-anims.mjs).
 // Les paquets player, keeper et celeb (bola-game, tools/anims/manifest.mjs) ne sont pas réécrits : ils marchent.
 const L = (file, x = {}) => ({ file, loop: true, ...x }), O = (file, x = {}) => ({ file, ...x });
 
@@ -67,8 +69,14 @@ export const PACKS = {
   // épaules) : prêt à partir (genoux pliés, buste en avant), au repos ; l'animateur les mêle selon la distance au jeu.
   player4: {
     marche: L('standard_walk'),
-    trot: L('running'),
-    allure: L('medium_run'),
+    // (25/12, à côté de FC Mobile : nos joueurs trottinaient « assis », genoux pliés à 50° sur la jambe qui porte, le buste à 20°. Les deux
+    // captures l'étaient, « running » et « medium_run ».) Un coureur sur un tapis, haut sur ses jambes : le genou se pose à 22°, plie à 40°,
+    // se tend à 14°. Le tapis accélère ; une foulée à 2,6 m/s, une autre à 4,4 m/s, du même homme : elles se mêlent sans se contredire.
+    // Il portait les coudes hauts et loin du corps (35°) : les bras redescendent le long du buste, qui se redresse de 5°
+    trot: L('treadmill_running', { from: 2.88, to: 3.58, foulee: true, avance: 2.62, fps: 60, dos: -5, bras: { devant: [-24, -10], ecart: [-14, -12], rentre: [-12, -12] } }),
+    allure: L('treadmill_running', { from: 6.53, to: 7.02, foulee: true, avance: 4.45, fps: 60, dos: -5, bras: { devant: [-24, -10], ecart: [-14, -12], rentre: [-12, -12] } }),
+    // (25/12) à reculons, en marchant : sous 1,8 m/s, la course en arrière jouée au ralenti le faisait reculer accroupi
+    recule: L('walking_backwards (5)'),
     pret: L('goalkeeper_idle (1)', { fps: 15 }),
     repos: L('idle (6)', { fps: 15 }),
     // le demi-tour lancé vers la gauche (turn180, du paquet player, tourne vers la droite, planté sur le pied gauche)

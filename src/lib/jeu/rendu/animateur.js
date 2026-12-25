@@ -57,14 +57,17 @@ import { creerExpression } from './visage.js';
 import { creerDemarche, demarcheDe } from './demarche.js';
 import { creerAttente } from './attente.js';
 import { creerCorpsFete } from './fetes.js';
-import { CHOC, appuiDepart, creerChoc, elanCorps, penche } from './elan.js';
+import { CHOC, appuiDepart, creerChoc, elanCorps, forceAllure, penche } from './elan.js';
 import { courbe, lacetFigure } from '../sim/figures.js';
 
 // (21/12) les allures du joueur de champ, de l'arrêt au sprint : deux attentes (pret, repos), la marche, le trot, l'allure
 // moyenne, la course, le sprint, la conduite de balle, et les pas de côté et en arrière (paquets player et player4)
 // (22/12) et « start », la capture d'un départ de sprint : tant qu'il pousse, et lancé à fond, redressée (poserLoco)
-const LOCO = ['pret', 'repos', 'marche', 'trot', 'allure', 'run', 'sprint', 'start', 'drib', 'back', 'strafe_l', 'strafe_r'];
+const LOCO = ['pret', 'repos', 'marche', 'trot', 'allure', 'run', 'sprint', 'start', 'drib', 'recule', 'back', 'strafe_l', 'strafe_r'];
 const ATTENTES = new Set(['idle', 'k_idle', 'pret', 'repos']);
+// (25/12, à côté de FC Mobile) ce que chaque capture garde de trop bas (m) : le bassin d'un homme qui se déplace sans forcer est à 1 ou 2 cm
+// d'une jambe tendue ; 5 cm plus bas, son genou plie de 41° et il court « assis »
+const HAUSSE = { marche: 0.012, start: 0.02, drib: 0.012, run: 0.014, sprint: 0.014, recule: 0.012, back: 0.032, strafe_l: 0.018 };
 const bande = (x, a, b) => { const u = x <= a ? 0 : x >= b ? 1 : (x - a) / (b - a); return u * u * (3 - 2 * u); };
 // les gestes dont le corps quitte ses appuis (au sol, en l'air, en fête) : les jambes suivent la capture
 const YEUX_LIBRES = new Set(['loco', 'pivot', 'arret', 'frein']); // (là, la capture ne dit rien de la tête : elle est à ses yeux)
@@ -297,7 +300,8 @@ export function creerAnimateur(perso, { gardien = false, reduit = false, versMon
       // la poussée dure, balle au pied aussi (il part avec elle comme sans elle, un peu moins couché) ; « run » et « sprint »
       // sont la même capture : au-delà de 6 m/s, c'est elle aussi, redressée (elanCorps)
       const wB = bande(etat.wb ?? 0, 0, 1) * (1 - bande(s, 4.4, 5.4));
-      const pousse = 'start' in w ? clamp(((e.aLong ?? 0) - 2.2 - 0.8 * wB) / 3.4, 0, 1) * (1 - 0.2 * wB) : 0;
+      // (25/12) … s'il veut courir : pour se replacer d'un mètre, il marche
+      const pousse = 'start' in w ? clamp(((e.aLong ?? 0) - 2.2 - 0.8 * wB) / 3.4, 0, 1) * (1 - 0.2 * wB) * (e.veut == null ? 1 : bande(Math.max(s, e.veut), 1.6, 3.4)) : 0;
       const marche = Math.max(marche0, pousse * clamp(s / 0.3, 0, 1)), av0 = (fw * fw / q) * marche;
       // la conduite de balle a son allure (genoux plus hauts, buste droit, bras ouverts), de 1,6 à 4,4 m/s
       etat.wb = clamp((etat.wb ?? 0) + (e.balle ? dt : -dt) / 0.25, 0, 1);
@@ -307,7 +311,10 @@ export function creerAnimateur(perso, { gardien = false, reduit = false, versMon
       w.marche = av * (1 - c); w.trot = av * milieu * (1 - t) * (1 - bal); w.allure = av * milieu * t * (1 - bal);
       w.drib = av * milieu * bal; w.run = av * r * (1 - p);
       if ('start' in w) w.start = av0 * dep; else if ('sprint' in w) w.sprint = av * r * p;
-      w.back = (bk * bk / q) * marche; w.strafe_l = (lf * lf / q) * marche; w.strafe_r = (rt * rt / q) * marche; etat.dep = pousse;
+      // (25/12) à reculons, il marche, puis il trottine
+      const ar = (bk * bk / q) * marche, tr = 'recule' in w ? bande(s, 1.3, 2.1) : 1;
+      w.back = ar * tr; if ('recule' in w) w.recule = ar * (1 - tr);
+      w.strafe_l = (lf * lf / q) * marche; w.strafe_r = (rt * rt / q) * marche; etat.dep = pousse;
       // l'attente : prêt à partir près du jeu, au repos loin de lui ou jeu arrêté
       etat.wr = clamp((etat.wr ?? 0) + clamp((e.calme ?? 0) - (etat.wr ?? 0), -dt / 0.8, dt / 0.8), 0, 1);
       w.pret = (1 - marche) * (1 - etat.wr); w.repos = (1 - marche) * etat.wr;
@@ -731,7 +738,7 @@ export function creerAnimateur(perso, { gardien = false, reduit = false, versMon
     // (bousculé, son pied le rattrape et le ramène, mais son buste, lui, ne se rejette pas aussitôt sur celui qui vient de le pousser)
     let aC = al, tC = at; const Bo = e.bousc;
     if (Bo && Bo.age < 0.7) { const bt = Bo.x * cv - Bo.z * sv, bv = Bo.x * sv + Bo.z * cv, r = -(at * bt + al * bv); if (r > 0) { const f = 0.8 * r * (1 - lisse((Bo.age - 0.35) / 0.35)); tC += bt * f; aC += bv * f; } }
-    const wS = lo.start * (1 - W), E = elanCorps(aC, tC, wS, bande(s, 2.8, 4.6), elanE);
+    const wS = lo.start * (1 - W), E = elanCorps(aC, tC, wS, bande(s, 2.8, 4.6), elanE, e.veut == null ? 1 : forceAllure(Math.max(s, e.veut, etat.vP ?? 0)));
     const bascule = ressort(etat, 'bA', E.bascule * kG * kD, dt, 13);
     const roule = ressort(etat, 'bR', E.roule * kG * kD, dt, 13);
     // le buste, au-dessus : il s'engage au départ, se replie vers l'avant quand les jambes freinent
@@ -765,6 +772,7 @@ export function creerAnimateur(perso, { gardien = false, reduit = false, versMon
     // (et il se ramasse quand un dribble se prépare)
     const tasse = ressort(etat, 'ts', Math.max(E.assis, e.prepa ? 0.04 : 0, 0.07 * Math.abs(fe), e.arme != null ? 0.045 : 0, CHOC.genoux * hM, Ct ? Ct.bas : 0) * kG * kD, dt, 13);
     corps.position.y = 0.07 * redresse0 - tasse;
+    if (jambes && debout) { let h = 0; for (const n in HAUSSE) h += (w[n] ?? 0) * HAUSSE[n]; corps.position.y += h * (1 - W) * (1 - clamp(tasse / 0.05, 0, 1)); }
     if (gardien && diag.etat === 'gardien') {
       // (23/12) le relevé du gardien : la capture se déplace, la simulation aussi ; le bassin reste à l'aplomb de la sienne
       if (e.releveG && os.hips) { racine.updateMatrixWorld(true); racine.worldToLocal(tmpv.setFromMatrixPosition(os.hips.matrixWorld)); corps.position.x -= tmpv.x; decalG = tmpv.z; corps.position.z -= tmpv.z; } else decalG = 0;

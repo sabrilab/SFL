@@ -6,6 +6,7 @@ import { FINS } from '../sim/fete.js';
 import { mainsSurBalle } from '../sim/gardien.js';
 import { RELEVE, corpsNeuf, corpsParade } from '../sim/gardien-parades.js';
 import { butDe } from '../sim/constantes.js';
+import { vitesseVoulue } from '../sim/corps.js';
 import { enGarde } from '../sim/garde.js';
 import { PLAN2 } from './camera.js';
 import { humeurDe } from './gardien-humeurs.js';
@@ -173,6 +174,9 @@ export function etatAnim(M, j, I, porteur, balle, cache, rayon = 0.11, dy = 0) {
   // (22/12) il court et ne veut plus aller nulle part : il s'arrête pour de bon (rendu/elan.js)
   const it = j.int;
   e.stoppe = j.mode === 'loco' && !j.gardien && !(it && (it.dx || it.dz) && it.allure > 0.02) && !it?.contenir;
+  // (25/12) l'allure qu'il veut (m/s ; null : on ne sait pas) : on ne fait pas un pas de côté comme on part au sprint (elan.js)
+  e.veut = !it || !j.k || j.mode !== 'loco' ? null : it.dx || it.dz ? vitesseVoulue(j, it, porteur === j) : 0;
+  if (!(e.veut >= 0)) e.veut = null;
   // (et ce qu'il regarde, s'il doit se tourner vers lui une fois arrêté : rad, vu de son cap)
   e.ecartR = it?.regard ? Math.atan2(it.regard.x - j.p.x, it.regard.z - j.p.z) - I.cap : 0;
   // (22/12) épaule contre épaule (sim/epaule.js), et celui qu'on vient de bousculer (rendu/duels.js)
@@ -197,7 +201,8 @@ export function etatAnim(M, j, I, porteur, balle, cache, rayon = 0.11, dy = 0) {
   // (22/12) en garde, face au porteur (rendu/duels.js) : de tout son cœur à moins de 4 m de la balle, plus droit de loin
   // (24/12 : la balle arrêtée, personne ne reste accroupi à la regarder ; la garde revient quand le tireur prend son élan)
   const glisse = enGarde(j, porteur === j), joue = !e.mort || arret?.part != null;
-  e.garde = glisse && joue && !j.gardien && !j.ep && !bo ? 1 - 0.65 * Math.max(0, Math.min(1, (loinB - 4) / 5)) : 0;
+  // (25/12, à côté de FC Mobile : de tout son cœur à deux mètres, pas à quatre ; plus loin il suit, debout)
+  e.garde = glisse && joue && !j.gardien && !j.ep && !bo ? 1 - 0.45 * Math.max(0, Math.min(1, (loinB - 1.8) / 2.4)) - 0.3 * Math.max(0, Math.min(1, (loinB - 4.2) / 4)) : 0;
   e.gCote = j.gCote; e.gLat = j.gLat; e.gx = glisse ? j.gX : e.vx; e.gz = glisse ? j.gZ : e.vz; e.ga = j.gA; // (de quel côté, la vitesse qu'il veut, ce qu'il y met : ses pas en dépendent)
   return e;
 }

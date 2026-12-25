@@ -966,23 +966,35 @@
   },
   "trot": {
    "loop": true,
-   "dur": 0.833,
+   "dur": 0.7,
    "move": [
     0,
-    2.04
+    1.916
    ],
-   "plant": 0.36,
-   "source": "running"
+   "plant": 0.714,
+   "fps": 60,
+   "source": "treadmill_running"
   },
   "allure": {
    "loop": true,
-   "dur": 0.567,
+   "dur": 0.49,
    "move": [
     0,
-    2.519
+    2.278
    ],
-   "plant": 0.471,
-   "source": "medium_run"
+   "plant": 0.724,
+   "fps": 60,
+   "source": "treadmill_running"
+  },
+  "recule": {
+   "loop": true,
+   "dur": 0.967,
+   "move": [
+    0,
+    -1.282
+   ],
+   "plant": 0.552,
+   "source": "walking_backwards (5)"
   },
   "pret": {
    "loop": true,

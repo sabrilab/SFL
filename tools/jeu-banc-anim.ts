@@ -24,6 +24,8 @@
 //     le ballon tel qu'il est affiché : pied posé qui ne bouge pas, semelle sur l'herbe, bon côté du pied contre le ballon à l'instant
 //     du contact, ni pied ni tibia dans le ballon, aucun os qui saute.
 //   · (22/12, au soir) la sortie des contrôles de balle : 72 passes, le stick poussé avant, pendant ou après (mesurerSorties).
+//   · (25/12, à côté de FC Mobile) debout sur ses jambes : la hauteur du bassin et le genou qui porte de ceux qui trottinent, de ceux qui
+//     sont en garde et de ceux qui se replacent en marchant, en matchs IA (mesurerPort).
 //   npx tsx tools/jeu-banc-anim.ts              tout (≈ 1 min)
 //   npx tsx tools/jeu-banc-anim.ts --vite       2 matchs au lieu de 4
 //   npx tsx tools/jeu-banc-anim.ts --figures    les dribbles dessinés seulement (BANC_DETAIL=1 : un par un)
@@ -154,6 +156,20 @@ const hesitParPaire: Record<string, number> = {};
 const orteils: Record<string, [number, number]> = {};
 const SAUT_MAX = 40 * Math.PI / 180; // en 1/60 s
 const detailSorties: Record<string, number> = {};
+/** (25/12) Comment il se tient quand il se déplace sans la balle (m, degrés) : ceux qui trottinent, en garde, ou qui se replacent en marchant. */
+const port: Record<string, { bassin: number[]; genou: number[]; buste: number[] }> = {};
+const PLI = [['leftupleg', 'leftleg', 'leftfoot'], ['rightupleg', 'rightleg', 'rightfoot']], pH = new THREE.Vector3(), pK = new THREE.Vector3(), pA = new THREE.Vector3();
+function mesurerPort(M: Any, j: Any, P: Any, A: Any, e: Any) {
+  if (M.phase !== 'jeu' || M.arret || M.hors || j.gardien || j.g || j.mode !== 'loco' || M.balle.possesseur === j.i || M.balle.recepteur === j.i) return;
+  const v = Math.hypot(j.v.x, j.v.z), av = j.v.x * Math.sin(j.cap) + j.v.z * Math.cos(j.cap), garde = (e.garde ?? 0) > 0.05;
+  const k = garde ? (v < 4 ? 'garde' : null) : av < 0.8 * v ? null : v >= 2 && v < 5 ? 'trot' : v >= 0.8 && v < 1.8 ? 'marche' : null; if (!k) return;
+  const T = (port[k] ??= { bassin: [], genou: [], buste: [] }), g = PLI.map(([a, b, c]) => {
+    P.os[a].getWorldPosition(pH); P.os[b].getWorldPosition(pK); P.os[c].getWorldPosition(pA);
+    return 180 - pK.clone().sub(pH).negate().angleTo(pA.clone().sub(pK)) * 180 / Math.PI;
+  }), [t0, t1] = A.diag.tenus;
+  if (t0 || t1) T.genou.push(t0 && t1 ? Math.min(g[0], g[1]) : t0 ? g[0] : g[1]);
+  P.os.hips.getWorldPosition(pH); P.os.neck.getWorldPosition(pK); T.bassin.push(pH.y); T.buste.push(Math.atan2(Math.hypot(pK.x - pH.x, pK.z - pH.z), pK.y - pH.y) * 180 / Math.PI);
+}
 
 function suivre(M: Any, nom: string, duree: number, entrees: ((m: Any) => Any) | null) {
   if (process.env.BANC_SCENE && nom !== process.env.BANC_SCENE) return; // (une seule scène, pour regarder de près)
@@ -192,6 +208,7 @@ function suivre(M: Any, nom: string, duree: number, entrees: ((m: Any) => Any) |
       A.maj(e, dt);
       P.racine.updateMatrixWorld(true);
       vus.add(A.diag.etat);
+      if (enMatch) mesurerPort(M, j, P, A, e);
       {
         const E = etatPrec[i];
         if (A.diag.etat !== E.etat) { if (enMatch && E.etat && E.depuis < 0.1 && M.phase === 'jeu') { hesitations++; const k = `${E.etat}>${A.diag.etat}`; hesitParPaire[k] = (hesitParPaire[k] ?? 0) + 1; } E.etat = A.diag.etat; E.depuis = 0; }
@@ -603,6 +620,12 @@ verifier('Sortie des gestes sur un appui', sorties >= 30 && sortiesAppui / sorti
   // (mesure seulement, pas un critère : défaut D5 du contrôle laissé ouvert ; ces clips sont joués sur place pendant
   // que la simulation fait avancer ou tourner le corps, le verrou des pieds plafonné à 22 cm ne suffit pas)
   console.log(`mesure Orteils posés qui patinent (arrêt, demi-tour ; laissé ouvert) : images d'orteil posé qui glisse à plus de 1,5 m/s : ${lignes.join(', ')} ; pire de l'arrêt et du demi-tour ${(pire * 100).toFixed(0)} %`);
+}
+{
+  // (25/12, lot 36 : à côté de FC Mobile, nos joueurs trottinaient « assis ». Avant : le bassin à 0,85 m et le genou qui porte à 48° en trottinant,
+  // 0,87 m et 53° en garde ; la capture du trot était accroupie, et le moindre pas se jouait comme un départ de sprint)
+  const q5 = (k: string, x: 'bassin' | 'genou' | 'buste') => quantile(port[k]?.[x] ?? [], 0.5), dit = (k: string) => `${k} ${q5(k, 'bassin').toFixed(3)} m, genou ${q5(k, 'genou').toFixed(0)}°, buste ${q5(k, 'buste').toFixed(0)}° (${port[k]?.bassin.length ?? 0})`;
+  verifier('Debout sur ses jambes', q5('trot', 'bassin') >= 0.875 && q5('trot', 'genou') <= 43 && q5('garde', 'bassin') >= 0.878 && q5('garde', 'genou') <= 49 && q5('marche', 'bassin') >= 0.875, `${dit('trot')} ; ${dit('garde')} ; ${dit('marche')}`);
 }
 // (22/12 : le bassin descend autant qu'il faut pour que les deux pieds posés tiennent, rendu/jambes.js ; 6 cm au plus avant)
 // (lot 8 : 15 cm : une passe jouée loin sur le côté, le genou d'appui plié, regardée image par image)

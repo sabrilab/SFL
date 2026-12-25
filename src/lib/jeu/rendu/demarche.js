@@ -76,7 +76,7 @@ export function demarcheDe({ nom = '', graine = graineDe(nom), stats = null, tai
 export const demarcheNeutre = () => ({ facon: 'capture', ...NEUTRE, cote: 0, coudeCote: 0, nuque: 0, lent: [0, 0] });
 
 // Où sont les bras en moyenne dans chaque allure (degrés, repère du corps : le bras gauche et le droit vers l'avant). Relevé sur les captures.
-const MOYENNES = { pret: [0, 0], repos: [0, 0], marche: [1, -4], trot: [-21, -21], allure: [-21, -7], run: [-31, -39], sprint: [-31, -39], start: [-41, -37], drib: [-22, -24], back: [-10, -1], strafe_l: [-4, -12], strafe_r: [7, -24] };
+const MOYENNES = { pret: [0, 0], repos: [0, 0], marche: [1, -4], trot: [-12, -13], allure: [-16, -18], recule: [-3, -8], run: [-31, -39], sprint: [-31, -39], start: [-41, -37], drib: [-22, -24], back: [-10, -1], strafe_l: [-4, -12], strafe_r: [7, -24] };
 
 // (24/12) Les bras d'un coureur lancé. La capture du départ, qui sert aussi au sprint, garde les coudes pliés à 105° du début à la fin : un poing
 // devant la bouche, l'autre collé aux côtes, un boxeur ; les façons qui serrent les coudes allaient jusqu'à la butée (132°) la moitié du temps.

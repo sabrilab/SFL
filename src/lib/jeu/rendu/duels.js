@@ -57,7 +57,9 @@ function paumeSur(pose, i, T, ep, M) {
 export const GARDE_CORPS = {
   vite: [4.3, 5.6],                 // m/s : au-delà, il court encore ; la garde vient quand il a freiné
   monte: 13, rend: 17,              // rad/s : elle vient, elle s'en va
-  bas: 0.118, buste: 27, bassin: 15, recule: 0.055, // le bassin sous sa hauteur debout, le buste et le bassin penchés, les hanches en arrière
+  // le bassin sous sa hauteur debout, le buste et le bassin penchés, les hanches en arrière (25/12, à côté de FC Mobile : 11,8 cm, il défendait
+  // accroupi, le genou à 57° ; 9 cm, et il se relève de `suit` m quand il court à côté du porteur)
+  bas: 0.09, buste: 27, bassin: 15, recule: 0.055, suit: [0.022, 2.2, 3.8],
   ouvre: 27, epaules: 11,           // le bassin et les épaules, tournés du côté où il va
   large: 0.225, etage: 0.085,       // la demi-largeur des appuis, et de combien un pied est devant, l'autre derrière
   pied: 17, piedOuv: 21,            // les pieds ouverts ; celui de derrière regarde où il va
@@ -144,10 +146,10 @@ export function creerCorpsGarde(perso) {
     const ph = e.phase, danse = 0.016 * va * l2 * Math.cos(TAU * (ph - (lat > 0 ? r : 0))) + 0.008 * va * (1 - l2) * Math.cos(2 * TAU * (ph - 0.12));
     const calme = 1 - va, souffle = Math.sin(temps * 2.1), balance = Math.sin(temps * 1.17 + 1) * calme;
     const penL = 0.36 * Math.atan2(I.at, G), penF = clamp(0.26 * Math.atan2(I.al, G), -7 * DEG, 9 * DEG);
-    P.h = suivre(R, 'h', -(0.045 + (K.bas - 0.045) * T) * bas + 0.012 * va, dt, 16) + danse + 0.004 * souffle * calme;
+    P.h = suivre(R, 'h', -(0.038 + (K.bas - 0.038) * T) * bas + 0.012 * va + K.suit[0] * lisse((s - K.suit[1]) / (K.suit[2] - K.suit[1])), dt, 16) + danse + 0.004 * souffle * calme;
     P.x = suivre(R, 'x', 0.022 * balance + 0.03 * clamp(I.at / 10, -1, 1), dt, 11); P.z = suivre(R, 'z', -K.recule * T * bas, dt, 12);
     P.bl = ouv * K.ouvre * DEG; P.bt = suivre(R, 'bt', (6 + (K.bassin - 6) * T) * bas * DEG + 0.4 * penF, dt, 13); P.br = suivre(R, 'br', clamp(0.45 * penL, -9 * DEG, 9 * DEG), dt, 13);
-    P.tl = ouv * K.epaules * DEG + suivre(R, 'tl', 4 * DEG * lat * va, dt, 10); P.tt = suivre(R, 'tt', (11 + (K.buste - 11) * T - 3 * clamp(-df, 0, 1) * va + (K.haute.buste - 11 - (K.buste - 11) * T) * U) * DEG + penF, dt, 13) + 1.2 * DEG * souffle * calme;
+    P.tl = ouv * K.epaules * DEG + suivre(R, 'tl', 4 * DEG * lat * va, dt, 10); P.tt = suivre(R, 'tt', (8 + (K.buste - 8) * T - 3 * clamp(-df, 0, 1) * va + (K.haute.buste - 8 - (K.buste - 8) * T) * U) * DEG + penF, dt, 13) + 1.2 * DEG * souffle * calme;
     P.tr = suivre(R, 'tr', clamp(penL, -15 * DEG, 15 * DEG), dt, 11);
     P.hl = suivre(R, 'hl', clamp(I.tete.lacet, -62 * DEG, 62 * DEG), dt, 14); P.ht = suivre(R, 'ht', clamp(I.tete.tangage, (-8 - (K.haute.leve - 8) * U) * DEG, 30 * DEG), dt, 11); P.hr = 0.25 * P.tr;
     if (Po) {

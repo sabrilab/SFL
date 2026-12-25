@@ -63,11 +63,12 @@ for (const pack of PAQUETS) {
     mixer.stopAllAction();
     const act = mixer.clipAction(clip);
     act.reset().play();
-    const n = Math.max(2, Math.round(clip.duration * FPS) + 1);
+    // (25/12 : une foulée de course lue à 60 images/s : à 30, la pose d'un pied tombait à 0,03 s près, une jambe portait plus longtemps que l'autre)
+    const fps = meta.fps ?? FPS, n = Math.max(2, Math.round(clip.duration * fps) + 1);
     const root = [], pd = [], mn = [], hy = [], tt = [];
     const tete = /head/.test(clip.name) ? os('Head') : null;
     for (let i = 0; i < n; i++) {
-      const t = Math.min(clip.duration, i / FPS);
+      const t = Math.min(clip.duration, i / fps);
       act.time = t; mixer.update(0);
       scene.updateMatrixWorld(true);
       R.getWorldPosition(r0);
@@ -107,7 +108,7 @@ for (const pack of PAQUETS) {
           const y = pd[i * 6 + p * 3 + 1] / 100;
           // vitesse du pied dans le monde : son mouvement propre plus l'avance de la racine
           const a = monde(i), b = monde(i + 1);
-          pose.push(y < (e.turn ? 0.115 : 0.085) && Math.hypot(b[0] - a[0], b[1] - a[1]) * FPS < (e.turn ? 2.2 : 1.2));
+          pose.push(y < (e.turn ? 0.115 : 0.085) && Math.hypot(b[0] - a[0], b[1] - a[1]) * fps < (e.turn ? 2.2 : 1.2));
         }
         const iv = [];
         const L = pose.length, cyc = !!meta.loop;

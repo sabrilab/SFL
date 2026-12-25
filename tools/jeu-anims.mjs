@@ -34,7 +34,7 @@ const SRC = process.env.JEU_MIXAMO;
 if (!SRC) { console.error('JEU_MIXAMO : le dossier « Mixamo Animations » de la bibliothèque (clone local)'); process.exit(1); }
 const OUT = path.join(racine, 'public/jeu/anims');
 const ONLY = process.argv[2];
-const FPS = 30;
+const FPS = 30, HANCHE = 0.957; // (m : la hanche du joueur, comme tools/jeu-clips.mjs)
 const canon = (n) => n.replace(/^mixamorig\d*:?/, '');
 
 function loadFBX(file) {
@@ -42,14 +42,69 @@ function loadFBX(file) {
   return new FBXLoader().parse(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength), '');
 }
 
-/** La cuisson d'un clip (repris de bola-game, plus yaw, hitAt, noRoot). */
+/**
+ * (25/12) Une piste lue entre ses images par une courbe douce (Catmull-Rom ; un quaternion, composante par composante, sur le même hémisphère,
+ * puis ramené à 1) : à 60 images/s, une jambe de coureur tourne de 30° d'une image de la capture à l'autre, et une droite entre deux donnait un à-coup.
+ */
+function lireLisse(interp, size, dur, times, out) {
+  const m = Math.floor(dur * FPS + 1e-6), K = [];
+  for (let i = 0; i <= m; i++) { const v = Array.from(interp.evaluate(Math.min(dur - 1e-4, i / FPS))); const p = K[i - 1]; if (size === 4 && p && v.reduce((x, y, k) => x + y * p[k], 0) < 0) for (let k = 0; k < 4; k++) v[k] = -v[k]; K.push(v); }
+  times.forEach((t, i) => {
+    const x = Math.min(m - 1e-6, t * FPS), k = Math.floor(x), u = x - k, [A, B, C, D] = [-1, 0, 1, 2].map((d) => K[Math.max(0, Math.min(m, k + d))]);
+    const v = B.map((_, c) => 0.5 * (2 * B[c] + (C[c] - A[c]) * u + (2 * A[c] - 5 * B[c] + 4 * C[c] - D[c]) * u * u + (3 * B[c] - A[c] - 3 * C[c] + D[c]) * u * u * u));
+    const l = size === 4 ? Math.hypot(...v) : 1; out.set(v.map((y) => y / l), i * size);
+  });
+}
+/** (25/12) La foulée se referme : ce qui sépare la dernière pose de la première (4° au plus) est réparti sur toute sa durée, moitié à chaque bout. */
+function refermer(out, size, n) {
+  const f = (n - 1) * size;
+  if (size === 4) {
+    const a = new THREE.Quaternion().fromArray(out, 0), e = new THREE.Quaternion().fromArray(out, f).invert().multiply(a), z = new THREE.Quaternion(), d = new THREE.Quaternion(), q = new THREE.Quaternion();
+    if (e.w < 0) e.set(-e.x, -e.y, -e.z, -e.w);
+    const i0 = e.clone().invert();
+    for (let i = 0; i < n; i++) { const w = i / (n - 1) - 0.5; d.copy(z.identity()).slerp(w < 0 ? i0 : e, Math.abs(w)); q.fromArray(out, i * 4).multiply(d).toArray(out, i * 4); }
+  } else for (let c = 0; c < size; c++) { const e = out[c] - out[f + c]; for (let i = 0; i < n; i++) out[i * size + c] += e * (i / (n - 1) - 0.5); }
+}
+
+/**
+ * (25/12) Le port des bras, d'un bout à l'autre du clip (degrés, [gauche, droite]) : devant (+ vers l'avant), ecart (+ loin du corps), rentre
+ * (+ la main vers le milieu du corps). Le balancier de la capture reste entier ; c'est sa moyenne qui change.
+ */
+function porterBras(obj, tracks, n, B) {
+  const os = (x) => obj.getObjectByName('mixamorig' + x), piste = (x) => tracks.find((t) => t.node === x && t.prop === 'quaternion');
+  const L = new THREE.Vector3(1, 0, 0), D = new THREE.Vector3(0, 0, 1), u = new THREE.Vector3(), q = new THREE.Quaternion(), p = new THREE.Quaternion(), r = new THREE.Quaternion(), d = new THREE.Quaternion(), G = Math.PI / 180;
+  ['Left', 'Right'].forEach((cote, k) => {
+    const sg = k ? -1 : 1, chaine = ['Hips', 'Spine', 'Spine1', 'Spine2', `${cote}Shoulder`], bras = piste(`${cote}Arm`), val = (c) => (B[c]?.[k] ?? 0) * G;
+    for (let i = 0; i < n; i++) {
+      p.identity(); for (const x of chaine) { const t = piste(x); p.multiply(t ? q.fromArray(t.out, i * 4) : q.copy(os(x).quaternion)); }
+      q.fromArray(bras.out, i * 4).premultiply(p); u.copy(os(`${cote}ForeArm`).position).normalize().applyQuaternion(q);
+      r.setFromAxisAngle(u, sg * val('rentre')).premultiply(d.setFromAxisAngle(L, -val('devant'))).premultiply(d.setFromAxisAngle(D, sg * val('ecart')));
+      q.premultiply(r).premultiply(p.invert()).toArray(bras.out, i * 4);
+    }
+  });
+}
+
+/** (25/12) Le buste d'un bout à l'autre du clip, penché de `deg` degrés en plus (+ vers l'avant), moitié à chaque vertèbre du bas. */
+function pencherDos(obj, tracks, n, deg) {
+  const piste = (x) => tracks.find((t) => t.node === x && t.prop === 'quaternion'), h = piste('Hips'), r = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), (deg * Math.PI) / 360);
+  const p = new THREE.Quaternion(), q = new THREE.Quaternion(), pi = new THREE.Quaternion();
+  for (let i = 0; i < n; i++) {
+    p.fromArray(h.out, i * 4);
+    for (const x of ['Spine', 'Spine1']) { const t = piste(x); q.fromArray(t.out, i * 4).premultiply(p).premultiply(r); pi.copy(p).invert(); p.copy(q); q.premultiply(pi).toArray(t.out, i * 4); }
+  }
+}
+
+/** La cuisson d'un clip (repris de bola-game, plus yaw, hitAt, noRoot, et foulee, avance, dos, bras). */
 function bake(file, opt) {
   const obj = loadFBX(file);
   const clip = obj.animations[0];
   const hips = obj.getObjectByName('mixamorigHips') || obj.getObjectByName('mixamorig:Hips');
   const hipH = hips.position.y;
   const fps = opt.fps ?? FPS;
-  const n = Math.max(2, Math.round(clip.duration * fps) + 1), times = new Float32Array(n).map((_, i) => Math.min(clip.duration, i / fps));
+  // (25/12) foulee : une seule foulée d'une longue capture, de from à to, à l'instant près (pas à l'image près), lue en douceur entre les
+  // images d'origine, puis refermée sur elle-même
+  const F = opt.foulee ? { de: opt.from, dur: opt.to - opt.from } : null;
+  const n = Math.max(2, Math.round((F ? F.dur : clip.duration) * fps) + 1), times = new Float32Array(n).map((_, i) => (F ? F.de + (i * F.dur) / (n - 1) : Math.min(clip.duration, i / fps)));
   // (24/12) l'heure où le mélangeur lit l'image i : à la durée exacte il repart de zéro, et la dernière clé d'un clip retourné
   // en miroir valait sa première pose (library.js, reparerFin, le répare dans les paquets venus de bola-game)
   const lue = (i) => Math.min(times[i], clip.duration - 1e-4);
@@ -60,7 +115,9 @@ function bake(file, opt) {
     if (/(Toe_End|HeadTop_End|4)$/.test(node) && prop === 'quaternion') continue;
     if (/Hand(Thumb|Index|Middle|Ring|Pinky)/.test(node)) continue; // doigts : pose fixe, comme les autres paquets
     const interp = t.createInterpolant(), size = t.getValueSize(), out = new Float32Array(n * size);
-    for (let i = 0; i < n; i++) out.set(interp.evaluate(times[i]), i * size);
+    if (F) lireLisse(interp, size, clip.duration, times, out);
+    else for (let i = 0; i < n; i++) out.set(interp.evaluate(times[i]), i * size);
+    if (F) refermer(out, size, n);
     tracks.push({ node: canon(node), prop, size, out });
   }
   const hp = tracks.find((t) => t.node === 'Hips' && t.prop === 'position');
@@ -71,6 +128,8 @@ function bake(file, opt) {
     if (opt.root !== 'keep') {
       root = new Float32Array(n * 3);
       for (let i = 0; i < n; i++) { root[i * 3] = hp.out[i * 3] - x0; root[i * 3 + 2] = hp.out[i * 3 + 2] - z0; hp.out[i * 3] = x0; hp.out[i * 3 + 2] = z0; }
+      // (avance, m/s : un coureur sur un tapis ne se déplace pas ; la vitesse de son pied posé le dit)
+      if (opt.avance) for (let i = 0; i < n; i++) root[i * 3 + 2] += (opt.avance / HANCHE) * (times[i] - times[0]);
     }
   }
   const sauver = () => { const r = []; obj.traverse((o) => { if (o.isBone) r.push([o, o.quaternion.clone(), o.position.clone()]); }); return r; };
@@ -79,7 +138,7 @@ function bake(file, opt) {
   if (opt.loop) {
     const r = sauver(), mx = new THREE.AnimationMixer(obj); mx.clipAction(clip).play();
     const lf = obj.getObjectByName('mixamorigLeftFoot'), v = new THREE.Vector3(); let lo = Infinity;
-    for (let i = 0; i < n; i++) { mx.setTime(lue(i)); obj.updateMatrixWorld(true); lf.getWorldPosition(v); if (v.y < lo) { lo = v.y; plant = times[i] / clip.duration; } }
+    for (let i = 0; i < n; i++) { mx.setTime(lue(i)); obj.updateMatrixWorld(true); lf.getWorldPosition(v); if (v.y < lo) { lo = v.y; plant = F ? i / (n - 1) : times[i] / clip.duration; } }
     rendre(r, mx);
   }
   let hitT = opt.hitAt ?? null;
@@ -135,7 +194,7 @@ function bake(file, opt) {
     for (let i = 0; i < hp.out.length; i += 3) { const x = hp.out[i], z = hp.out[i + 2]; hp.out[i] = x * c + z * s; hp.out[i + 2] = -x * s + z * c; }
   }
   let a = 0, b = n - 1;
-  const t0 = opt.from ?? 0, t1 = opt.to ?? clip.duration;
+  const t0 = F ? times[0] : opt.from ?? 0, t1 = F ? times[n - 1] : opt.to ?? clip.duration;
   while (a < n - 1 && times[a] < t0 - 1e-4) a++;
   while (b > a + 1 && times[b] > t1 + 1e-4) b--;
   let outTimes = times, duration = clip.duration;
@@ -143,7 +202,7 @@ function bake(file, opt) {
     for (const t of tracks) t.out = t.out.slice(a * t.size, (b + 1) * t.size);
     if (root) { const rx = root[a * 3], rz = root[a * 3 + 2]; root = root.slice(a * 3, (b + 1) * 3); for (let i = 0; i < root.length; i += 3) { root[i] -= rx; root[i + 2] -= rz; } }
     outTimes = times.slice(a, b + 1).map((t) => t - times[a]); duration = outTimes[outTimes.length - 1];
-  }
+  } else if (F) { outTimes = times.map((t) => t - times[0]); duration = F.dur; }
   let turn = null;
   const hqT = opt.unturn && tracks.find((t) => t.node === 'Hips' && t.prop === 'quaternion');
   if (hqT) {
@@ -152,6 +211,8 @@ function bake(file, opt) {
     for (let i = 0; i < m; i++) { const dy = yaw[i] - yaw[0]; ry.setFromAxisAngle(up, -dy); q.fromArray(hqT.out, i * 4).premultiply(ry); q.toArray(hqT.out, i * 4); }
     turn = Array.from({ length: 17 }, (_, k) => { const x = k / 16 * (m - 1), i = Math.min(m - 2, Math.floor(x)), u = x - i; return +((yaw[i] + (yaw[i + 1] - yaw[i]) * u - yaw[0]).toFixed(3)); });
   }
+  if (opt.dos) pencherDos(obj, tracks, outTimes.length, opt.dos);
+  if (opt.bras) porterBras(obj, tracks, outTimes.length, opt.bras);
   if (opt.noRoot) root = null;
   const hit = hitT != null ? Math.max(0, Math.min(1, (hitT - times[a]) / duration)) : null;
   return { obj, times: outTimes, tracks, root, duration, plant, hit, turn };
@@ -256,7 +317,7 @@ for (const [pack, clips] of Object.entries(PACKS)) {
     const disp = b.root ? [b.root[b.root.length - 3], b.root[b.root.length - 1]] : [0, 0];
     index[pack][nom] = {
       loop: !!opt.loop, dur: +b.duration.toFixed(3), move: disp.map((v) => +v.toFixed(3)), plant: +b.plant.toFixed(3),
-      ...(b.hit != null ? { hit: +b.hit.toFixed(3) } : {}), ...(opt.hitAt != null ? { hitFixe: true } : {}), ...(b.turn ? { turn: b.turn } : {}), source: opt.file,
+      ...(b.hit != null ? { hit: +b.hit.toFixed(3) } : {}), ...(opt.hitAt != null ? { hitFixe: true } : {}), ...(b.turn ? { turn: b.turn } : {}), ...(opt.fps > FPS ? { fps: opt.fps } : {}), source: opt.file,
     };
   }
   const glb = ecrireGLB(pack, sq, cuits);
