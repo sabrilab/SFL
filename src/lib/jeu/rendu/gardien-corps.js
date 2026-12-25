@@ -36,11 +36,22 @@ function suivre(R, cle, cible, dt, w) {
 const JAMBE = 0.784, HANCHES = 0.893; // m : la jambe et la hauteur du milieu des hanches, le corps pour lequel tout est écrit
 const PAUME = 0.095;                  // m : du poignet au creux de la main
 
-/** Ses trois gardes, de loin à tout près (A : 0, 0,5, 1), et celle du face-à-face : le bassin (m), le dos et le bassin penchés, les mains (de côté, haut, devant), l'écart des pieds. */
-const LOIN = { h: 0.873, dos: 5, bassin: 2, main: [0.27, 0.86, 0.14], large: 0.13, talon: 2 };
-const PRES = { h: 0.79, dos: 24, bassin: 13, main: [0.31, 0.9, 0.39], large: 0.2, talon: 9 };
-const PRET = { h: 0.725, dos: 37, bassin: 22, main: [0.38, 0.8, 0.46], large: 0.25, talon: 15 };
-const DUEL = { h: 0.69, dos: 29, bassin: 18, main: [0.6, 0.68, 0.36], large: 0.31, talon: 11 };
+/**
+ * Ses trois gardes, de loin à tout près (A : 0, 0,5, 1), et celle du face-à-face : le bassin (m), le dos et le bassin penchés, les mains
+ * (de côté, haut, devant), l'écart des pieds, et de combien ses chevilles sont devant son aplomb (devant, m).
+ */
+const LOIN = { h: 0.873, dos: 5, bassin: 2, main: [0.27, 0.86, 0.14], large: 0.13, devant: -0.035, talon: 2 };
+const PRES = { h: 0.79, dos: 24, bassin: 13, main: [0.31, 0.9, 0.39], large: 0.2, devant: 0.035, talon: 9 };
+const PRET = { h: 0.725, dos: 37, bassin: 22, main: [0.38, 0.8, 0.46], large: 0.25, devant: 0.06, talon: 15 };
+const DUEL = { h: 0.69, dos: 29, bassin: 18, main: [0.6, 0.68, 0.36], large: 0.31, devant: 0.07, talon: 11 };
+/**
+ * (25/12) Arrêté, la balle loin : debout pour de vrai. Il gardait les deux genoux pliés à 40°, les chevilles 9 cm devant ses hanches (on
+ * les posait là où devait aller l'avant de la semelle) : assis dans le vide, jusqu'à trois secondes après un but. Au bout d'`attend` s il
+ * ramène ses pieds sous lui (à `pas` m près), l'un de `devant` m devant l'autre ; une jambe le porte, `tendu` de sa longueur, la hanche
+ * sortie de ce côté, le bassin qui penche de l'autre (roulis, degrés) où le genou se relâche ; il change de jambe toutes les `change` s,
+ * et ses mains pendent (main).
+ */
+const REPOS = { attend: 0.15, pas: 0.055, devant: 0.05, ouvre: 0.015, tendu: 0.985, hanche: 0.03, roulis: 5, epaules: 3, change: [5, 9], main: [0.245, 0.84, 0.07] };
 /** Les parades debout : le dos, le bassin (degrés), où va le genou de l'autre jambe. */
 const DEBOUT = {
   face: { dos: 13, bassin: 6, genou: 0 }, haut: { dos: -5, bassin: -4, genou: 0 }, ramasse: { dos: 50, bassin: 30, genou: 0.75 },
@@ -59,9 +70,10 @@ export function creerCorpsGardien(perso, pose) {
   const L = [{ i: 0, sg: 1 }, { i: 1, sg: -1 }], EP = ['leftarm', 'rightarm'], HA = ['leftupleg', 'rightupleg'];
   const A = V(), B = V(), H = V(), M = V(), d = V(), n = V(), pole = V(), pole2 = V(), tmp = V(), qF = Q(), qG = Q(), qB = Q(), qM = Q(), lieuT = V(), crane = perso.rig?.bones.get('head')?.obj;
   const o = corpsNeuf();
-  // ses pieds dans le jeu : l'avant de la semelle (x, z), son cap ; en l'air : v (d'où, vers où, depuis quand, pour combien de temps)
+  // ses pieds dans le jeu : la cheville (x, z), le cap du pied ; en l'air : v (d'où, vers où, depuis quand, pour combien de temps)
   const pieds = [0, 1].map(() => ({ x: 0, z: 0, cap: 0, y: 0, tang: 0, v: null, V: { t: 0, T: 0.16, x0: 0, z0: 0, c0: 0, x1: 0, z1: 0, c1: 0, h: 0.04 } }));
   let R = {}, pos = null, pret = false, D = null, temps = Math.random() * 9, dernier = 0, vu = null;
+  let arret = 0, change = 0, porte = 0, devant = 1; // depuis quand il est arrêté, quand il changera de jambe, celle qui le porte, le pied qui est devant
   const mains = [V(), V()], mains0 = [V(), V()], G0 = { bt: 0, br: 0, tl: 0, tt: 0, tr: 0, h: 0, x: 0, z: 0 };
 
   const versCorps = (x, z, out) => { const s = Math.sin(pos.cap), c = Math.cos(pos.cap), dx = x - pos.x, dz = z - pos.z; out.x = dx * c - dz * s; out.z = dx * s + dz * c; return out; };
@@ -72,15 +84,15 @@ export function creerCorpsGardien(perso, pose) {
   function commencer(affiches) {
     R = {}; pret = true; D = null;
     for (let i = 0; i < 2; i++) {
-      const F = pieds[i], a = affiches[i], s = Math.sin(a.lacet), c = Math.cos(a.lacet);
-      F.x = a.x + s * 0.13; F.z = a.z + c * 0.13; F.cap = a.lacet; F.y = Math.max(0, a.y - a.y0); F.tang = 0; F.v = null;
+      const F = pieds[i], a = affiches[i];
+      F.x = a.x; F.z = a.z; F.cap = a.lacet; F.y = Math.max(0, a.y - a.y0); F.tang = 0; F.v = null;
       if (F.y > 0.05) lever(F, F.x, F.z, F.cap, 0.12, 0.02);
     }
   }
   /** Reposé ailleurs d'un coup (l'engagement, la balle rendue) : debout dans sa garde, les deux pieds sous lui. Ceux d'avant sont restés là-bas. */
   function replacer(ici) {
     R = {}; pret = true; D = null; pos = ici;
-    for (let i = 0; i < 2; i++) { const F = pieds[i], c = L[i].sg; versJeu(c * LOIN.large, 0.075, pt); F.x = pt.x; F.z = pt.z; F.cap = pos.cap + c * 15 * DEG; F.y = F.tang = 0; F.v = null; }
+    for (let i = 0; i < 2; i++) { const F = pieds[i], c = L[i].sg; versJeu(c * LOIN.large, LOIN.devant, pt); F.x = pt.x; F.z = pt.z; F.cap = pos.cap + c * 15 * DEG; F.y = F.tang = 0; F.v = null; }
   }
   function lever(F, x, z, cap, T, h) {
     const w = F.v = F.V; w.t = 0; w.T = Math.max(0.05, T); w.x0 = F.x; w.z0 = F.z; w.c0 = F.cap; w.x1 = x; w.z1 = z; w.c1 = F.cap + angle(cap - F.cap); w.h = h; w.y0 = F.y;
@@ -98,16 +110,16 @@ export function creerCorpsGardien(perso, pose) {
    * Ses appuis : la place de chaque pied est sous lui, à `large` de l'axe. Trop loin de sa place, il fait un pas, et vise où le corps sera
    * quand il se posera. Un seul à la fois ; le pied du côté où il va part le premier.
    */
-  function marcher(K, large, dt, calme) {
+  function marcher(K, large, loin, dt, calme, r) {
     const s = Math.hypot(K.vx, K.vz), vl = K.vx * Math.cos(pos.cap) - K.vz * Math.sin(pos.cap);
     volPieds(dt);
     const T = clamp(0.21 - 0.022 * s, 0.125, 0.21), avance = T + 0.07;
     // (vers l'avant ou en arrière, il marche : ses pieds se rapprochent de l'axe)
-    const l = large - 0.05 * lisse((s - Math.abs(vl)) / 1.5);
+    const l = large - 0.05 * lisse((s - Math.abs(vl)) / 1.5), px = (i) => L[i].sg * (l + r * (i === devant ? REPOS.ouvre : -REPOS.ouvre)), pz = (i) => loin + r * (i === devant ? 0.7 : -0.3) * REPOS.devant;
     let pire = -1, u = 1;
     for (let i = 0; i < 2; i++) {
       const F = pieds[i], c = L[i].sg, w = F.v;
-      versJeu(c * l, 0.075, pt);
+      versJeu(px(i), pz(i), pt);
       const cap = pos.cap + c * 15 * DEG;
       if (w) {
         // en l'air, il vise encore ; plus il est près de se poser, moins il change
@@ -115,13 +127,13 @@ export function creerCorpsGardien(perso, pose) {
         w.x1 += (x - w.x1) * r; w.z1 += (z - w.z1) * r; continue;
       }
       const dx = pt.x - F.x, dz = pt.z - F.z, e = Math.hypot(dx, dz), a = Math.abs(angle(cap - F.cap));
-      const lim = calme ? mix(0.16, 0.1, lisse(s / 0.9)) : 0.1, du = Math.max(e / lim, a / 0.42) * (i === dernier ? 0.8 : 1) + (s > 0.3 && c * vl > 0.2 && pieds[1 - i].v == null ? 0.18 : 0);
+      const lim = calme ? mix(mix(0.16, 0.1, lisse(s / 0.9)), REPOS.pas, r) : 0.1, du = Math.max(e / lim, a / 0.42) * (i === dernier ? 0.8 : 1) + (s > 0.3 && c * vl > 0.2 && pieds[1 - i].v == null ? 0.18 : 0);
       if (du > u) { u = du; pire = i; }
     }
     if (pire < 0) return;
     const autre = pieds[1 - pire].v, F = pieds[pire], c = L[pire].sg;
     if (autre && autre.t < autre.T * (s > 1.6 ? 0.72 : 0.95)) return;
-    versJeu(c * l, 0.075, pt); dernier = pire;
+    versJeu(px(pire), pz(pire), pt); dernier = pire;
     lever(F, pt.x + K.vx * avance, pt.z + K.vz * avance, pos.cap + c * 15 * DEG, T, 0.028 + 0.012 * Math.min(3, s));
   }
 
@@ -131,7 +143,13 @@ export function creerCorpsGardien(perso, pose) {
     for (let i = 0; i < 2; i++) { if (pieds[i].v) continue; versCorps(pieds[i].x - K.vx * 0.07, pieds[i].z - K.vz * 0.07, pt); const x = pt.x - L[i].sg * 0.09 * k, z = pt.z; h = Math.min(h, Math.sqrt(Math.max(0.3, 0.81 * k * k - x * x - z * z))); }
     return h;
   }
-  /** La cheville i dans le corps, l'avant de la semelle en (x, z) du jeu, levée de y, le talon levé de tang ; la jambe qui ne l'atteint pas lève le talon. Rend A et qF. */
+  /** À quelle hauteur est le milieu de ses hanches, en (x, z), quand la jambe i est tendue, le pied à plat là où il est (m). */
+  function hautDebout(i, x, z) {
+    const F = pieds[i], j = pose.jambes[i]; versCorps(F.x, F.z, pt); pose.versHanche(i, qB, H);
+    const dx = x + H.x - pt.x, dz = z + H.z - pt.z, l = REPOS.tendu * (j.l1 + j.l2);
+    return Math.sqrt(Math.max(0.3, l * l - dx * dx - dz * dz)) - j.avant.y - H.y;
+  }
+  /** La cheville i dans le corps, le pied à plat en (x, z) du jeu, levée de y, le talon levé de tang ; la jambe qui ne l'atteint pas lève le talon. Rend A et qF. */
   function planter(i, F, talon) {
     versCorps(F.x, F.z, pt); pose.lieu(HA[i], H);
     mb.planter(L[i], pt.x, pt.z, F.cap - pos.cap, Math.max(1e-3, talon + F.tang), H, A, qF); A.y += F.y;
@@ -185,27 +203,36 @@ export function creerCorpsGardien(perso, pose) {
       saut = -0.022 * bosse((x + 0.17) / 0.09) + 0.052 * bosse((x + 0.1) / 0.13) - 0.06 * bosse((x - 0.02) / 0.2); large = 0.05 * lisse((x + 0.12) / 0.1);
       if (vu !== K.sauteT && x > -0.105) {
         vu = K.sauteT;
-        for (let i = 0; i < 2; i++) { const F = pieds[i], c = L[i].sg; versJeu(c * (de((g) => g.large) + 0.05), 0.075, pt); lever(F, pt.x + K.vx * 0.1, pt.z + K.vz * 0.1, pos.cap + c * 17 * DEG, 0.125, 0.035); }
+        for (let i = 0; i < 2; i++) { const F = pieds[i], c = L[i].sg; versJeu(c * (de((g) => g.large) + 0.05), de((g) => g.devant), pt); lever(F, pt.x + K.vx * 0.1, pt.z + K.vz * 0.1, pos.cap + c * 17 * DEG, 0.125, 0.035); }
       }
     } else vu = null;
-    marcher(K, de((g) => g.large) + large + 0.03 * aq, dt, a < 0.3);
+    // au repos (REPOS) : r, 1 quand il l'est ; po, le côté de la jambe qui le porte
+    if (s < 0.3 && a < 0.3 && !K.charge && K.saute == null) {
+      if (!arret) { versCorps(pieds[0].x, pieds[0].z, pt); const z0 = pt.z; versCorps(pieds[1].x, pieds[1].z, pt); devant = z0 > pt.z ? 0 : 1; porte = 1 - devant; change = mix(...REPOS.change, Math.random()); }
+      arret += dt; if (arret > change) { porte = 1 - porte; change = arret + mix(...REPOS.change, Math.random()); }
+    } else arret = 0;
+    const r = suivre(R, 'r', arret > REPOS.attend ? 1 : 0, dt, arret ? 7 : 16), po = suivre(R, 'po', L[porte].sg, dt, 3.4), sort = REPOS.hanche * r * po;
+    marcher(K, de((g) => g.large) + large + 0.03 * aq, de((g) => g.devant), dt, a < 0.3, r);
     // il ne tient pas en place : le poids d'une jambe sur l'autre, et l'avant des pieds, plus vite quand la balle est près
     const vif = lisse((a - 0.35) / 0.4) * calme * (K.saute != null ? 0 : 1), danse = Math.sin(temps * (6.6 + 1.6 * a)), balance = Math.sin(temps * 1.25 + 1) * calme;
     const enAir = Math.max(pieds[0].v ? bosse(pieds[0].v.t / pieds[0].v.T) : 0, pieds[1].v ? bosse(pieds[1].v.t / pieds[1].v.T) : 0);
-    P.hanches.set(k * (suivre(R, 'px', 0.02 * balance * (1 - 0.5 * a) + 0.075 * q, dt, 15)), k * (suivre(R, 'h', Math.min(hautMax(K) / k, de((g) => g.h) - 0.035 * aq - 0.04 * wH * (Hu?.bas ?? 0)), dt, 16) + saut + 0.011 * vif * danse - 0.012 * enAir * calme + 0.01 * enAir * (1 - calme)), k * suivre(R, 'pz', -0.012 - (0.05 + 0.025 * calme) * a, dt, 12));
     const penL = clamp((K.aLat ?? 0) / 14, -1, 1), penF = clamp((K.aLong ?? 0) / 14, -1, 1);
-    P.bl = suivre(R, 'bl', -q * 6 * DEG, dt, 16); P.bt = suivre(R, 'bt', (de((g) => g.bassin) + 3 * penF) * DEG, dt, 11); P.br = suivre(R, 'br', (3 * q + 4 * penL) * DEG, dt, 16);
+    P.bl = suivre(R, 'bl', -q * 6 * DEG, dt, 16); P.bt = suivre(R, 'bt', (de((g) => g.bassin) + 3 * penF) * DEG, dt, 11); P.br = suivre(R, 'br', (3 * q + 4 * penL - REPOS.roulis * r * po) * DEG, dt, 16);
+    const x = k * (suivre(R, 'px', 0.02 * balance * (1 - 0.5 * a) * (1 - r) + 0.075 * q, dt, 15) + sort), z = k * suivre(R, 'pz', -0.012 - (0.05 + 0.025 * calme) * a, dt, 12);
+    let haut = Math.min(hautMax(K) / k, de((g) => g.h));
+    if (r > 0.01) { pose.orienter(P.bl, P.bt, P.br, qB); haut = mix(haut, mix(hautDebout(1, x, z), hautDebout(0, x, z), 0.5 + 0.5 * po) / k, r); }
+    P.hanches.set(x, k * (suivre(R, 'h', haut - 0.035 * aq - 0.04 * wH * (Hu?.bas ?? 0), dt, 16) + saut + 0.011 * vif * danse - 0.012 * enAir * calme * (1 - r) + 0.01 * enAir * (1 - calme)), z);
     P.tl = suivre(R, 'tl', (Hu?.lacet ?? 0) * wH * DEG, dt, 9);
     P.tt = suivre(R, 'tt', mix(de((g) => g.dos) + 6 * penF + clamp(vf, -2, 2) * 1.5, Hu?.dos ?? 0, wH) * DEG, dt, 11) + 0.9 * DEG * Math.sin(temps * 1.9) * calme;
-    P.tr = suivre(R, 'tr', (12 * q + 8 * penL + 1.5 * balance) * DEG, dt, 17);
+    P.tr = suivre(R, 'tr', (12 * q + 8 * penL + 1.5 * balance + REPOS.epaules * r * po) * DEG, dt, 17);
     regarder(K.regard, 1 - 0.8 * wH * (Hu?.baisse ? 1 : 0), dt, (Hu?.baisse ?? 0) * wH * DEG); P.hl += (Hu?.non ?? 0) * wH * DEG;
     // les bras : ceux de la garde ; en marchant droit, ils balancent un peu ; ils traînent derrière le corps qui part
-    const m0 = [0, 1, 2].map((j) => de((g) => g.main[j]));
+    const m0 = [0, 1, 2].map((j) => mix(de((g) => g.main[j]), REPOS.main[j], r));
     for (let i = 0; i < 2; i++) {
       const sg = L[i].sg, F = pieds[i], pas = F.v ? bosse(F.v.t / F.v.T) : 0;
       let x = sg * m0[0] + 0.1 * q + (sg * q > 0 ? 0.08 * q : 0), y = m0[1] + 0.012 * danse * vif * sg + (sg * q > 0 ? -0.04 : 0.05) * aq + 0.35 * saut, z = m0[2] - 0.1 * pas * clamp(Math.abs(vf), 0, 1.5) * (1 - a);
       if (Hu) { const h = Hu.main[i]; x = mix(x, sg * h[0], wH); y = mix(y, h[1], wH); z = mix(z, h[2], wH); }
-      mains[i].set(k * suivre(R, `mx${i}`, x, dt, 15), k * suivre(R, `my${i}`, y, dt, 15), k * suivre(R, `mz${i}`, z, dt, 15));
+      mains[i].set(k * suivre(R, `mx${i}`, x + sort, dt, 15), k * suivre(R, `my${i}`, y, dt, 15), k * suivre(R, `mz${i}`, z, dt, 15));
     }
     pose.poser(P);
     jambesPosees(suivre(R, 'ta', (de((g) => g.talon) + 7 * vif * (0.5 + 0.5 * danse)) * DEG * (K.saute != null && K.saute > 0.02 ? 0.4 : 1), dt, 20));
@@ -330,7 +357,7 @@ export function creerCorpsGardien(perso, pose) {
     // (un coup franc : rendu/gardien-humeurs.js) il les pousse d'un bras, du côté c, à grands gestes, l'autre main près de la bouche ; v : ils y sont, sa paume les arrête
     mur: { monte: 0.24, tient: 5, rend: 0.3, dos: 0, baisse: 0, bas: -0.35, lacet: 9, main: (t, i, c, v) => { if ((c > 0) !== (i === 0)) return [mix(0.13, 0.3, v), mix(1.47, 1.0, v), mix(0.2, 0.22, v)]; const p = 0.5 - 0.5 * Math.cos(t * 11.5); return [mix(0.46 + 0.29 * p, 0.33, v), mix(1.34 + 0.08 * p, 1.36, v), mix(0.36 - 0.16 * p, 0.5, v)]; }, ferme: [-0.15, -0.15] },
     bravo: { monte: 0.24, tient: 1.7, rend: 0.45, dos: -4, baisse: 0, main: (t, i) => [0.36 + 0.02 * Math.sin(t * 5 + i), 1.74 + 0.05 * Math.sin(t * 6.5 + i * 2), 0.12], ferme: [0.95, 0.95] },
-    battu: { monte: 0.45, tient: 2.4, rend: 0.6, dos: 24, baisse: 30, bas: 0.2, non: 11, main: () => [0.24, 0.93, 0.06], ferme: [0.2, 0.2] },
+    battu: { monte: 0.45, tient: 2.4, rend: 0.6, dos: 24, baisse: 30, non: 11, main: () => [0.24, 0.93, 0.06], ferme: [0.2, 0.2] },
     tete: { monte: 0.4, tient: 1.5, rend: 0.5, dos: 3, baisse: 8, non: 7, main: () => [0.13, 1.58, 0.02], ferme: [-0.2, -0.2] },
     tape: { monte: 0.2, tient: 0.9, rend: 0.3, dos: 12, baisse: 0, main: (t, i) => { const x = 0.05 + 0.13 * Math.abs(Math.sin(t * 8.5)); return [x, 1.12, 0.36 + (i ? 0.01 : 0)]; }, ferme: [-0.3, -0.3] },
   };
