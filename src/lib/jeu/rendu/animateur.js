@@ -1067,7 +1067,7 @@ export function creerAnimateur(perso, { gardien = false, reduit = false, versMon
       const corpsD = GL.D.fete ? dessin.fete : dessin.reprise;
       if (etat.reprise !== GL.D) { etat.reprise = GL.D; piedsAffiches(e.pos); corpsD.commencer(GL, piedsR); }
       corpsD.maj(GL);
-      if (GL.D.fete && gestuelle) { gestuelle.prendre(e.prend, dt); for (let i = 0; i < 2; i++) { const p = gestuelle.prise(i); doigts.vers(i, corpsD.mains[i] * (1 - p) - 0.25 * p, 0, dt); } }
+      if (GL.D.fete && gestuelle) { gestuelle.prendre(e.prend, dt); for (let i = 0; i < 2; i++) { const p = gestuelle.prise(i); doigts.vers(i, corpsD.mains[i] * (1 - p) - 0.25 * p, 0, dt, corpsD.forme(), corpsD.formes[i] * (1 - p)); } }
     } else dessin.glisse.maj(GL);
     racine.updateMatrixWorld(true);
     resorber(dt);
@@ -1182,5 +1182,5 @@ export function creerAnimateur(perso, { gardien = false, reduit = false, versMon
   }
 
   diag.commande = cmd.diag; diag.sol = solG.diag;
-  return { maj, diag, jambes, doigts, poids: w, demarche: allure?.D ?? null, attente, tient: (i) => gestuelle?.tient(i) ?? 0, get geste() { return active?.nom ?? null; }, get etat() { return diag.etat; } };
+  return { maj, diag, jambes, doigts, poids: w, demarche: allure?.D ?? null, attente, tient: (i) => Math.max(gestuelle?.tient(i) ?? 0, etat.reprise?.fete ? dessin.fete?.tient(i) ?? 0 : 0), tientQui: (i) => (etat.reprise?.fete && (dessin.fete?.tient(i) ?? 0) > 0 ? dessin.fete.avec() : gestuelle?.tientQui(i) ?? null), get geste() { return active?.nom ?? null; }, get etat() { return diag.etat; } };
 }

@@ -1,0 +1,144 @@
+// Le banc des fêtes de but à plusieurs (25/12/2026, Bola : « avoir la même structure que lui et même meilleur que lui », « de mocap humain ») :
+// un but forcé dans un match de l'IA, la fête qu'on veut voir, et ce que la revue de près a corrigé.
+//
+//   · une intention vide ne garde rien : l'allure au mètre près et le cap de l'instant d'avant restaient, un partenaire passait toute la fête
+//     au pas et le buteur fêtait tourné vers son dernier tir ;
+//   · les fêtes à deux ont lieu : le saut dans les bras, sur le dos, la chaussure cirée, la photo ; chacun arrive à sa place et s'y arrête ;
+//   · le buteur finit le visage là où la caméra l'attend ;
+//   · l'accolade à quatre, sur de vrais corps : aucun bras dans un tronc qu'il ne tient pas, aucune jambe dans une autre une fois qu'ils sautent,
+//     les pieds ne glissent pas ;
+//   · les doigts : une même pose écrite avec l'un ou l'autre signe donne la même main ; fermée à moitié, elle se ferme vers la paume.
+//
+//   npx tsx tools/jeu-banc-fetes.ts [--partie=jeu|corps] [--detail]      environ une minute
+import * as THREE from 'three';
+import * as Mon from '../src/lib/jeu/sim/monde.js';
+import * as Ia from '../src/lib/jeu/sim/ia.js';
+import * as Doi from '../src/lib/jeu/rendu/doigts.js';
+import { charger, creerPerso, filmer, place } from './jeu-corps';
+
+/* eslint-disable @typescript-eslint/no-explicit-any */
+type Any = any;
+const { creerMonde, demarrer, pas }: Any = Mon, { intentionVide }: Any = Ia, { creerDoigts }: Any = Doi;
+const detail = process.argv.includes('--detail'), partie = process.argv.find((a) => a.startsWith('--partie='))?.slice(9) ?? 'tout';
+const H = Math.hypot, cm = (x: number) => (100 * x).toFixed(1), angle = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
+let echecs = 0;
+function verifier(nom: string, ok: boolean, dit: string) { console.log(`${ok ? 'ok   ' : 'ÉCHEC'} ${nom} : ${dit}`); if (!ok) echecs++; }
+
+/** Qui il est dans la fête : le buteur, ou un copain, où il est autour de lui et ce qu'il fait. */
+const qui = (m: Any, i: number) => { const F = m.fete, j = m.joueurs[i], C = F.copains?.find((c: Any) => c.i === i); return i === F.j ? `buteur ${i}` : `copain ${i} (${(C.a * 57.3).toFixed(0)}°, ${j.humeur?.nom ?? '-'})`; };
+
+/** Un match de l'IA de quelques secondes, puis un but de l'attaquant le plus avancé, et la fête `nom`. */
+function but(graine: number, nom: string) {
+  const m = creerMonde({ graine, duree: 120, humains: [false, false], terrain: graine % 2 ? 'hippodrome' : 'salle' });
+  demarrer(m, {}); m.feteVoulue = nom;
+  for (let k = 0; k < 120 * 9 || (m.phase !== 'jeu' && k < 120 * 26); k++) { pas(m, [null, null]); m.evts.length = 0; }
+  const b = m.balle, e = graine % 4 < 2 ? 0 : 1, z = e ? 1 : -1;
+  const j = m.joueurs.filter((o: Any) => o.e === e && !o.gardien && !o.absent).sort((p: Any, q: Any) => (q.p.z - p.p.z) * z)[0];
+  Object.assign(b, { garde: null, possesseur: null, recepteur: null, tir: null, dernier: j.i, dernierT: m.t });
+  b.p.x = 0.9 * ((graine % 3) - 1); b.p.y = 0.5; b.p.z = z * 14.4; b.v.x = 0; b.v.y = 0; b.v.z = z * 14;
+  m.passeur = [null, null]; m.passeur[e] = { j: m.joueurs.find((o: Any) => o.e === e && !o.gardien && o !== j).i, t: m.t - 1 };
+  return m;
+}
+
+function jeu() {
+  // ── une intention vide ne garde rien ──
+  {
+    const neuve = intentionVide(), usee = intentionVide(Object.fromEntries(Object.keys(neuve).map((k) => [k, 7]))), reste = Object.keys(neuve).filter((k) => usee[k] !== neuve[k]);
+    verifier('Une intention vide', !reste.length && 'v' in neuve && 'tourne' in neuve, reste.length ? `garde ${reste.join(', ')}` : `${Object.keys(neuve).length} champs remis à zéro, dont l'allure et le cap imposés`);
+  }
+  // ── les fêtes à deux, à trois, à quatre ──
+  for (const [nom, plancher, dit] of [['porte', 0.8, 'il saute dans ses bras'], ['surLeDos', 0.6, 'il grimpe sur son dos'], ['cireur', 0.8, 'il lui cire la chaussure'], ['photo', 0.8, 'la photo']] as const) {
+    let vus = 0, faites = 0; const ecarts: number[] = [], pasLoin: string[] = [], tourne: number[] = []; let marche = 0;
+    for (let graine = 1; graine <= 9; graine++) {
+      const m = but(graine, nom); let F: Any = null, prevue = false, geste = false; const la = new Map<number, number>(), ici = new Map<number, number>();
+      for (let k = 0; k < 120 * 9; k++) {
+        pas(m, [null, null]); m.evts.length = 0; if (m.fete) F = m.fete; if (m.phase === 'engagement') break;
+        if (!F) continue; if (F.nom === nom) prevue = true; const B = m.joueurs[F.j]; if (B.g?.type === 'fete') geste = true;
+        if (F.etape === 3 && F.nom === nom && Math.abs(F.tE - 1.2) < 0.005 && !F.duo) tourne.push(Math.abs(angle(B.cap - F.hf)));
+        for (const C of F.copains ?? []) if (C.la) { la.set(C.i, (la.get(C.i) ?? 0) + 1); const o = m.joueurs[C.i]; if (o.mode === 'loco' && (la.get(C.i) ?? 0) > 180 && H(o.v.x, o.v.z) > 0.3) { if (marche++ % 40 === 0) pasLoin.push(`graine ${graine}, ${F.t.toFixed(2)} s : ${qui(m, C.i)} avance encore à ${H(o.v.x, o.v.z).toFixed(2)} m/s`); } if (C.suit) ici.set(C.i, H(o.p.x - C.suit.x, o.p.z - C.suit.z)); }
+      }
+      if (!prevue) continue; // (personne pour la faire de ce côté du terrain : la fête est tirée parmi les autres)
+      vus++; if (F.nom === nom && geste) faites++; else pasLoin.push(`graine ${graine} : ${F?.nom}`);
+      if (F.nom === nom && !F.duo) ecarts.push(...ici.values());
+    }
+    ecarts.sort((a, b) => a - b); const loin = ecarts[Math.floor(ecarts.length * 0.9)] ?? 0, tors = Math.max(0, ...tourne) * 57.3;
+    verifier(`${nom} : ${dit}`, vus >= 5 && faites / vus >= plancher && loin < 0.08 && !marche && tors < 12,
+      `${faites} fois sur ${vus} (${Math.round(plancher * 100)} % au moins)${ecarts.length ? ` ; les copains à ${cm(loin)} cm de leur place, neuf sur dix (8 au plus)` : ''}${tourne.length ? ` ; le buteur à ${tors.toFixed(0)}° de la caméra au plus (12)` : ''} ; ${marche} instants au pas une fois arrivés (0)`);
+    if (detail) for (const l of pasLoin) console.log(`       ${l}`);
+  }
+}
+
+// ── de vrais corps : le tronc comme une suite d'ellipses (des capsules grossiraient un bras posé sur une épaule), le reste en capsules ──
+const COUPE = [[0, 0.165, 0.12], [0.2, 0.15, 0.108], [0.45, 0.165, 0.122], [0.7, 0.178, 0.125], [0.86, 0.172, 0.1], [0.96, 0.1, 0.075], [1.04, 0.062, 0.062], [1.12, 0.055, 0.055]];
+const coupe = (h: number) => { const i = Math.max(1, COUPE.findIndex((c) => h < c[0])), p = COUPE[i - 1], q = COUPE[i], k = Math.min(1, Math.max(0, (h - p[0]) / (q[0] - p[0]))); return [p[1] + (q[1] - p[1]) * k, p[2] + (q[2] - p[2]) * k]; };
+const BRAS = [['arm', 'forearm', 0.045], ['forearm', 'hand', 0.036]] as const, JAMBES = [['upleg', 'leg', 0.075], ['leg', 'foot', 0.05]] as const;
+type V3 = number[]; const moins = (a: V3, b: V3) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]], sc = (a: V3, b: V3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+/** De combien (m) le morceau de bras a-b, de rayon r, est dans le tronc de P. */
+function dansTronc(a: V3, b: V3, r: number, P: Any) {
+  const bas = place(P, 'hips'), h = moins(place(P, 'neck'), bas), L = H(...h), up = h.map((x) => x / L);
+  let la = moins(place(P, 'leftarm'), place(P, 'rightarm')); const q = sc(la, up); la = la.map((x, i) => x - q * up[i]); const n = H(...la); la = la.map((x) => x / n);
+  const av = [la[1] * up[2] - la[2] * up[1], la[2] * up[0] - la[0] * up[2], la[0] * up[1] - la[1] * up[0]]; let pire = -9;
+  for (let k = 0; k <= 8; k++) {
+    const w = moins(a.map((x, i) => x + ((b[i] - x) * k) / 8), bas), t = sc(w, up) / L; if (t < -0.05 || t > 1.1) continue;
+    const [large, epais] = coupe(t), x = sc(w, la), z = sc(w, av), d = H(x, z), bord = d < 1e-4 ? epais : 1 / H(x / d / large, z / d / epais);
+    pire = Math.max(pire, bord + r - d);
+  }
+  return pire;
+}
+/** De combien (m) deux segments épais se rentrent dedans. */
+function dedans(a: V3, b: V3, r: number, c: V3, d: V3, s: number) {
+  const u = moins(b, a), v = moins(d, c), w = moins(a, c), A = sc(u, u), B = sc(u, v), C = sc(v, v), D = sc(u, w), E = sc(v, w), den = A * C - B * B, borne = (x: number) => Math.min(1, Math.max(0, x));
+  let k = den > 1e-9 ? borne((B * E - C * D) / den) : 0, t = (B * k + E) / C; if (t < 0) { t = 0; k = borne(-D / A); } else if (t > 1) { t = 1; k = borne((B - D) / A); }
+  return r + s - H(...w.map((x, i) => x + u[i] * k - v[i] * t));
+}
+
+async function corps() {
+  await charger();
+  // ── les doigts ──
+  {
+    const lire = (signe: number) => {
+      const P = creerPerso(); // (la main détendue : chaque phalange pliée de 22°, écrite avec l'un ou l'autre signe)
+      for (const c of ['left', 'right']) for (const d of ['index', 'middle', 'ring', 'pinky']) for (let k = 1; k <= 3; k++) {
+        const B = P.rig.bones, b = B.get(`${c}hand${d}${k}`), s = B.get(`${c}hand${d}${k + 1}`), axe = s.wp.clone().sub(b.wp).normalize().cross(new THREE.Vector3(0, -1, 0)).normalize().applyQuaternion(b.wq.clone().invert());
+        b.obj.quaternion.multiply(new THREE.Quaternion().setFromAxisAngle(axe, 22 / 57.3)); const q = b.obj.quaternion; if (signe < 0) q.set(-q.x, -q.y, -q.z, -q.w);
+      }
+      P.racine.updateMatrixWorld(true); const D = creerDoigts(P), B = P.rig.bones; let dos = -9, plie = 0; for (const M of D.etat) for (const o of M.os) plie = Math.max(plie, Math.abs(o.plie));
+      ['left', 'right'].forEach((c, i) => { for (const f of [0.25, 0.5, 0.75, 1]) { D.vers(i, f, 0, 0); P.racine.updateMatrixWorld(true);
+        const M = B.get(`${c}hand`), o = new THREE.Vector3(), q = new THREE.Quaternion(); M.obj.matrixWorld.decompose(o, q, new THREE.Vector3());
+        for (const d of ['index', 'middle', 'ring', 'pinky']) { const b = new THREE.Vector3().setFromMatrixPosition(B.get(`${c}hand${d}4`).obj.matrixWorld).sub(o).applyQuaternion(q.invert()).applyQuaternion(M.wq); q.invert(); dos = Math.max(dos, b.y); } } });
+      return { dos, plie: plie * 57.3 };
+    };
+    const A = lire(1), B = lire(-1);
+    verifier('Une main qui se ferme', A.dos < 0.004 && B.dos < 0.004 && Math.max(A.plie, B.plie) < 90, `le bout des doigts au plus près du dos de la main : ${cm(-A.dos)} et ${cm(-B.dos)} cm du côté de la paume, selon le signe de la pose (avant : 6 cm du mauvais côté) ; au repos, pliés de ${Math.max(A.plie, B.plie).toFixed(0)}° au plus`);
+  }
+  // ── l'accolade à quatre ──
+  const N = { images: 0, tronc: 0, jambe: 0, pireT: 0, pireJ: 0, glisse: 0, fetes: 0, la: 0 }, cas: string[] = [];
+  for (const [nom, graine] of [['volte', 1], ['ciel', 1], ['rage', 1], ['volte', 5]] as const) {
+    const m = but(graine, nom), e = graine % 4 < 2 ? 0 : 1, eux = m.joueurs.filter((o: Any) => o.e === e && !o.gardien && !o.absent).map((o: Any) => o.i), avant = new Map<string, V3>(), chemin = new Map<string, number>();
+    let vu = false;
+    filmer(m, 8.4, eux, ({ m: M, persos, anims }) => {
+      const F = M.fete; if (!F || F.nom !== nom || F.etape < 2) return; const G = [F.j, ...F.copains.filter((C: Any) => C.la).map((C: Any) => C.i)]; if (G.length < 3) return; vu = true; N.images++; N.la = Math.max(N.la, G.length);
+      const saute = F.saute != null && F.t - F.saute > 0.6;
+      for (const a of G) for (const b of G) {
+        if (a === b) continue;
+        for (let i = 0; i < 2; i++) { const c = i ? 'right' : 'left', tenu = anims[a].tientQui?.(i) === persos[b];
+          if (!tenu) for (const [x, y, r] of BRAS) { const d = dansTronc(place(persos[a], c + x), place(persos[a], c + y), r, persos[b]); if (d > N.pireT) N.pireT = d; if (d > 0.05) { N.tronc++; cas.push(`${nom} ${graine}, ${F.t.toFixed(2)} s : le ${x === 'arm' ? 'bras' : 'avant-bras'} ${i ? 'droit' : 'gauche'} de ${qui(M, a)} dans ${qui(M, b)}, ${cm(d)} cm`); } } }
+        if (saute && a < b) for (const c of ['left', 'right']) for (const d of ['left', 'right']) for (const [x, y, r] of JAMBES) for (const [z, w, s] of JAMBES) { const q = dedans(place(persos[a], c + x), place(persos[a], c + y), r, place(persos[b], d + z), place(persos[b], d + w), s); if (q > N.pireJ) N.pireJ = q; if (q > 0.05) N.jambe++; }
+      }
+      // (un pied au sol qui avance sans que le corps marche)
+      for (const a of G) for (const c of ['left', 'right']) { const cle = `${a}${c}`, p = place(persos[a], `${c}toebase`), q = avant.get(cle), o = M.joueurs[a]; if (q && p[1] < 0.036 && q[1] < 0.036 && H(o.v.x, o.v.z) < 0.05) chemin.set(cle, (chemin.get(cle) ?? 0) + H(p[0] - q[0], p[2] - q[2])); avant.set(cle, p); }
+    });
+    if (vu) N.fetes++; N.glisse = Math.max(N.glisse, ...chemin.values());
+  }
+  verifier("L'accolade à quatre", N.fetes >= 3 && N.la >= 4 && N.tronc / N.images < 0.35 && N.jambe / N.images < 0.05 && N.glisse < 0.2,
+    `${N.fetes} fêtes, ${N.images} images ; un bras dans un tronc qu'il ne tient pas de plus de 5 cm : ${N.tronc} fois (35 pour cent images au plus), pire ${cm(N.pireT)} cm ; une jambe dans une autre une fois qu'ils sautent : ${N.jambe} fois (5 pour cent au plus), pire ${cm(N.pireJ)} cm ; un pied glisse de ${cm(N.glisse)} cm au plus (20)`);
+  if (detail) for (const l of cas.filter((_, i) => i % 9 === 0).slice(0, 14)) console.log(`       ${l}`);
+}
+
+async function principal() {
+  if (partie !== 'corps') jeu();
+  if (partie !== 'jeu') await corps();
+  console.log(echecs ? `${echecs} échec(s)` : 'tout est bon');
+  process.exit(echecs ? 1 : 0);
+}
+void principal();

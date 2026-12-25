@@ -132,6 +132,7 @@ export function demeler(m) {
   for (let it = 0; it < 2; it++) for (let a = 0; a < J.length; a++) for (let c = a + 1; c < J.length; c++) {
     const A = J[a], B = J[c];
     if (A.absent || B.absent || aTerre(A) || aTerre(B)) continue;
+    if (A.tient === B.i || B.tient === A.i) continue; // (25/12) l'un porte l'autre (sim/fete-duo.js) : leurs deux trajets sont écrits ensemble
     let nx = B.p.x - A.p.x, nz = B.p.z - A.p.z;
     // (23/12 : deux partenaires qui se prennent dans les bras se serrent plus près, sim/fete.js ; deux adversaires qui se checkent, sim/final.js)
     const amis = B.e === A.e || (contreQui(A) === B.i && contreQui(B) === A.i), sA = serreDe(A), sB = serreDe(B);

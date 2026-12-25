@@ -38,6 +38,9 @@ const AUTRUI = new Set(['sonDos', 'sonEpaule', 'saTete', 'saMain', 'sonDosFace',
  */
 export const SIFFLET = { levres: [0, 0.026, 0.121], long: 0.036, doigts: [0.72, 0.62, 0.1], paume: [0.15, -0.25, -0.95], pince: [0.1135, 0.0944, 0.039] };
 
+/** (25/12) L'index tendu, dans la main : sa racine comptée du poignet (m : vers les doigts, vers la paume, vers le pouce), de combien il penche vers la paume, et où il touche les lèvres, compté de sa racine. */
+const INDEX = { racine: [0.0985, 0.0173, 0.0389], cos: Math.cos(20.5 * DEG), sin: Math.sin(20.5 * DEG), levres: 0.056 };
+
 const NEUTRE = [[0, 16, 2, 22, 8, 0]];
 const COURT = [[0, 22, 2, 84, 16, 0]]; // le bras de la course, autour duquel il balance
 
@@ -95,6 +98,19 @@ export const ATTITUDES = {
     a: [[0, 40, 40, 90, 10, 0], [0.34, 76, 50, 138, 0, 0]], b: [[0, 24, 0, 40, 10, 0], [0.4, 46, 18, 34, 4, 26], [1.5, 44, 18, 36, 4, 26], [1.9, 76, 50, 138, 0, 0]],
     mainA: { ou: 'oreille', k: [[0.1, 0], [0.36, 1]] }, mainB: { ou: 'oreille', k: [[1.55, 0], [1.86, 1]] }, doigts: [[0, 0, 0, 0, 0], [0.25, -0.75, -0.8, 0, 0]],
   },
+  chut: { // (25/12) l'index sur les lèvres : silence. Son regard fait le tour des autres, puis il nous fixe et le doigt s'en va
+    tronc: [[0, 0, 0, 0, 0, 8, 0], [0.42, 0.006, 0.01, -1, 10, 4, 4], [1.05, 0.006, 0.01, -1, 8, 3, 4], [1.6, 0.006, 0.01, -1, -7, 3, -3], [2.4, 0.004, 0.01, -2, -3, -2, -1]],
+    tete: [[0, 0, 0, 0, 1], [0.42, 15, 4, 6, 0.55], [1.05, 17, 4, 6, 0.55], [1.6, -15, 4, -5, 0.55], [2.0, -12, 3, -4, 0.7], [2.45, 0, -7, 0, 1]],
+    a: [[0, 40, 40, 90, 10, 0], [0.34, 34, 46, 130, 44, 0], [2.3, 34, 46, 130, 44, 0], [2.75, 30, 10, 60, 14, 0]], b: [[0, 26, 4, 46, 10, 0], [0.45, 21, -3, 24, 8, 0], [1.7, 23, -1, 28, 8, 0], [2.6, 20, -2, 22, 8, 0]],
+    mainA: { ou: 'levres', k: [[0.07, 0], [0.37, 1], [2.3, 1], [2.7, 0]] }, doigts: [[0, 0, 0, 0, 0], [0.18, 1, 0.1, 1, 0], [2.4, 1, 0.1, 1, 0], [2.7, 0.2, 0, 0, 0]],
+  },
+  montrePied: { // (25/12, le cireur) il montre sa chaussure du doigt, deux fois, l'autre main sur la hanche : regardez ça
+    tronc: [[0, 0, 0, 0, 0, 8, 0], [0.34, 0.012, 0, 6, 10, 9, 4], [0.7, 0.008, 0, 4, 8, 6, 3], [0.95, 0.014, 0, 7, 11, 11, 4], [1.6, 0.008, 0, 4, 6, 5, 2], [2.4, 0.008, 0, 3, 4, 4, 1]],
+    tete: [[0, 0, 0, 0, 1], [0.34, 8, 24, 3, 0], [0.62, 6, 20, 2, 0], [0.95, 9, 28, 4, 0], [1.6, 4, 12, 0, 0.3], [2.4, 0, 6, 0, 0.6]],
+    a: [[0, 36, 30, 60, 0, 0], [0.32, 34, 42, 26, 6, 10], [0.62, 32, 36, 46, 8, 10], [0.92, 34, 45, 18, 6, 10], [1.3, 33, 40, 30, 8, 10], [2.4, 32, 36, 38, 8, 10]],
+    b: [[0, 46, -14, 84, 20, 0], [0.4, 46, -16, 84, 20, 0]],
+    mainB: { ou: 'hanche', k: [[0.1, 0], [0.42, 1]] }, doigts: [[0, 0, 0, 0, 0], [0.3, 1, 0.1, 1, 0]],
+  },
   ouverts: { // les bras ouverts, les paumes vers le ciel
     tronc: [[0, 0, 0, 0, 0, 8, 0], [0.4, 0, 0.01, -3, 0, -9, 0], [1.3, 0, 0.01, -3, 6, -10, 2], [2.4, 0, 0.01, -3, -5, -8, -2]],
     tete: [[0, 0, 0, 0, 1], [0.4, 0, -12, 0, 0.9], [1.3, 6, -10, 4, 0.85], [2.4, -6, -9, -4, 0.85]],
@@ -148,6 +164,15 @@ export const ATTITUDES = {
     vie(X, t) { const s = balance(t), e = lisse((t - 0.3) / 0.4); X.x = 0.065 * s; X.br = -4 * s; X.tl += 23 * s; X.tr += 8 * s; X.hl += 26 * s * (1 - 0.7 * lisse((t - 1.5) / 0.4)); X.hr += 5 * s; X.h -= 0.018 * e * s * s; },
   },
   // ── ses partenaires ──
+  auMilieu: { // (25/12, la photo) debout derrière lui, les bras sur les épaules de ses deux voisins (prendre) ; le menton haut
+    tronc: [[0, 0, 0, 0, 0, 6, 0], [0.45, 0, 0, -1, 0, -2, 0], [1.4, 0, 0, -1, 3, -4, 2], [2.6, 0, 0, -1, -3, -3, -2]], tete: [[0, 0, 0, 0, 1], [0.5, 0, -5, 3, 1], [1.6, 0, -8, -4, 1], [2.8, 0, -5, 3, 1]],
+    a: [[0, 30, 10, 50, 8, 0], [0.4, 34, 0, 30, 0, 0]], b: [[0, 30, 10, 50, 8, 0], [0.4, 34, 0, 30, 0, 0]], doigts: [[0, 0, 0, 0, 0]], foulee: { a: 0, b: 0, dos: 0.2, saute: 0 },
+  },
+  aCote: { // (25/12, la photo) au coude à coude : un bras dans le dos de celui du milieu, l'autre poing serré devant lui ; il se penche vers les autres
+    tronc: [[0, 0, 0, 0, 0, 6, 0], [0.45, 0.004, 0, 0, -4, 1, 4], [1.5, 0.004, 0, 0, -6, -1, 6], [2.7, 0.004, 0, 0, -4, 0, 4]], tete: [[0, 0, 0, 0, 1], [0.5, 0, -4, 4, 1], [1.5, 0, -7, 8, 1], [2.7, 0, -4, 5, 1]],
+    a: [[0, 30, 14, 60, 8, 0], [0.4, 36, 60, 104, 6, 0], [0.56, 32, 34, 122, 10, 0], [0.8, 34, 46, 114, 8, 0], [1.3, 34, 44, 114, 8, 0], [1.46, 36, 58, 106, 6, 0], [1.6, 32, 34, 122, 10, 0], [1.85, 34, 46, 114, 8, 0]], b: [[0, 60, 40, 40, 0, 0], [0.3, 60, 40, 40, 10, 0]],
+    mainB: { ou: 'sonDos', k: [[0.05, 0], [0.4, 1]] }, doigts: [[0, 0.3, -0.3, 0, 0], [0.3, 1, -0.2, 0, 0]], foulee: { a: 0, b: 0, dos: 0.2, saute: 0 },
+  },
   acclame: { // les bras au ciel, les poings serrés
     tronc: [[0, 0, 0, 0, 0, 6, 0], [0.12, 0.03, 0, 4, 0, 12, 0], [0.32, 0, 0, -3, 0, -8, 0], [2.4, 0, 0, -2, 0, -5, 0]], tete: [[0, 0, 0, 0, 1], [0.3, 0, -12, 0, 0.9], [2.4, 0, -6, 0, 1]],
     a: [[0, 26, 0, 50, 10, 0], [0.12, 34, -14, 70, 10, 0], [0.24, 108, 34, 62, 0, 0], [0.38, 154, 14, 22, 0, 0], [2.4, 148, 18, 30, 0, 0]], b: [[0, 26, 0, 50, 10, 0], [0.14, 34, -10, 70, 10, 0], [0.27, 104, 36, 64, 0, 0], [0.42, 150, 16, 26, 0, 0], [2.4, 144, 20, 34, 0, 0]],
@@ -158,6 +183,24 @@ export const ATTITUDES = {
     tronc: [[0, 0, 0, 0, 0, 9, 0], [0.3, 0, 0, 0, 0, 5, 0]], tete: [[0, 0, 0, 0, 1], [0.3, 0, -5, 0, 1]],
     a: [[0, 40, 30, 70, 6, 0], [0.26, 118, 40, 44, 0, 0], [0.45, 134, 30, 34, 0, 0]], b: [[0, 40, 20, 70, 6, 0], [0.3, 78, 34, 48, 0, 10]],
     doigts: [[0, 0.5, -0.4, 0, 0], [0.2, 1, -0.8, 0, 0]], foulee: { a: 0.2, b: 0.3, dos: 0.45, saute: 7 },
+  },
+  // (25/12, une fête à deux : sim/fete-duo.js) il court vers lui, le doigt pointé ; l'autre l'attend les bras grands ouverts, puis se campe pour le recevoir
+  cMontre: {
+    tronc: [[0, 0, 0, 0, 0, 9, 0], [0.3, 0, 0, 0, -7, 6, 0]], tete: [[0, 0, 0, 0, 1], [0.3, 0, -3, 0, 1]],
+    a: [[0, 40, 40, 80, 6, 0], [0.24, 38, 78, 42, 0, 0], [0.42, 30, 87, 8, 0, 0]], b: COURT,
+    doigts: [[0, 0.5, 0.35, 0, 0], [0.16, 1, 0.5, 1, 0]], foulee: { a: 0.1, b: 1, dos: 0.6, saute: 4 },
+    vie(X, t) { const s = lisse((t - 0.5) / 0.2) * Math.sin(TAU * 1.7 * t); X.ca += 11 * Math.max(0, s); X.da += 3 * s; },
+  },
+  appelle: {
+    tronc: [[0, 0, 0, 0, 0, 6, 0], [0.3, 0.015, 0, 0, 0, -3, 0]], tete: [[0, 0, 0, 0, 1], [0.3, 0, -4, 0, 1]],
+    a: [[0, 40, 30, 60, 0, 0], [0.3, 70, 46, 28, -14, 48]], b: [[0, 40, 30, 60, 0, 0], [0.34, 72, 44, 26, -14, 48]],
+    doigts: [[0, -0.7, -0.7, 0, 0]], foulee: { a: 0.3, b: 0.3, dos: 0.5, saute: 3 },
+    vie(X, t) { const s = lisse((t - 0.3) / 0.2) * Math.sin(TAU * 2.2 * t); X.ca += 15 * Math.max(0, s); X.cb += 14 * Math.max(0, s); X.h -= 0.012 * s; },
+  },
+  tendLesBras: {
+    tronc: [[0, 0, 0, 0, 0, 4, 0], [0.28, 0.03, 0, 6, 0, 12, 0]], tete: [[0, 0, 0, 0, 1], [0.28, 0, -8, 0, 1]],
+    a: [[0, 60, 46, 34, 0, 40], [0.24, 44, 48, 44, 0, 40]], b: [[0, 60, 46, 34, 0, 40], [0.26, 44, 48, 44, 0, 40]],
+    doigts: [[0, -0.7, -0.7, 0, 0]], foulee: { a: 0.2, b: 0.2, dos: 0.4, saute: 2 },
   },
   approche: { // les bras s'ouvrent vers lui (24/12 : devant, pas en croix)
     tronc: [[0, 0, 0, 0, 0, 7, 0], [0.3, 0.01, 0, 1, 0, 8, 0]], tete: [[0, 0, 0, 0, 1]],
@@ -391,6 +434,17 @@ export function creerGestuelle(perso, { fiches = null, bassin = true } = {}) {
       surTete(sg * 0.112, 0.115, -0.02); d.set(-sg * 0.1, 0.94, -0.18).applyQuaternion(RH).normalize(); N.set(sg * 0.5, 0.1, -0.86).applyQuaternion(RH).normalize();
       aPlat(i); pole.set(sg * 0.95, -0.55, 0.25).applyQuaternion(RT); return true;
     },
+    /**
+     * (25/12) L'index debout sur les lèvres, du menton au bout du nez : le dos de la main vers nous et de son côté, l'avant-bras vient d'en bas.
+     * L'index tendu ne suit pas tout à fait la main : il penche de 20° vers la paume, sa racine est à 10 cm du poignet, du côté du pouce (INDEX).
+     */
+    levres(i, sg) {
+      surTete(0, 0.03, 0.15); w.set(-sg * 0.15, 0.93, 0.31).applyQuaternion(RH).normalize(); C.addScaledVector(w, -INDEX.levres * kM);
+      N.set(-sg * 0.72, 0.1, -0.68).applyQuaternion(RH); N.addScaledVector(w, -N.dot(w)).normalize();
+      d.copy(w).multiplyScalar(INDEX.cos).addScaledVector(N, -INDEX.sin); N.multiplyScalar(INDEX.cos).addScaledVector(w, INDEX.sin); // (d, N : la main ; w : l'index)
+      w.crossVectors(d, N).multiplyScalar(-sg); M.copy(C).addScaledVector(d, -INDEX.racine[0] * kM).addScaledVector(N, -INDEX.racine[1] * kM).addScaledVector(w, -INDEX.racine[2] * kM); // (w : vers le pouce)
+      pose.mainVers(i, d, N, qM); pole.set(sg * 0.75, -0.9, 0.2).applyQuaternion(RT); return true;
+    },
     /** La main levée à côté de la tête, la paume devant, les doigts vers le ciel. */
     leve(i, sg) {
       pose.lieu(i ? 'rightarm' : 'leftarm', H); const q = 0.02 * Math.sin(TAU * 1.3 * t);
@@ -490,10 +544,10 @@ export function creerGestuelle(perso, { fiches = null, bassin = true } = {}) {
       C.copy(G).add(D).multiplyScalar(0.5).addScaledVector(la, -g * 0.07).addScaledVector(av, -0.125); C.y -= 0.07 + 0.012 * Math.max(0, Math.sin(TAU * 2.3 * t));
       N.copy(av).negate(); d.copy(la).multiplyScalar(-g); d.y += 0.25; aPlat(i); pole.set(0, -0.7, 0).addScaledVector(av, -0.7); return true;
     },
-    /** Sur son épaule, par derrière. */
+    /** Sur son épaule, par derrière ; (25/12) près du cou : ses bras à lui sont pris par les autres, les miens passent entre. Les coudes en bas. */
     sonEpaule(i) {
       if (!lAutre()) return false;
-      C.copy(i ? D : G).lerp(H, 0.12); C.y = (i ? D : G).y + 0.075; N.set(0, 1, 0).addScaledVector(av, -0.35); d.copy(av).addScaledVector(la, i ? 0.25 : -0.25); d.y -= 0.35; aPlat(i); pole.set(0, -0.8, 0).addScaledVector(la, i ? -0.8 : 0.8); return true;
+      C.copy(i ? D : G).lerp(H, 0.4); C.y = (i ? D : G).y + 0.082; N.set(0, 1, 0).addScaledVector(av, -0.35).addScaledVector(la, i ? -0.25 : 0.25); d.copy(av).addScaledVector(la, i ? -0.12 : 0.12); d.y -= 0.35; aPlat(i); pole.set(0, -1, 0).addScaledVector(la, i ? -0.3 : 0.3); return true;
     },
     /** Sur le crâne, du côté d'où je viens, et la main frotte sans le quitter (23/12 : le coude en bas ; levé, il me cachait le visage). */
     saTete(i, sg) {
@@ -678,5 +732,7 @@ export function creerGestuelle(perso, { fiches = null, bassin = true } = {}) {
   const prise = (i) => Math.max(prises[i].w, prises[i].o);
   /** De combien cette main tient un autre joueur, 0 à 1 : son bras s'appuie contre lui, il ne s'en écarte pas (rendu/corps-a-corps.js). */
   const tient = (i) => Math.max(prises[i].w, mains[i].ou && AUTRUI.has(mains[i].ou) ? mains[i].w * S.k : 0);
-  return { maj, prendre, prise, tient, etat: S };
+  /** (25/12) … et qui : dans une grappe, il ne s'appuie que sur celui-là. */
+  const tientQui = (i) => (prises[i].w > 0.004 ? prises[i].qui : mains[i].ou && AUTRUI.has(mains[i].ou) ? autre : null);
+  return { maj, prendre, prise, tient, tientQui, etat: S };
 }

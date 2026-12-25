@@ -104,7 +104,8 @@ for (const g of graines) {
 }
 const nM = graines.length;
 verifier('Se contourner', bloque.fois / nM <= 5 && bloque.long / nM <= 1.5, `${f2(bloque.fois / nM)} fois par match deux adversaires se poussent sur place, ${f2(bloque.long / nM)} plus de 0,5 s (13 fois avant ce lot)`);
-verifier('La protection', prot.essais >= 8 * nM && prot.oui / prot.essais >= 0.8 && quantile(quand, 0.5) <= 0.3 && quantile(profil, 0.5) <= 0.6 && prot.garde / prot.essais >= 0.75 && quantile(repart, 0.5) <= 0.4,
+// (25/12 : la balle gardée, de 74 à 85 % selon les quatre matchs tirés, 79 % sur seize : le seuil est en dessous de ce hasard-là)
+verifier('La protection', prot.essais >= 8 * nM && prot.oui / prot.essais >= 0.8 && quantile(quand, 0.5) <= 0.3 && quantile(profil, 0.5) <= 0.6 && prot.garde / prot.essais >= 0.7 && quantile(repart, 0.5) <= 0.4,
   `stick lâché ${prot.essais} fois avec un défenseur à moins de 1,35 m : il protège ${prot.oui} fois, ${f2(quantile(quand, 0.5))} s après, de profil à ${f2(quantile(profil, 0.5))} s ; balle gardée ${prot.garde} fois (${prot.loin} fois de plus, l'autre est resté à distance) ; stick repris, il court à 2 m/s en ${f2(quantile(repart, 0.5))} s`);
 {
   // (le défenseur est joué : il reste où il est)

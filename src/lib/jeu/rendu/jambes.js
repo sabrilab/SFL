@@ -578,6 +578,8 @@ export function creerJambes(perso) {
       } else {
         // à l'arrêt : le pied tient sa place ; il se replace par un petit pas, l'un après l'autre
         P.saute = true;
+        // (25/12) il saute avec les autres (rendu/saut-ensemble.js) : en l'air, ses pieds reviennent sous lui
+        if (P.sol && At && At.place > 0) { const q = 1 - Math.exp(-At.place * dt); P.x += (P.A.x - P.x) * q; P.z += (P.A.z - P.z) * q; P.lacet = angle(P.lacet + angle(P.lc0 - P.lacet) * q); }
         if (P.sol) {
           const ec = Math.hypot(P.A.x - P.x, P.A.z - P.z), to = Math.abs(angle(P.lc0 - P.lacet));
           P.manque = ec / PAS.ecart + to / PAS.tour; P.ec = ec; P.to = to;
