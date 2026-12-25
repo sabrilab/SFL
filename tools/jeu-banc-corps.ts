@@ -224,11 +224,12 @@ const V = { images: 0, clins: 0, ferme: new Map<Any, boolean>(), yeux: [] as num
   const place = (P: Any, n: string) => { const w = P.os[n].matrixWorld.elements; return [w[12], w[13], w[14]]; }; const mains: { la: number; av: number; ht: number; dit: string }[] = [], axes: number[] = [];
   const dansLeVide = (q: { av: number; ht: number }) => q.av > 0.02 || q.av < -0.24 || q.ht < -0.12 || q.ht > 0.24; // (ni sur leur dos, ni sur leur nuque)
   const fete = { cris: [] as number[], sourire: 1, battu: -1, vus: 0 }; // le cri de chaque buteur, leur sourire le plus faible une fois partis, le visage le moins triste des battus
-  // (24/12 : deux buts par geste ; sur un seul, tout tenait à qui venait l'entourer)
-  for (const [nom, graine] of [['poing', 41], ['bras', 41], ['poing', 42], ['bras', 42]] as [string, number][]) {
+  // (24/12 : deux buts par geste ; sur un seul, tout tenait à qui venait l'entourer ; 25/12 : les deux premières graines, à partir de 41, où l'on marque)
+  for (const nom of ['poing', 'bras']) for (let graine = 41, vus = 0; vus < 2 && graine < 50; graine++) {
     const m = creerMonde({ graine, humains: [false, false], duree: 180 }); m.feteVoulue = nom; demarrer(m, { intro: false });
     for (let i = 0; i < 60000 && !(m.phase === 'but' && m.fete); i++) { pas(m); m.evts.length = 0; }
     if (!m.fete) continue;
+    vus++;
     const b = m.fete.j, eux = m.joueurs.filter((j: Any) => j.e === m.joueurs[b].e && !j.gardien && !j.absent).map((j: Any) => j.i), battu = m.joueurs.find((j: Any) => j.e !== m.joueurs[b].e && !j.gardien && !j.absent).i;
     let cri = 0; fete.vus++;
     filmer(m, 9, [...eux, battu], ({ k, persos, anims }) => {

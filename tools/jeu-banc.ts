@@ -6,6 +6,8 @@
 //   npx tsx tools/jeu-banc.ts --vite     sans les 50 matchs (10 seulement) ni les 10 000 tirs (2 000)
 //   npx tsx tools/jeu-banc.ts --vite --partie=matchs|ciseaux|reste   (22/12) un tiers du banc ; les trois ensemble, en parallèle,
 //                                        font le banc entier en deux minutes au lieu de quatre
+//   npx tsx tools/jeu-banc.ts --vite --partie=reste:2/3   (25/12) le deuxième tiers de cette partie (« reste » ou « ciseaux ») :
+//                                        les trois tiers ensemble font la partie entière, chacun en une minute
 //   npx tsx tools/jeu-banc.ts --graine=7 imprime l'empreinte d'un match IA contre IA de 150 s (comparée par le banc
 //                                        navigateur /jouer?banc : même graine, même empreinte)
 //
@@ -55,7 +57,9 @@ lireMesures();
 
 const args = process.argv.slice(2);
 const vite = args.includes('--vite');
-const partie = args.find((x) => x.startsWith('--partie='))?.slice(9) ?? 'tout', fait = (x: string) => partie === 'tout' || partie === x;
+const [partie, lot = '1/1'] = (args.find((x) => x.startsWith('--partie='))?.slice(9) ?? 'tout').split(':'), [quel, sur] = lot.split('/').map(Number);
+let blocs = 0; // (les blocs de « reste » ne se partagent rien : un sur `sur`)
+const fait = (x: string) => (partie === 'tout' || partie === x) && (x !== 'reste' || blocs++ % sur === quel - 1);
 const graineSeule = args.find((a) => a.startsWith('--graine='));
 const R = BALLON.R;
 const resume: string[] = [];
@@ -1685,12 +1689,12 @@ if (fait('ciseaux')) {
     // (30 matchs depuis l'élan : les ciseaux sont rares, 2 en 30 matchs IA, et il en faut au moins un à juger ; 12 avant)
     // (22/12 : un ciseau parti au coup de sifflet final, coupé 0,02 s plus tard avec le match, n'en est pas un)
     // (23/12 : ni celui qu'il laisse, ses deux pieds encore au sol, parce qu'un autre vient de prendre la balle : gestes.js, pasReprise)
-    for (let g = 1; g <= 30; g++) {
+    for (let g = quel; g <= 30; g += sur) {
       const prev: string[] = [];
       matchIA(g, 150, (m: Any) => { for (const j of m.joueurs) { const k = j.mode + ':' + (j.g?.nom ?? ''); if (m.phase !== 'fin' && /^geste:rep_(ciseau|retourne|tetePlongeante)/.test(prev[j.i] ?? '') && !k.startsWith('geste:')) { fins++; if (j.mode === 'sol') solOk++; } prev[j.i] = j.g?.donnees?.saut != null && !j.g.fait && j.g.impact - j.g.t > j.g.donnees.saut + 0.1 ? 'appel' : k; } });
     }
-    verifier('Ciseau : seulement pour frapper, et suivi du relevé', !choix.some((n) => /ciseau|retourne|Plongeante/.test(n)) && choix.length > 0 && fins > 0 && solOk === fins,
-      `dégagement du défenseur (scène centre) : ${choix.join(', ') || 'aucun'} ; 30 matchs : ${solOk}/${fins} ciseaux, retournés ou têtes plongeantes finis au sol puis relevés`);
+    verifier('Ciseau : seulement pour frapper, et suivi du relevé', !choix.some((n) => /ciseau|retourne|Plongeante/.test(n)) && choix.length > 0 && (fins > 0 || sur > 1) && solOk === fins,
+      `dégagement du défenseur (scène centre) : ${choix.join(', ') || 'aucun'} ; ${30 / sur} matchs : ${solOk}/${fins} ciseaux, retournés ou têtes plongeantes finis au sol puis relevés`);
   }
 }
 
