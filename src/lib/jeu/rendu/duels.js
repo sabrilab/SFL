@@ -49,7 +49,7 @@ function paumeSur(pose, i, T, ep, M) {
   const { u, d, q } = sur, sg = i ? -1 : 1;
   u.copy(T).sub(ep); u.y = 0; u.normalize();
   d.set(sg * u.z * 0.5 + u.x * 0.12, 0.8, -sg * u.x * 0.5 + u.z * 0.12).normalize();
-  M.copy(T).addScaledVector(u, -(PAUME.torse + PAUME.epais)).addScaledVector(d, -PAUME.long);
+  M.copy(T).addScaledVector(u, -(PAUME.torse + PAUME.epais * pose.tailleMain)).addScaledVector(d, -PAUME.long * pose.tailleMain);
   return pose.mainVers(i, d, u, q);
 }
 

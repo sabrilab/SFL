@@ -1111,7 +1111,7 @@ export function creerAnimateur(perso, { gardien = false, reduit = false, versMon
     { B: bras[1], cote: -1, nom: 'droite', w: 0, n: new THREE.Vector3(0.089, 0.083, 0.993), f: new THREE.Vector3(-0.116, 0.991, -0.066), d: new THREE.Vector3(), q: new THREE.Quaternion() },
   ];
   const mB = new THREE.Matrix4(), mM = new THREE.Matrix4(), gN = new THREE.Vector3(), gF = new THREE.Vector3(), gL = new THREE.Vector3(), gP = new THREE.Vector3(), gD = new THREE.Vector3(), gQ = new THREE.Quaternion(), gQ2 = new THREE.Quaternion();
-  const PAUME = 0.085;
+  const PAUME = 0.085 * (os.lefthand?.scale.x ?? 1); // (à la taille de ses mains)
   function tenirBallon(e, dt) {
     const qui = e.mains, bw = e.boule && versMonde3 ? versMonde3(e.boule, bal) : null;
     if (!bw) return;

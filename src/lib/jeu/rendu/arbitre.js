@@ -129,7 +129,7 @@ function poserSifflets(perso) {
     d.set(-sg * B.doigts[0], B.doigts[1], B.doigts[2]).normalize(); N.set(-sg * B.paume[0], B.paume[1], B.paume[2]); N.addScaledVector(d, -N.dot(d)).normalize();
     v.copy(os.wp).sub(bones.get(`${cote}forearm`).wp).normalize(); w.set(0, -1, 0).addScaledVector(v, v.y).normalize();
     const q = new THREE.Quaternion().setFromRotationMatrix(base(d, N).multiply(base(v, w).transpose())).multiply(os.wq.clone()).invert(); // (d'une direction vue de la tête à l'os de la main)
-    o.position.crossVectors(d, N).multiplyScalar(-sg * B.pince[2]).addScaledVector(d, B.pince[0]).addScaledVector(N, B.pince[1]); o.position.z -= B.long;
+    o.position.crossVectors(d, N).multiplyScalar(-sg * B.pince[2]).addScaledVector(d, B.pince[0]).addScaledVector(N, B.pince[1]).multiplyScalar(os.obj.scale.x); o.position.z -= B.long;
     const k = 1 / os.obj.getWorldScale(new THREE.Vector3()).x; o.position.applyQuaternion(q).multiplyScalar(k); o.quaternion.copy(q); o.scale.setScalar(k); o.name = 'sifflet'; o.castShadow = o.visible = false;
     os.obj.add(o); return o;
   });

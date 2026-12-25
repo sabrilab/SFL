@@ -162,7 +162,7 @@ export function creerCorpsGardien(perso, pose) {
   /** Une main : le creux de la paume en C (corps), les doigts vers d, la paume vers n, le coude vers pole ; ferme : ses doigts. */
   function poserMain(i, C, poids = 1) {
     d.normalize(); pose.mainVers(i, d, n.normalize(), qM);
-    M.copy(C).addScaledVector(d, -PAUME * k).addScaledVector(n, -0.03 * k);
+    const g = k * pose.tailleMain; M.copy(C).addScaledVector(d, -PAUME * g).addScaledVector(n, -0.03 * g);
     pose.main(i, M, pole, qM, poids);
   }
   /** Les mains de la garde : les paumes vers la balle, les doigts vers le haut et le dehors ; détendues, elles pendent. */

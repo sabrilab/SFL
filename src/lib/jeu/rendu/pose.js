@@ -264,5 +264,5 @@ export function creerPose(perso) {
   const duMonde = (v) => v.applyMatrix4(m.copy(corps.matrixWorld).invert()).multiplyScalar(S);
   /** L'orientation du bassin, tel que la dernière pose l'a laissé. */
   const bassin = (out) => out.copy(RB);
-  return { poser, relire, jambe, retenirJambes, rendreJambes, genou, main, mainVers, mainSurLHerbe, bassin, pivot, lieu, orienter, qPied, piedVers, versHanche, duMonde, hanches: (H0.y - sol) * S, jambes: PJ, bras: PM };
+  return { poser, relire, jambe, retenirJambes, rendreJambes, genou, main, mainVers, mainSurLHerbe, bassin, pivot, lieu, orienter, qPied, piedVers, versHanche, duMonde, hanches: (H0.y - sol) * S, jambes: PJ, bras: PM, tailleMain: os.lefthand.o.scale.x };
 }
