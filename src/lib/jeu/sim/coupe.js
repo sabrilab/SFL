@@ -38,8 +38,22 @@ export const PLAN = {
   freine: 0.42, v: 1.15, marche: 1.8, // il s'arrête, puis quelques pas
   d: 4.2,            // la caméra, d'où il finit
 };
-/** Ce que font ses bras (rendu/gestuelle.js). */
-const RATE = ['tete', 'cielRate', 'depit', 'tete'];
+/** Ce que font ses bras (rendu/gestuelle.js) : les mains sur la tête, les yeux au ciel, un bras qui jette tout, « à ça près », le visage dans les mains. */
+const RATE = ['tete', 'cielRate', 'depit', 'aCa', 'visage'];
+/**
+ * (25/12, un match entier au pouce) Jamais une des deux dernières du match : on revoyait les mains sur la tête à vingt secondes d'intervalle. Servi par l'un
+ * des siens (dans les 5 s), une fois sur trois, le pouce levé vers lui. Rend l'humeur de j ; C.qui : celui qu'il remercie.
+ */
+function reagir(m, j, C) {
+  const R = m.rng.fetes, vues = (m.coupeVues ??= []), P = m.passeur?.[j.e], q = P && P.j !== j.i && m.t - P.t < 5 ? m.joueurs[P.j] : null, t0 = m.t + 0.12 + 0.2 * R.u(), c = R.u() < 0.5 ? 1 : -1, L = RATE.filter((n) => !vues.includes(n));
+  let nom = L[Math.floor(R.u() * L.length) % L.length], vers = null, cote = c;
+  if (q && !q.absent && !vues.includes('merci') && R.u() < 0.34) {
+    const dx = q.p.x - C.fx, dz = q.p.z - C.fz, l = hypot(dx, dz) || 1, devant = (dx * C.dx + dz * C.dz) / l;
+    if (devant > -0.2) { nom = 'merci'; vers = { x: dx / l, y: 0, z: dz / l }; cote = dx * C.dz - dz * C.dx >= 0 ? 1 : -1; C.qui = q.i; } // (devant lui ou de côté ; le bras de ce côté-là)
+  }
+  m.coupeVues = [nom, vues[0]];
+  return { nom, t0, c: cote, i: null, vers };
+}
 /** Le soleil du city de l'hippodrome, vu d'en haut (rendu/lumiere.js) : un visage tourné par là est éclairé. */
 const SOLEIL = { x: 0.56, z: -0.83 };
 
@@ -103,7 +117,7 @@ export function ouvrirCoupe(m, H) {
   if (!placer(m, C, j)) return false;
   C.vers = j.gardien ? { x: j.p.x + (C.cx - j.p.x) * 0.6, y: 1.5, z: C.cz } : { x: b.p.x, y: 1.2, z: b.p.z };
   C.sol = { x: C.fx + C.dx * 2.6, y: 0, z: C.fz + C.dz * 2.6 };
-  if (!j.gardien) j.humeur = { nom: RATE[Math.floor(R.u() * RATE.length) % RATE.length], t0: m.t + 0.12 + 0.2 * R.u(), c: R.u() < 0.5 ? 1 : -1, i: null };
+  if (!j.gardien) j.humeur = reagir(m, j, C);
   m.coupe = C;
   return true;
 }
@@ -113,8 +127,9 @@ export function pasFilme(m, j) {
   const C = m.coupe, it = intentionVide(j.int), t = m.t - C.t0;
   it.regard = C.vers;
   if (j.gardien || t < PLAN.freine) return;
+  const q = C.qui != null && t < PLAN.tele + 1.5 ? m.joueurs[C.qui] : null; // (celui qu'il remercie, avant de baisser les yeux)
   const reste = (C.fx - j.p.x) * C.dx + (C.fz - j.p.z) * C.dz;
-  it.dx = C.dx; it.dz = C.dz; it.allure = (PLAN.v / CORPS.vTrot) * clamp((reste + 0.5) / 0.6, 0, 1); it.regard = C.sol;
+  it.dx = C.dx; it.dz = C.dz; it.allure = (PLAN.v / CORPS.vTrot) * clamp((reste + 0.5) / 0.6, 0, 1); it.regard = q ? q.p : C.sol;
 }
 
 /** Personne ne passe devant l'objectif tant que la télé en filme un autre. */

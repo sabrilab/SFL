@@ -426,7 +426,7 @@ const enFile = (a) => GESTES.has(a.type) || a.type === 'passe' || a.type === 'lo
 function agir(m, j) {
   let a = j.int.action;
   const humain = m.humains[j.e] && m.controle[j.e] === j.i;
-  if (!humain) j.file = j.apres = null;
+  if (!humain && !j.file?.ia) j.file = j.apres = null; // (25/12, ia : ce que l'ordinateur a décidé pendant son contrôle, ia.js enchainer)
   // (23/12) crochet, roulette, frappe : la frappe demandée pendant que la roulette attend encore son tour, ou son ballon, passe après elle
   if (j.apres && !j.file && !enPrepa(j)) { j.file = { a: j.apres, t: m.t }; j.apres = null; }
   if (!a && j.file) {

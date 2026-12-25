@@ -340,7 +340,7 @@ const ecart = { n: 0, colles: 0, chocsEq: 0 };
 const phasesL: Record<string, number> = {}, phasesJ: Record<string, number> = {};
 const { surAngle }: Any = Gar;
 for (let g = 1; g <= N; g++) {
-  let passeEq = -1;
+  let passeEq = -1, passeur = -1;
   let immobile = 0, memePorteur = 0, dernierPorteur = -1;
   const surPlace = { x: 0, z: 0, t: 0 };
   const coince = new Float64Array(10), locoDepuis = new Float64Array(10);
@@ -418,7 +418,8 @@ for (let g = 1; g <= N; g++) {
       if (e.type === 'choc' && m.joueurs[e.a].e === m.joueurs[e.b].e) ecart.chocsEq++;
       totaux[e.type] = (totaux[e.type] ?? 0) + 1; if (e.type === 'frappe' || e.type === 'passe') if (e.effleure) effleurees++;
       // une passe est réussie si le prochain joueur (ou gardien) à prendre la balle est de la même équipe
-      if (e.type === 'passe') { if (passeEq >= 0) SM.passes++; passeEq = m.joueurs[e.j].e; }
+      // (25/12) ou à la rejouer de première : celui qui la remet ne la contrôle pas, et sa passe comptait la précédente comme manquée
+      if (e.type === 'passe') { if (passeEq >= 0) { SM.passes++; if (m.joueurs[e.j].e === passeEq && e.j !== passeur) SM.passesOk++; } passeEq = m.joueurs[e.j].e; passeur = e.j; }
       else if ((e.type === 'controle' || e.type === 'capte') && passeEq >= 0) { SM.passes++; if (m.joueurs[e.j].e === passeEq) SM.passesOk++; passeEq = -1; }
       else if (e.type === 'tacleBalle' || e.type === 'frappe' || e.type === 'but' || e.type === 'engagement' || e.type === 'coupFranc') { if (passeEq >= 0) SM.passes++; passeEq = -1; }
       // pendant un coup franc et jusqu'à ce qu'elle soit jouée : aucun adversaire à moins de 3 m (à 0,4 m près : ils reculent)
@@ -821,7 +822,9 @@ if (fait('reste')) {
         const k = a * 10 + c;
         // (un corps au sol ou qui se relève n'est qu'un obstacle bas, on l'enjambe : comme en jeu, il ne compte pas)
         const bas = (j: Any) => j.mode === 'sol' || j.mode === 'releve';
-        duree[k] = pen > 0.08 && !bas(A) && !bas(B) ? duree[k] + PAS : 0;
+        // (25/12 : celui qui porte et celui qui est porté, sim/fete-duo.js, ne font qu'un)
+        const F = m.fete, porte = F?.duo && F.copains?.some((C: Any) => C.duo && (C.i === a || C.i === c)) && (F.j === a || F.j === c);
+        duree[k] = pen > 0.08 && !bas(A) && !bas(B) && !porte ? duree[k] + PAS : 0;
         if (duree[k] > 1 && duree[k] - PAS <= 1) longs++;
       }
     });
@@ -1592,6 +1595,16 @@ if (fait('reste')) {
     const avant = simGelee(R2); passerRalenti(R2); const o = avancerRalenti(R2, T3, dt, {});
     verifier('Ralenti : mouvement réduit, passer', C.lectures.length === 0 && C.buts > 0 && avant && o.fini && !simGelee(R2) && !T3.fige,
       `mouvement réduit : ${C.lectures.length} ralenti pour ${C.buts} buts ; passer : lecture ${avant ? 'en cours' : 'ABSENTE'} → ${o.fini ? 'finie à l\'image suivante' : 'CONTINUE'}`);
+    // (25/12) il finit à son compte, à une image près, quelle que soit la cadence de l'écran : le volet qui le ferme part 0,34 s avant, une seule fois
+    // (le reste d'image jeté entre deux angles le faisait durer une image de plus, et le volet repassait : un but sur douze)
+    let tard = 0, lus = 0;
+    for (const cadence of [48, 60, 90, 120]) for (let k = 0; k < 25; k++) {
+      const R4: Any = creerRalenti({ reduit: false }); armerRalenti(R4, 5, { zBut: 15, xBut: 0, buteur: { x: 0, z: 10 } }); suivreRalenti(R4, T3, 6.5); if (!lancerRalenti(R4, T3)) continue;
+      for (const p of R4.liste) p.ecran += k * 0.0013;
+      let i = 1; while (i < 2000 && !avancerRalenti(R4, T3, 1 / cadence, {}).fini) i++;
+      tard = Math.max(tard, i - dureeRalenti(R4) * cadence); lus++;
+    }
+    verifier('Ralenti : il finit à son compte', lus === 100 && tard < 1.001, `${lus} lectures à 48, 60, 90 et 120 images par seconde, au plus ${f2(tard)} image après leur durée`);
     // (22/12 : il faut des buts pour en juger ; quand ces deux matchs n'en ont pas assez, on en joue d'autres)
     const M = [A, A2]; for (let g = 21; g <= 28 && M.reduce((n, k) => n + k.buts, 0) < 8; g++) M.push(jouer(true, false, g));
     const butsVus = M.reduce((n, k) => n + k.buts, 0), butsFilet = M.reduce((n, k) => n + k.butsAvecFilet, 0);

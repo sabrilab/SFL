@@ -165,7 +165,8 @@ export function avancerRalenti(R, T, dtReel, out = {}) {
   R.tPlan += dtReel; R.lu += dtReel;
   let p = R.liste[R.plan];
   if (R.tPlan >= p.ecran) {
-    R.plan++; R.tPlan = 0;
+    // (25/12) le reste de l'image passe au plan suivant : jeté, il faisait finir le ralenti une image après son compte (dureeRalenti - R.lu)
+    R.plan++; R.tPlan -= p.ecran;
     if (R.plan >= R.liste.length) { R.etat = 'direct'; T.fige = false; out.fini = true; out.noir = 0; return out; }
     p = R.liste[R.plan];
   }

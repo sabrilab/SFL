@@ -70,7 +70,8 @@ export function filmer(m: Any, secondes: number, qui: number[], voir: (v: Vue) =
     const p = porteur(m); balleInterpolee(boucle, bI); enjamber.maj(vusE, m.joueurs);
     for (let i = 0; i < persos.length; i++) {
       const P = persos[i]; if (!P) continue;
-      joueurInterpole(boucle, i, I[i]); P.racine.position.set(I[i].x, 0, I[i].z); P.racine.rotation.y = I[i].cap;
+      joueurInterpole(boucle, i, I[i]); const saut = k > 0 && Math.hypot(I[i].x - P.racine.position.x, I[i].z - P.racine.position.z) > 0.8; // (un changement de plan le pose ailleurs : comme match.js, il s'y tient tout de suite)
+      caches[i].saut = saut; P.racine.position.set(I[i].x, 0, I[i].z); P.racine.rotation.y = I[i].cap;
       const e = etatAnim(m, m.joueurs[i], I[i], p, bI, caches[i]), h = P.os.hips.matrixWorld.elements;
       if (e.bouclier) e.bouclier.autre = persos[e.bouclier.i];
       if (e.contreDos) e.contreDos.autre = persos[e.contreDos.i];
@@ -78,7 +79,7 @@ export function filmer(m: Any, secondes: number, qui: number[], voir: (v: Vue) =
       if (e.glisse?.i != null) e.glisse.autre = persos[e.glisse.i] ?? null;
       if (e.prend) for (let q = 0; q < 2; q++) e.prend.qui[q] = persos[e.prend.i[q]] ?? null;
       e.enjambe = enjamber.pour(i, h[12], h[14]);
-      anims[i].maj(e, 1 / 60); etats[i] = e;
+      anims[i].maj(e, 1 / 60); etats[i] = e; if (saut) { e.saut = false; for (let q = 0; q < 3; q++) anims[i].maj(e, 2 / 15); e.saut = true; }
     }
     corpsACorps.maj(vusC, 1 / 60, null);
     if (voir({ m, k, persos, anims, etats }) === false) return;

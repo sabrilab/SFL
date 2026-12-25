@@ -51,7 +51,7 @@ import { MUR, tenirMur } from './mur.js';
 import { tenir, tientGarde } from './defense.js';
 import { atan2, cos, exp, hypot, sin } from './maths.js';
 import { USURE } from './usure.js';
-import { allerLaPrendre, avanceSur, rouleAuSol } from './vision.js';
+import { allerLaPrendre, avanceSur, rencontrer, rouleAuSol, venir } from './vision.js';
 import { appelVu, passeEtVa } from './appels.js';
 import { horsDuCoup, longerBattu } from './elimine.js';
 import { balleHaute, CENTRE, defendreHaute, dejaDessus } from './centres.js';
@@ -189,7 +189,7 @@ export function pasIA(m, j) {
   const b = m.balle, rng = m.rng.ia;
   it.regard = b.p; it.souple = true;
   if (j.mode === 'pivot' || j.mode === 'frein') j._pivT = m.t;
-  if (!libre(j) && j.mode !== 'frein') return;
+  if (!libre(j) && j.mode !== 'frein') { if (b.possesseur === j.i) enchainer(m, j, it); return; }
   if (m.mur && tenirMur(m, j)) return; // (24/12 : le coup franc est parti, il retombe et suit la balle des yeux)
   const p = porteur(m);
   const notre = p ? p.e === j.e : b.garde != null ? m.joueurs[b.garde].e === j.e : null;
@@ -324,6 +324,7 @@ export function pasIA(m, j) {
   if (it.vaBalle) dessous(m, j, it); else { contourner(m, j, it); devier(m, j, it, vx, vz); if (it.contenir) tientGarde(m, j, true, false, true); }
   // (bola-app#26, lot 2) une balle aérienne qui arrive à sa portée : reprise de volée ou de la tête, ou dégagement
   reprise(m, j, it, nousAvons);
+  if (!p && b.recepteur === j.i && !it.action && !j.demande && rouleAuSol(b)) dePremiere(m, j, it);
   // (23/12) une passe au sol est pour lui : il va la prendre là où elle est servie, à l'allure qui l'y met à l'heure (vision.js)
   if (!p && b.recepteur === j.i && !it.action && rouleAuSol(b) && allerLaPrendre(m, j, it)) { j.intention = 'recoit'; it.contenir = false; }
   // le tacle, sur le porteur d'en face
@@ -777,7 +778,9 @@ function porteurIA(m, j, it) {
   // (15/12) le dédoublement : il rentre vers l'axe, au pas de course, pour fixer son défenseur (sim/phases.js)
   const PC = !coin && !(proche && dp < 1.4) ? porteurCombi(m, j) : null;
   j._place = { x: j.p.x, z: j.p.z, prio: true };
+  const V = venir(m, j, j.p.x, j.p.z), T = V.t, vient = V.o;
   if (PC) aller(j, it, PC.x, PC.z, 5.6 * PC.allure);
+  else if (!coin && T < PRESSE.fuit && esquiver(m, j, it, vient)) { /* (il s'écarte de celui qui lui court dessus) */ }
   else aller(j, it, cx, cz, 5.6);
   // il garde la balle : il court vers elle quand elle file devant
   conduire(m, j, it);
@@ -800,11 +803,68 @@ function porteurIA(m, j, it) {
   // (22/12) épaule contre épaule, et il tient bon : il finit son duel avant de lâcher la balle (sauf près du but)
   if (j.ep && j.ep.q > -0.4 && j.ep.t < 0.8 && Math.abs(zb - j.p.z) > 6) return;
   // (15/12, le relais du triangle et du renversement : il la joue en une touche, la tête déjà levée)
-  const une = uneTouche(m, j);
-  if (m.t - j.porteurT < (une ? 0.04 : dp < 2.2 ? 0.12 : 0.3)) return;
+  const une = uneTouche(m, j), vite = T < PRESSE.vite;
+  if (m.t - j.porteurT < (une ? 0.04 : vite ? PRESSE.tete : dp < 2.2 ? 0.12 : 0.3)) return;
   if (j.decision > 0 && !une) return;
-  j.decision = (dp < 2.4 ? 0.16 : 0.26) + rng.u() * 0.12;
-  decider(m, j, it, proche, dp, coin);
+  j.decision = (dp < 2.4 || vite ? 0.16 : 0.26) + rng.u() * 0.12;
+  decider(m, j, it, proche, dp, coin, T);
+}
+
+/**
+ * (25/12) L'ordinateur voit venir celui qui le presse (vision.js venir), et joue plus vite que lui. Avant, il finissait son contrôle, levait la tête, puis
+ * armait sa passe : six dixièmes de seconde à recevoir, que le premier qui lui courait dessus mettait à profit ; au coup d'envoi, il perdait la balle une
+ * fois sur trois en moins de deux secondes et demie. Des temps avant que l'autre soit sur lui (s) :
+ *   une    moins que ça à la réception : il la joue en une touche, s'il a quelqu'un ; de : quand il le décide, avant qu'elle arrive
+ *   deux   moins que ça : il la joue dès que son contrôle l'a prise ; revoit : entre deux idées
+ *   vite   moins que ça, balle au pied : la tête déjà levée (tete) ; presse : de là à là, la passe l'emporte de plus en plus sur la conduite
+ *   fuit   moins que ça, et personne à servir : il s'écarte de lui, d'un côté qu'il garde au moins `cote` s
+ *   sure   l'avance (s) qu'il veut à sa passe sur le premier qui peut la couper, le temps de l'armer compris
+ *   passer ce que gagne un dribble à voir venir l'autre de loin : autant qu'une passe
+ */
+const PRESSE = { une: 0.45, de: 0.8, dos: 0.35, deux: 0.9, revoit: 0.08, vite: 1.2, tete: 0.05, presse: [1.3, 0.5], arme: 0.12, sure: 0.2, fuit: 0.9, cote: 0.6, passer: 0.25 };
+/**
+ * On lui court dessus et il a la balle : il ne va pas à sa rencontre, il emmène la balle de côté, là où il y a de la place, le corps entre les deux ; le temps
+ * qu'une ligne s'ouvre. Sans se retourner d'un bloc : jamais à plus d'un quart de tour de sa course. Faux si l'autre arrive de son dos.
+ */
+function esquiver(m, j, it, o) {
+  const rx = o.p.x - j.p.x, rz = o.p.z - j.p.z, d = hypot(rx, rz) || 1, ux = rx / d, uz = rz / d, s = hypot(j.v.x, j.v.z);
+  const hx = s > 0.8 ? j.v.x / s : sin(j.cap), hz = s > 0.8 ? j.v.z / s : cos(j.cap);
+  if (ux * hx + uz * hz < 0.25) return false;
+  if (m.t > (j.esquiveT ?? -9)) {
+    let mieux = -Infinity;
+    for (const c of [-1, 1]) {
+      const px = uz * c, pz = -ux * c, x = j.p.x + 3 * px, z = j.p.z + 3 * pz;
+      let v = 1.2 * (px * hx + pz * hz) - 1.5 * Math.max(0, Math.abs(x) - BX + 2.4) - 1.5 * Math.max(0, Math.abs(z) - LB + 1.2) + 0.25 * pz * sens(j.e), libre = 4;
+      for (const a of m.joueurs) if (!a.absent && a.e !== j.e && a !== o) libre = Math.min(libre, hypot(a.p.x - x, a.p.z - z));
+      v += 0.35 * libre;
+      if (v > mieux) { mieux = v; j.esquive = c; }
+    }
+    j.esquiveT = m.t + PRESSE.cote;
+  }
+  const c = j.esquive, dx = uz * c - 0.35 * ux, dz = -ux * c - 0.35 * uz, L = hypot(dx, dz);
+  it.dx = dx / L; it.dz = dz / L; it.allure = 1; it.sprint = 0;
+  return true;
+}
+/** Un ballon au sol lui arrive, quelqu'un avec : il le remet de première. */
+function dePremiere(m, j, it) {
+  const b = m.balle, R = rencontrer(m, j);
+  if (!R || R.t > PRESSE.de || hypot(b.p.x - j.p.x, b.p.z - j.p.z) > 5.9 || j.uneT === b.dernierT) return;
+  const T = venir(m, j, R.x, R.z, R.t).t;
+  if (T > PRESSE.une) return;
+  j.uneT = b.dernierT; // (une idée par passe)
+  const { o, d } = adversaireProche(m, j);
+  decider(m, j, it, o, d, null, T, { x: R.x, z: R.z });
+}
+/** Il est en train de la contrôler : ce qu'il en fera part dès que son pied l'a prise (monde.js agir). */
+function enchainer(m, j, it) {
+  if (j.g?.type !== 'controle' || j.file || m.t < (j.revoitT ?? -9)) return;
+  j.revoitT = m.t + PRESSE.revoit;
+  const T = venir(m, j, j.p.x, j.p.z).t;
+  if (T > PRESSE.deux) return;
+  const { o, d } = adversaireProche(m, j);
+  decider(m, j, it, o, d, null, T);
+  if (it.action && it.action.type !== 'dribble') { j.file = { a: it.action, t: m.t, ia: true, muet: true }; j.decision = 0.3; }
+  it.action = null;
 }
 
 /**
@@ -879,11 +939,13 @@ const DRIBBLE = 0.74;
  *   · conduite : l'espace devant lui ; dribble (sim/dribbles.js) : un seul défenseur de face, à moins d'une seconde.
  * La variété vient d'un bruit borné (0 à 0,12) tiré dans le flux « ia », ajouté à chaque note : jamais d'un tirage nu.
  */
-function decider(m, j, it, proche, dp, coin) {
+function decider(m, j, it, proche, dp, coin, vient = 9, une = null) {
   const rng = m.rng.ia, col = m.rng.collectif, e = j.e, zb = butDe(1 - e), s = sens(e);
   const T = styleDe(m, e);
-  const aJ = av(e, j.p.z);
-  const presse = clamp((2.6 - dp) / 1.6, 0, 1);
+  // (25/12, une : le ballon lui arrive là, il ne peut que le remettre)
+  const X = une ?? j.p, Bq = une ?? m.balle.p, vb = hypot(m.balle.v.x, m.balle.v.z) || 1;
+  const aJ = av(e, X.z);
+  const colle = clamp((2.6 - dp) / 1.6, 0, 1), presse = Math.max(colle, clamp((PRESSE.presse[0] - vient) / (PRESSE.presse[0] - PRESSE.presse[1]), 0, 1));
   const perdTard = m.score[e] < m.score[1 - e] && m.reste < m.duree * 0.2;
   // (correctifs #26) pas de frappe de derrière la ligne ni d'un angle fermé : il remet en retrait
   const ferme = (j.p.z - zb) * Math.sign(zb) > -0.3 || Math.abs(j.p.x) > BUT_DL + 2.2 * Math.abs(zb - j.p.z);
@@ -898,22 +960,28 @@ function decider(m, j, it, proche, dp, coin) {
   let best = { k: 'conduite', v: -Infinity };
   // la frappe
   // (au-dessus du seuil, elle passe avant presque tout ; en dessous, de 0,03 à lui, elle se compare aux autres choix)
-  if (xg >= seuil) best = { k: 'frappe', v: 0.7 + xg * 2 + bruit() };
+  if (une) { /* (pas de frappe : elle est encore en route) */ }
+  else if (xg >= seuil) best = { k: 'frappe', v: 0.7 + xg * 2 + bruit() };
   else if (xg >= 0.03) best = { k: 'frappe', v: 0.15 + (xg * 4.5) / A.tirer + bruit() };
   // les passes
   const der = m.passes[m.passes.length - 1];
   for (const o of m.joueurs) {
     if (o.absent || o.e !== e || o === j || o.gardien || o.mode === 'sol') continue;
-    const ox = o.p.x - j.p.x, oz = o.p.z - j.p.z, d = hypot(ox, oz);
+    const ox = o.p.x - X.x, oz = o.p.z - X.z, d = hypot(ox, oz);
+    // (de première, elle ne continue pas tout droit : il la remet d'où elle vient, ou de côté)
+    if (une && (ox * m.balle.v.x + oz * m.balle.v.z) / (vb * (d || 1)) > PRESSE.dos) continue;
     // (15/12) la passe prévue par la combinaison en cours (sim/phases.js), au bon moment
     const bonus = passeCombi(m, j, o);
     if (d < (bonus > 0.5 ? 2.5 : 4)) continue;
     let libreO = 9;
     for (const a of m.joueurs) if (!a.absent && a.e !== e && !a.gardien) libreO = Math.min(libreO, hypot(a.p.x - o.p.x, a.p.z - o.p.z));
-    const ouvert = couloirLibre(m, e, m.balle.p.x, m.balle.p.z, o.p.x, o.p.z, 1.0);
+    // (25/12) pressé, il regarde aussi si un adversaire a le temps de la couper en route (vision.js), le sien compris ; il la donnait dans leurs pieds
+    const L = presse > 0 ? avanceSur(m, e, Bq.x, Bq.z, o.p.x + 0.3 * o.v.x, o.p.z + 0.3 * o.v.z, clamp(8.6 + 0.34 * d, 9, 14), 0.4) - PRESSE.arme : 1;
+    const ouvert = couloirLibre(m, e, Bq.x, Bq.z, o.p.x, o.p.z, 1.0) && L > -0.05;
+    if (une && (!ouvert || libreO < 1.8)) continue;
     const dA = av(e, o.p.z) - aJ;
     const xgO = chanceBut(m, e, o.p.x, o.p.z);
-    let v = clamp(dA, -8, 10) * 0.05 * T.progression + xgO * 2.5 * o.k.finit + 0.11 * Math.min(libreO, 4) + presse * 0.25 + T.garder + (ouvert || bonus < 0.5 ? bonus : bonus * 0.3) + A.passer;
+    let v = clamp(dA, -8, 10) * 0.05 * T.progression + xgO * 2.5 * o.k.finit + 0.11 * Math.min(libreO, 4) + presse * 0.25 + T.garder + (ouvert || bonus < 0.5 ? bonus : bonus * 0.3) + A.passer + (L < PRESSE.sure ? presse * 1.2 * (L - PRESSE.sure) : 0);
     if (d > 13) v -= (d - 13) * 0.06 * T.longue;
     if (libreO < 1.3) v -= 0.5;
     // (le coup franc : les adversaires tenus à 3 m, la passe sûre d'abord, au pied d'un coéquipier libre)
@@ -935,20 +1003,21 @@ function decider(m, j, it, proche, dp, coin) {
     k.v += bruit(); k.o = o; k.d = d;
     if (k.v > best.v) best = k;
   }
+  if (une && !best.o) return;
   // la conduite et le dribble
   const ux = -j.p.x * 0.15, L0 = hypot(ux, s) || 1;
   const esp = espaceDevant(m, j, ux / L0, s / L0);
   const vConduite = 0.08 * Math.min(esp, 6) + (aJ < 4 ? 0.05 : esp > 3 ? 0.12 : 0) - presse * 0.5 - (coin ? 1 : 0) - (Math.abs(j.p.x) > BX - 1.6 ? 0.3 : 0) + bruit() + A.conduire;
-  if (vConduite > best.v && !coupFranc) best = { k: 'conduite', v: vConduite };
+  if (vConduite > best.v && !coupFranc && !une) best = { k: 'conduite', v: vConduite };
   // (22/12, Bola : « t'inspirer vraiment de FIFA Volta dans la dynamique ») le un contre un se tente : le défenseur vient de face,
   // seul, et il reste entre un quart de seconde et une seconde avant le contact (à moins de 2 m, tout de suite)
-  if (proche && !proche.gardien && dp > 1.2 && dp < 4 && hypot(j.v.x, j.v.z) > 1 && m.t - (j.dribbleT ?? -9) > 2.2 * A.attendre && aJ > -9) {
+  if (proche && !une && !proche.gardien && dp > 1.2 && dp < 4 && hypot(j.v.x, j.v.z) > 1 && m.t - (j.dribbleT ?? -9) > 2.2 * A.attendre && aJ > -9) {
     const rx = proche.p.x - j.p.x, rz = proche.p.z - j.p.z;
     const deFace = (rx * sin(j.cap) + rz * cos(j.cap)) / dp > 0.6;
     const vient = ((j.v.x - proche.v.x) * rx + (j.v.z - proche.v.z) * rz) / dp, tc = (dp - 0.8) / Math.max(0.5, vient);
     let seul = true;
     for (const o of m.joueurs) if (o !== proche && !o.absent && o.e !== e && !o.gardien && hypot(o.p.x - proche.p.x, o.p.z - proche.p.z) < 2.4) seul = false;
-    if (deFace && seul && (dp < 2 || (tc > 0.25 && tc < 1))) { const vD = DRIBBLE + 0.12 * Math.min(esp, 3) / 3 + bruit() + A.dribbler; if (vD > best.v) best = { k: 'dribble', v: vD, o: proche }; }
+    if (deFace && seul && (dp < 2 || (tc > 0.25 && tc < 1))) { const vD = DRIBBLE + 0.12 * Math.min(esp, 3) / 3 + PRESSE.passer * (presse - colle) + bruit() + A.dribbler; if (vD > best.v) best = { k: 'dribble', v: vD, o: proche }; }
   }
   if (best.k === 'conduite') return;
   if (best.k === 'frappe') { frapperIA(m, j, it, xg); return; }
@@ -966,7 +1035,7 @@ function decider(m, j, it, proche, dp, coin) {
   // la force qu'il faut pour que la passe arrive à 9 m/s (bola-app#32, lot A : la vitesse donnée telle quelle, v0) ;
   // la passe puissante, 25 % de plus
   const v0 = Math.sqrt(JEU.passeArrivee * JEU.passeArrivee + 2 * JEU.passeRoule * d) * (best.puissante ? 1.25 : 1);
-  const base = { p: clamp((v0 - 6) / 12, 0.05, 1), v0, cible: o.i, dx: o.p.x - j.p.x, dz: o.p.z - j.p.z };
+  const base = { p: clamp((v0 - 6) / 12, 0.05, 1), v0, cible: o.i, dx: o.p.x - j.p.x, dz: o.p.z - j.p.z, vite: vient < PRESSE.vite };
   if (best.k === 'profondeur') it.action = { type: 'profondeur', ...base };
   else if (best.k === 'profondeurLobee') it.action = { type: 'profondeur', lobe: true, ...base };
   else if (best.k === 'lob') it.action = { type: 'lob', haut: d > 12, ...base };

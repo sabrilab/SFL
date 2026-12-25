@@ -88,6 +88,10 @@ type Etat = {
   /** (23/12) un plan de coupe est à l'écran (sim/coupe.js) : une occasion manquée, un bel arrêt */
   coupe: boolean;
   volet: number; // (23/12) le volet de la télé : il grandit à chaque passage (match.js, sousLeVolet)
+  /** (25/12) la fête du but : 0, la télé est encore sur le but ; 1, elle a rejoint le buteur ; 2, son second plan */
+  fete: 0 | 1 | 2;
+  /** (25/12) l'angle du ralenti à l'écran : 0, le premier, sur la frappe */
+  angle: number;
   elan: [number, number];
   fiche: null | FicheChiffres;
   demo: boolean;
@@ -247,7 +251,8 @@ const sansEquipes = () => {
 const tirer = () => 1 + Math.floor(Math.random() * 1e6);
 
 type Profil = { nom: string; niveau: number; grade: string; note: number };
-type MatchCine = MatchDiffusion & { profils: Profil[]; etiquette: (o: { on: boolean; x: number; y: number; e: number; j: number }) => { on: boolean; x: number; y: number; e: number; j: number } };
+type Etiquette = { on: boolean; sec: boolean; x: number; y: number; e: number; j: number; l: number };
+type MatchCine = MatchDiffusion & { profils: Profil[]; etiquette: (o: Etiquette) => Etiquette };
 
 /**
  * (15/12, Sabri : « quand on filme le mec, mettre son nom au-dessus […] très social », « on met sa carte en haut à droite
@@ -259,11 +264,11 @@ function Cinematique({ match }: { match: MatchCine }) {
   const nom = useRef<HTMLSpanElement>(null);
   const niv = useRef<HTMLSpanElement>(null);
   useEffect(() => {
-    const o = { on: false, x: 0, y: 0, e: 0, j: -1 };
+    const o: Etiquette = { on: false, sec: false, x: 0, y: 0, e: 0, j: -1, l: 0.05 };
     let raf = 0, vu = -1, mot: HTMLElement | null = null, zone: { x: number; haut: number; bas: number } | null = null;
     // (25/12) la taille de l'image, relue quand elle change ; l'étiquette se pose par transform (left et top refaisaient la mise en page à chaque image)
     const cadre = etiq.current?.parentElement;
-    let large = cadre?.clientWidth ?? 0, haute = cadre?.clientHeight ?? 0, ici = "";
+    let large = cadre?.clientWidth ?? 0, haute = cadre?.clientHeight ?? 0, ici = "", taille = 0;
     const mesure = new ResizeObserver(() => { large = cadre!.clientWidth; haute = cadre!.clientHeight; });
     if (cadre) mesure.observe(cadre);
     let bandeau: HTMLElement | null = null, score: { g: number; d: number; bas: number } | null = null;
@@ -279,6 +284,7 @@ function Cinematique({ match }: { match: MatchCine }) {
           if (nom.current) nom.current.textContent = P?.nom ?? Q.nom;
           if (niv.current) niv.current.textContent = P?.temperament ?? `Niv. ${Q.niveau} · ${Q.grade}`;
           el.dataset.camp = o.e === 0 ? "noir" : "blanc";
+          taille = el.offsetHeight; o.l = el.offsetWidth / 2 / large;
         }
         // (22/12) le nom ne passe pas sur le mot du résultat (BUT) : la place du mot n'est relue que quand il change
         const M = document.querySelector<HTMLElement>(".jeu-mot"), S = document.querySelector<HTMLElement>(".dif-bandeau");
@@ -294,10 +300,15 @@ function Cinematique({ match }: { match: MatchCine }) {
           score = R ? { g: ((R.left - C.left - l) / C.width) * 100 - 1, d: ((R.right - C.left + l) / C.width) * 100 + 1, bas: ((R.bottom - C.top + el.offsetHeight) / C.height) * 100 + 1 } : null;
         }
         const x = Math.max(9, Math.min(91, o.x * 100));
-        let y = Math.max(9, Math.min(92, o.y * 100));
+        // (25/12) juste au-dessus de ses cheveux, à cinq pixels, qu'on le filme de près ou de loin ; entier : de tout près, le haut de l'image le
+        // coupait. S'il ne tient plus entre les deux, il s'efface
+        const plafond = ((taille + 5) / haute) * 100, posee = o.y * 100 - (5 / haute) * 100;
+        let y = Math.max(plafond, Math.min(92, posee));
         if (score) y += Math.max(0, score.bas - y) * Math.max(0, Math.min(1, 1 + Math.min(x - score.g, score.d - x) / 4));
-        const dessus = zone != null && Math.abs(x - 50) < zone.x && y > zone.haut && y < zone.bas && +getComputedStyle(M!).opacity > 0.1;
-        const op = o.on && !dessus ? "1" : "0";
+        const dessus = zone != null && Math.abs(x - 50) < zone.x && y > zone.haut && y < zone.bas && +getComputedStyle(M!).opacity > 0.1 && +getComputedStyle(M!.parentElement!).opacity > 0.1;
+        // (il garde sa place tant qu'il n'est pas descendu sur le front, et ne revient qu'avec la sienne : ceux qui sautent ensemble le faisaient clignoter)
+        const op = o.on && !dessus && posee > plafond - (el.style.opacity === "1" ? 6 : 1) ? "1" : "0", fondu = o.sec ? "0s" : "";
+        if (el.style.transitionDuration !== fondu) el.style.transitionDuration = fondu;
         if (el.style.opacity !== op) el.style.opacity = op;
         const net = window.devicePixelRatio || 1, au = (v: number) => Math.round(v * net) / net; // (au pixel : le nom reste net)
         const la = `translate(${au((x / 100) * large)}px, ${au((y / 100) * haute)}px)`;
@@ -663,7 +674,7 @@ export default function JouerPage() {
             scoreAGauche ? "left-[max(16px,env(safe-area-inset-left))]" : "left-1/2 -translate-x-1/2",
           )}
         >
-          <BandeauScore noirs={etat.noirs} blancs={etat.blancs} reste={phase === "sifflet" ? "FIN" : chrono(etat.reste)} annonce={etat.annonce ?? null} P={jeuCine?.joueursProfils ?? []} />
+          <BandeauScore noirs={etat.noirs} blancs={etat.blancs} reste={phase === "sifflet" ? "FIN" : chrono(etat.reste)} annonce={etat.coupe ? null : (etat.annonce ?? null)} P={jeuCine?.joueursProfils ?? []} />
           {/* l'élan : trois crans par équipe sous le tableau (Noirs à gauche, Blancs à droite), qui se remplissent vers
               l'extérieur ; un cran plein est blanc, deux crans pleins : la frappe surpuissante est prête */}
           {!plan && phase !== "but" && etat.elan && <Elan noirs={etat.elan[0]} blancs={etat.elan[1]} />}
@@ -691,7 +702,8 @@ export default function JouerPage() {
       {/* le mot du résultat, en haut (correctifs #26 : au milieu, à 64 %, il couvrait le buteur qui célèbre au plan
           rapproché) */}
       {etat?.message && (
-        <div className="pointer-events-none absolute inset-x-0 top-[17%] text-center">
+        // (25/12) sur le but, puis il part avec le plan large, d'un coup, comme l'image : de près, il couvrait le visage de celui qui accourt
+        <div className={cn("pointer-events-none absolute inset-x-0 top-[17%] text-center", !!etat.fete && "opacity-0")}>
           <span
             key={`${etat.noirs}-${etat.blancs}`}
             className={cn("jeu-mot inline-block text-[84px] leading-none tracking-tight", CLASSE_SCORE)}
@@ -752,9 +764,9 @@ export default function JouerPage() {
           (23/12) Le bandeau et le volet sont voisins : leurs clés portent un nom. Avec le seul numéro, le premier but et le
           premier volet avaient la même (1), React en oubliait un, et la carte du buteur restait sur l'image jusqu'à la fin */}
       {etat && jeuCine && phase === "but" && !etat.ralenti && !etat.pause && dernierBut && !reduit && ralentiFiniPour !== etat.buts?.length && (
-        <TiersBut key={`but-${etat.buts?.length}`} but={dernierBut} photo={portrait} monCamp={monCamp} />
+        <TiersBut key={`but-${etat.buts?.length}`} but={dernierBut} photo={portrait} monCamp={monCamp} sort={etat.fete === 2} />
       )}
-      {etat && jeuCine && etat.ralenti && <Ralenti but={dernierBut} photo={portrait} />}
+      {etat && jeuCine && etat.ralenti && <Ralenti but={dernierBut} photo={portrait} seul={etat.angle > 0} />}
       {!!etat?.volet && !reduit && <Volet key={`volet-${etat.volet}`} />}
       {etat && jeuCine && phase === "fin" && !salon && !histoire && !dribbles && <FinDuMatch noirs={etat.noirs} blancs={etat.blancs} fiche={etat.fiche} buts={etat.buts ?? []} toi={jeuCine.joueursProfils[jeuCine.moi]} photo={portrait} />}
       {/* (22/12) la mi-temps : le score, les chiffres, les compositions, reprendre */}

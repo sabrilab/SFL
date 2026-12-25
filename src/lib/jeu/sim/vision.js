@@ -236,6 +236,28 @@ export function parDessus(m, j, o, out = oL) {
   return out;
 }
 
+/**
+ * (25/12) Voir venir : j aura la balle en (x, z) dans `dans` s ; combien de temps il lui restera avant qu'un adversaire (o) soit sur lui (t, en s ; 9 :
+ * personne ne vient). Celui qui lui court dessus prend encore de la vitesse (tempsCourse) ; celui qui trottine garde son allure ; les autres ne comptent que tout près.
+ * Une équipe plus faible (m.force) le voit venir plus tard, une plus forte, plus tôt.
+ */
+const VIENT = { loin: 10, court: 3, trotte: 1.8, pres: 1.6, bras: 0.9, mini: 3.4, vite: 7.2, niveau: 0.9 };
+const oV = { t: 9, o: null };
+export function venir(m, j, x, z, dans = 0) {
+  oV.t = 9; oV.o = null;
+  for (const o of m.joueurs) {
+    if (o.absent || o.gardien || o.e === j.e || o.mode === 'sol' || o.mode === 'releve' || o.g?.type === 'elimine') continue;
+    const rx = x - o.p.x, rz = z - o.p.z, d = hypot(rx, rz);
+    if (d > VIENT.loin) continue;
+    const v = (o.v.x * rx + o.v.z * rz) / (d || 1);
+    if (v < VIENT.trotte && d > VIENT.pres) continue;
+    const t = (v > VIENT.court ? tempsCourse(o, x, z, VIENT.vite, VIENT.bras) : Math.max(0, d - VIENT.bras) / Math.max(v, d > VIENT.pres ? VIENT.trotte : VIENT.mini)) - dans;
+    if (t < oV.t) { oV.t = t; oV.o = o; }
+  }
+  if (oV.o) oV.t += VIENT.niveau * (1 - (m.force?.[j.e] ?? 1));
+  return oV;
+}
+
 /** Elle roule (ou rebondit à peine) : vision.js sait où elle va ; en l'air, c'est l'affaire de ia.js (rdv). */
 export const rouleAuSol = (b) => b.garde == null && b.p.y < 0.6 && b.v.y < 2;
 

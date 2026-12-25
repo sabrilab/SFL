@@ -82,8 +82,8 @@ import { etatAnim } from './rendu/etat.js';
 import { creerMonde, demarrer as demarrerMonde, empreinte } from './sim/monde.js';
 import { creerBoucle, avancer, avancerPas, pasSuivant, couper, joueurInterpole, balleInterpolee, instantAffiche } from './sim/boucle.js';
 import { creerSynchro, sansAction, PAS_PAR_TOUR } from './reseau/synchro.js';
-import { BALLON, BX, BZ, LB, PAS, butDe } from './sim/constantes.js';
-import { BARRE, FETE, FINS, barreDevant } from './sim/fete.js';
+import { BALLON, PAS, butDe } from './sim/constantes.js';
+import { FETE, FINS } from './sim/fete.js';
 import { FINAL } from './sim/final.js';
 import { PAUSE, milieuPause } from './sim/pause.js';
 import { porteur, ciblePasse } from './sim/gestes.js';
@@ -104,7 +104,7 @@ import { creerClavier, creerEtatClavier, etatDepuisTouches } from './entrees/cla
 import { creerTactile, etatTactile, relacher } from './entrees/tactile.js';
 import { creerLecteur, oublierLecteur, lireGesteStick } from './entrees/geste-stick.js';
 import { garderSens, versEcran, versTerrain } from './entrees/cadre.js';
-import { ARBITRE_TELE, CADRES_FETE, CHECK_TELE, CORNER_TELE, COUPE_TELE, PAUSE_TELE, PLAN2, creerCameraTele, duelPresDuBut, majCameraTele, poserFoyer, quiSuivre, secondPlan, tailleBallon } from './rendu/camera.js';
+import { ARBITRE_TELE, CADRES_FETE, CHECK_TELE, CORNER_TELE, COUPE_TELE, PAUSE_TELE, PLAN2, creerCameraTele, duelPresDuBut, majCameraTele, peutSePoser, poserFoyer, quiSuivre, secondPlan, tailleBallon } from './rendu/camera.js';
 import { creerTampon, enregistrer, lireTampon, lireQuelques, creerRalenti, armerRalenti, choisirPlans, suivreRalenti, lancerRalenti, simGelee, passerRalenti, avancerRalenti, dureeRalenti, viderTampon } from './rendu/ralenti.js';
 import { cameraPlan, fovPlan, retenirTir, decrireBut } from './rendu/ralenti-plans.js';
 import { creerOmbres, creerMarques, creerFilet } from './rendu/effets.js';
@@ -729,7 +729,7 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, equ
   // (lot C) panneau : ce que montre le panneau des touches, une entrée par équipe humaine : { e, appareil ('xbox' |
   // 'playstation' | 'clavier' | 'pouce'), phase ('attaque' | 'libre' | 'defense'), mod ('L1' | 'R1' | 'R2' | 'L2' | null),
   // numero (la manette, quand deux humains jouent) }
-  const etat = { terrain: hippodrome ? 'hippodrome' : 'salle', phase: 'attente', noirs: 0, blancs: 0, reste: duree, message: null, buteur: null, pause: false, manettes: false, ralenti: false, coupe: false, volet: 0, demo: false, qualite: mode, tactique: null, panneau: [], elan: [0, 0], fiche: null, enLigne: null, plus: null, annonce: null, buts: [], photos: 0, prets: [false, false] };
+  const etat = { terrain: hippodrome ? 'hippodrome' : 'salle', phase: 'attente', noirs: 0, blancs: 0, reste: duree, message: null, buteur: null, pause: false, manettes: false, ralenti: false, angle: 0, coupe: false, volet: 0, fete: 0, demo: false, qualite: mode, tactique: null, panneau: [], elan: [0, 0], fiche: null, enLigne: null, plus: null, annonce: null, buts: [], photos: 0, prets: [false, false] };
   let demo = false, demoDepuis = 0, demoDepuisS = null, demoClavier = 0, demoFin = 0, numTactique = 0, tBoucle = 0;
   // la fiche de fin : ce que chaque équipe a fait, compté par la vue sur les événements (la simulation n'en sait rien)
   const fait = { balle: [0, 0], frappes: [0, 0], reprises: [0, 0], arrets: [0, 0] };
@@ -763,6 +763,8 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, equ
   const entreeCam = { balle: { x: 0, y: 0, z: 0, vx: 0, vz: 0 }, celebre: null, zBut: null, large: false, fov: 60, aspect: 1, intro: true, duel: false, raccord: false };
   const w = new THREE.Vector3(), wNom = new THREE.Vector3();
   let nomTu = -9; // (25/12) quand (s) quelqu'un est passé devant le joueur dont on affiche le nom
+  const SOMMET = 0.29; // (de l'os de la tête au haut des cheveux, m)
+  const nomVu = { t: -9, vue: -1, leve: 0 }; // (25/12) sa dernière image, son plan, et de combien il est monté au-dessus des têtes de ceux qui le tiennent
   const qBalle = new THREE.Quaternion(), axeB = new THREE.Vector3();
   const bInterp = { x: 0, y: R, z: 0 }, choc = creerChoc();
   const trace = creerTrace(6); // (la course du ballon, pour les ralentis)
@@ -1442,26 +1444,7 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, equ
   const viseVu = [null, null], placeVue = (i) => vus[i].interp; // (celui à qui irait la passe de chaque équipe humaine)
   // (24/12) la fête : son second plan, choisi une fois ; le terrain où la caméra peut se poser, loin des filets
   const plan2 = { F: null, P: undefined, on: false };
-  /** La caméra de la fête peut-elle se poser en (x, z), à h m ? Dans le terrain, loin des filets, et personne d'autre que les siens entre elle et lui. */
-  function placeLibre(x, z, h) {
-    const M = m(), F = plan2.F;
-    if (Math.abs(x) > BX - 0.5 || Math.abs(z) > BZ - 1.1 || (Math.abs(x) < 2.9 && Math.abs(z) > LB - 1.2) || (h < 2 && barreDevant(x, z, F.fx, F.fz) < BARRE - 0.7)) return false;
-    const vx = F.fx - x, vz = F.fz - z, L = Math.hypot(vx, vz) || 1;
-    for (const o of M.joueurs) {
-      if (h > 3) { // (de haut, un adversaire juste sous l'objectif remplissait le bas de l'image)
-        const dx = o.p.x - x, dz = o.p.z - z, a = (dx * vx + dz * vz) / L;
-        if (o.e !== F.e && !o.absent && a > -0.4 && a < 2.4 && Math.abs(dx * vz - dz * vx) / L < 1.7) return false;
-        continue;
-      }
-      if (o.absent || o.i === F.j || F.copains?.some((C) => C.i === o.i && C.la)) continue;
-      // (là où il est, et là où son pas l'emmène pendant le plan : un battu qui rentre passait contre l'objectif)
-      for (let t = 0; t < 2.2; t += 0.7) {
-        const dx = o.p.x + o.v.x * t - x, dz = o.p.z + o.v.z * t - z, u = (dx * vx + dz * vz) / (L * L), e = Math.abs(dx * vz - dz * vx) / L;
-        if (u > -0.05 && u < 1 && e < 0.55 + 1.1 * Math.min(u, 0.6)) return false;
-      }
-    }
-    return true;
-  }
+  const placeLibre = (x, z, h) => peutSePoser(m(), plan2.F, x, z, h, miroir ? -1 : 1);
   const feteVue = { x: 0, z: 0, h: 1, haut: 1.8, fx: 0, fz: 0, t: 0, cote: 1, cadre: null };
 
   const horlogeTexte = (s) => { const t = Math.max(0, Math.ceil(s)); return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`; };
@@ -1576,6 +1559,10 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, equ
         }
       }
     }
+    // (25/12) où en est la télé, pour la page : 0, le plan large ; 1, le buteur ; 2, le second plan. Le mot BUT part quand elle va le chercher, sa
+    // carte quand elle change de plan : la mêlée se fête dans une image nue
+    const vueFete = ph === 'but' && fete ? (plan2.on ? 2 : 1) : 0;
+    if (etat.fete !== vueFete) { etat.fete = vueFete; signaler(); }
     if (check) {
       const s = miroir ? -1 : 1;
       feteVue.x = check.cx * s; feteVue.z = check.cz * s; feteVue.fx = check.x * s; feteVue.fz = check.z * s; feteVue.h = FINAL.h; feteVue.cote = check.cote;
@@ -1720,7 +1707,7 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, equ
   // (23/12) la transition de la télé : un volet (diffusion.tsx, Volet) entre dans l'image, la couvre au bout de VOLET s, et la coupe
   // se fait dessous : de la fête au ralenti, du ralenti (ou de la fête) au coup d'envoi, où chacun est déjà à sa place
   const VOLET = 0.34;
-  let voletT = 0, voletFait = null, voletPour = null;
+  let voletT = 0, voletFait = null, voletPour = null, voletFin = false; // (voletFin : celui de la fin de ce ralenti est passé)
   function sousLeVolet(fait = null) {
     if (voletT > 0) { voletFait ??= fait; return; }
     voletT = VOLET; voletFait = fait; etat.volet++; signaler();
@@ -1746,8 +1733,8 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, equ
     choisirPlans(RL, tampon, placesA, (c) => { const y = Math.tan(THREE.MathUtils.degToRad(fovRalenti(c)) / 2); return { x: y * (cw / ch), y }; }, impose);
     if (!lancerRalenti(RL, tampon)) return;
     ecrireImage(sauveR, 0);
-    planR = null; barriereVue = 0; pl.effacer?.(0, 0);
-    etat.ralenti = true; etat.message = null; signaler();
+    planR = null; voletFin = false; barriereVue = 0; pl.effacer?.(0, 0);
+    etat.ralenti = true; etat.angle = 0; etat.message = null; signaler();
     for (const o of [...objetsReperes, ...fleches]) o.visible = false;
   }
   function finirRalenti() {
@@ -1763,10 +1750,12 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, equ
   function lireRalenti(dtReel) {
     const o = avancerRalenti(RL, tampon, dtReel, sortieR);
     if (o.fini) { finirRalenti(); return; }
-    if (dureeRalenti(RL) - RL.lu < VOLET) sousLeVolet();
+    // (25/12) un seul : un but sur douze, il repassait aussitôt une seconde fois, le direct entrevu entre les deux
+    if (!voletFin && dureeRalenti(RL) - RL.lu < VOLET) { voletFin = true; sousLeVolet(); }
     lireTampon(tampon, o.t, imageR);
     poserImage(imageR, o.t);
     const premier = o.plan !== planR; planR = o.plan;
+    if (etat.angle !== RL.plan) { etat.angle = RL.plan; signaler(); } // (les cartes du duel s'en vont avec le premier angle : diffusion.tsx, Ralenti)
     for (const v of vus) v.perso.majTissu?.(premier ? 0 : dtReel * o.vitesse);
     // (15/12) le gros plan de la célébration : où est le buteur à cette image, et vers où il regarde (repère du jeu)
     const RB = RL.info.j != null ? vus[RL.info.j]?.perso.racine : null;
@@ -2147,8 +2136,8 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, equ
     /**
      * (15/12, Sabri : « quand on filme le mec, mettre son nom au-dessus […] avec leur niveau », dans les cinématiques
      * seulement) Les profils des deux camps (nom d'utilisateur, niveau, grade : tirés de la graine tant que l'app ne
-     * les donne pas) et, à chaque image, l'étiquette du buteur : remplit o { on, x, y (fractions de l'écran, au-dessus
-     * de sa tête), e (son équipe) } pendant la célébration, le ralenti du but, un plan de coupe et ceux de la fin, en plan rapproché ; on = false sinon.
+     * les donne pas) et, à chaque image, l'étiquette du buteur : remplit o { on, sec (elle part avec l'image, sans fondu), x, y (fractions de
+     * l'écran, le haut de sa tête), e (son équipe) } ; o.l, donné par la page : la moitié de sa largeur ; pendant la célébration, le ralenti du but, un plan de coupe et ceux de la fin, en plan rapproché ; on = false sinon.
      */
     profils,
     /** (17/12) les dix fiches des cartes (Noirs G D L R A, puis Blancs), place par place, et le portrait d'une fiche */
@@ -2162,21 +2151,38 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, equ
       const M = m(), T = finaleDe(M), P = T?.plan === 'check' ? T.paires[0] : null;
       const j = etat.ralenti ? RL.info?.j : M.phase === 'but' ? cam.buteur : coupeVue ? coupeVue.j : pauseVue?.plan === 'marche' ? pauseVue.a : P ? (P.b === placeDe(moi) ? P.b : P.a) : T?.plan === 'fete' ? M.fete?.j : null;
       const R0 = j != null ? vus[j]?.perso.racine : null;
-      o.on = false;
+      o.on = o.sec = false;
       if (!R0 || !R0.visible || ar.actif) return o;
-      // (25/12) le second angle d'un ralenti suit la balle : son nom est passé avec la frappe
-      if (etat.ralenti && RL.plan > 0) return o;
+      // (25/12) le second angle d'un ralenti suit la balle : son nom est passé avec la frappe. (sec : il part avec l'image, sans fondu)
+      if (etat.ralenti && RL.plan > 0) { o.sec = true; return o; }
       const tete = vus[j].perso.os?.head;
-      if (tete) { tete.getWorldPosition(w); w.y += 0.36; } else { R0.getWorldPosition(w); w.y += 2.05; }
+      if (tete) {
+        // (25/12) la roue, le salto, le retourné : la tête en bas, le nom se retrouvait sur son ventre ; il revient avec elle
+        const bas = vus[j].perso.os.hips.getWorldPosition(w).y - 0.1;
+        if (tete.getWorldPosition(w).y < bas) return o;
+        w.y += SOMMET;
+      } else { R0.getWorldPosition(w); w.y += 2; }
       const quand = performance.now() / 1000;
       if (nomAUnAutre(j, w)) nomTu = quand;
       // (22/12) seulement en plan rapproché : sur la caméra du match, juste après le but, le nom flottait au milieu de l'écran, sur
       // le mot BUT. Un corps de 1,8 m doit y tenir plus d'un quart de la hauteur
       const loin = w.distanceTo(camera.position) * Math.tan((camera.fov * Math.PI) / 360) * 2;
       if (loin > 1.8 / 0.26) return o;
+      const x0 = w.x, z0 = w.z;
       w.project(camera);
       if (w.z > 1 || Math.abs(w.x) > 1.05 || Math.abs(w.y) > 1.05 || quand - nomTu < 0.4) return o;
       o.on = true; o.x = (w.x + 1) / 2; o.y = (1 - w.y) / 2; o.e = M.joueurs[j].e; o.j = j;
+      // (25/12) ceux qui le tiennent, celui qui lui grimpe sur le dos : le nom passe au-dessus de leurs têtes, il couvrait un visage
+      const large = (o.l ?? 0.05) + 0.1 / (loin * camera.aspect);
+      let leve = 0;
+      for (let k = 0; k < vus.length; k++) {
+        const t = k !== j && vus[k].perso.racine.visible ? vus[k].perso.os?.head : null; if (!t) continue;
+        t.getWorldPosition(wNom); if (Math.hypot(wNom.x - x0, wNom.z - z0) > 1.1) continue;
+        wNom.y += SOMMET; wNom.project(camera);
+        if (Math.abs((wNom.x + 1) / 2 - o.x) < large) leve = Math.max(leve, o.y - (1 - wNom.y) / 2);
+      }
+      nomVu.leve = quand - nomVu.t > 0.3 || nomVu.vue !== etat.fete ? leve : nomVu.leve + (leve - nomVu.leve) * (1 - Math.exp((nomVu.t - quand) / 0.12));
+      nomVu.t = quand; nomVu.vue = etat.fete; o.y -= nomVu.leve;
       return o;
     },
     /** (14/12) la mini-carte : remplit o (x, z de chaque joueur dans le repère du jeu, son équipe, le joueur tenu, la balle) */

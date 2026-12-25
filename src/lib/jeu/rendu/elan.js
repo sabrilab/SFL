@@ -21,6 +21,7 @@ import { CORPS } from '../sim/constantes.js';
 const DEG = Math.PI / 180, G = 9.81;
 const clamp = (x, a, b) => (x < a ? a : x > b ? b : x);
 const part = (x, a, b) => clamp((x - a) / (b - a), 0, 1);
+const lisse = (x) => x * x * (3 - 2 * x);
 const ecartCap = (a) => { let d = a; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI; return d; };
 
 /** Les parts de l'angle d'équilibre que prend le corps, et ce que prennent les genoux et les bras. */
@@ -36,24 +37,25 @@ export const PENTES = {
   // (25/12, à côté de FC Mobile : « assis ») la simulation donne 9 m/s² au moindre pas : il s'asseyait de 7 cm pour s'arrêter de marcher, et
   // partait couché, genoux hauts, pour se décaler d'un mètre. Sous 0,8 m/s, on n'y met que `lent` de la pente et rien des genoux ; tout, à 3,4
   force: [0.8, 3.4], lent: 0.4,
+  virage: [1.4, 6], // (26/12) … et pour s'asseoir dans un virage : au trot, on tourne debout
 };
 /** De 0 (il marche) à 1 (il court) : ce que demande de force l'allure v (m/s), celle qu'il quitte ou celle qu'il veut. */
-export const forceAllure = (v) => { const x = part(v, PENTES.force[0], PENTES.force[1]); return x * x * (3 - 2 * x); };
+export const forceAllure = (v) => lisse(part(v, PENTES.force[0], PENTES.force[1]));
 
 /**
  * Les cibles du corps. al (vers l'avant), at (vers sa gauche) : m/s² ; start : la part du cycle de départ, qui porte déjà sa
  * propre pente (rendu/animateur.js) ; lance : de 0 (il part de l'arrêt) à 1 (il courait déjà). Écrit out : bascule (+ en avant), roule (+ vers sa droite), dos (le buste sur le bassin),
  * redresse (de combien relever la capture du départ), assis (m), gauche et droite (les bras).
- * (25/12) vite, de 0 à 1 : ce que son allure demande de force (forceAllure).
+ * (25/12) vite, de 0 à 1 : ce que son allure demande de force (forceAllure) ; v (m/s) : cette allure.
  */
-export function elanCorps(al, at, start, lance, out, vite = 1) {
+export function elanCorps(al, at, start, lance, out, vite = 1, v = 9) {
   const P = PENTES, av = al > 0 ? Math.atan(al / G) : 0, ar = al < 0 ? Math.atan(-al / G) : 0, lat = Math.atan(Math.abs(at) / G);
   const re = lance * Math.atan(Math.max(0, al - P.relance.seuil) / G) * (1 - start);
   out.bascule = av * P.pousse * (1 - start) + re * P.relance.corps - ar * P.frein;
   out.roule = -Math.sign(at) * lat * P.coupe;
   out.dos = av * P.dosPousse * (1 - start) + re * P.relance.dos + ar * P.dosFrein;
   out.redresse = start * Math.max(0, P.depart - P.course - P.engage * av);
-  out.assis = Math.max(P.assisCoupe * part(Math.abs(at), 4, 15), P.assisFrein * part(-al, 4, 14), P.assisDepart * part(al, 3, 9)) * vite;
+  out.assis = Math.max(P.assisCoupe * part(Math.abs(at), 4, 15) * lisse(part(v, P.virage[0], P.virage[1])), P.assisFrein * part(-al, 4, 14) * vite, P.assisDepart * part(al, 3, 9) * vite);
   const f = P.brasFrein * part(-al, 3, 13) * vite, d = P.lent + (1 - P.lent) * vite;
   out.bascule *= d; out.roule *= d; out.dos *= d;
   out.gauche = P.brasCoupe * part(-at, 2, 13) + f; out.droite = P.brasCoupe * part(at, 2, 13) + f;

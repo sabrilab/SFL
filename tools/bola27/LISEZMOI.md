@@ -693,7 +693,7 @@ bien fait, au bon moment », « tu m'avais dit sombrero, j'ai jamais vu comment 
   brusques sans raison, 6 par minute (16 avant). Demi-tour en plein sprint, balle au pied : gardée 24 fois sur 24, comme avant. Pied qui passe l'axe
   du corps de plus de 22 cm : 9 % des touches (17 avant), virage à 90° en 0,60 s comme avant. Tacle glissé de face : la balle 40 fois sur 40 (30 avant). Contrôle en l'air où la balle
   passe à travers le corps : 6 sur 301 (43 sur 210 avant).
-- Empreinte de la graine 7 : `3cebe793` (`420c2fa7` avant qu'une intention vide efface aussi l'allure et le cap imposés, `b266ef6a` avant que chacun garde son élan quand le jeu s'arrête, `c42e19e8` avant la touche et la sortie de but où chacun est à sa place, `8ed03be7` avant que les gardiens soient dans leur but à la coupe d'un coup franc, `290fb659` avant le corner où chacun est à sa place, `132c370d` avant la sortie des tacles et les joueurs qui se contournent du bon côté, `ba39c441` avant que les joueurs sans ballon gardent leur course, `e913a184` avant les ailiers près de la ligne, `918ec048` avant le gardien seul face à un tireur, `e23163ac` avant l'enroulée plus vive et le vrai piqué, `74b7c33e` avant le gardien de côté et son mur du 24/12 au soir, `c709cd46` avant les coups francs du 24/12 au soir, `860362fc` avant les défenseurs, `bde656f8` avant les fêtes de but).
+- Empreinte de la graine 7 : `fe93f942` (`3cebe793` avant que l'ordinateur voie venir celui qui le presse, `420c2fa7` avant qu'une intention vide efface aussi l'allure et le cap imposés, `b266ef6a` avant que chacun garde son élan quand le jeu s'arrête, `c42e19e8` avant la touche et la sortie de but où chacun est à sa place, `8ed03be7` avant que les gardiens soient dans leur but à la coupe d'un coup franc, `290fb659` avant le corner où chacun est à sa place, `132c370d` avant la sortie des tacles et les joueurs qui se contournent du bon côté, `ba39c441` avant que les joueurs sans ballon gardent leur course, `e913a184` avant les ailiers près de la ligne, `918ec048` avant le gardien seul face à un tireur, `e23163ac` avant l'enroulée plus vive et le vrai piqué, `74b7c33e` avant le gardien de côté et son mur du 24/12 au soir, `c709cd46` avant les coups francs du 24/12 au soir, `860362fc` avant les défenseurs, `bde656f8` avant les fêtes de but).
 
 ## Départs, freinages, changements d'appui, foulée (22/12/2026)
 
@@ -1614,6 +1614,33 @@ matchs de l'IA). Il est au dernier de l'équipe à avoir touché la balle (`m.aT
 comparaison avec « pas un nombre » est toujours fausse, donc jamais en défaut, et aucune scène ne battait un gardien en mouvement. Depuis : « Gardien : chacun de ses gestes posé
 jusqu'au bout » et « Chaque os de chaque corps est un nombre » (`jeu-banc-gestes.ts --gardien`), et le match se répare seul (`match.js` `perdu`, `refaire` : un corps cassé
 est refait debout, son maillot aussi, à l'image d'après). Dans un contrôle, écrire `!(d <= seuil)`, jamais `d > seuil`.
+
+### Un match entier à côté de FC Mobile (25/12/2026, la nuit)
+
+Des matchs entiers au format téléphone, joués au pouce, regardés image par image à côté d'un match de FC Mobile. Ce qui restait en dessous :
+
+- **L'ordinateur attendait qu'on lui prenne la balle.** Il finissait son contrôle, levait la tête, armait sa passe ; un pouce qui lui courait dessus arrivait avant : au coup
+  d'envoi, 26 balles perdues sur 40 en moins de quatre secondes. Il voit maintenant venir (`venir`, `sim/vision.js` : le temps qu'il lui reste avant que l'autre soit sur lui) et joue
+  avant (`PRESSE`, `sim/ia.js`) : de première quand elle lui arrive avec quelqu'un (`dePremiere`), dès que son contrôle l'a prise (`enchainer`, `j.file.ia`), ou il emmène la balle de
+  côté, le corps entre les deux, si personne n'est libre (`esquiver`). 1 sur 40. Une équipe plus faible (`m.force`) le voit venir plus tard, une plus forte plus tôt. Entre deux équipes de
+  l'ordinateur : moitié plus de passes (83 par match, 88 % réussies, 84 avant), autant de buts, un tiers de sorties en moins. Trop de jeu en une touche étouffait les dribbles :
+  `une`, `deux` et `passer` sont réglés là-dessus.
+- **Les battus laissent la place** (`PLACE`, `laisserPlace`, `sEcarter`, `sim/fete.js`) : un but sur quatre, l'un d'eux restait dans les jambes du buteur, ou collé derrière lui dans l'image,
+  ses bras levés comme des cornes. Ils sortent de sa course, de l'endroit où il fête et de ce qu'on voit juste derrière lui.
+- **Le second plan de la fête** : le plan de loin (`PLAN2.loin`, `rendu/camera.js`) ne trouvait presque jamais sa place, et filmait des dos. Trois angles, un de chaque côté, et la tribune de la
+  télé quand le terrain est encombré ; il se tourne vers les visages. `peutSePoser` : la caméra peut-elle se poser là.
+- **Après une occasion manquée** (`RATE`, `reagir`, `sim/coupe.js` ; `aCa`, `visage`, `merci`, `rendu/gestuelle.js`) : « à ça près », le visage dans les mains, le pouce levé vers celui qui l'a servi.
+  Jamais une des deux dernières du match.
+- **L'habillage du but.** Le volet « BOLA 27 » qui ferme le ralenti repassait aussitôt une seconde fois, un but sur douze : `avancerRalenti` jetait le reste d'image entre deux angles, la
+  lecture durait une image de trop. Le mot BUT part avec le plan large, la carte du buteur avec le premier plan de la fête (`etat.fete`), celles du duel avec le premier angle du ralenti
+  (`etat.angle`) : ils couvraient des visages. Le nom du joueur filmé reste entier en haut de l'image, passe au-dessus de ceux qui le tiennent, et s'efface quand il a la tête en bas.
+- **Repartir en trottinant** : la capture du départ, celle d'un sprinteur, se jouait en entier au moindre trot. Le bassin quinze centimètres trop bas, les mains encore sur les hanches. Elle se
+  dose sur l'allure qu'il veut (`DEPART`, `departDe`, `rendu/animateur.js`), on ne s'assied dans un virage qu'en courant (`PENTES.virage`, `rendu/elan.js`), et les gestes de l'attente tombent dès
+  qu'il veut courir (`court`, `rendu/vie.js`).
+- **Le petit trot** (`TROT`, `rendu/demarche.js`), ce qu'on voit le plus dans un match : le talon remontait sous la fesse à 9 km/h comme à 16. Calé sur 28 coureurs mesurés (Fukuchi, Fukuchi et Duarte,
+  *A public dataset of running biomechanics*, PeerJ, 2017) : genou plié au plus de 94° à 2,5 m/s, 109° à 3,5, 119° à 4,5.
+- **Bancs** : « L'engagement sous pression » (`jeu-banc-passes.ts` ; seul : `BANC_ENGAGEMENT=40`), « Les battus laissent la place » et « Le second plan » (`jeu-banc-fetes.ts --partie=jeu`),
+  « Ralenti : il finit à son compte » (`jeu-banc.ts --partie=reste`), « Le genou suit la vitesse » et « Repartir en trottinant » (`jeu-banc-corps.ts`).
 
 ## Le jeu sur les téléphones modestes, et à deux en réseau (25/12/2026)
 

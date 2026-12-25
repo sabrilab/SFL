@@ -19,14 +19,20 @@
 import { butDe } from '../sim/constantes.js';
 
 const VIES = new WeakMap(), LOIN = -99;
-/** Combien de temps chaque geste reste (s), et jusqu'à quelle vitesse on le garde (m/s) ; fin : plié en deux, il se redresse dès qu'il repart (25/12 : il trottinait, les mains sur les genoux). */
+/**
+ * Combien de temps chaque geste reste (s), et jusqu'à quelle vitesse on le garde (m/s) ; fin : plié en deux, il se redresse dès qu'il repart
+ * (25/12 : il trottinait, les mains sur les genoux) ; debout (26/12) : un geste d'arrêt, il le lâche dès qu'il veut courir (il repartait en
+ * courant, les mains sur les hanches, pendant près d'une seconde).
+ */
 const GESTES = {
   signe: { d: 6, v: 8 }, appel: { d: 1.25, v: 8 }, appelDevant: { d: 1.1, v: 8 }, pardon: { d: 1, v: 6.6 }, applaudit: { d: 1.3, v: 4.6 },
-  tete: { d: 2.8, v: 4.4 }, depit: { d: 2.4, v: 4.4 }, cielRate: { d: 1.7, v: 4.4 },
-  uneHanche: { d: 4.2, v: 2.4 }, nuque: { d: 2.6, v: 2.4 }, secoueBras: { d: 1.9, v: 2.4 }, chaussette: { d: 2.05, v: 0.5, fin: 0.5 }, joue: { d: 1.12, v: 3.4 },
-  hanches: { d: 4, v: 2.4 }, souffle: { d: 5, v: 2.4 }, genouxMains: { d: 3.4, v: 0.35, fin: 0.5 }, front: { d: 1.35, v: 1.5 }, montre: { d: 1.5, v: 4 }, allez: { d: 1.15, v: 4 },
+  tete: { d: 2.8, v: 4.4 }, depit: { d: 2.4, v: 4.4 }, cielRate: { d: 1.7, v: 4.4 }, aCa: { d: 1.95, v: 4.4 }, visage: { d: 2.15, v: 4.4 },
+  uneHanche: { d: 4.2, v: 1.9, debout: true }, nuque: { d: 2.6, v: 1.9, debout: true }, secoueBras: { d: 1.9, v: 1.9, debout: true }, chaussette: { d: 2.05, v: 0.5, fin: 0.5 }, joue: { d: 1.12, v: 3.4 },
+  hanches: { d: 4, v: 1.9, debout: true }, souffle: { d: 5, v: 1.9, debout: true }, genouxMains: { d: 3.4, v: 0.35, fin: 0.5 }, front: { d: 1.35, v: 1.5 }, montre: { d: 1.5, v: 4 }, allez: { d: 1.15, v: 4 },
 };
-const RATE = ['tete', 'cielRate', 'depit', 'tete', 'cielRate'];
+/** Il veut courir (plus de 2,6 m/s) : ce que son intention demande, avant même d'y être. */
+const court = (j) => { const it = j.int; return !!it && !!(it.dx || it.dz) && (it.v > 0 ? it.v : 5 * it.allure + 2.8 * it.sprint) > 2.6; };
+const RATE = ['tete', 'aCa', 'cielRate', 'visage', 'depit'];
 /** Le jeu arrêté, puis loin du jeu : ce que valent ces gestes, avant les goûts de chacun ; et ce que la fatigue y ajoute. */
 const PAUSE = { souffle: 1, uneHanche: 1, montre: 1.1, secoueBras: 0.8, front: 0.7, allez: 0.8, chaussette: 0.7, nuque: 0.5, joue: 0.5, hanches: 0.4, genouxMains: 0.2 };
 const LOIN_DU_JEU = { uneHanche: 1, souffle: 0.6, secoueBras: 0.6, nuque: 0.6, joue: 0.6, front: 0.5, chaussette: 0.5, montre: 0.35 };
@@ -144,9 +150,9 @@ function observer(M, V) {
     const q = V.j[j.i], s = Math.hypot(j.v.x, j.v.z), db = dist(j.p, b.p), pres = !mort && (p === j || b.recepteur === j.i || db < 3.2);
     if (q.attend && M.t >= q.des) {
       const G = GESTES[q.attend];
-      if (!pres && s < G.v && j.mode === 'loco' && !j.gardien && !j.humeur) { q.nom = q.dernier = q.attend; q.t0 = M.t; q.fin = M.t + G.d; q.c = q.c1; q.attend = null; q.puis = Math.max(q.puis, q.fin + 0.8 + 2 * de(V)); } else if (M.t - q.des > 0.9) q.attend = null;
+      if (!pres && s < G.v && !(G.debout && court(j)) && j.mode === 'loco' && !j.gardien && !j.humeur) { q.nom = q.dernier = q.attend; q.t0 = M.t; q.fin = M.t + G.d; q.c = q.c1; q.attend = null; q.puis = Math.max(q.puis, q.fin + 0.8 + 2 * de(V)); } else if (M.t - q.des > 0.9) q.attend = null;
     }
-    if (q.nom && (M.t > q.fin || pres || s > (GESTES[q.nom].fin ?? GESTES[q.nom].v + 1) || (!mort && GESTES[q.nom].d > 3 && M.t - q.t0 > 0.5 && db < 9))) q.nom = null;
+    if (q.nom && (M.t > q.fin || pres || s > (GESTES[q.nom].fin ?? GESTES[q.nom].v + 1) || (GESTES[q.nom].debout && court(j)) || (!mort && GESTES[q.nom].d > 3 && M.t - q.t0 > 0.5 && db < 9))) q.nom = null;
     regarder(M, V, j, q, p, db);
   }
 }

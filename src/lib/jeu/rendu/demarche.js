@@ -88,9 +88,17 @@ const MOYENNES = { pret: [0, 0], repos: [0, 0], marche: [1, -4], trot: [-12, -13
 //   de l'avant-bras il ralentit avant ; poignet (°) : ce qu'il plie avant d'être retenu, et au plus (poings)
 const COUREUR = { ouvre: 30, descente: [0.22, 0.72], plie: [94, 114], devant: [8, 27], dehors: 17, menton: 0.06, main: 0.17, retenu: 0.3, poignet: [10, 30] };
 
+// (26/12, à côté de FC Mobile) Le petit trot. Les captures du trot et de l'allure sont celles d'un homme qui court pour de bon : à 9 km/h, le
+// talon lui remontait déjà sous la fesse (123° de genou, la cheville au-dessus de l'autre genou), comme à 16. Mesuré sur 28 coureurs (Fukuchi,
+// Fukuchi et Duarte, PeerJ, 2017), le genou se plie au plus de 94° à 2,5 m/s, 109° à 3,5 et 119° à 4,5 ; la hanche, de 44, 53 et 60°. Un joueur
+// qui se replace trottine donc les pieds bas, les bras calmes, et tout remonte avec la vitesse.
+//   de, a (m/s) : où il commence, et où il a disparu ; genou, bras : ce qu'il retient de l'ampleur de la capture
+const TROT = { de: [1.5, 2.3], a: [2.2, 5], genou: 0.42, bras: 0.28 };
+const auTrot = (v) => lisse((v - TROT.de[0]) / (TROT.de[1] - TROT.de[0])) * (1 - lisse((v - TROT.a[0]) / (TROT.a[1] - TROT.a[0])));
+
 /**
  * Ce qui pose la démarche D sur un corps déjà posé par ses captures. maj(I) : I.k, la part de la course dans la pose (0 → 1) ; I.w, le
- * poids des allures ; I.s, la vitesse (m/s) ; I.phase, la foulée (0 : le pied gauche se pose) ; I.balle (0 → 1) ; I.las (0 → 1) ;
+ * poids des allures ; I.s, la vitesse (m/s) ; I.pousse, la part du départ (0 → 1) ; I.phase, la foulée (0 : le pied gauche se pose) ; I.balle (0 → 1) ; I.las (0 → 1) ;
  * I.amp ; I.t (s) ; I.dt ; I.saut. Les matrices du monde doivent être à jour ; rend de combien le bassin monte (m).
  */
 export function creerDemarche(perso, D) {
@@ -112,7 +120,7 @@ export function creerDemarche(perso, D) {
     if (k < 0.004) return 0;
     corps.matrixWorld.extractBasis(L, H, F); L.normalize(); H.normalize(); F.normalize();
     // en marchant, tout y est en plus petit ; à l'arrêt, il ne reste que sa façon de se tenir
-    const court = lisse((I.s - 1.2) / 1.9), va = lisse((I.s - 0.25) / 1.1), tenue = 0.4 + 0.6 * court, las = I.las ?? 0;
+    const court = lisse((I.s - 1.2) / 1.9), va = lisse((I.s - 0.25) / 1.1), tenue = 0.4 + 0.6 * court, las = I.las ?? 0, trot = auTrot(I.s) * (1 - (I.pousse ?? 0));
     // (une foulée n'est jamais la copie de la précédente : l'ampleur respire, sur cinq et trois secondes)
     const vie = 1 + 0.05 * Math.sin((TAU * I.t) / 5.3 + D.lent[0]) + 0.035 * Math.sin((TAU * I.t) / 3.1 + D.lent[1]);
     let mg = 0, md = 0, p = 0; for (const x in I.w) { const M = MOYENNES[x], w = I.w[x]; if (M && w > 0) { mg += w * M[0]; md += w * M[1]; p += w; } }
@@ -122,7 +130,7 @@ export function creerDemarche(perso, D) {
     const lance = lisse((I.s - 4.4) / 2); kPoings = court * k;
     for (const A of membres) {
       ici(A.ha, a); ici(A.av, b); ici(A.ma, c); u.copy(b).sub(a).normalize(); v.copy(c).sub(b).normalize();
-      const devant = Math.atan2(u.dot(F), -u.dot(H)), gain = (D.bras * (1 + A.sg * D.cote) * vie * (1 - 0.18 * las) - 1) * va;
+      const devant = Math.atan2(u.dot(F), -u.dot(H)), gain = (D.bras * (1 + A.sg * D.cote) * vie * (1 - 0.18 * las) * (1 - TROT.bras * trot) - 1) * va;
       const va0 = devant + borne(gain * (devant - (A.i ? md : mg) * DEG), -26 * DEG, 24 * DEG), monte = D.hausse * tenue * k * DEG;
       const plus = va0 + (retenu(va0, COUREUR.devant[0] * DEG, COUREUR.devant[1] * DEG) - va0) * lance - devant;
       if (A.ep && D.hausse) { qr.identity(); rot(F, A.sg * monte); tourner(A.ep); }
@@ -153,7 +161,7 @@ export function creerDemarche(perso, D) {
     if (kj > 0.004 || Math.abs(ouvre) > 1e-4) for (const J of membres) {
       if (!J.cu || !J.ti || !J.pi) continue;
       ici(J.cu, a); ici(J.ti, b); ici(J.pi, c); u.copy(b).sub(a).normalize(); v.copy(c).sub(b).normalize();
-      n.crossVectors(u, v); const s = n.length(), plie = Math.atan2(s, u.dot(v)), leve = Math.atan2(u.dot(F), -u.dot(H)), g = (D.genou - 1) * kj;
+      n.crossVectors(u, v); const s = n.length(), plie = Math.atan2(s, u.dot(v)), leve = Math.atan2(u.dot(F), -u.dot(H)), g = (D.genou * (1 - TROT.genou * trot) - 1) * kj;
       // (la cuisse monte plus tant que la jambe est repliée dessous ; passé 50°, la capture monte déjà assez, et la jambe qui se
       // tend pour se poser garde sa foulée : sans ces deux bornes, un sprinteur courait en donnant des coups de pied)
       const libre = lisse((plie - 35 * DEG) / (45 * DEG)) * (g > 0 ? 1 - lisse((leve - 50 * DEG) / (32 * DEG)) : 1);
