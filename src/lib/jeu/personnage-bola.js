@@ -177,7 +177,7 @@ function humeur(forme) {
  */
 export function airDePres(forme) {
   const h = humeur(forme), k = (h.sourire + 1) * 1.5, dents = Math.max(0, k - 2), sur = Math.max(0, 1 - k), m = (a, b, t) => a + (b - a) * t;
-  return { v: [0, m(m(0.27, 0.46, Math.min(1, k / 2)), 0.20, sur), 0.05 + 0.05 * dents, m(0.14, -0.30, sur) + 0.08 * h.front, 0.18 + 0.16 * h.arc, 0.05 + 0.07 * sur, m(0.18, 0.34, dents) + 0.06 * h.oeil, 0, 0], travers: [0.02 * h.biais, 0.05 * Math.sign(h.arc) + 0.08 * h.arc] };
+  return { v: [0, m(m(0.27, 0.46, Math.min(1, k / 2)), 0.20, sur), 0.05 + 0.05 * dents, m(0.14, -0.30, sur) + 0.08 * h.front, 0.18 + 0.16 * h.arc, 0.15 + 0.07 * sur, m(0.18, 0.34, dents) + 0.06 * h.oeil, 0, 0], travers: [0.02 * h.biais, 0.05 * Math.sign(h.arc) + 0.08 * h.arc] };
 }
 /**
  * (24/12, « les traits sont pas reconnus ») La justesse : une fois tous les traits posés, la bouche et le menton sont ramenés aux proportions
@@ -457,7 +457,7 @@ function athlete(p) {
   if (y > 0.93 && X < 0.32) { // le buste
     const b = 1 - lisse(X, 0.17, 0.32), k = (0.045 * g(y, 1.335, 0.095) - 0.065 * lisse(y, 0.93, 1.02) - (0.080 + 0.060 * g(y, 1.09, 0.100)) * lisse(1.27 - y, 0, 0.17)) * lisse(1.47 - y, 0, 0.05);
     p[0] = s * (X + Math.min(X, 0.17) * k * b); p[2] = -0.02 + (p[2] + 0.02) * (1 + (-0.11 * av * g(y, 1.27, 0.08) + 0.055 * ar * g(y, 1.32, 0.08) + (0.02 * av - 0.045 * ar) * g(y, 1.06, 0.08)) * b * lisse(y, 0.93, 0.99)); }
-  if (y > 1.36 && X > 0.12 && X < 0.34) p[1] += 0.017 * g(X, 0.215, 0.055) * lisse(y, 1.36, 1.44); // (le jury) l'épaule plus haute et plus ronde au deltoïde
+  if (y > 1.36 && X > 0.12 && X < 0.34) p[1] += 0.027 * g(X, 0.210, 0.058) * lisse(y, 1.36, 1.44); // (le jury) l'épaule plus haute et plus ronde au deltoïde
   if (y > 1.2 && X > 0.24) { // le bras : l'épaule et le biceps, l'avant-bras, le poignet
     const k = 1 - 0.05 * lisse(X, 0.36, 0.44) * lisse(0.72 - X, 0, 0.06) + 0.015 * g(X, 0.40, 0.05) + 0.035 * g(X, 0.462, 0.030) + 0.045 * g(X, 0.545, 0.060) + 0.050 * g(X, 0.650, 0.055) + 0.075 * g(X, 0.715, 0.050) - 0.015 * lisse(X, 0.735, 0.775); p[1] = 1.417 + (p[1] - 1.417) * k * (1 - (p[1] > 1.417 ? 0.22 : 0.06) * g(X, 0.712, 0.034)); p[2] = -0.037 + (p[2] + 0.037) * k * (1 - (p[2] > -0.037 ? 0.10 : 0.03) * g(X, 0.708, 0.026)); }
   if (y > 1.2 && X > 0.40 && X < 0.53) p[2] -= 0.0085 * g(X, 0.462, 0.020) * lisse(-0.037 - p[2], 0, 0.030); // la pointe du coude : plié, il ne finit plus en carré
