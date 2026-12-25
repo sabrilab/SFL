@@ -76,6 +76,8 @@ import { creerRegime } from './rendu/regime.js';
 import { frugal } from './rendu/frugal.js';
 import { creerPouce } from './pouce.js';
 import { creerAnimateur } from './rendu/animateur.js';
+import { CADENCE, creerCadence, demande, nouvelleImage, parMetre } from './rendu/cadence.js';
+import { frugal } from './rendu/frugal.js';
 import { demarcheDe } from './rendu/demarche.js';
 import { etatAnim } from './rendu/etat.js';
 import { creerMonde, demarrer as demarrerMonde, empreinte } from './sim/monde.js';
@@ -1212,6 +1214,22 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, equ
    * Sans ça, il y arrivait encore plié de sa course, le bassin dix-huit centimètres trop bas, et tous se redressaient ensemble sous nos yeux.
    */
   function seTenir(anim, e) { e.saut = false; for (let k = 0; k < 12; k++) anim.maj(e, 1 / 30); }
+  // (25/12) qui est posé à cette image, et qui un soixantième de seconde plus tard, une image sur deux (rendu/cadence.js)
+  const vuDe = { v: 0, geste: false, ppm: 0, dehors: false }, vD = new THREE.Vector3(), heures = new Float64Array(10), pasDe = (i) => heures[i];
+  function cadenceDe(M, i, j, I, dt, salon) {
+    const f = frugal.niveau, B = M.balle, b = B.p, u = B.v, pres = CADENCE.balle[f];
+    if ((M.humains[j.e] && M.controle[j.e] === j.i) || B.possesseur === j.i || B.recepteur === j.i || B.garde === j.i || (j.ct && M.t - j.ct.t < 0.3) || j.ep || j.bq) return 1;
+    if (!j.absent && (Math.hypot(b.x - I.x, b.z - I.z) < pres || Math.hypot(b.x + 0.12 * u.x - I.x, b.z + 0.12 * u.z - I.z) < pres)) return 1;
+    if (j.tient != null || (M.fete && M.butEquipe === j.e)) return 1; // (ils fêtent : chacun se cale sur les os des autres, rendu/fetes-duo.js)
+    for (const o of M.joueurs) if (o !== j && !o.absent && Math.abs(o.p.x - I.x) < 0.9 && Math.abs(o.p.z - I.z) < 0.9) return 1; // (deux corps qui se touchent restent à la même heure)
+    vuDe.v = Math.hypot(j.v.x, j.v.z); vuDe.geste = !!j.g || j.mode !== 'loco'; vuDe.dehors = !!j.absent; vuDe.ppm = 400;
+    if (salon) { if (i === placeDe(vitrine.equipe) || (vitrine.pote && i === placeDe(1 - vitrine.equipe))) return 1; vuDe.dehors = true; } // (à l'accueil : celui qu'on regarde, à chaque image)
+    else if (!vuDe.dehors && !ar.actif && !renderer.xr.isPresenting) {
+      vD.set(I.x, 0.9, I.z); versMondeJeu(vD, vD).applyMatrix4(camera.matrixWorldInverse); const P = camera.projectionMatrix.elements, z = -vD.z;
+      vuDe.ppm = parMetre(camera, z); vuDe.dehors = z < -1.5 || Math.abs(vD.x) * P[0] > z + 1.6 * P[0] || Math.abs(vD.y) * P[5] > z + 1.6 * P[5];
+    }
+    return demande(vuDe, dt);
+  }
   function poserTout(dt) {
     const M = m(), bc = boucleSim;
     const p = porteur(M);
@@ -1223,6 +1241,7 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, equ
     // (23/12) frappé, il s'écrase sur le pied et y reste un centième de seconde (rendu/ballon-choc.js)
     choc.retenir(E, tB, R * kBalle, bVue); bVue.y = Math.max(R + dyB, bVue.y);
     const salon = vitrineActive();
+    nouvelleImage(H);
     couches.maj(vus, M.joueurs); // (23/12) ceux qui sont au sol : les autres les enjambent (rendu/enjamber.js)
     for (let i = 0; i < vus.length; i++) {
       const v = vus[i], j = M.joueurs[i], I = v.interp;
@@ -1230,9 +1249,12 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, equ
       const saut = Math.hypot(I.x - v.prec.x, I.z - v.prec.z) > 0.8;
       v.prec.x = I.x; v.prec.z = I.z;
       sautes[i] = saut ? 1 : 0;
+      v.perso.racine.visible = !j.absent;
+      if (v.cadence?.perso !== v.perso) v.cadence = creerCadence(v.perso, v.os, i);
+      const h = heures[i] = v.cadence.prevoir(dt, saut || tousSautent ? 1 : cadenceDe(M, i, j, I, dt, salon), saut || tousSautent);
+      if (h < 0) continue; // (25/12) il garde sa pose, ou la moitié du chemin vers elle : v.cadence.montrer
       v.perso.racine.position.set(I.x, 0, I.z);
       v.perso.racine.rotation.y = I.cap;
-      v.perso.racine.visible = !j.absent;
       v.cache.saut = saut || tousSautent;
       const e = etatAnim(M, j, I, p, bVue, v.cache, R * kBalle, dyB);
       if (e.humeur) e.humeur.autre = e.humeur.i != null ? vus[e.humeur.i]?.perso ?? null : null; // (23/12) celui qu'il prend par l'épaule
@@ -1242,11 +1264,11 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, equ
       if (e.contreDos) e.contreDos.autre = vus[e.contreDos.i]?.perso ?? null;
       e.salon = salon; // (23/12) à l'accueil, il te sourit (rendu/visage.js)
       { const h = v.perso.os.hips.matrixWorld.elements; e.enjambe = couches.pour(i, h[12], h[14]); }
-      v.anim.maj(e, dt); if (v.cache.saut) seTenir(v.anim, e);
-      if (perdu(v, M.t)) { sautes[i] = 1; v.anim.maj(etatAnim(M, j, I, p, bVue, v.cache, R * kBalle, dyB), 0); }
+      v.anim.maj(e, h); if (v.cache.saut) seTenir(v.anim, e);
+      if (perdu(v, M.t)) { sautes[i] = 1; v.cadence.oublier(); v.anim.maj(etatAnim(M, j, I, p, bVue, v.cache, R * kBalle, dyB), 0); }
     }
-    mainsSurCorps.maj(vus, dt, sautent); // (23/12) la main de l'un se pose sur l'autre, elle n'y entre plus (rendu/corps-a-corps.js)
-    for (let i = 0; i < vus.length; i++) vus[i].perso.majTissu?.(sautent(i) ? 0 : dt); // (23/12) le maillot et le short suivent le corps, une fois ses os posés (personnage.js)
+    mainsSurCorps.maj(vus, dt, sautent, pasDe); // (23/12) la main de l'un se pose sur l'autre, elle n'y entre plus (rendu/corps-a-corps.js)
+    for (let i = 0; i < vus.length; i++) vus[i].cadence.montrer(dt, sautent(i)); // (23/12) le maillot et le short suivent le corps, une fois ses os posés (personnage.js)
     tousSautent = false;
     choc.caler(E, tB, R * kBalle, bVue, E ? vus[E.j]?.perso : null);
     bInterp.x = bVue.x; bInterp.y = Math.max(R, bVue.y - dyB); bInterp.z = bVue.z; bVue.y = bInterp.y + dyB;
