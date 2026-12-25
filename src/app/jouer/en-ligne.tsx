@@ -25,7 +25,7 @@ import { memeMatch, type Humain } from "./effectifs";
 type Terrain = "salle" | "hippodrome";
 export type MatchLigne = {
   enLigne: {
-    lancer: (o: { graine: number; equipe: number; retard: number; envoyer: (o: unknown) => void }) => void;
+    lancer: (o: { graine: number; equipe: number; retard: number; envoyer: (o: unknown, vite?: boolean) => void; liaison: () => string }) => void;
     recevoir: (o: unknown) => void;
     quitter: () => void;
   };
@@ -35,7 +35,8 @@ type Salon = {
   readonly etat: EtatSalon;
   code: string;
   role: "hote" | "invite";
-  envoyer: (o: unknown) => void;
+  envoyer: (o: unknown, vite?: boolean) => void;
+  readonly liaison: "direct" | "relais";
   surJeu: (o: Message) => void;
   abonner: (f: (e: EtatSalon) => void) => () => void;
   fermer: () => void;
@@ -78,6 +79,7 @@ export function useEnLigne({
   const [equipesRecues, setEquipesRecues] = useState<unknown>(null);
   const redemande = useRef(-1);
   const numero = useRef(0);
+  const panneauVu = useRef(true);
   const terrainVu = useRef(terrain);
   const equipesVues = useRef(equipes);
   useEffect(() => {
@@ -88,7 +90,7 @@ export function useEnLigne({
   function lancer(go: Go, equipe: number) {
     const m = match.current;
     if (!m) return false;
-    m.enLigne.lancer({ graine: go.graine, equipe, retard: go.retard, envoyer: (o) => salon.current?.envoyer(o) });
+    m.enLigne.lancer({ graine: go.graine, equipe, retard: go.retard, envoyer: (o, vite) => salon.current?.envoyer(o, vite), liaison: () => salon.current?.liaison ?? "relais" });
     setEnMatch(true);
     setOuvert(false);
     setMasqueFin(false);
@@ -136,7 +138,8 @@ export function useEnLigne({
     salon.current = s;
     let envoye = false;
     s.abonner((e) => {
-      setEtat(e);
+      // (25/12) l'aller-retour change à chaque seconde : panneau fermé, personne ne le lit, la page n'est pas redessinée pour lui
+      setEtat((a) => (a && !panneauVu.current && a.code === e.code && a.role === e.role && a.etat === e.etat && a.direct === e.direct ? a : e));
       if (e.etat === "connecte" && !envoye) {
         envoye = true;
         s.envoyer({ t: "avatar", a: lireAvatar(), nom });
@@ -180,11 +183,12 @@ export function useEnLigne({
     if (connecte && equipes) salon.current?.envoyer({ t: "equipes", l: equipes });
   }, [connecte, equipes]);
 
-  // l'hôte lance : la graine et le retard (selon l'aller-retour mesuré) partent chez l'invité
+  // l'hôte lance : la graine et le retard de départ (selon l'aller-retour mesuré) partent chez l'invité ; ensuite, chaque
+  // appareil règle le sien (25/12, reseau/synchro.js)
   function jouer() {
     const s = salon.current;
     if (!s || !terrain || !equipes) return;
-    const go: Go = { t: "go", n: ++numero.current, graine: 1 + Math.floor(Math.random() * 100000), terrain, retard: retardPour(s.etat.rtt ?? NaN), l: equipes };
+    const go: Go = { t: "go", n: ++numero.current, graine: 1 + Math.floor(Math.random() * 100000), terrain, retard: retardPour(s.etat.rtt ?? NaN, s.liaison === "direct"), l: equipes };
     goHote.current = go;
     setAttendLui(true);
     setMessage(null);
@@ -206,6 +210,9 @@ export function useEnLigne({
 
   // le panneau : ouvert à la demande, et de lui-même à la fin d'un match à deux (l'hôte relance, l'invité attend)
   const visible = ouvert || (enMatch && phase === "fin" && !masqueFin);
+  useEffect(() => {
+    panneauVu.current = visible;
+  }, [visible]);
   const cacher = () => {
     setOuvert(false);
     setMasqueFin(true);

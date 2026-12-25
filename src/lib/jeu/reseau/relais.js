@@ -17,7 +17,9 @@ const CLE = 'sb_publishable_oZ4YpiQZFgtnu2jTz-mrtw_Dt133w86';
 
 /**
  * Ouvre le canal `sujet`. surMessage(objet) reçoit ce que l'autre appareil envoie ; surEtat('ouvert' | 'ferme') les
- * changements. Renvoie { envoyer(objet), fermer(), ouvert }. Se reconnecte seul si la connexion tombe.
+ * changements. Renvoie { envoyer(objet, perissable), fermer(), ouvert }. Se reconnecte seul si la connexion tombe.
+ * (25/12) perissable : il sera répété (les tours du match) ; canal fermé, il ne prend pas place dans la file, qui partirait d'un
+ * coup au retour (le relais coupe au-delà de cent messages par seconde, un envoyé et un reçu comptant pour deux).
  */
 export function ouvrirRelais(sujet, { surMessage = () => {}, surEtat = () => {} } = {}) {
   const topic = `realtime:bola27-${sujet}`;
@@ -45,8 +47,8 @@ export function ouvrirRelais(sujet, { surMessage = () => {}, surEtat = () => {} 
     ws.onerror = () => {};
   }
   function planifier() { if (fini) return; clearTimeout(relance); relance = setTimeout(connecter, Math.min(4000, 300 * 2 ** essais++)); }
-  function envoyer(o) {
-    if (!rejoint) { if (file.length < 200) file.push(o); return; }
+  function envoyer(o, perissable = false) {
+    if (!rejoint) { if (!perissable && file.length < 200) file.push(o); return; }
     brut({ topic, event: 'broadcast', payload: { type: 'broadcast', event: 'b', payload: o }, ref: null });
   }
   connecter();
