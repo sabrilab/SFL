@@ -25,6 +25,7 @@ const U = {
   uMX: v4(), uMY: v4(), uMZ: v4(), // les mêmes, dans le monde
   uER: v4(), uEG: v4(), uEB: v4(), // leur éclat (rouge, vert, bleu)
   uCiel: v3(), uRebond: v3(), uHaut: v4(), // la lumière d'en haut, celle du sol ; le haut vu de la caméra, et sa hauteur
+  uPixel: { value: 0 }, // ce qu'un pixel de l'image couvre à un mètre de la caméra (m) : ce qui est plus fin que lui ne se calcule pas (joueur-sculpte.js)
   uCapsules: { value: 10 }, // les capsules lues par le corps (0 : la qualité la plus légère)
 };
 
@@ -49,7 +50,19 @@ export const JOINTS = [
   ['rightupleg', 0.088], ['rightleg', 0.062], ['rightfoot', 0.044],
   ['hips', 0.125], ['spine2', 0.13], ['neck', 0.055], ['head', 0.108, 0.9],
 ];
+/** Les dix capsules : deux bras, deux jambes, le tronc, le cou et la tête (des articulations de JOINTS). */
 const PAIRES = [[0, 1], [1, 2], [3, 4], [4, 5], [6, 7], [7, 8], [9, 10], [10, 11], [12, 13], [14, 15]];
+/**
+ * (25/12, « les téléphones qui sont pas pro […] du lag ») À la distance du match, chaque pièce ne lit que les capsules qui lui font une ombre
+ * qu'on voit ; de près, toutes les dix. [combien de loin, puis les dix, la plus utile d'abord] (des places dans PAIRES).
+ */
+const ZONES = {
+  corps: [6, 8, 9, 0, 2, 4, 6, 1, 3, 5, 7],
+  maillot: [5, 0, 1, 2, 3, 9, 8, 4, 6, 5, 7], short: [5, 8, 4, 6, 1, 3, 0, 2, 9, 5, 7],
+  bas: [5, 8, 4, 5, 6, 7, 1, 3, 0, 2, 9], crampons: [3, 8, 5, 7, 4, 6, 0, 1, 2, 3, 9],
+  tete: [4, 9, 8, 0, 2, 1, 3, 4, 5, 6, 7], poils: [0, 0, 1, 2, 3, 8, 9, 4, 5, 6, 7],
+};
+ZONES.lunettes = ZONES.yeux = ZONES.poils;
 
 // Une capsule (A, B : les bouts, w leur rayon) devant le point p : ce qu'elle cache de chaque lampe et du ciel. Un point posé
 // sur le membre de la capsule n'est pas dans son ombre : on ne compte que ce qui passe à quelque distance.
@@ -74,24 +87,38 @@ uniform vec4 uMX, uMY, uMZ, uLW; varying vec4 vLampes;
 uniform int uCapsules;
 ${OCCULTER.replace('vec4 jX, jY, jZ;\nvoid versLampes', '#ifdef LAMPES_JEU\nvec4 jX, jY, jZ;\nvoid versLampes').replace('jZ *= i; }\n', 'jZ *= i; }\n#endif\n')}`;
 // (les seize articulations : les seize derniers texels de la texture d'os)
-const CORPS_GLSL = `
+const CORPS_GLSL = (Z) => `
 #ifdef USE_SKINNING
-vec4 articulation( int i ) { int t = textureSize( boneTexture, 0 ).x, k = t * t - ${JOINTS.length} + i; return texelFetch( boneTexture, ivec2( k % t, k / t ), 0 ); }
-const ivec2 PAIRES[ ${PAIRES.length} ] = ivec2[ ${PAIRES.length} ]( ${PAIRES.map((p) => `ivec2( ${p.join(', ')} )`).join(', ')} );
+vec4 articulation( int i, int t ) { int k = t * t - ${JOINTS.length} + i; return texelFetch( boneTexture, ivec2( k % t, k / t ), 0 ); }
+const ivec2 PAIRES[ ${PAIRES.length} ] = ivec2[ ${PAIRES.length} ]( ${Z.slice(1).map((k) => `ivec2( ${PAIRES[k].join(', ')} )`).join(', ')} );
+#endif`;
+// (25/12) les os d'un point : trois lit quatre matrices (seize lectures), puis en multiplie quatre entre elles pour tourner la normale. La plupart
+// des points n'ont qu'un os ou deux, et la normale se tourne en trois produits d'un vecteur : le même résultat
+const OS_LUS = `
+#ifdef USE_SKINNING
+  mat4 boneMatX = getBoneMatrix( skinIndex.x ), boneMatY = mat4( 0.0 ), boneMatZ = mat4( 0.0 ), boneMatW = mat4( 0.0 );
+  if ( skinWeight.y > 0.0 ) boneMatY = getBoneMatrix( skinIndex.y );
+  if ( skinWeight.z + skinWeight.w > 0.0 ) { boneMatZ = getBoneMatrix( skinIndex.z ); boneMatW = getBoneMatrix( skinIndex.w ); }
+#endif`;
+const NORMALE_OS = `
+#ifdef USE_SKINNING
+  { vec4 nO = bindMatrix * vec4( objectNormal, 0.0 ); nO.w = 0.0;
+    objectNormal = ( bindMatrixInverse * ( boneMatX * nO * skinWeight.x + boneMatY * nO * skinWeight.y + boneMatZ * nO * skinWeight.z + boneMatW * nO * skinWeight.w ) ).xyz; }
 #endif`;
 const DEBUT = `
 vCiel = 1.0 - aOcc;
 #ifdef LAMPES_JEU
 vLampes = vec4( 1.0 );
 #endif`;
-const APRES_OS = `
+const APRES_OS = (Z) => `
 #ifdef USE_SKINNING
-if ( uCapsules > 0 && articulation( 0 ).w > 0.0 ) {
+int tOs = textureSize( boneTexture, 0 ).x, nbC = uCapsules > 9 ? ${PAIRES.length} : uCapsules > 0 ? ${Z[0]} : 0;
+if ( nbC > 0 && articulation( 0, tOs ).w > 0.0 ) {
   vec3 nJ = normalize( mat3( modelMatrix ) * objectNormal );
   #ifdef LAMPES_JEU
   versLampes( skinned.xyz );
   #endif
-  for ( int i = 0; i < uCapsules; i ++ ) occulter( skinned.xyz, nJ, articulation( PAIRES[ i ].x ), articulation( PAIRES[ i ].y ) );
+  for ( int i = 0; i < nbC; i ++ ) occulter( skinned.xyz, nJ, articulation( PAIRES[ i ].x, tOs ), articulation( PAIRES[ i ].y, tOs ) );
 }
 #endif`;
 // (la tête, un maillage simple : sa propre boule fait l'ombre du menton sur le cou ; les épaules cachent le ciel par en bas)
@@ -129,13 +156,14 @@ const ECLAIRER = (G, peau) => `
   vec3 sol = ${G.SOL == null ? 'uRebond' : `mix( vec3( dot( uRebond, vec3( 0.2126, 0.7152, 0.0722 ) ) ), uRebond, ${nb(G.SOL)} )`};
   vec3 ambiant = mix( uCiel, sol * smoothstep( -0.04, 0.4, y ), 0.5 - 0.5 * haut ) * creux;
   // les reflets : GGX, les quatre lampes d'un coup ; puis l'arène, claire en haut, sombre au ras du sol
-  vec4 hx = lx + V.x, hy = ly + V.y, hz = lz + V.z, ih = inversesqrt( hx * hx + hy * hy + hz * hz ), nh = saturate( ( hx * N.x + hy * N.y + hz * N.z ) * ih ), lh = saturate( ( hx * lx + hy * ly + hz * lz ) * ih );
+  // (25/12 : la bissectrice h de la lampe et du regard ne se calcule plus : |l + v|² = 2 + 2 l·v, n·h = (n·l + n·v) / |l + v|, l·h = (1 + l·v) / |l + v|)
+  vec4 lv = lx * V.x + ly * V.y + lz * V.z, ih = inversesqrt( max( 2.0 + 2.0 * lv, vec4( 1e-6 ) ) ), nh = saturate( ( nl + dot( N, V ) ) * ih ), lh = saturate( ( 1.0 + lv ) * ih );
   float a = rug * rug, a2 = a * a; vec4 q = nh * nh * ( a2 - 1.0 ) + 1.00001;
   vec3 eclat = ${nb(G.F0)} * parLampe( force * saturate( nl ) * a2 / ( q * q * max( vec4( 0.1 ), lh * lh ) * ( a * 4.0 + 2.0 ) ) );
   float bord = 1.0 - nv, b2 = bord * bord, fr = ${nb(G.F0)} + ${nb(1 - G.F0)} * b2 * b2 * bord * ( 1.0 - 0.8 * rug );
   eclat += mix( uRebond, uCiel * 1.7, smoothstep( -0.3, 0.45, dot( reflect( - V, N ), uHaut.xyz ) ) ) * fr * vCiel * ${nb(G.REFLET)};
   ${G.DUVET ? `// le duvet : la lumière d'une lampe derrière lui accroche le bord
-  vec4 dos = saturate( - ( lx * V.x + ly * V.y + lz * V.z ) );
+  vec4 dos = saturate( - lv );
   eclat += parLampe( force * saturate( nl + 0.3 ) * ( 0.18 + dos ) ) * b2 * bord * ${nb(G.DUVET)} * mix( vec3( 0.42 ), diffuseColor.rgb, 0.5 );` : ''}
   reflectedLight.directDiffuse = diffuseColor.rgb * direct; reflectedLight.indirectDiffuse = diffuseColor.rgb * ambiant; reflectedLight.directSpecular = eclat;
 }
@@ -163,24 +191,25 @@ export const MORCEAUX = () => ({
 
 /**
  * Éclaire une matière (un MeshStandardMaterial) comme un `genre` (GENRES). tete : un morceau de la tête posée sur le corps
- * (le menton fait son ombre sur le cou). À appeler avant les autres onBeforeCompile : ils s'y ajoutent.
+ * (le menton fait son ombre sur le cou) ; zone : la pièce du corps (ZONES). À appeler avant les autres onBeforeCompile : ils s'y ajoutent.
  */
-export function eclairer(m, genre, { tete = false } = {}) {
-  const G = GENRES[genre]; if (!G || !m.isMeshStandardMaterial) return m;
+export function eclairer(m, genre, { tete = false, zone = 'corps' } = {}) {
+  const G = GENRES[genre], Z = ZONES[zone] ?? ZONES.corps; if (!G || !m.isMeshStandardMaterial) return m;
   const peau = genre === 'peau' ? 'toute' : genre === 'tissu' ? 'partie' : null;
   m.defines = { ...m.defines, LAMPES_JEU: 1 };
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, U);
     s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>${SOMMET}`)
-      .replace('#include <skinning_pars_vertex>', `#include <skinning_pars_vertex>${CORPS_GLSL}`)
+      .replace('#include <skinning_pars_vertex>', `#include <skinning_pars_vertex>${CORPS_GLSL(Z)}`)
+      .replace('#include <skinbase_vertex>', OS_LUS).replace('#include <skinnormal_vertex>', NORMALE_OS)
       .replace('#include <beginnormal_vertex>', `${DEBUT}\n#include <beginnormal_vertex>`)
-      .replace('#include <skinning_vertex>', `#include <skinning_vertex>${tete ? APRES_TETE : APRES_OS}`);
+      .replace('#include <skinning_vertex>', `#include <skinning_vertex>${tete ? APRES_TETE : APRES_OS(Z)}`);
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>${FRAGMENT}`)
       .replace('#include <lights_fragment_begin>', `${ECLAIRER(G, peau)}\n#include <lights_fragment_begin>`)
       .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>${APRES_THREE(genre)}\n#endif`);
     if (genre === 'peau' && PEAU_THREE) s.fragmentShader = s.fragmentShader.replace('#include <lights_physical_pars_fragment>', PEAU_THREE);
   };
-  m.customProgramCacheKey = () => `bola-lumiere-v2:${genre}:${tete ? 't' : ''}`;
+  m.customProgramCacheKey = () => `bola-lumiere-v3:${genre}:${tete ? 't' : ''}:${Z.join('')}`;
   m.onBeforeRender = avantRendu;
   m.needsUpdate = true;
   return m;
@@ -204,6 +233,7 @@ export function lumiereDe(scene) {
   }
   return L;
 }
+const vue = new THREE.Vector4();
 let scenePosee = null, vuePosee = null, imagePosee = -1;
 /** Pose la lumière de la scène, vue de la caméra (three l'appelle avant chaque dessin ; le compte n'est refait qu'à chaque rendu). */
 function avantRendu(renderer, scene, camera) {
@@ -216,10 +246,14 @@ function avantRendu(renderer, scene, camera) {
     U.uLX.value[c] = m[0] * x + m[4] * y + m[8] * z + m[12] * w; U.uLY.value[c] = m[1] * x + m[5] * y + m[9] * z + m[13] * w; U.uLZ.value[c] = m[2] * x + m[6] * y + m[10] * z + m[14] * w;
     U.uER.value[c] = e[0]; U.uEG.value[c] = e[1]; U.uEB.value[c] = e[2];
   }
+  U.uPixel.value = 2 / Math.max(1, camera.projectionMatrix.elements[5] * renderer.getCurrentViewport(vue).w);
   U.uCiel.value.fromArray(L.ciel); U.uRebond.value.fromArray(L.rebond); U.uHaut.value.set(m[4], m[5], m[6], camera.matrixWorld.elements[13]);
 }
-/** Combien de capsules un corps lit pour ses ombres propres (0 à 10) : la qualité. */
-export const reglerCapsules = (n) => { U.uCapsules.value = Math.max(0, Math.min(PAIRES.length, n | 0)); };
+/** Les capsules qu'un corps lit pour ses ombres propres : 10, toutes ; moins, celles de sa zone (ZONES) ; 0, aucune. La qualité. */
+let capsules = 10;
+export const reglerCapsules = (n) => { U.uCapsules.value = capsules = Math.max(0, Math.min(PAIRES.length, n | 0)); };
+/** (rendu/loin.js) La pièce qui va se dessiner est petite à l'image : au plus n capsules ; sans rien, retour au réglage. */
+export const capsulesAuPlus = (n = 10) => { U.uCapsules.value = Math.min(capsules, n); };
 
 // ── les articulations, à la fin de la texture d'os ──
 /** La texture d'os d'un squelette, avec la place des articulations au bout. */

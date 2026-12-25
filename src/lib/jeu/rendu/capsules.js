@@ -92,7 +92,8 @@ vec4 ombresAu( vec2 p ) { vec2 q = p / vec2( ${CARTE.x.toFixed(1)}, ${CARTE.z.to
  * ([ax, ay, az, ra, bx, by, bz, rb], les poteaux). Rend { uniforme, texture, maj(vus, balle, rayon), dessiner(), poserLampes, liberer }.
  */
 export function creerCapsules(renderer, { lampes, tan = 0.05, px = 1152, n = 10, sol = 0.02, fixes = [] }) {
-  const cible = new THREE.WebGLRenderTarget(px, Math.round((px * CARTE.z) / CARTE.x), { depthBuffer: false, magFilter: THREE.LinearFilter, minFilter: THREE.LinearFilter, generateMipmaps: false });
+  // (25/12 : une seule lampe, le soleil, tient dans le rouge : un octet par point au lieu de quatre, à effacer, peindre et relire à chaque image)
+  const cible = new THREE.WebGLRenderTarget(px, Math.round((px * CARTE.z) / CARTE.x), { format: lampes.length === 1 ? THREE.RedFormat : THREE.RGBAFormat, depthBuffer: false, magFilter: THREE.LinearFilter, minFilter: THREE.LinearFilter, generateMipmaps: false });
   cible.texture.name = 'ombres_capsules';
   const max = n * CORPS.length + 1 + fixes.length, A = new Float32Array(max * 4), B = new Float32Array(max * 4), nb = lampes.length;
   const geo = new THREE.InstancedBufferGeometry();
