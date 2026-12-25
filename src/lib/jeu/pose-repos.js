@@ -37,7 +37,7 @@ const FICHES = {
  */
 const CROISES = [
   { M: [0.108, -0.190, 0.222], d: [0.86, 0.36, -0.36], N: [0.36, 0.02, -0.93], coude: [-0.95, -0.25, 0.15] },
-  { M: [0.050, -0.245, 0.180], d: [0.88, 0.05, -0.48], N: [0.42, 0.10, -0.90], coude: [-0.95, -0.25, 0.15] },
+  { M: [0.045, -0.200, 0.120], d: [0.66, 0.70, -0.28], N: [0.40, -0.05, -0.91], coude: [-0.95, -0.25, 0.25] },
 ];
 const M = new THREE.Vector3(), O = new THREE.Vector3(), E = new THREE.Vector3(), d = new THREE.Vector3(), N = new THREE.Vector3(), qM = new THREE.Quaternion();
 function croiser(T, miroir) {

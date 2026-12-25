@@ -444,8 +444,8 @@ function tomber(p) {
   const X = Math.abs(p[0]), y = p[1], k = lisse(1.27 - y, 0, 0.16) * (1 - lisse(X, 0.19, 0.24)), creux = Math.exp(-(((y - 1.075) / 0.095) ** 2));
   p[0] *= 1 + k * (0.060 + 0.120 * creux) + 0.060 * lisse(1.10 - y, 0, 0.13) * (1 - lisse(X, 0.19, 0.24)); /* (le jury : le bas du maillot s'ouvre) */ p[2] = -0.02 + (p[2] + 0.02) * (1 + k * (0.055 + (p[2] > -0.02 ? 0.09 : 0.14) * creux));
   // (24/12, passe 12) la manche suit le bras : l'ourlet se resserre autour de lui, au lieu de s'évaser
-  if (y > 1.2) { const m = 0.17 * lisse(X, 0.225, 0.325), dehors = 0.20 * lisse(X, 0.195, 0.255) - 0.07 * lisse(X, 0.29, 0.34); p[1] = 1.417 + (y - 1.417) * (1 - (y < 1.417 ? m * 0.85 : dehors)); // (26/12, le jury : la manche faisait ballon) le dehors du bras aussi se resserre
-    p[2] = -0.037 + (p[2] + 0.037) * (p[2] > -0.037 ? 1 - 0.8 * m : 1 + 0.15 * m); } // (derrière, le triceps garde sa place)
+  if (y > 1.2) { const m = 0.17 * lisse(X, 0.225, 0.325), dehors = 0.27 * lisse(X, 0.175, 0.250) - 0.07 * lisse(X, 0.29, 0.34); p[1] = 1.417 + (y - 1.417) * (1 - (y < 1.417 ? m * 0.85 : dehors)); // (26/12, le jury : la manche faisait ballon) le dehors du bras aussi se resserre
+    p[2] = -0.037 + (p[2] + 0.037) * ((p[2] > -0.037 ? 1 - 0.8 * m : 1 + 0.15 * m) - 0.09 * lisse(X, 0.175, 0.235) * (1 - lisse(X, 0.27, 0.33))); } // (derrière, le triceps garde sa place)
 }
 /** (24/12, passe 12) Le short : chaque jambe se resserre un peu vers l'ourlet, autour de la cuisse. */
 function resserrer(p) {
