@@ -66,6 +66,7 @@ export function intentionVide(it = {}) {
   it.tenir = false; it.bref = false; it.puissance = null; it.viseX = null; it.viseAuto = false; it.stickHumain = 0;
   it.souple = false; // (23/12) mené par l'ordinateur : le poids du corps, CORPS.souple
   it.doux = false; // (23/12) sans hâte : il se lance et il freine en douceur (ALLURES)
+  it.colle = null; // (25/12) celui contre qui sa place le met (le marquage au corner) : il n'en fait pas le tour
   return it;
 }
 
@@ -1380,7 +1381,7 @@ export function contourner(m, j, it) {
   for (const o of m.joueurs) {
     // (15/12) un coéquipier devant soi se contourne aussi, et de plus loin (1,6 m) : on ne se rentre plus dedans
     // (23/12 : en garde, il ne fait pas le tour du porteur, il lui fait face ; mais un autre sur son chemin, si)
-    if (o.absent || o === j || o.mode === 'sol' || (it.contenir && o.i === m.balle.possesseur)) continue;
+    if (o.absent || o === j || o.mode === 'sol' || (it.contenir && o.i === m.balle.possesseur) || o.i === it.colle) continue;
     const ami = o.e === j.e, r0 = ami ? 1.6 : 1.1;
     const rx = o.p.x - j.p.x, rz = o.p.z - j.p.z, d = hypot(rx, rz);
     if (d > r0 || d < 1e-6) continue;

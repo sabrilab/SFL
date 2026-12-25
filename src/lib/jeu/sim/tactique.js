@@ -220,12 +220,13 @@ export function placePoste(m, e, poste, xB, aB, out = { x: 0, z: 0 }) {
  * rotations, sans hésitation). j.poste est le poste de chaque joueur de champ.
  */
 /**
- * (25/12) Une place se compte de là où sa course le mène dans une demi-seconde, pas de là où il est : celui qui sprinte vers l'avant garde un
+ * (25/12) Une place se compte de là où sa course le mène dans un quart de seconde, pas de là où il est : celui qui sprinte vers l'avant garde un
  * poste de devant. Avant, au moment où il dépassait le porteur, les postes tournaient, il plantait un pied pour redescendre, et un tour plus
- * tard on le renvoyait devant : un demi-tour sur quatre était regretté dans la seconde.
+ * tard on le renvoyait devant : un demi-tour sur quatre était regretté dans la seconde. (Une demi-seconde, et les dispositifs se ressemblaient : le
+ * 3-1 n'était plus qu'à 0,2 m du 1-2-1, contre 0,34 ; un quart, 0,32, et presque autant de courses gardées.)
  */
 const TOURNE = 1.4; // (s) une rotation tient au moins ce temps-là, à moins qu'elle ne soit bien plus courte
-const ELAN = 0.5, loin = (q, j) => hypot(q.x - j.p.x - j.v.x * ELAN, q.z - j.p.z - j.v.z * ELAN);
+const ELAN = 0.25, loin = (q, j) => hypot(q.x - j.p.x - j.v.x * ELAN, q.z - j.p.z - j.v.z * ELAN);
 export function postesAttaque(m, e, p) {
   const S = (m._postes ??= [{ t: -9, s: 0 }, { t: -9, s: 0 }])[e];
   const B = balleVue(m, e, p), s = coteBalle(m, e, B.x);
@@ -286,7 +287,7 @@ export function postesAttaque(m, e, p) {
   };
   essayer(0, 0);
   // (25/12 : une rotation à peine faite ne se défait pas pour quelques mètres)
-  if (curOk && cur < bc + 2.5 + 4 * clamp(1 - (m.t - (S.tour ?? -9)) / TOURNE, 0, 1)) return;
+  if (curOk && cur < bc + 2.5 + 2 * clamp(1 - (m.t - (S.tour ?? -9)) / TOURNE, 0, 1)) return;
   S.tour = m.t;
   for (let i = 0; i < n; i++) {
     const avant = autres[i].poste;

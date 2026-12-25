@@ -179,7 +179,11 @@ export function placerCorner(m, A, j) {
     return true;
   }
   if (Q.sur == null) { aller(j, it, Q.x, Q.z, 5.2); it.contenir = hypot(Q.x - j.p.x, Q.z - j.p.z) < 1.5; return true; }
-  marquer(j, m.joueurs[Q.sur], A.x, A.z, P);
+  const o = m.joueurs[Q.sur];
+  marquer(j, o, A.x, A.z, P);
+  // (25/12) il est déjà du bon côté de lui : il va droit à sa place, sans en faire le tour. Avant, l'attaquant qu'il devait coller comptait comme un
+  // obstacle : il tournait autour, repassait devant, et les deux se poussaient sur place jusqu'au centre
+  it.colle = (j.p.x - o.p.x) * (P.x - o.p.x) + (j.p.z - o.p.z) * (P.z - o.p.z) > 0 ? o.i : null;
   const d = hypot(P.x - j.p.x, P.z - j.p.z);
   aller(j, it, P.x, P.z, 6.2);
   it.contenir = d < 1.6 && hypot(j.v.x, j.v.z) < 3;

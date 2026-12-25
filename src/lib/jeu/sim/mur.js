@@ -165,7 +165,11 @@ function parLeTour(A, j, x, z) {
   const a = atan2(jx, jz), da = enrouler(atan2(tx, tz) - a), pas = Math.max(0.35, d > r ? acos(r / d) : 0);
   const sort = (c, tour) => { for (let k = 1; k <= 4; k++) { const q = a + (c * tour * k) / 4; if (Math.abs(A.x + sin(q) * r) > BX - 0.45 || Math.abs(A.z + cos(q) * r) > BZ - 0.45) return true; } return false; };
   let c = da < 0 ? -1 : 1, tour = Math.abs(da);
+  // (25/12) sa place est juste en face, de l'autre côté du rond : les deux chemins se valent, il garde celui qu'il a pris. Avant, il en changeait d'un pas à
+  // l'autre, et entre les deux il entrait tout droit dans les trois mètres
+  if (j._tourA === A && c !== j._tour && tour > 1.8) { c = -c; tour = TAU - tour; }
   if (sort(c, tour) && !sort(-c, TAU - tour)) { c = -c; tour = TAU - tour; }
+  j._tourA = A; j._tour = c;
   const k = a + c * Math.min(tour, pas);
   P.x = clamp(A.x + sin(k) * r, -BX + 0.45, BX - 0.45); P.z = clamp(A.z + cos(k) * r, -BZ + 0.45, BZ - 0.45);
   return P;

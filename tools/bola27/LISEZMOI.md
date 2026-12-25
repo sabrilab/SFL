@@ -679,7 +679,7 @@ bien fait, au bon moment », « tu m'avais dit sombrero, j'ai jamais vu comment 
   brusques sans raison, 6 par minute (16 avant). Demi-tour en plein sprint, balle au pied : gardée 24 fois sur 24, comme avant. Pied qui passe l'axe
   du corps de plus de 22 cm : 9 % des touches (17 avant), virage à 90° en 0,60 s comme avant. Tacle glissé de face : la balle 40 fois sur 40 (30 avant). Contrôle en l'air où la balle
   passe à travers le corps : 6 sur 301 (43 sur 210 avant).
-- Empreinte de la graine 7 : `ba39c441` (`e913a184` avant les ailiers près de la ligne, `918ec048` avant le gardien seul face à un tireur, `e23163ac` avant l'enroulée plus vive et le vrai piqué, `74b7c33e` avant le gardien de côté et son mur du 24/12 au soir, `c709cd46` avant les coups francs du 24/12 au soir, `860362fc` avant les défenseurs, `bde656f8` avant les fêtes de but).
+- Empreinte de la graine 7 : `132c370d` (`ba39c441` avant que les joueurs sans ballon gardent leur course, `e913a184` avant les ailiers près de la ligne, `918ec048` avant le gardien seul face à un tireur, `e23163ac` avant l'enroulée plus vive et le vrai piqué, `74b7c33e` avant le gardien de côté et son mur du 24/12 au soir, `c709cd46` avant les coups francs du 24/12 au soir, `860362fc` avant les défenseurs, `bde656f8` avant les fêtes de but).
 
 ## Départs, freinages, changements d'appui, foulée (22/12/2026)
 
@@ -1374,6 +1374,33 @@ million de triangles, le Stade BOLA de 141 à 114 appels et de 0,87 à 0,46 mill
 - **Le tissu** : `perso.majTissu?.(dt)`, appelé une fois les os posés, dans le match et dans la lecture du ralenti (dt nul : au repos).
 - **Après un but** : `rendu/camera.js` coupe sur le buteur au lieu d'y voler, depuis la pelouse (`ecartPelouse`), du côté où
   personne ne passe devant ; en largeur, il se tient au tiers droit, à côté du titre et de sa carte.
+
+## Le tour de ce qui ne faisait pas naturel (25/12/2026)
+
+Suite de « regarde un peu tout ce qui [n']est [pas] naturel dans le jeu » : trois matchs relus image par image, puis mesurés.
+
+- **Les demi-tours et les arrêts** (`rendu/elan.js` `PROFOND`, `profondeur`, `penche` ; `rendu/jambes.js` `PAS.loin`, `recentrer`) : la capture
+  emmenait le bassin à 50 cm du sol et le buste à 65°. Il descend maintenant selon sa vitesse, et le pied resté loin derrière se relève et revient
+  sous lui. Bassin au plus bas dans un demi-tour lancé : 0,49 → 0,71 m.
+- **Les gestes d'attente** (`rendu/vie.js`, `GESTES.fin`) : mains sur les genoux ou chaussette remontée, il se redresse dès 0,5 m/s.
+- **Le gardien au repos** (`rendu/gardien-corps.js`, `REPOS`) : debout sur une jambe, l'autre relâchée, il en change toutes les 5 à 9 s. **`planter`
+  (`rendu/membres.js`) attend la cheville, pas l'avant de la semelle** : ses pieds étaient dessinés 13 cm trop en avant, il avait l'air assis dans
+  le vide.
+- **Les mains à leur taille** : le corps sculpté a des mains à 0,86 (`TAILLE_MAIN`). Tout décalage du poignet à la paume ou aux doigts se multiplie
+  par `pose.tailleMain` (`gestuelle.js` `kM`, `duels.js`, `gardien-corps.js`, `animateur.js` `PAUME`, `arbitre.js`). Une carte qui change : refaire la
+  foule (`tools/bola27/foule/faire.mjs`) et la regarder.
+- **L'éclair de pelouse** (`rendu/pelouse.js`, `carreaux`) : un sol d'un seul tenant passait parfois devant les joueurs quand un coin sortait derrière la
+  caméra. Il est fait de carreaux de 2 m, comme les brins, le cadre d'ombre et les marques (`effets.js`).
+- **Les joueurs sans ballon gardent leur course** (`sim/ia.js`, `sim/tactique.js`, `sim/phases.js`) : une place se compte de là où sa course le mène
+  (`ELAN` 0,25 s, `VA` 0,35 s ; à 0,5 s, le 3-1 et le 2-2 ne se distinguaient plus), et non de là où il est ; une rotation à peine faite ne se défait pas pour quelques mètres (`TOURNE`) ; un rôle de
+  défenseur, un signal de presse, une presse à deux tiennent (`GARDE_ROLE`, `TIENT_DEUX`) ; il sort du rond de 7 m par le côté où il va
+  (`horsDuRond`) ; `appel` ne rend plus une vieille course quand aucune place ne convient. Places qui sautent et reviennent, par minute : 115 → 28.
+- **Une balle libre** (`chemin`, `rejoindreBalle`) : son vrai trajet, rebonds compris (`predire`), relu tous les dixièmes de seconde et refait seulement
+  quand elle s'en écarte ; il va au premier point où il arrive avant elle. Rejouées depuis le même instant, 73 balles libres : aucune prise plus tard, et
+  celles qui traînent plus de 0,3 s sont prises en 0,98 s au lieu de 1,23.
+- **Au corner** (`placerCorner`, `it.colle`) : celui qui est déjà du bon côté de son attaquant va droit à sa place, il n'en fait plus le tour ; tout le
+  monde regarde une seconde devant soi (`eviter(…, true)`). **Au coup franc**, celui dont la place est juste en face garde le côté qu'il a pris autour de
+  la balle (`parLeTour`), et personne ne recule en passant par elle (`pointRecul`).
 
 ## La tête du joueur de base (23/12)
 

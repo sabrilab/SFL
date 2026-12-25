@@ -1044,10 +1044,10 @@ function pasArret(m, entrees) {
           const rx = (it.dx ?? 0) + sx * 1.2, rz = (it.dz ?? 0) + sz * 1.2, RL = hypot(rx, rz) || 1;
           it.dx = rx / RL; it.dz = rz / RL; it.allure = Math.max(it.allure ?? 0, 0.8);
         }
-      } else if (A.genre === 'corner') { eviter(m, j, it); }
+      } else if (A.genre === 'corner') { eviter(m, j, it, it.contenir, true); } // (25/12 : ils se croisent en allant à leur place : regarder une seconde devant)
       continue;
     }
-    if (placerCorner(m, A, j)) { eviter(m, j, it); continue; }
+    if (placerCorner(m, A, j)) { eviter(m, j, it, it.contenir, true); continue; }
     if (placerAttaque(m, A, j)) continue;
     pasIA(m, j);
     j.int.action = null;
@@ -1126,6 +1126,9 @@ function pointRecul(m, j, bx, bz, dist) {
     if (!(Math.abs(x) < BX - 0.6 && Math.abs(z) < BZ - 0.6)) continue;
     // (le chemin du joueur à ce point : aucun autre corps à moins de 0,7 m)
     const ex = x - j.p.x, ez = z - j.p.z, E = ex * ex + ez * ez || 1;
+    // (25/12 : et jamais par la balle. Entouré, il choisissait le point libre d'en face et reculait en passant à un mètre d'elle)
+    const w = clamp(((bx - j.p.x) * ex + (bz - j.p.z) * ez) / E, 0, 1);
+    if (hypot(bx - j.p.x - ex * w, bz - j.p.z - ez * w) < Math.min(L, dist) - 0.4) continue;
     let marge = Infinity;
     for (const o of m.joueurs) {
       if (o === j || o.absent) continue;
