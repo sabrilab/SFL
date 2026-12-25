@@ -555,7 +555,7 @@ export async function creerHippodrome(renderer, options = {}) {
     const U = creerLumiere(), A = ambiance({ h: 14, couvert: 0.12 });
     A.soleil = A.disque = soleilDir.toArray(); A.couleur = SOLEIL; A.force = Math.PI; A.horizon = HORIZON.toArray(); appliquer(U, A); U.uBrume.value.set(70, 1000);
     majTemps.push((t) => { U.uT.value = t; });
-    const mat = eclairer(matiereArbres(U, "nord", { decoupe: Q.msaa > 0 }), U), E = essences("nord", Q.arbres >= 1).filter((e) => e.teintes[0] !== "#ffffff"), hauts = E.find((q) => q.haut);
+    const mat = eclairer(matiereArbres(U, "nord", { decoupe: Q.msaa > 0, saut: 1 }), U), E = essences("nord", Q.arbres >= 1).filter((e) => e.teintes[0] !== "#ffffff"), hauts = E.find((q) => q.haut);
     const M = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new THREE.Vector3(), c = new THREE.Color(), Y = new THREE.Vector3(0, 1, 0), listes = E.map(() => [[], []]);
     const TERNE = new THREE.Color(0x7a6a48); // (en décembre, les couleurs ont passé)
     for (const [x, z, e0] of garde) {
@@ -687,11 +687,12 @@ export async function creerHippodrome(renderer, options = {}) {
 
   // ---- l'environnement (les reflets des matières brillantes : ballon, maillots) : le ciel et l'herbe, une fois
   {
+    // (25/12 : 128 px par face, 7 Mo de moins. La matière la plus brillante d'ici a une rugosité de 0,2 : elle ne lit déjà que les faces de 16 px)
     const pm = new THREE.PMREMGenerator(renderer);
     const env = new THREE.Scene(); env.background = null;
     const ciel = dehors.getObjectByName("ciel").clone(); env.add(ciel);
     const sol = new THREE.Mesh(new THREE.CircleGeometry(300, 24).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x4f6234 })); sol.position.y = -1; env.add(sol);
-    scene.environment = pm.fromScene(env, 0.02, 0.5, 2000).texture; scene.environmentIntensity = 0.7; pm.dispose();
+    scene.environment = pm.fromScene(env, 0.02, 0.5, 2000, { size: 128 }).texture; scene.environmentIntensity = 0.7; pm.dispose();
   }
 
   // ---- l'image finale (rendu/image.js) : l'anticrénelage, le halo, la courbe de ton et l'étalonnage, en un passage

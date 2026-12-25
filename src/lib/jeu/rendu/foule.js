@@ -50,16 +50,17 @@ function charger() {
 /**
  * Les triangles d'une pièce à `ecart` mètres près, sur ses propres points, comme rendu/loin.js ; un os de travers y pèse cinq fois plus : si
  * peu de triangles, bras croisés ou mains sur les hanches, coupaient le coude de dix centimètres (mesuré sur neuf gestes : cinq au pire, et
- * dix-neuf points sur vingt à l'écart voulu).
+ * dix-neuf points sur vingt à l'écart voulu). De près (moins d'un centimètre), l'arrondi des formes pèse trois fois plus, et les points des
+ * yeux et des sourcils ne bougent pas : sinon l'œil perdait sa pupille à quatre mètres.
  */
-function reduire(S, g, ecart) {
+function reduire(S, g, ecart, visage = false) {
   const I = g.index.array; if (!S || !ecart) return I;
-  const { position: p, normal: N, aOs: o, aPoids: w, aTeinte: t, aOcc: a } = g.attributes, n = p.count, C = 11, V = new Float32Array(n * C), k = 1 / (S.getScale(p.array, 3) || 1);
+  const { position: p, normal: N, aZone: z, aOs: o, aPoids: w, aTeinte: t, aOcc: a } = g.attributes, n = p.count, pres = ecart < 0.01, f = pres ? 0.1 : 0.03, C = 11, V = new Float32Array(n * C), k = 1 / (S.getScale(p.array, 3) || 1);
   for (let i = 0; i < n; i++) {
     const d = i * C; for (let j = 0; j < 4; j++) { const q = w.getComponent(i, j), b = o.getComponent(i, j) + 1; V[d] += q * ((b * 0.8191725) % 1); V[d + 1] += q * ((b * 0.6710436) % 1); V[d + 2] += q * ((b * 0.5497004) % 1); V[d + 7 + j] = t.getComponent(i, j); }
     for (let j = 0; j < 3; j++) V[d + 3 + j] = N.getComponent(i, j); V[d + 6] = a.getX(i);
   }
-  return Uint16Array.from(S.simplifyWithAttributes(new Uint32Array(I), p.array, 3, V, C, [0.5, 0.5, 0.5, 0.03, 0.03, 0.03, 0.03, 0.008, 0.008, 0.008, 0.008].map((q) => q * k), null, 0, ecart, ['ErrorAbsolute', 'Prune'])[0]);
+  return Uint16Array.from(S.simplifyWithAttributes(new Uint32Array(I), p.array, 3, V, C, [0.5, 0.5, 0.5, f, f, f, 0.03, 0.008, 0.008, 0.008, 0.008].map((q) => q * k), pres && visage ? Uint8Array.from(z.array, (q) => +(q > 4)) : null, 0, ecart, ['ErrorAbsolute', 'Prune'])[0]);
 }
 
 /** La matière : celle du tissu des joueurs (rendu/lumiere.js), les os et les couleurs lus dans la ligne de chacun. */
@@ -105,7 +106,7 @@ export async function creerFoule(gens) {
   // ── le corps, une fois par niveau : les mêmes points, de moins en moins de triangles ; aLigne : ceux qu'il dessine ──
   const corps = (S ? NIVEAUX : [0]).map((ecart, k) => {
     const g = new THREE.InstancedBufferGeometry(); for (const [nom, a] of Object.entries(pieces.corps.attributes)) g.setAttribute(nom, a); // (la copie partage les points)
-    const qui = new THREE.InstancedBufferAttribute(new Float32Array(n), 1).setUsage(THREE.DynamicDrawUsage); g.setAttribute('aLigne', qui); g.setIndex(new THREE.BufferAttribute(reduire(S, pieces.corps, ecart), 1)); g.instanceCount = 0;
+    const qui = new THREE.InstancedBufferAttribute(new Float32Array(n), 1).setUsage(THREE.DynamicDrawUsage); g.setAttribute('aLigne', qui); g.setIndex(new THREE.BufferAttribute(reduire(S, pieces.corps, ecart, true), 1)); g.instanceCount = 0;
     return { g, qui, m: dessin(g, 'corps_' + k) };
   });
 

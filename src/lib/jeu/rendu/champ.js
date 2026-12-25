@@ -34,7 +34,7 @@ function dedans(B, k, plus = 0) {
 function repondre(o) { const s = new THREE.Sphere(new THREE.Vector3(), TOUJOURS); o.boundingSphere = s; o.frustumCulled = true; return s; }
 
 export function creerChamp(scene) {
-  const coupes = [], semis = [], loins = [], vue = new Float64Array(16);
+  const coupes = [], semis = [], loins = [], vue = new Float64Array(16); let etaitTout = null;
 
   /** Range les triangles d'un décor autour du terrain (x, z) ; la coupure de la ronde est derrière la caméra de la télé (z < 0). */
   function couper(o, quartiers = QUARTIERS) {
@@ -66,24 +66,25 @@ export function creerChamp(scene) {
 
   function trier(renderer, sc, camera) {
     M.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse); const e = M.elements;
-    let change = champ.tout !== trier.tout; for (let i = 0; i < 16; i++) if (vue[i] !== e[i]) { vue[i] = e[i]; change = true; } if (!change) return; trier.tout = champ.tout;
+    const tout = champ.tout || (renderer.shadowMap.enabled && renderer.shadowMap.needsUpdate); // (la carte d'ombre du décor se prend du soleil, pas de la caméra)
+    let change = tout !== etaitTout; for (let i = 0; i < 16; i++) if (vue[i] !== e[i]) { vue[i] = e[i]; change = true; } if (!change) return; etaitTout = tout;
     F.setFromProjectionMatrix(M, THREE.WebGLCoordinateSystem, camera.reversedDepth); F.planes.forEach(({ normal: v, constant: d }, i) => { P[i * 4] = v.x; P[i * 4 + 1] = v.y; P[i * 4 + 2] = v.z; P[i * 4 + 3] = d; });
     for (const { o, g, bornes, boites, boule } of coupes) {
       if (!o.visible) continue; let a = -1, b = 0;
-      if (champ.tout) { a = 0; b = bornes.length / 2 - 1; } else { const n = bornes.length / 2; for (let k = 0; k < n && a < 0; k++) if (dedans(boites, k * 6)) a = k; if (a >= 0) for (b = n - 1; b > a; b--) if (dedans(boites, b * 6)) break; }
+      if (tout) { a = 0; b = bornes.length / 2 - 1; } else { const n = bornes.length / 2; for (let k = 0; k < n && a < 0; k++) if (dedans(boites, k * 6)) a = k; if (a >= 0) for (b = n - 1; b > a; b--) if (dedans(boites, b * 6)) break; }
       if (a < 0) boule.radius = JAMAIS; else { boule.radius = TOUJOURS; g.setDrawRange(bornes[a * 2], bornes[b * 2 + 1] - bornes[a * 2]); }
     }
     for (const s of semis) {
       const { im, n, m, c, boites, la, boule } = s; if (!im.visible) continue;
-      let vus = 0, manque = false; for (let i = 0; i < n; i++) if (champ.tout || dedans(boites, i * 6)) { vus++; if (!la[i]) manque = true; }
+      let vus = 0, manque = false; for (let i = 0; i < n; i++) if (tout || dedans(boites, i * 6)) { vus++; if (!la[i]) manque = true; }
       boule.radius = vus ? TOUJOURS : JAMAIS; if (!vus || (!manque && im.count <= vus * 2 + 12)) continue;
       // (un peu plus large que l'image : la liste ne change pas à chaque pas de la caméra)
-      let k = 0; for (let i = 0; i < n; i++) if ((la[i] = champ.tout || dedans(boites, i * 6, 9) ? 1 : 0)) { im.instanceMatrix.array.set(m.subarray(i * 16, i * 16 + 16), k * 16); if (c) im.instanceColor.array.set(c.subarray(i * 3, i * 3 + 3), k * 3); k++; }
+      let k = 0; for (let i = 0; i < n; i++) if ((la[i] = tout || dedans(boites, i * 6, 9) ? 1 : 0)) { im.instanceMatrix.array.set(m.subarray(i * 16, i * 16 + 16), k * 16); if (c) im.instanceColor.array.set(c.subarray(i * 3, i * 3 + 3), k * 3); k++; }
       im.count = k; for (const [t, l] of [[im.instanceMatrix, 16], [im.instanceColor, 3]]) if (t) { t.clearUpdateRanges(); t.addUpdateRange(0, k * l); t.needsUpdate = true; }
     }
     if (loins.length) {
       // le plus haut que regarde l'image, à ses quatre coins (en part de la distance) : sous le pied de l'horizon, il n'y a que du sol
-      let plus = -Infinity; oeil.setFromMatrixPosition(camera.matrixWorld); if (camera.isOrthographicCamera || champ.tout) plus = Infinity;
+      let plus = -Infinity; oeil.setFromMatrixPosition(camera.matrixWorld); if (camera.isOrthographicCamera || tout) plus = Infinity;
       else for (let k = 0; k < 4; k++) { coin.set(k & 1 ? 1 : -1, k & 2 ? 1 : -1, 0.5).unproject(camera).sub(oeil); plus = Math.max(plus, coin.y / Math.max(1e-6, Math.hypot(coin.x, coin.z))); }
       for (const { rayon, boule } of loins) boule.radius = plus > -(oeil.y + 0.12) / Math.max(1, rayon - Math.hypot(oeil.x, oeil.z)) - 0.01 ? TOUJOURS : JAMAIS;
     }
