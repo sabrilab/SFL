@@ -101,6 +101,7 @@ export function creerCorpsACorps() {
   const suivre = (x, vers, dt, net, va = VA, revient = REVIENT) => { const k = net ? 1 : 1 - Math.exp(-dt * (vers.lengthSq() > x.lengthSq() ? va : revient)); x.lerp(vers, k); return x.lengthSq() > 1e-6; };
   const TT = new Float64Array(6), PA = V(), PB = V();
 
+  let fige = null;
   /** Tous ceux qui sont assez près l'un de l'autre, deux à deux. */
   function paires(vus, f) {
     for (let i = 0; i < vus.length; i++) {
@@ -109,7 +110,7 @@ export function creerCorpsACorps() {
       for (let j = i + 1; j < vus.length; j++) {
         if (!vus[j].perso.racine.visible) continue;
         const q = vus[j].perso.os.hips.matrixWorld.elements, x = p[12] - q[12], z = p[14] - q[14];
-        if (x * x + z * z <= PRES * PRES) f(vus[i], vus[j]);
+        if (x * x + z * z <= PRES * PRES && !(fige && fige(i) < 0 && fige(j) < 0)) f(vus[i], vus[j]);
       }
     }
   }
@@ -131,30 +132,32 @@ export function creerCorpsACorps() {
 
   /**
    * vus : [{ perso, … }], tous posés ; dt : s ; saute(i) : il vient d'être placé ailleurs (l'écart se prend net). Les os touchés sont à jour
-   * dans le monde au retour.
+   * dans le monde au retour. pas(i) : ce que ce corps a vu passer depuis sa dernière pose (s) ; négatif, il garde la sienne à cette image
+   * (25/12, rendu/cadence.js) : on ne le touche pas.
    */
-  function maj(vus, dt, saute = null) {
+  function maj(vus, dt, saute = null, pas = null) {
+    fige = pas;
     // les têtes d'abord : le dos plie, les bras le suivent
     tour++; paires(vus, tetes);
     for (let i = 0; i < vus.length; i++) {
-      const C = corps.get(vus[i].perso); if (!C) continue;
+      const C = corps.get(vus[i].perso), h = pas ? pas(i) : dt; if (!C || h < 0) continue;
       if (C.lu !== tour) C.teteV.set(0, 0, 0); else if (C.teteV.length() > CRANE.loin) C.teteV.setLength(CRANE.loin);
-      if (suivre(C.tete, C.teteV, dt, !!saute?.(i) || dt <= 0, CRANE.va, CRANE.revient)) plier(vus[i], C);
+      if (suivre(C.tete, C.teteV, h, !!saute?.(i) || h <= 0, CRANE.va, CRANE.revient)) plier(vus[i], C);
     }
     // puis les bras, sur ces corps-là
     tour++; paires(vus, (a, b) => { const A = lire(a), B = lire(b); contre(A, B); contre(B, A); });
     for (let i = 0; i < vus.length; i++) {
-      const { perso } = vus[i], C = corps.get(perso); if (!C) continue;
-      const la = C.lu === tour, net = !!saute?.(i) || dt <= 0;
+      const { perso } = vus[i], C = corps.get(perso), h = pas ? pas(i) : dt; if (!C || h < 0) continue;
+      const la = C.lu === tour, net = !!saute?.(i) || h <= 0;
       for (let c = 0; c < 2; c++) {
         const B = C.bras[c], ha = perso.os[`${COTES[c]}arm`], av = perso.os[`${COTES[c]}forearm`], ma = perso.os[`${COTES[c]}hand`];
         if (!la) { B.mainV.set(0, 0, 0); B.coudeV.set(0, 0, 0); }
-        if (suivre(B.coude, B.coudeV, dt, net)) {
+        if (suivre(B.coude, B.coudeV, h, net)) {
           // (le coude part de coude : tout le bras tourne à l'épaule)
           u.setFromMatrixPosition(av.matrixWorld).sub(d.setFromMatrixPosition(ha.matrixWorld)); axe.crossVectors(u, B.coude);
           const l = u.length(), f = axe.length(); if (f > 1e-6 && l > 1e-3) { tournerMonde(ha, axe.multiplyScalar(1 / f), Math.min(0.9, f / (l * l))); ha.updateMatrixWorld(true); }
         }
-        if (suivre(B.main, B.mainV, dt, net)) ik2(ha, av, ma, cible.setFromMatrixPosition(ma.matrixWorld).add(B.main));
+        if (suivre(B.main, B.mainV, h, net)) ik2(ha, av, ma, cible.setFromMatrixPosition(ma.matrixWorld).add(B.main));
       }
     }
   }

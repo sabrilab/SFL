@@ -42,6 +42,7 @@ import { boneKey } from '../library.js';
 import { GESTES } from '../sim/gestes-commandes.js';
 import { creerJambes } from './jambes.js';
 import { accelererOs } from './os.js';
+import { creerMelange } from './melange.js';
 import { creerPiedsFigure, creerCorpsFigure } from './figures.js';
 import { creerCorpsTir, styleTir } from './frappes.js';
 import { creerCorpsControle } from './controles.js';
@@ -78,13 +79,14 @@ const DEG = Math.PI / 180;
 
 // un ressort amorti critique (aucun dépassement, aucun tremblement), intégré par sous-pas de 1/120 s au plus : stable
 // quel que soit le temps d'une image (une image lente ne le fait jamais diverger)
+const VITESSE = {}; // (25/12 : le nom de la vitesse de chaque ressort, fait une fois)
 function ressort(etat, cle, cible, dt, w = 14) {
-  let x = etat[cle] ?? cible, v = etat[cle + 'V'] ?? 0;
+  const cleV = VITESSE[cle] ??= cle + 'V'; let x = etat[cle] ?? cible, v = etat[cleV] ?? 0;
   const k = w * w, c = 2 * w;
   const n = Math.min(30, Math.ceil(dt * 120));
   const h = n ? Math.min(dt, 0.25) / n : 0;
   for (let i = 0; i < n; i++) { v += (k * (cible - x) - c * v) * h; x += v * h; }
-  etat[cle] = x; etat[cle + 'V'] = v;
+  etat[cle] = x; etat[cleV] = v;
   return x;
 }
 
@@ -190,10 +192,13 @@ let numero = 0; // (chaque animateur a le sien : son décalage de respiration)
  */
 export function creerAnimateur(perso, { gardien = false, reduit = false, versMonde3, demarche = null, fiches = null } = {}) {
   const { actions, mixer, os, corps, racine } = perso;
-  accelererOs(corps);
+  const pose = accelererOs(corps, racine);
   const noms = LOCO.filter((n) => actions[n]);
   for (const n of Object.keys(actions)) { const a = actions[n]; a.stop(); a.enabled = true; a.setEffectiveTimeScale(0); a.setEffectiveWeight(0); }
-  for (const n of noms) actions[n].play();
+  // (25/12) le mélange des clips, le même que celui de three, d'un trait (melange.js) ; sinon, le sien
+  let melange = creerMelange(corps), libres = null;
+  const jouer = (a) => { a.play(); if (melange && !melange.ajouter(a)) melange = null; libres = null; };
+  for (const n of noms) jouer(actions[n]);
   const graphe = creerGraphe({ pas: true });
   // (21/12) les jambes d'un joueur de champ : des pas posés dans le monde, le pied à la balle (rendu/jambes.js)
   const jambes = creerJambes(perso);
@@ -223,7 +228,7 @@ export function creerAnimateur(perso, { gardien = false, reduit = false, versMon
     c.tracks = c.tracks.filter((t) => HAUT.test(boneKey(t.name.slice(0, t.name.lastIndexOf('.')))));
     THREE.AnimationUtils.makeClipAdditive(c, 0, c, 30);
     const a = mixer.clipAction(c);
-    a.blendMode = THREE.AdditiveAnimationBlendMode; a.enabled = true; a.play(); a.setEffectiveTimeScale(0); a.setEffectiveWeight(0);
+    a.blendMode = THREE.AdditiveAnimationBlendMode; a.enabled = true; jouer(a); a.setEffectiveTimeScale(0); a.setEffectiveWeight(0);
     coups[n] = a;
   }
   const etat = {};
@@ -355,7 +360,7 @@ export function creerAnimateur(perso, { gardien = false, reduit = false, versMon
         const a = actionLibre(clip.nom, prises);
         // (la même action qui sortait : elle reprend sa place, sans repartir de zéro)
         let c = couches.find((x) => x.a === a);
-        if (!c) { c = { a, nom: clip.nom, poids: 0, cible: 1, duree: d, t: clip.t, taux: 1, cat }; couches.push(c); a.play(); a.setEffectiveTimeScale(0); }
+        if (!c) { c = { a, nom: clip.nom, poids: 0, cible: 1, duree: d, t: clip.t, taux: 1, cat }; couches.push(c); jouer(a); a.setEffectiveTimeScale(0); }
         c.cible = 1; c.duree = d; c.cat = cat; c.t = clip.t;
         if (e.saut) { for (const x of couches) x.poids = x === c ? 1 : 0; }
         active = c;
@@ -550,6 +555,16 @@ export function creerAnimateur(perso, { gardien = false, reduit = false, versMon
         for (const b of cases.values()) for (const x of b) if (!vus.has(x[0])) { vus.add(x[0]); semelles[c].push(x[0]); }
       }
       if (!semelles[0].length || !semelles[1].length) chaussures = null;
+      // (25/12) chaque point, vu d'avance de chacun des os qui le portent : [poids, x, y, z, matrice de l'os]… ; il n'en faut que la hauteur
+      else for (let c = 0; c < 2; c++) semelles[c] = semelles[c].map((i) => {
+        const l = [];
+        for (let k = 0; k < 4; k++) {
+          const g = wt.getComponent(i, k), n = idx.getComponent(i, k); if (!g) continue;
+          THREE.Mesh.prototype.getVertexPosition.call(chaussures, i, va); va.applyMatrix4(chaussures.bindMatrix).applyMatrix4(chaussures.skeleton.boneInverses[n]);
+          l.push(g, va.x, va.y, va.z, chaussures.skeleton.bones[n].matrixWorld.elements);
+        }
+        return l;
+      });
     } else chaussures = null;
   }
   const vS = new THREE.Vector3();
@@ -564,7 +579,8 @@ export function creerAnimateur(perso, { gardien = false, reduit = false, versMon
     if (chaussures) {
       if (semV[c] === semVersion) return semC[c] + (corps.position.y - semY[c]);
       let lo = Infinity;
-      for (const i of semelles[c]) { chaussures.getVertexPosition(i, vS); vS.applyMatrix4(chaussures.matrixWorld); if (vS.y < lo) lo = vS.y; }
+      const S = semelles[c];
+      for (let n = 0; n < S.length; n++) { const l = S[n]; let y = 0; for (let k = 0; k < l.length; k += 5) { const m = l[k + 4]; y += l[k] * (m[1] * l[k + 1] + m[5] * l[k + 2] + m[9] * l[k + 3] + m[13]); } if (y < lo) lo = y; }
       semC[c] = lo; semV[c] = semVersion; semY[c] = corps.position.y;
       return lo;
     }
@@ -711,11 +727,18 @@ export function creerAnimateur(perso, { gardien = false, reduit = false, versMon
     const s = lo.s, G = e.geste;
     poserCoups(e, W);
     corps.position.set(0, 0, 0);
-    for (let i = 0; i < retouches.length; i++) retouches[i].quaternion.copy(posesMixer[i]);
-    if (hanchesMixer) os.hips.position.copy(hanchesMixer);
-    mixer.update(0);
-    for (let i = 0; i < retouches.length; i++) posesMixer[i].copy(retouches[i].quaternion);
-    if (hanchesMixer) hanchesMixer.copy(os.hips.position);
+    if (melange) {
+      // (les os qu'aucun clip ne tient, les doigts surtout, repartent de leur pose à eux)
+      libres ??= retouches.map((o, i) => i).filter((i) => !melange.tenus(retouches[i]));
+      for (let i = 0; i < libres.length; i++) retouches[libres[i]].quaternion.copy(posesMixer[libres[i]]);
+      melange.poser();
+    } else {
+      for (let i = 0; i < retouches.length; i++) retouches[i].quaternion.copy(posesMixer[i]);
+      if (hanchesMixer) os.hips.position.copy(hanchesMixer);
+      mixer.update(0);
+      for (let i = 0; i < retouches.length; i++) posesMixer[i].copy(retouches[i].quaternion);
+      if (hanchesMixer) hanchesMixer.copy(os.hips.position);
+    }
     if (KG) { majGardien(e, dt, KG); return; }
     if (GL) { majGlisse(e, dt, GL); return; }
     if (FG) { majDessin(e, dt, FG); return; }
@@ -1109,7 +1132,7 @@ export function creerAnimateur(perso, { gardien = false, reduit = false, versMon
     }
   }
 
-  const maj = (e, dt) => { majChamp(e, dt); visage?.maj(e, dt); }; // (le visage en dernier : ses yeux partent de là où la tête est vraiment)
+  const maj = (e, dt) => { pose.ouvrir(); try { majChamp(e, dt); visage?.maj(e, dt); } finally { pose.fermer(); } }; // (le visage en dernier : ses yeux partent de là où la tête est vraiment)
 
   // (22/12) les mains du gardien sur la balle qu'il tient : la paume contre la balle, les doigts autour. Les deux au repos,
   // la droite pendant le lancer, la gauche qui la tend au pied (sim/gardien.js : mainsSurBalle). La paume (n) et les doigts
