@@ -25,6 +25,9 @@
 // (22/12, Bola : « mettre des vrais noms de joueurs qu'on a dans l'appli ») les fiches sont celles de la ligue
 // (lib/jeu/equipes.js) : leur prénom, sans arobase, et leur tempérament à la place d'un niveau tiré au hasard.
 // Noir et blanc, la police du score (Anton) ; rien de tout cela pendant le jeu, sauf le tableau et sa languette.
+// (25/12, « les téléphones qui sont pas pro […] il y a du lag ») Jamais de flou de fond (backdrop-blur) ni de mélange (mix-blend-mode) au-dessus du
+// jeu : il change à chaque image, et pour une pastille de cinquante pixels, le téléphone coupait son dessin en deux, relisait l'écran et le floutait
+// soixante fois par seconde. Un noir un peu plus dense donne la même pastille.
 
 import { createContext, memo, useContext, useEffect, useState, type CSSProperties } from "react";
 import { BolaCard } from "@/components/sfl/bola-card";
@@ -227,7 +230,7 @@ export const BandeauScore = memo(function BandeauScore({ noirs, blancs, reste, a
           {E[1].court}
           <Pastille e={1} className="h-2.5 w-2.5 ring-1 ring-black/30" />
         </span>
-        <span className="flex items-center bg-black/60 px-3 text-[17px] tabular-nums text-white/90 backdrop-blur landscape:text-[clamp(17px,2.9vh,30px)]">{reste}</span>
+        <span className="flex items-center bg-black/65 px-3 text-[17px] tabular-nums text-white/90 landscape:text-[clamp(17px,2.9vh,30px)]">{reste}</span>
       </div>
       {t && (
         <div key={vue!.n} className="dif-languette absolute left-full top-0 flex h-full items-center pl-1.5">
@@ -310,7 +313,7 @@ export function Volet() {
 /** Les chiffres du match : les Noirs à gauche, les Blancs à droite, une ligne par chiffre. */
 export function LignesFiche({ fiche }: { fiche: FicheChiffres }) {
   return (
-    <div className="w-full max-w-[320px] overflow-hidden rounded-2xl bg-black/55 px-5 py-3 backdrop-blur">
+    <div className="w-full max-w-[320px] overflow-hidden rounded-2xl bg-black/60 px-5 py-3">
       {(
         [
           ["Possession", fiche.possession, "%"],
@@ -460,9 +463,10 @@ export const STYLE_DIFFUSION = `
   .dif-lieu { animation: dif-lieu 6.6s cubic-bezier(.2,.8,.2,1) both; }
   @keyframes dif-lieu { 0%, 2% { opacity: 0; transform: translateX(-24px) } 7%, 86% { opacity: 1; transform: none } 92%, 100% { opacity: 0 } }
 
-  .dif-bandeau { animation: dif-bandeau .55s cubic-bezier(.2,.8,.2,1) both; }
+  /* (25/12) le tableau reste à l'écran tout le match : ses animations finies, elles lâchent leurs calques (backwards, et non both : la fin est l'état naturel) */
+  .dif-bandeau { animation: dif-bandeau .55s cubic-bezier(.2,.8,.2,1) backwards; }
   @keyframes dif-bandeau { from { opacity: 0; transform: translateY(-14px) } to { opacity: 1; transform: none } }
-  .dif-chiffre { display: inline-block; animation: dif-chiffre .6s cubic-bezier(.2,.9,.3,1.3) both; }
+  .dif-chiffre { display: inline-block; animation: dif-chiffre .6s cubic-bezier(.2,.9,.3,1.3) backwards; }
   @keyframes dif-chiffre { 0% { transform: translateY(70%); opacity: 0 } 60% { transform: translateY(-12%) scale(1.25); opacity: 1 } 100% { transform: none } }
   .dif-languette { animation: dif-languette 2.8s cubic-bezier(.2,.8,.2,1) both; }
   @keyframes dif-languette { 0% { opacity: 0; transform: translateX(-12px) } 10%, 86% { opacity: 1; transform: none } 100% { opacity: 0; transform: translateX(-6px) } }

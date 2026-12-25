@@ -234,7 +234,7 @@ export function Bouton({
   /** (15/12) le doigt glissé pendant que le bouton est tenu : la visée (x vers la droite, y vers le bas, de −1 à 1) */
   onVise?: (x: number, y: number, on: boolean) => void;
 }) {
-  const r = useRef({ id: -1, x: 0, y: 0, t: 0, parti: false, glisse: false, minuteur: 0 as unknown as ReturnType<typeof setTimeout>, cx: 0, cy: 0, px: 0, py: 0, tp: 0, arme: true });
+  const r = useRef({ id: -1, x: 0, y: 0, t: 0, parti: false, glisse: false, minuteur: 0 as unknown as ReturnType<typeof setTimeout>, cx: 0, cy: 0, px: 0, py: 0, tp: 0, arme: true, large: 60 });
   const el = useRef<HTMLDivElement>(null);
   const fleche = useRef<HTMLSpanElement>(null);
   const icone = useRef<HTMLSpanElement>(null);
@@ -242,6 +242,7 @@ export function Bouton({
   const montrerVisee = (x: number, y: number, on: boolean) => {
     const l = Math.hypot(x, y);
     if (fleche.current) {
+      fleche.current.style.willChange = on ? "transform" : ""; // (un calque le temps de viser)
       fleche.current.style.opacity = on && l > 0.2 ? "1" : "0";
       if (l > 0.2) fleche.current.style.transform = `rotate(${(Math.atan2(y, x) * 180) / Math.PI}deg)`;
     }
@@ -272,6 +273,7 @@ export function Bouton({
     e.preventDefault();
     const R = r.current;
     if (R.id !== -1) return;
+    if (onVise) R.large = el.current?.offsetWidth ?? 60; // (lue une fois, avant que l'appui change le bouton : pas à chaque mouvement du doigt)
     el.current?.setPointerCapture(e.pointerId);
     R.id = e.pointerId; R.x = e.clientX; R.y = e.clientY; R.t = performance.now(); R.parti = false; R.glisse = false;
     R.cx = R.px = R.x; R.cy = R.py = R.y; R.tp = R.t; R.arme = true;
@@ -295,7 +297,7 @@ export function Bouton({
     const dx = e.clientX - R.x, dy = e.clientY - R.y;
     if (onVise && R.parti) {
       // la course : le diamètre du bouton ; au-delà, la visée est à fond (le poteau)
-      const c = el.current?.offsetWidth ?? 60, l = Math.hypot(dx, dy), k = Math.min(1, l / c) / (l || 1);
+      const c = R.large, l = Math.hypot(dx, dy), k = Math.min(1, l / c) / (l || 1);
       if (l > GLISSE * 0.5) R.glisse = true;
       onVise(dx * k, dy * k, true); montrerVisee(dx * k, dy * k, true);
       return;
@@ -335,7 +337,7 @@ export function Bouton({
       >
         {anneau && <span ref={anneau} className="pointer-events-none absolute -inset-[3px] rounded-full" />}
         {onVise && (
-          <span ref={fleche} className="pointer-events-none absolute -inset-[42%] opacity-0 transition-opacity duration-100 will-change-transform">
+          <span ref={fleche} className="pointer-events-none absolute -inset-[42%] opacity-0 transition-opacity duration-100">
             <svg viewBox="-50 -50 100 100" className="absolute inset-0 h-full w-full [filter:drop-shadow(0_1px_2px_rgba(0,0,0,.7))]" aria-hidden>
               <path d="M 37 -17 A 41 41 0 0 1 37 17" fill="none" stroke="#fff" strokeWidth={2.2} strokeLinecap="round" opacity={0.55} />
               <path d="M 42 -6.5 L 49.5 0 L 42 6.5 Z" fill="#fff" />
@@ -407,6 +409,9 @@ export const CommandesTactiles = memo(function CommandesTactiles({ match, phase,
     const S = st.current;
     const dx = tenu ? S.x0 - S.rx : 0, dy = tenu ? S.y0 - S.ry : 0;
     if (socle.current && (dx !== S.px || dy !== S.py || tenu !== S.tenu)) {
+      // (un calque à la tête et à l'arc tant que le pouce les bouge, pas au repos : le socle y est pâle, et une transparence qui porte des calques se
+      // dessine à part, à chaque image)
+      if (tenu !== S.tenu) for (const e of [tete.current, arc.current]) if (e) e.style.willChange = tenu ? "transform" : "";
       S.px = dx; S.py = dy; S.tenu = tenu;
       socle.current.style.opacity = tenu ? "1" : "0.4";
       socle.current.style.transform = tenu ? `translate(${dx}px, ${dy}px)` : "";
@@ -541,13 +546,13 @@ export const CommandesTactiles = memo(function CommandesTactiles({ match, phase,
           className="pointer-events-none absolute h-[20vh] max-h-[100px] min-h-[66px] w-[20vh] min-w-[66px] max-w-[100px] -translate-x-1/2 -translate-y-1/2 rounded-full opacity-40 transition-opacity duration-150 will-change-transform"
           style={{ ...REPOS, background: "radial-gradient(circle, rgba(0,0,0,.42) 0%, rgba(0,0,0,.34) 62%, rgba(0,0,0,.22) 100%)" }}
         >
-          <svg ref={arc} viewBox="0 0 100 100" className="absolute -inset-[30%] opacity-0 transition-opacity duration-100 will-change-transform" aria-hidden>
+          <svg ref={arc} viewBox="0 0 100 100" className="absolute -inset-[30%] opacity-0 transition-opacity duration-100" aria-hidden>
             <path d="M 82.5 17.5 A 46 46 0 0 1 82.5 82.5" fill="none" stroke="#fff" strokeWidth="1.7" strokeLinecap="round" />
             <path d="M100 50l-4.6-3.4v6.8z" fill="#fff" />
           </svg>
           <div
             ref={tete}
-            className="absolute left-1/2 top-1/2 flex items-center justify-center rounded-full will-change-transform"
+            className="absolute left-1/2 top-1/2 flex items-center justify-center rounded-full"
             style={{
               width: `${100 / PHI}%`, height: `${100 / PHI}%`, marginLeft: `${-50 / PHI}%`, marginTop: `${-50 / PHI}%`,
               background: "radial-gradient(circle at 38% 30%, #ffffff 0%, #f1f1ee 46%, #d6d6d2 100%)",

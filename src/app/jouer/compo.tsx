@@ -168,7 +168,7 @@ export function EcranCompos({ match, camp, charge, onAutres, onFermer }: { match
 
   return (
     <div
-      className="compo absolute inset-0 z-[5] flex flex-col gap-2.5 bg-[#05070a]/85 backdrop-blur-md"
+      className="compo absolute inset-0 z-[5] flex flex-col gap-2.5 bg-[#05070a]/94"
       style={{ padding: "calc(env(safe-area-inset-top) + 12px) max(16px,env(safe-area-inset-right)) calc(env(safe-area-inset-bottom) + 12px) max(16px,env(safe-area-inset-left))" }}
       onPointerDown={(e) => e.stopPropagation()}
     >

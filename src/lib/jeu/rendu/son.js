@@ -89,7 +89,7 @@ export function creerSon({ reduit = false } = {}) {
   //     retour sur la page et à chaque geste.
   let media = null;
   function voieMedia() {
-    try { if (navigator.audioSession) { navigator.audioSession.type = 'playback'; return; } } catch {}
+    try { if (navigator.audioSession) { if (navigator.audioSession.type !== 'playback') navigator.audioSession.type = 'playback'; return; } } catch {}
     if (!/iP(hone|ad|od)/.test(navigator.userAgent) && !(navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)) return;
     if (!media) {
       // 0,25 s de silence en WAV (8 kHz, 8 bits), fabriqué ici : aucun fichier à charger
@@ -131,7 +131,9 @@ export function creerSon({ reduit = false } = {}) {
     fouleG = ctx.createGain(); fouleG.gain.value = 0;
     foule.connect(bp); bp.connect(lp); lp.connect(fouleG); fouleG.connect(sortie); foule.start();
   }
-  const geste = () => ouvrir();
+  // (25/12 : quatre évènements par toucher, et on touche l'écran sans arrêt : une fois le son ouvert, il n'y a plus rien à faire)
+  const ouvert = () => ctx?.state === 'running' && (media ? !media.paused : !navigator.audioSession || navigator.audioSession.type === 'playback');
+  const geste = () => { if (!ouvert()) ouvrir(); };
   const touche = (e) => { if (e.key === 'm' || e.key === 'M') { if (!e.repeat) basculer(); } else ouvrir(); };
   const GESTES = ['pointerdown', 'pointerup', 'touchend', 'click'];
   for (const g of GESTES) addEventListener(g, geste, { passive: true, capture: true });
@@ -142,23 +144,26 @@ export function creerSon({ reduit = false } = {}) {
 
   const pret = () => ctx && ctx.state === 'running' && !muet;
   const env = (g, t, a, d, v) => { g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(Math.max(0.0002, v), t + a); g.gain.exponentialRampToValueAtTime(0.0001, t + a + d); };
+  // (25/12) un son fini se débranche : ses filtres et ses volumes restaient accrochés à la sortie, et le fil du son les calculait encore, de plus en
+  // plus nombreux au fil du match (une dizaine par seconde)
   function voie(pan) {
-    const g = ctx.createGain();
-    if (ctx.createStereoPanner) { const p = ctx.createStereoPanner(); p.pan.value = pan || 0; g.connect(p); p.connect(sortie); } else g.connect(sortie);
+    const g = ctx.createGain(); let p = null;
+    if (ctx.createStereoPanner) { p = ctx.createStereoPanner(); p.pan.value = pan || 0; g.connect(p); p.connect(sortie); } else g.connect(sortie);
+    g.enVie = 0; g.finir = () => { if (--g.enVie <= 0) { g.disconnect(); p?.disconnect(); } };
     return g;
   }
   function osc(type, f0, f1, t, d, v, out) {
     const o = ctx.createOscillator(), g = ctx.createGain(); o.type = type;
     o.frequency.setValueAtTime(f0, t); if (f1 !== f0) o.frequency.exponentialRampToValueAtTime(f1, t + d);
     env(g, t, 0.003, d, v); o.connect(g); g.connect(out); o.start(t); o.stop(t + d + 0.05);
-    voix++; o.onended = () => { voix--; };
+    voix++; out.enVie++; o.onended = () => { voix--; o.disconnect(); g.disconnect(); out.finir(); };
   }
   function souffle(t, d, v, filtre, f, q, out, attaque = 0.002) {
     const s = ctx.createBufferSource(); s.buffer = bruit; s.playbackRate.value = 0.8 + Math.random() * 0.4;
     const fl = ctx.createBiquadFilter(); fl.type = filtre; fl.frequency.value = f; fl.Q.value = q;
     const g = ctx.createGain(); env(g, t, attaque, d, v);
     s.connect(fl); fl.connect(g); g.connect(out); s.start(t, Math.random() * 0.5); s.stop(t + attaque + d + 0.05);
-    voix++; s.onended = () => { voix--; };
+    voix++; out.enVie++; s.onended = () => { voix--; s.disconnect(); fl.disconnect(); g.disconnect(); out.finir(); };
   }
   function son({ s, g, pan, n, retard = 0 }) {
     const t = ctx.currentTime + 0.005 + retard, out = voie(pan); // (retard, 23/12 : le temps que l'arbitre porte son sifflet à la bouche)
@@ -205,6 +210,7 @@ export function creerSon({ reduit = false } = {}) {
             o.frequency.value = f; lfo.frequency.value = 28; lg.gain.value = 60; lfo.connect(lg); lg.connect(o.frequency);
             gg.gain.setValueAtTime(0.0001, t0); gg.gain.exponentialRampToValueAtTime(0.18 * g, t0 + 0.02); gg.gain.setValueAtTime(0.18 * g, t0 + d - 0.04); gg.gain.exponentialRampToValueAtTime(0.0001, t0 + d);
             o.connect(gg); gg.connect(out); o.start(t0); lfo.start(t0); o.stop(t0 + d + 0.02); lfo.stop(t0 + d + 0.02);
+            out.enVie++; o.onended = () => { o.disconnect(); lfo.disconnect(); lg.disconnect(); gg.disconnect(); out.finir(); };
           }
         }
         break;
@@ -216,7 +222,7 @@ export function creerSon({ reduit = false } = {}) {
       default: break;
     }
   }
-  let clameurJusque = 0;
+  let clameurJusque = 0, rumeur = -1, rumeurT = -1;
   return {
     /** les sons d'une image (planSons) */
     jouer(liste) {
@@ -230,10 +236,17 @@ export function creerSon({ reduit = false } = {}) {
         son(x);
       }
     },
-    /** la rumeur de la salle (0..1), à chaque image */
+    /**
+     * La rumeur de la salle (0..1), à chaque image. (25/12) Un réglage de volume s'ajoute à une liste que le fil du son relit : soixante par seconde,
+     * elle grandissait tout le match. Quatre par seconde au plus, quand la rumeur a changé : le volume met 0,6 s à la rejoindre, ça ne s'entend pas.
+     */
     foule(niveau) {
-      if (!pret() || !fouleG || ctx.currentTime < clameurJusque) return;
-      fouleG.gain.setTargetAtTime(0.035 + niveau * 0.11, ctx.currentTime, 0.6);
+      if (!pret() || !fouleG) return;
+      const t = ctx.currentTime;
+      if (t < clameurJusque) { rumeur = -1; return; }
+      if (Math.abs(niveau - rumeur) < 0.01 || (rumeur >= 0 && t - rumeurT < 0.25)) return;
+      rumeur = niveau; rumeurT = t;
+      fouleG.gain.setTargetAtTime(0.035 + niveau * 0.11, t, 0.6);
     },
     basculer,
     get actif() { return !!ctx && ctx.state === 'running'; },

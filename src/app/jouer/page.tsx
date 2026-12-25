@@ -262,8 +262,9 @@ function Cinematique({ match }: { match: MatchCine }) {
     const o = { on: false, x: 0, y: 0, e: 0, j: -1 };
     let raf = 0, vu = -1, mot: HTMLElement | null = null, zone: { x: number; haut: number; bas: number } | null = null;
     // (25/12) la taille de l'image, relue quand elle change ; l'étiquette se pose par transform (left et top refaisaient la mise en page à chaque image)
-    let large = 0, haute = 0, ici = "";
-    const cadre = etiq.current?.parentElement, mesure = new ResizeObserver(() => { large = cadre!.clientWidth; haute = cadre!.clientHeight; });
+    const cadre = etiq.current?.parentElement;
+    let large = cadre?.clientWidth ?? 0, haute = cadre?.clientHeight ?? 0, ici = "";
+    const mesure = new ResizeObserver(() => { large = cadre!.clientWidth; haute = cadre!.clientHeight; });
     if (cadre) mesure.observe(cadre);
     let bandeau: HTMLElement | null = null, score: { g: number; d: number; bas: number } | null = null;
     const image = () => {
@@ -884,7 +885,7 @@ export default function JouerPage() {
               if (!deux.etat) deux.ouvrir("hote");
               deux.setOuvert(true);
             }}
-            className="absolute flex h-16 w-16 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border-2 border-dashed border-white/70 bg-black/30 text-[34px] font-light leading-none text-white backdrop-blur-sm active:scale-95"
+            className="absolute flex h-16 w-16 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border-2 border-dashed border-white/70 bg-black/35 text-[34px] font-light leading-none text-white active:scale-95"
             style={{ left: etat.plus.x, top: etat.plus.y }}
           >
             +

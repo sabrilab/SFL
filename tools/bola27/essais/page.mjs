@@ -93,6 +93,8 @@ console.log(`React : ${f(c.rendus / s, 1)} rendus par seconde, ${f(c.react.ms / 
 console.log(`son : ${f(c.son.noeuds / s, 1)} nœuds créés par seconde, ${c.son.branches} encore branchés ; ${f(c.son.reglages / s, 1)} réglages de volume par seconde`);
 console.log(`style : ${f((b.RecalcStyleCount - a.RecalcStyleCount) / im)} par image, ${f((1000 * (b.RecalcStyleDuration - a.RecalcStyleDuration)) / im, 3)} ms ; mise en page : ${f((b.LayoutCount - a.LayoutCount) / im)} par image, ${f((1000 * (b.LayoutDuration - a.LayoutDuration)) / im, 3)} ms`);
 console.log('par image (ms) : ' + ['PrePaint', 'Paint', 'Layerize', 'Commit', 'UpdateLayerTree', 'EventDispatch', 'RasterTask', 'HitTest', 'IntersectionObserverController::computeIntersections'].filter((k) => som[k]).map((k) => `${k} ${f(som[k].ms / im, 3)} (${f(som[k].n / im)})`).join(' · '));
+const vues = som['Display::DrawAndSwap']?.n || 1; // (une passe de plus : un flou de fond, une ombre par filtre, un mélange ; c'est ce qui coûte à la carte graphique)
+console.log(`composition : ${f((som['DirectRenderer::DrawRenderPass']?.n ?? 0) / vues)} passes et ${f((som['SoftwareRenderer::DoDrawQuad']?.n ?? 0) / vues, 1)} morceaux par image montrée`);
 console.log(`mini-carte : ${f(c.mini / im)} dessin par image`);
 console.log('rappels d\'image : ' + Object.entries(c.rappels).map(([k, r]) => `${k} ${f(r.ms / r.n, 3)} ms × ${f(r.n / im)}`).join(' · '));
 console.log('lectures de mise en page par image : ' + (Object.entries(c.lus).map(([k, n]) => `${k} ${f(n / im)}`).join(' · ') || 'aucune'));
