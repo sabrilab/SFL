@@ -12,7 +12,7 @@
 import { frugal } from './frugal.js';
 
 /** Ce qu'on accepte d'arrondir (pixels de l'image dessinée), et jusqu'à une pose sur combien, selon ce que la machine peut calculer. */
-export const CADENCE = { active: true, pixels: [0.8, 4, 8], pose: [2, 2, 3], dehors: 3, trou: 0.07, balle: [2.6, 1.8, 1.4], monte: 0.125, descend: 0.34 };
+export const CADENCE = { active: true, pixels: [0.8, 4, 8], pose: [2, 2, 2], dehors: 3, trou: 0.07, balle: [2.6, 1.8, 1.4], monte: 0.125, descend: 0.34 };
 let image = 0, hauteur = 600;
 /** À chaque image, avant de demander quoi que ce soit ; H : la hauteur de l'image dessinée (px). */
 export const nouvelleImage = (H) => { image++; hauteur = H; };

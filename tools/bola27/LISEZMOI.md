@@ -1740,3 +1740,11 @@ La mini-carte se redessine au plus 30 fois par seconde, 20 ou 15 selon `frugal.n
 `BOLA27_CHROMIUM=… node tools/bola27/essais/page.mjs [--port=3957] [--terrain=hippodrome|salle] [--s=10] [--vue=844x390] [--dpr=3] [--graine=7] [--calques] [--muet] [--moment=jeu|intro|but]` : rendus de React, style, mise en page, peinture, calques, lectures de mise en page, son, pendant un vrai match à la vraie horloge (les dessins WebGL sont sautés). `--calques` donne la liste des calques à l'écran ; `--muet`, ce que la page fait sans qu'on la touche.
 
 Piège des captures : les portraits des cartes se prennent un par image dessinée ; arrêter l'horloge trop tôt après le chargement laisse des cartes sans visage. Ce n'est pas un défaut de la page.
+
+### Ce que les deux relectures ont trouvé avant la mise en ligne (25/12)
+
+- **Le match à deux qui ne partait jamais** (déjà en ligne avant) : l'hôte appuyait sur « Jouer » pendant que l'invité chargeait encore, et le « go » restait en attente pour toujours. `en-ligne.tsx` relance `tenter()` dès que les équipes de l'hôte sont affichées. À essayer à la main après tout changement du lancement : l'hôte lance dès que « Ton pote est là. » s'affiche, avec un invité lent, et avec un invité sur l'autre terrain.
+- **Le visage ne paie pas pour un téléphone faible** (`VISAGE`, `rendu/loin.js`) : aux niveaux d'allègement 1 et 2, tête et yeux s'arrêtent au corps léger d'avant, cheveux et lunettes gardent la précision du niveau 0. Sinon, à la fête d'un but, les yeux disparaissaient.
+- **Une pose sur trois seulement hors de l'image** (`CADENCE.pose`) : à l'image, passer d'une pose sur deux à une sur trois faisait un petit arrêt.
+- **`invalidateFramebuffer` jamais chez Apple** (`JETER`, `rendu/image.js`) : cet appel a donné des images noires dans des Safari 18 (WebKit 280799).
+- **Triangles par image, sur un match d'IA entier** (graine 7, 844×390, médiane en jeu) : Marcq 195 500 puis 47 900, Stade BOLA 171 900 puis 40 500 ; pendant un but à Marcq 436 800 puis 139 700. Rien n'a été mesuré sur un vrai téléphone.

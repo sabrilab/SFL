@@ -85,6 +85,11 @@ export function useEnLigne({
   useEffect(() => {
     terrainVu.current = terrain;
     equipesVues.current = equipes;
+    // (25/12) l'hôte a lancé pendant que ce téléphone chargeait encore : quand le jeu dit qu'il est prêt, les équipes de
+    // la page sont encore celles d'avant, et le « go » restait là pour toujours. Il part ici, une fois les bonnes affichées
+    if (goAttente.current && match.current) tenter();
+    // (tenter lit tout au présent, dans des refs)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [terrain, equipes]);
 
   function lancer(go: Go, equipe: number) {

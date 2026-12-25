@@ -28,6 +28,9 @@
 import * as THREE from 'three';
 import { FullScreenQuad } from 'three/examples/jsm/postprocessing/Pass.js';
 
+/** Dire à la carte de jeter la profondeur : pas dans le Safari d'un iPhone, où cet appel a donné des images noires (WebKit 280799, des Safari 18). */
+const JETER = !/Apple/.test(globalThis.navigator?.vendor ?? '');
+
 const V = 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4( position.xy, 1.0, 1.0 ); }';
 
 /** La courbe de ton : de la lumière (linéaire, déjà multipliée par l'exposition) à l'écran (linéaire, 0 à 1). */
@@ -73,7 +76,7 @@ float part( vec2 p ) { float z = uOptique.x / ( uOptique.y - texture2D( tProf, p
 // la copie réduite : la moyenne de ce qui est flou seulement (la couleur multipliée par sa part, et la part)
 const F_LOIN = `uniform sampler2D tSource; uniform vec2 uPas; varying vec2 vUv;
 ${NETTETE}
-vec4 loin( vec2 o ) { vec2 p = vUv + o * uPas; float k = smoothstep( 0.015, 0.15, part( p ) ); return vec4( min( texture2D( tSource, p ).rgb, vec3( 30.0 ) ) * k, k ); }
+vec4 loin( vec2 o ) { vec2 p = vUv + o * uPas; float k = smoothstep( 0.015, 0.15, part( p ) ); return vec4( clamp( texture2D( tSource, p ).rgb, vec3( 0.0 ), vec3( 30.0 ) ) * k, k ); }
 void main() { gl_FragColor = ( loin( vec2( -1.0, -1.0 ) ) + loin( vec2( 1.0, -1.0 ) ) + loin( vec2( -1.0, 1.0 ) ) + loin( vec2( 1.0, 1.0 ) ) ) * 0.25; }`;
 // puis le disque : vingt lectures en spirale, d'autant plus large que le pixel est loin
 const F_DISQUE = `uniform sampler2D tSource; uniform vec2 uRayon; varying vec2 vUv;
@@ -289,8 +292,8 @@ export function creerImage(renderer, { largeur = 1, hauteur = 1, msaa = 0, lissa
     // (sc : une scène, ou une fonction qui dessine elle-même dans la cible qu'on lui donne : la rue et l'intérieur d'une maison, aventure/maisons-vue.js)
     renderer.setRenderTarget(scene); if (typeof sc === 'function') sc(scene); else renderer.render(sc, camera);
     // (25/12) la profondeur ne sert plus après la scène (sauf au flou, qui la lit) : la carte d'un téléphone, qui dessine par tuiles, n'a pas à
-    // l'écrire en mémoire (trois mégaoctets par image)
-    if (!floute && !scene.samples) { renderer.setRenderTarget(scene); gl.invalidateFramebuffer?.(gl.FRAMEBUFFER, [gl.DEPTH_ATTACHMENT]); }
+    // l'écrire en mémoire (trois mégaoctets par image). Pas chez Apple (JETER)
+    if (JETER && !floute && !scene.samples) { renderer.setRenderTarget(scene); gl.invalidateFramebuffer?.(gl.FRAMEBUFFER, [gl.DEPTH_ATTACHMENT]); }
     uExpo.value = renderer.toneMappingExposure; u.uTemps.value = t % 64;
     u.uLissage.value = lisse.enabled ? 1 : 0; u.uHalo.value = halo.enabled ? reglages.halo / tailles.length : 0;
     if (halo.enabled) passerHalo();

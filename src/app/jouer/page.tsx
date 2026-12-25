@@ -423,8 +423,9 @@ export default function JouerPage() {
   useEffect(() => {
     const force = new URLSearchParams(window.location.search).has("tactile");
     let vue = "";
+    const vueDe = () => `${window.screen?.orientation?.type ?? window.orientation}|${window.innerWidth}x${window.innerHeight}`;
     const voir = () => {
-      vue = `${window.innerWidth}x${window.innerHeight}`;
+      vue = vueDe();
       // (15/12, l'app posée sur l'écran d'accueil d'un iPhone : la fenêtre garde parfois ses dimensions de portrait après
       // la rotation) le sens de l'écran d'abord, les dimensions de la fenêtre seulement à défaut
       const sens = window.screen?.orientation?.type ?? null;
@@ -442,9 +443,10 @@ export default function JouerPage() {
       voir();
       for (const d of [150, 500, 1200]) minuteries.push(window.setTimeout(voir, d));
     };
-    // (25/12) pendant un match, l'écran se touche trois fois par seconde : rien à revoir tant que la fenêtre a gardé ses dimensions
+    // (25/12) pendant un match, l'écran se touche trois fois par seconde : rien à revoir tant que l'écran a gardé
+    // son sens et la fenêtre ses dimensions
     const auDoigt = () => {
-      if (vue !== `${window.innerWidth}x${window.innerHeight}`) voir();
+      if (vue !== vueDe()) voir();
     };
     const paysage = window.matchMedia?.("(orientation: landscape)");
     addEventListener("resize", voir);

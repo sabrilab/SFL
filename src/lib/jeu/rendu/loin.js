@@ -32,6 +32,8 @@ const PERMIS = 0.55, BATTEMENT = 1.12, PEINE = [1, 1.4, 2];
 const PALIERS = [0.4, 1, 1.8, 3, 5], LEGER = 1;
 /** (un visage se regarde de plus près qu'un genou : au premier palier, la tête et les yeux restent entiers ; même à un demi-millimètre, les paupières se fermaient un peu) */
 const PREMIER = { tete: 0, yeux: 0 };
+/** Ce qui ne paie pas pour un téléphone faible (PEINE) : en gros plan, à la fête d'un but, les yeux disparaissaient et la coupe changeait. La tête et les yeux s'arrêtent au corps léger d'avant (450 triangles de plus par joueur) ; cheveux et lunettes gardent la précision d'un bon téléphone. */
+const VISAGE = new Set(['tete', 'yeux', 'poils', 'lunettes']);
 /** m : du bassin au bout des doigts, bras levés, ou au bout du pied. */
 const PORTEE = 1.6;
 
@@ -99,7 +101,7 @@ export const loin = { force: null, tout: false, frugal };
  */
 export async function vuDeLoin(racine, { est = /^Bola_/, ecart = ECART, ou = null } = {}) {
   const S = await preparerLoin(); if (!S) return;
-  const etat = { palier: 0, image: -1, camera: null }, pieces = [];
+  const etat = { palier: 0, visage: 0, image: -1, camera: null }, pieces = [];
   racine.traverse((o) => { if (o.isMesh && est.test(o.name) && o.geometry.index) pieces.push(o); });
   let depuis = performance.now();
   for (const o of pieces) {
@@ -114,11 +116,13 @@ export async function vuDeLoin(racine, { est = /^Bola_/, ecart = ECART, ou = nul
         if (ou) ou(ici, camera); else ici.setFromMatrixPosition((os ?? o).matrixWorld);
         const p = pixels(renderer, camera, ici.distanceTo(oeil.setFromMatrixPosition(camera.matrixWorld))) * ecart * this.matrixWorld.getMaxScaleOnAxis(); // (le stade posé sur la table est à l'échelle)
         const permis = PERMIS * PEINE[frugal.niveau]; let n = 0; while (n < PALIERS.length && p * PALIERS[n] < permis * (n < etat.palier ? BATTEMENT : 1)) n++;
+        let v = 0; while (v < n && p * PALIERS[v] < PERMIS * (v < etat.visage ? BATTEMENT : 1)) v++;
+        etat.visage = loin.force == null ? v : PALIERS.length;
         etat.palier = loin.force == null ? n : loin.force === 'plein' ? 0 : loin.force === 'leger' ? LEGER + 1 : loin.force;
       }
       if (etat.palier > LEGER) capsulesAuPlus(frugal.niveau > 1 && etat.palier > LEGER + 1 ? 0 : 5);
       const L = faits.get(geometry) ?? reduire(S, geometry, e, PREMIER[nom]); // (une forme changée en route : l'éditeur de tête)
-      const [de, n] = L[etat.palier]; geometry.setDrawRange(de, n);
+      const [de, n] = L[!frugal.niveau || !VISAGE.has(nom) ? etat.palier : Math.min(etat.palier, nom in PREMIER ? LEGER + 1 : etat.visage)]; geometry.setDrawRange(de, n);
     };
     const apres = o.onAfterRender; o.onAfterRender = function (...a) { capsulesAuPlus(); apres.apply(this, a); };
   }
