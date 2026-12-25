@@ -24,7 +24,7 @@
 //   6. les contrôles de sortie : ni « supabase », ni « process.env », ni appel « /api/ » dans ce qui est servi ; un
 //      échec arrête tout (code 1) et ne laisse pas de dossier à moitié faux.
 //
-//   node tools/bola27/construire.mjs [--sortie <dossier>] [--sans-inter]
+//   node tools/bola27/construire.mjs [--sortie <dossier>] [--sans-inter] [--lisible]
 //     --sortie      le dossier produit ; par défaut out/bola27 à la racine du dépôt (out/ est déjà ignoré par git et
 //                   par eslint). Sur Vercel : « --sortie sortie », voir vercel.json et LISEZMOI.md.
 //     --sans-inter  ne va pas chercher Inter (construction hors réseau).
@@ -124,6 +124,8 @@ const option = (nom) => {
 };
 const SORTIE = resolve(process.cwd(), option("--sortie") ?? join(RACINE, "out", "bola27"));
 const SANS_INTER = args.includes("--sans-inter");
+// (25/12) --lisible : sans réduire les noms, pour lire un profil (tools/bola27/essais/perf.mjs) ; jamais pour publier
+const LISIBLE = args.includes("--lisible");
 // (15/12) un autre réglage de la porte que ./acces.json, pour un essai (tools/bola27/essais/guichet-factice.mjs)
 const ACCES = option("--acces") ? resolve(process.cwd(), option("--acces")) : null;
 
@@ -195,7 +197,7 @@ async function paquet() {
     assetNames: "[name]-[hash]",
     jsx: "automatic",
     define: { "process.env.NODE_ENV": '"production"' },
-    minify: true,
+    minify: !LISIBLE,
     charset: "utf8",
     metafile: true,
     logLevel: "warning",
