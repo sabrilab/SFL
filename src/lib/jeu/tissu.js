@@ -70,7 +70,7 @@ export function creerTissu({ os, maillot, short, racine }) {
   function maj(dt) {
     racine.updateMatrixWorld(true);
     let neuf = !pret || !(dt > 0);
-    if (!neuf) for (const m of M) if (m.d && lire(m, a).distanceToSquared(m.ancre) > 0.64) neuf = true; // un saut : replay, remise en jeu
+    if (!neuf) for (const m of M) if (m.d && !(lire(m, a).distanceToSquared(m.ancre) <= 0.64)) neuf = true; // un saut (replay, remise en jeu), ou un os qui n'est pas un nombre : on repart à neuf
     if (neuf) { for (const m of M) if (m.d) { lire(m, m.ancre); m.p.copy(m.ancre); m.v.set(0, 0, 0); m.ecart.set(0, 0, 0); m.force = 0; } pret = true; }
     else {
       const d = Math.min(dt, 0.1), n = Math.max(1, Math.ceil(d / PAS)), h = d / n;
