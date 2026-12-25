@@ -726,7 +726,7 @@ export async function creerHippodrome(renderer, options = {}) {
     renderer.shadowMap.needsUpdate = Q.ombres;
   }
   await pause();
-  try { await renderer.compileAsync(scene, camera); } catch { /* le premier rendu compilera */ }
+  await image.essayer(scene, camera); // (25/12) dans une cible pareille à la vraie : ses programmes, ses tampons (rendu/image.js)
   image.chauffer();
 
   let neuves = 2; // (les deux premières images dessinent tout le lieu, même hors du champ : rien n'est à préparer en plein match)

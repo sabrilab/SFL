@@ -61,6 +61,27 @@ export function loadPack(name) {
   return packs.get(name);
 }
 
+/**
+ * (25/12) La boîte d'une pièce tenue par des os : celle de three (SkinnedMesh.computeBoundingBox), calculée à même les nombres. Point par point à
+ * travers ses objets, un joueur prenait cinquante millisecondes (trente-cinq mille points), pour ne servir qu'à trouver ses semelles.
+ */
+function borner(o) {
+  const A = o.geometry.attributes, n = A.position.count, S = o.skeleton;
+  if (o.boundingBox || !A.skinIndex || !A.skinWeight || o.geometry.morphAttributes.position) return;
+  const place = (a) => { const T = a.isInterleavedBufferAttribute ? a.data : a, max = { Int8Array: 127, Uint8Array: 255, Int16Array: 32767, Uint16Array: 65535 }[T.array.constructor.name]; return { t: T.array, pas: a.isInterleavedBufferAttribute ? T.stride : a.itemSize, de: a.offset ?? 0, k: a.normalized ? 1 / (max ?? 1) : 1, bas: a.normalized ? -1 : -Infinity }; };
+  const P = place(A.position), I = place(A.skinIndex), W = place(A.skinWeight), m = new THREE.Matrix4(), M = new Float64Array(S.bones.length * 12), L = [Infinity, Infinity, Infinity], H = [-Infinity, -Infinity, -Infinity];
+  // (chaque os, de la pose de liaison à celle-ci, dans le repère de la pièce : trois lignes suffisent)
+  S.bones.forEach((b, j) => { const e = m.multiplyMatrices(o.bindMatrixInverse, b.matrixWorld).multiply(S.boneInverses[j]).multiply(o.bindMatrix).elements; for (let r = 0; r < 3; r++) for (let c = 0; c < 4; c++) M[j * 12 + r * 4 + c] = e[c * 4 + r]; });
+  for (let i = 0; i < n; i++) {
+    const p = P.de + i * P.pas, x = Math.max(P.bas, P.t[p] * P.k), y = Math.max(P.bas, P.t[p + 1] * P.k), z = Math.max(P.bas, P.t[p + 2] * P.k);
+    for (let r = 0; r < 3; r++) {
+      let v = 0; for (let q = 0; q < 4; q++) { const w = W.t[W.de + i * W.pas + q] * W.k; if (w) { const j = I.t[I.de + i * I.pas + q] * 12 + r * 4; v += w * (M[j] * x + M[j + 1] * y + M[j + 2] * z + M[j + 3]); } }
+      if (v < L[r]) L[r] = v; if (v > H[r]) H[r] = v;
+    }
+  }
+  o.boundingBox = new THREE.Box3(new THREE.Vector3(...L), new THREE.Vector3(...H));
+}
+
 // Squelette d'un personnage : os indexés par nom normalisé, rotations et positions de repos relatives à la racine.
 // skinned=true : remet les maillages en pose de liaison avant la mesure.
 export function makeRig(root, skinned = true) {
@@ -80,7 +101,7 @@ export function makeRig(root, skinned = true) {
   if (!isFinite(ground)) ground = 0;
   // pied au repos : la cheville est au-dessus du sol ; on prend le bas de la boîte quand c'est un vrai modèle
   // (boîte ramenée dans le repère de la racine, comme les os : une racine mise à l'échelle, Muta par exemple, l'enfonçait de 0,9 m dans le sol)
-  if (skinned) { const box = new THREE.Box3().setFromObject(root).applyMatrix4(inv); if (isFinite(box.min.y)) ground = Math.min(ground, box.min.y); }
+  if (skinned) { root.traverse((o) => { if (o.isSkinnedMesh) borner(o); }); const box = new THREE.Box3().setFromObject(root).applyMatrix4(inv); if (isFinite(box.min.y)) ground = Math.min(ground, box.min.y); }
   else ground = 0;
   const hipH = hips ? hips.wp.y - ground : 1;
   const ankleH = bones.has('leftfoot') ? bones.get('leftfoot').wp.y - ground : 0.08 * hipH;

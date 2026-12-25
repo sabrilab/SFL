@@ -577,7 +577,8 @@ async function monter(renderer, gltf, Q, { base = "./", largeur = 1080, hauteur 
   async function chaufferScene(filtre) {
     for (const objets of lots.values()) for (const o of objets) o.visible = false;
     for (const [m, objets] of lots) { if (filtre && !filtre(m)) continue; for (const o of objets) o.visible = true;
-      try { await renderer.compileAsync(scene, camera); } catch { /* le rendu qui suit compilera */ }
+      // (25/12) la cible d'abord : le programme en dépend, et sans elle, un de trop se liait pour chaque matière
+      renderer.setRenderTarget(petite); try { await renderer.compileAsync(scene, camera); } catch { /* le rendu qui suit compilera */ }
       renderer.setRenderTarget(petite); renderer.render(scene, camera); renderer.setRenderTarget(null);
       for (const o of objets) o.visible = false; await pause(); }
     for (const objets of lots.values()) for (const o of objets) o.visible = true;
