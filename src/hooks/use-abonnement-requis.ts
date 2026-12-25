@@ -10,6 +10,7 @@
 
 import { useMemo, useSyncExternalStore } from "react";
 import { membreGarde, nonGarde, useAbonne } from "@/hooks/use-abonne";
+import { useHorsSflEtat } from "@/hooks/use-hors-sfl";
 import { useSession } from "@/hooks/use-session";
 import { PAIEMENT_ACTIF } from "@/components/sfl/bola-plus-paiement";
 import { isAdmin } from "@/lib/sfl/admin";
@@ -34,6 +35,28 @@ function chaqueMinute(f: () => void) {
   return () => window.clearInterval(id);
 }
 
+/** Toutes saisons comprises : la journée offerte est pour qui n'a jamais joué. */
+function useJourneesJouees(nom: string | null): number {
+  const { saison } = useSeason();
+  return useMemo(
+    () => journeesJoueesPar(saison.entries, nom) + (saison.archives ?? []).reduce((n, a) => n + journeesJoueesPar(a.entries, nom), 0),
+    [saison.entries, saison.archives, nom],
+  );
+}
+
+/**
+ * Sa première journée est-elle offerte (Bola, 07/12) ? À dire là où il demande à jouer et sur Bola Plus
+ * (Bola, 25/12). Un joueur Bola, ou un joueur de la SFL sans aucune journée jouée, une fois la saison
+ * arrivée : avant elle, tout le monde aurait l'air de n'avoir jamais joué. Pas les admins, jamais bloqués.
+ */
+export function useJourneeOfferte(): boolean {
+  const nom = useSession()?.name ?? null;
+  const hors = useHorsSflEtat();
+  const { saison } = useSeason();
+  const jouees = useJourneesJouees(nom);
+  return !!nom && !isAdmin(nom) && jouees === 0 && (hors === true || (hors === false && saison.entries.length > 0));
+}
+
 /**
  * L'adhésion est-elle requise ? Tant que Stripe n'a pas répondu : ce que le téléphone a gardé (membre : non ;
  * « non » : oui, pour la vue Bola seulement, et seulement avec `avecIndice`), sinon non : un membre ne voit
@@ -45,12 +68,7 @@ function chaqueMinute(f: () => void) {
 export function useEtatAdhesion(avecIndice = true): boolean {
   const session = useSession();
   const nom = session?.name ?? null;
-  const { saison } = useSeason();
-  // Toutes saisons comprises : la journée offerte est pour qui n'a jamais joué.
-  const jouees = useMemo(
-    () => journeesJoueesPar(saison.entries, nom) + (saison.archives ?? []).reduce((n, a) => n + journeesJoueesPar(a.entries, nom), 0),
-    [saison.entries, saison.archives, nom],
-  );
+  const jouees = useJourneesJouees(nom);
   const apercu = useSyncExternalStore(rien, lireApercu, () => false);
   const maintenant = useSyncExternalStore(chaqueMinute, minute, () => null);
 

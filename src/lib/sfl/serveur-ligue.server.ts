@@ -20,6 +20,7 @@
 import { createClient, type SupabaseClient, type User } from "@supabase/supabase-js";
 import { lireMotDePasseAChanger } from "@/lib/server/mot-de-passe-a-changer";
 import { ACCOUNTS } from "@/lib/sfl/auth/accounts";
+import type { JoueurBola } from "@/lib/sfl/joueurs-bola";
 import { username } from "@/lib/sfl/usernames";
 import { lireEffectifServeur } from "./saison-serveur.server";
 
@@ -131,29 +132,81 @@ export async function dejaPris(sb: SupabaseClient, sauf?: string) {
   return { pseudos, noms };
 }
 
+const cleNom = (s: string) => s.trim().toLowerCase();
+
 /**
- * Les noms (en minuscules : nom et nom affiché) des joueurs Bola : venus par
- * un parrain ou un lien d'équipe (parrainages), absents de l'effectif. Un
- * joueur que l'admin ajoute à l'effectif sous l'un de ces noms prendrait le
- * compte de ce joueur Bola, et toute sa SFL avec (28/10/2026).
+ * Les joueurs Bola : venus seuls, par un parrain ou par un lien d'équipe
+ * (parrainages), absents de l'effectif (sans tenir compte de la casse, comme
+ * joueur_sfl en base). Un compte pas fini (Google, Apple) n'en est pas un.
+ */
+async function profilsBola(sb: SupabaseClient): Promise<{ profils: ProfilBola[]; parrains: Map<string, string>; noms: Map<string, string> }> {
+  const { data: filleuls, error } = await sb.from("parrainages").select("filleul, parrain");
+  if (error) throw error;
+  const venus = (filleuls ?? []) as { filleul: string; parrain: string | null }[];
+  const vide = { profils: [], parrains: new Map<string, string>(), noms: new Map<string, string>() };
+  if (venus.length === 0) return vide;
+  // Une base pas encore migrée (aperçus) n'a pas toutes ces colonnes.
+  let lu = await sb.from("profiles").select("id, name, username, nom_affiche, created_at, pseudo_a_choisir, compte");
+  if (lu.error) lu = (await sb.from("profiles").select("id, name, username, created_at")) as typeof lu;
+  if (lu.error) throw lu.error;
+  const profils = (lu.data ?? []) as unknown as ProfilBola[];
+  const roster = new Set(((await lireEffectifServeur(sb)) ?? []).map((r) => cleNom(r.name)));
+  const ids = new Set(venus.map((v) => v.filleul));
+  return {
+    profils: profils.filter((p) => ids.has(p.id) && !roster.has(cleNom(p.name))),
+    parrains: new Map(venus.flatMap((v) => (v.parrain ? [[v.filleul, v.parrain] as const] : []))),
+    noms: new Map(profils.map((p) => [p.id, p.nom_affiche || p.name])),
+  };
+}
+
+interface ProfilBola {
+  id: string;
+  name: string;
+  username: string;
+  nom_affiche?: string | null;
+  created_at?: string | null;
+  pseudo_a_choisir?: boolean | null;
+  compte?: string | null;
+}
+
+/**
+ * Les noms (en minuscules : nom et nom affiché) des joueurs Bola. Un joueur
+ * que l'admin ajoute à l'effectif sous l'un de ces noms prendrait le compte de
+ * ce joueur Bola, et toute sa SFL avec (28/10/2026).
  */
 export async function nomsJoueursBola(sb: SupabaseClient): Promise<Map<string, string>> {
-  const { data: filleuls, error } = await sb.from("parrainages").select("filleul");
-  if (error) throw error;
-  const ids = new Set(((filleuls ?? []) as { filleul: string }[]).map((f) => f.filleul));
   const noms = new Map<string, string>();
-  if (ids.size === 0) return noms;
-  type Profil = { id: string; name: string; nom_affiche?: string | null };
-  // nom_affiche : absent avant la migration de la base (aperçus), comme dans dejaPris.
-  let lu = await sb.from("profiles").select("id, name, nom_affiche");
-  if (lu.error) lu = (await sb.from("profiles").select("id, name")) as typeof lu;
-  if (lu.error) throw lu.error;
-  const profils = (lu.data ?? []) as Profil[];
-  const roster = new Set(((await lireEffectifServeur(sb)) ?? []).map((r) => r.name));
-  for (const p of profils) {
-    if (!ids.has(p.id) || roster.has(p.name)) continue;
+  for (const p of (await profilsBola(sb)).profils) {
     noms.set(p.name.toLowerCase(), p.id);
     if (p.nom_affiche) noms.set(p.nom_affiche.toLowerCase(), p.id);
   }
   return noms;
+}
+
+/** Les joueurs Bola avec de quoi les reconnaître (Admin → Joueurs), les derniers inscrits d'abord. */
+export async function listeJoueursBola(sb: SupabaseClient): Promise<JoueurBola[]> {
+  const { profils, parrains, noms } = await profilsBola(sb);
+  const finis = profils.filter((p) => !p.pseudo_a_choisir);
+  if (finis.length === 0) return [];
+  // La fiche (prénom, nom, poste) aide à le reconnaître : illisible, la liste reste.
+  const { data } = await sb.from("fiches").select("player_id, prenom, nom, poste").in("player_id", finis.map((p) => p.id));
+  const fiches = new Map(((data ?? []) as { player_id: string; prenom: string | null; nom: string | null; poste: string | null }[]).map((f) => [f.player_id, f]));
+  return finis
+    .map((p) => {
+      const f = fiches.get(p.id);
+      const parrain = parrains.get(p.id);
+      return {
+        id: p.id,
+        name: p.name,
+        username: p.username,
+        affiche: p.nom_affiche ?? null,
+        prenom: f?.prenom ?? null,
+        nom: f?.nom ?? null,
+        poste: f?.poste ?? null,
+        compte: p.compte ?? null,
+        inscritLe: p.created_at ?? null,
+        parrain: parrain ? (noms.get(parrain) ?? null) : null,
+      };
+    })
+    .sort((a, b) => (b.inscritLe ?? "").localeCompare(a.inscritLe ?? ""));
 }

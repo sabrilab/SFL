@@ -57,6 +57,12 @@ export async function POST(req: NextRequest) {
         return NextResponse.json({ error: "Ce nom est celui d'un joueur Bola. Choisis-en un autre." }, { status: 409 });
       }
     }
+    // Un supporter que l'admin fait entrer dans la SFL vient jouer : sans cela,
+    // « Je viens » lui resterait fermé. L'accueil lui demande alors sa fiche
+    // (lib/sfl/compte.ts). Une base sans la colonne (aperçus) ne bloque rien.
+    if (lier === true) {
+      await sb.from("profiles").update({ compte: "joueur" }).eq("id", (existant as { id: string }).id).eq("compte", "supporter").then(() => {}, () => {});
+    }
     const user = (existant as { username: string }).username.replace(/^@/, "");
     return NextResponse.json({ user, deja: true });
   }

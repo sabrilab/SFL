@@ -25,6 +25,7 @@ import { cn } from "@/lib/utils";
 import { useIsClient } from "@/hooks/use-is-client";
 import { useMyPlayer } from "@/components/sfl/player-provider";
 import { isAdmin } from "@/lib/sfl/admin";
+import { nomComplet, pseudoDe, type JoueurBola } from "@/lib/sfl/joueurs-bola";
 import { SAISIE_EVENT } from "@/components/sfl/season-provider";
 import {
   AddPlayerSheet,
@@ -149,13 +150,13 @@ export function AdminDashboard({ onglet = "overview", mode = "direct" }: { ongle
   const [metaJ, setMetaJ] = useState<number | null>(null);
   const [playerIndex, setPlayerIndex] = useState<number | null>(null);
   const [newPlayerOpen, setNewPlayerOpen] = useState(false);
-  // Les joueurs Bola (hors de l'effectif), nom exact → pseudo : un nouveau
+  // Les joueurs Bola (hors de l'effectif) : un nouveau
   // joueur qui porte le nom de l'un d'eux hériterait de son compte
   // (28/10/2026). L'admin confirme donc que c'est bien lui (il passe alors
   // dans la SFL, avec son compte : `lier`), sinon il choisit un autre nom.
   // Relus à chaque ouverture de la fenêtre ; /api/comptes/creer refait le
   // contrôle si la lecture n'a pas abouti.
-  const [joueursBola, setJoueursBola] = useState<Map<string, string>>(() => new Map());
+  const [joueursBola, setJoueursBola] = useState<JoueurBola[]>([]);
   useEffect(() => {
     if (!newPlayerOpen) return;
     let annule = false;
@@ -167,9 +168,9 @@ export function AdminDashboard({ onglet = "overview", mode = "direct" }: { ongle
         headers: { Authorization: `Bearer ${jeton}` },
       }).catch(() => null);
       const j = r?.ok
-        ? ((await r.json().catch(() => null)) as { joueurs?: { name: string; username: string }[] } | null)
+        ? ((await r.json().catch(() => null)) as { joueurs?: JoueurBola[] } | null)
         : null;
-      if (!annule && j?.joueurs) setJoueursBola(new Map(j.joueurs.map((x) => [x.name, x.username])));
+      if (!annule && j?.joueurs) setJoueursBola(j.joueurs);
     })();
     return () => {
       annule = true;
@@ -974,6 +975,7 @@ export function AdminDashboard({ onglet = "overview", mode = "direct" }: { ongle
         open={newPlayerOpen}
         onOpenChange={setNewPlayerOpen}
         exists={(name) => rosterHasName(saison, name)}
+        joueursBola={joueursBola}
         onCreate={(name) => {
           const ajouter = (lier: boolean) => {
             const idx = saison.roster.length;
@@ -986,10 +988,10 @@ export function AdminDashboard({ onglet = "overview", mode = "direct" }: { ongle
             setFicheApresAcces(idx);
           };
           setNewPlayerOpen(false);
-          const pseudo = joueursBola.get(name);
-          if (pseudo === undefined) return ajouter(false);
+          const bola = joueursBola.find((x) => x.name.trim().toLowerCase() === name.toLowerCase());
+          if (!bola) return ajouter(false);
           setConfirmation({
-            titre: `${name} est déjà un joueur Bola (@${pseudo.replace(/^@/, "")}).`,
+            titre: `${nomComplet(bola)} est déjà un joueur Bola (${pseudoDe(bola)}).`,
             detail: "L'ajouter à l'effectif lui ouvre la SFL avec son compte. Si ce n'est pas lui, choisis un autre nom.",
             action: "L'ajouter à la SFL",
             faire: () => ajouter(true),

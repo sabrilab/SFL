@@ -4,12 +4,16 @@
 // chaque compte (POST /api/comptes, admin seul : identifiant, pas de compte,
 // mot de passe à choisir) et la dernière venue de chacun dans l'app (le
 // journal activity des deux dernières semaines, ouvertures et pages vues
-// seulement : quelques milliers de lignes, pas les 200 000 d'Analytics).
+// seulement : quelques milliers de lignes, pas les 200 000 d'Analytics), et
+// les joueurs Bola qui ne sont pas dans la SFL (25/12/2026).
 
 import { useCallback, useEffect, useState } from "react";
 import { supabase } from "@/lib/supabase";
 import { jetonServeur } from "@/lib/sfl/auth/session";
 import { dernieresVenues } from "@/lib/sfl/admin-joueurs";
+import type { JoueurBola } from "@/lib/sfl/joueurs-bola";
+import { addRoster, newRosterPlayer, rosterHasName } from "@/lib/sfl/saisie/mutations";
+import type { Saison } from "@/lib/sfl/saisie/types";
 import { useSession } from "@/hooks/use-session";
 
 export interface Compte {
@@ -50,6 +54,55 @@ export function useComptes() {
     void Promise.resolve().then(relire);
   }, [partage, relire]);
   return { comptes, relire };
+}
+
+export interface JoueursBola {
+  /** Les joueurs Bola hors de la SFL, les derniers inscrits d'abord ; null tant que le serveur n'a pas répondu. */
+  joueurs: JoueurBola[] | null;
+  /** La dernière lecture a échoué. */
+  echec: boolean;
+  relire: () => Promise<void>;
+}
+
+/** Les joueurs Bola (/api/comptes/joueurs-bola, admin seul). Une relecture garde la liste d'avant en attendant. */
+export function useJoueursBola(): JoueursBola {
+  const session = useSession();
+  const partage = !!(session?.server && session.admin);
+  const [joueurs, setJoueurs] = useState<JoueurBola[] | null>(null);
+  const [echec, setEchec] = useState(false);
+  const relire = useCallback(async () => {
+    try {
+      const { ok, json } = await appelAdmin("/api/comptes/joueurs-bola");
+      if (!ok || !Array.isArray(json.joueurs)) throw new Error("illisible");
+      setJoueurs(json.joueurs as JoueurBola[]);
+      setEchec(false);
+    } catch {
+      setEchec(true);
+    }
+  }, []);
+  useEffect(() => {
+    if (!partage) return;
+    void Promise.resolve().then(relire);
+  }, [partage, relire]);
+  // Un admin sans session serveur ne peut rien lire : autant le dire que d'attendre.
+  return { joueurs, echec: echec || !partage, relire };
+}
+
+/**
+ * Un joueur Bola entre dans la SFL avec son compte : son nom dans l'effectif
+ * d'abord (`faire`, en ligne aussitôt), puis le serveur, qui confirme que c'est
+ * bien lui (`lier`). Rend ce qui n'a pas marché, null si tout est fait.
+ */
+export async function faireEntrer(joueur: JoueurBola, poste: string, faire: (f: (s: Saison) => Saison, label: string) => boolean): Promise<string | null> {
+  const { name } = joueur;
+  const fait = faire((s) => (rosterHasName(s, name) ? s : addRoster(s, { ...newRosterPlayer(name), poste })), `Nouveau joueur — ${name}`);
+  if (!fait) return "L'effectif n'a pas pu être écrit.";
+  try {
+    const { json } = await appelAdmin("/api/comptes/creer", { name, lier: true });
+    return typeof json.error === "string" ? json.error : null;
+  } catch {
+    return "Serveur injoignable.";
+  }
 }
 
 const JOURS = 14;

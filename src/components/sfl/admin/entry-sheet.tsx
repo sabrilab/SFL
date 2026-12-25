@@ -6,6 +6,8 @@ import { Minus, Plus, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { RechercheJoueur } from "@/components/sfl/admin/recherche-joueur";
+import { Ligne, Liste, Tete } from "@/components/sfl/admin/ui-admin";
+import { ligneJoueurBola, nomComplet, rapprocher, type JoueurBola } from "@/lib/sfl/joueurs-bola";
 import { chercherJoueurs } from "@/lib/sfl/recherche-joueur";
 import {
   Select,
@@ -496,22 +498,30 @@ export function PlayerSheet({
   );
 }
 
-/** Création d'un joueur : saisie du nom (unicité vérifiée : l'effectif, et les joueurs Bola depuis le 28/10). */
+/**
+ * Création d'un joueur : saisie du nom (unicité vérifiée : l'effectif, et les
+ * joueurs Bola depuis le 28/10). Ceux de Bola qui ressemblent au nom tapé se
+ * proposent dessous (25/12, lib/sfl/joueurs-bola.ts) : en toucher un le fait
+ * entrer avec son compte.
+ */
 export function NewPlayerSheet({
   open,
   onOpenChange,
   exists,
+  joueursBola,
   onCreate,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   exists: (name: string) => boolean;
+  joueursBola: readonly JoueurBola[];
   onCreate: (name: string) => void;
 }) {
   const [name, setName] = useState("");
   const trimmed = name.trim();
   const taken = trimmed !== "" && exists(trimmed);
   const valid = trimmed !== "" && !taken;
+  const proches = rapprocher(joueursBola, trimmed).filter((x) => !exists(x.joueur.name));
 
   function submit() {
     if (!valid) return;
@@ -540,6 +550,22 @@ export function NewPlayerSheet({
             onKeyDown={(e) => e.key === "Enter" && submit()}
           />
           {taken && <p className="text-xs text-destructive">Ce joueur existe déjà.</p>}
+          {proches.length > 0 && (
+            <Liste titre="Déjà sur Bola">
+              {proches.map(({ joueur }) => (
+                <Ligne
+                  key={joueur.id}
+                  avant={<Tete nom={joueur.name} />}
+                  titre={nomComplet(joueur)}
+                  sous={ligneJoueurBola(joueur, new Date())}
+                  onClick={() => {
+                    onCreate(joueur.name);
+                    setName("");
+                  }}
+                />
+              ))}
+            </Liste>
+          )}
           <Button variant="vert" disabled={!valid} onClick={submit} className="font-semibold">
             Créer la fiche
           </Button>

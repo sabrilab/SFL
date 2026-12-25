@@ -29,6 +29,9 @@ import { isAdmin } from "./admin";
 import { voitBolaPlus } from "./bola-plus";
 import { FIN_SAISON_EN_COURS } from "./compte-a-rebours";
 
+/** La règle de Bola du 07/12, dite là où l'on demande à jouer (Bola, 25/12) : bouton « Je veux jouer », Bola Plus. */
+export const JOURNEE_OFFERTE = "Ta première journée est offerte." as const;
+
 export interface EtatPayant {
   nom: string | null | undefined;
   /** L'heure du téléphone, en ms. */

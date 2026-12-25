@@ -1,15 +1,17 @@
-// Les noms des joueurs Bola — SERVEUR, ADMIN SEUL.
+// Les joueurs Bola — SERVEUR, ADMIN SEUL.
 //
-// L'espace admin ne crée pas un joueur de l'effectif sous le nom d'un joueur
-// Bola (venu par un parrain, hors de l'effectif) sans le savoir : son compte
-// se lie au nom, et le nouveau venu aurait pris le sien (28/10/2026). La
-// fenêtre « Nouveau joueur » lit ici leurs noms exacts (ceux que compare
-// /api/comptes/creer) et leurs pseudos : un nom pris demande confirmation,
-// car c'est aussi ainsi qu'un joueur Bola passe dans la SFL, avec son compte
+// Ceux qui ont un compte sans être dans l'effectif de la SFL : inscrits seuls,
+// par un parrain ou par un lien d'équipe. L'onglet Joueurs de l'admin les
+// montre (25/12/2026), et « Créer un compte » les propose pendant la frappe :
+// créer un second compte à quelqu'un qui en a un, ou donner le sien à un
+// nouveau venu du même nom (28/10/2026), ne doit pas arriver sans le savoir.
+// C'est aussi ainsi qu'un joueur Bola passe dans la SFL, avec son compte
 // (« lier », /api/comptes/creer).
+//
+// Le prénom et le nom viennent de sa fiche, privée : l'admin seul les lit.
 
 import { NextRequest, NextResponse } from "next/server";
-import { appelant, estAdmin, nomsJoueursBola, serveur } from "@/lib/sfl/serveur-ligue.server";
+import { appelant, estAdmin, listeJoueursBola, serveur } from "@/lib/sfl/serveur-ligue.server";
 
 export async function POST(req: NextRequest) {
   const sb = serveur();
@@ -18,11 +20,7 @@ export async function POST(req: NextRequest) {
   if (!moi) return NextResponse.json({ error: "Session serveur requise." }, { status: 401 });
   if (!(await estAdmin(sb, moi.id))) return NextResponse.json({ error: "Réservé à l'admin." }, { status: 403 });
   try {
-    const ids = [...new Set((await nomsJoueursBola(sb)).values())];
-    if (ids.length === 0) return NextResponse.json({ joueurs: [] });
-    const { data, error } = await sb.from("profiles").select("name, username").in("id", ids);
-    if (error) throw error;
-    return NextResponse.json({ joueurs: (data ?? []) as { name: string; username: string }[] });
+    return NextResponse.json({ joueurs: await listeJoueursBola(sb) });
   } catch {
     return NextResponse.json({ error: "Lecture impossible." }, { status: 500 });
   }
