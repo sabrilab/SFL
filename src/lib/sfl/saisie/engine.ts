@@ -151,12 +151,15 @@ const emptyAgg = (): Agg => ({
 });
 
 /**
- * La dernière journée de la saison 1 (Bola, 21/12 : « Fais x3 » ; 22/12 :
- * « double pour la petite, et pour la bronze x 1,5 ») : à la J12, tous les
- * points Pépite gagnés sont multipliés selon le match joué. Dans l'ordre des
- * matchs de FINALE (lib/sfl/finale.ts) : le Bronze, la petite finale, la finale.
+ * La dernière journée de la saison 1, « SFL Time plus » (Bola, 25/12 : « la
+ * victoire, ce sera plus 4. La présence, plus 1. Et les buts passes D, pour ceux
+ * qui gagnent, c'est x3 […] pour la demi-finale […] x2 […] pour la bronze, x 1,5 »).
+ * À la J12, la victoire vaut `victoire`, et les buts et passes D des gagnants sont
+ * multipliés par `coefs`, dans l'ordre des matchs de FINALE (lib/sfl/finale.ts) :
+ * le Bronze, la petite finale, la finale. Le reste (présence, nul, titres, clean
+ * sheet…) garde sa valeur, comme les buts et passes D de ceux qui ne gagnent pas.
  */
-export const FINALE_PEPITE = { saison: 1, j: 12, coefs: [1.5, 2, 3] } as const;
+export const FINALE_PEPITE = { saison: 1, j: 12, coefs: [1.5, 2, 3], victoire: 4 } as const;
 
 /**
  * Le match de chaque équipe de la J12, à son rang dans FINALE_PEPITE.coefs et
@@ -199,13 +202,19 @@ export function coefsPepite(saison: Pick<Saison, "entries" | "journees" | "numer
 
 /**
  * Les points Pépite d'une ligne ; `coef` : celui de son match (coefsPepite), 1 par
- * défaut. Seuls les points gagnés sont multipliés, pas une pénalité, et un demi-point
- * (×1,5) monte au point entier : le classement ne connaît que des points entiers.
+ * défaut. Au-dessus de 1, c'est un match de la finale, gagné ou non : le gagnant a
+ * la victoire de FINALE_PEPITE, et ses buts et passes D fois `coef`, ensemble. Un
+ * demi-point (×1,5) monte au point entier : le classement n'en connaît pas d'autre.
  */
 export function entryPP(e: MatchEntry, coef = 1): number {
   const pp = ppBrut(e);
-  return pp > 0 ? Math.ceil(coef * pp) : pp;
+  if (coef <= 1 || e.extraTime || e.statut !== "Présent" || e.result !== "Victoire") return pp;
+  const jeu = e.buts * BAREME.but + e.passes * BAREME.passe;
+  return pp - victoireDe(e) + FINALE_PEPITE.victoire + Math.ceil(coef * jeu) - jeu;
 }
+
+/** Ce que rapporte une victoire hors de la finale : 2, ou 3 en SFL Time. */
+const victoireDe = (e: MatchEntry) => (e.sflTime ? BAREME.victoireSflTime : BAREME.victoire);
 
 /** Les points de chaque ligne tels que le classement les compte, coefficient de la J12 compris. */
 export function pointsPepite(saison: Pick<Saison, "entries" | "journees" | "numero">): (e: MatchEntry) => number {
@@ -225,7 +234,7 @@ function ppBrut(e: MatchEntry): number {
     return penalite + (e.pepiteBonus ?? 0);
   }
   let pp = BAREME.presence;
-  if (e.result === "Victoire") pp += e.sflTime ? BAREME.victoireSflTime : BAREME.victoire;
+  if (e.result === "Victoire") pp += victoireDe(e);
   else if (e.result === "Nul") pp += BAREME.nul;
   pp += e.buts * BAREME.but + e.passes * BAREME.passe;
   if (e.cleanSheet) pp += BAREME.cleanSheet;

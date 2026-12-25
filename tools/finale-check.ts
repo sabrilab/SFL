@@ -40,12 +40,20 @@ const s = {
 const coef = coefsPepite(s);
 const pp = (n: string) => { const e = s.entries.find((x) => x.player === n)!; return entryPP(e, coef(e)); };
 assert.equal(pp("A"), 5); // J11, Noirs 3 : pas la finale
-assert.equal(pp("B"), 6); // Bronze : (1 + 2 + 1) × 1,5
-assert.equal(pp("C"), 2); // Bronze perdu : 1 × 1,5, le demi-point monte
-assert.equal(pp("D"), 6); // petite finale : 3 × 2
-assert.equal(pp("E"), 2);
-assert.equal(pp("F"), 15); // finale : (1 + 2 + 2) × 3
-assert.equal(pp("G"), 3); // finale perdue : 1 × 3
+assert.equal(pp("B"), 7); // Bronze gagné : 1 + 4 + 1 × 1,5, le demi-point monte
+assert.equal(pp("C"), 1); // Bronze perdu : la présence
+assert.equal(pp("D"), 5); // petite finale : 1 + 4
+assert.equal(pp("E"), 1);
+assert.equal(pp("F"), 11); // finale : 1 + 4 + 2 × 3
+assert.equal(pp("G"), 1);
+// SFL Time ou pas, la victoire vaut 4 ; buts et passes D ensemble avant l'arrondi ; le reste ne se multiplie pas.
+const g = (x: Partial<MatchEntry>, c = 3) => entryPP({ ...ligne(12, "F", "Noirs 3", "Victoire"), ...x }, c);
+assert.equal(g({ sflTime: true, buts: 2, passes: 3 }), 20);
+assert.equal(g({ sflTime: true, buts: 1, passes: 2 }, 1.5), 10); // 1 + 4 + 4,5
+assert.equal(g({ mvp: true, impact: true, def: true, cleanSheet: true, retard: true, arrets: 4 }), 5 + 2 + 1 + 1 + 3 - 1 + 2);
+assert.equal(g({ result: "Défaite", buts: 3, passes: 2 }), 6); // perdu : un point chacun
+assert.equal(g({ result: "Nul", buts: 3 }), 5);
+assert.equal(g({ extraTime: true, buts: 3 }), 1);
 // Le niveau des joueurs fait le match, pas son numéro : le haut du classement en Noirs 1.
 const passe = [ligne(11, "B", "Noirs 1", "Victoire", 9), ligne(11, "C", "Blancs 1", "Victoire", 9), ligne(11, "D", "Noirs 2", "Victoire", 4)];
 const inverse = { ...s, entries: [...passe, ...s.entries.filter((e) => e.j === 12)] } as Saison;

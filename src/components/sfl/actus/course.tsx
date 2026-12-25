@@ -118,6 +118,7 @@ import { legendes, saisonsPalmares, type SaisonPalmares } from "@/lib/sfl/palmar
 import { cn } from "@/lib/utils";
 import { ANTON } from "./ecran";
 import { VotePublic } from "@/components/sfl/vote-public";
+import { JourDeFinale } from "./jour-de-finale";
 import { VoteDuJour } from "@/components/sfl/vote-du-jour";
 import { DivisionsApres } from "./divisions-apres";
 import { CouvertureRubrique, RubriqueActu, RubriqueBesoin, RubriqueEnjeux, RubriqueRival, RubriqueToi } from "./pelouse";
@@ -852,7 +853,11 @@ export function LaCourse({
   if (epoque === "palmares") return <EpoqueWallOfFame epoques={epoques} vue={vue} onVue={onVue} classement={classement} />;
   if (typeof epoque === "number")
     return <EpoqueSaisonClose numero={epoque} epoques={epoques} vue={vue} onVue={onVue} classement={classement} />;
-  return <EpoqueEnCours epoques={epoques} vue={vue} onVue={onVue} classement={classement} exploit={exploit} />;
+  return (
+    <JourDeFinale>
+      <EpoqueEnCours epoques={epoques} vue={vue} onVue={onVue} classement={classement} exploit={exploit} />
+    </JourDeFinale>
+  );
 }
 
 interface PropsEpoque {
