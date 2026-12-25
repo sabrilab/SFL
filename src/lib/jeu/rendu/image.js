@@ -296,7 +296,7 @@ export function creerImage(renderer, { largeur = 1, hauteur = 1, msaa = 0, lissa
      * sans elle, il y en avait un de trop par matière, et le bon attendait la première image. Les tampons et les textures partent avec le dessin.
      */
     async essayer(sc, camera) {
-      const avant = renderer.getRenderTarget(), petite = new THREE.WebGLRenderTarget(8, 8, { type: THREE.HalfFloatType, samples: msaa });
+      const avant = renderer.getRenderTarget(), petite = new THREE.WebGLRenderTarget(8, 8, { type: scene.texture.type, format: scene.texture.format, samples: msaa }); // (au même format : la carte graphique d'un iPhone prépare aussi son dessin pour lui)
       try { renderer.setRenderTarget(petite); const lies = renderer.compileAsync(sc, camera); renderer.setRenderTarget(avant); await lies; } catch { /* le dessin qui suit liera */ }
       renderer.setRenderTarget(petite); renderer.render(sc, camera); renderer.setRenderTarget(avant); petite.dispose();
     },

@@ -1948,6 +1948,8 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, equ
     monde.children.forEach(montrer); arbitre?.montrer(true);
     pl.scene.traverseVisible((o) => { if (o.frustumCulled) { o.frustumCulled = false; coupes.push(o); } });
     try { await pl.image.essayer(pl.scene, camera); } finally { for (const o of caches) o.visible = false; for (const o of coupes) o.frustumCulled = true; }
+    // la simulation aussi : une demi-seconde d'un match qui ne compte pas. Son code, lent la première fois, l'était au coup d'envoi
+    const M = mondeNeuf(1, true, null); demarrerMonde(M, { intro: false }); avancerPas(creerBoucle(M), 60);
   }
 
   const ro = new ResizeObserver(taille);

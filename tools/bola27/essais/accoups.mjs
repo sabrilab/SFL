@@ -94,8 +94,10 @@ async function passe() {
 const R = []; for (let k = 0; k < PASSES; k++) { const r = await passe(); r.D.pop(); R.push(r); } // (la dernière image porte aussi la fin de la mesure)
 await nav.close();
 const n = Math.min(...R.map((r) => r.D.length)), A = R[0].D.slice(0, n), tri = (a) => [...a].sort((x, y) => x - y), q = (a, u) => tri(a)[Math.floor(u * (a.length - 1))];
-if (R.some((r) => r.D.slice(0, n).some((d, i) => Math.abs(d.t - A[i].t) > 1e-6))) console.log('(les passes ne racontent pas le même match : les minimums ne valent rien)');
-const ms = A.map((_, i) => Math.min(...R.map((r) => r.D[i].cpu))), med = q(ms, 0.5);
+// (l'arrivée dure parfois une image de plus : les passes se calent sur le coup d'envoi)
+const envoi = R.map((r) => Math.max(0, r.D.findIndex((d) => d.ph === 'jeu'))), dans = (k, i) => R[k].D[i - envoi[0] + envoi[k]];
+if (R.some((_, k) => A.some((d, i) => i >= envoi[0] && dans(k, i) && Math.abs(dans(k, i).t - d.t) > 1e-6))) console.log('(les passes ne racontent pas le même match : les minimums ne valent rien)');
+const ms = A.map((_, i) => Math.min(...R.map((_, k) => dans(k, i)?.cpu ?? Infinity))), med = q(ms, 0.5);
 const quoi = (d) => [d.prog.length && `programmes liés ${d.prog.length} (${[...new Set(d.prog)].join(', ')})`, d.cree.length && `textures créées ${d.cree.length} (${[...new Set(d.cree)].join(', ')})`, d.tamponsN && `tampons créés ${d.tamponsN}`,
   d.texO > 2e5 && `textures envoyées ${(d.texO / 1048576).toFixed(1)} Mo en ${d.texMs.toFixed(1)} ms (${Object.entries(d.tex).filter(([c]) => { const [l, h] = c.split(' ')[0].split('x'); return l * h > 6e4; }).map(([c, k]) => `${c} ×${k}`).join(', ')})`,
   d.mip && `mipmaps ${d.mip}`, d.toile && `texte peint ${d.toile}`, d.url && 'photo', d.evts.length && `[${[...new Set(d.evts)].join(' ')}]`].filter(Boolean).join(' ; ');
