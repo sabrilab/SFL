@@ -283,8 +283,11 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, equ
   const versMondeJeu = (v, out) => (miroir ? out.set(-v.z, v.y, v.x) : out.set(v.z, v.y, -v.x));
   const poserMiroir = (v) => { miroir = !!v; monde.rotation.y = Math.PI / 2 + (miroir ? Math.PI : 0); };
 
-  // le tableau d'affichage sur les quatre faces du cube suspendu
-  const ecran = document.createElement('canvas'); ecran.width = 1024; ecran.height = 576;
+  // le tableau d'affichage sur les quatre faces du cube suspendu. (25/12) Une toile et une texture pour les quatre, et seulement où il y a un cube (à
+  // Marcq, il n'y en a pas) ; sur un téléphone, 640 de large : le cube n'y dépasse jamais 500 pixels
+  const facesCube = ['ecranN', 'ecranS', 'ecranE', 'ecranO'].map((k) => pl.emplacements[k]).filter(Boolean);
+  const ecran = facesCube.length ? document.createElement('canvas') : null, kEcran = qualite === 'jeuTel' || qualite === 'jeu' ? 0.625 : 1;
+  if (ecran) { ecran.width = 1024 * kEcran; ecran.height = 576 * kEcran; }
   // la police du tableau du cube : celle du score de la page (police.js, POLICE_SCORE ; décision 1 de bola-app#25)
   let policeEcran = 'system-ui, sans-serif', graisseEcran = '';
   const PE = POLICES[POLICE_SCORE];
@@ -300,13 +303,22 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, equ
     const v = getComputedStyle(document.body).getPropertyValue(POLICES.inter.variable).trim();
     if (v) { policeNumero = `${v}, system-ui, sans-serif`; await document.fonts.load(`800 46px ${policeNumero}`).catch(() => {}); }
   } catch {}
-  const facesCube = ['ecranN', 'ecranS', 'ecranE', 'ecranO'].map((k) => pl.emplacements[k]).filter(Boolean);
-  for (const e of facesCube) e.poser(ecran);
-  let ecranTexte = '';
+  const logoCube = facesCube[0]?.texture; // (le logo que le décor y avait mis, 1920 × 1080 : il ne servira plus)
+  facesCube.forEach((e, i) => e.poser(i ? facesCube[0].texture : ecran)); logoCube?.dispose();
+  let ecranTexte = '', ecranPeint = '', ecranDit = null;
+  /**
+   * Ce que dit le tableau. (25/12) Il n'est repeint, et envoyé à la carte graphique, que si une de ses faces va être dessinée : la caméra du match est sous
+   * le cube, qui n'est pas dans l'image, et il coûtait chaque seconde quatre toiles de 1024 × 576. Quand il y revient, il est à l'heure dès cette image-là.
+   */
   function peindreEcran(texte, noirs, blancs, horloge) {
-    if (texte === ecranTexte) return;
-    ecranTexte = texte;
-    const g = ecran.getContext('2d');
+    if (texte === ecranTexte || !ecran) return;
+    ecranTexte = texte; ecranDit = { noirs, blancs, horloge };
+  }
+  function repeindreEcran() {
+    if (ecranPeint === ecranTexte) return;
+    ecranPeint = ecranTexte;
+    const { noirs, blancs, horloge } = ecranDit, g = ecran.getContext('2d');
+    g.setTransform(kEcran, 0, 0, kEcran, 0, 0);
     g.fillStyle = '#050505'; g.fillRect(0, 0, 1024, 576);
     g.textAlign = 'center'; g.textBaseline = 'middle';
     g.fillStyle = '#f2f2f2';
@@ -318,8 +330,10 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, equ
     g.fillText(camps[0], 300, 96, 400); g.fillText(camps[1], 724, 96, 400);
     g.fillStyle = '#f2f2f2';
     g.fillText(horloge, 512, 492);
-    for (const e of facesCube) if (e.texture) e.texture.needsUpdate = true;
+    facesCube[0].texture.needsUpdate = true;
   }
+  // (three prévient la matière juste avant de la dessiner, une fois sûr que l'objet est dans l'image)
+  for (const e of facesCube) for (const M of e.materiaux) M.onBeforeRender = repeindreEcran;
 
 
   // ── les joueurs (l'état de jeu est dans la simulation ; ici, leur corps à l'écran) ──
@@ -418,11 +432,14 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, equ
       V.forEach((v, k) => { if (v.perso !== veut[k].perso) { Object.assign(v, veut[k], { cache: {} }); v.prec.x = v.prec.z = 1e4; } });
     }
   }
-  /** Les remplaçants : leur corps se fait une fois le match affiché, un par un, pour ne rien faire attendre. */
+  /**
+   * Les remplaçants : leur corps se fait une fois le match affiché, un par un, pour ne rien faire attendre. (25/12) Jamais balle en jeu : un corps, c'est
+   * une image longue. Parti tout de suite, le match leur laisse sa présentation, puis ses arrêts ; celui qui entre se fait de toute façon à temps.
+   */
   async function faireBanc() {
     const ici = corpsFaits;
     for (const i of [5, 6]) for (const e of [0, 1]) {
-      await new Promise((r) => setTimeout(r, 150));
+      do await new Promise((r) => setTimeout(r, 150)); while (!detruit && ici === corpsFaits && m().phase === 'jeu' && !m().arret && !pause);
       if (detruit || ici !== corpsFaits) return;
       if (![true, false].some((g) => ici.has(cleCorps(e, i, g)))) corpsDe(e, i, false);
       while (!detruit && ici.get(cleCorps(e, i, false)) === null) await new Promise((r) => setTimeout(r, 60));
@@ -479,8 +496,6 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, equ
   const miettes = creerMiettes(monde); // (24/12) ce qu'un appui fort arrache au synthétique
   const son = creerSon({ reduit });
   const sons = [];
-  // (leurs programmes liés au chargement, pas à la première image du match)
-  try { await renderer.compileAsync(pl.scene, camera); } catch { /* le premier rendu compilera */ }
 
   // (14/12) la réalité augmentée (rendu/ar.js) : le même match en maquette sur la table, vu par la caméra du téléphone.
   // Dans une session WebXR, c'est la session qui donne les images : la boucle passe par renderer.setAnimationLoop.
@@ -505,7 +520,7 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, equ
   const portraits = (() => {
     const faits = new Map(), cle = (e, i) => `${e}:${i}`;
     const pt = new THREE.Vector3(), av = new THREE.Vector3();
-    let toile = null, essais = 0, fond = null;
+    let toile = null, essais = 0, fond = null, repos = 0;
     /** Le fond du studio : un dégradé clair, derrière la tête, face à l'objectif. */
     function creerFond() {
       const c = document.createElement('canvas'), x = c.getContext('2d');
@@ -529,8 +544,12 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, equ
     function prendre() {
       const M = m();
       if (essais > 30 || ar.actif || !banc.rendu || !(M.phase === 'attente' || M.phase === 'intro' || M.phase === 'engagement' || M.phase === 'mitemps')) return false;
+      if (repos-- > 0) return true;
       const q = suivant();
-      if (!q) return false;
+      if (!q) { repos = 30; return false; }
+      // (25/12) une photo, c'est une image de plus à dessiner, puis à relire : à la suite, elles faisaient quatorze images longues. Elles se laissent
+      // le temps d'en faire oublier une, plus encore entre deux moments de jeu
+      repos = M.phase === 'attente' || M.phase === 'intro' ? 3 : 20;
       const dom = renderer.domElement, D = Math.min(dom.width, dom.height), perso = (q.corps ?? vus[q.k]).perso;
       toile ??= document.createElement('canvas');
       toile.width = 300; toile.height = 300;
@@ -571,7 +590,7 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, equ
       if (faits.size % 5 === 0 || !suivant()) { etat.photos = faits.size; signaler(); }
       return true;
     }
-    return { prendre, oublier() { faits.clear(); essais = 0; }, de: (P) => (P ? faits.get(cle(P.e, P.i)) ?? null : null) };
+    return { prendre, oublier() { faits.clear(); essais = repos = 0; }, de: (P) => (P ? faits.get(cle(P.e, P.i)) ?? null : null) };
   })();
 
   // ── (bola-app#32, lot C) les repères, une seule famille, noir et blanc (Sabri, 18/11 21:09 : « un curseur au-dessus
@@ -616,7 +635,7 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, equ
     vide.center.set(0.5, 0); vide.renderOrder = 19;
     const receveur = sprite(matSprite(toileRepere(64, 64, dessinChevron(T, true))));
     receveur.center.set(0.5, 0);
-    const numero = sprite(matSprite(null));
+    const numero = sprite(matSprite(blanc));
     const piste = sprite(matSprite(blanc, { color: T.fond, opacity: 0.75 }));
     const rempli = sprite(matSprite(blanc, { color: e === 0 ? 0xffffff : 0x0b0b0b }));
     // (17/12, « un deuxième curseur, jaune : on voit le renfort arriver ») le coéquipier qui vient presser sur le bouton Renfort
@@ -639,7 +658,7 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, equ
   };
   const fleches = [0, 1].map((e) => {
     const g = new THREE.Group();
-    const mat = (c, o) => new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: o, depthWrite: false, toneMapped: false, side: THREE.DoubleSide });
+    const mat = (c, o) => new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: o, depthWrite: false, toneMapped: false, side: THREE.DoubleSide, forceSinglePass: true }); // (25/12 : sans lui, three redemande son programme deux fois par image)
     const bord = new THREE.Mesh(formeFleche(0.022), mat(e === 0 ? 0x000000 : 0xffffff, e === 0 ? 0.55 : 0.85));
     const plein = new THREE.Mesh(formeFleche(0), mat(e === 0 ? 0xffffff : 0x0b0b0b, 0.92));
     bord.renderOrder = 3; plein.renderOrder = 4; plein.position.y = 0.002;
@@ -1208,8 +1227,10 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, equ
   /**
    * (25/12) Un corps posé ailleurs d'un coup (coup d'envoi, corner, coup franc) s'y tient déjà : quatre dixièmes de seconde en une image.
    * Sans ça, il y arrivait encore plié de sa course, le bassin dix-huit centimètres trop bas, et tous se redressaient ensemble sous nos yeux.
+   * (25/12) En trois pas de 0,13 s, non plus douze de 0,03 : à dix corps, c'était l'image la plus longue du match, trois fois les autres à chaque
+   * touche. Le corps y tient aussi bien : mesuré sur 25 coupes, il ne bouge pas plus ensuite (le bassin, 0,6 cm ; tous les os, pareil à 1 cm près).
    */
-  function seTenir(anim, e) { e.saut = false; for (let k = 0; k < 12; k++) anim.maj(e, 1 / 30); }
+  function seTenir(anim, e) { e.saut = false; for (let k = 0; k < 3; k++) anim.maj(e, 2 / 15); }
   function poserTout(dt) {
     const M = m(), bc = boucleSim;
     const p = porteur(M);
@@ -1917,6 +1938,18 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, equ
     camera.updateProjectionMatrix();
     kBalle = tailleBallon(cw, ch); balle.scale.setScalar(kBalle);
   }
+  /**
+   * (25/12) La chauffe : tout ce que le match montrera un jour est dessiné une fois, au chargement, dans une cible minuscule (rendu/image.js, essayer). Les
+   * miettes au premier appui fort, le viseur au premier coup franc, le chevron au premier ballon, le corps qui entre dans l'image : chacun liait son
+   * programme et envoyait ses tampons et ses textures au milieu du jeu.
+   */
+  async function chauffer() {
+    const caches = [], coupes = [], montrer = (o) => { if (!o.visible) { o.visible = true; caches.push(o); } };
+    monde.children.forEach(montrer); arbitre?.montrer(true);
+    pl.scene.traverseVisible((o) => { if (o.frustumCulled) { o.frustumCulled = false; coupes.push(o); } });
+    try { await pl.image.essayer(pl.scene, camera); } finally { for (const o of caches) o.visible = false; for (const o of coupes) o.frustumCulled = true; }
+  }
+
   const ro = new ResizeObserver(taille);
   ro.observe(conteneur);
   taille();
@@ -1929,6 +1962,7 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, equ
     cam.regard.set(I.x, 1.45, I.z);
     Object.assign(tele.pos, { x: cam.pos.x, y: cam.pos.y, z: cam.pos.z }); Object.assign(tele.regard, { x: cam.regard.x, y: cam.regard.y, z: cam.regard.z });
   }
+  await chauffer();
   surProgres(1);
   raf = requestAnimationFrame(boucle);
   if (fiches) faireBanc();

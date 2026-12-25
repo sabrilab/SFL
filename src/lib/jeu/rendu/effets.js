@@ -158,29 +158,38 @@ export function traceGlisse(etat, h, t) {
 const TRAINEE = [[0.5, 0.1], [0.34, 0.2], [0.18, 0.3]]; // [largeur (m), opacité d'un passage]
 export function creerMarques(parent) {
   const Mq = MARQUES;
-  const c = document.createElement('canvas'); c.width = Mq.px; c.height = Mq.py;
-  const g = c.getContext('2d');
-  const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
+  // (25/12) la toile : un octet par point, combien l'herbe y est couchée. Avant, une toile 2D renvoyée entière, quatre octets par point et ses versions
+  // réduites avec, au milieu d'un tacle ; et rien n'est dessiné tant que rien n'est couché (ce voile couvrait tout le terrain, à chaque image).
+  const L = Mq.px, H = Mq.py, D = new Uint8Array(L * H);
+  const tex = new THREE.DataTexture(D, L, H, THREE.RedFormat); tex.minFilter = tex.magFilter = THREE.LinearFilter; tex.anisotropy = 4; tex.needsUpdate = true;
   const geo = carreaux([-Mq.longueur / 2, Mq.longueur / 2], [-Mq.largeur / 2, Mq.largeur / 2]);
   // (la toile : u le long du terrain (z du jeu), v en travers (x du jeu))
-  const mat = new THREE.MeshBasicMaterial({ map: tex, opacity: Mq.force, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+  const mat = new THREE.MeshBasicMaterial({ map: tex, color: 'rgb(214, 228, 178)', opacity: Mq.force, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+  mat.onBeforeCompile = (sh) => { sh.fragmentShader = sh.fragmentShader.replace('#include <map_fragment>', 'diffuseColor.a *= texture2D( map, vMapUv ).r;'); };
+  mat.customProgramCacheKey = () => 'bola-marques-v2';
   const o = new THREE.Mesh(geo, mat);
   o.rotation.y = Math.PI / 2; // le plan est fait le long de x : on le couche le long du z du jeu
   o.position.y = 0.036; o.renderOrder = 1; o.name = 'marques_gazon';
   parent.add(o);
-  // jeu (x, z) → pixels de la toile (le plan couché : u = (16 − z) / 32, et la toile retournée : ligne 0 en x = −10)
-  const versPx = (x, z) => [((Mq.longueur / 2 - z) / Mq.longueur) * Mq.px, ((x + Mq.largeur / 2) / Mq.largeur) * Mq.py];
-  const echelle = Mq.px / Mq.longueur;
-  let sale = false, envoi = 0, efface = 0, derniere = -1e9;
+  // jeu (x, z) → points de la toile (le plan couché : u = (16 − z) / 32, et sa ligne 0, en bas de l'image, est en x = 10)
+  const versPx = (x, z) => [((Mq.longueur / 2 - z) / Mq.longueur) * L, ((Mq.largeur / 2 - x) / Mq.largeur) * H];
+  const echelle = L / Mq.longueur;
+  let sale = false, plein = false, envoi = 0, efface = 0, derniere = -1e9; // (sale : la toile a changé depuis son dernier envoi ; plein : il y a quelque chose dessus)
   const etats = [];
+  const envoyer = () => { if (sale) tex.needsUpdate = true; sale = false; envoi = performance.now(); };
   function trait(T) {
-    const [x0, y0] = versPx(T.x0, T.z0), [x1, y1] = versPx(T.x1, T.z1);
-    g.lineCap = 'round';
+    const [xa, ya] = versPx(T.x0, T.z0), [xb, yb] = versPx(T.x1, T.z1), dx = xb - xa, dy = yb - ya, d2 = dx * dx + dy * dy || 1, R = TRAINEE[0][0] * echelle * 0.5 + 0.5;
     // l'herbe couchée renvoie la lumière : une traînée un peu plus claire, au bord fondu (24/12 : il y avait autour un bord brun, « la terre
     // arrachée ». Un synthétique n'a pas de terre, et ce brun repeint à chaque image finissait en tache sale sur la pelouse, vue de la tribune)
-    for (const [large, a] of TRAINEE) { g.strokeStyle = `rgba(214, 228, 178, ${a * T.force})`; g.lineWidth = large * echelle; g.beginPath(); g.moveTo(x0, y0); g.lineTo(x1, y1); g.stroke(); }
-    sale = true;
+    const i0 = Math.max(0, Math.floor(Math.min(xa, xb) - R)), i1 = Math.min(L - 1, Math.ceil(Math.max(xa, xb) + R)), j0 = Math.max(0, Math.floor(Math.min(ya, yb) - R)), j1 = Math.min(H - 1, Math.ceil(Math.max(ya, yb) + R));
+    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+      const px = i + 0.5 - xa, py = j + 0.5 - ya, u = clamp((px * dx + py * dy) / d2, 0, 1), d = Math.hypot(px - u * dx, py - u * dy), o = j * L + i;
+      let a = D[o] / 255; for (const [large, force] of TRAINEE) a += (1 - a) * force * T.force * clamp(large * echelle * 0.5 + 0.5 - d, 0, 1);
+      D[o] = Math.round(a * 255);
+    }
+    sale = plein = true;
   }
+  const nettoyer = () => { D.fill(0); sale ||= plein; plein = false; derniere = -1e9; };
   return {
     objet: o,
     /** une image : t en secondes de jeu ; vus, leurs bassins (repère du jeu) lus par l'appelant */
@@ -191,17 +200,17 @@ export function creerMarques(parent) {
         if (T) { trait(T); derniere = t; }
       }
       // l'effacement : 60 % de l'opacité retirés toutes les 4 s (multiplicatif : 1 % au bout de 20 s)
-      if (t - efface >= 4 && t - derniere < Mq.vie + 4) {
+      if (plein && t - efface >= 4) {
         efface = t;
-        g.globalCompositeOperation = 'destination-out'; g.fillStyle = 'rgba(0,0,0,0.6)'; g.fillRect(0, 0, Mq.px, Mq.py); g.globalCompositeOperation = 'source-over';
-        sale = true;
-      } else if (t - derniere >= Mq.vie + 4 && derniere > -1e9) { g.clearRect(0, 0, Mq.px, Mq.py); derniere = -1e9; sale = true; }
+        if (t - derniere >= Mq.vie + 4) nettoyer(); else { for (let i = 0; i < D.length; i++) if (D[i]) D[i] = Math.round(D[i] * 0.4); sale = true; }
+      }
       if (t < efface) efface = t; // (un nouveau match)
-      if (sale && (performance.now() - envoi > 500)) { tex.needsUpdate = true; sale = false; envoi = performance.now(); }
+      if (sale && performance.now() - envoi > 500) envoyer();
+      o.visible = plein; // (rien au sol : rien à dessiner)
     },
-    vider() { g.clearRect(0, 0, Mq.px, Mq.py); tex.needsUpdate = true; derniere = -1e9; for (const e of etats) if (e) e.h = null; },
+    vider() { nettoyer(); envoyer(); for (const e of etats) if (e) e.h = null; },
     /** la toile renvoyée tout de suite (le banc de captures, qui fait des pas exacts entre deux images) */
-    envoyer() { tex.needsUpdate = true; sale = false; },
+    envoyer,
     liberer() { geo.dispose(); tex.dispose(); mat.dispose(); o.removeFromParent(); },
   };
 }
@@ -391,7 +400,8 @@ export function creerFilet(parent, scene) {
   normales(0); normales(1);
   geo.computeBoundingSphere();
   const T0 = TOILE;
-  const mat = new THREE.MeshBasicMaterial({ color: 0x0b0b0c, transparent: true, opacity: 0.96, depthWrite: false, side: THREE.DoubleSide });
+  // (forceSinglePass, 25/12 : sans lui, three dessine le filet deux fois, le dos puis la face, et redemande son programme aux deux, à chaque image)
+  const mat = new THREE.MeshBasicMaterial({ color: 0x0b0b0c, transparent: true, opacity: 0.96, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true });
   mat.onBeforeCompile = (sh) => {
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 aMaille; varying vec2 vMaille; varying vec3 vNw;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvMaille = aMaille; vNw = normalize(mat3(modelMatrix) * normal);');

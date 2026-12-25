@@ -227,8 +227,13 @@ export function creerImage(renderer, { largeur = 1, hauteur = 1, msaa = 0, lissa
     mDisque = passage(F_DISQUE, { tSource: { value: loins[0].texture }, uRayon: pas(), ...optique });
     mFlou = passage(F_FINAL, { ...u, ...optique, tFlou: { value: loins[1].texture }, uDisque: { value: 0 } }, { defines: { FLOU: 1 } });
   }
-  /** La profondeur de la scène en texture, seulement tant que le flou la lit. */
+  /**
+   * La profondeur de la scène en texture, pour le flou. (25/12) Posée une fois pour toutes : elle ne coûte pas plus qu'une profondeur que personne ne
+   * lit, et l'enlever puis la remettre refaisait toute la cible (dix fois par match, à l'image même où commence une fête ou un ralenti). Avec du
+   * multi-échantillonnage (l'ordinateur puissant), il faudrait la résoudre à chaque image : là, elle n'est posée que tant que le flou la lit.
+   */
   function profondeur(oui) {
+    oui ||= !msaa;
     if (!!scene.depthTexture === oui) return;
     const l = scene.width, h = scene.height; scene.dispose(); scene.depthTexture?.dispose();
     scene.depthTexture = oui ? new THREE.DepthTexture(l, h) : null; optique.tProf.value = scene.depthTexture;
@@ -280,8 +285,21 @@ export function creerImage(renderer, { largeur = 1, hauteur = 1, msaa = 0, lissa
   regler(); setSize(largeur, hauteur);
   return {
     regler, reglages, halo, lissage: lisse, flou, setSize, rendre,
-    /** La chauffe : les programmes des passages, liés hors du premier match. */
-    chauffer() { const auto = renderer.autoClear; passerHalo(); dessiner(mFinal, tailles[tailles.length - 1]); renderer.setRenderTarget(null); renderer.autoClear = auto; },
+    /** La chauffe : les programmes des passages, liés hors du premier match ; (25/12) ceux du flou d'arrière-plan aussi. */
+    chauffer() {
+      const auto = renderer.autoClear, bout = tailles[tailles.length - 1]; preparerFlou(); profondeur(true);
+      passerHalo(); dessiner(mFinal, bout); dessiner(mLoin, loins[0]); dessiner(mDisque, loins[1]); dessiner(mFlou, bout); renderer.setRenderTarget(null); renderer.autoClear = auto;
+    },
+    /**
+     * (25/12) La chauffe d'une scène : ses programmes liés (sans bloquer, là où le navigateur sait), puis tout ce qui y est visible dessiné une fois, dans une
+     * cible minuscule pareille à la vraie. Le programme d'une matière dépend de la cible (la courbe de ton et la sortie en sRGB n'y sont pas) : liés
+     * sans elle, il y en avait un de trop par matière, et le bon attendait la première image. Les tampons et les textures partent avec le dessin.
+     */
+    async essayer(sc, camera) {
+      const avant = renderer.getRenderTarget(), petite = new THREE.WebGLRenderTarget(8, 8, { type: THREE.HalfFloatType, samples: msaa });
+      try { renderer.setRenderTarget(petite); const lies = renderer.compileAsync(sc, camera); renderer.setRenderTarget(avant); await lies; } catch { /* le dessin qui suit liera */ }
+      renderer.setRenderTarget(petite); renderer.render(sc, camera); renderer.setRenderTarget(avant); petite.dispose();
+    },
     dispose() { scene.depthTexture?.dispose(); scene.dispose(); for (const t of [...tailles, ...(loins ?? [])]) t.dispose(); for (const m of [mClair, mBas, mHaut, mFinal, mLoin, mDisque, mFlou]) m?.dispose(); plan.dispose(); },
   };
 }
