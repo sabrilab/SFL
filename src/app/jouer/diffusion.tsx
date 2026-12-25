@@ -26,7 +26,7 @@
 // (lib/jeu/equipes.js) : leur prénom, sans arobase, et leur tempérament à la place d'un niveau tiré au hasard.
 // Noir et blanc, la police du score (Anton) ; rien de tout cela pendant le jeu, sauf le tableau et sa languette.
 
-import { createContext, useContext, useEffect, useState, type CSSProperties } from "react";
+import { createContext, memo, useContext, useEffect, useState, type CSSProperties } from "react";
 import { BolaCard } from "@/components/sfl/bola-card";
 import { cn } from "@/lib/utils";
 import { titreDe } from "@/lib/jeu/entrees/prises.js";
@@ -80,7 +80,7 @@ export const tempsJoue = (s: number) => {
  * LA carte de l'app (BolaCard), à la largeur voulue, qui arrive : elle monte en se retournant (de dos à face), se pose
  * avec un léger rebond, et un reflet passe sur le papier. delai : en secondes.
  */
-export function CarteJoueur({
+export const CarteJoueur = memo(function CarteJoueur({
   P,
   photo,
   largeur,
@@ -120,7 +120,7 @@ export function CarteJoueur({
       <span className="dif-reflet" style={{ animationDelay: `${delai + 0.55}s`, borderRadius: largeur * 0.09 }} />
     </div>
   );
-}
+});
 
 /** La largeur d'une carte selon l'écran : une part de la hauteur (paysage), bornée par la largeur. */
 function useLargeurCarte(partH: number, partW: number, max: number) {
@@ -202,7 +202,7 @@ function texteAnnonce(a: Annonce, P: FicheJoueur[]): { mot: string; qui?: string
 /**
  * Le tableau de la télé : [● NOIRS 1][0 BLANCS ○][1:24], et sa languette. Le chiffre de l'équipe qui marque saute.
  */
-export function BandeauScore({ noirs, blancs, reste, annonce, P }: { noirs: number; blancs: number; reste: string; annonce: Annonce | null; P: FicheJoueur[] }) {
+export const BandeauScore = memo(function BandeauScore({ noirs, blancs, reste, annonce, P }: { noirs: number; blancs: number; reste: string; annonce: Annonce | null; P: FicheJoueur[] }) {
   // (la languette se retire d'elle-même : l'annonce vue reste vue, la suivante la remplace)
   const [finie, setFinie] = useState(-1);
   useEffect(() => {
@@ -240,7 +240,7 @@ export function BandeauScore({ noirs, blancs, reste, annonce, P }: { noirs: numb
       )}
     </div>
   );
-}
+});
 
 /** Le bas de l'écran pendant la célébration : la carte du buteur, BUT, son nom, la minute, la passe décisive. */
 export function TiersBut({ but, photo, monCamp }: { but: But; photo: Portrait; monCamp: number }) {
@@ -267,6 +267,7 @@ export function TiersBut({ but, photo, monCamp }: { but: But; photo: Portrait; m
   );
 }
 
+const PENCHE_G = { rotate: "-3deg" }, PENCHE_D = { rotate: "3deg" };
 /**
  * Le ralenti : un volet (deux bandes, noire puis blanche, qui traversent l'écran avec BOLA 27) au début ; « Ralenti »
  * en haut à gauche ; les deux cartes du duel en haut à droite : le buteur contre le gardien battu.
@@ -281,9 +282,9 @@ export function Ralenti({ but, photo }: { but: But | null; photo: Portrait }) {
       </div>
       {but && (
         <div className="absolute flex items-start gap-2" style={{ top: "calc(env(safe-area-inset-top) + 4%)", right: "calc(env(safe-area-inset-right) + 3%)" }}>
-          <CarteJoueur P={but.P} photo={photo(but.P)} largeur={L} delai={0.55} depart="haut" style={{ rotate: "-3deg" }} />
+          <CarteJoueur P={but.P} photo={photo(but.P)} largeur={L} delai={0.55} depart="haut" style={PENCHE_G} />
           <span className={cn("dif-vs mt-[30%] text-[clamp(14px,2.6vh,22px)] leading-none text-white", CLASSE_SCORE)}>VS</span>
-          <CarteJoueur P={but.gardienP} photo={photo(but.gardienP)} largeur={L} delai={0.68} depart="haut" style={{ rotate: "3deg" }} />
+          <CarteJoueur P={but.gardienP} photo={photo(but.gardienP)} largeur={L} delai={0.68} depart="haut" style={PENCHE_D} />
         </div>
       )}
     </div>
@@ -436,7 +437,8 @@ export const STYLE_DIFFUSION = `
     72% { transform: perspective(900px) translate(0, -4px) rotateY(-6deg) scale(1.03); }
     100% { opacity: 1; transform: perspective(900px); }
   }
-  .dif-reflet { position: absolute; inset: 0; pointer-events: none; overflow: hidden; mix-blend-mode: screen;
+  /* (25/12) sans mix-blend-mode: screen : un blanc en transparence donne la même image, et le téléphone n'a plus à relire ce qu'il y a dessous */
+  .dif-reflet { position: absolute; inset: 0; pointer-events: none; overflow: hidden;
     background: linear-gradient(105deg, transparent 35%, rgba(255,255,255,.55) 48%, rgba(255,255,255,.1) 56%, transparent 64%) no-repeat;
     background-size: 260% 100%; background-position: 140% 0; animation: dif-reflet .9s ease-out both; }
   @keyframes dif-reflet { from { background-position: 140% 0 } to { background-position: -60% 0 } }

@@ -18,10 +18,18 @@
 //   son gardien     Plonger, le gros bouton (touché : du côté du stick ; glissé vers le haut ou le bas : de ce côté)
 //                   Sortir (△ tenu)   Changer (L1 : la main revient à un joueur de champ)
 
-import { useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type PointerEvent as EvenementPointeur, type ReactNode, type Ref } from "react";
+// (25/12, Bola : « les téléphones qui sont pas pro […] il y a du lag ») Ce que ces commandes coûtent au téléphone pendant qu'on joue :
+//   - ce qui suit le doigt (le stick, l'arc, la flèche du tir) ne bouge que par transform et opacity, sur son propre calque : ni mise en page, ni
+//     dégradé repeint à chaque mouvement du pouce ;
+//   - une ombre par filtre ne va jamais sur l'élément qui bouge ou qui s'efface, mais dessous lui : dessinée une fois, elle ne se recalcule plus à
+//     chaque image de l'animation ;
+//   - la mini-carte se redessine trente fois par seconde (moins sur une machine lente, rendu/frugal.js), et seulement si quelqu'un y a bougé.
+
+import { memo, useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type PointerEvent as EvenementPointeur, type ReactNode, type Ref } from "react";
 import { tenir, frapperBoutons, dribbler, pousser, relacher, viserTir } from "@/lib/jeu/entrees/tactile.js";
 import { SENS, PRISES, courtDe, lirePrises, prisesADecouvrir, prisesMontrees, prisesSues, sensDe, suivrePrises } from "@/lib/jeu/entrees/prises.js";
 import { BX, BZ } from "@/lib/jeu/sim/constantes.js";
+import { frugal } from "@/lib/jeu/rendu/frugal.js";
 
 export type EtatTactile = {
   actif: boolean;
@@ -64,6 +72,8 @@ const surArc = (deg: number, d: number, r = ARC) => ({ right: u(CX - Math.cos((d
 // manquait au doigt, entre la passe et la profondeur. L'arc s'ouvre un peu pour que chacun garde son nom dessous.
 const ARC4 = ARC + P * 0.72;
 const PLACE = { gauche: surArc(180, P, ARC4), mi: surArc(152, P, ARC4), biais: surArc(122, P, ARC4), haut: surArc(90, M, ARC4) };
+/** (25/12) Le temps entre deux dessins de la mini-carte (ms), selon ce que la machine peut calculer (rendu/frugal.js) ; un peu moins que deux, trois ou quatre images. */
+const CARTE_MS = [30, 46, 62];
 // le socle du stick au repos (son centre)
 const REPOS = { left: "calc(env(safe-area-inset-left) + 19vh)", top: "72%" };
 
@@ -141,7 +151,7 @@ const ANGLE: Record<Sens, number> = { haut: -90, droite: 0, bas: 90, gauche: 180
  * (23/12) Les quatre dribbles d'un bouton, écrits sur un cercle autour de lui, chacun de son côté, et une pointe au bord du bouton.
  * L'unité est le pixel (le texte garde sa taille de lecture, quel que soit le bouton) : le cercle se mesure sur lui.
  */
-export function Rose({ prises, choix, refVue, className, toucher, surMontree }: { prises: Prises; /** la direction allumée */ choix?: Sens | null; refVue?: Ref<SVGSVGElement>; className?: string; toucher?: (s: Sens) => void; /** (24/12) montrées d'elles-mêmes, jusqu'au bout */ surMontree?: () => void }) {
+export function Rose({ prises, choix, refVue, className, toucher, surMontree }: { prises: Prises; /** la direction allumée */ choix?: Sens | null; refVue?: Ref<HTMLSpanElement>; className?: string; toucher?: (s: Sens) => void; /** (24/12) montrées d'elles-mêmes, jusqu'au bout */ surMontree?: () => void }) {
   const boite = useRef<HTMLSpanElement>(null);
   const [W, setW] = useState(0);
   const id = useId();
@@ -156,7 +166,9 @@ export function Rose({ prises, choix, refVue, className, toucher, surMontree }: 
   return (
     <span ref={boite} className={`pointer-events-none absolute inset-0 ${className ?? ""}`}>
       {W > 0 && (
-        <svg ref={refVue} width={W} height={W} viewBox={`0 0 ${W} ${W}`} data-sens={choix ?? undefined} onAnimationEnd={surMontree && ((e) => { if (e.animationName === "jeu-decouvre") surMontree(); })} className={`${toucher ? "jeu-rose-fixe" : "jeu-rose"} absolute inset-0 overflow-visible [filter:drop-shadow(0_1px_2px_rgba(0,0,0,.85))]`} aria-hidden>
+        // (25/12) l'ombre est sur le dessin, l'effacement sur ce qui le porte : dessinée une fois, elle ne se refait plus à chaque image du fondu
+        <span ref={refVue} data-sens={choix ?? undefined} onAnimationEnd={surMontree && ((e) => { if (e.animationName === "jeu-decouvre") surMontree(); })} className={`${toucher ? "jeu-rose-fixe" : "jeu-rose"} absolute inset-0`}>
+        <svg width={W} height={W} viewBox={`0 0 ${W} ${W}`} className="absolute inset-0 overflow-visible [filter:drop-shadow(0_1px_2px_rgba(0,0,0,.85))]" aria-hidden>
           {(SENS as Sens[]).map((s) => {
             // (en bas, le texte se lit à l'endroit : il tourne dans l'autre sens, posé sur un cercle plus grand de sa hauteur)
             const R = s === "bas" ? bord + taille * 0.73 : bord, a = (ANGLE[s] * Math.PI) / 180, k = s === "bas" ? -1 : 1;
@@ -172,6 +184,7 @@ export function Rose({ prises, choix, refVue, className, toucher, surMontree }: 
             );
           })}
         </svg>
+        </span>
       )}
     </span>
   );
@@ -191,12 +204,12 @@ export const STYLE_ROSE = `
 .jeu-bouton[data-tenu] ~ .jeu-autour ~ .jeu-nom { opacity: 0; transition: opacity .08s; animation: jeu-nom 2.3s linear both; }
 .jeu-autour .jeu-rose[data-sens] { opacity: 1; animation: none; transition: none; }
 .jeu-autour:has([data-sens]) ~ .jeu-nom { opacity: 0; animation: none; transition: none; }
-.jeu-rose > g, .jeu-rose-fixe > g { transition: opacity .12s; }
+.jeu-rose g, .jeu-rose-fixe g { transition: opacity .12s; }
 /* (le un contre un de rue écrit ses noms en blanc plein, histoire.tsx ; ici, le tour du bouton passe avant le nom) */
 .his-duel .jeu-nom { color: #fff; }
 .jeu-pointe { color: #fff; } .jeu-bouton[data-tenu] ~ span .jeu-pointe { color: #000; }
-.jeu-rose[data-sens] > g { opacity: .22; } .jeu-rose-fixe[data-sens] > g { opacity: .5; }
-${["haut", "droite", "bas", "gauche"].map((s) => `[data-sens="${s}"] > g[data-s="${s}"]`).join(", ")} { opacity: 1; }
+.jeu-rose[data-sens] g { opacity: .22; } .jeu-rose-fixe[data-sens] g { opacity: .5; }
+${["haut", "droite", "bas", "gauche"].map((s) => `[data-sens="${s}"] g[data-s="${s}"]`).join(", ")} { opacity: 1; }
 @keyframes jeu-rose { 0%, 72% { opacity: 1 } 100% { opacity: 0 } }
 @keyframes jeu-decouvre { 0%, 94%, 100% { opacity: 0 } 8%, 83% { opacity: 1 } }
 @keyframes jeu-nom { 0%, 94% { opacity: 0 } 100% { opacity: 1 } }
@@ -223,7 +236,7 @@ export function Bouton({
 }) {
   const r = useRef({ id: -1, x: 0, y: 0, t: 0, parti: false, glisse: false, minuteur: 0 as unknown as ReturnType<typeof setTimeout>, cx: 0, cy: 0, px: 0, py: 0, tp: 0, arme: true });
   const el = useRef<HTMLDivElement>(null);
-  const fleche = useRef<SVGSVGElement>(null);
+  const fleche = useRef<HTMLSpanElement>(null);
   const icone = useRef<HTMLSpanElement>(null);
   // la visée : la flèche tourne autour du bouton, la forme suit le doigt (un petit joystick)
   const montrerVisee = (x: number, y: number, on: boolean) => {
@@ -307,7 +320,7 @@ export function Bouton({
     if (onVise) { montrerVisee(0, 0, false); setTimeout(() => { if (r.current.id === -1) onVise(0, 0, false); }, 90); }
   };
   // (14/12 au soir, Sabri : « fais pareil à droite, plus minimaliste ») le bouton reprend le stick : un disque sombre sans
-  // bord au repos, la tête blanche bombée sous le doigt.
+  // bord au repos, la tête blanche bombée sous le doigt. (25/12 : son halo vient d'un coup ; en fondu, il se repeignait six fois par appui)
   return (
     <div className="absolute flex flex-col items-center" style={{ ...style, width: taille }}>
       <div
@@ -318,14 +331,16 @@ export function Bouton({
         onPointerCancel={haut}
         onLostPointerCapture={haut}
         style={{ ["--c" as string]: COULEUR[nom] ?? "#fff" }}
-        className="jeu-bouton pointer-events-auto relative flex aspect-square w-full touch-none items-center justify-center rounded-full text-[var(--c)] transition-[transform,background-color,box-shadow] duration-100 [border:1.5px_solid_color-mix(in_srgb,var(--c)_58%,transparent)] [background:radial-gradient(circle_at_50%_38%,rgba(0,0,0,.10)_0%,rgba(0,0,0,.30)_100%)] [box-shadow:inset_0_1px_0_rgba(255,255,255,.10)] before:absolute before:-inset-[1.4vh] before:rounded-full before:content-[''] data-[tenu]:scale-[.92] data-[tenu]:text-black data-[tenu]:[background:radial-gradient(circle_at_40%_30%,color-mix(in_srgb,var(--c)_70%,#fff)_0%,var(--c)_60%,color-mix(in_srgb,var(--c)_78%,#000)_100%)] data-[tenu]:[box-shadow:0_0_3.2vh_color-mix(in_srgb,var(--c)_55%,transparent),inset_0_2px_3px_rgba(255,255,255,.55)]"
+        className="jeu-bouton pointer-events-auto relative flex aspect-square w-full touch-none items-center justify-center rounded-full text-[var(--c)] [border:1.5px_solid_color-mix(in_srgb,var(--c)_58%,transparent)] [background:radial-gradient(circle_at_50%_38%,rgba(0,0,0,.10)_0%,rgba(0,0,0,.30)_100%)] [box-shadow:inset_0_1px_0_rgba(255,255,255,.10)] before:absolute before:-inset-[1.4vh] before:rounded-full before:content-[''] data-[tenu]:scale-[.92] data-[tenu]:text-black data-[tenu]:[background:radial-gradient(circle_at_40%_30%,color-mix(in_srgb,var(--c)_70%,#fff)_0%,var(--c)_60%,color-mix(in_srgb,var(--c)_78%,#000)_100%)] data-[tenu]:[box-shadow:0_0_3.2vh_color-mix(in_srgb,var(--c)_55%,transparent),inset_0_2px_3px_rgba(255,255,255,.55)]"
       >
         {anneau && <span ref={anneau} className="pointer-events-none absolute -inset-[3px] rounded-full" />}
         {onVise && (
-          <svg ref={fleche} viewBox="-50 -50 100 100" className="pointer-events-none absolute -inset-[42%] opacity-0 transition-opacity duration-100 [filter:drop-shadow(0_1px_2px_rgba(0,0,0,.7))]" aria-hidden>
-            <path d="M 37 -17 A 41 41 0 0 1 37 17" fill="none" stroke="#fff" strokeWidth={2.2} strokeLinecap="round" opacity={0.55} />
-            <path d="M 42 -6.5 L 49.5 0 L 42 6.5 Z" fill="#fff" />
-          </svg>
+          <span ref={fleche} className="pointer-events-none absolute -inset-[42%] opacity-0 transition-opacity duration-100 will-change-transform">
+            <svg viewBox="-50 -50 100 100" className="absolute inset-0 h-full w-full [filter:drop-shadow(0_1px_2px_rgba(0,0,0,.7))]" aria-hidden>
+              <path d="M 37 -17 A 41 41 0 0 1 37 17" fill="none" stroke="#fff" strokeWidth={2.2} strokeLinecap="round" opacity={0.55} />
+              <path d="M 42 -6.5 L 49.5 0 L 42 6.5 Z" fill="#fff" />
+            </svg>
+          </span>
         )}
         <span ref={icone} className="flex items-center justify-center transition-transform duration-75"><Icone nom={nom} /></span>
       </div>
@@ -343,7 +358,8 @@ export function Bouton({
  * dans un match, moins ceux qui demandent un coéquipier, la mini-carte et la pause ; touches : le clavier est en main, chaque
  * bouton porte sa touche et le stick s'efface.
  */
-export function CommandesTactiles({ match, phase, gardien = false, seul = null, cache = false }: { match: MatchTactile; phase: "attaque" | "libre" | "defense" | "gardien" | null; /** (23/12) l'autre équipe approche : son gardien peut se prendre */ gardien?: boolean; seul?: { touches: { dribble: string; tacle: string; tir: string; glisser: string } | null } | null; /** (23/12) pendant un plan de coupe : là, mais transparentes (un pouce posé sur le stick y reste) ; un toucher le passe */ cache?: boolean }) {
+// (memo, 25/12 : le chrono et l'élan redessinent la page deux ou trois fois par seconde ; les commandes, seulement quand la phase change)
+export const CommandesTactiles = memo(function CommandesTactiles({ match, phase, gardien = false, seul = null, cache = false }: { match: MatchTactile; phase: "attaque" | "libre" | "defense" | "gardien" | null; /** (23/12) l'autre équipe approche : son gardien peut se prendre */ gardien?: boolean; seul?: { touches: { dribble: string; tacle: string; tir: string; glisser: string } | null } | null; /** (23/12) pendant un plan de coupe : là, mais transparentes (un pouce posé sur le stick y reste) ; un toucher le passe */ cache?: boolean }) {
   const touches = seul?.touches ?? null;
   const T = match.tactile;
   const attaque = phase === "attaque", enMain = phase === "gardien";
@@ -359,7 +375,7 @@ export function CommandesTactiles({ match, phase, gardien = false, seul = null, 
   const charge = useRef<"tir" | "passe" | "prof" | "centre" | null>(null);
   // (23/12) les quatre dribbles autour du bouton Sprint ; celui qu'on vient de demander s'allume
   const prises = usePrises();
-  const rose = useRef<SVGSVGElement>(null);
+  const rose = useRef<HTMLSpanElement>(null);
   const allume = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   useEffect(() => () => clearTimeout(allume.current), []);
   // (24/12) jamais glissé dessus : elles se montrent d'elles-mêmes, cinq secondes, la première fois qu'on a la balle
@@ -385,15 +401,18 @@ export function CommandesTactiles({ match, phase, gardien = false, seul = null, 
   }, [T, attaque]);
 
   // ── le stick : il naît sous le pouce, dans la moitié gauche ──
-  const st = useRef({ id: -1, x0: 0, y0: 0, R: 50 });
+  // (25/12) rx, ry : sa place au repos, d'où il se déplace par transform ; px, py : où on l'a posé (il ne se réécrit que s'il a bougé)
+  const st = useRef({ id: -1, x0: 0, y0: 0, R: 50, rx: 0, ry: 0, px: 0, py: 0, tenu: false });
   const poserStick = (x: number, y: number, tenu: boolean) => {
-    if (socle.current) {
+    const S = st.current;
+    const dx = tenu ? S.x0 - S.rx : 0, dy = tenu ? S.y0 - S.ry : 0;
+    if (socle.current && (dx !== S.px || dy !== S.py || tenu !== S.tenu)) {
+      S.px = dx; S.py = dy; S.tenu = tenu;
       socle.current.style.opacity = tenu ? "1" : "0.4";
-      socle.current.style.left = tenu ? `${st.current.x0}px` : REPOS.left;
-      socle.current.style.top = tenu ? `${st.current.y0}px` : REPOS.top;
+      socle.current.style.transform = tenu ? `translate(${dx}px, ${dy}px)` : "";
     }
     // (la tête va jusqu'au bord du socle : sa course est le rayon du socle moins le sien)
-    if (tete.current) tete.current.style.transform = `translate(${x * st.current.R}px, ${y * st.current.R}px)`;
+    if (tete.current) tete.current.style.transform = `translate(${x * S.R}px, ${y * S.R}px)`;
     if (arc.current) {
       const l = Math.hypot(x, y);
       arc.current.style.opacity = tenu && l > 0.25 ? "1" : "0";
@@ -407,6 +426,8 @@ export function CommandesTactiles({ match, phase, gardien = false, seul = null, 
     zone.current?.setPointerCapture(e.pointerId);
     const b = zone.current!.getBoundingClientRect();
     S.R = (socle.current?.offsetWidth ?? 120) * 0.5 * (1 - 1 / PHI) * 1.9;
+    // (left et top disent toujours la place au repos : offsetLeft ne voit pas les transform)
+    S.rx = socle.current?.offsetLeft ?? 0; S.ry = socle.current?.offsetTop ?? 0;
     S.id = e.pointerId;
     // (le socle reste dans l'écran : le pouce posé au bord garde toute sa course)
     S.x0 = Math.max(b.left + S.R + 6, e.clientX); S.y0 = Math.min(b.bottom - S.R - 6, Math.max(b.top + S.R + 6, e.clientY));
@@ -429,39 +450,59 @@ export function CommandesTactiles({ match, phase, gardien = false, seul = null, 
     S.id = -1; pousser(T, 0, 0); poserStick(0, 0, false);
   };
 
-  // ── la mini-carte et la jauge, à chaque image ──
+  // ── la jauge à chaque image, la mini-carte une sur deux ──
   useEffect(() => {
     const o: CarteJeu = { n: 0, x: new Float32Array(12), z: new Float32Array(12), e: new Uint8Array(12), g: new Uint8Array(12), moi: new Uint8Array(12), bx: 0, bz: 0 };
-    let raf = 0, vue = "";
-    const dessiner = () => {
+    const vus = new Int32Array(38), demi = (v: number) => Math.round(v * dpr * 2);
+    let raf = 0, vue = "", quand = -1e9, neuf = true;
+    // (25/12) la taille n'est lue que quand elle change, le terrain n'est tracé qu'à ce moment-là, une fois
+    const c = carte.current, g = c?.getContext("2d") ?? null, fond = document.createElement("canvas"), m = 5;
+    let dpr = 1, W = 0, H = 0;
+    const mesurer = () => {
+      if (!c) return;
+      dpr = Math.min(3, window.devicePixelRatio || 1); W = c.clientWidth; H = c.clientHeight; neuf = true;
+      if (W < 40 || H < 20) return;
+      c.width = fond.width = Math.round(W * dpr); c.height = fond.height = Math.round(H * dpr);
+      const f = fond.getContext("2d");
+      if (!f) return;
+      const w = W - 2 * m, h = H - 2 * m;
+      f.setTransform(dpr, 0, 0, dpr, 0, 0);
+      f.fillStyle = "rgba(0,0,0,.42)";
+      f.beginPath(); f.roundRect(0.5, 0.5, W - 1, H - 1, 7); f.fill();
+      f.strokeStyle = "rgba(255,255,255,.5)"; f.lineWidth = 1;
+      f.strokeRect(m, m, w, h);
+      f.beginPath(); f.moveTo(m + w / 2, m); f.lineTo(m + w / 2, m + h); f.stroke();
+      f.beginPath(); f.arc(m + w / 2, m + h / 2, h * 0.16, 0, Math.PI * 2); f.stroke();
+    };
+    const taille = new ResizeObserver(mesurer);
+    if (c) taille.observe(c);
+    const dessiner = (ms: number) => {
       raf = requestAnimationFrame(dessiner);
-      const j = match.jaugeTactile();
       const cible = charge.current === "tir" ? anneauTir.current : charge.current === "passe" ? anneauPasse.current : charge.current === "prof" ? anneauProf.current : charge.current === "centre" ? anneauCentre.current : null;
-      const v = cible ? `${Math.round(j * 100)}` : "";
+      const j = cible ? match.jaugeTactile() : 0, v = cible ? `${Math.round(j * 100)}` : "";
       if (v !== vue) {
         vue = v;
         for (const a of [anneauTir.current, anneauPasse.current, anneauProf.current, anneauCentre.current]) if (a) a.style.background = a === cible && j > 0.02 ? `conic-gradient(#fff ${j * 360}deg, transparent 0)` : "";
       }
-      const c = carte.current;
-      if (!c) return;
-      const dpr = Math.min(3, window.devicePixelRatio || 1), W = c.clientWidth, H = c.clientHeight;
-      if (W < 40 || H < 20) return;
-      if (c.width !== Math.round(W * dpr)) { c.width = Math.round(W * dpr); c.height = Math.round(H * dpr); }
-      const g = c.getContext("2d");
-      if (!g) return;
+      // (25/12) trente fois par seconde, vingt ou quinze sur une machine qui peine : le plus rapide y fait un pixel et demi d'une image à l'autre
+      if (!g || !c || W < 40 || H < 20 || ms - quand < CARTE_MS[frugal.niveau]) return;
+      quand = ms;
       match.carte(o);
-      g.setTransform(dpr, 0, 0, dpr, 0, 0);
-      g.clearRect(0, 0, W, H);
-      if (o.cache) return; // (25/12, vu de derrière le tireur : elle serait sur le ballon, ou sur ses pieds)
       // l'écran vu de la tribune : la droite = vers −z, le haut = vers −x (match.js, ecranVersJeu)
-      const m = 5, w = W - 2 * m, h = H - 2 * m;
+      const w = W - 2 * m, h = H - 2 * m;
       const px = (z: number) => m + ((BZ - z) / (2 * BZ)) * w, py = (x: number) => m + ((x + BX) / (2 * BX)) * h;
-      g.fillStyle = "rgba(0,0,0,.42)";
-      g.beginPath(); g.roundRect(0.5, 0.5, W - 1, H - 1, 7); g.fill();
-      g.strokeStyle = "rgba(255,255,255,.5)"; g.lineWidth = 1;
-      g.strokeRect(m, m, w, h);
-      g.beginPath(); g.moveTo(m + w / 2, m); g.lineTo(m + w / 2, m + h); g.stroke();
-      g.beginPath(); g.arc(m + w / 2, m + h / 2, h * 0.16, 0, Math.PI * 2); g.stroke();
+      // (rien n'a bougé d'un demi-pixel : l'image d'avant est la bonne)
+      let change = neuf;
+      const noter = (k: number, v: number) => { if (vus[k] !== v) { vus[k] = v; change = true; } };
+      noter(0, o.cache ? -1 : o.n); noter(1, demi(px(o.bz)) * 4096 + demi(py(o.bx)));
+      for (let k = 0; k < o.n; k++) { noter(2 + 3 * k, demi(px(o.z[k]))); noter(3 + 3 * k, demi(py(o.x[k]))); noter(4 + 3 * k, o.e[k] * 2 + o.moi[k]); }
+      if (!change) return;
+      neuf = false;
+      g.setTransform(1, 0, 0, 1, 0, 0);
+      g.clearRect(0, 0, c.width, c.height);
+      if (o.cache) return; // (25/12, vu de derrière le tireur : elle serait sur le ballon, ou sur ses pieds)
+      g.drawImage(fond, 0, 0);
+      g.setTransform(dpr, 0, 0, dpr, 0, 0);
       for (let k = 0; k < o.n; k++) {
         const x = px(o.z[k]), y = py(o.x[k]), noir = o.e[k] === 0;
         if (o.moi[k]) {
@@ -474,7 +515,7 @@ export function CommandesTactiles({ match, phase, gardien = false, seul = null, 
       g.fillStyle = "#fff"; g.fill(); g.strokeStyle = "#000"; g.lineWidth = 1; g.stroke();
     };
     raf = requestAnimationFrame(dessiner);
-    return () => cancelAnimationFrame(raf);
+    return () => { cancelAnimationFrame(raf); taille.disconnect(); };
   }, [match]);
 
   // ── les boutons ──
@@ -497,16 +538,16 @@ export function CommandesTactiles({ match, phase, gardien = false, seul = null, 
             bombée (le socle ÷ φ) qui porte le symbole BOLA en creux, et un arc qui montre où tu pousses */}
         <div
           ref={socle}
-          className="pointer-events-none absolute h-[20vh] max-h-[100px] min-h-[66px] w-[20vh] min-w-[66px] max-w-[100px] -translate-x-1/2 -translate-y-1/2 rounded-full opacity-40 transition-opacity duration-150"
+          className="pointer-events-none absolute h-[20vh] max-h-[100px] min-h-[66px] w-[20vh] min-w-[66px] max-w-[100px] -translate-x-1/2 -translate-y-1/2 rounded-full opacity-40 transition-opacity duration-150 will-change-transform"
           style={{ ...REPOS, background: "radial-gradient(circle, rgba(0,0,0,.42) 0%, rgba(0,0,0,.34) 62%, rgba(0,0,0,.22) 100%)" }}
         >
-          <svg ref={arc} viewBox="0 0 100 100" className="absolute -inset-[30%] opacity-0 transition-opacity duration-100" aria-hidden>
+          <svg ref={arc} viewBox="0 0 100 100" className="absolute -inset-[30%] opacity-0 transition-opacity duration-100 will-change-transform" aria-hidden>
             <path d="M 82.5 17.5 A 46 46 0 0 1 82.5 82.5" fill="none" stroke="#fff" strokeWidth="1.7" strokeLinecap="round" />
             <path d="M100 50l-4.6-3.4v6.8z" fill="#fff" />
           </svg>
           <div
             ref={tete}
-            className="absolute left-1/2 top-1/2 flex items-center justify-center rounded-full"
+            className="absolute left-1/2 top-1/2 flex items-center justify-center rounded-full will-change-transform"
             style={{
               width: `${100 / PHI}%`, height: `${100 / PHI}%`, marginLeft: `${-50 / PHI}%`, marginTop: `${-50 / PHI}%`,
               background: "radial-gradient(circle at 38% 30%, #ffffff 0%, #f1f1ee 46%, #d6d6d2 100%)",
@@ -610,4 +651,4 @@ export function CommandesTactiles({ match, phase, gardien = false, seul = null, 
       )}
     </div>
   );
-}
+});

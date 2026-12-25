@@ -48,7 +48,7 @@
 // compositions, le duel, le coup d'envoi) ; le tableau de la télé et sa languette (arrêt, poteau, dernière minute) ; au
 // but, la carte du buteur en bas, puis le ralenti habillé (volet, « Ralenti », buteur contre gardien) ; l'homme du match.
 
-import { useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { memo, useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import Link from "next/link";
 import { BoutonRetour } from "@/components/layout/bouton-retour";
@@ -261,6 +261,10 @@ function Cinematique({ match }: { match: MatchCine }) {
   useEffect(() => {
     const o = { on: false, x: 0, y: 0, e: 0, j: -1 };
     let raf = 0, vu = -1, mot: HTMLElement | null = null, zone: { x: number; haut: number; bas: number } | null = null;
+    // (25/12) la taille de l'image, relue quand elle change ; l'étiquette se pose par transform (left et top refaisaient la mise en page à chaque image)
+    let large = 0, haute = 0, ici = "";
+    const cadre = etiq.current?.parentElement, mesure = new ResizeObserver(() => { large = cadre!.clientWidth; haute = cadre!.clientHeight; });
+    if (cadre) mesure.observe(cadre);
     let bandeau: HTMLElement | null = null, score: { g: number; d: number; bas: number } | null = null;
     const image = () => {
       match.etiquette(o);
@@ -292,22 +296,22 @@ function Cinematique({ match }: { match: MatchCine }) {
         let y = Math.max(9, Math.min(92, o.y * 100));
         if (score) y += Math.max(0, score.bas - y) * Math.max(0, Math.min(1, 1 + Math.min(x - score.g, score.d - x) / 4));
         const dessus = zone != null && Math.abs(x - 50) < zone.x && y > zone.haut && y < zone.bas && +getComputedStyle(M!).opacity > 0.1;
-        el.style.opacity = o.on && !dessus ? "1" : "0";
-        if (o.on) {
-          el.style.left = `${x}%`;
-          el.style.top = `${y}%`;
-        }
+        const op = o.on && !dessus ? "1" : "0";
+        if (el.style.opacity !== op) el.style.opacity = op;
+        const net = window.devicePixelRatio || 1, au = (v: number) => Math.round(v * net) / net; // (au pixel : le nom reste net)
+        const la = `translate(${au((x / 100) * large)}px, ${au((y / 100) * haute)}px)`;
+        if (o.on && la !== ici) el.style.transform = ici = la;
       }
       raf = requestAnimationFrame(image);
     };
     raf = requestAnimationFrame(image);
-    return () => cancelAnimationFrame(raf);
+    return () => { cancelAnimationFrame(raf); mesure.disconnect(); };
   }, [match]);
   return (
     <div className="pointer-events-none absolute inset-0">
       <div
         ref={etiq}
-        className="absolute flex -translate-x-1/2 -translate-y-full flex-col items-center gap-[3px] opacity-0 transition-opacity duration-150 data-[camp=blanc]:[--f:#fff] data-[camp=blanc]:[--t:#000] [--f:#000] [--t:#fff]"
+        className="absolute left-0 top-0 flex w-max will-change-transform -translate-x-1/2 -translate-y-full flex-col items-center gap-[3px] opacity-0 transition-opacity duration-150 data-[camp=blanc]:[--f:#fff] data-[camp=blanc]:[--t:#000] [--f:#000] [--t:#fff]"
       >
         <span ref={nom} className="rounded-full bg-[var(--f)] px-[10px] py-[4px] text-[clamp(11px,1.7vw,15px)] font-semibold leading-none text-[var(--t)] [box-shadow:0_2px_10px_rgba(0,0,0,.35)]" />
         <span ref={niv} className="rounded-full bg-black/55 px-[8px] py-[3px] text-[clamp(8px,1.15vw,11px)] font-medium uppercase leading-none tracking-[0.1em] text-white" />
@@ -315,6 +319,29 @@ function Cinematique({ match }: { match: MatchCine }) {
     </div>
   );
 }
+
+/** Les crans de l'élan (un cran plein : 8 vingt-quatrièmes). (25/12) Ils se remplissent par transform : la largeur animée refaisait la mise en page et la peinture dix fois par cran. */
+const Elan = memo(function Elan({ noirs, blancs }: { noirs: number; blancs: number }) {
+  return (
+    <div className="flex items-center gap-3">
+      {[noirs, blancs].map((v, e) => (
+        <div key={e} className={cn("flex gap-[3px]", e === 0 && "flex-row-reverse")}>
+          {[0, 1, 2].map((n) => {
+            const f = Math.max(0, Math.min(1, v * 3 - n));
+            return (
+              <span key={n} className={cn("relative h-[5px] w-[22px] overflow-hidden rounded-full bg-black/55", v * 3 >= 2 && n < 2 && "jeu-elan-pret")}>
+                <span
+                  className={cn("absolute inset-0 bg-white transition-transform duration-150", e === 0 ? "origin-right" : "origin-left", f < 1 && "opacity-45")}
+                  style={{ transform: `scaleX(${f})` }}
+                />
+              </span>
+            );
+          })}
+        </div>
+      ))}
+    </div>
+  );
+});
 
 export default function JouerPage() {
   const { me } = useMyPlayer();
@@ -394,7 +421,9 @@ export default function JouerPage() {
   const [debout, setDebout] = useState(false); // un téléphone tenu droit : on lui montre de le tourner
   useEffect(() => {
     const force = new URLSearchParams(window.location.search).has("tactile");
+    let vue = "";
     const voir = () => {
+      vue = `${window.innerWidth}x${window.innerHeight}`;
       // (15/12, l'app posée sur l'écran d'accueil d'un iPhone : la fenêtre garde parfois ses dimensions de portrait après
       // la rotation) le sens de l'écran d'abord, les dimensions de la fenêtre seulement à défaut
       const sens = window.screen?.orientation?.type ?? null;
@@ -412,11 +441,15 @@ export default function JouerPage() {
       voir();
       for (const d of [150, 500, 1200]) minuteries.push(window.setTimeout(voir, d));
     };
+    // (25/12) pendant un match, l'écran se touche trois fois par seconde : rien à revoir tant que la fenêtre a gardé ses dimensions
+    const auDoigt = () => {
+      if (vue !== `${window.innerWidth}x${window.innerHeight}`) voir();
+    };
     const paysage = window.matchMedia?.("(orientation: landscape)");
     addEventListener("resize", voir);
     addEventListener("orientationchange", revoir);
     addEventListener("pageshow", revoir);
-    addEventListener("touchstart", voir, { passive: true });
+    addEventListener("touchstart", auDoigt, { passive: true });
     paysage?.addEventListener?.("change", revoir);
     window.visualViewport?.addEventListener("resize", voir);
     return () => {
@@ -424,7 +457,7 @@ export default function JouerPage() {
       removeEventListener("resize", voir);
       removeEventListener("orientationchange", revoir);
       removeEventListener("pageshow", revoir);
-      removeEventListener("touchstart", voir);
+      removeEventListener("touchstart", auDoigt);
       paysage?.removeEventListener?.("change", revoir);
       window.visualViewport?.removeEventListener("resize", voir);
     };
@@ -611,7 +644,7 @@ export default function JouerPage() {
         className="pointer-events-none absolute inset-x-0 top-0 flex items-start justify-between px-4"
         style={{ paddingTop: "calc(env(safe-area-inset-top) + 10px)" }}
       >
-        <div className={cn("pointer-events-auto transition-opacity", (enJeu || histoire || realite.etat.actif) && "pointer-events-none opacity-0")}>
+        <div className={cn("pointer-events-auto transition-[opacity,visibility]", (enJeu || histoire || realite.etat.actif) && "pointer-events-none invisible opacity-0")}>
           <BoutonRetour parent="/" titre="Map" />
         </div>
       </div>
@@ -630,25 +663,7 @@ export default function JouerPage() {
           <BandeauScore noirs={etat.noirs} blancs={etat.blancs} reste={phase === "sifflet" ? "FIN" : chrono(etat.reste)} annonce={etat.annonce ?? null} P={jeuCine?.joueursProfils ?? []} />
           {/* l'élan : trois crans par équipe sous le tableau (Noirs à gauche, Blancs à droite), qui se remplissent vers
               l'extérieur ; un cran plein est blanc, deux crans pleins : la frappe surpuissante est prête */}
-          {!plan && phase !== "but" && etat.elan && (
-            <div className="flex items-center gap-3">
-              {[0, 1].map((e) => (
-                <div key={e} className={cn("flex gap-[3px]", e === 0 && "flex-row-reverse")}>
-                  {[0, 1, 2].map((n) => {
-                    const f = Math.max(0, Math.min(1, etat.elan[e] * 3 - n));
-                    return (
-                      <span key={n} className={cn("relative h-[5px] w-[22px] overflow-hidden rounded-full bg-black/55", etat.elan[e] * 3 >= 2 && n < 2 && "jeu-elan-pret")}>
-                        <span
-                          className={cn("absolute inset-y-0 bg-white transition-[width] duration-150", e === 0 ? "right-0" : "left-0", f < 1 && "opacity-45")}
-                          style={{ width: `${f * 100}%` }}
-                        />
-                      </span>
-                    );
-                  })}
-                </div>
-              ))}
-            </div>
-          )}
+          {!plan && phase !== "but" && etat.elan && <Elan noirs={etat.elan[0]} blancs={etat.elan[1]} />}
           {/* (bola-app#32, lot B) le plan d'une équipe, un instant sous le score ; « IA contre IA » tant que l'IA joue seule */}
           {!plan && phase !== "but" && etat.demo && <span className="text-[11px] font-semibold uppercase tracking-[0.18em] text-white/60">IA contre IA</span>}
           {!plan && phase !== "but" && etat.tactique && (
@@ -1014,6 +1029,8 @@ export default function JouerPage() {
 
       <style>{STYLE_DIFFUSION}</style>
       <style>{`
+        /* (25/12) les halos flous de l'app dérivent derrière chaque page, sans fin ; ici le jeu couvre tout l'écran */
+        .orbs { display: none !important; }
         .jeu-mot { animation: jeu-mot .5s cubic-bezier(.2,.9,.3,1.2) both, jeu-mot-part .35s ease-in 2.4s forwards; text-shadow: 0 6px 30px rgba(0,0,0,.45); }
         @keyframes jeu-mot { from { transform: scale(.6); opacity: 0 } to { transform: none; opacity: 1 } }
         @keyframes jeu-mot-part { to { opacity: 0 } }
