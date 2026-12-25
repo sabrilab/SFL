@@ -679,7 +679,7 @@ bien fait, au bon moment », « tu m'avais dit sombrero, j'ai jamais vu comment 
   brusques sans raison, 6 par minute (16 avant). Demi-tour en plein sprint, balle au pied : gardée 24 fois sur 24, comme avant. Pied qui passe l'axe
   du corps de plus de 22 cm : 9 % des touches (17 avant), virage à 90° en 0,60 s comme avant. Tacle glissé de face : la balle 40 fois sur 40 (30 avant). Contrôle en l'air où la balle
   passe à travers le corps : 6 sur 301 (43 sur 210 avant).
-- Empreinte de la graine 7 : `132c370d` (`ba39c441` avant que les joueurs sans ballon gardent leur course, `e913a184` avant les ailiers près de la ligne, `918ec048` avant le gardien seul face à un tireur, `e23163ac` avant l'enroulée plus vive et le vrai piqué, `74b7c33e` avant le gardien de côté et son mur du 24/12 au soir, `c709cd46` avant les coups francs du 24/12 au soir, `860362fc` avant les défenseurs, `bde656f8` avant les fêtes de but).
+- Empreinte de la graine 7 : `290fb659` (`132c370d` avant la sortie des tacles et les joueurs qui se contournent du bon côté, `ba39c441` avant que les joueurs sans ballon gardent leur course, `e913a184` avant les ailiers près de la ligne, `918ec048` avant le gardien seul face à un tireur, `e23163ac` avant l'enroulée plus vive et le vrai piqué, `74b7c33e` avant le gardien de côté et son mur du 24/12 au soir, `c709cd46` avant les coups francs du 24/12 au soir, `860362fc` avant les défenseurs, `bde656f8` avant les fêtes de but).
 
 ## Départs, freinages, changements d'appui, foulée (22/12/2026)
 
@@ -1401,6 +1401,24 @@ Suite de « regarde un peu tout ce qui [n']est [pas] naturel dans le jeu » : tr
 - **Au corner** (`placerCorner`, `it.colle`) : celui qui est déjà du bon côté de son attaquant va droit à sa place, il n'en fait plus le tour ; tout le
   monde regarde une seconde devant soi (`eviter(…, true)`). **Au coup franc**, celui dont la place est juste en face garde le côté qu'il a pris autour de
   la balle (`parLeTour`), et personne ne recule en passant par elle (`pointRecul`).
+
+Ensuite, de vrais matchs au format téléphone (844 × 390), joués au pouce et relus image par image :
+
+- **La sortie d'un tacle debout gagné** (`sim/tacles.js` `SORTIE`, `lancee`, `sortie` ; `sim/elimine.js` `battu`, `longerBattu`, réactions `vole`, `arrache`,
+  `bute`) : la balle est piquée à côté de celui qui l'avait (jamais entre ses jambes : le chemin est échantillonné), le tacleur part avec elle ; l'autre, pris à
+  contre-pied, est « battu » 0,65 s : il ne la reprend pas, et on ne protège plus sa balle contre lui (`adversaireProche`). Balle reprise aussitôt par celui qui la
+  perdait : 41 fois sur 177 → 0 sur 137.
+- **La caméra du téléphone couché** (`rendu/camera.js` `FENETRES`, `tenirReperes`, `quiSuivre`) : elle garde à l'image le joueur tenu, puis le receveur dès l'appui (`cibleVue`,
+  `match.js`), en reculant de 15 % au plus pour lui (`RECUL_CIBLE`). Contrôle permanent « Le receveur à l'image » (`jeu-banc.ts --partie=reste`).
+- **Le gardien et les siens** (`sim/gardien.js`) : un des siens a la balle ou l'attend à moins de 5,5 m du but, il reste près de sa ligne, à 1,7 m de lui (`LAISSE`,
+  `aCote`) ; une passe forte vers le but pour un des siens n'est ni une balle détournée, ni une balle à cueillir (`pourUnAutre`).
+- **Le gardien d'en face a la balle dans les mains** (`sim/monde.js` `RELANCE`, `laisserRelancer`) : celui qu'on tient, même poussé droit sur lui, reste à 1,9 m.
+- **Se contourner** (`sim/ia.js`) : le côté de `contourner` était inversé depuis le lot 2 (`contourneCote` = −1 : par sa gauche) ; quand deux joueurs vont dans le
+  même sens, un seul cède (`FILE`) ; deux joueurs côte à côte sans la balle s'écartent (`longer`, `COTE`). Paires qui courent collées pour rien, 24 matchs : 203 → 84.
+- **Le tireur d'un corner** (`sim/arrets.js`, `JEU.arrets.loin`) court s'il part de loin, et contourne le couloir d'un gros plan (`sim/coupe.js` `ecarter(…, tour)`).
+- **Un coup franc se joue une fois la balle posée** (`sim/monde.js` `arreter`) : la passe que la victime avait déjà lancée quand on siffle (elle jouait l'avantage) est retenue.
+  Avant, elle frappait la balle à peine posée, 0,2 s après le sifflet, un adversaire dessus.
+- **Le banc** : `npx tsx tools/jeu-banc-naturel.ts` (30 s) : chacun de ces défauts, sur des scènes et dans quatre matchs tenus par une main simple.
 
 ## La tête du joueur de base (23/12)
 

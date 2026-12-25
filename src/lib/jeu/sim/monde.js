@@ -1014,6 +1014,8 @@ function remise(m, H) {
 
 /** La balle est posée (corner, touche, coup franc) : chacun sa place (sim/arrets.js) ; le tireur est à l'humain de son équipe. */
 function arreter(m, A) {
+  // (25/12) sa passe était déjà partie quand on a sifflé (il jouait l'avantage) : il retient sa jambe. Elle jouait la balle à peine posée, un adversaire dessus
+  const T = m.joueurs[A.tireur]; if (T.g?.type === 'frappe' && !T.g.fait) finirGeste(T);
   m.arret = A; ouvrirArret(m, A);
   m.ecart = { e: 1 - A.e, x: A.x, z: A.z, tireur: A.tireur }; // (tant qu'elle n'est pas jouée, les adversaires n'y touchent pas)
   if (m.humains[A.e]) { if (m.controle[A.e] !== A.tireur) m.changeT[A.e] = m.t; m.controle[A.e] = A.tireur; }
