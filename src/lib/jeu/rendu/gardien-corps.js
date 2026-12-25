@@ -278,7 +278,7 @@ export function creerCorpsGardien(perso, pose) {
       D.suit = { x: pt.x, z: pt.z, a: nom === 'fente' || nom === 'croix' ? 0.35 : 0.12 };
     }
     if (D.suit && t > 0.5 * T && !FO.v && !(FS.v && FS.v.t < 0.6 * FS.v.T)) { if (Math.hypot(D.suit.x - FO.x, D.suit.z - FO.z) > D.suit.a) lever(FO, D.suit.x, D.suit.z, pos.cap - c * 16 * DEG, 0.16, 0.035); D.suit = null; }
-    if (t > D.Tr) marcher(K, 0.22, dt, false); else volPieds(dt);
+    if (t > D.Tr) marcher(K, 0.22, PRET.devant, dt, false, 0); else volPieds(dt);
     // au-dessus de la tête : il décolle, un genou monte
     const debout = HANCHES * k, haut = nom === 'haut' ? Math.max(0, P.hanches.y - debout - 0.02) : 0;
     for (let i = 0; i < 2; i++) {
