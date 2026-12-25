@@ -23,8 +23,8 @@ export const parMetre = (camera, z) => (camera.projectionMatrix.elements[5] * ha
 export function demande({ v, geste, ppm, dehors }, dt) {
   if (!CADENCE.active || !(dt > 0)) return 1;
   const f = frugal.niveau, max = dehors ? CADENCE.dehors : CADENCE.pose[f];
-  // (l'accélération d'un pied, m/s² : à la course il s'arrête et repart à chaque pas)
-  const a = geste ? 150 : 6 + 3.2 * v * v;
+  // (l'accélération d'un pied, m/s² : à la course il s'arrête et repart à chaque pas ; arrêté, celle de ses mains)
+  const a = geste ? 150 : 20 + 3.2 * v * v;
   for (let n = max; n > 1; n--) if (n * dt <= CADENCE.trou && (dehors || (a * n * n * dt * dt * ppm) / 8 <= CADENCE.pixels[f])) return n;
   return 1;
 }

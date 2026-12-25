@@ -1220,7 +1220,7 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, equ
     if (!j.absent && (Math.hypot(b.x - I.x, b.z - I.z) < pres || Math.hypot(b.x + 0.12 * u.x - I.x, b.z + 0.12 * u.z - I.z) < pres)) return 1;
     for (const o of M.joueurs) if (o !== j && !o.absent && Math.abs(o.p.x - I.x) < 0.9 && Math.abs(o.p.z - I.z) < 0.9) return 1; // (deux corps qui se touchent restent à la même heure)
     vuDe.v = Math.hypot(j.v.x, j.v.z); vuDe.geste = !!j.g || j.mode !== 'loco'; vuDe.dehors = !!j.absent; vuDe.ppm = 400;
-    if (salon) vuDe.dehors = i !== placeDe(vitrine.equipe) && !(vitrine.pote && i === placeDe(1 - vitrine.equipe));
+    if (salon) { if (i === placeDe(vitrine.equipe) || (vitrine.pote && i === placeDe(1 - vitrine.equipe))) return 1; vuDe.dehors = true; } // (à l'accueil : celui qu'on regarde, à chaque image)
     else if (!vuDe.dehors && !ar.actif && !renderer.xr.isPresenting) {
       vD.set(I.x, 0.9, I.z); versMondeJeu(vD, vD).applyMatrix4(camera.matrixWorldInverse); const P = camera.projectionMatrix.elements, z = -vD.z;
       vuDe.ppm = parMetre(camera, z); vuDe.dehors = z < -1.5 || Math.abs(vD.x) * P[0] > z + 1.6 * P[0] || Math.abs(vD.y) * P[5] > z + 1.6 * P[5];
