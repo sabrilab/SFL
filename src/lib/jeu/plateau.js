@@ -23,6 +23,9 @@
 //     gazon, alpha, verre, gabarit.
 // Restent en code, parce qu'ils bougent ou se règlent : les écrans LED (shader), les fibres du gazon, la foule et son
 // sursaut, les sièges, les flashs, les lyres, les faisceaux dans la brume, les reflets de la salle, la post-production.
+// Et (25/12, les téléphones) le décor est remonté au chargement par plateau-morceaux.js : un maillage par matière, dont on ne
+// dessine à chaque image que ce que la caméra touche. Les noms st_* restent (rendu/ar.js les cache) ; poteaux_*, grillages_*
+// et l'acier de la salle sont devenus « poteaux » et « grillages », dont on retire un côté par montrer (ouvrirCoin, rendre).
 //
 // Lumières en temps réel : trois, pour ce qui n'est pas cuit (cartes, joueurs, ballon) et pour l'éclat des matières
 // brillantes (sol, marbre, laque) : l'hémisphère du jet 7 et deux projecteurs au-dessus des lignes de touche, qui
@@ -49,7 +52,9 @@ import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
 import { creerImage, poserTon } from "./rendu/image.js";
 import { creerCapsules } from "./rendu/capsules.js";
+import { frugal } from "./rendu/frugal.js";
 import { creerPelouse, eclatsPour, POTEAUX } from "./rendu/pelouse.js";
+import { fondre, rangees, trianglesDe, trieur } from "./plateau-morceaux.js";
 
 // ---------------------------------------------------------------- dimensions (celles du jet 7 ; verifier.py contrôle le .blend contre elles)
 export const DIM = {
@@ -129,9 +134,10 @@ const F_ECRAN = `uniform sampler2D map; uniform float uLum; uniform vec2 uPix; u
     float grille = smoothstep(0.5, 0.18, abs(g.x - 0.5)) * smoothstep(0.5, 0.18, abs(g.y - 0.5));
     float loin = clamp(max(fw.x, fw.y) * 1.6, 0.0, 1.0);
     c *= mix(0.25 + 1.15 * grille, 1.0, loin);
-    vec3 N = normalize(vN), V = normalize(vV); if (!gl_FrontFacing) N = -N; float fr = 0.04 + 0.96 * pow(1.0 - max(dot(N, V), 0.0), 5.0);
-    vec3 R = reflect(-V, N); vec3 refl = textureCube(uEnv, vec3(-R.x, R.yz)).rgb;
-    vec3 col = c * uLum * uOn + vec3(0.006) + refl * fr * uAEnv;
+    vec3 col = c * uLum * uOn + vec3(0.006);
+    // (25/12) le verre ne reflète la salle que sur le cube et au studio : les panneaux du bord ne le calculent plus pour rien
+    if (uAEnv > 0.0) { vec3 N = normalize(vN), V = normalize(vV); if (!gl_FrontFacing) N = -N; float fr = 0.04 + 0.96 * pow(1.0 - max(dot(N, V), 0.0), 5.0);
+      vec3 R = reflect(-V, N); col += textureCube(uEnv, vec3(-R.x, R.yz)).rgb * fr * uAEnv; }
     gl_FragColor = vec4(col, 1.0);
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
@@ -139,11 +145,18 @@ const F_ECRAN = `uniform sampler2D map; uniform float uLum; uniform vec2 uPix; u
 // le faisceau dans la brume : un cône additif, dense près du projecteur, doux sur les bords. Tous les faisceaux d'un
 // même gabarit sont un seul maillage instancié : la longueur et la force sont des attributs d'instance (le cône du
 // gabarit a une hauteur de 1 ; la matrice d'instance l'étire).
-const V_CONE = `attribute float aLong; attribute float aForce; varying vec3 vN; varying vec3 vV; varying float vH; varying float vF;
-  void main() { vH = -position.y + 0.5; vF = aForce; mat4 mm = modelMatrix * instanceMatrix; vec4 w = mm * vec4(position, 1.0);
-    vN = normalize(mat3(mm) * vec3(normal.x, normal.y / (aLong * aLong), normal.z)); vV = cameraPosition - w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`;
-const F_CONE = `uniform vec3 uCouleur; varying vec3 vN; varying vec3 vV; varying float vH; varying float vF;
-  void main() { float bord = pow(abs(dot(normalize(vN), normalize(vV))), 2.2); float a = bord * pow(1.0 - clamp(vH, 0.0, 1.0), 1.6) * vF * smoothstep(2.0, 9.0, length(vV)); gl_FragColor = vec4(uCouleur * a, 1.0); }`;
+// (25/12) Seule la face par où le regard entre est dessinée, et elle compte les deux : ce qu'il voit en entrant, et ce qu'il voit en sortant, s fois le
+// chemin déjà fait plus loin, à la hauteur h2 du cône (l'équation du cône ; sous le sol, il ne compte pas : le sol l'arrête). Le fond du cône est là pour
+// le regard qui y entre par en dessous. Le même voile, pour moitié moins de pixels mélangés : ces cônes couvrent l'écran trois fois.
+const V_CONE = `attribute float aLong; attribute float aForce; varying vec3 vP; varying vec3 vD; varying vec3 vLFY;
+  void main() { mat4 mm = modelMatrix * instanceMatrix; vec4 w = mm * vec4(position, 1.0); vP = position; vD = position - (inverse(mm) * vec4(cameraPosition, 1.0)).xyz; vLFY = vec3(aLong, aForce, w.y); gl_Position = projectionMatrix * viewMatrix * w; }`;
+const F_CONE = `uniform vec3 uCouleur; uniform vec2 uR; varying vec3 vP; varying vec3 vD; varying vec3 vLFY;
+  float haut(float h) { return pow(1.0 - clamp(h, 0.0, 1.0), 1.6); }
+  void main() { float r = uR.x + uR.y * (vP.y + 0.5), k = uR.y * vD.y, a = dot(vD.xz, vD.xz) - k * k, b = dot(vP.xz, vD.xz) - k * r, q = sqrt(max(b * b - a * (dot(vP.xz, vP.xz) - r * r), 0.0));
+    float s = (q - b) / (abs(a) < 1e-4 ? 1e-4 : a), h2 = 0.5 - vP.y - s * vD.y, loin = length(vec3(vD.x, vD.y * vLFY.x, vD.z));
+    float entre = pow(abs(b) / (r * loin), 2.2) * haut(0.5 - vP.y) * smoothstep(2.0, 9.0, loin);
+    float sort = s <= 0.0 || h2 < 0.0 || vLFY.z + s * (vLFY.z - cameraPosition.y) < 0.0 ? 0.0 : pow(q / (max(r + k * s, 1e-3) * loin), 2.2) * haut(h2) * smoothstep(2.0, 9.0, loin * (1.0 + s));
+    gl_FragColor = vec4(uCouleur * ((entre + sort) * vLFY.y), 1.0); }`;
 // le dernier passage : étalonnage chaud, vignette, aberration légère, grain de pellicule
 // ---------------------------------------------------------------- la scène
 export async function creerPlateau(renderer, options = {}) {
@@ -195,21 +208,25 @@ async function monter(renderer, gltf, Q, { base = "./", largeur = 1080, hauteur 
   // une texture par image : les emplacements jumeaux (panneaux nord et sud, les quatre faces du cube) la partagent
   const cacheDefaut = new Map();
   const defaut = (cle, peindre) => { if (!cacheDefaut.has(cle)) cacheDefaut.set(cle, texDe(peindre())); return cacheDefaut.get(cle); };
+  // (25/12) dans le jeu, le logo du cube ne se voit que dans les reflets (le score le remplace), et l'écran du studio est à vingt mètres : 1 920 × 1 080
+  // pour chacun, c'était 22 Mo de textures sur un téléphone
+  const kC = Q.niveaux ? 0.25 : 1, kS = Q.niveaux && Q.glb === "telephone" ? 0.5 : 1;
   const DEFAUTS = {
     panneauxN: () => defaut("pub32", () => bandeauPub(DIM.TL, DIM.panneau * 0.8)), panneauxS: () => defaut("pub32", () => bandeauPub(DIM.TL, DIM.panneau * 0.8)),
     panneauxE: () => defaut("pub20", () => bandeauPub(DIM.Tl, DIM.panneau * 0.8)), panneauxO: () => defaut("pub20", () => bandeauPub(DIM.Tl, DIM.panneau * 0.8)),
     rubanN: () => defaut("ruban56", () => bandeauPub(56.5, 0.5)), rubanS: () => defaut("ruban56", () => bandeauPub(56.5, 0.5)), rubanE: () => defaut("ruban30", () => bandeauPub(30, 0.5)),
     mur: () => defaut("mur", () => logoPanneau(2048, 512, logoBola, "#000", 0, null, 330)),
     banniereG: () => defaut("kakG", () => kakemono(logoBola)), banniereD: () => defaut("kakD", () => kakemono(sigleSfl)),
-    ecranN: () => defaut("ecran", () => logoPanneau(1920, 1080, logoBola, "#040404", 0, null, 260)), ecranS: () => DEFAUTS.ecranN(), ecranE: () => DEFAUTS.ecranN(), ecranO: () => DEFAUTS.ecranN(),
+    ecranN: () => defaut("ecran", () => logoPanneau(1920 * kC, 1080 * kC, logoBola, "#040404", 0, null, 260 * kC)), ecranS: () => DEFAUTS.ecranN(), ecranE: () => DEFAUTS.ecranN(), ecranO: () => DEFAUTS.ecranN(),
     bandeau: () => defaut("ceinture", () => logoPanneau(2400, 240, logoBola, "#030303", 0, 45, 150)),
-    studio: () => defaut("studio", () => logoPanneau(1920, 1080, logoBola, "#060606", 0.2)),
+    studio: () => defaut("studio", () => logoPanneau(1920 * kS, 1080 * kS, logoBola, "#060606", 0.2)),
     pupitre: () => defaut("pupitre", () => logoPanneau(1520, 220, logoBola, "#050505", 0.5)),
     commentateur: () => defaut("commentateur", () => logoPanneau(1000, 200, sigleSfl, "#050505", 0.5)),
   };
 
   // ---- les emplacements
   const emplacements = {};
+  const toiles = new WeakMap(); // (25/12) une toile posée à plusieurs endroits (le score, sur les quatre faces du cube) est une seule texture : envoyée une fois, pas quatre
   function matEcran(pix, lum = 1.6, defile = [0, 0], aEnv = 0) {
     return new THREE.ShaderMaterial({ vertexShader: V_ECRAN, fragmentShader: F_ECRAN, toneMapped: true, fog: false, side: THREE.DoubleSide,
       uniforms: { map: { value: null }, uLum: { value: lum }, uPix: { value: new THREE.Vector2(...pix) }, uDefile: { value: new THREE.Vector2(...defile) }, uTemps: temps, uEnv: envCube, uAEnv: { value: aEnv }, uOn: { value: 1 } } });
@@ -220,10 +237,13 @@ async function monter(renderer, gltf, Q, { base = "./", largeur = 1080, hauteur 
         let t = src;
         if (typeof src === "string") { t = new THREE.TextureLoader().load(src); }
         else if (typeof HTMLVideoElement !== "undefined" && src instanceof HTMLVideoElement) { t = new THREE.VideoTexture(src); }
-        else if (src instanceof HTMLCanvasElement || src instanceof HTMLImageElement || (typeof ImageBitmap !== "undefined" && src instanceof ImageBitmap)) { t = new THREE.Texture(src); t.needsUpdate = true; }
+        else if (src instanceof HTMLCanvasElement || src instanceof HTMLImageElement || (typeof ImageBitmap !== "undefined" && src instanceof ImageBitmap)) { t = toiles.get(src) ?? new THREE.Texture(src); toiles.set(src, t); t.needsUpdate = true; }
         t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; t.wrapS = t.wrapT = THREE.RepeatWrapping;
         for (const m of mats) { m.uniforms.map.value = t; if (defile) m.uniforms.uDefile.value.set(...defile); if (lum != null) m.uniforms.uLum.value = lum; }
-        e.texture = t; return e; },
+        const avant = e.texture; e.texture = t;
+        // une image par défaut que plus personne ne montre rend sa mémoire
+        if (avant && avant !== t) for (const [cle, d] of cacheDefaut) if (d === avant && !Object.values(emplacements).some((q) => q.texture === d)) { cacheDefaut.delete(cle); d.dispose(); }
+        return e; },
       allumer(v) { for (const m of mats) m.uniforms.uOn.value = v; return e; },
     };
     emplacements[nom] = e; return e;
@@ -285,7 +305,7 @@ async function monter(renderer, gltf, Q, { base = "./", largeur = 1080, hauteur 
       if (ex.lumiere === "LM_ouest") eclat(mat, TUNNEL, 0.45, 0.04, NORMALE_PLATE, "bola-plateau-tunnel-couloir-v2"); return mat; });
     else if (genre === "cuit_sommets") o.material = une("sommets:" + o.name, () => { const mat = new THREE.MeshBasicMaterial({ vertexColors: true, side: FACE, color: teinte.clone().multiplyScalar((o.userData.echelle || 1) * (N[o.name] ?? 1)) });
       if (o.name === "st_mobilier") { blanchirButs(o); eclat(mat, HALO, 0.42, 0.012, NORMALE_PLATE, "bola-plateau-halo-mobilier-v1"); } return mat; }); // (l'acier du gril sous le cube : rugosité 0,42, métal sombre)
-    else if (genre === "emissif") o.material = une("emissif", () => new THREE.MeshBasicMaterial({ vertexColors: true, side: FACE, color: teinte.clone().multiplyScalar(ex.facteur || 1) }));
+    else if (genre === "emissif") { o.userData.facteur = ex.facteur || 1; o.material = une("emissif", () => new THREE.MeshBasicMaterial({ vertexColors: true, side: FACE, color: teinte.clone().multiplyScalar(ex.facteur || 1) })); }
     else if (genre === "emissif_tex") o.material = une("emissif_tex", () => { m.map.anisotropy = 8; return new THREE.MeshBasicMaterial({ map: m.map, vertexColors: true, side: FACE, color: new THREE.Color().setScalar(ex.facteur || 1) }); });
     else if (genre === "alpha") o.material = une("alpha:" + m.name, () => ex.coupe
       ? new THREE.MeshBasicMaterial({ map: m.map, color: new THREE.Color(...ex.couleur).multiplyScalar(N.filets), alphaTest: ex.coupe, side: THREE.DoubleSide })
@@ -310,17 +330,49 @@ async function monter(renderer, gltf, Q, { base = "./", largeur = 1080, hauteur 
           }`); }; m.customProgramCacheKey = () => cle + "|bola-plateau-laque-tribunes-v1"; } } // (l'arche du tunnel : c'est elle qui portait les deux points chauds)
   });
   for (const o of aRetirer) o.removeFromParent();
-  // (25/12) les panneaux du bord, un maillage par côté. Leur dos est dans la laque noire du décor (st_noir_brillant) : devant la caméra de la télé,
-  // il cachait les jambes de celui qui joue la touche ; vu de derrière le tireur d'un corner, ses tibias. Celui du côté de la caméra devient presque
-  // transparent autour d'un ballon bas (effacer, comme la barrière de Marcq, plateau-hippodrome.js) ; un corner retire les deux siens (ouvrirCoin), et la
-  // caméra sur pied qui se dresse entre lui et le but
-  const efface = { value: new THREE.Vector2(0, 0) }, laque = noeuds.st_noir_brillant, aPart = {};
-  for (const [nom, boites] of [["st_noir_brillant", { ...BORDS, ...CAMERAS }], ["st_mobilier", CAMERAS], ["st_emissifs", CAMERAS]]) if (noeuds[nom]) for (const [n, o] of detacher(noeuds[nom], boites)) (aPart[n] ??= []).push(o);
-  for (const o of aPart.bord_N ?? []) {
-    const m = laque.material.clone(), avant = laque.material.onBeforeCompile, cle = laque.material.customProgramCacheKey(); m.transparent = true;
-    m.onBeforeCompile = (s, r) => { avant(s, r); s.uniforms.uEfface = efface;
-      s.fragmentShader = "uniform vec2 uEfface;\n" + s.fragmentShader.replace("#include <opaque_fragment>", "diffuseColor.a *= 1.0 - uEfface.y * (1.0 - smoothstep(2.6, 5.6, abs(vMondeT.x - uEfface.x)));\n#include <opaque_fragment>"); };
-    m.customProgramCacheKey = () => cle + "|bola-plateau-bord-efface-v1"; o.material = m;
+  // (25/12) les panneaux du bord : leur dos est dans la laque noire du décor (st_noir_brillant) ; devant la caméra de la télé, il cachait les jambes de
+  // celui qui joue la touche ; vu de derrière le tireur d'un corner, ses tibias. Celui du côté de la caméra (bord_N, à part) devient presque transparent
+  // autour d'un ballon bas (effacer, comme la barrière de Marcq, plateau-hippodrome.js) ; un corner retire les deux siens (ouvrirCoin), et la caméra sur
+  // pied qui se dresse entre lui et le but
+  // (25/12, les téléphones) et tout le décor est remonté par endroit (plateau-morceaux.js) : ce qui partage une matière est un seul maillage, dont on ne
+  // dessine à chaque image que ce que la caméra touche. D'une quarantaine d'appels et 125 000 triangles à une dizaine et quelques milliers en jeu.
+  const tri = trieur(), pieces = {}, efface = { value: new THREE.Vector2(0, 0) };
+  // parts : [{ o, tris, nom, facteur }] (fondre) ; ordre : ce qui est loin se dessine après la pelouse et les joueurs, qui le cachent
+  const remonter = (nom, parts, { matiere = null, ordre = 1, etages } = {}) => {
+    const l = parts.filter((p) => p.o); if (!l.length) return null;
+    const m = (pieces[nom] = fondre(l, matiere ?? l[0].o.material, nom, etages)); m.renderOrder = ordre;
+    for (const { o } of l) { o.removeFromParent(); delete noeuds[o.name]; }
+    decor.add(m); m.updateMatrixWorld(true); return tri.ajouter(m);
+  };
+  {
+    const n = { ...noeuds }, en = (o, lots) => (o ? Object.entries(ranger(o, lots)).map(([nom, tris]) => ({ o, tris, nom })) : []), cotes = (nom) => ["S", "E", "O"].map((c) => ({ o: n[nom + c], nom: c }));
+    const laque = en(n.st_noir_brillant, { ...BORDS, ...CAMERAS }), noir = n.st_noir_brillant?.material, nord = noir?.clone();
+    if (noir) {
+      remonter("st_noir_brillant", laque.filter((p) => p.nom !== "bord_N"), { matiere: noir });
+      const avant = noir.onBeforeCompile, cle = noir.customProgramCacheKey(); nord.transparent = true;
+      nord.onBeforeCompile = (s, r) => { avant(s, r); s.uniforms.uEfface = efface;
+        s.fragmentShader = "uniform vec2 uEfface;\n" + s.fragmentShader.replace("#include <opaque_fragment>", "diffuseColor.a *= 1.0 - uEfface.y * (1.0 - smoothstep(2.6, 5.6, abs(vMondeT.x - uEfface.x)));\n#include <opaque_fragment>"); };
+      nord.customProgramCacheKey = () => cle + "|bola-plateau-bord-efface-v1";
+      const bord = remonter("bord_N", laque.filter((p) => p.nom === "bord_N"), { matiere: nord, ordre: 0 }); if (bord) pieces.st_noir_brillant.add(bord); // (qui cache la laque le cache)
+    }
+    await pause();
+    // le mobilier et ce qui brille : une même matière, l'éclat de chacun passé dans ses couleurs. Seul l'acier du gril, sous le cube, garde à part le reflet
+    // du halo : plus loin de lui (les buts, le pupitre, les caméras sur pied), ce reflet ne se voyait pas
+    const f = n.st_emissifs?.userData.facteur ?? 1, mob = en(n.st_mobilier, { ...CAMERAS, gril: (p) => p.y > 4 && Math.hypot(p.x, p.y - 9, p.z) < 14 }).map((p) => ({ ...p, facteur: ((p.o.userData.echelle || 1) * (N.st_mobilier ?? 1)) / f }));
+    const acier = n.st_mobilier?.material;
+    remonter("st_emissifs", [...en(n.st_emissifs, CAMERAS), ...mob.filter((p) => p.nom !== "gril")]);
+    remonter("st_mobilier", mob.filter((p) => p.nom === "gril").map((p) => ({ ...p, facteur: 1 })), { matiere: acier, ordre: 2 });
+    await pause();
+    remonter("poteaux", [...cotes("poteaux_"), { o: n.st_acier, nom: "acier" }]);
+    // (les loges, puis les grillages, avant les faisceaux, qui sont devant eux : la maille n'assombrit que ce qui est derrière elle)
+    remonter("grillages", cotes("grillage_"), { ordre: -1 });
+    remonter("st_gradins", ["S", "E", "N"].map((c) => ({ o: n["st_gradins_" + c] })), { ordre: 2 });
+    // (dans le jeu, la caméra ne passe pas 11 m : le dessus de la charpente, qui commence à 16, n'est jamais vu)
+    remonter("st_charpente", [{ o: n.st_charpente, sansDessus: !!Q.niveaux }], { ordre: 3, etages: [18, 20] });
+    await pause();
+    for (const nom of ["st_emissifs_tex", "st_marbre", "st_ouest"]) remonter(nom, [{ o: n[nom] }], { ordre: 2 });
+    remonter("st_verre", [{ o: n.st_verre }], { ordre: -2 });
+    for (const [nom, ordre] of [["st_sol", 2], ["st_salle", 3]]) { n[nom].renderOrder = ordre; tri.ajouter(n[nom]); }
   }
   marque("matieres");
 
@@ -329,6 +381,7 @@ async function monter(renderer, gltf, Q, { base = "./", largeur = 1080, hauteur 
     const ancre = noeuds["emplacement_" + nom] || plans[0].o;
     const e = emplacement(nom, plans.map((p) => p.mat), plans[0].format || [1920, 1080], ancre);
     if (DEFAUTS[nom]) e.poser(DEFAUTS[nom]());
+    for (const { o } of plans) { o.renderOrder = 1; tri.ajouter(o); }
   }
   await pause();
   marque("ecrans");
@@ -336,7 +389,7 @@ async function monter(renderer, gltf, Q, { base = "./", largeur = 1080, hauteur 
   // ---- la pelouse (22/12, Bola : « un réalisme digne de Unreal Engine avec Fortnite ») : le plan et le shader de
   // rendu/pelouse.js, à la place de l'image de gazon du GLB et de ses couches de brins ; la lumière vient de quatre des
   // grappes du portique, chacune avec son ombre de chaque joueur (rendu/capsules.js) et la lueur des panneaux LED
-  if (planSol) planSol.removeFromParent();
+  if (planSol) { planSol.removeFromParent(); planSol.material.map?.image?.close?.(); } // (son image ne sert plus : 10 Mo rendus)
   const capsules = creerCapsules(renderer, { lampes: LAMPES, tan: 0.05, px: Q.carte ?? 1152, fixes: POTEAUX });
   const cotes = ["panneauxN", "panneauxS", "panneauxO", "panneauxE"].map((nom, i) => {
     // (la place d'un point du bord sur l'image du panneau : u = pente × s + décalage, lue sur le maillage du GLB)
@@ -412,16 +465,14 @@ async function monter(renderer, gltf, Q, { base = "./", largeur = 1080, hauteur 
           float lisere = smoothstep(0.35, 0.95, vCorps.z) * (0.35 + 0.65 * tete);
           diffuseColor.rgb = diffuseColor.rgb * (teinte * 2.1 + 0.1) + (teinte * 0.05 + 0.012) + vec3(0.07, 0.068, 0.062) * lisere; }` : "")); };
       m.customProgramCacheKey = () => cle; return m; };
-    // (22/12) un maillage par tribune : celles que la caméra ne voit pas ne coûtent plus rien ; et sur téléphone, un siège n'est
-    // plus que ses faces tournées vers le terrain ou vers le haut (le tiers des triangles)
+    // (22/12) un maillage par tribune ; et sur téléphone, un siège n'est plus que ses faces tournées vers le terrain ou vers le haut. (25/12) ses places
+    // rangées du bas vers le haut : on s'arrête au dernier rang que la caméra touche (rangees). En jeu, 480 sièges au lieu de 6 820.
     if (Q.sieges && gabarits.gab_siege && sieges.length) {
       const g = gabarits.gab_siege, c0 = g.material.color, geo = Q.fouleFine ? g.geometry : facesUtiles(g.geometry), mat = modele(new THREE.MeshBasicMaterial({ color: 0xffffff }), "bola-plateau-siege-v1", false);
       const groupe = new THREE.Group(); groupe.name = "sieges"; scene.add(groupe);
-      for (const mw of new Set(sieges.map((p) => p.mw))) {
-        const l = sieges.filter((p) => p.mw === mw), im = new THREE.InstancedMesh(geo, mat, l.length);
-        l.forEach((p, i) => { v.set(p.x, p.y, p.z).applyMatrix4(p.mw); M.compose(v, p.qt, un); im.setMatrixAt(i, M); im.setColorAt(i, col.setRGB(c0.r * p.lum[0] * teinte.r, c0.g * p.lum[1] * teinte.g, c0.b * p.lum[2] * teinte.b)); });
-        im.name = "sieges_tribune"; im.computeBoundingSphere(); groupe.add(im);
-      }
+      for (const p of sieges) { v.set(p.x, p.y, p.z).applyMatrix4(p.mw); Object.assign(p, { x: v.x, y: v.y, z: v.z }); }
+      const poser = (p) => (im, i) => { M.compose(v.set(p.x, p.y, p.z), p.qt, un); im.setMatrixAt(i, M); im.setColorAt(i, col.setRGB(c0.r * p.lum[0] * teinte.r, c0.g * p.lum[1] * teinte.g, c0.b * p.lum[2] * teinte.b)); };
+      for (const mw of new Set(sieges.map((p) => p.mw))) { const im = rangees(sieges.filter((p) => p.mw === mw).map((p) => ({ x: p.x, y: p.y, z: p.z, poser: poser(p) })), geo, mat, "sieges_tribune"); im.renderOrder = 2; groupe.add(tri.ajouter(im)); }
     }
     const gab = (Q.fouleFine ? gabarits.gab_spectateur_fin : gabarits.gab_spectateur) || gabarits.gab_spectateur;
     if (gab && personnes.length) {
@@ -438,41 +489,60 @@ async function monter(renderer, gltf, Q, { base = "./", largeur = 1080, hauteur 
   marque("places");
 
   // ---- les faisceaux : les dix grappes fixes et les huit lyres qui balaient la salle (sans vraie lumière)
-  const cones = []; // chaque faisceau s'éteint quand la caméra entre dedans (sinon un voile blanc)
-  const matCone = (couleur) => new THREE.ShaderMaterial({ vertexShader: V_CONE, fragmentShader: F_CONE, uniforms: { uCouleur: { value: couleur } }, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true });
-  function lotCones(n, r0, r1, seg, couleur, nom) {
-    const geo = new THREE.CylinderGeometry(r0, r1, 1, seg, 1, true); const longs = new Float32Array(n), forces = new Float32Array(n);
-    geo.setAttribute("aLong", new THREE.InstancedBufferAttribute(longs, 1)); const aF = new THREE.InstancedBufferAttribute(forces, 1); aF.setUsage(THREE.DynamicDrawUsage); geo.setAttribute("aForce", aF);
-    const im = new THREE.InstancedMesh(geo, matCone(couleur), n); im.frustumCulled = false; im.name = nom; return { im, longs, forces, aF };
+  // (25/12) à chaque image, un lot ne garde que les faisceaux que la caméra touche, et il ne repart vers la carte graphique que s'il a changé
+  const lotsCones = [], T = new THREE.Matrix4(), S = new THREE.Matrix4(), RX = new THREE.Matrix4().makeRotationX(-Math.PI / 2), pc = new THREE.Vector3();
+  let tronc = null; // ce que la caméra touche à cette image (trieur) ; null : tout
+  /** Un faisceau posé : sans, le repère de son cône, sans l'étirement. Sa matrice, le retour vers lui, et sa boîte au-dessus du sol. */
+  const poserCone = (c, sans) => {
+    c.inv.copy(sans).invert(); c.m.copy(sans).multiply(S.makeScale(1, c.h, 1)); c.boite.makeEmpty(); c.neuf = true;
+    for (const [y, r] of [[c.h / 2, c.r0], [-c.h / 2, c.r1]]) { pc.set(0, y, 0).applyMatrix4(sans); c.boite.expandByPoint(pc.addScalar(-r)); c.boite.expandByPoint(pc.addScalar(2 * r)); }
+    c.boite.min.y = Math.max(0, c.boite.min.y);
+  };
+  const cone = ([r0, r1, h, f]) => ({ r0, r1, h, f, inv: new THREE.Matrix4(), m: new THREE.Matrix4(), boite: new THREE.Box3(), neuf: true });
+  function lotCones(liste, seg, couleur, nom) {
+    const n = liste.length, { r0, r1 } = liste[0], geo = new THREE.CylinderGeometry(r0, r1, 1, seg), fond = geo.groups[2].start, longs = new Float32Array(n), forces = new Float32Array(n);
+    const aL = new THREE.InstancedBufferAttribute(longs, 1), aF = new THREE.InstancedBufferAttribute(forces, 1); geo.setAttribute("aLong", aL); geo.setAttribute("aForce", aF);
+    geo.setIndex([...geo.index.array].filter((_, i) => i < seg * 6 || i >= fond)); // (le flanc et le fond, par où entre le regard qui vient d'en dessous ; pas le dessus)
+    const im = new THREE.InstancedMesh(geo, new THREE.ShaderMaterial({ vertexShader: V_CONE, fragmentShader: F_CONE, uniforms: { uCouleur: { value: couleur }, uR: { value: new THREE.Vector2(r1, r0 - r1) } }, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }), n);
+    im.frustumCulled = false; im.name = nom; for (const a of [aL, aF, im.instanceMatrix]) a.setUsage(THREE.DynamicDrawUsage);
+    lotsCones.push({ liste, im, longs, forces, aL, aF, qui: [] }); return im;
   }
-  const T = new THREE.Matrix4(), S = new THREE.Matrix4(), RX = new THREE.Matrix4().makeRotationX(-Math.PI / 2);
+  /** Les faisceaux de cette image, vus d'oeil : un faisceau s'éteint quand la caméra entre dedans (sinon un voile blanc). */
+  function reglerCones(oeil) {
+    for (const { liste, im, longs, forces, aL, aF, qui } of lotsCones) {
+      let k = 0;
+      if (im.visible && im.parent.visible && frugal.niveau < 2) for (const c of liste) {
+        if (tronc && !tronc.intersectsBox(c.boite)) continue;
+        pc.copy(oeil).applyMatrix4(c.inv); const u = THREE.MathUtils.clamp((c.h / 2 - pc.y) / c.h, 0, 1), rr = c.r0 + (c.r1 - c.r0) * u;
+        const f = c.f * (Math.abs(pc.y) < c.h / 2 + 1 ? THREE.MathUtils.smoothstep(Math.hypot(pc.x, pc.z), rr * 0.9, rr * 2.2) : 1); if (f < 1e-5) continue;
+        if (qui[k] !== c || c.neuf) { qui[k] = c; c.neuf = false; c.m.toArray(im.instanceMatrix.array, k * 16); im.instanceMatrix.needsUpdate = true; if (longs[k] !== c.h) { longs[k] = c.h; aL.needsUpdate = true; } }
+        if (Math.abs(forces[k] - f) > 1e-6) { forces[k] = f; aF.needsUpdate = true; } k++;
+      }
+      im.count = k; im.layers.mask = k ? 1 : 0;
+    }
+  }
   {
     const grappes = Object.keys(noeuds).filter((n) => /^grappe_\d+$/.test(n)).sort((a, b) => +a.slice(7) - +b.slice(7)).map((n) => noeuds[n]);
-    if (grappes.length) { const lot = lotCones(grappes.length, 0.55, 3.0, 28, new THREE.Color(1, 0.86, 0.7), "faisceaux"); scene.add(lot.im);
-      grappes.forEach((g, i) => { const [r0, r1, L, f] = g.userData.faisceau || [0.55, 3, 18, 0.06];
-        const sans = new THREE.Matrix4().copy(g.matrixWorld).multiply(T.makeTranslation(0, 0, L / 2)).multiply(RX); // le repère du cône, sans l'étirement
-        lot.im.setMatrixAt(i, new THREE.Matrix4().copy(sans).multiply(S.makeScale(1, L, 1))); lot.longs[i] = L; lot.forces[i] = f;
-        cones.push({ lot, i, inv: sans.clone().invert(), h: L, r0, r1, f }); }); }
+    if (grappes.length) scene.add(lotCones(grappes.map((g) => { const c = cone(g.userData.faisceau || [0.55, 3, 18, 0.06]); poserCone(c, new THREE.Matrix4().copy(g.matrixWorld).multiply(T.makeTranslation(0, 0, c.h / 2)).multiply(RX)); return c; }), 28, new THREE.Color(1, 0.86, 0.7), "faisceaux"));
   }
   let lyresObj = null;
   {
     const tetes = Object.keys(noeuds).filter((n) => /^lyre_\d+$/.test(n)).sort((a, b) => +a.slice(5) - +b.slice(5)).map((n) => noeuds[n]);
     if (tetes.length) {
       const n = tetes.length, lyres = new THREE.Group(); lyres.name = "lyres"; scene.add(lyres); lyresObj = lyres;
-      const [r0, r1, L, f] = tetes[0].userData.faisceau || [0.12, 1.5, 24, 0.026];
-      const lot = lotCones(n, r0, r1, 20, new THREE.Color(1, 0.9, 0.78), "lyres_faisceaux"); lyres.add(lot.im); lot.im.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
       const corps = gabarits.gab_lyre ? new THREE.InstancedMesh(gabarits.gab_lyre.geometry, gabarits.gab_lyre.material, n) : null;
       const oeil = gabarits.gab_oeil ? new THREE.InstancedMesh(gabarits.gab_oeil.geometry, une("emissif", () => new THREE.MeshBasicMaterial({ vertexColors: true, color: new THREE.Color().setScalar(6) })), n) : null;
       for (const o of [corps, oeil]) if (o) { o.frustumCulled = false; o.instanceMatrix.setUsage(THREE.DynamicDrawUsage); lyres.add(o); }
       if (corps) corps.name = "lyres_corps"; if (oeil) oeil.name = "lyres_yeux";
-      const etat = tetes.map((t, i) => { const p = new THREE.Vector3().setFromMatrixPosition(t.matrixWorld); lot.longs[i] = L; lot.forces[i] = f;
-        const c = { lot, i, inv: new THREE.Matrix4(), h: L, r0, r1, f }; cones.push(c); return { p, ph: t.userData.phase ?? i * 0.7, sz: t.userData.sz ?? (p.z > 0 ? 1 : -1), c }; });
+      const la = new THREE.Box3(); // (les huit têtes, au portique : hors champ en jeu)
+      const etat = tetes.map((t, i) => { const p = new THREE.Vector3().setFromMatrixPosition(t.matrixWorld); la.expandByPoint(p); return { p, ph: t.userData.phase ?? i * 0.7, sz: t.userData.sz ?? (p.z > 0 ? 1 : -1), c: cone(tetes[0].userData.faisceau || [0.12, 1.5, 24, 0.026]) }; });
+      la.expandByScalar(0.7); lyres.add(lotCones(etat.map((h) => h.c), 20, new THREE.Color(1, 0.9, 0.78), "lyres_faisceaux"));
       const eu = new THREE.Euler(), qq = new THREE.Quaternion(), un = new THREE.Vector3(1, 1, 1), Mt = new THREE.Matrix4(), Mc = new THREE.Matrix4();
       majTemps.push((t) => { if (!lyres.visible) return;
+        const vues = !tronc || tronc.intersectsBox(la); for (const o of [corps, oeil]) if (o) { o.layers.mask = vues ? 1 : 0; if (vues) o.instanceMatrix.needsUpdate = true; }
         etat.forEach((h, i) => { eu.set(h.sz * (0.55 + 0.35 * Math.sin(t * 0.23 + h.ph)), 0, 0.5 * Math.sin(t * 0.17 + h.ph * 1.7)); Mt.compose(h.p, qq.setFromEuler(eu), un);
-          if (corps) corps.setMatrixAt(i, Mt); if (oeil) oeil.setMatrixAt(i, Mt);
-          Mc.copy(Mt).multiply(T.makeTranslation(0, -L / 2, 0)); h.c.inv.copy(Mc).invert(); lot.im.setMatrixAt(i, Mc.multiply(S.makeScale(1, L, 1))); });
-        lot.im.instanceMatrix.needsUpdate = true; if (corps) corps.instanceMatrix.needsUpdate = true; if (oeil) oeil.instanceMatrix.needsUpdate = true; });
+          if (vues) { corps?.setMatrixAt(i, Mt); oeil?.setMatrixAt(i, Mt); }
+          poserCone(h.c, Mc.copy(Mt).multiply(T.makeTranslation(0, -h.c.h / 2, 0))); }); });
     }
   }
   marque("faisceaux");
@@ -495,6 +565,7 @@ async function monter(renderer, gltf, Q, { base = "./", largeur = 1080, hauteur 
   // ---- la chauffe, par petites tâches : textures une à une, puis chaque matière dessinée seule dans une petite cible
   // (son programme se lie et ses tampons montent dans sa propre tâche), les reflets, et les passes une à une
   for (const f of majTemps) f(0);
+  reglerCones(pc.set(44, 12, 0));
   { const vues = new Set(); const tex = [];
     scene.traverse((o) => { for (const m of [].concat(o.material || [])) { for (const k of ["map", "lightMap", "normalMap", "alphaMap"]) if (m[k] && m[k].isTexture) tex.push(m[k]); if (m.uniforms && m.uniforms.map && m.uniforms.map.value) tex.push(m.uniforms.map.value); } });
     for (const t of tex) { if (vues.has(t) || !t.image) continue; vues.add(t); renderer.initTexture(t); await pause(); } }
@@ -555,15 +626,16 @@ async function monter(renderer, gltf, Q, { base = "./", largeur = 1080, hauteur 
     camera.fov = largeur > hauteur ? f * 0.62 : f; camera.updateProjectionMatrix(); // en 16:9, on garde la largeur utile
   }
 
-  const pc = new THREE.Vector3(), pc2 = new THREE.Vector3();
+  const pc2 = new THREE.Vector3();
   // (14/12, la réalité augmentée : rendu/ar.js) vue : une autre caméra, rendue sans la post-production (la scène seule,
   // sur la vidéo de la caméra ou dans une session WebXR) ; les cônes des projecteurs lisent alors sa place
   function rendre(t, vue = null) {
+    // (25/12) d'abord ce que la caméra touche. Pour une autre caméra que celle du match, tout ; et la maquette de la réalité augmentée garde les poteaux
+    // du grillage, sans l'acier de la salle, qui est dans le même maillage
+    if (vue) { tri.tout(); tronc = null; } else tronc = tri.regarder(camera);
+    pieces.poteaux?.userData.montrer("acier", !vue);
     temps.value = t; for (const f of majTemps) f(t);
-    const oeil = vue ? pc2.setFromMatrixPosition(vue.matrixWorld) : camera.position;
-    for (const c of cones) { pc.copy(oeil).applyMatrix4(c.inv); const u = THREE.MathUtils.clamp((c.h / 2 - pc.y) / c.h, 0, 1), rr = c.r0 + (c.r1 - c.r0) * u;
-      const dedans = Math.abs(pc.y) < c.h / 2 + 1 ? THREE.MathUtils.smoothstep(Math.hypot(pc.x, pc.z), rr * 0.9, rr * 2.2) : 1; const f = c.f * dedans;
-      if (c.lot.forces[c.i] !== f) { c.lot.forces[c.i] = f; c.lot.aF.needsUpdate = true; } }
+    reglerCones(vue ? pc2.setFromMatrixPosition(vue.matrixWorld) : camera.position);
     capsules.dessiner(); pelouse.regarder(vue ?? camera);
     if (vue) { renderer.setRenderTarget(null); renderer.render(scene, vue); return; }
     image.rendre(scene, camera, t);
@@ -574,53 +646,52 @@ async function monter(renderer, gltf, Q, { base = "./", largeur = 1080, hauteur 
   const ouverts = []; let coin = "";
   const majLeds = () => { for (const c of "NSEO") { const o = plansEcran["panneaux" + c]?.[0].o; if (o) o.visible = !coin.includes(c) && !(c === "N" && efface.value.y > 0.01); } };
   function ouvrirCoin(sx, sz) {
-    for (const o of ouverts.splice(0)) o.visible = true;
+    for (const remettre of ouverts.splice(0)) remettre();
     const X = sx > 0 ? "E" : "O", Z = sz > 0 ? "S" : "N"; coin = sx ? X + Z : ""; majLeds();
     if (!sx) return;
-    const retire = (o) => { if (o?.visible) { o.visible = false; ouverts.push(o); } };
-    for (const n of ["grillage_" + X, "poteaux_" + X, "grillage_" + Z, "poteaux_" + Z, X === "O" && "st_marbre"]) if (n) retire(noeuds[n]);
-    for (const n of ["bord_" + X, "bord_" + Z, Z === "S" && "camera_" + X]) for (const o of aPart[n] ?? []) retire(o);
+    const retire = (o) => { if (o?.visible) { o.visible = false; ouverts.push(() => { o.visible = true; }); } }, sans = (piece, nom) => { const u = pieces[piece]?.userData; if (u) { u.montrer(nom, false); ouverts.push(() => u.montrer(nom)); } };
+    for (const c of [X, Z]) { sans("grillages", c); sans("poteaux", c); sans("st_noir_brillant", "bord_" + c); }
+    if (Z === "N") for (const o of [noeuds.grillage_N, noeuds.poteaux_N, pieces.bord_N]) retire(o);
+    if (X === "O") retire(pieces.st_marbre);
+    if (Z === "S") for (const p of ["st_noir_brillant", "st_emissifs"]) sans(p, "camera_" + X);
   }
   /** Les panneaux du côté de la caméra s'effacent autour de x (la longueur du terrain), de force (0 à 1). */
   function effacer(x, force) { efface.value.set(x, force); majLeds(); }
+  // (25/12) rien ne bouge dans la salle : dans le jeu, la place de ses cent dix nœuds ne se recalcule plus à chaque image
+  scene.updateMatrixWorld(true); if (Q.niveaux) decor.updateMatrixWorld = () => {};
+  for (const nom of ["sieges", "faisceaux", "lyres"]) scene.getObjectByName(nom)?.traverse((o) => { o.matrixAutoUpdate = false; });
   marque("pret");
   return { scene, camera, renderer, image, emplacements, pelouse, capsules, envCube, points, plans, cadrer, rendre, majTemps, temps, DIM, ouvrirCoin, effacer,
     lyres: lyresObj, flashs: flashsObj, infos,
     majOmbres() { renderer.shadowMap.needsUpdate = true; },
-    majReflets() { cubeCam.update(renderer, scene); }, logos: { bola: logoBola, sfl: sigleSfl, symbole: logoSymbole } };
+    majReflets() { tri.tout(); cubeCam.update(renderer, scene); }, logos: { bola: logoBola, sfl: sigleSfl, symbole: logoSymbole } };
 }
 /** (25/12) Ce qui se retire de la vue, en boîtes du plateau [x de, à ; y jusqu'à ; z de, à] : le dos des panneaux du bord, côté par côté, et les deux
  *  caméras sur pied derrière les lignes de but, entre un corner du fond et le but. */
 const BORDS = (() => { const X = DIM.TL / 2, Z = DIM.Tl / 2, h = DIM.panneau + 0.1, a = 0.05, b = 0.7;
   return { bord_N: [-X - b, X + b, h, -Z - b, a - Z], bord_S: [-X - b, X + b, h, Z - a, Z + b], bord_E: [X - a, X + b, h, -Z - b, Z + b], bord_O: [-X - b, a - X, h, -Z - b, Z + b] }; })();
 const CAMERAS = { camera_E: [16.8, 18.3, 2.2, 2.9, 4.2], camera_O: [-18, -16.4, 2.2, 5.9, 7.2] };
-/** (25/12) Les triangles de o dont les trois points tiennent dans une de ces boîtes, sortis de lui : [nom, maillage], pour chacune. Mêmes sommets, même matière. */
-function detacher(o, boites) {
+/** (25/12) Les triangles de o (trois sommets par trois), par lot : ceux dont les trois points tiennent dans une boîte ou répondent à un test ; "" : les autres. */
+function ranger(o, lots) {
   o.updateWorldMatrix(true, false);
-  const g = o.geometry, P = g.attributes.position, ix = g.index, v = new THREE.Vector3(), masque = new Uint8Array(P.count), noms = Object.keys(boites), lots = noms.map(() => []), reste = [];
-  for (let i = 0; i < P.count; i++) {
-    v.fromBufferAttribute(P, i).applyMatrix4(o.matrixWorld);
-    for (let k = 0; k < noms.length; k++) { const [x0, x1, y1, z0, z1] = boites[noms[k]]; if (v.x > x0 && v.x < x1 && v.y < y1 && v.z > z0 && v.z < z1) masque[i] |= 1 << k; }
-  }
-  for (let t = 0, n = ix ? ix.count : P.count; t < n; t += 3) {
-    const [a, b, c] = [0, 1, 2].map((k) => (ix ? ix.getX(t + k) : t + k)), m = masque[a] & masque[b] & masque[c];
-    (m ? lots[31 - Math.clz32(m & -m)] : reste).push(a, b, c);
-  }
-  if (lots.every((l) => !l.length)) return [];
-  g.setIndex(reste);
-  return noms.flatMap((nom, k) => {
-    if (!lots[k].length) return [];
-    const q = new THREE.BufferGeometry(); for (const [n, a] of Object.entries(g.attributes)) q.setAttribute(n, a); q.setIndex(lots[k]);
-    const d = new THREE.Mesh(q, o.material); d.name = nom; d.castShadow = o.castShadow; d.receiveShadow = o.receiveShadow; o.add(d); return [[nom, d]];
-  });
+  const P = o.geometry.attributes.position, v = new THREE.Vector3(), noms = Object.keys(lots), masque = new Uint8Array(P.count), r = { "": [] };
+  const dans = noms.map((n) => { const L = lots[n]; if (typeof L === "function") return L; const [x0, x1, y1, z0, z1] = L; return (p) => p.x > x0 && p.x < x1 && p.y < y1 && p.z > z0 && p.z < z1; });
+  for (let i = 0; i < P.count; i++) { v.fromBufferAttribute(P, i).applyMatrix4(o.matrixWorld); for (let k = 0; k < noms.length; k++) if (dans[k](v)) masque[i] |= 1 << k; }
+  const T = trianglesDe(o);
+  for (let t = 0; t < T.length; t += 3) { const m = masque[T[t]] & masque[T[t + 1]] & masque[T[t + 2]]; (r[m ? noms[31 - Math.clz32(m & -m)] : ""] ??= []).push(T[t], T[t + 1], T[t + 2]); }
+  return r;
 }
-/** Un gabarit sans ses faces de dos, de dessous et de côté (repère du gabarit : +z vers le terrain, +y vers le haut). */
+/** Un gabarit sans ses faces de dos, de dessous et de côté (repère du gabarit : +z vers le terrain, +y vers le haut), ni celles que l'assise enferme (le
+ *  dessus du pied), et sans les sommets qui ne servent plus. */
 function facesUtiles(g) {
   const p = g.attributes.position, ix = g.index, n = ix ? ix.count : p.count, garde = [], a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(), vi = (k) => (ix ? ix.getX(k) : k);
   for (let t = 0; t < n; t += 3) {
     const [i, j, k] = [vi(t), vi(t + 1), vi(t + 2)]; a.fromBufferAttribute(p, i); b.fromBufferAttribute(p, j).sub(a); c.fromBufferAttribute(p, k).sub(a); b.cross(c).normalize();
+    if (b.y > 0.9 && Math.max(p.getX(i), p.getX(j), p.getX(k)) < 0.1) continue;
     if (b.y > 0.4 || b.z > 0.4) garde.push(i, j, k);
   }
-  const o = g.clone(); o.setIndex(garde); return o;
+  const qui = [...new Set(garde)], o = new THREE.BufferGeometry(); o.setIndex(garde.map((i) => qui.indexOf(i)));
+  for (const [nom, A] of Object.entries(g.attributes)) { const t = new Float32Array(qui.length * A.itemSize); qui.forEach((i, m) => { for (let q = 0; q < A.itemSize; q++) t[m * A.itemSize + q] = A.getComponent(i, q); }); o.setAttribute(nom, new THREE.BufferAttribute(t, A.itemSize)); }
+  return o;
 }
 
