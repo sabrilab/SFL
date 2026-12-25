@@ -77,7 +77,6 @@ import { frugal } from './rendu/frugal.js';
 import { creerPouce } from './pouce.js';
 import { creerAnimateur } from './rendu/animateur.js';
 import { CADENCE, creerCadence, demande, nouvelleImage, parMetre } from './rendu/cadence.js';
-import { frugal } from './rendu/frugal.js';
 import { demarcheDe } from './rendu/demarche.js';
 import { etatAnim } from './rendu/etat.js';
 import { creerMonde, demarrer as demarrerMonde, empreinte } from './sim/monde.js';
@@ -1815,8 +1814,7 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, equ
   manettes.surPasser = () => { if (m().phase === 'mitemps' && !pauseVue) ordre({ pret: true }); else passer(); };
 
   // ── la qualité adaptative : d'abord la définition (0,7 au plus bas), puis, si les images restent lentes, le halo,
-  // puis les fibres du gazon et les flashs, puis les sièges vides ; tout revient quand les images redeviennent rapides ──
-  const sieges = pl.scene.getObjectByName('sieges');
+  // puis les flashs et le format de l'image ; tout revient quand les images redeviennent rapides ──
   const lissage0 = pl.image.lissage.enabled;
   // (14/12 nuit) deux crans de plus pour les machines lentes : 4 = plus d'anticrénelage et la définition peut descendre à
   // la moitié ; 5 = une image dessinée sur deux (la simulation, elle, ne ralentit jamais). Le mode borne les crans :
@@ -1829,7 +1827,7 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, equ
     niveau = clamp(n, 0, NIVEAU_MAX);
     pl.image.halo.enabled = niveau < 3; pl.image.flou.permis = niveau < 3;
     if (pl.flashs) pl.flashs.visible = niveau < 2;
-    if (sieges) sieges.visible = niveau < 3;
+    pl.image.compacter?.(niveau > 2); // (quatre octets par pixel au lieu de huit : moins à écrire et à relire ; un rien plus sombre)
     pl.image.lissage.enabled = lissage0 && niveau < 4;
     reglerCapsules(niveau < 2 ? 10 : niveau < 4 ? 6 : 0); // (l'ombre du corps sur lui-même, rendu/lumiere.js)
   }
@@ -1861,7 +1859,7 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, equ
   // ── la boucle ──
   const horloge = new THREE.Timer();
   let raf = 0;
-  const mesure = new URLSearchParams(location.search).has('mesure') ? (await import('./rendu/mesure.js')).creerMesure(conteneur, () => ({ toile: `${W}×${H}`, regime: regime?.etat(), ligne: ligne ? { retard: ligne.S.retard, attente: ligne.attente, desaccords: ligne.S.desaccords } : null })) : null;
+  const mesure = new URLSearchParams(location.search).has('mesure') ? (await import('./rendu/mesure.js')).creerMesure(conteneur, () => ({ toile: `${W}×${H}`, regime: regime?.etat(), ligne: ligne ? { retard: ligne.S.retard, attente: ligne.S.attente, desaccords: ligne.S.desaccords } : null })) : null;
   let gele = false; // le banc fait avancer la simulation lui-même (avancer(n)) : la boucle ne fait que rendre
   function boucle(ms) {
     if (!enXR) raf = requestAnimationFrame(boucle);
@@ -1963,7 +1961,8 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, equ
     const caches = [], coupes = [], montrer = (o) => { if (!o.visible) { o.visible = true; caches.push(o); } };
     monde.children.forEach(montrer); arbitre?.montrer(true);
     pl.scene.traverseVisible((o) => { if (o.frustumCulled) { o.frustumCulled = false; coupes.push(o); } });
-    try { await pl.image.essayer(pl.scene, camera); } finally { for (const o of caches) o.visible = false; for (const o of coupes) o.frustumCulled = true; }
+    loin.tout = true; // (la foule et les corps hors de l'image aussi)
+    try { await pl.image.essayer(pl.scene, camera); } finally { loin.tout = false; for (const o of caches) o.visible = false; for (const o of coupes) o.frustumCulled = true; }
     // la simulation aussi : une demi-seconde d'un match qui ne compte pas. Son code, lent la première fois, l'était au coup d'envoi
     const M = mondeNeuf(1, true, null); demarrerMonde(M, { intro: false }); avancerPas(creerBoucle(M), 60);
   }
