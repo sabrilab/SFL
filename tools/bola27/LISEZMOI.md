@@ -1416,6 +1416,9 @@ Ensuite, de vrais matchs au format téléphone (844 × 390), joués au pouce et 
 - **Se contourner** (`sim/ia.js`) : le côté de `contourner` était inversé depuis le lot 2 (`contourneCote` = −1 : par sa gauche) ; quand deux joueurs vont dans le
   même sens, un seul cède (`FILE`) ; deux joueurs côte à côte sans la balle s'écartent (`longer`, `COTE`). Paires qui courent collées pour rien, 24 matchs : 203 → 84.
 - **Le tireur d'un corner** (`sim/arrets.js`, `JEU.arrets.loin`) court s'il part de loin, et contourne le couloir d'un gros plan (`sim/coupe.js` `ecarter(…, tour)`).
+- **Une balle arrêtée du côté de la caméra** (`rendu/camera.js`, `FENETRES.paysageDoigt` `arret` et `fond`, `RECUL_ARRET`) : au corner, sur un téléphone couché, ceux qui
+  attendent devant le but étaient cachés par le tableau du score, et le tiers bas de l'image montrait le trottoir. Le ballon descend plus bas, entre les deux pouces, et la
+  caméra recule de moitié au plus : tout le monde est sous le tableau, barre du navigateur comprise (844 × 340, 667 × 331).
 - **Un coup franc se joue une fois la balle posée** (`sim/monde.js` `arreter`) : la passe que la victime avait déjà lancée quand on siffle (elle jouait l'avantage) est retenue.
   Avant, elle frappait la balle à peine posée, 0,2 s après le sifflet, un adversaire dessus.
 - **Le banc** : `npx tsx tools/jeu-banc-naturel.ts` (30 s) : chacun de ces défauts, sur des scènes et dans quatre matchs tenus par une main simple.
