@@ -24,6 +24,10 @@ const GESTES = new Set(['geste', 'sol', 'releve', 'pivot']), lu = corpsNeuf();
 /** Où regarde chacun pendant une fête (sim/fete.js) : le buteur, nous ; ses partenaires, lui ; les battus, la balle. */
 function regardFete(M, j, out) {
   const F = M.fete, N = FINS[F.nom], B = M.joueurs[F.j];
+  // (25/12) à deux : ils se regardent en courant l'un vers l'autre ; celui qui porte lève ensuite les yeux vers lui
+  // (sur son dos, ils nous regardent tous les deux)
+  if (F.duo && N.duo.dos && F.etape >= 2 && (j === B || j.g?.type === 'fete')) { out.x = F.cx; out.z = F.cz; out.y = N.h + 0.1; return out; }
+  if (F.duo && !N.duo.dos && (j.i === F.duo.i || (j === B && F.etape < 2))) { const q = M.joueurs[j === B ? F.duo.i : B.i].p; out.x = q.x; out.z = q.z; out.y = F.etape < 2 ? 1.55 : 1.85; return out; }
   if (j === B) {
     // (il court dos à nous : il regarde devant lui)
     const face = F.etape >= 2 || Math.cos(F.cam - F.h) > 0.3;
@@ -40,8 +44,10 @@ function regardFete(M, j, out) {
 function partenairesSurLui(M, j, I, out) {
   const cs = Math.cos(I.cap), sn = Math.sin(I.cap), D = out.d, V = out.vient;
   out.i[0] = out.i[1] = -1; D[0] = D[1] = 9; V[0] = V[1] = 0;
+  if (M.fete.duo && j.tient != null) return out; // (il est dans les bras d'un autre)
+  const milieu = M.fete.milieu != null; if (milieu && M.fete.j === j.i) return out; // (la photo : il est à genoux devant eux)
   for (const C of M.fete.copains ?? []) {
-    if (C.suit && !FINS[M.fete.nom].aGenoux) continue; // (24/12 : à la barque, au berceau, chacun à sa place ; à plat ventre, il les prend par le cou)
+    if (C.i === j.i || (C.suit && !FINS[M.fete.nom].aGenoux && !milieu)) continue; // (24/12 : à la barque, au berceau, chacun à sa place ; à plat ventre, il les prend par le cou)
     const o = M.joueurs[C.i], dx = o.p.x - j.p.x, dz = o.p.z - j.p.z, l = dx * cs - dz * sn, f = dx * sn + dz * cs, d = Math.hypot(dx, dz), i = l > 0 ? 0 : 1;
     // (il arrive à sa place de ce côté-là : le bras se lève et le laisse passer dessous ; 23/12)
     // (24/12 : pas tant que l'autre attend à un mètre qu'il ait fini son geste : le bras restait à moitié levé)
@@ -148,7 +154,7 @@ export function etatAnim(M, j, I, porteur, balle, cache, rayon = 0.11, dy = 0) {
   // jusqu'au sol pour un ciseau ; (23/12) la fin de course d'un buteur (rendu/fetes.js)
   if (g && ((g.donnees?.F?.vif && (j.mode === 'sol' || j.mode === 'releve')) || (g.donnees?.rep && (j.mode === 'geste' || j.mode === 'sol')) || (g.donnees?.fete && j.mode === 'geste'))) {
     const K = (cache.gl ??= { tete: { lacet: 0, tangage: 0 } });
-    K.D = g.donnees; K.t = Math.max(0, g.t - (I.retard ?? 0)); K.pos = I; K.b = balle; K.v = M.balle.v; K.rayon = rayon; K.dy = dy; e.glisse = K;
+    K.D = g.donnees; K.t = Math.max(0, g.t - (I.retard ?? 0)); K.pos = I; K.b = balle; K.v = M.balle.v; K.rayon = rayon; K.dy = dy; K.i = g.donnees.avec ?? null; K.autre = null; e.glisse = K; // (i, autre : celui avec qui il fête, son corps, donné par la page)
   } else e.glisse = null;
   e.prepa = !!j.prepa;
   // (23/12) ce que disent ses bras et sa tête (rendu/gestuelle.js) : quoi, depuis quand, de quel côté, avec qui (autre : son corps, donné par la page)
@@ -161,7 +167,7 @@ export function etatAnim(M, j, I, porteur, balle, cache, rayon = 0.11, dy = 0) {
   e.reflexe = rx ? Object.assign((cache.rx ??= {}), rx, { id: rx.t0, age: M.t - rx.t0 - (I.retard ?? 0) }) : null;
   const dph = vie ? foulee(M, j) : 0; if (dph) e.phase = (j.phase + dph + 2) % 2; // (en course, le pied qu'il a tendu s'est posé avant son heure)
   // (et le buteur, ses partenaires sur lui : qui est à sa gauche, à sa droite ; -1 : personne)
-  e.prend = M.fete && M.fete.j === j.i && M.fete.etape >= 2 ? partenairesSurLui(M, j, I, (cache.prend ??= { i: [-1, -1], d: [9, 9], qui: [null, null], vient: [0, 0] })) : null;
+  e.prend = M.fete && ((M.fete.j === j.i && M.fete.etape >= 2) || M.fete.milieu === j.i) ? partenairesSurLui(M, j, I, (cache.prend ??= { i: [-1, -1], d: [9, 9], qui: [null, null], vient: [0, 0] })) : null; // (25/12 : ou celui du milieu, sur la photo)
   // (24/12) ils sautent tous ensemble : lui et ceux qui le tiennent (sim/fete.js, F.saute ; rendu/saut-ensemble.js)
   e.saute = null;
   if (M.fete?.saute != null) {

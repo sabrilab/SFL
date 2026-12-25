@@ -6,8 +6,11 @@
 import * as THREE from 'three';
 
 const DEG = Math.PI / 180;
-/** De combien se plie chaque phalange (degrés) : le poing fermé, la main ouverte. */
-const POING = { index: [76, 98, 58], middle: [80, 100, 60], ring: [82, 100, 60], pinky: [84, 98, 58], thumb: [30, 44, 56] };
+/**
+ * De combien se plie chaque phalange (degrés) : le poing fermé, la main ouverte. (25/12) Les bouts des doigts se posent sur la paume, à 2 cm
+ * de l'axe des os : 25° de plus à la dernière phalange, et ils ressortaient par le dos de la main.
+ */
+const POING = { index: [74, 94, 38], middle: [78, 92, 30], ring: [80, 90, 28], pinky: [82, 92, 36], thumb: [30, 44, 56] };
 const OUVERTE = { index: [4, 7, 4], middle: [3, 6, 4], ring: [5, 8, 5], pinky: [8, 10, 6], thumb: [0, 2, 4] };
 const POINTE = [2, 5, 3]; // l'index tendu
 /** Le pouce contre l'index, sur ce qu'ils tiennent (l'arbitre et son sifflet), et de combien le pouce passe devant la paume (degrés). */
@@ -19,6 +22,8 @@ const PINCE = { index: [50, 35, 8], middle: [58, 52, 26], ring: [64, 62, 32], pi
  */
 const FORMES = {
   coeur: { index: [5, 50, 50], middle: [5, 52, 50], ring: [8, 54, 50], pinky: [14, 56, 50], thumb: [0, 0, 0], oppose: 84, ecarte: 62, serre: 1 },
+  // (25/12) le pouce levé, les autres doigts fermés
+  pouce: { index: [73, 93, 38], middle: [77, 91, 30], ring: [79, 89, 28], pinky: [81, 91, 36], thumb: [-4, -4, -2], oppose: 0, ecarte: 46, serre: 1 },
   plate: { index: [2, 4, 3], middle: [1, 4, 3], ring: [2, 4, 3], pinky: [3, 5, 4], thumb: [4, 5, 4], oppose: 0, ecarte: -14, serre: 1 },
 };
 
@@ -37,7 +42,9 @@ export function creerDoigts(perso) {
       // (ce qu'elle est pliée au repos : sa rotation depuis la pose de liaison, autour de cet axe)
       const pere = [...B.values()].find((o) => o.obj === b.obj.parent), repos = b.obj.quaternion.clone();
       r.copy(b.wq); if (pere) r.premultiply(q.copy(pere.wq).invert()); r.invert().multiply(repos);
-      const plie = pere ? 2 * Math.atan2(r.x * axe.x + r.y * axe.y + r.z * axe.z, r.w) : 0;
+      // (25/12) une rotation et son opposée disent la même pose : sans ce signe, 22° se lisait -338°, et une main à moitié fermée passait ses
+      // doigts par le dos de la main (jusqu'à 6 cm du mauvais côté)
+      const w = r.w < 0 ? -1 : 1, plie = pere ? 2 * Math.atan2(w * (r.x * axe.x + r.y * axe.y + r.z * axe.z), w * r.w) : 0;
       os.push({ o: b.obj, repos, axe, plie, poing: POING[doigt][k - 1] * DEG, ouverte: OUVERTE[doigt][k - 1] * DEG, pointe: doigt === 'index' ? POINTE[k - 1] * DEG : null, pince: PINCE[doigt][k - 1] * DEG, formes: Object.fromEntries(Object.entries(FORMES).map(([n, f]) => [n, f[doigt][k - 1] * DEG])),
         // (de combien ce doigt s'écarte de l'axe de la main, autour de la paume)
         ecart: k === 1 ? Math.atan2(d.z * bras.x - d.x * bras.z, d.x * bras.x + d.z * bras.z) : 0, paume: k === 1 ? paume.clone().applyQuaternion(q.copy(b.wq).invert()) : null,

@@ -67,6 +67,9 @@ export function intentionVide(it = {}) {
   it.souple = false; // (23/12) mené par l'ordinateur : le poids du corps, CORPS.souple
   it.doux = false; // (23/12) sans hâte : il se lance et il freine en douceur (ALLURES)
   it.colle = null; // (25/12) celui contre qui sa place le met (le marquage au corner) : il n'en fait pas le tour
+  // (25/12) l'allure au mètre près de ses derniers pas (une fête à plusieurs, sim/fete.js), et le cap de la frappe qu'il préparait (gestes.js) :
+  // gardés après le but, l'un restait au pas pendant toute la fête, et le buteur fêtait tourné vers son dernier tir
+  it.v = 0; it.tourne = null;
   return it;
 }
 

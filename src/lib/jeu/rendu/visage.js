@@ -46,7 +46,10 @@ export const EXPRESSIONS = {
 const E = EXPRESSIONS;
 /** Ceux qui fêtent un but : à quel point ils crient, le reste du temps ils sourient. */
 const JOIE = { cOuverts: 0.85, cAvion: 0.8, cDoigt: 0.75, cPoing: 0.9, cOreille: 0.6, cBadge: 0.8, ouverts: 0.7, badge: 0.7, acclame: 0.85, cJoie: 0.8, approche: 0.65, accolade: 0.4, accoladeDos: 0.6, tape: 0.45, bravo: 0.8, poing: 0.85, volte: 0.8, genoux: 0.9,
-  ventre: 0.75, roue: 0.75, salto: 0.85, barque: 0.35, assise: 0.35 }; // (24/12)
+  ventre: 0.75, roue: 0.75, salto: 0.85, barque: 0.35, assise: 0.35, // (24/12)
+  auMilieu: 0.45, aCote: 0.5, photo: 0.35,
+  cMontre: 0.8, appelle: 0.8, tendLesBras: 0.6, porte: 0.95, porteur: 0.6, surLeDos: 0.95, dessous: 0.85, // (25/12, à deux)
+  montrePied: 0.6 };
 /** Ce que coûte un geste, au moment où il porte (0 à 1) ; les autres ne se voient pas sur le visage. */
 const EFFORTS = { frappe: 1, acrobatique: 1, finesse: 0.7, exterieur: 0.7, lobFrappe: 0.5, centre: 0.7, lob: 0.45, profondeur: 0.4, passe: 0.25, relance: 0.7, saut: 0.75, tacle: 0.9, tacleDebout: 0.8, contre: 0.9, trebuche: 0.7, releve: 0.35, pivot: 0.3, dribble: 0.35, roulette: 0.35 };
 /** Ce qu'il garde de son air à lui quand il joue (1 : comme sur sa carte). */
@@ -104,6 +107,9 @@ export function creerExpression(perso, graine = 1, versMonde3 = null) {
     switch (nom) {
       case 'embrasse': joie(age, 0.4); if (!S.cri) mele(E.tendre, 0.8); break;
       case 'bras': mele(E.fier, 1); break;
+      case 'chut': mele(E.fier, 1); C[1] = age < 2.4 ? 0.12 : 0.5; C[4] = 0.42; break; // (25/12)
+      case 'cireur': mele(age < 1.8 ? E.fier : E.rire, 0.9); if (age < 1.8) C[1] = 0.45; break; // (25/12 : il surveille le travail, puis il en rit)
+      case 'cire': mele(age < 2.95 ? E.attention : E.rire, age < 2.95 ? 0.7 : 0.9); break;
       case 'oreille': mele(E.fier, 1); C[0] = 0.05; C[2] = 0.35; C[4] = 0.6; break;
       case 'ciel': mele(age < 1.3 ? E.tendre : E.sourire, 1); break;
       case 'check': case 'applaudit': mele(moral < 0 ? E.pardon : E.sourire, moral < 0 ? 0.5 : 0.75); break;

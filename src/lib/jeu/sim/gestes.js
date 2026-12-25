@@ -80,6 +80,9 @@ export function adversaireProche(m, j, tous = false) {
 }
 const pression = (m, j) => (adversaireProche(m, j).d < 1.2 ? 1 : 0);
 
+/** (25/12) Une passe part : la dernière de son équipe. Le buteur va fêter avec celui qui l'a servi (sim/fete-duo.js). */
+function passeDe(m, j) { const P = ((m.passeur ??= [null, null])[j.e] ??= { j: -1, t: 0 }); P.j = j.i; P.t = m.t; }
+
 /** Le porteur : le dernier à avoir contrôlé la balle, tant qu'elle reste à sa portée de course. */
 export function porteur(m) {
   const b = m.balle;
@@ -1740,6 +1743,7 @@ export function donnerVif(m, j, T) {
   j.vise = null; j.ouvertT = m.t + 0.45;
   if (j.vif) j.vif.fin = m.t + 0.1;
   lancer(m, j, spec, cible, false, T.pied);
+  passeDe(m, j);
   m.ev('passe', { j: j.i, p: spec.p, portee: 0.1, effleure: false, vive: true });
 }
 
@@ -1972,6 +1976,7 @@ function frapper(m, j, cible) {
   if (D.tir && j.ct) { j.ct.vx = b.v.x; j.ct.vz = b.v.z; }
   // (la reprise : vers où elle part vraiment, pour le front et le cou-de-pied qu'on dessine)
   D.part = [b.v.x, b.v.y, b.v.z];
+  if (!estFrappe(spec.type)) passeDe(m, j);
   m.ev(estFrappe(spec.type) ? 'frappe' : 'passe', { j: j.i, p: spec.p, portee, effleure });
 }
 

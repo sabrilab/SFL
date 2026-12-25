@@ -127,7 +127,14 @@ export const FETE_TELE = { w: 8, wZoom: 3.4, large: { voit: 3.1, serre: 15, tete
 export const CADRES_FETE = {
   cote: { ...FETE_TELE, suit: 0.66, droite: true },
   bas: { ...FETE_TELE, large: { ...FETE_TELE.large, tete: 0.22 }, droite: true }, // (couché : lui au milieu de la hauteur, moins d'herbe vide, et la tête des siens debout reste dans l'image)
+  // (25/12) à deux : de côté pendant qu'ils se rejoignent ; porté, il est plus haut qu'un joueur debout, le poing plus haut encore
+  duo: { ...FETE_TELE, large: { voit: 3.5, serre: 15, tete: 0.42 }, debout: { voit: 4.6, serre: 24, tete: 0.34 }, tiers: 0.32, suit: 0.6, droite: true },
   ligne: { large: { voit: 2.55, serre: 14, tete: 0.42 }, debout: { voit: 4.6, serre: 24, tete: 0.36 }, avance: 0.08, tourne: 0.1, tiers: 0.24, suit: 0.42 },
+  // (25/12) la photo : le buteur un genou à terre, les trois autres debout derrière lui, tous en pied (haut : la hauteur qu'elle garde même
+  // quand il s'agenouille avant eux ; tete : lui est devant, ses pieds descendent dans l'image, les têtes remontent d'autant)
+  photo: { large: { voit: 2.6, serre: 14, tete: 0.86 }, debout: { voit: 4, serre: 24, tete: 0.42 }, haut: 2.02, avance: 0.1, tourne: 0.07, tiers: 0.2, suit: 0.42 },
+  // (25/12) le cireur : les deux de profil, en pied, lui d'un côté, celui qui cire de l'autre (il se tourne du côté cote, voir sim/fete.js)
+  cireur: { large: { voit: 2.55, serre: 14, tete: 0.74 }, debout: { voit: 4.9, serre: 24, tete: 0.36, tiers: -0.55 }, haut: 2.02, avance: 0.1, tourne: 0.05, tiers: -0.2, suit: 0.42 },
   barque: { large: { voit: 2.5, serre: 14, tete: 0.34 }, debout: { voit: 5, serre: 26, tete: 0.3 }, avance: 0.07, tourne: 0.09, tiers: 0.44, suit: 0.6, droite: true },
 };
 /**
@@ -135,7 +142,8 @@ export const CADRES_FETE = {
  * plan ; un plan de très loin, un plan aérien »). de : combien de temps après la fin de sa course (s) ; pour chaque plan : a, l'angle, compté
  * du premier (deg) ; d et h, à combien de lui et à quelle hauteur (m) ; et le cadre, comme au-dessus.
  *   gros : lui et ceux qui le tiennent, au visage ; ciel : d'en haut, toute la mêlée ; loin : de l'autre côté, eux et ceux qui regardent le
- *   match ; proue : la barque, de face, les rameurs l'un derrière l'autre.
+ *   match ; proue : la barque, de face, les rameurs l'un derrière l'autre ; pose, chaussure (25/12) : la photo et le cireur, de plus près et
+ *   de plus bas.
  */
 export const PLAN2 = {
   de: 1.25,
@@ -143,15 +151,19 @@ export const PLAN2 = {
   ciel: { a: 34, d: 4, h: 4.1, large: { voit: 2.35, serre: 14, tete: 0.6 }, debout: { voit: 4, serre: 24, tete: 0.4 }, avance: 0.12, tourne: 0.22, tiers: 0.2, suit: 0 },
   loin: { a: 128, d: 8.6, h: 1.3, large: { voit: 2.9, serre: 11, tete: 0.5 }, debout: { voit: 4.6, serre: 20, tete: 0.36 }, avance: 0.1, tourne: 0.06, tiers: 0.236, suit: 0 },
   rangee: { a: 57, d: 3.7, h: 1.34, large: { voit: 2.1, serre: 14, tete: 0.56 }, debout: { voit: 3.4, serre: 24, tete: 0.4 }, avance: 0.1, tourne: 0.07, tiers: 0.12, suit: 0 },
+  pose: { a: 16, d: 3, h: 1.05, large: { voit: 1.85, serre: 14, tete: 1.03 }, debout: { voit: 3.75, serre: 24, tete: 0.46 }, haut: 2.02, avance: 0.06, tourne: 0.08, tiers: 0.16, suit: 0 },
+  chaussure: { a: 9, d: 2.7, h: 0.72, large: { voit: 2.06, serre: 14, tete: 0.97 }, debout: { voit: 4.7, serre: 24, tete: 0.4, tiers: 0.64 }, haut: 2, avance: 0.08, tourne: 0.05, tiers: 0.34, suit: 0 },
   proue: { a: 22, d: 3.1, h: 1.02, large: { voit: 2, serre: 14, tete: 0.5 }, debout: { voit: 3, serre: 24, tete: 0.4 }, avance: 0.1, tourne: 0.1, tiers: 0.1, suit: 0 },
 };
+/** Celles dont le second plan est à elles ; les autres le tirent au sort (F.v). */
+const LEURS = { barque: ['proue', 'ciel'], berceau: ['rangee', 'gros'], photo: ['pose', 'ciel'], cireur: ['chaussure', 'ciel'], ventre: ['ciel', 'gros'] };
 /** Le second plan de la fête F : { nom, x, z, h, cote }, là où la caméra peut se poser et où personne ne le cache (libre(x, z, h)), ou null s'il n'y a pas la place. */
 export function secondPlan(F, libre) {
-  const noms = F.nom === 'barque' ? ['proue', 'ciel'] : F.nom === 'berceau' ? ['rangee', 'gros'] : F.nom === 'ventre' ? ['ciel', 'gros'] : F.v < 0.5 ? ['gros', 'ciel'] : F.v < 0.84 ? ['ciel', 'gros'] : ['loin', 'gros'], c0 = F.u < 0.5 ? 1 : -1;
+  const noms = LEURS[F.nom] ?? (F.duo ? (F.v < 0.6 ? ['gros', 'ciel', 'loin'] : F.v < 0.8 ? ['ciel', 'gros', 'loin'] : ['loin', 'gros', 'ciel']) : F.v < 0.5 ? ['gros', 'ciel'] : F.v < 0.84 ? ['ciel', 'gros'] : ['loin', 'gros']), c0 = F.u < 0.5 ? 1 : -1;
   for (const nom of noms) {
-    // (la barque se voit de sa proue, la file derrière lui, même de haut ; du côté où était la caméra)
+    // (la barque se voit de sa proue, la file derrière lui, même de haut ; du côté où était la caméra ; le cireur, bien de profil)
     const N = PLAN2[nom], file = F.nom === 'barque', base = file ? F.hf : nom === 'gros' || nom === 'rangee' ? F.face : F.cam, cote = file ? (Math.sin(F.cam - F.hf) >= 0 ? 1 : -1) : c0;
-    for (const g of nom === 'proue' ? [cote] : [cote, -cote]) for (const k of [1, 0.85, 0.72]) {
+    for (const g of nom === 'proue' ? [cote] : nom === 'chaussure' ? [-cote] : [cote, -cote]) for (const k of [1, 0.85, 0.72]) {
       const b = base + (g * N.a * Math.PI) / 180, x = F.fx + Math.sin(b) * N.d * k, z = F.fz + Math.cos(b) * N.d * k;
       if (libre(x, z, N.h)) return { nom, x, z, h: N.h, cote: g };
     }
@@ -545,7 +557,7 @@ function cameraFete(c, E, dt, coupe) {
   if (coupe) { c.angle = veut; c.anglev = 0; } else ressortCritique(c, 'angle', veut, T.wZoom * 1.6, dt);
   c.fov = (c.angle * 180) / Math.PI;
   // la hauteur : le haut des têtes toujours à la même place dans l'image, qu'il coure, qu'il saute, à genoux ou avec les siens
-  const y = F.haut - L.tete * D * Math.tan(c.angle / 2);
+  const y = Math.max(F.haut, N.haut ?? 0) - L.tete * D * Math.tan(c.angle / 2);
   if (coupe) { S.y = y; S.yv = 0; } else ressortCritique(S, 'y', y, 6, dt);
   // en largeur, sa carte et « BUT » sont à gauche : lui, à droite du milieu (un plan de coupe : du côté qui lui laisse de l'air)
   const l = (L.tiers ?? (E.large ? N.tiers : 0)) * (F.cadre && !N.droite ? F.cote : 1) * Math.tan(c.angle / 2) * E.aspect, q = l / Math.sqrt(1 + l * l), p = 1 / Math.sqrt(1 + l * l);
