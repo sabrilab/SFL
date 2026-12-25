@@ -177,7 +177,7 @@ function humeur(forme) {
  */
 export function airDePres(forme) {
   const h = humeur(forme), k = (h.sourire + 1) * 1.5, dents = Math.max(0, k - 2), sur = Math.max(0, 1 - k), m = (a, b, t) => a + (b - a) * t;
-  return { v: [0, m(m(0.27, 0.46, Math.min(1, k / 2)), 0.20, sur), 0.05 + 0.05 * dents, m(0.14, -0.30, sur) + 0.08 * h.front, 0.18 + 0.16 * h.arc, 0.15 + 0.07 * sur, m(0.18, 0.34, dents) + 0.06 * h.oeil, 0, 0], travers: [0.02 * h.biais, 0.05 * Math.sign(h.arc) + 0.08 * h.arc] };
+  return { v: [0, m(m(0.27, 0.46, Math.min(1, k / 2)), 0.20, sur), 0.05 + 0.05 * dents, m(0.14, -0.30, sur) + 0.08 * h.front, 0.18 + 0.16 * h.arc, 0.10 + 0.07 * sur, m(0.18, 0.34, dents) + 0.06 * h.oeil, 0, 0], travers: [0.02 * h.biais, 0.05 * Math.sign(h.arc) + 0.08 * h.arc] };
 }
 /**
  * (24/12, « les traits sont pas reconnus ») La justesse : une fois tous les traits posés, la bouche et le menton sont ramenés aux proportions
