@@ -8,6 +8,12 @@
 // Arbitres, Sans accès (pas de compte, ou mot de passe pas encore choisi).
 // Toucher un joueur ouvre sa fiche (fiche-joueur.tsx).
 //
+// Depuis le 25/12/2026 (Bola : « qu'on ait les joueurs de la SFL et les joueurs
+// Bola simples, qu'on puisse les voir »), un premier segmenté sépare SFL et
+// Bola : les inscrits qui ne sont pas dans la SFL, les derniers venus d'abord,
+// avec leur fiche (fiche-bola.tsx) et « Faire entrer dans la SFL ». La recherche
+// répond des deux côtés : ce que l'autre côté trouve vient dessous.
+//
 // Sur ordinateur, deux colonnes : la liste à gauche ; à droite « Créer un
 // compte » et « À valider ». Les écrans d'avant restent ouverts au bout de
 // la liste : Les accès (tous les identifiants, la création en série) et
@@ -25,14 +31,18 @@ import { Nom } from "@/components/sfl/nom";
 import { isArbitre, neJouePas } from "@/lib/sfl/hidden";
 import { chercherTolerant } from "@/lib/sfl/recherche-tolerante";
 import { famillePoste, libelleVu } from "@/lib/sfl/admin-joueurs";
+import { clesJoueurBola, ligneJoueurBola, nomComplet, type JoueurBola } from "@/lib/sfl/joueurs-bola";
+import { rosterHasName } from "@/lib/sfl/saisie/mutations";
 import { haptique } from "@/lib/sfl/haptique";
 import { useEstAdmin } from "../coquille";
 import { Entete, Ligne, Liste, Reserve, SegmenteClair, Tete } from "../ui-admin";
-import { useComptes, useDernieresVenues, type Compte } from "./donnees";
+import { useComptes, useDernieresVenues, useJoueursBola, type Compte } from "./donnees";
+import { FicheBola } from "./fiche-bola";
 import { FicheJoueur } from "./fiche-joueur";
 import { NouveauCompte } from "./nouveau-compte";
 import { StaffAdmin } from "./staff";
 
+type Ligue = "sfl" | "bola";
 type Filtre = "tous" | "joue" | "arbitres" | "sans-acces";
 
 const sansAcces = (c?: Compte) => !!c && (!!c.sansCompte || !!c.aChanger);
@@ -53,11 +63,14 @@ export function PageJoueurs() {
   useArbitres(); // les arbitres relus : le filtre et l'état les suivent
   const ids = useIdentites();
   const { comptes, relire } = useComptes();
+  const bola = useJoueursBola();
   const vus = useDernieresVenues();
+  const [ligue, setLigue] = useState<Ligue>("sfl");
   const [q, setQ] = useState("");
   const [filtre, setFiltre] = useState<Filtre>("tous");
   const [creer, setCreer] = useState(false);
   const [fiche, setFiche] = useState<string | null>(null);
+  const [ficheBola, setFicheBola] = useState<string | null>(null);
   const [maintenant] = useState(() => new Date());
   // « À valider » n'est monté qu'une fois : sous la recherche, ou dans la colonne de droite.
   const large = useMediaQuery("(min-width: 1024px)");
@@ -71,12 +84,18 @@ export function PageJoueurs() {
     return chercherTolerant(range, (r) => [r.name, ids.nom(r.name), ids.pseudo(r.name), r.poste], q);
   }, [saison.roster, comptes, filtre, q, ids]);
 
+  // Un joueur entré dans la SFL quitte la liste Bola aussitôt, sans attendre le serveur.
+  const joueursBola = useMemo(() => bola.joueurs?.filter((j) => !rosterHasName(saison, j.name)) ?? null, [bola.joueurs, saison]);
+  const listeBola = useMemo(() => chercherTolerant(joueursBola ?? [], clesJoueurBola, q), [joueursBola, q]);
+
   if (!isClient) return null;
   if (!admin) return <Reserve />;
 
   const nSansAcces = comptes ? saison.roster.filter((r) => sansAcces(comptes.get(r.name.toLowerCase()))).length : 0;
   const ouvrirCreer = () => {
     haptique.choix();
+    // Quelqu'un a pu s'inscrire depuis l'ouverture de la page.
+    void bola.relire();
     setCreer(true);
   };
   const boutonCreer = (grand: boolean) => (
@@ -90,6 +109,41 @@ export function PageJoueurs() {
     </button>
   );
   const aValider = <Inscriptions saison={saison} onCommit={commit} partage={partage} />;
+  const cherche = q.trim() !== "";
+  const ligneSfl = (r: (typeof liste)[number]) => {
+    const c = comptes?.get(r.name.toLowerCase());
+    const etat = etatDe(c, r.name, vus.get(r.name.toLowerCase()), maintenant);
+    const sous = [famillePoste(r.poste), etat.texte].filter(Boolean).join(" · ");
+    return (
+      <Ligne
+        key={r.name}
+        titre={<Nom n={r.name} />}
+        sous={sous || undefined}
+        alerte={etat.alerte}
+        avant={<Tete nom={r.name} />}
+        onClick={() => {
+          haptique.choix();
+          setFiche(r.name);
+        }}
+      />
+    );
+  };
+  const ligneBola = (j: JoueurBola) => (
+    <Ligne
+      key={j.id}
+      titre={nomComplet(j)}
+      sous={ligneJoueurBola(j, maintenant)}
+      avant={<Tete nom={j.name} />}
+      onClick={() => {
+        haptique.choix();
+        setFicheBola(j.id);
+      }}
+    />
+  );
+  // Ce côté-ci, puis ce que la recherche trouve de l'autre.
+  const ici = ligue === "sfl" ? liste.map(ligneSfl) : listeBola.map(ligneBola);
+  const enFace = !cherche ? [] : ligue === "sfl" ? listeBola.map(ligneBola) : liste.map(ligneSfl);
+  const vide = ligue === "bola" && !cherche && joueursBola === null ? (bola.echec ? "Lecture impossible" : "…") : "Personne";
   const ouvert = fiche ? saison.roster.find((r) => r.name === fiche) : undefined;
 
   return (
@@ -112,39 +166,37 @@ export function PageJoueurs() {
           {!large && <div className="flex flex-col gap-6">{aValider}</div>}
           <div className="flex flex-col gap-2">
             <SegmenteClair
-              label="Joueurs"
+              label="Ligue"
               options={[
-                { id: "tous", libelle: `Tous ${saison.roster.length}` },
-                { id: "joue", libelle: "Joue" },
-                { id: "arbitres", libelle: "Arbitres" },
-                { id: "sans-acces", libelle: nSansAcces ? `Sans accès ${nSansAcces}` : "Sans accès" },
+                { id: "sfl", libelle: `SFL ${saison.roster.length}` },
+                { id: "bola", libelle: joueursBola ? `Bola ${joueursBola.length}` : "Bola" },
               ]}
-              valeur={filtre}
-              onChange={setFiltre}
+              valeur={ligue}
+              onChange={(l) => {
+                haptique.choix();
+                setLigue(l);
+                // Le filtre est celui de la SFL : il ne suit pas de l'autre côté.
+                setFiltre("tous");
+              }}
             />
-            {liste.length > 0 ? (
-              <Liste>
-                {liste.map((r) => {
-                  const c = comptes?.get(r.name.toLowerCase());
-                  const etat = etatDe(c, r.name, vus.get(r.name.toLowerCase()), maintenant);
-                  const sous = [famillePoste(r.poste), etat.texte].filter(Boolean).join(" · ");
-                  return (
-                    <Ligne
-                      key={r.name}
-                      titre={<Nom n={r.name} />}
-                      sous={sous || undefined}
-                      alerte={etat.alerte}
-                      avant={<Tete nom={r.name} />}
-                      onClick={() => {
-                        haptique.choix();
-                        setFiche(r.name);
-                      }}
-                    />
-                  );
-                })}
+            {ligue === "sfl" && (
+              <SegmenteClair
+                label="Joueurs de la SFL"
+                options={[
+                  { id: "tous", libelle: "Tous" },
+                  { id: "joue", libelle: "Joue" },
+                  { id: "arbitres", libelle: "Arbitres" },
+                  { id: "sans-acces", libelle: nSansAcces ? `Sans accès ${nSansAcces}` : "Sans accès" },
+                ]}
+                valeur={filtre}
+                onChange={setFiltre}
+              />
+            )}
+            {ici.length > 0 ? <Liste>{ici}</Liste> : enFace.length === 0 && <p className="py-10 text-center text-lecture text-encre-3">{vide}</p>}
+            {enFace.length > 0 && (
+              <Liste titre={ligue === "sfl" ? "Sur Bola" : "Dans la SFL"} className={ici.length > 0 ? "pt-3" : undefined}>
+                {enFace}
               </Liste>
-            ) : (
-              <p className="py-10 text-center text-lecture text-encre-3">Personne</p>
             )}
           </div>
           <StaffAdmin />
@@ -161,7 +213,14 @@ export function PageJoueurs() {
         </aside>
       </div>
 
-      <NouveauCompte open={creer} onOpenChange={setCreer} comptes={comptes} onCree={() => void relire()} />
+      <NouveauCompte open={creer} onOpenChange={setCreer} comptes={comptes} bola={bola} onCree={() => void Promise.all([relire(), bola.relire()])} />
+      <FicheBola
+        joueur={ficheBola ? (joueursBola?.find((j) => j.id === ficheBola) ?? null) : null}
+        vu={ficheBola ? vus.get((joueursBola?.find((j) => j.id === ficheBola)?.name ?? "").toLowerCase()) : undefined}
+        onOpenChange={(o) => !o && setFicheBola(null)}
+        onFini={(id) => setFicheBola((c) => (c === id ? null : c))}
+        onChange={() => void Promise.all([relire(), bola.relire()])}
+      />
       <FicheJoueur
         nom={fiche}
         affiche={fiche ? ids.nom(fiche) : undefined}

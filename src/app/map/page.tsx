@@ -574,7 +574,7 @@ export default function MapPage() {
   const { liste: ligue, jouees: ligueJouees } = useMemo<{ liste: MatchMap[]; jouees: MatchMap[] }>(() => {
     // Un joueur Bola (02/11, Sabri : « oui, avec un lien pour rejoindre ») :
     // les dimanches à venir en vitrine, sans les joués, sans y répondre ;
-    // sous la carte choisie, « Rejoindre la ligue ».
+    // sous la carte choisie, « Je veux jouer ».
     if (sansSfl) {
       const r = dimanches();
       return {
@@ -1948,7 +1948,7 @@ export default function MapPage() {
             `data-traverse` (comme la colonne des boutons), elles laissent la
             molette, le pincement et le glisser de la souris au plan, sur
             ordinateur (map/gestes-ordinateur.ts). */}
-        <div data-traverse className="absolute inset-x-0 z-[510] flex flex-col items-center gap-3" style={{ bottom: bas }}>
+        <div data-traverse className="map-bas absolute inset-x-0 z-[510] flex flex-col items-center gap-3" style={{ bottom: bas }}>
           <InvitationsEquipe invitations={invitationsEquipe} moi={moi} />
           <Invitations invitations={invitations} onOuvrir={(p) => choisirSticker(`m${p.id}`)} />
           <div data-traverse className="flex w-full items-center justify-between gap-2 px-4">
@@ -2078,14 +2078,14 @@ export default function MapPage() {
               )}
             </div>
           ) : choisi && (
-            <div data-traverse className="flex max-w-full items-center gap-2 px-4">
+            <div data-traverse className="flex max-w-full flex-wrap items-center justify-center gap-2 px-4">
               {choisi.terrain ? (
                 <>
                   {/* Le match du dimanche s'accepte d'ici (31/10) : « Je viens »,
                       puis « Tu viens » une fois dit. Le nom du terrain est déjà
                       sur son stade et sur la carte. */}
                   {demandeIci && (
-                    <JeVeuxJouer className="bouton-encre flex h-[30px] shrink-0 items-center gap-[5px] px-3.5 text-[12.5px] font-semibold" />
+                    <JeVeuxJouer offre="dedans" className="bouton-encre flex h-[30px] shrink-0 items-center gap-[5px] px-3.5 text-[12.5px] font-semibold" />
                   )}
                   {repondreIci && choisi.cle !== bandeau?.m.cle &&
                     (p.mine === "present" ? (

@@ -227,7 +227,7 @@ export const TITRES_SFL = {
 export const FIN_SFL = {
   etiquette: "Bola",
   titre: "À toi de jouer.",
-  etapes: ["Crée ta carte.", "Sur la Map\u00a0: «\u00a0Rejoindre la ligue\u00a0».", "La ligue te répond."],
+  etapes: ["Crée ta carte.", "Sur la Map\u00a0: «\u00a0Je veux jouer\u00a0».", "Ta première journée est offerte."],
   pied: {
     ligue: "Sunday Five League · Lille",
     confidentialite: "Confidentialité",
