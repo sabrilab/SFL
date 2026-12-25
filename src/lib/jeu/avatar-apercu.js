@@ -27,8 +27,8 @@ export function creerApercu(conteneur, { reduit = false, tenue = 'blancs', surPr
   pm.dispose();
   scene.environmentIntensity = 0.25;
   scene.add(new THREE.HemisphereLight(0xffffff, 0x8a8078, 1.0));
-  const cle = new THREE.DirectionalLight(0xfff0e0, 2.5); cle.position.set(-2.4, 3.2, 3.6); scene.add(cle);
-  const contre = new THREE.DirectionalLight(0xcfdcff, 2.4); contre.position.set(2.6, 2.4, -3.2); scene.add(contre);
+  const cle = new THREE.DirectionalLight(0xfff0e0, 2.5); cle.position.set(3.0, 2.8, 3.0); scene.add(cle);
+  const contre = new THREE.DirectionalLight(0xcfdcff, 2.4); contre.position.set(-2.8, 2.2, -2.8); scene.add(contre);
   const camera = new THREE.PerspectiveCamera(16, 1, 0.1, 50);
 
   const pivot = new THREE.Group();

@@ -44,9 +44,9 @@ CLES = [(0.00, .1600, -.0925, .965, .0, .0275, .0215, .0010, .000, 2.45),
         (0.38, .1360, -.0942, .925, .0, .0540, .0550, .0020, -.001, 2.30),
         (0.50, .1100, -.0925, .900, .0, .0610, .0650, .0040, -.002, 2.25),
         (0.62, .0810, -.0905, .920, .0, .0690, .0745, .0050, -.003, 2.20),
-        (0.74, .0540, -.0890, 1.00, .0, .0775, .0830, .0040, -.003, 2.15),
-        (0.86, .0320, -.0872, 1.13, .0, .0870, .0920, .0015, -.002, 2.10),
-        (1.00, .0170, -.0850, 1.26, .0, .0975, .0970, .0030, -.001, 2.05)]
+        (0.74, .0540, -.0890, .985, .0, .0765, .0735, .0050, -.003, 2.15),
+        (0.86, .0330, -.0866, 1.07, .0, .0865, .0790, .0060, -.002, 2.10),
+        (1.00, .0190, -.0815, 1.13, .0, .0985, .0850, .0085, -.001, 2.05)]
 K = np.array(CLES); f = [Pch(K[:, 0], K[:, i]) for i in range(1, 10)]
 def tige(s):
     zf, zb, la, _, yf, yb, cr, gl, n = (g(s) for g in f); A = anneau(zf, zb, la, n, gl); A[:, 1] = pente(yf, yb, cr)(None); b = 1 - doux(s, 0, .06)
@@ -77,13 +77,13 @@ for x0, z0, r0 in ((.139, .122, .0072), (.190, .112, .0072), (.137, .080, .0072)
     a = np.arange(10) / 10 * 2 * np.pi; R = []
     for y, r in ((dessous(z0) + .002, 1.12), (.0085, .86), (.0085, .84), (.0030, .66), (.0018, .52)): R.append(np.stack([x0 + r0 * r * np.cos(a), 0 * a + y, z0 + 1.3 * r0 * r * np.sin(a)], 1))
     q = np.concatenate(R + [[[x0, .0018, z0]]]); tr = [(i * 10 + j, i * 10 + (j + 1) % 10, i * 10 + 10 + j) for i in range(4) for j in range(10)] + [(i * 10 + (j + 1) % 10, i * 10 + 10 + (j + 1) % 10, i * 10 + 10 + j) for i in range(4) for j in range(10)] + [(40 + j, 40 + (j + 1) % 10, 50) for j in range(10)]; poser(q, tr, np.concatenate([np.repeat([.6, .9, .9, .95, .95], 10), [.95]]))
-# les lacets : cinq tours plats, posés sur le cou-de-pied (le shader les peint aux mêmes endroits)
+# les lacets : cinq croisements plats, posés sur le cou-de-pied (le shader les peint aux mêmes endroits)
 fin = np.concatenate([tige(v) for v in np.linspace(.12, .99, 90)]); haut = lambda x, z: griddata(fin[:, [0, 2]], fin[:, 1], np.stack([x, z], 1), method='linear')
 milieu = lambda z, y: .147 + .17 * np.maximum(z - .02, 0) - .006 * doux(y, .03, .075)
-for z0 in (.022, .036, .050, .064, .078):
-    u = np.linspace(-.0150, .0150, 13); z = np.full(13, z0); x = milieu(z, haut(np.full(13, .150), z)) + u; z = z0 + u * .10; y = haut(x, z); ye = .0016 * np.sqrt(np.clip(1 - (u / .0152) ** 4, 0, 1)); R = []
+for z0, sens in [(z, k) for z in (.022, .036, .050, .064, .078) for k in (-1, 1)]: # (25/12, le jury) croisés, comme de vrais lacets
+    u = np.linspace(-.0150, .0150, 13); z = np.full(13, z0); x = milieu(z, haut(np.full(13, .150), z)) + u; z = z0 + u * .467 * sens; y = haut(x, z) + (.0005 if sens > 0 else 0); ye = .0015 * np.sqrt(np.clip(1 - (u / .0152) ** 4, 0, 1)); R = []
     pz = (haut(x, z + .002) - haut(x, z - .002)) / .004
-    for a in np.arange(6) / 6 * 2 * np.pi: R.append(np.stack([x, y + ye * (.25 + .85 * np.sin(a)) + pz * .0021 * np.cos(a), z + .0021 * np.cos(a)], 1))
+    for a in np.arange(6) / 6 * 2 * np.pi: R.append(np.stack([x, y + ye * (.25 + .85 * np.sin(a)) + pz * .0017 * np.cos(a), z + .0017 * np.cos(a)], 1))
     tr = []
     for i in range(6):
         for j in range(12): p, q = i * 13 + j, ((i + 1) % 6) * 13 + j; tr += [(p, q, p + 1), (p + 1, q, q + 1)]
