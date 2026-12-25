@@ -479,7 +479,7 @@ export async function creerHippodrome(renderer, options = {}) {
         const d = (R.l - arriere - 1) / n;
         for (let i = 0; i < n; i++) { const t0 = -l + arriere + i * d; bloc(R, -L + 1, L - 1, t0, t0 + d, 3.5, 13.5 - i * (9.5 / n), i % 2 ? 0x8b9096 : 0xa3a8ad); }
         bloc(R, -L - 1.5, L + 1.5, -l - 0.5, l + 3.5, h + 2.2, h + 2.8, 0xc9ccd0, 0xb7babd);
-        bloc(R, -L - 1.5, L + 1.5, l + 3.2, l + 3.5, h + 1.2, h + 2.8, 0x1f3a2c);
+        bloc(R, -L - 1.5, L + 1.5, l + 3.2, l + 3.6, h + 1.2, h + 2.84, 0x1f3a2c); // (25/12 : dix centimètres devant le toit ; dans le même plan, le bandeau clignotait en pointillés)
         for (let s = -L + 2; s <= L - 2; s += (R.L - 4) / Math.max(1, Math.round((R.L - 4) / 14))) bloc(R, s - 0.2, s + 0.2, l - 0.6, l - 0.2, 3.5, h + 2.2, 0xe8e8e4);
         bloc(R, -L + 1, L - 1, l - 1, l, 3.5, 4.6, 0xf0f0ec);
         continue;
