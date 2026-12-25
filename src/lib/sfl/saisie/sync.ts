@@ -156,6 +156,9 @@ export async function pullSaison(): Promise<boolean> {
   try {
     const doc = await lireDocument(!!session.admin);
     if (!doc) return false;
+    // Une saisie faite pendant la lecture, et dont l'envoi a échoué, attend encore : on ne la
+    // recouvre pas, le rattrapage la fusionne (25/12/2026).
+    if (publicationEnAttente()) return false;
     if (enVol) {
       relireApres = true;
       return false;
