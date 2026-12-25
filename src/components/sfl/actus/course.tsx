@@ -99,7 +99,7 @@ import { estLeJourOuSaNuit } from "@/lib/sfl/convocation-temps";
 import { journeeComptee, verdictDeJournee } from "@/lib/sfl/revelation";
 import { A_RATTRAPER, estEnSuspens, journeesEnSuspens } from "@/lib/sfl/saisie/suspens";
 import { CarteSuspens } from "@/components/sfl/suspens";
-import { journeeTerminee } from "@/lib/sfl/saisie/engine";
+import { FINALE_PEPITE, journeeTerminee } from "@/lib/sfl/saisie/engine";
 import { useMaintenant } from "@/hooks/use-missions";
 import { annonceEnCours, J_DECOUPAGE, nomDivision, type Division } from "@/lib/sfl/divisions";
 import { METAL, PastilleDivision, parDivision, useDecoupageClassement } from "@/components/sfl/metal-division";
@@ -1138,7 +1138,8 @@ function EpoqueEnCours({ epoques, vue, onVue, classement, exploit }: PropsEpoque
         <div className="flex flex-col gap-1 md:contents">
           {duels.length > 0 && <RubriqueEnjeux liste={duels} moi={me} />}
           {v && <RubriqueRival v={v} />}
-          {v?.devant && <RubriqueBesoin v={v} />}
+          {/* Pas avant la finale : ce calcul compte une victoire à 2 et un but à 1, faux ce jour-là (FINALE_PEPITE). */}
+          {v?.devant && !(prochain === FINALE_PEPITE.j && (saison.numero ?? 1) === FINALE_PEPITE.saison) && <RubriqueBesoin v={v} />}
         </div>
       </div>
     </div>

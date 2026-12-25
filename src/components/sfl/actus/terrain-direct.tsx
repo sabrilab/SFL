@@ -55,13 +55,15 @@ interface Pose {
 
 function placer(match: MatchDirect, trouver: (nom: string) => Player | undefined) {
   const camps = match.joueurs.map((camp) => camp.map((x) => ({ x, player: trouver(x.nom) })).sort((a, b) => avancee(a.player?.poste) - avancee(b.player?.poste)));
-  const rangs = Math.max(3, ...camps.map((c) => Math.ceil(c.length / 2)));
+  // À nombre pair (4, 6), les deux rangs seraient côte à côte : l'avant descend d'un demi-rang.
+  const demi = (c: unknown[]) => (c.length % 2 ? 0 : 0.5);
+  const rangs = Math.max(3, ...camps.map((c) => Math.ceil(c.length / 2) + demi(c)));
   const poses: Pose[] = camps.flatMap((c, camp) => {
     const arriere = Math.ceil(c.length / 2);
     return c.map((j, i): Pose => {
       const devant = i >= arriere;
       const n = devant ? c.length - arriere : arriere;
-      const rang = (devant ? i - arriere : i) + (rangs - n) / 2;
+      const rang = (devant ? i - arriere + demi(c) : i) + (rangs - n - demi(c)) / 2;
       const u = devant ? 0.345 : 0.125;
       // La profondeur où ses pieds tombent à la hauteur de son rang.
       const y = PREMIER + rang * PAS - FOND;

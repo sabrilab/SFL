@@ -824,6 +824,23 @@ export function tirerBientot(version?: number) {
   }, GROUPER_MS);
 }
 
+/**
+ * Rattraper les signaux manqués (25/12/2026) : le temps réel ne rejoue pas ceux tombés
+ * pendant la veille du téléphone ou une coupure, et l'écran gardait l'ancien score jusqu'à
+ * la publication suivante. Une ligne à lire, la version ; la saison n'est tirée que si elle
+ * a bougé.
+ */
+async function rattraperSignal() {
+  if (document.visibilityState !== "visible") return;
+  try {
+    const { data } = await supabase().from("saison_signal").select("version").eq("id", 1).maybeSingle();
+    const v = Number((data as { version?: unknown } | null)?.version ?? NaN);
+    if (Number.isFinite(v)) tirerBientot(v);
+  } catch {
+    // Toujours hors ligne : le prochain retour réessaiera.
+  }
+}
+
 export function startSaisonSync(): () => void {
   const session = getSession();
   if (!session?.server) return () => {};
@@ -843,14 +860,25 @@ export function startSaisonSync(): () => void {
     // feuille en direct, puis deux relectures de plus (un événement par
     // table). Une version déjà connue ne relit plus rien, et une rafale de
     // signaux se tire en une fois (tirerBientot).
+    let abonne = false;
     const channel = sb
       .channel(`sfl-saison-${++saisonSeq}`)
       .on("postgres_changes", { event: "*", schema: "public", table: "saison_signal" }, (p) => {
         const v = Number((p.new as { version?: unknown } | null)?.version);
         tirerBientot(Number.isFinite(v) ? v : undefined);
       })
-      .subscribe();
+      .subscribe((etat) => {
+        // Le premier abonnement suit le tirage de l'ouverture ; les suivants, une coupure.
+        if (etat !== "SUBSCRIBED") return;
+        if (abonne) void rattraperSignal();
+        abonne = true;
+      });
+    const rattraper = () => void rattraperSignal();
+    document.addEventListener("visibilitychange", rattraper);
+    window.addEventListener("online", rattraper);
     return () => {
+      document.removeEventListener("visibilitychange", rattraper);
+      window.removeEventListener("online", rattraper);
       sb.removeChannel(channel);
     };
   } catch {

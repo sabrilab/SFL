@@ -2,9 +2,9 @@
 // et le classement qui bouge à chaque geste.
 // npx tsx tools/direct-finale-check.ts
 import assert from "node:assert/strict";
-import { directFinale, jourDeLaFinale } from "../src/lib/sfl/direct-finale";
+import { chronoDuJour, directFinale, jourDeLaFinale } from "../src/lib/sfl/direct-finale";
 import type { FeuilleDirect } from "../src/lib/sfl/feuille-direct";
-import type { Phase } from "../src/lib/sfl/chrono-match";
+import type { ChronoMatch, Phase } from "../src/lib/sfl/chrono-match";
 import { figer } from "../src/lib/sfl/revelation";
 import { computeStandings, saisonJouee } from "../src/lib/sfl/saisie/engine";
 import type { MatchEntry, Saison } from "../src/lib/sfl/saisie/types";
@@ -46,6 +46,7 @@ const lire = (s: Saison, t: Date, o: { feuilles?: Partial<FeuilleDirect>[]; phas
     maintenant: t,
   })!;
 };
+const fini0 = () => ({ B1: { buts: 3, result: "Victoire" }, B2: { result: "Défaite" } }) as Record<string, Partial<MatchEntry>>;
 const total = (d: ReturnType<typeof lire>, n: string) => d.classement.find((p) => p.joueur.name === n)!;
 
 // Avant : rien n'a bougé, le Bronze attend, dans l'ordre des heures.
@@ -72,7 +73,7 @@ assert.deepEqual([d.classement[0].joueur.name, d.classement[0].rang, d.classemen
 // Le MVP calculé dès le premier but ne donne rien avant la révélation.
 assert.equal(total(enFinale({ F1: { buts: 1, mvp: true } }), "F1").gagnes, 8);
 
-// La feuille tenue l'emporte sur la saison ; libérée ou scellée et relue, la saison reprend.
+// La feuille ouverte l'emporte sur la saison, tenue ou libérée ; scellée et relue, la saison reprend.
 const feuille = { noirs: "Noirs 1", blancs: "Blancs 1", preneur: "x", fin: null, compteurs: { F1: { buts: 2, passes: 1 }, F2: { csc: 1 } } };
 d = lire(saison, a(15), { feuilles: [feuille] });
 assert.deepEqual(d.matchs[2].score, [3, 0]);
@@ -80,6 +81,44 @@ assert.equal(total(d, "F1").gagnes, 14);
 assert.equal(d.matchs[2].phase, "en-cours");
 d = lire(saison, a(15, 50), { feuilles: [{ ...feuille, fin: "2026-12-27T14:45:00Z" }] });
 assert.deepEqual([d.matchs[2].phase, total(d, "F1").gagnes], ["fini", 14]);
+
+// Libérée pour l'autre admin : elle porte toujours le score.
+d = lire(saison, a(15), { feuilles: [{ ...feuille, preneur: null }] });
+assert.deepEqual([d.matchs[2].score, d.matchs[2].phase, total(d, "F1").gagnes], [[3, 0], "en-cours", 14]);
+// Scellée 0-0 par erreur, rouverte puis libérée : la finale n'a pas commencé, le Bronze se joue.
+d = lire(avec({ F1: { result: "Nul" }, F2: { result: "Nul" }, B1: { buts: 1 } }), a(12, 20), { feuilles: [{ ...feuille, preneur: null, compteurs: {} }], phases: { "Noirs 3": "mt1" } });
+assert.deepEqual([d.matchs[d.courant].nom, d.matchs[0].phase, d.matchs[2].phase], ["Le Bronze", "en-cours", "avant"]);
+
+// Fini, le résultat enregistré fait foi, avant comme après la révélation : un but ajouté après
+// « Fin du match », un but contre son camp que la « Saisie » ne compte pas.
+for (const s of [
+  avec({ F1: { buts: 2, result: "Nul" }, F2: { buts: 1, result: "Nul" } }),
+  avec({ F1: { buts: 2, result: "Victoire" }, F2: { buts: 2, result: "Défaite" } }),
+]) {
+  const [avant, apres] = [lire(s, a(16, 30)), lire(s, a(19, 5), { revele: true })];
+  for (const n of ["F1", "F2"]) assert.equal(total(avant, n).total, total(apres, n).total);
+  assert.equal(avant.matchs[2].devant, apres.matchs[2].devant);
+}
+
+// Hors des matchs : l'absence injustifiée et le remplaçant venu comptent dès le premier match, pas avant.
+const autour = { ...saison, entries: [...saison.entries.filter((e) => !(e.j === 12 && e.player === "B2")), J11("A1", 3), J11("R1", 3), ligne(12, "B2", "Blancs 3"), ligne(12, "A1", null as never, { statut: "Absence injustifiée" }), ligne(12, "R1", null as never)] } as unknown as Saison;
+d = lire(autour, a(11));
+assert.deepEqual([total(d, "A1").gagnes, total(d, "R1").gagnes], [0, 0]);
+d = lire(autour, a(12, 5), { phases: { "Noirs 3": "mt1" } });
+assert.deepEqual([total(d, "A1").gagnes, total(d, "R1").gagnes], [-2, 1]);
+
+// Un renfort : sur chaque terrain, les points de ce match-là ; au classement, la journée.
+const renfort = { ...avec(fini0()), entries: [...avec(fini0()).entries, ligne(12, "B1", "Noirs 2", { extraTime: true } as Partial<MatchEntry>)] } as Saison;
+d = lire(renfort, a(13, 25), { phases: { "Noirs 2": "mt1" } });
+const surTerrain = (i: number, n: string) => d.matchs[i].joueurs.flat().find((x) => x.nom === n)!.points;
+assert.ok(surTerrain(1, "B1") < surTerrain(0, "B1"));
+assert.equal(surTerrain(0, "B1") + surTerrain(1, "B1"), total(d, "B1").gagnes);
+
+// Le chrono essayé la veille ne compte pas.
+const chrono = (le: string | null) => ({ lance_le: le }) as ChronoMatch;
+assert.equal(chronoDuJour(chrono("2026-12-26T18:00:00Z")), null);
+assert.ok(chronoDuJour(chrono("2026-12-27T11:00:00Z")));
+assert.ok(chronoDuJour(chrono(null)));
 
 // Le match montré : le dernier fini jusqu'à l'heure du suivant ; un match qui déborde reste.
 const fini = { B1: { buts: 1, result: "Victoire" }, B2: { result: "Défaite" } } as Record<string, Partial<MatchEntry>>;

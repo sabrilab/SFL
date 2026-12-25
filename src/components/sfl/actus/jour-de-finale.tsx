@@ -11,10 +11,10 @@
 //     passes D y comptent ×3, ×2 ou ×1,5) ;
 //   · le Pépite d'Or, d'un seul tenant, qui se reclasse à chaque geste de la tablette.
 // Les chiffres : lib/sfl/direct-finale.ts. Le vote du jour s'ouvre d'ici par la même
-// étiquette que sur la Map, dès que mon match est fini ; le vote du public est tout en
-// bas. Le lendemain, les Actus reprennent leur fil.
+// étiquette que sur la Map, dès que mon match est fini ; celui du public, par la même
+// étiquette, pour qui ne joue pas. Le lendemain, les Actus reprennent leur fil.
 
-import { useMemo, useState, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { motion, useReducedMotion } from "motion/react";
 import { FORMAT_CARTE, MiniCarte } from "@/components/sfl/mini-carte";
 import { Nom } from "@/components/sfl/nom";
@@ -22,13 +22,13 @@ import { useMyPlayer } from "@/components/sfl/player-provider";
 import { PastilleMaillot, PointMaillot } from "@/components/sfl/point-maillot";
 import { useSeason } from "@/components/sfl/season-provider";
 import { VoteDuJourMap } from "@/components/sfl/vote-du-jour";
-import { VotePublic } from "@/components/sfl/vote-public";
+import { VotePublicDuJour } from "@/components/sfl/vote-public";
 import { useChronosDirect, type ChronosDirect } from "@/hooks/use-chronos-direct";
 import { useFeuillesDirect } from "@/hooks/use-feuilles-direct";
 import { useIsClient } from "@/hooks/use-is-client";
 import { useMaintenant } from "@/hooks/use-missions";
 import { etatDuChrono, formatChrono } from "@/lib/sfl/chrono-match";
-import { directFinale, jourDeLaFinale, type DirectFinale, type JoueurDirect, type MatchDirect, type PlaceDirecte } from "@/lib/sfl/direct-finale";
+import { chronoDuJour, directFinale, jourDeLaFinale, type DirectFinale, type JoueurDirect, type MatchDirect, type PlaceDirecte } from "@/lib/sfl/direct-finale";
 import { FINALE } from "@/lib/sfl/finale";
 import { haptique } from "@/lib/sfl/haptique";
 import { verdictDeJournee } from "@/lib/sfl/revelation";
@@ -68,7 +68,7 @@ function EnDirect({ sinon }: { sinon: React.ReactNode }) {
         players,
         revele,
         feuilleDe,
-        phaseDe: (e) => etatDuChrono(chronoDe(e), Math.max(heureDuChrono(), maintenant.getTime())).phase,
+        phaseDe: (e) => etatDuChrono(chronoDuJour(chronoDe(e)), Math.max(heureDuChrono(), maintenant.getTime())).phase,
         maintenant,
       }),
     [saisonLue, saison, players, revele, feuilleDe, chronoDe, heureDuChrono, maintenant],
@@ -81,9 +81,15 @@ function Ecran({ d, chronos }: { d: DirectFinale; chronos: ChronosDirect }) {
   const { me } = useMyPlayer();
   const { saisonLue } = useSeason();
   const maintenant = useMaintenant();
-  // Un match choisi à la main tient tant que le direct n'a pas changé de match.
-  const [choix, setChoix] = useState<{ i: number; courant: number } | null>(null);
-  const i = choix && choix.courant === d.courant ? choix.i : d.courant;
+  // On arrive toujours en haut de l'onglet, sur le match (course.tsx).
+  useEffect(() => {
+    document.getElementById("app-scroll")?.scrollTo({ top: 0 });
+    window.scrollTo({ top: 0 });
+  }, []);
+  // Un match choisi à la main tient tant que le direct n'a pas changé de match, et tant qu'il existe.
+  const [choix, setChoix] = useState<{ rang: number; courant: number } | null>(null);
+  const choisi = choix && choix.courant === d.courant ? d.matchs.findIndex((m) => m.rang === choix.rang) : -1;
+  const i = choisi < 0 ? d.courant : choisi;
   const match = d.matchs[i];
   const fini = d.matchs.every((m) => m.phase === "fini");
   const auMatch = new Map(match.joueurs.flatMap((camp, c) => camp.map((x) => [x.nom, { ...x, camp: c as 0 | 1 }] as const)));
@@ -91,7 +97,7 @@ function Ecran({ d, chronos }: { d: DirectFinale; chronos: ChronosDirect }) {
     <div className="flex flex-col gap-5 pt-1 md:grid md:grid-cols-[minmax(0,26rem)_minmax(0,1fr)] md:items-start md:gap-[var(--fib-34)] md:pt-4 lg:pt-[var(--fib-34)]">
       <h1 className="sr-only">La finale en direct</h1>
       <div className="flex flex-col gap-3 md:sticky md:top-[var(--fib-21)]">
-        <LesMatchs d={d} i={i} choisir={(n) => setChoix({ i: n, courant: d.courant })} />
+        <LesMatchs d={d} i={i} choisir={(n) => setChoix({ rang: d.matchs[n].rang, courant: d.courant })} />
         <Tableau match={match} chronos={chronos} />
         <div className="px-3 md:px-0">
           <TerrainDirect
@@ -106,18 +112,18 @@ function Ecran({ d, chronos }: { d: DirectFinale; chronos: ChronosDirect }) {
           {fini && !d.revele && <span className="mono-label text-encre-3">Titres {verdictDeJournee(saisonLue, FINALE.j, maintenant)}</span>}
         </div>
         <VoteDuJourMap me={me} />
+        <VotePublicDuJour />
         <ol className="flex flex-col gap-1.5">
           {d.classement.map((p) => (
             <Ligne key={p.joueur.name} p={p} moi={p.joueur.name === me} jeu={match.phase === "avant" ? undefined : auMatch.get(p.joueur.name)} metal={METAUX[match.rang]} mene={mene(match, auMatch.get(p.joueur.name)?.camp)} />
           ))}
         </ol>
-        <VotePublic className="" />
       </section>
     </div>
   );
 }
 
-const mene = (m: MatchDirect, camp: 0 | 1 | undefined) => m.phase !== "avant" && camp !== undefined && m.score[camp] > m.score[camp ? 0 : 1];
+const mene = (m: MatchDirect, camp: 0 | 1 | undefined) => camp !== undefined && m.devant === camp;
 
 /** Les trois matchs, dans l'ordre où ils se jouent : le point rouge sur celui qui se joue. */
 function LesMatchs({ d, i, choisir }: { d: DirectFinale; i: number; choisir: (i: number) => void }) {
@@ -167,7 +173,7 @@ function abonnerSeconde(prevenir: () => void) {
 /** Le chrono de la tablette ; la mi-temps, la fin ; sinon l'heure du match. */
 function Chrono({ match, chronos }: { match: MatchDirect; chronos: ChronosDirect }) {
   const seconde = useSyncExternalStore(abonnerSeconde, () => Math.floor(chronos.maintenant() / 1000), () => 0);
-  const c = etatDuChrono(chronos.chronoDe(match.equipes), seconde * 1000);
+  const c = etatDuChrono(chronoDuJour(chronos.chronoDe(match.equipes)), seconde * 1000);
   if (match.phase === "fini") return <>Terminé</>;
   if (match.phase === "avant") return <>{match.heure}</>;
   if (c.phase === "avant") return <>En direct</>;

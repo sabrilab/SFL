@@ -5,12 +5,14 @@
 // qui bouge à chaque geste de la tablette (components/sfl/actus/jour-de-finale.tsx).
 //
 // Ce module, pur, en fait les chiffres :
-//   · d'où ils viennent : la feuille de match tant qu'elle est tenue
-//     (feuilles_direct), sinon les lignes de la saison (la saisie de l'admin) ;
+//   · d'où ils viennent : la feuille de match tant qu'elle n'est pas scellée
+//     (feuilles_direct : tenue, ou libérée en attendant l'autre admin), sinon les
+//     lignes de la saison (la saisie de l'admin) ;
 //   · le classement en direct = les points d'avant la J12, plus ce que chaque
 //     match commencé rapporterait s'il finissait maintenant : l'équipe qui mène
 //     a la victoire et son coefficient (FINALE_PEPITE), et les rend si elle est
-//     rejointe ;
+//     rejointe. Fini, c'est le résultat enregistré qui compte, comme à la
+//     révélation ;
 //   · le MVP, l'Impact et la Défensive n'y entrent pas : ils tombent à la
 //     révélation (revelation.ts). Dès qu'elle est passée, ce classement est le
 //     classement de l'app, titres compris ;
@@ -30,13 +32,13 @@ import { apparierEquipes, entryPP, FINALE_PEPITE, pointsPepite, rangsDeLaFinale 
 import { estBrouillon } from "./saisie/brouillon";
 import { estEnSuspens } from "./saisie/suspens";
 import type { MatchEntry, Saison } from "./saisie/types";
-import type { Phase } from "./chrono-match";
+import type { ChronoMatch, Phase } from "./chrono-match";
 
 export interface JoueurDirect {
   nom: string;
   buts: number;
   passes: number;
-  /** Ses points de la journée, à cet instant. */
+  /** Ce que ce match lui rapporte, à cet instant. */
   points: number;
   extra: boolean;
 }
@@ -51,6 +53,8 @@ export interface MatchDirect {
   heure: string;
   phase: "avant" | "en-cours" | "fini";
   score: [number, number];
+  /** Le camp qui a la victoire en ce moment : 0 les Noirs, 1 les Blancs, null à égalité. */
+  devant: 0 | 1 | null;
   /** Les Noirs, puis les Blancs, dans l'ordre de la feuille. */
   joueurs: [JoueurDirect[], JoueurDirect[]];
 }
@@ -75,14 +79,19 @@ export interface DirectFinale {
   revele: boolean;
 }
 
+const MINUIT = Date.parse(`${FINALE.date}T00:00:00+01:00`);
+
+/** Un chrono lancé avant le jour de la finale (un essai de la tablette) ne compte pas. */
+export const chronoDuJour = (c: ChronoMatch | null): ChronoMatch | null => (c?.lance_le && Date.parse(c.lance_le) < MINUIT ? null : c);
+
 /** Le jour de la finale, à Paris, de minuit à minuit. */
 export function jourDeLaFinale(maintenant: Date): boolean {
   const t = maintenant.getTime();
-  return t >= Date.parse(`${FINALE.date}T00:00:00+01:00`) && t < Date.parse(`${FINALE.date}T24:00:00+01:00`);
+  return t >= MINUIT && t < Date.parse(`${FINALE.date}T24:00:00+01:00`);
 }
 
 /** L'heure de Paris, en minutes depuis minuit, le jour de la finale. */
-const minutesDuJour = (maintenant: Date) => (maintenant.getTime() - Date.parse(`${FINALE.date}T00:00:00+01:00`)) / 60_000;
+const minutesDuJour = (maintenant: Date) => (maintenant.getTime() - MINUIT) / 60_000;
 
 const cle = (e: Equipes) => `${e[0]}|${e[1]}`;
 const compteQuelqueChose = (e: MatchEntry) => e.buts + e.passes + (e.arrets ?? 0) + (e.interceptions ?? 0) + (e.teamScoreBonus ?? 0) > 0;
@@ -115,16 +124,17 @@ export function directFinale({
   const rangs = rangsDeLaFinale(vue);
   if (!rangs.size) return null;
 
-  // Les feuilles tenues, posées sur leurs lignes. Scellée, la feuille est déjà dans la
+  // Les feuilles ouvertes, posées sur leurs lignes : tant qu'elle n'est pas scellée, même
+  // libérée, elle seule porte le score (la base refuse d'écrire ce match ailleurs). Scellée, la feuille est déjà dans la
   // saison ; pas encore relue ici (aucun résultat), elle se pose aussi.
   const paires = apparierEquipes([...rangs.keys()], meta.matchsDuJour).map((p): Equipes => [p.a, p.b]);
   let s = saisonLue;
   for (const e of paires) {
     const f = feuilleDe(e);
     if (!f) continue;
-    const tenue = !!f.preneur && !f.fin;
+    const ouverte = !f.fin;
     const attendue = !!f.fin && !saisonLue.entries.some((x) => x.j === J && x.team === e[0] && x.result);
-    if (tenue || attendue) s = appliquerFeuille(s, J, e, f.compteurs);
+    if (ouverte || attendue) s = appliquerFeuille(s, J, e, f.compteurs);
   }
   const lignesDe = (equipe: string) =>
     s.entries.filter((x) => x.j === J && x.team === equipe && !x.vitrine && (x.statut === "Présent" || x.extraTime));
@@ -138,8 +148,8 @@ export function directFinale({
       const f = feuilleDe(equipes);
       const phase = phaseDe(equipes);
       const resultat = saisonLue.entries.some((x) => x.j === J && x.team === equipes[0] && !x.extraTime && x.result);
-      const tenue = !!f?.preneur && !f.fin;
-      const fini = !!f?.fin || (!tenue && (resultat || phase === "fin"));
+      const ouverte = !!f && !f.fin;
+      const fini = !!f?.fin || (!ouverte && (resultat || phase === "fin"));
       return {
         rang,
         equipes,
@@ -161,18 +171,24 @@ export function directFinale({
     if (i && (m.commence || (minutes >= m.debut && phases[courant] !== "en-cours"))) courant = i;
   });
 
-  // Les points de la journée : après la révélation, ceux de l'app ; avant, ceux du score.
+  // Les points de la journée, et ceux de chaque match (un renfort en joue deux) : après la
+  // révélation, ceux de l'app ; avant, ceux du score.
   const points = new Map<string, number>();
+  const parMatch = new Map<string, number>();
   const joue = new Map<string, MatchEntry>();
-  const ajouter = (nom: string, pp: number) => points.set(nom, (points.get(nom) ?? 0) + pp);
+  const ajouter = (nom: string, pp: number, rang?: number) => {
+    points.set(nom, (points.get(nom) ?? 0) + pp);
+    if (rang !== undefined) parMatch.set(`${rang}|${nom}`, pp);
+  };
   if (revele) {
     const pp = pointsPepite(vue);
     for (const x of vue.entries) {
       if (x.j !== J) continue;
-      ajouter(x.player, pp(x));
+      ajouter(x.player, pp(x), x.team ? rangs.get(x.team) : undefined);
       if (x.statut === "Présent" && !x.extraTime) joue.set(x.player, x);
     }
-  } else {
+  } else if (lus.some((m) => m.commence)) {
+    const auxMatchs = new Set(lus.flatMap((m) => m.camps.flat()));
     lus.forEach((m) => {
       if (!m.commence) return;
       const [n, b] = m.score;
@@ -180,12 +196,19 @@ export function directFinale({
         const ecart = c ? b - n : n - b;
         const result = ecart > 0 ? "Victoire" : ecart < 0 ? "Défaite" : "Nul";
         for (const x of camp) {
-          const e: MatchEntry = { ...x, result: x.extraTime ? x.result : result, mvp: false, impact: false, def: false };
-          ajouter(x.player, entryPP(e, FINALE_PEPITE.coefs[m.rang]));
+          const e: MatchEntry = { ...x, result: x.extraTime ? x.result : (m.fini && x.result) || result, mvp: false, impact: false, def: false };
+          ajouter(x.player, entryPP(e, FINALE_PEPITE.coefs[m.rang]), m.rang);
           if (!x.extraTime) joue.set(x.player, e);
         }
       });
     });
+    // Ceux qui ne sont d'aucun match : une absence injustifiée, un remplaçant venu sans jouer.
+    for (const x of s.entries) {
+      if (x.j !== J || auxMatchs.has(x)) continue;
+      const e: MatchEntry = { ...x, mvp: false, impact: false, def: false };
+      ajouter(x.player, entryPP(e));
+      if (x.statut === "Présent" && !x.extraTime) joue.set(x.player, e);
+    }
   }
 
   // `signe` : la J12 s'ajoute au classement figé ; révélée, elle s'en retire pour la place d'avant.
@@ -212,8 +235,10 @@ export function directFinale({
     const camp = (c: 0 | 1) =>
       (c ? ordre.blancs : ordre.noirs).flatMap((nom): JoueurDirect[] => {
         const x = m.camps[c].find((y) => y.player === nom);
-        return x ? [{ nom, buts: x.buts, passes: x.passes, points: points.get(nom) ?? 0, extra: !!x.extraTime }] : [];
+        return x ? [{ nom, buts: x.buts, passes: x.passes, points: parMatch.get(`${m.rang}|${nom}`) ?? 0, extra: !!x.extraTime }] : [];
       });
+    const gagne = (c: 0 | 1) => m.camps[c].some((x) => !x.extraTime && x.result === "Victoire");
+    const auScore = m.score[0] === m.score[1] ? null : m.score[0] > m.score[1] ? 0 : 1;
     return {
       rang: m.rang,
       nom: MATCHS_DE_LA_FINALE[m.rang].nom,
@@ -222,6 +247,7 @@ export function directFinale({
       heure: m.heure,
       phase: phases[i],
       score: m.score,
+      devant: !m.commence ? null : m.fini && m.camps[0].some((x) => !x.extraTime && x.result) ? (gagne(0) ? 0 : gagne(1) ? 1 : null) : auScore,
       joueurs: [camp(0), camp(1)],
     };
   });
