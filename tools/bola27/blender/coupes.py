@@ -236,8 +236,8 @@ def grappe(nom, t, f, graine, nb, ecart, haut, vague, long, ray, tour, bord, lis
     return lames(nom, t, L[0], L[1:], garde)
 def frise(t, n=0, graine=21):
     """De grandes boucles en volume, qui débordent des tempes et retombent sur le front."""
-    f = lambda x, y, z: .0175 * lisse(y - ligne(x, z), 0, .012) * lisse(y, .080, .150)
-    return grappe('frise', t, f, graine, 178, .0108, lambda J: .0060 + .0110 * float(lisse(J[1], .100, .165)), .0085, (.034, .054), (.0056, .0100), 10., lambda z: .104 - .020 * lisse(-z, .02, .06) + .034 * lisse(z, -.045, -.015), lambda J: .088 + .038 * float(lisse(J[2], -.045, -.015)) + .022 * float(lisse(J[2], .030, .070)), .74)
+    f = lambda x, y, z: .0215 * lisse(y - ligne(x, z), 0, .012) * lisse(y, .080, .140)
+    return grappe('frise', t, f, graine, 138, .0124, lambda J: .0062 + .0098 * float(lisse(J[1], .100, .165)), .0085, (.034, .062), (.0058, .0124), 10., lambda z: .104 - .020 * lisse(-z, .02, .06) + .034 * lisse(z, -.045, -.015), lambda J: .088 + .038 * float(lisse(J[2], -.045, -.015)) + .022 * float(lisse(J[2], .030, .070)), .74)
 def afro(t, n=0, graine=8):
     """Une boule ronde et pleine, faite de petites boucles serrées."""
     f = lambda x, y, z: .0300 * lisse(y - ligne(x, z), 0, .024) * lisse(y, .070, .150)

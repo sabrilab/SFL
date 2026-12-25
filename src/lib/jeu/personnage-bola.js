@@ -249,7 +249,7 @@ function tailler(p) {
   const av = lisse(Z, 0.004, 0.042), os = b(0.054, 0.0720, 0.015, 0.0095) * av, creux = b(0.050, 0.0390, 0.014, 0.0150) * av, angle = Math.exp(-(((Y - 0.0040) / 0.0130) ** 2)) * lisse(Z, -0.030, -0.008) * (1 - lisse(Z, 0.022, 0.050)) * lisse(X, 0.030, 0.048);
   const menton = lisse(0.004 - Y, 0, 0.014) * lisse(Y, -0.052, -0.030) * lisse(Z, 0.045, 0.075) * (1 - lisse(X, 0.016, 0.034)), cou = lisse(-0.014 - Y, 0, 0.022) * (1 - lisse(-0.056 - Y, 0, 0.044)) * (1 - lisse(Z, 0.026, 0.052));
   const large = lisse(0.062 - Y, 0, 0.060) * lisse(Y, -0.064, -0.034) * lisse(Z, -0.030, 0.012), bouche = lisse(Z, 0.055, 0.078) * Math.exp(-((X / 0.036) ** 4) - ((Y - 0.0245) / 0.0135) ** 4); // la mâchoire à 0,83 fois les pommettes, la bouche jusque sous les pupilles
-  p[0] += s * (0.0032 * os - 0.0040 * creux + 0.0016 * angle) + p[0] * (0.05 * bouche - 0.095 * large - 0.200 * cou); p[2] += 0.0026 * os - 0.0036 * creux + 0.0030 * menton;
+  p[0] += s * (0.0032 * os - 0.0040 * creux + 0.0024 * angle) + p[0] * (0.05 * bouche - 0.095 * large - 0.250 * cou); p[2] += 0.0026 * os - 0.0036 * creux + 0.0042 * menton;
 }
 function traitsPhoto(A, globe = false) {
   const f = traitsPoses(A, globe); if (A.photo && globe) return (p) => { agrandir(p, true); f(p); }; if (!A.photo) return f; const juste = justesse(A.photo.forme, traitsPoses(A, false, true)), oeil = fendre(A.portrait);
