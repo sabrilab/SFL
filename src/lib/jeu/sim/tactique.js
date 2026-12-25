@@ -219,6 +219,13 @@ export function placePoste(m, e, poste, xB, aB, out = { x: 0, z: 0 }) {
  * la répartition de plus courte distance totale (22/12 : chacun tire vers le poste que sa carte aime, caractere.js), et ne permutent que si elle est plus courte de 2,5 m au moins (les
  * rotations, sans hésitation). j.poste est le poste de chaque joueur de champ.
  */
+/**
+ * (25/12) Une place se compte de là où sa course le mène dans une demi-seconde, pas de là où il est : celui qui sprinte vers l'avant garde un
+ * poste de devant. Avant, au moment où il dépassait le porteur, les postes tournaient, il plantait un pied pour redescendre, et un tour plus
+ * tard on le renvoyait devant : un demi-tour sur quatre était regretté dans la seconde.
+ */
+const TOURNE = 1.4; // (s) une rotation tient au moins ce temps-là, à moins qu'elle ne soit bien plus courte
+const ELAN = 0.5, loin = (q, j) => hypot(q.x - j.p.x - j.v.x * ELAN, q.z - j.p.z - j.v.z * ELAN);
 export function postesAttaque(m, e, p) {
   const S = (m._postes ??= [{ t: -9, s: 0 }, { t: -9, s: 0 }])[e];
   const B = balleVue(m, e, p), s = coteBalle(m, e, B.x);
@@ -235,14 +242,16 @@ export function postesAttaque(m, e, p) {
   for (const j of js) {
     if (j !== porteurE) { autres.push(j); continue; }
     let dernier = true;
-    for (const o of js) if (o !== j && av(e, o.p.z) < av(e, j.p.z) - 0.5) dernier = false;
+    // (25/12 : franchement le dernier, ou franchement plus ; pour un mètre de plus ou de moins il changeait de poste, et l'ailier d'en face traversait
+    // le terrain, puis revenait)
+    for (const o of js) if (o !== j && av(e, o.p.z + o.v.z * ELAN) < av(e, j.p.z + j.v.z * ELAN) - (j.poste === 'fixo' ? 2 : -1)) dernier = false;
     let pp = 'fixo';
     if (!dernier) {
       let bd = Infinity;
       for (const k of POSTES) {
         if (k === 'fixo') continue;
         placePoste(m, e, k, B.x, B.a, ici);
-        const d = hypot(ici.x - j.p.x, ici.z - j.p.z) - (j.poste === k ? 1.5 : 0) + j.k.aime.place[k];
+        const d = loin(ici, j) - (j.poste === k ? 2.5 : 0) + j.k.aime.place[k];
         if (d < bd) { bd = d; pp = k; }
       }
     }
@@ -262,7 +271,7 @@ export function postesAttaque(m, e, p) {
   for (const j of autres) {
     const pl = places.find((q) => q.k === j.poste);
     if (!pl || vus.has(j.poste)) { curOk = false; break; }
-    vus.add(j.poste); cur += hypot(pl.x - j.p.x, pl.z - j.p.z) + j.k.aime.place[j.poste];
+    vus.add(j.poste); cur += loin(pl, j) + j.k.aime.place[j.poste];
   }
   const choix = new Array(n), pris = new Array(places.length).fill(false);
   const essayer = (i, c) => {
@@ -271,12 +280,14 @@ export function postesAttaque(m, e, p) {
     for (let k = 0; k < places.length; k++) {
       if (pris[k]) continue;
       pris[k] = true; choix[i] = k;
-      essayer(i + 1, c + hypot(places[k].x - autres[i].p.x, places[k].z - autres[i].p.z) + autres[i].k.aime.place[places[k].k]);
+      essayer(i + 1, c + loin(places[k], autres[i]) + autres[i].k.aime.place[places[k].k]);
       pris[k] = false;
     }
   };
   essayer(0, 0);
-  if (curOk && cur < bc + 2.5) return;
+  // (25/12 : une rotation à peine faite ne se défait pas pour quelques mètres)
+  if (curOk && cur < bc + 2.5 + 4 * clamp(1 - (m.t - (S.tour ?? -9)) / TOURNE, 0, 1)) return;
+  S.tour = m.t;
   for (let i = 0; i < n; i++) {
     const avant = autres[i].poste;
     autres[i].poste = places[best[i]].k;

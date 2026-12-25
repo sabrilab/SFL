@@ -164,10 +164,10 @@ function distSegment(x, z, ax, az, bx, bz) {
   const u = clamp(((x - ax) * ex + (z - az) * ez) / E, 0, 1);
   return hypot(x - ax - ex * u, z - az - ez * u);
 }
-/** Le couloir de (ax, az) à (bx, bz) est-il libre d'adversaires de l'équipe e (à marge près) ? */
-function couloirLibre(m, e, ax, az, bx, bz, marge = 1.1) {
+/** Le couloir de (ax, az) à (bx, bz) est-il libre d'adversaires de l'équipe e (à marge près ; sauf : celui qu'on ne compte pas) ? */
+function couloirLibre(m, e, ax, az, bx, bz, marge = 1.1, sauf = null) {
   for (const o of m.joueurs) {
-    if (o.absent || o.e === e || o.mode === 'sol') continue;
+    if (o.absent || o.e === e || o.mode === 'sol' || o.i === sauf) continue;
     if (distSegment(o.p.x, o.p.z, ax, az, bx, bz) < marge) return false;
   }
   return true;
@@ -234,7 +234,12 @@ export function pasIA(m, j) {
         if (hypot(p.p.x - j.p.x, p.p.z - j.p.z) < 6.5) { cx = T.x; cz = T.z; vmax = T.v; it.vaBalle = T.va; it.contenir = T.garde; it.charge = T.charge; tient = !T.va; }
       }
       const r = rdv(m, j);
-      if (r) { cx = r.x; cz = r.z; }
+      // (25/12 : libre, là où il la rejoint vraiment ; à fond si un autre y arrive en même temps que lui)
+      if (!p && notre == null && !vers && !(r && tempsArrivee(j, r.x, r.z) < r.t - m.t + 0.2)) {
+        const T = rejoindreBalle(m, j, eGa);
+        cx = eGa.x; cz = eGa.z;
+        for (const o of m.joueurs) if (o.e !== j.e && !o.gardien && !o.absent && Math.abs(tempsArrivee(o, cx, cz) - T) < 0.6) vmax = 7.2;
+      } else if (r) { cx = r.x; cz = r.z; }
       // (lot B) une passe adverse en route : il ne court après la balle que s'il peut la couper ; sinon il va presser le
       // receveur à la réception, côté but (il arrive avec la balle, pas derrière elle)
       const R2 = b.recepteur != null ? m.joueurs[b.recepteur] : null;
@@ -290,17 +295,7 @@ export function pasIA(m, j) {
     const rx = cx - q.p.x, rz = cz - q.p.z, d = hypot(rx, rz);
     // (déjà dans le rond : il en sort vite, en visant plus loin que son bord, sans ralentir avant d'en être sorti)
     const dedans = hypot(j.p.x - q.p.x, j.p.z - q.p.z) < ANNEAU;
-    if (d < ANNEAU || (dedans && d < ANNEAU + 2)) {
-      if (dedans) vmax = Math.max(vmax, 7);
-      const r0 = dedans ? ANNEAU + 2 : ANNEAU;
-      const ux = d > 0.3 ? rx / d : (j.p.x - q.p.x) / (hypot(j.p.x - q.p.x, j.p.z - q.p.z) || 1), uz = d > 0.3 ? rz / d : (j.p.z - q.p.z) / (hypot(j.p.x - q.p.x, j.p.z - q.p.z) || 1);
-      cx = q.p.x + ux * r0; cz = q.p.z + uz * r0;
-      // (contre un panneau ou une ligne de but, le rond se contourne de côté)
-      if (Math.abs(cz) > BZ - 1 || Math.abs(cx) > BX - 1) {
-        const sx = (j.p.x >= q.p.x ? 1 : -1) * (Math.abs(q.p.x) > BX - ANNEAU - 1 ? -Math.sign(q.p.x) * (j.p.x >= q.p.x ? 1 : -1) : 1);
-        cx = q.p.x + sx * r0; cz = q.p.z;
-      }
-    }
+    if (d < ANNEAU || (dedans && d < ANNEAU + 2)) { if (dedans) vmax = Math.max(vmax, 7); const S = horsDuRond(m, j, q.p, cx, cz, dedans ? ANNEAU + 2 : ANNEAU); cx = S.x; cz = S.z; }
   }
   // (15/12, phases de jeu) l'espacement : deux coéquipiers ne visent jamais le même endroit (sim/phases.js) ; ceux qui
   // jouent la balle ou une combinaison gardent leur place, les autres s'écartent d'eux, de côté
@@ -345,6 +340,29 @@ export function pasIA(m, j) {
  * 21 % (avant le lot B : 3,11 et 19 %).
  */
 const ANNEAU = 7.0;
+/**
+ * (25/12) Par où il sort du rond de la balle (q), sa place (cx, cz) étant dedans : le point du bord le plus court, compté de sa place et de là
+ * où sa course le mène (SORT s) ; contre une ligne, le bord est plus près de la balle, ce qui coûte ; et il garde le côté qu'il a choisi. Avant,
+ * toujours du côté de sa place, ou de travers contre une ligne : la balle qui la dépassait, ou lui qui passait devant elle, l'envoyait d'un coup
+ * de l'autre côté. Celui qui partait dans le dos de la défense faisait demi-tour vers son but, le dernier défenseur hésitait entre les deux ailes.
+ */
+const SORT = 0.6, BORDS = 24, TOUR = (2 * Math.PI) / BORDS, BORD = Array.from({ length: BORDS }, (_, i) => [sin(i * TOUR), cos(i * TOUR)]), couts = new Array(BORDS);
+function horsDuRond(m, j, q, cx, cz, r0) {
+  const R = (j._rond ??= { x: 0, z: 0, t: -9 }), suite = m.t - R.t < 0.25, px = j.p.x + j.v.x * SORT, pz = j.p.z + j.v.z * SORT;
+  // (jusqu'où va le bord de ce côté-là, avant une ligne)
+  const long = (ux, uz) => Math.max(0, Math.min(r0, Math.abs(ux) > 0.02 ? ((ux > 0 ? BX - 1 : 1 - BX) - q.x) / ux : 99, Math.abs(uz) > 0.02 ? ((uz > 0 ? BZ - 1 : 1 - BZ) - q.z) / uz : 99));
+  let k = 0;
+  for (let i = 0; i < BORDS; i++) {
+    const [ux, uz] = BORD[i], r = long(ux, uz), x = q.x + ux * r, z = q.z + uz * r;
+    couts[i] = hypot(x - cx, z - cz) + 0.55 * hypot(x - px, z - pz) + 1.3 * Math.max(0, ANNEAU - r) + (suite ? 0.5 * hypot(x - R.x, z - R.z) : 0);
+    if (couts[i] < couts[k]) k = i;
+  }
+  // (entre deux directions, sans à-coup)
+  const a = couts[(k + BORDS - 1) % BORDS], c = couts[(k + 1) % BORDS], D = a - 2 * couts[k] + c, t = (k + (D > 1e-6 ? clamp((a - c) / (2 * D), -0.5, 0.5) : 0)) * TOUR;
+  const ux = sin(t), uz = cos(t), r = long(ux, uz);
+  R.x = q.x + ux * r; R.z = q.z + uz * r; R.t = m.t;
+  return R;
+}
 /** (15/12) Les rôles qui jouent la balle (ils gardent leur place à l'espacement) et les courses des combinaisons. */
 const PRIO = new Set(['presse', 'balle', 'coupe', 'recoit', 'cadre', 'couvre', 'double', 'marque']);
 const COMBI = new Set(['appel', 'dedoublement', 'decroche', 'appelCroise', 'appui', 'largeur', 'troisieme']);
@@ -479,9 +497,10 @@ function defenseEquipe(m, e, p, notre) {
     // (celui qui coupe la ligne de passe tient la place la plus proche de son point)
     if (R.ligne != null && notre === false && R.lane) {
       let bk = null, bd = Infinity;
-      for (const P of places) { if (pris.has(P.nom)) continue; const dd = hypot(P.x - R.lane.x, P.z - R.lane.z); if (dd < bd) { bd = dd; bk = P.nom; } }
+      for (const P of places) { if (pris.has(P.nom)) continue; const dd = hypot(P.x - R.lane.x, P.z - R.lane.z) - (D.coupe === P.nom ? 2 : 0); if (dd < bd) { bd = dd; bk = P.nom; } }
       if (bk) pris.add(bk);
-    }
+      D.coupe = bk; // (25/12 : et il la garde ; elle passait de l'une à l'autre, et le dernier défenseur avec)
+    } else D.coupe = null;
   } else for (const o of m.joueurs) if (estIA(o)) libres.push(o);
   const restes = D.restes;
   restes.length = 0;
@@ -510,7 +529,7 @@ function defenseEquipe(m, e, p, notre) {
       place = true;
       const P = restes[k];
       prisP[k] = true; choix[i] = k;
-      essayer(i + 1, c + hypot(P.x - o.p.x, P.z - o.p.z) - (avant[o.i] === P.nom ? 2.5 : 0));
+      essayer(i + 1, c + hypot(P.x - o.p.x - o.v.x * VA, P.z - o.p.z - o.v.z * VA) - (avant[o.i] === P.nom ? 2.5 : 0));
       prisP[k] = false;
     }
     // (plus de joueurs que de places : celui-ci n'en a pas)
@@ -602,6 +621,38 @@ export function auDevant(m, j) {
     if (tempsArrivee(j, x, z) <= t || vt === 0) break;
   }
   return { x, z };
+}
+
+/**
+ * (25/12) La balle que personne n'a : son vrai chemin, rebonds et barrières compris, un point tous les dixièmes. Il ne se refait qu'une fois
+ * touchée : tant qu'elle passe là où il l'annonce, il est bon.
+ */
+const CHEMIN = { pas: 0.1, n: 25, tient: 0.15, haut: 1.05, bras: 0.07 };
+function chemin(m) {
+  const b = m.balle, C = (m._chemin ??= { t0: -9, n: 0, P: Array.from({ length: CHEMIN.n }, () => ({ x: 0, y: 0, z: 0 })) });
+  const k = (m.t - C.t0) / CHEMIN.pas, i = Math.floor(k + 1e-6);
+  if (i >= 0 && i + 1 < C.n && k < 8) {
+    const A = C.P[i], B = C.P[i + 1], u = k - i;
+    if (hypot(A.x + (B.x - A.x) * u - b.p.x, A.z + (B.z - A.z) * u - b.p.z) < CHEMIN.tient) return C;
+  }
+  C.t0 = m.t; C.n = 0;
+  const noter = (q) => { const P = C.P[C.n++]; P.x = q.p.x; P.y = q.p.y; P.z = q.p.z; };
+  noter(b);
+  predire(b, (q, t) => { if (t >= C.n * CHEMIN.pas - 1e-6) noter(q); return C.n === CHEMIN.n; }, 2.5);
+  return C;
+}
+/**
+ * (25/12) Où il la rejoint (out) : le premier point de ce chemin, à portée de pied ou de poitrine, où il est avant elle ; et dans combien de
+ * temps (s). Avant, il visait la balle dans 0,7 s ou l'endroit où elle retombe, tour à tour à chaque rebond : il changeait de sens en route.
+ */
+function rejoindreBalle(m, j, out) {
+  const C = chemin(m); let dt = 0, q = C.P[0];
+  for (let i = Math.max(0, Math.ceil((m.t - C.t0) / CHEMIN.pas - 1e-6)); i < C.n; i++) {
+    q = C.P[i]; dt = C.t0 + i * CHEMIN.pas - m.t;
+    if (q.y < CHEMIN.haut && tempsArrivee(j, q.x, q.z) - CHEMIN.bras <= dt) { out.x = q.x; out.z = q.z; return dt; }
+  }
+  out.x = q.x; out.z = q.z;
+  return Math.max(dt, tempsArrivee(j, q.x, q.z));
 }
 
 /**
@@ -985,6 +1036,7 @@ export const presseurDe = (m, e, p) => rolesDefense(m, e, p, false).chasseur;
  * sur ce point ; le second presseur sort sur tout déclencheur en pressing haut (et sur une passe en retrait), seulement
  * près du but en bloc bas ; la ligne de passe est coupée à mi-chemin en pressing, plus près du receveur en bloc bas.
  */
+const VA = 0.35, GARDE_ROLE = 0.5, TIENT_DEUX = 0.9; // (s) sa course d'ici là ; ce que tiennent au moins un déclencheur, puis le pressing à deux
 function rolesDefense(m, e, p, notre) {
   m._roles ??= [{ pas: -1 }, { pas: -1 }];
   const R = m._roles[e];
@@ -1003,7 +1055,9 @@ function rolesDefense(m, e, p, notre) {
   // (24/12 : en l'air, le plus près de l'endroit où l'autre la reprendra ; sim/centres.js)
   const haute = vol ? balleHaute(m) : null, vx = haute ? haute.x : p?.p.x, vz = haute ? haute.z : p?.p.z;
   const T = (m._tb ??= m.joueurs.map(() => 0)), tb = (o) => T[o.i];
-  for (const o of m.joueurs) if (o.e === e && !o.gardien) T[o.i] = vol ? tempsArrivee(o, vx, vz) - (couper(m, o) ? 9 : 0) : tempsArrivee(o, b.p.x + b.v.x * 0.3, b.p.z + b.v.z * 0.3);
+  // (25/12 : une balle libre, celui qui la rejoint le premier sur son chemin, et pas le plus près d'elle maintenant)
+  const seule = !vol && b.possesseur == null && b.garde == null && b.recepteur == null;
+  for (const o of m.joueurs) if (o.e === e && !o.gardien) T[o.i] = vol ? tempsArrivee(o, vx, vz) - (couper(m, o) ? 9 : 0) : seule ? rejoindreBalle(m, o, eGa) + 0.01 * hypot(eGa.x - o.p.x, eGa.z - o.p.z) : tempsArrivee(o, b.p.x + b.v.x * 0.3, b.p.z + b.v.z * 0.3);
   for (const o of ia) T[o.i] += horsDuCoup(o); // (23/12 : le porteur vient de l'éliminer, c'est à un autre de monter)
   ia.sort((a, c) => tb(a) - tb(c));
   const prochain = b.recepteur != null && m.joueurs[b.recepteur].e === e ? b.recepteur : null;
@@ -1025,9 +1079,9 @@ function rolesDefense(m, e, p, notre) {
   const avant0 = { couvreur: R.couvreur, ligne: R.ligne, double: R.double };
   R.couvreur = null; R.ligne = null; R.double = null; R.attente = null;
   // (le plus près du point ; celui qui tenait déjà ce rôle garde 1,5 m d'avance : les rôles ne sautent pas d'un joueur à
-  // l'autre à chaque pas)
+  // l'autre à chaque pas ; 25/12 : compté de là où sa course le mène, comme les postes d'attaque)
   const avant = avant0;
-  const plusPres = (pt, role) => { let best = null, bd = Infinity; for (const o of reste) { const d = hypot(o.p.x - pt.x, o.p.z - pt.z) - (o.i === avant[role] ? 1.5 : 0); if (d < bd) { bd = d; best = o; } } return best; };
+  const plusPres = (pt, role) => { let best = null, bd = Infinity; for (const o of reste) { const d = hypot(o.p.x + o.v.x * VA - pt.x, o.p.z + o.v.z * VA - pt.z) - (o.i === avant[role] ? 2 : 0) + (role === 'double' && o.i === avant.ligne ? 1.5 : 0); if (d < bd) { bd = d; best = o; } } return best; };
   const zb = butDe(e);
   if (notre === false && p) {
     const aB = av(e, p.p.z);
@@ -1042,7 +1096,9 @@ function rolesDefense(m, e, p, notre) {
     // joueur immobile gardait la balle quarante secondes, le premier défenseur à cinq mètres
     const fige = surPlace(m, p);
     // (23/12) et celui qui garde la balle trop longtemps : un presseur, puis deux, où qu'il soit (usure.js)
-    const declencheur = dos || panneau || rate || fige > FIGE.deux || p.usure > USURE.deux || (plan.double === 'toujours' && retrait);
+    const signal = dos || panneau || rate || fige > FIGE.deux || p.usure > USURE.deux || (plan.double === 'toujours' && retrait);
+    // (25/12 : le second presseur parti ne s'arrête pas parce que le porteur vient de tourner une épaule)
+    if (signal) { R.signal = m.t; R.surQui = p.i; } const declencheur = signal || (R.surQui === p.i && m.t - R.signal < GARDE_ROLE);
     // (lot B) la sortie du presseur : dans sa zone (le plan), sur un déclencheur, au contre-pressing, ou si le porteur
     // est déjà sur lui ; sinon il attend en haut du bloc
     const P = m.possession, contre = P && m.t - P.perte[e] < plan.contre;
@@ -1053,7 +1109,7 @@ function rolesDefense(m, e, p, notre) {
     // (un déclencheur ne fait sortir le presseur que près de sa zone : partout en pressing haut, 4 m au-delà de la ligne
     // de sortie en équilibre, au haut du bloc en bloc bas)
     const portee = plan.id === 'pressing' || p.usure > USURE.presse ? 99 : plan.id === 'equilibre' ? plan.sortie + 4 : plan.haut;
-    const sort = p.i < 0 || aB < plan.sortie || (declencheur && aB < portee) || fige > FIGE.sort || p.usure > USURE.presse || contre || surLui || tirable || prochain != null;
+    const sort = p.i < 0 || aB < plan.sortie + (R.sort ? 0.8 : 0) || (declencheur && aB < portee) || fige > FIGE.sort || p.usure > USURE.presse || contre || surLui || tirable || prochain != null; R.sort = sort;
     let px = vol ? p.p.x : b.p.x, pz = vol ? p.p.z : b.p.z;
     if (!sort && c0) {
       const aH = Math.min(aB - 3.5, plan.haut), t = clamp((aB - aH) / (aB + LB || 1), 0.05, 0.9);
@@ -1066,17 +1122,20 @@ function rolesDefense(m, e, p, notre) {
     const c = plusPres(R.cov, 'couvreur');
     R.couvreur = c?.i ?? null;
     reste = reste.filter((o) => o !== c);
-    // la ligne de passe la plus dangereuse : le receveur le plus près de notre but, démarqué
+    // la ligne de passe la plus dangereuse : le receveur le plus près de notre but, démarqué (25/12 : la sienne, sans compter celui qui la
+    // coupe déjà ; une fois fermée, il en changeait, elle se rouvrait, il y revenait)
     let q = null, dq = -Infinity;
     for (const o of m.joueurs) {
       if (o.absent || o.e === e || o.gardien || o === p) continue;
       // (hors du pressing haut, on ne suit pas un receveur au-dessus du haut du bloc : la zone le prendra s'il descend)
       if (plan.id !== 'pressing' && av(e, o.p.z) > plan.haut + 3) continue;
-      const danger = 1 - hypot(o.p.x, o.p.z - zb) / 30 + (couloirLibre(m, o.e, p.p.x, p.p.z, o.p.x, o.p.z, 1.0) ? 0.4 : 0) - hypot(o.p.x - p.p.x, o.p.z - p.p.z) / 40 + (o.i === R.cible ? 0.15 : 0);
+      const danger = 1 - hypot(o.p.x, o.p.z - zb) / 30 + (couloirLibre(m, o.e, p.p.x, p.p.z, o.p.x, o.p.z, 1.0, o.i === R.cible ? avant.ligne : null) ? 0.4 : 0) - hypot(o.p.x - p.p.x, o.p.z - p.p.z) / 40 + (o.i === R.cible ? 0.15 : 0);
       if (danger > dq) { dq = danger; q = o; }
     }
-    const double = declencheur && (plan.double !== 'surface' || aB < -8);
-    if (double && sort && !seul && reste.length) {
+    // (25/12 : parti à deux, on y reste un instant ; le second repartait couper sa ligne deux dixièmes plus tard, et celui qui l'avait remplacé aussi)
+    const lance = avant.double != null && R.surQui2 === p.i && m.t - R.doubleT < TIENT_DEUX;
+    const double = lance || (declencheur && sort && (plan.double !== 'surface' || aB < -8));
+    if (double && !seul && reste.length) {
       // le côté du milieu (perpendiculaire à la ligne porteur → but, vers x = 0)
       let nx = -(zb - p.p.z), nz = p.p.x - 0; const nl = hypot(nx, nz) || 1; nx /= nl; nz /= nl;
       if (nx * -p.p.x < 0) { nx = -nx; nz = -nz; }
@@ -1084,7 +1143,10 @@ function rolesDefense(m, e, p, notre) {
       const d2 = plusPres({ x: p.p.x + nx, z: p.p.z + nz }, 'double');
       // (lot B : le piège à deux se referme avec celui qui est déjà là, à 6 m au plus ; personne ne traverse le terrain ;
       // 23/12 : sauf devant celui qui garde la balle trop longtemps)
-      if (d2 && hypot(d2.p.x - p.p.x, d2.p.z - p.p.z) < 6 + USURE.loin * p.usure) { R.double = d2.i; reste = reste.filter((o) => o !== d2); }
+      if (d2 && hypot(d2.p.x - p.p.x, d2.p.z - p.p.z) < 6 + USURE.loin * p.usure + (lance ? 2 : 0)) {
+        if (avant.double == null || R.surQui2 !== p.i) { R.doubleT = m.t; R.surQui2 = p.i; }
+        R.double = d2.i; reste = reste.filter((o) => o !== d2);
+      }
     }
     if (q && reste.length) {
       // (hors du pressing haut, il se tient plus près du receveur que du porteur : à 6 m du porteur au moins, à
@@ -1169,7 +1231,11 @@ const tientLigne = (m, j) => j.poste === 'fixo' || (j.poste === 'aileBalle' && m
  * « collectif ».
  */
 function appelProfondeur(m, j, p, phase) {
-  if (j.prof && m.t < j.prof.t) return j.prof;
+  if (j.prof && m.t < j.prof.t) {
+    // (25/12) le porteur monte avec lui : son espace reste devant la balle, il ne s'y fait pas rattraper
+    const a = Math.min(12.3, av(j.e, p.p.z) + 5); if (av(j.e, j.prof.z) < a) j.prof.z = zDe(j.e, a);
+    return j.prof;
+  }
   if (j.prof) { j.prof = null; j.profRepos = m.t + 2; }
   if (m.t < (j.profRepos ?? -9)) return null;
   const e = j.e;
@@ -1191,7 +1257,7 @@ function appelProfondeur(m, j, p, phase) {
 }
 
 function appel(m, j, cx0, cz0, p, fixo = false, largeur = false) {
-  if (m.t < (j.appelT ?? -9) && j.appel) return j.appel;
+  if (m.t < (j.appelT ?? -9)) return j.appel;
   j.appelT = m.t + 0.25;
   const b = m.balle, s = sens(j.e), zg = butDe(1 - j.e);
   const ox = p ? p.p.x : b.p.x, oz = p ? p.p.z : b.p.z;
@@ -1222,7 +1288,9 @@ function appel(m, j, cx0, cz0, p, fixo = false, largeur = false) {
     const d = hypot(c.x - ox, c.z - oz), sc = c.sc + (d > 2 ? 1.3 * clamp(avanceSur(m, j.e, ox, oz, c.x, c.z, clamp(8.6 + 0.34 * d, 9, 14), 0.6) / 0.34, -1, 1) : 0);
     if (sc > bs) { bs = sc; best = c; }
   }
-  if (!best) return null;
+  // (25/12 : aucune case ne convient, son appel d'avant ne vaut plus : le dernier défenseur, la balle chez notre gardien, repartait vers celui
+  // d'une autre action, à vingt mètres de là dans le camp adverse)
+  if (!best) return (j.appel = null);
   best = { x: best.x, z: best.z, sc: bs };
   // (il ne change d'appel que pour un espace nettement meilleur, ou si le sien n'est plus près de son poste : pas
   // d'hésitation d'une case à l'autre)

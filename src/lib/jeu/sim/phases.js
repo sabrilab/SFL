@@ -300,13 +300,14 @@ export function espacer(m, j, cx, cz, prio, out) {
     if (gene(x, z) > 0) {
       // (des places candidates autour de la sienne : de côté d'abord, puis en diagonale, puis en profondeur ; la plus
       // proche de sa place qui ne gêne personne, sinon celle qui gêne le moins)
-      let bx = x, bz = z, bs = Infinity;
+      // (25/12 : et il garde le côté qu'il a choisi ; avant, il passait de l'un à l'autre dix fois par seconde)
+      let bx = x, bz = z, bs = Infinity; const V = (j._ecart ??= { x: 0, z: 0, t: -9 }), suite = m.t - V.t < 0.25;
       for (const [ux, uz] of DIRS) for (const r of [1.2, 2.2, 3.2, 4.4]) {
         const px = clamp(x + ux * r, -XB, XB), pz = clamp(z + uz * r, -LB + 0.6, LB - 0.6);
-        const sc = gene(px, pz) * 6 + hypot(px - x, pz - z) * (Math.abs(uz) > 0.9 ? 1.4 : 1);
+        const sc = gene(px, pz) * 6 + hypot(px - x, pz - z) * (Math.abs(uz) > 0.9 ? 1.4 : 1) + (suite ? Math.min(2.5, 0.6 * hypot(px - V.x, pz - V.z)) : 0);
         if (sc < bs) { bs = sc; bx = px; bz = pz; }
       }
-      x = bx; z = bz;
+      x = V.x = bx; z = V.z = bz; V.t = m.t;
     }
   }
   j._place = { x, z, prio: !!prio };
