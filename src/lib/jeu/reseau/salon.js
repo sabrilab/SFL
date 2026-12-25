@@ -9,7 +9,7 @@
 // message redit les tours que l'autre n'a pas encore (reseau/synchro.js), un paquet perdu ne coûte qu'une image. Le premier
 // canal garde le reste (pause, équipes, empreintes) et sert de filet. L'hôte n'ouvre « vite » que si l'invité a dit v ≥ 2 à
 // la porte : une ancienne page prendrait le dernier canal reçu pour le seul. Et si plus rien n'arrive par la liaison
-// directe depuis 2,5 s (le téléphone est passé du Wi-Fi à la 4G), le match passe par le relais sans attendre qu'elle
+// directe depuis 0,8 s (le téléphone est passé du Wi-Fi à la 4G), le match passe par le relais sans attendre qu'elle
 // soit déclarée morte.
 //
 // Ce que le salon dit à la page (abonner) : etat 'attente' (l'hôte attend son pote) | 'connexion' (l'invité frappe à la
@@ -51,9 +51,10 @@ export function creerSalon({ role, code = nouveauCode(), webrtc = true }) {
 
   const relais = ouvrirRelais(code, { surMessage: (m) => recevoir(m, false) });
   const parRelais = (o) => relais.envoyer({ ...o, de: moi });
-  const vivant = () => dc?.readyState === 'open' && performance.now() - vuDirect < 2500;
+  // (les tours du match arrivent à chaque image : 0,8 s sans rien suffit ; hors du match, il n'y a que les pings)
+  const vivant = (depuis = 2500) => dc?.readyState === 'open' && performance.now() - vuDirect < depuis;
   function envoyerBrut(o, rapide = false) {
-    if (vivant()) {
+    if (vivant(rapide ? 800 : 2500)) {
       // (une file qui gonfle : le réseau ne suit plus, ce message-ci serait vieux avant de partir ; le suivant le redit)
       if (rapide && vite?.readyState === 'open') { if (vite.bufferedAmount < 16384) try { vite.send(JSON.stringify(o)); } catch {} return; }
       try { dc.send(JSON.stringify(o)); return; } catch {}
@@ -145,7 +146,7 @@ export function creerSalon({ role, code = nouveauCode(), webrtc = true }) {
     /** rapide : le message sera répété, il peut se perdre (les tours du match) */
     envoyer(o, rapide = false) { if (pote) envoyerBrut({ k: 'j', o }, rapide); },
     /** par où passe le match à cet instant : 'direct' ou 'relais' */
-    get liaison() { return vivant() ? 'direct' : 'relais'; },
+    get liaison() { return vivant(800) ? 'direct' : 'relais'; },
     set surJeu(f) { surJeu = f || (() => {}); },
     /** f reçoit l'état à chaque changement (et une première fois, juste après l'abonnement) */
     abonner(f) { abonnes.add(f); setTimeout(() => { if (abonnes.has(f)) f({ ...S }); }, 0); return () => abonnes.delete(f); },
