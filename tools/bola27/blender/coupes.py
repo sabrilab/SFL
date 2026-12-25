@@ -224,7 +224,7 @@ def boucle(t, n=5000, graine=5):
         o = r.uniform(0, 6.28); sens = lambda K, u, o=o: (.75 * math.sin(o + 9 * u) - 6 * K[0], -.12, 1.)
         L.append(coiffer(T, p, sens, r.uniform(.040, .050), lambda u, k=r.uniform(.9, 1.2): .0150 + .0050 * k * math.sin(math.pi * min(1, .16 + .78 * u)), 15, rayon=r.uniform(.0078, .0094), bout=.46, bas=.126))
     return lames('boucle', t, L[0], L[1:], .74)
-def grappe(nom, t, f, graine, nb, ecart, haut, vague, long, ray, tour, bord, lisere, garde):
+def grappe(nom, t, f, graine, nb, ecart, haut, vague, long, ray, tour, bord, lisere, garde, bout=.44):
     """Des boucles en volume : chacune part de l'épi, ondule et retombe ; haut(J) : la hauteur de la masse à cet endroit, bord : le plus bas où l'on en plante, lisere : où elles s'arrêtent."""
     r = np.random.default_rng(graine); T = arbre(t); P, _ = semer(t, nb, lambda x, y, z: (y > ligne(x, z) + .004) * (y > bord(z)), graine, ecart); L = [calotte(t, f)]; P = [(p, 0) for p in P] + [(p, 1) for p in P if np.hypot(repere(p)[0], repere(p)[2] + .038) < .032]   # l'épi : des mèches en plus le traversent
     for p, epi in P:
@@ -232,12 +232,12 @@ def grappe(nom, t, f, graine, nb, ecart, haut, vague, long, ray, tour, bord, lis
         def sens(K, u, o=o, g=g, epi=epi):
             if epi: return (.75 * math.sin(o + 9 * u) - 6 * K[0], -.12, 1.)
             dx, dz = K[0], K[2] + .030; h = np.hypot(dx, dz) + 1e-6; q = g * math.sin(o + tour * u); c, s = math.cos(q), math.sin(q); return ((dx * c - dz * s) / h, -.45, (dx * s + dz * c) / h)
-        L.append(coiffer(T, p, sens, r.uniform(*long) * e, lambda u, h=haut(J), k=r.uniform(.7, 1.3), o=o: h + vague * k * math.sin(math.pi * min(1, .16 + .78 * u)) + .0016 * math.sin(o + 11 * u), 14, rayon=r.uniform(*ray) * e, bout=.44, bas=lisere(J)))
+        L.append(coiffer(T, p, sens, r.uniform(*long) * e, lambda u, h=haut(J), k=r.uniform(.7, 1.3), o=o: h + vague * k * math.sin(math.pi * min(1, .16 + .78 * u)), 14, rayon=r.uniform(*ray) * e, bout=bout, bas=lisere(J)))
     return lames(nom, t, L[0], L[1:], garde)
 def frise(t, n=0, graine=21):
     """De grandes boucles en volume, qui débordent des tempes et retombent sur le front."""
     f = lambda x, y, z: .0215 * lisse(y - ligne(x, z), 0, .012) * lisse(y, .080, .140)
-    return grappe('frise', t, f, graine, 138, .0124, lambda J: .0062 + .0098 * float(lisse(J[1], .100, .165)), .0085, (.034, .062), (.0058, .0124), 10., lambda z: .104 - .020 * lisse(-z, .02, .06) + .034 * lisse(z, -.045, -.015), lambda J: .088 + .038 * float(lisse(J[2], -.045, -.015)) + .022 * float(lisse(J[2], .030, .070)), .74)
+    return grappe('frise', t, f, graine, 176, .0110, lambda J: .0062 + .0098 * float(lisse(J[1], .100, .165)), .0100, (.046, .072), (.0064, .0100), 13., lambda z: .104 - .020 * lisse(-z, .02, .06) + .034 * lisse(z, -.045, -.015), lambda J: .088 + .038 * float(lisse(J[2], -.045, -.015)) + .022 * float(lisse(J[2], .030, .070)), .74, .16)
 def afro(t, n=0, graine=8):
     """Une boule ronde et pleine, faite de petites boucles serrées."""
     f = lambda x, y, z: .0300 * lisse(y - ligne(x, z), 0, .024) * lisse(y, .070, .150)
