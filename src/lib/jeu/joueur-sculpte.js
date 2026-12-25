@@ -47,7 +47,10 @@ vec3 relief( vec3 N, float h, float face ) { vec3 sx = dFdx( - vViewPosition ), 
 float creux( float d, float l ) { return exp( - d * d / ( l * l ) ); }
 float net( float d ) { float w = clamp( fwidth( d ) * 0.75, 1e-5, 0.008 ); return smoothstep( - w, w, d ); }
 float hash( vec3 p ) { return fract( sin( dot( p, vec3( 127.1, 311.7, 74.7 ) ) ) * 43758.5453 ); }
-float grain( vec3 p ) { vec3 i = floor( p ), f = fract( p ); f = f * f * ( 3.0 - 2.0 * f ); return mix( mix( mix( hash( i ), hash( i + vec3( 1, 0, 0 ) ), f.x ), mix( hash( i + vec3( 0, 1, 0 ) ), hash( i + vec3( 1, 1, 0 ) ), f.x ), f.y ), mix( mix( hash( i + vec3( 0, 0, 1 ) ), hash( i + vec3( 1, 0, 1 ) ), f.x ), mix( hash( i + vec3( 0, 1, 1 ) ), hash( i + vec3( 1, 1, 1 ) ), f.x ), f.y ), f.z ); }
+// (25/12) uPixel : ce qu'un pixel couvre à un mètre de la caméra (rendu/lumiere.js). Là où il fait plus d'un centimètre (le match vu de la télé), un
+// grain de peau ou un poil n'est plus qu'un hasard d'un pixel à l'autre : sa moyenne, sans ses huit tirages
+uniform float uPixel;
+float grain( vec3 p ) { if ( uPixel * vViewPosition.z > 0.0105 ) return 0.5; vec3 i = floor( p ), f = fract( p ); f = f * f * ( 3.0 - 2.0 * f ); return mix( mix( mix( hash( i ), hash( i + vec3( 1, 0, 0 ) ), f.x ), mix( hash( i + vec3( 0, 1, 0 ) ), hash( i + vec3( 1, 1, 0 ) ), f.x ), f.y ), mix( mix( hash( i + vec3( 0, 0, 1 ) ), hash( i + vec3( 1, 0, 1 ) ), f.x ), mix( hash( i + vec3( 0, 1, 1 ) ), hash( i + vec3( 1, 1, 1 ) ), f.x ), f.y ), f.z ); }
 // (24/12) la peau n'est plus lisse : des pores et un grain fin de près, des marbrures très douces, le sang aux joues et au nez, le front et le nez plus brillants
 float pores( vec3 q ) { float a = grain( q * 1150.0 ), b = grain( q * vec3( 620.0, 460.0, 620.0 ) + 7.0 ); return 0.6 * smoothstep( 0.42, 0.95, a ) + 0.4 * b; }
 vec3 marbre( vec3 q ) { float a = grain( q * 62.0 ) - 0.5, b = grain( q * 150.0 + 3.0 ) - 0.5; return 1.0 + a * vec3( 0.075, 0.150, 0.175 ) + b * vec3( 0.045, 0.080, 0.085 ); }
@@ -344,11 +347,11 @@ function matiere(genre, code, U, { rugueux, tete = false, base = false, double =
   if (douceur && !jeu) { m.sheen = douceur; m.sheenRoughness = 0.45; m.sheenColor = new THREE.Color(genre === 'peau' ? 0xffb8a0 : 0xffffff); }
   if (tete) m.defines = { ...m.defines, TETE: '' };
   if (jeu) m.defines = { ...m.defines, JEU: '' };
-  if (jeu) eclairer(m, LUMIERE[genre] ?? 'tissu'); // la lumière des stades (rendu/lumiere.js), comme les crampons et les têtes
+  if (jeu) eclairer(m, LUMIERE[genre] ?? 'tissu', { zone: genre === 'peau' ? (base ? 'tete' : 'corps') : base && genre === 'cheveux' ? 'poils' : genre }); // la lumière des stades (rendu/lumiere.js), comme les crampons et les têtes
   const avant = m.onBeforeCompile, cle = jeu ? m.customProgramCacheKey() : '';
   m.onBeforeCompile = (s, r) => {
     if (jeu) avant.call(m, s, r);
-    Object.assign(s.uniforms, U); s.uniforms.uStade = STADE; const types = Object.entries(U).map(([k, { value: v }]) => `uniform ${v?.isTexture || k === 'uNum' ? 'sampler2D' : v?.isColor || v?.isVector3 ? 'vec3' : v?.isVector4 ? 'vec4' : 'float'} ${k};`).join(' ');
+    Object.assign(s.uniforms, U); s.uniforms.uStade = STADE; s.uniforms.uPixel ??= { value: 0 }; const types = Object.entries(U).map(([k, { value: v }]) => `uniform ${v?.isTexture || k === 'uNum' ? 'sampler2D' : v?.isColor || v?.isVector3 ? 'vec3' : v?.isVector4 ? 'vec4' : 'float'} ${k};`).join(' ');
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 aOmbre; varying vec3 vPose, vNPose; varying float vOmbre, vCol;' + (base ? ' attribute vec4 aPart; attribute vec3 aRepos; varying vec4 vPart; varying vec3 vRepos; varying float vLid, vRire;' : '')).replace('#include <begin_vertex>', '#include <begin_vertex>\n\tvPose = position; vNPose = normal; ' + (base ? 'vPart = aPart; vRepos = aRepos; vLid = 0.0; vRire = 0.0; vOmbre = aPart.a;' : 'vOmbre = aOmbre.x; vCol = aOmbre.y;') + (!visage ? '' : genre === 'yeux' ? SUITE_YEUX + ' vLid = uVisB.z;' : genre === 'peau' ? SUITE_PEAU + ' vLid = max( aVis.w, 0.0 ) * uVisB.z;' : ''));
     // (24/12) l'endroit du tissu se lit sur sa normale, pas sur le triangle : une facette écrasée par la pose se retournait et faisait un point clair
     if (genre === 'maillot' || genre === 'short') s.fragmentShader = s.fragmentShader.replace('#include <normal_pars_fragment>', '#include <normal_pars_fragment>\nbool endroit() { float d = dot( normalize( vNormal ), normalize( vViewPosition ) ); return d > 0.12 || ( d > - 0.45 && gl_FrontFacing ); }').replace('#include <normal_fragment_begin>', THREE.ShaderChunk.normal_fragment_begin.replace('gl_FrontFacing', 'endroit()'));
@@ -366,7 +369,7 @@ function matiere(genre, code, U, { rugueux, tete = false, base = false, double =
     if (jeu && TIENT[genre]) s.fragmentShader = s.fragmentShader.replace('#include <opaque_fragment>', `{ vec3 pl = vec3( 0.30, 0.59, 0.11 ); float lm = dot( outgoingLight, pl ), ld = max( dot( diffuseColor.rgb, pl ), 0.001 ); outgoingLight = mix( outgoingLight, diffuseColor.rgb * lm / ld, ${TIENT[genre]} )${genre === 'peau' || genre === 'cheveux' ? '' : ' * ( 1.0 + 0.16 * smoothstep( 0.25, 0.60, ld ) ) * mix( vec3( 1.0 ), vec3( 1.10, 1.0, 0.78 ), uStade * smoothstep( 0.25, 0.03, ld ) )'}; }\n#include <opaque_fragment>`);
     if (genre === 'yeux') s.fragmentShader = s.fragmentShader.replace('#include <opaque_fragment>', '{ vec3 pl = vec3( 0.30, 0.59, 0.11 ); outgoingLight = mix( outgoingLight, diffuseColor.rgb * dot( outgoingLight, pl ) / max( dot( diffuseColor.rgb, pl ), 0.001 ), 0.85 ); }\n#include <opaque_fragment>');
   };
-  m.customProgramCacheKey = () => `bola-sculpte-v246:${genre}:${tete}:${base}:${visage ? 'v' : ''}${U.uVisage ? 'p' : ''}|${cle}`; return m;
+  m.customProgramCacheKey = () => `bola-sculpte-v247:${genre}:${tete}:${base}:${visage ? 'v' : ''}${U.uVisage ? 'p' : ''}|${cle}`; return m;
 }
 
 /** La distance au bord de l'encolure (m), positive sous le tissu : la même que dans les nuanceurs (LOGO, encolure). */
