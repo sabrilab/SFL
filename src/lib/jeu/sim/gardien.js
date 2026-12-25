@@ -151,11 +151,12 @@ export function pasGardien(m, k, src = null) {
     return;
   }
   // la balle qu'un corps vient de détourner vers son but : elle repart autrement, il la relit
-  if (b.garde == null && deviee(m, k, zb)) return;
+  const autre = pourUnAutre(m, k);
+  if (b.garde == null && !autre && deviee(m, k, zb)) return;
   k.charge = null; k.recul = null;
 
   // une balle libre qui vient sur lui : il la cueille
-  if (b.garde == null && b.possesseur == null && cueillir(m, k, zb)) return;
+  if (b.garde == null && b.possesseur == null && !autre && cueillir(m, k, zb)) return;
   if (!main && m.coin && m.coin.e !== k.e && b.garde == null && b.possesseur == null && sortirCentre(m, k, zb)) return;
 
   // la balle libre dans sa surface, s'il y arrive le premier : il sort
@@ -216,7 +217,7 @@ export function pasGardien(m, k, src = null) {
   // il ramasse une balle lente à ses pieds (dans sa surface)
   if (b.garde == null && dBut < TERRAIN.surface && b.p.y < 1.7) {
     const vr = hypot(b.v.x - k.v.x, b.v.z - k.v.z);
-    if (hypot(b.p.x - k.p.x, b.p.z - k.p.z) < 0.95 && vr < 7 && !(b.dernier === k.i && m.t - b.dernierT < 0.6)) ramasser(m, k);
+    if (hypot(b.p.x - k.p.x, b.p.z - k.p.z) < 0.95 && vr < 7 && !autre && !(pa && pa.e === k.e && pa !== k) && !(b.dernier === k.i && m.t - b.dernierT < 0.6)) ramasser(m, k);
   }
 }
 
@@ -225,6 +226,13 @@ export function pasGardien(m, k, src = null) {
  * contrôlait. Il reste près de sa ligne (`prof`), à `d` m de lui au moins, du côté où il est déjà s'il y a la place avant le poteau (`large`).
  */
 const LAISSE = { but: 5.5, prof: 0.9, d: 1.7, large: 1.2 };
+/** Une passe pour un des siens, qui est sur sa route avant lui : même forte et vers le but, ce n'est pas une balle détournée, et il ne se baisse pas dessus. Elle l'a dépassé : elle est à lui. */
+function pourUnAutre(m, k) {
+  const b = m.balle, o = b.recepteur != null && b.recepteur !== k.i ? m.joueurs[b.recepteur] : null, v = hypot(b.v.x, b.v.z);
+  if (!o || o.e !== k.e || o.absent || o.mode === 'sol' || v < 0.5 || b.p.y > 1.2) return false;
+  const ux = b.v.x / v, uz = b.v.z / v, dx = o.p.x - b.p.x, dz = o.p.z - b.p.z, l = dx * ux + dz * uz;
+  return l > 0 && Math.abs(dz * ux - dx * uz) < 0.9 && l < (k.p.x - b.p.x) * ux + (k.p.z - b.p.z) * uz + 0.3;
+}
 function aCote(k, o, x, z) {
   const dz = z - o.p.z, w = Math.sqrt(Math.max(0, LAISSE.d * LAISSE.d - dz * dz));
   if (Math.abs(x - o.p.x) >= w) return x;

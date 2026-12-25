@@ -122,12 +122,13 @@ export function pasFilme(m, j) {
 }
 
 /** Personne ne passe devant l'objectif tant que la télé en filme un autre. */
-export function laisserVoir(m, j) { const C = m.coupe; if (C && C.j !== j.i) ecarter(j, C.cx, C.cz, m.joueurs[C.j].p); }
+export function laisserVoir(m, j) { const C = m.coupe; if (C && C.j !== j.i) ecarter(j, C.cx, C.cz, m.joueurs[C.j].p, m.arret?.tireur === j.i); }
 /**
  * Il contourne le couloir qui va de la caméra (cx, cz) à ce qu'elle montre (q), 1,1 m de part et d'autre, ou attend au bord ; s'il y est, il
- * en sort. Sur son intention, déjà choisie.
+ * en sort. Sur son intention, déjà choisie. (25/12) tour : il est pressé (le tireur d'un corner), il n'attend pas la fin du plan au bord : il longe
+ * le couloir et en fait le tour par le bout le plus proche, derrière l'objectif ou derrière celui qu'il montre.
  */
-export function ecarter(j, cx, cz, q) {
+export function ecarter(j, cx, cz, q, tour = false) {
   const it = j.int, dx = q.x - cx, dz = q.z - cz, D = hypot(dx, dz) || 1, ux = dx / D, uz = dz / D;
   const rx = j.p.x - cx, rz = j.p.z - cz, u = rx * ux + rz * uz, s = rx * uz - rz * ux, c = s >= 0 ? 1 : -1;
   if (u < -0.5 || u > D + 0.4) return;
@@ -136,7 +137,9 @@ export function ecarter(j, cx, cz, q) {
   // (ce qu'il veut, en travers : vers le couloir, de moins en moins en approchant ; dedans, vers le bord)
   const a = it.allure ?? 0, vx = (it.dx ?? 0) * a, vz = (it.dz ?? 0) * a, vers = c * (vx * uz - vz * ux), min = bord < 0 ? clamp(0.18 - bord, 0.18, 0.6) : -bord / 0.6;
   if (vers >= min) return;
-  const k = (min - vers) * c, nx = vx + k * uz, nz = vz - k * ux, l = hypot(nx, nz);
+  const k = (min - vers) * c; let nx = vx + k * uz, nz = vz - k * ux;
+  if (tour && a > 0.3) { const s1 = u + 0.5 < D + 0.4 - u ? -1 : 1, le = nx * ux + nz * uz, veut = 0.8 * Math.min(a, 1) * s1; if (le * s1 < veut * s1) { nx += (veut - le) * ux; nz += (veut - le) * uz; } }
+  const l = hypot(nx, nz);
   it.sprint = 0; it.allure = Math.min(1, l);
   if (l > 1e-4) { it.dx = nx / l; it.dz = nz / l; }
 }
