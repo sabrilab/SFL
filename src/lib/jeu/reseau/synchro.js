@@ -26,8 +26,9 @@
 //   · les tours sont RÉPÉTÉS tant que l'autre ne les a pas confirmés (a : le dernier reçu sans trou) : un paquet perdu ne
 //     coûte qu'une image, et une coupure du relais ne bloque plus le match pour de bon. Un tour répété ne dit que ce qui
 //     change du précédent (dix tours tiennent dans un paquet) ;
-//   · par le RELAIS, un envoi toutes les trois images : ses messages comptent double (un envoyé, un reçu), et au-delà de
-//     cent par seconde (offre gratuite) il coupe la connexion ; à une image, un match en faisait 240.
+//   · par le RELAIS, un envoi toutes les deux images : Supabase compte un message envoyé et un par appareil qui le reçoit,
+//     un match en faisait 240 par seconde, il en fait 120 (notre offre en accepte 500 pour tout le projet). Toutes les trois
+//     images, le doigt répondait 15 ms plus tard ; à chaque image, 15 ms plus tôt, mais deux matchs en rempliraient l'offre.
 // Un appareil qui a encore l'ancienne page ne met pas « a » dans ses messages : on lui parle comme avant, retard fixe.
 //
 // Sans three ni DOM : le banc (tools/bola27/essais/en-ligne.ts) fait jouer deux mondes l'un contre l'autre.
@@ -230,7 +231,7 @@ export function creerSynchro({ moi, retard = 4, envoyer = () => {}, liaison = ()
     }
     sortant = [];
     const relais = liaison() === 'relais';
-    if (relais && t - envoiA < 45) return;
+    if (relais && t - envoiA < 28) return;
     envoiA = t;
     const e = ecarts.lire(t), b = besoins.lire(t);
     if (e.length) o.e = Math.round(e[0] * 100) / 100;
@@ -285,10 +286,10 @@ export function creerSynchro({ moi, retard = 4, envoyer = () => {}, liaison = ()
 
 /**
  * Le retard de départ (en tours de 1/60 s) pour un aller-retour mesuré : la moitié de l'aller-retour, plus une marge pour les
- * à-coups du réseau, entre 3 tours (50 ms, même Wi-Fi) et 15 (250 ms). Par le relais, trois tours de plus : les envois y sont
+ * à-coups du réseau, entre 3 tours (50 ms, même Wi-Fi) et 15 (250 ms). Par le relais, deux tours de plus : les envois y sont
  * groupés. Ensuite, chaque appareil règle le sien (25/12).
  */
 export function retardPour(rtt, direct = true) {
   if (!(rtt >= 0)) return 8;
-  return Math.max(3, Math.min(15, Math.ceil((rtt / 2 + 35) / TOUR) + (direct ? 0 : 3)));
+  return Math.max(3, Math.min(15, Math.ceil((rtt / 2 + 35) / TOUR) + (direct ? 0 : 2)));
 }
