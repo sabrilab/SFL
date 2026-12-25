@@ -112,6 +112,7 @@ export async function creerFigurants({ scene, qualite = "jeuTel", reduit = false
       couleurs: { peau: PEAUX[peau], haut, bas, chaussure, semelle: r() < 0.7 ? 0xf1f0ec : 0xa9825a, poil: age > 0.9 ? POILS[5] : POILS[Math.floor(r() * (peau > 2 ? 2 : 5))] } };
   });
   const F = await creerFoule(gens), groupe = new THREE.Group(); groupe.name = "st_gradins_figurants"; groupe.add(F.groupe); scene.add(groupe);
+  { const suite = scene.onBeforeRender; scene.onBeforeRender = function (...a) { suite.apply(this, a); if (groupe.visible) F.voir(a[0], a[2]); }; } // (25/12 : la foule se règle sur la caméra qui dessine)
   const taches = creerTaches(scene, gens.length); groupe.add(taches.im);
 
   const tous = F.gens.map((g, i) => {
