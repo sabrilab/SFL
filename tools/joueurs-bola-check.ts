@@ -30,6 +30,17 @@ assert.equal(trouve("Moh")[0]?.[1], false);
 assert.deepEqual(trouve("Fabio"), [["fabiod", true]]);
 // Le pseudo aide à trouver, pas à être sûr.
 assert.deepEqual(trouve("abominable"), [["@abominable", false]]);
+// Un prénom composé : reconnu entier, et par son premier mot quand l'un des deux n'écrit que lui.
+assert.deepEqual(trouve("Mohamed Ali"), [["mohamedali", true]]);
+assert.deepEqual(trouve("Mohamed"), [["mohamedali", true]]);
+assert.deepEqual(trouve("Mohamed Ali", "B"), [["mohamedali", true]]);
+const seul = (jb: JoueurBola, prenom: string, nom = "") => rapprocher([jb], prenom, nom).map((x) => x.sur);
+assert.deepEqual(seul(j("Jean", "jean"), "Jean-Marc"), [true]);
+assert.deepEqual(seul(j("Mohamed", "mo", { prenom: "Mohamed", nom: "Diallo" }), "Mohamed Ali"), [false]);
+assert.deepEqual(seul(j("Mohamed", "mo", { prenom: "Mohamed", nom: "Diallo" }), "Mohamed Ali", "Diallo"), [true]);
+// L'initiale d'un côté, le nom entier de l'autre.
+assert.deepEqual(seul(j("Fabio D", "fabiod"), "Fabio", "Durand"), [true]);
+assert.deepEqual(seul(j("Fabio D", "fabiod"), "Fabio", "Martin"), [false]);
 // Rien à rapprocher.
 for (const p of ["", "I", "Kevin"]) assert.deepEqual(trouve(p), [], p);
 // Au plus quatre.

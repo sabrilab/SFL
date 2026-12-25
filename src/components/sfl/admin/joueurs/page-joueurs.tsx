@@ -218,6 +218,7 @@ export function PageJoueurs() {
         joueur={ficheBola ? (joueursBola?.find((j) => j.id === ficheBola) ?? null) : null}
         vu={ficheBola ? vus.get((joueursBola?.find((j) => j.id === ficheBola)?.name ?? "").toLowerCase()) : undefined}
         onOpenChange={(o) => !o && setFicheBola(null)}
+        onFini={(id) => setFicheBola((c) => (c === id ? null : c))}
         onChange={() => void Promise.all([relire(), bola.relire()])}
       />
       <FicheJoueur

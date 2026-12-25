@@ -83,23 +83,29 @@ export function NouveauCompte({
   const [prenom, setPrenom] = useState("");
   const [nom, setNom] = useState("");
   const [poste, setPoste] = useState<FamillePoste | null>(null);
-  // Celui de « Déjà sur Bola » que l'admin a touché, ou « autre » : un homonyme.
-  const [choix, setChoix] = useState<JoueurBola["id"] | "autre" | null>(null);
+  // Celui de « Déjà sur Bola » que l'admin a touché.
+  const [choix, setChoix] = useState<JoueurBola["id"] | null>(null);
+  // Les homonymes écartés par « Quelqu'un d'autre » : un autre homonyme redemande de trancher.
+  const [ecartes, setEcartes] = useState<string[]>([]);
+  // Celui qu'on fait entrer : son nom est dans l'effectif avant la réponse du serveur, il quitte donc la liste.
+  // Gardé tant que ce n'est pas fait, pour qu'un nouvel essai reprenne le même, et jamais un second compte.
+  const [entrant, setEntrant] = useState<JoueurBola | null>(null);
   const [occupe, setOccupe] = useState(false);
   const [erreur, setErreur] = useState<string | null>(null);
   const [pret, setPret] = useState<Pret | null>(null);
   const [copie, setCopie] = useState(false);
 
   // Hors de l'effectif du moment : un joueur qu'on vient de faire entrer n'est plus à proposer.
-  const horsSfl = useMemo(() => (bola.joueurs ?? []).filter((x) => !rosterHasName(saison, x.name)), [bola.joueurs, saison]);
+  const horsSfl = useMemo(() => {
+    const l = (bola.joueurs ?? []).filter((x) => !rosterHasName(saison, x.name) && x.id !== entrant?.id);
+    return entrant ? [entrant, ...l] : l;
+  }, [bola.joueurs, saison, entrant]);
   const proches = useMemo(() => rapprocher(horsSfl, prenom, nom), [horsSfl, prenom, nom]);
   // La frappe a changé : un choix qui n'est plus proposé ne vaut plus.
   const lui = proches.find((x) => x.joueur.id === choix)?.joueur ?? null;
   const homonyme = proches.some((x) => x.sur);
-  const aTrancher = homonyme && !lui && choix !== "autre";
-  // Jamais lus : on ne sait pas s'il a déjà un compte, et l'effectif qui prendrait le nom d'un joueur Bola lui
-  // ouvrirait la SFL. Rien ne se crée avant ; une lecture ratée se dit, et se relance.
-  const pasLus = bola.joueurs === null;
+  const aTrancher = !lui && proches.some((x) => x.sur && !ecartes.includes(x.joueur.id));
+  const autre = homonyme && !lui && !aTrancher;
 
   // Les noms déjà portés : l'effectif, tous les comptes (un ancien membre
   // garde le sien) et les joueurs Bola.
@@ -113,7 +119,9 @@ export function NouveauCompte({
   const nomFinal = lui ? lui.name : nouveau;
   // « Quelqu'un d'autre », sans son nom : il porterait celui du joueur Bola, et prendrait son compte.
   const sansNom = !lui && horsSfl.some((x) => x.name.trim().toLowerCase() === nouveau.trim().toLowerCase());
-  const pretACreer = !!nomFinal && !!poste && !occupe && !aTrancher && !sansNom && !pasLus;
+  // Pas à jour : on ne sait pas s'il a déjà un compte, et l'effectif qui prendrait le nom d'un joueur Bola lui
+  // ouvrirait la SFL. Rien ne se crée avant ; une lecture ratée se dit, et se relance.
+  const pretACreer = !!nomFinal && !!poste && !occupe && !aTrancher && !sansNom && (!!entrant || bola.aJour);
 
   function choisir(j: JoueurBola) {
     haptique.choix();
@@ -133,6 +141,8 @@ export function NouveauCompte({
         setNom("");
         setPoste(null);
         setChoix(null);
+        setEcartes([]);
+        setEntrant(null);
         setErreur(null);
         setPret(null);
         setCopie(false);
@@ -148,6 +158,7 @@ export function NouveauCompte({
     if (lui) {
       // Le poste exact de sa fiche (AD, MDC…) tant que l'admin n'a pas changé de famille.
       const code = lui.poste && famillePoste(lui.poste) === poste ? lui.poste : CODE_DE_FAMILLE[poste];
+      setEntrant(lui);
       const raison = await faireEntrer(lui, code, faire);
       if (raison) {
         haptique.refus();
@@ -284,10 +295,10 @@ export function NouveauCompte({
     >
       <div className={cn(SURFACE, "divide-y divide-border/60 overflow-hidden")}>
         <Champ libelle="Prénom">
-          <input value={prenom} onChange={(e) => setPrenom(e.target.value)} autoComplete="off" autoCapitalize="words" enterKeyHint="next" className={SAISIE} />
+          <input value={prenom} onChange={(e) => (setPrenom(e.target.value), setEntrant(null))} autoComplete="off" autoCapitalize="words" enterKeyHint="next" className={SAISIE} />
         </Champ>
         <Champ libelle="Nom">
-          <input value={nom} onChange={(e) => setNom(e.target.value)} autoComplete="off" autoCapitalize="words" enterKeyHint="done" className={SAISIE} />
+          <input value={nom} onChange={(e) => (setNom(e.target.value), setEntrant(null))} autoComplete="off" autoCapitalize="words" enterKeyHint="done" className={SAISIE} />
         </Champ>
         {nomFinal && (
           <div className="flex min-h-12 items-center gap-3 px-4">
@@ -318,11 +329,12 @@ export function NouveauCompte({
               }
               titre="Quelqu'un d'autre"
               sous={sansNom ? "Ajoute son nom" : `Nouveau compte · ${nouveau}`}
-              choisie={!lui && choix === "autre"}
-              chevron={<Marque oui={!lui && choix === "autre"} />}
+              choisie={autre}
+              chevron={<Marque oui={autre} />}
               onClick={() => {
                 haptique.choix();
-                setChoix("autre");
+                setChoix(null);
+                setEcartes(proches.filter((x) => x.sur).map((x) => x.joueur.id));
               }}
             />
           )}

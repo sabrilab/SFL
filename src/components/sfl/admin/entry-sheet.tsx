@@ -7,7 +7,8 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { RechercheJoueur } from "@/components/sfl/admin/recherche-joueur";
 import { Ligne, Liste, Tete } from "@/components/sfl/admin/ui-admin";
-import { ligneJoueurBola, nomComplet, rapprocher, type JoueurBola } from "@/lib/sfl/joueurs-bola";
+import type { JoueursBola } from "@/components/sfl/admin/joueurs/donnees";
+import { ligneJoueurBola, nomComplet, rapprocher } from "@/lib/sfl/joueurs-bola";
 import { chercherJoueurs } from "@/lib/sfl/recherche-joueur";
 import {
   Select,
@@ -514,14 +515,15 @@ export function NewPlayerSheet({
   open: boolean;
   onOpenChange: (open: boolean) => void;
   exists: (name: string) => boolean;
-  joueursBola: readonly JoueurBola[];
+  joueursBola: JoueursBola;
   onCreate: (name: string) => void;
 }) {
   const [name, setName] = useState("");
   const trimmed = name.trim();
   const taken = trimmed !== "" && exists(trimmed);
-  const valid = trimmed !== "" && !taken;
-  const proches = rapprocher(joueursBola, trimmed).filter((x) => !exists(x.joueur.name));
+  // Rien ne se crée tant que les joueurs Bola ne sont pas lus (nouveau-compte.tsx, même règle).
+  const valid = trimmed !== "" && !taken && joueursBola.aJour;
+  const proches = rapprocher(joueursBola.joueurs ?? [], trimmed).filter((x) => !exists(x.joueur.name));
 
   function submit() {
     if (!valid) return;
@@ -565,6 +567,14 @@ export function NewPlayerSheet({
                 />
               ))}
             </Liste>
+          )}
+          {joueursBola.echec && (
+            <div className="flex items-center justify-between gap-3">
+              <p className="text-corps font-medium">Les comptes Bola n&apos;ont pas pu être lus.</p>
+              <Button size="sm" variant="outline" onClick={() => void joueursBola.relire()}>
+                Réessayer
+              </Button>
+            </div>
           )}
           <Button variant="vert" disabled={!valid} onClick={submit} className="font-semibold">
             Créer la fiche

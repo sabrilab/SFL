@@ -47,14 +47,16 @@ function useJourneesJouees(nom: string | null): number {
 /**
  * Sa première journée est-elle offerte (Bola, 07/12) ? À dire là où il demande à jouer et sur Bola Plus
  * (Bola, 25/12). Un joueur Bola, ou un joueur de la SFL sans aucune journée jouée, une fois la saison
- * arrivée : avant elle, tout le monde aurait l'air de n'avoir jamais joué. Pas les admins, jamais bloqués.
+ * arrivée : avant elle, le téléphone n'a que la saison livrée avec le code (sans numéro ni archives), et tout le
+ * monde aurait l'air de n'avoir jamais joué. Pas les admins, jamais bloqués.
  */
 export function useJourneeOfferte(): boolean {
   const nom = useSession()?.name ?? null;
   const hors = useHorsSflEtat();
   const { saison } = useSeason();
   const jouees = useJourneesJouees(nom);
-  return !!nom && !isAdmin(nom) && jouees === 0 && (hors === true || (hors === false && saison.entries.length > 0));
+  const arrivee = saison.numero != null || (saison.archives?.length ?? 0) > 0;
+  return !!nom && !isAdmin(nom) && jouees === 0 && hors !== null && arrivee;
 }
 
 /**

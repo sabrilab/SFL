@@ -1948,7 +1948,7 @@ export default function MapPage() {
             `data-traverse` (comme la colonne des boutons), elles laissent la
             molette, le pincement et le glisser de la souris au plan, sur
             ordinateur (map/gestes-ordinateur.ts). */}
-        <div data-traverse className={cn("absolute inset-x-0 z-[510] flex flex-col items-center gap-3", !replie && !enContrats && "map-bas")} style={{ bottom: bas }}>
+        <div data-traverse className="map-bas absolute inset-x-0 z-[510] flex flex-col items-center gap-3" style={{ bottom: bas }}>
           <InvitationsEquipe invitations={invitationsEquipe} moi={moi} />
           <Invitations invitations={invitations} onOuvrir={(p) => choisirSticker(`m${p.id}`)} />
           <div data-traverse className="flex w-full items-center justify-between gap-2 px-4">

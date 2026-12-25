@@ -61,6 +61,8 @@ export interface JoueursBola {
   joueurs: JoueurBola[] | null;
   /** La dernière lecture a échoué. */
   echec: boolean;
+  /** Une liste lue jusqu'au bout, et à jour : rien ne se crée sans elle. */
+  aJour: boolean;
   relire: () => Promise<void>;
 }
 
@@ -70,7 +72,9 @@ export function useJoueursBola(): JoueursBola {
   const partage = !!(session?.server && session.admin);
   const [joueurs, setJoueurs] = useState<JoueurBola[] | null>(null);
   const [echec, setEchec] = useState(false);
+  const [enCours, setEnCours] = useState(0);
   const relire = useCallback(async () => {
+    setEnCours((n) => n + 1);
     try {
       const { ok, json } = await appelAdmin("/api/comptes/joueurs-bola");
       if (!ok || !Array.isArray(json.joueurs)) throw new Error("illisible");
@@ -79,13 +83,15 @@ export function useJoueursBola(): JoueursBola {
     } catch {
       setEchec(true);
     }
+    setEnCours((n) => n - 1);
   }, []);
   useEffect(() => {
     if (!partage) return;
     void Promise.resolve().then(relire);
   }, [partage, relire]);
   // Un admin sans session serveur ne peut rien lire : autant le dire que d'attendre.
-  return { joueurs, echec: echec || !partage, relire };
+  const rate = echec || !partage;
+  return { joueurs, echec: rate, aJour: joueurs !== null && !rate && enCours === 0, relire };
 }
 
 /**
@@ -98,8 +104,9 @@ export async function faireEntrer(joueur: JoueurBola, poste: string, faire: (f: 
   const fait = faire((s) => (rosterHasName(s, name) ? s : addRoster(s, { ...newRosterPlayer(name), poste })), `Nouveau joueur — ${name}`);
   if (!fait) return "L'effectif n'a pas pu être écrit.";
   try {
-    const { json } = await appelAdmin("/api/comptes/creer", { name, lier: true });
-    return typeof json.error === "string" ? json.error : null;
+    const { ok, json } = await appelAdmin("/api/comptes/creer", { name, lier: true });
+    if (typeof json.error === "string") return json.error;
+    return ok ? null : "Serveur injoignable.";
   } catch {
     return "Serveur injoignable.";
   }

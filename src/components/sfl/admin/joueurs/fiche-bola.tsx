@@ -34,17 +34,20 @@ export function FicheBola({
   joueur,
   vu,
   onOpenChange,
+  onFini,
   onChange,
 }: {
   /** Le joueur Bola ouvert ; null ferme la feuille. */
   joueur: JoueurBola | null;
   vu?: string;
   onOpenChange: (o: boolean) => void;
+  /** C'est fait pour ce joueur : sa fiche se ferme, pas celle qu'on a ouverte entre-temps. */
+  onFini: (id: string) => void;
   /** Il est entré dans la SFL, ou son compte est parti : relire. */
   onChange: () => void;
 }) {
   const { faire } = useSaisieAdmin();
-  const [occupe, setOccupe] = useState(false);
+  const [enCours, setEnCours] = useState<string | null>(null);
   const [erreur, setErreur] = useState<string | null>(null);
   const [confirmation, setConfirmation] = useState<Confirmation | null>(null);
   // La feuille garde son dernier joueur le temps de se refermer.
@@ -56,14 +59,15 @@ export function FicheBola({
   const j = joueur ?? dernier;
   if (!j) return null;
   const nom = nomComplet(j);
+  const occupe = enCours === j.id;
   const maintenant = new Date();
 
   async function entrer() {
     if (!j) return;
-    setOccupe(true);
+    setEnCours(j.id);
     setErreur(null);
     const raison = await faireEntrer(j, j.poste ?? "—", faire);
-    setOccupe(false);
+    setEnCours((c) => (c === j.id ? null : c));
     onChange();
     // Son nom dans l'effectif le sort de la liste, et la feuille se ferme : ce qui n'a pas marché se dit par-dessus.
     if (raison) {
@@ -73,12 +77,12 @@ export function FicheBola({
       haptique.sceau();
       toast.success(`${nom} est dans la SFL.`);
     }
-    onOpenChange(false);
+    onFini(j.id);
   }
 
   async function supprimer() {
     if (!j) return;
-    setOccupe(true);
+    setEnCours(j.id);
     setErreur(null);
     try {
       const { json } = await appelAdmin("/api/comptes/supprimer", { ids: [j.id] });
@@ -88,12 +92,12 @@ export function FicheBola({
       } else {
         toast.success("Compte supprimé.");
         onChange();
-        onOpenChange(false);
+        onFini(j.id);
       }
     } catch {
       setErreur("Serveur injoignable.");
     }
-    setOccupe(false);
+    setEnCours((c) => (c === j.id ? null : c));
   }
 
   return (

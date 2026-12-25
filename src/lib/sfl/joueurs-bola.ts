@@ -66,23 +66,32 @@ export interface Rapproche {
   sur: boolean;
 }
 
+/** Un mot du nom : le même, ou l'un est l'initiale (ou le début) de l'autre. */
+const memeNom = (a: string, b: string) => a.startsWith(b) || b.startsWith(a) || memeMot(a, b);
+
 /**
  * Les joueurs Bola qui ressemblent à ce que l'admin tape, les plus sûrs
  * d'abord. Le nom peut manquer, tenir en une initiale, ou être tapé dans la
- * case du prénom (« Ilhiane Z »).
+ * case du prénom (« Ilhiane Z »). Un prénom composé se reconnaît à son premier
+ * mot (« Mohamed Ali » et « Mohamed »).
  */
 export function rapprocher(joueurs: readonly JoueurBola[], prenom: string, nom = "", max = 4): Rapproche[] {
   const p = mots(prenom);
-  const n = mots(nom);
   if (p.join("").length < 2) return [];
+  // Le nom : sa case, sinon ce qui suit le premier mot du prénom.
+  const n = mots(nom).length ? mots(nom) : p.slice(1);
   const trouves: { r: Rapproche; rang: number; i: number }[] = [];
   joueurs.forEach((joueur, i) => {
     const cles = clesJoueurBola(joueur);
     // Le pseudo n'est pas un prénom : il aide à trouver, pas à être sûr.
     const siens = [...mots(joueur.name), ...mots(joueur.affiche), ...mots(joueur.prenom), ...mots(joueur.nom)];
-    const [premier, ...suite] = [...p, ...n];
-    const sur = siens.some((w) => memeMot(premier, w)) && suite.every((t) => siens.some((w) => w.startsWith(t) || memeMot(t, w)));
-    const rang = rangTolerant(cles, p.join(" "));
+    const prenoms = siens.filter((w) => memeMot(p[0], w));
+    const autres = siens.filter((w) => !prenoms.includes(w));
+    // Sûr : le même prénom, et son nom, s'il en a un de connu, ne dit pas le contraire.
+    const sur = prenoms.length > 0 && (autres.length === 0 || n.every((t) => autres.some((w) => memeNom(t, w)) || prenoms.some((w) => memeMot(t, w))));
+    // Tous les mots tapés, sinon le premier seul, après les autres.
+    const seul = rangTolerant(cles, p[0]);
+    const rang = rangTolerant(cles, p.join(" ")) ?? (p.length > 1 && seul != null ? seul + 10 : null);
     if (sur || rang != null) trouves.push({ r: { joueur, sur }, rang: sur ? -1 : (rang ?? 99), i });
   });
   return trouves

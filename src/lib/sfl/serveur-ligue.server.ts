@@ -22,7 +22,7 @@ import { lireMotDePasseAChanger } from "@/lib/server/mot-de-passe-a-changer";
 import { ACCOUNTS } from "@/lib/sfl/auth/accounts";
 import type { JoueurBola } from "@/lib/sfl/joueurs-bola";
 import { username } from "@/lib/sfl/usernames";
-import { lireEffectifServeur } from "./saison-serveur.server";
+import { lireEffectifServeur, toutesLesLignes } from "./saison-serveur.server";
 
 const SUPABASE_URL =
   process.env.SUPABASE_URL ??
@@ -132,28 +132,22 @@ export async function dejaPris(sb: SupabaseClient, sauf?: string) {
   return { pseudos, noms };
 }
 
-const cleNom = (s: string) => s.trim().toLowerCase();
-
 /**
  * Les joueurs Bola : venus seuls, par un parrain ou par un lien d'équipe
- * (parrainages), absents de l'effectif (sans tenir compte de la casse, comme
- * joueur_sfl en base). Un compte pas fini (Google, Apple) n'en est pas un.
+ * (parrainages), absents de l'effectif au nom exact, comme joueur_sfl en base :
+ * à la casse près, la base ne leur ouvre pas la SFL.
  */
 async function profilsBola(sb: SupabaseClient): Promise<{ profils: ProfilBola[]; parrains: Map<string, string>; noms: Map<string, string> }> {
-  const { data: filleuls, error } = await sb.from("parrainages").select("filleul, parrain");
-  if (error) throw error;
-  const venus = (filleuls ?? []) as { filleul: string; parrain: string | null }[];
+  const venus = await toutesLesLignes<{ filleul: string; parrain: string | null }>(sb, "parrainages", "filleul, parrain", ["filleul"]);
   const vide = { profils: [], parrains: new Map<string, string>(), noms: new Map<string, string>() };
   if (venus.length === 0) return vide;
   // Une base pas encore migrée (aperçus) n'a pas toutes ces colonnes.
-  let lu = await sb.from("profiles").select("id, name, username, nom_affiche, created_at, pseudo_a_choisir, compte");
-  if (lu.error) lu = (await sb.from("profiles").select("id, name, username, created_at")) as typeof lu;
-  if (lu.error) throw lu.error;
-  const profils = (lu.data ?? []) as unknown as ProfilBola[];
-  const roster = new Set(((await lireEffectifServeur(sb)) ?? []).map((r) => cleNom(r.name)));
+  const lire = (colonnes: string) => toutesLesLignes<ProfilBola>(sb, "profiles", colonnes, ["id"]);
+  const profils = await lire("id, name, username, nom_affiche, created_at, pseudo_a_choisir, compte").catch(() => lire("id, name, username, created_at"));
+  const roster = new Set(((await lireEffectifServeur(sb)) ?? []).map((r) => r.name));
   const ids = new Set(venus.map((v) => v.filleul));
   return {
-    profils: profils.filter((p) => ids.has(p.id) && !roster.has(cleNom(p.name))),
+    profils: profils.filter((p) => ids.has(p.id) && !roster.has(p.name)),
     parrains: new Map(venus.flatMap((v) => (v.parrain ? [[v.filleul, v.parrain] as const] : []))),
     noms: new Map(profils.map((p) => [p.id, p.nom_affiche || p.name])),
   };
@@ -183,14 +177,17 @@ export async function nomsJoueursBola(sb: SupabaseClient): Promise<Map<string, s
   return noms;
 }
 
-/** Les joueurs Bola avec de quoi les reconnaître (Admin → Joueurs), les derniers inscrits d'abord. */
+/**
+ * Les joueurs Bola avec de quoi les reconnaître (Admin → Joueurs), les derniers inscrits d'abord. Un compte
+ * pas fini (Google, Apple, sans pseudo) n'y est pas.
+ */
 export async function listeJoueursBola(sb: SupabaseClient): Promise<JoueurBola[]> {
   const { profils, parrains, noms } = await profilsBola(sb);
   const finis = profils.filter((p) => !p.pseudo_a_choisir);
   if (finis.length === 0) return [];
-  // La fiche (prénom, nom, poste) aide à le reconnaître : illisible, la liste reste.
-  const { data } = await sb.from("fiches").select("player_id, prenom, nom, poste").in("player_id", finis.map((p) => p.id));
-  const fiches = new Map(((data ?? []) as { player_id: string; prenom: string | null; nom: string | null; poste: string | null }[]).map((f) => [f.player_id, f]));
+  // La fiche (prénom, nom, poste) sert à le reconnaître : illisible, la liste entière est ratée, et se relit.
+  const lues = await toutesLesLignes<{ player_id: string; prenom: string | null; nom: string | null; poste: string | null }>(sb, "fiches", "player_id, prenom, nom, poste", ["player_id"]);
+  const fiches = new Map(lues.map((f) => [f.player_id, f]));
   return finis
     .map((p) => {
       const f = fiches.get(p.id);
