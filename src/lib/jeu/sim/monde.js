@@ -933,6 +933,27 @@ function revenir(m, j) {
   calmer(it, 3.2 + 1.4 * clamp(t, 0, 1) + 1.4 * clamp(t - 1.3, 0, 1));
 }
 
+/**
+ * (25/12, des matchs joués au pouce) Le gardien d'en face a la balle dans les mains : celui qu'on tient le laisse relancer. Le pouce pousse presque
+ * toujours vers la balle, et il venait se coller à lui, poitrine contre poitrine, jusqu'à la relance. Le stick l'en approche encore, de moins en
+ * moins vite, jamais à moins de pres (m) ; plus près, il recule devant lui (à v m/s au plus), sans lui tourner le dos. S'éloigner reste libre.
+ */
+const RELANCE = { pres: 1.9, freine: 5, v: 2.6, sur: 0.5 };
+function laisserRelancer(m, j) {
+  const k = m.joueurs[m.balle.garde], it = j.int, K = RELANCE; let ux = j.p.x - k.p.x, uz = j.p.z - k.p.z; const d = hypot(ux, uz);
+  if (k.e === j.e || d < 1e-3 || d > K.pres + 5) return;
+  ux /= d; uz /= d;
+  // (entre lui et sa ligne de but, il ne recule pas dans les filets : il en sort, vers le terrain)
+  if (d < K.pres && (j.p.z - k.p.z) * Math.sign(k.p.z) > 0) { uz -= 0.8 * Math.sign(k.p.z); const l = hypot(ux, uz) || 1; ux /= l; uz /= l; }
+  const V = (it.allure ?? 0) * CORPS.vTrot + (it.sprint ?? 0) * (CORPS.vSprint - CORPS.vTrot), vx = (it.dx ?? 0) * V, vz = (it.dz ?? 0) * V;
+  // (m/s, vers lui ; et s'il avance pour lancer, autant de moins)
+  const vers = -(vx * ux + vz * uz), max = (d > K.pres ? Math.sqrt(2 * K.freine * (d - K.pres)) : -K.v * clamp((K.pres - d) / K.sur, 0, 1)) - Math.max(0, k.v.x * ux + k.v.z * uz);
+  if (vers <= max) return;
+  const nx = vx + ux * (vers - max), nz = vz + uz * (vers - max), n = hypot(nx, nz);
+  it.sprint = 0; it.allure = Math.min(1, n / CORPS.vTrot); if (n > 1e-4) { it.dx = nx / n; it.dz = nz / n; }
+  it.regard = m.balle.p; it.contenir = d < K.pres + 1.2;
+}
+
 /** La balle revient dans les gants du gardien, d'un coup : la vue coupe à cet instant-là, ou regarde ailleurs (match.js). */
 function rendre(m, H, k) { donnerAuGardien(m, k); k.tenue = { cle: 'poitrine', x: 0, y: 0, z: 0, t: 1 }; H.rendue = true; }
 
@@ -1338,6 +1359,7 @@ function avancerMonde(m, entrees) {
           aller(j, j.int, b.p.x + b.v.x * t, b.p.z + b.v.z * t, 7); j.int.regard = b.p; j.int.cherche = true; j.vaT = m.t;
         }
       }
+      if (b.garde != null) laisserRelancer(m, j);
       j.aide = m.aides[e];
     } else { if (m.duel) pasIADuel(m, j); else pasIA(m, j); j.aide = 0; if (b.garde != null) revenir(m, j); else perceeIA(m, j); if (m.balle.possesseur === j.i && m.terrain !== 'rue') longerLigne(j); }
   }

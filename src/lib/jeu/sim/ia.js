@@ -316,6 +316,7 @@ export function pasIA(m, j) {
   it.contenir = tientGarde(m, j, it.contenir || recule, it.vaBalle, recule) || (recule && it.vaBalle);
   const vx = it.dx, vz = it.dz;
   ecarterCoequipiers(m, j, it);
+  longer(m, j, it);
   croiser(m, j, it);
   if (it.vaBalle) dessous(m, j, it); else { contourner(m, j, it); devier(m, j, it, vx, vz); if (it.contenir) tientGarde(m, j, true, false, true); }
   // (bola-app#26, lot 2) une balle aérienne qui arrive à sa portée : reprise de volée ou de la tête, ou dégagement
@@ -1389,22 +1390,59 @@ export function contourner(m, j, it) {
     const rx = o.p.x - j.p.x, rz = o.p.z - j.p.z, d = hypot(rx, rz);
     if (d > r0 || d < 1e-6) continue;
     const devant = (rx * it.dx + rz * it.dz) / d;
-    const w = clamp((devant - 0.25) / 0.35, 0, 1) * clamp((r0 - d) / 0.4, 0, 1);
-    if (w > bw) { bw = w; best = { ux: rx / d, uz: rz / d, d }; }
+    let w = clamp((devant - 0.25) / 0.35, 0, 1) * clamp((r0 - d) / 0.4, 0, 1);
+    // (25/12) celui qui file devant lui aussi vite que lui ne le gêne pas : il n'en fait pas le tour, il le suit
+    if (w > 0) w *= clamp(((it.dx * it.allure * C.vTrot - o.v.x) * rx + (it.dz * it.allure * C.vTrot - o.v.z) * rz) / d / FILE.rapproche, 0, 1);
+    if (w > bw) { bw = w; best = { ux: rx / d, uz: rz / d, d, o }; }
   }
   if (!best) return;
-  const { ux, uz, d } = best;
+  const { ux, uz, d, o } = best;
   // le côté : choisi au début du contournement (celui de la course voulue), gardé tant que l'obstacle est là (et 0,4 s
   // après) : pas d'hésitation d'un côté à l'autre
   // (22/12 : celui qu'il a déjà pris de loin, croiser)
-  if (m.t > (j.contourneT ?? -9)) j.contourneCote = m.t < (j.croiseT ?? -9) ? -j.croiseCote : (uz * it.dx - ux * it.dz) >= 0 ? 1 : -1;
+  // (25/12 : le signe était à l'envers. Il passait par le côté le plus long, devant l'autre, et courait contre lui ; de face, chacun à sa droite)
+  if (m.t > (j.contourneT ?? -9)) j.contourneCote = m.t < (j.croiseT ?? -9) ? -j.croiseCote : (uz * it.dx - ux * it.dz) > 0 ? -1 : 1;
   j.contourneT = m.t + 0.4;
   const s = j.contourneCote ?? 1;
   const tx = -uz * s, tz = ux * s;
   const k = d < 0.72 ? 0.3 : 0.1;
   let nx = tx - ux * k, nz = tz - uz * k; const L = hypot(nx, nz) || 1; nx /= L; nz /= L;
   const vx = it.dx * (1 - bw) + nx * bw, vz = it.dz * (1 - bw) + nz * bw, V = hypot(vx, vz) || 1;
-  it.dx = vx / V; it.dz = vz / V; it.allure = Math.max(it.allure, 0.6);
+  it.dx = vx / V; it.dz = vz / V;
+  // (25/12) l'autre court du côté par où il passerait : il le laisse filer et passe derrière. Il l'accompagnait, collé à lui : au corner, le
+  // tireur parti à trois mètres du ballon suivait un défenseur jusqu'au poteau et revenait. Un seul des deux cède, celui qui est derrière.
+  const so = hypot(o.v.x, o.v.z);
+  if (so > FILE.court && (o.v.x * it.dx + o.v.z * it.dz) / so > FILE.meme) {
+    const a = (rxDe(j, o) * o.v.x + rzDe(j, o) * o.v.z) / so;
+    if (a > FILE.egal || (a > -FILE.egal && j.i > o.i)) { it.allure = Math.min(it.allure, (FILE.cede * so) / C.vTrot); it.sprint = 0; return; }
+  }
+  it.allure = Math.max(it.allure, 0.6);
+}
+const rxDe = (j, o) => o.p.x - j.p.x, rzDe = (j, o) => o.p.z - j.p.z;
+/**
+ * (25/12) Deux courses qui se gênent : à quelle vitesse il se rapproche pour avoir à contourner (m/s) ; à partir de quand l'autre court (m/s) ; de quel
+ * côté (cosinus) ; à égalité à tant près (m) ; ce qu'il garde de la vitesse de l'autre pour passer derrière lui.
+ */
+const FILE = { rapproche: 1.2, court: 1.2, meme: 0.5, egal: 0.12, cede: 0.45 };
+/**
+ * (25/12) Deux adversaires qui courent dans le même sens, loin de la balle, gardent `de` m entre eux : ils couraient épaule contre épaule une à deux
+ * secondes, sans rien se disputer, plus de trois fois par minute. Chacun s'écarte un peu, de côté, sans changer d'allure.
+ */
+const COTE = { de: 1.3, vite: 1.4, meme: 0.45, balle: 2.3, force: 0.6 };
+function longer(m, j, it) {
+  const b = m.balle, s = hypot(j.v.x, j.v.z);
+  if (it.vaBalle || it.charge || !(it.dx || it.dz) || s < COTE.vite || hypot(j.p.x - b.p.x, j.p.z - b.p.z) < COTE.balle) return;
+  let f = 0;
+  for (const o of m.joueurs) {
+    if (o.e === j.e || o.absent || o.mode === 'sol' || o.i === b.possesseur || o.i === it.colle) continue;
+    const rx = j.p.x - o.p.x, rz = j.p.z - o.p.z, d = hypot(rx, rz), so = hypot(o.v.x, o.v.z);
+    if (d > COTE.de || d < 1e-6 || so < COTE.vite || (o.v.x * j.v.x + o.v.z * j.v.z) / (s * so) < COTE.meme || hypot(o.p.x - b.p.x, o.p.z - b.p.z) < COTE.balle) continue;
+    const l = (rx * it.dz - rz * it.dx) / d; // (à sa gauche : +)
+    f += (Math.abs(l) < 0.15 ? (j.i > o.i ? 0.3 : -0.3) : l) * ((COTE.de - d) / (COTE.de - 0.66));
+  }
+  if (!f) return;
+  const k = clamp(f, -1, 1) * COTE.force, vx = it.dx + it.dz * k, vz = it.dz - it.dx * k, L = hypot(vx, vz);
+  it.dx = vx / L; it.dz = vz / L;
 }
 
 /**
@@ -1453,7 +1491,7 @@ function devier(m, j, it, vx, vz) {
  */
 export function eviter(m, j, it, garde = it.contenir, loin = false) {
   const vx = it.dx, vz = it.dz;
-  if (loin) croiser(m, j, it);
+  if (loin) { longer(m, j, it); croiser(m, j, it); }
   contourner(m, j, it); devier(m, j, it, vx, vz);
   it.contenir = tientGarde(m, j, garde || it.contenir, false, true);
 }

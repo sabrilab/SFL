@@ -113,7 +113,8 @@ export function placerTireur(m, A, T) {
     const k = a + clamp(da, -0.75, 0.75), r = Math.max(0.78, Math.min(d, A.r + 0.25));
     x = A.x + sin(k) * r; z = A.z + cos(k) * r;
   }
-  aller(T, it, x, z, loin < 1.7 ? JEU.arrets.tour : G.va);
+  // (25/12 : de loin, il y court ; au trot, celui qui partait de l'autre bout du terrain faisait attendre tout le monde quatre secondes)
+  aller(T, it, x, z, loin < 1.7 ? JEU.arrets.tour : G.va + clamp((loin - JEU.arrets.loin[0]) * JEU.arrets.loin[1], 0, JEU.arrets.loin[2]));
   it.regard = null;
   if (loin < 1.7) it.tourne = h;
   return loin < 0.42 && Math.abs(enrouler(h - T.cap)) < 0.45 && hypot(T.v.x, T.v.z) < 0.9;

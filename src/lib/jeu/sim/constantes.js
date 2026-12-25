@@ -244,7 +244,7 @@ export const JEU = {
     corner: { pause: 1.6, recul: 1.0, va: 4.6, regarde: [0.8, 1.5] },
     touche: { pause: 0.7, recul: 0.9, va: 5, regarde: [0.25, 0.6] },
     coupFranc: { pause: 1.2, recul: 1.3, va: 4.6, regarde: [0.5, 1.1] },
-    tour: 2.4, patience: 8, rentre: 0.3,
+    tour: 2.4, patience: 8, rentre: 0.3, loin: [4.5, 0.4, 1.8],
   },
 };
 
