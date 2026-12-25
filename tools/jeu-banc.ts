@@ -397,7 +397,9 @@ for (let g = 1; g <= N; g++) {
         if (m.mur?.places[a] && m.mur.places[c]) continue; // (24/12 : le mur d'un coup franc, épaule contre épaule exprès, sim/mur.js)
         // (24/12 : celui qu'on vient d'éliminer s'efface, l'autre le frôle de l'épaule : contacts.js, cede)
         const k = Math.max(0, ...[[A, B], [B, A]].map(([x, y]) => (x.cedeA === y.i ? 1 - (m.t - x.cedeT) / CORPS.efface.revient : 0)));
-        const pen = 2 * CORPS.rayon - k * (2 * CORPS.rayon - CORPS.efface.d) - Math.hypot(A.p.x - B.p.x, A.p.z - B.p.z);
+        // (25/12 : le mur défait, leurs épaules se décollent en une demi-seconde : contacts.js, relacher)
+        const large = A.e === B.e && A.tasse && B.tasse ? A.tasse + B.tasse : 2 * CORPS.rayon;
+        const pen = large - k * (large - CORPS.efface.d) - Math.hypot(A.p.x - B.p.x, A.p.z - B.p.z);
         if (pen > penMax) { penMax = pen; penOu = `g${g} ${a}(${A.mode}${A.g ? ' ' + A.g.nom : ''})-${c}(${B.mode}${B.g ? ' ' + B.g.nom : ''}) à ${m.t.toFixed(1)} s`; }
       }
     }
@@ -812,7 +814,7 @@ if (fait('reste')) {
       for (let a = 0; a < 10; a++) for (let c = a + 1; c < 10; c++) {
         const A = m.joueurs[a], B = m.joueurs[c];
         // (23/12 : ceux qui se prennent dans les bras se serrent de plus près, comme contacts.js demeler)
-        const large = A.e === B.e && (A.serre || B.serre) ? (A.serre ?? B.serre) + (B.serre ?? A.serre) : 2 * CORPS.rayon;
+        const large = A.e === B.e && (A.tasse || B.tasse) ? (A.tasse ?? B.tasse) + (B.tasse ?? A.tasse) : 2 * CORPS.rayon;
         const pen = large - Math.hypot(A.p.x - B.p.x, A.p.z - B.p.z);
         const k = a * 10 + c;
         // (un corps au sol ou qui se relève n'est qu'un obstacle bas, on l'enjambe : comme en jeu, il ne compte pas)

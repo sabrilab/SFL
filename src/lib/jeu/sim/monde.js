@@ -56,9 +56,9 @@ import { adversaireProche, attendreControle, choisirPartenaire, dureeVol, enPris
 import { pasCorpsACorps, desequilibrer, demeler, balleCorps, preparerContres } from './contacts.js';
 import { demanderTacle, pasTacle } from './tacles.js';
 import { pasContre, pasContres } from './contre.js';
-import { pasGardien, pasCorpsGardien, contactGardien, tenirBalle, donnerAuGardien } from './gardien.js';
+import { pasGardien, pasCorpsGardien, contactGardien, tenirBalle, donnerAuGardien, placeGardien } from './gardien.js';
 import { pasIA, intentionVide, conduire, aller, contourner, eviter, auDevant, jouerArret, presseurDe } from './ia.js';
-import { ouvrirArret, placeCorner, placerCorner, placerGardienCorner, placerTireur, placesCorner, viserArret } from './arrets.js';
+import { ouvrirArret, placeArret, placerCorner, placerGardienCorner, placerTireur, placesCorner, viserArret } from './arrets.js';
 import { murEnPlace, murEnRoute, pasMur, placerAttaque, placerDefense, placerGardienMur } from './mur.js';
 import { PLAN, fermerCoupe, laisserVoir, ouvrirCoupe, pasCoupe, pasFilme } from './coupe.js';
 import { pasIADuel } from './duel.js';
@@ -104,6 +104,7 @@ export function creerMonde({ graine = 1, duree = JEU.duree, humains = [true, fal
     fete: null,               // (23/12) la fête du but en cours (sim/fete.js)
     final: null,              // (23/12) le coup de sifflet final (sim/final.js) ; marque : le dernier buteur de chaque équipe
     marque: [null, null],
+    aTouche: [null, null],    // (25/12) le dernier de chaque équipe à avoir touché la balle
     joueurs, balle: creerBalle(),
     humains: [...humains], aides: [...aides],
     controle: [null, null],   // le joueur que joue chaque humain (index), null pour l'IA
@@ -235,7 +236,7 @@ function perceeIA(m, j) {
   if (veut && m.rng.elan.u() < 1.2 * PAS) percee(m, j);
 }
 
-/** Le joueur j en (x, z), d'un coup, debout, arrêté, tourné vers cap : au coup d'envoi, et au corner, pendant que l'image coupe. */
+/** Le joueur j en (x, z), d'un coup, debout, arrêté, tourné vers cap : au coup d'envoi, au corner et au coup franc, pendant que l'image coupe. */
 function replacer(j, x, z, cap) {
   j.v.x = 0; j.v.z = 0; j.mode = 'loco'; j.g = null; j.d = 0; j.recup = 0; j.plante = 0; j.decision = 0.3; j.essai = 0.6; j.percee = 0; j.elance = 0; j.lit = j.prisT = -9; j.reaction = null;
   j.p.x = x; j.p.z = z; j.cap = cap;
@@ -1029,19 +1030,22 @@ function remise(m, H) {
   m.ev(H.genre, { e: H.e, j: i, x: H.x, z: H.z });
 }
 
-const PL = { x: 0, z: 0 }, ESPACE = 0.72; // (m, d'un corps à l'autre, au moins)
+const PL = { x: 0, z: 0 }, ESPACE = 0.72, ATTEND = 1.6; // (m, d'un corps à l'autre, au moins ; m/s : l'image vient de couper, ils marchent jusqu'à ce que le tireur soit prêt)
 /**
- * (25/12, à côté de FC Mobile : l'image coupe, et les dix sont déjà en place) Au corner, chacun à sa place d'un coup, face à la balle : hors de l'image, comme
- * au coup d'envoi (rendu : une coupe, match.js). Avant, le tireur traversait le terrain et les autres marchaient vers la surface : 4,2 s
- * d'attente une fois sur deux, 5 et plus une fois sur vingt.
+ * (25/12, à côté de FC Mobile : l'image coupe, et les dix sont déjà en place) Au corner et au coup franc, chacun à sa place d'un coup, face à la balle : hors
+ * de l'image, comme au coup d'envoi (rendu : une coupe, match.js). Avant, le tireur traversait le terrain et les autres marchaient vers la surface :
+ * 4,2 s d'attente une fois sur deux, 5 et plus une fois sur vingt ; au coup franc, 3,3 s devant un mur.
  */
 function installer(m, A) {
-  // (les défenseurs après ceux qu'ils prennent, et son gardien d'abord : il ne bouge pas de son but)
-  const la = [];
+  // (le tireur et le mur ; ceux qui attaquent, et le gardien d'en face ; puis ceux qui les prennent)
+  const la = [], rang = (j) => (j.i === A.tireur || m.mur?.places[j.i] ? 0 : j.e === A.e || j.gardien ? 1 : 2);
+  A.installe = m.t;
   for (const passe of [0, 1, 2]) for (const j of m.joueurs) {
-    if (j.absent || (j.e === A.e ? 0 : j.gardien ? 1 : 2) !== passe || !placeCorner(m, A, j, PL)) continue;
+    if (j.absent || rang(j) !== passe) continue;
+    // (un gardien que le corner ou le mur ne place pas est dans son but : sorti faire la faute, il y rentrait en courant, le but vide)
+    if (!placeArret(m, A, j, PL)) { if (!j.gardien) continue; placeGardien(j, A.x, A.z, PL); }
     const T = j.i === A.tireur;
-    if (!T) degager(PL, la);
+    if (passe) degager(PL, la);
     replacer(j, PL.x, PL.z, T ? atan2(A.ux, A.uz) : atan2(A.x - PL.x, A.z - PL.z)); la.push(j);
   }
 }
@@ -1075,6 +1079,11 @@ function arreter(m, A) {
 function pasArret(m, entrees) {
   const A = m.arret, b = m.balle, dist = JEU.coupFranc.distance, src = m.humains[A.e] ? entrees?.[A.e] ?? null : null;
   A.t -= PAS; A.age += PAS;
+  if (A.installe == null && A.age >= (JEU.arrets[A.genre].coupe ?? Infinity)) {
+    // (on a vu la faute ; un appui d'avant ne visait rien : il aurait joué tout seul)
+    installer(m, A); A.file = A.spec = null; m.joueurs[A.tireur].vise = null;
+    m.ev('installe', { e: A.e, j: A.tireur });
+  }
   poserBalle(b, A.x, A.z);
   b.possesseur = A.tireur; b.dernier = A.tireur; b.dernierT = m.t;
   const T = m.joueurs[A.tireur];
@@ -1117,7 +1126,7 @@ function pasArret(m, entrees) {
     if (placerCorner(m, A, j)) { eviter(m, j, it, it.contenir, true); continue; }
     if (placerAttaque(m, A, j)) continue;
     pasIA(m, j);
-    j.int.action = null;
+    j.int.action = null; if (A.installe != null && A.pret == null) calmer(j.int, ATTEND);
   }
   for (const j of m.joueurs) {
     if (j.absent) continue;
@@ -1548,6 +1557,7 @@ function avancerMonde(m, entrees) {
     for (const k of m.joueurs) if (k.gardien && !k.absent && contactGardien(m, k, p0)) break;
     if (antiBlocage(b)) { m.stats.antiBlocages++; m.ev('relanceCoin', {}); }
     melee(m);
+    if (b.dernier != null) m.aTouche[m.joueurs[b.dernier].e] = b.dernier;
     if (marque >= 0) but(m, marque);
     else horsJeu(m);
   }
@@ -1568,7 +1578,8 @@ function but(m, e) {
   m.stats.buts++;
   const b = m.balle;
   const d = b.dernier != null ? m.joueurs[b.dernier] : null;
-  const tireur = d && d.e === e ? d : m.joueurs.find((j) => j.e === e && j.role === 'A');
+  // (25/12) déviée par le gardien ou par un défenseur, elle reste à celui qui l'a frappée (elle allait à la pointe, qui fêtait le but d'un autre)
+  const tireur = d && d.e === e ? d : m.joueurs[m.aTouche[e]] ?? m.joueurs.find((j) => j.e === e && j.role === 'A');
   m.buteur = m.marque[e] = tireur.i; m.butEquipe = e; m.fetee = false; m.attente = 0;
   m.phase = 'but'; m.phaseT = ouvrirFete(m, tireur) ? FETE.max : JEU.butPause; // (dans la rue, le geste sur place d'avant)
   b.tir = null; b.recepteur = null; b.possesseur = null;

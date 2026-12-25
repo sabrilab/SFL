@@ -241,11 +241,12 @@ export const JEU = {
   // la tête, puis la joue ; tour m/s : ses pas autour d'elle ; patience s : au bout, l'IA la joue pour un humain qui ne fait rien ; rentre m :
   // la balle du corner, dans le terrain. (25/12) sort s : au corner, la balle dehors, la télé la suit encore, puis l'image coupe et chacun est à sa
   // place : la pause ne compte plus que le temps de lire l'image (avant, 4,2 s d'attente en tout, le temps que le tireur y aille) ; signe s : il lève le
-  // bras, et ses partenaires partent, avant qu'il s'élance
+  // bras, et ses partenaires partent, avant qu'il s'élance. Le coup franc de même : coupe s, le temps de voir la faute, puis chacun est à sa place, le
+  // mur aussi, et la pause compte depuis le coup de sifflet (avant, 3,3 s devant un mur, le temps qu'ils y aillent)
   arrets: {
     corner: { sort: 0.95, pause: 0.6, recul: 1.25, va: 4.6, regarde: [0.8, 1.5], signe: 0.3 },
     touche: { pause: 0.7, recul: 0.9, va: 5, regarde: [0.25, 0.6] },
-    coupFranc: { pause: 1.2, recul: 1.3, va: 4.6, regarde: [0.5, 1.1] },
+    coupFranc: { coupe: 0.8, pause: 1.5, recul: 1.3, va: 4.6, regarde: [0.8, 1.5] },
     tour: 2.4, patience: 8, rentre: 0.3, loin: [4.5, 0.4, 1.8],
   },
 };

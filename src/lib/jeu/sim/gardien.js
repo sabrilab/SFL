@@ -167,7 +167,7 @@ export function pasGardien(m, k, src = null) {
   // quand la balle approche ; face à un porteur seul (aucun coéquipier entre lui et le but) à moins de 9 m, il sort
   // fermer l'angle (jusqu'à 3,2 m de sa ligne, jamais à moins de 1,5 m du porteur)
   const pa = b.possesseur != null ? m.joueurs[b.possesseur] : null, lu = pa ? null : centreLu(m, k, zb), vu = lu ?? b.p, dVu = lu ? hypot(lu.x, lu.z - zb) : dBut;
-  let prof = clamp(0.7 + (1 - clamp(dVu / 15, 0, 1)) * 0.9, 0.7, 1.6) + PLACE.haut * lisse((dVu - PLACE.loin) / PLACE.sur); // (23/12 : le jeu est loin, il monte avec les siens)
+  let prof = profDe(dVu);
   let seul = false, dos = false;
   if (pa && pa.e !== k.e && dBut < 9 && b.p.y < 0.6) {
     seul = true;
@@ -425,6 +425,11 @@ export function surAngle(bx, bz, zb, prof) {
   for (let i = 0; i < 9; i++) { const p = (a + c) / 2; if (tient(p)) a = p; else c = p; }
   return { x: enX(a), z: zb + dedans * a };
 }
+
+/** De combien il est devant sa ligne, la balle à d du milieu de son but (m) : elle approche, il sort ; (23/12) le jeu est loin, il monte avec les siens. */
+const profDe = (d) => clamp(0.7 + (1 - clamp(d / 15, 0, 1)) * 0.9, 0.7, 1.6) + PLACE.haut * lisse((d - PLACE.loin) / PLACE.sur);
+/** (25/12) Sa place, la balle arrêtée en (x, z) : là où il l'attendrait (monde.js, installer). */
+export function placeGardien(k, x, z, out) { const zb = butDe(k.e), S = surAngle(x, z, zb, profDe(hypot(x, z - zb))); out.x = S.x; out.z = S.z; }
 
 /**
  * (22/12, Bola : « quand ils arrêtent la balle, ils tournent en rond ») La balle dans les mains. Avant, il se tournait vers

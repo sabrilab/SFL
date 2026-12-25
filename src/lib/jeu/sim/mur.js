@@ -13,6 +13,7 @@
 //     la balle et le but.
 //   · Ceux du tireur, devant un mur (placerAttaque) : un au second poteau, pour ce que le gardien repousse, un à côté de la balle, un derrière.
 //     Personne entre la balle et le but : ils s'y plantaient, devant leur propre tireur.
+//   · (25/12, à côté de FC Mobile) Ils n'y vont plus à pied : la faute vue, l'image coupe, et tous y sont (placeCoupFranc ; monde.js, installer).
 //
 // m.mur : { hommes (leurs indices), places (celle de chacun, par indice : x, z, rang), x, z (la balle posée), cote (1 ou -1 : le côté x du premier poteau), D (de la balle au
 // but, m), d (de la balle au mur), ux, uz (de la balle vers lui), vu (la frappe pour laquelle ils ont choisi de sauter ou non), frappe (l'heure
@@ -25,6 +26,7 @@ import { clamp, enrouler } from './corps.js';
 import { marquer } from './defense.js';
 import { aller, eviter } from './ia.js';
 import { acos, atan, atan2, cos, hypot, sin } from './maths.js';
+import { cibleAttaque } from './tactique.js';
 
 export const MUR = {
   loin: 13.5, ouvert: 0.17,            // un mur si la balle est à moins de tant du but (m) et le voit sous plus que cet angle (rad)
@@ -36,7 +38,7 @@ export const MUR = {
   saute: [0.6, 0.3],                   // ils sautent : tant de fois quand elle part par-dessus, moins souvent quand il la frappe au ras du sol (ils lisent son corps)
   saut: { avant: 0.26, plie: 0.26, vol: 0.52, h: 0.33, decale: 0.035 }, // la jambe du tireur part, tant de secondes avant la balle ; ils plient, ils volent (s), haut de tant (m) ; le second, un rien après
   tient: [0.4, 0.2],                   // la balle partie, ils restent là encore (s) ; s'ils ont sauté, jusqu'à tant après être retombés
-  gardien: [0.55, 0.28, 0.75],         // le gardien : du côté ouvert, à tant de l'axe du but, de près et de loin ; devant sa ligne (m)
+  gardien: [0.4, 0.28, 0.75],          // le gardien : du côté ouvert, à tant de l'axe du but, de près et de loin ; devant sa ligne (m) (25/12 : 0,55 de près quand il y arrivait en marchant, souvent un peu court ; posé là, il prenait huit tirs sur dix)
   regle: [0.95, 0.5, 0.75, 1.7, 0.3],  // avant, il le règle de son poteau : à tant de l'axe, devant sa ligne (m), tant qu'un des deux est à plus de tant de sa place (m), tant de secondes au plus ; on l'attend à tant de la sienne (m)
   cache: [0.26, 0.12, 0.42, 0.2],      // la balle part derrière une épaule : il la lit jusqu'à tant plus tard (s), de près et de loin ; à moins de tant de sa ligne de vue (m), sur tant (m)
   recule: [8.5, 12],                   // « de près », « de loin » : la balle à ces distances du but (m)
@@ -45,6 +47,7 @@ export const MUR = {
   devant: 0.55,                        // celui qui n'a personne à prendre : à tant de plus que la distance réglementaire, entre la balle et le but (m)
   rebond: [2.9, 4.2, 1.9, 2.2],         // au second poteau : à tant de l'axe et de la ligne (m), puis, quand le tireur s'élance, à tant
   appui: [3.5, -0.6], couvre: 7.6,     // à côté de la balle, un peu devant elle (son défenseur reste du bon côté) ; derrière elle (m), hors de la caméra
+  soutien: 4,                          // sans mur : aucun partenaire à moins de tant de la balle (m)
   couloir: 1.3, detour: 4, avant: 4.5, // la route de la frappe, à tant de la ligne de la balle au premier poteau (m) ; la traverser coûte ce détour (m) ; on n'attend que celui qui y sera avant tant de mètres
   passe: 0.07, barre: 1.62,            // la frappe par-dessus : de l'air au-dessus des têtes ; la hauteur la plus haute où elle est mise (m)
   effet: [95, 36], portance: 0.58,     // son effet vers l'avant et de côté (rad/s), et ce qu'il porte au plus (ballon.js, b.cl)
@@ -147,9 +150,9 @@ export function ouvrirMur(m, A) {
   partager(reste, ou, m.mur).forEach((k, i) => { if (k >= 0) A.prend[reste[i].i] = ou[k]; });
 }
 
-/** Hors du rond que la défense laisse à la balle. */
-function horsDuRond(A, Q) {
-  const r = JEU.coupFranc.distance + 0.4, x = Q.x - A.x, z = Q.z - A.z, d = hypot(x, z);
+/** Hors du rond que la défense laisse à la balle (ou d'un rond de r m). */
+function horsDuRond(A, Q, r = JEU.coupFranc.distance + 0.4) {
+  const x = Q.x - A.x, z = Q.z - A.z, d = hypot(x, z);
   if (d < r && d > 1e-6) { Q.x = A.x + (x / d) * r; Q.z = A.z + (z / d) * r; }
 }
 
@@ -190,17 +193,33 @@ function leverLePied(m, A, j) {
   }
 }
 
+/** Où se tient (out) celui qui prend S.sur ; sans personne à prendre, sa place. */
+function prendre(m, A, j, S, out) {
+  if (S.sur == null) { out.x = S.x; out.z = S.z; return; }
+  // (loin de son but, il ne le colle pas : il lui laisse la passe, et vient quand elle part)
+  const o = m.joueurs[S.sur], gx = -o.p.x, gz = butDe(j.e) - o.p.z, L = hypot(gx, gz) || 1, l = MUR.large[0] * clamp((L - MUR.large[1]) / MUR.large[2], 0, 1);
+  marquer(j, o, A.x, A.z, out); out.x += (gx / L) * l; out.z += (gz / L) * l; horsDuRond(A, out);
+}
+/**
+ * (25/12) La place de j au coup franc, à l'instant où l'image coupe (monde.js, installer) : au mur, ou à son poste ; sans mur, ses partenaires à celui du
+ * dispositif (tactique.js) ; chaque défenseur contre le sien, déjà placé ; le gardien, du côté que le mur ne couvre pas. Faux : il reste où il est.
+ */
+export function placeCoupFranc(m, A, j, out) {
+  const W = m.mur, Q = W?.places[j.i] ?? A.postes?.[j.i];
+  if (Q) { out.x = Q.x; out.z = Q.z; return true; }
+  if (j.gardien) { if (!W || j.e === A.e) return false; const zb = butDe(j.e); out.x = ouAttend(W); out.z = zb - Math.sign(zb) * MUR.gardien[2]; return true; }
+  if (j.e === A.e) { cibleAttaque(m, j, m.joueurs[A.tireur], out); horsDuRond(A, out, MUR.soutien); return true; }
+  const S = A.prend?.[j.i];
+  if (S) prendre(m, A, j, S, out); else { out.x = j.p.x; out.z = j.p.z; horsDuRond(A, out); }
+  return true;
+}
 /** Un défenseur (j) à la balle arrêtée : au mur, ou sur le sien. Faux s'il n'a rien à y faire (l'IA, ou ses trois mètres). */
 export function placerDefense(m, A, j) {
   const it = j.int;
   if (m.mur?.places[j.i]) { seDecaler(m); rejoindreMur(m, A, j, m.mur.places[j.i]); return true; }
   const S = A.prend?.[j.i];
   if (!S) return false;
-  if (S.sur == null) { P.x = S.x; P.z = S.z; } else {
-    // (loin de son but, il ne le colle pas : il lui laisse la passe, et vient quand elle part)
-    const o = m.joueurs[S.sur], gx = -o.p.x, gz = butDe(j.e) - o.p.z, L = hypot(gx, gz) || 1, l = MUR.large[0] * clamp((L - MUR.large[1]) / MUR.large[2], 0, 1);
-    marquer(j, o, A.x, A.z, P); P.x += (gx / L) * l; P.z += (gz / L) * l; horsDuRond(A, P);
-  }
+  prendre(m, A, j, S, P);
   it.regard = m.balle.p;
   const d = hypot(P.x - j.p.x, P.z - j.p.z);
   parLeTour(A, j, P.x, P.z);

@@ -248,6 +248,7 @@ export function creerCorps(i, e, role) {
     rattrape: 0,           // (24/12) il court sur la balle qu'il veut frapper, il ne la conduit plus : son allure d'homme sans ballon (en pas ; gestes.js approcher)
     plante: 0,             // planté (après un tacle raté, une roulette subie) : s
     intouchable: 0,
+    serre: null, serreQui: null, tasse: null, tasseQui: -1, // (24/12, 25/12) serré exprès contre un autre (son rayon, qui), et ce qu'il en reste quand on le lâche (contacts.js)
     cedeA: -1, cedeT: -9,  // (24/12) qui vient de l'éliminer, et la dernière fois qu'il en était pris : il s'efface devant lui (contacts.js)
     elance: 0,             // (23/12) il vient d'éliminer son défenseur : il repart fort pendant ce temps (s) ; elimine.js
     lit: -9, prisT: -9, reaction: null, // (23/12) face à un dribble : jusqu'à quand il va à la balle, il l'a lu ; quand il s'est fait prendre, et ce qu'il a fait

@@ -19,7 +19,7 @@
 //     avant la balle sur le porteur (tacle glissé, tacle debout qui le fait trébucher ou tomber) ou un tirage trop long ;
 //     l'arbitre laisse l'avantage (monde.js, pasAvantage) : si l'équipe fautée garde ou reprend la balle dans les 2,5 s, le jeu continue,
 //     sinon coup franc au point de la faute.
-import { CORPS as C, BALLON, BALLE_CORPS as BC, BX, BZ, JEU, DUELS } from './constantes.js';
+import { CORPS as C, BALLON, BALLE_CORPS as BC, BX, BZ, JEU, DUELS, PAS } from './constantes.js';
 import { tomber, trebucher, genreChute, clamp, duree, libre, hancheDe } from './corps.js';
 import { enPrise, pasControle, aimantee, rencontre, vaJouer } from './gestes.js';
 import { annoncer, arrivee } from './foulee.js';
@@ -110,17 +110,33 @@ const cede = (m, A, B) => (A.cedeA === B.i ? clamp(1 - (m.t - A.cedeT) / C.effac
 /** La distance (m) d'axe en axe où leurs corps se touchent : les épaules, ou moins s'il s'efface (k, de 0 à 1). */
 const epaules = (k) => 2 * C.rayon - k * (2 * C.rayon - C.efface.d);
 
+/**
+ * (25/12) Deux corps serrés exprès (j.serre : le mur d'un coup franc, une accolade, un check) ne reprennent pas leur largeur d'un coup quand
+ * on les lâche : leurs épaules se décollent en une demi-seconde, le temps de repartir. (Avant, la fin du mur écartait ses deux hommes de 7 cm
+ * chacun en un seul pas de simulation.) j.tasse : le rayon qu'il a encore ; j.tasseQui : contre quel adversaire.
+ */
+const RELACHE = 0.2 * PAS; // (0,2 m/s)
+function relacher(m) {
+  for (const j of m.joueurs) {
+    if (j.serre) { j.tasse = j.serre; j.tasseQui = j.serreQui ?? -1; }
+    else if (j.tasse != null && (j.tasse += RELACHE) >= C.rayon) { j.tasse = null; j.tasseQui = -1; }
+  }
+}
+const serreDe = (j) => j.serre ?? j.tasse;
+const contreQui = (j) => j.serreQui ?? j.tasseQui;
+
 /** Deux passes de plus sur les positions seules : trois corps serrés (contre un panneau) se démêlent ensemble. */
 export function demeler(m) {
   const J = m.joueurs;
+  relacher(m);
   for (let it = 0; it < 2; it++) for (let a = 0; a < J.length; a++) for (let c = a + 1; c < J.length; c++) {
     const A = J[a], B = J[c];
     if (A.absent || B.absent || aTerre(A) || aTerre(B)) continue;
     let nx = B.p.x - A.p.x, nz = B.p.z - A.p.z;
     // (23/12 : deux partenaires qui se prennent dans les bras se serrent plus près, sim/fete.js ; deux adversaires qui se checkent, sim/final.js)
-    const amis = B.e === A.e || (A.serreQui === B.i && B.serreQui === A.i);
+    const amis = B.e === A.e || (contreQui(A) === B.i && contreQui(B) === A.i), sA = serreDe(A), sB = serreDe(B);
     const ca = cede(m, A, B), cb = ca ? 0 : cede(m, B, A);
-    const rr = ca || cb ? epaules(ca || cb) : A.serre && amis ? A.serre + (B.serre ?? A.serre) : B.serre && amis ? 2 * B.serre : 2 * C.rayon;
+    const rr = ca || cb ? epaules(ca || cb) : (sA || sB) && amis ? (sA || sB) + (sB || sA) : 2 * C.rayon;
     const d = hypot(nx, nz);
     if (d >= rr || d < 1e-6) continue;
     nx /= d; nz /= d;
@@ -386,7 +402,7 @@ function pasPaires(m, dt) {
   for (let a = 0; a < J.length; a++) for (let c = a + 1; c < J.length; c++) {
     const A = J[a], B = J[c];
     if (A.absent || B.absent) continue;
-    const rr = A.serre && B.serre && A.e === B.e ? A.serre + B.serre : 2 * C.rayon; // (24/12 : épaule contre épaule, le mur d'un coup franc, sim/mur.js)
+    const sA = serreDe(A), sB = serreDe(B), rr = sA && sB && A.e === B.e ? sA + sB : 2 * C.rayon; // (24/12 : épaule contre épaule, le mur d'un coup franc, sim/mur.js)
     // au sol (et pendant le relevé), on n'est plus qu'un obstacle bas : les autres l'enjambent
     if (aTerre(A) || aTerre(B)) continue;
     let nx = B.p.x - A.p.x, nz = B.p.z - A.p.z;

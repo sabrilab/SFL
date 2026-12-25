@@ -181,6 +181,8 @@ export function Rose({ prises, choix, refVue, className, toucher, surMontree }: 
 // s'efface au bout d'une seconde et demie : on sprinte sans rien autour. Un dribble demandé allume son nom. (25/12 : le nom du
 // bouton ne revient qu'une fois « Râteau » éteint, à la même place ; les deux se lisaient l'un sur l'autre pendant le fondu)
 export const STYLE_ROSE = `
+/* (25/12) les boutons effacés pendant un plan de la télé : le doigt qui tombe dessus passe le plan, comme ailleurs sur l'écran */
+.jeu-cache .jeu-bouton { pointer-events: none; }
 .jeu-rose { opacity: 0; transition: opacity .3s ease .6s; }
 .jeu-bouton[data-tenu] ~ .jeu-autour .jeu-rose { opacity: 1; transition: opacity .1s; animation: jeu-rose 2.1s linear both; }
 .jeu-decouvre .jeu-rose { animation: jeu-decouvre 5.3s ease both; }
@@ -450,7 +452,7 @@ export function CommandesTactiles({ match, phase, gardien = false, seul = null, 
       match.carte(o);
       g.setTransform(dpr, 0, 0, dpr, 0, 0);
       g.clearRect(0, 0, W, H);
-      if (o.cache) return; // (25/12, un corner vu de derrière le tireur : elle serait sur le ballon)
+      if (o.cache) return; // (25/12, vu de derrière le tireur : elle serait sur le ballon, ou sur ses pieds)
       // l'écran vu de la tribune : la droite = vers −z, le haut = vers −x (match.js, ecranVersJeu)
       const m = 5, w = W - 2 * m, h = H - 2 * m;
       const px = (z: number) => m + ((BZ - z) / (2 * BZ)) * w, py = (x: number) => m + ((x + BX) / (2 * BX)) * h;
@@ -487,7 +489,7 @@ export function CommandesTactiles({ match, phase, gardien = false, seul = null, 
   };
 
   return (
-    <div className={`absolute inset-0 touch-none ${cache ? "opacity-0" : ""}`} onPointerDown={(e) => { e.stopPropagation(); if (cache) match.passer?.(); }}>
+    <div className={`absolute inset-0 touch-none ${cache ? "jeu-cache opacity-0" : ""}`} onPointerDown={(e) => { e.stopPropagation(); if (cache) match.passer?.(); }}>
       <style>{STYLE_ROSE}</style>
       {/* le stick */}
       {!touches && <div ref={zone} className="pointer-events-auto absolute inset-y-0 left-0 w-[46%] touch-none" onPointerDown={stickBas} onPointerMove={stickBouge} onPointerUp={stickHaut} onPointerCancel={stickHaut} onLostPointerCapture={stickHaut}>

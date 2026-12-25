@@ -679,7 +679,7 @@ bien fait, au bon moment », « tu m'avais dit sombrero, j'ai jamais vu comment 
   brusques sans raison, 6 par minute (16 avant). Demi-tour en plein sprint, balle au pied : gardée 24 fois sur 24, comme avant. Pied qui passe l'axe
   du corps de plus de 22 cm : 9 % des touches (17 avant), virage à 90° en 0,60 s comme avant. Tacle glissé de face : la balle 40 fois sur 40 (30 avant). Contrôle en l'air où la balle
   passe à travers le corps : 6 sur 301 (43 sur 210 avant).
-- Empreinte de la graine 7 : `8ed03be7` (`290fb659` avant le corner où chacun est à sa place, `132c370d` avant la sortie des tacles et les joueurs qui se contournent du bon côté, `ba39c441` avant que les joueurs sans ballon gardent leur course, `e913a184` avant les ailiers près de la ligne, `918ec048` avant le gardien seul face à un tireur, `e23163ac` avant l'enroulée plus vive et le vrai piqué, `74b7c33e` avant le gardien de côté et son mur du 24/12 au soir, `c709cd46` avant les coups francs du 24/12 au soir, `860362fc` avant les défenseurs, `bde656f8` avant les fêtes de but).
+- Empreinte de la graine 7 : `c42e19e8` (`8ed03be7` avant que les gardiens soient dans leur but à la coupe d'un coup franc, `290fb659` avant le corner où chacun est à sa place, `132c370d` avant la sortie des tacles et les joueurs qui se contournent du bon côté, `ba39c441` avant que les joueurs sans ballon gardent leur course, `e913a184` avant les ailiers près de la ligne, `918ec048` avant le gardien seul face à un tireur, `e23163ac` avant l'enroulée plus vive et le vrai piqué, `74b7c33e` avant le gardien de côté et son mur du 24/12 au soir, `c709cd46` avant les coups francs du 24/12 au soir, `860362fc` avant les défenseurs, `bde656f8` avant les fêtes de but).
 
 ## Départs, freinages, changements d'appui, foulée (22/12/2026)
 
@@ -803,7 +803,7 @@ Trouvé en chemin : une frappe enroulée depuis le côté, en plein jeu aussi, p
 d'une balle arrêtée se trompait de partenaire une fois sur deux.
 
 - **Le mur** (`sim/mur.js`, l'en-tête fait référence ; `m.mur`) : à moins de 13,5 m d'un but qu'on voit un peu, deux joueurs se mettent épaule contre
-  épaule sur la ligne du premier poteau, le gardien prend l'autre côté. Prêt en 3,2 s, le tireur attend. Ils sautent quand la frappe part
+  épaule sur la ligne du premier poteau, le gardien prend l'autre côté (ils y sont d'un coup depuis le 25/12 : « Le coup franc, comme à la télé »). Ils sautent quand la frappe part
   par-dessus (6 fois sur 10 au plus), droits : ils ne se retournent vers la balle qu'une fois au sol (`enLair`) ; une balle au ras du sol passe alors dessous ; en l'air, aucun ne la prend (`peutControler`). Derrière une épaule, le gardien lit la balle plus tard (`cacheMur`,
   0,26 s au plus de près, 0,12 de loin, où il se tient plus au milieu : `MUR.gardien`, `recule`). Un joueur tenu par un humain n'y va jamais.
 - **Les autres** (`placerDefense`, `placerAttaque`) : chacun son homme, sur coup franc comme sur touche ; ils s'évitent en chemin (`eviter(…, true)`,
@@ -965,7 +965,7 @@ longtemps la balle avec le même joueur, rendre plus facile à l'équipe adverse
 
 - **La balle arrêtée** (`sim/arrets.js`, l'en-tête fait référence ; `m.arret`) : corner, touche, coup franc. La balle est posée et ne
   bouge plus ; le tireur vient se placer derrière elle, face au jeu, pendant que les autres prennent leur place (`JEU.arrets` : pause de
-  0,7 s à la touche, 1,2 s au coup franc ; au corner, depuis le 25/12, l'image coupe et tout le monde est en place : voir « Le corner, comme à la télé »). Le stick ne le fait plus courir : il vise. La touche (passe, centre, tir)
+  0,7 s à la touche ; au corner et au coup franc, depuis le 25/12, l'image coupe et tout le monde est en place : voir « Le corner, comme à la télé »). Le stick ne le fait plus courir : il vise. La touche (passe, centre, tir)
   se garde si elle vient trop tôt et part dès qu'il est prêt ; personne ne joue pendant 8 s, il joue seul. Événements `pret`,
   `reprise`, `sortieCentre`. Au corner : le premier poteau, le second et l'entrée de la surface ; le gardien sort sur les ballons à sa portée
   (`sortirCentre`).
@@ -1452,6 +1452,38 @@ fois sur deux, 5 et plus une fois sur vingt. L'image coupe maintenant, et les di
   8 % pour le gardien (22 avant). Au pouce, avec un tir dans la foulée, un sur neuf au fond. À la coupe, jamais deux corps à moins de 72 cm (24 avant `degager`).
 - **Les bancs** : `jeu-banc-naturel.ts` (places, attente, stick, bataille), « La caméra du corner » (`jeu-banc.ts --partie=reste`, douze vrais corners, sept écrans),
   « L'homme est pris » (`jeu-banc-defense.ts`).
+
+### Le coup franc, comme à la télé (25/12/2026, à midi)
+
+La même attente qu'au corner : devant un mur, 3,3 s à les regarder marcher (4,5 une fois sur cinquante). La faute vue, l'image coupe, et chacun est en place.
+
+- **La coupe** (`sim/monde.js` `installer`, événement `installe` ; `JEU.arrets.coupFranc` { coupe, pause, … }) : au coup de sifflet, 0,8 s pour voir la faute ; puis le tireur est
+  derrière la balle, le mur debout, le gardien de l'autre côté, ses partenaires à leur poste, chaque défenseur sur le sien (`sim/mur.js` `placeCoupFranc`, qui se sert des
+  mêmes places que ceux qui marchaient : `placerDefense`, `placerAttaque`). Celui qui était au sol est debout. Prêt 1,5 s après le coup de sifflet, partout : devant le but
+  comme au milieu du terrain. Sans mur, ses partenaires sont au poste du dispositif (`tactique.js` `cibleAttaque`), à 4 m de la balle au moins (`MUR.soutien`), et marchent
+  jusqu'à ce qu'il soit prêt (`ATTEND`) : à peine posés, ils partaient tous en courant.
+- **Ce qu'on voit** (`match.js`) : à Marcq, l'arbitre à l'écran cache la coupe ; elle s'ouvre derrière le tireur s'il y a un mur, en tribune sinon. Au Stade BOLA, la télé
+  coupe à 0,8 s. Tous les corps changent de pose d'un coup (`tousSautent`), et le tampon des ralentis repart de là. Posés, ils s'y tiennent déjà (`seTenir` : quatre
+  dixièmes de seconde de pose en une image) ; avant, à cette coupe comme au corner et au coup d'envoi, ils y arrivaient encore pliés de leur course, le bassin 18 cm trop
+  bas, et se redressaient tous ensemble en 0,2 s. Le plan de derrière le tireur cache la petite carte (elle passait sur ses pieds).
+- **En ligne**, l'autre ne voit ni la flèche ou la course de ta frappe, ni le chevron creux de celui à qui tu vas la donner, ni où tombera ta passe levée (`majReperes`, `dIci`).
+  Une fois la balle partie, il voit tout.
+- **Un appui d'avant la coupe** ne compte pas (on ne visait rien : le coup franc partait tout seul). Pendant l'arbitre, un appui passe le plan, et c'est tout : au doigt, les
+  boutons effacés laissent passer le toucher (`tactile.tsx`, `.jeu-cache`) ; au clavier et à la manette, `match.js` `passeArbitre`. Un stick tenu depuis la course ne vise
+  rien avant 1,9 s (`VISEUR.tenu`).
+- **Mesuré** : 267 coups francs devant un mur, prêts à 1,51 s, tous ; 198 en plein match, le porteur fauté là où il est, une fois sur deux couché : jamais deux corps à
+  moins de 72 cm, les adversaires à 3,4 m, personne dehors.
+- **Le mur se défait** (`sim/contacts.js`, `relacher` ; `j.tasse`) : ses deux hommes, épaule contre épaule, reprenaient leur largeur en un seul pas de simulation, 7 cm chacun
+  d'un coup. Leurs épaules se décollent maintenant en une demi-seconde, le temps qu'ils repartent ; pareil après une accolade, un check, à la mi-temps.
+- **Sans mur** (loin, ou contre la ligne de but), les gardiens aussi sont dans leur but à la coupe (`sim/gardien.js` `placeGardien`) : celui qui sortait faire la faute y
+  rentrait en courant, le but vide.
+- **Le gardien** (`MUR.gardien`) : il arrivait en marchant, souvent vingt centimètres trop court ; posé à sa place, il prenait huit tirs tendus sur dix, et un appui bref n'entrait
+  plus que 23 fois sur 100 (34 avant). De près, il attend maintenant à 40 cm de l'axe (55 avant). Au pouce, sur une centaine de coups francs chacun : un appui bref 27 sur
+  100, bien chargé 33 à 39, au ras du sol 33 ; chez l'IA, 16, comme avant.
+- **Les bancs** : « La coupe du coup franc », « Le mur », « Le but dévié » (`jeu-banc-defense.ts`), « Derrière le tireur, le stick vise les poteaux » (`jeu-banc-manettes.ts`).
+
+**À qui va le but.** Dévié par le gardien ou par un défenseur, il allait à la pointe de l'équipe : elle courait fêter le but d'un autre, avec son nom et sa carte (3 buts sur 38 dans des
+matchs de l'IA). Il est au dernier de l'équipe à avoir touché la balle (`m.aTouche`, `but` dans `sim/monde.js`).
 
 **Un corps qui disparaît** (en ligne du 25/12 2 h au 25/12 9 h 30). Un gardien battu debout, un pied encore en l'air à la fin de son geste : un paramètre oublié dans
 `gardien-corps.js` donnait « pas un nombre » à la cible de ce pied, puis à ses jambes, à son bassin, à son maillot, jusqu'au coup de sifflet. Aucun banc ne l'avait vu : une

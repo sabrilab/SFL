@@ -8,7 +8,10 @@
 //   · en match : une frappe sur cinq environ est contrée, et on ne se jette presque jamais pour rien ;
 //   · (lot 27) un coup franc devant le but : deux d'entre eux font le mur, serrés, sur la route du premier poteau ; ils sautent ensemble ; la
 //     frappe passe par-dessus, ou dessous quand ils sautent ; le tireur la prend du pied pour lequel il s'est placé ; et la course dessinée
-//     pendant qu'on vise est la vraie, sans rien changer au match. Sur les touches, les autres prennent leur homme.
+//     pendant qu'on vise est la vraie, sans rien changer au match. Sur les touches, les autres prennent leur homme ;
+//   · (lot 33) la faute vue, l'image coupe, et chacun est à sa place : personne sur personne, les adversaires à trois mètres, tout de suite prêts ;
+//     le mur défait, ses hommes repartent en marchant, rien ne les écarte d'un coup ;
+//   · un but dévié par le gardien est à celui qui a frappé.
 //
 //   npx tsx tools/jeu-banc-defense.ts                 environ 60 s
 //   npx tsx tools/jeu-banc-defense.ts --graines=1,2   les graines des matchs (1, 7 et 13 par défaut)
@@ -26,7 +29,7 @@ import { intentionVide } from '../src/lib/jeu/sim/ia.js';
 type Any = any;
 const { creerMonde, demarrer, pas, empreinte }: Any = Mon;
 const { rouler, apercuTir }: Any = Gst;
-const { predire }: Any = Bal, { butDe, sens }: Any = Cst;
+const { predire }: Any = Bal, { butDe, sens, TERRAIN }: Any = Cst;
 const RACINE = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
 const graines = (process.argv.find((a) => a.startsWith('--graines='))?.slice(10) ?? '1,7,13').split(',').map(Number);
 Clp.chargerMesures(fs.readFileSync(path.join(RACINE, 'public/jeu/anims/mesures.pak')));
@@ -155,7 +158,7 @@ function coupsFrancs(graine: number, secondes: number, tenue: number | null, mon
   const nb = (l: Any[], f: (c: Any) => boolean) => l.filter(f).length, lire = (l: Any[], k: string) => l.map((c) => c[k]).filter((x: Any) => Number.isFinite(x));
   const haut = [301, 302].flatMap((g) => coupsFrancs(g, 330, 0.08).L), bas = coupsFrancs(303, 330, 0.2).L, ia = [304, 305].flatMap((g) => coupsFrancs(g, 330, null).L), tous = [...haut, ...bas, ...ia], F = haut.filter((c) => c.tir && !c.ras), B = bas.filter((c) => c.tir && c.ras);
   const pret = lire(tous, 'pret'), ecart = lire(tous, 'ecart'), entre = lire(tous, 'entre');
-  verifier('Le mur', nb(tous, (c) => c.hommes === 2) / tous.length >= 0.97 && quantile(pret, 0.5) <= 4 && quantile(pret, 0.98) <= 6 && quantile(ecart, 0.9) <= 0.3 && quantile(entre, 0.9) <= 0.54,
+  verifier('Le mur', nb(tous, (c) => c.hommes === 2) / tous.length >= 0.97 && quantile(pret, 0.5) <= 1.7 && quantile(pret, 0.98) <= 2.2 && quantile(ecart, 0.9) <= 0.3 && quantile(entre, 0.9) <= 0.54,
     `${tous.length} coups francs : ils sont deux dans ${pct(nb(tous, (c) => c.hommes === 2), tous.length)} ; prêts ${f2(quantile(pret, 0.5))} s après le coup de sifflet (98e : ${f2(quantile(pret, 0.98))}) ; à ${f2(quantile(ecart, 0.9))} m de leur place (90e) ; à ${f2(quantile(entre, 0.5))} m l'un de l'autre quand elle part (${f2(quantile(entre, 0.9))} au 90e)`);
   verifier('Les trois mètres', Math.min(...lire(tous, 'hommesA')) >= 2.9 && quantile(lire(tous, 'proche'), 0.02) >= 2.7, `le mur à ${f2(Math.min(...lire(tous, 'hommesA')))} m au moins, les autres à ${f2(quantile(lire(tous, 'proche'), 0.02))} m (2e centile)`);
   verifier('Le bon pied', nb(tous, (c) => c.pied === false) === 0, `${nb(tous, (c) => c.pied === false)} frappe(s) ou passe(s) du pied pour lequel il ne s'était pas placé, sur ${nb(tous, (c) => c.pied != null)}`);
@@ -168,6 +171,58 @@ function coupsFrancs(graine: number, secondes: number, tenue: number | null, mon
   // la course dessinée : la vraie (à l'erreur du pied près), et le match n'en sait rien
   const vu = coupsFrancs(306, 150, 0.45, true), sans = coupsFrancs(306, 150, 0.45), E = vu.L.filter((c) => c.dit && c.la).map((c) => H(c.dit.x - c.la.x, c.dit.y - c.la.y));
   verifier('La course dessinée', vu.empreinte === sans.empreinte && E.length >= 8 && quantile(E, 0.5) <= 0.3, `le même match, dessinée ou non : ${vu.empreinte === sans.empreinte ? 'oui' : 'NON'} ; ${E.length} frappes passent la ligne à ${f2(quantile(E, 0.5))} m de l'anneau (médiane ; ${f2(quantile(E, 0.9))} au 90e)`);
+}
+
+// ── (lot 33) un but dévié est à celui qui a frappé, pas à la pointe ──
+{
+  const donnes: number[] = [], frappes: number[] = [];
+  for (const [e, tireur] of [[0, 1], [0, 3], [1, 6], [1, 8]]) {
+    const m: Any = creerMonde({ graine: 330 + tireur, duree: 60, humains: [false, false], aides: [0, 0] }), b = m.balle, zb = butDe(1 - e); demarrer(m, { intro: false }); for (let i = 0; i < 40; i++) pas(m);
+    // (il l'a touchée, puis le gardien d'en face ; elle passe la ligne)
+    b.possesseur = b.recepteur = b.garde = b.tir = null; b.p.x = 0.9; b.p.y = 0.6; b.p.z = zb - Math.sign(zb) * 4; b.v.x = b.v.z = b.v.y = 0; b.dernier = tireur; pas(m);
+    b.possesseur = b.recepteur = null; b.p.x = 0.9; b.p.y = 0.6; b.p.z = zb - Math.sign(zb) * 0.05; b.v.x = b.v.y = 0; b.v.z = Math.sign(zb) * 9; b.dernier = e ? 0 : 5; m.evts.length = 0;
+    for (let i = 0; i < 12 && m.phase === 'jeu'; i++) pas(m);
+    frappes.push(tireur); donnes.push(m.evts.find((x: Any) => x.type === 'but')?.j ?? -1);
+  }
+  verifier('Le but dévié', donnes.every((j, k) => j === frappes[k]), `frappé par ${frappes.join(', ')}, dévié par le gardien : donné à ${donnes.join(', ')}`);
+}
+
+// ── (lot 33) la faute vue, l'image coupe : chacun est déjà à sa place, loin du but comme devant un mur ──
+{
+  const corps: number[] = [], adverses: number[] = [], nous: number[] = [], pret: number[] = [], marche: number[] = [], ecarts: number[] = []; let n = 0, murs = 0, dehors = 0;
+  for (const g of [308, 309]) {
+    const m: Any = creerMonde({ graine: g, duree: 900, humains: [false, false], aides: [0, 0] }); demarrer(m, { intro: false });
+    let A: Any = null, dernier = m.t, t0 = 0, nb = 0, la: Any[] | null = null, mur = { L: [] as number[], t: -9 };
+    for (let i = 0; i < 120 * 200; i++) {
+      const b = m.balle, v = b.possesseur == null ? null : m.joueurs[b.possesseur];
+      // (cinq secondes de jeu, et le porteur est fauté là où il est, une fois sur deux couché ; la balle est à celui qui l'a fauté)
+      if (m.phase !== 'jeu' || m.arret || m.hors || m.avantage) { dernier = m.t; if (m.phase === 'but') m.phaseT = Math.min(m.phaseT, 0.05); }
+      else if (m.t - dernier > 5 && v && !v.gardien) {
+        const o = m.joueurs.filter((q: Any) => q.e !== v.e && !q.gardien && !q.absent).sort((p: Any, q: Any) => H(p.p.x - v.p.x, p.p.z - v.p.z) - H(q.p.x - v.p.x, q.p.z - v.p.z))[0];
+        if (nb++ % 2) { v.mode = 'sol'; v.g = null; v.solT = 0; v.d = 0; }
+        b.possesseur = b.dernier = o.i; b.garde = b.tir = b.recepteur = null; m.avantage = { e: v.e, x: v.p.x, z: v.p.z, t0: m.t - 9, victime: v.i, fautif: o.i };
+      }
+      // (le mur se défait : de combien chacun de ses hommes est déplacé à chaque pas, en plus de sa course)
+      if (m.mur) mur = { L: m.mur.hommes, t: m.t };
+      const W = m.t - mur.t < 0.6 ? mur.L.map((k) => { const j = m.joueurs[k]; return { j, x: j.p.x, z: j.p.z }; }) : [];
+      pas(m);
+      if (!m.mur && !m.arret && m.phase === 'jeu') for (const o of W) ecarts.push(H(o.j.p.x - o.x - o.j.v.x / 120, o.j.p.z - o.z - o.j.v.z / 120));
+      for (const e of m.evts) {
+        if (e.type === 'coupFranc') { A = m.arret; t0 = m.t; la = null; }
+        if (e.type === 'installe') {
+          const L = m.joueurs.filter((j: Any) => !j.absent), loin = (j: Any) => H(j.p.x - A.x, j.p.z - A.z); n++; if (m.mur) murs++;
+          // (les deux du mur sont épaule contre épaule)
+          for (const p of L) for (const q of L) if (p.i < q.i && !(m.mur?.places[p.i] && m.mur.places[q.i])) corps.push(H(p.p.x - q.p.x, p.p.z - q.p.z));
+          adverses.push(Math.min(...L.filter((j: Any) => j.e !== A.e && !j.gardien).map(loin))); nous.push(Math.min(...L.filter((j: Any) => j.e === A.e && j.i !== A.tireur).map(loin)));
+          dehors += L.filter((j: Any) => Math.abs(j.p.x) > TERRAIN.l / 2 + 0.7 || Math.abs(j.p.z) > TERRAIN.L / 2 + 0.7).length; la = L.map((j: Any) => ({ j, x: j.p.x, z: j.p.z }));
+        }
+        if (e.type === 'pret' && A && la) { pret.push(m.t - t0); marche.push(Math.max(...la.map((o) => H(o.j.p.x - o.x, o.j.p.z - o.z)))); la = null; }
+      }
+      m.evts.length = 0;
+    }
+  }
+  verifier('La coupe du coup franc', n >= 28 && murs >= 8 && n - murs >= 12 && Math.min(...corps) >= 0.6 && Math.min(...adverses) >= 3 && Math.min(...nous) >= 2.5 && dehors === 0 && Math.max(...pret) <= 1.7 && Math.max(...marche) <= 1.3 && ecarts.length > 400 && Math.max(...ecarts) <= 0.045,
+    `${n} fautes en plein match, ${murs} devant un mur : quand l'image coupe, les corps à ${f2(Math.min(...corps))} m au moins, les adversaires à ${f2(Math.min(...adverses))} m de la balle, ses partenaires à ${f2(Math.min(...nous))} m, ${dehors} dehors ; prêts ${f2(Math.max(...pret))} s après le coup de sifflet au plus, sans que personne ait fait plus de ${f2(Math.max(...marche))} m ; le mur défait, ses hommes sont écartés d'au plus ${(100 * Math.max(...ecarts)).toFixed(1)} cm par pas`);
 }
 
 // ── (lot 27) sur les touches, chacun le sien ──
