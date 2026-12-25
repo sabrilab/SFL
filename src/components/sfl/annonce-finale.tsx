@@ -116,7 +116,7 @@ export function AnnonceFinale({ nom, onFermer }: { nom: string; onFermer: () => 
       </div>
 
       <motion.p {...entre(0.45)} className="w-full max-w-[340px] text-ligne leading-snug text-white/60">
-        Tous les points Pépite du jour comptent triple en finale, double en petite finale, et une fois et demie au Bronze.
+        Victoire +{FINALE_PEPITE.victoire}. Si tu gagnes, tes buts et passes D comptent triple en finale, double en petite finale, et une fois et demie au Bronze.
       </motion.p>
 
       {/* La convocation : le geste scellé, comme sur la Map. */}

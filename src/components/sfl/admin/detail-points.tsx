@@ -14,11 +14,11 @@
 import { useMemo, useState } from "react";
 import { Search, AlertCircle } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { coefsPepite, entryPP } from "@/lib/sfl/saisie/engine";
+import { coefsPepite, entryPP, FINALE_PEPITE } from "@/lib/sfl/saisie/engine";
 import type { MatchEntry, Saison } from "@/lib/sfl/saisie/types";
 
-/** Le détail lisible d'une ligne : « présence 1, victoire 2, buts 3 ». */
-export function decomposer(e: MatchEntry): string {
+/** Le détail lisible d'une ligne : « présence 1, victoire 2, buts 3 » ; `coef` : celui de son match (coefsPepite). */
+export function decomposer(e: MatchEntry, coef = 1): string {
   if (e.extraTime)
     return [`Xtratime`, e.buts + e.passes > 0 && "but ou passe D 1", e.pepiteBonus && `bonus ${e.pepiteBonus}`].filter(Boolean).join(" · ");
   const bouts: string[] = [];
@@ -29,12 +29,16 @@ export function decomposer(e: MatchEntry): string {
     return bouts.join(" · ");
   }
   bouts.push("présence 1");
-  if (e.result === "Victoire") bouts.push(e.sflTime ? "victoire SFL 3" : "victoire 2");
+  const finale = coef > 1 && e.result === "Victoire";
+  const jeu = e.buts + e.passes;
+  if (finale) bouts.push(`victoire ${FINALE_PEPITE.victoire}`);
+  else if (e.result === "Victoire") bouts.push(e.sflTime ? "victoire SFL 3" : "victoire 2");
   else if (e.result === "Nul") bouts.push("nul 1");
   else if (e.result === "Défaite") bouts.push("défaite 0");
   else bouts.push("résultat manquant");
-  if (e.buts) bouts.push(`buts ${e.buts}`);
-  if (e.passes) bouts.push(`passes ${e.passes}`);
+  if (finale && jeu) bouts.push(`${jeu} buts et passes ×${String(coef).replace(".", ",")} = ${Math.ceil(coef * jeu)}`);
+  if (!finale && e.buts) bouts.push(`buts ${e.buts}`);
+  if (!finale && e.passes) bouts.push(`passes ${e.passes}`);
   if (e.cleanSheet) bouts.push("clean sheet 3");
   if (e.mvp) bouts.push("MVP 2");
   if (e.impact) bouts.push("impact 1");
@@ -71,7 +75,7 @@ export function DetailPoints({ saison }: { saison: Saison }) {
       return {
         j: meta.j,
         date: meta.date,
-        lignes: desJ.map((e) => ({ pp: entryPP(e, coef(e)), texte: decomposer(e) })),
+        lignes: desJ.map((e) => ({ pp: entryPP(e, coef(e)), texte: decomposer(e, coef(e)) })),
       };
     });
     const total = rangs.reduce((s, r) => s + r.lignes.reduce((t, l) => t + l.pp, 0), 0);

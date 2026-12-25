@@ -14,7 +14,7 @@ import { fenetreFinale } from "@/lib/sfl/finale";
 import { cn } from "@/lib/utils";
 
 /** Le visuel des trois matchs : son image n'a pas les heures, posées dessus pour suivre la J12. */
-const TROIS_MATCHS = "/sfl/finale/une-2-sans-heures.webp";
+const TROIS_MATCHS = "/sfl/finale/une-2-buts-et-passes.webp";
 /** Le milieu de chaque ligne de ce visuel, sur son dessin de 1080 × 1920. */
 const LIGNES = [1116, 1293.5, 1481];
 
@@ -22,7 +22,7 @@ const VISUELS = [
   { src: "/sfl/finale/une-1.webp", alt: "La finale. Dimanche 27 décembre." },
   {
     src: TROIS_MATCHS,
-    alt: "Trois matchs, trois médailles : le Bronze, points ×1,5 ; la petite finale, points ×2 ; la finale, points ×3.",
+    alt: "Trois matchs, trois médailles. Si tu gagnes, tes buts et passes D comptent plus : ×1,5 au Bronze, ×2 en petite finale, ×3 en finale.",
   },
   {
     src: "/sfl/finale/une-3.webp",

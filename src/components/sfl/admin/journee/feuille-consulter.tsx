@@ -53,7 +53,7 @@ function Lignes({ lignes, onLigne, coef }: { lignes: Ligne[]; onLigne: (i: numbe
             </span>
             <span className="w-9 shrink-0 text-right text-lecture font-bold tabular-nums">{entryPP(e, coef(e))}</span>
           </span>
-          <span className="text-corps leading-snug text-encre-3">{decomposer(e)}</span>
+          <span className="text-corps leading-snug text-encre-3">{decomposer(e, coef(e))}</span>
         </button>
       ))}
     </div>

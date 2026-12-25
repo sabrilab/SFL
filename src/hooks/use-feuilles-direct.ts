@@ -135,6 +135,7 @@ export function useFeuillesDirect(j: number | null): FeuillesDirect {
     }
     const sb = supabase();
     let canal: ReturnType<typeof sb.channel> | null = null;
+    let abonne = false;
     try {
       canal = sb
         .channel(`sfl-feuilles-direct-${++canalSeq}`)
@@ -149,7 +150,12 @@ export function useFeuillesDirect(j: number | null): FeuillesDirect {
           if (enAttente.current.has(cleDe(f))) return;
           setLues((l) => ({ cle: `${n}|${j}`, feuilles: avecFeuille(l?.cle === `${n}|${j}` ? l.feuilles : [], f) }));
         })
-        .subscribe();
+        .subscribe((etat) => {
+          // Réabonné après une coupure : les gestes tombés entre-temps ne sont pas rejoués, on relit.
+          if (etat !== "SUBSCRIBED") return;
+          if (abonne) void recharger();
+          abonne = true;
+        });
     } catch {
       /* sans temps réel : la feuille se relit à chaque geste */
     }

@@ -62,6 +62,7 @@ const LECTEURS_DU_DIRECT = new Set([
   "app/api/ligue/vote-public/route.ts", // le vote du public suit la feuille du jour, comme celui des joueurs
   "app/map/page.tsx",
   "components/sfl/actus/course.tsx",
+  "components/sfl/actus/jour-de-finale.tsx", // le 27/12, le classement bouge en direct dans les Actus (Bola, 25/12)
   "components/sfl/admin/resultats-votes.tsx",
   "components/sfl/cartons/mes-cartons.tsx",
   "components/sfl/direct/direct-du-match.tsx",
@@ -75,6 +76,7 @@ const LECTEURS_DU_DIRECT = new Set([
   "hooks/use-feuilles-direct.ts",
   "hooks/use-chronos-direct.ts",
   "hooks/use-presence.ts",
+  "lib/sfl/direct-finale.ts", // les chiffres de ce même écran
   "lib/sfl/revelation.ts", // ses commentaires
   "lib/sfl/saison-serveur.server.ts",
 ]);

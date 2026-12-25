@@ -142,6 +142,7 @@ export function useChronosDirect(j: number | null): ChronosDirect {
     }
     const sb = supabase();
     let canal: ReturnType<typeof sb.channel> | null = null;
+    let abonne = false;
     try {
       // Sans filtre : le temps réel ne filtre pas les suppressions (« remettre à zéro »).
       canal = sb
@@ -167,7 +168,12 @@ export function useChronosDirect(j: number | null): ChronosDirect {
             return { cle: `${n}|${j}`, chronos: avecChrono(avant, c) };
           });
         })
-        .subscribe();
+        .subscribe((etat) => {
+          // Réabonné après une coupure : relire ce qui est passé entre-temps.
+          if (etat !== "SUBSCRIBED") return;
+          if (abonne) void recharger();
+          abonne = true;
+        });
     } catch {
       /* sans temps réel : relu au réveil et à chaque geste */
     }

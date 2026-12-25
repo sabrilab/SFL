@@ -11,13 +11,15 @@
 // le voit pas ici : il y a le code du live et le décompte.
 
 import { useEffect, useMemo, useState } from "react";
-import { Check, Loader2, MapPin, Tv } from "lucide-react";
+import { Check, Loader2, MapPin, Tv, Vote } from "lucide-react";
 import { toast } from "sonner";
 import { useSeason } from "@/components/sfl/season-provider";
 import { Nom } from "@/components/sfl/nom";
+import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { useSession } from "@/hooks/use-session";
 import { useIsClient } from "@/hooks/use-is-client";
 import { useMaintenant } from "@/hooks/use-missions";
+import type { Journee } from "@/lib/sfl/engine";
 import { supabase } from "@/lib/supabase";
 import { placeDuVotant, votesOuvertsPour } from "@/lib/sfl/votes";
 import { equipesDeLaJournee, type PreuvePublic } from "@/lib/sfl/vote-public";
@@ -39,7 +41,8 @@ function position(): Promise<{ lat: number; lng: number }> {
   });
 }
 
-export function VotePublic({ className = "mx-4 md:mx-0" }: { className?: string }) {
+/** Les journées où je peux donner ma voix du public, là, maintenant. */
+function useVotesPublics(): Journee[] {
   const session = useSession();
   const isClient = useIsClient();
   const { journeesDirect, saisonLue } = useSeason();
@@ -49,6 +52,48 @@ export function VotePublic({ className = "mx-4 md:mx-0" }: { className?: string 
     if (!isClient || !moi || session?.admin) return [];
     return votesOuvertsPour(saisonLue, journeesDirect, moi, maintenant, "ouverts").filter((j) => !placeDuVotant(j, moi));
   }, [isClient, moi, session?.admin, saisonLue, journeesDirect, maintenant]);
+  return journees;
+}
+
+/**
+ * Le jour de la finale (actus/jour-de-finale.tsx), le classement tient tout l'écran : le
+ * vote s'ouvre par une étiquette, comme celui des joueurs (VoteDuJourMap).
+ */
+export function VotePublicDuJour() {
+  const journees = useVotesPublics();
+  const [ouvert, setOuvert] = useState(false);
+  const j = journees[0];
+  if (!j) return null;
+  return (
+    <>
+      <button
+        type="button"
+        onClick={() => setOuvert(true)}
+        aria-haspopup="dialog"
+        className="map-touche flex max-w-full items-center gap-2 self-start rounded-full bg-[#F4F5F2] py-1 pr-3.5 pl-1 text-left text-[#0A0B0D] shadow-[0_6px_14px_rgba(0,0,0,0.22)]"
+      >
+        <span className="grid size-8 shrink-0 place-items-center rounded-full bg-[#0A0B0D] text-[#F4F5F2]">
+          <Vote aria-hidden className="size-4" strokeWidth={2.2} />
+        </span>
+        <span className="truncate text-corps leading-[1.2] font-bold tracking-[-0.2px]">
+          Vote du public <span className="opacity-50">· J{j.j}</span>
+        </span>
+      </button>
+      <Sheet open={ouvert} onOpenChange={setOuvert} titre="le vote du public">
+        <SheetContent
+          side="bottom"
+          className="mx-auto max-h-[92dvh] w-full overflow-x-hidden overflow-y-auto rounded-t-[28px] px-5 pt-6 pb-[calc(env(safe-area-inset-bottom,0px)+2rem)] sm:max-w-md"
+        >
+          <SheetTitle className="flex min-h-14 items-center pr-12 text-titre-fort font-extrabold tracking-tight">Vote du public</SheetTitle>
+          <VotePublic className="" />
+        </SheetContent>
+      </Sheet>
+    </>
+  );
+}
+
+export function VotePublic({ className = "mx-4 md:mx-0" }: { className?: string }) {
+  const journees = useVotesPublics();
   return (
     <>
       {journees.map((j) => (
