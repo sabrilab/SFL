@@ -177,7 +177,7 @@ function humeur(forme) {
  */
 export function airDePres(forme) {
   const h = humeur(forme), k = (h.sourire + 1) * 1.5, dents = Math.max(0, k - 2), sur = Math.max(0, 1 - k), m = (a, b, t) => a + (b - a) * t;
-  return { v: [0.018 * dents, m(m(0.27, 0.46, Math.min(1, k / 2)), 0.20, sur), 0.05 + 0.45 * dents, m(0.14, -0.30, sur) + 0.08 * h.front, 0.18 + 0.16 * h.arc, 0.03 + 0.07 * sur, m(0.18, 0.34, dents) + 0.06 * h.oeil, 0, 0], travers: [0.08 * Math.sign(h.biais) + 0.10 * h.biais, 0.10 * Math.sign(h.arc) + 0.12 * h.arc] };
+  return { v: [0.018 * dents, m(m(0.27, 0.46, Math.min(1, k / 2)), 0.20, sur), 0.05 + 0.45 * dents, m(0.14, -0.30, sur) + 0.08 * h.front, 0.18 + 0.16 * h.arc, 0.05 + 0.07 * sur, m(0.18, 0.34, dents) + 0.06 * h.oeil, 0, 0], travers: [0.08 * Math.sign(h.biais) + 0.10 * h.biais, 0.10 * Math.sign(h.arc) + 0.12 * h.arc] };
 }
 /**
  * (24/12, « les traits sont pas reconnus ») La justesse : une fois tous les traits posés, la bouche et le menton sont ramenés aux proportions
@@ -232,7 +232,7 @@ function detendre(p, air) {
 function traits(A, globe = false) {
   if (!A.photo) return traitsPhoto(A, globe);
   const pure = traitsPoses({ ...A, photo: null, poilPhoto: A.photo }, globe), air = humeur(A.photo.forme), vraie = traitsPhoto(A, globe), q = [0, 0, 0];
-  return (p) => { q[0] = p[0]; q[1] = p[1]; q[2] = p[2]; agrandir(q, globe); if (!globe) detendre(q, air); pure(q); vraie(p); for (let k = 0; k < 3; k++) p[k] = q[k] + (p[k] - q[k]) * PART_PHOTO; recentrer(p); };
+  return (p) => { q[0] = p[0]; q[1] = p[1]; q[2] = p[2]; agrandir(q, globe); if (!globe) detendre(q, air); pure(q); vraie(p); for (let k = 0; k < 3; k++) p[k] = q[k] + (p[k] - q[k]) * PART_PHOTO; if (!globe) tailler(p); recentrer(p); };
 }
 /**
  * (25/12, le jury : trois regards neufs, nos visages mesurés à côté de ses cinq images) Le milieu du visage : les yeux plus proches (0,465 fois la
@@ -242,6 +242,13 @@ function recentrer(p) {
   const X = Math.abs(p[0]), s = p[0] < 0 ? -1 : 1, Y = p[1], av = lisse(p[2], 0.030, 0.062); if (!av) return;
   p[0] -= s * 0.0023 * av * (1 - lisse(Math.hypot((X - 0.0345) / 0.036, (Y - 0.1010) / 0.034), 0.45, 1)) * lisse(X, 0, 0.010);
   p[1] += 0.0064 * av * Math.exp(-((X / 0.032) ** 4)) * (Y > 0.0500 ? 1 - lisse(Y, 0.0500, 0.0900) : lisse(Y, 0.0335, 0.0460));
+}
+/** (25/12, le jury) Les plans du visage, posés en dernier : pommette, creux de la joue, angle de la mâchoire, menton en avant, et un cou plus fin qu'elle. */
+function tailler(p) {
+  const s = p[0] < 0 ? -1 : 1, X = Math.abs(p[0]), Y = p[1], Z = p[2], b = (x, y, l, h) => Math.exp(-(((X - x) / l) ** 2) - ((Y - y) / h) ** 2);
+  const av = lisse(Z, 0.004, 0.042), os = b(0.054, 0.0720, 0.015, 0.0095) * av, creux = b(0.050, 0.0390, 0.014, 0.0150) * av, angle = Math.exp(-(((Y - 0.0040) / 0.0130) ** 2)) * lisse(Z, -0.030, -0.008) * (1 - lisse(Z, 0.022, 0.050)) * lisse(X, 0.030, 0.048);
+  const menton = lisse(0.004 - Y, 0, 0.014) * lisse(Y, -0.052, -0.030) * lisse(Z, 0.045, 0.075) * (1 - lisse(X, 0.016, 0.034)), cou = lisse(-0.014 - Y, 0, 0.022) * (1 - lisse(-0.056 - Y, 0, 0.044)) * (1 - lisse(Z, 0.026, 0.052));
+  p[0] += s * (0.0014 * os - 0.0030 * creux + 0.0026 * angle) - p[0] * 0.165 * cou; p[2] += 0.0018 * os - 0.0026 * creux + 0.0030 * menton;
 }
 function traitsPhoto(A, globe = false) {
   const f = traitsPoses(A, globe); if (A.photo && globe) return (p) => { agrandir(p, true); f(p); }; if (!A.photo) return f; const juste = justesse(A.photo.forme, traitsPoses(A, false, true)), oeil = fendre(A.portrait);
@@ -310,7 +317,7 @@ function barbu(g) { const C = g.attributes.aPart = g.attributes.aPart.clone(); f
 function coiffe(g, haut, suite, long = false, propre = null) {
   const P = g.attributes.position; let y = 0; for (let i = 0; i < P.count; i++) y = Math.max(y, (P.getY(i) - HAUT) / ECHELLE);
   const k = haut ? Math.max(0.90, Math.min(1.7, (Math.max(0.214, haut) - 0.165) / (y - 0.165))) : 0.95;
-  return (p) => { propre?.(p); if (p[1] > 0.165) p[1] = 0.165 + (p[1] - 0.165) * (1 + (k - 1) * lisse(p[1], 0.165, 0.190)); p[0] *= 0.955 + 0.06 * Math.max(0, k - 1) * lisse(p[1], 0.13, 0.18); { const X = Math.abs(p[0]); if (X > 0.080 && !long) p[0] = Math.sign(p[0]) * (0.080 + 0.55 * (X - 0.080)); } /* (le jury : des boucles moins larges que la tête, et pas de mèche qui pend devant l'oreille) */ if (!long && p[1] < 0.125) p[1] += 0.62 * (0.125 - p[1]) * lisse(p[2], -0.045, -0.015); if (long) { const b = lisse(0.135 - p[1], 0, 0.05); p[0] *= 1 - 0.13 * b; p[2] -= 0.022 * b; } suite(p); }; // (longs : passés derrière les oreilles)
+  return (p) => { propre?.(p); if (p[1] > 0.165) p[1] = 0.165 + (p[1] - 0.165) * (1 + (k - 1) * lisse(p[1], 0.165, 0.190)); p[0] *= 0.955 + 0.06 * Math.max(0, k - 1) * lisse(p[1], 0.13, 0.18); { const X = Math.abs(p[0]); if (X > 0.080 && !long) p[0] = Math.sign(p[0]) * (0.080 + 0.55 * (X - 0.080)); } /* (le jury : des boucles moins larges que la tête, et pas de mèche qui pend devant l'oreille) */ if (!long && p[1] < 0.125) { const b = lisse(p[2], -0.045, -0.015); p[0] *= 1 - 0.08 * b * lisse(0.112 - p[1], 0, 0.022); p[1] += 0.62 * (0.125 - p[1]) * b; } if (long) { const b = lisse(0.135 - p[1], 0, 0.05); p[0] *= 1 - 0.13 * b; p[2] -= 0.022 * b; } suite(p); }; // (longs : passés derrière les oreilles)
 }
 /** (24/12) Deux joueurs n'ont jamais tout à fait la même coupe : la même sculpture, dans un miroir pour la moitié d'entre eux… */
 const A_SENS = new Set(['raie', 'releve', 'chignon', 'tresses']); // (la raie reste du côté de la photo ; les rangs restent droits)
