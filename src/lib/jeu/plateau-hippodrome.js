@@ -380,7 +380,7 @@ export async function creerHippodrome(renderer, options = {}) {
   matPlein.customProgramCacheKey = () => "bola-hippodrome-plein-v1";
   const LAMPE = 0, FENETRE = 0.5; // (l'alpha de la couleur : ce que la matière en fait)
   const dresser = (g, c, k = 1) => { const p = g.attributes.position; pleins[Math.hypot(p.getX(0), p.getZ(0)) < 75 ? 0 : 1].push({ g, c, k }); };
-  const matTreillis = (() => { const t = texDe(peindreTreillis()); t.colorSpace = THREE.NoColorSpace; t.wrapT = THREE.ClampToEdgeWrapping; return new THREE.MeshLambertMaterial({ color: 0xf6f7f5, alphaMap: t, transparent: true, depthWrite: false, side: THREE.DoubleSide }); })();
+  const matTreillis = (() => { const t = texDe(peindreTreillis()); t.colorSpace = THREE.NoColorSpace; t.wrapT = THREE.ClampToEdgeWrapping; return new THREE.MeshLambertMaterial({ color: 0xf6f7f5, alphaMap: t, transparent: true, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true }); })();
   const ligne = (R, s0, t0, s1, t1) => blancs.push(ruban([auPoint(R, s0, t0), auPoint(R, s1, t1)], 0.12, 0.07));
   const cercle = (R, s, t, ray, de = 0, a = Math.PI * 2) => { const pts = []; for (let k = 0; k <= 32; k++) { const q = de + a * k / 32; pts.push(auPoint(R, s + Math.cos(q) * ray, t + Math.sin(q) * ray)); } blancs.push(ruban(pts, 0.12, 0.07)); };
   const V = (p, y) => new THREE.Vector3(p[0], y, p[1]);

@@ -1827,7 +1827,6 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, equ
     niveau = clamp(n, 0, NIVEAU_MAX);
     pl.image.halo.enabled = niveau < 3; pl.image.flou.permis = niveau < 3;
     if (pl.flashs) pl.flashs.visible = niveau < 2;
-    pl.image.compacter?.(niveau > 2); // (quatre octets par pixel au lieu de huit : moins à écrire et à relire ; un rien plus sombre)
     pl.image.lissage.enabled = lissage0 && niveau < 4;
     reglerCapsules(niveau < 2 ? 10 : niveau < 4 ? 6 : 0); // (l'ombre du corps sur lui-même, rendu/lumiere.js)
   }
@@ -1979,6 +1978,9 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, equ
     cam.regard.set(I.x, 1.45, I.z);
     Object.assign(tele.pos, { x: cam.pos.x, y: cam.pos.y, z: cam.pos.z }); Object.assign(tele.regard, { x: cam.regard.x, y: cam.regard.y, z: cam.regard.z });
   }
+  // (une machine qui n'a pas tenu au dernier match : quatre octets par pixel au lieu de huit, un rien plus sombre ; ici ou jamais, en plein match la
+  // carte graphique préparerait tout à nouveau)
+  pl.image.compacter?.(niveau > 2);
   await chauffer();
   surProgres(1);
   raf = requestAnimationFrame(boucle);
