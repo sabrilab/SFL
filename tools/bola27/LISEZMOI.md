@@ -188,10 +188,24 @@ touches, et en bas quelques mots ».
   `?qualite=leger|tel|plein|ultra` force un réglage. `match.js` (début de `creerMatch`, `poserMode`, `adapter`).
 - Auto : le réglage de départ suit la machine (2 cœurs ou 2 Go au plus → réglage `jeu`, le plus simple ; téléphone →
   `jeuTel` ; ordinateur → `jeuPlein` ; 8 cœurs, souris, grand écran → `jeuUltra`), puis la fluidité mesurée fait descendre
-  ou remonter : définition (jusqu'à 0,7, puis 0,5), halo, gazon épais et flashs, sièges, anticrénelage, enfin une image
-  dessinée sur deux. La simulation ne ralentit jamais. Ce que la machine a tenu est gardé (`bola27.qualite.tenu`) : le
-  match suivant démarre directement là.
-- Mesuré en rendu logiciel (aucune carte graphique, 1280 × 720) : 3 images par seconde au départ, 12 après 20 s d'adaptation.
+  ou remonter. La simulation ne ralentit jamais. Ce que la machine a tenu est gardé (`bola27.regime`) : le match suivant
+  démarre directement là.
+- **Le régime (25/12, `rendu/regime.js`)** a remplacé la règle du 14/12 (« plus de 24 ms de moyenne : tout baisse »). Elle
+  prenait un écran bridé à 30 images par seconde (économie d'énergie d'iOS, téléphone chaud) pour une machine à bout : en
+  quinze secondes, 1266 × 585 devenait 633 × 293 et une image sur deux n'était plus dessinée, soit 15 par seconde, et le
+  téléphone restait noté ainsi. Maintenant :
+  - on compte les images en retard (plus de 21 ms), pas leur moyenne : 50 images par seconde sont corrigées aussi ;
+  - 33 ms pile, avec un processeur qui a le temps : un essai d'une seconde en petite définition dit si c'est l'écran (il
+    est noté bridé, l'image reste entière) ou la carte graphique (on descend) ;
+  - le processeur peine (plus de 10 ms par image) : `rendu/frugal.js` 1 puis 2, lu par les animations et la foule, avant
+    de toucher à la définition ;
+  - tout au plus bas et encore sous 45 images par seconde : 30 bien régulières, avec une image plus propre (`moitie`) ; un
+    écran à 120 Hz qui ne suit pas passe à 60 (`cent`) ;
+  - on remonte d'un cran après six secondes sans à-coup ; une remontée ratée triple l'attente.
+  Bancs : `npx tsx tools/bola27/essais/regime.ts` (douze machines simulées, l'ancienne règle à côté) et
+  `node tools/bola27/essais/bride.mjs <base>` (le vrai jeu sur un écran à 30 Hz).
+- `?mesure` dans l'adresse : ce que tient ce téléphone, écrit en bas de l'écran (images par seconde, la pire, calcul,
+  définition, cran, écran bridé, retard et calages à deux). Une capture d'écran suffit pour régler le jeu à distance.
 - Le mode choisi dans la pause agit tout de suite sur ce qui peut changer en cours de match ; le plateau lui-même (gazon,
   ombres, sièges) change au chargement suivant.
 
