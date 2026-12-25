@@ -1876,25 +1876,20 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, equ
   }
   /**
    * (15/12) Un match à deux en ligne (reseau/synchro.js) : des tours de deux pas ; un tour n'est joué que quand les
-   * intentions des deux appareils sont là, sinon l'image attend (la caméra et l'affichage continuent). Un appareil en
-   * retard sur l'autre rattrape un tour de plus par image.
+   * intentions des deux appareils sont là, sinon l'image attend (la caméra et l'affichage continuent). (25/12) La synchro
+   * mène l'image : combien de tours, à quelle allure, quand lire la commande ; ici, ce que c'est que jouer un tour.
    */
-  function avancerEnLigne(dt) {
-    const L = ligne, S = L.S, T = PAS_PAR_TOUR * PAS;
-    L.acc += Math.min(0.25, dt);
-    if (S.avance() > S.retard + 3) L.acc += T;
-    let n = 0;
-    while (L.acc >= T && n < 8) {
-      if (!S.pret()) { L.attente += 1; L.acc = Math.min(L.acc, 2 * T); break; }
-      S.annoncer(lireMienne(), m());
-      const [a, b] = S.intentions(m());
+  const tourLigne = {
+    lire: lireMienne,
+    jouer(a, b) {
       avancerPas(boucleSim, 1, [a, b]);
       for (let k = 1; k < PAS_PAR_TOUR; k++) pasSuivant(boucleSim, [sansAction(a), sansAction(b)]);
-      S.fini(() => empreinte(m()));
-      L.acc -= T; n++;
-    }
-    S.vider();
-    boucleSim.alpha = clamp(L.acc / T, 0, 1);
+    },
+    empreinte: () => empreinte(m()),
+  };
+  function avancerEnLigne(dt) {
+    ligne.S.image(Math.min(0.25, dt), m(), tourLigne);
+    boucleSim.alpha = ligne.S.alpha;
   }
   function rendre(dtJeu) {
     poserTout(dtJeu);
@@ -1983,9 +1978,9 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, equ
   }
   /**
    * Lance un match en ligne : la même graine et le même terrain des deux côtés ; equipe 0 (l'hôte, les Noirs) ou 1
-   * (l'invité, les Blancs) ; retard en tours de 1/60 s ; envoyer(o) vers l'autre appareil.
+   * (l'invité, les Blancs) ; retard en tours de 1/60 s, au départ ; envoyer(o, vite) vers l'autre appareil ; liaison() : 'relais' ou 'direct'.
    */
-  function lancerEnLigne({ graine: g, equipe, retard, envoyer }) {
+  function lancerEnLigne({ graine: g, equipe, retard, envoyer, liaison }) {
     sortirLigne();
     // (15/12, Sabri après l'essai sur iPhone et iPad : « ça inverse les côtés pour les deux joueurs […] faut qu'on ait
     // limite le même écran ») plus de miroir : les deux appareils voient le même terrain, de la même tribune
@@ -1993,7 +1988,9 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, equ
     demo = false; etat.demo = false; demoFin = 0;
     ligneVoulue = true; nouveauMonde(g); ligneVoulue = false;
     changerHumains(m(), [true, true], [1, 1]);
-    ligne = { S: creerSynchro({ moi, retard, envoyer: (o) => envoyer(o) }), acc: 0, attente: 0, envoyer };
+    const S = creerSynchro({ moi, retard, envoyer, liaison, partie: g });
+    // (acc : le temps à jouer, que la fin d'un ralenti rallonge)
+    ligne = { S, envoyer, get acc() { return S.acc; }, set acc(v) { S.acc = v; } };
     if (choisie[moi]) ordresALire.push(...ordresVers(choisie[moi]));
     manettes.mode('match');
     avecManettes = !!manettes.equipes()[moi];
@@ -2035,7 +2032,7 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, equ
         else ligne?.S.recevoir(o);
       },
       quitter() { const avait = !!ligne; sortirLigne(); if (avait) { nouveauMonde(graine + 1); pause = false; etat.pause = false; ralenti = 1; majEtat(); signaler(); } },
-      get etat() { return ligne ? { tour: ligne.S.tour, retard: ligne.S.retard, attente: ligne.attente, desaccords: ligne.S.desaccords } : null; },
+      get etat() { return ligne ? { tour: ligne.S.tour, retard: ligne.S.retard, attente: ligne.S.attente, desaccords: ligne.S.desaccords, ecart: ligne.S.ecart, allure: ligne.S.allure } : null; },
     },
     /** (15/12) l'accueil en salon : { equipe, pote } (ton camp, ton pote est-il là), ou null pour l'ancien accueil */
     vitrine(o) { vitrine = o ? { equipe: o.equipe === 1 ? 1 : 0, pote: !!o.pote } : null; if (!vitrine && etat.plus) { etat.plus = null; signaler(); } },
