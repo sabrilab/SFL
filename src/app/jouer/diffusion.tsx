@@ -25,8 +25,11 @@
 // (22/12, Bola : « mettre des vrais noms de joueurs qu'on a dans l'appli ») les fiches sont celles de la ligue
 // (lib/jeu/equipes.js) : leur prénom, sans arobase, et leur tempérament à la place d'un niveau tiré au hasard.
 // Noir et blanc, la police du score (Anton) ; rien de tout cela pendant le jeu, sauf le tableau et sa languette.
+// (25/12, « les téléphones qui sont pas pro […] il y a du lag ») Jamais de flou de fond (backdrop-blur) ni de mélange (mix-blend-mode) au-dessus du
+// jeu : il change à chaque image, et pour une pastille de cinquante pixels, le téléphone coupait son dessin en deux, relisait l'écran et le floutait
+// soixante fois par seconde. Un noir un peu plus dense donne la même pastille.
 
-import { createContext, useContext, useEffect, useState, type CSSProperties } from "react";
+import { createContext, memo, useContext, useEffect, useState, type CSSProperties } from "react";
 import { BolaCard } from "@/components/sfl/bola-card";
 import { cn } from "@/lib/utils";
 import { titreDe } from "@/lib/jeu/entrees/prises.js";
@@ -80,7 +83,7 @@ export const tempsJoue = (s: number) => {
  * LA carte de l'app (BolaCard), à la largeur voulue, qui arrive : elle monte en se retournant (de dos à face), se pose
  * avec un léger rebond, et un reflet passe sur le papier. delai : en secondes.
  */
-export function CarteJoueur({
+export const CarteJoueur = memo(function CarteJoueur({
   P,
   photo,
   largeur,
@@ -120,7 +123,7 @@ export function CarteJoueur({
       <span className="dif-reflet" style={{ animationDelay: `${delai + 0.55}s`, borderRadius: largeur * 0.09 }} />
     </div>
   );
-}
+});
 
 /** La largeur d'une carte selon l'écran : une part de la hauteur (paysage), bornée par la largeur. */
 function useLargeurCarte(partH: number, partW: number, max: number) {
@@ -202,7 +205,7 @@ function texteAnnonce(a: Annonce, P: FicheJoueur[]): { mot: string; qui?: string
 /**
  * Le tableau de la télé : [● NOIRS 1][0 BLANCS ○][1:24], et sa languette. Le chiffre de l'équipe qui marque saute.
  */
-export function BandeauScore({ noirs, blancs, reste, annonce, P }: { noirs: number; blancs: number; reste: string; annonce: Annonce | null; P: FicheJoueur[] }) {
+export const BandeauScore = memo(function BandeauScore({ noirs, blancs, reste, annonce, P }: { noirs: number; blancs: number; reste: string; annonce: Annonce | null; P: FicheJoueur[] }) {
   // (la languette se retire d'elle-même : l'annonce vue reste vue, la suivante la remplace)
   const [finie, setFinie] = useState(-1);
   useEffect(() => {
@@ -227,7 +230,7 @@ export function BandeauScore({ noirs, blancs, reste, annonce, P }: { noirs: numb
           {E[1].court}
           <Pastille e={1} className="h-2.5 w-2.5 ring-1 ring-black/30" />
         </span>
-        <span className="flex items-center bg-black/60 px-3 text-[17px] tabular-nums text-white/90 backdrop-blur landscape:text-[clamp(17px,2.9vh,30px)]">{reste}</span>
+        <span className="flex items-center bg-black/65 px-3 text-[17px] tabular-nums text-white/90 landscape:text-[clamp(17px,2.9vh,30px)]">{reste}</span>
       </div>
       {t && (
         <div key={vue!.n} className="dif-languette absolute left-full top-0 flex h-full items-center pl-1.5">
@@ -240,7 +243,7 @@ export function BandeauScore({ noirs, blancs, reste, annonce, P }: { noirs: numb
       )}
     </div>
   );
-}
+});
 
 /** Le bas de l'écran pendant la célébration : la carte du buteur, BUT, son nom, la minute, la passe décisive. */
 export function TiersBut({ but, photo, monCamp }: { but: But; photo: Portrait; monCamp: number }) {
@@ -267,6 +270,7 @@ export function TiersBut({ but, photo, monCamp }: { but: But; photo: Portrait; m
   );
 }
 
+const PENCHE_G = { rotate: "-3deg" }, PENCHE_D = { rotate: "3deg" };
 /**
  * Le ralenti : un volet (deux bandes, noire puis blanche, qui traversent l'écran avec BOLA 27) au début ; « Ralenti »
  * en haut à gauche ; les deux cartes du duel en haut à droite : le buteur contre le gardien battu.
@@ -281,9 +285,9 @@ export function Ralenti({ but, photo }: { but: But | null; photo: Portrait }) {
       </div>
       {but && (
         <div className="absolute flex items-start gap-2" style={{ top: "calc(env(safe-area-inset-top) + 4%)", right: "calc(env(safe-area-inset-right) + 3%)" }}>
-          <CarteJoueur P={but.P} photo={photo(but.P)} largeur={L} delai={0.55} depart="haut" style={{ rotate: "-3deg" }} />
+          <CarteJoueur P={but.P} photo={photo(but.P)} largeur={L} delai={0.55} depart="haut" style={PENCHE_G} />
           <span className={cn("dif-vs mt-[30%] text-[clamp(14px,2.6vh,22px)] leading-none text-white", CLASSE_SCORE)}>VS</span>
-          <CarteJoueur P={but.gardienP} photo={photo(but.gardienP)} largeur={L} delai={0.68} depart="haut" style={{ rotate: "3deg" }} />
+          <CarteJoueur P={but.gardienP} photo={photo(but.gardienP)} largeur={L} delai={0.68} depart="haut" style={PENCHE_D} />
         </div>
       )}
     </div>
@@ -309,7 +313,7 @@ export function Volet() {
 /** Les chiffres du match : les Noirs à gauche, les Blancs à droite, une ligne par chiffre. */
 export function LignesFiche({ fiche }: { fiche: FicheChiffres }) {
   return (
-    <div className="w-full max-w-[320px] overflow-hidden rounded-2xl bg-black/55 px-5 py-3 backdrop-blur">
+    <div className="w-full max-w-[320px] overflow-hidden rounded-2xl bg-black/60 px-5 py-3">
       {(
         [
           ["Possession", fiche.possession, "%"],
@@ -436,7 +440,8 @@ export const STYLE_DIFFUSION = `
     72% { transform: perspective(900px) translate(0, -4px) rotateY(-6deg) scale(1.03); }
     100% { opacity: 1; transform: perspective(900px); }
   }
-  .dif-reflet { position: absolute; inset: 0; pointer-events: none; overflow: hidden; mix-blend-mode: screen;
+  /* (25/12) sans mix-blend-mode: screen : un blanc en transparence donne la même image, et le téléphone n'a plus à relire ce qu'il y a dessous */
+  .dif-reflet { position: absolute; inset: 0; pointer-events: none; overflow: hidden;
     background: linear-gradient(105deg, transparent 35%, rgba(255,255,255,.55) 48%, rgba(255,255,255,.1) 56%, transparent 64%) no-repeat;
     background-size: 260% 100%; background-position: 140% 0; animation: dif-reflet .9s ease-out both; }
   @keyframes dif-reflet { from { background-position: 140% 0 } to { background-position: -60% 0 } }
@@ -458,9 +463,10 @@ export const STYLE_DIFFUSION = `
   .dif-lieu { animation: dif-lieu 6.6s cubic-bezier(.2,.8,.2,1) both; }
   @keyframes dif-lieu { 0%, 2% { opacity: 0; transform: translateX(-24px) } 7%, 86% { opacity: 1; transform: none } 92%, 100% { opacity: 0 } }
 
-  .dif-bandeau { animation: dif-bandeau .55s cubic-bezier(.2,.8,.2,1) both; }
+  /* (25/12) le tableau reste à l'écran tout le match : ses animations finies, elles lâchent leurs calques (backwards, et non both : la fin est l'état naturel) */
+  .dif-bandeau { animation: dif-bandeau .55s cubic-bezier(.2,.8,.2,1) backwards; }
   @keyframes dif-bandeau { from { opacity: 0; transform: translateY(-14px) } to { opacity: 1; transform: none } }
-  .dif-chiffre { display: inline-block; animation: dif-chiffre .6s cubic-bezier(.2,.9,.3,1.3) both; }
+  .dif-chiffre { display: inline-block; animation: dif-chiffre .6s cubic-bezier(.2,.9,.3,1.3) backwards; }
   @keyframes dif-chiffre { 0% { transform: translateY(70%); opacity: 0 } 60% { transform: translateY(-12%) scale(1.25); opacity: 1 } 100% { transform: none } }
   .dif-languette { animation: dif-languette 2.8s cubic-bezier(.2,.8,.2,1) both; }
   @keyframes dif-languette { 0% { opacity: 0; transform: translateX(-12px) } 10%, 86% { opacity: 1; transform: none } 100% { opacity: 0; transform: translateX(-6px) } }
