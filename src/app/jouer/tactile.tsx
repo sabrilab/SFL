@@ -178,11 +178,12 @@ export function Rose({ prises, choix, refVue, className, toucher, surMontree }: 
 }
 
 // Le tour du bouton Sprint : sous le doigt, et une demi-seconde après lui (sur un téléphone, le pouce couvre le bouton) ; tenu, il
-// s'efface au bout d'une seconde et demie : on sprinte sans rien autour. Un dribble demandé allume son nom.
+// s'efface au bout d'une seconde et demie : on sprinte sans rien autour. Un dribble demandé allume son nom. (25/12 : le nom du
+// bouton ne revient qu'une fois « Râteau » éteint, à la même place ; les deux se lisaient l'un sur l'autre pendant le fondu)
 export const STYLE_ROSE = `
 .jeu-rose { opacity: 0; transition: opacity .3s ease .6s; }
 .jeu-bouton[data-tenu] ~ .jeu-autour .jeu-rose { opacity: 1; transition: opacity .1s; animation: jeu-rose 2.1s linear both; }
-.jeu-decouvre .jeu-rose { animation: jeu-decouvre 5s ease both; }
+.jeu-decouvre .jeu-rose { animation: jeu-decouvre 5.3s ease both; }
 .jeu-autour ~ .jeu-nom { transition: opacity .2s ease .85s; }
 .jeu-decouvre ~ .jeu-nom { animation: jeu-nom 5.3s linear both; }
 .jeu-bouton[data-tenu] ~ .jeu-autour ~ .jeu-nom { opacity: 0; transition: opacity .08s; animation: jeu-nom 2.3s linear both; }
@@ -195,8 +196,8 @@ export const STYLE_ROSE = `
 .jeu-rose[data-sens] > g { opacity: .22; } .jeu-rose-fixe[data-sens] > g { opacity: .5; }
 ${["haut", "droite", "bas", "gauche"].map((s) => `[data-sens="${s}"] > g[data-s="${s}"]`).join(", ")} { opacity: 1; }
 @keyframes jeu-rose { 0%, 72% { opacity: 1 } 100% { opacity: 0 } }
-@keyframes jeu-decouvre { 0% { opacity: 0 } 8%, 88% { opacity: 1 } 100% { opacity: 0 } }
-@keyframes jeu-nom { 0%, 92% { opacity: 0 } 100% { opacity: 1 } }
+@keyframes jeu-decouvre { 0%, 94%, 100% { opacity: 0 } 8%, 83% { opacity: 1 } }
+@keyframes jeu-nom { 0%, 94% { opacity: 0 } 100% { opacity: 1 } }
 `;
 
 type Glisse = "haut" | "cote" | null;

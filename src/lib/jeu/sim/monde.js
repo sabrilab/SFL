@@ -72,7 +72,7 @@ import { fermerFinal, ouvrirFinal, pasFinal } from './final.js';
 import { PAUSE, dansPause, fermerPause, laisserPasser, ouvrirPause, pasMarcheur, pasPause } from './pause.js';
 import { pasBouclier, protegeAuto } from './bouclier.js';
 import { demanderFigure, demanderGeste, pasDribble, pasFigure, finFigure, figurePerdue } from './dribbles.js';
-import { credule, leurrer, pasElimine } from './elimine.js';
+import { credule, leurrer, longerBattu, pasElimine } from './elimine.js';
 import { FIGURES } from './figures.js';
 import { demanderPont, pasPont, pasPonte, jouerGrandPont, jouerPont } from './pont.js';
 import { atan2, cos, hypot, sin } from './maths.js';
@@ -1280,7 +1280,7 @@ function avancerMonde(m, entrees) {
       }
       if (p === j && m.aides[e] >= 1 && m.terrain !== 'rue') longerLigne(j);
       if (p === j && m.aides[e] >= 1 && !retombe(m, j)) { const { o, d } = adversaireProche(m, j); protegeAuto(m, j, o, d); } // (22/12) quelqu'un sur lui, stick lâché : son corps fait écran
-      if (p === j && !j.int.protege) conduire(m, j, j.int);
+      if (p === j && !j.int.protege) { conduire(m, j, j.int); longerBattu(m, j, j.int); }
       // (bola-app#32, lot A) ○ sur une balle libre : il va la chercher (elle vient au pied à 1,2 m, plus bas) ; (lot A2) il
       // ralentit en arrivant, pour l'amorti du pied (gestes.js gestePrise)
       if (!p && j.prendreT > m.t && b.garde == null && b.p.y < 0.6) {

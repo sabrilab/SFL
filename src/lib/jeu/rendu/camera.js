@@ -26,7 +26,13 @@
 //     taille, puis elle glisse vers lui pendant que les autres arrivent (FETE_TELE).
 //   - (24/12, « un jeu triple A ») le coup franc devant un mur : une coupe, et elle est derrière le tireur ; la balle, le mur, le gardien et le
 //     but dans la même image, pendant qu'on vise et pendant que la balle vole (COUP_FRANC_TELE). Le stick suit : match.js, versJeu.
+//   - (25/12, « regarde tout ce qui ne fait pas naturel ») celui qui va recevoir la passe : au téléphone, une passe sur cinq, il commençait
+//     à jouer hors de l'écran, une demi-seconde. La caméra part vers lui dès l'appui, plus vite s'il est hors de l'image (quiSuivre), et
+//     garde celui à qui la passe irait (E.cible) ; de l'autre côté du terrain, elle montre la pelouse, pas le parc (FENETRES, ciel).
+//     Seize matchs au pouce, 844 × 390 : le joueur tenu hors de l'image 67 s avant, 19 s après.
 // Le reste (place de la caméra, recul pour le but, panneau du téléphone) est la même géométrie que bola-app#23.
+import { LX } from '../sim/constantes.js';
+import { estFrappe } from '../sim/gestes.js';
 import { MUR, vueTireur } from '../sim/mur.js';
 
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
@@ -90,14 +96,18 @@ export function tailleBallon(l, h) {
 /**
  * Les fenêtres où chaque repère doit rester, en parts de demi-écran depuis le centre : x (de chaque côté), xb (de chaque côté,
  * quand il est bas : les pouces tiennent les coins), haut, bas. ballon : bien en vue ; chute : là où une balle en l'air
- * retombe ; moi : le joueur que l'humain tient (il suffit qu'il soit à l'écran). doigt : les commandes au doigt sont à l'écran.
+ * retombe ; moi : le joueur que l'humain tient, ou va tenir (il suffit qu'il soit à l'écran) ; cible : celui à qui irait sa passe. doigt : les
+ * commandes au doigt sont à l'écran. ciel : (25/12) la ligne de touche d'en face ne descend pas plus bas que ça. Sur la vidéo de FC Mobile de
+ * Sabri, elle reste dans le haut de l'image (15 à 20 % de sa hauteur) ; la nôtre descendait à 41 % quand le jeu passait de l'autre côté :
+ * un bon tiers d'image de parc, et les partenaires du côté proche sous le bas de l'écran. À 26 %, les gens derrière la barrière se voient encore.
  */
 const FENETRES = {
-  paysageDoigt: { ballon: { x: 0.78, xb: 0.45, haut: 0.8, bas: -0.24 }, chute: { x: 0.82, xb: 0.42, haut: 0.84, bas: -0.5 }, moi: { x: 0.9, xb: 0.62, haut: 0.86, bas: -0.74 } },
-  paysage: { ballon: { x: 0.84, xb: 0.8, haut: 0.82, bas: -0.46 }, chute: { x: 0.86, xb: 0.86, haut: 0.84, bas: -0.78 }, moi: { x: 0.92, xb: 0.92, haut: 0.88, bas: -0.86 } },
-  portrait: { ballon: { x: 0.76, xb: 0.76, haut: 0.7, bas: -0.42 }, chute: { x: 0.8, xb: 0.8, haut: 0.76, bas: -0.46 }, moi: { x: 0.88, xb: 0.88, haut: 0.8, bas: -0.5 } },
+  paysageDoigt: { ciel: 0.48, ballon: { x: 0.78, xb: 0.45, haut: 0.8, bas: -0.24 }, chute: { x: 0.82, xb: 0.42, haut: 0.84, bas: -0.5 }, moi: { x: 0.9, xb: 0.62, haut: 0.86, bas: -0.74 }, cible: { x: 0.92, xb: 0.8, haut: 0.88, bas: -0.8 } },
+  paysage: { ciel: 0.46, ballon: { x: 0.84, xb: 0.8, haut: 0.82, bas: -0.46 }, chute: { x: 0.86, xb: 0.86, haut: 0.84, bas: -0.78 }, moi: { x: 0.92, xb: 0.92, haut: 0.88, bas: -0.86 }, cible: { x: 0.94, xb: 0.94, haut: 0.88, bas: -0.86 } },
+  portrait: { ciel: -9, ballon: { x: 0.76, xb: 0.76, haut: 0.7, bas: -0.42 }, chute: { x: 0.8, xb: 0.8, haut: 0.76, bas: -0.46 }, moi: { x: 0.88, xb: 0.88, haut: 0.8, bas: -0.5 }, cible: { x: 0.9, xb: 0.9, haut: 0.84, bas: -0.56 } },
 };
 const RECUL = 1.32; // la caméra recule au plus d'un tiers pour tenir tout le monde
+const RECUL_CIBLE = 1.15; // (25/12) et d'un septième au plus pour celui à qui irait la passe
 
 /**
  * La caméra de la fête : w, le cadreur qui le suit ; large et debout, les mètres vus en hauteur pendant sa course et l'angle le plus serré du
@@ -161,15 +171,15 @@ export const ARBITRE_TELE = { de: 0.1, a: 1.4, large: { voit: 2.0, serre: 12, te
 const ROUVRE = 0.74;
 
 /** Les repères P tiennent-ils ensemble à l'écran quand la caméra est à k fois sa distance ? Ce qui manque (0 : ils tiennent). */
-function manque(v, r, P, n, t, aspect, k) {
+function manque(v, r, P, i0, n, t, aspect, k) {
   const vx = r.x + (v.x - r.x) * k, vy = r.y + (v.y - r.y) * k;
   let lo = -9, hi = 9, zlo = -99, zhi = 99;
-  for (let i = 0; i < n; i++) {
+  for (let i = i0; i < n; i++) {
     const b = P[i], F = b.F, a = Math.atan2(vy - b.y, vx - b.x);
     lo = Math.max(lo, a + Math.atan(F.bas * t)); hi = Math.min(hi, a + Math.atan(F.haut * t));
   }
   const p = lo <= hi ? clamp(Math.atan2(vy - r.y, vx - r.x), lo, hi) : (lo + hi) / 2;
-  for (let i = 0; i < n; i++) {
+  for (let i = i0; i < n; i++) {
     const b = P[i], F = b.F, a = Math.atan2(vy - b.y, vx - b.x), prof = (vx - b.x) * Math.cos(p) + (vy - b.y) * Math.sin(p);
     const m = (F.xb + (F.x - F.xb) * smooth(Math.tan(p - a) / t, -0.05, 0.3)) * prof * t * aspect;
     zlo = Math.max(zlo, b.z - m); zhi = Math.min(zhi, b.z + m);
@@ -179,16 +189,20 @@ function manque(v, r, P, n, t, aspect, k) {
 /**
  * Corrige la place voulue de la caméra (v, elle regarde vers −x) et son regard (r) pour que les n repères de P { x, y, z, F }
  * restent chacun dans sa fenêtre : elle recule s'il le faut, son regard se relève ou se baisse, puis elle glisse le long du
- * terrain. Du moins au plus important : le ballon, en dernier, l'emporte. t : tan(fov / 2).
+ * terrain. Du moins au plus important : le ballon, en dernier, l'emporte. t : tan(fov / 2). Les i0 premiers ne la font reculer que de RECUL_CIBLE.
  */
-function tenirReperes(v, r, P, n, t, aspect) {
-  if (n > 1 && manque(v, r, P, n, t, aspect, 1) > 0) {
-    let a = 1, b = RECUL;
-    for (let i = 0; i < 9; i++) { const c = (a + b) / 2; if (manque(v, r, P, n, t, aspect, c) > 0) a = c; else b = c; }
-    v.x = r.x + (v.x - r.x) * b; v.y = r.y + (v.y - r.y) * b;
-  }
+function tenirReperes(v, r, P, i0, n, t, aspect, ciel) {
+  // ce qu'il faut de recul pour les repères i… : de k1 (déjà pris) à kMax
+  const recule = (i, k1, kMax) => {
+    if (n - i < 2 || manque(v, r, P, i, n, t, aspect, k1) <= 0) return k1;
+    let a = k1, b = kMax;
+    for (let q = 0; q < 9; q++) { const c = (a + b) / 2; if (manque(v, r, P, i, n, t, aspect, c) > 0) a = c; else b = c; }
+    return b;
+  };
+  let k = recule(i0, 1, RECUL); if (i0 && k < RECUL_CIBLE) k = recule(0, k, RECUL_CIBLE);
+  if (k > 1) { v.x = r.x + (v.x - r.x) * k; v.y = r.y + (v.y - r.y) * k; }
   const p0 = Math.atan2(v.y - r.y, v.x - r.x);
-  let p = p0;
+  let p = Math.max(p0, Math.atan2(v.y, v.x + LX) + Math.atan(ciel * t));
   for (let i = 0; i < n; i++) { const q = P[i], a = Math.atan2(v.y - q.y, v.x - q.x); p = clamp(p, a + Math.atan(q.F.bas * t), a + Math.atan(q.F.haut * t)); }
   // (elle se baisse de 16° au plus, et ne se relève que de 9° : assez pour une chandelle, dont l'ombre reste à l'image)
   p = clamp(p, p0 - 0.16, p0 + 0.28);
@@ -280,7 +294,7 @@ export function creerCameraTele() {
     f: { x: 0, xv: 0, z: 0, zv: 0 }, // le foyer (sol) et sa vitesse
     vb: { x: 0, z: 0 },               // la vitesse de la balle, lissée
     recul: 0, zoom: { s: 1, sv: 0 }, face: false, faceIntro: false, faceT: 0, faceCap: 0, faceBas: 0, ecartFace: 0, coupe: false,
-    _v: { x: 0, y: 0, z: 0 }, _r: { x: 0, y: 0, z: 0 }, _b: { x: 0, y: 0, z: 0 }, _o: { x: 0, z: 0 }, reperes: {}, _P: [null, null, null, null, null],
+    _v: { x: 0, y: 0, z: 0 }, _r: { x: 0, y: 0, z: 0 }, _b: { x: 0, y: 0, z: 0 }, _o: { x: 0, z: 0 }, reperes: {}, _P: [null, null, null, null, null, null],
   };
 }
 
@@ -290,8 +304,8 @@ export function poserFoyer(c, x, z) { c.f.x = x; c.f.z = z; c.f.xv = 0; c.f.zv =
 /**
  * Une image. E : { phase, phaseT, butPause, balle {x,y,z,vx,vz}, zBut (le but visé par une frappe, ou null),
  * large (paysage), petit (un téléphone tenu en largeur), px (la largeur de l'écran, en points), tactile (les commandes au doigt sont à l'écran), fov (degrés, vertical), aspect, celebre {x,z,cap} (le joueur filmé en pied, ou null : plan de la télé),
- * autres (la place des autres joueurs [{ x, z }], ou null : la caméra d'un visage évite de les avoir devant elle), intro (plan de l'intro et de l'attente), duel (un porteur pressé près d'un but), pres (la part de sa distance où se resserrer, ou null : le buteur qui se relève), moi { x, z, part } (le joueur que le seul
- * humain tient, ou null ; part, 0 à 1 : ce qu'il compte), chute { x, z } (là où une balle en l'air retombe, ou null), fond { x, z } (balle arrêtée : là où ses partenaires attendent, ou null) }.
+ * autres (la place des autres joueurs [{ x, z }], ou null : la caméra d'un visage évite de les avoir devant elle), intro (plan de l'intro et de l'attente), duel (un porteur pressé près d'un but), pres (la part de sa distance où se resserrer, ou null : le buteur qui se relève), moi { x, z, part } (le joueur à garder
+ * avec le ballon : quiSuivre, ou null ; part, 0 à 1 : ce qu'il compte), cible { x, z, part } (celui à qui irait la passe du porteur, ou null), chute { x, z } (là où une balle en l'air retombe, ou null), fond { x, z } (balle arrêtée : là où ses partenaires attendent, ou null) }.
  * fete : la caméra de la fête du but, ou null { x, z, h (sa place), y (la hauteur visée quand il s'arrête), fx, fz (là où il finit), t (depuis
  * qu'il finit sa course, en s, négatif avant), cote (±1) } ; celebre porte alors aussi sa vitesse (vx, vz). (23/12) Pour un plan de
  * coupe, la même, avec cadre : COUPE_TELE (CHECK_TELE au check de la fin, PAUSE_TELE à la mi-temps : là, x, z, fx, fz avancent avec eux). raccord : la balle vient d'être reposée ailleurs, une coupe au lieu d'un panoramique.
@@ -393,7 +407,10 @@ export function majCameraTele(c, E, dt, P = CAMERA_TELE) {
     B.F = F.ballon;
     // (22/12) le joueur qu'on tient et le point de chute d'une balle en l'air aussi : la passe en l'air partait au bord du
     // terrain, son receveur et l'endroit où elle retombait étaient hors de l'écran, ou sous les pouces
-    let n = 0;
+    let n = 0, i0 = 0;
+    // (25/12) celui à qui irait la passe (le chevron creux), le moins important : on voit à qui on va la donner avant de la donner
+    const cible = repere(c, 'cible', E.cible ?? null, 0.9, B, F.cible, dt);
+    if (cible) { c._P[n++] = cible; i0 = 1; }
     const moi = repere(c, 'moi', E.moi, 0.9, B, F.moi, dt), chute = repere(c, 'chute', E.chute, 0.05, B, F.chute, dt);
     // (23/12) une balle arrêtée : la caméra tient aussi l'endroit où ses partenaires attendent (E.fond : le second poteau au corner, le
     // milieu du terrain à la touche). Du côté de la caméra, le ballon en bas de l'image, ils sortaient par le haut
@@ -407,7 +424,7 @@ export function majCameraTele(c, E, dt, P = CAMERA_TELE) {
     const ombre = repere(c, 'ombre', B.y > 2.2 ? c._o : null, 0.05, B, F.chute, dt);
     if (ombre) c._P[n++] = ombre;
     c._P[n++] = B;
-    tenirReperes(voulu, regard, c._P, n, Math.tan((E.fov * Math.PI) / 360), E.aspect);
+    tenirReperes(voulu, regard, c._P, i0, n, Math.tan((E.fov * Math.PI) / 360), E.aspect, F.ciel);
   }
   if (coupe) { for (const k of AXES) { c.pos[k] = voulu[k]; c.regard[k] = regard[k]; c.pos[VITESSE[k]] = c.regard[VITESSE[k]] = 0; } return c; }
   // la place et le regard de la caméra : des ressorts critiques aussi (une frappe : le cadre rejoint le but plus vite) ;
@@ -415,16 +432,27 @@ export function majCameraTele(c, E, dt, P = CAMERA_TELE) {
   const w = face ? P.wFace : c.recul > 0.05 ? P.wCadreTir : P.wCadre;
   // (22/12) une balle partie plus vite que le cadre : près du bord de l'écran, la caméra glisse plus vite (toujours le même
   // ressort, sans à-coup) au lieu de la laisser sortir
-  let wz = w;
+  let wz = w, wx = w;
   if (!face) {
     const t = Math.tan((E.fov * Math.PI) / 360), p = Math.atan2(c.pos.y - c.regard.y, c.pos.x - c.regard.x), b = E.balle;
     const demi = ((c.pos.x - b.x) * Math.cos(p) + (c.pos.y - b.y) * Math.sin(p)) * t * E.aspect;
     const vise = Math.sign(b.z - c.pos.z) * ((c.posVise ?? 0) - c.pos.z) >= 0 ? 1 : 0;
     // (un téléphone tenu debout voit moins large : la caméra part plus tôt, et glisse plus vite)
-    c.presse = (c.presse ?? 0) + (vise * smooth(Math.abs(b.z - c.pos.z) / Math.max(1, demi), E.large ? 0.62 : 0.5, E.large ? 0.95 : 0.85) - (c.presse ?? 0)) * (1 - Math.exp(-dt / 0.14));
+    let hv = 0, hate = vise * smooth(Math.abs(b.z - c.pos.z) / Math.max(1, demi), E.large ? 0.62 : 0.5, E.large ? 0.95 : 0.85);
+    // (25/12) pareil pour celui qui va recevoir la passe, s'il est encore hors de l'image
+    if (E.moi) {
+      const I = E.moi, dm = ((c.pos.x - I.x) * Math.cos(p) + (c.pos.y - 0.9) * Math.sin(p)) * t * E.aspect;
+      if (Math.sign(I.z - c.pos.z) * (voulu.z - c.pos.z) > 0) hate = Math.max(hate, (I.part ?? 1) * smooth(Math.abs(I.z - c.pos.z) / Math.max(1, dm), 0.8, 1.05));
+      // (d'un bord à l'autre : il est au-dessus ou au-dessous de l'image, elle relève ou baisse les yeux plus vite)
+      const yI = Math.tan(p - Math.atan2(c.pos.y - 0.9, c.pos.x - I.x)) / t;
+      hv = (I.part ?? 1) * Math.max(smooth(yI, 0.8, 1), smooth(-yI, 0.7, 0.95));
+    }
+    c.presseV = (c.presseV ?? 0) + (hv - (c.presseV ?? 0)) * (1 - Math.exp(-dt / (hv > (c.presseV ?? 0) ? 0.08 : 0.2)));
+    wx = w + 6 * c.presseV;
+    c.presse = (c.presse ?? 0) + (hate - (c.presse ?? 0)) * (1 - Math.exp(-dt / (hate > (c.presse ?? 0) ? 0.08 : 0.14)));
     wz = w + (E.large ? 6 : 9) * c.presse; c.posVise = voulu.z;
   }
-  for (const k of AXES) { const q = k === 'z' ? wz : w; ressortCritique(c.pos, k, voulu[k], q, dt, P.aMax, P.sMax); ressortCritique(c.regard, k, regard[k], q * 1.15, dt, P.aMax, P.sMax); }
+  for (const k of AXES) { const q = k === 'z' ? wz : wx; ressortCritique(c.pos, k, voulu[k], q, dt, P.aMax, P.sMax); ressortCritique(c.regard, k, regard[k], q * 1.15, dt, P.aMax, P.sMax); }
   return c;
 }
 
@@ -470,6 +498,26 @@ function cameraFete(c, E, dt, coupe) {
   r.x = c.pos.x + vx * p + vz * q; r.z = c.pos.z + vz * p - vx * q; r.y = S.y;
   for (const k2 of AXES) c.pos[VITESSE[k2]] = c.regard[VITESSE[k2]] = 0;
 }
+
+/**
+ * (25/12) Qui la caméra garde à l'image avec le ballon : celui qu'on tient (e, son équipe) ; mais dès que sa jambe s'arme pour une passe, celui
+ * qui va la recevoir, et qu'on tiendra dans un instant. Avant, elle ne partait vers lui qu'avec le ballon : au téléphone, une passe sur cinq, il
+ * commençait à jouer hors de l'écran, une demi-seconde. e null (à deux, en ligne : la même image pour les deux) : celui à qui la passe est
+ * destinée, d'où qu'elle vienne. Écrit out { x, z, part (0 à 1 : ce qu'il compte) } ; place(i) : où est ce joueur. Renvoie out, ou null.
+ */
+export function quiSuivre(M, e, balle, place, out) {
+  const b = M.balle, tenu = e != null ? M.controle[e] : b.possesseur, j = tenu != null ? M.joueurs[tenu] : null;
+  const S = (j?.g && !j.g.fait ? j.g.donnees?.spec : null) ?? j?.demande?.spec, passe = S?.cible != null && !estFrappe(S.type) && M.joueurs[S.cible].e === j.e;
+  const i = passe ? S.cible : e != null ? tenu : b.recepteur;
+  if (i == null) return null;
+  const P = place(i), d = Math.hypot(P.x - balle.x, P.z - balle.z);
+  // (tant qu'il est dans le coup ; son gardien en main, ou le receveur d'une passe : d'aussi loin qu'il se prend)
+  const loin = (e != null && M.mainG?.[e]?.on) || passe || b.recepteur === i ? SUIT.loin : SUIT.pres;
+  if (d >= loin) return null;
+  out.x = P.x; out.z = P.z; out.part = Math.min(1, (loin - d) / 3);
+  return out;
+}
+const SUIT = { pres: 13, loin: 18 };
 
 /** Un porteur pressé (adversaire à moins de 2 m) à moins de 8 m d'une ligne de but : le cadre se resserre. */
 export function duelPresDuBut(M, porteur, ligne = 15) {

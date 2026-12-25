@@ -191,8 +191,11 @@ export function pasGardien(m, k, src = null) {
       if (k.g) return;
     }
   }
+  // (25/12) la balle est à l'un des siens, ou lui arrive, tout près du but : il la lui laisse
+  const ami = pa ? (pa.e === k.e ? pa : null) : b.recepteur != null && b.recepteur !== k.i && m.joueurs[b.recepteur].e === k.e ? m.joueurs[b.recepteur] : null, laisse = ami && hypot(ami.p.x, ami.p.z - zb) < LAISSE.but;
+  if (laisse) prof = Math.min(prof, LAISSE.prof);
   const { x: cxA, z: czA } = surAngle(b.p.x, b.p.z, zb, prof);
-  let cx = cxA, cz = czA;
+  let cx = laisse ? aCote(k, ami, cxA, czA) : cxA, cz = czA;
   // un dos entre lui et la balle, à un pas : il ne la quitte pas des yeux et le gêne
   if (dos) { const G = gener(m, k, pa, seul, zb); cx = G.x; cz = G.z; } else k.gene = null;
   let vise = false;
@@ -215,6 +218,18 @@ export function pasGardien(m, k, src = null) {
     const vr = hypot(b.v.x - k.v.x, b.v.z - k.v.z);
     if (hypot(b.p.x - k.p.x, b.p.z - k.p.z) < 0.95 && vr < 7 && !(b.dernier === k.i && m.t - b.dernierT < 0.6)) ramasser(m, k);
   }
+}
+
+/**
+ * (25/12) Un des siens a la balle à deux pas du but : il suivait l'angle comme face à un tireur, et venait lui marcher sur les pieds pendant qu'il
+ * contrôlait. Il reste près de sa ligne (`prof`), à `d` m de lui au moins, du côté où il est déjà s'il y a la place avant le poteau (`large`).
+ */
+const LAISSE = { but: 5.5, prof: 0.9, d: 1.7, large: 1.2 };
+function aCote(k, o, x, z) {
+  const dz = z - o.p.z, w = Math.sqrt(Math.max(0, LAISSE.d * LAISSE.d - dz * dz));
+  if (Math.abs(x - o.p.x) >= w) return x;
+  const c = k.p.x >= o.p.x ? 1 : -1, ici = clamp(o.p.x + c * w, -LAISSE.large, LAISSE.large), la = clamp(o.p.x - c * w, -LAISSE.large, LAISSE.large);
+  return Math.abs(ici - o.p.x) > 0.75 * w || Math.abs(ici - o.p.x) >= Math.abs(la - o.p.x) ? ici : la;
 }
 
 /** La sortie dans les pieds : à combien de la balle (m) ; à combien même si un des siens est là ; le temps de voir qu'elle est à prendre, et entre deux sorties (s) ; la largeur d'un corps. */

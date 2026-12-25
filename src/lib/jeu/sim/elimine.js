@@ -17,7 +17,7 @@
 //
 // Pur : ni three, ni DOM ; les maths de maths.js (le jeu en ligne).
 import { ELANCE } from './constantes.js';
-import { atan2, cos, hypot, sin } from './maths.js';
+import { acos, atan2, cos, hypot, sin } from './maths.js';
 import { clamp, enrouler, lancerGeste, tomber } from './corps.js';
 import { courbe, duDepart, planifier, vuDuCorps } from './figures.js';
 import { USURE } from './usure.js';
@@ -304,6 +304,75 @@ export const REACTIONS = {
     regard: 9,
   },
 
+  // Dépossédé (25/12), lancé : l'autre vient de lui prendre la balle du pied (tacles.js). Sa jambe rencontre la sienne, le pied traîne au ras de
+  // l'herbe, le buste part en avant ; deux longs appuis pour se rattraper, les bras ouverts, et il se retourne vers elle.
+  vole: {
+    duree: 1.06, fin: { pied: 'S', phase: 0.12 }, revient: 0.54,
+    vitesse: [[0, 1, 0], [0.14, 0.82, 0], [0.34, 0.5, 0], [0.54, 0.1, 0], [0.62, 0, 0]],
+    cote: [[0, 0], [0.1, 0.6], [0.26, 1.1], [0.44, 0.5], [0.6, 0]],
+    sort: [[0.56, 0, 0], [0.8, 0, 1.4], [1.06, 0, 3.3]],
+    tourne: [[0.42, 0], [0.94, 1]],
+    appuis: {
+      S: [[0.2, 0.4, 0.15, 0.34, 6, 10], [0.62, 0.88, 0.2, 0.14, 16, 80], [1.02, 9, 0.1, 0.16, 0]],
+      O: [[-1, 0.12, -0.1, 0, 0], [0.38, 0.72, -0.18, 0.28, -16, 0], [0.8, 0.98, -0.12, 0.06, 2, 0]],
+    },
+    passages: { S: [[0.09, 0.1, -0.16, 0.045, 'corps', 4, 34]] },
+    haut: [[0, 0], [0.1, 0], [0.22, -0.02], [0.4, -0.02], [0.56, -0.01], [0.78, 0], [1.06, 0]],
+    ecart: [[0, 0], [0.24, 0.04], [0.5, 0.07], [0.78, -0.02], [1.06, 0]],
+    tourneB: [[0, 0], [0.16, -6], [0.36, 10], [0.6, -14], [1.06, 0]],
+    penche: [[0, 10], [0.1, 22], [0.22, 35], [0.38, 29], [0.56, 19], [0.78, 17], [1.06, 12]],
+    roulis: [[0, 0], [0.18, 8], [0.42, 13], [0.68, -11], [1.06, 0]],
+    epaules: [[0, 0], [0.14, -10], [0.36, 13], [0.6, -24], [0.86, -10], [1.06, 0]],
+    bras: { S: [[0, 0, 0, 0], [0.14, 32, 4, -30], [0.32, 52, 24, -46], [0.54, 32, 6, -26], [0.78, 14, 0, -6], [1.06, 0, 0, 0]], O: [[0, 0, 0, 0], [0.14, 30, 34, -34], [0.32, 46, 46, -48], [0.54, 28, 18, -28], [0.78, 12, 10, 0], [1.06, 0, 0, 0]] },
+    regard: 9,
+  },
+
+  // Dépossédé à l'arrêt ou presque : le pied que l'autre vient de bousculer se lève, il recule d'un pas pour ne pas tomber, le buste en arrière,
+  // les bras ouverts, puis il repart derrière elle.
+  arrache: {
+    duree: 0.88, fin: { pied: 'S', phase: 0.12 }, revient: 0.44,
+    vitesse: [[0, 1, 0], [0.12, 0.5, -0.7], [0.26, 0.1, -1.0], [0.42, 0, -0.2], [0.5, 0, 0]],
+    cote: [[0, 0], [0.08, 0.6], [0.2, 1.0], [0.36, 0.4], [0.48, 0]],
+    sort: [[0.42, 0, 0], [0.64, 0, 1.4], [0.88, 0, 3.2]],
+    tourne: [[0.3, 0], [0.78, 1]],
+    appuis: {
+      S: [[-1, 0.04, 0.16, 0, 8], [0.19, 0.5, 0.26, -0.14, 18, 70], [0.84, 9, 0.1, 0.16, 0]],
+      O: [[0.36, 0.66, -0.2, 0.02, -18, 0], [0.72, 0.8, -0.12, 0.08, 2, 0]],
+    },
+    passages: { O: [[0.12, -0.22, 0.14, 0.16, 'corps', -10, 14]] },
+    haut: [[0, 0.02], [0.1, 0.03], [0.22, 0], [0.36, -0.01], [0.58, 0], [0.88, 0]],
+    ecart: [[0, 0], [0.2, 0.05], [0.4, 0.02], [0.88, 0]],
+    tourneB: [[0, 0], [0.14, 10], [0.4, -12], [0.88, 0]],
+    penche: [[0, 13], [0.12, 5], [0.24, -5], [0.38, 9], [0.56, 18], [0.88, 12]],
+    roulis: [[0, 0], [0.14, 11], [0.28, 12], [0.48, -10], [0.88, 0]],
+    epaules: [[0, 0], [0.12, 14], [0.28, 8], [0.46, -22], [0.68, -8], [0.88, 0]],
+    bras: { S: [[0, 0, 0, 0], [0.14, 36, -10, -30], [0.28, 46, 12, -38], [0.52, 18, 4, -8], [0.88, 0, 0, 0]], O: [[0, 0, 0, 0], [0.14, 30, 36, -34], [0.28, 40, 42, -42], [0.52, 16, -4, -6], [0.88, 0, 0, 0]] },
+    regard: 9,
+  },
+
+  // Dépossédé, et le corps de l'autre est en travers de sa course (un tacle les deux pieds plantés, ou de face) : il bute dessus, l'épaule la
+  // première, sa jambe se pose loin sur le côté pour ne pas tomber, le buste revient, il pivote sur cet appui et repart.
+  bute: {
+    duree: 1.0, fin: { pied: 'O', phase: 0.12 }, revient: 0.5,
+    vitesse: [[0, 0.7, 0], [0.12, 0.28, 0], [0.3, 0, -0.35], [0.5, 0, 0]],
+    cote: [[0, 0.2], [0.1, 1.0], [0.24, 1.6], [0.42, 0.8], [0.58, 0]],
+    sort: [[0.5, 0, 0], [0.74, 0, 1.3], [1, 0, 3.2]],
+    tourne: [[0.38, 0], [0.88, 1]],
+    appuis: {
+      S: [[0.2, 0.74, 0.3, 0.12, 14, 60]],
+      O: [[-1, 0.26, -0.12, 0.06, -4], [0.44, 0.62, -0.16, -0.06, -14, 20], [0.96, 9, -0.1, 0.16, 0]],
+    },
+    passages: { O: [[0.35, -0.14, -0.02, 0.06, 'corps', -8, 26]] },
+    haut: [[0, 0], [0.1, 0], [0.22, -0.03], [0.4, -0.03], [0.6, -0.01], [1, 0]],
+    ecart: [[0, 0], [0.2, 0.06], [0.42, 0.08], [0.64, -0.02], [1, 0]],
+    tourneB: [[0, 0], [0.14, 12], [0.4, -12], [1, 0]],
+    penche: [[0, 12], [0.08, 20], [0.2, 10], [0.36, 14], [0.58, 18], [1, 12]],
+    roulis: [[0, 0], [0.12, 10], [0.26, 17], [0.46, 4], [0.62, -10], [1, 0]],
+    epaules: [[0, 0], [0.1, 18], [0.28, 10], [0.5, -22], [0.72, -8], [1, 0]],
+    bras: { S: [[0, 0, 0, 0], [0.12, 30, 20, -20], [0.28, 50, 8, -40], [0.5, 30, 0, -20], [0.74, 12, 0, 0], [1, 0, 0, 0]], O: [[0, 0, 0, 0], [0.1, 24, 40, -6], [0.26, 30, 44, -30], [0.5, 20, 10, -18], [0.74, 10, 6, 0], [1, 0, 0, 0]] },
+    regard: 9,
+  },
+
   // Le faux pas : un petit appui du mauvais côté, il se reprend.
   hesite: {
     duree: 0.5, fin: { pied: 'O', phase: 0.12 }, revient: 0.34,
@@ -383,8 +452,38 @@ export function entrePieds(o, t, out) {
   return duDepart(D, x, z, out);
 }
 
+/** Il est éliminé et n'a pas fini de se reprendre : il ne gêne plus personne (gestes.js, adversaireProche). */
+export const battu = (o) => o.g?.type === 'elimine' && o.g.nom !== 'hesite';
 /** Il est hors du coup encore tant de secondes (ia.js, rolesDefense : un autre monte sur le porteur). */
-export const horsDuCoup = (o) => (o.g?.type === 'elimine' && o.g.nom !== 'hesite' ? Math.max(0, o.g.donnees.F.revient - o.g.t) + 0.5 : 0);
+export const horsDuCoup = (o) => (battu(o) ? Math.max(0, o.g.donnees.F.revient - o.g.t) + 0.5 : 0);
+
+const asin = (x) => Math.PI / 2 - acos(x);
+/** Passer à côté de celui qu'on vient de battre : dès pres (m) ; corps, balle : à combien de son axe (m) ; max : le détour (rad) ; garde : le côté choisi (s). */
+export const LONGE = { pres: 1.9, corps: 0.56, balle: 0.42, max: 1, garde: 0.4 };
+/**
+ * (25/12) Celui qu'il vient de battre est encore sur son chemin : il passe à côté de lui, et la balle aussi. Avant, une demi-seconde après un
+ * tacle gagné, la touche suivante partait tout droit dans les jambes de l'autre ; elle y rebondissait et y restait, et tout était à refaire.
+ * Tourne la course voulue it, de LONGE.max au plus, du côté qui demande le moins (gardé tant qu'il le longe). seul : il court vers la balle, elle
+ * n'est pas à ses pieds ; seul son corps doit passer.
+ */
+export function longerBattu(m, j, it, seul = false) {
+  if (!(it.dx || it.dz) || it.protege) return;
+  const K = LONGE; let o = null, d = K.pres;
+  for (const q of m.joueurs) if (q.e !== j.e && !q.absent && q.mode !== 'sol' && battu(q)) { const l = hypot(q.p.x - j.p.x, q.p.z - j.p.z); if (l < d) { d = l; o = q; } }
+  if (!o || d < 1e-6) return;
+  const h = atan2(it.dx, it.dz), b = m.balle.p, db = hypot(o.p.x - b.x, o.p.z - b.z);
+  // (l'angle entre sa course et l'autre, vu de lui, puis de la balle ; et celui qu'il faut pour passer à côté ; à l'équerre, il s'en éloigne)
+  const e = enrouler(h - atan2(o.p.x - j.p.x, o.p.z - j.p.z)), a = asin(Math.min(1, K.corps / d));
+  const eb = seul || db < 1e-6 ? 9 : enrouler(h - atan2(o.p.x - b.x, o.p.z - b.z)), ab = asin(Math.min(1, K.balle / Math.max(db, 1e-6)));
+  const manque = (c) => Math.max(0, Math.abs(e) < Math.PI / 2 ? a - c * e : 0, Math.abs(eb) < Math.PI / 2 ? ab - c * eb : 0);
+  const g = manque(1), r = manque(-1);
+  if (Math.min(g, r) <= 0) return;
+  let c = g <= r ? 1 : -1;
+  if (m.t < (j.longeT ?? -9) && (j.longeC > 0 ? g : r) < Math.min(g, r) + 0.5) c = j.longeC;
+  j.longeC = c; j.longeT = m.t + K.garde;
+  const H = h + c * Math.min(c > 0 ? g : r, K.max) * clamp((K.pres - d) / 0.4, 0, 1);
+  it.dx = sin(H); it.dz = cos(H);
+}
 
 /** Ce qui arrive à o, qui s'y fait prendre à q (lire) ; seul : c'est lui, le défenseur qu'il a en face (un second ne fait qu'un faux pas). Vrai s'il est éliminé. */
 function reagir(m, j, o, nom, c, h, q, seul) {

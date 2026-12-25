@@ -42,6 +42,7 @@ import { FICHES, choisirPrise, corpsPrise, PORTEE_PRISE, recalerPrise, suitePris
 import { choisirAir, TEMPS_AIR, tracerAir } from './aeriens.js';
 import { parDessus, quiVise, servicePasse } from './vision.js';
 import { donner } from './appels.js';
+import { battu, longerBattu } from './elimine.js';
 import { aLaLigne, hauteurMur, hauteurParDessus, parLeMur, viserMur } from './mur.js';
 import { choisirFrappe, gardienDe, PIQUE, RAS, tenueEnJeu, tracerPique, vitesseTir } from './tir-choix.js';
 import { choisirReprise, estTete, finitAuSol, recalerReprise, rejoindreVol, REPRISES, tracerReprise, volDe } from './reprises.js';
@@ -66,10 +67,11 @@ export function rouler(b) {
 }
 
 /** L'adversaire le plus proche de j, et sa distance. */
-export function adversaireProche(m, j) {
+export function adversaireProche(m, j, tous = false) {
   let best = null, bd = Infinity;
   for (const o of m.joueurs) {
-    if (o.absent || o.e === j.e || o.mode === 'sol') continue;
+    // (25/12 : ni celui qu'il vient d'éliminer ou à qui il a pris la balle ; l'ordinateur la protégeait une seconde contre un homme battu)
+    if (o.absent || o.e === j.e || o.mode === 'sol' || (!tous && battu(o))) continue;
     const d = hypot(o.p.x - j.p.x, o.p.z - j.p.z);
     if (d < bd) { bd = d; best = o; }
   }
@@ -724,9 +726,13 @@ export function pasConduite(m, j) {
   // geste et la balle « prise » s'en allait
   const prise = j.g?.type === 'controle' && !!j.g.donnees?.prise;
   if (b.p.y > 0.45 || !(libre(j) || j.mode === 'frein' || j.mode === 'pivot' || prise)) return;
-  const rx = b.p.x - j.p.x, rz = b.p.z - j.p.z, d = hypot(rx, rz);
+  const rx = b.p.x - j.p.x, rz = b.p.z - j.p.z, d = hypot(rx, rz), s = hypot(j.v.x, j.v.z);
+  // (25/12) il vient de la prendre à un autre, du bout du pied (tacles.js, SORTIE) : il court d'abord à elle, où que pointe le stick
+  if (m.t < (j.court ?? -9)) {
+    if (d > 0.52) { chasser(m, j, rx / d, rz / d, s, d, false); longerBattu(m, j, j.ch, true); return; }
+    j.court = -9;
+  }
   if (d > A.rayon) { j.aimA = null; suivre(m, j); return; }
-  const s = hypot(j.v.x, j.v.z);
   let ux, uz;
   if (it?.protege) {
     const { o } = adversaireProche(m, j);

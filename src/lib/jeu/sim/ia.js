@@ -53,7 +53,7 @@ import { atan2, cos, exp, hypot, sin } from './maths.js';
 import { USURE } from './usure.js';
 import { allerLaPrendre, avanceSur, rouleAuSol } from './vision.js';
 import { appelVu, passeEtVa } from './appels.js';
-import { horsDuCoup } from './elimine.js';
+import { horsDuCoup, longerBattu } from './elimine.js';
 import { balleHaute, CENTRE, defendreHaute, dejaDessus } from './centres.js';
 
 /** Remet une intention à zéro. */
@@ -748,7 +748,9 @@ function porteurIA(m, j, it) {
   const zb = butDe(1 - j.e);
   let cx = clamp(-j.p.x * 0.2, -3, 3), cz = zb;
   const { o: proche, d: dp } = adversaireProche(m, j);
-  if (proche && dp < 3.5) cx = j.p.x + Math.sign(j.p.x - proche.p.x || 1) * 4;
+  // (même battu, il ne le traverse pas)
+  const { o: devant, d: dv } = adversaireProche(m, j, true);
+  if (devant && dv < 3.5) cx = j.p.x + Math.sign(j.p.x - devant.p.x || 1) * 4;
   // le long d'un panneau, il revient vers le milieu (la balle coincée contre le panneau ne se joue plus)
   if (Math.abs(j.p.x) > BX - 2.2) cx = Math.sign(j.p.x) * (BX - 5);
   // (correctifs #26) derrière une ligne de but, ou dans un coin : il ressort vers le terrain (avant, il visait
@@ -763,6 +765,7 @@ function porteurIA(m, j, it) {
   else aller(j, it, cx, cz, 5.6);
   // il garde la balle : il court vers elle quand elle file devant
   conduire(m, j, it);
+  longerBattu(m, j, it);
   // il protège un moment, puis s'en va de l'autre côté (dans un coin : vers le terrain, pas dans les panneaux)
   // (24/12 : sa balle retombe encore, ou roule devant lui : il va d'abord la chercher ; il lui tournait autour, elle s'en allait)
   j.protegeT = proche && dp < 1.4 && hypot(j.v.x, j.v.z) < 2 && !retombe(m, j) && hypot(m.balle.p.x - j.p.x, m.balle.p.z - j.p.z) < 0.75 ? (j.protegeT ?? 0) + PAS : 0;

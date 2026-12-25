@@ -13,9 +13,9 @@
 // Il l'a manquée : il reste assis un instant, passe par le genou et se relève. Il glisse à gauche comme à droite.
 //
 // Repère d'une fiche : S, le côté du pied qui tacle ; O, l'autre. x vers S, z devant, y le haut ; mètres, secondes, degrés.
-import { CORPS as C, BALLON, DUELS, PAS } from './constantes.js';
+import { CORPS as C, BALLON, DUELS, LB, LX, PAS, sens } from './constantes.js';
 import { lancerGeste, versMonde, clamp, enrouler, libre, duree, hancheDe } from './corps.js';
-import { rouler, rencontre } from './gestes.js';
+import { rouler, rencontre, vitesseTouche } from './gestes.js';
 import { annoncer, phasePied } from './foulee.js';
 import { desequilibrer, faute } from './contacts.js';
 import { courbe, planifier, corriger, auPlan, vuDuCorps, duDepart, versDepart } from './figures.js';
@@ -23,6 +23,7 @@ import { atan2, cos, hypot, sin } from './maths.js';
 import { CLIPS } from './clips.js';
 import { USURE } from './usure.js';
 import { contrer } from './contre.js';
+import { eliminer } from './elimine.js';
 
 const DEG = Math.PI / 180, R = BALLON.R;
 const mele = (a, b, u) => a + (b - a) * clamp(u, 0, 1);
@@ -190,7 +191,7 @@ function pasDebout(m, j) {
 }
 
 /** (22/12) Il vient de gagner la balle au tacle : elle ne se reprend pas dans l'instant (les tacles se répondaient en 0,1 s). */
-const vientDePrendre = (m, p) => !!p && m.balle.dernier === p.i && m.t - m.balle.priseT < 0.4;
+const vientDePrendre = (m, p) => !!p && m.balle.dernier === p.i && m.t - m.balle.priseT < SORTIE.tient;
 
 /** Les jambes de p, entre lui et la balle, ou la balle sous son corps : le pied du tacleur les rencontre avant elle. */
 function jambesDevant(j, p, b) {
@@ -208,14 +209,73 @@ function contree(m, j, p, sx, sz, dbp) {
   m.ev('tacleContre', { j: j.i, o: p.i, dbp });
   m.stats.contresTacle++;
 }
-/** Où il emmène la balle qu'il vient de prendre : vers le stick d'un humain, sinon devant lui, un peu à l'écart du porteur. */
-function sortie(m, j, p, out) {
-  const V = j.veut, humain = m.humains[j.e] && m.controle[j.e] === j.i;
-  let x = sin(j.cap), z = cos(j.cap);
-  if (humain && V?.t === m.t && V.a > 0.3) { x = 0.35 * x + V.dx; z = 0.35 * z + V.dz; }
-  else if (p) { const rx = m.balle.p.x - p.p.x, rz = m.balle.p.z - p.p.z, c = rx * z - rz * x >= 0 ? 1 : -1; x += 0.6 * c * cos(j.cap); z -= 0.6 * c * sin(j.cap); }
-  const l = hypot(x, z) || 1; out.x = x / l; out.z = z / l;
+// ── la sortie d'un tacle gagné (25/12) ──
+// Relevé sur 131 tacles debout gagnés : celui qui venait de perdre la balle ne réagissait pas. Sur sa lancée, il courait dessus : les deux corps
+// emmêlés jusqu'à une seconde, la balle entre ses jambes ; et après une fente, il la reprenait sept fois sur dix un quart de seconde plus tard,
+// sans avoir rien fait. Maintenant elle sort de sa course, du côté où il ne va pas, et lui paie le contact : un faux pas, ou un pas en arrière.
+export const SORTIE = {
+  pique: { T: 0.42, loin: 0.95 }, bloc: { T: 0.4, loin: 0.8 }, // s, m : à tant de lui, dans tant de temps ; il court la reprendre (gestes.js, pasConduite)
+  fente: { T: 0.5, loin: 1.35 },  // étiré, il la pique plus loin devant lui : il lui faut le temps de se relever
+  vite: 5.2,                      // m/s au plus
+  freine: [0.36, 0.6],            // ce que l'autre parcourt encore, en secondes de sa course, et le temps qu'il y met (elimine.js, vole)
+  large: [0.6, 1.1, 0.62],        // m : l'écart qu'on veut entre elle et lui, en chemin, puis à l'arrivée ; et entre lui et celui qui court la reprendre
+  lance: 1.7, bute: 0.62,         // m/s : plus vite, il trébuche en avant ; en dessous, il recule d'un pas ; m : si près de l'autre, il bute sur lui
+  jambes: 0.34,                   // m : plus près de l'axe de l'autre, elle rebondirait dans ses jambes
+  tient: 0.65,                    // s : un tacle ne la lui reprend pas avant
+  court: 0.9,                     // s : il court à elle pendant ce temps-là au plus, où que pointe le stick
+};
+/**
+ * Ce que p parcourt encore après avoir perdu la balle, en secondes de sa course : SORTIE.freine, ou moins si le corps de j est en travers (un
+ * tacle de face, ou les deux pieds plantés devant lui : il bute dessus).
+ */
+function lancee(j, p) {
+  const [F, tF] = SORTIE.freine;
+  for (let i = 0; i < 9; i++) {
+    const t = (i / 9) * tF, w = 1 - i / 9, q = F * (1 - w * w);
+    if (hypot(p.p.x + p.v.x * q - j.p.x - j.v.x * t * 0.5, p.p.z + p.v.z * q - j.p.z - j.v.z * t * 0.5) < SORTIE.bute && (p.v.x * (j.p.x - p.p.x) + p.v.z * (j.p.z - p.p.z)) > 0) return q;
+  }
+  return F;
+}
+/**
+ * Où il emmène la balle qu'il vient de prendre à p (qui parcourt encore F s de sa course) : hors de la course de p d'abord, là où il peut aller la reprendre sans le traverser, devant lui
+ * plutôt que derrière ; puis vers le stick d'un humain (vers le but d'en face pour l'ordinateur), loin d'un autre adversaire et des lignes. Le
+ * but, dans out.
+ */
+function sortie(m, j, p, F, S, out) {
+  const V = j.veut, b = m.balle, T = S.T, stick = m.humains[j.e] && m.controle[j.e] === j.i && V?.t === m.t && V.a > 0.3;
+  const jx = j.p.x + j.v.x * T * 0.5, jz = j.p.z + j.v.z * T * 0.5, tF = SORTIE.freine[1], [l0, l1, l2] = SORTIE.large;
+  const px = p ? p.p.x + p.v.x * F : 0, pz = p ? p.p.z + p.v.z * F : 0; // (là où il s'arrêtera)
+  const dbp = p ? hypot(b.p.x - p.p.x, b.p.z - p.p.z) : 9;
+  let mieux = -Infinity;
+  for (let k = -8; k <= 8; k++) {
+    const h = j.cap + k * 0.35, x = sin(h), z = cos(h), cx = jx + x * S.loin, cz = jz + z * S.loin;
+    let s = 0.35 * cos(k * 0.35) + (stick ? 0.4 * (x * V.dx + z * V.dz) : 0.2 * z * sens(j.e));
+    if (p) {
+      // (elle et lui avancent ensemble : au plus près en chemin, et à l'arrivée ; et elle ne lui passe pas au travers des jambes pour y aller)
+      let d = 9, fin = 0, ras = 9;
+      for (let i = 1; i <= 12; i++) {
+        const u = i / 12, w = 1 - Math.min(1, (u * T) / tF), q = F * (1 - w * w);
+        fin = hypot(b.p.x + (cx - b.p.x) * u - p.p.x - p.v.x * q, b.p.z + (cz - b.p.z) * u - p.p.z - p.v.z * q); ras = Math.min(ras, fin); if (i > 3) d = Math.min(d, fin);
+      }
+      s -= 2.4 * clamp((Math.min(SORTIE.jambes, dbp - 0.02) - ras) / 0.12, 0, 1);
+      // (et le chemin de l'autre, de là où il est jusqu'à elle)
+      const u = clamp(((px - j.p.x) * (cx - j.p.x) + (pz - j.p.z) * (cz - j.p.z)) / ((cx - j.p.x) * (cx - j.p.x) + (cz - j.p.z) * (cz - j.p.z) || 1), 0, 1);
+      s += 1.4 * clamp(d / l0, 0, 1) + 0.6 * clamp(fin / l1, 0, 1) + 0.7 * clamp(hypot(j.p.x + (cx - j.p.x) * u - px, j.p.z + (cz - j.p.z) * u - pz) / l2, 0, 1);
+    }
+    for (const o of m.joueurs) if (o !== p && o.e !== j.e && !o.absent && o.mode !== 'sol') s -= 0.7 * (1 - clamp(hypot(o.p.x + o.v.x * T - cx, o.p.z + o.v.z * T - cz) / 1.6, 0, 1));
+    if (Math.abs(cx) > LX - 0.15 || Math.abs(cz) > LB - 0.15) s -= 1.2;
+    if (s > mieux) { mieux = s; out.x = cx; out.z = cz; }
+  }
   return out;
+}
+/** p vient de perdre la balle, qui part à la vitesse (vx, vz) : il paie le contact, du côté où elle ne va pas (elimine.js). F : lancee. */
+function depouiller(m, j, p, F, vx, vz) {
+  if (!p || p.gardien || p.mode === 'sol' || p.mode === 'releve') return;
+  // (sa passe ou sa frappe est armée : c'est la jambe qui part que l'autre accroche. Il la reposait et repartait à l'instant : une fois sur dix,
+  // la balle était déjà revenue dans ses pieds)
+  if (p.g?.type === 'frappe' && p.ct && p.ct.t > m.t) p.ct.t = -9;
+  const s = hypot(p.v.x, p.v.z), hx = s > 0.8 ? p.v.x / s : sin(p.cap), hz = s > 0.8 ? p.v.z / s : cos(p.cap), c = vx * hz - vz * hx > 0 ? -1 : 1;
+  eliminer(m, j, p, 'tacle', c * hz, -c * hx, s < SORTIE.lance ? 'arrache' : F < 0.6 * SORTIE.freine[0] ? 'bute' : 'vole');
 }
 
 /** Le contact d'un tacle debout : la balle prise, contrée, ou les jambes, ou rien. */
@@ -237,15 +297,13 @@ function contact(m, j, g, D) {
     b.dernier = j.i; b.dernierT = m.t; b.possesseur = null; b.recepteur = null; b.tir = null;
     if (N.tient) { D.coince = { p, sx, sz, dbp }; b.v.x *= 0.2; b.v.z *= 0.2; b.v.y = 0; rouler(b); } else contree(m, j, p, sx, sz, dbp);
   } else if (touche && !vientDePrendre(m, p)) {
-    // (prise : le pied la ramène à un demi-mètre, du côté où il va ; elle l'y attend quand il reprend ses appuis)
-    const T = 0.34, e = sortie(m, j, p, t1), cx = j.p.x + e.x * 0.52 + j.v.x * T * 0.6 - b.p.x, cz = j.p.z + e.z * 0.52 + j.v.z * T * 0.6 - b.p.z;
-    const k = Math.min(1 / T, 4.2 / (hypot(cx, cz) || 1));
-    b.v.x = cx * k; b.v.z = cz * k; b.v.y = 0.2; rouler(b);
+    // (prise : le pied la sort de la course de l'autre, et il court la reprendre)
+    const S = SORTIE[N.nom], F = p ? lancee(j, p) : 0, e = sortie(m, j, p, F, S, t1), cx = e.x - b.p.x, cz = e.z - b.p.z, D0 = hypot(cx, cz) || 1, k = Math.min(SORTIE.vite, vitesseTouche(D0, S.T, 1)) / D0;
+    b.v.x = cx * k; b.v.z = cz * k; b.v.y = 0.2; rouler(b); j.court = m.t + SORTIE.court;
     b.dernier = j.i; b.dernierT = m.t; b.possesseur = j.i; b.recepteur = null; b.tir = null; b.priseT = m.t;
-    // (sa passe ou sa frappe déjà armée : la jambe est partie, la balle n'y est plus)
-    if (p && p.g?.type === 'frappe' && !p.g.fait) p.g.donnees.perdue = true;
+    depouiller(m, j, p, F, b.v.x, b.v.z);
     g.finApresImpact = N.reprise; // (il ne finit pas son geste : il repart avec)
-    m.ev('tacleBalle', { j: j.i, debout: true, dbp, nom: D.nom });
+    m.ev('tacleBalle', { j: j.i, o: p?.i ?? null, debout: true, dbp, nom: D.nom });
     m.stats.vols++;
   } else if (p && dp < 0.95 && !vientDePrendre(m, p)) {
     // (les jambes sans la balle ; la faute se note avant le choc, balle encore à lui. Un contact jambe contre jambe qui le fait trébucher : l'arbitre siffle une fois sur deux par derrière ou de

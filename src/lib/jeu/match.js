@@ -101,7 +101,7 @@ import { creerClavier, creerEtatClavier, etatDepuisTouches } from './entrees/cla
 import { creerTactile, etatTactile, relacher } from './entrees/tactile.js';
 import { creerLecteur, oublierLecteur, lireGesteStick } from './entrees/geste-stick.js';
 import { garderSens, versEcran, versTerrain } from './entrees/cadre.js';
-import { ARBITRE_TELE, CADRES_FETE, CHECK_TELE, COUPE_TELE, PAUSE_TELE, PLAN2, creerCameraTele, duelPresDuBut, majCameraTele, poserFoyer, secondPlan, tailleBallon } from './rendu/camera.js';
+import { ARBITRE_TELE, CADRES_FETE, CHECK_TELE, COUPE_TELE, PAUSE_TELE, PLAN2, creerCameraTele, duelPresDuBut, majCameraTele, poserFoyer, quiSuivre, secondPlan, tailleBallon } from './rendu/camera.js';
 import { creerTampon, enregistrer, lireTampon, creerRalenti, armerRalenti, suivreRalenti, lancerRalenti, simGelee, passerRalenti, avancerRalenti, degagerPlans, dureeRalenti, cameraPlan, viderTampon } from './rendu/ralenti.js';
 import { creerOmbres, creerMarques, creerFilet } from './rendu/effets.js';
 import { creerMiettes } from './rendu/miettes.js';
@@ -1319,7 +1319,8 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, equ
       let rv = visibleJeu && M.humains[e] && rc != null && M.joueurs[rc]?.e === e && rc !== q, rq = rc;
       // (17/12, la grosse passe) avant la passe aussi : le même chevron creux au-dessus du coéquipier que la passe
       // trouverait (le stick le choisit), tant que le joueur tenu a la balle et ne charge pas une frappe
-      if (!rv && voit && bl.possesseur === q && !M.joueurs[q].vise && !M.joueurs[q].g) { const c = ciblePasse(M, M.joueurs[q]); if (c) { rv = true; rq = c.i; } }
+      viseVu[e] = null; // (la caméra le garde à l'image, s'il est au bord : majCamera)
+      if (!rv && voit && bl.possesseur === q && !M.joueurs[q].vise && !M.joueurs[q].g) { const c = ciblePasse(M, M.joueurs[q]); if (c) { rv = true; rq = viseVu[e] = c.i; } }
       const ch = voit && M.renfort?.[e] ? M._roles?.[e]?.chasseur : null, rf = ch != null && ch !== q && bl.possesseur !== q && M.joueurs[ch]?.e === e && !(bl.possesseur != null && M.joueurs[bl.possesseur].e === e);
       R.renfort.visible = rf;
       if (rf) { const I = vus[ch].interp, hR = 21 * u; R.renfort.position.set(I.x, clamp(teteY(ch) + 0.22, 0.95, 2.3), I.z); R.renfort.scale.set(hR, hR, 1); }
@@ -1349,7 +1350,8 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, equ
   }
 
   function versMondeDir(v, out) { return miroir ? out.set(-v.z, v.y, v.x) : out.set(v.z, v.y, -v.x); }
-  const celebreVu = { x: 0, z: 0, cap: 0, vx: 0, vz: 0 }, moiVu = { x: 0, z: 0, part: 1 }, fondVu = { x: 0, z: 0 };
+  const celebreVu = { x: 0, z: 0, cap: 0, vx: 0, vz: 0 }, moiVu = { x: 0, z: 0, part: 1 }, cibleVue = { x: 0, z: 0, part: 1 }, fondVu = { x: 0, z: 0 };
+  const viseVu = [null, null], placeVue = (i) => vus[i].interp; // (celui à qui irait la passe de chaque équipe humaine)
   // (24/12) la fête : son second plan, choisi une fois ; le terrain où la caméra peut se poser, loin des filets
   const plan2 = { F: null, P: undefined, on: false };
   /** La caméra de la fête peut-elle se poser en (x, z), à h m ? Dans le terrain, loin des filets, et personne d'autre que les siens entre elle et lui. */
@@ -1486,13 +1488,16 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, equ
       E.balle.x = -E.balle.x; E.balle.z = -E.balle.z; E.balle.vx = -E.balle.vx; E.balle.vz = -E.balle.vz;
       if (E.zBut != null) E.zBut = -E.zBut;
     }
-    // (22/12) le joueur qu'on tient, tant qu'il est dans le coup (à moins de 10 m du ballon), et le point de chute ; à deux
-    // devant le même écran ou en ligne, la caméra ne suit que le ballon : la même pour les deux
+    // (22/12) le joueur qu'on tient, tant qu'il est dans le coup, et le point de chute ; (25/12) dès que sa jambe s'arme, celui qui va
+    // recevoir la passe, et avant, celui à qui elle irait (le chevron creux). À deux devant le même écran ou en ligne, seulement celui à
+    // qui la passe est destinée : la même image pour les deux
     const seul = ph === 'jeu' && !miroir && (M.humains[0] ? 1 : 0) + (M.humains[1] ? 1 : 0) === 1, eh = M.humains[0] ? 0 : 1;
-    const jh = seul && M.controle[eh] != null ? vus[M.controle[eh]].interp : null;
-    E.moi = null; E.chute = seul && chute.point ? chute.point : null;
-    // (23/12) son gardien en main : lui et le ballon dans le même cadre, d'aussi loin qu'il se prend
-    if (jh) { const d = Math.hypot(jh.x - bInterp.x, jh.z - bInterp.z), loin = M.mainG[eh].on ? 18 : 13; if (d < loin) { moiVu.x = jh.x; moiVu.z = jh.z; moiVu.part = Math.min(1, (loin - d) / 3); E.moi = moiVu; } }
+    E.moi = ph === 'jeu' ? quiSuivre(M, seul ? eh : null, bInterp, placeVue, moiVu) : null;
+    if (E.moi && miroir) { moiVu.x = -moiVu.x; moiVu.z = -moiVu.z; }
+    E.chute = seul && chute.point ? chute.point : null;
+    const ic = seul && !M.arret ? viseVu[eh] : null;
+    E.cible = null;
+    if (ic != null) { const I = vus[ic].interp; cibleVue.x = I.x; cibleVue.z = I.z; cibleVue.part = clamp((18 - Math.hypot(I.x - bInterp.x, I.z - bInterp.z)) / 3, 0, 1); E.cible = cibleVue; }
     E.duel = ph === 'jeu' && duelPresDuBut(M, porteur(M));
     // (23/12) une balle arrêtée, jusqu'à la frappe : au corner, le ballon et le second poteau dans le même cadre ; à la touche et
     // au coup franc, le ballon et le milieu du terrain un peu plus haut (du côté de la caméra, ses partenaires sortaient par le haut)

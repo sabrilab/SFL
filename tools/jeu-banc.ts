@@ -1303,7 +1303,7 @@ if (fait('reste')) {
 
 // ─────────────────────────── la vue : caméra, ralenti, effets, son, police (bola-app#26, lot 4) ───────────────────────────
 if (fait('reste')) {
-  const { creerCameraTele, majCameraTele, poserFoyer, duelPresDuBut, tailleBallon, CAMERA_TELE }: Any = Cam;
+  const { creerCameraTele, majCameraTele, poserFoyer, duelPresDuBut, quiSuivre, tailleBallon, CAMERA_TELE }: Any = Cam;
   const E0 = (o: Any = {}) => ({ phase: 'jeu', large: false, fov: 60, aspect: 390 / 844, intro: false, celebre: null, zBut: null, duel: false, balle: { x: 0, y: 0.11, z: 0, vx: 0, vz: 0 }, ...o });
   const dt = 1 / 60;
   // 1. elle anticipe : balle à vitesse constante, le foyer est devant elle de ≈ v × 0,45 s
@@ -1371,18 +1371,20 @@ if (fait('reste')) {
   // 4,2 % du temps (téléphone debout), et mal vu 21 à 58 % du temps quand il est dans un coin du terrain
   {
     const F: Any[] = [['téléphone debout', 390, 844, false], ['petit téléphone couché', 667, 375, true], ['téléphone couché', 844, 390, true], ['tablette couchée', 1180, 820, true], ['ordinateur', 1440, 900, false]];
-    const S = F.map(([nom, l, h, doigt]) => ({ nom, l, h, doigt, c: creerCameraTele() as Any, n: 0, hors: 0, coin: 0, malVu: 0, joueur: [] as number[], ballon: [] as number[], vus: 0, partenaires: 0 }));
+    const S = F.map(([nom, l, h, doigt]) => ({ nom, l, h, doigt, c: creerCameraTele() as Any, n: 0, hors: 0, coin: 0, malVu: 0, joueur: [] as number[], ballon: [] as number[], vus: 0, partenaires: 0, moi: { x: 0, z: 0, part: 1 }, passes: [] as number[], ligne: 0 }));
     // (24/12 : quatre matchs au lieu de deux : sur douze, le ballon fait 19 à 21,6 % du joueur d'un match à l'autre, selon le côté où l'on joue)
     for (const g of [1, 2, 3, 4]) {
       const m: Any = creerMonde({ graine: g, humains: [false, false], aides: [0, 0] }); demarrer(m, { intro: false });
-      const bc: Any = creerBoucle(m); for (const s of S) poserFoyer(s.c, 0, 0);
+      const bc: Any = creerBoucle(m); let attendu: number | null = null; for (const s of S) poserFoyer(s.c, 0, 0);
       // (24/12 : i < 0, l'avant-match, la caméra finit de se poser ; sans lui, elle comptait une demi-seconde hors de l'écran à chaque coup d'envoi)
       for (let i = -120; i < 9000 && m.phase !== 'fin'; i++) {
         if (i >= 0) { avancer(bc, dt, null, 1); m.evts.length = 0; }
         const b = m.balle, zBut = b.tir ? Cst.butDe(1 - b.tir.e) : null, duel = m.phase === 'jeu' && duelPresDuBut(m, porteur(m));
+        // (25/12) une passe en route vers quelqu'un : combien de temps il est hors de l'image
+        const attend = m.phase === 'jeu' && !m.arret && b.possesseur == null ? b.recepteur : null; if (attend != null && attend !== attendu) for (const s of S) s.passes.push(0); attendu = attend;
         for (const s of S) {
           const large = s.l > s.h, fov = large ? 34 : 60, asp = s.l / s.h, c = s.c;
-          majCameraTele(c, E0({ large, petit: large && s.h <= 500, px: s.l, tactile: s.doigt, fov, aspect: asp, zBut, duel, balle: { x: b.p.x, y: b.p.y, z: b.p.z, vx: b.v.x, vz: b.v.z } }), dt);
+          majCameraTele(c, E0({ large, petit: large && s.h <= 500, px: s.l, tactile: s.doigt, fov, aspect: asp, zBut, duel, moi: m.phase === 'jeu' ? quiSuivre(m, null, b.p, (k: number) => m.joueurs[k].p, s.moi) : null, balle: { x: b.p.x, y: b.p.y, z: b.p.z, vx: b.v.x, vz: b.v.z } }), dt);
           if (m.phase !== 'jeu' || i < 0) continue;
           const a = Math.atan2(c.pos.y - c.regard.y, c.pos.x - c.regard.x), t = Math.tan((fov * Math.PI) / 360);
           const dx = c.pos.x - b.p.x, dy = c.pos.y - b.p.y, prof = dx * Math.cos(a) + dy * Math.sin(a);
@@ -1390,9 +1392,10 @@ if (fait('reste')) {
           const hors = x < 0 || x > 1 || y < 0 || y > 1, pouce = s.doigt && y > 0.56 && (x < 0.2 || x > 0.76);
           s.n++; if (hors) s.hors++;
           if (Math.abs(b.p.x) > 6 && Math.abs(b.p.z) > 10.5) { s.coin++; if (hors || pouce || x < 0.06 || x > 0.94 || y > 0.94) s.malVu++; }
+          const voir = (o: Any, haut: number) => { const ex = c.pos.x - o.p.x, ey = c.pos.y - haut, q = ex * Math.cos(a) + ey * Math.sin(a); return [0.5 - (o.p.z - c.pos.z) / (q * t * asp) / 2, 0.5 + (ex * Math.sin(a) - ey * Math.cos(a)) / (q * t) / 2]; };
+          if (attend != null) { const [u, v] = voir(m.joueurs[attend], 1.1); if (u < 0 || u > 1 || v < 0 || v > 1) s.passes[s.passes.length - 1] += dt; }
           // les tailles à l'écran (points) : le ballon, celui qui l'a, et ses partenaires de champ dans l'image
           const p = i % 6 ? null : porteur(m); if (!p) continue;
-          const voir = (o: Any, haut: number) => { const ex = c.pos.x - o.p.x, ey = c.pos.y - haut, q = ex * Math.cos(a) + ey * Math.sin(a); return [0.5 - (o.p.z - c.pos.z) / (q * t * asp) / 2, 0.5 + (ex * Math.sin(a) - ey * Math.cos(a)) / (q * t) / 2]; };
           for (const [k, o] of m.joueurs.entries()) if (o.e === p.e && o !== p && k % 5) { const [u, v] = voir(o, 0.9); s.partenaires++; if (u > 0 && u < 1 && v > 0 && v < 1) s.vus++; }
           // (24/12, la nuit : la balle au milieu de la largeur. D'un match à l'autre on joue plus près ou plus loin de la caméra, et la mesure bougeait d'un
           // dixième avec les graines : 9,8 points sur huit matchs joués du côté d'en face, 11,3 sur huit autres, le même jeu)
@@ -1410,6 +1413,15 @@ if (fait('reste')) {
     const tailles = S.map((s) => ({ nom: s.nom, j: (100 * med(s.joueur)) / s.h, b: med(s.ballon), r: (100 * med(s.ballon)) / med(s.joueur), v: (100 * s.vus) / Math.max(1, s.partenaires), couche: s.l > s.h }));
     verifier("Les tailles à l'écran", tailles.every((q) => q.j > (q.couche ? 10.8 : 6.4) && q.b > 10 && q.r > 15 && q.r < 21.5 && q.v > (q.couche ? 70 : 47)), tailles.map((q) => `${q.nom} : joueur ${f2(q.j)} % de la hauteur, ballon ${f2(q.b)} points (${f2(q.r)} % du joueur), ${f2(q.v)} % des partenaires à l'image`).join(' ; '));
     verifier("Le ballon à l'image", ok, S.map((s) => `${s.nom} : hors de l'écran ${f2((100 * s.hors) / s.n)} %, dans un coin mal vu ${f2((100 * s.malVu) / Math.max(1, s.coin))} %`).join(' ; '));
+    // (25/12) celui qui reçoit : une passe sur cinq, il attendait le ballon hors de l'écran d'un téléphone couché, une demi-seconde ; et la ligne d'en
+    // face, quand le jeu est de ce côté-là : elle descendait à 41 % de la hauteur (rendu/camera.js : quiSuivre, FENETRES.ciel)
+    for (const s of S) if (s.l > s.h) {
+      const c: Any = creerCameraTele(), E: Any = E0({ large: true, petit: s.h <= 500, px: s.l, tactile: s.doigt, fov: 34, aspect: s.l / s.h, balle: { x: -8.5, y: 0.11, z: 0, vx: 0, vz: 0 } }); poserFoyer(c, -8.5, 0);
+      for (let i = 0; i < 300; i++) majCameraTele(c, E, dt);
+      s.ligne = 50 - (50 * Math.tan(Math.atan2(c.pos.y - c.regard.y, c.pos.x - c.regard.x) - Math.atan2(c.pos.y, c.pos.x + Cst.LX))) / Math.tan((17 * Math.PI) / 180);
+    }
+    const longues = (s: Any) => (100 * s.passes.filter((q: number) => q > 0.3).length) / Math.max(1, s.passes.length);
+    verifier("Le receveur à l'image", S.every((s) => longues(s) < (s.l > s.h ? 9 : 40) && s.ligne < 28), S.map((s) => `${s.nom} : hors de l'écran plus de 0,3 s ${f2(longues(s))} % des ${s.passes.length} passes${s.l > s.h ? `, la ligne d'en face à ${f2(s.ligne)} % de la hauteur` : ''}`).join(' ; '));
   }
 
   // ── (24/12) le coup franc devant un mur : la caméra passe derrière le tireur ──
