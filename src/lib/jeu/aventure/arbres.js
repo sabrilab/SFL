@@ -15,8 +15,17 @@ import { alea, toile } from './matieres.js';
 const C = 512, CASES = { feuilles: 0, claires: 1, rameaux: 2, ecorce: 3, palme: 4, fines: 5, ginkgo: 6, aiguilles: 7 };
 const AILLEURS = { nord: ['palme', 'ginkgo'], rio: ['ginkgo', 'aiguilles', 'claires', 'rameaux'], tokyo: ['palme', 'aiguilles', 'claires', 'rameaux'] }; // (ce qui ne pousse pas là-bas reste blanc)
 const PLANCHES = new Map();
-export function planche(monde = 'nord') {
-  if (PLANCHES.has(monde)) return PLANCHES.get(monde); const L = C * 4, H = C * 2, [, x] = toile(L, H), r = alea(41);
+/**
+ * saut (25/12) : les plus grandes tailles qu'on n'envoie pas à la carte graphique. À Marcq, l'arbre le plus proche de la caméra
+ * est à une dizaine de mètres : la taille pleine (8 Mo) n'y était jamais lue.
+ */
+export function planche(monde = 'nord', saut = 0) {
+  const cle = `${monde}-${saut}`; if (PLANCHES.has(cle)) return PLANCHES.get(cle);
+  const t = new THREE.DataTexture(), tailles = (PLANCHES.get(`${monde}-0`)?.mipmaps ?? peindre(monde)).slice(saut); t.image = tailles[0]; t.mipmaps = tailles;
+  t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = false; t.anisotropy = 4; t.needsUpdate = true; PLANCHES.set(cle, t); return t;
+}
+function peindre(monde) {
+  const L = C * 4, H = C * 2, [, x] = toile(L, H), r = alea(41);
   const encre = (clair, jaune) => `rgb(${Math.round(Math.max(0, Math.min(1, clair)) * 255)},${Math.round(jaune * 255)},0)`;
   const case_ = (nom, f) => { if (AILLEURS[monde].includes(nom)) return; const k = CASES[nom]; x.save(); x.beginPath(); x.rect((k % 4) * C, (k >> 2) * C, C, C); x.clip(); x.translate((k % 4) * C + C / 2, (k >> 2) * C + C / 2); f(); x.restore(); };
   /** Une feuille : pointue, une nervure claire, une moitié plus sombre que l'autre. */
@@ -72,7 +81,7 @@ export function planche(monde = 'nord') {
     if (l2 >= 16) for (let k = 0; k < 8; k++) if (voulu[k] > 0.001 && voulu[k] < 0.999) { let a = 0.6, b = 6; for (let n = 0; n < 9; n++) { const s = (a + b) / 2; if (part(B, l2, h2, k, s) < voulu[k]) a = s; else b = s; } const w = l2 / 4, o = (k >> 2) * w * l2 + (k % 4) * w; for (let j = 0; j < w; j++) for (let i = 0; i < w; i++) { const q = (o + j * l2 + i) * 4 + 3; B[q] = Math.min(255, B[q] * b); } }
     tailles.push({ data: B, width: l2, height: h2 }); A = B; l = l2; h = h2;
   }
-  const t = new THREE.DataTexture(tailles[0].data, L, H); t.mipmaps = tailles; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = false; t.anisotropy = 4; t.needsUpdate = true; PLANCHES.set(monde, t); return t;
+  return tailles;
 }
 
 // ───────────────────────────────────────────────────────────────── la couture d'un arbre (un mètre de haut, mis à l'échelle)
@@ -194,9 +203,9 @@ export function essences(monde, fin) {
     { part: 0, haut: true, teintes: ['#56602f', '#646a34', '#76703a'], e: 1.1, ...f(5, 'haut', k.fines, { gros: 0.8 }) }, { part: 0, haut: true, teintes: ['#39492c', '#324329', '#435230'], e: 1.0, pres: () => conifere(21, fin ? { etages: 15, tour: 9 } : { etages: 14, tour: 7 }), loin: () => conifere(21, { etages: 9, tour: 5, bois: 3, gros: 1.25 }) }];
 }
 const ECORCES = { nord: [0.150, 0.126, 0.104], rio: [0.24, 0.205, 0.16], tokyo: [0.165, 0.140, 0.118] };
-/** La matière de tout ce qui pousse. U : la lumière (lumiere.js, à poser ensuite par eclairer) ; decoupe : l'image finale lisse les bords (msaa). */
-export function matiereArbres(U, monde, { decoupe = false } = {}) {
-  const mat = new THREE.MeshLambertMaterial({ map: planche(monde), alphaTest: 0.5, side: THREE.DoubleSide, vertexColors: true }); mat.alphaToCoverage = decoupe; const E = ECORCES[monde].map((q) => q.toFixed(3)).join(', ');
+/** La matière de tout ce qui pousse. U : la lumière (lumiere.js, à poser ensuite par eclairer) ; decoupe : l'image finale lisse les bords (msaa) ; saut : voir planche. */
+export function matiereArbres(U, monde, { decoupe = false, saut = 0 } = {}) {
+  const mat = new THREE.MeshLambertMaterial({ map: planche(monde, saut), alphaTest: 0.5, side: THREE.DoubleSide, vertexColors: true }); mat.alphaToCoverage = decoupe; const E = ECORCES[monde].map((q) => q.toFixed(3)).join(', ');
   mat.onBeforeCompile = (s) => {
     s.uniforms.uVent = U.uVent; s.uniforms.uT = U.uT;
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vFe, vTe; uniform float uVent; uniform float uT;')

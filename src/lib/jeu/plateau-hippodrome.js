@@ -37,10 +37,12 @@
 // instanciés), sans texture lourde (des toiles peintes ici, 512 px au plus, sauf le gazon du terrain).
 import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
+import { FullScreenQuad } from "three/examples/jsm/postprocessing/Pass.js";
 import { DIM, svgImage } from "./plateau.js";
 import { creerImage, poserTon } from "./rendu/image.js";
 import { creerCapsules } from "./rendu/capsules.js";
 import { creerPelouse, ombreFixe } from "./rendu/pelouse.js";
+import { champ, coudre, creerChamp } from "./rendu/champ.js";
 // (22/12 : les arbres du mode histoire, les mêmes ici et dans les rues de Marcq)
 import { essences, matiereArbres } from "./aventure/arbres.js";
 import { appliquer, creerLumiere, eclairer } from "./aventure/lumiere.js";
@@ -125,17 +127,27 @@ function peindreHorizon(graine, ton, w = 2048, h = 256, densite = 1) {
   }
   return c;
 }
+/**
+ * (25/12) Les bruits du sol, tirés d'avance par la carte graphique : un nombre par case, 512 × 512, qu'elle relit et lisse d'un coup. Le shader
+ * les recalculait à chaque point (vingt-huit sinus pour l'herbe, quarante pour le bitume). Les mêmes nombres : les plaques sont à leur place.
+ */
+const HASARD = { value: null };
+function hasards(renderer) {
+  const cible = new THREE.WebGLRenderTarget(512, 512, { format: THREE.RedFormat, depthBuffer: false, wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, magFilter: THREE.LinearFilter, minFilter: THREE.LinearFilter }); cible.texture.name = "hasards";
+  const m = new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, toneMapped: false, vertexShader: "void main() { gl_Position = vec4(position.xy, 0.0, 1.0); }",
+    fragmentShader: "void main() { vec2 i = floor(gl_FragCoord.xy); i -= 512.0 * step(256.0, i); gl_FragColor = vec4(fract(sin(dot(i, vec2(127.1, 311.7))) * 43758.5453)); }" });
+  const plan = new FullScreenQuad(m), avant = renderer.getRenderTarget(); renderer.setRenderTarget(cible); plan.render(renderer); renderer.setRenderTarget(avant); plan.dispose(); m.dispose(); HASARD.value = cible.texture;
+}
 /** Le sol vivant : sur la toile qui se répète, deux bruits à l'échelle du monde (plaques sèches de décembre, herbe plus
  *  ou moins dense) ; plus de répétition visible, pas une texture de plus. */
 function solVivant(m, { sec = 0xa89c5e, fort = 0.5, contraste = 0.4, flaques = 0, cle = "sol" } = {}) {
   m.onBeforeCompile = (s) => {
-    s.uniforms.uSec = { value: new THREE.Color(sec) }; s.uniforms.uFort = { value: fort }; s.uniforms.uContraste = { value: contraste }; s.uniforms.uFlaques = { value: flaques };
+    s.uniforms.uSec = { value: new THREE.Color(sec) }; s.uniforms.uFort = { value: fort }; s.uniforms.uContraste = { value: contraste }; s.uniforms.uFlaques = { value: flaques }; s.uniforms.tHasard = HASARD;
     s.vertexShader = s.vertexShader.replace("#include <common>", "#include <common>\nvarying vec3 vSolM;")
       .replace("#include <project_vertex>", "#include <project_vertex>\nvSolM = (modelMatrix * vec4(transformed, 1.0)).xyz;");
     s.fragmentShader = s.fragmentShader.replace("#include <common>", `#include <common>
-      varying vec3 vSolM; uniform vec3 uSec; uniform float uFort; uniform float uContraste; uniform float uFlaques;
-      float hS(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
-      float nS(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(hS(i), hS(i + vec2(1, 0)), f.x), mix(hS(i + vec2(0, 1)), hS(i + vec2(1, 1)), f.x), f.y); }
+      varying vec3 vSolM; uniform vec3 uSec; uniform float uFort; uniform float uContraste; uniform float uFlaques; uniform sampler2D tHasard;
+      float nS(vec2 p) { vec2 i = floor(p), f = p - i; return textureLod(tHasard, (i + f * f * (3.0 - 2.0 * f) + 0.5) / 512.0, 0.0).r; }
       float fS(vec2 p) { return nS(p) * 0.5 + nS(p * 2.03 + 7.1) * 0.3 + nS(p * 4.1 + 3.3) * 0.2; }`)
       .replace("#include <map_fragment>", `#include <map_fragment>
       { vec2 p = vSolM.xz; float a = fS(p / 46.0), b = fS(p / 8.0 + 17.0), c = nS(p / 1.4);
@@ -146,7 +158,7 @@ function solVivant(m, { sec = 0xa89c5e, fort = 0.5, contraste = 0.4, flaques = 0
         if (uFlaques > 0.0) { float f = fS(p / 4.5 + 40.0) + 0.15 * a; float mouille = smoothstep(0.58, 0.66, f) * uFlaques, eau = smoothstep(0.66, 0.69, f) * uFlaques;
           diffuseColor.rgb *= 1.0 - 0.3 * mouille; diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.36, 0.4, 0.45), eau * 0.6); } }`);
   };
-  m.customProgramCacheKey = () => `bola-hippodrome-${cle}-v3`;
+  m.customProgramCacheKey = () => `bola-hippodrome-${cle}-v4`;
   return m;
 }
 /** Un toit à deux pans sur un rectangle R (repère de rectangle()), à la hauteur y, faîtage le long du grand côté. */
@@ -247,7 +259,7 @@ export async function creerHippodrome(renderer, options = {}) {
   const scene = new THREE.Scene();
   const HORIZON = new THREE.Color().setRGB(0.76, 0.86, 0.96); // (l'horizon peint par tools/bola27/hippodrome/ciel.mjs)
   scene.background = HORIZON.clone(); scene.fog = new THREE.Fog(HORIZON, 70, 1000);
-  poserTon(renderer, 1.0);
+  poserTon(renderer, 1.0); hasards(renderer);
   // (22/12 : la carte d'ombre du soleil n'est plus peinte qu'une fois, pour le décor ; les joueurs ont leurs capsules)
   renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; renderer.shadowMap.autoUpdate = false;
   const temps = { value: 0 };
@@ -257,6 +269,9 @@ export async function creerHippodrome(renderer, options = {}) {
   // ne passent jamais au-dessus du terrain
   const dehors = new THREE.Group(); dehors.name = "st_salle"; dehors.position.y = -0.12; scene.add(dehors);
   const city = new THREE.Group(); city.name = "city"; scene.add(city);
+  // (25/12) ce qui est hors de l'image ne se dessine pas, quartier par quartier (rendu/champ.js) ; et ce qui est devant se peint d'abord, le sol
+  // du dehors après la pelouse, le ciel en dernier : un point caché n'est pas calculé deux fois (DERRIERE, l'ordre des opaques)
+  const vu = creerChamp(scene), DERRIERE = { aplats: 4, herbe: 5, horizon: 6, ciel: 8 };
 
   const [logoSymbole, logoBola, sigleSfl] = await Promise.all([svgImage(base + "symbole-blanc.svg"), svgImage(base + "logo-blanc.svg"), svgImage(base + "sfl.svg")]);
   await pause();
@@ -288,7 +303,7 @@ export async function creerHippodrome(renderer, options = {}) {
           vec3 c = uImage > 0.5 ? texture2D(tCiel, uv).rgb * 1.8 : mix(uHorizon, vec3(0.1, 0.29, 0.72), 1.0 - exp(-y * 2.9));
           c += vec3(1.0, 0.86, 0.66) * (pow(s, 90.0) * 0.35 + pow(s, 1800.0) * 5.0); // (le soleil lui-même, derrière la caméra de la télé)
           gl_FragColor = vec4(mix(uHorizon, c, smoothstep(0.0, 0.05, y)), 1.0); }` });
-    const ciel = new THREE.Mesh(g, m); ciel.name = "ciel"; ciel.frustumCulled = false; ciel.renderOrder = -10; dehors.add(ciel);
+    const ciel = new THREE.Mesh(g, m); ciel.name = "ciel"; ciel.renderOrder = DERRIERE.ciel; dehors.add(vu.lointain(ciel, 620));
   }
   await pause();
 
@@ -298,7 +313,7 @@ export async function creerHippodrome(renderer, options = {}) {
     const t = texDe(peindreHorizon(graine, ton, 2048, 256, dens)); t.wrapT = THREE.ClampToEdgeWrapping; t.repeat.set(rayon > 800 ? 4 : 3, 1); t.anisotropy = 4;
     const g = new THREE.CylinderGeometry(rayon, rayon, haut, 96, 1, true); g.translate(0, haut / 2 - 5, 0);
     const o = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ map: t, alphaTest: 0.5, side: THREE.BackSide, fog: false }));
-    o.name = "horizon"; o.renderOrder = -5; o.frustumCulled = false; dehors.add(o);
+    o.name = "horizon"; o.renderOrder = DERRIERE.horizon + (rayon > 800 ? 1 : 0); dehors.add(vu.lointain(o, rayon));
   }
   await pause();
 
@@ -307,18 +322,20 @@ export async function creerHippodrome(renderer, options = {}) {
   const matHerbe = solVivant(new THREE.MeshLambertMaterial({ map: herbeTex }), { cle: "herbe" });
   // (25/12 : des anneaux de plus en plus larges ; d'un seul tenant, ses 48 quartiers se rejoignaient sous le rond central et pouvaient passer
   // devant tout le reste le temps d'une image, voir `carreaux`, rendu/pelouse.js)
-  { const R = 1300, g = new THREE.RingGeometry(0, R, 48, 9), P = g.attributes.position; for (let i = 0; i < P.count; i++) { const x = P.getX(i), y = P.getY(i), k = (Math.hypot(x, y) / R) ** 2; P.setXY(i, x * k, y * k); g.attributes.uv.setXY(i, ((x * k) / R + 1) / 2, ((y * k) / R + 1) / 2); } g.rotateX(-Math.PI / 2); const sol = new THREE.Mesh(g, matHerbe); sol.receiveShadow = !!Q.ombres; sol.name = "herbe"; dehors.add(sol); }
+  { const R = 1300, g = new THREE.RingGeometry(0, R, 48, 9), P = g.attributes.position; for (let i = 0; i < P.count; i++) { const x = P.getX(i), y = P.getY(i), k = (Math.hypot(x, y) / R) ** 2; P.setXY(i, x * k, y * k); g.attributes.uv.setXY(i, ((x * k) / R + 1) / 2, ((y * k) / R + 1) / 2); } g.rotateX(-Math.PI / 2); const sol = new THREE.Mesh(g, matHerbe); sol.receiveShadow = !!Q.ombres; sol.name = "herbe"; sol.renderOrder = DERRIERE.herbe; dehors.add(sol); }
   const decal = (m, k) => { m.polygonOffset = true; m.polygonOffsetFactor = -k; m.polygonOffsetUnits = -k * 2; return m; };
   const posee = (g, mat, nom, parent = dehors, recoit = true) => { if (!g) return null; const o = new THREE.Mesh(g, mat); o.name = nom; o.receiveShadow = recoit && !!Q.ombres; o.matrixAutoUpdate = false; o.updateMatrix(); parent.add(o); return o; };
+  /** Un aplat du sol, autour du terrain : découpé, et peint après ce qui est posé dessus. */
+  const aplanir = (g, mat, nom, recoit = true) => { const o = vu.couper(posee(g, mat, nom, dehors, recoit)); if (o) o.renderOrder = DERRIERE.aplats; return o; };
   const ombres = []; // [x, z, hauteur du houppier (0 : un mât), rayon] : les ombres portées, peintes plus bas
   const anneau = (sol, role) => paires(PISTES.find((p) => p.sol === sol && p.role === role)?.p || []);
   // la piste : le sable fibré (sombre), puis l'anneau en herbe, tondu en bandes
   const sableExt = anneau("sand", "outer"), sableInt = anneau("sand", "inner"), herbeInt = anneau("grass", "inner");
   const texSable = texDe(peindreSol("#57494d", 30, 5, 30)); texSable.repeat.set(1, 1);
   const uvMonde = (g, k) => { const p = g.attributes.position, uv = new Float32Array(p.count * 2); for (let i = 0; i < p.count; i++) { uv[2 * i] = p.getX(i) / k; uv[2 * i + 1] = p.getZ(i) / k; } g.setAttribute("uv", new THREE.BufferAttribute(uv, 2)); return g; };
-  if (sableExt.length > 2 && sableInt.length > 2) posee(uvMonde(aplat(sableExt, 0.02, [sableInt]), 9), decal(solVivant(new THREE.MeshLambertMaterial({ map: texSable }), { sec: 0x5c5049, fort: 0.35, contraste: 0.2, cle: "sable" }), 1), "piste_sable");
+  if (sableExt.length > 2 && sableInt.length > 2) aplanir(uvMonde(aplat(sableExt, 0.02, [sableInt]), 9), decal(solVivant(new THREE.MeshLambertMaterial({ map: texSable }), { sec: 0x5c5049, fort: 0.35, contraste: 0.2, cle: "sable" }), 1), "piste_sable");
   if (sableInt.length > 2 && herbeInt.length > 2) {
-    const t = texDe(peindreSol("#68863f", 26, 9, 20)); posee(uvMonde(aplat(sableInt, 0.03, [herbeInt]), 7), decal(solVivant(new THREE.MeshLambertMaterial({ map: t }), { fort: 0.4, cle: "herbe" }), 2), "piste_herbe");
+    const t = texDe(peindreSol("#68863f", 26, 9, 20)); aplanir(uvMonde(aplat(sableInt, 0.03, [herbeInt]), 7), decal(solVivant(new THREE.MeshLambertMaterial({ map: t }), { fort: 0.4, cle: "herbe" }), 2), "piste_herbe");
   }
   await pause();
   // les allées, les rues, le parking (bitume) ; les grandes rues plus sombres
@@ -331,14 +348,39 @@ export async function creerHippodrome(renderer, options = {}) {
   // la place du city : un tapis de bitume autour de la barrière
   allees.push(uvMonde(aplat([[-DIM.TL / 2 - 2.2, -DIM.Tl / 2 - 2.2], [DIM.TL / 2 + 2.2, -DIM.Tl / 2 - 2.2], [DIM.TL / 2 + 2.2, DIM.Tl / 2 + 2.2], [-DIM.TL / 2 - 2.2, DIM.Tl / 2 + 2.2]], 0.05,
     [[[-DIM.TL / 2, -DIM.Tl / 2], [DIM.TL / 2, -DIM.Tl / 2], [DIM.TL / 2, DIM.Tl / 2], [-DIM.TL / 2, DIM.Tl / 2]]]), 4)); // (trouée sous la pelouse)
-  posee(fondre(allees), matBitume, "allees");
-  posee(fondre(rues), matRue, "rues");
+  aplanir(fondre(allees), matBitume, "allees");
+  aplanir(fondre(rues), matRue, "rues");
   await pause();
 
   // ---- les terrains voisins : gazon (synthétique plus sombre), lignes, buts, poteaux de rugby, mâts d'éclairage
   const blancs = [], tubesBlancs = [], mats = [], lampes = [], betons = [], treillis = [], verts = { herbe: [], synth: [] };
-  const matBlanc = new THREE.MeshLambertMaterial({ color: 0xf2f3f1 }), matBeton = new THREE.MeshLambertMaterial({ color: 0xa9a69e });
-  const matTreillis = (() => { const t = texDe(peindreTreillis()); t.colorSpace = THREE.NoColorSpace; t.wrapT = THREE.ClampToEdgeWrapping; return new THREE.MeshLambertMaterial({ color: 0xf6f7f5, alphaMap: t, transparent: true, depthWrite: false, side: THREE.DoubleSide }); })();
+  // (25/12) tout ce qui est plein et mat (tubes, poteaux, mâts, murs, voitures, barrière, bancs) partage une matière, matPlein : la couleur est aux
+  // points. Autour du terrain, deux objets au lieu de sept, près et loin (dresser), que rendu/champ.js découpe
+  const teinte = (hex) => new THREE.Color(hex), BLANC = teinte(0xf2f3f1), BETON = teinte(0xa9a69e), ACIER = teinte(0x8c9196), NOIR = teinte(0x3b3e42), pleins = [[], []];
+  const matPlein = new THREE.MeshLambertMaterial({ vertexColors: true });
+  matPlein.onBeforeCompile = (s) => {
+    s.vertexShader = s.vertexShader.replace("#include <common>", "#include <common>\nvarying vec3 vBatM; varying vec3 vBatN;")
+      .replace("#include <project_vertex>", "#include <project_vertex>\nvBatM = (modelMatrix * vec4(transformed, 1.0)).xyz; vBatN = normalize(mat3(modelMatrix) * objectNormal);");
+    s.fragmentShader = s.fragmentShader.replace("#include <common>", "#include <common>\nvarying vec3 vBatM; varying vec3 vBatN;")
+      .replace("#include <color_fragment>", `#include <color_fragment>
+      if (vColor.a > 0.25 && vColor.a < 0.75) {
+        vec3 nn = normalize(vBatN); vec2 tg = normalize(vec2(-nn.z, nn.x) + 1e-5);
+        float hz = dot(vBatM.xz, tg), y = vBatM.y + 0.12;
+        vec2 q = vec2(hz / 3.1, (y - 0.5) / 2.9), e = fract(q), fw = fwidth(q);
+        float flou = smoothstep(0.15, 0.45, max(fw.x, fw.y));
+        float fen = step(0.3, e.x) * step(e.x, 0.7) * step(0.3, e.y) * step(e.y, 0.8) * step(1.0, y);
+        float cadre = step(0.26, e.x) * step(e.x, 0.74) * step(0.26, e.y) * step(e.y, 0.84) * step(1.0, y) - fen;
+        vec3 verre = mix(vec3(0.13, 0.16, 0.2), vec3(0.5, 0.56, 0.64), smoothstep(0.3, 0.8, e.y) * 0.5);
+        vec3 net = mix(mix(diffuseColor.rgb, vec3(0.86, 0.85, 0.82), cadre * 0.75), verre, fen);
+        net *= 1.0 - 0.1 * (1.0 - smoothstep(0.0, 0.05, e.y));
+        diffuseColor.rgb = mix(net, diffuseColor.rgb * 0.8, flou);
+      }`)
+      .replace("#include <emissivemap_fragment>", "if (vColor.a < 0.25) totalEmissiveRadiance += vec3(0.0056);"); // (les projecteurs éteints, un peu clairs)
+  };
+  matPlein.customProgramCacheKey = () => "bola-hippodrome-plein-v1";
+  const LAMPE = 0, FENETRE = 0.5; // (l'alpha de la couleur : ce que la matière en fait)
+  const dresser = (g, c, k = 1) => { const p = g.attributes.position; pleins[Math.hypot(p.getX(0), p.getZ(0)) < 75 ? 0 : 1].push({ g, c, k }); };
+  const matTreillis = (() => { const t = texDe(peindreTreillis()); t.colorSpace = THREE.NoColorSpace; t.wrapT = THREE.ClampToEdgeWrapping; return new THREE.MeshLambertMaterial({ color: 0xf6f7f5, alphaMap: t, transparent: true, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true }); })();
   const ligne = (R, s0, t0, s1, t1) => blancs.push(ruban([auPoint(R, s0, t0), auPoint(R, s1, t1)], 0.12, 0.07));
   const cercle = (R, s, t, ray, de = 0, a = Math.PI * 2) => { const pts = []; for (let k = 0; k <= 32; k++) { const q = de + a * k / 32; pts.push(auPoint(R, s + Math.cos(q) * ray, t + Math.sin(q) * ray)); } blancs.push(ruban(pts, 0.12, 0.07)); };
   const V = (p, y) => new THREE.Vector3(p[0], y, p[1]);
@@ -381,8 +423,8 @@ export async function creerHippodrome(renderer, options = {}) {
     // quatre mâts d'éclairage le long des grands côtés
     for (const s of [-0.3, 0.3]) for (const t of [-1, 1]) mat(R, s * R.L, t * (lh + 2.5), 18, 0, -t);
   }
-  posee(fondre(verts.herbe), decal(solVivant(new THREE.MeshLambertMaterial({ map: texDe(peindreSol("#5d7d3a", 22, 4, 30)) }), { fort: 0.6, cle: "herbe" }), 4), "terrains_herbe");
-  posee(fondre(verts.synth), decal(solVivant(new THREE.MeshLambertMaterial({ map: texDe(peindreSol("#2f5b33", 16, 6, 10)) }), { sec: 0x3f5a3a, fort: 0.3, contraste: 0.15, cle: "herbe" }), 4), "terrains_synth");
+  aplanir(fondre(verts.herbe), decal(solVivant(new THREE.MeshLambertMaterial({ map: texDe(peindreSol("#5d7d3a", 22, 4, 30)) }), { fort: 0.6, cle: "herbe" }), 4), "terrains_herbe");
+  aplanir(fondre(verts.synth), decal(solVivant(new THREE.MeshLambertMaterial({ map: texDe(peindreSol("#2f5b33", 16, 6, 10)) }), { sec: 0x3f5a3a, fort: 0.3, contraste: 0.15, cle: "herbe" }), 4), "terrains_synth");
   await pause();
 
   // ---- les lices de la piste : poteaux blancs tous les 3 m et la lisse, sur les trois bords
@@ -398,32 +440,30 @@ export async function creerHippodrome(renderer, options = {}) {
     }
     tubesBlancs.push(...lisse);
   }
-  posee(fondre(blancs), decal(new THREE.MeshBasicMaterial({ color: 0xdedfd8, side: THREE.DoubleSide }), 5), "lignes_terrains", dehors, false);
-  posee(fondre(tubesBlancs), matBlanc, "tubes_blancs", dehors, false);
-  posee(fondre(betons), matBeton, "bordures", dehors, false);
-  posee(fondre(treillis), matTreillis, "treillis", dehors, false);
-  { const g = new THREE.BoxGeometry(0.09, 1.0, 0.09); g.translate(0, 0.5, 0); const im = new THREE.InstancedMesh(g, matBlanc, poteauxLice.length); const M = new THREE.Matrix4();
-    poteauxLice.forEach(([x, z], i) => im.setMatrixAt(i, M.makeTranslation(x, 0, z))); im.name = "lices"; dehors.add(im); }
-  const matAcier = new THREE.MeshLambertMaterial({ color: 0x8c9196 });
-  posee(fondre(mats), matAcier, "mats", dehors, false);
-  posee(fondre(lampes), new THREE.MeshLambertMaterial({ color: 0x3b3e42, emissive: 0x111111 }), "projecteurs", dehors, false);
+  aplanir(fondre(blancs), decal(new THREE.MeshBasicMaterial({ color: 0xdedfd8, side: THREE.DoubleSide }), 5), "lignes_terrains", false);
+  vu.couper(posee(fondre(treillis), matTreillis, "treillis", dehors, false));
+  for (const g of tubesBlancs) dresser(g, BLANC); for (const g of betons) dresser(g, BETON); for (const g of mats) dresser(g, ACIER); for (const g of lampes) dresser(g, NOIR, LAMPE);
+  { // (les poteaux des lices : une boîte sans son dessous)
+    const g = new THREE.BoxGeometry(0.09, 1.0, 0.09); g.translate(0, 0.5, 0); g.setIndex([...g.index.array].filter((_, i) => i < 18 || i >= 24));
+    for (const loin of [0, 1]) pleins[loin].push({ g, c: BLANC, places: poteauxLice.filter(([x, z]) => Math.hypot(x, z) < 75 === !loin).map(([x, z]) => ({ x, z })) });
+  }
   await pause();
 
   // ---- les bâtiments : briques rouges de Marcq (maisons à deux pans), enduit clair (immeubles), la tribune de
   // l'hippodrome (socle vitré, bloc arrière, gradins, auvent sur poteaux). Les fenêtres sont dessinées par le shader
-  // (aFen), à l'échelle du monde : aucune texture, aucun sommet de plus.
+  // (matPlein, FENETRE), à l'échelle du monde : aucune texture, aucun sommet de plus.
   {
-    const geos = []; const kMur = new THREE.Color(), kToit = new THREE.Color();
+    const kMur = new THREE.Color(), kToit = new THREE.Color();
     const BRIQUES = [0xa0644d, 0xad7058, 0x945c48, 0xb57e62, 0x9b6a57, 0xa56f55], ENDUITS = [0xd6d0c4, 0xc8c3b8, 0xe0dcd2, 0xbdb7ab];
     const TUILES = [0x3d3a3b, 0x463f3c, 0x5a3a30, 0x6b4234, 0x4f4a48];
     const peindre = (g, mur, toit, fen) => {
-      const n = g.attributes.normal, c = new Float32Array(n.count * 3), f = new Float32Array(n.count);
-      for (let i = 0; i < n.count; i++) { const haut = n.getY(i) > 0.5, k = haut ? toit : mur; c[3 * i] = k.r; c[3 * i + 1] = k.g; c[3 * i + 2] = k.b; f[i] = haut ? 0 : fen; }
-      g.setAttribute("color", new THREE.BufferAttribute(c, 3)); g.setAttribute("aFen", new THREE.BufferAttribute(f, 1)); if (g.attributes.uv) g.deleteAttribute("uv"); return g;
+      const n = g.attributes.normal, c = new Float32Array(n.count * 4);
+      for (let i = 0; i < n.count; i++) { const haut = n.getY(i) > 0.5, k = haut ? toit : mur; c[4 * i] = k.r; c[4 * i + 1] = k.g; c[4 * i + 2] = k.b; c[4 * i + 3] = haut || !fen ? 1 : FENETRE; }
+      g.setAttribute("color", new THREE.BufferAttribute(c, 4)); return g;
     };
     const extruder = (pts, h, y0, mur, toit, fen) => {
       let g; try { g = new THREE.ExtrudeGeometry(new THREE.Shape(pts.map(([x, z]) => v2(x, z))), { depth: h, bevelEnabled: false }); } catch { return; }
-      g.rotateX(-Math.PI / 2); g.translate(0, y0, 0); geos.push(peindre(g.index ? g.toNonIndexed() : g, mur, toit, fen));
+      g.rotateX(-Math.PI / 2); g.translate(0, y0, 0); dresser(peindre(g, mur, toit, fen));
     };
     const C = (hex) => new THREE.Color(hex);
     const bloc = (R, s0, s1, t0, t1, y0, y1, mur, toit = mur, fen = 0) => extruder([auPoint(R, s0, t0), auPoint(R, s1, t0), auPoint(R, s1, t1), auPoint(R, s0, t1)], y1 - y0, y0, C(mur), C(toit), fen);
@@ -439,7 +479,7 @@ export async function creerHippodrome(renderer, options = {}) {
         const d = (R.l - arriere - 1) / n;
         for (let i = 0; i < n; i++) { const t0 = -l + arriere + i * d; bloc(R, -L + 1, L - 1, t0, t0 + d, 3.5, 13.5 - i * (9.5 / n), i % 2 ? 0x8b9096 : 0xa3a8ad); }
         bloc(R, -L - 1.5, L + 1.5, -l - 0.5, l + 3.5, h + 2.2, h + 2.8, 0xc9ccd0, 0xb7babd);
-        bloc(R, -L - 1.5, L + 1.5, l + 3.2, l + 3.5, h + 1.2, h + 2.8, 0x1f3a2c);
+        bloc(R, -L - 1.5, L + 1.5, l + 3.2, l + 3.6, h + 1.2, h + 2.84, 0x1f3a2c); // (25/12 : dix centimètres devant le toit ; dans le même plan, le bandeau clignotait en pointillés)
         for (let s = -L + 2; s <= L - 2; s += (R.L - 4) / Math.max(1, Math.round((R.L - 4) / 14))) bloc(R, s - 0.2, s + 0.2, l - 0.6, l - 0.2, 3.5, h + 2.2, 0xe8e8e4);
         bloc(R, -L + 1, L - 1, l - 1, l, 3.5, 4.6, 0xf0f0ec);
         continue;
@@ -451,30 +491,9 @@ export async function creerHippodrome(renderer, options = {}) {
       if (!immeuble && pts.length <= 8 && aireDe(pts) > 0.78 * R.L * R.l && R.l > 4) {
         // une maison : les murs, puis le toit à deux pans (faîtage le long du grand côté)
         const hf = Math.min(3.4, R.l * 0.42); extruder(pts, h - hf * 0.6, 0, kMur, kToit, 1);
-        const g = toitDeuxPans(R, h - hf * 0.6, hf); geos.push(peindre(g, kToit, kToit, 0));
+        const g = toitDeuxPans(R, h - hf * 0.6, hf); dresser(peindre(g, kToit, kToit, 0));
       } else extruder(pts, h, 0, kMur, kToit, 1);
     }
-    const matBati = new THREE.MeshLambertMaterial({ vertexColors: true });
-    matBati.onBeforeCompile = (s) => {
-      s.vertexShader = s.vertexShader.replace("#include <common>", "#include <common>\nattribute float aFen; varying float vFen; varying vec3 vBatM; varying vec3 vBatN;")
-        .replace("#include <project_vertex>", "#include <project_vertex>\nvFen = aFen; vBatM = (modelMatrix * vec4(transformed, 1.0)).xyz; vBatN = normalize(mat3(modelMatrix) * objectNormal);");
-      s.fragmentShader = s.fragmentShader.replace("#include <common>", "#include <common>\nvarying float vFen; varying vec3 vBatM; varying vec3 vBatN;")
-        .replace("#include <color_fragment>", `#include <color_fragment>
-        if (vFen > 0.5) {
-          vec3 nn = normalize(vBatN); vec2 tg = normalize(vec2(-nn.z, nn.x) + 1e-5);
-          float hz = dot(vBatM.xz, tg), y = vBatM.y + 0.12;
-          vec2 q = vec2(hz / 3.1, (y - 0.5) / 2.9), e = fract(q), fw = fwidth(q);
-          float flou = smoothstep(0.15, 0.45, max(fw.x, fw.y));
-          float fen = step(0.3, e.x) * step(e.x, 0.7) * step(0.3, e.y) * step(e.y, 0.8) * step(1.0, y);
-          float cadre = step(0.26, e.x) * step(e.x, 0.74) * step(0.26, e.y) * step(e.y, 0.84) * step(1.0, y) - fen;
-          vec3 verre = mix(vec3(0.13, 0.16, 0.2), vec3(0.5, 0.56, 0.64), smoothstep(0.3, 0.8, e.y) * 0.5);
-          vec3 net = mix(mix(diffuseColor.rgb, vec3(0.86, 0.85, 0.82), cadre * 0.75), verre, fen);
-          net *= 1.0 - 0.1 * (1.0 - smoothstep(0.0, 0.05, e.y));
-          diffuseColor.rgb = mix(net, diffuseColor.rgb * 0.8, flou);
-        }`);
-    };
-    matBati.customProgramCacheKey = () => "bola-hippodrome-bati-v1";
-    posee(fondre(geos), matBati, "batiments", dehors, false);
   }
   await pause();
 
@@ -496,7 +515,7 @@ export async function creerHippodrome(renderer, options = {}) {
           diffuseColor.rgb *= (0.35 + 0.95 * f) * mix(0.55, 1.1, smoothstep(0.0, 1.4, vHaie.y + 0.12)); diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.5, 1.05, 0.6), smoothstep(0.62, 0.85, nH(p * 0.8 + 21.0)) * 0.6); }`);
     };
     matHaie.customProgramCacheKey = () => "bola-hippodrome-haie-v1";
-    posee(fondre(geos), matHaie, "haies", dehors, false);
+    vu.couper(posee(fondre(geos), matHaie, "haies", dehors, false));
     // les voitures : une caisse et un habitacle, posées en rangées dans les parkings
     const voitures = [];
     for (const p of PARKINGS) {
@@ -506,11 +525,10 @@ export async function creerHippodrome(renderer, options = {}) {
     }
     if (voitures.length) {
       const caisse = new THREE.BoxGeometry(1.8, 0.75, 4.2); caisse.translate(0, 0.55, 0); const hab = new THREE.BoxGeometry(1.6, 0.6, 2.2); hab.translate(0, 1.2, -0.2);
-      const g = mergeGeometries([caisse, hab]); const im = new THREE.InstancedMesh(g, new THREE.MeshLambertMaterial({ color: 0xffffff }), voitures.length);
-      const M = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new THREE.Vector3(1, 1, 1), c = new THREE.Color(); const TEINTES = [0x1b1c1e, 0xe9e9e6, 0x8b8e92, 0x2b3b55, 0x5c1f1f, 0xb8b9b6, 0x404244];
-      voitures.forEach(([x, z], i) => { q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), (r() < 0.5 ? 0 : Math.PI) + (r() - 0.5) * 0.1); im.setMatrixAt(i, M.compose(new THREE.Vector3(x, 0, z), q, s)); im.setColorAt(i, c.setHex(TEINTES[Math.floor(r() * TEINTES.length)])); });
-      im.name = "voitures"; dehors.add(im);
+      const TEINTES = [0x1b1c1e, 0xe9e9e6, 0x8b8e92, 0x2b3b55, 0x5c1f1f, 0xb8b9b6, 0x404244];
+      pleins[1].push({ g: mergeGeometries([caisse, hab]), places: voitures.map(([x, z]) => ({ x, z, a: (r() < 0.5 ? 0 : Math.PI) + (r() - 0.5) * 0.1, c: teinte(TEINTES[Math.floor(r() * TEINTES.length)]) })) });
     }
+    pleins.forEach((l, loin) => { if (l.length) vu.couper(posee(coudre(l), matPlein, loin ? "pleins_loin" : "pleins_pres", dehors, false)); });
   }
 
   // ---- les arbres : ceux d'OSM, et deux rangs autour de la piste (les jardins de Marcq) ; leurs ombres, peintes au sol
@@ -537,7 +555,7 @@ export async function creerHippodrome(renderer, options = {}) {
     const U = creerLumiere(), A = ambiance({ h: 14, couvert: 0.12 });
     A.soleil = A.disque = soleilDir.toArray(); A.couleur = SOLEIL; A.force = Math.PI; A.horizon = HORIZON.toArray(); appliquer(U, A); U.uBrume.value.set(70, 1000);
     majTemps.push((t) => { U.uT.value = t; });
-    const mat = eclairer(matiereArbres(U, "nord", { decoupe: Q.msaa > 0 }), U), E = essences("nord", Q.arbres >= 1).filter((e) => e.teintes[0] !== "#ffffff"), hauts = E.find((q) => q.haut);
+    const mat = eclairer(matiereArbres(U, "nord", { decoupe: Q.msaa > 0, saut: 1 }), U), E = essences("nord", Q.arbres >= 1).filter((e) => e.teintes[0] !== "#ffffff"), hauts = E.find((q) => q.haut);
     const M = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new THREE.Vector3(), c = new THREE.Color(), Y = new THREE.Vector3(0, 1, 0), listes = E.map(() => [[], []]);
     const TERNE = new THREE.Color(0x7a6a48); // (en décembre, les couleurs ont passé)
     for (const [x, z, e0] of garde) {
@@ -547,10 +565,10 @@ export async function creerHippodrome(renderer, options = {}) {
       ombres.push([x, z, h * 0.64, l * (E[k].haut ? 0.13 : 0.3)]);
     }
     listes.forEach((deux, k) => deux.forEach((liste, loin) => {
-      if (!liste.length) return;
+      if (!liste.length) return; liste.sort((a, b) => Math.hypot(a[0], a[1]) - Math.hypot(b[0], b[1])); // (les plus près d'abord : ils cachent les autres)
       const im = new THREE.InstancedMesh(loin ? E[k].loin() : E[k].pres(), mat, liste.length);
       liste.forEach(([x, z, h, l, a, teinte], i) => { im.setMatrixAt(i, M.compose(new THREE.Vector3(x, 0, z), q.setFromAxisAngle(Y, a), s.set(l, h, l))); im.setColorAt(i, c.set(teinte).lerp(TERNE, 0.22).multiplyScalar(0.74)); });
-      im.name = `arbres_${k}${loin ? "_loin" : ""}`; dehors.add(im);
+      im.name = `arbres_${k}${loin ? "_loin" : ""}`; im.matrixAutoUpdate = false; dehors.add(vu.semer(im));
     }));
   }
   await pause();
@@ -558,7 +576,6 @@ export async function creerHippodrome(renderer, options = {}) {
   // ---- les ombres portées (arbres, mâts) : des taches allongées loin du soleil, dessinées au sol, un seul appel
   {
     const d = new THREE.Vector2(-soleilDir.x, -soleilDir.z).normalize(), tanE = soleilDir.y / Math.hypot(soleilDir.x, soleilDir.z), sinE = soleilDir.y;
-    const g = new THREE.PlaneGeometry(1, 1); g.rotateX(-Math.PI / 2);
     const liste = [];
     // (les mâts du city, posés plus bas, aux coins de la place ; pas celui dont l'ombre traverserait le terrain)
     if (!Q.ombres) for (const [x, z] of [[DIM.TL / 2 + 2.5, DIM.Tl / 2 + 1.8], [-DIM.TL / 2 - 2.5, DIM.Tl / 2 + 1.8], [DIM.TL / 2 + 2.5, -DIM.Tl / 2 - 1.8]]) ombres.push([x, z, 11, 0]);
@@ -566,10 +583,11 @@ export async function creerHippodrome(renderer, options = {}) {
       if (rho > 0) { const D = hc / tanE; liste.push([x + d.x * D, z + d.y * D, rho * 1.9, (2 * rho / sinE) * 0.85]); const Dt = Math.max(0, hc - rho) / tanE; liste.push([x + d.x * Dt / 2, z + d.y * Dt / 2, 0.5, Dt]); }
       else { const D = hc / tanE; liste.push([x + d.x * D / 2, z + d.y * D / 2, 0.8, D]); }
     }
-    const im = new THREE.InstancedMesh(g, decal(new THREE.MeshBasicMaterial({ color: 0x050a03, map: texDe(peindreTache()), transparent: true, opacity: 0.66, depthWrite: false }), 6), liste.length);
-    const M = new THREE.Matrix4(), q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.atan2(d.x, d.y)), s = new THREE.Vector3();
-    liste.forEach(([x, z, w, l], i) => { s.set(w, 1, l); im.setMatrixAt(i, M.compose(new THREE.Vector3(x, 0.09, z), q, s)); });
-    im.name = "ombres_portees"; im.renderOrder = 1; dehors.add(im);
+    // (cousues d'un seul tenant et découpées : on ne mélange que celles de l'image)
+    const Lm = Math.hypot(d.x, d.y), ux = d.y / Lm, uz = -d.x / Lm, pos = [], uv = [], index = [];
+    liste.forEach(([x, z, w, l], i) => { for (const [a, b] of [[-0.5, -0.5], [0.5, -0.5], [-0.5, 0.5], [0.5, 0.5]]) { pos.push(x + ux * w * a + d.x * l * b, 0.09, z + uz * w * a + d.y * l * b); uv.push(a + 0.5, 0.5 - b); } index.push(i * 4, i * 4 + 2, i * 4 + 1, i * 4 + 2, i * 4 + 3, i * 4 + 1); });
+    const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(index);
+    const o = vu.couper(posee(g, decal(new THREE.MeshBasicMaterial({ color: 0x050a03, map: texDe(peindreTache()), transparent: true, opacity: 0.66, depthWrite: false }), 6), "ombres_portees", dehors, false)); o.renderOrder = 1;
   }
 
   // ================================================================ le city
@@ -594,17 +612,16 @@ export async function creerHippodrome(renderer, options = {}) {
   let ouvrirCoin;
   {
     // (25/12) un côté après l'autre dans la même géométrie : montrer(a, b) ne dessine que les côtés a à b - 1
-    const poser = (coins, blanc, beton, treillis, nom, ordre) => {
+    const poser = (coins, plein, treillis, nom, ordre) => {
       // (la lisse et les poteaux juste derrière la ligne de la simulation : la balle rebondit sur leur face)
       const P = coins.map((q) => [q[0] + Math.sign(q[0]) * 0.06, q[1] + Math.sign(q[1]) * 0.06]), cotes = P.slice(1).map((q, k) => grille([P[k], q], H)), pieces = [];
-      for (const [quoi, mat, n] of [["fer", blanc, nom], ["beton", beton, nom + "_bordure"], ["treillis", treillis, nom + "_treillis"]]) {
-        const bornes = [0]; for (const C of cotes) bornes.push(bornes.at(-1) + C[quoi].reduce((s, g) => s + (g.index ?? g.attributes.position).count, 0));
-        const o = posee(fondre(cotes.flatMap((C) => C[quoi])), mat, n, city, quoi !== "treillis"); o.castShadow = quoi !== "treillis"; o.renderOrder = ordre + (quoi === "treillis" ? 2 : 0);
-        pieces.push([o, bornes]);
-      }
+      const borner = (o, L) => { const B = [0]; for (const l of L) B.push(B.at(-1) + l.reduce((s, g) => s + (g.index ?? g.attributes.position).count, 0)); pieces.push([o, B]); };
+      // (les tubes et la bordure de béton, d'un seul tenant ; puis le treillis)
+      const p = posee(coudre(cotes.flatMap((C) => [...C.fer.map((g) => ({ g, c: BLANC })), ...C.beton.map((g) => ({ g, c: BETON }))])), plein, nom, city), t = posee(fondre(cotes.flatMap((C) => C.treillis)), treillis, nom + "_treillis", city, false);
+      p.castShadow = true; p.renderOrder = ordre; t.renderOrder = ordre + 2; borner(p, cotes.map((C) => [...C.fer, ...C.beton])); borner(t, cotes.map((C) => C.treillis));
       return (a, b) => { for (const [o, B] of pieces) { o.visible = b > a; o.geometry.setDrawRange(B[a], B[b] - B[a]); } };
     };
-    const loin = poser([[BX, -BZ], [BX, BZ], [-BX, BZ], [-BX, -BZ]], matBlanc, matBeton, matTreillis, "barriere", 0);
+    const loin = poser([[BX, -BZ], [BX, BZ], [-BX, BZ], [-BX, -BZ]], matPlein, matTreillis, "barriere", 0);
     // (23/12) le côté de la caméra à part : il cachait le ballon et les pieds dès qu'on jouait le long de la touche ou au corner.
     // Autour du ballon, il devient presque transparent (effacer, appelé à chaque image par match.js) ; ailleurs, il reste blanc
     const effacable = (mat, cle) => {
@@ -616,21 +633,21 @@ export async function creerHippodrome(renderer, options = {}) {
       };
       m.customProgramCacheKey = () => "barriere-pres-" + cle; return m;
     };
-    const pres = poser([[-BX, -BZ], [BX, -BZ]], effacable(matBlanc, "blanc"), effacable(matBeton, "beton"), effacable(matTreillis, "treillis"), "barriere_pres", 3);
+    const pres = poser([[-BX, -BZ], [BX, -BZ]], effacable(matPlein, "plein"), effacable(matTreillis, "treillis"), "barriere_pres", 3);
     // les bâches de la SFL et de BOLA, attachées sur la barrière d'en face (vues par la caméra de la télé) et aux bouts
-    const tBola = texDe(peindreBache(logoBola)), tSfl = texDe(peindreBache(sigleSfl));
-    for (const t of [tBola, tSfl]) { t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; }
-    const baches = [], bache = (t, x, z, ry) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(3, 0.75), new THREE.MeshLambertMaterial({ map: t, side: THREE.DoubleSide }));
-      m.position.set(x, 0.55, z); m.rotation.y = ry; m.name = "bache"; m.receiveShadow = !!Q.ombres; m.castShadow = true; city.add(m); baches.push(m); };
+    // (25/12 : les deux logos sur une seule toile, les six bâches d'un seul tenant : [logo, x, z, angle])
+    const [tc, tg] = toile(1024, 512); tg.drawImage(peindreBache(logoBola), 0, 0); tg.drawImage(peindreBache(sigleSfl), 0, 256); const tB = texDe(tc); tB.wrapS = tB.wrapT = THREE.ClampToEdgeWrapping;
     // (côté terrain, devant le treillis : derrière, il hachait les logos)
-    bache(tBola, -8.75, BZ - 0.005, Math.PI); bache(tSfl, -3.75, BZ - 0.005, Math.PI); bache(tBola, 3.75, BZ - 0.005, Math.PI); bache(tSfl, 8.75, BZ - 0.005, Math.PI);
-    bache(tBola, -BX + 0.005, 6.25, Math.PI / 2); bache(tSfl, BX - 0.005, -6.25, -Math.PI / 2);
+    const BACHES = [[0, -8.75, BZ - 0.005, Math.PI], [1, -3.75, BZ - 0.005, Math.PI], [0, 3.75, BZ - 0.005, Math.PI], [1, 8.75, BZ - 0.005, Math.PI], [0, -BX + 0.005, 6.25, Math.PI / 2], [1, BX - 0.005, -6.25, -Math.PI / 2]];
+    const gB = mergeGeometries(BACHES.map(([l, x, z, ry]) => { const g = new THREE.PlaneGeometry(3, 0.75), uv = g.attributes.uv; for (let i = 0; i < 4; i++) uv.setY(i, uv.getY(i) / 2 + (l ? 0 : 0.5)); return g.rotateY(ry).translate(x, 0.55, z); }));
+    const baches = posee(gB, new THREE.MeshLambertMaterial({ map: tB, side: THREE.DoubleSide }), "baches", city), iB = gB.index.array.slice(); baches.castShadow = true;
     // (25/12) un corner, filmé de derrière le tireur (rendu/camera.js, CORNER_TELE) : les deux côtés de la barrière qui touchent ce corner, et leurs
     // bâches, seraient entre la caméra et le jeu. sx, sz : ce corner, vu du plateau (les signes de x et de z) ; 0 : tout revient
     ouvrirCoin = (sx, sz) => {
       pres(0, sx && sz < 0 ? 0 : 1);
       if (!sx) loin(0, 3); else if (sz < 0) loin(sx > 0 ? 1 : 0, sx > 0 ? 3 : 2); else loin(sx > 0 ? 2 : 0, sx > 0 ? 3 : 1);
-      for (const o of baches) { const { x, z } = o.position, fond = Math.abs(x) > BX - 1; o.visible = !sx || (fond ? x * sx < 0 : z * sz < 0); }
+      let n = 0; BACHES.forEach(([, x, z], i) => { const fond = Math.abs(x) > BX - 1; if (!sx || (fond ? x * sx < 0 : z * sz < 0)) { gB.index.array.set(iB.subarray(i * 6, i * 6 + 6), n); n += 6; } });
+      if (n !== gB.drawRange.count) { gB.setDrawRange(0, n); gB.index.needsUpdate = true; }
     };
   }
   // les buts de foot à cinq : les tubes blancs du cadre du filet (le filet lui-même est celui du jeu, rendu/effets.js)
@@ -644,11 +661,14 @@ export async function creerHippodrome(renderer, options = {}) {
     const o = posee(fondre(geos), new THREE.MeshStandardMaterial({ color: 0xf4f4f1, roughness: 0.35, metalness: 0.1 }), "buts", city, false); if (o) o.castShadow = true;
   }
   // les quatre mâts du city, aux coins, tournés vers le terrain (éteints : il fait jour)
+  const fixes = []; // (tout ce qui est posé autour de la barrière, d'un seul tenant : les mâts, leurs lampes, les bancs, les poubelles)
   {
     const R = { c: [0, 0], u: [1, 0], v: [0, 1] }; const avant = mats.length, lav = lampes.length;
     for (const [s, t] of [[-BX - 2.5, -BZ - 1.8], [BX + 2.5, BZ + 1.8], [-BX - 2.5, BZ + 1.8], [BX + 2.5, -BZ - 1.8]]) mat(R, s, t, 11, -s, -t);
-    const o = posee(fondre(mats.slice(avant)), matAcier, "mats_city", city, false); if (o) o.castShadow = true;
-    posee(fondre(lampes.slice(lav)), new THREE.MeshLambertMaterial({ color: 0x3b3e42 }), "projecteurs_city", city, false);
+    for (const g of mats.slice(avant)) fixes.push({ g, c: ACIER }); for (const g of lampes.slice(lav)) fixes.push({ g, c: NOIR });
+    // (leur ombre : les mâts seuls, montrés le temps de la carte d'ombre, puis plus dessinés)
+    const o = posee(coudre(fixes.slice(0, mats.length - avant)), matPlein, "mats_city", city, false); o.castShadow = true; o.visible = false;
+    const suite = scene.onBeforeRender; scene.onBeforeRender = function (...a) { suite.apply(this, a); o.visible = renderer.shadowMap.enabled && renderer.shadowMap.needsUpdate; };
   }
   await pause();
 
@@ -661,17 +681,18 @@ export async function creerHippodrome(renderer, options = {}) {
       for (const dx of [-0.75, 0.75]) fer.push(poutre(new THREE.Vector3(x + dx, 0, z), new THREE.Vector3(x + dx, 0.45, z), 0.06, 0.06), poutre(new THREE.Vector3(x + dx, 0.45, z + 0.22), new THREE.Vector3(x + dx, 0.95, z + 0.22), 0.05, 0.05));
     }
     for (const x of [-8, 8]) { const g = new THREE.CylinderGeometry(0.26, 0.24, 0.85, 10); g.translate(x, 0.425, DIM.Tl / 2 + 1.4); fer.push(g); }
-    posee(fondre(bois), new THREE.MeshLambertMaterial({ color: 0x7a5a3c }), "bancs", city, false);
-    posee(fondre(fer), new THREE.MeshLambertMaterial({ color: 0x2f3a33 }), "mobilier", city, false);
+    for (const g of bois) fixes.push({ g, c: teinte(0x7a5a3c) }); for (const g of fer) fixes.push({ g, c: teinte(0x2f3a33) });
+    posee(coudre(fixes), matPlein, "mobilier", city, false);
   }
 
   // ---- l'environnement (les reflets des matières brillantes : ballon, maillots) : le ciel et l'herbe, une fois
   {
+    // (25/12 : 128 px par face, 7 Mo de moins. La matière la plus brillante d'ici a une rugosité de 0,2 : elle ne lit déjà que les faces de 16 px)
     const pm = new THREE.PMREMGenerator(renderer);
     const env = new THREE.Scene(); env.background = null;
     const ciel = dehors.getObjectByName("ciel").clone(); env.add(ciel);
     const sol = new THREE.Mesh(new THREE.CircleGeometry(300, 24).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x4f6234 })); sol.position.y = -1; env.add(sol);
-    scene.environment = pm.fromScene(env, 0.02, 0.5, 2000).texture; scene.environmentIntensity = 0.7; pm.dispose();
+    scene.environment = pm.fromScene(env, 0.02, 0.5, 2000, { size: 128 }).texture; scene.environmentIntensity = 0.7; pm.dispose();
   }
 
   // ---- l'image finale (rendu/image.js) : l'anticrénelage, le halo, la courbe de ton et l'étalonnage, en un passage
@@ -695,7 +716,7 @@ export async function creerHippodrome(renderer, options = {}) {
     const petit = new THREE.WebGLRenderTarget(4, 4), avant = renderer.getRenderTarget(), mats = city.getObjectByName("mats_city");
     if (mats) mats.castShadow = false;
     soleil.position.set(...VERS_OMBRE.slice(0, 3)).multiplyScalar(60); soleil.updateMatrixWorld();
-    renderer.shadowMap.needsUpdate = true; renderer.setRenderTarget(petit); renderer.render(scene, camera); renderer.setRenderTarget(avant); petit.dispose();
+    champ.tout = true; renderer.shadowMap.needsUpdate = true; renderer.setRenderTarget(petit); renderer.render(scene, camera); renderer.setRenderTarget(avant); petit.dispose(); champ.tout = false;
     decorAuSoleil.value = ombreFixe(renderer, scene, soleil, Q.carte * 2);
     if (mats) mats.castShadow = true;
     soleil.position.copy(soleilDir).multiplyScalar(60); soleil.updateMatrixWorld();
@@ -705,14 +726,15 @@ export async function creerHippodrome(renderer, options = {}) {
     renderer.shadowMap.needsUpdate = Q.ombres;
   }
   await pause();
-  try { await renderer.compileAsync(scene, camera); } catch { /* le premier rendu compilera */ }
+  await image.essayer(scene, camera); // (25/12) dans une cible pareille à la vraie : ses programmes, ses tampons (rendu/image.js)
   image.chauffer();
 
+  let neuves = 2; // (les deux premières images dessinent tout le lieu, même hors du champ : rien n'est à préparer en plein match)
   function rendre(t, vue = null) {
     temps.value = t; for (const f of majTemps) f(t);
-    capsules.dessiner(); pelouse.regarder(vue ?? camera);
-    if (vue) { renderer.setRenderTarget(null); renderer.render(scene, vue); return; }
-    image.rendre(scene, camera, t);
+    capsules.dessiner(); pelouse.regarder(vue ?? camera); const tout = champ.tout; if (neuves > 0) { neuves--; champ.tout = true; }
+    if (vue) { renderer.setRenderTarget(null); renderer.render(scene, vue); } else image.rendre(scene, camera, t);
+    champ.tout = tout;
   }
   return {
     scene, camera, renderer, image, emplacements: {}, envCube: { value: null }, points: { rond: new THREE.Vector3() }, plans: {},

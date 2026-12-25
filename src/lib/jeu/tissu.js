@@ -76,9 +76,12 @@ export function creerTissu({ os, maillot, short, racine }) {
       const d = Math.min(dt, 0.1), n = Math.max(1, Math.ceil(d / PAS)), h = d / n;
       for (const m of M) {
         if (!m.d) continue; lire(m, a); e.copy(a).sub(m.ancre).multiplyScalar(1 / n); // la course de l'attache pendant un pas
+        // (25/12 : les trois axes écrits l'un après l'autre, sans rien chercher par son nom : le même ressort)
+        const { p, v } = m, R = h * m.raideur, F = 1 / (1 + h * (m.amorti + m.air)), ax = m.amorti * e.x, ay = m.amorti * e.y, az = m.amorti * e.z;
+        let { x, y, z } = m.ancre;
         for (let i = 0; i < n; i++) {
-          m.ancre.add(e);
-          for (const c of ['x', 'y', 'z']) { m.v[c] = (m.v[c] + h * (m.raideur * (m.ancre[c] - m.p[c]) + (m.amorti * e[c]) / h)) / (1 + h * (m.amorti + m.air)); m.p[c] += m.v[c] * h; }
+          x += e.x; y += e.y; z += e.z;
+          p.x += h * (v.x = (v.x + R * (x - p.x) + ax) * F); p.y += h * (v.y = (v.y + R * (y - p.y) + ay) * F); p.z += h * (v.z = (v.z + R * (z - p.z) + az) * F);
         }
         m.ancre.copy(a); m.ecart.copy(m.p).sub(a);
         const l = m.ecart.length(), k = l > 1e-6 ? (m.loin * Math.tanh(l / m.loin)) / l : 0; m.ecart.multiplyScalar(k); // jamais plus loin que son tissu

@@ -188,10 +188,24 @@ touches, et en bas quelques mots ».
   `?qualite=leger|tel|plein|ultra` force un réglage. `match.js` (début de `creerMatch`, `poserMode`, `adapter`).
 - Auto : le réglage de départ suit la machine (2 cœurs ou 2 Go au plus → réglage `jeu`, le plus simple ; téléphone →
   `jeuTel` ; ordinateur → `jeuPlein` ; 8 cœurs, souris, grand écran → `jeuUltra`), puis la fluidité mesurée fait descendre
-  ou remonter : définition (jusqu'à 0,7, puis 0,5), halo, gazon épais et flashs, sièges, anticrénelage, enfin une image
-  dessinée sur deux. La simulation ne ralentit jamais. Ce que la machine a tenu est gardé (`bola27.qualite.tenu`) : le
-  match suivant démarre directement là.
-- Mesuré en rendu logiciel (aucune carte graphique, 1280 × 720) : 3 images par seconde au départ, 12 après 20 s d'adaptation.
+  ou remonter. La simulation ne ralentit jamais. Ce que la machine a tenu est gardé (`bola27.regime`) : le match suivant
+  démarre directement là.
+- **Le régime (25/12, `rendu/regime.js`)** a remplacé la règle du 14/12 (« plus de 24 ms de moyenne : tout baisse »). Elle
+  prenait un écran bridé à 30 images par seconde (économie d'énergie d'iOS, téléphone chaud) pour une machine à bout : en
+  quinze secondes, 1266 × 585 devenait 633 × 293 et une image sur deux n'était plus dessinée, soit 15 par seconde, et le
+  téléphone restait noté ainsi. Maintenant :
+  - on compte les images en retard (plus de 21 ms), pas leur moyenne : 50 images par seconde sont corrigées aussi ;
+  - 33 ms pile, avec un processeur qui a le temps : un essai d'une seconde en petite définition dit si c'est l'écran (il
+    est noté bridé, l'image reste entière) ou la carte graphique (on descend) ;
+  - le processeur peine (plus de 10 ms par image) : `rendu/frugal.js` 1 puis 2, lu par les animations et la foule, avant
+    de toucher à la définition ;
+  - tout au plus bas et encore sous 45 images par seconde : 30 bien régulières, avec une image plus propre (`moitie`) ; un
+    écran à 120 Hz qui ne suit pas passe à 60 (`cent`) ;
+  - on remonte d'un cran après six secondes sans à-coup ; une remontée ratée triple l'attente.
+  Bancs : `npx tsx tools/bola27/essais/regime.ts` (douze machines simulées, l'ancienne règle à côté) et
+  `node tools/bola27/essais/bride.mjs <base>` (le vrai jeu sur un écran à 30 Hz).
+- `?mesure` dans l'adresse : ce que tient ce téléphone, écrit en bas de l'écran (images par seconde, la pire, calcul,
+  définition, cran, écran bridé, retard et calages à deux). Une capture d'écran suffit pour régler le jeu à distance.
 - Le mode choisi dans la pause agit tout de suite sur ce qui peut changer en cours de match ; le plateau lui-même (gazon,
   ombres, sièges) change au chargement suivant.
 
@@ -1600,3 +1614,137 @@ matchs de l'IA). Il est au dernier de l'équipe à avoir touché la balle (`m.aT
 comparaison avec « pas un nombre » est toujours fausse, donc jamais en défaut, et aucune scène ne battait un gardien en mouvement. Depuis : « Gardien : chacun de ses gestes posé
 jusqu'au bout » et « Chaque os de chaque corps est un nombre » (`jeu-banc-gestes.ts --gardien`), et le match se répare seul (`match.js` `perdu`, `refaire` : un corps cassé
 est refait debout, son maillot aussi, à l'image d'après). Dans un contrôle, écrire `!(d <= seuil)`, jamais `d > seuil`.
+
+## Le jeu sur les téléphones modestes, et à deux en réseau (25/12/2026)
+
+Bola : « j'ai remarqué les téléphones qui sont pas pro, genre iPhone classique, ils ont du mal à afficher, du coup, il y a du lag. Surtout quand
+on joue en réseau. […] une optimisation concrète des triangles, etc. Tout en gardant la qualité la plus haute. » Ce qui ne se voit pas ne se
+calcule plus ; ce qui se voit n'a pas bougé (`pareil.mjs`, avant et après, dans les deux stades). Ce que chaque machine tient se règle tout seul :
+voir « Qualité d'affichage adaptée à la machine » plus haut. Rien de tout cela n'a été mesuré sur un vrai iPhone : `?mesure` dans l'adresse du jeu
+écrit ce que tient le téléphone.
+
+### 25/12 : à deux en ligne, sans à-coups
+
+Demande de Bola : « il y a du lag. Surtout quand on joue en réseau ». Un téléphone à 30 images par seconde, une image longue ou un paquet
+perdu en Wi-Fi figeait l'autre appareil. La simulation ne change pas ; ce qui change est autour (`src/lib/jeu/reseau/`) :
+
+- Le retard des commandes se règle tout seul, de chaque côté (2 à 18 tours de 1/60 s) : l'autre calcule de combien de tours il aurait eu
+  besoin et le renvoie. On allonge tout de suite, on raccourcit d'un tour à la fois. Aucune action perdue ni doublée. `retardPour` ne donne
+  plus que le retard de départ.
+- L'horloge : l'appareil en avance ralentit (8 % au plus), l'autre accélère (6 % au plus), au lieu de se figer puis de rattraper.
+- Deux canaux en direct : `jeu` (fiable, dans l'ordre) et `vite` (sans retransmission), où chaque message redit les tours pas encore
+  confirmés. `vite` n'est ouvert que si l'invité dit `v: 2` à la porte ; une ancienne page garde l'ancien fonctionnement.
+- Par le relais, un envoi toutes les deux images. Supabase compte un message envoyé plus un par appareil qui le reçoit : 240 par seconde
+  et par match avant, 120 après ; notre offre en accepte 500 pour tout le projet (docs « Realtime Limits »). En contrepartie, le doigt
+  répond environ 30 ms plus tard qu'avant par le relais (108 → 138 ms sur le banc), sans plus se figer.
+- Rien reçu en direct depuis 0,8 s : le match passe au relais, et revient seul au direct. Une coupure ne bloque plus le match pour de bon.
+- Pour regarder en jeu : `enLigne.etat` (tour, retard, attente, desaccords, ecart, allure).
+- Bancs : `npx tsx tools/bola27/essais/en-ligne-reseaux.ts [secondes] [--avant=/chemin/ancienne/synchro.js]` (appareils × réseaux : temps
+  figé, pire arrêt, délai du doigt, sauts ; 8 s) et `npx tsx tools/bola27/essais/en-ligne.ts 7,11` (deux vraies simulations, 50 s).
+- Reste à essayer sur deux vrais iPhone, en Wi-Fi puis en 4G.
+
+### Les images longues (25/12)
+
+Une image de 40 ms de temps en temps se voit plus qu'une moyenne un peu haute, et à deux en ligne elle fait attendre l'autre. L'outil joue un match entier d'IA, image par image, et dit ce qui s'est passé dans celles qui traînent :
+
+```bash
+node tools/bola27/construire.mjs --sans-inter --lisible --sortie /tmp/lisible
+node tools/bola27/servir.mjs --dossier /tmp/lisible --port 3957 &
+BOLA27_CHROMIUM=… node tools/bola27/essais/accoups.mjs --port=3957 --terrain=hippodrome|salle
+```
+
+Options : `--graine=7`, `--passes=2`, `--seuil=2.5` (en fois la médiane), `--secondes=600`, `--qualite=tel`, `--niveau`, `--attente` (0 : le match part tout de suite), `--lignes`, `--profil` (le temps des images longues, fonction par fonction), `--allocations` (les octets demandés), `--json=f.json`.
+
+Les dessins sont comptés, pas faits : c'est le temps du processeur et ce qui part vers la carte graphique, pas le temps de celle-ci. Sur une machine partagée, une seule passe ment sur le nombre d'images longues : en faire deux, et se fier d'abord aux comptes.
+
+**La règle : après le coup d'envoi, 0 programme lié, 0 texture créée.** Pour la tenir :
+
+- `chauffer()` (match.js) dessine une fois, au chargement, tout ce que le match montrera un jour, dans une cible minuscule pareille à la vraie (`image.essayer`). Le programme d'une matière dépend de la cible : un `compileAsync` sans cible lie les mauvais. Un objet ajouté à la scène doit l'être avant cet appel.
+- `chauffer()` joue aussi une demi-seconde d'un match qui ne compte pas : le code de la simulation, lent la première fois, l'était au coup d'envoi.
+- Le tableau du cube est une seule texture pour les quatre faces, repeinte seulement quand une face va être dessinée.
+- Les marques du gazon (rendu/effets.js) sont une texture à un canal de 256 x 160 (40 ko), envoyée quand elle change, invisible quand il n'y en a pas.
+- La texture de profondeur du flou reste posée (sans multi-échantillonnage) : l'enlever et la remettre refaisait toute la cible.
+- Les corps des remplaçants ne se fabriquent pas balle en jeu ; les photos sont espacées.
+- Aux coupes, `seTenir` replace les corps en 3 pas de 0,13 s, non plus 12.
+- Une matière transparente à deux faces porte `forceSinglePass`, sinon three redemande son programme deux fois par image.
+- En plein jeu, ne pas changer le nombre de lumières, les ombres, la courbe de ton ni la taille des cibles.
+
+Relevé du 25/12 (jeuTel, 844 x 390) : programmes liés en match 3 → 0 à Marcq et 2 → 0 au Stade BOLA ; textures créées 10 → 0 et 9 → 0 ; pire image à Marcq (deux passes) 50 → 31 ms ; première image du jeu 30 à 34 → 10 à 17 ms. Reste : `chercherLob` (environ 15 ms sur une passe lobée), `finirRalenti` (environ 24 ms, sous le volet).
+
+### Le prix des corps et de la pelouse (25/12/2026)
+
+« Les téléphones qui sont pas pro […] du lag. » Ce qui ne se voit pas à la distance où c'est vu ne se calcule plus.
+
+- **Cinq corps légers** (`rendu/loin.js`, `PALIERS`). Chaque pièce porte à la suite de ses triangles cinq versions de plus en plus simples, sur les mêmes points ; à chaque image, on prend la plus simple dont l'écart reste sous le pixel (`PERMIS`). La tête et les yeux restent entiers au premier palier (`PREMIER`) : même à un demi-millimètre, les paupières se fermaient un peu à l'accueil. `frugal.niveau` 1 et 2 permettent 1,4 et 2 fois plus d'écart (`PEINE`). Un attribut peint va toujours dans `PEINT` (`aVis` y est maintenant).
+- **Les ombres du corps sur lui-même** (`rendu/lumiere.js`, `ZONES`). De près, les dix capsules ; de loin, les trois à cinq qui comptent pour la pièce (aucune pour les cheveux et les yeux). `reglerCapsules` : 10 = toutes, 1 à 9 = la liste de la pièce, 0 = aucune. `capsulesAuPlus` est à `loin.js`, remis à zéro après chaque pièce.
+- **Les os** : trois lisait quatre matrices par point ; on ne lit que celles qui ont un poids.
+- **La pelouse** (`rendu/pelouse.js`) : la peinture ne se calcule que près d'une ligne ; `SOLEIL` quand toutes les lampes sont des directions ; l'ombre fixe tient sur un octet.
+- **L'image** (`rendu/image.js`) : les corps, puis `plan_sol`, puis le reste. La profondeur est abandonnée après la scène, sauf flou. Le halo est en R11F_G11F_B10F. `compacter(true)` fait de même pour la scène : moitié moins de mémoire à écrire et à relire. match.js ne le demande qu'avant la chauffe, à une machine qui n'a pas tenu au dernier match ; jamais en plein match, la carte graphique préparerait tout à nouveau.
+- **Mesures**, mêmes images figées, avant → après : accueil 237 000 → 184 000 triangles, fête (la pire) 468 000 → 278 000, ralenti (le pire) 581 000 → 414 000. Dessin logiciel d'une image de match : −16 à −27 %. Rien n'est mesuré sur un vrai téléphone.
+- **Essais** : `_test.loin.force` = null, 'plein', 'leger' ou 0 à 5 ; `_test.loin.frugal.niveau` = 0, 1, 2. Toute modification d'un shader change sa clé (`bola-sculpte-v247`, `bola-lumiere-v3`).
+
+### Marcq allégé : ne dessiner que ce qui est à l'image (25/12/2026)
+
+- **Le champ** (`rendu/champ.js`, `creerChamp(scene)`) : la caméra de la télé ne voit ni ciel, ni piste, ni maisons, et le téléphone les calculait quand même. Un décor se range en 48 quartiers autour du terrain et n'en dessine que la fenêtre visible (`couper`) ; des arbres se trient un par un (`semer`) ; le ciel et l'horizon ne se dessinent que si la caméra regarde assez haut (`lointain`). Le tri se fait dans `scene.onBeforeRender`, pour la caméra qui dessine. Il ne touche jamais à `visible`, dont le mode histoire et la réalité augmentée se servent pour cacher l'hippodrome. Pour tout dessiner comme avant : `champ.tout = true`. Quand la carte d'ombre du décor est à refaire, tout est dessiné.
+- **Ajouter un objet au décor de Marcq** : s'il est uni, le mettre dans une liste de `coudre` avec `matPlein` (une couleur par point ; l'alpha dit 1 : uni, 0,5 : une façade à fenêtres, 0 : une lampe). S'il fait le tour du terrain, le passer à `vu.couper`. Ne pas toucher à l'ordre des tirages `r()` : tous les arbres changeraient de place.
+- **Ordre de dessin** (`DERRIERE`) : le city, puis les aplats du sol, l'herbe, l'horizon, le ciel en dernier.
+- **Les bruits du sol** (`hasards`) : une image de 512 × 512 cuite au chargement par la carte graphique, avec la même formule que le shader. La cuire au processeur donne d'autres nombres : les flaques changent de place.
+- **La foule** (`rendu/foule.js`) : chacun a la finesse de sa taille à l'écran. `NIVEAUX` : l'écart au vrai corps, en mètres ; `PERMIS` : un demi-pixel ; `BATTEMENT` : la marge au retour. Ceux qui sont hors champ ne sont ni posés ni dessinés. `CADENCE` et `VIFS` : les millisecondes entre deux poses, selon `frugal.niveau`. Dans `reduire`, les os pèsent 0,5 (à 0,1, les coudes se coupaient de dix centimètres), et de près les yeux et les sourcils sont verrouillés (sinon l'œil perd sa pupille à quatre mètres). `loin.force = 'plein'` remet le vrai corps partout, pour comparer.
+- **Mémoire** : `planche(monde, saut)` (`aventure/arbres.js`) saute les plus grandes tailles de la planche des arbres (Marcq : 1 ; le mode histoire : 0). Les reflets sont à 128 px par face, assez tant qu'aucune matière n'a une rugosité sous 0,1.
+- **Mesuré** (tel, télé, t = 9 s) : 192 000 → 70 000 triangles, 148 → 113 appels ; textures 106 → 91 Mo.
+
+### Le Stade BOLA, remonté pour ce que la télé en voit (25/12)
+
+Le GLB range la salle par matière, chaque maillage d'un bout à l'autre : aucun n'est jamais hors champ, et la carte graphique recevait à chaque image la charpente, les trois tribunes et leurs 6 820 sièges, pour un écran de pelouse. En jeu, la télé voit 201 sièges en moyenne (deux matchs entiers). `src/lib/jeu/plateau-morceaux.js` remonte tout ça au chargement :
+
+- `fondre` : les pièces d'une même matière deviennent un seul maillage, dans le repère du plateau, ses triangles rangés par endroit (l'étage, puis le tour du terrain depuis la caméra ; à part, ce qui est au-dessus du terrain et ce qui est long, sinon la boîte d'une case prendrait toute la salle). À chaque image, `setDrawRange` va de la première à la dernière case que la caméra touche : un appel, rien à renvoyer. Un morceau nommé se retire avec `userData.montrer(nom, oui)` (les corners, l'acier de la salle en réalité augmentée).
+- `rangees` : les sièges, du bas vers le haut ; `count` s'arrête au dernier rang vu.
+- `trieur` : le tri de chaque image, par la couche (`layers`). Ne pas poser `layers` ni `frustumCulled` sur ces objets ; `visible` reste à qui cache une pièce pour de bon (corner, réalité augmentée). Une autre caméra que celle du match (`rendre(t, vue)`, `majReflets`) dessine tout.
+
+Ajouter une pièce au décor : dans le bloc « remonter » de `plateau.js`, `remonter("nom", [{ o: noeud }], { ordre })`, ou `tri.ajouter(objet)` si elle a sa propre boîte. `ordre` : ce qui est loin après la pelouse et les joueurs ; pour les transparents, les loges (-2), les grillages (-1), puis les faisceaux (0). Les noms `st_*` restent, parce que `rendu/ar.js` les cache ; `poteaux_S/E/O`, `st_acier` et `grillage_S/E/O` sont devenus `poteaux` et `grillages`.
+
+Les faisceaux ne dessinent que la face par où le regard entre ; le shader calcule la sortie avec l'équation du cône. Une approximation par un cylindre, ou l'oubli du fond du cône, se voit : des arcs de 5/255 sur les tribunes depuis les caméras basses (vues de but, corners). À `frugal.niveau` 2, il n'y a plus de faisceaux.
+
+Mesures (perf.mjs, jeuTel) : 184 000 triangles par image, puis 63 000 ; 134 appels, puis 106 ; 95 Mo de textures, puis 77. Temps processeur : environ 9 % de moins. Les images de `pareil.mjs` ne diffèrent que du bruit de deux passages.
+
+`plateau-code.js` n'est pas concerné : c'est le décor du jet 7 construit par le code, le repli si le GLB manque.
+
+Piège de mesure : `perf.mjs` compte mal les toiles envoyées par la forme courte de `texImage2D` (il lit 6408 x 5121, les constantes GL). Les « 1,7 Mo par image » du Stade BOLA étaient ça ; il part en vrai environ 55 Ko par image, les textures d'os.
+
+### Poser moins souvent, et sans calcul inutile (25/12)
+
+Poser les corps (`rendu/animateur.js`) était la moitié du calcul d'une image, onze fois par image.
+
+- **La cadence** (`rendu/cadence.js`, `cadenceDe` dans `match.js`, et `arbitre.js`). Un joueur loin de la balle et petit à l'écran est montré une image plus tard, tout entier (place, cap, os, tissu), et n'est vraiment posé qu'une image sur deux ; l'autre est le milieu de deux poses. Hors de l'image : une sur trois. Rien ne glisse, puisque tout le corps a le même retard. Toujours posés à chaque image : le joueur tenu par un humain, le porteur, le receveur, le gardien qui tient la balle, un contact, une épaule, un bloc, un joueur près de la balle ou d'un autre corps, celui qu'on regarde à l'accueil.
+- **Réglages** : `CADENCE` (`pixels` : l'arrondi accepté selon `frugal.niveau` ; `pose` : une pose sur combien ; `dehors` ; `balle` : la distance à la balle sous laquelle on est toujours posé). `CADENCE.active = false` la coupe, pour comparer.
+- **À savoir** : `anim.maj(e, dt)` reçoit le temps écoulé depuis la dernière pose de ce corps, pas celui de l'image. Tout ce qui se pose par-dessus un corps après l'animateur doit passer entre `prevoir` et `montrer` (comme `corps-a-corps.js`), et ne pas toucher un corps dont `pas(i)` est négatif. Le tampon du ralenti enregistre ce que l'écran a montré.
+- **Les clips** (`rendu/melange.js`) : remplace `mixer.update(0)`, même résultat. Une nouvelle action doit être mise en marche par `jouer(a)`, pas par `a.play()`, sinon elle n'est pas mélangée. Une piste qui n'est ni `.quaternion` ni `.position` en ligne droite fait revenir au mélangeur de three.
+- **Les os** (`rendu/os.js`) : entre `pose.ouvrir()` et `pose.fermer()`, `updateMatrixWorld` ne recalcule ni les maillages ni les phalanges, sauf la base du majeur (`demarche.js` la lit). Un code de pose qui voudrait lire la matrice d'une autre phalange doit passer par `getWorldPosition` ou l'exclure dans `aplatir`.
+- **Gain** (temps de processeur du fil, après / avant) : Marcq 0,75, Stade BOLA 0,64 au niveau 0 ; 0,71 et 0,67 au niveau 2. Machine chargée, rendu logiciel : un ordre de grandeur.
+
+### (25/12) La page posée sur le jeu : ce qu'elle coûte au téléphone
+
+Tout ce qui est au-dessus du canvas (le tableau, le stick, les boutons, la mini-carte, les cartes) est recomposé par le téléphone à chaque image du jeu. Mesuré avec `tools/bola27/essais/page.mjs`, à deux doigts, 844×390 : 4,6 passes de composition par image avant, 2,9 après ; mises en page 0,45 → 0,08 par image ; nœuds audio encore branchés après 15 s, environ 140 → 10.
+
+Les règles, pour tout ce qu'on ajoute au-dessus du jeu :
+
+- **Jamais de `backdrop-blur` ni de `mix-blend-mode`** : le téléphone coupe son dessin en deux, relit l'écran et le floute à chaque image, même pour une pastille de cinquante pixels. Un noir un peu plus dense à la place (chrono 65 %, fiches 60 %, compositions 94 %).
+- **Ce qui bouge ne bouge que par `transform` et `opacity`** : jamais `left`, `top` ni `width` (le stick, l'étiquette du buteur, les crans de l'élan).
+- **Une ombre par filtre ne va jamais sur l'élément animé**, mais sur son enfant : dessinée une fois, elle ne se refait plus à chaque image.
+- **`will-change` le temps du geste seulement** : au repos, un parent transparent qui porte des calques se dessine à part, à chaque image.
+- **`animation-fill-mode: backwards` plutôt que `both`** pour ce qui reste à l'écran tout le match (le tableau) : l'animation finie rend ses calques.
+- **Rien à lire dans la page à chaque image** (`clientWidth`, `getBoundingClientRect`) : un `ResizeObserver`, ou une lecture au début de l'appui.
+
+La mini-carte se redessine au plus 30 fois par seconde, 20 ou 15 selon `frugal.niveau` (`CARTE_MS`, tactile.tsx), et seulement si quelqu'un y a bougé d'un demi-pixel ; son terrain n'est tracé qu'une fois. Le son (`rendu/son.js`) débranche les nœuds de chaque bruit quand il finit, et la rumeur règle son volume quatre fois par seconde au plus.
+
+`BOLA27_CHROMIUM=… node tools/bola27/essais/page.mjs [--port=3957] [--terrain=hippodrome|salle] [--s=10] [--vue=844x390] [--dpr=3] [--graine=7] [--calques] [--muet] [--moment=jeu|intro|but]` : rendus de React, style, mise en page, peinture, calques, lectures de mise en page, son, pendant un vrai match à la vraie horloge (les dessins WebGL sont sautés). `--calques` donne la liste des calques à l'écran ; `--muet`, ce que la page fait sans qu'on la touche.
+
+Piège des captures : les portraits des cartes se prennent un par image dessinée ; arrêter l'horloge trop tôt après le chargement laisse des cartes sans visage. Ce n'est pas un défaut de la page.
+
+### Ce que les deux relectures ont trouvé avant la mise en ligne (25/12)
+
+- **Le match à deux qui ne partait jamais** (déjà en ligne avant) : l'hôte appuyait sur « Jouer » pendant que l'invité chargeait encore, et le « go » restait en attente pour toujours. `en-ligne.tsx` relance `tenter()` dès que les équipes de l'hôte sont affichées. À essayer à la main après tout changement du lancement : l'hôte lance dès que « Ton pote est là. » s'affiche, avec un invité lent, et avec un invité sur l'autre terrain.
+- **Le visage ne paie pas pour un téléphone faible** (`VISAGE`, `rendu/loin.js`) : aux niveaux d'allègement 1 et 2, tête et yeux s'arrêtent au corps léger d'avant, cheveux et lunettes gardent la précision du niveau 0. Sinon, à la fête d'un but, les yeux disparaissaient.
+- **Une pose sur trois seulement hors de l'image** (`CADENCE.pose`) : à l'image, passer d'une pose sur deux à une sur trois faisait un petit arrêt.
+- **`invalidateFramebuffer` jamais chez Apple** (`JETER`, `rendu/image.js`) : cet appel a donné des images noires dans des Safari 18 (WebKit 280799).
+- **Triangles par image, sur un match d'IA entier** (graine 7, 844×390, médiane en jeu) : Marcq 195 500 puis 47 900, Stade BOLA 171 900 puis 40 500 ; pendant un but à Marcq 436 800 puis 139 700. Rien n'a été mesuré sur un vrai téléphone.

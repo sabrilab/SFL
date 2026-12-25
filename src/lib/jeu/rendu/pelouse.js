@@ -129,10 +129,11 @@ void main() {
   float d = min( min( abs( max( a.x - 15.0, a.y - 9.0 ) ), max( a.x, a.y - 9.0 ) ), min( abs( r - 3.0 ), a.x < 15.0 ? abs( q - 6.0 ) : 9.0 ) );
   float f = fwidth( d ) * 0.75 + 0.004; f = min( f, 0.4 );
   float mange = ( brin.r - uMoyen ) * 0.024;
-  float ligne = min( 1.0, trait( d + mange, 0.047, f ) * 1.1 );
-  float rp = min( r - 0.14, length( vec2( a.x - 9.0, p.y ) ) - 0.12 ), frp = min( fwidth( rp ) * 0.75 + 0.004, 0.4 );
-  ligne = max( ligne, 1.0 - smoothstep( - frp, frp, rp + mange ) );
-  ligne *= 0.9 - 0.16 * uUsure - 0.22 * clamp( uMoyen - brin.r, 0.0, 0.4 ) * 2.5;
+  float ligne = 0.0, rp = min( r - 0.14, length( vec2( a.x - 9.0, p.y ) ) - 0.12 ), frp = min( fwidth( rp ) * 0.75 + 0.004, 0.4 );
+  if ( d < 0.07 + f || rp < 0.03 + frp ) { // (25/12 : la peinture ne se calcule que là où il y en a ; l'herbe seule, c'est presque tout l'écran)
+    ligne = max( min( 1.0, trait( d + mange, 0.047, f ) * 1.1 ), 1.0 - smoothstep( - frp, frp, rp + mange ) );
+    ligne *= 0.9 - 0.16 * uUsure - 0.22 * clamp( uMoyen - brin.r, 0.0, 0.4 ) * 2.5;
+  }
 #ifdef LOGO
   if ( r < 2.3 ) { vec2 l = p / uLogo; ligne = max( ligne, texture2D( tLogo, vec2( l.x, - l.y ) + 0.5 ).a * 0.3 * step( max( abs( l.x ), abs( l.y ) ), 0.5 ) ); }
 #endif
@@ -143,13 +144,18 @@ void main() {
   ombre.r = min( ombre.r, texture2D( tFixe, vec2( p.x, - p.y ) / vec2( ${CARTE.x.toFixed(1)}, ${CARTE.z.toFixed(1)} ) + 0.5 ).r ); // (vue de dessus, la carte a son haut du côté de z < 0)
 #endif
   float bord = min( ${(TL / 2).toFixed(1)} - a.x, ${(Tl / 2).toFixed(1)} - a.y );
-  vec3 lum = uCiel * mix( 0.62, 1.0, smoothstep( 0.0, 0.7, bord ) ), eclat = vec3( 0.0 );
+  vec3 lum = uCiel * mix( 0.62, 1.0, smoothstep( 0.0, 0.7, bord ) ), eclat = vec3( 0.0 ); float nv = dot( N, V );
   for ( int i = 0; i < NB; i ++ ) {
-    vec4 l = uLampes[ i ]; vec3 L = l.w > 0.5 ? l.xyz - vPos : l.xyz; float d2 = dot( L, L ); L *= inversesqrt( d2 );
-    vec3 e = uEclats[ i ] * ( l.w > 0.5 ? 1.0 / d2 : 1.0 ) * ( i == 0 ? ombre.r : i == 1 ? ombre.g : i == 2 ? ombre.b : ombre.a );
-    float nl = dot( N, L ), vl = max( 0.0, - dot( V, L ) );
-    lum += e * ( max( 0.0, nl + 0.18 ) / 1.18 + 0.4 * vl * vl * ( 1.0 - ligne ) );
-    vec3 H = normalize( L + V ); float hh = max( 0.0, dot( N, H ) ), vh = 1.0 - max( 0.0, dot( V, H ) ), v2 = vh * vh; hh *= hh; hh *= hh; hh *= hh;
+#ifdef SOLEIL
+    vec3 L = uLampes[ i ].xyz, e = uEclats[ i ] * ( i == 0 ? ombre.r : i == 1 ? ombre.g : i == 2 ? ombre.b : ombre.a ); // (que des directions, déjà à un)
+#else
+    vec4 l = uLampes[ i ]; vec3 L = l.w > 0.5 ? l.xyz - vPos : l.xyz; float d2 = 1.0 / dot( L, L ); L *= sqrt( d2 );
+    vec3 e = uEclats[ i ] * ( ( l.w > 0.5 ? d2 : 1.0 ) * ( i == 0 ? ombre.r : i == 1 ? ombre.g : i == 2 ? ombre.b : ombre.a ) );
+#endif
+    // (25/12 : la bissectrice h ne se calcule plus : |l + v|² = 2 + 2 l·v, n·h = (n·l + n·v) / |l + v|, v·h = (1 + l·v) / |l + v|)
+    float nl = dot( N, L ), lv = dot( V, L ), vl = max( 0.0, - lv ), ih = inversesqrt( max( 1e-6, 2.0 + 2.0 * lv ) );
+    lum += e * ( max( 0.0, nl + 0.18 ) * ${(1 / 1.18).toFixed(6)} + 0.4 * vl * vl * ( 1.0 - ligne ) );
+    float hh = max( 0.0, ( nl + nv ) * ih ), vh = 1.0 - ( 1.0 + lv ) * ih, v2 = vh * vh; hh *= hh; hh *= hh; hh *= hh;
     eclat += e * hh * hh * ( 0.022 + 0.32 * v2 * v2 * vh );
   }
   vec3 c = fond * lum + eclat * ( 0.55 + 0.9 * brin.r ) * ( 1.0 - 0.5 * ligne );
@@ -162,7 +168,7 @@ void main() {
   }
 #endif
   // les brins vus à plat : on ne voit plus que leurs pointes, plus claires et plus pâles
-  float plat = pow( 1.0 - V.y, 4.0 ); c = mix( c, vec3( dot( c, vec3( 0.3, 0.6, 0.1 ) ) ) * vec3( 1.02, 1.12, 0.92 ), 0.35 * plat * ( 1.0 - ligne ) );
+  float plat = 1.0 - V.y; plat *= plat; plat *= plat; c = mix( c, vec3( dot( c, vec3( 0.3, 0.6, 0.1 ) ) ) * vec3( 1.02, 1.12, 0.92 ), 0.35 * plat * ( 1.0 - ligne ) );
   c = mix( c, uBrume.rgb, 1.0 - exp( - loin * uBrume.w ) );
   gl_FragColor = vec4( c, 1.0 );
   #include <tonemapping_fragment>
@@ -214,6 +220,7 @@ export function creerPelouse({ lampes, eclats, ciel, ombres, fixe = null, pannea
     tBrins: { value: tBrins }, uMoyen: { value: B.clarte }, uUsure: { value: usure }, uUse: { value: new THREE.Vector3(...T.use) }, tOmbres: ombres,
   };
   const defines = { NB: lampes.length };
+  if (lampes.every((l) => !l[3])) { defines.SOLEIL = 1; for (const l of uniformes.uLampes.value) l.normalize(); } // (w vaut 0)
   if (fixe) { defines.FIXE = 1; uniformes.tFixe = fixe; }
   // le marquage du rond central (une toile ou une image, blanche sur transparent), 4,2 m de large
   uniformes.tLogo = { value: null }; uniformes.uLogo = { value: new THREE.Vector2(1, 1) };
@@ -260,7 +267,8 @@ export function creerPelouse({ lampes, eclats, ciel, ombres, fixe = null, pannea
  * garde que l'ombre. A appeler quand la carte d'ombre du soleil est prête (le décor seul, sans les joueurs). Rend une texture (blanc : le soleil passe).
  */
 export function ombreFixe(renderer, scene, soleil, px = 1536) {
-  const cible = new THREE.WebGLRenderTarget(px, Math.round((px * CARTE.z) / CARTE.x), { magFilter: THREE.LinearFilter, minFilter: THREE.LinearMipmapLinearFilter, generateMipmaps: true });
+  // (25/12 : un octet par point, on n'en lit que le rouge : 3,5 Mo au lieu de 14)
+  const cible = new THREE.WebGLRenderTarget(px, Math.round((px * CARTE.z) / CARTE.x), { format: THREE.RedFormat, depthBuffer: false, magFilter: THREE.LinearFilter, minFilter: THREE.LinearMipmapLinearFilter, generateMipmaps: true });
   cible.texture.name = 'ombre_decor'; cible.texture.anisotropy = 4;
   const plan = new THREE.Mesh(new THREE.PlaneGeometry(CARTE.x, CARTE.z).rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial({ color: 0xffffff, fog: false }));
   plan.position.y = HERBE; plan.receiveShadow = true;

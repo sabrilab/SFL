@@ -177,7 +177,7 @@ function humeur(forme) {
  */
 export function airDePres(forme) {
   const h = humeur(forme), k = (h.sourire + 1) * 1.5, dents = Math.max(0, k - 2), sur = Math.max(0, 1 - k), m = (a, b, t) => a + (b - a) * t;
-  return { v: [0.018 * dents, m(m(0.27, 0.46, Math.min(1, k / 2)), 0.20, sur), 0.05 + 0.45 * dents, m(0.14, -0.30, sur) + 0.08 * h.front, 0.18 + 0.16 * h.arc, 0.05 + 0.07 * sur, m(0.18, 0.34, dents) + 0.06 * h.oeil, 0, 0], travers: [0.08 * Math.sign(h.biais) + 0.10 * h.biais, 0.10 * Math.sign(h.arc) + 0.12 * h.arc] };
+  return { v: [0, m(m(0.27, 0.46, Math.min(1, k / 2)), 0.20, sur), 0.05 + 0.05 * dents, m(0.14, -0.30, sur) + 0.08 * h.front, 0.18 + 0.16 * h.arc, 0.05 + 0.07 * sur, m(0.18, 0.34, dents) + 0.06 * h.oeil, 0, 0], travers: [0.02 * Math.sign(h.biais) + 0.05 * h.biais, 0.05 * Math.sign(h.arc) + 0.08 * h.arc] };
 }
 /**
  * (24/12, « les traits sont pas reconnus ») La justesse : une fois tous les traits posés, la bouche et le menton sont ramenés aux proportions
@@ -212,9 +212,9 @@ function affinerCils(p) {
 /** (24/12, mesuré sur ses images) De l'œil au menton : 0,79 fois la largeur du visage, le nôtre faisait 0,88. Le bas du visage se ramasse, le cou absorbe l'écart. */
 function ramasser(p) { const d = 0.0940 - p[1]; if (d > 0) p[1] += 0.078 * Math.min(d, 0.130) * lisse(d, 0, 0.030) * (1 - lisse(d, 0.132, 0.180)); }
 /** (25/12, « Snow est plus harmonieux ») L'œil et sa paupière, agrandis ensemble autour du même centre : un regard ouvert et calme. */
-const GRAND = 0.09;
+const GRAND = 0.17;
 function agrandir(p, tout) {
-  const X = Math.abs(p[0]), s = p[0] < 0 ? -1 : 1, k = GRAND * (tout ? 1 : (1 - lisse(Math.hypot((X - OEIL[0]) / 0.032, (p[1] - OEIL[1]) / 0.024), 0.50, 1)) * lisse(p[2], 0.045, 0.062)); if (!k) return;
+  const X = Math.abs(p[0]), s = p[0] < 0 ? -1 : 1, k = GRAND * (tout ? 1 : (1 - lisse(Math.hypot((X - OEIL[0]) / 0.052, (p[1] - OEIL[1]) / (p[1] > OEIL[1] ? 0.0460 : 0.0300)), 0.35, 1)) * lisse(X, 0.003, 0.018) * lisse(p[2], 0.045, 0.062)); if (!k) return;
   p[0] += s * (X - OEIL[0]) * k; p[1] += (p[1] - OEIL[1]) * k; p[2] += (p[2] - OEIL[2]) * k;
 }
 /**
@@ -248,7 +248,8 @@ function tailler(p) {
   const s = p[0] < 0 ? -1 : 1, X = Math.abs(p[0]), Y = p[1], Z = p[2], b = (x, y, l, h) => Math.exp(-(((X - x) / l) ** 2) - ((Y - y) / h) ** 2);
   const av = lisse(Z, 0.004, 0.042), os = b(0.054, 0.0720, 0.015, 0.0095) * av, creux = b(0.050, 0.0390, 0.014, 0.0150) * av, angle = Math.exp(-(((Y - 0.0040) / 0.0130) ** 2)) * lisse(Z, -0.030, -0.008) * (1 - lisse(Z, 0.022, 0.050)) * lisse(X, 0.030, 0.048);
   const menton = lisse(0.004 - Y, 0, 0.014) * lisse(Y, -0.052, -0.030) * lisse(Z, 0.045, 0.075) * (1 - lisse(X, 0.016, 0.034)), cou = lisse(-0.014 - Y, 0, 0.022) * (1 - lisse(-0.056 - Y, 0, 0.044)) * (1 - lisse(Z, 0.026, 0.052));
-  p[0] += s * (0.0014 * os - 0.0030 * creux + 0.0026 * angle) - p[0] * 0.165 * cou; p[2] += 0.0018 * os - 0.0026 * creux + 0.0030 * menton;
+  const large = lisse(0.062 - Y, 0, 0.060) * lisse(Y, -0.064, -0.034) * lisse(Z, -0.030, 0.012), bouche = lisse(Z, 0.055, 0.078) * Math.exp(-((X / 0.036) ** 4) - ((Y - 0.0245) / 0.0135) ** 4); // la mâchoire à 0,83 fois les pommettes, la bouche jusque sous les pupilles
+  p[0] += s * (0.0022 * os - 0.0032 * creux + 0.0010 * angle) + p[0] * (0.12 * bouche - 0.085 * large - 0.165 * cou); p[2] += 0.0018 * os - 0.0026 * creux + 0.0030 * menton;
 }
 function traitsPhoto(A, globe = false) {
   const f = traitsPoses(A, globe); if (A.photo && globe) return (p) => { agrandir(p, true); f(p); }; if (!A.photo) return f; const juste = justesse(A.photo.forme, traitsPoses(A, false, true)), oeil = fendre(A.portrait);

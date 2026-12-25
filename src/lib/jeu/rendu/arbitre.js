@@ -24,6 +24,7 @@ import { creerCorps, pasCorps } from '../sim/corps.js';
 import { creerAnimateur } from './animateur.js';
 import { vuDeLoin } from './loin.js';
 import { etatAnim } from './etat.js';
+import { creerCadence, demande, parMetre } from './cadence.js';
 import { creerTaches, solDehors } from './figurants.js';
 import { SIFFLET } from './gestuelle.js';
 import { eclairer } from './lumiere.js';
@@ -156,6 +157,9 @@ export async function creerArbitre({ scene, reduit = false } = {}) {
   const groupe = new THREE.Group(); groupe.name = 'st_gradins_arbitre'; groupe.rotation.y = Math.PI / 2; groupe.add(perso.racine); scene.add(groupe); groupe.updateMatrixWorld(true);
   const taches = creerTaches(scene, 1); scene.add(taches.im); taches.im.name = 'st_gradins_ombre_arbitre';
   const anim = creerAnimateur(perso, { reduit, versMonde3, fiches: FICHES }), sifflets = poserSifflets(perso);
+  // (25/12) loin de la caméra et sans rien annoncer, une pose sur deux, comme les joueurs (cadence.js)
+  const osA = []; perso.corps.traverse((o) => { if (o.isBone) osA.push(o); });
+  const cadence = creerCadence(perso, osA, 10), vuDe = { v: 0, geste: false, ppm: 0, dehors: false };
 
   // son corps et son monde à lui
   const J = creerCorps(0, 0, 'A'), I = { x: LIGNE, z: 0, cap: Math.PI / 2 }, cache = { saut: true };
@@ -233,13 +237,16 @@ export async function creerArbitre({ scene, reduit = false } = {}) {
     const R = perso.racine; if (dt <= 0 && R.visible && !cache.saut) return; // (en pause)
     R.visible = !dehors(camera); taches.poser(0, I.z, -I.x);
     if (!R.visible) { cache.saut = true; return; }
+    vuDe.v = Math.hypot(J.v.x, J.v.z); if (camera) vuDe.ppm = parMetre(camera, camera.position.distanceTo(boule.center));
+    const h = cadence.prevoir(dt, cache.saut || J.humeur || !camera ? 1 : demande(vuDe, dt), cache.saut), sol = solDehors(I.z, -I.x);
+    if (h < 0) { cadence.montrer(dt, false); R.position.y = sol; return; }
     R.position.set(I.x, 0, I.z); R.rotation.y = I.cap;
     const e = etatAnim(W, J, I, null, W.balle.p, cache, 0.11, 0), L = LEVRES[e.humeur?.nom];
     e.garde = Math.min(e.garde, 0.3); // (il reste droit)
     e.mort = false; e.calme = S.centre ? 0.9 : 0.6; // (24/12 : il attend debout, attentif : ni sautillements, ni jambe qu'il secoue)
     e.siffle = L && e.humeur.age > L[0] && e.humeur.age < L[1] ? 1 : 0;
-    anim.maj(e, dt); cache.saut = false;
-    R.position.y = solDehors(I.z, -I.x);
+    anim.maj(e, h); cadence.montrer(dt, cache.saut); cache.saut = false;
+    R.position.y = sol;
     vu.x = I.x; vu.z = I.z; vu.cap = I.cap; vu.tete = R.position.y + 1.55; vu.vx = J.v.x; vu.vz = J.v.z;
     const pres = !camera || camera.position.distanceToSquared(boule.center) < 400; for (let i = 0; i < 2; i++) sifflets[i].visible = pres && anim.doigts.etat[i].index < -0.35;
   }

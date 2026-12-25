@@ -28,6 +28,9 @@
 import * as THREE from 'three';
 import { FullScreenQuad } from 'three/examples/jsm/postprocessing/Pass.js';
 
+/** Dire à la carte de jeter la profondeur : pas dans le Safari d'un iPhone, où cet appel a donné des images noires (WebKit 280799, des Safari 18). */
+const JETER = !/Apple/.test(globalThis.navigator?.vendor ?? '');
+
 const V = 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4( position.xy, 1.0, 1.0 ); }';
 
 /** La courbe de ton : de la lumière (linéaire, déjà multipliée par l'exposition) à l'écran (linéaire, 0 à 1). */
@@ -73,7 +76,7 @@ float part( vec2 p ) { float z = uOptique.x / ( uOptique.y - texture2D( tProf, p
 // la copie réduite : la moyenne de ce qui est flou seulement (la couleur multipliée par sa part, et la part)
 const F_LOIN = `uniform sampler2D tSource; uniform vec2 uPas; varying vec2 vUv;
 ${NETTETE}
-vec4 loin( vec2 o ) { vec2 p = vUv + o * uPas; float k = smoothstep( 0.015, 0.15, part( p ) ); return vec4( min( texture2D( tSource, p ).rgb, vec3( 30.0 ) ) * k, k ); }
+vec4 loin( vec2 o ) { vec2 p = vUv + o * uPas; float k = smoothstep( 0.015, 0.15, part( p ) ); return vec4( clamp( texture2D( tSource, p ).rgb, vec3( 0.0 ), vec3( 30.0 ) ) * k, k ); }
 void main() { gl_FragColor = ( loin( vec2( -1.0, -1.0 ) ) + loin( vec2( 1.0, -1.0 ) ) + loin( vec2( -1.0, 1.0 ) ) + loin( vec2( 1.0, 1.0 ) ) ) * 0.25; }`;
 // puis le disque : vingt lectures en spirale, d'autant plus large que le pixel est loin
 const F_DISQUE = `uniform sampler2D tSource; uniform vec2 uRayon; varying vec2 vUv;
@@ -121,8 +124,8 @@ ${TON}
 const vec3 LUMA = vec3( 0.2126, 0.7152, 0.0722 );
 vec3 lire( vec2 p ) { return texture2D( tScene, p ).rgb * uExpo; }
 // la clarté perçue d'un pixel (une courbe de ton approchée : elle ne sert qu'à trouver les bords)
-float clarte( vec3 c ) { float l = max( dot( c, vec3( 0.299, 0.587, 0.114 ) ), 0.0 ); return sqrt( l / ( l + 0.6 ) * 1.6 ); }
-float cl( vec2 p ) { return clarte( lire( p ) ); }
+float clarte( vec3 c ) { float l = max( dot( c, uExpo * vec3( 0.299, 0.587, 0.114 ) ), 0.0 ); return sqrt( 1.6 * l / ( l + 0.6 ) ); } // (c : tel qu'il est lu, avant l'exposition)
+float cl( vec2 p ) { return clarte( texture2D( tScene, p ).rgb ); }
 vec3 versEcran( vec3 c ) { return mix( 1.055 * pow( max( c, vec3( 0.0 ) ), vec3( 0.41666 ) ) - 0.055, c * 12.92, step( c, vec3( 0.0031308 ) ) ); }
 // un pixel de la scène, tel qu'il sera vu : ton, S, teintes (en clarté perçue)
 vec3 developper( vec3 c, vec3 halo ) {
@@ -135,10 +138,10 @@ vec3 developper( vec3 c, vec3 halo ) {
   return c;
 }
 void main() {
-  vec3 centre = lire( vUv ), halo = texture2D( tHalo, vUv ).rgb * uHalo;
+  vec3 brut = texture2D( tScene, vUv ).rgb, centre = brut * uExpo, halo = texture2D( tHalo, vUv ).rgb * uHalo;
   vec3 c = developper( centre, halo );
   if ( uLissage + uNettete > 0.0 ) {
-    float M = clarte( centre ), N = cl( vUv + vec2( 0.0, uPas.y ) ), S = cl( vUv - vec2( 0.0, uPas.y ) ), E = cl( vUv + vec2( uPas.x, 0.0 ) ), W = cl( vUv - vec2( uPas.x, 0.0 ) );
+    float M = clarte( brut ), N = cl( vUv + vec2( 0.0, uPas.y ) ), S = cl( vUv - vec2( 0.0, uPas.y ) ), E = cl( vUv + vec2( uPas.x, 0.0 ) ), W = cl( vUv - vec2( uPas.x, 0.0 ) );
     float haut = max( M, max( max( N, S ), max( E, W ) ) ), bas = min( M, min( min( N, S ), min( E, W ) ) ), ecart = haut - bas;
     if ( uLissage > 0.0 && ecart > max( 0.04, haut * 0.1 ) ) {
       // un bord : FXAA. Le pixel voisin est lu à part et développé lui aussi : un bord entre un projecteur et le noir se
@@ -185,27 +188,32 @@ const passage = (fragmentShader, uniforms, plus = {}) => new THREE.ShaderMateria
  * L'ordre du dessin (23/12). three range par matière, donc joueur par joueur : la peau, le maillot, le short, puis on recommence au suivant,
  * et la carte graphique change de programme à chaque pièce (plus de quatre-vingts fois par image). Le décor garde cet ordre ; les corps
  * passent après lui, toutes les peaux, puis tous les maillots… : huit programmes, une fois chacun.
+ * (25/12) Les corps passent maintenant les premiers, puis la pelouse, puis le reste : ce qu'ils cachent (l'herbe des alentours sous le terrain, le
+ * ciel) n'est plus calculé pour rien sur les téléphones qui ne trient pas les pixels eux-mêmes.
  */
+const rangDe = (o) => (o.isSkinnedMesh ? 0 : o.name === 'plan_sol' ? 1 : 2);
 const ordre = (renderer) => {
   const programme = (m) => renderer.properties.get(m).currentProgram?.id ?? 0;
   return (a, b) => {
     if (a.groupOrder !== b.groupOrder) return a.groupOrder - b.groupOrder;
     if (a.renderOrder !== b.renderOrder) return a.renderOrder - b.renderOrder;
-    const corps = !!a.object.isSkinnedMesh; if (corps !== !!b.object.isSkinnedMesh) return corps ? 1 : -1;
-    if (corps) { const d = programme(a.material) - programme(b.material); if (d) return d; }
+    const rang = rangDe(a.object), autre = rangDe(b.object); if (rang !== autre) return rang - autre;
+    if (!rang) { const d = programme(a.material) - programme(b.material); if (d) return d; }
     return a.material.id - b.material.id || a.z - b.z || a.id - b.id;
   };
 };
 
 /** L'image finale d'un décor. options : { largeur, hauteur, msaa (0 ou 4), lissage (FXAA), etages (tailles du halo) }.
- *  Rend { regler(reglages), reglages, halo: { enabled }, lissage: { enabled }, flou: { force, net, rayon, permis }, setSize, rendre(scene, camera, t), chauffer, dispose }. */
+ *  Rend { regler(reglages), reglages, halo: { enabled }, lissage: { enabled }, flou: { force, net, rayon, permis }, setSize, rendre(scene, camera, t), compacter(oui), chauffer, dispose }. */
 export function creerImage(renderer, { largeur = 1, hauteur = 1, msaa = 0, lissage = true, etages = 5 } = {}) {
   const options = { type: THREE.HalfFloatType, depthBuffer: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: false };
   const scene = new THREE.WebGLRenderTarget(1, 1, { ...options, depthBuffer: true, samples: msaa });
   scene.texture.name = 'image_scene'; renderer.setOpaqueSort(ordre(renderer));
-  const tailles = Array.from({ length: etages }, (_, i) => { const r = new THREE.WebGLRenderTarget(1, 1, options); r.texture.name = `image_halo_${i}`; return r; });
+  // (25/12) quatre octets par pixel au lieu de huit (onze bits par couleur, sans transparence) : le halo, large et doux, n'a pas besoin de plus
+  const serre = renderer.extensions.has('EXT_color_buffer_float') ? { type: THREE.UnsignedInt101111Type, format: THREE.RGBFormat } : {};
+  const tailles = Array.from({ length: etages }, (_, i) => { const r = new THREE.WebGLRenderTarget(1, 1, { ...options, ...serre }); r.texture.name = `image_halo_${i}`; return r; });
   const source = () => ({ value: null }), pas = () => ({ value: new THREE.Vector2() });
-  const uExpo = { value: 1 };
+  const uExpo = { value: 1 }, gl = renderer.getContext();
   const mClair = passage(F_CLAIR, { tSource: source(), uPas: pas(), uSeuil: { value: 1 }, uExpo });
   const mBas = passage(F_BAS, { tSource: source(), uPas: pas() });
   const mHaut = passage(F_HAUT, { tSource: source(), uPas: pas(), uPoids: { value: 1 } }, { transparent: true, blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor });
@@ -227,8 +235,13 @@ export function creerImage(renderer, { largeur = 1, hauteur = 1, msaa = 0, lissa
     mDisque = passage(F_DISQUE, { tSource: { value: loins[0].texture }, uRayon: pas(), ...optique });
     mFlou = passage(F_FINAL, { ...u, ...optique, tFlou: { value: loins[1].texture }, uDisque: { value: 0 } }, { defines: { FLOU: 1 } });
   }
-  /** La profondeur de la scène en texture, seulement tant que le flou la lit. */
+  /**
+   * La profondeur de la scène en texture, pour le flou. (25/12) Posée une fois pour toutes : elle ne coûte pas plus qu'une profondeur que personne ne
+   * lit, et l'enlever puis la remettre refaisait toute la cible (dix fois par match, à l'image même où commence une fête ou un ralenti). Avec du
+   * multi-échantillonnage (l'ordinateur puissant), il faudrait la résoudre à chaque image : là, elle n'est posée que tant que le flou la lit.
+   */
   function profondeur(oui) {
+    oui ||= !msaa;
     if (!!scene.depthTexture === oui) return;
     const l = scene.width, h = scene.height; scene.dispose(); scene.depthTexture?.dispose();
     scene.depthTexture = oui ? new THREE.DepthTexture(l, h) : null; optique.tProf.value = scene.depthTexture;
@@ -257,6 +270,14 @@ export function creerImage(renderer, { largeur = 1, hauteur = 1, msaa = 0, lissa
     if (loins) taillerFlou();
     for (const t of tailles) { t.setSize(a, b); a = Math.max(1, Math.round(a / 2)); b = Math.max(1, Math.round(b / 2)); }
   }
+  /**
+   * (25/12) La scène en quatre octets par pixel au lieu de huit : la moitié de ce que la carte graphique écrit puis relit à chaque image. Pour
+   * une machine lente : un ciel ou une salle sombre y ont moins de demi-tons (le tramage du passage final les fond).
+   */
+  function compacter(oui) {
+    const f = oui && serre.type ? serre : { type: options.type, format: THREE.RGBAFormat }; if (scene.texture.type === f.type) return;
+    scene.dispose(); Object.assign(scene.texture, f);
+  }
   /** Le halo de la cible de scène, dans tailles[0]. */
   function passerHalo() {
     mClair.uniforms.tSource.value = scene.texture; mClair.uniforms.uPas.value.set(1 / scene.width, 1 / scene.height);
@@ -270,6 +291,9 @@ export function creerImage(renderer, { largeur = 1, hauteur = 1, msaa = 0, lissa
     const floute = flou.permis && flou.force > 0.01 && !!camera?.isPerspectiveCamera; if (floute) preparerFlou(); profondeur(floute);
     // (sc : une scène, ou une fonction qui dessine elle-même dans la cible qu'on lui donne : la rue et l'intérieur d'une maison, aventure/maisons-vue.js)
     renderer.setRenderTarget(scene); if (typeof sc === 'function') sc(scene); else renderer.render(sc, camera);
+    // (25/12) la profondeur ne sert plus après la scène (sauf au flou, qui la lit) : la carte d'un téléphone, qui dessine par tuiles, n'a pas à
+    // l'écrire en mémoire (trois mégaoctets par image). Pas chez Apple (JETER)
+    if (JETER && !floute && !scene.samples) { renderer.setRenderTarget(scene); gl.invalidateFramebuffer?.(gl.FRAMEBUFFER, [gl.DEPTH_ATTACHMENT]); }
     uExpo.value = renderer.toneMappingExposure; u.uTemps.value = t % 64;
     u.uLissage.value = lisse.enabled ? 1 : 0; u.uHalo.value = halo.enabled ? reglages.halo / tailles.length : 0;
     if (halo.enabled) passerHalo();
@@ -279,9 +303,22 @@ export function creerImage(renderer, { largeur = 1, hauteur = 1, msaa = 0, lissa
   }
   regler(); setSize(largeur, hauteur);
   return {
-    regler, reglages, halo, lissage: lisse, flou, setSize, rendre,
-    /** La chauffe : les programmes des passages, liés hors du premier match. */
-    chauffer() { const auto = renderer.autoClear; passerHalo(); dessiner(mFinal, tailles[tailles.length - 1]); renderer.setRenderTarget(null); renderer.autoClear = auto; },
+    regler, reglages, halo, lissage: lisse, flou, setSize, rendre, compacter,
+    /** La chauffe : les programmes des passages, liés hors du premier match ; (25/12) ceux du flou d'arrière-plan aussi. */
+    chauffer() {
+      const auto = renderer.autoClear, bout = tailles[tailles.length - 1]; preparerFlou(); profondeur(true);
+      passerHalo(); dessiner(mFinal, bout); dessiner(mLoin, loins[0]); dessiner(mDisque, loins[1]); dessiner(mFlou, bout); renderer.setRenderTarget(null); renderer.autoClear = auto;
+    },
+    /**
+     * (25/12) La chauffe d'une scène : ses programmes liés (sans bloquer, là où le navigateur sait), puis tout ce qui y est visible dessiné une fois, dans une
+     * cible minuscule pareille à la vraie. Le programme d'une matière dépend de la cible (la courbe de ton et la sortie en sRGB n'y sont pas) : liés
+     * sans elle, il y en avait un de trop par matière, et le bon attendait la première image. Les tampons et les textures partent avec le dessin.
+     */
+    async essayer(sc, camera) {
+      const avant = renderer.getRenderTarget(), petite = new THREE.WebGLRenderTarget(8, 8, { type: scene.texture.type, format: scene.texture.format, samples: msaa }); // (au même format : la carte graphique d'un iPhone prépare aussi son dessin pour lui)
+      try { renderer.setRenderTarget(petite); const lies = renderer.compileAsync(sc, camera); renderer.setRenderTarget(avant); await lies; } catch { /* le dessin qui suit liera */ }
+      renderer.setRenderTarget(petite); renderer.render(sc, camera); renderer.setRenderTarget(avant); petite.dispose();
+    },
     dispose() { scene.depthTexture?.dispose(); scene.dispose(); for (const t of [...tailles, ...(loins ?? [])]) t.dispose(); for (const m of [mClair, mBas, mHaut, mFinal, mLoin, mDisque, mFlou]) m?.dispose(); plan.dispose(); },
   };
 }

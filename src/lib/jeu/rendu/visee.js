@@ -40,7 +40,7 @@ export function creerVisee(parent) {
   const cote = 2 * (VISEE.anneau + 0.12);
   const geoA = new THREE.PlaneGeometry(cote, cote); // (dans le plan du but)
   const matA = new THREE.ShaderMaterial({
-    transparent: true, depthWrite: false, depthTest: false, side: THREE.DoubleSide,
+    transparent: true, depthWrite: false, depthTest: false, side: THREE.DoubleSide, forceSinglePass: true,
     uniforms: { r: { value: VISEE.anneau }, force: { value: 0 } },
     vertexShader: 'varying vec2 vP; void main() { vP = position.xy; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
     fragmentShader: `varying vec2 vP; uniform float r, force;

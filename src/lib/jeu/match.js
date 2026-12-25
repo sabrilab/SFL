@@ -76,6 +76,7 @@ import { creerRegime } from './rendu/regime.js';
 import { frugal } from './rendu/frugal.js';
 import { creerPouce } from './pouce.js';
 import { creerAnimateur } from './rendu/animateur.js';
+import { CADENCE, creerCadence, demande, nouvelleImage, parMetre } from './rendu/cadence.js';
 import { demarcheDe } from './rendu/demarche.js';
 import { etatAnim } from './rendu/etat.js';
 import { creerMonde, demarrer as demarrerMonde, empreinte } from './sim/monde.js';
@@ -285,8 +286,11 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, equ
   const versMondeJeu = (v, out) => (miroir ? out.set(-v.z, v.y, v.x) : out.set(v.z, v.y, -v.x));
   const poserMiroir = (v) => { miroir = !!v; monde.rotation.y = Math.PI / 2 + (miroir ? Math.PI : 0); };
 
-  // le tableau d'affichage sur les quatre faces du cube suspendu
-  const ecran = document.createElement('canvas'); ecran.width = 1024; ecran.height = 576;
+  // le tableau d'affichage sur les quatre faces du cube suspendu. (25/12) Une toile et une texture pour les quatre, et seulement où il y a un cube (à
+  // Marcq, il n'y en a pas) ; sur un téléphone, 640 de large : le cube n'y dépasse jamais 500 pixels
+  const facesCube = ['ecranN', 'ecranS', 'ecranE', 'ecranO'].map((k) => pl.emplacements[k]).filter(Boolean);
+  const ecran = facesCube.length ? document.createElement('canvas') : null, kEcran = qualite === 'jeuTel' || qualite === 'jeu' ? 0.625 : 1;
+  if (ecran) { ecran.width = 1024 * kEcran; ecran.height = 576 * kEcran; }
   // la police du tableau du cube : celle du score de la page (police.js, POLICE_SCORE ; décision 1 de bola-app#25)
   let policeEcran = 'system-ui, sans-serif', graisseEcran = '';
   const PE = POLICES[POLICE_SCORE];
@@ -302,13 +306,22 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, equ
     const v = getComputedStyle(document.body).getPropertyValue(POLICES.inter.variable).trim();
     if (v) { policeNumero = `${v}, system-ui, sans-serif`; await document.fonts.load(`800 46px ${policeNumero}`).catch(() => {}); }
   } catch {}
-  const facesCube = ['ecranN', 'ecranS', 'ecranE', 'ecranO'].map((k) => pl.emplacements[k]).filter(Boolean);
-  for (const e of facesCube) e.poser(ecran);
-  let ecranTexte = '';
+  const logoCube = facesCube[0]?.texture; // (le logo que le décor y avait mis, 1920 × 1080 : il ne servira plus)
+  facesCube.forEach((e, i) => e.poser(i ? facesCube[0].texture : ecran)); logoCube?.dispose();
+  let ecranTexte = '', ecranPeint = '', ecranDit = null;
+  /**
+   * Ce que dit le tableau. (25/12) Il n'est repeint, et envoyé à la carte graphique, que si une de ses faces va être dessinée : la caméra du match est sous
+   * le cube, qui n'est pas dans l'image, et il coûtait chaque seconde quatre toiles de 1024 × 576. Quand il y revient, il est à l'heure dès cette image-là.
+   */
   function peindreEcran(texte, noirs, blancs, horloge) {
-    if (texte === ecranTexte) return;
-    ecranTexte = texte;
-    const g = ecran.getContext('2d');
+    if (texte === ecranTexte || !ecran) return;
+    ecranTexte = texte; ecranDit = { noirs, blancs, horloge };
+  }
+  function repeindreEcran() {
+    if (ecranPeint === ecranTexte) return;
+    ecranPeint = ecranTexte;
+    const { noirs, blancs, horloge } = ecranDit, g = ecran.getContext('2d');
+    g.setTransform(kEcran, 0, 0, kEcran, 0, 0);
     g.fillStyle = '#050505'; g.fillRect(0, 0, 1024, 576);
     g.textAlign = 'center'; g.textBaseline = 'middle';
     g.fillStyle = '#f2f2f2';
@@ -320,8 +333,10 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, equ
     g.fillText(camps[0], 300, 96, 400); g.fillText(camps[1], 724, 96, 400);
     g.fillStyle = '#f2f2f2';
     g.fillText(horloge, 512, 492);
-    for (const e of facesCube) if (e.texture) e.texture.needsUpdate = true;
+    facesCube[0].texture.needsUpdate = true;
   }
+  // (three prévient la matière juste avant de la dessiner, une fois sûr que l'objet est dans l'image)
+  for (const e of facesCube) for (const M of e.materiaux) M.onBeforeRender = repeindreEcran;
 
 
   // ── les joueurs (l'état de jeu est dans la simulation ; ici, leur corps à l'écran) ──
@@ -420,11 +435,14 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, equ
       V.forEach((v, k) => { if (v.perso !== veut[k].perso) { Object.assign(v, veut[k], { cache: {} }); v.prec.x = v.prec.z = 1e4; } });
     }
   }
-  /** Les remplaçants : leur corps se fait une fois le match affiché, un par un, pour ne rien faire attendre. */
+  /**
+   * Les remplaçants : leur corps se fait une fois le match affiché, un par un, pour ne rien faire attendre. (25/12) Jamais balle en jeu : un corps, c'est
+   * une image longue. Parti tout de suite, le match leur laisse sa présentation, puis ses arrêts ; celui qui entre se fait de toute façon à temps.
+   */
   async function faireBanc() {
     const ici = corpsFaits;
     for (const i of [5, 6]) for (const e of [0, 1]) {
-      await new Promise((r) => setTimeout(r, 150));
+      do await new Promise((r) => setTimeout(r, 150)); while (!detruit && ici === corpsFaits && m().phase === 'jeu' && !m().arret && !pause);
       if (detruit || ici !== corpsFaits) return;
       if (![true, false].some((g) => ici.has(cleCorps(e, i, g)))) corpsDe(e, i, false);
       while (!detruit && ici.get(cleCorps(e, i, false)) === null) await new Promise((r) => setTimeout(r, 60));
@@ -481,8 +499,6 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, equ
   const miettes = creerMiettes(monde); // (24/12) ce qu'un appui fort arrache au synthétique
   const son = creerSon({ reduit });
   const sons = [];
-  // (leurs programmes liés au chargement, pas à la première image du match)
-  try { await renderer.compileAsync(pl.scene, camera); } catch { /* le premier rendu compilera */ }
 
   // (14/12) la réalité augmentée (rendu/ar.js) : le même match en maquette sur la table, vu par la caméra du téléphone.
   // Dans une session WebXR, c'est la session qui donne les images : la boucle passe par renderer.setAnimationLoop.
@@ -507,7 +523,7 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, equ
   const portraits = (() => {
     const faits = new Map(), cle = (e, i) => `${e}:${i}`;
     const pt = new THREE.Vector3(), av = new THREE.Vector3();
-    let toile = null, essais = 0, fond = null;
+    let toile = null, essais = 0, fond = null, repos = 0;
     /** Le fond du studio : un dégradé clair, derrière la tête, face à l'objectif. */
     function creerFond() {
       const c = document.createElement('canvas'), x = c.getContext('2d');
@@ -531,8 +547,12 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, equ
     function prendre() {
       const M = m();
       if (essais > 30 || ar.actif || !banc.rendu || !(M.phase === 'attente' || M.phase === 'intro' || M.phase === 'engagement' || M.phase === 'mitemps')) return false;
+      if (repos-- > 0) return true;
       const q = suivant();
-      if (!q) return false;
+      if (!q) { repos = 30; return false; }
+      // (25/12) une photo, c'est une image de plus à dessiner, puis à relire : à la suite, elles faisaient quatorze images longues. Elles se laissent
+      // le temps d'en faire oublier une, plus encore entre deux moments de jeu
+      repos = M.phase === 'attente' || M.phase === 'intro' ? 3 : 20;
       const dom = renderer.domElement, D = Math.min(dom.width, dom.height), perso = (q.corps ?? vus[q.k]).perso;
       toile ??= document.createElement('canvas');
       toile.width = 300; toile.height = 300;
@@ -573,7 +593,7 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, equ
       if (faits.size % 5 === 0 || !suivant()) { etat.photos = faits.size; signaler(); }
       return true;
     }
-    return { prendre, oublier() { faits.clear(); essais = 0; }, de: (P) => (P ? faits.get(cle(P.e, P.i)) ?? null : null) };
+    return { prendre, oublier() { faits.clear(); essais = repos = 0; }, de: (P) => (P ? faits.get(cle(P.e, P.i)) ?? null : null) };
   })();
 
   // ── (bola-app#32, lot C) les repères, une seule famille, noir et blanc (Sabri, 18/11 21:09 : « un curseur au-dessus
@@ -618,7 +638,7 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, equ
     vide.center.set(0.5, 0); vide.renderOrder = 19;
     const receveur = sprite(matSprite(toileRepere(64, 64, dessinChevron(T, true))));
     receveur.center.set(0.5, 0);
-    const numero = sprite(matSprite(null));
+    const numero = sprite(matSprite(blanc));
     const piste = sprite(matSprite(blanc, { color: T.fond, opacity: 0.75 }));
     const rempli = sprite(matSprite(blanc, { color: e === 0 ? 0xffffff : 0x0b0b0b }));
     // (17/12, « un deuxième curseur, jaune : on voit le renfort arriver ») le coéquipier qui vient presser sur le bouton Renfort
@@ -641,7 +661,7 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, equ
   };
   const fleches = [0, 1].map((e) => {
     const g = new THREE.Group();
-    const mat = (c, o) => new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: o, depthWrite: false, toneMapped: false, side: THREE.DoubleSide });
+    const mat = (c, o) => new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: o, depthWrite: false, toneMapped: false, side: THREE.DoubleSide, forceSinglePass: true }); // (25/12 : sans lui, three redemande son programme deux fois par image)
     const bord = new THREE.Mesh(formeFleche(0.022), mat(e === 0 ? 0x000000 : 0xffffff, e === 0 ? 0.55 : 0.85));
     const plein = new THREE.Mesh(formeFleche(0), mat(e === 0 ? 0xffffff : 0x0b0b0b, 0.92));
     bord.renderOrder = 3; plein.renderOrder = 4; plein.position.y = 0.002;
@@ -1210,8 +1230,26 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, equ
   /**
    * (25/12) Un corps posé ailleurs d'un coup (coup d'envoi, corner, coup franc) s'y tient déjà : quatre dixièmes de seconde en une image.
    * Sans ça, il y arrivait encore plié de sa course, le bassin dix-huit centimètres trop bas, et tous se redressaient ensemble sous nos yeux.
+   * (25/12) En trois pas de 0,13 s, non plus douze de 0,03 : à dix corps, c'était l'image la plus longue du match, trois fois les autres à chaque
+   * touche. Le corps y tient aussi bien : mesuré sur 25 coupes, il ne bouge pas plus ensuite (le bassin, 0,6 cm ; tous les os, pareil à 1 cm près).
    */
-  function seTenir(anim, e) { e.saut = false; for (let k = 0; k < 12; k++) anim.maj(e, 1 / 30); }
+  function seTenir(anim, e) { e.saut = false; for (let k = 0; k < 3; k++) anim.maj(e, 2 / 15); }
+  // (25/12) qui est posé à cette image, et qui un soixantième de seconde plus tard, une image sur deux (rendu/cadence.js)
+  const vuDe = { v: 0, geste: false, ppm: 0, dehors: false }, vD = new THREE.Vector3(), heures = new Float64Array(10), pasDe = (i) => heures[i];
+  function cadenceDe(M, i, j, I, dt, salon) {
+    const f = frugal.niveau, B = M.balle, b = B.p, u = B.v, pres = CADENCE.balle[f];
+    if ((M.humains[j.e] && M.controle[j.e] === j.i) || B.possesseur === j.i || B.recepteur === j.i || B.garde === j.i || (j.ct && M.t - j.ct.t < 0.3) || j.ep || j.bq) return 1;
+    if (!j.absent && (Math.hypot(b.x - I.x, b.z - I.z) < pres || Math.hypot(b.x + 0.12 * u.x - I.x, b.z + 0.12 * u.z - I.z) < pres)) return 1;
+    if (j.tient != null || (M.fete && M.butEquipe === j.e)) return 1; // (ils fêtent : chacun se cale sur les os des autres, rendu/fetes-duo.js)
+    for (const o of M.joueurs) if (o !== j && !o.absent && Math.abs(o.p.x - I.x) < 0.9 && Math.abs(o.p.z - I.z) < 0.9) return 1; // (deux corps qui se touchent restent à la même heure)
+    vuDe.v = Math.hypot(j.v.x, j.v.z); vuDe.geste = !!j.g || j.mode !== 'loco'; vuDe.dehors = !!j.absent; vuDe.ppm = 400;
+    if (salon) { if (i === placeDe(vitrine.equipe) || (vitrine.pote && i === placeDe(1 - vitrine.equipe))) return 1; vuDe.dehors = true; } // (à l'accueil : celui qu'on regarde, à chaque image)
+    else if (!vuDe.dehors && !ar.actif && !renderer.xr.isPresenting) {
+      vD.set(I.x, 0.9, I.z); versMondeJeu(vD, vD).applyMatrix4(camera.matrixWorldInverse); const P = camera.projectionMatrix.elements, z = -vD.z;
+      vuDe.ppm = parMetre(camera, z); vuDe.dehors = z < -1.5 || Math.abs(vD.x) * P[0] > z + 1.6 * P[0] || Math.abs(vD.y) * P[5] > z + 1.6 * P[5];
+    }
+    return demande(vuDe, dt);
+  }
   function poserTout(dt) {
     const M = m(), bc = boucleSim;
     const p = porteur(M);
@@ -1223,6 +1261,7 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, equ
     // (23/12) frappé, il s'écrase sur le pied et y reste un centième de seconde (rendu/ballon-choc.js)
     choc.retenir(E, tB, R * kBalle, bVue); bVue.y = Math.max(R + dyB, bVue.y);
     const salon = vitrineActive();
+    nouvelleImage(H);
     couches.maj(vus, M.joueurs); // (23/12) ceux qui sont au sol : les autres les enjambent (rendu/enjamber.js)
     for (let i = 0; i < vus.length; i++) {
       const v = vus[i], j = M.joueurs[i], I = v.interp;
@@ -1230,9 +1269,12 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, equ
       const saut = Math.hypot(I.x - v.prec.x, I.z - v.prec.z) > 0.8;
       v.prec.x = I.x; v.prec.z = I.z;
       sautes[i] = saut ? 1 : 0;
+      v.perso.racine.visible = !j.absent;
+      if (v.cadence?.perso !== v.perso) v.cadence = creerCadence(v.perso, v.os, i);
+      const h = heures[i] = v.cadence.prevoir(dt, saut || tousSautent ? 1 : cadenceDe(M, i, j, I, dt, salon), saut || tousSautent);
+      if (h < 0) continue; // (25/12) il garde sa pose, ou la moitié du chemin vers elle : v.cadence.montrer
       v.perso.racine.position.set(I.x, 0, I.z);
       v.perso.racine.rotation.y = I.cap;
-      v.perso.racine.visible = !j.absent;
       v.cache.saut = saut || tousSautent;
       const e = etatAnim(M, j, I, p, bVue, v.cache, R * kBalle, dyB);
       if (e.humeur) e.humeur.autre = e.humeur.i != null ? vus[e.humeur.i]?.perso ?? null : null; // (23/12) celui qu'il prend par l'épaule
@@ -1242,11 +1284,11 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, equ
       if (e.contreDos) e.contreDos.autre = vus[e.contreDos.i]?.perso ?? null;
       e.salon = salon; // (23/12) à l'accueil, il te sourit (rendu/visage.js)
       { const h = v.perso.os.hips.matrixWorld.elements; e.enjambe = couches.pour(i, h[12], h[14]); }
-      v.anim.maj(e, dt); if (v.cache.saut) seTenir(v.anim, e);
-      if (perdu(v, M.t)) { sautes[i] = 1; v.anim.maj(etatAnim(M, j, I, p, bVue, v.cache, R * kBalle, dyB), 0); }
+      v.anim.maj(e, h); if (v.cache.saut) seTenir(v.anim, e);
+      if (perdu(v, M.t)) { sautes[i] = 1; v.cadence.oublier(); v.anim.maj(etatAnim(M, j, I, p, bVue, v.cache, R * kBalle, dyB), 0); }
     }
-    mainsSurCorps.maj(vus, dt, sautent); // (23/12) la main de l'un se pose sur l'autre, elle n'y entre plus (rendu/corps-a-corps.js)
-    for (let i = 0; i < vus.length; i++) vus[i].perso.majTissu?.(sautent(i) ? 0 : dt); // (23/12) le maillot et le short suivent le corps, une fois ses os posés (personnage.js)
+    mainsSurCorps.maj(vus, dt, sautent, pasDe); // (23/12) la main de l'un se pose sur l'autre, elle n'y entre plus (rendu/corps-a-corps.js)
+    for (let i = 0; i < vus.length; i++) vus[i].cadence.montrer(dt, sautent(i)); // (23/12) le maillot et le short suivent le corps, une fois ses os posés (personnage.js)
     tousSautent = false;
     choc.caler(E, tB, R * kBalle, bVue, E ? vus[E.j]?.perso : null);
     bInterp.x = bVue.x; bInterp.y = Math.max(R, bVue.y - dyB); bInterp.z = bVue.z; bVue.y = bInterp.y + dyB;
@@ -1772,8 +1814,7 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, equ
   manettes.surPasser = () => { if (m().phase === 'mitemps' && !pauseVue) ordre({ pret: true }); else passer(); };
 
   // ── la qualité adaptative : d'abord la définition (0,7 au plus bas), puis, si les images restent lentes, le halo,
-  // puis les fibres du gazon et les flashs, puis les sièges vides ; tout revient quand les images redeviennent rapides ──
-  const sieges = pl.scene.getObjectByName('sieges');
+  // puis les flashs et le format de l'image ; tout revient quand les images redeviennent rapides ──
   const lissage0 = pl.image.lissage.enabled;
   // (14/12 nuit) deux crans de plus pour les machines lentes : 4 = plus d'anticrénelage et la définition peut descendre à
   // la moitié ; 5 = une image dessinée sur deux (la simulation, elle, ne ralentit jamais). Le mode borne les crans :
@@ -1786,7 +1827,6 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, equ
     niveau = clamp(n, 0, NIVEAU_MAX);
     pl.image.halo.enabled = niveau < 3; pl.image.flou.permis = niveau < 3;
     if (pl.flashs) pl.flashs.visible = niveau < 2;
-    if (sieges) sieges.visible = niveau < 3;
     pl.image.lissage.enabled = lissage0 && niveau < 4;
     reglerCapsules(niveau < 2 ? 10 : niveau < 4 ? 6 : 0); // (l'ombre du corps sur lui-même, rendu/lumiere.js)
   }
@@ -1818,7 +1858,7 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, equ
   // ── la boucle ──
   const horloge = new THREE.Timer();
   let raf = 0;
-  const mesure = new URLSearchParams(location.search).has('mesure') ? (await import('./rendu/mesure.js')).creerMesure(conteneur, () => ({ toile: `${W}×${H}`, regime: regime?.etat(), ligne: ligne ? { retard: ligne.S.retard, attente: ligne.attente, desaccords: ligne.S.desaccords } : null })) : null;
+  const mesure = new URLSearchParams(location.search).has('mesure') ? (await import('./rendu/mesure.js')).creerMesure(conteneur, () => ({ toile: `${W}×${H}`, regime: regime?.etat(), ligne: ligne ? { retard: ligne.S.retard, attente: ligne.S.attente, desaccords: ligne.S.desaccords } : null })) : null;
   let gele = false; // le banc fait avancer la simulation lui-même (avancer(n)) : la boucle ne fait que rendre
   function boucle(ms) {
     if (!enXR) raf = requestAnimationFrame(boucle);
@@ -1875,25 +1915,20 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, equ
   }
   /**
    * (15/12) Un match à deux en ligne (reseau/synchro.js) : des tours de deux pas ; un tour n'est joué que quand les
-   * intentions des deux appareils sont là, sinon l'image attend (la caméra et l'affichage continuent). Un appareil en
-   * retard sur l'autre rattrape un tour de plus par image.
+   * intentions des deux appareils sont là, sinon l'image attend (la caméra et l'affichage continuent). (25/12) La synchro
+   * mène l'image : combien de tours, à quelle allure, quand lire la commande ; ici, ce que c'est que jouer un tour.
    */
-  function avancerEnLigne(dt) {
-    const L = ligne, S = L.S, T = PAS_PAR_TOUR * PAS;
-    L.acc += Math.min(0.25, dt);
-    if (S.avance() > S.retard + 3) L.acc += T;
-    let n = 0;
-    while (L.acc >= T && n < 8) {
-      if (!S.pret()) { L.attente += 1; L.acc = Math.min(L.acc, 2 * T); break; }
-      S.annoncer(lireMienne(), m());
-      const [a, b] = S.intentions(m());
+  const tourLigne = {
+    lire: lireMienne,
+    jouer(a, b) {
       avancerPas(boucleSim, 1, [a, b]);
       for (let k = 1; k < PAS_PAR_TOUR; k++) pasSuivant(boucleSim, [sansAction(a), sansAction(b)]);
-      S.fini(() => empreinte(m()));
-      L.acc -= T; n++;
-    }
-    S.vider();
-    boucleSim.alpha = clamp(L.acc / T, 0, 1);
+    },
+    empreinte: () => empreinte(m()),
+  };
+  function avancerEnLigne(dt) {
+    ligne.S.image(Math.min(0.25, dt), m(), tourLigne);
+    boucleSim.alpha = ligne.S.alpha;
   }
   function rendre(dtJeu) {
     poserTout(dtJeu);
@@ -1916,6 +1951,21 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, equ
     camera.updateProjectionMatrix();
     kBalle = tailleBallon(cw, ch); balle.scale.setScalar(kBalle);
   }
+  /**
+   * (25/12) La chauffe : tout ce que le match montrera un jour est dessiné une fois, au chargement, dans une cible minuscule (rendu/image.js, essayer). Les
+   * miettes au premier appui fort, le viseur au premier coup franc, le chevron au premier ballon, le corps qui entre dans l'image : chacun liait son
+   * programme et envoyait ses tampons et ses textures au milieu du jeu.
+   */
+  async function chauffer() {
+    const caches = [], coupes = [], montrer = (o) => { if (!o.visible) { o.visible = true; caches.push(o); } };
+    monde.children.forEach(montrer); arbitre?.montrer(true);
+    pl.scene.traverseVisible((o) => { if (o.frustumCulled) { o.frustumCulled = false; coupes.push(o); } });
+    loin.tout = true; // (la foule et les corps hors de l'image aussi)
+    try { await pl.image.essayer(pl.scene, camera); } finally { loin.tout = false; for (const o of caches) o.visible = false; for (const o of coupes) o.frustumCulled = true; }
+    // la simulation aussi : une demi-seconde d'un match qui ne compte pas. Son code, lent la première fois, l'était au coup d'envoi
+    const M = mondeNeuf(1, true, null); demarrerMonde(M, { intro: false }); avancerPas(creerBoucle(M), 60);
+  }
+
   const ro = new ResizeObserver(taille);
   ro.observe(conteneur);
   taille();
@@ -1928,6 +1978,10 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, equ
     cam.regard.set(I.x, 1.45, I.z);
     Object.assign(tele.pos, { x: cam.pos.x, y: cam.pos.y, z: cam.pos.z }); Object.assign(tele.regard, { x: cam.regard.x, y: cam.regard.y, z: cam.regard.z });
   }
+  // (une machine qui n'a pas tenu au dernier match : quatre octets par pixel au lieu de huit, un rien plus sombre ; ici ou jamais, en plein match la
+  // carte graphique préparerait tout à nouveau)
+  pl.image.compacter?.(niveau > 2);
+  await chauffer();
   surProgres(1);
   raf = requestAnimationFrame(boucle);
   if (fiches) faireBanc();
@@ -1982,9 +2036,9 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, equ
   }
   /**
    * Lance un match en ligne : la même graine et le même terrain des deux côtés ; equipe 0 (l'hôte, les Noirs) ou 1
-   * (l'invité, les Blancs) ; retard en tours de 1/60 s ; envoyer(o) vers l'autre appareil.
+   * (l'invité, les Blancs) ; retard en tours de 1/60 s, au départ ; envoyer(o, vite) vers l'autre appareil ; liaison() : 'relais' ou 'direct'.
    */
-  function lancerEnLigne({ graine: g, equipe, retard, envoyer }) {
+  function lancerEnLigne({ graine: g, equipe, retard, envoyer, liaison }) {
     sortirLigne();
     // (15/12, Sabri après l'essai sur iPhone et iPad : « ça inverse les côtés pour les deux joueurs […] faut qu'on ait
     // limite le même écran ») plus de miroir : les deux appareils voient le même terrain, de la même tribune
@@ -1992,7 +2046,9 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, equ
     demo = false; etat.demo = false; demoFin = 0;
     ligneVoulue = true; nouveauMonde(g); ligneVoulue = false;
     changerHumains(m(), [true, true], [1, 1]);
-    ligne = { S: creerSynchro({ moi, retard, envoyer: (o) => envoyer(o) }), acc: 0, attente: 0, envoyer };
+    const S = creerSynchro({ moi, retard, envoyer, liaison, partie: g });
+    // (acc : le temps à jouer, que la fin d'un ralenti rallonge)
+    ligne = { S, envoyer, get acc() { return S.acc; }, set acc(v) { S.acc = v; } };
     if (choisie[moi]) ordresALire.push(...ordresVers(choisie[moi]));
     manettes.mode('match');
     avecManettes = !!manettes.equipes()[moi];
@@ -2034,7 +2090,7 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, equ
         else ligne?.S.recevoir(o);
       },
       quitter() { const avait = !!ligne; sortirLigne(); if (avait) { nouveauMonde(graine + 1); pause = false; etat.pause = false; ralenti = 1; majEtat(); signaler(); } },
-      get etat() { return ligne ? { tour: ligne.S.tour, retard: ligne.S.retard, attente: ligne.attente, desaccords: ligne.S.desaccords } : null; },
+      get etat() { return ligne ? { tour: ligne.S.tour, retard: ligne.S.retard, attente: ligne.S.attente, desaccords: ligne.S.desaccords, ecart: ligne.S.ecart, allure: ligne.S.allure } : null; },
     },
     /** (15/12) l'accueil en salon : { equipe, pote } (ton camp, ton pote est-il là), ou null pour l'ancien accueil */
     vitrine(o) { vitrine = o ? { equipe: o.equipe === 1 ? 1 : 0, pote: !!o.pote } : null; if (!vitrine && etat.plus) { etat.plus = null; signaler(); } },
