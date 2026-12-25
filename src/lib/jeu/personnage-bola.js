@@ -173,7 +173,7 @@ function humeur(forme) {
  */
 export function airDePres(forme) {
   const h = humeur(forme), k = (h.sourire + 1) * 1.5, dents = Math.max(0, k - 2), sur = Math.max(0, 1 - k), m = (a, b, t) => a + (b - a) * t;
-  return { v: [0.018 * dents, m(m(0.40, 0.64, Math.min(1, k / 2)), 0.26, sur), 0.05 + 0.45 * dents, m(0.14, -0.30, sur) + 0.08 * h.front, 0.18 + 0.16 * h.arc, 0.02 + 0.10 * sur, m(0.26, 0.40, dents) + 0.08 * h.oeil, 0, 0], travers: [0.20 * h.biais, 0.18 * h.arc] };
+  return { v: [0.018 * dents, m(m(0.22, 0.46, Math.min(1, k / 2)), 0.12, sur), 0.05 + 0.45 * dents, m(0.14, -0.30, sur) + 0.08 * h.front, 0.18 + 0.16 * h.arc, 0.02 + 0.10 * sur, m(0.26, 0.40, dents) + 0.08 * h.oeil, 0, 0], travers: [0.20 * h.biais, 0.18 * h.arc] };
 }
 /**
  * (24/12, « les traits sont pas reconnus ») La justesse : une fois tous les traits posés, la bouche et le menton sont ramenés aux proportions
@@ -223,7 +223,7 @@ function detendre(p, air) {
   const X = Math.abs(p[0]), av = lisse(p[2], 0.050, 0.075), li = 0.0241 + 0.0023 * Math.min(1, X / 0.0252) ** 2;
   const coin = Math.exp(-(((X - 0.0270) / 0.0120) ** 2 + ((p[1] - 0.0255) / 0.0110) ** 2)) * av, joue = Math.exp(-(((X - 0.044) / 0.016) ** 2 + ((p[1] - 0.056) / 0.014) ** 2)) * av;
   if (p[1] < li) p[1] += 0.0016 * lisse(li - p[1], 0, 0.0007) * lisse(p[1], 0.0125, 0.0190) * lisse(0.0270 - X, 0, 0.006) * lisse(p[2], 0.080, 0.092);
-  p[1] += (0.0040 + 0.0016 * air.sourire) * coin + 0.0016 * joue; p[2] += 0.0016 * joue;
+  p[1] += (0.0010 + 0.0014 * air.sourire) * coin + 0.0016 * joue; p[2] += 0.0016 * joue;
 }
 function traits(A, globe = false) {
   if (!A.photo) return traitsPhoto(A, globe);
@@ -384,7 +384,7 @@ export function teteBola(base, A) {
     for (let i = 0; i < S.attributes.position.count; i++) { const b = Math.round(col(S.attributes.position.getX(i) / ECHELLE)), y = (S.attributes.position.getY(i) - HAUT) / ECHELLE; bas[b] = Math.min(bas[b], y); haut[b] = Math.max(haut[b], y); }
     const entre = (l, x) => { const i = Math.min(B - 2, x | 0); return l[i] + (l[i + 1] - l[i]) * (x - i); };
     // (24/12) l'air fâché : une fois ses traits posés, la pente du sourcil, du nez vers la tempe, est ramenée à celle d'un visage au repos
-    const pente = [-1, 1].map((s) => { const a = [s * 0.018, 0.1145, 0.098], b = [s * 0.043, 0.1168, 0.088]; t(a); t(b); const k = (b[1] - a[1]) / Math.max(0.01, Math.abs(b[0]) - Math.abs(a[0])); return k - (k > -0.02 ? -0.02 + 0.30 * (k + 0.02) : Math.max(k, -0.12)); });
+    const pente = [-1, 1].map((s) => { const a = [s * 0.018, 0.1145, 0.098], b = [s * 0.043, 0.1168, 0.088]; t(a); t(b); const k = (b[1] - a[1]) / Math.max(0.01, Math.abs(b[0]) - Math.abs(a[0])); return k - (k > -0.02 ? -0.02 + 0.30 * (k + 0.02) : Math.max(k, -0.05)); });
     // (24/12) trop hauts, ils donnent l'air étonné : au-delà d'un écart ordinaire avec l'œil, on les ramène, de la même hauteur des deux côtés
     const descend = (() => { let e = 0; for (const s of [-1, 1]) { const a = [s * 0.034, 0.1160, 0.095], b = [s * 0.034, 0.0985, 0.092]; t(a); t(b); e += (a[1] - b[1]) / 2; } return 0.0012 + 0.75 * Math.max(0, e - 0.0165); })();
     const sourcils = poser(S, (p) => { const x = col(p[0]), u = x / (B - 1), b = entre(bas, x), h = entre(haut, x), v = Math.max(-0.5, Math.min(0.5, (p[1] - b) / Math.max(1e-4, h - b) - 0.5));
