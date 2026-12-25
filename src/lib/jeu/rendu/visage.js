@@ -134,6 +134,10 @@ export function creerExpression(perso, graine = 1, versMonde3 = null) {
       case 'berceau': mele(age < 1.7 ? E.tendre : E.sourire, 1); if (age < 1.7) C[5] = 0.42; break;
       case 'poing': if (age < 1.2) { mele(E.rage, 1); C[0] *= 0.93 + 0.07 * Math.sin(29 * S.T); } else mele(E.fier, 1); om = 20; break;
       case 'cielRate': if (age < 0.55) mele(E.rate, 1); else mele(age < 1.5 ? E.ahuri : E.depit, 0.85); om = 13; break;
+      // (25/12) à ça près, il serre les dents ; le visage dans les mains, les yeux fermés ; le pouce au passeur, un demi-sourire
+      case 'aCa': mele(age < 0.35 ? E.ahuri : age < 1.5 ? E.rate : E.depit, 0.9); om = 13; break;
+      case 'visage': mele(age < 0.3 ? E.ahuri : E.depit, 0.95); if (age > 0.25 && age < 1.45) C[5] = 1; om = 14; break;
+      case 'merci': mele(E.sourire, 0.6); break;
       case 'tete': mele(age < 1.5 ? E.ahuri : E.depit, 0.95); om = 12; break;
       case 'hanches': case 'battu': mele(E.depit, 0.9); om = 9; break;
       case 'depit': mele(age < 0.7 ? E.colere : E.depit, 0.95); om = 13; break;

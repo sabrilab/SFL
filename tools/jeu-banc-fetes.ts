@@ -5,6 +5,8 @@
 //     au pas et le buteur fêtait tourné vers son dernier tir ;
 //   · les fêtes à deux ont lieu : le saut dans les bras, sur le dos, la chaussure cirée, la photo ; chacun arrive à sa place et s'y arrête ;
 //   · le buteur finit le visage là où la caméra l'attend ;
+//   · les battus laissent la place : personne dans les jambes du buteur, ni collé derrière lui dans l'image ;
+//   · le second plan montre des visages, et le plan large existe ;
 //   · l'accolade à quatre, sur de vrais corps : aucun bras dans un tronc qu'il ne tient pas, aucune jambe dans une autre une fois qu'ils sautent,
 //     les pieds ne glissent pas ;
 //   · les doigts : une même pose écrite avec l'un ou l'autre signe donne la même main ; fermée à moitié, elle se ferme vers la paume.
@@ -13,12 +15,13 @@
 import * as THREE from 'three';
 import * as Mon from '../src/lib/jeu/sim/monde.js';
 import * as Ia from '../src/lib/jeu/sim/ia.js';
+import * as Cam from '../src/lib/jeu/rendu/camera.js';
 import * as Doi from '../src/lib/jeu/rendu/doigts.js';
 import { charger, creerPerso, filmer, place } from './jeu-corps';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type Any = any;
-const { creerMonde, demarrer, pas }: Any = Mon, { intentionVide }: Any = Ia, { creerDoigts }: Any = Doi;
+const { creerMonde, demarrer, pas }: Any = Mon, { intentionVide }: Any = Ia, { creerDoigts }: Any = Doi, { PLAN2, peutSePoser, secondPlan }: Any = Cam;
 const detail = process.argv.includes('--detail'), partie = process.argv.find((a) => a.startsWith('--partie='))?.slice(9) ?? 'tout';
 const H = Math.hypot, cm = (x: number) => (100 * x).toFixed(1), angle = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 let echecs = 0;
@@ -28,7 +31,7 @@ function verifier(nom: string, ok: boolean, dit: string) { console.log(`${ok ? '
 const qui = (m: Any, i: number) => { const F = m.fete, j = m.joueurs[i], C = F.copains?.find((c: Any) => c.i === i); return i === F.j ? `buteur ${i}` : `copain ${i} (${(C.a * 57.3).toFixed(0)}°, ${j.humeur?.nom ?? '-'})`; };
 
 /** Un match de l'IA de quelques secondes, puis un but de l'attaquant le plus avancé, et la fête `nom`. */
-function but(graine: number, nom: string) {
+function but(graine: number, nom: string | null) {
   const m = creerMonde({ graine, duree: 120, humains: [false, false], terrain: graine % 2 ? 'hippodrome' : 'salle' });
   demarrer(m, {}); m.feteVoulue = nom;
   for (let k = 0; k < 120 * 9 || (m.phase !== 'jeu' && k < 120 * 26); k++) { pas(m, [null, null]); m.evts.length = 0; }
@@ -40,12 +43,43 @@ function but(graine: number, nom: string) {
   return m;
 }
 
+/** Les buts de quelques matchs de l'IA, tels qu'ils viennent : ce que font les battus, et ce que montre le second plan de la caméra. */
+function battus() {
+  let buts = 0, jambes = 0, colle = 0, larges = 0, sans = 0; const visages: number[] = [];
+  for (let graine = 1; graine <= 16; graine++) {
+    const m = but(graine, null); let F: Any = null, tJ = 0, tC = 0, vu = false;
+    for (let k = 0; k < 120 * 9; k++) {
+      pas(m, [null, null]); m.evts.length = 0; if (m.fete) F = m.fete; if (m.phase === 'engagement') break;
+      if (!F || !m.fete || F.cx === undefined) continue;
+      const B = m.joueurs[F.j], ux = B.p.x - F.cx, uz = B.p.z - F.cz, D = H(ux, uz) || 1;
+      for (const o of m.joueurs) {
+        if (o.absent || o.gardien || o.e === B.e) continue;
+        if (F.t > 1.2 && H(o.p.x - B.p.x, o.p.z - B.p.z) < 1) tJ += 1 / 120;
+        // (derrière lui, dans l'axe de la caméra, à moins de cinq mètres : on ne voit plus que lui)
+        const rx = o.p.x - F.cx, rz = o.p.z - F.cz, u = (rx * ux + rz * uz) / D, l = (Math.abs(rx * uz - rz * ux) / D) * (D / Math.max(0.3, u));
+        if (F.etape >= 2 && u > D + 0.2 && u < D + 5 && l < 0.42) tC += 1 / 120;
+      }
+      if (!vu && F.etape === 3 && F.tE > PLAN2.de && !F.passe && !F.finale) {
+        vu = true; const libre = (x: number, z: number, h: number) => peutSePoser(m, F, x, z, h), P = secondPlan(F, libre);
+        if (!P) sans++;
+        else { const L = [B, ...(F.copains ?? []).filter((C: Any) => C.la).map((C: Any) => m.joueurs[C.i])]; visages.push(L.filter((o: Any) => Math.cos(Math.atan2(P.x - o.p.x, P.z - o.p.z) - o.cap) > 0.2).length / L.length); }
+        if (secondPlan({ ...F, nom: 'poing', v: 0.9 }, libre)?.nom === 'loin') larges++;
+      }
+    }
+    if (F) buts++; if (tJ > 0.3) jambes++; if (tC > 0.7) colle++;
+  }
+  const v = visages.reduce((a, b) => a + b, 0) / Math.max(1, visages.length);
+  verifier('Les battus laissent la place', buts >= 14 && jambes <= 1 && colle <= 1, `${buts} buts ; un battu dans les jambes du buteur après 1,2 s : ${jambes} fois (1 au plus) ; collé derrière lui dans l'image plus de 0,7 s : ${colle} fois (1 au plus)`);
+  verifier('Le second plan', v > 0.65 && larges >= 0.6 * visages.length && sans <= 3, `${(100 * v).toFixed(0)} % des visages tournés vers la caméra (65 au moins) ; le plan large trouve sa place ${larges} fois sur ${visages.length + sans} ; pas de second plan ${sans} fois (3 au plus)`);
+}
+
 function jeu() {
   // ── une intention vide ne garde rien ──
   {
     const neuve = intentionVide(), usee = intentionVide(Object.fromEntries(Object.keys(neuve).map((k) => [k, 7]))), reste = Object.keys(neuve).filter((k) => usee[k] !== neuve[k]);
     verifier('Une intention vide', !reste.length && 'v' in neuve && 'tourne' in neuve, reste.length ? `garde ${reste.join(', ')}` : `${Object.keys(neuve).length} champs remis à zéro, dont l'allure et le cap imposés`);
   }
+  battus();
   // ── les fêtes à deux, à trois, à quatre ──
   for (const [nom, plancher, dit] of [['porte', 0.8, 'il saute dans ses bras'], ['surLeDos', 0.6, 'il grimpe sur son dos'], ['cireur', 0.8, 'il lui cire la chaussure'], ['photo', 0.8, 'la photo']] as const) {
     let vus = 0, faites = 0; const ecarts: number[] = [], pasLoin: string[] = [], tourne: number[] = []; let marche = 0;

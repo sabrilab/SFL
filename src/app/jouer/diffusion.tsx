@@ -245,13 +245,16 @@ export const BandeauScore = memo(function BandeauScore({ noirs, blancs, reste, a
   );
 });
 
-/** Le bas de l'écran pendant la célébration : la carte du buteur, BUT, son nom, la minute, la passe décisive. */
-export function TiersBut({ but, photo, monCamp }: { but: But; photo: Portrait; monCamp: number }) {
+/**
+ * Le bas de l'écran pendant la célébration : la carte du buteur, BUT, son nom, la minute, la passe décisive. (25/12) sort : la télé a changé de
+ * plan, on a eu trois secondes pour la lire ; elle s'en va, la mêlée a l'image pour elle.
+ */
+export function TiersBut({ but, photo, monCamp, sort = false }: { but: But; photo: Portrait; monCamp: number; sort?: boolean }) {
   const E = useContext(LAffiche).equipes;
   const L = useLargeurCarte(0.27, 0.15, 150);
   const B = but.P, passe = but.passeurP;
   return (
-    <div className="dif-tiers pointer-events-none absolute flex items-end gap-3" style={{ left: "calc(env(safe-area-inset-left) + 3.5%)", bottom: "calc(env(safe-area-inset-bottom) + 6%)" }}>
+    <div className={cn("dif-tiers pointer-events-none absolute flex items-end gap-3", sort && "dif-sort")} style={{ left: "calc(env(safe-area-inset-left) + 3.5%)", bottom: "calc(env(safe-area-inset-bottom) + 6%)" }}>
       <CarteJoueur P={B} photo={photo(B)} largeur={L} delai={0.25} depart="gauche" />
       <div className="dif-tiers-texte mb-1 flex flex-col items-start gap-1">
         <span className={cn("dif-penche flex items-center gap-2 px-3 py-[3px] text-[11px] font-bold uppercase tracking-[0.22em]", but.e === 0 && "ring-1 ring-white/40")} style={{ background: E[but.e].fond, color: E[but.e].encre }}>
@@ -273,9 +276,10 @@ export function TiersBut({ but, photo, monCamp }: { but: But; photo: Portrait; m
 const PENCHE_G = { rotate: "-3deg" }, PENCHE_D = { rotate: "3deg" };
 /**
  * Le ralenti : un volet (deux bandes, noire puis blanche, qui traversent l'écran avec BOLA 27) au début ; « Ralenti »
- * en haut à gauche ; les deux cartes du duel en haut à droite : le buteur contre le gardien battu.
+ * en haut à gauche ; les deux cartes du duel en haut à droite : le buteur contre le gardien battu. (25/12) Elles s'en vont avec le
+ * premier angle (seul) : au second, la caméra suit la balle dans le but, et elles couvraient le buteur.
  */
-export function Ralenti({ but, photo }: { but: But | null; photo: Portrait }) {
+export function Ralenti({ but, photo, seul = false }: { but: But | null; photo: Portrait; seul?: boolean }) {
   const L = useLargeurCarte(0.2, 0.1, 120);
   return (
     <div className="pointer-events-none absolute inset-0 overflow-hidden">
@@ -284,7 +288,7 @@ export function Ralenti({ but, photo }: { but: But | null; photo: Portrait }) {
         <span className={cn("dif-penche bg-black/80 px-3 py-1 text-[clamp(14px,2.8vh,22px)] leading-none tracking-[0.08em] text-white", CLASSE_SCORE)}>RALENTI</span>
       </div>
       {but && (
-        <div className="absolute flex items-start gap-2" style={{ top: "calc(env(safe-area-inset-top) + 4%)", right: "calc(env(safe-area-inset-right) + 3%)" }}>
+        <div className={cn("absolute flex items-start gap-2", seul && "dif-monte")} style={{ top: "calc(env(safe-area-inset-top) + 4%)", right: "calc(env(safe-area-inset-right) + 3%)" }}>
           <CarteJoueur P={but.P} photo={photo(but.P)} largeur={L} delai={0.55} depart="haut" style={PENCHE_G} />
           <span className={cn("dif-vs mt-[30%] text-[clamp(14px,2.6vh,22px)] leading-none text-white", CLASSE_SCORE)}>VS</span>
           <CarteJoueur P={but.gardienP} photo={photo(but.gardienP)} largeur={L} delai={0.68} depart="haut" style={PENCHE_D} />
@@ -471,6 +475,10 @@ export const STYLE_DIFFUSION = `
   .dif-languette { animation: dif-languette 2.8s cubic-bezier(.2,.8,.2,1) both; }
   @keyframes dif-languette { 0% { opacity: 0; transform: translateX(-12px) } 10%, 86% { opacity: 1; transform: none } 100% { opacity: 0; transform: translateX(-6px) } }
 
+  .dif-sort { animation: dif-sort .32s cubic-bezier(.5,0,.8,.4) forwards; }
+  @keyframes dif-sort { to { opacity: 0; transform: translateX(-28px) } }
+  .dif-monte { animation: dif-monte .26s cubic-bezier(.5,0,.8,.4) forwards; }
+  @keyframes dif-monte { to { opacity: 0; transform: translateY(-24px) } }
   .dif-tiers-texte > * { animation: dif-titre .45s cubic-bezier(.2,.8,.2,1) both; }
   .dif-tiers-texte > :nth-child(1) { animation-delay: .45s } .dif-tiers-texte > :nth-child(2) { animation-delay: .55s } .dif-tiers-texte > :nth-child(3) { animation-delay: .68s }
 

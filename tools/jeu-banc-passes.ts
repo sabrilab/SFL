@@ -4,7 +4,8 @@
 //     reçoit, combien de passes sont prises, et ce que valent celles vers un partenaire démarqué dont la ligne est libre ;
 //   · combien de partenaires le porteur peut servir à chaque instant d'un match entre deux équipes de l'IA.
 //   · (24/12) balle arrêtée : la flèche creuse au-dessus d'un partenaire est bien sur celui qui reçoit la passe ;
-//   · (24/12) une frappe sans hasard, de partout devant le but : elle passe la ligne où elle est visée, l'enroulée comprise.
+//   · (24/12) une frappe sans hasard, de partout devant le but : elle passe la ligne où elle est visée, l'enroulée comprise ;
+//   · (25/12) l'ordinateur engage, un pouce lui fonce dessus : il voit venir et joue avant, il ne perd plus la balle dans les quatre secondes.
 import fs from 'node:fs';
 import path from 'node:path';
 import * as Clp from '../src/lib/jeu/sim/clips.js';
@@ -162,7 +163,7 @@ function fleche(graines: number) {
         return [it, null];
       });
       m.humains[0] = false; if (!donnee || !presse) continue;
-      const pour = moi.g?.donnees?.spec?.cible ?? b.recepteur ?? -1, t = m.t, qui = () => b.possesseur ?? b.garde; K.n++; if (pour === montre) K.vraie++;
+      const pour = moi.g?.donnees?.spec?.cible ?? b.recepteur ?? -1, t = m.t, qui = () => b.possesseur ?? b.garde ?? (b.dernier !== moi.i ? b.dernier : null) /* (25/12 : jouée de première, elle est arrivée aussi) */; K.n++; if (pour === montre) K.vraie++;
       if (jusqua(() => qui() != null && qui() !== moi.i && m.t - t > 0.15, 4) && qui() === pour) K.recue++;
       repos = m.t + 0.8;
     }
@@ -198,7 +199,34 @@ function frappes() {
   verifier('Elle passe où il vise', bon, dit.join(' ; '));
 }
 
+/** (25/12) L'engagement des Blancs, joués par l'ordinateur, contre un pouce qui court droit sur la balle : combien en perdent la garde en quatre secondes. */
+function engagement(graines: number) {
+  let n = 0, perdus = 0, passes = 0;
+  const versJeu = (sx: number, sy: number) => ({ x: -sy, z: -sx });
+  for (let g = 1; g <= graines; g++) {
+    const m: Any = creerMonde({ graine: g, humains: [true, false], aides: [1, 0], duree: 180 }), b = m.balle; demarrer(m, { intro: false });
+    const rien = (k: number, fini: () => boolean) => { while (k-- > 0 && !fini()) { pas(m, [null, null]); m.evts.length = 0; } };
+    rien(1200, () => m.phase === 'jeu'); rien(30, () => false);
+    // (un but des Noirs sans sa fête : la balle est aux Blancs)
+    m.phase = 'but'; m.butEquipe = 0; m.phaseT = 0.004; m.fete = null; m.score[0]++; rien(6, () => m.phase === 'engagement');
+    const c = creerCommande(), e: Any = { b: new Float64Array(17), ax: new Float64Array(4) }; let t = 0, debut: number | null = null, vise = 0, x = 0, z = 0;
+    lireManette(c, e, t, m, 0, versJeu);
+    for (let k = 0; k < 60 * 12 && !(debut != null && m.t - debut > 4) && m.phase !== 'but'; k++) {
+      t += 1 / 60; const moi = m.controle[0] != null ? m.joueurs[m.controle[0]] : null, joue = m.phase === 'jeu' && moi;
+      if (joue && debut == null) { debut = m.t; n++; }
+      // le pouce, tous les dixièmes : droit sur la balle, en sprint de loin, et il se jette dessus de près
+      if (joue && t >= vise) { vise = t + 0.1; const dx = b.p.x + b.v.x * 0.2 - moi.p.x, dz = b.p.z + b.v.z * 0.2 - moi.p.z, d = H(dx, dz) || 1; x = dx / d; z = dz / d; e.b[K.RT] = d > 2.5 ? 1 : 0; e.b[K.A] = d < 1.3 && !e.b[K.A] ? 1 : 0; }
+      e.ax[0] = joue ? -z : 0; e.ax[1] = joue ? x : 0;
+      lireManette(c, e, t, m, 0, versJeu);
+      for (let q = 0; q < 2; q++) { pas(m, [q ? { ...c.it, action: null, changer: null, tactique: null } : intentionDe(c), null]); if (debut != null) passes += m.evts.filter((v: Any) => v.type === 'passe' && m.joueurs[v.j].e === 1).length; m.evts.length = 0; }
+      if (debut != null && b.possesseur != null && m.joueurs[b.possesseur].e === 0) { perdus++; break; }
+    }
+  }
+  verifier("L'engagement sous pression", n === graines && part(perdus, n) <= 20, `${perdus} perdus en moins de 4 s sur ${n}, ${(passes / Math.max(1, n)).toFixed(1)} passes chacun`);
+}
+
 const t0 = performance.now();
-courses(); roulement(); frappes(); auPouce(MATCHS); choix(Math.max(2, MATCHS >> 1)); fleche(Math.max(5, MATCHS >> 1));
+if (process.env.BANC_ENGAGEMENT) { engagement(+process.env.BANC_ENGAGEMENT); process.exit(echecs ? 1 : 0); }
+courses(); roulement(); frappes(); auPouce(MATCHS); choix(Math.max(2, MATCHS >> 1)); fleche(Math.max(5, MATCHS >> 1)); engagement(20);
 console.log(`${echecs ? `${echecs} contrôle(s) en échec` : 'tout passe'}, ${((performance.now() - t0) / 1000).toFixed(0)} s`);
 process.exit(echecs ? 1 : 0);

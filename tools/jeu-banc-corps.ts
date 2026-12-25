@@ -9,6 +9,8 @@
 //   · les corps qui se touchent, dans des matchs : treize capsules par joueur, combien d'images où l'un entre dans l'autre ;
 //   · un joueur couché sur le chemin : celui qui marche en fait le tour, celui qui court passe par-dessus ;
 //   · l'accolade du but : les mains du buteur sur le dos du partenaire, pas dans le vide ;
+//   · le genou suit la vitesse : au petit trot le pied passe bas, à la course il remonte sous la fesse, comme chez de vrais coureurs ;
+//   · repartir en trottinant : debout, pas accroupi comme un sprinteur dans ses appuis ;
 //   · les visages (rendu/visage.js) : ils clignent, leurs yeux sont sur ce qu'ils regardent, rien n'y saute ; le buteur crie, l'autre camp non.
 //
 //   npx tsx tools/jeu-banc-corps.ts            environ 20 s
@@ -38,16 +40,24 @@ function regardDe(P: Any, e: Any) {
   vT.set(Math.sin(f[7]) * Math.cos(f[8]), Math.sin(f[8]), Math.cos(f[7]) * Math.cos(f[8])).applyQuaternion(qT); return { yeux: vT.angleTo(vC) / DEG, tete };
 }
 
+/** Le genou d'une jambe, plié (degrés, 0 = tendu). */
+function genouDe(P: Any, cote: string) {
+  const [a, g, f] = ['upleg', 'leg', 'foot'].map((n) => place(P, cote + n)), u = a.map((x, q) => x - g[q]), w = f.map((x, q) => x - g[q]);
+  return 180 - Math.acos(Math.max(-1, Math.min(1, (u[0] * w[0] + u[1] * w[1] + u[2] * w[2]) / (H(u[0], u[1], u[2]) * H(w[0], w[1], w[2]))))) / DEG;
+}
+
 async function principal() {
 await charger();
 
 // ── les os à jour, et les corps qui se touchent, dans deux matchs de l'IA ──
+const ALLURES = [{ de: 2.2, a: 2.8, vrai: 94, L: [] as number[] }, { de: 3.2, a: 3.8, vrai: 109, L: [] as number[] }, { de: 4.2, a: 4.8, vrai: 119, L: [] as number[] }]; // (le genou le plus plié, mesuré sur 28 coureurs : Fukuchi, PeerJ, 2017)
+const departs: { bas: number; quand: string }[] = [];
 const V = { images: 0, clins: 0, ferme: new Map<Any, boolean>(), yeux: [] as number[], tetes: [] as number[], saut: 0, ouSaut: '', bouche: 0, calmes: 0, mal: 0, avant: new Map<Any, number[]>() };
 {
   let images = 0, dedans = 0, gros = 0, retard = 0, pireRetard = 0, osVus = 0; const cas: { t: number; n: number; max: number; ou: string }[] = [];
   for (const graine of GRAINES) {
     const m = creerMonde({ graine, humains: [false, false], duree: 180 }), cours: Record<number, Any> = {}; demarrer(m, { intro: false });
-    V.avant.clear();
+    V.avant.clear(); const S0 = m.joueurs.map(() => ({ arret: 0, t0: -1, bas: 9, court: false }));
     filmer(m, 22, [1, 2, 3, 4, 6, 7, 8, 9], ({ k, persos, etats }) => {
       if (m.phase !== 'jeu') { V.avant.clear(); return; } // (le visage d'avant un but ne se compare pas à celui du coup d'envoi)
       images++;
@@ -64,6 +74,16 @@ const V = { images: 0, clins: 0, ferme: new Map<Any, boolean>(), yeux: [] as num
         const avant = Object.values(P.os).map((o: Any) => [o.matrixWorld.elements[12], o.matrixWorld.elements[13], o.matrixWorld.elements[14]]); P.racine.updateMatrixWorld(true);
         Object.values(P.os).forEach((o: Any, n) => { const w = o.matrixWorld.elements, d = H(w[12] - avant[n][0], w[13] - avant[n][1], w[14] - avant[n][2]); osVus++; if (!(d <= 0.001)) { retard++; pireRetard = Math.max(pireRetard, d); } }); // (à l'envers : un os qui n'est pas un nombre compte aussi)
       }
+      persos.forEach((P: Any, i: number) => {
+        const j = m.joueurs[i], D = S0[i]; if (!P) return; if (etats[i].saut || j.g || j.mode !== 'loco' || m.balle.possesseur === i) { D.t0 = -1; D.arret = 0; return; }
+        const v = H(j.v.x, j.v.z), droit = v > 1 && (j.v.x * Math.sin(j.cap) + j.v.z * Math.cos(j.cap)) / v > 0.95 && Math.abs(j.aLong ?? 0) < 1.2 && Math.abs(j.aLat ?? 0) < 2.5, A = droit ? ALLURES.find((q) => v >= q.de && v <= q.a) : null;
+        if (A) for (const c of ['left', 'right']) A.L.push(genouDe(P, c));
+        const it = j.int, veut = !it || !(it.dx || it.dz) ? 0 : it.v > 0 ? it.v : 5 * it.allure + 2.8 * it.sprint; // (m/s)
+        if (v < 0.3 && D.t0 < 0) { D.arret += 1 / 60; return; }
+        if (D.t0 < 0) { if (D.arret > 0.25) { D.t0 = m.t; D.bas = 9; D.court = false; } D.arret = 0; if (D.t0 < 0) return; }
+        if (m.t - D.t0 < 0.8) { D.bas = Math.min(D.bas, place(P, 'hips')[1]); if (veut > 5.2) D.court = true; return; }
+        if (!D.court && v > 1.5) departs.push({ bas: D.bas, quand: `graine ${graine}, ${D.t0.toFixed(1)} s, joueur ${i}` }); D.t0 = -1;
+      });
       const S = persos.map((P: Any) => P && segments(P)); let pire = 0;
       for (let i = 0; i < 10; i++) for (let j = i + 1; j < 10; j++) {
         const a = m.joueurs[i], b = m.joueurs[j]; if (!S[i] || !S[j] || H(a.p.x - b.p.x, a.p.z - b.p.z) > 1.7) continue;
@@ -87,6 +107,15 @@ const V = { images: 0, clins: 0, ferme: new Map<Any, boolean>(), yeux: [] as num
   verifier('Les visages', V.mal === 0 && clins >= 8 && clins <= 30 && med(V.yeux) < 2.5 && med(V.yeux, 0.9) < 6 && V.saut < 0.3 && V.bouche / V.calmes < 0.12,
     `${clins.toFixed(0)} clignements par minute (8 à 30) ; les yeux à ${med(V.yeux).toFixed(1)}° de ce qu'ils regardent, 9 fois sur 10 à moins de ${med(V.yeux, 0.9).toFixed(1)}° (2,5 et 6 au plus ; la tête, elle, à ${med(V.tetes).toFixed(0)}°) ; d'une image à l'autre, un trait bouge au plus de ${(100 * V.saut).toFixed(0)} % de sa course (30) ; au calme, la bouche ouverte ${((100 * V.bouche) / V.calmes).toFixed(0)} % du temps (12 au plus) ; ${V.mal} hors bornes (0)`);
   if (detail) console.log(`       le trait qui bouge le plus : ${V.ouSaut}`);
+}
+
+{
+  const haut = (L: number[], q: number) => [...L].sort((a, b) => a - b)[Math.floor(q * (L.length - 1))] ?? 999, G = ALLURES.map((A) => haut(A.L, 0.95));
+  verifier('Le genou suit la vitesse', ALLURES.every((A, i) => A.L.length > 200 && Math.abs(G[i] - A.vrai) <= 12) && G[2] - G[0] >= 12,
+    `au plus plié ${ALLURES.map((A, i) => `${G[i].toFixed(0)}° vers ${((A.de + A.a) / 2).toFixed(1)} m/s (${A.vrai} chez un vrai coureur)`).join(', ')} ; 12° d'écart au plus (123, 124, 125 avant)`);
+  const bas = haut(departs.map((d) => d.bas), 0.5);
+  verifier('Repartir en trottinant', departs.length >= 6 && bas >= 0.86 && bas < 1, `${departs.length} départs sans courir : le bassin descend à ${cm(bas)} cm, la moitié du temps (86 au moins ; debout, 94)`);
+  if (detail) for (const d of departs.sort((a, b) => a.bas - b.bas).slice(0, 8)) console.log(`       ${d.quand} : ${cm(d.bas)} cm`);
 }
 
 // ── debout, au repos : les talons au sol ──

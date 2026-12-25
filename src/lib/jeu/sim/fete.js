@@ -29,7 +29,7 @@ import { CHOIX, DUOS, autourDuDuo, pasAttend, pasSaute, quiDuo, versLui } from '
 import { courbe } from './figures.js';
 import { phasePied } from './foulee.js';
 import { aller, contourner } from './ia.js';
-import { ouIlFinit } from './lancee.js';
+import { ouIlFinit, surSaLancee } from './lancee.js';
 import { acos, atan2, cos, hypot, sin } from './maths.js';
 
 const DEG = Math.PI / 180, SPRINT = 0.32; // (part du sprint, dans sa course)
@@ -657,6 +657,37 @@ function pasLoin(m, F, o) {
   if (F.t >= 0.35) humeur(m, o, F.t < 3.2 ? 'acclame' : 'applaudit', o.i % 2 ? 1 : -1, null, 0.15);
 }
 
+/**
+ * (25/12, un match entier au pouce, à côté de FC Mobile) Celui qui vient d'encaisser laisse la place : un but sur quatre, il restait dans les jambes du
+ * buteur, ou collé derrière lui dans l'image, et ses bras levés lui faisaient des cornes. Il s'écarte de sa course, de l'endroit où il fête, et de ce
+ * qu'on voit juste derrière lui (m de part et d'autre : course, autour, et derriere, à la distance du buteur ; fond : sur quelle profondeur) ; plus il y
+ * est, plus vite.
+ */
+const PLACE = { voit: 0.22, course: 1.7, autour: 2.6, derriere: 0.62, fond: 6, bord: 0.6, de: 0.2, parM: 0.35, max: 0.58 };
+/** Sur son intention, déjà choisie : il ne s'approche pas à moins de r m du segment de a à b (rb m, en b) ; s'il y est, il en sort. Vrai s'il a fallu la changer. */
+function laisserPlace(o, it, ax, az, bx, bz, r, rb = r) {
+  const dx = bx - ax, dz = bz - az, u = clamp(((o.p.x - ax) * dx + (o.p.z - az) * dz) / (dx * dx + dz * dz || 1), 0, 1);
+  let nx = o.p.x - ax - u * dx, nz = o.p.z - az - u * dz; const d = hypot(nx, nz), bord = d - r - (rb - r) * u;
+  if (bord > PLACE.bord) return false;
+  if (d > 0.05) { nx /= d; nz /= d; } else { const l = hypot(dx, dz) || 1; nx = dz / l; nz = -dx / l; }
+  // (contre la barrière ou sa ligne de but, il la longe)
+  if (Math.abs(o.p.x + nx) > BX - 0.5 && nx * o.p.x > 0) { nx = 0; nz = Math.abs(nz) > 0.1 ? Math.sign(nz) : -Math.sign(o.p.z) || 1; }
+  if (Math.abs(o.p.z + nz) > LB - 0.2 && nz * o.p.z > 0) { nz = 0; nx = Math.abs(nx) > 0.1 ? Math.sign(nx) : -Math.sign(o.p.x) || 1; }
+  const a = it.allure ?? 0, vx = (it.dx ?? 0) * a, vz = (it.dz ?? 0) * a, vers = vx * nx + vz * nz;
+  const min = bord < 0 ? Math.min(PLACE.max, PLACE.de - PLACE.parM * bord) : -bord / PLACE.bord;
+  if (vers >= min) return false;
+  const wx = vx + (min - vers) * nx, wz = vz + (min - vers) * nz, l = hypot(wx, wz);
+  it.sprint = 0; it.allure = Math.min(1, l); if (l > 1e-4) { it.dx = wx / l; it.dz = wz / l; }
+  return true;
+}
+/** Un battu, une fois le buteur parti : tout ce qu'il lui laisse. Vrai s'il doit bouger pour ça. */
+function sEcarter(m, F, o) {
+  const it = o.int, B = m.joueurs[F.j].p, ux = F.fx - F.cx, uz = F.fz - F.cz, l = hypot(ux, uz) || 1;
+  if (!it.dx && !it.dz) surSaLancee(m, o);
+  const c = F.etape < 3 && laisserPlace(o, it, B.x, B.z, F.fx, F.fz, PLACE.course), f = laisserPlace(o, it, F.fx, F.fz, F.fx + (PLACE.fond * ux) / l, F.fz + (PLACE.fond * uz) / l, PLACE.derriere, PLACE.derriere * (1 + PLACE.fond / l));
+  return laisserPlace(o, it, F.fx, F.fz, F.fx, F.fz, PLACE.autour) || c || f;
+}
+
 /** L'allure (m/s) au-dessous de laquelle un battu fait ce geste. */
 const LENT = { tete: 4.2, hanches: 2.2, depit: 9, genouxMains: 0.6 };
 /** Un battu : il encaisse, puis regagne son camp en marchant, loin de la fête. */
@@ -665,10 +696,18 @@ function pasBattu(m, F, o) {
   it.regard = b;
   if (!U || (o.mode !== 'loco' && o.mode !== 'frein')) return;
   // (25/12 : sur sa lancée, il lève le pied ; les mains vont à sa tête, à ses hanches ou à ses genoux quand il est assez lent pour ça)
-  const part = 0.5 + 1.3 * U.v, s = hypot(o.v.x, o.v.z), nom = U.u < 0.3 ? 'tete' : U.u < 0.62 ? 'hanches' : U.u < 0.82 ? 'depit' : 'genouxMains';
+  const part = 0.5 + 1.3 * U.v, s = hypot(o.v.x, o.v.z), nom = U.u < 0.3 ? 'tete' : U.u < 0.62 || U.bouge ? 'hanches' : U.u < 0.82 ? 'depit' : 'genouxMains';
   if (o.humeur || s < LENT[nom]) humeur(m, o, nom, U.v < 0.5 ? 1 : -1, null, Math.max(0.04, 0.1 + 0.35 * U.v - F.t));
   const pres = F.etape >= 1 && hypot(o.p.x - F.fx, o.p.z - F.fz) < 3.4; // (les mains sur les genoux, il reste là, sauf si la fête vient chez lui)
-  if (F.t < part || (s > 1.9 && F.t < part + 0.9) || (U.u >= 0.82 && !pres)) return;
+  if (!(F.t < part || (s > 1.9 && F.t < part + 0.9) || (U.u >= 0.82 && !pres))) rentrer(F, o, U);
+  if (F.etape < 1 || F.t < PLACE.voit + 0.1 * U.v || !sEcarter(m, F, o)) return;
+  if (it.allure > 0.12) { U.bouge = true; devantLui(o, U); }
+}
+/** Les yeux par terre, devant ses pas. (à regarder la balle, il repartait à reculons) */
+function devantLui(o, U) { const it = o.int, R = (U.reg ??= { x: 0, y: 0, z: 0 }); R.x = o.p.x + it.dx * 3.5; R.z = o.p.z + it.dz * 3.5; it.regard = R; U.part = true; }
+/** Il regagne son camp en marchant. */
+function rentrer(F, o, U) {
+  const it = o.int;
   // (vers sa place du coup d'envoi ; il s'écarte de celui qui fête et de la caméra)
   const zp = sens(o.e) * -LB * 0.42, xp = clamp(o.p.x, -6, 6);
   let dx = xp - o.p.x, dz = zp - o.p.z; const L = hypot(dx, dz);
@@ -682,8 +721,7 @@ function pasBattu(m, F, o) {
   const D = hypot(dx, dz);
   if (L > 0.6 || D > 2.9) {
     it.dx = dx / (D || 1); it.dz = dz / (D || 1); it.allure = 0.27; if (L < 0.9) it.allure *= L / 0.9;
-    // (il tourne le dos au but et s'en va, les yeux par terre devant lui ; à regarder la balle, il repartait à reculons)
-    const R = (U.reg ??= { x: 0, y: 0, z: 0 }); R.x = o.p.x + it.dx * 3.5; R.z = o.p.z + it.dz * 3.5; it.regard = R; U.part = true;
+    devantLui(o, U); // (il tourne le dos au but et s'en va)
   } else if (U.part) it.regard = U.reg;
 }
 

@@ -1554,7 +1554,8 @@ export function demanderFrappe(m, j, spec) {
   // (lot 2 : une balle en l'air qui arrive se demande de plus loin, 6 m : le temps de régler la reprise)
   // (25/12 : plus haute que 2,6 m, si elle retombe à portée dans moins de 0,8 s. Un ballon lobé descend si raide qu'il l'amortissait déjà de la tête quand
   // l'appui était enfin écouté : on demandait une tête au but, il la contrôlait)
-  if (d > (b.p.y > 0.5 && b.garde == null ? 6 : 3.5) || (b.p.y > 2.6 && (b.v.y + Math.sqrt(b.v.y * b.v.y + 19.6 * (b.p.y - 2.2))) / 9.8 > 0.8)) return false;
+  // (25/12, vite : l'ordinateur, pressé, la jouera de première ; il le sait avant qu'elle soit là, ia.js dePremiere)
+  if (d > ((b.p.y > 0.5 && b.garde == null) || spec.vite ? 6 : 3.5) || (b.p.y > 2.6 && (b.v.y + Math.sqrt(b.v.y * b.v.y + 19.6 * (b.p.y - 2.2))) / 9.8 > 0.8)) return false;
   if (j.demande && !j.aide) return true; // l'IA ne relance pas une demande en cours
   j.demande = { spec, t0: j.demande?.t0 ?? m.t };
   return true;
@@ -1648,7 +1649,7 @@ function frapperAuSol(m, j, dm, cible, sienne) {
   // (24/12) et l'enroulée que le jeu choisit, le pied dont l'intérieur la fait tourner du bon côté (lancer)
   const A = m.arret, enroule = !A && spec.auto && spec.type === 'finesse' ? (sens(j.e) * dehorsDe(j, cible) < 0 ? 1 : 0) : null;
   const seul = A?.axe != null && A.tireur === j.i ? (A.c > 0 ? 1 : 0) : enroule;
-  const essai = (geste, pied) => choisirTir(j, b, cible, geste, !!spec.humain, att, spec.tenu ? CHARGE + 0.125 : 0, dm.pied, clamp((1.5 - adversaireProche(m, j).d) / 0.7, 0, 1), pied);
+  const essai = (geste, pied) => choisirTir(j, b, cible, geste, !!spec.humain || !!spec.vite, att, spec.tenu ? CHARGE + 0.125 : 0, dm.pied, clamp((1.5 - adversaireProche(m, j).d) / 0.7, 0, 1), pied);
   let C = essai(commande, seul), geste = commande;
   // (24/12) l'autre pied est prêt bien avant : il la prend de l'extérieur, la trivela, et elle tourne du même côté. Attendre le bon pied coûtait jusqu'à
   // un demi-pas : trente images entre l'appui et la balle, au lieu de vingt et une. (choisirTir rend toujours le même objet : on le refait.)
@@ -1705,7 +1706,7 @@ function seFendre(j, T, h, ex, ez) {
  */
 function passeVive(m, j, dm, cible, net) {
   const b = m.balle, spec = dm.spec;
-  if (!spec.humain || spec.type !== 'passe' || spec.puissante || spec.lobe || spec.leve || b.p.y > R + 0.08 || m.arret) return false;
+  if (!(spec.humain || spec.vite) || spec.type !== 'passe' || spec.puissante || spec.lobe || spec.leve || b.p.y > R + 0.08 || m.arret) return false;
   const dx = cible.x - b.p.x, dz = cible.z - b.p.z, L = hypot(dx, dz);
   if (L > VIVE.loin || L < 1.2) return false;
   const rx = b.p.x - j.p.x, rz = b.p.z - j.p.z, s = sin(j.cap), c = cos(j.cap), av = rx * s + rz * c, g = rx * c - rz * s, a = enrouler(atan2(dx, dz) - j.cap), A = Math.abs(a);

@@ -34,7 +34,8 @@
 //     (CORNER_TELE) ; la balle frappée, elle revient en tribune, déjà ouverte sur la balle et le second poteau.
 // Le reste (place de la caméra, recul pour le but, panneau du téléphone) est la même géométrie que bola-app#23.
 import { vueCorner } from '../sim/arrets.js';
-import { LX } from '../sim/constantes.js';
+import { BX, BZ, LB, LX } from '../sim/constantes.js';
+import { BARRE, barreDevant } from '../sim/fete.js';
 import { estFrappe } from '../sim/gestes.js';
 import { MUR, vueTireur } from '../sim/mur.js';
 
@@ -141,15 +142,16 @@ export const CADRES_FETE = {
  * (24/12) Quand il a fini, la fête change de plan, une fois (Sabri, 15/12 : « change de plan parfois : à la fin, la célébration du mec en gros
  * plan ; un plan de très loin, un plan aérien »). de : combien de temps après la fin de sa course (s) ; pour chaque plan : a, l'angle, compté
  * du premier (deg) ; d et h, à combien de lui et à quelle hauteur (m) ; et le cadre, comme au-dessus.
- *   gros : lui et ceux qui le tiennent, au visage ; ciel : d'en haut, toute la mêlée ; loin : de l'autre côté, eux et ceux qui regardent le
- *   match ; proue : la barque, de face, les rameurs l'un derrière l'autre ; pose, chaussure (25/12) : la photo et le cireur, de plus près et
+ *   gros : lui et ceux qui le tiennent, au visage ; ciel : d'en haut, toute la mêlée ; loin : au téléobjectif, toute la mêlée, du côté de son
+ *   visage (25/12 : de l'autre côté, il ne montrait que des dos, et une fois sur vingt), au ras de la pelouse, ou, s'il fête face à la tribune de la
+ *   télé, depuis cette tribune (tribune : sa hauteur) ; autres : les angles essayés ensuite ; proue : la barque, de face, les rameurs l'un derrière l'autre ; pose, chaussure (25/12) : la photo et le cireur, de plus près et
  *   de plus bas.
  */
 export const PLAN2 = {
   de: 1.25,
-  gros: { a: 20, d: 2.05, h: 1.58, large: { voit: 1.45, serre: 12, tete: 0.62 }, debout: { voit: 2.2, serre: 24, tete: 0.42 }, avance: 0.08, tourne: 0.08, tiers: 0.236, suit: 0 },
+  gros: { a: 20, d: 2.05, h: 1.58, large: { voit: 1.45, serre: 12, tete: 0.54 }, debout: { voit: 2.2, serre: 24, tete: 0.42 }, avance: 0.08, tourne: 0.08, tiers: 0.236, suit: 0 },
   ciel: { a: 34, d: 4, h: 4.1, large: { voit: 2.35, serre: 14, tete: 0.6 }, debout: { voit: 4, serre: 24, tete: 0.4 }, avance: 0.12, tourne: 0.22, tiers: 0.2, suit: 0 },
-  loin: { a: 128, d: 8.6, h: 1.3, large: { voit: 2.9, serre: 11, tete: 0.5 }, debout: { voit: 4.6, serre: 20, tete: 0.36 }, avance: 0.1, tourne: 0.06, tiers: 0.236, suit: 0 },
+  loin: { a: 48, autres: [30, 64], d: 8.6, h: 1.3, tribune: 4.3, large: { voit: 2.9, serre: 11, tete: 0.5 }, debout: { voit: 4.6, serre: 20, tete: 0.36 }, avance: 0.1, tourne: 0.06, tiers: 0.236, suit: 0 },
   rangee: { a: 57, d: 3.7, h: 1.34, large: { voit: 2.1, serre: 14, tete: 0.56 }, debout: { voit: 3.4, serre: 24, tete: 0.4 }, avance: 0.1, tourne: 0.07, tiers: 0.12, suit: 0 },
   pose: { a: 16, d: 3, h: 1.05, large: { voit: 1.85, serre: 14, tete: 1.03 }, debout: { voit: 3.75, serre: 24, tete: 0.46 }, haut: 2.02, avance: 0.06, tourne: 0.08, tiers: 0.16, suit: 0 },
   chaussure: { a: 9, d: 2.7, h: 0.72, large: { voit: 2.06, serre: 14, tete: 0.97 }, debout: { voit: 4.7, serre: 24, tete: 0.4, tiers: 0.64 }, haut: 2, avance: 0.08, tourne: 0.05, tiers: 0.34, suit: 0 },
@@ -157,15 +159,38 @@ export const PLAN2 = {
 };
 /** Celles dont le second plan est à elles ; les autres le tirent au sort (F.v). */
 const LEURS = { barque: ['proue', 'ciel'], berceau: ['rangee', 'gros'], photo: ['pose', 'ciel'], cireur: ['chaussure', 'ciel'], ventre: ['ciel', 'gros'] };
+/**
+ * La caméra de la fête F peut-elle se poser en (x, z), à h m ? Dans le terrain, loin des filets, et personne d'autre que les siens entre elle et
+ * lui ; ou, de haut, dans la tribune de la télé (tele : son côté, le signe de x), par-dessus la barrière et ceux qui y sont accoudés.
+ */
+export function peutSePoser(m, F, x, z, h, tele = 1) {
+  const tribune = h > 3 && x * tele > BX + 0.6 && Math.abs(z) < BZ + 1;
+  if (!tribune && (Math.abs(x) > BX - 0.5 || Math.abs(z) > BZ - 1.1 || (Math.abs(x) < 2.9 && Math.abs(z) > LB - 1.2) || (h < 2 && barreDevant(x, z, F.fx, F.fz) < BARRE - 0.7))) return false;
+  const vx = F.fx - x, vz = F.fz - z, L = Math.hypot(vx, vz) || 1;
+  for (const o of m.joueurs) {
+    if (h > 3) { // (de haut, un adversaire juste sous l'objectif remplissait le bas de l'image)
+      const dx = o.p.x - x, dz = o.p.z - z, a = (dx * vx + dz * vz) / L;
+      if (o.e !== F.e && !o.absent && a > -0.4 && a < 2.4 && Math.abs(dx * vz - dz * vx) / L < 1.7) return false;
+      continue;
+    }
+    if (o.absent || o.i === F.j || F.copains?.some((C) => C.i === o.i && C.la)) continue;
+    // (là où il est, et là où son pas l'emmène pendant le plan : un battu qui rentre passait contre l'objectif)
+    for (let t = 0; t < 2.2; t += 0.7) {
+      const dx = o.p.x + o.v.x * t - x, dz = o.p.z + o.v.z * t - z, u = (dx * vx + dz * vz) / (L * L), e = Math.abs(dx * vz - dz * vx) / L;
+      if (u > -0.05 && u < 1 && e < 0.55 + 1.1 * Math.min(u, 0.6)) return false;
+    }
+  }
+  return true;
+}
 /** Le second plan de la fête F : { nom, x, z, h, cote }, là où la caméra peut se poser et où personne ne le cache (libre(x, z, h)), ou null s'il n'y a pas la place. */
 export function secondPlan(F, libre) {
-  const noms = LEURS[F.nom] ?? (F.duo ? (F.v < 0.6 ? ['gros', 'ciel', 'loin'] : F.v < 0.8 ? ['ciel', 'gros', 'loin'] : ['loin', 'gros', 'ciel']) : F.v < 0.5 ? ['gros', 'ciel'] : F.v < 0.84 ? ['ciel', 'gros'] : ['loin', 'gros']), c0 = F.u < 0.5 ? 1 : -1;
+  const noms = LEURS[F.nom] ?? (F.v < 0.44 ? ['gros', 'ciel', 'loin'] : F.v < 0.7 ? ['ciel', 'gros', 'loin'] : ['loin', 'gros', 'ciel']), c0 = F.u < 0.5 ? 1 : -1;
   for (const nom of noms) {
     // (la barque se voit de sa proue, la file derrière lui, même de haut ; du côté où était la caméra ; le cireur, bien de profil)
-    const N = PLAN2[nom], file = F.nom === 'barque', base = file ? F.hf : nom === 'gros' || nom === 'rangee' ? F.face : F.cam, cote = file ? (Math.sin(F.cam - F.hf) >= 0 ? 1 : -1) : c0;
-    for (const g of nom === 'proue' ? [cote] : nom === 'chaussure' ? [-cote] : [cote, -cote]) for (const k of [1, 0.85, 0.72]) {
-      const b = base + (g * N.a * Math.PI) / 180, x = F.fx + Math.sin(b) * N.d * k, z = F.fz + Math.cos(b) * N.d * k;
-      if (libre(x, z, N.h)) return { nom, x, z, h: N.h, cote: g };
+    const N = PLAN2[nom], file = F.nom === 'barque', base = file ? F.hf : nom === 'gros' || nom === 'rangee' || nom === 'loin' ? F.face : F.cam, cote = file ? (Math.sin(F.cam - F.hf) >= 0 ? 1 : -1) : c0;
+    for (const h of N.tribune ? [N.h, N.tribune] : [N.h]) for (const a of N.autres ? [N.a, ...N.autres] : [N.a]) for (const g of nom === 'proue' ? [cote] : nom === 'chaussure' ? [-cote] : [cote, -cote]) for (const k of [1, 0.85, 0.72]) {
+      const b = base + (g * a * Math.PI) / 180, x = F.fx + Math.sin(b) * N.d * k, z = F.fz + Math.cos(b) * N.d * k;
+      if (libre(x, z, h)) return { nom, x, z, h, cote: g };
     }
   }
   return null;
