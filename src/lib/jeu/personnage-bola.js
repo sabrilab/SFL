@@ -41,7 +41,7 @@ export const OEIL = [0.0338, 0.0985, 0.0800];
  */
 const D = 0.0676, NIV = [-0.075, -0.030, 0.0235, 0.046, 0.0985, 0.160, 0.215], LARG = [-0.060, -0.020, 0.0235, 0.052, 0.0985, 0.150, 0.215];
 const courbe = (X, Y) => (x) => { if (x <= X[0]) return Y[0]; for (let i = 1; i < X.length; i++) if (x < X[i]) { const t = (x - X[i - 1]) / (X[i] - X[i - 1]); return Y[i - 1] + (Y[i] - Y[i - 1]) * t * t * (3 - 2 * t); } return Y[Y.length - 1]; };
-const CARICATURE = 1.35; // (23/12, passe 5) un personnage se reconnaît à ce qu’il a de fort : chaque écart est appuyé
+const CARICATURE = 0.90; // (23/12, passe 5) un personnage se reconnaît à ce qu’il a de fort : chaque écart est appuyé
 function mesures(M, globe) {
   const m = Object.fromEntries(MESURES.map((k, i) => [k, ((M[i] ?? 0) / 1000) * D * CARICATURE])), haut = courbe(NIV, [0, m.mentonY, m.boucheY, m.nezY, 0, m.front, m.front * 0.7]), large = courbe(LARG, [0, m.lMenton, m.lBouche, m.lNez, m.lOeil, m.lOeil * 0.8, m.lOeil * 0.5]);
   const pres = (x, y, z, cx, cy, cz, rx, ry, rz) => 1 - lisse(Math.hypot((Math.abs(x) - cx) / rx, (y - cy) / ry, (z - cz) / rz), 0.3, 1);
@@ -65,13 +65,15 @@ function mesures(M, globe) {
 /** Entre deux points de la grille, une courbe qui passe par eux sans se casser (Catmull-Rom) : des droites laissaient un pli sur la pommette. */
 const poids = (t) => [t * (-0.5 + t * (1 - 0.5 * t)), 1 + t * t * (1.5 * t - 2.5), t * (0.5 + t * (2 - 1.5 * t)), t * t * (0.5 * t - 0.5)], borne = (i, n) => Math.max(0, Math.min(n - 1, i));
 /** De combien les traits s'éloignent de la moyenne, en plus de la photo. */
-const CARACTERE = 0.55; // (24/12, « c'est pas encore ça ») 0,85 grossissait les nez et creusait les joues : la caricature
+const CARACTERE = 0.10; // (24/12, « c'est pas encore ça ») 0,85 grossissait les nez et creusait les joues : la caricature
+/** (25/12, Bola : « Snow est plus harmonieux », « ça fait grotesque ») Combien les grandes proportions sont appuyées, et combien les plans du visage sont taillés : des volumes simples et pleins. */
+const ELAN = 0.45, RELIEF = 0.42;
 /** La forme prise sur la photo (visage-photo.js, formeDe) : chaque endroit de la tête suit le point du visage le plus proche. */
 function moule(forme, globe) {
   const G = forme.map((v, i) => { const e = v - FORME_MOYENNE[i]; return v + (CARACTERE * e) / (1 + Math.abs(e) / 16); }); // (4 mm d'écart : la moitié de l'élan)
   const { nx, ny, x0, x1, y0, y1, pas } = GRILLE, lire = (x, y, o) => { const u = Math.max(0, Math.min(nx - 1.001, ((x - x0) / (x1 - x0)) * (nx - 1))), v = Math.max(0, Math.min(ny - 1.001, ((y - y0) / (y1 - y0)) * (ny - 1))), i = u | 0, j = v | 0, a = poids(u - i), b = poids(v - j); for (let k = 0; k < 3; k++) { let t = 0; for (let q = 0; q < 4; q++) for (let r = 0; r < 4; r++) t += a[r] * b[q] * G[(borne(j + q - 1, ny) * nx + borne(i + r - 1, nx)) * 3 + k]; o[k] = t * pas; } return o; }, d = [0, 0, 0], e = [0, 0, 0];
   // (24/12, « les types de visages ») les grandes proportions de chacun, face à la moyenne des joueurs : mâchoire, joues, nez, menton. Une seule valeur par trait, la même des deux côtés : on les appuie sans grossir les défauts de la photo
-  const ecart = (x, y, k) => { const i = borne(Math.round(((x - x0) / (x1 - x0)) * (nx - 1)), nx), j = borne(Math.round(((y - y0) / (y1 - y0)) * (ny - 1)), ny), n = (j * nx + i) * 3 + k; return (forme[n] - FORME_MOYENNE[n]) * pas; }, large = (x, y) => (ecart(x, y, 0) - ecart(-x, y, 0)) / 2, cloche = (v, g, l) => g * v * Math.exp(-((v / l) ** 2)), large2 = (v, g) => cloche(v, g, 0.0050) - 1.25 * Math.max(0, v - 0.0050); // (l'écart ordinaire, 1 à 4 mm, est poussé franchement ; au-delà de 5 mm de plus en largeur, c'est la photo qui se trompe : on revient)
+  const ecart = (x, y, k) => { const i = borne(Math.round(((x - x0) / (x1 - x0)) * (nx - 1)), nx), j = borne(Math.round(((y - y0) / (y1 - y0)) * (ny - 1)), ny), n = (j * nx + i) * 3 + k; return (forme[n] - FORME_MOYENNE[n]) * pas; }, large = (x, y) => (ecart(x, y, 0) - ecart(-x, y, 0)) / 2, cloche = (v, g, l) => ELAN * g * v * Math.exp(-((v / l) ** 2)), large2 = (v, g) => cloche(v, g, 0.0050) - 1.25 * Math.max(0, v - 0.0050); // (l'écart ordinaire, 1 à 4 mm, est poussé franchement ; au-delà de 5 mm de plus en largeur, c'est la photo qui se trompe : on revient)
   const fort = globe ? null : { mach: large2(large(0.050, 0.005), 1.9) - 2.6 * Math.max(0, large(0.050, 0.005) - Math.max(0, large(0.0625, 0.057)) - 0.0015), joue: large2(large(0.0625, 0.057), 1.5), nez: cloche(large(0.0125, 0.057), 2.6, 0.0025), long: cloche(ecart(0, 0.044, 1), 0.75, 0.0060), menton: cloche(ecart(0, -0.034, 1), 1.5, 0.0080), front: cloche(large(0.055, 0.110), 1.2, 0.0035) };
   // (une mâchoire plus large que les joues : la photo est de biais, on la ramène)
   const appuyer = (p, X, Y, Z, s) => { const av = lisse(Z, -0.020, 0.040), n = Math.exp(-((X / 0.026) ** 4 + ((Y - 0.055) / 0.021) ** 2)) * lisse(Z, 0.070, 0.095);
@@ -83,7 +85,7 @@ function moule(forme, globe) {
     { const m = 0.5 * 0.88 * Math.exp(-((p[0] / 0.046) ** 4 + ((p[1] - 0.022) / 0.034) ** 4)); if (m > 0.01) { lire(-p[0], p[1], e); d[0] += (-e[0] - d[0]) * m; d[1] += (e[1] - d[1]) * m; d[2] += (e[2] - d[2]) * m; } }
     { // (passe 9, « les types de visages ») le contour va plus loin que la photo : un visage rond est franchement rond, un long franchement long
       const c = p[0] < 0 ? -1 : 1, plus = (e, k) => (k * e) / (1 + Math.abs(e) / 0.013), bord = 0.75 * lisse(Math.abs(p[0]), 0.030, 0.062) * lisse(0.135 - p[1], 0, 0.045);
-      d[0] += c * bord * plus(c * d[0] - 0.0022 * lisse(0.085 - p[1], 0, 0.03), 0.60); d[1] += lisse(0.030 - p[1], 0, 0.040) * plus(d[1] + 0.003, 0.35); } p[0] += d[0] * (0.35 + 0.65 * av); p[1] += d[1] * lisse(p[2], -0.03, 0.05); p[2] += d[2] * lisse(p[2], 0.0, 0.06); appuyer(p, Xa, Ya, Za, sa); };
+      d[0] += c * bord * plus(c * d[0] - 0.0022 * lisse(0.085 - p[1], 0, 0.03), 0.15); d[1] += lisse(0.030 - p[1], 0, 0.040) * plus(d[1] + 0.003, 0.35); } p[0] += d[0] * (0.35 + 0.65 * av); p[1] += d[1] * lisse(p[2], -0.03, 0.05); p[2] += d[2] * lisse(p[2], 0.0, 0.06); appuyer(p, Xa, Ya, Za, sa); };
 }
 const EPAIS = { pleine: 0.0080, courte: 0.0030, bouc: 0.0025 };
 /**
@@ -105,7 +107,7 @@ function nezCourt(forme) {
 }
 function sculpter(p, nez) {
   const X = Math.abs(p[0]), Y = p[1], av = lisse(p[2], 0.0, 0.045), s = Math.sign(p[0]); if (!av) return; let a = 0, b = 0, c = 0;
-  for (const [cx, cy, rx, ry, dx, dy, dz] of PLANS) { const k = Math.exp(-(((X - cx) / rx) ** 2) - ((Y - cy) / ry) ** 2); a += k * dx; b += k * dy; c += k * dz; }
+  for (const [cx, cy, rx, ry, dx, dy, dz] of PLANS) { const k = Math.exp(-(((X - cx) / rx) ** 2) - ((Y - cy) / ry) ** 2); a += k * dx; b += k * dy; c += k * dz; } a *= RELIEF; b *= RELIEF; c *= RELIEF;
   p[0] += s * a * av * lisse(X, 0, 0.006); p[1] += b * av; p[2] += c * av;
   // (24/12) le nez plus court, mesuré sur ses images (de l'œil à sa base : 0,65 fois l'écart des yeux, pas 0,82), les narines moins ouvertes
   { const n = Math.exp(-((X / 0.0235) ** 4) - ((Y - 0.0470) / (Y < 0.047 ? 0.0095 : 0.0190)) ** 2) * lisse(p[2], 0.070, 0.092) * nez; if (n > 0.01) { p[1] += 0.0068 * n; p[0] -= p[0] * 0.05 * n; p[2] -= 0.0012 * n; } }
@@ -127,7 +129,9 @@ function galber(p) {
   // (24/12, passe 11) les lignes du visage, comme taillées : la pommette avance, la joue se creuse dessous en biais jusqu'à la bouche, l'angle de la mâchoire reste net, les tempes rentrent
   const av = lisse(Z, 0.005, 0.045), os = Math.exp(-(((X - 0.058) / 0.017) ** 2) - ((Y - 0.0700 - 0.25 * (X - 0.058)) / 0.0100) ** 2) * av, joue = Math.exp(-(((X - 0.052) / 0.016) ** 2) - ((Y - 0.0340 - 0.50 * (X - 0.052)) / 0.0150) ** 2) * av;
   const angle = Math.exp(-(((X - 0.060) / 0.012) ** 2) - ((Y - 0.0040) / 0.0110) ** 2) * lisse(Z, -0.010, 0.020), tempe = Math.exp(-(((X - 0.064) / 0.012) ** 2) - ((Y - 0.1200) / 0.0160) ** 2) * av;
-  p[0] += s * (0.0030 * os - 0.0024 * joue + 0.0016 * angle - 0.0006 * tempe); p[2] += 0.0026 * os - 0.0018 * joue;
+  p[0] += RELIEF * s * (0.0030 * os - 0.0024 * joue + 0.0016 * angle - 0.0006 * tempe); p[2] += RELIEF * (0.0026 * os - 0.0018 * joue);
+  // (25/12, « Snow est plus harmonieux ») la joue : un seul volume rond sous l'œil, qui prend la lumière, puis descend sans creux jusqu'à la mâchoire
+  { const j = Math.exp(-(((X - 0.043) / 0.0210) ** 2) - ((Y - 0.0600) / (Y > 0.0600 ? 0.0170 : 0.0260)) ** 2) * lisse(Z, 0.020, 0.055); p[2] += 0.0080 * j; p[0] += s * 0.0010 * j; }
   // (24/12, « la modélisation », vu en terre) la ligne de la mâchoire, de l'oreille au menton : un bord franc, et le cou qui rentre dessous ;
   // l'os de la joue file jusqu'à l'oreille, le creux dessous ; la tempe se creuse : le côté du visage n'est plus un seul plan
   { const long = lisse(Z, -0.026, -0.008), d = Y - (0.020 - 0.054 * Math.min(1, Math.max(0, (Z + 0.016) / 0.090)) ** 0.80), cote = lisse(X, 0.014, 0.034);
@@ -136,7 +140,7 @@ function galber(p) {
     const derriere = lisse(-0.015 - Z, 0, 0.018) * (1 - lisse(-0.017 - Z, 0.006, 0.066)) * lisse(Y, -0.075, -0.010) * (1 - lisse(Y, 0.016, 0.046)) * cote; // (24/12, passe 16, vu de profil) la branche de la mâchoire, sous l'oreille : le cou passe derrière elle
     const l2 = lisse(Z, -0.026, -0.006) * (1 - lisse(Z, 0.040, 0.066)) * cote, arcade = Math.exp(-(((Y - 0.0735) / 0.0085) ** 2)) * l2, creux = Math.exp(-(((Y - 0.0440) / 0.0170) ** 2)) * l2, tempeC = Math.exp(-(((Y - 0.1130) / 0.0190) ** 2)) * lisse(Z, -0.012, 0.012) * (1 - lisse(Z, 0.045, 0.066)) * cote;
     const fin = 0.12 * Math.max(0, X - 0.030) * lisse(0.016 - Y, 0, 0.040) * lisse(Z, -0.012, 0.014); // (vers le menton, elle s'affine sans coin)
-    p[0] += s * (0.0018 * bord - 0.0052 * derriere - fin - 0.0076 * sous - 0.0018 * sillon + 0.0018 * arcade - 0.0020 * creux - 0.0020 * tempeC); }
+    p[0] += s * (0.0018 * bord - 0.0052 * derriere - fin - 0.0076 * sous - 0.0018 * sillon + RELIEF * (0.0018 * arcade - 0.0020 * creux - 0.0020 * tempeC)); }
   // (24/12, passe 15, de face) le menton large et plat de ses images, à la place d'un coin
   { const k = lisse(0.010 - Y, 0, 0.022) * lisse(Y, -0.062, -0.040) * lisse(Z, 0.030, 0.062); p[0] *= 1 + 0.15 * k * (1 - lisse(X, 0.026, 0.050)); }
   // (24/12, passe 16) la mâchoire carrée de ses images : le bas du visage presque aussi large que la joue, l'angle sous l'oreille bien posé
@@ -144,9 +148,9 @@ function galber(p) {
   { const c = 0.0050 * Math.exp(-(((X - 0.038) / 0.015) ** 2) - ((Y + 0.010) / 0.014) ** 2) * lisse(Z, 0.030, 0.056); p[0] += s * c * 0.75; p[2] += c * 0.65; } // (24/12, vu de trois quarts) plus d'encoche entre le menton et l'angle de la mâchoire
   // l'arcade avance au-dessus de l'œil, l'orbite se creuse à côté du nez : le regard a une ombre à lui, comme sur ses images
   { const f = lisse(Z, 0.040, 0.062), arc = Math.exp(-(((Y - 0.1010 + 0.10 * Math.max(0, X - 0.034)) / 0.0085) ** 2)) * lisse(X, 0.004, 0.016) * (1 - lisse(X, 0.046, 0.062)) * f, coin = Math.exp(-(((X - 0.0165) / 0.0065) ** 2) - ((Y - 0.0880) / 0.0085) ** 2) * f;
-    p[2] += 0.0034 * arc - 0.0030 * coin; }
+    p[2] += 0.0016 * arc - 0.0016 * coin; }
   // (24/12, passe 18, vu de trois quarts) l'os de la tempe passe devant l'œil : son coin ne dépasse plus du visage
-  { const h = Math.exp(-(((Y - 0.0880) / 0.0190) ** 2)) * lisse(Z, 0.018, 0.040), b = h * lisse(X, 0.046, 0.057); p[0] += s * 0.0046 * b * (1 - lisse(X, 0.070, 0.084)); p[2] += 0.0050 * b; }
+  { const h = Math.exp(-(((Y - 0.0880) / (Y > 0.0880 ? 0.0190 : 0.0420)) ** 2)) * lisse(Z, 0.018, 0.040), b = h * lisse(X, 0.046, 0.057); p[0] += s * 0.0046 * b * (1 - lisse(X, 0.070, 0.084)); p[2] += 0.0050 * b; }
   // (24/12, passe 21, vu en terre) le cou d'un sportif : presque aussi large que la mâchoire de face, plus épais de profil ; il rejoint sa taille d'avant au ras du col
   { const k = lisse(0.006 - Y, 0, 0.024) * (1 - lisse(-0.022 - Y, 0, 0.032)) * (1 - lisse(Z, 0.040, 0.062)); p[0] += p[0] * 0.12 * k; p[2] += (Z + 0.02) * 0.07 * k; }
   // le bout du nez : une boule, et des ailes plus pleines
@@ -203,9 +207,32 @@ function affinerCils(p) {
 }
 /** (24/12, mesuré sur ses images) De l'œil au menton : 0,79 fois la largeur du visage, le nôtre faisait 0,88. Le bas du visage se ramasse, le cou absorbe l'écart. */
 function ramasser(p) { const d = 0.0940 - p[1]; if (d > 0) p[1] += 0.078 * Math.min(d, 0.130) * lisse(d, 0, 0.030) * (1 - lisse(d, 0.132, 0.180)); }
+/** (25/12, « Snow est plus harmonieux ») L'œil et sa paupière, agrandis ensemble autour du même centre : un regard ouvert et calme. */
+const GRAND = 0.17;
+function agrandir(p, tout) {
+  const X = Math.abs(p[0]), s = p[0] < 0 ? -1 : 1, k = GRAND * (tout ? 1 : (1 - lisse(Math.hypot((X - OEIL[0]) / 0.032, (p[1] - OEIL[1]) / 0.024), 0.50, 1)) * lisse(p[2], 0.045, 0.062)); if (!k) return;
+  p[0] += s * (X - OEIL[0]) * k; p[1] += (p[1] - OEIL[1]) * k; p[2] += (p[2] - OEIL[2]) * k;
+}
+/**
+ * (25/12, « ça fait grotesque », « Snow est plus harmonieux ») Notre tête sculptée est harmonieuse ; c'est la photo, prise au pied de la lettre,
+ * qui l'abîmait. On part donc de la sculpture, avec les mesures de chacun (portrait), et la forme lue sur la photo n'y entre que pour une part.
+ */
+const PART_PHOTO = 0.35;
+/** Au repos : les lèvres se touchent, les coins de la bouche remontent à peine, plus ou moins selon le joueur. */
+function detendre(p, air) {
+  const X = Math.abs(p[0]), av = lisse(p[2], 0.050, 0.075), li = 0.0241 + 0.0023 * Math.min(1, X / 0.0252) ** 2;
+  const coin = Math.exp(-(((X - 0.0270) / 0.0120) ** 2 + ((p[1] - 0.0255) / 0.0110) ** 2)) * av, joue = Math.exp(-(((X - 0.044) / 0.016) ** 2 + ((p[1] - 0.056) / 0.014) ** 2)) * av;
+  if (p[1] < li) p[1] += 0.0016 * lisse(li - p[1], 0, 0.0007) * lisse(p[1], 0.0125, 0.0190) * lisse(0.0270 - X, 0, 0.006) * lisse(p[2], 0.080, 0.092);
+  p[1] += (0.0040 + 0.0016 * air.sourire) * coin + 0.0016 * joue; p[2] += 0.0016 * joue;
+}
 function traits(A, globe = false) {
-  const f = traitsPoses(A, globe); if (!A.photo || globe) return f; const juste = justesse(A.photo.forme, traitsPoses(A, false, true)), oeil = fendre(A.portrait);
-  const pose = (p) => { const [kx, dy] = juste(p), bm = lisse(p[2], 0.050, 0.078) * Math.exp(-((p[0] / 0.038) ** 4 + ((p[1] - 0.0235) / 0.0170) ** 4)); oeil?.(p); f(p); p[0] *= (1 + kx) * (1 - 0.10 * bm); /* (24/12) la bouche moins large que sur la photo : 0,42 du visage sur ses images, 0,48 chez nous */ p[1] += dy; ramasser(p); }, haut = [0, -0.036, 0.052]; pose(haut); const tire = haut[1] + 0.036;
+  if (!A.photo) return traitsPhoto(A, globe);
+  const pure = traitsPoses({ ...A, photo: null, poilPhoto: A.photo }, globe), air = humeur(A.photo.forme), vraie = traitsPhoto(A, globe), q = [0, 0, 0];
+  return (p) => { q[0] = p[0]; q[1] = p[1]; q[2] = p[2]; agrandir(q, globe); if (!globe) detendre(q, air); pure(q); vraie(p); for (let k = 0; k < 3; k++) p[k] = q[k] + (p[k] - q[k]) * PART_PHOTO; };
+}
+function traitsPhoto(A, globe = false) {
+  const f = traitsPoses(A, globe); if (A.photo && globe) return (p) => { agrandir(p, true); f(p); }; if (!A.photo) return f; const juste = justesse(A.photo.forme, traitsPoses(A, false, true)), oeil = fendre(A.portrait);
+  const pose = (p) => { const [kx, dy] = juste(p), bm = lisse(p[2], 0.050, 0.078) * Math.exp(-((p[0] / 0.038) ** 4 + ((p[1] - 0.0235) / 0.0170) ** 4)); oeil?.(p); agrandir(p); f(p); p[0] *= (1 + kx) * (1 - 0.10 * bm); /* (24/12) la bouche moins large que sur la photo : 0,42 du visage sur ses images, 0,48 chez nous */ p[1] += dy; ramasser(p); }, haut = [0, -0.036, 0.052]; pose(haut); const tire = haut[1] + 0.036;
   // (24/12) un menton qui descend tire la gorge avec lui, en pente douce jusqu'au col : elle se repliait en un trait sombre
   return (p) => { const Y = p[1], Z = p[2]; pose(p); const k = lisse(-0.036 - Y, 0, 0.005) * lisse(Z, 0.0, 0.035) * (1 - lisse(Z, 0.058, 0.072)); if (k) p[1] += (Y + tire * (1 - lisse(-0.036 - Y, 0, 0.080)) - p[1]) * k; };
 }
@@ -213,9 +240,10 @@ function traitsPoses(A, globe = false, nu = false) {
   const air = A.photo && !globe ? humeur(A.photo.forme) : null, nez = air ? nezCourt(A.photo.forme) : 0;
   const mesure = A.photo ? moule(A.photo.forme, globe) : A.portrait ? mesures(A.portrait, globe) : null, V = VISAGES[A.forme] ?? VISAGES.ovale, mach = V.mach * (1 + 0.085 * A.machoire), ment = V.menton * (1 + 0.13 * A.menton), joues = V.joues * 0.5 + 0.7 * A.joues;
   return (p) => {
-    const touffe = A.photo && !globe && !nu && !A.photo.autreBarbe ? (EPAIS[A.barbe] ?? 0) * (A.photo.longue ? 1.9 : 1) : 0; // la barbe : la mâchoire et le menton s'épaississent, la peinture suit
+    const B = A.photo ?? A.poilPhoto; // (la barbe lue sur la photo, même quand la forme vient de la sculpture)
+    const touffe = B && !globe && !nu && !B.autreBarbe ? (EPAIS[A.barbe] ?? 0) * (B.longue ? 1.9 : 1) : 0; // la barbe : la mâchoire et le menton s'épaississent, la peinture suit
     if (touffe) { const X = Math.abs(p[0]), t = touffe * lisse(0.046 - p[1], 0, 0.030) * (0.30 * lisse(p[2], 0.0, 0.030) + 0.70 * lisse(p[2], 0.035, 0.080)) * lisse(p[1], -0.055, -0.020) * (1 - Math.exp(-((X / 0.024) ** 2 + ((p[1] - 0.0235) / 0.013) ** 2)));
-      const nx = p[0] * 1.1, nz = p[2] - 0.035, ny = (p[1] - 0.020) * 0.9, L = Math.hypot(nx, ny, nz) || 1; p[0] += (t * nx) / L; p[1] += (t * ny) / L; p[2] += (t * nz) / L; const tombe = A.photo.longue ? 1 : A.barbe === 'pleine' ? 0.42 : 0; if (tombe) { const b = lisse(0.012 - p[1], 0, 0.030) * (A.photo.longue ? lisse(p[2], 0.030, 0.075) : lisse(p[2], 0.006, 0.056)) * lisse(p[1], -0.075, -0.040); p[1] -= 0.026 * b * tombe; if (!A.photo.longue) p[0] *= 1 + 0.07 * b; p[2] += 0.006 * b * tombe; } }
+      const nx = p[0] * 1.1, nz = p[2] - 0.035, ny = (p[1] - 0.020) * 0.9, L = Math.hypot(nx, ny, nz) || 1; p[0] += (t * nx) / L; p[1] += (t * ny) / L; p[2] += (t * nz) / L; const tombe = B.longue ? 1 : A.barbe === 'pleine' ? 0.42 : 0; if (tombe) { const b = lisse(0.012 - p[1], 0, 0.030) * (B.longue ? lisse(p[2], 0.030, 0.075) : lisse(p[2], 0.006, 0.056)) * lisse(p[1], -0.075, -0.040); p[1] -= 0.026 * b * tombe; if (!B.longue) p[0] *= 1 + 0.07 * b; p[2] += 0.006 * b * tombe; } }
     if (A.photo && !globe) { // au repos, l'air vivant de ses images : les coins de la bouche à peine relevés, l'œil un peu plus ouvert
       const X = Math.abs(p[0]), av = lisse(p[2], 0.050, 0.075), coin = Math.exp(-(((X - 0.0290) / 0.0125) ** 2 + ((p[1] - 0.0255) / 0.0115) ** 2)) * av, o = Math.exp(-(((X - 0.0338) / 0.020) ** 2 + ((p[1] - 0.0985) / 0.012) ** 2)) * av;
       sculpter(p, nez); { const k = lisse(-0.014 - p[1], 0, 0.034) * lisse(p[1], -0.120, -0.070) * lisse(0.030 - p[2], -0.03, 0.02); p[0] *= 1 - 0.02 * k; } // le cou plus fin que la mâchoire
@@ -223,8 +251,8 @@ function traitsPoses(A, globe = false, nu = false) {
       if (touffe) p[0] *= 1 - (A.photo.longue ? 0.26 : 0.17) * lisse(-0.012 - p[1], 0, 0.046) * lisse(p[2], 0.018, 0.056); // (24/12, passe 16) la barbe finit en rond, plus en carré
       // (24/12, à côté de ses images) un sourire léger qui remonte la joue, l'œil plus grand, le nez plus fin, le front moins haut
       const jo = Math.exp(-(((X - 0.044) / 0.016) ** 2 + ((p[1] - 0.056) / 0.014) ** 2)) * av, nz = Math.exp(-((X / 0.026) ** 4 + ((p[1] - 0.058) / 0.026) ** 2)) * av;
-      const cote = 1 + 0.18 * air.biais * Math.abs(air.biais) * lisse(X, 0, 0.012) * Math.sign(p[0]), ri = (1 + 0.60 * air.sourire) * cote, tete = Math.exp(-(((X - 0.016) / 0.013) ** 2 + ((p[1] - 0.115) / 0.013) ** 2)) * av, queue = Math.exp(-(((X - 0.045) / 0.015) ** 2 + ((p[1] - 0.118) / 0.013) ** 2)) * av;
-      p[1] += 0.0046 * coin * (0.55 + 0.45 * ri) + 0.0022 * jo * ri - 0.0004 * tete + 0.0008 * queue + (p[1] - 0.0975) * ((p[1] > 0.0975 ? -0.10 : 0.06) + 0.08 * air.oeil) * o + 0.0030 * nz + 0.0026 * air.front * tete + 0.0027 * (air.arc + 0.3 * air.biais * Math.sign(p[0])) * queue; p[0] += Math.sign(p[0]) * (0.0022 * coin + (X - 0.0338) * 0.15 * o) - p[0] * 0.235 * nz; p[2] += 0.0024 * jo - 0.0016 * nz; if (p[1] > 0.122) p[1] -= 0.10 * (p[1] - 0.122) * lisse(p[1], 0.122, 0.15); }
+      const cote = 1 + 0.07 * air.biais * Math.abs(air.biais) * lisse(X, 0, 0.012) * Math.sign(p[0]), ri = (1 + 0.60 * air.sourire) * cote, tete = Math.exp(-(((X - 0.016) / 0.013) ** 2 + ((p[1] - 0.115) / 0.013) ** 2)) * av, queue = Math.exp(-(((X - 0.045) / 0.015) ** 2 + ((p[1] - 0.118) / 0.013) ** 2)) * av;
+      p[1] += 0.0034 * coin * (0.55 + 0.45 * ri) + 0.0022 * jo * ri - 0.0004 * tete + 0.0008 * queue + (p[1] - 0.0975) * ((p[1] > 0.0975 ? -0.10 : 0.06) + 0.08 * air.oeil) * o + 0.0030 * nz + 0.0026 * air.front * tete + 0.0027 * (air.arc + 0.3 * air.biais * Math.sign(p[0])) * queue; p[0] += Math.sign(p[0]) * (0.0022 * coin + (X - 0.0338) * 0.15 * o) - p[0] * 0.235 * nz; p[2] += 0.0024 * jo - 0.0016 * nz; if (p[1] > 0.122) p[1] -= 0.10 * (p[1] - 0.122) * lisse(p[1], 0.122, 0.15); }
     if (A.photo && !globe) { const X = Math.abs(p[0]), l = lisse(p[2], 0.070, 0.090) * Math.exp(-((X / 0.024) ** 4 + ((p[1] - 0.0240) / 0.0120) ** 4)); { const li = 0.0235 + 0.0023 * Math.min(1, X / 0.0252) ** 2 + 0.0006; if (p[1] < li) p[1] += (0.0015 + 0.0009 * Math.exp(-(((X - 0.0135) / 0.007) ** 2))) * lisse(li - p[1], 0, 0.0007) * lisse(p[1], 0.0125, 0.0190) * (0.62 + 0.38 * lisse(X, 0.002, 0.011)) * lisse(0.0270 - X, 0, 0.006) * lisse(p[2], 0.080, 0.092); } // (passe 13 : les lèvres se touchent jusqu'au coin)
       { const m = lisse(p[2], 0.074, 0.088); p[1] += 0.0020 * m * Math.exp(-((X / 0.0115) ** 2)) * Math.exp(-(((p[1] - 0.0225) / 0.0085) ** 4)) - 0.0024 * m * Math.exp(-(((X - 0.0135) / 0.0070) ** 2)) * Math.exp(-(((p[1] - 0.0165) / 0.0048) ** 2)); } // (24/12, à côté de ses images) la fente presque droite au lieu d'un V, la lèvre du bas large et ronde
      
@@ -356,7 +384,7 @@ export function teteBola(base, A) {
     for (let i = 0; i < S.attributes.position.count; i++) { const b = Math.round(col(S.attributes.position.getX(i) / ECHELLE)), y = (S.attributes.position.getY(i) - HAUT) / ECHELLE; bas[b] = Math.min(bas[b], y); haut[b] = Math.max(haut[b], y); }
     const entre = (l, x) => { const i = Math.min(B - 2, x | 0); return l[i] + (l[i + 1] - l[i]) * (x - i); };
     // (24/12) l'air fâché : une fois ses traits posés, la pente du sourcil, du nez vers la tempe, est ramenée à celle d'un visage au repos
-    const pente = [-1, 1].map((s) => { const a = [s * 0.018, 0.1145, 0.098], b = [s * 0.043, 0.1168, 0.088]; t(a); t(b); const k = (b[1] - a[1]) / Math.max(0.01, Math.abs(b[0]) - Math.abs(a[0])); return k - (k > 0.05 ? 0.05 + 0.22 * (k - 0.05) : Math.max(k, -0.12)); });
+    const pente = [-1, 1].map((s) => { const a = [s * 0.018, 0.1145, 0.098], b = [s * 0.043, 0.1168, 0.088]; t(a); t(b); const k = (b[1] - a[1]) / Math.max(0.01, Math.abs(b[0]) - Math.abs(a[0])); return k - (k > -0.02 ? -0.02 + 0.30 * (k + 0.02) : Math.max(k, -0.12)); });
     // (24/12) trop hauts, ils donnent l'air étonné : au-delà d'un écart ordinaire avec l'œil, on les ramène, de la même hauteur des deux côtés
     const descend = (() => { let e = 0; for (const s of [-1, 1]) { const a = [s * 0.034, 0.1160, 0.095], b = [s * 0.034, 0.0985, 0.092]; t(a); t(b); e += (a[1] - b[1]) / 2; } return 0.0012 + 0.75 * Math.max(0, e - 0.0165); })();
     const sourcils = poser(S, (p) => { const x = col(p[0]), u = x / (B - 1), b = entre(bas, x), h = entre(haut, x), v = Math.max(-0.5, Math.min(0.5, (p[1] - b) / Math.max(1e-4, h - b) - 0.5));
