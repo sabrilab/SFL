@@ -135,9 +135,9 @@ float modele = 0.42 * smoothstep( 0.075, 0.165, pX ) * ( 1.0 - smoothstep( 1.33,
 // (24/12) les plis : ils partent de l'aisselle vers la poitrine, et de la taille vers le ventre ; pas les mêmes à gauche et à droite
 { vec2 q = vec2( pX, pY ); float g = step( 0.0, vPose.x ), f = 0.0; if ( manche < 0.5 ) {
   f += 0.80 * pli( q, vec2( 0.176, 1.330 ), vec2( 0.082, 1.232 - 0.014 * g ), 0.0095, 0.010 ) + 0.55 * pli( q, vec2( 0.172, 1.286 ), vec2( 0.112 + 0.008 * g, 1.120 ), 0.0105, 0.008 );
-  f += 0.14 * pli( q, vec2( 0.158, 1.108 - 0.046 * g ), vec2( 0.040 + 0.030 * g, 1.066 - 0.022 * g ), 0.0070, -0.007 ) + 0.10 * pli( q, vec2( 0.158, 1.040 + 0.058 * g ), vec2( 0.066 - 0.030 * g, 1.018 + 0.062 * g ), 0.0065, -0.006 ) + 0.08 * pli( q, vec2( 0.160, 1.004 ), vec2( 0.070 - 0.020 * g, 0.990 ), 0.0060, -0.004 );
+  f += 0.34 * pli( q, vec2( 0.158, 1.108 - 0.046 * g ), vec2( 0.040 + 0.030 * g, 1.066 - 0.022 * g ), 0.0070, -0.007 ) + 0.26 * pli( q, vec2( 0.158, 1.040 + 0.058 * g ), vec2( 0.066 - 0.030 * g, 1.018 + 0.062 * g ), 0.0065, -0.006 ) + 0.20 * pli( q, vec2( 0.160, 1.004 ), vec2( 0.070 - 0.020 * g, 0.990 ), 0.0060, -0.004 );
   // (24/12) le maillot est ample : il tombe de la poitrine à l'ourlet en deux longs plis, et tire un peu de l'épaule vers le col
-  f += 0.75 * pli( q, vec2( 0.112 + 0.008 * g, 1.215 ), vec2( 0.128 - 0.012 * g, 0.965 ), 0.0085, 0.007 ) + 0.55 * pli( q, vec2( 0.052 - 0.014 * g, 1.150 ), vec2( 0.038 + 0.016 * g, 0.960 ), 0.0090, -0.006 ) + 0.5 * pli( q, vec2( 0.158, 1.392 ), vec2( 0.092, 1.350 - 0.010 * g ), 0.0065, 0.005 );
+  f += 1.00 * pli( q, vec2( 0.112 + 0.008 * g, 1.215 ), vec2( 0.128 - 0.012 * g, 0.965 ), 0.0085, 0.007 ) + 0.85 * pli( q, vec2( 0.052 - 0.014 * g, 1.150 ), vec2( 0.038 + 0.016 * g, 0.960 ), 0.0090, -0.006 ) + 0.5 * pli( q, vec2( 0.158, 1.392 ), vec2( 0.092, 1.350 - 0.010 * g ), 0.0065, 0.005 );
   } else f += 0.7 * pli( vec2( pX, vPose.z ), vec2( 0.215, 0.030 ), vec2( 0.305, -0.020 - 0.012 * g ), 0.0060, 0.004 ) + 0.6 * pli( vec2( pX, vPose.z ), vec2( 0.225, -0.070 ), vec2( 0.310, -0.040 ), 0.0060, -0.004 );
   f *= 1.0 - col; c *= 1.0 - ( f > 0.0 ? 0.36 : 0.16 ) * f * vec3( 1.0, 0.97, 0.90 ); hR -= 0.0032 * f; float sombre = 1.0 - step( 0.2, cFond.g ); c = mix( c, c * 1.55 + vec3( 0.0040, 0.0044, 0.0056 ), sombre * ( 1.0 - col ) ); c += sombre * vec3( 0.016, 0.0175, 0.021 ) * max( 0.0, - f ) + sombre * vec3( 0.011, 0.012, 0.0145 ) * smoothstep( 0.13, 0.02, abs( pX - 0.075 ) ) * smoothstep( 1.20, 1.36, pY ); }
 modele -= 0.10 * smoothstep( 0.075, 0.02, length( vec2( ( pX - 0.082 ) * 0.9, pY - 1.315 ) ) ) * ( 1.0 - dos ) * ( 1.0 - manche ); c *= ( 1.0 - modele * vec3( 1.0, 0.96, 0.88 ) ) * mix( 1.0, 0.93, step( 0.4, cFond.g ) );
@@ -366,7 +366,7 @@ function matiere(genre, code, U, { rugueux, tete = false, base = false, double =
     if (jeu && TIENT[genre]) s.fragmentShader = s.fragmentShader.replace('#include <opaque_fragment>', `{ vec3 pl = vec3( 0.30, 0.59, 0.11 ); float lm = dot( outgoingLight, pl ), ld = max( dot( diffuseColor.rgb, pl ), 0.001 ); outgoingLight = mix( outgoingLight, diffuseColor.rgb * lm / ld, ${TIENT[genre]} )${genre === 'peau' || genre === 'cheveux' ? '' : ' * ( 1.0 + 0.16 * smoothstep( 0.25, 0.60, ld ) ) * mix( vec3( 1.0 ), vec3( 1.10, 1.0, 0.78 ), uStade * smoothstep( 0.25, 0.03, ld ) )'}; }\n#include <opaque_fragment>`);
     if (genre === 'yeux') s.fragmentShader = s.fragmentShader.replace('#include <opaque_fragment>', '{ vec3 pl = vec3( 0.30, 0.59, 0.11 ); outgoingLight = mix( outgoingLight, diffuseColor.rgb * dot( outgoingLight, pl ) / max( dot( diffuseColor.rgb, pl ), 0.001 ), 0.85 ); }\n#include <opaque_fragment>');
   };
-  m.customProgramCacheKey = () => `bola-sculpte-v236:${genre}:${tete}:${base}:${visage ? 'v' : ''}${U.uVisage ? 'p' : ''}|${cle}`; return m;
+  m.customProgramCacheKey = () => `bola-sculpte-v237:${genre}:${tete}:${base}:${visage ? 'v' : ''}${U.uVisage ? 'p' : ''}|${cle}`; return m;
 }
 
 /** La distance au bord de l'encolure (m), positive sous le tissu : la même que dans les nuanceurs (LOGO, encolure). */
