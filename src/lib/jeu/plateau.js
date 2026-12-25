@@ -556,8 +556,18 @@ async function monter(renderer, gltf, Q, { base = "./", largeur = 1080, hauteur 
     if (vue) { renderer.setRenderTarget(null); renderer.render(scene, vue); return; }
     image.rendre(scene, camera, t);
   }
+  // (25/12) un corner, filmé de derrière le tireur (rendu/camera.js, CORNER_TELE) : des deux côtés qui touchent ce corner, le grillage et ses poteaux se
+  // dresseraient entre la caméra et le jeu ; à l'ouest, un pilier de marbre, derrière les boutons. sx, sz : ce corner, vu du plateau (les signes de x et de
+  // z) ; 0 : tout revient
+  const ouverts = [];
+  function ouvrirCoin(sx, sz) {
+    for (const o of ouverts.splice(0)) o.visible = true;
+    if (!sx) return;
+    const X = sx > 0 ? "E" : "O", Z = sz > 0 ? "S" : "N";
+    for (const n of ["grillage_" + X, "poteaux_" + X, "grillage_" + Z, "poteaux_" + Z, X === "O" && "st_marbre"]) { const o = n && noeuds[n]; if (o?.visible) { o.visible = false; ouverts.push(o); } }
+  }
   marque("pret");
-  return { scene, camera, renderer, image, emplacements, pelouse, capsules, envCube, points, plans, cadrer, rendre, majTemps, temps, DIM,
+  return { scene, camera, renderer, image, emplacements, pelouse, capsules, envCube, points, plans, cadrer, rendre, majTemps, temps, DIM, ouvrirCoin,
     lyres: lyresObj, flashs: flashsObj, infos,
     majOmbres() { renderer.shadowMap.needsUpdate = true; },
     majReflets() { cubeCam.update(renderer, scene); }, logos: { bola: logoBola, sfl: sigleSfl, symbole: logoSymbole } };

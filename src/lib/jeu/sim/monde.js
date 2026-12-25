@@ -52,13 +52,13 @@ import { creerEffectifs, poserJoueur, pasSouffle, souffler, entraineur, ordonner
 import { majPhases } from './phases.js';
 import { creerCorps, pasCorps, libre, lancerGeste, finirGeste, clamp, impactDe, duree, enrouler, racineA, versMonde, vitesseVoulue } from './corps.js';
 import { creerBalle, pasBalle, antiBlocage, poserBalle, imaginerBalle, avantChoc, apresChoc } from './ballon.js';
-import { adversaireProche, attendreControle, choisirPartenaire, enPrise, lacherPrise, laisserTomber, laisserVenir, oublierControles, retombe, pasPourLui, pasPrise, preparerPrises, pasConduite, pasControle, peutControler, demanderFrappe, pasDemande, chargerArret, conduitEncore, feindreTir, pasFrappe, porteur, vaJouer, pasAnticipation, estFrappe, gestePrise, prendreBalle, rouler, programmer, pasProgramme, marquerTouche, vitesseTouche, amortir, poserPied, noterVeut, annulerTouche, chasser, rencontre, donnerVif } from './gestes.js';
+import { adversaireProche, attendreControle, choisirPartenaire, dureeVol, enPrise, lacherPrise, laisserTomber, laisserVenir, oublierControles, retombe, pasPourLui, pasPrise, preparerPrises, pasConduite, pasControle, peutControler, demanderFrappe, pasDemande, chargerArret, conduitEncore, feindreTir, pasFrappe, porteur, vaJouer, pasAnticipation, estFrappe, gestePrise, prendreBalle, rouler, programmer, pasProgramme, marquerTouche, vitesseTouche, amortir, poserPied, noterVeut, annulerTouche, chasser, rencontre, donnerVif } from './gestes.js';
 import { pasCorpsACorps, desequilibrer, demeler, balleCorps, preparerContres } from './contacts.js';
 import { demanderTacle, pasTacle } from './tacles.js';
 import { pasContre, pasContres } from './contre.js';
 import { pasGardien, pasCorpsGardien, contactGardien, tenirBalle, donnerAuGardien } from './gardien.js';
 import { pasIA, intentionVide, conduire, aller, contourner, eviter, auDevant, jouerArret, presseurDe } from './ia.js';
-import { ouvrirArret, placerCorner, placerGardienCorner, placerTireur, viserArret } from './arrets.js';
+import { ouvrirArret, placeCorner, placerCorner, placerGardienCorner, placerTireur, placesCorner, viserArret } from './arrets.js';
 import { murEnPlace, murEnRoute, pasMur, placerAttaque, placerDefense, placerGardienMur } from './mur.js';
 import { PLAN, fermerCoupe, laisserVoir, ouvrirCoupe, pasCoupe, pasFilme } from './coupe.js';
 import { pasIADuel } from './duel.js';
@@ -235,14 +235,19 @@ function perceeIA(m, j) {
   if (veut && m.rng.elan.u() < 1.2 * PAS) percee(m, j);
 }
 
+/** Le joueur j en (x, z), d'un coup, debout, arrêté, tourné vers cap : au coup d'envoi, et au corner, pendant que l'image coupe. */
+function replacer(j, x, z, cap) {
+  j.v.x = 0; j.v.z = 0; j.mode = 'loco'; j.g = null; j.d = 0; j.recup = 0; j.plante = 0; j.decision = 0.3; j.essai = 0.6; j.percee = 0; j.elance = 0; j.lit = j.prisT = -9; j.reaction = null;
+  j.p.x = x; j.p.z = z; j.cap = cap;
+}
+
 /** Place les deux équipes pour un engagement ; l'équipe e engage. */
 export function engagement(m, e) {
   poserTerrain(m.terrain);
   for (const j of m.joueurs) {
-    j.v.x = 0; j.v.z = 0; j.mode = 'loco'; j.g = null; j.d = 0; j.recup = 0; j.plante = 0; j.decision = 0.3; j.essai = 0.6; j.percee = 0; j.perceeT = -9; j.elance = 0; j.lit = j.prisT = -9; j.reaction = null;
-    j.cap = sens(j.e) < 0 ? Math.PI : 0;
-    if (j.gardien) { j.p.x = 0; j.p.z = butDe(j.e) - Math.sign(butDe(j.e)) * 0.7; }
-    else { const [x, f] = placeEngagement(m, j); j.p.x = (x * TERRAIN.l) / 18; j.p.z = sens(j.e) * f * LB; }
+    const cap = sens(j.e) < 0 ? Math.PI : 0; j.perceeT = -9;
+    if (j.gardien) replacer(j, 0, butDe(j.e) - Math.sign(butDe(j.e)) * 0.7, cap);
+    else { const [x, f] = placeEngagement(m, j); replacer(j, (x * TERRAIN.l) / 18, sens(j.e) * f * LB, cap); }
   }
   const porteurE = m.joueurs.find((j) => j.e === e && j.role === 'A');
   porteurE.p.x = 0; porteurE.p.z = -sens(e) * 0.4;
@@ -850,7 +855,7 @@ function horsJeu(m) {
   let H;
   if (coteZ) {
     const s = Math.sign(p.z), def = butDe(0) * s > 0 ? 0 : 1;
-    if (eD === def) H = { genre: 'corner', e: 1 - def, x: (Math.sign(p.x) || 1) * (lx - JEU.arrets.rentre), z: s * (LB - JEU.arrets.rentre), t: 0.55 };
+    if (eD === def) H = { genre: 'corner', e: 1 - def, x: (Math.sign(p.x) || 1) * (lx - JEU.arrets.rentre), z: s * (LB - JEU.arrets.rentre), t: JEU.arrets.corner.sort };
     else H = { genre: 'sortieBut', e: def, x: 0, z: s * (LB - 1), t: b.tir ? 1.15 : 0.95 };
   } else {
     H = { genre: 'touche', e: 1 - eD, x: Math.sign(p.x) * (lx - 0.1), z: clamp(p.z, -LB + 1, LB - 1), t: 0.4 };
@@ -858,6 +863,7 @@ function horsJeu(m) {
   // une faute en attente d'avantage : le coup franc d'abord
   if (m.avantage) { coupFranc(m, m.avantage); return; }
   H.age = 0; H.rendue = false;
+  if (H.genre === 'corner') { H.tireur = quiJoue(m, H); placesCorner(m, H); } // (chacun va déjà vers sa place)
   m.hors = H; m.ecart = null;
   // (b.tir reste jusqu'à la remise en jeu : la frappe qui sort garde son vol)
   b.possesseur = null; b.recepteur = null;
@@ -960,16 +966,17 @@ function rendre(m, H, k) { donnerAuGardien(m, k); k.tenue = { cle: 'poitrine', x
 /**
  * Le temps mort après une sortie : la balle finit sa course ; puis la remise en jeu. (23/12) Avant, les dix joueurs se figeaient, puis
  * partaient tous en courant : maintenant chacun la suit des yeux, et regagne sa place en trottinant quand elle est au gardien ; un humain
- * mène le sien. Pendant un plan de coupe (sim/coupe.js), elle revient dans les gants hors de l'image. Un gardien au sol se relève d'abord.
+ * mène le sien. Pendant un plan de coupe (sim/coupe.js), elle revient dans les gants hors de l'image, ou au point de corner. Un gardien au
+ * sol se relève d'abord. (25/12) Au corner, ils partent vers leurs places ; ils y sont quand l'image coupe (installer).
  */
 function pasHors(m, entrees) {
-  const H = m.hors, b = m.balle, C = m.coupe;
+  const H = m.hors, b = m.balle, C = m.coupe, coin = H.genre === 'corner', des = coin ? 0.2 : 0.45;
   const k = H.genre === 'sortieBut' ? m.joueurs.find((j) => j.gardien && j.e === H.e && !j.absent) ?? null : null;
-  H.t = C && k ? C.a - m.t : H.t - PAS; H.age += PAS;
+  H.t = C ? C.a - m.t : H.t - PAS; H.age += PAS;
   if (k && C && !H.rendue && H.t < PLAN.rend && debout(k)) rendre(m, H, k);
   // (leurs places : celles de la relance, comme si elle était déjà dans ses gants)
-  const va = !!k && H.age > 0.45, v = 2.4 + 1.4 * clamp((H.age - 0.45) / 1.2, 0, 1), g = b.garde, x = b.p.x, y = b.p.y, z = b.p.z;
-  if (va) imaginerBalle(b, k.p.x, 1.1, k.p.z, k.i);
+  const va = (!!k || coin) && H.age > des, v = 2.4 + 1.4 * clamp((H.age - des) / 1.2, 0, 1), g = b.garde, x = b.p.x, y = b.p.y, z = b.p.z;
+  if (va && k) imaginerBalle(b, k.p.x, 1.1, k.p.z, k.i);
   for (const j of m.joueurs) {
     if (j.absent) continue;
     const it = intentionVide(j.int), src = m.humains[j.e] && m.controle[j.e] === j.i && !j.gardien ? entrees?.[j.e] : null;
@@ -978,7 +985,10 @@ function pasHors(m, entrees) {
     else if (j === k) { if (va) aller(j, it, 0, H.z, 1.5); }
     else if (src && (src.allure ?? 0) > 0.05) {
       copierIntention(j, src); it.action = null; it.vaBalle = it.tire = it.charge = it.contenir = it.protege = false; calmer(it, 4.4);
-    } else if (va && !j.gardien && !src) { pasIA(m, j); it.action = null; calmer(it, v); }
+    } else if (va && !j.gardien && !src) {
+      if (!coin) pasIA(m, j); else { if (j.i === H.tireur) aller(j, it, H.x, H.z, v); else placerCorner(m, H, j); eviter(m, j, it); }
+      it.action = null; calmer(it, v);
+    }
   }
   imaginerBalle(b, x, y, z, g);
   for (const j of m.joueurs) if (!j.absent) { laisserVoir(m, j); pasMort(m, j); }
@@ -992,24 +1002,59 @@ function pasHors(m, entrees) {
   remise(m, H);
 }
 
-/** Touche au pied ou corner : la balle posée sur la ligne, au joueur de champ debout le plus proche ; la suite est celle du coup franc. */
+/**
+ * Qui remet la balle en jeu. En touche, le joueur de champ debout le plus proche. (25/12) Au corner, celui qui passe le mieux, où qu'il soit : on ne le
+ * voit plus y aller (à égalité, le plus proche). Celui qui venait de tirer y courait, et manquait devant le but.
+ */
+function quiJoue(m, H) {
+  const coin = H.genre === 'corner', ok = (j) => !j.absent && !j.gardien && j.e === H.e;
+  let i = -1, bd = Infinity;
+  for (const pass of [(j) => ok(j) && (coin || (j.mode !== 'sol' && j.mode !== 'releve')), ok]) {
+    if (i >= 0) break;
+    for (const j of m.joueurs) if (pass(j)) { const d = hypot(j.p.x - H.x, j.p.z - H.z) + (coin ? 1e4 * Math.round(100 * j.k.passe) : 0); if (d < bd) { bd = d; i = j.i; } }
+  }
+  return i >= 0 ? i : (m.joueurs.find((j) => j.e === H.e && !j.absent)?.i ?? 0);
+}
+
+/** Touche au pied ou corner : la balle posée sur la ligne, à celui qui la joue ; la suite est celle du coup franc. */
 function remise(m, H) {
   m.avantage = null;
-  const b = m.balle;
-  const debout = (j) => !j.absent && !j.gardien && j.e === H.e && j.mode !== 'sol' && j.mode !== 'releve' && m.coupe?.j !== j.i;
-  let tireur = null, bd = Infinity;
-  for (const pass of [debout, (j) => !j.absent && !j.gardien && j.e === H.e]) {
-    if (tireur) break;
-    for (const j of m.joueurs) if (pass(j)) { const d = hypot(j.p.x - H.x, j.p.z - H.z); if (d < bd) { bd = d; tireur = j; } }
-  }
-  if (!tireur) tireur = m.joueurs.find((j) => j.e === H.e && !j.absent);
+  const b = m.balle, coin = H.genre === 'corner', i = coin && !m.joueurs[H.tireur].absent ? H.tireur : quiJoue(m, H);
   for (const j of m.joueurs) { j.demande = null; j.file = j.apres = null; if (j.tireCible != null) { j.tireCible = null; j.tireT = 0; } }
-  if (m.coupe?.j === tireur.i) fermerCoupe(m);
   poserBalle(b, H.x, H.z);
-  b.garde = null; b.tir = null; b.recepteur = null; b.possesseur = tireur.i; b.dernier = tireur.i; b.dernierT = m.t;
-  arreter(m, { genre: H.genre, x: H.x, z: H.z, e: H.e, tireur: tireur.i, file: H.file });
-  if (H.genre === 'corner') m.stats.corners++; else m.stats.touches++;
-  m.ev(H.genre, { e: H.e, j: tireur.i, x: H.x, z: H.z });
+  b.garde = null; b.tir = null; b.recepteur = null; b.possesseur = i; b.dernier = i; b.dernierT = m.t;
+  // (un appui d'avant la coupe ne visait pas ce corner : il l'aurait joué tout seul)
+  arreter(m, { genre: H.genre, x: H.x, z: H.z, e: H.e, tireur: i, file: coin ? null : H.file });
+  if (coin) { installer(m, m.arret); m.stats.corners++; } else m.stats.touches++;
+  m.ev(H.genre, { e: H.e, j: i, x: H.x, z: H.z });
+}
+
+const PL = { x: 0, z: 0 }, ESPACE = 0.72; // (m, d'un corps à l'autre, au moins)
+/**
+ * (25/12, à côté de FC Mobile : l'image coupe, et les dix sont déjà en place) Au corner, chacun à sa place d'un coup, face à la balle : hors de l'image, comme
+ * au coup d'envoi (rendu : une coupe, match.js). Avant, le tireur traversait le terrain et les autres marchaient vers la surface : 4,2 s
+ * d'attente une fois sur deux, 5 et plus une fois sur vingt.
+ */
+function installer(m, A) {
+  // (les défenseurs après ceux qu'ils prennent, et son gardien d'abord : il ne bouge pas de son but)
+  const la = [];
+  for (const passe of [0, 1, 2]) for (const j of m.joueurs) {
+    if (j.absent || (j.e === A.e ? 0 : j.gardien ? 1 : 2) !== passe || !placeCorner(m, A, j, PL)) continue;
+    const T = j.i === A.tireur;
+    if (!T) degager(PL, la);
+    replacer(j, PL.x, PL.z, T ? atan2(A.ux, A.uz) : atan2(A.x - PL.x, A.z - PL.z)); la.push(j);
+  }
+}
+
+/** Deux défenseurs qui prennent des attaquants voisins avaient la même place, une fois sur vingt : le second s'écarte de ceux qui y sont déjà. */
+function degager(P, la) {
+  for (let n = 0; n < 6; n++) {
+    let q = null, d = ESPACE;
+    for (const o of la) { const l = hypot(P.x - o.p.x, P.z - o.p.z); if (l < d) { d = l; q = o; } }
+    if (!q) return;
+    const ux = d > 0.01 ? (P.x - q.p.x) / d : 1, uz = d > 0.01 ? (P.z - q.p.z) / d : 0;
+    P.x = q.p.x + ux * (ESPACE + 0.01); P.z = q.p.z + uz * (ESPACE + 0.01);
+  }
 }
 
 /** La balle est posée (corner, touche, coup franc) : chacun sa place (sim/arrets.js) ; le tireur est à l'humain de son équipe. */
@@ -1036,7 +1081,6 @@ function pasArret(m, entrees) {
   const autre = 1 - A.e, tenu = m.humains[autre] && m.controle[autre] != null ? m.joueurs[m.controle[autre]] : null, srcA = tenu && !tenu.gardien ? entrees?.[autre] : null;
   for (const j of m.joueurs) {
     if (j.absent) continue;
-    if (m.coupe?.j === j.i) { pasFilme(m, j); continue; }
     if (j === T) { pasTireur(m, A, T, src); continue; }
     const it = intentionVide(j.int);
     it.regard = b.p; it.souple = true;
@@ -1077,7 +1121,6 @@ function pasArret(m, entrees) {
   }
   for (const j of m.joueurs) {
     if (j.absent) continue;
-    laisserVoir(m, j);
     if (j.gardien && pasCorpsGardien(j, PAS, m)) { borner(j); continue; }
     pasCorps(j, PAS, false);
   }
@@ -1086,14 +1129,14 @@ function pasArret(m, entrees) {
   pasCorpsACorps(m, PAS);
   for (const j of m.joueurs) if (!j.absent) borner(j);
   // (l'horloge attend l'humain qui choisit : personne ne gagne de temps en traînant)
-  if (!(A.pret != null && m.humains[A.e]) && !m.coupe) m.reste -= PAS;
+  if (!(A.pret != null && m.humains[A.e])) m.reste -= PAS;
   if (b.v.x || b.v.y || b.v.z) { // elle est partie : le jeu reprend
     if (A.genre !== 'touche') m.derniere = m.t + 3;
     if (A.places) { m.coin = A; A.fin = m.t + 1.6; } // (pendant le vol du centre, chacun reste sur le sien)
     m.arret = null; m.ecart = null;
     return;
   }
-  if (A.pret != null || m.coupe) return;
+  if (A.pret != null) return;
   // (prêt : le tireur à sa place, et les adversaires debout à 3 m, à 0,3 m près)
   const loin = m.joueurs.every((o) => o.absent || o.gardien || o.e === A.e || o.mode === 'sol' || o.mode === 'releve' || hypot(o.p.x - A.x, o.p.z - A.z) >= dist - 0.3);
   // (correctifs #26 : passé 4,5 s, la reprise attend encore que les adversaires soient à 2,4 m au moins, 6 s au plus ;
@@ -1111,16 +1154,19 @@ function pasTireur(m, A, T, src) {
   T.aide = src ? m.aides[A.e] : 0;
   const it = T.int;
   if (T.g?.type === 'frappe') { intentionVide(it); return; }
-  if (src) { copierIntention(T, src); it.action = null; if (!T.demande && !A.spec?.lache) viserArret(A, it.dx, it.dz, it.allure); } else intentionVide(it);
+  if (src) { copierIntention(T, src); it.action = null; if (!T.demande && !A.spec?.lache && !A.lance) viserArret(A, it.dx, it.dz, it.allure); } else intentionVide(it);
   if (A.file?.type === 'feinteFrappe') { A.file = A.spec = null; T.vise = null; }
   if (A.file) { A.spec = { ...A.file, humain: true, uneDeux: undefined }; A.file = null; }
-  if (!T.demande && A.spec && libre(T)) {
+  if (A.lance) {
+    // (25/12) au corner, il lève le bras, ses partenaires partent ; puis il s'élance
+    if (m.t - A.part >= JEU.arrets.corner.signe && libre(T)) { T.demande = { spec: A.lance, t0: m.t }; A.lance = null; }
+  } else if (!T.demande && A.spec && libre(T)) {
     const S = A.spec;
     chargerArret(m, T, S, A);
     // (24/12) une passe : à celui qu'il a vu désigné en appuyant, même si un autre se démarque pendant l'élan
-    if (!S.tenu && A.pret != null) { S.cible ??= S._qui ?? undefined; elancer(m, A); T.demande = { spec: S, t0: m.t }; A.spec = null; }
+    if (!S.tenu && A.pret != null) { S.cible ??= S._qui ?? undefined; elancer(m, A, S); A.spec = null; }
   } else if (!T.demande && A.pret != null && libre(T) && m.t - A.pret > (src || m.humains[A.e] ? JEU.arrets.patience : A.regarde)) {
-    if (jouerArret(m, T, A)) { elancer(m, A); T.demande = { spec: it.action, t0: m.t }; }
+    if (jouerArret(m, T, A)) elancer(m, A, it.action);
     it.action = null;
   }
   // (il se place, ou il s'élance)
@@ -1129,8 +1175,16 @@ function pasTireur(m, A, T, src) {
   // (sa demande tient jusqu'à la frappe : la balle l'attend)
   if (T.demande) { T.demande.t0 = Math.max(T.demande.t0, m.t - 1); pasDemande(m, T); } else contourner(m, T, it);
 }
-/** Le tireur prend son élan : le jeu reprend. */
-function elancer(m, A) { if (A.part == null) m.ev('reprise', { e: A.e, j: A.tireur, genre: A.genre }); A.part = m.t; }
+/** Le tireur prend son élan (S : ce qu'il va jouer) : le jeu reprend. (25/12) Au corner, d'abord un signe, et l'heure où elle sera à la place de chacun. */
+function elancer(m, A, S) {
+  if (A.part == null) m.ev('reprise', { e: A.e, j: A.tireur, genre: A.genre });
+  A.part = m.t;
+  if (!A.places) { m.joueurs[A.tireur].demande = { spec: S, t0: m.t }; return; }
+  A.lance = S;
+  for (const j of m.joueurs) { const Q = j.e === A.e ? A.places[j.i] : null; if (Q) Q.quand = m.t + JEU.arrets.corner.signe + ELAN_COIN + dureeVol(S, hypot(Q.x - A.x, Q.z - A.z)); }
+}
+/** Du début de sa course au contact (s), au corner. */
+const ELAN_COIN = 0.3;
 
 /**
  * Où reculer pour être à dist de la balle (bx, bz) : dans l'axe balle → joueur, ou, si un panneau est derrière lui ou

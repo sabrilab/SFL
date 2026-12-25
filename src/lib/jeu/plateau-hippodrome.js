@@ -591,14 +591,20 @@ export async function creerHippodrome(renderer, options = {}) {
   // une bordure de béton
   const BX = DIM.TL / 2, BZ = DIM.Tl / 2, H = BARRIERE_H;
   const efface = { value: new THREE.Vector2(0, 0) }; // (où, le long de la barrière de la caméra ; à quel point, de 0 à 1)
+  let ouvrirCoin;
   {
+    // (25/12) un côté après l'autre dans la même géométrie : montrer(a, b) ne dessine que les côtés a à b - 1
     const poser = (coins, blanc, beton, treillis, nom, ordre) => {
       // (la lisse et les poteaux juste derrière la ligne de la simulation : la balle rebondit sur leur face)
-      const C = grille(coins.map((q) => [q[0] + Math.sign(q[0]) * 0.06, q[1] + Math.sign(q[1]) * 0.06]), H);
-      for (const [geos, mat, n] of [[C.fer, blanc, nom], [C.beton, beton, nom + "_bordure"]]) { const o = posee(fondre(geos), mat, n, city, true); if (o) { o.castShadow = true; o.renderOrder = ordre; } }
-      posee(fondre(C.treillis), treillis, nom + "_treillis", city, false).renderOrder = ordre + 2;
+      const P = coins.map((q) => [q[0] + Math.sign(q[0]) * 0.06, q[1] + Math.sign(q[1]) * 0.06]), cotes = P.slice(1).map((q, k) => grille([P[k], q], H)), pieces = [];
+      for (const [quoi, mat, n] of [["fer", blanc, nom], ["beton", beton, nom + "_bordure"], ["treillis", treillis, nom + "_treillis"]]) {
+        const bornes = [0]; for (const C of cotes) bornes.push(bornes.at(-1) + C[quoi].reduce((s, g) => s + (g.index ?? g.attributes.position).count, 0));
+        const o = posee(fondre(cotes.flatMap((C) => C[quoi])), mat, n, city, quoi !== "treillis"); o.castShadow = quoi !== "treillis"; o.renderOrder = ordre + (quoi === "treillis" ? 2 : 0);
+        pieces.push([o, bornes]);
+      }
+      return (a, b) => { for (const [o, B] of pieces) { o.visible = b > a; o.geometry.setDrawRange(B[a], B[b] - B[a]); } };
     };
-    poser([[BX, -BZ], [BX, BZ], [-BX, BZ], [-BX, -BZ]], matBlanc, matBeton, matTreillis, "barriere", 0);
+    const loin = poser([[BX, -BZ], [BX, BZ], [-BX, BZ], [-BX, -BZ]], matBlanc, matBeton, matTreillis, "barriere", 0);
     // (23/12) le côté de la caméra à part : il cachait le ballon et les pieds dès qu'on jouait le long de la touche ou au corner.
     // Autour du ballon, il devient presque transparent (effacer, appelé à chaque image par match.js) ; ailleurs, il reste blanc
     const effacable = (mat, cle) => {
@@ -610,15 +616,22 @@ export async function creerHippodrome(renderer, options = {}) {
       };
       m.customProgramCacheKey = () => "barriere-pres-" + cle; return m;
     };
-    poser([[-BX, -BZ], [BX, -BZ]], effacable(matBlanc, "blanc"), effacable(matBeton, "beton"), effacable(matTreillis, "treillis"), "barriere_pres", 3);
+    const pres = poser([[-BX, -BZ], [BX, -BZ]], effacable(matBlanc, "blanc"), effacable(matBeton, "beton"), effacable(matTreillis, "treillis"), "barriere_pres", 3);
     // les bâches de la SFL et de BOLA, attachées sur la barrière d'en face (vues par la caméra de la télé) et aux bouts
     const tBola = texDe(peindreBache(logoBola)), tSfl = texDe(peindreBache(sigleSfl));
     for (const t of [tBola, tSfl]) { t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; }
-    const bache = (t, x, z, ry) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(3, 0.75), new THREE.MeshLambertMaterial({ map: t, side: THREE.DoubleSide }));
-      m.position.set(x, 0.55, z); m.rotation.y = ry; m.name = "bache"; m.receiveShadow = !!Q.ombres; m.castShadow = true; city.add(m); };
+    const baches = [], bache = (t, x, z, ry) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(3, 0.75), new THREE.MeshLambertMaterial({ map: t, side: THREE.DoubleSide }));
+      m.position.set(x, 0.55, z); m.rotation.y = ry; m.name = "bache"; m.receiveShadow = !!Q.ombres; m.castShadow = true; city.add(m); baches.push(m); };
     // (côté terrain, devant le treillis : derrière, il hachait les logos)
     bache(tBola, -8.75, BZ - 0.005, Math.PI); bache(tSfl, -3.75, BZ - 0.005, Math.PI); bache(tBola, 3.75, BZ - 0.005, Math.PI); bache(tSfl, 8.75, BZ - 0.005, Math.PI);
     bache(tBola, -BX + 0.005, 6.25, Math.PI / 2); bache(tSfl, BX - 0.005, -6.25, -Math.PI / 2);
+    // (25/12) un corner, filmé de derrière le tireur (rendu/camera.js, CORNER_TELE) : les deux côtés de la barrière qui touchent ce corner, et leurs
+    // bâches, seraient entre la caméra et le jeu. sx, sz : ce corner, vu du plateau (les signes de x et de z) ; 0 : tout revient
+    ouvrirCoin = (sx, sz) => {
+      pres(0, sx && sz < 0 ? 0 : 1);
+      if (!sx) loin(0, 3); else if (sz < 0) loin(sx > 0 ? 1 : 0, sx > 0 ? 3 : 2); else loin(sx > 0 ? 2 : 0, sx > 0 ? 3 : 1);
+      for (const o of baches) { const { x, z } = o.position, fond = Math.abs(x) > BX - 1; o.visible = !sx || (fond ? x * sx < 0 : z * sz < 0); }
+    };
   }
   // les buts de foot à cinq : les tubes blancs du cadre du filet (le filet lui-même est celui du jeu, rendu/effets.js)
   {
@@ -704,7 +717,7 @@ export async function creerHippodrome(renderer, options = {}) {
   return {
     scene, camera, renderer, image, emplacements: {}, envCube: { value: null }, points: { rond: new THREE.Vector3() }, plans: {},
     cadrer() {}, rendre, majTemps, temps, DIM, lyres: null, flashs: null, infos: { terrain: "hippodrome" }, arrivee,
-    effacer(x, force) { efface.value.set(x, force); },
+    effacer(x, force) { efface.value.set(x, force); }, ouvrirCoin,
     pelouse, capsules, majOmbres() { renderer.shadowMap.needsUpdate = Q.ombres; }, majReflets() {}, logos: { bola: logoBola, sfl: sigleSfl, symbole: logoSymbole },
   };
 }

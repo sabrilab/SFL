@@ -10,11 +10,13 @@
 //   2. prêt (A.pret) : le stick ne fait plus courir le tireur, il tourne autour de la balle et montre où elle partira (viserArret), jamais
 //      vers dehors. La passe, le centre ou la frappe part de là, avec son élan ; un humain a le temps de choisir (JEU.arrets.patience), et
 //      l'horloge du match attend avec lui : personne ne gagne de temps en traînant ;
+//      (25/12, à côté de FC Mobile : quatre à cinq secondes à les regarder marcher) au corner, l'image coupe, et chacun est à sa place d'un coup
+//      (monde.js, installer). On le voit de derrière le tireur (vueCorner) : le stick montre l'un des trois qu'on y voit, de gauche à droite ;
 //   3. il prend son élan (A.part) : ses partenaires attaquent leur place, la balle est mise là (A.places, lu par gestes.js viser) ; au contact,
 //      le jeu reprend.
 //
 // A (m.arret) : { genre, e, x, z, tireur, t (la pause qui reste), age, ux, uz (où il vise), c (1 : il se tient à gauche de sa ligne, pour la
-// jouer du droit ; -1 : à droite, du gauche), r (à combien d'elle), place (il y est), choisi (le stick a visé), axe, vers, visee (devant un mur : le cap du but, ce que montre le stick, et où il vise la ligne de but, en x ; va, sa vitesse ; lache, le stick a été lâché depuis le sifflet), pret (l'heure, ou null), part (l'heure de son élan, ou null), places (par joueur), file, spec }.
+// jouer du droit ; -1 : à droite, du gauche), r (à combien d'elle), place (il y est), choisi (le stick a visé), axe, vers, visee (devant un mur : le cap du but, ce que montre le stick, et où il vise la ligne de but, en x ; va, sa vitesse ; lache, le stick a été lâché depuis le sifflet), pret (l'heure, ou null), part (l'heure de son élan, ou null), places (par joueur), rang, qui (au corner : ses partenaires de gauche à droite dans l'image, et celui que le stick a montré), vue (d'où on le voit), file, spec }.
 //
 // Pur : ni three, ni DOM ; les maths de maths.js (le jeu en ligne).
 import { BUT_DL, BX, BZ, JEU, LB, PAS, TERRAIN, butDe, sens } from './constantes.js';
@@ -25,8 +27,8 @@ import { atan2, cos, hypot, sin } from './maths.js';
 import { MUR, ouvrirMur, vueTireur } from './mur.js';
 
 const reglage = (A) => JEU.arrets[A.genre] ?? JEU.arrets.coupFranc;
-/** Le tireur se tient un peu de côté (rad) : personne ne frappe une balle posée bien dans son axe. */
-const DECALE = 0.32;
+/** Le tireur se tient un peu de côté (rad) : personne ne frappe une balle posée bien dans son axe. Au corner, bien plus : la barrière est juste derrière. */
+const DECALE = 0.32, DECALE_COIN = 0.95;
 /** Des panneaux, il garde cette distance (m) : son corps, et un pied derrière lui. */
 const MARGE = 0.42;
 /**
@@ -52,14 +54,13 @@ export function ouvrirArret(m, A) {
   if (A.genre === 'corner') versTerrain(A, -A.x, zb - 4.5 * s - A.z);
   else if (A.genre === 'touche') versTerrain(A, -Math.sign(A.x), 0.55 * s);
   else versTerrain(A, -A.x, zb - A.z);
-  // (au corner, du côté de la ligne de but : il l'enroule vers le but, du gauche à droite, du droit à gauche ; et on voit la balle à côté de lui)
-  if (A.genre === 'corner') A.c = A.x * s > 0 ? 1 : -1;
+  // (au corner, du côté du terrain : de la ligne de but, il cachait la balle à la caméra, derrière lui)
+  if (A.genre === 'corner') A.c = A.x * s > 0 ? -1 : 1;
   A.regarde = m.rng.collectif.entre(G.regarde[0], G.regarde[1]);
-  A.places = A.genre === 'corner' ? {} : null;
-  if (A.places) placesCorner(m, A);
+  A.places = null; A.vue = null; A.rang = null; A.qui = null;
+  if (A.genre === 'corner') { placesCorner(m, A); A.vue = vueCorner(A.x, A.z, zb); ranger(m, A); A.qui = plusLibre(m, A); }
   placeTireur(A);
   ouvrirMur(m, A); // (24/12) au coup franc et à la touche : le mur, et qui prend qui
-  A.vue = null;
   if (m.mur) { // (sans rien viser : la lucarne que le mur cache ; tout près du but, l'autre côté)
     A.axe = atan2(A.ux, A.uz); A.visee = (m.mur.D < MUR.pres ? -1 : 1) * m.mur.cote * VISEUR.bord; placeTireur(A);
     A.vue = vueTireur(A.x, A.z, zb, -A.c, { ...VISEUR.vue, axe: A.axe, h: MUR.vue.h });
@@ -74,6 +75,7 @@ export function ouvrirArret(m, A) {
  */
 export function viserArret(A, dx, dz, allure) {
   const pousse = allure > VISEUR.mort && (dx || dz);
+  if (A.rang) { montrer(A, dx, dz, pousse, allure); return; }
   if (A.axe == null) { if (pousse && allure > 0.3) { A.choisi = true; versTerrain(A, dx, dz); (A.montre ??= { x: 0, z: 0 }).x = A.ux; A.montre.z = A.uz; } return; }
   if (!pousse) { A.lache = true; A.va = 0; return; }
   if (!A.lache && A.pret == null) return;
@@ -85,10 +87,58 @@ export function viserArret(A, dx, dz, allure) {
   A.ux = sin(a); A.uz = cos(a);
 }
 
+/**
+ * (25/12) Le corner se voit de derrière le tireur, comme dans FC Mobile : la balle devant, toute la surface, le but au bout. De la tribune, les huit
+ * joueurs devant le but se cachaient les uns les autres. d : de la caméra à la balle, à plat (m) ; tourne : autour d'elle, depuis la ligne de but, vers
+ * dehors (rad) ; regarde : son axe, depuis la ligne de but, vers le terrain (rad) ; h : sa hauteur (m). Ici, et non dans la vue (rendu/camera.js) :
+ * celui que le stick montre est celui qu'on voit de ce côté de l'image.
+ */
+export const COIN_VU = { d: 6.5, tourne: 0.628, regarde: 0.471, h: 4.2 };
+/** D'où on voit le corner posé en (bx, bz), la ligne de but en zb : x, z, et axe, le cap de la caméra. */
+export function vueCorner(bx, bz, zb, K = {}) {
+  const V = COIN_VU, c = Math.sign(bx) || 1, v = Math.sign(zb) || 1;
+  K.x = bx + c * V.d * cos(V.tourne); K.z = bz + v * V.d * sin(V.tourne); K.axe = atan2(-c * cos(V.regarde), -v * sin(V.regarde)); K.h = V.h;
+  return K;
+}
+/** Ses partenaires, de gauche à droite dans l'image, là où ils attendent. */
+function ranger(m, A) {
+  const V = A.vue, cap = (i) => enrouler(atan2(A.places[i].ax - V.x, A.places[i].az - V.z) - V.axe);
+  A.rang = m.joueurs.filter((j) => j.e === A.e && A.places[j.i]).map((j) => j.i).sort((a, b) => cap(b) - cap(a));
+}
+/**
+ * (25/12) Celui à qui elle ira si personne n'en montre un autre, la flèche dessus dès que l'image coupe : celui que son défenseur tient de plus loin, ou
+ * presque (pas toujours le même). L'IA choisit de la même façon.
+ */
+export function plusLibre(m, A) {
+  let i = null, bv = -Infinity;
+  for (const q of m.joueurs) {
+    const Q = q.e === A.e ? A.places[q.i] : null; if (!Q) continue;
+    let libreO = 2; for (const d of m.joueurs) if (A.places[d.i]?.sur === q.i) libreO = A.places[d.i].ecart;
+    const v = libreO - 0.1 * Q.n + m.rng.collectif.entre(0, 0.5);
+    if (v > bv) { bv = v; i = q.i; }
+  }
+  return i;
+}
+/** Ce que le stick couvre d'un partenaire (rad) ; il le garde encore tant au-delà. */
+const PART = 1.05, TIENT = 0.12;
+/**
+ * (25/12, « on dirait juste qu'il la passe un peu dans la direction ») Au corner, le stick montre un homme, pas un cap : vus de la balle, ils sont tous
+ * les trois dans quinze degrés. À gauche, en avant, à droite : celui qu'on voit là, et il reste choisi quand on lâche. Comme devant un mur, un stick
+ * tenu depuis avant que l'image coupe ne compte qu'une fois lâché, ou le tireur prêt.
+ */
+function montrer(A, dx, dz, pousse, allure) {
+  if (!pousse) { A.lache = true; return; }
+  const n = A.rang.length; if (!n || allure <= 0.3 || (!A.lache && A.pret == null)) return;
+  const r = clamp((n - 1) / 2 - enrouler(atan2(dx, dz) - A.vue.axe) / PART, 0, n - 1), k = A.rang.indexOf(A.qui);
+  if (k < 0 || Math.abs(r - k) > 0.5 + TIENT / PART) A.qui = A.rang[Math.round(r)];
+  const Q = A.places[A.qui];
+  A.choisi = true; versTerrain(A, Q.x - A.x, Q.z - A.z); (A.montre ??= { x: 0, z: 0 }).x = A.ux; A.montre.z = A.uz;
+}
+
 const P = { x: 0, z: 0 };
 /** Derrière la balle, à r m d'elle, à gauche (c = 1) ou à droite de sa ligne ; contre un panneau, il s'en rapproche. */
 function cote(A, c, r) {
-  const q = A.axe == null ? DECALE : MUR.decale, dx = -A.ux * cos(q) + A.uz * sin(q) * c, dz = -A.uz * cos(q) - A.ux * sin(q) * c, lx = BX - MARGE, lz = BZ - MARGE;
+  const q = A.axe != null ? MUR.decale : A.genre === 'corner' ? DECALE_COIN : DECALE, dx = -A.ux * cos(q) + A.uz * sin(q) * c, dz = -A.uz * cos(q) - A.ux * sin(q) * c, lx = BX - MARGE, lz = BZ - MARGE;
   if (Math.abs(dx) > 1e-6) r = Math.min(r, (Math.sign(dx) * lx - A.x) / dx);
   if (Math.abs(dz) > 1e-6) r = Math.min(r, (Math.sign(dz) * lz - A.z) / dz);
   P.x = A.x + dx * r; P.z = A.z + dz * r;
@@ -122,15 +172,27 @@ export function placerTireur(m, A, T) {
 
 /**
  * Les places du corner, du côté de la balle (x) et devant la ligne de but (d), en m : celles qu'attaquent les partenaires du tireur, et
- * d'où ils partent (recule : plus loin du but ; cote : de côté).
+ * d'où ils partent (ax, ad).
+ * (25/12 : le premier et le second partaient du même endroit, à un mètre l'un de l'autre ; de derrière le tireur, on n'en voyait qu'un. Et ils couraient
+ * droit au but, où leur défenseur les attendait déjà. Ils partent maintenant de côté, comme on se démarque : l'un passe devant le sien, l'autre s'en va
+ * dans son dos, le troisième vient la chercher)
  */
 const COIN = [
-  { x: 1.25, d: 2.4, recule: 2.1, cote: -0.9 }, // le premier poteau
-  { x: -2.0, d: 3.0, recule: 1.7, cote: 0.9 },  // le second
-  { x: 0.1, d: 6.4, recule: 1.0, cote: -0.6 },  // l'entrée de la surface : la balle en retrait, et le premier à revenir
+  { x: 2.4, d: 3.2, ax: 1.5, ad: 5.5 },    // le premier poteau : il passe devant son défenseur, côté balle
+  { x: -3.0, d: 4.2, ax: -0.8, ad: 5.2 },  // le second : il s'en va dans son dos, la balle passe par-dessus
+  { x: 2.4, d: 7.0, ax: 0.6, ad: 8.8 },    // l'entrée de la surface : il vient la chercher en retrait, et c'est le premier à revenir
 ];
-/** Devant le premier poteau, celui qui n'a personne à prendre. */
-const POTEAU = { x: 1.95, d: 0.9 };
+/** Au premier poteau, un pas devant la ligne, celui qui n'a personne à prendre : contre elle, il cachait son gardien à la caméra (rendu/camera.js, CORNER_TELE). */
+const POTEAU = { x: 1.65, d: 1.15 };
+/**
+ * (25/12) Aucun ne tient le sien pareil : ecart (m) où il se tient de lui, du plus près au plus loin ; tourne (rad, au plus) : à côté de la ligne entre lui et
+ * le but, du côté qu'il ne faut pas ; retard (s) à le suivre quand il part, et avance (s) : il le devance de tant. On voit donc lequel est libre. Avant,
+ * ils partaient avec eux, un pas devant : un défenseur la prenait neuf fois sur dix. suit : il a les yeux sur son homme, et ne va à la balle que quand
+ * elle est à tant de lui (s, ia.js auCoin) ; pres : celui qui n'a pas à la jouer n'y va que si elle tombe à tant (m).
+ */
+export const TIENT_LE_SIEN = { ecart: [0.65, 1.55], retard: [0, 0.3], avance: 0.28, tourne: 0.8, suit: 0.62, pres: 1.3 };
+/** Son appel : à cette allure (m/s), lancé en tant (s) ; il part pour être à sa place tant avant elle (s). Avant de partir, un pas à l'opposé (m). */
+const APPEL = { v: 5.6, lance: 0.32, avant: 0.12, feinte: 0.45 };
 
 /** Qui prend quoi (qui : des joueurs ; ou : des points), le moins de chemin en tout ; au plus quatre et quatre. */
 function partager(qui, ou) {
@@ -153,14 +215,23 @@ function partager(qui, ou) {
 }
 
 /** Au corner, une fois : quel partenaire attaque quelle place, quel défenseur prend qui. */
-function placesCorner(m, A) {
+export function placesCorner(m, A) {
   const zb = butDe(1 - A.e), s = sens(A.e), c = Math.sign(A.x) || 1, ok = (j) => !j.absent && !j.gardien;
+  A.places = {};
   const eux = m.joueurs.filter((j) => ok(j) && j.e === A.e && j.i !== A.tireur), nous = m.joueurs.filter((j) => ok(j) && j.e !== A.e);
-  const buts = COIN.slice(0, eux.length).map((q) => ({ x: q.x * c, z: zb - q.d * s, ax: (q.x + q.cote) * c, az: zb - (q.d + q.recule) * s }));
+  const buts = COIN.slice(0, eux.length).map((q) => ({ x: q.x * c, z: zb - q.d * s, ax: q.ax * c, az: zb - q.ad * s }));
   partager(eux, buts).forEach((k, i) => { if (k >= 0) A.places[eux[i].i] = { ...buts[k], n: k }; });
   const prises = eux.filter((j) => A.places[j.i]).map((j) => ({ x: A.places[j.i].ax, z: A.places[j.i].az, sur: j.i }));
   prises.push({ x: POTEAU.x * c, z: zb - POTEAU.d * s, sur: null });
-  partager(nous, prises).forEach((k, i) => { if (k >= 0) A.places[nous[i].i] = prises[k]; });
+  const M = TIENT_LE_SIEN, R = m.rng.collectif;
+  partager(nous, prises).forEach((k, i) => {
+    if (k < 0) return;
+    const Q = (A.places[nous[i].i] = prises[k]), u = R.u(); Q.mx = null;
+    Q.ecart = M.ecart[0] + (M.ecart[1] - M.ecart[0]) * u * u; Q.retard = (M.retard[0] + (M.retard[1] - M.retard[0]) * u) * nous[i].k.lecture;
+    // (de quel côté l'autre va partir : mal placé, il lui laisse ce côté-là)
+    const W = Q.sur != null ? A.places[Q.sur] : null, ux = W ? W.x - W.ax : 0, uz = W ? W.z - W.az : 0, gx = W ? -W.ax * 0.6 : 0, gz = W ? zb - W.az : 1;
+    Q.tourne = -M.tourne * u * Math.sign(gz * ux - gx * uz);
+  });
 }
 
 /**
@@ -172,22 +243,46 @@ export function placerCorner(m, A, j) {
   if (!Q) return false;
   it.regard = m.balle.p;
   if (j.e === A.e) {
-    // il attend plus loin, un pas d'un côté, un pas de l'autre ; quand le tireur s'élance, il attaque sa place
-    if (A.part != null) { aller(j, it, Q.x, Q.z, 5.6); return true; }
-    const b = A.pret != null ? 0.55 * sin(2.6 * A.age + 2.1 * Q.n) : 0;
-    aller(j, it, Q.ax + b * 0.8, Q.az + b * 0.5, A.pret != null ? 2.4 : 5.6);
+    // il attend plus loin, un pas d'un côté, un pas de l'autre ; quand le tireur lève le bras, un pas à l'opposé, puis il attaque sa place, à l'heure où il
+    // faut partir pour y être avec elle (Q.quand). Il partait quand la jambe partait : un centre sur deux arrivait avant lui
+    if (A.part != null) {
+      const l = hypot(Q.x - j.p.x, Q.z - j.p.z);
+      if (Q.quand == null || Q.quand - m.t < l / APPEL.v + APPEL.lance + APPEL.avant) { aller(j, it, Q.x, Q.z, APPEL.v); return true; }
+      const k = APPEL.feinte / (hypot(Q.ax - Q.x, Q.az - Q.z) || 1);
+      aller(j, it, Q.ax + (Q.ax - Q.x) * k, Q.az + (Q.az - Q.z) * k, 2.4); it.contenir = true;
+      return true;
+    }
+    const b = A.rang ? balance(A, Q) : 0; // (la balle pas encore posée : il y va)
+    aller(j, it, Q.ax + b * 0.8, Q.az + b * 0.5, A.rang ? 2.4 : 5.6);
     it.contenir = hypot(Q.ax - j.p.x, Q.az - j.p.z) < 1.4 && hypot(j.v.x, j.v.z) < 3; // (23/12 : ces petits pas-là, face à la balle)
     return true;
   }
   if (Q.sur == null) { aller(j, it, Q.x, Q.z, 5.2); it.contenir = hypot(Q.x - j.p.x, Q.z - j.p.z) < 1.5; return true; }
   const o = m.joueurs[Q.sur];
-  marquer(j, o, A.x, A.z, P);
+  marquer(j, o, A.x, A.z, P, Q.ecart, TIENT_LE_SIEN.avance, Q.tourne);
+  // (25/12) il le suit avec un temps de retard, le sien
+  if (A.part != null) { if (Q.mx == null) { Q.mx = P.x; Q.mz = P.z; } const k = PAS / (PAS + Q.retard); Q.mx += (P.x - Q.mx) * k; Q.mz += (P.z - Q.mz) * k; P.x = Q.mx; P.z = Q.mz; }
   // (25/12) il est déjà du bon côté de lui : il va droit à sa place, sans en faire le tour. Avant, l'attaquant qu'il devait coller comptait comme un
   // obstacle : il tournait autour, repassait devant, et les deux se poussaient sur place jusqu'au centre
   it.colle = (j.p.x - o.p.x) * (P.x - o.p.x) + (j.p.z - o.p.z) * (P.z - o.p.z) > 0 ? o.i : null;
   const d = hypot(P.x - j.p.x, P.z - j.p.z);
   aller(j, it, P.x, P.z, 6.2);
   it.contenir = d < 1.6 && hypot(j.v.x, j.v.z) < 3;
+  return true;
+}
+
+/** Un pas d'un côté, un pas de l'autre : de combien il s'écarte de là où il attend (m), chacun à son heure. */
+const balance = (A, Q) => 0.55 * sin(2.6 * A.age + 2.1 * Q.n);
+/**
+ * (25/12) La place de j à l'instant où l'image coupe (monde.js, installer) : le tireur derrière la balle ; ses partenaires, là où ils attendent ;
+ * chaque défenseur, contre le sien (déjà placé : les attaquants d'abord) ; son gardien, dans son but. Faux : il n'en a pas.
+ */
+export function placeCorner(m, A, j, out) {
+  const Q = A.places[j.i];
+  if (j.i === A.tireur) { const q = placeTireur(A); out.x = q.x; out.z = q.z; return true; }
+  if (j.gardien) { if (j.e === A.e) return false; out.x = -0.25 * Math.sign(A.x); out.z = butDe(j.e) + 0.85 * sens(j.e); return true; }
+  if (!Q) return false;
+  if (j.e === A.e) { const b = balance(A, Q); out.x = Q.ax + b * 0.8; out.z = Q.az + b * 0.5; } else if (Q.sur == null) { out.x = Q.x; out.z = Q.z; } else marquer(j, m.joueurs[Q.sur], A.x, A.z, out, Q.ecart, 0, Q.tourne);
   return true;
 }
 

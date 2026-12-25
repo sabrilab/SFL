@@ -101,7 +101,7 @@ import { creerClavier, creerEtatClavier, etatDepuisTouches } from './entrees/cla
 import { creerTactile, etatTactile, relacher } from './entrees/tactile.js';
 import { creerLecteur, oublierLecteur, lireGesteStick } from './entrees/geste-stick.js';
 import { garderSens, versEcran, versTerrain } from './entrees/cadre.js';
-import { ARBITRE_TELE, CADRES_FETE, CHECK_TELE, COUPE_TELE, PAUSE_TELE, PLAN2, creerCameraTele, duelPresDuBut, majCameraTele, poserFoyer, quiSuivre, secondPlan, tailleBallon } from './rendu/camera.js';
+import { ARBITRE_TELE, CADRES_FETE, CHECK_TELE, CORNER_TELE, COUPE_TELE, PAUSE_TELE, PLAN2, creerCameraTele, duelPresDuBut, majCameraTele, poserFoyer, quiSuivre, secondPlan, tailleBallon } from './rendu/camera.js';
 import { creerTampon, enregistrer, lireTampon, creerRalenti, armerRalenti, suivreRalenti, lancerRalenti, simGelee, passerRalenti, avancerRalenti, degagerPlans, dureeRalenti, cameraPlan, viderTampon } from './rendu/ralenti.js';
 import { creerOmbres, creerMarques, creerFilet } from './rendu/effets.js';
 import { creerMiettes } from './rendu/miettes.js';
@@ -159,7 +159,7 @@ export function profilTire(n) {
  * (24/12) Le coup franc filmé de derrière le tireur (rendu/camera.js, COUP_FRANC_TELE) : sans arbitre à l'écran, la caméra y passe tant après la
  * faute ; la balle partie, elle revient en tribune tant après qu'on sait (arrêtée, déviée, dehors), plus tôt pour une passe, au plus tard à max (s).
  */
-const TIR_VU = { attend: 0.7, apres: 0.5, passe: 0.2, max: 2.6 };
+const TIR_VU = { attend: 0.7, apres: 0.5, passe: 0.2, max: 2.6, corner: 0.12 };
 const POSTES_CARTE = { G: 'G', D: 'DC', L: 'DG', R: 'MC', A: 'AT' };
 const ACCENTS = { G: [0, -4, 2, -6, 6, 4], D: [-2, -8, 0, -4, 9, 6], L: [6, -4, 2, 2, 3, 0], R: [0, 2, 8, 4, 0, -2], A: [4, 9, -1, 5, -9, 0] };
 /**
@@ -369,7 +369,20 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, equ
     perso.corps.traverse((o) => { if (o.isBone) os.push(o); });
     perso.racine.visible = false;
     monde.add(perso.racine);
-    return { i, perso, os, anim: creerAnimateur(perso, { gardien, reduit, versMonde3: (v, out) => versMondeDir(v, out), demarche: P ? demarcheDe({ nom: `${P.nom} ${P.numero}`, stats: P.jeu ?? P.stats, taille: perso.taille ?? 1 }) : null }) };
+    const animer = () => creerAnimateur(perso, { gardien, reduit, versMonde3: (v, out) => versMondeDir(v, out), demarche: P ? demarcheDe({ nom: `${P.nom} ${P.numero}`, stats: P.jeu ?? P.stats, taille: perso.taille ?? 1 }) : null });
+    const debout = [perso.corps, ...os].map((o) => ({ o, p: o.position.clone(), q: o.quaternion.clone() })), c = { i, perso, os, anim: animer() };
+    c.refaire = () => { for (const { o, p, q } of debout) { o.position.copy(p); o.quaternion.copy(q); } return (c.anim = animer()); };
+    return c;
+  }
+  /**
+   * (25/12) Un os qui n'est plus un nombre ne se répare pas seul : les ressorts du corps, ses pieds et son maillot le gardent, et il ne se dessine
+   * plus jusqu'à la fin du match (c'est arrivé au gardien, une nuit). Ce corps-là repart debout, d'un animateur neuf : il manque une image, pas un match.
+   */
+  const BOUTS = ['hips', 'head', 'leftfoot', 'rightfoot', 'lefthand', 'righthand'];
+  function perdu(v, t) {
+    const o = v.perso.os; let s = 0; for (let n = 0; n < BOUTS.length; n++) s += o[BOUTS[n]]?.matrixWorld.elements[13] ?? 0;
+    if (Number.isFinite(s) || Math.abs(t - (v.refait ?? -9)) < 0.5) return false;
+    v.refait = t; v.anim = v.refaire(); v.cache = { saut: true }; return true;
   }
   // les corps faits : « équipe:joueur:métier » → le corps, ou null pendant qu'il se fait
   let corpsFaits = new Map();
@@ -945,8 +958,8 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, equ
         // (23/12) tous reposés à leur place : même à un demi-mètre de là, ils y sont d'un coup, les pieds sous eux (le gardien, lui, y glissait)
         case 'engagement': etat.message = null; etat.buteur = null; tousSautent = true; break;
         // (23/12) la balle est reposée au corner, ou dans les gants du gardien : une coupe, comme à la télé (avant, la caméra traversait
-        // l'herbe vide jusqu'à elle), et ses mains sont dessus à la première image
-        case 'sortieBut': case 'corner': if (!coupeVue) raccord = true; if (e.type === 'sortieBut') mainsSaut = e.j; break;
+        // l'herbe vide jusqu'à elle), et ses mains sont dessus à la première image. (25/12) Au corner, les dix sont reposés, comme au coup d'envoi
+        case 'sortieBut': case 'corner': if (!coupeVue) raccord = true; if (e.type === 'sortieBut') mainsSaut = e.j; else tousSautent = true; break;
         case 'coupFranc': if (arbitre) siffle = { t0: M.t, e: e.e }; break;
         // (22/12) un changement : le nouveau prend le corps de sa place, et la télé le dit quand le jeu reprend
         case 'changement': changes[e.e] ??= auJeu.slice(e.e * 5, e.e * 5 + 5); majFiches(); poserCorps(); break;
@@ -1132,10 +1145,12 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, equ
   let siffle = null, arbitreVu = false;
   // (24/12) le coup franc devant un mur, vu de derrière le tireur (rendu/camera.js, COUP_FRANC_TELE) : { A (la balle arrêtée), vers (où regarde la
   // caméra, repère du jeu), x, z, zb, cote, t0, part (l'heure où la balle est partie), sait (celle où l'on sait : arrêtée, déviée, dehors) }, ou null
+  // (25/12) et le corner (coin ; CORNER_TELE), dès que l'image coupe et que chacun est à sa place, jusqu'à ce que la balle soit frappée
   let tirVu = null;
   const tirDe = (M) => {
     const W = M.mur, A = M.arret, V = tirVu;
     if (cam.fixe || ar.actif || renderer.xr.isPresenting) return null;
+    if (A?.vue && A.genre === 'corner' && V?.A !== A) return M.phase === 'jeu' ? { A, coin: true, vers: { x: Math.sin(A.vue.axe), z: Math.cos(A.vue.axe) }, x: A.x, z: A.z, zb: butDe(1 - A.e), cote: 1, t0: M.t, part: null, sait: null } : null;
     if (!V) {
       // (après l'arbitre ; sans lui, le temps de voir la faute)
       if (!W || !A || A.genre !== 'coupFranc' || M.phase !== 'jeu' || arbitreVu || siffle || A.age < TIR_VU.attend) return null;
@@ -1145,6 +1160,8 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, equ
     if (M.arret === V.A) return M.phase === 'jeu' ? V : null;
     if (M.phase !== 'jeu' && M.phase !== 'but') return null;
     V.part ??= M.t;
+    if (V.coin) return M.phase === 'jeu' && !M.arret && M.t - V.part < TIR_VU.corner ? V : null;
+    if (M.hors?.genre === 'corner') return V; // (sortie en corner : une seule coupe, vers lui)
     // (la balle vole : on reste ; arrêtée, déviée ou dehors : le temps de le voir ; un but : jusqu'à la fête)
     if (M.phase === 'but') return V;
     if (V.sait == null && !M.balle.tir) V.sait = M.t;
@@ -1202,9 +1219,10 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, equ
       e.salon = salon; // (23/12) à l'accueil, il te sourit (rendu/visage.js)
       { const h = v.perso.os.hips.matrixWorld.elements; e.enjambe = couches.pour(i, h[12], h[14]); }
       v.anim.maj(e, dt);
+      if (perdu(v, M.t)) { sautes[i] = 1; v.anim.maj(etatAnim(M, j, I, p, bVue, v.cache, R * kBalle, dyB), 0); }
     }
     mainsSurCorps.maj(vus, dt, sautent); // (23/12) la main de l'un se pose sur l'autre, elle n'y entre plus (rendu/corps-a-corps.js)
-    for (let i = 0; i < vus.length; i++) vus[i].perso.majTissu?.(sautes[i] ? 0 : dt); // (23/12) le maillot et le short suivent le corps, une fois ses os posés (personnage.js)
+    for (let i = 0; i < vus.length; i++) vus[i].perso.majTissu?.(sautent(i) ? 0 : dt); // (23/12) le maillot et le short suivent le corps, une fois ses os posés (personnage.js)
     mainsSaut = -1; tousSautent = false;
     choc.caler(E, tB, R * kBalle, bVue, E ? vus[E.j]?.perso : null);
     bInterp.x = bVue.x; bInterp.y = Math.max(R, bVue.y - dyB); bInterp.z = bVue.z; bVue.y = bInterp.y + dyB;
@@ -1320,19 +1338,22 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, equ
       // (17/12, la grosse passe) avant la passe aussi : le même chevron creux au-dessus du coéquipier que la passe
       // trouverait (le stick le choisit), tant que le joueur tenu a la balle et ne charge pas une frappe
       viseVu[e] = null; // (la caméra le garde à l'image, s'il est au bord : majCamera)
-      if (!rv && voit && bl.possesseur === q && !M.joueurs[q].vise && !M.joueurs[q].g) { const c = ciblePasse(M, M.joueurs[q]); if (c) { rv = true; rq = viseVu[e] = c.i; } }
+      // (25/12) au corner, de derrière le tireur, il y reste jusqu'à la frappe, plus grand : ils sont loin. En ligne, l'autre ne sait pas à qui il va
+      const coin = !!tirVu?.coin && M.arret === tirVu.A && M.arret.e === e;
+      if (!rv && voit && bl.possesseur === q && (coin ? !ligne || e === moi : !M.joueurs[q].vise && !M.joueurs[q].g)) { const c = ciblePasse(M, M.joueurs[q]); if (c) { rv = true; rq = viseVu[e] = c.i; } }
       const ch = voit && M.renfort?.[e] ? M._roles?.[e]?.chasseur : null, rf = ch != null && ch !== q && bl.possesseur !== q && M.joueurs[ch]?.e === e && !(bl.possesseur != null && M.joueurs[bl.possesseur].e === e);
       R.renfort.visible = rf;
       if (rf) { const I = vus[ch].interp, hR = 21 * u; R.renfort.position.set(I.x, clamp(teteY(ch) + 0.22, 0.95, 2.3), I.z); R.renfort.scale.set(hR, hR, 1); }
       R.receveur.visible = rv;
       if (rv) {
         const rc = rq;
-        const I = vus[rc].interp, hR = TAILLES.receveur * u;
-        R.receveur.position.set(I.x, clamp(teteY(rc) + 0.22, 0.95, 2.3), I.z); R.receveur.scale.set(hR, hR, 1);
+        // (au corner, au ras de ses cheveux : celui du fond est juste sous le tableau du score, qui coupait la flèche)
+        const I = vus[rc].interp, vuCoin = !!tirVu?.coin, hR = TAILLES.receveur * u * (vuCoin ? 1.35 : 1);
+        R.receveur.position.set(I.x, clamp(teteY(rc) + (vuCoin ? 0.14 : 0.22), 0.95, 2.3), I.z); R.receveur.scale.set(hR, hR, 1);
       }
       // (lot A) la flèche de la charge
       const fl = fleches[e], V = q != null ? M.joueurs[q].vise : null;
-      fl.visible = visibleJeu && !!V && !(tirVu && (visee.montre || !M.arret || M.arret.part != null)); // (24/12 : devant un mur, la frappe a la sienne, en l'air)
+      fl.visible = visibleJeu && !!V && !(tirVu && (tirVu.coin || visee.montre || !M.arret || M.arret.part != null)); // (24/12 : devant un mur, la frappe a la sienne, en l'air ; 25/12, le corner aussi)
       if (fl.visible) {
         const I = vus[q].interp, dx = V.x - I.x, dz = V.z - I.z, a = Math.atan2(dx, dz);
         fl.position.set(I.x + Math.sin(a) * 0.45, 0.06, I.z + Math.cos(a) * 0.45);
@@ -1397,8 +1418,23 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, equ
     deuxVus.x = (A.x + B.x) / 2; deuxVus.z = (A.z + B.z) / 2; deuxVus.cap = A.cap; deuxVus.vx = (a.x + b.x) / 2; deuxVus.vz = (a.z + b.z) / 2;
     return deuxVus;
   }
+  /**
+   * (25/12) Un corner, de derrière le tireur : ce qui est entre la caméra et lui n'est pas dessiné (un mât, un passant : CORNER_TELE.devant), et les deux
+   * côtés du terrain qui touchent ce corner s'ouvrent (plateau.js et plateau-hippodrome.js, ouvrirCoin). A : la balle arrêtée, ou null.
+   */
+  let coinVu = null;
+  const presDe = camera.near;
+  function viderDevant(A) {
+    if (A === coinVu) return;
+    const s = miroir ? -1 : 1; coinVu = A;
+    pl.ouvrirCoin?.(A ? Math.sign(A.z) * s : 0, A ? -Math.sign(A.x) * s : 0);
+    if (A) figurants?.ecarter(A.vue.z * s, -A.vue.x * s, CORNER_TELE.gens); else figurants?.ecarter(0, 0);
+    camera.near = A ? tele.coin.pres : presDe; camera.updateProjectionMatrix();
+    // (chacun vient d'être posé à sa place, d'un coup : un ralenti ne commence pas avant)
+    if (A && RL.etat === 'direct') viderTampon(tampon);
+  }
   function majCamera(dt) {
-    const M = m();
+    const M = m(); if (!tirVu?.coin) viderDevant(null);
     const salon = vitrineActive(); if (lumiereDecor) pl.scene.userData.lumiere = salon ? lumiereSalon : lumiereDecor;
     if (salon) { cameraVitrine(); return; }
     if (ecole.prete) {
@@ -1501,7 +1537,8 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, equ
     E.duel = ph === 'jeu' && duelPresDuBut(M, porteur(M));
     // (23/12) une balle arrêtée, jusqu'à la frappe : au corner, le ballon et le second poteau dans le même cadre ; à la touche et
     // au coup franc, le ballon et le milieu du terrain un peu plus haut (du côté de la caméra, ses partenaires sortaient par le haut)
-    const arret = ph === 'jeu' ? M.arret : null;
+    // (25/12) et pendant que le centre vole : la télé revient à la frappe
+    const arret = ph === 'jeu' ? M.arret ?? M.coin ?? null : null;
     E.fond = arret ? fondVu : null;
     if (arret) {
       const s = miroir ? -1 : 1, zb = butDe(1 - arret.e), v = Math.sign(zb);
@@ -1509,7 +1546,7 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, equ
     }
     // (24/12) un coup franc devant un mur : derrière le tireur
     const V = !face ? tirVu : null;
-    E.coupFranc = V ? tirCam : null; E.reduit = reduit;
+    E.coupFranc = V && !V.coin ? tirCam : null; E.corner = V?.coin ? tirCam : null; E.reduit = reduit;
     if (V) { const s = miroir ? -1 : 1; tirCam.x = V.x * s; tirCam.z = V.z * s; tirCam.zb = V.zb * s; tirCam.cote = V.cote; tirCam.t = M.t - V.t0; tirCam.partie = V.part != null; }
     const filme = face && !Ar ? sujet : -1, sens = miroir ? -1 : 1;
     if (face) for (let i = 0; i < vus.length; i++) { const v = vus[i].interp, a = autresVus[i]; a.x = i === filme || M.joueurs[i].absent ? 1e3 : v.x * sens; a.z = v.z * sens; }
@@ -1519,6 +1556,7 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, equ
     // (pendant la fête, ses partenaires sont autour de lui : seul celui qui passe sous le nez de la caméra s'efface)
     if (face && ph !== 'intro' && !reduit) degagerVue(tele.pos, E.celebre, filme, sens, (fete || C || check || marche) && !Ar ? 1.7 : Infinity);
     if (V) degagerVue(tele.pos, E.balle, V.A.tireur, sens, V.part == null ? 4.6 : 2.2);
+    if (V?.coin) viderDevant(V.A);
     cam.pos.set(tele.pos.x, tele.pos.y, tele.pos.z); cam.regard.set(tele.regard.x, tele.regard.y, tele.regard.z);
     cam.recul = tele.recul;
     // (23/12) la barrière du côté de la caméra s'efface autour d'un ballon bas joué contre elle (plateau-hippodrome.js, effacer)
@@ -2027,7 +2065,7 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, equ
     },
     /** (14/12) la mini-carte : remplit o (x, z de chaque joueur dans le repère du jeu, son équipe, le joueur tenu, la balle) */
     carte(o) {
-      const M = m(); o.n = 0;
+      const M = m(); o.n = 0; o.cache = !!tirVu?.coin;
       for (const j of M.joueurs) { if (j.absent) continue; const k = o.n++; o.x[k] = j.p.x; o.z[k] = j.p.z; o.e[k] = j.e; o.g[k] = j.gardien ? 1 : 0; o.moi[k] = M.humains[j.e] && M.controle[j.e] === j.i ? 1 : 0; }
       o.bx = M.balle.p.x; o.bz = M.balle.p.z;
       // (15/12, en ligne) l'invité voit le terrain retourné : la mini-carte aussi

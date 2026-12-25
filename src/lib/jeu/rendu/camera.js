@@ -30,7 +30,10 @@
 //     à jouer hors de l'écran, une demi-seconde. La caméra part vers lui dès l'appui, plus vite s'il est hors de l'image (quiSuivre), et
 //     garde celui à qui la passe irait (E.cible) ; de l'autre côté du terrain, elle montre la pelouse, pas le parc (FENETRES, ciel).
 //     Seize matchs au pouce, 844 × 390 : le joueur tenu hors de l'image 67 s avant, 19 s après.
+//   - (25/12, à côté de FC Mobile, le même corner) le corner : l'image coupe, chacun est à sa place, et elle est derrière le tireur, plus haut que lui
+//     (CORNER_TELE) ; la balle frappée, elle revient en tribune, déjà ouverte sur la balle et le second poteau.
 // Le reste (place de la caméra, recul pour le but, panneau du téléphone) est la même géométrie que bola-app#23.
+import { vueCorner } from '../sim/arrets.js';
 import { LX } from '../sim/constantes.js';
 import { estFrappe } from '../sim/gestes.js';
 import { MUR, vueTireur } from '../sim/mur.js';
@@ -292,6 +295,38 @@ export function placerCoupFranc(F, E, K) {
   return K;
 }
 
+/**
+ * (25/12) Le corner, de derrière le tireur : lui et la balle devant, puis la surface entière, le but de l'autre côté de l'image. Sa place et son axe sont
+ * dans sim/arrets.js (COIN_VU, vueCorner) : le stick montre l'homme qu'on voit de ce côté. large et debout : l'angle (deg), au plus, et où est la
+ * balle dans l'image (part de demi-écran, sous le milieu) : les têtes du second poteau restent alors sous le tableau du score. cote : ce qu'elle voit
+ * de part et d'autre de son axe (la tangente), du tireur au dernier partenaire. serre : pendant qu'il choisit, l'angle se resserre de tant (part), en s
+ * secondes. tireur, but : jusqu'où ils vont, de chaque côté de l'axe (rad) ; doigts : ce que les commandes prennent sur les bords (part de la hauteur de
+ * l'écran : le stick, les boutons, les plus hauts d'entre eux, un liseré) ; sur une tablette, le tireur était dessous. devant : ce qui est à moins de tant
+ * (m) d'elle n'est pas dessiné (match.js, viderDevant), et gens : les passants à moins de tant ne sont pas là ; le tireur est à 6,3 m, l'herbe à 6,7 m.
+ */
+export const CORNER_TELE = {
+  large: { fov: 34.6, max: 46, balle: -0.72 }, debout: { fov: 58, max: 78, balle: -0.3 }, cote: 0.35, serre: 0.04, s: 3,
+  tireur: 0.305, but: 0.3, doigts: { stick: 0.29, boutons: 0.47, haut: 0.2, bord: 0.06 }, devant: 5, gens: 10.5,
+};
+/** Où la poser pour un corner : F { x, z (la balle), zb (la ligne de but) }, E { large, aspect, tactile }. Remplit K : x, y, z, a, p (cap et tangage, rad), fov (deg) et pres (m : ce qu'elle dessine commence là). */
+export function placerVueCorner(F, E, K) {
+  // (cote : 1, le but est à gauche de l'image et le tireur à droite ; -1, l'inverse)
+  const T = CORNER_TELE, N = E.large ? T.large : T.debout, cote = Math.sign(F.x * F.zb) || 1, D = E.tactile && E.large ? T.doigts : null;
+  vueCorner(F.x, F.z, F.zb, K);
+  K.y = K.h;
+  K.fov = clamp((2 * Math.atan(T.cote / E.aspect) * 180) / Math.PI, N.fov, N.max);
+  // (elle tourne un peu, et s'ouvre s'il le faut : ni lui sous les boutons, ni le but hors de l'image)
+  const bord = (q) => (D ? 1 - (2 * q) / E.aspect : 0.95), bT = bord(cote > 0 ? D?.boutons : D?.stick), bB = bord(cote > 0 ? D?.bord : D?.haut);
+  const vu = (b) => Math.atan(b * E.aspect * Math.tan((K.fov * Math.PI) / 360));
+  while (K.fov < N.max && vu(bT) + vu(bB) < T.tireur + T.but) K.fov += 0.5;
+  K.a = K.axe - cote * (Math.max(0, T.tireur - vu(bT)) - Math.max(0, T.but - vu(bB)));
+  const v = (K.fov * Math.PI) / 360;
+  K.p = -Math.atan((K.y - 0.11) / Math.hypot(F.x - K.x, F.z - K.z)) - Math.atan(N.balle * Math.tan(v));
+  // (jamais plus loin que l'herbe du bas de l'image : un téléphone debout voit à 3,9 m)
+  K.pres = Math.min(T.devant, (0.95 * K.y * Math.cos(v)) / Math.sin(v - K.p));
+  return K;
+}
+
 export function creerCameraTele() {
   return {
     pos: { x: 0, y: 8.5, z: 12 }, regard: { x: 0, y: 0, z: 0 }, dernierBut: null,
@@ -313,7 +348,7 @@ export function poserFoyer(c, x, z) { c.f.x = x; c.f.z = z; c.f.xv = 0; c.f.zv =
  * fete : la caméra de la fête du but, ou null { x, z, h (sa place), y (la hauteur visée quand il s'arrête), fx, fz (là où il finit), t (depuis
  * qu'il finit sa course, en s, négatif avant), cote (±1) } ; celebre porte alors aussi sa vitesse (vx, vz). (23/12) Pour un plan de
  * coupe, la même, avec cadre : COUPE_TELE (CHECK_TELE au check de la fin, PAUSE_TELE à la mi-temps : là, x, z, fx, fz avancent avec eux). raccord : la balle vient d'être reposée ailleurs, une coupe au lieu d'un panoramique.
- * coupFranc : (24/12) un coup franc devant un mur, ou null (cameraCoupFranc).
+ * coupFranc : (24/12) un coup franc devant un mur, ou null (cameraCoupFranc) ; corner : (25/12) un corner, de même (cameraCorner).
  * Écrit c.pos et c.regard (repère du jeu), et c.fov : l'angle voulu (deg), ou null (celui de l'écran).
  */
 export function majCameraTele(c, E, dt, P = CAMERA_TELE) {
@@ -321,11 +356,11 @@ export function majCameraTele(c, E, dt, P = CAMERA_TELE) {
   const face = !!E.celebre;
   // (22/12) le plan d'un buteur, ou de la fin, arrive et repart par une coupe, comme à la télé : en y volant, la caméra passait à
   // travers les joueurs. L'intro, elle, garde son envol vers la caméra de la télé.
-  const fete = face && !!E.fete, tir = !face && !!E.coupFranc;
-  const coupe = (face !== c.face && !(face ? E.intro : c.faceIntro)) || fete !== !!c.fete || tir !== !!c.tir || !!E.raccord;
+  const fete = face && !!E.fete, tir = face ? null : E.coupFranc ? 'coupFranc' : E.corner ? 'corner' : null;
+  const coupe = (face !== c.face && !(face ? E.intro : c.faceIntro)) || fete !== !!c.fete || tir !== (c.tir ?? null) || !!E.raccord;
   c.coupe = coupe; c.face = face; c.fete = fete; c.tir = tir; if (face) c.faceIntro = !!E.intro;
   if (fete) { cameraFete(c, E, dt, coupe); return c; }
-  if (tir) { cameraCoupFranc(c, E, dt, coupe); return c; }
+  if (tir) { (tir === 'corner' ? cameraCorner : cameraCoupFranc)(c, E, dt, coupe); return c; }
   c.fov = null;
   if (face) {
     const I = E.celebre;
@@ -411,14 +446,15 @@ export function majCameraTele(c, E, dt, P = CAMERA_TELE) {
     B.F = F.ballon;
     // (22/12) le joueur qu'on tient et le point de chute d'une balle en l'air aussi : la passe en l'air partait au bord du
     // terrain, son receveur et l'endroit où elle retombait étaient hors de l'écran, ou sous les pouces
-    let n = 0, i0 = 0;
+    // (25/12 : l'image vient de couper, ils y sont déjà ; la caméra glissait vers eux pendant une demi-seconde)
+    let n = 0, i0 = 0; const dr = coupe ? 1 : dt;
     // (25/12) celui à qui irait la passe (le chevron creux), le moins important : on voit à qui on va la donner avant de la donner
-    const cible = repere(c, 'cible', E.cible ?? null, 0.9, B, F.cible, dt);
+    const cible = repere(c, 'cible', E.cible ?? null, 0.9, B, F.cible, dr);
     if (cible) { c._P[n++] = cible; i0 = 1; }
-    const moi = repere(c, 'moi', E.moi, 0.9, B, F.moi, dt), chute = repere(c, 'chute', E.chute, 0.05, B, F.chute, dt);
+    const moi = repere(c, 'moi', E.moi, 0.9, B, F.moi, dr), chute = repere(c, 'chute', E.chute, 0.05, B, F.chute, dr);
     // (23/12) une balle arrêtée : la caméra tient aussi l'endroit où ses partenaires attendent (E.fond : le second poteau au corner, le
     // milieu du terrain à la touche). Du côté de la caméra, le ballon en bas de l'image, ils sortaient par le haut
-    const fond = repere(c, 'fond', E.fond ?? null, 1.75, B, F.fond ?? F.chute, dt), pose = fond ? clamp(c.reperes.fond.part, 0, 1) : 0;
+    const fond = repere(c, 'fond', E.fond ?? null, 1.75, B, F.fond ?? F.chute, dr), pose = fond ? clamp(c.reperes.fond.part, 0, 1) : 0;
     if (fond) c._P[n++] = fond;
     if (pose && F.arret) { const W = c._F; W.x = F.ballon.x; W.haut = F.ballon.haut; W.xb = F.ballon.xb + (F.arret.xb - F.ballon.xb) * pose; W.bas = F.ballon.bas + (F.arret.bas - F.ballon.bas) * pose; B.F = W; }
     if (moi) c._P[n++] = moi;
@@ -426,7 +462,7 @@ export function majCameraTele(c, E, dt, P = CAMERA_TELE) {
     // (22/12) une chandelle : elle recule pour garder ensemble le ballon et son ombre. À deux, ou en ligne, elle n'a ni joueur ni
     // point de chute à suivre, et un ballon monté à six mètres sortait par le haut de l'image
     c._o.x = B.x; c._o.z = B.z;
-    const ombre = repere(c, 'ombre', B.y > 2.2 ? c._o : null, 0.05, B, F.chute, dt);
+    const ombre = repere(c, 'ombre', B.y > 2.2 ? c._o : null, 0.05, B, F.chute, dr);
     if (ombre) c._P[n++] = ombre;
     c._P[n++] = B;
     tenirReperes(voulu, regard, c._P, i0, n, Math.tan((E.fov * Math.PI) / 360), E.aspect, F.ciel, RECUL + (RECUL_ARRET - RECUL) * pose);
@@ -476,6 +512,16 @@ function cameraCoupFranc(c, E, dt, coupe) {
   const a = K.a + Math.atan2(Math.sin(K.ga - K.a), Math.cos(K.ga - K.a)) * K.u, p = K.p + (K.gp - K.p) * K.u;
   c.regard.x = c.pos.x + Math.sin(a) * Math.cos(p) * 10; c.regard.z = c.pos.z + Math.cos(a) * Math.cos(p) * 10; c.regard.y = c.pos.y + Math.sin(p) * 10;
   c.fov = K.fov * (1 - (1 - T.serre) * K.u);
+  for (const q of AXES) c.pos[VITESSE[q]] = c.regard[VITESSE[q]] = 0;
+}
+
+/** Une image de la caméra du corner (E.corner) : { x, z, zb (placerVueCorner), t (depuis que l'image a coupé, s) }. Posée : rien ne bouge que l'angle, à peine. */
+function cameraCorner(c, E, dt, coupe) {
+  const T = CORNER_TELE, F = E.corner, K = (c.coin ??= {});
+  if (coupe || K.aspect !== E.aspect) { placerVueCorner(F, E, K); K.aspect = E.aspect; }
+  c.pos.x = K.x; c.pos.y = K.y; c.pos.z = K.z;
+  c.regard.x = K.x + Math.sin(K.a) * Math.cos(K.p) * 10; c.regard.z = K.z + Math.cos(K.a) * Math.cos(K.p) * 10; c.regard.y = K.y + Math.sin(K.p) * 10;
+  c.fov = K.fov * (1 - (E.reduit ? 0 : T.serre * smooth(F.t, 0, T.s)));
   for (const q of AXES) c.pos[VITESSE[q]] = c.regard[VITESSE[q]] = 0;
 }
 

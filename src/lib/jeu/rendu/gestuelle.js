@@ -222,6 +222,11 @@ export const ATTITUDES = {
     doigts: [[0, 0, 0.35, 0, 0], [0.22, -0.8, 0.35, 0, 0]], foulee: { a: 0.1, b: 1, dos: 0.7, saute: 4 },
     vie(X, t, c, ph, va) { X.ca += 9 * lisse((t - 0.42) / 0.15) * (1 - Math.cos(TAU * 2.2 * (t - 0.42))); X.cb -= 58 * (1 - va); X.ob -= 7 * (1 - va); X.eb -= 8 * (1 - va); X.tt -= 5 * (1 - va); },
   },
+  signe: { // le corner : un bras levé, droit, la main ouverte ; il ne bouge plus, et les siens partent quand il le baisse
+    tronc: [[0, 0, 0, 0, 0, 4, 0], [0.3, 0, 0, 0, 3, 1, -4]], tete: [[0, 0, 0, 0, 1]],
+    a: [[0, 22, 12, 40, 8, 0], [0.14, 88, 48, 58, 0, 0], [0.3, 154, 18, 12, 0, 0], [0.42, 169, 9, 4, 0, 0], [0.6, 165, 11, 7, 0, 0]], b: NEUTRE,
+    doigts: [[0, 0, 0.2, 0, 0], [0.22, -0.8, 0.2, 0, 0]], foulee: { a: 0.1, b: 1, dos: 0.7, saute: 2 },
+  },
   appelDevant: { // là, devant : le doigt vers l'espace où il court, deux fois
     tronc: [[0, 0, 0, 0, 0, 8, 0], [0.3, 0, 0, 0, -8, 8, 0]], tete: [[0, 0, 0, 0, 1]],
     a: [[0, 36, 34, 84, 8, 0], [0.16, 34, 74, 60, 4, 0], [0.32, 24, 100, 8, 0, 0], [0.52, 28, 86, 36, 2, 0], [0.7, 23, 101, 6, 0, 0], [0.95, 25, 96, 12, 0, 0], [1.2, 34, 66, 48, 6, 0]], b: COURT,

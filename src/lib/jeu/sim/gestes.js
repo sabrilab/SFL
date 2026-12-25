@@ -41,6 +41,7 @@ import { capFrappe, choisirTir, PORTEE_JAMBE, recalerTir, rejoindreTir, TIRS, tr
 import { FICHES, choisirPrise, corpsPrise, PORTEE_PRISE, recalerPrise, suitePrise, TEMPS_PRISE, tracerPrise } from './controles.js';
 import { choisirAir, TEMPS_AIR, tracerAir } from './aeriens.js';
 import { parDessus, quiVise, servicePasse } from './vision.js';
+import { couloirLibre } from './ia.js';
 import { donner } from './appels.js';
 import { battu, longerBattu } from './elimine.js';
 import { aLaLigne, hauteurMur, hauteurParDessus, parLeMur, viserMur } from './mur.js';
@@ -1537,7 +1538,9 @@ export function demanderFrappe(m, j, spec) {
   const d = hypot(b.p.x - j.p.x, b.p.z - j.p.z);
   // (bola-app#26 : une balle aérienne se reprend de volée ou de la tête, jusqu'à 2,2 m)
   // (lot 2 : une balle en l'air qui arrive se demande de plus loin, 6 m : le temps de régler la reprise)
-  if (d > (b.p.y > 0.5 && b.garde == null ? 6 : 3.5) || b.p.y > 2.6) return false;
+  // (25/12 : plus haute que 2,6 m, si elle retombe à portée dans moins de 0,8 s. Un ballon lobé descend si raide qu'il l'amortissait déjà de la tête quand
+  // l'appui était enfin écouté : on demandait une tête au but, il la contrôlait)
+  if (d > (b.p.y > 0.5 && b.garde == null ? 6 : 3.5) || (b.p.y > 2.6 && (b.v.y + Math.sqrt(b.v.y * b.v.y + 19.6 * (b.p.y - 2.2))) / 9.8 > 0.8)) return false;
   if (j.demande && !j.aide) return true; // l'IA ne relance pas une demande en cours
   j.demande = { spec, t0: j.demande?.t0 ?? m.t };
   return true;
@@ -1969,7 +1972,7 @@ function frapper(m, j, cible) {
  */
 export function ciblePasse(m, j) {
   const it = j.int, A = m.arret?.tireur === j.i ? m.arret : null;
-  if (A?.places && !A.choisi) for (const q of m.joueurs) if (!q.absent && q.e === j.e && A.places[q.i]?.n === 2) return q;
+  if (A?.places) return servirCorner(m);
   const pousse = A ? !!A.montre : it && hypot(it.dx ?? 0, it.dz ?? 0) > 0.2;
   const dx = A ? A.montre?.x ?? A.ux : pousse ? it.dx : sin(j.cap), dz = A ? A.montre?.z ?? A.uz : pousse ? it.dz : cos(j.cap);
   return (j.aide > 0 ? quiVise(m, j, dx, dz, j.aide, !pousse, null, A?.vue) : choisirPartenaire(m, j, dx, dz, Math.PI / 3)) ?? choisirPartenaire(m, j, dx, dz) ?? null;
@@ -1984,12 +1987,7 @@ function viser(m, j, spec, provisoire) {
     return out;
   }
   let o = spec.cible != null ? m.joueurs[spec.cible] : null;
-  if (!o && m.arret?.places) {
-    // (une passe au sol, sans viser personne : à celui qui attend à l'entrée de la surface ; dans le paquet, elle était prise deux fois sur trois)
-    if (enLair(spec)) o = servirCorner(m, j, spec);
-    else if (!m.arret.choisi) for (const q of m.joueurs) if (!q.absent && q.e === j.e && m.arret.places[q.i]?.n === 2) o = q;
-    if (o && !provisoire) spec.cible = o.i;
-  }
+  if (!o && m.arret?.places) { o = servirCorner(m); spec._qui = o?.i ?? null; if (o && !provisoire) spec.cible = o.i; }
   if (!o) {
     // (23/12, Bola : « une réelle compréhension des passes ») un humain : celui que son stick désigne le mieux et qui peut la recevoir
     // (vision.js). Une fois choisi, il ne change pas pour un rien pendant l'élan.
@@ -2030,29 +2028,10 @@ function viser(m, j, spec, provisoire) {
 }
 
 /**
- * (23/12) Le centre d'un corner (arrets.js : chacun attaque sa place). Le stick vers l'entrée de la surface : elle y va. Vers le but, la jauge
- * choisit : courte, le premier poteau ; longue, le second. Un appui bref : le plus libre.
+ * (25/12, « une réelle compréhension des passes ») À qui va un corner : une seule règle, pour la flèche qu'on voit et pour tous les boutons. Celui qui a la
+ * flèche : le plus libre (arrets.js, plusLibre), ou celui que le stick a montré (montrer). Avant, un centre sur deux partait à un autre.
  */
-function servirCorner(m, j, spec) {
-  const A = m.arret, p = spec.bref || !spec.charge ? null : spec.pCharge ?? null, L = [null, null, null];
-  for (const o of m.joueurs) if (!o.absent && o.e === j.e && A.places[o.i]) L[A.places[o.i].n] = o;
-  const [pres, loin, bord] = L;
-  if (A.choisi && bord) {
-    // (à quel point le stick vise l'entrée de la surface plutôt que le but)
-    const vers = (o) => { const Q = A.places[o.i], x = Q.x - A.x, z = Q.z - A.z; return (x * A.ux + z * A.uz) / hypot(x, z); };
-    if (vers(bord) > vers(pres ?? loin ?? bord) || !(pres ?? loin)) return bord;
-  }
-  if (p != null) return (p < 0.5 ? pres ?? loin : loin ?? pres) ?? bord;
-  let best = null, bv = -Infinity;
-  for (const o of L) {
-    if (!o || (A.choisi && o === bord)) continue;
-    const Q = A.places[o.i]; let libreO = 3;
-    for (const a of m.joueurs) if (!a.absent && a.e !== j.e && !a.gardien) libreO = Math.min(libreO, hypot(a.p.x - Q.x, a.p.z - Q.z));
-    const v = libreO - 0.35 * Q.n;
-    if (v > bv) { bv = v; best = o; }
-  }
-  return best;
-}
+const servirCorner = (m) => m.joueurs[m.arret.qui] ?? null;
 
 /** (23/12) Une passe au sol, d'une balle au sol, à un partenaire qui joue (le corner a ses places) : vision.js la sert. */
 const auPied = (m, j, spec, o) => (spec.type === 'passe' || spec.type === 'profondeur') && !spec.lobe && !m.arret?.places?.[o.i] && m.balle.p.y < 0.5 && !(j.g?.donnees?.rep);
@@ -2071,6 +2050,8 @@ function tempsVol(spec, d) {
   const h = spec.type === 'centre' ? (spec.tendu ? 1.1 : 1.4) : 0;
   return Math.sqrt(Math.max(0.05, 2 * (d * Math.tan(angleVol(spec, d)) - h)) / G);
 }
+/** (25/12) Le temps (s) que met une passe ou un centre à aller à d m. */
+export const dureeVol = (spec, d) => (enLair(spec) ? tempsVol(spec, d) : d / Math.max(5, vitessePasse(spec, d) * 0.85));
 /** (22/12) La part de la distance visée que couvre une passe lobée, selon la jauge : au receveur, un peu avant ou un peu après. */
 const longueurLob = (p) => 0.8 + 0.4 * p;
 
@@ -2333,6 +2314,8 @@ function essai(b, vx, vy, vz, w) {
 function essaiMur(b, vx, vy, vz, w, cl) { const q = essai(b, vx, vy, vz, w); if (cl) q.cl = cl; return q; }
 
 const SANS_HASARD = { normal: () => 0, u: () => 0.5, entre: (a, b) => (a + b) / 2 }, apercuB = creerBalle();
+/** Le même monde pour une frappe d'essai : une autre balle, pas de hasard, et rien de ce qu'elle note ne reste. */
+const mondeEssai = (m, b) => Object.assign(Object.create(m), { balle: b, rng: { frappes: SANS_HASARD }, ev() {}, elan: [...(m.elan ?? [0, 0])], stats: { tirs: 0, passes: 0 }, passes: [], tirVu: null });
 /**
  * (24/12) La frappe d'une balle arrêtée telle qu'elle partirait maintenant, sans le hasard du pied : la vue dessine sa course pendant qu'un humain
  * vise (rendu/visee.js). Le jeu n'en sait rien : une autre balle, un autre hasard, des copies. out : ses points { x, y, z }, de la balle à la ligne
@@ -2341,13 +2324,25 @@ const SANS_HASARD = { normal: () => 0, u: () => 0.5, entre: (a, b) => (a + b) / 
 export function apercuTir(m, j, spec, pied, out, pas = 4) {
   const cl = clBrosse, b = copierBalle(m.balle, apercuB), zb = butDe(1 - j.e), v = Math.sign(zb - b.p.z);
   const s = { ...spec, _cible: null, p: spec.bref || spec.pCharge == null ? null : spec.pCharge };
-  const M = Object.assign(Object.create(m), { balle: b, rng: { frappes: SANS_HASARD }, ev() {}, elan: [...(m.elan ?? [0, 0])], stats: { tirs: 0, passes: 0 }, passes: [], tirVu: null });
-  lancer(M, Object.create(j), s, viser(m, j, s, true), false, pied);
+  lancer(mondeEssai(m, b), Object.create(j), s, viser(m, j, s, true), false, pied);
   let n = 0, k = 0;
   const noter = (q) => { const o = out[n++]; o.x = q.p.x; o.y = q.p.y; o.z = q.p.z; };
   noter(b);
   // (jusqu'à la ligne ; un poteau, la barre : elle s'arrête là)
   predire(b, (q) => { const fini = (zb - q.p.z) * v <= 0.02 || q.v.z * v <= 0 || n >= out.length - 1; if (fini || ++k % pas === 0) noter(q); return fini; }, 2);
+  clBrosse = cl;
+  return n;
+}
+/** (25/12) La même, pour un corner : de la balle à celui à qui il va, là où il la reprend. */
+export function apercuCentre(m, j, spec, pied, out, pas = 4) {
+  // (sans receveur : le vrai ne doit pas croire qu'elle part)
+  const cl = clBrosse, b = copierBalle(m.balle, apercuB), s = { ...spec, _cible: null, cible: null, dx: null, dz: null, p: spec.bref || spec.pCharge == null ? null : spec.pCharge };
+  const C = viser(m, j, s, true), x = b.p.x, z = b.p.z, D = hypot(C.x - x, C.z - z);
+  lancer(mondeEssai(m, b), Object.create(j), s, C, false, pied);
+  let n = 0, k = 0;
+  const noter = (q) => { const o = out[n++]; o.x = q.p.x; o.y = q.p.y; o.z = q.p.z; };
+  noter(b);
+  predire(b, (q) => { const fini = hypot(q.p.x - x, q.p.z - z) >= D || n >= out.length - 1; if (fini || ++k % pas === 0) noter(q); return fini; }, 2.5);
   clBrosse = cl;
   return n;
 }
@@ -2480,7 +2475,12 @@ export function chargerArret(m, j, spec, A) {
   if (A.genre === 'corner' && estFrappe(spec.type)) {
     const haut = spec.type === 'lobFrappe';
     Object.assign(spec, { type: 'centre', haut, tendu: !haut, commande: haut ? 'centreLobe' : 'centreTendu', ras: false, r2: false, auto: false, x: undefined, y: undefined });
-  } else if (A.genre === 'corner' && spec.type === 'profondeur') Object.assign(spec, { type: 'passe', puissante: false, commande: 'passe', lobe: false });
+  } else if (A.genre === 'corner' && (spec.auSol || spec.type === 'profondeur' || (spec.type === 'passe' && !spec.lobe))) {
+    // (25/12) une passe : au sol à celui de l'entrée de la surface, si le chemin est libre ; sinon en l'air. Au sol dans la surface, six sur sept
+    // étaient prises en route
+    spec.auSol = true; const Q = A.places[A.qui], sol = Q?.n === 2 && couloirLibre(m, A.e, A.x, A.z, Q.x, Q.z, spec.type === 'centre' ? 1 : 0.8);
+    Object.assign(spec, sol ? { type: 'passe', puissante: false, commande: 'passe', lobe: false } : { type: 'centre', haut: false, tendu: false, commande: 'centre', lobe: false });
+  }
   if (spec.lache) return;
   spec.tient ??= m.t;
   syncCharge(m, j, spec);

@@ -154,7 +154,7 @@ const V = { images: 0, clins: 0, ferme: new Map<Any, boolean>(), yeux: [] as num
       if (k % 7 === 0) for (const P of persos) {
         if (!P) continue;
         const avant = Object.values(P.os).map((o: Any) => [o.matrixWorld.elements[12], o.matrixWorld.elements[13], o.matrixWorld.elements[14]]); P.racine.updateMatrixWorld(true);
-        Object.values(P.os).forEach((o: Any, n) => { const w = o.matrixWorld.elements, d = H(w[12] - avant[n][0], w[13] - avant[n][1], w[14] - avant[n][2]); osVus++; if (d > 0.001) { retard++; pireRetard = Math.max(pireRetard, d); } });
+        Object.values(P.os).forEach((o: Any, n) => { const w = o.matrixWorld.elements, d = H(w[12] - avant[n][0], w[13] - avant[n][1], w[14] - avant[n][2]); osVus++; if (!(d <= 0.001)) { retard++; pireRetard = Math.max(pireRetard, d); } }); // (à l'envers : un os qui n'est pas un nombre compte aussi)
       }
       const S = persos.map((P: Any) => P && segments(P)); let pire = 0;
       for (let i = 0; i < 10; i++) for (let j = i + 1; j < 10; j++) {

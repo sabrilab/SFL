@@ -5,10 +5,13 @@
 // au-dessus de la barre. C'est la vraie frappe, sans le hasard du pied (sim/gestes.js, apercuTir) : ce qu'on voit est ce qui part, à ce que la
 // précision du tireur y met près. Au lâcher, elle s'efface.
 //
+// (25/12, à côté de FC Mobile) Au corner, la même course, de la balle à celui à qui le centre va : le stick passe d'un partenaire à l'autre, le bouton
+// la tend ou la lève. Elle reste pendant qu'il lève le bras et s'élance.
+//
 // Un seul appel de dessin pour les points, un pour l'anneau ; la course n'est refaite que si la visée a bougé.
 import * as THREE from 'three';
 import { BUT_DL, BUT_H } from '../sim/constantes.js';
-import { apercuTir, estFrappe } from '../sim/gestes.js';
+import { apercuCentre, apercuTir, estFrappe } from '../sim/gestes.js';
 import { viserMur } from '../sim/mur.js';
 
 /** pas : d'un point au suivant (m) ; file : ils glissent vers le but à tant (m/s) ; r : leur rayon, et au moins tant de pixels ; anneau : son rayon (m) ; calme : sa force avant qu'il appuie. */
@@ -50,11 +53,11 @@ export function creerVisee(parent) {
   anneau.name = 'visee_but'; anneau.frustumCulled = false; anneau.renderOrder = 6; anneau.visible = false;
   parent.add(points, anneau);
 
-  let force = 0, n = 0, L = 0, phase = 0, cle = '', dehors = 0, attend = false;
-  const essai = { type: 'frappe', humain: true, charge: true, bref: true, x: null, ras: false, y: undefined };
+  let force = 0, n = 0, L = 0, phase = 0, cle = '', dehors = 0, attend = false, parti = null, auCoin = false;
+  const essai = { type: 'frappe', humain: true, charge: true, bref: true, x: null, ras: false, y: undefined }, CENTRE = { type: 'centre', humain: true, charge: true, bref: true };
   const provisoire = (M) => { essai.type = 'frappe'; essai.x = null; essai.ras = false; essai.y = undefined; viserMur(M, essai); return essai; };
   const refaire = (M, j, S) => {
-    n = apercuTir(M, j, S, M.arret.c === 1 ? 1 : 0, course);
+    n = (M.arret.places ? apercuCentre : apercuTir)(M, j, S, M.arret.c === 1 ? 1 : 0, course);
     L = 0; course[0].s = 0;
     for (let i = 1; i < n; i++) { const a = course[i - 1], b = course[i]; L += Math.hypot(b.x - a.x, b.y - a.y, b.z - a.z); b.s = L; }
   };
@@ -64,16 +67,17 @@ export function creerVisee(parent) {
     get montre() { return force > 0.02; },
     /** Une image. j : le tireur que tient un humain de cet écran, ou null ; dt : s ; vue : { hauteur (px réels), tan (demi-angle vertical), dpr }. */
     maj(M, j, dt, vue, reduit) {
-      const A = M.arret, la = j && A && M.mur && A.tireur === j.i && A.part == null && A.pret != null;
-      // (avant qu'il appuie : la frappe qui partirait sur un appui bref, moins marquée)
-      const S = !la ? null : A.spec ?? provisoire(M), on = !!S && estFrappe(S.type) && S.type !== 'lobFrappe';
+      const A = M.arret, coin = !!A?.places, la = j && A && (coin || (M.mur && A.part == null)) && A.tireur === j.i && A.pret != null;
+      // (avant qu'il appuie : la frappe, ou le centre, qui partirait sur un appui bref, moins marquée ; au corner, une fois parti, ce qu'il a choisi)
+      const S = !la ? null : A.spec ?? A.lance ?? (A.part != null ? parti : coin ? CENTRE : provisoire(M)), on = !!S && (coin || (estFrappe(S.type) && S.type !== 'lobFrappe'));
+      parti = coin ? S : null; if (A) auCoin = coin;
       if (on) {
-        const c = `${S.type}${S.ras ? 1 : 0}${S.bref ? 1 : 0}|${Math.round((S.x ?? 0) * 50)}|${Math.round((S.y ?? 0) * 50)}|${Math.round((S.pCharge ?? 0) * 60)}|${A.x}|${A.z}`;
+        const c = `${S.type}${S.ras ? 1 : 0}${S.bref ? 1 : 0}${S.tendu ? 1 : 0}${S.haut ? 1 : 0}|${Math.round((S.x ?? 0) * 50)}|${Math.round((S.y ?? 0) * 50)}|${Math.round((S.pCharge ?? 0) * 60)}|${A.x}|${A.z}|${coin ? A.qui : ''}`;
         // (elle est refaite tant que la visée bouge ; sur un appareil lent, une image sur deux)
         if (c !== cle && !attend) { const t0 = performance.now(); cle = c; refaire(M, j, S); attend = performance.now() - t0 > 3; } else attend = false;
       } else cle = '';
-      force += ((!on ? 0 : A.spec ? 1 : VISEE.calme) - force) * (1 - Math.exp(-dt * 12));
-      points.visible = anneau.visible = force > 0.02 && n > 1;
+      force += ((!on ? 0 : A.spec || A.part != null ? 1 : VISEE.calme) - force) * (1 - Math.exp(-dt * 12));
+      points.visible = force > 0.02 && n > 1; anneau.visible = points.visible && !auCoin;
       if (!points.visible) return;
       if (!reduit) phase = (phase + (dt * VISEE.file) / VISEE.pas) % 1;
       // les points, à égale distance sur la course : ils naissent de la balle et s'effacent dans l'anneau

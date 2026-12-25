@@ -239,9 +239,11 @@ export const JEU = {
   // (23/12, Bola : « marquer un temps de pause avant de jouer les corners […] que le joueur se retrouve derrière la balle ») la balle arrêtée
   // (sim/arrets.js) : pause s, au moins, avant qu'on puisse la jouer ; recul m, du tireur à la balle ; va m/s : il y va ; regarde s : l'IA lève
   // la tête, puis la joue ; tour m/s : ses pas autour d'elle ; patience s : au bout, l'IA la joue pour un humain qui ne fait rien ; rentre m :
-  // la balle du corner, dans le terrain
+  // la balle du corner, dans le terrain. (25/12) sort s : au corner, la balle dehors, la télé la suit encore, puis l'image coupe et chacun est à sa
+  // place : la pause ne compte plus que le temps de lire l'image (avant, 4,2 s d'attente en tout, le temps que le tireur y aille) ; signe s : il lève le
+  // bras, et ses partenaires partent, avant qu'il s'élance
   arrets: {
-    corner: { pause: 1.6, recul: 1.0, va: 4.6, regarde: [0.8, 1.5] },
+    corner: { sort: 0.95, pause: 0.6, recul: 1.25, va: 4.6, regarde: [0.8, 1.5], signe: 0.3 },
     touche: { pause: 0.7, recul: 0.9, va: 5, regarde: [0.25, 0.6] },
     coupFranc: { pause: 1.2, recul: 1.3, va: 4.6, regarde: [0.5, 1.1] },
     tour: 2.4, patience: 8, rentre: 0.3, loin: [4.5, 0.4, 1.8],

@@ -27,7 +27,7 @@ export type EtatTactile = {
   actif: boolean;
   stick: { x: number; y: number };
 };
-export type CarteJeu = { n: number; x: Float32Array; z: Float32Array; e: Uint8Array; g: Uint8Array; moi: Uint8Array; bx: number; bz: number };
+export type CarteJeu = { n: number; x: Float32Array; z: Float32Array; e: Uint8Array; g: Uint8Array; moi: Uint8Array; bx: number; bz: number; cache?: boolean };
 export type MatchTactile = {
   tactile: EtatTactile;
   carte: (o: CarteJeu) => CarteJeu;
@@ -450,6 +450,7 @@ export function CommandesTactiles({ match, phase, gardien = false, seul = null, 
       match.carte(o);
       g.setTransform(dpr, 0, 0, dpr, 0, 0);
       g.clearRect(0, 0, W, H);
+      if (o.cache) return; // (25/12, un corner vu de derrière le tireur : elle serait sur le ballon)
       // l'écran vu de la tribune : la droite = vers −z, le haut = vers −x (match.js, ecranVersJeu)
       const m = 5, w = W - 2 * m, h = H - 2 * m;
       const px = (z: number) => m + ((BZ - z) / (2 * BZ)) * w, py = (x: number) => m + ((x + BX) / (2 * BX)) * h;

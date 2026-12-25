@@ -14,7 +14,10 @@
 //     (sommets des crampons) au-dessus du gazon hors plongeon ; plongeons du bon côté ; arrêts ; tirs cadrés sur
 //     lesquels il réagit ;
 //   · tacles (--tacles) : les trois issues (balle prise, contrée, porteur fauché) selon l'angle et la position de la balle,
-//     la portée de la glissade selon la vitesse, le tacleur raté qui reste au sol.
+//     la portée de la glissade selon la vitesse, le tacleur raté qui reste au sol ;
+//   · (25/12) partout où un corps est posé : chacun de ses os est un nombre. Un seul NaN, et le corps ne se dessine plus : la
+//     nuit du 25/12, celui du gardien disparaissait jusqu'à la fin du match après un arrêt debout, et tous les bancs restaient
+//     verts, puisqu'une comparaison avec NaN est toujours fausse.
 //
 //   npx tsx tools/jeu-banc-gestes.ts             tout
 //   npx tsx tools/jeu-banc-gestes.ts --gestes    une partie seulement (--gestes, --gardien, --tacles)
@@ -157,11 +160,23 @@ function persoReel(modele: Any, gardien: boolean) {
   return { racine, corps, rig, ...L, semelle };
 }
 
+/** (25/12) Les corps dont un os n'est plus un nombre : combien d'images, et ce que faisait le joueur à la première. */
+const PERDUS = { images: 0, premiers: [] as string[] };
+function compterPerdus(M: Any, persos: Any[], vus: Set<number>) {
+  persos.forEach((P: Any, i: number) => {
+    if (!P || M.joueurs[i].absent) return;
+    let mauvais = ''; for (const n in P.os) { const w = P.os[n].matrixWorld.elements; if (!Number.isFinite(w[0] + w[5] + w[10] + w[12] + w[13] + w[14])) { mauvais = n; break; } }
+    if (!mauvais) return;
+    PERDUS.images++; if (vus.has(i)) return; vus.add(i);
+    const j = M.joueurs[i], g = j.g; PERDUS.premiers.push(`${j.gardien ? 'gardien' : 'joueur'} ${i} à ${M.t.toFixed(2)} s, ${g ? `${g.type} ${g.donnees?.parade?.nom ?? g.nom} (${g.t.toFixed(2)} s)` : j.mode}, os ${mauvais}`);
+  });
+}
+
 /** Fait jouer un monde image par image avec ses animateurs ; chaque(k, M) après le rendu de l'image k. */
 function jouer(M: Any, persos: Any[], images: number, entrees: ((m: Any) => Any) | null, chaque: (k: number, M: Any, anims: Any[]) => boolean | void) {
   const anims = persos.map((P: Any, i: number) => (P ? creerAnimateur(P, { gardien: M.joueurs[i].gardien, versMonde3: (q: Any, out: Any) => out.set(q.x, q.y ?? 0, q.z) }) : null));
   const caches = M.joueurs.map(() => ({})), interp = M.joueurs.map(() => ({ x: 0, z: 0, cap: 0 }));
-  const bc = creerBoucle(M), bI = { x: 0, y: 0, z: 0 };
+  const bc = creerBoucle(M), bI = { x: 0, y: 0, z: 0 }, perdus = new Set<number>();
   M.evtsVus = [];
   for (let k = 0; k < images; k++) {
     avancer(bc, 1 / 60, entrees ? () => entrees(M) : null, 1, () => { for (const ev of M.evts) M.evtsVus.push({ ...ev, k }); M.evts.length = 0; });
@@ -176,6 +191,7 @@ function jouer(M: Any, persos: Any[], images: number, entrees: ((m: Any) => Any)
       anims[i].maj(etatAnim(M, j, I, p, bI, caches[i]), 1 / 60);
       P.racine.updateMatrixWorld(true);
     }
+    compterPerdus(M, persos, perdus);
     if (chaque(k, M, anims) === false) break;
     if (M.phase === 'fin') break;
   }
@@ -367,6 +383,8 @@ async function bancGardien() {
   RES.gardienPieds = { images: bas.length, moy_cm: 100 * moy(bas), p90_cm: 100 * q(bas, 0.9), max_cm: 100 * pire, min_cm: 100 * enfonce, ou: pireOu, autre_moy_cm: 100 * moy(haut), autre_p90_cm: 100 * q(haut, 0.9) };
   verifier('Gardien : pieds au sol hors plongeon (vrai corps de la page)', bas.length > 2000 && pire <= 0.025 && poses <= 0.0201 /* (2 cm est la borne même du rendu, à l'arrondi près ; 24/12 : au petit trot, 1,32 m/s, un pas l'a décollé de 2,1 cm sur une image de 7 798) */ && envol <= 0.08 /* (24/12 : lancé, il court comme un joueur de champ, dont le pied le plus bas monte à 11,8 cm une fois sur cent, à 4 m/s) */ && envolVite <= 0.135 /* (25/12 : 12 avant. C'est le plus haut d'un match entier, et 12,6 sur une seule image d'un sprint : la même foulée que les joueurs de champ) */ && enfonce >= -0.02,
     `${bas.length} images ; semelle la plus basse : moyenne ${f1(100 * moy(bas))} cm, 90e centile ${f1(100 * q(bas, 0.9))} cm, au plus ${f1(100 * pire)} cm (${pireOu}), au moins ${f1(100 * enfonce)} cm (2,5 cm au plus, ni enfoncée de plus de 2 cm) ; presque immobile, ${f1(100 * poses)} cm au plus (2) ; en l'air, son petit saut et la course : ${f1(100 * envol)} cm au plus (8), ${f1(100 * envolVite)} lancé (13,5) ; l'autre pied : moyenne ${f1(100 * moy(haut))} cm, 90e centile ${f1(100 * q(haut, 0.9))} cm ; par geste (moyenne/max, cm) : ${pg}`);
+  const vus = gestesGardien(), voulus = ['plongeon', 'face', 'haut', 'ramasse', 'pied', 'fente', 'croix', 'battu fente'];
+  verifier('Gardien : chacun de ses gestes posé jusqu\'au bout', voulus.every((n) => vus[n] > 0), `${Object.entries(vus).sort((a, b) => b[1] - a[1]).map(([n, c]) => `${n} ${c}`).join(', ')}${voulus.some((n) => !vus[n]) ? ` ; JAMAIS VUS : ${voulus.filter((n) => !vus[n]).join(', ')}` : ''}`);
   const T = tirsGardien();
   const pct = (a: number, b: number) => (b ? (100 * a) / b : 0);
   RES.gardienTirs = { ...T, ecartMains: undefined, ecartMains_med_m: q(T.ecartMains, 0.5) };
@@ -374,6 +392,29 @@ async function bancGardien() {
     `${T.bonCote}/${T.cotesMesures} plongeons (balle à plus de 0,3 m de lui) avec les mains du côté de la balle (${f1(pct(T.bonCote, T.cotesMesures))} % ; ${T.parCote.gauche} à sa gauche, ${T.parCote.droite} à sa droite) ; mains à ${f2(q(T.ecartMains, 0.5))} m du point de passage (médiane) à l'image visée`);
   verifier('Gardien : il réagit et arrête (400 frappes)', T.cadres >= 200 && (T.plongeons + T.arretsDebout) / T.cadres >= 0.85 && T.arrets / T.cadres >= 0.35 && T.arrets / T.cadres <= 0.85, // (23/12 : 0,75 avant ; plus de tirs dans les matchs, autant de buts)
     `${T.cadres} tirs cadrés : plongeons ${T.plongeons} (dont ${T.tard} tardifs), arrêts debout ${T.arretsDebout}, battu ${T.battus}, sans geste ${T.rien} (réagit sur ${f1(pct(T.plongeons + T.arretsDebout, T.cadres))} %) ; arrêts ${T.arrets}, buts ${T.buts} (${f1(pct(T.arrets, T.cadres))} % d'arrêts)`);
+}
+
+/** (25/12) Des frappes de partout sur un gardien dont on pose le corps, de sa garde jusqu'à une demi-seconde après son geste : les gestes vus. */
+function gestesGardien() {
+  const vus: Record<string, number> = {}, P = persoCanon(true);
+  let g = 4321; const u = () => { g = (g * 1103515245 + 12345) % 2147483648; return g / 2147483648; };
+  for (let i = 0; i < 125; i++) {
+    const M: Any = creerMonde({ graine: 700 + i, humains: [false, false], aides: [0, 0], presents: [4, 5] }); demarrer(M, { intro: false });
+    // (sur lui, à toutes les hauteurs ; au-dessus de sa tête ; dans les coins ; à bout portant, d'un côté : il est battu debout. Il part d'à côté
+    // de sa place, et la frappe vient pendant qu'il la rejoint : un pied encore en l'air au bout de son geste, c'est là qu'il disparaissait)
+    const sorte = Math.min(3, i % 5), cote = u() < 0.5 ? -1 : 1, k = M.joueurs[5], j = M.joueurs[4], b = M.balle, d = sorte === 3 ? 2.4 + 1.8 * u() : 5 + 7 * u(), a = (u() - 0.5) * 1.3, x = d * Math.sin(a), z = -15 + d * Math.cos(a);
+    const tx = sorte === 2 ? cote * (0.9 + 0.5 * u()) : sorte === 3 ? cote * (0.5 + 0.9 * u()) : (u() - 0.5) * (sorte ? 0.7 : 1.3), ty = sorte === 1 ? 1.6 + 0.35 * u() : 0.15 + 1.2 * u(), v = sorte === 3 ? 17 + 8 * u() : 12 + 11 * u();
+    const L = Math.hypot(tx - x, -15 - z), T = (L / v) * (1 + 0.012 * L), attente = 12 + Math.floor(30 * u()); let tir = -1, fini = -1;
+    k.p.x += (u() - 0.5) * 2.4;
+    jouer(M, M.joueurs.map((q: Any) => (q === k ? P : null)), 200, null, (n) => {
+      if (n < attente) { j.p.x = x * 1.08; j.p.z = z + 0.7; j.v.x = j.v.z = 0; j.cap = Math.PI; balleA(M, x, 0.11, z, 0, 0, 0, 4); return; }
+      if (tir < 0) { tir = n; balleA(M, x, 0.11, z, ((tx - x) / L) * v, (ty - 0.11) / T + 4.905 * T, ((-15 - z) / L) * v, null); b.dernier = 4; b.tir = { e: 0, t0: M.t, j: 4 }; }
+      j.p.x = 5; j.p.z = 6;
+      if (k.g?.donnees?.parade) { const nom = `${k.g.type === 'battu' ? 'battu ' : ''}${k.g.donnees.parade.nom}`; if (fini < 0) vus[nom] = (vus[nom] ?? 0) + 1; fini = n; }
+      if (n > tir + 75 && n > fini + 30) return false;
+    });
+  }
+  return vus;
 }
 
 /** b) 400 frappes au but (les positions et les cibles de jeu-banc.ts) : réaction du gardien, côté du plongeon, arrêts. */
@@ -559,6 +600,7 @@ async function principal() {
 
   if (faire('gardien')) await bancGardien();
   if (faire('tacles')) bancTacles();
+  verifier('Chaque os de chaque corps est un nombre', PERDUS.images === 0, PERDUS.images ? `${PERDUS.images} images avec un corps qui ne se dessine plus : ${PERDUS.premiers.slice(0, 6).join(' ; ')}` : 'dans tout ce que ce banc a posé');
 
   if (jsonOut) fs.writeFileSync(jsonOut, JSON.stringify(RES, null, 1));
   console.log(`\n${echecs ? `${echecs} critère(s) manqué(s)` : 'banc des gestes : tout est vert'} (${resume.length} contrôles)`);

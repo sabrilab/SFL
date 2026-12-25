@@ -55,12 +55,13 @@ export const AUTO = {
 };
 
 /**
- * (23/12) Il prend le joueur o au marquage (au corner) : côté but, un peu côté balle (bx, bz), à un bras de lui, et il le suit quand il
- * part. Où se tenir (out : x, z).
+ * (23/12) Il prend le joueur o au marquage (au corner) : côté but, un peu côté balle (bx, bz), à un bras de lui (ecart, m), et il le suit quand il
+ * part (avance, s : il le devance de tant). tourne (rad) : mal placé, à côté de la ligne entre lui et le but. Où se tenir (out : x, z).
  */
-export function marquer(j, o, bx, bz, out) {
-  const gx = -o.p.x * 0.6, gz = butDe(j.e) - o.p.z, gl = hypot(gx, gz) || 1, dx = bx - o.p.x, dz = bz - o.p.z, l = hypot(dx, dz) || 1;
-  out.x = o.p.x + (0.7 * gx) / gl + (0.3 * dx) / l + 0.28 * o.v.x; out.z = o.p.z + (0.7 * gz) / gl + (0.3 * dz) / l + 0.28 * o.v.z;
+export function marquer(j, o, bx, bz, out, ecart = 0.7, avance = 0.28, tourne = 0) {
+  let gx = -o.p.x * 0.6, gz = butDe(j.e) - o.p.z; const gl = hypot(gx, gz) || 1, dx = bx - o.p.x, dz = bz - o.p.z, l = hypot(dx, dz) || 1;
+  if (tourne) { const s = sin(tourne), c = cos(tourne), x = gx; gx = x * c + gz * s; gz = gz * c - x * s; }
+  out.x = o.p.x + (ecart * gx) / gl + (0.3 * dx) / l + avance * o.v.x; out.z = o.p.z + (ecart * gz) / gl + (0.3 * dz) / l + avance * o.v.z;
   return out;
 }
 

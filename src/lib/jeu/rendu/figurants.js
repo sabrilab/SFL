@@ -87,7 +87,7 @@ export function creerTaches(scene, n) {
 }
 
 /**
- * Crée les spectateurs dans scene (repère du plateau). Renvoie { groupe, maj(dt, b), evenement(e, M), revoir(age, dt, premier, e, b) } :
+ * Crée les spectateurs dans scene (repère du plateau). Renvoie { groupe, maj(dt, b), evenement(e, M), revoir(age, dt, premier, e, b), ecarter(x, z, r) } :
  * b, le ballon tel qu'il est posé dans le plateau ; evenement, un événement de la simulation (ils réagissent) ; revoir, une image du
  * ralenti, à `age` secondes du but de l'équipe e (premier : un nouveau plan commence).
  */
@@ -192,6 +192,10 @@ export async function creerFigurants({ scene, qualite = "jeuTel", reduit = false
   return {
     groupe, evenement,
     maj(dt, b) { if (dt > 0) avancer(dt, b); },
+    /** (25/12) Un corner, vu de derrière le tireur : ceux qui sont à moins de r m de la caméra (x, z) s'en vont, le temps du plan ; sans r, ils reviennent. */
+    ecarter(x, z, r = 0) {
+      tous.forEach((s, i) => { const p = places[i], la = !(Math.hypot(p.x - x, p.z - z) < r); s.g.y = la ? solDehors(p.x, p.z) : -40; taches.poser(i, p.x, la ? p.z : 9e3); });
+    },
     revoir(age, dt, premier, e, b) {
       if (premier) { for (const s of tous) { s.g.cesse(0.001); s.force = 0; s.file = []; s.fond = null; s.vers = null; s.repos = 9; } F.maj(0.01); vu = age >= 0; if (vu) moment("but", e, age); }
       else if (!vu && age >= 0) { vu = true; moment("but", e); }

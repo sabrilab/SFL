@@ -46,7 +46,7 @@ import { clamp, libre } from './corps.js';
 import { porteur, adversaireProche, aimantee, choisirPartenaire, coinOuvert, vaJouer, suivreChute, hauteurApres, retombe } from './gestes.js';
 import { balleApres, predire } from './ballon.js';
 import { courseCombi, porteurCombi, passeCombi, uneTouche, espacer, espacerPlaces } from './phases.js';
-import { placerCorner } from './arrets.js';
+import { TIENT_LE_SIEN, placerCorner } from './arrets.js';
 import { MUR, tenirMur } from './mur.js';
 import { tenir, tientGarde } from './defense.js';
 import { atan2, cos, exp, hypot, sin } from './maths.js';
@@ -166,7 +166,7 @@ function distSegment(x, z, ax, az, bx, bz) {
   return hypot(x - ax - ex * u, z - az - ez * u);
 }
 /** Le couloir de (ax, az) à (bx, bz) est-il libre d'adversaires de l'équipe e (à marge près ; sauf : celui qu'on ne compte pas) ? */
-function couloirLibre(m, e, ax, az, bx, bz, marge = 1.1, sauf = null) {
+export function couloirLibre(m, e, ax, az, bx, bz, marge = 1.1, sauf = null) {
   for (const o of m.joueurs) {
     if (o.absent || o.e === e || o.mode === 'sol' || o.i === sauf) continue;
     if (distSegment(o.p.x, o.p.z, ax, az, bx, bz) < marge) return false;
@@ -808,16 +808,8 @@ export function jouerArret(m, j, A) {
     if (o) it.action = passeVers(m, j, o, 'passe');
     return !!o;
   }
-  let o = null, bv = -Infinity;
-  for (const q of m.joueurs) {
-    const Q = q.e === A.e && !q.absent ? A.places[q.i] : null;
-    if (!Q) continue;
-    let libreO = 2.5;
-    for (const a of m.joueurs) if (!a.absent && a.e !== A.e && !a.gardien) libreO = Math.min(libreO, hypot(a.p.x - Q.x, a.p.z - Q.z));
-    const v = 0.25 * libreO - 0.08 * Q.n + rng.entre(0, 0.6);
-    if (v > bv) { bv = v; o = q; }
-  }
-  if (!o) return false;
+  const o = m.joueurs[A.qui];
+  if (!o || o.absent) return false;
   const Q = A.places[o.i], sol = Q.n === 2 && couloirLibre(m, A.e, A.x, A.z, Q.x, Q.z, 0.9), u = rng.u();
   it.action = passeVers(m, j, o, sol ? 'passe' : 'centre');
   if (!sol) { it.action.p = 0.9; it.action.tendu = Q.n !== 1 && u < 0.55; it.action.haut = Q.n === 1 && u < 0.35; }
@@ -1010,9 +1002,18 @@ function auCoin(m, j, it, p) {
   if (m.t > K.fin || p || b.garde != null || (b.p.y < 0.4 && b.v.y <= 0)) { m.coin = null; return false; }
   // (24/12 : celui qui prend l'homme qui l'attend, sim/centres.js ; plus de receveur, celui qui y sera le premier)
   const H = balleHaute(m), v = H && H.R.e === K.e ? H.R : null;
-  if (b.recepteur === j.i || (j.e !== K.e && rolesDefense(m, j.e, v, v ? false : null).chasseur === j.i)) return false;
+  if (b.recepteur === j.i) return false;
+  // (25/12) celui qui tient l'homme qui l'attend a les yeux sur lui, et le suit jusqu'aux derniers dixièmes ; les autres n'y vont que si elle tombe près
+  // d'eux. Le premier dessus y courait dès le départ de la balle, en lisant sa chute : tenu de près ou de loin, l'attaquant arrivait toujours second
+  if (j.e !== K.e) {
+    const S = TIENT_LE_SIEN;
+    if (v && K.places[j.i]?.sur === v.i) { if (H.T < S.suit && defendreHaute(m, j, it)) return true; }
+    else if (rolesDefense(m, j.e, v, v ? false : null).chasseur === j.i && (!v || hypot(H.x - j.p.x, H.z - j.p.z) < S.pres)) return false;
+  }
   if (!placerCorner(m, K, j)) return false;
-  reprise(m, j, it, j.e === K.e);
+  // (25/12) tant qu'elle n'a pas passé celui à qui elle est donnée, un partenaire la laisse filer : le premier poteau montait la prendre au second
+  const R = j.e === K.e && b.recepteur != null && b.dernier === K.tireur ? K.places[b.recepteur] : null;
+  if (!R || hypot(b.p.x - K.x, b.p.z - K.z) > hypot(R.x - K.x, R.z - K.z) + 0.4) reprise(m, j, it, j.e === K.e);
   return true;
 }
 

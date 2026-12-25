@@ -1444,6 +1444,34 @@ if (fait('reste')) {
     verifier('La caméra du coup franc', places > 2000 && dehors <= 12 && loin < 1.1 && Math.max(pire['téléphone couché'], pire['petit téléphone couché']) <= 1 && pres > 4, `${places} places et écrans : ${dehors} point(s) hors de l'image (au plus ${f2(loin)} fois sa moitié) ; le plus près du bord, 1 = le bord : ${Object.entries(pire).map(([n, k]) => `${n} ${f2(k)}`).join(', ')} ; à ${f2(pres)} m de la balle au moins`);
   }
 
+  // ── (25/12) le corner : la caméra passe derrière le tireur ──
+  {
+    // aux quatre corners, à toutes les tailles d'écran, quand l'image coupe : la balle, le but, le gardien et les trois partenaires sont à l'image, des pieds à
+    // la tête, les têtes sous le tableau du score ; le tireur n'est ni sous le stick ni sous les boutons ; et ce qu'elle dessine commence avant l'herbe du bas
+    const { placerVueCorner }: Any = Cam;
+    const formats = [['téléphone couché', 844, 390, true], ['petit téléphone couché', 667, 375, true], ['long téléphone couché', 932, 430, true], ['tablette couchée', 1180, 820, true], ['ordinateur', 1440, 900, false], ['tablette debout', 820, 1180, true], ['téléphone debout', 390, 844, true]] as const;
+    const pire: Record<string, number> = {}; let vus = 0, dehors = 0, sousScore = 0, sousDoigts = 0, coupe = 0, marge = Infinity;
+    for (const g of [1, 2, 3]) for (const e of [0, 1]) for (const cote of [1, -1]) {
+      const m: Any = creerMonde({ graine: g, humains: [false, false], aides: [0, 0] }), s = e ? 1 : -1, b = m.balle; demarrer(m, { intro: false });
+      for (let t = 3; !m.arret?.places && m.t < 90; ) {
+        if (m.t >= t && m.phase === 'jeu' && !m.hors && !m.arret && !m.avantage) { t = m.t + 3; Object.assign(b, { possesseur: null, recepteur: null, garde: null, tir: null, dernier: e ? 2 : 7, dernierT: m.t }); Object.assign(b.p, { x: 5 * cote, y: 0.11, z: 14.8 * s }); Object.assign(b.v, { x: 0, y: 0, z: 6 * s }); }
+        pas(m, [null, null]); m.evts.length = 0;
+      }
+      const A = m.arret, zb = Cst.butDe(1 - e), T = m.joueurs[A.tireur], eux = m.joueurs.filter((j: Any) => A.places[j.i] && j.e === e), k = m.joueurs[e ? 0 : 5]; vus++;
+      for (const [nom, w, h, doigt] of formats) {
+        const asp = w / h, large = w > h, C: Any = placerVueCorner({ x: A.x, z: A.z, zb }, { large, aspect: asp, tactile: doigt }, {}), sa = Math.sin(C.a), ca = Math.cos(C.a), sp = Math.sin(C.p), cp = Math.cos(C.p), t = Math.tan((C.fov * Math.PI) / 360);
+        const voir = (x: number, y: number, z: number) => { const dx = x - C.x, dy = y - C.y, dz = z - C.z, av = (dx * sa + dz * ca) * cp + dy * sp; return [(dz * sa - dx * ca) / (av * t * asp), (dy * cp - (dx * sa + dz * ca) * sp) / (av * t)]; };
+        const P = [[A.x, 0.11, A.z], [-1.5, 0, zb], [1.5, 0, zb], [-1.5, 2, zb], [1.5, 2, zb], ...[k, ...eux].flatMap((j: Any) => [[j.p.x, 0, j.p.z], [j.p.x, 1.85, j.p.z]])];
+        for (const [x, y, z] of P) { const [u, v] = voir(x, y, z), q = Math.max(Math.abs(u), Math.abs(v)); pire[nom] = Math.max(pire[nom] ?? 0, q); if (q > 1) dehors++; if (v > 1 - 114 / h && Math.abs(u) < 230 / w) sousScore++; }
+        // (le stick va jusqu'à 29 % de la hauteur de l'écran, les boutons du bas jusqu'à 47 %, comptés de leur bord : entrees/tactile.js)
+        const [u] = voir(T.p.x, 1, T.p.z); if (doigt && large && (u > 0 ? u > 1 - 0.94 / asp : u < -1 + 0.58 / asp)) sousDoigts++; pire['tireur ' + nom] = Math.max(pire['tireur ' + nom] ?? 0, Math.abs(u));
+        const bas = (C.y * Math.cos((C.fov * Math.PI) / 360)) / Math.sin((C.fov * Math.PI) / 360 - C.p); if (C.pres > bas) coupe++;
+        marge = Math.min(marge, ((A.x - C.x) * sa + (A.z - C.z) * ca) * cp - C.pres);
+      }
+    }
+    verifier('La caméra du corner', vus === 12 && dehors === 0 && sousScore === 0 && sousDoigts === 0 && coupe === 0 && marge > 0.5 && formats.every(([nom]) => pire['tireur ' + nom] < 0.96), `${vus} corners, ${formats.length} écrans : ${dehors} point(s) hors de l'image, ${sousScore} tête(s) sous le score, le tireur sous les doigts ${sousDoigts} fois, l'herbe du bas coupée ${coupe} fois ; ${formats.map(([nom]) => `${nom} ${f2(pire[nom])}, tireur ${f2(pire['tireur ' + nom])}`).join(' ; ')}`);
+  }
+
   // ── le ralenti : le tampon ──
   const { creerTampon, enregistrer, lireTampon, creerRalenti, armerRalenti, suivreRalenti, lancerRalenti, simGelee, passerRalenti, avancerRalenti, dureeRalenti, RALENTI, PLANS_RALENTI, cameraPlan }: Any = Ral;
   {

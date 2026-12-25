@@ -3,7 +3,7 @@
 //
 //   · le gardien laisse la balle à son défenseur devant le but : il se décale, il n'est plus sur ses talons, et ne se baisse pas sur la passe ;
 //   · le gardien d'en face a la balle dans les mains : celui qu'on tient, même poussé droit sur elle, le laisse relancer ;
-//   · un corner : le tireur va droit au ballon, même si un adversaire est sur son chemin, et contourne la caméra d'un gros plan ;
+//   · un corner : l'image coupe, et chacun est à sa place ; le stick montre celui qu'on voit de ce côté-là ; devant le but, ça se dispute ;
 //   · un tacle debout gagné : celui qui vient de perdre la balle ne la reprend pas aussitôt, et les deux corps se séparent ;
 //   · deux joueurs ne courent pas collés l'un à l'autre, loin de la balle, sans rien se disputer.
 //
@@ -73,30 +73,64 @@ const pousse = (dx: number, dz: number) => { const d = H(dx, dz) || 1, it: Any =
   verifier('Le gardien d\'en face relance en paix', Math.min(...pres) >= 1.6 && parties === pres.length, `${pres.length} fois, le pouce poussé droit sur lui : jamais à moins de ${f2(Math.min(...pres))} m ; il relance ${parties} fois sur ${pres.length}`);
 }
 
-// ── le corner : la balle sort, le tireur est à trois mètres, un adversaire juste devant lui ──
+// ── le corner : la balle sort, l'image coupe, et chacun est à sa place (avant, le tireur y allait à pied : trois à cinq secondes) ──
 {
-  const chemin: number[] = [], attente: number[] = [];
+  const ecarts: number[] = [], attente: number[] = [], recul: number[] = []; let montres = 0, justes = 0, derriere = 0;
   for (let g = 1; g <= 12; g++) {
-    const m = scene(400 + g, false), J = m.joueurs;
-    const P = [[1.4, 13.5], [-0.4, 9.5], [2.3, 6.6], [-3.3, 2.4], [5.6, 12.3], [0.3, -12.6], [1.6, 9.6], [-5.5, 7.7], [5.2, 11.4], [6.1, 4.1]];
-    P.forEach(([x, z], i) => placer(J[i], x + 0.12 * (((g * (i + 1)) % 5) - 2), z + 0.1 * (((g * (i + 3)) % 5) - 2), i < 5 ? Math.PI : 0)); J[4].v.x = 1.6; J[4].v.z = 1.4; J[4].cap = 0.85; J[8].v.x = J[8].v.z = 1; J[8].cap = 0.8;
-    lancer(m.balle, 6.4, 0.3, 14.1, 5, 1, 5); m.balle.dernier = 4; m.balle.dernierT = m.t;
-    let A: Any = null, x = 0, z = 0, l = 0, d0 = 0, t0 = 0;
-    for (let k = 0; k < 1200 && A?.pret == null; k++) {
-      pas(m, [null, null]); m.evts.length = 0; if (!m.arret) continue; const T = J[m.arret.tireur];
-      if (!A) { A = m.arret; d0 = H(T.p.x - A.x, T.p.z - A.z); t0 = m.t; } else l += H(T.p.x - x, T.p.z - z);
-      x = T.p.x; z = T.p.z;
+    const m = scene(400 + g, true), J = m.joueurs, c = g % 2 ? 1 : -1; m.controle[0] = 3;
+    const P = [[0.3, 12.6], [-0.4, -2.5], [2.3, -6.6], [5.6, -12.3], [-3.3, 2.4], [1.4, -13.5], [1.6, -9.6], [-5.5, -7.7], [5.2, -11.4], [6.1, -4.1]];
+    P.forEach(([x, z], i) => placer(J[i], c * x + 0.12 * (((g * (i + 1)) % 5) - 2), z + 0.1 * (((g * (i + 3)) % 5) - 2), i < 5 ? Math.PI : 0)); J[8].v.x = 1.6 * c; J[8].v.z = -1.4; J[8].cap = 2.3 * c;
+    lancer(m.balle, 6.4 * c, 0.3, -14.1, 5 * c, 1, -5); m.balle.dernier = 8; m.balle.dernierT = m.t;
+    let A: Any = null, dehors: number | null = null, prete = 0; const vus: number[] = [];
+    for (let k = 0; k < 1500 && !(A?.pret != null && prete++ > 150); k++) {
+      // (le stick, dans le repère de la caméra du corner : à gauche, puis en avant, puis à droite, lâché entre les trois)
+      const h = A?.pret != null && prete % 50 > 15 && A.vue ? A.vue.axe + [1.4, 0, -1.4][Math.floor(prete / 50)] : null; if (prete % 50 === 45 && h != null) vus.push(A.qui);
+      pas(m, [h == null ? intentionVide({}) : pousse(Math.sin(h), Math.cos(h)), null]); m.evts.length = 0;
+      if (m.hors && dehors == null) dehors = m.t;
+      if (m.arret && !A) {
+        A = m.arret; if (A.genre !== 'corner') break; const T = J[A.tireur], r = H(T.p.x - A.x, T.p.z - A.z); recul.push(r); if ((T.p.x - A.x) * A.x + (T.p.z - A.z) * A.z > 0) derriere++;
+        for (const q of J) { const Q = A.places[q.i]; if (Q) ecarts.push(q.e === 0 ? H(q.p.x - Q.ax, q.p.z - Q.az) : Q.sur != null ? Math.max(0, loinDe(q, J[Q.sur]) - 1.6) : H(q.p.x - Q.x, q.p.z - Q.z)); }
+      }
     }
-    if (A?.genre === 'corner' && A.pret != null) { chemin.push(l - d0); attente.push(A.pret - t0); }
+    if (A?.pret == null || dehors == null) continue;
+    attente.push(A.pret - dehors); A.rang.forEach((i: number, k: number) => { montres++; if (vus[k] === i) justes++; });
   }
-  verifier('Le tireur va droit au ballon', chemin.length >= 10 && quantile(chemin, 0.9) <= 4 && quantile(attente, 0.9) <= 3.2, `${chemin.length} corners : il marche ${f2(quantile(chemin, 0.5))} m de plus que la distance au ballon (il passe derrière lui), 9 sur 10 moins de ${f2(quantile(chemin, 0.9))} ; prêt en ${f2(quantile(attente, 0.5))} s, 9 sur 10 en ${f2(quantile(attente, 0.9))}`);
+  const n = attente.length;
+  verifier('Au corner, chacun est à sa place', n >= 11 && Math.max(...ecarts) < 0.5 && derriere === recul.length && Math.min(...recul) > 0.7, `${n} corners : quand l'image coupe, personne à plus de ${f2(Math.max(...ecarts))} m de sa place (il y danse d'un pied sur l'autre, 45 cm), le tireur derrière la balle ${derriere} fois sur ${recul.length}, à ${f2(quantile(recul, 0.5))} m`);
+  verifier('L\'attente au corner', n >= 11 && Math.max(...attente) <= 1.9, `de la balle dehors au tireur prêt : ${f2(quantile(attente, 0.5))} s, au plus ${f2(Math.max(...attente))} (en ligne avant : 3 à 5 s)`);
+  verifier('Le stick montre celui qu\'on voit', montres >= 30 && justes === montres, `à gauche, en avant, à droite de l'image : ${justes} fois le bon sur ${montres}`);
+}
+
+// ── le corner : la bataille devant le but. L'IA contre l'IA, des corners provoqués aux quatre coins ──
+{
+  let n = 0, eux = 0, buts = 0, pris = 0; const attente: number[] = [];
+  for (const g of graines.slice(0, 3)) {
+    const m: Any = creerMonde({ graine: g, duree: 400, humains: [false, false], aides: [0, 0] }); demarrer(m, { intro: false }); const b = m.balle, J = m.joueurs; let c: Any = null, prochain = 4;
+    for (let i = 0; i < 125 * 120 && m.phase !== 'fin'; i++) {
+      if (!c && m.phase === 'jeu' && !m.hors && !m.arret && !m.avantage && b.garde == null && m.t > prochain) {
+        const e = n % 2, s = e ? 1 : -1; c = { t: m.t, e, tireur: null, parti: null, touche: null }; n++;
+        lancer(b, (n >> 1) % 2 ? 5 : -5, 0.11, 14.8 * s, 0, 0, 6 * s); b.dernier = e ? 2 : 7; b.dernierT = m.t;
+      }
+      pas(m, [null, null]);
+      for (const e of m.evts) if (c) {
+        if (e.type === 'corner') c.tireur = e.j;
+        if (e.type === 'passe' && c.tireur != null && c.parti == null && e.j === c.tireur) { c.parti = m.t; attente.push(m.t - c.t); }
+        if (c.parti != null && e.type === 'but') { if (!c.but) buts++; c.but = true; }
+        if (c.parti != null && (e.type === 'capte' || e.type === 'cueille') && !c.pris) { pris++; c.pris = true; }
+      }
+      m.evts.length = 0;
+      if (c?.parti != null && c.touche == null && b.dernier != null && b.dernier !== c.tireur) { c.touche = J[b.dernier].e; if (c.touche === c.e) eux++; }
+      if (c && ((c.parti != null && m.t > c.parti + 3.5) || m.t > c.t + 15)) { c = null; prochain = m.t + 1.5; }
+    }
+  }
+  verifier('La bataille au corner', n >= 30 && eux >= 0.55 * n && eux <= 0.97 * n && buts <= 0.36 * n && quantile(attente, 0.9) <= 4.4, `${n} corners : ceux qui le tirent la touchent les premiers ${pct(eux, n)}, but ${pct(buts, n)}, dans les gants ${pct(pris, n)} ; tiré en ${f2(quantile(attente, 0.5))} s`);
 }
 
 // ── en match : les Noirs tenus par une main toute simple (elle court à la balle, et prend à moins de 1,3 m) ──
 {
-  const tacles: Any[] = [], colles: number[] = [], tireurs: number[] = []; let duree = 0, mains = 0, contre = 0;
+  const tacles: Any[] = [], colles: number[] = []; let duree = 0, mains = 0, contre = 0;
   for (const g of graines) {
-    const m: Any = creerMonde({ graine: g, duree: 150, humains: [true, false], aides: [1, 0] }); demarrer(m, { intro: false }); const b = m.balle, J = m.joueurs, E = new Map<number, Any>(); let T: Any = null, rep = 0, A: Any = null, tA = 0, vu = false;
+    const m: Any = creerMonde({ graine: g, duree: 150, humains: [true, false], aides: [1, 0] }); demarrer(m, { intro: false }); const b = m.balle, J = m.joueurs, E = new Map<number, Any>(); let T: Any = null, rep = 0;
     for (let i = 0; i < 260 * 120 && m.phase !== 'fin'; i++) {
       const j = J[m.controle[0]]; let it: Any = intentionVide({});
       if (!j.gardien && m.phase === 'jeu' && !m.hors && !m.arret) {
@@ -110,10 +144,10 @@ const pousse = (dx: number, dz: number) => { const d = H(dx, dz) || 1, it: Any =
       m.evts.length = 0;
       if (T && (m.t - T.t > 1.2 || m.phase !== 'jeu' || m.hors || m.arret)) T = null;
       if (T) { if (loinDe(J[T.j], J[T.p]) < 0.72) T.colle += DT; if (b.possesseur === T.p && m.t - T.t < 0.8) T.repris = true; if (b.possesseur != null && b.possesseur !== T.j) T = null; }
-      if (m.arret && m.arret !== A) { A = m.arret; tA = m.t; vu = false; } else if (A && m.arret === A && A.pret != null && !vu) { vu = true; if (A.genre === 'corner') tireurs.push(A.pret - tA); }
       if (m.phase !== 'jeu' || m.hors || m.arret) { E.clear(); continue; }
       duree += DT;
-      if (b.garde != null) { const k = J[b.garde], q = J[m.controle[0]]; if (k.e === 1 && !q.gardien) { mains += DT; if (loinDe(k, q) < 0.9) contre += DT; } }
+      // (celui qui finit sa frappe contre un gardien qui vient de la capter ne peut pas encore s'écarter)
+      if (b.garde != null) { const k = J[b.garde], q = J[m.controle[0]]; if (k.e === 1 && !q.gardien && (q.mode === 'loco' || q.mode === 'frein')) { mains += DT; if (loinDe(k, q) < 0.9) contre += DT; } }
       for (let a = 1; a < 5; a++) for (let c = 6; c < 10; c++) {
         const p = J[a], q = J[c], loin = b.possesseur !== a && b.possesseur !== c && H(p.p.x - b.p.x, p.p.z - b.p.z) > 2.5 && H(q.p.x - b.p.x, q.p.z - b.p.z) > 2.5;
         const oui = loin && loinDe(p, q) < 0.8 && H(p.v.x, p.v.z) > 1.2 && H(q.v.x, q.v.z) > 1.2 && p.mode !== 'sol' && q.mode !== 'sol', k = a * 10 + c, x = E.get(k);
@@ -125,7 +159,6 @@ const pousse = (dx: number, dz: number) => { const d = H(dx, dz) || 1, it: Any =
   verifier('Le tacle debout gagné', n >= 12 && repris <= 0.05 * n + 1 && quantile(tacles.map((t) => t.colle), 0.5) <= 0.35, `${M} matchs, ${n} tacles : ${repris} fois la balle est reprise aussitôt par celui qui vient de la perdre ; les deux corps se touchent ${f2(quantile(tacles.map((t) => t.colle), 0.5))} s`);
   verifier('Personne ne court collé pour rien', colles.length <= 1.5 * M, `${f2(duree / 60)} min : ${colles.length} fois plus de 0,7 s, la plus longue ${f2(Math.max(0, ...colles))} s`);
   verifier('Contre le gardien qui tient la balle', mains > 5 && contre <= 0.08 * mains, `${f2(mains)} s le pouce poussé vers lui, ${pct(contre, mains)} à moins de 90 cm`);
-  verifier('L\'attente au corner', tireurs.length > 0 && quantile(tireurs, 0.9) <= 4.2, `${tireurs.length} corners : prêt en ${f2(quantile(tireurs, 0.5))} s, 9 sur 10 en ${f2(quantile(tireurs, 0.9))}`);
 }
 
 if (echecs) { console.log(`\n${echecs} critère(s) manqué(s)`); process.exit(1); }

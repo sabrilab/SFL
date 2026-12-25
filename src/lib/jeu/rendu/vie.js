@@ -7,6 +7,7 @@
 //   · IL L'A RATÉE. Son tir passe à côté, tape le poteau ou finit dans les gants : les mains sur la tête, la tête vers le ciel, ou un bras
 //     qui jette tout ; celui qui la lui avait donnée applaudit quand même. Un défenseur s'est jeté devant (24/12) : un des siens frappe dans
 //     ses mains. Sa passe est coupée : une main levée, pardon.
+//   · IL VA TIRER LE CORNER (25/12). Un bras levé, droit ; il le baisse, prend son élan, et les siens partent.
 //   · LE JEU EST ARRÊTÉ. Chacun souffle à sa façon : les mains sur les hanches ou sur les genoux, un revers sur le front, un doigt vers
 //     celui qu'il faut prendre, deux claquements de mains pour repartir.
 //   · LOIN DU JEU (24/12), arrêté, il attend, et ce n'est jamais deux fois pareil : une main sur la hanche, sur la nuque, il remonte sa
@@ -20,7 +21,7 @@ import { butDe } from '../sim/constantes.js';
 const VIES = new WeakMap(), LOIN = -99;
 /** Combien de temps chaque geste reste (s), et jusqu'à quelle vitesse on le garde (m/s) ; fin : plié en deux, il se redresse dès qu'il repart (25/12 : il trottinait, les mains sur les genoux). */
 const GESTES = {
-  appel: { d: 1.25, v: 8 }, appelDevant: { d: 1.1, v: 8 }, pardon: { d: 1, v: 6.6 }, applaudit: { d: 1.3, v: 4.6 },
+  signe: { d: 6, v: 8 }, appel: { d: 1.25, v: 8 }, appelDevant: { d: 1.1, v: 8 }, pardon: { d: 1, v: 6.6 }, applaudit: { d: 1.3, v: 4.6 },
   tete: { d: 2.8, v: 4.4 }, depit: { d: 2.4, v: 4.4 }, cielRate: { d: 1.7, v: 4.4 },
   uneHanche: { d: 4.2, v: 2.4 }, nuque: { d: 2.6, v: 2.4 }, secoueBras: { d: 1.9, v: 2.4 }, chaussette: { d: 2.05, v: 0.5, fin: 0.5 }, joue: { d: 1.12, v: 3.4 },
   hanches: { d: 4, v: 2.4 }, souffle: { d: 5, v: 2.4 }, genouxMains: { d: 3.4, v: 0.35, fin: 0.5 }, front: { d: 1.35, v: 1.5 }, montre: { d: 1.5, v: 4 }, allez: { d: 1.15, v: 4 },
@@ -29,11 +30,13 @@ const RATE = ['tete', 'cielRate', 'depit', 'tete', 'cielRate'];
 /** Le jeu arrêté, puis loin du jeu : ce que valent ces gestes, avant les goûts de chacun ; et ce que la fatigue y ajoute. */
 const PAUSE = { souffle: 1, uneHanche: 1, montre: 1.1, secoueBras: 0.8, front: 0.7, allez: 0.8, chaussette: 0.7, nuque: 0.5, joue: 0.5, hanches: 0.4, genouxMains: 0.2 };
 const LOIN_DU_JEU = { uneHanche: 1, souffle: 0.6, secoueBras: 0.6, nuque: 0.6, joue: 0.6, front: 0.5, chaussette: 0.5, montre: 0.35 };
+/** (25/12) Au corner, devant le but : ils se montrent leur homme, se réveillent ; personne ne souffle les mains sur les genoux. */
+const DEVANT_LE_BUT = { montre: 1.4, allez: 1, secoueBras: 0.8, front: 0.3 };
 const LAS = { genouxMains: 2.2, souffle: 1.2, front: 0.7, hanches: 0.6 };
 
 function neuve(M) {
   return {
-    t: LOIN, n: 0, g: M.joueurs.length * 7919 + 13, tir: null, passe: null, mort: null, appelT: [LOIN, LOIN],
+    t: LOIN, n: 0, g: M.joueurs.length * 7919 + 13, tir: null, passe: null, mort: null, signe: null, appelT: [LOIN, LOIN],
     j: M.joueurs.map((j) => ({ nom: null, t0: 0, fin: 0, c: 1, attend: null, des: 0, repos: LOIN, libre: 0, fige: 0, puis: LOIN, dernier: null, gout: gouts(M.joueurs.length * 31 + j.i), oeil: { de: LOIN, a: LOIN, x: 0, y: 0, z: 0, suite: 1 + 0.37 * j.i }, r: { x: 0, y: 0, z: 0 } })),
   };
 }
@@ -115,10 +118,17 @@ function observer(M, V) {
     }
   }
 
+  // ── (25/12) le corner : celui qui va le tirer lève un bras, le baisse, et les siens partent. Dès qu'un pouce tient le bouton ; l'ordinateur, une
+  // demi-seconde avant ──
+  const A = M.arret, T0 = A ? V.j[A.tireur] : null;
+  if (T0 && T0.nom !== 'signe') T0.nom = T0.attend = null; // (il a la balle à jouer : les mains sur les genoux, c'est pour les autres)
+  if (A?.places && V.signe !== A && A.pret != null && (A.spec || A.lance || (!M.humains[A.e] && M.t > A.pret + A.regarde - 0.5))) { V.signe = A; T0.nom = null; demander(M, V, A.tireur, 'signe', 0, A.c); }
+  if (V.signe && (V.signe !== A || (A.part != null && !A.lance))) { for (const q of V.j) if (q.nom === 'signe') q.nom = null; if (V.signe !== A) V.signe = null; }
+
   // ── le jeu est arrêté : chacun à sa façon ──
   if (mort && V.mort !== mort) {
     V.mort = mort;
-    for (const j of J) if (!j.gardien && !j.absent && j.i !== M.arret?.tireur && de(V) < 0.6) demander(M, V, j.i, choisir(V, V.j[j.i], PAUSE, lasDe(M, j)), 0.35 + 1.8 * de(V));
+    for (const j of J) if (!j.gardien && !j.absent && j.i !== M.arret?.tireur && de(V) < 0.6) demander(M, V, j.i, choisir(V, V.j[j.i], A?.places?.[j.i] ? DEVANT_LE_BUT : PAUSE, lasDe(M, j)), 0.35 + 1.8 * de(V));
   } else if (!mort) V.mort = null;
   // … et tant qu'il attend, là ou loin du jeu : un autre geste, un peu plus tard (24/12)
   for (const j of J) {
@@ -127,7 +137,7 @@ function observer(M, V) {
     if (!seul) { q.fige = 0; continue; }
     if (!q.fige) q.puis = Math.max(q.puis, M.t + 0.25 + 1.3 * de(V));
     q.fige += dt;
-    if (M.t > q.puis && !q.nom && !q.attend) { q.puis = M.t + 1.8 + 3.4 * de(V); if (de(V) < 0.62) demander(M, V, j.i, choisir(V, q, mort ? PAUSE : LOIN_DU_JEU, lasDe(M, j)), 0); }
+    if (M.t > q.puis && !q.nom && !q.attend) { q.puis = M.t + 1.8 + 3.4 * de(V); if (de(V) < 0.62) demander(M, V, j.i, choisir(V, q, A?.places?.[j.i] ? DEVANT_LE_BUT : mort ? PAUSE : LOIN_DU_JEU, lasDe(M, j)), 0); }
   }
 
   for (const j of J) {

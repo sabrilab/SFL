@@ -115,6 +115,7 @@ export function libreSol(M, j, dMin = 0.9) {
  */
 export function phaseDe(M, e) {
   const p = porteur(M), bl = M.balle;
+  if (M.hors) return M.hors.e === e ? 'attaque' : 'defense'; // (25/12 : la balle est dehors, on sait à qui elle revient)
   if (M.mainG?.[e]?.on && bl.garde == null) return 'gardien';
   if (p) return p.e === e ? 'attaque' : 'defense';
   if (bl.garde != null) return M.joueurs[bl.garde]?.e === e ? 'attaque' : 'defense';

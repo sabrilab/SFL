@@ -29,6 +29,7 @@
 import { PAS, CORPS as C, BALLON, BUT_DL, BUT_H, TERRAIN, butDe, LB } from './constantes.js';
 import { lancerGeste, versMonde, clamp, enrouler, duree, finirGeste } from './corps.js';
 import { balleApres, ecraser, hauteurApres, predire } from './ballon.js';
+import { balleHaute } from './centres.js';
 import { choisirPartenaire, estFrappe, partenaireVise } from './gestes.js';
 import { CORPS_G, corpsNeuf, corpsParade, deuxMains, garder, portee, preparer, recaler } from './gardien-parades.js';
 import { GARDIEN, deplacer, lanceDe, pousse } from './main-gardien.js';
@@ -165,8 +166,8 @@ export function pasGardien(m, k, src = null) {
   // (bola-app#26, lot 2) sur l'angle : sur la bissectrice de l'angle balle-poteaux, à une profondeur qui grandit
   // quand la balle approche ; face à un porteur seul (aucun coéquipier entre lui et le but) à moins de 9 m, il sort
   // fermer l'angle (jusqu'à 3,2 m de sa ligne, jamais à moins de 1,5 m du porteur)
-  let prof = clamp(0.7 + (1 - clamp(dBut / 15, 0, 1)) * 0.9, 0.7, 1.6) + PLACE.haut * lisse((dBut - PLACE.loin) / PLACE.sur); // (23/12 : le jeu est loin, il monte avec les siens)
-  const pa = b.possesseur != null ? m.joueurs[b.possesseur] : null;
+  const pa = b.possesseur != null ? m.joueurs[b.possesseur] : null, lu = pa ? null : centreLu(m, k, zb), vu = lu ?? b.p, dVu = lu ? hypot(lu.x, lu.z - zb) : dBut;
+  let prof = clamp(0.7 + (1 - clamp(dVu / 15, 0, 1)) * 0.9, 0.7, 1.6) + PLACE.haut * lisse((dVu - PLACE.loin) / PLACE.sur); // (23/12 : le jeu est loin, il monte avec les siens)
   let seul = false, dos = false;
   if (pa && pa.e !== k.e && dBut < 9 && b.p.y < 0.6) {
     seul = true;
@@ -195,7 +196,7 @@ export function pasGardien(m, k, src = null) {
   // (25/12) la balle est à l'un des siens, ou lui arrive, tout près du but : il la lui laisse
   const ami = pa ? (pa.e === k.e ? pa : null) : b.recepteur != null && b.recepteur !== k.i && m.joueurs[b.recepteur].e === k.e ? m.joueurs[b.recepteur] : null, laisse = ami && hypot(ami.p.x, ami.p.z - zb) < LAISSE.but;
   if (laisse) prof = Math.min(prof, LAISSE.prof);
-  const { x: cxA, z: czA } = surAngle(b.p.x, b.p.z, zb, prof);
+  const { x: cxA, z: czA } = surAngle(vu.x, vu.z, zb, prof);
   let cx = laisse ? aCote(k, ami, cxA, czA) : cxA, cz = czA;
   // un dos entre lui et la balle, à un pas : il ne la quitte pas des yeux et le gêne
   if (dos) { const G = gener(m, k, pa, seul, zb); cx = G.x; cz = G.z; } else k.gene = null;
@@ -219,6 +220,17 @@ export function pasGardien(m, k, src = null) {
     const vr = hypot(b.v.x - k.v.x, b.v.z - k.v.z);
     if (hypot(b.p.x - k.p.x, b.p.z - k.p.z) < 0.95 && vr < 7 && !autre && !(pa && pa.e === k.e && pa !== k) && !(b.dernier === k.i && m.t - b.dernierT < 0.6)) ramasser(m, k);
   }
+}
+
+/**
+ * (25/12) Un corner en l'air pour un des leurs, tout près de son but : le temps de le lire (`lit` s), il glisse vers l'angle d'où elle sera reprise. Il
+ * suivait la balle des pieds : au second poteau, la reprise partait et il était encore au milieu, un but sur deux. Au corner seulement : dans le jeu,
+ * il arrivait avant tout le monde sur un centre sur quatre, et un centre repris ne marquait plus que 7 fois sur cent, au lieu de 28.
+ */
+const CENTRE_LU = { lit: 0.26, but: 9 };
+function centreLu(m, k, zb) {
+  const H = m.coin ? balleHaute(m) : null;
+  return H && H.R.e !== k.e && m.t - m.balle.dernierT > CENTRE_LU.lit / (m.force[k.e] * k.k.reflexe) && hypot(H.x, H.z - zb) < CENTRE_LU.but ? H : null;
 }
 
 /**
@@ -576,7 +588,8 @@ function cueillir(m, k, zb) {
   return true;
 }
 
-const vol = { x: 0, y: 0, z: 0 };
+/** Il sort sur un centre : il lui faut tant de temps pour se lancer (s), et il part tant de fois plus vite que ce qu'il faudrait (il arrive avant elle). */
+const SORT = { lance: 0.55, avance: 1.3 };
 /**
  * (23/12) Le centre d'un corner est en l'air : une fois sur deux, il lit sa course et sort le prendre au-dessus des têtes (cueillir), au premier
  * point qu'il atteint avant les attaquants, à quatre mètres de sa ligne au plus ; sinon il reste dans son but. Un centre lobé passe au-dessus
@@ -586,17 +599,20 @@ function sortirCentre(m, k, zb) {
   const K = m.coin, b = m.balle, it = k.int;
   if (K.sortie === undefined) {
     K.sortie = null; K.lu = m.t + 0.16;
-    if (m.rng.gardiens.u() < 0.55 * m.force[k.e]) for (let t = 0.36; t <= 1.1; t += 0.04) {
-      balleApres(b, t, vol); vol.y = hauteurApres(b, t);
-      if (vol.y > 2.2 || vol.y < 1.15 || Math.abs(vol.z - zb) > 4 || Math.abs(vol.z - zb) < 0.4) continue;
-      if (0.3 + Math.max(0, hypot(vol.x - k.p.x, vol.z - k.p.z) - 0.4) / 4.6 > t) continue;
-      if (m.joueurs.some((o) => !o.absent && o.e === K.e && hypot(o.p.x + 0.4 * t * o.v.x - vol.x, o.p.z + 0.4 * t * o.v.z - vol.z) < 0.7)) continue;
-      K.sortie = { x: vol.x, z: vol.z, t: m.t + t }; m.ev('sortieCentre', { j: k.i }); break;
-    }
+    // (25/12 : la vraie course de la balle, et le temps qu'il lui faut pour se lancer. Il la croyait au sol au moment où elle part, et la voyait tomber deux
+    // mètres plus court : il sortait pour des balles qui passaient derrière lui, le but vide)
+    if (m.rng.gardiens.u() < 0.55 * m.force[k.e]) predire(b, (q, t) => {
+      const { x, y, z } = q.p;
+      if (t < 0.36 || y > 2.2 || y < 1.15 || Math.abs(z - zb) > 4 || Math.abs(z - zb) < 0.4) return false;
+      if (SORT.lance + Math.max(0, hypot(x - k.p.x, z - k.p.z) - 0.4) / 4.6 > t) return false;
+      if (m.joueurs.some((o) => !o.absent && o.e === K.e && hypot(o.p.x + 0.4 * t * o.v.x - x, o.p.z + 0.4 * t * o.v.z - z) < 0.7)) return false;
+      K.sortie = { x, z, t: m.t + t }; m.ev('sortieCentre', { j: k.i });
+      return true;
+    }, 1.5);
   }
   const S = K.sortie;
   if (!S || m.t < K.lu || m.t > S.t + 0.1) return false;
-  const dx = S.x - k.p.x, dz = S.z - k.p.z, d = hypot(dx, dz), v = d / Math.max(0.12, S.t - m.t - 0.12);
+  const dx = S.x - k.p.x, dz = S.z - k.p.z, d = hypot(dx, dz), v = (SORT.avance * d) / Math.max(0.12, S.t - m.t - 0.12);
   it.regard = b.p; it.contenir = d < 0.8;
   if (d > 0.12) { it.dx = dx / d; it.dz = dz / d; it.allure = clamp(v / C.vTrot, 0.3, 1); it.sprint = clamp((v - C.vTrot) / (C.vSprint - C.vTrot), 0, 0.6); }
   return true;

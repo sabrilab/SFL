@@ -6,7 +6,7 @@
 //   2. une coupe : de près, celui qui vient de la manquer finit de freiner et fait quelques pas, les mains sur la tête, les yeux au ciel
 //      ou un bras qui jette tout ; ou le gardien qui vient de la sortir, le poing serré (rendu/gardien-humeurs.js) ;
 //   3. une coupe encore : pendant ce temps, hors de l'image, la balle est revenue (dans les gants, ou au point de corner) et chacun a
-//      regagné sa place sans courir. Le jeu reprend.
+//      regagné sa place sans courir. Le jeu reprend. (25/12 : le corner attend la fin du plan, et celui qu'on vient de voir peut le tirer)
 //
 // Pas à chaque fois : seulement une vraie occasion (tout près du cadre, ou de tout près), et jamais deux plans à moins de PLAN.repos s.
 // Une touche le passe, comme la fête du but ; elle ne sert alors qu'à ça (pasCoupe). L'horloge du match attend. Dans la rue, rien : la
@@ -35,7 +35,6 @@ export const PLAN = {
   loin: 9,           // … ou frappée d'aussi près
   passe: 0.25,       // on peut le passer à partir de là
   sort: 0.1,         // il se ferme
-  apres: 0.45,       // le corner attend encore un peu, le temps de voir où chacun est
   rend: 0.4,         // la balle est dans les gants avant qu'on revienne à lui
   freine: 0.42, v: 1.15, marche: 1.8, // il s'arrête, puis quelques pas
   d: 4.2,            // la caméra, d'où il finit
@@ -96,8 +95,6 @@ export function ouvrirCoupe(m, H) {
   if (H.genre === 'corner') {
     if (!d?.gardien || b.dernierT < T.t0) return false; // (déviée par un corps : rien à voir)
     genre = 'arret'; if (R.u() < 0.62 || !filmable(tireur)) j = d;
-    // (le corner se joue sans lui : il en faut un autre debout pour y aller)
-    if (j === tireur && !m.joueurs.some((o) => o !== j && o.e === H.e && !o.gardien && filmable(o))) j = d;
   } else {
     const cadre = hypot(Math.max(0, Math.abs(b.p.x) - BUT_DL), Math.max(0, b.p.y - BUT_H));
     if (cadre > PLAN.pres && hypot(T.x, T.z - butDe(def)) > PLAN.loin) return false;
@@ -122,13 +119,12 @@ export function pasFilme(m, j) {
 }
 
 /** Personne ne passe devant l'objectif tant que la télé en filme un autre. */
-export function laisserVoir(m, j) { const C = m.coupe; if (C && C.j !== j.i) ecarter(j, C.cx, C.cz, m.joueurs[C.j].p, m.arret?.tireur === j.i); }
+export function laisserVoir(m, j) { const C = m.coupe; if (C && C.j !== j.i) ecarter(j, C.cx, C.cz, m.joueurs[C.j].p); }
 /**
  * Il contourne le couloir qui va de la caméra (cx, cz) à ce qu'elle montre (q), 1,1 m de part et d'autre, ou attend au bord ; s'il y est, il
- * en sort. Sur son intention, déjà choisie. (25/12) tour : il est pressé (le tireur d'un corner), il n'attend pas la fin du plan au bord : il longe
- * le couloir et en fait le tour par le bout le plus proche, derrière l'objectif ou derrière celui qu'il montre.
+ * en sort. Sur son intention, déjà choisie.
  */
-export function ecarter(j, cx, cz, q, tour = false) {
+export function ecarter(j, cx, cz, q) {
   const it = j.int, dx = q.x - cx, dz = q.z - cz, D = hypot(dx, dz) || 1, ux = dx / D, uz = dz / D;
   const rx = j.p.x - cx, rz = j.p.z - cz, u = rx * ux + rz * uz, s = rx * uz - rz * ux, c = s >= 0 ? 1 : -1;
   if (u < -0.5 || u > D + 0.4) return;
@@ -137,9 +133,7 @@ export function ecarter(j, cx, cz, q, tour = false) {
   // (ce qu'il veut, en travers : vers le couloir, de moins en moins en approchant ; dedans, vers le bord)
   const a = it.allure ?? 0, vx = (it.dx ?? 0) * a, vz = (it.dz ?? 0) * a, vers = c * (vx * uz - vz * ux), min = bord < 0 ? clamp(0.18 - bord, 0.18, 0.6) : -bord / 0.6;
   if (vers >= min) return;
-  const k = (min - vers) * c; let nx = vx + k * uz, nz = vz - k * ux;
-  if (tour && a > 0.3) { const s1 = u + 0.5 < D + 0.4 - u ? -1 : 1, le = nx * ux + nz * uz, veut = 0.8 * Math.min(a, 1) * s1; if (le * s1 < veut * s1) { nx += (veut - le) * ux; nz += (veut - le) * uz; } }
-  const l = hypot(nx, nz);
+  const k = (min - vers) * c, nx = vx + k * uz, nz = vz - k * ux, l = hypot(nx, nz);
   it.sprint = 0; it.allure = Math.min(1, l);
   if (l > 1e-4) { it.dx = nx / l; it.dz = nz / l; }
 }
@@ -152,7 +146,6 @@ export function fermerCoupe(m) {
   const C = m.coupe; if (!C) return;
   m.coupe = null; m.coupeT = m.t;
   if (!m.joueurs[C.j].gardien) m.joueurs[C.j].humeur = null;
-  if (m.arret && m.arret.pret == null) m.arret.t = Math.max(m.arret.t, PLAN.apres);
 }
 
 /** Un pas du plan (monde.js) : la touche d'un humain le passe. Rend vrai tant qu'il dure. */
