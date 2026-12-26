@@ -302,7 +302,7 @@ function tailler(p) {
     const osJ = g(Y - 0.0700 - 0.10 * (0.045 - Z), 0.0095) * flanc, creuxJ = g(Y - 0.0350 - 0.24 * (0.055 - Z), 0.0120) * flanc * (1 - lisse(Z, 0.046, 0.066));
     const ligne = Y - (0.0180 - 0.0540 * Math.min(1, Math.max(0, (Z + 0.012) / 0.086)) ** 0.9), arete = g(ligne - 0.0030, 0.0075) * lisse(X, 0.016, 0.034) * lisse(Z, -0.016, 0.022) * (1 - lisse(Z, 0.050, 0.074)), coinM = g(Y - 0.0200, 0.0190) * g(Z - 0.004, 0.0200) * lisse(X, 0.034, 0.050);
     const tempeP = g(Y - 0.1080, 0.0170) * lisse(X, 0.046, 0.060) * lisse(Z, -0.010, 0.012), basJ = g(Y - 0.0180, 0.0180) * lisse(X, 0.030, 0.046) * lisse(Z, -0.006, 0.014) * (1 - lisse(Z, 0.044, 0.066)); // (26/12, jury 32, vu de face) des tempes pleines, une mâchoire qui descend droit : le contour n'est plus cabossé
-    p[0] += s * (0.0018 * osJ - 0.0030 * creuxJ + 0.0026 * arete - 0.0010 * coinM + 0.0022 * tempeP + 0.0030 * basJ); p[2] += 0.0026 * osJ - 0.0014 * creuxJ; }
+    p[0] += s * (0.0030 * osJ - 0.0046 * creuxJ + 0.0034 * arete - 0.0010 * coinM + 0.0022 * tempeP + 0.0030 * basJ); p[2] += 0.0036 * osJ - 0.0022 * creuxJ; }
 }
 function traitsPhoto(A, globe = false) {
   const f = traitsPoses(A, globe); if (A.photo && globe) return (p) => { agrandir(p, true, ouvert(A.portrait)); f(p); }; if (!A.photo) return f; const juste = justesse(A.photo.forme, traitsPoses(A, false, true)), oeil = fendre(A.portrait);
@@ -496,7 +496,7 @@ function tomber(p) {
   const X = Math.abs(p[0]), y = p[1], k = lisse(1.27 - y, 0, 0.16) * (1 - lisse(X, 0.19, 0.24)), creux = Math.exp(-(((y - 1.075) / 0.095) ** 2));
   p[0] *= 1 + k * (0.070 + 0.235 * creux) + 0.060 * lisse(1.10 - y, 0, 0.13) * (1 - lisse(X, 0.19, 0.24)); /* (le jury : le bas du maillot s'ouvre) */ p[2] = -0.02 + (p[2] + 0.02) * (1 + k * (0.055 + (p[2] > -0.02 ? 0.13 : 0.17) * creux));
   // (24/12, passe 12) la manche suit le bras : l'ourlet se resserre autour de lui, au lieu de s'évaser
-  if (y > 1.2) { const m = 0.24 * lisse(X, 0.205, 0.270) - 0.24 * lisse(X, 0.285, 0.330), dehors = 0.60 * lisse(X, 0.176, 0.262) - 0.60 * lisse(X, 0.272, 0.332); p[1] = 1.417 + (y - 1.417) * (1 - (y < 1.417 ? m * 0.85 : dehors)); // (26/12, le jury : la manche faisait ballon) le dehors du bras aussi se resserre
+  if (y > 1.2) { const m = 0.24 * lisse(X, 0.205, 0.270) - 0.14 * lisse(X, 0.285, 0.330), dehors = 0.52 * lisse(X, 0.176, 0.262) - 0.43 * lisse(X, 0.272, 0.332); p[1] = 1.417 + (y - 1.417) * (1 - (y < 1.417 ? m * 0.85 : dehors)); // (26/12, le jury : la manche faisait ballon) le dehors du bras aussi se resserre
     p[2] = -0.037 + (p[2] + 0.037) * ((p[2] > -0.037 ? 1 - 0.8 * m : 1 + 0.15 * m) - 0.09 * lisse(X, 0.175, 0.235) * (1 - lisse(X, 0.27, 0.33)));
     p[0] += Math.sign(p[0]) * 0.036 * lisse(X, 0.225, 0.325); } // (26/12, à côté de ses images) la manche couvre la moitié du bras : le bras nu ne paraît plus trop long
   // (derrière, le triceps garde sa place)
