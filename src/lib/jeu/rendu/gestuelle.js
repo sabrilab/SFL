@@ -207,9 +207,9 @@ export const ATTITUDES = {
     a: [[0, 42, 50, 64, 0, 0], [0.25, 45, 77, 32, 0, 10]], b: [[0, 42, 50, 64, 0, 0], [0.28, 50, 73, 28, 0, 10]],
     doigts: [[0, -0.6, -0.6, 0, 0]], foulee: { a: 0.25, b: 0.25, dos: 0.5, saute: 3 },
   },
-  accolade: { // de côté : le bras dans son dos, l'autre poing qui serre devant nous ; (26/12) puis ce poing monte au ciel, deux coups, et la main retombe sur sa poitrine
+  accolade: { // de côté : le bras dans son dos, l'autre poing qui serre devant nous ; (26/12) puis ce poing monte au ciel par le côté, deux coups qui restent au-dessus des têtes (plus bas, il passait devant les yeux du buteur), et la main retombe sur sa poitrine
     tronc: [[0, 0.008, 0, 3, 0, 9, 0], [0.4, 0.012, -0.03, 5, -6, 11, 0]], tete: [[0, 0, 0, 0, 1], [0.6, 0, -2, 4, 0.8]], versLui: 1,
-    a: [[0, 44, 44, 86, 6, 0], [0.24, 46, 58, 112, 4, 0], [0.42, 38, 34, 128, 10, 0], [0.6, 46, 56, 112, 6, 0], [0.76, 40, 40, 126, 8, 0], [0.98, 104, 42, 84, 0, 0], [1.16, 146, 26, 16, 0, 0], [1.36, 128, 36, 66, 0, 0], [1.54, 147, 24, 14, 0, 0], [1.74, 130, 34, 60, 0, 0], [1.94, 146, 24, 18, 0, 0], [2.16, 132, 32, 40, 0, 0], [2.55, 46, 66, 58, 20, 0]],
+    a: [[0, 44, 44, 86, 6, 0], [0.24, 46, 58, 112, 4, 0], [0.42, 38, 34, 128, 10, 0], [0.6, 46, 56, 112, 6, 0], [0.76, 40, 40, 126, 8, 0], [0.94, 100, -4, 60, 0, 0], [1.12, 150, 16, 14, 0, 0], [1.36, 146, 20, 40, 0, 0], [1.54, 152, 16, 10, 0, 0], [1.74, 147, 20, 36, 0, 0], [1.94, 151, 16, 12, 0, 0], [2.14, 128, 0, 44, 0, 0], [2.5, 46, 66, 58, 20, 0]],
     b: [[0, 66, 60, 40, 0, 0], [0.3, 70, 66, 34, 10, 0]],
     mainA: { ou: 'saPoitrine', k: [[2.24, 0], [2.6, 1]] }, mainB: { ou: 'sonDos', k: [[0, 0], [0.24, 1]] }, doigts: [[0, 0.6, -0.4, 0, 0], [0.2, 1, -0.3, 0, 0], [2.2, 1, -0.3, 0, 0], [2.5, -0.3, -0.3, 0, 0]], foulee: { a: 0, b: 0, dos: 0.2, saute: 0 },
     vie(X, t) { const s = lisse((t - 0.7) / 0.4) * Math.sin(TAU * 1.9 * t); X.h -= 0.012 * s; X.tt += 2.4 * s; },

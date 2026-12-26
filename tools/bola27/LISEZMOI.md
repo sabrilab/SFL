@@ -1685,8 +1685,8 @@ Quatre matchs entiers, tous les plans qui ne sont pas le jeu (fêtes, coupes, ra
 - **Un bras devant le visage d'un copain** (`rendu/corps-a-corps.js`, `VISAGE`, `devant`) : dans les accolades serrées, un avant-bras barrait la bouche du voisin, tout contre lui. Il passe sous le menton,
   ou par-dessus le front s'il en vient ; le coude suit, sinon la main descend seule et l'avant-bras reste. Sur 19 buts de vrais matchs : 6,3 % des images de fête avant, 1,7 % maintenant.
 - **Le poing figé** (la carte `accolade`, `rendu/gestuelle.js`) : le copain qui prend le buteur par le côté gardait l'autre poing immobile devant lui deux secondes. Il le serre deux fois, le lève au ciel,
-  puis pose la main sur sa poitrine.
-- **Bancs** : « La garde du gardien » (`tools/jeu-banc-corps.ts`), « Les visages dégagés » (`tools/jeu-banc-fetes.ts`).
+  puis pose la main sur sa poitrine. Levé, il ne redescend pas : un poing qui bat du coude tombe devant les yeux du buteur, il avait l'air de le frapper (33 images sur 172, 6 maintenant).
+- **Bancs** : « La garde du gardien » (`tools/jeu-banc-corps.ts`), « Les visages dégagés » et « Le poing levé » (`tools/jeu-banc-fetes.ts`).
 
 ## Le jeu sur les téléphones modestes, et à deux en réseau (25/12/2026)
 
