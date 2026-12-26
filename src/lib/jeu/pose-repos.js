@@ -41,8 +41,8 @@ const FICHES = {
  * poignet, doigts, paume, coude ; x : vers l'autre côté.
  */
 const CROISES = [
-  { M: [0.076, -0.225, 0.196], d: [0.90, 0.14, -0.36], N: [-0.42, 0.02, -0.90], coude: [-0.60, -0.80, 0.14] },
-  { M: [0.030, -0.225, 0.126], d: [0.86, 0.30, -0.42], N: [0.38, -0.05, -0.91], coude: [-0.62, -0.78, 0.10] },
+  { M: [0.084, -0.226, 0.168], d: [0.62, -0.16, -0.77], N: [-0.76, 0.02, -0.65], coude: [-0.55, -0.82, 0.16] },
+  { M: [0.058, -0.200, 0.153], d: [0.90, 0.40, -0.15], N: [-0.17, 0.02, -0.98], coude: [-0.58, -0.80, 0.14] },
 ];
 const M = new THREE.Vector3(), O = new THREE.Vector3(), E = new THREE.Vector3(), d = new THREE.Vector3(), N = new THREE.Vector3(), qM = new THREE.Quaternion();
 function croiser(T, miroir) {
