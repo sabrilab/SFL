@@ -535,6 +535,11 @@ function gabarit(c) {
  * (24/12) L'encolure du maillot : son bord, relevé sur le maillage, est lissé (plus de marches), et chaque point du tissu garde sa distance à ce bord
  * (aOmbre.y, en décimètres) : la bande du col suit la couture à largeur égale, de la gorge à la nuque (joueur-sculpte.js, MAILLOT).
  */
+/** (26/12, le jury : « un col aux bords irréguliers ») Le bord du col, de la pointe du V à la nuque, d'un seul côté : relevé sur le maillage, puis lissé. */
+export const BORD_COL = [[0.0000, 1.4454, 0.0790], [0.0114, 1.4528, 0.0700], [0.0221, 1.4618, 0.0603], [0.0319, 1.4722, 0.0510], [0.0408, 1.4829, 0.0422], [0.0492, 1.4936, 0.0331], [0.0567, 1.5036, 0.0218], [0.0615, 1.5110, 0.0078], [0.0635, 1.5140, -0.0078], [0.0620, 1.5138, -0.0238], [0.0555, 1.5112, -0.0388], [0.0447, 1.5066, -0.0506], [0.0315, 1.5017, -0.0587], [0.0167, 1.4981, -0.0640], [0.0000, 1.4962, -0.0668]];
+const trace = (X, y, z) => { // la distance à cette courbe, la même que dans le nuanceur (bordCol) : le point garde son écart, et la bande reste lisse entre deux points du maillage
+  const x = Math.abs(X); let m = 1; for (let k = 1; k < BORD_COL.length; k++) { const a = BORD_COL[k - 1], b = BORD_COL[k], d = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], t = Math.min(1, Math.max(0, ((x - a[0]) * d[0] + (y - a[1]) * d[1] + (z - a[2]) * d[2]) / (d[0] ** 2 + d[1] ** 2 + d[2] ** 2))); m = Math.min(m, Math.hypot(x - a[0] - t * d[0], y - a[1] - t * d[1], z - a[2] - t * d[2])); } return m;
+};
 function encoler(g) {
   const P = g.attributes.position, I = g.index.array, n = P.count, meme = new Int32Array(n), vus = new Map(), aretes = new Map(), C = new Float32Array(n * 2), O = g.attributes.aOmbre;
   for (let i = 0; i < n; i++) { const k = `${Math.round(P.getX(i) * 2e4)},${Math.round(P.getY(i) * 2e4)},${Math.round(P.getZ(i) * 2e4)}`; if (!vus.has(k)) vus.set(k, i); meme[i] = vus.get(k); C[i * 2] = O.getX(i); C[i * 2 + 1] = 5; }
@@ -544,8 +549,10 @@ function encoler(g) {
   const pointe = (i) => Math.abs(P.getX(i)) < 0.006 && P.getZ(i) > 0; // la pointe du V reste nette
   for (let tour = 0; tour < 12; tour++) { const suite = [...voisins].filter(([i, v]) => v.length === 2 && !pointe(i)).map(([i, [a, b]]) => [i, ...['getX', 'getY', 'getZ'].map((q) => P[q](i) + (tour % 2 ? -0.52 : 0.5) * ((P[q](a) + P[q](b)) / 2 - P[q](i)))]); for (const [i, x, y, z] of suite) P.setXYZ(i, x, y, z); }
   for (let i = 0; i < n; i++) if (voisins.has(meme[i]) && meme[i] !== i) P.setXYZ(i, P.getX(meme[i]), P.getY(meme[i]), P.getZ(meme[i]));
-  const S = bord.map(([a, b]) => { const ax = P.getX(a), ay = P.getY(a), az = P.getZ(a), dx = P.getX(b) - ax, dy = P.getY(b) - ay, dz = P.getZ(b) - az; return [ax, ay, az, dx, dy, dz, dx * dx + dy * dy + dz * dz || 1e-9]; });
-  for (let i = 0; i < n; i++) { const x = P.getX(i), y = P.getY(i), z = P.getZ(i); if (y < 1.33 || Math.abs(x) > 0.17) continue; let m = 0.25; for (const [ax, ay, az, dx, dy, dz, l] of S) { const t = Math.min(1, Math.max(0, ((x - ax) * dx + (y - ay) * dy + (z - az) * dz) / l)), u = x - ax - t * dx, v = y - ay - t * dy, w = z - az - t * dz, d = u * u + v * v + w * w; if (d < m) m = d; } C[i * 2 + 1] = Math.sqrt(m) * 10; }
+  // seulement la boucle du col : les coutures internes du maillage ont aussi des bords libres, et la bande y faisait un cran
+  const col = new Set(), debut = [...voisins.keys()].filter((i) => P.getZ(i) > 0).sort((a, b) => Math.abs(P.getX(a)) - Math.abs(P.getX(b)))[0], file = [debut]; while (file.length) { const i = file.pop(); if (col.has(i)) continue; col.add(i); for (const j of voisins.get(i) ?? []) file.push(j); }
+  const S = bord.filter(([a]) => col.has(a)).map(([a, b]) => { const ax = P.getX(a), ay = P.getY(a), az = P.getZ(a), dx = P.getX(b) - ax, dy = P.getY(b) - ay, dz = P.getZ(b) - az; return [ax, ay, az, dx, dy, dz, dx * dx + dy * dy + dz * dz || 1e-9]; });
+  for (let i = 0; i < n; i++) { const x = P.getX(i), y = P.getY(i), z = P.getZ(i); if (y < 1.33 || Math.abs(x) > 0.17) continue; let m = 0.25; for (const [ax, ay, az, dx, dy, dz, l] of S) { const t = Math.min(1, Math.max(0, ((x - ax) * dx + (y - ay) * dy + (z - az) * dz) / l)), u = x - ax - t * dx, v = y - ay - t * dy, w = z - az - t * dz, d = u * u + v * v + w * w; if (d < m) m = d; } C[i * 2 + 1] = (Math.sqrt(m) - trace(x, y, z)) * 10; }
   g.setAttribute('aOmbre', new THREE.BufferAttribute(C, 2)); return g;
 }
 /**

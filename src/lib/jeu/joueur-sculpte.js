@@ -6,7 +6,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { KITS, M, chargerLogos } from './maillot.js';
 import { eclairer } from './rendu/lumiere.js';
-import { airDePres, reglages, teteBola, auGabarit, epaules } from './personnage-bola.js';
+import { BORD_COL, airDePres, reglages, teteBola, auGabarit, epaules } from './personnage-bola.js';
 import { SUITE_PEAU, SUITE_YEUX, animerTete, brancherVisage, creerVisage } from './visage-bola.js';
 
 /** La version légère, celle du jeu (tools/bola27/modele/alleger.mjs) : 23 000 sommets au lieu de 460 000. */
@@ -70,7 +70,10 @@ float pli( vec2 p, vec2 a, vec2 b, float l, float arc ) { vec2 d = b - a; float 
 /** La distance au bord de l'encolure (m), positive sur le tissu. */
 const ENCOLURE = `float encolure( vec3 p ) { float ax = abs( p.x ), r = p.y < 1.36 ? 0.5 : ( length( vec2( ax / 0.076, ( p.z + 0.013 ) / ( p.z > - 0.013 ? 0.073 : 0.063 ) ) ) - 1.0 ) * 0.068; float v = ( 1.4175 + 1.00 * sqrt( ax * ax + 1e-5 ) + 0.026 * smoothstep( - 0.013, 0.022, p.z ) * max( 0.0, 1.0 - length( vec2( ax, 0.003 ) ) / ( 0.068 * 0.85 ) ) - p.y ) / 1.414 + 0.12 * ( 1.0 - smoothstep( - 0.040, 0.022, p.z ) ), h = clamp( 0.5 + 0.5 * ( v - r ) / 0.030, 0.0, 1.0 ); return p.y < 1.36 ? min( r, v ) : mix( v, r, h ) - 0.0085 * h * ( 1.0 - h ); }`;
 const LOGO = `vec4 poseLogo( sampler2D t, vec2 p, vec2 c, vec2 l ) { vec2 q = vec2( ( p.x - c.x ) / l.x + 0.5, 0.5 - ( p.y - c.y ) / l.y ); vec4 L = texture2D( t, q ); L.a *= step( abs( q.x - 0.5 ), 0.5 ) * step( abs( q.y - 0.5 ), 0.5 ); return L; }
-${ENCOLURE}`;
+${ENCOLURE}
+float bordCol( vec3 p ) { // la distance au bord du col, suivi en courbe (BORD_COL) : la bande a la même largeur partout
+  if ( p.y < 1.36 || abs( p.x ) > 0.17 ) return 0.5; vec3 B[ ${BORD_COL.length} ] = vec3[ ${BORD_COL.length} ]( ${BORD_COL.map((b) => `vec3( ${b.map((v) => v.toFixed(4)).join(', ')} )`).join(', ')} ); p.x = abs( p.x ); float m = 1.0;
+  for ( int i = 1; i < ${BORD_COL.length}; i ++ ) { vec3 d = B[ i ] - B[ i - 1 ], e = p - B[ i - 1 ]; e -= d * clamp( dot( e, d ) / dot( d, d ), 0.0, 1.0 ); m = min( m, dot( e, e ) ); } return sqrt( m ); }`;
 
 const PEAU = `
 #ifndef TETE
@@ -124,10 +127,10 @@ float o = clamp( vOmbre, 0.0, 1.0 ), s = grain( vPose * vec3( 900.0, 260.0, 900.
 diffuseColor.rgb = uPoil * ( 0.35 + 1.25 * o * o ) * ( 0.65 + 0.7 * s ); hR += 0.00025 * s; brillant = 0.8 + 0.5 * s;`;
 const MAILLOT = `
 float pX = abs( vPose.x ), pY = vPose.y, dos = step( vPose.z, 0.0 ), pr = fwidth( vPose.x ) + fwidth( pY ) + fwidth( vPose.z ), bE = 0.176 - 0.32 * ( pY - 1.42 );
-float manche = step( 1.30, pY ) * smoothstep( 0.0, 0.003, pX - bE ), dC = vCol * 0.1, dM = 0.338 - pX, l = ${(M.rayure * 2).toFixed(4)};
+float manche = step( 1.30, pY ) * smoothstep( 0.0, 0.003, pX - bE ), dC = vCol > 4.0 ? 0.5 : vCol * 0.1 + bordCol( vPose ), dM = 0.338 - pX, l = ${(M.rayure * 2).toFixed(4)};
 vec3 c = mix( cFond, mix( cFond, cRaie, net( abs( fract( vPose.x / l ) - 0.5 ) * l - l * 0.25 ) ), 1.0 - manche );
 c = mix( c, cLis, manche * ( net( dM - 0.013 ) * net( 0.024 - dM ) + net( dM - 0.032 ) * net( 0.043 - dM ) ) );
-float col = max( net( 0.0135 - dC ), ( endroit() ? step( encolure( vPose ), 0.0005 ) : 1.0 ) * step( 1.36, pY ) * ( 1.0 - manche ) ); c = mix( c, cLis, col ); float croise = col * creux( vPose.x + 0.004 - 0.55 * ( pY - 1.40 ), 0.0016 ) * step( vPose.z, 1.0 ) * step( 0.0, vPose.z ) * smoothstep( 0.022, 0.010, pX ); c *= 1.0 - 0.62 * croise; c += col * vec3( 0.016, 0.0165, 0.019 ) * step( cLis.g, 0.2 ) * smoothstep( 0.0125, 0.004, abs( dC - 0.0045 ) * 3.0 ); hR += col * ( 0.00010 * sin( dC * 5200.0 ) * proche( pr * 1.2 ) - 0.0005 * croise ); // (l'envers du col est de la couleur du col)
+float col = max( net( 0.0135 - dC ), ( endroit() ? 0.0 : 1.0 ) * step( 1.36, pY ) * ( 1.0 - manche ) ); c = mix( c, cLis, col ); float croise = col * creux( vPose.x + 0.004 - 0.55 * ( pY - 1.40 ), 0.0016 ) * step( vPose.z, 1.0 ) * step( 0.0, vPose.z ) * smoothstep( 0.022, 0.010, pX ); c *= 1.0 - 0.62 * croise; c += col * vec3( 0.016, 0.0165, 0.019 ) * step( cLis.g, 0.2 ) * smoothstep( 0.0125, 0.004, abs( dC - 0.0045 ) * 3.0 ); hR += col * ( 0.00010 * sin( dC * 5200.0 ) * proche( pr * 1.2 ) - 0.0005 * croise ); // (l'envers du col est de la couleur du col)
 float cE = creux( pX - bE, 0.0014 ) * step( 1.30, pY ), cC = creux( vPose.z + 0.006, 0.0013 ) * step( pY, 1.33 ) * step( 0.11, pX ), pts = 0.55 + 0.45 * smoothstep( 0.35, 0.65, abs( fract( ( pX + pY + vPose.z ) * 330.0 ) - 0.5 ) * 2.0 );
 float cO = creux( pY - 0.9500, 0.0011 ), cS = manche * creux( dM - 0.0115, 0.0011 ), cK = creux( dC - 0.0150, 0.0011 );
 float co = max( max( 0.60 * cE, cC ), max( cO, max( cS, cK ) ) ); c *= 1.0 - ( 0.30 + 0.12 * pts ) * co;
@@ -416,7 +419,7 @@ function matiere(genre, code, U, { rugueux, tete = false, base = false, double =
     }
     if (genre === 'yeux') s.fragmentShader = s.fragmentShader.replace('#include <opaque_fragment>', '{ vec3 pl = vec3( 0.30, 0.59, 0.11 ); outgoingLight = mix( outgoingLight, diffuseColor.rgb * dot( outgoingLight, pl ) / max( dot( diffuseColor.rgb, pl ), 0.001 ), 0.85 ); float loin = smoothstep( 2.0, 5.0, vViewPosition.z ); outgoingLight = mix( outgoingLight, clamp( outgoingLight, diffuseColor.rgb * 0.85, diffuseColor.rgb * 1.25 ), 0.9 * loin ) * mix( vec3( 1.0 ), vec3( 0.60, 0.40, 0.25 ), loin * smoothstep( 0.40, 0.20, dot( diffuseColor.rgb, pl ) ) ); if ( vOeil < 0.5 ) outgoingLight = mix( outgoingLight, min( outgoingLight, diffuseColor.rgb * 1.2 ), smoothstep( 1.3, 2.7, vViewPosition.z ) ); } // (en match, les projecteurs délavaient l\'iris, et l\'image du stade le bleuissait)\n#include <opaque_fragment>');
   };
-  m.customProgramCacheKey = () => `bola-sculpte-v349:${genre}:${tete}:${base}:${visage ? 'v' : ''}${U.uVisage ? 'p' : ''}|${cle}`; return m;
+  m.customProgramCacheKey = () => `bola-sculpte-v351:${genre}:${tete}:${base}:${visage ? 'v' : ''}${U.uVisage ? 'p' : ''}|${cle}`; return m;
 }
 
 /** La distance au bord de l'encolure (m), positive sous le tissu : la même que dans les nuanceurs (LOGO, encolure). */
