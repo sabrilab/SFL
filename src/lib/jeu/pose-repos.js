@@ -82,7 +82,7 @@ export function creerPoseRepos(perso, miroir = false, attitude = null) {
         const b = perso.os[n]; if (!b) continue; b.parent.getWorldQuaternion(w).invert(); b.quaternion.premultiply(q.setFromAxisAngle(a.set(0, 0, 1).applyQuaternion(r).applyQuaternion(w), THREE.MathUtils.degToRad(deg)));
       }
       if (T) { perso.racine.updateMatrixWorld(true); croiser(T, miroir); }
-      if (S && D) for (const i of [0, 1]) D.vers(i, S.doigts[i], S.index[i], 0, T || touche(i) ? 'prise' : null, 1);
+      if (S && D) for (const i of [0, 1]) D.vers(i, S.doigts[i], S.index[i], 0, T ? 'bras' : touche(i) ? 'prise' : null, 1);
       perso.racine.updateMatrixWorld(true);
       [0, 1].forEach((i) => { // l'ombre sous la main posée
         const c = i ? 'right' : 'left', x = perso.os[`${c}handmiddle1`], y = perso.os[`${c}handmiddle3`], C = CONTACT[i]; if (!x || !y) return;
