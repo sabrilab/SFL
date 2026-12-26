@@ -522,7 +522,7 @@ const EPAULE_X = 0.17, jambeX = (y) => 0.100 + 0.040 * lisse(0.85 - y, 0, 0.5);
  */
 /** (26/12, jury 50, à côté de ses images : « des épaules en bouteille ») La ligne du col à l'épaule monte : elle finit à l'os de l'épaule, puis tombe droit. */
 function carrer(p) {
-  const X = Math.abs(p[0]); p[1] += 0.0065 * lisse(X, 0.076, 0.128) * (1 - lisse(X, 0.150, 0.222)) * lisse(p[1], 1.37, 1.44) * (1 - lisse(Math.abs(p[2] + 0.030), 0.050, 0.110));
+  const X = Math.abs(p[0]); p[1] += 0.0150 * lisse(X, 0.080, 0.150) * (1 - lisse(X, 0.178, 0.262)) * lisse(p[1], 1.37, 1.44) * (1 - lisse(Math.abs(p[2] + 0.030), 0.050, 0.110));
 }
 /** Le col vient près du cou, comme un vrai maillot : un seul geste, fondu dans les épaules. */
 function serrerCol(p) {
@@ -537,7 +537,7 @@ function tomber(p) {
   const X = Math.abs(p[0]), y = p[1], k = lisse(1.27 - y, 0, 0.16) * (1 - lisse(X, 0.19, 0.24)), creux = Math.exp(-(((y - 1.075) / 0.095) ** 2));
   p[0] *= 1 + k * (0.070 + 0.235 * creux) + 0.060 * lisse(1.10 - y, 0, 0.13) * (1 - lisse(X, 0.19, 0.24)); /* (le jury : le bas du maillot s'ouvre) */ p[2] = -0.02 + (p[2] + 0.02) * (1 + k * (0.055 + (p[2] > -0.02 ? 0.13 : 0.17) * creux));
   // (24/12, passe 12) la manche suit le bras : l'ourlet se resserre autour de lui, au lieu de s'évaser
-  if (y > 1.2) { const m = 0.24 * lisse(X, 0.205, 0.270) - 0.34 * lisse(X, 0.262, 0.330), dehors = 0.68 * lisse(X, 0.170, 0.245) - 0.66 * lisse(X, 0.255, 0.335); p[1] = 1.417 + (y - 1.417) * (1 - (y < 1.417 ? m * 0.85 : dehors)); // (26/12, le jury : la manche faisait ballon) le dehors du bras aussi se resserre
+  if (y > 1.2) { const m = 0.24 * lisse(X, 0.205, 0.270) - 0.34 * lisse(X, 0.262, 0.330), dehors = 0.30 * lisse(X, 0.165, 0.250) - 0.40 * lisse(X, 0.250, 0.335); p[1] = 1.417 + (y - 1.417) * (1 - (m * 0.85 + (dehors - m * 0.85) * lisse(y, 1.405, 1.450))); // (26/12, le jury : la manche faisait ballon) le dehors du bras aussi se resserre
     p[2] = -0.037 + (p[2] + 0.037) * ((p[2] > -0.037 ? 1 - 0.8 * m : 1 + 0.15 * m) - 0.09 * lisse(X, 0.175, 0.235) * (1 - lisse(X, 0.27, 0.33)));
     p[0] += Math.sign(p[0]) * 0.036 * lisse(X, 0.225, 0.325); } // (26/12, à côté de ses images) la manche couvre la moitié du bras : le bras nu ne paraît plus trop long
   // (derrière, le triceps garde sa place)
