@@ -303,7 +303,7 @@ function tailler(p) {
   const large = lisse(0.062 - Y, 0, 0.060) * lisse(Y, -0.064, -0.034) * lisse(Z, -0.030, 0.012), bouche = lisse(Z, 0.055, 0.078) * Math.exp(-((X / 0.036) ** 4) - ((Y - 0.0245) / 0.0135) ** 4); // la mâchoire à 0,83 fois les pommettes, la bouche jusque sous les pupilles
   // (26/12, le jury) l'angle de la mâchoire à hauteur de bouche : sa ligne remonte en biais du menton à l'oreille, au lieu de tomber droit dans le cou
   // (26/12, jury 28, les trois juges) le nez : une arête plus large, un bout rond ; la bouche portée par un volume, plus posée sur une joue plate
-  { const nz = Math.exp(-((X / 0.022) ** 4)) * lisse(Z, 0.066, 0.086); p[0] += p[0] * nz * (0.17 * Math.exp(-(((Y - 0.0820) / 0.0170) ** 2)) + 0.24 * Math.exp(-(((Y - 0.0770) / 0.0175) ** 4)) + 0.11 * Math.exp(-(((Y - 0.0580) / 0.0110) ** 2))); p[2] += 0.0020 * Math.exp(-((X / 0.031) ** 4) - ((Y - 0.0250) / 0.0190) ** 2) * lisse(Z, 0.040, 0.066); }
+  { const nz = Math.exp(-((X / 0.022) ** 4)) * lisse(Z, 0.066, 0.086); p[0] += p[0] * nz * (0.17 * Math.exp(-(((Y - 0.0820) / 0.0170) ** 2)) + 0.17 * Math.exp(-(((Y - 0.0790) / 0.0175) ** 4)) + 0.03 * Math.exp(-(((Y - 0.0580) / 0.0110) ** 2))); p[2] += 0.0020 * Math.exp(-((X / 0.031) ** 4) - ((Y - 0.0250) / 0.0190) ** 2) * lisse(Z, 0.040, 0.066); }
   // (jury 29) le bout du nez : une boule qui descend sous les ailes, plus une tablette coupée net
   { const bt = Math.exp(-((X / 0.0100) ** 2) - ((Y - 0.0555) / 0.0095) ** 2) * lisse(Z, 0.084, 0.098); p[1] -= 0.0036 * bt; p[2] += 0.0010 * bt; }
   // (26/12, jury 47, les trois juges : « un nez long et étroit ») le nez remonte un peu, sa base s'élargit
@@ -331,7 +331,7 @@ function tailler(p) {
     const bn = Math.exp(-((X / 0.0170) ** 4) - ((Y - 0.0560) / 0.0100) ** 2) * lisse(Z, 0.074, 0.092), co = Math.exp(-(((X - 0.0275) / 0.0050) ** 2) - ((Y - 0.0265) / 0.0050) ** 2) * lisse(Z, 0.050, 0.070);
     // (26/12, jury 56, les trois juges, vu en terre : « une arête en trait, un nez tordu ») l'arête du nez : un plan droit et large du front à la pointe, sans creux au milieu
     { const ar = Math.exp(-((X / 0.0130) ** 4) - ((Y - 0.0780) / 0.0180) ** 4) * lisse(Z, 0.070, 0.088); p[2] += 0.0006 * ar * (1 - lisse(X, 0.004, 0.012)); }
-    p[0] += s * (0.0012 * om - 0.0006 * cr) + p[0] * 0.05 * bn; p[2] += 0.0030 * om - 0.0034 * cr - 0.0022 * co; }
+    p[0] += s * (0.0012 * om - 0.0006 * cr) - p[0] * 0.03 * bn; p[2] += 0.0030 * om - 0.0034 * cr - 0.0010 * co; }
 }
 function traitsPhoto(A, globe = false) {
   const f = traitsPoses(A, globe); if (A.photo && globe) return (p) => { agrandir(p, true, ouvert(A.portrait)); f(p); }; if (!A.photo) return f; const juste = justesse(A.photo.forme, traitsPoses(A, false, true)), oeil = fendre(A.portrait);
