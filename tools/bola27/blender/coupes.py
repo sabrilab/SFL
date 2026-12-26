@@ -234,10 +234,10 @@ def grappe(nom, t, f, graine, nb, ecart, haut, vague, long, ray, tour, bord, lis
             dx, dz = K[0], K[2] + .030; h = np.hypot(dx, dz) + 1e-6; q = g * math.sin(o + tour * u); c, s = math.cos(q), math.sin(q); return ((dx * c - dz * s) / h, -.45, (dx * s + dz * c) / h)
         L.append(coiffer(T, p, sens, r.uniform(*long) * e, lambda u, h=haut(J), k=r.uniform(.7, 1.3), o=o: h + vague * k * math.sin(math.pi * min(1, .16 + .78 * u)), 14, rayon=r.uniform(*ray) * e, bout=bout, bas=lisere(J)))
     return lames(nom, t, L[0], L[1:], garde)
-def frise(t, n=0, graine=21):
+def frise(t, n=0, graine=23):
     """De grandes boucles en volume, qui débordent des tempes et retombent sur le front."""
-    f = lambda x, y, z: .0170 * (1 - .74 * lisse(np.abs(x), .034, .070) * (1 - lisse(y, .150, .185))) * lisse(y - ligne(x, z), 0, .012) * lisse(y, .092, .140)   # (plus serré aux tempes : un casque trop large, dit le jury)
-    return grappe('frise', t, f, graine, 190, .0104, lambda J: .0016 + .0148 * float(lisse(J[1], .128, .182)), .0078, (.030, .058), (.0050, .0098), 17., lambda z: .108 + .004 * lisse(-z, .02, .06) + .034 * lisse(z, -.045, -.015), lambda J: .1155 + .0145 * float(lisse(J[2], -.062, -.030)) + .022 * float(lisse(J[2], .030, .070)), .74, .16)
+    f = lambda x, y, z: .0170 * (1 - .74 * lisse(np.abs(x), .034, .070) * (1 - lisse(y, .150, .185))) * lisse(y - ligne(x, z), 0, .012) * lisse(y - .026 * lisse(-z, .015, .050), .092, .132)   # (plus serré aux tempes : un casque trop large, dit le jury)
+    return grappe('frise', t, f, graine, 128, .0132, lambda J: .0016 + .0148 * float(lisse(J[1], .128, .182)), .0078, (.038, .066), (.0074, .0128), 13., lambda z: .108 + .015 * lisse(-z, .02, .06) + .034 * lisse(z, -.045, -.015), lambda J: .1235 + .0065 * float(lisse(J[2], -.062, -.030)) + .022 * float(lisse(J[2], .030, .070)), .74, .16)
 def afro(t, n=0, graine=8):
     """Une boule ronde et pleine, faite de petites boucles serrées."""
     f = lambda x, y, z: .0300 * lisse(y - ligne(x, z), 0, .024) * lisse(y, .086, .146)
