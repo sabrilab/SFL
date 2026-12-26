@@ -217,7 +217,7 @@ function affinerCils(p) {
 /** (24/12, mesuré sur ses images) De l'œil au menton : 0,79 fois la largeur du visage, le nôtre faisait 0,88. Le bas du visage se ramasse, le cou absorbe l'écart. */
 function ramasser(p) { const d = 0.0940 - p[1]; if (d > 0) p[1] += 0.078 * Math.min(d, 0.130) * lisse(d, 0, 0.030) * (1 - lisse(d, 0.132, 0.180)); }
 /** (25/12, « Snow est plus harmonieux ») L'œil et sa paupière, agrandis ensemble autour du même centre : un regard ouvert et calme. */
-const GRAND = 0.130; // (26/12, jury 54, deux juges sur trois : ouvrir l'œil de 12 à 15 %) 0,21 ; (26/12, jury 33, deux juges sur trois : « des yeux petits ») 0,17 avant
+const GRAND = 0.260; // (26/12, jury 54, deux juges sur trois : ouvrir l'œil de 12 à 15 %) 0,21 ; (26/12, jury 33, deux juges sur trois : « des yeux petits ») 0,17 avant
 /** (26/12, jury 40, les trois juges : « les mêmes yeux pour tous ») l'œil de chacun, plus grand ou plus petit selon sa photo : la peau et le globe ensemble. */
 const ouvert = (M) => (M ? 1 + 0.34 * Math.tanh(0.9 * ((M[MESURES.indexOf('oeilL')] ?? 0) / 7.8 + (M[MESURES.indexOf('oeilO')] ?? 0) / 10.8) / 1.4) : 1);
 function agrandir(p, tout, taille = 1) {
@@ -279,6 +279,7 @@ function moulage(M) {
     const coin = Math.exp(-(((Y - 0.004) / 0.022) ** 2)) * lisse(X, 0.022, 0.046), pt = Math.exp(-(((Y + 0.030) / 0.018) ** 2)) * lisse(Z, 0.030, 0.062);
     p[0] += s * f * (tM > 0 ? 0.0010 * tM * coin : 0.075 * tM * b * X) + s * Math.min(X, 0.022) * (tM > 0 ? 0.10 : 0.16) * tM * pt;
     p[0] += s * f * (tJ > 0 ? 0.0004 : 0.0036) * tJ * Math.exp(-(((Y - 0.036) / 0.018) ** 2)) * lisse(X, 0.024, 0.044);
+    p[0] -= s * f * 0.0048 * Math.max(0, tM, tJ, -tL) * Math.exp(-(((Y - 0.0240) / 0.0200) ** 2)) * lisse(X, 0.030, 0.048); // (un visage large ou court : la joue ne se remplit pas, elle gonflerait)
     p[1] -= (tL > 0 ? 0.075 : 0.020) * tL * Math.min(0.100, Math.max(0, 0.074 - Y)) * f * lisse(Y, -0.085, -0.045);
   };
   const gros = (p, part) => {
@@ -339,7 +340,9 @@ function plans(p, barbe = 0) {
   { // (26/12, jury 73, les trois juges : « des lèvres en bec, des coins étirés ») la bouche rentre et s'enroule sur l'arrondi des dents ; ses coins se logent dans la joue
     const m = lisse(Z, 0.052, 0.080) * Math.exp(-((X / 0.036) ** 4 + ((Y - 0.0235) / 0.0160) ** 4)); p[2] -= m * (0.0030 + 0.0018 * Math.min(1, X / 0.026) ** 2); p[0] -= s * 0.0016 * m * lisse(X, 0.014, 0.026); }
   { const o = c(0.0705, 0.0125) * lisse(X, 0.030, 0.048) * f; p[0] += s * 0.0030 * o; p[2] += 0.0058 * o * (1 - lisse(X, 0.060, 0.072)); }
-  { const o = c(0.0340, 0.0165) * lisse(X, 0.032, 0.050) * f * (1 - lisse(X, 0.066, 0.076)); p[0] -= s * 0.0022 * o; p[2] -= 0.0046 * o; }
+  { const o = c(0.0340, 0.0165) * lisse(X, 0.032, 0.050) * f * (1 - lisse(X, 0.066, 0.076)); p[0] -= s * 0.0004 * o; p[2] -= 0.0034 * o; }
+  { // (26/12, jury 76, les trois juges : « les joues pincées, puis le menton regonfle, en poire ») une ligne continue de la pommette au menton : la joue se remplit à hauteur de bouche, la boule sous l'angle rentre
+    const g = lisse(Z, -0.030, 0.014) * lisse(X, 0.030, 0.046); p[0] += s * g * (0.0029 * c(0.0290, 0.0170) - 0.0030 * c(-0.0130, 0.0120)); }
   { // (26/12, mesuré sur ses images, de face) à la hauteur de la bouche, le visage garde 0,72 fois l'écart des oreilles ; le nôtre tombait à 0,60. Le côté descend droit jusqu'à l'angle de la mâchoire, puis le menton se coupe net
     const av = lisse(Z, -0.040, 0.010), cote = lisse(X, 0.024, 0.046), h = lisse(0.050 - Y, 0, 0.040) * lisse(Y, -0.028, 0.014);
     p[0] *= 1 + av * (0.056 * cote * h * (1 - 1.25 * lisse(X, 0.0470, 0.0600)) + 0.095 * lisse(X, 0.008, 0.022) * c(-0.024, 0.019) * lisse(Z, 0.030, 0.060)); }
