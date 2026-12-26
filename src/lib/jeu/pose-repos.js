@@ -23,7 +23,7 @@ const POSE_D = [
 const FICHES = {
   brasCroises: {
     tronc: [[0, 0.004, 0.01, -3, 3, -3, 1]], tete: [[0, -3, -1, 1, 0]], a: [[0, 27, 23, 97, 74, 0]], b: [[0, 26, 26, 95, 72, 0]],
-    doigts: [[0, -0.4, -0.45, 0, 0]],
+    doigts: [[0, -0.78, -0.72, 0, 0]],
   },
   mainsHanches: {
     tronc: [[0, 0.004, 0, 1, 3, 0, 1]], tete: [[0, -3, 0, 1, 0]], a: [[0, 46, -16, 84, 20, 0]], b: [[0, 46, -16, 84, 20, 0]],
@@ -40,7 +40,7 @@ const FICHES = {
  * poignet, doigts, paume, coude ; x : vers l'autre côté.
  */
 const CROISES = [
-  { M: [0.046, -0.192, 0.222], d: [0.93, 0.30, -0.20], N: [0.20, 0.04, -0.98], coude: [-0.95, -0.25, 0.15] },
+  { M: [0.032, -0.192, 0.226], d: [0.93, 0.30, -0.20], N: [0.20, 0.04, -0.98], coude: [-0.95, -0.25, 0.15] },
   { M: [0.045, -0.200, 0.120], d: [0.66, 0.70, -0.28], N: [0.40, -0.05, -0.91], coude: [-0.95, -0.25, 0.25] },
 ];
 const M = new THREE.Vector3(), O = new THREE.Vector3(), E = new THREE.Vector3(), d = new THREE.Vector3(), N = new THREE.Vector3(), qM = new THREE.Quaternion();

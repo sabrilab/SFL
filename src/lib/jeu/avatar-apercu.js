@@ -8,6 +8,27 @@ import { STADE } from './joueur-sculpte.js';
 import { airDePres } from './personnage-bola.js';
 import { creerPoseRepos, miroirDe, attitudeDe } from './pose-repos.js';
 
+/** (26/12, le jury : « il flotte ») L'ombre de contact : une tache douce sous chaque pied et une plus large entre les deux. */
+export function creerOmbreSol() {
+  const c = document.createElement('canvas'); c.width = c.height = 128;
+  const x = c.getContext('2d'), g = x.createRadialGradient(64, 64, 0, 64, 64, 64);
+  g.addColorStop(0, 'rgba(0,0,0,1)'); g.addColorStop(0.45, 'rgba(0,0,0,0.55)'); g.addColorStop(1, 'rgba(0,0,0,0)');
+  x.fillStyle = g; x.fillRect(0, 0, 128, 128);
+  const carte = new THREE.CanvasTexture(c), forme = new THREE.PlaneGeometry(1, 1), groupe = new THREE.Group(), v = new THREE.Vector3();
+  const matieres = [0.62, 0.62, 0.30].map((opacity) => new THREE.MeshBasicMaterial({ map: carte, color: 0x05070c, transparent: true, opacity, depthWrite: false, toneMapped: false }));
+  const taches = matieres.map((m, i) => { const t = new THREE.Mesh(forme, m); t.rotation.x = -Math.PI / 2; t.scale.set(i < 2 ? 0.20 : 0.72, i < 2 ? 0.40 : 0.50, 1); t.position.y = 0.002 + 0.001 * i; groupe.add(t); return t; });
+  return {
+    groupe,
+    /** Pose les taches sous les pieds de ce joueur-là. */
+    poser(perso) {
+      perso.racine.updateMatrixWorld(true);
+      ['leftfoot', 'rightfoot'].forEach((n, i) => { const b = perso.os[n]; if (!b) return; groupe.worldToLocal(b.getWorldPosition(v)); taches[i].position.x = v.x; taches[i].position.z = v.z + 0.055; });
+      taches[2].position.x = (taches[0].position.x + taches[1].position.x) / 2; taches[2].position.z = (taches[0].position.z + taches[1].position.z) / 2;
+    },
+    liberer() { carte.dispose(); forme.dispose(); matieres.forEach((m) => m.dispose()); },
+  };
+}
+
 /** Monte l'aperçu dans conteneur. Renvoie { montrer(apparence), cadrer('tete' | 'buste' | 'corps'), detruire() }. */
 export function creerApercu(conteneur, { reduit = false, tenue = 'blancs', surPret = /** @type {(() => void) | null} */ (null) } = {}) {
   const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
@@ -33,6 +54,7 @@ export function creerApercu(conteneur, { reduit = false, tenue = 'blancs', surPr
 
   const pivot = new THREE.Group();
   scene.add(pivot);
+  const ombre = creerOmbreSol(); pivot.add(ombre.groupe);
   let perso = null, pose = null, enCours = false, attendue = null, vivant = true;
   const jeter = (p) => { p.mixer.stopAllAction(); p.racine.removeFromParent(); p.racine.traverse((o) => o.skeleton?.dispose()); p.liberer(); };
   /** Refait le joueur ; pendant qu'il se fait, seul le dernier réglage demandé est gardé. */
@@ -50,7 +72,7 @@ export function creerApercu(conteneur, { reduit = false, tenue = 'blancs', surPr
         const detendu = creerPoseRepos(p, miroirDe(a), attitudeDe(a)); detendu.poser(); p.majTete();
         const F = p.corps?.userData.visage; if (F) { const air = airDePres(a.photo?.forme ?? a); F.v.set(air.v); [F.travers[0], F.travers[1]] = air.travers; F.maj(); } // (24/12) il te regarde, avec son air à lui
         if (perso) jeter(perso);
-        perso = p; pose = detendu; pivot.add(p.racine);
+        perso = p; pose = detendu; pivot.add(p.racine); ombre.poser(p);
         surPret?.();
       } catch (e) { console.warn('[bola27] aperçu du joueur', e); }
     }
@@ -109,7 +131,7 @@ export function creerApercu(conteneur, { reduit = false, tenue = 'blancs', surPr
       vivant = false; STADE.value = 1;
       cancelAnimationFrame(boucle); obs.disconnect();
       if (perso) jeter(perso);
-      scene.environment?.dispose();
+      ombre.liberer(); scene.environment?.dispose();
       renderer.dispose(); toile.remove();
     },
   };
