@@ -233,7 +233,14 @@ function traits(A, globe = false) {
   const pure = traitsPoses({ ...A, photo: null, poilPhoto: A.photo }, globe), oe = Math.min(1.16, ouvert(A.portrait)), mien = globe ? null : moulage(A.portrait), q = [0, 0, 0];
   const mele = (p, f, part) => { for (let k = 0; k < 3; k++) q[k] = p[k]; f(q); for (let k = 0; k < 3; k++) p[k] += (q[k] - p[k]) * part; };
   // (26/12, passe 59) la tête sculptée d'abord : la photo ne déforme plus rien, elle donne les mesures (yeux, nez, mâchoire, sourcils), la barbe, la peau et la coupe
-  return (p) => { mele(p, (a) => agrandir(a, globe, oe), 0.7); pure(p); if (mien) { mele(p, mien, 0.35); mien.gros(p, 0.65); } mele(p, ramasser, 0.6); if (!globe) plans(p); };
+  return (p) => { mele(p, (a) => agrandir(a, globe, oe), 0.7); pure(p); if (mien) { mele(p, mien, 0.35); mien.gros(p, 0.65); } mele(p, ramasser, 0.6); if (!globe) { plans(p); fut(p); } };
+}
+/** (26/12, jury 63, les trois juges : « des crans sur le contour du cou », « le cou aussi large que la mâchoire ») Le fût du cou, de face : une seule ligne, plus étroite que la mâchoire, qui s'évase juste avant le col. */
+function fut(p) {
+  const X = Math.abs(p[0]), Y = p[1], k = lisse(0.012 + 0.034 * lisse(0.016 - p[2], 0, 0.020) - Y, 0, 0.030) * lisse(0.050 - p[2], 0, 0.030), b = lisse(-0.040 - Y, 0, 0.050);
+  if (b) { p[0] *= 1 + 0.26 * b * lisse(X, 0.010, 0.030); p[2] += 0.006 * b * lisse(p[2], 0, 0.03); } // au creux du col, les trapèzes le remplissent : plus de trou noir de trois quarts
+  if (!k) return;
+  const l = 0.0495 + 0.0200 * lisse(-0.030 - Y, 0, 0.060), x = Math.abs(p[0]); if (x > l) p[0] -= Math.sign(p[0]) * (x - l) * 0.86 * k;
 }
 /**
  * (26/12, le jury, dix-huit fois : « le même moule pour tous ») La charpente de chacun, posée en dernier, en grands volumes : mâchoire large ou
