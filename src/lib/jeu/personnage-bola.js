@@ -307,11 +307,12 @@ function plans(p) {
   p[1] += 0.0010 * Math.exp(-(((X - 0.0338) / 0.0165) ** 4)) * lisse(Y, 0.0990, 0.1040) * (1 - lisse(Y, 0.1060, 0.1160)) * lisse(Z, 0.050, 0.066); // la paupière du haut découvre l'iris
   p[1] += 0.0026 * Math.exp(-(((X - 0.0285) / 0.0085) ** 2)) * c(0.0238, 0.0085) * lisse(Z, 0.050, 0.070); // le coin des lèvres remonte à peine : un air sûr de lui, pas inquiet
   { const o = c(0.0705, 0.0125) * lisse(X, 0.030, 0.048) * f; p[0] += s * 0.0030 * o; p[2] += 0.0036 * o * (1 - lisse(X, 0.060, 0.072)); }
-  { const o = c(0.0340, 0.0165) * lisse(X, 0.032, 0.050) * f * (1 - lisse(X, 0.066, 0.076)); p[0] -= s * 0.0052 * o; p[2] -= 0.0042 * o; }
+  { const o = c(0.0340, 0.0165) * lisse(X, 0.032, 0.050) * f * (1 - lisse(X, 0.066, 0.076)); p[0] -= s * 0.0010 * o; p[2] -= 0.0030 * o; }
+  p[0] *= 1 - 0.085 * lisse(0.056 - Y, 0, 0.066) * lisse(Y, -0.075, -0.040) * lisse(Z, -0.040, 0.020); // (26/12, jury 66, les trois juges : « le bas du visage gonflé ») des pommettes au menton, une ligne qui se resserre
   { // (26/12, jury 65 : « des visages mous ») l'arête de la mâchoire, de l'oreille au menton : le bord sort, le dessous rentre
     const d = Y - (0.0020 - 0.0320 * lisse(Z, -0.006, 0.070)), g = lisse(Z, -0.034, 0.014) * lisse(X, 0.016, 0.034), b = Math.exp(-(((d - 0.005) / 0.0130) ** 2)) * g, u = Math.exp(-(((d + 0.016) / 0.0120) ** 2)) * g;
-    p[0] += s * (0.0032 * b - 0.0085 * u); p[2] += 0.0016 * b - 0.0060 * u; p[1] += 0.0040 * u; }
-  { const o = c(-0.0040, 0.0120) * lisse(X, 0.040, 0.056) * lisse(Z, -0.030, 0.0) * (1 - lisse(Z, 0.034, 0.066)); p[0] += s * 0.0052 * o; }
+    p[0] += s * (0.0006 * b - 0.0085 * u); p[2] += 0.0016 * b - 0.0060 * u; p[1] += 0.0040 * u; }
+  { const o = c(-0.0040, 0.0120) * lisse(X, 0.040, 0.056) * lisse(Z, -0.030, 0.0) * (1 - lisse(Z, 0.034, 0.066)); p[0] += s * 0.0014 * o; }
 }
 function traitsPhoto(A, globe = false) {
   const f = traitsPoses(A, globe); if (A.photo && globe) return (p) => { agrandir(p, true, ouvert(A.portrait)); f(p); }; if (!A.photo) return f; const juste = justesse(A.photo.forme, traitsPoses(A, false, true)), oeil = fendre(A.portrait);
@@ -559,7 +560,7 @@ function gabarit(c) {
     athlete(p); const x = p[0], X = Math.abs(x), y = p[1], z = p[2], s = Math.sign(x);
     if (y > 1.02 || X > 0.30) { const b = lisse(X, 0.15, 0.24), m = 1 - lisse(X, 0.60, 0.68), e = 1 + (bras - 1) * m, t = lisse(1.50 - y, 0, 0.05);
       p[0] = s * (X <= EPAULE_X ? X * (1 + (buste - 1) * t) : X + EPAULE_X * (buste - 1) * (1 - lisse(X, 0.17, 0.30)) * t); p[1] = y + (y - 1.418) * (e - 1) * b; p[2] = (z + 0.03) * (1 + (e - 1) * b + (ventre - 1) * (1 - b) * t) - 0.03; return; }
-    const h = lisse(0.86 - y, 0, 0.10), j = jambeX(y), m = lisse(y, 0.40, 0.52), e = (1 + (cuisse - 1) * m) * (1 - 0.19 * lisse(0.484 - y, 0, 0.020) * lisse(y, 0.10, 0.16)); // de la taille aux jambes ; sous la chaussette, la peau rentre : genou plié, elle ne perce plus
+    const h = lisse(0.86 - y, 0, 0.10), j = jambeX(y), m = lisse(y, 0.485, 0.580), e = (1 + (cuisse - 1) * m) * (1 - 0.19 * lisse(0.484 - y, 0, 0.020) * lisse(y, 0.10, 0.16)); // de la taille aux jambes ; sous la chaussette, la peau rentre : genou plié, elle ne perce plus
     p[0] = s * (X * buste * (1 - h) + (j + (X - j) * e + j * 0.10 * Math.max(0, c) * lisse(y, 0.45, 0.80)) * h); p[2] = (z + 0.012) * (1 + (ventre - 1) * (1 - h) + (e - 1) * h) - 0.012;
   };
 }
