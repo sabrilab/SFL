@@ -85,7 +85,7 @@ function bouche(os) {
     const bords = L.map((x) => x * k0), n = bords.length - 1, large = bords[n]; let prec = null;
     for (let t = -n; t < n; t++) for (const [u, bord] of [[0.03, 1], [0.16, 0.3], [0.5, 0], [0.84, 0.3], [0.97, 1]]) {
       const q = t < 0 ? -1 : 1, k = t < 0 ? -t - 1 : t, x = q * (bords[k] + (bords[k + 1] - bords[k]) * (t < 0 ? 1 - u : u)), loin = Math.abs(x / large);
-      const z = avant - 0.0150 * loin ** 2.2 - 0.0004 * bord, o = (0.96 - 0.82 * loin ** 1.7) * (1 - 0.30 * bord), bout = y1 + (y0 - y1) * (0.09 * bord + 0.10 * (k === 1) + 0.16 * loin * loin);
+      const z = avant - 0.0150 * loin ** 2.2 - 0.00015 * bord, o = (0.96 - 0.82 * loin ** 1.7) * (1 - 0.08 * bord), bout = y1 + (y0 - y1) * (0.035 * bord + 0.05 * (k === 1) + 0.16 * loin * loin);
       const d = [point(x, y0, z, 0.74, 0.74, 0.79, 0.55 * o, m), point(x, bout, z, 0.79, 0.79, 0.79, o, m)];
       if (prec) { if (y0 > y1) I.push(prec[0], prec[1], d[0], d[0], prec[1], d[1]); else I.push(prec[0], d[0], prec[1], d[0], d[1], prec[1]); }
       prec = d;
