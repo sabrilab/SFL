@@ -167,22 +167,26 @@ async function corps() {
     verifier('Une main qui se ferme', A.dos < 0.004 && B.dos < 0.004 && Math.max(A.plie, B.plie) < 90, `le bout des doigts au plus près du dos de la main : ${cm(-A.dos)} et ${cm(-B.dos)} cm du côté de la paume, selon le signe de la pose (avant : 6 cm du mauvais côté) ; au repos, pliés de ${Math.max(A.plie, B.plie).toFixed(0)}° au plus`);
   }
   // ── l'accolade à quatre ──
-  const N = { images: 0, tronc: 0, jambe: 0, pireT: 0, pireJ: 0, glisse: 0, fetes: 0, la: 0, visage: 0, poing: 0, serre: 0 }, cas: string[] = [], voile: string[] = [];
+  const N = { images: 0, tronc: 0, jambe: 0, pireT: 0, pireJ: 0, glisse: 0, fetes: 0, la: 0, visage: 0, soi: 0, poing: 0, serre: 0 }, cas: string[] = [], voile: string[] = [], soi: string[] = [];
   const articulations = creerArticulations(), T = { n: 0, poignet: 0, bras: 0, pireP: 0, pireB: 0 }, tordus: { e: number; ou: string }[] = []; // (26/12) les bras, dans la mêlée
   for (const [nom, graine] of [['volte', 4], ['ciel', 1], ['rage', 4], ['volte', 9], ['ciel', 4], ['rage', 9], ['ciel', 9], ['volte', 1], ['rage', 1], ['volte', 12], ['ciel', 12], ['rage', 12]] as const) { // (des buts où trois copains arrivent ; 26/12 : douze, pas quatre, une seule fête faisait pencher le compte)
     const m = but(graine, nom), e = graine % 4 < 2 ? 0 : 1, eux = m.joueurs.filter((o: Any) => o.e === e && !o.gardien && !o.absent).map((o: Any) => o.i), avant = new Map<string, V3>(), chemin = new Map<string, number>();
     let vu = false;
     filmer(m, 8.4, eux, ({ m: M, persos, anims }) => {
       const F = M.fete; if (!F || F.nom !== nom || F.etape < 2) return; const G = [F.j, ...F.copains.filter((C: Any) => C.la).map((C: Any) => C.i)]; if (G.length < 3) return; vu = true; N.images++; N.la = Math.max(N.la, G.length);
-      const saute = F.saute != null && F.t - F.saute > 0.6; let masque = '';
+      const saute = F.saute != null && F.t - F.saute > 0.6; let masque = '', sien = '';
+      /** Une main ou un avant-bras de a, à moins de 9 cm de ce qu'on voit du visage de b. */
+      const devant = (a: number, b: number) => ['left', 'right'].some((c) => { const co = place(persos[a], `${c}forearm`), po = place(persos[a], `${c}hand`), n = H(...moins(po, co)); return dedans(a === b ? co.map((x, i) => (x + po[i]) / 2) : co, po.map((x, i) => x + (0.13 * (x - co[i])) / n), 0.09, ...deFace(persos[b]), 0) > 0; }); // (chez soi : à partir du milieu de l'avant-bras)
+      for (const a of G) if (a !== F.j && devant(a, a)) sien = `${nom} ${graine}, ${F.t.toFixed(2)} s : ${qui(M, a)}, ${M.joueurs[a].humeur?.nom ?? '-'}`;
       for (const a of G) for (const b of G) {
         if (a === b) continue;
-        for (const c of ['left', 'right']) { const co = place(persos[a], `${c}forearm`), po = place(persos[a], `${c}hand`), n = H(...moins(po, co)); if (dedans(co, po.map((x, i) => x + (0.13 * (x - co[i])) / n), 0.09, ...deFace(persos[b]), 0) > 0) masque = `${nom} ${graine}, ${F.t.toFixed(2)} s : ${qui(M, a)} devant le visage de ${qui(M, b)}`; }
+        if (devant(a, b)) masque = `${nom} ${graine}, ${F.t.toFixed(2)} s : ${qui(M, a)} devant le visage de ${qui(M, b)}`;
         for (let i = 0; i < 2; i++) { const c = i ? 'right' : 'left', tenu = anims[a].tientQui?.(i) === persos[b];
           if (!tenu) for (const [x, y, r] of BRAS) { const d = dansTronc(place(persos[a], c + x), place(persos[a], c + y), r, persos[b]); if (d > N.pireT) N.pireT = d; if (d > 0.05) { N.tronc++; cas.push(`${nom} ${graine}, ${F.t.toFixed(2)} s : le ${x === 'arm' ? 'bras' : 'avant-bras'} ${i ? 'droit' : 'gauche'} de ${qui(M, a)} dans ${qui(M, b)}, ${cm(d)} cm`); } } }
         if (saute && a < b) for (const c of ['left', 'right']) for (const d of ['left', 'right']) for (const [x, y, r] of JAMBES) for (const [z, w, s] of JAMBES) { const q = dedans(place(persos[a], c + x), place(persos[a], c + y), r, place(persos[b], d + z), place(persos[b], d + w), s); if (q > N.pireJ) N.pireJ = q; if (q > 0.05) N.jambe++; }
       }
       if (masque) { N.visage++; voile.push(masque); }
+      if (sien) { N.soi++; soi.push(sien); }
       for (const a of G) {
         const A = articulations(persos[a]), note = (e: number, max: number, quoi: string) => { if (e <= max) return 0; tordus.push({ e, ou: `${nom} ${graine}, ${F.t.toFixed(2)} s : ${quoi} de ${qui(M, a)}` }); return 1; }; // (ce qui n'est pas un nombre compte aussi)
         for (let i = 0; i < 2; i++) { const o = i ? 'droit' : 'gauche'; T.n++; T.pireP = Math.max(T.pireP, A.poignets[i]); T.pireB = Math.max(T.pireB, A.bras[i]); T.poignet += note(A.poignets[i], 75, `le poignet ${o}`); T.bras += note(A.bras[i], 110, `le bras ${o}`); }
@@ -200,6 +204,9 @@ async function corps() {
   // (26/12 : dans ces fêtes serrées, un avant-bras barrait la bouche du voisin, tout contre lui)
   verifier('Les visages dégagés', N.visage / N.images <= 0.06, `une main ou un avant-bras devant le visage d'un copain, à moins de 24 cm : ${N.visage} images sur ${N.images} (6 pour cent au plus ; 75 avant)`);
   if (detail) for (const l of voile.filter((_, i) => i % 5 === 0).slice(0, 14)) console.log(`       ${l}`);
+  // (26/12, vu sur un film : celui qui saute au cou du buteur par derrière avait la main sur sa propre bouche)
+  verifier('Sa propre main', N.soi / N.images <= 0.1, `un copain qui a sa main ou son avant-bras devant son propre visage : ${N.soi} images sur ${N.images} (10 pour cent au plus ; 494 avant)`);
+  if (detail) for (const l of soi.filter((_, i) => i % 5 === 0).slice(0, 14)) console.log(`       ${l}`);
   verifier('Des bras possibles', T.n > 3000 && T.poignet / T.n <= 0.01 && T.bras / T.n <= 0.01, `dans la mêlée, un poignet cassé à plus de 75° : ${((100 * T.poignet) / T.n).toFixed(2)} % (1 au plus ; 25 avant), pire ${T.pireP.toFixed(0)}° ; un bras vrillé de plus de 110° à l'épaule : ${((100 * T.bras) / T.n).toFixed(2)} % (1 au plus ; 2,4 avant), pire ${T.pireB.toFixed(0)}°`);
   if (detail) for (const l of tordus.sort((x, y) => y.e - x.e).filter((_, i) => i % 9 === 0).slice(0, 10)) console.log(`       ${l.e.toFixed(0)}° ${l.ou}`);
   verifier('Le poing levé', N.serre > 100 && N.poing / N.serre <= 0.06, `celui qui serre le buteur par le côté : son poing entre les yeux du buteur et une caméra en face de lui, ${N.poing} images sur ${N.serre} (6 pour cent au plus ; 33 avant)`);

@@ -1728,8 +1728,9 @@ geste ne choque de loin, mais de près un corps faisait encore, par instants, ce
 - **Le pied sous le genou** (`PAS.tord`, `PAS.pivote` ; `rendu/figures.js`, `pivoter`) : la cheville en prend 45°, la hanche le reste, et dans un geste le pied d'appui pivote sur l'avant avec le corps. Sur un
   piqué donné en se retournant, il regardait à 125° de son genou.
 - **Le poignet** (`rendu/pose.js`, `sansCasser`) : une main posée quelque part ne plie plus au-delà de 70° ; elle cassait à 150° quand l'endroit était mal placé. Le quart des poignets, dans une accolade.
-- **La mêlée d'après le but** (`rendu/gestuelle.js`, `aPortee`, `BAISSE` ; `rendu/etat.js`, `voisinsDuButeur`) : une main lâche le copain qui est passé de l'autre côté, et le bras retombe ; celui qui arrive
-  par derrière prend l'épaule du copain déjà là. Un avant-bras devant un visage : 11 % des images avant, 3 % maintenant.
+- **La mêlée d'après le but** (`rendu/gestuelle.js`, `agrippe`, `aPortee`, `flanc`, `BAISSE` ; `rendu/etat.js`, `voisinsDuButeur`) : une main lâche le copain qui est passé de l'autre côté et glisse sur son
+  flanc ; le bras ne retombe que si ce flanc est loin aussi. Celui qui arrive par derrière prend les épaules par l'arrière, l'avant-bras vient d'en bas (à plat au-dessus, ses mains montaient devant sa propre
+  bouche : 45 % des images avant, 5 % maintenant), et l'épaule du copain déjà là. Un avant-bras devant le visage d'un autre : 11 % des images avant, 2 % maintenant.
 - **Protéger sa balle** (`rendu/duels.js`) : l'adversaire collé, la main descend sur sa hanche ; restée sur la poitrine, elle repliait le bras en aile.
 - **Le tacle glissé** (`rendu/glissade.js`, `coucher` ; `sim/tacles.js`, `coucheO`) : la cheville passe juste sous la hanche, et le genou avait deux places sur l'herbe ; il sautait de 50 cm de l'une à l'autre. Il
   tourne de lui-même, à son cap : 9 cm par image au plus.

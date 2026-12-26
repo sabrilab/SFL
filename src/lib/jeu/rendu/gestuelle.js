@@ -22,7 +22,8 @@
 //   vie     (X, t, c, ph, va) : ce qui ne tient pas dans une fiche (un battement, un tremblement de joie) ; ph : la foulée, va : 0 arrêté, 1 en course
 //
 // (26/12) Dans la mêlée d'après le but, une main ne va plus chercher un copain de l'autre côté de sa propre tête ni derrière son dos (aPortee) :
-// elle le lâche, et le bras retombe (BAISSE). Celui qui arrive par derrière pose la main sur l'épaule du copain déjà là, pas devant son visage.
+// elle glisse sur le flanc de celui qu'il serre (flanc), et ne retombe (BAISSE) que si ce flanc est loin aussi. Celui qui arrive par derrière prend
+// les épaules par l'arrière, l'avant-bras vient d'en bas (agrippe) : ses mains, posées à plat au-dessus, montaient devant son propre visage.
 import * as THREE from 'three';
 import { courbe } from '../sim/figures.js';
 import { creerPose, poseNeuve } from './pose.js';
@@ -425,12 +426,12 @@ export function creerGestuelle(perso, { fiches = null, bassin = true } = {}) {
   const os = OS.map((n) => perso.rig.bones.get(n)?.obj ?? null), q0 = os.map(Q), q1 = Q();
   const X = vide(), avant = vide(), dec = vide(), decV = vide(), affX = vide(), affV = vide();
   const A = {}; // (la fiche, vue du côté c, puis rangée à gauche et à droite)
-  const mains = [{ ou: null, w: 0, v: 0, r: 1, c: 0, qui: null }, { ou: null, w: 0, v: 0, r: 1, c: 0, qui: null }]; // (r : de combien elle l'atteint ; c, qui : posée sur un voisin)
+  const mains = [0, 1].map(() => ({ ou: null, w: 0, v: 0, r: 1, f: 0, c: 0, qui: null })); // (r : de combien elle l'atteint ; f : posée sur son flanc ; c, qui : sur un voisin)
   const S = { k: 0, kV: 0, nom: null, c: 1, bas: 0, doigts: [0, 0], index: [0, 0], forme: null, formeK: 0, formeDe: null }, jambes = [0, 1].map(() => ({ A: V(), K: V(), q: Q() }));
   let F = null, c = 1, t = 0, tDec = 9, t0 = null, autre = null, temps = 0, regard = 1, versB = 0, versT = 0;
   const kM = pose.tailleMain; // (25/12) ses mains ont rapetissé (joueur-sculpte.js) : du poignet à la paume et au bout des doigts, tout se compte à leur taille
   // les endroits du corps
-  const H = V(), G = V(), D = V(), C = V(), N = V(), d = V(), pole = V(), M = V(), w = V(), RT = Q(), RH = Q(), RB = Q(), qM = Q(), av = V(), la = V(), montre = V(), C1 = V(), N1 = V(), d1 = V();
+  const H = V(), G = V(), D = V(), C = V(), N = V(), d = V(), pole = V(), M = V(), w = V(), RT = Q(), RH = Q(), RB = Q(), qM = Q(), av = V(), la = V(), montre = V(), C1 = V(), N1 = V(), d1 = V(), M1 = V(), p1 = V(), qM1 = Q();
 
   /** Un point de sa tête (m, vu d'elle), mis à sa taille et rangé dans C. */
   const surTete = (x, y, z) => { pose.lieu('head', H); return C.set(x, y, z).multiplyScalar(tailleTete(os[OS.indexOf('head')])).applyQuaternion(RH).add(H); };
@@ -442,6 +443,11 @@ export function creerGestuelle(perso, { fiches = null, bassin = true } = {}) {
     b.get('leftarm').obj.getWorldPosition(G); b.get('rightarm').obj.getWorldPosition(D); pose.duMonde(G); pose.duMonde(D);
     b.get('head').obj.getWorldPosition(H); pose.duMonde(H);
     la.copy(G).sub(D).normalize(); av.crossVectors(la, w.set(0, 1, 0)).normalize(); return true; // (la : vers sa gauche ; av : devant lui)
+  }
+  /** (26/12) Ma main i sur une épaule X, vers son cou (H) de ce que dit cou : la paume à 45° derrière, les doigts par-dessus. */
+  function agrippe(i, X, cou) {
+    pose.lieu(i ? 'rightarm' : 'leftarm', w); d.copy(X).sub(w).setY(0).normalize(); // (d : de mon épaule à la sienne)
+    C.copy(X).lerp(H, cou); C.y = X.y + 0.035; C.addScaledVector(d, -0.06); N.set(0, 0.72, 0).addScaledVector(d, -0.69); d.multiplyScalar(0.72); d.y = 0.69;
   }
   const CIBLES = {
     /** Les doigts croisés sur le haut du crâne. */
@@ -582,15 +588,17 @@ export function creerGestuelle(perso, { fiches = null, bassin = true } = {}) {
       C.copy(G).add(D).multiplyScalar(0.5).addScaledVector(la, -g * 0.07).addScaledVector(av, -0.125); C.y -= 0.07 + 0.012 * Math.max(0, Math.sin(TAU * 2.3 * t));
       N.copy(av).negate(); d.copy(la).multiplyScalar(-g); d.y += 0.25; aPlat(i); pole.set(0, -0.7, 0).addScaledVector(av, -0.7); return true;
     },
-    /** Sur son épaule, par derrière ; (25/12) près du cou : ses bras à lui sont pris par les autres, les miens passent entre. Les coudes en bas. */
+    /**
+     * Sur son épaule, par derrière. (26/12) La paume sur le haut du dos de l'épaule, les doigts par-dessus, l'avant-bras vient d'en bas : à plat
+     * au-dessus, la main montait devant mon propre visage. Un copain le tient déjà de ce côté-là, la tête contre la sienne : la main va sur
+     * l'épaule de ce copain, la plus près de moi.
+     */
     sonEpaule(i) {
       if (!lAutre()) return false;
-      C.copy(i ? D : G).lerp(H, 0.4); C.y = (i ? D : G).y + 0.082; N.set(0, 1, 0).addScaledVector(av, -0.35).addScaledVector(la, i ? -0.25 : 0.25); d.copy(av).addScaledVector(la, i ? -0.12 : 0.12); d.y -= 0.35; pole.set(0, -1, 0).addScaledVector(la, i ? -0.3 : 0.3);
-      // (26/12 : un copain le tient déjà de ce côté-là, la tête contre la sienne : la main va sur l'épaule de ce copain, la plus près de moi)
-      const v = mains[i]; if (v.c > 0.004) { C1.copy(C); N1.copy(N); d1.copy(d).normalize(); if (lAutre(v.qui)) {
-        const X = Math.hypot(G.x, G.z) < Math.hypot(D.x, D.z) ? G : D, u = lisse(v.c); pose.lieu(i ? 'rightarm' : 'leftarm', w);
-        d.copy(X).sub(w).setY(0).normalize(); d.y -= 0.45; C.copy(X).lerp(H, 0.12); C.y = X.y + 0.074; N.set(0, 1, 0).addScaledVector(d, -0.3);
-        C.lerp(C1, 1 - u); C.y += 0.05 * Math.sin(Math.PI * u); N.normalize().lerp(N1.normalize(), 1 - u); d.normalize().lerp(d1, 1 - u); pole.x += (i ? -0.5 : 0.5) * u;
+      agrippe(i, i ? D : G, 0.26); pole.set(0, -1, 0).addScaledVector(la, i ? -0.35 : 0.35);
+      const v = mains[i]; if (v.c > 0.004) { C1.copy(C); N1.copy(N).normalize(); d1.copy(d).normalize(); if (lAutre(v.qui)) {
+        const u = lisse(v.c); agrippe(i, Math.hypot(G.x, G.z) < Math.hypot(D.x, D.z) ? G : D, 0.1);
+        C.lerp(C1, 1 - u); C.y += 0.05 * Math.sin(Math.PI * u); N.normalize().lerp(N1, 1 - u); d.normalize().lerp(d1, 1 - u); pole.x += (i ? -0.5 : 0.5) * u;
       } else { C.copy(C1); N.copy(N1); d.copy(d1); } }
       aPlat(i); return true;
     },
@@ -657,7 +665,20 @@ export function creerGestuelle(perso, { fiches = null, bassin = true } = {}) {
     const a = Math.atan2(w.x * sg, w.z), l0 = 30 * DEG + 44 * DEG * lisse(clamp((-0.02 - w.y) / 0.15, 0, 1));
     return (1 - lisse(clamp((-a - l0) / (27 * DEG), 0, 1))) * (1 - lisse(clamp((a - 120 * DEG) / (25 * DEG), 0, 1)));
   }
-  /** Le bras d'une main qui l'a lâché retombe le long du corps [ouvert, devant, coude, dedans, tourne], en degrés. */
+  /**
+   * (26/12) L'endroit qu'elle tenait a tourné hors de portée : la main glisse sur le flanc de celui qu'il serre, de mon côté, l'avant-bras le long
+   * de ses côtes. (Avant : le bras retombait, raide, contre le dos du buteur.) u : de l'endroit voulu (0) au flanc (1), en passant devant.
+   */
+  function flanc(i, sg, u) {
+    if (!lAutre()) return false;
+    M1.copy(M); qM1.copy(qM); p1.copy(pole);
+    w.copy(G).add(D).multiplyScalar(0.5); d.copy(w).setY(0).normalize(); N.set(d.z * sg, 0, -d.x * sg); // (w : entre ses épaules ; d : de moi à lui ; N : mon côté)
+    const l = Math.hypot(0.165 * N.dot(la), 0.125 * N.dot(av)), p = Math.hypot(0.165 * d.dot(la), 0.125 * d.dot(av));
+    C.copy(w).addScaledVector(N, l * 0.94).addScaledVector(d, -p * 0.4); C.y -= 0.3; C1.copy(d);
+    N.addScaledVector(d, -0.35); d.addScaledVector(N, 0.3); d.y = 0.3; aPlat(i); pole.set(sg * 0.6, -0.8, -0.35);
+    M.lerp(M1, 1 - u).addScaledVector(C1, -0.1 * Math.sin(Math.PI * u)); qM.slerp(qM1, 1 - u); pole.lerp(p1, 1 - u); return true;
+  }
+  /** Le bras d'une main qui l'a lâché pour de bon retombe le long du corps [ouvert, devant, coude, dedans, tourne], en degrés. */
   const BAISSE = { o: 13, d: 6, c: 30, e: 14, u: 0 };
   /** Un avant-bras en travers de la poitrine, la main sur l'autre bras. */
   function croise(i, sg, x, y, z, haut) {
@@ -693,7 +714,7 @@ export function creerGestuelle(perso, { fiches = null, bassin = true } = {}) {
     const w0 = veut > S.k ? 13 : 9;
     { const n = Math.max(1, Math.ceil(dt * 120)), h = dt / n; for (let i = 0; i < n && dt > 0; i++) { S.kV += (w0 * w0 * (veut - S.k) - 2 * w0 * S.kV) * h; S.k += S.kV * h; } }
     S.k = clamp(S.k, 0, 1);
-    if (S.k <= 0.003 && veut <= 0) { S.nom = null; F = null; t0 = null; S.k = S.kV = versB = versT = 0; for (const m of mains) { m.w = m.v = m.c = 0; m.r = 1; m.ou = m.qui = null; } S.doigts[0] = S.doigts[1] = S.index[0] = S.index[1] = 0; return null; }
+    if (S.k <= 0.003 && veut <= 0) { S.nom = null; F = null; t0 = null; S.k = S.kV = versB = versT = 0; for (const m of mains) { m.w = m.v = m.c = m.f = 0; m.r = 1; m.ou = m.qui = null; } S.doigts[0] = S.doigts[1] = S.index[0] = S.index[1] = 0; return null; }
     temps += dt;
     const neuf = Hu && veut > 0 && (Hu.nom !== S.nom || Hu.t0 !== t0);
     if (neuf) {
@@ -734,7 +755,8 @@ export function creerGestuelle(perso, { fiches = null, bassin = true } = {}) {
       if (m.ou !== (cote?.ou ?? null) && m.w < 0.04) m.ou = cote?.ou ?? null;
       let but = cote && m.ou === cote.ou && Hu ? clamp(courbe(cote.k, t, 1), 0, 1) : 0; const n = Math.max(1, Math.ceil(dt * 120)), h = dt / n;
       const ami = Hu?.cotes?.qui[i] ?? null; if (ami && (m.c < 0.02 || m.qui == null)) m.qui = ami; m.c += ((ami && ami === m.qui ? 1 : 0) - m.c) * (1 - Math.exp(-dt * 8));
-      const la0 = m.ou && (m.w > 0.004 || but > 0) && CIBLES[m.ou](i, sg, I), r = la0 && AUTRUI.has(m.ou) ? aPortee(i, sg) : 1; but *= r; m.r += (r - m.r) * (1 - Math.exp(-dt * 7));
+      const la0 = m.ou && (m.w > 0.004 || but > 0) && CIBLES[m.ou](i, sg, I), autrui = la0 && AUTRUI.has(m.ou), k = 1 - Math.exp(-dt * 7); m.f += ((autrui ? 1 - aPortee(i, sg) : 0) - m.f) * k; if (autrui && m.f > 0.004) flanc(i, sg, lisse(m.f));
+      const r = autrui ? aPortee(i, sg) : 1; but *= r; m.r += (r - m.r) * k;
       for (let q = 0; q < n && dt > 0; q++) { m.v += (MAIN * MAIN * (but - m.w) - 2 * MAIN * m.v) * h; m.w += m.v * h; }
       m.w = clamp(m.w, 0, 1);
       if (m.w > 0.004 && la0) pose.main(i, M, pole, qM, lisse(m.w));
@@ -792,6 +814,6 @@ export function creerGestuelle(perso, { fiches = null, bassin = true } = {}) {
   /** De combien cette main tient un autre joueur, 0 à 1 : son bras s'appuie contre lui, il ne s'en écarte pas (rendu/corps-a-corps.js). */
   const tient = (i) => Math.max(prises[i].w, mains[i].ou && AUTRUI.has(mains[i].ou) ? mains[i].w * S.k : 0);
   /** (25/12) … et qui : dans une grappe, il ne s'appuie que sur celui-là. */
-  const tientQui = (i) => (prises[i].w > 0.004 ? prises[i].qui : mains[i].ou && AUTRUI.has(mains[i].ou) ? (mains[i].ou === 'sonEpaule' && mains[i].c > 0.5 ? mains[i].qui : autre) : null);
+  const tientQui = (i) => (prises[i].w > 0.004 ? prises[i].qui : mains[i].ou && AUTRUI.has(mains[i].ou) ? (mains[i].ou === 'sonEpaule' && mains[i].c > 0.5 && mains[i].f < 0.5 ? mains[i].qui : autre) : null);
   return { maj, prendre, prise, tient, tientQui, etat: S };
 }
