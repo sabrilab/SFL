@@ -238,7 +238,7 @@ function traits(A, globe = false) {
   const pure = traitsPoses({ ...A, photo: null, poilPhoto: A.photo }, globe), oe = Math.min(1.16, ouvert(A.portrait)), mien = globe ? null : moulage(A.portrait), q = [0, 0, 0];
   const mele = (p, f, part) => { for (let k = 0; k < 3; k++) q[k] = p[k]; f(q); for (let k = 0; k < 3; k++) p[k] += (q[k] - p[k]) * part; };
   // (26/12, passe 59) la tête sculptée d'abord : la photo ne déforme plus rien, elle donne les mesures (yeux, nez, mâchoire, sourcils), la barbe, la peau et la coupe
-  return (p) => { mele(p, (a) => agrandir(a, globe, oe), 0.7); pure(p); if (mien) { mele(p, mien, 0.35); mien.gros(p, 1); } mele(p, ramasser, 0.6); rapprocher(p, globe); if (!globe) { plans(p); fut(p); voute(p); } };
+  return (p) => { mele(p, (a) => agrandir(a, globe, oe), 0.7); pure(p); if (mien) { mele(p, mien, 0.35); mien.gros(p, 1); } mele(p, ramasser, 0.6); rapprocher(p, globe); if (!globe) { plans(p, EPAIS[A.barbe] && !A.photo.autreBarbe ? 1 : 0); fut(p); voute(p); } };
 }
 /** (26/12, jury 69 : « un crâne pointu et anguleux de face ») La voûte du crâne : les côtés montent droits puis tournent en rond, le sommet bombe. Les cheveux suivent. */
 function voute(p) {
@@ -313,7 +313,7 @@ function moulage(M) {
  * (26/12, jury 59, les trois juges : « un nez trop long, trop étroit », « les joues, une paroi lisse ») Les plans du visage, les mêmes pour tous, une
  * fois la tête sculptée : le nez remonte et s'élargit aux ailes, la pommette sort, la joue se creuse dessous, l'angle de la mâchoire se marque.
  */
-function plans(p) {
+function plans(p, barbe = 0) {
   const s = p[0] < 0 ? -1 : 1, X = Math.abs(p[0]), Y = p[1], Z = p[2], c = (y, h) => Math.exp(-(((Y - y) / h) ** 2)), f = 1.35 * lisse(Z, -0.010, 0.030);
   const nez = Math.exp(-((X / 0.027) ** 4)) * lisse(Z, 0.066, 0.086), bas = lisse(Y, 0.0365, 0.0475) * (1 - lisse(Y, 0.058, 0.094));
   p[1] += 0.0058 * nez * bas + 0.0026 * lisse(Y, -0.034, 0.012) * (1 - lisse(Y, 0.040, 0.076)) * lisse(Z, 0.030, 0.070); // (26/12, mesuré sur ses images) de l'œil au bas du nez : 0,235 fois l'écart des oreilles, le nôtre faisait 0,27 ; la bouche suit
@@ -327,6 +327,8 @@ function plans(p) {
   { // (26/12, mesuré sur ses images, de face) à la hauteur de la bouche, le visage garde 0,72 fois l'écart des oreilles ; le nôtre tombait à 0,60. Le côté descend droit jusqu'à l'angle de la mâchoire, puis le menton se coupe net
     const av = lisse(Z, -0.040, 0.010), cote = lisse(X, 0.024, 0.046), h = lisse(0.050 - Y, 0, 0.040) * lisse(Y, -0.028, 0.014);
     p[0] *= 1 + av * (0.092 * cote * h * (1 - 1.15 * lisse(X, 0.0480, 0.0620)) + 0.060 * lisse(X, 0.008, 0.022) * c(-0.026, 0.016) * lisse(Z, 0.030, 0.060)); }
+  { // (26/12, jury 71, les trois juges : « le menton se fond dans le cou ») le menton : un plan droit, face à la lumière, qui finit en bord net ; il fuyait et s'assombrissait
+    const o = Math.exp(-((X / 0.041) ** 4)) * lisse(Z, 0.030, 0.066) * lisse(0.012 - Y, 0, 0.026) * lisse(Y, -0.044, -0.030); const m = 1 - 0.55 * barbe; p[2] += 0.0078 * o * m; p[1] -= 0.0038 * o * m; }
   { // (26/12, jury 65 : « des visages mous ») l'arête de la mâchoire, de l'oreille au menton : le bord sort, le dessous rentre
     const d = Y - (0.0020 - 0.0320 * lisse(Z, -0.006, 0.070)), g = lisse(Z, -0.034, 0.014) * lisse(X, 0.016, 0.034), b = Math.exp(-(((d - 0.005) / 0.0130) ** 2)) * g, u = Math.exp(-(((d + 0.016) / 0.0120) ** 2)) * g;
     p[0] += s * (0.0006 * b - 0.0085 * u); p[2] += 0.0016 * b - 0.0060 * u; p[1] += 0.0040 * u; }
@@ -358,7 +360,7 @@ function traitsPoses(A, globe = false, nu = false) {
     if (A.photo && !globe) { const X = Math.abs(p[0]), l = lisse(p[2], 0.070, 0.090) * Math.exp(-((X / 0.024) ** 4 + ((p[1] - 0.0240) / 0.0120) ** 4)); { const li = 0.0235 + 0.0023 * Math.min(1, X / 0.0252) ** 2 + 0.0006; if (p[1] < li) p[1] += (0.0015 + 0.0009 * Math.exp(-(((X - 0.0135) / 0.007) ** 2))) * lisse(li - p[1], 0, 0.0007) * lisse(p[1], 0.0125, 0.0190) * (0.62 + 0.38 * lisse(X, 0.002, 0.011)) * lisse(0.0270 - X, 0, 0.006) * lisse(p[2], 0.080, 0.092); } // (passe 13 : les lèvres se touchent jusqu'au coin)
       { const m = lisse(p[2], 0.074, 0.088); p[1] += 0.0020 * m * Math.exp(-((X / 0.0115) ** 2)) * Math.exp(-(((p[1] - 0.0225) / 0.0085) ** 4)) - 0.0024 * m * Math.exp(-(((X - 0.0135) / 0.0070) ** 2)) * Math.exp(-(((p[1] - 0.0165) / 0.0048) ** 2)); } // (24/12, à côté de ses images) la fente presque droite au lieu d'un V, la lèvre du bas large et ronde
      
-      p[1] += (p[1] - 0.0245) * (p[1] > 0.0245 ? 0.20 : -0.02) * l; p[2] += 0.0018 * l; const m = lisse(p[2], 0.050, 0.078) * Math.exp(-((X / 0.036) ** 4 + ((p[1] - 0.0235) / 0.0150) ** 4)); p[0] *= 1 - 0.01 * m; } // (24/12) les lèvres pleines de ses images
+      p[1] += (p[1] - 0.0245) * (p[1] > 0.0245 ? 0.50 : -0.12) * l; p[2] += 0.0018 * l; const m = lisse(p[2], 0.050, 0.078) * Math.exp(-((X / 0.036) ** 4 + ((p[1] - 0.0235) / 0.0150) ** 4)); p[0] *= 1 - 0.01 * m; } // (24/12) les lèvres pleines de ses images
     mesure?.(p); let [x, y, z] = p; const c = lisse(y, -0.075, -0.030); if (!c) return; const s = Math.sign(x), X0 = x, Y0 = y, Z0 = z;
     const boule = (cx, cy, cz, rx, ry, rz) => 1 - lisse(Math.hypot((Math.abs(x) - cx) / rx, (y - cy) / ry, (z - cz) / rz), 0.25, 1);
     let k = boule(0, 0.054, 0.120, 0.027, 0.034, 0.034); x *= 1 + 0.26 * A.nez * k; z += 0.0035 * A.nez * k; y -= 0.0018 * A.nez * k * lisse(0.06 - y, 0, 0.02);      // le nez
