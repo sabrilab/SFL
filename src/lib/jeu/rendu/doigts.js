@@ -26,7 +26,7 @@ const FORMES = {
   pouce: { index: [73, 93, 38], middle: [77, 91, 30], ring: [79, 89, 28], pinky: [81, 91, 36], thumb: [-4, -4, -2], oppose: 0, ecarte: 46, serre: 1 },
   // (26/12) la main qui tient un bras ou une hanche : les doigts joints, qui suivent la rondeur
   prise: { index: [3, 11, 8], middle: [4, 13, 9], ring: [6, 15, 10], pinky: [9, 17, 12], thumb: [6, 12, 8], oppose: 4, ecarte: 4, serre: 0.7 },
-  bras: { index: [20, 24, 14], middle: [23, 27, 15], ring: [26, 30, 16], pinky: [29, 32, 18], thumb: [10, 14, 8], oppose: 8, ecarte: 1, serre: 0.9 }, // (bras croisés : les doigts épousent l'autre bras)
+  bras: { index: [10, 15, 9], middle: [12, 17, 10], ring: [15, 19, 11], pinky: [18, 21, 12], thumb: [10, 14, 8], oppose: 8, ecarte: 1, serre: 0.9 }, // (bras croisés : les doigts épousent l'autre bras)
   plate: { index: [2, 4, 3], middle: [1, 4, 3], ring: [2, 4, 3], pinky: [3, 5, 4], thumb: [4, 5, 4], oppose: 0, ecarte: -14, serre: 1 },
 };
 
