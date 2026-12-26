@@ -277,7 +277,8 @@ function moulage(M) {
   const type = (p) => {
     const Y = p[1], X = Math.abs(p[0]), Z = p[2], s = p[0] < 0 ? -1 : 1, f = lisse(Z, -0.030, 0.020), b = lisse(0.070 - Y, 0, 0.045) * lisse(Y, -0.085, -0.045);
     const coin = Math.exp(-(((Y - 0.004) / 0.022) ** 2)) * lisse(X, 0.022, 0.046), pt = Math.exp(-(((Y + 0.030) / 0.018) ** 2)) * lisse(Z, 0.030, 0.062);
-    p[0] += s * f * (tM > 0 ? 0.0010 * tM * coin : 0.085 * tM * b * X) + s * Math.min(X, 0.022) * (tM > 0 ? 0.16 : 0.24) * tM * pt;
+    p[0] += s * f * (tM > 0 ? 0.0010 * tM * coin : 0.070 * tM * b * X) + s * Math.min(X, 0.022) * (tM > 0 ? 0.16 : 0.10) * tM * pt;
+    p[0] *= 1 + (0.105 - 0.045 * Math.max(-1, Math.min(1, z.boucheL))) * Math.exp(-((X / 0.036) ** 4) - ((Y - 0.0235) / 0.0170) ** 4) * lisse(Z, 0.050, 0.074); // (jury 96, les trois juges : « une bouche petite, pincée ») les bouches étroites s'élargissent, les larges à peine
     p[0] += s * f * (tJ > 0 ? 0.0004 : 0.0026) * tJ * Math.exp(-(((Y - 0.036) / 0.018) ** 2)) * lisse(X, 0.024, 0.044);
     p[0] -= s * f * 0.0048 * Math.max(0, tM, tJ, -tL) * Math.exp(-(((Y - 0.0240) / 0.0200) ** 2)) * lisse(X, 0.030, 0.048); // (un visage large ou court : la joue ne se remplit pas, elle gonflerait)
     p[1] -= (tL > 0 ? 0.095 : 0.042) * tL * Math.min(0.100, Math.max(0, 0.074 - Y)) * f * lisse(Y, -0.085, -0.045);
@@ -369,7 +370,7 @@ function plans(p, barbe = 0) {
   { const o = c(-0.0040, 0.0120) * lisse(X, 0.040, 0.056) * lisse(Z, -0.030, 0.0) * (1 - lisse(Z, 0.034, 0.066)); p[0] += s * 0.0014 * o; }
   { // (26/12, passe 91, vu nu à côté de ses images) la lèvre du bas n'était que peinte : elle prend du corps, un creux la sépare du menton, et celle du haut s'ourle ; les coins s'enfoncent dans la joue
     const o = lisse(Z, 0.046, 0.070), l = Math.exp(-((X / 0.0185) ** 4));
-    p[2] += o * (0.0036 * l * c(0.0178, 0.0048) - 0.0034 * Math.exp(-((X / 0.0170) ** 2)) * c(0.0065, 0.0050) + 0.0014 * l * c(0.0302, 0.0030) - 0.0022 * Math.exp(-(((X - 0.0275) / 0.0055) ** 2)) * c(0.0245, 0.0070)); }
+    p[2] += o * (0.0036 * Math.exp(-((X / 0.0240) ** 4)) * c(0.0178 + 0.0046 * Math.min(1, X / 0.0250) ** 2, 0.0048 - 0.0016 * Math.min(1, X / 0.0250) ** 2) - 0.0034 * Math.exp(-((X / 0.0170) ** 2)) * c(0.0065, 0.0050) + 0.0014 * l * c(0.0302, 0.0030) - 0.0018 * Math.exp(-(((X - 0.0300) / 0.0050) ** 2)) * c(0.0245, 0.0070)); }
   // (26/12, jury 92, les trois juges : « le nez est un bloc ») le bout rond se détache des ailes par un sillon, et passe un peu devant elles
   { const o = lisse(Z, 0.066, 0.080) * c(0.0535, 0.0075); { const t = Math.exp(-((X / 0.0135) ** 4)) * lisse(Z, 0.078, 0.098) * lisse(Y, 0.040, 0.050) * (1 - lisse(Y, 0.060, 0.086)); p[2] -= 0.0040 * t; p[1] += 0.0018 * t; } // (jury 93 : « un bout lourd et tombant ») vu de trois quarts, le nez avance moins et sa pointe se relève
     p[2] += o * (0.0012 * Math.exp(-((X / 0.0070) ** 4)) - 0.0024 * Math.exp(-(((X - 0.0112) / 0.0034) ** 2)) + 0.0006 * Math.exp(-(((X - 0.0170) / 0.0030) ** 2))); }
