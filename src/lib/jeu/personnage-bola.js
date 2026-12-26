@@ -291,6 +291,7 @@ function plans(p) {
   p[1] += 0.0046 * nez * bas; p[2] -= 0.0022 * nez * c(0.058, 0.016);
   p[0] += s * Math.min(X, 0.020) * nez * (0.10 * c(0.052, 0.013) + 0.08 * c(0.074, 0.016));
   p[1] += 0.0021 * Math.exp(-(((X - 0.0338) / 0.0165) ** 4)) * lisse(Y, 0.0990, 0.1040) * (1 - lisse(Y, 0.1060, 0.1160)) * lisse(Z, 0.050, 0.066); // la paupière du haut découvre l'iris
+  p[1] += 0.0016 * Math.exp(-(((X - 0.0285) / 0.0085) ** 2)) * c(0.0238, 0.0085) * lisse(Z, 0.050, 0.070); // le coin des lèvres remonte à peine : un air sûr de lui, pas inquiet
   { const o = c(0.0705, 0.0125) * lisse(X, 0.030, 0.048) * f; p[0] += s * 0.0030 * o; p[2] += 0.0036 * o * (1 - lisse(X, 0.060, 0.072)); }
   { const o = c(0.0360, 0.0150) * lisse(X, 0.036, 0.052) * f * (1 - lisse(X, 0.066, 0.076)); p[0] -= s * 0.0030 * o; p[2] -= 0.0026 * o; }
   { const o = c(-0.0060, 0.0130) * lisse(X, 0.044, 0.058) * lisse(Z, -0.030, 0.0) * (1 - lisse(Z, 0.030, 0.060)); p[0] += s * 0.0035 * o; }
