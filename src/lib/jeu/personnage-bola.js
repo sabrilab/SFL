@@ -120,7 +120,7 @@ function sculpter(p, nez) {
   // (24/12, vu de profil) le nez dépasse moins et sa pointe s'arrondit
   { const n = Math.exp(-((X / 0.0230) ** 4)) * lisse(Y, 0.034, 0.044) * (1 - lisse(Y, 0.058, 0.100)), e = p[2] - 0.1020; if (e > 0) p[2] -= n * e * 0.26 * lisse(e, 0.0, 0.010); }
   // (24/12) des lèvres équilibrées, comme sur ses images : celle du haut plus pleine, celle du bas moins lourde, surtout vers les coins
-  const m = Math.exp(-((X / 0.0250) ** 4)) * lisse(p[2], 0.065, 0.085), f = (u) => u * Math.exp((1 - u * u) / 2); if (m > 0.01) p[1] += m * (Y > 0.0236 ? 0.0014 * f((Y - 0.0236) / 0.0080) : (0.0036 + 0.0012 * lisse(X, 0.006, 0.020)) * f((0.0236 - Y) / 0.0088));
+  const m = Math.exp(-((X / 0.0250) ** 4)) * lisse(p[2], 0.065, 0.085), f = (u) => u * Math.exp((1 - u * u) / 2); if (m > 0.01) p[1] += m * (Y > 0.0236 ? 0.0014 * f((Y - 0.0236) / 0.0080) : (0.0036 - 0.0022 * Math.exp(-(((X - 0.0135) / 0.0065) ** 2))) * f((0.0236 - Y) / 0.0088));
 }
 /** (24/12, à côté de ses images) Le cou s'évase vers les épaules, ses deux muscles descendent de l'oreille au creux du col ; la mâchoire s'affine vers le menton. */
 function galber(p) {

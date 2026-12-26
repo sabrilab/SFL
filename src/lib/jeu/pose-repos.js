@@ -44,6 +44,12 @@ const CROISES = [
   { M: [0.084, -0.226, 0.168], d: [0.62, -0.16, -0.77], N: [-0.76, 0.02, -0.65], coude: [-0.55, -0.82, 0.16] },
   { M: [0.058, -0.200, 0.153], d: [0.90, 0.40, -0.15], N: [-0.17, 0.02, -0.98], coude: [-0.58, -0.80, 0.14] },
 ];
+/** (26/12, le jury : « la main sur la hanche flotte ») Elle tient la taille, au-dessus de l'ourlet, les doigts devant et le pouce derrière. Du bassin, x vers dehors. */
+const TAILLE = { M: [0.200, 0.132, -0.030], d: [-0.20, -0.42, 0.88], N: [-0.95, -0.08, -0.28], coude: [0.90, 0.05, -0.50] };
+function tenirTaille(T, cotes) {
+  T.relire(); T.lieu('hips', O);
+  for (const i of cotes) { const x = i ? -1 : 1, mis = (v, c) => v.set(x * c[0], c[1], c[2]); mis(M, TAILLE.M).add(O); T.mainVers(i, mis(d, TAILLE.d).normalize(), mis(N, TAILLE.N).normalize(), qM); T.main(i, M, mis(E, TAILLE.coude), qM, 1); }
+}
 const M = new THREE.Vector3(), O = new THREE.Vector3(), E = new THREE.Vector3(), d = new THREE.Vector3(), N = new THREE.Vector3(), qM = new THREE.Quaternion();
 function croiser(T, miroir) {
   T.relire(); T.lieu('leftarm', O); O.add(T.lieu('rightarm', E)).multiplyScalar(0.5);
@@ -57,7 +63,7 @@ function croiser(T, miroir) {
 /** { retirer() avant le mixer, poser() après } : ce qu'on ajoute est toujours ôté d'abord, donc rien ne s'accumule. */
 export function creerPoseRepos(perso, miroir = false, attitude = null) {
   const POSE = miroir ? POSE_D.map(([n, axe, deg]) => [n.startsWith('left') ? n.replace('left', 'right') : n.replace('right', 'left'), axe, axe === X ? deg : -deg]) : POSE_D; // (25/12) deux joueurs sur trois ne s'appuient pas sur la même jambe
-  const G = FICHES[attitude] ? creerGestuelle(perso, { fiches: FICHES }) : null, D = G && creerDoigts(perso), T = attitude === 'brasCroises' ? creerPose(perso) : null;
+  const G = FICHES[attitude] ? creerGestuelle(perso, { fiches: FICHES }) : null, D = G && creerDoigts(perso), croises = attitude === 'brasCroises', T = G ? creerPose(perso) : null;
   const noms = G ? Object.keys(perso.os).filter((n) => !/hand./.test(n)) : [...new Set(POSE.map((p) => p[0]))]; // (les doigts, eux, se reposent d'eux-mêmes)
   const os = noms.map((n) => perso.os[n]).filter(Boolean), avant = os.map((b) => b.quaternion.clone());
   const q = new THREE.Quaternion(), w = new THREE.Quaternion(), r = new THREE.Quaternion(), a = new THREE.Vector3();
@@ -78,15 +84,15 @@ export function creerPoseRepos(perso, miroir = false, attitude = null) {
       if (!G) { CONTACT.forEach((C) => { C.de.value.w = 0; }); return; }
       perso.racine.updateMatrixWorld(true);
       const S = G.maj({ humeur: { nom: attitude, age: 3, t0: 1, c: miroir ? -1 : 1, autre: null }, vx: 0, vz: 0, phase: 0, saut: false }, 1, { tete: { lacet: 0, tangage: 0 }, libre: 1, pieds: null });
-      for (const [n, deg] of T ? [['leftshoulder', -20], ['rightshoulder', 20]] : []) { // les épaules tombent : bras pliés, la manche montait en ballon
+      for (const [n, deg] of croises ? [['leftshoulder', -20], ['rightshoulder', 20]] : []) { // les épaules tombent : bras pliés, la manche montait en ballon
         const b = perso.os[n]; if (!b) continue; b.parent.getWorldQuaternion(w).invert(); b.quaternion.premultiply(q.setFromAxisAngle(a.set(0, 0, 1).applyQuaternion(r).applyQuaternion(w), THREE.MathUtils.degToRad(deg)));
       }
-      if (T) { perso.racine.updateMatrixWorld(true); croiser(T, miroir); }
-      if (S && D) for (const i of [0, 1]) D.vers(i, S.doigts[i], S.index[i], 0, T ? 'bras' : touche(i) ? 'prise' : null, 1);
+      if (T) { perso.racine.updateMatrixWorld(true); if (croises) croiser(T, miroir); else tenirTaille(T, [0, 1].filter(touche)); }
+      if (S && D) for (const i of [0, 1]) D.vers(i, S.doigts[i], S.index[i], 0, croises ? 'bras' : touche(i) ? 'prise' : null, 1);
       perso.racine.updateMatrixWorld(true);
       [0, 1].forEach((i) => { // l'ombre sous la main posée
         const c = i ? 'right' : 'left', x = perso.os[`${c}handmiddle1`], y = perso.os[`${c}handmiddle3`], C = CONTACT[i]; if (!x || !y) return;
-        x.getWorldPosition(M); y.getWorldPosition(E); C.de.value.set(M.x, M.y, M.z, T || touche(i) ? 1 : 0); C.a.value.set(E.x, E.y, E.z, 0);
+        x.getWorldPosition(M); y.getWorldPosition(E); C.de.value.set(M.x, M.y, M.z, croises || touche(i) ? 1 : 0); C.a.value.set(E.x, E.y, E.z, 0);
       });
     },
   };
