@@ -7,6 +7,7 @@
 //     pied roule sur l'avant ou sur le talon, la main d'appui reste là où elle s'est posée jusqu'à ce qu'elle quitte l'herbe.
 //   · La jambe tendue est celle que la simulation promène (chevilleS, sim/tacles.js) : au contact, le soulier est à quelques
 //     centimètres du ballon au plus, rien à corriger ici.
+//   · (26/12) Le genou de la jambe O se couche en tournant, à son cap (coucher) : il sautait de 50 cm en une image à chaque tacle glissé.
 import * as THREE from 'three';
 import { courbe } from '../sim/figures.js';
 import { poseNeuve } from './pose.js';
@@ -45,6 +46,18 @@ export function creerCorpsGlisse(pose) {
     versCorps(genou.x, genou.z, K); K.y = genou.y + (GENOU - genou.y) * lisse(t / 0.2);
     const dx = H.x - K.x, dy = H.y - K.y, d2 = j.l1 * j.l1 - dx * dx - dy * dy;
     genou.dz = (d2 > 0 ? K.z - Math.sqrt(d2) : K.z) - H.z; P.hanches.z += genou.dz;
+  }
+  /**
+   * (26/12) Le genou qui se couche sur l'herbe (F.coucheO). La cheville passe juste sous la hanche : le genou a deux places sur l'herbe, d'un
+   * côté ou de l'autre de la jambe, et il sautait de 50 cm de l'une à l'autre en une image. Il tourne donc de lui-même, à son cap, et la
+   * cheville suit à la longueur du tibia (à 5 cm près de la fiche). A : la cheville, pole : vers le genou ; les deux sont repris.
+   */
+  function coucher(Kc, i, c, l) {
+    const n = Kc.length - 1, w = lisse((t - Kc[0][0]) / 0.02) * lisse((Kc[n][0] - t) / 0.02); if (w <= 0) return;
+    const j = pose.jambes[i]; pose.lieu(i ? 'rightupleg' : 'leftupleg', H); pose.genou(i, H, A, pole, K);
+    const y = Math.max(GENOU, K.y), de = Math.sqrt(Math.max(1e-6, j.l1 * j.l1 - (H.y - y) ** 2)), cap = -c * l(Kc, 1) * DEG;
+    M.set(H.x + de * Math.sin(cap), y, H.z + de * Math.cos(cap)); pole.copy(M).sub(H);
+    A.lerp(M.addScaledVector(piv.copy(A).sub(M).normalize(), j.l2), w);
   }
   let D = null, t = 0, pos = null;
   /** Du monde au corps, et retour (sol ; x à sa gauche, z devant). */
@@ -110,6 +123,7 @@ export function creerCorpsGlisse(pose) {
           pole.normalize(); versCorps(genou.x, genou.z, K); K.y = GENOU;
           pole.lerp(K.sub(pose.lieu(i ? 'rightupleg' : 'leftupleg', H)).normalize(), 1 - lisse((t - G.jusque) / 0.16));
         }
+        if (F['couche' + r]) coucher(F['couche' + r], i, c, l);
         pose.jambe(i, A, pole, lacet, tangage, roulis);
       }
       // à plat ventre (sim/reprises.js, DU_VENTRE) : les deux mains poussent, puis quittent l'herbe

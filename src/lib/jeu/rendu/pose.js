@@ -16,6 +16,8 @@ import * as THREE from 'three';
 
 const DEG = Math.PI / 180, GENOU_SOL = 0.045; // m : le milieu du genou, posé sur l'herbe
 const clamp = THREE.MathUtils.clamp;
+/** (26/12) Un poignet posé quelque part : il plie comme on le lui demande jusqu'à libre, puis de moins en moins, de reste de plus au bout du compte (rad). */
+const POIGNET = { libre: 50 * DEG, reste: 20 * DEG };
 const X = new THREE.Vector3(1, 0, 0), Y = new THREE.Vector3(0, 1, 0), Z = new THREE.Vector3(0, 0, 1);
 
 /**
@@ -217,6 +219,17 @@ export function creerPose(perso) {
     lieu(c[1], w7).sub(lieu(c[0], w6)); w5.y -= bas; main(i, w5, w7, qS, 1);
   }
   /**
+   * (26/12) Un poignet plie de 70°, pas de 150° : quand l'endroit à toucher est mal placé pour le bras (la poitrine d'un copain qu'on serre de
+   * près, l'herbe sous une chute), la main revient vers l'avant-bras (sa direction : f) au lieu de casser. Rend l'orientation, dans qT.
+   */
+  const qT = Q(), w8 = V(), w9 = V();
+  function sansCasser(b, tenue) {
+    w8.copy(b.v).applyQuaternion(tenue); const a = Math.acos(clamp(w8.dot(f), -1, 1)); if (a <= POIGNET.libre) return tenue;
+    w9.crossVectors(w8, f); if (w9.lengthSq() < 1e-6) return tenue; // (retournée tout droit : aucun côté ne vaut mieux)
+    const permis = POIGNET.libre + POIGNET.reste * (1 - Math.exp((POIGNET.libre - a) / POIGNET.reste));
+    return qT.setFromAxisAngle(w9.normalize(), a - permis).multiply(tenue);
+  }
+  /**
    * La main i en M (le poignet, m), le coude vers pole ; les doigts vers le lacet dit, la paume vers l'herbe (ou orientée : mainVers, à la
    * place du lacet) ; poids : de la pose des bras (0) à là (1).
    */
@@ -232,7 +245,7 @@ export function creerPose(perso) {
     mettre(b.ha, qA.slerp(mener(b.u, b.nu, u, n, q1), poids));
     // (à la liaison, les bras en T, la paume est déjà vers le sol : il ne reste qu'à tourner la main ; l'avant-bras prend la moitié de ce
     // qui reste à tourner au poignet, comme le radius autour du cubitus)
-    const tenue = lacet.isQuaternion ? lacet : qR.setFromAxisAngle(Y, lacet - Math.atan2(b.v.x, b.v.z));
+    const tenue = sansCasser(b, lacet.isQuaternion ? lacet : qR.setFromAxisAngle(Y, lacet - Math.atan2(b.v.x, b.v.z)));
     mener(b.v, b.nv, f, n, q1); q2.copy(q1).invert().multiply(tenue);
     let tord = 2 * Math.atan2(q2.x * b.v.x + q2.y * b.v.y + q2.z * b.v.z, q2.w); if (tord > Math.PI) tord -= 2 * Math.PI; else if (tord < -Math.PI) tord += 2 * Math.PI;
     const trop = clamp((Math.abs(tord) - 110 * DEG) / (70 * DEG), 0, 1);

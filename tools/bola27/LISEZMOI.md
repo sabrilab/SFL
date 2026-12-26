@@ -1715,6 +1715,39 @@ toutes les deux secondes quelque part sur le terrain : ce qui fait « jeu » plu
 - **Mesuré** (« Les à-coups », `tools/jeu-banc-corps.ts` : quatre matchs, gestes et chutes compris, sans les coupes d'image) : la part des images où la tête accélère plus que dans aucune capture passe de 1,7 à
   0,8 %, le bassin de 0,8 à 0,3 %, les mains de 0,45 à 0,3 %, les genoux de 0,85 à 0,5 % ; au départ d'un pas, de 5 à 0,3 %. La simulation n'a pas bougé d'un bit.
 
+### Ce qu'un vrai corps ne peut pas faire (26/12/2026)
+
+Bola : « regarde un peu tout ce qui est fait par naturel dans le jeu ». Onze matchs mesurés articulation par articulation, deux matchs entiers regardés, une image tous les cinquièmes de seconde (13 buts, les mi-temps, les fins) : aucun
+geste ne choque de loin, mais de près un corps faisait encore, par instants, ce qu'aucun corps ne fait. Tout est du dessin : la simulation n'a pas bougé d'un bit.
+
+- **Une jambe à travers l'autre** (`rendu/jambes.js`, `LIGNE`, `suivreLigne`, `contourner`) : 2,5 % des images, une sur dix quand il filait de côté. Un vrai joueur qui court en biais croise ses pas devant ou
+  derrière sans se toucher : chaque pied reste de son côté de la ligne où le corps avance, et passe à côté de celui qui est posé, plus loin de biais. À petits pas, un corps qui tourne pose le pied tourné (`devancer`).
+- **Courir de côté** (`rendu/animateur.js`, `HANCHES`) : les hanches vont où il court, les épaules et les yeux restent au jeu ; à plus de 135°, il court à reculons, et change de façon de courir en 0,35 s.
+- **La tête** (`rendu/yeux.js`, `nuque`) : bornée depuis le cap, elle se retrouvait à 100° du buste d'un corps qui tourne. Elle part maintenant des épaules affichées, jamais plus de 80°. Une tête au ballon
+  qui arrive de côté ou de derrière se fait de la tempe (`rendu/reprises.js`, `CRANE`).
+- **Le pied sous le genou** (`PAS.tord`, `PAS.pivote` ; `rendu/figures.js`, `pivoter`) : la cheville en prend 45°, la hanche le reste, et dans un geste le pied d'appui pivote sur l'avant avec le corps. Sur un
+  piqué donné en se retournant, il regardait à 125° de son genou.
+- **Le poignet** (`rendu/pose.js`, `sansCasser`) : une main posée quelque part ne plie plus au-delà de 70° ; elle cassait à 150° quand l'endroit était mal placé. Le quart des poignets, dans une accolade.
+- **La mêlée d'après le but** (`rendu/gestuelle.js`, `agrippe`, `aPortee`, `flanc`, `BAISSE` ; `rendu/etat.js`, `voisinsDuButeur`) : une main lâche le copain qui est passé de l'autre côté et glisse sur son
+  flanc ; le bras ne retombe que si ce flanc est loin aussi. Celui qui arrive par derrière prend les épaules par l'arrière, l'avant-bras vient d'en bas (à plat au-dessus, ses mains montaient devant sa propre
+  bouche : 45 % des images avant, 5 % maintenant), et l'épaule du copain déjà là. Un avant-bras devant le visage d'un autre : 11 % des images avant, 2 % maintenant.
+- **Protéger sa balle** (`rendu/duels.js`) : l'adversaire collé, la main descend sur sa hanche ; restée sur la poitrine, elle repliait le bras en aile.
+- **Le tacle glissé** (`rendu/glissade.js`, `coucher` ; `sim/tacles.js`, `coucheO`) : la cheville passe juste sous la hanche, et le genou avait deux places sur l'herbe ; il sautait de 50 cm de l'une à l'autre. Il
+  tourne de lui-même, à son cap : 9 cm par image au plus.
+- **Le début d'une passe ou d'une frappe** (`PAS.elanTir` ; `figures.js`, `descendre` et le tour de la balle dans `enLAir`) : l'élan ou l'appui traversait la balle, et ce qui l'en écarte (`degager`) le
+  repoussait de 20 cm, une fois vers le haut, une fois sur le côté. L'appui fait le tour, a le temps de redescendre, et le pied qui arme ne change pas de vitesse d'un coup, de plus en plus libre en arrivant :
+  au contact il est sur la balle, comme avant (écart médian 0,0 cm, 0,5 cm au pire dixième des passes et des tirs). Sursauts d'une image au-delà de 700 m/s², sur 108 coups de pied : 11 avant, 4 maintenant.
+- **Le pas d'élan** (`figures.js`, `elan`, `pousser`, `porteJusque` ; `rendu/frappes.js`, `LANCE`) : le pied qui va frapper allait se poser quand le geste commence, et la fiche l'envoyait droit derrière. Il
+  passait à huit centimètres de l'herbe, et le joueur planait. Il se pose, il pousse, puis il part ; si la balle est sous lui, il arme d'où il est, comme avant. L'appui déjà dans l'herbe finit de pousser avant
+  de refaire son pas, et un pied parti de haut ne monte plus jusqu'à la hanche. Une jambe qui a très peu de temps arme moins : elle claquait derrière et s'arrêtait net. Sans pied dans
+  l'herbe pendant plus d'un quart de seconde avant le contact, sur 216 passes et frappes : 52 avant, 9 maintenant (54 et 13 à 30 images par seconde).
+- **Un copain qui disparaissait** (`match.js`, `degagerVue`, `dansSesBras`) : une fête sur douze, la caméra cachait celui que le buteur prend dans ses bras, parce qu'il passait près d'elle : le bras du buteur
+  serrait le vide. Celui-là reste à l'image, sauf à moins de 65 cm de l'objectif.
+- **La mi-temps** (`match.js`) : derrière le tableau, la caméra montre le rond central et les joueurs qui regagnent leur place, plus la balle seule sur la touche.
+- **Les bancs** : « Un corps possible » et « Le pas d'élan » (`tools/jeu-banc-corps.ts`), « Des bras possibles » (`tools/jeu-banc-fetes.ts`, douze buts) relisent chaque articulation (`creerArticulations`, `tools/jeu-corps.ts`).
+  Avant et maintenant, en pourcentage des images : tête à plus de 80° des épaules 1,9 et 0,03 ; tibia dans l'autre de plus de 4 cm 1,9 et 0,8 ; dans la mêlée, poignet cassé 25 et 0,1 ; bras vrillé 2,4 et 0,02.
+- **Reste** : un pas pressé (0,18 s) où le pied avance encore de 47 cm en une image ; sur la première seconde d'une fête, un coude dans le dos d'un copain (moins de 5 % des images).
+
 ## Le jeu sur les téléphones modestes, et à deux en réseau (25/12/2026)
 
 Bola : « j'ai remarqué les téléphones qui sont pas pro, genre iPhone classique, ils ont du mal à afficher, du coup, il y a du lag. Surtout quand

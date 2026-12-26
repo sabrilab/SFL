@@ -11,6 +11,8 @@
 //   · La balle dans son dos, en courant : il jette un œil par-dessus l'épaule, puis regarde où il court, puis recommence. Si elle vient à
 //     lui, il ne la lâche plus.
 //   · Il garde les yeux à l'horizontale quand le corps s'incline ; sa démarche (demarche.js) penche sa tête d'un rien.
+//   · (26/12) La nuque part des épaules, pas de là où il va : un corps qui tourne vite traîne jusqu'à 60° derrière son cap, et la tête,
+//     bornée depuis le cap seul, se retrouvait à 95 ou 119° du buste, dans son dos. Elle ne va plus au-delà de 80° du buste affiché.
 //
 // Rendu seulement : la simulation n'en sait rien. Le tirage des coups d'œil est à lui (sa graine) : deux films du même match se ressemblent.
 import * as THREE from 'three';
@@ -28,16 +30,18 @@ export function baisser(y, d, haut = 1.6) {
 }
 /** De combien il se tourne (rad, vu de son cap) pour voir à l'angle m (≥ 0) : la nuque résiste passé 48°. */
 const cou = (m) => (m < 48 * DEG ? m : 48 * DEG + 28 * DEG * Math.tanh((m - 48 * DEG) / (28 * DEG)));
+/** (26/12) La même butée, depuis le buste affiché (rad, ≥ 0) : libre jusqu'à 56°, jamais plus de 80°. */
+export const nuque = (m) => (m < 56 * DEG ? m : 56 * DEG + 24 * DEG * Math.tanh((m - 56 * DEG) / (24 * DEG)));
 
 /** Les yeux d'un joueur ; graine : un nombre à lui. null sans nuque ni tête. */
 export function creerYeux(perso, graine = 1) {
   const B = perso.rig?.bones, T = B?.get('head'), N = B?.get('neck'), D = B?.get('spine2') ?? B?.get('spine1');
   if (!T || !N || !D) return null;
   let g = (Math.imul(graine, 48271) >>> 0) % 2147483647 || 1; const de = () => (g = (g * 16807) % 2147483647) / 2147483647;
-  const E = { x: null, v: 0, c: 0, vc: 0, p: 0, vp: 0, cap: 0, cote: 1, voit: true, t: 0.4, k: 0 };
+  const E = { x: null, v: 0, c: 0, vc: 0, p: 0, vp: 0, cap: 0, cote: 1, voit: true, t: 0.4, k: 0, buste: 0 };
   /** lacet, tangage : où en est son visage (rad, vu de son cap ; + à gauche, + vers le bas) ; epaules : ce que son buste prend (rad). */
   const out = { lacet: 0, tangage: 0, epaules: 0 };
-  const RT = new THREE.Quaternion(), RH = new THREE.Quaternion(), q = new THREE.Quaternion(), qp = new THREE.Quaternion(), dT = D.wq.clone().invert();
+  const RT = new THREE.Quaternion(), RH = new THREE.Quaternion(), q = new THREE.Quaternion(), qp = new THREE.Quaternion(), dT = D.wq.clone().invert(), v = new THREE.Vector3();
 
   /**
    * Où il regarde, à chaque image. e : rendu/etat.js (regard, pos, balle, vient) ; cap : son cap affiché ; s : sa vitesse (m/s).
@@ -82,8 +86,12 @@ export function creerYeux(perso, graine = 1) {
    */
   function poser(k, avant, penche = 0, menton = 0) {
     k *= E.k; if (k < 0.002) return;
-    RH.setFromAxisAngle(Y, Math.atan2(avant.x, avant.z) + out.lacet).multiply(q.setFromAxisAngle(X, E.p + menton)).multiply(q.setFromAxisAngle(Z, penche));
     D.obj.getWorldQuaternion(RT).multiply(dT); // (la rotation du thorax depuis la pose de liaison)
+    // (vue de ses épaules ; dans son dos, elle reste du côté où elle était)
+    v.set(0, 0, 1).applyQuaternion(RT); const b = Math.atan2(v.x, v.z); let l = tour(Math.atan2(avant.x, avant.z) + out.lacet - b);
+    if (l * E.buste < 0 && Math.abs(l) > 120 * DEG) l += l > 0 ? -TAU : TAU;
+    E.buste = l; l = Math.sign(l) * nuque(Math.abs(l));
+    RH.setFromAxisAngle(Y, b + l).multiply(q.setFromAxisAngle(X, E.p + menton)).multiply(q.setFromAxisAngle(Z, penche));
     for (const [b, part] of [[N, 0.34], [T, 1]]) {
       b.obj.getWorldQuaternion(q).slerp(qp.copy(RT).slerp(RH, part).multiply(b.wq), k);
       b.obj.quaternion.copy(b.obj.parent.getWorldQuaternion(qp).invert().multiply(q)).normalize();

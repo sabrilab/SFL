@@ -21,6 +21,10 @@
 //     change d'avis (un appui pressé, une balle qui arrive) ne le téléporte plus (suivre) ;
 //   · (26/12) en l'air, le genou ne change pas de vitesse d'un coup (amortirGenou) et la cuisse ne tourne pas plus vite que celle d'un
 //     homme (retenirCuisse) ; un pied qui quitte l'herbe garde l'élan qu'il avait ;
+//   · (26/12) les jambes ne se passent plus au travers : chaque pied reste de son côté de la ligne où le joueur avance, et contourne
+//     celui qui est posé (LIGNE, suivreLigne, contourner) ;
+//   · (26/12) un pied tourné sous le genou : la cheville en prend 45°, la hanche le reste (PAS.tord), et dans un geste il pivote avec le corps ;
+//   · (26/12) la jambe qui arme une passe ou une frappe n'a plus de sursaut quand le pied frôle la balle (PAS.elanTir) ;
 //   · pendant un dribble dessiné (ctx.figure, rendu/figures.js), la fiche du geste dit où vont les pieds ; tout le reste (l'appui
 //     planté, le déroulé, le bassin qui descend, la cinématique inverse) est le même.
 //
@@ -43,6 +47,7 @@ export const PAS = {
   ecart: 0.13, tour: 32 * DEG,      // à l'arrêt, un pied se replace au-delà de cet écart ou de cet angle
   petit: 0.23, petitMax: 0.34,      // durée d'un petit pas sur place
   airMin: 0.13, airMax: 0.4,        // durée d'un pas en l'air, au plus court et au plus long
+  airTrop: 0.85,                    // s : un pied qui resterait plus longtemps en l'air se pose (il s'arrête en route)
   finit: 0.12, presse: 0.04,        // s : en trottinant, un pied en l'air si près de se poser finit son pas ; un autre a ce temps-là avant d'être pressé (26/12, personne ne flotte)
   devant: 0.0135, devantMax: 0.24,  // la pose à l'opposé de l'accélération (m par m/s²) : freinage, virage
   talonMax: 78 * DEG,               // le talon se lève jusque-là avant que le pied ne quitte le sol…
@@ -58,6 +63,8 @@ export const PAS = {
   detend: 0.05,                     // s : … et en l'air, elle rend cette longueur en tant de temps après le départ du pied (detendre), en douceur (26/12)
   pose: 20 * DEG,                   // le pied qui descend se redresse : la pointe (ou le talon) pas plus bas que ça
   tordu: 58 * DEG,                  // l'angle entre le pied posé et le corps au-delà duquel le pied se relève
+  tord: { libre: 45 * DEG, hanche: 40 * DEG, perd: [125 * DEG, 170 * DEG], vite: 45 }, // (26/12) un pied tourné sous le genou : ce qu'en prend le bas de la jambe, puis la hanche ; à l'opposé, il n'y a plus de côté
+  pivote: 45 * DEG,                 // … et dans un geste, celui où il pivote sur l'avant du pied, avec le corps (26/12 : sur un piqué, le pied d'appui regardait derrière lui)
   genou: 1250 * DEG,                // rad/s : l'ouverture ou la flexion la plus vive du genou, en course et dans un virage…
   genouGeste: 1750 * DEG,           // … dans un geste ou un contact avec la balle…
   genouTir: 2300 * DEG,             // … et dans le fouet d'une frappe (rendu/frappes.js)
@@ -65,6 +72,7 @@ export const PAS = {
   vrille: 1400 * DEG,               // rad/s : le genou autour de la jambe
   cuisse: 1600 * DEG,               // rad/s : (26/12) la cuisse d'une jambe en l'air
   elan: 340, elanGeste: 900,        // m/s² : ce qu'un pied en l'air accélère ou freine au plus, en course ; dans un geste, vers la balle
+  elanTir: 260, libre: 0.14,        // (26/12) m/s² : l'armé d'une passe ou d'une frappe, et l'appui qui vient ; s : si près du contact, le pied qui frappe est rendu à la fiche
   genouElan: 20000 * DEG,           // rad/s² : (26/12) en l'air, le genou ne change pas de vitesse plus vite que ça…
   talonElan: 32000 * DEG,           // rad/s² : (26/12) le talon d'un pied posé ne change pas de sens d'une image à l'autre (deux fois plus vif à 5,5 m/s : un sprinteur pousse)
   genouRend: 0.16, passe: 0.035,    // s : … et rend ce qu'il a retenu dans ce temps-là, au plus tard quand le pied se repose ; m : sans que la semelle passe plus bas que ça, si le pas la voulait plus haut
@@ -149,6 +157,16 @@ export const MARCHEUR = { de: [0.3, 0.8], a: [1.8, 2.1], genou: 15 * DEG, derrie
  */
 export const COUREUR = { de: [1.8, 2.1], flechi: 36 * DEG, tendu: 17 * DEG, roule: [0.02, 0.28], leve: 68 * DEG, avance: 0.012, emmene: 0.4, vol: 0.04 };
 
+/**
+ * (26/12) Les jambes ne se passent plus au travers (2,5 % des images, un tibia dans l'autre ; une sur dix quand il filait de côté). Le trajet
+ * d'un pied vient d'une course droit devant : le bassin qui tourne, ou qui va de biais, amenait la jambe libre en plein dans celle qui porte.
+ * Un joueur qui file de côté croise ses pas devant ou derrière, sans se toucher, parce que chaque pied reste de son côté de la ligne où il avance.
+ *   cote : un pied se pose au moins aussi loin de cette ligne, de son côté ; passe : il passe à côté du pied posé, et de biais, encore plus loin
+ *   (biais), tant que l'un n'est pas à plus de long devant l'autre ; rend (m/s) : l'écart pris s'en va sans à-coup ; arret : presque arrêté, un
+ *   pied se pose sous sa hanche, de son côté du corps ; avance (s), tour (rad) : à petits pas, le pied se pose tourné là où le corps aura tourné
+ */
+export const LIGNE = { cote: 0.025, passe: 0.11, biais: 0.17, long: 0.32, rend: 0.7, arret: 0.05, avance: 0.08, tour: 0.7 };
+
 /** Le temps (s) que les deux pieds peuvent passer en l'air ensemble : aucun quand on marche, un dixième de seconde en course. */
 export const volMax = (s) => (s < 1.6 ? 0 : s < 3.5 ? 0.047 * (s - 1.6) : Math.min(0.14, 0.09 + 0.018 * (s - 3.5)));
 
@@ -200,7 +218,7 @@ function entreReperes(u, n, u2, n2, out) {
  *     au sol qu'il demande), suite: Vector3 | null (l'arrêt : de combien poser le pied plus loin, monde),
  *     garde: ce qu'écrit rendu/duels.js quand il défend face au porteur | null, saut, balle: { x, y, z } (centre affiché, monde), rayon, contact: { pied, tau, surface, b, d, v } | null,
  *     figure: creerPiedsFigure | null, fig: ce qu'elle lit (le dribble en cours), tend: un réflexe (rendu/reflexes.js) | null,
- *     enjambe: les joueurs couchés tout près (rendu/enjamber.js) | null }.
+ *     enjambe: les joueurs couchés tout près (rendu/enjamber.js) | null, arriere: ses hanches courent à reculons (animateur.js, hanches) }.
  */
 export function creerJambes(perso) {
   const { os, racine, corps } = perso;
@@ -229,8 +247,9 @@ export function creerJambes(perso) {
       // l'état
       sol: true, x: 0, z: 0, lacet: 0, tPose: 0, a0: 0, reste: Q(), lc0: 0, tc0: 0, rho: Q(), // l'appui ; la pose du clip
       dirG: V().copy(f), vif: false, tourne: 0, nA: 0, nT: 1, nOk: false, tA: 0, tK: 0, tT: 1, ec: 0, ecx: 0, ecz: 0, // la direction du genou, à l'image d'avant
+      cote: false, cx: 0, cz: 0, contour: 0, // (le côté par où il contourne l'autre jambe, et de combien : contourner)
       u: 1, tAir: 1, duree: 0.2, tMin: 0.13, c0: V(), dL: 0, dT: 0, kR: 1, lv: 0, tv: 0, petit: false, saute: false, pose: 0, rase: false, finVol: null, // le pas en l'air
-      A: V(), Qf: Q(), out: V(), qOut: Q(), alpha: 0, alphaV: 0, alphaB: 0, plie: 0, H: V(), K: V(), neuf: true, tSol: 0, prec: V(), vit: 0, vA: V(), vise: V(), viseOk: false, elanOk: false, // la cheville affichée à l'image d'avant, sa vitesse ; où le pas la voulait ; cette vitesse compte-t-elle
+      A: V(), Qf: Q(), out: V(), qOut: Q(), alpha: 0, alphaV: 0, alphaB: 0, plie: 0, H: V(), K: V(), neuf: true, tSol: 0, prec: V(), vit: 0, vA: V(), vise: V(), viseOk: false, elanOk: false, retard: 0, // la cheville affichée à l'image d'avant, sa vitesse ; où le pas la voulait ; cette vitesse compte-t-elle
       sans: V(), retenu: false, gV: 0, gVu: false, gO: 0, gOv: 0, gR: 0, // le genou retenu (amortirGenou) : la cheville sans lui ; sa vitesse, l'écart, celle de l'écart, le temps pour le rendre
       base: V(), vb: V(), pousse: 0, manque2: 0, wC: 0, cur: V(), cL: 0, cT: 0, cR: 0, off0: V(), oL: 0, oT: 0, oR: 0, offT: 1, apres: 0.13, enTouche: false, kGenou: 0.12, // l'écart vers la balle (toucher)
       fouet: null, fT: 0, fk: 0, fx: 0, fz: 0, fP: V(), // la jambe qui accompagne une passe du tac au tac (d'où elle part)
@@ -323,7 +342,7 @@ export function creerJambes(perso) {
   }
   /** Le pied quitte le sol : le pas part de la pose tenue, et rejoint celle du clip. */
   function lever(P, duree, petit) {
-    P.sol = false; P.u = 0; P.tAir = 0; P.duree = duree; P.petit = petit; P.pose = 0; P.tot = false;
+    P.sol = false; P.u = 0; P.tAir = 0; P.duree = duree; P.petit = petit; P.pose = 0; P.tot = false; P.cote = false; P.contour = 0;
     // (22/12) un pied parti en retard dans la foulée ne traverse pas en deux images : il se pose un peu après elle (il faisait 25 cm
     // par image). Le chemin, vu du bassin : d'où il est jusqu'à sa place devant la hanche
     P.tMin = Math.max(PAS.airMin, 0.07 + Math.hypot(P.out.x - P.H.x - e.ux * e.devant, P.out.z - P.H.z - e.uz * e.devant) / (4.6 + 0.4 * e.vitesse));
@@ -672,6 +691,7 @@ export function creerJambes(perso) {
       P.u = Math.min(P.u, 0.98);
       return true;
     };
+    suivreLigne(ctx, ux, uz, s, dt);
     if (FG) { for (const P of pieds) P.jete = false; outils.y0 = y0; outils.ballon = ctx.balle; outils.rayon = ctx.rayon; outils.bassin = e.bassin; FG.maj(ctx.fig, outils, dt); for (const P of pieds) P.finVol = FG.vol(P.i); }
     else for (const P of pieds) {
       const x = mod1(phase - (P.i ? r : 0)), appui = P.i ? d : g;
@@ -721,7 +741,8 @@ export function creerJambes(perso) {
           const reste = 1 - x + dPhase, vite = dt / P.tMin;
           // (parti avant son heure, la jambe trop courte : il ne revient pas sauter sur place, il va vers sa pose suivante)
           const du = x < appui && !P.tot ? vite : dPhase > 1e-5 ? ((1 - P.u) * dPhase) / Math.max(dPhase, reste) : dt / PAS.airMax;
-          P.u += Math.min(du, vite);
+          // (26/12 : et s'il s'arrête en route, il le repose ; le pied restait suspendu une seconde, le temps que la foulée revienne)
+          P.u += Math.min(P.tot && P.tAir + (reste * dt) / Math.max(1e-5, dPhase) > PAS.airTrop ? vite : du, vite);
           if (P.u >= 0.999 && !touche && !enHaut(P)) { planter(P, y0); P.saute = x >= appui; }
         }
       } else {
@@ -773,7 +794,7 @@ export function creerJambes(perso) {
         P.tPose += dt;
         // le corps tourne au-dessus de lui : le pied pivote sur l'avant, sans quitter sa place (un demi-tour tout de suite,
         // une course dès que la jambe se tord)
-        const tw = angle(P.lc0 - P.lacet), jeu = FG ? 1.5 * DEG : G ? G.jeu : e.bouge ? 24 * DEG : PAS.tour * 1.5;
+        const tw = angle(P.lc0 - P.lacet), jeu = FG ? 1.5 * DEG : G ? Math.min(G.jeu, PAS.pivote) : e.bouge ? 24 * DEG : PAS.tour * 1.5;
         P.tourne = Math.max(0, P.tourne - dt);
         if (Math.abs(tw) > jeu) {
           P.tourne = 0.08;
@@ -872,13 +893,15 @@ export function creerJambes(perso) {
           aCote(P, En, P.H.x + ux * av + uz * lat, P.H.z + uz * av - ux * lat, dt); P.out.x += P.ex * k; P.out.z += P.ez * k;
         }
         if (P.petit) P.out.y += ((At ? At.haut : 0.055) + 0.12 * Math.min(0.5, Math.hypot(P.c0.x, P.c0.z))) * 4 * u * (1 - u) * (Ga ? 1 - Ga.k : 1);
-        P.lv = P.lc0 + P.dL * (1 - k); P.tv = P.tc0 + P.dT * (1 - k); P.kR = Math.min(1, P.tAir / 0.08);
+        P.lv = P.lc0 + P.dL * (1 - k) + (P.petit && !G && !Ga && !P.veutTouche ? devancer(P, u) : 0);
+        P.tv = P.tc0 + P.dT * (1 - k); P.kR = Math.min(1, P.tAir / 0.08);
         // (22/12, au soir) un pas écourté (« personne ne flotte ») : le pied se redresse en descendant ; il se posait la pointe en bas, à
         // 60°, et les orteils entraient de 4 cm dans l'herbe
         if (!G && !P.veutTouche && u > 0.5) P.tv += (clamp(P.tv, -PAS.pose, PAS.pose) - P.tv) * lisse((u - 0.5) / 0.42);
         composer(P, P.lv, P.tv, P.kR, P.qOut);
         if (G && C && C.pied !== P.i && C.tau > 0 && C.b.y < 0.5 && ctx.rayon > 0) appuiLibre(P, C, ctx.rayon, kf);
         if (!G) laisserPasser(P, C, ctx, dt);
+        if (!G && !Ga && !P.veutTouche) contourner(P, autre(P), u, dt);
         // (le genou ne claque pas : une jambe qui se tend ralentit avant d'être droite)
         detendre(P, lisse(P.tAir / PAS.detend) * (1 - lisse((u - 0.8) / 0.2)));
         // l'arrivée au sol : la semelle descend jusqu'à l'herbe ; jamais dessous
@@ -911,6 +934,14 @@ export function creerJambes(perso) {
     } else for (const P of pieds) toucher(P, ctx, C, y0, dt);
     // (l'élan du pied : ni posé, ni dans une fiche, ni après un saut de la racine)
     for (const P of pieds) {
+      // (26/12) une passe ou une frappe qui s'arme : pas de sursaut non plus. La balle repoussait le pied de 20 cm en une image quand l'élan la
+      // traversait (une frappe sur dix) ; de plus en plus libre en arrivant dessus, le pied qui frappe y est exactement
+      const tau = FG && !P.sol && !ctx.saut && ctx.libre >= 1 ? FG.avant() : 0;
+      if (tau > 0.02) {
+        if (tau > PAS.libre || P.retard > 0.003) { suivre(P, dt, PAS.elanTir * (FG.auTir(P.i) ? Math.max(1, (PAS.libre / tau) ** 2) : 1), y0); P.retard = P.out.distanceTo(P.vise); } else P.viseOk = false;
+        continue;
+      }
+      P.retard = 0;
       if (P.sol || FG || ctx.saut || ctx.libre < 1) { P.viseOk = false; P.elanOk = !ctx.saut && ctx.libre >= 1; continue; }
       suivre(P, dt, P.enTouche || P.jete || (G && P.offT < 0.2) ? PAS.elanGeste : PAS.elan, y0);
       // (26/12 : il vient de quitter l'herbe, le corps file ; c'est la jambe qui l'emmène, elle ne se tend pas d'un coup)
@@ -1008,6 +1039,14 @@ export function creerJambes(perso) {
       p2.lerp(f2, P.kGenou * lisse((lf - 0.3) / 0.4) * lisse((f2.dot(p2) + 0.2) / 0.7));
     }
     p2.addScaledVector(nv, -p2.dot(nv)).normalize();
+    // (26/12) le pied ne se tord pas sous le genou : le tibia et la cheville font 45°, le reste vient de la hanche, c'est la cuisse qui tourne
+    // (elle tourne en un dixième de seconde, elle ne saute pas : le genou partait d'un coup sur le côté)
+    {
+      const T = PAS.tord; let r = 0;
+      if (!P.poleOk && lf > 0.3) { const de = Math.acos(clamp(f2.dot(p2), -1, 1)); r = clamp(de - T.libre, 0, T.hanche) * (1 - lisse((de - T.perd[0]) / (T.perd[1] - T.perd[0]))) * lisse((lf - 0.3) / 0.4); if (vN.crossVectors(p2, f2).dot(nv) < 0) r = -r; }
+      if (suite && P.tord != null) { const n = Math.max(1, Math.ceil(dt * 120)), h = dt / n; for (let i = 0; i < n; i++) { P.tordV += (T.vite * T.vite * (r - P.tord) - 2 * T.vite * P.tordV) * h; P.tord += P.tordV * h; } } else { P.tord = r; P.tordV = 0; }
+      if (!P.poleOk && Math.abs(P.tord) > 1e-3) p2.applyAxisAngle(nv, P.tord);
+    }
     // (22/12) la cuisse ne vrille pas : presque tendue, la jambe n'a plus de plan net et le genou changeait de côté en une image
     // (110° au départ d'un trébuchement) ; il tourne autour de la jambe à 1 400° par seconde au plus
     if (suite) {
@@ -1213,6 +1252,44 @@ export function creerJambes(perso) {
     }
     P.ec += clamp(m - P.ec, -1.2 * dt, 2.4 * dt);
     P.out.x += P.ecx * P.ec; P.out.z += P.ecz * P.ec;
+  }
+  /**
+   * (26/12, LIGNE) La ligne sur laquelle il avance : son bassin (x, z), où il va (px, pz ; presque arrêté, devant lui, ou derrière lui s'il
+   * recule), et de quel côté de cette ligne est sa jambe gauche (nx, nz) ; de ses hanches, la gauche (gx, gz) ; biais : à quel point il file de
+   * côté (0 à 1) ; w : la vitesse à laquelle son corps tourne ; lent : 1 presque arrêté.
+   */
+  const Li = { x: 0, z: 0, px: 0, pz: 1, nx: 1, nz: 0, gx: 1, gz: 0, biais: 0, cap: null, w: 0, lent: 0 };
+  function suivreLigne(ctx, ux, uz, s, dt) {
+    if (Li.cap == null || ctx.saut || !(dt > 0)) Li.w = 0; else Li.w += (clamp(angle(ctx.cap - Li.cap) / dt, -10, 10) - Li.w) * (1 - Math.exp(-dt / 0.03));
+    Li.cap = ctx.cap; Li.lent = 1 - lisse((s - 0.8) / 0.8);
+    const [a, b] = pieds, lx = a.H.x - b.H.x, lz = a.H.z - b.H.z, l = Math.hypot(lx, lz) || 1, gx = lx / l, gz = lz / l, sens = ctx.arriere ? -1 : 1;
+    Li.x = (a.H.x + b.H.x) / 2; Li.z = (a.H.z + b.H.z) / 2; Li.gx = gx; Li.gz = gz;
+    const v = Math.min(1, s), px = ux * v - gz * (1 - v) * sens, pz = uz * v + gx * (1 - v) * sens, n = Math.hypot(px, pz) || 1;
+    Li.px = px / n; Li.pz = pz / n; Li.nx = Li.pz * sens; Li.nz = -Li.px * sens;
+    const c = Li.pz * gx - Li.px * gz; Li.biais = 1 - c * c;
+  }
+  /** Un pied en l'air passe à côté de celui qui est posé, et se pose de son côté de la ligne ; presque arrêté, sous sa hanche. */
+  function contourner(P, O, u, dt) {
+    // (le côté pris au départ du pas est gardé jusqu'au bout : filant droit de côté, devant et derrière se valent)
+    const garde = P.cote && P.cx * Li.nx + P.cz * Li.nz < 0 ? -1 : 1, pose = lisse((u - 0.15) / 0.6);
+    P.cote = true; P.cx = Li.nx * garde; P.cz = Li.nz * garde;
+    const nx = P.cx * P.sg, nz = P.cz * P.sg;
+    let m = (LIGNE.cote - (P.out.x - Li.x) * nx - (P.out.z - Li.z) * nz) * pose;
+    if (O.sol) {
+      const x = P.out.x - O.out.x, z = P.out.z - O.out.z, a = (x * Li.px + z * Li.pz) / LIGNE.long, k = 1 - a * a;
+      if (k > 0) m = Math.max(m, (LIGNE.passe + LIGNE.biais * Li.biais) * k * k - x * nx - z * nz);
+    }
+    P.contour = Math.max(0, m, P.contour - LIGNE.rend * dt);
+    P.out.x += nx * P.contour; P.out.z += nz * P.contour;
+    const q = (LIGNE.arret - P.sg * ((P.out.x - Li.x) * Li.gx + (P.out.z - Li.z) * Li.gz)) * Li.lent * pose;
+    if (q > 0) { P.out.x += P.sg * Li.gx * q; P.out.z += P.sg * Li.gz * q; }
+  }
+  /** À petits pas, son corps tourne : la place du pied qui va se poser tourne avec lui, un peu en avance. Le lacet en plus (rad). */
+  function devancer(P, u) {
+    const th = clamp(Li.w * ((1 - u) * P.duree + LIGNE.avance), -LIGNE.tour, LIGNE.tour) * lisse(u / 0.6), cs = Math.cos(th), sn = Math.sin(th);
+    const x = P.out.x - Li.x, z = P.out.z - Li.z;
+    P.out.x = Li.x + x * cs + z * sn; P.out.z = Li.z + z * cs - x * sn;
+    return th;
   }
   /**
    * Le tibia non plus : un pied en l'air passe à côté de la balle, pas la jambe au travers.

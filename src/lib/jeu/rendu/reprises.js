@@ -30,6 +30,7 @@ import { auPlan, courbe } from '../sim/figures.js';
 import { creerMembres } from './membres.js';
 import { AXE, toucheEn } from './pied.js';
 import { poseNeuve } from './pose.js';
+import { nuque } from './yeux.js';
 
 const DEG = Math.PI / 180, clamp = THREE.MathUtils.clamp;
 const lisse = (u) => (u <= 0 ? 0 : u >= 1 ? 1 : u * u * (3 - 2 * u));
@@ -37,6 +38,7 @@ const tour = (a) => { let d = a; while (d > Math.PI) d -= 2 * Math.PI; while (d 
 const JAMBE = 0.784;                                  // m : de la hanche à la cheville, le corps pour lequel les fiches sont écrites
 const POSE = 0.1, AVANT = 32 * DEG;                    // (23/12) la retombée d'un saut : le talon levé, puis le temps qu'il met à se poser (s)
 const LACETS = 21 * DEG;                              // (23/12) le dessus du pied descend vers la pointe : de combien il se relève vers la balle pour l'y poser à plat
+const CRANE = { face: 0.1, cote: 0.08 }; // (26/12) du milieu du crâne au front, à la tempe (m)
 const FRONT = { y: 0.205, z: 0.1, pente: 20 * DEG };  // le milieu du front, vu de l'os de la tête, et de combien il regarde vers le haut
 const PAUME = 0.05;                                   // m : le poignet au-dessus de l'herbe, la main posée
 const PRISE = 0.16;                                   // s : de part et d'autre du contact, ce que le calcul corrige de la fiche
@@ -224,9 +226,12 @@ export function creerCorpsReprise(pose) {
     N.set(Math.sin(h0) * vo, -0.6, Math.cos(h0) * vo).sub(w.set(vx, vy, vz)).normalize();
     // (le front regarde plus haut que la tête)
     const lac = Math.atan2(N.x, N.z), tan = FRONT.pente - Math.asin(clamp(N.y, -1, 1));
-    pose.orienter(lac, tan, 0, q2);
-    P.hanches.set(c * k * courbe(h, D.T, 2), k * courbe(h, D.T, 1), k * courbe(h, D.T, 3)); lireCorps(0); P.qTete.copy(q2);
-    pose.poser(P); pose.lieu('head', tete).add(w.set(0, FRONT.y, FRONT.z).applyQuaternion(q2));
+    P.hanches.set(c * k * courbe(h, D.T, 2), k * courbe(h, D.T, 1), k * courbe(h, D.T, 3)); lireCorps(0);
+    // (26/12) une balle qui lui vient de côté ou de derrière : la nuque s'arrête à sa butée (yeux.js), et c'est la tempe, ou l'arrière du
+    // crâne, qui la dévie. Le front la cherchait jusque dans son dos, à 167° du buste, et la tête revenait par derrière.
+    const l0 = tour(lac - P.tl), l1 = Math.sign(l0) * nuque(Math.abs(l0)), r = CRANE.face + (CRANE.cote - CRANE.face) * lisse(Math.abs(l0 - l1) / (40 * DEG));
+    pose.orienter(P.tl + l1, tan, 0, q2); P.qTete.copy(q2);
+    pose.poser(P); pose.lieu('head', tete).add(w.set(0, FRONT.y - CRANE.face * Math.sin(FRONT.pente), FRONT.z - CRANE.face * Math.cos(FRONT.pente)).applyQuaternion(q2)).addScaledVector(N, r);
     manque.set(c * D.ici[0], D.ici[1] + gl.dy, D.ici[2]).addScaledVector(N, -gl.rayon * 0.97).sub(tete);
     if (manque.length() > 0.24) manque.multiplyScalar(0.24 / manque.length());
   }
@@ -290,7 +295,9 @@ export function creerCorpsReprise(pose) {
     versCorps(W.x, W.z, sp);
     // (23/12 : il retombe sur l'avant du pied, le talon se pose ensuite ; la pointe pendait, et le pied claquait à plat en une image)
     const vol = W.vol ? 1 - lisse((t - W.t0) / POSE) : 0;
-    return Mb.planter(L, sp.x, sp.z, W.lacet + (fige ? 0.75 * tour(pos.cap - W.cap) : 0) - pos.cap, Math.max(talon, vol * AVANT), H, out, qOut, vol > 0 ? AVANT + (1 - vol) * 30 * DEG : undefined);
+    // (26/12 : au-delà de 45°, il pivote sur l'avant du pied avec le corps ; il restait en arrière, tordu sous le genou)
+    const tw = tour(pos.cap - W.cap), suit = Math.max(fige ? 0.75 * Math.abs(tw) : 0, Math.abs(tw) - 45 * DEG) * Math.sign(tw);
+    return Mb.planter(L, sp.x, sp.z, W.lacet + suit - pos.cap, Math.max(talon, vol * AVANT), H, out, qOut, vol > 0 ? AVANT + (1 - vol) * 30 * DEG : undefined);
   }
 
   /** La jambe r à cet instant (la hanche en H, le bassin orienté RB) : L.A, L.pole, L.q. */

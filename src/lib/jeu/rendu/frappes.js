@@ -56,6 +56,8 @@ export const enroule = (nom) => { const St = styleTir(nom); return (St.bassin[0]
 
 /** Ce qu'une hanche et un genou tournent en moyenne pour s'armer (rad/s) ; un élan court arme moins. */
 const ARMER = { cuisse: 560 * DEG, genou: 980 * DEG, ecart: 420 * DEG };
+/** (26/12) Et ce qu'ils changent de vitesse, au plus (rad/s²) : dans un élan très court, la jambe claquait derrière et s'y arrêtait net. */
+const LANCE = { cuisse: 450, genou: 900, ecart: 400 };
 const U = { cuisse: -0.105, genou: -0.072 }; // s : quand la cuisse, puis le genou, repartent vers l'avant
 const ASSISE = 0.075; // m : ce que le bassin descend au plus pour garder ce genou plié au contact
 const TIENT = 0.6; // la part de son orientation que le pied garde pendant le contact
@@ -226,12 +228,12 @@ export function creerJambeTir(M) {
     partir(i, P, F, t, T, o) {
       const E = etats[i], St = styleTir(F.tir); E.actif = true; E.t0 = t; E.fige = false; E.pret = false;
       mesurer(P, M.capCorps(t), E.x0, E.v0); viser(E, i, P, F, St, t, T, o);
-      const vers = (x0, x, vmax, h) => x0 + clamp(x - x0, -vmax * h, vmax * h);
+      const vers = (x0, x, cle, h) => { const m = Math.min(ARMER[cle] * h, (LANCE[cle] * h * h) / 6); return x0 + clamp(x - x0, -m, m); };
       const kA = 0.7 + 0.3 * E.k, hc = T + U.cuisse - t, hg = T + U.genou - t, ca = Math.cos(E.r), sa = Math.sin(E.r), deja = Math.max(0, E.v0.cuisse) * 0.03;
       E.avecArme = hc > 0.04 + deja; E.avecGenou = hg > 0.035;
-      E.arme.cuisse = vers(E.x0.cuisse, St.arme[0] * DEG * kA * Math.max(0.35, ca), ARMER.cuisse, hc);
-      E.arme.ecart = vers(E.x0.ecart, clamp(0.6 * E.xc.ecart + (St.arme[2] * Math.max(0, ca) - 24 * sa) * DEG, -12 * DEG, 42 * DEG), ARMER.ecart, hc);
-      E.arme.genou = Math.min(126 * DEG, vers(E.x0.genou, Math.max(St.arme[1] * DEG * kA, Math.min(E.x0.genou, 1.15 * St.arme[1] * DEG)), ARMER.genou, hg));
+      E.arme.cuisse = vers(E.x0.cuisse, St.arme[0] * DEG * kA * Math.max(0.35, ca), 'cuisse', hc);
+      E.arme.ecart = vers(E.x0.ecart, clamp(0.6 * E.xc.ecart + (St.arme[2] * Math.max(0, ca) - 24 * sa) * DEG, -12 * DEG, 42 * DEG), 'ecart', hc);
+      E.arme.genou = Math.min(126 * DEG, vers(E.x0.genou, Math.max(St.arme[1] * DEG * kA, Math.min(E.x0.genou, 1.15 * St.arme[1] * DEG)), 'genou', hg));
       E.arme.vrille = E.x0.vrille * 0.5;
     },
     maj(i, P, F, t, T, o) {

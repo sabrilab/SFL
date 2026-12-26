@@ -9,7 +9,8 @@
 //   · des pas glissés : le pied du côté où il va s'écarte, l'autre pousse puis revient sans le rejoindre (sim/garde.js pour le
 //     rythme, rendu/jambes.js pour les pas : ctx.garde) ; le bassin descend quand les pieds s'écartent et remonte quand ils se
 //     rapprochent ;
-//   · le buste penche vers où il pousse ; les bras, bas et ouverts, l'équilibrent, celui du pied avant devant.
+//   · le buste penche vers où il pousse ; les bras, bas et ouverts, l'équilibrent, celui du pied avant devant ;
+//   · (26/12) celui qui protège sa balle : l'autre collé à lui, sa main descend de la poitrine à la hanche, sans tordre l'épaule.
 //
 // Le poids de la garde (k) monte en un sixième de seconde ; la pose s'écrit par-dessus celle de la course et s'y mélange, os par os.
 import * as THREE from 'three';
@@ -276,7 +277,7 @@ export const BOUCLIER_CORPS = {
   large: 0.245, etage: 0.075, pied: 13, talon: 6, // les appuis : larges, le pied éloigné (la balle) devant
   proche: { ouvert: 58, devant: -26, coude: 74, dedans: 4 }, // le bras qui tient l'autre, avant de le trouver…
   loin: { ouvert: 47, devant: 12, coude: 66, dedans: 10 },   // … et celui qui équilibre
-  main: [0.36, 0.72], haut: 1.13, torse: 0.17, part: 0.7, // à cette distance de l'épaule, sa main se pose sur sa poitrine, à tant de son axe
+  main: [0.48, 0.74], haut: 1.13, torse: 0.17, part: 0.7, hanche: 0.05, pres: [0.3, 0.52], // à cette distance de l'épaule, sa main se pose sur sa poitrine, à tant de son axe
   coup: 1.35, dure: 0.55, cou: 62, // tous les tant, un coup d'œil par-dessus l'épaule
 };
 
@@ -327,10 +328,14 @@ export function creerCorpsBouclier(perso) {
     // la main du côté de l'autre le trouve : sur sa poitrine, le coude levé vers l'arrière
     const i = c > 0 ? 0 : 1; pose.lieu(i ? 'rightarm' : 'leftarm', ep);
     M.set(ol - (ol / D) * K.torse, K.haut, of - (of / D) * K.torse);
-    const Lui = B?.autre ? torseDe(B.autre, perso, I.capV, K.part, sur.T) : null, lac = Lui ? paumeSur(pose, i, Lui, ep, M) : Math.atan2(ol, of) + c * 25 * DEG;
+    // (26/12 : collé à lui, sa main va plus bas, sur la hanche ; restée sur la poitrine, à 25 cm de son épaule, elle repliait le bras en aile, le coude en l'air)
+    let Lui = B?.autre ? torseDe(B.autre, perso, I.capV, K.part, sur.T) : null;
+    if (Lui) { const pres = lisse((K.pres[1] - Math.hypot(Lui.x - ep.x, Lui.z - ep.z)) / (K.pres[1] - K.pres[0])); if (pres > 0) Lui = torseDe(B.autre, perso, I.capV, K.part + (K.hanche - K.part) * pres, sur.T); }
+    const lac = Lui ? paumeSur(pose, i, Lui, ep, M) : Math.atan2(ol, of) + c * 25 * DEG;
     const L = M.distanceTo(ep), w = etat.main = suivre(R, `m${i}`, B ? 1 - lisse((L - K.main[0]) / (K.main[1] - K.main[0])) : 0, dt, 13);
     R[`m${1 - i}`] = R[`m${1 - i}V`] = 0;
-    if (w > 0.01) pose.main(i, M, Lui ? pole.set(c * 0.8, -0.1, 0.5) : pole.set(c * 0.7, 0.35, 0.35), lac, w);
+    // (26/12 : l'autre derrière lui, la main derrière l'épaule : le coude dehors, un peu en arrière lui aussi ; il restait devant, et le bras se tordait de 150° à l'épaule)
+    if (w > 0.01) pose.main(i, M, Lui ? pole.set(c * 0.8, -0.1, 0.5 - lisse((ep.z + 0.07 - M.z) / 0.16)) : pole.set(c * 0.7, 0.35, 0.35), lac, w);
     if (k < 0.999) { for (let n = 0; n < os.length; n++) os[n].quaternion.slerp(q0[n], 1 - k); hanches.position.lerp(p0, 1 - k); }
     corps.rotation.x *= 1 - k; corps.rotation.z *= 1 - k; corps.position.y *= 1 - k; corps.position.z *= 1 - k;
     return J;
