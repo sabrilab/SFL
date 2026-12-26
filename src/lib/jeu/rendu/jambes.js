@@ -120,6 +120,17 @@ export const devantPose = (s, a) => (s < 4 ? 0.08 + 0.045 * s + 0.125 * clamp(s 
  */
 export const passage = (s, T, u) => Math.min(clamp(0.042 * (s - 0.9), 0, 0.15), 3 * T * T) * (u < 0.42 ? lisse(u / 0.42) : lisse((0.95 - u) / 0.42));
 
+/**
+ * (26/12, Bola : « les mouvements ne font pas du tout humains […] attirée vers le bas, des pantins ») La marche. La capture est celle d'un homme
+ * aux jambes plus longues que les nôtres, à grandes enjambées : le genou qui porte restait plié de 29° d'un bout à l'autre de l'appui, le bassin
+ * 3 cm trop bas. Un marcheur passe au-dessus de sa jambe presque tendue ; son talon ne se lève qu'une fois la jambe tendue derrière lui.
+ *   de, a (m/s) : où c'est un marcheur, et où il trottine déjà ; genou : ce qui en reste plié quand la jambe porte ; derriere : … quand elle est
+ *   derrière lui, et pousse : … quand le pied va quitter l'herbe, en `lache` s après la pose de l'autre ; leve : le talon au plus haut, le pied s'en va ;
+ *   min, max (m) : ce que le bassin descend et monte au plus, au ressort près (rad/s) ; pour le calculer, talon : de combien le pied qui porte peut se
+ *   lever (l'autre en l'air, puis posé), de roule[0] à roule[1] m derrière la hanche ; tendue : la jambe la plus longue (part de sa longueur)
+ */
+export const MARCHEUR = { de: [0.3, 0.8], a: [1.9, 2.5], genou: 15 * DEG, derriere: 11 * DEG, pousse: 38 * DEG, lache: 0.11, talon: [30 * DEG, 58 * DEG], roule: [0.1, 0.34], leve: 62 * DEG, max: 0.035, min: -0.02, ressort: 38, tendue: 0.996 };
+
 /** Le temps (s) que les deux pieds peuvent passer en l'air ensemble : aucun quand on marche, un dixième de seconde en course. */
 export const volMax = (s) => (s < 1.6 ? 0 : s < 3.5 ? 0.047 * (s - 1.6) : Math.min(0.14, 0.09 + 0.018 * (s - 3.5)));
 
@@ -209,7 +220,7 @@ export function creerJambes(perso) {
     };
   });
   const diag = { tenus: [false, false], pas: [0, 0], bassin: 0, ecartBalle: null, contact: 0, semelle: [0, 0] };
-  const e = { bassin: 0, bassinV: 0, leve: 0, dx: 0, dz: 0, dxV: 0, dzV: 0, immobile: 0, bouge: false, phase: null, premier: true, dernierPas: 0, figure: false, vol: 0, vitesse: 0, ux: 0, uz: 1, devant: 0, libre: 1 };
+  const e = { bassin: 0, bassinV: 0, monte: 0, monteV: 0, marche: 0, leve: 0, dx: 0, dz: 0, dxV: 0, dzV: 0, immobile: 0, bouge: false, phase: null, premier: true, dernierPas: 0, figure: false, vol: 0, vitesse: 0, ux: 0, uz: 1, devant: 0, libre: 1 };
   const outils = { pieds, y0: 0, ballon: null, rayon: 0, bassin: 0, bas, lire, orienter, poseContact, planter, recul };
 
   /** L'orientation d'un pied posé : lacet (monde) et tangage (pointe vers le bas : +), à plat sinon. */
@@ -427,6 +438,39 @@ export function creerJambes(perso) {
     corps.position.add(v4.set(e.dx, e.leve, e.dz).applyQuaternion(racine.getWorldQuaternion(q2).invert()));
   }
 
+  /** La longueur d'une jambe pliée de `g` au genou (rad). */
+  const pliee = (P, g) => Math.sqrt(P.lc * P.lc + P.lt * P.lt + 2 * P.lc * P.lt * Math.cos(g));
+  /**
+   * (26/12) Le marcheur (MARCHEUR) : le bassin monte de ce que permettent ses jambes, celle qui porte presque tendue ; celle qui va se poser le
+   * retient déjà, un peu avant.
+   */
+  function dresser(ctx, y0, dt) {
+    const M = MARCHEUR, s = ctx.vitesse, k = ctx.saut ? 0 : (ctx.droit ?? 0) * lisse((s - M.de[0]) / (M.de[1] - M.de[0])) * (1 - lisse((s - M.a[0]) / (M.a[1] - M.a[0])));
+    e.marche = k;
+    let monte = 0;
+    if (k > 0.01) {
+      monte = M.max;
+      for (const P of pieds) {
+        const L = pliee(P, M.genou);
+        if (P.sol) {
+          const O = pieds[1 - P.i], derriere = (P.H.x - P.out.x) * ctx.dir.x + (P.H.z - P.out.z) * ctx.dir.z;
+          chevillePosee(P, P.x, P.z, P.lacet, (M.talon[0] + (M.talon[1] - M.talon[0]) * (O.sol ? lisse(O.tPose / M.lache) : 0)) * lisse((derriere - M.roule[0]) / (M.roule[1] - M.roule[0])), y0, v3);
+          const x = v3.x - P.H.x, z = v3.z - P.H.z;
+          monte = Math.min(monte, v3.y + Math.sqrt(Math.max(0, L * L - x * x - z * z)) - P.H.y);
+        } else {
+          const d = devantPose(s, 0);
+          monte = Math.min(monte, y0 + P.h + 0.01 + Math.sqrt(Math.max(0, L * L - d * d)) - P.H.y + 0.07 * lisse((1 - P.u) / 0.6));
+        }
+      }
+      monte = Math.max(M.min, monte) * k;
+    }
+    const w = M.ressort, n = Math.max(1, Math.ceil(dt * 120)), h = dt / n;
+    if (ctx.saut) { e.monte = monte; e.monteV = 0; } else for (let i = 0; i < n; i++) { e.monteV += (w * w * (monte - e.monte) - 2 * w * e.monteV) * h; e.monte += e.monteV * h; }
+    const haut = e.monte * ctx.libre; if (Math.abs(haut) < 1e-4) return; // (le corps rendu au clip, au sol ou en l'air : plus rien)
+    for (const P of pieds) { P.H.y += haut; P.K.y += haut; P.A0.y += haut; }
+    corps.position.y += haut;
+  }
+
   function maj(ctx, dt) {
     const y0 = racine.matrixWorld.elements[13];
     // ── 1. la pose du clip : hanche, genou, cheville, orientation du pied ──
@@ -454,9 +498,10 @@ export function creerJambes(perso) {
       P.lc0 = angle(P.lc0 + c * 9 * DEG * Ar.k); P.tc0 += (ARME.talon - P.tc0) * Ar.k;
     }
     recentrer(ctx, y0, dt);
+    dresser(ctx, y0, dt);
     // (22/12) en garde (ctx.garde, rendu/duels.js) : la place de chaque pied est écrite, autour du corps ; posé, il recule sous lui à la
     // vitesse de la course ; en l'air, il revient vers où le corps va
-    const Ga = ctx.garde ?? null, At = ctx.attente && !(Ga && Ga.k > 0.3) && !Ar ? ctx.attente : null, tendue = PAS.tendue + (At && !e.bouge ? (At.tendue - PAS.tendue) * At.k : 0);
+    const Ga = ctx.garde ?? null, At = ctx.attente && !(Ga && Ga.k > 0.3) && !Ar ? ctx.attente : null, tendue = PAS.tendue + (At && !e.bouge ? (At.tendue - PAS.tendue) * At.k : (MARCHEUR.tendue - PAS.tendue) * e.marche);
     if (Ga) {
       const sf = Math.sin(ctx.cap), cf = Math.cos(ctx.cap), x0 = racine.matrixWorld.elements[12], z0 = racine.matrixWorld.elements[14];
       for (const P of pieds) {
@@ -641,13 +686,23 @@ export function creerJambes(perso) {
         let al = FG ? t : t > zone ? t - zone : t < -zone ? t + zone : 0;
         al = clamp(al, -28 * DEG, PAS.talonMax);
         if (!e.bouge && !G && !FG) al = Ar && P.i === Ar.pied ? ARME.talon * Ar.k : Ga && !At ? (Ga.talon - zone) * Ga.k : At ? At.talon[P.i] * At.k : 0;
+        // (26/12, le marcheur : le talon ne se lève que quand la jambe est tendue ; l'autre pied posé, le genou se plie, il pousse et s'en va. La
+        // capture levait le talon trop tôt, le reposait en partant : le genou claquait, de 28° à 7, puis 50)
+        const kM = e.marche > 0.01 && e.bouge && !G && !FG ? e.marche * lisse(((P.H.x - P.out.x) * ux + (P.H.z - P.out.z) * uz) / 0.08) * Math.max(0, Math.cos(angle(Math.atan2(ux, uz) - P.lacet - P.eps))) : 0;
+        if (kM > 0.01) {
+          const O = autre(P), but = pliee(P, MARCHEUR.derriere + (MARCHEUR.pousse - MARCHEUR.derriere) * (O.sol ? lisse(O.tPose / MARCHEUR.lache) : 0));
+          let lo = 0, hi = MARCHEUR.leve;
+          for (let i = 0; i < 6; i++) { const m = (lo + hi) / 2; chevillePosee(P, P.x, P.z, P.lacet, m, yS, v3); if (P.H.distanceTo(v3) > but) lo = m; else hi = m; }
+          al += (hi - al) * kM;
+          P.part = kM > 0.5 && O.sol && O.tPose > 0.02 && P.alpha > MARCHEUR.leve - 6 * DEG && lo > MARCHEUR.leve - 2 * DEG; // (il a fini de pousser)
+        } else P.part = false;
         if (P.tourne > 0) al = Math.max(al, 8 * DEG); // (il pivote sur l'avant du pied, le talon décolle)
         const k = Math.exp(-P.tPose / 0.045);
         al = al * (1 - k) + P.a0 * k;
         // la jambe trop courte : le talon se lève encore
         chevillePosee(P, P.x, P.z, P.lacet, al, yS, P.out);
         // (22/12 : pour la hanche telle qu'elle sera dans PAS.avance s ; le talon ne claque pas, il lui faut trois images pour monter)
-        const Hf = v4.copy(P.H); if (e.bouge && !FG && !G) Hf.addScaledVector(ctx.dir, s * PAS.avance);
+        const Hf = v4.copy(P.H); if (e.bouge && !FG && !G) Hf.addScaledVector(ctx.dir, s * PAS.avance * (1 - e.marche));
         // (une figure, un pied devant la hanche : lever le talon l'éloignerait encore ; c'est le bassin qui descend)
         const devantLui = FG && (P.out.x - P.H.x) * Math.sin(P.lacet) + (P.out.z - P.H.z) * Math.cos(P.lacet) > 0.05;
         // (23/12 : debout, à l'arrêt, un homme aux pieds écartés est un peu plus bas ; il n'est pas sur la pointe des pieds. À l'accueil,
@@ -671,7 +726,7 @@ export function creerJambes(perso) {
         const O = autre(P);
         // trop loin, ou trop tordu : il se relève (en course tout de suite ; à l'arrêt, quand l'autre pied porte)
         const tordu = Math.abs(angle(P.lc0 - P.lacet)) > PAS.tordu && !G;
-        if (!FG && (manque > (G ? 0.07 : e.bouge && (O.sol || s > 2.5) ? 0.02 : 0.05) || tordu) && (e.bouge || G || O.sol) && P.tPose > 0.05) {
+        if (!FG && (manque > (G ? 0.07 : e.bouge && (O.sol || s > 2.5) ? 0.02 : 0.05) || tordu || P.part) && (e.bouge || G || O.sol) && P.tPose > 0.05) {
           lever(P, e.bouge && !G ? clamp((1 - P.xPhase) / Math.max(1e-3, dt > 0 ? dPhase / dt : 1.5), PAS.airMin, PAS.airMax) : PAS.petit, !e.bouge && !G);
           P.saute = false; P.tot = !G && !tordu && P.xPhase < (P.i ? d : g);
         } else if (manque > 0) baisse = Math.max(baisse, manque);

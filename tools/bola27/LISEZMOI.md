@@ -1658,12 +1658,17 @@ Des matchs entiers au format téléphone, joués au pouce, regardés image par i
 - **Les pas dans le rythme** (`rendu/jambes.js`). « Personne ne flotte » pressait un pied à un dixième de seconde de sa place : il se posait un quart de foulée trop tôt, l'autre aussi à son tour.
   Il finit son pas (`PAS.finit`, `PAS.presse`). En marchant, il se pose 25 cm devant la hanche, pas 14 (`devantPose`). À reculons, la capture balance les bras à contretemps : un quart
   seulement en reste (`RECULE`, `rendu/demarche.js`).
+- **La jambe d'un marcheur** (`MARCHEUR`, `dresser`, `rendu/jambes.js` ; du dessin seulement). La capture est celle d'un homme aux jambes plus longues, à grandes enjambées : le genou qui porte
+  restait plié de 29° d'un bout à l'autre de l'appui, le bassin 3 cm trop bas, et la jambe arrière claquait en partant (28°, 7°, puis 31° à l'image suivante). Le bassin monte maintenant de ce
+  que permettent les deux jambes ; le talon ne se lève qu'une fois la jambe tendue ; l'autre pied posé, le genou se plie, le pied pousse et s'en va (`P.part`). Chez dix-sept adultes mesurés
+  ([Morais Filho, 2010](https://scielo.br/j/aob/a/fTjzTVH4KNCTwNpzdyXr6sq/?lang=en)) : 3° en posant le pied, 13° au plus pendant l'appui, tendu ensuite, 60° en l'air ; ici 5, 12 à 15 et 58 à 70.
+  Debout, sans ballon ni geste, sous 2,2 m/s ; au-delà il trottine.
 - **Le souffle recalé** (`pasSouffle`, `sim/effectif.js`). Plus calmes, ils ne s'essoufflaient plus, et l'ordinateur ne changeait plus personne à la mi-temps : 36 s de sprint vident un joueur
   (40 avant), il récupère en 450 s (300). Un match finit comme avant, à 0,83-0,86 de souffle.
 - **Une balle sortie ne se reprend pas en l'air** (`sim/monde.js`) : s'il a encore les deux pieds au sol quand elle passe la ligne, il la laisse, au lieu de faire un ciseau que la touche coupait.
 - **Mesuré** sur 48 matchs entre deux équipes de l'ordinateur, par joueur de champ et par minute : 173 → 150 m, 30 → 23 virages, 44 → 36 retournements du corps, 35 → 30 % de mètres pour rien.
   Le défenseur le plus proche est aussi près (3,4 m), et par match de 80 s : 5,9 → 7,8 tirs, 1,2 → 1,9 but. Pieds posés dans le rythme du corps (à 0,12 foulée près) : 71 → 89 %.
-- **Bancs** : `jeu-banc-naturel.ts --partie=calme` ; « Les pas dans le rythme » (`jeu-banc-corps.ts`).
+- **Bancs** : `jeu-banc-naturel.ts --partie=calme` ; « Les pas dans le rythme » et « Marcher » (`jeu-banc-corps.ts`).
 
 ## Le jeu sur les téléphones modestes, et à deux en réseau (25/12/2026)
 

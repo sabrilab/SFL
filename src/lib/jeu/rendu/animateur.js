@@ -856,6 +856,7 @@ export function creerAnimateur(perso, { gardien = false, reduit = false, versMon
     const bB = debout && (!G || G.type === 'pivot') ? 1 : 0, bP = debout && (diag.etat === 'pivot' || diag.etat === 'arret') ? 1 : 0, vers = (x, b) => clamp((x ?? b) + clamp(b - (x ?? b), -dt / 0.12, dt / 0.05), 0, 1);
     etat.kB = vers(etat.kB, bB); etat.kP = vers(etat.kP, bP); etat.vP = e.saut ? s : Math.max(s, (etat.vP ?? 0) - 4 * dt);
     ctx.leve = etat.kP; ctx.lance = etat.vP;
+    ctx.droit = debout ? (1 - W) * (1 - bande(etat.wb ?? 0, 0, 1)) * (1 - kA) * (1 - clamp(tasse / 0.05, 0, 1)) : 0; // (26/12 : en marchant, sans la balle, il se tient droit sur ses jambes ; jambes.js, MARCHEUR)
     if (etat.kB > 0.01) relever(etat.kB);
     const Cg = posture(e, W);
     if (Cg) {
