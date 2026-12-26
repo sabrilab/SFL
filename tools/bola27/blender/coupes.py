@@ -260,8 +260,8 @@ def locks(t, n=0, graine=13):
 def frange(t, n=5200, graine=31):
     """La frange qui tombe sur le front, un peu de côté : de longues mèches qui partent de l'épi, chacune en pointe ; les côtés courts mais pleins."""
     f = lambda x, y, z: (.0072 + .0056 * lisse(y, .150, .188) + .0016 * lisse(z, .04, .08)) * lisse(y - ligne(x, z), 0, .0042) * lisse(y, .112, .142)
-    vent = lambda a, w: .42 * lisse(w, .10, .5) * (1 - .6 * lisse(w, .8, 1.3))
-    return sculpter('frange', t, f, vent, .20, lambda a, w: .0038 * lisse(w, .06, .35), n, graine, epi=(.006, .200, -.040), pointes=lambda x, y, z: .004 + .024 * lisse(z, .020, .056) * lisse(-np.abs(x), -.070, -.050))
+    vent = lambda a, w: .80 * lisse(w, .10, .6) * (1 - .4 * lisse(w, .9, 1.4))
+    return sculpter('frange', t, f, vent, .27, lambda a, w: .0046 * lisse(w, .06, .35), n, graine, epi=(.006, .200, -.040), pointes=lambda x, y, z: .004 + .012 * lisse(z, .020, .056) * lisse(-np.abs(x), -.070, -.050))  # (26/12, le jury : une frange en dents de scie) des mèches plus larges, couchées de côté, aux pointes courtes
 def plaque(t, n=4600, graine=33):
     """Plaqués en arrière : une nappe près du crâne, peignée de sillons serrés."""
     f = lambda x, y, z: (.0050 + .0024 * lisse(y, .165, .195)) * lisse(y - ligne(x, z), 0, .0065) * lisse(y, .102, .128)
