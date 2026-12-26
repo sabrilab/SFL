@@ -531,7 +531,8 @@ export function creerPiedsFigure(versMonde3) {
     } else Z.prec.t = 0;
     // le contact, présent ou qui vient : la jambe sait qu'elle va au ballon
     const N = S && !S.sol ? S : null;
-    if (N && (Z.mode === 'balle' || (Z.mode === 'air' && N.t0 - t < 0.14))) {
+    // (26/12 : une semelle passe par-dessus la balle, elle s'y prend plus tôt ; à l'entrée d'une roulette, le pied qui arrivait bas la traversait)
+    if (N && (Z.mode === 'balle' || (Z.mode === 'air' && N.t0 - t < (N.T.surface === 'semelle' ? 0.2 : 0.14)))) {
       const c = C[i]; c.pied = i; c.manque = Z.mode === 'air' ? Z.manque : 0; c.tau = Z.mode === 'balle' ? 0 : N.t0 - t; c.surface = N.T.surface; c.d.set(Z.dx, 0, Z.dz); c.b.copy(b);
       Z.contact = c; P.veutTouche = true;
     }
