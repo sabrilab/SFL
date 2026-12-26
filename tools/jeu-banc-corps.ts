@@ -6,7 +6,7 @@
 //   · les os à jour : la pose finie, plus aucune matrice en retard. Les ombres, les marques et le ballon lisent ces matrices ; en
 //     retard, l'ombre d'un pied tombait à 13 cm du pied, et le joueur avait l'air de flotter ;
 //   · debout, au repos : les deux talons au sol (l'accueil, les arrêts de jeu) ;
-//   · marcher : la jambe qui porte presque tendue, celle qui s'en va se plie sans claquer ;
+//   · marcher : la jambe qui porte presque tendue, celle qui s'en va se plie sans claquer ; courir : la jambe qui pousse ne claque pas droite ;
 //   · les corps qui se touchent, dans des matchs : treize capsules par joueur, combien d'images où l'un entre dans l'autre ;
 //   · un joueur couché sur le chemin : celui qui marche en fait le tour, celui qui court passe par-dessus ;
 //   · l'accolade du but : les mains du buteur sur le dos du partenaire, pas dans le vide ;
@@ -159,6 +159,26 @@ const V = { images: 0, clins: 0, ferme: new Map<Any, boolean>(), yeux: [] as num
   const med = (L: number[]) => [...L].sort((a, b) => a - b)[L.length >> 1] ?? 99;
   verifier('Marcher', appui.length > 100 && med(appui) <= 20 && departsPied >= 20 && coups <= 1 && med(bassin) >= 0.925,
     `à 1, 1,4 et 1,8 m/s : le genou qui porte plié de ${med(appui).toFixed(0)}° (20 au plus ; 29 avant), le bassin à ${cm(med(bassin))} cm (92,5 au moins) ; ${coups} pied sur ${departsPied} s'en va d'un genou qui se retend de plus de 6° (1 au plus), pire ${pireCoup.toFixed(0)}°`);
+}
+
+// ── courir : la jambe qui pousse ne claque pas ──
+{
+  const plis: number[] = []; let pire = 0;
+  for (const v of [2.6, 3.6, 5, 7]) {
+    const m = creerMonde({ graine: 5, humains: [true, false], presents: [0, 4, 5, 6] }); m.controleFixe = [4, null]; demarrer(m, { intro: false }); m.phase = 'jeu';
+    const j = m.joueurs[4]; j.p.x = -4; j.p.z = 13; j.cap = Math.PI; j.v.x = j.v.z = 0; const G: number[][] = [[], []], air: boolean[][] = [[], []];
+    filmer(m, 8, [4], ({ k, persos, anims }) => {
+      if (j.p.z < -13) return false; if (k < 75) return;
+      ['left', 'right'].forEach((c, i) => { G[i].push(genouDe(persos[4], c)); air[i].push(!anims[4].jambes.pieds[i].sol); });
+    }, { entrees: () => [{ dx: 0, dz: -1, allure: Math.min(1, v / 5), sprint: Math.max(0, (v - 5) / 2.8) }, null], apres: () => { const b = m.balle; b.p.x = 7; b.p.z = -14; b.v.x = b.v.y = b.v.z = 0; b.possesseur = b.garde = null; m.phase = 'jeu'; m.arret = m.hors = null; } });
+    // (le genou le plus tendu, de deux images avant que le pied ne quitte l'herbe à deux après ; de combien il bouge d'une image à l'autre)
+    for (let i = 0; i < 2; i++) for (let k = 3; k < G[i].length - 3; k++) if (air[i][k] && !air[i][k - 1]) {
+      const L = G[i].slice(k - 3, k + 3); plis.push(Math.min(...L.slice(1))); for (let q = 1; q < L.length; q++) pire = Math.max(pire, Math.abs(L[q] - L[q - 1]));
+    }
+  }
+  plis.sort((a, b) => a - b); const bas = plis[Math.floor(0.05 * plis.length)] ?? 0, med = plis[plis.length >> 1] ?? 0;
+  verifier('Courir', plis.length >= 30 && med >= 18 && bas >= 11 && pire <= 22,
+    `${plis.length} poussées de 2,6 à 7 m/s : le genou garde ${med.toFixed(0)}° quand le pied s'en va (18 au moins ; 5 avant : la jambe claquait droite), ${bas.toFixed(0)}° dans le pire cas sur vingt (11 au moins) ; ${pire.toFixed(0)}° au plus d'une image à l'autre (22 au plus ; 29 avant)`);
 }
 
 // ── un joueur couché sur le chemin ──
