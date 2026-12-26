@@ -262,9 +262,9 @@ function moulage(M) {
   const prof = Math.tanh(0.8 * z.pontL + 0.5 * z.nezY - 0.6 * z.nezL), pom = Math.tanh(0.9 * (z.lNez - z.lBouche)), sour = Math.tanh(0.8 * z.front - 0.4 * z.lNez);
   // (26/12, jury 62 : « le même homme 42 fois ») les grands volumes seuls : largeur du bas, longueur, joues, crâne. Ils se poussent sans caricature, pas les traits fins
   const gros = (p, part) => {
-    { const Y = p[1], Z = p[2], X = Math.abs(p[0]), f = part * lisse(Z, -0.030, 0.020), bas = lisse(0.066 - Y, 0, 0.050) * lisse(Y, -0.085, -0.040), jou = Math.exp(-(((Y - 0.034) / 0.026) ** 2)) * lisse(X, 0.026, 0.050);
-      p[0] *= 1 + f * (bas * (tM > 0 ? 0.062 : 0.085) * tM + 0.045 * tJ * jou);
-      p[1] -= (tL > 0 ? 0.062 : 0.090) * tL * Math.min(0.100, Math.max(0, 0.076 - Y)) * f * lisse(Y, -0.085, -0.040); }
+    { const Y = p[1], Z = p[2], X = Math.abs(p[0]), f = part * lisse(Z, -0.030, 0.020), J = tJ > 0 ? 0.012 * tJ : 0.050 * tJ, bas = lisse(0.066 - Y, 0, 0.050) * lisse(Y, -0.085, -0.040), jou = Math.exp(-(((Y - 0.034) / 0.026) ** 2)) * lisse(X, 0.026, 0.050);
+      p[0] *= 1 + f * (bas * (tM > 0 ? 0.022 : 0.085) * tM + J * jou); // (les écarts se creusent en s'affinant : élargi, le bas du visage gonflait)
+      p[1] -= (tL > 0 ? 0.062 : 0.070) * tL * Math.min(0.100, Math.max(0, 0.076 - Y)) * f * lisse(Y, -0.085, -0.040); }
     { // (26/12, jury 67 : « même nez, même crâne ») le nez entier, d'un bloc : large ou fin, long ou court
       const X = Math.abs(p[0]), Y = p[1], n = Math.exp(-((X / 0.028) ** 4)) * lisse(p[2], 0.066, 0.088);
       p[0] += p[0] * 0.085 * part * Math.tanh(0.8 * z.nezL) * n * Math.exp(-(((Y - 0.056) / 0.020) ** 2)); p[1] += 0.0022 * part * Math.tanh(0.8 * z.nezY) * n * Math.exp(-(((Y - 0.050) / 0.014) ** 2)); }
