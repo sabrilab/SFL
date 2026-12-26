@@ -298,6 +298,8 @@ function tailler(p) {
   // (jury 29) le bout du nez : une boule qui descend sous les ailes, plus une tablette coupée net
   { const bt = Math.exp(-((X / 0.0100) ** 2) - ((Y - 0.0555) / 0.0095) ** 2) * lisse(Z, 0.084, 0.098); p[1] -= 0.0036 * bt; p[2] += 0.0010 * bt; }
   const plein = b(0.050, 0.0270, 0.018, 0.0200) * lisse(Z, -0.010, 0.030); // (26/12, le jury : « des joues creuses ») le bas de la joue se remplit, de la pommette à la mâchoire
+  // (26/12, jury 46, les trois juges) un menton plus large et posé en avant, une lèvre du bas pleine avec son pli dessous
+  { const f = lisse(Z, 0.040, 0.066), mt = Math.exp(-(((Y + 0.0260) / 0.0150) ** 2)) * f, lb = Math.exp(-((X / 0.0230) ** 4) - ((Y - 0.0165) / 0.0062) ** 2) * f, pl = Math.exp(-((X / 0.0200) ** 4) - ((Y - 0.0030) / 0.0055) ** 2) * f; p[0] += s * Math.min(X, 0.024) * 0.105 * mt; p[2] += 0.0012 * mt * (1 - lisse(X, 0.014, 0.030)) + 0.0017 * lb - 0.0013 * pl; p[1] -= 0.0012 * lb; }
   p[1] += 0.0125 * Math.exp(-(((Y + 0.010) / 0.032) ** 2)) * (1 - lisse(Z, 0.012, 0.062)) * lisse(X, 0.016, 0.046) * lisse(Z, -0.046, 0.002);
   p[0] += s * (0.0044 * os - 0.0020 * creux + 0.0022 * angle - 0.0130 * bosse) + p[0] * (0.05 * bouche - 0.050 * large + (0.240 * lisse(-0.052 - Y, 0, 0.040) - 0.070) * cou) + s * (0.0008 * plein + 0.0012 * b(0.052, 0.0440, 0.018, 0.0150) * av)
     // (26/12, vu en terre) le visage est le plus large aux pommettes, plus à la mâchoire : l'arcade de la joue file vers l'oreille, le crâne ne se pince plus au-dessus des tempes
