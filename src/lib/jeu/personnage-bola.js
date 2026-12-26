@@ -261,7 +261,7 @@ function moulage(M) {
     { const h = Math.max(0, Y - 0.128); p[1] += 0.19 * haut * h; p[0] *= 1 + 0.074 * rond * lisse(Y, 0.122, 0.160); }
     { const a = Math.exp(-(((X - 0.030) / 0.022) ** 2) - ((Y - 0.1190) / 0.0085) ** 2) * lisse(Z, 0.045, 0.070); p[2] += 0.0018 * arcade * a; }
     p[0] += p[0] * (z.boucheL > 0 ? 0.052 : 0.018) * z.boucheL * Math.exp(-((X / 0.036) ** 4)) * c(0.0235, 0.0150) * lisse(Z, 0.055, 0.078); // (la bouche, large ou petite)
-    { const l = Math.exp(-((X / 0.036) ** 4) - ((Y - 0.0245) / 0.0190) ** 4) * lisse(Z, 0.060, 0.080), e = Math.max(0, z.lvr); p[1] -= Math.min(0.56, 0.06 + 0.28 * e) * (Y - 0.0238) * l; p[2] -= (0.0016 + 0.0021 * Math.min(2, e)) * l; } // (jury 41, deux juges : « la bouche avance en museau »)
+    { const l = Math.exp(-((X / 0.036) ** 4) - ((Y - 0.0245) / 0.0190) ** 4) * lisse(Z, 0.060, 0.080), e = Math.max(0, z.lvr); p[1] -= (Y > 0.0238 ? Math.min(0.70, 0.06 + 0.37 * e) : Math.min(0.56, 0.06 + 0.28 * e)) * (Y - 0.0238) * l; p[2] -= (0.0016 + 0.0021 * Math.min(2, e)) * l; } // (jury 41, deux juges : « la bouche avance en museau »)
     { const m = Math.exp(-((X / 0.030) ** 4) - ((Y - 0.0365) / 0.0070) ** 2) * lisse(Z, 0.066, 0.086); p[2] -= 0.0012 * m; } // (sous le nez, la lèvre se creuse) // (des lèvres très épaisses sur la photo : pleines, plus en moue)
     { // (26/12, jury 42, les trois juges : « un nez coupé à plat ») le dessous du nez : la pointe descend en rond, chaque aile remonte et s'arrondit, la base rentre
       const f = lisse(Z, 0.066, 0.084), lg = 0.0100 + 0.0016 * Math.max(0, z.nezL), pt = Math.exp(-((X / lg) ** 2) - ((Y - 0.0540) / 0.0110) ** 2) * f, al = Math.exp(-(((X - 1.75 * lg) / 0.0070) ** 2) - ((Y - 0.0520) / 0.0095) ** 2) * f;
