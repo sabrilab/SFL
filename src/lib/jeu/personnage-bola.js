@@ -287,9 +287,9 @@ function traitsPoses(A, globe = false, nu = false) {
   const mesure = A.photo ? moule(A.photo.forme, globe) : A.portrait ? mesures(A.portrait, globe) : null, V = VISAGES[A.forme] ?? VISAGES.ovale, mach = V.mach * (1 + 0.085 * A.machoire), ment = V.menton * (1 + 0.13 * A.menton), joues = V.joues * 0.5 + 0.7 * A.joues;
   return (p) => {
     const B = A.photo ?? A.poilPhoto; // (la barbe lue sur la photo, même quand la forme vient de la sculpture)
-    const touffe = B && !globe && !nu && !B.autreBarbe ? (EPAIS[A.barbe] ?? 0) * (B.longue ? 1.9 : 1) : 0; // la barbe : la mâchoire et le menton s'épaississent, la peinture suit
+    const touffe = B && !globe && !nu && !B.autreBarbe ? (EPAIS[A.barbe] ?? 0) * (B.longue ? 1.9 : 1) * (B.volume ?? 1) : 0; // la barbe : la mâchoire et le menton s'épaississent, la peinture suit
     if (touffe) { const X = Math.abs(p[0]), t = touffe * lisse(0.046 - p[1], 0, 0.030) * (0.30 * lisse(p[2], 0.0, 0.030) + 0.70 * lisse(p[2], 0.035, 0.080)) * lisse(p[1], -0.055, -0.020) * (1 - Math.exp(-((X / 0.024) ** 2 + ((p[1] - 0.0235) / 0.013) ** 2)));
-      const nx = p[0] * 1.1, nz = p[2] - 0.035, ny = (p[1] - 0.020) * 0.9, L = Math.hypot(nx, ny, nz) || 1; p[0] += (t * nx) / L; p[1] += (t * ny) / L; p[2] += (t * nz) / L; const tombe = B.longue ? 1 : A.barbe === 'pleine' ? 0.42 : 0; if (tombe) { const b = lisse(0.012 - p[1], 0, 0.030) * (B.longue ? lisse(p[2], 0.030, 0.075) : lisse(p[2], 0.006, 0.056)) * lisse(p[1], -0.075, -0.040); p[1] -= 0.026 * b * tombe; if (!B.longue) p[0] *= 1 + 0.07 * b; p[2] += 0.006 * b * tombe; } }
+      const nx = p[0] * 1.1, nz = p[2] - 0.035, ny = (p[1] - 0.020) * 0.9, L = Math.hypot(nx, ny, nz) || 1; p[0] += (t * nx) / L; p[1] += (t * ny) / L; p[2] += (t * nz) / L; const tombe = B.longue ? 1 : A.barbe === 'pleine' ? 0.42 * (B.volume ?? 1) ** 2 : 0; if (tombe) { const b = lisse(0.012 - p[1], 0, 0.030) * (B.longue ? lisse(p[2], 0.030, 0.075) : lisse(p[2], 0.006, 0.056)) * lisse(p[1], -0.075, -0.040); p[1] -= 0.026 * b * tombe; if (!B.longue) p[0] *= 1 + 0.07 * b; p[2] += 0.006 * b * tombe; } }
     if (A.photo && !globe) { // au repos, l'air vivant de ses images : les coins de la bouche à peine relevés, l'œil un peu plus ouvert
       const X = Math.abs(p[0]), av = lisse(p[2], 0.050, 0.075), coin = Math.exp(-(((X - 0.0290) / 0.0125) ** 2 + ((p[1] - 0.0255) / 0.0115) ** 2)) * av, o = Math.exp(-(((X - 0.0338) / 0.020) ** 2 + ((p[1] - 0.0985) / 0.012) ** 2)) * av;
       sculpter(p, nez); { const k = lisse(-0.014 - p[1], 0, 0.034) * lisse(p[1], -0.120, -0.070) * lisse(0.030 - p[2], -0.03, 0.02); p[0] *= 1 - 0.02 * k; } // le cou plus fin que la mâchoire
@@ -419,7 +419,7 @@ function joueTendue(g, t) {
   };
 }
 export function teteBola(base, A) {
-  return memoire('t' + JSON.stringify([A.forme, A.joues, A.machoire, A.menton, A.nez, A.sourcils, A.levres, A.bouche, A.regard, A.oreilles, A.cheveux, A.barbe, A.lunettes, A.photo?.forme, A.portrait, A.photo?.haut, A.photo?.longue, A.photo?.sourcils]), 60, () => {
+  return memoire('t' + JSON.stringify([A.forme, A.joues, A.machoire, A.menton, A.nez, A.sourcils, A.levres, A.bouche, A.regard, A.oreilles, A.cheveux, A.barbe, A.lunettes, A.photo?.forme, A.portrait, A.photo?.haut, A.photo?.longue, A.photo?.volume, A.photo?.sourcils]), 60, () => {
     const pose = traits(A), tendue = joueTendue(base.tete, pose), t = (p) => { pose(p); tendue(p); }, dans = (f) => (p) => { p[0] /= ECHELLE; p[1] = (p[1] - HAUT) / ECHELLE; p[2] = (p[2] - AVANT) / ECHELLE; f(p); p[0] *= ECHELLE; p[1] = p[1] * ECHELLE + HAUT; p[2] = p[2] * ECHELLE + AVANT; };
     const poser = (g, f = t) => repos(g, deformer(g, dans(f))), souder = (L) => (L.length > 1 ? mergeGeometries(L) : L[0]);
     // (24/12, à côté de ses images) les sourcils : épais, taillés, bas près du nez, cassés aux deux tiers, la queue fine. La bande du kit est redessinée, colonne par colonne.
