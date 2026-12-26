@@ -395,9 +395,13 @@ function plans(p, barbe = 0) {
   if (barbe < 1) { // (26/12, jury 99, les trois juges : « un menton long et mou ») sans barbe pleine, le menton remonte et s'élargit : le bas du visage se ferme par un plan court
     const k = (1 - barbe) * lisse(Z, 0.004, 0.046), o = k * lisse(0.010 - Y, 0, 0.040); p[1] += 0.0062 * o; p[0] += s * 0.0030 * o * lisse(X, 0.006, 0.022) * (1 - lisse(X, 0.040, 0.058)); }
   { // (jury 127, les trois juges : « pas d'angle de mâchoire ») l'angle sous l'oreille : le bord sort d'un trait, le dessous rentre
-    const g = lisse(Z, -0.034, -0.012) * (1 - lisse(Z, 0.016, 0.050)) * lisse(X, 0.030, 0.046) * (1 - 0.5 * barbe); p[0] += s * g * (0.0012 * c(0.0120, 0.0170) - 0.0024 * c(-0.0130, 0.0120)); }
+    const g = lisse(Z, -0.034, -0.012) * (1 - lisse(Z, 0.016, 0.050)) * lisse(X, 0.030, 0.046) * (1 - 0.5 * barbe); p[0] += s * g * (0.0002 * c(0.0120, 0.0170) - 0.0024 * c(-0.0130, 0.0120)); }
   { // (jury 128, les trois juges : « un masque lisse et gonflé ») à hauteur de bouche, la joue rentre : la pommette et la mâchoire se détachent
-    const g = lisse(Z, -0.010, 0.030) * lisse(X, 0.028, 0.044) * (1 - 0.7 * barbe); p[0] -= s * 0.0014 * g * c(0.0350, 0.0160); }
+    const g = lisse(Z, -0.010, 0.030) * lisse(X, 0.028, 0.044) * (1 - 0.7 * barbe); p[0] += s * 0.0010 * g * c(0.0350, 0.0150); }
+  { // (jury 129, les trois juges : « de l'œil à la mâchoire, une seule surface bombée ») l'os de la joue sort en biais, le creux descend de l'oreille vers le coin de la bouche, l'arête de la mâchoire le ferme
+    const o = lisse(Z, -0.022, 0.022) * lisse(X, 0.026, 0.040), v = 1 - 0.75 * barbe, l = 0.0705 + 0.20 * (X - 0.048), os = Math.exp(-(((Y - l) / 0.0095) ** 2)) * o, cr = Math.exp(-(((Y - l + 0.0300) / 0.0125) ** 2)) * o * v, ar = Math.exp(-(((Y - 0.0060 + 0.0180 * lisse(Z, 0.010, 0.060)) / 0.0100) ** 2)) * o * v * lisse(X, 0.032, 0.044);
+    p[0] += s * (0.0010 * os - 0.0034 * cr * (1 - lisse(X, 0.044, 0.056))); p[2] += 0.0034 * os * (1 - lisse(X, 0.058, 0.070)) - 0.0048 * cr * (1 - lisse(X, 0.060, 0.074)) + 0.0014 * ar;
+    p[2] += 0.0016 * Math.exp(-((X / 0.0195) ** 4)) * c(0.0180, 0.0050) * lisse(Z, 0.060, 0.078); } // la lèvre du bas, plus pleine
 }
 function traitsPhoto(A, globe = false) {
   const f = traitsPoses(A, globe); if (A.photo && globe) return (p) => { agrandir(p, true, ouvert(A.portrait)); f(p); }; if (!A.photo) return f; const juste = justesse(A.photo.forme, traitsPoses(A, false, true)), oeil = fendre(A.portrait);
