@@ -240,7 +240,7 @@ function traits(A, globe = false) {
  * comparées à celles de la ligue : on garde ce qui le distingue des autres. Des formes douces et symétriques ; l'œil ne bouge pas.
  */
 const LIGUE = { nezY: [0.3, 53], nezL: [0, 32], pontL: [1, 16], boucheL: [0, 33], mentonY: [0, 71], lMenton: [-1, 51], lBouche: [18, 53], lNez: [43, 58], front: [-12, 78] };
-const ORL = 0.30; // (26/12, à côté de ses images) les oreilles : de face, chacune fait le cinquième du visage ; les nôtres, moitié moins
+const ORL = 0.10; // (26/12, à côté de ses images) les oreilles : de face, chacune fait le cinquième du visage ; les nôtres, moitié moins
 function moulage(M) {
   if (!M) return null; const z = Object.fromEntries(Object.entries(LIGUE).map(([k, [m, e]]) => { const v = ((M[MESURES.indexOf(k)] ?? 0) - m) / e; return [k, 1.7 * Math.tanh(v / 1.35)]; }));
   const haut = 0.75 * Math.tanh(0.6 * z.front - 0.5 * z.mentonY + 0.3 * z.nezY), rond = 0.8 * Math.tanh(0.6 * z.lNez + 0.4 * z.lMenton - 0.4 * z.front), arcade = Math.tanh(0.5 * z.pontL - 0.5 * z.nezY + 0.4 * z.lBouche); // (le crâne de chacun : haut ou bas, large ou étroit ; l'arcade plus ou moins marquée)
@@ -284,7 +284,7 @@ function tailler(p) {
   { const bt = Math.exp(-((X / 0.0100) ** 2) - ((Y - 0.0555) / 0.0095) ** 2) * lisse(Z, 0.084, 0.098); p[1] -= 0.0036 * bt; p[2] += 0.0010 * bt; }
   const plein = b(0.050, 0.0270, 0.018, 0.0200) * lisse(Z, -0.010, 0.030); // (26/12, le jury : « des joues creuses ») le bas de la joue se remplit, de la pommette à la mâchoire
   p[1] += 0.0125 * Math.exp(-(((Y + 0.010) / 0.032) ** 2)) * (1 - lisse(Z, 0.012, 0.062)) * lisse(X, 0.016, 0.046) * lisse(Z, -0.046, 0.002);
-  p[0] += s * (0.0034 * os - 0.0004 * creux + 0.0016 * angle - 0.0130 * bosse) + p[0] * (0.05 * bouche - 0.050 * large + (0.140 * lisse(-0.058 - Y, 0, 0.040) - 0.075) * cou) + s * (0.0008 * plein + 0.0012 * b(0.052, 0.0440, 0.018, 0.0150) * av)
+  p[0] += s * (0.0034 * os - 0.0004 * creux + 0.0016 * angle - 0.0130 * bosse) + p[0] * (0.05 * bouche - 0.050 * large + (0.240 * lisse(-0.052 - Y, 0, 0.040) - 0.070) * cou) + s * (0.0008 * plein + 0.0012 * b(0.052, 0.0440, 0.018, 0.0150) * av)
     // (26/12, vu en terre) le visage est le plus large aux pommettes, plus à la mâchoire : l'arcade de la joue file vers l'oreille, le crâne ne se pince plus au-dessus des tempes
     - s * 0.0022 * Math.exp(-(((Y - 0.0430 - 0.35 * (0.030 - Z)) / 0.0120) ** 2)) * lisse(X, 0.042, 0.058) * lisse(Z, -0.012, 0.012) * (1 - lisse(Z, 0.044, 0.064)) + s * 0.0038 * Math.exp(-(((Y - 0.0740 - 0.10 * (0.040 - Z)) / 0.0215) ** 2)) * lisse(X, 0.040, 0.058) * lisse(Z, -0.022, 0.006) * (1 - lisse(Z, 0.050, 0.072)) + p[0] * 0.042 * lisse(Y, 0.128, 0.168); p[2] += -0.18 * lisse(0.044 - Y, 0, 0.080) * (1 - lisse(-0.080 - Y, 0, 0.055)) * Math.min(0, Z + 0.004) + 0.0052 * os - 0.0010 * creux + 0.0010 * plein + 0.0042 * menton;
   // (26/12, jury 30, les trois juges, vu en terre : « la joue et la mâchoire, une paroi lisse ») de trois quarts, trois plans : l'os de la joue file vers l'oreille,
@@ -487,7 +487,7 @@ function tomber(p) {
   const X = Math.abs(p[0]), y = p[1], k = lisse(1.27 - y, 0, 0.16) * (1 - lisse(X, 0.19, 0.24)), creux = Math.exp(-(((y - 1.075) / 0.095) ** 2));
   p[0] *= 1 + k * (0.066 + 0.165 * creux) + 0.060 * lisse(1.10 - y, 0, 0.13) * (1 - lisse(X, 0.19, 0.24)); /* (le jury : le bas du maillot s'ouvre) */ p[2] = -0.02 + (p[2] + 0.02) * (1 + k * (0.055 + (p[2] > -0.02 ? 0.13 : 0.17) * creux));
   // (24/12, passe 12) la manche suit le bras : l'ourlet se resserre autour de lui, au lieu de s'évaser
-  if (y > 1.2) { const m = 0.23 * lisse(X, 0.215, 0.285) - 0.06 * lisse(X, 0.300, 0.330), dehors = 0.33 * lisse(X, 0.185, 0.265) - 0.23 * lisse(X, 0.285, 0.330); p[1] = 1.417 + (y - 1.417) * (1 - (y < 1.417 ? m * 0.85 : dehors)); // (26/12, le jury : la manche faisait ballon) le dehors du bras aussi se resserre
+  if (y > 1.2) { const m = 0.27 * lisse(X, 0.215, 0.275) - 0.10 * lisse(X, 0.290, 0.330), dehors = 0.39 * lisse(X, 0.190, 0.262) - 0.29 * lisse(X, 0.280, 0.332); p[1] = 1.417 + (y - 1.417) * (1 - (y < 1.417 ? m * 0.85 : dehors)); // (26/12, le jury : la manche faisait ballon) le dehors du bras aussi se resserre
     p[2] = -0.037 + (p[2] + 0.037) * ((p[2] > -0.037 ? 1 - 0.8 * m : 1 + 0.15 * m) - 0.09 * lisse(X, 0.175, 0.235) * (1 - lisse(X, 0.27, 0.33))); } // (derrière, le triceps garde sa place)
 }
 /** (24/12, passe 12) Le short : chaque jambe se resserre un peu vers l'ourlet, autour de la cuisse. */
