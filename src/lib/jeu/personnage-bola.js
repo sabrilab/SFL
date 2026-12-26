@@ -353,7 +353,7 @@ function plans(p, barbe = 0) {
   { // (26/12, jury 85 : « un nez vu par en dessous ») l’arrière des ailes remonte, la pointe reste : de face, les narines se devinent
     const g = Math.exp(-((X / 0.021) ** 4)) * lisse(Y, 0.036, 0.043) * (1 - lisse(Y, 0.060, 0.080)); p[1] += g * (0.0036 - 0.0042 * lisse(Z, 0.078, 0.102)); }
   { // (26/12, jury 88, les trois juges : « une arête qui se perd », « une joue plate jusqu'à l'oreille ») l'arête du nez : un plan étroit devant, deux côtés qui tournent ; l'os de la joue sort, et le plan casse dessous
-    const o = lisse(Z, 0.062, 0.080) * lisse(Y, 0.058, 0.070) * (1 - lisse(Y, 0.092, 0.106)); p[2] += 0.0022 * o * Math.exp(-((X / 0.0075) ** 4)); p[2] -= 0.0024 * o * Math.exp(-(((X - 0.0150) / 0.0050) ** 2));
+    const o = lisse(Z, 0.062, 0.080) * lisse(Y, 0.058, 0.070) * (1 - lisse(Y, 0.092, 0.106)); p[2] += 0.0022 * o * Math.exp(-((X / 0.0075) ** 4)); p[2] -= 0.0036 * o * Math.exp(-(((X - 0.0150) / 0.0050) ** 2));
     const q = Math.exp(-(((Y - 0.0660 - 0.22 * (X - 0.046)) / 0.0085) ** 2)) * lisse(X, 0.032, 0.046) * (1 - lisse(X, 0.062, 0.074)) * lisse(Z, 0.0, 0.026); p[2] += 0.0026 * q; p[0] += s * 0.0018 * q; }
   { const o = c(0.0705, 0.0125) * lisse(X, 0.030, 0.048) * f; p[0] += s * 0.0030 * o; p[2] += 0.0058 * o * (1 - lisse(X, 0.060, 0.072)); }
   { const o = c(0.0340, 0.0165) * lisse(X, 0.032, 0.050) * f * (1 - lisse(X, 0.066, 0.076)); p[0] -= s * 0.0004 * o; p[2] -= 0.0034 * o; }
@@ -378,6 +378,8 @@ function plans(p, barbe = 0) {
     p[2] += o * (0.0012 * Math.exp(-((X / 0.0070) ** 4)) - 0.0015 * Math.exp(-(((X - 0.0112) / 0.0034) ** 2)) + 0.0006 * Math.exp(-(((X - 0.0170) / 0.0030) ** 2))); }
   { // (jury 90 : « la joue du fond se creuse en angle ») sous l'os, la joue descend en rond jusqu'à la mâchoire
     const g = lisse(Z, -0.010, 0.026) * lisse(X, 0.034, 0.050); p[0] += s * g * (0.0036 * c(0.0420, 0.0150) - 0.0014 * c(0.0700, 0.0080)); p[2] += 0.0026 * g * c(0.0420, 0.0150) * (1 - lisse(X, 0.062, 0.074)); }
+  if (barbe < 1) { // (26/12, jury 99, les trois juges : « un menton long et mou ») sans barbe pleine, le menton remonte et s'élargit : le bas du visage se ferme par un plan court
+    const k = (1 - barbe) * lisse(Z, 0.004, 0.046), o = k * lisse(0.010 - Y, 0, 0.040); p[1] += 0.0062 * o; p[0] += s * 0.0030 * o * lisse(X, 0.006, 0.022) * (1 - lisse(X, 0.040, 0.058)); }
 }
 function traitsPhoto(A, globe = false) {
   const f = traitsPoses(A, globe); if (A.photo && globe) return (p) => { agrandir(p, true, ouvert(A.portrait)); f(p); }; if (!A.photo) return f; const juste = justesse(A.photo.forme, traitsPoses(A, false, true)), oeil = fendre(A.portrait);
