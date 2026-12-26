@@ -206,7 +206,7 @@ function fendre(M) {
 }
 /** (24/12, à côté de ses images) Les cils : un trait fin posé sur la paupière, effilé aux deux coins. La bande du kit, épaisse, pendait sur l'œil et finissait en carré. */
 function affinerCils(p) {
-  const X = Math.abs(p[0]), d = X - 0.0378, h = 0.1025 - (d < 0 ? 0.0046 * (d / 0.0165) ** 2 : 0.0018 * (d / 0.009) ** 2), k = lisse(X, 0.0180, 0.0330) * (1 - 0.55 * lisse(X, 0.0430, 0.0492));
+  const X = Math.abs(p[0]), d = X - 0.0378, h = 0.1025 - (d < 0 ? 0.0046 * (d / 0.0165) ** 2 : 0.0018 * (d / 0.009) ** 2), k = lisse(X, 0.0180, 0.0330) * (1 - 0.95 * lisse(X, 0.0415, 0.0480)); if (X > 0.0465) p[0] = Math.sign(p[0]) * (0.0465 + 0.30 * (X - 0.0465)); // (jury 34 : « un trait noir effilé, effet maquillé ») plus de virgule au coin dehors
   p[1] = h + 0.0004 + (p[1] - h) * (0.14 + 0.82 * k); p[2] -= 0.0022 * (1 - lisse(X, 0.0185, 0.0270));
 }
 /** (24/12, mesuré sur ses images) De l'œil au menton : 0,79 fois la largeur du visage, le nôtre faisait 0,88. Le bas du visage se ramasse, le cou absorbe l'écart. */
@@ -244,7 +244,7 @@ function moulage(M) {
   if (!M) return null; const z = Object.fromEntries(Object.entries(LIGUE).map(([k, [m, e]]) => { const v = ((M[MESURES.indexOf(k)] ?? 0) - m) / e; return [k, 1.7 * Math.tanh(v / 1.35)]; }));
   const haut = 0.75 * Math.tanh(0.6 * z.front - 0.5 * z.mentonY + 0.3 * z.nezY), rond = 0.8 * Math.tanh(0.6 * z.lNez + 0.4 * z.lMenton - 0.4 * z.front), arcade = Math.tanh(0.5 * z.pontL - 0.5 * z.nezY + 0.4 * z.lBouche); // (le crâne de chacun : haut ou bas, large ou étroit ; l'arcade plus ou moins marquée)
   const doux = (v) => (v > 0 ? 0.42 * v : 1.12 * v), joue = doux(z.lNez), mach = doux(0.75 * z.lBouche + 0.55 * (z.lBouche - z.lNez)), // (un visage large l'est à peine plus : au-delà, les joues tombent et ça caricature)
-    ment = 0.6 * z.lMenton + 0.7 * (z.lMenton - z.lBouche), long = -z.mentonY;
+    ment = 0.6 * z.lMenton + 0.7 * (z.lMenton - z.lBouche), long = z.mentonY > 0 ? -z.mentonY : -0.40 * z.mentonY; // (26/12, jury 34, les trois juges : « nez trop long, mâchoire démesurée ») un visage long l'est à peine, un visage court garde tout son écart
   return (p) => {
     const s = p[0] < 0 ? -1 : 1, X = Math.abs(p[0]), Y = p[1], Z = p[2], av = lisse(Z, -0.045, 0.015), gorge = lisse(Y, -0.085, -0.040), c = (y, h) => Math.exp(-(((Y - y) / h) ** 2));
     const cote = lisse(X, 0.012, 0.050) * av, nez = Math.exp(-((X / 0.024) ** 4)) * lisse(Z, 0.074, 0.092);
@@ -256,7 +256,7 @@ function moulage(M) {
     // l'oreille // (le jury : des oreilles décollées et trop grandes)
     { const h = Math.max(0, Y - 0.128); p[1] += 0.19 * haut * h; p[0] *= 1 + 0.062 * rond * lisse(Y, 0.122, 0.160); }
     { const a = Math.exp(-(((X - 0.030) / 0.022) ** 2) - ((Y - 0.1190) / 0.0085) ** 2) * lisse(Z, 0.045, 0.070); p[2] += 0.0018 * arcade * a; }
-    p[1] += 0.0032 * z.nezY * nez * c(0.052, 0.013);
+    p[1] += 0.0032 * (z.nezY > 0 ? z.nezY : 0.35 * z.nezY) * nez * c(0.052, 0.013);
     p[1] -= 0.054 * long * Math.min(0.105, Math.max(0, 0.074 - Y)) * lisse(Z, -0.030, 0.030) * gorge;                              // du nez au menton : long ou court
     p[2] += 0.0016 * (ment + 0.5 * long) * c(-0.024, 0.016) * lisse(Z, 0.055, 0.085);
   };

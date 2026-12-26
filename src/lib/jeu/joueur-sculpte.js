@@ -271,7 +271,7 @@ float zPhoto = 1.0, pat = 1.0, poilP = 0.0; vec3 c = uPeau * part; { float levre
   c *= teint( vRepos, hR ) * mix( vec3( 1.0 ), vec3( 0.86, 0.78, 0.80 ), levre );
 #endif
   { vec2 q = vec2( abs( vRepos.x ), vRepos.y ); float dv = vRire * ( 1.0 - 0.75 * smoothstep( 2.2, 5.0, vViewPosition.z ) ) * smoothstep( 0.050, 0.066, vRepos.z ), pli = max( trait2( q, vec2( 0.0210, 0.0490 ), vec2( 0.0320, 0.0400 ), 0.0030 ), 0.85 * trait2( q, vec2( 0.0320, 0.0400 ), vec2( 0.0370, 0.0270 ), 0.0030 ) );
-    c *= 1.0 - dv * 0.46 * pli * vec3( 0.80, 1.0, 1.02 ); c *= 1.0 + dv * 0.10 * tache( q, vec2( 0.0400, 0.0440 ), vec2( 0.0090, 0.0100 ) ); hR -= dv * 0.00025 * pli; } // (24/12) le sourire creuse son pli, de la narine au coin de la bouche, et la joue monte à côté
+    c *= 1.0 - dv * 0.46 * pli * vec3( 0.80, 1.0, 1.02 ); c *= 1.0 + dv * 0.20 * tache( q, vec2( 0.0430, 0.0560 ), vec2( 0.0120, 0.0100 ) ); hR -= dv * 0.00025 * pli; } // (24/12) le sourire creuse son pli, de la narine au coin de la bouche, et la joue monte à côté
 } float s = grain( vRepos * vec3( 1500.0, 700.0, 1500.0 ) ), rase = rasC( vRepos, uRase.y ) * uRase.x, zone = zoneB( vRepos ), zb; { // la patte touche l'oreille et rejoint les cheveux
   float Y = vRepos.y, zv = mix( 0.054, 0.0375, smoothstep( 0.010, 0.080, Y ) ) + 0.10 * ( 0.09 - Y ) * step( 0.09, Y ), zr = mix( 0.026, 0.0150, smoothstep( 0.010, 0.075, Y ) );
   float cote = smoothstep( zr - 0.003, zr + 0.004, vRepos.z ) * smoothstep( zv + 0.0050, zv - 0.0120, vRepos.z ) * smoothstep( 0.130, 0.120, Y ) * smoothstep( -0.016, -0.006, Y - 0.35 * max( 0.030 - vRepos.z, 0.0 ) ) * step( 0.040, abs( vRepos.x ) ) * smoothstep( 0.0765, 0.0735, abs( vRepos.x ) );
@@ -291,7 +291,7 @@ float jointure = 0.0, sansLisere = 0.0, levreH = 0.0; { // (passe 13) là où le
   float flanc = smoothstep( 0.034, 0.050, abs( vRepos.x ) ) * smoothstep( - 0.010, 0.012, vRepos.z ) * smoothstep( 0.072, 0.052, vRepos.z ), yc = vRepos.y - 0.0350 - 0.24 * ( 0.055 - vRepos.z ), yo = vRepos.y - 0.0720 - 0.10 * ( 0.045 - vRepos.z ), nu = 1.0 - clamp( poilP, 0.0, 1.0 );
   c *= 1.0 - nu * flanc * ( vec3( 0.12, 0.14, 0.14 ) * exp( - yc * yc / 0.000190 ) - vec3( 0.07, 0.065, 0.06 ) * exp( - yo * yo / 0.000090 ) ); }
 { // (24/12, à côté de ses images) le trait des cils, d'un coin à l'autre et plus épais dehors ; le pli de la paupière ; le bord du bas sans liseré rose
-  float X = abs( vRepos.x ), d = X - 0.0378, h = 0.1025 - ( d < 0.0 ? 0.0046 * pow( d / 0.0165, 2.0 ) : 0.0018 * pow( d / 0.009, 2.0 ) ), e = X - 0.0345, b = 0.0918 + 0.0028 * ( e < 0.0 ? pow( - e / 0.0115, 2.0 ) : pow( e / 0.0095, 2.4 ) ), dans = smoothstep( 0.0185, 0.0225, X ) * smoothstep( 0.0520, 0.0485, X ) * smoothstep( 0.055, 0.068, vRepos.z ), fi = fwidth( vRepos.y ) * 0.7 + 0.0002, ep = mix( 0.0014, 0.0027, smoothstep( 0.022, 0.044, X ) );
+  float X = abs( vRepos.x ), d = X - 0.0378, h = 0.1025 - ( d < 0.0 ? 0.0046 * pow( d / 0.0165, 2.0 ) : 0.0018 * pow( d / 0.009, 2.0 ) ), e = X - 0.0345, b = 0.0918 + 0.0028 * ( e < 0.0 ? pow( - e / 0.0115, 2.0 ) : pow( e / 0.0095, 2.4 ) ), dans = smoothstep( 0.0185, 0.0225, X ) * smoothstep( 0.0500, 0.0455, X ) * smoothstep( 0.055, 0.068, vRepos.z ), fi = fwidth( vRepos.y ) * 0.7 + 0.0002, ep = mix( 0.0014, 0.0021, smoothstep( 0.022, 0.044, X ) );
   float trait = smoothstep( ep + fi, ep - fi, vRepos.y - h ) * smoothstep( - 0.0045, - 0.0030, vRepos.y - h ) * step( 0.5 * ( h + b ), vRepos.y ) * dans, rebord = smoothstep( 0.0030, 0.0004, b - vRepos.y ) * step( vRepos.y, 0.5 * ( h + b ) ) * dans, pliP = exp( - pow( ( vRepos.y - h - 0.0046 ) / 0.0008, 2.0 ) ) * dans;
   c = mix( c, vec3( 0.022, 0.012, 0.010 ), 0.94 * trait ); c *= 1.0 - vec3( 0.42, 0.55, 0.55 ) * rebord; c *= 1.0 - vec3( 0.30, 0.42, 0.44 ) * pliP * ( 1.0 - vLid ); }
 { // (24/12, à côté de ses images) la narine : une petite ombre ronde et douce, sans rebord éclairé dedans
@@ -416,7 +416,7 @@ function matiere(genre, code, U, { rugueux, tete = false, base = false, double =
     }
     if (genre === 'yeux') s.fragmentShader = s.fragmentShader.replace('#include <opaque_fragment>', '{ vec3 pl = vec3( 0.30, 0.59, 0.11 ); outgoingLight = mix( outgoingLight, diffuseColor.rgb * dot( outgoingLight, pl ) / max( dot( diffuseColor.rgb, pl ), 0.001 ), 0.85 ); float loin = smoothstep( 2.0, 5.0, vViewPosition.z ); outgoingLight = mix( outgoingLight, clamp( outgoingLight, diffuseColor.rgb * 0.85, diffuseColor.rgb * 1.25 ), 0.9 * loin ) * mix( vec3( 1.0 ), vec3( 0.60, 0.40, 0.25 ), loin * smoothstep( 0.40, 0.20, dot( diffuseColor.rgb, pl ) ) ); if ( vOeil < 0.5 ) outgoingLight = mix( outgoingLight, min( outgoingLight, diffuseColor.rgb * 1.2 ), smoothstep( 1.3, 2.7, vViewPosition.z ) ); } // (en match, les projecteurs délavaient l\'iris, et l\'image du stade le bleuissait)\n#include <opaque_fragment>');
   };
-  m.customProgramCacheKey = () => `bola-sculpte-v348:${genre}:${tete}:${base}:${visage ? 'v' : ''}${U.uVisage ? 'p' : ''}|${cle}`; return m;
+  m.customProgramCacheKey = () => `bola-sculpte-v349:${genre}:${tete}:${base}:${visage ? 'v' : ''}${U.uVisage ? 'p' : ''}|${cle}`; return m;
 }
 
 /** La distance au bord de l'encolure (m), positive sous le tissu : la même que dans les nuanceurs (LOGO, encolure). */
