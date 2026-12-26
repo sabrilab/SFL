@@ -342,6 +342,8 @@ function plans(p, barbe = 0) {
     const o = lisse(Z, 0.040, 0.062) * Math.exp(-(((Y - 0.1190) / 0.0110) ** 4)); p[1] += o * (0.0014 * lisse(X, 0.034, 0.050) - 0.0008 * (1 - lisse(X, 0.012, 0.030))); }
   { // (26/12, jury 73, les trois juges : « des lèvres en bec, des coins étirés ») la bouche rentre et s'enroule sur l'arrondi des dents ; ses coins se logent dans la joue
     const m = lisse(Z, 0.052, 0.080) * Math.exp(-((X / 0.036) ** 4 + ((Y - 0.0235) / 0.0160) ** 4)); p[2] -= m * (0.0060 + 0.0008 * Math.min(1, X / 0.026) ** 2); p[0] -= s * 0.0016 * m * lisse(X, 0.014, 0.026); }
+  { // (26/12, jury 82, les trois juges : « des lèvres en bec, posées sur la face ») vue sans couleur, la lèvre du bas faisait une marche au-dessus d'un creux : le creux se remplit, la lèvre rentre et descend en pente douce vers le menton
+    const o = lisse(Z, 0.048, 0.072); p[2] += o * (0.0031 * Math.exp(-((X / 0.042) ** 2)) * c(0.0065, 0.0095) - 0.0015 * Math.exp(-((X / 0.0245) ** 4)) * c(0.0185, 0.0060)); }
   { const o = c(0.0705, 0.0125) * lisse(X, 0.030, 0.048) * f; p[0] += s * 0.0030 * o; p[2] += 0.0058 * o * (1 - lisse(X, 0.060, 0.072)); }
   { const o = c(0.0340, 0.0165) * lisse(X, 0.032, 0.050) * f * (1 - lisse(X, 0.066, 0.076)); p[0] -= s * 0.0004 * o; p[2] -= 0.0034 * o; }
   { // (26/12, jury 76, les trois juges : « les joues pincées, puis le menton regonfle, en poire ») une ligne continue de la pommette au menton : la joue se remplit à hauteur de bouche, la boule sous l'angle rentre
