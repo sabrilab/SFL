@@ -254,15 +254,18 @@ function moulage(M) {
     const cote = lisse(X, 0.012, 0.050) * av, nez = Math.exp(-((X / 0.024) ** 4)) * lisse(Z, 0.074, 0.092);
     p[0] += s * cote * gorge * (0.0036 * joue * c(0.058, 0.026) + 0.0054 * mach * c(0.004, 0.028)) * (1 - lisse(Y, 0.084, 0.094));
     p[0] += s * Math.min(X, 0.022) * 0.20 * ment * c(-0.028, 0.017) * lisse(Z, 0.030, 0.062);                                  // le menton, carré ou pointu
-    p[0] += s * Math.min(X, 0.018) * 0.170 * z.nezL * nez * c(0.052, 0.012) + s * Math.min(X, 0.010) * 0.20 * z.pontL * nez * c(0.082, 0.016); // le nez : ses ailes, son arête
+    p[0] += s * Math.min(X, 0.018) * 0.170 * Math.min(1.5, z.nezL) * nez * c(0.052, 0.012) + s * Math.min(X, 0.010) * 0.20 * z.pontL * nez * c(0.082, 0.016); // le nez : ses ailes, son arête
     { const o = lisse(X, 0.0690, 0.0760) * (1 - lisse(Math.abs(Z + 0.004), 0.040, 0.052)) * lisse(Y, 0.040, 0.050) * (1 - lisse(Y, 0.122, 0.134)); p[0] += s * ORL * (1 - 0.75 * lisse(Y, 0.088, 0.112)) * Math.max(0, X - 0.0700) * o; p[2] += 0.0050 * lisse(X, 0.0600, 0.0700) * (1 - lisse(Math.abs(Z + 0.004), 0.030, 0.056)) * lisse(Y, 0.020, 0.044) * (1 - lisse(Y, 0.126, 0.150)); /* (jury 30 : « une grande joue vide, de l'œil à l'oreille ») l'oreille avance et se décolle */ p[1] += ((Y < 0.098 ? 0.20 : -0.10) + 0.05 * rond) * (Y - 0.098) * o; const lobe = lisse(X, 0.0660, 0.0720) * (1 - lisse(Math.abs(Z + 0.006), 0.026, 0.040)) * lisse(0.0660 - Y, 0, 0.022) * lisse(Y, 0.020, 0.034); p[1] += 0.0075 * lobe; } // (26/12) le lobe s'arrondit et se détache de la mâchoire
     // (26/12, jury 32 : « mêmes yeux, même mâchoire ») les écarts d'un joueur à l'autre, une fois et demie plus grands
     // l'oreille // (le jury : des oreilles décollées et trop grandes)
     { const h = Math.max(0, Y - 0.128); p[1] += 0.19 * haut * h; p[0] *= 1 + 0.074 * rond * lisse(Y, 0.122, 0.160); }
     { const a = Math.exp(-(((X - 0.030) / 0.022) ** 2) - ((Y - 0.1190) / 0.0085) ** 2) * lisse(Z, 0.045, 0.070); p[2] += 0.0018 * arcade * a; }
     p[0] += p[0] * (z.boucheL > 0 ? 0.052 : 0.018) * z.boucheL * Math.exp(-((X / 0.036) ** 4)) * c(0.0235, 0.0150) * lisse(Z, 0.055, 0.078); // (la bouche, large ou petite)
-    { const l = Math.exp(-((X / 0.036) ** 4) - ((Y - 0.0245) / 0.0190) ** 4) * lisse(Z, 0.060, 0.080), e = Math.max(0, z.lvr); p[1] -= Math.min(0.42, 0.06 + 0.26 * e) * (Y - 0.0238) * l; p[2] -= (0.0016 + 0.0021 * Math.min(2, e)) * l; } // (jury 41, deux juges : « la bouche avance en museau »)
+    { const l = Math.exp(-((X / 0.036) ** 4) - ((Y - 0.0245) / 0.0190) ** 4) * lisse(Z, 0.060, 0.080), e = Math.max(0, z.lvr); p[1] -= Math.min(0.56, 0.06 + 0.28 * e) * (Y - 0.0238) * l; p[2] -= (0.0016 + 0.0021 * Math.min(2, e)) * l; } // (jury 41, deux juges : « la bouche avance en museau »)
     { const m = Math.exp(-((X / 0.030) ** 4) - ((Y - 0.0365) / 0.0070) ** 2) * lisse(Z, 0.066, 0.086); p[2] -= 0.0012 * m; } // (sous le nez, la lèvre se creuse) // (des lèvres très épaisses sur la photo : pleines, plus en moue)
+    { // (26/12, jury 42, les trois juges : « un nez coupé à plat ») le dessous du nez : la pointe descend en rond, chaque aile remonte et s'arrondit, la base rentre
+      const f = lisse(Z, 0.066, 0.084), lg = 0.0100 + 0.0016 * Math.max(0, z.nezL), pt = Math.exp(-((X / lg) ** 2) - ((Y - 0.0540) / 0.0110) ** 2) * f, al = Math.exp(-(((X - 1.75 * lg) / 0.0070) ** 2) - ((Y - 0.0520) / 0.0095) ** 2) * f;
+      const q = 0.30 + 1.10 * lisse(z.nezL, 0, 1.6); p[1] += q * (-0.0030 * pt + 0.0038 * al); p[2] += q * (0.0010 * pt - 0.0030 * al); }
     p[1] += 0.0032 * (z.nezY > 0 ? z.nezY : 0.35 * z.nezY) * nez * c(0.052, 0.013);
     p[1] -= 0.054 * long * Math.min(0.105, Math.max(0, 0.074 - Y)) * lisse(Z, -0.030, 0.030) * gorge;                              // du nez au menton : long ou court
     p[2] += 0.0016 * (ment + 0.5 * long) * c(-0.024, 0.016) * lisse(Z, 0.055, 0.085);
