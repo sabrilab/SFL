@@ -102,7 +102,7 @@ const PLANS = [
   [31, 118, 17, 6, 0, -0.5, 2.6], [15.5, 101, 5.5, 8, 0, 0, -2.6], [66, 114, 13, 22, -0.8, 0, -0.2], // l'arcade, le coin de l'œil, la tempe
   [11.5, 80, 4.5, 14, -0.9, 0, -2.0], [0, 80, 5, 17, 0, 0, 1.4], [22, 55, 5, 6, 0, 0, -1.8], // les flancs du nez, son arête, le pli de l'aile
   [13, 38.5, 15, 5.5, 0, 0, -1.2], [0, 30.5, 27, 7.5, 0, 0, -2.4], // entre le nez et la lèvre : à plat, plus de coussin
-  [0, 9.5, 17, 5, 0, 0, -2.0], [0, -14, 15, 11, 0, -1.2, 2.6], [30, -13, 11, 11, -1.4, 0, -1.2], [60, 4, 10, 14, 2.0, -0.6, 0.6], // sous la lèvre, le menton, l'angle de la mâchoire
+  [0, 9.5, 17, 5, 0, 0, -2.0], [0, -14, 15, 11, 0, -1.2, 2.6], [30, -13, 11, 11, -1.4, 0, -1.2], [60, 4, 10, 14, 0.4, -0.6, 0.2], // sous la lèvre, le menton, l'angle de la mâchoire
 ].map((l) => l.map((v) => v / 1000));
 /** Le nez se raccourcit d'autant plus qu'il est long sur la photo (sa base face aux yeux) ; un nez déjà court ne bouge presque pas. */
 function nezCourt(forme) {
@@ -133,7 +133,7 @@ function galber(p) {
   // (24/12, passe 11) les lignes du visage, comme taillées : la pommette avance, la joue se creuse dessous en biais jusqu'à la bouche, l'angle de la mâchoire reste net, les tempes rentrent
   const av = lisse(Z, 0.005, 0.045), os = Math.exp(-(((X - 0.058) / 0.017) ** 2) - ((Y - 0.0700 - 0.25 * (X - 0.058)) / 0.0100) ** 2) * av, joue = Math.exp(-(((X - 0.052) / 0.016) ** 2) - ((Y - 0.0340 - 0.50 * (X - 0.052)) / 0.0150) ** 2) * av;
   const angle = Math.exp(-(((X - 0.060) / 0.012) ** 2) - ((Y - 0.0040) / 0.0110) ** 2) * lisse(Z, -0.010, 0.020), tempe = Math.exp(-(((X - 0.064) / 0.012) ** 2) - ((Y - 0.1200) / 0.0160) ** 2) * av;
-  p[0] += RELIEF * s * (0.0030 * os - 0.0024 * joue + 0.0016 * angle - 0.0006 * tempe); p[2] += RELIEF * (0.0026 * os - 0.0018 * joue);
+  p[0] += RELIEF * s * (0.0030 * os - 0.0024 * joue - 0.0010 * angle - 0.0006 * tempe); p[2] += RELIEF * (0.0026 * os - 0.0018 * joue);
   // (25/12, « Snow est plus harmonieux ») la joue : un seul volume rond sous l'œil, qui prend la lumière, puis descend sans creux jusqu'à la mâchoire
   { const j = Math.exp(-(((X - 0.043) / 0.0210) ** 2) - ((Y - 0.0600) / (Y > 0.0600 ? 0.0170 : 0.0260)) ** 2) * lisse(Z, 0.020, 0.055); p[2] += 0.0080 * j; p[0] += s * 0.0010 * j; }
   // (24/12, « la modélisation », vu en terre) la ligne de la mâchoire, de l'oreille au menton : un bord franc, et le cou qui rentre dessous ;
@@ -144,7 +144,7 @@ function galber(p) {
     const derriere = lisse(-0.015 - Z, 0, 0.018) * (1 - lisse(-0.017 - Z, 0.006, 0.066)) * lisse(Y, -0.075, -0.010) * (1 - lisse(Y, 0.016, 0.046)) * cote; // (24/12, passe 16, vu de profil) la branche de la mâchoire, sous l'oreille : le cou passe derrière elle
     const l2 = lisse(Z, -0.026, -0.006) * (1 - lisse(Z, 0.040, 0.066)) * cote, arcade = Math.exp(-(((Y - 0.0735) / 0.0085) ** 2)) * l2, creux = Math.exp(-(((Y - 0.0440) / 0.0170) ** 2)) * l2, tempeC = Math.exp(-(((Y - 0.1130) / 0.0190) ** 2)) * lisse(Z, -0.012, 0.012) * (1 - lisse(Z, 0.045, 0.066)) * cote;
     const fin = 0.12 * Math.max(0, X - 0.030) * lisse(0.016 - Y, 0, 0.040) * lisse(Z, -0.012, 0.014); // (vers le menton, elle s'affine sans coin)
-    p[0] += s * (0.0032 * bord - 0.0062 * derriere - fin - 0.0076 * sous - 0.0018 * sillon + RELIEF * (0.0018 * arcade - 0.0020 * creux - 0.0020 * tempeC)); }
+    p[0] += s * (0.0022 * bord - 0.0022 * derriere - fin - 0.0058 * sous - 0.0018 * sillon + RELIEF * (0.0018 * arcade - 0.0020 * creux - 0.0020 * tempeC)); }
   // (24/12, passe 15, de face) le menton large et plat de ses images, à la place d'un coin
   { const k = lisse(0.010 - Y, 0, 0.022) * lisse(Y, -0.062, -0.040) * lisse(Z, 0.030, 0.062); p[0] *= 1 + 0.15 * k * (1 - lisse(X, 0.026, 0.050)); }
   // (24/12, passe 16) la mâchoire carrée de ses images : le bas du visage presque aussi large que la joue, l'angle sous l'oreille bien posé
