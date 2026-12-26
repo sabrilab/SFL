@@ -231,8 +231,29 @@ function detendre(p, air) {
 }
 function traits(A, globe = false) {
   if (!A.photo) return traitsPhoto(A, globe);
-  const pure = traitsPoses({ ...A, photo: null, poilPhoto: A.photo }, globe), air = humeur(A.photo.forme), vraie = traitsPhoto(A, globe), q = [0, 0, 0];
-  return (p) => { q[0] = p[0]; q[1] = p[1]; q[2] = p[2]; agrandir(q, globe); if (!globe) detendre(q, air); pure(q); vraie(p); for (let k = 0; k < 3; k++) p[k] = q[k] + (p[k] - q[k]) * PART_PHOTO; if (!globe) tailler(p); recentrer(p); };
+  const pure = traitsPoses({ ...A, photo: null, poilPhoto: A.photo }, globe), air = humeur(A.photo.forme), vraie = traitsPhoto(A, globe), mien = globe ? null : moulage(A.portrait), q = [0, 0, 0];
+  return (p) => { q[0] = p[0]; q[1] = p[1]; q[2] = p[2]; agrandir(q, globe); if (!globe) detendre(q, air); pure(q); vraie(p); for (let k = 0; k < 3; k++) p[k] = q[k] + (p[k] - q[k]) * PART_PHOTO; if (!globe) tailler(p); recentrer(p); mien?.(p); };
+}
+/**
+ * (26/12, le jury, dix-huit fois : « le même moule pour tous ») La charpente de chacun, posée en dernier, en grands volumes : mâchoire large ou
+ * étroite, visage long ou court, pommettes, nez large ou fin, long ou court, menton carré ou pointu, front. Elle vient de ses mesures (portrait),
+ * comparées à celles de la ligue : on garde ce qui le distingue des autres. Des formes douces et symétriques ; l'œil ne bouge pas.
+ */
+const LIGUE = { nezY: [0.3, 53], nezL: [0, 32], pontL: [1, 16], boucheL: [0, 33], mentonY: [0, 71], lMenton: [-1, 51], lBouche: [18, 53], lNez: [43, 58], front: [-12, 78] };
+function moulage(M) {
+  if (!M) return null; const z = Object.fromEntries(Object.entries(LIGUE).map(([k, [m, e]]) => { const v = ((M[MESURES.indexOf(k)] ?? 0) - m) / e; return [k, 1.7 * Math.tanh(v / 1.35)]; }));
+  const doux = (v) => (v > 0 ? 0.42 * v : 1.12 * v), joue = doux(z.lNez), mach = doux(0.75 * z.lBouche + 0.55 * (z.lBouche - z.lNez)), // (un visage large l'est à peine plus : au-delà, les joues tombent et ça caricature)
+    ment = 0.6 * z.lMenton + 0.7 * (z.lMenton - z.lBouche), long = -z.mentonY;
+  return (p) => {
+    const s = p[0] < 0 ? -1 : 1, X = Math.abs(p[0]), Y = p[1], Z = p[2], av = lisse(Z, -0.045, 0.015), gorge = lisse(Y, -0.085, -0.040), c = (y, h) => Math.exp(-(((Y - y) / h) ** 2));
+    const cote = lisse(X, 0.012, 0.050) * av, nez = Math.exp(-((X / 0.024) ** 4)) * lisse(Z, 0.074, 0.092);
+    p[0] += s * cote * gorge * (0.0030 * joue * c(0.058, 0.026) + 0.0042 * mach * c(0.004, 0.028)) * (1 - lisse(Y, 0.084, 0.094));
+    p[0] += s * Math.min(X, 0.022) * 0.13 * ment * c(-0.028, 0.017) * lisse(Z, 0.030, 0.062);                                  // le menton, carré ou pointu
+    p[0] += s * Math.min(X, 0.018) * 0.115 * z.nezL * nez * c(0.052, 0.012) + s * Math.min(X, 0.010) * 0.13 * z.pontL * nez * c(0.082, 0.016); // le nez : ses ailes, son arête
+    p[1] += 0.0021 * z.nezY * nez * c(0.052, 0.013);
+    p[1] -= 0.034 * long * Math.min(0.105, Math.max(0, 0.074 - Y)) * lisse(Z, -0.030, 0.030) * gorge;                              // du nez au menton : long ou court
+    p[2] += 0.0016 * (ment + 0.5 * long) * c(-0.024, 0.016) * lisse(Z, 0.055, 0.085);
+  };
 }
 /**
  * (25/12, le jury : trois regards neufs, nos visages mesurés à côté de ses cinq images) Le milieu du visage : les yeux plus proches (0,465 fois la
