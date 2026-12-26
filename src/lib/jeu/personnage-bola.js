@@ -335,7 +335,7 @@ function plans(p, barbe = 0) {
     const f = lisse(Z, 0.070, 0.086), boule = Math.exp(-((X / 0.0125) ** 2) - ((Y - 0.0570) / 0.0095) ** 2) * f, aile = Math.exp(-(((X - 0.0145) / 0.0060) ** 2) - ((Y - 0.0530) / 0.0080) ** 2) * f;
     p[0] += s * (0.0020 * boule * Math.min(1, X / 0.006) + 0.0018 * aile); p[2] -= 0.0020 * boule; p[1] += 0.0010 * boule;
     // (jury 89, les trois juges : « un bout carré ») vu de face, le dessous du nez dessine un arc : le milieu descend, les ailes remontent
-    const o = f * lisse(Y, 0.0400, 0.0460) * (1 - lisse(Y, 0.0540, 0.0680)); p[1] += o * (0.0026 * lisse(X, 0.006, 0.0165) - 0.0008 * Math.exp(-((X / 0.0070) ** 2))); }
+    const o = f * lisse(Y, 0.0400, 0.0460) * (1 - lisse(Y, 0.0540, 0.0680)); p[1] += o * (0.0026 * lisse(X, 0.006, 0.0165)); }
   p[1] += 0.0010 * Math.exp(-(((X - 0.0338) / 0.0165) ** 4)) * lisse(Y, 0.0990, 0.1040) * (1 - lisse(Y, 0.1060, 0.1160)) * lisse(Z, 0.050, 0.066); // la paupière du haut découvre l'iris
   p[1] += 0.0026 * Math.exp(-(((X - 0.0285) / 0.0085) ** 2)) * c(0.0238, 0.0085) * lisse(Z, 0.050, 0.070); // le coin des lèvres remonte à peine : un air sûr de lui, pas inquiet
   { // (26/12, jury 72, les trois juges : « une bouche posée », « une bande de dents ») la lèvre du haut, pleine et bombée comme sur ses images : elle se perdait en un trait
