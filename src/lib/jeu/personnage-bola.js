@@ -352,9 +352,9 @@ function plans(p, barbe = 0) {
     p[1] += 0.0019 * Math.exp(-((X / 0.0100) ** 2)) * c(0.0250, 0.0050) * lisse(Z, 0.066, 0.082); }
   { // (26/12, jury 105 : « la joue et la mâchoire forment un seul pan lisse ») la pommette, ronde, prend la lumière ; le plan casse dessous, en biais vers la bouche
     const o = lisse(Z, 0.004, 0.034), l = 0.0700 + 0.16 * (X - 0.046), pom = Math.exp(-(((X - 0.0480) / 0.0150) ** 2) - ((Y - l) / 0.0110) ** 2), creuse = Math.exp(-(((X - 0.0480) / 0.0135) ** 2) - ((Y - l + 0.0310) / 0.0125) ** 2) * (1 - 0.6 * barbe);
-    p[2] += o * (0.0036 * pom - 0.0030 * creuse); p[0] += s * o * (0.0016 * pom - 0.0022 * creuse); }
+    p[2] += o * (0.0030 * pom - 0.0014 * creuse); p[0] += s * o * (0.0010 * pom - 0.0010 * creuse); }
   { // (26/12, posé à côté de ses images) la lèvre du bas : un bourrelet plein, un pli dessous, puis le menton
-    const o = lisse(Z, 0.060, 0.078); p[2] += o * (0.0026 * Math.exp(-((X / 0.0205) ** 4)) * c(0.0178, 0.0048) - 0.0022 * Math.exp(-((X / 0.0190) ** 4)) * c(0.0085, 0.0040)); }
+    const o = lisse(Z, 0.060, 0.078); p[2] += o * (0.0008 * Math.exp(-((X / 0.0205) ** 4)) * c(0.0178, 0.0048) - 0.0008 * Math.exp(-((X / 0.0190) ** 4)) * c(0.0085, 0.0040)); }
   { // (26/12, jury 85 : « un nez vu par en dessous ») l’arrière des ailes remonte, la pointe reste : de face, les narines se devinent
     const g = Math.exp(-((X / 0.021) ** 4)) * lisse(Y, 0.036, 0.043) * (1 - lisse(Y, 0.060, 0.080)); p[1] += g * (0.0036 - 0.0042 * lisse(Z, 0.078, 0.102)); }
   { // (26/12, jury 88, les trois juges : « une arête qui se perd », « une joue plate jusqu'à l'oreille ») l'arête du nez : un plan étroit devant, deux côtés qui tournent ; l'os de la joue sort, et le plan casse dessous
@@ -409,7 +409,7 @@ function traitsPoses(A, globe = false, nu = false) {
       if (touffe) p[0] *= 1 - (A.photo.longue ? 0.26 : 0.17) * lisse(-0.012 - p[1], 0, 0.046) * lisse(p[2], 0.018, 0.056); // (24/12, passe 16) la barbe finit en rond, plus en carré
       // (24/12, à côté de ses images) un sourire léger qui remonte la joue, l'œil plus grand, le nez plus fin, le front moins haut
       const jo = Math.exp(-(((X - 0.044) / 0.016) ** 2 + ((p[1] - 0.056) / 0.014) ** 2)) * av, nz = Math.exp(-((X / 0.026) ** 4 + ((p[1] - 0.058) / 0.026) ** 2)) * av;
-      const ri = 1.90 + 0.45 * air.sourire, tete = Math.exp(-(((X - 0.016) / 0.013) ** 2 + ((p[1] - 0.115) / 0.013) ** 2)) * av, queue = Math.exp(-(((X - 0.045) / 0.015) ** 2 + ((p[1] - 0.118) / 0.013) ** 2)) * av;
+      const ri = 1.60 + 0.45 * air.sourire, tete = Math.exp(-(((X - 0.016) / 0.013) ** 2 + ((p[1] - 0.115) / 0.013) ** 2)) * av, queue = Math.exp(-(((X - 0.045) / 0.015) ** 2 + ((p[1] - 0.118) / 0.013) ** 2)) * av;
       p[1] += 0.0034 * coin * (0.55 + 0.45 * ri) + 0.0022 * jo * ri - 0.0004 * tete + 0.0008 * queue + (p[1] - 0.0975) * ((p[1] > 0.0975 ? -0.10 : 0.06) + 0.08 * air.oeil) * o + 0.0030 * nz + 0.0026 * air.front * tete + 0.0027 * (air.arc + 0.3 * air.biais * Math.sign(p[0])) * queue; p[0] += Math.sign(p[0]) * (0.0022 * coin + (X - 0.0338) * 0.15 * o) - p[0] * 0.165 * nz /* (0,235 pinçait les nez fins : une colonne) */; p[2] += 0.0024 * jo - 0.0016 * nz; if (p[1] > 0.122) p[1] -= 0.10 * (p[1] - 0.122) * lisse(p[1], 0.122, 0.15); }
     if (A.photo && !globe) { const X = Math.abs(p[0]), l = lisse(p[2], 0.070, 0.090) * Math.exp(-((X / 0.024) ** 4 + ((p[1] - 0.0240) / 0.0120) ** 4)); { const li = 0.0235 + 0.0023 * Math.min(1, X / 0.0252) ** 2 + 0.0006; if (p[1] < li) p[1] += (0.0015 + 0.0009 * Math.exp(-(((X - 0.0135) / 0.007) ** 2))) * lisse(li - p[1], 0, 0.0007) * lisse(p[1], 0.0125, 0.0190) * (0.62 + 0.38 * lisse(X, 0.002, 0.011)) * lisse(0.0270 - X, 0, 0.006) * lisse(p[2], 0.080, 0.092); } // (passe 13 : les lèvres se touchent jusqu'au coin)
       { const m = lisse(p[2], 0.074, 0.088); p[1] += 0.0020 * m * Math.exp(-((X / 0.0115) ** 2)) * Math.exp(-(((p[1] - 0.0225) / 0.0085) ** 4)) - 0.0024 * m * Math.exp(-(((X - 0.0135) / 0.0070) ** 2)) * Math.exp(-(((p[1] - 0.0165) / 0.0048) ** 2)); } // (24/12, à côté de ses images) la fente presque droite au lieu d'un V, la lèvre du bas large et ronde
@@ -557,11 +557,11 @@ function ourletHaut(g, barbe = 0) {
   return deformer(g, (v, i) => {
     const x = R.getX(i), X = Math.abs(x), Y = R.getY(i), Z = R.getZ(i), av = lisse(Z, 0.060, 0.076); if (!av || X > 0.045 || Y < 0.008 || Y > 0.054) return;
     const k = Math.min(1, X / 0.0252), d = Y - 0.0235 - 0.0023 * k * k, h = 0.0080 * (1 - 0.66 * k * k) - 0.0009 * Math.exp(-((X / 0.0034) ** 2)), t = d / h, bout = 1 - lisse(X, 0.0190, 0.0270), nu = 1 - 0.6 * barbe;
-    let z = 0; if (d > -0.0001) z += 0.0021 * bout * lisse(t, 0, 0.72) * (1 - lisse(d - h, -0.0006, 0.0034)); // (elle s'avance vers son ourlet : son dessous regarde un peu le sol)
-    const haut = 0.0019 * bout * lisse(t, 0.05, 1) * (1 - lisse(Y, h + 0.0245, 0.0450)); // l'ourlet monte : la lèvre du haut vaut les trois quarts de celle du bas
+    let z = 0; if (d > -0.0001) z += 0.0007 * bout * lisse(t, 0, 0.72) * (1 - lisse(d - h, -0.0006, 0.0034)); // (elle s'avance vers son ourlet : son dessous regarde un peu le sol)
+    const haut = 0.0007 * bout * lisse(t, 0.05, 1) * (1 - lisse(Y, h + 0.0245, 0.0450)); // l'ourlet monte : la lèvre du haut vaut les trois quarts de celle du bas
     const fil = lisse(d, h - 0.001, h + 0.002) * (1 - lisse(Y, 0.0400, 0.0460));
     z += nu * fil * (0.0002 * Math.exp(-(((X - 0.0070) / 0.0032) ** 2)) - 0.0004 * Math.exp(-((X / 0.0038) ** 2)));
-    z -= 0.0018 * Math.exp(-(((X - 0.0290) / 0.0045) ** 2) - ((d - 0.0002) / 0.0048) ** 2);
+    z -= 0.0007 * Math.exp(-(((X - 0.0290) / 0.0045) ** 2) - ((d - 0.0002) / 0.0048) ** 2);
     v[1] += haut * av * ECHELLE; v[2] += z * av * ECHELLE;
   });
 }
