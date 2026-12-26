@@ -207,7 +207,7 @@ function fendre(M) {
 /** (24/12, à côté de ses images) Les cils : un trait fin posé sur la paupière, effilé aux deux coins. La bande du kit, épaisse, pendait sur l'œil et finissait en carré. */
 function affinerCils(p) {
   const X = Math.abs(p[0]), d = X - 0.0378, h = 0.1025 - (d < 0 ? 0.0046 * (d / 0.0165) ** 2 : 0.0018 * (d / 0.009) ** 2), k = lisse(X, 0.0180, 0.0330) * (1 - 0.55 * lisse(X, 0.0430, 0.0492));
-  p[1] = h + 0.0004 + (p[1] - h) * (0.10 + 0.50 * k); p[2] -= 0.0022 * (1 - lisse(X, 0.0185, 0.0270));
+  p[1] = h + 0.0004 + (p[1] - h) * (0.14 + 0.82 * k); p[2] -= 0.0022 * (1 - lisse(X, 0.0185, 0.0270));
 }
 /** (24/12, mesuré sur ses images) De l'œil au menton : 0,79 fois la largeur du visage, le nôtre faisait 0,88. Le bas du visage se ramasse, le cou absorbe l'écart. */
 function ramasser(p) { const d = 0.0940 - p[1]; if (d > 0) p[1] += 0.078 * Math.min(d, 0.130) * lisse(d, 0, 0.030) * (1 - lisse(d, 0.132, 0.180)); }
@@ -227,7 +227,7 @@ function detendre(p, air) {
   const X = Math.abs(p[0]), av = lisse(p[2], 0.050, 0.075), li = 0.0241 + 0.0023 * Math.min(1, X / 0.0252) ** 2;
   const coin = Math.exp(-(((X - 0.0290) / 0.0085) ** 2 + ((p[1] - 0.0255) / 0.0110) ** 2)) * av, joue = Math.exp(-(((X - 0.044) / 0.016) ** 2 + ((p[1] - 0.056) / 0.014) ** 2)) * av;
   if (p[1] < li) p[1] += 0.0016 * lisse(li - p[1], 0, 0.0007) * lisse(p[1], 0.0125, 0.0190) * lisse(0.0270 - X, 0, 0.006) * lisse(p[2], 0.080, 0.092);
-  p[1] += (0.0042 + 0.0012 * air.sourire) * coin + 0.0016 * joue; p[2] += 0.0016 * joue;
+  p[1] += (0.0042 + 0.0012 * air.sourire) * coin + 0.0034 * joue; p[2] += 0.0026 * joue;
 }
 function traits(A, globe = false) {
   if (!A.photo) return traitsPhoto(A, globe);
@@ -250,8 +250,9 @@ function tailler(p) {
   const menton = lisse(0.004 - Y, 0, 0.014) * lisse(Y, -0.052, -0.030) * lisse(Z, 0.045, 0.075) * (1 - lisse(X, 0.016, 0.034)), ar = 1 - lisse(Z, -0.030, 0.004), cou = lisse(-0.004 + 0.030 * ar - Y, 0, 0.026 + 0.044 * ar) * (1 - lisse(-0.088 - Y, 0, 0.050)) * (1 - lisse(Z, 0.030, 0.056)); // (le cou, affiné jusqu'au col)
   const large = lisse(0.062 - Y, 0, 0.060) * lisse(Y, -0.064, -0.034) * lisse(Z, -0.030, 0.012), bouche = lisse(Z, 0.055, 0.078) * Math.exp(-((X / 0.036) ** 4) - ((Y - 0.0245) / 0.0135) ** 4); // la mâchoire à 0,83 fois les pommettes, la bouche jusque sous les pupilles
   // (26/12, le jury) l'angle de la mâchoire à hauteur de bouche : sa ligne remonte en biais du menton à l'oreille, au lieu de tomber droit dans le cou
+  const plein = b(0.050, 0.0270, 0.018, 0.0200) * lisse(Z, -0.010, 0.030); // (26/12, le jury : « des joues creuses ») le bas de la joue se remplit, de la pommette à la mâchoire
   p[1] += 0.0125 * Math.exp(-(((Y + 0.010) / 0.032) ** 2)) * (1 - lisse(Z, 0.012, 0.062)) * lisse(X, 0.016, 0.046) * lisse(Z, -0.046, 0.002);
-  p[0] += s * (0.0032 * os - 0.0040 * creux + 0.0024 * angle) + p[0] * (0.05 * bouche - 0.062 * large - 0.225 * cou); p[2] += -0.18 * lisse(0.044 - Y, 0, 0.080) * (1 - lisse(-0.080 - Y, 0, 0.055)) * Math.min(0, Z + 0.004) + 0.0026 * os - 0.0036 * creux + 0.0042 * menton;
+  p[0] += s * (0.0032 * os - 0.0010 * creux + 0.0030 * angle) + p[0] * (0.05 * bouche - 0.035 * large - 0.225 * cou) + s * 0.0019 * plein; p[2] += -0.18 * lisse(0.044 - Y, 0, 0.080) * (1 - lisse(-0.080 - Y, 0, 0.055)) * Math.min(0, Z + 0.004) + 0.0026 * os - 0.0008 * creux + 0.0016 * plein + 0.0042 * menton;
 }
 function traitsPhoto(A, globe = false) {
   const f = traitsPoses(A, globe); if (A.photo && globe) return (p) => { agrandir(p, true); f(p); }; if (!A.photo) return f; const juste = justesse(A.photo.forme, traitsPoses(A, false, true)), oeil = fendre(A.portrait);
