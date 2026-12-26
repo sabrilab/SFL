@@ -251,7 +251,7 @@ function fut(p) {
   const X = Math.abs(p[0]), Y = p[1], k = lisse(0.012 + 0.034 * lisse(0.016 - p[2], 0, 0.020) - Y, 0, 0.030) * lisse(0.050 - p[2], 0, 0.030), b = lisse(-0.040 - Y, 0, 0.050);
   if (b) { p[0] *= 1 + 0.42 * b * lisse(X, 0.010, 0.030); p[2] += 0.006 * b * lisse(p[2], 0, 0.03); } // au creux du col, les trapèzes le remplissent : plus de trou noir de trois quarts
   if (!k) return;
-  const l = 0.0452 + 0.0243 * lisse(-0.030 - Y, 0, 0.060) + 0.0170 * lisse(-0.046 - Y, 0, 0.032), x = Math.abs(p[0]); if (x > l) p[0] -= Math.sign(p[0]) * (x - l) * 0.86 * k;
+  const l = 0.0496 /* (0,0452 avant que la mâchoire s'ouvre) */ + 0.0200 * lisse(-0.030 - Y, 0, 0.060) + 0.0170 * lisse(-0.046 - Y, 0, 0.032), x = Math.abs(p[0]); if (x > l) p[0] -= Math.sign(p[0]) * (x - l) * 0.86 * k;
 }
 /**
  * (26/12, le jury, dix-huit fois : « le même moule pour tous ») La charpente de chacun, posée en dernier, en grands volumes : mâchoire large ou
@@ -553,9 +553,26 @@ function angler(p) {
   const X = Math.abs(p[0]), Y = p[1], Z = p[2], g = lisse(X, 0.036, 0.052); if (!g) return;
   const a = Math.exp(-(((Y - 0.0060) / 0.0130) ** 2) - ((Z - 0.002) / 0.0190) ** 2) * g, b = Math.exp(-(((Y - 0.0330) / 0.0150) ** 2) - ((Z - 0.034) / 0.0180) ** 2) * g; p[0] += (p[0] < 0 ? -1 : 1) * (0.0006 * a - 0.0030 * b); p[2] -= 0.0014 * b;
 }
+/**
+ * (26/12, mesuré de face contre ses images) À la hauteur de la bouche, ses visages gardent 0,9 de leur largeur aux yeux, les nôtres 0,75 : une tête en
+ * poire renversée, « mannequin ». Les mâchoires étroites s'ouvrent vers cette mesure, les larges ne bougent pas ; la bouche et le menton non plus.
+ */
+const CARREE = 0.895, PART_CARREE = 0.72;
+function ouvrirMachoire(g, t) {
+  const y0 = -0.035, dy = 0.005, n = 29, L = new Float32Array(n), P = g.attributes.position, p = [0, 0, 0];
+  for (let i = 0; i < P.count; i++) {
+    p[0] = P.getX(i) / ECHELLE; p[1] = (P.getY(i) - HAUT) / ECHELLE; p[2] = (P.getZ(i) - AVANT) / ECHELLE;
+    if (p[1] < -0.06 || p[1] > 0.12 || p[2] < 0.006) continue; t(p);
+    const k = Math.round((p[1] - y0) / dy); if (k >= 0 && k < n && p[2] > 0.004) L[k] = Math.max(L[k], Math.abs(p[0]));
+  }
+  const yeux = L[Math.round((0.090 - y0) / dy)];
+  let S = L.map((l, k) => { const y = y0 + k * dy, but = yeux * (CARREE - 0.19 * lisse(0.022 - y, 0, 0.040) + 0.10 * lisse(y, 0.030, 0.085)); return l ? PART_CARREE * Math.max(0, but / l - 1) * lisse(y, -0.034, -0.014) * (1 - lisse(y, 0.060, 0.085)) : 0; });
+  for (let k = 0; k < 4; k++) S = S.map((s, i) => (S[Math.max(0, i - 1)] + 2 * s + S[Math.min(n - 1, i + 1)]) / 4);
+  return (q) => { const Y = (q[1] - y0) / dy; if (Y <= 0 || Y >= n - 1) return; const i = Y | 0, s = Math.min(0.24, S[i] + (S[i + 1] - S[i]) * (Y - i)), X = Math.abs(q[0]); q[0] *= 1 + s * lisse(X, 0.016, 0.048) * lisse(q[2], -0.040, 0.004); };
+}
 export function teteBola(base, A) {
   return memoire('t' + JSON.stringify([A.forme, A.joues, A.machoire, A.menton, A.nez, A.sourcils, A.levres, A.bouche, A.regard, A.oreilles, A.cheveux, A.barbe, A.lunettes, A.photo?.forme, A.portrait, A.photo?.haut, A.photo?.longue, A.photo?.volume, A.photo?.sourcils]), 60, () => {
-    const pose = traits(A), tendue = joueTendue(base.tete, pose), t = (p) => { pose(p); tendue(p); angler(p); }, dans = (f) => (p) => { p[0] /= ECHELLE; p[1] = (p[1] - HAUT) / ECHELLE; p[2] = (p[2] - AVANT) / ECHELLE; f(p); p[0] *= ECHELLE; p[1] = p[1] * ECHELLE + HAUT; p[2] = p[2] * ECHELLE + AVANT; };
+    const pose = traits(A), tendue = joueTendue(base.tete, pose), carree = A.photo ? ouvrirMachoire(base.tete, (p) => { pose(p); tendue(p); }) : () => {}, t = (p) => { pose(p); tendue(p); carree(p); angler(p); }, dans = (f) => (p) => { p[0] /= ECHELLE; p[1] = (p[1] - HAUT) / ECHELLE; p[2] = (p[2] - AVANT) / ECHELLE; f(p); p[0] *= ECHELLE; p[1] = p[1] * ECHELLE + HAUT; p[2] = p[2] * ECHELLE + AVANT; };
     const poser = (g, f = t) => repos(g, deformer(g, dans(f))), souder = (L) => (L.length > 1 ? mergeGeometries(L) : L[0]);
     // (24/12, à côté de ses images) les sourcils : épais, taillés, bas près du nez, cassés aux deux tiers, la queue fine. La bande du kit est redessinée, colonne par colonne.
     const S = base.sourcils, B = 14, bas = Array(B).fill(9), haut = Array(B).fill(-9), col = (x) => Math.min(B - 1, Math.max(0, ((Math.abs(x) - 0.010) / 0.052) * B - 0.5)), lu = A.photo?.sourcils, gros = 1 + (lu ? 0.40 : A.sourcils >= 0 ? 0.42 : 0.30) * (A.sourcils - 0.2);
