@@ -233,7 +233,13 @@ function traits(A, globe = false) {
   const pure = traitsPoses({ ...A, photo: null, poilPhoto: A.photo }, globe), oe = Math.min(1.16, ouvert(A.portrait)), mien = globe ? null : moulage(A.portrait), q = [0, 0, 0];
   const mele = (p, f, part) => { for (let k = 0; k < 3; k++) q[k] = p[k]; f(q); for (let k = 0; k < 3; k++) p[k] += (q[k] - p[k]) * part; };
   // (26/12, passe 59) la tête sculptée d'abord : la photo ne déforme plus rien, elle donne les mesures (yeux, nez, mâchoire, sourcils), la barbe, la peau et la coupe
-  return (p) => { mele(p, (a) => agrandir(a, globe, oe), 0.7); pure(p); if (mien) { mele(p, mien, 0.35); mien.gros(p, 1); } mele(p, ramasser, 0.6); if (!globe) { plans(p); fut(p); } };
+  return (p) => { mele(p, (a) => agrandir(a, globe, oe), 0.7); pure(p); if (mien) { mele(p, mien, 0.35); mien.gros(p, 1); } mele(p, ramasser, 0.6); if (!globe) { plans(p); fut(p); voute(p); } };
+}
+/** (26/12, jury 69 : « un crâne pointu et anguleux de face ») La voûte du crâne : les côtés montent droits puis tournent en rond, le sommet bombe. Les cheveux suivent. */
+function voute(p) {
+  const X = Math.abs(p[0]), Y = p[1];
+  p[0] *= 1 + 0.085 * Math.exp(-(((Y - 0.158) / 0.026) ** 2)) * lisse(X, 0.020, 0.052);
+  p[1] += 0.0060 * lisse(Y, 0.150, 0.185) * Math.exp(-((X / 0.036) ** 2));
 }
 /** (26/12, jury 63, les trois juges : « des crans sur le contour du cou », « le cou aussi large que la mâchoire ») Le fût du cou, de face : une seule ligne, plus étroite que la mâchoire, qui s'évase juste avant le col. */
 function fut(p) {
