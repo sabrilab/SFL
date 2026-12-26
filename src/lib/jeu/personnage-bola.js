@@ -579,8 +579,22 @@ function angler(p) {
  * (26/12, mesuré de face contre ses images) À la hauteur de la bouche, ses visages gardent 0,9 de leur largeur aux yeux, les nôtres 0,75 : une tête en
  * poire renversée, « mannequin ». Les mâchoires étroites s'ouvrent vers cette mesure, les larges ne bougent pas ; la bouche et le menton non plus.
  */
+/**
+ * (26/12, jury 108, les trois juges : « une même tête déclinée ») L'ossature de chacun, lue sur sa photo et rapportée aux 42 : la mâchoire, le menton,
+ * la longueur sous les yeux. De −1,8 à 1,8 écart type ; une moyenne donne zéro.
+ */
+function ossature(forme) {
+  const { nx, ny, x0, x1, y0, y1, pas } = GRILLE, tenir = (v, a, b) => Math.max(a, Math.min(b, v));
+  const q = (i) => { const b = POINTS[i].map((v) => v / 1e4), u = tenir(((b[0] - x0) / (x1 - x0)) * (nx - 1), 0, nx - 1.001), v = tenir(((b[1] - y0) / (y1 - y0)) * (ny - 1), 0, ny - 1.001), c = u | 0, l = v | 0, g = (m, n, k) => forme[(n * nx + m) * 3 + k]; return [0, 1].map((k) => b[k] + pas * ((g(c, l, k) * (1 - u + c) + g(c + 1, l, k) * (u - c)) * (1 - v + l) + (g(c, l + 1, k) * (1 - u + c) + g(c + 1, l + 1, k) * (u - c)) * (v - l))); };
+  const d = (a, b) => { const p = q(a), r = q(b); return Math.hypot(p[0] - r[0], p[1] - r[1]); }, L = d(234, 454), ecart = (v, m, s) => tenir((v - m) / s, -1.8, 1.8);
+  return { mach: ecart(d(172, 397) / L, 0.800, 0.0177), ment: ecart(d(149, 378) / L, 0.454, 0.0167), long: ecart(((q(33)[1] + q(263)[1]) / 2 - q(152)[1]) / L, 0.8103, 0.0325) };
+}
+/** Une fois la mâchoire ouverte : le menton plus large ou plus fin, le bas du visage plus long ou plus court ; le cou suit sans pli. */
+function ossatureMenton({ ment, long }) {
+  return (p) => { const Y = p[1], av = lisse(p[2], -0.010, 0.040), cou = lisse(Y, -0.090, -0.036); p[0] *= 1 + 0.060 * ment * av * cou * (1 - lisse(Y, -0.012, 0.026)); p[1] -= 0.0026 * long * lisse(0.066 - Y, 0, 0.090) * lisse(p[2], -0.030, 0.030) * cou; };
+}
 const CARREE = 0.865, PART_CARREE = 0.68; // (jury 104 : 0,895 faisait un bloc ; la mâchoire se resserre plus tôt vers le menton)
-function ouvrirMachoire(g, t) {
+function ouvrirMachoire(g, t, mach = 0) {
   const y0 = -0.035, dy = 0.005, n = 29, L = new Float32Array(n), P = g.attributes.position, p = [0, 0, 0];
   for (let i = 0; i < P.count; i++) {
     p[0] = P.getX(i) / ECHELLE; p[1] = (P.getY(i) - HAUT) / ECHELLE; p[2] = (P.getZ(i) - AVANT) / ECHELLE;
@@ -588,7 +602,7 @@ function ouvrirMachoire(g, t) {
     const k = Math.round((p[1] - y0) / dy); if (k >= 0 && k < n && p[2] > 0.004) L[k] = Math.max(L[k], Math.abs(p[0]));
   }
   const yeux = L[Math.round((0.090 - y0) / dy)];
-  let S = L.map((l, k) => { const y = y0 + k * dy, but = yeux * (CARREE - 0.30 * lisse(0.028 - y, 0, 0.050) + 0.10 * lisse(y, 0.030, 0.085)); return l ? PART_CARREE * Math.max(0, but / l - 1) * lisse(y, -0.034, -0.014) * (1 - lisse(y, 0.060, 0.085)) : 0; });
+  let S = L.map((l, k) => { const y = y0 + k * dy, but = yeux * (CARREE + 0.026 * mach - 0.30 * lisse(0.028 - y, 0, 0.050) + 0.10 * lisse(y, 0.030, 0.085)); return l ? PART_CARREE * Math.max(0, but / l - 1) * lisse(y, -0.034, -0.014) * (1 - lisse(y, 0.060, 0.085)) : 0; });
   for (let k = 0; k < 4; k++) S = S.map((s, i) => (S[Math.max(0, i - 1)] + 2 * s + S[Math.min(n - 1, i + 1)]) / 4);
   return (q) => { const Y = (q[1] - y0) / dy; if (Y <= 0 || Y >= n - 1) return; const i = Y | 0, s = Math.min(0.24, S[i] + (S[i + 1] - S[i]) * (Y - i)), X = Math.abs(q[0]); q[0] *= 1 + s * lisse(X, 0.016, 0.048) * lisse(q[2], -0.040, 0.004); };
 }
@@ -600,7 +614,7 @@ function ecarter(p) { const X = Math.abs(p[0]), k = lisse(X, 0.003, 0.022) * (1 
 function arrondir(p) { const X = Math.min(Math.abs(p[0]), 0.060), a = lisse(p[2], -0.010, 0.050); p[2] -= ROND * a * (X / 0.050) ** 2; }
 export function teteBola(base, A) {
   return memoire('t' + JSON.stringify([A.forme, A.joues, A.machoire, A.menton, A.nez, A.sourcils, A.levres, A.bouche, A.regard, A.oreilles, A.cheveux, A.barbe, A.lunettes, A.photo?.forme, A.portrait, A.photo?.haut, A.photo?.longue, A.photo?.volume, A.photo?.sourcils]), 60, () => {
-    const pose = traits(A), tendue = joueTendue(base.tete, pose), carree = A.photo ? ouvrirMachoire(base.tete, (p) => { pose(p); tendue(p); }) : () => {}, t = (p) => { pose(p); tendue(p); carree(p); angler(p); if (A.photo) { ecarter(p); arrondir(p); } }, dans = (f) => (p) => { p[0] /= ECHELLE; p[1] = (p[1] - HAUT) / ECHELLE; p[2] = (p[2] - AVANT) / ECHELLE; f(p); p[0] *= ECHELLE; p[1] = p[1] * ECHELLE + HAUT; p[2] = p[2] * ECHELLE + AVANT; };
+    const pose = traits(A), tendue = joueTendue(base.tete, pose), os = A.photo ? ossature(A.photo.forme) : null, ouvre = os && ouvrirMachoire(base.tete, (p) => { pose(p); tendue(p); }, os.mach), finit = os && ossatureMenton(os), carree = os ? (p) => { ouvre(p); finit(p); } : () => {}, t = (p) => { pose(p); tendue(p); carree(p); angler(p); if (A.photo) { ecarter(p); arrondir(p); } }, dans = (f) => (p) => { p[0] /= ECHELLE; p[1] = (p[1] - HAUT) / ECHELLE; p[2] = (p[2] - AVANT) / ECHELLE; f(p); p[0] *= ECHELLE; p[1] = p[1] * ECHELLE + HAUT; p[2] = p[2] * ECHELLE + AVANT; };
     const poser = (g, f = t) => repos(g, deformer(g, dans(f))), souder = (L) => (L.length > 1 ? mergeGeometries(L) : L[0]);
     // (24/12, à côté de ses images) les sourcils : épais, taillés, bas près du nez, cassés aux deux tiers, la queue fine. La bande du kit est redessinée, colonne par colonne.
     const S = base.sourcils, B = 14, bas = Array(B).fill(9), haut = Array(B).fill(-9), col = (x) => Math.min(B - 1, Math.max(0, ((Math.abs(x) - 0.010) / 0.052) * B - 0.5)), lu = A.photo?.sourcils, gros = 1 + (lu ? 0.40 : A.sourcils >= 0 ? 0.42 : 0.30) * (A.sourcils - 0.2);
