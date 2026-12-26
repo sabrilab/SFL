@@ -212,7 +212,7 @@ function fendre(M) {
 /** (24/12, à côté de ses images) Les cils : un trait fin posé sur la paupière, effilé aux deux coins. La bande du kit, épaisse, pendait sur l'œil et finissait en carré. */
 function affinerCils(p) {
   const X = Math.abs(p[0]), d = X - 0.0378, h = 0.1025 - (d < 0 ? 0.0046 * (d / 0.0165) ** 2 : 0.0018 * (d / 0.009) ** 2), k = lisse(X, 0.0180, 0.0330) * (1 - 0.97 * lisse(X, 0.0400, 0.0450)); if (X > 0.0465) p[0] = Math.sign(p[0]) * (0.0465 + 0.30 * (X - 0.0465)); // (jury 34 : « un trait noir effilé, effet maquillé ») plus de virgule au coin dehors
-  p[1] = h + 0.0004 + (p[1] - h) * (0.10 + 0.40 * k); p[2] -= 0.0022 * (1 - lisse(X, 0.0185, 0.0270));
+  p[1] = h + 0.0004 + (p[1] - h) * (0.17 + 0.48 * k); p[2] += 0.0007 * lisse(X, 0.0200, 0.0280); p[2] -= 0.0022 * (1 - lisse(X, 0.0185, 0.0270));
 }
 /** (24/12, mesuré sur ses images) De l'œil au menton : 0,79 fois la largeur du visage, le nôtre faisait 0,88. Le bas du visage se ramasse, le cou absorbe l'écart. */
 function ramasser(p) { const d = 0.0940 - p[1]; if (d > 0) p[1] += 0.078 * Math.min(d, 0.130) * lisse(d, 0, 0.030) * (1 - lisse(d, 0.132, 0.180)); }
