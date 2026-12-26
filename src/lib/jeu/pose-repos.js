@@ -72,7 +72,7 @@ export function creerPoseRepos(perso, miroir = false, attitude = null) {
   const redresser = () => {
     const b = perso.os.head; if (!b) return; perso.racine.updateMatrixWorld(true); b.getWorldQuaternion(w); q.copy(r).invert().multiply(w);
     const lacet = Math.atan2(a.set(0, 0, 1).applyQuaternion(q).x, a.z), penche = Math.atan2(a.set(0, 1, 0).applyQuaternion(q).x, a.y);
-    for (const [v, deg] of [[Y, -0.85 * lacet], [Z, 0.6 * penche]]) { b.parent.getWorldQuaternion(w).invert(); b.quaternion.premultiply(q.setFromAxisAngle(a.set(...v).applyQuaternion(r).applyQuaternion(w), deg)); }
+    for (const [v, deg] of [[Y, -lacet], [Z, penche]]) { b.parent.getWorldQuaternion(w).invert(); b.quaternion.premultiply(q.setFromAxisAngle(a.set(...v).applyQuaternion(r).applyQuaternion(w), deg)); }
   };
   const touche = (i) => !!FICHES[attitude]?.[(i === 1) !== miroir ? 'mainB' : 'mainA'];
   return {
