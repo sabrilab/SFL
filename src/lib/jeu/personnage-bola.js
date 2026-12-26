@@ -258,7 +258,7 @@ function fut(p) {
   const X = Math.abs(p[0]), Y = p[1], k = lisse(0.012 + 0.034 * lisse(0.016 - p[2], 0, 0.020) - Y, 0, 0.030) * lisse(0.050 - p[2], 0, 0.030), b = lisse(-0.040 - Y, 0, 0.050);
   if (b) { p[0] *= 1 + 0.42 * b * lisse(X, 0.010, 0.030); p[2] += 0.006 * b * lisse(p[2], 0, 0.03); } // au creux du col, les trapèzes le remplissent : plus de trou noir de trois quarts
   if (!k) return;
-  const l = 0.0452 /* (0,0452 avant que la mâchoire s'ouvre) */ + 0.0200 * lisse(-0.030 - Y, 0, 0.060) + 0.0170 * lisse(-0.046 - Y, 0, 0.032), x = Math.abs(p[0]); if (x > l) p[0] -= Math.sign(p[0]) * (x - l) * 0.86 * k;
+  const l = 0.0496 /* (0,0452 avant que la mâchoire s'ouvre) */ + 0.0200 * lisse(-0.030 - Y, 0, 0.060) + 0.0170 * lisse(-0.046 - Y, 0, 0.032), x = Math.abs(p[0]); if (x > l) p[0] -= Math.sign(p[0]) * (x - l) * 0.86 * k;
 }
 /**
  * (26/12, le jury, dix-huit fois : « le même moule pour tous ») La charpente de chacun, posée en dernier, en grands volumes : mâchoire large ou
@@ -395,7 +395,9 @@ function plans(p, barbe = 0) {
   if (barbe < 1) { // (26/12, jury 99, les trois juges : « un menton long et mou ») sans barbe pleine, le menton remonte et s'élargit : le bas du visage se ferme par un plan court
     const k = (1 - barbe) * lisse(Z, 0.004, 0.046), o = k * lisse(0.010 - Y, 0, 0.040); p[1] += 0.0062 * o; p[0] += s * 0.0030 * o * lisse(X, 0.006, 0.022) * (1 - lisse(X, 0.040, 0.058)); }
   { // (jury 127, les trois juges : « pas d'angle de mâchoire ») l'angle sous l'oreille : le bord sort d'un trait, le dessous rentre
-    const g = lisse(Z, -0.034, -0.012) * (1 - lisse(Z, 0.016, 0.050)) * lisse(X, 0.030, 0.046) * (1 - 0.5 * barbe); p[0] += s * g * (0.0024 * c(0.0120, 0.0150) - 0.0024 * c(-0.0130, 0.0120)); }
+    const g = lisse(Z, -0.034, -0.012) * (1 - lisse(Z, 0.016, 0.050)) * lisse(X, 0.030, 0.046) * (1 - 0.5 * barbe); p[0] += s * g * (0.0012 * c(0.0120, 0.0170) - 0.0024 * c(-0.0130, 0.0120)); }
+  { // (jury 128, les trois juges : « un masque lisse et gonflé ») à hauteur de bouche, la joue rentre : la pommette et la mâchoire se détachent
+    const g = lisse(Z, -0.010, 0.030) * lisse(X, 0.028, 0.044) * (1 - 0.7 * barbe); p[0] -= s * 0.0014 * g * c(0.0350, 0.0160); }
 }
 function traitsPhoto(A, globe = false) {
   const f = traitsPoses(A, globe); if (A.photo && globe) return (p) => { agrandir(p, true, ouvert(A.portrait)); f(p); }; if (!A.photo) return f; const juste = justesse(A.photo.forme, traitsPoses(A, false, true)), oeil = fendre(A.portrait);
@@ -617,7 +619,7 @@ function charpente(g, barbe = 0) {
   const f = deformer(g, (v, i) => {
     const x = R.getX(i), s = x < 0 ? -1 : 1, X = Math.abs(x), Y = R.getY(i), Z = R.getZ(i), u = 0.100 - Z; if (Y < -0.070 || Y > 0.105 || Z < -0.045) return; // u : ce qu'on parcourt du bout du visage vers l'oreille
     const cote = lisse(X, 0.024, 0.040) * lisse(Z, -0.030, -0.005), os = trait(u, Y, [0.030, 0.0700], [0.085, 0.0830], 0.0105) * cote, creux = trait(u, Y, [0.030, 0.0400], [0.066, 0.0530], 0.0125) * cote * (1 - lisse(X, 0.062, 0.074)) * nu;
-    const d = 0.0078 * os - 0.0072 * creux, n = Math.hypot(x, Z + 0.010) || 1, m = Math.exp(-((X / 0.0230) ** 4)) * lisse(Z, 0.040, 0.066) * Math.exp(-(((Y + 0.0200) / 0.0120) ** 2)) * nu;
+    const d = 0.0078 * os - 0.0094 * creux, n = Math.hypot(x, Z + 0.010) || 1, m = Math.exp(-((X / 0.0230) ** 4)) * lisse(Z, 0.040, 0.066) * Math.exp(-(((Y + 0.0200) / 0.0120) ** 2)) * nu;
     v[0] += ((d * x) / n + s * 0.0016 * m * lisse(X, 0.004, 0.018)) * ECHELLE; v[2] += ((d * (Z + 0.010)) / n + 0.0036 * m - 0.0085 * Math.exp(-((X / 0.0300) ** 4)) * lisse(Z, 0.030, 0.056) * (1 - lisse(Y, -0.044, -0.024)) * nu) * ECHELLE; // (le bas du menton s'arrondit au lieu d'être coupé droit)
   });
   const Q = f.attributes.aRepos, menton = polir(f, (x, y, z, i) => { const X = Math.abs(Q.getX(i)), Y = Q.getY(i), Z = Q.getZ(i); return 0.95 * (1 - barbe) * lisse(X, 0.016, 0.024) * (1 - lisse(X, 0.046, 0.056)) * lisse(Z, 0.016, 0.034) * lisse(Y, -0.040, -0.030) * (1 - lisse(Y, -0.004, 0.008)); }, 45, 40); // (à côté du menton, des plis en griffures ; surtout la lumière : lisser la forme fondait la mâchoire dans le cou)
