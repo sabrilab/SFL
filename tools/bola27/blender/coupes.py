@@ -245,8 +245,8 @@ def afro(t, n=0, graine=8):
 def long_(t, n=7000, graine=11, nom='long', fond=-.034):
     """Longs, la raie au milieu : une seule masse qui dégage le front, passe derrière les oreilles et tombe sur la nuque, les pointes inégales."""
     def f(x, y, z):
-        arr = lisse(-z - .012 * lisse(y, .070, .100), -.004, .016); bas = ligne(x, z) * (1 - arr) + (fond + .0070 * np.sin(x * 120 + .7) + .0040 * np.sin(x * 260)) * arr; rond = np.maximum(0, .0955 - .0200 * lisse(.050 - y, 0, .085) + .0030 * np.sin(x * 95 + 1.) * lisse(.03 - y, 0, .05) - np.hypot(x * .93, z)) * lisse(.150 - y, 0, .09) * lisse(-z - .016 * lisse(y, .070, .100), -.012, .012)
-        return np.maximum(rond, .0085 + .0045 * lisse(y, .150, .190) + .0040 * lisse(z, .02, .07)) * lisse(y - bas, 0, .0085) * (1 - .62 * np.exp(-(x / .0042) ** 2) * lisse(z, -.02, .01) * lisse(y, .15, .17))
+        arr = lisse(-z - .012 * lisse(y, .070, .100), -.007, .013); bas = ligne(x, z) * (1 - arr) + (fond + .0070 * np.sin(x * 120 + .7) + .0040 * np.sin(x * 260)) * arr; rond = np.maximum(0, .0955 - .0290 * lisse(.078 - y, 0, .085) + .0030 * np.sin(x * 95 + 1.) * lisse(.03 - y, 0, .05) - np.hypot(x * .93, z)) * lisse(.150 - y, 0, .09) * lisse(-z - .016 * lisse(y, .070, .100), -.012, .012)
+        nuq = .0085 * np.exp(-((y - .088) / .024) ** 2) * lisse(-z, .010, .055); return np.maximum(rond, .0085 + .0045 * lisse(y, .150, .190) + .0040 * lisse(z, .02, .07) + nuq) * lisse(y - bas, 0, .0085) * (1 - .62 * np.exp(-(x / .0042) ** 2) * lisse(z, -.02, .01) * lisse(y, .15, .17))
     vent = lambda a, w: .16 * np.sin(2 * a) * lisse(w, .5, 1.) + .10 * np.sin(5 * w)
     return sculpter(nom, t, f, vent, .19, lambda a, w: .0040 * lisse(w, .12, .50), n, graine, axe=(0, .030, -.010), epi=(0, .200, .030), tombant=lambda x, y, z: lisse(.165 - y, 0, .095) * lisse(-z, -.014, .010), pointes=lambda x, y, z: .016 * lisse(-z, .030, .045), pli=fond + .022)
 def locks(t, n=0, graine=13):

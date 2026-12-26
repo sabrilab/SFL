@@ -374,6 +374,12 @@ function rentrerBarbe(p) {
   const k = 0.0040 * lisse(p[1], haut - 0.0070, haut + 0.0010) * lisse(X, 0.030, 0.036), l = Math.hypot(p[0], p[2] - 0.03) || 1; p[0] -= (k * p[0]) / l; p[2] -= (k * (p[2] - 0.03)) / l;
 }
 function barbu(g) { const C = g.attributes.aPart = g.attributes.aPart.clone(); for (let i = 0; i < C.count; i++) C.setY(i, 0); return g; }
+/** (26/12, le jury : « les lunettes rondes en fil disparaissent ») Une monture qui se lit de loin : chaque point s'écarte du fil. */
+function epaissir(g, e) {
+  const P = g.attributes.position, N = g.attributes.normal; if (!e || !N) return g;
+  for (let i = 0; i < P.count; i++) P.setXYZ(i, P.getX(i) + e * N.getX(i), P.getY(i) + e * N.getY(i), P.getZ(i) + e * N.getZ(i));
+  P.needsUpdate = true; return g;
+}
 /** La tête de ce joueur : { tete, yeux, poils, lunettes? }, à partir des pièces de base (tete.bin). */
 /** La coupe à la hauteur que la photo montre (haut : le sommet des cheveux, repère de la tête) ; les côtés un peu plus près du crâne. */
 function coiffe(g, haut, suite, long = false, propre = null, boucles = 0) {
@@ -481,7 +487,7 @@ export function teteBola(base, A) {
     return {
       tete: joueLisse(poser(nuqueLisse(base.tete), ourler(t))), yeux,
       poils: souder([sourcils, poser(base.cils, (p) => { affinerCils(p); t(p); }), ...(base[A.cheveux] && A.cheveux !== 'rase' ? [coupe()] : []), ...((!A.photo || A.photo.autreBarbe) && VOLUMES.has(A.barbe) ? [barbu(poser(base[A.barbe], (p) => { rentrerBarbe(p); t(p); }))] : [])]),
-      ...(A.lunettes !== 'aucune' && base['lunettes-' + A.lunettes] ? { lunettes: poser(base['lunettes-' + A.lunettes]) } : {}),
+      ...(A.lunettes !== 'aucune' && base['lunettes-' + A.lunettes] ? { lunettes: epaissir(poser(base['lunettes-' + A.lunettes]), A.lunettes === 'epaisses' ? 0 : 0.0008) } : {}),
     };
   });
 }
