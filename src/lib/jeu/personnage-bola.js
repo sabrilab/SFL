@@ -587,6 +587,85 @@ function nezLisse(g) {
   const R = g.attributes.aRepos; return polir(g, (x, y, z, i) => { const X = Math.abs(R.getX(i)), Y = R.getY(i), Z = R.getZ(i), k = 0.0050 * lisse(X, 0.005, 0.012);
     return 0.9 * lisse(Z, 0.070, 0.082) * (1 - lisse(X, 0.0280, 0.0350)) * lisse(Y, 0.0405 + k, 0.0455 + k) * (1 - lisse(Y, 0.0680, 0.0800)); }, 110, 34);
 }
+/** Une surface lisse (paraboloïde) qui passe au mieux par des points, moindres carrés : z = f(x, y). */
+function nappe(points) {
+  const A = points.map(([x, y]) => [1, x * x * 1e3, y * 10, y * y * 1e2, x * x * y * 1e4]), m = 5, M = Array.from({ length: m }, (_, i) => [...Array.from({ length: m }, (_, j) => A.reduce((s, a) => s + a[i] * a[j], i === j ? 1e-9 : 0)), A.reduce((s, a, k) => s + a[i] * points[k][2], 0)]);
+  for (let i = 0; i < m; i++) { let r = i; for (let k = i + 1; k < m; k++) if (Math.abs(M[k][i]) > Math.abs(M[r][i])) r = k; [M[i], M[r]] = [M[r], M[i]]; for (let k = 0; k < m; k++) if (k !== i) { const f = M[k][i] / M[i][i]; for (let l = i; l <= m; l++) M[k][l] -= f * M[i][l]; } }
+  const c = M.map((l, i) => l[m] / l[i]); return (x, y) => c[0] + c[1] * x * x * 1e3 + c[2] * y * 10 + c[3] * y * y * 1e2 + c[4] * x * x * y * 1e4;
+}
+/**
+ * (26/12, passe 116) La bouche, comme le nez : une nappe lisse entre le nez, les joues et le menton, puis deux lèvres posées dessus. Celle du haut
+ * dessine son arc et roule vers la fente, celle du bas est la plus pleine ; un creux sous elle, une gouttière sous le nez, les coins rentrés.
+ */
+function boucheSculptee(g, barbe = 0) {
+  const P = g.attributes.position, R = g.attributes.aRepos, n = P.count, D = new Float32Array(n), F = new Float32Array(n), bord = [];
+  const loc = (i) => [P.getX(i) / ECHELLE, (P.getY(i) - HAUT) / ECHELLE, (P.getZ(i) - AVANT) / ECHELLE], fente = (X) => 0.1078 - 14 * X * X;
+  let cx = 0, m = 0; for (let i = 0; i < n; i++) if (Math.abs(R.getX(i)) < 0.002 && R.getZ(i) > 0.098 && R.getY(i) < 0.036 && R.getY(i) > 0.012) { cx += P.getX(i) / ECHELLE; m++; } cx /= m || 1;
+  const tour = [];
+  for (let i = 0; i < n; i++) { const X = Math.abs(R.getX(i)), Y = R.getY(i), Z = R.getZ(i); if (Z < 0.05 || X > 0.046 || Y < -0.012 || Y > 0.041) continue; if ((X > 0.0345 && Y > 0.002) || (Y > 0.0375 && X < 0.030) || (Y < 0.0010 && Y > -0.010 && X < 0.026)) { const v = loc(i); tour.push([v[0] - cx, v[1], v[2]]); } }
+  const base = nappe(tour), c = (v, o, l) => Math.exp(-(((v - o) / l) ** 2));
+  for (let i = 0; i < n; i++) {
+    const X = Math.abs(R.getX(i)), Y = R.getY(i), Z = R.getZ(i); if (Z < 0.055 || X > 0.041 || Y < 0.0005 || Y > 0.0400) continue;
+    const k = Math.min(1, X / 0.0268), d = Y - 0.0235 - 0.0023 * k * k, dedans = Math.abs(d) < 0.0060 && Z < fente(X) - 0.0016 - 0.10 * Math.abs(d); if (dedans) { F[i] = d > 0 ? 1 : -1; continue; }
+    const v = loc(i), w = (1 - lisse(X, 0.0310, 0.0400)) * lisse(Y, 0.0010, 0.0085) * (1 - lisse(Y, 0.0345, 0.0395)) * lisse(Z, 0.060, 0.072), bout = Math.max(0, 1 - k ** 2.4) ** 0.75;
+    const hh = 0.0082 * (1 - 0.62 * k * k) + 0.0007 * c(X, 0.0062, 0.0034) - 0.0008 * c(X, 0, 0.0028), hb = 0.0108 * (1 - 0.45 * k * k), t = d >= 0 ? d / hh : -d / hb;
+    let z = d >= 0 ? 0.0027 * lisse(t, -0.30, 0.45) * (1 - 0.85 * lisse(t, 0.45, 1.25)) : 0.0036 * lisse(t, -0.25, 0.46) * (1 - lisse(t, 0.50, 1.40));
+    z *= bout; if (d >= 0) z += lisse(t, 0.9, 1.3) * (0.0006 * c(X, 0.0062, 0.0030) - 0.0009 * c(X, 0, 0.0032)) - 0.0002;
+    z -= 0.0013 * c(Y, 0.0075, 0.0050) * c(X, 0, 0.0200) * (1 - barbe); z -= 0.0018 * c(X, 0.0290, 0.0045) * c(d, 0, 0.0060);
+    D[i] = w * (base(v[0] - cx, v[1]) + z - v[2]); if (Math.abs(d) < 0.0016) bord.push([R.getX(i), d > 0 ? 1 : -1, D[i]]);
+  }
+  for (let i = 0; i < n; i++) if (F[i]) { let s = 0, q = 0; const x = R.getX(i); for (const b of bord) if (b[1] === F[i]) { const k = c(b[0], x, 0.0022); s += k * b[2]; q += k; } D[i] = q > 1e-3 ? s / q : 0; }
+  const I = g.index.array, S = new Float32Array(n), Q = new Float32Array(n); // le geste se fond d'un point à ses voisins : aucun bord ne reste en dents de scie
+  for (let r = 0; r < 14; r++) { S.fill(0); Q.fill(0); for (let i = 0; i < I.length; i += 3) for (let k = 0; k < 3; k++) { const a = I[i + k], b = I[i + ((k + 1) % 3)]; if (!D[a] && !D[b]) continue; S[a] += D[b]; Q[a]++; S[b] += D[a]; Q[b]++; } for (let i = 0; i < n; i++) if (Q[i]) D[i] = 0.45 * D[i] + 0.55 * (S[i] / Q[i]); }
+  const s = deformer(g, (v, i) => { v[2] += D[i] * ECHELLE; }), N = s.attributes.normal, u = new THREE.Vector3(), t = new THREE.BufferGeometry(); t.setAttribute('position', s.attributes.position); t.setIndex(s.index); t.computeVertexNormals(); const V = t.attributes.normal;
+  for (let i = 0; i < n; i++) { const X = Math.abs(R.getX(i)), Y = R.getY(i), k = 0.9 * (1 - lisse(X, 0.0310, 0.0400)) * lisse(Y, 0.0010, 0.0085) * (1 - lisse(Y, 0.0345, 0.0395)) * lisse(R.getZ(i), 0.060, 0.072); if (k > 0.01) { u.set(N.getX(i) * (1 - k) + V.getX(i) * k, N.getY(i) * (1 - k) + V.getY(i) * k, N.getZ(i) * (1 - k) + V.getZ(i) * k).normalize(); N.setXYZ(i, u.x, u.y, u.z); } }
+  return s;
+}
+/**
+ * (26/12, jury 115, les trois juges : « resculpter la tête de base ») Le nez n'est plus une suite de retouches : une arête, un bout rond, deux ailes et
+ * leurs narines, fondus dans la face, aux mesures de ce joueur (largeur, longueur, avancée). Chaque point du maillage vient se poser sur ce volume.
+ */
+function nezSculpte(g) {
+  const P = g.attributes.position, R = g.attributes.aRepos, n = P.count, id = new Int32Array(n).fill(-1), zone = [], q = [], w = [];
+  const loc = (i) => [P.getX(i) / ECHELLE, (P.getY(i) - HAUT) / ECHELLE, (P.getZ(i) - AVANT) / ECHELLE], moy = (f) => { let s = [0, 0, 0], m = 0; for (let i = 0; i < n; i++) { const k = f(Math.abs(R.getX(i)), R.getY(i), R.getZ(i)); if (k) { const v = loc(i); s = s.map((a, j) => a + (j ? v[j] : Math.abs(v[0])) * k); m += k; } } return s.map((a) => a / (m || 1)); };
+  let bout = [0, 0, -1], cx = 0, mx = 0; const A = [];
+  for (let i = 0; i < n; i++) {
+    const X = Math.abs(R.getX(i)), Y = R.getY(i), Z = R.getZ(i); if (Z < 0.045 || Y < 0.030 || Y > 0.112 || X > 0.044) continue; const v = loc(i);
+    if (X < 0.005 && Y > 0.046 && Y < 0.068) { cx += v[0]; mx++; if (v[2] > bout[2]) bout = v; }
+    if ((X > 0.028 && X < 0.040 && Y > 0.040 && Y < 0.082) || (X < 0.024 && Y > 0.0335 && Y < 0.0385)) A.push(v);
+    const k = (1 - lisse(X, 0.0235, 0.0320)) * lisse(Y, 0.0365, 0.0425) * (1 - lisse(Y, 0.080, 0.100)) * lisse(Z, 0.062, 0.076); if (k > 0.001) { id[i] = zone.length; zone.push(i); q.push(v); w.push(k); }
+  }
+  cx /= mx; const face = nappe(A);
+  const pres = (x, y, r) => (X, Y, Z) => (Z > 0.06 ? Math.exp(-(((X - x) / r) ** 2) - ((Y - y) / r) ** 2) : 0), aile = moy(pres(0.0180, 0.0520, 0.0020)), racine = moy(pres(0, 0.0960, 0.0030));
+  const L = Math.max(0.0140, Math.min(0.0205, aile[0])), ty = bout[1], tz = bout[2], uni = (a, b, k) => { const h = Math.max(k - Math.abs(a - b), 0) / k; return Math.min(a, b) - h * h * k * 0.25; };
+  const oeuf = (x, y, z, a, b, d) => { const l = Math.hypot(x / a, y / b, z / d), e = Math.hypot(x / a / a, y / b / b, z / d / d); return e ? (l * (l - 1)) / e : -Math.min(a, b, d); };
+  const RB = 0.0088 + 0.20 * (L - 0.0165), a0 = [racine[1] + 0.004, racine[2] - 0.0068], a1 = [ty + 0.0020, tz - 0.0098], lx = a1[0] - a0[0], lz = a1[1] - a0[1], ll = lx * lx + lz * lz;
+  const trou = (x, y, z) => oeuf(x - 0.0074 - 0.25 * (L - 0.0165), y - ty + 0.0090, z - tz + 0.0122, 0.0034, 0.0026, 0.0046); // la narine
+  const f = (x, y, z) => {
+    x = Math.abs(x - cx); let d = (z - face(x, y)) * 0.92;
+    const t = Math.max(0, Math.min(1, ((y - a0[0]) * lx + (z - a0[1]) * lz) / ll)), r = 0.0072 + 0.0010 * t + 0.0010 * Math.exp(-(((t - 0.45) / 0.22) ** 2));
+    let e = Math.hypot(x, y - a0[0] - t * lx, z - a0[1] - t * lz) - r; // l'arête, une bosse à peine au milieu
+    e = uni(e, oeuf(x, y - ty + 0.0004, z - tz + RB, RB * 1.06, RB * 0.90, RB), 0.0060); // le bout
+    e = uni(e, oeuf(x - (L - 0.0072), y - ty + 0.0026, z - tz + 0.0165, 0.0058, 0.0066, 0.0108), 0.0085); // l'aile
+    d = uni(d, e, 0.0190);
+    return -uni(-d, trou(x, y, z), 0.0040);
+  };
+  const pas = 3e-4, coller = (p) => { for (let k = 0; k < 5; k++) { const d = f(p[0], p[1], p[2]), a = (f(p[0] + pas, p[1], p[2]) - d) / pas, b = (f(p[0], p[1] + pas, p[2]) - d) / pas, e = (f(p[0], p[1], p[2] + pas) - d) / pas, l = Math.max(0.2, a * a + b * b + e * e), s = Math.max(-0.004, Math.min(0.004, d)) / l; p[0] -= s * a; p[1] -= s * b; p[2] -= s * e; } };
+  const V = zone.map(() => new Set()), I = g.index.array; for (let i = 0; i < I.length; i += 3) for (let k = 0; k < 3; k++) { const a = id[I[i + k]]; if (a >= 0) { V[a].add(I[i + ((k + 1) % 3)]); V[a].add(I[i + ((k + 2) % 3)]); } }
+  const avant = q.map((p) => [...p]); q.forEach(coller);
+  for (let r = 0; r < TOURS_NEZ; r++) { const s = q.map((p, a) => { let u = [0, 0, 0]; for (const j of V[a]) { const v = id[j] >= 0 ? q[id[j]] : loc(j); u = u.map((x, k) => x + v[k]); } return p.map((x, k) => x + 0.5 * (u[k] / V[a].size - x)); }); s.forEach((p, a) => { coller(p); q[a] = p; }); }
+  // le dedans des narines du kit, retourné, passe sous la peau : il se mêlait à elle
+  const G = q.map(() => [0, 0, 0]), pt = (j) => (id[j] >= 0 ? q[id[j]] : loc(j)); for (let i = 0; i < I.length; i += 3) { if (id[I[i]] < 0 && id[I[i + 1]] < 0 && id[I[i + 2]] < 0) continue; const [a, b, e] = [pt(I[i]), pt(I[i + 1]), pt(I[i + 2])], u = b.map((x, k) => x - a[k]), t = e.map((x, k) => x - a[k]), m = [u[1] * t[2] - u[2] * t[1], u[2] * t[0] - u[0] * t[2], u[0] * t[1] - u[1] * t[0]]; for (let k = 0; k < 3; k++) { const z = id[I[i + k]]; if (z >= 0) G[z] = G[z].map((x, l) => x + m[l]); } }
+  const sens = (p) => { const d = f(...p), u = [f(p[0] + pas, p[1], p[2]) - d, f(p[0], p[1] + pas, p[2]) - d, f(p[0], p[1], p[2] + pas) - d], l = Math.hypot(...u) || 1; return u.map((x) => x / l); };
+  const S = q.map(sens), cache = q.map((_, a) => { const l = Math.hypot(...G[a]) || 1; return (G[a][0] * S[a][0] + G[a][1] * S[a][1] + G[a][2] * S[a][2]) / l < 0.3 ? 1 : 0; });
+  q.forEach((p, a) => { if (cache[a]) for (let k = 0; k < 3; k++) p[k] -= 0.0022 * S[a][k]; });
+  const s = deformer(g, (v, i) => { const a = id[i]; if (a < 0) return; const k = w[a], p = q[a], o = avant[a]; v[0] += k * (p[0] - o[0]) * ECHELLE; v[1] += k * (p[1] - o[1]) * ECHELLE; v[2] += k * (p[2] - o[2]) * ECHELLE; });
+  const N = s.attributes.normal, u = new THREE.Vector3(); zone.forEach((i, a) => { // la lumière lit le volume lui-même
+    const k = w[a] * w[a]; u.set(...S[a]); N.setXYZ(i, N.getX(i) * (1 - k) + u.x * k, N.getY(i) * (1 - k) + u.y * k, N.getZ(i) * (1 - k) + u.z * k); u.fromBufferAttribute(N, i).normalize(); N.setXYZ(i, u.x, u.y, u.z); });
+  const C = new Float32Array(n * 2); zone.forEach((i, a) => { const [x, y, z] = q[a]; C[i * 2 + 1] = lisse(0.0022 - trou(Math.abs(x - cx), y, z), 0, 0.0016); }); s.setAttribute('aOmbre', new THREE.BufferAttribute(C, 2)); // (le fond de la narine, lu par joueur-sculpte.js)
+  return s;
+}
+const TOURS_NEZ = 24;
 /** (26/12, jury 100, les trois juges : « l'angle de la mâchoire n'est pas marqué ») la joue tendue, l'angle sort sous l'oreille et le plan devant lui se creuse : la lumière casse là. */
 function angler(p) {
   const X = Math.abs(p[0]), Y = p[1], Z = p[2], g = lisse(X, 0.036, 0.052); if (!g) return;
@@ -654,7 +733,7 @@ export function teteBola(base, A) {
       return poser(libre && air.biais > 0 ? miroir(g) : g, coiffe(g, A.photo.haut, t, A.cheveux === 'long', libre ? peigne(air) : null, { toupet: 1, boucle: 0.6, frise: 0.55, afro: 0.25 }[A.cheveux] ?? 0));
     };
     return {
-      tete: plansJoue(ourletHaut((A.barbe === 'pleine' || A.barbe === 'courte' ? (g) => g : mentonLisse)(nezLisse(levreLisse(joueLisse(poser(nuqueLisse(base.tete), ourler(t)))))), A.barbe === 'pleine' || A.barbe === 'courte' ? 1 : 0), A.barbe === 'pleine' || A.barbe === 'courte' ? 1 : 0, A.photo ? lisse(humeur(A.photo.forme).sourire, -0.1, 0.6) : 0), yeux,
+      tete: boucheSculptee(nezSculpte(plansJoue(ourletHaut((A.barbe === 'pleine' || A.barbe === 'courte' ? (g) => g : mentonLisse)(nezLisse(levreLisse(joueLisse(poser(nuqueLisse(base.tete), ourler(t)))))), A.barbe === 'pleine' || A.barbe === 'courte' ? 1 : 0), A.barbe === 'pleine' || A.barbe === 'courte' ? 1 : 0, A.photo ? lisse(humeur(A.photo.forme).sourire, -0.1, 0.6) : 0)), A.barbe === 'pleine' || A.barbe === 'courte' ? 1 : 0), yeux,
       poils: souder([sourcils, poser(base.cils, (p) => { affinerCils(p); t(p); }), ...(base[A.cheveux] && A.cheveux !== 'rase' ? [coupe()] : []), ...((!A.photo || A.photo.autreBarbe) && VOLUMES.has(A.barbe) ? [barbu(poser(base[A.barbe], (p) => { rentrerBarbe(p); t(p); }))] : [])]),
       ...(A.lunettes !== 'aucune' && base['lunettes-' + A.lunettes] ? { lunettes: epaissir(poser(base['lunettes-' + A.lunettes]), A.lunettes === 'epaisses' ? 0 : 0.0008) } : {}),
     };
