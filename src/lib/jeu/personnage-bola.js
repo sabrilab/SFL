@@ -217,12 +217,17 @@ function affinerCils(p) {
 /** (24/12, mesuré sur ses images) De l'œil au menton : 0,79 fois la largeur du visage, le nôtre faisait 0,88. Le bas du visage se ramasse, le cou absorbe l'écart. */
 function ramasser(p) { const d = 0.0940 - p[1]; if (d > 0) p[1] += 0.078 * Math.min(d, 0.130) * lisse(d, 0, 0.030) * (1 - lisse(d, 0.132, 0.180)); }
 /** (25/12, « Snow est plus harmonieux ») L'œil et sa paupière, agrandis ensemble autour du même centre : un regard ouvert et calme. */
-const GRAND = 0.200; // (26/12, jury 54, deux juges sur trois : ouvrir l'œil de 12 à 15 %) 0,21 ; (26/12, jury 33, deux juges sur trois : « des yeux petits ») 0,17 avant
+const GRAND = 0.130; // (26/12, jury 54, deux juges sur trois : ouvrir l'œil de 12 à 15 %) 0,21 ; (26/12, jury 33, deux juges sur trois : « des yeux petits ») 0,17 avant
 /** (26/12, jury 40, les trois juges : « les mêmes yeux pour tous ») l'œil de chacun, plus grand ou plus petit selon sa photo : la peau et le globe ensemble. */
 const ouvert = (M) => (M ? 1 + 0.34 * Math.tanh(0.9 * ((M[MESURES.indexOf('oeilL')] ?? 0) / 7.8 + (M[MESURES.indexOf('oeilO')] ?? 0) / 10.8) / 1.4) : 1);
 function agrandir(p, tout, taille = 1) {
   const X = Math.abs(p[0]), s = p[0] < 0 ? -1 : 1, k = GRAND * taille * (tout ? 1 : (1 - lisse(Math.hypot((X - OEIL[0]) / 0.052, (p[1] - OEIL[1]) / (p[1] > OEIL[1] ? 0.0460 : 0.0300)), 0.35, 1)) * lisse(X, 0.003, 0.018) * lisse(p[2], 0.045, 0.062)); if (!k) return;
   p[0] += s * (X - OEIL[0]) * k; p[1] += (p[1] - OEIL[1]) * k; p[2] += (p[2] - OEIL[2]) * k;
+}
+/** (26/12, mesuré sur ses images, de face) D'un œil à l'autre : 0,385 fois l'écart des oreilles, le nôtre faisait 0,42. L'œil, sa paupière et son sourcil se rapprochent du nez ensemble. */
+function rapprocher(p, tout) {
+  const X = Math.abs(p[0]), k = tout ? 1 : (1 - lisse(Math.hypot((X - OEIL[0]) / 0.046, (p[1] - OEIL[1] - 0.006) / 0.046), 0.40, 1)) * lisse(X, 0.002, 0.018) * lisse(p[2], 0.040, 0.062);
+  p[0] -= (p[0] < 0 ? -1 : 1) * 0.0028 * k;
 }
 /**
  * (25/12, « ça fait grotesque », « Snow est plus harmonieux ») Notre tête sculptée est harmonieuse ; c'est la photo, prise au pied de la lettre,
@@ -233,7 +238,7 @@ function traits(A, globe = false) {
   const pure = traitsPoses({ ...A, photo: null, poilPhoto: A.photo }, globe), oe = Math.min(1.16, ouvert(A.portrait)), mien = globe ? null : moulage(A.portrait), q = [0, 0, 0];
   const mele = (p, f, part) => { for (let k = 0; k < 3; k++) q[k] = p[k]; f(q); for (let k = 0; k < 3; k++) p[k] += (q[k] - p[k]) * part; };
   // (26/12, passe 59) la tête sculptée d'abord : la photo ne déforme plus rien, elle donne les mesures (yeux, nez, mâchoire, sourcils), la barbe, la peau et la coupe
-  return (p) => { mele(p, (a) => agrandir(a, globe, oe), 0.7); pure(p); if (mien) { mele(p, mien, 0.35); mien.gros(p, 1); } mele(p, ramasser, 0.6); if (!globe) { plans(p); fut(p); voute(p); } };
+  return (p) => { mele(p, (a) => agrandir(a, globe, oe), 0.7); pure(p); if (mien) { mele(p, mien, 0.35); mien.gros(p, 1); } mele(p, ramasser, 0.6); rapprocher(p, globe); if (!globe) { plans(p); fut(p); voute(p); } };
 }
 /** (26/12, jury 69 : « un crâne pointu et anguleux de face ») La voûte du crâne : les côtés montent droits puis tournent en rond, le sommet bombe. Les cheveux suivent. */
 function voute(p) {
@@ -311,13 +316,17 @@ function moulage(M) {
 function plans(p) {
   const s = p[0] < 0 ? -1 : 1, X = Math.abs(p[0]), Y = p[1], Z = p[2], c = (y, h) => Math.exp(-(((Y - y) / h) ** 2)), f = 1.35 * lisse(Z, -0.010, 0.030);
   const nez = Math.exp(-((X / 0.027) ** 4)) * lisse(Z, 0.066, 0.086), bas = lisse(Y, 0.0365, 0.0475) * (1 - lisse(Y, 0.058, 0.094));
-  p[1] += 0.0046 * nez * bas; p[2] -= 0.0022 * nez * c(0.058, 0.016);
+  p[1] += 0.0058 * nez * bas + 0.0026 * lisse(Y, -0.034, 0.012) * (1 - lisse(Y, 0.040, 0.076)) * lisse(Z, 0.030, 0.070); // (26/12, mesuré sur ses images) de l'œil au bas du nez : 0,235 fois l'écart des oreilles, le nôtre faisait 0,27 ; la bouche suit
+  p[0] -= s * 0.24 * Math.max(0, X - 0.0125) * nez * c(0.049, 0.016); // les ailes des nez larges se resserrent
+  p[2] -= 0.0022 * nez * c(0.058, 0.016);
   p[0] += s * Math.min(X, 0.020) * nez * (0.10 * c(0.052, 0.013) + 0.08 * c(0.074, 0.016));
   p[1] += 0.0010 * Math.exp(-(((X - 0.0338) / 0.0165) ** 4)) * lisse(Y, 0.0990, 0.1040) * (1 - lisse(Y, 0.1060, 0.1160)) * lisse(Z, 0.050, 0.066); // la paupière du haut découvre l'iris
   p[1] += 0.0026 * Math.exp(-(((X - 0.0285) / 0.0085) ** 2)) * c(0.0238, 0.0085) * lisse(Z, 0.050, 0.070); // le coin des lèvres remonte à peine : un air sûr de lui, pas inquiet
   { const o = c(0.0705, 0.0125) * lisse(X, 0.030, 0.048) * f; p[0] += s * 0.0030 * o; p[2] += 0.0036 * o * (1 - lisse(X, 0.060, 0.072)); }
   { const o = c(0.0340, 0.0165) * lisse(X, 0.032, 0.050) * f * (1 - lisse(X, 0.066, 0.076)); p[0] -= s * 0.0010 * o; p[2] -= 0.0030 * o; }
-  p[0] *= 1 - 0.085 * lisse(0.056 - Y, 0, 0.066) * lisse(Y, -0.075, -0.040) * lisse(Z, -0.040, 0.020); // (26/12, jury 66, les trois juges : « le bas du visage gonflé ») des pommettes au menton, une ligne qui se resserre
+  { // (26/12, mesuré sur ses images, de face) à la hauteur de la bouche, le visage garde 0,72 fois l'écart des oreilles ; le nôtre tombait à 0,60. Le côté descend droit jusqu'à l'angle de la mâchoire, puis le menton se coupe net
+    const av = lisse(Z, -0.040, 0.010), cote = lisse(X, 0.024, 0.046), h = lisse(0.050 - Y, 0, 0.040) * lisse(Y, -0.028, 0.014);
+    p[0] *= 1 + av * (0.092 * cote * h * (1 - 1.15 * lisse(X, 0.0480, 0.0620)) + 0.060 * lisse(X, 0.008, 0.022) * c(-0.026, 0.016) * lisse(Z, 0.030, 0.060)); }
   { // (26/12, jury 65 : « des visages mous ») l'arête de la mâchoire, de l'oreille au menton : le bord sort, le dessous rentre
     const d = Y - (0.0020 - 0.0320 * lisse(Z, -0.006, 0.070)), g = lisse(Z, -0.034, 0.014) * lisse(X, 0.016, 0.034), b = Math.exp(-(((d - 0.005) / 0.0130) ** 2)) * g, u = Math.exp(-(((d + 0.016) / 0.0120) ** 2)) * g;
     p[0] += s * (0.0006 * b - 0.0085 * u); p[2] += 0.0016 * b - 0.0060 * u; p[1] += 0.0040 * u; }
