@@ -42,7 +42,7 @@ const FICHES = {
  */
 const CROISES = [
   { M: [0.084, -0.226, 0.168], d: [0.62, -0.16, -0.77], N: [-0.76, 0.02, -0.65], coude: [-0.55, -0.82, 0.16] },
-  { M: [0.058, -0.200, 0.153], d: [0.90, 0.40, -0.15], N: [-0.17, 0.02, -0.98], coude: [-0.58, -0.80, 0.14] },
+  { M: [0.074, -0.214, 0.196], d: [0.80, 0.22, -0.56], N: [-0.52, 0.02, -0.85], coude: [-0.58, -0.80, 0.14] },
 ];
 /** (26/12, le jury : « la main sur la hanche flotte ») Elle tient la taille, au-dessus de l'ourlet, les doigts devant et le pouce derrière. Du bassin, x vers dehors. */
 const TAILLE = { M: [0.200, 0.132, -0.030], d: [-0.20, -0.42, 0.88], N: [-0.95, -0.08, -0.28], coude: [0.90, 0.05, -0.50] };
