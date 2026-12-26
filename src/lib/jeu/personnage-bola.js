@@ -240,7 +240,7 @@ function fut(p) {
   const X = Math.abs(p[0]), Y = p[1], k = lisse(0.012 + 0.034 * lisse(0.016 - p[2], 0, 0.020) - Y, 0, 0.030) * lisse(0.050 - p[2], 0, 0.030), b = lisse(-0.040 - Y, 0, 0.050);
   if (b) { p[0] *= 1 + 0.26 * b * lisse(X, 0.010, 0.030); p[2] += 0.006 * b * lisse(p[2], 0, 0.03); } // au creux du col, les trapèzes le remplissent : plus de trou noir de trois quarts
   if (!k) return;
-  const l = 0.0495 + 0.0200 * lisse(-0.030 - Y, 0, 0.060), x = Math.abs(p[0]); if (x > l) p[0] -= Math.sign(p[0]) * (x - l) * 0.86 * k;
+  const l = 0.0452 + 0.0243 * lisse(-0.030 - Y, 0, 0.060), x = Math.abs(p[0]); if (x > l) p[0] -= Math.sign(p[0]) * (x - l) * 0.86 * k;
 }
 /**
  * (26/12, le jury, dix-huit fois : « le même moule pour tous ») La charpente de chacun, posée en dernier, en grands volumes : mâchoire large ou
