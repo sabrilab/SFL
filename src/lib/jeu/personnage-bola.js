@@ -400,8 +400,9 @@ function plans(p, barbe = 0) {
     const g = lisse(Z, -0.010, 0.030) * lisse(X, 0.028, 0.044) * (1 - 0.7 * barbe); p[0] += s * 0.0010 * g * c(0.0350, 0.0150); }
   { // (jury 129, les trois juges : « de l'œil à la mâchoire, une seule surface bombée ») l'os de la joue sort en biais, le creux descend de l'oreille vers le coin de la bouche, l'arête de la mâchoire le ferme
     const o = lisse(Z, -0.022, 0.022) * lisse(X, 0.026, 0.040), v = 1 - 0.75 * barbe, l = 0.0705 + 0.20 * (X - 0.048), os = Math.exp(-(((Y - l) / 0.0095) ** 2)) * o, cr = Math.exp(-(((Y - l + 0.0300) / 0.0125) ** 2)) * o * v, ar = Math.exp(-(((Y - 0.0060 + 0.0180 * lisse(Z, 0.010, 0.060)) / 0.0100) ** 2)) * o * v * lisse(X, 0.032, 0.044);
-    p[0] += s * (0.0010 * os - 0.0034 * cr * (1 - lisse(X, 0.044, 0.056))); p[2] += 0.0034 * os * (1 - lisse(X, 0.058, 0.070)) - 0.0048 * cr * (1 - lisse(X, 0.060, 0.074)) + 0.0014 * ar;
-    p[2] += 0.0016 * Math.exp(-((X / 0.0195) ** 4)) * c(0.0180, 0.0050) * lisse(Z, 0.060, 0.078); } // la lèvre du bas, plus pleine
+    p[0] += s * (0.0014 * os - 0.0050 * cr * (1 - lisse(X, 0.044, 0.056))); p[2] += 0.0058 * os * (1 - lisse(X, 0.058, 0.070)) - 0.0082 * cr * (1 - lisse(X, 0.060, 0.074)) + 0.0026 * ar;
+    p[0] *= 1 - 0.055 * (1 - 0.6 * barbe) * lisse(0.078 - Y, 0, 0.050) * lisse(Y, -0.075, -0.030) * lisse(Z, -0.034, 0.010) * lisse(X, 0.024, 0.044); // le bas du visage, plus fin, d'une seule courbe
+    p[2] += 0.0026 * Math.exp(-((X / 0.0195) ** 4)) * c(0.0180, 0.0050) * lisse(Z, 0.060, 0.078); } // la lèvre du bas, plus pleine
 }
 function traitsPhoto(A, globe = false) {
   const f = traitsPoses(A, globe); if (A.photo && globe) return (p) => { agrandir(p, true, ouvert(A.portrait)); f(p); }; if (!A.photo) return f; const juste = justesse(A.photo.forme, traitsPoses(A, false, true)), oeil = fendre(A.portrait);
