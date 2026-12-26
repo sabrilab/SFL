@@ -116,7 +116,7 @@ function sculpter(p, nez) {
   // (24/12) le nez plus court, mesuré sur ses images (de l'œil à sa base : 0,65 fois l'écart des yeux, pas 0,82), les narines moins ouvertes
   { const n = Math.exp(-((X / 0.0235) ** 4) - ((Y - 0.0470) / (Y < 0.047 ? 0.0095 : 0.0190)) ** 2) * lisse(p[2], 0.070, 0.092) * nez; if (n > 0.01) { p[1] += 0.0068 * n; p[0] -= p[0] * 0.05 * n; p[2] -= 0.0012 * n; } }
   // (24/12) la base du nez se couche : la pointe descend, l'arrière remonte ; de face on ne voit plus dans les narines, comme sur ses images
-  { const n = Math.exp(-((X / 0.0215) ** 4) - ((Y - 0.0500) / (Y < 0.05 ? 0.0100 : 0.0130)) ** 2) * lisse(p[2], 0.074, 0.086); p[1] -= 0.20 * n * Math.max(-0.010, Math.min(0.010, p[2] - 0.0920)); }
+  { const n = Math.exp(-((X / 0.0215) ** 4) - ((Y - 0.0500) / (Y < 0.05 ? 0.0100 : 0.0130)) ** 2) * lisse(p[2], 0.074, 0.086); p[1] -= 0.42 * n * Math.max(-0.010, Math.min(0.010, p[2] - 0.0920)); }
   // (24/12, vu de profil) le nez dépasse moins et sa pointe s'arrondit
   { const n = Math.exp(-((X / 0.0230) ** 4)) * lisse(Y, 0.034, 0.044) * (1 - lisse(Y, 0.058, 0.100)), e = p[2] - 0.1020; if (e > 0) p[2] -= n * e * 0.26 * lisse(e, 0.0, 0.010); }
   // (24/12) des lèvres équilibrées, comme sur ses images : celle du haut plus pleine, celle du bas moins lourde, surtout vers les coins
@@ -177,7 +177,7 @@ function humeur(forme) {
  */
 export function airDePres(forme) {
   const h = humeur(forme), k = (h.sourire + 1) * 1.5, dents = Math.max(0, k - 2), sur = Math.max(0, 1 - k), rit = lisse(dents, 0.15, 0.45), m = (a, b, t) => a + (b - a) * t;
-  return { v: [0.045 * rit, m(m(0.32, 0.54, Math.min(1, k / 2)), 0.32, sur) + 0.27 * rit, 0.05 + 0.62 * rit, m(0.14, -0.30, sur) + 0.08 * h.front, 0.18 + 0.22 * h.arc, 0.17 + 0.03 * sur, m(0.24, 0.72, rit) + 0.06 * h.oeil, 0, 0], travers: [0, (0.01 + 0.05 * sur) * Math.sign(h.arc) + 0.02 * h.arc] /* (26/12, le jury : « bouche de travers ») la bouche droite, un sourcil à peine */ };
+  return { v: [0.060 * rit, m(m(0.32, 0.54, Math.min(1, k / 2)), 0.32, sur) + 0.27 * rit, 0.05 + 0.38 * rit, m(0.14, -0.30, sur) + 0.08 * h.front, 0.18 + 0.22 * h.arc, 0.17 + 0.03 * sur, m(0.24, 0.72, rit) + 0.06 * h.oeil, 0, 0], travers: [0, (0.01 + 0.05 * sur) * Math.sign(h.arc) + 0.02 * h.arc] /* (26/12, le jury : « bouche de travers ») la bouche droite, un sourcil à peine */ };
 }
 /**
  * (24/12, « les traits sont pas reconnus ») La justesse : une fois tous les traits posés, la bouche et le menton sont ramenés aux proportions
@@ -217,7 +217,7 @@ function affinerCils(p) {
 /** (24/12, mesuré sur ses images) De l'œil au menton : 0,79 fois la largeur du visage, le nôtre faisait 0,88. Le bas du visage se ramasse, le cou absorbe l'écart. */
 function ramasser(p) { const d = 0.0940 - p[1]; if (d > 0) p[1] += 0.078 * Math.min(d, 0.130) * lisse(d, 0, 0.030) * (1 - lisse(d, 0.132, 0.180)); }
 /** (25/12, « Snow est plus harmonieux ») L'œil et sa paupière, agrandis ensemble autour du même centre : un regard ouvert et calme. */
-const GRAND = 0.30; // (26/12, jury 54, deux juges sur trois : ouvrir l'œil de 12 à 15 %) 0,21 ; (26/12, jury 33, deux juges sur trois : « des yeux petits ») 0,17 avant
+const GRAND = 0.200; // (26/12, jury 54, deux juges sur trois : ouvrir l'œil de 12 à 15 %) 0,21 ; (26/12, jury 33, deux juges sur trois : « des yeux petits ») 0,17 avant
 /** (26/12, jury 40, les trois juges : « les mêmes yeux pour tous ») l'œil de chacun, plus grand ou plus petit selon sa photo : la peau et le globe ensemble. */
 const ouvert = (M) => (M ? 1 + 0.34 * Math.tanh(0.9 * ((M[MESURES.indexOf('oeilL')] ?? 0) / 7.8 + (M[MESURES.indexOf('oeilO')] ?? 0) / 10.8) / 1.4) : 1);
 function agrandir(p, tout, taille = 1) {
@@ -288,9 +288,9 @@ function moulage(M) {
 function plans(p) {
   const s = p[0] < 0 ? -1 : 1, X = Math.abs(p[0]), Y = p[1], Z = p[2], c = (y, h) => Math.exp(-(((Y - y) / h) ** 2)), f = 1.35 * lisse(Z, -0.010, 0.030);
   const nez = Math.exp(-((X / 0.027) ** 4)) * lisse(Z, 0.066, 0.086), bas = lisse(Y, 0.0365, 0.0475) * (1 - lisse(Y, 0.058, 0.094));
-  p[1] += 0.0046 * nez * bas; p[2] -= 0.0022 * nez * c(0.058, 0.016);
+  p[1] += 0.0028 * nez * bas; p[2] -= 0.0022 * nez * c(0.058, 0.016);
   p[0] += s * Math.min(X, 0.020) * nez * (0.10 * c(0.052, 0.013) + 0.08 * c(0.074, 0.016));
-  p[1] += 0.0021 * Math.exp(-(((X - 0.0338) / 0.0165) ** 4)) * lisse(Y, 0.0990, 0.1040) * (1 - lisse(Y, 0.1060, 0.1160)) * lisse(Z, 0.050, 0.066); // la paupière du haut découvre l'iris
+  p[1] += 0.0010 * Math.exp(-(((X - 0.0338) / 0.0165) ** 4)) * lisse(Y, 0.0990, 0.1040) * (1 - lisse(Y, 0.1060, 0.1160)) * lisse(Z, 0.050, 0.066); // la paupière du haut découvre l'iris
   p[1] += 0.0016 * Math.exp(-(((X - 0.0285) / 0.0085) ** 2)) * c(0.0238, 0.0085) * lisse(Z, 0.050, 0.070); // le coin des lèvres remonte à peine : un air sûr de lui, pas inquiet
   { const o = c(0.0705, 0.0125) * lisse(X, 0.030, 0.048) * f; p[0] += s * 0.0030 * o; p[2] += 0.0036 * o * (1 - lisse(X, 0.060, 0.072)); }
   { const o = c(0.0360, 0.0150) * lisse(X, 0.036, 0.052) * f * (1 - lisse(X, 0.066, 0.076)); p[0] -= s * 0.0030 * o; p[2] -= 0.0026 * o; }
@@ -312,7 +312,7 @@ function traitsPoses(A, globe = false, nu = false) {
       const nx = p[0] * 1.1, nz = p[2] - 0.035, ny = (p[1] - 0.020) * 0.9, L = Math.hypot(nx, ny, nz) || 1; p[0] += (t * nx) / L; p[1] += (t * ny) / L; p[2] += (t * nz) / L; const tombe = B.longue ? 1 : A.barbe === 'pleine' ? 0.42 * (B.volume ?? 1) ** 2 : 0; if (tombe) { const b = lisse(0.012 - p[1], 0, 0.030) * (B.longue ? lisse(p[2], 0.030, 0.075) : lisse(p[2], 0.006, 0.056)) * lisse(p[1], -0.075, -0.040); p[1] -= 0.026 * b * tombe; if (!B.longue) p[0] *= 1 + 0.07 * b; p[2] += 0.006 * b * tombe; } }
     if (A.photo && !globe) { // au repos, l'air vivant de ses images : les coins de la bouche à peine relevés, l'œil un peu plus ouvert
       const X = Math.abs(p[0]), av = lisse(p[2], 0.050, 0.075), coin = Math.exp(-(((X - 0.0290) / 0.0125) ** 2 + ((p[1] - 0.0255) / 0.0115) ** 2)) * av, o = Math.exp(-(((X - 0.0338) / 0.020) ** 2 + ((p[1] - 0.0985) / 0.012) ** 2)) * av;
-      sculpter(p, nez); { const k = lisse(-0.014 - p[1], 0, 0.034) * lisse(p[1], -0.120, -0.070) * lisse(0.030 - p[2], -0.03, 0.02); p[0] *= 1 - 0.035 * k; } // (26/12, jury 60, les trois juges : « un cou presque aussi large que la tête »)
+      sculpter(p, nez); { const k = lisse(-0.014 - p[1], 0, 0.034) * lisse(p[1], -0.120, -0.070) * lisse(0.030 - p[2], -0.03, 0.02); p[0] *= 1 - 0.070 * k; } // (26/12, jury 60, les trois juges : « un cou presque aussi large que la tête »)
       galber(p);
       if (touffe) p[0] *= 1 - (A.photo.longue ? 0.26 : 0.17) * lisse(-0.012 - p[1], 0, 0.046) * lisse(p[2], 0.018, 0.056); // (24/12, passe 16) la barbe finit en rond, plus en carré
       // (24/12, à côté de ses images) un sourire léger qui remonte la joue, l'œil plus grand, le nez plus fin, le front moins haut
