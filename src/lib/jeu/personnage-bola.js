@@ -590,8 +590,11 @@ function nezLisse(g) {
 /** (26/12, passe 116) Tout est posé : la joue, du nez et des lèvres jusqu'à la mâchoire, se tend d'une seule peau. Ni le nez, ni les lèvres, ni l'œil ne bougent. */
 function visagePoli(g) {
   const R = g.attributes.aRepos;
-  return polir(g, (x, y, z, i) => { const X = Math.abs(R.getX(i)), Y = R.getY(i), Z = R.getZ(i);
-    return 0.95 * lisse(Z, 0.020, 0.046) * lisse(Math.hypot(X / 0.0250, (Y - 0.054) / 0.0165), 1.0, 1.35) * lisse(X, 0.0100 + 0.0060 * lisse(0.080 - Y, 0, 0.03), 0.0230) * lisse(Math.hypot(X / 0.0290, (Y - 0.0225) / 0.0135), 1.0, 1.30) * lisse(Y, -0.012, 0.010) * (1 - lisse(Y, 0.0740, 0.0840)); }, 70, 20);
+  const zone = (haut) => (x, y, z, i) => { const X = Math.abs(R.getX(i)), Y = R.getY(i), Z = R.getZ(i);
+    return 0.95 * lisse(Z, 0.020, 0.046) * lisse(Math.hypot(X / 0.0250, (Y - 0.054) / 0.0165), 1.0, 1.35) * lisse(X, 0.0100 + 0.0060 * lisse(0.080 - Y, 0, 0.03), 0.0230) * lisse(Math.hypot(X / 0.0290, (Y - 0.0225) / 0.0135), 1.0, 1.30) * lisse(Y, -0.012, 0.010) * (1 - lisse(Y, haut, haut + 0.010)); };
+  const levres = (x, y, z, i) => { const X = Math.abs(R.getX(i)), Y = R.getY(i), Z = R.getZ(i), f = 0.0235 + 0.0023 * Math.min(1, X / 0.0258) ** 2; // les deux lèvres et la gouttière, sans la fente ni la narine
+    return 0.9 * lisse(Z, 0.062, 0.074) * (1 - lisse(X, 0.0230, 0.0290)) * lisse(Y, 0.004, 0.008) * (1 - lisse(Y, 0.0385, 0.0420)) * lisse(Math.abs(Y - f), 0.0007, 0.0020); };
+  return polir(polir(polir(g, zone(0.0740), 70, 20), levres, 0, 10), zone(0.0790), 0, 90); // (puis la lumière seule : de face, l'ombre glissait sur de petites vagues)
 }
 /** Une surface lisse (paraboloïde) qui passe au mieux par des points, moindres carrés : z = f(x, y). */
 function nappe(points) {
