@@ -251,6 +251,7 @@ function voute(p) {
   const X = Math.abs(p[0]), Y = p[1];
   p[0] *= 1 + 0.085 * Math.exp(-(((Y - 0.158) / 0.026) ** 2)) * lisse(X, 0.020, 0.052);
   p[1] += 0.0060 * lisse(Y, 0.150, 0.185) * Math.exp(-((X / 0.036) ** 2));
+  const h = Math.max(0, Y - 0.128); p[1] -= 0.110 * h * lisse(h, 0, 0.022); // (26/12, jury 124 et 125 : « un front trop haut ») la ligne des cheveux descend, le crâne avec
 }
 /** (26/12, jury 63, les trois juges : « des crans sur le contour du cou », « le cou aussi large que la mâchoire ») Le fût du cou, de face : une seule ligne, plus étroite que la mâchoire, qui s'évase juste avant le col. */
 function fut(p) {
