@@ -608,11 +608,28 @@ function charpente(g, barbe = 0) {
   const Q = f.attributes.aRepos, menton = polir(f, (x, y, z, i) => { const X = Math.abs(Q.getX(i)), Y = Q.getY(i), Z = Q.getZ(i); return 0.95 * lisse(X, 0.016, 0.024) * (1 - lisse(X, 0.050, 0.060)) * lisse(Z, 0.016, 0.034) * lisse(Y, -0.040, -0.030) * (1 - lisse(Y, 0.004, 0.014)); }, 60, 40); // (à côté du menton, des plis en griffures)
   return polir(menton, (x, y, z, i) => { const X = Math.abs(Q.getX(i)), Y = Q.getY(i), Z = Q.getZ(i); return 0.9 * lisse(X, 0.030, 0.040) * lisse(Z, -0.030, 0.0) * lisse(Y, -0.030, -0.010) * (1 - lisse(Y, 0.080, 0.092)); }, 0, 24);
 }
+/** (26/12, à côté de ses images) L'orbite : le capuchon de la paupière est un arrondi autour du globe, un seul pli le sépare de l'arcade ; plus de trou de chaque côté. */
+function orbite(g, centre) {
+  const P = g.attributes.position, R = g.attributes.aRepos, [cx, cy, cz] = centre, dedans = (X, Y) => { const d = X - 0.0378; return Y - (0.1025 - (d < 0 ? 0.0046 * (d / 0.0165) ** 2 : 0.0018 * (d / 0.009) ** 2)); }; // (la même ligne des cils que le nuanceur)
+  const e = (x, y) => Math.hypot((x - cx) / 0.0180, (y - cy) / (y > cy ? 0.0115 : 0.0100)), A = [];
+  for (let i = 0; i < P.count; i++) { const x = Math.abs(P.getX(i)) / ECHELLE, y = (P.getY(i) - HAUT) / ECHELLE, z = (P.getZ(i) - AVANT) / ECHELLE; if (z < 0.055 || R.getZ(i) < 0.050 || y < cy - 0.004) continue; const q = e(x, y); if (q > 1.75 && q < 2.7) A.push([x - cx, y - cy, z]); }
+  if (A.length < 20) return g; const face = nappe(A, BASE_PENTE), W = new Float32Array(P.count);
+  const f = deformer(g, (v, i) => {
+    const X = Math.abs(R.getX(i)), Y = R.getY(i), x = Math.abs(v[0]) / ECHELLE, y = (v[1] - HAUT) / ECHELLE, z = (v[2] - AVANT) / ECHELLE; if (R.getZ(i) < 0.055 || X < 0.009 || X > 0.062) return;
+    const h = dedans(X, Y), q = e(x, y), k = lisse(h, 0.0002, 0.0022) * (1 - lisse(q, 1.40, 1.90)) * lisse(x, 0.0100, 0.0160) * (1 - 0.85 * lisse(y, cy + 0.0125, cy + 0.0170) * (1 - lisse(x, cx - 0.0080, cx - 0.0020))) * (1 - lisse(x, cx + 0.0200, cx + 0.0245)); if (k <= 0) return; W[i] = k * lisse(h, 0.0010, 0.0040);
+    const r = RL * RL - ((x - cx) * (x > cx ? 1.55 : 0.85)) ** 2 - (y - cy) ** 2, cap = r > 0 ? cz + Math.sqrt(r) : -1, os = face(x - cx, y - cy) - CREUX_ORB * (1 - lisse(q, 1.25, 1.85)) * (0.62 + 0.38 * lisse(x, cx - 0.0140, cx - 0.0060)) * (1 - 0.75 * lisse(x, cx + 0.0080, cx + 0.0170)), t = Math.max(0.0010 - Math.abs(cap - os), 0) / 0.0010, cible = Math.max(cap, os) + t * t * 0.00025;
+    v[2] += Math.max(-0.006, Math.min(0.007, cible - z)) * k * ECHELLE;
+  });
+  const C = f.attributes.aPart; for (let i = 0; i < P.count; i++) if (W[i] > 0) C.setW(i, C.getW(i) + (Math.max(C.getW(i), 0.86) - C.getW(i)) * W[i]); // (l'ombre cuite dans l'ancien creux s'en va avec lui)
+  return polir(f, (x, y, z, i) => 0.8 * W[i], 2, 5);
+}
+const RL = 0.0249, CREUX_ORB = 0.0058;
 /** Une surface lisse (paraboloïde) qui passe au mieux par des points, moindres carrés : z = f(x, y). */
-function nappe(points) {
-  const A = points.map(([x, y]) => [1, x * x * 1e3, y * 10, y * y * 1e2, x * x * y * 1e4]), m = 5, M = Array.from({ length: m }, (_, i) => [...Array.from({ length: m }, (_, j) => A.reduce((s, a) => s + a[i] * a[j], i === j ? 1e-9 : 0)), A.reduce((s, a, k) => s + a[i] * points[k][2], 0)]);
+const BASE_NAPPE = (x, y) => [1, x * x * 1e3, y * 10, y * y * 1e2, x * x * y * 1e4], BASE_PENTE = (x, y) => [1, x * 50, y * 50, x * x * 2500, x * y * 2500, y * y * 2500];
+function nappe(points, base = BASE_NAPPE) {
+  const A = points.map(([x, y]) => base(x, y)), m = A[0].length, M = Array.from({ length: m }, (_, i) => [...Array.from({ length: m }, (_, j) => A.reduce((s, a) => s + a[i] * a[j], i === j ? 1e-9 : 0)), A.reduce((s, a, k) => s + a[i] * points[k][2], 0)]);
   for (let i = 0; i < m; i++) { let r = i; for (let k = i + 1; k < m; k++) if (Math.abs(M[k][i]) > Math.abs(M[r][i])) r = k; [M[i], M[r]] = [M[r], M[i]]; for (let k = 0; k < m; k++) if (k !== i) { const f = M[k][i] / M[i][i]; for (let l = i; l <= m; l++) M[k][l] -= f * M[i][l]; } }
-  const c = M.map((l, i) => l[m] / l[i]); return (x, y) => c[0] + c[1] * x * x * 1e3 + c[2] * y * 10 + c[3] * y * y * 1e2 + c[4] * x * x * y * 1e4;
+  const c = M.map((l, i) => l[m] / l[i]); return (x, y) => base(x, y).reduce((s, b, i) => s + c[i] * b, 0);
 }
 /**
  * (26/12, passe 116) La bouche, comme le nez : une nappe lisse entre le nez, les joues et le menton, puis deux lèvres posées dessus. Celle du haut
@@ -749,7 +766,7 @@ export function teteBola(base, A) {
       const ligne = u < 0.64 ? 0.1133 + 0.0045 * (1 + 0.45 * cintre) * lisse(u, -0.10, 0.70) : 0.1175 + 0.0020 * cintre - 0.0062 * (1 + 0.45 * cintre) * ((u - 0.64) / 0.36) ** 1.35, ep = 0.0110 * gros * (lu ? long(fourni, u) : 1) * lisse(u, -0.30, 0.03) * (1 - 0.66 * lisse(u, 0.48, 1.0)); { const X = Math.abs(p[0]); if (X > 0.052) p[0] = Math.sign(p[0]) * (0.052 + 0.55 * (X - 0.052)); } /* (une queue courte et franche, comme sur ses images, plus d'aiguille) */ p[1] = ligne + v * ep + (lu ? long(arc, u) : 0); p[2] += 0.0002 + 0.0014 * (1 - 4 * v * v) * lisse(u, 0, 0.12) * lisse(1 - u, 0, 0.25); t(p); p[1] -= pente[p[0] < 0 ? 0 : 1] * (Math.min(Math.abs(p[0]), 0.050) - 0.034) + descend - leve[p[0] < 0 ? 0 : 1] * (1 - lisse(Math.abs(p[0]), 0.016, 0.032)); }); // (26/12, jury 108 : « tout le monde fronce ») la tête du sourcil remonte
     // (24/12) les dents et la langue sont dans la pièce des yeux : elles suivent la bouche de ce joueur, pas son œil (elles perçaient la joue d'un visage étroit)
     const globeNu = traits(A, true), globe = A.photo ? (p) => { globeNu(p); ecarter(p); arrondir(p); } : globeNu, dent = (p) => { const X = Math.min(Math.abs(p[0]), 0.0245), l = (X / 0.0252) ** 2, q = [Math.sign(p[0]) * X, 0.0235 + 0.0023 * l, 0.1076 - 0.0098 * l], [x, y, z] = q; t(q); p[0] = 1.10 * p[0] + q[0] - x; p[1] += q[1] - y; p[2] += q[2] - z + recul; };
-    let recul = 0; const tete = charpente(visagePoli(boucheSculptee(nezSculpte(plansJoue(ourletHaut((A.barbe === 'pleine' || A.barbe === 'courte' ? (g) => g : mentonLisse)(nezLisse(levreLisse(joueLisse(poser(nuqueLisse(base.tete), ourler(t)))))), A.barbe === 'pleine' || A.barbe === 'courte' ? 1 : 0), A.barbe === 'pleine' || A.barbe === 'courte' ? 1 : 0, A.photo ? lisse(humeur(A.photo.forme).sourire, -0.1, 0.6) : 0)), A.barbe === 'pleine' || A.barbe === 'courte' ? 1 : 0, (z) => { recul = z; })), A.barbe === 'pleine' || A.barbe === 'courte' ? 1 : 0);
+    let recul = 0; const cO = [OEIL[0] * ECHELLE, OEIL[1] * ECHELLE + HAUT, OEIL[2] * ECHELLE + AVANT]; dans(globe)(cO); const tete = orbite(charpente(visagePoli(boucheSculptee(nezSculpte(plansJoue(ourletHaut((A.barbe === 'pleine' || A.barbe === 'courte' ? (g) => g : mentonLisse)(nezLisse(levreLisse(joueLisse(poser(nuqueLisse(base.tete), ourler(t)))))), A.barbe === 'pleine' || A.barbe === 'courte' ? 1 : 0), A.barbe === 'pleine' || A.barbe === 'courte' ? 1 : 0, A.photo ? lisse(humeur(A.photo.forme).sourire, -0.1, 0.6) : 0)), A.barbe === 'pleine' || A.barbe === 'courte' ? 1 : 0, (z) => { recul = z; })), A.barbe === 'pleine' || A.barbe === 'courte' ? 1 : 0), [Math.abs(cO[0]) / ECHELLE, (cO[1] - HAUT) / ECHELLE, (cO[2] - AVANT) / ECHELLE]);
     const yeux = poser(base.yeux, (p) => (p[1] < 0.060 ? dent : globe)(p)), oeil = [OEIL[0] * ECHELLE, OEIL[1] * ECHELLE + HAUT, OEIL[2] * ECHELLE + AVANT]; dans(globe)(oeil); yeux.userData = { oeil }; // (le centre du sien, autour duquel il tourne ; un objet neuf : clone() partage celui de la base)
     const coupe = () => { // la coupe de la sculpture, puis la sienne
       const g = base[A.cheveux]; if (!A.photo) return poser(g, t); const air = humeur(A.photo.forme), libre = !A_SENS.has(A.cheveux);
