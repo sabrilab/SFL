@@ -77,7 +77,7 @@ float bordCol( vec3 p ) { // la distance au bord du col, suivi en courbe (BORD_C
 
 const PEAU = `
 #ifndef TETE
-if ( vPose.y > 1.2 && abs( vPose.x ) < 0.3742 ) discard; // (sous la manche non plus)
+if ( vPose.y > 1.2 && abs( vPose.x ) < 0.3482 ) discard; // (sous la manche non plus)
 if ( vPose.y < 0.4560 && vPose.y > 0.16 ) discard; // (sous la chaussette, pas de peau : elle ne perce jamais, genou plié compris)
 #endif
 float brillantM = 1.0; vec3 c = uPeau; float pr = fwidth( vPose.x ) + fwidth( vPose.y ) + fwidth( vPose.z );
@@ -130,7 +130,7 @@ float o = clamp( vOmbre, 0.0, 1.0 ), s = grain( vPose * vec3( 900.0, 260.0, 900.
 diffuseColor.rgb = uPoil * ( 0.35 + 1.25 * o * o ) * ( 0.65 + 0.7 * s ); hR += 0.00025 * s; brillant = 0.8 + 0.5 * s;`;
 const MAILLOT = `
 float pX = abs( vPose.x ), pY = vPose.y, dos = step( vPose.z, 0.0 ), pr = fwidth( vPose.x ) + fwidth( pY ) + fwidth( vPose.z ), bE = 0.176 - 0.32 * ( pY - 1.42 );
-float manche = step( 1.30, pY ) * smoothstep( 0.0, 0.003, pX - bE ), dC = vCol > 4.0 ? 0.5 : vCol * 0.1 + bordCol( vPose ), dM = 0.374 - pX, l = ${(M.rayure * 2).toFixed(4)};
+float manche = step( 1.30, pY ) * smoothstep( 0.0, 0.003, pX - bE ), dC = vCol > 4.0 ? 0.5 : vCol * 0.1 + bordCol( vPose ), dM = 0.348 - pX, l = ${(M.rayure * 2).toFixed(4)};
 vec3 c = mix( cFond, mix( cFond, cRaie, net( abs( fract( vPose.x / l ) - 0.5 ) * l - l * 0.25 ) ), 1.0 - manche );
 c = mix( c, cLis, manche * ( net( dM - 0.013 ) * net( 0.024 - dM ) + net( dM - 0.032 ) * net( 0.043 - dM ) ) );
 float col = max( net( 0.0135 - dC ), ( endroit() ? 0.0 : 1.0 ) * step( 0.2, cLis.g ) * step( 1.36, pY ) * ( 1.0 - manche ) ); c = mix( c, cLis, col ); float croise = col * creux( vPose.x + 0.004 - 0.55 * ( pY - 1.40 ), 0.0016 ) * step( vPose.z, 1.0 ) * step( 0.0, vPose.z ) * smoothstep( 0.022, 0.010, pX ); c *= 1.0 - 0.62 * croise; c += col * vec3( 0.016, 0.0165, 0.019 ) * step( cLis.g, 0.2 ) * smoothstep( 0.0125, 0.004, abs( dC - 0.0045 ) * 3.0 ); hR += col * ( 0.00010 * sin( dC * 5200.0 ) * proche( pr * 1.2 ) - 0.0005 * croise ); // (26/12, jury 68 : « un vide noir derrière le cou ») l'envers prend le plus clair des deux : la bande du maillot noir, le tissu du blanc
@@ -432,7 +432,7 @@ function matiere(genre, code, U, { rugueux, tete = false, base = false, double =
     if (genre === 'peau') s.fragmentShader = s.fragmentShader.replace('#include <opaque_fragment>', '{ float lp = dot( outgoingLight, vec3( 0.30, 0.59, 0.11 ) ), pres = 0.70 + 0.30 * smoothstep( 4.0, 2.2, vViewPosition.z ); outgoingLight = max( vec3( 0.0 ), mix( vec3( lp ), outgoingLight * mix( vec3( 1.0 ), vec3( 1.06, 0.935, 0.90 ), pres ), 1.0 + 0.06 * pres ) ) * ( 1.0 - 0.12 * pres * smoothstep( 0.55, 0.15, lp ) ); float lh = dot( outgoingLight, vec3( 0.30, 0.59, 0.11 ) ); if ( lh > 0.24 ) outgoingLight *= ( 0.24 + mix( 0.62, 0.70, smoothstep( 4.0, 2.2, vViewPosition.z ) ) * ( lh - 0.24 ) ) / lh; ' + (base ? 'outgoingLight = ( outgoingLight + uPeau * vec3( 0.300, 0.175, 0.130 ) * sousNez + uPeau * vec3( 0.055, 0.036, 0.030 ) * sousMen ) * ( 1.0 - vec3( 0.14, 0.22, 0.24 ) * trouNez ); ' : '') + '}\n#include <opaque_fragment>');
     if (genre === 'yeux') s.fragmentShader = s.fragmentShader.replace('#include <opaque_fragment>', '{ vec3 pl = vec3( 0.30, 0.59, 0.11 ); outgoingLight = mix( outgoingLight, diffuseColor.rgb * dot( outgoingLight, pl ) / max( dot( diffuseColor.rgb, pl ), 0.001 ), 0.85 ); float loin = smoothstep( 2.0, 5.0, vViewPosition.z ); outgoingLight = mix( outgoingLight, clamp( outgoingLight, diffuseColor.rgb * 0.85, diffuseColor.rgb * 1.25 ), 0.9 * loin ) * mix( vec3( 1.0 ), vec3( 0.92, 0.76, 0.62 ), loin * smoothstep( 0.40, 0.20, dot( diffuseColor.rgb, pl ) ) ); if ( vOeil < 0.5 ) outgoingLight = mix( outgoingLight, min( outgoingLight, diffuseColor.rgb * 1.2 ), smoothstep( 1.3, 2.7, vViewPosition.z ) ); } // (en match, les projecteurs délavaient l\'iris, et l\'image du stade le bleuissait)\n#include <opaque_fragment>');
   };
-  m.customProgramCacheKey = () => `bola-sculpte-v451:${genre}:${tete}:${base}:${visage ? 'v' : ''}${U.uVisage ? 'p' : ''}|${cle}`; return m;
+  m.customProgramCacheKey = () => `bola-sculpte-v452:${genre}:${tete}:${base}:${visage ? 'v' : ''}${U.uVisage ? 'p' : ''}|${cle}`; return m;
 }
 
 /** La distance au bord de l'encolure (m), positive sous le tissu : la même que dans les nuanceurs (LOGO, encolure). */
