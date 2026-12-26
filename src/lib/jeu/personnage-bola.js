@@ -217,7 +217,7 @@ function affinerCils(p) {
 /** (24/12, mesuré sur ses images) De l'œil au menton : 0,79 fois la largeur du visage, le nôtre faisait 0,88. Le bas du visage se ramasse, le cou absorbe l'écart. */
 function ramasser(p) { const d = 0.0940 - p[1]; if (d > 0) p[1] += 0.078 * Math.min(d, 0.130) * lisse(d, 0, 0.030) * (1 - lisse(d, 0.132, 0.180)); }
 /** (25/12, « Snow est plus harmonieux ») L'œil et sa paupière, agrandis ensemble autour du même centre : un regard ouvert et calme. */
-const GRAND = 0.260; // (26/12, jury 54, deux juges sur trois : ouvrir l'œil de 12 à 15 %) 0,21 ; (26/12, jury 33, deux juges sur trois : « des yeux petits ») 0,17 avant
+const GRAND = 0.300; // (26/12, jury 54, deux juges sur trois : ouvrir l'œil de 12 à 15 %) 0,21 ; (26/12, jury 33, deux juges sur trois : « des yeux petits ») 0,17 avant
 /** (26/12, jury 40, les trois juges : « les mêmes yeux pour tous ») l'œil de chacun, plus grand ou plus petit selon sa photo : la peau et le globe ensemble. */
 const ouvert = (M) => (M ? 1 + 0.34 * Math.tanh(0.9 * ((M[MESURES.indexOf('oeilL')] ?? 0) / 7.8 + (M[MESURES.indexOf('oeilO')] ?? 0) / 10.8) / 1.4) : 1);
 function agrandir(p, tout, taille = 1) {
@@ -337,7 +337,7 @@ function plans(p, barbe = 0) {
     p[0] += s * (0.0020 * boule * Math.min(1, X / 0.006) + 0.0018 * aile); p[2] -= 0.0020 * boule; p[1] += 0.0010 * boule;
     // (jury 89, les trois juges : « un bout carré ») vu de face, le dessous du nez dessine un arc : le milieu descend, les ailes remontent
     const o = f * lisse(Y, 0.0400, 0.0460) * (1 - lisse(Y, 0.0540, 0.0680)); p[1] += o * (0.0026 * lisse(X, 0.006, 0.0165)); }
-  p[1] += 0.0010 * Math.exp(-(((X - 0.0338) / 0.0165) ** 4)) * lisse(Y, 0.0990, 0.1040) * (1 - lisse(Y, 0.1060, 0.1160)) * lisse(Z, 0.050, 0.066); // la paupière du haut découvre l'iris
+  p[1] += 0.0022 * Math.exp(-(((X - 0.0338) / 0.0165) ** 4)) * lisse(Y, 0.0990, 0.1040) * (1 - lisse(Y, 0.1060, 0.1160)) * lisse(Z, 0.050, 0.066); // la paupière du haut découvre l'iris
   p[1] += 0.0026 * Math.exp(-(((X - 0.0285) / 0.0085) ** 2)) * c(0.0238, 0.0085) * lisse(Z, 0.050, 0.070); // le coin des lèvres remonte à peine : un air sûr de lui, pas inquiet
   { // (26/12, jury 72, les trois juges : « une bouche posée », « une bande de dents ») la lèvre du haut, pleine et bombée comme sur ses images : elle se perdait en un trait
     const o = Math.exp(-((X / 0.0235) ** 4)) * lisse(Z, 0.066, 0.084) * lisse(Y, 0.0245, 0.0300) * (1 - lisse(Y, 0.0325, 0.0440)); p[1] += 0.0030 * o; p[2] += 0.0016 * Math.exp(-((X / 0.0225) ** 4)) * lisse(Z, 0.066, 0.084) * lisse(Y, 0.0225, 0.0250) * (1 - lisse(Y, 0.0275, 0.0370)); }
@@ -388,7 +388,7 @@ function traitsPoses(A, globe = false, nu = false) {
   const mesure = A.photo ? moule(A.photo.forme, globe) : A.portrait ? mesures(A.portrait, globe) : null, V = VISAGES[A.forme] ?? VISAGES.ovale, mach = V.mach * (1 + 0.085 * A.machoire), ment = V.menton * (1 + 0.13 * A.menton), joues = V.joues * 0.5 + 0.7 * A.joues;
   return (p) => {
     const B = A.photo ?? A.poilPhoto; // (la barbe lue sur la photo, même quand la forme vient de la sculpture)
-    const touffe = B && !globe && !nu && !B.autreBarbe ? (EPAIS[A.barbe] ?? 0) * (B.longue ? 1.9 : 1) * (B.volume ?? 1) : 0; // la barbe : la mâchoire et le menton s'épaississent, la peinture suit
+    const touffe = B && !globe && !nu && !B.autreBarbe ? (EPAIS[A.barbe] ?? 0) * (B.longue ? 1.9 : 1) * (B.longue ? B.volume ?? 1 : Math.min(2.4, (B.volume ?? 1) ** 1.5)) : 0; // la barbe : la mâchoire et le menton s'épaississent, la peinture suit
     if (touffe) { const X = Math.abs(p[0]), t = touffe * lisse(0.046 - p[1], 0, 0.030) * (0.30 * lisse(p[2], 0.0, 0.030) + 0.70 * lisse(p[2], 0.035, 0.080)) * lisse(p[1], -0.055, -0.020) * (1 - Math.exp(-((X / 0.024) ** 2 + ((p[1] - 0.0235) / 0.013) ** 2)));
       const nx = p[0] * 1.1, nz = p[2] - 0.035, ny = (p[1] - 0.020) * 0.9, L = Math.hypot(nx, ny, nz) || 1; p[0] += (t * nx) / L * (1 - 0.75 * lisse(p[1], -0.030, 0.012)); if (X > 0.030) p[0] *= 1 - 0.055 * lisse(X, 0.030, 0.046) * lisse(p[2], -0.010, 0.020) * Math.exp(-(((p[1] - 0.014) / 0.024) ** 2)); /* (26/12, jury 95) la joue débordait en angle au bord de la barbe */ p[1] += (t * ny) / L; p[2] += (t * nz) / L; const tombe = B.longue ? 1 : A.barbe === 'pleine' ? 0.42 * (B.volume ?? 1) ** 2 : 0; if (tombe) { const b = lisse(0.012 - p[1], 0, 0.030) * (B.longue ? lisse(p[2], 0.030, 0.075) : lisse(p[2], 0.006, 0.056)) * lisse(p[1], -0.075, -0.040); p[1] -= 0.026 * b * tombe; if (!B.longue) p[0] *= 1 + 0.07 * b; p[2] += 0.006 * b * tombe; } }
     if (A.photo && !globe) { // au repos, l'air vivant de ses images : les coins de la bouche à peine relevés, l'œil un peu plus ouvert

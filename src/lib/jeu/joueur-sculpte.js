@@ -326,7 +326,7 @@ if ( mB > 0.0 ) { mateB = mB; float aB; vec3 q = mecheB( vRepos, mix( 0.55, 1.0,
 #ifdef VISAGE_PHOTO
 { // (26/12, le jury : « la même barbe noire pleine ») une barbe rase laisse voir la peau, selon le volume lu sur la photo de chacun
   float bR = max( zb, poilP ) * smoothstep( 0.056, 0.044, vRepos.y ), gR = grain( vRepos * vec3( 2300.0, 1300.0, 2300.0 ) );
-  c = mix( c, uPeau * vec3( 0.42, 0.44, 0.48 ), uRasB * bR * mix( 0.85, 0.55 + 0.60 * gR, smoothstep( 0.0009, 0.0003, fwidth( vRepos.y ) ) ) ); }
+  c = mix( c, uPeau * vec3( 0.50, 0.485, 0.50 ), uRasB * ( 1.0 - 0.55 * smoothstep( 0.0270, 0.0310, vRepos.y ) * smoothstep( 0.034, 0.026, abs( vRepos.x ) ) ) * bR * mix( 0.85, 0.55 + 0.60 * gR, smoothstep( 0.0009, 0.0003, fwidth( vRepos.y ) ) ) ); }
 #endif
  c = max( c, uPeau * vec3( 0.46, 0.24, 0.21 ) * smoothstep( 0.0240, 0.0200, abs( vRepos.x ) ) * smoothstep( 0.0046, 0.0026, abs( vRepos.y - 0.0245 ) ) * smoothstep( 0.074, 0.086, vRepos.z ) ); /* entre les lèvres fermées : une chair sombre, pas du noir */ { float lid = smoothstep( 0.05, 0.75, vLid ) * smoothstep( 0.0935, 0.0985, vRepos.y ); c = mix( c, uPeau * vec3( 0.84, 0.74, 0.71 ) * ( 0.90 + 0.16 * smoothstep( 0.112, 0.101, vRepos.y ) ), 0.85 * lid ); hR *= 1.0 - lid; }
  { vec2 pj = vec2( abs( vRepos.x ), vRepos.y ); float nu = ( 1.0 - 0.65 * smoothstep( 2.2, 6.0, vViewPosition.z ) ) * ( 1.0 - max( poilu, poilP ) ) * smoothstep( -0.012, 0.014, vRepos.z ); // (25/12, le jury : « des joues sans charpente ») la joue creusée en biais, de l'oreille à la bouche, et la pommette éclairée au-dessus
@@ -382,8 +382,8 @@ const modele = (genre, base) => {
 
 /** En match, ce que chaque matière garde de sa couleur propre sous la lumière verte et bleue du stade. */
 /** 1 dans le stade, dont l'image bleuit les noirs ; moins dans un studio (avatar-apercu.js) : là, un noir trop réchauffé tirerait vers le vert. */
-/** Ce que la barbe laisse voir de la peau : 0, fournie ; 0,42, de quelques jours. */
-const raser = (A) => (A.photo?.volume && !A.photo.longue && !A.photo.autreBarbe ? 0.42 * Math.max(0, Math.min(1, (0.98 - A.photo.volume) / 0.55)) : 0);
+/** Ce que la barbe laisse voir de la peau : 0, fournie ; 0,95, de quelques jours. */
+const raser = (A) => (A.photo?.volume && !A.photo.longue && !A.photo.autreBarbe ? 0.95 * Math.max(0, Math.min(1, (1.08 - A.photo.volume) / 0.65)) : 0);
 export const STADE = { value: 1 };
 /** (26/12, le jury : « la main flotte ») L'ombre sous chaque main posée, dans les portraits : du doigt (xyz, monde) au bout, w : sa force. Remplie par pose-repos.js. */
 export const CONTACT = [0, 1].map(() => ({ de: { value: new THREE.Vector4() }, a: { value: new THREE.Vector4() } }));
@@ -434,7 +434,7 @@ function matiere(genre, code, U, { rugueux, tete = false, base = false, double =
     if (genre === 'peau') s.fragmentShader = s.fragmentShader.replace('#include <opaque_fragment>', '{ float lp = dot( outgoingLight, vec3( 0.30, 0.59, 0.11 ) ), pres = 0.70 + 0.30 * smoothstep( 4.0, 2.2, vViewPosition.z ); outgoingLight = max( vec3( 0.0 ), mix( vec3( lp ), outgoingLight * mix( vec3( 1.0 ), vec3( 1.06, 0.935, 0.90 ), pres ), 1.0 + 0.06 * pres ) ) * ( 1.0 - 0.12 * pres * smoothstep( 0.55, 0.15, lp ) ); float lh = dot( outgoingLight, vec3( 0.30, 0.59, 0.11 ) ); if ( lh > 0.24 ) outgoingLight *= ( 0.24 + mix( 0.62, 0.70, smoothstep( 4.0, 2.2, vViewPosition.z ) ) * ( lh - 0.24 ) ) / lh; ' + (base ? 'outgoingLight = ( outgoingLight + uPeau * vec3( 0.090, 0.066, 0.058 ) * sousNez + uPeau * vec3( 0.055, 0.036, 0.030 ) * sousMen ) * ( 1.0 - vec3( 0.04, 0.05, 0.05 ) * trouNez ); ' : '') + '}\n#include <opaque_fragment>');
     if (genre === 'yeux') s.fragmentShader = s.fragmentShader.replace('#include <opaque_fragment>', '{ vec3 pl = vec3( 0.30, 0.59, 0.11 ); outgoingLight = mix( outgoingLight, diffuseColor.rgb * dot( outgoingLight, pl ) / max( dot( diffuseColor.rgb, pl ), 0.001 ), 0.85 ); float loin = smoothstep( 2.0, 5.0, vViewPosition.z ); outgoingLight = mix( outgoingLight, clamp( outgoingLight, diffuseColor.rgb * 0.85, diffuseColor.rgb * 1.25 ), 0.9 * loin ) * mix( vec3( 1.0 ), vec3( 0.92, 0.76, 0.62 ), loin * smoothstep( 0.40, 0.20, dot( diffuseColor.rgb, pl ) ) ); if ( vOeil < 0.5 ) outgoingLight = mix( outgoingLight, min( outgoingLight, diffuseColor.rgb * 1.2 ), smoothstep( 1.3, 2.7, vViewPosition.z ) ); } // (en match, les projecteurs délavaient l\'iris, et l\'image du stade le bleuissait)\n#include <opaque_fragment>');
   };
-  m.customProgramCacheKey = () => `bola-sculpte-v469:${genre}:${tete}:${base}:${visage ? 'v' : ''}${U.uVisage ? 'p' : ''}|${cle}`; return m;
+  m.customProgramCacheKey = () => `bola-sculpte-v472:${genre}:${tete}:${base}:${visage ? 'v' : ''}${U.uVisage ? 'p' : ''}|${cle}`; return m;
 }
 
 /** La distance au bord de l'encolure (m), positive sous le tissu : la même que dans les nuanceurs (LOGO, encolure). */
