@@ -367,6 +367,8 @@ const modele = (genre, base) => {
 /** En match, ce que chaque matière garde de sa couleur propre sous la lumière verte et bleue du stade. */
 /** 1 dans le stade, dont l'image bleuit les noirs ; moins dans un studio (avatar-apercu.js) : là, un noir trop réchauffé tirerait vers le vert. */
 export const STADE = { value: 1 };
+/** (26/12, le jury : « la main flotte ») L'ombre sous chaque main posée, dans les portraits : du doigt (xyz, monde) au bout, w : sa force. Remplie par pose-repos.js. */
+export const CONTACT = [0, 1].map(() => ({ de: { value: new THREE.Vector4() }, a: { value: new THREE.Vector4() } }));
 const TIENT = { maillot: '0.90', short: '0.95', bas: '0.90', cheveux: '0.60', peau: '0.45' };
 function matiere(genre, code, U, { rugueux, tete = false, base = false, double = false, douceur = 0, jeu = false, visage = null }) {
   const m = new (jeu ? THREE.MeshStandardMaterial : THREE.MeshPhysicalMaterial)({ color: 0xffffff, roughness: rugueux, metalness: 0, side: double ? THREE.DoubleSide : THREE.FrontSide });
@@ -399,9 +401,14 @@ function matiere(genre, code, U, { rugueux, tete = false, base = false, double =
     if (genre === 'peau' && base) s.fragmentShader = s.fragmentShader.replace('#include <opaque_fragment>', 'outgoingLight = mix( outgoingLight, min( outgoingLight, diffuseColor.rgb * vec3( 0.50, 0.40, 0.40 ) ), levreH );\n#include <opaque_fragment>'); // (le velours de la peau s'y ajoutait : on borne la lumière finale)
     // (26/12, le jury : « la peau claire, crayeuse ») la lumière plafonne en douceur au-dessus de la couleur de la peau, et y garde sa teinte
     if (genre === 'peau') s.fragmentShader = s.fragmentShader.replace('#include <opaque_fragment>', '{ vec3 pl = vec3( 0.30, 0.59, 0.11 ); float lp = max( dot( outgoingLight, pl ), 0.0001 ), dp = max( dot( diffuseColor.rgb, pl ), 0.001 ), clair = smoothstep( 0.10, 0.36, dp ), k = lp / dp, k0 = 0.82, kk = k > k0 ? k0 + ( k - k0 ) / ( 1.0 + ( k - k0 ) / 0.55 ) : k; vec3 tient = mix( outgoingLight * ( kk / k ), diffuseColor.rgb * kk * vec3( 1.02, 0.985, 0.95 ), 0.55 * smoothstep( 0.6, 1.3, k ) ); outgoingLight = mix( outgoingLight, tient, clair * ( 1.0 - 0.6 * smoothstep( 4.0, 12.0, vViewPosition.z ) ) ); }\n#include <opaque_fragment>');
+    if (!base && genre !== 'yeux') { // l'ombre de contact des mains posées (en match, sa force reste à 0) : sur le bras ou le tissu, jamais sur la main elle-même
+      CONTACT.forEach((C, i) => { s.uniforms[`uMain${i}a`] = C.de; s.uniforms[`uMain${i}b`] = C.a; });
+      s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec4 uMain0a, uMain0b, uMain1a, uMain1b; float sousMain( vec4 a, vec4 b ) { if ( a.w < 0.01 ) return 0.0; vec3 A = ( viewMatrix * vec4( a.xyz, 1.0 ) ).xyz, B = ( viewMatrix * vec4( b.xyz, 1.0 ) ).xyz - A, q = - vViewPosition - A; return a.w * smoothstep( 0.078, 0.018, length( q - B * clamp( dot( q, B ) / max( dot( B, B ), 1e-6 ), 0.0, 1.0 ) ) ); }')
+        .replace('#include <opaque_fragment>', `{ float sm = max( sousMain( uMain0a, uMain0b ), sousMain( uMain1a, uMain1b ) )${genre === 'peau' ? ' * smoothstep( 0.735, 0.690, abs( vPose.x ) )' : ''}; outgoingLight *= 1.0 - sm * ${genre === 'peau' ? 'vec3( 0.48, 0.55, 0.55 )' : 'vec3( 0.50 )'}; }\n#include <opaque_fragment>`);
+    }
     if (genre === 'yeux') s.fragmentShader = s.fragmentShader.replace('#include <opaque_fragment>', '{ vec3 pl = vec3( 0.30, 0.59, 0.11 ); outgoingLight = mix( outgoingLight, diffuseColor.rgb * dot( outgoingLight, pl ) / max( dot( diffuseColor.rgb, pl ), 0.001 ), 0.85 ); float loin = smoothstep( 2.0, 5.0, vViewPosition.z ); outgoingLight = mix( outgoingLight, clamp( outgoingLight, diffuseColor.rgb * 0.85, diffuseColor.rgb * 1.25 ), 0.9 * loin ) * mix( vec3( 1.0 ), vec3( 0.60, 0.40, 0.25 ), loin * smoothstep( 0.40, 0.20, dot( diffuseColor.rgb, pl ) ) ); if ( vOeil < 0.5 ) outgoingLight = mix( outgoingLight, min( outgoingLight, diffuseColor.rgb * 1.2 ), smoothstep( 1.3, 2.7, vViewPosition.z ) ); } // (en match, les projecteurs délavaient l\'iris, et l\'image du stade le bleuissait)\n#include <opaque_fragment>');
   };
-  m.customProgramCacheKey = () => `bola-sculpte-v341:${genre}:${tete}:${base}:${visage ? 'v' : ''}${U.uVisage ? 'p' : ''}|${cle}`; return m;
+  m.customProgramCacheKey = () => `bola-sculpte-v344:${genre}:${tete}:${base}:${visage ? 'v' : ''}${U.uVisage ? 'p' : ''}|${cle}`; return m;
 }
 
 /** La distance au bord de l'encolure (m), positive sous le tissu : la même que dans les nuanceurs (LOGO, encolure). */

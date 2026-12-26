@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { creerPersonnage } from './personnage.js';
-import { STADE } from './joueur-sculpte.js';
+import { STADE, CONTACT } from './joueur-sculpte.js';
 import { airDePres } from './personnage-bola.js';
 import { creerPoseRepos, miroirDe, attitudeDe } from './pose-repos.js';
 
@@ -128,7 +128,7 @@ export function creerApercu(conteneur, { reduit = false, tenue = 'blancs', surPr
     montrer,
     cadrer(plan) { but = CADRES[plan] ?? CADRES.tete; },
     detruire() {
-      vivant = false; STADE.value = 1;
+      vivant = false; STADE.value = 1; CONTACT.forEach((C) => { C.de.value.w = 0; });
       cancelAnimationFrame(boucle); obs.disconnect();
       if (perso) jeter(perso);
       ombre.liberer(); scene.environment?.dispose();

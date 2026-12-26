@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { creerGestuelle } from './rendu/gestuelle.js';
 import { creerDoigts } from './rendu/doigts.js';
 import { creerPose } from './rendu/pose.js';
+import { CONTACT } from './joueur-sculpte.js';
 
 const X = [1, 0, 0], Y = [0, 1, 0], Z = [0, 0, 1];
 /** [os, axe du monde (le joueur regarde vers +z), degrés], dans l'ordre de la chaîne. */
@@ -61,6 +62,7 @@ export function creerPoseRepos(perso, miroir = false, attitude = null) {
   const os = noms.map((n) => perso.os[n]).filter(Boolean), avant = os.map((b) => b.quaternion.clone());
   const q = new THREE.Quaternion(), w = new THREE.Quaternion(), r = new THREE.Quaternion(), a = new THREE.Vector3();
   let posee = false;
+  const touche = (i) => !!FICHES[attitude]?.[(i === 1) !== miroir ? 'mainB' : 'mainA'];
   return {
     retirer() { if (posee) os.forEach((b, i) => b.quaternion.copy(avant[i])); posee = false; },
     poser() {
@@ -73,14 +75,19 @@ export function creerPoseRepos(perso, miroir = false, attitude = null) {
         q.setFromAxisAngle(a.set(...axe).applyQuaternion(r).applyQuaternion(w), THREE.MathUtils.degToRad(deg));
         b.quaternion.premultiply(q);
       }
-      if (!G) return;
+      if (!G) { CONTACT.forEach((C) => { C.de.value.w = 0; }); return; }
       perso.racine.updateMatrixWorld(true);
       const S = G.maj({ humeur: { nom: attitude, age: 3, t0: 1, c: miroir ? -1 : 1, autre: null }, vx: 0, vz: 0, phase: 0, saut: false }, 1, { tete: { lacet: 0, tangage: 0 }, libre: 1, pieds: null });
       for (const [n, deg] of T ? [['leftshoulder', -7], ['rightshoulder', 7]] : []) { // les épaules tombent : bras pliés, la manche montait en ballon
         const b = perso.os[n]; if (!b) continue; b.parent.getWorldQuaternion(w).invert(); b.quaternion.premultiply(q.setFromAxisAngle(a.set(0, 0, 1).applyQuaternion(r).applyQuaternion(w), THREE.MathUtils.degToRad(deg)));
       }
       if (T) { perso.racine.updateMatrixWorld(true); croiser(T, miroir); }
-      if (S && D) for (const i of [0, 1]) D.vers(i, S.doigts[i], S.index[i], 0);
+      if (S && D) for (const i of [0, 1]) D.vers(i, S.doigts[i], S.index[i], 0, T || touche(i) ? 'prise' : null, 1);
+      perso.racine.updateMatrixWorld(true);
+      [0, 1].forEach((i) => { // l'ombre sous la main posée
+        const c = i ? 'right' : 'left', x = perso.os[`${c}handmiddle1`], y = perso.os[`${c}handmiddle3`], C = CONTACT[i]; if (!x || !y) return;
+        x.getWorldPosition(M); y.getWorldPosition(E); C.de.value.set(M.x, M.y, M.z, T || touche(i) ? 1 : 0); C.a.value.set(E.x, E.y, E.z, 0);
+      });
     },
   };
 }
