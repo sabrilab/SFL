@@ -194,7 +194,7 @@ function justesse(forme, f) {
   // (26/12, jury 50, les trois juges : « des lèvres énormes ») au-delà d'une lèvre pleine, on n'en garde que le tiers
   const trop = (a, b, max) => 0.68 * borner(jeu(a)[1] - jeu(b)[1] - max, 0, 0.006), haut = 1.25 * trop(0, 13, 0.0048), bas = trop(14, 17, 0.0086);
   // (26/12, jury 51, mesuré sur ses images) à hauteur de bouche, le visage fait 0,82 fois les pommettes ; le nôtre se pinçait en V, à 0,70 : l'angle de la mâchoire sort, moins chez ceux qui l'ont déjà large
-  const machoire = 0.0085 * (1 - lisse(Math.abs(jeu(172)[0]), 0.0575, 0.0640));
+  const jm = Math.abs(jeu(172)[0]), machoire = 0.0085 * (1 - lisse(jm, 0.0575, 0.0640)) - 0.0045 * lisse(jm, 0.0625, 0.0680);
   return (p) => { // p : le point de repos ; rend sa correction
     const X = Math.abs(p[0]), Y = p[1], av = lisse(p[2], 0.040, 0.078), b = av * Math.exp(-((X / 0.046) ** 4)), m = b * lisse(0.0455 - Y, 0, 0.0125) * lisse(Y, -0.012, 0.012), c = lisse(0.012 - Y, 0, 0.030) * lisse(p[2], -0.010, 0.045) * lisse(Y, -0.075, -0.030);
     const l = lisse(0.0238 - Y, 0, 0.0006) * lisse(Y, 0.0060, 0.0190) * Math.exp(-((X / 0.0235) ** 4)) * lisse(p[2], 0.070, 0.088);
@@ -326,6 +326,10 @@ function tailler(p) {
     const ligne = Y - (0.0180 - 0.0540 * Math.min(1, Math.max(0, (Z + 0.012) / 0.086)) ** 0.9), arete = g(ligne - 0.0030, 0.0075) * lisse(X, 0.016, 0.034) * lisse(Z, -0.016, 0.022) * (1 - lisse(Z, 0.050, 0.074)), coinM = g(Y - 0.0200, 0.0190) * g(Z - 0.004, 0.0200) * lisse(X, 0.034, 0.050);
     const tempeP = g(Y - 0.1080, 0.0170) * lisse(X, 0.046, 0.060) * lisse(Z, -0.010, 0.012), basJ = g(Y - 0.0180, 0.0180) * lisse(X, 0.030, 0.046) * lisse(Z, -0.006, 0.014) * (1 - lisse(Z, 0.044, 0.066)); // (26/12, jury 32, vu de face) des tempes pleines, une mâchoire qui descend droit : le contour n'est plus cabossé
     p[0] += s * (0.0030 * osJ - 0.0030 * creuxJ + 0.0036 * arete - 0.0010 * coinM + 0.0022 * tempeP + 0.0012 * basJ); p[2] += 0.0036 * osJ - 0.0040 * creuxJ; }
+  // (26/12, jury 52, les trois juges : « des visages mous ») les plans, francs : la pommette avance, un creux file dessous vers le coin de la bouche ; un bout de nez plus large, des coins de bouche enfoncés
+  { const f = lisse(X, 0.026, 0.040) * lisse(Z, 0.004, 0.030), q = 0.055 - X, om = Math.exp(-(((Y - 0.0690 + 0.10 * q) / 0.0085) ** 2)) * f, cr = Math.exp(-(((Y - 0.0470 + 0.42 * q) / 0.0095) ** 2)) * f * (1 - lisse(Z, 0.062, 0.078));
+    const bn = Math.exp(-((X / 0.0170) ** 4) - ((Y - 0.0560) / 0.0100) ** 2) * lisse(Z, 0.074, 0.092), co = Math.exp(-(((X - 0.0275) / 0.0050) ** 2) - ((Y - 0.0265) / 0.0050) ** 2) * lisse(Z, 0.050, 0.070);
+    p[0] += s * (0.0020 * om - 0.0030 * cr) + p[0] * 0.13 * bn; p[2] += 0.0030 * om - 0.0034 * cr - 0.0022 * co; }
 }
 function traitsPhoto(A, globe = false) {
   const f = traitsPoses(A, globe); if (A.photo && globe) return (p) => { agrandir(p, true, ouvert(A.portrait)); f(p); }; if (!A.photo) return f; const juste = justesse(A.photo.forme, traitsPoses(A, false, true)), oeil = fendre(A.portrait);
