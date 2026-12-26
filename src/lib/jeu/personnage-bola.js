@@ -331,6 +331,9 @@ function plans(p, barbe = 0) {
   p[0] -= s * 0.24 * Math.max(0, X - 0.0125) * nez * c(0.049, 0.016); // les ailes des nez larges se resserrent
   p[2] -= 0.0022 * nez * c(0.058, 0.016);
   p[0] += s * Math.min(X, 0.020) * nez * (0.10 * c(0.052, 0.013) + 0.08 * c(0.074, 0.016));
+  { // (26/12, jury 79, les trois juges : « un nez pincé ») le bout en boule, les ailes rondes, et l'arête qui s'y fond
+    const f = lisse(Z, 0.070, 0.086), boule = Math.exp(-((X / 0.0125) ** 2) - ((Y - 0.0570) / 0.0095) ** 2) * f, aile = Math.exp(-(((X - 0.0145) / 0.0060) ** 2) - ((Y - 0.0530) / 0.0080) ** 2) * f;
+    p[0] += s * (0.0030 * boule * Math.min(1, X / 0.006) + 0.0022 * aile); p[2] += 0.0008 * boule; }
   p[1] += 0.0010 * Math.exp(-(((X - 0.0338) / 0.0165) ** 4)) * lisse(Y, 0.0990, 0.1040) * (1 - lisse(Y, 0.1060, 0.1160)) * lisse(Z, 0.050, 0.066); // la paupière du haut découvre l'iris
   p[1] += 0.0026 * Math.exp(-(((X - 0.0285) / 0.0085) ** 2)) * c(0.0238, 0.0085) * lisse(Z, 0.050, 0.070); // le coin des lèvres remonte à peine : un air sûr de lui, pas inquiet
   { // (26/12, jury 72, les trois juges : « une bouche posée », « une bande de dents ») la lèvre du haut, pleine et bombée comme sur ses images : elle se perdait en un trait
