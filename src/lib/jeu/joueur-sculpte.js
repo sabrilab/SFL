@@ -14,7 +14,7 @@ export const DOSSIER_JEU = '/jeu/chars/sculpte';
 /** La tête du personnage Bola, modelée dans Blender (tools/bola27/blender/jeu.py) : une seule pour tous, avec ses coupes, ses barbes et ses lunettes ; personnage-bola.js en fait quelqu'un. */
 const TETE = DOSSIER_JEU + '/tete.bin';
 /** Les épaules du personnage : la clavicule s'allonge d'autant, et l'épaule tombe (m) : la ligne descend du cou au bras, comme sous un vrai maillot. */
-const CARRURE = 1.02, EPAULE = 0.027;
+const CARRURE = 1.02, EPAULE = 0.022;
 /** (23/12, « encore caricatural ») la tête, un peu plus petite sur le corps : un adulte, comme sur ses images. L'os la porte : traits, cheveux et expressions suivent. */
 const TAILLE_TETE = 0.95, TAILLE_MAIN = 0.86, COU = 0.006; // (24/12) mesurée sur ses images en pied : un peu plus de sept têtes dans la hauteur ; elle monte de 8 mm : on voit le cou, le menton reste près du col
 
@@ -77,7 +77,7 @@ float bordCol( vec3 p ) { // la distance au bord du col, suivi en courbe (BORD_C
 
 const PEAU = `
 #ifndef TETE
-if ( vPose.y > 1.2 && abs( vPose.x ) < 0.335 ) discard; // (sous la manche non plus)
+if ( vPose.y > 1.2 && abs( vPose.x ) < 0.3725 ) discard; // (sous la manche non plus)
 if ( vPose.y < 0.4855 && vPose.y > 0.16 ) discard; // (sous la chaussette, pas de peau : elle ne perce jamais, genou plié compris)
 #endif
 float brillantM = 1.0; vec3 c = uPeau; float pr = fwidth( vPose.x ) + fwidth( vPose.y ) + fwidth( vPose.z );
@@ -127,7 +127,7 @@ float o = clamp( vOmbre, 0.0, 1.0 ), s = grain( vPose * vec3( 900.0, 260.0, 900.
 diffuseColor.rgb = uPoil * ( 0.35 + 1.25 * o * o ) * ( 0.65 + 0.7 * s ); hR += 0.00025 * s; brillant = 0.8 + 0.5 * s;`;
 const MAILLOT = `
 float pX = abs( vPose.x ), pY = vPose.y, dos = step( vPose.z, 0.0 ), pr = fwidth( vPose.x ) + fwidth( pY ) + fwidth( vPose.z ), bE = 0.176 - 0.32 * ( pY - 1.42 );
-float manche = step( 1.30, pY ) * smoothstep( 0.0, 0.003, pX - bE ), dC = vCol > 4.0 ? 0.5 : vCol * 0.1 + bordCol( vPose ), dM = 0.338 - pX, l = ${(M.rayure * 2).toFixed(4)};
+float manche = step( 1.30, pY ) * smoothstep( 0.0, 0.003, pX - bE ), dC = vCol > 4.0 ? 0.5 : vCol * 0.1 + bordCol( vPose ), dM = 0.374 - pX, l = ${(M.rayure * 2).toFixed(4)};
 vec3 c = mix( cFond, mix( cFond, cRaie, net( abs( fract( vPose.x / l ) - 0.5 ) * l - l * 0.25 ) ), 1.0 - manche );
 c = mix( c, cLis, manche * ( net( dM - 0.013 ) * net( 0.024 - dM ) + net( dM - 0.032 ) * net( 0.043 - dM ) ) );
 float col = max( net( 0.0135 - dC ), ( endroit() ? 0.0 : 1.0 ) * step( 1.36, pY ) * ( 1.0 - manche ) ); c = mix( c, cLis, col ); float croise = col * creux( vPose.x + 0.004 - 0.55 * ( pY - 1.40 ), 0.0016 ) * step( vPose.z, 1.0 ) * step( 0.0, vPose.z ) * smoothstep( 0.022, 0.010, pX ); c *= 1.0 - 0.62 * croise; c += col * vec3( 0.016, 0.0165, 0.019 ) * step( cLis.g, 0.2 ) * smoothstep( 0.0125, 0.004, abs( dC - 0.0045 ) * 3.0 ); hR += col * ( 0.00010 * sin( dC * 5200.0 ) * proche( pr * 1.2 ) - 0.0005 * croise ); // (l'envers du col est de la couleur du col)
@@ -296,7 +296,7 @@ float jointure = 0.0, sansLisere = 0.0, levreH = 0.0; { // (passe 13) là où le
 { // (24/12, à côté de ses images) le trait des cils, d'un coin à l'autre et plus épais dehors ; le pli de la paupière ; le bord du bas sans liseré rose
   float X = abs( vRepos.x ), d = X - 0.0378, h = 0.1025 - ( d < 0.0 ? 0.0046 * pow( d / 0.0165, 2.0 ) : 0.0018 * pow( d / 0.009, 2.0 ) ), e = X - 0.0345, b = 0.0918 + 0.0028 * ( e < 0.0 ? pow( - e / 0.0115, 2.0 ) : pow( e / 0.0095, 2.4 ) ), dans = smoothstep( 0.0185, 0.0225, X ) * smoothstep( 0.0500, 0.0455, X ) * smoothstep( 0.055, 0.068, vRepos.z ), fi = fwidth( vRepos.y ) * 0.7 + 0.0002, ep = mix( 0.0014, 0.0021, smoothstep( 0.022, 0.044, X ) );
   float trait = smoothstep( ep + fi, ep - fi, vRepos.y - h ) * smoothstep( - 0.0045, - 0.0030, vRepos.y - h ) * step( 0.5 * ( h + b ), vRepos.y ) * dans, rebord = smoothstep( 0.0030, 0.0004, b - vRepos.y ) * step( vRepos.y, 0.5 * ( h + b ) ) * dans, pliP = exp( - pow( ( vRepos.y - h - 0.0046 ) / 0.0008, 2.0 ) ) * dans;
-  c = mix( c, vec3( 0.022, 0.012, 0.010 ), 0.94 * trait ); c *= 1.0 - vec3( 0.42, 0.55, 0.55 ) * rebord; c *= 1.0 - vec3( 0.30, 0.42, 0.44 ) * pliP * ( 1.0 - vLid ); }
+  c = mix( c, vec3( 0.022, 0.012, 0.010 ), 0.94 * trait ); c *= 1.0 - vec3( 0.42, 0.55, 0.55 ) * rebord; { /* (26/12, à côté de ses images) le coin dehors, dans l'ombre au lieu d'un triangle clair ; la paupière du bas : un trait doux, puis son arrondi */ float yb = 0.0918 + 0.0028 * min( ( e < 0.0 ? pow( - e / 0.0115, 2.0 ) : pow( e / 0.0095, 2.4 ) ), 3.0 ), dv = smoothstep( 0.055, 0.068, vRepos.z ), co = tache( vec2( X, vRepos.y ), vec2( 0.0472, 0.0952 ), vec2( 0.0075, 0.0062 ) ) * smoothstep( 0.045, 0.058, vRepos.z ), lb = exp( - pow( ( vRepos.y - yb + 0.0010 ) / 0.0013, 2.0 ) ) * dans, cr = exp( - pow( ( vRepos.y - yb + 0.0052 ) / 0.0014, 2.0 ) ) * smoothstep( 0.0185, 0.0260, X ) * smoothstep( 0.0500, 0.0420, X ) * dv; c *= 1.0 - ( vec3( 0.50, 0.60, 0.60 ) * co + vec3( 0.52, 0.64, 0.66 ) * lb + vec3( 0.17, 0.23, 0.24 ) * cr ) * ( 1.0 - vLid ); } c *= 1.0 - vec3( 0.30, 0.42, 0.44 ) * pliP * ( 1.0 - vLid ); }
 { // (24/12, à côté de ses images) la narine : une petite ombre ronde et douce, sans rebord éclairé dedans
   vec2 n = vec2( abs( vRepos.x ), vRepos.y ); float na = tache( n, vec2( 0.0088, 0.0462 ), vec2( 0.0072, 0.0040 ) ) * smoothstep( 0.080, 0.090, vRepos.z ) * smoothstep( 0.25, -0.35, vNPose.y ); float des = smoothstep( 0.0165, 0.0135, n.x ) * smoothstep( 0.0560, 0.0510, n.y ) * smoothstep( 0.0400, 0.0425, n.y ) * smoothstep( 0.078, 0.086, vRepos.z ) * smoothstep( 0.05, -0.45, vNPose.y ); c = mix( c, uPeau * vec3( 1.52, 1.42, 1.40 ), 0.75 * des ); /* (26/12, le jury : « le dessous du nez coupé à plat ») la lumière du visage y rebondit */ c = mix( c, uPeau * vec3( 0.36, 0.215, 0.18 ), min( 1.0, 1.25 * na * na ) * mix( 1.0, 0.42, smoothstep( 1.4, 3.2, vViewPosition.z ) ) ); 
   // (le dedans : tout ce qui n'est pas tourné vers le bas sous le nez ; une ombre pleine, sans reflet)
@@ -351,7 +351,7 @@ const OEIL_BASE = `${PART}
 float loinO = smoothstep( 1.3, 2.7, vViewPosition.z ), blanc = step( 0.5, vPart.b ) * step( 0.42, vPart.r ); diffuseColor.rgb = mix( mix( vec3( dot( uIris, vec3( 0.3, 0.6, 0.1 ) ) ), uIris, 0.88 ) * 0.95 * part.r, vec3( 0.80, 0.755, 0.72 ) * part.r, blanc ) * ( 0.25 + 0.75 * o );
 if ( vOeil < 0.5 ) diffuseColor.rgb *= mix( vec3( 1.0 ), vec3( 0.13, 0.065, 0.055 ), loinO * ( 1.0 - vRire ) ); // (26/12, le jury : « des dents en pixels ») de loin, bouche à peine ouverte, les dents restent dans l'ombre des lèvres
 if ( vOeil > 0.5 ) { vec2 nO = ( vNPose.xy - vec2( 0.135 * sign( vPose.x ), - 0.040 ) ) * 0.97; float ri = length( nO ), bi = fwidth( ri ) * 0.7 + 0.008; blanc = vNPose.z > 0.0 ? smoothstep( 0.482 - bi, 0.482 + bi, ri ) : 1.0; // (24/12) l'iris dessiné : plus large, un bord sombre, des fibres claires en bas, une pupille nette
-  float an = atan( nO.y, nO.x ), fib = 0.5 + 0.25 * sin( an * 23.0 ) + 0.25 * sin( an * 41.0 + 1.7 ); vec3 iris = mix( vec3( dot( uIris, vec3( 0.42, 0.50, 0.08 ) ) ), uIris, 0.95 ) * mix( 2.15, 0.85, smoothstep( 0.03, 0.17, dot( uIris, vec3( 0.3, 0.6, 0.1 ) ) ) ) * ( 1.0 + 0.45 * fib * smoothstep( 0.24, 0.46, ri ) ) * ( 1.0 - 0.80 * smoothstep( 0.365, 0.478, ri ) ) * 1.05 * smoothstep( 0.215 - bi, 0.215 + bi, ri ) * vec3( 0.86, 0.80, 0.80 );
+  float an = atan( nO.y, nO.x ), fib = 0.5 + 0.25 * sin( an * 23.0 ) + 0.25 * sin( an * 41.0 + 1.7 ); vec3 iris = mix( vec3( dot( uIris, vec3( 0.42, 0.50, 0.08 ) ) ), uIris, 0.95 ) * mix( 2.15, 0.85, smoothstep( 0.03, 0.17, dot( uIris, vec3( 0.3, 0.6, 0.1 ) ) ) ) * ( 1.0 + 0.45 * fib * smoothstep( 0.24, 0.46, ri ) ) * ( 1.0 - 0.80 * smoothstep( 0.365, 0.478, ri ) ) * 1.05 * smoothstep( 0.258 - bi, 0.258 + bi, ri ) * vec3( 0.86, 0.80, 0.80 );
   iris *= mix( vec3( 1.0 ), mix( vec3( 1.22, 1.08, 1.00 ), vec3( 0.62, 0.52, 0.48 ), smoothstep( 3.0, 4.2, vViewPosition.z ) ), loinO ); diffuseColor.rgb = mix( iris + 0.006, vec3( 0.90, 0.835, 0.80 ), blanc ) * ( mix( 0.34, 0.50, blanc ) + mix( 0.66, 0.50, blanc ) * o ); vec2 q = nO - vec2( 0.150, 0.170 ); float dv = step( 0.0, vNPose.z ); diffuseColor.rgb *= ( 1.0 + 0.75 * ( 1.0 - blanc ) * smoothstep( 0.10, - 0.30, vNPose.y ) ) * ( 1.0 - mix( 0.80, 0.52, loinO ) * smoothstep( - 0.02, 0.34, vNPose.y ) ) * ( 1.0 - vec3( 0.20, 0.30, 0.32 ) * blanc * smoothstep( 0.45, 0.85, abs( vNPose.x ) ) ); // l'ombre de la paupière, les coins plus sombres : un regard posé
   diffuseColor.rgb += dv * ( 1.30 * smoothstep( 0.062 + 0.070 * loinO, 0.046 + 0.035 * loinO, length( q ) ) + 0.12 * smoothstep( 0.260, 0.060, length( q ) ) ); diffuseColor.rgb = mix( diffuseColor.rgb, vec3( 0.035, 0.016, 0.012 ), smoothstep( 0.70, 0.95, vLid ) ); } // (l'œil fermé : au coin, plus un jour de blanc)
 else { float langue = step( 0.05, part.r - part.g ); diffuseColor.rgb = mix( vec3( 0.93, 0.90, 0.85 ) * part.r, vec3( 0.52, 0.13, 0.12 ) * part.r, langue ) * o * mix( vec3( 1.0 ), vec3( 0.10, 0.035, 0.03 ), clamp( vLid, 0.0, 1.0 ) ); // (la bouche à peine ouverte : seule la rangée du haut se voit)
@@ -419,7 +419,7 @@ function matiere(genre, code, U, { rugueux, tete = false, base = false, double =
     }
     if (genre === 'yeux') s.fragmentShader = s.fragmentShader.replace('#include <opaque_fragment>', '{ vec3 pl = vec3( 0.30, 0.59, 0.11 ); outgoingLight = mix( outgoingLight, diffuseColor.rgb * dot( outgoingLight, pl ) / max( dot( diffuseColor.rgb, pl ), 0.001 ), 0.85 ); float loin = smoothstep( 2.0, 5.0, vViewPosition.z ); outgoingLight = mix( outgoingLight, clamp( outgoingLight, diffuseColor.rgb * 0.85, diffuseColor.rgb * 1.25 ), 0.9 * loin ) * mix( vec3( 1.0 ), vec3( 0.60, 0.40, 0.25 ), loin * smoothstep( 0.40, 0.20, dot( diffuseColor.rgb, pl ) ) ); if ( vOeil < 0.5 ) outgoingLight = mix( outgoingLight, min( outgoingLight, diffuseColor.rgb * 1.2 ), smoothstep( 1.3, 2.7, vViewPosition.z ) ); } // (en match, les projecteurs délavaient l\'iris, et l\'image du stade le bleuissait)\n#include <opaque_fragment>');
   };
-  m.customProgramCacheKey = () => `bola-sculpte-v361:${genre}:${tete}:${base}:${visage ? 'v' : ''}${U.uVisage ? 'p' : ''}|${cle}`; return m;
+  m.customProgramCacheKey = () => `bola-sculpte-v365:${genre}:${tete}:${base}:${visage ? 'v' : ''}${U.uVisage ? 'p' : ''}|${cle}`; return m;
 }
 
 /** La distance au bord de l'encolure (m), positive sous le tissu : la même que dans les nuanceurs (LOGO, encolure). */
