@@ -14,7 +14,7 @@ export const DOSSIER_JEU = '/jeu/chars/sculpte';
 /** La tête du personnage Bola, modelée dans Blender (tools/bola27/blender/jeu.py) : une seule pour tous, avec ses coupes, ses barbes et ses lunettes ; personnage-bola.js en fait quelqu'un. */
 const TETE = DOSSIER_JEU + '/tete.bin';
 /** Les épaules du personnage : la clavicule s'allonge d'autant, et l'épaule tombe (m) : la ligne descend du cou au bras, comme sous un vrai maillot. */
-const CARRURE = 1.02, EPAULE = 0.022;
+const CARRURE = 1.02, EPAULE = 0.013;
 /** (23/12, « encore caricatural ») la tête, un peu plus petite sur le corps : un adulte, comme sur ses images. L'os la porte : traits, cheveux et expressions suivent. */
 const TAILLE_TETE = 0.95, TAILLE_MAIN = 0.86, COU = 0.006; // (24/12) mesurée sur ses images en pied : un peu plus de sept têtes dans la hauteur ; elle monte de 8 mm : on voit le cou, le menton reste près du col
 
