@@ -230,10 +230,10 @@ function agrandir(p, tout, taille = 1) {
  */
 function traits(A, globe = false) {
   if (!A.photo) return traitsPhoto(A, globe);
-  const pure = traitsPoses({ ...A, photo: null, poilPhoto: A.photo }, globe), oe = ouvert(A.portrait), mien = globe ? null : moulage(A.portrait), q = [0, 0, 0];
+  const pure = traitsPoses({ ...A, photo: null, poilPhoto: A.photo }, globe), oe = Math.min(1.16, ouvert(A.portrait)), mien = globe ? null : moulage(A.portrait), q = [0, 0, 0];
   const mele = (p, f, part) => { for (let k = 0; k < 3; k++) q[k] = p[k]; f(q); for (let k = 0; k < 3; k++) p[k] += (q[k] - p[k]) * part; };
   // (26/12, passe 59) la tête sculptée d'abord : la photo ne déforme plus rien, elle donne les mesures (yeux, nez, mâchoire, sourcils), la barbe, la peau et la coupe
-  return (p) => { mele(p, (a) => agrandir(a, globe, oe), 0.7); pure(p); if (mien) mele(p, mien, 0.35); mele(p, ramasser, 0.6); };
+  return (p) => { mele(p, (a) => agrandir(a, globe, oe), 0.7); pure(p); if (mien) mele(p, mien, 0.35); mele(p, ramasser, 0.6); if (!globe) plans(p); };
 }
 /**
  * (26/12, le jury, dix-huit fois : « le même moule pour tous ») La charpente de chacun, posée en dernier, en grands volumes : mâchoire large ou
@@ -280,6 +280,19 @@ function moulage(M) {
     p[1] -= 0.054 * long * Math.min(0.105, Math.max(0, 0.074 - Y)) * lisse(Z, -0.030, 0.030) * gorge;                              // du nez au menton : long ou court
     p[2] += 0.0028 * (ment + 0.5 * long) * c(-0.024, 0.016) * lisse(Z, 0.055, 0.085);
   };
+}
+/**
+ * (26/12, jury 59, les trois juges : « un nez trop long, trop étroit », « les joues, une paroi lisse ») Les plans du visage, les mêmes pour tous, une
+ * fois la tête sculptée : le nez remonte et s'élargit aux ailes, la pommette sort, la joue se creuse dessous, l'angle de la mâchoire se marque.
+ */
+function plans(p) {
+  const s = p[0] < 0 ? -1 : 1, X = Math.abs(p[0]), Y = p[1], Z = p[2], c = (y, h) => Math.exp(-(((Y - y) / h) ** 2)), f = 1.35 * lisse(Z, -0.010, 0.030);
+  const nez = Math.exp(-((X / 0.027) ** 4)) * lisse(Z, 0.066, 0.086), bas = lisse(Y, 0.0365, 0.0475) * (1 - lisse(Y, 0.058, 0.094));
+  p[1] += 0.0046 * nez * bas; p[2] -= 0.0022 * nez * c(0.058, 0.016);
+  p[0] += s * Math.min(X, 0.020) * nez * (0.10 * c(0.052, 0.013) + 0.08 * c(0.074, 0.016));
+  { const o = c(0.0705, 0.0125) * lisse(X, 0.030, 0.048) * f; p[0] += s * 0.0030 * o; p[2] += 0.0036 * o * (1 - lisse(X, 0.060, 0.072)); }
+  { const o = c(0.0360, 0.0150) * lisse(X, 0.036, 0.052) * f * (1 - lisse(X, 0.066, 0.076)); p[0] -= s * 0.0030 * o; p[2] -= 0.0026 * o; }
+  { const o = c(-0.0060, 0.0130) * lisse(X, 0.044, 0.058) * lisse(Z, -0.030, 0.0) * (1 - lisse(Z, 0.030, 0.060)); p[0] += s * 0.0035 * o; }
 }
 function traitsPhoto(A, globe = false) {
   const f = traitsPoses(A, globe); if (A.photo && globe) return (p) => { agrandir(p, true, ouvert(A.portrait)); f(p); }; if (!A.photo) return f; const juste = justesse(A.photo.forme, traitsPoses(A, false, true)), oeil = fendre(A.portrait);
