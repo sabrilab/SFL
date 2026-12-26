@@ -367,6 +367,11 @@ function plans(p, barbe = 0) {
     const d = Y - (0.0020 - 0.0320 * lisse(Z, -0.006, 0.070)), g = lisse(Z, -0.034, 0.014) * lisse(X, 0.016, 0.034), b = Math.exp(-(((d - 0.005) / 0.0130) ** 2)) * g, u = Math.exp(-(((d + 0.016) / 0.0120) ** 2)) * g;
     p[0] += s * (0.0004 * b - 0.0036 * u); p[2] += 0.0010 * b - 0.0022 * u; p[1] += 0.0018 * u; }
   { const o = c(-0.0040, 0.0120) * lisse(X, 0.040, 0.056) * lisse(Z, -0.030, 0.0) * (1 - lisse(Z, 0.034, 0.066)); p[0] += s * 0.0014 * o; }
+  { // (26/12, passe 91, vu nu à côté de ses images) la lèvre du bas n'était que peinte : elle prend du corps, un creux la sépare du menton, et celle du haut s'ourle ; les coins s'enfoncent dans la joue
+    const o = lisse(Z, 0.046, 0.070), l = Math.exp(-((X / 0.0185) ** 4));
+    p[2] += o * (0.0036 * l * c(0.0178, 0.0048) - 0.0034 * Math.exp(-((X / 0.0170) ** 2)) * c(0.0065, 0.0050) + 0.0014 * l * c(0.0302, 0.0030) - 0.0022 * Math.exp(-(((X - 0.0275) / 0.0055) ** 2)) * c(0.0245, 0.0070)); }
+  { // (jury 90 : « la joue du fond se creuse en angle ») sous l'os, la joue descend en rond jusqu'à la mâchoire
+    const g = lisse(Z, -0.010, 0.026) * lisse(X, 0.034, 0.050); p[0] += s * g * (0.0036 * c(0.0420, 0.0150) - 0.0014 * c(0.0700, 0.0080)); p[2] += 0.0026 * g * c(0.0420, 0.0150) * (1 - lisse(X, 0.062, 0.074)); }
 }
 function traitsPhoto(A, globe = false) {
   const f = traitsPoses(A, globe); if (A.photo && globe) return (p) => { agrandir(p, true, ouvert(A.portrait)); f(p); }; if (!A.photo) return f; const juste = justesse(A.photo.forme, traitsPoses(A, false, true)), oeil = fendre(A.portrait);
