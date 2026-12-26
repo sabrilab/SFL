@@ -212,7 +212,7 @@ function fendre(M) {
 /** (24/12, à côté de ses images) Les cils : un trait fin posé sur la paupière, effilé aux deux coins. La bande du kit, épaisse, pendait sur l'œil et finissait en carré. */
 function affinerCils(p) {
   const X = Math.abs(p[0]), d = X - 0.0378, h = 0.1025 - (d < 0 ? 0.0046 * (d / 0.0165) ** 2 : 0.0018 * (d / 0.009) ** 2), k = lisse(X, 0.0180, 0.0330) * (1 - 0.97 * lisse(X, 0.0400, 0.0450)); if (X > 0.0465) p[0] = Math.sign(p[0]) * (0.0465 + 0.30 * (X - 0.0465)); // (jury 34 : « un trait noir effilé, effet maquillé ») plus de virgule au coin dehors
-  p[1] = h + 0.0004 + (p[1] - h) * (0.14 + 0.82 * k); p[2] -= 0.0022 * (1 - lisse(X, 0.0185, 0.0270));
+  p[1] = h + 0.0004 + (p[1] - h) * (0.10 + 0.40 * k); p[2] -= 0.0022 * (1 - lisse(X, 0.0185, 0.0270));
 }
 /** (24/12, mesuré sur ses images) De l'œil au menton : 0,79 fois la largeur du visage, le nôtre faisait 0,88. Le bas du visage se ramasse, le cou absorbe l'écart. */
 function ramasser(p) { const d = 0.0940 - p[1]; if (d > 0) p[1] += 0.078 * Math.min(d, 0.130) * lisse(d, 0, 0.030) * (1 - lisse(d, 0.132, 0.180)); }
@@ -238,7 +238,13 @@ function traits(A, globe = false) {
   const pure = traitsPoses({ ...A, photo: null, poilPhoto: A.photo }, globe), oe = Math.min(1.16, ouvert(A.portrait)), mien = globe ? null : moulage(A.portrait), q = [0, 0, 0];
   const mele = (p, f, part) => { for (let k = 0; k < 3; k++) q[k] = p[k]; f(q); for (let k = 0; k < 3; k++) p[k] += (q[k] - p[k]) * part; };
   // (26/12, passe 59) la tête sculptée d'abord : la photo ne déforme plus rien, elle donne les mesures (yeux, nez, mâchoire, sourcils), la barbe, la peau et la coupe
-  return (p) => { mele(p, (a) => agrandir(a, globe, oe), 0.7); pure(p); if (mien) { mele(p, mien, 0.35); mien.gros(p, 1); } mele(p, ramasser, 0.6); rapprocher(p, globe); if (!globe) { plans(p, EPAIS[A.barbe] && !A.photo.autreBarbe ? 1 : 0); fut(p); voute(p); if (mien) mien.type(p); } };
+  return (p) => { if (!globe) lobe(p); mele(p, (a) => agrandir(a, globe, oe), 0.7); pure(p); if (mien) { mele(p, mien, 0.35); mien.gros(p, 1); } mele(p, ramasser, 0.6); rapprocher(p, globe); if (!globe) { plans(p, EPAIS[A.barbe] && !A.photo.autreBarbe ? 1 : 0); fut(p); voute(p); if (mien) mien.type(p); } };
+}
+/** (26/12, jury 123 : « des oreilles en goutte », à côté de ses images) L'oreille s'arrête sous le nez : le bas remonte, le lobe s'arrondit et ne file plus vers la mâchoire. */
+function lobe(p) {
+  const X = Math.abs(p[0]), d = 0.092 - p[1]; if (d <= 0 || X < 0.058) return;
+  const o = lisse(X, 0.0580, 0.0730) * lisse(0.034 - p[2], 0, 0.020) * lisse(p[2], -0.060, -0.030) * lisse(p[1], 0.012, 0.046);
+  p[1] += 0.22 * d * o; p[2] -= 0.08 * d * o; p[0] += Math.sign(p[0]) * 0.0030 * o * lisse(d, 0.010, 0.034);
 }
 /** (26/12, jury 69 : « un crâne pointu et anguleux de face ») La voûte du crâne : les côtés montent droits puis tournent en rond, le sommet bombe. Les cheveux suivent. */
 function voute(p) {
@@ -337,7 +343,7 @@ function plans(p, barbe = 0) {
     p[0] += s * (0.0004 * boule * Math.min(1, X / 0.006) + 0.0014 * aile); p[2] -= 0.0014 * boule; p[1] += 0.0010 * boule;
     // (jury 89, les trois juges : « un bout carré ») vu de face, le dessous du nez dessine un arc : le milieu descend, les ailes remontent
     const o = f * lisse(Y, 0.0400, 0.0460) * (1 - lisse(Y, 0.0540, 0.0680)); p[1] += o * (0.0026 * lisse(X, 0.006, 0.0165)); }
-  p[1] += (0.0018 + 0.0008 * Math.exp(-(((X - 0.0260) / 0.0070) ** 2))) * Math.exp(-(((X - 0.0325) / 0.0165) ** 4)) * lisse(Y, 0.0990, 0.1040) * (1 - lisse(Y, 0.1060, 0.1160)) * lisse(Z, 0.050, 0.066); // la paupière du haut découvre l'iris
+  p[1] += (0.0029 + 0.0004 * Math.exp(-(((X - 0.0260) / 0.0070) ** 2))) * Math.exp(-(((X - 0.0325) / 0.0165) ** 4)) * lisse(Y, 0.0990, 0.1040) * (1 - lisse(Y, 0.1060, 0.1160)) * lisse(Z, 0.050, 0.066); // la paupière du haut découvre l'iris
   p[1] += 0.0026 * Math.exp(-(((X - 0.0285) / 0.0085) ** 2)) * c(0.0238, 0.0085) * lisse(Z, 0.050, 0.070); // le coin des lèvres remonte à peine : un air sûr de lui, pas inquiet
   { // (26/12, jury 72, les trois juges : « une bouche posée », « une bande de dents ») la lèvre du haut, pleine et bombée comme sur ses images : elle se perdait en un trait
     const o = Math.exp(-((X / 0.0235) ** 4)) * lisse(Z, 0.066, 0.084) * lisse(Y, 0.0245, 0.0300) * (1 - lisse(Y, 0.0325, 0.0440)); p[1] += 0.0030 * o; p[2] += 0.0016 * Math.exp(-((X / 0.0225) ** 4)) * lisse(Z, 0.066, 0.084) * lisse(Y, 0.0225, 0.0250) * (1 - lisse(Y, 0.0275, 0.0370)); }
@@ -410,7 +416,7 @@ function traitsPoses(A, globe = false, nu = false) {
       // (24/12, à côté de ses images) un sourire léger qui remonte la joue, l'œil plus grand, le nez plus fin, le front moins haut
       const jo = Math.exp(-(((X - 0.044) / 0.016) ** 2 + ((p[1] - 0.056) / 0.014) ** 2)) * av, nz = Math.exp(-((X / 0.026) ** 4 + ((p[1] - 0.058) / 0.026) ** 2)) * av;
       const ri = 1.60 + 0.45 * air.sourire, tete = Math.exp(-(((X - 0.016) / 0.013) ** 2 + ((p[1] - 0.115) / 0.013) ** 2)) * av, queue = Math.exp(-(((X - 0.045) / 0.015) ** 2 + ((p[1] - 0.118) / 0.013) ** 2)) * av;
-      p[1] += 0.0034 * coin * (0.55 + 0.45 * ri) + 0.0022 * jo * ri - 0.0004 * tete + 0.0008 * queue + (p[1] - 0.0975) * ((p[1] > 0.0975 ? -0.10 : 0.06) + 0.08 * air.oeil) * o + 0.0030 * nz + 0.0026 * air.front * tete + 0.0027 * (air.arc + 0.3 * air.biais * Math.sign(p[0])) * queue; p[0] += Math.sign(p[0]) * (0.0022 * coin + (X - 0.0338) * 0.15 * o) - p[0] * 0.165 * nz /* (0,235 pinçait les nez fins : une colonne) */; p[2] += 0.0024 * jo - 0.0016 * nz; if (p[1] > 0.122) p[1] -= 0.10 * (p[1] - 0.122) * lisse(p[1], 0.122, 0.15); }
+      p[1] += 0.0034 * coin * (0.55 + 0.45 * ri) + 0.0019 * coin * air.biais * Math.sign(p[0]) /* (26/12, jury 123 : « un vrai sourire en coin ») */ + 0.0022 * jo * ri - 0.0004 * tete + 0.0008 * queue + (p[1] - 0.0975) * ((p[1] > 0.0975 ? -0.10 : 0.06) + 0.08 * air.oeil) * o + 0.0030 * nz + 0.0026 * air.front * tete + 0.0027 * (air.arc + 0.3 * air.biais * Math.sign(p[0])) * queue; p[0] += Math.sign(p[0]) * (0.0022 * coin + (X - 0.0338) * 0.15 * o) - p[0] * 0.165 * nz /* (0,235 pinçait les nez fins : une colonne) */; p[2] += 0.0024 * jo - 0.0016 * nz; if (p[1] > 0.122) p[1] -= 0.10 * (p[1] - 0.122) * lisse(p[1], 0.122, 0.15); }
     if (A.photo && !globe) { const X = Math.abs(p[0]), l = lisse(p[2], 0.070, 0.090) * Math.exp(-((X / 0.024) ** 4 + ((p[1] - 0.0240) / 0.0120) ** 4)); { const li = 0.0235 + 0.0023 * Math.min(1, X / 0.0252) ** 2 + 0.0006; if (p[1] < li) p[1] += (0.0015 + 0.0009 * Math.exp(-(((X - 0.0135) / 0.007) ** 2))) * lisse(li - p[1], 0, 0.0007) * lisse(p[1], 0.0125, 0.0190) * (0.62 + 0.38 * lisse(X, 0.002, 0.011)) * lisse(0.0270 - X, 0, 0.006) * lisse(p[2], 0.080, 0.092); } // (passe 13 : les lèvres se touchent jusqu'au coin)
       { const m = lisse(p[2], 0.074, 0.088); p[1] += 0.0020 * m * Math.exp(-((X / 0.0115) ** 2)) * Math.exp(-(((p[1] - 0.0225) / 0.0085) ** 4)) - 0.0024 * m * Math.exp(-(((X - 0.0135) / 0.0070) ** 2)) * Math.exp(-(((p[1] - 0.0165) / 0.0048) ** 2)); } // (24/12, à côté de ses images) la fente presque droite au lieu d'un V, la lèvre du bas large et ronde
      
