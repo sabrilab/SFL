@@ -167,6 +167,9 @@ vec3 pVis = position, nVis = normal; float ombreOeil = 1.0;
     pVis.yz -= max( aVis.w, 0.0 ) * uVisB.z * vec2( ${m(0.0131)} * uOeil.w, ${m(0.0037)} ); pVis.y += max( - aVis.w, 0.0 ) * uVisB.w * ${m(0.0034)} * uOeil.w;
     pVis.y += levre * uVisA.z * ( levre > 0.0 ? ${m(0.0034)} : ${m(0.0044)} );
     pVis += aVis.y * uVisA.y * ( 1.0 + travers * uVisA.w ) * ( uVisA.y > 0.0 ? vec3( cote * ${m(0.0070)}, ${m(0.0058)} + ${m(0.0034)} * smoothstep( 0.55, 1.0, uVisA.y ), - ${m(0.0034)} ) : vec3( cote * ${m(0.0012)}, ${m(0.0058)}, 0.0 ) );
+    // (26/12) la pommette du sourire (son relief : joueur-sculpte.js, jo) : ici la normale qui va avec, sans quoi elle ne prend pas la lumière ; large, le maillage de la joue est lâche
+    vec2 pj = ( vec2( X, position.y - ${F(HAUT)} ) - vec2( ${m(0.043)}, ${m(0.058)} ) ) / vec2( ${m(0.0215)}, ${m(0.0195)} );
+    objectNormal = normalize( objectNormal + 0.62 * max( uVisA.y, 0.0 ) * exp( - dot( pj, pj ) ) * smoothstep( ${m(0.030)}, ${m(0.060)}, position.z - ${F(AVANT)} ) * vec3( cote * pj.x, pj.y, 0.0 ) );
   #endif
   // la mâchoire : une rotation autour des condyles, qui avancent en s'ouvrant
   float a = aVis.x * uVisA.x; vec2 o = vec2( ${F(CHARNIERE[0] * ECHELLE + HAUT)}, ${F(CHARNIERE[1] * ECHELLE + AVANT)} ), r = pVis.yz - o, t = vec2( cos( a ), sin( a ) );
