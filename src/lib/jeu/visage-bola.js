@@ -165,8 +165,8 @@ vec3 pVis = position, nVis = normal; float ombreOeil = 1.0;
     float bout = smoothstep( ${m(OEIL[0] - 0.0198)}, ${m(OEIL[0] + 0.0122)}, X ), s = mix( uVisB.x, uVisB.y, bout ) * ( 1.0 + travers * uVisC.z ), f = min( uVisB.x, 0.0 ) * ( 1.0 - bout );
     pVis += sourcil * vec3( cote * ${m(0.0026)} * f * min( 1.0, X / ${m(0.012)} ), ( s > 0.0 ? ${m(0.0062)} : ${m(0.0040)} ) * s, - ${m(0.0010)} * f );
     pVis.yz -= max( aVis.w, 0.0 ) * uVisB.z * vec2( ${m(0.0131)} * uOeil.w, ${m(0.0037)} ); pVis.y += max( - aVis.w, 0.0 ) * uVisB.w * ${m(0.0034)} * uOeil.w;
-    pVis.y += levre * uVisA.z * ( levre > 0.0 ? ${m(0.0048)} : ${m(0.0044)} );
-    pVis += aVis.y * uVisA.y * ( 1.0 + travers * uVisA.w ) * ( uVisA.y > 0.0 ? vec3( cote * ${m(0.0070)}, ${m(0.0058)}, - ${m(0.0034)} ) : vec3( cote * ${m(0.0012)}, ${m(0.0058)}, 0.0 ) );
+    pVis.y += levre * uVisA.z * ( levre > 0.0 ? ${m(0.0034)} : ${m(0.0044)} );
+    pVis += aVis.y * uVisA.y * ( 1.0 + travers * uVisA.w ) * ( uVisA.y > 0.0 ? vec3( cote * ${m(0.0070)}, ${m(0.0058)} + ${m(0.0034)} * smoothstep( 0.55, 1.0, uVisA.y ), - ${m(0.0034)} ) : vec3( cote * ${m(0.0012)}, ${m(0.0058)}, 0.0 ) );
   #endif
   // la mâchoire : une rotation autour des condyles, qui avancent en s'ouvrant
   float a = aVis.x * uVisA.x; vec2 o = vec2( ${F(CHARNIERE[0] * ECHELLE + HAUT)}, ${F(CHARNIERE[1] * ECHELLE + AVANT)} ), r = pVis.yz - o, t = vec2( cos( a ), sin( a ) );
