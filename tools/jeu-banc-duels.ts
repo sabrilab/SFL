@@ -16,6 +16,7 @@ import * as Clp from '../src/lib/jeu/sim/clips.js';
 import * as Mon from '../src/lib/jeu/sim/monde.js';
 import * as Gst from '../src/lib/jeu/sim/gestes.js';
 import * as Cmd from '../src/lib/jeu/entrees/commande.js';
+import * as Eli from '../src/lib/jeu/sim/elimine.js';
 import * as Son from '../src/lib/jeu/rendu/son.js';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -24,6 +25,7 @@ const { creerMonde, demarrer, pas }: Any = Mon;
 const { rouler }: Any = Gst;
 const { creerCommande, lireManette, intentionDe, BOUTONS }: Any = Cmd;
 const { planSons }: Any = Son;
+const { battu }: Any = Eli;
 const RACINE = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
 const graines = (process.argv.find((a) => a.startsWith('--graines='))?.slice(10) ?? '1,2,3,4').split(',').map(Number);
 Clp.chargerMesures(fs.readFileSync(path.join(RACINE, 'public/jeu/anims/mesures.pak')));
@@ -70,7 +72,7 @@ for (const g of graines) {
     const b = m.balle, h = m.controle[0], j = h != null ? m.joueurs[h] : null; let sx = 0, sz = 0; e.b.fill(0);
     if (j && m.phase === 'jeu') {
       const por = b.possesseur != null ? m.joueurs[b.possesseur] : null, zb = Math.sign(m.joueurs.find((x: Any) => x.e === 1 && x.gardien).p.z) * 15;
-      let o: Any = null, d = 9; for (const q of m.joueurs) if (q.e === 1 && !q.gardien && q.mode !== 'sol') { const D = H(q.p.x - j.p.x, q.p.z - j.p.z); if (D < d) { d = D; o = q; } }
+      let o: Any = null, d = 9; for (const q of m.joueurs) if (q.e === 1 && !q.gardien && q.mode !== 'sol' && !battu(q)) { const D = H(q.p.x - j.p.x, q.p.z - j.p.z); if (D < d) { d = D; o = q; } } // (26/12 : un homme qu'il vient de battre n'est pas une menace, le jeu l'ignore aussi)
       const aLui = por === j && t > calme && j.mode === 'loco' && H(b.p.x - j.p.x, b.p.z - j.p.z) < 0.8 && Math.abs(j.p.x) < 7.5;
       if (ph === 0) {
         if (aLui && d < 1.35) { ph = 1; t0 = t; moi = h; vu = false; tProt = -1; pres = d; prot.essais++; }

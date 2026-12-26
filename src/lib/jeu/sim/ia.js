@@ -65,7 +65,8 @@ export function intentionVide(it = {}) {
   // chargeait (manette débranchée, « IA contre IA » depuis la pause) gardait la touche « tenue » et l'élan armé 1,25 s
   it.tenir = false; it.bref = false; it.puissance = null; it.viseX = null; it.viseAuto = false; it.stickHumain = 0;
   it.souple = false; // (23/12) mené par l'ordinateur : le poids du corps, CORPS.souple
-  it.doux = false; // (23/12) sans hâte : il se lance et il freine en douceur (ALLURES)
+  it.doux = false; // (23/12) sans hâte : il se lance et il freine en douceur (POSTE)
+  it.calme = false; it.recule = false; // (26/12) rien ne le presse, il se tient face au jeu ; il s'y rend à reculons ou de côté (CORPS.calme)
   it.colle = null; // (25/12) celui contre qui sa place le met (le marquage au corner) : il n'en fait pas le tour
   // (25/12) l'allure au mètre près de ses derniers pas (une fête à plusieurs, sim/fete.js), et le cap de la frappe qu'il préparait (gestes.js) :
   // gardés après le but, l'un restait au pas pendant toute la fête, et le buteur fêtait tourné vers son dernier tir
@@ -84,43 +85,58 @@ export function aller(j, it, cx, cz, vmax, freine = 5) {
 }
 
 /**
- * (23/12) Son allure. Sans la balle, un joueur marche, trottine, court : il choisit une allure et la garde un moment, il ne règle pas sa
- * vitesse au mètre près. Avant, il filait vers sa place aussi vite que possible et pilait dessus, pour deux mètres comme pour dix.
- * pas : les allures (m/s), chacune celle d'une capture (rendu/animateur.js, poserLoco) ; à la dernière, il va au besoin, jusqu'à vmax ;
- * monte, descend : la vitesse qu'il lui faudrait pour passer à la suivante, ou revenir à la précédente ; tient : le temps qu'il la garde
- * avant de monter, de descendre (s) ; temps : celui qu'il se donne pour rejoindre sa place (s), selon son rôle, sinon selon qui a la balle,
- * et jusqu'à 1,4 fois plus loin d'elle ; freine : m/s², il s'arrête sans piler ; urgent : à partir de cette vmax, il ne calcule plus, il court.
+ * (26/12, « regarde un peu tout ce qui est fait pas naturel dans le jeu ») Tenir son poste. La place d'un rôle bouge à chaque pas avec la
+ * balle, plus vite qu'un homme ne court. En la suivant au mètre près, un joueur sans ballon parcourait 170 m par minute, dont un tiers pour
+ * rien, et son corps se retournait 43 fois par minute ; un joueur de futsal en fait 121, et un footballeur change de direction six à huit
+ * fois par minute. Un homme tient une zone, pas un point :
+ * – il vise la moyenne de sa place (suit, s), pas son dernier sursaut ;
+ * – dans sa zone (zone, m), il reste, et ses yeux suivent la balle ; il n'en part que si elle s'est vraiment éloignée (sort : × zone), et il
+ *   s'arrête en y rentrant, sans aller jusqu'au centre (rentre : × zone) ;
+ * – il y va selon ce qui l'en sépare (dans, s), au pas au moins (pas, m/s) : il court de loin, il finit en marchant ;
+ * – à moins de recule (m) derrière lui ou sur le côté, il y va à reculons ou en pas chassés, face au jeu.
+ * En défense, plus il est près de la balle, plus il est vif : à moins de de (m), les réglages de vif ; à plus de a, ceux d'en haut.
+ * Un coéquipier tout près, ou la largeur à tenir : il va jusqu'à sa place (serre, m).
+ * Avant, une allure choisie parmi quatre (tempo, 23/12) vers la place du moment.
  */
-const ALLURES = { freine: 3.5, pas: [1.45, 2.6, 4.2, 5.4], monte: [2.1, 3.6, 5.0], descend: [1.3, 2.3, 3.6], tient: [0.25, 0.6], temps: { couvre: 0.7, cadre: 0.7, ligne: 1, defend: 1.3, attaque: 1.6 }, urgent: 6.8 };
-function tempo(m, j, d, vmax) {
-  if (vmax >= ALLURES.urgent) return vmax;
-  const A = (j._al ??= { g: 0, t: -9, vu: -9 }), T = ALLURES.temps, P = ALLURES.pas, b = m.balle.p, dB = hypot(b.x - j.p.x, b.z - j.p.z);
-  if (m.t - A.vu > 0.1) { const s = hypot(j.v.x, j.v.z); A.g = 0; while (A.g < 3 && s > (P[A.g] + P[A.g + 1]) / 2) A.g++; A.t = -9; }
-  A.vu = m.t;
-  const v = Math.max(0, d - 0.2) / ((T[j.intention] ?? (m.possession?.e === j.e ? T.attaque : T.defend)) * (1 + 0.4 * clamp((dB - 8) / 8, 0, 1)));
-  let g = A.g;
-  while (g < 3 && v > ALLURES.monte[g]) g++;
-  while (g > 0 && v < ALLURES.descend[g - 1]) g--;
-  if (g !== A.g && m.t - A.t > ALLURES.tient[g > A.g ? 0 : 1]) { A.g = g; A.t = m.t; }
-  return Math.min(vmax, A.g === 3 ? Math.max(P[3], v) : P[A.g]);
+const POSTE = { suit: 1, zone: 1.5, sort: 1.5, rentre: 0.4, dans: 1.3, pas: 1.4, recule: 3.5, serre: 0.3, vif: { de: 5, a: 12, suit: 0.25, zone: 0.3, dans: 0.8 } };
+function tenirPoste(m, j, it, B, cx, cz, vmax) {
+  const P = POSTE, V = P.vif, b = m.balle.p, s = hypot(j.v.x, j.v.z);
+  const q = m.possession?.e === j.e ? 1 : clamp((hypot(b.x - j.p.x, b.z - j.p.z) - V.de) / (V.a - V.de), 0, 1), entre = (v, c) => v + (c - v) * q;
+  if (m.t - B.t > 0.1) { B.x = cx; B.z = cz; B.la = false; } else { const k = 1 - exp(-PAS / entre(V.suit, P.suit)); B.x += (cx - B.x) * k; B.z += (cz - B.z) * k; }
+  B.t = m.t; B.n0 = -9;
+  it.doux = it.calme = true;
+  const dx = B.x - j.p.x, dz = B.z - j.p.z, d = hypot(dx, dz);
+  const serre = d > 0.4 && ((Math.abs(B.x) > 4.5 && Math.abs(j.p.x) < Math.abs(B.x) - 0.5) || m.joueurs.some((o) => o !== j && o.e === j.e && !o.absent && hypot(o.p.x - j.p.x, o.p.z - j.p.z) < 2.2));
+  const zone = serre ? P.serre : entre(V.zone, P.zone), bord = zone * P.rentre;
+  B.la = d <= (B.la ? zone * P.sort : bord);
+  if (B.la) { it.dx = it.dz = 0; it.allure = it.sprint = 0; return; }
+  const ux = dx / d, uz = dz / d, reste = d - bord, v = Math.min(vmax, Math.max(P.pas, reste / entre(V.dans, P.dans)));
+  it.dx = ux; it.dz = uz;
+  if (v <= C.vTrot) { it.allure = v / C.vTrot; it.sprint = 0; } else { it.allure = 1; it.sprint = clamp((v - C.vTrot) / (C.vSprint - C.vTrot), 0, 1); }
+  if (it.contenir) return;
+  // (derrière lui : par rapport à sa course ; arrêté, par rapport à son corps ; parti comme ça, il finit comme ça)
+  const face = sin(j.cap) * ux + cos(j.cap) * uz, dos = s > 1 ? (j.v.x * ux + j.v.z * uz) / s : face;
+  if (reste < P.recule) { if (dos < -0.35 && s > 1.2) B.r = m.t + 0.3; else if ((B.r > m.t || s < 1.2) && face < 0.35) B.r = m.t + 0.2; }
+  it.recule = B.r > m.t && reste < P.recule + 1;
 }
 
 /**
  * (22/12) Rejoindre sa place comme un corps, pas comme un curseur : une place qui bouge d'un mètre ne fait pas repartir tout
- * le monde en sens inverse. La place visée est suivie avec un quart de seconde de retard (le temps de réagir) ; quand elle
- * est derrière lui à quelques mètres, il freine et recule ou part en pas chassés, face au jeu, au lieu de lancer un
- * demi-tour à pleine vitesse ; deux demi-tours ne se suivent pas à moins de 1,3 s. Mesuré sur quatre matchs : 78 demi-tours
- * lancés par minute avant, 31 après, et plus de doubles demi-tours (23 par minute avant). presse : celui qui va à la balle (il réagit tout de suite, et se retourne s'il le faut).
+ * le monde en sens inverse. Celui qui a le temps tient son poste (tenirPoste) ; ici, ceux qui se dépêchent : celui qui va à la balle ou
+ * qui fait un appel (presse : il réagit tout de suite, et se retourne s'il le faut), celui qui rentre défendre et le second presseur.
+ * La place visée est suivie avec un quart de seconde de retard (le temps de réagir) ; quand elle est derrière lui à quelques mètres, il
+ * freine et recule ou part en pas chassés, face au jeu, au lieu de lancer un demi-tour à pleine vitesse ; deux demi-tours ne se suivent
+ * pas à moins de 1,3 s. Mesuré sur quatre matchs : 78 demi-tours lancés par minute avant, 31 après, et plus de doubles demi-tours.
  * Rend vrai s'il y va à reculons ou de côté (23/12 : la garde qui ne clignote pas, defense.js, le lui refusait une fois sur trois).
  * (23/12, « une grosse passe globale de naturalité ») Une place qui saute ailleurs d'un coup (la balle change de camp, une autre
  * répartition) ne compte que si elle y reste : le temps de la voir, plus long quand elle est loin (0,14 s et 0,03 s par mètre) et quand
  * il vient déjà de changer d'avis (AVIS s de plus) ; en attendant, il finit ce qu'il a commencé. Celui qui presse ou qui rentre réagit en
- * un dixième de seconde. Avant : 351 places qui sautaient par minute, dont 53 qui revenaient d'où elles venaient, et le corps suivait.
- * Arrivé, il y reste : il ne repart que quand sa place s'est vraiment éloignée (TIENT m).
+ * un dixième de seconde. Arrivé, il y reste : il ne repart que quand sa place s'est vraiment éloignée (TIENT m).
  */
-const SUIT = 1 - exp(-PAS / 0.25), SAUTE = 2.5, VOIT = 0.4, AVIS = 0.2, TIENT = [0.7, 1.2], VITE = new Set(['appel', 'presse', 'coupe', 'recoit', 'uneDeux', 'profondeur', 'poteau', 'penalty']);
+const SUIT = 1 - exp(-PAS / 0.25), SAUTE = 2.5, VOIT = 0.4, AVIS = 0.2, TIENT = [0.7, 1.2], VITE = new Set(['appel', 'presse', 'coupe', 'recoit', 'uneDeux', 'profondeur', 'poteau', 'penalty']), RENTRE = new Set(['repli', 'double']);
 function rejoindre(m, j, it, cx, cz, vmax, presse) {
   const B = (j._but ??= { x: cx, z: cz, t: -9, r: -9, nx: 0, nz: 0, nt: -9, n0: -9, t1: -9, la: false }), saut = hypot(cx - B.x, cz - B.z);
+  if (!presse && !RENTRE.has(j.intention)) { tenirPoste(m, j, it, B, cx, cz, vmax); return false; }
   if (m.t - B.t > 0.1) { B.x = cx; B.z = cz; B.n0 = -9; B.la = false; }
   else if (saut > SAUTE) {
     if (B.n0 < 0) B.n0 = B.nt = m.t; else if (hypot(cx - B.nx, cz - B.nz) > SAUTE) B.nt = m.t;
@@ -137,8 +153,7 @@ function rejoindre(m, j, it, cx, cz, vmax, presse) {
     else if (pres || d > (hypot(m.balle.p.x - j.p.x, m.balle.p.z - j.p.z) < 7 ? TIENT[0] : TIENT[1]) || (Math.abs(x) > 4.5 && Math.abs(j.p.x) < Math.abs(x) - 0.5)) B.la = false;
     if (B.la) { it.dx = it.dz = 0; it.allure = it.sprint = 0; return false; }
   } else B.la = false;
-  const calme = !presse && j.intention !== 'double' && vmax < ALLURES.urgent; it.doux = calme;
-  aller(j, it, x, z, calme ? tempo(m, j, d, vmax) : vmax, calme ? ALLURES.freine : 5);
+  aller(j, it, x, z, vmax);
   if (it.contenir || d < 0.25) return false;
   const dos = s > 1 ? (j.v.x * dx + j.v.z * dz) / (s * d) : sin(j.cap) * (dx / d) + cos(j.cap) * (dz / d); // cos de l'écart avec sa course
   const loin = presse ? 1.6 : vmax > 6.9 ? 5 : 7, tot = m.t - (j._pivT ?? -9) < 1.3;

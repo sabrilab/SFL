@@ -693,7 +693,7 @@ bien fait, au bon moment », « tu m'avais dit sombrero, j'ai jamais vu comment 
   brusques sans raison, 6 par minute (16 avant). Demi-tour en plein sprint, balle au pied : gardée 24 fois sur 24, comme avant. Pied qui passe l'axe
   du corps de plus de 22 cm : 9 % des touches (17 avant), virage à 90° en 0,60 s comme avant. Tacle glissé de face : la balle 40 fois sur 40 (30 avant). Contrôle en l'air où la balle
   passe à travers le corps : 6 sur 301 (43 sur 210 avant).
-- Empreinte de la graine 7 : `fe93f942` (`3cebe793` avant que l'ordinateur voie venir celui qui le presse, `420c2fa7` avant qu'une intention vide efface aussi l'allure et le cap imposés, `b266ef6a` avant que chacun garde son élan quand le jeu s'arrête, `c42e19e8` avant la touche et la sortie de but où chacun est à sa place, `8ed03be7` avant que les gardiens soient dans leur but à la coupe d'un coup franc, `290fb659` avant le corner où chacun est à sa place, `132c370d` avant la sortie des tacles et les joueurs qui se contournent du bon côté, `ba39c441` avant que les joueurs sans ballon gardent leur course, `e913a184` avant les ailiers près de la ligne, `918ec048` avant le gardien seul face à un tireur, `e23163ac` avant l'enroulée plus vive et le vrai piqué, `74b7c33e` avant le gardien de côté et son mur du 24/12 au soir, `c709cd46` avant les coups francs du 24/12 au soir, `860362fc` avant les défenseurs, `bde656f8` avant les fêtes de but).
+- Empreinte de la graine 7 : `3c54b92d` (`fe93f942` avant que les joueurs sans la balle se calment, `3cebe793` avant que l'ordinateur voie venir celui qui le presse, `420c2fa7` avant qu'une intention vide efface aussi l'allure et le cap imposés, `b266ef6a` avant que chacun garde son élan quand le jeu s'arrête, `c42e19e8` avant la touche et la sortie de but où chacun est à sa place, `8ed03be7` avant que les gardiens soient dans leur but à la coupe d'un coup franc, `290fb659` avant le corner où chacun est à sa place, `132c370d` avant la sortie des tacles et les joueurs qui se contournent du bon côté, `ba39c441` avant que les joueurs sans ballon gardent leur course, `e913a184` avant les ailiers près de la ligne, `918ec048` avant le gardien seul face à un tireur, `e23163ac` avant l'enroulée plus vive et le vrai piqué, `74b7c33e` avant le gardien de côté et son mur du 24/12 au soir, `c709cd46` avant les coups francs du 24/12 au soir, `860362fc` avant les défenseurs, `bde656f8` avant les fêtes de but).
 
 ## Départs, freinages, changements d'appui, foulée (22/12/2026)
 
@@ -1158,7 +1158,7 @@ Suite de la même demande. Rendu seulement : la simulation n'en sait rien, l'emp
 
 Demande de Bola (vocal, 23/12) : « des animations similaires à FC Mobile et à FIFA 27 », « une grosse passe globale de naturalité, d'humain ».
 
-- **Les allures** (`ALLURES`, `tempo`, sim/ia.js) : sans la balle, un joueur de l'ordinateur marche, trottine ou court. Il choisit une allure
+- **Les allures** (remplacé le 26/12 par `POSTE`, « Les joueurs sans ballon, plus calmes », plus bas) : sans la balle, un joueur de l'ordinateur marche, trottine ou court. Il choisit une allure
   selon la distance et le temps qu'il se donne (0,7 s pour celui qui couvre ou qui cadre, 1,3 s en défense, 1,6 s en attaque, plus loin de la
   balle un peu plus) et la garde un moment ; avant, il filait à fond vers sa place et pilait dessus, pour deux mètres comme pour dix. Sans hâte
   (`it.doux`), il se lance et freine en douceur (`CORPS.souple.doux`, sim/corps.js). Celui qui presse, celui qui double et celui qui court à fond
@@ -1641,6 +1641,35 @@ Des matchs entiers au format téléphone, joués au pouce, regardés image par i
   *A public dataset of running biomechanics*, PeerJ, 2017) : genou plié au plus de 94° à 2,5 m/s, 109° à 3,5, 119° à 4,5.
 - **Bancs** : « L'engagement sous pression » (`jeu-banc-passes.ts` ; seul : `BANC_ENGAGEMENT=40`), « Les battus laissent la place » et « Le second plan » (`jeu-banc-fetes.ts --partie=jeu`),
   « Ralenti : il finit à son compte » (`jeu-banc.ts --partie=reste`), « Le genou suit la vitesse » et « Repartir en trottinant » (`jeu-banc-corps.ts`).
+
+### Les joueurs sans ballon, plus calmes (26/12/2026)
+
+« Regarde un peu tout ce qui est fait pas naturel dans le jeu. » Vu de la tribune, un joueur sans ballon changeait de direction 30 fois par minute, et son corps se retournait 44 fois. Deux causes :
+
+- **Il courait après un point.** Sa place bouge avec la balle, plus vite que lui : il en suivait chaque écart. Il tient maintenant une zone (`POSTE`, `tenirPoste`, `sim/ia.js`) : la place est
+  lissée, plus lentement loin de la balle ; dedans, il ne bouge pas ; dehors, il y va à l'allure qu'il faut pour y être en `dans` secondes, jamais plus lent qu'un vrai pas. Ça remplace les allures
+  par paliers du 23/12 (`ALLURES`, `tempo`). Pas pour tous : ceux qui vont à la balle, qui font un appel (`VITE`, `COMBI`), qui rentrent défendre (`RENTRE`) ou qui sont en garde n'ont pas changé.
+- **Son corps suivait la balle au degré près**, et se tournait vers chaque petit pas. `it.calme` (`CORPS.calme`, `tourAuJeu`, `sim/corps.js`) : arrêté, à petits pas ou à reculons, il se tient face au
+  jeu. La balle bouge, sa tête la suit ; le corps ne tourne que si elle sort de son angle. `it.recule` : sa place est derrière lui, à quelques mètres, il y va à reculons. **Rien à voir avec
+  `it.contenir`**, la garde du défenseur, basse et large. Le dessin : les hanches vont où il marche, les épaules et les yeux restent au jeu (`hanches`, `rendu/animateur.js` ; `e.auJeu`).
+- **La foulée d'un marcheur** (`fouleeLibre`, `cadence`, `sim/corps.js`). Il marchait à 81 pas par minute, des enjambées de 1,50 m par foulée à 1 m/s que ses jambes ne pouvaient pas tenir : un pied
+  traînait, puis sautait devant. Calé sur les marcheurs mesurés ([méta-analyse, 35 études](https://www.ncbi.nlm.nih.gov/pmc/articles/PMC7806575/) : 117 pas par minute à 1,31 m/s, 127 à 1,72) : 115 et 132 ici (99 et 120 avant).
+  De côté et à reculons, ses pas sont plus courts.
+- **Les pas dans le rythme** (`rendu/jambes.js`). « Personne ne flotte » pressait un pied à un dixième de seconde de sa place : il se posait un quart de foulée trop tôt, l'autre aussi à son tour.
+  Il finit son pas (`PAS.finit`, `PAS.presse`). En marchant, il se pose 25 cm devant la hanche, pas 14 (`devantPose`). À reculons, la capture balance les bras à contretemps : un quart
+  seulement en reste (`RECULE`, `rendu/demarche.js`).
+- **La jambe d'un marcheur** (`MARCHEUR`, `dresser`, `rendu/jambes.js` ; du dessin seulement). La capture est celle d'un homme aux jambes plus longues, à grandes enjambées : le genou qui porte
+- **La poussée d'un coureur** (`COUREUR`, `rendu/jambes.js`) : à toutes les allures, du petit trot au sprint, le talon montait trop tôt, la jambe se retrouvait trop courte et le genou claquait droit en trois images (à 5 m/s : 42, 42, 38, 20°, puis 5). Le talon ne se lève plus que de ce qu'il faut à une jambe qui s'étend d'un trait, de 36 à 17° ; le pied s'en va sa poussée finie, et c'est la jambe qui l'emporte (32, 32, 33, 30°, puis 29). À l'entrée d'une roulette lancée à 2,4 m/s, le pied qui ne joue pas la balle y reste une image, de 4,4 à 4,7 cm selon la démarche du joueur (4,1 à 4,4 avant ; le banc en admet 4,5) : à reprendre.
+  restait plié de 29° d'un bout à l'autre de l'appui, le bassin 3 cm trop bas, et la jambe arrière claquait en partant (28°, 7°, puis 31° à l'image suivante). Le bassin monte maintenant de ce
+  que permettent les deux jambes ; le talon ne se lève qu'une fois la jambe tendue ; l'autre pied posé, le genou se plie, le pied pousse et s'en va (`P.part`). Chez dix-sept adultes mesurés
+  ([Morais Filho, 2010](https://scielo.br/j/aob/a/fTjzTVH4KNCTwNpzdyXr6sq/?lang=en)) : 3° en posant le pied, 13° au plus pendant l'appui, tendu ensuite, 60° en l'air ; ici 5, 12 à 15 et 58 à 70.
+  Debout, sans ballon ni geste, sous 2,2 m/s ; au-delà il trottine.
+- **Le souffle recalé** (`pasSouffle`, `sim/effectif.js`). Plus calmes, ils ne s'essoufflaient plus, et l'ordinateur ne changeait plus personne à la mi-temps : 36 s de sprint vident un joueur
+  (40 avant), il récupère en 450 s (300). Un match finit comme avant, à 0,83-0,86 de souffle.
+- **Une balle sortie ne se reprend pas en l'air** (`sim/monde.js`) : s'il a encore les deux pieds au sol quand elle passe la ligne, il la laisse, au lieu de faire un ciseau que la touche coupait.
+- **Mesuré** sur 48 matchs entre deux équipes de l'ordinateur, par joueur de champ et par minute : 173 → 150 m, 30 → 23 virages, 44 → 36 retournements du corps, 35 → 30 % de mètres pour rien.
+  Le défenseur le plus proche est aussi près (3,4 m), et par match de 80 s : 5,9 → 7,8 tirs, 1,2 → 1,9 but. Pieds posés dans le rythme du corps (à 0,12 foulée près) : 71 → 89 %.
+- **Bancs** : `jeu-banc-naturel.ts --partie=calme` ; « Les pas dans le rythme », « Marcher » et « Courir » (`jeu-banc-corps.ts`).
 
 ## Le jeu sur les téléphones modestes, et à deux en réseau (25/12/2026)
 

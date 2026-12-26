@@ -233,9 +233,10 @@ function coupsFrancs(graine: number, secondes: number, tenue: number | null, mon
     let A: Any = null, dernier = m.t, t0 = 0, nb = 0, la: Any[] | null = null, mur = { L: [] as number[], t: -9 };
     for (let i = 0; i < 120 * 200; i++) {
       const b = m.balle, v = b.possesseur == null ? null : m.joueurs[b.possesseur];
-      // (cinq secondes de jeu, et le porteur est fauté là où il est, une fois sur deux couché ; la balle est à celui qui l'a fauté)
+      // (cinq secondes de jeu, et le porteur est fauté là où il est, une fois sur deux couché ; la balle est à celui qui l'a fauté ; une fois
+      // sur trois, on attend qu'il soit à portée de but, huit secondes au plus : un coup franc sans mur n'est que la moitié de l'affaire)
       if (m.phase !== 'jeu' || m.arret || m.hors || m.avantage) { dernier = m.t; if (m.phase === 'but') m.phaseT = Math.min(m.phaseT, 0.05); }
-      else if (m.t - dernier > 5 && v && !v.gardien) {
+      else if (m.t - dernier > 5 && v && !v.gardien && (nb % 3 || m.t - dernier > 13 || H(v.p.x, butDe(1 - v.e) - v.p.z) < 11)) {
         const o = m.joueurs.filter((q: Any) => q.e !== v.e && !q.gardien && !q.absent).sort((p: Any, q: Any) => H(p.p.x - v.p.x, p.p.z - v.p.z) - H(q.p.x - v.p.x, q.p.z - v.p.z))[0];
         if (nb++ % 2) { v.mode = 'sol'; v.g = null; v.solT = 0; v.d = 0; }
         b.possesseur = b.dernier = o.i; b.garde = b.tir = b.recepteur = null; m.avantage = { e: v.e, x: v.p.x, z: v.p.z, t0: m.t - 9, victime: v.i, fautif: o.i };
@@ -287,8 +288,8 @@ function coupsFrancs(graine: number, secondes: number, tenue: number | null, mon
       const Q = c && G[c.genre], qui = b.garde ?? b.possesseur;
       if (c) {
         // (la balle ne saute d'un endroit à l'autre que quand l'image coupe)
-        const coupe = m.evts.some((q: Any) => q.type === c.genre);
-        if (!c.parti && !coupe && H(b.p.x - x, b.p.y - y, b.p.z - z) - Math.max(v, H(b.v.x, b.v.y, b.v.z)) / 120 > 0.3) Q.sauts++;
+        const coupe = m.evts.some((q: Any) => q.type === c.genre), image = coupe || m.evts.some((q: Any) => /^(touche|corner|sortieBut|installe|engagement)$/.test(q.type));
+        if (!c.parti && !image && H(b.p.x - x, b.p.y - y, b.p.z - z) - Math.max(v, H(b.v.x, b.v.y, b.v.z)) / 120 > 0.3) Q.sauts++;
         if (coupe && !c.la) {
           const L = m.joueurs.filter((j: Any) => !j.absent), loin = (j: Any) => H(j.p.x - b.p.x, j.p.z - b.p.z);
           c.la = L.map((j: Any) => ({ j, x: j.p.x, z: j.p.z })); c.tireur = m.arret?.tireur ?? b.garde; c.coupe = m.t;

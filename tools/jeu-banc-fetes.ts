@@ -34,7 +34,8 @@ const qui = (m: Any, i: number) => { const F = m.fete, j = m.joueurs[i], C = F.c
 function but(graine: number, nom: string | null) {
   const m = creerMonde({ graine, duree: 120, humains: [false, false], terrain: graine % 2 ? 'hippodrome' : 'salle' });
   demarrer(m, {}); m.feteVoulue = nom;
-  for (let k = 0; k < 120 * 9 || (m.phase !== 'jeu' && k < 120 * 26); k++) { pas(m, [null, null]); m.evts.length = 0; }
+  // (une balle déjà sortie, ou posée pour un corner, ne marque pas : on attend qu'elle vive)
+  for (let k = 0; k < 120 * 9 || ((m.phase !== 'jeu' || m.hors || m.arret || m.avantage) && k < 120 * 40); k++) { pas(m, [null, null]); m.evts.length = 0; }
   const b = m.balle, e = graine % 4 < 2 ? 0 : 1, z = e ? 1 : -1;
   const j = m.joueurs.filter((o: Any) => o.e === e && !o.gardien && !o.absent).sort((p: Any, q: Any) => (q.p.z - p.p.z) * z)[0];
   Object.assign(b, { garde: null, possesseur: null, recepteur: null, tir: null, dernier: j.i, dernierT: m.t });
@@ -147,7 +148,7 @@ async function corps() {
   }
   // ── l'accolade à quatre ──
   const N = { images: 0, tronc: 0, jambe: 0, pireT: 0, pireJ: 0, glisse: 0, fetes: 0, la: 0 }, cas: string[] = [];
-  for (const [nom, graine] of [['volte', 1], ['ciel', 1], ['rage', 1], ['volte', 5]] as const) {
+  for (const [nom, graine] of [['volte', 4], ['ciel', 1], ['rage', 4], ['volte', 9]] as const) { // (des buts où trois copains arrivent)
     const m = but(graine, nom), e = graine % 4 < 2 ? 0 : 1, eux = m.joueurs.filter((o: Any) => o.e === e && !o.gardien && !o.absent).map((o: Any) => o.i), avant = new Map<string, V3>(), chemin = new Map<string, number>();
     let vu = false;
     filmer(m, 8.4, eux, ({ m: M, persos, anims }) => {

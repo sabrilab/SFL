@@ -273,13 +273,22 @@ export function creerAnimateur(perso, { gardien = false, reduit = false, versMon
   // (21/12) le cap affiché : le corps ne pivote pas d'un bloc à 12 rad/s ; il suit le cap de la simulation comme un ressort
   // amorti qui connaît sa vitesse (aucun retard dans un virage tenu), à 9,5 rad/s au plus
   let capV = null, capVV = 0, capP = 0, capPV = 0;
+  /**
+   * (26/12) Il se replace au pas, face au jeu : ses hanches vont où il marche (ou à l'opposé, s'il recule), ses épaules et ses yeux
+   * restent au jeu. De combien les tourner (rad, + vers sa gauche). Avant, il allait en crabe, les pieds très écartés, les genoux pliés.
+   */
+  function hanches(e) {
+    const v = Math.hypot(e.vx, e.vz); if (!e.auJeu || v < 0.3) return 0;
+    const a = angle(Math.atan2(e.vx, e.vz) - e.cap); etat.arriere = Math.abs(a) > (etat.arriere ? 95 : 115) * DEG;
+    return clamp(0.85 * (etat.arriere ? angle(a + Math.PI) : a), -60 * DEG, 60 * DEG) * bande(v, 0.3, 0.8);
+  }
   function majCap(e, dt, om = 17, vmax = 9.5) {
     if (capV == null || e.saut || dt <= 0) { if (capV == null || e.saut) { capV = e.cap; capVV = capPV = 0; } capP = e.cap; return; }
     const v = angle(e.cap - capP) / dt; capP = e.cap;
     capPV += (clamp(v, -vmax, vmax) - capPV) * (1 - Math.exp(-dt / 0.05));
-    const n = Math.max(1, Math.ceil(dt * 120)), h = dt / n;
+    const n = Math.max(1, Math.ceil(dt * 120)), h = dt / n, vers = e.cap + ressort(etat, 'hq', hanches(e), dt, 9);
     for (let i = 0; i < n; i++) {
-      const d = angle(e.cap - capV);
+      const d = angle(vers - capV);
       capVV = clamp(capVV + (om * om * d + 2 * om * (capPV - capVV)) * h, -vmax, vmax);
       capV = angle(capV + capVV * h);
     }
@@ -847,6 +856,7 @@ export function creerAnimateur(perso, { gardien = false, reduit = false, versMon
     const bB = debout && (!G || G.type === 'pivot') ? 1 : 0, bP = debout && (diag.etat === 'pivot' || diag.etat === 'arret') ? 1 : 0, vers = (x, b) => clamp((x ?? b) + clamp(b - (x ?? b), -dt / 0.12, dt / 0.05), 0, 1);
     etat.kB = vers(etat.kB, bB); etat.kP = vers(etat.kP, bP); etat.vP = e.saut ? s : Math.max(s, (etat.vP ?? 0) - 4 * dt);
     ctx.leve = etat.kP; ctx.lance = etat.vP;
+    ctx.droit = debout ? (1 - W) * (1 - bande(etat.wb ?? 0, 0, 1)) * (1 - kA) * (1 - clamp(tasse / 0.05, 0, 1)) : 0; // (26/12 : en marchant, sans la balle, il se tient droit sur ses jambes ; jambes.js, MARCHEUR)
     if (etat.kB > 0.01) relever(etat.kB);
     const Cg = posture(e, W);
     if (Cg) {

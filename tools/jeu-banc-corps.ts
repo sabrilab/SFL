@@ -6,6 +6,7 @@
 //   · les os à jour : la pose finie, plus aucune matrice en retard. Les ombres, les marques et le ballon lisent ces matrices ; en
 //     retard, l'ombre d'un pied tombait à 13 cm du pied, et le joueur avait l'air de flotter ;
 //   · debout, au repos : les deux talons au sol (l'accueil, les arrêts de jeu) ;
+//   · marcher : la jambe qui porte presque tendue, celle qui s'en va se plie sans claquer ; courir : la jambe qui pousse ne claque pas droite ;
 //   · les corps qui se touchent, dans des matchs : treize capsules par joueur, combien d'images où l'un entre dans l'autre ;
 //   · un joueur couché sur le chemin : celui qui marche en fait le tour, celui qui court passe par-dessus ;
 //   · l'accolade du but : les mains du buteur sur le dos du partenaire, pas dans le vide ;
@@ -52,13 +53,14 @@ await charger();
 // ── les os à jour, et les corps qui se touchent, dans deux matchs de l'IA ──
 const ALLURES = [{ de: 2.2, a: 2.8, vrai: 94, L: [] as number[] }, { de: 3.2, a: 3.8, vrai: 109, L: [] as number[] }, { de: 4.2, a: 4.8, vrai: 119, L: [] as number[] }]; // (le genou le plus plié, mesuré sur 28 coureurs : Fukuchi, PeerJ, 2017)
 const departs: { bas: number; quand: string }[] = [];
+const POSES: number[] = []; // (26/12) à chaque pied posé, sans ballon ni geste : où en est la foulée (0 : c'est là que la capture le pose ; −0,25 : un quart de foulée trop tôt)
 const V = { images: 0, clins: 0, ferme: new Map<Any, boolean>(), yeux: [] as number[], tetes: [] as number[], saut: 0, ouSaut: '', bouche: 0, calmes: 0, mal: 0, avant: new Map<Any, number[]>() };
 {
   let images = 0, dedans = 0, gros = 0, retard = 0, pireRetard = 0, osVus = 0; const cas: { t: number; n: number; max: number; ou: string }[] = [];
   for (const graine of GRAINES) {
     const m = creerMonde({ graine, humains: [false, false], duree: 180 }), cours: Record<number, Any> = {}; demarrer(m, { intro: false });
-    V.avant.clear(); const S0 = m.joueurs.map(() => ({ arret: 0, t0: -1, bas: 9, court: false }));
-    filmer(m, 22, [1, 2, 3, 4, 6, 7, 8, 9], ({ k, persos, etats }) => {
+    V.avant.clear(); const S0 = m.joueurs.map(() => ({ arret: 0, t0: -1, bas: 9, court: false })), S1 = m.joueurs.map(() => ({ tenus: [false, false], lance: 0 }));
+    filmer(m, 22, [1, 2, 3, 4, 6, 7, 8, 9], ({ k, persos, anims, etats }) => {
       if (m.phase !== 'jeu') { V.avant.clear(); return; } // (le visage d'avant un but ne se compare pas à celui du coup d'envoi)
       images++;
       persos.forEach((P: Any, i: number) => {
@@ -74,6 +76,11 @@ const V = { images: 0, clins: 0, ferme: new Map<Any, boolean>(), yeux: [] as num
         const avant = Object.values(P.os).map((o: Any) => [o.matrixWorld.elements[12], o.matrixWorld.elements[13], o.matrixWorld.elements[14]]); P.racine.updateMatrixWorld(true);
         Object.values(P.os).forEach((o: Any, n) => { const w = o.matrixWorld.elements, d = H(w[12] - avant[n][0], w[13] - avant[n][1], w[14] - avant[n][2]); osVus++; if (!(d <= 0.001)) { retard++; pireRetard = Math.max(pireRetard, d); } }); // (à l'envers : un os qui n'est pas un nombre compte aussi)
       }
+      persos.forEach((P: Any, i: number) => {
+        if (!P) return; const j = m.joueurs[i], S = S1[i], tenus = anims[i].diag.tenus;
+        S.lance = !etats[i].saut && !j.g && j.mode === 'loco' && m.balle.possesseur !== i && !j.int?.contenir && H(j.v.x, j.v.z) > 0.6 ? S.lance + 1 / 60 : 0;
+        for (const p of [0, 1]) { if (S.lance > 0.6 && tenus[p] && !S.tenus[p]) { const x = j.phase - 0.5 * p; POSES.push(x - Math.round(x)); } S.tenus[p] = tenus[p]; }
+      });
       persos.forEach((P: Any, i: number) => {
         const j = m.joueurs[i], D = S0[i]; if (!P) return; if (etats[i].saut || j.g || j.mode !== 'loco' || m.balle.possesseur === i) { D.t0 = -1; D.arret = 0; return; }
         const v = H(j.v.x, j.v.z), droit = v > 1 && (j.v.x * Math.sin(j.cap) + j.v.z * Math.cos(j.cap)) / v > 0.95 && Math.abs(j.aLong ?? 0) < 1.2 && Math.abs(j.aLat ?? 0) < 2.5, A = droit ? ALLURES.find((q) => v >= q.de && v <= q.a) : null;
@@ -115,6 +122,8 @@ const V = { images: 0, clins: 0, ferme: new Map<Any, boolean>(), yeux: [] as num
     `au plus plié ${ALLURES.map((A, i) => `${G[i].toFixed(0)}° vers ${((A.de + A.a) / 2).toFixed(1)} m/s (${A.vrai} chez un vrai coureur)`).join(', ')} ; 12° d'écart au plus (123, 124, 125 avant)`);
   const bas = haut(departs.map((d) => d.bas), 0.5);
   verifier('Repartir en trottinant', departs.length >= 6 && bas >= 0.86 && bas < 1, `${departs.length} départs sans courir : le bassin descend à ${cm(bas)} cm, la moitié du temps (86 au moins ; debout, 94)`);
+  const part = (oui: (x: number) => boolean) => (100 * POSES.filter(oui).length) / Math.max(1, POSES.length), juste = part((x) => Math.abs(x) < 0.12), rate = part((x) => Math.abs(x) > 0.2);
+  verifier('Les pas dans le rythme', POSES.length > 300 && juste >= 82 && rate <= 5, `${POSES.length} pieds posés sans ballon : ${juste.toFixed(0)} % quand la foulée les pose (82 au moins ; 71 avant), ${rate.toFixed(1)} % à plus d'un cinquième de foulée (5 au plus ; 13 avant)`);
   if (detail) for (const d of departs.sort((a, b) => a.bas - b.bas).slice(0, 8)) console.log(`       ${d.quand} : ${cm(d.bas)} cm`);
 }
 
@@ -125,6 +134,51 @@ const V = { images: 0, clins: 0, ferme: new Map<Any, boolean>(), yeux: [] as num
   filmer(m, 4, [4], ({ k, anims }) => { if (k >= 90) leves.push(...anims[4].jambes.pieds.map((P: Any) => P.alpha / DEG)); }, { entrees: () => [{ dx: 0, dz: 0, allure: 0, sprint: 0 }, null], apres: () => { const b = m.balle; b.p.x = -7; b.p.z = -10; b.v.x = b.v.y = b.v.z = 0; b.possesseur = b.garde = null; } });
   const pire = Math.max(...leves.map(Math.abs));
   verifier('Debout au repos', pire < 3, `les talons d'un joueur qui ne bouge pas : levés de ${pire.toFixed(1)}° au plus en 2,5 s (3° au plus ; 17° avant)`);
+}
+
+// ── marcher : la jambe qui porte est presque tendue, celle qui s'en va se plie d'un trait ──
+{
+  const appui: number[] = [], bassin: number[] = []; let coups = 0, departsPied = 0, pireCoup = 0;
+  for (const v of [1, 1.4, 1.8]) {
+    const m = creerMonde({ graine: 5, humains: [true, false], presents: [0, 4, 5, 6] }); m.controleFixe = [4, null]; demarrer(m, { intro: false }); m.phase = 'jeu';
+    const j = m.joueurs[4]; j.p.x = -4; j.p.z = 13; j.cap = Math.PI; j.v.x = j.v.z = 0;
+    const G: number[][] = [[], []], air: boolean[][] = [[], []];
+    filmer(m, 8, [4], ({ k, persos, anims }) => {
+      if (k < 90) return; const P = persos[4], h = place(P, 'hips'); bassin.push(h[1]);
+      ['left', 'right'].forEach((c, i) => {
+        const g = genouDe(P, c), Q = anims[4].jambes.pieds[i]; G[i].push(g); air[i].push(!Q.sol);
+        if (Q.sol && Math.abs(place(P, `${c}foot`)[2] - h[2]) < 0.06) appui.push(g); // (il marche vers -z : la cheville sous le bassin, c'est le milieu de l'appui)
+      });
+    }, { entrees: () => [{ dx: 0, dz: -1, allure: v / 5, sprint: 0 }, null], apres: () => { const b = m.balle; b.p.x = 7; b.p.z = -14; b.v.x = b.v.y = b.v.z = 0; b.possesseur = b.garde = null; m.phase = 'jeu'; m.arret = m.hors = null; } });
+    // (un pied s'en va : des 6 images d'avant aux 6 d'après, son genou ne se retend pas)
+    for (let i = 0; i < 2; i++) for (let k = 6; k < G[i].length - 6; k++) if (air[i][k] && !air[i][k - 1]) {
+      let haut = 0, coup = 0; for (let q = k - 6; q < k + 6; q++) { haut = Math.max(haut, G[i][q]); coup = Math.max(coup, haut - G[i][q]); }
+      departsPied++; if (coup > 6) coups++; pireCoup = Math.max(pireCoup, coup);
+    }
+  }
+  const med = (L: number[]) => [...L].sort((a, b) => a - b)[L.length >> 1] ?? 99;
+  verifier('Marcher', appui.length > 100 && med(appui) <= 20 && departsPied >= 20 && coups <= 1 && med(bassin) >= 0.925,
+    `à 1, 1,4 et 1,8 m/s : le genou qui porte plié de ${med(appui).toFixed(0)}° (20 au plus ; 29 avant), le bassin à ${cm(med(bassin))} cm (92,5 au moins) ; ${coups} pied sur ${departsPied} s'en va d'un genou qui se retend de plus de 6° (1 au plus), pire ${pireCoup.toFixed(0)}°`);
+}
+
+// ── courir : la jambe qui pousse ne claque pas ──
+{
+  const plis: number[] = []; let pire = 0;
+  for (const v of [2.6, 3.6, 5, 7]) {
+    const m = creerMonde({ graine: 5, humains: [true, false], presents: [0, 4, 5, 6] }); m.controleFixe = [4, null]; demarrer(m, { intro: false }); m.phase = 'jeu';
+    const j = m.joueurs[4]; j.p.x = -4; j.p.z = 13; j.cap = Math.PI; j.v.x = j.v.z = 0; const G: number[][] = [[], []], air: boolean[][] = [[], []];
+    filmer(m, 8, [4], ({ k, persos, anims }) => {
+      if (j.p.z < -13) return false; if (k < 75) return;
+      ['left', 'right'].forEach((c, i) => { G[i].push(genouDe(persos[4], c)); air[i].push(!anims[4].jambes.pieds[i].sol); });
+    }, { entrees: () => [{ dx: 0, dz: -1, allure: Math.min(1, v / 5), sprint: Math.max(0, (v - 5) / 2.8) }, null], apres: () => { const b = m.balle; b.p.x = 7; b.p.z = -14; b.v.x = b.v.y = b.v.z = 0; b.possesseur = b.garde = null; m.phase = 'jeu'; m.arret = m.hors = null; } });
+    // (le genou le plus tendu, de deux images avant que le pied ne quitte l'herbe à deux après ; de combien il bouge d'une image à l'autre)
+    for (let i = 0; i < 2; i++) for (let k = 3; k < G[i].length - 3; k++) if (air[i][k] && !air[i][k - 1]) {
+      const L = G[i].slice(k - 3, k + 3); plis.push(Math.min(...L.slice(1))); for (let q = 1; q < L.length; q++) pire = Math.max(pire, Math.abs(L[q] - L[q - 1]));
+    }
+  }
+  plis.sort((a, b) => a - b); const bas = plis[Math.floor(0.05 * plis.length)] ?? 0, med = plis[plis.length >> 1] ?? 0;
+  verifier('Courir', plis.length >= 30 && med >= 18 && bas >= 11 && pire <= 22,
+    `${plis.length} poussées de 2,6 à 7 m/s : le genou garde ${med.toFixed(0)}° quand le pied s'en va (18 au moins ; 5 avant : la jambe claquait droite), ${bas.toFixed(0)}° dans le pire cas sur vingt (11 au moins) ; ${pire.toFixed(0)}° au plus d'une image à l'autre (22 au plus ; 29 avant)`);
 }
 
 // ── un joueur couché sur le chemin ──

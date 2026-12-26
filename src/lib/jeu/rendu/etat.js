@@ -66,6 +66,7 @@ export function etatAnim(M, j, I, porteur, balle, cache, rayon = 0.11, dy = 0) {
   e.rayon = rayon; e.dy = dy;
   const g = j.g;
   e.vx = j.v.x; e.vz = j.v.z; e.cap = I.cap; e.phase = j.phase; e.balle = porteur === j; e.mode = j.mode;
+  e.auJeu = !!j.auJeu && j.mode === 'loco'; // (26/12) sans hâte, il se replace face au jeu (sim/corps.js, CORPS.calme)
   e.las = M.effectif && !j.gardien ? Math.max(0, Math.min(1, (0.7 - j.souffle) / 0.5)) : 0; // (23/12) le souffle court se voit (demarche.js)
   e.aLong = j.aLong; e.aLat = j.aLat; e.d = j.d; e.regard = M.balle.p; e.pos = I; e.boule = balle;
   e.vient = porteur === j || M.balle.recepteur === j.i; // (23/12) elle est à lui, ou elle vient : il ne la quitte pas des yeux (yeux.js)

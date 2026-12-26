@@ -51,15 +51,16 @@ export function changement(m, e, a, b) {
 }
 
 /**
- * Le souffle de tous, un pas de dt : il part avec le cube de la vitesse (40 s de sprint à fond le vident, un match normal en
- * prend un quart par minute et demie) ; marcher et le banc le rendent.
+ * Le souffle de tous, un pas de dt : il part avec le cube de la vitesse (36 s de sprint à fond le vident, un match normal en
+ * prend un sixième par minute et demie) ; marcher et le banc le rendent. (26/12 : 40 s, et un tiers de plus rendu en marchant, avant que les
+ * joueurs sans ballon se calment : ils ne se fatiguaient plus, et l'ordinateur ne changeait plus personne à la mi-temps)
  */
 export function pasSouffle(m, dt) {
   if (!m.effectif) return;
   for (const j of m.joueurs) {
     if (j.absent) continue;
     const s = hypot(j.v.x, j.v.z), u = s / CORPS.vSprint;
-    j.souffle += dt * (s < 1.5 ? j.k.souffle / 300 : -(u * u * u) / (40 * j.k.souffle));
+    j.souffle += dt * (s < 1.5 ? j.k.souffle / 450 : -(u * u * u) / (36 * j.k.souffle));
     j.souffle = j.souffle < 0 ? 0 : j.souffle > 1 ? 1 : j.souffle;
     alourdir(j);
   }

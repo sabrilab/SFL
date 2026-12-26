@@ -360,7 +360,7 @@ for (let g = 1; g <= N; g++) {
       const p = porteur(m);
       if (!p && b.garde == null && Math.hypot(b.v.x, b.v.z) < 0.2) immobile += PAS; else immobile = 0;
       if (immobile > 8) { blocages++; detailsBlocage.push(`g${g} balle immobile à ${m.t.toFixed(1)} s`); immobile = -1e9; }
-      if (!p && b.garde == null && !m.arret && b.p.y < 0.45 && Math.hypot(b.v.x, b.v.z) < 1) {
+      if (!p && b.garde == null && !m.arret && !m.hors && b.p.y < 0.45 && Math.hypot(b.v.x, b.v.z) < 1) {
         let enRoute = false;
         for (const j of m.joueurs) {
           if (j.absent || j.mode === 'sol') continue;
@@ -1699,7 +1699,7 @@ if (fait('reste')) {
     for (let g = 7; g < 14 && !buts; g++) {
       const m: Any = creerMonde({ graine: g, humains: [false, false], aides: [0, 0] }); demarrer(m, { intro: false });
       cpt = {}; frappes = 0; fins = 0;
-      while (m.phase !== 'fin' && m.pas < 200 * 120) {
+      while (m.phase !== 'fin' && m.pas < 400 * 120) { // (jusqu'au sifflet de fin, même avec six buts et leurs fêtes)
         pas(m);
         for (const e of m.evts) { if (e.type === 'frappe') frappes++; if (e.type === 'but') buts++; }
         for (const x of planSons(m.evts, m)) { cpt[x.s] = (cpt[x.s] ?? 0) + 1; if (!(x.g >= 0 && x.g <= 1) || !(Math.abs(x.pan) <= 0.6)) borne = false; if (x.s === 'sifflet' && x.n === 3) fins++; }
@@ -1774,10 +1774,11 @@ if (fait('ciseaux')) {
     let fins = 0, solOk = 0;
     // (30 matchs depuis l'élan : les ciseaux sont rares, 2 en 30 matchs IA, et il en faut au moins un à juger ; 12 avant)
     // (22/12 : un ciseau parti au coup de sifflet final, coupé 0,02 s plus tard avec le match, n'en est pas un)
+    // (26/12 : ni celui d'une balle sortie, l'image coupe pour la touche avant qu'il retombe)
     // (23/12 : ni celui qu'il laisse, ses deux pieds encore au sol, parce qu'un autre vient de prendre la balle : gestes.js, pasReprise)
     for (let g = quel; g <= 30; g += sur) {
       const prev: string[] = [];
-      matchIA(g, 150, (m: Any) => { for (const j of m.joueurs) { const k = j.mode + ':' + (j.g?.nom ?? ''); if (m.phase !== 'fin' && /^geste:rep_(ciseau|retourne|tetePlongeante)/.test(prev[j.i] ?? '') && !k.startsWith('geste:')) { fins++; if (j.mode === 'sol') solOk++; } prev[j.i] = j.g?.donnees?.saut != null && !j.g.fait && j.g.impact - j.g.t > j.g.donnees.saut + 0.1 ? 'appel' : k; } });
+      matchIA(g, 150, (m: Any) => { const image = m.evts.some((e: Any) => /^(touche|corner|sortieBut|installe|engagement)$/.test(e.type)); for (const j of m.joueurs) { const k = j.mode + ':' + (j.g?.nom ?? ''); if (m.phase !== 'fin' && !image && /^geste:rep_(ciseau|retourne|tetePlongeante)/.test(prev[j.i] ?? '') && !k.startsWith('geste:')) { fins++; if (j.mode === 'sol') solOk++; } prev[j.i] = j.g?.donnees?.saut != null && !j.g.fait && j.g.impact - j.g.t > j.g.donnees.saut + 0.1 ? 'appel' : k; } });
     }
     verifier('Ciseau : seulement pour frapper, et suivi du relevé', !choix.some((n) => /ciseau|retourne|Plongeante/.test(n)) && choix.length > 0 && (fins > 0 || sur > 1) && solOk === fins,
       `dégagement du défenseur (scène centre) : ${choix.join(', ') || 'aucun'} ; ${30 / sur} matchs : ${solOk}/${fins} ciseaux, retournés ou têtes plongeantes finis au sol puis relevés`);
