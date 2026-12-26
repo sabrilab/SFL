@@ -286,6 +286,7 @@ float jointure = 0.0, sansLisere = 0.0, levreH = 0.0; { // (passe 13) là où le
   { float dessusL = smoothstep( 0.30, 0.65, vNPose.y ) * smoothstep( 0.040, 0.033, X ) * smoothstep( 0.012, 0.016, vRepos.y ) * smoothstep( 0.034, 0.030, vRepos.y ) * smoothstep( 0.055, 0.065, vRepos.z ); levreH = dessusL; sansLisere = max( sansLisere, dessusL ); } // (26/12, le jury : « des lèvres coupées au couteau ») le dessus de la lèvre du bas, tourné vers le ciel, tirait un trait blanc
  
   sansLisere = max( smoothstep( 0.0300, 0.0245, X ) * smoothstep( jl > 0.0 ? 0.0060 : 0.0130, jl > 0.0 ? 0.0040 : 0.0090, abs( jl ) ) * smoothstep( 0.066, 0.076, vRepos.z ), smoothstep( 0.012, -0.006, vRepos.y ) * smoothstep( 0.075, 0.050, X ) * smoothstep( 0.0, 0.03, vRepos.z ) ); } // (ni entre les lèvres, ni sous le menton : la lumière de contour y dessinait des traits blancs)
+{ vec2 co = ( vec2( abs( vRepos.x ), vRepos.y ) - vec2( 0.0235, 0.0820 ) ) / vec2( 0.0150, 0.0190 ); sansLisere = max( sansLisere, smoothstep( 1.25, 0.70, length( co ) ) * smoothstep( 0.030, 0.050, vRepos.z ) ); } // (26/12) de profil, le liseré faisait une larme claire au coin de l'œil
 { // (26/12, jury 31) les plans du visage : le creux en biais sous la pommette et l'os au-dessus, là où tailler (personnage-bola.js) les sculpte
   float flanc = smoothstep( 0.034, 0.050, abs( vRepos.x ) ) * smoothstep( - 0.010, 0.012, vRepos.z ) * smoothstep( 0.072, 0.052, vRepos.z ), yc = vRepos.y - 0.0350 - 0.24 * ( 0.055 - vRepos.z ), yo = vRepos.y - 0.0720 - 0.10 * ( 0.045 - vRepos.z ), nu = 1.0 - clamp( poilP, 0.0, 1.0 );
   c *= 1.0 - nu * flanc * ( vec3( 0.12, 0.14, 0.14 ) * exp( - yc * yc / 0.000190 ) - vec3( 0.07, 0.065, 0.06 ) * exp( - yo * yo / 0.000090 ) ); }
@@ -408,7 +409,7 @@ function matiere(genre, code, U, { rugueux, tete = false, base = false, double =
     }
     if (genre === 'yeux') s.fragmentShader = s.fragmentShader.replace('#include <opaque_fragment>', '{ vec3 pl = vec3( 0.30, 0.59, 0.11 ); outgoingLight = mix( outgoingLight, diffuseColor.rgb * dot( outgoingLight, pl ) / max( dot( diffuseColor.rgb, pl ), 0.001 ), 0.85 ); float loin = smoothstep( 2.0, 5.0, vViewPosition.z ); outgoingLight = mix( outgoingLight, clamp( outgoingLight, diffuseColor.rgb * 0.85, diffuseColor.rgb * 1.25 ), 0.9 * loin ) * mix( vec3( 1.0 ), vec3( 0.60, 0.40, 0.25 ), loin * smoothstep( 0.40, 0.20, dot( diffuseColor.rgb, pl ) ) ); if ( vOeil < 0.5 ) outgoingLight = mix( outgoingLight, min( outgoingLight, diffuseColor.rgb * 1.2 ), smoothstep( 1.3, 2.7, vViewPosition.z ) ); } // (en match, les projecteurs délavaient l\'iris, et l\'image du stade le bleuissait)\n#include <opaque_fragment>');
   };
-  m.customProgramCacheKey = () => `bola-sculpte-v344:${genre}:${tete}:${base}:${visage ? 'v' : ''}${U.uVisage ? 'p' : ''}|${cle}`; return m;
+  m.customProgramCacheKey = () => `bola-sculpte-v345:${genre}:${tete}:${base}:${visage ? 'v' : ''}${U.uVisage ? 'p' : ''}|${cle}`; return m;
 }
 
 /** La distance au bord de l'encolure (m), positive sous le tissu : la même que dans les nuanceurs (LOGO, encolure). */

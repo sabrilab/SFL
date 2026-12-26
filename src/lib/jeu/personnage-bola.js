@@ -177,7 +177,7 @@ function humeur(forme) {
  */
 export function airDePres(forme) {
   const h = humeur(forme), k = (h.sourire + 1) * 1.5, dents = Math.max(0, k - 2), sur = Math.max(0, 1 - k), rit = lisse(dents, 0.15, 0.45), m = (a, b, t) => a + (b - a) * t;
-  return { v: [0.045 * rit, m(m(0.32, 0.54, Math.min(1, k / 2)), 0.32, sur) + 0.42 * rit, 0.05 + 0.62 * rit, m(0.14, -0.30, sur) + 0.08 * h.front, 0.18 + 0.22 * h.arc, 0.16 + 0.03 * sur, m(0.24, 0.72, rit) + 0.06 * h.oeil, 0, 0], travers: [0.16 * h.biais, (0.06 + 0.13 * sur) * Math.sign(h.arc) + 0.10 * h.arc] };
+  return { v: [0.045 * rit, m(m(0.32, 0.54, Math.min(1, k / 2)), 0.32, sur) + 0.42 * rit, 0.05 + 0.62 * rit, m(0.14, -0.30, sur) + 0.08 * h.front, 0.18 + 0.22 * h.arc, 0.09 + 0.03 * sur, m(0.24, 0.72, rit) + 0.06 * h.oeil, 0, 0], travers: [0.16 * h.biais, (0.06 + 0.13 * sur) * Math.sign(h.arc) + 0.10 * h.arc] };
 }
 /**
  * (24/12, « les traits sont pas reconnus ») La justesse : une fois tous les traits posés, la bouche et le menton sont ramenés aux proportions
@@ -212,7 +212,7 @@ function affinerCils(p) {
 /** (24/12, mesuré sur ses images) De l'œil au menton : 0,79 fois la largeur du visage, le nôtre faisait 0,88. Le bas du visage se ramasse, le cou absorbe l'écart. */
 function ramasser(p) { const d = 0.0940 - p[1]; if (d > 0) p[1] += 0.078 * Math.min(d, 0.130) * lisse(d, 0, 0.030) * (1 - lisse(d, 0.132, 0.180)); }
 /** (25/12, « Snow est plus harmonieux ») L'œil et sa paupière, agrandis ensemble autour du même centre : un regard ouvert et calme. */
-const GRAND = 0.17;
+const GRAND = 0.21; // (26/12, jury 33, deux juges sur trois : « des yeux petits ») 0,17 avant
 function agrandir(p, tout) {
   const X = Math.abs(p[0]), s = p[0] < 0 ? -1 : 1, k = GRAND * (tout ? 1 : (1 - lisse(Math.hypot((X - OEIL[0]) / 0.052, (p[1] - OEIL[1]) / (p[1] > OEIL[1] ? 0.0460 : 0.0300)), 0.35, 1)) * lisse(X, 0.003, 0.018) * lisse(p[2], 0.045, 0.062)); if (!k) return;
   p[0] += s * (X - OEIL[0]) * k; p[1] += (p[1] - OEIL[1]) * k; p[2] += (p[2] - OEIL[2]) * k;
@@ -478,7 +478,8 @@ const EPAULE_X = 0.17, jambeX = (y) => 0.100 + 0.040 * lisse(0.85 - y, 0, 0.5);
 function serrerCol(p) {
   const r = Math.hypot(p[0], p[2] + 0.013), k = 0.15 * lisse(p[1], 1.40, 1.45) * (1 - lisse(r, 0.080, 0.135)); p[0] *= 1 - k; p[2] = -0.013 + (p[2] + 0.013) * (1 - k);
   // (24/12, à côté de ses images) un V moins profond, et le col qui monte un peu contre le cou
-  const X = Math.abs(p[0]), av = lisse(p[2], -0.013, 0.022); p[1] += 0.026 * av * Math.max(0, 1 - Math.hypot(X, 0.003) / 0.068) * lisse(p[1], 1.34, 1.425) + 0.007 * (1 - lisse(r, 0.080, 0.125)) * lisse(p[1], 1.44, 1.48);
+  const X = Math.abs(p[0]), av = lisse(p[2], -0.013, 0.022); p[1] += 0.026 * av * Math.max(0, 1 - Math.hypot(X, 0.003) / 0.068) * lisse(p[1], 1.34, 1.425) + 0.007 * (1 - lisse(r, 0.080, 0.125)) * lisse(p[1], 1.44, 1.48)
+    + 0.013 * lisse(X, 0.020, 0.075) * (1 - lisse(X, 0.085, 0.185)) * lisse(p[1], 1.39, 1.45) * (1 - lisse(Math.abs(p[2] + 0.030), 0.035, 0.100)); // (26/12, jury 33 : « un cou en cylindre planté dans le col ») les trapèzes montent vers la nuque
 }
 /** (24/12, à côté de ses images) Le maillot tombe de la poitrine à l'ourlet : il ne serre plus la taille, ni les reins. */
 function tomber(p) {
