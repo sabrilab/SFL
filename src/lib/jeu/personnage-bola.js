@@ -217,7 +217,7 @@ function affinerCils(p) {
 /** (24/12, mesuré sur ses images) De l'œil au menton : 0,79 fois la largeur du visage, le nôtre faisait 0,88. Le bas du visage se ramasse, le cou absorbe l'écart. */
 function ramasser(p) { const d = 0.0940 - p[1]; if (d > 0) p[1] += 0.078 * Math.min(d, 0.130) * lisse(d, 0, 0.030) * (1 - lisse(d, 0.132, 0.180)); }
 /** (25/12, « Snow est plus harmonieux ») L'œil et sa paupière, agrandis ensemble autour du même centre : un regard ouvert et calme. */
-const GRAND = 0.300; // (26/12, jury 54, deux juges sur trois : ouvrir l'œil de 12 à 15 %) 0,21 ; (26/12, jury 33, deux juges sur trois : « des yeux petits ») 0,17 avant
+const GRAND = 0.120; /* (à la même échelle que ses images : son iris fait 0,09 du visage, le nôtre 0,11) */ // (26/12, jury 54, deux juges sur trois : ouvrir l'œil de 12 à 15 %) 0,21 ; (26/12, jury 33, deux juges sur trois : « des yeux petits ») 0,17 avant
 /** (26/12, jury 40, les trois juges : « les mêmes yeux pour tous ») l'œil de chacun, plus grand ou plus petit selon sa photo : la peau et le globe ensemble. */
 const ouvert = (M) => (M ? 1 + 0.34 * Math.tanh(0.9 * ((M[MESURES.indexOf('oeilL')] ?? 0) / 7.8 + (M[MESURES.indexOf('oeilO')] ?? 0) / 10.8) / 1.4) : 1);
 function agrandir(p, tout, taille = 1) {
@@ -409,12 +409,12 @@ function traitsPoses(A, globe = false, nu = false) {
       if (touffe) p[0] *= 1 - (A.photo.longue ? 0.26 : 0.17) * lisse(-0.012 - p[1], 0, 0.046) * lisse(p[2], 0.018, 0.056); // (24/12, passe 16) la barbe finit en rond, plus en carré
       // (24/12, à côté de ses images) un sourire léger qui remonte la joue, l'œil plus grand, le nez plus fin, le front moins haut
       const jo = Math.exp(-(((X - 0.044) / 0.016) ** 2 + ((p[1] - 0.056) / 0.014) ** 2)) * av, nz = Math.exp(-((X / 0.026) ** 4 + ((p[1] - 0.058) / 0.026) ** 2)) * av;
-      const ri = 1.40 + 0.45 * air.sourire, tete = Math.exp(-(((X - 0.016) / 0.013) ** 2 + ((p[1] - 0.115) / 0.013) ** 2)) * av, queue = Math.exp(-(((X - 0.045) / 0.015) ** 2 + ((p[1] - 0.118) / 0.013) ** 2)) * av;
+      const ri = 1.90 + 0.45 * air.sourire, tete = Math.exp(-(((X - 0.016) / 0.013) ** 2 + ((p[1] - 0.115) / 0.013) ** 2)) * av, queue = Math.exp(-(((X - 0.045) / 0.015) ** 2 + ((p[1] - 0.118) / 0.013) ** 2)) * av;
       p[1] += 0.0034 * coin * (0.55 + 0.45 * ri) + 0.0022 * jo * ri - 0.0004 * tete + 0.0008 * queue + (p[1] - 0.0975) * ((p[1] > 0.0975 ? -0.10 : 0.06) + 0.08 * air.oeil) * o + 0.0030 * nz + 0.0026 * air.front * tete + 0.0027 * (air.arc + 0.3 * air.biais * Math.sign(p[0])) * queue; p[0] += Math.sign(p[0]) * (0.0022 * coin + (X - 0.0338) * 0.15 * o) - p[0] * 0.165 * nz /* (0,235 pinçait les nez fins : une colonne) */; p[2] += 0.0024 * jo - 0.0016 * nz; if (p[1] > 0.122) p[1] -= 0.10 * (p[1] - 0.122) * lisse(p[1], 0.122, 0.15); }
     if (A.photo && !globe) { const X = Math.abs(p[0]), l = lisse(p[2], 0.070, 0.090) * Math.exp(-((X / 0.024) ** 4 + ((p[1] - 0.0240) / 0.0120) ** 4)); { const li = 0.0235 + 0.0023 * Math.min(1, X / 0.0252) ** 2 + 0.0006; if (p[1] < li) p[1] += (0.0015 + 0.0009 * Math.exp(-(((X - 0.0135) / 0.007) ** 2))) * lisse(li - p[1], 0, 0.0007) * lisse(p[1], 0.0125, 0.0190) * (0.62 + 0.38 * lisse(X, 0.002, 0.011)) * lisse(0.0270 - X, 0, 0.006) * lisse(p[2], 0.080, 0.092); } // (passe 13 : les lèvres se touchent jusqu'au coin)
       { const m = lisse(p[2], 0.074, 0.088); p[1] += 0.0020 * m * Math.exp(-((X / 0.0115) ** 2)) * Math.exp(-(((p[1] - 0.0225) / 0.0085) ** 4)) - 0.0024 * m * Math.exp(-(((X - 0.0135) / 0.0070) ** 2)) * Math.exp(-(((p[1] - 0.0165) / 0.0048) ** 2)); } // (24/12, à côté de ses images) la fente presque droite au lieu d'un V, la lèvre du bas large et ronde
      
-      p[1] += (p[1] - 0.0245) * (p[1] > 0.0245 ? 0.50 : -0.12) * l; p[2] += 0.0018 * l; const m = lisse(p[2], 0.050, 0.078) * Math.exp(-((X / 0.036) ** 4 + ((p[1] - 0.0235) / 0.0150) ** 4)); p[0] *= 1 - 0.01 * m; } // (24/12) les lèvres pleines de ses images
+      p[1] += (p[1] - 0.0245) * (p[1] > 0.0245 ? 0.30 : -0.12) * l; p[2] += 0.0018 * l; const m = lisse(p[2], 0.050, 0.078) * Math.exp(-((X / 0.036) ** 4 + ((p[1] - 0.0235) / 0.0150) ** 4)); p[0] *= 1 - 0.01 * m; } // (24/12) les lèvres pleines de ses images
     mesure?.(p); let [x, y, z] = p; const c = lisse(y, -0.075, -0.030); if (!c) return; const s = Math.sign(x), X0 = x, Y0 = y, Z0 = z;
     const boule = (cx, cy, cz, rx, ry, rz) => 1 - lisse(Math.hypot((Math.abs(x) - cx) / rx, (y - cy) / ry, (z - cz) / rz), 0.25, 1);
     let k = boule(0, 0.054, 0.120, 0.027, 0.034, 0.034); x *= 1 + 0.26 * A.nez * k; z += 0.0035 * A.nez * k; y -= 0.0018 * A.nez * k * lisse(0.06 - y, 0, 0.02);      // le nez
@@ -574,10 +574,12 @@ function plansJoue(g, barbe = 0, rire = 0) {
   return deformer(g, (v, i) => {
     const x = R.getX(i), X = Math.abs(x), Y = R.getY(i), Z = R.getZ(i), o = lisse(X, 0.026, 0.042) * lisse(Z, -0.012, 0.016) * (1 - lisse(X, 0.0720, 0.0765));
     // (jury 110 : « le sourire n'entraîne ni les joues ni les yeux ») la pomme de la joue monte et sort quand il rit
-    const pomme = rire * Math.exp(-(((X - 0.0370) / 0.0165) ** 2) - ((Y - 0.0640) / 0.0170) ** 2) * lisse(Z, 0.010, 0.060); if (pomme > 0.01) { v[2] += 0.0015 * pomme * ECHELLE; v[1] += 0.0008 * pomme * ECHELLE; v[0] += Math.sign(x) * 0.0010 * pomme * ECHELLE; }
+    const pomme = rire * Math.exp(-(((X - 0.0370) / 0.0165) ** 2) - ((Y - 0.0640) / 0.0170) ** 2) * lisse(Z, 0.010, 0.060); if (pomme > 0.01) { v[2] += 0.0015 * pomme * ECHELLE; v[1] += 0.0008 * pomme * ECHELLE; v[0] += Math.sign(x) * 0.0003 * pomme * ECHELLE; }
+    // (26/12, à l'aveugle, trois juges : « l'orbite se creuse, la pommette pointe » de trois quarts) le coin de l'œil se remplit : du sourcil à la joue, le contour descend d'un trait
+    const coin = Math.exp(-(((Y - 0.0900) / 0.0135) ** 2)) * lisse(X, 0.046, 0.058) * lisse(Z, 0.006, 0.030) * (1 - lisse(Z, 0.056, 0.070)); if (coin > 0.01) { v[0] += Math.sign(x) * 0.0026 * coin * ECHELLE; v[2] += 0.0006 * coin * ECHELLE; }
     if (!o || Y < -0.03 || Y > 0.10) return;
     const l = 0.0690 + 0.20 * (X - 0.050), os = Math.exp(-(((Y - l) / 0.0095) ** 2) - ((Z - 0.046) / 0.0260) ** 2), creux = Math.exp(-(((Y - l + 0.0290 - 0.25 * (Z - 0.040)) / 0.0140) ** 2) - ((Z - 0.036) / 0.0210) ** 2), angle = Math.exp(-(((Y - 0.0020) / 0.0130) ** 2) - ((Z - 0.004) / 0.0160) ** 2);
-    const d = o * (0.0026 * os - 0.0036 * nu * creux - 0.0016 * nu * angle), n = Math.hypot(x, Z + 0.010) || 1; v[0] += (d * x) / n * ECHELLE; v[2] += (d * (Z + 0.010)) / n * ECHELLE;
+    const d = o * (0.0012 * os - 0.0024 * nu * creux - 0.0016 * nu * angle), n = Math.hypot(x, Z + 0.010) || 1; v[0] += (d * x) / n * ECHELLE; v[2] += (d * (Z + 0.010)) / n * ECHELLE;
   });
 }
 /** (26/12, jury 89) Le bout du nez : l'arête entre le devant et le dessous, trop franche, se fond en une boule. */
