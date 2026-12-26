@@ -83,6 +83,12 @@ const HORS_APPUIS = new Set(['chute', 'tacle', 'sol', 'releve', 'fete', 'gardien
 const CLIPS_LIBRES = /^(volley|bicycle|slide|saut|trip)/; // (22/12 : plus le trébuchement, ses pas se posent)
 const clamp = THREE.MathUtils.clamp;
 const DEG = Math.PI / 180;
+/**
+ * (26/12) Ses hanches vont où il court (hanches, plus bas). part : de l'écart entre sa course et son cap ; max (rad). Il court à reculons quand
+ * il va à plus de recule de son cap, et se remet à l'endroit à moins de avance (rad), si ça dure (tient, s) ; il passe de l'un à l'autre en
+ * bascule (s). ressort (rad/s).
+ */
+const HANCHES = { part: 0.85, max: 75 * DEG, recule: 135 * DEG, avance: 100 * DEG, tient: 0.15, bascule: 0.35, ressort: 20 };
 
 // un ressort amorti critique (aucun dépassement, aucun tremblement), intégré par sous-pas de 1/120 s au plus : stable
 // quel que soit le temps d'une image (une image lente ne le fait jamais diverger)
@@ -277,19 +283,28 @@ export function creerAnimateur(perso, { gardien = false, reduit = false, versMon
   // amorti qui connaît sa vitesse (aucun retard dans un virage tenu), à 9,5 rad/s au plus
   let capV = null, capVV = 0, capP = 0, capPV = 0;
   /**
-   * (26/12) Il se replace au pas, face au jeu : ses hanches vont où il marche (ou à l'opposé, s'il recule), ses épaules et ses yeux
-   * restent au jeu. De combien les tourner (rad, + vers sa gauche). Avant, il allait en crabe, les pieds très écartés, les genoux pliés.
+   * (26/12) Ses hanches vont où il court (ou à l'opposé, s'il recule), ses épaules et ses yeux restent au jeu. De combien les tourner (rad,
+   * + vers sa gauche). Avant, il allait en crabe, les pieds très écartés, les genoux pliés ; d'abord pour celui qui se replace au pas, puis,
+   * le même jour, pour tout joueur libre de ses pas (HANCHES) : filant de côté, ses jambes se passaient au travers. Pas pour celui qui garde
+   * (duels.js), qui protège sa balle ou qui fait un geste ; ni pour le gardien, qui se déplace à petits pas face à la balle.
    */
-  function hanches(e) {
-    const v = Math.hypot(e.vx, e.vz); if (!e.auJeu || v < 0.3) return 0;
-    const a = angle(Math.atan2(e.vx, e.vz) - e.cap); etat.arriere = Math.abs(a) > (etat.arriere ? 95 : 115) * DEG;
-    return clamp(0.85 * (etat.arriere ? angle(a + Math.PI) : a), -60 * DEG, 60 * DEG) * bande(v, 0.3, 0.8);
+  function hanches(e, dt) {
+    const v = Math.hypot(e.vx, e.vz), D = HANCHES, libre = v >= 0.3 && (e.auJeu || (!gardien && e.mode === 'loco' && !e.geste && !e.garde && !e.bouclier));
+    const a = libre ? angle(Math.atan2(e.vx, e.vz) - e.cap) : 0, m = Math.abs(a);
+    if (v < 0.3) etat.arriere = false;
+    // (à l'endroit ou à reculons : il change de façon de courir quand ça dure, et en deux ou trois pas)
+    etat.tArr = libre && (etat.arriere ? m < D.avance : m > D.recule) ? (etat.tArr ?? 0) + dt : 0;
+    if (etat.tArr > D.tient) { etat.arriere = !etat.arriere; etat.tArr = 0; }
+    etat.kArr = clamp((etat.kArr ?? 0) + (etat.arriere ? dt : -dt) / D.bascule, 0, 1);
+    if (!libre) return 0;
+    const av = clamp(D.part * a, -D.max, D.max), re = clamp(D.part * angle(a + Math.PI), -D.max, D.max);
+    return (av + (re - av) * lisse(etat.kArr)) * bande(v, 0.3, e.auJeu ? 0.8 : 1);
   }
   function majCap(e, dt, om = 17, vmax = 9.5) {
     if (capV == null || e.saut || dt <= 0) { if (capV == null || e.saut) { capV = e.cap; capVV = capPV = 0; } capP = e.cap; return; }
-    const v = angle(e.cap - capP) / dt; capP = e.cap;
+    // (26/12 : la vitesse qu'il connaît est celle du cap visé, hanches comprises ; celle du cap seul poussait le bassin où la course n'allait pas)
+    const n = Math.max(1, Math.ceil(dt * 120)), h = dt / n, vers = e.cap + ressort(etat, 'hq', hanches(e, dt), dt, HANCHES.ressort), v = angle(vers - capP) / dt; capP = vers;
     capPV += (clamp(v, -vmax, vmax) - capPV) * (1 - Math.exp(-dt / 0.05));
-    const n = Math.max(1, Math.ceil(dt * 120)), h = dt / n, vers = e.cap + ressort(etat, 'hq', hanches(e), dt, 9);
     for (let i = 0; i < n; i++) {
       const d = angle(vers - capV);
       capVV = clamp(capVV + (om * om * d + 2 * om * (capPV - capVV)) * h, -vmax, vmax);
@@ -855,8 +870,9 @@ export function creerAnimateur(perso, { gardien = false, reduit = false, versMon
     }
     // (23/12) ce qu'il regarde (yeux.js) : la nuque et la tête s'y posent plus bas, le buste s'ouvre un peu pour les aider
     const Vu = yeux ? yeux.viser(e, capV, s, dt, 1.6 * (perso.taille ?? 1)) : null, kY = !Vu || !debout ? 0 : YEUX_LIBRES.has(diag.etat) ? 1 : 1 - W, ouvre = Vu ? Vu.epaules * kY * amp : 0;
-    // les épaules devancent le bassin dans un demi-tour
-    const devance = debout ? clamp(angle(e.cap - capV), -50 * DEG, 50 * DEG) * kG : 0;
+    // les épaules devancent le bassin dans un demi-tour ; (26/12) pas quand il regarde de l'autre côté : elles restent ouvertes vers ce qu'il suit
+    let devance = debout ? clamp(angle(e.cap - capV), -50 * DEG, 50 * DEG) * kG : 0;
+    if (Vu && devance * Vu.lacet < 0) devance *= 1 - 0.85 * lisse(Math.abs(Vu.lacet) / (60 * DEG)) * kY;
     const dos = dosV * amp + poitrine * amp + clamp(hAv, -0.45, 0.7) * amp, flanc = clamp(hCote + 0.3 * fe, -0.5, 0.5) * amp, feinte = 0.3 * fe * amp;
     for (const o of [os.spine, os.spine1]) if (o) { tournerMonde(o, lateral, dos * 0.5); if (Math.abs(flanc) > 0.005) tournerMonde(o, avant, -flanc * 0.5); if (Math.abs(devance) > 0.01) tournerMonde(o, haut, devance * 0.3); if (Math.abs(ouvre + feinte) > 0.005) tournerMonde(o, haut, (ouvre + feinte) * 0.5); if (kA > 0.002) { tournerMonde(o, lateral, 4 * DEG * kA); tournerMonde(o, haut, cA * 8 * DEG * kA); } if (kV > 0.002) { tournerMonde(o, lateral, (tV ? 8 : 2) * DEG * kV * amp); tournerMonde(o, haut, (tV ? -cV * 9 : lV * 8) * DEG * kV * amp); } }
     // (25/12) un demi-tour, un arrêt, un départ : son buste ne se couche pas au ras du sol, son bassin descend selon sa vitesse (elan.js)
@@ -998,7 +1014,7 @@ export function creerAnimateur(perso, { gardien = false, reduit = false, versMon
       versMonde3(Kt.b, K.b); versMonde3(Kt.d, K.d); versMonde3(Kt.v, K.v);
       ctx.contact = K;
     } else ctx.contact = null;
-    ctx.cap = Math.atan2(avant.x, avant.z); // (le corps affiché, dans le monde)
+    ctx.cap = Math.atan2(avant.x, avant.z); ctx.arriere = !!etat.arriere; // (le corps affiché, dans le monde ; ses hanches courent à reculons)
     racine.updateMatrixWorld(true);
     jambes.maj(ctx, dt);
     diag.tenus[0] = jambes.diag.tenus[0]; diag.tenus[1] = jambes.diag.tenus[1]; diag.pose[0] = jambes.diag.bassin;

@@ -58,6 +58,20 @@ function partenairesSurLui(M, j, I, out) {
   return out;
 }
 
+/**
+ * (26/12) Derrière le buteur, les bras autour de lui : les copains qui le tiennent déjà par le côté, un à ma gauche, un à ma droite. Ma main
+ * va sur l'épaule de celui-là, pas sur celle du buteur, où il a déjà la tête : mon avant-bras lui barrait le visage.
+ */
+function voisinsDuButeur(M, j, I, lui, out) {
+  const cs = Math.cos(I.cap), sn = Math.sin(I.cap); out.i[0] = out.i[1] = -1; let d0 = 9, d1 = 9;
+  for (const C of M.fete?.copains ?? []) {
+    if (!C.la || C.i === j.i || C.i === lui) continue;
+    const o = M.joueurs[C.i], dx = o.p.x - I.x, dz = o.p.z - I.z, l = dx * cs - dz * sn, d = Math.hypot(dx, dz); if (Math.abs(l) < 0.2 || d > 0.95) continue;
+    if (l > 0 && d < d0) { d0 = d; out.i[0] = C.i; } else if (l < 0 && d < d1) { d1 = d; out.i[1] = C.i; }
+  }
+  return out;
+}
+
 /** La demi-épaisseur d'un buste dans une direction : 25 cm d'une épaule à l'axe, 15 cm de la poitrine à l'axe. */
 const demiCorps = (cap, nx, nz) => Math.hypot(0.25 * (nx * Math.cos(cap) - nz * Math.sin(cap)), 0.15 * (nx * Math.sin(cap) + nz * Math.cos(cap)));
 
@@ -163,6 +177,7 @@ export function etatAnim(M, j, I, porteur, balle, cache, rayon = 0.11, dy = 0) {
   e.mur = dansLeMur(M, j, I.retard ?? 0, cache);
   const hu = j.humeur ?? e.mur?.carte ?? (vie ? gesteLibre(vie, j) : null), ha = hu ? M.t - hu.t0 - (I.retard ?? 0) : -1;
   e.humeur = hu && ha >= 0 ? Object.assign((cache.hu ??= { autre: null }), { nom: hu.nom, age: ha, c: hu.c, i: hu.i ?? null, t0: hu.t0, vers: hu.vers ?? null }) : null; // (vers : ce qu'il montre, une direction du jeu)
+  if (e.humeur) e.humeur.cotes = hu.nom === 'accoladeDos' ? voisinsDuButeur(M, j, I, hu.i, (cache.voisins ??= { i: [-1, -1], qui: [null, null] })) : null; // (qui : leurs corps, donnés par la page)
   // (23/12) une balle qui lui échappe de peu, une frappe qui arrive sur lui (rendu/reflexes.js) : il tend la jambe, il se protège
   const rx = vie && !e.contact && !e.mur ? reflexeDe(M, j) : null;
   e.reflexe = rx ? Object.assign((cache.rx ??= {}), rx, { id: rx.t0, age: M.t - rx.t0 - (I.retard ?? 0) }) : null;

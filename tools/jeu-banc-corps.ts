@@ -14,6 +14,8 @@
 //   · le genou suit la vitesse : au petit trot le pied passe bas, à la course il remonte sous la fesse, comme chez de vrais coureurs ;
 //   · repartir en trottinant : debout, pas accroupi comme un sprinteur dans ses appuis ;
 //   · les à-coups : d'une image à l'autre, la tête, le bassin, les mains et les genoux ne changent pas de vitesse comme dans aucune capture ;
+//   · un corps possible : la tête et la cheville ne tournent pas au-delà de ce que permet une articulation, et une jambe ne passe pas à
+//     travers l'autre ;
 //   · les visages (rendu/visage.js) : ils clignent, leurs yeux sont sur ce qu'ils regardent, rien n'y saute ; le buteur crie, l'autre camp non.
 //
 //   npx tsx tools/jeu-banc-corps.ts            environ 20 s
@@ -22,7 +24,7 @@ import * as THREE from 'three';
 import * as Mon from '../src/lib/jeu/sim/monde.js';
 import * as Crp from '../src/lib/jeu/sim/corps.js';
 import { CORPS } from '../src/lib/jeu/rendu/capsules.js';
-import { charger, entre, filmer, NOMS, place, segments } from './jeu-corps';
+import { charger, creerArticulations, entre, filmer, NOMS, place, segments } from './jeu-corps';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type Any = any;
@@ -58,8 +60,20 @@ function poidsDevant(P: Any, cap: number) {
   return x / k - (av('leftfoot') + av('rightfoot')) / 2;
 }
 
+/**
+ * (26/12, la revue d'un match entier) Ce qu'un vrai corps ne peut pas faire (creerArticulations, jeu-corps.ts), et une jambe dans l'autre. max :
+ * ce qu'une articulation permet, avec la marge d'un mouvement vif, en degrés ou en mètres ; part : le pourcentage d'images qu'on laisse passer ;
+ * avant : ce qu'il était. Les poignets et les bras vrillés se jugent dans les accolades (jeu-banc-fetes.ts), ici il n'y en a pas.
+ */
+const POSSIBLE = [
+  { nom: 'la tête à plus de 80° des épaules', max: 80, part: 0.2, avant: 1.9, n: 0, trop: 0, ou: [] as { e: number; ou: string }[] },
+  { nom: 'un pied tordu de plus de 55° sous le genou', max: 55, part: 0.12, avant: 0.05, n: 0, trop: 0, ou: [] },
+  { nom: 'un tibia dans l\'autre de plus de 4 cm', max: 0.04, part: 0.9, avant: 1.9, n: 0, trop: 0, ou: [] },
+];
+
 async function principal() {
 await charger();
+const articulations = creerArticulations();
 
 // ── les os à jour, et les corps qui se touchent, dans deux matchs de l'IA ──
 const ALLURES = [{ de: 2.2, a: 2.8, vrai: 94, L: [] as number[] }, { de: 3.2, a: 3.8, vrai: 109, L: [] as number[] }, { de: 4.2, a: 4.8, vrai: 119, L: [] as number[] }]; // (le genou le plus plié, mesuré sur 28 coureurs : Fukuchi, PeerJ, 2017)
@@ -127,6 +141,11 @@ const V = { images: 0, clins: 0, ferme: new Map<Any, boolean>(), yeux: [] as num
         if (m.t - D.t0 < 0.8) { D.bas = Math.min(D.bas, place(P, 'hips')[1]); if (veut > 5.2) D.court = true; return; }
         if (!D.court && v > 1.5) departs.push({ bas: D.bas, quand: `graine ${graine}, ${D.t0.toFixed(1)} s, joueur ${i}` }); D.t0 = -1;
       });
+      if (k % 2 === 0) persos.forEach((P: Any, i: number) => {
+        if (!P) return; const A = articulations(P);
+        // (à l'envers : ce qui n'est pas un nombre compte aussi)
+        [[A.tete], A.pieds, [A.tibias]].forEach((L, n) => { const C = POSSIBLE[n]; for (const e of L) { C.n++; if (!(e <= C.max)) { C.trop++; C.ou.push({ e, ou: `graine ${graine}, ${m.t.toFixed(2)} s, joueur ${i} (${m.joueurs[i].g?.nom ?? m.joueurs[i].humeur?.nom ?? m.joueurs[i].mode})` }); } } });
+      });
       const S = persos.map((P: Any) => P && segments(P)); let pire = 0;
       for (let i = 0; i < 10; i++) for (let j = i + 1; j < 10; j++) {
         const a = m.joueurs[i], b = m.joueurs[j]; if (!S[i] || !S[j] || H(a.p.x - b.p.x, a.p.z - b.p.z) > 1.7) continue;
@@ -144,6 +163,9 @@ const V = { images: 0, clins: 0, ferme: new Map<Any, boolean>(), yeux: [] as num
   verifier('Les os à jour', retard === 0, `${osVus} os relus après la pose, ${retard} en retard${retard ? `, jusqu'à ${cm(pireRetard)} cm` : ''} (0 voulu ; 23 714 avant, jusqu'à 1,4 m)`);
   verifier('Les corps qui se touchent', dedans / images <= 0.02 && gros / images <= 0.005, `${images} images de match : l'un entre de plus de 5 cm dans l'autre ${((100 * dedans) / images).toFixed(1)} % du temps (2 au plus ; 2,4 avant), de plus de 10 cm ${((100 * gros) / images).toFixed(1)} % (0,5 au plus ; 0,6 avant) ; ${((3600 * cas.length) / images).toFixed(1)} fois par minute (17,7 avant)`);
   if (detail) for (const c of cas.slice(0, 12)) console.log(`       ${c.t.toFixed(2)} s, ${c.n} images, ${cm(c.max)} cm : ${c.ou}`);
+  const taux = (A: (typeof POSSIBLE)[number]) => (100 * A.trop) / A.n;
+  verifier('Un corps possible', POSSIBLE.every((A) => A.n > 5000 && taux(A) <= A.part), POSSIBLE.map((A) => `${A.nom} : ${taux(A).toFixed(2)} % (${A.part} au plus ; ${A.avant} avant)`).join(' ; '));
+  if (detail) for (const C of POSSIBLE) for (const c of C.ou.sort((a, b) => b.e - a.e).slice(0, 4)) console.log(`       ${C.nom} : ${C.max < 1 ? `${cm(c.e)} cm` : `${c.e.toFixed(0)}°`}, ${c.ou}`);
   verifier('Les à-coups', CHOCS.every((c) => c.n > 5000 && (100 * c.trop) / c.n <= c.part), `d'une image à l'autre, une vitesse qui change comme chez personne : ${CHOCS.map((c) => `${c.nom} ${((100 * c.trop) / c.n).toFixed(2)} % des images (${c.part} au plus ; ${c.avant} avant)`).join(', ')}`);
   { const minutes = TREMBLE.images / 3600; if (detail) console.log(`       ce qui tremble :${TREMBLE.ou}`);
     verifier('Les tremblements', minutes > 5 && TREMBLE.fois / minutes <= 5, `une articulation qui va et vient à chaque image, quatre fois de suite : ${(TREMBLE.fois / minutes).toFixed(1)} par minute et par joueur (5 au plus ; 15 avant : le talon d'un joueur qui freine)`); }

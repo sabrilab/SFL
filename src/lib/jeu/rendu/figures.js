@@ -11,7 +11,9 @@
 //     pied ; l'autre pied, l'appui, suit sa fiche comme dans un dribble ;
 //   · le haut du corps (creerCorpsFigure) : bassin, dos, épaules, bras et tête par leurs angles (rendu/pose.js), les courbes de la fiche
 //     plus ce qu'un corps fait tout seul : les bras à l'opposé des jambes, le bassin qui suit la jambe qui avance, les bras qui
-//     s'ouvrent quand on tourne, le buste qui part en retard, le regard sur le ballon puis vers la sortie.
+//     s'ouvrent quand on tourne, le buste qui part en retard, le regard sur le ballon puis vers la sortie ;
+//   · (26/12) l'appui d'une passe ou d'une frappe : il fait le tour de la balle au lieu de la traverser (enLAir), il a le temps de redescendre
+//     quand il était encore haut (descendre), et il pivote sous un corps qui tourne (pivoter).
 //
 // Repères : la simulation écrit dans celui du jeu ; versMonde3 (une rotation) mène au monde affiché, où les jambes sont posées.
 import * as THREE from 'three';
@@ -30,6 +32,7 @@ const pres = (a, ref) => a + TOUR * Math.round((ref - a) / TOUR);
 
 const SUITE = 0.24;      // s : après la fin de la fiche, le pied en l'air se pose (la course le reprend en vol)
 const DEROULE = 27 * DEG; // le talon levé quand un pied quitte le sol
+const PIVOTE = 45 * DEG; // (26/12) de combien le corps tourne au-dessus d'un pied posé avant de l'emmener
 const FROTTE = BALLON.muRoule * PESANTEUR; // m/s² : ce que l'herbe prend au ballon qui roule
 const PORTEE = 0.43;     // m : du pied posé à sa hanche, vus de dessus, au plus (au-delà la jambe se tend et le pied décolle)
 const PORTEE_APPUI = 0.38; // m : la même, pour l'appui d'un coup de pied (le genou encore plié : il porte tout le corps)
@@ -83,7 +86,7 @@ function spline(n, T, W, m0, mn, t) {
 export function creerPiedsFigure(versMonde3) {
   const V = () => new THREE.Vector3();
   const noeud = () => ({ t: 0, x: 0, z: 0, h: 0, l: 0, g: 0, vx: 0, vz: 0, vh: 0, vl: 0, vg: 0 });
-  const etats = [0, 1].map(() => ({ fil: null, role: 1, passages: [], i: 0, mode: 'sol', n0: noeud(), fin: noeud(), fige: [], pose: 0, ec: 0, l0: 0, dx: 0, dz: 1, c0: V(), roule: 0, ex: 0, ez: 0, bord: 0, contact: null, prec: noeud(), ici: noeud(), manque: 0, loin: false, saute: false }));
+  const etats = [0, 1].map(() => ({ fil: null, role: 1, passages: [], i: 0, mode: 'sol', n0: noeud(), fin: noeud(), fige: [], pose: 0, ec: 0, l0: 0, dx: 0, dz: 1, c0: V(), roule: 0, ex: 0, ez: 0, bord: 0, tour: 0, large: 0, contact: null, prec: noeud(), ici: noeud(), manque: 0, loin: false, saute: false }));
   const C = [0, 1].map(() => ({ pied: 0, tau: 0, surface: 'avant', d: V(), b: V(), avant: 0.1, apres: 0.1, manque: 0 }));
   const but = { A: V(), q: new THREE.Quaternion(), lacet: 0, tangage: 0 }, L = { lacet: 0, tangage: 0 }, qi = new THREE.Quaternion();
   const a = V(), b = V(), v = V(), v2 = V(), v3 = V(), o0 = V(), h0 = V(), h1 = V(), eC = { x: 0, z: 0, cap: 0 }, eB = { x: 0, z: 0 }, eG = { x: 0, y: 0, z: 0 };
@@ -178,7 +181,7 @@ export function creerPiedsFigure(versMonde3) {
     if (Z.mode === 'sol' && !neuf) { n.vx = n.vz = n.vl = 0; n.vh = 0.45; n.vg = 2.2; }
     else if (neuf) { n.vx = P.vb.x; n.vz = P.vb.z; n.vh = P.sol ? 0.45 : clamp(P.vb.y, -2.5, 2.5); n.vl = 0; n.vg = 0; }
     else { const q = Z.prec; n.vx = clamp(q.vx, -8, 8); n.vz = clamp(q.vz, -8, 8); n.vh = clamp(q.vh, -1.5, 2); n.vl = clamp(q.vl, -9, 9); n.vg = clamp(q.vg, -9, 9); }
-    Z.mode = 'air'; Z.fige.length = 0; Z.ex = Z.ez = 0; Z.bord = 0; P.sol = false; P.u = 0; P.tAir = 0; P.alpha = 0; P.petit = false;
+    Z.mode = 'air'; Z.fige.length = 0; Z.ex = Z.ez = 0; Z.bord = Z.tour = Z.large = 0; P.sol = false; P.u = 0; P.tAir = 0; P.alpha = 0; P.petit = false;
   }
 
   /**
@@ -316,6 +319,15 @@ export function creerPiedsFigure(versMonde3) {
     return true;
   }
 
+  /**
+   * (26/12) L'appui d'une passe ou d'une frappe, encore haut quand le geste commence, ou qui monte : il lui faut le temps de redescendre
+   * (il tombait de 30 cm en une image). Il se pose plus tard que la fiche ne le dit, jamais après le contact.
+   */
+  function descendre(Z, S) {
+    if (!F.tir || Z.role > 0) return;
+    const n = Z.n0, a = 200, v = Math.max(0, n.vh), h = Math.max(0, n.h), vaut = (4 * v + Math.sqrt(16 * v * v + 24 * a * h)) / (2 * a);
+    const tp = Math.min(t + vaut, F.touches[0].t - 0.04, S.t1 - 0.1); if (tp > Math.max(S.t0, Z.pose)) Z.pose = tp;
+  }
   /** Quand ce pied portera-t-il ? */
   function porteA(Z) {
     if (Z.mode === 'sol') return t;
@@ -411,8 +423,26 @@ export function creerPiedsFigure(versMonde3) {
     }
     mettre(fin.t, fin.x, fin.z, fin.l); hauteur(fin.t, fin.h); tangage(fin.t, fin.g);
     // (les vitesses des bouts ne dépassent pas ce que la courbe peut rendre dans le temps qu'elle a)
-    const x = spline(n, T_, Xs, n0.vx, fin.vx, t), z = spline(n, T_, Zs, n0.vz, fin.vz, t), l = spline(n, T_, Ls, n0.vl, fin.vl, t);
+    let x = spline(n, T_, Xs, n0.vx, fin.vx, t), z = spline(n, T_, Zs, n0.vz, fin.vz, t); const l = spline(n, T_, Ls, n0.vl, fin.vl, t);
     const h = Math.max(0, spline(nh, TH, Hs, n0.vh, fin.vh, t)), g = spline(ng, TG, Gs, n0.vg, fin.vg, t);
+    if (F.tir && S.sol && Z.role < 0 && !passe && d > 0.08 && T > 0.05 && D.perdu == null) {
+      // (26/12) L'appui d'un coup de pied qui va se poser de l'autre côté de la balle : il en fait le tour. Il allait tout droit, et elle le
+      // repoussait de 20 cm en une image. Le côté se choisit une fois.
+      const ux = (fin.x - n0.x) / d, uz = (fin.z - n0.z) / d;
+      if (fin.t - t > 0.03) {
+        let a1 = 0, a2 = 0;
+        for (let k = 1; k < 10; k++) {
+          const w = k / 10, u = n0.t + w * T; if (u < t - 0.02) continue;
+          const xu = spline(n, T_, Xs, n0.vx, fin.vx, u), zu = spline(n, T_, Zs, n0.vz, fin.vz, u), lu1 = spline(n, T_, Ls, n0.vl, fin.vl, u) + P.eps, hu = Math.max(0, spline(nh, TH, Hs, n0.vh, fin.vh, u)) + 0.042 - o.rayon;
+          const r2 = (o.rayon + 0.052) ** 2 - hu * hu; if (r2 <= 0) continue;
+          ballonA(u, b); const fx = Math.sin(lu1), fz = Math.cos(lu1), q = clamp((b.x - xu) * fx + (b.z - zu) * fz, -0.045, 0.2), dx = xu + fx * q - b.x, dz = zu + fz * q - b.z, d2 = dx * dx + dz * dz;
+          if (d2 < r2) { const pr = dx * uz - dz * ux, r = Math.sqrt(pr * pr + r2 - d2), cl = Math.max(0.25, 16 * w * w * (1 - w) * (1 - w)); a1 = Math.max(a1, (r - pr) / cl); a2 = Math.max(a2, (r + pr) / cl); }
+        }
+        if (!Z.tour) Z.tour = a1 < a2 ? 1 : -1;
+        const m = Z.tour * Math.min(Z.tour > 0 ? a1 : a2, 0.3); Z.large += (m - Z.large) * (Z.large === 0 ? 1 : 0.35);
+      }
+      const w = clamp((t - n0.t) / T, 0, 1), cl = 16 * w * w * (1 - w) * (1 - w); x += uz * Z.large * cl; z -= ux * Z.large * cl;
+    }
     poser(P, x, z, h, l, g);
     // (22/12) un genou ne se plie pas à plus de 140° : le talon qui passe sous la fesse passe plus bas. Au sprint, il frôlait la hanche, et
     // la cuisse tournait de 48° en une image
@@ -439,13 +469,21 @@ export function creerPiedsFigure(versMonde3) {
     P.sol = false; P.u = 0; P.tAir = 0; P.alpha = 0; P.petit = false; Z.mode = 'tir'; Z.i = Z.fil.length - 1; Z.ex = Z.ez = 0;
     frappe.partir(i, P, F, t0, F.touches[0].t, o);
   }
+  /**
+   * (26/12) Le corps a tourné de plus de 45° au-dessus d'un pied posé : ce pied pivote avec lui, sur l'avant de la semelle, et il y reste.
+   * Sur un piqué ou un centre donné en se retournant, le pied d'appui regardait à 150° de son genou.
+   */
+  function pivoter(Z, P, reste) {
+    const tw = P.lc0 - pres(capCorps(t), P.lc0), trop = Math.abs(tw) - PIVOTE; if (!(trop > 0)) return;
+    P.lc0 -= Math.sign(tw) * trop; if (reste) Z.l0 = P.lc0;
+  }
   function piedTir(i, dt) {
     const Z = etats[i], P = o.pieds[i], T = F.touches[0].t;
     P.veutTouche = false; P.wC = 0; Z.contact = null;
     if (Z.mode === 'sol') {
       const S = Z.fil[0], ec = Math.hypot(P.H.x - P.x, P.H.z - P.z), loin = P.manque2 > (ec > Z.ec ? 0.045 : 0.1); Z.ec = ec;
       if (t < S.t1 && !(loin && t > Z.pose + 0.03)) {
-        P.lc0 = Z.l0; const r = Math.min(0.1, 0.6 * Math.max(0.02, S.t1 - Z.pose)); P.tc0 = Math.max(P.alpha, DEROULE * lisse((t - (S.t1 - r)) / r));
+        P.lc0 = Z.l0; pivoter(Z, P, true); const r = Math.min(0.1, 0.6 * Math.max(0.02, S.t1 - Z.pose)); P.tc0 = Math.max(P.alpha, DEROULE * lisse((t - (S.t1 - r)) / r));
         return;
       }
       partir(i, dt);
@@ -511,6 +549,7 @@ export function creerPiedsFigure(versMonde3) {
       const u = S.t1 === Infinity ? lisse((t - Z.pose) / Math.max(0.05, F.duree - Z.pose)) : lisse((t - Z.pose) / Math.max(0.05, S.t1 - Z.pose));
       const l1 = S.A[5] == null ? Z.l0 : pres(capCourse(Math.min(S.t1, F.duree)) + D.c * S.A[5] * DEG, capCorps(Math.min(S.t1, F.duree)));
       P.lc0 = Z.l0 + (l1 - Z.l0) * u;
+      pivoter(Z, P, S.A[5] == null);
       const r = Math.min(0.12, 0.5 * (S.t1 - Z.pose));
       P.tc0 = S.t1 === Infinity ? 0 : DEROULE * lisse((t - (S.t1 - r)) / r);
       // (la jambe qui frappe emmène le corps : le talon du pied d'appui se lève, il finit sur l'avant du pied)
@@ -543,6 +582,10 @@ export function creerPiedsFigure(versMonde3) {
     contact: (i) => etats[i].contact,
     /** (22/12) Une passe ou une frappe (pas un dribble) : ses pieds enjambent la balle, ils n'en font pas le tour. */
     tir: () => !!F.tir,
+    /** (26/12) Une passe ou une frappe qui s'arme : combien de temps avant le contact (s ; 0 : pas une frappe, ou elle est partie). */
+    avant: () => (F.tir ? Math.max(0, F.touches[0].t - t) : 0),
+    /** Ce pied est celui qui frappe, et il a quitté l'herbe. */
+    auTir: (i) => etats[i].mode === 'tir',
     /** (22/12) Dans combien de temps ce pied en l'air se pose, d'après la fiche (s) : la foulée qui reprend la main finit le même pas. */
     vol: (i) => { const Z = etats[i]; return Z.mode === 'air' && Z.fil?.[Z.i]?.sol ? Math.max(0, Z.fin.t - t) : null; },
     /** Ce pied va au ballon ou en vient : rien ne l'en écarte (le ballon frappé part plus vite que lui). */
@@ -573,9 +616,9 @@ export function creerPiedsFigure(versMonde3) {
           else {
             // la fiche le voulait posé, il est encore en l'air : un petit pas d'ajustement, tout de suite (ou jamais, si elle le relève)
             Z.mode = 'air'; decoller(Z, P, dt, true);
-            if (S.t1 - t < 0.13 && Z.i < Z.fil.length - 1) { Z.i++; Z.saute = true; } else Z.pose = t + clamp(0.35 * (S.t1 - t), 0.05, 0.085);
+            if (S.t1 - t < 0.13 && Z.i < Z.fil.length - 1) { Z.i++; Z.saute = true; } else { Z.pose = t + clamp(0.35 * (S.t1 - t), 0.05, 0.085); descendre(Z, S); }
           }
-        } else { Z.mode = P.sol ? 'sol' : 'air'; decoller(Z, P, dt, true); }
+        } else { Z.mode = P.sol ? 'sol' : 'air'; decoller(Z, P, dt, true); if (S.sol && Z.mode === 'air') descendre(Z, S); }
       }
       if (F.ctl && !F.air && neufs) replacer(D.c > 0 ? 1 : 0);
       // (24/12) les deux en l'air, et la fiche n'en repose aucun avant longtemps : celui qu'elle voulait encore posé finit son pas

@@ -20,6 +20,9 @@
 //   foulee  { a, b (part du balancement de la course gardée par ce bras), dos (part du dos qui reste à la course), saute (degrés, à chaque pas),
 //             libre (1 : ses deux bras restent à ses pas), libreB (1 : l'autre bras y reste) }
 //   vie     (X, t, c, ph, va) : ce qui ne tient pas dans une fiche (un battement, un tremblement de joie) ; ph : la foulée, va : 0 arrêté, 1 en course
+//
+// (26/12) Dans la mêlée d'après le but, une main ne va plus chercher un copain de l'autre côté de sa propre tête ni derrière son dos (aPortee) :
+// elle le lâche, et le bras retombe (BAISSE). Celui qui arrive par derrière pose la main sur l'épaule du copain déjà là, pas devant son visage.
 import * as THREE from 'three';
 import { courbe } from '../sim/figures.js';
 import { creerPose, poseNeuve } from './pose.js';
@@ -422,12 +425,12 @@ export function creerGestuelle(perso, { fiches = null, bassin = true } = {}) {
   const os = OS.map((n) => perso.rig.bones.get(n)?.obj ?? null), q0 = os.map(Q), q1 = Q();
   const X = vide(), avant = vide(), dec = vide(), decV = vide(), affX = vide(), affV = vide();
   const A = {}; // (la fiche, vue du côté c, puis rangée à gauche et à droite)
-  const mains = [{ ou: null, w: 0, v: 0 }, { ou: null, w: 0, v: 0 }];
+  const mains = [{ ou: null, w: 0, v: 0, r: 1, c: 0, qui: null }, { ou: null, w: 0, v: 0, r: 1, c: 0, qui: null }]; // (r : de combien elle l'atteint ; c, qui : posée sur un voisin)
   const S = { k: 0, kV: 0, nom: null, c: 1, bas: 0, doigts: [0, 0], index: [0, 0], forme: null, formeK: 0, formeDe: null }, jambes = [0, 1].map(() => ({ A: V(), K: V(), q: Q() }));
   let F = null, c = 1, t = 0, tDec = 9, t0 = null, autre = null, temps = 0, regard = 1, versB = 0, versT = 0;
   const kM = pose.tailleMain; // (25/12) ses mains ont rapetissé (joueur-sculpte.js) : du poignet à la paume et au bout des doigts, tout se compte à leur taille
   // les endroits du corps
-  const H = V(), G = V(), D = V(), C = V(), N = V(), d = V(), pole = V(), M = V(), w = V(), RT = Q(), RH = Q(), RB = Q(), qM = Q(), av = V(), la = V(), montre = V();
+  const H = V(), G = V(), D = V(), C = V(), N = V(), d = V(), pole = V(), M = V(), w = V(), RT = Q(), RH = Q(), RB = Q(), qM = Q(), av = V(), la = V(), montre = V(), C1 = V(), N1 = V(), d1 = V();
 
   /** Un point de sa tête (m, vu d'elle), mis à sa taille et rangé dans C. */
   const surTete = (x, y, z) => { pose.lieu('head', H); return C.set(x, y, z).multiplyScalar(tailleTete(os[OS.indexOf('head')])).applyQuaternion(RH).add(H); };
@@ -582,7 +585,14 @@ export function creerGestuelle(perso, { fiches = null, bassin = true } = {}) {
     /** Sur son épaule, par derrière ; (25/12) près du cou : ses bras à lui sont pris par les autres, les miens passent entre. Les coudes en bas. */
     sonEpaule(i) {
       if (!lAutre()) return false;
-      C.copy(i ? D : G).lerp(H, 0.4); C.y = (i ? D : G).y + 0.082; N.set(0, 1, 0).addScaledVector(av, -0.35).addScaledVector(la, i ? -0.25 : 0.25); d.copy(av).addScaledVector(la, i ? -0.12 : 0.12); d.y -= 0.35; aPlat(i); pole.set(0, -1, 0).addScaledVector(la, i ? -0.3 : 0.3); return true;
+      C.copy(i ? D : G).lerp(H, 0.4); C.y = (i ? D : G).y + 0.082; N.set(0, 1, 0).addScaledVector(av, -0.35).addScaledVector(la, i ? -0.25 : 0.25); d.copy(av).addScaledVector(la, i ? -0.12 : 0.12); d.y -= 0.35; pole.set(0, -1, 0).addScaledVector(la, i ? -0.3 : 0.3);
+      // (26/12 : un copain le tient déjà de ce côté-là, la tête contre la sienne : la main va sur l'épaule de ce copain, la plus près de moi)
+      const v = mains[i]; if (v.c > 0.004) { C1.copy(C); N1.copy(N); d1.copy(d).normalize(); if (lAutre(v.qui)) {
+        const X = Math.hypot(G.x, G.z) < Math.hypot(D.x, D.z) ? G : D, u = lisse(v.c); pose.lieu(i ? 'rightarm' : 'leftarm', w);
+        d.copy(X).sub(w).setY(0).normalize(); d.y -= 0.45; C.copy(X).lerp(H, 0.12); C.y = X.y + 0.074; N.set(0, 1, 0).addScaledVector(d, -0.3);
+        C.lerp(C1, 1 - u); C.y += 0.05 * Math.sin(Math.PI * u); N.normalize().lerp(N1.normalize(), 1 - u); d.normalize().lerp(d1, 1 - u); pole.x += (i ? -0.5 : 0.5) * u;
+      } else { C.copy(C1); N.copy(N1); d.copy(d1); } }
+      aPlat(i); return true;
     },
     /** Sur le crâne, du côté d'où je viens, et la main frotte sans le quitter (23/12 : le coude en bas ; levé, il me cachait le visage). */
     saTete(i, sg) {
@@ -637,6 +647,18 @@ export function creerGestuelle(perso, { fiches = null, bassin = true } = {}) {
     pose.lieu('hips', H); C.set(sg * 0.012, 0.055, 0.118 + z).applyQuaternion(RB).add(H); N.set(sg * 0.12, 0.05, 1).applyQuaternion(RB); d.set(-sg * 0.5, -0.86, 0.02).applyQuaternion(RB);
     aPlat(i); pole.set(sg * 0.9, -0.1, -0.42).applyQuaternion(RT); return true;
   }
+  /**
+   * (26/12) Une main ne va pas chercher son partenaire de l'autre côté de sa propre tête, ni derrière son dos : l'autre a tourné, il le lâche.
+   * (Il lui frottait la tête de la gauche, l'autre passait à sa droite, et son bras lui traversait le cou pendant une seconde et demie.) La
+   * paume en M, vue de l'épaule et du buste : à hauteur du visage, 30 à 58° en travers ; devant la poitrine, le bras passe, jusqu'à 100°.
+   */
+  function aPortee(i, sg) {
+    pose.lieu(i ? 'rightarm' : 'leftarm', w); w.sub(M).negate().applyQuaternion(q1.copy(RT).invert());
+    const a = Math.atan2(w.x * sg, w.z), l0 = 30 * DEG + 44 * DEG * lisse(clamp((-0.02 - w.y) / 0.15, 0, 1));
+    return (1 - lisse(clamp((-a - l0) / (27 * DEG), 0, 1))) * (1 - lisse(clamp((a - 120 * DEG) / (25 * DEG), 0, 1)));
+  }
+  /** Le bras d'une main qui l'a lâché retombe le long du corps [ouvert, devant, coude, dedans, tourne], en degrés. */
+  const BAISSE = { o: 13, d: 6, c: 30, e: 14, u: 0 };
   /** Un avant-bras en travers de la poitrine, la main sur l'autre bras. */
   function croise(i, sg, x, y, z, haut) {
     pose.lieu('leftarm', G); pose.lieu('rightarm', D); M.set(sg * x, y, z).applyQuaternion(RT).addScaledVector(G, 0.5).addScaledVector(D, 0.5);
@@ -671,7 +693,7 @@ export function creerGestuelle(perso, { fiches = null, bassin = true } = {}) {
     const w0 = veut > S.k ? 13 : 9;
     { const n = Math.max(1, Math.ceil(dt * 120)), h = dt / n; for (let i = 0; i < n && dt > 0; i++) { S.kV += (w0 * w0 * (veut - S.k) - 2 * w0 * S.kV) * h; S.k += S.kV * h; } }
     S.k = clamp(S.k, 0, 1);
-    if (S.k <= 0.003 && veut <= 0) { S.nom = null; F = null; t0 = null; S.k = S.kV = versB = versT = 0; for (const m of mains) { m.w = m.v = 0; m.ou = null; } S.doigts[0] = S.doigts[1] = S.index[0] = S.index[1] = 0; return null; }
+    if (S.k <= 0.003 && veut <= 0) { S.nom = null; F = null; t0 = null; S.k = S.kV = versB = versT = 0; for (const m of mains) { m.w = m.v = m.c = 0; m.r = 1; m.ou = m.qui = null; } S.doigts[0] = S.doigts[1] = S.index[0] = S.index[1] = 0; return null; }
     temps += dt;
     const neuf = Hu && veut > 0 && (Hu.nom !== S.nom || Hu.t0 !== t0);
     if (neuf) {
@@ -699,7 +721,7 @@ export function creerGestuelle(perso, { fiches = null, bassin = true } = {}) {
     P.h = (x.h - 0.11 * S.bas) * kB; P.x = x.x * kB; P.z = (x.z - 0.1 * S.bas) * kB; P.bl = 0; P.bt = (x.bt + 20 * S.bas) * DEG * kB; P.br = x.br * DEG * kB;
     P.tl = x.tl * DEG + versB; P.tt = (x.tt + 34 * S.bas) * DEG; P.tr = x.tr * DEG;
     P.hl = x.hl * DEG + regard * T.lacet; P.hl = clamp(P.hl + (phi - P.hl) * versT, P.tl - 68 * DEG, P.tl + 68 * DEG); P.ht = x.ht * DEG + regard * T.tangage; P.hr = x.hr * DEG;
-    for (let i = 0; i < 2; i++) { const b = P.bras[i], q = i ? 'd' : 'g'; b.ouvert = x['o' + q] * DEG; b.devant = x['d' + q] * DEG; b.coude = clamp(x['c' + q], 2, 146) * DEG; b.dedans = x['e' + q] * DEG; b.tourne = x['u' + q] * DEG; }
+    for (let i = 0; i < 2; i++) { const b = P.bras[i], q = i ? 'd' : 'g', r = lisse(mains[i].r), y = (n) => (x[n + q] + (BAISSE[n] - x[n + q]) * (1 - r)) * DEG; b.ouvert = y('o'); b.devant = y('d'); b.coude = clamp(y('c'), 2 * DEG, 146 * DEG); b.dedans = y('e'); b.tourne = y('u'); }
     for (let i = 0; i < os.length; i++) if (os[i]) q0[i].copy(os[i].quaternion);
     const plie = Math.abs(P.h) + Math.abs(P.x) + Math.abs(P.z) + 0.3 * Math.abs(P.bt) > 1e-4;
     if (plie) pose.retenirJambes(jambes);
@@ -710,10 +732,12 @@ export function creerGestuelle(perso, { fiches = null, bassin = true } = {}) {
     for (let i = 0; i < 2; i++) {
       const m = mains[i], sg = i ? -1 : 1, cote = (i === 0) === (c > 0) ? F.mainA : F.mainB;
       if (m.ou !== (cote?.ou ?? null) && m.w < 0.04) m.ou = cote?.ou ?? null;
-      const but = cote && m.ou === cote.ou && Hu ? clamp(courbe(cote.k, t, 1), 0, 1) : 0, n = Math.max(1, Math.ceil(dt * 120)), h = dt / n;
+      let but = cote && m.ou === cote.ou && Hu ? clamp(courbe(cote.k, t, 1), 0, 1) : 0; const n = Math.max(1, Math.ceil(dt * 120)), h = dt / n;
+      const ami = Hu?.cotes?.qui[i] ?? null; if (ami && (m.c < 0.02 || m.qui == null)) m.qui = ami; m.c += ((ami && ami === m.qui ? 1 : 0) - m.c) * (1 - Math.exp(-dt * 8));
+      const la0 = m.ou && (m.w > 0.004 || but > 0) && CIBLES[m.ou](i, sg, I), r = la0 && AUTRUI.has(m.ou) ? aPortee(i, sg) : 1; but *= r; m.r += (r - m.r) * (1 - Math.exp(-dt * 7));
       for (let q = 0; q < n && dt > 0; q++) { m.v += (MAIN * MAIN * (but - m.w) - 2 * MAIN * m.v) * h; m.w += m.v * h; }
       m.w = clamp(m.w, 0, 1);
-      if (m.w > 0.004 && m.ou && CIBLES[m.ou](i, sg, I)) pose.main(i, M, pole, qM, lisse(m.w));
+      if (m.w > 0.004 && la0) pose.main(i, M, pole, qM, lisse(m.w));
     }
     // par-dessus la course : les bras à lui (ou à sa foulée : libre), le dos en partie
     for (let i = 0; i < os.length; i++) {
@@ -768,6 +792,6 @@ export function creerGestuelle(perso, { fiches = null, bassin = true } = {}) {
   /** De combien cette main tient un autre joueur, 0 à 1 : son bras s'appuie contre lui, il ne s'en écarte pas (rendu/corps-a-corps.js). */
   const tient = (i) => Math.max(prises[i].w, mains[i].ou && AUTRUI.has(mains[i].ou) ? mains[i].w * S.k : 0);
   /** (25/12) … et qui : dans une grappe, il ne s'appuie que sur celui-là. */
-  const tientQui = (i) => (prises[i].w > 0.004 ? prises[i].qui : mains[i].ou && AUTRUI.has(mains[i].ou) ? autre : null);
+  const tientQui = (i) => (prises[i].w > 0.004 ? prises[i].qui : mains[i].ou && AUTRUI.has(mains[i].ou) ? (mains[i].ou === 'sonEpaule' && mains[i].c > 0.5 ? mains[i].qui : autre) : null);
   return { maj, prendre, prise, tient, tientQui, etat: S };
 }

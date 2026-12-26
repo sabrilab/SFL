@@ -80,6 +80,7 @@ export function filmer(m: Any, secondes: number, qui: number[], voir: (v: Vue) =
       if (e.bouclier) e.bouclier.autre = persos[e.bouclier.i];
       if (e.contreDos) e.contreDos.autre = persos[e.contreDos.i];
       if (e.humeur) e.humeur.autre = e.humeur.i != null ? (persos[e.humeur.i] ?? null) : null;
+      if (e.humeur?.cotes) for (let q = 0; q < 2; q++) e.humeur.cotes.qui[q] = persos[e.humeur.cotes.i[q]] ?? null;
       if (e.glisse?.i != null) e.glisse.autre = persos[e.glisse.i] ?? null;
       if (e.prend) for (let q = 0; q < 2; q++) e.prend.qui[q] = persos[e.prend.i[q]] ?? null;
       e.enjambe = enjamber.pour(i, h[12], h[14]);
@@ -108,3 +109,28 @@ export function entre(A: number[][], i: number, B: number[][], j: number) {
 }
 /** Où est un os (repère du jeu). */
 export const place = (P: Any, n: string): number[] => { const w = P.os[n].matrixWorld.elements; return [w[12], w[13], w[14]]; };
+
+/**
+ * (26/12) De combien chaque articulation est tournée depuis la pose de repos du modèle (les bras en croix), en degrés : la tête sur les épaules,
+ * chaque poignet plié, chaque bras vrillé sur lui-même à l'épaule, chaque pied sous son genou ; et de combien un tibia entre dans l'autre, en
+ * mètres. À créer une fois, après charger().
+ */
+export function creerArticulations() {
+  const DEG = Math.PI / 180, M = new THREE.Matrix4(), Y = new THREE.Vector3(0, 1, 0), COTES = ['left', 'right'], P0 = creerPerso(false); P0.racine.updateMatrixWorld(true);
+  const tour = (o: Any) => new THREE.Quaternion().setFromRotationMatrix(M.extractRotation(o.matrixWorld)), repos: Record<string, THREE.Quaternion> = {};
+  const OS = ['spine2', 'head', ...COTES.flatMap((c) => ['arm', 'forearm', 'hand', 'leg', 'foot'].map((n) => c + n))]; for (const n of OS) repos[n] = tour(P0.os[n]).invert();
+  const axe = (a: string, b: string) => { const p = place(P0, a), q = place(P0, b); return new THREE.Vector3(q[0] - p[0], q[1] - p[1], q[2] - p[2]).normalize(); };
+  const BRAS = COTES.map((c) => axe(`${c}arm`, `${c}forearm`)), AVANT = COTES.map((c) => axe(`${c}forearm`, `${c}hand`));
+  const vrille = (r: THREE.Quaternion, a: THREE.Vector3) => { const t = 2 * Math.atan2(r.x * a.x + r.y * a.y + r.z * a.z, r.w); return Math.abs(Math.atan2(Math.sin(t), Math.cos(t))) / DEG; };
+  return (P: Any) => {
+    const W: Record<string, THREE.Quaternion> = {}; for (const n of OS) W[n] = tour(P.os[n]).multiply(repos[n]);
+    const vu = (a: string, b: string) => W[a].clone().invert().multiply(W[b]), S = segments(P);
+    return {
+      tete: vrille(vu('spine2', 'head'), Y),
+      poignets: COTES.map((c, i) => AVANT[i].clone().applyQuaternion(vu(`${c}forearm`, `${c}hand`)).angleTo(AVANT[i]) / DEG),
+      bras: COTES.map((c, i) => { const r = vu('spine2', `${c}arm`); return vrille(new THREE.Quaternion().setFromUnitVectors(BRAS[i], BRAS[i].clone().applyQuaternion(r)).invert().multiply(r), BRAS[i]); }),
+      pieds: COTES.map((c) => vrille(vu(`${c}leg`, `${c}foot`), Y)),
+      tibias: entre(S, 5, S, 6),
+    };
+  };
+}

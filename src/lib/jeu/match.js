@@ -1280,6 +1280,7 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, equ
       v.cache.saut = saut || tousSautent;
       const e = etatAnim(M, j, I, p, bVue, v.cache, R * kBalle, dyB);
       if (e.humeur) e.humeur.autre = e.humeur.i != null ? vus[e.humeur.i]?.perso ?? null : null; // (23/12) celui qu'il prend par l'épaule
+      if (e.humeur?.cotes) for (let q = 0; q < 2; q++) e.humeur.cotes.qui[q] = vus[e.humeur.cotes.i[q]]?.perso ?? null; // (26/12) … et ceux qui le tiennent déjà
       if (e.glisse?.i != null) e.glisse.autre = vus[e.glisse.i]?.perso ?? null; // (25/12, à deux) … celui dans les bras de qui il saute
       if (e.prend) for (let q = 0; q < 2; q++) e.prend.qui[q] = vus[e.prend.i[q]]?.perso ?? null;
       if (e.bouclier) e.bouclier.autre = vus[e.bouclier.i]?.perso ?? null; // (23/12) … celui qu'il tient à distance, et celui dont il touche le dos
@@ -1529,6 +1530,8 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, equ
     E.pres = releve ? 0.6 : null;
     if (T?.plan === 'tele') { const V = vus[sujet].interp; E.balle.x = V.x; E.balle.y = 0; E.balle.z = V.z; E.balle.vx = E.balle.vz = 0; E.zBut = null; }
     if (Pa && !marche) { const V = entreEux(Pa); E.balle.x = V.x; E.balle.y = 0; E.balle.z = V.z; E.balle.vx = E.balle.vz = 0; E.zBut = null; }
+    // (26/12) derrière le tableau de la mi-temps, le rond central et les joueurs qui regagnent leur place ; avant, la balle restée seule à la touche
+    if (ph === 'mitemps' && !Pa) { E.balle.x = E.balle.y = E.balle.z = 0; E.balle.vx = E.balle.vz = 0; E.zBut = null; }
     E.fete = null; feteVue.cadre = null;
     if (C) {
       const v = M.joueurs[C.j].v, s = miroir ? -1 : 1;
