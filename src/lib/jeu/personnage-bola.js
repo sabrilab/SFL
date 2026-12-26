@@ -177,7 +177,7 @@ function humeur(forme) {
  */
 export function airDePres(forme) {
   const h = humeur(forme), k = (h.sourire + 1) * 1.5, dents = Math.max(0, k - 2), sur = Math.max(0, 1 - k), rit = lisse(dents, 0.15, 0.45), m = (a, b, t) => a + (b - a) * t;
-  return { v: [0.045 * rit, m(m(0.32, 0.54, Math.min(1, k / 2)), 0.32, sur) + 0.42 * rit, 0.05 + 0.62 * rit, m(0.14, -0.30, sur) + 0.08 * h.front, 0.18 + 0.22 * h.arc, 0.17 + 0.03 * sur, m(0.24, 0.72, rit) + 0.06 * h.oeil, 0, 0], travers: [0.05 * h.biais, (0.02 + 0.06 * sur) * Math.sign(h.arc) + 0.04 * h.arc] /* (26/12, le jury : « bouche de travers ») à peine */ };
+  return { v: [0.045 * rit, m(m(0.32, 0.54, Math.min(1, k / 2)), 0.32, sur) + 0.27 * rit, 0.05 + 0.62 * rit, m(0.14, -0.30, sur) + 0.08 * h.front, 0.18 + 0.22 * h.arc, 0.17 + 0.03 * sur, m(0.24, 0.72, rit) + 0.06 * h.oeil, 0, 0], travers: [0, (0.01 + 0.05 * sur) * Math.sign(h.arc) + 0.02 * h.arc] /* (26/12, le jury : « bouche de travers ») la bouche droite, un sourcil à peine */ };
 }
 /**
  * (24/12, « les traits sont pas reconnus ») La justesse : une fois tous les traits posés, la bouche et le menton sont ramenés aux proportions
@@ -203,7 +203,7 @@ function justesse(forme, f) {
 }
 /** (24/12) L'œil de chacun, mesuré sur sa photo (portrait : largeur, ouverture, pente) : la grille de la photo est trop large pour lui. */
 function fendre(M) {
-  if (!M) return null; const v = (i, a) => Math.max(-a, Math.min(a, M[MESURES.indexOf(i)] ?? 0)) / 1000 * D, plein = (e, plus, moins) => e * (e > 0 ? plus : moins), L = plein(v('oeilL', 16), 0.9, 0.9), O = plein(v('oeilO', 18), 0.40, 0.55) + 0.0010, T = 1.3 * v('oeilT', 12) - 0.0016; /* (24/12, à côté de ses images) l'œil presque à l'horizontale : le coin du nez pendait, tout le monde avait l'air fâché */ // (jamais endormi : on ferme moins qu'on n'ouvre)
+  if (!M) return null; const v = (i, a) => Math.max(-a, Math.min(a, M[MESURES.indexOf(i)] ?? 0)) / 1000 * D, plein = (e, plus, moins) => e * (e > 0 ? plus : moins), L = plein(v('oeilL', 16), 0.9, 0.9), O = plein(v('oeilO', 18), 0.40, 0.42) + 0.0015, T = 1.3 * v('oeilT', 12) - 0.0016; /* (24/12, à côté de ses images) l'œil presque à l'horizontale : le coin du nez pendait, tout le monde avait l'air fâché */ // (jamais endormi : on ferme moins qu'on n'ouvre)
   const avance = 0.0004 + 1.3 * Math.max(0, -O) + 1.1 * Math.max(0, -L) + 0.4 * Math.abs(T); // un œil plus petit : ses paupières passent devant le globe, qui les perçait au coin
   return (p) => {
     const X = Math.abs(p[0]), k = (1 - lisse(Math.hypot((X - 0.0338) / 0.026, (p[1] - 0.0985) / 0.0165), 0.42, 1)) * lisse(p[2], 0.050, 0.070); if (!k) return;
