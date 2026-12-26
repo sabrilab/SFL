@@ -33,9 +33,12 @@
 //   · Le gardien (23/12) : sa garde, ses parades, la balle contre lui et ses réactions sont dessinées de la tête aux doigts
 //     (rendu/gardien-corps.js, d'après sim/gardien-parades.js ; ancrerGardien, majGardien). Des captures ne lui restent que la course,
 //     le relevé d'un plongeon (k_low) et les deux relances (k_throw, k_kick). Aucune semelle sous l'herbe (semellesAuSol).
+//   · L'amortisseur (26/12, rendu/amorti.js) : après toutes les couches, le haut du corps d'un joueur de champ ne change pas de vitesse
+//     plus sèchement qu'un vrai ; ce qui dépasse se rend en un quart de seconde. Les poids des clips passent deux filtres, pas un.
 //   · La démarche (23/12, rendu/demarche.js) : la capture de course est la même pour tous, ce qu'il en fait est à lui (ses bras, ses
 //     épaules, son dos, sa tête, ses genoux), d'après sa carte, sa taille et son nom.
 import * as THREE from 'three';
+import { AMORTI, creerAmorti } from './amorti.js';
 import { CLIPS } from '../sim/clips.js';
 import { creerGraphe, fondu, dureeSortie, enAppui, partCycle, vitessePhase } from './graphe.js';
 import { boneKey } from '../library.js';
@@ -261,7 +264,7 @@ export function creerAnimateur(perso, { gardien = false, reduit = false, versMon
   let dom = null;
 
   // (correctifs #26 : objets gardés d'une image à l'autre, aucune allocation par image)
-  const w = {}, wl = {}, domT = { nom: '', u: 0, w: 0 }, retourLoco = { dom: null, s: 0, start: 0 };
+  const w = {}, wl = {}, wm = {}, domT = { nom: '', u: 0, w: 0 }, retourLoco = { dom: null, s: 0, start: 0 };
   // (chaque joueur respire à son rythme : dix attentes jamais ensemble)
   const allure = jambes && versMonde3 ? creerDemarche(perso, demarche ?? demarcheDe({ graine: 1 + numero, taille: perso.taille ?? 1 })) : null; // (23/12) chacun la sienne
   const attente = allure && !gardien ? creerAttente(perso, allure.D, 3 + numero * 5) : null, infosAt = { k: 0, calme: 0, pieds: jambes?.pieds ?? null, arme: -1, tete: null, amp }; // (24/12) et sa façon d'attendre
@@ -338,8 +341,10 @@ export function creerAnimateur(perso, { gardien = false, reduit = false, versMon
       w.pret = (1 - marche) * (1 - etat.wr); w.repos = (1 - marche) * etat.wr;
     }
     if (jambes) {
-      const kp = e.saut || dt <= 0 || etat.net ? 1 : 1 - Math.exp(-dt / 0.075); let tot = 0;
-      for (const n of noms) tot += wl[n] = (wl[n] ?? w[n]) + (w[n] - (wl[n] ?? w[n])) * kp;
+      // (26/12) deux fois de suite : un poids ne part plus d'un coup (la poussée du départ s'arrête en un pas de calcul, et la tête, qui y était
+      // 30 cm plus en avant, repartait à 3,5 m/s d'une image à l'autre)
+      const kp = e.saut || dt <= 0 || etat.net ? 1 : 1 - Math.exp(-dt / 0.06); let tot = 0;
+      for (const n of noms) { const v = w[n]; wm[n] = (wm[n] ?? v) + (v - (wm[n] ?? v)) * kp; tot += wl[n] = (wl[n] ?? wm[n]) + (wm[n] - (wl[n] ?? wm[n])) * kp; }
       for (const n of noms) w[n] = wl[n] / (tot || 1);
     }
     let d = null, dw = -1;
@@ -682,7 +687,7 @@ export function creerAnimateur(perso, { gardien = false, reduit = false, versMon
     for (const T of tous) T.p.copy(T.o.quaternion);
     if (os.hips) elanP.hp.copy(os.hips.position);
     elanP.corpsQ.copy(etat.affQ ?? racine.quaternion); elanP.corpsP.copy(etat.affP ?? corps.position);
-    elanP.age = 0; elanP.neuf = true;
+    elanP.age = 0; elanP.neuf = true; amorti?.retenir();
   }
   /** L'écart entre la pose d'avant et celle du geste, mesuré à sa première image, puis rendu en INERTIE s. */
   function resorber(dt) {
@@ -708,6 +713,8 @@ export function creerAnimateur(perso, { gardien = false, reduit = false, versMon
     if (os.hips) os.hips.position.addScaledVector(elanP.he, k);
   }
   const tanh = Math.tanh, elanE = {}, suiteV = new THREE.Vector3(), heurt = creerChoc();
+  // (26/12) d'une façon de bouger à l'autre, le haut du corps ne change plus de vitesse en une image (rendu/amorti.js) ; le gardien a ses gestes à lui
+  const amorti = jambes && os.hips && !gardien ? creerAmorti({ racine, corps, os }) : null; diag.amorti = amorti?.diag;
   /** Le corps qui dessine cette fiche : un coup de pied, un contrôle, ou un dribble. */
   const corpsDe = (D) => (D.tir ? dessin.tir : D.ctl ? dessin.controle : dessin.corps);
   /** Un dribble dessiné commence, change ou finit : la pose affichée se résorbe dans la nouvelle (retenirPose), sans fondu. */
@@ -919,6 +926,7 @@ export function creerAnimateur(perso, { gardien = false, reduit = false, versMon
     if (elanP.neuf && !etat.net) ctx.libreT = 0; // (les jambes aussi : leur pose d'avant est dans l'inertie)
     resorber(dt);
     garderPose(!!e.saut, dt);
+    amorti?.maj(dt, !!e.saut, 1 + (AMORTI.geste - 1) * W);
     if (gardien && diag.etat === 'gardien' && !e.releveG && e.geste?.type === 'relance') semellesAuSol(e.geste.nom !== 'k_kick' || elanP.age <= INERTIE);
     else if (gardien && elanP.age <= INERTIE) semellesAuSol(false);
     (etat.affQ ??= new THREE.Quaternion()).copy(racine.quaternion).multiply(corps.quaternion); (etat.affP ??= new THREE.Vector3()).copy(corps.position).applyQuaternion(racine.quaternion);
@@ -1042,6 +1050,7 @@ export function creerAnimateur(perso, { gardien = false, reduit = false, versMon
     racine.updateMatrixWorld(true);
     resorber(dt);
     garderPose(!!e.saut, dt);
+    amorti?.maj(dt, !!e.saut, AMORTI.geste);
     (etat.affQ ??= new THREE.Quaternion()).copy(racine.quaternion).multiply(corps.quaternion); (etat.affP ??= new THREE.Vector3()).copy(corps.position).applyQuaternion(racine.quaternion);
     ctx.libre = ctx.libreT = 1; ctx.geste = null; ctx.figure = dessin.pieds; ctx.fig = FG; ctx.suite = null; ctx.pousse = 0;
     poserJambes(e, dt, 0, ax, az);
@@ -1109,6 +1118,7 @@ export function creerAnimateur(perso, { gardien = false, reduit = false, versMon
     racine.updateMatrixWorld(true);
     resorber(dt);
     garderPose(!!e.saut, dt);
+    amorti?.maj(dt, !!e.saut, AMORTI.geste, false); // (tout le corps est écrit, jambes comprises : la pose reste, son élan se retient)
     (etat.affQ ??= new THREE.Quaternion()).copy(racine.quaternion).multiply(corps.quaternion); (etat.affP ??= new THREE.Vector3()).copy(corps.position).applyQuaternion(racine.quaternion);
     ctx.libre = ctx.libreT = 0; ctx.geste = null; ctx.figure = null; ctx.suite = null; ctx.pousse = 0;
     poserJambes(e, dt, 1, 0, 0);

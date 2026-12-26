@@ -13,6 +13,7 @@
 //   · l'accolade du but : les mains du buteur sur le dos du partenaire, pas dans le vide ;
 //   · le genou suit la vitesse : au petit trot le pied passe bas, à la course il remonte sous la fesse, comme chez de vrais coureurs ;
 //   · repartir en trottinant : debout, pas accroupi comme un sprinteur dans ses appuis ;
+//   · les à-coups : d'une image à l'autre, la tête, le bassin, les mains et les genoux ne changent pas de vitesse comme dans aucune capture ;
 //   · les visages (rendu/visage.js) : ils clignent, leurs yeux sont sur ce qu'ils regardent, rien n'y saute ; le buteur crie, l'autre camp non.
 //
 //   npx tsx tools/jeu-banc-corps.ts            environ 20 s
@@ -64,14 +65,20 @@ await charger();
 const ALLURES = [{ de: 2.2, a: 2.8, vrai: 94, L: [] as number[] }, { de: 3.2, a: 3.8, vrai: 109, L: [] as number[] }, { de: 4.2, a: 4.8, vrai: 119, L: [] as number[] }]; // (le genou le plus plié, mesuré sur 28 coureurs : Fukuchi, PeerJ, 2017)
 const departs: { bas: number; quand: string }[] = [];
 const POSES: number[] = []; // (26/12) à chaque pied posé, sans ballon ni geste : où en est la foulée (0 : c'est là que la capture le pose ; −0,25 : un quart de foulée trop tôt)
+// (26/12) les à-coups : la part des images où une articulation change de vitesse comme dans aucune capture de mouvement (m/s² ; le genou, autour du bassin)
+const CHOCS = [{ nom: 'la tête', os: ['head'], max: 75, part: 1, avant: 1.7, bassin: false }, { nom: 'le bassin', os: ['hips'], max: 60, part: 0.4, avant: 0.8, bassin: false },
+  { nom: 'les mains', os: ['lefthand', 'righthand'], max: 220, part: 0.38, avant: 0.45, bassin: false }, { nom: 'les genoux', os: ['leftleg', 'rightleg'], max: 330, part: 0.65, avant: 0.85, bassin: true }].map((c) => ({ ...c, n: 0, trop: 0 }));
+// (26/12) ce qui tremble : une articulation qui repart en sens inverse à chaque image, quatre fois de suite au moins, de plus de 5 mm
+const TREMBLE = { os: ['hips', 'head', 'lefthand', 'righthand', 'leftleg', 'rightleg', 'leftfoot', 'rightfoot'], images: 0, fois: 0, ou: '' };
 const V = { images: 0, clins: 0, ferme: new Map<Any, boolean>(), yeux: [] as number[], tetes: [] as number[], saut: 0, ouSaut: '', bouche: 0, calmes: 0, mal: 0, avant: new Map<Any, number[]>() };
 {
   let images = 0, dedans = 0, gros = 0, retard = 0, pireRetard = 0, osVus = 0; const cas: { t: number; n: number; max: number; ou: string }[] = [];
   for (const graine of GRAINES) {
     const m = creerMonde({ graine, humains: [false, false], duree: 180 }), cours: Record<number, Any> = {}; demarrer(m, { intro: false });
     V.avant.clear(); const S0 = m.joueurs.map(() => ({ arret: 0, t0: -1, bas: 9, court: false })), S1 = m.joueurs.map(() => ({ tenus: [false, false], lance: 0 }));
+    const S2: number[][][][][] = m.joueurs.map(() => []), S3 = m.joueurs.map(() => ({ p: [] as number[][][], suite: TREMBLE.os.map(() => 0) })); let racines: (number[] | null)[] = [];
     filmer(m, 22, [1, 2, 3, 4, 6, 7, 8, 9], ({ k, persos, anims, etats }) => {
-      if (m.phase !== 'jeu') { V.avant.clear(); return; } // (le visage d'avant un but ne se compare pas à celui du coup d'envoi)
+      if (m.phase !== 'jeu') { V.avant.clear(); for (const L of S2) L.length = 0; for (const T of S3) T.p.length = 0; return; } // (le visage d'avant un but ne se compare pas à celui du coup d'envoi)
       images++;
       persos.forEach((P: Any, i: number) => {
         if (!P) return; const f: Float32Array = P.corps.userData.visage.v, e = etats[i], ferme = f[5] > 0.8; V.images++;
@@ -80,6 +87,25 @@ const V = { images: 0, clins: 0, ferme: new Map<Any, boolean>(), yeux: [] as num
         const av = V.avant.get(P); if (av && !e.saut) { const S = [0, 1, 2, 3, 4].map((q) => Math.abs(f[q] - av[q]) / (q ? 1.5 : 0.27)), n = S.indexOf(Math.max(...S)); if (S[n] > V.saut) { V.saut = S[n]; V.ouSaut = `graine ${graine}, ${m.t.toFixed(2)} s, joueur ${i}, trait ${n} : ${av[n].toFixed(2)} → ${f[n].toFixed(2)}${e.geste ? `, geste ${e.geste.type ?? e.geste.nom ?? '?'}` : ''}${e.humeur ? ', humeur' : ''}`; } } V.avant.set(P, [...f]);
         if (e.regard && k % 3 === 0) { const r = regardDe(P, e); if (r.tete < 24) { V.yeux.push(r.yeux); V.tetes.push(r.tete); } }
         if (!e.geste && !e.humeur && H(e.vx, e.vz) < 1.5) { V.calmes++; if (f[0] > 0.05) V.bouche++; }
+      });
+      // (un corner, un renvoi : l'image coupe et tout le monde est ailleurs ; ce n'est pas un à-coup)
+      const R = persos.map((P: Any) => P && [P.racine.position.x, P.racine.position.z, P.racine.rotation.y]);
+      if (R.filter((r: Any, i: number) => r && racines[i] && (H(r[0] - racines[i]![0], r[1] - racines[i]![1]) > 0.35 || Math.abs(Math.sin((r[2] - racines[i]![2]) / 2)) > 0.34)).length >= 2) { for (const L of S2) L.length = 0; for (const T of S3) T.p.length = 0; }
+      racines = R;
+      persos.forEach((P: Any, i: number) => {
+        if (!P) return; const L = S2[i], b = place(P, 'hips'); if (etats[i].saut) L.length = 0;
+        L.push(CHOCS.map((c) => c.os.map((o) => { const p = place(P, o); return c.bassin ? p.map((x, q) => x - b[q]) : p; }))); if (L.length > 3) L.shift(); if (L.length < 3) return;
+        CHOCS.forEach((c, n) => c.os.forEach((_, o) => { c.n++; if (!(H(...[0, 1, 2].map((q) => L[2][n][o][q] - 2 * L[1][n][o][q] + L[0][n][o][q])) * 3600 <= c.max)) c.trop++; }));
+      });
+      persos.forEach((P: Any, i: number) => {
+        if (!P) return; const T = S3[i], p = T.p; TREMBLE.images++; if (etats[i].saut) p.length = 0; p.push(TREMBLE.os.map((o) => place(P, o))); if (p.length > 4) p.shift();
+        if (p.length < 4) { T.suite.fill(0); return; }
+        TREMBLE.os.forEach((o, n) => {
+          const a = [0, 1].map((k0) => [0, 1, 2].map((q) => p[k0 + 2][n][q] - 2 * p[k0 + 1][n][q] + p[k0][n][q])), l = a.map((x) => H(...x)), sens = a[0][0] * a[1][0] + a[0][1] * a[1][1] + a[0][2] * a[1][2];
+          // (une accélération qui alterne vaut deux fois le va-et-vient)
+          T.suite[n] = Math.min(l[0], l[1]) > 0.01 && sens < -0.7 * l[0] * l[1] ? T.suite[n] + 1 : 0;
+          if (T.suite[n] === 4) { TREMBLE.fois++; TREMBLE.ou += ` ${o} (graine ${graine}, ${m.t.toFixed(2)} s, joueur ${i})`; }
+        });
       });
       if (k % 7 === 0) for (const P of persos) {
         if (!P) continue;
@@ -118,6 +144,9 @@ const V = { images: 0, clins: 0, ferme: new Map<Any, boolean>(), yeux: [] as num
   verifier('Les os à jour', retard === 0, `${osVus} os relus après la pose, ${retard} en retard${retard ? `, jusqu'à ${cm(pireRetard)} cm` : ''} (0 voulu ; 23 714 avant, jusqu'à 1,4 m)`);
   verifier('Les corps qui se touchent', dedans / images <= 0.02 && gros / images <= 0.005, `${images} images de match : l'un entre de plus de 5 cm dans l'autre ${((100 * dedans) / images).toFixed(1)} % du temps (2 au plus ; 2,4 avant), de plus de 10 cm ${((100 * gros) / images).toFixed(1)} % (0,5 au plus ; 0,6 avant) ; ${((3600 * cas.length) / images).toFixed(1)} fois par minute (17,7 avant)`);
   if (detail) for (const c of cas.slice(0, 12)) console.log(`       ${c.t.toFixed(2)} s, ${c.n} images, ${cm(c.max)} cm : ${c.ou}`);
+  verifier('Les à-coups', CHOCS.every((c) => c.n > 5000 && (100 * c.trop) / c.n <= c.part), `d'une image à l'autre, une vitesse qui change comme chez personne : ${CHOCS.map((c) => `${c.nom} ${((100 * c.trop) / c.n).toFixed(2)} % des images (${c.part} au plus ; ${c.avant} avant)`).join(', ')}`);
+  { const minutes = TREMBLE.images / 3600; if (detail) console.log(`       ce qui tremble :${TREMBLE.ou}`);
+    verifier('Les tremblements', minutes > 5 && TREMBLE.fois / minutes <= 5, `une articulation qui va et vient à chaque image, quatre fois de suite : ${(TREMBLE.fois / minutes).toFixed(1)} par minute et par joueur (5 au plus ; 15 avant : le talon d'un joueur qui freine)`); }
 }
 {
   const med = (L: number[], q = 0.5) => [...L].sort((a, b) => a - b)[Math.floor(q * (L.length - 1))] ?? 99, clins = (3600 * V.clins) / V.images;
