@@ -873,7 +873,11 @@ function horsJeu(m) {
   m.hors = H; m.ecart = null;
   // (b.tir reste jusqu'à la remise en jeu : la frappe qui sort garde son vol)
   b.possesseur = null; b.recepteur = null;
-  for (const j of m.joueurs) { j.demande = null; j.file = j.apres = null; if (j.tireCible != null) { j.tireCible = null; j.tireT = 0; } }
+  for (const j of m.joueurs) {
+    j.demande = null; j.file = j.apres = null; if (j.tireCible != null) { j.tireCible = null; j.tireT = 0; }
+    // (26/12) il allait la reprendre en l'air, ses deux pieds encore au sol : il la laisse, au lieu de faire un ciseau sur une balle sortie
+    if (j.mode === 'geste' && j.g?.type === 'frappe' && !j.g.fait && j.g.donnees?.saut != null && j.g.impact - j.g.t > j.g.donnees.saut + 0.1) { j.vise = null; finirGeste(j); }
+  }
   m.ev('hors', { genre: H.genre, e: H.e, x: p.x, z: p.z });
   if (ouvrirCoupe(m, H)) m.ev('coupe', { j: m.coupe.j, genre: m.coupe.genre }); // (23/12) une vraie occasion : la télé montre celui qui l'a manquée, ou le gardien
 }

@@ -273,13 +273,22 @@ export function creerAnimateur(perso, { gardien = false, reduit = false, versMon
   // (21/12) le cap affiché : le corps ne pivote pas d'un bloc à 12 rad/s ; il suit le cap de la simulation comme un ressort
   // amorti qui connaît sa vitesse (aucun retard dans un virage tenu), à 9,5 rad/s au plus
   let capV = null, capVV = 0, capP = 0, capPV = 0;
+  /**
+   * (26/12) Il se replace au pas, face au jeu : ses hanches vont où il marche (ou à l'opposé, s'il recule), ses épaules et ses yeux
+   * restent au jeu. De combien les tourner (rad, + vers sa gauche). Avant, il allait en crabe, les pieds très écartés, les genoux pliés.
+   */
+  function hanches(e) {
+    const v = Math.hypot(e.vx, e.vz); if (!e.auJeu || v < 0.3) return 0;
+    const a = angle(Math.atan2(e.vx, e.vz) - e.cap); etat.arriere = Math.abs(a) > (etat.arriere ? 95 : 115) * DEG;
+    return clamp(0.85 * (etat.arriere ? angle(a + Math.PI) : a), -60 * DEG, 60 * DEG) * bande(v, 0.3, 0.8);
+  }
   function majCap(e, dt, om = 17, vmax = 9.5) {
     if (capV == null || e.saut || dt <= 0) { if (capV == null || e.saut) { capV = e.cap; capVV = capPV = 0; } capP = e.cap; return; }
     const v = angle(e.cap - capP) / dt; capP = e.cap;
     capPV += (clamp(v, -vmax, vmax) - capPV) * (1 - Math.exp(-dt / 0.05));
-    const n = Math.max(1, Math.ceil(dt * 120)), h = dt / n;
+    const n = Math.max(1, Math.ceil(dt * 120)), h = dt / n, vers = e.cap + ressort(etat, 'hq', hanches(e), dt, 9);
     for (let i = 0; i < n; i++) {
-      const d = angle(e.cap - capV);
+      const d = angle(vers - capV);
       capVV = clamp(capVV + (om * om * d + 2 * om * (capPV - capVV)) * h, -vmax, vmax);
       capV = angle(capV + capVV * h);
     }

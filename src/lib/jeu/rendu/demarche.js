@@ -94,6 +94,9 @@ const COUREUR = { ouvre: 30, descente: [0.22, 0.72], plie: [94, 114], devant: [8
 // qui se replace trottine donc les pieds bas, les bras calmes, et tout remonte avec la vitesse.
 //   de, a (m/s) : où il commence, et où il a disparu ; genou, bras : ce qu'il retient de l'ampleur de la capture
 const TROT = { de: [1.5, 2.3], a: [2.2, 5], genou: 0.42, bras: 0.28 };
+// (26/12) À reculons, la capture balance les bras un tiers de foulée après les jambes : la main gauche partait avec le pied gauche. On n'en
+// garde qu'une part (garde), et chaque bras va avec la jambe d'en face (bras : °), à peine : il regarde le jeu.
+const RECULE = { garde: 0.25, bras: 9 };
 const auTrot = (v) => lisse((v - TROT.de[0]) / (TROT.de[1] - TROT.de[0])) * (1 - lisse((v - TROT.a[0]) / (TROT.a[1] - TROT.a[0])));
 
 /**
@@ -124,14 +127,14 @@ export function creerDemarche(perso, D) {
     // (une foulée n'est jamais la copie de la précédente : l'ampleur respire, sur cinq et trois secondes)
     const vie = 1 + 0.05 * Math.sin((TAU * I.t) / 5.3 + D.lent[0]) + 0.035 * Math.sin((TAU * I.t) / 3.1 + D.lent[1]);
     let mg = 0, md = 0, p = 0; for (const x in I.w) { const M = MOYENNES[x], w = I.w[x]; if (M && w > 0) { mg += w * M[0]; md += w * M[1]; p += w; } }
-    if (p > 0) { mg /= p; md /= p; }
+    const recule = p > 0 ? ((I.w.recule ?? 0) / p) * lisse((I.s - 0.15) / 0.5) : 0; if (p > 0) { mg /= p; md /= p; }
 
     // ── les bras ──
     const lance = lisse((I.s - 4.4) / 2); kPoings = court * k;
     for (const A of membres) {
       ici(A.ha, a); ici(A.av, b); ici(A.ma, c); u.copy(b).sub(a).normalize(); v.copy(c).sub(b).normalize();
-      const devant = Math.atan2(u.dot(F), -u.dot(H)), gain = (D.bras * (1 + A.sg * D.cote) * vie * (1 - 0.18 * las) * (1 - TROT.bras * trot) - 1) * va;
-      const va0 = devant + borne(gain * (devant - (A.i ? md : mg) * DEG), -26 * DEG, 24 * DEG), monte = D.hausse * tenue * k * DEG;
+      const devant = Math.atan2(u.dot(F), -u.dot(H)), gain = (D.bras * (1 + A.sg * D.cote) * vie * (1 - 0.18 * las) * (1 - TROT.bras * trot) - 1) * va - (1 - RECULE.garde) * recule;
+      const va0 = devant + borne(gain * (devant - (A.i ? md : mg) * DEG), -26 * DEG, 24 * DEG) + A.sg * RECULE.bras * recule * Math.cos(TAU * I.phase) * DEG, monte = D.hausse * tenue * k * DEG;
       const plus = va0 + (retenu(va0, COUREUR.devant[0] * DEG, COUREUR.devant[1] * DEG) - va0) * lance - devant;
       if (A.ep && D.hausse) { qr.identity(); rot(F, A.sg * monte); tourner(A.ep); }
       qr.identity();

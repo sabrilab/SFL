@@ -5,21 +5,26 @@
 //   · le gardien d'en face a la balle dans les mains : celui qu'on tient, même poussé droit sur elle, le laisse relancer ;
 //   · un corner : l'image coupe, et chacun est à sa place ; le stick montre celui qu'on voit de ce côté-là ; devant le but, ça se dispute ;
 //   · un tacle debout gagné : celui qui vient de perdre la balle ne la reprend pas aussitôt, et les deux corps se séparent ;
-//   · deux joueurs ne courent pas collés l'un à l'autre, loin de la balle, sans rien se disputer.
+//   · deux joueurs ne courent pas collés l'un à l'autre, loin de la balle, sans rien se disputer ;
+//   · (26/12) sans la balle, un joueur tient une zone : son corps reste ouvert vers le jeu au lieu de se retourner à chaque pas, il court moins
+//     pour rien, et il ne recule que de quelques pas.
 //
 //   npx tsx tools/jeu-banc-naturel.ts                 environ 60 s
 //   npx tsx tools/jeu-banc-naturel.ts --graines=1,2   les graines des matchs (1, 7, 13 et 21 par défaut)
+//   npx tsx tools/jeu-banc-naturel.ts --partie=calme  une partie seulement : gardien, corner, match, calme
 import fs from 'node:fs';
 import path from 'node:path';
 import * as Clp from '../src/lib/jeu/sim/clips.js';
 import * as Mon from '../src/lib/jeu/sim/monde.js';
+import * as Eq from '../src/lib/jeu/equipes.js';
 import { intentionVide, pasIA } from '../src/lib/jeu/sim/ia.js';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type Any = any;
-const { creerMonde, demarrer, pas }: Any = Mon;
+const { creerMonde, demarrer, pas }: Any = Mon, { composer }: Any = Eq;
 const RACINE = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
 const graines = (process.argv.find((a) => a.startsWith('--graines='))?.slice(10) ?? '1,7,13,21').split(',').map(Number);
+const partie = process.argv.find((a) => a.startsWith('--partie='))?.slice(9), fait = (p: string) => !partie || partie === p;
 Clp.chargerMesures(fs.readFileSync(path.join(RACINE, 'public/jeu/anims/mesures.pak')));
 const H = Math.hypot, DT = 1 / 120, f2 = (x: number) => (Number.isFinite(x) ? x.toFixed(2) : '—'), pct = (a: number, b: number) => `${b ? Math.round((100 * a) / b) : 0} %`;
 const quantile = (t: number[], p: number) => { const s = [...t].sort((a, b) => a - b); return s.length ? s[Math.floor(p * (s.length - 1))] : NaN; };
@@ -36,7 +41,7 @@ function scene(graine: number, humain: boolean, presents?: number[]) {
 const pousse = (dx: number, dz: number) => { const d = H(dx, dz) || 1, it: Any = intentionVide({}); it.dx = dx / d; it.dz = dz / d; it.allure = it.stickHumain = 1; return it; };
 
 // ── la passe en retrait au défenseur, à deux pas de son but : le gardien se décale ──
-{
+if (fait('gardien')) {
   const pres: number[] = [];
   for (const s of [1, -1]) for (let g = 1; g <= 10; g++) {
     const m = scene(300 + g, false, [0, 2, 3, 4, 6, 7]), J = m.joueurs, X = s * (1.1 + 0.2 * (g % 5)), Z = 13.2 - 0.25 * (g % 3), x0 = s * 6.2, z0 = 8.6 - 0.4 * (g % 4), L = H(X - x0, Z - z0), ux = (X - x0) / L, uz = (Z - z0) / L;
@@ -60,7 +65,7 @@ const pousse = (dx: number, dz: number) => { const d = H(dx, dz) || 1, it: Any =
 }
 
 // ── le gardien d'en face a la balle dans les mains, le stick est poussé droit sur elle ──
-{
+if (fait('gardien')) {
   const pres: number[] = []; let parties = 0;
   for (let g = 1; g <= 8; g++) {
     const m = scene(500 + g, true), J = m.joueurs, b = m.balle, s = g % 2 ? 1 : -1; m.controle[0] = 2;
@@ -74,7 +79,7 @@ const pousse = (dx: number, dz: number) => { const d = H(dx, dz) || 1, it: Any =
 }
 
 // ── le corner : la balle sort, l'image coupe, et chacun est à sa place (avant, le tireur y allait à pied : trois à cinq secondes) ──
-{
+if (fait('corner')) {
   const ecarts: number[] = [], attente: number[] = [], recul: number[] = []; let montres = 0, justes = 0, derriere = 0;
   for (let g = 1; g <= 12; g++) {
     const m = scene(400 + g, true), J = m.joueurs, c = g % 2 ? 1 : -1; m.controle[0] = 3;
@@ -102,7 +107,7 @@ const pousse = (dx: number, dz: number) => { const d = H(dx, dz) || 1, it: Any =
 }
 
 // ── le corner : la bataille devant le but. L'IA contre l'IA, des corners provoqués aux quatre coins ──
-{
+if (fait('corner')) {
   let n = 0, eux = 0, buts = 0, pris = 0; const attente: number[] = [];
   for (const g of graines.slice(0, 3)) {
     const m: Any = creerMonde({ graine: g, duree: 400, humains: [false, false], aides: [0, 0] }); demarrer(m, { intro: false }); const b = m.balle, J = m.joueurs; let c: Any = null, prochain = 4;
@@ -127,7 +132,7 @@ const pousse = (dx: number, dz: number) => { const d = H(dx, dz) || 1, it: Any =
 }
 
 // ── en match : les Noirs tenus par une main toute simple (elle court à la balle, et prend à moins de 1,3 m) ──
-{
+if (fait('match')) {
   const tacles: Any[] = [], colles: number[] = [], auCoin: number[] = []; let duree = 0, mains = 0, contre = 0;
   for (const g of graines) {
     const m: Any = creerMonde({ graine: g, duree: 150, humains: [true, false], aides: [1, 0] }); demarrer(m, { intro: false }); const b = m.balle, J = m.joueurs, E = new Map<number, Any>(); let T: Any = null, rep = 0;
@@ -160,6 +165,32 @@ const pousse = (dx: number, dz: number) => { const d = H(dx, dz) || 1, it: Any =
   // (25/12, lot 34 : au corner, on court avec le sien, épaule contre épaule, c'est le métier : compté à part. Quatre matchs, trop peu pour les mêler)
   verifier('Personne ne court collé pour rien', colles.length <= 0.75 * M + 1 && auCoin.length <= 2 * M && Math.max(0, ...auCoin) <= 1.4, `${f2(duree / 60)} min : ${colles.length} fois plus de 0,7 s, la plus longue ${f2(Math.max(0, ...colles))} s ; pendant un corner, avec le sien, ${auCoin.length} fois, ${f2(Math.max(0, ...auCoin))} s au plus`);
   verifier('Contre le gardien qui tient la balle', mains > 5 && contre <= 0.08 * mains, `${f2(mains)} s le pouce poussé vers lui, ${pct(contre, mains)} à moins de 90 cm`);
+}
+
+// ── (26/12) sans la balle : l'ordinateur contre lui-même. Un virage du corps : son cap s'écarte de plus de 60° de ce qu'il était (la
+// référence le suit avec 0,8 s de retard) ; la version d'avant : 43 par minute et par joueur, 170 m parcourus ──
+if (fait('calme')) {
+  const ecart = (a: number) => Math.atan2(Math.sin(a), Math.cos(a)), h = 6 * DT, dos: number[] = []; let T = 0, virages = 0, repris = 0, metres = 0;
+  for (const g of [1, 2, 3, 4, 5]) {
+    const equipes = composer(g, {}).map((E: Any) => E.map((P: Any) => P.jeu ?? P.stats)), m: Any = creerMonde({ graine: g, duree: 600, humains: [false, false], equipes }); demarrer(m, { intro: false }); m.phase = 'jeu';
+    const S: Any[] = m.joueurs.map(() => ({ ref: null, vu: -9, sens: 0, d: 0 }));
+    for (let k = 0; k < 60 * 120; k++) {
+      pas(m, [null, null]); m.evts.length = 0; if (k % 6) continue;
+      for (const j of m.joueurs) {
+        const s = S[j.i], v = H(j.v.x, j.v.z), dedos = v > 0.5 && (Math.sin(j.cap) * j.v.x + Math.cos(j.cap) * j.v.z) / v < -0.5;
+        const oui = !j.gardien && m.phase === 'jeu' && !m.arret && m.balle.possesseur !== j.i && (j.mode === 'loco' || j.mode === 'frein' || j.mode === 'pivot');
+        if (oui && dedos) s.d += v * h; else { if (s.d > 0.4) dos.push(s.d); s.d = 0; }
+        if (!oui) { s.ref = null; continue; }
+        T += h; metres += v * h; if (s.ref == null) { s.ref = j.cap; continue; }
+        const e = ecart(j.cap - s.ref);
+        if (Math.abs(e) > Math.PI / 3) { virages++; if (m.t - s.vu < 2 && Math.sign(e) === -s.sens) repris++; s.vu = m.t; s.sens = Math.sign(e); s.ref = j.cap; } else s.ref = ecart(s.ref + (e * h) / 0.8);
+      }
+    }
+  }
+  const M = T / 60;
+  verifier('Sans la balle, le corps reste ouvert vers le jeu', virages / M <= 38 && repris / M <= 9, `${f2(virages / M)} virages du corps de plus de 60° par minute et par joueur (38 au plus), dont ${f2(repris / M)} repris dans les deux secondes`);
+  verifier('Il tient une zone, il ne court pas après un point', metres / M >= 125 && metres / M <= 163, `${Math.round(metres / M)} m par minute et par joueur (163 au plus)`);
+  verifier('À reculons, quelques pas', quantile(dos, 0.9) <= 4 && Math.max(...dos) <= 8, `${f2(dos.length / M)} fois par minute : 1 sur 10 plus de ${f2(quantile(dos, 0.9))} m, au plus ${f2(Math.max(...dos))} m`);
 }
 
 if (echecs) { console.log(`\n${echecs} critère(s) manqué(s)`); process.exit(1); }

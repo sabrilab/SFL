@@ -41,6 +41,7 @@ export const PAS = {
   ecart: 0.13, tour: 32 * DEG,      // à l'arrêt, un pied se replace au-delà de cet écart ou de cet angle
   petit: 0.23, petitMax: 0.34,      // durée d'un petit pas sur place
   airMin: 0.13, airMax: 0.4,        // durée d'un pas en l'air, au plus court et au plus long
+  finit: 0.12, presse: 0.04,        // s : en trottinant, un pied en l'air si près de se poser finit son pas ; un autre a ce temps-là avant d'être pressé (26/12, personne ne flotte)
   devant: 0.0135, devantMax: 0.24,  // la pose à l'opposé de l'accélération (m par m/s²) : freinage, virage
   talonMax: 78 * DEG,               // le talon se lève jusque-là avant que le pied ne quitte le sol…
   bascule: 50 * DEG,                // … sur l'avant du pied d'abord ; au-delà, il finit de pousser sur la pointe (22/12)
@@ -105,8 +106,12 @@ export function partAuSol(v) {
   return AUSOL[AUSOL.length - 1][1];
 }
 
-/** De combien (m) un pied se pose devant sa hanche, à la vitesse s, en poussant de a m/s² : loin en course, sous le corps au départ. */
-export const devantPose = (s, a) => (s < 4 ? 0.08 + 0.045 * s : 0.26 + 0.02 * (s - 4)) - 0.02 * Math.max(0, a);
+/**
+ * De combien (m) un pied se pose devant sa hanche, à la vitesse s, en poussant de a m/s² : loin en course, sous le corps au départ. (26/12)
+ * En marchant aussi, 25 cm : posé à 14, il repartait trop tôt, l'autre se posait trop tôt à son tour, et les pas ne revenaient plus dans
+ * le rythme du corps.
+ */
+export const devantPose = (s, a) => (s < 4 ? 0.08 + 0.045 * s + 0.125 * clamp(s / 1.1, 0, 1) * clamp((2.6 - s) / 1.2, 0, 1) : 0.26 + 0.02 * (s - 4)) - 0.02 * Math.max(0, a);
 
 /**
  * (22/12, au soir) La hauteur (m) où un pied en l'air passe au moins à côté de l'autre : au ras de l'herbe quand on marche, à mi-tibia
@@ -594,7 +599,11 @@ export function creerJambes(perso) {
     if (!FG && !G && !pieds[0].sol && !pieds[1].sol) {
       const [a, b] = pieds; e.vol += dt;
       const P = a.veutTouche || a.jete ? b : b.veutTouche || b.jete ? a : a.u >= b.u ? a : b;
-      if (e.vol > volMax(s) && !P.veutTouche) { P.u += dt / Math.max(0.1, 0.7 * P.tMin); if (P.u >= 0.999 && !enHaut(P)) { planter(P, y0); P.saute = true; } }
+      // (26/12 : sauf s'il est à un dixième de seconde de se poser, à sa place : pressé, il se posait un quart de foulée trop tôt, loin de
+      // sa place devant la hanche, et l'autre partait trop tôt à son tour ; en trottinant, les pieds ne suivaient plus les bras)
+      const reste = e.bouge && dPhase > 1e-5 && P.xPhase > 0.5 ? ((1 - P.xPhase) * dt) / dPhase : 9;
+      const v = e.vol - volMax(s);
+      if (v > PAS.presse * clamp((s - 1.5) / 0.5, 0, 1) && v + reste > PAS.finit * clamp((s - 1.9) / 0.5, 0, 1) && !P.veutTouche) { P.u += dt / Math.max(0.1, 0.7 * P.tMin); if (P.u >= 0.999 && !enHaut(P)) { planter(P, y0); P.saute = true; } }
     } else e.vol = 0;
     if (!FG && !G && !Td && !e.bouge) {
       const [a, b] = pieds, P = (a.manque ?? 0) >= (b.manque ?? 0) ? a : b, O = autre(P);

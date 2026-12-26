@@ -83,8 +83,16 @@ export const CORPS = {
   // (23/12, « une grosse passe globale de naturalité, d'humain ») un corps a du poids : sans balle et sans stick, sa course s'incurve au
   // lieu de casser (lat : sa part d'aLat ; vif : celle de qui va à la balle), et il ne tourne jamais d'un coup : il se lance dans le virage
   // et il en sort (accCourse, accCap : rad/s² ; course, cap : rad/s au plus ; raide : 1/s, ce qu'il rattrape de son écart) ; doux : la part
-  // de son accélération et de son freinage quand rien ne presse (sim/ia.js, ALLURES)
+  // de son accélération et de son freinage quand rien ne presse (sim/ia.js, POSTE)
   souple: { lat: 0.67, vif: 0.85, course: 9, accCourse: 90, cap: 9, accCap: 90, raide: 13, doux: 0.55 },
+  // (26/12, « regarde un peu tout ce qui est fait pas naturel dans le jeu ») rien ne le presse (it.calme) : arrêté, à petits pas (moins de
+  // part m/s voulus ; parti comme ça, jusqu'à reste) ou à reculons (it.recule), il se tient face au jeu, debout. La balle bouge, sa tête la
+  // suit ; son corps ne tourne que si elle sort de son angle (sort, rad), jusqu'à la retrouver de trois quarts (rentre). Tant qu'elle y
+  // est, il s'oriente à peine (glisse, rad/s : arrêté, en marche), vers elle, ou vers là où il marche : il se replace de biais, pas en
+  // crabe. Si c'est derrière lui (derriere, rad : peut-être, à coup sûr), il recule. Il tourne sans se jeter (cap, rad/s ; accCap, rad/s²).
+  // Lancé, sa course s'arrondit (lat : la part de celle de souple). Avant : son corps suivait la balle au degré près et se retournait à
+  // chaque petit pas
+  calme: { part: 1.7, reste: 2.6, sort: 0.9, rentre: 0.63, glisse: [0.3, 1.5], derriere: [1.9, 2.5], cap: 4, accCap: 25, lat: 0.45 },
   pivotAngle: (110 * Math.PI) / 180, pivotVitesse: 2.8, pivotEntree: 3.4,
   // (21/12) le demi-tour lancé : la capture jouée 1,9 fois (0,35 s) ; l'élan meurt jusqu'à pivotMort (part du clip), le corps
   // passe au-dessus de l'appui planté, puis repart dans la direction voulue, jusqu'à 3,8 m/s. Avant : arrêté net en 0,09 s,
