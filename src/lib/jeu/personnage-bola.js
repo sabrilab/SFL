@@ -278,6 +278,8 @@ function tailler(p) {
   // (26/12, le jury) l'angle de la mâchoire à hauteur de bouche : sa ligne remonte en biais du menton à l'oreille, au lieu de tomber droit dans le cou
   // (26/12, jury 28, les trois juges) le nez : une arête plus large, un bout rond ; la bouche portée par un volume, plus posée sur une joue plate
   { const nz = Math.exp(-((X / 0.022) ** 4)) * lisse(Z, 0.066, 0.086); p[0] += p[0] * nz * (0.17 * Math.exp(-(((Y - 0.0820) / 0.0170) ** 2)) + 0.11 * Math.exp(-(((Y - 0.0580) / 0.0110) ** 2))); p[2] += 0.0020 * Math.exp(-((X / 0.031) ** 4) - ((Y - 0.0250) / 0.0190) ** 2) * lisse(Z, 0.040, 0.066); }
+  // (jury 29) le bout du nez : une boule qui descend sous les ailes, plus une tablette coupée net
+  { const bt = Math.exp(-((X / 0.0100) ** 2) - ((Y - 0.0555) / 0.0095) ** 2) * lisse(Z, 0.084, 0.098); p[1] -= 0.0036 * bt; p[2] += 0.0010 * bt; }
   const plein = b(0.050, 0.0270, 0.018, 0.0200) * lisse(Z, -0.010, 0.030); // (26/12, le jury : « des joues creuses ») le bas de la joue se remplit, de la pommette à la mâchoire
   p[1] += 0.0125 * Math.exp(-(((Y + 0.010) / 0.032) ** 2)) * (1 - lisse(Z, 0.012, 0.062)) * lisse(X, 0.016, 0.046) * lisse(Z, -0.046, 0.002);
   p[0] += s * (0.0034 * os - 0.0004 * creux + 0.0016 * angle - 0.0130 * bosse) + p[0] * (0.05 * bouche - 0.050 * large - 0.140 * cou) + s * (0.0008 * plein + 0.0012 * b(0.052, 0.0440, 0.018, 0.0150) * av)
