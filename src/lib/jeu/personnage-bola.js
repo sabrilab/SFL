@@ -233,7 +233,7 @@ function traits(A, globe = false) {
   const pure = traitsPoses({ ...A, photo: null, poilPhoto: A.photo }, globe), oe = Math.min(1.16, ouvert(A.portrait)), mien = globe ? null : moulage(A.portrait), q = [0, 0, 0];
   const mele = (p, f, part) => { for (let k = 0; k < 3; k++) q[k] = p[k]; f(q); for (let k = 0; k < 3; k++) p[k] += (q[k] - p[k]) * part; };
   // (26/12, passe 59) la tête sculptée d'abord : la photo ne déforme plus rien, elle donne les mesures (yeux, nez, mâchoire, sourcils), la barbe, la peau et la coupe
-  return (p) => { mele(p, (a) => agrandir(a, globe, oe), 0.7); pure(p); if (mien) { mele(p, mien, 0.35); mien.gros(p, 0.65); } mele(p, ramasser, 0.6); if (!globe) { plans(p); fut(p); } };
+  return (p) => { mele(p, (a) => agrandir(a, globe, oe), 0.7); pure(p); if (mien) { mele(p, mien, 0.35); mien.gros(p, 1); } mele(p, ramasser, 0.6); if (!globe) { plans(p); fut(p); } };
 }
 /** (26/12, jury 63, les trois juges : « des crans sur le contour du cou », « le cou aussi large que la mâchoire ») Le fût du cou, de face : une seule ligne, plus étroite que la mâchoire, qui s'évase juste avant le col. */
 function fut(p) {
@@ -265,6 +265,9 @@ function moulage(M) {
     { const Y = p[1], Z = p[2], X = Math.abs(p[0]), f = part * lisse(Z, -0.030, 0.020), bas = lisse(0.066 - Y, 0, 0.050) * lisse(Y, -0.085, -0.040), jou = Math.exp(-(((Y - 0.034) / 0.026) ** 2)) * lisse(X, 0.026, 0.050);
       p[0] *= 1 + f * (bas * (tM > 0 ? 0.062 : 0.085) * tM + 0.045 * tJ * jou);
       p[1] -= (tL > 0 ? 0.062 : 0.090) * tL * Math.min(0.100, Math.max(0, 0.076 - Y)) * f * lisse(Y, -0.085, -0.040); }
+    { // (26/12, jury 67 : « même nez, même crâne ») le nez entier, d'un bloc : large ou fin, long ou court
+      const X = Math.abs(p[0]), Y = p[1], n = Math.exp(-((X / 0.028) ** 4)) * lisse(p[2], 0.066, 0.088);
+      p[0] += p[0] * 0.085 * part * Math.tanh(0.8 * z.nezL) * n * Math.exp(-(((Y - 0.056) / 0.020) ** 2)); p[1] += 0.0022 * part * Math.tanh(0.8 * z.nezY) * n * Math.exp(-(((Y - 0.050) / 0.014) ** 2)); }
     const h = Math.max(0, p[1] - 0.128); p[1] += 0.19 * part * haut * h; p[0] *= 1 + 0.074 * part * rond * lisse(p[1], 0.122, 0.160);
   };
   return Object.assign((p) => {
