@@ -24,7 +24,7 @@ const POSE_D = [
 const FICHES = {
   brasCroises: {
     tronc: [[0, 0.004, 0.01, -3, 3, -3, 1]], tete: [[0, -3, -1, 1, 0]], a: [[0, 27, 23, 97, 74, 0]], b: [[0, 26, 26, 95, 72, 0]],
-    doigts: [[0, -0.45, -0.72, 0, 0]],
+    doigts: [[0, -0.42, -0.72, 0, 0]],
   },
   mainsHanches: {
     tronc: [[0, 0.004, 0, 1, 3, 0, 1]], tete: [[0, -3, 0, 1, 0]], a: [[0, 46, -16, 84, 20, 0]], b: [[0, 46, -16, 84, 20, 0]],
@@ -41,8 +41,8 @@ const FICHES = {
  * poignet, doigts, paume, coude ; x : vers l'autre côté.
  */
 const CROISES = [
-  { M: [0.098, -0.214, 0.168], d: [0.86, 0.22, -0.46], N: [-0.46, 0.05, -0.88], coude: [-0.46, -0.88, 0.08] },
-  { M: [0.045, -0.200, 0.120], d: [0.66, 0.70, -0.28], N: [0.40, -0.05, -0.91], coude: [-0.54, -0.82, 0.16] },
+  { M: [0.076, -0.180, 0.196], d: [0.90, 0.14, -0.36], N: [-0.42, 0.02, -0.90], coude: [-0.84, -0.52, 0.14] },
+  { M: [0.030, -0.180, 0.126], d: [0.86, 0.30, -0.42], N: [0.38, -0.05, -0.91], coude: [-0.86, -0.50, 0.10] },
 ];
 const M = new THREE.Vector3(), O = new THREE.Vector3(), E = new THREE.Vector3(), d = new THREE.Vector3(), N = new THREE.Vector3(), qM = new THREE.Quaternion();
 function croiser(T, miroir) {
