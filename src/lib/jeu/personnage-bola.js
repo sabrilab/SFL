@@ -177,7 +177,7 @@ function humeur(forme) {
  */
 export function airDePres(forme) {
   const h = humeur(forme), k = (h.sourire + 1) * 1.5, dents = Math.max(0, k - 2), sur = Math.max(0, 1 - k), rit = lisse(dents, 0.15, 0.45), m = (a, b, t) => a + (b - a) * t;
-  return { v: [0.045 * rit, m(m(0.32, 0.54, Math.min(1, k / 2)), 0.22, sur) + 0.42 * rit, 0.05 + 0.62 * rit, m(0.14, -0.30, sur) + 0.08 * h.front, 0.18 + 0.22 * h.arc, -0.16 + 0.12 * sur, m(0.26, 0.42, dents) + 0.06 * h.oeil, 0, 0], travers: [0.02 * h.biais, (0.06 + 0.13 * sur) * Math.sign(h.arc) + 0.10 * h.arc] };
+  return { v: [0.045 * rit, m(m(0.32, 0.54, Math.min(1, k / 2)), 0.22, sur) + 0.42 * rit, 0.05 + 0.62 * rit, m(0.14, -0.30, sur) + 0.08 * h.front, 0.18 + 0.22 * h.arc, -0.03 + 0.03 * sur, m(0.24, 0.72, rit) + 0.06 * h.oeil, 0, 0], travers: [0.02 * h.biais, (0.06 + 0.13 * sur) * Math.sign(h.arc) + 0.10 * h.arc] };
 }
 /**
  * (24/12, « les traits sont pas reconnus ») La justesse : une fois tous les traits posés, la bouche et le menton sont ramenés aux proportions
@@ -274,7 +274,7 @@ function tailler(p) {
   // (26/12, le jury) l'angle de la mâchoire à hauteur de bouche : sa ligne remonte en biais du menton à l'oreille, au lieu de tomber droit dans le cou
   const plein = b(0.050, 0.0270, 0.018, 0.0200) * lisse(Z, -0.010, 0.030); // (26/12, le jury : « des joues creuses ») le bas de la joue se remplit, de la pommette à la mâchoire
   p[1] += 0.0125 * Math.exp(-(((Y + 0.010) / 0.032) ** 2)) * (1 - lisse(Z, 0.012, 0.062)) * lisse(X, 0.016, 0.046) * lisse(Z, -0.046, 0.002);
-  p[0] += s * (0.0064 * os - 0.0024 * creux + 0.0042 * angle - 0.0130 * bosse) + p[0] * (0.05 * bouche - 0.035 * large - 0.180 * cou) + s * 0.0012 * plein; p[2] += -0.18 * lisse(0.044 - Y, 0, 0.080) * (1 - lisse(-0.080 - Y, 0, 0.055)) * Math.min(0, Z + 0.004) + 0.0060 * os - 0.0016 * creux + 0.0010 * plein + 0.0042 * menton;
+  p[0] += s * (0.0086 * os - 0.0038 * creux + 0.0042 * angle - 0.0130 * bosse) + p[0] * (0.05 * bouche - 0.035 * large - 0.180 * cou) + s * 0.0012 * plein; p[2] += -0.18 * lisse(0.044 - Y, 0, 0.080) * (1 - lisse(-0.080 - Y, 0, 0.055)) * Math.min(0, Z + 0.004) + 0.0072 * os - 0.0030 * creux + 0.0010 * plein + 0.0042 * menton;
 }
 function traitsPhoto(A, globe = false) {
   const f = traitsPoses(A, globe); if (A.photo && globe) return (p) => { agrandir(p, true); f(p); }; if (!A.photo) return f; const juste = justesse(A.photo.forme, traitsPoses(A, false, true)), oeil = fendre(A.portrait);
@@ -440,7 +440,7 @@ export function teteBola(base, A) {
     const yeux = poser(base.yeux, (p) => (p[1] < 0.060 ? dent : globe)(p)), oeil = [OEIL[0] * ECHELLE, OEIL[1] * ECHELLE + HAUT, OEIL[2] * ECHELLE + AVANT]; dans(globe)(oeil); yeux.userData = { oeil }; // (le centre du sien, autour duquel il tourne ; un objet neuf : clone() partage celui de la base)
     const coupe = () => { // la coupe de la sculpture, puis la sienne
       const g = base[A.cheveux]; if (!A.photo) return poser(g, t); const air = humeur(A.photo.forme), libre = !A_SENS.has(A.cheveux);
-      return poser(libre && air.biais > 0 ? miroir(g) : g, coiffe(g, A.photo.haut, t, A.cheveux === 'long', libre ? peigne(air) : null, { toupet: 1, boucle: 0.6, frise: 0.05, afro: 0.05 }[A.cheveux] ?? 0));
+      return poser(libre && air.biais > 0 ? miroir(g) : g, coiffe(g, A.photo.haut, t, A.cheveux === 'long', libre ? peigne(air) : null, { toupet: 1, boucle: 0.6, frise: 0.55, afro: 0.25 }[A.cheveux] ?? 0));
     };
     return {
       tete: joueLisse(poser(nuqueLisse(base.tete), ourler(t))), yeux,
