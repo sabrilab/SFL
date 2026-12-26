@@ -177,7 +177,7 @@ function humeur(forme) {
  */
 export function airDePres(forme) {
   const h = humeur(forme), k = (h.sourire + 1) * 1.5, dents = Math.max(0, k - 2), sur = Math.max(0, 1 - k), rit = lisse(dents, 0.15, 0.45), m = (a, b, t) => a + (b - a) * t;
-  return { v: [0.075 * rit, m(m(0.46, 0.62, Math.min(1, k / 2)), 0.42, sur) + 0.38 * rit, -0.16 + 0.71 * rit, m(0.18, 0.08, sur) + 0.10 * h.front + 0.34 * rit, 0.18 + 0.22 * h.arc, 0.17 + 0.03 * sur, m(0.24, 0.80, rit) + 0.06 * h.oeil, 0, 0], travers: [0, (0.01 + 0.05 * sur) * Math.sign(h.arc) + 0.02 * h.arc] /* (26/12, jury 78) les lèvres se ferment au repos : deux fentes noires tordaient la bouche ; (« bouche de travers ») la bouche droite, un sourcil à peine */ };
+  return { v: [0.075 * rit, m(m(0.46, 0.62, Math.min(1, k / 2)), 0.42, sur) + 0.38 * rit, -0.16 + 0.71 * rit, m(0.18, 0.08, sur) + 0.10 * h.front + 0.34 * rit, 0.18 + 0.22 * h.arc, 0.17 + 0.03 * sur, m(0.24, 1.10, rit) + 0.06 * h.oeil, 0, 0], travers: [0, (0.01 + 0.05 * sur) * Math.sign(h.arc) + 0.02 * h.arc] /* (26/12, jury 78) les lèvres se ferment au repos : deux fentes noires tordaient la bouche ; (« bouche de travers ») la bouche droite, un sourcil à peine */ };
 }
 /**
  * (24/12, « les traits sont pas reconnus ») La justesse : une fois tous les traits posés, la bouche et le menton sont ramenés aux proportions
@@ -370,6 +370,8 @@ function plans(p, barbe = 0) {
   { // (26/12, passe 91, vu nu à côté de ses images) la lèvre du bas n'était que peinte : elle prend du corps, un creux la sépare du menton, et celle du haut s'ourle ; les coins s'enfoncent dans la joue
     const o = lisse(Z, 0.046, 0.070), l = Math.exp(-((X / 0.0185) ** 4));
     p[2] += o * (0.0036 * l * c(0.0178, 0.0048) - 0.0034 * Math.exp(-((X / 0.0170) ** 2)) * c(0.0065, 0.0050) + 0.0014 * l * c(0.0302, 0.0030) - 0.0022 * Math.exp(-(((X - 0.0275) / 0.0055) ** 2)) * c(0.0245, 0.0070)); }
+  // (26/12, jury 92, les trois juges : « le nez est un bloc ») le bout rond se détache des ailes par un sillon, et passe un peu devant elles
+  { const o = lisse(Z, 0.066, 0.080) * c(0.0535, 0.0075); p[2] += o * (0.0022 * Math.exp(-((X / 0.0070) ** 4)) - 0.0024 * Math.exp(-(((X - 0.0112) / 0.0034) ** 2)) + 0.0006 * Math.exp(-(((X - 0.0170) / 0.0030) ** 2))); }
   { // (jury 90 : « la joue du fond se creuse en angle ») sous l'os, la joue descend en rond jusqu'à la mâchoire
     const g = lisse(Z, -0.010, 0.026) * lisse(X, 0.034, 0.050); p[0] += s * g * (0.0036 * c(0.0420, 0.0150) - 0.0014 * c(0.0700, 0.0080)); p[2] += 0.0026 * g * c(0.0420, 0.0150) * (1 - lisse(X, 0.062, 0.074)); }
 }
