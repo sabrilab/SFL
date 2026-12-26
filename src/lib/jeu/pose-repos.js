@@ -45,7 +45,7 @@ const CROISES = [
   { M: [0.074, -0.214, 0.196], d: [0.80, 0.22, -0.56], N: [-0.52, 0.02, -0.85], coude: [-0.58, -0.80, 0.14] },
 ];
 /** (26/12, le jury : « la main sur la hanche flotte ») Elle tient la taille, au-dessus de l'ourlet, les doigts devant et le pouce derrière. Du bassin, x vers dehors. */
-const TAILLE = { M: [0.200, 0.132, -0.030], d: [-0.20, -0.42, 0.88], N: [-0.95, -0.08, -0.28], coude: [0.90, 0.05, -0.50] };
+const TAILLE = { M: [0.196, 0.130, -0.036], d: [-0.22, -0.42, 0.88], N: [-0.93, -0.06, -0.36], coude: [0.90, 0.05, -0.50] };
 function tenirTaille(T, cotes) {
   T.relire(); T.lieu('hips', O);
   for (const i of cotes) { const x = i ? -1 : 1, mis = (v, c) => v.set(x * c[0], c[1], c[2]); mis(M, TAILLE.M).add(O); T.mainVers(i, mis(d, TAILLE.d).normalize(), mis(N, TAILLE.N).normalize(), qM); T.main(i, M, mis(E, TAILLE.coude), qM, 1); }

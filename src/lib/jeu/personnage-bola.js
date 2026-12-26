@@ -331,7 +331,7 @@ function plans(p, barbe = 0) {
   { const o = c(0.0340, 0.0165) * lisse(X, 0.032, 0.050) * f * (1 - lisse(X, 0.066, 0.076)); p[0] -= s * 0.0022 * o; p[2] -= 0.0046 * o; }
   { // (26/12, mesuré sur ses images, de face) à la hauteur de la bouche, le visage garde 0,72 fois l'écart des oreilles ; le nôtre tombait à 0,60. Le côté descend droit jusqu'à l'angle de la mâchoire, puis le menton se coupe net
     const av = lisse(Z, -0.040, 0.010), cote = lisse(X, 0.024, 0.046), h = lisse(0.050 - Y, 0, 0.040) * lisse(Y, -0.028, 0.014);
-    p[0] *= 1 + av * (0.092 * cote * h * (1 - 1.15 * lisse(X, 0.0480, 0.0620)) + 0.060 * lisse(X, 0.008, 0.022) * c(-0.026, 0.016) * lisse(Z, 0.030, 0.060)); }
+    p[0] *= 1 + av * (0.056 * cote * h * (1 - 1.25 * lisse(X, 0.0470, 0.0600)) + 0.095 * lisse(X, 0.008, 0.022) * c(-0.024, 0.019) * lisse(Z, 0.030, 0.060)); }
   { // (26/12, jury 71, les trois juges : « le menton se fond dans le cou ») le menton : un plan droit, face à la lumière, qui finit en bord net ; il fuyait et s'assombrissait
     const o = Math.exp(-((X / 0.041) ** 4)) * lisse(Z, 0.030, 0.066) * lisse(0.012 - Y, 0, 0.026) * lisse(Y, -0.044, -0.030); const m = 1 - 0.55 * barbe; p[2] += 0.0078 * o * m; p[1] -= 0.0038 * o * m; }
   { // (26/12, jury 65 : « des visages mous ») l'arête de la mâchoire, de l'oreille au menton : le bord sort, le dessous rentre
