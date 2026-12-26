@@ -151,7 +151,7 @@ export function creerExpression(perso, graine = 1, versMonde3 = null) {
     const F = perso.corps.userData.visage; if (!F) return;
     S.T += dt; om = 16; C.fill(0); const air = F.air?.v, biais = F.air?.travers ?? travers; F.travers[0] = biais[0]; F.travers[1] = biais[1]; F.salon = air ?? salon;
     // (24/12) au calme, chacun son air (airDePres, personnage-bola.js) ; tout le reste passe par-dessus
-    if (air) { for (let i = 0; i < 7; i++) enJeu[i] = air[i]; enJeu[0] = 0; enJeu[1] = Math.min(0.34, air[1]); enJeu[2] = Math.min(0.05, air[2]); enJeu[6] = Math.min(0.34, air[6]); mele(enJeu, CALME * (1 - S.effort)); } // (26/12, le jury : « le sourire devient une grimace » de loin) en jeu, la bouche fermée ; les dents, c'est pour les buts et sa carte
+    if (air) { for (let i = 0; i < 7; i++) enJeu[i] = air[i]; enJeu[0] = 0; enJeu[1] = Math.min(0.34, air[1]); enJeu[2] = Math.min(0.05, air[2]); enJeu[3] = Math.min(-0.04, air[3] - 0.22); enJeu[5] = air[5] - 0.13; enJeu[6] = Math.min(0.24, air[6]); mele(enJeu, CALME * (1 - S.effort)); } // (26/12, le jury : « le sourire devient une grimace » de loin) en jeu, la bouche fermée ; les dents, c'est pour les buts et sa carte ; (jury 84 : « paupières lourdes, sourcils tristes ») l'œil ouvert, le sourcil posé
     const s = Math.hypot(e.vx, e.vz), G = e.geste, K = e.corpsG, moral = e.moral ?? 0;
     // le fond : content, abattu, chez lui
     if (e.salon) mele(F.salon, 1); else if (moral > 0) mele(E.sourire, 0.6 * moral); else if (moral < 0) mele(E.depit, -0.8 * moral);
@@ -206,7 +206,7 @@ export function creerExpression(perso, graine = 1, versMonde3 = null) {
 
     const f = F.v, bas = borne(-S.t / portee.bas, 0, 1);
     f[0] = Math.max(0, P[0]); f[1] = borne(P[1], -1, 1); f[2] = borne(P[2], 0, 1); f[3] = borne(P[3], -1, 1); f[4] = borne(P[4], -1, 1);
-    f[5] = Math.max(borne(P[5] + 0.4 * bas, -0.12, 1), ferme); f[6] = borne(P[6] + 0.25 * ferme, 0, 1); f[7] = S.l; f[8] = S.t; F.maj();
+    f[5] = Math.max(borne(P[5] + 0.24 * bas, -0.12, 1), ferme); f[6] = borne(P[6] + 0.25 * ferme, 0, 1); f[7] = S.l; f[8] = S.t; F.maj();
   }
   const hu = { nom: null, age: 0 };
   function humeurDe(e, K) {
