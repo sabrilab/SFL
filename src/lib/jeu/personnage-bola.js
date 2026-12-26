@@ -228,22 +228,12 @@ function agrandir(p, tout, taille = 1) {
  * (25/12, « ça fait grotesque », « Snow est plus harmonieux ») Notre tête sculptée est harmonieuse ; c'est la photo, prise au pied de la lettre,
  * qui l'abîmait. On part donc de la sculpture, avec les mesures de chacun (portrait), et la forme lue sur la photo n'y entre que pour une part.
  */
-const PART_PHOTO = 0.35;
-/** Au repos : les lèvres se touchent, les coins de la bouche remontent à peine, plus ou moins selon le joueur. */
-function detendre(p, air) {
-  const X = Math.abs(p[0]), av = lisse(p[2], 0.050, 0.075), li = 0.0241 + 0.0023 * Math.min(1, X / 0.0252) ** 2;
-  const coin = Math.exp(-(((X - 0.0290) / 0.0085) ** 2 + ((p[1] - 0.0255) / 0.0110) ** 2)) * av, joue = Math.exp(-(((X - 0.044) / 0.016) ** 2 + ((p[1] - 0.056) / 0.014) ** 2)) * av;
-  if (p[1] < li) p[1] += 0.0016 * lisse(li - p[1], 0, 0.0007) * lisse(p[1], 0.0125, 0.0190) * lisse(0.0270 - X, 0, 0.006) * lisse(p[2], 0.080, 0.092);
-  p[1] += (0.0042 + 0.0012 * air.sourire) * coin + 0.0034 * joue; p[2] += 0.0026 * joue;
-  // (26/12, jury 47, les trois juges : « un sourire collé, les joues ne montent pas ») chez qui sourit, toute la joue monte et s'arrondit, la paupière du bas suit
-  { const r = lisse(air.sourire, 0.05, 0.55), g = Math.exp(-(((X - 0.0470) / 0.0200) ** 2 + ((p[1] - 0.0530) / 0.0170) ** 2)) * av, bas = Math.exp(-(((X - 0.0340) / 0.0180) ** 2 + ((p[1] - 0.0875) / 0.0060) ** 2)) * av;
-    const front = Math.exp(-(((X - 0.0150) / 0.0130) ** 2 + ((p[1] - 0.1150) / 0.0110) ** 2)) * av; // (et le sourcil se détend)
-    p[1] += r * (0.0040 * g + 0.0018 * bas + 0.0040 * front); p[2] += 0.0042 * r * g; p[0] += Math.sign(p[0]) * 0.0022 * r * g; }
-}
 function traits(A, globe = false) {
   if (!A.photo) return traitsPhoto(A, globe);
-  const pure = traitsPoses({ ...A, photo: null, poilPhoto: A.photo }, globe), air = humeur(A.photo.forme), vraie = traitsPhoto(A, globe), oe = ouvert(A.portrait), mien = globe ? null : moulage(A.portrait), q = [0, 0, 0];
-  return (p) => { q[0] = p[0]; q[1] = p[1]; q[2] = p[2]; agrandir(q, globe, oe); if (!globe) detendre(q, air); pure(q); vraie(p); for (let k = 0; k < 3; k++) p[k] = q[k] + (p[k] - q[k]) * PART_PHOTO; if (!globe) tailler(p); recentrer(p); mien?.(p); };
+  const pure = traitsPoses({ ...A, photo: null, poilPhoto: A.photo }, globe), oe = ouvert(A.portrait), mien = globe ? null : moulage(A.portrait), q = [0, 0, 0];
+  const mele = (p, f, part) => { for (let k = 0; k < 3; k++) q[k] = p[k]; f(q); for (let k = 0; k < 3; k++) p[k] += (q[k] - p[k]) * part; };
+  // (26/12, passe 59) la tête sculptée d'abord : la photo ne déforme plus rien, elle donne les mesures (yeux, nez, mâchoire, sourcils), la barbe, la peau et la coupe
+  return (p) => { mele(p, (a) => agrandir(a, globe, oe), 0.7); pure(p); if (mien) mele(p, mien, 0.35); mele(p, ramasser, 0.6); };
 }
 /**
  * (26/12, le jury, dix-huit fois : « le même moule pour tous ») La charpente de chacun, posée en dernier, en grands volumes : mâchoire large ou
@@ -290,53 +280,6 @@ function moulage(M) {
     p[1] -= 0.054 * long * Math.min(0.105, Math.max(0, 0.074 - Y)) * lisse(Z, -0.030, 0.030) * gorge;                              // du nez au menton : long ou court
     p[2] += 0.0028 * (ment + 0.5 * long) * c(-0.024, 0.016) * lisse(Z, 0.055, 0.085);
   };
-}
-/**
- * (25/12, le jury : trois regards neufs, nos visages mesurés à côté de ses cinq images) Le milieu du visage : les yeux plus proches (0,465 fois la
- * largeur du visage, le nôtre faisait 0,50), le nez plus court et la bouche plus loin dessous (0,13 fois la hauteur, au lieu de 0,085).
- */
-function recentrer(p) {
-  const X = Math.abs(p[0]), s = p[0] < 0 ? -1 : 1, Y = p[1], av = lisse(p[2], 0.030, 0.062); if (!av) return;
-  p[0] -= s * 0.0023 * av * (1 - lisse(Math.hypot((X - 0.0345) / 0.036, (Y - 0.1010) / 0.034), 0.45, 1)) * lisse(X, 0, 0.010);
-  p[1] += 0.0064 * av * Math.exp(-((X / 0.032) ** 4)) * (Y > 0.0500 ? 1 - lisse(Y, 0.0500, 0.0900) : lisse(Y, 0.0335, 0.0460));
-}
-/** (25/12, le jury) Les plans du visage, posés en dernier : pommette, creux de la joue, angle de la mâchoire, menton en avant, et un cou plus fin qu'elle. */
-function tailler(p) {
-  const s = p[0] < 0 ? -1 : 1, X = Math.abs(p[0]), Y = p[1], Z = p[2], b = (x, y, l, h) => Math.exp(-(((X - x) / l) ** 2) - ((Y - y) / h) ** 2);
-  const av = lisse(Z, 0.004, 0.042), os = b(0.054, 0.0715, 0.016, 0.0120) * av, creux = b(0.050, 0.0390, 0.014, 0.0150) * av, angle = Math.exp(-(((Y - 0.0040) / 0.0130) ** 2)) * lisse(Z, -0.014, 0.010) * (1 - lisse(Z, 0.022, 0.050)) * lisse(X, 0.030, 0.048), bosse = Math.exp(-(((Y - 0.0020) / 0.0240) ** 2)) * (1 - lisse(Z, -0.020, 0.004)) * lisse(Z, -0.090, -0.055) * lisse(X, 0.026, 0.046); // (bosse : jury 23, les trois juges) le cou ne ressort plus derrière l'angle de la mâchoire
-  const menton = lisse(0.004 - Y, 0, 0.014) * lisse(Y, -0.052, -0.030) * lisse(Z, 0.045, 0.075) * (1 - lisse(X, 0.016, 0.034)), ar = 1 - lisse(Z, -0.030, 0.004), cou = lisse(-0.004 + 0.030 * ar - Y, 0, 0.026 + 0.044 * ar) * (1 - lisse(-0.088 - Y, 0, 0.050)) * (1 - lisse(Z, 0.030, 0.056)); // (le cou, affiné jusqu'au col)
-  const large = lisse(0.062 - Y, 0, 0.060) * lisse(Y, -0.064, -0.034) * lisse(Z, -0.030, 0.012), bouche = lisse(Z, 0.055, 0.078) * Math.exp(-((X / 0.036) ** 4) - ((Y - 0.0245) / 0.0135) ** 4); // la mâchoire à 0,83 fois les pommettes, la bouche jusque sous les pupilles
-  // (26/12, le jury) l'angle de la mâchoire à hauteur de bouche : sa ligne remonte en biais du menton à l'oreille, au lieu de tomber droit dans le cou
-  // (26/12, jury 28, les trois juges) le nez : une arête plus large, un bout rond ; la bouche portée par un volume, plus posée sur une joue plate
-  { const nz = Math.exp(-((X / 0.022) ** 4)) * lisse(Z, 0.066, 0.086); p[0] += p[0] * nz * (0.17 * Math.exp(-(((Y - 0.0820) / 0.0170) ** 2)) + 0.17 * Math.exp(-(((Y - 0.0790) / 0.0175) ** 4)) + 0.03 * Math.exp(-(((Y - 0.0580) / 0.0110) ** 2))); p[2] += 0.0020 * Math.exp(-((X / 0.031) ** 4) - ((Y - 0.0250) / 0.0190) ** 2) * lisse(Z, 0.040, 0.066); }
-  // (jury 29) le bout du nez : une boule qui descend sous les ailes, plus une tablette coupée net
-  { const bt = Math.exp(-((X / 0.0100) ** 2) - ((Y - 0.0555) / 0.0095) ** 2) * lisse(Z, 0.084, 0.098); p[1] -= 0.0036 * bt; p[2] += 0.0010 * bt; }
-  // (26/12, jury 47, les trois juges : « un nez long et étroit ») le nez remonte un peu, sa base s'élargit
-  { const nb = Math.exp(-((X / 0.0230) ** 4) - ((Y - 0.0580) / 0.0150) ** 2) * lisse(Z, 0.066, 0.084); p[1] += 0.0022 * nb; p[0] += p[0] * 0.07 * nb; }
-  // (26/12, jury 48 et 49, à côté de ses images) du nez à la lèvre, trop long : la bouche et le menton remontent ensemble, le cou absorbe l'écart
-  { const d = 0.0480 - Y; if (d > 0) p[1] += 0.0034 * lisse(d, 0, 0.0180) * (1 - lisse(d, 0.090, 0.150)) * lisse(Z, -0.030, 0.030); }
-  // (26/12, jury 48, vu de trois quarts : « un profil en S ») la pommette ne fait plus une pointe, la joue se remplit dessous, jusqu'à la bouche
-  { const jp = Math.exp(-(((X - 0.0480) / 0.0230) ** 2) - ((Y - 0.0410) / 0.0230) ** 2) * lisse(Z, 0.014, 0.046), pt = Math.exp(-(((X - 0.0520) / 0.0150) ** 2) - ((Y - 0.0670) / 0.0095) ** 2) * lisse(Z, 0.014, 0.046), bm = Math.exp(-((X / 0.0340) ** 4)) * lisse(0.0400 - Y, 0, 0.018) * lisse(Y, -0.052, -0.030) * lisse(Z, 0.044, 0.070); const so = Math.exp(-(((X - 0.0540) / 0.0130) ** 2) - ((Y - 0.0815) / 0.0080) ** 2) * lisse(Z, 0.014, 0.046); p[2] += 0.0066 * jp - 0.0046 * pt + 0.0018 * so - 0.0016 * bm; p[0] += s * (0.0040 * jp - 0.0028 * pt + 0.0012 * so); }
-  const plein = b(0.050, 0.0270, 0.018, 0.0200) * lisse(Z, -0.010, 0.030); // (26/12, le jury : « des joues creuses ») le bas de la joue se remplit, de la pommette à la mâchoire
-  // (26/12, jury 46, les trois juges) un menton plus large et posé en avant, une lèvre du bas pleine avec son pli dessous
-  { const f = lisse(Z, 0.040, 0.066), mt = Math.exp(-(((Y + 0.0260) / 0.0150) ** 2)) * f, lb = Math.exp(-((X / 0.0230) ** 4) - ((Y - 0.0165) / 0.0062) ** 2) * f, pl = Math.exp(-((X / 0.0200) ** 4) - ((Y - 0.0030) / 0.0055) ** 2) * f; p[0] += s * Math.min(X, 0.024) * 0.105 * mt; p[2] += 0.0012 * mt * (1 - lisse(X, 0.014, 0.030)) + 0.0017 * lb - 0.0013 * pl; p[1] -= 0.0012 * lb; }
-  p[1] += 0.0125 * Math.exp(-(((Y + 0.010) / 0.032) ** 2)) * (1 - lisse(Z, 0.012, 0.062)) * lisse(X, 0.016, 0.046) * lisse(Z, -0.046, 0.002);
-  p[0] += s * (0.0044 * os - 0.0020 * creux + 0.0022 * angle - 0.0130 * bosse) + p[0] * (0.05 * bouche - 0.050 * large + (0.370 * lisse(-0.048 - Y, 0, 0.044) - 0.070) * cou) + s * (0.0008 * plein + 0.0012 * b(0.052, 0.0440, 0.018, 0.0150) * av)
-    // (26/12, vu en terre) le visage est le plus large aux pommettes, plus à la mâchoire : l'arcade de la joue file vers l'oreille, le crâne ne se pince plus au-dessus des tempes
-    - s * 0.0007 * Math.exp(-(((Y - 0.0430 - 0.35 * (0.030 - Z)) / 0.0120) ** 2)) * lisse(X, 0.042, 0.058) * lisse(Z, -0.012, 0.012) * (1 - lisse(Z, 0.044, 0.064)) + s * 0.0038 * Math.exp(-(((Y - 0.0740 - 0.10 * (0.040 - Z)) / 0.0215) ** 2)) * lisse(X, 0.040, 0.058) * lisse(Z, -0.022, 0.006) * (1 - lisse(Z, 0.050, 0.072)) + p[0] * 0.042 * lisse(Y, 0.128, 0.168); p[2] += -0.18 * lisse(0.044 - Y, 0, 0.080) * (1 - lisse(-0.080 - Y, 0, 0.055)) * Math.min(0, Z + 0.004) + 0.0066 * os - 0.0026 * creux + 0.0010 * plein + 0.0042 * menton;
-  // (26/12, jury 30, les trois juges, vu en terre : « la joue et la mâchoire, une paroi lisse ») de trois quarts, trois plans : l'os de la joue file vers l'oreille,
-  // un creux en biais descend de l'oreille au coin de la bouche, et la mâchoire a son arête et son angle
-  { const flanc = lisse(X, 0.030, 0.046) * lisse(Z, -0.026, -0.006) * (1 - lisse(Z, 0.058, 0.080)), g = (d, l) => Math.exp(-((d / l) ** 2));
-    const osJ = g(Y - 0.0700 - 0.10 * (0.045 - Z), 0.0095) * flanc, creuxJ = g(Y - 0.0350 - 0.24 * (0.055 - Z), 0.0120) * flanc * (1 - lisse(Z, 0.046, 0.066));
-    const ligne = Y - (0.0180 - 0.0540 * Math.min(1, Math.max(0, (Z + 0.012) / 0.086)) ** 0.9), arete = g(ligne - 0.0030, 0.0075) * lisse(X, 0.016, 0.034) * lisse(Z, 0.002, 0.034) * (1 - lisse(Z, 0.050, 0.074)), coinM = g(Y - 0.0200, 0.0190) * g(Z - 0.004, 0.0200) * lisse(X, 0.034, 0.050);
-    const tempeP = g(Y - 0.1080, 0.0170) * lisse(X, 0.046, 0.060) * lisse(Z, -0.010, 0.012), basJ = g(Y - 0.0180, 0.0180) * lisse(X, 0.030, 0.046) * lisse(Z, -0.006, 0.014) * (1 - lisse(Z, 0.044, 0.066)); // (26/12, jury 32, vu de face) des tempes pleines, une mâchoire qui descend droit : le contour n'est plus cabossé
-    p[0] += s * (0.0046 * osJ - 0.0030 * creuxJ + 0.0042 * arete - 0.0006 * coinM + 0.0022 * tempeP + 0.0012 * basJ); p[2] += 0.0044 * osJ - 0.0052 * creuxJ; }
-  // (26/12, jury 52, les trois juges : « des visages mous ») les plans, francs : la pommette avance, un creux file dessous vers le coin de la bouche ; un bout de nez plus large, des coins de bouche enfoncés
-  { const f = lisse(X, 0.026, 0.040) * lisse(Z, 0.004, 0.030), q = 0.055 - X, om = Math.exp(-(((Y - 0.0690 + 0.10 * q) / 0.0085) ** 2)) * f, cr = Math.exp(-(((Y - 0.0470 + 0.42 * q) / 0.0095) ** 2)) * f * (1 - lisse(Z, 0.062, 0.078));
-    const bn = Math.exp(-((X / 0.0170) ** 4) - ((Y - 0.0560) / 0.0100) ** 2) * lisse(Z, 0.074, 0.092), co = Math.exp(-(((X - 0.0275) / 0.0050) ** 2) - ((Y - 0.0265) / 0.0050) ** 2) * lisse(Z, 0.050, 0.070);
-    // (26/12, jury 56, les trois juges, vu en terre : « une arête en trait, un nez tordu ») l'arête du nez : un plan droit et large du front à la pointe, sans creux au milieu
-    { const ar = Math.exp(-((X / 0.0130) ** 4) - ((Y - 0.0780) / 0.0180) ** 4) * lisse(Z, 0.070, 0.088); p[2] += 0.0006 * ar * (1 - lisse(X, 0.004, 0.012)); }
-    p[0] += s * (0.0012 * om - 0.0006 * cr) - p[0] * 0.03 * bn; p[2] += 0.0030 * om - 0.0034 * cr - 0.0010 * co; }
 }
 function traitsPhoto(A, globe = false) {
   const f = traitsPoses(A, globe); if (A.photo && globe) return (p) => { agrandir(p, true, ouvert(A.portrait)); f(p); }; if (!A.photo) return f; const juste = justesse(A.photo.forme, traitsPoses(A, false, true)), oeil = fendre(A.portrait);
