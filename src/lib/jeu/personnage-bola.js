@@ -191,10 +191,12 @@ function justesse(forme, f) {
   const jeu = (i) => { const p = base(i); f(p); return p; }, yeuxP = loin(photo(33), photo(263)), yeuxJ = loin(jeu(33), jeu(263)), ecart = {};
   for (const k in JUSTE) { const [a, b, pente, mF, mP] = JUSTE[k]; ecart[k] = [(mP + 1.12 * pente * (loin(photo(a), photo(b)) / yeuxP - mF)) * yeuxJ, loin(jeu(a), jeu(b))]; } // (à peine appuyé : 1,12)
   const large = borner(1.02 * ecart.bouche[0] / ecart.bouche[1], 0.86, 1.24) - 1, monte = borner(ecart.philtre[1] - ecart.philtre[0], -0.005, 0.005), menton = borner(ecart.bas[1] - ecart.bas[0], -0.009, 0.009), fente = borner(jeu(13)[1] - jeu(14)[1] - 0.0009, -0.001, 0.0060);
+  // (26/12, jury 50, les trois juges : « des lèvres énormes ») au-delà d'une lèvre pleine, on n'en garde que le tiers
+  const trop = (a, b, max) => 0.68 * borner(jeu(a)[1] - jeu(b)[1] - max, 0, 0.006), haut = 1.25 * trop(0, 13, 0.0048), bas = trop(14, 17, 0.0086);
   return (p) => { // p : le point de repos ; rend sa correction
     const X = Math.abs(p[0]), Y = p[1], av = lisse(p[2], 0.040, 0.078), b = av * Math.exp(-((X / 0.046) ** 4)), m = b * lisse(0.0455 - Y, 0, 0.0125) * lisse(Y, -0.012, 0.012), c = lisse(0.012 - Y, 0, 0.030) * lisse(p[2], -0.010, 0.045) * lisse(Y, -0.075, -0.030);
     const l = lisse(0.0238 - Y, 0, 0.0006) * lisse(Y, 0.0060, 0.0190) * Math.exp(-((X / 0.0235) ** 4)) * lisse(p[2], 0.070, 0.088);
-    return [large * av * Math.exp(-((X / 0.043) ** 4) - ((Y - 0.0235) / 0.0190) ** 4), monte * m + menton * c + fente * l]; };
+    return [large * av * Math.exp(-((X / 0.043) ** 4) - ((Y - 0.0235) / 0.0190) ** 4), monte * m + menton * c + fente * l + b * (bas * lisse(0.0225 - Y, 0, 0.0110) * lisse(Y, -0.026, 0.004) - haut * lisse(Y - 0.0249, 0, 0.0061) * (1 - lisse(Y, 0.034, 0.047)))]; };
 }
 /** (24/12) L'œil de chacun, mesuré sur sa photo (portrait : largeur, ouverture, pente) : la grille de la photo est trop large pour lui. */
 function fendre(M) {
@@ -306,7 +308,7 @@ function tailler(p) {
   // (26/12, jury 48 et 49, à côté de ses images) du nez à la lèvre, trop long : la bouche et le menton remontent ensemble, le cou absorbe l'écart
   { const d = 0.0480 - Y; if (d > 0) p[1] += 0.0034 * lisse(d, 0, 0.0180) * (1 - lisse(d, 0.090, 0.150)) * lisse(Z, -0.030, 0.030); }
   // (26/12, jury 48, vu de trois quarts : « un profil en S ») la pommette ne fait plus une pointe, la joue se remplit dessous, jusqu'à la bouche
-  { const jp = Math.exp(-(((X - 0.0430) / 0.0180) ** 2) - ((Y - 0.0400) / 0.0170) ** 2) * lisse(Z, 0.014, 0.046), pt = Math.exp(-(((X - 0.0520) / 0.0150) ** 2) - ((Y - 0.0670) / 0.0095) ** 2) * lisse(Z, 0.014, 0.046), bm = Math.exp(-((X / 0.0340) ** 4)) * lisse(0.0400 - Y, 0, 0.018) * lisse(Y, -0.052, -0.030) * lisse(Z, 0.044, 0.070); const so = Math.exp(-(((X - 0.0540) / 0.0130) ** 2) - ((Y - 0.0815) / 0.0080) ** 2) * lisse(Z, 0.014, 0.046); p[2] += 0.0092 * jp - 0.0052 * pt + 0.0018 * so - 0.0016 * bm; p[0] += s * (0.0040 * jp - 0.0028 * pt + 0.0012 * so); }
+  { const jp = Math.exp(-(((X - 0.0480) / 0.0230) ** 2) - ((Y - 0.0410) / 0.0230) ** 2) * lisse(Z, 0.014, 0.046), pt = Math.exp(-(((X - 0.0520) / 0.0150) ** 2) - ((Y - 0.0670) / 0.0095) ** 2) * lisse(Z, 0.014, 0.046), bm = Math.exp(-((X / 0.0340) ** 4)) * lisse(0.0400 - Y, 0, 0.018) * lisse(Y, -0.052, -0.030) * lisse(Z, 0.044, 0.070); const so = Math.exp(-(((X - 0.0540) / 0.0130) ** 2) - ((Y - 0.0815) / 0.0080) ** 2) * lisse(Z, 0.014, 0.046); p[2] += 0.0066 * jp - 0.0046 * pt + 0.0018 * so - 0.0016 * bm; p[0] += s * (0.0040 * jp - 0.0028 * pt + 0.0012 * so); }
   const plein = b(0.050, 0.0270, 0.018, 0.0200) * lisse(Z, -0.010, 0.030); // (26/12, le jury : « des joues creuses ») le bas de la joue se remplit, de la pommette à la mâchoire
   // (26/12, jury 46, les trois juges) un menton plus large et posé en avant, une lèvre du bas pleine avec son pli dessous
   { const f = lisse(Z, 0.040, 0.066), mt = Math.exp(-(((Y + 0.0260) / 0.0150) ** 2)) * f, lb = Math.exp(-((X / 0.0230) ** 4) - ((Y - 0.0165) / 0.0062) ** 2) * f, pl = Math.exp(-((X / 0.0200) ** 4) - ((Y - 0.0030) / 0.0055) ** 2) * f; p[0] += s * Math.min(X, 0.024) * 0.105 * mt; p[2] += 0.0012 * mt * (1 - lisse(X, 0.014, 0.030)) + 0.0017 * lb - 0.0013 * pl; p[1] -= 0.0012 * lb; }
