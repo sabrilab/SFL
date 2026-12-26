@@ -290,7 +290,8 @@ function tailler(p) {
   { const flanc = lisse(X, 0.030, 0.046) * lisse(Z, -0.026, -0.006) * (1 - lisse(Z, 0.058, 0.080)), g = (d, l) => Math.exp(-((d / l) ** 2));
     const osJ = g(Y - 0.0700 - 0.10 * (0.045 - Z), 0.0095) * flanc, creuxJ = g(Y - 0.0350 - 0.24 * (0.055 - Z), 0.0120) * flanc * (1 - lisse(Z, 0.046, 0.066));
     const ligne = Y - (0.0180 - 0.0540 * Math.min(1, Math.max(0, (Z + 0.012) / 0.086)) ** 0.9), arete = g(ligne - 0.0030, 0.0075) * lisse(X, 0.016, 0.034) * lisse(Z, -0.016, 0.022) * (1 - lisse(Z, 0.050, 0.074)), coinM = g(Y - 0.0200, 0.0190) * g(Z - 0.004, 0.0200) * lisse(X, 0.034, 0.050);
-    p[0] += s * (0.0044 * osJ - 0.0062 * creuxJ + 0.0030 * arete - 0.0014 * coinM); p[2] += 0.0026 * osJ - 0.0014 * creuxJ; }
+    const tempeP = g(Y - 0.1080, 0.0170) * lisse(X, 0.046, 0.060) * lisse(Z, -0.010, 0.012), basJ = g(Y - 0.0180, 0.0180) * lisse(X, 0.030, 0.046) * lisse(Z, -0.006, 0.014) * (1 - lisse(Z, 0.044, 0.066)); // (26/12, jury 32, vu de face) des tempes pleines, une mâchoire qui descend droit : le contour n'est plus cabossé
+    p[0] += s * (0.0018 * osJ - 0.0030 * creuxJ + 0.0026 * arete - 0.0010 * coinM + 0.0022 * tempeP + 0.0030 * basJ); p[2] += 0.0026 * osJ - 0.0014 * creuxJ; }
 }
 function traitsPhoto(A, globe = false) {
   const f = traitsPoses(A, globe); if (A.photo && globe) return (p) => { agrandir(p, true); f(p); }; if (!A.photo) return f; const juste = justesse(A.photo.forme, traitsPoses(A, false, true)), oeil = fendre(A.portrait);
