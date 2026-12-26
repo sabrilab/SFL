@@ -213,7 +213,7 @@ float seg( float x, float a, float b, float u, float v ) { return x < a || x >= 
 float zoneB( vec3 q ) { float X = abs( q.x ), haut = seg( X, 0.0, 0.012, 0.0425, 0.0418 ) + seg( X, 0.012, 0.026, 0.0418, 0.0380 ) + seg( X, 0.026, 0.034, 0.0380, 0.0345 ) + seg( X, 0.034, 0.046, 0.0345, 0.0345 ) + seg( X, 0.046, 0.060, 0.0345, 0.0490 ) + seg( X, 0.060, 0.070, 0.0470, 0.105 ) + seg( X, 0.070, 0.080, 0.105, 0.135 ) + step( 0.080, X ) * 0.135;
   { float zq = clamp( ( 0.076 - q.z ) / 0.040, 0.0, 1.0 ); haut = mix( haut, 0.0315 + 0.046 * zq * zq * zq, smoothstep( 0.040, 0.050, X ) ) + uJoue * smoothstep( 0.028, 0.044, X ) * ( 1.0 - zq ); } // sur le côté, une seule courbe du coin de la bouche à la patte
   float bas = q.z < 0.02 ? mix( 0.02, -0.012, clamp( ( q.z + 0.02 ) / 0.04, 0.0, 1.0 ) ) : mix( -0.012, -0.030, clamp( ( q.z - 0.02 ) / 0.04, 0.0, 1.0 ) );
-  float k = smoothstep( -0.0010, 0.0028 + 0.0200 * smoothstep( 0.028, 0.045, X ), haut - q.y ) * smoothstep( -0.002, 0.010, q.y - bas ) * smoothstep( 0.010, 0.022, q.z ), w = ( q.y - 0.0232 ) / ( q.y > 0.0232 ? 0.0082 : 0.0096 ), u = q.x / 0.0246;
+  float k = smoothstep( -0.0010 - 0.0050 * smoothstep( 0.028, 0.045, X ), 0.0036 + 0.0300 * smoothstep( 0.028, 0.045, X ), haut - q.y + 0.0050 * ( grain( q * vec3( 1900.0, 700.0, 1900.0 ) ) - 0.5 ) ) * smoothstep( -0.002, 0.010, q.y - bas ) * smoothstep( 0.010, 0.022, q.z ), w = ( q.y - 0.0232 ) / ( q.y > 0.0232 ? 0.0082 : 0.0096 ), u = q.x / 0.0246;
   k *= smoothstep( 0.90, 1.20, u * u + w * w ); float e = 0.017 + 0.015 * smoothstep( -0.012, 0.055, q.y ); k *= smoothstep( e - 0.002, e + 0.012, q.z ); { vec2 f = vec2( ( X - 0.0165 ) / 0.0090, ( q.y - 0.0078 ) / 0.0046 ); k *= ( 0.95 + 0.05 * smoothstep( 0.10, 1.30, dot( f, f ) ) ) * ( 1.0 - 0.25 * smoothstep( 0.028, 0.031, q.y ) * step( X, 0.030 ) ); }
   return k * clamp( smoothstep( 0.0, 0.002, 0.0425 - q.y ) + step( 0.03, X ), 0.0, 1.0 ); }`;
 // (23/12, passe 4) la peau peinte comme sur ses images : pommettes chaudes, creux sous la pommette, pli du sourire, orbites, tempes, cou.
@@ -422,7 +422,7 @@ function matiere(genre, code, U, { rugueux, tete = false, base = false, double =
     }
     if (genre === 'yeux') s.fragmentShader = s.fragmentShader.replace('#include <opaque_fragment>', '{ vec3 pl = vec3( 0.30, 0.59, 0.11 ); outgoingLight = mix( outgoingLight, diffuseColor.rgb * dot( outgoingLight, pl ) / max( dot( diffuseColor.rgb, pl ), 0.001 ), 0.85 ); float loin = smoothstep( 2.0, 5.0, vViewPosition.z ); outgoingLight = mix( outgoingLight, clamp( outgoingLight, diffuseColor.rgb * 0.85, diffuseColor.rgb * 1.25 ), 0.9 * loin ) * mix( vec3( 1.0 ), vec3( 0.60, 0.40, 0.25 ), loin * smoothstep( 0.40, 0.20, dot( diffuseColor.rgb, pl ) ) ); if ( vOeil < 0.5 ) outgoingLight = mix( outgoingLight, min( outgoingLight, diffuseColor.rgb * 1.2 ), smoothstep( 1.3, 2.7, vViewPosition.z ) ); } // (en match, les projecteurs délavaient l\'iris, et l\'image du stade le bleuissait)\n#include <opaque_fragment>');
   };
-  m.customProgramCacheKey = () => `bola-sculpte-v386:${genre}:${tete}:${base}:${visage ? 'v' : ''}${U.uVisage ? 'p' : ''}|${cle}`; return m;
+  m.customProgramCacheKey = () => `bola-sculpte-v387:${genre}:${tete}:${base}:${visage ? 'v' : ''}${U.uVisage ? 'p' : ''}|${cle}`; return m;
 }
 
 /** La distance au bord de l'encolure (m), positive sous le tissu : la même que dans les nuanceurs (LOGO, encolure). */
