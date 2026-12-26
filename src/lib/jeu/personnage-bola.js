@@ -177,7 +177,7 @@ function humeur(forme) {
  */
 export function airDePres(forme) {
   const h = humeur(forme), k = (h.sourire + 1) * 1.5, dents = Math.max(0, k - 2), sur = Math.max(0, 1 - k), rit = lisse(dents, 0.15, 0.45), m = (a, b, t) => a + (b - a) * t;
-  return { v: [0.060 * rit, m(m(0.32, 0.54, Math.min(1, k / 2)), 0.32, sur) + 0.27 * rit, 0.05 + 0.38 * rit, m(0.14, -0.30, sur) + 0.08 * h.front, 0.18 + 0.22 * h.arc, 0.17 + 0.03 * sur, m(0.24, 0.72, rit) + 0.06 * h.oeil, 0, 0], travers: [0, (0.01 + 0.05 * sur) * Math.sign(h.arc) + 0.02 * h.arc] /* (26/12, le jury : « bouche de travers ») la bouche droite, un sourcil à peine */ };
+  return { v: [0.060 * rit, m(m(0.46, 0.62, Math.min(1, k / 2)), 0.42, sur) + 0.27 * rit, 0.05 + 0.38 * rit, m(-0.12, -0.30, sur) + 0.08 * h.front, 0.18 + 0.22 * h.arc, 0.17 + 0.03 * sur, m(0.24, 0.72, rit) + 0.06 * h.oeil, 0, 0], travers: [0, (0.01 + 0.05 * sur) * Math.sign(h.arc) + 0.02 * h.arc] /* (26/12, le jury : « bouche de travers ») la bouche droite, un sourcil à peine */ };
 }
 /**
  * (24/12, « les traits sont pas reconnus ») La justesse : une fois tous les traits posés, la bouche et le menton sont ramenés aux proportions
@@ -305,7 +305,7 @@ function plans(p) {
   p[1] += 0.0046 * nez * bas; p[2] -= 0.0022 * nez * c(0.058, 0.016);
   p[0] += s * Math.min(X, 0.020) * nez * (0.10 * c(0.052, 0.013) + 0.08 * c(0.074, 0.016));
   p[1] += 0.0010 * Math.exp(-(((X - 0.0338) / 0.0165) ** 4)) * lisse(Y, 0.0990, 0.1040) * (1 - lisse(Y, 0.1060, 0.1160)) * lisse(Z, 0.050, 0.066); // la paupière du haut découvre l'iris
-  p[1] += 0.0016 * Math.exp(-(((X - 0.0285) / 0.0085) ** 2)) * c(0.0238, 0.0085) * lisse(Z, 0.050, 0.070); // le coin des lèvres remonte à peine : un air sûr de lui, pas inquiet
+  p[1] += 0.0026 * Math.exp(-(((X - 0.0285) / 0.0085) ** 2)) * c(0.0238, 0.0085) * lisse(Z, 0.050, 0.070); // le coin des lèvres remonte à peine : un air sûr de lui, pas inquiet
   { const o = c(0.0705, 0.0125) * lisse(X, 0.030, 0.048) * f; p[0] += s * 0.0030 * o; p[2] += 0.0036 * o * (1 - lisse(X, 0.060, 0.072)); }
   { const o = c(0.0360, 0.0150) * lisse(X, 0.036, 0.052) * f * (1 - lisse(X, 0.066, 0.076)); p[0] -= s * 0.0030 * o; p[2] -= 0.0026 * o; }
   { const o = c(-0.0040, 0.0120) * lisse(X, 0.040, 0.056) * lisse(Z, -0.030, 0.0) * (1 - lisse(Z, 0.034, 0.066)); p[0] += s * 0.0052 * o; }
