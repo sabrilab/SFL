@@ -41,7 +41,7 @@ const FICHES = {
  * poignet, doigts, paume, coude ; x : vers l'autre côté.
  */
 const CROISES = [
-  { M: [0.080, -0.204, 0.192], d: [0.74, 0.54, -0.40], N: [-0.36, -0.10, -0.93], coude: [-0.46, -0.88, 0.08] },
+  { M: [0.098, -0.214, 0.168], d: [0.86, 0.22, -0.46], N: [-0.46, 0.05, -0.88], coude: [-0.46, -0.88, 0.08] },
   { M: [0.045, -0.200, 0.120], d: [0.66, 0.70, -0.28], N: [0.40, -0.05, -0.91], coude: [-0.54, -0.82, 0.16] },
 ];
 const M = new THREE.Vector3(), O = new THREE.Vector3(), E = new THREE.Vector3(), d = new THREE.Vector3(), N = new THREE.Vector3(), qM = new THREE.Quaternion();
