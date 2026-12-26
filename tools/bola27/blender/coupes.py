@@ -240,8 +240,8 @@ def frise(t, n=0, graine=21):
     return grappe('frise', t, f, graine, 190, .0104, lambda J: .0016 + .0148 * float(lisse(J[1], .128, .182)), .0078, (.030, .058), (.0050, .0098), 17., lambda z: .108 + .004 * lisse(-z, .02, .06) + .034 * lisse(z, -.045, -.015), lambda J: .1155 + .0145 * float(lisse(J[2], -.062, -.030)) + .022 * float(lisse(J[2], .030, .070)), .74, .16)
 def afro(t, n=0, graine=8):
     """Une boule ronde et pleine, faite de petites boucles serrées."""
-    f = lambda x, y, z: .0300 * lisse(y - ligne(x, z), 0, .024) * lisse(y, .070, .150)
-    return grappe('afro', t, f, graine, 190, .0102, lambda J: .0070 + .0230 * float(lisse(J[1] - ligne(J[0], J[2]), .004, .040)) * float(lisse(J[1], .070, .140)), .0070, (.030, .042), (.0070, .0092), 14., lambda z: .092 - .012 * lisse(-z, .02, .06), lambda J: .074 + .068 * float(lisse(J[2], .030, .070)), .76)
+    f = lambda x, y, z: .0300 * lisse(y - ligne(x, z), 0, .024) * lisse(y, .086, .146)
+    return grappe('afro', t, f, graine, 236, .0092, lambda J: .0070 + .0230 * float(lisse(J[1] - ligne(J[0], J[2]), .004, .040)) * float(lisse(J[1], .070, .140)), .0070, (.028, .042), (.0066, .0096), 14., lambda z: .100 - .004 * lisse(-z, .02, .06), lambda J: .094 + .048 * float(lisse(J[2], .030, .070)), .76)
 def long_(t, n=7000, graine=11, nom='long', fond=-.034):
     """Longs, la raie au milieu : une seule masse qui dégage le front, passe derrière les oreilles et tombe sur la nuque, les pointes inégales."""
     def f(x, y, z):
