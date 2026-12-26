@@ -27,11 +27,11 @@ const FICHES = {
   },
   mainsHanches: {
     tronc: [[0, 0.004, 0, 1, 3, 0, 1]], tete: [[0, -3, 0, 1, 0]], a: [[0, 46, -16, 84, 20, 0]], b: [[0, 46, -16, 84, 20, 0]],
-    mainA: { ou: 'hanche', k: [[0, 1]] }, mainB: { ou: 'hanche', k: [[0, 1]] }, doigts: [[0, -0.2, -0.2, 0, 0]],
+    mainA: { ou: 'hanche', k: [[0, 1]] }, mainB: { ou: 'hanche', k: [[0, 1]] }, doigts: [[0, -0.6, -0.6, 0, 0]],
   },
   uneMain: { // une main sur la hanche, l'autre bras le long du corps
     tronc: [[0, 0.004, 0, 1, 5, 0, 1]], tete: [[0, -2, 3, 2, 0]], a: [[0, 46, -16, 84, 20, 0]], b: [[0, 9, 4, 20, 6, 0]],
-    mainA: { ou: 'hanche', k: [[0, 1]] }, doigts: [[0, -0.2, 0.1, 0, 0]],
+    mainA: { ou: 'hanche', k: [[0, 1]] }, doigts: [[0, -0.6, 0.1, 0, 0]],
   },
 };
 
