@@ -238,7 +238,7 @@ function traits(A, globe = false) {
   const pure = traitsPoses({ ...A, photo: null, poilPhoto: A.photo }, globe), oe = Math.min(1.16, ouvert(A.portrait)), mien = globe ? null : moulage(A.portrait), q = [0, 0, 0];
   const mele = (p, f, part) => { for (let k = 0; k < 3; k++) q[k] = p[k]; f(q); for (let k = 0; k < 3; k++) p[k] += (q[k] - p[k]) * part; };
   // (26/12, passe 59) la tête sculptée d'abord : la photo ne déforme plus rien, elle donne les mesures (yeux, nez, mâchoire, sourcils), la barbe, la peau et la coupe
-  return (p) => { mele(p, (a) => agrandir(a, globe, oe), 0.7); pure(p); if (mien) { mele(p, mien, 0.35); mien.gros(p, 1); } mele(p, ramasser, 0.6); rapprocher(p, globe); if (!globe) { plans(p, EPAIS[A.barbe] && !A.photo.autreBarbe ? 1 : 0); fut(p); voute(p); } };
+  return (p) => { mele(p, (a) => agrandir(a, globe, oe), 0.7); pure(p); if (mien) { mele(p, mien, 0.35); mien.gros(p, 1); } mele(p, ramasser, 0.6); rapprocher(p, globe); if (!globe) { plans(p, EPAIS[A.barbe] && !A.photo.autreBarbe ? 1 : 0); fut(p); voute(p); if (mien) mien.type(p); } };
 }
 /** (26/12, jury 69 : « un crâne pointu et anguleux de face ») La voûte du crâne : les côtés montent droits puis tournent en rond, le sommet bombe. Les cheveux suivent. */
 function voute(p) {
@@ -272,6 +272,15 @@ function moulage(M) {
   // (26/12, jury 56, les trois juges, vu en terre sans cheveux : « même nez, mêmes yeux, même arcade ») le profil du nez (busqué, droit ou retroussé), l'os de la joue, la hauteur du sourcil : trois écarts qui se lisent de trois quarts
   const prof = Math.tanh(0.8 * z.pontL + 0.5 * z.nezY - 0.6 * z.nezL), pom = Math.tanh(0.9 * (z.lNez - z.lBouche)), sour = Math.tanh(0.8 * z.front - 0.4 * z.lNez);
   // (26/12, jury 62 : « le même homme 42 fois ») les grands volumes seuls : largeur du bas, longueur, joues, crâne. Ils se poussent sans caricature, pas les traits fins
+  // (26/12, jury 75, les trois juges : « le même crâne, le même nez ») le type de tête, posé en DERNIER, sur la tête finie :
+  // avant, `ramasser` et `plans` ramenaient tout le monde vers la même forme. Carrée ou fine (tM), courte ou longue (tL), pleine ou creusée (tJ)
+  const type = (p) => {
+    const Y = p[1], X = Math.abs(p[0]), Z = p[2], s = p[0] < 0 ? -1 : 1, f = lisse(Z, -0.030, 0.020), b = lisse(0.070 - Y, 0, 0.045) * lisse(Y, -0.085, -0.045);
+    const coin = Math.exp(-(((Y - 0.004) / 0.022) ** 2)) * lisse(X, 0.022, 0.046), pt = Math.exp(-(((Y + 0.030) / 0.018) ** 2)) * lisse(Z, 0.030, 0.062);
+    p[0] += s * f * (tM > 0 ? 0.0010 * tM * coin : 0.075 * tM * b * X) + s * Math.min(X, 0.022) * (tM > 0 ? 0.10 : 0.16) * tM * pt;
+    p[0] += s * f * (tJ > 0 ? 0.0004 : 0.0036) * tJ * Math.exp(-(((Y - 0.036) / 0.018) ** 2)) * lisse(X, 0.024, 0.044);
+    p[1] -= (tL > 0 ? 0.075 : 0.020) * tL * Math.min(0.100, Math.max(0, 0.074 - Y)) * f * lisse(Y, -0.085, -0.045);
+  };
   const gros = (p, part) => {
     { const Y = p[1], Z = p[2], X = Math.abs(p[0]), f = part * lisse(Z, -0.030, 0.020), J = tJ > 0 ? 0.012 * tJ : 0.050 * tJ, bas = lisse(0.066 - Y, 0, 0.050) * lisse(Y, -0.085, -0.040), jou = Math.exp(-(((Y - 0.034) / 0.026) ** 2)) * lisse(X, 0.026, 0.050);
       p[0] *= 1 + f * (bas * (tM > 0 ? 0.022 : 0.085) * tM + J * jou); // (les écarts se creusent en s'affinant : élargi, le bas du visage gonflait)
@@ -308,7 +317,7 @@ function moulage(M) {
     p[1] += 0.0042 * (z.nezY > 0 ? z.nezY : 0.35 * z.nezY) * nez * c(0.052, 0.013);
     p[1] -= 0.054 * long * Math.min(0.105, Math.max(0, 0.074 - Y)) * lisse(Z, -0.030, 0.030) * gorge;                              // du nez au menton : long ou court
     p[2] += 0.0028 * (ment + 0.5 * long) * c(-0.024, 0.016) * lisse(Z, 0.055, 0.085);
-  }, { gros });
+  }, { gros, type });
 }
 /**
  * (26/12, jury 59, les trois juges : « un nez trop long, trop étroit », « les joues, une paroi lisse ») Les plans du visage, les mêmes pour tous, une
