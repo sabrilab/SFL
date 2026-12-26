@@ -68,6 +68,12 @@ export function creerPoseRepos(perso, miroir = false, attitude = null) {
   const os = noms.map((n) => perso.os[n]).filter(Boolean), avant = os.map((b) => b.quaternion.clone());
   const q = new THREE.Quaternion(), w = new THREE.Quaternion(), r = new THREE.Quaternion(), a = new THREE.Vector3();
   let posee = false;
+  /** (26/12, le jury, trois fois : « le regard de côté ») Quoi que fasse le buste, le visage revient presque en face, et droit. */
+  const redresser = () => {
+    const b = perso.os.head; if (!b) return; perso.racine.updateMatrixWorld(true); b.getWorldQuaternion(w); q.copy(r).invert().multiply(w);
+    const lacet = Math.atan2(a.set(0, 0, 1).applyQuaternion(q).x, a.z), penche = Math.atan2(a.set(0, 1, 0).applyQuaternion(q).x, a.y);
+    for (const [v, deg] of [[Y, -0.85 * lacet], [Z, 0.6 * penche]]) { b.parent.getWorldQuaternion(w).invert(); b.quaternion.premultiply(q.setFromAxisAngle(a.set(...v).applyQuaternion(r).applyQuaternion(w), deg)); }
+  };
   const touche = (i) => !!FICHES[attitude]?.[(i === 1) !== miroir ? 'mainB' : 'mainA'];
   return {
     retirer() { if (posee) os.forEach((b, i) => b.quaternion.copy(avant[i])); posee = false; },
@@ -81,7 +87,7 @@ export function creerPoseRepos(perso, miroir = false, attitude = null) {
         q.setFromAxisAngle(a.set(...axe).applyQuaternion(r).applyQuaternion(w), THREE.MathUtils.degToRad(deg));
         b.quaternion.premultiply(q);
       }
-      if (!G) { CONTACT.forEach((C) => { C.de.value.w = 0; }); return; }
+      if (!G) { CONTACT.forEach((C) => { C.de.value.w = 0; }); redresser(); return; }
       perso.racine.updateMatrixWorld(true);
       const S = G.maj({ humeur: { nom: attitude, age: 3, t0: 1, c: miroir ? -1 : 1, autre: null }, vx: 0, vz: 0, phase: 0, saut: false }, 1, { tete: { lacet: 0, tangage: 0 }, libre: 1, pieds: null });
       for (const [n, deg] of croises ? [['leftshoulder', -20], ['rightshoulder', 20]] : []) { // les épaules tombent : bras pliés, la manche montait en ballon
@@ -94,6 +100,7 @@ export function creerPoseRepos(perso, miroir = false, attitude = null) {
         const c = i ? 'right' : 'left', x = perso.os[`${c}handmiddle1`], y = perso.os[`${c}handmiddle3`], C = CONTACT[i]; if (!x || !y) return;
         x.getWorldPosition(M); y.getWorldPosition(E); C.de.value.set(M.x, M.y, M.z, croises || touche(i) ? 1 : 0); C.a.value.set(E.x, E.y, E.z, 0);
       });
+      redresser();
     },
   };
 }
