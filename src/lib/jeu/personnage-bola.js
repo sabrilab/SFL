@@ -334,10 +334,10 @@ function plans(p, barbe = 0) {
   p[0] += s * Math.min(X, 0.020) * nez * (0.10 * c(0.052, 0.013) + 0.08 * c(0.074, 0.016));
   { // (26/12, jury 79, les trois juges : « un nez pincé ») le bout en boule, les ailes rondes, et l'arête qui s'y fond
     const f = lisse(Z, 0.070, 0.086), boule = Math.exp(-((X / 0.0125) ** 2) - ((Y - 0.0570) / 0.0095) ** 2) * f, aile = Math.exp(-(((X - 0.0145) / 0.0060) ** 2) - ((Y - 0.0530) / 0.0080) ** 2) * f;
-    p[0] += s * (0.0020 * boule * Math.min(1, X / 0.006) + 0.0018 * aile); p[2] -= 0.0020 * boule; p[1] += 0.0010 * boule;
+    p[0] += s * (0.0004 * boule * Math.min(1, X / 0.006) + 0.0014 * aile); p[2] -= 0.0014 * boule; p[1] += 0.0010 * boule;
     // (jury 89, les trois juges : « un bout carré ») vu de face, le dessous du nez dessine un arc : le milieu descend, les ailes remontent
     const o = f * lisse(Y, 0.0400, 0.0460) * (1 - lisse(Y, 0.0540, 0.0680)); p[1] += o * (0.0026 * lisse(X, 0.006, 0.0165)); }
-  p[1] += 0.0022 * Math.exp(-(((X - 0.0338) / 0.0165) ** 4)) * lisse(Y, 0.0990, 0.1040) * (1 - lisse(Y, 0.1060, 0.1160)) * lisse(Z, 0.050, 0.066); // la paupière du haut découvre l'iris
+  p[1] += 0.0016 * Math.exp(-(((X - 0.0338) / 0.0165) ** 4)) * lisse(Y, 0.0990, 0.1040) * (1 - lisse(Y, 0.1060, 0.1160)) * lisse(Z, 0.050, 0.066); // la paupière du haut découvre l'iris
   p[1] += 0.0026 * Math.exp(-(((X - 0.0285) / 0.0085) ** 2)) * c(0.0238, 0.0085) * lisse(Z, 0.050, 0.070); // le coin des lèvres remonte à peine : un air sûr de lui, pas inquiet
   { // (26/12, jury 72, les trois juges : « une bouche posée », « une bande de dents ») la lèvre du haut, pleine et bombée comme sur ses images : elle se perdait en un trait
     const o = Math.exp(-((X / 0.0235) ** 4)) * lisse(Z, 0.066, 0.084) * lisse(Y, 0.0245, 0.0300) * (1 - lisse(Y, 0.0325, 0.0440)); p[1] += 0.0030 * o; p[2] += 0.0016 * Math.exp(-((X / 0.0225) ** 4)) * lisse(Z, 0.066, 0.084) * lisse(Y, 0.0225, 0.0250) * (1 - lisse(Y, 0.0275, 0.0370)); }
@@ -353,7 +353,7 @@ function plans(p, barbe = 0) {
   { // (26/12, jury 85 : « un nez vu par en dessous ») l’arrière des ailes remonte, la pointe reste : de face, les narines se devinent
     const g = Math.exp(-((X / 0.021) ** 4)) * lisse(Y, 0.036, 0.043) * (1 - lisse(Y, 0.060, 0.080)); p[1] += g * (0.0036 - 0.0042 * lisse(Z, 0.078, 0.102)); }
   { // (26/12, jury 88, les trois juges : « une arête qui se perd », « une joue plate jusqu'à l'oreille ») l'arête du nez : un plan étroit devant, deux côtés qui tournent ; l'os de la joue sort, et le plan casse dessous
-    const o = lisse(Z, 0.062, 0.080) * lisse(Y, 0.058, 0.070) * (1 - lisse(Y, 0.092, 0.106)); p[2] += 0.0014 * o * Math.exp(-((X / 0.0075) ** 4)); p[2] -= 0.0022 * o * Math.exp(-(((X - 0.0150) / 0.0050) ** 2));
+    const o = lisse(Z, 0.062, 0.080) * lisse(Y, 0.058, 0.070) * (1 - lisse(Y, 0.092, 0.106)); p[2] += 0.0022 * o * Math.exp(-((X / 0.0075) ** 4)); p[2] -= 0.0024 * o * Math.exp(-(((X - 0.0150) / 0.0050) ** 2));
     const q = Math.exp(-(((Y - 0.0660 - 0.22 * (X - 0.046)) / 0.0085) ** 2)) * lisse(X, 0.032, 0.046) * (1 - lisse(X, 0.062, 0.074)) * lisse(Z, 0.0, 0.026); p[2] += 0.0026 * q; p[0] += s * 0.0018 * q; }
   { const o = c(0.0705, 0.0125) * lisse(X, 0.030, 0.048) * f; p[0] += s * 0.0030 * o; p[2] += 0.0058 * o * (1 - lisse(X, 0.060, 0.072)); }
   { const o = c(0.0340, 0.0165) * lisse(X, 0.032, 0.050) * f * (1 - lisse(X, 0.066, 0.076)); p[0] -= s * 0.0004 * o; p[2] -= 0.0034 * o; }
@@ -370,10 +370,12 @@ function plans(p, barbe = 0) {
   { const o = c(-0.0040, 0.0120) * lisse(X, 0.040, 0.056) * lisse(Z, -0.030, 0.0) * (1 - lisse(Z, 0.034, 0.066)); p[0] += s * 0.0014 * o; }
   { // (26/12, passe 91, vu nu à côté de ses images) la lèvre du bas n'était que peinte : elle prend du corps, un creux la sépare du menton, et celle du haut s'ourle ; les coins s'enfoncent dans la joue
     const o = lisse(Z, 0.046, 0.070), l = Math.exp(-((X / 0.0185) ** 4));
-    p[2] += o * (0.0036 * Math.exp(-((X / 0.0240) ** 4)) * c(0.0178 + 0.0046 * Math.min(1, X / 0.0250) ** 2, 0.0048 - 0.0016 * Math.min(1, X / 0.0250) ** 2) - 0.0034 * Math.exp(-((X / 0.0170) ** 2)) * c(0.0065, 0.0050) + 0.0014 * l * c(0.0302, 0.0030) - 0.0018 * Math.exp(-(((X - 0.0300) / 0.0050) ** 2)) * c(0.0245, 0.0070)); }
+    p[1] += 0.0030 * o * Math.exp(-((X / 0.0270) ** 4)) * c(0.0125, 0.0058); // (jury 97, les trois juges : « des lèvres épaisses ») le dessous de la lèvre du bas remonte
+    p[1] += 0.0018 * Math.exp(-((X / 0.0070) ** 2)) * c(0.0455, 0.0060) * lisse(Z, 0.070, 0.086); // la cloison du nez ne pend plus sous les ailes
+    p[2] += o * (0.0036 * Math.exp(-((X / 0.0240) ** 4)) * c(0.0188 + 0.0038 * Math.min(1, X / 0.0250) ** 2, 0.0040 - 0.0012 * Math.min(1, X / 0.0250) ** 2) - 0.0034 * Math.exp(-((X / 0.0170) ** 2)) * c(0.0090, 0.0050) + 0.0014 * l * c(0.0302, 0.0030) - 0.0018 * Math.exp(-(((X - 0.0300) / 0.0050) ** 2)) * c(0.0245, 0.0070)); }
   // (26/12, jury 92, les trois juges : « le nez est un bloc ») le bout rond se détache des ailes par un sillon, et passe un peu devant elles
   { const o = lisse(Z, 0.066, 0.080) * c(0.0535, 0.0075); { const t = Math.exp(-((X / 0.0135) ** 4)) * lisse(Z, 0.078, 0.098) * lisse(Y, 0.040, 0.050) * (1 - lisse(Y, 0.060, 0.086)); p[2] -= 0.0040 * t; p[1] += 0.0018 * t; } // (jury 93 : « un bout lourd et tombant ») vu de trois quarts, le nez avance moins et sa pointe se relève
-    p[2] += o * (0.0012 * Math.exp(-((X / 0.0070) ** 4)) - 0.0024 * Math.exp(-(((X - 0.0112) / 0.0034) ** 2)) + 0.0006 * Math.exp(-(((X - 0.0170) / 0.0030) ** 2))); }
+    p[2] += o * (0.0012 * Math.exp(-((X / 0.0070) ** 4)) - 0.0015 * Math.exp(-(((X - 0.0112) / 0.0034) ** 2)) + 0.0006 * Math.exp(-(((X - 0.0170) / 0.0030) ** 2))); }
   { // (jury 90 : « la joue du fond se creuse en angle ») sous l'os, la joue descend en rond jusqu'à la mâchoire
     const g = lisse(Z, -0.010, 0.026) * lisse(X, 0.034, 0.050); p[0] += s * g * (0.0036 * c(0.0420, 0.0150) - 0.0014 * c(0.0700, 0.0080)); p[2] += 0.0026 * g * c(0.0420, 0.0150) * (1 - lisse(X, 0.062, 0.074)); }
 }
