@@ -231,7 +231,7 @@ function detendre(p, air) {
   if (p[1] < li) p[1] += 0.0016 * lisse(li - p[1], 0, 0.0007) * lisse(p[1], 0.0125, 0.0190) * lisse(0.0270 - X, 0, 0.006) * lisse(p[2], 0.080, 0.092);
   p[1] += (0.0042 + 0.0012 * air.sourire) * coin + 0.0034 * joue; p[2] += 0.0026 * joue;
   // (26/12, jury 47, les trois juges : « un sourire collé, les joues ne montent pas ») chez qui sourit, toute la joue monte et s'arrondit, la paupière du bas suit
-  { const r = lisse(air.sourire, 0.05, 0.55), g = Math.exp(-(((X - 0.0470) / 0.0200) ** 2 + ((p[1] - 0.0600) / 0.0170) ** 2)) * av, bas = Math.exp(-(((X - 0.0340) / 0.0180) ** 2 + ((p[1] - 0.0875) / 0.0060) ** 2)) * av;
+  { const r = lisse(air.sourire, 0.05, 0.55), g = Math.exp(-(((X - 0.0470) / 0.0200) ** 2 + ((p[1] - 0.0530) / 0.0170) ** 2)) * av, bas = Math.exp(-(((X - 0.0340) / 0.0180) ** 2 + ((p[1] - 0.0875) / 0.0060) ** 2)) * av;
     const front = Math.exp(-(((X - 0.0150) / 0.0130) ** 2 + ((p[1] - 0.1150) / 0.0110) ** 2)) * av; // (et le sourcil se détend)
     p[1] += r * (0.0040 * g + 0.0018 * bas + 0.0040 * front); p[2] += 0.0042 * r * g; p[0] += Math.sign(p[0]) * 0.0022 * r * g; }
 }
@@ -303,6 +303,8 @@ function tailler(p) {
   { const bt = Math.exp(-((X / 0.0100) ** 2) - ((Y - 0.0555) / 0.0095) ** 2) * lisse(Z, 0.084, 0.098); p[1] -= 0.0036 * bt; p[2] += 0.0010 * bt; }
   // (26/12, jury 47, les trois juges : « un nez long et étroit ») le nez remonte un peu, sa base s'élargit
   { const nb = Math.exp(-((X / 0.0230) ** 4) - ((Y - 0.0580) / 0.0150) ** 2) * lisse(Z, 0.066, 0.084); p[1] += 0.0022 * nb; p[0] += p[0] * 0.07 * nb; }
+  // (26/12, jury 48, vu de trois quarts : « un profil en S ») la pommette ne fait plus une pointe, la joue se remplit dessous, jusqu'à la bouche
+  { const jp = Math.exp(-(((X - 0.0430) / 0.0180) ** 2) - ((Y - 0.0400) / 0.0170) ** 2) * lisse(Z, 0.014, 0.046), pt = Math.exp(-(((X - 0.0520) / 0.0150) ** 2) - ((Y - 0.0670) / 0.0095) ** 2) * lisse(Z, 0.014, 0.046), bm = Math.exp(-((X / 0.0340) ** 4)) * lisse(0.0400 - Y, 0, 0.018) * lisse(Y, -0.052, -0.030) * lisse(Z, 0.044, 0.070); const so = Math.exp(-(((X - 0.0540) / 0.0130) ** 2) - ((Y - 0.0815) / 0.0080) ** 2) * lisse(Z, 0.014, 0.046); p[2] += 0.0092 * jp - 0.0052 * pt + 0.0018 * so - 0.0016 * bm; p[0] += s * (0.0040 * jp - 0.0028 * pt + 0.0012 * so); }
   const plein = b(0.050, 0.0270, 0.018, 0.0200) * lisse(Z, -0.010, 0.030); // (26/12, le jury : « des joues creuses ») le bas de la joue se remplit, de la pommette à la mâchoire
   // (26/12, jury 46, les trois juges) un menton plus large et posé en avant, une lèvre du bas pleine avec son pli dessous
   { const f = lisse(Z, 0.040, 0.066), mt = Math.exp(-(((Y + 0.0260) / 0.0150) ** 2)) * f, lb = Math.exp(-((X / 0.0230) ** 4) - ((Y - 0.0165) / 0.0062) ** 2) * f, pl = Math.exp(-((X / 0.0200) ** 4) - ((Y - 0.0030) / 0.0055) ** 2) * f; p[0] += s * Math.min(X, 0.024) * 0.105 * mt; p[2] += 0.0012 * mt * (1 - lisse(X, 0.014, 0.030)) + 0.0017 * lb - 0.0013 * pl; p[1] -= 0.0012 * lb; }
