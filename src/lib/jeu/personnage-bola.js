@@ -557,7 +557,7 @@ function angler(p) {
  * (26/12, mesuré de face contre ses images) À la hauteur de la bouche, ses visages gardent 0,9 de leur largeur aux yeux, les nôtres 0,75 : une tête en
  * poire renversée, « mannequin ». Les mâchoires étroites s'ouvrent vers cette mesure, les larges ne bougent pas ; la bouche et le menton non plus.
  */
-const CARREE = 0.895, PART_CARREE = 0.72;
+const CARREE = 0.865, PART_CARREE = 0.68; // (jury 104 : 0,895 faisait un bloc ; la mâchoire se resserre plus tôt vers le menton)
 function ouvrirMachoire(g, t) {
   const y0 = -0.035, dy = 0.005, n = 29, L = new Float32Array(n), P = g.attributes.position, p = [0, 0, 0];
   for (let i = 0; i < P.count; i++) {
@@ -566,7 +566,7 @@ function ouvrirMachoire(g, t) {
     const k = Math.round((p[1] - y0) / dy); if (k >= 0 && k < n && p[2] > 0.004) L[k] = Math.max(L[k], Math.abs(p[0]));
   }
   const yeux = L[Math.round((0.090 - y0) / dy)];
-  let S = L.map((l, k) => { const y = y0 + k * dy, but = yeux * (CARREE - 0.19 * lisse(0.022 - y, 0, 0.040) + 0.10 * lisse(y, 0.030, 0.085)); return l ? PART_CARREE * Math.max(0, but / l - 1) * lisse(y, -0.034, -0.014) * (1 - lisse(y, 0.060, 0.085)) : 0; });
+  let S = L.map((l, k) => { const y = y0 + k * dy, but = yeux * (CARREE - 0.30 * lisse(0.028 - y, 0, 0.050) + 0.10 * lisse(y, 0.030, 0.085)); return l ? PART_CARREE * Math.max(0, but / l - 1) * lisse(y, -0.034, -0.014) * (1 - lisse(y, 0.060, 0.085)) : 0; });
   for (let k = 0; k < 4; k++) S = S.map((s, i) => (S[Math.max(0, i - 1)] + 2 * s + S[Math.min(n - 1, i + 1)]) / 4);
   return (q) => { const Y = (q[1] - y0) / dy; if (Y <= 0 || Y >= n - 1) return; const i = Y | 0, s = Math.min(0.24, S[i] + (S[i + 1] - S[i]) * (Y - i)), X = Math.abs(q[0]); q[0] *= 1 + s * lisse(X, 0.016, 0.048) * lisse(q[2], -0.040, 0.004); };
 }
@@ -582,7 +582,7 @@ export function teteBola(base, A) {
     for (let i = 0; i < S.attributes.position.count; i++) { const b = Math.round(col(S.attributes.position.getX(i) / ECHELLE)), y = (S.attributes.position.getY(i) - HAUT) / ECHELLE; bas[b] = Math.min(bas[b], y); haut[b] = Math.max(haut[b], y); }
     const entre = (l, x) => { const i = Math.min(B - 2, x | 0); return l[i] + (l[i + 1] - l[i]) * (x - i); };
     // (24/12) l'air fâché : une fois ses traits posés, la pente du sourcil, du nez vers la tempe, est ramenée à celle d'un visage au repos
-    const pente = [-1, 1].map((s) => { const a = [s * 0.018, 0.1145, 0.098], b = [s * 0.043, 0.1168, 0.088]; t(a); t(b); const k = (b[1] - a[1]) / Math.max(0.01, Math.abs(b[0]) - Math.abs(a[0])); return k - (k > -0.02 ? 0.03 + 0.42 * (k + 0.02) : 0.03); });
+    const pente = [-1, 1].map((s) => { const a = [s * 0.018, 0.1145, 0.098], b = [s * 0.043, 0.1168, 0.088]; t(a); t(b); const k = (b[1] - a[1]) / Math.max(0.01, Math.abs(b[0]) - Math.abs(a[0])); return k - (k > -0.02 ? 0.008 + 0.42 * (k + 0.02) : 0.008); });
     // (24/12) trop hauts, ils donnent l'air étonné : au-delà d'un écart ordinaire avec l'œil, on les ramène, de la même hauteur des deux côtés
     const descend = (() => { let e = 0; for (const s of [-1, 1]) { const a = [s * 0.034, 0.1160, 0.095], b = [s * 0.034, 0.0985, 0.092]; t(a); t(b); e += (a[1] - b[1]) / 2; } return 0.0012 + 0.75 * Math.max(0, e - 0.0165); })();
     const sourcils = poser(S, (p) => { const x = col(p[0]), u = x / (B - 1), b = entre(bas, x), h = entre(haut, x), v = Math.max(-0.5, Math.min(0.5, (p[1] - b) / Math.max(1e-4, h - b) - 0.5));
