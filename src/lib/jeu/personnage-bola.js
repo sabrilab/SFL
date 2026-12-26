@@ -394,6 +394,8 @@ function plans(p, barbe = 0) {
     const t = c(0.0940, 0.0240) * lisse(X, 0.044, 0.070) * lisse(Z, -0.020, 0.030); p[0] += s * 0.0026 * t; p[2] += 0.0014 * t * (1 - lisse(X, 0.062, 0.080)); }
   if (barbe < 1) { // (26/12, jury 99, les trois juges : « un menton long et mou ») sans barbe pleine, le menton remonte et s'élargit : le bas du visage se ferme par un plan court
     const k = (1 - barbe) * lisse(Z, 0.004, 0.046), o = k * lisse(0.010 - Y, 0, 0.040); p[1] += 0.0062 * o; p[0] += s * 0.0030 * o * lisse(X, 0.006, 0.022) * (1 - lisse(X, 0.040, 0.058)); }
+  { // (jury 127, les trois juges : « pas d'angle de mâchoire ») l'angle sous l'oreille : le bord sort d'un trait, le dessous rentre
+    const g = lisse(Z, -0.034, -0.012) * (1 - lisse(Z, 0.016, 0.050)) * lisse(X, 0.030, 0.046) * (1 - 0.5 * barbe); p[0] += s * g * (0.0024 * c(0.0120, 0.0150) - 0.0024 * c(-0.0130, 0.0120)); }
 }
 function traitsPhoto(A, globe = false) {
   const f = traitsPoses(A, globe); if (A.photo && globe) return (p) => { agrandir(p, true, ouvert(A.portrait)); f(p); }; if (!A.photo) return f; const juste = justesse(A.photo.forme, traitsPoses(A, false, true)), oeil = fendre(A.portrait);
