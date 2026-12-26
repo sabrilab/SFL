@@ -273,7 +273,7 @@ function tailler(p) {
   // (26/12, le jury) l'angle de la mâchoire à hauteur de bouche : sa ligne remonte en biais du menton à l'oreille, au lieu de tomber droit dans le cou
   const plein = b(0.050, 0.0270, 0.018, 0.0200) * lisse(Z, -0.010, 0.030); // (26/12, le jury : « des joues creuses ») le bas de la joue se remplit, de la pommette à la mâchoire
   p[1] += 0.0125 * Math.exp(-(((Y + 0.010) / 0.032) ** 2)) * (1 - lisse(Z, 0.012, 0.062)) * lisse(X, 0.016, 0.046) * lisse(Z, -0.046, 0.002);
-  p[0] += s * (0.0032 * os - 0.0010 * creux + 0.0030 * angle) + p[0] * (0.05 * bouche - 0.035 * large - 0.225 * cou) + s * 0.0019 * plein; p[2] += -0.18 * lisse(0.044 - Y, 0, 0.080) * (1 - lisse(-0.080 - Y, 0, 0.055)) * Math.min(0, Z + 0.004) + 0.0026 * os - 0.0008 * creux + 0.0016 * plein + 0.0042 * menton;
+  p[0] += s * (0.0032 * os - 0.0010 * creux + 0.0030 * angle) + p[0] * (0.05 * bouche - 0.035 * large - 0.150 * cou) + s * 0.0019 * plein; p[2] += -0.18 * lisse(0.044 - Y, 0, 0.080) * (1 - lisse(-0.080 - Y, 0, 0.055)) * Math.min(0, Z + 0.004) + 0.0026 * os - 0.0008 * creux + 0.0016 * plein + 0.0042 * menton;
 }
 function traitsPhoto(A, globe = false) {
   const f = traitsPoses(A, globe); if (A.photo && globe) return (p) => { agrandir(p, true); f(p); }; if (!A.photo) return f; const juste = justesse(A.photo.forme, traitsPoses(A, false, true)), oeil = fendre(A.portrait);
