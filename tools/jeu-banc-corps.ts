@@ -8,6 +8,7 @@
 //   · debout, au repos : les deux talons au sol (l'accueil, les arrêts de jeu) ;
 //   · marcher : la jambe qui porte presque tendue, celle qui s'en va se plie sans claquer ; courir : la jambe qui pousse ne claque pas droite ;
 //   · les corps qui se touchent, dans des matchs : treize capsules par joueur, combien d'images où l'un entre dans l'autre ;
+//   · la garde du gardien : les genoux d'un vrai gardien, le poids sur l'avant des pieds ;
 //   · un joueur couché sur le chemin : celui qui marche en fait le tour, celui qui court passe par-dessus ;
 //   · l'accolade du but : les mains du buteur sur le dos du partenaire, pas dans le vide ;
 //   · le genou suit la vitesse : au petit trot le pied passe bas, à la course il remonte sous la fesse, comme chez de vrais coureurs ;
@@ -45,6 +46,15 @@ function regardDe(P: Any, e: Any) {
 function genouDe(P: Any, cote: string) {
   const [a, g, f] = ['upleg', 'leg', 'foot'].map((n) => place(P, cote + n)), u = a.map((x, q) => x - g[q]), w = f.map((x, q) => x - g[q]);
   return 180 - Math.acos(Math.max(-1, Math.min(1, (u[0] * w[0] + u[1] * w[1] + u[2] * w[2]) / (H(u[0], u[1], u[2]) * H(w[0], w[1], w[2]))))) / DEG;
+}
+
+/** Où tombe son poids, devant ses chevilles (m) : la part de chaque morceau du corps (Winter), vue de profil. */
+const PARTS = [['hips', 'neck', 0.497, 0.45], ['neck', 'head', 0.081, 0], ['leftupleg', 'leftleg', 0.1, 0.567], ['rightupleg', 'rightleg', 0.1, 0.567], ['leftleg', 'leftfoot', 0.0465, 0.567], ['rightleg', 'rightfoot', 0.0465, 0.567],
+  ['leftarm', 'leftforearm', 0.028, 0.564], ['rightarm', 'rightforearm', 0.028, 0.564], ['leftforearm', 'lefthand', 0.022, 0.32], ['rightforearm', 'righthand', 0.022, 0.32], ['leftfoot', 'lefttoebase', 0.0145, 0.5], ['rightfoot', 'righttoebase', 0.0145, 0.5]] as const;
+function poidsDevant(P: Any, cap: number) {
+  const s = Math.sin(cap), c = Math.cos(cap), av = (n: string) => { const v = place(P, n); return v[0] * s + v[2] * c; };
+  let x = 0, k = 0; for (const [a, b, m, q] of PARTS) { x += m * (q * av(a) + (1 - q) * av(b)); k += m; }
+  return x / k - (av('leftfoot') + av('rightfoot')) / 2;
 }
 
 async function principal() {
@@ -179,6 +189,26 @@ const V = { images: 0, clins: 0, ferme: new Map<Any, boolean>(), yeux: [] as num
   plis.sort((a, b) => a - b); const bas = plis[Math.floor(0.05 * plis.length)] ?? 0, med = plis[plis.length >> 1] ?? 0;
   verifier('Courir', plis.length >= 30 && med >= 18 && bas >= 11 && pire <= 22,
     `${plis.length} poussées de 2,6 à 7 m/s : le genou garde ${med.toFixed(0)}° quand le pied s'en va (18 au moins ; 5 avant : la jambe claquait droite), ${bas.toFixed(0)}° dans le pire cas sur vingt (11 au moins) ; ${pire.toFixed(0)}° au plus d'une image à l'autre (22 au plus ; 29 avant)`);
+}
+
+// ── la garde du gardien : debout sur ses jambes, pas assis ──
+{
+  const G: number[] = [], D: number[] = [], S: number[] = [];
+  for (const graine of [5, 6]) {
+    const m = creerMonde({ graine, humains: [false, false], duree: 120 }); demarrer(m, { intro: false });
+    filmer(m, 24, [0, 5], ({ m: M, persos }) => {
+      if (M.phase !== 'jeu' || M.arret || M.hors) return;
+      for (const i of [0, 5]) {
+        const j = M.joueurs[i], b = M.balle; if (j.mode !== 'loco' || b.garde === i || b.possesseur === i || H(b.p.x - j.p.x, b.p.z - j.p.z) > 9) continue;
+        const P = persos[i], h = place(P, 'hips'), n = place(P, 'neck'), s = Math.sin(j.cap), c = Math.cos(j.cap);
+        G.push((genouDe(P, 'left') + genouDe(P, 'right')) / 2); D.push(poidsDevant(P, j.cap)); S.push(Math.atan2((n[0] - h[0]) * s + (n[2] - h[2]) * c, n[1] - h[1]) / DEG);
+      }
+    });
+  }
+  const q = (L: number[], u = 0.5) => [...L].sort((a, b) => a - b)[Math.floor(u * (L.length - 1))] ?? 99;
+  // (dix gardiens de haut niveau, dans la garde qu'ils choisissent : 58° de genou, trois degrés d'erreur sur la moyenne ; Ibrahim et coll., 2020, PMC7739625)
+  verifier('La garde du gardien', G.length > 200 && q(G) >= 48 && q(G) <= 64 && q(D) >= 0.05 && q(D, 0.1) >= 0.01,
+    `${G.length} images, la balle à moins de 9 m : les genoux pliés de ${q(G).toFixed(0)}° (de 48 à 64 ; 68 avant, 58 chez de vrais gardiens), le buste penché de ${q(S).toFixed(0)}° ; son poids tombe ${cm(q(D))} cm devant ses chevilles (5 au moins ; 2 avant : il était assis), ${cm(q(D, 0.1))} une fois sur dix (1 au moins)`);
 }
 
 // ── un joueur couché sur le chemin ──

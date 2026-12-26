@@ -14,6 +14,9 @@
 // (24/12) Les têtes aussi : au duel, dans un ballon disputé en l'air ou quand l'un trébuche, un crâne entrait dans celui d'en face,
 // ou dans son épaule (jusqu'à 18 cm, un quart de seconde). Le dos et la nuque plient, avant les bras : à deux têtes, chacun fait la
 // moitié du chemin ; contre un torse, la tête le fait seule. L'écart naît un peu avant le contact, il n'y a pas de choc à l'image.
+//
+// (26/12) Et les visages : dans une accolade, l'avant-bras d'un copain barrait la bouche de celui d'à côté, tout contre lui (une image de
+// fête sur seize). Un bras ne reste pas devant un visage : il passe sous le menton, ou par-dessus le front s'il en vient.
 import * as THREE from 'three';
 import { CORPS } from './capsules.js';
 import { ik2, tournerMonde } from './animateur.js';
@@ -26,6 +29,7 @@ const VA = 55, REVIENT = 9; // par seconde : la vitesse à laquelle l'écart arr
 const TENU = 0.2;       // un bras qui tient l'autre (une accolade) : la part de l'écart qu'il garde contre lui (25/12 : contre lui seul)
 const APPUI = 0.02;      // m : ce qu'elle s'enfonce dans le maillot de celui qu'il tient
 const CRANE = { haut: 0.1, r: 0.098, mou: 0.035, loin: 0.17, va: 40, revient: 7 }; // une tête : son milieu au-dessus de son os (m), son rayon, ce qu'elle voit venir, le plus qu'elle s'écarte, à quelle vitesse (par s)
+const VISAGE = { haut: 0.08, de: 0.05, a: 0.21, r: 0.082, force: 1.35, loin: 0.3 }; // (26/12) devant un visage : son milieu au-dessus de l'os de la tête, ce qui doit rester libre devant lui (de, à), et autour de cet axe (m) ; le coude suit le poignet et l'avant-bras bascule : il en faut un peu plus (force)
 const PLIE = [['spine', 0.35], ['spine2', 0.3], ['neck', 0.35]]; // ce que chaque os du dos en prend
 // les places dans CORPS : tronc, épaules, tête, cuisses ; puis, par côté, le bras et l'avant-bras
 const TRONC = 0, EPAULES = 1, OBSTACLES = [EPAULES, 2, 3, 4], BRAS = [[9, 11], [10, 12]], COTES = ['left', 'right'];
@@ -46,7 +50,7 @@ function proches(A, a, B, b, ox = 0, oy = 0, oz = 0) {
 
 export function creerCorpsACorps() {
   const V = () => new THREE.Vector3(), corps = new WeakMap(), axe = V(), cible = V(), u = V(), d = V(), n = V(), w = V();
-  const neuf = () => ({ S: new Float64Array(CORPS.length * 6), lu: 0, l: [0, 0, 0], teteV: V(), tete: V(), bras: COTES.map((_, c) => ({ c, mainV: V(), coudeV: V(), main: V(), coude: V(), pm: 0, pc: 0, k: 1, kt: 1, qui: null, pres: 9, vers: V() })) });
+  const neuf = () => ({ S: new Float64Array(CORPS.length * 6), lu: 0, l: [0, 0, 0], F: new Float64Array(6), haut: V(), teteV: V(), tete: V(), bras: COTES.map((_, c) => ({ c, mainV: V(), coudeV: V(), main: V(), coude: V(), visM: V(), visC: V(), sens: 0, vu: 0, pm: 0, pc: 0, k: 1, kt: 1, qui: null, pres: 9, vers: V() })) });
   let tour = 0;
   /** Où sont ses capsules (monde), relues une fois par image. */
   function lire(v) {
@@ -59,7 +63,9 @@ export function creerCorpsACorps() {
     }
     const e = EPAULES * 6, x = S[e] - S[e + 3], y = S[e + 1] - S[e + 4], z = S[e + 2] - S[e + 5], n = LARGE / (Math.hypot(x, y, z) || 1);
     C.l[0] = x * n; C.l[1] = y * n; C.l[2] = z * n; C.teteV.set(0, 0, 0);
-    for (const B of C.bras) { B.mainV.set(0, 0, 0); B.coudeV.set(0, 0, 0); B.pm = B.pc = 0; B.kt = 1 - (1 - TENU) * (v.anim?.tient?.(B.c) ?? 0); B.qui = v.anim?.tientQui?.(B.c) ?? null; B.pres = 9; }
+    const T = os.head.matrixWorld.elements, h = C.haut.set(T[4], T[5], T[6]).normalize(), f = 1 / (Math.hypot(T[8], T[9], T[10]) || 1);
+    for (let k = 0; k < 3; k++) { const m = T[12 + k] + h.getComponent(k) * VISAGE.haut, a = T[8 + k] * f; C.F[k] = m + a * VISAGE.de; C.F[3 + k] = m + a * VISAGE.a; }
+    for (const B of C.bras) { B.mainV.set(0, 0, 0); B.coudeV.set(0, 0, 0); B.visM.set(0, 0, 0); B.visC.set(0, 0, 0); B.pm = B.pc = 0; B.kt = 1 - (1 - TENU) * (v.anim?.tient?.(B.c) ?? 0); B.qui = v.anim?.tientQui?.(B.c) ?? null; B.pres = 9; }
     return C;
   }
   const rayon = (i, t) => CORPS[i][2] + (CORPS[i][3] - CORPS[i][2]) * t;
@@ -77,6 +83,13 @@ export function creerCorpsACorps() {
     const p = K.x * n.x + K.y * n.y + K.z * n.z, pen = (Math.sqrt(p * p + R * R - K.d * K.d) - p) * moitie * B.k;
     if (avantBras && pen > B.pm) { B.pm = pen; B.mainV.copy(n).multiplyScalar(Math.min(LOIN, pen / Math.min(1, Math.max(0.45, K.s * 1.45)))); }
     if (!avantBras && K.s > 0.3 && pen > B.pc) { B.pc = pen; B.coudeV.copy(n).multiplyScalar(Math.min(LOIN, pen / K.s)); }
+  }
+  /** (26/12) Le morceau i d'un bras (B, au corps A) devant le visage de O : il descend, ou remonte s'il y est venu par le haut ; il garde ce sens tant qu'il y est. */
+  function devant(A, B, i, avantBras, O) {
+    proches(A.S, i * 6, O.F, 0); const R = rayon(i, K.s) + VISAGE.r; if (K.d >= R) return;
+    const y = K.x * O.haut.x + K.y * O.haut.y + K.z * O.haut.z; if (!B.sens) B.sens = y > 0.035 ? 1 : -1; B.vu = tour;
+    const p = y * B.sens, e = Math.min(VISAGE.loin, (VISAGE.force * (Math.sqrt(p * p + R * R - K.d * K.d) - p)) / Math.min(1, Math.max(0.45, avantBras ? K.s * 1.45 : K.s))), v = avantBras ? B.visM : B.visC;
+    if (e * e > v.lengthSq()) v.copy(O.haut).multiplyScalar(e * B.sens);
   }
   // ce qu'il faut encore pour ne plus se toucher, sans angle : zéro à mou près, puis de plus en plus, puis tout
   const doux = (x) => { const m = CRANE.mou; return x <= -m ? 0 : x >= m ? x : (x + m) * (x + m) / (4 * m); };
@@ -99,7 +112,7 @@ export function creerCorpsACorps() {
   function contre(A, O, qui) {
     for (let c = 0; c < 2; c++) { const B = A.bras[c]; B.appui = !!B.qui && B.qui === qui; B.k = B.qui && !B.appui ? 1 : B.kt; }
     for (let c = 0; c < 2; c++) for (let q = 0; q < 2; q++) {
-      const i = BRAS[c][q], B = A.bras[c];
+      const i = BRAS[c][q], B = A.bras[c]; devant(A, B, i, q === 1, O);
       for (let g = -1; g < 2; g += 2) { proches(A.S, i * 6, O.S, TRONC, O.l[0] * g, O.l[1] * g, O.l[2] * g); retenir(A, B, i, q === 1, rayon(TRONC, K.t) * EPAIS, 1); }
       for (const o of OBSTACLES) { proches(A.S, i * 6, O.S, o * 6); retenir(A, B, i, q === 1, rayon(o, K.t), 1); }
       for (const [h, f] of BRAS) { proches(A.S, i * 6, O.S, h * 6); retenir(A, B, i, q === 1, rayon(h, K.t), 0.5); proches(A.S, i * 6, O.S, f * 6); retenir(A, B, i, q === 1, rayon(f, K.t), 0.5); }
@@ -158,7 +171,8 @@ export function creerCorpsACorps() {
       const la = C.lu === tour, net = !!saute?.(i) || h <= 0;
       for (let c = 0; c < 2; c++) {
         const B = C.bras[c], ha = perso.os[`${COTES[c]}arm`], av = perso.os[`${COTES[c]}forearm`], ma = perso.os[`${COTES[c]}hand`];
-        if (!la) { B.mainV.set(0, 0, 0); B.coudeV.set(0, 0, 0); }
+        if (!la) { B.mainV.set(0, 0, 0); B.coudeV.set(0, 0, 0); } else { B.mainV.add(B.visM); B.coudeV.add(B.visC); }
+        if (B.vu !== tour) B.sens = 0;
         if (suivre(B.coude, B.coudeV, h, net)) {
           // (le coude part de coude : tout le bras tourne à l'épaule)
           u.setFromMatrixPosition(av.matrixWorld).sub(d.setFromMatrixPosition(ha.matrixWorld)); axe.crossVectors(u, B.coude);

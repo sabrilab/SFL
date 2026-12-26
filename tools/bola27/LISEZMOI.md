@@ -1659,18 +1659,34 @@ Des matchs entiers au format téléphone, joués au pouce, regardés image par i
   Il finit son pas (`PAS.finit`, `PAS.presse`). En marchant, il se pose 25 cm devant la hanche, pas 14 (`devantPose`). À reculons, la capture balance les bras à contretemps : un quart
   seulement en reste (`RECULE`, `rendu/demarche.js`).
 - **La jambe d'un marcheur** (`MARCHEUR`, `dresser`, `rendu/jambes.js` ; du dessin seulement). La capture est celle d'un homme aux jambes plus longues, à grandes enjambées : le genou qui porte
-- **La poussée d'un coureur** (`COUREUR`, `rendu/jambes.js`) : à toutes les allures, du petit trot au sprint, le talon montait trop tôt, la jambe se retrouvait trop courte et le genou claquait droit en trois images (à 5 m/s : 42, 42, 38, 20°, puis 5). Le talon ne se lève plus que de ce qu'il faut à une jambe qui s'étend d'un trait, de 36 à 17° ; le pied s'en va sa poussée finie, et c'est la jambe qui l'emporte (32, 32, 33, 30°, puis 29).
-- **La semelle par-dessus la balle** (`rendu/figures.js`) : le pied qui va la rouler se savait attendu 0,14 s avant ; parti bas, il montait de 18 cm en une image et la traversait quand même (4,7 cm à l'entrée d'une roulette lancée). Il s'y prend 0,2 s avant : 2,6 cm au pire sur tous les dribbles.
   restait plié de 29° d'un bout à l'autre de l'appui, le bassin 3 cm trop bas, et la jambe arrière claquait en partant (28°, 7°, puis 31° à l'image suivante). Le bassin monte maintenant de ce
   que permettent les deux jambes ; le talon ne se lève qu'une fois la jambe tendue ; l'autre pied posé, le genou se plie, le pied pousse et s'en va (`P.part`). Chez dix-sept adultes mesurés
   ([Morais Filho, 2010](https://scielo.br/j/aob/a/fTjzTVH4KNCTwNpzdyXr6sq/?lang=en)) : 3° en posant le pied, 13° au plus pendant l'appui, tendu ensuite, 60° en l'air ; ici 5, 12 à 15 et 58 à 70.
   Debout, sans ballon ni geste, sous 2,2 m/s ; au-delà il trottine.
+- **La poussée d'un coureur** (`COUREUR`, `rendu/jambes.js`) : à toutes les allures, du petit trot au sprint, le talon montait trop tôt, la jambe se retrouvait trop courte et le genou claquait droit en trois images (à 5 m/s : 42, 42, 38, 20°, puis 5). Le talon ne se lève plus que de ce qu'il faut à une jambe qui s'étend d'un trait, de 36 à 17° ; le pied s'en va sa poussée finie, et c'est la jambe qui l'emporte (32, 32, 33, 30°, puis 29).
+- **La semelle par-dessus la balle** (`rendu/figures.js`) : le pied qui va la rouler se savait attendu 0,14 s avant ; parti bas, il montait de 18 cm en une image et la traversait quand même (4,7 cm à l'entrée d'une roulette lancée). Il s'y prend 0,2 s avant : 2,6 cm au pire sur tous les dribbles.
 - **Le souffle recalé** (`pasSouffle`, `sim/effectif.js`). Plus calmes, ils ne s'essoufflaient plus, et l'ordinateur ne changeait plus personne à la mi-temps : 36 s de sprint vident un joueur
   (40 avant), il récupère en 450 s (300). Un match finit comme avant, à 0,83-0,86 de souffle.
 - **Une balle sortie ne se reprend pas en l'air** (`sim/monde.js`) : s'il a encore les deux pieds au sol quand elle passe la ligne, il la laisse, au lieu de faire un ciseau que la touche coupait.
 - **Mesuré** sur 48 matchs entre deux équipes de l'ordinateur, par joueur de champ et par minute : 173 → 150 m, 30 → 23 virages, 44 → 36 retournements du corps, 35 → 30 % de mètres pour rien.
   Le défenseur le plus proche est aussi près (3,4 m), et par match de 80 s : 5,9 → 7,8 tirs, 1,2 → 1,9 but. Pieds posés dans le rythme du corps (à 0,12 foulée près) : 71 → 89 %.
 - **Bancs** : `jeu-banc-naturel.ts --partie=calme` ; « Les pas dans le rythme », « Marcher » et « Courir » (`jeu-banc-corps.ts`).
+
+### Les gros plans, face à FC Mobile (26/12/2026)
+
+Quatre matchs entiers, tous les plans qui ne sont pas le jeu (fêtes, coupes, ralentis, mi-temps), regardés un par un. Les fêtes et les cadres tenaient ; trois défauts sautaient aux yeux.
+
+- **Le gardien était assis** (`rendu/gardien-corps.js`, avec l'accord de son fil). En garde, les genoux pliés de 68°, le bassin 12 cm derrière les chevilles, le dos presque droit : son poids tombait
+  sur ses talons, comme sur une chaise. Ses quatre gardes sont redessinées : le bassin plus haut, le buste penché, les pieds sous les épaules. Mesuré balle à moins de 9 m : 57°, et le poids 8 cm devant les
+  chevilles (2 avant), sur l'avant du pied. Repère : [dix gardiens de haut niveau](https://pmc.ncbi.nlm.nih.gov/articles/PMC7739625) dans la garde qu'ils choisissent plient les genoux de 58°.
+  **La simulation n'a pas bougé** : `CORPS_G.pret` reste à 0,735 m, `remonte()` relève seulement le dessin, et les gants restent où la balle est testée.
+- **Les parades debout** (`DEBOUT.*.pied`) : ses chevilles étaient 11 à 15 cm devant ses hanches, il s'asseyait pour arrêter. Une balle à hauteur de tête : il se dresse sur ses jambes.
+- **Sous une balle haute** : il se redresse et la suit des yeux (`leve`) ; penché comme dans sa garde, sa nuque se renversait de 84° sur son buste. 52° au plus maintenant (`NUQUE`), les yeux font le reste.
+- **Un bras devant le visage d'un copain** (`rendu/corps-a-corps.js`, `VISAGE`, `devant`) : dans les accolades serrées, un avant-bras barrait la bouche du voisin, tout contre lui. Il passe sous le menton,
+  ou par-dessus le front s'il en vient ; le coude suit, sinon la main descend seule et l'avant-bras reste. Sur 19 buts de vrais matchs : 6,3 % des images de fête avant, 1,7 % maintenant.
+- **Le poing figé** (la carte `accolade`, `rendu/gestuelle.js`) : le copain qui prend le buteur par le côté gardait l'autre poing immobile devant lui deux secondes. Il le serre deux fois, le lève au ciel,
+  puis pose la main sur sa poitrine.
+- **Bancs** : « La garde du gardien » (`tools/jeu-banc-corps.ts`), « Les visages dégagés » (`tools/jeu-banc-fetes.ts`).
 
 ## Le jeu sur les téléphones modestes, et à deux en réseau (25/12/2026)
 

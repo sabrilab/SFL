@@ -7,6 +7,7 @@
 //   · le buteur finit le visage là où la caméra l'attend ;
 //   · les battus laissent la place : personne dans les jambes du buteur, ni collé derrière lui dans l'image ;
 //   · le second plan montre des visages, et le plan large existe ;
+//   · les visages dégagés : aucun bras devant le visage d'un copain ;
 //   · l'accolade à quatre, sur de vrais corps : aucun bras dans un tronc qu'il ne tient pas, aucune jambe dans une autre une fois qu'ils sautent,
 //     les pieds ne glissent pas ;
 //   · les doigts : une même pose écrite avec l'un ou l'autre signe donne la même main ; fermée à moitié, elle se ferme vers la paume.
@@ -127,6 +128,12 @@ function dedans(a: V3, b: V3, r: number, c: V3, d: V3, s: number) {
   return r + s - H(...w.map((x, i) => x + u[i] * k - v[i] * t));
 }
 
+/** Ce qu'on voit du visage de P, juste devant lui : de 9 à 24 cm du milieu de sa tête, dans l'axe de ses yeux. */
+function deFace(P: Any): [V3, V3] {
+  const e = P.os.head.matrixWorld.elements, axe = (k: number) => { const n = H(e[k], e[k + 1], e[k + 2]); return [e[k] / n, e[k + 1] / n, e[k + 2] / n]; }, haut = axe(4), devant = axe(8), la = (d: number) => [0, 1, 2].map((i) => e[12 + i] + 0.09 * haut[i] + d * devant[i]);
+  return [la(0.09), la(0.24)];
+}
+
 async function corps() {
   await charger();
   // ── les doigts ──
@@ -147,19 +154,21 @@ async function corps() {
     verifier('Une main qui se ferme', A.dos < 0.004 && B.dos < 0.004 && Math.max(A.plie, B.plie) < 90, `le bout des doigts au plus près du dos de la main : ${cm(-A.dos)} et ${cm(-B.dos)} cm du côté de la paume, selon le signe de la pose (avant : 6 cm du mauvais côté) ; au repos, pliés de ${Math.max(A.plie, B.plie).toFixed(0)}° au plus`);
   }
   // ── l'accolade à quatre ──
-  const N = { images: 0, tronc: 0, jambe: 0, pireT: 0, pireJ: 0, glisse: 0, fetes: 0, la: 0 }, cas: string[] = [];
+  const N = { images: 0, tronc: 0, jambe: 0, pireT: 0, pireJ: 0, glisse: 0, fetes: 0, la: 0, visage: 0 }, cas: string[] = [], voile: string[] = [];
   for (const [nom, graine] of [['volte', 4], ['ciel', 1], ['rage', 4], ['volte', 9]] as const) { // (des buts où trois copains arrivent)
     const m = but(graine, nom), e = graine % 4 < 2 ? 0 : 1, eux = m.joueurs.filter((o: Any) => o.e === e && !o.gardien && !o.absent).map((o: Any) => o.i), avant = new Map<string, V3>(), chemin = new Map<string, number>();
     let vu = false;
     filmer(m, 8.4, eux, ({ m: M, persos, anims }) => {
       const F = M.fete; if (!F || F.nom !== nom || F.etape < 2) return; const G = [F.j, ...F.copains.filter((C: Any) => C.la).map((C: Any) => C.i)]; if (G.length < 3) return; vu = true; N.images++; N.la = Math.max(N.la, G.length);
-      const saute = F.saute != null && F.t - F.saute > 0.6;
+      const saute = F.saute != null && F.t - F.saute > 0.6; let masque = '';
       for (const a of G) for (const b of G) {
         if (a === b) continue;
+        for (const c of ['left', 'right']) { const co = place(persos[a], `${c}forearm`), po = place(persos[a], `${c}hand`), n = H(...moins(po, co)); if (dedans(co, po.map((x, i) => x + (0.13 * (x - co[i])) / n), 0.09, ...deFace(persos[b]), 0) > 0) masque = `${nom} ${graine}, ${F.t.toFixed(2)} s : ${qui(M, a)} devant le visage de ${qui(M, b)}`; }
         for (let i = 0; i < 2; i++) { const c = i ? 'right' : 'left', tenu = anims[a].tientQui?.(i) === persos[b];
           if (!tenu) for (const [x, y, r] of BRAS) { const d = dansTronc(place(persos[a], c + x), place(persos[a], c + y), r, persos[b]); if (d > N.pireT) N.pireT = d; if (d > 0.05) { N.tronc++; cas.push(`${nom} ${graine}, ${F.t.toFixed(2)} s : le ${x === 'arm' ? 'bras' : 'avant-bras'} ${i ? 'droit' : 'gauche'} de ${qui(M, a)} dans ${qui(M, b)}, ${cm(d)} cm`); } } }
         if (saute && a < b) for (const c of ['left', 'right']) for (const d of ['left', 'right']) for (const [x, y, r] of JAMBES) for (const [z, w, s] of JAMBES) { const q = dedans(place(persos[a], c + x), place(persos[a], c + y), r, place(persos[b], d + z), place(persos[b], d + w), s); if (q > N.pireJ) N.pireJ = q; if (q > 0.05) N.jambe++; }
       }
+      if (masque) { N.visage++; voile.push(masque); }
       // (un pied au sol qui avance sans que le corps marche)
       for (const a of G) for (const c of ['left', 'right']) { const cle = `${a}${c}`, p = place(persos[a], `${c}toebase`), q = avant.get(cle), o = M.joueurs[a]; if (q && p[1] < 0.036 && q[1] < 0.036 && H(o.v.x, o.v.z) < 0.05) chemin.set(cle, (chemin.get(cle) ?? 0) + H(p[0] - q[0], p[2] - q[2])); avant.set(cle, p); }
     });
@@ -168,6 +177,9 @@ async function corps() {
   verifier("L'accolade à quatre", N.fetes >= 3 && N.la >= 4 && N.tronc / N.images < 0.35 && N.jambe / N.images < 0.05 && N.glisse < 0.2,
     `${N.fetes} fêtes, ${N.images} images ; un bras dans un tronc qu'il ne tient pas de plus de 5 cm : ${N.tronc} fois (35 pour cent images au plus), pire ${cm(N.pireT)} cm ; une jambe dans une autre une fois qu'ils sautent : ${N.jambe} fois (5 pour cent au plus), pire ${cm(N.pireJ)} cm ; un pied glisse de ${cm(N.glisse)} cm au plus (20)`);
   if (detail) for (const l of cas.filter((_, i) => i % 9 === 0).slice(0, 14)) console.log(`       ${l}`);
+  // (26/12 : dans ces fêtes serrées, un avant-bras barrait la bouche du voisin, tout contre lui)
+  verifier('Les visages dégagés', N.visage / N.images <= 0.06, `une main ou un avant-bras devant le visage d'un copain, à moins de 24 cm : ${N.visage} images sur ${N.images} (6 pour cent au plus ; 75 avant)`);
+  if (detail) for (const l of voile.filter((_, i) => i % 5 === 0).slice(0, 14)) console.log(`       ${l}`);
 }
 
 async function principal() {
