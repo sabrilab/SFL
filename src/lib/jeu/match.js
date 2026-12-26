@@ -1451,15 +1451,26 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, equ
   const horlogeTexte = (s) => { const t = Math.max(0, Math.ceil(s)); return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`; };
 
   const autresVus = vus.map(() => ({ x: 0, z: 0 }));
-  /** Un joueur entre la caméra et celui qu'elle filme (la place j), ou collé à elle, est caché le temps de l'image (pos et cible : repère du jeu, ou vu : sens −1 ; loin : à plus de tant de mètres d'elle, il reste). */
-  function degagerVue(pos, cible, j, sens = 1, loin = Infinity) {
+  /**
+   * Un joueur entre la caméra et celui qu'elle filme (la place j), ou collé à elle, est caché le temps de l'image (pos et cible : repère du
+   * jeu, ou vu : sens −1 ; loin : à plus de tant de mètres d'elle, il reste). (26/12) avec(k) : celui-là est dans ses bras, il reste aussi ;
+   * dans une fête sur douze, un copain disparaissait et le buteur gardait le bras levé autour de personne.
+   */
+  function degagerVue(pos, cible, j, sens = 1, loin = Infinity, avec = null) {
     const bx = cible.x - pos.x, bz = cible.z - pos.z, L2 = bx * bx + bz * bz || 1;
     for (let k = 0; k < vus.length; k++) {
       const r = vus[k].perso.racine;
       if (k === j || !r.visible) continue;
       const px = r.position.x * sens - pos.x, pz = r.position.z * sens - pos.z, u = (px * bx + pz * bz) / L2;
-      if (u < 0.92 && Math.hypot(px - bx * Math.max(0, u), pz - bz * Math.max(0, u)) < 0.7 && Math.hypot(px, pz) < loin) r.visible = false;
+      if (u < 0.92 && Math.hypot(px - bx * Math.max(0, u), pz - bz * Math.max(0, u)) < 0.7 && Math.hypot(px, pz) < (avec?.(k) ? Math.min(loin, 0.65) : loin)) r.visible = false;
     }
+  }
+  /** Dans les bras de celui qu'on filme : un copain qui l'a rejoint (sim/fete.js), l'autre du check ou de la mi-temps. */
+  function dansSesBras(k) {
+    const M = m(), T = finaleDe(M);
+    if (T?.plan === 'check' ? T.paires[0].b === k : pauseVue?.plan === 'marche' && pauseVue.b === k) return true;
+    for (const C of M.fete?.copains ?? []) if (C.i === k) return C.la;
+    return false;
   }
 
   /** Le milieu des deux du check (sim/final.js), ou de ceux de la mi-temps (sim/pause.js), et sa vitesse. */
@@ -1619,7 +1630,7 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, equ
     majCameraTele(tele, E, dt);
     { const f = tele.fov ?? E.fov0; if ((tele.fov || zoomee) && Math.abs(camera.fov - f) > 0.005) { camera.fov = f; camera.updateProjectionMatrix(); } zoomee = !!tele.fov; }
     // (pendant la fête, ses partenaires sont autour de lui : seul celui qui passe sous le nez de la caméra s'efface)
-    if (face && ph !== 'intro' && !reduit) degagerVue(tele.pos, E.celebre, filme, sens, (fete || C || check || marche) && !Ar ? 1.7 : Infinity);
+    if (face && ph !== 'intro' && !reduit) degagerVue(tele.pos, E.celebre, filme, sens, (fete || C || check || marche) && !Ar ? 1.7 : Infinity, fete || check || marche ? dansSesBras : null);
     if (V) degagerVue(tele.pos, E.balle, V.A.tireur, sens, V.part == null ? 4.6 : 2.2);
     if (V?.coin) viderDevant(V.A);
     cam.pos.set(tele.pos.x, tele.pos.y, tele.pos.z); cam.regard.set(tele.regard.x, tele.regard.y, tele.regard.z);

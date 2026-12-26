@@ -1737,8 +1737,14 @@ geste ne choque de loin, mais de près un corps faisait encore, par instants, ce
 - **Le début d'une passe ou d'une frappe** (`PAS.elanTir` ; `figures.js`, `descendre` et le tour de la balle dans `enLAir`) : l'élan ou l'appui traversait la balle, et ce qui l'en écarte (`degager`) le
   repoussait de 20 cm, une fois vers le haut, une fois sur le côté. L'appui fait le tour, a le temps de redescendre, et le pied qui arme ne change pas de vitesse d'un coup, de plus en plus libre en arrivant :
   au contact il est sur la balle, comme avant (écart médian 0,0 cm, 0,5 cm au pire dixième des passes et des tirs). Sursauts d'une image au-delà de 700 m/s², sur 108 coups de pied : 11 avant, 4 maintenant.
+- **Le pas d'élan** (`figures.js`, `elan`, `pousser`, `porteJusque` ; `rendu/frappes.js`, `LANCE`) : le pied qui va frapper allait se poser quand le geste commence, et la fiche l'envoyait droit derrière. Il
+  passait à huit centimètres de l'herbe, et le joueur planait. Il se pose, il pousse, puis il part ; si la balle est sous lui, il arme d'où il est, comme avant. L'appui déjà dans l'herbe finit de pousser avant
+  de refaire son pas, et un pied parti de haut ne monte plus jusqu'à la hanche. Une jambe qui a très peu de temps arme moins : elle claquait derrière et s'arrêtait net. Sans pied dans
+  l'herbe pendant plus d'un quart de seconde avant le contact, sur 216 passes et frappes : 52 avant, 9 maintenant (54 et 13 à 30 images par seconde).
+- **Un copain qui disparaissait** (`match.js`, `degagerVue`, `dansSesBras`) : une fête sur douze, la caméra cachait celui que le buteur prend dans ses bras, parce qu'il passait près d'elle : le bras du buteur
+  serrait le vide. Celui-là reste à l'image, sauf à moins de 65 cm de l'objectif.
 - **La mi-temps** (`match.js`) : derrière le tableau, la caméra montre le rond central et les joueurs qui regagnent leur place, plus la balle seule sur la touche.
-- **Les bancs** : « Un corps possible » (`tools/jeu-banc-corps.ts`) et « Des bras possibles » (`tools/jeu-banc-fetes.ts`, douze buts) relisent chaque articulation (`creerArticulations`, `tools/jeu-corps.ts`).
+- **Les bancs** : « Un corps possible » et « Le pas d'élan » (`tools/jeu-banc-corps.ts`), « Des bras possibles » (`tools/jeu-banc-fetes.ts`, douze buts) relisent chaque articulation (`creerArticulations`, `tools/jeu-corps.ts`).
   Avant et maintenant, en pourcentage des images : tête à plus de 80° des épaules 1,9 et 0,03 ; tibia dans l'autre de plus de 4 cm 1,9 et 0,8 ; dans la mêlée, poignet cassé 25 et 0,1 ; bras vrillé 2,4 et 0,02.
 - **Reste** : un pas pressé (0,18 s) où le pied avance encore de 47 cm en une image ; sur la première seconde d'une fête, un coude dans le dos d'un copain (moins de 5 % des images).
 

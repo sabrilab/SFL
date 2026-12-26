@@ -57,7 +57,7 @@ const COUPES = new Set(['engagement', 'corner', 'touche', 'sortieBut', 'installe
 /** Les corps gardés d'une scène à l'autre : les construire coûte plus cher que les animer. */
 const garde: { champ: Any[]; cage: Any[] } = { champ: [], cage: [] };
 /** Joue le monde `m` image par image, les corps des joueurs `qui` ; `voir` après chaque image, `apres` chaque pas de jeu. */
-export function filmer(m: Any, secondes: number, qui: number[], voir: (v: Vue) => boolean | void, { entrees = null, apres = null }: { entrees?: Any; apres?: Any } = {}) {
+export function filmer(m: Any, secondes: number, qui: number[], voir: (v: Vue) => boolean | void, { entrees = null, apres = null, ips = 60 }: { entrees?: Any; apres?: Any; ips?: number } = {}) { // (ips : images par seconde ; un écran à 120, un ralenti)
   let nC = 0, nG = 0;
   const persos = m.joueurs.map((j: Any) => {
     if (j.absent || !qui.includes(j.i)) return null;
@@ -67,9 +67,9 @@ export function filmer(m: Any, secondes: number, qui: number[], voir: (v: Vue) =
   const anims = persos.map((P: Any, i: number) => P && creerAnimateur(P, { gardien: m.joueurs[i].gardien, versMonde3: (q: Any, o: Any) => o.set(q.x, q.y ?? 0, q.z) }));
   const caches: Any[] = m.joueurs.map(() => ({})), etats: Any[] = [], I = m.joueurs.map(() => ({ x: 0, z: 0, cap: 0 })), bI = { x: 0, y: 0, z: 0 }, boucle = creerBoucle(m);
   const enjamber = creerEnjamber(), corpsACorps = creerCorpsACorps(), vusE = persos.map((p: Any) => p && { perso: p }), vusC = persos.map((p: Any, i: number) => p && { perso: p, anim: anims[i] }).filter(Boolean);
-  for (let k = 0; k < secondes * 60; k++) {
+  for (let k = 0; k < secondes * ips; k++) {
     let coupe = false;
-    avancer(boucle, 1 / 60, entrees, 1, () => { if (m.evts.some((v: Any) => COUPES.has(v.type))) coupe = true; m.evts.length = 0; apres?.(m); });
+    avancer(boucle, 1 / ips, entrees, 1, () => { if (m.evts.some((v: Any) => COUPES.has(v.type))) coupe = true; m.evts.length = 0; apres?.(m); });
     if (coupe) couper(boucle);
     const p = porteur(m); balleInterpolee(boucle, bI); enjamber.maj(vusE, m.joueurs);
     for (let i = 0; i < persos.length; i++) {
@@ -84,9 +84,9 @@ export function filmer(m: Any, secondes: number, qui: number[], voir: (v: Vue) =
       if (e.glisse?.i != null) e.glisse.autre = persos[e.glisse.i] ?? null;
       if (e.prend) for (let q = 0; q < 2; q++) e.prend.qui[q] = persos[e.prend.i[q]] ?? null;
       e.enjambe = enjamber.pour(i, h[12], h[14]);
-      anims[i].maj(e, 1 / 60); etats[i] = e; if (saut) { e.saut = false; for (let q = 0; q < 3; q++) anims[i].maj(e, 2 / 15); e.saut = true; }
+      anims[i].maj(e, 1 / ips); etats[i] = e; if (saut) { e.saut = false; for (let q = 0; q < 3; q++) anims[i].maj(e, 2 / 15); e.saut = true; }
     }
-    corpsACorps.maj(vusC, 1 / 60, null);
+    corpsACorps.maj(vusC, 1 / ips, null);
     if (voir({ m, k, persos, anims, etats }) === false) return;
   }
 }

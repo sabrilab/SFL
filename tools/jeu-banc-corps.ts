@@ -16,6 +16,7 @@
 //   · les à-coups : d'une image à l'autre, la tête, le bassin, les mains et les genoux ne changent pas de vitesse comme dans aucune capture ;
 //   · un corps possible : la tête et la cheville ne tournent pas au-delà de ce que permet une articulation, et une jambe ne passe pas à
 //     travers l'autre ;
+//   · le pas d'élan : avant une passe ou une frappe, le joueur a un pied dans l'herbe ; il ne plane pas ;
 //   · les visages (rendu/visage.js) : ils clignent, leurs yeux sont sur ce qu'ils regardent, rien n'y saute ; le buteur crie, l'autre camp non.
 //
 //   npx tsx tools/jeu-banc-corps.ts            environ 20 s
@@ -84,6 +85,7 @@ const CHOCS = [{ nom: 'la tête', os: ['head'], max: 75, part: 1, avant: 1.7, ba
   { nom: 'les mains', os: ['lefthand', 'righthand'], max: 220, part: 0.38, avant: 0.45, bassin: false }, { nom: 'les genoux', os: ['leftleg', 'rightleg'], max: 330, part: 0.65, avant: 0.85, bassin: true }].map((c) => ({ ...c, n: 0, trop: 0 }));
 // (26/12) ce qui tremble : une articulation qui repart en sens inverse à chaque image, quatre fois de suite au moins, de plus de 5 mm
 const TREMBLE = { os: ['hips', 'head', 'lefthand', 'righthand', 'leftleg', 'rightleg', 'leftfoot', 'rightfoot'], images: 0, fois: 0, ou: '' };
+const ELANS: { vide: number; ou: string }[] = []; // (26/12) avant chaque passe et chaque frappe : le plus long temps sans aucun pied dans l'herbe (s)
 const V = { images: 0, clins: 0, ferme: new Map<Any, boolean>(), yeux: [] as number[], tetes: [] as number[], saut: 0, ouSaut: '', bouche: 0, calmes: 0, mal: 0, avant: new Map<Any, number[]>() };
 {
   let images = 0, dedans = 0, gros = 0, retard = 0, pireRetard = 0, osVus = 0; const cas: { t: number; n: number; max: number; ou: string }[] = [];
@@ -91,6 +93,7 @@ const V = { images: 0, clins: 0, ferme: new Map<Any, boolean>(), yeux: [] as num
     const m = creerMonde({ graine, humains: [false, false], duree: 180 }), cours: Record<number, Any> = {}; demarrer(m, { intro: false });
     V.avant.clear(); const S0 = m.joueurs.map(() => ({ arret: 0, t0: -1, bas: 9, court: false })), S1 = m.joueurs.map(() => ({ tenus: [false, false], lance: 0 }));
     const S2: number[][][][][] = m.joueurs.map(() => []), S3 = m.joueurs.map(() => ({ p: [] as number[][][], suite: TREMBLE.os.map(() => 0) })); let racines: (number[] | null)[] = [];
+    const S4: { vide: number; G: Any; e: (typeof ELANS)[number] | null }[] = m.joueurs.map(() => ({ vide: 0, G: null, e: null }));
     filmer(m, 22, [1, 2, 3, 4, 6, 7, 8, 9], ({ k, persos, anims, etats }) => {
       if (m.phase !== 'jeu') { V.avant.clear(); for (const L of S2) L.length = 0; for (const T of S3) T.p.length = 0; return; } // (le visage d'avant un but ne se compare pas à celui du coup d'envoi)
       images++;
@@ -132,6 +135,12 @@ const V = { images: 0, clins: 0, ferme: new Map<Any, boolean>(), yeux: [] as num
         for (const p of [0, 1]) { if (S.lance > 0.6 && tenus[p] && !S.tenus[p]) { const x = j.phase - 0.5 * p; POSES.push(x - Math.round(x)); } S.tenus[p] = tenus[p]; }
       });
       persos.forEach((P: Any, i: number) => {
+        if (!P) return; const G = m.joueurs[i].g, S = S4[i]; S.vide = anims[i].jambes.pieds.some((q: Any) => q.sol) ? 0 : S.vide + 1 / 60;
+        if (!G || !/^tir_/.test(G.nom) || G.t > (G.impact ?? 0)) return;
+        if (S.G !== G) { S.G = G; ELANS.push((S.e = { vide: 0, ou: `graine ${graine}, ${m.t.toFixed(2)} s, joueur ${i} (${G.nom})` })); }
+        S.e!.vide = Math.max(S.e!.vide, S.vide);
+      });
+      persos.forEach((P: Any, i: number) => {
         const j = m.joueurs[i], D = S0[i]; if (!P) return; if (etats[i].saut || j.g || j.mode !== 'loco' || m.balle.possesseur === i) { D.t0 = -1; D.arret = 0; return; }
         const v = H(j.v.x, j.v.z), droit = v > 1 && (j.v.x * Math.sin(j.cap) + j.v.z * Math.cos(j.cap)) / v > 0.95 && Math.abs(j.aLong ?? 0) < 1.2 && Math.abs(j.aLat ?? 0) < 2.5, A = droit ? ALLURES.find((q) => v >= q.de && v <= q.a) : null;
         if (A) for (const c of ['left', 'right']) A.L.push(genouDe(P, c));
@@ -167,6 +176,9 @@ const V = { images: 0, clins: 0, ferme: new Map<Any, boolean>(), yeux: [] as num
   verifier('Un corps possible', POSSIBLE.every((A) => A.n > 5000 && taux(A) <= A.part), POSSIBLE.map((A) => `${A.nom} : ${taux(A).toFixed(2)} % (${A.part} au plus ; ${A.avant} avant)`).join(' ; '));
   if (detail) for (const C of POSSIBLE) for (const c of C.ou.sort((a, b) => b.e - a.e).slice(0, 4)) console.log(`       ${C.nom} : ${C.max < 1 ? `${cm(c.e)} cm` : `${c.e.toFixed(0)}°`}, ${c.ou}`);
   verifier('Les à-coups', CHOCS.every((c) => c.n > 5000 && (100 * c.trop) / c.n <= c.part), `d'une image à l'autre, une vitesse qui change comme chez personne : ${CHOCS.map((c) => `${c.nom} ${((100 * c.trop) / c.n).toFixed(2)} % des images (${c.part} au plus ; ${c.avant} avant)`).join(', ')}`);
+  { const planent = ELANS.filter((x) => x.vide > 0.26).sort((a, b) => b.vide - a.vide), part = planent.length / ELANS.length;
+    verifier('Le pas d\'élan', ELANS.length >= 25 && part <= 0.1, `${ELANS.length} passes et frappes : avant le contact, aucun pied dans l'herbe pendant plus d'un quart de seconde ${planent.length} fois (une sur dix au plus ; une sur quatre avant)`);
+    if (detail) for (const x of planent.slice(0, 6)) console.log(`       ${x.vide.toFixed(2)} s, ${x.ou}`); }
   { const minutes = TREMBLE.images / 3600; if (detail) console.log(`       ce qui tremble :${TREMBLE.ou}`);
     verifier('Les tremblements', minutes > 5 && TREMBLE.fois / minutes <= 5, `une articulation qui va et vient à chaque image, quatre fois de suite : ${(TREMBLE.fois / minutes).toFixed(1)} par minute et par joueur (5 au plus ; 15 avant : le talon d'un joueur qui freine)`); }
 }
