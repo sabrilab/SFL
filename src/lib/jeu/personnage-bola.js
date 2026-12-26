@@ -560,9 +560,21 @@ function ourletHaut(g, barbe = 0) {
     let z = 0; if (d > -0.0001) z += 0.0021 * bout * lisse(t, 0, 0.72) * (1 - lisse(d - h, -0.0006, 0.0034)); // (elle s'avance vers son ourlet : son dessous regarde un peu le sol)
     const haut = 0.0019 * bout * lisse(t, 0.05, 1) * (1 - lisse(Y, h + 0.0245, 0.0450)); // l'ourlet monte : la lèvre du haut vaut les trois quarts de celle du bas
     const fil = lisse(d, h - 0.001, h + 0.002) * (1 - lisse(Y, 0.0400, 0.0460));
-    z += nu * fil * (0.0005 * Math.exp(-(((X - 0.0062) / 0.0028) ** 2)) - 0.0007 * Math.exp(-((X / 0.0032) ** 2)));
+    z += nu * fil * (0.0002 * Math.exp(-(((X - 0.0070) / 0.0032) ** 2)) - 0.0004 * Math.exp(-((X / 0.0038) ** 2)));
     z -= 0.0018 * Math.exp(-(((X - 0.0290) / 0.0045) ** 2) - ((d - 0.0002) / 0.0048) ** 2);
     v[1] += haut * av * ECHELLE; v[2] += z * av * ECHELLE;
+  });
+}
+/**
+ * (26/12, jury 109, les trois juges : « la joue est une plaque lisse, la mâchoire une boîte ») La joue tendue effaçait ses plans. Tout lissé, ils se
+ * sculptent : l'os de la joue prend la lumière, le plan casse dessous en biais vers la bouche, l'angle de la mâchoire s'arrondit.
+ */
+function plansJoue(g, barbe = 0) {
+  const R = g.attributes.aRepos, nu = 1 - 0.65 * barbe;
+  return deformer(g, (v, i) => {
+    const x = R.getX(i), X = Math.abs(x), Y = R.getY(i), Z = R.getZ(i), o = lisse(X, 0.026, 0.042) * lisse(Z, -0.012, 0.016) * (1 - lisse(X, 0.0720, 0.0765)); if (!o || Y < -0.03 || Y > 0.10) return;
+    const l = 0.0690 + 0.20 * (X - 0.050), os = Math.exp(-(((Y - l) / 0.0095) ** 2) - ((Z - 0.046) / 0.0260) ** 2), creux = Math.exp(-(((Y - l + 0.0290 - 0.25 * (Z - 0.040)) / 0.0140) ** 2) - ((Z - 0.036) / 0.0210) ** 2), angle = Math.exp(-(((Y - 0.0020) / 0.0130) ** 2) - ((Z - 0.004) / 0.0160) ** 2);
+    const d = o * (0.0026 * os - 0.0036 * nu * creux - 0.0016 * nu * angle), n = Math.hypot(x, Z + 0.010) || 1; v[0] += (d * x) / n * ECHELLE; v[2] += (d * (Z + 0.010)) / n * ECHELLE;
   });
 }
 /** (26/12, jury 89) Le bout du nez : l'arête entre le devant et le dessous, trop franche, se fond en une boule. */
@@ -637,7 +649,7 @@ export function teteBola(base, A) {
       return poser(libre && air.biais > 0 ? miroir(g) : g, coiffe(g, A.photo.haut, t, A.cheveux === 'long', libre ? peigne(air) : null, { toupet: 1, boucle: 0.6, frise: 0.55, afro: 0.25 }[A.cheveux] ?? 0));
     };
     return {
-      tete: ourletHaut((A.barbe === 'pleine' || A.barbe === 'courte' ? (g) => g : mentonLisse)(nezLisse(levreLisse(joueLisse(poser(nuqueLisse(base.tete), ourler(t)))))), A.barbe === 'pleine' || A.barbe === 'courte' ? 1 : 0), yeux,
+      tete: plansJoue(ourletHaut((A.barbe === 'pleine' || A.barbe === 'courte' ? (g) => g : mentonLisse)(nezLisse(levreLisse(joueLisse(poser(nuqueLisse(base.tete), ourler(t)))))), A.barbe === 'pleine' || A.barbe === 'courte' ? 1 : 0), A.barbe === 'pleine' || A.barbe === 'courte' ? 1 : 0), yeux,
       poils: souder([sourcils, poser(base.cils, (p) => { affinerCils(p); t(p); }), ...(base[A.cheveux] && A.cheveux !== 'rase' ? [coupe()] : []), ...((!A.photo || A.photo.autreBarbe) && VOLUMES.has(A.barbe) ? [barbu(poser(base[A.barbe], (p) => { rentrerBarbe(p); t(p); }))] : [])]),
       ...(A.lunettes !== 'aucune' && base['lunettes-' + A.lunettes] ? { lunettes: epaissir(poser(base['lunettes-' + A.lunettes]), A.lunettes === 'epaisses' ? 0 : 0.0008) } : {}),
     };
