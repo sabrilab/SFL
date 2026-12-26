@@ -277,8 +277,8 @@ function moulage(M) {
   const type = (p) => {
     const Y = p[1], X = Math.abs(p[0]), Z = p[2], s = p[0] < 0 ? -1 : 1, f = lisse(Z, -0.030, 0.020), b = lisse(0.070 - Y, 0, 0.045) * lisse(Y, -0.085, -0.045);
     const coin = Math.exp(-(((Y - 0.004) / 0.022) ** 2)) * lisse(X, 0.022, 0.046), pt = Math.exp(-(((Y + 0.030) / 0.018) ** 2)) * lisse(Z, 0.030, 0.062);
-    p[0] += s * f * (tM > 0 ? 0.0010 * tM * coin : 0.115 * tM * b * X) + s * Math.min(X, 0.022) * (tM > 0 ? 0.16 : 0.24) * tM * pt;
-    p[0] += s * f * (tJ > 0 ? 0.0004 : 0.0056) * tJ * Math.exp(-(((Y - 0.036) / 0.018) ** 2)) * lisse(X, 0.024, 0.044);
+    p[0] += s * f * (tM > 0 ? 0.0010 * tM * coin : 0.085 * tM * b * X) + s * Math.min(X, 0.022) * (tM > 0 ? 0.16 : 0.24) * tM * pt;
+    p[0] += s * f * (tJ > 0 ? 0.0004 : 0.0026) * tJ * Math.exp(-(((Y - 0.036) / 0.018) ** 2)) * lisse(X, 0.024, 0.044);
     p[0] -= s * f * 0.0048 * Math.max(0, tM, tJ, -tL) * Math.exp(-(((Y - 0.0240) / 0.0200) ** 2)) * lisse(X, 0.030, 0.048); // (un visage large ou court : la joue ne se remplit pas, elle gonflerait)
     p[1] -= (tL > 0 ? 0.095 : 0.042) * tL * Math.min(0.100, Math.max(0, 0.074 - Y)) * f * lisse(Y, -0.085, -0.045);
   };
