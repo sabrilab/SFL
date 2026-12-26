@@ -313,6 +313,11 @@ if ( mB > 0.0 ) { float aB; vec3 q = mecheB( vRepos, mix( 0.55, 1.0, plB ), aB )
   float X = abs( vRepos.x ), mM = 0.72 * step( 0.9, uRase.z ) * smoothstep( 0.45, 1.00, max( zb, poilP ) ) * smoothstep( 0.0280, 0.0310, vRepos.y ) * smoothstep( 0.050, 0.044, vRepos.y ) * smoothstep( 0.040, 0.032, X ) * smoothstep( 0.055, 0.070, vRepos.z ) * ( 1.0 - smoothstep( 0.0012, 0.0030, fwidth( vRepos.y ) ) );
   if ( mM > 0.0 ) { vec2 v = vec2( vRepos.x, 0.0495 - vRepos.y ); float r = length( v ), aM = 0.017 * atan( v.x, v.y ) + 0.0007 * sin( r * 330.0 + 260.0 * X ) + 0.0022 * ( grain( vRepos * vec3( 210.0, 90.0, 90.0 ) ) - 0.5 ), n = floor( ( r + 0.0016 * sin( floor( aM / 0.0040 ) * 5.3 ) ) / 0.0085 ), k = 2.0 * fract( aM / 0.0040 + 0.5 * mod( n, 2.0 ) ) - 1.0, h = 1.0 - k * k, fil = 2.2 * ( grain( vec3( aM * 5600.0, r * 160.0, 5.0 ) ) - 0.5 ); vec2 dA = vec2( dFdx( aM ), dFdy( aM ) );
     penteR = mix( penteR, - 0.22 * k * dA * smoothstep( 0.0011, 0.0004, length( dA ) ), mM ); c = mix( c, uPoil * ( 0.56 + 0.38 * h ) * ( 1.0 + 0.50 * fil ) + ( uPoil * 1.1 + vec3( 0.018, 0.011, 0.007 ) ) * h * h * 0.40, mM * smoothstep( 0.45, 0.95, max( zb, poilP ) ) ); } }
+#ifdef VISAGE_PHOTO
+{ // (26/12, le jury : « la même barbe noire pleine ») une barbe rase laisse voir la peau, selon le volume lu sur la photo de chacun
+  float bR = max( zb, poilP ) * smoothstep( 0.056, 0.044, vRepos.y ), gR = grain( vRepos * vec3( 2300.0, 1300.0, 2300.0 ) );
+  c = mix( c, uPeau * vec3( 0.42, 0.44, 0.48 ), uRasB * bR * mix( 0.85, 0.55 + 0.60 * gR, smoothstep( 0.0009, 0.0003, fwidth( vRepos.y ) ) ) ); }
+#endif
  c = max( c, uPeau * vec3( 0.46, 0.24, 0.21 ) * smoothstep( 0.0240, 0.0200, abs( vRepos.x ) ) * smoothstep( 0.0046, 0.0026, abs( vRepos.y - 0.0245 ) ) * smoothstep( 0.074, 0.086, vRepos.z ) ); /* entre les lèvres fermées : une chair sombre, pas du noir */ { float lid = smoothstep( 0.05, 0.75, vLid ) * smoothstep( 0.0935, 0.0985, vRepos.y ); c = mix( c, uPeau * vec3( 0.84, 0.74, 0.71 ) * ( 0.90 + 0.16 * smoothstep( 0.112, 0.101, vRepos.y ) ), 0.85 * lid ); hR *= 1.0 - lid; }
  { vec2 pj = vec2( abs( vRepos.x ), vRepos.y ); float nu = ( 1.0 - 0.65 * smoothstep( 2.2, 6.0, vViewPosition.z ) ) * ( 1.0 - max( poilu, poilP ) ) * smoothstep( -0.012, 0.014, vRepos.z ); // (25/12, le jury : « des joues sans charpente ») la joue creusée en biais, de l'oreille à la bouche, et la pommette éclairée au-dessus
    c *= 1.0 - vec3( 0.0 ) * nu * trait2( pj, vec2( 0.0470, 0.0330 ), vec2( 0.0720, 0.0560 ), 0.0085 ); c *= 1.0 + 0.04 * nu * trait2( pj, vec2( 0.0460, 0.0690 ), vec2( 0.0690, 0.0800 ), 0.0065 ); c *= 1.0 - vec3( 0.16, 0.21, 0.22 ) * nu * trait2( pj, vec2( 0.0660, 0.1180 ), vec2( 0.0690, 0.1340 ), 0.0070 );
@@ -367,6 +372,8 @@ const modele = (genre, base) => {
 
 /** En match, ce que chaque matière garde de sa couleur propre sous la lumière verte et bleue du stade. */
 /** 1 dans le stade, dont l'image bleuit les noirs ; moins dans un studio (avatar-apercu.js) : là, un noir trop réchauffé tirerait vers le vert. */
+/** Ce que la barbe laisse voir de la peau : 0, fournie ; 0,42, de quelques jours. */
+const raser = (A) => (A.photo?.volume && !A.photo.longue && !A.photo.autreBarbe ? 0.42 * Math.max(0, Math.min(1, (0.98 - A.photo.volume) / 0.55)) : 0);
 export const STADE = { value: 1 };
 /** (26/12, le jury : « la main flotte ») L'ombre sous chaque main posée, dans les portraits : du doigt (xyz, monde) au bout, w : sa force. Remplie par pose-repos.js. */
 export const CONTACT = [0, 1].map(() => ({ de: { value: new THREE.Vector4() }, a: { value: new THREE.Vector4() } }));
@@ -409,7 +416,7 @@ function matiere(genre, code, U, { rugueux, tete = false, base = false, double =
     }
     if (genre === 'yeux') s.fragmentShader = s.fragmentShader.replace('#include <opaque_fragment>', '{ vec3 pl = vec3( 0.30, 0.59, 0.11 ); outgoingLight = mix( outgoingLight, diffuseColor.rgb * dot( outgoingLight, pl ) / max( dot( diffuseColor.rgb, pl ), 0.001 ), 0.85 ); float loin = smoothstep( 2.0, 5.0, vViewPosition.z ); outgoingLight = mix( outgoingLight, clamp( outgoingLight, diffuseColor.rgb * 0.85, diffuseColor.rgb * 1.25 ), 0.9 * loin ) * mix( vec3( 1.0 ), vec3( 0.60, 0.40, 0.25 ), loin * smoothstep( 0.40, 0.20, dot( diffuseColor.rgb, pl ) ) ); if ( vOeil < 0.5 ) outgoingLight = mix( outgoingLight, min( outgoingLight, diffuseColor.rgb * 1.2 ), smoothstep( 1.3, 2.7, vViewPosition.z ) ); } // (en match, les projecteurs délavaient l\'iris, et l\'image du stade le bleuissait)\n#include <opaque_fragment>');
   };
-  m.customProgramCacheKey = () => `bola-sculpte-v345:${genre}:${tete}:${base}:${visage ? 'v' : ''}${U.uVisage ? 'p' : ''}|${cle}`; return m;
+  m.customProgramCacheKey = () => `bola-sculpte-v348:${genre}:${tete}:${base}:${visage ? 'v' : ''}${U.uVisage ? 'p' : ''}|${cle}`; return m;
 }
 
 /** La distance au bord de l'encolure (m), positive sous le tissu : la même que dans les nuanceurs (LOGO, encolure). */
@@ -466,7 +473,7 @@ export async function sculpterJoueur(corps, squelette, { dossier = DOSSIER_JEU, 
     const visage = corps.userData.visage = creerVisage(H.yeux.userData.oeil, H.tete); // (23/12) son visage à lui, que rendu/visage.js fait vivre
     visage.air = airDePres(apparence.photo?.forme ?? apparence); // (24/12) l'air qu'il a au calme, le même que dans « Ton joueur »
     const peint = B.A.photo ? await image(B.A.photo.image).catch(() => null) : null; // le visage peint d'après la photo
-    T.tete = matiereJ('peau', PEAU_BASE, { uPeau, uPoil: uP, uRase, uJoue, ...(peint && { uVisage: u(peint), uAutreBarbe: u(B.A.photo.autreBarbe ? 1 : 0) }) }, { rugueux: 0.60, base: true, douceur: 0.16, visage }); T.yeux = matiereJ('yeux', OEIL_BASE, { uIris: u(new THREE.Color(iris)) }, { rugueux: 0.10, base: true, visage });
+    T.tete = matiereJ('peau', PEAU_BASE, { uPeau, uPoil: uP, uRase, uJoue, ...(peint && { uVisage: u(peint), uAutreBarbe: u(B.A.photo.autreBarbe ? 1 : 0), uRasB: u(raser(B.A)) }) }, { rugueux: 0.60, base: true, douceur: 0.16, visage }); T.yeux = matiereJ('yeux', OEIL_BASE, { uIris: u(new THREE.Color(iris)) }, { rugueux: 0.10, base: true, visage });
     T.poils = matiereJ('cheveux', POIL_BASE, poils, { rugueux: 0.55, base: true, visage }); T.lunettes = matiereJ('lunettes', MONTURE, { uTeinte: u(new THREE.Color(B.A.lunettes === 'epaisses' ? 0x0c0c0e : 0x6d6a64)) }, { rugueux: 0.28, base: true });
   } else G.yeux ??= une('yeux', () => globes(squelette));
   const pieces = {};
