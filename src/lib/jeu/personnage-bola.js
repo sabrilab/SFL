@@ -251,7 +251,7 @@ function moulage(M) {
     p[0] += s * cote * gorge * (0.0030 * joue * c(0.058, 0.026) + 0.0042 * mach * c(0.004, 0.028)) * (1 - lisse(Y, 0.084, 0.094));
     p[0] += s * Math.min(X, 0.022) * 0.13 * ment * c(-0.028, 0.017) * lisse(Z, 0.030, 0.062);                                  // le menton, carré ou pointu
     p[0] += s * Math.min(X, 0.018) * 0.115 * z.nezL * nez * c(0.052, 0.012) + s * Math.min(X, 0.010) * 0.13 * z.pontL * nez * c(0.082, 0.016); // le nez : ses ailes, son arête
-    { const o = lisse(X, 0.0690, 0.0760) * (1 - lisse(Math.abs(Z + 0.004), 0.040, 0.052)) * lisse(Y, 0.040, 0.050) * (1 - lisse(Y, 0.122, 0.134)); p[0] -= s * 0.42 * Math.max(0, X - 0.0700) * o; p[1] -= 0.15 * (Y - 0.088) * o; const lobe = lisse(X, 0.0660, 0.0720) * (1 - lisse(Math.abs(Z + 0.006), 0.026, 0.040)) * lisse(0.0660 - Y, 0, 0.022) * lisse(Y, 0.020, 0.034); p[1] += 0.0075 * lobe; } // (26/12) le lobe s'arrondit et se détache de la mâchoire
+    { const o = lisse(X, 0.0690, 0.0760) * (1 - lisse(Math.abs(Z + 0.004), 0.040, 0.052)) * lisse(Y, 0.040, 0.050) * (1 - lisse(Y, 0.122, 0.134)); p[0] -= s * 0.24 * Math.max(0, X - 0.0700) * o; p[2] += 0.0050 * lisse(X, 0.0600, 0.0700) * (1 - lisse(Math.abs(Z + 0.004), 0.030, 0.056)) * lisse(Y, 0.020, 0.044) * (1 - lisse(Y, 0.126, 0.150)); /* (jury 30 : « une grande joue vide, de l'œil à l'oreille ») l'oreille avance et se décolle */ p[1] -= 0.15 * (Y - 0.088) * o; const lobe = lisse(X, 0.0660, 0.0720) * (1 - lisse(Math.abs(Z + 0.006), 0.026, 0.040)) * lisse(0.0660 - Y, 0, 0.022) * lisse(Y, 0.020, 0.034); p[1] += 0.0075 * lobe; } // (26/12) le lobe s'arrondit et se détache de la mâchoire
     // l'oreille // (le jury : des oreilles décollées et trop grandes)
     { const h = Math.max(0, Y - 0.128); p[1] += 0.13 * haut * h; p[0] *= 1 + 0.050 * rond * lisse(Y, 0.122, 0.160); }
     { const a = Math.exp(-(((X - 0.030) / 0.022) ** 2) - ((Y - 0.1190) / 0.0085) ** 2) * lisse(Z, 0.045, 0.070); p[2] += 0.0018 * arcade * a; }
@@ -285,6 +285,12 @@ function tailler(p) {
   p[0] += s * (0.0034 * os - 0.0004 * creux + 0.0016 * angle - 0.0130 * bosse) + p[0] * (0.05 * bouche - 0.050 * large - 0.140 * cou) + s * (0.0008 * plein + 0.0012 * b(0.052, 0.0440, 0.018, 0.0150) * av)
     // (26/12, vu en terre) le visage est le plus large aux pommettes, plus à la mâchoire : l'arcade de la joue file vers l'oreille, le crâne ne se pince plus au-dessus des tempes
     - s * 0.0022 * Math.exp(-(((Y - 0.0430 - 0.35 * (0.030 - Z)) / 0.0120) ** 2)) * lisse(X, 0.042, 0.058) * lisse(Z, -0.012, 0.012) * (1 - lisse(Z, 0.044, 0.064)) + s * 0.0038 * Math.exp(-(((Y - 0.0740 - 0.10 * (0.040 - Z)) / 0.0215) ** 2)) * lisse(X, 0.040, 0.058) * lisse(Z, -0.022, 0.006) * (1 - lisse(Z, 0.050, 0.072)) + p[0] * 0.042 * lisse(Y, 0.128, 0.168); p[2] += -0.18 * lisse(0.044 - Y, 0, 0.080) * (1 - lisse(-0.080 - Y, 0, 0.055)) * Math.min(0, Z + 0.004) + 0.0052 * os - 0.0010 * creux + 0.0010 * plein + 0.0042 * menton;
+  // (26/12, jury 30, les trois juges, vu en terre : « la joue et la mâchoire, une paroi lisse ») de trois quarts, trois plans : l'os de la joue file vers l'oreille,
+  // un creux en biais descend de l'oreille au coin de la bouche, et la mâchoire a son arête et son angle
+  { const flanc = lisse(X, 0.030, 0.046) * lisse(Z, -0.026, -0.006) * (1 - lisse(Z, 0.058, 0.080)), g = (d, l) => Math.exp(-((d / l) ** 2));
+    const osJ = g(Y - 0.0700 - 0.10 * (0.045 - Z), 0.0095) * flanc, creuxJ = g(Y - 0.0350 - 0.24 * (0.055 - Z), 0.0120) * flanc * (1 - lisse(Z, 0.046, 0.066));
+    const ligne = Y - (0.0180 - 0.0540 * Math.min(1, Math.max(0, (Z + 0.012) / 0.086)) ** 0.9), arete = g(ligne - 0.0030, 0.0075) * lisse(X, 0.016, 0.034) * lisse(Z, -0.016, 0.022) * (1 - lisse(Z, 0.050, 0.074)), coinM = g(Y - 0.0200, 0.0190) * g(Z - 0.004, 0.0200) * lisse(X, 0.034, 0.050);
+    p[0] += s * (0.0030 * osJ - 0.0046 * creuxJ + 0.0026 * arete - 0.0014 * coinM); p[2] += 0.0016 * osJ - 0.0010 * creuxJ; }
 }
 function traitsPhoto(A, globe = false) {
   const f = traitsPoses(A, globe); if (A.photo && globe) return (p) => { agrandir(p, true); f(p); }; if (!A.photo) return f; const juste = justesse(A.photo.forme, traitsPoses(A, false, true)), oeil = fendre(A.portrait);
