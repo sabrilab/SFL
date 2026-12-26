@@ -177,7 +177,7 @@ function humeur(forme) {
  */
 export function airDePres(forme) {
   const h = humeur(forme), k = (h.sourire + 1) * 1.5, dents = Math.max(0, k - 2), sur = Math.max(0, 1 - k), rit = lisse(dents, 0.15, 0.45), m = (a, b, t) => a + (b - a) * t;
-  return { v: [0.045 * rit, m(m(0.32, 0.54, Math.min(1, k / 2)), 0.22, sur) + 0.42 * rit, 0.05 + 0.62 * rit, m(0.14, -0.30, sur) + 0.08 * h.front, 0.18 + 0.22 * h.arc, -0.03 + 0.03 * sur, m(0.24, 0.72, rit) + 0.06 * h.oeil, 0, 0], travers: [0.02 * h.biais, (0.06 + 0.13 * sur) * Math.sign(h.arc) + 0.10 * h.arc] };
+  return { v: [0.045 * rit, m(m(0.32, 0.54, Math.min(1, k / 2)), 0.22, sur) + 0.42 * rit, 0.05 + 0.62 * rit, m(0.14, -0.30, sur) + 0.08 * h.front, 0.18 + 0.22 * h.arc, 0.07 - 0.03 * sur, m(0.24, 0.72, rit) + 0.06 * h.oeil, 0, 0], travers: [0.02 * h.biais, (0.06 + 0.13 * sur) * Math.sign(h.arc) + 0.10 * h.arc] };
 }
 /**
  * (24/12, « les traits sont pas reconnus ») La justesse : une fois tous les traits posés, la bouche et le menton sont ramenés aux proportions
@@ -274,7 +274,7 @@ function tailler(p) {
   // (26/12, le jury) l'angle de la mâchoire à hauteur de bouche : sa ligne remonte en biais du menton à l'oreille, au lieu de tomber droit dans le cou
   const plein = b(0.050, 0.0270, 0.018, 0.0200) * lisse(Z, -0.010, 0.030); // (26/12, le jury : « des joues creuses ») le bas de la joue se remplit, de la pommette à la mâchoire
   p[1] += 0.0125 * Math.exp(-(((Y + 0.010) / 0.032) ** 2)) * (1 - lisse(Z, 0.012, 0.062)) * lisse(X, 0.016, 0.046) * lisse(Z, -0.046, 0.002);
-  p[0] += s * (0.0086 * os - 0.0038 * creux + 0.0042 * angle - 0.0130 * bosse) + p[0] * (0.05 * bouche - 0.035 * large - 0.180 * cou) + s * 0.0012 * plein; p[2] += -0.18 * lisse(0.044 - Y, 0, 0.080) * (1 - lisse(-0.080 - Y, 0, 0.055)) * Math.min(0, Z + 0.004) + 0.0072 * os - 0.0030 * creux + 0.0010 * plein + 0.0042 * menton;
+  p[0] += s * (0.0034 * os - 0.0004 * creux + 0.0042 * angle - 0.0130 * bosse) + p[0] * (0.05 * bouche - 0.035 * large - 0.180 * cou) + s * (0.0030 * plein + 0.0032 * b(0.052, 0.0440, 0.018, 0.0150) * av); p[2] += -0.18 * lisse(0.044 - Y, 0, 0.080) * (1 - lisse(-0.080 - Y, 0, 0.055)) * Math.min(0, Z + 0.004) + 0.0052 * os - 0.0010 * creux + 0.0010 * plein + 0.0042 * menton;
 }
 function traitsPhoto(A, globe = false) {
   const f = traitsPoses(A, globe); if (A.photo && globe) return (p) => { agrandir(p, true); f(p); }; if (!A.photo) return f; const juste = justesse(A.photo.forme, traitsPoses(A, false, true)), oeil = fendre(A.portrait);
@@ -426,7 +426,7 @@ export function teteBola(base, A) {
     const S = base.sourcils, B = 14, bas = Array(B).fill(9), haut = Array(B).fill(-9), col = (x) => Math.min(B - 1, Math.max(0, ((Math.abs(x) - 0.010) / 0.052) * B - 0.5)), lu = A.photo?.sourcils, gros = 1 + (lu ? 0.24 : A.sourcils >= 0 ? 0.42 : 0.30) * (A.sourcils - 0.2);
     // (24/12) la forme du sourcil de chacun, lue sur sa photo (sourcilsDe) : fin ou fourni, plein ou léger près du nez, plat ou en arc
     const long = (l, u) => { const T = [0.12, 0.3, 0.5, 0.7]; if (u <= T[0]) return l[0]; for (let i = 1; i < 4; i++) if (u <= T[i]) return l[i - 1] + (l[i] - l[i - 1]) * lisse(u, T[i - 1], T[i]); return l[3]; };
-    const fourni = lu?.slice(0, 4).map((v, i) => Math.max(i ? 0.58 : 0.66, Math.min(1.36, (v / 100) ** 0.75))), creux = lu ? lu.slice(4).reduce((s, v) => s + v / 4, 0) : 0, arc = lu?.slice(4).map((v) => 0.00012 * Math.max(-16, Math.min(16, v - creux)));
+    const fourni = lu?.slice(0, 4).map((v, i) => Math.max(i ? 0.58 : 0.66, Math.min(1.36, (v / 100) ** 0.75))), creux = lu ? lu.slice(4).reduce((s, v) => s + v / 4, 0) : 0, arc = lu?.slice(4).map((v) => 0.00007 * Math.max(-14, Math.min(14, v - creux)));
     for (let i = 0; i < S.attributes.position.count; i++) { const b = Math.round(col(S.attributes.position.getX(i) / ECHELLE)), y = (S.attributes.position.getY(i) - HAUT) / ECHELLE; bas[b] = Math.min(bas[b], y); haut[b] = Math.max(haut[b], y); }
     const entre = (l, x) => { const i = Math.min(B - 2, x | 0); return l[i] + (l[i + 1] - l[i]) * (x - i); };
     // (24/12) l'air fâché : une fois ses traits posés, la pente du sourcil, du nez vers la tempe, est ramenée à celle d'un visage au repos
