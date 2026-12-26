@@ -371,7 +371,8 @@ function plans(p, barbe = 0) {
     const o = lisse(Z, 0.046, 0.070), l = Math.exp(-((X / 0.0185) ** 4));
     p[2] += o * (0.0036 * l * c(0.0178, 0.0048) - 0.0034 * Math.exp(-((X / 0.0170) ** 2)) * c(0.0065, 0.0050) + 0.0014 * l * c(0.0302, 0.0030) - 0.0022 * Math.exp(-(((X - 0.0275) / 0.0055) ** 2)) * c(0.0245, 0.0070)); }
   // (26/12, jury 92, les trois juges : « le nez est un bloc ») le bout rond se détache des ailes par un sillon, et passe un peu devant elles
-  { const o = lisse(Z, 0.066, 0.080) * c(0.0535, 0.0075); p[2] += o * (0.0022 * Math.exp(-((X / 0.0070) ** 4)) - 0.0024 * Math.exp(-(((X - 0.0112) / 0.0034) ** 2)) + 0.0006 * Math.exp(-(((X - 0.0170) / 0.0030) ** 2))); }
+  { const o = lisse(Z, 0.066, 0.080) * c(0.0535, 0.0075); { const t = Math.exp(-((X / 0.0135) ** 4)) * lisse(Z, 0.078, 0.098) * lisse(Y, 0.040, 0.050) * (1 - lisse(Y, 0.060, 0.086)); p[2] -= 0.0040 * t; p[1] += 0.0018 * t; } // (jury 93 : « un bout lourd et tombant ») vu de trois quarts, le nez avance moins et sa pointe se relève
+    p[2] += o * (0.0012 * Math.exp(-((X / 0.0070) ** 4)) - 0.0024 * Math.exp(-(((X - 0.0112) / 0.0034) ** 2)) + 0.0006 * Math.exp(-(((X - 0.0170) / 0.0030) ** 2))); }
   { // (jury 90 : « la joue du fond se creuse en angle ») sous l'os, la joue descend en rond jusqu'à la mâchoire
     const g = lisse(Z, -0.010, 0.026) * lisse(X, 0.034, 0.050); p[0] += s * g * (0.0036 * c(0.0420, 0.0150) - 0.0014 * c(0.0700, 0.0080)); p[2] += 0.0026 * g * c(0.0420, 0.0150) * (1 - lisse(X, 0.062, 0.074)); }
 }
