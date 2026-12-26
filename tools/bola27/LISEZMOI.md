@@ -1688,6 +1688,33 @@ Quatre matchs entiers, tous les plans qui ne sont pas le jeu (fêtes, coupes, ra
   puis pose la main sur sa poitrine. Levé, il ne redescend pas : un poing qui bat du coude tombe devant les yeux du buteur, il avait l'air de le frapper (33 images sur 172, 6 maintenant).
 - **Bancs** : « La garde du gardien » (`tools/jeu-banc-corps.ts`), « Les visages dégagés » et « Le poing levé » (`tools/jeu-banc-fetes.ts`).
 
+### Les à-coups (26/12/2026)
+
+Bola : « regarde un peu tout ce qui est fait par naturel dans le jeu ». Aucune pose ne sautait plus, mais les VITESSES, si : à chaque passage d'une façon de bouger à une autre (la poussée du départ qui
+s'arrête, un demi-tour, un arrêt qui repart, la mise en garde), la tête changeait d'allure de 3 à 4 m/s en une image, trois à quatre fois ce que fait une capture au plus fort d'un sprint. Une secousse sèche
+toutes les deux secondes quelque part sur le terrain : ce qui fait « jeu » plutôt que « corps ».
+
+- **L'amortisseur** (`rendu/amorti.js`) : bassin, dos, nuque, tête et bras ont chacun une accélération qu'ils ne dépassent pas, un peu au-dessus de ce que font nos captures. En dessous, la pose passe telle
+  quelle, sans aucun retard. Au-delà, le surplus devient un écart, rendu en 0,25 s le long d'une cubique : ni à-coup, ni dépassement. Dans un geste, tout y est deux fois plus vif. Il passe après toutes les
+  couches et avant les jambes : un pied au sol y reste, un pied sur la balle aussi. L'écart : moins de 5 cm au bassin 99 fois sur 100, 12 cm au pire (demi-tour). Pas pour le gardien, dont les gestes sont écrits.
+- **Les poids des clips** (`animateur.js`, `poserLoco`) passent deux filtres de 0,06 s au lieu d'un de 0,075 : un poids ne part plus d'un coup.
+- **Les genoux** (`jambes.js`, `amortirGenou`) : un pas sur vingt, la jambe se pliait de 25° en une image quand le pied quittait l'herbe ; presque tendue, 2 cm de moins de la hanche à la cheville suffisent. Même
+  principe, en 0,16 s, et plus rien quand le pied se repose. Jamais la semelle plus bas que le pas ne la voulait au-dessous de 3,5 cm (`PAS.passe`) : sinon le pied rase l'herbe. Le pas, lui, lit la cheville
+  sans l'écart (`P.sans`). Un pied qui quitte l'herbe garde l'élan qu'il avait (`suivre`, `P.elanOk`) : sa première image en l'air n'avait aucune limite.
+- **La cuisse** (`retenirCuisse`) : un crochet lancé en pleine course ramenait sa jambe de derrière à devant avec 51° de cuisse dans une seule image. 27° par image au plus maintenant ; le tibia rattrape, sans
+  ouvrir le genou à l'envers, ni passer sous l'herbe ou dans la balle.
+- **Le talon et le bassin d'un joueur qui freine** (`recentrer`, `utile`) : ses jambes tremblaient, le talon montait et redescendait de 30 à 50° à chaque image. Lever le talon d'un pied posé devant soi ou sur
+  le côté ne rapproche pas sa cheville de la hanche ; on le faisait pourtant, et le bassin, relevé d'après ce talon, le faisait redescendre à l'image suivante. `utile` dit de combien le lever sert, le bassin
+  monte et descend avec une accélération bornée, le talon suit sa cible sans la dépasser. La jambe qui quitte l'herbe rend la longueur qu'elle avait gagnée en douceur (`PAS.detend`). Banc
+  « Les tremblements » (`tools/jeu-banc-corps.ts`) : une articulation qui va et vient à chaque image, quatre fois de suite, 15 fois par minute et par joueur avant, 3 maintenant.
+- **Une balle déviée juste avant la reprise** (`rendu/reprises.js`, `adoucir`) : deux joueurs sautent, l'autre l'a ; ce que visait le second partait à 78 cm de là, et tout son corps faisait un bond de 12 cm en
+  une image. L'écart entre les deux visées est gardé, puis s'efface en 0,2 s : il finit son geste. Une fois toutes les 90 secondes, en moyenne.
+- **La tête plongeante** (`hauteur`, même fichier) : lancée trop court pour s'accroupir avant de sauter, elle faisait tomber le bassin de 12 cm en une image. Il bascule et descend d'une traite, comme un corps
+  qui tombe (jamais plus de 6 g au départ, 45 avant).
+- **`tools/jeu-corps.ts` connaît les coupes d'image** (engagement, corner, touche, sortie de but, mise en place), comme `match.js` : sans elles, les bancs voyaient des pieds sauter de 45 cm là où l'écran coupe.
+- **Mesuré** (« Les à-coups », `tools/jeu-banc-corps.ts` : quatre matchs, gestes et chutes compris, sans les coupes d'image) : la part des images où la tête accélère plus que dans aucune capture passe de 1,7 à
+  0,8 %, le bassin de 0,8 à 0,3 %, les mains de 0,45 à 0,3 %, les genoux de 0,85 à 0,5 % ; au départ d'un pas, de 5 à 0,3 %. La simulation n'a pas bougé d'un bit.
+
 ## Le jeu sur les téléphones modestes, et à deux en réseau (25/12/2026)
 
 Bola : « j'ai remarqué les téléphones qui sont pas pro, genre iPhone classique, ils ont du mal à afficher, du coup, il y a du lag. Surtout quand

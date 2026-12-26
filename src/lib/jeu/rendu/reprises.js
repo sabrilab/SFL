@@ -8,6 +8,7 @@
 //     vers là où elle part ; la fiche dit d'où elle vient et où elle va, le calcul la courbe d'un sixième de seconde avant et après ;
 //   · le front : la tête se tourne à mi-chemin entre d'où la balle vient et où elle part, et tout le corps se décale de quelques
 //     centimètres pour l'y mener ;
+//   · une balle déviée juste avant lui (deux joueurs sautent, l'autre l'a) : il finit son geste, il ne se recale pas d'un coup (adoucir) ;
 //   · un pied posé ne bouge plus dans le monde ; son talon se lève quand la jambe n'atteint plus, il pivote avec le corps ;
 //   · en l'air, le bassin suit la parabole de la simulation ; il retombe sur la hanche et la main (le ciseau), sur le dos et les deux
 //     mains (le retourné), sur les mains et la poitrine (la tête plongeante), dans la pose d'où il se relève (rendu/glissade.js).
@@ -39,6 +40,8 @@ const LACETS = 21 * DEG;                              // (23/12) le dessus du pi
 const FRONT = { y: 0.205, z: 0.1, pente: 20 * DEG };  // le milieu du front, vu de l'os de la tête, et de combien il regarde vers le haut
 const PAUME = 0.05;                                   // m : le poignet au-dessus de l'herbe, la main posée
 const PRISE = 0.16;                                   // s : de part et d'autre du contact, ce que le calcul corrige de la fiche
+const DEVIE = { place: 1.5, angle: 700 * DEG, rend: 0.2 }; // (26/12) m/s, rad/s : plus vite, ce qu'il vise a sauté (d'ordinaire 0,7 et 520 au plus) ; s : l'écart s'efface
+const BASCULE = [0.2, 0.3];                           // (26/12) s : l'élan d'une tête plongeante ; en dessous, pas le temps de s'accroupir avant de sauter
 const ROLES = ['S', 'O'];
 
 /** La pose où finit un corps tombé sur la hanche (la fin de la fiche du tacle glissé, sim/tacles.js : c'est de là qu'il se relève). */
@@ -145,6 +148,7 @@ export function creerCorpsReprise(pose) {
   const Mb = creerMembres(pose), { f, g, y, a, b, n, u, p, s, kt, axes, os, piedLibre } = Mb; // (une jambe, de ses angles à ses os, repère du corps)
   const H = V(), C = V(), N = V(), d = V(), w = V(), d2 = V(), M = V(), Aw = V(), manque = V(), tete = V();
   const RB = Q(), RT = Q(), q0 = Q(), q1 = Q(), q2 = Q(), e2 = { x: 0, z: 0, cap: 0 }, AN = [0, 0, 0, 0, 0], sp = { x: 0, z: 0 };
+  const L0 = Q(), vise = { ok: false, t: 0, m: V(), q: Q(), a: [0, 0, 0, 0, 0] }, ecart = { t: 9, m: V(), q: Q(), a: [0, 0, 0, 0, 0] }; // (la tête au contact ; ce qu'il visait à l'image d'avant ; l'écart qui s'efface)
   let D = null, F = null, t = 0, pos = null, c = 1, fige = false, coup = false;
   const vB = V(); // (sa vitesse tant qu'elle arrive : après le contact, ce serait celle où elle part)
 
@@ -227,6 +231,38 @@ export function creerCorpsReprise(pose) {
     if (manque.length() > 0.24) manque.multiplyScalar(0.24 / manque.length());
   }
 
+  /**
+   * (26/12) La balle déviée par un autre, juste avant lui : ce qu'il vise saute (de 78 cm, en une image), et tout son corps faisait un
+   * bond de 12 à 25 cm. L'écart entre les deux visées est gardé, puis s'efface en un cinquième de seconde, contact passé ou pas.
+   * neuf : ce qu'il vise vient d'être recalculé (dans manque, L0 ou les angles de la jambe) ; sinon, c'est la dernière visée.
+   */
+  function adoucir(pied, neuf) {
+    const L = jambes.S, Z = pied ? L.qr : L0, dt = t - vise.t, suite = vise.ok && dt > 0, reste = suite ? 1 - lisse((ecart.t += dt) / DEVIE.rend) : 0;
+    let k0 = reste;
+    if (neuf) {
+      let vite = suite ? Math.max(d.copy(manque).sub(vise.m).length() / DEVIE.place, Z.angleTo(vise.q) / DEVIE.angle) : 0;
+      if (suite && pied) for (let q = 0; q < 5; q++) vite = Math.max(vite, Math.abs(tour(L.dec[q] - vise.a[q])) / DEVIE.angle);
+      if (vite > dt) {
+        ecart.t = 0; k0 = 1; ecart.m.multiplyScalar(reste).add(vise.m).sub(manque);
+        ecart.q.copy(q1.copy(UN).slerp(ecart.q, reste)).multiply(vise.q).multiply(q1.copy(Z).invert()); if (ecart.q.w < 0) ecart.q.set(-ecart.q.x, -ecart.q.y, -ecart.q.z, -ecart.q.w);
+        for (let q = 0; q < 5; q++) ecart.a[q] = pied ? tour(ecart.a[q] * reste + vise.a[q] - L.dec[q]) : 0;
+      }
+      vise.ok = true; vise.m.copy(manque); vise.q.copy(Z); for (let q = 0; q < 5; q++) vise.a[q] = L.dec[q];
+    } else { manque.copy(vise.m); Z.copy(vise.q); if (pied) for (let q = 0; q < 5; q++) L.dec[q] = vise.a[q]; }
+    vise.t = t; if (k0 <= 0) return;
+    manque.addScaledVector(ecart.m, k0); Z.premultiply(q1.copy(UN).slerp(ecart.q, k0)); if (pied) for (let q = 0; q < 5; q++) L.dec[q] += ecart.a[q] * k0;
+  }
+
+  /**
+   * La hauteur du bassin (h : celle du geste, sim/reprises.js). (26/12) Celui qui se jette sans avoir le temps de s'accroupir avant de
+   * sauter : son bassin tombait de 12 cm en une image ; il bascule, et descend d'une traite jusqu'à la balle, comme un corps qui tombe.
+   */
+  function hauteur(h) {
+    const y = courbe(h, t, 1), T = D.T, w = D.nom === 'tetePlongeante' && t < T ? lisse((T - D.saut - BASCULE[0]) / (BASCULE[1] - BASCULE[0])) : 1; if (w >= 1) return y;
+    const y1 = courbe(h, T, 1), v1 = (courbe(h, T + 0.02, 1) - y1) / 0.02, z = t / T, z2 = z * z, z3 = z2 * z;
+    return w * y + (1 - w) * (h[0][1] * (2 * z3 - 3 * z2 + 1) + y1 * (3 * z2 - 2 * z3) + T * v1 * (z3 - z2));
+  }
+
   /** Le bassin, le dos et les bras à l'instant x de la fiche. */
   function lireCorps(x) {
     P.bl = c * courbe(F.hanches, x, 1) * DEG; P.bt = courbe(F.hanches, x, 2) * DEG; P.br = c * courbe(F.hanches, x, 3) * DEG;
@@ -248,7 +284,6 @@ export function creerCorpsReprise(pose) {
     P.qTete.copy(RT).multiply(q1);
     if (wT > 0) P.qTete.slerp(L0, wT);
   }
-  const L0 = Q();
 
   /** Un pied posé en (x, z) du monde, au lacet dit : sa cheville, vue du corps, le talon levé de ce qu'il faut pour que la jambe suive. */
   function planter(L, W, talon, out, qOut) {
@@ -299,7 +334,7 @@ export function creerCorpsReprise(pose) {
   function fixer(W) { situer(W); W.fixe = true; }
 
   function commencer(gl, pieds) {
-    D = gl.D; F = FEUILLES[D.nom]; c = D.c; pos = gl.pos; t = gl.t; fige = false; coup = false; manque.set(0, 0, 0);
+    D = gl.D; F = FEUILLES[D.nom]; c = D.c; pos = gl.pos; t = gl.t; fige = false; coup = false; manque.set(0, 0, 0); vise.ok = false; ecart.t = 9;
     for (const r of ROLES) {
       const L = jambes[r], i = (r === 'S') === (c > 0) ? 0 : 1, q = pieds[i], W = F.appuis[r] ?? [];
       L.i = i; L.sg = i ? -1 : 1; L.fen.length = 0; L.dec.fill(0); L.qr.identity(); L.part = null; L.reste = 0; L.t0 = t;
@@ -325,10 +360,14 @@ export function creerCorpsReprise(pose) {
     D = gl.D; t = gl.t; pos = gl.pos;
     const x = horloge(t), pied = D.pied !== 'tete', h = D.F.bassin; coup = pied;
     if (!D.part) vB.copy(gl.v);
-    if (t <= D.T + 1e-4 && !fige) { if (pied) viserPied(gl); else { viserTete(gl); L0.copy(q2); } } else if (!fige) { fige = true; for (const r of ROLES) for (const W of jambes[r].fen) if (W.fixe) W.cap = pos.cap; }
+    if (t <= D.T + 1e-4 && !fige) { if (pied) viserPied(gl); else { viserTete(gl); L0.copy(q2); } adoucir(pied, true); }
+    else {
+      if (!fige) { fige = true; for (const r of ROLES) for (const W of jambes[r].fen) if (W.fixe) W.cap = pos.cap; }
+      if (vise.ok && ecart.t < DEVIE.rend) adoucir(pied, false);
+    }
     const dt = t - D.T, bosse = 1 - lisse(Math.abs(dt) / PRISE), bC = 1 - lisse(Math.abs(dt) / (dt < 0 ? 0.2 : 0.24));
     lireCorps(x);
-    P.hanches.set(c * k * courbe(h, t, 2), k * courbe(h, t, 1), k * courbe(h, t, 3)).addScaledVector(manque, bC);
+    P.hanches.set(c * k * courbe(h, t, 2), k * hauteur(h), k * courbe(h, t, 3)).addScaledVector(manque, bC);
     regarder(gl, pied ? 0 : 1 - lisse(Math.abs(dt) / (dt < 0 ? 0.13 : 0.1)));
     pose.poser(P);
     pose.orienter(P.bl, P.bt, P.br, RB);

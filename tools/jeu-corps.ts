@@ -19,7 +19,7 @@ import { creerVisage } from '../src/lib/jeu/visage-bola.js';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type Any = any;
-const { unpak }: Any = Pak, { makeRig, bindClip }: Any = Lib, { porteur }: Any = Gst, { creerBoucle, avancer, balleInterpolee, joueurInterpole }: Any = Bcl;
+const { unpak }: Any = Pak, { makeRig, bindClip }: Any = Lib, { porteur }: Any = Gst, { creerBoucle, avancer, balleInterpolee, joueurInterpole, couper }: Any = Bcl;
 const { creerAnimateur }: Any = Ani, { etatAnim }: Any = Eta, { creerEnjamber }: Any = Enj, { creerCorpsACorps }: Any = Cac;
 const RACINE = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..'), H = Math.hypot;
 Clp.chargerMesures(fs.readFileSync(path.join(RACINE, 'public/jeu/anims/mesures.pak')));
@@ -52,6 +52,8 @@ export function creerPerso(gardien = false) {
 }
 
 export type Vue = { m: Any; k: number; persos: Any[]; anims: Any[]; etats: Any[] };
+/** Ce qui coupe l'image dans la page (match.js) : chacun est posé ailleurs, même à un demi-mètre de là, et s'y tient déjà. */
+const COUPES = new Set(['engagement', 'corner', 'touche', 'sortieBut', 'installe']);
 /** Les corps gardés d'une scène à l'autre : les construire coûte plus cher que les animer. */
 const garde: { champ: Any[]; cage: Any[] } = { champ: [], cage: [] };
 /** Joue le monde `m` image par image, les corps des joueurs `qui` ; `voir` après chaque image, `apres` chaque pas de jeu. */
@@ -66,11 +68,13 @@ export function filmer(m: Any, secondes: number, qui: number[], voir: (v: Vue) =
   const caches: Any[] = m.joueurs.map(() => ({})), etats: Any[] = [], I = m.joueurs.map(() => ({ x: 0, z: 0, cap: 0 })), bI = { x: 0, y: 0, z: 0 }, boucle = creerBoucle(m);
   const enjamber = creerEnjamber(), corpsACorps = creerCorpsACorps(), vusE = persos.map((p: Any) => p && { perso: p }), vusC = persos.map((p: Any, i: number) => p && { perso: p, anim: anims[i] }).filter(Boolean);
   for (let k = 0; k < secondes * 60; k++) {
-    avancer(boucle, 1 / 60, entrees, 1, () => { m.evts.length = 0; apres?.(m); });
+    let coupe = false;
+    avancer(boucle, 1 / 60, entrees, 1, () => { if (m.evts.some((v: Any) => COUPES.has(v.type))) coupe = true; m.evts.length = 0; apres?.(m); });
+    if (coupe) couper(boucle);
     const p = porteur(m); balleInterpolee(boucle, bI); enjamber.maj(vusE, m.joueurs);
     for (let i = 0; i < persos.length; i++) {
       const P = persos[i]; if (!P) continue;
-      joueurInterpole(boucle, i, I[i]); const saut = k > 0 && Math.hypot(I[i].x - P.racine.position.x, I[i].z - P.racine.position.z) > 0.8; // (un changement de plan le pose ailleurs : comme match.js, il s'y tient tout de suite)
+      joueurInterpole(boucle, i, I[i]); const saut = k > 0 && (coupe || Math.hypot(I[i].x - P.racine.position.x, I[i].z - P.racine.position.z) > 0.8); // (comme match.js : il s'y tient tout de suite)
       caches[i].saut = saut; P.racine.position.set(I[i].x, 0, I[i].z); P.racine.rotation.y = I[i].cap;
       const e = etatAnim(m, m.joueurs[i], I[i], p, bI, caches[i]), h = P.os.hips.matrixWorld.elements;
       if (e.bouclier) e.bouclier.autre = persos[e.bouclier.i];
