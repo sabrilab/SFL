@@ -236,12 +236,12 @@ def grappe(nom, t, f, graine, nb, ecart, haut, vague, long, ray, tour, bord, lis
     return lames(nom, t, L[0], L[1:], garde)
 def frise(t, n=0, graine=21):
     """De grandes boucles en volume, qui débordent des tempes et retombent sur le front."""
-    f = lambda x, y, z: .0215 * (1 - .50 * lisse(np.abs(x), .040, .072) * (1 - lisse(y, .150, .185))) * lisse(y - ligne(x, z), 0, .012) * lisse(y, .080, .140)   # (plus serré aux tempes : un casque trop large, dit le jury)
-    return grappe('frise', t, f, graine, 176, .0110, lambda J: .0022 + .0142 * float(lisse(J[1], .115, .178)), .0078, (.046, .072), (.0064, .0100), 13., lambda z: .104 - .020 * lisse(-z, .02, .06) + .034 * lisse(z, -.045, -.015), lambda J: .100 + .026 * float(lisse(J[2], -.062, -.030)) + .022 * float(lisse(J[2], .030, .070)), .74, .16)
+    f = lambda x, y, z: .0170 * (1 - .74 * lisse(np.abs(x), .034, .070) * (1 - lisse(y, .150, .185))) * lisse(y - ligne(x, z), 0, .012) * lisse(y, .092, .140)   # (plus serré aux tempes : un casque trop large, dit le jury)
+    return grappe('frise', t, f, graine, 190, .0104, lambda J: .0016 + .0148 * float(lisse(J[1], .128, .182)), .0078, (.030, .058), (.0050, .0098), 17., lambda z: .108 + .004 * lisse(-z, .02, .06) + .034 * lisse(z, -.045, -.015), lambda J: .1155 + .0145 * float(lisse(J[2], -.062, -.030)) + .022 * float(lisse(J[2], .030, .070)), .74, .16)
 def afro(t, n=0, graine=8):
     """Une boule ronde et pleine, faite de petites boucles serrées."""
-    f = lambda x, y, z: .0300 * lisse(y - ligne(x, z), 0, .024) * lisse(y, .070, .150)
-    return grappe('afro', t, f, graine, 190, .0102, lambda J: .0070 + .0230 * float(lisse(J[1] - ligne(J[0], J[2]), .004, .040)) * float(lisse(J[1], .070, .140)), .0070, (.030, .042), (.0070, .0092), 14., lambda z: .092 - .012 * lisse(-z, .02, .06), lambda J: .074 + .068 * float(lisse(J[2], .030, .070)), .76)
+    f = lambda x, y, z: .0300 * lisse(y - ligne(x, z), 0, .024) * lisse(y, .086, .146)
+    return grappe('afro', t, f, graine, 236, .0092, lambda J: .0070 + .0230 * float(lisse(J[1] - ligne(J[0], J[2]), .004, .040)) * float(lisse(J[1], .070, .140)), .0070, (.028, .042), (.0066, .0096), 14., lambda z: .100 - .004 * lisse(-z, .02, .06), lambda J: .094 + .048 * float(lisse(J[2], .030, .070)), .76)
 def long_(t, n=7000, graine=11, nom='long', fond=-.034):
     """Longs, la raie au milieu : une seule masse qui dégage le front, passe derrière les oreilles et tombe sur la nuque, les pointes inégales."""
     def f(x, y, z):
