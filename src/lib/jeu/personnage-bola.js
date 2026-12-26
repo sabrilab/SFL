@@ -339,7 +339,7 @@ function plans(p, barbe = 0) {
   { // (26/12, jury 72, les trois juges : « une bouche posée », « une bande de dents ») la lèvre du haut, pleine et bombée comme sur ses images : elle se perdait en un trait
     const o = Math.exp(-((X / 0.0235) ** 4)) * lisse(Z, 0.066, 0.084) * lisse(Y, 0.0245, 0.0300) * (1 - lisse(Y, 0.0325, 0.0440)); p[1] += 0.0030 * o; p[2] += 0.0016 * Math.exp(-((X / 0.0225) ** 4)) * lisse(Z, 0.066, 0.084) * lisse(Y, 0.0225, 0.0250) * (1 - lisse(Y, 0.0275, 0.0370)); }
   { // (26/12, jury 75, les trois juges : « un air inquiet ») le sourcil : la tête descend vers le nez, la queue remonte ; un regard sûr de lui
-    const o = lisse(Z, 0.040, 0.062) * Math.exp(-(((Y - 0.1190) / 0.0110) ** 4)); p[1] += o * (0.0014 * lisse(X, 0.034, 0.050) - 0.0008 * (1 - lisse(X, 0.012, 0.030))); }
+    const o = lisse(Z, 0.040, 0.062) * Math.exp(-(((Y - 0.1190) / 0.0110) ** 4)); p[1] += o * (0.0004 * lisse(X, 0.034, 0.050) + 0.0002 * (1 - lisse(X, 0.012, 0.030))); }
   { // (26/12, jury 73, les trois juges : « des lèvres en bec, des coins étirés ») la bouche rentre et s'enroule sur l'arrondi des dents ; ses coins se logent dans la joue
     const m = lisse(Z, 0.052, 0.080) * Math.exp(-((X / 0.036) ** 4 + ((Y - 0.0235) / 0.0160) ** 4)); p[2] -= m * (0.0060 + 0.0008 * Math.min(1, X / 0.026) ** 2); p[0] -= s * 0.0016 * m * lisse(X, 0.014, 0.026); }
   { // (26/12, jury 82, les trois juges : « des lèvres en bec, posées sur la face ») vue sans couleur, la lèvre du bas faisait une marche au-dessus d'un creux : le creux se remplit, la lèvre rentre et descend en pente douce vers le menton
@@ -531,7 +531,7 @@ export function teteBola(base, A) {
     for (let i = 0; i < S.attributes.position.count; i++) { const b = Math.round(col(S.attributes.position.getX(i) / ECHELLE)), y = (S.attributes.position.getY(i) - HAUT) / ECHELLE; bas[b] = Math.min(bas[b], y); haut[b] = Math.max(haut[b], y); }
     const entre = (l, x) => { const i = Math.min(B - 2, x | 0); return l[i] + (l[i + 1] - l[i]) * (x - i); };
     // (24/12) l'air fâché : une fois ses traits posés, la pente du sourcil, du nez vers la tempe, est ramenée à celle d'un visage au repos
-    const pente = [-1, 1].map((s) => { const a = [s * 0.018, 0.1145, 0.098], b = [s * 0.043, 0.1168, 0.088]; t(a); t(b); const k = (b[1] - a[1]) / Math.max(0.01, Math.abs(b[0]) - Math.abs(a[0])); return k - (k > -0.02 ? -0.02 + 0.45 * (k + 0.02) : Math.max(k, -0.05)); });
+    const pente = [-1, 1].map((s) => { const a = [s * 0.018, 0.1145, 0.098], b = [s * 0.043, 0.1168, 0.088]; t(a); t(b); const k = (b[1] - a[1]) / Math.max(0.01, Math.abs(b[0]) - Math.abs(a[0])); return k - (k > -0.02 ? -0.02 + 0.24 * (k + 0.02) : Math.max(k, -0.05)); });
     // (24/12) trop hauts, ils donnent l'air étonné : au-delà d'un écart ordinaire avec l'œil, on les ramène, de la même hauteur des deux côtés
     const descend = (() => { let e = 0; for (const s of [-1, 1]) { const a = [s * 0.034, 0.1160, 0.095], b = [s * 0.034, 0.0985, 0.092]; t(a); t(b); e += (a[1] - b[1]) / 2; } return 0.0012 + 0.75 * Math.max(0, e - 0.0165); })();
     const sourcils = poser(S, (p) => { const x = col(p[0]), u = x / (B - 1), b = entre(bas, x), h = entre(haut, x), v = Math.max(-0.5, Math.min(0.5, (p[1] - b) / Math.max(1e-4, h - b) - 0.5));
