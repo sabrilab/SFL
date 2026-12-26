@@ -340,10 +340,10 @@ function rentrerBarbe(p) {
 function barbu(g) { const C = g.attributes.aPart = g.attributes.aPart.clone(); for (let i = 0; i < C.count; i++) C.setY(i, 0); return g; }
 /** La tête de ce joueur : { tete, yeux, poils, lunettes? }, à partir des pièces de base (tete.bin). */
 /** La coupe à la hauteur que la photo montre (haut : le sommet des cheveux, repère de la tête) ; les côtés un peu plus près du crâne. */
-function coiffe(g, haut, suite, long = false, propre = null, boucles = false) {
+function coiffe(g, haut, suite, long = false, propre = null, boucles = 0) {
   const P = g.attributes.position; let y = 0; for (let i = 0; i < P.count; i++) y = Math.max(y, (P.getY(i) - HAUT) / ECHELLE);
   const k = haut ? Math.max(0.90, Math.min(1.7, (Math.max(0.214, haut) - 0.165) / (y - 0.165))) : 0.95;
-  return (p) => { propre?.(p); if (p[1] > 0.165) p[1] = 0.165 + (p[1] - 0.165) * (1 + (k - 1) * lisse(p[1], 0.165, 0.190)); p[0] *= (boucles ? 0.935 : 0.955) + 0.06 * Math.max(0, k - 1) * lisse(p[1], 0.13, 0.18); { const X = Math.abs(p[0]); if (X > 0.080 && !long) p[0] = Math.sign(p[0]) * (0.080 + (boucles ? 0.30 : 0.55) * (X - 0.080)); } /* (le jury : des boucles moins larges que la tête, et pas de mèche qui pend devant l'oreille) */ if (!long && p[1] < 0.125) { const b = lisse(p[2], -0.045, -0.015); p[0] *= 1 - 0.08 * b * lisse(0.112 - p[1], 0, 0.022); p[1] += 0.62 * (0.125 - p[1]) * b; } if (long) { const b = lisse(0.135 - p[1], 0, 0.05); p[2] += b * (-0.010 + 0.026 * lisse(Math.abs(p[0]), 0.050, 0.078) * lisse(0.078 - p[1], 0, 0.030) * lisse(-p[2], 0, 0.020)); p[0] *= 1 - 0.05 * b; } suite(p); }; // (longs : passés derrière les oreilles)
+  return (p) => { propre?.(p); if (p[1] > 0.165) p[1] = 0.165 + (p[1] - 0.165) * (1 + (k - 1) * lisse(p[1], 0.165, 0.190)); p[0] *= (boucles ? 0.935 : 0.955) + 0.06 * Math.max(0, k - 1) * lisse(p[1], 0.13, 0.18); if (boucles) { const b = Math.min(1, boucles * lisse(0.200 - p[1], 0, 0.045)), X = Math.abs(p[0]); if (X > 0.068) p[0] = Math.sign(p[0]) * (0.068 + (X - 0.068) * (1 - 0.60 * b)); const z = p[2] + 0.012, r = Math.hypot(p[0], z); if (z < 0 && r > 0.074) { const e = (0.074 + (r - 0.074) * (1 - 0.55 * b)) / r; p[0] *= e; p[2] = -0.012 + z * e; } } /* (26/12, le jury : « un casque de boucles ») le bord des boucles rentre vers la tempe, au ras du dégradé */ { const X = Math.abs(p[0]); if (X > 0.080 && !long) p[0] = Math.sign(p[0]) * (0.080 + (boucles ? 0.30 : 0.55) * (X - 0.080)); } /* (le jury : des boucles moins larges que la tête, et pas de mèche qui pend devant l'oreille) */ if (!long && p[1] < 0.125) { const b = lisse(p[2], -0.045, -0.015); p[0] *= 1 - 0.08 * b * lisse(0.112 - p[1], 0, 0.022); p[1] += 0.62 * (0.125 - p[1]) * b; } if (long) { const b = lisse(0.135 - p[1], 0, 0.05); p[2] += b * (-0.010 + 0.026 * lisse(Math.abs(p[0]), 0.050, 0.078) * lisse(0.078 - p[1], 0, 0.030) * lisse(-p[2], 0, 0.020)); p[0] *= 1 - 0.05 * b; } suite(p); }; // (longs : passés derrière les oreilles)
 }
 /** (24/12) Deux joueurs n'ont jamais tout à fait la même coupe : la même sculpture, dans un miroir pour la moitié d'entre eux… */
 const A_SENS = new Set(['raie', 'releve', 'chignon', 'tresses']); // (la raie reste du côté de la photo ; les rangs restent droits)
@@ -440,7 +440,7 @@ export function teteBola(base, A) {
     const yeux = poser(base.yeux, (p) => (p[1] < 0.060 ? dent : globe)(p)), oeil = [OEIL[0] * ECHELLE, OEIL[1] * ECHELLE + HAUT, OEIL[2] * ECHELLE + AVANT]; dans(globe)(oeil); yeux.userData = { oeil }; // (le centre du sien, autour duquel il tourne ; un objet neuf : clone() partage celui de la base)
     const coupe = () => { // la coupe de la sculpture, puis la sienne
       const g = base[A.cheveux]; if (!A.photo) return poser(g, t); const air = humeur(A.photo.forme), libre = !A_SENS.has(A.cheveux);
-      return poser(libre && air.biais > 0 ? miroir(g) : g, coiffe(g, A.photo.haut, t, A.cheveux === 'long', libre ? peigne(air) : null, ['frise', 'boucle', 'afro'].includes(A.cheveux)));
+      return poser(libre && air.biais > 0 ? miroir(g) : g, coiffe(g, A.photo.haut, t, A.cheveux === 'long', libre ? peigne(air) : null, { toupet: 1, boucle: 0.6, frise: 0.05, afro: 0.05 }[A.cheveux] ?? 0));
     };
     return {
       tete: joueLisse(poser(nuqueLisse(base.tete), ourler(t))), yeux,
