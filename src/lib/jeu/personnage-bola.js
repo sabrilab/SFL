@@ -355,9 +355,9 @@ function plans(p, barbe = 0) {
     const g = lisse(Z, -0.030, 0.014) * lisse(X, 0.030, 0.046); p[0] += s * g * (0.0029 * c(0.0290, 0.0170) - 0.0030 * c(-0.0130, 0.0120)); }
   { // (26/12, mesuré sur ses images, de face) à la hauteur de la bouche, le visage garde 0,72 fois l'écart des oreilles ; le nôtre tombait à 0,60. Le côté descend droit jusqu'à l'angle de la mâchoire, puis le menton se coupe net
     const av = lisse(Z, -0.040, 0.010), cote = lisse(X, 0.024, 0.046), h = lisse(0.050 - Y, 0, 0.040) * lisse(Y, -0.028, 0.014);
-    p[0] *= 1 + av * (0.056 * cote * h * (1 - 1.25 * lisse(X, 0.0470, 0.0600)) + 0.095 * lisse(X, 0.008, 0.022) * c(-0.024, 0.019) * lisse(Z, 0.030, 0.060)); }
+    p[0] *= 1 + av * (0.056 * cote * h * (1 - 1.25 * lisse(X, 0.0470, 0.0600)) + 0.085 * lisse(X, 0.002, 0.036) * c(-0.024, 0.021) * lisse(Z, 0.030, 0.060)); }
   { // (26/12, jury 71, les trois juges : « le menton se fond dans le cou ») le menton : un plan droit, face à la lumière, qui finit en bord net ; il fuyait et s'assombrissait
-    const o = Math.exp(-((X / 0.041) ** 4)) * lisse(Z, 0.030, 0.066) * lisse(0.012 - Y, 0, 0.026) * lisse(Y, -0.044, -0.030); const m = 1 - 0.55 * barbe; p[2] += 0.0078 * o * m; p[1] -= 0.0038 * o * m; }
+    const o = Math.exp(-((X / 0.034) ** 2)) * lisse(Z, 0.030, 0.066) * lisse(0.016 - Y, 0, 0.034) * lisse(Y, -0.044, -0.030); const m = 1 - 0.55 * barbe; p[2] += 0.0078 * o * m; p[1] -= 0.0038 * o * m; }
   { // (26/12, jury 65 : « des visages mous ») l'arête de la mâchoire, de l'oreille au menton : le bord sort, le dessous rentre
     const d = Y - (0.0020 - 0.0320 * lisse(Z, -0.006, 0.070)), g = lisse(Z, -0.034, 0.014) * lisse(X, 0.016, 0.034), b = Math.exp(-(((d - 0.005) / 0.0130) ** 2)) * g, u = Math.exp(-(((d + 0.016) / 0.0120) ** 2)) * g;
     p[0] += s * (0.0004 * b - 0.0036 * u); p[2] += 0.0010 * b - 0.0022 * u; p[1] += 0.0018 * u; }
@@ -511,6 +511,11 @@ function joueTendue(g, t) {
     const r = Math.hypot(q[0], q[2]) || 1, k = (0.95 * d * lisse(a, 0.30, 0.50) * (1 - lisse(a, 1.38, 1.54))) / r; q[0] *= 1 + k; q[2] *= 1 + k;
   };
 }
+/** (26/12, jury 86, les trois juges : « un menton bosselé, une plaque sous la bouche ») les gestes s'empilent sur le bas du visage : une fois tout posé, le menton et la mâchoire se fondent. Les lèvres ne bougent pas. */
+function mentonLisse(g) {
+  return polir(g, (x, y, z) => { const X = Math.abs(x) / ECHELLE, Y = (y - HAUT) / ECHELLE, Z = (z - AVANT) / ECHELLE, l = Math.hypot(X / 0.034, (Y - 0.022) / 0.019);
+    return 0.95 * lisse(Z, 0.004, 0.034) * lisse(0.046 - Y, 0, 0.018) * lisse(Y, -0.066, -0.046) * lisse(l, 1.0, 1.35); }, 40, 10);
+}
 export function teteBola(base, A) {
   return memoire('t' + JSON.stringify([A.forme, A.joues, A.machoire, A.menton, A.nez, A.sourcils, A.levres, A.bouche, A.regard, A.oreilles, A.cheveux, A.barbe, A.lunettes, A.photo?.forme, A.portrait, A.photo?.haut, A.photo?.longue, A.photo?.volume, A.photo?.sourcils]), 60, () => {
     const pose = traits(A), tendue = joueTendue(base.tete, pose), t = (p) => { pose(p); tendue(p); }, dans = (f) => (p) => { p[0] /= ECHELLE; p[1] = (p[1] - HAUT) / ECHELLE; p[2] = (p[2] - AVANT) / ECHELLE; f(p); p[0] *= ECHELLE; p[1] = p[1] * ECHELLE + HAUT; p[2] = p[2] * ECHELLE + AVANT; };
@@ -536,7 +541,7 @@ export function teteBola(base, A) {
       return poser(libre && air.biais > 0 ? miroir(g) : g, coiffe(g, A.photo.haut, t, A.cheveux === 'long', libre ? peigne(air) : null, { toupet: 1, boucle: 0.6, frise: 0.55, afro: 0.25 }[A.cheveux] ?? 0));
     };
     return {
-      tete: joueLisse(poser(nuqueLisse(base.tete), ourler(t))), yeux,
+      tete: (A.barbe === 'pleine' || A.barbe === 'courte' ? (g) => g : mentonLisse)(joueLisse(poser(nuqueLisse(base.tete), ourler(t)))), yeux,
       poils: souder([sourcils, poser(base.cils, (p) => { affinerCils(p); t(p); }), ...(base[A.cheveux] && A.cheveux !== 'rase' ? [coupe()] : []), ...((!A.photo || A.photo.autreBarbe) && VOLUMES.has(A.barbe) ? [barbu(poser(base[A.barbe], (p) => { rentrerBarbe(p); t(p); }))] : [])]),
       ...(A.lunettes !== 'aucune' && base['lunettes-' + A.lunettes] ? { lunettes: epaissir(poser(base['lunettes-' + A.lunettes]), A.lunettes === 'epaisses' ? 0 : 0.0008) } : {}),
     };
