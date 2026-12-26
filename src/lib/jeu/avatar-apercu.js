@@ -79,6 +79,14 @@ export function creerApercu(conteneur, { reduit = false, tenue = 'blancs', surPr
   };
   const obs = new ResizeObserver(taille); obs.observe(conteneur); taille();
 
+  // (26/12, le jury : « ils regardent ailleurs ») ses yeux restent sur toi quand il tourne la tête, dans la limite de l'orbite
+  const versMoi = new THREE.Vector3();
+  function regarder() {
+    const F = perso.corps?.userData.visage, tete = perso.os?.head; if (!F || !tete) return;
+    perso.racine.updateMatrixWorld(true); tete.worldToLocal(versMoi.copy(camera.position)).normalize();
+    F.v[7] = Math.max(-0.42, Math.min(0.42, Math.atan2(versMoi.x, Math.max(0.2, versMoi.z)))); F.v[8] = 0; F.maj();
+  }
+
   let t0 = performance.now(), boucle = 0, temps = 0;
   const image = (t) => {
     const dt = Math.min(0.05, (t - t0) / 1000); t0 = t; temps += dt;
@@ -89,7 +97,7 @@ export function creerApercu(conteneur, { reduit = false, tenue = 'blancs', surPr
     }
     const k = reduit ? 1 : Math.min(1, dt * 7); y += (but.y - y) * k; h += (but.h - h) * k; placer();
     pivot.rotation.y = angle;
-    if (perso) { if (!reduit) { pose.retirer(); perso.mixer.update(dt); pose.poser(); } perso.majTete(); renderer.render(scene, camera); }
+    if (perso) { if (!reduit) { pose.retirer(); perso.mixer.update(dt); pose.poser(); } perso.majTete(); regarder(); renderer.render(scene, camera); }
     boucle = requestAnimationFrame(image);
   };
   boucle = requestAnimationFrame(image);

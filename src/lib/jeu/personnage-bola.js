@@ -343,7 +343,7 @@ function barbu(g) { const C = g.attributes.aPart = g.attributes.aPart.clone(); f
 function coiffe(g, haut, suite, long = false, propre = null, boucles = false) {
   const P = g.attributes.position; let y = 0; for (let i = 0; i < P.count; i++) y = Math.max(y, (P.getY(i) - HAUT) / ECHELLE);
   const k = haut ? Math.max(0.90, Math.min(1.7, (Math.max(0.214, haut) - 0.165) / (y - 0.165))) : 0.95;
-  return (p) => { propre?.(p); if (p[1] > 0.165) p[1] = 0.165 + (p[1] - 0.165) * (1 + (k - 1) * lisse(p[1], 0.165, 0.190)); p[0] *= (boucles ? 0.935 : 0.955) + 0.06 * Math.max(0, k - 1) * lisse(p[1], 0.13, 0.18); { const X = Math.abs(p[0]); if (X > 0.080 && !long) p[0] = Math.sign(p[0]) * (0.080 + (boucles ? 0.30 : 0.55) * (X - 0.080)); } /* (le jury : des boucles moins larges que la tête, et pas de mèche qui pend devant l'oreille) */ if (!long && p[1] < 0.125) { const b = lisse(p[2], -0.045, -0.015); p[0] *= 1 - 0.08 * b * lisse(0.112 - p[1], 0, 0.022); p[1] += 0.62 * (0.125 - p[1]) * b; } if (long) { const b = lisse(0.135 - p[1], 0, 0.05); p[0] *= 1 - 0.13 * b; p[2] -= 0.022 * b; } suite(p); }; // (longs : passés derrière les oreilles)
+  return (p) => { propre?.(p); if (p[1] > 0.165) p[1] = 0.165 + (p[1] - 0.165) * (1 + (k - 1) * lisse(p[1], 0.165, 0.190)); p[0] *= (boucles ? 0.935 : 0.955) + 0.06 * Math.max(0, k - 1) * lisse(p[1], 0.13, 0.18); { const X = Math.abs(p[0]); if (X > 0.080 && !long) p[0] = Math.sign(p[0]) * (0.080 + (boucles ? 0.30 : 0.55) * (X - 0.080)); } /* (le jury : des boucles moins larges que la tête, et pas de mèche qui pend devant l'oreille) */ if (!long && p[1] < 0.125) { const b = lisse(p[2], -0.045, -0.015); p[0] *= 1 - 0.08 * b * lisse(0.112 - p[1], 0, 0.022); p[1] += 0.62 * (0.125 - p[1]) * b; } if (long) { const b = lisse(0.135 - p[1], 0, 0.05); p[0] *= 1 - 0.05 * b; p[2] -= 0.010 * b; } suite(p); }; // (longs : passés derrière les oreilles)
 }
 /** (24/12) Deux joueurs n'ont jamais tout à fait la même coupe : la même sculpture, dans un miroir pour la moitié d'entre eux… */
 const A_SENS = new Set(['raie', 'releve', 'chignon', 'tresses']); // (la raie reste du côté de la photo ; les rangs restent droits)
@@ -465,7 +465,7 @@ function serrerCol(p) {
 /** (24/12, à côté de ses images) Le maillot tombe de la poitrine à l'ourlet : il ne serre plus la taille, ni les reins. */
 function tomber(p) {
   const X = Math.abs(p[0]), y = p[1], k = lisse(1.27 - y, 0, 0.16) * (1 - lisse(X, 0.19, 0.24)), creux = Math.exp(-(((y - 1.075) / 0.095) ** 2));
-  p[0] *= 1 + k * (0.060 + 0.120 * creux) + 0.060 * lisse(1.10 - y, 0, 0.13) * (1 - lisse(X, 0.19, 0.24)); /* (le jury : le bas du maillot s'ouvre) */ p[2] = -0.02 + (p[2] + 0.02) * (1 + k * (0.055 + (p[2] > -0.02 ? 0.09 : 0.14) * creux));
+  p[0] *= 1 + k * (0.066 + 0.165 * creux) + 0.060 * lisse(1.10 - y, 0, 0.13) * (1 - lisse(X, 0.19, 0.24)); /* (le jury : le bas du maillot s'ouvre) */ p[2] = -0.02 + (p[2] + 0.02) * (1 + k * (0.055 + (p[2] > -0.02 ? 0.13 : 0.17) * creux));
   // (24/12, passe 12) la manche suit le bras : l'ourlet se resserre autour de lui, au lieu de s'évaser
   if (y > 1.2) { const m = 0.17 * lisse(X, 0.225, 0.325), dehors = 0.27 * lisse(X, 0.175, 0.250) - 0.17 * lisse(X, 0.285, 0.335); p[1] = 1.417 + (y - 1.417) * (1 - (y < 1.417 ? m * 0.85 : dehors)); // (26/12, le jury : la manche faisait ballon) le dehors du bras aussi se resserre
     p[2] = -0.037 + (p[2] + 0.037) * ((p[2] > -0.037 ? 1 - 0.8 * m : 1 + 0.15 * m) - 0.09 * lisse(X, 0.175, 0.235) * (1 - lisse(X, 0.27, 0.33))); } // (derrière, le triceps garde sa place)
