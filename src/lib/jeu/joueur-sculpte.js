@@ -153,8 +153,10 @@ float bord = net( 0.0055 - abs( pX - 0.196 + 0.0 ) ) * 0.0; c *= 1.0 - 0.5 * co;
 if ( vPose.z > 0.0 ) { vec4 L = poseLogo( uSfl, vPose.xy, vec2( 0.150, 0.668 ), uT.xy * 0.75 ); c = mix( c, L.rgb, L.a ); }
 // (24/12) les plis partent de l'entrejambe vers les hanches et tombent le long de la cuisse ; devant, plus d'ombre ronde sous le ventre
 { vec2 q = vec2( pX, pY ); float g = step( 0.0, vPose.x ), av = smoothstep( -0.01, 0.03, vPose.z ), f = 0.0;
-  f += av * ( 0.10 * pli( q, vec2( 0.030, 0.800 ), vec2( 0.105, 0.868 + 0.008 * g ), 0.0120, 0.006 ) + 0.35 * pli( q, vec2( 0.040, 0.770 ), vec2( 0.135, 0.822 - 0.010 * g ), 0.0076, 0.008 ) + 0.55 * pli( q, vec2( 0.060, 0.745 ), vec2( 0.092 + 0.010 * g, 0.650 ), 0.0080, 0.006 ) );
-  f += av * ( 0.50 * pli( q, vec2( 0.148, 0.850 ), vec2( 0.158 + 0.006 * g, 0.655 ), 0.0085, -0.006 ) + 0.40 * pli( q, vec2( 0.118 - 0.008 * g, 0.790 ), vec2( 0.126, 0.640 ), 0.0075, 0.005 ) );
+  // (26/12, jury 28 : « des taches symétriques, identiques sur tous ») chaque jambe a ses plis : de grands plis en éventail depuis l'entrejambe d'un côté, une cassure sous la hanche de l'autre
+  float a1 = av * ( 0.62 * pli( q, vec2( 0.026, 0.768 ), vec2( 0.150, 0.838 ), 0.0092, 0.012 ) + 0.55 * pli( q, vec2( 0.040, 0.742 ), vec2( 0.162, 0.762 ), 0.0085, 0.010 ) + 0.42 * pli( q, vec2( 0.118, 0.735 ), vec2( 0.104, 0.632 ), 0.0100, -0.008 ) );
+  float a0 = av * ( 0.58 * pli( q, vec2( 0.034, 0.756 ), vec2( 0.138, 0.796 ), 0.0088, -0.009 ) + 0.60 * pli( q, vec2( 0.172, 0.846 ), vec2( 0.112, 0.700 ), 0.0105, -0.014 ) + 0.40 * pli( q, vec2( 0.070, 0.720 ), vec2( 0.082, 0.630 ), 0.0085, 0.006 ) );
+  f += mix( a0, a1, g );
   float noirS = 1.0 - step( 0.2, cFond.g ); c += noirS * vec3( 0.017, 0.0185, 0.022 ) * max( 0.0, - f ) + noirS * av * vec3( 0.0060, 0.0066, 0.0082 ) * smoothstep( 0.060, 0.0, abs( pX - 0.100 ) ) * smoothstep( 0.62, 0.74, pY ); // (24/12) le tissu noir garde ses volumes, comme le maillot
   c *= 1.0 - ( f > 0.0 ? 0.40 : 0.42 * ( 1.0 - noirS ) ) * f; hR -= 0.0030 * f; vOmbreS = mix( vOmbre, max( vOmbre, 0.92 ), 0.95 * av * smoothstep( 0.70, 0.76, pY ) ); }
 float o = clamp( vOmbreS, 0.0, 1.0 ); c *= 0.62 + 0.55 * o; if ( ! endroit() ) c *= pY < 0.655 ? 0.45 : 0.6; diffuseColor.rgb = c;`;
@@ -393,7 +395,7 @@ function matiere(genre, code, U, { rugueux, tete = false, base = false, double =
     if (genre === 'peau' && base) s.fragmentShader = s.fragmentShader.replace('#include <opaque_fragment>', 'outgoingLight = mix( outgoingLight, min( outgoingLight, diffuseColor.rgb * vec3( 0.50, 0.40, 0.40 ) ), levreH );\n#include <opaque_fragment>'); // (le velours de la peau s'y ajoutait : on borne la lumière finale)
     if (genre === 'yeux') s.fragmentShader = s.fragmentShader.replace('#include <opaque_fragment>', '{ vec3 pl = vec3( 0.30, 0.59, 0.11 ); outgoingLight = mix( outgoingLight, diffuseColor.rgb * dot( outgoingLight, pl ) / max( dot( diffuseColor.rgb, pl ), 0.001 ), 0.85 ); float loin = smoothstep( 2.0, 5.0, vViewPosition.z ); outgoingLight = mix( outgoingLight, clamp( outgoingLight, diffuseColor.rgb * 0.85, diffuseColor.rgb * 1.25 ), 0.9 * loin ) * mix( vec3( 1.0 ), vec3( 0.60, 0.40, 0.25 ), loin * smoothstep( 0.40, 0.20, dot( diffuseColor.rgb, pl ) ) ); if ( vOeil < 0.5 ) outgoingLight = mix( outgoingLight, min( outgoingLight, diffuseColor.rgb * 1.2 ), smoothstep( 1.3, 2.7, vViewPosition.z ) ); } // (en match, les projecteurs délavaient l\'iris, et l\'image du stade le bleuissait)\n#include <opaque_fragment>');
   };
-  m.customProgramCacheKey = () => `bola-sculpte-v328:${genre}:${tete}:${base}:${visage ? 'v' : ''}${U.uVisage ? 'p' : ''}|${cle}`; return m;
+  m.customProgramCacheKey = () => `bola-sculpte-v329:${genre}:${tete}:${base}:${visage ? 'v' : ''}${U.uVisage ? 'p' : ''}|${cle}`; return m;
 }
 
 /** La distance au bord de l'encolure (m), positive sous le tissu : la même que dans les nuanceurs (LOGO, encolure). */

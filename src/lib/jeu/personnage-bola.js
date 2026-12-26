@@ -480,7 +480,7 @@ function tomber(p) {
 }
 /** (24/12, passe 12) Le short : chaque jambe se resserre un peu vers l'ourlet, autour de la cuisse. */
 function resserrer(p) {
-  const s = Math.sign(p[0]), X = Math.abs(p[0]), y = p[1], k = 0.11 * lisse(0.84 - y, 0, 0.16) + 0.13 * Math.exp(-(((y - 0.835) / 0.085) ** 2)), j = jambeX(y);
+  const s = Math.sign(p[0]), X = Math.abs(p[0]), y = p[1], k = 0.19 * lisse(0.84 - y, 0, 0.18) + 0.13 * Math.exp(-(((y - 0.835) / 0.085) ** 2)), j = jambeX(y);
   if (X > j) p[0] = s * (j + (X - j) * (1 - k)); p[2] = -0.012 + (p[2] + 0.012) * (1 - 0.7 * k);
   const ar = lisse(0.045 - p[2], 0, 0.125) * lisse(0.76 - y, 0, 0.13); p[2] += 0.014 * ar; p[1] += 0.016 * ar; // (24/12) derrière, l'ourlet suit la cuisse : jambes fléchies, il ne pend plus en rond de chaque côté
 }
