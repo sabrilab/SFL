@@ -29,6 +29,10 @@ const FICHES = {
     tronc: [[0, 0.004, 0, 1, 3, 0, 1]], tete: [[0, -3, 0, 1, 0]], a: [[0, 46, -16, 84, 20, 0]], b: [[0, 46, -16, 84, 20, 0]],
     mainA: { ou: 'hanche', k: [[0, 1]] }, mainB: { ou: 'hanche', k: [[0, 1]] }, doigts: [[0, -0.2, -0.2, 0, 0]],
   },
+  uneMain: { // une main sur la hanche, l'autre bras le long du corps
+    tronc: [[0, 0.004, 0, 1, 5, 0, 1]], tete: [[0, -2, 3, 2, 0]], a: [[0, 46, -16, 84, 20, 0]], b: [[0, 9, 4, 20, 6, 0]],
+    mainA: { ou: 'hanche', k: [[0, 1]] }, doigts: [[0, -0.2, 0.1, 0, 0]],
+  },
 };
 
 /**
@@ -84,5 +88,5 @@ export function creerPoseRepos(perso, miroir = false, attitude = null) {
 const empreinte = (apparence) => { const t = JSON.stringify(apparence?.photo?.forme ?? apparence?.nom ?? ''); let h = 0; for (let i = 0; i < t.length; i++) h = (h * 31 + t.charCodeAt(i)) | 0; return h; };
 /** De quel côté ce joueur s'appuie : toujours le même pour un même visage. */
 export const miroirDe = (apparence) => (empreinte(apparence) & 1) === 1;
-/** Comment il se tient : les bras le long du corps, croisés, ou les mains sur les hanches. Toujours pareil pour un même visage. */
-export const attitudeDe = (apparence) => [null, 'brasCroises', 'mainsHanches'][(empreinte(apparence) >>> 3) % 3];
+/** Comment il se tient : les bras le long du corps, croisés, les mains sur les hanches ou une seule. Toujours pareil pour un même visage. */
+export const attitudeDe = (apparence) => [null, 'brasCroises', 'mainsHanches', 'uneMain'][(empreinte(apparence) >>> 3) % 4];
