@@ -510,12 +510,17 @@ const EPAULE_X = 0.17, jambeX = (y) => 0.100 + 0.040 * lisse(0.85 - y, 0, 0.5);
  * (24/12, à côté de ses images) La silhouette d'un sportif, pour tous : la poitrine et le dos plus larges, la taille plus fine, l'avant-bras
  * plein près du coude et fin au poignet. Autour des os, comme la carrure : le corps et la tenue ensemble.
  */
+/** (26/12, jury 50, à côté de ses images : « des épaules en bouteille ») La ligne du col à l'épaule monte : elle finit à l'os de l'épaule, puis tombe droit. */
+function carrer(p) {
+  const X = Math.abs(p[0]); p[1] += 0.016 * lisse(X, 0.075, 0.135) * (1 - lisse(X, 0.165, 0.215)) * lisse(p[1], 1.37, 1.44) * (1 - lisse(Math.abs(p[2] + 0.030), 0.050, 0.110));
+}
 /** Le col vient près du cou, comme un vrai maillot : un seul geste, fondu dans les épaules. */
 function serrerCol(p) {
   const r = Math.hypot(p[0], p[2] + 0.013), k = 0.15 * lisse(p[1], 1.40, 1.45) * (1 - lisse(r, 0.080, 0.135)); p[0] *= 1 - k; p[2] = -0.013 + (p[2] + 0.013) * (1 - k);
   // (24/12, à côté de ses images) un V moins profond, et le col qui monte un peu contre le cou
   const X = Math.abs(p[0]), av = lisse(p[2], -0.013, 0.022); p[1] += 0.026 * av * Math.max(0, 1 - Math.hypot(X, 0.003) / 0.068) * lisse(p[1], 1.34, 1.425) + 0.007 * (1 - lisse(r, 0.080, 0.125)) * lisse(p[1], 1.44, 1.48)
     + 0.013 * lisse(X, 0.020, 0.075) * (1 - lisse(X, 0.085, 0.185)) * lisse(p[1], 1.39, 1.45) * (1 - lisse(Math.abs(p[2] + 0.030), 0.035, 0.100)); // (26/12, jury 33 : « un cou en cylindre planté dans le col ») les trapèzes montent vers la nuque
+  carrer(p);
 }
 /** (24/12, à côté de ses images) Le maillot tombe de la poitrine à l'ourlet : il ne serre plus la taille, ni les reins. */
 function tomber(p) {
