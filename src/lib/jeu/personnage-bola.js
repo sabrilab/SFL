@@ -606,7 +606,8 @@ function charpente(g, barbe = 0) {
     v[0] += ((d * x) / n + s * 0.0016 * m * lisse(X, 0.004, 0.018)) * ECHELLE; v[2] += ((d * (Z + 0.010)) / n + 0.0030 * m) * ECHELLE;
   });
   const Q = f.attributes.aRepos, menton = polir(f, (x, y, z, i) => { const X = Math.abs(Q.getX(i)), Y = Q.getY(i), Z = Q.getZ(i); return 0.95 * lisse(X, 0.016, 0.024) * (1 - lisse(X, 0.050, 0.060)) * lisse(Z, 0.016, 0.034) * lisse(Y, -0.040, -0.030) * (1 - lisse(Y, 0.004, 0.014)); }, 60, 40); // (à côté du menton, des plis en griffures)
-  return polir(menton, (x, y, z, i) => { const X = Math.abs(Q.getX(i)), Y = Q.getY(i), Z = Q.getZ(i); return 0.9 * lisse(X, 0.030, 0.040) * lisse(Z, -0.030, 0.0) * lisse(Y, -0.030, -0.010) * (1 - lisse(Y, 0.080, 0.092)); }, 0, 24);
+  const joue = polir(menton, (x, y, z, i) => { const X = Math.abs(Q.getX(i)), Y = Q.getY(i), Z = Q.getZ(i); return 0.95 * lisse(X, 0.034, 0.042) * lisse(Z, 0.020, 0.036) * lisse(Y, 0.034, 0.044) * (1 - lisse(Y, 0.082, 0.089)); }, 36, 12); // (de trois quarts, un point dépassait sur la joue du fond)
+  return polir(joue, (x, y, z, i) => { const X = Math.abs(Q.getX(i)), Y = Q.getY(i), Z = Q.getZ(i); return 0.9 * lisse(X, 0.030, 0.040) * lisse(Z, -0.030, 0.0) * lisse(Y, -0.030, -0.010) * (1 - lisse(Y, 0.080, 0.092)); }, 0, 24);
 }
 /** (26/12, à côté de ses images) L'orbite : le capuchon de la paupière est un arrondi autour du globe, un seul pli le sépare de l'arcade ; plus de trou de chaque côté. */
 function orbite(g, centre) {
@@ -646,10 +647,10 @@ function boucheSculptee(g, barbe = 0, dire = () => {}) {
     const X = Math.abs(R.getX(i)), Y = R.getY(i), Z = R.getZ(i); if (Z < 0.055 || X > 0.041 || Y < 0.0005 || Y > 0.0400) continue;
     const k = Math.min(1, X / 0.0268), d = Y - 0.0235 - 0.0023 * k * k, dedans = Math.abs(d) < 0.0130 && Z < fente(X) - 0.0020 - 0.10 * Math.abs(d); if (dedans) { F[i] = d > 0 ? 1 : -1; continue; }
     const v = loc(i), w = (1 - lisse(X, 0.0310, 0.0400)) * lisse(Y, 0.0010, 0.0085) * (1 - lisse(Y, 0.0345, 0.0395)) * lisse(Z, 0.060, 0.072), bout = Math.max(0, 1 - k ** 2.4) ** 0.75;
-    const hh = 0.0082 * (1 - 0.62 * k * k) + 0.0007 * c(X, 0.0062, 0.0034) - 0.0008 * c(X, 0, 0.0028), hb = 0.0108 * (1 - 0.45 * k * k), t = d >= 0 ? d / hh : -d / hb;
+    const hh = 0.0082 * (1 - 0.62 * k * k) + 0.0007 * c(X, 0.0062, 0.0034) - 0.0008 * c(X, 0, 0.0028), hb = 0.0108 * (1 - 0.62 * k * k), t = d >= 0 ? d / hh : -d / hb;
     let z = d >= 0 ? 0.0027 * lisse(t, -0.30, 0.45) * (1 - 0.85 * lisse(t, 0.45, 1.25)) : 0.0036 * lisse(t, -0.25, 0.46) * (1 - lisse(t, 0.50, 1.40));
     z *= bout; if (d >= 0) z += lisse(t, 0.9, 1.3) * (0.0006 * c(X, 0.0062, 0.0030) - 0.0009 * c(X, 0, 0.0032)) - 0.0002;
-    z -= 0.0013 * c(Y, 0.0075, 0.0050) * c(X, 0, 0.0200) * (1 - barbe); z -= 0.0018 * c(X, 0.0290, 0.0045) * c(d, 0, 0.0060);
+    z -= 0.0013 * c(Y, 0.0075, 0.0050) * c(X, 0, 0.0200) * (1 - barbe); z -= 0.0034 * c(X, 0.0278, 0.0040) * c(d, -0.0004, 0.0052) - 0.0012 * c(X, 0.0350, 0.0040) * c(d, 0.0010, 0.0080) * (1 - barbe); /* (26/12) le coin s'enfonce, la joue le borde d'un petit bourrelet */
     D[i] = w * (base(v[0] - cx, v[1]) + z - v[2]); if (Math.abs(d) < 0.0016) bord.push([R.getX(i), d > 0 ? 1 : -1, D[i]]);
   }
   for (let i = 0; i < n; i++) if (F[i]) { let s = 0, q = 0; const x = R.getX(i); for (const b of bord) if (b[1] === F[i]) { const k = c(b[0], x, 0.0022); s += k * b[2]; q += k; } D[i] = q > 1e-3 ? s / q : 0; }

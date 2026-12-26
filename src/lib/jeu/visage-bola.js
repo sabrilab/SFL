@@ -47,7 +47,7 @@ function suivre(genre, X, y, z, ny) {
   const a = y - LEVRES.y, o = y - OEIL[1], loin = z - LEVRES.z; let m = 0, c = 0, l = 0, p = 0; // (sous ou sur les lèvres, sous ou sur l'œil, derrière les lèvres)
   if (o < 0.0015) { // la joue monte avec le coin de la bouche
     const x = X - COIN.X, h = y - COIN.y;
-    c = Math.min(1, bosse(Math.hypot((x - 0.0010) / 0.015, (h + 0.0015) / 0.016)) + 0.42 * bosse(Math.hypot((x - 0.0205) / 0.017, (h - 0.0290) / 0.017))) * lisse(loin, -0.0612, -0.0312);
+    c = Math.min(1, bosse(Math.hypot((x - 0.0010) / 0.015, (h + 0.0015) / 0.016)) + 0.30 * bosse(Math.hypot((x - 0.0205) / 0.027, (h - 0.0250) / 0.029)) /* (26/12) large : de trois quarts, la joue du fond faisait une marche */) * lisse(loin, -0.0612, -0.0312);
   }
   if (a < 0.0365) {
     // la bouche s'ouvre en amande : franche au milieu, elle se perd dans la joue passé le coin
