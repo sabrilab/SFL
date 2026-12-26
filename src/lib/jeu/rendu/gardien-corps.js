@@ -11,7 +11,7 @@
 //   · Le relevé est une capture (k_low), et ses relances aussi : rendu/animateur.js les joue ; ses pieds repartent d'où elles les laissent.
 //   · Après : il serre le poing et replace les siens quand il a sorti une balle ; il baisse la tête quand elle est entrée (HUMEURS).
 import * as THREE from 'three';
-import { corpsNeuf, corpsParade } from '../sim/gardien-parades.js';
+import { corpsNeuf, corpsParade, CORPS_G } from '../sim/gardien-parades.js';
 import { creerDoigts } from './doigts.js';
 import { tailleTete } from './gestuelle.js';
 import { creerMembres } from './membres.js';
@@ -35,15 +35,20 @@ function suivre(R, cle, cible, dt, w) {
 
 const JAMBE = 0.784, HANCHES = 0.893; // m : la jambe et la hauteur du milieu des hanches, le corps pour lequel tout est écrit
 const PAUME = 0.095;                  // m : du poignet au creux de la main
+const NUQUE = 52 * DEG;               // la tête renversée sur le buste, au plus
 
 /**
  * Ses trois gardes, de loin à tout près (A : 0, 0,5, 1), et celle du face-à-face : le bassin (m), le dos et le bassin penchés, les mains
  * (de côté, haut, devant), l'écart des pieds, et de combien ses chevilles sont devant son aplomb (devant, m).
+ * (26/12) Il était assis : les genoux pliés de 68°, les chevilles 12 cm devant le bassin, le dos presque droit, son poids sur les talons.
+ * Le bassin est plus haut, le buste se penche, les pieds sont sous lui : 57° de genou et le poids 8 cm devant les chevilles, sur l'avant des
+ * pieds. Dix gardiens de haut niveau, dans la garde qu'ils choisissent : 58° (Ibrahim et coll., 2020, PMC7739625). CORPS_G.pret, la hauteur
+ * que la simulation lui donne, n'a pas changé : voir remonte.
  */
 const LOIN = { h: 0.873, dos: 5, bassin: 2, main: [0.27, 0.86, 0.14], large: 0.13, devant: -0.035, talon: 2 };
-const PRES = { h: 0.79, dos: 24, bassin: 13, main: [0.31, 0.9, 0.39], large: 0.2, devant: 0.035, talon: 9 };
-const PRET = { h: 0.725, dos: 37, bassin: 22, main: [0.38, 0.8, 0.46], large: 0.25, devant: 0.06, talon: 15 };
-const DUEL = { h: 0.69, dos: 29, bassin: 18, main: [0.6, 0.68, 0.36], large: 0.31, devant: 0.07, talon: 11 };
+const PRES = { h: 0.83, dos: 23, bassin: 11, main: [0.3, 0.93, 0.37], large: 0.17, devant: -0.02, talon: 6 };
+const PRET = { h: 0.79, dos: 39, bassin: 21, main: [0.36, 0.85, 0.47], large: 0.215, devant: -0.015, talon: 9 };
+const DUEL = { h: 0.75, dos: 37, bassin: 21, main: [0.57, 0.68, 0.42], large: 0.275, devant: -0.01, talon: 9 };
 /**
  * (25/12) Arrêté, la balle loin : debout pour de vrai. Il gardait les deux genoux pliés à 40°, les chevilles 9 cm devant ses hanches (on
  * les posait là où devait aller l'avant de la semelle) : assis dans le vide, jusqu'à trois secondes après un but. Au bout d'`attend` s il
@@ -52,11 +57,16 @@ const DUEL = { h: 0.69, dos: 29, bassin: 18, main: [0.6, 0.68, 0.36], large: 0.3
  * et ses mains pendent (main).
  */
 const REPOS = { attend: 0.15, pas: 0.055, devant: 0.05, ouvre: 0.015, tendu: 0.985, hanche: 0.03, roulis: 5, epaules: 3, change: [5, 9], main: [0.245, 0.84, 0.07] };
-/** Les parades debout : le dos, le bassin (degrés), où va le genou de l'autre jambe. */
+/**
+ * Les parades debout : le dos, le bassin (degrés), où va le genou de l'autre jambe, et de combien ses chevilles sont devant son aplomb (m :
+ * celle du côté où il va, l'autre). (26/12 : elles étaient 11 à 15 cm devant ses hanches, le dos droit : il s'asseyait pour arrêter la balle.)
+ */
 const DEBOUT = {
-  face: { dos: 13, bassin: 6, genou: 0 }, haut: { dos: -5, bassin: -4, genou: 0 }, ramasse: { dos: 50, bassin: 30, genou: 0.75 },
-  fente: { dos: 30, bassin: 16, genou: 0.35 }, pied: { dos: 8, bassin: 4, genou: 0.1 }, croix: { dos: 14, bassin: 6, genou: 0.6 },
+  face: { dos: 28, bassin: 15, genou: 0, pied: [0.01, -0.02] }, haut: { dos: -5, bassin: -4, genou: 0, pied: [-0.03, -0.06] }, ramasse: { dos: 50, bassin: 30, genou: 0.75, pied: [0.1, -0.06] },
+  fente: { dos: 32, bassin: 17, genou: 0.35, pied: [0.04, 0] }, pied: { dos: 18, bassin: 9, genou: 0.1, pied: [0, 0] }, croix: { dos: 27, bassin: 14, genou: 0.6, pied: [0.02, -0.02] },
 };
+/** La hauteur de son bassin dans une parade debout : la simulation le croit un peu plus bas en garde (CORPS_G.pret) que PRET ; l'écart s'efface quand il se baisse et quand il se dresse. */
+const remonte = (y) => y + (PRET.h - CORPS_G.pret) * Math.min(lisse((y - 0.48) / (CORPS_G.pret - 0.48)), 1 - lisse((y - CORPS_G.pret) / (CORPS_G.debout - CORPS_G.pret)));
 /** Les jambes d'un plongeon [cuisse, écart, genou, vrille, pointe] (degrés) : en l'air (haut, bas), puis au sol. S : celle du dessous. */
 const VOL = { S: { haut: [8, 4, 24, 0, 46], bas: [34, 4, 62, 8, 34], sol: [26, 0, 40, 4, 34] }, O: { haut: [52, 16, 82, 14, 34], bas: [6, 20, 16, 6, 42], sol: [40, 10, 62, 6, 26] } };
 
@@ -183,7 +193,8 @@ export function creerCorpsGardien(perso, pose) {
     const s = Math.sin(P.tr), c = Math.cos(P.tr), hx = P.hanches.x + 0.68 * s, hy = P.hanches.y + 0.68 * c, hz = P.hanches.z + 0.1;
     versCorps(b.x, b.z, pt);
     const dx = pt.x - hx, dy = b.y - hy, dz = pt.z - hz, D2 = Math.hypot(dx, dz);
-    const lac = D2 > 0.15 ? clamp(Math.atan2(dx, dz), -75 * DEG, 75 * DEG) : R.hl ?? 0, tan = clamp(-Math.atan2(dy, Math.max(0.3, D2)), -50 * DEG, 55 * DEG);
+    // (26/12 : la nuque ne se renverse pas de plus de NUQUE sur le buste ; les yeux font le reste)
+    const lac = D2 > 0.15 ? clamp(Math.atan2(dx, dz), -75 * DEG, 75 * DEG) : R.hl ?? 0, tan = clamp(-Math.atan2(dy, Math.max(0.3, D2)), Math.max(-50 * DEG, P.tt - NUQUE), 55 * DEG);
     P.hl = suivre(R, 'hl', lac * w, dt, 17); P.ht = suivre(R, 'ht', tan * w + (cou ?? 0), dt, 15); P.hr = suivre(R, 'hr', P.tr * 0.62, dt, 16);
   }
 
@@ -194,6 +205,8 @@ export function creerCorpsGardien(perso, pose) {
     const a = suivre(R, 'A', K.tient ? 0.12 : K.alerte, dt, 5), du = suivre(R, 'Du', K.tient ? 0 : K.duel, dt, 7), calme = 1 - lisse(s / 0.8);
     const u1 = clamp(a * 2, 0, 1), u2 = clamp(a * 2 - 1, 0, 1), de = (f) => mix(mix(mix(f(LOIN), f(PRES), u1), f(PRET), u2), f(DUEL), du * 0.9);
     const Hu = K.humeur ? humeur(K.humeur) : null, wH = Hu ? Hu.w : 0;
+    // (26/12) la balle passe haut au-dessus de lui : il se redresse et la suit des yeux ; penché comme dans sa garde, sa nuque se cassait en arrière (84°)
+    versCorps(K.regard.x, K.regard.z, pt); const leve = suivre(R, 'lv', lisse((Math.atan2(K.regard.y - 1.35 * k, Math.max(0.3, Math.hypot(pt.x, pt.z))) / DEG - 20) / 35), dt, 9), droit = 1 - 0.85 * leve;
     // il s'est chargé d'un côté : le poids sur cette jambe, l'épaule qui y va
     const q = suivre(R, 'q', K.charge ? K.charge.c * lisse(K.charge.t / 0.1) : 0, dt, 26), aq = Math.abs(q);
     // le petit saut, autour de l'instant de la frappe (x : les secondes depuis elle)
@@ -217,13 +230,13 @@ export function creerCorpsGardien(perso, pose) {
     const vif = lisse((a - 0.35) / 0.4) * calme * (K.saute != null ? 0 : 1), danse = Math.sin(temps * (6.6 + 1.6 * a)), balance = Math.sin(temps * 1.25 + 1) * calme;
     const enAir = Math.max(pieds[0].v ? bosse(pieds[0].v.t / pieds[0].v.T) : 0, pieds[1].v ? bosse(pieds[1].v.t / pieds[1].v.T) : 0);
     const penL = clamp((K.aLat ?? 0) / 14, -1, 1), penF = clamp((K.aLong ?? 0) / 14, -1, 1);
-    P.bl = suivre(R, 'bl', -q * 6 * DEG, dt, 16); P.bt = suivre(R, 'bt', (de((g) => g.bassin) + 3 * penF) * DEG, dt, 11); P.br = suivre(R, 'br', (3 * q + 4 * penL - REPOS.roulis * r * po) * DEG, dt, 16);
-    const x = k * (suivre(R, 'px', 0.02 * balance * (1 - 0.5 * a) * (1 - r) + 0.075 * q, dt, 15) + sort), z = k * suivre(R, 'pz', -0.012 - (0.05 + 0.025 * calme) * a, dt, 12);
-    let haut = Math.min(hautMax(K) / k, de((g) => g.h));
+    P.bl = suivre(R, 'bl', -q * 6 * DEG, dt, 16); P.bt = suivre(R, 'bt', (de((g) => g.bassin) * droit + 3 * penF) * DEG, dt, 11); P.br = suivre(R, 'br', (3 * q + 4 * penL - REPOS.roulis * r * po) * DEG, dt, 16);
+    const x = k * (suivre(R, 'px', 0.02 * balance * (1 - 0.5 * a) * (1 - r) + 0.075 * q, dt, 15) + sort), z = k * suivre(R, 'pz', -0.012 - 0.05 * a * droit, dt, 12);
+    let haut = Math.min(hautMax(K) / k, mix(de((g) => g.h), Math.max(LOIN.h, de((g) => g.h)), 0.7 * leve));
     if (r > 0.01) { pose.orienter(P.bl, P.bt, P.br, qB); haut = mix(haut, mix(hautDebout(1, x, z), hautDebout(0, x, z), 0.5 + 0.5 * po) / k, r); }
     P.hanches.set(x, k * (suivre(R, 'h', haut - 0.035 * aq - 0.04 * wH * (Hu?.bas ?? 0), dt, 16) + saut + 0.011 * vif * danse - 0.012 * enAir * calme * (1 - r) + 0.01 * enAir * (1 - calme)), z);
     P.tl = suivre(R, 'tl', (Hu?.lacet ?? 0) * wH * DEG, dt, 9);
-    P.tt = suivre(R, 'tt', mix(de((g) => g.dos) + 6 * penF + clamp(vf, -2, 2) * 1.5, Hu?.dos ?? 0, wH) * DEG, dt, 11) + 0.9 * DEG * Math.sin(temps * 1.9) * calme;
+    P.tt = suivre(R, 'tt', mix(de((g) => g.dos) * droit + 6 * penF + clamp(vf, -2, 2) * 1.5, Hu?.dos ?? 0, wH) * DEG, dt, 11) + 0.9 * DEG * Math.sin(temps * 1.9) * calme;
     P.tr = suivre(R, 'tr', (12 * q + 8 * penL + 1.5 * balance + REPOS.epaules * r * po) * DEG, dt, 17);
     regarder(K.regard, 1 - 0.8 * wH * (Hu?.baisse ? 1 : 0), dt, (Hu?.baisse ?? 0) * wH * DEG); P.hl += (Hu?.non ?? 0) * wH * DEG;
     // les bras : ceux de la garde ; en marchant droit, ils balancent un peu ; ils traînent derrière le corps qui part
@@ -248,7 +261,9 @@ export function creerCorpsGardien(perso, pose) {
     }
     corpsParade(D, t, o);
     const u = clamp(t / T, 0, 1), w0 = lisse(t / Math.min(0.12, T)), rend = plonge ? 0 : lisse((t - D.Tr) / (D.fin - D.Tr)), w = lisse(u * 1.15) * (1 - rend);
-    P.hanches.set(mix(G0.x, 0, w0), k * o.y, mix(G0.z, plonge ? 0 : -0.05 * k, w0));
+    // (une balle à hauteur de tête : il se dresse sur ses jambes pour elle ; la simulation, qui ne regarde que ses mains, le laissait assis dessous)
+    const haut = plonge ? o.y : D.nom === 'haut' ? Math.max(remonte(o.y), mix(PRET.h, HANCHES - 0.015, w)) : remonte(o.y);
+    P.hanches.set(mix(G0.x, 0, w0), k * haut, mix(G0.z, plonge ? 0 : -0.05 * k, w0));
     P.hanches.y = mix(G0.h, P.hanches.y, w0);
     if (plonge) {
       const F = o.sol, fl = lisse((t - 0.5 * T) / (0.7 * T));
@@ -273,16 +288,16 @@ export function creerCorpsGardien(perso, pose) {
       // où il sera à l'instant de la balle : ses deux pieds sous lui, à la largeur de cette parade
       const lS = nom === 'fente' ? 0.42 : nom === 'croix' ? 0.5 : nom === 'ramasse' ? 0.14 : 0.2, lO = nom === 'croix' ? 0.34 : nom === 'ramasse' ? 0.12 : 0.2;
       const px = D.S - o.x, pz = D.F - o.z;
-      if (nom !== 'pied') { versJeu(c * (px + lS), pz + 0.1, pt); if (Math.hypot(pt.x - FS.x, pt.z - FS.z) > 0.07) lever(FS, pt.x, pt.z, pos.cap + c * (nom === 'fente' ? 38 : 16) * DEG, Math.min(0.2, T * 0.9), 0.04); }
-      versJeu(c * (px - lO), pz + (nom === 'ramasse' ? -0.06 : 0.06), pt);
+      if (nom !== 'pied') { versJeu(c * (px + lS), pz + E.pied[0], pt); if (Math.hypot(pt.x - FS.x, pt.z - FS.z) > 0.07) lever(FS, pt.x, pt.z, pos.cap + c * (nom === 'fente' ? 38 : 16) * DEG, Math.min(0.2, T * 0.9), 0.04); }
+      versJeu(c * (px - lO), pz + E.pied[1], pt);
       D.suit = { x: pt.x, z: pt.z, a: nom === 'fente' || nom === 'croix' ? 0.35 : 0.12 };
     }
     if (D.suit && t > 0.5 * T && !FO.v && !(FS.v && FS.v.t < 0.6 * FS.v.T)) { if (Math.hypot(D.suit.x - FO.x, D.suit.z - FO.z) > D.suit.a) lever(FO, D.suit.x, D.suit.z, pos.cap - c * 16 * DEG, 0.16, 0.035); D.suit = null; }
-    if (t > D.Tr) marcher(K, 0.22, PRET.devant, dt, false, 0); else volPieds(dt);
+    if (t > D.Tr) marcher(K, PRET.large, PRET.devant, dt, false, 0); else volPieds(dt);
     // au-dessus de la tête : il décolle, un genou monte
     const debout = HANCHES * k, haut = nom === 'haut' ? Math.max(0, P.hanches.y - debout - 0.02) : 0;
     for (let i = 0; i < 2; i++) {
-      planter(i, pieds[i], (nom === 'haut' ? mix(12, 42, w) : nom === 'ramasse' && i === O ? mix(12, 52, w) : 12) * DEG);
+      planter(i, pieds[i], (nom === 'haut' ? mix(PRET.talon, 6 + 36 * lisse((D.Y - 1.7) / 0.3), w) : nom === 'ramasse' && i === O ? mix(PRET.talon, 52, w) : PRET.talon) * DEG);
       A.y += haut * 0.9; genouDe(i, pieds[i], i === O ? E.genou * w : 0, pole);
       if (nom === 'ramasse' && i === O) pole.y -= 0.9 * w;
       if (nom === 'haut' && i === O) { const m = w * lisse((D.Y - 1.6) / 0.25); A.y += 0.24 * m; A.z += 0.1 * m; }
