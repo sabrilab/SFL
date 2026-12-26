@@ -601,8 +601,8 @@ function charpente(g, barbe = 0) {
   const R = g.attributes.aRepos, nu = 1 - 0.75 * barbe, trait = (x, y, [ax, ay], [bx, by], h) => { const t = Math.max(0, Math.min(1, ((x - ax) * (bx - ax) + (y - ay) * (by - ay)) / ((bx - ax) ** 2 + (by - ay) ** 2))); return Math.exp(-(((x - ax - t * (bx - ax)) ** 2 + (y - ay - t * (by - ay)) ** 2) / (h * h))); };
   const f = deformer(g, (v, i) => {
     const x = R.getX(i), s = x < 0 ? -1 : 1, X = Math.abs(x), Y = R.getY(i), Z = R.getZ(i), u = 0.100 - Z; if (Y < -0.070 || Y > 0.105 || Z < -0.045) return; // u : ce qu'on parcourt du bout du visage vers l'oreille
-    const cote = lisse(X, 0.024, 0.040) * lisse(Z, -0.030, -0.005), os = trait(u, Y, [0.030, 0.0700], [0.085, 0.0830], 0.0105) * cote, creux = trait(u, Y, [0.030, 0.0420], [0.056, 0.0500], 0.0120) * cote * nu;
-    const d = 0.0060 * os - 0.0070 * creux, n = Math.hypot(x, Z + 0.010) || 1, m = Math.exp(-((X / 0.0230) ** 4)) * lisse(Z, 0.040, 0.066) * Math.exp(-(((Y + 0.0200) / 0.0120) ** 2)) * nu;
+    const cote = lisse(X, 0.024, 0.040) * lisse(Z, -0.030, -0.005), os = trait(u, Y, [0.030, 0.0700], [0.085, 0.0830], 0.0105) * cote, creux = trait(u, Y, [0.028, 0.0420], [0.040, 0.0460], 0.0110) * cote * (1 - lisse(X, 0.050, 0.060)) * nu;
+    const d = 0.0060 * os - 0.0060 * creux, n = Math.hypot(x, Z + 0.010) || 1, m = Math.exp(-((X / 0.0230) ** 4)) * lisse(Z, 0.040, 0.066) * Math.exp(-(((Y + 0.0200) / 0.0120) ** 2)) * nu;
     v[0] += ((d * x) / n + s * 0.0016 * m * lisse(X, 0.004, 0.018)) * ECHELLE; v[2] += ((d * (Z + 0.010)) / n + 0.0036 * m - 0.0050 * Math.exp(-((X / 0.0260) ** 4)) * lisse(Z, 0.030, 0.056) * (1 - lisse(Y, -0.044, -0.024)) * nu) * ECHELLE; // (le bas du menton s'arrondit au lieu d'être coupé droit)
   });
   const Q = f.attributes.aRepos, menton = polir(f, (x, y, z, i) => { const X = Math.abs(Q.getX(i)), Y = Q.getY(i), Z = Q.getZ(i); return 0.95 * (1 - barbe) * lisse(X, 0.016, 0.024) * (1 - lisse(X, 0.046, 0.056)) * lisse(Z, 0.016, 0.034) * lisse(Y, -0.040, -0.030) * (1 - lisse(Y, -0.004, 0.008)); }, 45, 40); // (à côté du menton, des plis en griffures ; surtout la lumière : lisser la forme fondait la mâchoire dans le cou)
