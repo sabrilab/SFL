@@ -14,7 +14,7 @@ const POSE_D = [
   ['spine', Z, 4.6], ['spine1', Z, 3.4], ['spine2', Y, 4], ['neck', Z, -2.8], ['head', Y, 4],
   // la jambe d'appui (droite) rentre sous le bassin, l'autre se relâche, genou plié
   ['rightupleg', Z, 12.3], ['rightfoot', Z, -7.5],
-  ['leftupleg', Z, -2.7], ['leftupleg', X, -11], ['leftleg', X, 17], ['leftfoot', X, -6], ['leftfoot', Z, 6],
+  ['leftupleg', Y, 20], ['leftupleg', Z, -0.5], ['leftupleg', X, -14], ['leftleg', X, 21], ['leftfoot', X, -7], ['leftfoot', Z, 4],
   // les bras : l'un le long du corps, l'autre un peu en avant
   ['leftarm', Z, -6.5], ['leftarm', X, -5], ['leftforearm', X, -17], ['leftforearm', Y, 4], ['leftforearm', Z, -2],
   ['rightarm', Z, 4.5], ['rightarm', X, 5], ['rightforearm', X, -13], ['rightforearm', Y, -4], ['rightforearm', Z, 1],
