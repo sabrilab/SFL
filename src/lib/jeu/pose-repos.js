@@ -41,8 +41,8 @@ const FICHES = {
  * poignet, doigts, paume, coude ; x : vers l'autre côté.
  */
 const CROISES = [
-  { M: [0.040, -0.186, 0.232], d: [0.93, 0.32, -0.12], N: [0.05, 0.04, -0.99], coude: [-0.95, -0.25, 0.15] },
-  { M: [0.045, -0.200, 0.120], d: [0.66, 0.70, -0.28], N: [0.40, -0.05, -0.91], coude: [-0.95, -0.25, 0.25] },
+  { M: [0.040, -0.186, 0.232], d: [0.93, 0.32, -0.12], N: [0.05, 0.04, -0.99], coude: [-0.72, -0.69, 0.08] },
+  { M: [0.045, -0.200, 0.120], d: [0.66, 0.70, -0.28], N: [0.40, -0.05, -0.91], coude: [-0.80, -0.58, 0.16] },
 ];
 const M = new THREE.Vector3(), O = new THREE.Vector3(), E = new THREE.Vector3(), d = new THREE.Vector3(), N = new THREE.Vector3(), qM = new THREE.Quaternion();
 function croiser(T, miroir) {
@@ -78,7 +78,7 @@ export function creerPoseRepos(perso, miroir = false, attitude = null) {
       if (!G) { CONTACT.forEach((C) => { C.de.value.w = 0; }); return; }
       perso.racine.updateMatrixWorld(true);
       const S = G.maj({ humeur: { nom: attitude, age: 3, t0: 1, c: miroir ? -1 : 1, autre: null }, vx: 0, vz: 0, phase: 0, saut: false }, 1, { tete: { lacet: 0, tangage: 0 }, libre: 1, pieds: null });
-      for (const [n, deg] of T ? [['leftshoulder', -7], ['rightshoulder', 7]] : []) { // les épaules tombent : bras pliés, la manche montait en ballon
+      for (const [n, deg] of T ? [['leftshoulder', -10], ['rightshoulder', 10]] : []) { // les épaules tombent : bras pliés, la manche montait en ballon
         const b = perso.os[n]; if (!b) continue; b.parent.getWorldQuaternion(w).invert(); b.quaternion.premultiply(q.setFromAxisAngle(a.set(0, 0, 1).applyQuaternion(r).applyQuaternion(w), THREE.MathUtils.degToRad(deg)));
       }
       if (T) { perso.racine.updateMatrixWorld(true); croiser(T, miroir); }
