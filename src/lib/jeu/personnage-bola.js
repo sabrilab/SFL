@@ -280,7 +280,7 @@ function moulage(M) {
       const X = Math.abs(p[0]), Y = p[1], n = Math.exp(-((X / 0.028) ** 4)) * lisse(p[2], 0.066, 0.088);
       p[0] += p[0] * (z.nezL > 0 ? 0.060 : 0.150) * part * Math.tanh(0.8 * z.nezL) * n * Math.exp(-(((Y - 0.056) / 0.020) ** 2)); p[1] += 0.0036 * part * Math.tanh(0.8 * z.nezY) * n * Math.exp(-(((Y - 0.050) / 0.014) ** 2)); }
     { const X = Math.abs(p[0]), n = Math.exp(-((X / 0.016) ** 4)) * lisse(p[2], 0.066, 0.088); p[2] += 0.0014 * part * prof * n * Math.exp(-(((p[1] - 0.080) / 0.013) ** 2)); p[1] += 0.0030 * part * sour * Math.exp(-(((p[1] - 0.119) / 0.012) ** 2)) * lisse(p[2], 0.030, 0.062); } // (jury 73 : « même nez, même regard » : l'arête et le sourcil de chacun)
-    const h = Math.max(0, p[1] - 0.128); p[1] += 0.27 * part * haut * h; p[0] *= 1 + 0.074 * part * rond * lisse(p[1], 0.122, 0.160);
+    const h = Math.max(0, p[1] - 0.128); p[1] += (haut > 0 ? 0.13 : 0.27) * part * haut * h; p[0] *= 1 + 0.074 * part * rond * lisse(p[1], 0.122, 0.160);
   };
   return Object.assign((p) => {
     { const Y = p[1], Z = p[2], X = Math.abs(p[0]), f = lisse(Z, -0.030, 0.020), bas = lisse(0.066 - Y, 0, 0.050) * lisse(Y, -0.085, -0.040), jou = Math.exp(-(((Y - 0.034) / 0.026) ** 2)) * lisse(X, 0.026, 0.050);
@@ -336,7 +336,7 @@ function plans(p, barbe = 0) {
     const o = Math.exp(-((X / 0.041) ** 4)) * lisse(Z, 0.030, 0.066) * lisse(0.012 - Y, 0, 0.026) * lisse(Y, -0.044, -0.030); const m = 1 - 0.55 * barbe; p[2] += 0.0078 * o * m; p[1] -= 0.0038 * o * m; }
   { // (26/12, jury 65 : « des visages mous ») l'arête de la mâchoire, de l'oreille au menton : le bord sort, le dessous rentre
     const d = Y - (0.0020 - 0.0320 * lisse(Z, -0.006, 0.070)), g = lisse(Z, -0.034, 0.014) * lisse(X, 0.016, 0.034), b = Math.exp(-(((d - 0.005) / 0.0130) ** 2)) * g, u = Math.exp(-(((d + 0.016) / 0.0120) ** 2)) * g;
-    p[0] += s * (0.0004 * b - 0.0056 * u); p[2] += 0.0010 * b - 0.0036 * u; p[1] += 0.0026 * u; }
+    p[0] += s * (0.0004 * b - 0.0036 * u); p[2] += 0.0010 * b - 0.0022 * u; p[1] += 0.0018 * u; }
   { const o = c(-0.0040, 0.0120) * lisse(X, 0.040, 0.056) * lisse(Z, -0.030, 0.0) * (1 - lisse(Z, 0.034, 0.066)); p[0] += s * 0.0014 * o; }
 }
 function traitsPhoto(A, globe = false) {
