@@ -224,7 +224,7 @@ float tache( vec2 p, vec2 o, vec2 r ) { vec2 d = ( p - o ) / r; return exp( - do
 vec3 teint( vec3 q, inout float h ) { vec2 p = vec2( abs( q.x ), q.y ); float av = smoothstep( 0.015, 0.045, q.z ), cou = smoothstep( -0.024, -0.044, q.y );
   float joue = tache( p, vec2( 0.045, 0.066 ), vec2( 0.017, 0.013 ) ), creuse = trait2( p, vec2( 0.066, 0.064 ), vec2( 0.041, 0.034 ), 0.0085 ), pli = trait2( p, vec2( 0.0185, 0.0560 ), vec2( 0.0325, 0.0300 ), 0.0024 );
   float nez = tache( p, vec2( 0.0, 0.053 ), vec2( 0.017, 0.010 ) ), orbite = tache( p, vec2( 0.0220, 0.1045 ), vec2( 0.0085, 0.0085 ) ), cerne = trait2( p, vec2( 0.0235, 0.0885 ), vec2( 0.0440, 0.0870 ), 0.0040 ), tempe = tache( p, vec2( 0.0680, 0.118 ), vec2( 0.012, 0.022 ) );
-  vec3 k = vec3( 1.0 ); k = mix( k, vec3( 1.10, 0.90, 0.86 ), av * min( 1.0, 0.05 * joue + 0.36 * nez ) ); k *= 1.0 - av * ( 0.06 * creuse * vec3( 0.90, 1.0, 1.02 ) + 0.02 * pli * vec3( 0.7, 1.0, 1.0 ) + 0.22 * orbite * vec3( 0.7, 1.0, 0.95 ) + 0.08 * cerne * vec3( 0.7, 1.0, 0.9 ) + 0.02 * tempe );
+  vec3 k = vec3( 1.0 ); k = mix( k, vec3( 1.10, 0.86, 0.86 ), av * min( 1.0, 0.42 * joue + 0.52 * nez ) ); k *= 1.0 - av * ( 0.06 * creuse * vec3( 0.90, 1.0, 1.02 ) + 0.02 * pli * vec3( 0.7, 1.0, 1.0 ) + 0.22 * orbite * vec3( 0.7, 1.0, 0.95 ) + 0.08 * cerne * vec3( 0.7, 1.0, 0.9 ) + 0.02 * tempe );
   // (24/12, à côté de ses images) les plans du visage : l'arête du nez et ses ailes, le dessous du nez et de la lèvre, le tour du visage dans l'ombre
   float flanc = trait2( p, vec2( 0.0125, 0.1000 ), vec2( 0.0150, 0.0600 ), 0.0052 ), aile = trait2( p, vec2( 0.0170, 0.0610 ), vec2( 0.0185, 0.0515 ), 0.0022 ), arete = creux( q.x, 0.0040 ) * smoothstep( 0.052, 0.062, q.y ) * smoothstep( 0.108, 0.096, q.y );
   float sousNez = tache( p, vec2( 0.0, 0.0440 ), vec2( 0.0130, 0.0036 ) ), sousLevre = tache( p, vec2( 0.0, 0.0105 ), vec2( 0.0150, 0.0034 ) ), tour = smoothstep( 0.046, 0.071, p.x ) * smoothstep( -0.030, 0.0, q.y ), pomme = trait2( p, vec2( 0.034, 0.0660 ), vec2( 0.062, 0.0760 ), 0.0075 ), sousPomme = trait2( p, vec2( 0.040, 0.0340 ), vec2( 0.066, 0.0560 ), 0.0095 );
@@ -422,7 +422,7 @@ function matiere(genre, code, U, { rugueux, tete = false, base = false, double =
     }
     if (genre === 'yeux') s.fragmentShader = s.fragmentShader.replace('#include <opaque_fragment>', '{ vec3 pl = vec3( 0.30, 0.59, 0.11 ); outgoingLight = mix( outgoingLight, diffuseColor.rgb * dot( outgoingLight, pl ) / max( dot( diffuseColor.rgb, pl ), 0.001 ), 0.85 ); float loin = smoothstep( 2.0, 5.0, vViewPosition.z ); outgoingLight = mix( outgoingLight, clamp( outgoingLight, diffuseColor.rgb * 0.85, diffuseColor.rgb * 1.25 ), 0.9 * loin ) * mix( vec3( 1.0 ), vec3( 0.60, 0.40, 0.25 ), loin * smoothstep( 0.40, 0.20, dot( diffuseColor.rgb, pl ) ) ); if ( vOeil < 0.5 ) outgoingLight = mix( outgoingLight, min( outgoingLight, diffuseColor.rgb * 1.2 ), smoothstep( 1.3, 2.7, vViewPosition.z ) ); } // (en match, les projecteurs délavaient l\'iris, et l\'image du stade le bleuissait)\n#include <opaque_fragment>');
   };
-  m.customProgramCacheKey = () => `bola-sculpte-v380:${genre}:${tete}:${base}:${visage ? 'v' : ''}${U.uVisage ? 'p' : ''}|${cle}`; return m;
+  m.customProgramCacheKey = () => `bola-sculpte-v381:${genre}:${tete}:${base}:${visage ? 'v' : ''}${U.uVisage ? 'p' : ''}|${cle}`; return m;
 }
 
 /** La distance au bord de l'encolure (m), positive sous le tissu : la même que dans les nuanceurs (LOGO, encolure). */
