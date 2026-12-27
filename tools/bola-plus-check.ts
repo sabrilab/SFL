@@ -319,16 +319,18 @@ async function banc() {
     assert.equal(refDeRelance("j-3", F13), "bola-plus:j-3", "l'ancienne trace ne change pas");
     assert.equal(refDeRelance("j-3"), "bola-plus:2027-01-01:j-3", "la nouvelle fin a ses propres traces");
     for (const t of Object.values(TEXTES_RELANCE)) assert.ok(!/€|\d+[,.]\d{2}/.test(t.titre + t.texte), "aucun montant dans une relance");
-    // La clôture des réponses : vendredi minuit, Paris ; rien le samedi ni le dimanche avant 16 h.
-    const c = (iso: string) => {
-      const t = clotureDesReponses(Date.parse(iso));
+    // La clôture des réponses : le vendredi minuit d'avant ce dimanche, Paris ; rien ensuite, ni sans dimanche ouvert.
+    const c = (iso: string, jour = "Dimanche 20 décembre") => {
+      const t = clotureDesReponses(jour, Date.parse(iso));
       return t == null ? null : new Date(t).toISOString();
     };
     assert.equal(c("2026-12-14T10:00:00+01:00"), "2026-12-18T23:00:00.000Z", "lundi → vendredi minuit");
     assert.equal(c("2026-12-18T23:30:00+01:00"), "2026-12-18T23:00:00.000Z", "vendredi 23 h 30 → dans 30 min");
     assert.equal(c("2026-12-19T10:00:00+01:00"), null, "samedi : clos");
     assert.equal(c("2026-12-20T12:00:00+01:00"), null, "dimanche midi : clos");
-    assert.equal(c("2026-12-20T17:00:00+01:00"), "2026-12-25T23:00:00.000Z", "dimanche après le match → vendredi suivant");
+    assert.equal(c("2026-12-20T17:00:00+01:00", "Dimanche 27 décembre"), "2026-12-25T23:00:00.000Z", "dimanche après le match → vendredi suivant");
+    assert.equal(c("2026-12-20T17:00:00+01:00", "Dimanche 24 janvier"), "2027-01-22T23:00:00.000Z", "un dimanche ouvert d'avance → son vendredi à lui");
+    assert.equal(c("2026-12-20T17:00:00+01:00", ""), null, "aucun dimanche ouvert : pas de compte à rebours");
   }
   // 0 bis · Le compte à rebours (03/12 ; repoussé le 10/12 au 1er janvier 2027 23:59:59 à Paris, 22:59:59 UTC).
   assert.equal(new Date(FIN_PREMIERS_JOUEURS).toISOString(), "2027-01-01T22:59:59.000Z");

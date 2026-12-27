@@ -1,7 +1,11 @@
 // Le rythme de la semaine SFL — heure de Paris, toujours.
 //
-// La convocation vit sur un cycle hebdomadaire fixe, décidé par l'admin :
-//   · lundi           → la conversation s'ouvre (« dispo ce dimanche ? ») ;
+// Un dimanche de la ligue n'existe que si l'organisation l'ouvre (Bola,
+// 27/12/2026 : « personne ne peut ajouter de match pour la Sunday Five League
+// à part les admins » ; convocation-ouverte.ts). Jusque-là, l'app en ouvrait un
+// chaque semaine d'elle-même : la « J13 » du 3 janvier est née ainsi, après la
+// dernière journée. Une fois ouvert, il suit ce rythme :
+//   · lundi           → l'annonce part (« Tu viens ? », annonces-ligue.ts) ;
 //   · vendredi minuit → elle expire ; sans réponse = non-participation ;
 //   · vendredi 19h    → les équipes composées deviennent visibles ;
 //   · dimanche        → on joue ;
@@ -103,6 +107,51 @@ export function labelDateFr(date: Date): string {
     day: "numeric",
     month: "long",
   }).format(date);
+}
+
+/* ----------------------- Un dimanche ouvert, à sa date ----------------------- */
+
+// L'organisation peut ouvrir un dimanche des semaines à l'avance : sa clôture
+// et ses équipes se comptent depuis sa date, pas depuis le jour de la semaine.
+
+/** Une convocation plus vieille ne se rouvre plus et ne s'annonce plus (son libellé n'a pas d'année). */
+export const CONVOCATION_VALABLE_MS = 60 * 24 * 3600_000;
+
+/** La clôture des réponses d'un dimanche : le vendredi minuit d'avant (samedi 0 h, Paris) ; null sans date. */
+export function clotureDuDimanche(libelle: string, maintenant: Date): Date | null {
+  return heureDuJour(libelle, maintenant, -24);
+}
+
+/** Peut-on encore répondre pour ce dimanche ? De son ouverture au vendredi minuit d'avant. */
+export function reponsesOuvertesPour(libelle: string, maintenant: Date): boolean {
+  const fin = clotureDuDimanche(libelle, maintenant);
+  return !!fin && maintenant.getTime() < fin.getTime();
+}
+
+/** Les équipes de ce dimanche sont-elles visibles des joueurs ? À partir du vendredi 19 h d'avant. */
+export function equipesVisiblesPour(libelle: string, maintenant: Date): boolean {
+  const debut = heureDuJour(libelle, maintenant, -48 + 19);
+  return !!debut && maintenant.getTime() >= debut.getTime();
+}
+
+/** Ce dimanche est-il derrière nous ? À partir du lundi 0 h : un match tardif garde sa convocation jusqu'au bout. */
+export function dimanchePasse(libelle: string, maintenant: Date): boolean {
+  const fin = minuitDuSoir(libelle, maintenant);
+  return !!fin && maintenant.getTime() >= fin.getTime();
+}
+
+/** Combien de jours avant ce dimanche (0 = aujourd'hui, négatif = passé) ; null si le libellé ne porte pas de date. */
+export function joursAvantDimanche(libelle: string, maintenant: Date): number | null {
+  const midi = heureDuJour(libelle, maintenant, 12);
+  if (!midi) return null;
+  const [a, m, j] = cleDimanche(maintenant).split("-").map(Number);
+  return Math.round((midi.getTime() - dateDeParis(a, m, j, 12).getTime()) / (24 * 3600_000));
+}
+
+/** « 3 janv. » ou « Dimanche 3 janvier » → « 3 janvier », le libellé d'une convocation ; null sans date. */
+export function libelleDeConvocation(libelle: string, maintenant: Date): string | null {
+  const midi = heureDuJour(libelle, maintenant, 12);
+  return midi ? labelDateFr(midi) : null;
 }
 
 /* ------------------------------- Le vote ------------------------------- */

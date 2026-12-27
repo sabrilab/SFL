@@ -1,5 +1,5 @@
 // Les annonces de la ligue par notification : la convocation du dimanche,
-// ouverte le lundi matin pour toute la ligue, et les résultats d'une
+// annoncée le lundi matin à toute la ligue, et les résultats d'une
 // journée, une fois sa feuille remplie (Sabri, 24/10 : « Les convocations du
 // dimanche s'ouvrent le lundi matin pour toute la ligue », « Les
 // publications de MVP et des résultats, tu peux le faire »).
@@ -10,7 +10,9 @@
 //
 //   · La convocation : « J4 · Dimanche 1er novembre » — « 12h30 à
 //     l'Hippodrome de Marcq. Tu viens ? ». Du lundi 9 h au samedi 22 h, pour
-//     la convocation ouverte du prochain dimanche. Toucher ouvre la Map, sur
+//     la convocation ouverte du prochain dimanche (depuis le 27/12, un
+//     dimanche ne s'ouvre que par un admin, convocation-ouverte.ts : sans
+//     son geste, rien ne part). Toucher ouvre la Map, sur
 //     le prochain match, où l'on répond (Je viens, Pas dispo).
 //   · Les résultats : quand la feuille de la journée a tous ses résultats,
 //     que l'admin n'y a plus touché depuis CALME, et au plus tôt 90 minutes
@@ -32,7 +34,7 @@
 //
 // Pur : aucune lecture de base, aucune horloge à lui.
 
-import { instantParis, jourMoisDuLibelle, labelDateFr, prochainDimanche } from "./convocation-temps";
+import { CONVOCATION_VALABLE_MS, instantParis, jourMoisDuLibelle, labelDateFr, prochainDimanche } from "./convocation-temps";
 import { aParis } from "./divisions";
 import { findPlayerMatch } from "./engine";
 import { isHidden } from "./hidden";
@@ -113,8 +115,8 @@ export function convocationAAnnoncer(
   if (ici.jourIso === 7 || ici.heure < 9 || ici.heure >= 22) return null;
   const dimanche = prochainDimanche(maintenant);
   if (convocation.date_label !== labelDateFr(dimanche)) return null;
-  // Ouverte cette semaine : une convocation d'avant ne s'annonce plus.
-  if (maintenant.getTime() - new Date(convocation.created_at).getTime() > 7 * 24 * 3600_000) return null;
+  // Un admin peut l'avoir ouverte des semaines à l'avance ; celle d'une autre année ne s'annonce plus.
+  if (maintenant.getTime() - new Date(convocation.created_at).getTime() > CONVOCATION_VALABLE_MS) return null;
 
   const derniere = [...saison.journees].sort((a, b) => b.j - a.j)[0];
   const propre = journeeDuDimanche(saison, dimanche);

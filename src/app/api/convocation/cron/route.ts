@@ -1,29 +1,26 @@
-// La rotation hebdomadaire des convocations — le lundi matin, tout seul.
+// Le ménage du lundi matin : ferme la convocation du dimanche passé.
 //
-// Appelée par le cron Vercel (voir vercel.json) chaque lundi. Elle :
-//   1. regarde la dernière convocation en base ;
-//   2. si une convocation OUVERTE vise déjà le prochain dimanche → rien à
-//      faire (l'appel est idempotent, on peut la déclencher dix fois) ;
-//   3. sinon : clôture les convocations ouvertes (le dimanche passé est
-//      passé) et en crée une neuve pour le prochain dimanche — même heure,
-//      même lieu, même effectif que la précédente, journée suivante.
+// Appelée par le cron Vercel (voir vercel.json) chaque lundi. Elle clôture
+// les convocations ouvertes dont le dimanche est derrière nous, et n'en ouvre
+// AUCUNE (Bola, 27/12/2026 : « personne ne peut ajouter de match pour la
+// Sunday Five League à part les admins »). Jusque-là elle créait celle du
+// dimanche suivant toute seule ; ouvrir un dimanche est maintenant le geste
+// d'un admin (Admin → Journée, lib/sfl/convocation-ouverte.ts), et celui
+// qu'il a ouvert d'avance reste ouvert.
 //
 // Au passage, elle vide le journal d'usage, le suivi des notifications et les
 // liens de parrainage ouverts de ce qui a plus de 13 mois, comme le promet la
-// politique de confidentialité (même sans nouvelle semaine), et numérote les
-// nouveaux Fondateurs (fondateurs_attribuer, 10 recrues actives).
+// politique de confidentialité, et numérote les nouveaux Fondateurs
+// (fondateurs_attribuer, 10 recrues actives).
 //
 // L'expiration du vendredi minuit et la révélation des équipes du vendredi
 // 19h n'ont PAS besoin du serveur : elles sont jugées à l'affichage par
-// lib/sfl/convocation-temps.ts, à l'heure de Paris. Le seul travail qui doit
-// se faire sans personne devant un écran, c'est celle-ci : ouvrir la semaine.
+// lib/sfl/convocation-temps.ts, à l'heure de Paris.
 //
 // Sécurité : si CRON_SECRET est posé dans Vercel, l'appel doit le porter
 // (en-tête Authorization) — c'est ce que fait le cron Vercel de lui-même.
 // Sans secret, la route ne travaille que le lundi matin, heure de Paris, là
-// où passe le cron : appelée par n'importe qui un dimanche, elle clôturait la
-// convocation du jour même et ouvrait déjà la semaine suivante (22/10/2026).
-// Le lundi matin, elle ne fait rien de plus que ce que le cron ferait.
+// où passe le cron : elle n'y fait rien de plus que ce que le cron ferait.
 //
 // Une erreur ne sort jamais telle quelle (audit de sécurité du 03/11/2026,
 // T13) : l'appelant, qui peut être anonyme, ne reçoit qu'un message
@@ -33,22 +30,12 @@
 import { NextRequest, NextResponse } from "next/server";
 import { Client } from "pg";
 import { candidateUrls, normalizeDbUrl } from "@/lib/server/migrate";
-import { instantParis, labelDateFr, prochainDimanche } from "@/lib/sfl/convocation-temps";
+import { dimanchePasse, instantParis } from "@/lib/sfl/convocation-temps";
 
 export const dynamic = "force-dynamic";
 
-/** Ce que reçoit l'appelant quand la rotation échoue : rien de la base ni de la connexion. */
-const ECHEC = { status: "error", message: "La rotation de la semaine n'a pas pu se faire." } as const;
-
-interface DerniereConvocation {
-  id: number;
-  journee: number;
-  heure: string;
-  lieu: string;
-  effectif: number;
-  date_label: string;
-  statut: string;
-}
+/** Ce que reçoit l'appelant quand le ménage échoue : rien de la base ni de la connexion. */
+const ECHEC = { status: "error", message: "Le ménage de la semaine n'a pas pu se faire." } as const;
 
 /** Le lundi de 5 h à 14 h, heure de Paris : la fenêtre du cron (7 h UTC, à l'heure près). */
 function fenetreDuCron(date: Date): boolean {
@@ -71,9 +58,6 @@ export async function GET(req: NextRequest) {
   if (candidates.length === 0) {
     return NextResponse.json({ status: "not-configured" });
   }
-
-  const dimanche = prochainDimanche(new Date());
-  const label = labelDateFr(dimanche);
 
   let essais = 0;
   for (const c of candidates) {
@@ -126,37 +110,18 @@ export async function GET(req: NextRequest) {
         )
         .catch((e) => console.error("[cron] vidéos :", e instanceof Error ? e.message : e));
 
-      const { rows } = await client.query<DerniereConvocation>(
-        `select id, journee, heure, lieu, effectif, date_label, statut
-           from public.convocations
-          order by id desc limit 1`
+      // Les dimanches passés se ferment ; un dimanche à venir ne bouge pas.
+      const maintenant = new Date();
+      const { rows } = await client.query<{ id: string; date_label: string }>(
+        "select id, date_label from public.convocations where statut = 'ouverte'"
       );
-      const derniere = rows[0];
-
-      // Déjà ouverte pour ce dimanche : le cron est passé (ou l'admin l'a
-      // publiée à la main). On ne touche à rien.
-      if (derniere && derniere.statut === "ouverte" && derniere.date_label === label) {
-        return NextResponse.json({ status: "deja-ouverte", dimanche: label });
+      const passees = rows.filter((c) => dimanchePasse(c.date_label, maintenant)).map((c) => c.id);
+      if (passees.length) {
+        await client.query("update public.convocations set statut = 'cloturee' where id = any($1::bigint[])", [passees]);
       }
-
-      await client.query(
-        "update public.convocations set statut = 'cloturee' where statut = 'ouverte'"
-      );
-      const journee = (derniere?.journee ?? 8) + 1;
-      await client.query(
-        `insert into public.convocations (journee, jour, date_label, heure, lieu, effectif)
-         values ($1, 'Dimanche', $2, $3, $4, $5)`,
-        [
-          journee,
-          label,
-          derniere?.heure ?? "13h00",
-          derniere?.lieu ?? "Terrain extérieur — 5 vs 5",
-          derniere?.effectif ?? 10,
-        ]
-      );
-      return NextResponse.json({ status: "ouverte", journee, dimanche: label });
+      return NextResponse.json({ status: "ok", fermees: passees.length });
     } catch (e) {
-      console.error("[cron] rotation :", e instanceof Error ? e.message : String(e));
+      console.error("[cron] convocations :", e instanceof Error ? e.message : String(e));
       return NextResponse.json(ECHEC, { status: 500 });
     } finally {
       await client.end().catch(() => {});

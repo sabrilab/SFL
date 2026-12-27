@@ -55,8 +55,9 @@ export default function Discussions() {
         <h1 className="text-titre-l font-bold tracking-tight">Discussions</h1>
       </div>
 
-      <div className="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)] lg:items-start lg:gap-6">
-      {/* L'invitation de match — VIVANTE : répond à la vraie convocation */}
+      <div className={cn("grid grid-cols-1 gap-5 lg:items-start lg:gap-6", presence.dimancheOuvert && "lg:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)]")}>
+      {/* L'invitation de match — VIVANTE : répond à la vraie convocation. Pas de dimanche ouvert, pas d'invitation. */}
+      {presence.dimancheOuvert && (
       <section className="flex min-w-0 flex-col gap-[9px] lg:sticky lg:top-4">
         <div className="flex items-center justify-between">
           <span className="flex items-center gap-[7px]">
@@ -124,7 +125,7 @@ export default function Discussions() {
             ) : requis ? (
               // Après la journée gratuite du 22/11 : Bola Plus pour répondre (sfl-payant.ts).
               <div className="px-3 pb-3">
-                <AbonnementRequis j={presence.journee} taille="sm" />
+                <AbonnementRequis j={presence.journee} jour={presence.jour} taille="sm" />
               </div>
             ) : presence.reponsesOuvertes ? (
               // Une réponse, une seule : elle se scelle (reponse-scellee.tsx).
@@ -140,7 +141,7 @@ export default function Discussions() {
                   ? " Tu es sur la liste — à dimanche ⚽"
                   : presence.mine === "absent"
                     ? " Tu as passé ton tour — à la prochaine."
-                    : " Sans réponse, tu n'es pas retenu pour dimanche. Elle rouvre lundi."}
+                    : " Sans réponse, tu n'es pas retenu pour dimanche."}
               </p>
             )}
           </div>
@@ -186,6 +187,7 @@ export default function Discussions() {
           )}
         </div>
       </section>
+      )}
 
       <Messagerie />
       </div>

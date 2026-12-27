@@ -6,6 +6,10 @@
 // manque N » en braise, le seul endroit de l'admin où elle apparaît. Toucher
 // la rangée ouvre la feuille Convocation : toutes les réponses en cartes, et
 // la correction d'une réponse d'un toucher (marquée « corrigé »).
+//
+// Un dimanche ne s'ouvre aux joueurs que d'ici (27/12/2026,
+// convocation-ouverte.ts) : « Ouvrir les Je viens » sur la journée préparée,
+// et « Retirer ce dimanche » au bas de la feuille Convocation.
 
 import { useState } from "react";
 import { toast } from "sonner";
@@ -46,9 +50,31 @@ export function BlocConvocation({ presence, matchs, onOuvrir }: { presence: Pres
   );
 }
 
+/** La journée n'est pas encore ouverte aux réponses : le geste qui l'ouvre. */
+export function OuvrirConvocation({ date, enCours, onOuvrir }: { date: string; enCours: boolean; onOuvrir: () => void }) {
+  return (
+    <section className="flex flex-col gap-2">
+      <Etiquette>Convocation</Etiquette>
+      <button type="button" onClick={onOuvrir} disabled={enCours} className="bouton-secondaire h-11 px-5 text-ligne font-semibold disabled:opacity-50">
+        Ouvrir les Je viens · dim {date}
+      </button>
+    </section>
+  );
+}
+
 type Onglet = "oui" | "non" | "sans";
 
-export function FeuilleConvocation({ open, onOpenChange, presence }: { open: boolean; onOpenChange: (o: boolean) => void; presence: PresenceView }) {
+export function FeuilleConvocation({
+  open,
+  onOpenChange,
+  presence,
+  onRetirer,
+}: {
+  open: boolean;
+  onOpenChange: (o: boolean) => void;
+  presence: PresenceView;
+  onRetirer: () => void;
+}) {
   const [onglet, setOnglet] = useState<Onglet>("oui");
   const [corriges, setCorriges] = useState<Set<string>>(() => new Set());
   const listes: Record<Onglet, string[]> = { oui: presence.presents, non: presence.absents, sans: presence.sansReponse };
@@ -68,7 +94,20 @@ export function FeuilleConvocation({ open, onOpenChange, presence }: { open: boo
   }
 
   return (
-    <Feuille open={open} onOpenChange={onOpenChange} titre="Convocation" etat={<span className="mono-label text-encre-3">{presence.jour}</span>} haute>
+    <Feuille
+      open={open}
+      onOpenChange={onOpenChange}
+      titre="Convocation"
+      etat={<span className="mono-label text-encre-3">{presence.jour}</span>}
+      haute
+      bas={
+        presence.convocationId != null && (
+          <button type="button" onClick={onRetirer} className="bouton-discret h-11 text-ligne font-semibold">
+            Retirer ce dimanche
+          </button>
+        )
+      }
+    >
       <Segmente
         taille="sm"
         label="Réponses"

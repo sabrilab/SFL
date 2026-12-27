@@ -10,8 +10,8 @@
 // Les matchs, ce sont les journées pas encore jouées : chaque journée que
 // l'admin ajoute apparaît ici, sur son terrain (le sien, sinon le terrain par
 // défaut). Tant qu'aucune journée n'est ouverte, la Map montre la convocation
-// du dimanche. On répond à la convocation comme avant, depuis le tableau de
-// présence sous la carte. Les terrains vivent dans la saison
+// du dimanche qu'un admin a ouvert, sinon rien à venir. On répond à la
+// convocation comme avant, depuis le tableau de présence sous la carte. Les terrains vivent dans la saison
 // (`saison.terrains`) ; l'admin donne l'adresse de chaque match juste sous la
 // carte.
 // Une journée en suspens (12/11/2026, saisie/suspens.ts) garde sa carte,
@@ -597,7 +597,8 @@ export default function MapPage() {
         const { repli, matchs: tous } = matchsDe(m);
         return e === 0 && heure >= 0 && heure >= heureDe(dernierCoupDEnvoi(tous, repli.heure)) + 2;
       };
-      const ecartConvocation = ecartJours(p.jour.replace(/^\S+\s+/, ""), aujourdhui);
+      // Sans dimanche ouvert, p.jour est vide : aucune journée n'est « convoquée ».
+      const ecartConvocation = p.dimancheOuvert ? ecartJours(p.jour.replace(/^\S+\s+/, ""), aujourdhui) : null;
       const versMatchs = (m: JourneeMeta, joue: boolean): MatchMap[] => {
         const lignes = saison.entries.filter((e) => e.j === m.j);
         // Les équipes faites, un joueur resté sans équipe ne compte pas.
@@ -656,9 +657,9 @@ export default function MapPage() {
       const jouees = parDate.filter(passee).flatMap((m) => versMatchs(m, true));
 
       if (aVenir.length) return { liste: [...aVenir, ...recente], jouees };
-      // Pas de journée à venir : la convocation du dimanche, si elle n'est pas
-      // elle-même passée (l'admin ouvre la suivante en ouvrant l'app).
-      if (ecartConvocation != null && ecartConvocation < 0) return { liste: recente, jouees };
+      // Pas de journée à venir : la convocation du dimanche, si un admin en a
+      // ouvert un (convocation-ouverte.ts) et qu'il n'est pas passé.
+      if (!p.dimancheOuvert || (ecartConvocation != null && ecartConvocation < 0)) return { liste: recente, jouees };
       const dedans = p.mine === "present";
       const { etat, texte } = etatLigue(dedans, p.presents.length);
       const liste: MatchMap[] = [
@@ -680,7 +681,7 @@ export default function MapPage() {
       ];
       return { liste, jouees };
     }
-  }, [sansSfl, saison, matchsDe, player.name, aujourdhui, heure, p.heure, p.lieu, p.jour, p.mine, p.effectif, p.presents]);
+  }, [sansSfl, saison, matchsDe, player.name, aujourdhui, heure, p.dimancheOuvert, p.heure, p.lieu, p.jour, p.mine, p.effectif, p.presents]);
   // Les habitués : ceux du dernier dimanche joué (la fiche d'une journée pas encore composée).
   const habitues = useMemo(() => {
     const derniere = [...saison.journees].sort((x, y) => y.j - x.j).find((m) => journeeJouee(saison, m.j));
@@ -3309,8 +3310,7 @@ function OuSeJouent({
       {journees.length === 0 ? (
         <div className="border-t border-border/60 px-5 py-4">
           <p className="text-[13px] text-muted-foreground">
-            Aucune journée ouverte : la Map montre la convocation du dimanche
-            {matchs[0]?.terrain ? `, au ${matchs[0].terrain.nom}` : ""}.
+            {matchs.length ? `Aucune journée ouverte : la Map montre la convocation du dimanche${matchs[0].terrain ? `, au ${matchs[0].terrain.nom}` : ""}.` : "Aucune journée ouverte."}
           </p>
           {!terrains.length && (
             <div className="mt-3">

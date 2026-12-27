@@ -62,6 +62,7 @@ export function FeuillePublier({
   j,
   par,
   faire,
+  onPubliee,
 }: {
   open: boolean;
   onOpenChange: (o: boolean) => void;
@@ -69,6 +70,8 @@ export function FeuillePublier({
   j: number;
   par: string;
   faire: (f: (s: Saison) => Saison, label: string) => boolean;
+  /** La base a pris la journée : elle est en ligne pour tout le monde. */
+  onPubliee: () => void;
 }) {
   const session = useSession();
   const [qui, setQui] = useState<QuiPrevenir>("viennent");
@@ -89,6 +92,7 @@ export function FeuillePublier({
         haptique.refus();
         return "dite";
       }
+      onPubliee();
       // Les arbitres désignés pendant le brouillon : écrits maintenant que la base est d'accord.
       const doc = saisieStore.load();
       const numero = numeroSaison(doc);

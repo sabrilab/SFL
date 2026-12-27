@@ -714,7 +714,7 @@ function Convocation({ p, className }: { p: ReturnType<typeof usePresence>; clas
       {p.suspendu ? (
         <Suspendu j={p.suspendu.j} taille="sm" />
       ) : requis ? (
-        <AbonnementRequis j={p.journee} taille="sm" />
+        <AbonnementRequis j={p.journee} jour={p.jour} taille="sm" />
       ) : (
         <ReponseScellee
           taille="sm"
@@ -1088,7 +1088,7 @@ function EpoqueEnCours({ epoques, vue, onVue, classement, exploit }: PropsEpoque
   // La félicitation d'un exploit peut viser une journée d'avant : tout est déplié.
   const deplie = (j: number) => !!exploit || ouvertes.has(j);
   useAncre(vue === "fil" && dimanches.length > 0);
-  // Le dimanche qui se prépare (celui de la convocation), s'il n'est pas déjà joué.
+  // Le dimanche qui se prépare (celui de la convocation ; 0 tant qu'un admin n'en a pas ouvert), s'il n'est pas déjà joué.
   const presence = usePresence();
   const prochain = presence.journee;
   const aVenir = prochain > 0 && !dimanches.some((d) => d.j === prochain);
@@ -1155,10 +1155,11 @@ function EpoqueEnCours({ epoques, vue, onVue, classement, exploit }: PropsEpoque
       <div className="contents md:grid md:gap-[var(--fib-21)] xl:col-span-2 xl:grid-cols-2">
         {veille && <ContratALaUne />}
         <div className="flex flex-col gap-1 md:contents">
-          {duels.length > 0 && <RubriqueEnjeux liste={duels} moi={me} />}
+          {/* « Dimanche, ça peut basculer » et « Ce qu'il te faut » : seulement si un admin a ouvert un dimanche. */}
+          {presence.dimancheOuvert && duels.length > 0 && <RubriqueEnjeux liste={duels} moi={me} />}
           {v && <RubriqueRival v={v} />}
           {/* Pas avant la finale : ce calcul compte une victoire à 2 et un but à 1, faux ce jour-là (FINALE_PEPITE). */}
-          {v?.devant && !(prochain === FINALE_PEPITE.j && (saison.numero ?? 1) === FINALE_PEPITE.saison) && <RubriqueBesoin v={v} />}
+          {presence.dimancheOuvert && v?.devant && !(prochain === FINALE_PEPITE.j && (saison.numero ?? 1) === FINALE_PEPITE.saison) && <RubriqueBesoin v={v} />}
         </div>
       </div>
     </div>
