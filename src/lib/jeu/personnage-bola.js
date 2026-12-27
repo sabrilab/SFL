@@ -779,12 +779,15 @@ function levresNettes(g) {
 }
 /** (27/12, les trois juges : « de trois quarts, la joue est une grande surface plate ») L'os de la pommette avance, la joue se tend dessous, l'angle de la mâchoire ressort. Trois volumes larges, posés après tout polissage. */
 function pommettes(g, plein = 0) {
-  const bosse = (a, b, r) => Math.exp(-((a / r) ** 2) - (b / r) ** 2), rond = Math.max(0, Math.min(1, plein));
+  const rond = Math.max(0, Math.min(1, plein));
   return deformer(g, (v) => { // (lu sur la forme finie : les places de repos, serrées par endroits, y traçaient des cicatrices)
     const X = v[0] / ECHELLE, x = Math.abs(X), y = (v[1] - HAUT) / ECHELLE, z = (v[2] - AVANT) / ECHELLE; if (y < -0.045 || y > 0.100 || z < -0.03) return;
     const s = Math.sign(X), av = lisse(z, -0.020, 0.035) * lisse(x, 0.018, 0.050);
-    const os = 0.0034 * bosse(x - 0.0540, (y - 0.0660) / 0.72, 0.0240) * (1 - lisse(y, 0.072, 0.092)), creux = 0.0015 * (1 - 0.6 * rond) * bosse(x - 0.0560, y - 0.0310, 0.0230) * lisse(z, 0.000, 0.045);
-    v[0] += s * (0.62 * os - creux) * av * ECHELLE; v[2] += (0.78 * os - 0.25 * creux) * av * ECHELLE;
+    // (27/12) des arêtes, pas des bosses : l'os file de l'oreille vers l'aile du nez, le creux le suit dessous, puis la ligne de la mâchoire
+    const crete = 0.0610 + 0.55 * (x - 0.0520), d = y - crete, plat = lisse(x, 0.030, 0.046), arete = (u, h, b) => Math.exp(-((u / (u > 0 ? h : b)) ** 2));
+    const os = 0.0044 * arete(d, 0.0170, 0.0130) * plat * (1 - lisse(y, 0.066, 0.088)), creux = 0.0030 * (1 - 0.55 * rond) * arete(d + 0.0290, 0.0160, 0.0170) * lisse(x, 0.034, 0.050) * lisse(z, -0.005, 0.030) * (1 - 0.6 * lisse(z, 0.066, 0.086));
+    const bord = -0.0010 - 0.34 * (0.0560 - x), mach = 0.0030 * (1 - 0.4 * rond) * arete(y - bord, 0.0110, 0.0080) * lisse(x, 0.026, 0.046) * lisse(z, -0.020, 0.010);
+    v[0] += s * (0.62 * os - 0.8 * creux + 0.75 * mach) * av * ECHELLE; v[2] += (0.70 * os - 0.45 * creux + 0.35 * mach) * av * ECHELLE;
   });
 }
 export function teteBola(base, A) {
