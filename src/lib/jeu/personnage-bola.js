@@ -782,6 +782,8 @@ function pommettes(g, plein = 0) {
   const rond = Math.max(0, Math.min(1, plein));
   return deformer(g, (v) => { // (lu sur la forme finie : les places de repos, serrées par endroits, y traçaient des cicatrices)
     const X = v[0] / ECHELLE, x = Math.abs(X), y = (v[1] - HAUT) / ECHELLE, z = (v[2] - AVANT) / ECHELLE; if (y < -0.045 || y > 0.100 || z < -0.03) return;
+    // (27/12, les juges : « une découpe collée sur une face plate ») la bouche tourne autour des dents : le milieu s'avance, les coins reculent dans une petite fossette
+    { const b = Math.exp(-(((y - 0.0245) / 0.0135) ** 2)) * lisse(z, 0.052, 0.068); v[2] += (0.0012 * Math.exp(-((x / 0.0130) ** 2)) - 0.0021 * Math.exp(-(((x - 0.0275) / 0.0085) ** 2))) * b * ECHELLE; }
     const s = Math.sign(X), av = lisse(z, -0.020, 0.035) * lisse(x, 0.018, 0.050);
     // (27/12) des arêtes, pas des bosses : l'os file de l'oreille vers l'aile du nez, le creux le suit dessous, puis la ligne de la mâchoire
     const crete = 0.0610 + 0.55 * (x - 0.0520), d = y - crete, plat = lisse(x, 0.030, 0.046), arete = (u, h, b) => Math.exp(-((u / (u > 0 ? h : b)) ** 2));
