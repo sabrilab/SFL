@@ -3110,6 +3110,43 @@ create policy "push: j'efface le mien, l'admin les morts"
   on public.push_abonnements for delete to authenticated
   using (user_id = (select auth.uid()) or public.is_league_admin());
 
+-- Abonner ce téléphone, y compris quand un autre compte s'y était abonné
+-- (27/12/2026). Le navigateur garde le même abonnement d'un compte à l'autre,
+-- et la règle « je remplace le mien » refusait alors la ligne : l'ancien
+-- compte gardait le téléphone, le nouveau ne recevait rien, et le téléphone
+-- montrait les notifications de l'autre. Lui seul connaît les deux clés de son
+-- abonnement : les donner toutes les deux prouve que c'est bien lui, et il
+-- passe au compte connecté. Une adresse sans ses clés ne prend rien. Mêmes
+-- conditions que « j'ajoute le mien » : un mot de passe d'origine n'abonne
+-- aucun téléphone.
+create or replace function public.push_abonner(adresse text, cle_p256dh text, cle_auth text)
+returns boolean
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  moi uuid := (select auth.uid());
+begin
+  if moi is null or not public.mot_de_passe_choisi() then
+    return false;
+  end if;
+  insert into public.push_abonnements as a (endpoint, user_id, p256dh, auth)
+  values (adresse, moi, cle_p256dh, cle_auth)
+  on conflict (endpoint) do update
+    set user_id    = excluded.user_id,
+        p256dh     = excluded.p256dh,
+        auth       = excluded.auth,
+        created_at = case when a.user_id = excluded.user_id then a.created_at else now() end
+    where a.user_id = excluded.user_id
+       or (a.p256dh = excluded.p256dh and a.auth = excluded.auth);
+  return found;
+end;
+$$;
+
+revoke execute on function public.push_abonner(text, text, text) from public, anon;
+grant execute on function public.push_abonner(text, text, text) to authenticated;
+
 -- ─────────────── Notifications : ce qu'elles deviennent ───────────────
 -- Sabri, 23/10 : « mets dans les analytics les gens qui répondent à la
 -- notification, c'est-à-dire combien ont activé la notification et ce à

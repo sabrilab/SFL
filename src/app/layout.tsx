@@ -25,6 +25,7 @@ import { ActivityTracker } from "@/components/sfl/activity-tracker";
 import { ConnexionLocale } from "@/components/sfl/auth/connexion-locale";
 import { PhotosSync } from "@/components/sfl/photos-sync";
 import { MissionsAnnonce } from "@/components/sfl/missions-annonce";
+import { AbonnementPush } from "@/components/sfl/abonnement-push";
 import { Accueil, ApresAccueil } from "@/components/sfl/accueil/accueil";
 import { IntroFinale } from "@/components/sfl/intro-finale";
 import { PorteSfl } from "@/components/sfl/porte-sfl";
@@ -144,6 +145,7 @@ export default function RootLayout({
                 {/* La semaine de la finale (21-27/12) : son ouverture en or, après celle de l'app. */}
                 <IntroFinale />
                 <ApresAccueil>
+                  <AbonnementPush />
                   <NouvellesCartes />
                   <NouveauxBadges />
                   {/* Le samedi soir et le dimanche d'un inscrit, son match passe avant (sauf-veille-de-match.tsx, 17/12). */}

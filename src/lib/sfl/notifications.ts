@@ -74,17 +74,24 @@ async function cleServeur(): Promise<Uint8Array<ArrayBuffer>> {
   return octets;
 }
 
+// PostgREST (PGRST202) ou Postgres (42883) : la fonction n'existe pas.
+const FONCTION_ABSENTE = new Set(["PGRST202", "42883"]);
+
 async function enregistrer(abo: PushSubscription): Promise<boolean> {
   const json = abo.toJSON();
   if (!json.endpoint || !json.keys?.p256dh || !json.keys?.auth) return false;
   const { data } = await supabase().auth.getSession();
   if (!data.session) return false;
+  const { endpoint } = json;
+  const { p256dh, auth } = json.keys;
+  // push_abonner reprend le téléphone à l'ancien compte, ce que la règle de la table refuse (27/12/2026).
+  const r = await supabase().rpc("push_abonner", { adresse: endpoint, cle_p256dh: p256dh, cle_auth: auth });
+  if (!r.error) return r.data === true;
+  if (!FONCTION_ABSENTE.has(r.error.code)) return false;
+  // Une base pas encore migrée (aperçu) : comme avant.
   const { error } = await supabase()
     .from("push_abonnements")
-    .upsert(
-      { endpoint: json.endpoint, p256dh: json.keys.p256dh, auth: json.keys.auth, user_id: data.session.user.id },
-      { onConflict: "endpoint" }
-    );
+    .upsert({ endpoint, p256dh, auth, user_id: data.session.user.id }, { onConflict: "endpoint" });
   return !error;
 }
 
