@@ -254,12 +254,20 @@ export interface StickerPlan {
   remplissage?: Remplissage;
   /** La finale (lib/sfl/finale.ts) : le sticker en or, qui brille. */
   or?: boolean;
+  /** Un concept de la SFL (lib/sfl/concepts.ts) : son dessin à la place du stade. */
+  concept?: { face: "1c1" | "mots"; nuit: boolean };
   /** La discussion du match, quand j'en suis et qu'on y a écrit : ce que je n'y ai pas lu. */
   discussion?: { nonLus: number };
 }
 
 /** Joué, ou complet sans couleur (un match privé) : le stade passe au gris. */
 const eteint = (s: StickerPlan) => s.etat.genre === "joue" || s.etat.genre === "a-rattraper" || (s.etat.genre === "complet" && !s.remplissage);
+
+/** Ce que porte la vignette : le stade, ou le dessin du concept (concepts/concepts.css). */
+const dessin = (s: StickerPlan, variante?: VarianteStade) =>
+  s.concept
+    ? `<span class="stk__concept"${s.concept.nuit ? " data-nuit" : ""}>${s.concept.face === "1c1" ? "<b>1</b><b>1</b>" : symboleSvg("currentColor")}</span>`
+    : stadeSvg(s.moment, { variante, ligue: s.ligue, or: s.or });
 
 /** Le HTML d'un sticker de match pour MapLibre (le CSS est dans globals.css). */
 export function stickerHtml(s: StickerPlan, choisi: boolean, variante?: VarianteStade): string {
@@ -285,10 +293,10 @@ export function stickerHtml(s: StickerPlan, choisi: boolean, variante?: Variante
             : `<span class="stk__etiquette stk__etiquette--complet">${s.etat.genre === "joue" ? "joué" : s.etat.genre === "a-rattraper" ? "‖ à rattraper" : "complet"}</span>`;
   // La bulle de la discussion prend la place du badge : qui la voit est du match.
   const bulle = s.discussion ? bulleHtml(s.discussion.nonLus) : "";
-  const classes = [s.ligue && `stk--${s.ligue}`, s.or && "stk--or", s.remplissage && `stk--${s.remplissage}`, choisi && "stk--choisi", eteint(s) && "stk--eteint"].filter(Boolean);
+  const classes = [s.ligue && `stk--${s.ligue}`, s.or && "stk--or", s.concept && "stk--concept", s.remplissage && `stk--${s.remplissage}`, choisi && "stk--choisi", eteint(s) && "stk--eteint"].filter(Boolean);
   return `<div class="stk ${classes.join(" ")}" style="--penche:${penche(s.id)}deg">
   <div class="stk__vignette">
-    <div class="stk__stade">${stadeSvg(s.moment, { variante, ligue: s.ligue, or: s.or })}</div>
+    <div class="stk__stade">${dessin(s, variante)}</div>
     <span class="stk__cal"><span class="stk__cal-jour">${echapper(s.jourCourt)}</span><span class="stk__cal-heure">${echapper(heureCourte(s.heure))}</span></span>
     ${choisi ? etiquette : bulle ? "" : badge}
     ${bulle}
@@ -307,7 +315,7 @@ export function stickerHtml(s: StickerPlan, choisi: boolean, variante?: Variante
  */
 export function dosHtml(s: StickerPlan, rang: 1 | 2, variante?: VarianteStade): string {
   const classes = [`stk__dos--${rang}`, s.remplissage && `stk__dos--${s.remplissage}`, eteint(s) && "stk__dos--eteint"].filter(Boolean);
-  return `<span class="stk__dos ${classes.join(" ")}" aria-hidden="true"><span class="stk__stade">${stadeSvg(s.moment, { variante, ligue: s.ligue })}</span></span>`;
+  return `<span class="stk__dos ${classes.join(" ")}" aria-hidden="true"><span class="stk__stade">${dessin(s, variante)}</span></span>`;
 }
 
 /** Le nombre de matchs d'un paquet, au coin : le noir des piles de joueurs. */

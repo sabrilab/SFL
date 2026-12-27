@@ -61,11 +61,12 @@ function useJoueur() {
  * la pièce. Toutes les images sont recalées de même (yeux au même point,
  * visage de 260 px sur 1170 × 1118) : à f égal, les têtes ont la même taille.
  */
-function Buste({ nom, camp, place, rang = 0, grand }: { nom: string; camp: Camp; place: Place; rang?: number; grand?: boolean }) {
+export function Buste({ nom, camp, place, rang = 0, grand, sansSilhouette }: { nom: string; camp: Camp; place: Place; rang?: number; grand?: boolean; /** Pas de photo : rien, au lieu de la silhouette. */ sansSilhouette?: boolean }) {
   // Sans photo sur sa carte (jamais posée, ou retirée), pas de buste non plus.
   const photo = usePhotoPerso(nom);
   const petite = photo ? buste(nom, camp) : null;
   const style = { ["--x" as string]: place.x, ["--y" as string]: place.y, ["--f" as string]: place.f, zIndex: 9 - rang };
+  if (!petite && sansSilhouette) return null;
   if (!petite)
     return (
       <svg aria-hidden viewBox="0 0 1170 1118" className="am-buste am-buste--vide" data-camp-buste={camp} style={style}>

@@ -25,6 +25,11 @@
 // qu'il me reste une voix à donner, la coche ensuite ; la toucher ouvre le
 // vote dans une feuille. Le bas de l'écran reste aux matchs.
 //
+// Les concepts de la SFL (Bola, 27/12/2026 ; concepts/carte-concept.tsx) : le
+// 1 contre 1, sa finale et ceux qui suivront ont leur carte dans le même
+// carrousel, leur sticker et leur « Je viens ». Ce ne sont pas des journées :
+// rien de la ligue (feuille, étapes, convocation, adhésion) ne s'y applique.
+//
 // La discussion d'un match (22/10) : sur le plan, une bulle de messages au
 // coin de son sticker, rouge avec ce que je n'ai pas lu (Sabri : « comme une
 // notification dans la bulle du match ») ; la carte du match porte le même
@@ -226,6 +231,11 @@ import { Visages } from "@/components/sfl/suivre";
 import { afficheDe, parNote, useAffiches, type Affiche } from "@/lib/sfl/affiche";
 import { Ecusson } from "@/components/sfl/equipe/ecusson";
 import { useMatchsTeam, type MatchTeam } from "@/hooks/use-matchs-team";
+import { useConcepts } from "@/hooks/use-concepts";
+import { aVenir as conceptsAVenir, estFinale, repondreConcept, titreDuConcept, venusDe, type ConceptLu, type ReponseConcept } from "@/lib/sfl/concepts";
+import { CarteConcept } from "@/components/sfl/concepts/carte-concept";
+import { FicheConcept } from "@/components/sfl/concepts/fiche-concept";
+import { ReglagesConcepts } from "@/components/sfl/concepts/reglages-concepts";
 import type { EquipePlan, FondCarte, PointPlan, PossiblePlan, ToiPlan } from "@/components/sfl/map/carte-map";
 import type { TeinteFantome } from "@/components/sfl/map/stade";
 import { JeVeuxJouer } from "@/components/sfl/compte/je-veux-jouer";
@@ -418,6 +428,8 @@ interface MatchMap {
   remplissage?: Remplissage;
   /** Un match d'équipe : un défi accepté du mode Team. */
   team?: MatchTeam;
+  /** Un concept de la SFL (le 1 contre 1), pas une journée : lib/sfl/concepts.ts. */
+  concept?: ConceptLu;
   /** Sa ligue, qui donne sa couleur au stade : la journée est SFL, le match
    *  ouvert par un joueur est Bola, le défi entre deux équipes est Team. */
   ligue: LigueMatch;
@@ -698,6 +710,7 @@ export default function MapPage() {
   // La discussion de chacun de mes matchs : ce que je n'y ai pas lu.
   const { apercus } = useDiscussionsMatch();
   const matchsTeam = useMatchsTeam();
+  const concepts = useConcepts();
   const matchs = useMemo<MatchMap[]>(() => {
     const ouverts = parties.map((x): MatchMap => {
       const venus = inscrits(x).map((j) => j.name);
@@ -756,8 +769,39 @@ export default function MapPage() {
         ligue: "team",
       };
     });
-    return [...ligue, ...ouverts, ...equipes];
-  }, [ligue, parties, moi, aujourdhui, matchsTeam, terrains, recensesParNom]);
+    // Les concepts de la SFL : sur leur terrain quand l'admin l'a donné, sinon dans le carrousel seulement.
+    const speciaux = conceptsAVenir(concepts, aujourdhui).map((c): MatchMap => {
+      const dateLabel = libelleJour(c.jour);
+      const venus = venusDe(c);
+      const dedans = !sansSfl && venus.includes(player.name);
+      const { etat, texte } =
+        dedans || c.reponses ? etatLigue(dedans, venus.length) : { etat: { genre: "equipe", texte: titreDuConcept(c) } as EtatSticker, texte: titreDuConcept(c) };
+      const q = quand(dateLabel, null, aujourdhui);
+      const jourSeul = JOURS[new Date(`${c.jour}T12:00:00Z`).getUTCDay()].slice(0, 3).toUpperCase();
+      return {
+        cle: `c${c.id}`,
+        j: null,
+        // Sans l'heure, le calendrier du sticker dit « DIM. 3 ».
+        quand: c.heure ? q : { ...q, jourCourt: `${jourSeul}.` },
+        dateLabel,
+        heure: c.heure ?? "",
+        terrain:
+          terrains.find((t) => t.nom === c.lieu) ??
+          (c.lieu && c.lat != null && c.lng != null
+            ? { id: -2_000_000_000 - c.id, nom: c.lieu, adresse: c.adresse ?? "", lat: c.lat, lng: c.lng, commune: communeDeLAdresse(c.adresse) }
+            : null),
+        presents: venus,
+        effectif: 0,
+        dedans,
+        etat,
+        etatTexte: texte,
+        concept: c,
+        vitrine: sansSfl,
+        ligue: "sfl",
+      };
+    });
+    return [...ligue, ...ouverts, ...equipes, ...speciaux];
+  }, [ligue, parties, moi, aujourdhui, matchsTeam, terrains, recensesParNom, concepts, sansSfl, player.name]);
 
   // Sur la carte, dans l'ordre du temps : le dernier match joué à gauche, en
   // petit, puis ce qui arrive, du plus proche au plus loin. Le match « à la
@@ -786,7 +830,7 @@ export default function MapPage() {
   const versionAffiches = useAffiches();
   const afficheDu = useCallback(
     (m: MatchMap): Affiche | null => {
-      if (m.joue) return null;
+      if (m.joue || m.concept) return null;
       const joueur = (nom: string) => players.find((p) => p.name === nom);
       const match = m.j != null && m.ligue === "sfl" ? journees.find((x) => x.j === m.j)?.matches?.[m.matchsIci?.[0] ?? 0] : undefined;
       const cote = (equipe: string) =>
@@ -1146,8 +1190,9 @@ export default function MapPage() {
           lng: m.terrain!.lng,
           moment: m.quand.moment,
           jourCourt: m.quand.jourCourt,
-          heure: m.heure,
+          heure: m.heure || (m.concept ? String(Number(m.concept.jour.slice(8))) : ""),
           etat: m.etat,
+          concept: m.concept && { face: m.concept.face, nuit: estFinale(m.concept) },
           nom: m.terrain!.nom,
           ligue: m.ligue,
           or: estOr(m),
@@ -1168,6 +1213,13 @@ export default function MapPage() {
     () => (latFinale != null && lngFinale != null ? { lat: latFinale, lng: lngFinale } : null),
     [latFinale, lngFinale]
   );
+  // Rien à poser sur le plan qu'un concept sans lieu : la Map s'ouvre sur le terrain de la ligue, pas sur la France entière.
+  const conceptSansLieu = !stickers.length && affiches.some((m) => m.concept);
+  const ouvrirSurLaLigue = useMemo(() => {
+    if (!conceptSansLieu) return null;
+    const t = terrains.find((x) => x.defaut) ?? terrains[0] ?? PRES_DE;
+    return { lat: t.lat, lng: t.lng };
+  }, [conceptSansLieu, terrains]);
   const finaleId = finaleIci?.id;
   useEffect(() => {
     if (!finaleAMontrer.current || !finaleId) return;
@@ -1337,8 +1389,15 @@ export default function MapPage() {
   // Le match du dimanche, convocation ouverte : on y répond depuis la Map.
   // Un suspendu (carton rouge, lib/sfl/cartons.ts) ne répond pas « Je viens » : sa convocation le dit.
   const adhesionRequise = useAbonnementRequis();
-  const convocationIci = !!choisi && !choisi.vitrine && !choisi.joue && !choisi.partie && !choisi.team && (!!choisi.convoquee || choisi.cle === "convocation") && p.reponsesOuvertes && !p.suspendu;
-  const repondreIci = convocationIci && !supporter;
+  const conceptIci = choisi?.concept ?? null;
+  const convocationIci = !!choisi && !choisi.vitrine && !choisi.joue && !choisi.partie && !choisi.team && !conceptIci && (!!choisi.convoquee || choisi.cle === "convocation") && p.reponsesOuvertes && !p.suspendu;
+  // Ma réponse au choisi : au concept, sinon à la convocation du dimanche. « Pas dispo » à un concept est scellé.
+  const maReponse: ReponseConcept | null = conceptIci
+    ? (conceptIci.joueurs.find((x) => x.name === player.name)?.reponse ?? null)
+    : p.mine === "present" || p.mine === "absent"
+      ? p.mine
+      : null;
+  const repondreIci = !supporter && (conceptIci ? !choisi?.vitrine && (maReponse === "present" || (conceptIci.reponses && !maReponse)) : convocationIci);
 
   // Mon dimanche, épinglé en haut de la Map (Bola, 17/12 ; bandeau-match.tsx) :
   // la journée de la convocation (la carte du lieu de mon match si elle en a
@@ -1399,7 +1458,17 @@ export default function MapPage() {
   };
   // Hors SFL (le dimanche en vitrine) ou supporter : « Je veux jouer », qui prévient l'admin (Bola, 17/12 ;
   // compte/je-veux-jouer.tsx), à la place de « Je viens ». Avant, « Rejoindre la ligue » ouvrait sa conversation.
-  const demandeIci = !!choisi && (!!choisi.vitrine || (supporter && convocationIci));
+  const demandeIci = !!choisi && (conceptIci ? conceptIci.reponses && (sansSfl || supporter) : !!choisi.vitrine || (supporter && convocationIci));
+  // « Je viens » au match choisi. Un concept est ouvert à toute la SFL : pas d'adhésion demandée.
+  const jeViensIci = (depuis: string) => {
+    if (!conceptIci) return direJeViens(depuis);
+    navigator.vibrate?.(10);
+    geste("je-viens", { depuis, concept: conceptIci.nom });
+    void repondreConcept(conceptIci.id, player.name, "present").then((issue) => {
+      if (issue === "figee") toast("Ta réponse est déjà donnée.");
+      if (issue === "erreur") toast.error("Réponse impossible à enregistrer. Réessaie dans un instant.");
+    });
+  };
 
   // Les joueurs, ville par ville, du mieux noté au moins bien noté : ceux de
   // la SFL et les comptes de Bola, pour tout le monde (Sabri, 02/11/2026 :
@@ -1570,7 +1639,7 @@ export default function MapPage() {
   // fois révélées (vendredi 19h ; l'admin, toujours).
   const feuilleDe = useCallback(
     (m: MatchMap): TerrainFeuille[] => {
-      if (m.partie) return [];
+      if (m.partie || m.concept) return [];
       const meta = m.j != null ? saison.journees.find((x) => x.j === m.j) : undefined;
       const horaires = meta ? matchsDe(meta).matchs : [];
       const deJournee = feuilleDeJournee(journees.find((x) => x.j === m.j))
@@ -1592,7 +1661,7 @@ export default function MapPage() {
   // (matchs/affiches.tsx). Un dimanche joué les garde, en gris.
   const joueurParNom = useCallback((nom: string) => players.find((x) => x.name === nom), [players]);
   const matchsEnGrand = useMemo(() => {
-    const deLigue = [...ligueJouees, ...matchs, ...affiches].filter((m) => m.ligue === "sfl" && !m.partie && !m.team);
+    const deLigue = [...ligueJouees, ...matchs, ...affiches].filter((m) => m.ligue === "sfl" && !m.partie && !m.team && !m.concept);
     return new Map(deLigue.map((m) => [m.cle, affichesDe(feuilleDe(m), m.heure, joueurParNom, estFini(m))]));
   }, [affiches, matchs, ligueJouees, feuilleDe, joueurParNom, estFini]);
   const duelDe = (m: MatchMap) => {
@@ -1612,6 +1681,7 @@ export default function MapPage() {
   const carteDuLieu = (m: MatchMap) => (
     <div key={m.cle} data-lieu-choisi={m.cle === choisi?.cle || undefined} className="shrink-0 snap-center">
       <CarteMatch
+        moi={player.name}
         or={estOr(m)}
         m={m}
         choisi={m.cle === choisi?.cle}
@@ -1636,7 +1706,7 @@ export default function MapPage() {
   const enDirect = direct.feuilles.size > 0;
   // La journée en étapes : un dimanche de la ligue seulement.
   const etapesDuChoisi = useMemo<Etape[]>(() => {
-    if (!choisi || choisi.ligue !== "sfl") return [];
+    if (!choisi || choisi.ligue !== "sfl" || choisi.concept) return [];
     const joue = !!choisi.joue;
     const convocation = joue || !!choisi.convoquee || choisi.cle === "convocation" || choisi.presents.length > 0;
     // La fin du vote et la révélation, à leur heure réelle (revelation.ts) : 18 h et 19 h, minuit jusqu'à la J4.
@@ -1674,13 +1744,13 @@ export default function MapPage() {
   }, [choisi, aujourdhui, feuille.length, p.presents.length, enDirect, saison, instant, divisions, revelation.comptees]);
   // Le tableau de bord du match (31/10) : le grand chiffre, puis la journée en étapes.
   // Avec une feuille, il passe entre les terrains et Le Flair (Sabri, 31/10 : « met-la avant le Flair »).
-  const tableauDeBord = choisi && (!choisi.joue || etapesDuChoisi.length > 0) ? (
+  const tableauDeBord = choisi && (!choisi.joue || etapesDuChoisi.length > 0) && !(choisi.concept && !choisi.presents.length) ? (
     <>
       {!choisi.joue && !enDirect && (
         <Rebours
           debut={debutDuChoisi}
-          joueurs={choisi.presents.length || (choisi.ligue === "sfl" ? habitues.length : 0)}
-          libelleJoueurs={choisi.presents.length || choisi.ligue !== "sfl" ? "joueurs" : "habitués"}
+          joueurs={choisi.presents.length || (choisi.ligue === "sfl" && !choisi.concept ? habitues.length : 0)}
+          libelleJoueurs={choisi.presents.length || choisi.ligue !== "sfl" || choisi.concept ? "joueurs" : "habitués"}
         />
       )}
       {etapesDuChoisi.length > 0 && <FriseDimanche etapes={etapesDuChoisi} />}
@@ -1697,17 +1767,21 @@ export default function MapPage() {
   );
 
   const communeDuMatch = (surCarte ? proposition?.terrain?.commune : null) || choisi?.terrain?.commune || terrains.find((t) => t.commune)?.commune || "SFL";
-  const n = affiches.filter((m) => !m.joue).length;
+  const n = affiches.filter((m) => !m.joue && !m.concept).length;
+  // Que des concepts à venir : le prochain, par son nom.
+  const conceptSeul = n ? undefined : affiches.find((m) => m.concept)?.concept;
   const signes = missions ? contratsSignes(missions).length : 0;
   const compteMatchs = enContrats
     ? `${signes} CONTRAT${signes > 1 ? "S" : ""} EN JEU`
     : n
       ? `${n} MATCH${n > 1 ? "S" : ""} OUVERT${n > 1 ? "S" : ""}`
-      : affiches.some((m) => m.etat.genre === "a-rattraper")
-        ? `${SIGNE_SUSPENS} À RATTRAPER`
-        : affiches.length
-          ? "MATCH JOUÉ"
-          : "AUCUN MATCH";
+      : conceptSeul
+        ? titreDuConcept(conceptSeul).toUpperCase()
+        : affiches.some((m) => m.etat.genre === "a-rattraper")
+          ? `${SIGNE_SUSPENS} À RATTRAPER`
+          : affiches.length
+            ? "MATCH JOUÉ"
+            : "AUCUN MATCH";
   // Le titre suit le zoom (31/10) : de près la commune, plus loin la zone
   // où l'on est, de très loin Bola tout entier ; il ne ment plus quand on
   // voit la mer du Nord.
@@ -1775,7 +1849,7 @@ export default function MapPage() {
             onJoueur={toucherJoueur}
             viser={viser}
             cadrerSur={cadrage}
-            ouvrirSur={ouvrirSurFinale}
+            ouvrirSur={ouvrirSurFinale ?? ouvrirSurLaLigue}
             matchsEnRetrait={enContrats}
             possibles={enContrats ? SANS_POSSIBLES : calques.terrains ? possiblesZones : surCarte ? seulPropose : SANS_POSSIBLES}
             possibleChoisi={enContrats ? null : (leve ?? (surCarte ? (ouPropose?.id ?? null) : null))}
@@ -2028,6 +2102,7 @@ export default function MapPage() {
             {affiches.map((m, i) => (
               <div key={m.cle} data-cle={m.cle} className="map-monte shrink-0 snap-center" style={{ ["--i" as string]: i + 1 }}>
                 <CarteMatch
+                  moi={player.name}
                   or={estOr(m)}
                   m={m}
                   choisi={m.cle === choisi?.cle}
@@ -2085,34 +2160,31 @@ export default function MapPage() {
             </div>
           ) : choisi && (
             <div data-traverse className="flex max-w-full flex-wrap items-center justify-center gap-2 px-4">
-              {choisi.terrain ? (
+              {/* Le match du dimanche s'accepte d'ici (31/10) : « Je viens »,
+                  puis « Tu viens » une fois dit. Le nom du terrain est déjà
+                  sur son stade et sur la carte. Un concept, même sans lieu. */}
+              {(choisi.terrain || conceptIci) && (
                 <>
-                  {/* Le match du dimanche s'accepte d'ici (31/10) : « Je viens »,
-                      puis « Tu viens » une fois dit. Le nom du terrain est déjà
-                      sur son stade et sur la carte. */}
                   {demandeIci && (
                     <JeVeuxJouer offre="dedans" className="bouton-encre flex h-[30px] shrink-0 items-center gap-[5px] px-3.5 text-[12.5px] font-semibold" />
                   )}
                   {repondreIci && choisi.cle !== bandeau?.m.cle &&
-                    (p.mine === "present" ? (
+                    (maReponse === "present" ? (
                       <span className="flex h-[30px] items-center gap-[5px] rounded-full px-3 text-[12.5px] font-semibold" style={{ background: ENCRE, color: BLANC }}>
                         <Check className="size-3" strokeWidth={3} /> Tu viens
                       </span>
                     ) : (
                       <button
                         type="button"
-                        onClick={() => {
-                          navigator.vibrate?.(10);
-                          geste("je-viens");
-                          // Après le prix premiers joueurs, « Je viens » demande l'adhésion, ici comme dans la convocation (sfl-payant.ts).
-                          if (adhesionRequise) return void window.location.assign("/profil/bola-plus");
-                          void p.answer("present");
-                        }}
+                        onClick={() => jeViensIci("carte")}
                         className="bouton-encre flex h-[30px] shrink-0 items-center gap-[5px] px-3.5 text-[12.5px] font-semibold"
                       >
                         Je viens
                       </button>
                     ))}
+                </>
+              )}
+              {choisi.terrain ? (
                   <a
                     href={urlItineraire(choisi.terrain, ios)}
                     target="_blank"
@@ -2122,7 +2194,6 @@ export default function MapPage() {
                   >
                     <Navigation className="size-[11px]" strokeWidth={2.6} /> Y aller{trajetIci ? ` · ${dureeLisible(trajetIci.minutes)}` : ""}
                   </a>
-                </>
               ) : choisi.partie ? (
                 <button
                   type="button"
@@ -2137,7 +2208,7 @@ export default function MapPage() {
                   onClick={() => ouvrirFiche(true)}
                   className="bouton-principal bouton--braise flex h-[30px] items-center gap-[7px] px-3.5 text-[13px] font-semibold"
                 >
-                  <MapPin className="size-3.5" strokeWidth={2.4} /> Donner l&apos;adresse du match
+                  <MapPin className="size-3.5" strokeWidth={2.4} /> Donner l&apos;adresse{conceptIci ? "" : " du match"}
                 </button>
               ) : (
                 <span className="flex h-[30px] items-center rounded-full px-3.5 text-[13px] font-semibold shadow-[0_3px_6px_rgba(0,0,0,0.14)]" style={{ background: BLANC, color: ENCRE }}>
@@ -2161,6 +2232,15 @@ export default function MapPage() {
             {/* L'admin écrit depuis le document entier, brouillons compris
                 (saisie/brouillon.ts) : jamais depuis la saison des joueurs. */}
             <OuSeJouent saison={saisieStore.load()} matchs={ligue} terrains={terrains} matchsDe={matchsDe} onSauver={sauver} />
+            {/* Ouverts depuis un concept, ses réglages passent devant. */}
+            <div className={conceptIci ? "-order-1" : undefined}>
+              <ReglagesConcepts
+                concepts={concepts}
+                terrains={terrains}
+                aujourdhui={aujourdhui}
+                chercher={(bouton, onPlacer) => <ChercheAdresse bouton={bouton} onPlacer={(nom, adresse, l) => onPlacer({ lieu: nom, adresse, lat: l.lat, lng: l.lng })} />}
+              />
+            </div>
             <Terrains saison={saisieStore.load()} terrains={terrains} onSauver={sauver} />
           </div>
         </SheetContent>
@@ -2172,7 +2252,7 @@ export default function MapPage() {
           lieu en lettrage, ses matchs en carrousel (les précédents à gauche,
           le prochain à droite), puis tout ce qu'il y a à savoir du match
           choisi ; le geste du moment est en bas, sous le pouce. ─── */}
-      <Sheet open={fiche && !ficheAdmin} onOpenChange={setFiche} titre={choisi?.terrain?.nom ?? "le match"}>
+      <Sheet open={fiche && !ficheAdmin} onOpenChange={setFiche} titre={choisi?.terrain?.nom ?? (conceptIci ? titreDuConcept(conceptIci) : "le match")}>
         <SheetContent
           side="bottom"
           showCloseButton={false}
@@ -2180,13 +2260,13 @@ export default function MapPage() {
           className="page-lieu top-0 duration-[380ms] ease-[cubic-bezier(0.2,0.85,0.25,1)] h-[100dvh] origin-[var(--lieu-x,50%)_var(--lieu-y,50%)] max-h-none gap-0 overflow-y-auto rounded-none border-0 bg-background data-starting-style:scale-[0.55] data-ending-style:scale-[0.55] data-[side=bottom]:data-starting-style:translate-y-0 data-[side=bottom]:data-ending-style:translate-y-0"
         >
           <SheetHeader className="sr-only">
-            <SheetTitle>{choisi?.terrain?.nom ?? choisi?.partie?.lieu ?? "Le match"}</SheetTitle>
+            <SheetTitle>{choisi?.terrain?.nom ?? choisi?.partie?.lieu ?? (conceptIci ? titreDuConcept(conceptIci) : "Le match")}</SheetTitle>
           </SheetHeader>
           {choisi && (
             <div className="relative flex shrink-0 flex-col items-center px-4 pt-[calc(env(safe-area-inset-top,0px)+10px)]">
               <BoutonRetour onRetour={() => setFiche(false)} titre="la Map" className="absolute left-4 top-[calc(env(safe-area-inset-top,0px)+10px)]" />
               {(() => {
-                const nom = choisi.terrain?.nom ?? choisi.partie?.lieu ?? choisi.team?.defi.lieu ?? (choisi.j != null ? `Journée ${choisi.j}` : "Le match");
+                const nom = choisi.terrain?.nom ?? choisi.partie?.lieu ?? choisi.team?.defi.lieu ?? (conceptIci ? titreDuConcept(conceptIci) : choisi.j != null ? `Journée ${choisi.j}` : "Le match");
                 return (
                   <span
                     className="lettrage mt-12 max-w-full -rotate-[3deg] text-center"
@@ -2199,7 +2279,7 @@ export default function MapPage() {
               <p className="mono-label mt-2 flex items-center gap-2 text-muted-foreground">
                 <SigleLigue ligue={choisi.ligue} hauteur={10} className="text-foreground" />
                 <span>
-                  {enGrand.length > 1 && auLieu.length === 1 ? `${enGrand.length} matchs` : auLieu.length > 1 ? `${auLieu.length} matchs ici` : choisi.partie ? `Ouvert par ${choisi.partie.organisateur}` : choisi.team ? "Match d'équipe" : "1 match ici"}
+                  {enGrand.length > 1 && auLieu.length === 1 ? `${enGrand.length} matchs` : auLieu.length > 1 ? `${auLieu.length} matchs ici` : conceptIci ? (choisi.terrain ? titreDuConcept(conceptIci) : "") : choisi.partie ? `Ouvert par ${choisi.partie.organisateur}` : choisi.team ? "Match d'équipe" : "1 match ici"}
                   {choisi.terrain?.commune ? ` · ${choisi.terrain.commune}` : ""}
                 </span>
               </p>
@@ -2215,6 +2295,7 @@ export default function MapPage() {
           {choisi && auLieu.length > 1 && (!enGrand.length || choisi.joue) && (
             <div className="mt-5 flex shrink-0 snap-x snap-mandatory items-center gap-1 overflow-x-auto px-[calc(50%-150px)] py-3 [scrollbar-width:none]">{auLieu.map(carteDuLieu)}</div>
           )}
+          {conceptIci && choisi && auLieu.length === 1 && <div className="mt-5 flex shrink-0 justify-center py-3">{carteDuLieu(choisi)}</div>}
           {/* La carte dit déjà le jour et l'heure ; dessous, seulement la division du dimanche. */}
           {choisi && surtitreDeLigue(jDuChoisi) && <p className="mono-label mt-2 shrink-0 text-center text-foreground">{surtitreDeLigue(jDuChoisi)}</p>}
           <div className="mt-5 flex shrink-0 flex-col gap-5 px-4 pb-32">
@@ -2243,7 +2324,7 @@ export default function MapPage() {
                   />
                 )}
                 {/* Avec une feuille, le tableau de bord passe entre les terrains et Le Flair (Sabri, 31/10). */}
-                {choisi && feuille.length === 0 && tableauDeBord}
+                {choisi && feuille.length === 0 && !conceptIci && tableauDeBord}
                 {/* Les joueurs d'abord, la feuille de match tout de suite dessous
                     (Sabri, 24/10 : plus de vue satellite en tête de la fiche) ;
                     le chemin pour y aller vient après. Une journée : ses
@@ -2259,17 +2340,30 @@ export default function MapPage() {
                   />
                 ) : choisi?.team ? (
                   <FicheTeam t={choisi.team} />
+                ) : conceptIci ? (
+                  <FicheConcept
+                    key={conceptIci.id}
+                    c={conceptIci}
+                    mine={maReponse}
+                    horsSfl={sansSfl || supporter}
+                    onRepondre={(rep) => {
+                      if (rep === "present") geste("je-viens", { depuis: "fiche", concept: conceptIci.nom });
+                      return repondreConcept(conceptIci.id, player.name, rep);
+                    }}
+                  />
                 ) : choisi?.j != null && !choisi.convoquee ? (
                   <Presents m={choisi} habitues={habitues} />
                 ) : (
                   <PresencePanel />
                 )}
+                {/* Un concept : la réponse d'abord, le compte à rebours ensuite. */}
+                {conceptIci && tableauDeBord}
                 {choisi && feuille.length > 0 && <DuelsDuJour j={choisi.j} matchs={choisi.matchsIci} />}
                 {/* La météo au coup d'envoi (Sabri, 24/10 : « à telle heure, ce
                     que ça prévoit »), en une ligne depuis le 31/10 : les gens
                     d'abord, le ciel ensuite, juste avant la route. */}
-                {choisi?.ligue === "sfl" && <SerieDimanches jours={maSerie} />}
-                {choisi && !choisi.joue && choisi.terrain && (
+                {choisi?.ligue === "sfl" && !conceptIci && <SerieDimanches jours={maSerie} />}
+                {choisi && !choisi.joue && choisi.terrain && choisi.heure && (
                   <MeteoMatch
                     key={choisi.cle}
                     lat={choisi.terrain.lat}
@@ -2316,16 +2410,10 @@ export default function MapPage() {
                 >
                   Le récap
                 </Link>
-              ) : repondreIci && p.mine !== "present" ? (
+              ) : repondreIci && maReponse !== "present" ? (
                 <button
                   type="button"
-                  onClick={() => {
-                    navigator.vibrate?.(10);
-                    geste("je-viens", { depuis: "lieu" });
-                    // Après le prix premiers joueurs, « Je viens » demande l'adhésion, ici comme dans la convocation (sfl-payant.ts).
-                    if (adhesionRequise) return void window.location.assign("/profil/bola-plus");
-                    void p.answer("present");
-                  }}
+                  onClick={() => jeViensIci("lieu")}
                   className="bouton-encre pointer-events-auto flex h-12 items-center gap-2 px-6 text-[15px] font-semibold"
                 >
                   Je viens
@@ -2596,6 +2684,7 @@ function auDoigt(e: React.MouseEvent): boolean {
 
 function CarteMatch({
   m,
+  moi,
   choisi,
   une,
   dans,
@@ -2609,6 +2698,8 @@ function CarteMatch({
   onToucher,
 }: {
   m: MatchMap;
+  /** Mon nom de saison : ma place sur la carte d'un concept. */
+  moi: string;
   /** La finale : la carte en or (fiche-or.css). */
   or?: boolean;
   /** Le bandeau de mon match dit déjà « Tu y es » : la carte ne le répète pas. */
@@ -2645,6 +2736,13 @@ function CarteMatch({
   const venus = Math.min(m.presents.length, places);
   // Les places vides prennent la couleur de ce qu'il manque : rouge, ou la braise.
   const manque = m.remplissage ? COULEUR_REMPLISSAGE[m.remplissage] : BRAISE;
+  if (m.concept)
+    return (
+      <div className={cn("carte-match relative", choisi && "carte-match--choisie")}>
+        <CarteConcept c={m.concept} moi={moi} reste={loin ?? reste} grand={grand} choisi={choisi} onToucher={onToucher} />
+        <CartesSous noms={m.presents} />
+      </div>
+    );
   if (duel)
     return (
       <div className={cn("carte-match relative", choisi && "carte-match--choisie", duel.joue && "carte-match--joue", or && "carte-match--or")}>

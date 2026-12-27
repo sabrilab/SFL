@@ -1,0 +1,39 @@
+/* Les cartes des concepts (carte-concept.tsx), en cqw de la pièce : le cadre
+   .am et les bustes viennent de matchs/affiches.css. */
+.cc {
+  --jaune: #ffe13a;
+  aspect-ratio: 196 / 172;
+  background: var(--jaune);
+}
+/* La coupe : 35 % de la largeur sur la hauteur, l'angle du logo (21,8°). */
+.cc__cote { position: absolute; inset: 0; }
+.cc__cote[data-cote="gauche"] { background: var(--jaune); color: var(--encre); clip-path: polygon(0 0, 70.2% 0, 35.2% 100%, 0 100%); }
+.cc__cote[data-cote="droite"] { background: var(--encre); color: var(--jaune); clip-path: polygon(70% 0, 100% 0, 100% 100%, 35% 100%); }
+.cc__un { position: absolute; top: 0.5cqw; font-family: var(--font-anton); font-size: 108cqw; line-height: 1.02; }
+.cc__cote[data-cote="gauche"] .cc__un { left: 2.5cqw; }
+.cc__cote[data-cote="droite"] .cc__un { right: 3cqw; }
+.cc__cote[data-cote="gauche"] .am-buste { animation: am-gauche 0.5s cubic-bezier(0.2, 0.85, 0.25, 1) both; }
+.cc__cote[data-cote="droite"] .am-buste { animation: am-droite 0.5s cubic-bezier(0.2, 0.85, 0.25, 1) both; }
+/* Sans dessin à lui : le nom, calé en bas. */
+.cc__mots { position: absolute; left: 6cqw; bottom: 6cqw; font-family: var(--font-archivo); font-weight: 900; font-stretch: 125%; line-height: 0.9; letter-spacing: -0.045em; text-transform: uppercase; white-space: pre-wrap; max-width: 88cqw; }
+/* La finale, la nuit : un filet jaune garde la coupe. */
+.cc[data-nuit] { background: var(--jaune); color: var(--jaune); }
+.cc[data-nuit]:has(.cc__mots) { background: var(--encre); }
+.cc[data-nuit] .cc__cote { background: var(--encre); color: var(--jaune); }
+.cc[data-nuit] .cc__cote[data-cote="gauche"] { clip-path: polygon(0 0, 69.6% 0, 34.6% 100%, 0 100%); }
+.cc[data-nuit] .cc__cote[data-cote="droite"] { clip-path: polygon(70.6% 0, 100% 0, 100% 100%, 35.6% 100%); }
+
+/* Le sticker d'un concept sur le plan (map/stade.ts, dessin) : la même coupe à la place du stade. */
+.stk__concept { display: flex; align-items: center; justify-content: space-between; width: 100%; height: 100%; padding: 0 7px; background: linear-gradient(111.8deg, #ffe13a 50%, #0b0b0c 50.5%); color: #ffe13a; }
+.stk__concept b { font: 400 50px/1 var(--font-anton); }
+.stk__concept b:first-child { color: #0b0b0c; }
+.stk__concept svg { width: 34px; height: 34px; margin: auto; }
+.stk__concept:has(svg) { background: #ffe13a; color: #0b0b0c; }
+.stk__concept[data-nuit], .stk__concept[data-nuit]:has(svg) { background: linear-gradient(111.8deg, #0b0b0c 49%, #ffe13a 49% 51%, #0b0b0c 51%); color: #ffe13a; }
+.stk__concept[data-nuit]:has(svg) { background: #0b0b0c; }
+.stk__concept[data-nuit] b:first-child { color: #ffe13a; }
+.stk--concept .stk__cal-jour { background: #0b0b0c; color: #ffe13a; }
+
+@media (prefers-reduced-motion: reduce) {
+  .cc .am-buste { animation: none !important; }
+}
