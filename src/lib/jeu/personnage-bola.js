@@ -344,7 +344,7 @@ function plans(p, barbe = 0) {
     p[0] += s * (0.0004 * boule * Math.min(1, X / 0.006) + 0.0014 * aile); p[2] -= 0.0014 * boule; p[1] += 0.0010 * boule;
     // (jury 89, les trois juges : « un bout carré ») vu de face, le dessous du nez dessine un arc : le milieu descend, les ailes remontent
     const o = f * lisse(Y, 0.0400, 0.0460) * (1 - lisse(Y, 0.0540, 0.0680)); p[1] += o * (0.0026 * lisse(X, 0.006, 0.0165)); }
-  p[1] += (0.0029 + 0.0004 * Math.exp(-(((X - 0.0260) / 0.0070) ** 2))) * Math.exp(-(((X - 0.0325) / 0.0165) ** 4)) * lisse(Y, 0.0990, 0.1040) * (1 - lisse(Y, 0.1060, 0.1160)) * lisse(Z, 0.050, 0.066); // la paupière du haut découvre l'iris
+  p[1] += (0.0038 + 0.0004 * Math.exp(-(((X - 0.0260) / 0.0070) ** 2))) * Math.exp(-(((X - 0.0325) / 0.0165) ** 4)) * lisse(Y, 0.0990, 0.1040) * (1 - lisse(Y, 0.1060, 0.1160)) * lisse(Z, 0.050, 0.066); // la paupière du haut découvre l'iris
   p[1] += 0.0026 * Math.exp(-(((X - 0.0285) / 0.0085) ** 2)) * c(0.0238, 0.0085) * lisse(Z, 0.050, 0.070); // le coin des lèvres remonte à peine : un air sûr de lui, pas inquiet
   { // (26/12, jury 72, les trois juges : « une bouche posée », « une bande de dents ») la lèvre du haut, pleine et bombée comme sur ses images : elle se perdait en un trait
     const o = Math.exp(-((X / 0.0235) ** 4)) * lisse(Z, 0.066, 0.084) * lisse(Y, 0.0245, 0.0300) * (1 - lisse(Y, 0.0325, 0.0440)); p[1] += 0.0030 * o; p[2] += 0.0016 * Math.exp(-((X / 0.0225) ** 4)) * lisse(Z, 0.066, 0.084) * lisse(Y, 0.0225, 0.0250) * (1 - lisse(Y, 0.0275, 0.0370)); }
@@ -788,6 +788,8 @@ function pommettes(g, plein = 0) {
     const os = 0.0044 * arete(d, 0.0170, 0.0130) * plat * (1 - lisse(y, 0.066, 0.088)), creux = 0.0009 * (1 - 0.55 * rond) * arete(d + 0.0290, 0.0190, 0.0200) * lisse(x, 0.034, 0.050) * lisse(z, -0.005, 0.030) * (1 - 0.6 * lisse(z, 0.066, 0.086));
     const bord = -0.0010 - 0.34 * (0.0560 - x), mach = 0.0030 * (1 - 0.4 * rond) * arete(y - bord, 0.0110, 0.0080) * lisse(x, 0.026, 0.046) * lisse(z, -0.020, 0.010);
     v[0] += s * (0.62 * os - 0.8 * creux + 0.75 * mach) * av * ECHELLE; v[2] += (0.70 * os - 0.45 * creux + 0.35 * mach) * av * ECHELLE;
+    // (27/12, les juges : « la mâchoire se dissout dans le cou ») le dessous rentre d'un coup sous l'arête, de l'angle au menton
+    const sous = 0.0036 * (1 - 0.6 * rond) * lisse(bord - y, 0.0040, 0.0130) * (1 - lisse(bord - y, 0.0200, 0.0400)) * lisse(x, 0.022, 0.040) * lisse(z, -0.022, 0.004); v[0] -= s * sous * ECHELLE; v[2] -= 0.35 * sous * ECHELLE;
   });
 }
 /**
