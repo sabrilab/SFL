@@ -790,6 +790,37 @@ function pommettes(g, plein = 0) {
     v[0] += s * (0.62 * os - 0.8 * creux + 0.75 * mach) * av * ECHELLE; v[2] += (0.70 * os - 0.45 * creux + 0.35 * mach) * av * ECHELLE;
   });
 }
+/**
+ * (27/12, coupe mesurée à hauteur de joue) Entre la bouche et l'oreille, la peau ne reculait que de 4 mm : une plaque, puis un coin, « une boîte ».
+ * À chaque hauteur, le contour vu de dessus est ramené vers une courbe qui tourne d'un trait, du coin des lèvres à l'oreille. Ni le nez, ni la bouche, ni l'œil.
+ */
+const TOURNE = 0.75;
+function tourner(g, barbe = 0) {
+  const P = g.attributes.position, y0 = -0.040, dy = 0.006, H = 22, T = 18, da = Math.PI / 2 / T, axe = 0.012, R = Array.from({ length: H }, () => new Float32Array(T)), lit = (i) => [Math.abs(P.getX(i)) / ECHELLE, (P.getY(i) - HAUT) / ECHELLE, (P.getZ(i) - AVANT) / ECHELLE - axe];
+  for (let i = 0; i < P.count; i++) { const [x, y, z] = lit(i), h = Math.round((y - y0) / dy), a = Math.floor(Math.atan2(x, z) / da); if (h < 0 || h >= H || a < 0 || a >= T) continue; R[h][a] = Math.max(R[h][a], Math.hypot(x, z)); } // (la peau seule : le dedans de la bouche est plus près de l'axe)
+  let C = R.map((r) => { // r = a + b t² + c t⁴, moindres carrés, du coin des lèvres à l'oreille
+    const M = [[1e-6, 0, 0, 0], [0, 1e-4, 0, 0], [0, 0, 2e-3, 0]]; r.forEach((v, k) => { const t = (k + 0.5) * da; if (!v || t < 0.24 || t > 1.50) return; const b = [1, t * t, t ** 4]; for (let i = 0; i < 3; i++) { for (let j = 0; j < 3; j++) M[i][j] += b[i] * b[j]; M[i][3] += b[i] * v; } });
+    for (let i = 0; i < 3; i++) for (let k = 0; k < 3; k++) if (k !== i) { const q = M[k][i] / M[i][i]; for (let l = i; l < 4; l++) M[k][l] -= q * M[i][l]; } return M.map((l, i) => l[3] / l[i]); });
+  for (let n = 0; n < 2; n++) C = C.map((c, i) => c.map((v, k) => (C[Math.max(0, i - 1)][k] + 2 * v + C[Math.min(H - 1, i + 1)][k]) / 4));
+  return deformer(g, (v) => {
+    const x = v[0] / ECHELLE, X = Math.abs(x), y = (v[1] - HAUT) / ECHELLE, z = (v[2] - AVANT) / ECHELLE - axe, t = Math.atan2(X, z), b = (y - y0) / dy; if (b <= 0 || b >= H - 1 || t < 0.1 || t > 1.57) return;
+    const k = b | 0, r = Math.hypot(X, z), c = (j) => C[k][j] + (C[k + 1][j] - C[k][j]) * (b - k), but = c(0) + c(1) * t * t + c(2) * t ** 4;
+    const w = TOURNE * (1 - 0.6 * barbe) * lisse(X, 0.024, 0.036) * lisse(y, -0.026, 0.000) * (1 - lisse(y, 0.066, 0.084)) * (1 - lisse(t, 1.25, 1.5)); if (!w) return;
+    const d = Math.max(-0.0090, Math.min(0.0050, but - r)) * w; v[0] += ((d * x) / r) * ECHELLE; v[2] += ((d * z) / r) * ECHELLE;
+  });
+}
+/** (27/12, vu de profil) Tout est posé. Le menton roule : son bord du bas et ses deux coins reculent, il était coupé au carré. Puis la joue et le dessous de l'œil se fondent : une fine cicatrice y descendait vers la bouche. */
+function finir(g, barbe = 0) {
+  const lit = (x, y, z) => [Math.abs(x) / ECHELLE, (y - HAUT) / ECHELLE, (z - AVANT) / ECHELLE];
+  const f = deformer(g, (v) => {
+    const [X, y, z] = lit(...v); if (y > 0.012 || y < -0.062 || z < 0.030) return; const av = lisse(z, 0.034, 0.075) * (1 - 0.7 * barbe) * lisse(y, -0.062, -0.046);
+    const bas = Math.max(0, Math.min(1, (-0.008 - y) / 0.026)), coin = lisse(X, 0.006, 0.032) * lisse(0.010 - y, 0, 0.020);
+    v[2] -= (0.0160 * bas * bas + 0.0085 * coin) * av * ECHELLE; v[1] += 0.0022 * coin * bas * av * ECHELLE;
+  });
+  return polir(f, (x, y, z) => { const [X, Y, Z] = lit(x, y, z);
+    const joue = lisse(X, 0.0210, 0.0290) * lisse(Y, 0.034, 0.046) * (1 - lisse(Y, 0.0760, 0.0840)), menton = (1 - barbe) * lisse(0.004 - Y, 0, 0.010) * lisse(Y, -0.046, -0.034);
+    return 0.95 * lisse(Z, 0.012, 0.034) * Math.max(joue, menton); }, 14, 40);
+}
 export function teteBola(base, A) {
   return memoire('t' + JSON.stringify([A.forme, A.joues, A.machoire, A.menton, A.nez, A.sourcils, A.levres, A.bouche, A.regard, A.oreilles, A.cheveux, A.barbe, A.lunettes, A.photo?.forme, A.portrait, A.photo?.haut, A.photo?.longue, A.photo?.volume, A.photo?.sourcils]), 60, () => {
     const pose = traits(A), tendue = joueTendue(base.tete, pose), os = A.photo ? ossature(A.photo.forme) : null, ouvre = os && ouvrirMachoire(base.tete, (p) => { pose(p); tendue(p); }, os.mach), finit = os && ossatureMenton(os), carree = os ? (p) => { ouvre(p); finit(p); } : () => {}, t = (p) => { pose(p); tendue(p); carree(p); angler(p); if (A.photo) { ecarter(p); arrondir(p); } }, dans = (f) => (p) => { p[0] /= ECHELLE; p[1] = (p[1] - HAUT) / ECHELLE; p[2] = (p[2] - AVANT) / ECHELLE; f(p); p[0] *= ECHELLE; p[1] = p[1] * ECHELLE + HAUT; p[2] = p[2] * ECHELLE + AVANT; };
@@ -809,7 +840,7 @@ export function teteBola(base, A) {
       const ligne = u < 0.64 ? 0.1139 + 0.0038 * (1 + 0.45 * cintre) * lisse(u, -0.10, 0.70) : 0.1175 + 0.0020 * cintre - 0.0062 * (1 + 0.45 * cintre) * ((u - 0.64) / 0.36) ** 1.35, ep = 0.0119 * gros * (lu ? long(fourni, u) : 1) * lisse(u, -0.30, 0.03) * (1 - 0.66 * lisse(u, 0.48, 1.0)); { const X = Math.abs(p[0]); if (X > 0.052) p[0] = Math.sign(p[0]) * (0.052 + 0.55 * (X - 0.052)); } /* (une queue courte et franche, comme sur ses images, plus d'aiguille) */ p[1] = ligne + v * ep + (lu ? long(arc, u) : 0); p[2] += 0.0002 + 0.0014 * (1 - 4 * v * v) * lisse(u, 0, 0.12) * lisse(1 - u, 0, 0.25); t(p); p[1] -= pente[p[0] < 0 ? 0 : 1] * (Math.min(Math.abs(p[0]), 0.050) - 0.034) + descend - leve[p[0] < 0 ? 0 : 1] * (1 - lisse(Math.abs(p[0]), 0.016, 0.032)); }); // (26/12, jury 108 : « tout le monde fronce ») la tête du sourcil remonte
     // (24/12) les dents et la langue sont dans la pièce des yeux : elles suivent la bouche de ce joueur, pas son œil (elles perçaient la joue d'un visage étroit)
     const globeNu = traits(A, true), globe = A.photo ? (p) => { globeNu(p); ecarter(p); arrondir(p); } : globeNu, dent = (p) => { const X = Math.min(Math.abs(p[0]), 0.0245), l = (X / 0.0252) ** 2, q = [Math.sign(p[0]) * X, 0.0235 + 0.0023 * l, 0.1076 - 0.0098 * l], [x, y, z] = q; t(q); p[0] = 1.10 * p[0] + q[0] - x; p[1] += q[1] - y; p[2] += q[2] - z + recul; };
-    let recul = 0; const tete = pommettes(contour(levresNettes(charpente(visagePoli(boucheSculptee(nezSculpte(plansJoue(ourletHaut((A.barbe === 'pleine' || A.barbe === 'courte' ? (g) => g : mentonLisse)(nezLisse(levreLisse(joueLisse(poser(nuqueLisse(base.tete), ourler(t)))))), A.barbe === 'pleine' || A.barbe === 'courte' ? 1 : 0), A.barbe === 'pleine' || A.barbe === 'courte' ? 1 : 0, A.photo ? lisse(humeur(A.photo.forme).sourire, -0.1, 0.6) : 0)), A.barbe === 'pleine' || A.barbe === 'courte' ? 1 : 0, (z) => { recul = z; })), A.barbe === 'pleine' || A.barbe === 'courte' ? 1 : A.barbe && A.barbe !== 'aucune' && A.barbe !== 'sans' ? 0.7 : 0)), A.barbe === 'pleine' || A.barbe === 'courte' ? 1 : 0, os?.mach ?? 0), A.joues ?? 0);
+    let recul = 0; const tete = finir(pommettes(tourner(contour(levresNettes(charpente(visagePoli(boucheSculptee(nezSculpte(plansJoue(ourletHaut((A.barbe === 'pleine' || A.barbe === 'courte' ? (g) => g : mentonLisse)(nezLisse(levreLisse(joueLisse(poser(nuqueLisse(base.tete), ourler(t)))))), A.barbe === 'pleine' || A.barbe === 'courte' ? 1 : 0), A.barbe === 'pleine' || A.barbe === 'courte' ? 1 : 0, A.photo ? lisse(humeur(A.photo.forme).sourire, -0.1, 0.6) : 0)), A.barbe === 'pleine' || A.barbe === 'courte' ? 1 : 0, (z) => { recul = z; })), A.barbe === 'pleine' || A.barbe === 'courte' ? 1 : A.barbe && A.barbe !== 'aucune' && A.barbe !== 'sans' ? 0.7 : 0)), A.barbe === 'pleine' || A.barbe === 'courte' ? 1 : 0, os?.mach ?? 0), A.barbe === 'pleine' || A.barbe === 'courte' ? 1 : 0), A.joues ?? 0), A.barbe === 'pleine' || A.barbe === 'courte' ? 1 : 0);
     const yeux = poser(base.yeux, (p) => (p[1] < 0.060 ? dent : globe)(p)), oeil = [OEIL[0] * ECHELLE, OEIL[1] * ECHELLE + HAUT, OEIL[2] * ECHELLE + AVANT]; dans(globe)(oeil); yeux.userData = { oeil }; // (le centre du sien, autour duquel il tourne ; un objet neuf : clone() partage celui de la base)
     const coupe = () => { // la coupe de la sculpture, puis la sienne
       const g = base[A.cheveux]; if (!A.photo) return poser(g, t); const air = humeur(A.photo.forme), libre = !A_SENS.has(A.cheveux);
