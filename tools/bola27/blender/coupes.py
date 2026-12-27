@@ -222,7 +222,7 @@ def boucle(t, n=5000, graine=5):
     for p in P:
         J = repere(p); e = .66 + .34 * float(lisse(J[1], .140, .172)); av = float(lisse(J[2], .020, .070)); o, g = r.uniform(0, 6.28), r.uniform(.42, .66)
         def sens(K, u, o=o, g=g): dx, dz = K[0], K[2] + .030; h = np.hypot(dx, dz) + 1e-6; q = g * math.sin(o + 10. * u); c, i = math.cos(q), math.sin(q); return ((dx * c - dz * i) / h, -.30, (dx * i + dz * c) / h)
-        L.append(coiffer(T, p, sens, r.uniform(.040, .054) * e * (1 - .22 * av), lambda u, e=e, k=r.uniform(.8, 1.25), av=av, o=o: e * (.0098 + .0080 * k * (1 + .35 * av) * math.sin(math.pi * min(1, .16 + .78 * u))), 15, rayon=epais(r, .0060, .0112) * e, bout=.18, bas=.126 + .022 * av - .020 * float(lisse(-J[2], .02, .05))))
+        L.append(coiffer(T, p, sens, r.uniform(.040, .054) * e * (1 - .22 * av), lambda u, e=e, k=r.uniform(.8, 1.25), av=av, o=o: e * (.0098 + .0080 * k * (1 + .35 * av) * math.sin(math.pi * min(1, .16 + .78 * u))), 15, rayon=epais(r, .0060, .0108) * e * (1 - .14 * av), bout=.18, bas=.126 + .022 * av - .020 * float(lisse(-J[2], .02, .05))))
     for p in [q for q in P if np.hypot(repere(q)[0], repere(q)[2] + .036) < .026 and repere(q)[1] > .15]:                                # l'épi : quelques mèches le traversent, plus de crâne lisse
         o = r.uniform(0, 6.28); sens = lambda K, u, o=o: (.75 * math.sin(o + 9 * u) - 6 * K[0], -.12, 1.)
         L.append(coiffer(T, p, sens, r.uniform(.040, .050), lambda u, k=r.uniform(.9, 1.2): .0150 + .0050 * k * math.sin(math.pi * min(1, .16 + .78 * u)), 15, rayon=epais(r, .0062, .0104), bout=.20, bas=.126))
@@ -235,12 +235,12 @@ def grappe(nom, t, f, graine, nb, ecart, haut, vague, long, ray, tour, bord, lis
         def sens(K, u, o=o, g=g, epi=epi):
             if epi: return (.75 * math.sin(o + 9 * u) - 6 * K[0], -.12, 1.)
             dx, dz = K[0], K[2] + .030; h = np.hypot(dx, dz) + 1e-6; q = g * math.sin(o + tour * u); c, s = math.cos(q), math.sin(q); return ((dx * c - dz * s) / h, -.45, (dx * s + dz * c) / h)
-        L.append(coiffer(T, p, sens, r.uniform(*long) * e, lambda u, h=haut(J), k=r.uniform(.7, 1.3), o=o: h + vague * k * math.sin(math.pi * min(1, .16 + .78 * u)), 14, rayon=epais(r, *ray) * e, bout=bout, bas=lisere(J)))
+        L.append(coiffer(T, p, sens, r.uniform(*long) * e, lambda u, h=haut(J), k=r.uniform(.7, 1.3), o=o: h + vague * k * math.sin(math.pi * min(1, .16 + .78 * u)), 14, rayon=epais(r, *ray) * e * (1 - .20 * float(lisse(J[2], .030, .065))), bout=bout, bas=lisere(J)))
     return lames(nom, t, L[0], L[1:], garde)
 def frise(t, n=0, graine=23):
     """De grandes boucles en volume, qui débordent des tempes et retombent sur le front."""
     f = lambda x, y, z: .0170 * (1 - .74 * lisse(np.abs(x), .034, .070) * (1 - lisse(y, .150, .185))) * lisse(y - ligne(x, z), 0, .012) * lisse(y - .026 * lisse(-z, .015, .050), .092, .132)   # (plus serré aux tempes : un casque trop large, dit le jury)
-    return grappe('frise', t, f, graine, 128, .0132, lambda J: .0016 + .0148 * float(lisse(J[1], .128, .182)), .0078, (.038, .066), (.0074, .0128), 13., lambda z: .108 + .015 * lisse(-z, .02, .06) + .034 * lisse(z, -.045, -.015), lambda J: .1235 + .0065 * float(lisse(J[2], -.062, -.030)) + .022 * float(lisse(J[2], .030, .070)), .74, .16)
+    return grappe('frise', t, f, graine, 172, .0113, lambda J: .0016 + .0148 * float(lisse(J[1], .128, .182)), .0078, (.038, .066), (.0060, .0112), 13., lambda z: .108 + .015 * lisse(-z, .02, .06) + .034 * lisse(z, -.045, -.015), lambda J: .1235 + .0065 * float(lisse(J[2], -.062, -.030)) + .022 * float(lisse(J[2], .030, .070)), .74, .16)
 def afro(t, n=0, graine=8):
     """Une boule ronde et pleine, faite de petites boucles serrées."""
     f = lambda x, y, z: .0300 * lisse(y - ligne(x, z), 0, .024) * lisse(y, .086, .146)
