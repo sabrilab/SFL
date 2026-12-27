@@ -830,15 +830,15 @@ function craneRond(g) {
   return deformer(g, (v) => { const y = (v[1] - HAUT) / ECHELLE, X = Math.abs(v[0]) / ECHELLE; if (y < 0.118) return; v[0] *= 1 + 0.068 * lisse(y, 0.118, 0.176) * lisse(X, 0.004, 0.030) * (1 - 0.5 * lisse(y, 0.186, 0.205)); });
 }
 /** (27/12, vu de profil) Tout est posé. Le menton roule : son bord du bas et ses deux coins reculent, il était coupé au carré. Puis la joue et le dessous de l'œil se fondent : une fine cicatrice y descendait vers la bouche. */
-const OREILLE = { sort: 0.55, taille: 0.10, pose: 0.0135 };
+const OREILLE = { sort: 0.22, taille: 0.0, pose: 0.0125 };
 function finir(g, barbe = 0) {
   const lit = (x, y, z) => [Math.abs(x) / ECHELLE, (y - HAUT) / ECHELLE, (z - AVANT) / ECHELLE];
   const f = deformer(g, (v) => {
     const [X, y, z] = lit(...v); if (y < -0.135) return;
     { // (27/12, silhouette mesurée sur ses images) l'oreille : du sourcil au bas du nez, et deux fois plus sortie ; la nôtre s'arrêtait à mi-hauteur du nez
       const o = lisse(X, 0.0660, 0.0735) * (1 - lisse(Math.abs(z + 0.004), 0.042, 0.062)) * lisse(y, 0.028, 0.044) * (1 - lisse(y, 0.128, 0.146)), d = y - 0.088, b = 1 - lisse(y, 0.064, 0.108);
-      if (o) { v[0] += Math.sign(v[0]) * (OREILLE.sort * (0.25 + 0.75 * b) * Math.max(0, X - 0.0705) + 0.0018 * b * lisse(X, 0.0715, 0.0770)) * o * ECHELLE; v[1] += (OREILLE.taille * d - OREILLE.pose) * o * ECHELLE;
-        const f = (v[1] - HAUT) / ECHELLE, r = 0.0505 - f; if (r > 0) { v[1] += 0.62 * r * o * ECHELLE; v[2] += 0.25 * r * o * ECHELLE; } } } // le lobe s'arrondit
+      if (o) { v[0] += Math.sign(v[0]) * (OREILLE.sort * (0.25 + 0.75 * b) * Math.max(0, X - 0.0705) + 0.0012 * b * lisse(X, 0.0715, 0.0770)) * o * ECHELLE; v[1] += (OREILLE.taille * d - OREILLE.pose) * o * ECHELLE;
+        const f = (v[1] - HAUT) / ECHELLE, r = 0.0535 - f; if (r > 0) { v[1] += 0.62 * r * o * ECHELLE; v[2] += 0.25 * r * o * ECHELLE; } } } // le lobe s'arrondit
     if (y > 0.062) return;
     { const k = lisse(0.012 - y, 0, 0.030) * lisse(y, -0.108, -0.056); if (k) v[0] *= 1 + 0.075 * k; } // (27/12, silhouette mesurée sur ses images) sous la mâchoire, le cou fait 0,80 fois l'écart des tempes ; le nôtre 0,70
     if (y < -0.062 || z < -0.020) return; const av = lisse(z, 0.034, 0.075) * (1 - 0.7 * barbe) * lisse(y, -0.062, -0.046);
@@ -847,7 +847,8 @@ function finir(g, barbe = 0) {
     v[2] -= (0.0100 * bas * bas + 0.0020 * coin) * av * ECHELLE; v[1] += 0.0022 * coin * bas * av * ECHELLE;
   });
   const attache = polir(f, (x, y, z) => { const [X, Y, Z] = lit(x, y, z); return 0.9 * lisse(X, 0.050, 0.060) * (1 - lisse(X, 0.0735, 0.0765)) * lisse(Y, 0.018, 0.030) * (1 - lisse(Y, 0.066, 0.080)) * lisse(Z, -0.012, 0.004) * (1 - lisse(Z, 0.036, 0.050)); }, 24, 30); // (devant le lobe, un pli courait vers la joue)
-  return polir(attache, (x, y, z) => { const [X, Y, Z] = lit(x, y, z);
+  const rond = polir(attache, (x, y, z) => { const [X, Y, Z] = lit(x, y, z); return 0.8 * lisse(X, 0.0690, 0.0730) * (1 - lisse(Y, 0.056, 0.066)) * lisse(Y, 0.030, 0.040) * (1 - lisse(Math.abs(Z + 0.004), 0.036, 0.046)); }, 7, 10); // (le lobe, anguleux)
+  return polir(rond, (x, y, z) => { const [X, Y, Z] = lit(x, y, z);
     return 0.95 * lisse(Z, 0.030, 0.050) * lisse(X, 0.0230, 0.0290) * (1 - lisse(X, 0.0400, 0.0480)) * lisse(Y, 0.034, 0.046) * (1 - lisse(Y, 0.0760, 0.0840)); }, 6, 26); // (la seule cicatrice : plus large, l'os de la joue s'effaçait)
 }
 export function teteBola(base, A) {
