@@ -791,7 +791,7 @@ function pommettes(g, plein = 0) {
     const bord = -0.0010 - 0.34 * (0.0560 - x), mach = 0.0030 * (1 - 0.4 * rond) * arete(y - bord, 0.0110, 0.0080) * lisse(x, 0.026, 0.046) * lisse(z, -0.020, 0.010);
     v[0] += s * (0.62 * os - 0.8 * creux + 0.75 * mach) * av * ECHELLE; v[2] += (0.70 * os - 0.45 * creux + 0.35 * mach) * av * ECHELLE;
     // (27/12, les juges : « la mâchoire se dissout dans le cou ») le dessous rentre d'un coup sous l'arête, de l'angle au menton
-    const sous = 0.0036 * (1 - 0.6 * rond) * lisse(bord - y, 0.0040, 0.0130) * (1 - lisse(bord - y, 0.0200, 0.0400)) * lisse(x, 0.022, 0.040) * lisse(z, -0.022, 0.004); v[0] -= s * sous * ECHELLE; v[2] -= 0.35 * sous * ECHELLE;
+    const sous = 0.0028 * (1 - 0.6 * rond) * lisse(bord - y, 0.0040, 0.0130) * (1 - lisse(bord - y, 0.0200, 0.0400)) * lisse(x, 0.022, 0.040) * lisse(z, -0.022, 0.004); v[0] -= s * sous * ECHELLE; v[2] -= 0.35 * sous * ECHELLE;
   });
 }
 /**
