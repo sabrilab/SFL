@@ -725,7 +725,7 @@ function ossature(forme) {
 function ossatureMenton({ ment, long }) {
   return (p) => { const Y = p[1], av = lisse(p[2], -0.010, 0.040), cou = lisse(Y, -0.090, -0.036); p[0] *= 1 + (0.060 * ment - 0.075) * av * cou * (1 - lisse(Y, -0.012, 0.026)); /* (jury 110 : « menton massif ») plus étroit chez tous */ p[1] -= 0.0026 * long * lisse(0.066 - Y, 0, 0.090) * lisse(p[2], -0.030, 0.030) * cou; };
 }
-const CARREE = 0.865, PART_CARREE = 0.68; // (jury 104 : 0,895 faisait un bloc ; la mâchoire se resserre plus tôt vers le menton)
+const CARREE = 0.890, PART_CARREE = 0.78; // (jury 104 : 0,895 faisait un bloc ; la mâchoire se resserre plus tôt vers le menton)
 function ouvrirMachoire(g, t, mach = 0) {
   const y0 = -0.035, dy = 0.005, n = 29, L = new Float32Array(n), P = g.attributes.position, p = [0, 0, 0];
   for (let i = 0; i < P.count; i++) {
@@ -789,11 +789,11 @@ function pommettes(g, plein = 0) {
     const s = Math.sign(X), av = lisse(z, -0.020, 0.035) * lisse(x, 0.018, 0.050);
     // (27/12) des arêtes, pas des bosses : l'os file de l'oreille vers l'aile du nez, le creux le suit dessous, puis la ligne de la mâchoire
     const crete = 0.0610 + 0.55 * (x - 0.0520), d = y - crete, plat = lisse(x, 0.030, 0.046), arete = (u, h, b) => Math.exp(-((u / (u > 0 ? h : b)) ** 2));
-    const os = 0.0054 * arete(d, 0.0170, 0.0130) * plat * (1 - lisse(y, 0.066, 0.088)), creux = 0.0015 * (1 - 0.55 * rond) * arete(d + 0.0290, 0.0190, 0.0200) * lisse(x, 0.034, 0.050) * lisse(z, -0.005, 0.030) * (1 - 0.6 * lisse(z, 0.066, 0.086));
+    const os = 0.0054 * arete(d, 0.0170, 0.0130) * plat * (1 - lisse(y, 0.066, 0.088)), creux = 0.0022 * (1 - 0.55 * rond) * arete(d + 0.0290, 0.0190, 0.0200) * lisse(x, 0.034, 0.050) * lisse(z, -0.005, 0.030) * (1 - 0.6 * lisse(z, 0.066, 0.086));
     const bord = -0.0010 - 0.34 * (0.0560 - x), mach = 0.0036 * (1 - 0.4 * rond) * arete(y - bord, 0.0110, 0.0080) * lisse(x, 0.026, 0.046) * lisse(z, -0.020, 0.010);
     v[0] += s * (0.62 * os - 0.8 * creux + 0.75 * mach) * av * ECHELLE; v[2] += (0.70 * os - 0.45 * creux + 0.35 * mach) * av * ECHELLE;
     // (27/12, les juges : « la mâchoire se dissout dans le cou ») le dessous rentre d'un coup sous l'arête, de l'angle au menton
-    const sous = 0.0030 * (1 - 0.6 * rond) * lisse(bord - y, 0.0040, 0.0130) * (1 - lisse(bord - y, 0.0200, 0.0400)) * lisse(x, 0.022, 0.040) * lisse(z, -0.022, 0.004); v[0] -= s * sous * ECHELLE; v[2] -= 0.35 * sous * ECHELLE;
+    const sous = 0.0042 * (1 - 0.6 * rond) * lisse(bord - y, 0.0030, 0.0150) * (1 - lisse(bord - y, 0.0260, 0.0620)) * lisse(x, 0.022, 0.040) * lisse(z, -0.022, 0.004); v[0] -= s * sous * ECHELLE; v[2] -= 0.35 * sous * ECHELLE;
   });
 }
 /**
@@ -846,7 +846,7 @@ function finir(g, barbe = 0) {
       if (o) { v[0] += Math.sign(v[0]) * (OREILLE.sort * (0.25 + 0.75 * b) * Math.max(0, X - 0.0705) + 0.0012 * b * lisse(X, 0.0715, 0.0770)) * o * ECHELLE; v[1] += (OREILLE.taille * d - OREILLE.pose) * o * ECHELLE;
         const f = (v[1] - HAUT) / ECHELLE, r = 0.0535 - f; if (r > 0) { v[1] += 0.62 * r * o * ECHELLE; v[2] += 0.25 * r * o * ECHELLE; } } } // le lobe s'arrondit
     if (y > 0.062) return;
-    { const k = lisse(0.012 - y, 0, 0.030) * lisse(y, -0.108, -0.056); if (k) v[0] *= 1 + 0.075 * k; } // (27/12, silhouette mesurée sur ses images) sous la mâchoire, le cou fait 0,80 fois l'écart des tempes ; le nôtre 0,70
+    { const k = lisse(0.012 - y, 0, 0.030) * lisse(y, -0.108, -0.056); if (k) v[0] *= 1 + 0.010 * k; } // (27/12, silhouette mesurée sur ses images) sous la mâchoire, le cou fait 0,80 fois l'écart des tempes ; le nôtre 0,70
     if (y < -0.062 || z < -0.020) return; const av = lisse(z, 0.034, 0.075) * (1 - 0.7 * barbe) * lisse(y, -0.062, -0.046);
     const bas = Math.max(0, Math.min(1, (-0.008 - y) / 0.026)), coin = lisse(X, 0.006, 0.032) * lisse(0.010 - y, 0, 0.020);
     { const fin = Math.exp(-(((y - 0.0250) / 0.0190) ** 2)), angle = Math.exp(-(((y - 0.0040) / 0.0120) ** 2)) * (1 - lisse(z, 0.020, 0.050)); v[0] *= 1 + (0.030 * angle + 0.034 * fin * (1 - lisse(z, 0.085, 0.100))) * lisse(X, 0.030, 0.050) * (1 - 0.6 * barbe); } // (27/12, les juges : « le bas des joues trop large, sans angle de mâchoire »)
