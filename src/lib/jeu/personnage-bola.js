@@ -833,7 +833,9 @@ function craneRond(g) {
 function finir(g, barbe = 0) {
   const lit = (x, y, z) => [Math.abs(x) / ECHELLE, (y - HAUT) / ECHELLE, (z - AVANT) / ECHELLE];
   const f = deformer(g, (v) => {
-    const [X, y, z] = lit(...v); if (y > 0.062 || y < -0.062 || z < -0.020) return; const av = lisse(z, 0.034, 0.075) * (1 - 0.7 * barbe) * lisse(y, -0.062, -0.046);
+    const [X, y, z] = lit(...v); if (y > 0.062 || y < -0.135) return;
+    { const k = lisse(-0.010 - y, 0, 0.026) * lisse(y, -0.108, -0.050) * (1 - lisse(z, 0.034, 0.056)); if (k) { v[0] *= 1 - 0.095 * k; if (z > 0) v[2] -= 0.0025 * k * lisse(z, 0, 0.030) * ECHELLE; } } // (27/12, les trois juges : « le menton et le cou forment un seul bloc ») sous la mâchoire, le cou se resserre ; il retrouve sa largeur au col
+    if (y < -0.062 || z < -0.020) return; const av = lisse(z, 0.034, 0.075) * (1 - 0.7 * barbe) * lisse(y, -0.062, -0.046);
     const bas = Math.max(0, Math.min(1, (-0.008 - y) / 0.026)), coin = lisse(X, 0.006, 0.032) * lisse(0.010 - y, 0, 0.020);
     { const fin = Math.exp(-(((y - 0.0250) / 0.0190) ** 2)), angle = Math.exp(-(((y - 0.0040) / 0.0120) ** 2)) * (1 - lisse(z, 0.020, 0.050)); v[0] *= 1 + (0.030 * angle - 0.036 * fin * (1 - lisse(z, 0.085, 0.100))) * lisse(X, 0.030, 0.050) * (1 - 0.6 * barbe); } // (27/12, les juges : « le bas des joues trop large, sans angle de mâchoire »)
     v[2] -= (0.0100 * bas * bas + 0.0020 * coin) * av * ECHELLE; v[1] += 0.0022 * coin * bas * av * ECHELLE;
