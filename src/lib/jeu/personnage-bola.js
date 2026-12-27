@@ -827,14 +827,15 @@ function paupiere(g) {
 }
 /** (27/12, le jury : « un crâne en œuf ») Rasé ou chauve, rien ne cache le crâne : il reste large plus haut, puis tourne d'un trait, au lieu de finir en pointe. */
 function craneRond(g) {
-  return deformer(g, (v) => { const y = (v[1] - HAUT) / ECHELLE, X = Math.abs(v[0]) / ECHELLE; if (y < 0.118) return; v[0] *= 1 + 0.082 * lisse(y, 0.118, 0.182) * lisse(X, 0.004, 0.030); if (y > 0.180) v[1] -= 0.16 * (y - 0.180) * ECHELLE; });
+  return deformer(g, (v) => { const y = (v[1] - HAUT) / ECHELLE, X = Math.abs(v[0]) / ECHELLE; if (y < 0.118) return; v[0] *= 1 + 0.068 * lisse(y, 0.118, 0.176) * lisse(X, 0.004, 0.030) * (1 - 0.5 * lisse(y, 0.186, 0.205)); });
 }
 /** (27/12, vu de profil) Tout est posé. Le menton roule : son bord du bas et ses deux coins reculent, il était coupé au carré. Puis la joue et le dessous de l'œil se fondent : une fine cicatrice y descendait vers la bouche. */
 function finir(g, barbe = 0) {
   const lit = (x, y, z) => [Math.abs(x) / ECHELLE, (y - HAUT) / ECHELLE, (z - AVANT) / ECHELLE];
   const f = deformer(g, (v) => {
-    const [X, y, z] = lit(...v); if (y > 0.012 || y < -0.062 || z < 0.030) return; const av = lisse(z, 0.034, 0.075) * (1 - 0.7 * barbe) * lisse(y, -0.062, -0.046);
+    const [X, y, z] = lit(...v); if (y > 0.062 || y < -0.062 || z < -0.020) return; const av = lisse(z, 0.034, 0.075) * (1 - 0.7 * barbe) * lisse(y, -0.062, -0.046);
     const bas = Math.max(0, Math.min(1, (-0.008 - y) / 0.026)), coin = lisse(X, 0.006, 0.032) * lisse(0.010 - y, 0, 0.020);
+    { const fin = Math.exp(-(((y - 0.0250) / 0.0190) ** 2)), angle = Math.exp(-(((y - 0.0040) / 0.0120) ** 2)) * (1 - lisse(z, 0.020, 0.050)); v[0] *= 1 + (0.030 * angle - 0.036 * fin * (1 - lisse(z, 0.085, 0.100))) * lisse(X, 0.030, 0.050) * (1 - 0.6 * barbe); } // (27/12, les juges : « le bas des joues trop large, sans angle de mâchoire »)
     v[2] -= (0.0100 * bas * bas + 0.0020 * coin) * av * ECHELLE; v[1] += 0.0022 * coin * bas * av * ECHELLE;
   });
   return polir(f, (x, y, z) => { const [X, Y, Z] = lit(x, y, z);
