@@ -203,27 +203,21 @@ def releve(t, n=4600, graine=17):
     f = lambda x, y, z: (.0030 + lisse(y, .164, .190) * (.0070 + .0190 * lisse(z, -.005, .062) * (1 - .55 * lisse(np.abs(x), .030, .062)))) * lisse(y - ligne(x, z), 0, .0070) * lisse(y, .132, .172)
     vent = lambda a, w: -.34 * lisse(w, .05, .6) * (1 - lisse(w, .9, 1.6)) * lisse(-np.abs(a), -1.3, -.6)
     return sculpter('releve', t, f, vent, .19, lambda a, w: .0020 + .0036 * lisse(-np.abs(a), -1.0, -.5), n, graine)
-def degrade_(t, n=0, graine=7):
-    """Court et bouclé serré sur le dessus, les côtés en dégradé."""
-    f = lambda x, y, z: .0085 * lisse(y - ligne(x, z), 0, .008) * lisse(y, .146, .170)
-    return grappe('degrade', t, f, graine, 175, .0088, lambda J: .0064, .0056, (.020, .028), (.0062, .0076), 9., lambda z: .160 - .010 * lisse(-z, .0, .06), lambda J: .146, .78)
+def degrade_(t, n=4800, graine=7):
+    """Court et bouclé sur le dessus, une seule masse aux petites vagues, les côtés en dégradé."""
+    f = lambda x, y, z: (.0125 + .0030 * lisse(z, .010, .060)) * lisse(y - ligne(x, z), 0, .008) * lisse(y, .144, .170)
+    def vent(a, w): return 1.55 * np.sin(15. * w + 2.0 * np.sin(3 * a)) + .40 * np.sin(24. * w + 5 * a)
+    return sculpter('degrade', t, f, vent, .120, lambda a, w: .0062 * lisse(w, .10, .50), n, graine, axe=(0, .100, -.012), epi=(.004, .203, -.040), pointes=lambda x, y, z: .0080 * lisse(z, .010, .060) + .0020)
 def meche(t, n=4600, graine=4):
     """Coiffé en arrière, de longues mèches couchées de l'avant à la nuque (l'image de Bola)."""
     f = lambda x, y, z: (.0062 + .0048 * lisse(y, .165, .195) + .0040 * lisse(z, .02, .065)) * lisse(y - ligne(x, z), 0, .0070) * lisse(y, .112, .150)
     vent = lambda a, w: .10 * np.sin(3 * a) * lisse(w, .1, .6) * (1 - lisse(w, 1.0, 1.7))
     return sculpter('meche', t, f, vent, .15, lambda a, w: .0030 + .0008 * lisse(-np.abs(a), -1.1, -.4), n, graine)
-def boucle(t, n=5000, graine=5):
-    """De grosses mèches souples et ondulées, rangées depuis l'épi, qui avancent et retombent au bord du front ; dégradées sur les côtés (l'image de Bola)."""
-    r = np.random.default_rng(graine); T = arbre(t); f = lambda x, y, z: (.0095 + .0055 * lisse(y, .175, .200)) * lisse(y - ligne(x, z), 0, .008) * lisse(y, .126, .160)
-    P, _ = semer(t, 105, lambda x, y, z: dessus(x, y, z) * (y > .146 - .012 * lisse(-z, 0, .05)), graine, .0128); L = [calotte(t, f)]
-    for p in P:
-        J = repere(p); e = .66 + .34 * float(lisse(J[1], .140, .172)); av = float(lisse(J[2], .020, .070)); o, g = r.uniform(0, 6.28), r.uniform(.42, .66)
-        def sens(K, u, o=o, g=g): dx, dz = K[0], K[2] + .030; h = np.hypot(dx, dz) + 1e-6; q = g * math.sin(o + 10. * u); c, i = math.cos(q), math.sin(q); return ((dx * c - dz * i) / h, -.30, (dx * i + dz * c) / h)
-        L.append(coiffer(T, p, sens, r.uniform(.040, .054) * e * (1 - .22 * av), lambda u, e=e, k=r.uniform(.8, 1.25), av=av, o=o: e * (.0098 + .0080 * k * (1 + .35 * av) * math.sin(math.pi * min(1, .16 + .78 * u))), 15, rayon=r.uniform(.0076, .0096) * e, bout=.42, bas=.126 + .022 * av - .020 * float(lisse(-J[2], .02, .05))))
-    for p in [q for q in P if np.hypot(repere(q)[0], repere(q)[2] + .036) < .026 and repere(q)[1] > .15]:                                # l'épi : quelques mèches le traversent, plus de crâne lisse
-        o = r.uniform(0, 6.28); sens = lambda K, u, o=o: (.75 * math.sin(o + 9 * u) - 6 * K[0], -.12, 1.)
-        L.append(coiffer(T, p, sens, r.uniform(.040, .050), lambda u, k=r.uniform(.9, 1.2): .0150 + .0050 * k * math.sin(math.pi * min(1, .16 + .78 * u)), 15, rayon=r.uniform(.0078, .0094), bout=.46, bas=.126))
-    return lames('boucle', t, L[0], L[1:], .74)
+def boucle(t, n=5600, graine=5):
+    """Une seule masse taillée en grandes mèches ondulées, parties de l'épi, qui avancent et finissent en pointes au bord du front ; dégradée sur les côtés (l'image de Bola)."""
+    f = lambda x, y, z: (.0150 + .0070 * lisse(y, .165, .198) + .0040 * lisse(z, .020, .065)) * lisse(y - ligne(x, z), 0, .010) * lisse(y, .124, .158)
+    def vent(a, w): return 1.55 * np.sin(8.5 * w + 1.2 * np.sin(2 * a)) + .30 * np.sin(15. * w + 3 * a)
+    return sculpter('boucle', t, f, vent, .150, lambda a, w: .0080 * lisse(w, .04, .40), n, graine, axe=(0, .100, -.012), epi=(0, .200, -.040), pointes=lambda x, y, z: .0190 * lisse(z, .010, .060) + .0050)
 def grappe(nom, t, f, graine, nb, ecart, haut, vague, long, ray, tour, bord, lisere, garde, bout=.44):
     """Des boucles en volume : chacune part de l'épi, ondule et retombe ; haut(J) : la hauteur de la masse à cet endroit, bord : le plus bas où l'on en plante, lisere : où elles s'arrêtent."""
     r = np.random.default_rng(graine); T = arbre(t); P, _ = semer(t, nb, lambda x, y, z: (y > ligne(x, z) + .004) * (y > bord(z)), graine, ecart); L = [calotte(t, f)]; P = [(p, 0) for p in P] + [(p, 1) for p in P if np.hypot(repere(p)[0], repere(p)[2] + .038) < .032]   # l'épi : des mèches en plus le traversent
@@ -234,10 +228,11 @@ def grappe(nom, t, f, graine, nb, ecart, haut, vague, long, ray, tour, bord, lis
             dx, dz = K[0], K[2] + .030; h = np.hypot(dx, dz) + 1e-6; q = g * math.sin(o + tour * u); c, s = math.cos(q), math.sin(q); return ((dx * c - dz * s) / h, -.45, (dx * s + dz * c) / h)
         L.append(coiffer(T, p, sens, r.uniform(*long) * e, lambda u, h=haut(J), k=r.uniform(.7, 1.3), o=o: h + vague * k * math.sin(math.pi * min(1, .16 + .78 * u)), 14, rayon=r.uniform(*ray) * e, bout=bout, bas=lisere(J)))
     return lames(nom, t, L[0], L[1:], garde)
-def frise(t, n=0, graine=23):
-    """De grandes boucles en volume, qui débordent des tempes et retombent sur le front."""
-    f = lambda x, y, z: .0170 * (1 - .74 * lisse(np.abs(x), .034, .070) * (1 - lisse(y, .150, .185))) * lisse(y - ligne(x, z), 0, .012) * lisse(y - .026 * lisse(-z, .015, .050), .092, .132)   # (plus serré aux tempes : un casque trop large, dit le jury)
-    return grappe('frise', t, f, graine, 128, .0132, lambda J: .0016 + .0148 * float(lisse(J[1], .128, .182)), .0078, (.038, .066), (.0074, .0128), 13., lambda z: .108 + .015 * lisse(-z, .02, .06) + .034 * lisse(z, -.045, -.015), lambda J: .1235 + .0065 * float(lisse(J[2], -.062, -.030)) + .022 * float(lisse(J[2], .030, .070)), .74, .16)
+def frise(t, n=6200, graine=23):
+    """De grandes boucles en volume, taillées dans une seule masse : elles débordent des tempes et retombent en pointes sur le front."""
+    f = lambda x, y, z: (.0215 + .0050 * lisse(y, .165, .198)) * (1 - .55 * lisse(np.abs(x), .034, .070) * (1 - lisse(y, .150, .185))) * lisse(y - ligne(x, z), 0, .012) * lisse(y - .026 * lisse(-z, .015, .050), .092, .132)   # (plus serré aux tempes : un casque trop large, dit le jury)
+    def vent(a, w): return 1.35 * np.sin(10.5 * w + 1.6 * np.sin(2 * a + 1)) + .40 * np.sin(17. * w + 3 * a)
+    return sculpter('frise', t, f, vent, .128, lambda a, w: .0100 * lisse(w, .10, .55), n, graine, axe=(0, .100, -.012), epi=(.004, .202, -.040), pointes=lambda x, y, z: .0200 * lisse(z, .010, .060) + .0060)
 def afro(t, n=0, graine=8):
     """Une boule ronde et pleine, faite de petites boucles serrées."""
     f = lambda x, y, z: .0300 * lisse(y - ligne(x, z), 0, .024) * lisse(y, .086, .146)
@@ -279,10 +274,11 @@ def rideau(t, n=4600, graine=43):
     """La raie au milieu, deux pans souples qui s'ouvrent sur le front et tombent aux tempes."""
     f = lambda x, y, z: (.0070 + .0060 * lisse(y, .150, .185)) * lisse(y - ligne(x, z), 0, .0060) * lisse(y, .100, .140) * (1 - .80 * np.exp(-(x / .0034) ** 2) * lisse(z, -.04, -.01))
     return sculpter('rideau', t, f, lambda a, w: 0 * a, .19, lambda a, w: .0036 * lisse(w, .04, .30), n, graine, travers=True)
-def toupet(t, n=0, graine=45):
-    """Des boucles sur le dessus, qui avancent et retombent au bord du front ; les côtés rasés."""
-    r = np.random.default_rng(graine); bord = lambda x, z: .166 - .010 * lisse(-z, .0, .06); f = lambda x, y, z: .0175 * lisse(y - ligne(x, z), 0, .010) * lisse(y, bord(x, z) - .008, bord(x, z) + .012)
-    return grappe('toupet', t, lambda x, y, z: .72 * f(x, y, z), graine, 120, .0110, lambda J: .0100, .0080, (.034, .046), (.0074, .0092), 10., lambda z: .168 - .010 * lisse(-z, .0, .06), lambda J: .150 + .006 * float(lisse(J[2], .030, .070)), .76)
+def toupet(t, n=5600, graine=45):
+    """Des boucles sur le dessus, taillées dans une seule masse, qui avancent et retombent au bord du front ; les côtés rasés."""
+    bord = lambda x, z: .166 - .010 * lisse(-z, .0, .06); f = lambda x, y, z: (.0190 + .0060 * lisse(z, .010, .060)) * lisse(y - ligne(x, z), 0, .010) * lisse(y, bord(x, z) - .010, bord(x, z) + .012)
+    def vent(a, w): return 1.45 * np.sin(11. * w + 1.4 * np.sin(2 * a + 2)) + .35 * np.sin(18. * w + 4 * a)
+    return sculpter('toupet', t, f, vent, .140, lambda a, w: .0092 * lisse(w, .08, .45), n, graine, axe=(0, .100, -.012), epi=(-.004, .203, -.042), pointes=lambda x, y, z: .0170 * lisse(z, .010, .060) + .0030)
 def milong(t, n=6000, graine=47):
     """Mi-longs : la même masse que les longs, coupée au milieu de la nuque."""
     return long_(t, n, graine, 'milong', .018)
