@@ -20,3 +20,15 @@ export function formatDeDate(langue?: string | string[], options?: Intl.DateTime
   }
   return f;
 }
+
+/**
+ * Le jour qu'il est à Paris, « 2026-12-27 ». Assemblé morceau par morceau :
+ * l'ordre dans lequel une langue écrit sa date change d'un navigateur à
+ * l'autre. L'app lisait l'« en-CA » tel quel, et certains Chrome 110 l'écrivent
+ * « 12/27/2026 » : l'admin plantait sur ce Mac-là (27/12/2026).
+ */
+export function jourIsoDeParis(instant: Date | number): string {
+  const parts = formatDeDate("en-CA", { timeZone: "Europe/Paris", year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(instant);
+  const lire = (type: string, taille: number) => (parts.find((p) => p.type === type)?.value ?? "").padStart(taille, "0");
+  return `${lire("year", 4)}-${lire("month", 2)}-${lire("day", 2)}`;
+}

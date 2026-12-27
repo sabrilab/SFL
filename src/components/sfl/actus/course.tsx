@@ -76,7 +76,7 @@
 
 import { UneFinale } from "./une-finale";
 import { UneRattrapee } from "./une-rattrapee";
-import { formatDeDate } from "@/lib/format-date";
+import { formatDeDate, jourIsoDeParis } from "@/lib/format-date";
 import { useRouter } from "next/navigation";
 import dynamic from "next/dynamic";
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -669,7 +669,7 @@ function Convocation({ p, className }: { p: ReturnType<typeof usePresence>; clas
   const etat = useMemo(() => divisionsDeLaJournee(saison, p.journee, divisions), [saison, p.journee, divisions]);
   const division = etat && !isHidden(me) ? (etat.actuelle.get(me) ?? 3) : null;
   // La météo de mon match : son lieu (celui de la ligue qui porte ce nom, sinon le terrain habituel).
-  const [aujourdhui] = useState(() => formatDeDate("en-CA", { timeZone: "Europe/Paris" }).format(new Date()));
+  const [aujourdhui] = useState(() => jourIsoDeParis(new Date()));
   const terrains = saison.terrains ?? [];
   const lieu = terrains.find((t) => t.nom === p.rendezVous.lieu) ?? terrains.find((t) => t.defaut) ?? terrains[0] ?? null;
   if (bola) return null;
@@ -1095,7 +1095,7 @@ function EpoqueEnCours({ epoques, vue, onVue, classement, exploit }: PropsEpoque
   // Le dimanche soir et jusqu'au mercredi, le dernier dimanche passe devant : on vient voir ce qui
   // s'est passé (le journal d'activité : trois quarts du temps passé dans l'app, du lundi au
   // mercredi). Du jeudi au dimanche du match, la semaine qui se prépare passe devant.
-  const [aujourdhui] = useState(() => formatDeDate("en-CA", { timeZone: "Europe/Paris" }).format(new Date()));
+  const [aujourdhui] = useState(() => jourIsoDeParis(new Date()));
   const isoDernier = une?.journee?.date ? dateIsoDuLibelle(une.journee.date, aujourdhui) : null;
   const ecart = isoDernier ? joursJusquA(isoDernier, aujourdhui) : null;
   const recapDabord = ecart != null && ecart <= 0 && ecart >= -3;
