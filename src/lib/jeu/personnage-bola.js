@@ -284,11 +284,11 @@ function moulage(M) {
   const type = (p) => {
     const Y = p[1], X = Math.abs(p[0]), Z = p[2], s = p[0] < 0 ? -1 : 1, f = lisse(Z, -0.030, 0.020), b = lisse(0.070 - Y, 0, 0.045) * lisse(Y, -0.085, -0.045);
     const coin = Math.exp(-(((Y - 0.004) / 0.022) ** 2)) * lisse(X, 0.022, 0.046), pt = Math.exp(-(((Y + 0.030) / 0.018) ** 2)) * lisse(Z, 0.030, 0.062);
-    p[0] += s * f * (tM > 0 ? 0.0010 * tM * coin : 0.070 * tM * b * X) + s * Math.min(X, 0.022) * (tM > 0 ? 0.16 : 0.10) * tM * pt;
+    p[0] += s * f * (tM > 0 ? 0.0036 * tM * coin : 0.082 * tM * b * X) + s * Math.min(X, 0.022) * (tM > 0 ? 0.27 : 0.15) * tM * pt;
     p[0] *= 1 + (0.105 - 0.045 * Math.max(-1, Math.min(1, z.boucheL))) * Math.exp(-((X / 0.036) ** 4) - ((Y - 0.0235) / 0.0170) ** 4) * lisse(Z, 0.050, 0.074); // (jury 96, les trois juges : « une bouche petite, pincée ») les bouches étroites s'élargissent, les larges à peine
     p[0] += s * f * (tJ > 0 ? 0.0004 : 0.0026) * tJ * Math.exp(-(((Y - 0.036) / 0.018) ** 2)) * lisse(X, 0.024, 0.044);
     p[0] -= s * f * 0.0048 * Math.max(0, tM, tJ, -tL) * Math.exp(-(((Y - 0.0240) / 0.0200) ** 2)) * lisse(X, 0.030, 0.048); // (un visage large ou court : la joue ne se remplit pas, elle gonflerait)
-    p[1] -= (tL > 0 ? 0.095 : 0.042) * tL * Math.min(0.100, Math.max(0, 0.074 - Y)) * f * lisse(Y, -0.085, -0.045);
+    p[1] -= (tL > 0 ? 0.120 : 0.068) * tL * Math.min(0.100, Math.max(0, 0.074 - Y)) * f * lisse(Y, -0.085, -0.045);
   };
   const gros = (p, part) => {
     { const Y = p[1], Z = p[2], X = Math.abs(p[0]), f = part * lisse(Z, -0.030, 0.020), J = tJ > 0 ? 0.012 * tJ : 0.050 * tJ, bas = lisse(0.066 - Y, 0, 0.050) * lisse(Y, -0.085, -0.040), jou = Math.exp(-(((Y - 0.034) / 0.026) ** 2)) * lisse(X, 0.026, 0.050);
@@ -296,8 +296,8 @@ function moulage(M) {
       p[1] -= (tL > 0 ? 0.062 : 0.070) * tL * Math.min(0.100, Math.max(0, 0.076 - Y)) * f * lisse(Y, -0.085, -0.040); }
     { // (26/12, jury 67 : « même nez, même crâne ») le nez entier, d'un bloc : large ou fin, long ou court
       const X = Math.abs(p[0]), Y = p[1], n = Math.exp(-((X / 0.028) ** 4)) * lisse(p[2], 0.066, 0.088);
-      p[0] += p[0] * (z.nezL > 0 ? 0.060 : 0.150) * part * Math.tanh(0.8 * z.nezL) * n * Math.exp(-(((Y - 0.056) / 0.020) ** 2)); p[1] += 0.0036 * part * Math.tanh(0.8 * z.nezY) * n * Math.exp(-(((Y - 0.050) / 0.014) ** 2)); }
-    { const X = Math.abs(p[0]), n = Math.exp(-((X / 0.016) ** 4)) * lisse(p[2], 0.066, 0.088); p[2] += 0.0014 * part * prof * n * Math.exp(-(((p[1] - 0.080) / 0.013) ** 2)); p[1] += 0.0030 * part * sour * Math.exp(-(((p[1] - 0.119) / 0.012) ** 2)) * lisse(p[2], 0.030, 0.062); } // (jury 73 : « même nez, même regard » : l'arête et le sourcil de chacun)
+      p[0] += p[0] * (z.nezL > 0 ? 0.130 : 0.190) * part * Math.tanh(0.8 * z.nezL) * n * Math.exp(-(((Y - 0.056) / 0.020) ** 2)); p[1] += 0.0050 * part * Math.tanh(0.8 * z.nezY) * n * Math.exp(-(((Y - 0.050) / 0.014) ** 2)); }
+    { const X = Math.abs(p[0]), n = Math.exp(-((X / 0.016) ** 4)) * lisse(p[2], 0.066, 0.088); p[2] += 0.0026 * part * prof * n * Math.exp(-(((p[1] - 0.080) / 0.013) ** 2)); p[1] += 0.0030 * part * sour * Math.exp(-(((p[1] - 0.119) / 0.012) ** 2)) * lisse(p[2], 0.030, 0.062); } // (jury 73 : « même nez, même regard » : l'arête et le sourcil de chacun)
     const h = Math.max(0, p[1] - 0.128); p[1] += (haut > 0 ? 0.13 : 0.27) * part * haut * h; p[0] *= 1 + 0.074 * part * rond * lisse(p[1], 0.122, 0.160);
   };
   return Object.assign((p) => {
