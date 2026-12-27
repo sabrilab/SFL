@@ -15,8 +15,10 @@ import { instantParis } from "@/lib/sfl/convocation-temps";
 import { veilleOuJourDeMatch } from "@/lib/sfl/moment-du-match";
 
 export function SaufVeilleDeMatch({ children }: { children: ReactNode }) {
-  const { mine } = usePresence();
+  const { mine, joursAvant } = usePresence();
   const { jourIso, heure } = instantParis(useMaintenant());
-  if (veilleOuJourDeMatch(mine === "present", jourIso, heure)) return null;
+  // Le dimanche ouvert peut être dans des semaines : seulement la veille et le jour du sien.
+  const inscrit = mine === "present" && joursAvant != null && joursAvant <= 1;
+  if (veilleOuJourDeMatch(inscrit, jourIso, heure)) return null;
   return <>{children}</>;
 }

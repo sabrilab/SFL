@@ -1075,6 +1075,13 @@ create table if not exists public.convocations (
 -- joueurs à partir du vendredi 19h — la fenêtre est jugée côté app.
 alter table public.convocations add column if not exists teams jsonb;
 
+-- Un dimanche ne s'ouvre que par le geste d'un admin (Bola, 27/12/2026 :
+-- lib/sfl/convocation-ouverte.ts), ou le lundi matin de la saison officielle
+-- (api/convocation/cron) ; les deux disent toujours le statut. Sans valeur par
+-- défaut, une ancienne version de l'app (un aperçu resté en ligne, sur la même
+-- base) ne peut plus en ouvrir un d'elle-même : son insertion est refusée.
+alter table public.convocations alter column statut drop default;
+
 alter table public.convocations enable row level security;
 
 drop policy if exists "convocations: lecture ligue" on public.convocations;
@@ -1200,6 +1207,15 @@ $$;
 do $$
 begin
   alter publication supabase_realtime add table public.presence;
+exception
+  when duplicate_object then null;
+end;
+$$;
+
+-- Un dimanche ouvert ou retiré se voit tout de suite sur les téléphones déjà ouverts.
+do $$
+begin
+  alter publication supabase_realtime add table public.convocations;
 exception
   when duplicate_object then null;
 end;

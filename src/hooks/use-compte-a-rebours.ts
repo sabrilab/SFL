@@ -20,17 +20,17 @@ export function useCompteARebours(fin: number = FIN_PREMIERS_JOUEURS): Reste | n
 }
 
 /**
- * Après le prix premiers joueurs : le temps qui reste avant la clôture des réponses à la convocation
- * (vendredi minuit, lib/sfl/relance-bola-plus.ts), relu chaque seconde ; null quand elles sont closes
- * ou que `actif` est faux.
+ * Après le prix premiers joueurs : le temps qui reste avant la clôture des réponses à la convocation de ce
+ * dimanche (vendredi minuit, lib/sfl/relance-bola-plus.ts), relu chaque seconde ; null quand elles sont
+ * closes, sans dimanche ouvert (`jour` vide) ou avec `jour` null.
  */
-export function useClotureDesReponses(actif = true): Reste | null {
+export function useClotureDesReponses(jour: string | null): Reste | null {
   const [reste, setReste] = useState<Reste | null>(null);
   useEffect(() => {
-    if (!actif) return;
+    if (!jour) return;
     const lire = () => {
       const maintenant = Date.now();
-      const fin = clotureDesReponses(maintenant);
+      const fin = clotureDesReponses(jour, maintenant);
       setReste(fin == null ? null : resteAvant(fin, maintenant));
     };
     lire();
@@ -39,6 +39,6 @@ export function useClotureDesReponses(actif = true): Reste | null {
       window.clearInterval(id);
       setReste(null);
     };
-  }, [actif]);
-  return actif ? reste : null;
+  }, [jour]);
+  return jour ? reste : null;
 }

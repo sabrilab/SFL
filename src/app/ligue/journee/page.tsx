@@ -7,11 +7,11 @@
 // les Matchs (?vue=matchs). Deux vues sous un sélecteur :
 //   · Journée : les joueurs à l'honneur, en cartes (a-l-honneur.tsx), puis
 //               le récap (le rideau GSAP se lève et le scrollytelling se
-//               déroule) et les prochaines journées ;
+//               déroule) et la prochaine journée, si elle est ouverte ;
 //   · Matchs  : les journées jouées, une carte chacune.
 // Les classements sont dans les stories du fil ; la flèche ramène au fil.
 // ?saison=N : un dimanche d'une saison close (son époque dans les Actus,
-// /saisons/N), relu dans son archive, sans les prochaines journées ; la
+// /saisons/N), relu dans son archive, sans la prochaine journée ; la
 // flèche ramène à cette saison.
 // Le récap lui-même vit dans feed/journee-recap.tsx.
 // Une journée en suspens (12/11/2026, saisie/suspens.ts) garde sa capsule,
@@ -22,10 +22,9 @@
 
 import Link from "next/link";
 import { BoutonRetour } from "@/components/layout/bouton-retour";
-import { Suspense, useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useSeason } from "@/components/sfl/season-provider";
-import { labelDateFr, prochainDimanche } from "@/lib/sfl/convocation-temps";
 import { JourneeRecap } from "@/components/sfl/feed/journee-recap";
 import { CarteSuspens } from "@/components/sfl/suspens";
 import { A_RATTRAPER, estEnSuspens, SIGNE_SUSPENS } from "@/lib/sfl/saisie/suspens";
@@ -40,15 +39,6 @@ import { EcranFinale, useEstLaFinale } from "@/components/sfl/actus/jour-de-fina
 import { cn } from "@/lib/utils";
 import { BoutonRecherche } from "@/components/layout/bouton-recherche";
 import { BoutonStats } from "@/components/layout/bouton-stats";
-
-// Les deux dimanches après celui de la convocation, lus côté client
-// (vides au rendu serveur, pour que l'hydratation concorde).
-const rienAEcouter = () => () => {};
-function lireDimanches(): string {
-  const d1 = prochainDimanche(prochainDimanche(new Date()));
-  const d2 = prochainDimanche(d1);
-  return `${labelDateFr(d1)}|${labelDateFr(d2)}`;
-}
 
 type Vue = "journee" | "matchs";
 const VUES: [Vue, string][] = [
@@ -164,13 +154,6 @@ function Ligue({ saisonClose }: { saisonClose?: { numero: number; nom: string } 
   }, []);
   const onDone = useCallback(() => setOpening(null), []);
   const openingMeta = opening !== null ? journees.find((x) => x.j === opening) : undefined;
-
-  // La convocation porte la prochaine journée ; puis les deux suivantes.
-  const dimanches = useSyncExternalStore(rienAEcouter, lireDimanches, () => "");
-  const prochainJ = Math.max(0, ...saison.journees.map((m) => m.j)) + 1;
-  const dimanchesSuivants = dimanches
-    ? dimanches.split("|").map((d, i) => [`J${prochainJ + 1 + i}`, `Dimanche ${d}`] as const)
-    : [];
 
   // Les capsules de journées — touche pour en ouvrir une autre. En ligne
   // qui défile sur téléphone ; en grille dans la petite colonne sur ordinateur.
@@ -336,23 +319,13 @@ function Ligue({ saisonClose }: { saisonClose?: { numero: number; nom: string } 
 
             <aside className="flex min-w-0 flex-col gap-6 lg:col-start-2 lg:row-start-1 lg:gap-[var(--fib-34)]">
               {capsulesJ.length > 0 && <div className="hidden lg:block">{capsules(true)}</div>}
-              {/* 16 · Les prochaines journées (pas dans une saison close) */}
+              {/* 16 · La prochaine journée (pas dans une saison close) : le dimanche qu'un admin
+                  a ouvert. Les deux suivants, comptés d'office (« J14 · À venir »), sont partis le
+                  27/12 : l'app n'annonce plus un dimanche que personne n'a créé. */}
               {!saisonClose && (
-                <section className="mesure lg:max-w-none">
-                  <div className="mb-3 px-1">
-                    <h2 className="text-titre font-bold tracking-tight">Les prochaines journées</h2>
-                  </div>
-                  <PresencePanel />
-                  <div className="mt-2.5 flex flex-col gap-2 opacity-50">
-                    {dimanchesSuivants.map(([jj, d]) => (
-                      <div key={jj} className="flex items-center justify-between rounded-2xl bg-card px-4 py-3">
-                        <span className="mono-label text-muted-foreground">{jj}</span>
-                        <span className="text-ligne font-semibold">{d}</span>
-                        <span className="mono-label text-muted-foreground">À venir</span>
-                      </div>
-                    ))}
-                  </div>
-                </section>
+                <div className="mesure lg:max-w-none">
+                  <PresencePanel titre="La prochaine journée" />
+                </div>
               )}
             </aside>
           </div>

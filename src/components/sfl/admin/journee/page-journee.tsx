@@ -9,7 +9,8 @@
 // ensuite, avec sa pastille d'état (○ BROUILLON, ● EN LIGNE, ◉ EN DIRECT,
 // ✓ TERMINÉE) et le segmenté ADMIN · JOUEURS (« Joueurs » : ce que voit la
 // ligue en ce moment, par la même fonction que les téléphones). Dedans : la
-// convocation (la vraie, en cartes ; « Il manque N » en braise), les matchs
+// convocation (la vraie, en cartes ; « Il manque N » en braise ; tant qu'elle
+// n'est pas ouverte, « Ouvrir les Je viens »), les matchs
 // un par un sur leur terrain, les remplaçants. En bas, sous le pouce, le
 // geste du moment — il n'y en a jamais qu'un (etat-journee.ts) — et ↶ ↷,
 // sur une rangée posée au-dessus de la barre admin (refonte du 24/11/2026,
@@ -48,6 +49,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
+import { toast } from "sonner";
 import { Ellipsis, Lock, Redo2, Undo2 } from "lucide-react";
 import { CarteJournee } from "@/components/sfl/carte-journee";
 import { useMyPlayer } from "@/components/sfl/player-provider";
@@ -69,6 +71,8 @@ import { scoreDeLaFeuille } from "@/lib/sfl/feuille-direct";
 import { isAdmin } from "@/lib/sfl/admin";
 import { TERRAINS_MAX } from "@/lib/sfl/equipes-division";
 import { haptique } from "@/lib/sfl/haptique";
+import { fermerDimanche, ouvrirDimanche } from "@/lib/sfl/convocation-ouverte";
+import { dimanchePasse, joursAvantDimanche, reponsesOuvertesPour } from "@/lib/sfl/convocation-temps";
 import { dejaPubliee, estBrouillon, jeterBrouillon } from "@/lib/sfl/saisie/brouillon";
 import { estEnSuspens, SIGNE_SUSPENS } from "@/lib/sfl/saisie/suspens";
 import { computeJournees } from "@/lib/sfl/saisie/engine";
@@ -86,7 +90,7 @@ import type { Camp } from "@/lib/sfl/saisie/equipes";
 import { saisieStore } from "@/lib/sfl/saisie/store";
 import type { MatchDuJour } from "@/lib/sfl/saisie/types";
 import { cn } from "@/lib/utils";
-import { BlocConvocation, FeuilleConvocation } from "./bloc-convocation";
+import { BlocConvocation, FeuilleConvocation, OuvrirConvocation } from "./bloc-convocation";
 import { BlocMatchs, matchsVus } from "./bloc-matchs";
 import { BlocVenus } from "./bloc-venus";
 import { FeuilleArbitre } from "./feuille-arbitre";
@@ -193,7 +197,12 @@ export function PageJournee() {
   const peutSuspendre = !!meta && !estBrouillon(meta) && !estEnSuspens(meta) && etat !== "brouillon" && etat !== "en-ligne";
   // La convocation n'est celle de la journée ouverte que si c'est son dimanche :
   // sinon ses « Je viens » et son « Il manque N » parleraient d'un autre jour.
-  const convocationDuJour = !!meta && memeDate(presence.jour.replace(/^\D+/, ""), meta.date);
+  const convocationDuJour = !!meta && presence.dimancheOuvert && memeDate(presence.jour.replace(/^\D+/, ""), meta.date);
+  // Un dimanche ouvert que la saison n'a pas (sa journée supprimée, suspendue, ou jamais préparée) : il se voit, et se retire, quelle que soit la journée affichée.
+  const convocationSeule = presence.dimancheOuvert && !saison.journees.some((m) => !estEnSuspens(m) && memeDate(presence.jour.replace(/^\D+/, ""), m.date));
+  // Aucun dimanche ne s'ouvre tout seul (27/12/2026) : la journée à venir attend ce geste, jusqu'à son dimanche (après vendredi minuit, il montre le match et les équipes, les réponses restent closes).
+  const aOuvrir = !!meta && presence.shared && presence.lu && !convocationDuJour && !estEnSuspens(meta) && (joursAvantDimanche(meta.date, maintenant) ?? -1) >= 0;
+  const [ouverture, setOuverture] = useState(false);
   const viens = useMemo(
     () => (convocationDuJour ? new Set([...presence.presents, ...presence.remplacants]) : new Set<string>()),
     [convocationDuJour, presence.presents, presence.remplacants]
@@ -320,6 +329,66 @@ export function PageJournee() {
       haptique.ajout();
       setMatchCourant(fait.n);
     }
+  }
+
+  /** La journée affichée, telle que sa convocation la dit. */
+  const rendezVousDeLaJournee = () => ({ date: meta?.date ?? "", heure: meta?.heure ?? presence.heure, lieu: lieuJournee ?? presence.lieu });
+
+  /** Publier une journée à venir ouvre aussi son dimanche, si aucun ne l'est : on y répond, et chacun voit son match. */
+  function ouvrirEnPubliant() {
+    if (!meta || !presence.lu || presence.dimancheOuvert || dimanchePasse(meta.date, maintenant)) return;
+    void ouvrirDimanche({ ...rendezVousDeLaJournee(), siAucun: true }).then((erreur) => {
+      if (erreur) toast(erreur);
+    });
+  }
+
+  /** Ouvrir ce dimanche aux « Je viens » : toute la ligue le voit, celui d'avant se ferme. */
+  function ouvrirLaConvocation() {
+    if (!meta) return;
+    const { date, heure, lieu } = rendezVousDeLaJournee();
+    setConfirmation({
+      titre: `Ouvrir la J${meta.j} aux joueurs ?`,
+      detail: [
+        `Dim ${date} · ${heure} · ${lieu}`,
+        !reponsesOuvertesPour(date, maintenant) && "Réponses closes",
+        presence.dimancheOuvert && `Remplace ${presence.jour.toLowerCase()}`,
+      ]
+        .filter(Boolean)
+        .join(". "),
+      action: "Ouvrir",
+      faire: () => {
+        setOuverture(true);
+        void ouvrirDimanche({ date, heure, lieu }).then((erreur) => {
+          setOuverture(false);
+          if (erreur) {
+            haptique.refus();
+            toast(erreur);
+          } else haptique.sceau();
+        });
+      },
+    });
+  }
+
+  /** Retirer ce dimanche : plus personne ne le voit ; ses réponses reviennent s'il est rouvert. */
+  function retirerLaConvocation() {
+    if (presence.convocationId == null) return;
+    const n = presence.jeViens.length;
+    setConfirmation({
+      titre: `Retirer le ${presence.jour.toLowerCase()} ?`,
+      detail: n ? `${n} Je viens` : undefined,
+      action: "Retirer",
+      faire: () => {
+        void fermerDimanche().then((erreur) => {
+          if (erreur) {
+            haptique.refus();
+            toast(erreur);
+          } else {
+            haptique.sceau();
+            setConvocation(false);
+          }
+        });
+      },
+    });
   }
 
   /** Un outil touché : un petit retour au doigt, puis sa feuille. */
@@ -475,6 +544,12 @@ export function PageJournee() {
         </button>
       </div>
 
+      {convocationSeule && (
+        <div className="glass rounded-[28px] p-4">
+          <BlocConvocation presence={presence} matchs={1} onOuvrir={() => setConvocation(true)} />
+        </div>
+      )}
+
       {/* La journée. */}
       {meta && j != null ? (
         <section
@@ -546,6 +621,9 @@ export function PageJournee() {
             <>
               {convocationDuJour && (etat === "brouillon" || etat === "en-ligne") && (
                 <BlocConvocation presence={presence} matchs={Math.max(1, matchs.length)} onOuvrir={() => setConvocation(true)} />
+              )}
+              {aOuvrir && (etat === "brouillon" || etat === "en-ligne") && (
+                <OuvrirConvocation date={meta.date} enCours={ouverture} onOuvrir={ouvrirLaConvocation} />
               )}
 
               <BlocMatchs
@@ -783,7 +861,7 @@ export function PageJournee() {
               setLigne(i);
             }}
           />
-          <FeuillePublier key={`pub-${publier}`} open={publier} onOpenChange={setPublier} saison={saison} j={j} par={par} faire={faire} />
+          <FeuillePublier key={`pub-${publier}`} open={publier} onOpenChange={setPublier} saison={saison} j={j} par={par} faire={faire} onPubliee={ouvrirEnPubliant} />
           <FeuilleRemettre key={`rem-${remettre}`} open={remettre} onOpenChange={setRemettre} saison={saison} j={j} par={par} faire={faire} />
           <FeuilleSuspendre key={`sus-${j}-${suspendre}`} open={suspendre} onOpenChange={setSuspendre} saison={saison} j={j} par={par} faire={faire} />
           <FeuilleReprendre
@@ -844,7 +922,7 @@ export function PageJournee() {
           />
         </>
       )}
-      <FeuilleConvocation open={convocation} onOpenChange={setConvocation} presence={presence} />
+      <FeuilleConvocation open={convocation} onOpenChange={setConvocation} presence={presence} onRetirer={retirerLaConvocation} />
       <Feuille open={synchro} onOpenChange={setSynchro} titre="Synchro">
         <Synchro saison={saison} nu />
       </Feuille>

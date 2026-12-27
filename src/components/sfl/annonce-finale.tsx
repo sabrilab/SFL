@@ -124,7 +124,7 @@ export function AnnonceFinale({ nom, onFermer }: { nom: string; onFermer: () => 
         {p.suspendu ? (
           <Suspendu j={p.suspendu.j} className="w-full" />
         ) : requis ? (
-          <AbonnementRequis j={p.journee} className="w-full" />
+          <AbonnementRequis j={p.journee} jour={p.jour} className="w-full" />
         ) : p.reponsesOuvertes ? (
           <>
             <ReponseScellee className="finale-or w-full" mine={p.mine} onRepondre={p.answer} />

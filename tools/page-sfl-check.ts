@@ -99,7 +99,8 @@ import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { adresseSortie, lienSortie } from "../src/lib/pwa/environnement";
 import { carteNeutre } from "../src/lib/sfl/carte-neutre";
-import { equipesVisibles, reponsesOuvertes } from "../src/lib/sfl/convocation-temps";
+import { equipesVisibles, reponsesOuvertes, reponsesOuvertesPour } from "../src/lib/sfl/convocation-temps";
+import { convocationAAnnoncer } from "../src/lib/sfl/annonces-ligue";
 import { DIVISIONS, nomDivision } from "../src/lib/sfl/divisions";
 import { STAT_KEYS, type Stats } from "../src/lib/sfl/engine";
 import { CLASSEMENTS } from "../src/lib/sfl/fin-de-saison";
@@ -531,14 +532,19 @@ for (const [avant, apres] of [
   verifier(!equipesVisibles(new Date(avant)), `8 · les équipes sont visibles avant le vendredi 19 h (${avant})`);
   verifier(equipesVisibles(new Date(apres)), `8 · les équipes ne sont pas visibles le vendredi à 19 h (${apres})`);
 }
-// La convocation : elle part le lundi (la tâche planifiée), on y répond jusqu'au vendredi soir.
+// La convocation : son annonce part le lundi à 9 h (annonces-ligue.ts ; un admin a ouvert le dimanche), le ménage
+// passe le lundi aussi (la tâche planifiée), on y répond jusqu'au vendredi soir.
 const crons = (JSON.parse(lire("vercel.json")) as { crons: { path: string; schedule: string }[] }).crons;
 const convocation = crons.find((c) => c.path === "/api/convocation/cron");
-verifier(lundi.jour === "Lundi" && convocation?.schedule.split(" ")[4] === "1", `8 · « ${lundi.jour} » : la convocation ne part plus le lundi (vercel.json : ${convocation?.schedule})`);
-verifier(
-  jusqua.jour === "Jusqu’à vendredi" && reponsesOuvertes(new Date("2026-11-13T21:30:00Z")) && !reponsesOuvertes(new Date("2026-11-13T23:30:00Z")),
-  `8 · « ${jusqua.jour} » ne suit plus reponsesOuvertes (ouvertes le vendredi soir, closes le samedi)`
-);
+verifier(lundi.jour === "Lundi" && convocation?.schedule.split(" ")[4] === "1", `8 · « ${lundi.jour} » : le ménage des convocations ne passe plus le lundi (vercel.json : ${convocation?.schedule})`);
+const annoncee = (iso: string) => convocationAAnnoncer(seedSaison(), { id: 1, date_label: "15 novembre", created_at: "2026-11-08T17:00:00Z" }, new Date(iso)) !== null;
+verifier(!annoncee("2026-11-08T18:00:00Z") && !annoncee("2026-11-09T07:59:00Z") && annoncee("2026-11-09T08:00:00Z"), `8 · « ${lundi.jour} » : la convocation ne s'annonce plus le lundi à 9 h`);
+for (const ouvertes of [reponsesOuvertes, (d: Date) => reponsesOuvertesPour("15 novembre", d)]) {
+  verifier(
+    jusqua.jour === "Jusqu’à vendredi" && ouvertes(new Date("2026-11-13T21:30:00Z")) && !ouvertes(new Date("2026-11-13T23:30:00Z")),
+    `8 · « ${jusqua.jour} » ne suit plus les réponses (ouvertes le vendredi soir, closes le samedi)`
+  );
+}
 // La carte : 75 partout, comme celle d'un compte neuf.
 const neutre = carteNeutre("x");
 verifier(Object.values(neutre.stats).every((s) => s === CARTE_SFL.note), `8 · la carte neutre n'est plus à ${CARTE_SFL.note} partout`);

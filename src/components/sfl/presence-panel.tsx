@@ -8,6 +8,7 @@
 //
 // Toute la donnée vient de usePresence : partagée (Supabase, temps réel)
 // quand la base est branchée, locale sinon. L'écran ne fait pas la différence.
+// Aucun dimanche ouvert par un admin (convocation-ouverte.ts) : pas de tableau.
 //
 // Un joueur Bola (venu par un parrain, hors de la saison) ou un supporter la
 // regarde : qui vient, les équipes, sans « Ma présence » ni « Je viens ». À la
@@ -42,7 +43,8 @@ import { Suspendu } from "@/components/sfl/cartons/mes-cartons";
 import { AbonnementRequis } from "@/components/sfl/bola-plus-rappels";
 import { useAbonnementRequis } from "@/hooks/use-abonnement-requis";
 
-export function PresencePanel({ compact = false }: { compact?: boolean }) {
+/** `titre` : posé au-dessus du tableau, et caché avec lui. */
+export function PresencePanel({ compact = false, titre }: { compact?: boolean; titre?: string }) {
   const session = useSession();
   const admin = !!session?.admin;
   const p = usePresence();
@@ -71,14 +73,11 @@ export function PresencePanel({ compact = false }: { compact?: boolean }) {
       .catch(() => toast.error("Copie impossible"));
   }
 
-  async function publish() {
-    if (!p.publish) return;
-    const ok = await p.publish();
-    if (ok) toast.success("Convocation publiée — la liste devient commune à toute la ligue.");
-    else toast.error("Publication impossible. Vérifie l'installation (Réglages → Espace admin).");
-  }
+  if (!p.dimancheOuvert) return null;
 
   return (
+    <>
+    {titre && <h2 className="mb-3 px-1 text-titre font-bold tracking-tight">{titre}</h2>}
     <section className="glass rounded-3xl p-5">
       <div className="flex items-start justify-between gap-3">
         <div>
@@ -111,13 +110,13 @@ export function PresencePanel({ compact = false }: { compact?: boolean }) {
       ) : p.suspendu ? (
         <Suspendu j={p.suspendu.j} className="mt-4" />
       ) : requis ? (
-        <AbonnementRequis j={p.journee} className="mt-4" />
+        <AbonnementRequis j={p.journee} jour={p.jour} className="mt-4" />
       ) : p.reponsesOuvertes ? (
         <>
           <ReponseScellee className="mt-4" mine={p.mine} onRepondre={p.answer} />
           {!p.mine && (
             <p className="mono-label mt-2.5 text-center text-encre-4">
-              Réponses jusqu&apos;à vendredi minuit
+              Réponses jusqu&apos;à {p.cloture}
             </p>
           )}
         </>
@@ -128,7 +127,7 @@ export function PresencePanel({ compact = false }: { compact?: boolean }) {
             ? " Tu es sur la liste — à dimanche ⚽"
             : p.mine === "absent"
               ? " Tu as passé ton tour."
-              : " Sans réponse, tu n'es pas retenu. La conversation rouvre lundi."}
+              : " Sans réponse, tu n'es pas retenu."}
         </p>
       )}
 
@@ -181,16 +180,6 @@ export function PresencePanel({ compact = false }: { compact?: boolean }) {
           Réponses enregistrées sur cet appareil pour l&apos;instant. Elles seront partagées
           avec toute la ligue dès la mise en base.
         </p>
-      )}
-
-      {/* Admin, base branchée mais pas de convocation publiée : on publie. */}
-      {admin && p.publish && (
-        <button
-          onClick={publish}
-          className="bouton-secondaire bouton--vert mt-3 w-full py-3 text-corps font-semibold"
-        >
-          Publier la convocation J{p.journee} pour toute la ligue
-        </button>
       )}
 
       {/* Vue admin : repliée par défaut, le tableau complet une fois dépliée */}
@@ -265,5 +254,6 @@ export function PresencePanel({ compact = false }: { compact?: boolean }) {
         </div>
       )}
     </section>
+    </>
   );
 }

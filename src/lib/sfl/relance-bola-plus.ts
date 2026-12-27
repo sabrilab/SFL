@@ -20,7 +20,7 @@
 // Pur : ni React ni horloge (tools/bola-plus-check.ts).
 
 import { FIN_PREMIERS_JOUEURS } from "./compte-a-rebours";
-import { cleDimanche, dateDeParis, instantParis, reponsesOuvertes } from "./convocation-temps";
+import { clotureDuDimanche } from "./convocation-temps";
 
 export type PalierRelance = "j-3" | "j-1" | "h-3";
 
@@ -67,13 +67,10 @@ export const TEXTES_RELANCE: Record<PalierRelance, { titre: string; texte: strin
 };
 
 /**
- * La clôture des réponses à la convocation : le vendredi minuit qui vient (samedi 0 h, Paris), en ms.
- * null quand les réponses sont déjà closes (samedi, dimanche avant 16 h).
+ * La clôture des réponses à la convocation de ce dimanche (« Dimanche 20 décembre ») : le vendredi minuit
+ * d'avant (samedi 0 h, Paris), en ms. null quand elles sont déjà closes, ou sans dimanche.
  */
-export function clotureDesReponses(maintenant: number): number | null {
-  const d = new Date(maintenant);
-  if (!reponsesOuvertes(d)) return null;
-  const { jourIso } = instantParis(d);
-  const [a, m, j] = cleDimanche(d).split("-").map(Number);
-  return dateDeParis(a, m, j + ((6 - jourIso + 7) % 7), 0).getTime();
+export function clotureDesReponses(jour: string, maintenant: number): number | null {
+  const fin = clotureDuDimanche(jour, new Date(maintenant))?.getTime() ?? null;
+  return fin != null && maintenant < fin ? fin : null;
 }

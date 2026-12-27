@@ -145,8 +145,8 @@ export function BandeauBolaPlus() {
 
 /** La capsule après le 13/12 : seulement tant que le joueur n'a pas répondu (sa réponse est scellée). */
 function CapsuleCloture({ cle }: { cle: string }) {
-  const { mine } = usePresence();
-  const cloture = useClotureDesReponses(!mine);
+  const { mine, jour } = usePresence();
+  const cloture = useClotureDesReponses(mine ? null : jour);
   if (mine || !cloture || cloture.fini) return null;
   return <Capsule temps={cloture} cle={cle} label={`Réponses à la convocation : encore ${resteCourt(cloture)}`} />;
 }
@@ -279,9 +279,9 @@ export function OuvertureBolaPlus() {
  * (lib/sfl/sfl-payant.ts, Sabri 16/11) : « Bola Plus · J8 », et la pastille
  * « S'abonner » qui ouvre la page. Même place, même forme que « Suspendu ».
  */
-export function AbonnementRequis({ j, taille = "md", className }: { j: number; taille?: "md" | "sm"; className?: string }) {
+export function AbonnementRequis({ j, jour, taille = "md", className }: { j: number; jour: string; taille?: "md" | "sm"; className?: string }) {
   // Le temps qui reste pour répondre, vendredi minuit (Bola, 08/12) ; rien quand les réponses sont closes.
-  const cloture = useClotureDesReponses();
+  const cloture = useClotureDesReponses(jour);
   const temps = cloture && !cloture.fini ? resteCourt(cloture) : null;
   // Pour les stats des admins (bola-plus-vues.ts) : la carte montrée à la place de « Je viens », touchée.
   useEffect(() => noterVue("requis"), []);

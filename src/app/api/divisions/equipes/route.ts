@@ -51,6 +51,7 @@ import {
   ordreDArrivee,
   TERRAINS_MAX,
 } from "@/lib/sfl/equipes-division";
+import { joursAvantDimanche } from "@/lib/sfl/convocation-temps";
 import { isHidden } from "@/lib/sfl/hidden";
 import { joueursDeLaFeuille } from "@/lib/sfl/presence-feuille";
 import type { ConvocationTeam } from "@/lib/sfl/saisie/types";
@@ -87,7 +88,11 @@ async function ajuster(sb: SupabaseClient, peutComposer: boolean): Promise<{ sta
   // Le cron comme les téléphones : rien avant le vendredi 18 h. Le cron de
   // 17 h UTC tombe à 18 h à Paris en hiver, plus tard en été ; sans
   // CRON_SECRET posé dans Vercel, n'importe qui peut l'appeler, et l'heure le garde.
-  if (!equipesEnCours(new Date(), conv.heure)) return { statut: "hors-du-week-end" };
+  const maintenant = new Date();
+  if (!equipesEnCours(maintenant, conv.heure)) return { statut: "hors-du-week-end" };
+  // Un dimanche ouvert des semaines à l'avance ne se compose pas ce week-end.
+  const dans = joursAvantDimanche(conv.date_label, maintenant);
+  if (dans == null || dans < 0 || dans > 2) return { statut: "hors-du-week-end" };
 
   // La saison comme les téléphones la lisent : votes appliqués, arbitres
   // masqués (saison-serveur.server.ts). Sinon les divisions des équipes ne

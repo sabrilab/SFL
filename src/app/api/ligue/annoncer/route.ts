@@ -108,7 +108,7 @@ export async function POST(req: NextRequest) {
   const ligne = { updated_at: lue?.updatedAt ?? undefined };
   const { data: convocations } = await sb
     .from("convocations")
-    .select("id, date_label, created_at")
+    .select("id, date_label, created_at, heure, lieu")
     .eq("statut", "ouverte")
     .order("id", { ascending: false })
     .limit(1);
