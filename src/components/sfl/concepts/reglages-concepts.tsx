@@ -14,6 +14,7 @@ import { Nom } from "@/components/sfl/nom";
 import { CarteConcept } from "@/components/sfl/concepts/carte-concept";
 import {
   creerConcept,
+  dimancheSuivant,
   FACES,
   reglerConcept,
   retirerJoueur,
@@ -36,17 +37,23 @@ const dire = async (geste: Promise<string | null>, fait: string) => {
 
 export function ReglagesConcepts({
   concepts,
+  premier,
   terrains,
   aujourdhui,
   chercher,
 }: {
   concepts: ConceptLu[];
+  /** Celui dont on vient : en tête. */
+  premier?: number;
   terrains: Terrain[];
-  /** « 2026-12-27 » : le jour proposé à un nouveau concept. */
+  /** « 2026-12-27 » : un nouveau concept se propose au dimanche qui vient. */
   aujourdhui: string;
   /** La recherche d'adresse de la Map (app/map/page.tsx, ChercheAdresse). */
   chercher: (bouton: string, onPlacer: (l: Lieu) => void) => ReactNode;
 }) {
+  // Un concept qu'on vient de créer passe devant ; sinon l'ordre des dates.
+  const [cree, setCree] = useState(false);
+  const rang = (c: ConceptLu) => (cree ? -c.id : c.id === premier ? 0 : 1);
   return (
     <section className="overflow-hidden rounded-[26px] bg-card">
       <div className="flex items-center justify-between gap-3 px-5 pt-4 pb-3">
@@ -57,14 +64,17 @@ export function ReglagesConcepts({
         <button
           type="button"
           aria-label="Nouveau concept"
-          onClick={() => void dire(creerConcept({ face: "1c1", nom: FACES["1c1"], etape: null, jour: aujourdhui, heure: null, ...SANS_LIEU, ouvert: false, reponses: false }), "Concept créé, encore caché.")}
+          onClick={() => {
+            setCree(true);
+            void dire(creerConcept({ face: "1c1", nom: FACES["1c1"], etape: null, jour: dimancheSuivant(aujourdhui), heure: null, ...SANS_LIEU, ouvert: false, reponses: true }), "Créé, encore caché.");
+          }}
           className="bouton-principal grid size-9 shrink-0 place-items-center"
         >
           <Plus className="size-4" strokeWidth={3} />
         </button>
       </div>
       <ul>
-        {concepts.map((c) => (
+        {[...concepts].sort((a, b) => rang(a) - rang(b)).map((c) => (
           <Reglage key={c.id} c={c} terrains={terrains} chercher={chercher} />
         ))}
       </ul>
@@ -160,7 +170,7 @@ function Reglage({ c, terrains, chercher }: { c: ConceptLu; terrains: Terrain[];
       </label>
       {(
         [
-          ["ouvert", "Sur la Map", "Visible par tous.", "Caché."],
+          ["ouvert", "Publié", "Publié pour tous.", "Caché aux joueurs."],
           ["reponses", "« Je viens » ouvert", "« Je viens » est ouvert.", "« Je viens » est fermé."],
         ] as const
       ).map(([champ, libelle, oui, non]) => (

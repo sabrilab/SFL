@@ -34,9 +34,9 @@ begin
   return nom || ' ok';
 end; $$;
 
--- 1 · Les deux de janvier, nés une seule fois (le schéma a été joué deux fois).
-select pg_temp.egal('1 le 1 contre 1 et sa finale', (select string_agg(jour || coalesce(' ' || etape, '') || ' ' || reponses, ', ' order by jour) from public.concepts),
-  '2027-01-03 true, 2027-01-17 La finale false');
+-- 1 · Les deux de janvier, cachés, nés une seule fois (le schéma a été joué deux fois).
+select pg_temp.egal('1 le 1 contre 1 et sa finale', (select string_agg(jour || coalesce(' ' || etape, '') || ' ' || ouvert || ' ' || reponses, ', ' order by jour) from public.concepts),
+  '2027-01-03 false true, 2027-01-17 La finale false false');
 
 -- Les essais, à la date du jour.
 delete from public.concepts;
@@ -82,6 +82,11 @@ select pg_temp.egal('4 l''admin efface une réponse', pg_temp.en('Ilyes', 'delet
 select pg_temp.egal('4 et le joueur répond de nouveau', pg_temp.en('Théo', pg_temp.reponse(901, 'Théo', 'absent')), '1');
 select pg_temp.egal('4 l''admin supprime', pg_temp.en('Ilyes', 'delete from public.concepts where id = 901'), '1');
 select pg_temp.egal('4 et ses réponses partent', (select count(*)::text from public.concept_joueurs where concept_id = 901), '0');
+
+-- L'admin publie un concept caché depuis la Map : le joueur le voit et y répond.
+select pg_temp.egal('4 un joueur ne publie pas', pg_temp.en('Théo', $$update public.concepts set ouvert = true where id = 902$$), '0');
+select pg_temp.egal('4 l''admin publie', pg_temp.en('Ilyes', $$update public.concepts set ouvert = true where id = 902$$), '1');
+select pg_temp.egal('4 le joueur y répond', pg_temp.en('Théo', pg_temp.reponse(902, 'Théo')), '1');
 
 -- 5 · Rien de la ligue n'a bougé.
 select pg_temp.egal('5 aucune convocation', (select count(*)::text from public.convocations), '0');

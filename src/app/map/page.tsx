@@ -29,6 +29,8 @@
 // 1 contre 1, sa finale et ceux qui suivront ont leur carte dans le même
 // carrousel, leur sticker et leur « Je viens ». Ce ne sont pas des journées :
 // rien de la ligue (feuille, étapes, convocation, adhésion) ne s'y applique.
+// Un concept naît caché : l'admin seul en voit la carte ici, et la publie d'un
+// toucher (« que je puisse aller et le faire sur l'onglet map »).
 //
 // La discussion d'un match (22/10) : sur le plan, une bulle de messages au
 // coin de son sticker, rouge avec ce que je n'ai pas lu (Sabri : « comme une
@@ -232,7 +234,7 @@ import { afficheDe, parNote, useAffiches, type Affiche } from "@/lib/sfl/affiche
 import { Ecusson } from "@/components/sfl/equipe/ecusson";
 import { useMatchsTeam, type MatchTeam } from "@/hooks/use-matchs-team";
 import { useConcepts } from "@/hooks/use-concepts";
-import { aVenir as conceptsAVenir, estFinale, repondreConcept, titreDuConcept, venusDe, type ConceptLu, type ReponseConcept } from "@/lib/sfl/concepts";
+import { aVenir as conceptsAVenir, estFinale, reglerConcept, repondreConcept, titreDuConcept, venusDe, type ConceptLu, type ReponseConcept } from "@/lib/sfl/concepts";
 import { CarteConcept } from "@/components/sfl/concepts/carte-concept";
 import { FicheConcept } from "@/components/sfl/concepts/fiche-concept";
 import { ReglagesConcepts } from "@/components/sfl/concepts/reglages-concepts";
@@ -770,7 +772,7 @@ export default function MapPage() {
       };
     });
     // Les concepts de la SFL : sur leur terrain quand l'admin l'a donné, sinon dans le carrousel seulement.
-    const speciaux = conceptsAVenir(concepts, aujourdhui).map((c): MatchMap => {
+    const speciaux = conceptsAVenir(concepts, aujourdhui, admin).map((c): MatchMap => {
       const dateLabel = libelleJour(c.jour);
       const venus = venusDe(c);
       const dedans = !sansSfl && venus.includes(player.name);
@@ -801,7 +803,7 @@ export default function MapPage() {
       };
     });
     return [...ligue, ...ouverts, ...equipes, ...speciaux];
-  }, [ligue, parties, moi, aujourdhui, matchsTeam, terrains, recensesParNom, concepts, sansSfl, player.name]);
+  }, [ligue, parties, moi, aujourdhui, matchsTeam, terrains, recensesParNom, concepts, admin, sansSfl, player.name]);
 
   // Sur la carte, dans l'ordre du temps : le dernier match joué à gauche, en
   // petit, puis ce qui arrive, du plus proche au plus loin. Le match « à la
@@ -930,6 +932,8 @@ export default function MapPage() {
 
   const [fiche, setFiche] = useState(false);
   const [ficheAdmin, setFicheAdmin] = useState(false);
+  /** Les réglages ouverts par « + », Concept : les concepts passent devant les journées. */
+  const [nouveauConcept, setNouveauConcept] = useState(false);
   const [choix, setChoixBrut] = useState<string | null>(null);
   // La carte « Ton match » au bout du carrousel (le match que la Map propose
   // d'ouvrir) : choisie, le plan montre son terrain ; choisir un match la quitte.
@@ -1192,7 +1196,7 @@ export default function MapPage() {
           jourCourt: m.quand.jourCourt,
           heure: m.heure || (m.concept ? String(Number(m.concept.jour.slice(8))) : ""),
           etat: m.etat,
-          concept: m.concept && { face: m.concept.face, nuit: estFinale(m.concept) },
+          concept: m.concept && { face: m.concept.face, nuit: estFinale(m.concept), cache: !m.concept.ouvert },
           nom: m.terrain!.nom,
           ligue: m.ligue,
           or: estOr(m),
@@ -1397,7 +1401,7 @@ export default function MapPage() {
     : p.mine === "present" || p.mine === "absent"
       ? p.mine
       : null;
-  const repondreIci = !supporter && (conceptIci ? !choisi?.vitrine && (maReponse === "present" || (conceptIci.reponses && !maReponse)) : convocationIci);
+  const repondreIci = !supporter && (conceptIci ? conceptIci.ouvert && !choisi?.vitrine && (maReponse === "present" || (conceptIci.reponses && !maReponse)) : convocationIci);
 
   // Mon dimanche, épinglé en haut de la Map (Bola, 17/12 ; bandeau-match.tsx) :
   // la journée de la convocation (la carte du lieu de mon match si elle en a
@@ -1458,7 +1462,7 @@ export default function MapPage() {
   };
   // Hors SFL (le dimanche en vitrine) ou supporter : « Je veux jouer », qui prévient l'admin (Bola, 17/12 ;
   // compte/je-veux-jouer.tsx), à la place de « Je viens ». Avant, « Rejoindre la ligue » ouvrait sa conversation.
-  const demandeIci = !!choisi && (conceptIci ? conceptIci.reponses && (sansSfl || supporter) : !!choisi.vitrine || (supporter && convocationIci));
+  const demandeIci = !!choisi && (conceptIci ? conceptIci.ouvert && conceptIci.reponses && (sansSfl || supporter) : !!choisi.vitrine || (supporter && convocationIci));
   // « Je viens » au match choisi. Un concept est ouvert à toute la SFL : pas d'adhésion demandée.
   const jeViensIci = (depuis: string) => {
     if (!conceptIci) return direJeViens(depuis);
@@ -1467,6 +1471,20 @@ export default function MapPage() {
     void repondreConcept(conceptIci.id, player.name, "present").then((issue) => {
       if (issue === "figee") toast("Ta réponse est déjà donnée.");
       if (issue === "erreur") toast.error("Réponse impossible à enregistrer. Réessaie dans un instant.");
+    });
+  };
+
+  // Un concept caché : l'admin le publie depuis sa carte, et peut se reprendre aussitôt.
+  const publierIci = admin && !!conceptIci && !conceptIci.ouvert;
+  const publier = async () => {
+    if (!conceptIci) return;
+    const { id, nom } = conceptIci;
+    navigator.vibrate?.(10);
+    geste("publier-concept", { concept: nom });
+    const refus = await reglerConcept(id, { ouvert: true });
+    if (refus) return void toast.error(refus);
+    toast.success(`${titreDuConcept(conceptIci)} : publié pour tous.`, {
+      action: { label: "Annuler", onClick: () => void reglerConcept(id, { ouvert: false }).then((r) => r && toast.error(r)) },
     });
   };
 
@@ -2158,6 +2176,15 @@ export default function MapPage() {
                 </button>
               )}
             </div>
+          ) : publierIci ? (
+            <div data-traverse className="flex max-w-full items-center justify-center gap-2 px-4">
+              <button type="button" onClick={() => void publier()} className="bouton-encre flex h-[30px] shrink-0 items-center gap-[5px] px-3.5 text-[12.5px] font-semibold">
+                Publier
+              </button>
+              <button type="button" onClick={() => ouvrirFiche(true)} className="bouton-givre flex h-[30px] shrink-0 items-center gap-[6px] px-3 text-[12.5px] font-semibold">
+                <Settings2 className="size-3.5" strokeWidth={2.4} /> Régler
+              </button>
+            </div>
           ) : choisi && (
             <div data-traverse className="flex max-w-full flex-wrap items-center justify-center gap-2 px-4">
               {/* Le match du dimanche s'accepte d'ici (31/10) : « Je viens »,
@@ -2223,7 +2250,7 @@ export default function MapPage() {
       </section>
 
       {/* ─── Les réglages des matchs (admin) : la feuille du bas, comme avant ─── */}
-      <Sheet open={fiche && ficheAdmin} onOpenChange={(o) => { setFiche(o); if (!o) setFicheAdmin(false); }} titre="les matchs">
+      <Sheet open={fiche && ficheAdmin} onOpenChange={(o) => { setFiche(o); if (!o) { setFicheAdmin(false); setNouveauConcept(false); } }} titre="les matchs">
         <SheetContent side="bottom" className="max-h-[88dvh] overflow-y-auto rounded-t-[28px] pb-[calc(env(safe-area-inset-bottom,0px)+1.5rem)]">
           <SheetHeader className="px-5 pt-5 pb-0">
             <SheetTitle className="text-[26px] font-bold tracking-tight">Les matchs</SheetTitle>
@@ -2233,9 +2260,10 @@ export default function MapPage() {
                 (saisie/brouillon.ts) : jamais depuis la saison des joueurs. */}
             <OuSeJouent saison={saisieStore.load()} matchs={ligue} terrains={terrains} matchsDe={matchsDe} onSauver={sauver} />
             {/* Ouverts depuis un concept, ses réglages passent devant. */}
-            <div className={conceptIci ? "-order-1" : undefined}>
+            <div className={conceptIci || nouveauConcept ? "-order-1" : undefined}>
               <ReglagesConcepts
                 concepts={concepts}
+                premier={conceptIci?.id}
                 terrains={terrains}
                 aujourdhui={aujourdhui}
                 chercher={(bouton, onPlacer) => <ChercheAdresse bouton={bouton} onPlacer={(nom, adresse, l) => onPlacer({ lieu: nom, adresse, lat: l.lat, lng: l.lng })} />}
@@ -2387,7 +2415,7 @@ export default function MapPage() {
                     onClick={() => ouvrirFiche(true)}
                     className="bouton-secondaire flex h-11 items-center justify-center gap-2 text-[14px] font-semibold"
                   >
-                    <Settings2 className="size-4" /> Date, heure et adresse des matchs
+                    <Settings2 className="size-4" /> {conceptIci ? "Régler" : "Date, heure et adresse des matchs"}
                   </button>
                 )}
           </div>
@@ -2410,6 +2438,14 @@ export default function MapPage() {
                 >
                   Le récap
                 </Link>
+              ) : publierIci ? (
+                <button
+                  type="button"
+                  onClick={() => void publier()}
+                  className="bouton-encre pointer-events-auto flex h-12 items-center gap-2 px-6 text-[15px] font-semibold"
+                >
+                  Publier
+                </button>
               ) : repondreIci && maReponse !== "present" ? (
                 <button
                   type="button"
@@ -2615,6 +2651,16 @@ export default function MapPage() {
             admin
               ? () => {
                   setOuvrir(null);
+                  setFicheAdmin(true);
+                  setFiche(true);
+                }
+              : undefined
+          }
+          onConcept={
+            admin
+              ? () => {
+                  setOuvrir(null);
+                  setNouveauConcept(true);
                   setFicheAdmin(true);
                   setFiche(true);
                 }

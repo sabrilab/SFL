@@ -37,7 +37,7 @@ export interface Concept {
   adresse: string | null;
   lat: number | null;
   lng: number | null;
-  /** Sur la Map pour tous ; sinon dans les réglages de l'admin seulement. */
+  /** Publié : sur la Map pour tous. Sinon l'admin seul l'y voit, marqué « Caché ». */
   ouvert: boolean;
   /** « Je viens » est ouvert. */
   reponses: boolean;
@@ -62,12 +62,18 @@ export const estFinale = (c: Pick<Concept, "etape">) => /finale/i.test(c.etape ?
 /** Ceux qui viennent, sans les joueurs masqués. */
 export const venusDe = (c: ConceptLu) => c.joueurs.filter((j) => j.reponse === "present" && !isHidden(j.name)).map((j) => j.name);
 
-/** Ce qu'il reste à voir : le jour même compris, dans l'ordre des dates. */
-export const aVenir = (concepts: ConceptLu[], aujourdhui: string) =>
-  concepts.filter((c) => c.ouvert && !!aujourdhui && c.jour >= aujourdhui).sort((a, b) => a.jour.localeCompare(b.jour) || (a.heure ?? "").localeCompare(b.heure ?? ""));
+/** Ce qu'il reste à voir : le jour même compris, dans l'ordre des dates. Un admin voit aussi ce qui est caché, pour le publier. */
+export const aVenir = (concepts: ConceptLu[], aujourdhui: string, admin = false) =>
+  concepts.filter((c) => (c.ouvert || admin) && !!aujourdhui && c.jour >= aujourdhui).sort((a, b) => a.jour.localeCompare(b.jour) || (a.heure ?? "").localeCompare(b.heure ?? ""));
 
 const JOURS = ["dim.", "lun.", "mar.", "mer.", "jeu.", "ven.", "sam."];
 const MOIS = ["janv.", "févr.", "mars", "avril", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc."];
+
+/** Le dimanche qui vient, après « 2026-12-27 » : le jour proposé à un nouveau concept. */
+export function dimancheSuivant(jour: string): string {
+  const [a, m, j] = jour.split("-").map(Number);
+  return new Date(Date.UTC(a, m - 1, j + 7 - new Date(Date.UTC(a, m - 1, j)).getUTCDay())).toISOString().slice(0, 10);
+}
 
 /** « Dim. 3 janv. · 14 h », ou sans l'heure ; `court` : sans le jour de la semaine. Écrit à la main : aucun navigateur n'y met sa langue. */
 export function quandDuConcept(c: Pick<Concept, "jour" | "heure">, court = false): string {
@@ -109,7 +115,8 @@ export async function listerConcepts(): Promise<ConceptLu[]> {
   if (error) {
     if (!TABLE_ABSENTE.has(error.code)) throw new Error(error.message);
     demo = !PRODUCTION;
-    return demo ? [...conceptsDemo()].sort((a, b) => a.jour.localeCompare(b.jour)) : [];
+    // Caché, personne n'a encore pu répondre : les inscrits d'exemple arrivent avec la publication.
+    return demo ? conceptsDemo().map((c) => (c.ouvert ? c : { ...c, joueurs: [] })).sort((a, b) => a.jour.localeCompare(b.jour)) : [];
   }
   demo = false;
   return (data as unknown as Ligne[]).map(({ concept_joueurs, ...c }) => ({

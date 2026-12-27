@@ -2,7 +2,7 @@
 // finale du 17). Ce contrôle tient :
 //   1 · la date de la carte, lisible partout (le Mac de Bola est sous Chrome 110) ;
 //   2 · qui se fait face sur la carte du 1 contre 1 ;
-//   3 · ce que la Map montre : ouvert, et pas passé ;
+//   3 · ce que la Map montre : publié et pas passé ; caché, à l'admin seul ;
 //   4 · qu'un concept n'est jamais une journée : ni convocation, ni saison.
 // Les droits en base : tools/sql/concepts-check.sql.
 //
@@ -11,7 +11,7 @@
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { aVenir, estFinale, faceAFace, quandDuConcept, titreDuConcept, venusDe, type ConceptLu } from "../src/lib/sfl/concepts";
+import { aVenir, dimancheSuivant, estFinale, faceAFace, quandDuConcept, titreDuConcept, venusDe, type ConceptLu } from "../src/lib/sfl/concepts";
 
 const base: ConceptLu = {
   id: 1, face: "1c1", nom: "1 contre 1", etape: null, jour: "2027-01-03", heure: null,
@@ -45,6 +45,9 @@ assert.deepEqual(ids(aVenir([finale, base], "2026-12-27")), [1, 2], "3 · dans l
 assert.deepEqual(ids(aVenir([finale, base], "2027-01-03")), [1, 2], "3 · encore là le jour même");
 assert.deepEqual(ids(aVenir([finale, base], "2027-01-04")), [2], "3 · parti le lendemain");
 assert.deepEqual(ids(aVenir([{ ...base, ouvert: false }, finale], "2026-12-27")), [2], "3 · caché");
+assert.deepEqual(ids(aVenir([{ ...base, ouvert: false }, finale], "2026-12-27", true)), [1, 2], "3 · caché, l'admin le voit pour le publier");
+assert.deepEqual(ids(aVenir([{ ...base, ouvert: false }, finale], "2027-01-04", true)), [2], "3 · passé, l'admin non plus");
+assert.deepEqual(["2026-12-27", "2026-12-28", "2027-01-02"].map(dimancheSuivant), ["2027-01-03", "2027-01-03", "2027-01-03"], "3 · le dimanche qui vient");
 assert.deepEqual(aVenir([base], ""), [], "3 · rien avant de savoir le jour");
 
 // 4 · Jamais une journée.

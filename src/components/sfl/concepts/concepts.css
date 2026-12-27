@@ -23,6 +23,12 @@
 .cc[data-nuit] .cc__cote[data-cote="gauche"] { clip-path: polygon(0 0, 69.6% 0, 34.6% 100%, 0 100%); }
 .cc[data-nuit] .cc__cote[data-cote="droite"] { clip-path: polygon(70.6% 0, 100% 0, 100% 100%, 35.6% 100%); }
 
+/* Pas encore publiée (l'admin seul la voit) : le dessin voilé, « Caché » en son centre. */
+.cc-cachee { position: relative; }
+.cc-cachee .cc { opacity: 0.38; }
+.cc-cachee__mot { position: absolute; left: 50%; display: flex; align-items: center; gap: 6px; height: 30px; padding: 0 12px; border-radius: 99px; background: #0b0b0c; color: #fff; font-size: 13px; font-weight: 600; line-height: 1; transform: translate(-50%, -50%); }
+.stk--cache .stk__vignette { opacity: 0.55; }
+
 /* Le sticker d'un concept sur le plan (map/stade.ts, dessin) : la même coupe à la place du stade. */
 .stk__concept { display: flex; align-items: center; justify-content: space-between; width: 100%; height: 100%; padding: 0 7px; background: linear-gradient(111.8deg, #ffe13a 50%, #0b0b0c 50.5%); color: #ffe13a; }
 .stk__concept b { font: 400 50px/1 var(--font-anton); }

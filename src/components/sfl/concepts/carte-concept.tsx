@@ -11,9 +11,11 @@
 // dernier arrivé (concepts.ts, faceAFace) ; un côté libre garde son chiffre.
 // La finale est la même carte, la nuit : tout noir, les chiffres en jaune.
 //
-// Un concept sans dessin à lui écrit son nom en lettres.
+// Un concept sans dessin à lui écrit son nom en lettres. Pas encore publié, sa
+// carte est voilée et dit « Caché » : seul un admin la voit.
 
 import "./concepts.css";
+import { EyeOff } from "lucide-react";
 import { SigleLigue } from "@/components/sfl/choix-ligue";
 import { Buste } from "@/components/sfl/matchs/affiches";
 import { buste } from "@/lib/sfl/bustes";
@@ -64,12 +66,14 @@ export function CarteConcept({
 }) {
   const titre = titreDuConcept(c);
   const venus = venusDe(c);
+  // Dans les réglages (rien à toucher), la carte se montre telle que les joueurs la verront.
+  const cache = !c.ouvert && !!onToucher;
   const quand = quandDuConcept(c);
   // Dans le carrousel, la ligne tient sur 27 signes : au-delà, « Dim. » s'en va.
   const serre = !grand && quand.length + (reste?.length ?? 0) > 27;
   const dedans = (
     // Les cartes de ceux qui viennent se posent sur le bas du cadre (CartesSous) : la ligne leur laisse la place.
-    <span className="am-vignette" style={{ width: grand ? 300 : LARGEUR_CONCEPT, paddingBottom: venus.length ? 15 : undefined }}>
+    <span className={cn("am-vignette", cache && "cc-cachee")} style={{ width: grand ? 300 : LARGEUR_CONCEPT, paddingBottom: venus.length ? 15 : undefined }}>
       {c.face === "1c1" ? (
         <UnContreUn c={c} moi={moi} grand={grand} />
       ) : (
@@ -77,6 +81,11 @@ export function CarteConcept({
           <span className="cc__mots" style={{ fontSize: `${tailleDesMots(c.nom)}cqw` }}>
             {c.nom}
           </span>
+        </span>
+      )}
+      {cache && (
+        <span className="cc-cachee__mot" style={{ top: ((grand ? 300 : LARGEUR_CONCEPT) * 172) / 392 }}>
+          <EyeOff className="size-3.5" strokeWidth={2.4} /> Caché
         </span>
       )}
       <span className="am-vignette__jour" style={{ fontSize: Math.min(19, 215 / titre.length) }}>
@@ -97,7 +106,7 @@ export function CarteConcept({
       onClick={onToucher}
       className={cadre}
       aria-pressed={choisi}
-      aria-label={[titre, titre !== c.nom && c.nom, quand, c.lieu, venus.includes(moi) ? "tu y es" : venus.length > 0 && `${venus.length} participants`].filter(Boolean).join(", ")}
+      aria-label={[titre, titre !== c.nom && c.nom, cache && "caché", quand, c.lieu, venus.includes(moi) ? "tu y es" : venus.length > 0 && `${venus.length} participants`].filter(Boolean).join(", ")}
     >
       {dedans}
     </button>

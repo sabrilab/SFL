@@ -255,7 +255,7 @@ export interface StickerPlan {
   /** La finale (lib/sfl/finale.ts) : le sticker en or, qui brille. */
   or?: boolean;
   /** Un concept de la SFL (lib/sfl/concepts.ts) : son dessin à la place du stade. */
-  concept?: { face: "1c1" | "mots"; nuit: boolean };
+  concept?: { face: "1c1" | "mots"; nuit: boolean; /** Pas encore publié : l'admin seul le voit. */ cache: boolean };
   /** La discussion du match, quand j'en suis et qu'on y a écrit : ce que je n'y ai pas lu. */
   discussion?: { nonLus: number };
 }
@@ -293,7 +293,7 @@ export function stickerHtml(s: StickerPlan, choisi: boolean, variante?: Variante
             : `<span class="stk__etiquette stk__etiquette--complet">${s.etat.genre === "joue" ? "joué" : s.etat.genre === "a-rattraper" ? "‖ à rattraper" : "complet"}</span>`;
   // La bulle de la discussion prend la place du badge : qui la voit est du match.
   const bulle = s.discussion ? bulleHtml(s.discussion.nonLus) : "";
-  const classes = [s.ligue && `stk--${s.ligue}`, s.or && "stk--or", s.concept && "stk--concept", s.remplissage && `stk--${s.remplissage}`, choisi && "stk--choisi", eteint(s) && "stk--eteint"].filter(Boolean);
+  const classes = [s.ligue && `stk--${s.ligue}`, s.or && "stk--or", s.concept && "stk--concept", s.concept?.cache && "stk--cache", s.remplissage && `stk--${s.remplissage}`, choisi && "stk--choisi", eteint(s) && "stk--eteint"].filter(Boolean);
   return `<div class="stk ${classes.join(" ")}" style="--penche:${penche(s.id)}deg">
   <div class="stk__vignette">
     <div class="stk__stade">${dessin(s, variante)}</div>

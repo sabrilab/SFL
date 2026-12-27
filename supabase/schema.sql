@@ -11012,10 +11012,10 @@ revoke insert, update, delete on public.votes_public from anon, authenticated;
 -- « Tout le mois de janvier sera des concepts » : le 1 contre 1 du 3 janvier, sa finale du 17, puis
 -- d'autres. Une carte à part sur la Map (components/sfl/concepts), et « Je viens », comme pour un
 -- match. Jamais une journée : ni numéro, ni points, rien ici ne touche à la saison.
---   · ouvert   : sur la Map pour tous ; sinon l'admin seul la voit, dans ses réglages ;
+--   · ouvert   : publiée, sur la Map pour tous ; sinon l'admin seul l'y voit, et la publie de là ;
 --   · reponses : « Je viens » est ouvert (fermé pour une finale : on s'y qualifie) ;
 --   · face     : le dessin de la carte (concepts.ts, FACES) ; inconnue de l'app, le nom en lettres.
--- Les deux premiers naissent avec la table, une seule fois : retirés ensuite par un admin, ils ne
+-- Les deux premiers naissent cachés avec la table (« pour l'instant, publie-le pas »), une seule fois : retirés ensuite par un admin, ils ne
 -- reviennent pas au déploiement suivant. Heure et lieu : à donner dans les réglages de la Map.
 do $$
 begin
@@ -11037,8 +11037,8 @@ begin
       check ((lat is null) = (lng is null))
     );
     insert into public.concepts (face, nom, etape, jour, ouvert, reponses) values
-      ('1c1', '1 contre 1', null, '2027-01-03', true, true),
-      ('1c1', '1 contre 1', 'La finale', '2027-01-17', true, false);
+      ('1c1', '1 contre 1', null, '2027-01-03', false, true),
+      ('1c1', '1 contre 1', 'La finale', '2027-01-17', false, false);
   end if;
 end;
 $$;

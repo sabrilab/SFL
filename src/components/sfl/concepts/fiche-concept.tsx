@@ -28,12 +28,12 @@ export function FicheConcept({
       <h2 className="mt-1 text-xl font-bold tracking-tight">{quandDuConcept(c)}</h2>
       {c.lieu && <p className="mt-1 text-corps text-encre-3">{c.lieu}</p>}
       {inconnu && <p className="mt-1 text-corps text-encre-3 first-letter:uppercase">{inconnu} à venir</p>}
-      {!c.reponses ? null : horsSfl ? (
+      {!c.ouvert || !c.reponses ? null : horsSfl ? (
         <JeVeuxJouer className="bouton-encre mt-4 flex h-12 w-full items-center justify-center gap-2 text-[15px] font-semibold" />
       ) : (
         <ReponseScellee className="mt-4" mine={mine} onRepondre={onRepondre} />
       )}
-      {(c.reponses || venus.length > 0) && (
+      {((c.ouvert && c.reponses) || venus.length > 0) && (
         <div className="mt-4 flex items-baseline justify-between">
           <span className="mono-label text-encre-3">Participants</span>
           <span className="text-corps font-bold tabular-nums">{venus.length}</span>
