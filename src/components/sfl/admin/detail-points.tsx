@@ -14,11 +14,12 @@
 import { useMemo, useState } from "react";
 import { Search, AlertCircle } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { coefsPepite, entryPP, FINALE_PEPITE } from "@/lib/sfl/saisie/engine";
+import { COEF_EN_ATTENTE, coefsPepite, entryPP, FINALE_PEPITE } from "@/lib/sfl/saisie/engine";
 import type { MatchEntry, Saison } from "@/lib/sfl/saisie/types";
 
 /** Le détail lisible d'une ligne : « présence 1, victoire 2, buts 3 » ; `coef` : celui de son match (coefsPepite). */
 export function decomposer(e: MatchEntry, coef = 1): string {
+  if (coef === COEF_EN_ATTENTE) return enAttente(e);
   if (e.extraTime)
     return [`Xtratime`, e.buts + e.passes > 0 && "but ou passe D 1", e.pepiteBonus && `bonus ${e.pepiteBonus}`].filter(Boolean).join(" · ");
   const bouts: string[] = [];
@@ -50,6 +51,27 @@ export function decomposer(e: MatchEntry, coef = 1): string {
   if (int) bouts.push(`interceptions +${int}`);
   if (e.pepiteBonus) bouts.push(`bonus ${e.pepiteBonus}`);
   return bouts.join(" · ");
+}
+
+/** Une ligne de la J12 tant que ses coefficients, titres et bonus attendent (FINALE_PEPITE.enAttente) : ce qui compte, puis ce qui attend. */
+function enAttente(e: MatchEntry): string {
+  const present = e.statut === "Présent" && !e.extraTime;
+  const compte = present
+    ? ["présence 1", e.result === "Victoire" ? `victoire ${FINALE_PEPITE.victoire}` : e.result === "Nul" ? "nul 1" : e.result === "Défaite" ? "défaite 0" : "résultat manquant", e.buts && `buts ${e.buts}`, e.passes && `passes ${e.passes}`]
+    : [e.extraTime ? "Xtratime" : e.statut, !e.extraTime && e.statut === "Absence injustifiée" && "−2"];
+  const attend = [
+    present && e.result === "Victoire" && e.buts + e.passes > 0 && "coefficient",
+    e.extraTime && e.buts + e.passes > 0 && "but ou passe D",
+    e.cleanSheet && "clean sheet",
+    e.mvp && "MVP",
+    e.impact && "impact",
+    e.def && "défensif",
+    e.retard && "retard",
+    (e.arrets ?? 0) > 1 && "arrêts",
+    (e.interceptions ?? 0) > 1 && "interceptions",
+    e.pepiteBonus && `bonus ${e.pepiteBonus}`,
+  ].filter(Boolean);
+  return [...compte.filter(Boolean), attend.length && `en attente : ${attend.join(", ")}`].filter(Boolean).join(" · ");
 }
 
 export function DetailPoints({ saison }: { saison: Saison }) {

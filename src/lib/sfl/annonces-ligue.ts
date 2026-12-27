@@ -38,7 +38,7 @@ import { CONVOCATION_VALABLE_MS, instantParis, jourMoisDuLibelle, labelDateFr, p
 import { aParis } from "./divisions";
 import { findPlayerMatch } from "./engine";
 import { isHidden } from "./hidden";
-import { computeJournees, pointsPepite } from "./saisie/engine";
+import { computeJournees, finaleEnAttente, pointsPepite } from "./saisie/engine";
 import { appliquerMvpAuto } from "./saisie/mvp";
 import { journeeJouee, terrainDeJournee, terrainDuMatch } from "./saisie/mutations";
 import { journeeRattrapee } from "./saisie/suspens";
@@ -146,13 +146,14 @@ export interface AnnonceResultats {
  * toutes ses lignes « Présent » d'une équipe avec leur résultat, la saison
  * immobile depuis CALME (`publieLe`, saison.updated_at), 90 minutes au moins
  * après son coup d'envoi, jusqu'au surlendemain, de 9 h à 22 h 30 (Paris).
+ * Jamais une finale qui attend son feu vert (finaleEnAttente).
  */
 export function resultatsAAnnoncer(saison: Saison, publieLe: number, maintenant: Date): AnnonceResultats | null {
   if (maintenant.getTime() - publieLe < CALME) return null;
   const ici = aParis(maintenant);
   if (ici.minutes < 9 * 60 || ici.minutes >= 22 * 60 + 30) return null;
   const meta = [...saison.journees].sort((a, b) => b.j - a.j).find((m) => journeeJouee(saison, m.j));
-  if (!meta) return null;
+  if (!meta || finaleEnAttente(numeroSaison(saison), meta.j)) return null;
   const lignes = saison.entries.filter((e) => e.j === meta.j && e.statut === "Présent" && e.team && !e.extraTime);
   if (lignes.length === 0 || lignes.some((e) => !e.result)) return null;
 

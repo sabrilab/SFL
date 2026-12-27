@@ -49,6 +49,7 @@ import type { BoostCardData } from "@/lib/sfl/engine";
 import { estLeJour } from "@/lib/sfl/convocation-temps";
 import { maintenant } from "@/lib/sfl/horloge";
 import { ouvrirCeremonie } from "@/lib/sfl/ceremonie";
+import { finaleEnAttente } from "@/lib/sfl/saisie/engine";
 import type { Saison } from "@/lib/sfl/saisie/types";
 import { rapatrierRangements, ranger } from "@/lib/sfl/rangements";
 
@@ -112,7 +113,7 @@ function bilanAMontrer(
 ): BilanAMontrer | null {
   if (!etat || isHidden(me)) return null;
   const b = dernierBilan(etat);
-  if (!b || !comptees.has(b.j)) return null;
+  if (!b || !comptees.has(b.j) || finaleEnAttente(numero, b.j)) return null;
   if (saison.journees.some((m) => m.j > b.j && estLeJour(m.date, t))) return null;
   const m = b.parNom.get(me);
   const phrase = phraseBilan(etat, b, me);
