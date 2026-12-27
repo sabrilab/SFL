@@ -23,7 +23,7 @@
 // de etat_resultat (SQL), pour les tests et les aperçus : valeurs recopiées,
 // changer l'un et l'autre ensemble.
 
-import { formatDeDate } from "@/lib/format-date";
+import { formatDeDate, jourIsoDeParis } from "@/lib/format-date";
 import { mvpsDuMatch } from "@/lib/sfl/ligue-vierge";
 
 export type EtatResultat =
@@ -101,8 +101,7 @@ export function libelleEtat(
   }
 }
 
-const jourParis = (d: Date) =>
-  formatDeDate("en-CA", { timeZone: "Europe/Paris" }).format(d);
+const jourParis = (d: Date) => jourIsoDeParis(d);
 
 /** « 0h46 », heure de Paris, comme « 19h30 » partout dans l'app ; et « demain » s'il le faut. */
 export function heureLimite(

@@ -22,7 +22,7 @@
 // par numéro : une journée en suspens rattrapée plus tard (12/11/2026) se
 // joue après de plus grands numéros.
 
-import { formatDeDate } from "@/lib/format-date";
+import { formatDeDate, jourIsoDeParis } from "@/lib/format-date";
 
 export interface InstantParis {
   /** Jour ISO : 1 = lundi … 7 = dimanche. */
@@ -92,12 +92,7 @@ export function prochainDimanche(date: Date): Date {
 
 /** « 2026-08-23 » — clé stable d'un dimanche (heure de Paris), pour stocker. */
 export function cleDimanche(date: Date): string {
-  return formatDeDate("en-CA", {
-    timeZone: "Europe/Paris",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).format(date);
+  return jourIsoDeParis(date);
 }
 
 /** « 23 août » — le format des convocations, en français, heure de Paris. */
