@@ -122,6 +122,12 @@ export function clotureDuDimanche(libelle: string, maintenant: Date): Date | nul
   return heureDuJour(libelle, maintenant, -24);
 }
 
+/** La clôture dite aux joueurs : « vendredi minuit » la semaine du match, « vendredi 22 janvier, minuit » s'il est ouvert d'avance. */
+export function clotureEnMots(libelle: string, maintenant: Date): string {
+  const fin = clotureDuDimanche(libelle, maintenant);
+  return fin && (joursAvantDimanche(libelle, maintenant) ?? 0) > 7 ? `vendredi ${labelDateFr(new Date(fin.getTime() - 60_000))}, minuit` : "vendredi minuit";
+}
+
 /** Peut-on encore répondre pour ce dimanche ? De son ouverture au vendredi minuit d'avant. */
 export function reponsesOuvertesPour(libelle: string, maintenant: Date): boolean {
   const fin = clotureDuDimanche(libelle, maintenant);

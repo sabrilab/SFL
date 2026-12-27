@@ -9,10 +9,10 @@
 // (lib/sfl/ligue-annonce.ts), comme les divisions et l'outsider.
 //
 //   · La convocation : « J4 · Dimanche 1er novembre » — « 12h30 à
-//     l'Hippodrome de Marcq. Tu viens ? ». Du lundi 9 h au samedi 22 h, pour
-//     la convocation ouverte du prochain dimanche (depuis le 27/12, un
-//     dimanche ne s'ouvre que par un admin, convocation-ouverte.ts : sans
-//     son geste, rien ne part). Toucher ouvre la Map, sur
+//     l'Hippodrome de Marcq. Tu viens ? ». Du lundi 9 h au vendredi 22 h, pour
+//     la convocation ouverte du prochain dimanche (depuis le 27/12, ouverte
+//     par un admin, convocation-ouverte.ts, ou par le cron du lundi pendant
+//     la saison officielle : sinon rien ne part). Toucher ouvre la Map, sur
 //     le prochain match, où l'on répond (Je viens, Pas dispo).
 //   · Les résultats : quand la feuille de la journée a tous ses résultats,
 //     que l'admin n'y a plus touché depuis CALME, et au plus tôt 90 minutes
@@ -34,13 +34,13 @@
 //
 // Pur : aucune lecture de base, aucune horloge à lui.
 
-import { CONVOCATION_VALABLE_MS, instantParis, jourMoisDuLibelle, labelDateFr, prochainDimanche } from "./convocation-temps";
+import { CONVOCATION_VALABLE_MS, instantParis, jourMoisDuLibelle, labelDateFr, prochainDimanche, reponsesOuvertesPour } from "./convocation-temps";
 import { aParis } from "./divisions";
 import { findPlayerMatch } from "./engine";
 import { isHidden } from "./hidden";
 import { computeJournees, pointsPepite } from "./saisie/engine";
 import { appliquerMvpAuto } from "./saisie/mvp";
-import { journeeJouee, terrainDeJournee } from "./saisie/mutations";
+import { journeeJouee, terrainDeJournee, terrainDuMatch } from "./saisie/mutations";
 import { journeeRattrapee } from "./saisie/suspens";
 import { numeroSaison, type JourneeMeta, type Saison } from "./saisie/types";
 import { dernierBilan, nomDivision, type EtatDivisions } from "./divisions";
@@ -65,6 +65,9 @@ export interface ConvocationOuverte {
   id: number;
   date_label: string;
   created_at: string;
+  /** L'heure et le lieu posés par l'admin en l'ouvrant. */
+  heure?: string;
+  lieu?: string;
 }
 
 export interface AnnonceConvocation {
@@ -101,9 +104,10 @@ function journeeDuDimanche(saison: Saison, d: Date): JourneeMeta | undefined {
 
 /**
  * La convocation à annoncer à cet instant, ou null : celle du prochain
- * dimanche, du lundi 9 h au samedi 22 h (Paris). Le numéro, l'heure et le
- * lieu viennent de la saison : la journée de ce dimanche si l'admin l'a
- * créée, sinon la suivante de la dernière, à son heure et sur son terrain.
+ * dimanche, du lundi 9 h au vendredi 22 h (Paris) : les réponses closes, on ne
+ * demande plus « Tu viens ? ». Le numéro, l'heure et le lieu viennent de la
+ * journée de ce dimanche si elle est publiée ; sinon le numéro qui suit, à
+ * l'heure et au lieu de la convocation, ceux que l'app montre.
  */
 export function convocationAAnnoncer(
   saison: Saison,
@@ -115,15 +119,15 @@ export function convocationAAnnoncer(
   if (ici.jourIso === 7 || ici.heure < 9 || ici.heure >= 22) return null;
   const dimanche = prochainDimanche(maintenant);
   if (convocation.date_label !== labelDateFr(dimanche)) return null;
+  if (!reponsesOuvertesPour(convocation.date_label, maintenant)) return null;
   // Un admin peut l'avoir ouverte des semaines à l'avance ; celle d'une autre année ne s'annonce plus.
   if (maintenant.getTime() - new Date(convocation.created_at).getTime() > CONVOCATION_VALABLE_MS) return null;
 
   const derniere = [...saison.journees].sort((a, b) => b.j - a.j)[0];
   const propre = journeeDuDimanche(saison, dimanche);
-  const meta = propre ?? derniere;
   const j = propre?.j ?? (derniere?.j ?? 0) + 1;
-  const heure = meta?.heure ?? HEURE_LIGUE;
-  const terrain = terrainDeJournee(saison, meta ?? {});
+  const heure = propre?.heure ?? convocation.heure ?? derniere?.heure ?? HEURE_LIGUE;
+  const terrain = propre || !convocation.lieu ? terrainDeJournee(saison, propre ?? derniere ?? {}, convocation.lieu) : terrainDuMatch(saison, convocation.lieu);
   return {
     cle: `convocation-s${numeroSaison(saison)}-c${convocation.id}`,
     j,

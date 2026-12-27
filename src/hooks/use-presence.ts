@@ -31,7 +31,7 @@ import { SAISIE_EVENT } from "@/components/sfl/season-provider";
 import type { ConvocationTeam } from "@/lib/sfl/saisie/types";
 import { CONVOCATION_EVENT } from "@/lib/sfl/convocation-ouverte";
 import { ajusterEquipes } from "@/lib/sfl/divisions-equipes";
-import { dimanchePasse, equipesVisibles, equipesVisiblesPour, joursAvantDimanche, reponsesOuvertes, reponsesOuvertesPour } from "@/lib/sfl/convocation-temps";
+import { clotureEnMots, dimanchePasse, equipesVisibles, equipesVisiblesPour, joursAvantDimanche, reponsesOuvertes, reponsesOuvertesPour } from "@/lib/sfl/convocation-temps";
 import { rewardConvocationReply } from "@/lib/sfl/ballons";
 import { NEXT_MATCH } from "@/lib/sfl/data";
 import { supabase } from "@/lib/supabase";
@@ -75,6 +75,8 @@ export interface PresenceView {
   lu: boolean;
   /** Combien de jours avant ce dimanche (0 = aujourd'hui) ; null sans dimanche ouvert. */
   joursAvant: number | null;
+  /** Jusqu'à quand on répond, dit aux joueurs : « vendredi minuit ». */
+  cloture: string;
   /** Sa journée ; 0 sans dimanche ouvert. */
   journee: number;
   jour: string;
@@ -185,16 +187,20 @@ export function usePresence(): PresenceView {
           .limit(1);
         // Une coupure ne retire pas le dimanche de l'écran.
         if (error) return;
-        if (!cancelled) setLu(true);
         const convocation = (convs?.[0] as ServerConvocation | undefined) ?? null;
         if (convocation?.statut !== "ouverte") {
-          if (!cancelled) setServer(convocation && { convocation, reponses: {}, quand: {} });
+          if (!cancelled) {
+            setServer(convocation && { convocation, reponses: {}, quand: {} });
+            setLu(true);
+          }
           return;
         }
-        const { data: rows } = await sb
+        const { data: rows, error: refus } = await sb
           .from("presence")
           .select("reponse, updated_at, profiles ( name )")
           .eq("convocation_id", convocation.id);
+        // Ni les réponses déjà affichées.
+        if (refus) return;
         const reponses: Record<string, Reponse> = {};
         const quand: Record<string, string> = {};
         // Selon l'inférence de la relation, PostgREST renvoie `profiles` comme
@@ -205,7 +211,10 @@ export function usePresence(): PresenceView {
           if (prof?.name) reponses[prof.name] = r.reponse;
           if (prof?.name && r.updated_at) quand[prof.name] = r.updated_at;
         }
-        if (!cancelled) setServer({ convocation, reponses, quand });
+        if (!cancelled) {
+          setServer({ convocation, reponses, quand });
+          setLu(true);
+        }
       } catch {
         // Base injoignable : l'écran garde ce qu'il savait.
       }
@@ -215,6 +224,13 @@ export function usePresence(): PresenceView {
     load();
     // Un admin vient d'ouvrir ou de retirer un dimanche sur cet appareil.
     window.addEventListener(CONVOCATION_EVENT, load);
+    // L'app rouverte, le réseau revenu : un dimanche a pu s'ouvrir ou se
+    // retirer entre-temps, et le temps réel ne rejoue pas ce qu'il a manqué.
+    const auRetour = () => {
+      if (document.visibilityState === "visible") void load();
+    };
+    window.addEventListener("online", auRetour);
+    document.addEventListener("visibilitychange", auRetour);
     // Nom de canal UNIQUE par abonné. supabase-js renvoie le canal existant
     // quand on redemande un nom déjà pris : le deuxième écran qui montait ce
     // hook (l'accueil affiche l'annonce ET le panneau de présence) récupérait
@@ -232,12 +248,17 @@ export function usePresence(): PresenceView {
     return () => {
       cancelled = true;
       window.removeEventListener(CONVOCATION_EVENT, load);
+      window.removeEventListener("online", auRetour);
+      document.removeEventListener("visibilitychange", auRetour);
       if (channel) sb.removeChannel(channel);
     };
   }, [serverActive]);
 
   // Le carton rouge : suspendu pour la journée de cette convocation (levée par l'admin : il joue).
-  const dateDeLaConvocation = serverActive ? (dimancheOuvert ? label : "") : (activeConvocation(saison)?.date ?? NEXT_MATCH.date);
+  // Sans la base (session non vérifiée), pareil : un dimanche ouvert, et pas passé.
+  const dateLocale = activeConvocation(saison)?.date ?? "";
+  const localOuvert = !serverActive && !!dateLocale && !!maintenant && !dimanchePasse(dateLocale, maintenant);
+  const dateDeLaConvocation = serverActive ? (dimancheOuvert ? label : "") : localOuvert ? dateLocale : "";
   const jDeLaConvocation = useMemo(() => (dateDeLaConvocation ? numeroDuDimanche(saison, dateDeLaConvocation) : 0), [saison, dateDeLaConvocation]);
   const jSuspendu = useMemo(() => {
     const s = suspensionPour(saison, player.name, jDeLaConvocation);
@@ -258,7 +279,7 @@ export function usePresence(): PresenceView {
     async (r: Reponse): Promise<"ok" | "figee" | "erreur"> => {
       // Conversation expirée (vendredi minuit) : plus rien ne bouge —
       // sans réponse = non-participation. Sans dimanche ouvert, rien à quoi répondre.
-      if (!ouvert || (serverActive && !dimancheOuvert)) return "erreur";
+      if (!ouvert || !(serverActive ? dimancheOuvert : localOuvert)) return "erreur";
       // Suspendu (carton rouge) : pas de « Je viens » (l'écran ne le propose pas).
       if (jSuspendu != null && r === "present") return "erreur";
       // +2 Ballons pour avoir répondu — oui ou non — une fois par convocation.
@@ -309,7 +330,7 @@ export function usePresence(): PresenceView {
       if (ok) recompense();
       return ok ? "ok" : "erreur";
     },
-    [serverActive, server, dimancheOuvert, saison, player.name, ouvert, jSuspendu]
+    [serverActive, server, dimancheOuvert, localOuvert, saison, player.name, ouvert, jSuspendu]
   );
 
   const saveTeams = useCallback(
@@ -358,19 +379,21 @@ export function usePresence(): PresenceView {
 
   // Aucun dimanche ouvert (ou pas encore lu) : rien à montrer. L'heure et le
   // lieu du dernier restent, pour les journées de la Map qui n'ont pas les leurs.
-  if (serverActive && !(server && dimancheOuvert)) {
-    const heure = server?.convocation.heure ?? NEXT_MATCH.heure;
-    const lieu = server?.convocation.lieu ?? NEXT_MATCH.lieu;
+  if (serverActive ? !(server && dimancheOuvert) : !localOuvert) {
+    const derniere = serverActive ? server?.convocation : localConv;
+    const heure = derniere?.heure ?? NEXT_MATCH.heure;
+    const lieu = derniere?.lieu ?? NEXT_MATCH.lieu;
     return {
-      shared: true,
+      shared: serverActive,
       dimancheOuvert: false,
-      lu,
+      lu: lu || !serverActive,
       joursAvant: null,
+      cloture: "vendredi minuit",
       journee: 0,
       jour: "",
       heure,
       lieu,
-      effectif: server?.convocation.effectif ?? 10,
+      effectif: (serverActive && server?.convocation.effectif) || 10,
       rendezVous: { heure, lieu, match: null, terrain: null },
       mine: null,
       presents: [],
@@ -409,6 +432,7 @@ export function usePresence(): PresenceView {
       dimancheOuvert: true,
       lu: true,
       joursAvant: maintenant ? joursAvantDimanche(label, maintenant) : null,
+      cloture: maintenant ? clotureEnMots(label, maintenant) : "vendredi minuit",
       journee: jDeLaConvocation,
       jour: `${server.convocation.jour} ${server.convocation.date_label}`,
       heure: server.convocation.heure,
@@ -442,7 +466,8 @@ export function usePresence(): PresenceView {
     dimancheOuvert: true,
     lu: true,
     joursAvant: maintenant ? joursAvantDimanche(dateDeLaConvocation, maintenant) : null,
-    journee: NEXT_MATCH.journee,
+    cloture: maintenant ? clotureEnMots(dateDeLaConvocation, maintenant) : "vendredi minuit",
+    journee: jDeLaConvocation,
     jour: localConv ? `${localConv.jour} ${localConv.date}` : `${NEXT_MATCH.jour} ${NEXT_MATCH.date}`,
     heure: localConv?.heure ?? NEXT_MATCH.heure,
     lieu: localConv?.lieu ?? NEXT_MATCH.lieu,

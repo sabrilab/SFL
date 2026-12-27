@@ -116,7 +116,7 @@ export function PresencePanel({ compact = false, titre }: { compact?: boolean; t
           <ReponseScellee className="mt-4" mine={p.mine} onRepondre={p.answer} />
           {!p.mine && (
             <p className="mono-label mt-2.5 text-center text-encre-4">
-              Réponses jusqu&apos;à vendredi minuit
+              Réponses jusqu&apos;à {p.cloture}
             </p>
           )}
         </>

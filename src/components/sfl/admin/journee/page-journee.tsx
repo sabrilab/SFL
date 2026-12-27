@@ -72,7 +72,7 @@ import { isAdmin } from "@/lib/sfl/admin";
 import { TERRAINS_MAX } from "@/lib/sfl/equipes-division";
 import { haptique } from "@/lib/sfl/haptique";
 import { fermerDimanche, ouvrirDimanche } from "@/lib/sfl/convocation-ouverte";
-import { dimanchePasse, reponsesOuvertesPour } from "@/lib/sfl/convocation-temps";
+import { dimanchePasse, joursAvantDimanche, reponsesOuvertesPour } from "@/lib/sfl/convocation-temps";
 import { dejaPubliee, estBrouillon, jeterBrouillon } from "@/lib/sfl/saisie/brouillon";
 import { estEnSuspens, SIGNE_SUSPENS } from "@/lib/sfl/saisie/suspens";
 import { computeJournees } from "@/lib/sfl/saisie/engine";
@@ -198,10 +198,10 @@ export function PageJournee() {
   // La convocation n'est celle de la journée ouverte que si c'est son dimanche :
   // sinon ses « Je viens » et son « Il manque N » parleraient d'un autre jour.
   const convocationDuJour = !!meta && presence.dimancheOuvert && memeDate(presence.jour.replace(/^\D+/, ""), meta.date);
-  // Un dimanche ouvert que la saison n'a pas (sa journée supprimée, ou jamais préparée) : il se voit, et se retire, quelle que soit la journée affichée.
-  const convocationSeule = presence.dimancheOuvert && !saison.journees.some((m) => memeDate(presence.jour.replace(/^\D+/, ""), m.date));
-  // Aucun dimanche ne s'ouvre tout seul (27/12/2026) : la journée à venir attend ce geste, tant qu'on peut encore y répondre.
-  const aOuvrir = !!meta && presence.shared && presence.lu && !convocationDuJour && !estEnSuspens(meta) && reponsesOuvertesPour(meta.date, maintenant);
+  // Un dimanche ouvert que la saison n'a pas (sa journée supprimée, suspendue, ou jamais préparée) : il se voit, et se retire, quelle que soit la journée affichée.
+  const convocationSeule = presence.dimancheOuvert && !saison.journees.some((m) => !estEnSuspens(m) && memeDate(presence.jour.replace(/^\D+/, ""), m.date));
+  // Aucun dimanche ne s'ouvre tout seul (27/12/2026) : la journée à venir attend ce geste, jusqu'à son dimanche (après vendredi minuit, il montre le match et les équipes, les réponses restent closes).
+  const aOuvrir = !!meta && presence.shared && presence.lu && !convocationDuJour && !estEnSuspens(meta) && (joursAvantDimanche(meta.date, maintenant) ?? -1) >= 0;
   const [ouverture, setOuverture] = useState(false);
   const viens = useMemo(
     () => (convocationDuJour ? new Set([...presence.presents, ...presence.remplacants]) : new Set<string>()),
@@ -337,7 +337,7 @@ export function PageJournee() {
   /** Publier une journée à venir ouvre aussi son dimanche, si aucun ne l'est : on y répond, et chacun voit son match. */
   function ouvrirEnPubliant() {
     if (!meta || !presence.lu || presence.dimancheOuvert || dimanchePasse(meta.date, maintenant)) return;
-    void ouvrirDimanche(rendezVousDeLaJournee()).then((erreur) => {
+    void ouvrirDimanche({ ...rendezVousDeLaJournee(), siAucun: true }).then((erreur) => {
       if (erreur) toast(erreur);
     });
   }
@@ -348,7 +348,13 @@ export function PageJournee() {
     const { date, heure, lieu } = rendezVousDeLaJournee();
     setConfirmation({
       titre: `Ouvrir la J${meta.j} aux joueurs ?`,
-      detail: `Dim ${date} · ${heure} · ${lieu}${presence.dimancheOuvert ? `. Remplace ${presence.jour.toLowerCase()}.` : ""}`,
+      detail: [
+        `Dim ${date} · ${heure} · ${lieu}`,
+        !reponsesOuvertesPour(date, maintenant) && "Réponses closes",
+        presence.dimancheOuvert && `Remplace ${presence.jour.toLowerCase()}`,
+      ]
+        .filter(Boolean)
+        .join(". "),
       action: "Ouvrir",
       faire: () => {
         setOuverture(true);
@@ -365,15 +371,14 @@ export function PageJournee() {
 
   /** Retirer ce dimanche : plus personne ne le voit ; ses réponses reviennent s'il est rouvert. */
   function retirerLaConvocation() {
-    const id = presence.convocationId;
-    if (id == null) return;
+    if (presence.convocationId == null) return;
     const n = presence.jeViens.length;
     setConfirmation({
       titre: `Retirer le ${presence.jour.toLowerCase()} ?`,
       detail: n ? `${n} Je viens` : undefined,
       action: "Retirer",
       faire: () => {
-        void fermerDimanche(id).then((erreur) => {
+        void fermerDimanche().then((erreur) => {
           if (erreur) {
             haptique.refus();
             toast(erreur);

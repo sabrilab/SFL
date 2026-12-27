@@ -1,12 +1,14 @@
-// Le ménage du lundi matin : ferme la convocation du dimanche passé.
+// Le lundi matin : ferme la convocation du dimanche passé et, pendant la
+// saison officielle seulement, ouvre celle du dimanche qui vient.
 //
-// Appelée par le cron Vercel (voir vercel.json) chaque lundi. Elle clôture
-// les convocations ouvertes dont le dimanche est derrière nous, et n'en ouvre
-// AUCUNE (Bola, 27/12/2026 : « personne ne peut ajouter de match pour la
-// Sunday Five League à part les admins »). Jusque-là elle créait celle du
-// dimanche suivant toute seule ; ouvrir un dimanche est maintenant le geste
-// d'un admin (Admin → Journée, lib/sfl/convocation-ouverte.ts), et celui
-// qu'il a ouvert d'avance reste ouvert.
+// Appelée par le cron Vercel (voir vercel.json) chaque lundi. Hors saison
+// (tout janvier 2027 : des concepts et un amical), elle n'ouvre RIEN : un
+// dimanche ne s'ouvre que par un admin (Admin → Journée,
+// lib/sfl/convocation-ouverte.ts). Bola, 27/12/2026 : « À partir du 7
+// février, on reprend la SFL en ligue […] chaque semaine, préparer les
+// dimanches, sans que l'admin ait à ouvrir. » Le calendrier et la décision
+// sont dans lib/sfl/saison-officielle.ts ; un dimanche ouvert d'avance ou
+// retiré par un admin ne bouge pas.
 //
 // Au passage, elle vide le journal d'usage, le suivi des notifications et les
 // liens de parrainage ouverts de ce qui a plus de 13 mois, comme le promet la
@@ -31,6 +33,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { Client } from "pg";
 import { candidateUrls, normalizeDbUrl } from "@/lib/server/migrate";
 import { dimanchePasse, instantParis } from "@/lib/sfl/convocation-temps";
+import { dimancheAOuvrir, rendezVousDuDimanche, type LigneConvocation } from "@/lib/sfl/saison-officielle";
+import type { Saison } from "@/lib/sfl/saisie/types";
 
 export const dynamic = "force-dynamic";
 
@@ -119,7 +123,22 @@ export async function GET(req: NextRequest) {
       if (passees.length) {
         await client.query("update public.convocations set statut = 'cloturee' where id = any($1::bigint[])", [passees]);
       }
-      return NextResponse.json({ status: "ok", fermees: passees.length });
+
+      // Pendant la saison officielle, le dimanche qui vient s'ouvre à toute la ligue.
+      const { rows: lignes } = await client.query<LigneConvocation>(
+        "select date_label, statut, created_at from public.convocations order by id desc limit 20"
+      );
+      const label = dimancheAOuvrir(lignes, maintenant);
+      if (label) {
+        const { rows: doc } = await client.query<{ data: Saison }>("select data from public.saison where id = 1");
+        const { heure, lieu } = rendezVousDuDimanche(doc[0]?.data ?? null, label);
+        await client.query(
+          `insert into public.convocations (journee, jour, date_label, heure, lieu, statut)
+           select coalesce(max(journee), 0) + 1, 'Dimanche', $1, $2, $3, 'ouverte' from public.convocations`,
+          [label, heure, lieu]
+        );
+      }
+      return NextResponse.json({ status: "ok", fermees: passees.length, ouverte: label });
     } catch (e) {
       console.error("[cron] convocations :", e instanceof Error ? e.message : String(e));
       return NextResponse.json(ECHEC, { status: 500 });

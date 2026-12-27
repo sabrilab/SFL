@@ -82,7 +82,7 @@ export default function Discussions() {
             </div>
             <p className="mt-[11px] text-ligne leading-[1.45] text-encre-2">
               Salut {player.name.split(" ")[0]}, dispo ce {presence.jour.toLowerCase()} pour la J
-              {presence.journee} de la SFL ? Réponds avant vendredi minuit — oui ou non, ça
+              {presence.journee} de la SFL ? Réponds avant {presence.cloture} — oui ou non, ça
               rapporte 2 ⚽.
             </p>
           </div>
