@@ -70,7 +70,8 @@
 
 import { jourIsoDeParis } from "@/lib/format-date";
 import { findPlayerMatch, type Journee, type JourneeMatch, type MatchTeam } from "./engine";
-import type { Saison } from "./saisie/types";
+import type { MatchEntry, Saison } from "./saisie/types";
+import { FINALE_PEPITE } from "./saisie/engine";
 import { jourMoisDuLibelle } from "./convocation-temps";
 import { titresTombes, voteOuvertA } from "./revelation";
 import { supabase } from "@/lib/supabase";
@@ -561,7 +562,8 @@ export function titresDecides(
  * effacé). Ilyes, 03/11/2026 : « Garder » (la J4, au Match 4, Noirs 4 contre
  * Blancs 5 : aucune voix, l'Impact de Yanis Bouzenita et la Défensive
  * d'Ayman cochés par l'admin). Le MVP ne change pas. Même référence
- * renvoyée si rien ne change.
+ * renvoyée si rien ne change. Les points des votes de la saison s'ajoutent
+ * avec les titres de la J12 (avecPointsDesVotes).
  */
 export function appliquerVotes(saison: Saison, journees: Journee[], votes: VoteFigure[], maintenant: Date): Saison {
   const decidees = titresDecides(saison, journees, votes, maintenant);
@@ -583,7 +585,70 @@ export function appliquerVotes(saison: Saison, journees: Journee[], votes: VoteF
     if (next !== e) change = true;
     return next;
   });
-  return change ? { ...saison, entries } : saison;
+  return avecPointsDesVotes(change ? { ...saison, entries } : saison, journees, votes, maintenant);
+}
+
+/* ---------------------- Les votes sans la carte ------------------------- */
+// Bola, 27/12/2026 : « le nombre de votes non comptabilisés qu'ils ont reçus
+// toute la saison, divisé par 2, arrondi au point supérieur ». Carte par carte :
+// « s'il a 2 votes perdants pour Impact, mais qu'il a été élu défenseur, tu lui
+// mets ses 2 votes perdants de Impact. Et vice versa. » Un ex æquo est élu.
+
+/** Les voix valables d'un joueur dans la saison, et celles qui ne lui ont pas donné la carte. */
+export interface VoixDeLaSaison {
+  recues: number;
+  sansCarte: number;
+}
+
+/** Joueur → ses voix de la saison, sur les votes tombés (titresTombes) seulement. */
+export function voixDeLaSaison(saison: Saison, journees: Journee[], votes: VoteFigure[], maintenant: Date): Map<string, VoixDeLaSaison> {
+  const out = new Map<string, VoixDeLaSaison>();
+  const numero = saison.numero ?? 0;
+  for (const jn of journees) {
+    if (!journeeAvecVote(jn) || !titresTombes(saison, jn.j, maintenant)) continue;
+    const valables = votesDuJour(votes, jn.date, jn.j);
+    for (const cat of CATEGORIES_VOTE) {
+      for (const m of jn.matches ?? []) {
+        for (const eq of decompterMatch(valables, numero, jn.j, m, cat).equipes) {
+          for (const [nom, n] of eq.voix) {
+            const v = out.get(nom) ?? { recues: 0, sansCarte: 0 };
+            out.set(nom, { recues: v.recues + n, sansCarte: v.sansCarte + (eq.elus.includes(nom) ? 0 : n) });
+          }
+        }
+      }
+    }
+  }
+  return out;
+}
+
+/** Les points Pépite de ces voix : la moitié, arrondie au-dessus, sur le total de la saison. */
+export const pointsDesVotes = (sansCarte: number): number => Math.ceil(sansCarte / 2);
+
+/** Les points des votes de la saison comptent-ils à cet instant ? Avec les résultats finaux de la J12, pas avant (FINALE_DEVOILEE). */
+export function pointsDesVotesTombes(saison: Saison, maintenant: Date): boolean {
+  const { saison: numero, j } = FINALE_PEPITE;
+  return saison.numero === numero && saison.journees.some((m) => m.j === j) && titresTombes(saison, j, maintenant);
+}
+
+/**
+ * La saison avec les points des votes : une ligne de plus à la J12 par joueur
+ * qui en a, ni présence ni match (`extraTime`, sans équipe, et pas « Présent »,
+ * pour n'être comptée nulle part comme un dimanche joué). Reposées entières à
+ * chaque appel, jamais additionnées : même référence si rien ne change.
+ */
+function avecPointsDesVotes(saison: Saison, journees: Journee[], votes: VoteFigure[], maintenant: Date): Saison {
+  const { j } = FINALE_PEPITE;
+  const deja = saison.entries.filter((e) => e.bonusVotes);
+  const neuves: MatchEntry[] = pointsDesVotesTombes(saison, maintenant)
+    ? [...voixDeLaSaison(saison, journees, votes, maintenant)]
+        .filter(([, v]) => v.sansCarte > 0)
+        .map(([player, v]) => ({
+          j, player, team: null, statut: "Absent justifié", result: null, sflTime: false, buts: 0, passes: 0, cleanSheet: false,
+          mvp: false, impact: false, def: false, retard: false, note: "Votes", extraTime: true, bonusVotes: pointsDesVotes(v.sansCarte),
+        }))
+    : [];
+  if (deja.length === neuves.length && neuves.every((e, i) => e.player === deja[i].player && e.bonusVotes === deja[i].bonusVotes)) return saison;
+  return { ...saison, entries: [...saison.entries.filter((e) => !e.bonusVotes), ...neuves] };
 }
 
 /**

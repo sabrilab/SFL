@@ -76,6 +76,7 @@
 
 import { UneFinale } from "./une-finale";
 import { UneRattrapee } from "./une-rattrapee";
+import { UneVotes } from "./une-votes";
 import { formatDeDate, jourIsoDeParis } from "@/lib/format-date";
 import { useRouter } from "next/navigation";
 import dynamic from "next/dynamic";
@@ -1185,6 +1186,8 @@ function EpoqueEnCours({ epoques, vue, onVue, classement, exploit }: PropsEpoque
           {/* La finale à la une, tant que dure sa semaine et qu'elle n'est pas jouée (Bola, 21/12 ; une-finale.tsx). */}
           {/* La journée rattrapée, quelques jours après sa reprise (Bola, 22/12 ; une-rattrapee.tsx). */}
           <UneRattrapee moi={me} ouvrir={allerALaJournee} />
+          {/* Tes points des votes de la saison, après le dévoilement de la J12 (Bola, 27/12 ; une-votes.tsx). */}
+          <UneVotes moi={me} voirClassement={() => onVue("classements")} />
           {!dimanches.some((d) => d.j === FINALE_PEPITE.j) && <UneFinale />}
           <VoteDuJour me={me} lesquels="ouverts" />
           {/* Le vote du public, pour qui ne joue pas la journée (Bola, 21/12 ; vote-public.tsx). */}

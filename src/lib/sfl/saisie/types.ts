@@ -42,6 +42,8 @@ export interface MatchEntry {
   teamScoreBonus?: number; // buts d'équipe non attribués à un joueur (ex. but d'extra time)
   pepiteBonus?: number; // points Pépite manuels (ex. +1 pour un extra time)
   extraTime?: boolean; // n'ouvre ni présence ni match : seuls note/bonus s'appliquent
+  /** Ses points pour les votes de la saison qui ne lui ont pas donné la carte : une ligne à part, posée par appliquerVotes (votes.ts), jamais saisie. */
+  bonusVotes?: number;
   /** Recopiée pour le compte vitrine, sur son seul téléphone (compte-vitrine.ts) : jamais écrite. */
   vitrine?: true;
 }

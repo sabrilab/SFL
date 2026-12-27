@@ -367,7 +367,7 @@ export function prochaineTransition(s: SaisonHeures, t: Date): Date | null {
 /** Une ligne remise dans la forme d'une feuille posée (poserEquipes) : qui, où, quand ; rien de joué. */
 function posee(e: MatchEntry): MatchEntry {
   // eslint-disable-next-line @typescript-eslint/no-unused-vars
-  const { arrets, interceptions, teamScoreBonus, pepiteBonus, ...reste } = e;
+  const { arrets, interceptions, teamScoreBonus, pepiteBonus, bonusVotes, ...reste } = e;
   return {
     ...reste,
     result: null,

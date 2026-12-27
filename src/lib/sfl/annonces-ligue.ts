@@ -29,6 +29,11 @@
 //     reprise, pendant deux jours. Un joueur de la journée reçoit ses points,
 //     ses buts et ses passes ; les autres, que les stats sont là. Toucher
 //     déplie la journée dans les Actus (/ligue#j5).
+//   · Les points des votes (Bola, 27/12 : « tu leur expliques que c'est le
+//     nombre de votes non comptabilisés qu'ils ont reçus toute la saison,
+//     divisé par 2, arrondi au point supérieur ») : une demi-heure après le
+//     dévoilement de la J12 (FINALE_DEVOILEE), pendant cinq jours, à ceux qui
+//     en ont. Les Actus portent la même annonce (actus/une-votes.tsx).
 // Jamais la nuit : de 22 h (22 h 30 pour les résultats) à 9 h, l'annonce
 // attend le matin.
 //
@@ -38,7 +43,7 @@ import { CONVOCATION_VALABLE_MS, instantParis, jourMoisDuLibelle, labelDateFr, p
 import { aParis } from "./divisions";
 import { findPlayerMatch } from "./engine";
 import { isHidden } from "./hidden";
-import { computeJournees, finaleEnAttente, pointsPepite } from "./saisie/engine";
+import { computeJournees, FINALE_PEPITE, finaleEnAttente, pointsPepite } from "./saisie/engine";
 import { appliquerMvpAuto } from "./saisie/mvp";
 import { journeeJouee, terrainDeJournee, terrainDuMatch } from "./saisie/mutations";
 import { journeeRattrapee } from "./saisie/suspens";
@@ -47,6 +52,7 @@ import { dernierBilan, nomDivision, type EtatDivisions } from "./divisions";
 import { nouveauRegime } from "./revelation";
 import { titresEnMots } from "./fiche-joueur";
 import { ORDRE_TITRES } from "./puces-titres";
+import { pointsDesVotes, pointsDesVotesTombes, type VoixDeLaSaison } from "./votes";
 
 /** La feuille ne bouge plus depuis ce temps-là : l'admin a fini de la remplir. */
 export const CALME = 30 * 60_000;
@@ -197,6 +203,57 @@ export function texteReprise(saison: Saison, j: number, joueur: string): { titre
   return {
     titre: `La J${j} est rattrapée · +${pluriel(g.points, "point", "points")}`,
     texte: stats ? `${stats}. Tes stats sont dans l'app.` : "Ta présence et la victoire comptent au classement.",
+  };
+}
+
+/** Les points des votes restent à la une des Actus, et leur notification part, ce temps-là après le dévoilement. */
+const ANNONCE_VOTES = 5 * 24 * 3600_000;
+
+/** L'annonce des points des votes est-elle à la une des Actus ? Dès le dévoilement de la J12, cinq jours. */
+export function votesALaUne(saison: Saison, maintenant: Date): boolean {
+  const depuis = maintenant.getTime() - Date.parse(FINALE_PEPITE.devoilee ?? "");
+  return depuis >= 0 && depuis < ANNONCE_VOTES && pointsDesVotesTombes(saison, maintenant);
+}
+
+/** La notification des points des votes, ou null : à la une depuis CALME au moins, de 9 h à 22 h (Paris). */
+export function votesAAnnoncer(saison: Saison, maintenant: Date): { cle: string } | null {
+  const ici = instantParis(maintenant);
+  if (ici.heure < 9 || ici.heure >= 22 || !votesALaUne(saison, maintenant)) return null;
+  if (maintenant.getTime() - Date.parse(FINALE_PEPITE.devoilee!) < CALME) return null;
+  return { cle: `votes-s${numeroSaison(saison)}` };
+}
+
+export interface ExempleDeVotes {
+  noms: string[];
+  recues: number;
+}
+
+/**
+ * L'exemple de la règle (Bola : « tu peux très bien citer des exemples ») : des
+ * joueurs au même nombre de votes, tous gagnants, donc sans point. Le plus
+ * grand nombre partagé par deux joueurs au moins ; à défaut, le premier.
+ */
+export function exempleDeVotes(voix: ReadonlyMap<string, VoixDeLaSaison>): ExempleDeVotes | null {
+  const parNombre = new Map<number, string[]>();
+  for (const [nom, v] of voix) {
+    if (v.recues > 0 && v.sansCarte === 0 && !isHidden(nom)) parNombre.set(v.recues, [...(parNombre.get(v.recues) ?? []), nom]);
+  }
+  const groupes = [...parNombre].sort(([a], [b]) => b - a);
+  const g = groupes.find(([, noms]) => noms.length > 1) ?? groupes[0];
+  return g ? { recues: g[0], noms: g[1].sort((a, b) => a.localeCompare(b, "fr")).slice(0, 3) } : null;
+}
+
+/** La notification des points des votes d'un joueur ; null s'il n'en a pas. */
+export function texteVotes(voix: ReadonlyMap<string, VoixDeLaSaison>, joueur: string): { titre: string; texte: string } | null {
+  const n = voix.get(joueur)?.sansCarte ?? 0;
+  if (!n) return null;
+  const points = pointsDesVotes(n);
+  const regle = `${pluriel(n, "vote reçu", "votes reçus")} cette saison sans avoir la carte. Divisé par 2, arrondi au-dessus.`;
+  const x = exempleDeVotes(voix);
+  const exemple = x ? ` ${etListe(x.noms)} : ${pluriel(x.recues, "vote", "votes")}${x.noms.length > 1 ? " chacun" : ""}, tous gagnants, donc 0 point.` : "";
+  return {
+    titre: `+${pluriel(points, "point Pépite", "points Pépite")} pour tes votes`,
+    texte: (regle + exemple).length <= 180 ? regle + exemple : regle,
   };
 }
 
