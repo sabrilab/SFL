@@ -932,8 +932,8 @@ export default function MapPage() {
 
   const [fiche, setFiche] = useState(false);
   const [ficheAdmin, setFicheAdmin] = useState(false);
-  /** Les réglages ouverts par « + », Concept : les concepts passent devant les journées. */
-  const [nouveauConcept, setNouveauConcept] = useState(false);
+  /** Les réglages ouverts depuis un concept, ou par « + », Concept : les concepts passent devant les journées. */
+  const [conceptsDevant, setConceptsDevant] = useState(false);
   const [choix, setChoixBrut] = useState<string | null>(null);
   // La carte « Ton match » au bout du carrousel (le match que la Map propose
   // d'ouvrir) : choisie, le plan montre son terrain ; choisir un match la quitte.
@@ -973,6 +973,9 @@ export default function MapPage() {
   // Le match choisi : celui qu'on a touché s'il est encore là, sinon la une.
   // Un dimanche plus ancien se choisit depuis la page de son lieu.
   const choisi = affiches.find((m) => m.cle === choix) ?? matchs.find((m) => m.cle === choix) ?? ligueJouees.find((m) => m.cle === choix) ?? une;
+  // Plus rien à montrer dans la page ouverte, ou son concept est parti (passé,
+  // dépublié, supprimé) : elle se ferme, au lieu de rester vide ou de changer de match.
+  if (fiche && !ficheAdmin && (!choisi || (/^c\d/.test(choix ?? "") && choisi.cle !== choix))) setFiche(false);
   // Les matchs du lieu du choisi, du plus ancien au prochain : la page du
   // lieu les fait défiler (Sabri, 31/10 : « on pourrait même voir les autres
   // matchs précédents »).
@@ -1475,13 +1478,17 @@ export default function MapPage() {
   };
 
   // Un concept caché : l'admin le publie depuis sa carte, et peut se reprendre aussitôt.
-  const publierIci = admin && !!conceptIci && !conceptIci.ouvert;
+  // « Publier » garde sa place un instant, éteint : un second toucher ne tombe pas sur « Je viens », qui le remplace.
+  const [enPublication, setEnPublication] = useState<number | null>(null);
+  const publierIci = admin && !!conceptIci && (!conceptIci.ouvert || enPublication === conceptIci.id);
   const publier = async () => {
     if (!conceptIci) return;
     const { id, nom } = conceptIci;
     navigator.vibrate?.(10);
     geste("publier-concept", { concept: nom });
+    setEnPublication(id);
     const refus = await reglerConcept(id, { ouvert: true });
+    window.setTimeout(() => setEnPublication(null), refus ? 0 : 800);
     if (refus) return void toast.error(refus);
     toast.success(`${titreDuConcept(conceptIci)} : publié pour tous.`, {
       action: { label: "Annuler", onClick: () => void reglerConcept(id, { ouvert: false }).then((r) => r && toast.error(r)) },
@@ -1832,6 +1839,9 @@ export default function MapPage() {
   // La fiche du match : la feuille qui monte du bas, comme dans l'app.
   const [fond, setFond] = useState<FondCarte>("plan");
   const ouvrirFiche = (admin = false) => {
+    // Un concept reste celui qu'on a ouvert, même si sa nouvelle date en met un autre à la une.
+    if (conceptIci && choisi) setChoixBrut(choisi.cle);
+    if (conceptIci && admin) setConceptsDevant(true);
     setFicheAdmin(admin);
     setFiche(true);
   };
@@ -1867,7 +1877,7 @@ export default function MapPage() {
             onJoueur={toucherJoueur}
             viser={viser}
             cadrerSur={cadrage}
-            ouvrirSur={ouvrirSurFinale ?? ouvrirSurLaLigue}
+            ouvrirSur={ouvrirSurFinale ?? (toi ? null : ouvrirSurLaLigue)}
             matchsEnRetrait={enContrats}
             possibles={enContrats ? SANS_POSSIBLES : calques.terrains ? possiblesZones : surCarte ? seulPropose : SANS_POSSIBLES}
             possibleChoisi={enContrats ? null : (leve ?? (surCarte ? (ouPropose?.id ?? null) : null))}
@@ -2178,7 +2188,7 @@ export default function MapPage() {
             </div>
           ) : publierIci ? (
             <div data-traverse className="flex max-w-full items-center justify-center gap-2 px-4">
-              <button type="button" onClick={() => void publier()} className="bouton-encre flex h-[30px] shrink-0 items-center gap-[5px] px-3.5 text-[12.5px] font-semibold">
+              <button type="button" disabled={enPublication !== null} onClick={() => void publier()} className="bouton-encre flex h-[30px] shrink-0 items-center gap-[5px] px-3.5 text-[12.5px] font-semibold">
                 Publier
               </button>
               <button type="button" onClick={() => ouvrirFiche(true)} className="bouton-givre flex h-[30px] shrink-0 items-center gap-[6px] px-3 text-[12.5px] font-semibold">
@@ -2250,7 +2260,7 @@ export default function MapPage() {
       </section>
 
       {/* ─── Les réglages des matchs (admin) : la feuille du bas, comme avant ─── */}
-      <Sheet open={fiche && ficheAdmin} onOpenChange={(o) => { setFiche(o); if (!o) { setFicheAdmin(false); setNouveauConcept(false); } }} titre="les matchs">
+      <Sheet open={fiche && ficheAdmin} onOpenChange={(o) => { setFiche(o); if (!o) { setFicheAdmin(false); setConceptsDevant(false); } }} titre="les matchs">
         <SheetContent side="bottom" className="max-h-[88dvh] overflow-y-auto rounded-t-[28px] pb-[calc(env(safe-area-inset-bottom,0px)+1.5rem)]">
           <SheetHeader className="px-5 pt-5 pb-0">
             <SheetTitle className="text-[26px] font-bold tracking-tight">Les matchs</SheetTitle>
@@ -2259,8 +2269,7 @@ export default function MapPage() {
             {/* L'admin écrit depuis le document entier, brouillons compris
                 (saisie/brouillon.ts) : jamais depuis la saison des joueurs. */}
             <OuSeJouent saison={saisieStore.load()} matchs={ligue} terrains={terrains} matchsDe={matchsDe} onSauver={sauver} />
-            {/* Ouverts depuis un concept, ses réglages passent devant. */}
-            <div className={conceptIci || nouveauConcept ? "-order-1" : undefined}>
+            <div className={conceptsDevant ? "-order-1" : undefined}>
               <ReglagesConcepts
                 concepts={concepts}
                 premier={conceptIci?.id}
@@ -2441,6 +2450,7 @@ export default function MapPage() {
               ) : publierIci ? (
                 <button
                   type="button"
+                  disabled={enPublication !== null}
                   onClick={() => void publier()}
                   className="bouton-encre pointer-events-auto flex h-12 items-center gap-2 px-6 text-[15px] font-semibold"
                 >
@@ -2660,7 +2670,7 @@ export default function MapPage() {
             admin
               ? () => {
                   setOuvrir(null);
-                  setNouveauConcept(true);
+                  setConceptsDevant(true);
                   setFicheAdmin(true);
                   setFiche(true);
                 }

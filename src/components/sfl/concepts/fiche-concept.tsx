@@ -3,6 +3,7 @@
 // Un concept dans la page de son lieu : la réponse scellée, comme pour un
 // dimanche (reponse-scellee.tsx), et ceux qui viennent, en cartes.
 
+import { useState } from "react";
 import { ReponseScellee } from "@/components/sfl/reponse-scellee";
 import { JeVeuxJouer } from "@/components/sfl/compte/je-veux-jouer";
 import { QuiVient } from "@/components/sfl/qui-vient";
@@ -21,6 +22,13 @@ export function FicheConcept({
   onRepondre: (r: ReponseConcept) => Promise<"ok" | "figee" | "erreur">;
 }) {
   const venus = venusDe(c);
+  // L'admin a effacé ma réponse : la piste revient, sans rouvrir la page.
+  const [avant, setAvant] = useState(mine);
+  const [tour, setTour] = useState(0);
+  if (avant !== mine) {
+    setAvant(mine);
+    if (!mine) setTour(tour + 1);
+  }
   const inconnu = [!c.heure && "heure", !c.lieu && "lieu"].filter(Boolean).join(" et ");
   return (
     <section className="glass rounded-3xl p-5">
@@ -31,7 +39,7 @@ export function FicheConcept({
       {!c.ouvert || !c.reponses ? null : horsSfl ? (
         <JeVeuxJouer className="bouton-encre mt-4 flex h-12 w-full items-center justify-center gap-2 text-[15px] font-semibold" />
       ) : (
-        <ReponseScellee className="mt-4" mine={mine} onRepondre={onRepondre} />
+        <ReponseScellee key={tour} className="mt-4" mine={mine} onRepondre={onRepondre} />
       )}
       {((c.ouvert && c.reponses) || venus.length > 0) && (
         <div className="mt-4 flex items-baseline justify-between">

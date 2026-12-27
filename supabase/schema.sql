@@ -11083,7 +11083,7 @@ create policy "concept_joueurs: je réponds pour moi"
   with check (
     player_id = (select auth.uid())
     and (select public.est_membre())
-    and (select public.joueur_sfl((select auth.uid())))
+    and not (select public.hors_sfl())
     and exists (
       select 1 from public.concepts c
       where c.id = concept_id and c.ouvert and c.reponses

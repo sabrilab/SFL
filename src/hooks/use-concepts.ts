@@ -30,6 +30,8 @@ export function useConcepts(): ConceptLu[] {
     window.addEventListener(CONCEPTS_EVENT, charger);
     window.addEventListener("online", charger);
     document.addEventListener("visibilitychange", auRetour);
+    // Une carte dépubliée : la règle RLS la cache aux joueurs, le temps réel ne peut donc pas le leur dire.
+    const minuteur = window.setInterval(auRetour, 60_000);
     const sb = supabase();
     let canal: ReturnType<typeof sb.channel> | null = null;
     try {
@@ -46,6 +48,7 @@ export function useConcepts(): ConceptLu[] {
       window.removeEventListener(CONCEPTS_EVENT, charger);
       window.removeEventListener("online", charger);
       document.removeEventListener("visibilitychange", auRetour);
+      window.clearInterval(minuteur);
       if (canal) sb.removeChannel(canal);
     };
   }, [actif]);

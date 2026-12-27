@@ -43,8 +43,11 @@ function UnContreUn({ c, moi, grand }: { c: ConceptLu; moi: string; grand?: bool
   );
 }
 
-/** La taille qui fait tenir le mot le plus long dans la largeur, en cqw. */
-const tailleDesMots = (nom: string) => Math.min(27, 104 / Math.max(...nom.split(/\s+/).map((m) => m.length)));
+/** La taille qui fait tenir le mot le plus long dans la largeur, et tous les mots, un par ligne au pire, dans la hauteur ; en cqw. */
+function tailleDesMots(nom: string): number {
+  const mots = nom.split(/\s+/);
+  return Math.min(27, 90 / Math.max(...mots.map((m) => m.length)), 86 / mots.length);
+}
 
 export function CarteConcept({
   c,

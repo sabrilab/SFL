@@ -43,8 +43,10 @@ delete from public.concepts;
 insert into public.concepts (id, face, nom, jour, ouvert, reponses) overriding system value
 select x.id, '1c1', '1 contre 1', (now() at time zone 'Europe/Paris')::date + x.ecart, x.ouvert, x.reponses
   from (values (901, 7, true, true), (902, 7, false, true), (903, 7, true, false), (904, -1, true, true), (905, 0, true, true)) x(id, ecart, ouvert, reponses);
--- Naim a un compte, sans être de la ligue ; Anis n'est pas validé.
-update public.saison set data = jsonb_set(data, '{roster}', '[{"name":"Ilyes"},{"name":"Théo"},{"name":"Badis"},{"name":"Sami"},{"name":"Kader"}]') where id = 1;
+-- Naim est un joueur Bola (venu par le site, hors de l'effectif) ; Badis a un compte de la ligue que
+-- l'effectif a perdu, il répond comme au dimanche ; Sami n'est pas validé.
+insert into public.parrainages (filleul, canal) select id, 'site' from public.profiles where name = 'Naim' and id::text like 'd0000000-%';
+update public.saison set data = jsonb_set(data, '{roster}', '[{"name":"Ilyes"},{"name":"Théo"},{"name":"Sami"},{"name":"Kader"}]') where id = 1;
 update public.profiles set valide = false where name = 'Sami' and id::text like 'd0000000-%';
 
 create function pg_temp.reponse(concept int, qui text, r text default 'present') returns text language sql as $$
@@ -68,6 +70,7 @@ select pg_temp.egal('3 pas à un concept caché', pg_temp.en('Théo', pg_temp.re
 select pg_temp.egal('3 pas quand c''est fermé', pg_temp.en('Théo', pg_temp.reponse(903, 'Théo')), '42501');
 select pg_temp.egal('3 pas le lendemain', pg_temp.en('Théo', pg_temp.reponse(904, 'Théo')), '42501');
 select pg_temp.egal('3 pas un joueur Bola', pg_temp.en('Naim', pg_temp.reponse(901, 'Naim')), '42501');
+select pg_temp.egal('3 un membre que l''effectif a perdu', pg_temp.en('Badis', pg_temp.reponse(905, 'Badis')), '1');
 select pg_temp.egal('3 la réponse est scellée', pg_temp.en('Théo', 'delete from public.concept_joueurs'), '0');
 select pg_temp.egal('3 et ne se change pas', pg_temp.en('Théo', $$update public.concept_joueurs set reponse = 'absent'$$), '42501');
 select pg_temp.egal('3 ni sa date', pg_temp.en('Badis', 'insert into public.concept_joueurs (concept_id, player_id, reponse, created_at) values (901, ''d0000000-0000-0000-0000-00000000000d'', ''present'', ''2020-01-01'')'), '42501');

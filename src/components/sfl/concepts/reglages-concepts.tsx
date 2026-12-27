@@ -75,14 +75,14 @@ export function ReglagesConcepts({
       </div>
       <ul>
         {[...concepts].sort((a, b) => rang(a) - rang(b)).map((c) => (
-          <Reglage key={c.id} c={c} terrains={terrains} chercher={chercher} />
+          <Reglage key={c.id} c={c} aujourdhui={aujourdhui} terrains={terrains} chercher={chercher} />
         ))}
       </ul>
     </section>
   );
 }
 
-function Reglage({ c, terrains, chercher }: { c: ConceptLu; terrains: Terrain[]; chercher: (bouton: string, onPlacer: (l: Lieu) => void) => ReactNode }) {
+function Reglage({ c, aujourdhui, terrains, chercher }: { c: ConceptLu; aujourdhui: string; terrains: Terrain[]; chercher: (bouton: string, onPlacer: (l: Lieu) => void) => ReactNode }) {
   const [adresse, setAdresse] = useState(false);
   const [retirer, setRetirer] = useState(false);
   const regler = (champs: Partial<ReglagesConcept>, fait: string) => void dire(reglerConcept(c.id, champs), fait);
@@ -115,7 +115,22 @@ function Reglage({ c, terrains, chercher }: { c: ConceptLu; terrains: Terrain[];
         {texte("etape", "Étape", "La finale")}
         <label className="flex min-w-0 flex-col gap-1">
           <span className="text-[12px] text-muted-foreground">Date</span>
-          <Input key={c.jour} type="date" defaultValue={c.jour} onBlur={(e) => e.target.value && e.target.value !== c.jour && regler({ jour: e.target.value }, "Date enregistrée.")} />
+          <Input
+            key={c.jour}
+            type="date"
+            min={aujourdhui}
+            defaultValue={c.jour}
+            onBlur={(e) => {
+              const v = e.target.value;
+              if (!v || v === c.jour) return;
+              // Passé (ou l'an 27, tapé en deux chiffres) : la carte quitterait la Map sans un mot.
+              if (v < aujourdhui) {
+                e.target.value = c.jour;
+                return void toast.error("Choisis un jour à venir.");
+              }
+              regler({ jour: v }, "Date enregistrée.");
+            }}
+          />
         </label>
         <label className="flex min-w-0 flex-col gap-1">
           <span className="text-[12px] text-muted-foreground">Heure</span>
@@ -124,6 +139,8 @@ function Reglage({ c, terrains, chercher }: { c: ConceptLu; terrains: Terrain[];
             type="time"
             defaultValue={c.heure?.replace("h", ":") ?? ""}
             onBlur={(e) => {
+              // À moitié tapée, le navigateur la rend vide : ne pas effacer l'heure d'avant.
+              if (e.target.validity.badInput) return void toast.error("Heure incomplète.");
               const v = e.target.value.slice(0, 5).replace(":", "h") || null;
               if (v !== c.heure) regler({ heure: v }, "Heure enregistrée.");
             }}
