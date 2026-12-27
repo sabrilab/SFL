@@ -223,6 +223,10 @@ export function votesAAnnoncer(saison: Saison, maintenant: Date): { cle: string 
   return { cle: `votes-s${numeroSaison(saison)}` };
 }
 
+/** Le message des points des votes a-t-il encore à partir ? Un jour après le dévoilement, une plage de 9 h à 22 h est passée : la saison peut se clôturer. */
+export const votesEnEnvoi = (saison: Saison, maintenant: Date): boolean =>
+  votesALaUne(saison, maintenant) && maintenant.getTime() - Date.parse(FINALE_PEPITE.devoilee!) < 24 * 3600_000;
+
 export interface ExempleDeVotes {
   noms: string[];
   recues: number;

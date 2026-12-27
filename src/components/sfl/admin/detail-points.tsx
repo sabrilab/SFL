@@ -104,11 +104,13 @@ export function DetailPoints({ saison: saisie }: { saison: Saison }) {
       return {
         j: meta.j,
         date: meta.date,
+        // Les points des votes ne sont pas une saisie : sans autre ligne, la journée reste signalée.
+        saisie: desJ.some((e) => !e.bonusVotes),
         lignes: desJ.map((e) => ({ pp: entryPP(e, coef(e)), texte: decomposer(e, coef(e)) })),
       };
     });
     const total = rangs.reduce((s, r) => s + r.lignes.reduce((t, l) => t + l.pp, 0), 0);
-    const absentes = rangs.filter((r) => r.lignes.length === 0).map((r) => r.j);
+    const absentes = rangs.filter((r) => !r.saisie).map((r) => r.j);
     return { rangs, total, absentes };
   }, [joueur, saison]);
 

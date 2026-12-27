@@ -4,7 +4,8 @@
 // npx tsx tools/points-des-votes-check.ts
 import assert from "node:assert/strict";
 import { decomposer } from "../src/components/sfl/admin/detail-points";
-import { exempleDeVotes, texteVotes, votesAAnnoncer, votesALaUne } from "../src/lib/sfl/annonces-ligue";
+import { honneurDe } from "../src/lib/sfl/a-l-honneur";
+import { exempleDeVotes, texteVotes, votesAAnnoncer, votesALaUne, votesEnEnvoi } from "../src/lib/sfl/annonces-ligue";
 import { journeesParJoueur } from "../src/lib/sfl/blessures";
 import { dimanchesDe } from "../src/lib/sfl/fiche-joueur";
 import { figer } from "../src/lib/sfl/revelation";
@@ -13,7 +14,8 @@ import type { MatchEntry, Saison } from "../src/lib/sfl/saisie/types";
 import { journeesJoueesPar } from "../src/lib/sfl/sfl-payant";
 import { appliquerVotes, pointsDesVotes, voixDeLaSaison, type VoteFigure } from "../src/lib/sfl/votes";
 
-// Un seul interrupteur : on ne dévoile pas sans dater, sinon le message ne partirait jamais.
+// Un seul interrupteur : on ne dévoile pas sans dater, et l'heure écrite est lisible et passée, sinon le message ne partirait pas avec le reste.
+assert.ok(FINALE_DEVOILEE === null || Date.parse(FINALE_DEVOILEE) <= Date.now());
 assert.equal(FINALE_PEPITE.enAttente, FINALE_DEVOILEE === null);
 assert.equal(FINALE_PEPITE.devoilee, FINALE_DEVOILEE);
 assert.deepEqual([0, 1, 2, 3, 5, 6, 7].map(pointsDesVotes), [0, 1, 1, 2, 3, 3, 4]);
@@ -80,6 +82,10 @@ assert.deepEqual([...journeesParJoueur(apres.entries).get("B4")!], [11]);
 assert.deepEqual(computeJournees(apres), computeJournees({ ...apres, entries: apres.entries.filter((e) => !e.bonusVotes) }));
 assert.deepEqual(dimanchesDe(apres, "B4").map((d) => [d.j, d.horsMatch, d.points]), [[12, "Bonus des votes", 1], [11, null, 1 + 1]]);
 assert.equal(decomposer(lignes[0]), "votes sans la carte 1");
+// L'équipe type et les MVP du jour ne comptent que le jour.
+const sansVotes = { ...apres, entries: apres.entries.filter((e) => !e.bonusVotes) } as Saison;
+assert.deepEqual(honneurDe(apres, 12).equipeType, honneurDe(sansVotes, 12).equipeType);
+assert.deepEqual(honneurDe(apres, 12).mvp, honneurDe(sansVotes, 12).mvp);
 // La saison d'après a ses votes, pas ces points.
 const saison2 = { ...saison, numero: 2 } as Saison;
 assert.ok(appliquerVotes(saison2, computeJournees(saison2), votes.map((v) => ({ ...v, saison: 2 })), t).entries.every((e) => !e.bonusVotes));
@@ -92,6 +98,8 @@ assert.equal(a("2026-12-28T21:00:00Z"), null);
 assert.equal(a("2026-12-29T07:59:00Z"), null);
 assert.deepEqual(a("2026-12-29T08:00:00Z"), { cle: "votes-s1" });
 assert.equal(a("2027-01-02T10:00:00Z"), null);
+// Pas de clôture tant qu'il a à partir.
+assert.deepEqual(["2026-12-28T10:01:00Z", "2026-12-29T09:59:00Z", "2026-12-29T10:00:00Z"].map((x) => votesEnEnvoi(apres, new Date(x))), [true, true, false]);
 assert.equal(texteVotes(voix, "B1"), null);
 assert.equal(texteVotes(voix, "Personne"), null);
 assert.deepEqual(exempleDeVotes(voix), { recues: 7, noms: ["B1"] });

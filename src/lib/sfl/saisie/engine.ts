@@ -169,8 +169,9 @@ const emptyAgg = (): Agg => ({
  * pépites qu'on dévoilera plus tard »). Rien n'est effacé des feuilles.
  *
  * FINALE_DEVOILEE est le seul interrupteur : null tant que Bola n'a pas dit « tu peux
- * publier » ; ce jour-là, y écrire l'heure (ISO). Tout compte alors, et pendant
- * quelques jours le message des points des votes part (annonces-ligue.ts).
+ * publier » ; ce jour-là, y écrire l'heure (ISO), déjà passée à la mise en ligne. Tout
+ * compte alors, et pendant quelques jours le message des points des votes part
+ * (annonces-ligue.ts). Une heure à venir ou illisible laisse tout caché.
  */
 export const FINALE_DEVOILEE: string | null = null;
 
@@ -179,7 +180,7 @@ export const FINALE_PEPITE: { saison: number; j: number; coefs: readonly number[
   j: 12,
   coefs: [1.5, 2, 3],
   victoire: 4,
-  enAttente: FINALE_DEVOILEE === null,
+  enAttente: !(Date.parse(FINALE_DEVOILEE ?? "") <= Date.now()),
   devoilee: FINALE_DEVOILEE,
 };
 

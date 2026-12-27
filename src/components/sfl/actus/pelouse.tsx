@@ -601,7 +601,8 @@ function rang(noms: string[], v: number, ecart: number, taille: number, d0: numb
 export function RubriqueToi({ j, date, className }: { j: number; date: string; className?: string }) {
   const { player, me } = useMyPlayer();
   const { saison, evolution, divisions } = useSeason();
-  const lignes = saison.entries.filter((e) => e.j === j && e.player === me);
+  // Ceux du dimanche, comme au récap : les points des votes de la saison ont leur carte (une-votes.tsx).
+  const lignes = saison.entries.filter((e) => e.j === j && e.player === me && !e.bonusVotes);
   const joue = lignes.some((e) => e.statut === "Présent" && !e.extraTime);
   const delta = useMemo(() => {
     const avant = Math.max(0, ...saison.journees.map((m) => m.j).filter((x) => x < j && journeeJouee(saison, x)));

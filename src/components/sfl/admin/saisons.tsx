@@ -33,6 +33,7 @@ import { A_RATTRAPER, resteUneJourneeEnSuspens, SIGNE_SUSPENS } from "@/lib/sfl/
 import { numeroSaison, type Saison } from "@/lib/sfl/saisie/types";
 import { deriveSeason } from "@/lib/sfl/saisie/engine";
 import { appliquerVotes, titresFaibles, votesCharges } from "@/lib/sfl/votes";
+import { votesEnEnvoi } from "@/lib/sfl/annonces-ligue";
 import { aLHeure, etatRevelation, libelleRevelation, revelationAttendue } from "@/lib/sfl/revelation";
 import { equipesSansResultat } from "@/lib/sfl/saisie/etat-journee";
 import { maintenant as heureDeLaLigue } from "@/lib/sfl/horloge";
@@ -72,7 +73,8 @@ export function Saisons({
       faibles: titresFaibles(saison, brut.journees, votes, maintenant),
       attente: (() => {
         const j = revelationAttendue(saison, maintenant);
-        if (j == null) return null;
+        // Clôturée trop tôt, la saison emporterait le message des points des votes avant son envoi.
+        if (j == null) return votesEnEnvoi(saison, maintenant) ? "Points des votes en cours d'envoi, 24 h" : null;
         // Bloquée : ce qui manque, pas une heure (il n'y en a pas).
         if (etatRevelation(saison, j, maintenant) === "bloquee") return `J${j} bloquée · ${equipesSansResultat(saison, j).join(", ")} sans résultat`;
         return `Révélation de la J${j} ${aLHeure(libelleRevelation(saison, j, maintenant))}`;
