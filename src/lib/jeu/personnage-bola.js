@@ -242,7 +242,7 @@ function traits(A, globe = false) {
 }
 /** (26/12, jury 123 : « des oreilles en goutte », à côté de ses images) L'oreille s'arrête sous le nez : le bas remonte, le lobe s'arrondit et ne file plus vers la mâchoire. */
 function lobe(p) {
-  const X = Math.abs(p[0]), d = 0.092 - p[1]; if (X < 0.058) return; if (d <= 0) return;
+  const X = Math.abs(p[0]), d = 0.092 - p[1]; if (d <= 0 || X < 0.058) return;
   const o = lisse(X, 0.0580, 0.0730) * lisse(0.034 - p[2], 0, 0.020) * lisse(p[2], -0.060, -0.030) * lisse(p[1], 0.012, 0.046);
   p[1] += 0.22 * d * o; p[2] -= 0.08 * d * o; p[0] += Math.sign(p[0]) * 0.0030 * o * lisse(d, 0.010, 0.034);
 }
@@ -394,14 +394,6 @@ function plans(p, barbe = 0) {
     const t = c(0.0940, 0.0240) * lisse(X, 0.044, 0.070) * lisse(Z, -0.020, 0.030); p[0] += s * 0.0026 * t; p[2] += 0.0014 * t * (1 - lisse(X, 0.062, 0.080)); }
   if (barbe < 1) { // (26/12, jury 99, les trois juges : « un menton long et mou ») sans barbe pleine, le menton remonte et s'élargit : le bas du visage se ferme par un plan court
     const k = (1 - barbe) * lisse(Z, 0.004, 0.046), o = k * lisse(0.010 - Y, 0, 0.040); p[1] += 0.0062 * o; p[0] += s * 0.0030 * o * lisse(X, 0.006, 0.022) * (1 - lisse(X, 0.040, 0.058)); }
-  { // (jury 127, les trois juges : « pas d'angle de mâchoire ») l'angle sous l'oreille : le bord sort d'un trait, le dessous rentre
-    const g = lisse(Z, -0.034, -0.012) * (1 - lisse(Z, 0.016, 0.050)) * lisse(X, 0.030, 0.046) * (1 - 0.5 * barbe); p[0] += s * g * (0.0002 * c(0.0120, 0.0170) - 0.0024 * c(-0.0130, 0.0120)); }
-  { // (jury 128, les trois juges : « un masque lisse et gonflé ») à hauteur de bouche, la joue rentre : la pommette et la mâchoire se détachent
-    const g = lisse(Z, -0.010, 0.030) * lisse(X, 0.028, 0.044) * (1 - 0.7 * barbe); p[0] += s * 0.0010 * g * c(0.0350, 0.0150); }
-  { // (jury 129, les trois juges : « de l'œil à la mâchoire, une seule surface bombée ») l'os de la joue sort en biais, le creux descend de l'oreille vers le coin de la bouche, l'arête de la mâchoire le ferme
-    const o = lisse(Z, -0.022, 0.022) * lisse(X, 0.026, 0.040), v = 1 - 0.75 * barbe, l = 0.0705 + 0.20 * (X - 0.048), os = Math.exp(-(((Y - l) / 0.0095) ** 2)) * o, cr = Math.exp(-(((Y - l + 0.0300) / 0.0125) ** 2)) * o * v, ar = Math.exp(-(((Y - 0.0060 + 0.0180 * lisse(Z, 0.010, 0.060)) / 0.0100) ** 2)) * o * v * lisse(X, 0.032, 0.044);
-    p[0] += s * (0.0014 * os - 0.0030 * cr * (1 - lisse(X, 0.044, 0.056))); p[2] += 0.0058 * os * (1 - lisse(X, 0.058, 0.070)) - 0.0046 * cr * (1 - lisse(X, 0.060, 0.074)) + 0.0026 * ar;
-    p[2] += 0.0026 * Math.exp(-((X / 0.0195) ** 4)) * c(0.0180, 0.0050) * lisse(Z, 0.060, 0.078); } // la lèvre du bas, plus pleine
 }
 function traitsPhoto(A, globe = false) {
   const f = traitsPoses(A, globe); if (A.photo && globe) return (p) => { agrandir(p, true, ouvert(A.portrait)); f(p); }; if (!A.photo) return f; const juste = justesse(A.photo.forme, traitsPoses(A, false, true)), oeil = fendre(A.portrait);
@@ -623,28 +615,12 @@ function charpente(g, barbe = 0) {
   const f = deformer(g, (v, i) => {
     const x = R.getX(i), s = x < 0 ? -1 : 1, X = Math.abs(x), Y = R.getY(i), Z = R.getZ(i), u = 0.100 - Z; if (Y < -0.070 || Y > 0.105 || Z < -0.045) return; // u : ce qu'on parcourt du bout du visage vers l'oreille
     const cote = lisse(X, 0.024, 0.040) * lisse(Z, -0.030, -0.005), os = trait(u, Y, [0.030, 0.0700], [0.085, 0.0830], 0.0105) * cote, creux = trait(u, Y, [0.030, 0.0400], [0.066, 0.0530], 0.0125) * cote * (1 - lisse(X, 0.062, 0.074)) * nu;
-    const d = 0.0078 * os - 0.0094 * creux, n = Math.hypot(x, Z + 0.010) || 1, m = Math.exp(-((X / 0.0230) ** 4)) * lisse(Z, 0.040, 0.066) * Math.exp(-(((Y + 0.0200) / 0.0120) ** 2)) * nu;
+    const d = 0.0078 * os - 0.0072 * creux, n = Math.hypot(x, Z + 0.010) || 1, m = Math.exp(-((X / 0.0230) ** 4)) * lisse(Z, 0.040, 0.066) * Math.exp(-(((Y + 0.0200) / 0.0120) ** 2)) * nu;
     v[0] += ((d * x) / n + s * 0.0016 * m * lisse(X, 0.004, 0.018)) * ECHELLE; v[2] += ((d * (Z + 0.010)) / n + 0.0036 * m - 0.0085 * Math.exp(-((X / 0.0300) ** 4)) * lisse(Z, 0.030, 0.056) * (1 - lisse(Y, -0.044, -0.024)) * nu) * ECHELLE; // (le bas du menton s'arrondit au lieu d'être coupé droit)
   });
   const Q = f.attributes.aRepos, menton = polir(f, (x, y, z, i) => { const X = Math.abs(Q.getX(i)), Y = Q.getY(i), Z = Q.getZ(i); return 0.95 * (1 - barbe) * lisse(X, 0.016, 0.024) * (1 - lisse(X, 0.046, 0.056)) * lisse(Z, 0.016, 0.034) * lisse(Y, -0.040, -0.030) * (1 - lisse(Y, -0.004, 0.008)); }, 45, 40); // (à côté du menton, des plis en griffures ; surtout la lumière : lisser la forme fondait la mâchoire dans le cou)
   const joue = polir(menton, (x, y, z, i) => { const X = Math.abs(Q.getX(i)), Y = Q.getY(i), Z = Q.getZ(i); return 0.95 * (1 - barbe * (1 - lisse(Y, 0.050, 0.058))) * lisse(X, 0.034, 0.042) * lisse(Z, 0.020, 0.036) * lisse(Y, 0.034, 0.044) * (1 - lisse(Y, 0.082 + 0.014 * lisse(X, 0.047, 0.053), 0.089 + 0.014 * lisse(X, 0.047, 0.053))); }, 40, 20); // (de trois quarts, un point dépassait sur la joue du fond)
   return polir(joue, (x, y, z, i) => { const X = Math.abs(Q.getX(i)), Y = Q.getY(i), Z = Q.getZ(i); return 0.9 * (1 - barbe * (1 - lisse(Y, 0.050, 0.058))) * lisse(X, 0.030, 0.040) * lisse(Z, -0.030, 0.0) * lisse(Y, 0.026, 0.040) * (1 - lisse(Y, 0.080, 0.092)); }, 0, 24);
-}
-/**
- * (27/12, jury 129 et 130, les six avis : « de l'œil à la mâchoire, une seule surface bombée ») Les grands plans du visage, sculptés en tout dernier : les polissages
- * d'avant fondaient aussi la lumière, le volume bougeait sans se voir. u : ce qu'on parcourt du bout du visage vers l'oreille. rire : de 0 à 1.
- */
-function grandsPlans(g, barbe = 0, rire = 0) {
-  const R = g.attributes.aRepos, nu = 1 - 0.8 * barbe, trait = (x, y, L, h) => { let m = 1e9; for (let k = 0; k + 1 < L.length; k++) { const [ax, ay] = L[k], [bx, by] = L[k + 1], t = Math.max(0, Math.min(1, ((x - ax) * (bx - ax) + (y - ay) * (by - ay)) / ((bx - ax) ** 2 + (by - ay) ** 2))); m = Math.min(m, Math.hypot(x - ax - t * (bx - ax), y - ay - t * (by - ay))); } return Math.exp(-((m / h) ** 2)); };
-  const OS = [[0.036, 0.0690], [0.062, 0.0745], [0.092, 0.0840]], CREUX = [[0.040, 0.0350], [0.060, 0.0460], [0.082, 0.0590]], MACHOIRE = [[0.030, -0.0230], [0.056, -0.0120], [0.080, 0.0060], [0.093, 0.0360]], SOUS = [[0.036, -0.0420], [0.062, -0.0310], [0.088, -0.0130]], PLI = [[0.0190, 0.0500], [0.0290, 0.0350], [0.0340, 0.0190]];
-  const f = deformer(g, (v, i) => {
-    const x = R.getX(i), X = Math.abs(x), Y = R.getY(i), Z = R.getZ(i), u = 0.100 - Z; if (Y < -0.065 || Y > 0.110 || Z < -0.030) return;
-    const o = lisse(X, 0.020, 0.034) * lisse(Z, -0.026, -0.004) * (1 - lisse(X, 0.0700, 0.0760)), n = Math.hypot(x, Z + 0.010) || 1;
-    const bord = 1 - 0.80 * lisse(X, 0.0500, 0.0640); // (de face, le contour reste une ligne : le creux vit sur le devant de la joue)
-    const d = o * (0.0026 * (0.2 + 0.8 * bord) * trait(u, Y, OS, 0.0110) - 0.0030 * nu * bord * trait(u, Y, CREUX, 0.0145) + 0.0022 * nu * trait(u, Y, MACHOIRE, 0.0075) - 0.0062 * nu * trait(u, Y, SOUS, 0.0095)) - (0.0006 + 0.0016 * rire) * nu * trait(u, Y, PLI, 0.0036) * lisse(X, 0.016, 0.024);
-    v[0] += ((d * x) / n) * ECHELLE; v[2] += ((d * (Z + 0.010)) / n) * ECHELLE;
-  });
-  return polir(f, (x, y, z, i) => { const X = Math.abs(R.getX(i)), Y = R.getY(i), Z = R.getZ(i); return 0.85 * (1 - barbe) * lisse(X, 0.032, 0.040) * lisse(Z, -0.020, 0.004) * lisse(Y, -0.040, -0.028) * (1 - lisse(Y, 0.078, 0.088)); }, 0, 24); // (la lumière seule, à peine : les facettes s'effacent, les plans restent)
 }
 /** Une surface lisse (paraboloïde) qui passe au mieux par des points, moindres carrés : z = f(x, y). */
 function nappe(points) {
@@ -820,7 +796,7 @@ export function teteBola(base, A) {
       const ligne = u < 0.64 ? 0.1133 + 0.0045 * (1 + 0.45 * cintre) * lisse(u, -0.10, 0.70) : 0.1175 + 0.0020 * cintre - 0.0062 * (1 + 0.45 * cintre) * ((u - 0.64) / 0.36) ** 1.35, ep = 0.0119 * gros * (lu ? long(fourni, u) : 1) * lisse(u, -0.30, 0.03) * (1 - 0.66 * lisse(u, 0.48, 1.0)); { const X = Math.abs(p[0]); if (X > 0.052) p[0] = Math.sign(p[0]) * (0.052 + 0.55 * (X - 0.052)); } /* (une queue courte et franche, comme sur ses images, plus d'aiguille) */ p[1] = ligne + v * ep + (lu ? long(arc, u) : 0); p[2] += 0.0002 + 0.0014 * (1 - 4 * v * v) * lisse(u, 0, 0.12) * lisse(1 - u, 0, 0.25); t(p); p[1] -= pente[p[0] < 0 ? 0 : 1] * (Math.min(Math.abs(p[0]), 0.050) - 0.034) + descend - leve[p[0] < 0 ? 0 : 1] * (1 - lisse(Math.abs(p[0]), 0.016, 0.032)); }); // (26/12, jury 108 : « tout le monde fronce ») la tête du sourcil remonte
     // (24/12) les dents et la langue sont dans la pièce des yeux : elles suivent la bouche de ce joueur, pas son œil (elles perçaient la joue d'un visage étroit)
     const globeNu = traits(A, true), globe = A.photo ? (p) => { globeNu(p); ecarter(p); arrondir(p); } : globeNu, dent = (p) => { const X = Math.min(Math.abs(p[0]), 0.0245), l = (X / 0.0252) ** 2, q = [Math.sign(p[0]) * X, 0.0235 + 0.0023 * l, 0.1076 - 0.0098 * l], [x, y, z] = q; t(q); p[0] = 1.10 * p[0] + q[0] - x; p[1] += q[1] - y; p[2] += q[2] - z + recul; };
-    let recul = 0; const brute = charpente(visagePoli(boucheSculptee(nezSculpte(plansJoue(ourletHaut((A.barbe === 'pleine' || A.barbe === 'courte' ? (g) => g : mentonLisse)(nezLisse(levreLisse(joueLisse(poser(nuqueLisse(base.tete), ourler(t)))))), A.barbe === 'pleine' || A.barbe === 'courte' ? 1 : 0), A.barbe === 'pleine' || A.barbe === 'courte' ? 1 : 0, A.photo ? lisse(humeur(A.photo.forme).sourire, -0.1, 0.6) : 0)), A.barbe === 'pleine' || A.barbe === 'courte' ? 1 : 0, (z) => { recul = z; })), A.barbe === 'pleine' || A.barbe === 'courte' ? 1 : A.barbe && A.barbe !== 'aucune' && A.barbe !== 'sans' ? 0.7 : 0), tete = grandsPlans(contour(levresNettes(brute), A.barbe === 'pleine' || A.barbe === 'courte' ? 1 : 0, os?.mach ?? 0), A.barbe === 'pleine' || A.barbe === 'courte' ? 1 : A.barbe && A.barbe !== 'aucune' && A.barbe !== 'sans' ? 0.4 : 0, A.photo ? lisse(humeur(A.photo.forme).sourire, -0.1, 0.6) : 0);
+    let recul = 0; const tete = contour(levresNettes(charpente(visagePoli(boucheSculptee(nezSculpte(plansJoue(ourletHaut((A.barbe === 'pleine' || A.barbe === 'courte' ? (g) => g : mentonLisse)(nezLisse(levreLisse(joueLisse(poser(nuqueLisse(base.tete), ourler(t)))))), A.barbe === 'pleine' || A.barbe === 'courte' ? 1 : 0), A.barbe === 'pleine' || A.barbe === 'courte' ? 1 : 0, A.photo ? lisse(humeur(A.photo.forme).sourire, -0.1, 0.6) : 0)), A.barbe === 'pleine' || A.barbe === 'courte' ? 1 : 0, (z) => { recul = z; })), A.barbe === 'pleine' || A.barbe === 'courte' ? 1 : A.barbe && A.barbe !== 'aucune' && A.barbe !== 'sans' ? 0.7 : 0)), A.barbe === 'pleine' || A.barbe === 'courte' ? 1 : 0, os?.mach ?? 0);
     const yeux = poser(base.yeux, (p) => (p[1] < 0.060 ? dent : globe)(p)), oeil = [OEIL[0] * ECHELLE, OEIL[1] * ECHELLE + HAUT, OEIL[2] * ECHELLE + AVANT]; dans(globe)(oeil); yeux.userData = { oeil }; // (le centre du sien, autour duquel il tourne ; un objet neuf : clone() partage celui de la base)
     const coupe = () => { // la coupe de la sculpture, puis la sienne
       const g = base[A.cheveux]; if (!A.photo) return poser(g, t); const air = humeur(A.photo.forme), libre = !A_SENS.has(A.cheveux);
