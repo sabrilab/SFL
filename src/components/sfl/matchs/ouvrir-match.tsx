@@ -147,8 +147,8 @@ function Rubrique({ titre, droite, children }: { titre: string; droite?: ReactNo
   );
 }
 
-/** La ligue où l'on organise, en onglets : Bola ici, SFL pour un admin, Team ailleurs (le terrain choisi le suit). */
-function LigueOrganisee({ onSfl, terrain }: { onSfl?: () => void; terrain?: string | null }) {
+/** La ligue où l'on organise, en onglets : Bola ici, SFL et les concepts pour un admin, Team ailleurs (le terrain choisi le suit). */
+function LigueOrganisee({ onSfl, onConcept, terrain }: { onSfl?: () => void; onConcept?: () => void; terrain?: string | null }) {
   const onglet = "flex h-11 items-center px-0.5";
   return (
     <nav aria-label="La ligue" className="-mt-1 flex gap-6 border-b border-contraste/[0.08]">
@@ -164,6 +164,11 @@ function LigueOrganisee({ onSfl, terrain }: { onSfl?: () => void; terrain?: stri
       <Link href={terrain ? `/bola-team?terrain=${encodeURIComponent(terrain)}` : "/bola-team"} className={cn(onglet, "text-encre-4 active:text-encre-2")}>
         <SigleLigue ligue="team" hauteur={14} />
       </Link>
+      {onConcept && (
+        <button type="button" onClick={onConcept} className={cn(onglet, "text-[14px] font-bold tracking-tight text-encre-4 active:text-encre-2")}>
+          Concept
+        </button>
+      )}
     </nav>
   );
 }
@@ -180,6 +185,7 @@ export function OuvrirMatch({
   onOuvert,
   partie,
   onSfl,
+  onConcept,
   ici,
   sansTerrainParDefaut = false,
 }: {
@@ -198,6 +204,8 @@ export function OuvrirMatch({
   partie?: Partie;
   /** Un admin : passer aux journées de la SFL. */
   onSfl?: () => void;
+  /** Un admin : passer aux concepts de la SFL (le 1 contre 1). */
+  onConcept?: () => void;
   /** Ta position, si tu l'as donnée sur la Map : les terrains du Nord se rangent autour. */
   ici?: { lat: number; lng: number } | null;
   /**
@@ -377,7 +385,7 @@ export function OuvrirMatch({
       pied={bouton}
     >
       <div className="flex flex-col gap-6">
-        {!partie && <LigueOrganisee onSfl={onSfl} terrain={terrain ? `ligue-${terrain.id}` : (ailleurs?.terrain?.id ?? null)} />}
+        {!partie && <LigueOrganisee onSfl={onSfl} onConcept={onConcept} terrain={terrain ? `ligue-${terrain.id}` : (ailleurs?.terrain?.id ?? null)} />}
 
         <Rubrique
           titre="Quand"

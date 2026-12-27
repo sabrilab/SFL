@@ -11007,3 +11007,106 @@ create policy "votes_public: l'admin lit, chacun la sienne"
   using ((select public.is_league_admin()) or votant_id = (select auth.uid()));
 
 revoke insert, update, delete on public.votes_public from anon, authenticated;
+
+-- ─────────────── Les concepts de la SFL (Bola, 27/12/2026) ───────────────
+-- « Tout le mois de janvier sera des concepts » : le 1 contre 1 du 3 janvier, sa finale du 17, puis
+-- d'autres. Une carte à part sur la Map (components/sfl/concepts), et « Je viens », comme pour un
+-- match. Jamais une journée : ni numéro, ni points, rien ici ne touche à la saison.
+--   · ouvert   : publiée, sur la Map pour tous ; sinon l'admin seul l'y voit, et la publie de là ;
+--   · reponses : « Je viens » est ouvert (fermé pour une finale : on s'y qualifie) ;
+--   · face     : le dessin de la carte (concepts.ts, FACES) ; inconnue de l'app, le nom en lettres.
+-- Les deux premiers naissent cachés avec la table (« pour l'instant, publie-le pas »), une seule fois : retirés ensuite par un admin, ils ne
+-- reviennent pas au déploiement suivant. Heure et lieu : à donner dans les réglages de la Map.
+do $$
+begin
+  if to_regclass('public.concepts') is null then
+    create table public.concepts (
+      id         bigint generated always as identity primary key,
+      face       text not null,
+      nom        text not null check (char_length(nom) between 1 and 24),
+      etape      text check (char_length(etape) between 1 and 24),
+      jour       date not null,
+      heure      text check (heure ~ '^\d{2}h\d{2}$'),
+      lieu       text,
+      adresse    text,
+      lat        double precision check (lat between -90 and 90),
+      lng        double precision check (lng between -180 and 180),
+      ouvert     boolean not null default false,
+      reponses   boolean not null default false,
+      created_at timestamptz not null default now(),
+      check ((lat is null) = (lng is null))
+    );
+    insert into public.concepts (face, nom, etape, jour, ouvert, reponses) values
+      ('1c1', '1 contre 1', null, '2027-01-03', false, true),
+      ('1c1', '1 contre 1', 'La finale', '2027-01-17', false, false);
+  end if;
+end;
+$$;
+
+create table if not exists public.concept_joueurs (
+  concept_id bigint not null references public.concepts(id) on delete cascade,
+  player_id  uuid   not null references public.profiles(id) on delete cascade,
+  reponse    text   not null check (reponse in ('present', 'absent')),
+  created_at timestamptz not null default now(),
+  primary key (concept_id, player_id)
+);
+create index if not exists concept_joueurs_player_id_idx on public.concept_joueurs (player_id);
+
+alter table public.concepts enable row level security;
+alter table public.concept_joueurs enable row level security;
+
+drop policy if exists "concepts: lecture ligue" on public.concepts;
+create policy "concepts: lecture ligue"
+  on public.concepts for select
+  to authenticated
+  using ((select public.is_league_admin()) or (ouvert and (select public.est_membre())));
+
+drop policy if exists "concepts: écriture admin" on public.concepts;
+create policy "concepts: écriture admin"
+  on public.concepts for all
+  to authenticated
+  using ((select public.is_league_admin()))
+  with check ((select public.is_league_admin()));
+
+drop policy if exists "concept_joueurs: lecture ligue" on public.concept_joueurs;
+create policy "concept_joueurs: lecture ligue"
+  on public.concept_joueurs for select
+  to authenticated
+  using ((select public.est_membre()));
+
+-- Un joueur de la SFL répond pour lui, une fois (la réponse est scellée, comme la présence : ni
+-- règle d'update ni de delete), tant que le concept est ouvert et que son jour n'est pas passé.
+drop policy if exists "concept_joueurs: je réponds pour moi" on public.concept_joueurs;
+create policy "concept_joueurs: je réponds pour moi"
+  on public.concept_joueurs for insert
+  to authenticated
+  with check (
+    player_id = (select auth.uid())
+    and (select public.est_membre())
+    and not (select public.hors_sfl())
+    and exists (
+      select 1 from public.concepts c
+      where c.id = concept_id and c.ouvert and c.reponses
+        and c.jour >= (now() at time zone 'Europe/Paris')::date
+    )
+  );
+
+drop policy if exists "concept_joueurs: correction admin" on public.concept_joueurs;
+create policy "concept_joueurs: correction admin"
+  on public.concept_joueurs for all
+  to authenticated
+  using ((select public.is_league_admin()))
+  with check ((select public.is_league_admin()));
+
+revoke all on public.concepts, public.concept_joueurs from anon, authenticated;
+grant select, insert, update, delete on public.concepts to authenticated;
+grant select, delete, insert (concept_id, player_id, reponse) on public.concept_joueurs to authenticated;
+
+do $$
+begin
+  alter publication supabase_realtime add table public.concepts, public.concept_joueurs;
+exception
+  when duplicate_object then null;
+  when undefined_object then null;
+end;
+$$;
