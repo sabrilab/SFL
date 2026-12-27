@@ -1,26 +1,25 @@
 "use client";
 
-// Les Actus le dimanche de la finale (Bola, 25/12/2026, vocal : « toute l'interface,
-// quand on arrive sur Actu, doit être changée. Il doit y avoir uniquement le
-// classement […] avec le match qui se joue au-dessus »). Le 27/12, toute la
-// journée, l'onglet n'est plus que ça :
-//   · les trois matchs, leur score ou leur heure : l'écran suit celui qui se joue,
-//     on en touche un autre pour le revoir ;
-//   · son terrain, chaque joueur avec ses buts, ses passes D et les points qu'il
-//     gagne en ce moment, sur le métal du match pour ceux qui mènent (leurs buts et
-//     passes D y comptent ×3, ×2 ou ×1,5) ;
-//   · le Pépite d'Or, d'un seul tenant, qui se reclasse à chaque geste de la tablette.
-// Les chiffres : lib/sfl/direct-finale.ts. Le vote du jour s'ouvre d'ici par la même
-// étiquette que sur la Map, dès que mon match est fini ; celui du public, par la même
-// étiquette, pour qui ne joue pas. Le lendemain, les Actus reprennent leur fil.
+// L'écran de la finale : ce que montre la J12 quand on l'ouvre. Le 27/12, il tenait
+// tout l'onglet Actus (Bola, 25/12/2026) ; les matchs finis, « remets-moi l'interface
+// qu'on avait avant […] mais quand on ouvre la J12, c'est ce truc-là qu'on a » (Bola,
+// 27/12) : il vit dans la J12 du fil (course.tsx, à la place de son terrain) et en tête
+// de son récap (/ligue/journee?j=12), ce jour-là et après :
+//   · les trois matchs et leur score : on en touche un pour le voir ;
+//   · son terrain, chaque joueur avec ses buts, ses passes D et les points gagnés, sur
+//     le métal du match pour les vainqueurs (leurs buts et passes D y comptent ×3, ×2
+//     ou ×1,5) ;
+//   · le Pépite d'Or d'après la J12 : les dix premiers et moi, puis tout d'une touche.
+// Les chiffres : lib/sfl/direct-finale.ts, en direct tant que la journée ne compte pas,
+// ceux de l'app ensuite.
 
-import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { useMemo, useState, useSyncExternalStore } from "react";
 import { motion, useReducedMotion } from "motion/react";
 import { FORMAT_CARTE, MiniCarte } from "@/components/sfl/mini-carte";
 import { Nom } from "@/components/sfl/nom";
 import { useMyPlayer } from "@/components/sfl/player-provider";
 import { PastilleMaillot, PointMaillot } from "@/components/sfl/point-maillot";
-import { useSeason } from "@/components/sfl/season-provider";
+import { useSaisonClose, useSeason } from "@/components/sfl/season-provider";
 import { VoteDuJourMap } from "@/components/sfl/vote-du-jour";
 import { VotePublicDuJour } from "@/components/sfl/vote-public";
 import { useChronosDirect, type ChronosDirect } from "@/hooks/use-chronos-direct";
@@ -28,10 +27,10 @@ import { useFeuillesDirect } from "@/hooks/use-feuilles-direct";
 import { useIsClient } from "@/hooks/use-is-client";
 import { useMaintenant } from "@/hooks/use-missions";
 import { etatDuChrono, formatChrono } from "@/lib/sfl/chrono-match";
-import { chronoDuJour, directFinale, jourDeLaFinale, type DirectFinale, type JoueurDirect, type MatchDirect, type PlaceDirecte } from "@/lib/sfl/direct-finale";
+import { chronoDuJour, directFinale, estLaFinale, type DirectFinale, type JoueurDirect, type MatchDirect, type PlaceDirecte } from "@/lib/sfl/direct-finale";
 import { FINALE } from "@/lib/sfl/finale";
 import { haptique } from "@/lib/sfl/haptique";
-import { verdictDeJournee } from "@/lib/sfl/revelation";
+import { titresTombes, verdictDeJournee } from "@/lib/sfl/revelation";
 import { cn } from "@/lib/utils";
 import { TerrainDirect } from "./terrain-direct";
 
@@ -45,15 +44,23 @@ const METAUX = [
 const fois = (coef: number) => `×${String(coef).replace(".", ",")}`;
 const signe = (n: number) => (n < 0 ? `−${-n}` : `+${n}`);
 
-/** Le jour de la finale, l'écran du direct ; tout autre jour, les Actus (`children`). */
-export function JourDeFinale({ children }: { children: React.ReactNode }) {
-  const isClient = useIsClient();
-  const maintenant = useMaintenant();
-  if (!isClient || !jourDeLaFinale(maintenant)) return children;
-  return <EnDirect sinon={children} />;
+/** Le classement replié : les premiers, puis moi. */
+const REPLIE = 10;
+
+/** La journée j est-elle celle de la finale, dans la saison en cours (une archive garde son terrain) ? */
+export function useEstLaFinale(j: number): boolean {
+  const { saison } = useSeason();
+  const close = useSaisonClose();
+  return !close && estLaFinale(saison, j);
 }
 
-function EnDirect({ sinon }: { sinon: React.ReactNode }) {
+/** L'écran de la finale ; `sinon` tant que ses équipes ne sont pas en ligne. `dansLeFil` : les votes et l'accès au récap sont ceux du fil. */
+export function EcranFinale({ sinon = null, dansLeFil }: { sinon?: React.ReactNode; dansLeFil?: { ouvrirRecap?: () => void } }) {
+  const isClient = useIsClient();
+  return isClient ? <Direct sinon={sinon} dansLeFil={dansLeFil} /> : sinon;
+}
+
+function Direct({ sinon, dansLeFil }: { sinon: React.ReactNode; dansLeFil?: { ouvrirRecap?: () => void } }) {
   const { saison, saisonLue, players, revelation } = useSeason();
   const { feuilleDe } = useFeuillesDirect(FINALE.j);
   const chronos = useChronosDirect(FINALE.j);
@@ -73,29 +80,25 @@ function EnDirect({ sinon }: { sinon: React.ReactNode }) {
       }),
     [saisonLue, saison, players, revele, feuilleDe, chronoDe, heureDuChrono, maintenant],
   );
-  // Les équipes pas encore en ligne, ou la journée suspendue : les Actus de toujours.
-  return d ? <Ecran d={d} chronos={chronos} /> : sinon;
+  // Les équipes pas encore en ligne, ou la journée suspendue : la journée comme les autres.
+  return d ? <Ecran d={d} chronos={chronos} dansLeFil={dansLeFil} /> : sinon;
 }
 
-function Ecran({ d, chronos }: { d: DirectFinale; chronos: ChronosDirect }) {
+function Ecran({ d, chronos, dansLeFil }: { d: DirectFinale; chronos: ChronosDirect; dansLeFil?: { ouvrirRecap?: () => void } }) {
   const { me } = useMyPlayer();
   const { saisonLue } = useSeason();
   const maintenant = useMaintenant();
-  // On arrive toujours en haut de l'onglet, sur le match (course.tsx).
-  useEffect(() => {
-    document.getElementById("app-scroll")?.scrollTo({ top: 0 });
-    window.scrollTo({ top: 0 });
-  }, []);
   // Un match choisi à la main tient tant que le direct n'a pas changé de match, et tant qu'il existe.
   const [choix, setChoix] = useState<{ rang: number; courant: number } | null>(null);
   const choisi = choix && choix.courant === d.courant ? d.matchs.findIndex((m) => m.rang === choix.rang) : -1;
   const i = choisi < 0 ? d.courant : choisi;
   const match = d.matchs[i];
   const fini = d.matchs.every((m) => m.phase === "fini");
+  const [tout, setTout] = useState(false);
+  const lignes = tout ? d.classement : d.classement.filter((p, n) => n < REPLIE || p.joueur.name === me);
   const auMatch = new Map(match.joueurs.flatMap((camp, c) => camp.map((x) => [x.nom, { ...x, camp: c as 0 | 1 }] as const)));
   return (
-    <div className="flex flex-col gap-5 pt-1 md:grid md:grid-cols-[minmax(0,26rem)_minmax(0,1fr)] md:items-start md:gap-[var(--fib-34)] md:pt-4 lg:pt-[var(--fib-34)]">
-      <h1 className="sr-only">La finale en direct</h1>
+    <div className="flex flex-col gap-5 md:grid md:grid-cols-[minmax(0,26rem)_minmax(0,1fr)] md:items-start md:gap-[var(--fib-34)]">
       <div className="flex flex-col gap-3 md:sticky md:top-[var(--fib-21)]">
         <LesMatchs d={d} i={i} choisir={(n) => setChoix({ rang: d.matchs[n].rang, courant: d.courant })} />
         <Tableau match={match} chronos={chronos} />
@@ -109,15 +112,31 @@ function Ecran({ d, chronos }: { d: DirectFinale; chronos: ChronosDirect }) {
       <section aria-label="Classement" className="flex flex-col gap-3 px-4 md:px-0">
         <div className="flex items-center justify-between gap-3 px-1">
           <h2 className="text-titre-m font-bold tracking-tight">Classement</h2>
-          {fini && !d.revele && <span className="mono-label text-encre-3">Titres {verdictDeJournee(saisonLue, FINALE.j, maintenant)}</span>}
+          {fini && !titresTombes(saisonLue, FINALE.j, maintenant) && <span className="mono-label text-encre-3">Titres {verdictDeJournee(saisonLue, FINALE.j, maintenant)}</span>}
         </div>
-        <VoteDuJourMap me={me} />
-        <VotePublicDuJour />
+        {!dansLeFil && (
+          <>
+            <VoteDuJourMap me={me} />
+            <VotePublicDuJour />
+          </>
+        )}
         <ol className="flex flex-col gap-1.5">
-          {d.classement.map((p) => (
+          {lignes.map((p) => (
             <Ligne key={p.joueur.name} p={p} moi={p.joueur.name === me} jeu={match.phase === "avant" ? undefined : auMatch.get(p.joueur.name)} metal={METAUX[match.rang]} mene={mene(match, auMatch.get(p.joueur.name)?.camp)} />
           ))}
         </ol>
+        <div className="flex gap-2">
+          {d.classement.length > REPLIE && (
+            <button type="button" aria-expanded={tout} onClick={() => setTout((v) => !v)} className="bouton-secondaire flex-1 rounded-full px-4 py-2.5 text-ligne font-semibold">
+              {tout ? "Replier" : "Tout le classement"}
+            </button>
+          )}
+          {dansLeFil?.ouvrirRecap && (
+            <button type="button" onClick={dansLeFil.ouvrirRecap} className="bouton-secondaire flex-1 rounded-full px-4 py-2.5 text-ligne font-semibold">
+              Le récap
+            </button>
+          )}
+        </div>
       </section>
     </div>
   );

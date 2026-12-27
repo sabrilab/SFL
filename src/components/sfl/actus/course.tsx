@@ -118,7 +118,7 @@ import { legendes, saisonsPalmares, type SaisonPalmares } from "@/lib/sfl/palmar
 import { cn } from "@/lib/utils";
 import { ANTON } from "./ecran";
 import { VotePublic } from "@/components/sfl/vote-public";
-import { JourDeFinale } from "./jour-de-finale";
+import { EcranFinale, useEstLaFinale } from "./jour-de-finale";
 import { VoteDuJour } from "@/components/sfl/vote-du-jour";
 import { DivisionsApres } from "./divisions-apres";
 import { CouvertureRubrique, RubriqueActu, RubriqueBesoin, RubriqueEnjeux, RubriqueRival, RubriqueToi } from "./pelouse";
@@ -175,6 +175,8 @@ function Dimanche({
   avecPhotos?: boolean;
 }) {
   const [terrain, terrainCollant] = useCollant();
+  // La J12 : ses trois matchs et le classement d'après, à la place du terrain (jour-de-finale.tsx).
+  const finale = useEstLaFinale(j) && !!journee;
   const { chapitre, rubriques } = useMemo(() => couverturesDuDimanche(j, scenes.map((a) => a.type)), [j, scenes]);
   // Ses photos (photos-du-dimanche.tsx), glissées entre les rubriques au fil du défilement.
   // Sans celles qu'un joueur dessus a mises en privé, sauf si j'y suis (photos-privees.ts).
@@ -198,7 +200,19 @@ function Dimanche({
       >
         {!depliee && <CouvertureDimanche j={j} journee={journee} c={chapitre} />}
         {videos.length > 0 && <VideosDuFil videos={videos} className="md:col-span-full md:mx-auto md:w-full md:max-w-[560px]" />}
-        {journee && (
+        {finale && (
+          <div className="pt-2 pb-4 md:col-span-full md:p-0">
+            <EcranFinale
+              dansLeFil={{ ouvrirRecap: ouvrir }}
+              sinon={
+                <div className="px-5 md:px-0">
+                  <CarteJournee journee={journee} onOuvrir={ouvrir} />
+                </div>
+              }
+            />
+          </div>
+        )}
+        {journee && !finale && (
           <div ref={terrain} className={cn("px-5 md:px-0", terrainCollant && "md:sticky md:top-[var(--fib-21)]")}>
             <CarteJournee journee={journee} onOuvrir={ouvrir} />
           </div>
@@ -206,7 +220,7 @@ function Dimanche({
         <div
           className={cn(
             "flex flex-col gap-1 md:grid md:gap-[var(--fib-21)] xl:col-span-2 xl:grid-cols-2",
-            !journee && "md:col-span-full md:grid-cols-2 xl:grid-cols-3",
+            (!journee || finale) && "md:col-span-full md:grid-cols-2 xl:col-span-full xl:grid-cols-3",
           )}
         >
           {avant}
@@ -733,11 +747,20 @@ function EnDirect({ ouvrir, sauf }: { ouvrir: (j: number) => void; sauf?: number
       !journeeComptee(saisonLue, j.j, maintenant) &&
       !estEnSuspens(saisonLue.journees.find((m) => m.j === j.j))
   );
+  const finale = useEstLaFinale(live?.j ?? 0);
   // Le dimanche en tête du fil a déjà son terrain, qui se remplit de même.
   if (!live || live.j === sauf) return null;
   const joue = journeeJouee(saisonLue, live.j);
   const fini = joue && journeeTerminee(saisonLue, live.j);
   const verdict = verdictDeJournee(saisonLue, live.j, maintenant);
+  const terrain = <CarteJournee journee={live} onOuvrir={() => ouvrir(live.j)} />;
+  if (finale) {
+    return (
+      <section className="md:col-span-full">
+        <EcranFinale dansLeFil={{}} sinon={<div className="px-5 md:px-0">{terrain}</div>} />
+      </section>
+    );
+  }
   return (
     <section className="flex flex-col gap-3 px-5 md:px-0">
       <span className="flex items-center gap-2">
@@ -751,7 +774,7 @@ function EnDirect({ ouvrir, sauf }: { ouvrir: (j: number) => void; sauf?: number
           {!joue ? `Aujourd'hui · J${live.j}` : fini ? `J${live.j} · ${verdict.replace(/^à /, "")}` : `En direct · J${live.j}`}
         </span>
       </span>
-      <CarteJournee journee={live} onOuvrir={() => ouvrir(live.j)} />
+      {terrain}
     </section>
   );
 }
@@ -853,11 +876,7 @@ export function LaCourse({
   if (epoque === "palmares") return <EpoqueWallOfFame epoques={epoques} vue={vue} onVue={onVue} classement={classement} />;
   if (typeof epoque === "number")
     return <EpoqueSaisonClose numero={epoque} epoques={epoques} vue={vue} onVue={onVue} classement={classement} />;
-  return (
-    <JourDeFinale>
-      <EpoqueEnCours epoques={epoques} vue={vue} onVue={onVue} classement={classement} exploit={exploit} />
-    </JourDeFinale>
-  );
+  return <EpoqueEnCours epoques={epoques} vue={vue} onVue={onVue} classement={classement} exploit={exploit} />;
 }
 
 interface PropsEpoque {
@@ -1162,10 +1181,10 @@ function EpoqueEnCours({ epoques, vue, onVue, classement, exploit }: PropsEpoque
         <>
           {/* Le vote où l'on vote déjà, juste sous la rangée de la Pépite d'Or, avant tout le reste
               (Ilyes, 15/11 : « bien visibles, qu'on les trouve partout » ; vote-du-jour.tsx). */}
-          {/* La finale à la une, tant que dure sa semaine (Bola, 21/12 ; une-finale.tsx). */}
+          {/* La finale à la une, tant que dure sa semaine et qu'elle n'est pas jouée (Bola, 21/12 ; une-finale.tsx). */}
           {/* La journée rattrapée, quelques jours après sa reprise (Bola, 22/12 ; une-rattrapee.tsx). */}
           <UneRattrapee moi={me} ouvrir={allerALaJournee} />
-          <UneFinale />
+          {!dimanches.some((d) => d.j === FINALE_PEPITE.j) && <UneFinale />}
           <VoteDuJour me={me} lesquels="ouverts" />
           {/* Le vote du public, pour qui ne joue pas la journée (Bola, 21/12 ; vote-public.tsx). */}
           <VotePublic />

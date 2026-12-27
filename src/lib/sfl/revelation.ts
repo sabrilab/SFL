@@ -238,6 +238,9 @@ export function journeeComptee(s: SaisonLignes, j: number, t: Date, o: { votesPr
   const numero = numeroSaison(s);
   if (!meta || !nouveauRegime(numero, j)) return true;
   if (o.votesPrets === false && avecVote(s, meta)) return false;
+  // Déjà révélée une fois, son vote rouvert depuis : elle ne se décompte pas.
+  const deja = gesteDuJour(meta, meta.revelee);
+  if (deja && finDesMatchs(meta) && t.getTime() >= deja.getTime()) return true;
   const rev = revelation(meta, numero, t);
   if (rev) return t.getTime() >= rev.getTime();
   const minuit = minuitDuSoir(meta.date, t);
@@ -286,13 +289,17 @@ export function voteOuvertA(s: SaisonHeures, j: number, t: Date): boolean {
 /**
  * Les élus des votes (Impact, Défensive) sont-ils connus à l'instant t ?
  * Ancien régime : passé le jour du match, comme avant. Nouveau : à la
- * révélation — entre 18 h et 19 h, personne ne voit les élus.
+ * révélation — entre 18 h et 19 h, personne ne voit les élus. Une journée
+ * déjà comptée dont le vote a été rouvert (JourneeMeta.revelee) les attend
+ * aussi : la nouvelle révélation.
  */
 export function titresTombes(s: SaisonLignes, j: number, t: Date): boolean {
   const meta = metaDe(s, j);
   if (!meta) return true;
   if (!nouveauRegime(numeroSaison(s), j)) return !estLeJour(meta.date, t);
-  return journeeComptee(s, j, t);
+  if (!journeeComptee(s, j, t)) return false;
+  const rev = revelation(meta, numeroSaison(s), t);
+  return !rev || t.getTime() >= rev.getTime();
 }
 
 export type EtatRevelation = "a-venir" | "en-direct" | "vote" | "attente" | "revelee" | "bloquee" | "a-rattraper";
@@ -304,7 +311,7 @@ export type EtatRevelation = "a-venir" | "en-direct" | "vote" | "attente" | "rev
  *     (jusqu'à 1 h du matin : un match tardif déborde encore) ;
  *   · vote : les feuilles finies, le vote ouvert ;
  *   · attente : le vote fermé, la révélation pas encore là ;
- *   · revelee : la journée compte ;
+ *   · revelee : la journée compte, titres compris ;
  *   · bloquee : la nuit est passée et une feuille n'a jamais été finie ;
  *   · a-rattraper : la journée est en suspens (saisie/suspens.ts), jouée ou non.
  */
@@ -319,7 +326,7 @@ export function etatRevelation(s: SaisonLignes, j: number, t: Date): EtatRevelat
     if (!leJour) return "revelee";
     return journeeTerminee(s, j) ? "vote" : "en-direct";
   }
-  if (journeeComptee(s, j, t)) return "revelee";
+  if (titresTombes(s, j, t)) return "revelee";
   const fin = finDuVote(meta, numero, t);
   if (finDesMatchs(meta)) return fin && t.getTime() < fin.getTime() ? "vote" : "attente";
   // Sans F, le vote tient jusqu'à minuit, sauf si l'admin l'a fermé à la main.
@@ -480,7 +487,7 @@ export function reglageDuVote(s: SaisonLignes, j: number, t: Date): { garder: bo
   if (!avecVote(s, meta) || !estLeJour(meta.date, t)) return null;
   const aLaMain = voteFermeALaMain(meta);
   if (!finDesMatchs(meta) && !journeeTerminee(s, j) && !aLaMain) return null;
-  if (journeeComptee(s, j, t)) return null;
+  if (titresTombes(s, j, t)) return null;
   const fin = finDuVote(meta, numero, t);
   const minuit = minuitDuSoir(meta.date, t);
   if (!fin || !minuit) return null;
@@ -589,7 +596,7 @@ export function tenirMainSurLeVote(avant: Saison, apres: Saison, t: Date): Saiso
     const a = metaDe(avant, m.j);
     if (!a || !nouveauRegime(numero, m.j)) return m;
     if ((a.votesOuvertsLe ?? null) === (m.votesOuvertsLe ?? null) && (a.votesFermesLe ?? null) === (m.votesFermesLe ?? null)) return m;
-    if (!journeeComptee(avant, m.j, t) && !journeeComptee(apres, m.j, t)) return m;
+    if (!titresTombes(avant, m.j, t) && !titresTombes(apres, m.j, t)) return m;
     change = true;
     return {
       ...sansMainSurLeVote(m),

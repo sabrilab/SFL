@@ -17,7 +17,7 @@ import type { Saison } from "@/lib/sfl/saisie/types";
 import type { Journee, Player } from "@/lib/sfl/engine";
 import { isHidden, publicOnly } from "@/lib/sfl/hidden";
 import { appliquerVotes, titresFaibles, votesCharges, votesPrets as votesPretsPour } from "@/lib/sfl/votes";
-import { figer, journeesComptees, prochaineTransition, voteOuvertA } from "@/lib/sfl/revelation";
+import { figer, journeesComptees, prochaineTransition, titresTombes, voteOuvertA } from "@/lib/sfl/revelation";
 import { HORLOGE_EVENT, maintenant as heureDeLaLigue, maintenantMs, mesurerHorloge } from "@/lib/sfl/horloge";
 import { etatDivisions, type EtatDivisions } from "@/lib/sfl/divisions";
 import { amorcerDemo, ARBITRES_EVENT, arbitresRevision } from "@/lib/sfl/arbitres";
@@ -252,8 +252,8 @@ export function SeasonProvider({ children }: { children: React.ReactNode }) {
       window.removeEventListener(HORLOGE_EVENT, recalculer);
     };
   }, [saison]);
-  // Ce que l'horloge change vraiment : quelles journées comptent, et
-  // lesquelles ont leur vote ouvert (appliquerVotes, titresFaibles et figer
+  // Ce que l'horloge change vraiment : quelles journées comptent, lesquelles
+  // ont leur vote ouvert, et leurs titres tombés (appliquerVotes, titresFaibles et figer
   // ne lisent l'heure que par là). Sans cette clé, chaque tic refaisait une
   // saison neuve, et avec elle tout ce que les écrans rangent à partir d'elle
   // (courbes, rangs, divisions).
@@ -265,7 +265,11 @@ export function SeasonProvider({ children }: { children: React.ReactNode }) {
       .filter((m) => voteOuvertA(saison, m.j, maintenant))
       .map((m) => m.j)
       .join(",");
-    return `${comptees}|${ouverts}`;
+    const titrees = saison.journees
+      .filter((m) => titresTombes(saison, m.j, maintenant))
+      .map((m) => m.j)
+      .join(",");
+    return `${comptees}|${ouverts}|${titrees}`;
   }, [saison, horloge, votesPrets]);
   const derived = useMemo(() => {
     void etatDesJournees;
