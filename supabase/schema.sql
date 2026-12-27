@@ -3099,10 +3099,10 @@ create policy "push: j'efface le mien, l'admin les morts"
 -- et la règle « je remplace le mien » refusait alors la ligne : l'ancien
 -- compte gardait le téléphone, le nouveau ne recevait rien, et le téléphone
 -- montrait les notifications de l'autre. Lui seul connaît les deux clés de son
--- abonnement : les
--- donner toutes les deux prouve que c'est bien lui, et il passe au compte
--- connecté. Une adresse sans ses clés ne prend rien. Mêmes conditions que
--- « j'ajoute le mien » : un mot de passe d'origine n'abonne aucun téléphone.
+-- abonnement : les donner toutes les deux prouve que c'est bien lui, et il
+-- passe au compte connecté. Une adresse sans ses clés ne prend rien. Mêmes
+-- conditions que « j'ajoute le mien » : un mot de passe d'origine n'abonne
+-- aucun téléphone.
 create or replace function public.push_abonner(adresse text, cle_p256dh text, cle_auth text)
 returns boolean
 language plpgsql
