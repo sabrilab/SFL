@@ -28,8 +28,11 @@ assert.equal(fenetreFinale(new Date("2026-12-27T23:30:00Z")), false);
 console.log("finale : ok");
 
 // ×1,5, ×2, ×3 : les coefficients des matchs de la J12 (saisie/engine.ts, coefsPepite).
-import { coefsPepite, entryPP } from "../src/lib/sfl/saisie/engine";
+import { coefsPepite, entryPP, FINALE_PEPITE } from "../src/lib/sfl/saisie/engine";
 import type { MatchEntry, Saison } from "../src/lib/sfl/saisie/types";
+
+// Le barème entier, comme une fois les résultats finaux dévoilés ; en attente : tools/finale-en-attente-check.ts.
+FINALE_PEPITE.enAttente = false;
 const ligne = (j: number, player: string, team: string, result: "Victoire" | "Défaite", buts = 0): MatchEntry => ({
   j, player, team, statut: "Présent", result, sflTime: false, buts, passes: 0, cleanSheet: false, mvp: false, impact: false, def: false, retard: false,
 });

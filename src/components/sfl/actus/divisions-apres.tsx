@@ -13,6 +13,8 @@ import { PastilleDivision } from "@/components/sfl/metal-division";
 import { Nom } from "@/components/sfl/nom";
 import { dernierBilan, enPoints, phraseBilan, type Mouvement } from "@/lib/sfl/divisions";
 import { isHidden } from "@/lib/sfl/hidden";
+import { finaleEnAttente } from "@/lib/sfl/saisie/engine";
+import { numeroSaison } from "@/lib/sfl/saisie/types";
 import { cn } from "@/lib/utils";
 
 /** Au plus, par sens : les mieux classés d'abord. */
@@ -35,9 +37,9 @@ function Ligne({ m }: { m: Mouvement }) {
 }
 
 export function DivisionsApres({ j, me }: { j: number; me: string }) {
-  const { divisions, revelation } = useSeason();
+  const { divisions, revelation, saison } = useSeason();
   const bilan = dernierBilan(divisions);
-  if (!divisions || !bilan || bilan.j !== j || !revelation.comptees.has(j)) return null;
+  if (!divisions || !bilan || bilan.j !== j || !revelation.comptees.has(j) || finaleEnAttente(numeroSaison(saison), j)) return null;
   const publics = [...bilan.parNom.values()].filter((m) => !isHidden(m.nom));
   const montent = publics.filter((m) => m.vers < m.de).sort((a, b) => a.rang - b.rang);
   const descendent = publics.filter((m) => m.vers > m.de).sort((a, b) => a.rang - b.rang);

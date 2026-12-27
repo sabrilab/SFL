@@ -158,8 +158,28 @@ const emptyAgg = (): Agg => ({
  * multipliés par `coefs`, dans l'ordre des matchs de FINALE (lib/sfl/finale.ts) :
  * le Bronze, la petite finale, la finale. Le reste (présence, nul, titres, clean
  * sheet…) garde sa valeur, comme les buts et passes D de ceux qui ne gagnent pas.
+ *
+ * `enAttente` (Bola, 27/12 au soir : « tu mets juste le point de but, passe D, la
+ * victoire et la présence […] ce que tu vas actualiser pour plus tard, ce sera le
+ * x3, x2 et le x1,5 et les bonus ») : tant qu'il est là, la J12 ne rapporte que ces
+ * quatre-là. « Tant que je t'ai pas dit de dévoiler les résultats finaux, tu le feras
+ * pas » : ses Impact et Défensive attendent aussi, vote fermé ou non (revelation.ts),
+ * et rien ne s'annonce. Rien n'est effacé des feuilles ; le passer à `false` dévoile tout.
  */
-export const FINALE_PEPITE = { saison: 1, j: 12, coefs: [1.5, 2, 3], victoire: 4 } as const;
+export const FINALE_PEPITE: { saison: number; j: number; coefs: readonly number[]; victoire: number; enAttente: boolean } = {
+  saison: 1,
+  j: 12,
+  coefs: [1.5, 2, 3],
+  victoire: 4,
+  enAttente: true,
+};
+
+/** Les résultats finaux de la journée j attendent-ils encore le feu vert de Bola ? */
+export const finaleEnAttente = (numero: number, j: number): boolean =>
+  FINALE_PEPITE.enAttente && numero === FINALE_PEPITE.saison && j === FINALE_PEPITE.j;
+
+/** Le « coefficient » d'une ligne de la J12 tant que FINALE_PEPITE.enAttente : ses points se réduisent (pointsEnAttente). */
+export const COEF_EN_ATTENTE = 0;
 
 /**
  * Le match de chaque équipe de la J12, à son rang dans FINALE_PEPITE.coefs et
@@ -194,8 +214,10 @@ export function rangsDeLaFinale(saison: Pick<Saison, "entries" | "journees" | "n
   return parEquipe;
 }
 
-/** Le coefficient de chaque ligne ; 1 hors de la J12. */
+/** Le coefficient de chaque ligne ; 1 hors de la J12, COEF_EN_ATTENTE pour toute la J12 tant qu'elle attend. */
 export function coefsPepite(saison: Pick<Saison, "entries" | "journees" | "numero">): (e: MatchEntry) => number {
+  const numero = saison.numero ?? FINALE_PEPITE.saison;
+  if (finaleEnAttente(numero, FINALE_PEPITE.j)) return (e) => (finaleEnAttente(numero, e.j) ? COEF_EN_ATTENTE : 1);
   const rangs = rangsDeLaFinale(saison);
   return (e) => (e.j === FINALE_PEPITE.j && e.team ? (FINALE_PEPITE.coefs[rangs.get(e.team) ?? -1] ?? 1) : 1);
 }
@@ -207,10 +229,19 @@ export function coefsPepite(saison: Pick<Saison, "entries" | "journees" | "numer
  * demi-point (×1,5) monte au point entier : le classement n'en connaît pas d'autre.
  */
 export function entryPP(e: MatchEntry, coef = 1): number {
+  if (coef === COEF_EN_ATTENTE) return pointsEnAttente(e);
   const pp = ppBrut(e);
   if (coef <= 1 || e.extraTime || e.statut !== "Présent" || e.result !== "Victoire") return pp;
   const jeu = e.buts * BAREME.but + e.passes * BAREME.passe;
   return pp - victoireDe(e) + FINALE_PEPITE.victoire + Math.ceil(coef * jeu) - jeu;
+}
+
+/** La J12 en attente : la présence, la victoire (ou le nul), les buts et les passes D. Ni titre, ni bonus, ni extra time. */
+function pointsEnAttente(e: MatchEntry): number {
+  if (e.extraTime) return 0;
+  if (e.statut !== "Présent") return e.statut === "Absence injustifiée" ? BAREME.absenceInjustifiee : 0;
+  const resultat = e.result === "Victoire" ? FINALE_PEPITE.victoire : e.result === "Nul" ? BAREME.nul : 0;
+  return BAREME.presence + resultat + e.buts * BAREME.but + e.passes * BAREME.passe;
 }
 
 /** Ce que rapporte une victoire hors de la finale : 2, ou 3 en SFL Time. */

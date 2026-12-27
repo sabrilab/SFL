@@ -8,7 +8,7 @@
 //   · les trois matchs et leur score : on en touche un pour le voir ;
 //   · son terrain, chaque joueur avec ses buts, ses passes D et les points gagnés, sur
 //     le métal du match pour les vainqueurs (leurs buts et passes D y comptent ×3, ×2
-//     ou ×1,5) ;
+//     ou ×1,5, sauf tant que FINALE_PEPITE.enAttente) ;
 //   · le Pépite d'Or d'après la J12 : les dix premiers et moi, puis tout d'une touche.
 // Les chiffres : lib/sfl/direct-finale.ts, en direct tant que la journée ne compte pas,
 // ceux de l'app ensuite.
@@ -112,7 +112,7 @@ function Ecran({ d, chronos, dansLeFil }: { d: DirectFinale; chronos: ChronosDir
       <section aria-label="Classement" className="flex flex-col gap-3 px-4 md:px-0">
         <div className="flex items-center justify-between gap-3 px-1">
           <h2 className="text-titre-m font-bold tracking-tight">Classement</h2>
-          {fini && !titresTombes(saisonLue, FINALE.j, maintenant) && <span className="mono-label text-encre-3">Titres {verdictDeJournee(saisonLue, FINALE.j, maintenant)}</span>}
+          {fini && match.coef !== null && !titresTombes(saisonLue, FINALE.j, maintenant) && <span className="mono-label text-encre-3">Titres {verdictDeJournee(saisonLue, FINALE.j, maintenant)}</span>}
         </div>
         {!dansLeFil && (
           <>
@@ -207,9 +207,11 @@ function Tableau({ match, chronos }: { match: MatchDirect; chronos: ChronosDirec
       <div className="flex items-center gap-2 text-ligne font-semibold text-encre-2">
         {match.phase === "en-cours" && <PointRouge />}
         <Chrono match={match} chronos={chronos} />
-        <span className="rounded-full px-2 py-0.5 text-corps leading-[1.3] font-extrabold" style={{ background: metal.fond, color: metal.encre }}>
-          {fois(match.coef)}
-        </span>
+        {match.coef !== null && (
+          <span className="rounded-full px-2 py-0.5 text-corps leading-[1.3] font-extrabold" style={{ background: metal.fond, color: metal.encre }}>
+            {fois(match.coef)}
+          </span>
+        )}
       </div>
       <div className="grid w-full grid-cols-[1fr_auto_1fr] items-center gap-4">
         <PastilleMaillot camp="Noirs" className="justify-self-end text-corps" />

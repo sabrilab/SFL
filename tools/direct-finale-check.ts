@@ -6,8 +6,11 @@ import { chronoDuJour, directFinale, estLaFinale } from "../src/lib/sfl/direct-f
 import type { FeuilleDirect } from "../src/lib/sfl/feuille-direct";
 import type { ChronoMatch, Phase } from "../src/lib/sfl/chrono-match";
 import { figer } from "../src/lib/sfl/revelation";
-import { computeStandings, saisonJouee } from "../src/lib/sfl/saisie/engine";
+import { computeStandings, FINALE_PEPITE, saisonJouee } from "../src/lib/sfl/saisie/engine";
 import type { MatchEntry, Saison } from "../src/lib/sfl/saisie/types";
+
+// Le barème entier, comme une fois les résultats finaux dévoilés ; en attente : tools/finale-en-attente-check.ts.
+FINALE_PEPITE.enAttente = false;
 
 const a = (h: number, m = 0) => new Date(Date.UTC(2026, 11, 27, h - 1, m));
 assert.equal(estLaFinale({ numero: 1 }, 12), true);

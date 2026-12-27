@@ -89,7 +89,7 @@
 
 import { formatDeDate } from "@/lib/format-date";
 import { estLeJour, estLeJourOuSaNuit, heureDuJour, minuitDuSoir, NUIT_MS } from "./convocation-temps";
-import { journeeJouee, journeeTerminee } from "./saisie/engine";
+import { finaleEnAttente, journeeJouee, journeeTerminee } from "./saisie/engine";
 import { estBrouillon } from "./saisie/brouillon";
 import { A_RATTRAPER, estEnSuspens } from "./saisie/suspens";
 import { numeroSaison, type JourneeMeta, type MatchEntry, type Saison } from "./saisie/types";
@@ -266,6 +266,7 @@ export function journeesComptees(s: SaisonLignes, t: Date, o: { votesPrets?: boo
  * La première journée jouée qui attend encore sa révélation (le direct ne
  * compte pas encore) ; null sinon. La clôture de saison l'attend : sans
  * elle, l'archive perdrait les Impact et Défensive de la dernière journée.
+ * Une finale en attente (finaleEnAttente) compte déjà, mais attend toujours.
  * Une journée en suspens n'attend rien (elle attend sa reprise : la clôture
  * la refuse à part, resteUneJourneeEnSuspens).
  */
@@ -274,7 +275,7 @@ export function revelationAttendue(s: SaisonLignes, t: Date): number | null {
     .filter((m) => !estEnSuspens(m))
     .map((m) => m.j)
     .sort((a, b) => a - b)
-    .find((x) => journeeJouee(s, x) && !journeeComptee(s, x, t));
+    .find((x) => journeeJouee(s, x) && (!journeeComptee(s, x, t) || finaleEnAttente(numeroSaison(s), x)));
   return j ?? null;
 }
 
@@ -291,12 +292,14 @@ export function voteOuvertA(s: SaisonHeures, j: number, t: Date): boolean {
  * Ancien régime : passé le jour du match, comme avant. Nouveau : à la
  * révélation — entre 18 h et 19 h, personne ne voit les élus. Une journée
  * déjà comptée dont le vote a été rouvert (JourneeMeta.revelee) les attend
- * aussi : la nouvelle révélation.
+ * aussi : la nouvelle révélation. La finale, elle, attend le feu vert de Bola
+ * (finaleEnAttente), quelle que soit l'heure.
  */
 export function titresTombes(s: SaisonLignes, j: number, t: Date): boolean {
   const meta = metaDe(s, j);
   if (!meta) return true;
   if (!nouveauRegime(numeroSaison(s), j)) return !estLeJour(meta.date, t);
+  if (finaleEnAttente(numeroSaison(s), j)) return false;
   if (!journeeComptee(s, j, t)) return false;
   const rev = revelation(meta, numeroSaison(s), t);
   return !rev || t.getTime() >= rev.getTime();
@@ -378,6 +381,13 @@ function posee(e: MatchEntry): MatchEntry {
   };
 }
 
+/** La saison sans les Impact et Défensive d'une finale en attente ; la même référence s'il n'y en a pas. */
+function sansTitresEnAttente(s: Saison): Saison {
+  const cache = (e: MatchEntry) => (e.impact || e.def) && finaleEnAttente(numeroSaison(s), e.j);
+  if (!s.entries.some(cache)) return s;
+  return { ...s, entries: s.entries.map((e) => (cache(e) ? { ...e, impact: false, def: false } : e)) };
+}
+
 /**
  * La vue figée : chaque journée jouée qui ne compte pas encore est remise en
  * feuille posée (ses équipes, statuts et heures gardés ; résultats, buts,
@@ -388,8 +398,11 @@ function posee(e: MatchEntry): MatchEntry {
  * Une journée en suspens jouée est figée de même, mais listée dans
  * `figee.enSuspens` et non dans `caches` (« attend sa révélation », que
  * lisent le récap et les badges) ; non jouée, elle n'a rien à figer.
+ * La finale en attente (finaleEnAttente) garde ses chiffres, sans les Impact et
+ * Défensive cochés à la main dans l'admin.
  */
-export function figer(s: Saison, t: Date, o: { votesPrets?: boolean } = {}): Saison {
+export function figer(saison: Saison, t: Date, o: { votesPrets?: boolean } = {}): Saison {
+  const s = sansTitresEnAttente(saison);
   const figees = [...new Set(s.entries.map((e) => e.j))].filter((j) => journeeJouee(s, j) && !journeeComptee(s, j, t, o)).sort((a, b) => a - b);
   if (!figees.length) return s;
   const set = new Set(figees);
@@ -712,12 +725,14 @@ export function libelleFinDuVote(s: SaisonHeures, j: number, t: Date): string {
  * match prévu à 16 h ou plus tard), puis « deux heures après le dernier
  * match » ; le lendemain, « minuit ». La J4 et avant : « minuit ». Une
  * journée bloquée n'a pas d'heure : l'écran ne la dit pas (etatRevelation).
- * Une journée en suspens : « à rattraper », sans heure promise.
+ * Une journée en suspens : « à rattraper », sans heure promise. La finale qui
+ * attend son feu vert : « en attente ».
  */
 export function libelleRevelation(s: SaisonHeures, j: number, t: Date): string {
   const meta = metaDe(s, j);
   if (meta && estEnSuspens(meta)) return A_RATTRAPER;
   const numero = numeroSaison(s);
+  if (finaleEnAttente(numero, j)) return EN_ATTENTE;
   if (!meta || !nouveauRegime(numero, j)) return "minuit";
   const rev = revelation(meta, numero, t);
   if (rev) return heureLisible(rev);
@@ -732,6 +747,9 @@ export function libelleRevelation(s: SaisonHeures, j: number, t: Date): string {
   const { h, min } = REGLES_REVELATION.REVELATION;
   return heureLisible(heureDuJour(meta.date, t, h, min)!);
 }
+
+/** La révélation d'une finale que Bola n'a pas encore dévoilée. */
+const EN_ATTENTE = "en attente";
 
 /** Un libellé d'heure (« 19 h », « minuit ») ou une durée (« deux heures après le dernier match ») ? */
 export function estUneHeure(libelle: string): boolean {
@@ -756,6 +774,6 @@ export function jusquaInsecable(libelle: string): string {
 /** Le verdict des missions et du Flair, en court : « à 19 h », « à minuit », sinon « ce soir » ; « à rattraper » pour une journée en suspens. */
 export function verdictDeJournee(s: SaisonHeures, j: number, t: Date): string {
   const l = libelleRevelation(s, j, t);
-  if (l === A_RATTRAPER) return A_RATTRAPER;
+  if (l === A_RATTRAPER || l === EN_ATTENTE) return l;
   return estUneHeure(l) ? `à ${l}` : "ce soir";
 }
