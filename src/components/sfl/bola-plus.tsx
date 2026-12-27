@@ -111,6 +111,8 @@ import { MentionStudio, VisuelStudio } from "@/components/sfl/studio-bola";
 import { CompteAReboursBolaPlus, MaillotCollector } from "@/components/sfl/bola-plus-rappels";
 import { BoutonSAbonner, PAIEMENT_ACTIF } from "@/components/sfl/bola-plus-paiement";
 import { estMembre, useAbonne } from "@/hooks/use-abonne";
+import { useJourneeOfferte } from "@/hooks/use-abonnement-requis";
+import { JOURNEE_OFFERTE } from "@/lib/sfl/sfl-payant";
 import { TenueAuRetour } from "@/components/sfl/ma-tenue";
 import { useCompteARebours } from "@/hooks/use-compte-a-rebours";
 import "@/components/sfl/ma-carte/rubriques.css";
@@ -313,6 +315,7 @@ export function OffreBolaPlus({
   // Le bouton touché ici vient de laisser sa place : le focus va à ce qui le remplace.
   const suivre = useRef(false);
   const note = !!interet;
+  const offerte = useJourneeOfferte();
   // Le statut Fondateur se montre tant que court le prix premiers joueurs (compte-a-rebours.ts).
   const reste = useCompteARebours();
   const fondateur = !!reste && !reste.fini;
@@ -390,6 +393,7 @@ export function OffreBolaPlus({
             <BoutonSAbonner formule={choix ?? "annuel"} libelle={LIBELLE_REJOINDRE[choix ?? "annuel"]} />
             {/* Bola, 10/12 : le paiement réserve la Saison officielle 1 ; les J11 et J12 restent gratuites. */}
             <p className="bp-formule__sous mt-2 text-center">{RESERVATION_SAISON}</p>
+            {offerte && <p className="bp-formule__sous text-center">{JOURNEE_OFFERTE}</p>}
           </>
         ) : (
           <button type="button" onClick={interesser} disabled={occupe} className="bouton-principal h-[52px] w-full text-lecture font-bold disabled:opacity-40">

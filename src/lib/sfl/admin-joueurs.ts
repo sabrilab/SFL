@@ -27,19 +27,23 @@ const jourDe = (d: Date) => d.toLocaleDateString("fr-CA", { timeZone: PARIS }); 
 const JOUR_MS = 86_400_000;
 
 /**
- * La dernière venue d'un joueur, en mots : « vu aujourd'hui », « vu hier »,
- * « vu dimanche » dans la semaine, « vu le 12/11 » au-delà. Les jours sont
- * ceux de Paris, pas ceux du téléphone.
+ * Un jour, en mots, derrière ce qui s'y est passé : « vu aujourd'hui », « vu
+ * hier », « vu dimanche » dans la semaine, « vu le 12/11 » au-delà ; « inscrit
+ * hier » pour un joueur Bola. Les jours sont ceux de Paris, pas ceux du
+ * téléphone.
  */
-export function libelleVu(vu: Date, maintenant: Date): string {
-  const a = jourDe(vu);
+export function libelleJour(quoi: string, jour: Date, maintenant: Date): string {
+  const a = jourDe(jour);
   const b = jourDe(maintenant);
-  if (a === b) return "vu aujourd'hui";
+  if (a === b) return `${quoi} aujourd'hui`;
   const ecart = Math.round((Date.parse(b) - Date.parse(a)) / JOUR_MS);
-  if (ecart === 1) return "vu hier";
-  if (ecart > 1 && ecart < 7) return `vu ${vu.toLocaleDateString("fr-FR", { weekday: "long", timeZone: PARIS })}`;
-  return `vu le ${vu.toLocaleDateString("fr-FR", { day: "2-digit", month: "2-digit", timeZone: PARIS })}`;
+  if (ecart === 1) return `${quoi} hier`;
+  if (ecart > 1 && ecart < 7) return `${quoi} ${jour.toLocaleDateString("fr-FR", { weekday: "long", timeZone: PARIS })}`;
+  return `${quoi} le ${jour.toLocaleDateString("fr-FR", { day: "2-digit", month: "2-digit", timeZone: PARIS })}`;
 }
+
+/** La dernière venue d'un joueur. */
+export const libelleVu = (vu: Date, maintenant: Date): string => libelleJour("vu", vu, maintenant);
 
 /** La dernière trace de chaque joueur, d'un journal lu du plus récent au plus ancien ou dans le désordre. */
 export function dernieresVenues(traces: { player_id: string | null; created_at: string }[]): Map<string, string> {

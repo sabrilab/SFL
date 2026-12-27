@@ -466,7 +466,7 @@ for (const t of textes) {
 }
 // La preuve que ces deux contrôles voient.
 assert.deepEqual(nomsPropresDe("À Croix."), ["Croix"], "7 · le contrôle des noms propres ne trouve plus rien");
-assert.deepEqual(nomsPropresDe("À toi de jouer.\nSur la Map : « Rejoindre la ligue »."), ["Map"]);
+assert.deepEqual(nomsPropresDe("À toi de jouer.\nSur la Map : « Je veux jouer »."), ["Map"]);
 assert.ok(/\d/.test(NOMBRES.reduce((reste, n) => reste.replace(n, ""), "Coup d’envoi à 13 h.")), "7 · le contrôle des nombres ne trouve plus rien");
 // Tout ce que la page montre vient de son fichier de textes : rien entre deux balises, rien en chaîne.
 for (const m of page.matchAll(/>\s*([A-ZÀ-Ýa-zà-ÿ][^<>{}\n]{3,})\s*</g))
@@ -623,7 +623,7 @@ const FIGEES: [string, readonly string[], string[]][] = [
   ["le classement", CLASSEMENT_SFL.phrases, ["Refaites chaque dimanche par le classement.", "Chaque division a son premier.", "La D1 joue le Match 1."]],
   ["les titres", TITRES_SFL.phrases, ["Le MVP ne se vote pas.\nIl se lit sur la feuille de match.", "Un Impact et une Défensive par équipe.\nL’équipe d’en face vote."]],
   ["la fin de saison", TITRES_SFL.saison.phrases, ["Pépite d’Or. Buteurs. Passeurs. Défenseurs. MVP.", "Les trois premiers gardent leur écusson.\nPour toujours.", "Chaque saison reste au Wall of Fame."]],
-  ["le chemin", FIN_SFL.etapes, ["Crée ta carte.", "Sur la Map : « Rejoindre la ligue ».", "La ligue te répond."]],
+  ["le chemin", FIN_SFL.etapes, ["Crée ta carte.", "Sur la Map : « Je veux jouer ».", "Ta première journée est offerte."]],
   ["le barème", CLASSEMENT_SFL.bareme.map((t) => t.libelle), ["Tu viens.", "Tu gagnes.", "Un but.", "Une passe décisive.", "Clean sheet.", "MVP.", "En retard.", "Absent sans prévenir."]],
 ];
 for (const [quoi, ecrites, figees] of FIGEES)

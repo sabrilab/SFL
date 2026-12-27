@@ -25,6 +25,8 @@ import { cn } from "@/lib/utils";
 import { useIsClient } from "@/hooks/use-is-client";
 import { useMyPlayer } from "@/components/sfl/player-provider";
 import { isAdmin } from "@/lib/sfl/admin";
+import { useJoueursBola } from "@/components/sfl/admin/joueurs/donnees";
+import { nomComplet, pseudoDe } from "@/lib/sfl/joueurs-bola";
 import { SAISIE_EVENT } from "@/components/sfl/season-provider";
 import {
   AddPlayerSheet,
@@ -77,7 +79,6 @@ import { ArbitresAdmin } from "@/components/sfl/admin/arbitres";
 import { ResultatsVotes } from "@/components/sfl/admin/resultats-votes";
 import { chercherJoueurs } from "@/lib/sfl/recherche-joueur";
 import { useSession } from "@/hooks/use-session";
-import { jetonServeur } from "@/lib/sfl/auth/session";
 import { Confirmer, type Confirmation } from "@/components/sfl/admin/confirmer";
 import { Corbeille } from "@/components/sfl/admin/corbeille";
 import { nommer, remettre, retirer, type ElementCorbeille } from "@/lib/sfl/saisie/corbeille";
@@ -149,32 +150,16 @@ export function AdminDashboard({ onglet = "overview", mode = "direct" }: { ongle
   const [metaJ, setMetaJ] = useState<number | null>(null);
   const [playerIndex, setPlayerIndex] = useState<number | null>(null);
   const [newPlayerOpen, setNewPlayerOpen] = useState(false);
-  // Les joueurs Bola (hors de l'effectif), nom exact → pseudo : un nouveau
+  // Les joueurs Bola (hors de l'effectif) : un nouveau
   // joueur qui porte le nom de l'un d'eux hériterait de son compte
   // (28/10/2026). L'admin confirme donc que c'est bien lui (il passe alors
   // dans la SFL, avec son compte : `lier`), sinon il choisit un autre nom.
-  // Relus à chaque ouverture de la fenêtre ; /api/comptes/creer refait le
-  // contrôle si la lecture n'a pas abouti.
-  const [joueursBola, setJoueursBola] = useState<Map<string, string>>(() => new Map());
+  // Relus à chaque ouverture de la fenêtre, qui ne crée rien avant (25/12).
+  const joueursBola = useJoueursBola();
+  const relireBola = joueursBola.relire;
   useEffect(() => {
-    if (!newPlayerOpen) return;
-    let annule = false;
-    (async () => {
-      const jeton = await jetonServeur();
-      if (!jeton) return;
-      const r = await fetch("/api/comptes/joueurs-bola", {
-        method: "POST",
-        headers: { Authorization: `Bearer ${jeton}` },
-      }).catch(() => null);
-      const j = r?.ok
-        ? ((await r.json().catch(() => null)) as { joueurs?: { name: string; username: string }[] } | null)
-        : null;
-      if (!annule && j?.joueurs) setJoueursBola(new Map(j.joueurs.map((x) => [x.name, x.username])));
-    })();
-    return () => {
-      annule = true;
-    };
-  }, [newPlayerOpen]);
+    if (newPlayerOpen) void Promise.resolve().then(relireBola);
+  }, [newPlayerOpen, relireBola]);
   // Le joueur qui vient d'être ajouté : ses accès s'affichent aussitôt, et
   // sa fiche n'ouvre qu'après — sinon elle se pose par-dessus et les masque.
   const [accesPour, setAccesPour] = useState<string | null>(null);
@@ -974,25 +959,27 @@ export function AdminDashboard({ onglet = "overview", mode = "direct" }: { ongle
         open={newPlayerOpen}
         onOpenChange={setNewPlayerOpen}
         exists={(name) => rosterHasName(saison, name)}
+        joueursBola={joueursBola}
         onCreate={(name) => {
-          const ajouter = (lier: boolean) => {
+          // Celui de Bola entre sous son nom à lui, à la lettre : c'est ce nom exact qui lui ouvre la SFL.
+          const ajouter = (lier: boolean, qui = name) => {
             const idx = saison.roster.length;
-            commit(addRoster(saison, newRosterPlayer(name)), `Nouveau joueur — ${name}`);
+            commit(addRoster(saison, newRosterPlayer(qui)), `Nouveau joueur — ${qui}`);
             // Ajouter quelqu'un à l'effectif sans lui donner de quoi se
             // connecter n'a aucun sens : ses accès arrivent d'abord, la fiche
             // à compléter juste après.
             setAccesLier(lier);
-            setAccesPour(name);
+            setAccesPour(qui);
             setFicheApresAcces(idx);
           };
           setNewPlayerOpen(false);
-          const pseudo = joueursBola.get(name);
-          if (pseudo === undefined) return ajouter(false);
+          const bola = joueursBola.joueurs?.find((x) => x.name.trim().toLowerCase() === name.toLowerCase());
+          if (!bola) return ajouter(false);
           setConfirmation({
-            titre: `${name} est déjà un joueur Bola (@${pseudo.replace(/^@/, "")}).`,
+            titre: `${nomComplet(bola)} est déjà un joueur Bola (${pseudoDe(bola)}).`,
             detail: "L'ajouter à l'effectif lui ouvre la SFL avec son compte. Si ce n'est pas lui, choisis un autre nom.",
             action: "L'ajouter à la SFL",
-            faire: () => ajouter(true),
+            faire: () => ajouter(true, bola.name),
           });
         }}
       />

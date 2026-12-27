@@ -215,7 +215,7 @@ export function Feuille({
         )}
       >
         <EnTeteDeFeuille serre={serre}>
-          <SheetTitle className="text-titre-g leading-tight font-bold tracking-tight">{titre}</SheetTitle>
+          <SheetTitle className="text-titre-g leading-tight font-bold tracking-tight text-balance">{titre}</SheetTitle>
           {etat}
         </EnTeteDeFeuille>
         <div className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto px-4 pb-4">{children}</div>

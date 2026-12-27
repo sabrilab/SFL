@@ -89,13 +89,15 @@ export interface LigneProps {
   onClick?: () => void;
   /** Le chevron (par défaut dès qu'on peut toucher la ligne). */
   chevron?: ReactNode;
+  /** Une ligne à choisir parmi d'autres : celle-ci l'est-elle ? */
+  choisie?: boolean;
 }
 
 /**
  * Une ligne de liste façon Réglages d'iOS. Dans une Liste, le filet part
  * après la marge gauche, à partir de la deuxième ligne (`first:` du parent).
  */
-export function Ligne({ titre, droite, avant, sous, alerte, href, externe, onClick, chevron }: LigneProps) {
+export function Ligne({ titre, droite, avant, sous, alerte, href, externe, onClick, chevron, choisie }: LigneProps) {
   const corps = (
     <>
       {avant}
@@ -124,7 +126,7 @@ export function Ligne({ titre, droite, avant, sous, alerte, href, externe, onCli
     );
   if (onClick)
     return (
-      <button type="button" onClick={onClick} className={classe}>
+      <button type="button" onClick={onClick} aria-pressed={choisie} className={classe}>
         {corps}
       </button>
     );

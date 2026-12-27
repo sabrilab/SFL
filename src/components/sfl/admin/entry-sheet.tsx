@@ -6,6 +6,9 @@ import { Minus, Plus, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { RechercheJoueur } from "@/components/sfl/admin/recherche-joueur";
+import { Ligne, Liste, Tete } from "@/components/sfl/admin/ui-admin";
+import type { JoueursBola } from "@/components/sfl/admin/joueurs/donnees";
+import { ligneJoueurBola, nomComplet, rapprocher } from "@/lib/sfl/joueurs-bola";
 import { chercherJoueurs } from "@/lib/sfl/recherche-joueur";
 import {
   Select,
@@ -496,22 +499,31 @@ export function PlayerSheet({
   );
 }
 
-/** Création d'un joueur : saisie du nom (unicité vérifiée : l'effectif, et les joueurs Bola depuis le 28/10). */
+/**
+ * Création d'un joueur : saisie du nom (unicité vérifiée : l'effectif, et les
+ * joueurs Bola depuis le 28/10). Ceux de Bola qui ressemblent au nom tapé se
+ * proposent dessous (25/12, lib/sfl/joueurs-bola.ts) : en toucher un le fait
+ * entrer avec son compte.
+ */
 export function NewPlayerSheet({
   open,
   onOpenChange,
   exists,
+  joueursBola,
   onCreate,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   exists: (name: string) => boolean;
+  joueursBola: JoueursBola;
   onCreate: (name: string) => void;
 }) {
   const [name, setName] = useState("");
   const trimmed = name.trim();
   const taken = trimmed !== "" && exists(trimmed);
-  const valid = trimmed !== "" && !taken;
+  // Rien ne se crée tant que les joueurs Bola ne sont pas lus (nouveau-compte.tsx, même règle).
+  const valid = trimmed !== "" && !taken && joueursBola.aJour;
+  const proches = rapprocher(joueursBola.joueurs ?? [], trimmed).filter((x) => !exists(x.joueur.name));
 
   function submit() {
     if (!valid) return;
@@ -540,6 +552,30 @@ export function NewPlayerSheet({
             onKeyDown={(e) => e.key === "Enter" && submit()}
           />
           {taken && <p className="text-xs text-destructive">Ce joueur existe déjà.</p>}
+          {proches.length > 0 && (
+            <Liste titre="Déjà sur Bola">
+              {proches.map(({ joueur }) => (
+                <Ligne
+                  key={joueur.id}
+                  avant={<Tete nom={joueur.name} />}
+                  titre={nomComplet(joueur)}
+                  sous={ligneJoueurBola(joueur, new Date())}
+                  onClick={() => {
+                    onCreate(joueur.name);
+                    setName("");
+                  }}
+                />
+              ))}
+            </Liste>
+          )}
+          {joueursBola.echec && (
+            <div className="flex items-center justify-between gap-3">
+              <p className="text-corps font-medium">Les comptes Bola n&apos;ont pas pu être lus.</p>
+              <Button size="sm" variant="outline" onClick={() => void joueursBola.relire()}>
+                Réessayer
+              </Button>
+            </div>
+          )}
           <Button variant="vert" disabled={!valid} onClick={submit} className="font-semibold">
             Créer la fiche
           </Button>

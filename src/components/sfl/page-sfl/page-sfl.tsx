@@ -10,7 +10,7 @@
 // boutons, sur sa couverture), la semaine d'un joueur, Noirs contre Blancs,
 // la carte qui bouge, le classement Pépite d'Or et ses divisions, les trois titres d'un match,
 // puis la fin, qui dit le vrai chemin : un compte neuf entre dans Bola, la
-// ligue s'ouvre ensuite depuis la Map (« Rejoindre la ligue »). La page ne
+// ligue s'ouvre ensuite depuis la Map (« Je veux jouer »). La page ne
 // promet donc pas de jouer dimanche.
 //
 // Ce qu'elle montre (13/11, retour sur bola-app#6 : « Si sfl avec vrais joueurs ») :

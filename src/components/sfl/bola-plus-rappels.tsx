@@ -37,10 +37,11 @@ import { useEffect, useSyncExternalStore, type CSSProperties } from "react";
 import { ChevronRight, X } from "lucide-react";
 import { useSession } from "@/hooks/use-session";
 import { useClotureDesReponses, useCompteARebours } from "@/hooks/use-compte-a-rebours";
-import { useAbonnementRequis } from "@/hooks/use-abonnement-requis";
+import { useAbonnementRequis, useJourneeOfferte } from "@/hooks/use-abonnement-requis";
 import { usePresence } from "@/hooks/use-presence";
 import { casesDe, resteCourt, type Reste } from "@/lib/sfl/compte-a-rebours";
 import { estMembre, useAbonne } from "@/hooks/use-abonne";
+import { JOURNEE_OFFERTE } from "@/lib/sfl/sfl-payant";
 import { CADEAU_ANNUEL, PALETTE, PRIX_FORMULE, RESERVATION_SAISON, STATUT_FONDATEUR, VARIABLES_PLUS, fichierVisuel, voitBolaPlus } from "@/lib/sfl/bola-plus";
 import { tic } from "@/lib/sfl/haptique";
 import { partirDe } from "@/lib/sfl/bola-plus-parcours-store";
@@ -194,6 +195,7 @@ export function OuvertureBolaPlus() {
   const vu = useRangeAujourdhui(cle);
   // Abonné : plus de feuille (Bola, 08/12) ; elle attend la réponse de Stripe pour ne pas s'ouvrir à un membre.
   const abo = useAbonne(!!nom && voitBolaPlus(nom));
+  const offerte = useJourneeOfferte();
   const ouvert = !!nom && voitBolaPlus(nom) && !!reste && !reste.fini && !horsRappel(pathname) && !vu && abo !== "chargement" && !estMembre(abo);
 
   // Pour les stats des admins (bola-plus-vues.ts) : la feuille montrée.
@@ -249,6 +251,7 @@ export function OuvertureBolaPlus() {
         </p>
         {/* Bola, 10/12 : payer réserve la Saison officielle 1 ; les dimanches de la saison en cours restent gratuits. */}
         <p className="bpr-feuille__saison">{RESERVATION_SAISON}</p>
+        {offerte && <p className="bpr-feuille__saison">{JOURNEE_OFFERTE}</p>}
         <p className="bpr-feuille__temps tabular-nums">
           <span aria-hidden className="bpr-point" />
           Encore {resteCourt(reste)}
