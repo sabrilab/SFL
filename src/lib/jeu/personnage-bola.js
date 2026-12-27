@@ -641,7 +641,7 @@ function grandsPlans(g, barbe = 0, rire = 0) {
     const x = R.getX(i), X = Math.abs(x), Y = R.getY(i), Z = R.getZ(i), u = 0.100 - Z; if (Y < -0.065 || Y > 0.110 || Z < -0.030) return;
     const o = lisse(X, 0.020, 0.034) * lisse(Z, -0.026, -0.004) * (1 - lisse(X, 0.0700, 0.0760)), n = Math.hypot(x, Z + 0.010) || 1;
     const bord = 1 - 0.80 * lisse(X, 0.0500, 0.0640); // (de face, le contour reste une ligne : le creux vit sur le devant de la joue)
-    const d = o * (0.0026 * (0.2 + 0.8 * bord) * trait(u, Y, OS, 0.0110) - 0.0030 * nu * bord * trait(u, Y, CREUX, 0.0145) + 0.0020 * nu * trait(u, Y, MACHOIRE, 0.0095) - 0.0030 * nu * trait(u, Y, SOUS, 0.0100)) - (0.0006 + 0.0016 * rire) * nu * trait(u, Y, PLI, 0.0036) * lisse(X, 0.016, 0.024);
+    const d = o * (0.0026 * (0.2 + 0.8 * bord) * trait(u, Y, OS, 0.0110) - 0.0030 * nu * bord * trait(u, Y, CREUX, 0.0145) + 0.0022 * nu * trait(u, Y, MACHOIRE, 0.0075) - 0.0062 * nu * trait(u, Y, SOUS, 0.0095)) - (0.0006 + 0.0016 * rire) * nu * trait(u, Y, PLI, 0.0036) * lisse(X, 0.016, 0.024);
     v[0] += ((d * x) / n) * ECHELLE; v[2] += ((d * (Z + 0.010)) / n) * ECHELLE;
   });
   return polir(f, (x, y, z, i) => { const X = Math.abs(R.getX(i)), Y = R.getY(i), Z = R.getZ(i); return 0.85 * (1 - barbe) * lisse(X, 0.032, 0.040) * lisse(Z, -0.020, 0.004) * lisse(Y, -0.040, -0.028) * (1 - lisse(Y, 0.078, 0.088)); }, 0, 24); // (la lumière seule, à peine : les facettes s'effacent, les plans restent)
@@ -772,7 +772,7 @@ function arrondir(p) { const X = Math.min(Math.abs(p[0]), 0.060), a = lisse(p[2]
  * (27/12, mesuré de face sur ses quatre images, en part de la largeur aux yeux) Le contour du visage, posé en tout dernier : de la pommette au menton,
  * une seule ligne. Les nôtres s'évasaient à la joue puis se pinçaient à hauteur de bouche. Chacun garde un tiers de ce qui le distingue.
  */
-const CONTOUR = [[-0.030, 0.47], [-0.012, 0.61], [0.004, 0.725], [0.020, 0.810], [0.036, 0.868], [0.056, 0.925], [0.076, 0.972], [0.095, 1]];
+const CONTOUR = [[-0.030, 0.41], [-0.012, 0.545], [0.004, 0.655], [0.020, 0.742], [0.036, 0.812], [0.056, 0.892], [0.076, 0.960], [0.095, 1]];
 function contour(g, barbe = 0, mach = 0) {
   const y0 = -0.035, dy = 0.005, n = 30, L = new Float32Array(n), P = g.attributes.position;
   for (let i = 0; i < P.count; i++) { const Y = (P.getY(i) - HAUT) / ECHELLE, Z = (P.getZ(i) - AVANT) / ECHELLE, k = Math.round((Y - y0) / dy); if (Z > (Y > 0 && Y < 0.040 ? -0.020 : 0.012) && k >= 0 && k < n) L[k] = Math.max(L[k], Math.abs(P.getX(i)) / ECHELLE); }
@@ -796,9 +796,9 @@ function levresNettes(g) {
   if (h[0] - l[0] < 0.0026) { const y = 0.5 * (h[0] + l[0]), k = Math.max(3.2, 0.5 * (h[1] + l[1])); h[0] = l[0] = y; h[1] = l[1] = k; } // (fermée : une seule ligne, coins relevés)
   const ecart = (A, q) => { let D = A.map((y, k) => (y === null ? null : q[0] + q[1] * ((k - M) * pas) ** 2 - y)); for (let r = 0; r < 60 && D.includes(null); r++) D = D.map((v, k) => v ?? D[k - 1] ?? D[k + 1] ?? null); return D.map((v, k) => ((D[k - 1] ?? v) + 2 * v + (D[k + 1] ?? v)) / 4); }, EH = ecart(H, h), EB = ecart(B, l);
   return deformer(g, (v, i) => {
-    const X = Math.abs(R.getX(i)), d = R.getY(i) - fente(X); if (X > 0.040 || Math.abs(d) > 0.0110 || R.getZ(i) < 0.066) return;
+    const X = Math.abs(R.getX(i)), d = R.getY(i) - fente(X); if (X > 0.040 || Math.abs(d) > 0.0110 || R.getZ(i) < 0.066) return; const devant = lisse(R.getZ(i), 0.1078 - 17 * X * X - 0.0110, 0.1078 - 17 * X * X - 0.0040); if (!devant) return; // (le dedans de la bouche ne bouge pas : il se déchirait bouche ouverte)
     const b = Math.max(0, Math.min(N - 1.001, (v[0] / ECHELLE - cx) / pas + M)), k = b | 0, de = (E) => E[k] + (E[k + 1] - E[k]) * (b - k), c = lisse(X, 0.0225, 0.0300), e = d >= 0 ? de(EH) : de(EB), moyen = 0.5 * (de(EH) + de(EB));
-    v[1] += (e + (moyen - e) * c) * (1 - lisse(Math.abs(d), 0.0030, 0.0110)) * (1 - lisse(X, 0.0270, 0.0400)) * ECHELLE;
+    v[1] += (e + (moyen - e) * c) * (1 - lisse(Math.abs(d), 0.0030, 0.0110)) * (1 - lisse(X, 0.0270, 0.0400)) * devant * ECHELLE;
   });
 }
 export function teteBola(base, A) {
