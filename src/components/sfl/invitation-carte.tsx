@@ -150,7 +150,6 @@ import {
   etatNotifications,
   noterEtatNotifs,
   noterNotifs,
-  rafraichirAbonnement,
 } from "@/lib/sfl/notifications";
 import { enDemo as enDemoSuivis, liensDeLaBase, liensDemo, rafraichirSuivis, suivisLus, suivre } from "@/lib/sfl/suivis";
 import { maVille, maVilleAProposer, type VilleJoueur } from "@/lib/sfl/villes";
@@ -263,7 +262,6 @@ export function InvitationCarte() {
 
   useEffect(() => {
     if (!nom) return;
-    void rafraichirAbonnement().catch(() => {});
     // Ce que ses autres appareils ont déjà rangé, avant de rien proposer (12/12).
     const rapatries = forcee ? Promise.resolve() : rapatrierRangements(nom);
     let annule = false;
