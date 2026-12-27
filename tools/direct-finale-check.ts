@@ -2,7 +2,7 @@
 // et le classement qui bouge à chaque geste.
 // npx tsx tools/direct-finale-check.ts
 import assert from "node:assert/strict";
-import { chronoDuJour, directFinale, jourDeLaFinale } from "../src/lib/sfl/direct-finale";
+import { chronoDuJour, directFinale, estLaFinale } from "../src/lib/sfl/direct-finale";
 import type { FeuilleDirect } from "../src/lib/sfl/feuille-direct";
 import type { ChronoMatch, Phase } from "../src/lib/sfl/chrono-match";
 import { figer } from "../src/lib/sfl/revelation";
@@ -10,10 +10,9 @@ import { computeStandings, saisonJouee } from "../src/lib/sfl/saisie/engine";
 import type { MatchEntry, Saison } from "../src/lib/sfl/saisie/types";
 
 const a = (h: number, m = 0) => new Date(Date.UTC(2026, 11, 27, h - 1, m));
-assert.equal(jourDeLaFinale(new Date("2026-12-26T22:59:59Z")), false);
-assert.equal(jourDeLaFinale(new Date("2026-12-26T23:00:00Z")), true);
-assert.equal(jourDeLaFinale(a(23, 59)), true);
-assert.equal(jourDeLaFinale(new Date("2026-12-27T23:00:00Z")), false);
+assert.equal(estLaFinale({ numero: 1 }, 12), true);
+assert.equal(estLaFinale({ numero: 1 }, 11), false);
+assert.equal(estLaFinale({ numero: 2 }, 12), false, "la J12 de la saison d'après est une journée comme les autres");
 
 const ligne = (j: number, player: string, team: string, x: Partial<MatchEntry> = {}): MatchEntry => ({
   j, player, team, statut: "Présent", result: null, sflTime: true, buts: 0, passes: 0, cleanSheet: false, mvp: false, impact: false, def: false, retard: false, ...x,

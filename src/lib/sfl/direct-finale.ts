@@ -84,10 +84,9 @@ const MINUIT = Date.parse(`${FINALE.date}T00:00:00+01:00`);
 /** Un chrono lancé avant le jour de la finale (un essai de la tablette) ne compte pas. */
 export const chronoDuJour = (c: ChronoMatch | null): ChronoMatch | null => (c?.lance_le && Date.parse(c.lance_le) < MINUIT ? null : c);
 
-/** Le jour de la finale, à Paris, de minuit à minuit. */
-export function jourDeLaFinale(maintenant: Date): boolean {
-  const t = maintenant.getTime();
-  return t >= MINUIT && t < Date.parse(`${FINALE.date}T24:00:00+01:00`);
+/** La journée de la finale : la J12 de sa saison. */
+export function estLaFinale(saison: Pick<Saison, "numero">, j: number): boolean {
+  return j === FINALE.j && (saison.numero ?? 1) === FINALE_PEPITE.saison;
 }
 
 /** L'heure de Paris, en minutes depuis minuit, le jour de la finale. */

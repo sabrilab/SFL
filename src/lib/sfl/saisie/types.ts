@@ -144,6 +144,14 @@ export interface JourneeMeta {
    * votesOuvertsLe l'instant du geste, votesFermesLe l'heure à venir).
    */
   votesFermesLe?: string;
+  /**
+   * L'instant (ISO) où la journée s'est révélée une première fois, quand son
+   * vote a été rouvert APRÈS (27/12/2026, la J12 : Bola, « le classement et
+   * tout qui a été fait, c'est très bien […] ouvre les votes »). La journée
+   * continue de compter (journeeComptee) ; seuls les titres votés attendent
+   * la nouvelle révélation (titresTombes). Le jour de la journée seulement.
+   */
+  revelee?: string;
 }
 
 /**

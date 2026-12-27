@@ -36,6 +36,7 @@ import { PresencePanel } from "@/components/sfl/presence-panel";
 import { JourneeOpening } from "@/components/sfl/feed/journee-opening";
 import { CarteJournee } from "@/components/sfl/carte-journee";
 import { ALHonneur } from "@/components/sfl/a-l-honneur";
+import { EcranFinale, useEstLaFinale } from "@/components/sfl/actus/jour-de-finale";
 import { cn } from "@/lib/utils";
 import { BoutonRecherche } from "@/components/layout/bouton-recherche";
 import { BoutonStats } from "@/components/layout/bouton-stats";
@@ -139,6 +140,8 @@ function Ligue({ saisonClose }: { saisonClose?: { numero: number; nom: string } 
   const currentJ = selectedJ != null && !saison.figee?.caches.includes(selectedJ) ? selectedJ : latestJ;
   const metaCourante = saison.journees.find((m) => m.j === currentJ);
   const courantEnSuspens = !saisonClose && estEnSuspens(metaCourante);
+  // La J12 s'ouvre sur l'écran de la finale (Bola, 27/12), son récap dessous.
+  const finale = useEstLaFinale(currentJ) && played.some((x) => x.j === currentJ);
   const [opening, setOpening] = useState<number | null>(null);
 
   const openJournee = (j: number) => {
@@ -297,6 +300,12 @@ function Ligue({ saisonClose }: { saisonClose?: { numero: number; nom: string } 
       ) : (
         <>
           {capsulesJ.length > 0 && <div className="-mt-1 lg:hidden">{capsules(false)}</div>}
+
+          {finale && (
+            <div className="-mx-5 sm:mx-0">
+              <EcranFinale key={currentJ} />
+            </div>
+          )}
 
           {/* Sur ordinateur, au nombre d'or : le récap dans la grande colonne,
               les journées et les prochaines dans la petite, à côté. */}
