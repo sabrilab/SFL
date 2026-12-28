@@ -10,8 +10,9 @@
 // Les trophées sont ceux du paywall (Bola, 28/12 : « inspire-toi des trophées qu'on
 // avait mis sur le paywall »), détourés : le vainqueur se tient derrière le sien, en grand,
 // et se fond dans le noir. Celui du Joueur Impact n'y était pas : « un joueur debout, en
-// bronze ». Le 2e est sur une plaque d'argent, le 3e sur une plaque de bronze. Les places
-// et les tailles suivent le nombre d'or (remise-des-trophees.css).
+// bronze », « qui fasse plus art abstrait ». Le 2e est sur une plaque d'argent, le 3e sur
+// une plaque de bronze, et un liseré d'or fait le tour de tout. Les places et les tailles
+// suivent le nombre d'or (remise-des-trophees.css).
 // Rien ne s'affiche tant que la finale attend (finaleEnAttente, saisie/engine.ts) :
 // aucun nom ni aucun chiffre ici, tout se lit dans la saison (podiums-finaux.ts).
 
@@ -181,7 +182,7 @@ export function Marche({ prix, rang, joueur, valeur, moi, inerte }: { prix: Prix
   );
 }
 
-const CARTE = "glass overflow-hidden rounded-[26px]";
+const CARTE = "rt-cadre glass relative overflow-hidden rounded-[26px]";
 
 /* ------------------------------ Le Pépite d'Or ------------------------------ */
 

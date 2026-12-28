@@ -52,6 +52,7 @@ export function CeremonieFinale({ etapes, moi, fermer }: { etapes: Etape[]; moi:
       onClick={avancer}
       className="rt-ceremonie dark fixed inset-0 z-[60] flex flex-col overflow-x-hidden overflow-y-auto outline-none"
     >
+      <span aria-hidden className="rt-cadre rt-cadre--ecran" />
       <div className="absolute inset-x-0 top-0 z-20 flex items-center gap-3 px-5 pt-[calc(env(safe-area-inset-top)+14px)]">
         <span className="flex flex-1 gap-1.5" aria-label={`${i + 1} sur ${etapes.length}`}>
           {etapes.map((e, n) => (

@@ -26,6 +26,26 @@
 .rt-scene[data-prix="buteur"] { --t: 58; --x: 26; --bas: 0.825; }
 .rt-scene[data-prix="passeur"] { --t: 62; --x: 21; --bas: 0.846; }
 
+/* Le liseré d'or (Bola, 28/12 : « tout le contour de la présentation, ça se fasse en or ») :
+   autour de chaque carte, et autour de l'écran pendant la cérémonie. */
+.rt-cadre { --or: linear-gradient(148deg, #f2cf78, #d6a03c 23.6%, #9a681a 50%, #f2cf78 61.8%, #bd8426 85.4%, #f2cf78); border: 0; }
+.rt-cadre::after {
+  content: "";
+  position: absolute;
+  z-index: 15;
+  inset: 0;
+  padding: 2px;
+  border-radius: inherit;
+  background: var(--or);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+  pointer-events: none;
+}
+/* Le noir de la scène s'arrête sous l'or : rien ne dépasse dans les coins. */
+.rt-cadre > .rt-scene { clip-path: inset(1px 1px 0 round 25px 25px 0 0); }
+.rt-cadre--ecran { position: fixed; z-index: 30; inset: 5px; border-radius: 44px; pointer-events: none; }
+
 /* Le projecteur, d'en haut, et la lueur derrière le vainqueur. */
 .rt-lumiere {
   position: absolute;
@@ -138,5 +158,5 @@
 /* La rangée des cinq trophées, au-dessus de la leur : celui qu'on regarde est allumé. */
 .rt-onglet { overflow: hidden; aspect-ratio: 4 / 5; border-radius: 14px; background: #000; }
 .rt-onglet img { display: block; width: 100%; height: 100%; object-fit: cover; opacity: 0.42; transition: opacity 0.3s; }
-.rt-onglet[aria-selected="true"] { box-shadow: 0 0 0 2px var(--background), 0 0 0 4px var(--foreground); }
+.rt-onglet[aria-selected="true"] { box-shadow: 0 0 0 2px var(--background), 0 0 0 4px #cf9a38; }
 .rt-onglet[aria-selected="true"] img { opacity: 1; }
