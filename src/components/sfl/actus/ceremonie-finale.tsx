@@ -73,11 +73,11 @@ export function CeremonieFinale({ etapes, moi, fermer }: { etapes: Etape[]; moi:
         </button>
       </div>
       <div key={prix.id} className="mx-auto flex w-full max-w-[460px] flex-1 flex-col">
-        <Scene prix={prix} nom={premier.joueur.name} plein seul={!revele} />
+        <Scene prix={prix} joueur={premier.joueur} valeur={premier.valeur} plein seul={!revele} />
         {revele && (
           <div className="rt-suite flex flex-col">
-            <Vainqueur prix={prix} joueur={premier.joueur} valeur={premier.valeur} />
-            <ol className="flex flex-col gap-0.5 px-2 pt-3">
+            {prix.id !== "pepite" && <Vainqueur prix={prix} joueur={premier.joueur} valeur={premier.valeur} />}
+            <ol className="flex flex-col gap-1.5 px-3 pt-3">
               {suite.map((p, n) => (
                 <Marche key={p.joueur.name} prix={prix} rang={n === 0 ? 2 : 3} joueur={p.joueur} valeur={p.valeur} moi={p.joueur.name === moi} inerte />
               ))}

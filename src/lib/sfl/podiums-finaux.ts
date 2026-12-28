@@ -21,14 +21,14 @@ export interface Prix {
   id: PrixId;
   /** « Meilleur défenseur » : ce qu'on annonce. */
   titre: string;
-  /** Sa photo, celle du paywall (public/bola-plus-fiches), sans la taille. */
+  /** Sa photo, celle du paywall, détourée (public/sfl/trophees), sans la taille. */
   image: string;
   valeur: (p: Player) => number;
   /** « 5 titres » : l'unité, au singulier et au pluriel. */
   unite: [string, string];
 }
 
-const photo = (id: PrixId) => `/bola-plus-fiches/trophee-${id}`;
+const photo = (id: PrixId) => `/sfl/trophees/${id}`;
 
 const depuis = (id: ClassementId, titre: string): Prix => {
   const c = CLASSEMENTS.find((x) => x.id === id)!;

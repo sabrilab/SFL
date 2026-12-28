@@ -1,48 +1,65 @@
-/* La remise des trophées (remise-des-trophees.tsx) : les photos du paywall sur le
-   noir, chacune sous son projecteur, et le vainqueur à côté. Les mêmes couleurs de
-   jour et de nuit. Tout est en cqw de la scène. La photo d'un trophée est en 4/5 :
-   le projecteur en haut, le socle vers 85 %, son reflet dessous. */
+/* La remise des trophées (remise-des-trophees.tsx) : le vainqueur en grand, qui sort du
+   noir, son trophée devant lui. Les mêmes couleurs de jour et de nuit. Tout est en cqw
+   de la scène, au nombre d'or : la scène en 1 / 1,236 (2 / φ) et le Pépite d'Or en
+   1 / φ, les yeux à 38,2 % de la hauteur, le visage sur la grande part de la largeur
+   (61,8 %), le trophée au milieu de la petite (23,6 %), son socle posé à 85,4 %.
+   Les photos des trophées sont en 4/5 ; --bas : le bas du socle dans la photo. */
 
 .rt-scene {
-  --t: 88;          /* la largeur de la photo */
-  --x: 27;          /* son milieu */
-  --lueur: 214 224 240;
+  --h: 123.6;       /* la hauteur de la scène */
+  --t: 66;          /* la largeur de la photo du trophée */
+  --x: 23.6;        /* son milieu */
+  --bas: 0.862;
+  --sol: 85.4;      /* où le socle se pose, en % de la hauteur */
+  --lueur: 206 216 232;
   container-type: inline-size;
   position: relative;
   isolation: isolate;
   overflow: hidden;
-  aspect-ratio: 1 / 1.02;
+  aspect-ratio: 1 / 1.236;
   background: #000;
   color: #fff;
 }
-.rt-scene[data-prix="pepite"] { --lueur: 255 205 110; }
+.rt-scene[data-prix="pepite"] { --h: 161.8; --t: 62; --x: 23.6; --bas: 0.897; --sol: 60; --lueur: 255 190 84; aspect-ratio: 1 / 1.618; }
+.rt-scene[data-prix="impact"] { --t: 84; --x: 22; --bas: 0.879; --lueur: 236 176 122; }
+.rt-scene[data-prix="mvp"] { --t: 78; --x: 21; --bas: 0.871; }
+.rt-scene[data-prix="buteur"] { --t: 58; --x: 26; --bas: 0.825; }
+.rt-scene[data-prix="passeur"] { --t: 62; --x: 21; --bas: 0.846; }
+
+/* Le projecteur, d'en haut, et la lueur derrière le vainqueur. */
+.rt-lumiere {
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(46cqw 62cqw at 64% 38.2%, rgb(var(--lueur) / 0.34), rgb(var(--lueur) / 0.12) 46%, transparent 100%),
+    radial-gradient(30cqw 70cqw at 38.2% 0, rgb(var(--lueur) / 0.2), transparent 100%);
+}
+.rt-scene[data-prix="pepite"] .rt-lumiere {
+  background:
+    radial-gradient(58cqw 74cqw at 61.8% 36%, rgb(var(--lueur) / 0.62), rgb(var(--lueur) / 0.2) 44%, transparent 100%),
+    radial-gradient(40cqw 80cqw at 38.2% 0, rgb(var(--lueur) / 0.24), transparent 100%);
+}
+
+/* Le vainqueur : son maillot se perd dans le noir, en bas et du côté du trophée. */
+.rt-vainqueur {
+  position: absolute;
+  inset: 0;
+  -webkit-mask-image: linear-gradient(#000 50%, rgb(0 0 0 / 0.5) 64%, transparent 80%);
+  mask-image: linear-gradient(#000 50%, rgb(0 0 0 / 0.5) 64%, transparent 80%);
+}
+.rt-vainqueur::after { content: ""; position: absolute; z-index: 10; inset: 0; background: radial-gradient(44cqw 60cqw at 12% 70%, rgb(0 0 0 / 0.8) 24%, transparent 100%); }
+.rt-scene[data-prix="pepite"] .rt-vainqueur {
+  -webkit-mask-image: linear-gradient(#000 46%, rgb(0 0 0 / 0.5) 58%, transparent 70%);
+  mask-image: linear-gradient(#000 46%, rgb(0 0 0 / 0.5) 58%, transparent 70%);
+}
 
 .rt-trophee {
   position: absolute;
   left: calc((var(--x) - var(--t) / 2) * 1cqw);
-  top: 0;
+  top: calc((var(--h) * var(--sol) / 100 - var(--t) * 1.25 * var(--bas)) * 1cqw);
   width: calc(var(--t) * 1cqw);
-  /* Le noir des photos n'est pas tout à fait noir : leurs bords s'éteignent. */
-  -webkit-mask-image: linear-gradient(90deg, transparent, #000 10%, #000 90%, transparent);
-  mask-image: linear-gradient(90deg, transparent, #000 10%, #000 90%, transparent);
 }
-.rt-trophee img {
-  display: block;
-  width: 100%;
-  height: auto;
-  max-width: none;
-  -webkit-mask-image: linear-gradient(#000 84%, transparent);
-  mask-image: linear-gradient(#000 84%, transparent);
-}
-
-/* Le vainqueur : une lueur derrière lui, et le maillot qui se perd dans le noir. */
-.rt-vainqueur {
-  position: absolute;
-  inset: 0;
-  background: radial-gradient(34cqw 40cqw at 74% 36%, rgb(var(--lueur) / 0.3), transparent 100%);
-  mask-image: linear-gradient(#000 48%, transparent 71%);
-  -webkit-mask-image: linear-gradient(#000 48%, transparent 71%);
-}
+.rt-trophee img { display: block; width: 100%; height: auto; max-width: none; }
 
 .rt-titre {
   position: absolute;
@@ -59,6 +76,25 @@
   text-transform: uppercase;
 }
 
+/* Le nom et le chiffre sur la même ligne d'écriture, même quand le nom passe à la ligne. */
+.rt-ligne { align-items: end; align-items: last baseline; }
+
+/* L'affiche du Pépite d'Or : le nom, les points et la saison dans l'image. */
+.rt-affiche {
+  position: absolute;
+  z-index: 13;
+  inset: auto 0 0;
+  padding: 14.6cqw 0 18px;
+  background: linear-gradient(180deg, transparent, #000 50%);
+}
+.rt-affiche .rt-titre { position: static; padding: 0.3em 18px 2.4cqw; text-align: left; font-size: 5.4cqw; }
+.rt-or, .rt-affiche .rt-titre { color: #f2c45c; background: linear-gradient(176deg, #fff0c2 6%, #f0bf55 40%, #b87a1c 66%, #f7d98a 92%); -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent; }
+
+/* Le 2e sur l'argent, le 3e sur le bronze : une plaque de métal, ses chiffres gravés. */
+.rt-plaque { color: #14171b; box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.62), inset 0 -1px 0 rgb(0 0 0 / 0.16); }
+.rt-plaque--argent { background: linear-gradient(102deg, #aeb5bd, #eef1f4 23.6%, #c3c9d0 50%, #f6f8f9 61.8%, #a7aeb7); }
+.rt-plaque--bronze { color: #1f0f05; background: linear-gradient(102deg, #a5693a, #e6b48a 23.6%, #bd8050 50%, #efc6a2 61.8%, #9c6033); }
+
 /* La cérémonie plein écran (ceremonie-finale.tsx) : le trophée seul, puis la même
    scène, sous l'heure et la croix. La scène révélée laisse toujours sa place au
    podium et au bouton : sur un écran court, elle rétrécit d'un bloc, noir sur noir. */
@@ -69,23 +105,20 @@
   color: #fff;
 }
 .rt-scene--plein {
-  aspect-ratio: 1 / 1.12;
+  --reste: 396px;   /* le vainqueur, le podium et le bouton */
   flex-shrink: 0;
   align-self: center;
-  width: clamp(150px, calc((100dvh - 372px - var(--haut) - env(safe-area-inset-bottom, 0px)) / 1.12), var(--large));
+  width: clamp(150px, calc((100dvh - var(--reste) - var(--haut) - env(safe-area-inset-bottom, 0px)) / var(--h) * 100), var(--large));
   margin-top: var(--haut);
   overflow: visible;
 }
-.rt-scene--plein .rt-trophee { top: 10cqw; transition: left 0.62s cubic-bezier(0.2, 0.85, 0.25, 1), top 0.62s cubic-bezier(0.2, 0.85, 0.25, 1), width 0.62s cubic-bezier(0.2, 0.85, 0.25, 1); }
-.rt-scene--plein .rt-vainqueur { top: 10cqw; }
+.rt-scene--plein[data-prix="pepite"] { --reste: 260px; }
+/* La lumière part du haut de l'écran, derrière l'encoche. */
+.rt-scene--plein .rt-lumiere { top: calc(-1 * var(--haut)); }
+.rt-scene--plein .rt-trophee { transition: left 0.62s cubic-bezier(0.2, 0.85, 0.25, 1), top 0.62s cubic-bezier(0.2, 0.85, 0.25, 1), width 0.62s cubic-bezier(0.2, 0.85, 0.25, 1); }
 /* Plus étroite que l'écran, la scène finit dans le noir, pas sur une épaule coupée. */
 .rt-scene--plein:not(.rt-scene--seul)::after { content: ""; position: absolute; z-index: 12; inset: 0 0 0 auto; width: 16cqw; background: linear-gradient(90deg, transparent, #000); }
-/* Le faisceau sort du noir. */
-.rt-scene--plein .rt-trophee img {
-  -webkit-mask-image: linear-gradient(transparent, #000 13%, #000 84%, transparent);
-  mask-image: linear-gradient(transparent, #000 13%, #000 84%, transparent);
-}
-.rt-scene--seul { --photo: min(calc(var(--large) * 1.12), calc((100dvh - 240px - var(--haut)) / 1.15)); aspect-ratio: auto; flex: 1; width: var(--large); min-height: calc(var(--photo) * 1.4); }
+.rt-scene.rt-scene--seul { --photo: min(calc(var(--large) * 1.12), calc((100dvh - 240px - var(--haut)) / 1.15)); aspect-ratio: auto; flex: 1; width: var(--large); min-height: calc(var(--photo) * 1.4); }
 .rt-scene--seul .rt-trophee { left: calc(50% - var(--photo) / 2); top: 44px; width: var(--photo); }
 .rt-scene--seul .rt-titre { left: 18px; font-size: min(10cqw, 6.2dvh); text-align: center; }
 

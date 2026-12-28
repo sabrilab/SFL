@@ -8,8 +8,10 @@
 //   · les cinq autres trophées, un par page qu'on fait glisser : le vainqueur, puis
 //     le 2e et le 3e.
 // Les trophées sont ceux du paywall (Bola, 28/12 : « inspire-toi des trophées qu'on
-// avait mis sur le paywall ») : leurs photos sur le noir, sous leur projecteur. Celui du
-// Joueur Impact n'y était pas : un éclair de chrome qui frappe le ballon, même matière.
+// avait mis sur le paywall »), détourés : le vainqueur se tient derrière le sien, en grand,
+// et se fond dans le noir. Celui du Joueur Impact n'y était pas : « un joueur debout, en
+// bronze ». Le 2e est sur une plaque d'argent, le 3e sur une plaque de bronze. Les places
+// et les tailles suivent le nombre d'or (remise-des-trophees.css).
 // Rien ne s'affiche tant que la finale attend (finaleEnAttente, saisie/engine.ts) :
 // aucun nom ni aucun chiffre ici, tout se lit dans la saison (podiums-finaux.ts).
 
@@ -79,7 +81,7 @@ function useVu<T extends HTMLElement>() {
   return { ref, vu };
 }
 
-/** La photo d'un trophée, sur son noir. */
+/** Un trophée détouré, avec son reflet au sol. */
 function Photo({ prix, sizes }: { prix: Prix; sizes: string }) {
   return (
     // eslint-disable-next-line @next/next/no-img-element
@@ -87,44 +89,58 @@ function Photo({ prix, sizes }: { prix: Prix; sizes: string }) {
   );
 }
 
-/** Le trophée sous son projecteur, le vainqueur à côté dans la même lumière, le nom du trophée en bas. */
-export function Scene({ prix, nom, plein, seul }: { prix: Prix; nom: string; /** Dans la cérémonie : la scène descend du haut de l'écran. */ plein?: boolean; /** Le trophée seul au milieu, avant de révéler son vainqueur. */ seul?: boolean }) {
+/** Les yeux au premier tiers d'or de la hauteur, le visage sur la grande part de la largeur ; le Pépite d'Or prend toute l'affiche. */
+const PLACE = { x: 64, y: 47.2, f: 36 };
+const PLACE_PEPITE = { x: 61.8, y: 56, f: 46 };
+
+/** Le vainqueur en grand dans la lumière, son trophée devant lui, le nom du trophée en bas. Au Pépite d'Or, son nom et ses chiffres sont dans l'image. */
+export function Scene({ prix, joueur, valeur, plein, seul }: { prix: Prix; joueur: Player; valeur: number; /** Dans la cérémonie : la scène descend du haut de l'écran. */ plein?: boolean; /** Le trophée seul au milieu, avant de révéler son vainqueur. */ seul?: boolean }) {
   const { ref, vu } = useVu<HTMLDivElement>();
+  const pepite = prix.id === "pepite";
   return (
     <div ref={ref} data-prix={prix.id} className={cn("rt-scene", plein && "rt-scene--plein", seul && "rt-scene--seul", vu && "rt-vue")}>
-      <span className="rt-trophee">
-        <Photo prix={prix} sizes={plein ? "(min-width: 460px) 460px, 100vw" : "(min-width: 768px) 420px, 80vw"} />
-      </span>
+      <span aria-hidden className="rt-lumiere" />
       {!seul && (
         <span aria-hidden className="rt-vainqueur">
-          <Buste nom={nom} camp="Blancs" grand place={{ x: 74, y: 35, f: 23 }} />
+          <Buste nom={joueur.name} camp="Blancs" grand place={pepite ? PLACE_PEPITE : PLACE} />
         </span>
       )}
-      <h3 className="rt-titre">
-        {prix.titre.split(" ").map((mot) => (
-          <span key={mot} className="block">
-            {mot}
-          </span>
-        ))}
-      </h3>
+      <span className="rt-trophee">
+        <Photo prix={prix} sizes={plein ? "(min-width: 460px) 520px, 100vw" : "(min-width: 768px) 340px, 72vw"} />
+      </span>
+      {pepite && !seul ? (
+        <div className="rt-affiche dark">
+          <h3 className="rt-titre">{prix.titre}</h3>
+          <Vainqueur prix={prix} joueur={joueur} valeur={valeur} />
+        </div>
+      ) : (
+        <h3 className="rt-titre">
+          {prix.titre.split(" ").map((mot) => (
+            <span key={mot} className="block">
+              {mot}
+            </span>
+          ))}
+        </h3>
+      )}
     </div>
   );
 }
 
-/** Le vainqueur : son nom, son chiffre, et ce qu'il a fait de la saison. */
+/** Le vainqueur : son nom, son chiffre, et ce qu'il a fait de la saison. Le Pépite d'Or l'écrit sur son affiche, en plus grand. */
 export function Vainqueur({ prix, joueur, valeur }: { prix: Prix; joueur: Player; valeur: number }) {
   const { saison } = useSeason();
   const { nom } = useIdentites();
   const n = nom(joueur.name);
   const chiffres = chiffresDe(saison, prix, joueur);
+  const pepite = prix.id === "pepite";
   return (
-    <div className="flex flex-col gap-4 px-[18px] pt-4">
-      <div className="flex items-end justify-between gap-3">
-        <span className="titre-lettrage min-w-0 pb-0.5 leading-[0.92] break-words [word-spacing:0.12em]" style={{ fontSize: n.length > 8 ? 30 : 42 }}>
+    <div className={cn("flex flex-col px-[18px]", pepite ? "gap-3" : "gap-4 pt-4")}>
+      <div className="rt-ligne flex justify-between gap-3">
+        <span className="titre-lettrage min-w-0 leading-[0.92] break-words [word-spacing:0.12em]" style={{ fontSize: pepite ? `${Math.min(17, 92 / n.length).toFixed(1)}cqw` : n.length > 8 ? 30 : 42 }}>
           {n}
         </span>
         <span className="flex shrink-0 items-baseline gap-1.5">
-          <span className="font-display text-[56px] leading-[0.86] tabular-nums">{valeur}</span>
+          <span className={cn("font-display leading-[0.86] tabular-nums", pepite ? "rt-or text-[20cqw]" : "text-[56px]")}>{valeur}</span>
           <span className="text-corps font-semibold text-encre-2">{accorde(prix.unite, valeur)}</span>
         </span>
       </div>
@@ -140,12 +156,12 @@ export function Vainqueur({ prix, joueur, valeur }: { prix: Prix; joueur: Player
   );
 }
 
-/** Le 2e et le 3e : leur carte, leur chiffre, et ce qui départage les ex æquo : les matchs, puis aux titres, où ils sont nombreux, les buts et passes réunis. */
+/** Le 2e sur l'argent, le 3e sur le bronze : leur carte, leur chiffre, et ce qui départage les ex æquo : les matchs, puis aux titres, où ils sont nombreux, les buts et passes réunis. */
 export function Marche({ prix, rang, joueur, valeur, moi, inerte }: { prix: Prix; rang: 2 | 3; joueur: Player; valeur: number; moi?: boolean; /** Dans la cérémonie : toucher la carte avance, sa fiche s'ouvrirait dessous. */ inerte?: boolean }) {
   const reunis = joueur.buts + joueur.passes;
   return (
-    <li className={cn("flex items-center gap-3 rounded-[18px] py-1.5 pr-3", moi && "bg-primary/10")}>
-      <span className="font-display w-[38px] shrink-0 text-center text-titre-m leading-none tabular-nums">{rang}</span>
+    <li className={cn("rt-plaque flex items-center gap-3 rounded-[18px] py-1.5 pr-3.5", rang === 2 ? "rt-plaque--argent" : "rt-plaque--bronze", moi && "rt-plaque--moi")}>
+      <span className="font-display w-[38px] shrink-0 text-center text-[30px] leading-none tabular-nums">{rang}</span>
       {inerte ? (
         <CarteDe name={joueur.name} size={FORMAT_CARTE.petite} inerte />
       ) : (
@@ -155,7 +171,7 @@ export function Marche({ prix, rang, joueur, valeur, moi, inerte }: { prix: Prix
         <span className="truncate text-lecture leading-tight font-semibold">
           <Nom n={joueur.name} />
         </span>
-        <span className="truncate text-corps leading-none text-encre-3 tabular-nums">
+        <span className="truncate text-corps leading-none font-medium tabular-nums opacity-70">
           {joueur.matchs} {accorde(["match", "matchs"], joueur.matchs)}
           {prix.unite[0] === "titre" && ` · ${reunis} buts + passes`}
         </span>
@@ -183,9 +199,8 @@ function Classement({ rangs, moi, voirClassement, revoir }: { rangs: MetricRanke
         </button>
       </div>
       <article className={CARTE}>
-        <Scene prix={PEPITE_D_OR} nom={premier.name} />
-        <Vainqueur prix={PEPITE_D_OR} joueur={premier} valeur={premier.value} />
-        <ol className="flex flex-col gap-0.5 px-2 pt-3">
+        <Scene prix={PEPITE_D_OR} joueur={premier} valeur={premier.value} />
+        <ol className="flex flex-col gap-1.5 px-2 pt-2">
           {podium.map((p, i) => (
             <Marche key={p.name} prix={PEPITE_D_OR} rang={i === 0 ? 2 : 3} joueur={p} valeur={p.value} moi={p.name === moi} />
           ))}
@@ -245,9 +260,9 @@ function Trophees({ podiums }: { podiums: { prix: Prix; podium: { joueur: Player
       >
         {podiums.map(({ prix, podium: [premier, ...suite] }) => (
           <article key={prix.id} className={cn(CARTE, "w-full shrink-0 snap-center md:w-auto")}>
-            <Scene prix={prix} nom={premier.joueur.name} />
+            <Scene prix={prix} joueur={premier.joueur} valeur={premier.valeur} />
             <Vainqueur prix={prix} joueur={premier.joueur} valeur={premier.valeur} />
-            <ol className="flex flex-col gap-0.5 px-2 pt-3 pb-3">
+            <ol className="flex flex-col gap-1.5 px-2 pt-4 pb-2">
               {suite.map((p, n) => (
                 <Marche key={p.joueur.name} prix={prix} rang={n === 0 ? 2 : 3} joueur={p.joueur} valeur={p.valeur} />
               ))}
