@@ -171,13 +171,14 @@ const emptyAgg = (): Agg => ({
  *
  * FINALE_DEVOILEE est le seul interrupteur : null tant que Bola n'a pas donné l'heure ;
  * ensuite cette heure, en ISO (Bola, 28/12 : « à 18h […] que tu révèles les résultats
- * finaux »). Elle peut être à venir : elle se relit à l'heure de la ligue (horloge.ts),
+ * finaux », « c'est bien le 28 décembre »). Le cron de vercel.json qui prévient la ligue
+ * (/api/ligue/devoilement) porte la même. Elle peut être à venir : elle se relit à l'heure de la ligue (horloge.ts),
  * jamais au chargement, et le SeasonProvider s'y règle (prochaineTransition). Chaque
  * téléphone bascule donc seul à cet instant, sans mise en ligne. Tout compte alors, et
  * le message des points des votes part une demi-heure après (annonces-ligue.ts).
  * Illisible, elle laisse tout caché.
  */
-export const FINALE_DEVOILEE: string | null = null;
+export const FINALE_DEVOILEE: string | null = "2026-12-28T17:00:00.000Z";
 
 export const FINALE_PEPITE: { saison: number; j: number; coefs: readonly number[]; victoire: number; devoilee: string | null } = {
   saison: 1,

@@ -3,7 +3,7 @@
 // coefficients, titres, points des votes), et le message des votes part 30 min après.
 // npx tsx tools/devoilement-check.ts
 import assert from "node:assert/strict";
-import { heureDuMessageDesVotes, resultatsAAnnoncer, votesAAnnoncer, votesALaUne, votesEnEnvoi } from "../src/lib/sfl/annonces-ligue";
+import { devoilementAAnnoncer, heureDuDevoilement, resultatsAAnnoncer, TEXTE_DEVOILEMENT, votesAAnnoncer, votesALaUne, votesEnEnvoi } from "../src/lib/sfl/annonces-ligue";
 import { directFinale } from "../src/lib/sfl/direct-finale";
 import { figer, libelleRevelation, prochaineTransition, revelationAttendue, titresTombes } from "../src/lib/sfl/revelation";
 import { computeJournees, computeStandings, FINALE_PEPITE, finaleEnAttente, pointsPepite, saisonJouee } from "../src/lib/sfl/saisie/engine";
@@ -61,7 +61,8 @@ for (const iso of ["2026-12-28T08:00:00.000Z", "2026-12-28T16:59:59.999Z"]) {
   assert.equal(prochaineTransition(saison, x.t)?.toISOString(), HEURE);
   assert.equal(resultatsAAnnoncer(x.vue, 0, x.t), null);
   assert.equal(votesALaUne(x.vue, x.t), false);
-  assert.equal(heureDuMessageDesVotes(x.vue, x.t), null);
+  assert.equal(devoilementAAnnoncer(x.vue, x.t), null);
+  assert.equal(heureDuDevoilement(x.vue, x.t), HEURE);
 }
 
 // À l'instant dit, et ensuite : tout, partout.
@@ -79,10 +80,22 @@ assert.equal(finaleEnAttente(2, 12, 0), false);
 assert.equal(finaleEnAttente(1, 11, 0), false);
 assert.equal(pointsPepite({ ...saison, numero: 2 })(saison.entries[3]), 5);
 
-// Le message des votes : à 18 h 30. Les téléphones ouverts à 18 h le savent et resonnent à ce moment-là.
+// Toute la ligue est prévenue à 18 h, une fois ; le message des votes part à 18 h 30. Les
+// téléphones ouverts d'ici là savent quand resonner. Les résultats de la J12 (27/12) ne repartent pas.
 const vue = a(HEURE).vue;
-const dit = (iso: string) => [votesAAnnoncer(vue, new Date(iso))?.cle ?? null, heureDuMessageDesVotes(vue, new Date(iso)), votesEnEnvoi(vue, new Date(iso))];
-assert.deepEqual(dit("2026-12-28T17:00:30.000Z"), [null, "2026-12-28T17:30:00.000Z", true]);
-assert.deepEqual(dit("2026-12-28T17:30:00.000Z"), ["votes-s1", null, true]);
-assert.deepEqual(dit("2026-12-29T20:00:00.000Z"), ["votes-s1", null, false]);
+const dit = (iso: string) => {
+  const t = new Date(iso);
+  assert.equal(resultatsAAnnoncer(vue, 0, t), null, iso);
+  return [devoilementAAnnoncer(vue, t)?.cle ?? null, votesAAnnoncer(vue, t)?.cle ?? null, heureDuDevoilement(vue, t), votesEnEnvoi(vue, t)];
+};
+assert.deepEqual(dit(HEURE), ["devoilement-s1", null, "2026-12-28T17:30:00.000Z", true]);
+assert.deepEqual(dit("2026-12-28T17:30:00.000Z"), ["devoilement-s1", "votes-s1", null, true]);
+assert.deepEqual(dit("2026-12-28T21:30:00.000Z"), [null, null, null, true]);
+assert.deepEqual(dit("2026-12-29T08:30:00.000Z"), ["devoilement-s1", "votes-s1", null, true]);
+assert.deepEqual(dit("2026-12-29T20:00:00.000Z"), [null, "votes-s1", null, false]);
+const deux = { ...vue, numero: 2 } as Saison;
+assert.equal(devoilementAAnnoncer(deux, new Date(HEURE)), null);
+assert.equal(heureDuDevoilement(deux, new Date("2026-12-28T12:00:00.000Z")), null);
+assert.equal(resultatsAAnnoncer(deux, 0, new Date(HEURE))?.cle, "resultats-s2-j12");
+assert.ok(TEXTE_DEVOILEMENT.titre.length <= 60 && TEXTE_DEVOILEMENT.texte.length <= 180);
 console.log("dévoilement : ok");

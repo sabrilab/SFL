@@ -31,6 +31,10 @@
     {
       "path": "/api/bola-plus/relance?soir=2",
       "schedule": "0 20 * * *"
+    },
+    {
+      "path": "/api/ligue/devoilement",
+      "schedule": "0 17 28 12 *"
     }
   ]
 }
