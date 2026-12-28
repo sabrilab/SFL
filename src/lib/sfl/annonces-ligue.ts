@@ -231,7 +231,7 @@ export function votesAAnnoncer(saison: Saison, maintenant: Date): { cle: string 
 /** Ce que toute la ligue reçoit au dévoilement : jamais un nom, l'app les révèle. */
 export const TEXTE_DEVOILEMENT = {
   titre: "Résultats finaux de la saison 1",
-  texte: "Le classement final et les podiums sont dans les Actus.",
+  texte: "Le classement final est dans les Actus.",
 };
 
 /** La notification des résultats finaux, ou null : du dévoilement au lendemain, de 9 h à 22 h (Paris). */
