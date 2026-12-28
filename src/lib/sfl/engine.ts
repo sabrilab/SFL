@@ -160,6 +160,15 @@ type Departage = Pick<Player, "matchs" | "buts" | "passes">;
 export const departagePepite = (a: Departage, b: Departage) =>
   a.matchs - b.matchs || b.buts + b.passes - (a.buts + a.passes);
 
+/**
+ * À égalité de buts, de passes D ou de titres (Bola, 28/12/2026) : « tu fais passer les
+ * gens qui ont fait plus de matchs en priorité. Et s'ils sont encore égalité, là, tu fais
+ * un goal assist ». L'ordre des ex æquo, donc les marches des podiums ; le rang, lui,
+ * reste partagé. Le Pépite d'Or garde sa règle (departagePepite).
+ */
+export const departagePodium = (a: Departage, b: Departage) =>
+  b.matchs - a.matchs || b.buts + b.passes - (a.buts + a.passes);
+
 /** Le départage d'un classement : celui du Pépite d'Or pour `pepite`, aucun pour les autres (ex æquo). */
 export function departageDe(getValue: (p: Player) => number): ((a: Player, b: Player) => number) | null {
   return getValue === pepite ? departagePepite : null;
@@ -171,7 +180,8 @@ export function rankPlayers(players: Player[]): RankedPlayer[] {
 }
 
 // Classement générique sur une métrique : tri décroissant, égalités partagent
-// le rang ; au Pépite d'Or (`pepite`), le moins de matchs départage d'abord.
+// le rang, dans l'ordre des podiums (departagePodium) ; au Pépite d'Or (`pepite`),
+// le moins de matchs départage d'abord, et le rang avec.
 export interface MetricRankedPlayer extends Player {
   rank: number;
   value: number;
@@ -186,7 +196,7 @@ export function rankByMetric(
   let prev: (Player & { value: number }) | null = null;
   return [...players]
     .map((p) => ({ ...p, value: getValue(p) }))
-    .sort((a, b) => b.value - a.value || (departage ? departage(a, b) : 0))
+    .sort((a, b) => b.value - a.value || (departage ?? departagePodium)(a, b))
     .map((p, i) => {
       if (!prev || p.value !== prev.value || (departage && departage(p, prev) !== 0)) {
         rank = i + 1;

@@ -74,7 +74,7 @@ let derniere = 0;
 
 /** Mesure l'heure du serveur (au plus une fois par minute) ; silencieuse hors ligne. */
 export async function mesurerHorloge(): Promise<void> {
-  if (typeof fetch !== "function" || Date.now() - derniere < 60_000) return;
+  if (typeof fetch !== "function" || Math.abs(Date.now() - derniere) < 60_000) return;
   derniere = Date.now();
   try {
     const depart = Date.now();
