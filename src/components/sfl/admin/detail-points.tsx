@@ -15,7 +15,7 @@ import { useMemo, useState } from "react";
 import { Search, AlertCircle } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useVotes } from "@/hooks/use-votes";
-import { maintenant as heureDeLaLigue } from "@/lib/sfl/horloge";
+import { useMaintenant } from "@/hooks/use-missions";
 import { COEF_EN_ATTENTE, coefsPepite, computeJournees, entryPP, FINALE_PEPITE } from "@/lib/sfl/saisie/engine";
 import { appliquerVotes } from "@/lib/sfl/votes";
 import type { MatchEntry, Saison } from "@/lib/sfl/saisie/types";
@@ -81,7 +81,8 @@ function enAttente(e: MatchEntry): string {
 export function DetailPoints({ saison: saisie }: { saison: Saison }) {
   // Les titres votés et les points des votes ne sont pas dans la saisie : sans eux, ce total n'était pas celui du classement.
   const votes = useVotes();
-  const saison = useMemo(() => appliquerVotes(saisie, computeJournees(saisie), votes, heureDeLaLigue()), [saisie, votes]);
+  const maintenant = useMaintenant();
+  const saison = useMemo(() => appliquerVotes(saisie, computeJournees(saisie), votes, maintenant), [saisie, votes, maintenant]);
   const [recherche, setRecherche] = useState("");
   const [joueur, setJoueur] = useState<string | null>(null);
 

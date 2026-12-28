@@ -174,7 +174,7 @@ function chapitreDe(saison: Saison, journal: Journal, joueurs: Player[], j: numb
   const outsider = (outsiders ?? outsidersAvant(saison, journal, joueurs, j))[0];
   if (!outsider) return null;
   // Un présent, ou une absence injustifiée, a joué sa journée.
-  const lignes = saison.entries.filter((e) => e.j === j && e.player === outsider.nom);
+  const lignes = saison.entries.filter((e) => e.j === j && e.player === outsider.nom && !e.bonusVotes);
   const compte = lignes.some((e) => (e.statut === "Présent" && !e.extraTime) || e.statut === "Absence injustifiée");
   const pp = pointsPepite(saison);
   const points = lignes.reduce((a, e) => a + pp(e), 0);
