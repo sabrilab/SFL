@@ -15,10 +15,8 @@ import { CLASSEMENTS, type ClassementId } from "./fin-de-saison";
 import { classables } from "./rangs";
 import type { Saison } from "./saisie/types";
 
-export type PrixId = ClassementId | "impact";
-
 export interface Prix {
-  id: PrixId;
+  id: ClassementId;
   /** « Meilleur défenseur » : ce qu'on annonce. */
   titre: string;
   /** Sa photo, celle du paywall, détourée (public/sfl/trophees), sans la taille. */
@@ -28,7 +26,7 @@ export interface Prix {
   unite: [string, string];
 }
 
-const photo = (id: PrixId) => `/sfl/trophees/${id}`;
+const photo = (id: ClassementId) => `/sfl/trophees/${id}`;
 
 const depuis = (id: ClassementId, titre: string): Prix => {
   const c = CLASSEMENTS.find((x) => x.id === id)!;
@@ -39,7 +37,7 @@ export const PEPITE_D_OR: Prix = depuis("pepite", "Pépite d'Or");
 
 export const PRIX: readonly Prix[] = [
   depuis("defenseur", "Meilleur défenseur"),
-  { id: "impact", titre: "Joueur Impact", image: photo("impact"), valeur: (p) => p.impact, unite: ["titre", "titres"] },
+  depuis("impact", "Joueur Impact"),
   { ...depuis("mvp", "MVP"), unite: ["titre", "titres"] },
   depuis("buteur", "Meilleur buteur"),
   { ...depuis("passeur", "Meilleur passeur"), unite: ["passe D", "passes D"] },

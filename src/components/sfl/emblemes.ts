@@ -7,6 +7,7 @@ import {
   Crown,
   Forward,
   Goal,
+  PersonStanding,
   Shield,
   Trophy,
   Zap,
@@ -30,4 +31,5 @@ export const EMBLEMES_SAISON: Record<ClassementId, typeof Crown> = {
   passeur: Forward,
   defenseur: Shield,
   mvp: Award,
+  impact: PersonStanding,
 };

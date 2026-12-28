@@ -24,13 +24,14 @@ import { readFileSync } from "node:fs";
 import { courbeDeCarriere } from "../src/lib/sfl/carriere";
 import { pepite, rankByMetric, type Player } from "../src/lib/sfl/engine";
 import { ficheJoueur } from "../src/lib/sfl/fiche-joueur";
-import { CLASSEMENTS, finsDeSaison, ordinal, podiumsDe } from "../src/lib/sfl/fin-de-saison";
+import { CLASSEMENTS, finsDeSaison, ordinal, podiumsDe, tropheesParSaison, type ClassementId } from "../src/lib/sfl/fin-de-saison";
+import { podiumDe, PRIX } from "../src/lib/sfl/podiums-finaux";
 import { definirArbitres, isHidden, publicOnly } from "../src/lib/sfl/hidden";
 import { decouper, etatDivisions, rangDansDivision } from "../src/lib/sfl/divisions";
 import { voisins } from "../src/lib/sfl/actus-toi";
-import { rangDans, rangPepiteApres } from "../src/lib/sfl/rangs";
+import { classables, rangDans, rangPepiteApres } from "../src/lib/sfl/rangs";
 import { computeJournees, deriveSeason, entryPP, journeeTerminee } from "../src/lib/sfl/saisie/engine";
-import { cloturerSaison, journeeJouee } from "../src/lib/sfl/saisie/mutations";
+import { cloturerSaison, journeeJouee, saisonDepuisArchive } from "../src/lib/sfl/saisie/mutations";
 import { noteDeMatch } from "../src/lib/sfl/saisie/mvp";
 import { seedSaison } from "../src/lib/sfl/saisie/store";
 import type { MatchEntry, Saison } from "../src/lib/sfl/saisie/types";
@@ -195,7 +196,7 @@ for (const nom of NOMS) {
   for (const def of CLASSEMENTS) {
     const ref = classement(def.valeur).find((p) => p.name === nom)?.rank ?? null;
     assert.equal(fins.find((f) => f.def.id === def.id)!.enCours?.rang ?? null, ref, `${nom} : badge ${def.nom}`);
-    const id = { pepite: "pp", buteur: "buts", passeur: "passes", defenseur: "def", mvp: "mvp" }[def.id];
+    const id = { pepite: "pp", buteur: "buts", passeur: "passes", defenseur: "def", mvp: "mvp", impact: "impact" }[def.id];
     const fort = fiche.forts.find((f) => f.classement === id);
     if (fort) assert.equal(fort.place, ref, `${nom} : point fort ${def.nom}`);
   }
@@ -225,6 +226,27 @@ assert.ok(archive.entries.find((e) => e.j === J && e.player === ILYES && !e.extr
 const podium = podiumsDe(close, "pepite");
 assert.ok(podium.length && !podium.some((p) => isHidden(p.nom)), "aucun masqué sur un podium");
 assert.equal(podium.find((p) => p.rang === 1)?.nom, classement(pepite)[0].name, "le podium de l'archive est celui du classement");
+// Un trophée, un joueur : les marches de Ma carte sont celles qu'on annonce (podiums-finaux.ts).
+const finaux = deriveSeason(saisonDepuisArchive(archive)).players;
+const marches = (s: Saison, id: ClassementId) => podiumsDe(s, id).map((p) => `${p.rang} ${p.nom}`);
+for (const prix of PRIX) {
+  const annonce = podiumDe(finaux, prix).map((x, i) => `${i + 1} ${x.joueur.name}`);
+  assert.deepEqual(marches(close, prix.id), annonce, `${prix.titre} : le podium de Ma carte est celui des Actus`);
+  for (const [i, x] of podiumDe(finaux, prix).entries()) {
+    const siens = tropheesParSaison(close, x.joueur.name)[0].podiums.find((p) => p.id === prix.id);
+    assert.deepEqual(siens, { id: prix.id, rang: i + 1, valeur: x.valeur }, `${prix.titre} : le trophée de ${x.joueur.name}`);
+  }
+}
+// La Saison 0 garde ses trophées partagés, et n'a pas de Joueur Impact.
+const zero: Saison = { ...close, archives: [{ ...archive, numero: 0, nom: "Saison 0" }] };
+assert.deepEqual(marches(zero, "impact"), [], "pas de Joueur Impact en Saison 0");
+let partages = 0;
+for (const def of CLASSEMENTS.filter((c) => c.id !== "impact")) {
+  const rangs = podiumsDe(zero, def.id);
+  for (const p of rangs) assert.equal(p.rang, rankByMetric(classables(finaux), def.valeur).find((x) => x.name === p.nom)?.rank, `Saison 0, ${def.nom} : ${p.nom}`);
+  partages += rangs.length - new Set(rangs.map((p) => p.rang)).size;
+}
+assert.ok(partages > 0, "des ex æquo à départager");
 
 console.log(`rangs-check : ${verifies} joueurs, la même place partout (Ma carte, courbe, Actus, rival, divisions, badges, fiche) — ok`);
 

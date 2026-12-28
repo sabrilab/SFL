@@ -3,7 +3,8 @@
 //   npx tsx tools/podiums-finaux-check.ts
 
 import type { Player } from "../src/lib/sfl/engine";
-import { chiffresDe, classementFinal, PEPITE_D_OR, podiumDe, PRIX, type PrixId } from "../src/lib/sfl/podiums-finaux";
+import { chiffresDe, classementFinal, PEPITE_D_OR, podiumDe, PRIX } from "../src/lib/sfl/podiums-finaux";
+import { type ClassementId } from "../src/lib/sfl/fin-de-saison";
 import type { MatchEntry } from "../src/lib/sfl/saisie/types";
 
 let ko = 0;
@@ -14,8 +15,8 @@ const verifier = (quoi: string, a: unknown, b: unknown) => {
 };
 const joueur = (name: string, p: Partial<Player>): Player =>
   ({ name, poste: "MC", pp: 0, matchs: 5, buts: 0, passes: 0, statut: "Actif", stats: {}, mvp: 0, impact: 0, def: 0, ...p }) as unknown as Player;
-const prix = (id: PrixId) => [PEPITE_D_OR, ...PRIX].find((x) => x.id === id)!;
-const noms = (ps: Player[], id: PrixId) => podiumDe(ps, prix(id)).map((x) => x.joueur.name);
+const prix = (id: ClassementId) => [PEPITE_D_OR, ...PRIX].find((x) => x.id === id)!;
+const noms = (ps: Player[], id: ClassementId) => podiumDe(ps, prix(id)).map((x) => x.joueur.name);
 
 verifier("six trophées, cinq après le Pépite d'Or", PRIX.map((p) => p.id), ["defenseur", "impact", "mvp", "buteur", "passeur"]);
 verifier("trois marches, du plus fort au troisième", noms([joueur("A", { buts: 3 }), joueur("B", { buts: 9 }), joueur("C", { buts: 5 }), joueur("D", { buts: 4 })], "buteur"), ["B", "C", "D"]);

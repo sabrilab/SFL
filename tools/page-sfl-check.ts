@@ -605,7 +605,7 @@ verifier(
 assert.deepEqual(TITRES_SFL.cartes.map((c) => c.edition), ["mvp", ...CATEGORIES_VOTE], "8 · les titres de la page ne sont plus le MVP et les deux titres votés (CATEGORIES_VOTE)");
 assert.deepEqual(TITRES_SFL.cartes.map((c) => c.nom), ["MVP", "Impact", "Défensive"]);
 // La fin de saison : les classements du code, dans leur ordre.
-const NOMS_CLASSEMENTS: Record<string, string> = { pepite: "Pépite d’Or", buteur: "Buteurs", passeur: "Passeurs", defenseur: "Défenseurs", mvp: "MVP" };
+const NOMS_CLASSEMENTS: Record<string, string> = { pepite: "Pépite d’Or", buteur: "Buteurs", passeur: "Passeurs", defenseur: "Défenseurs", mvp: "MVP", impact: "Impact" };
 verifier(
   TITRES_SFL.saison.phrases[0] === `${CLASSEMENTS.map((c) => NOMS_CLASSEMENTS[c.id] ?? `?${c.id}`).join(". ")}.`,
   `8 · « ${TITRES_SFL.saison.phrases[0]} » ne suit plus les classements de fin de saison (${CLASSEMENTS.map((c) => c.id).join(", ")})`
@@ -628,7 +628,7 @@ const FIGEES: [string, readonly string[], string[]][] = [
   ["la carte", CARTE_SFL.phrases, ["Une carte neuve part à 75.", "Elle ne descend jamais."]],
   ["le classement", CLASSEMENT_SFL.phrases, ["Refaites chaque dimanche par le classement.", "Chaque division a son premier.", "La D1 joue le Match 1."]],
   ["les titres", TITRES_SFL.phrases, ["Le MVP ne se vote pas.\nIl se lit sur la feuille de match.", "Un Impact et une Défensive par équipe.\nL’équipe d’en face vote."]],
-  ["la fin de saison", TITRES_SFL.saison.phrases, ["Pépite d’Or. Buteurs. Passeurs. Défenseurs. MVP.", "Les trois premiers gardent leur écusson.\nPour toujours.", "Chaque saison reste au Wall of Fame."]],
+  ["la fin de saison", TITRES_SFL.saison.phrases, ["Pépite d’Or. Buteurs. Passeurs. Défenseurs. MVP. Impact.", "Les trois premiers gardent leur écusson.\nPour toujours.", "Chaque saison reste au Wall of Fame."]],
   ["le chemin", FIN_SFL.etapes, ["Crée ta carte.", "Sur la Map : « Je veux jouer ».", "Ta première journée est offerte."]],
   ["le barème", CLASSEMENT_SFL.bareme.map((t) => t.libelle), ["Tu viens.", "Tu gagnes.", "Un but.", "Une passe décisive.", "Clean sheet.", "MVP.", "En retard.", "Absent sans prévenir."]],
 ];

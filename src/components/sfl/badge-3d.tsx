@@ -48,6 +48,7 @@ export const OBJET_SAISON: Record<ClassementId, Objet> = {
   passeur: "crampon",
   defenseur: "bouclier",
   mvp: "etoile",
+  impact: "joueur",
 };
 
 /** Les vrais trophées de fin de saison (objets.ts), un par classement. */
@@ -57,6 +58,7 @@ export const TROPHEE_SAISON: Record<ClassementId, Objet> = {
   passeur: "coupe-passeur",
   defenseur: "coupe-defenseur",
   mvp: "coupe-mvp",
+  impact: "coupe-impact",
 };
 
 const RANG_METAL: Record<number, Metal> = { 1: "or", 2: "argent", 3: "bronze" };
