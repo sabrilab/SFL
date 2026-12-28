@@ -231,9 +231,9 @@ export function rangsDeLaFinale(saison: Pick<Saison, "entries" | "journees" | "n
 /** Le coefficient de chaque ligne ; 1 hors de la J12, COEF_EN_ATTENTE pour toute la J12 tant qu'elle attend. */
 export function coefsPepite(saison: Pick<Saison, "entries" | "journees" | "numero">): (e: MatchEntry) => number {
   const numero = saison.numero ?? FINALE_PEPITE.saison;
-  if (finaleEnAttente(numero, FINALE_PEPITE.j)) return (e) => (finaleEnAttente(numero, e.j) ? COEF_EN_ATTENTE : 1);
   const rangs = rangsDeLaFinale(saison);
-  return (e) => (e.j === FINALE_PEPITE.j && e.team ? (FINALE_PEPITE.coefs[rangs.get(e.team) ?? -1] ?? 1) : 1);
+  // L'attente se relit à chaque ligne : une fonction gardée par un écran resté ouvert bascule aussi au dévoilement.
+  return (e) => (finaleEnAttente(numero, e.j) ? COEF_EN_ATTENTE : e.j === FINALE_PEPITE.j && e.team ? (FINALE_PEPITE.coefs[rangs.get(e.team) ?? -1] ?? 1) : 1);
 }
 
 /**

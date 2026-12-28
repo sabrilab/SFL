@@ -35,6 +35,10 @@
     {
       "path": "/api/ligue/devoilement",
       "schedule": "0 17 28 12 *"
+    },
+    {
+      "path": "/api/ligue/devoilement",
+      "schedule": "30 17 28 12 *"
     }
   ]
 }

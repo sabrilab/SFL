@@ -9,7 +9,7 @@
 //     `apres` : l'heure de la révélation, où le téléphone rappelle.
 //   · les résultats finaux de la saison 1, à toute la ligue, à l'heure où ils
 //     se dévoilent (Bola, 28/12 ; motif « resultats ») ; /api/ligue/devoilement
-//     fait le même envoi pour le cron ;
+//     fait le même envoi, et le suivant, pour le cron ;
 //   · les points des votes de la saison, une demi-heure après, à ceux qui en
 //     ont (Bola, 27/12 ; motif « resultats »).
 //
@@ -33,7 +33,7 @@
 // écriture ou appel payant.
 
 import { NextRequest, NextResponse } from "next/server";
-import { abonnesDeLaLigue, annoncer, annoncerDevoilement } from "@/lib/server/annonce-ligue";
+import { abonnesDeLaLigue, annoncer, annoncerDevoilement, annoncerVotes } from "@/lib/server/annonce-ligue";
 import { cleVapid } from "@/lib/server/web-push";
 import { appelant, estMembre, serveur } from "@/lib/sfl/serveur-ligue.server";
 import { lireSaisonServeur } from "@/lib/sfl/saison-serveur.server";
@@ -45,15 +45,12 @@ import {
   resultatsAAnnoncer,
   texteReprise,
   texteResultats,
-  texteVotes,
   votesAAnnoncer,
   type ConvocationOuverte,
 } from "@/lib/sfl/annonces-ligue";
 import { suspenduPour } from "@/lib/sfl/cartons";
 import { revelation, revelationAttendue } from "@/lib/sfl/revelation";
-import { computeJournees } from "@/lib/sfl/saisie/engine";
 import { numeroSaison } from "@/lib/sfl/saisie/types";
-import { voixDeLaSaison } from "@/lib/sfl/votes";
 
 export const maxDuration = 30;
 
@@ -70,9 +67,11 @@ export async function POST(req: NextRequest) {
   // La saison publiée (sans les journées en brouillon : aucun « J4 · Tu es
   // le MVP » ne part d'une feuille cachée), les arbitres et les membres qui
   // ne jouent pas masqués, comme sur les téléphones.
+  // Un seul instant pour tout l'appel : la saison lue et ce qui s'annonce disent la même heure.
+  const maintenant = new Date();
   let lue: Awaited<ReturnType<typeof lireSaisonServeur>>;
   try {
-    lue = await lireSaisonServeur(sb);
+    lue = await lireSaisonServeur(sb, maintenant);
   } catch {
     return NextResponse.json({ envoyes: 0, fini: false });
   }
@@ -85,7 +84,6 @@ export async function POST(req: NextRequest) {
     .eq("statut", "ouverte")
     .order("id", { ascending: false })
     .limit(1);
-  const maintenant = new Date();
   const convocation = convocationAAnnoncer(saison, (convocations?.[0] as ConvocationOuverte | undefined) ?? null, maintenant);
   const publieLe = ligne?.updated_at ? new Date(ligne.updated_at).getTime() : maintenant.getTime();
   const resultats = resultatsAAnnoncer(saison, publieLe, maintenant);
@@ -139,23 +137,12 @@ export async function POST(req: NextRequest) {
     envoyes += r.envoyes;
     fini &&= r.fini;
   }
-  const final = await annoncerDevoilement(sb, cle, saison, tous, maintenant);
-  if (final) {
-    envoyes += final.envoyes;
-    fini &&= final.fini;
-  }
-  if (votes) {
-    // Seulement ceux qui en ont : les votes de la saison qui ne leur ont pas donné la carte.
-    const voix = voixDeLaSaison(saison, computeJournees(saison), lue!.votes, maintenant);
-    const concernes = new Map([...idDe].filter(([nom]) => texteVotes(voix, nom)));
-    if (concernes.size) {
-      const r = await annoncer(sb, cle, votes.cle, concernes, "resultats", votes.cle, (joueur) => {
-        const { titre, texte } = texteVotes(voix, joueur)!;
-        return { titre: couper(titre, 60), texte: couper(texte, 180), url: "/ligue", tag: votes.cle };
-      });
-      envoyes += r.envoyes;
-      fini &&= r.fini;
-    }
+  for (const r of [
+    await annoncerDevoilement(sb, cle, saison, tous, maintenant),
+    await annoncerVotes(sb, cle, saison, lue!.votes, idDe, maintenant),
+  ]) {
+    envoyes += r?.envoyes ?? 0;
+    fini &&= r?.fini ?? true;
   }
   return NextResponse.json({ envoyes, ...(enAttente && fini ? enAttente : { fini }) });
 }

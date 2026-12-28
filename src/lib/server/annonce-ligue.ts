@@ -1,17 +1,21 @@
 // L'envoi des annonces de la ligue (lib/sfl/annonces-ligue.ts dit quand et
 // quoi) : à qui, une seule fois par joueur. Partagé par /api/ligue/annoncer,
-// que les téléphones sonnent, et /api/ligue/devoilement, que le cron sonne à
-// l'heure des résultats finaux : la réservation est la même, deux appels
+// que les téléphones sonnent, et /api/ligue/devoilement, que le cron sonne le
+// jour des résultats finaux : la réservation est la même, deux appels
 // simultanés ne préviennent personne deux fois.
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { prevenir, type Envoi } from "@/lib/server/push-envoi";
 import type { CleVapid } from "@/lib/server/web-push";
-import { devoilementAAnnoncer, TEXTE_DEVOILEMENT } from "@/lib/sfl/annonces-ligue";
+import { devoilementAAnnoncer, texteVotes, TEXTE_DEVOILEMENT, votesAAnnoncer } from "@/lib/sfl/annonces-ligue";
 import { neJouePas } from "@/lib/sfl/hidden";
 import type { MotifNotif } from "@/lib/sfl/motifs-notif";
 import type { Notif } from "@/lib/sfl/push";
+import { computeJournees } from "@/lib/sfl/saisie/engine";
 import type { Saison } from "@/lib/sfl/saisie/types";
+import { voixDeLaSaison, type VoteFigure } from "@/lib/sfl/votes";
+
+const couper = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
 
 /** Combien l'ont reçue, et si tout le monde est prévenu. */
 export interface BilanAnnonce {
@@ -79,4 +83,17 @@ export async function annoncerDevoilement(sb: SupabaseClient, cle: CleVapid, sai
   const annonce = devoilementAAnnoncer(saison, maintenant);
   if (!annonce || !abonnes.size) return null;
   return annoncer(sb, cle, annonce.cle, abonnes, "resultats", annonce.cle, () => ({ ...TEXTE_DEVOILEMENT, url: "/ligue", tag: annonce.cle }));
+}
+
+/** Les points des votes de la saison, à ceux qui en ont : les votes qui ne leur ont pas donné la carte. null hors de leur fenêtre (votesAAnnoncer). */
+export async function annoncerVotes(sb: SupabaseClient, cle: CleVapid, saison: Saison, votes: VoteFigure[], abonnes: Map<string, string>, maintenant: Date): Promise<BilanAnnonce | null> {
+  const annonce = votesAAnnoncer(saison, maintenant);
+  if (!annonce) return null;
+  const voix = voixDeLaSaison(saison, computeJournees(saison), votes, maintenant);
+  const concernes = new Map([...abonnes].filter(([nom]) => texteVotes(voix, nom)));
+  if (!concernes.size) return null;
+  return annoncer(sb, cle, annonce.cle, concernes, "resultats", annonce.cle, (joueur) => {
+    const { titre, texte } = texteVotes(voix, joueur)!;
+    return { titre: couper(titre, 60), texte: couper(texte, 180), url: "/ligue", tag: annonce.cle };
+  });
 }

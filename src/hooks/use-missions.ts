@@ -194,7 +194,8 @@ const epreuvesDe = (nom: string, bola: string | null): readonly Epreuve[] | unde
 /**
  * L'heure, à la minute : le coup d'envoi et la révélation se voient sans
  * recharger. Celle du serveur (horloge.ts), recalée dès qu'une mesure la
- * corrige, et à chaque minute ronde : 19 h se voit à 19 h 00.
+ * corrige, à chaque minute ronde (19 h se voit à 19 h 00), et au retour dans
+ * l'app : en veille, les minuteurs dorment.
  */
 export function useMaintenant(): Date {
   const [t, setT] = useState(() => maintenantMs());
@@ -206,10 +207,13 @@ export function useMaintenant(): Date {
       id = window.setTimeout(tic, 60_000 - (maintenantMs() % 60_000) + 50);
     };
     id = window.setTimeout(tic, 60_000 - (maintenantMs() % 60_000) + 50);
+    const auRetour = () => document.visibilityState === "visible" && tic();
     window.addEventListener(HORLOGE_EVENT, tic);
+    document.addEventListener("visibilitychange", auRetour);
     return () => {
       window.clearTimeout(id);
       window.removeEventListener(HORLOGE_EVENT, tic);
+      document.removeEventListener("visibilitychange", auRetour);
     };
   }, []);
   return useMemo(() => new Date(t), [t]);

@@ -177,6 +177,8 @@ export function directFinale({
   // Les points de la journée, et ceux de chaque match (un renfort en joue deux) : après la
   // révélation, ceux de l'app ; avant, ceux du score.
   const points = new Map<string, number>();
+  // Les points des votes de la saison, que la J12 porte : au total, pas aux points du jour.
+  const desVotes = new Map<string, number>();
   const parMatch = new Map<string, number>();
   const joue = new Map<string, MatchEntry>();
   const ajouter = (nom: string, pp: number, rang?: number) => {
@@ -188,6 +190,7 @@ export function directFinale({
     for (const x of vue.entries) {
       if (x.j !== J) continue;
       ajouter(x.player, pp(x), x.team ? rangs.get(x.team) : undefined);
+      if (x.bonusVotes) desVotes.set(x.player, pp(x));
       if (x.statut === "Présent" && !x.extraTime) joue.set(x.player, x);
     }
   } else if (lus.some((m) => m.commence)) {
@@ -231,7 +234,7 @@ export function directFinale({
   const classement = rankByMetric(revele ? publics : publics.map((p) => avec(p, 1)), pepite)
     // Deux ex æquo ne s'échangent pas leur place à l'écran : l'ordre d'avant, puis le nom.
     .sort((a, b) => b.pp - a.pp || departagePepite(a, b) || avant.get(a.name)! - avant.get(b.name)! || a.name.localeCompare(b.name))
-    .map((p) => ({ joueur: p, rang: p.rank, avant: avant.get(p.name)!, total: p.pp, gagnes: points.get(p.name) ?? 0 }));
+    .map((p) => ({ joueur: p, rang: p.rank, avant: avant.get(p.name)!, total: p.pp, gagnes: (points.get(p.name) ?? 0) - (desVotes.get(p.name) ?? 0) }));
 
   const matchs = lus.map((m, i): MatchDirect => {
     const ordre = joueursDuMatch(s, J, m.equipes);

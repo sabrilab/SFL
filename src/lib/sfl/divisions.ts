@@ -218,7 +218,8 @@ export function etatDivisions(saison: Saison): EtatDivisions | null {
     for (const e of saison.entries) {
       if (e.j !== j) continue;
       if ((e.statut === "Présent" && !e.extraTime) || e.statut === "Absence injustifiée") joue.add(e.player);
-      points.set(e.player, (points.get(e.player) ?? 0) + pp(e));
+      // Les points des votes de la saison, portés par la J12, ne sont pas ceux du dimanche.
+      if (!e.bonusVotes) points.set(e.player, (points.get(e.player) ?? 0) + pp(e));
     }
     // Tous les classés, qu'ils aient joué ou non : ceux qui marquent passent les autres.
     const mouvements: Mouvement[] = [...apres.parNom.values()].map((p) => ({
