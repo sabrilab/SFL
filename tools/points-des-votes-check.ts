@@ -14,10 +14,10 @@ import type { MatchEntry, Saison } from "../src/lib/sfl/saisie/types";
 import { journeesJoueesPar } from "../src/lib/sfl/sfl-payant";
 import { appliquerVotes, pointsDesVotes, voixDeLaSaison, type VoteFigure } from "../src/lib/sfl/votes";
 
-// Un seul interrupteur : on ne dévoile pas sans dater, et l'heure écrite est lisible et passée, sinon le message ne partirait pas avec le reste.
-assert.ok(FINALE_DEVOILEE === null || Date.parse(FINALE_DEVOILEE) <= Date.now());
-assert.equal(FINALE_PEPITE.enAttente, FINALE_DEVOILEE === null);
+// Un seul interrupteur, et une heure écrite se lit ; le basculement à l'heure dite : tools/devoilement-check.ts.
+assert.ok(FINALE_DEVOILEE === null || new Date(FINALE_DEVOILEE).toISOString() === FINALE_DEVOILEE);
 assert.equal(FINALE_PEPITE.devoilee, FINALE_DEVOILEE);
+Date.now = () => Date.parse("2026-12-28T11:00:00.000Z");
 assert.deepEqual([0, 1, 2, 3, 5, 6, 7].map(pointsDesVotes), [0, 1, 1, 2, 3, 3, 4]);
 
 const ligne = (j: number, player: string, team: string, x: Partial<MatchEntry> = {}): MatchEntry => ({
@@ -55,14 +55,13 @@ const lire = (s: Saison) => figer(appliquerVotes(s, computeJournees(s), votes, t
 const points = (s: Saison) => Object.fromEntries(computeStandings(s).map((p) => [p.name, p.pp]));
 
 // En attente : rien, nulle part.
-FINALE_PEPITE.enAttente = true;
+FINALE_PEPITE.devoilee = null;
 const avant = lire(saison);
 assert.ok(avant.entries.every((e) => !e.bonusVotes));
 assert.equal(votesALaUne(avant, t), false);
 assert.equal(votesAAnnoncer(avant, t), null);
 
 // Dévoilé : N1 1 (déf J11) + 1 (impact J12) = 2 → 1 ; N2 1 → 1 ; B4 1 → 1 ; B2 1 → 1 ; B1 et N3, tous gagnants : 0.
-FINALE_PEPITE.enAttente = false;
 FINALE_PEPITE.devoilee = "2026-12-28T10:00:00.000Z";
 const apres = lire(saison);
 const voix = voixDeLaSaison(apres, computeJournees(apres), votes, t);

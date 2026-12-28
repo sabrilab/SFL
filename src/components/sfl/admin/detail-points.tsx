@@ -57,7 +57,7 @@ export function decomposer(e: MatchEntry, coef = 1): string {
   return bouts.join(" · ");
 }
 
-/** Une ligne de la J12 tant que ses coefficients, titres et bonus attendent (FINALE_PEPITE.enAttente) : ce qui compte, puis ce qui attend. */
+/** Une ligne de la J12 tant que ses coefficients, titres et bonus attendent (finaleEnAttente) : ce qui compte, puis ce qui attend. */
 function enAttente(e: MatchEntry): string {
   const present = e.statut === "Présent" && !e.extraTime;
   const compte = present

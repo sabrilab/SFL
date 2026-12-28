@@ -16,7 +16,7 @@
 //   · le MVP, l'Impact et la Défensive n'y entrent pas : ils tombent à la
 //     révélation (revelation.ts). Dès qu'elle est passée, ce classement est le
 //     classement de l'app, titres compris ;
-//   · tant que FINALE_PEPITE.enAttente (27/12 au soir), ni coefficient, ni titre, ni
+//   · tant que la finale attend son dévoilement (finaleEnAttente), ni coefficient, ni titre, ni
 //     bonus, ni extra time : la présence, la victoire, les buts et les passes D ;
 //   · le match montré : celui qui se joue ; entre deux matchs, le dernier fini,
 //     jusqu'à l'heure du suivant.
@@ -30,7 +30,7 @@ import { FINALE } from "./finale";
 import { isHidden } from "./hidden";
 import { heureLisible, minutesDeLHeure } from "./moment-du-match";
 import { MATCHS_DE_LA_FINALE } from "./noms-des-matchs";
-import { apparierEquipes, COEF_EN_ATTENTE, entryPP, FINALE_PEPITE, pointsPepite, rangsDeLaFinale } from "./saisie/engine";
+import { apparierEquipes, COEF_EN_ATTENTE, entryPP, FINALE_PEPITE, finaleEnAttente, pointsPepite, rangsDeLaFinale } from "./saisie/engine";
 import { estBrouillon } from "./saisie/brouillon";
 import { estEnSuspens } from "./saisie/suspens";
 import type { MatchEntry, Saison } from "./saisie/types";
@@ -142,6 +142,7 @@ export function directFinale({
     s.entries.filter((x) => x.j === J && x.team === equipe && !x.vitrine && (x.statut === "Présent" || x.extraTime));
 
   const minutes = minutesDuJour(maintenant);
+  const attend = finaleEnAttente(FINALE_PEPITE.saison, J, maintenant.getTime());
   const lus = paires
     .map((equipes) => {
       const rang = rangs.get(equipes[0]) ?? 0;
@@ -199,7 +200,7 @@ export function directFinale({
         const result = ecart > 0 ? "Victoire" : ecart < 0 ? "Défaite" : "Nul";
         for (const x of camp) {
           const e: MatchEntry = { ...x, result: x.extraTime ? x.result : (m.fini && x.result) || result, mvp: false, impact: false, def: false };
-          ajouter(x.player, entryPP(e, FINALE_PEPITE.enAttente ? COEF_EN_ATTENTE : FINALE_PEPITE.coefs[m.rang]), m.rang);
+          ajouter(x.player, entryPP(e, attend ? COEF_EN_ATTENTE : FINALE_PEPITE.coefs[m.rang]), m.rang);
           if (!x.extraTime) joue.set(x.player, e);
         }
       });
@@ -208,7 +209,7 @@ export function directFinale({
     for (const x of s.entries) {
       if (x.j !== J || auxMatchs.has(x)) continue;
       const e: MatchEntry = { ...x, mvp: false, impact: false, def: false };
-      ajouter(x.player, entryPP(e, FINALE_PEPITE.enAttente ? COEF_EN_ATTENTE : 1));
+      ajouter(x.player, entryPP(e, attend ? COEF_EN_ATTENTE : 1));
       if (x.statut === "Présent" && !x.extraTime) joue.set(x.player, e);
     }
   }
@@ -244,7 +245,7 @@ export function directFinale({
     return {
       rang: m.rang,
       nom: MATCHS_DE_LA_FINALE[m.rang].nom,
-      coef: FINALE_PEPITE.enAttente ? null : FINALE_PEPITE.coefs[m.rang],
+      coef: attend ? null : FINALE_PEPITE.coefs[m.rang],
       equipes: m.equipes,
       heure: m.heure,
       phase: phases[i],

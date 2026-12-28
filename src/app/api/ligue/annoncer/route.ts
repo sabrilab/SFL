@@ -44,6 +44,7 @@ import {
   texteResultats,
   texteVotes,
   votesAAnnoncer,
+  heureDuMessageDesVotes,
   type ConvocationOuverte,
 } from "@/lib/sfl/annonces-ligue";
 import type { MotifNotif } from "@/lib/sfl/motifs-notif";
@@ -128,7 +129,8 @@ export async function POST(req: NextRequest) {
   const attendue = lue ? revelationAttendue(lue.direct, maintenant) : null;
   const metaAttendue = attendue != null ? lue!.direct.journees.find((m) => m.j === attendue) : undefined;
   const rev = metaAttendue ? revelation(metaAttendue, numeroSaison(lue!.direct), maintenant) : null;
-  const enAttente = rev && rev.getTime() > maintenant.getTime() ? { fini: false, apres: rev.toISOString() } : attendue != null ? { fini: false } : null;
+  const apresVotes = heureDuMessageDesVotes(saison, maintenant);
+  const enAttente = rev && rev.getTime() > maintenant.getTime() ? { fini: false, apres: rev.toISOString() } : attendue != null ? { fini: false } : apresVotes ? { fini: false, apres: apresVotes } : null;
   if (!convocation && !resultats && !reprise && !votes) return NextResponse.json({ envoyes: 0, ...(enAttente ?? { fini: true }) });
 
   const cle = cleVapid();

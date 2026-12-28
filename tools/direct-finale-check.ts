@@ -10,7 +10,7 @@ import { computeStandings, FINALE_PEPITE, saisonJouee } from "../src/lib/sfl/sai
 import type { MatchEntry, Saison } from "../src/lib/sfl/saisie/types";
 
 // Le barème entier, comme une fois les résultats finaux dévoilés ; en attente : tools/finale-en-attente-check.ts.
-FINALE_PEPITE.enAttente = false;
+FINALE_PEPITE.devoilee = "2026-12-27T00:00:00.000Z";
 
 const a = (h: number, m = 0) => new Date(Date.UTC(2026, 11, 27, h - 1, m));
 assert.equal(estLaFinale({ numero: 1 }, 12), true);

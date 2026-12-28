@@ -152,14 +152,14 @@ export interface AnnonceResultats {
  * toutes ses lignes « Présent » d'une équipe avec leur résultat, la saison
  * immobile depuis CALME (`publieLe`, saison.updated_at), 90 minutes au moins
  * après son coup d'envoi, jusqu'au surlendemain, de 9 h à 22 h 30 (Paris).
- * Jamais une finale qui attend son feu vert (finaleEnAttente).
+ * Jamais une finale qui attend son dévoilement (finaleEnAttente).
  */
 export function resultatsAAnnoncer(saison: Saison, publieLe: number, maintenant: Date): AnnonceResultats | null {
   if (maintenant.getTime() - publieLe < CALME) return null;
   const ici = aParis(maintenant);
   if (ici.minutes < 9 * 60 || ici.minutes >= 22 * 60 + 30) return null;
   const meta = [...saison.journees].sort((a, b) => b.j - a.j).find((m) => journeeJouee(saison, m.j));
-  if (!meta || finaleEnAttente(numeroSaison(saison), meta.j)) return null;
+  if (!meta || finaleEnAttente(numeroSaison(saison), meta.j, maintenant.getTime())) return null;
   const lignes = saison.entries.filter((e) => e.j === meta.j && e.statut === "Présent" && e.team && !e.extraTime);
   if (lignes.length === 0 || lignes.some((e) => !e.result)) return null;
 
@@ -221,6 +221,12 @@ export function votesAAnnoncer(saison: Saison, maintenant: Date): { cle: string 
   if (ici.heure < 9 || ici.heure >= 22 || !votesALaUne(saison, maintenant)) return null;
   if (maintenant.getTime() - Date.parse(FINALE_PEPITE.devoilee!) < CALME) return null;
   return { cle: `votes-s${numeroSaison(saison)}` };
+}
+
+/** L'heure où ce message part, tant qu'elle est à venir : toute la ligue ouvre l'app au dévoilement, ses téléphones doivent resonner à ce moment-là. */
+export function heureDuMessageDesVotes(saison: Saison, maintenant: Date): string | null {
+  const heure = Date.parse(FINALE_PEPITE.devoilee ?? "") + CALME;
+  return votesALaUne(saison, maintenant) && maintenant.getTime() < heure ? new Date(heure).toISOString() : null;
 }
 
 /** Le message des points des votes a-t-il encore à partir ? Un jour après le dévoilement, une plage de 9 h à 22 h est passée : la saison peut se clôturer. */

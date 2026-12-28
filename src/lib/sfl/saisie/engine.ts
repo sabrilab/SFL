@@ -23,6 +23,7 @@ import {
 } from "../engine";
 import { equipesDuMatch, lireEquipe } from "./equipes";
 import { neJouePas } from "../hidden";
+import { maintenantMs } from "../horloge";
 import type { MatchDuJour, MatchEntry, RosterEntry, Saison, SaisieAlert } from "./types";
 import { estGardien } from "../gardien";
 import { MATCHS_DE_LA_FINALE } from "../noms-des-matchs";
@@ -159,36 +160,38 @@ const emptyAgg = (): Agg => ({
  * le Bronze, la petite finale, la finale. Le reste (présence, nul, titres, clean
  * sheet…) garde sa valeur, comme les buts et passes D de ceux qui ne gagnent pas.
  *
- * `enAttente` (Bola, 27/12 au soir : « tu mets juste le point de but, passe D, la
- * victoire et la présence […] ce que tu vas actualiser pour plus tard, ce sera le
- * x3, x2 et le x1,5 et les bonus ») : tant qu'il est là, la J12 ne rapporte que ces
- * quatre-là. « Tant que je t'ai pas dit de dévoiler les résultats finaux, tu le feras
+ * Elle attend son dévoilement (finaleEnAttente ; Bola, 27/12 au soir : « tu mets
+ * juste le point de but, passe D, la victoire et la présence […] ce que tu vas
+ * actualiser pour plus tard, ce sera le x3, x2 et le x1,5 et les bonus ») : jusque-là,
+ * la J12 ne rapporte que ces quatre-là. « Tant que je t'ai pas dit de dévoiler les résultats finaux, tu le feras
  * pas » : ses Impact et Défensive attendent aussi, vote fermé ou non (revelation.ts),
  * et rien ne s'annonce. Les points des votes de la saison aussi (votes.ts,
  * appliquerVotes ; Bola, 27/12 : « tu ajoutes ces points-là au total des points
  * pépites qu'on dévoilera plus tard »). Rien n'est effacé des feuilles.
  *
- * FINALE_DEVOILEE est le seul interrupteur : null tant que Bola n'a pas dit « tu peux
- * publier » ; ce jour-là, y écrire l'heure (ISO), déjà passée à la mise en ligne. Tout
- * compte alors, et pendant quelques jours le message des points des votes part
- * (annonces-ligue.ts). Une heure à venir ou illisible laisse tout caché.
+ * FINALE_DEVOILEE est le seul interrupteur : null tant que Bola n'a pas donné l'heure ;
+ * ensuite cette heure, en ISO (Bola, 28/12 : « à 18h […] que tu révèles les résultats
+ * finaux »). Elle peut être à venir : elle se relit à l'heure de la ligue (horloge.ts),
+ * jamais au chargement, et le SeasonProvider s'y règle (prochaineTransition). Chaque
+ * téléphone bascule donc seul à cet instant, sans mise en ligne. Tout compte alors, et
+ * le message des points des votes part une demi-heure après (annonces-ligue.ts).
+ * Illisible, elle laisse tout caché.
  */
 export const FINALE_DEVOILEE: string | null = null;
 
-export const FINALE_PEPITE: { saison: number; j: number; coefs: readonly number[]; victoire: number; enAttente: boolean; devoilee: string | null } = {
+export const FINALE_PEPITE: { saison: number; j: number; coefs: readonly number[]; victoire: number; devoilee: string | null } = {
   saison: 1,
   j: 12,
   coefs: [1.5, 2, 3],
   victoire: 4,
-  enAttente: !(Date.parse(FINALE_DEVOILEE ?? "") <= Date.now()),
   devoilee: FINALE_DEVOILEE,
 };
 
-/** Les résultats finaux de la journée j attendent-ils encore le feu vert de Bola ? */
-export const finaleEnAttente = (numero: number, j: number): boolean =>
-  FINALE_PEPITE.enAttente && numero === FINALE_PEPITE.saison && j === FINALE_PEPITE.j;
+/** Les résultats finaux de la journée j attendent-ils encore, à l'instant t (l'heure de la ligue par défaut) ? */
+export const finaleEnAttente = (numero: number, j: number, t: number = maintenantMs()): boolean =>
+  numero === FINALE_PEPITE.saison && j === FINALE_PEPITE.j && !(Date.parse(FINALE_PEPITE.devoilee ?? "") <= t);
 
-/** Le « coefficient » d'une ligne de la J12 tant que FINALE_PEPITE.enAttente : ses points se réduisent (pointsEnAttente). */
+/** Le « coefficient » d'une ligne de la J12 tant qu'elle attend (finaleEnAttente) : ses points se réduisent (pointsEnAttente). */
 export const COEF_EN_ATTENTE = 0;
 
 /**
