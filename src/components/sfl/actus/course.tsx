@@ -76,6 +76,7 @@
 
 import { UneFinale } from "./une-finale";
 import { UneRattrapee } from "./une-rattrapee";
+import { RemiseDesTrophees, useResultatsFinaux } from "./remise-des-trophees";
 import { UneVotes } from "./une-votes";
 import { formatDeDate, jourIsoDeParis } from "@/lib/format-date";
 import { useRouter } from "next/navigation";
@@ -1007,6 +1008,7 @@ function EpoqueEnCours({ epoques, vue, onVue, classement, exploit }: PropsEpoque
   const { saison, saisonTitree, journees } = useSeason();
   const { me } = useMyPlayer();
   const router = useRouter();
+  const finaux = useResultatsFinaux();
   // On arrive en haut de l'onglet, sauf quand l'adresse vise un endroit du fil.
   useEffect(() => {
     if (exploit || /^#(j\d+|divisions)$/.test(window.location.hash)) return;
@@ -1171,7 +1173,8 @@ function EpoqueEnCours({ epoques, vue, onVue, classement, exploit }: PropsEpoque
       <EnTete titre="Actus" epoque="present" epoques={epoques} vue={vue} onVue={onVue}>
         {/* La rangée de la Pépite d'Or reste en tête du fil (Sabri, 26/10 : « remettre le classement qu'on avait tout en
             haut avec toutes les cartes ») ; son podium et ses pépites, en tête de Classement. */}
-        {vue === "fil" && <Ticker moi={me} avecPodium={false} />}
+        {/* Les résultats finaux dévoilés, le classement final prend sa place (remise-des-trophees.tsx). */}
+        {vue === "fil" && !finaux && <Ticker moi={me} avecPodium={false} />}
         {vue === "classements" && <Ticker moi={me} />}
       </EnTete>
       {vue === "classements" ? (
@@ -1181,6 +1184,8 @@ function EpoqueEnCours({ epoques, vue, onVue, classement, exploit }: PropsEpoque
         <VueMatchs />
       ) : (
         <>
+          {/* Les résultats finaux de la saison, tout en haut (Bola, 28/12 ; remise-des-trophees.tsx). */}
+          {finaux && <RemiseDesTrophees moi={me} voirClassement={() => onVue("classements")} />}
           {/* Le vote où l'on vote déjà, juste sous la rangée de la Pépite d'Or, avant tout le reste
               (Ilyes, 15/11 : « bien visibles, qu'on les trouve partout » ; vote-du-jour.tsx). */}
           {/* La finale à la une, tant que dure sa semaine et qu'elle n'est pas jouée (Bola, 21/12 ; une-finale.tsx). */}

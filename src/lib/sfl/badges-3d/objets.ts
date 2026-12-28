@@ -29,6 +29,7 @@ export type Objet =
   | "coupe-buteur"
   | "coupe-passeur"
   | "coupe-defenseur"
+  | "coupe-impact"
   | "coupe-mvp"
   | "coupe-engage"
   | "coupe-but";
@@ -227,6 +228,7 @@ export const POSE: Record<Objet, [number, number, number]> = {
   "coupe-buteur": [0.08, -0.38, 0],
   "coupe-passeur": [0.08, -0.38, 0],
   "coupe-defenseur": [0.08, -0.38, 0],
+  "coupe-impact": [0.08, -0.38, 0],
   "coupe-mvp": [0.08, -0.38, 0],
   "coupe-engage": [0.08, -0.38, 0],
   "coupe-but": [0.08, -0.38, 0],
@@ -881,6 +883,7 @@ function sablier(): Piece[] {
 //   · Passeur     → deux rubans de métal enroulés autour d'une tige ;
 //   · MVP         → une lame noire entre deux ailes de métal en V ;
 //   · Défensive   → un écu allongé, noir cerclé de métal, la pierre sombre ;
+//   · Impact      → un éclair de métal qui frappe le socle, une lame noire (28/12) ;
 //   · Joueur engagé → une simple stèle noire, un filet de métal sur le côté.
 // Le métal (or, argent, bronze) passe par la matière, comme pour les badges ;
 // le noir reste noir. Hauteur de y = -1 (sous le socle) à environ 1.
@@ -1113,6 +1116,24 @@ function coupeDefenseur(): Piece[] {
   ];
 }
 
+/** Joueur Impact : l'éclair de métal planté dans le socle, la lame noire et la pierre du Buteur à côté. */
+function coupeImpact(): Piece[] {
+  const noire = lame(contour([-0.26, HAUT], [[0.04, HAUT], [-0.02, 0.4], [-0.22, 0.44], [-0.25, 0.0]]), EP, GO);
+  const eclair = lame(
+    arrondi([[-0.02, HAUT], [0.13, HAUT], [0.39, 0.3], [0.23, 0.3], [0.45, 0.98], [0.02, 0.14], [0.19, 0.14]], [0.01, 0.01, 0.03, 0.02, 0.02, 0.03, 0.02]),
+    EP * 0.9,
+    GO
+  );
+  eclair.translate(0, 0, 0.06);
+  return [
+    ...socle("coupe-impact"),
+    { geo: eclair, role: "corps" },
+    ...joyau(-0.12, 0.6, 0.17),
+    { geo: noire, role: "noir" },
+    { geo: gravure(-0.13, -0.05, DEVANT, 0.05, 0.38, HAUT + 0.06), role: "corps" },
+  ];
+}
+
 function coupeEngage(): Piece[] {
   const stele = lame(contour([-0.26, HAUT], [[0.2, HAUT], [0.2, 0.92], [-0.26, 0.74]]), EP * 1.4, GO);
   const filet = lame(contour([0.14, HAUT], [[0.26, HAUT], [0.32, 1.0], [0.2, 0.86]]), EP, GO);
@@ -1167,6 +1188,7 @@ const FABRIQUES: Record<Objet, () => Piece[]> = {
   "coupe-buteur": coupeButeur,
   "coupe-passeur": coupePasseur,
   "coupe-defenseur": coupeDefenseur,
+  "coupe-impact": coupeImpact,
   "coupe-mvp": coupeMvp,
   "coupe-engage": coupeEngage,
   "coupe-but": coupeBut,
