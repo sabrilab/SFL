@@ -1,88 +1,109 @@
-/* La remise des trophées (remise-des-trophees.tsx), dans la langue des affiches
-   de match (matchs/affiches.css) : le papier, l'encre, et la coupe penchée du
-   logo (21,8°). Le trophée est debout sur le papier, le vainqueur sur l'or mat
-   de la finale. Les mêmes couleurs de jour et de nuit : les lames noires des
-   trophées se perdent sur un fond sombre. Tout est en cqw de la scène. */
+/* La remise des trophées (remise-des-trophees.tsx) : les photos du paywall sur le
+   noir, chacune sous son projecteur, et le vainqueur à côté. Les mêmes couleurs de
+   jour et de nuit. Tout est en cqw de la scène. La photo d'un trophée est en 4/5 :
+   le projecteur en haut, le socle vers 85 %, son reflet dessous. */
 
 .rt-scene {
+  --t: 88;          /* la largeur de la photo */
+  --x: 27;          /* son milieu */
+  --lueur: 214 224 240;
   container-type: inline-size;
   position: relative;
   isolation: isolate;
   overflow: hidden;
-  aspect-ratio: 1 / 0.94;
-  background: linear-gradient(180deg, #fff 0%, #f1ede4 100%);
-  color: #0b0b0c;
+  aspect-ratio: 1 / 1.02;
+  background: #000;
+  color: #fff;
 }
-.rt-scene--grande { aspect-ratio: 1 / 1; }
+.rt-scene[data-prix="pepite"] { --lueur: 255 205 110; }
 
-/* L'or, de la coupe au bord ; `data-cote` : le côté du vainqueur. */
-.rt-or {
-  position: absolute;
-  inset: 0;
-  background: linear-gradient(160deg, #edcf82 0%, #d3a848 52%, #b98a2c 100%);
-}
-.rt-scene[data-cote="droite"] .rt-or { clip-path: polygon(65.6% 0, 100% 0, 100% 100%, 28% 100%); }
-.rt-scene[data-cote="gauche"] .rt-or { clip-path: polygon(0 0, 72% 0, 34.4% 100%, 0 100%); }
-.rt-scene--grande[data-cote="droite"] .rt-or { clip-path: polygon(66% 0, 100% 0, 100% 100%, 26% 100%); }
-
-/* La cérémonie plein écran (ceremonie-finale.tsx) : le trophée seul sur le papier, puis la même scène, jusqu'en haut de l'écran. */
-.rt-ceremonie { background: #f1ede4; color: #0b0b0c; }
-.rt-scene--plein { aspect-ratio: 1 / 1.14; flex-shrink: 0; }
-.rt-scene--plein[data-cote="droite"] .rt-or { clip-path: polygon(70% 0, 100% 0, 100% 100%, 24.4% 100%); }
-.rt-scene--plein .rt-titre { top: 21cqw; font-size: 6cqw; }
-.rt-scene--seul { aspect-ratio: auto; flex: 1; overflow: visible; background: linear-gradient(180deg, #fff 0%, #f1ede4 100%); }
-.rt-scene--seul .rt-titre { font-size: 10.5cqw; }
-.rt-scene--plein .rt-trophee { transition: left 0.62s cubic-bezier(0.2, 0.85, 0.25, 1), width 0.62s cubic-bezier(0.2, 0.85, 0.25, 1), height 0.62s cubic-bezier(0.2, 0.85, 0.25, 1), bottom 0.62s cubic-bezier(0.2, 0.85, 0.25, 1); }
-
-.rt-bas { background: linear-gradient(180deg, rgba(241, 237, 228, 0), #f1ede4 22%); }
-/* Un téléphone court : la scène se tasse pour laisser voir le podium. */
-@media (max-height: 740px) {
-  .rt-scene--plein:not(.rt-scene--seul) { aspect-ratio: 1 / 0.96; }
-  .rt-scene--plein:not(.rt-scene--seul) .rt-trophee { --t: 84 !important; }
-}
-
-/* Le trophée : son image est un carré, l'objet y tient de 0,16 à 0,851 de la hauteur. */
 .rt-trophee {
   position: absolute;
-  z-index: 12;
-  display: block;
-  width: calc(var(--t) * 1cqw);
-  height: calc(var(--t) * 1cqw);
   left: calc((var(--x) - var(--t) / 2) * 1cqw);
-  bottom: calc((3.5 - var(--t) * 0.149) * 1cqw);
+  top: 0;
+  width: calc(var(--t) * 1cqw);
+  /* Le noir des photos n'est pas tout à fait noir : leurs bords s'éteignent. */
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 10%, #000 90%, transparent);
+  mask-image: linear-gradient(90deg, transparent, #000 10%, #000 90%, transparent);
 }
-.rt-trophee > *, .rt-trophee img { width: 100% !important; height: 100% !important; max-width: none; }
+.rt-trophee img {
+  display: block;
+  width: 100%;
+  height: auto;
+  max-width: none;
+  -webkit-mask-image: linear-gradient(#000 84%, transparent);
+  mask-image: linear-gradient(#000 84%, transparent);
+}
+
+/* Le vainqueur : une lueur derrière lui, et le maillot qui se perd dans le noir. */
+.rt-vainqueur {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(34cqw 40cqw at 74% 36%, rgb(var(--lueur) / 0.3), transparent 100%);
+  mask-image: linear-gradient(#000 48%, transparent 71%);
+  -webkit-mask-image: linear-gradient(#000 48%, transparent 71%);
+}
 
 .rt-titre {
   position: absolute;
   z-index: 13;
-  top: 5cqw;
+  right: 18px;
+  bottom: 18px;
+  text-align: right;
   font-family: var(--font-archivo);
   font-weight: 900;
   font-stretch: 125%;
-  font-size: 5.6cqw;
+  font-size: 6.2cqw;
   line-height: 0.98;
   letter-spacing: -0.02em;
   text-transform: uppercase;
 }
-.rt-scene[data-cote="droite"] .rt-titre { left: 5cqw; }
-.rt-scene[data-cote="gauche"] .rt-titre { right: 5cqw; text-align: right; }
+
+/* La cérémonie plein écran (ceremonie-finale.tsx) : le trophée seul, puis la même
+   scène, sous l'heure et la croix. La scène révélée laisse toujours sa place au
+   podium et au bouton : sur un écran court, elle rétrécit d'un bloc, noir sur noir. */
+.rt-ceremonie {
+  --haut: env(safe-area-inset-top, 0px);
+  --large: min(100vw, 460px);
+  background: #000;
+  color: #fff;
+}
+.rt-scene--plein {
+  aspect-ratio: 1 / 1.12;
+  flex-shrink: 0;
+  align-self: center;
+  width: clamp(150px, calc((100dvh - 372px - var(--haut) - env(safe-area-inset-bottom, 0px)) / 1.12), var(--large));
+  margin-top: var(--haut);
+  overflow: visible;
+}
+.rt-scene--plein .rt-trophee { top: 10cqw; transition: left 0.62s cubic-bezier(0.2, 0.85, 0.25, 1), top 0.62s cubic-bezier(0.2, 0.85, 0.25, 1), width 0.62s cubic-bezier(0.2, 0.85, 0.25, 1); }
+.rt-scene--plein .rt-vainqueur { top: 10cqw; }
+/* Plus étroite que l'écran, la scène finit dans le noir, pas sur une épaule coupée. */
+.rt-scene--plein:not(.rt-scene--seul)::after { content: ""; position: absolute; z-index: 12; inset: 0 0 0 auto; width: 16cqw; background: linear-gradient(90deg, transparent, #000); }
+/* Le faisceau sort du noir. */
+.rt-scene--plein .rt-trophee img {
+  -webkit-mask-image: linear-gradient(transparent, #000 13%, #000 84%, transparent);
+  mask-image: linear-gradient(transparent, #000 13%, #000 84%, transparent);
+}
+.rt-scene--seul { --photo: min(calc(var(--large) * 1.12), calc((100dvh - 240px - var(--haut)) / 1.15)); aspect-ratio: auto; flex: 1; width: var(--large); min-height: calc(var(--photo) * 1.4); }
+.rt-scene--seul .rt-trophee { left: calc(50% - var(--photo) / 2); top: 44px; width: var(--photo); }
+.rt-scene--seul .rt-titre { left: 18px; font-size: min(10cqw, 6.2dvh); text-align: center; }
+
+.rt-bas { background: linear-gradient(180deg, rgb(0 0 0 / 0), #000 22%); }
 
 @media (prefers-reduced-motion: no-preference) {
-  .rt-vue .rt-or { animation: rt-or 0.62s cubic-bezier(0.2, 0.85, 0.25, 1) both; }
-  .rt-vue[data-cote="droite"] .rt-vainqueur { animation: rt-droite 0.62s 0.28s cubic-bezier(0.2, 0.85, 0.25, 1) both; }
-  .rt-vue[data-cote="gauche"] .rt-vainqueur { animation: rt-gauche 0.62s 0.28s cubic-bezier(0.2, 0.85, 0.25, 1) both; }
-  .rt-vue .rt-trophee { animation: rt-monte 0.62s cubic-bezier(0.2, 0.85, 0.25, 1) both; }
+  .rt-vue .rt-trophee { animation: rt-allume 0.9s ease-out both; }
+  .rt-vue .rt-vainqueur { animation: rt-entre 0.62s 0.28s cubic-bezier(0.2, 0.85, 0.25, 1) both; }
   .rt-suite { animation: rt-monte 0.62s 0.5s cubic-bezier(0.2, 0.85, 0.25, 1) both; }
   .rt-scene:not(.rt-vue) > :not(.rt-titre) { opacity: 0; }
 }
-@keyframes rt-or { from { opacity: 0; } }
-@keyframes rt-droite { from { opacity: 0; transform: translateX(14cqw); } }
-@keyframes rt-gauche { from { opacity: 0; transform: translateX(-14cqw); } }
+/* Le projecteur s'allume, puis le vainqueur avance dans la lumière. */
+@keyframes rt-allume { from { opacity: 0; } }
+@keyframes rt-entre { from { opacity: 0; transform: translateX(14cqw); } }
 @keyframes rt-monte { from { opacity: 0; transform: translateY(34px); } }
 
 /* La rangée des cinq trophées, au-dessus de la leur : celui qu'on regarde est allumé. */
-.rt-petit { display: block; position: absolute; left: 50%; translate: -50% 0; }
-.rt-petit img { max-width: none; }
-.rt-onglet { opacity: 0.32; filter: grayscale(1); transition: opacity 0.3s, filter 0.3s; }
-.rt-onglet[aria-selected="true"] { opacity: 1; filter: none; }
+.rt-onglet { overflow: hidden; aspect-ratio: 4 / 5; border-radius: 14px; background: #000; }
+.rt-onglet img { display: block; width: 100%; height: 100%; object-fit: cover; opacity: 0.42; transition: opacity 0.3s; }
+.rt-onglet[aria-selected="true"] { box-shadow: 0 0 0 2px var(--background), 0 0 0 4px var(--foreground); }
+.rt-onglet[aria-selected="true"] img { opacity: 1; }

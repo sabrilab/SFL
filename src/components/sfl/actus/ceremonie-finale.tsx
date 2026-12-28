@@ -50,13 +50,13 @@ export function CeremonieFinale({ etapes, moi, fermer }: { etapes: Etape[]; moi:
       aria-label="La cérémonie"
       tabIndex={-1}
       onClick={avancer}
-      className="rt-ceremonie fixed inset-0 z-[60] flex flex-col overflow-y-auto outline-none"
+      className="rt-ceremonie dark fixed inset-0 z-[60] flex flex-col overflow-x-hidden overflow-y-auto outline-none"
     >
       <div className="absolute inset-x-0 top-0 z-20 flex items-center gap-3 px-5 pt-[calc(env(safe-area-inset-top)+14px)]">
         <span className="flex flex-1 gap-1.5" aria-label={`${i + 1} sur ${etapes.length}`}>
           {etapes.map((e, n) => (
-            <span key={e.prix.id} className="h-[3px] flex-1 overflow-hidden rounded-full bg-[#0b0b0c]/15">
-              <span className="block h-full rounded-full bg-[#0b0b0c] transition-[width] duration-300" style={{ width: n < i ? "100%" : n === i ? (revele ? "100%" : "50%") : 0 }} />
+            <span key={e.prix.id} className="h-[3px] flex-1 overflow-hidden rounded-full bg-white/20">
+              <span className="block h-full rounded-full bg-white transition-[width] duration-300" style={{ width: n < i ? "100%" : n === i ? (revele ? "100%" : "50%") : 0 }} />
             </span>
           ))}
         </span>
@@ -67,25 +67,25 @@ export function CeremonieFinale({ etapes, moi, fermer }: { etapes: Etape[]; moi:
             e.stopPropagation();
             fermer();
           }}
-          className="grid size-9 place-items-center rounded-full bg-[#0b0b0c]/8"
+          className="grid size-9 place-items-center rounded-full bg-white/12"
         >
           <X className="size-[18px]" />
         </button>
       </div>
       <div key={prix.id} className="mx-auto flex w-full max-w-[460px] flex-1 flex-col">
-        <Scene prix={prix} nom={premier.joueur.name} cote="droite" plein seul={!revele} camp={i % 2 ? "Noirs" : "Blancs"} />
+        <Scene prix={prix} nom={premier.joueur.name} plein seul={!revele} />
         {revele && (
           <div className="rt-suite flex flex-col">
             <Vainqueur prix={prix} joueur={premier.joueur} valeur={premier.valeur} />
             <ol className="flex flex-col gap-0.5 px-2 pt-3">
               {suite.map((p, n) => (
-                <Marche key={p.joueur.name} prix={prix} rang={n === 0 ? 2 : 3} joueur={p.joueur} valeur={p.valeur} moi={p.joueur.name === moi} />
+                <Marche key={p.joueur.name} prix={prix} rang={n === 0 ? 2 : 3} joueur={p.joueur} valeur={p.valeur} moi={p.joueur.name === moi} inerte />
               ))}
             </ol>
           </div>
         )}
         <div className="rt-bas sticky bottom-0 z-20 mt-auto px-5 pt-4 pb-[calc(env(safe-area-inset-bottom)+20px)]">
-          <button type="button" className="w-full rounded-full bg-[#0b0b0c] py-4 text-center text-lecture font-bold text-white active:scale-[0.99]">
+          <button type="button" className="w-full rounded-full bg-white py-4 text-center text-lecture font-bold text-[#0b0b0c] active:scale-[0.99]">
             {!revele ? "Révéler" : i < etapes.length - 1 ? "Trophée suivant" : "Voir le classement"}
           </button>
         </div>

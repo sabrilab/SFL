@@ -19,9 +19,9 @@ const noms = (ps: Player[], id: PrixId) => podiumDe(ps, prix(id)).map((x) => x.j
 
 verifier("six trophées, cinq après le Pépite d'Or", PRIX.map((p) => p.id), ["defenseur", "impact", "mvp", "buteur", "passeur"]);
 verifier("trois marches, du plus fort au troisième", noms([joueur("A", { buts: 3 }), joueur("B", { buts: 9 }), joueur("C", { buts: 5 }), joueur("D", { buts: 4 })], "buteur"), ["B", "C", "D"]);
-verifier("à égalité, le plus de points Pépite devant", noms([joueur("A", { def: 4, pp: 10 }), joueur("B", { def: 4, pp: 30 }), joueur("C", { def: 5 })], "defenseur"), ["C", "B", "A"]);
-verifier("au même total, le plus de matchs", noms([joueur("A", { impact: 2, pp: 9, matchs: 4 }), joueur("B", { impact: 2, pp: 9, matchs: 7 })], "impact"), ["B", "A"]);
-verifier("puis le plus de buts et passes D réunis", noms([joueur("A", { mvp: 2, pp: 9, buts: 3 }), joueur("B", { mvp: 2, pp: 9, buts: 2, passes: 3 })], "mvp"), ["B", "A"]);
+verifier("à égalité, le plus de matchs devant, même avec moins de points Pépite", noms([joueur("A", { def: 4, pp: 30, matchs: 6 }), joueur("B", { def: 4, pp: 10, matchs: 7 }), joueur("C", { def: 5, matchs: 1 })], "defenseur"), ["C", "B", "A"]);
+verifier("au même nombre de matchs, le plus de buts et passes D réunis", noms([joueur("A", { mvp: 2, pp: 30, buts: 3 }), joueur("B", { mvp: 2, pp: 9, buts: 2, passes: 3 })], "mvp"), ["B", "A"]);
+verifier("encore égaux, l'ordre du classement (les points Pépite)", noms([joueur("B", { impact: 2, pp: 12, passes: 4 }), joueur("A", { impact: 2, pp: 9, buts: 4 })], "impact"), ["B", "A"]);
 verifier("zéro ne monte pas sur un podium", noms([joueur("A", { mvp: 1 }), joueur("B", {})], "mvp"), ["A"]);
 verifier("sans match, pas classé", classementFinal([joueur("A", { pp: 9, matchs: 0 }), joueur("B", { pp: 2 })]).map((p) => p.name), ["B"]);
 

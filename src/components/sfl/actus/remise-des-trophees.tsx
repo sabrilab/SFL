@@ -6,24 +6,24 @@
 // on mettra le trophée et à côté celui qui l'a gagné, avec ses statistiques ») :
 //   · le Pépite d'Or : son trophée, le premier et ses chiffres, puis le classement ;
 //   · les cinq autres trophées, un par page qu'on fait glisser : le vainqueur, puis
-//     le 2e et le 3e avec leur trophée d'argent et de bronze.
+//     le 2e et le 3e.
+// Les trophées sont ceux du paywall (Bola, 28/12 : « inspire-toi des trophées qu'on
+// avait mis sur le paywall ») : leurs photos sur le noir, sous leur projecteur. Celui du
+// Joueur Impact n'y était pas : un éclair de chrome qui frappe le ballon, même matière.
 // Rien ne s'affiche tant que la finale attend (finaleEnAttente, saisie/engine.ts) :
 // aucun nom ni aucun chiffre ici, tout se lit dans la saison (podiums-finaux.ts).
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Play } from "lucide-react";
-import { Objet3D } from "@/components/sfl/badge-3d";
-import { EMBLEMES, EMBLEMES_SAISON } from "@/components/sfl/emblemes";
 import { Buste } from "@/components/sfl/matchs/affiches";
-import { FORMAT_CARTE, MiniCarte } from "@/components/sfl/mini-carte";
+import { CarteDe, FORMAT_CARTE, MiniCarte } from "@/components/sfl/mini-carte";
 import { Nom } from "@/components/sfl/nom";
 import { useSeason } from "@/components/sfl/season-provider";
 import { useIdentites } from "@/hooks/use-identites";
-import { COTE_GRAND } from "@/lib/sfl/badges-3d/images";
-import { pepite, type MetricRankedPlayer, type Player } from "@/lib/sfl/engine";
+import { useVotes } from "@/hooks/use-votes";
+import type { MetricRankedPlayer, Player } from "@/lib/sfl/engine";
 import { haptique } from "@/lib/sfl/haptique";
-import type { Camp } from "@/lib/sfl/maillots";
-import { chiffresDe, classementFinal, PEPITE_D_OR, podiumDe, PRIX, type Prix, type PrixId } from "@/lib/sfl/podiums-finaux";
+import { chiffresDe, classementFinal, PEPITE_D_OR, podiumDe, PRIX, type Prix } from "@/lib/sfl/podiums-finaux";
 import { FINALE_PEPITE, finaleEnAttente } from "@/lib/sfl/saisie/engine";
 import { numeroSaison } from "@/lib/sfl/saisie/types";
 import { cn } from "@/lib/utils";
@@ -33,14 +33,18 @@ import "./remise-des-trophees.css";
 /** Le classement replié : les premiers, puis moi. */
 const REPLIE = 10;
 
-const embleme = (id: PrixId) => (id === "impact" ? EMBLEMES.impact : EMBLEMES_SAISON[id]);
 const accorde = ([un, des]: [string, string], n: number) => (n > 1 ? des : un);
 
-/** Les résultats finaux sont-ils à la une : la finale jouée, comptée et dévoilée, tant que sa saison est en cours. */
+/**
+ * Les résultats finaux sont-ils à la une : la finale jouée, comptée et dévoilée, tant que sa
+ * saison est en cours. Et les votes de la saison lus : un téléphone sans eux (session perdue,
+ * réseau coupé) compterait les titres sans les élus et annoncerait un autre vainqueur.
+ */
 export function useResultatsFinaux(): boolean {
   const { saison, revelation } = useSeason();
+  const votes = useVotes();
   const numero = numeroSaison(saison);
-  return numero === FINALE_PEPITE.saison && revelation.comptees.has(FINALE_PEPITE.j) && !finaleEnAttente(numero, FINALE_PEPITE.j);
+  return numero === FINALE_PEPITE.saison && votes.some((v) => v.saison === numero) && revelation.comptees.has(FINALE_PEPITE.j) && !finaleEnAttente(numero, FINALE_PEPITE.j);
 }
 
 export function RemiseDesTrophees({ moi, voirClassement }: { moi: string | null; voirClassement: () => void }) {
@@ -75,47 +79,30 @@ function useVu<T extends HTMLElement>() {
   return { ref, vu };
 }
 
-/** Le trophée d'or debout sur le papier, le vainqueur à côté, sur l'or : la coupe penchée du logo entre les deux. */
-export function Scene({
-  prix,
-  nom,
-  cote,
-  grande,
-  plein,
-  seul,
-  camp = cote === "droite" ? "Noirs" : "Blancs",
-}: {
-  prix: Prix;
-  nom: string;
-  cote: "gauche" | "droite";
-  grande?: boolean;
-  /** Dans la cérémonie : la scène descend du haut de l'écran. */
-  plein?: boolean;
-  /** Le trophée seul au milieu, avant de révéler son vainqueur. */
-  seul?: boolean;
-  /** Le maillot du vainqueur : il change d'un trophée au suivant. */
-  camp?: Camp;
-}) {
-  const { ref, vu } = useVu<HTMLDivElement>();
-  const droite = cote === "droite";
-  const t = seul ? 150 : plein ? 104 : grande ? 112 : 94;
-  const x = seul ? 50 : grande || plein ? 25 : 23;
+/** La photo d'un trophée, sur son noir. */
+function Photo({ prix, sizes }: { prix: Prix; sizes: string }) {
   return (
-    <div ref={ref} data-cote={cote} className={cn("rt-scene", grande && "rt-scene--grande", plein && "rt-scene--plein", seul && "rt-scene--seul", vu && "rt-vue")}>
-      {!seul && (
-        <>
-          <span aria-hidden className="rt-or" />
-          <span aria-hidden className="rt-vainqueur absolute inset-0">
-            <Buste nom={nom} camp={camp} grand place={{ x: droite ? 69 : 31, y: plein ? 50 : grande ? 38 : 36, f: plein || grande ? 27 : 26 }} />
-          </span>
-        </>
-      )}
-      <span className="rt-trophee" style={{ ["--t" as string]: t, ["--x" as string]: droite ? x : 100 - x }}>
-        <Objet3D objet={prix.objet} matiere="or" taille={360} embleme={embleme(prix.id)} cote={COTE_GRAND} />
+    // eslint-disable-next-line @next/next/no-img-element
+    <img src={`${prix.image}-600.webp`} srcSet={`${prix.image}-600.webp 600w, ${prix.image}-1200.webp 896w`} sizes={sizes} width={896} height={1120} alt="" draggable={false} decoding="async" />
+  );
+}
+
+/** Le trophée sous son projecteur, le vainqueur à côté dans la même lumière, le nom du trophée en bas. */
+export function Scene({ prix, nom, plein, seul }: { prix: Prix; nom: string; /** Dans la cérémonie : la scène descend du haut de l'écran. */ plein?: boolean; /** Le trophée seul au milieu, avant de révéler son vainqueur. */ seul?: boolean }) {
+  const { ref, vu } = useVu<HTMLDivElement>();
+  return (
+    <div ref={ref} data-prix={prix.id} className={cn("rt-scene", plein && "rt-scene--plein", seul && "rt-scene--seul", vu && "rt-vue")}>
+      <span className="rt-trophee">
+        <Photo prix={prix} sizes={plein ? "(min-width: 460px) 460px, 100vw" : "(min-width: 768px) 420px, 80vw"} />
       </span>
+      {!seul && (
+        <span aria-hidden className="rt-vainqueur">
+          <Buste nom={nom} camp="Blancs" grand place={{ x: 74, y: 35, f: 23 }} />
+        </span>
+      )}
       <h3 className="rt-titre">
-        {prix.titre.split(" ").map((mot, i) => (
-          <span key={i} className="block">
+        {prix.titre.split(" ").map((mot) => (
+          <span key={mot} className="block">
             {mot}
           </span>
         ))}
@@ -153,23 +140,24 @@ export function Vainqueur({ prix, joueur, valeur }: { prix: Prix; joueur: Player
   );
 }
 
-/** Le 2e et le 3e : leur trophée, leur carte, leur chiffre. */
-export function Marche({ prix, rang, joueur, valeur, moi }: { prix: Prix; rang: 2 | 3; joueur: Player; valeur: number; moi?: boolean }) {
+/** Le 2e et le 3e : leur carte, leur chiffre, et ce qui départage les ex æquo : les matchs, puis aux titres, où ils sont nombreux, les buts et passes réunis. */
+export function Marche({ prix, rang, joueur, valeur, moi, inerte }: { prix: Prix; rang: 2 | 3; joueur: Player; valeur: number; moi?: boolean; /** Dans la cérémonie : toucher la carte avance, sa fiche s'ouvrirait dessous. */ inerte?: boolean }) {
+  const reunis = joueur.buts + joueur.passes;
   return (
     <li className={cn("flex items-center gap-3 rounded-[18px] py-1.5 pr-3", moi && "bg-primary/10")}>
-      <span className="relative block h-[58px] w-[46px] shrink-0">
-        <span className="rt-petit -top-[13px]" style={{ width: 84 }}>
-          <Objet3D objet={prix.objet} matiere={rang === 2 ? "argent" : "bronze"} taille={84} embleme={embleme(prix.id)} />
-        </span>
-      </span>
-      <MiniCarte player={joueur} size={FORMAT_CARTE.petite} detail={`${rang}e, ${prix.titre} · ${valeur} ${accorde(prix.unite, valeur)}`} />
+      <span className="font-display w-[38px] shrink-0 text-center text-titre-m leading-none tabular-nums">{rang}</span>
+      {inerte ? (
+        <CarteDe name={joueur.name} size={FORMAT_CARTE.petite} inerte />
+      ) : (
+        <MiniCarte player={joueur} size={FORMAT_CARTE.petite} detail={`${rang}e, ${prix.titre} · ${valeur} ${accorde(prix.unite, valeur)}`} />
+      )}
       <span className="flex min-w-0 flex-1 flex-col gap-1">
         <span className="truncate text-lecture leading-tight font-semibold">
           <Nom n={joueur.name} />
         </span>
-        <span className="text-corps leading-none text-encre-3 tabular-nums">
-          {/* À égalité, les points Pépite départagent (podiums-finaux.ts) : on les lit ici. */}
-          {prix.id === "pepite" ? `${joueur.matchs} ${accorde(["match", "matchs"], joueur.matchs)}` : `${pepite(joueur)} pts`}
+        <span className="truncate text-corps leading-none text-encre-3 tabular-nums">
+          {joueur.matchs} {accorde(["match", "matchs"], joueur.matchs)}
+          {prix.unite[0] === "titre" && ` · ${reunis} buts + passes`}
         </span>
       </span>
       <span className="font-display shrink-0 text-right text-[30px] leading-none tabular-nums">{valeur}</span>
@@ -195,7 +183,7 @@ function Classement({ rangs, moi, voirClassement, revoir }: { rangs: MetricRanke
         </button>
       </div>
       <article className={CARTE}>
-        <Scene prix={PEPITE_D_OR} nom={premier.name} cote="droite" grande />
+        <Scene prix={PEPITE_D_OR} nom={premier.name} />
         <Vainqueur prix={PEPITE_D_OR} joueur={premier} valeur={premier.value} />
         <ol className="flex flex-col gap-0.5 px-2 pt-3">
           {podium.map((p, i) => (
@@ -203,7 +191,7 @@ function Classement({ rangs, moi, voirClassement, revoir }: { rangs: MetricRanke
           ))}
           {reste.map((p) => (
             <li key={p.name} className={cn("flex items-center gap-3 rounded-[18px] py-1.5 pr-3", p.name === moi && "bg-primary/10")}>
-              <span className="font-display w-[46px] shrink-0 text-center text-titre-m leading-none tabular-nums">{p.rank}</span>
+              <span className="font-display w-[38px] shrink-0 text-center text-titre-m leading-none tabular-nums">{p.rank}</span>
               <MiniCarte player={p} size={FORMAT_CARTE.petite} detail={`Pépite d'Or · ${p.value} pts`} />
               <span className="min-w-0 flex-1 truncate text-lecture font-semibold">
                 <Nom n={p.name} />
@@ -242,13 +230,11 @@ function Trophees({ podiums }: { podiums: { prix: Prix; podium: { joueur: Player
     el.scrollTo({ left: cible.offsetLeft - (el.clientWidth - cible.clientWidth) / 2, behavior: calme ? "auto" : "smooth" });
   };
   return (
-    <div className="flex min-w-0 flex-col gap-3 md:pt-[50px]">
-      <div role="tablist" aria-label="Les trophées" className="mx-5 grid grid-cols-5 md:hidden">
+    <div className="flex min-w-0 flex-col gap-3 md:pt-[46px]">
+      <div role="tablist" aria-label="Les trophées" className="mx-5 grid grid-cols-5 gap-2 md:hidden">
         {podiums.map(({ prix }, i) => (
-          <button key={prix.id} type="button" role="tab" aria-selected={i === page} aria-label={prix.titre} onClick={() => aller(i)} className="rt-onglet relative h-[76px]">
-            <span className="rt-petit -top-[15px]" style={{ width: 104 }}>
-              <Objet3D objet={prix.objet} matiere="or" taille={104} embleme={embleme(prix.id)} />
-            </span>
+          <button key={prix.id} type="button" role="tab" aria-selected={i === page} aria-label={prix.titre} onClick={() => aller(i)} className="rt-onglet">
+            <Photo prix={prix} sizes="80px" />
           </button>
         ))}
       </div>
@@ -257,9 +243,9 @@ function Trophees({ podiums }: { podiums: { prix: Prix; podium: { joueur: Player
         onScroll={suivre}
         className="no-scrollbar flex snap-x snap-mandatory gap-2.5 overflow-x-auto px-5 pb-1 md:grid md:grid-cols-1 md:gap-[var(--fib-21)] md:overflow-visible md:px-0 xl:grid-cols-2"
       >
-        {podiums.map(({ prix, podium: [premier, ...suite] }, i) => (
+        {podiums.map(({ prix, podium: [premier, ...suite] }) => (
           <article key={prix.id} className={cn(CARTE, "w-full shrink-0 snap-center md:w-auto")}>
-            <Scene prix={prix} nom={premier.joueur.name} cote={i % 2 ? "droite" : "gauche"} />
+            <Scene prix={prix} nom={premier.joueur.name} />
             <Vainqueur prix={prix} joueur={premier.joueur} valeur={premier.valeur} />
             <ol className="flex flex-col gap-0.5 px-2 pt-3 pb-3">
               {suite.map((p, n) => (

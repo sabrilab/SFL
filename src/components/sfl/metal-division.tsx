@@ -17,6 +17,7 @@
 import { useMemo } from "react";
 import { useSeason } from "@/components/sfl/season-provider";
 import { nomDivision, type Decoupage, type Division } from "@/lib/sfl/divisions";
+import { departagePepite } from "@/lib/sfl/engine";
 import { cn } from "@/lib/utils";
 
 const ANTON = "var(--font-anton), Anton, sans-serif";
@@ -94,7 +95,7 @@ export function useDecoupageClassement(): Decoupage | null {
  * partagent la place. Qui n'a pas encore joué n'est pas au découpage : il
  * est de la D3 (divisionDe), après ses classés, sans place.
  */
-export function parDivision<T extends { name: string; value: number }>(
+export function parDivision<T extends { name: string; value: number; matchs: number; buts: number; passes: number }>(
   d: Decoupage,
   classes: T[],
 ): { x: Division; joueurs: (T & { place: number | null })[] }[] {
@@ -110,7 +111,8 @@ export function parDivision<T extends { name: string; value: number }>(
       const classe = [...groupes[x]].sort((a, b) => b.value - a.value);
       const joueurs: (T & { place: number | null })[] = classe.map((p) => ({
         ...p,
-        place: 1 + classe.filter((q) => q.value > p.value).length,
+        // La même place que le rang du Pépite d'Or, départage compris (rangDansDivision).
+        place: 1 + classe.filter((q) => q.value > p.value || (q.value === p.value && departagePepite(q, p) < 0)).length,
       }));
       if (x === 3) joueurs.push(...sans.map((p) => ({ ...p, place: null })));
       return { x, joueurs };
