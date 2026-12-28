@@ -217,7 +217,7 @@ export const TITRES_SFL = {
   saison: {
     etiquette: "En fin de saison",
     phrases: [
-      "Pépite d’Or. Buteurs. Passeurs. Défenseurs. MVP.",
+      "Pépite d’Or. Buteurs. Passeurs. Défenseurs. MVP. Impact.",
       "Les trois premiers gardent leur écusson.\nPour toujours.",
       "Chaque saison reste au Wall of Fame.",
     ],

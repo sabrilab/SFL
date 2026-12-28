@@ -6,7 +6,7 @@
 // 1. Les trophées de fin de saison (fin-de-saison.ts) : de vrais trophées,
 //    pas des icônes (Sabri, 22/10), dessinés d'après sa planche « Tous les
 //    trophées & médailles » (objets.ts). Les trois premiers du Pépite d'Or
-//    et des classements buteur, passeur, défensive et MVP (or, argent,
+//    et des classements buteur, passeur, défensive, MVP et Impact (or, argent,
 //    bronze), la médaille des quinze premiers du Pépite d'Or et le trophée du
 //    joueur engagé (plus d'un match dans la saison). Depuis le 24/10, ils
 //    sont dans un écrin noir tenu comme une carte de la ligue (Sabri :
@@ -26,7 +26,7 @@
 // qu'il récompense, le métal dit le niveau, et le niveau est toujours écrit
 // en toutes lettres : on n'a pas besoin de distinguer les couleurs pour lire
 // un badge. Le rang du moment (rond creux) s'écrit en entier sous le Pépite
-// d'Or, en abrégé sous les quatre autres. Pas encore gagné, l'objet est en
+// d'Or, en abrégé sous les autres. Pas encore gagné, l'objet est en
 // verre dépoli. Toucher un badge ouvre sa feuille : l'objet y tourne en
 // vraie 3D, avec ses paliers ou ses podiums.
 //
@@ -171,6 +171,7 @@ export const NOM_TROPHEE: Record<ClassementId, string> = {
   passeur: "Meilleur passeur",
   mvp: "MVP",
   defenseur: "Défensive",
+  impact: "Joueur Impact",
 };
 
 /**
@@ -209,7 +210,7 @@ export function Trophee({
   );
 }
 
-const ORDRE_TROPHEE: ClassementId[] = ["pepite", "buteur", "passeur", "mvp", "defenseur"];
+const ORDRE_TROPHEE: ClassementId[] = ["pepite", "buteur", "passeur", "mvp", "defenseur", "impact"];
 
 /** Les éclats d'une vitrine : trois petites étoiles à quatre branches qui scintillent tour à tour autour d'un trophée gagné. */
 const ECLATS: { x: number; y: number; t: number; d: number }[] = [
@@ -446,7 +447,7 @@ function SurEtagere({
   );
 }
 
-/** L'étagère : trois trophées par rang (quatre en jeu), le dernier rang centré. */
+/** L'étagère : trois trophées par rang (quatre s'il n'y en a que quatre en jeu), le dernier rang centré. */
 function Etagere({ children, colonnes = 3 }: { children: React.ReactNode; colonnes?: 3 | 4 }) {
   return (
     <div
@@ -617,6 +618,7 @@ function FeuilleTrophees() {
     { piece: <Trophee id="passeur" rang={1} taille={64} eclats={false} />, nom: "Meilleur passeur", regle: "Les trois joueurs qui ont fait le plus de passes décisives." },
     { piece: <Trophee id="mvp" rang={1} taille={64} eclats={false} />, nom: "MVP", regle: "Les trois joueurs élus le plus souvent meilleur joueur du match." },
     { piece: <Trophee id="defenseur" rang={1} taille={64} eclats={false} />, nom: "Défensive", regle: "Les trois joueurs élus le plus souvent meilleur défenseur de leur équipe." },
+    { piece: <Trophee id="impact" rang={1} taille={64} eclats={false} />, nom: "Joueur Impact", regle: "Les trois joueurs élus le plus souvent Impact de leur équipe." },
     { piece: <TropheeObjet objet="coupe-but" taille={64} eclats={false} />, nom: "But d'exception", regle: "Le plus beau but de la saison.", bientot: true },
     { piece: <MedailleTop rang={1} taille={44} />, nom: `Médaille Top ${TOP_MEDAILLE}`, regle: `Les ${TOP_MEDAILLE} premiers du Pépite d'Or, leur rang gravé dessus.` },
     { piece: <TropheeObjet objet="coupe-engage" taille={64} eclats={false} />, nom: "Joueur engagé", regle: "Pour tous les joueurs qui ont disputé plus d'un match dans la saison." },
@@ -641,6 +643,7 @@ function FeuilleTrophees() {
           </li>
         ))}
       </ul>
+      <p className="px-1 text-[13px] leading-snug text-foreground/70">À égalité, le plus de matchs joués, puis le plus de buts et passes réunis. Au Pépite d'Or, le moins de matchs.</p>
     </div>
   );
 }
@@ -691,7 +694,7 @@ export function VitrineTrophees({ nom, enJeu = true }: { nom: string; enJeu?: bo
       {enJeu && courants.length > 0 && (
         <div className="gala-en-jeu flex flex-col gap-2 px-1.5 pt-3 pb-3">
           <span className="mono-label px-2 text-[10px] text-white/55">En jeu · ton rang du moment</span>
-          <Etagere colonnes={4}>
+          <Etagere colonnes={courants.length > 4 ? 3 : 4}>
             {courants.map((e) => (
               <SurEtagere
                 key={e.def.id}

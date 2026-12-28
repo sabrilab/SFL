@@ -25,11 +25,13 @@ export type Objet =
   | "terrain"
   | "flamme"
   | "sablier"
+  | "joueur"
   | "coupe-pepite"
   | "coupe-buteur"
   | "coupe-passeur"
   | "coupe-defenseur"
   | "coupe-mvp"
+  | "coupe-impact"
   | "coupe-engage"
   | "coupe-but";
 
@@ -223,11 +225,13 @@ export const POSE: Record<Objet, [number, number, number]> = {
   terrain: [0.8, -0.5, 0],
   flamme: [0.16, -0.55, 0],
   sablier: [0.22, 0.4, 0.12],
+  joueur: [0.08, -0.38, 0],
   "coupe-pepite": [0.08, -0.38, 0],
   "coupe-buteur": [0.08, -0.38, 0],
   "coupe-passeur": [0.08, -0.38, 0],
   "coupe-defenseur": [0.08, -0.38, 0],
   "coupe-mvp": [0.08, -0.38, 0],
+  "coupe-impact": [0.08, -0.38, 0],
   "coupe-engage": [0.08, -0.38, 0],
   "coupe-but": [0.08, -0.38, 0],
 };
@@ -1113,6 +1117,99 @@ function coupeDefenseur(): Piece[] {
   ];
 }
 
+/**
+ * Le Joueur Impact : un joueur debout en art abstrait, le pied sur le ballon,
+ * en trois lames courbes (Bola, 28/12/2026 : « un joueur debout », « qui fasse
+ * plus art abstrait »). Les mêmes courbes que la sculpture annoncée dans les
+ * Actus (public/sfl/trophees/impact). Un point : x, y, z, demi-largeur,
+ * demi-épaisseur, vrille en degrés ; les pieds à y = 0, le ballon compris.
+ */
+const BALLE = { x: -0.411, z: 0.445, r: 0.207 };
+const GESTES: number[][][] = [
+  // La jambe d'appui, le torse en V, la nuque et la tête : un seul geste.
+  [
+    [0.44, 0, 0.16, 0.12, 0.045, 0], [0.45, 0.1, 0.03, 0.05, 0.05, 0], [0.45, 0.5, -0.03, 0.075, 0.075, 0], [0.4, 1, -0.02, 0.105, 0.1, 4],
+    [0.27, 1.5, -0.02, 0.19, 0.14, 10], [0.09, 2, -0.02, 0.245, 0.14, 14], [-0.03, 2.5, -0.02, 0.34, 0.16, 8], [-0.05, 2.86, -0.01, 0.4, 0.14, 2],
+    [0, 3.08, 0, 0.15, 0.09, 0], [0.03, 3.21, 0.02, 0.062, 0.062, 0], [0.045, 3.31, 0.04, 0.105, 0.115, -4], [0.065, 3.46, 0.055, 0.165, 0.175, -7],
+    [0.085, 3.62, 0.05, 0.172, 0.182, -8], [0.1, 3.755, 0.03, 0.115, 0.125, -8], [0.106, 3.815, 0.02, 0.045, 0.05, -8], [0.108, 3.83, 0.018, 0.004, 0.004, -8],
+  ],
+  // Le pied sur le ballon, la cuisse, la diagonale du torse, l'épaule, et le bras qui revient à la hanche.
+  [
+    [BALLE.x - 0.04, 2 * BALLE.r - 0.02, BALLE.z + 0.24, 0.09, 0.03, 0], [BALLE.x, 2 * BALLE.r + 0.1, BALLE.z + 0.02, 0.055, 0.05, 0], [-0.44, 1.02, 0.22, 0.085, 0.08, 0],
+    [-0.36, 1.5, 0.44, 0.125, 0.11, 0], [-0.1, 1.9, 0.24, 0.2, 0.13, -12], [0.2, 2.36, 0.13, 0.21, 0.11, -20], [0.46, 2.82, 0.04, 0.17, 0.11, -10],
+    [0.7, 2.62, -0.05, 0.115, 0.085, 0], [0.8, 2.24, -0.04, 0.085, 0.065, 0], [0.6, 1.92, 0.04, 0.07, 0.05, 0], [0.3, 1.8, 0.08, 0.05, 0.03, 0], [0.1, 1.8, 0.1, 0.02, 0.02, 0],
+  ],
+  // L'autre bras : la même boucle.
+  [
+    [0.16, 2.7, -0.06, 0.03, 0.02, 0], [-0.14, 2.9, -0.035, 0.15, 0.1, 0], [-0.52, 2.84, -0.02, 0.15, 0.1, 0], [-0.76, 2.46, -0.06, 0.1, 0.075, 0],
+    [-0.74, 2.12, -0.04, 0.08, 0.06, 0], [-0.46, 1.92, 0.03, 0.06, 0.05, 0], [-0.14, 1.92, 0.02, 0.02, 0.02, 0],
+  ],
+];
+
+/** Une lame qui suit une courbe : large, bombée des deux côtés, l'arête vive sur ses deux bords. */
+function geste(pts: number[][]): THREE.BufferGeometry {
+  const PAS = 9; // coupes entre deux points
+  const L = 12; // points d'un bord à l'autre, par face
+  const n = pts.length;
+  const bout = (a: number[], b: number[]) => a.map((v, k) => 2 * v - b[k]);
+  const p = [bout(pts[0], pts[1]), ...pts, bout(pts[n - 1], pts[n - 2])];
+  const coupes: number[][] = [];
+  for (let i = 1; i < n; i++) {
+    for (let j = 0; j < PAS; j++) {
+      const t = j / PAS;
+      coupes.push(pts[0].map((_, k) => {
+        const [a, b, c, d] = [p[i - 1][k], p[i][k], p[i + 1][k], p[i + 2][k]];
+        return 0.5 * (2 * b + (c - a) * t + (2 * a - 5 * b + 4 * c - d) * t * t + (3 * b - a - 3 * c + d) * t ** 3);
+      }));
+    }
+  }
+  coupes.push(pts[n - 1]);
+  const centres = coupes.map((c) => new THREE.Vector3(c[0], c[1], c[2]));
+  const normale = new THREE.Vector3(0, 0, 1);
+  // Deux faces, chacune avec ses sommets : l'arête entre elles reste vive.
+  const sommets: number[][] = [[], []];
+  coupes.forEach((c, i) => {
+    const dir = centres[Math.min(i + 1, centres.length - 1)].clone().sub(centres[Math.max(i - 1, 0)]).normalize();
+    normale.addScaledVector(dir, -normale.dot(dir)).normalize();
+    const u = normale.clone().applyAxisAngle(dir, (c[5] * Math.PI) / 180);
+    const v = dir.clone().cross(u);
+    [1, -1].forEach((cote, f) => {
+      for (let k = 0; k <= L; k++) {
+        const q = -Math.cos((k / L) * Math.PI);
+        const s = centres[i].clone().addScaledVector(v, Math.max(c[3], 0.002) * q).addScaledVector(u, cote * Math.max(c[4], 0.002) * (1 - q * q));
+        sommets[f].push(s.x, s.y, s.z);
+      }
+    });
+  });
+  const faces = sommets.map((pos, f) => {
+    const index: number[] = [];
+    for (let i = 0; i < coupes.length - 1; i++) {
+      for (let k = 0; k < L; k++) {
+        const a = i * (L + 1) + k;
+        const [b, c, d] = [a + 1, a + L + 1, a + L + 2];
+        if (f === 0) index.push(a, b, d, a, d, c);
+        else index.push(a, d, b, a, c, d);
+      }
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+    g.setIndex(index);
+    g.computeVertexNormals();
+    return g;
+  });
+  return mergeGeometries(faces);
+}
+
+function joueur(): Piece[] {
+  const balle = monter(FABRIQUES.ballon(), BALLE.r, 0);
+  for (const b of balle) b.geo.translate(BALLE.x, 0, BALLE.z);
+  return [{ geo: mergeGeometries(GESTES.map(geste)), role: "corps" }, ...balle];
+}
+
+function coupeImpact(): Piece[] {
+  return [...socle("coupe-impact"), ...monter(joueur(), 0.385, HAUT)];
+}
+
 function coupeEngage(): Piece[] {
   const stele = lame(contour([-0.26, HAUT], [[0.2, HAUT], [0.2, 0.92], [-0.26, 0.74]]), EP * 1.4, GO);
   const filet = lame(contour([0.14, HAUT], [[0.26, HAUT], [0.32, 1.0], [0.2, 0.86]]), EP, GO);
@@ -1163,11 +1260,13 @@ const FABRIQUES: Record<Objet, () => Piece[]> = {
   terrain,
   flamme,
   sablier,
+  joueur,
   "coupe-pepite": coupePepite,
   "coupe-buteur": coupeButeur,
   "coupe-passeur": coupePasseur,
   "coupe-defenseur": coupeDefenseur,
   "coupe-mvp": coupeMvp,
+  "coupe-impact": coupeImpact,
   "coupe-engage": coupeEngage,
   "coupe-but": coupeBut,
 };
