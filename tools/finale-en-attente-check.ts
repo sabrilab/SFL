@@ -1,4 +1,4 @@
-// Vérifie FINALE_PEPITE.enAttente (saisie/engine.ts) : la J12 ne compte que la présence,
+// Vérifie la finale en attente (finaleEnAttente, saisie/engine.ts) : la J12 ne compte que la présence,
 // la victoire, les buts et les passes D, ses titres ne tombent à aucune heure et rien ne
 // s'annonce ; au feu vert, tout ce qui est enregistré compte.
 // npx tsx tools/finale-en-attente-check.ts
@@ -43,7 +43,7 @@ const votes = [vote("P1", "G2", "impact"), vote("G1", "P1", "def")];
 const lire = (s: Saison, t: Date) => figer(appliquerVotes(s, computeJournees(s), votes, t), t);
 
 // En attente : présence 1, victoire 4, buts et passes D ; les autres journées ne bougent pas.
-FINALE_PEPITE.enAttente = true;
+FINALE_PEPITE.devoilee = null;
 assert.deepEqual(J12(saison), { G1: 15, G2: 9, P1: 3, P2: 2, X: 0 });
 assert.equal(total(saison, "G1"), 1 + 3 + 4 + 2 + 2 + 15);
 assert.equal(total(saison, "P1"), 1 + 1 + 1 + 3);
@@ -80,7 +80,7 @@ assert.equal(detail(2), "présence 1 · victoire 4 · buts 6 · passes 4 · en a
 assert.equal(detail(4), "présence 1 · défaite 0 · buts 1 · passes 1 · en attente : arrêts, bonus 3");
 
 // Le feu vert : les coefficients, les titres et les bonus, tels qu'enregistrés.
-FINALE_PEPITE.enAttente = false;
+FINALE_PEPITE.devoilee = "2026-12-27T00:00:00.000Z";
 assert.equal(titresTombes(saison, 12, a(12, 0, 28)), true);
 const finale = lire(saison, a(12, 0, 28));
 assert.deepEqual(J12(finale), { G1: 1 + 4 + 30 + 2 + 1 + 1, G2: 1 + 4 + 12 + 3 + 1 + 2 + 2, P1: 1 + 2 + 1 + 1 + 3, P2: 1 + 1 + 1 - 1, X: 1 + 4 });

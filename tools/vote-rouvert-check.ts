@@ -20,7 +20,7 @@ import type { JourneeMeta, MatchEntry, Saison } from "../src/lib/sfl/saisie/type
 import { FINALE_PEPITE } from "../src/lib/sfl/saisie/engine";
 
 // Le barème entier, comme une fois les résultats finaux dévoilés ; en attente : tools/finale-en-attente-check.ts.
-FINALE_PEPITE.enAttente = false;
+FINALE_PEPITE.devoilee = "2026-12-27T00:00:00.000Z";
 
 const h = (heure: number, m = 0) => new Date(Date.UTC(2026, 11, 27, heure - 1, m));
 const ligne = (player: string, team: string, result: "Victoire" | "Défaite"): MatchEntry =>

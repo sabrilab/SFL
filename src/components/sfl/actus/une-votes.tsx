@@ -6,11 +6,11 @@
 // « tu peux très bien citer des exemples »). Seulement à qui en a, cinq jours à partir du
 // dévoilement de la J12 (votesALaUne, annonces-ligue.ts) ; la notification dit la même chose.
 
-import { useMemo, useState } from "react";
+import { useMemo } from "react";
 import { useSeason } from "@/components/sfl/season-provider";
+import { useMaintenant } from "@/hooks/use-missions";
 import { useVotes } from "@/hooks/use-votes";
 import { exempleDeVotes, votesALaUne } from "@/lib/sfl/annonces-ligue";
-import { maintenant as heureDeLaLigue } from "@/lib/sfl/horloge";
 import { pointsDesVotes, voixDeLaSaison } from "@/lib/sfl/votes";
 
 const pluriel = (n: number, un: string, des: string) => `${n} ${n > 1 ? des : un}`;
@@ -18,7 +18,7 @@ const pluriel = (n: number, un: string, des: string) => `${n} ${n > 1 ? des : un
 export function UneVotes({ moi, voirClassement }: { moi: string | null; voirClassement: () => void }) {
   const { saison, journees } = useSeason();
   const votes = useVotes();
-  const [maintenant] = useState(() => heureDeLaLigue());
+  const maintenant = useMaintenant();
   const voix = useMemo(() => (votesALaUne(saison, maintenant) ? voixDeLaSaison(saison, journees, votes, maintenant) : null), [saison, journees, votes, maintenant]);
   const n = (moi && voix?.get(moi)?.sansCarte) || 0;
   if (!voix || !n) return null;

@@ -89,7 +89,7 @@
 
 import { formatDeDate } from "@/lib/format-date";
 import { estLeJour, estLeJourOuSaNuit, heureDuJour, minuitDuSoir, NUIT_MS } from "./convocation-temps";
-import { finaleEnAttente, journeeJouee, journeeTerminee } from "./saisie/engine";
+import { FINALE_PEPITE, finaleEnAttente, journeeJouee, journeeTerminee } from "./saisie/engine";
 import { estBrouillon } from "./saisie/brouillon";
 import { A_RATTRAPER, estEnSuspens } from "./saisie/suspens";
 import { numeroSaison, type JourneeMeta, type MatchEntry, type Saison } from "./saisie/types";
@@ -275,7 +275,7 @@ export function revelationAttendue(s: SaisonLignes, t: Date): number | null {
     .filter((m) => !estEnSuspens(m))
     .map((m) => m.j)
     .sort((a, b) => a - b)
-    .find((x) => journeeJouee(s, x) && (!journeeComptee(s, x, t) || finaleEnAttente(numeroSaison(s), x)));
+    .find((x) => journeeJouee(s, x) && (!journeeComptee(s, x, t) || finaleEnAttente(numeroSaison(s), x, t.getTime())));
   return j ?? null;
 }
 
@@ -292,14 +292,14 @@ export function voteOuvertA(s: SaisonHeures, j: number, t: Date): boolean {
  * Ancien régime : passé le jour du match, comme avant. Nouveau : à la
  * révélation — entre 18 h et 19 h, personne ne voit les élus. Une journée
  * déjà comptée dont le vote a été rouvert (JourneeMeta.revelee) les attend
- * aussi : la nouvelle révélation. La finale, elle, attend le feu vert de Bola
- * (finaleEnAttente), quelle que soit l'heure.
+ * aussi : la nouvelle révélation. La finale, elle, attend l'heure que Bola a
+ * donnée (finaleEnAttente).
  */
 export function titresTombes(s: SaisonLignes, j: number, t: Date): boolean {
   const meta = metaDe(s, j);
   if (!meta) return true;
   if (!nouveauRegime(numeroSaison(s), j)) return !estLeJour(meta.date, t);
-  if (finaleEnAttente(numeroSaison(s), j)) return false;
+  if (finaleEnAttente(numeroSaison(s), j, t.getTime())) return false;
   if (!journeeComptee(s, j, t)) return false;
   const rev = revelation(meta, numeroSaison(s), t);
   return !rev || t.getTime() >= rev.getTime();
@@ -339,10 +339,11 @@ export function etatRevelation(s: SaisonLignes, j: number, t: Date): EtatRevelat
 
 /**
  * La prochaine heure après t où ce que la ligue voit peut changer : une fin
- * de vote, une révélation, un minuit, la fin de la nuit (une journée qui
- * devient « bloquée »), ou 17 h (le libellé de la fin du vote, tant que F
- * est inconnu). null s'il n'y en a plus. Le minuteur du SeasonProvider s'y
- * règle. Les brouillons et les journées en suspens n'en ont aucune.
+ * de vote, une révélation, le dévoilement de la finale (FINALE_DEVOILEE), un
+ * minuit, la fin de la nuit (une journée qui devient « bloquée »), ou 17 h (le
+ * libellé de la fin du vote, tant que F est inconnu). null s'il n'y en a plus.
+ * Le minuteur du SeasonProvider s'y règle. Les brouillons et les journées en
+ * suspens n'en ont aucune.
  */
 export function prochaineTransition(s: SaisonHeures, t: Date): Date | null {
   const numero = numeroSaison(s);
@@ -360,6 +361,7 @@ export function prochaineTransition(s: SaisonHeures, t: Date): Date | null {
       garder(heureDuJour(meta.date, t, 17));
       garder(minuit && new Date(minuit.getTime() + NUIT_MS));
     }
+    if (numero === FINALE_PEPITE.saison && meta.j === FINALE_PEPITE.j) garder(instant(FINALE_PEPITE.devoilee ?? undefined));
   }
   return prochaine == null ? null : new Date(prochaine);
 }
@@ -382,8 +384,8 @@ function posee(e: MatchEntry): MatchEntry {
 }
 
 /** La saison sans les Impact et Défensive d'une finale en attente ; la même référence s'il n'y en a pas. */
-function sansTitresEnAttente(s: Saison): Saison {
-  const cache = (e: MatchEntry) => (e.impact || e.def) && finaleEnAttente(numeroSaison(s), e.j);
+function sansTitresEnAttente(s: Saison, t: Date): Saison {
+  const cache = (e: MatchEntry) => (e.impact || e.def) && finaleEnAttente(numeroSaison(s), e.j, t.getTime());
   if (!s.entries.some(cache)) return s;
   return { ...s, entries: s.entries.map((e) => (cache(e) ? { ...e, impact: false, def: false } : e)) };
 }
@@ -402,7 +404,7 @@ function sansTitresEnAttente(s: Saison): Saison {
  * Défensive cochés à la main dans l'admin.
  */
 export function figer(saison: Saison, t: Date, o: { votesPrets?: boolean } = {}): Saison {
-  const s = sansTitresEnAttente(saison);
+  const s = sansTitresEnAttente(saison, t);
   const figees = [...new Set(s.entries.map((e) => e.j))].filter((j) => journeeJouee(s, j) && !journeeComptee(s, j, t, o)).sort((a, b) => a - b);
   if (!figees.length) return s;
   const set = new Set(figees);
@@ -732,7 +734,7 @@ export function libelleRevelation(s: SaisonHeures, j: number, t: Date): string {
   const meta = metaDe(s, j);
   if (meta && estEnSuspens(meta)) return A_RATTRAPER;
   const numero = numeroSaison(s);
-  if (finaleEnAttente(numero, j)) return EN_ATTENTE;
+  if (finaleEnAttente(numero, j, t.getTime())) return EN_ATTENTE;
   if (!meta || !nouveauRegime(numero, j)) return "minuit";
   const rev = revelation(meta, numero, t);
   if (rev) return heureLisible(rev);

@@ -7,8 +7,11 @@
 //     « resultats ») ; dès la J5, à la révélation (revelation.ts), avec sa
 //     division (« Tu montes en D2. »). Avant, la route répond fini: false et
 //     `apres` : l'heure de la révélation, où le téléphone rappelle.
-//   · les points des votes de la saison, une fois la J12 dévoilée, à ceux qui
-//     en ont (Bola, 27/12 ; motif « resultats »).
+//   · les résultats finaux de la saison 1, à toute la ligue, à l'heure où ils
+//     se dévoilent (Bola, 28/12 ; motif « resultats ») ; /api/ligue/devoilement
+//     fait le même envoi, et le suivant, pour le cron ;
+//   · les points des votes de la saison, une demi-heure après, à ceux qui en
+//     ont (Bola, 27/12 ; motif « resultats »).
 //
 // Qui l'appelle : n'importe quel joueur de la ligue, sans le savoir — l'app
 // la sonne à l'ouverture (lib/sfl/ligue-annonce.ts), comme les divisions et
@@ -30,67 +33,28 @@
 // écriture ou appel payant.
 
 import { NextRequest, NextResponse } from "next/server";
-import type { SupabaseClient } from "@supabase/supabase-js";
-import { prevenir, type Envoi } from "@/lib/server/push-envoi";
-import { cleVapid, type CleVapid } from "@/lib/server/web-push";
+import { abonnesDeLaLigue, annoncer, annoncerDevoilement, annoncerVotes } from "@/lib/server/annonce-ligue";
+import { cleVapid } from "@/lib/server/web-push";
 import { appelant, estMembre, serveur } from "@/lib/sfl/serveur-ligue.server";
 import { lireSaisonServeur } from "@/lib/sfl/saison-serveur.server";
-import { neJouePas } from "@/lib/sfl/hidden";
 import {
   convocationAAnnoncer,
+  devoilementAAnnoncer,
+  heureDuDevoilement,
   repriseAAnnoncer,
   resultatsAAnnoncer,
   texteReprise,
   texteResultats,
-  texteVotes,
   votesAAnnoncer,
   type ConvocationOuverte,
 } from "@/lib/sfl/annonces-ligue";
-import type { MotifNotif } from "@/lib/sfl/motifs-notif";
-import type { Notif } from "@/lib/sfl/push";
 import { suspenduPour } from "@/lib/sfl/cartons";
 import { revelation, revelationAttendue } from "@/lib/sfl/revelation";
-import { computeJournees } from "@/lib/sfl/saisie/engine";
 import { numeroSaison } from "@/lib/sfl/saisie/types";
-import { voixDeLaSaison } from "@/lib/sfl/votes";
 
 export const maxDuration = 30;
 
 const couper = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
-
-/**
- * Réserve chaque joueur pour cette annonce, prévient ceux qu'on vient
- * d'inscrire, puis libère ceux qu'on n'a pas pu joindre. Renvoie combien
- * l'ont reçue, et si tout le monde est prévenu.
- */
-async function annoncer(
-  sb: SupabaseClient,
-  cle: CleVapid,
-  annonce: string,
-  idDe: Map<string, string>,
-  motif: MotifNotif,
-  ref: string,
-  notifDe: (joueur: string) => Notif
-): Promise<{ envoyes: number; fini: boolean }> {
-  const { data: reserves, error: refus } = await sb
-    .from("annonces_envois")
-    .upsert(
-      [...idDe.keys()].map((joueur) => ({ annonce, joueur })),
-      { onConflict: "annonce,joueur", ignoreDuplicates: true }
-    )
-    .select("joueur");
-  // Table absente (avant la migration) : rien plutôt que deux fois.
-  if (refus) return { envoyes: 0, fini: true };
-  const envois = new Map<string, Envoi>();
-  for (const { joueur } of (reserves ?? []) as { joueur: string }[]) {
-    const uid = idDe.get(joueur);
-    if (uid) envois.set(uid, { notif: notifDe(joueur), motif, ref });
-  }
-  const { recus } = await prevenir(sb, cle, envois);
-  const rates = [...idDe].filter(([, uid]) => envois.has(uid) && !recus.has(uid)).map(([joueur]) => joueur);
-  if (rates.length > 0) await sb.from("annonces_envois").delete().eq("annonce", annonce).in("joueur", rates);
-  return { envoyes: recus.size, fini: rates.length === 0 };
-}
 
 export async function POST(req: NextRequest) {
   const sb = serveur();
@@ -103,9 +67,11 @@ export async function POST(req: NextRequest) {
   // La saison publiée (sans les journées en brouillon : aucun « J4 · Tu es
   // le MVP » ne part d'une feuille cachée), les arbitres et les membres qui
   // ne jouent pas masqués, comme sur les téléphones.
+  // Un seul instant pour tout l'appel : la saison lue et ce qui s'annonce disent la même heure.
+  const maintenant = new Date();
   let lue: Awaited<ReturnType<typeof lireSaisonServeur>>;
   try {
-    lue = await lireSaisonServeur(sb);
+    lue = await lireSaisonServeur(sb, maintenant);
   } catch {
     return NextResponse.json({ envoyes: 0, fini: false });
   }
@@ -118,41 +84,27 @@ export async function POST(req: NextRequest) {
     .eq("statut", "ouverte")
     .order("id", { ascending: false })
     .limit(1);
-  const maintenant = new Date();
   const convocation = convocationAAnnoncer(saison, (convocations?.[0] as ConvocationOuverte | undefined) ?? null, maintenant);
   const publieLe = ligne?.updated_at ? new Date(ligne.updated_at).getTime() : maintenant.getTime();
   const resultats = resultatsAAnnoncer(saison, publieLe, maintenant);
   const reprise = repriseAAnnoncer(saison, maintenant);
+  const devoilement = devoilementAAnnoncer(saison, maintenant);
   const votes = votesAAnnoncer(saison, maintenant);
   // Une révélation attendue aujourd'hui (revelation.ts) : rien n'est fini, rappeler à l'heure dite.
   const attendue = lue ? revelationAttendue(lue.direct, maintenant) : null;
   const metaAttendue = attendue != null ? lue!.direct.journees.find((m) => m.j === attendue) : undefined;
   const rev = metaAttendue ? revelation(metaAttendue, numeroSaison(lue!.direct), maintenant) : null;
-  const enAttente = rev && rev.getTime() > maintenant.getTime() ? { fini: false, apres: rev.toISOString() } : attendue != null ? { fini: false } : null;
-  if (!convocation && !resultats && !reprise && !votes) return NextResponse.json({ envoyes: 0, ...(enAttente ?? { fini: true }) });
+  // Les résultats finaux : à leur heure, puis à celle du message des votes.
+  const apres = heureDuDevoilement(saison, maintenant);
+  const enAttente = rev && rev.getTime() > maintenant.getTime() ? { fini: false, apres: rev.toISOString() } : attendue != null || apres ? { fini: false, ...(apres && { apres }) } : null;
+  if (!convocation && !resultats && !reprise && !devoilement && !votes) return NextResponse.json({ envoyes: 0, ...(enAttente ?? { fini: true }) });
 
   const cle = cleVapid();
   if (!cle) return NextResponse.json({ envoyes: 0, fini: true });
 
-  // Les joueurs de la ligue qui ont un téléphone abonné : ceux de la saison
-  // (et les admins), pas les joueurs Bola venus par un parrain.
-  const { data: profils } = await sb.from("profiles").select("id, name, is_admin").eq("valide", true);
-  const roster = new Set((saison.roster ?? []).map((r) => r.name));
-  // Jamais un membre qui ne joue pas (profiles.joue = false) : un admin qui
-  // organise ne reçoit ni convocation ni résultats de joueur (30/10).
-  const joueurs = ((profils ?? []) as { id: string; name: string; is_admin: boolean | null }[]).filter(
-    (p) => (p.is_admin || roster.has(p.name)) && !neJouePas(p.name)
-  );
-  const { data: abonnements } = await sb
-    .from("push_abonnements")
-    .select("user_id")
-    .in(
-      "user_id",
-      joueurs.map((p) => p.id)
-    );
-  const abonnes = new Set(((abonnements ?? []) as { user_id: string }[]).map((ab) => ab.user_id));
-  const idDe = new Map(joueurs.filter((p) => abonnes.has(p.id)).map((p) => [p.name, p.id]));
-  if (!idDe.size) return NextResponse.json({ envoyes: 0, fini: true });
+  // Les joueurs de la ligue qui ont un téléphone abonné.
+  const { joueurs: idDe, tous } = await abonnesDeLaLigue(sb, saison);
+  if (!tous.size) return NextResponse.json({ envoyes: 0, fini: true });
 
   let envoyes = 0;
   let fini = true;
@@ -185,18 +137,12 @@ export async function POST(req: NextRequest) {
     envoyes += r.envoyes;
     fini &&= r.fini;
   }
-  if (votes) {
-    // Seulement ceux qui en ont : les votes de la saison qui ne leur ont pas donné la carte.
-    const voix = voixDeLaSaison(saison, computeJournees(saison), lue!.votes, maintenant);
-    const concernes = new Map([...idDe].filter(([nom]) => texteVotes(voix, nom)));
-    if (concernes.size) {
-      const r = await annoncer(sb, cle, votes.cle, concernes, "resultats", votes.cle, (joueur) => {
-        const { titre, texte } = texteVotes(voix, joueur)!;
-        return { titre: couper(titre, 60), texte: couper(texte, 180), url: "/ligue", tag: votes.cle };
-      });
-      envoyes += r.envoyes;
-      fini &&= r.fini;
-    }
+  for (const r of [
+    await annoncerDevoilement(sb, cle, saison, tous, maintenant),
+    await annoncerVotes(sb, cle, saison, lue!.votes, idDe, maintenant),
+  ]) {
+    envoyes += r?.envoyes ?? 0;
+    fini &&= r?.fini ?? true;
   }
   return NextResponse.json({ envoyes, ...(enAttente && fini ? enAttente : { fini }) });
 }

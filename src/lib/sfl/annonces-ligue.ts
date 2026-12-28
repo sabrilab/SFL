@@ -29,6 +29,10 @@
 //     reprise, pendant deux jours. Un joueur de la journée reçoit ses points,
 //     ses buts et ses passes ; les autres, que les stats sont là. Toucher
 //     déplie la journée dans les Actus (/ligue#j5).
+//   · Les résultats finaux de la saison 1 (Bola, 28/12 : « il faut que tu
+//     préviennes toute la ligue ») : à l'heure où ils se dévoilent
+//     (FINALE_DEVOILEE), à toute la ligue, sans dire qui gagne. Ils remplacent
+//     les résultats de la J12, partis le 27/12 à 19 h. Toucher ouvre les Actus.
 //   · Les points des votes (Bola, 27/12 : « tu leur expliques que c'est le
 //     nombre de votes non comptabilisés qu'ils ont reçus toute la saison,
 //     divisé par 2, arrondi au point supérieur ») : une demi-heure après le
@@ -43,7 +47,7 @@ import { CONVOCATION_VALABLE_MS, instantParis, jourMoisDuLibelle, labelDateFr, p
 import { aParis } from "./divisions";
 import { findPlayerMatch } from "./engine";
 import { isHidden } from "./hidden";
-import { computeJournees, FINALE_PEPITE, finaleEnAttente, pointsPepite } from "./saisie/engine";
+import { computeJournees, FINALE_PEPITE, pointsPepite } from "./saisie/engine";
 import { appliquerMvpAuto } from "./saisie/mvp";
 import { journeeJouee, terrainDeJournee, terrainDuMatch } from "./saisie/mutations";
 import { journeeRattrapee } from "./saisie/suspens";
@@ -152,14 +156,15 @@ export interface AnnonceResultats {
  * toutes ses lignes « Présent » d'une équipe avec leur résultat, la saison
  * immobile depuis CALME (`publieLe`, saison.updated_at), 90 minutes au moins
  * après son coup d'envoi, jusqu'au surlendemain, de 9 h à 22 h 30 (Paris).
- * Jamais une finale qui attend son feu vert (finaleEnAttente).
+ * Jamais la J12 de la saison 1 : ses résultats finaux ont leur annonce
+ * (devoilementAAnnoncer).
  */
 export function resultatsAAnnoncer(saison: Saison, publieLe: number, maintenant: Date): AnnonceResultats | null {
   if (maintenant.getTime() - publieLe < CALME) return null;
   const ici = aParis(maintenant);
   if (ici.minutes < 9 * 60 || ici.minutes >= 22 * 60 + 30) return null;
   const meta = [...saison.journees].sort((a, b) => b.j - a.j).find((m) => journeeJouee(saison, m.j));
-  if (!meta || finaleEnAttente(numeroSaison(saison), meta.j)) return null;
+  if (!meta || (numeroSaison(saison) === FINALE_PEPITE.saison && meta.j === FINALE_PEPITE.j)) return null;
   const lignes = saison.entries.filter((e) => e.j === meta.j && e.statut === "Présent" && e.team && !e.extraTime);
   if (lignes.length === 0 || lignes.some((e) => !e.result)) return null;
 
@@ -221,6 +226,28 @@ export function votesAAnnoncer(saison: Saison, maintenant: Date): { cle: string 
   if (ici.heure < 9 || ici.heure >= 22 || !votesALaUne(saison, maintenant)) return null;
   if (maintenant.getTime() - Date.parse(FINALE_PEPITE.devoilee!) < CALME) return null;
   return { cle: `votes-s${numeroSaison(saison)}` };
+}
+
+/** Ce que toute la ligue reçoit au dévoilement : jamais un nom, l'app les révèle. */
+export const TEXTE_DEVOILEMENT = {
+  titre: "Résultats finaux de la saison 1",
+  texte: "Le classement final et les podiums sont dans les Actus.",
+};
+
+/** La notification des résultats finaux, ou null : du dévoilement au lendemain, de 9 h à 22 h (Paris). */
+export function devoilementAAnnoncer(saison: Saison, maintenant: Date): { cle: string } | null {
+  const ici = instantParis(maintenant);
+  const depuis = maintenant.getTime() - Date.parse(FINALE_PEPITE.devoilee ?? "");
+  if (numeroSaison(saison) !== FINALE_PEPITE.saison || !(depuis >= 0 && depuis < 24 * 3600_000) || ici.heure < 9 || ici.heure >= 22) return null;
+  return { cle: `devoilement-s${FINALE_PEPITE.saison}` };
+}
+
+/** Sa prochaine heure à venir, puis celle du message des votes ; null ensuite. Les téléphones ouverts d'ici là resonnent à ce moment-là. */
+export function heureDuDevoilement(saison: Saison, maintenant: Date): string | null {
+  const heure = Date.parse(FINALE_PEPITE.devoilee ?? "");
+  if (Number.isNaN(heure) || numeroSaison(saison) !== FINALE_PEPITE.saison) return null;
+  const suivante = [heure, heure + CALME].find((h) => h > maintenant.getTime());
+  return suivante ? new Date(suivante).toISOString() : null;
 }
 
 /** Le message des points des votes a-t-il encore à partir ? Un jour après le dévoilement, une plage de 9 h à 22 h est passée : la saison peut se clôturer. */

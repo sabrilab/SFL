@@ -66,7 +66,7 @@ import type { MatchEntry, Saison } from "@/lib/sfl/saisie/types";
 import { suspendusPour } from "@/lib/sfl/cartons";
 import { titresDecides, type CategorieVote, type VoteFigure } from "@/lib/sfl/votes";
 import { basculerMvp, mvpCalcules } from "@/lib/sfl/saisie/mvp";
-import { maintenant as heureDeLaLigue } from "@/lib/sfl/horloge";
+import { useMaintenant } from "@/hooks/use-missions";
 import { useVotes } from "@/hooks/use-votes";
 
 /* ------------------------------- colonnes -------------------------------- */
@@ -300,9 +300,10 @@ export function GrilleSaisie({ saison, commit, supprimerLigne, votes: votesDonne
   // que le classement compte déjà. Recalculé à chaque saison ou vote reçu.
   const votesSuivis = useVotes();
   const votes = votesDonnes ?? votesSuivis;
+  const maintenant = useMaintenant();
   const decides = useMemo(
-    () => titresDecides(saison, computeJournees(saison), votes, heureDeLaLigue()).get(j),
-    [saison, votes, j]
+    () => titresDecides(saison, computeJournees(saison), votes, maintenant).get(j),
+    [saison, votes, j, maintenant]
   );
   /** La case que les votes ont décidée pour cette ligne, ou undefined. */
   const parVote = (e: MatchEntry, cat: CategorieVote): boolean | undefined => {

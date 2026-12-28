@@ -8,7 +8,7 @@
 //   · les trois matchs et leur score : on en touche un pour le voir ;
 //   · son terrain, chaque joueur avec ses buts, ses passes D et les points gagnés, sur
 //     le métal du match pour les vainqueurs (leurs buts et passes D y comptent ×3, ×2
-//     ou ×1,5, sauf tant que FINALE_PEPITE.enAttente) ;
+//     ou ×1,5, sauf tant que la finale attend, finaleEnAttente) ;
 //   · le Pépite d'Or d'après la J12 : les dix premiers et moi, puis tout d'une touche.
 // Les chiffres : lib/sfl/direct-finale.ts, en direct tant que la journée ne compte pas,
 // ceux de l'app ensuite.
