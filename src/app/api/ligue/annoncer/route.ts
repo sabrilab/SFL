@@ -7,6 +7,8 @@
 //     « resultats ») ; dès la J5, à la révélation (revelation.ts), avec sa
 //     division (« Tu montes en D2. »). Avant, la route répond fini: false et
 //     `apres` : l'heure de la révélation, où le téléphone rappelle.
+//   · les points des votes de la saison, une fois la J12 dévoilée, à ceux qui
+//     en ont (Bola, 27/12 ; motif « resultats »).
 //
 // Qui l'appelle : n'importe quel joueur de la ligue, sans le savoir — l'app
 // la sonne à l'ouverture (lib/sfl/ligue-annonce.ts), comme les divisions et
@@ -40,13 +42,17 @@ import {
   resultatsAAnnoncer,
   texteReprise,
   texteResultats,
+  texteVotes,
+  votesAAnnoncer,
   type ConvocationOuverte,
 } from "@/lib/sfl/annonces-ligue";
 import type { MotifNotif } from "@/lib/sfl/motifs-notif";
 import type { Notif } from "@/lib/sfl/push";
 import { suspenduPour } from "@/lib/sfl/cartons";
 import { revelation, revelationAttendue } from "@/lib/sfl/revelation";
+import { computeJournees } from "@/lib/sfl/saisie/engine";
 import { numeroSaison } from "@/lib/sfl/saisie/types";
+import { voixDeLaSaison } from "@/lib/sfl/votes";
 
 export const maxDuration = 30;
 
@@ -117,12 +123,13 @@ export async function POST(req: NextRequest) {
   const publieLe = ligne?.updated_at ? new Date(ligne.updated_at).getTime() : maintenant.getTime();
   const resultats = resultatsAAnnoncer(saison, publieLe, maintenant);
   const reprise = repriseAAnnoncer(saison, maintenant);
+  const votes = votesAAnnoncer(saison, maintenant);
   // Une révélation attendue aujourd'hui (revelation.ts) : rien n'est fini, rappeler à l'heure dite.
   const attendue = lue ? revelationAttendue(lue.direct, maintenant) : null;
   const metaAttendue = attendue != null ? lue!.direct.journees.find((m) => m.j === attendue) : undefined;
   const rev = metaAttendue ? revelation(metaAttendue, numeroSaison(lue!.direct), maintenant) : null;
   const enAttente = rev && rev.getTime() > maintenant.getTime() ? { fini: false, apres: rev.toISOString() } : attendue != null ? { fini: false } : null;
-  if (!convocation && !resultats && !reprise) return NextResponse.json({ envoyes: 0, ...(enAttente ?? { fini: true }) });
+  if (!convocation && !resultats && !reprise && !votes) return NextResponse.json({ envoyes: 0, ...(enAttente ?? { fini: true }) });
 
   const cle = cleVapid();
   if (!cle) return NextResponse.json({ envoyes: 0, fini: true });
@@ -177,6 +184,19 @@ export async function POST(req: NextRequest) {
     });
     envoyes += r.envoyes;
     fini &&= r.fini;
+  }
+  if (votes) {
+    // Seulement ceux qui en ont : les votes de la saison qui ne leur ont pas donné la carte.
+    const voix = voixDeLaSaison(saison, computeJournees(saison), lue!.votes, maintenant);
+    const concernes = new Map([...idDe].filter(([nom]) => texteVotes(voix, nom)));
+    if (concernes.size) {
+      const r = await annoncer(sb, cle, votes.cle, concernes, "resultats", votes.cle, (joueur) => {
+        const { titre, texte } = texteVotes(voix, joueur)!;
+        return { titre: couper(titre, 60), texte: couper(texte, 180), url: "/ligue", tag: votes.cle };
+      });
+      envoyes += r.envoyes;
+      fini &&= r.fini;
+    }
   }
   return NextResponse.json({ envoyes, ...(enAttente && fini ? enAttente : { fini }) });
 }

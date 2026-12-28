@@ -164,14 +164,24 @@ const emptyAgg = (): Agg => ({
  * x3, x2 et le x1,5 et les bonus ») : tant qu'il est là, la J12 ne rapporte que ces
  * quatre-là. « Tant que je t'ai pas dit de dévoiler les résultats finaux, tu le feras
  * pas » : ses Impact et Défensive attendent aussi, vote fermé ou non (revelation.ts),
- * et rien ne s'annonce. Rien n'est effacé des feuilles ; le passer à `false` dévoile tout.
+ * et rien ne s'annonce. Les points des votes de la saison aussi (votes.ts,
+ * appliquerVotes ; Bola, 27/12 : « tu ajoutes ces points-là au total des points
+ * pépites qu'on dévoilera plus tard »). Rien n'est effacé des feuilles.
+ *
+ * FINALE_DEVOILEE est le seul interrupteur : null tant que Bola n'a pas dit « tu peux
+ * publier » ; ce jour-là, y écrire l'heure (ISO), déjà passée à la mise en ligne. Tout
+ * compte alors, et pendant quelques jours le message des points des votes part
+ * (annonces-ligue.ts). Une heure à venir ou illisible laisse tout caché.
  */
-export const FINALE_PEPITE: { saison: number; j: number; coefs: readonly number[]; victoire: number; enAttente: boolean } = {
+export const FINALE_DEVOILEE: string | null = null;
+
+export const FINALE_PEPITE: { saison: number; j: number; coefs: readonly number[]; victoire: number; enAttente: boolean; devoilee: string | null } = {
   saison: 1,
   j: 12,
   coefs: [1.5, 2, 3],
   victoire: 4,
-  enAttente: true,
+  enAttente: !(Date.parse(FINALE_DEVOILEE ?? "") <= Date.now()),
+  devoilee: FINALE_DEVOILEE,
 };
 
 /** Les résultats finaux de la journée j attendent-ils encore le feu vert de Bola ? */
@@ -254,7 +264,7 @@ export function pointsPepite(saison: Pick<Saison, "entries" | "journees" | "nume
 }
 
 function ppBrut(e: MatchEntry): number {
-  if (e.extraTime) return (e.buts + e.passes > 0 ? BAREME.extraTime : 0) + (e.pepiteBonus ?? 0);
+  if (e.extraTime) return (e.buts + e.passes > 0 ? BAREME.extraTime : 0) + (e.pepiteBonus ?? 0) + (e.bonusVotes ?? 0);
   // Une ligne qui n'est pas une présence ne rapporte pas le point de présence :
   // un blessé, un suspendu ou un absent justifié est à zéro, comme dans la
   // colonne « PP du match » du classeur. L'absence injustifiée, elle, coûte.

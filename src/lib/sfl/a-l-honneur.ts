@@ -95,7 +95,8 @@ export function honneurDe(saison: Saison, j: number, moi?: string): Honneur {
   const deja = parJ.get(cle);
   if (deja) return deja;
 
-  const lignes = saison.entries.filter((e) => e.j === j && !isHidden(e.player));
+  // Les points des votes de la saison ne sont pas ceux du jour (votes.ts, avecPointsDesVotes).
+  const lignes = saison.entries.filter((e) => e.j === j && !e.bonusVotes && !isHidden(e.player));
   const pointsDe = pointsPepite(saison);
   const presents = [...new Set(lignes.filter((e) => e.statut === "Présent" && !e.extraTime).map((e) => e.player))];
 

@@ -211,7 +211,7 @@ export interface Dimanche {
   j: number;
   /** « 19 oct. ». */
   date: string;
-  /** null s'il a joué ; sinon ce qui lui a valu ses points sans jouer : « Bonus extra time », « Absence injustifiée »… */
+  /** null s'il a joué ; sinon ce qui lui a valu ses points sans jouer : « Bonus extra time », « Bonus des votes », « Absence injustifiée »… */
   horsMatch: string | null;
   /** Ses matchs du jour, dans l'ordre de la feuille (ceux dont le résultat est saisi). */
   resultats: Resultat[];
@@ -250,7 +250,7 @@ export function dimanchesDe(saison: Saison, nom: string): Dimanche[] {
     out.push({
       j,
       date: dates.get(j) ?? "",
-      horsMatch: matchs.length ? null : absence ? HORS_MATCH[absence.statut as keyof typeof HORS_MATCH] : "Bonus extra time",
+      horsMatch: matchs.length ? null : absence ? HORS_MATCH[absence.statut as keyof typeof HORS_MATCH] : lignes.every((e) => e.bonusVotes) ? "Bonus des votes" : "Bonus extra time",
       resultats: matchs.flatMap((e) => (e.result ? [LETTRE[e.result]] : [])),
       buts: matchs.reduce((n, e) => n + e.buts, 0),
       passes: matchs.reduce((n, e) => n + e.passes, 0),

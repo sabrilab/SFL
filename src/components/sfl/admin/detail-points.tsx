@@ -14,11 +14,15 @@
 import { useMemo, useState } from "react";
 import { Search, AlertCircle } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { COEF_EN_ATTENTE, coefsPepite, entryPP, FINALE_PEPITE } from "@/lib/sfl/saisie/engine";
+import { useVotes } from "@/hooks/use-votes";
+import { maintenant as heureDeLaLigue } from "@/lib/sfl/horloge";
+import { COEF_EN_ATTENTE, coefsPepite, computeJournees, entryPP, FINALE_PEPITE } from "@/lib/sfl/saisie/engine";
+import { appliquerVotes } from "@/lib/sfl/votes";
 import type { MatchEntry, Saison } from "@/lib/sfl/saisie/types";
 
 /** Le détail lisible d'une ligne : « présence 1, victoire 2, buts 3 » ; `coef` : celui de son match (coefsPepite). */
 export function decomposer(e: MatchEntry, coef = 1): string {
+  if (e.bonusVotes) return `votes sans la carte ${e.bonusVotes}`;
   if (coef === COEF_EN_ATTENTE) return enAttente(e);
   if (e.extraTime)
     return [`Xtratime`, e.buts + e.passes > 0 && "but ou passe D 1", e.pepiteBonus && `bonus ${e.pepiteBonus}`].filter(Boolean).join(" · ");
@@ -74,7 +78,10 @@ function enAttente(e: MatchEntry): string {
   return [...compte.filter(Boolean), attend.length && `en attente : ${attend.join(", ")}`].filter(Boolean).join(" · ");
 }
 
-export function DetailPoints({ saison }: { saison: Saison }) {
+export function DetailPoints({ saison: saisie }: { saison: Saison }) {
+  // Les titres votés et les points des votes ne sont pas dans la saisie : sans eux, ce total n'était pas celui du classement.
+  const votes = useVotes();
+  const saison = useMemo(() => appliquerVotes(saisie, computeJournees(saisie), votes, heureDeLaLigue()), [saisie, votes]);
   const [recherche, setRecherche] = useState("");
   const [joueur, setJoueur] = useState<string | null>(null);
 
@@ -97,11 +104,13 @@ export function DetailPoints({ saison }: { saison: Saison }) {
       return {
         j: meta.j,
         date: meta.date,
+        // Les points des votes ne sont pas une saisie : sans autre ligne, la journée reste signalée.
+        saisie: desJ.some((e) => !e.bonusVotes),
         lignes: desJ.map((e) => ({ pp: entryPP(e, coef(e)), texte: decomposer(e, coef(e)) })),
       };
     });
     const total = rangs.reduce((s, r) => s + r.lignes.reduce((t, l) => t + l.pp, 0), 0);
-    const absentes = rangs.filter((r) => r.lignes.length === 0).map((r) => r.j);
+    const absentes = rangs.filter((r) => !r.saisie).map((r) => r.j);
     return { rangs, total, absentes };
   }, [joueur, saison]);
 
