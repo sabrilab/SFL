@@ -292,10 +292,11 @@ void main() {
   float sr = dot( uSoleil, V ) - uSoleil.y * V.y, retro = 0.84 + 0.2 * sr / ( sr > 0.0 ? max( uSoleil.y, V.y ) : 1.0 );
   float creux = clamp( 0.5 + 0.6 * haut - 0.4 * T.b, 0.0, 1.0 );
   // (le rebond du sable d'en face : sur ce qui tourne le dos au soleil et au fond des creux, jamais sur le plat ; dans une ombre portée il reste,
-  //  et l'ombre en garde un peu partout : une ombre brune plutôt que grise, où le relief se lit encore. De la tribune, moitié moins : le versant
+  //  et l'ombre en garde un peu partout, davantage sur ce qui regarde le soleil, avec un peu moins de ciel : une ombre brune plutôt que grise,
+  //  où le relief se lit encore (l'ombre des banderoles faisait « une dalle de béton »). De la tribune, moitié moins : le versant
   //  à l'ombre de chaque cuvette doit rester sombre, c'est lui qui dessine le terrain)
   float face = max( clamp( 1.0 - ns / uSoleil.y, 0.0, 1.0 ), 1.0 - creux );
-  vec3 lum = uEclat * ( nl * retro * o ) + uCiel * ( ( 0.62 + 0.5 * creux ) * mix( 0.72, 1.0, smoothstep( 0.0, 0.6, bord ) ) * ( 1.0 + 0.06 * ( 1.0 - o ) ) ) + uEclat * vec3( 0.25, 0.165, 0.075 ) * ( ( 0.55 + 0.45 * o ) * face * uSoleil.y * ( 0.8 - 0.45 * tv ) + 0.09 * ( 1.0 - o ) );
+  vec3 lum = uEclat * ( nl * retro * o ) + uCiel * ( ( 0.62 + 0.5 * creux ) * mix( 0.72, 1.0, smoothstep( 0.0, 0.6, bord ) ) * ( 1.0 - 0.14 * ( 1.0 - o ) ) ) + uEclat * vec3( 0.25, 0.165, 0.075 ) * ( ( 0.55 + 0.45 * o ) * face * uSoleil.y * ( 0.8 - 0.45 * tv ) + ( 0.06 + 0.12 * clamp( ns / uSoleil.y, 0.0, 1.6 ) ) * ( 1.0 - o ) );
   vec3 c = fond * lum + uEclat * brille * nl * o * 0.4 + ligne * uCiel * ( 0.07 * ( 0.3 + 0.7 * o ) * pow( max( 1.0 - V.y, 0.0 ), 3.0 ) );
   // (face au soleil, caméra basse : le sable sec blanchit en nappe)
   vec3 Hs = normalize( uSoleil + V );
