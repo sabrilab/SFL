@@ -414,7 +414,7 @@ const raser = (A) => (A.photo?.volume && !A.photo.longue && !A.photo.autreBarbe 
 export const STADE = { value: 1 };
 /** (26/12, le jury : « la main flotte ») L'ombre sous chaque main posée, dans les portraits : du doigt (xyz, monde) au bout, w : sa force. Remplie par pose-repos.js. */
 export const CONTACT = [0, 1].map(() => ({ de: { value: new THREE.Vector4() }, a: { value: new THREE.Vector4() } }));
-const TIENT = { maillot: '0.90', short: '0.95', bas: '0.90', cheveux: '0.60', peau: '0.45' };
+const TIENT = { maillot: '0.90', short: '0.95', bas: '0.90', crampons: '0.88', cheveux: '0.60', peau: '0.45' }; // (29/12) les chaussures aussi : le ciel bleuissait le cuir noir, la pelouse jaunissait le blanc
 function matiere(genre, code, U, { rugueux, tete = false, base = false, double = false, douceur = 0, jeu = false, visage = null }) {
   const m = new (jeu ? THREE.MeshStandardMaterial : THREE.MeshPhysicalMaterial)({ color: 0xffffff, roughness: rugueux, metalness: 0, side: double ? THREE.DoubleSide : THREE.FrontSide });
   if (douceur && !jeu) { m.sheen = douceur; m.sheenRoughness = 0.45; m.sheenColor = new THREE.Color(genre === 'peau' ? 0xffb8a0 : 0xffffff); }
