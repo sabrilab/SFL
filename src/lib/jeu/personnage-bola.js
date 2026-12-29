@@ -909,34 +909,6 @@ const EPAULE_X = 0.17, jambeX = (y) => 0.100 + 0.040 * lisse(0.85 - y, 0, 0.5);
  * (24/12, à côté de ses images) La silhouette d'un sportif, pour tous : la poitrine et le dos plus larges, la taille plus fine, l'avant-bras
  * plein près du coude et fin au poignet. Autour des os, comme la carrure : le corps et la tenue ensemble.
  */
-/** (26/12, jury 50, à côté de ses images : « des épaules en bouteille ») La ligne du col à l'épaule monte : elle finit à l'os de l'épaule, puis tombe droit. */
-function carrer(p) {
-  const X = Math.abs(p[0]); p[1] += 0.0150 * lisse(X, 0.080, 0.150) * (1 - lisse(X, 0.178, 0.262)) * lisse(p[1], 1.37, 1.44) * (1 - lisse(Math.abs(p[2] + 0.030), 0.050, 0.110));
-}
-/** Le col vient près du cou, comme un vrai maillot : un seul geste, fondu dans les épaules. */
-function serrerCol(p) {
-  const r = Math.hypot(p[0], p[2] + 0.013), k = 0.21 * lisse(p[1], 1.40, 1.45) * (1 - lisse(r, 0.080, 0.135)); p[0] *= 1 - k; p[2] = -0.013 + (p[2] + 0.013) * (1 - k);
-  // (24/12, à côté de ses images) un V moins profond, et le col qui monte un peu contre le cou
-  const X = Math.abs(p[0]), av = lisse(p[2], -0.013, 0.022); p[1] += 0.026 * av * Math.max(0, 1 - Math.hypot(X, 0.003) / 0.068) * lisse(p[1], 1.34, 1.425) + 0.007 * (1 - lisse(r, 0.080, 0.125)) * lisse(p[1], 1.44, 1.48)
-    + 0.017 * lisse(X, 0.020, 0.070) * (1 - lisse(X, 0.074, 0.195)) * lisse(p[1], 1.39, 1.45) * (1 - lisse(Math.abs(p[2] + 0.030), 0.035, 0.100)); // (26/12, jury 33 : « un cou en cylindre planté dans le col ») les trapèzes montent vers la nuque
-  carrer(p);
-}
-/** (24/12, à côté de ses images) Le maillot tombe de la poitrine à l'ourlet : il ne serre plus la taille, ni les reins. */
-function tomber(p) {
-  const X = Math.abs(p[0]), y = p[1], k = lisse(1.27 - y, 0, 0.16) * (1 - lisse(X, 0.19, 0.24)), creux = Math.exp(-(((y - 1.075) / 0.095) ** 2));
-  p[0] *= 1 + k * (0.070 + 0.235 * creux) + 0.060 * lisse(1.10 - y, 0, 0.13) * (1 - lisse(X, 0.19, 0.24)); /* (le jury : le bas du maillot s'ouvre) */ p[2] = -0.02 + (p[2] + 0.02) * (1 + k * (0.055 + (p[2] > -0.02 ? 0.13 : 0.17) * creux));
-  // (24/12, passe 12) la manche suit le bras : l'ourlet se resserre autour de lui, au lieu de s'évaser
-  if (y > 1.2) { const m = 0.17 * lisse(X, 0.190, 0.262) - 0.17 * lisse(X, 0.275, 0.340), dehors = 0.30 * lisse(X, 0.150, 0.225) - 0.24 * lisse(X, 0.250, 0.335); p[1] = 1.417 + (y - 1.417) * (1 - (m * 0.85 + (dehors - m * 0.85) * lisse(y, 1.405, 1.450))); // (26/12, le jury : la manche faisait ballon) le dehors du bras aussi se resserre
-    p[2] = -0.037 + (p[2] + 0.037) * ((p[2] > -0.037 ? 1 - 0.8 * m : 1 + 0.15 * m) - 0.09 * lisse(X, 0.175, 0.235) * (1 - lisse(X, 0.27, 0.33)));
-    p[0] += Math.sign(p[0]) * 0.010 * lisse(X, 0.225, 0.325); } // (26/12, à côté de ses images) la manche couvre la moitié du bras : le bras nu ne paraît plus trop long
-  // (derrière, le triceps garde sa place)
-}
-/** (24/12, passe 12) Le short : chaque jambe se resserre un peu vers l'ourlet, autour de la cuisse. */
-function resserrer(p) {
-  const s = Math.sign(p[0]), X = Math.abs(p[0]), y = p[1], k = 0.19 * lisse(0.84 - y, 0, 0.18) + 0.13 * Math.exp(-(((y - 0.835) / 0.085) ** 2)), j = jambeX(y);
-  if (X > j) p[0] = s * (j + (X - j) * (1 - k)); p[2] = -0.012 + (p[2] + 0.012) * (1 - 0.7 * k);
-  const ar = lisse(0.045 - p[2], 0, 0.125) * lisse(0.76 - y, 0, 0.13); p[2] += 0.014 * ar; p[1] += 0.016 * ar; // (24/12) derrière, l'ourlet suit la cuisse : jambes fléchies, il ne pend plus en rond de chaque côté
-}
 const DOIGTS_Z = [0.0195, -0.0095, -0.0345, -0.0582]; // l'axe de chaque doigt, bras en croix (corps.py, DOIGTS)
 function athlete(p) {
   const s = Math.sign(p[0]), X = Math.abs(p[0]), y = p[1], g = (v, o, l) => Math.exp(-(((v - o) / l) ** 2)), av = lisse(p[2], -0.05, 0.05), ar = 1 - av; // (av : du dos au ventre, sans marche sur la couture)
@@ -953,20 +925,11 @@ function athlete(p) {
   if (y > 1.2 && X > 0.700 && X < 0.830) { const k = lisse(X, 0.700, 0.745) * lisse(0.830 - X, 0, 0.040) * (1 - lisse(p[2], 0.002, 0.018)), q = 1.4115; p[1] = q + (p[1] - q) * (1 + (p[1] < q ? 0.30 : 0.10) * k); } // la paume épaisse, le talon de la main plein
   if (y < 0.95 && y > 0.6 && X < 0.32) p[2] = -0.012 + (p[2] + 0.012) * (1 - (0.09 + 0.04 * av) * g(y, 0.81, 0.075)); // le bassin : ni ventre ni fesses qui débordent du short
 }
-/** (24/12, « de la finesse ») Le short tombe droit devant : la lumière glisse d'une hanche à l'autre au lieu de dessiner deux bosses. */
-function devantDroit(g) {
-  const P = g.attributes.position, N = g.attributes.normal, n = P.count, a = new Float32Array(n * 3), v = [0, 0, 0];
-  for (let i = 0; i < n; i++) {
-    const x = P.getX(i), y = P.getY(i), z = P.getZ(i), nx = N.getX(i), ny = N.getY(i), nz = N.getZ(i), k = 0.80 * lisse(nz, 0.05, 0.55) * lisse(y, 0.66, 0.76) * lisse(0.95 - y, 0, 0.04), l = Math.hypot(x / 0.030, z / 0.0135) || 1;
-    v[0] = nx + (x / 0.030 / l - nx) * k; v[1] = ny + (0.02 - ny) * k; v[2] = nz + (Math.max(0.1, z) / 0.0135 / l - nz) * k; const m = Math.hypot(v[0], v[1], v[2]) || 1; a[i * 3] = v[0] / m; a[i * 3 + 1] = v[1] / m; a[i * 3 + 2] = v[2] / m;
-  }
-  g.setAttribute('normal', new THREE.BufferAttribute(a, 3)); return g;
-}
 /** Ce qui s'écarte des os du joueur : le torse, les bras, les jambes ; ni les mains, ni les pieds. c : −1 fin, 1 costaud. */
-function gabarit(c) {
+function gabarit(c, brut = true) {
   const buste = 1 + (c > 0 ? 0.075 : 0.055) * c, ventre = 1 + (c > 0 ? 0.13 : 0.06) * c, bras = 1 + (c > 0 ? 0.15 : 0.10) * c, cuisse = 1 + (c > 0 ? 0.10 : 0.08) * c;
   return (p) => {
-    athlete(p); const x = p[0], X = Math.abs(x), y = p[1], z = p[2], s = Math.sign(x);
+    if (brut) athlete(p); const x = p[0], X = Math.abs(x), y = p[1], z = p[2], s = Math.sign(x);
     if (y > 1.02 || X > 0.30) { const b = lisse(X, 0.15, 0.24), m = 1 - lisse(X, 0.60, 0.68), e = 1 + (bras - 1) * m, t = lisse(1.50 - y, 0, 0.05);
       p[0] = s * (X <= EPAULE_X ? X * (1 + (buste - 1) * t) : X + EPAULE_X * (buste - 1) * (1 - lisse(X, 0.17, 0.30)) * t); p[1] = y + (y - 1.418) * (e - 1) * b; p[2] = (z + 0.03) * (1 + (e - 1) * b + (ventre - 1) * (1 - b) * t) - 0.03; return; }
     const h = lisse(0.86 - y, 0, 0.10), j = jambeX(y), m = lisse(y, 0.485, 0.580), e = (1 + (cuisse - 1) * m) * (1 - 0.19 * lisse(0.484 - y, 0, 0.020) * lisse(y, 0.10, 0.16)); // de la taille aux jambes ; sous la chaussette, la peau rentre : genou plié, elle ne perce plus
@@ -1060,23 +1023,25 @@ function polir(g, poids, tours = 6, lumiere = 3) {
   for (let i = 0; i < n; i++) if (W[i] > 0) N.setXYZ(i, F[i * 3], F[i * 3 + 1], F[i * 3 + 2]); // (dans le même format, pour rester d'une pièce avec les jambes)
   return g;
 }
-/** Le bras : la pointe du coude, le dos de la main et les doigts. Le maillot : la nuque et les épaules. */
-const POLI_BRAS = (x, y) => { const X = Math.abs(x); return y < 1.2 ? 0 : Math.max(lisse(X, 0.40, 0.44) * lisse(0.54 - X, 0, 0.04), 0.9 * lisse(X, 0.70, 0.74)); };
-const POLI_SHORT = (x, y, z) => 0.9 * lisse(0.01 - z, 0, 0.04) * lisse(y, 0.60, 0.65); // (derrière, le tissu tombe sans bosses)
-const POLI_DOS = (x, y, z) => { const X = Math.abs(x); return Math.max(lisse(y, 1.27, 1.33) * lisse(-0.02 - z, 0, 0.03) * lisse(0.17 - X, 0, 0.04), 0.75 * lisse(y, 0.965, 1.0) * (1 - lisse(y, 1.26, 1.33)) * lisse(0.24 - X, 0, 0.03)); }; // (et le buste : un tissu calme, comme sur ses images)
-/** (24/12) La jambe, du genou à la chaussure, mesurée sur ses images : le mollet plein, plus en arrière et en dehors, puis une cheville fine. La peau et la chaussette suivent ensemble. */
-const JAMBE = [[0.115, 1], [0.150, 0.90], [0.205, 0.90], [0.260, 0.95], [0.330, 1.03], [0.380, 1.04], [0.440, 1.01], [0.500, 1]];
-function galberJambe(p) {
-  const y = p[1]; if (y <= 0.115 || y >= 0.5) return;
-  let k = 0; while (y > JAMBE[k + 1][0]) k++; const [y0, a] = JAMBE[k], [y1, b] = JAMBE[k + 1], t = (y - y0) / (y1 - y0), e = a + (b - a) * t * t * (3 - 2 * t);
-  const s = p[0] < 0 ? -1 : 1, q = (y - 0.1194) / 0.3999, x = s * (0.1461 - 0.0210 * q), z = -0.038 + 0.036 * q, m = Math.max(0, 1 - ((y - 0.355) / 0.095) ** 2);
-  p[0] = x + (p[0] - x) * e; p[2] = z + (p[2] - z) * e - (p[2] < z ? 0.006 * m : 0);
-}
-/** (24/12) La chaussette monte jusque sous le genou, comme sur ses images. */
-const MONTE = 0.050;
+/**
+ * (29/12) La jambe, la chaussette et la chaussure viennent d'un vrai corps (tools/bola27/modele/reel/), déjà à leur forme : ici, seulement la
+ * carrure, autour des os. La cuisse prend le plus, le mollet un peu, la cheville et le pied rien ; peau et chaussette ensemble.
+ */
+const galbe = (c) => (p) => {
+  const y = p[1], x = (p[0] < 0 ? -1 : 1) * jambeX(y), e = 1 + c * ((c > 0 ? 0.100 : 0.080) * lisse(y, 0.50, 0.64) + 0.055 * lisse(y, 0.17, 0.32) * (1 - lisse(y, 0.50, 0.64)));
+  p[0] = x + (p[0] - x) * e; p[2] = -0.012 + (p[2] + 0.012) * e;
+};
+/** Le bras, d'un vrai corps lui aussi : il grossit autour de son os, jusqu'au poignet ; la main ne change pas. */
+const muscle = (c) => (p) => { const X = Math.abs(p[0]), e = 1 + c * (c > 0 ? 0.15 : 0.10) * (1 - lisse(X, 0.58, 0.67)); p[1] = 1.414 + (p[1] - 1.414) * e; p[2] = -0.036 + (p[2] + 0.036) * e; };
+/** Le short, ajusté à ce corps (reel/ajuster.py) : la taille suit le buste et le ventre, chaque jambe suit sa cuisse. */
+const ample = (c) => { const buste = 1 + (c > 0 ? 0.075 : 0.055) * c, ventre = 1 + (c > 0 ? 0.13 : 0.06) * c, e = 1 + (c > 0 ? 0.100 : 0.080) * c;
+  return (p) => { const s = p[0] < 0 ? -1 : 1, X = Math.abs(p[0]), y = p[1], h = lisse(0.86 - y, 0, 0.10), j = jambeX(y); p[0] = s * (X * buste * (1 - h) + (j + (X - j) * e) * h); p[2] = -0.012 + (p[2] + 0.012) * (1 + (ventre - 1) * (1 - h) + (e - 1) * h); }; };
 /** Une pièce du corps ou de la tenue, à la carrure du joueur (neuf tailles, gardées). */
 export function auGabarit(nom, g, carrure) {
-  const c = Math.round(carrure * 4) / 4; if (nom === 'crampons') return g; if (nom === 'bas') return memoire('bas-galbe', 120, () => polir(deformer(g, (p) => { { const b = 1 - lisse(p[1], 0.080, 0.104), c = p[0] < 0 ? -0.1465 : 0.1465; p[0] = c + (p[0] - c) * (1 - 0.28 * b); p[2] = -0.034 + (p[2] + 0.034) * (1 - 0.10 * b); p[1] -= 0.006 * b; } /* (le bas de la chaussette rentre dans le crampon) */ p[1] += MONTE * lisse(p[1], 0.24, 0.412); galberJambe(p); const h = 0.016 * lisse(p[1], 0.41, 0.455), s = p[0] < 0 ? -1 : 1; p[0] += (p[0] - s * 0.1275) * h; p[2] += (p[2] + 0.006) * h + (p[2] > 0 ? 0.0035 * lisse(p[1], 0.42, 0.452) : 0); }), (x, y) => lisse(y, 0.105, 0.13) * (y > 0.405 ? 1 : 0.4), 10, 5)); return memoire(`c${nom}${c}`, 120, () => { const f = gabarit(c), d = deformer(g, nom === 'maillot' ? (p) => { serrerCol(p); f(p); tomber(p); } : nom === 'short' ? (p) => { f(p); resserrer(p); } : nom === 'jambe' ? (p) => { f(p); galberJambe(p); } : f); return nom === 'short' ? polir(devantDroit(d), POLI_SHORT, 10, 6) : nom === 'maillot' ? encoler(polir(d, POLI_DOS, 14, 10)) : nom === 'bras' ? polir(d, POLI_BRAS) : d; });
+  const c = Math.round(carrure * 4) / 4; if (nom === 'crampons') return g; const os = { bas: galbe, jambe: galbe, bras: muscle, short: ample }[nom]; if (os) return memoire(`c${nom}${c}`, 120, () => (c ? deformer(g, os(c)) : g));
+  // (29/12) le maillot est déjà ajusté à ce corps (reel/ajuster.py), col compris : ici, la carrure, puis la distance au bord du col
+  if (nom === 'maillot') return memoire(`c${nom}${c}`, 120, () => encoler(deformer(g, c ? gabarit(c, false) : () => {})));
+  return memoire(`c${nom}${c}`, 120, () => deformer(g, gabarit(c)));
 }
 /** De combien les épaules s'écartent (l'os du bras). */
 export const epaules = (carrure) => 1 + (carrure > 0 ? 0.05 : 0.04) * Math.round(carrure * 4) / 4;

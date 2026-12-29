@@ -203,7 +203,7 @@ function veste(bras) {
   }
   // le buste : droit de la poitrine aux hanches, plus rien des pectoraux ; les manches : un doigt d'aisance
   return ample(lisser(g, d0, neufs), 5, ([x, y]) => pas(Math.abs(x), 0.655, 0.60) * pas(y, BAS + 0.013, BAS + 0.053) * (1 - pas(y, 1.435, 1.475) * pas(Math.abs(x), 0.16, 0.12)),
-    ([x, y, z]) => { const buste = pas(Math.abs(x), 0.235, 0.19); return 0.011 + buste * (0.008 + 0.020 * pas(y, 1.27, 1.12) * (z > -0.02 ? 1 : 0.75)); });
+    ([x, y]) => { const buste = pas(Math.abs(x), 0.235, 0.19); return 0.011 - buste * (0.001 + 0.007 * pas(y, 1.27, 1.12)); }); // (29/12) le maillot tombe déjà loin du corps : 2 cm d'aisance de plus lui faisaient un ventre
 }
 /** Le pantalon : le short jusqu'à la fourche, et deux jambes droites jusqu'à la chaussure. */
 function pantalon() {
