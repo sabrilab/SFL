@@ -21,7 +21,7 @@ export const VISAGE = ['machoire', 'sourire', 'levres', 'dedans', 'dehors', 'hau
 // ── LES REPÈRES de la tête de base ── (m ; l'origine à l'os de la tête, X du milieu vers le côté, y vers le haut, z vers l'avant)
 // Avec OEIL, le centre de l'œil (personnage-bola.js). Les dents, la langue, les joues, les paupières et les arcades en découlent.
 /** Là où les deux lèvres se touchent : au milieu, puis à la commissure. */
-const LEVRES = { y: 0.0258, z: 0.1072 }, COIN = { X: 0.0300, y: 0.0264, z: 0.0937 };
+const LEVRES = { y: 0.0258, z: 0.1072 }, COIN = { X: 0.0284, y: 0.0264, z: 0.0945 };
 /** L'œil ouvert : ses deux coins, puis le plus haut de la paupière du haut et le plus bas de celle du bas ; le rayon du globe. */
 const FENTE = { dedans: 0.0160, dehors: 0.0512, haut: [0.0365, 0.1038], bas: [0.0350, 0.0905] }, GLOBE = 0.0152;
 /** Le bas du menton ; les condyles, autour desquels la mâchoire tourne : hauteur, profondeur. */

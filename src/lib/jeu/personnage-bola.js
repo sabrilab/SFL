@@ -177,7 +177,7 @@ function humeur(forme) {
  */
 export function airDePres(forme) {
   const h = humeur(forme), k = (h.sourire + 1) * 1.5, dents = Math.max(0, k - 2), sur = Math.max(0, 1 - k), rit = lisse(dents, 0.15, 0.45), m = (a, b, t) => a + (b - a) * t;
-  return { v: [0.075 * rit, m(m(0.46, 0.62, Math.min(1, k / 2)), 0.42, sur) + 0.38 * rit, -0.16 + 0.71 * rit, m(0.18, 0.08, sur) + 0.10 * h.front + 0.34 * rit, 0.18 + 0.22 * h.arc, 0.05 + 0.08 * sur, m(0.24, 0.80, rit) + 0.06 * h.oeil, 0, 0], travers: [0, (0.01 + 0.05 * sur) * Math.sign(h.arc) + 0.02 * h.arc] /* (26/12, jury 78) les lèvres se ferment au repos : deux fentes noires tordaient la bouche ; (« bouche de travers ») la bouche droite, un sourcil à peine */ };
+  return { v: [0.028 * rit, m(m(0.46, 0.62, Math.min(1, k / 2)), 0.42, sur) + 0.24 * rit, -0.16 + 0.66 * rit, m(0.18, 0.08, sur) + 0.10 * h.front + 0.34 * rit, 0.18 + 0.22 * h.arc, 0.05 + 0.08 * sur, m(0.24, 0.80, rit) + 0.06 * h.oeil, 0, 0], travers: [0, (0.01 + 0.05 * sur) * Math.sign(h.arc) + 0.02 * h.arc] /* (26/12, jury 78) les lèvres se ferment au repos : deux fentes noires tordaient la bouche ; (« bouche de travers ») la bouche droite, un sourcil à peine */ };
 }
 /**
  * (24/12, « les traits sont pas reconnus ») La justesse : une fois tous les traits posés, la bouche et le menton sont ramenés aux proportions
@@ -1084,20 +1084,22 @@ export const epaules = (carrure) => 1 + (carrure > 0 ? 0.05 : 0.04) * Math.round
 // ── (29/12/2026) la tête de Blender Studio (tools/bola27/blender/tete.py) : elle est juste au départ ; seuls les écarts de chacun la déforment ──
 /** Les traits d'un joueur : la barbe épaissit la mâchoire, ses mesures (portrait) à dose légère, puis les curseurs de l'éditeur. */
 /** Le visage de chacun, d'après ses mesures (portrait) comparées à celles de la ligue : de grands volumes simples, sur une base déjà juste. */
+const ACCENT = 1.5; // chacun sa tête : l'écart à la moyenne de la ligue, un peu poussé
 function mouleStudio(M) {
   const z = Object.fromEntries(Object.entries(LIGUE).map(([k, [m, e]]) => [k, Math.tanh(((M[MESURES.indexOf(k)] ?? 0) - m) / e / 1.1)])), borne = (v) => Math.max(-1, Math.min(1, v)), lvr = 0.5 * (z.levreH + z.levreB);
   const mach = borne(0.8 * z.lBouche + 0.5 * z.lMenton - 0.4 * z.lNez), long = borne(0.9 * z.mentonY - 0.2 * z.lNez), joue = borne(z.lNez - 0.4 * z.mentonY), ment = borne(1.1 * z.lMenton - 0.4 * z.lBouche), prof = borne(0.8 * z.pontL + 0.5 * z.nezY - 0.6 * z.nezL), haut = borne(0.8 * z.front - 0.3 * z.mentonY), sour = borne(0.8 * z.front - 0.4 * z.lNez), oe = borne(0.7 * z.front - 0.6 * z.pontL);
   return (p) => {
-    const s = p[0] < 0 ? -1 : 1, X = Math.abs(p[0]), Y = p[1], Z = p[2], f = lisse(Z, -0.030, 0.020), c = (y, h) => Math.exp(-(((Y - y) / h) ** 2)), bas = lisse(0.070 - Y, 0, 0.060) * lisse(Y, -0.075, -0.030);
+    const q0 = p[0], q1 = p[1], q2 = p[2], s = p[0] < 0 ? -1 : 1, X = Math.abs(p[0]), Y = p[1], Z = p[2], f = lisse(Z, -0.030, 0.020), c = (y, h) => Math.exp(-(((Y - y) / h) ** 2)), bas = lisse(0.070 - Y, 0, 0.060) * lisse(Y, -0.075, -0.030);
     p[0] *= 1 + f * (0.070 * mach * bas + 0.045 * joue * c(0.045, 0.030) * lisse(X, 0.024, 0.046));
     p[0] += s * Math.min(X, 0.026) * 0.16 * ment * c(-0.012, 0.016) * lisse(Z, 0.030, 0.062);
     p[1] -= (long > 0 ? 0.060 : 0.075) * long * Math.min(0.105, Math.max(0, 0.080 - Y)) * f * lisse(Y, -0.075, -0.030);
     const n = Math.exp(-((X / 0.027) ** 4)) * lisse(Z, 0.074, 0.092); // le nez : large ou fin, long ou court, busqué ou retroussé
     p[0] += p[0] * n * (0.20 * z.nezL * c(0.054, 0.016) + 0.12 * z.pontL * c(0.080, 0.018)); p[1] += 0.0032 * z.nezY * n * c(0.054, 0.016); p[2] += n * (0.0030 * prof * c(0.080, 0.013) - 0.0016 * prof * c(0.056, 0.012));
-    { const l = Math.exp(-((X / 0.040) ** 4) - ((Y - 0.0258) / 0.0170) ** 4) * lisse(Z, 0.060, 0.084); p[1] += 0.19 * lvr * (Y - 0.0258) * l; p[2] += 0.0016 * lvr * l; p[0] += p[0] * 0.075 * z.boucheL * l; } // les lèvres, la bouche
+    { const l = Math.exp(-((X / 0.040) ** 4) - ((Y - 0.0258) / 0.0170) ** 4) * lisse(Z, 0.060, 0.084); p[1] += 0.19 * lvr * (Y - 0.0258) * l; p[2] += 0.0016 * lvr * l; p[0] += p[0] * 0.045 * z.boucheL * l; } // les lèvres, la bouche
     { const o = Math.exp(-((Math.hypot((X - 0.0338) / 0.028, (Y - 0.0975) / 0.017)) ** 4)) * lisse(Z, 0.045, 0.065); p[1] += 0.10 * oe * (Y - 0.0965) * o; } // l'œil, plus ou moins ouvert
     p[1] += 0.0024 * sour * c(0.1180, 0.0100) * lisse(Z, 0.030, 0.062); p[2] += 0.0016 * prof * c(0.1160, 0.0090) * lisse(Z, 0.045, 0.070);
     { const h = Math.max(0, Y - 0.128); p[1] += 0.10 * haut * h; p[0] *= 1 + 0.035 * joue * lisse(Y, 0.120, 0.160); }
+    p[0] = q0 + ACCENT * (p[0] - q0); p[1] = q1 + ACCENT * (p[1] - q1); p[2] = q2 + ACCENT * (p[2] - q2);
   };
 }
 function traitsStudio(A, globe = false) {
