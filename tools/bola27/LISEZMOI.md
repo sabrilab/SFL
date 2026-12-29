@@ -1804,6 +1804,15 @@ projet (`bola27-corps/sources/`). Les anciens `modele/construire.py` et `modele/
   **Les plis** (`pli`, MAILLOT et SHORT) : 1,8 fois plus larges et un relief 2,6 fois plus fort ; au-delà (albédo à 0,8), ce sont des taches sur le blanc ; sous l'aisselle le relief
   est coupé, le maillage froissé y montrait ses facettes. **Les chaussures** : un cuir qui brille (`brillant` 0,56 : c'est un multiplicateur de rugosité, plus bas = plus brillant), une
   trépointe peinte au bas de la tige, le col un ton plus gris sur les claires, et plus de bout rapporté (« une chaussure de ville ») : trois rangs de piqûres en travers de l'empeigne (`RANGS`).
+- **Après le quinzième jury** (29/12 ; trois juges sur trois pour la version d'avant, autour de 6 sur 10 face à l'image). **Les noirs** : face à la lumière, le maillot noir sortait
+  gris en match (56 sur 255 au milieu du torse, 23 sur l'image de Bola ; short 40 contre 18) : le reflet du ciel (`F0` du tissu, `rendu/lumiere.js`) pèse dix fois l'albédo d'un noir.
+  `NOIR` (`joueur-sculpte.js`) : en match, un tissu sombre ne garde que la moitié de la lumière de face ; les liserés de contre-jour sont posés après, la silhouette reste. Mesurer
+  avant de juger : une boîte de pixels au milieu du torse, sur la même image du match. **La chaussure noire** est noire jusqu'à la semelle, aux barrettes et aux lacets, comme sur
+  l'image ; une seule bande blanche, à nous, descend du laçage à la semelle des deux côtés (`bn`, le long de la couture du flanc `fl`) ; jamais trois bandes. La blanche est blanche
+  jusqu'aux barrettes. Seizième jury (2 sur 3 pour ce lot) : toute noire, « une masse noire où l'on ne lit ni le dessus ni la semelle » en match ; la semelle et les lacets sont donc
+  gris sombre, pas noirs ; la bande, fine (6 mm), ne touche ni les piqûres du bout ni la lune du logo (reculé de 8 mm). **Les mains** : `main.py` grossit les doigts autour de leur os (38 %), la paume (18 %) et le poignet (14 %), sans rien allonger. **Le short** : l'ourlet à
+  2 cm de la cuisse (`ourlet.py`, jeu 0,020) ; et dans `tissu.js`, le poids (`uPend`) est séparé du retard (`uTissu`) : seul le poids peut poser le tissu sur le membre (1,6 cm au
+  short, 8 mm à la manche), le retard ne fait que l'écarter, sinon le short se plaquait sur la cuisse à chaque foulée (« un cuissard »).
 - **La carrure** (`auGabarit`, `personnage-bola.js`) : `galbe` (jambes), `muscle` (bras), `ample` (short), `gabarit` sans `athlete` pour le maillot. Les crampons ne changent pas. À la carrure 0 aussi,
   `auGabarit` rend une copie : `rendu/loin.js` écrit ses paliers dans la forme qu'il affiche, et une carrure faite plus tard se clonait sur une forme réduite (chaussettes et short troués).
 - **La foule** porte nos chaussures : `foule/sculpter.mjs` décode l'octet d'ombre du crampon (`ombreCrampon`), sinon les baskets des spectateurs sortent tachées.
