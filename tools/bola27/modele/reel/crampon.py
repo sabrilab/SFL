@@ -37,8 +37,8 @@ ZB, ZH = .0980, .0230                                                    # le ba
 def bord(cote, n=60):
     z = np.linspace(ZB, ZH, 34); w = np.interp(z, [ZH, .06, ZB - .006, ZB], [.0165, .0130, .0095, .0]) * cote; x = arete(z) + w; P = C.rayon(np.stack([x, 0 * z + .035, z - .006], 1), np.tile([0, 1., .10], (34, 1)), epais(z), .16)
     a0 = np.arctan2(P[-1, 0] - CX, P[-1, 2] - CZ); a = np.linspace(a0, cote * np.pi, 40)[1:]; k = (a - a0) / (cote * np.pi - a0)
-    y = Pch([0, .16, .42, .60, .80, 1.], [P[-1, 1], P[-1, 1] - .0030, .1010 if cote > 0 else .1050, .1020 if cote > 0 else .1055, .1125, .1185])(k)
-    Q = C.rayon(np.stack([0 * a + CX, y, 0 * a + CZ - .004], 1), np.stack([np.sin(a), 0 * a, np.cos(a)], 1), epais(0.), .1); return etaler(np.concatenate([P, Q]), np.linspace(0, 1, 200))
+    y = Pch([0, .16, .42, .60, .80, 1.], [P[-1, 1], P[-1, 1] - .0030, .0850 if cote > 0 else .0890, .0855 if cote > 0 else .0895, .0955, .1030])(k)
+    Q = C.rayon(np.stack([0 * a + CX, y, 0 * a + CZ - .004], 1), np.stack([np.sin(a), 0 * a, np.cos(a)], 1), .0038, .1); return etaler(np.concatenate([P, Q]), np.linspace(0, 1, 200))
 BD, BG = bord(1), bord(-1)
 u = np.arange(N // 2 + 1) / (N // 2); place = Pch([0, .10, .22, .40, .56, .70, 1.], [0, .035, .11, .27, .50, .67, 1.])(u)
 O1 = np.concatenate([etaler(BD, place[:-1]), etaler(BG, place[1:])[::-1]])
@@ -58,7 +58,7 @@ for r in range(1, L - 1): # un lissage léger dans le sens du tour : aucune colo
     pass
 col = doux(np.abs((np.arange(N) + N / 2) % N - N / 2) / (N / 2), .44, .60)                                      # (le col, pas le laçage)
 Nn = C.n(G.reshape(-1, 3)).reshape(G.shape); dosC = doux(np.abs((np.arange(N) + N / 2) % N - N / 2) / (N / 2), .80, .97)   # (le talon, tout derrière : le bord y rentre au lieu de s'évaser)
-bourrelet = np.exp(-((D - .0065) / .0050) ** 2) * .0024 * col[None] * (1 - .75 * dosC[None]) - np.exp(-((D - .0175) / .0050) ** 2) * .0006 * col[None] + np.exp(-((D - .0045) / .0035) ** 2) * .0009 * (1 - col[None])
+bourrelet = np.exp(-((D - .0065) / .0050) ** 2) * .0018 * col[None] * (1 - .75 * dosC[None]) - np.exp(-((D - .0175) / .0050) ** 2) * .0006 * col[None] + np.exp(-((D - .0045) / .0035) ** 2) * .0009 * (1 - col[None])
 G = G + Nn * bourrelet[..., None]
 G -= Nn * (np.exp(-(D / .0070) ** 2) * .0022 * dosC[None])[..., None]
 av = doux(G[..., 2], .085, .125); hz = Nn * [1, 0, 1]; G -= hz * (.0042 * av * np.exp(-((G[..., 1] - .0440) / .0090) ** 2) + .0014 * av)[..., None]     # le bout s'arrondit vers le haut : un dôme
@@ -72,10 +72,10 @@ Lr = [G[-1], dedans(.0004, e * .40) + [0, .0009, 0] * np.ones((N, 1)) * col[:, N
 
 # ── la languette : sous les lacets, elle dépasse du col, rembourrée, le bout arrondi ──
 zt = np.linspace(ZB - .001, ZH + .004, 12); axeL = C.rayon(np.stack([arete(zt), 0 * zt + .035, zt - .006], 1), np.tile([0, 1., .10], (12, 1)), .0030, .16)
-yh = np.linspace(axeL[-1, 1] + .006, axeL[-1, 1] + .030, 6); haut = C.rayon(np.stack([0 * yh + arete(ZH - .005), yh, 0 * yh - .03], 1), np.tile([0, 0, 1.], (6, 1)), .0030, .12); axeL = np.concatenate([axeL, haut]); lt = long(axeL); T = 13; axeL = etaler(axeL, np.linspace(0, 1, T)); s = np.linspace(0, lt[-1], T)
+yh = np.linspace(axeL[-1, 1] + .004, axeL[-1, 1] + .019, 6); haut = C.rayon(np.stack([0 * yh + arete(ZH - .005), yh, 0 * yh - .03], 1), np.tile([0, 0, 1.], (6, 1)), .0030, .12); axeL = np.concatenate([axeL, haut]); lt = long(axeL); T = 13; axeL = etaler(axeL, np.linspace(0, 1, T)); s = np.linspace(0, lt[-1], T)
 fin = lt[-1]; larg = np.interp(s, [0, fin * .25, fin * .7, fin * .86, fin], [.0100, .0150, .0205, .0205, .0165]); W = np.linspace(-1, 1, 9); Pl = []
 for i in range(T):
-    ec = doux(s[i], fin * .72, fin); q = axeL[i] + np.stack([W * larg[i], 0 * W, 0 * W], 1); t0 = .0030 + .0050 * ec; q = C.pose(q, t0, 14)
+    ec = doux(s[i], fin * .72, fin); q = axeL[i] + np.stack([W * larg[i], 0 * W, 0 * W], 1); t0 = .0030 + .0036 * ec; q = C.pose(q, t0, 14)
     q[:, 1] -= (.0070 * np.abs(W) ** 2.6) * doux(s[i], fin * .80, fin) ; Pl.append(q)
 Pl = np.array(Pl); Nl = C.n(Pl.reshape(-1, 3)).reshape(Pl.shape); dos = Pl - Nl * .0042; bombe = (1 - np.abs(W) ** 4)[None, :, None] * .0010; Pl = Pl + Nl * bombe
 # le tour : devant, le bord du haut, derrière
@@ -100,7 +100,7 @@ creux = lambda z: np.exp(-((z + .004) / .034) ** 2)
 dessous = lambda z: .0128 + .0036 * creux(z)
 def tour(marge, y, N2=N): P = deux(empreinte(.030, marge), N2); hn = C.n(P) * [1, 0, 1]; P -= hn * (.0014 * doux(P[:, 2], .085, .125))[:, None]; P[:, 1] = y(P[:, 2]) if callable(y) else y; return P
 rebord = lambda z: SEMELLE + .0016 * doux(-z, .035, .075) + .0022 * doux(z, .105, .150)
-S_ = [tour(-.0016, rebord), tour(.0004, lambda z: rebord(z) + .0002), tour(.0013, lambda z: rebord(z) - .0012), tour(.0012, lambda z: dessous(z) + .0018), tour(-.0004, dessous), tour(-.014, lambda z: dessous(z) + .0006)]
+S_ = [tour(-.0016, rebord), tour(-.0002, lambda z: rebord(z) + .0002), tour(.0004, lambda z: rebord(z) - .0012), tour(.0002, lambda z: dessous(z) + .0018), tour(-.0004, dessous), tour(-.014, lambda z: dessous(z) + .0006)]
 poser(np.concatenate(S_), [(a, c_, b) for a, b, c_ in tisser(N, 6)], 1, np.repeat([.75, 1., 1., .85, .62, .5], N)); m = S_[-1].copy()
 h = N // 2; pl = [(j, j + 1, N - j - 1) for j in range(1, h - 1)] + [(j, N - j - 1, N - j) for j in range(1, h)] + [(0, 1, N - 1)]; poser(m, [(a, c_, b) for a, b, c_ in pl], 1, .5)
 TOUR = tour(0., 0.)
@@ -111,6 +111,14 @@ for z0, k, r0 in ((.128, .24, .0068), (.128, .76, .0068), (.100, .13, .0074), (.
 
 V, X, A = np.concatenate(V), np.concatenate(X), np.concatenate(A); assert np.isfinite(V).all()
 V[:, 1] += ressort(V[:, 2]) * np.clip((V[:, 1] + .01) / .0212, 0, 1) if False else ressort(V[:, 2]) * doux(V[:, 1], -.02, .012)
+# la silhouette d'une chaussure de foot : le pied garde sa hauteur, l'avant se resserre en ogive, un peu vers le gros orteil, et la pointe descend
+zz = V[:, 2]; ax_ = np.interp(zz, [-.08, .02, .08, .13, .18], [.1450, .1490, .1555, .1595, .1600])
+# en largeur : la taille se pince sous la voûte, le bout est une ellipse (rond, jamais pointu) ; en hauteur : le cou-de-pied descend en pente, le bout garde son volume
+bas_ = doux(-V[:, 1], -.075, -.035); taille = np.exp(-((zz - .004) / .034) ** 2)
+rond = np.interp(zz, [.110, .125, .140, .152, .164, .172, .1790], [1, .985, .96, .97, 1.02, 1.04, 1.0])
+se = (1 - .05 * doux(zz, -.02, .05) - .085 * doux(zz, .050, .110) - .05 * doux(-zz, .02, .07) - .085 * taille * bas_) * rond
+V[:, 0] = ax_ + (V[:, 0] - ax_) * se - .0022 * doux(zz, .115, .175) - .0030 * doux(V[:, 0] - ax_, .020, .050) * doux(zz, .04, .09)
+V[:, 1] = np.where(V[:, 1] > .024, .024 + (V[:, 1] - .024) * (1 - .10 * doux(zz, .060, .120) - .06 * doux(zz, .112, .172)), V[:, 1]); V[:, 2] = zz + .0045 * doux(zz, .10, .17)
 F = np.cross(V[X[:, 1]] - V[X[:, 0]], V[X[:, 2]] - V[X[:, 0]]); X = X[np.linalg.norm(F, axis=1) > 1e-11]
 def normales(V, X):                                                     # les points posés au même endroit partagent leur lumière, dans un même morceau
     F = np.cross(V[X[:, 1]] - V[X[:, 0]], V[X[:, 2]] - V[X[:, 0]]); n = np.zeros_like(V); [np.add.at(n, X[:, i], F) for i in range(3)]; return n / np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 1e-12)

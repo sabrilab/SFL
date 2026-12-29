@@ -155,7 +155,10 @@ float pr = fwidth( vPose.x ) + fwidth( vPose.y ) + fwidth( vPose.z ), a = atan( 
 vec3 c = mix( cFond, cLis, bande ); float maille = sin( a * 90.0 ); hR += 0.00016 * maille * smoothstep( 0.0016, 0.0005, pr ); c *= 0.95 + 0.05 * maille * proche( pr );
 // (29/12) le mollet, la cheville et les plis sont dans la forme (tools/bola27/modele/reel/tubes.py) ; ici, seulement la maille et le revers côtelé
 { float cote = smoothstep( 0.4465, 0.4480, vPose.y ), gorge = creux( vPose.y - 0.4472, 0.0013 );
-  hR += - 0.0008 * gorge + 0.00026 * cote * maille * smoothstep( 0.0014, 0.0005, pr ); c *= 1.0 - vec3( 1.0, 0.97, 0.90 ) * ( 0.20 * gorge + 0.05 * cote * ( 0.5 - 0.5 * maille ) ); }
+  // le tour du protège-tibia et les plis de la cheville : l'ombre suit la forme de tubes.py (même axe, mêmes bords)
+  float t = vPose.y - 0.170, a0 = atan( abs( vPose.x ) - 0.1430 + 0.0607 * t, vPose.z + 0.035 - 0.294 * t * t ); vec2 b = vec2( ( abs( a0 + 0.12 ) - 0.86 ) * 0.052, max( 0.193 - vPose.y, vPose.y - 0.387 + 0.012 * a0 * a0 ) ) + 0.012;
+  float bordP = creux( length( max( b, 0.0 ) ) + min( max( b.x, b.y ), 0.0 ) - 0.0135, 0.0024 ), y = vPose.y - 0.005 * sin( a * 2.0 + 1.0 ), tasse = ( creux( y - 0.128, 0.0028 ) + creux( y - 0.142, 0.0030 ) + 0.7 * creux( y - 0.157, 0.0034 ) + 0.45 * creux( y - 0.174, 0.0036 ) ) * ( 0.55 + 0.45 * sin( a * 3.0 + 0.7 ) );
+  hR += - 0.0008 * gorge - 0.0009 * tasse - 0.0005 * bordP + 0.00026 * cote * maille * smoothstep( 0.0014, 0.0005, pr ); c *= 1.0 - vec3( 1.0, 0.97, 0.90 ) * ( 0.18 * bordP + 0.16 * tasse + 0.20 * gorge + 0.05 * cote * ( 0.5 - 0.5 * maille ) ); }
 float o = clamp( vOmbre, 0.0, 1.0 ); c *= vec3( pow( o, 0.9 ), pow( o, 0.92 ), pow( o, 0.85 ) ); c += 0.022 * ( 1.0 - c ); if ( ! gl_FrontFacing ) c = max( c * 0.4, cFond * 0.62 ); diffuseColor.rgb = c;`;
 // (29/12, Bola : « elles ont l'air trop plates […] comme un vrai pied ») le crampon monté sur la forme d'un vrai pied (tools/bola27/modele/reel/
 // crampon.py). L'ombre de chaque point dit le morceau : 0 la tige (le reste : la distance au bord de l'ouverture, au demi-millimètre), 1 la
@@ -170,10 +173,10 @@ if ( part < 0.5 ) {
   float couture = lac * ( creux( d - 0.0110, 0.00045 ) + creux( d - 0.0145, 0.00045 ) ) + ( 1.0 - lac ) * creux( d - 0.0165, 0.00050 );
   // le contrefort : une coque lisse autour du talon ; le bout : la couture de l'empeigne, arquée
   float cf = z + 0.034 - 0.55 * max( y - 0.030, 0.0 ) - 6.0 * max( y - 0.075, 0.0 ) * max( y - 0.075, 0.0 ), coque = smoothstep( 0.0007, - 0.0007, cf ) * ( 1.0 - col ), bout = z - 0.112 + 5.5 * ( pX - 0.163 ) * ( pX - 0.163 );
-  hR += ( 0.0009 * piece + 0.0007 * col + 0.0007 * coque ) * proche( pr * 0.40 ) - 0.0005 * couture * proche( pr * 0.60 ) - 0.0005 * creux( bout, 0.0010 ) * proche( pr * 0.60 );
-  // l'avant du pied, là où l'on frappe : de larges nervures douces
-  float frappe = smoothstep( 0.052, 0.076, z ) * smoothstep( 0.150, 0.128, z ) * smoothstep( 0.0165, 0.0210, d ) * smoothstep( 0.032, 0.040, y ) * smoothstep( 0.0040, 0.0016, pr ), nerf = 0.5 + 0.5 * cos( ( z + 0.45 * y ) * 785.0 ); hR -= 0.00055 * frappe * nerf * nerf;
-  c *= 1.0 + 0.22 * piece + 0.10 * coque; c = mix( c, c * 0.62, col * smoothstep( 0.0050, 0.0020, d ) ); float fin = proche( pr * 0.50 ); c *= 1.0 - 0.42 * fin * couture * fil - 0.40 * creux( cf, 0.0008 + 0.3 * pr ) * ( 1.0 - col ) - 0.36 * creux( bout, 0.0008 + 0.3 * pr ) - 0.16 * frappe * nerf * nerf;
+  hR += ( 0.0009 * piece + 0.0007 * col + 0.0007 * coque ) * proche( pr * 0.40 ) - 0.0005 * couture * proche( pr * 0.60 ) - 0.0007 * creux( bout, 0.0010 ) * proche( pr * 0.60 ) + 0.0005 * smoothstep( - 0.0006, 0.0006, bout ) * proche( pr * 0.40 );
+  // le flanc : une pièce qui part du laçage et file vers la semelle, cousue comme sur une vraie chaussure de foot
+  float fl = z - 0.066 + 0.62 * ( y - 0.030 ) - 5.0 * ( y - 0.052 ) * ( y - 0.052 ), flanc = creux( fl, 0.0008 + 0.3 * pr ) * smoothstep( 0.0130, 0.0150, d ) ; hR += 0.0006 * smoothstep( 0.0006, - 0.0006, fl ) * ( 1.0 - coque ) * ( 1.0 - piece ) * ( 1.0 - col ) * proche( pr * 0.40 );
+  c *= 1.0 + 0.22 * piece + 0.10 * coque - 0.24 * smoothstep( - 0.0006, 0.0006, bout ); c = mix( c, c * 0.62, col * smoothstep( 0.0050, 0.0020, d ) ); float fin = proche( pr * 0.50 ); c *= 1.0 - 0.42 * fin * couture * fil - 0.50 * creux( cf, 0.0010 + 0.4 * pr ) * ( 1.0 - col ) - 0.55 * creux( bout, 0.0010 + 0.4 * pr ) - 0.55 * flanc; c += 0.016 * smoothstep( 0.0006, - 0.0006, fl ) * smoothstep( - 0.0006, 0.0006, cf ) * ( 1.0 - piece ) * ( 1.0 - col ) * smoothstep( 0.028, 0.036, y ); c = mix( c, cLis * 0.55, 0.55 * fin * fil * ( creux( bout + 0.0028, 0.0004 ) + creux( fl + 0.0030, 0.0004 ) * smoothstep( 0.0150, 0.0165, d ) + creux( cf + 0.0030, 0.0004 ) * ( 1.0 - col ) ) );
   float tab = smoothstep( 0.0072, 0.0064, abs( pX - 0.1450 ) ) * step( z, - 0.060 ) * smoothstep( 0.0290, 0.0280, d ) * smoothstep( 0.0012, 0.0022, d ); c = mix( c, cLis, tab ); hR += 0.0006 * tab;
   if ( dehorsC > 0.10 ) { vec2 q = vec2( - sign( vPose.x ) * ( z - 0.0260 ), y - 0.0560 + 0.16 * ( z - 0.026 ) ); vec4 L = poseLogo( uBola, q, vec2( 0.0 ), uT.zw * 1.12 ); c = mix( c, L.rgb, L.a ); }
   o = 0.42 + 0.58 * smoothstep( 0.0, 7.0, cran ); o *= 0.62 + 0.38 * smoothstep( 63.5, 61.0, cran + 0.0 * vu ); brillant = 1.0 + 0.35 * coque - 0.4 * col; mateB = 0.0;

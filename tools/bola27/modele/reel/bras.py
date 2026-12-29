@@ -50,9 +50,19 @@ def isoler(v, t, haut):
         p = q
     u, c = np.unique(p[Tt[:, 0]], return_counts=True); g = u[c.argmax()]; Tt = Tt[p[Tt[:, 0]] == g]; i = np.unique(Tt); r = np.full(len(v), -1); r[i] = np.arange(len(i)); return i, r[Tt]
 def normales(v, t): F = np.cross(v[t[:, 1]] - v[t[:, 0]], v[t[:, 2]] - v[t[:, 0]]); n = np.zeros_like(v); [np.add.at(n, t[:, k], F) for k in range(3)]; return n / np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 1e-12)
-i, t = isoler(V, fin['t'], 1.30); P, W = poser(V[i]); np.savez(sys.argv[4].replace('.npz', '_fin.npz'), v=P, t=t); NF = normales(P, t); arbre = cKDTree(P)
+i, t = isoler(V, fin['t'], 1.30); P, W = poser(V[i])
+# les muscles : le relief du vrai bras, un peu plus marqué (biceps, triceps, dessus de l'avant-bras), l'avant-bras plein sous le coude, le poignet fin
+from scipy.ndimage import gaussian_filter as flou, map_coordinates
+from scipy.interpolate import griddata
+def muscler(P):                                                          # sur une carte du rayon (angle, longueur) : la grosseur moyenne ne bouge pas, seul le relief se creuse
+    x = P[:, 0]; a = np.arctan2(P[:, 1] - 1.4115, P[:, 2] + .036); r = np.hypot(P[:, 1] - 1.4115, P[:, 2] + .036); m = (x > .33) & (x < .69); gx, ga_ = np.linspace(.335, .685, 176), np.arange(120) / 120 * 2 * np.pi; aa, xx = np.meshgrid(ga_, gx)
+    A_ = np.concatenate([a[m] + 2 * np.pi * q for q in (-1, 0, 1)]); R = griddata(np.stack([A_ * .045, np.tile(x[m], 3)], 1), np.tile(r[m], 3), (aa * .045, xx), method='linear'); R = np.where(np.isfinite(R), R, np.nanmean(R)); md = ('nearest', 'wrap')
+    D = flou(R, (2.5, 2.), mode=md) - flou(R, (13, 11), mode=md); D -= D.mean(1, keepdims=True); d = map_coordinates(D, [np.clip((x - .335) / .35 * 175, 0, 175), (a / (2 * np.pi) * 120) % 120], order=1, mode='grid-wrap')
+    g = lambda o, l: np.exp(-((x - o) / l) ** 2); f = 1 + RELIEF * d / np.maximum(r, .01) * doux(x, .350, .385) * (1 - doux(x, .620, .660)) + .045 * g(.515, .045) - .050 * g(.655, .028); Q = P.copy(); Q[:, 1] = 1.4115 + (P[:, 1] - 1.4115) * f; Q[:, 2] = -.036 + (P[:, 2] + .036) * f; return Q
+RELIEF = .9
+P0 = P; P = muscler(P); np.savez(sys.argv[4].replace('.npz', '_fin.npz'), v=P, t=t); NF = normales(P, t); arbre = cKDTree(P)
 # la version du jeu : le corps au premier niveau de détail, réduit là où il est plat (la main garde ses doigts)
-j, tl = isoler(leger['v'], leger['t'], 1.30); PL, WL = poser(leger['v'][j]); d, k = arbre.query(PL); n = NF[k]
+j, tl = isoler(leger['v'], leger['t'], 1.30); PL, WL = poser(leger['v'][j]); d, k = cKDTree(P0).query(PL, k=4); w_ = 1 / (d + 1e-4); w_ /= w_.sum(1, keepdims=True); PL = PL + ((P - P0)[k] * w_[..., None]).sum(1); n = uni((NF[k] * w_[..., None]).sum(1))
 k_ = PL[:, 0] < .365; PL[k_, 1] = np.maximum(PL[k_, 1], 1.3625 - .25 * np.maximum(0, 1.3625 - PL[k_, 1]) * 0)      # (l'aisselle : ce qui tenait encore au buste)
 np.savez(sys.argv[4][:-4] + '_col.npz', v=PL, t=tl, w=WL)                          # (le bras entier, épaule comprise : le maillot tombe dessus)
 # plus haut que l'ourlet de la manche, le bras du corps se fond dans le buste (l'aisselle est ouverte) : on le referme en un tube, qui suit son rayon
@@ -61,7 +71,7 @@ from scipy.sparse import coo_matrix; from scipy.sparse.csgraph import connected_
 _, cc = connected_components(coo_matrix((np.ones(2 * len(tl)), (np.r_[tl[:, 0], tl[:, 1]], np.r_[tl[:, 1], tl[:, 2]])), (len(PL),) * 2)); tl = tl[cc[tl[:, 0]] == np.bincount(cc[tl[:, 0]]).argmax()]
 gar = np.unique(tl); r = np.full(len(PL), -1); r[gar] = np.arange(len(gar)); tl = r[tl]; PL, WL, n = PL[gar], WL[gar], n[gar]
 import subprocess, os
-imp = doux(PL[:, 0], .66, .70) * .5; np.concatenate([PL, n, imp[:, None]], 1).astype('<f4').tofile('/tmp/r_p.bin'); tl.astype('<u4').tofile('/tmp/r_t.bin'); print(subprocess.run(['node', 'reduire.mjs', '/tmp/r_p.bin', '/tmp/r_t.bin', '/tmp/r_o.bin', '3500', '.004', os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '../../../..'))], capture_output=True, text=True).stdout.strip())
+imp = doux(PL[:, 0], .66, .70) * .5; np.concatenate([PL, n, imp[:, None]], 1).astype('<f4').tofile('/tmp/r_p.bin'); tl.astype('<u4').tofile('/tmp/r_t.bin'); print(subprocess.run(['node', 'reduire.mjs', '/tmp/r_p.bin', '/tmp/r_t.bin', '/tmp/r_o.bin', '3500', '.004', '/home/user/SFL'], capture_output=True, text=True).stdout.strip())
 tl = np.fromfile('/tmp/r_o.bin', '<u4').reshape(-1, 3).astype(int); gar = np.unique(tl); r = np.full(len(PL), -1); r[gar] = np.arange(len(gar)); tl = r[tl]; PL, WL, n = PL[gar], WL[gar], n[gar]
 e = np.concatenate([tl[:, [0, 1]], tl[:, [1, 2]], tl[:, [2, 0]]]); cle = e.min(1) * len(PL) + e.max(1); uu, ct = np.unique(cle, return_counts=True); bo = e[np.isin(cle, uu[ct == 1])]; sv = {int(a): int(b) for a, b in bo }; L = [min(sv, key=lambda q: PL[q, 0])]
 while sv[L[-1]] != L[0] and len(L) < 500: L.append(sv[L[-1]])

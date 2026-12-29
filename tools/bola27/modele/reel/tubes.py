@@ -32,11 +32,11 @@ if __name__ == '__main__':
     np.savez(sys.argv[2], v=P.reshape(-1, 3), n=n.reshape(-1, 3), t=np.array(tisser(30, len(y))), o=o.ravel())
     # ── la chaussette ──
     H0, H1 = .0800, .4900; T = flou(R, (5, 5), mode=('nearest', 'wrap')); g = lambda v, o, l: np.exp(-((v - o) / l) ** 2)
-    ep = -.0012 + .0032 * doux(yy, .098, .122); a0 = np.where(aa > np.pi, aa - 2 * np.pi, aa)
-    haut = .392 - .012 * np.abs(a0) ** 2; pl = doux(np.abs(a0 + .12), .98, .74) * doux(yy, .186, .200) * doux(yy, haut, haut - .013); T = T + ep + .0036 * pl                                        # le protège-tibia, devant, un peu vers le dedans
+    ep = -.0016 + .0032 * doux(yy, .080, .104); a0 = np.where(aa > np.pi, aa - 2 * np.pi, aa)
+    haut = .392 - .012 * np.abs(a0) ** 2; pl = doux(np.abs(a0 + .12), .94, .78) * doux(yy, .188, .198) * doux(yy, haut, haut - .010); T = T * (1 + .075 * g(yy, .345, .070) * (.55 - .45 * np.cos(aa - .35)) - .085 * g(yy, .142, .046)) + ep + .0048 * pl                                        # le protège-tibia, devant, un peu vers le dedans
     T += .0024 * doux(yy, .4520, .4555) * doux(yy, .4925, .4865) + .0007 * doux(yy, .4400, .4520)                                                                        # le revers, replié
-    T += .0011 * (g(yy + .004 * np.sin(2 * aa + 1), .150, .0040) + .7 * g(yy + .003 * np.sin(2 * aa - .6), .163, .0040)) * (.6 + .4 * np.cos(aa - .3)) - .0008 * g(yy, .1565, .0030)   # le tissu se tasse à la cheville
-    y = np.concatenate([[.0800, .0920, .1040], np.linspace(.1130, .1720, 7), np.linspace(.1840, .2020, 3), np.linspace(.222, .368, 7), np.linspace(.381, .4400, 5), [.4510, .4552, .4640, .4760, .4850, .4890]]); a = angles(28, .30); A, Y = np.meshgrid(a, y); P, n = points(T, A, Y); o = ombre(T, A, Y); o = np.where((Y > .125) & (Y < .19), .55 + .45 * o, o)
+    T += .0016 * (g(yy + .004 * np.sin(2 * aa + 1), .150, .0040) + .7 * g(yy + .003 * np.sin(2 * aa - .6), .163, .0040)) * (.6 + .4 * np.cos(aa - .3)) - .0008 * g(yy, .1565, .0030)   # le tissu se tasse à la cheville
+    y = np.concatenate([[.0680, .0780, .0880, .0980], np.linspace(.1130, .1720, 7), np.linspace(.1840, .2020, 3), np.linspace(.222, .368, 7), np.linspace(.381, .4400, 5), [.4510, .4552, .4640, .4760, .4850, .4890]]); a = angles(28, .30); A, Y = np.meshgrid(a, y); P, n = points(T, A, Y); o = ombre(T, A, Y); o = np.where((Y > .125) & (Y < .19), .55 + .45 * o, o)
     c = np.stack([axe_x(Y[-1]), Y[-1], axe_z(Y[-1])], 1); ra = P[-1] - c; lr = np.linalg.norm(ra, axis=1, keepdims=True); L1 = P[-1] - ra / lr * .0020 + [0, .0006, 0]; 
     def dedans(h, e): Q, _ = points(T, a, np.full(len(a), h)); u = Q - np.stack([axe_x(Q[:, 1]), Q[:, 1], axe_z(Q[:, 1])], 1); return Q - u / np.linalg.norm(u, axis=1, keepdims=True) * e
     L2, L3 = dedans(.4865, .0040), dedans(.4700, .0052)                    # la doublure suit la chaussette par-dedans : elle ne la traverse plus devant

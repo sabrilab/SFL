@@ -1760,6 +1760,11 @@ sur nos os. Les sources sont dans `tools/bola27/modele/reel/` (Python, numpy, sc
   et s'affine sous la manche : elle ne traverse pas le tissu, bras levés compris.
 - **Short et maillot** (`short.py`, `maillot.py`, `tissu.py`, `buste.py`) : du tissu tombé sur ce corps dans Blender, bras le long du corps, puis remis bras en croix. Les plis sont dans la
   forme ; ceux que le nuanceur peignait sont retirés.
+- **Les leçons du premier jury** (deux juges sur trois préféraient la version d'avant) : un pied juste sous une tige trop haute se lit « chausson ». La tige passe sous la
+  malléole, la taille se pince, le bout s'arrondit sans s'aplatir (`crampon.py`, « la silhouette »). Chaque jambe du short est ramenée à un tube net autour de la cuisse : l'ourlet
+  tel que simulé se déchirait en festons, cuisse levée. La poitrine du maillot est une seule nappe, la taille se resserre de 7 % (`TAILLE`). Le relief des bras se creuse sur une
+  carte du rayon (`RELIEF`), jamais en lissant le maillage : le tube rétrécit et le bras devient une caricature.
+- **Régler vite** : `short.py` et `maillot.py` prennent « forme » en dernier argument ; ils gardent la chute déjà simulée (une minute de moins).
 - **La carrure** (`auGabarit`, `personnage-bola.js`) : `galbe` (jambes), `muscle` (bras), `ample` (short), `gabarit` sans `athlete` pour le maillot. Les crampons ne changent pas.
 - **Refaire** : chaque pièce écrit un `.npz`, `assembler.py` les met dans `joueur.bin`. Ensuite, toujours : `essais/chaussure.mjs --ecrire` et `PEAU` (`rendu/pied.js`), `foule/faire.mjs`,
   et regarder de près avec `essais/gros-plans.mjs` (le même match rejoué par deux versions).

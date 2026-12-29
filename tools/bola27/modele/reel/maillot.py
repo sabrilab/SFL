@@ -4,7 +4,7 @@ import sys, json, time, numpy as np
 from scipy.spatial import cKDTree
 from buste import buste, doux
 from tissu import *
-c = np.load(sys.argv[1]); d = np.load(sys.argv[2]); G = json.load(open(sys.argv[3])); OS = {o[0]: np.array(o[3:]) for o in json.load(open(sys.argv[4]))}; bc = np.load(sys.argv[5]); graine = int(sys.argv[7]) if len(sys.argv) > 7 else 3; raide = float(sys.argv[8]) if len(sys.argv) > 8 else 60; images = int(sys.argv[9]) if len(sys.argv) > 9 else 40; t0 = time.time()
+c = np.load(sys.argv[1]); d = np.load(sys.argv[2]); G = json.load(open(sys.argv[3])); OS = {o[0]: np.array(o[3:]) for o in json.load(open(sys.argv[4]))}; bc = np.load(sys.argv[5]); graine = int(sys.argv[7]) if len(sys.argv) > 7 else 3; TAILLE = .070; raide = float(sys.argv[8]) if len(sys.argv) > 8 else 60; images = int(sys.argv[9]) if len(sys.argv) > 9 else 40; t0 = time.time()
 def tourner(M, p, a, s): # autour de l'axe z, au point p, de a degrés vers le bas (s : le côté)
     a = -np.radians(a) * s; R = np.eye(4); R[:2, :2] = [[np.cos(a), -np.sin(a)], [np.sin(a), np.cos(a)]]; T = np.eye(4); T[:3, 3] = p; I = np.eye(4); I[:3, 3] = -np.asarray(p); return M @ T @ R @ I
 def os_bras(a, cl=8, co=0): # les bras baissés de a degrés, la clavicule de cl
@@ -50,9 +50,11 @@ b = np.random.default_rng(graine).normal(size=(len(f), 3))
 for _ in range(140): b = H @ b
 b = b / np.abs(b).max() * .012 * (1 - ten)[:, None]; pose, A = lbs(P, f, Wf); coupe, _ = lbs(C, f, Wf); print('prêt', len(f), round(time.time() - t0, 1), 's')
 np.savez(sys.argv[6][:-4] + '_pose0.npz', v=np.concatenate([pose] + [k[0] for k in corps]), t=np.concatenate([tf] + [k[1] + o for k, o in zip(corps, np.cumsum([len(pose)] + [len(k[0]) for k in corps]))]))
-res = tomber(coupe, tf, corps, ten, images=images, qualite=6, marge=.0035, masse=.22, tension=14, pli=raide, ample=.0, depart=pose + b); print('simulé', round(time.time() - t0, 1), 's', np.linalg.norm(res - pose, axis=1).max().round(3))
-for k in range(16): res = res + (H @ res - res) * (.5 if k % 2 == 0 else -.52) * (~fb)[:, None]
-np.savez(sys.argv[6][:-4] + '_pose.npz', v=res, t=tf)
+if len(sys.argv) > 11: res = np.load(sys.argv[6][:-4] + '_pose.npz')['v']                  # (« forme » en dernier : on garde la chute déjà simulée)
+else:
+    res = tomber(coupe, tf, corps, ten, images=images, qualite=6, marge=.0035, masse=.22, tension=14, pli=raide, ample=.0, depart=pose + b); print('simulé', round(time.time() - t0, 1), 's', np.linalg.norm(res - pose, axis=1).max().round(3))
+    for k in range(16): res = res + (H @ res - res) * (.5 if k % 2 == 0 else -.52) * (~fb)[:, None]
+    np.savez(sys.argv[6][:-4] + '_pose.npz', v=res, t=tf)
 lie = np.linalg.solve(A[:, :3, :3], (res - A[:, :3, 3])[..., None])[..., 0]; np.savez(sys.argv[6][:-4] + '_lie.npz', v=lie, t=tf, w=Wf, q=q, ts=ts, n=n, vs=vs, bord=fb)
 # sous le bras, la forme cousue : le bras levé ne montre pas de tissu en boule ; la manche garde la moitié de ses plis
 XF, yF = np.abs(f[:, 0]), f[:, 1]; k = .92 * np.maximum(doux(XF, .135, .172) * doux(yF, 1.19, 1.27) * (1 - doux(yF, 1.405, 1.435)), doux(XF, .19, .23) * .8); k = np.clip(k, 0, 1)
@@ -62,7 +64,15 @@ for i in range(14): lie = lie + (H @ lie - lie) * ((.5 if i % 2 == 0 else -.51) 
 # les plis un peu plus creusés que nature : le téléphone les voit
 m_ = lie.copy()
 for _ in range(60): m_ = m_ + (H @ m_ - m_) * (.5 * ~fb)[:, None]
-lie = lie + (lie - m_) * (float(sys.argv[10]) if len(sys.argv) > 10 else .6) * ((1 - ten) * (1 - k) * ~fb * doux(XF, .21, .17))[:, None]
+lie = lie + (lie - m_) * (float(sys.argv[10]) if len(sys.argv) > 10 else .6) * ((1 - ten) * (1 - k) * ~fb * doux(XF, .21, .17) * (.25 + .75 * doux(yF, .955, 1.02)))[:, None]
+# la coupe d'un maillot de foot : la taille marquée, la poitrine en une seule nappe calme, le bas qui tombe droit ; jamais dans la peau
+yl, tor = lie[:, 1], doux(np.abs(lie[:, 0]), .215, .175); pec = tor * doux(yl, 1.10, 1.20) * doux(yl, 1.385, 1.33) * ~fb; lis_ = lie.copy()
+for _ in range(90): lis_ = lis_ + (H @ lis_ - lis_) * (.5 * pec)[:, None]
+lie = lie + (lis_ - lie) * (.70 * pec)[:, None]; cr = np.exp(-((yl - 1.105) / .080) ** 2) * tor; lie[:, 0] *= 1 - TAILLE * cr - .020 * doux(yl, 1.06, .95) * tor; lie[:, 2] = -.004 + (lie[:, 2] + .004) * (1 - .55 * TAILLE * cr)
+for _ in range(12):
+    dd, j = ar.query(lie, k=5); w = 1 / (dd + 2e-3); w /= w.sum(1, keepdims=True); h = (((lie[:, None] - Vb[j]) * NB[j]).sum(2) * w).sum(1); nn = (NB[j] * w[..., None]).sum(1); nn[:, 1] *= .2; nn /= np.linalg.norm(nn, axis=1, keepdims=True) + 1e-9
+    lie = lie + nn * (np.clip(.0065 - h, 0, .003) * (dd[:, 0] < .05) * tor * doux(yl, 1.36, 1.30))[:, None]
+for i in range(8): lie = lie + (H @ lie - lie) * ((.5 if i % 2 == 0 else -.51) * ~fb * tor)[:, None]
 # l'ourlet du bas droit
 ob = np.nonzero(fb & (yF < .96))[0]; dy = lie[ob, 1] - .930; dd, j = cKDTree(f[ob][:, [0, 2]]).query(lie[:, [0, 2]], k=4); w = 1 / (dd + 2e-3); w /= w.sum(1, keepdims=True); lie[:, 1] -= (dy[j] * w).sum(1) * doux(1.06 - lie[:, 1], 0, .12) * (XF < .2)
 fn = normales(lie, tf); np.savez(sys.argv[6][:-4] + '_fin.npz', v=lie, t=tf)
