@@ -243,10 +243,10 @@ void main() {
   // les creux de pas peints (A : à l'échelle d'un pied ; tournés de 18°, ils revenaient tous les 2,8 m dans l'axe des lignes), les cuvettes (A2 : la
   // même image deux fois et demie plus grande, tournée de 38°), les bosses (B), le grain (g0). A et A2 ont les tailles et les forces de l'ancien
   // sable : trois jurys à l'aveugle l'ont préféré, vu de la tribune, à tout ce que j'ai essayé d'autre (plus fin : « une moquette » ; plus creusé :
-  // « du papier froissé, de la terre labourée »). À moins de sept mètres de la caméra, A2 change de taille (une fois et demie A) : de près, ces
-  // grandes cuvettes molles faisaient des taches brunes. Entre les deux, w2 l'éteint : le changement ne se voit pas.
-  vec4 A = texture2D( tSable, mA * p * 0.36 + 0.17 ), A2 = texture2D( tSable, m * p * ( loin < 7.0 ? 0.24 : 0.137 ) + ( loin < 7.0 ? 0.41 : 0.23 ) ), B = texture2D( tOndes, m * p * 0.137 + 0.23 ), G = vec4( 0.502 );
-  float g0 = ( texture2D( tOndes, m * p * 0.78 ).a - 0.5 ) * ( 1.0 - smoothstep( 35.0, 80.0, loin ) ), g2 = 0.0, pres = 1.0 - smoothstep( 2.0, 9.0, loin ), tv = smoothstep( 6.0, 18.0, loin ), w2 = loin < 7.0 ? 1.0 - smoothstep( 4.0, 7.0, loin ) : smoothstep( 7.0, 10.0, loin );
+  // « du papier froissé, de la terre labourée »). Essayé puis retiré : A2 plus serré à moins de sept mètres (entre quatre et dix mètres le
+  // sable devenait plat ; les taches brunes de près venaient de la lumière, pas de la taille des cuvettes).
+  vec4 A = texture2D( tSable, mA * p * 0.36 + 0.17 ), A2 = texture2D( tSable, m * p * 0.137 + 0.23 ), B = texture2D( tOndes, m * p * 0.137 + 0.23 ), G = vec4( 0.502 );
+  float g0 = ( texture2D( tOndes, m * p * 0.78 ).a - 0.5 ) * ( 1.0 - smoothstep( 35.0, 80.0, loin ) ), g2 = 0.0, pres = 1.0 - smoothstep( 2.0, 9.0, loin ), tv = smoothstep( 6.0, 18.0, loin );
   // (de près : un petit relief, et un mouchetis de 1,3 mm pour le pied filmé de tout près ; une seule lecture)
   if ( pres > 0.0 ) { G = texture2D( tOndes, p * 3.1 ); g2 = G.a - 0.5; }
   // ce qu'on y a fait (T). La toile des traces a des points de 2 cm : lue telle quelle, le bord d'une empreinte sortait en dents de peigne ; le
@@ -257,16 +257,17 @@ void main() {
   // l'usure : par plaques, plus forte au milieu et devant les buts qu'au pied de la palissade ; dehors, la plage où tout le monde marche
   float dedans = min( 15.75 - a.x, 9.75 - a.y ), hors = smoothstep( 0.0, 1.1, - dedans );
   float usure = mix( ( 0.74 + 0.46 * smoothstep( 0.3, 0.7, B.b ) ) * ( 0.74 + 0.26 * smoothstep( 0.0, 3.0, dedans ) ), 0.85, hors );
-  vec2 pente = ( ( A.rg - 0.502 ) * mA ) * ( 1.95 * usure ) + ( ( A2.rg - 0.502 ) * m ) * ( ( loin < 7.0 ? 1.35 * usure : 1.25 ) * w2 ) + ( ( B.rg - 0.502 ) * m ) * 0.5 + ( T.rg - 0.502 ) * ( 3.8 + 1.2 * pres );
-  float haut = A.b * 0.55 + mix( 0.5, A2.b, w2 ) * 0.45, grain = g0 * 0.4, brille = 0.0;
+  vec2 pente = ( ( A.rg - 0.502 ) * mA ) * ( 1.95 * usure ) + ( ( A2.rg - 0.502 ) * m ) * 1.25 + ( ( B.rg - 0.502 ) * m ) * 0.5 + ( T.rg - 0.502 ) * ( 6.5 + 2.5 * pres );
+  float haut = A.b * 0.55 + A2.b * 0.45, grain = g0 * 0.4, brille = 0.0; vec2 fin = vec2( 0.0 );
   if ( pres > 0.0 ) {
-    pente += ( ( G.rg - 0.502 ) * 0.9 + vec2( g0, g2 ) * 0.55 ) * pres;
+    // (les petits creux de l'ancien sable, le relief peint relu huit fois plus serré : de près, le jury y lisait « de vrais creux de pas »)
+    fin = ( ( G.rg - 0.502 ) * 0.9 + vec2( g0, g2 ) * 0.55 + ( texture2D( tSable, p * 2.9 ).rg - 0.502 ) * 0.5 ) * pres;
     grain += g2 * 1.1 * pres;
     // les grains qui accrochent le soleil : rares, et pas les mêmes selon d'où l'on regarde
     brille = smoothstep( 0.3, 0.47, g2 ) * smoothstep( 0.55, 1.0, fract( g0 * 9.0 + dot( V.xz, vec2( 5.3, 3.7 ) ) ) ) * pres;
   }
   float d = rive( p ), mouille = smoothstep( -5.2 + ( large - 0.5 ) * 2.4, -2.0, d );
-  pente *= 1.0 - 0.8 * mouille;
+  pente *= 1.0 - 0.8 * mouille; fin *= 1.0 - 0.8 * mouille;
   // les rubans, bleus : posés, pas peints. Ils ondulent de quelques centimètres ; les pas les enterrent, le sable les recouvre un peu sur les
   // bosses ; et une sangle est plate
   vec2 pr = p + ( B.rg - 0.502 ) * 0.07 + 0.02 * sin( p.yx * 0.9 + 1.3 );
@@ -274,20 +275,22 @@ void main() {
   // (le sable qui les recouvre sur les bosses : de la tribune, comme sur l'ancien sable, mais jamais jusqu'à les effacer)
   float enfoui = max( smoothstep( 0.2, 0.75, T.b + 0.35 * T.a + g0 * 0.5 ), mix( 0.3 * smoothstep( 0.55, 0.95, haut + g0 * 0.3 ), 0.35 * smoothstep( 0.66, 0.84, haut ), tv ) );
   float ligne = max( rb.x, rb.y * 0.92 ) * ( 1.0 - enfoui );
-  pente *= 1.0 - 0.6 * ligne;
-  vec3 N = normalize( vec3( - pente.x, 1.0, - pente.y ) );
+  pente *= 1.0 - 0.6 * ligne; fin *= 1.0 - 0.6 * ligne;
+  // (deux pentes : celle des creux et des bosses, et le grain fin. Le soleil se lit surtout sur la première : avec tout le grain dans la même
+  //  normale, la crête éclairée d'une bosse se défaisait en mouchetis et il ne restait du creux que sa teinte sombre, « une tache »)
+  vec3 N = normalize( vec3( - pente.x - fin.x, 1.0, - pente.y - fin.y ) );
   // sa teinte : dorée ; plus pâle sur les crêtes, plus soutenue dans les creux et là où l'on vient de remuer le sable du dessous. Dehors, un rien plus terne
   // (de près, un creux plus foncé de teinte faisait une tache sale, « peau de léopard » : il se lit par sa lumière ; de la tribune, où les pentes se
   //  fondent, c'est la teinte qui porte le relief)
-  float clair = clamp( mix( 0.5, haut, 0.35 + 0.25 * smoothstep( 3.0, 8.0, loin ) + 0.4 * tv ) * 1.25 - 0.12 + ( large - 0.5 ) * 0.5 - 0.4 * T.b + grain * 0.5, 0.0, 1.0 );
-  vec3 sable = mix( vec3( ${TEINTE[0]} ), vec3( ${TEINTE[1]} ), clair ) * ( 1.0 - 0.15 * T.a * ( 1.0 - hors ) + grain * 0.22 ) * mix( vec3( 1.0 ), vec3( 0.95, 0.93, 0.9 ), hors );
+  float clair = clamp( mix( 0.5, haut, 0.6 + 0.4 * tv ) * 1.25 - 0.12 + ( large - 0.5 ) * 0.5 - 0.12 * T.b + grain * 0.5, 0.0, 1.0 );
+  vec3 sable = mix( vec3( ${TEINTE[0]} ), vec3( ${TEINTE[1]} ), clair ) * ( 1.0 - 0.06 * T.a * ( 1.0 - hors ) + grain * 0.22 ) * mix( vec3( 1.0 ), vec3( 0.95, 0.93, 0.9 ), hors );
   sable = mix( sable, vec3( ${MOUILLE} ), mouille * 0.92 );
   vec3 fond = mix( sable, vec3( 0.016, 0.09, 0.43 ), ligne );
   // (le symbole du rond central : du sable mouillé au pochoir, que les vieux pas entament et que le jeu efface)
   if ( r < 2.3 ) { vec2 l = p / uLogo; fond = mix( fond, fond * vec3( 0.74, 0.72, 0.7 ), texture2D( tLogo, vec2( l.x, - l.y ) + 0.5 ).a * step( max( abs( l.x ), abs( l.y ) ), 0.5 ) * clamp( 0.1 + 1.3 * A.b + g0 * 0.6, 0.0, 1.0 ) * ( 1.0 - 0.85 * T.a ) ); }
   // la lumière : le soleil (l'ombre des joueurs, qui se casse dans les creux et ondule sur les bosses ; celle du décor), le ciel qui n'entre pas dans les creux, le sable d'en face
   float o = min( ombresAu( p + uSoleil.xz * ( 0.045 * T.b - 0.08 * ( haut - 0.5 ) ) ).r, texture2D( tFixe, vec2( p.x, - p.y ) / vec2( ${CARTE.x.toFixed(1)}, ${CARTE.z.toFixed(1)} ) + 0.5 ).r ); if ( a.x > ${(CARTE.x / 2 - 0.1).toFixed(1)} || a.y > ${(CARTE.z / 2 - 0.1).toFixed(1)} ) o = 1.0;
-  float bord = abs( max( a.x - 16.0, a.y - 10.0 ) ), ns = dot( N, uSoleil ), nl = max( ns, 0.0 );
+  float bord = abs( max( a.x - 16.0, a.y - 10.0 ) ), ns = mix( dot( normalize( vec3( - pente.x, 1.0, - pente.y ) ), uSoleil ), dot( N, uSoleil ), 0.4 ), nl = max( ns, 0.0 );
   // (rugueux, il renvoie vers le soleil : plus clair quand on l'a dans le dos, plus sombre à contre-jour ; pris sur le plan moyen, sans bruit)
   float sr = dot( uSoleil, V ) - uSoleil.y * V.y, retro = 0.84 + 0.2 * sr / ( sr > 0.0 ? max( uSoleil.y, V.y ) : 1.0 );
   float creux = clamp( 0.5 + 0.6 * haut - 0.4 * T.b, 0.0, 1.0 );
@@ -295,8 +298,12 @@ void main() {
   //  et l'ombre en garde un peu partout, davantage sur ce qui regarde le soleil, avec un peu moins de ciel : une ombre brune plutôt que grise,
   //  où le relief se lit encore (l'ombre des banderoles faisait « une dalle de béton »). De la tribune, moitié moins : le versant
   //  à l'ombre de chaque cuvette doit rester sombre, c'est lui qui dessine le terrain)
+  // (cinquième jury, version contre l'ancien sable, mêmes corps : l'ancien gagnait six vues sur sept, « de vrais creux, un bord éclairé et un fond
+  //  à l'ombre » contre « des taches plates, sans direction de lumière ». Le relief était le même ; la lumière non : le sable rugueux baissait
+  //  le soleil d'un tiers à contre-jour, le ciel et le rebond remplissaient le côté à l'ombre. Donc : la rugosité ne baisse que la moyenne, l'écart
+  //  d'une pente à l'autre reste celui du soleil entier ; le ciel au fond des creux comme avant ; le rebond moitié moindre)
   float face = max( clamp( 1.0 - ns / uSoleil.y, 0.0, 1.0 ), 1.0 - creux );
-  vec3 lum = uEclat * ( nl * retro * o ) + uCiel * ( ( 0.62 + 0.5 * creux ) * mix( 0.72, 1.0, smoothstep( 0.0, 0.6, bord ) ) * ( 1.0 - 0.14 * ( 1.0 - o ) ) ) + uEclat * vec3( 0.25, 0.165, 0.075 ) * ( ( 0.55 + 0.45 * o ) * face * uSoleil.y * ( 0.8 - 0.45 * tv ) + ( 0.06 + 0.12 * clamp( ns / uSoleil.y, 0.0, 1.6 ) ) * ( 1.0 - o ) );
+  vec3 lum = uEclat * ( max( 0.0, uSoleil.y * retro + ns - uSoleil.y ) * o ) + uCiel * ( ( 0.68 + 0.45 * haut - 0.12 * T.b ) * mix( 0.72, 1.0, smoothstep( 0.0, 0.6, bord ) ) * ( 1.0 - 0.14 * ( 1.0 - o ) ) ) + uEclat * vec3( 0.25, 0.165, 0.075 ) * ( ( 0.55 + 0.45 * o ) * face * uSoleil.y * ( 0.4 - 0.2 * tv ) + ( 0.06 + 0.12 * clamp( ns / uSoleil.y, 0.0, 1.6 ) ) * ( 1.0 - o ) );
   vec3 c = fond * lum + uEclat * brille * nl * o * 0.4 + ligne * uCiel * ( 0.07 * ( 0.3 + 0.7 * o ) * pow( max( 1.0 - V.y, 0.0 ), 3.0 ) );
   // (face au soleil, caméra basse : le sable sec blanchit en nappe)
   vec3 Hs = normalize( uSoleil + V );

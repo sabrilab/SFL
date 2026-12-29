@@ -123,7 +123,10 @@ export function creerTracesSable({ px = 2048 } = {}) {
   /** Un pas : la cheville en (x, z) (décor), le pied vers (ax, az) ; f (0…1) : la force de l'appui. */
   function empreinte(x, z, ax, az, f, vieux = 1, h = Math.random) {
     // (dans le sable sec, aucune n'est nette : chacune a sa taille, son creux, son biais ; et celui qui court en jette derrière lui, qui retombe en petits creux)
-    const P = TRACES.pied, g = 0.84 + 0.3 * h(), d = (TRACES.creux[0] + TRACES.creux[1] * f) * vieux * (0.7 + 0.6 * h()), a = (h() - 0.5) * 0.5, c = Math.cos(a), s = Math.sin(a), bx = ax * c - az * s, bz = ax * s + az * c;
+    // (29/12, vu sur l'affiche prise en fin de match : là où tout le monde est passé, des centaines de pas nets et de même creux faisaient des hachures.
+    //  Dans du sable déjà remué, un pas marque moitié moins : les zones de jeu deviennent un relief doux et brouillé, les pas nets restent sur le sable intact)
+    const deja = D[(clamp(Math.floor((z + EZ / 2) * kz), 0, H - 1) * L + clamp(Math.floor((x + EX / 2) * kx), 0, L - 1)) * 4 + 3] / 255;
+    const P = TRACES.pied, g = 0.84 + 0.3 * h(), d = (TRACES.creux[0] + TRACES.creux[1] * f) * vieux * (0.7 + 0.6 * h()) * (1 - 0.5 * deja), a = (h() - 0.5) * 0.5, c = Math.cos(a), s = Math.sin(a), bx = ax * c - az * s, bz = ax * s + az * c;
     // (lancé, il ne pose que l'avant du pied, plus creux ; au pas, le pied entier)
     const pointe = f > 0.55 && h() < 0.6, ar = pointe ? 0.035 : P.arriere, t1 = h() * 6.283, t2 = h() * 6.283, e1 = 0.1 + 0.12 * h(), e2 = 0.06 + 0.1 * h();
     F1x = Math.cos(t1) * e1; F1z = Math.sin(t1) * e1; F2c = Math.cos(t2) * e2; F2s = Math.sin(t2) * e2; Fm = 1 + e1 + e2;

@@ -1784,6 +1784,35 @@ projet (`bola27-corps/sources/`). Les anciens `modele/construire.py` et `modele/
   là sans le tissu animé : c'est la pose de la manche). La chaussure, « longue et basse, une chaussure de ville » pour les trois : l'avant-pied prend de la hauteur au lieu d'en perdre,
   en dôme (`crampon.py`, « la silhouette ») : + 22 % au milieu du bout rapporté, moitié moins à la pointe, presque rien sur les flancs, et le pied garde sa longueur. Monté partout pareil
   et jusqu'à la pointe (+ 18 %, 6 mm de moins en long), un juge du dixième jury sur trois le lisait « sabot, nez vertical, coupé droit, pataude ». Sous les lacets d'une chaussure claire, la languette est moins grise (0,76 au lieu de 0,60) : on y lisait un vide.
+- **Les leçons des douzième et treizième jurys** (29/12, face à l'image de Bola aux trois joueurs). Grossir les membres pour coller à ses mesures (mollet, cuisse, avant-bras, + 6 à 10 %)
+  a perdu, deux voix contre une : « bras boudinés, avant-bras plus gros que le biceps, silhouette trapue, short en boîte » ; les juges lisent ses joueurs élancés, pas épais. Ne pas y revenir
+  sans redessiner le muscle. Gardé de cette passe : le short pèse (`MASSES`, neuvième nombre, `tissu.js` : cuisse levée, il pend dessous au lieu de rester en anneau), le liseré est plus faible
+  sur le short. **La manche** descend aux deux tiers du bras, comme sur l'image (`manche.py` : elle finit à 0,368 au lieu de 0,348, tube droit à 1 cm du bras, posé sur le dessus ;
+  à 0,382 et 8 mm, « trop longue, en cloche raide » ; à 6 mm, « moulée sur le biceps, le bras se lit en tube ») ; son bout est écrit à trois endroits, à changer ensemble : `manche.py`,
+  `dM` et le `discard` de la peau (`joueur-sculpte.js`), le poids du tissu (`poidsTissu`, `tissu.js`). L'envers de la manche reste dans l'ombre (presque noir chez les noirs, gris doux
+  chez les blancs) : les liserés l'éclairaient, et de côté on lisait « un débardeur, un trou à l'épaule ». **L'ourlet du short** : son repli, réduit à 26 points par jambe contre une
+  centaine pour le bord, dépassait en dents ; `ourlet.py` le retire, lisse le bord, le laisse horizontal (remonté côté entrejambe, on lisait « une encoche ») et l'écarte de la cuisse
+  de 12 mm tout autour. Les « dents » qui restaient en match n'étaient pas l'ourlet : c'était la peau de la cuisse, éclairée par les liserés, vue en éclats juste sous lui ; le short
+  porte donc son ombre sur 2 cm de cuisse (`genre === 'peau' && !base`, `joueur-sculpte.js` ; sur 5 cm, la cuisse assombrie se lisait « un cuissard »).
+- **Les leçons du quatorzième jury** (29/12). Les deux défauts que tous les juges citaient, dans toutes les versions, venaient du tissu qui bouge (`tissu.js`), pas du maillage :
+  « une pointe de tissu qui pend entre les cuisses » (le dedans de la jambe du short, haut de 17 cm, suivait la masse comme le dehors, haut de 30 : son coin partait en pointe ; il ne
+  prend plus qu'un tiers du mouvement, et le poids ne joue que cuisse vraiment levée) et « le short en cloche sur la cuisse levée, ouvert sur son envers » (le tissu ne pouvait que
+  s'écarter du membre : il peut maintenant rentrer de son jeu, 1 cm au short, 6 mm à la manche, et se pose sur la cuisse). L'entrejambe du short est dans l'ombre (« un coin gris clair »).
+  Pour retrouver un tel défaut : `essais` du banc de studio avec une pose (`rot`), puis le même instant du match de très près ; si le studio est propre, c'est le tissu ou la lumière du
+  match. La chaussure élargie de 10 % (`crampon.py`, `gros`) : « un sabot » pour un juge, rien pour les autres, retirée. Le mollet plus plein (`mollet.py`, + 9 % sous la chaussette) : gardé.
+  Deux versions trop proches font un jury qui se contredit (un juge voyait des bras « plus musclés » dans des bras identiques) : ne lui soumettre qu'un écart qui se voit.
+  **Les plis** (`pli`, MAILLOT et SHORT) : 1,8 fois plus larges et un relief 2,6 fois plus fort ; au-delà (albédo à 0,8), ce sont des taches sur le blanc ; sous l'aisselle le relief
+  est coupé, le maillage froissé y montrait ses facettes. **Les chaussures** : un cuir qui brille (`brillant` 0,56 : c'est un multiplicateur de rugosité, plus bas = plus brillant), une
+  trépointe peinte au bas de la tige, le col un ton plus gris sur les claires, et plus de bout rapporté (« une chaussure de ville ») : trois rangs de piqûres en travers de l'empeigne (`RANGS`).
+- **Après le quinzième jury** (29/12 ; trois juges sur trois pour la version d'avant, autour de 6 sur 10 face à l'image). **Les noirs** : face à la lumière, le maillot noir sortait
+  gris en match (56 sur 255 au milieu du torse, 23 sur l'image de Bola ; short 40 contre 18) : le reflet du ciel (`F0` du tissu, `rendu/lumiere.js`) pèse dix fois l'albédo d'un noir.
+  `NOIR` (`joueur-sculpte.js`) : en match, un tissu sombre ne garde que la moitié de la lumière de face ; les liserés de contre-jour sont posés après, la silhouette reste. Mesurer
+  avant de juger : une boîte de pixels au milieu du torse, sur la même image du match. **La chaussure noire** est noire jusqu'à la semelle, aux barrettes et aux lacets, comme sur
+  l'image ; une seule bande blanche, à nous, descend du laçage à la semelle des deux côtés (`bn`, le long de la couture du flanc `fl`) ; jamais trois bandes. La blanche est blanche
+  jusqu'aux barrettes. Seizième jury (2 sur 3 pour ce lot) : toute noire, « une masse noire où l'on ne lit ni le dessus ni la semelle » en match ; la semelle et les lacets sont donc
+  gris sombre, pas noirs ; la bande, fine (6 mm), ne touche ni les piqûres du bout ni la lune du logo (reculé de 8 mm). **Les mains** : `main.py` grossit les doigts autour de leur os (38 %), la paume (18 %) et le poignet (14 %), sans rien allonger. **Le short** : l'ourlet à
+  2 cm de la cuisse (`ourlet.py`, jeu 0,020) ; et dans `tissu.js`, le poids (`uPend`) est séparé du retard (`uTissu`) : seul le poids peut poser le tissu sur le membre (1,6 cm au
+  short, 8 mm à la manche), le retard ne fait que l'écarter, sinon le short se plaquait sur la cuisse à chaque foulée (« un cuissard »).
 - **La carrure** (`auGabarit`, `personnage-bola.js`) : `galbe` (jambes), `muscle` (bras), `ample` (short), `gabarit` sans `athlete` pour le maillot. Les crampons ne changent pas. À la carrure 0 aussi,
   `auGabarit` rend une copie : `rendu/loin.js` écrit ses paliers dans la forme qu'il affiche, et une carrure faite plus tard se clonait sur une forme réduite (chaussettes et short troués).
 - **La foule** porte nos chaussures : `foule/sculpter.mjs` décode l'octet d'ombre du crampon (`ombreCrampon`), sinon les baskets des spectateurs sortent tachées.
@@ -1962,26 +1991,38 @@ Triangles par image, profil téléphone (`perf.mjs`) : Marcq 35 700, Stade BOLA 
 Bola : « Refais une passe », « Réalisme », « Sable ». Lu comme : le sable de la map Beach soccer doit faire plus vrai. Avant : un relief
 peint, juste vu de la tribune, mais flou et sans grain de près, des ombres de contact en taches de suie, et rien n'y laissait de trace.
 
-- **Ce que quatre jurys à l'aveugle ont tranché** (ancien sable contre chaque essai, mêmes vues, ordre tiré au sort) : vu de la tribune,
+- **Ce que sept jurys à l'aveugle ont tranché** (ancien sable contre chaque essai, mêmes vues, ordre tiré au sort) : vu de la tribune,
   le relief de l'ancien sable est le plus juste (des creux à l'échelle d'un pied, des cuvettes deux fois et demie plus grandes). Un sable
   ratissé puis piétiné faisait « du velours côtelé » et « des gélules » ; un relief plus fin, « une moquette » ; un relief plus creusé,
   « du papier froissé ». Le sable d'aujourd'hui garde donc ce relief (`A`, `A2` dans `FRAG_SABLE`, `rendu/sols.js`) et change le reste.
   Ne pas retoucher ces deux tailles ni leurs forces sans repasser par un jury. Le quatrième jury, sur la version finale : vu de la
   tribune, les trois jurés la préfèrent à l'ancien sable (sable plus clair, ombres longues qui posent les joueurs, lignes en ruban, logo
-  réduit à une trace) ; au ras du sol, deux sur trois préféraient encore les creux de l'ancien. D'où, à moins de sept mètres de la
-  caméra seulement, `A2` plus serré (une fois et demie `A`), éteint entre quatre et dix mètres pour que le changement ne se voie pas.
+  réduit à une trace) ; au ras du sol, deux sur trois préféraient encore les creux de l'ancien. Le cinquième, avec les mêmes corps des
+  deux côtés, a rendu six vues sur sept à l'ancien sable : la lumière avait aplati le relief (« plat et orangé, des taches de léopard,
+  le ballon flotte »). Corrigé en deux fois (voir « La lumière ») ; le septième : 29 points contre 6 pour le nouveau, les neuf votes des
+  vues de la tribune et les trois de la frappe, et au ras du sol quatre votes contre cinq (encore cité : des empreintes « en tache
+  d'encre », le pied posé sur le sable et pas dedans). Un relief plus serré à moins de sept mètres, essayé, faisait une bande plate
+  entre quatre et dix mètres : retiré.
 - **Net de près** : un grain peint dont les réductions gardent le contraste (`peindreOndes`, réductions faites à la main), un petit relief
-  et un mouchetis lus seulement à moins de neuf mètres. De près, un creux se lit par sa lumière, pas par une tache plus foncée.
+  et un mouchetis lus seulement à moins de neuf mètres, avec les petites fossettes de l'ancien sable. De près, un creux se lit par sa
+  lumière, pas par une tache plus foncée : les traces ne foncent presque plus la teinte (`T.b`, `T.a`), leur pente compte davantage,
+  et le soleil se lit surtout sur les creux et les bosses (`pente`), le grain fin (`fin`) n'y entre que pour quatre dixièmes : tout
+  mêlé, la crête éclairée d'une bosse se défaisait en mouchetis.
 - **Le sable garde ce qu'on y fait** (`rendu/sable-traces.js`) : une toile tamponnée sur le processeur, posée sur 34 × 21,25 m (pentes en
   rouge et vert, creux en bleu, sable remué en alpha). Le pied qui se pose y laisse une empreinte à sa taille, jamais deux fois la même,
   le pied qui traîne sa rayure, le ballon son sillon, son cratère quand il retombe (l'événement « rebond » de la simulation, `sable.choc`)
   et la marque du pied à la frappe, le corps qui tombe sa tranchée. À plat au coup d'envoi. `match.js` l'alimente (`sable.maj`), la
   renvoie par petites zones (`sable.envoyer`) et l'efface à chaque nouveau match (`sable.vider`). Rien n'y est tamponné à l'accueil ni à
-  l'école des dribbles ; un joueur reposé d'un coup (coup d'envoi, touche) ne laisse pas de traînée (`coupe`, `sautes`).
+  l'école des dribbles ; un joueur reposé d'un coup (coup d'envoi, touche) ne laisse pas de traînée (`coupe`, `sautes`). Un pas posé sur
+  du sable déjà remué marque moitié moins (`deja`, `empreinte`) : en fin de match, des centaines de pas nets et de même creux faisaient
+  des hachures sur l'affiche ; les zones de jeu deviennent un relief doux, les pas nets restent sur le sable intact (vu sur l'affiche
+  et à 150 s, pas jugé à l'aveugle).
 - **Propre de loin comme de près** : quatre niveaux de réduction tenus à la main et renvoyés avec la zone salie (three.js n'en refait
   aucun en match), des tampons lissés à quatre points par case, une lecture décalée par le grain (sans elle, le bord d'une empreinte
   sortait en dents de peigne), rien à moins de huit points du bord de la toile.
-- **La lumière** : le soleil bas, un sable rugueux qui renvoie vers le soleil, le rebond chaud du sable d'en face dans les creux et dans
+- **La lumière** : la rugosité ne baisse que la moyenne du soleil à contre-jour, jamais son contraste sur les bosses (multipliée au
+  soleil, elle l'affaiblissait d'un tiers : « plat ») ; le ciel dans les creux comme dans l'ancien sable ; le rebond chaud moitié moins
+  fort. Le soleil bas, un sable rugueux qui renvoie vers le soleil, le rebond chaud du sable d'en face dans les creux et dans
   les ombres (brunes, pas grises ; moitié moins de la tribune, où le versant à l'ombre dessine le terrain), l'ombre des joueurs qui
   ondule sur les bosses. Dans une ombre portée, moins de ciel et plus de rebond, plus fort sur ce qui regarde le soleil : l'ombre des
   banderoles n'est plus une dalle grise, le relief s'y lit. Les rubans des lignes sont posés sur le sable, enterrés là où l'on a couru. Aucune rayure au sol.
@@ -1992,8 +2033,8 @@ peint, juste vu de la tribune, mais flou et sans grain de près, des ombres de c
 - **Les ombres de contact** (`creerOmbres`, `ton`) : sur le sable, plus claires et brunes, celle du bassin à quatre dixièmes.
 - **Tailles** (`QUALITES`, `plateau-plage.js`) : la toile, 1024 × 640 sur un téléphone modeste, 1536 × 960 sur un téléphone, 2048 × 1280
   au-delà (mémoire : 1,3 fois la toile) ; `filtre`, le filtrage en biais du relief et du grain, [2, 1], [4, 1], [8, 2], [8, 4].
-- **Ce que ça coûte** : une image de la plage en dessin logiciel, 844 × 390, qualité téléphone : de 140 à 145 ms avant, de 156 à 158 ms
-  après (médianes de trois mesures alternées, `filtre` à 8 partout : 170 ms). Aucun programme lié pendant un match (`sable.chauffer` fait le premier envoi
+- **Ce que ça coûte** : une image de la plage en dessin logiciel, 844 × 390, qualité téléphone : de 137 à 146 ms avant, de 152 à 159 ms
+  après (médianes de mesures alternées, `filtre` à 8 partout : 170 ms). Aucun programme lié pendant un match (`sable.chauffer` fait le premier envoi
   partiel au chargement). Rien d'alloué par image.
 - **Les couleurs vont ensemble** : `TEINTE` et `MOUILLE` (`rendu/sols.js`), la mer (`plateau-plage.js`), les grains (`MATIERES.sable`).
 - **Pas fait** : en pleine course, le pied effleure le sable plus qu'il ne s'y enfonce (à l'arrêt il s'y enfonce de près de cinq
