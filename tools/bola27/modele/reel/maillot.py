@@ -66,13 +66,17 @@ m_ = lie.copy()
 for _ in range(60): m_ = m_ + (H @ m_ - m_) * (.5 * ~fb)[:, None]
 lie = lie + (lie - m_) * (float(sys.argv[10]) if len(sys.argv) > 10 else .6) * ((1 - ten) * (1 - k) * ~fb * doux(XF, .21, .17) * (.25 + .75 * doux(yF, .955, 1.02)))[:, None]
 # la coupe d'un maillot de foot : la taille marquée, la poitrine en une seule nappe calme, le bas qui tombe droit ; jamais dans la peau
-yl, tor = lie[:, 1], doux(np.abs(lie[:, 0]), .215, .175); pec = tor * doux(yl, 1.10, 1.20) * doux(yl, 1.385, 1.33) * ~fb; lis_ = lie.copy()
+yl, tor = lie[:, 1], doux(np.abs(lie[:, 0]), .215, .175); pec = tor * doux(yl, 1.00, 1.12) * doux(yl, 1.385, 1.33) * doux(lie[:, 2], -.05, .0) * ~fb; lis_ = lie.copy()
 for _ in range(90): lis_ = lis_ + (H @ lis_ - lis_) * (.5 * pec)[:, None]
-lie = lie + (lis_ - lie) * (.70 * pec)[:, None]; cr = np.exp(-((yl - 1.105) / .080) ** 2) * tor; lie[:, 0] *= 1 - TAILLE * cr - .020 * doux(yl, 1.06, .95) * tor; lie[:, 2] = -.004 + (lie[:, 2] + .004) * (1 - .55 * TAILLE * cr)
+lie = lie + (lis_ - lie) * (.85 * pec)[:, None]; cr = np.exp(-((yl - 1.105) / .080) ** 2) * tor; lie[:, 0] *= 1 - TAILLE * cr - .020 * doux(yl, 1.06, .95) * tor; lie[:, 2] = -.004 + (lie[:, 2] + .004) * (1 - .55 * TAILLE * cr)
 for _ in range(12):
     dd, j = ar.query(lie, k=5); w = 1 / (dd + 2e-3); w /= w.sum(1, keepdims=True); h = (((lie[:, None] - Vb[j]) * NB[j]).sum(2) * w).sum(1); nn = (NB[j] * w[..., None]).sum(1); nn[:, 1] *= .2; nn /= np.linalg.norm(nn, axis=1, keepdims=True) + 1e-9
     lie = lie + nn * (np.clip(.0065 - h, 0, .003) * (dd[:, 0] < .05) * tor * doux(yl, 1.36, 1.30))[:, None]
 for i in range(8): lie = lie + (H @ lie - lie) * ((.5 if i % 2 == 0 else -.51) * ~fb * tor)[:, None]
+# le haut du dos : la courbe du dos d'avant, plus droite, sinon le nom floqué se déforme et s'efface vers le col
+dv = (v0[:, 2] < -.02) & (np.abs(v0[:, 0]) < .20) & (v0[:, 1] > 1.05); dd, j = cKDTree(v0[dv][:, :2]).query(lie[:, :2], k=8); w = 1 / (dd + 4e-3); w /= w.sum(1, keepdims=True); zd = (v0[dv][j, 2] * w).sum(1) - .004
+k = doux(yl, 1.14, 1.30) * doux(yl, 1.455, 1.435) * doux(-lie[:, 2], .03, .06) * doux(np.abs(lie[:, 0]), .165, .115) * ~fb; lie[:, 2] += np.maximum(zd - lie[:, 2], 0) * k * .85
+for i in range(16): lie = lie + (H @ lie - lie) * (.45 * k)[:, None]
 # l'ourlet du bas droit
 ob = np.nonzero(fb & (yF < .96))[0]; dy = lie[ob, 1] - .930; dd, j = cKDTree(f[ob][:, [0, 2]]).query(lie[:, [0, 2]], k=4); w = 1 / (dd + 2e-3); w /= w.sum(1, keepdims=True); lie[:, 1] -= (dy[j] * w).sum(1) * doux(1.06 - lie[:, 1], 0, .12) * (XF < .2)
 fn = normales(lie, tf); np.savez(sys.argv[6][:-4] + '_fin.npz', v=lie, t=tf)
@@ -85,7 +89,7 @@ PF, AF = lbs(os_bras(40), lie, Wf); npf = np.einsum('iab,ib->ia', AF[:, :3, :3],
 for i in range(n):
     c1 = D @ npf[i]; L = c1 > .08; p = Vector((PF[i] + npf[i] * .004).tolist()); o[i] = sum(x for x, e in zip(c1[L], D[L]) if A_.ray_cast(p, Vector(e.tolist()), .4)[0] is None) / c1[L].sum()
 for _ in range(14): o = o + (Q @ o - o) * .5
-o = .45 + .55 * o                                                         # (une ombre douce : la lumière du jeu fait le reste)
+o = .45 + .55 * o; o = o + (1 - o) * .55 * doux(q[:, 2], -.02, .02) * (np.abs(q[:, 0]) < .19)                                                          # (une ombre douce : la lumière du jeu fait le reste)
 ov = np.zeros(len(v0)); ov[de] = o[idx[de]]; ov[~de] = (o[j] * w).sum(1); print('ombre', o.min().round(2), np.median(o).round(2)); 
 # les ourlets, refaits : le bord se replie dedans, une épaisseur nette (l'ancien repli dépassait)
 garde_t = d['t'][~(pli & (da <= .5))]; uz = np.unique(garde_t); rz = np.full(len(v0), -1); rz[uz] = np.arange(len(uz)); TT = [rz[garde_t]]; VV = [fin[uz]]; NN = [nv[uz]]; OO = [ov[uz]]; JJ = [d['j'][uz].astype(int)]; WW = [d['w'][uz] / 255.]; nb = len(uz)

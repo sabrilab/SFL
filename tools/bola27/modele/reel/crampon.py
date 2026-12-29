@@ -61,7 +61,7 @@ Nn = C.n(G.reshape(-1, 3)).reshape(G.shape); dosC = doux(np.abs((np.arange(N) + 
 bourrelet = np.exp(-((D - .0065) / .0050) ** 2) * .0018 * col[None] * (1 - .75 * dosC[None]) - np.exp(-((D - .0175) / .0050) ** 2) * .0006 * col[None] + np.exp(-((D - .0045) / .0035) ** 2) * .0009 * (1 - col[None])
 G = G + Nn * bourrelet[..., None]
 G -= Nn * (np.exp(-(D / .0070) ** 2) * .0022 * dosC[None])[..., None]
-av = doux(G[..., 2], .085, .125); hz = Nn * [1, 0, 1]; G -= hz * (.0042 * av * np.exp(-((G[..., 1] - .0440) / .0090) ** 2) + .0014 * av)[..., None]     # le bout s'arrondit vers le haut : un dôme
+av = doux(G[..., 2], .085, .125); hz = Nn * [1, 0, 1]; G -= hz * (.0020 * av * np.exp(-((G[..., 1] - .0440) / .0090) ** 2) + .0014 * av)[..., None]     # le bout s'arrondit vers le haut : un dôme
 G[0, :, 1] = SEMELLE - .0006; G[0] -= Nn[0] * [1, 0, 1] * .0010
 code = np.where(D < .020, 63 - D / .0005, 23 * np.clip(1 - (D - .020) / np.maximum(D[0][None] - .020, 1e-4), 0, 1)) / 63.   # 63 : au bord ; un cran tous les demi-millimètres sur 2 cm ; puis 23 → 0 à la semelle
 # le bord se retourne : l'épaisseur, puis la doublure
@@ -119,6 +119,10 @@ rond = np.interp(zz, [.110, .125, .140, .152, .164, .172, .1790], [1, .985, .96,
 se = (1 - .05 * doux(zz, -.02, .05) - .085 * doux(zz, .050, .110) - .05 * doux(-zz, .02, .07) - .085 * taille * bas_) * rond
 V[:, 0] = ax_ + (V[:, 0] - ax_) * se - .0022 * doux(zz, .115, .175) - .0030 * doux(V[:, 0] - ax_, .020, .050) * doux(zz, .04, .09)
 V[:, 1] = np.where(V[:, 1] > .024, .024 + (V[:, 1] - .024) * (1 - .10 * doux(zz, .060, .120) - .06 * doux(zz, .112, .172)), V[:, 1]); V[:, 2] = zz + .0045 * doux(zz, .10, .17)
+# le bout : vu de dessus, un arrondi plein (une superellipse), un peu vers le gros orteil ; chaque tranche est ramenée à cette largeur
+zt_ = V[:, 2]; gz = np.linspace(.096, zt_.max(), 28); m_ = V[:, 1] > .008; bz = [(np.abs(zt_ - z) < .0045) & m_ for z in gz]; dr = np.array([V[b, 0].max() for b in bz]); ga = np.array([V[b, 0].min() for b in bz])
+from scipy.ndimage import gaussian_filter1d as f1; dr, ga = f1(dr, 1.2, mode='nearest'), f1(ga, 1.2, mode='nearest'); tt = np.clip((gz - .100) / (zt_.max() + .0012 - .100), 0, 1); ce = .1715 - .0085 * tt ** 1.4; demi = (dr[1] - ga[1]) / 2 * .985 * np.sqrt(np.maximum(1 - tt ** 2.35, .02)); ce += (dr[1] + ga[1]) / 2 - .1715
+k_ = doux(zt_, .098, .116); mi_, d1, d0_ = (np.interp(zt_, gz, q) for q in ((dr + ga) / 2, (dr - ga) / 2, demi)); c1 = np.interp(zt_, gz, ce); r_ = np.clip(d0_ / np.maximum(d1, .004), .80, 1.55); V[:, 0] += k_ * (c1 + (V[:, 0] - mi_) * r_ - V[:, 0])
 F = np.cross(V[X[:, 1]] - V[X[:, 0]], V[X[:, 2]] - V[X[:, 0]]); X = X[np.linalg.norm(F, axis=1) > 1e-11]
 def normales(V, X):                                                     # les points posés au même endroit partagent leur lumière, dans un même morceau
     F = np.cross(V[X[:, 1]] - V[X[:, 0]], V[X[:, 2]] - V[X[:, 0]]); n = np.zeros_like(V); [np.add.at(n, X[:, i], F) for i in range(3)]; return n / np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 1e-12)

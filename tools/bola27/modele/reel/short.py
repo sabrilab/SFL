@@ -62,10 +62,11 @@ if __name__ == '__main__':
     # chaque jambe tombe droit depuis la cuisse : un tube net, qui garde un tiers de ses plis ; l'ourlet, lui, est presque lisse
     for l in idx[HAUTS:]:
         for cote, b in ((1, l[:-1]), (-1, mir[l[:-1]])):
-            p = v[b] * [cote, 1, 1]; yy = p[:, 1].mean(); P = V[V[:, 0] * cote > .004] * [cote, 1, 1]; P = P[(np.abs(P[:, 1] - max(yy, .655)) < .010) & (P[:, 0] < .205)][:, [0, 2]]; C = contour(P, .0125); o = P.mean(0)
-            aC = np.arctan2(C[:, 0] - o[0], C[:, 1] - o[1]); u = np.argsort(aC); a_ = np.arctan2(p[:, 0] - o[0], p[:, 2] - o[1]); rC = np.interp(a_, aC[u], np.hypot(*(C - o).T)[u], period=2 * np.pi); ar_ = np.clip(-np.cos(a_), 0, 1); kb = doux(FOURCHE - yy, .0, .09); rC = rC + .0060 * ar_ - .0020 * np.clip(np.cos(a_), 0, 1) + .0110 * np.clip(-np.sin(a_), 0, 1) ** 2 + .0050 * kb * np.clip(np.sin(a_), 0, 1) ** 2     # dedans, les deux jambes se frôlent ; dehors, le tissu tombe droit
-            r_ = np.hypot(p[:, 0] - o[0], p[:, 2] - o[1]); e_ = r_ - rC; F_ = np.fft.rfft(e_); F_[4:] = 0; e_ = np.fft.irfft(F_, len(e_)); k_ = doux(FOURCHE - yy, .0, .07); e2 = (r_ - rC) * (1 - k_) + k_ * (.60 - .40 * doux(.68 - yy, 0, .06)) * (e_ - e_.mean())
+            p = v[b] * [cote, 1, 1]; yy = p[:, 1].mean(); P = V[V[:, 0] * cote > .004] * [cote, 1, 1]; P = P[(np.abs(P[:, 1] - max(yy, .700)) < .010) & (P[:, 0] < .205)][:, [0, 2]]; C = contour(P, .0125); o = P.mean(0)
+            aC = np.arctan2(C[:, 0] - o[0], C[:, 1] - o[1]); u = np.argsort(aC); a_ = np.arctan2(p[:, 0] - o[0], p[:, 2] - o[1]); rC = np.interp(a_, aC[u], np.hypot(*(C - o).T)[u], period=2 * np.pi); ar_ = np.clip(-np.cos(a_), 0, 1); kb = doux(FOURCHE - yy, .0, .09); rC = rC + .0060 * ar_ - .0020 * np.clip(np.cos(a_), 0, 1) + .0120 * np.clip(-np.sin(a_), 0, 1) ** 2 + .0050 * kb * np.clip(np.sin(a_), 0, 1) ** 2     # dedans, les deux jambes se frôlent ; dehors, le tissu tombe droit
+            r_ = np.hypot(p[:, 0] - o[0], p[:, 2] - o[1]); e_ = r_ - rC; F_ = np.fft.rfft(e_); F_[4:] = 0; e_ = np.fft.irfft(F_, len(e_)); k_ = doux(FOURCHE - yy, .0, .07); e2 = (r_ - rC) * (1 - k_) + k_ * (.95 - .60 * doux(.68 - yy, 0, .06)) * (e_ - e_.mean())
             q_ = p.copy(); q_[:, 0] = np.maximum(o[0] + np.sin(a_) * (rC + e2), .0025); q_[:, 2] = o[1] + np.cos(a_) * (rC + e2); v[b] = q_ * [cote, 1, 1]
+    fes = doux(v[:, 1], .72, .78) * doux(v[:, 1], .93, .86) * doux(-v[:, 2], .03, .08); v[:, 2] += fes * (-v[:, 2] - .03) * .11                    # des fesses de sportif, pas deux ballons
     for _ in range(3): Qv = voisins(t, n); g_ = (~np.isin(np.arange(n), np.concatenate(ourlets)))[:, None] * doux(.80 - v[:, 1], 0, .05)[:, None]; v = v + (Qv @ v - v) * .4 * g_
     nv = normales(v, t)
     for _ in range(12):                                                   # (le maillage du jeu est plus gros : il garde 7 mm de la peau)

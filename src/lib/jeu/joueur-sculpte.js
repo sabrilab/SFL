@@ -158,7 +158,7 @@ vec3 c = mix( cFond, cLis, bande ); float maille = sin( a * 90.0 ); hR += 0.0001
   // le tour du protège-tibia et les plis de la cheville : l'ombre suit la forme de tubes.py (même axe, mêmes bords)
   float t = vPose.y - 0.170, a0 = atan( abs( vPose.x ) - 0.1430 + 0.0607 * t, vPose.z + 0.035 - 0.294 * t * t ); vec2 b = vec2( ( abs( a0 + 0.12 ) - 0.86 ) * 0.052, max( 0.193 - vPose.y, vPose.y - 0.387 + 0.012 * a0 * a0 ) ) + 0.012;
   float bordP = creux( length( max( b, 0.0 ) ) + min( max( b.x, b.y ), 0.0 ) - 0.0135, 0.0024 ), y = vPose.y - 0.005 * sin( a * 2.0 + 1.0 ), tasse = ( creux( y - 0.128, 0.0028 ) + creux( y - 0.142, 0.0030 ) + 0.7 * creux( y - 0.157, 0.0034 ) + 0.45 * creux( y - 0.174, 0.0036 ) ) * ( 0.55 + 0.45 * sin( a * 3.0 + 0.7 ) );
-  hR += - 0.0008 * gorge - 0.0009 * tasse - 0.0005 * bordP + 0.00026 * cote * maille * smoothstep( 0.0014, 0.0005, pr ); c *= 1.0 - vec3( 1.0, 0.97, 0.90 ) * ( 0.18 * bordP + 0.16 * tasse + 0.20 * gorge + 0.05 * cote * ( 0.5 - 0.5 * maille ) ); }
+  hR += - 0.0008 * gorge - 0.0009 * tasse - 0.0005 * bordP + 0.00026 * cote * maille * smoothstep( 0.0014, 0.0005, pr ); c *= 1.0 - vec3( 1.0, 0.97, 0.90 ) * ( 0.11 * bordP + 0.15 * tasse + 0.20 * gorge + 0.05 * cote * ( 0.5 - 0.5 * maille ) ); }
 float o = clamp( vOmbre, 0.0, 1.0 ); c *= vec3( pow( o, 0.9 ), pow( o, 0.92 ), pow( o, 0.85 ) ); c += 0.022 * ( 1.0 - c ); if ( ! gl_FrontFacing ) c = max( c * 0.4, cFond * 0.62 ); diffuseColor.rgb = c;`;
 // (29/12, Bola : « elles ont l'air trop plates […] comme un vrai pied ») le crampon monté sur la forme d'un vrai pied (tools/bola27/modele/reel/
 // crampon.py). L'ombre de chaque point dit le morceau : 0 la tige (le reste : la distance au bord de l'ouverture, au demi-millimètre), 1 la
