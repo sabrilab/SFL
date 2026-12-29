@@ -1054,7 +1054,7 @@ const ACCENT = 1.5; // chacun sa tête : l'écart à la moyenne de la ligue, un 
 const GRANDE_TETE = 0.12;
 const JOUE_PLEINE = 0.0020;
 const OEIL_PETIT = [0.06, 0.09], SOURCIL_BAS = 0.0012; // (essayé 0,12 et 0,26 avec 0,0022 : les trois juges voient un regard endormi, en fente)
-const MACHOIRE_FINE = 0; // (29/12) essayé à 0,13 : les trois juges préfèrent sans (menton en pointe, un cran noir au bord du bouc)
+const MACHOIRE_FINE = 0.07; // (29/12) essayé à 0,13 : les trois juges préfèrent sans (menton en pointe, un cran noir au bord du bouc)
 function mouleStudio(M) {
   const z = Object.fromEntries(Object.entries(LIGUE).map(([k, [m, e]]) => [k, Math.tanh(((M[MESURES.indexOf(k)] ?? 0) - m) / e / 1.1)])), borne = (v) => Math.max(-1, Math.min(1, v)), lvr = 0.5 * (z.levreH + z.levreB);
   const mach = borne(0.8 * z.lBouche + 0.5 * z.lMenton - 0.4 * z.lNez), long = borne(0.9 * z.mentonY - 0.2 * z.lNez), joue = borne(z.lNez - 0.4 * z.mentonY), ment = borne(1.1 * z.lMenton - 0.4 * z.lBouche), prof = borne(0.8 * z.pontL + 0.5 * z.nezY - 0.6 * z.nezL), haut = borne(0.8 * z.front - 0.3 * z.mentonY), sour = borne(0.8 * z.front - 0.4 * z.lNez), oe = borne(0.7 * z.front - 0.6 * z.pontL);
