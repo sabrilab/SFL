@@ -1022,10 +1022,10 @@ const galbe = (c) => (p) => {
 const muscle = (c) => (p) => { const X = Math.abs(p[0]), e = 1 + c * (c > 0 ? 0.15 : 0.10) * (1 - lisse(X, 0.58, 0.67)); p[1] = 1.414 + (p[1] - 1.414) * e; p[2] = -0.036 + (p[2] + 0.036) * e; };
 /** Le short, ajusté à ce corps (reel/ajuster.py) : la taille suit le buste et le ventre, chaque jambe suit sa cuisse. */
 const ample = (c) => { const buste = 1 + (c > 0 ? 0.075 : 0.055) * c, ventre = 1 + (c > 0 ? 0.13 : 0.06) * c, e = 1 + (c > 0 ? 0.100 : 0.080) * c;
-  return (p) => { const s = p[0] < 0 ? -1 : 1, X = Math.abs(p[0]), y = p[1], h = lisse(0.86 - y, 0, 0.10), j = jambeX(y); p[0] = s * (X * buste * (1 - h) + (j + (X - j) * e) * h); p[2] = -0.012 + (p[2] + 0.012) * (1 + (ventre - 1) * (1 - h) + (e - 1) * h); }; };
+  return (p) => { const s = p[0] < 0 ? -1 : 1, X = Math.abs(p[0]), y = p[1], h = lisse(0.86 - y, 0, 0.10), j = jambeX(y); p[0] = s * (X * buste * (1 - h) + Math.max(X * 0.5, j + (X - j) * e) * h); /* (le fond de l'entrejambe reste de son côté : un costaud le faisait passer de l'autre) */ p[2] = -0.012 + (p[2] + 0.012) * (1 + (ventre - 1) * (1 - h) + (e - 1) * h); }; };
 /** Une pièce du corps ou de la tenue, à la carrure du joueur (neuf tailles, gardées). */
 export function auGabarit(nom, g, carrure) {
-  const c = Math.round(carrure * 4) / 4; if (nom === 'crampons') return g; const os = { bas: galbe, jambe: galbe, bras: muscle, short: ample }[nom]; if (os) return memoire(`c${nom}${c}`, 120, () => (c ? deformer(g, os(c)) : g));
+  const c = Math.round(carrure * 4) / 4; if (nom === 'crampons') return g; const os = { bas: galbe, jambe: galbe, bras: muscle, short: ample }[nom]; if (os) return memoire(`c${nom}${c}`, 120, () => (c ? deformer(g, os(c)) : g.clone())); // (une copie, même à la carrure 0 : rendu/loin.js écrit ses paliers et sa fenêtre de dessin dans la forme qu'il affiche, et les autres carrures se clonent sur l'origine)
   // (29/12) le maillot est déjà ajusté à ce corps (reel/ajuster.py), col compris : ici, la carrure, puis la distance au bord du col
   if (nom === 'maillot') return memoire(`c${nom}${c}`, 120, () => encoler(deformer(g, c ? gabarit(c, false) : () => {})));
   return memoire(`c${nom}${c}`, 120, () => deformer(g, gabarit(c)));
