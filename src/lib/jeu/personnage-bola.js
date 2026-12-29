@@ -1038,7 +1038,7 @@ const ample = (c) => { const buste = 1 + (c > 0 ? 0.075 : 0.055) * c, ventre = 1
   return (p) => { const s = p[0] < 0 ? -1 : 1, X = Math.abs(p[0]), y = p[1], h = lisse(0.86 - y, 0, 0.10), j = jambeX(y); p[0] = s * (X * buste * (1 - h) + (j + (X - j) * e) * h); p[2] = -0.012 + (p[2] + 0.012) * (1 + (ventre - 1) * (1 - h) + (e - 1) * h); }; };
 /** Une pièce du corps ou de la tenue, à la carrure du joueur (neuf tailles, gardées). */
 export function auGabarit(nom, g, carrure) {
-  const c = Math.round(carrure * 4) / 4; if (nom === 'crampons') return g; const os = { bas: galbe, jambe: galbe, bras: muscle, short: ample }[nom]; if (os) return memoire(`c${nom}${c}`, 120, () => (c ? deformer(g, os(c)) : g));
+  const c = Math.round(carrure * 4) / 4; if (nom === 'crampons') return g; const os = { bas: galbe, jambe: galbe, bras: muscle, short: ample }[nom]; if (os) return memoire(`c${nom}${c}`, 120, () => (c ? deformer(g, os(c)) : g.clone()));
   // (29/12) le maillot est déjà ajusté à ce corps (reel/ajuster.py), col compris : ici, la carrure, puis la distance au bord du col
   if (nom === 'maillot') return memoire(`c${nom}${c}`, 120, () => encoler(deformer(g, c ? gabarit(c, false) : () => {})));
   return memoire(`c${nom}${c}`, 120, () => deformer(g, gabarit(c)));
@@ -1077,7 +1077,7 @@ function traitsStudio(A, globe = false) {
       const nx = p[0] * 1.1, nz = p[2] - 0.035, ny = (p[1] - 0.020) * 0.9, L = Math.hypot(nx, ny, nz) || 1; p[0] += 0.4 * (t * nx) / L; p[1] += (t * ny) / L; p[2] += (t * nz) / L; }
     mien?.(p);
     { const X = Math.abs(p[0]), k = Math.exp(-((X / 0.047) ** 4) - ((p[1] - 0.0245) / 0.0200) ** 4) * lisse(p[2], 0.040, 0.075); if (k) { const u = Math.min(1.2, X / 0.028); p[0] *= 1 - 0.19 * k; p[1] += k * (0.0016 * u * u * (1 - 0.35 * u) - 0.13 * (p[1] - 0.0245)); p[2] -= 0.0022 * k * u * u; } } // (29/12, les trois juges) la bouche moins large, les lèvres moins épaisses, les coins relevés et rentrés
-    { const X = Math.abs(p[0]) - 0.0338, k = Math.exp(-((Math.hypot(X / 0.026, (p[1] - 0.1070) / 0.0085)) ** 2)) * lisse(p[2], 0.050, 0.070); if (!globe) p[1] -= 0.0014 * k; } // la paupière du haut se pose sur l'iris
+    { const X = Math.abs(p[0]) - 0.0338, k = Math.exp(-((Math.hypot(X / 0.026, (p[1] - 0.1070) / 0.0085)) ** 2)) * lisse(p[2], 0.050, 0.070); if (!globe) p[1] -= 0.0003 * k; } // la paupière du haut se pose sur l'iris
     { const Y = p[1], X = Math.abs(p[0]), b = lisse(-0.040 - Y, 0, 0.050); if (b) { p[0] *= 1 + 0.08 * b * lisse(X, 0.010, 0.030); } } // au creux du col, les trapèzes le remplissent
     let [x, y, z] = p; const c = lisse(y, -0.075, -0.030); if (!c) return; const s = Math.sign(x), X0 = x, Y0 = y, Z0 = z;
     const boule = (cx, cy, cz, rx, ry, rz) => 1 - lisse(Math.hypot((Math.abs(x) - cx) / rx, (y - cy) / ry, (z - cz) / rz), 0.25, 1);
