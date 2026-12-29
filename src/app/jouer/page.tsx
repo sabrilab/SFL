@@ -656,13 +656,14 @@ export default function JouerPage() {
 
   const affiche = mission ? afficheDe(mission) : AFFICHE;
   const lieu = lieuDe(terrain), arrivee = lieuDe(etat?.terrain).arrivee;
-  // (29/12) la barre d'outils de l'accueil : ce qui demande le stade s'allume avec lui
+  // (29/12) la barre d'outils de l'accueil : ce qui demande le stade s'allume avec lui, à sa place dès le début (ar.js, arPossible)
+  const tablePossible = !!realite.mode || (monte && window.isSecureContext && !!navigator.mediaDevices?.getUserMedia);
   const outils: Outil[] = [
     { cle: "joueur", nom: "Ton joueur", pret: true, onClick: () => setAvatarOuvert(true) },
     { cle: "compos", nom: "Compos", pret: pret && composPossible, onClick: () => setCompos(true) },
     { cle: "dribbles", nom: "Dribbles", pret: dribblesPossible, onClick: () => setDribbles(true) },
     { cle: "demo", nom: "IA vs IA", titre: "IA contre IA", pret: !!terrain, onClick: () => jouer("demo") },
-    ...(jeuAR && realite.mode ? [{ cle: "table" as const, nom: "Sur la table", pret, onClick: () => void jeuAR.ar.entrer(racine.current, realite.mode!) }] : []),
+    ...(tablePossible ? [{ cle: "table" as const, nom: "Sur la table", pret: pret && !!realite.mode, onClick: () => void jeuAR?.ar.entrer(racine.current, realite.mode!) }] : []),
     ...(isAdmin(me) ? [{ cle: "studio" as const, nom: "Studio", pret: true, onClick: () => window.location.assign("/jouer/studio") }] : []),
   ];
   const page = (
@@ -939,7 +940,7 @@ export default function JouerPage() {
       {histoire && <Histoire apparence={monAvatar} photo={me ? photoPerso(me) : null} nom={me ?? "Toi"} match={mission} charge={pret ? null : progres} erreur={erreur} score={etat && mission ? { phase, noirs: etat.noirs, blancs: etat.blancs } : null} onMatch={surMission} onQuitter={quitterHistoire} />}
 
       {/* avant, et après (avec WebXR, une fois la maquette posée) */}
-      {!histoire && !salon && !dribbles && (phase === "attente" || phase === "fin") && !((realite.etat.mode === "webxr" || realite.etat.mode === "natif" || realite.etat.mode === "slam") && realite.etat.place !== "pose") && (
+      {!histoire && !salon && !dribbles && !compos && (phase === "attente" || phase === "fin") && !((realite.etat.mode === "webxr" || realite.etat.mode === "natif" || realite.etat.mode === "slam") && realite.etat.place !== "pose") && (
         <Accueil
           lieu={lieu}
           fin={phase === "fin"}
