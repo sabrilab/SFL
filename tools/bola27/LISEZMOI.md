@@ -1833,6 +1833,13 @@ projet (`bola27-corps/sources/`). Les anciens `modele/construire.py` et `modele/
   Vingt et unième jury : 2 juges sur 3 pour (corps 6,0 contre 5,3 ; « épaule pleine, carrure athlétique ») ; le troisième lit « épaules carrées, comme rembourrées » : ne pas gonfler
   plus. Des points de peau isolés sur le maillot (un juge) : ils existent dans les deux versions (30 et 28 pixels sur 13 vues du studio), c'est le bord de l'autre bras qui
   affleure sous le tissu en rendu logiciel, pas ce lot. Encore cités : ourlet du short « en dents de scie », manche « en couronne » coude levé, mains grosses, maillot sans grands plis.
+- **Le tombé du maillot** (29/12, vingt-deuxième jury) : `tombe.py <pièces> [dos=0.55] [flanc=0.008]`. Le dos se creusait de 3 cm entre les omoplates et les fesses (« cambrure
+  exagérée ») et la taille se pinçait plus que sur l'image (0,75 de la poitrine contre 0,83) : « taille de guêpe », « bas du maillot évasé ». Le script comble la moitié du creux du dos
+  et rend 8 mm à chaque flanc ; l'ourlet et l'aisselle ne bougent pas (18 mm au plus). Jury : 2 sur 3 pour (« tombe plus droit, plus près de l'objectif ») ; le troisième préférait la
+  taille pincée (« torse plus athlétique ») et tous disent l'écart mince : ne pas aller plus loin dans un sens ni dans l'autre. Des plis peints plus forts (`pli()`, deux fois plus
+  larges et plus sombres) ont été essayés avant : invisibles en match, retirés. Cités par les trois juges dans les deux versions, donc à faire : semelle « en planche, sans cambrure »,
+  col de la chaussure trop large pour la cheville, chaussure blanche « en bloc » en match, genou sans rotule, ourlet du short à l'entrejambe, manche « en anneau » ; et, pour le fil
+  animations : l'avant du pied ne plie pas sur la pointe (la chaussure est pourtant liée à l'os des orteils dès z = 0,074), mains « en griffe », coude et poignet en pleine action.
 - **La carrure** (`auGabarit`, `personnage-bola.js`) : `galbe` (jambes), `muscle` (bras), `ample` (short), `gabarit` sans `athlete` pour le maillot. Les crampons ne changent pas. À la carrure 0 aussi,
   `auGabarit` rend une copie : `rendu/loin.js` écrit ses paliers dans la forme qu'il affiche, et une carrure faite plus tard se clonait sur une forme réduite (chaussettes et short troués).
 - **La foule** porte nos chaussures : `foule/sculpter.mjs` décode l'octet d'ombre du crampon (`ombreCrampon`), sinon les baskets des spectateurs sortent tachées.
