@@ -1051,7 +1051,7 @@ export const epaules = (carrure) => 1 + (carrure > 0 ? 0.05 : 0.04) * Math.round
 /** Le visage de chacun, d'après ses mesures (portrait) comparées à celles de la ligue : de grands volumes simples, sur une base déjà juste. */
 const ACCENT = 1.5; // chacun sa tête : l'écart à la moyenne de la ligue, un peu poussé
 /** (29/12, son image de l'objectif) La tête un peu plus grande que nature, comme sur son image : le cou, lui, garde sa taille, et paraît donc plus fin. */
-const GRANDE_TETE = 0.12, GORGE = 0.010;
+const GRANDE_TETE = 0.12, GORGE = 0.010, VISAGE_ETROIT = 0.065, MENTON_COURT = 0;
 const JOUE_PLEINE = 0.0020;
 const OEIL_PETIT = [0.06, 0.09], SOURCIL_BAS = 0.0012; // (essayé 0,12 et 0,26 avec 0,0022 : les trois juges voient un regard endormi, en fente)
 const MACHOIRE_FINE = 0.07; // (29/12) essayé à 0,13 : les trois juges préfèrent sans (menton en pointe, un cran noir au bord du bouc)
@@ -1084,6 +1084,8 @@ function traitsStudio(A, globe = false) {
     { const k = lisse(0.040 - p[1], 0, 0.055) * lisse(p[1], -0.050, -0.022) * lisse(p[2], -0.020, 0.020); if (k) p[0] *= 1 - MACHOIRE_FINE * k; } // (29/12, le jury : « joues en poire, mâchoire molle ») le bas du visage se resserre vers le menton, comme sur l'image de l'objectif
     { const X = Math.abs(p[0]) - 0.0338, Y = p[1] - 0.0985, k = Math.exp(-((Math.hypot(X / 0.026, Y / 0.018)) ** 4)) * lisse(p[2], 0.045, 0.065); if (k > 0.002) { p[0] = Math.sign(p[0]) * (0.0338 + X * (1 - OEIL_PETIT[0] * k)); p[1] = 0.0985 + Y * (1 - (globe ? OEIL_PETIT[0] : OEIL_PETIT[1]) * k); } } // (29/12, les trois juges, mesuré sur l'image de l'objectif : l'œil y fait 0,17 de la largeur du visage sur 0,06, le nôtre 0,23 sur 0,10) un œil plus petit, en amande
     { const X = Math.abs(p[0]) - 0.0338, k = Math.exp(-((Math.hypot(X / 0.026, (p[1] - 0.1070) / 0.0085)) ** 2)) * lisse(p[2], 0.050, 0.070); if (!globe) p[1] -= 0.0003 * k; } // la paupière du haut se pose sur l'iris
+    { const e = VISAGE_ETROIT * lisse(0.082 - p[1], 0, 0.060) * lisse(p[1], -0.038, -0.006) * lisse(p[2], -0.030, 0.010); /* (jury : à 0,10 jusqu'au menton, pincé et en pointe ; le menton garde sa largeur, c'est l'angle de la mâchoire qui rentre) */ if (e) p[0] *= 1 - e; } // (29/12, à côté de l'image de l'objectif : ses visages sont des ovales étroits, les nôtres des carrés larges) de la pommette au menton, le visage se resserre d'un trait
+    { const h = lisse(0.018 - p[1], 0, 0.050) * lisse(p[1], -0.085, -0.040) * lisse(p[2], 0.000, 0.045); if (h) p[1] += MENTON_COURT * h; } // (un menton plus court : refusé par le jury, le bas du visage est déjà court ; sourcils plus bas : air fâché, refusé)
     if (!globe) { const k = GORGE * lisse(-0.020 - p[1], 0, 0.026) * lisse(p[1], -0.090, -0.050) * lisse(p[2], -0.010, 0.040); if (k) { p[2] -= k; p[0] *= 1 - 3 * k; } } // (29/12, les trois juges : « la mâchoire se fond dans le cou, pas de dessous de menton ») la gorge recule sous la mâchoire, le menton s'en détache
     { const Y = p[1], X = Math.abs(p[0]), b = lisse(-0.040 - Y, 0, 0.050); if (b) { p[0] *= 1 + 0.08 * b * lisse(X, 0.010, 0.030); } } // au creux du col, les trapèzes le remplissent
     let [x, y, z] = p; const c = lisse(y, -0.075, -0.030); if (!c) return; const s = Math.sign(x), X0 = x, Y0 = y, Z0 = z;
