@@ -76,12 +76,12 @@ export function creerOmbres(parent, n) {
   const attr = new THREE.InstancedBufferAttribute(op, 1); attr.setUsage(THREE.DynamicDrawUsage);
   geo.setAttribute('aOpacite', attr);
   const mat = new THREE.ShaderMaterial({
-    uniforms: { map: { value: texTache() } },
+    uniforms: { map: { value: texTache() }, uTon: { value: new THREE.Vector4(0, 0, 0, 1) } },
     transparent: true, depthWrite: false, fog: false,
     vertexShader: `attribute float aOpacite; varying float vO; varying vec2 vUv;
       void main() { vUv = uv; vO = aOpacite; gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(position, 1.0); }`,
-    fragmentShader: `uniform sampler2D map; varying float vO; varying vec2 vUv;
-      void main() { float a = texture2D(map, vUv).a * vO; if (a < 0.004) discard; gl_FragColor = vec4(0.0, 0.0, 0.0, a); }`,
+    fragmentShader: `uniform sampler2D map; uniform vec4 uTon; varying float vO; varying vec2 vUv;
+      void main() { float a = texture2D(map, vUv).a * vO * uTon.a; if (a < 0.004) discard; gl_FragColor = vec4(uTon.rgb, a); }`,
   });
   const im = new THREE.InstancedMesh(geo, mat, N);
   im.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
@@ -98,9 +98,13 @@ export function creerOmbres(parent, n) {
     im.setMatrixAt(i, M.compose(p, q, s)); op[i] = o;
   }
   // ce que l'herbe qui marque lit : le bassin et le pied le plus bas de chaque joueur (repère du jeu), null s'il est absent
-  const bassins = Array.from({ length: n }, () => null), pieds = Array.from({ length: n }, () => null);
+  // (29/12) et ses deux pieds : ce que le sable garde de chaque appui (rendu/sable-traces.js)
+  const bassins = Array.from({ length: n }, () => null), pieds = Array.from({ length: n }, () => null), deux = Array.from({ length: n }, () => null), part = [1, 1, 1];
   return {
-    objet: im, bassins, pieds,
+    objet: im, bassins, pieds, deux,
+    /** (29/12) Leur teinte et leur force : en plein soleil sur le sable, une tache noire sous chaque joueur était de la suie ; l'ombre y est bleutée, et plus légère. */
+    // (bassin, pied, balle : la part gardée de chaque tache. Sur le sable, plus de halo sous le bassin : l'ombre portée y est, et le pied s'y enfonce)
+    ton(r, v, b, force, bassin = 1, pied = 1, balle = 1) { mat.uniforms.uTon.value.set(r, v, b, force); part[0] = bassin; part[1] = pied; part[2] = balle; },
     /**
      * vus : les joueurs (perso, visibles) ; balle {x,y,z} ; après la pose des os de l'image. Les matrices des os sont
      * celles que l'animateur vient de calculer (il les remet à jour pour ses IK) ; majMatrices : les recalculer d'abord
@@ -111,7 +115,7 @@ export function creerOmbres(parent, n) {
       im.position.y = y + 0.004;
       for (let n = 0; n < vus.length; n++) {
         const v = vus[n], os = v.perso.os, i = n * 3;
-        if (!v.perso.racine.visible || !os.hips) { op[i] = op[i + 1] = op[i + 2] = 0; bassins[n] = null; pieds[n] = null; continue; }
+        if (!v.perso.racine.visible || !os.hips) { op[i] = op[i + 1] = op[i + 2] = 0; bassins[n] = null; pieds[n] = null; deux[n] = null; continue; }
         if (majMatrices) v.perso.racine.updateMatrixWorld(true);
         versJeu(w.setFromMatrixPosition(os.hips.matrixWorld), h);
         versJeu(w.setFromMatrixPosition((os.head ?? os.neck ?? os.hips).matrixWorld), tete);
@@ -124,12 +128,13 @@ export function creerOmbres(parent, n) {
         formeOmbres(h, pg, pd, tete, forme);
         const B = (bassins[n] ??= { x: 0, y: 0, z: 0 }); B.x = h.x; B.y = h.y; B.z = h.z;
         const bas = pg.y <= pd.y ? pg : pd, Pd = (pieds[n] ??= { x: 0, y: 0, z: 0, ang: 0 }); Pd.x = bas.x; Pd.y = bas.y; Pd.z = bas.z; Pd.ang = Math.atan2(bas.ax, bas.az);
-        poser(i, forme[0], forme[1], forme[2], forme[3], forme[4], forme[5], 0);
-        poser(i + 1, forme[6], forme[7], forme[8], forme[9], forme[10], forme[11], 0.001);
-        poser(i + 2, forme[12], forme[13], forme[14], forme[15], forme[16], forme[17], 0.001);
+        const Dx = (deux[n] ??= [{ x: 0, y: 0, z: 0, ax: 0, az: 1 }, { x: 0, y: 0, z: 0, ax: 0, az: 1 }]); for (let q = 0; q < 2; q++) { const P = q ? pd : pg, o = Dx[q]; o.x = P.x; o.y = P.y; o.z = P.z; o.ax = P.ax; o.az = P.az; }
+        poser(i, forme[0], forme[1], forme[2], forme[3], forme[4], forme[5] * part[0], 0);
+        poser(i + 1, forme[6], forme[7], forme[8], forme[9], forme[10], forme[11] * part[1], 0.001);
+        poser(i + 2, forme[12], forme[13], forme[14], forme[15], forme[16], forme[17] * part[1], 0.001);
       }
       const j = vus.length * 3, hb = Math.max(0, balle.y - 0.11);
-      poser(j, balle.x, balle.z, 0.36 * k + hb * 0.12, 0.36 * k + hb * 0.12, 0, 0.75 * Math.max(0.15, 1 - hb / 3), 0.005);
+      poser(j, balle.x, balle.z, 0.36 * k + hb * 0.12, 0.36 * k + hb * 0.12, 0, 0.75 * Math.max(0.15, 1 - hb / 3) * part[2], 0.005);
       im.instanceMatrix.needsUpdate = true; attr.needsUpdate = true;
     },
     liberer() { geo.dispose(); mat.uniforms.map.value.dispose(); mat.dispose(); im.removeFromParent(); },

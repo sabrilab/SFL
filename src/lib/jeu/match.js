@@ -507,9 +507,12 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, equ
   const mainsSurCorps = creerCorpsACorps(), sautent = (i) => tousSautent || !!sautes[i];
   const couches = creerEnjamber();
   const marques = creerMarques(monde);
+  // (29/12) sur le sable, pas d'herbe couchée : le sable garde les pas, le ballon, les glissades (rendu/sable-traces.js, lu par le sol)
+  const sable = pl.pelouse?.traces ?? null, gerbe = sable ? (x, z, dx, dz, f, k, large) => miettes.gerbe(m().t, x, z, dx, dz, f, k, pl.pelouse.hauteur, large) : null;
   // (bola-app#32, lot C) le vrai filet des buts (rendu/effets.js) : construit sur le cadre, une toile que la balle pousse
   const filet = creerFilet(monde, pl.scene);
-  const miettes = creerMiettes(monde, LIEU.surface); // (24/12) ce qu'un appui fort arrache au synthétique
+  const miettes = creerMiettes(monde, LIEU.surface, { reduit }); // (24/12) ce qu'un appui fort arrache au synthétique
+  if (sable) { marques.objet.visible = false; ombres.ton(0.05, 0.038, 0.04, 0.7, 0.4, 1, 1); }
   const son = creerSon({ reduit });
   const sons = [];
 
@@ -973,7 +976,8 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, equ
       figurants?.evenement(e, M); // (23/12) le public réagit : un but, une parade, un poteau, un petit pont, une faute
       arbitre?.evenement(e, M); // et l'arbitre siffle, montre de quel côté
       switch (e.type) {
-        case 'frappe': if (eqDe(e.j) != null) { fait.frappes[eqDe(e.j)]++; dernierTir = retenirTir(M, e.j); } miettes.frappe(M.t, M.balle.p, M.balle.v.x, M.balle.v.z, pl.pelouse?.hauteur ?? 0.036); secouer(eqDe(e.j), EFFETS.frappe(e.p ?? 0.5), 18); break;
+        case 'frappe': if (eqDe(e.j) != null) { fait.frappes[eqDe(e.j)]++; dernierTir = retenirTir(M, e.j); } miettes.frappe(M.t, M.balle.p, M.balle.v.x, M.balle.v.z, pl.pelouse?.hauteur ?? 0.036); if (sable && M.balle.p.y < 0.2 && !ecole.ouverte && !vitrineActive()) sable.choc(M.balle.p.x, M.balle.p.z, 2, null); /* (le pied qui passe sous la balle laisse sa marque) */ secouer(eqDe(e.j), EFFETS.frappe(e.p ?? 0.5), 18); break;
+        case 'balleChoc': if (sable && e.genre === 'rebond' && !ecole.ouverte && !vitrineActive()) sable.choc(e.x, e.z, e.f, gerbe); break; // (29/12) le creux du ballon qui retombe dans le sable
         case 'passe': if (eqDe(e.j) != null) dernierePasse[eqDe(e.j)] = { j: e.j, t: M.t }; if (!eq[eqDe(e.j)]) secouer(eqDe(e.j), null, 8); break;
         case 'arret': case 'parade': case 'capte':
           // (bola-app#32, lot C) une parade du gardien : un ralenti bref pour le spectateur (IA contre IA)
@@ -1221,7 +1225,7 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, equ
     return M.t - V.part > TIR_VU.max || (V.sait != null && M.t - V.sait > (V.sait - V.part < 0.1 ? TIR_VU.passe : TIR_VU.apres)) || M.arret ? null : V;
   };
   // (23/12) les plans de la fin du match (sim/final.js) : finVue, celle dont on a vu le score ; tousSautent, sous le volet, chacun a repris sa place
-  let finVue = null, finVolet = null, finApres = null, planFin = null, tousSautent = false;
+  let finVue = null, finVolet = null, finApres = null, planFin = null, tousSautent = false, coupeSable = false;
   const finaleDe = (M) => (M.phase === 'fin' && M.final && M.final !== finVue && !scene && !cam.fixe && !ar.actif && !renderer.xr.isPresenting ? M.final : null);
   // (23/12) la mi-temps filmée de près (sim/pause.js), tant qu'elle dure ; ensuite, son tableau (page.tsx)
   let pauseVue = null;
@@ -1305,7 +1309,7 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, equ
     }
     mainsSurCorps.maj(vus, dt, sautent, pasDe); // (23/12) la main de l'un se pose sur l'autre, elle n'y entre plus (rendu/corps-a-corps.js)
     for (let i = 0; i < vus.length; i++) vus[i].cadence.montrer(dt, sautent(i)); // (23/12) le maillot et le short suivent le corps, une fois ses os posés (personnage.js)
-    tousSautent = false;
+    coupeSable = tousSautent; tousSautent = false;
     choc.caler(E, tB, R * kBalle, bVue, E ? vus[E.j]?.perso : null);
     bInterp.x = bVue.x; bInterp.y = Math.max(R, bVue.y - dyB); bInterp.z = bVue.z; bVue.y = bInterp.y + dyB;
     balle.position.set(bVue.x, bVue.y, bVue.z);
@@ -1319,7 +1323,9 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, equ
     ombres.maj(vus, bInterp, false, kBalle, pl.pelouse?.hauteur);
     pl.capsules?.maj(vus, balle.visible ? versMondeJeu(bVue, w) : null, R * kBalle);
     // l'herbe qui marque : les corps qui glissent
-    if (dt > 0) marques.maj(M.t, ombres.bassins);
+    // (29/12) le sable : ce que chacun y laisse. Rien à l'accueil ni à l'école des dribbles (la toile repart à plat à chaque leçon : elle
+    // repartirait entière au GPU) ; reposés d'un coup (coupeSable, sautes), ils ne laissent ni traînée ni creux
+    if (sable) { sable.maj(M.t, salon || ecole.ouverte ? 0 : dt, M.joueurs, ombres.deux, ombres.bassins, bInterp, R, gerbe, coupeSable, sautes); sable.envoyer(renderer); } else if (dt > 0) marques.maj(M.t, ombres.bassins);
     // (lot C) le filet suit la balle affichée (sa toile ne travaille que la balle près d'un but, ou tant qu'il bouge)
     filet?.suivre(bInterp, M.t);
     miettes.maj(M.t, dt, M.joueurs, ombres.pieds, ombres.bassins, pl.pelouse?.hauteur ?? 0.036); // (24/12) ce qu'un appui fort en arrache
@@ -1981,6 +1987,7 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, equ
     pl.scene.traverseVisible((o) => { if (o.frustumCulled) { o.frustumCulled = false; coupes.push(o); } });
     loin.tout = true; // (la foule et les corps hors de l'image aussi)
     try { await pl.image.essayer(pl.scene, camera); } finally { loin.tout = false; for (const o of caches) o.visible = false; for (const o of coupes) o.frustumCulled = true; }
+    sable?.chauffer(renderer); // (29/12 : le premier envoi d'un morceau de la toile des traces, ici et pas au coup d'envoi)
     // la simulation aussi : une demi-seconde d'un match qui ne compte pas. Son code, lent la première fois, l'était au coup d'envoi
     const M = mondeNeuf(1, true, null); demarrerMonde(M, { intro: false }); avancerPas(creerBoucle(M), 60);
   }
@@ -2018,7 +2025,7 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, equ
     banc.stats = monde0.stats;
     ralenti = 1; ralentiFin = ralentiRend = 0; cam.buteur = null; scene = null;
     if (simGelee(RL)) finirRalenti();
-    RL.etat = 'direct'; viderTampon(tampon); trace.vider(); marques.vider(); filet?.vider(); miettes.vider();
+    RL.etat = 'direct'; viderTampon(tampon); trace.vider(); marques.vider(); sable?.vider(); filet?.vider(); miettes.vider();
   }
   /** Un nouveau monde (graine), avec ou sans humain (banc.auto). */
   function nouveauMonde(g = graine, { auto = banc.auto, presents = null } = {}) {
