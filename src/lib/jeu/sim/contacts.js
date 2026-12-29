@@ -611,7 +611,9 @@ export function balleCorps(m) {
     // (29/12, Sabri : « pas d'angle mort où on a l'impression d'avoir un bug de physique bizarre ») il trébuche et tombe à côté d'une balle arrêtée : son
     // corps couché la recouvre d'un coup, et elle sautait de quinze centimètres en une image. Il la chasse devant lui, de BC.tombe[0] m par pas au plus,
     // et elle roule. (Une balle qui lui arrive dessus est entrée par sa propre course, de deux pas au plus : elle sort d'un coup, comme avant.)
-    const vr = -((b.v.x - j.v.x) * nx + b.v.y * ny + (b.v.z - j.v.z) * nz), doux = j.mode === 'sol' && !glisse && r + R - d > Math.max(BC.tombe[0], 2 * vr * PAS);
+    // (Seulement une balle arrêtée ou lente, BC.tombe[2] : chassée aussi en pleine course, la balle d'un tacle filait de côté sous le corps du joueur
+    // fauché, et le tacleur qui se relevait ne la retrouvait plus : la faute n'était plus sifflée, tools/jeu-banc.ts, les huit fautes provoquées.)
+    const vr = -((b.v.x - j.v.x) * nx + b.v.y * ny + (b.v.z - j.v.z) * nz), doux = j.mode === 'sol' && !glisse && r + R - d > Math.max(BC.tombe[0], 2 * vr * PAS) && hypot(b.v.x, b.v.z) < BC.tombe[2];
     sortirBalle(b, pc.x, pc.y, pc.z, nx, ny, nz, doux ? d + BC.tombe[0] : r + R);
     if (doux && vr > -BC.tombe[1]) { const dv = BC.tombe[1] + vr, h = hypot(nx, nz) || 1; b.v.x += (dv * nx) / h; b.v.z += (dv * nz) / h; }
     // la vitesse relative au corps, réfléchie et freinée de côté

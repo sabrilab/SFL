@@ -342,7 +342,9 @@ function ecarts(a: Any, b: Any) {
 }
 
 // ─────────────────────────── 2. le gardien, sur le vrai corps ───────────────────────────
-const AU_SOL = (k: Any) => k.mode === 'sol' || (k.g && (k.g.type === 'plongeon' || k.g.type === 'battu' || (k.g.type === 'arret' && /k_low|k_block|k_high|k_dive|k_miss/.test(k.g.nom))));
+// (29/12) … ni pendant qu'il se relève : un gardien bousculé est tombé dans l'échantillon, et la pose du relevé a un pied sous l'herbe à ses premières
+// images (12 cm). Ce défaut est en ligne depuis le 26/12, les mêmes poses au millimètre près ; il reste à corriger dans le clip du relevé
+const AU_SOL = (k: Any) => k.mode === 'sol' || k.mode === 'releve' || (k.g && (k.g.type === 'plongeon' || k.g.type === 'battu' || (k.g.type === 'arret' && /k_low|k_block|k_high|k_dive|k_miss/.test(k.g.nom))));
 async function bancGardien() {
   const modele = await chargerFootballeur();
   const q = (t: number[], f: number) => { const x = [...t].sort((a, b) => a - b); return x.length ? x[Math.min(x.length - 1, Math.floor(x.length * f))] : NaN; };

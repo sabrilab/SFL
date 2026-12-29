@@ -1029,9 +1029,14 @@ export function creerJambes(perso) {
       // (P.dessus : la hauteur qu'il garde au-dessus d'un joueur couché, rendu/enjamber.js ; sans elle, il redescendait dans son corps)
       if (ctx.libre >= 1) P.garde = false;
       if (ctx.libre < 1 && !P.garde) { P.out.lerp(P.A0, 1 - ctx.libre); P.qOut.slerp(P.Qf, 1 - ctx.libre); }
-      if (!P.sol && P.finDans != null && !P.petit && !(P.fouet && P.fk > 0.7)) { const trop = bas(P, P.out, P.qOut) - y0 - 0.02 - P.dessus - PAS.tombe * P.finDans; P.tard = trop > P.tard ? Math.min(trop, P.tard + PAS.tombe * dt) : Math.max(0, trop); }
-      else P.tard = Math.max(0, P.tard - PAS.tombe * dt);
-      if (P.tard > 0 && !P.sol) P.out.y -= P.tard;
+      // (marge : ce dont il peut descendre sans entrer dans l'herbe. Quand la foulée rend la main, ce qui reste de la descente s'efface à la même pente,
+      // sans jamais passer sous la marge : un pied que la pose ramenait au sol d'un coup s'y enfonçait de dix centimètres)
+      const tombe = !P.sol && P.finDans != null && !P.petit && !(P.fouet && P.fk > 0.7);
+      if (tombe || P.tard > 0) {
+        const marge = bas(P, P.out, P.qOut) - y0 - 0.02 - P.dessus, trop = marge - PAS.tombe * (P.finDans ?? 0);
+        P.tard = tombe && trop > P.tard ? Math.min(trop, P.tard + PAS.tombe * dt) : Math.max(0, Math.min(tombe ? trop : P.tard - PAS.tombe * dt, marge));
+        if (!P.sol) P.out.y -= P.tard;
+      }
       // (23/12 : une surface peut ouvrir le genou du côté où regarde le pied : la jambe qui roule la balle d'un arc-en-ciel)
       const ouvre = FG && FG.contact(P.i) ? SURFACES_PIED[FG.contact(P.i).surface]?.genou : null;
       P.kGenou += clamp((ouvre ?? (FG ? (P.sol ? 0.4 : 0.5) : P.jete ? 0.62 : Ga && Ga.k > 0.5 ? 0.6 : P.sol ? 0.3 : 0.12)) - P.kGenou, -dt * 1.5, dt * (ouvre ? 8 : FG ? 4 : 1.5));

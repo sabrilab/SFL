@@ -280,11 +280,14 @@ const V = { images: 0, clins: 0, ferme: new Map<Any, boolean>(), yeux: [] as num
 // ── un joueur couché sur le chemin ──
 {
   const bilan: string[] = []; let ok = true;
-  for (const [nom, allure, sprint, plafond] of [['marche', 0.2, 0, 2], ['course', 0.75, 0, 5]] as [string, number, number, number][]) {
+  // (29/12) quatre distances de départ au lieu d'une. D'un départ à l'autre les pieds ne tombent pas au même endroit du corps couché, et un seul
+  // départ faisait passer le compte de 2 à 4 passages sur 6 sans que l'enjambée ait changé. Les mêmes parts qu'avant : un tiers des passages à la
+  // marche, cinq sixièmes à la course (mesuré ce jour-là sur 24 passages : 3 et 14 avec les jambes en ligne, 6 et 17 avec la foulée d'un homme)
+  for (const [nom, allure, sprint, part] of [['marche', 0.2, 0, 1 / 3], ['course', 0.75, 0, 5 / 6]] as [string, number, number, number][]) {
     let passages = 0, touches = 0, pire = 0, images = 0;
-    for (const angle of [90, 50, 0]) for (const ou of [-0.35, 0.5]) {
+    for (const plus of [0, 0.15, 0.3, 0.45]) for (const angle of [90, 50, 0]) for (const ou of [-0.35, 0.5]) {
       const m = creerMonde({ graine: 5, humains: [true, false], presents: [0, 4, 5, 6] }); m.controleFixe = [4, null]; demarrer(m, { intro: false }); m.phase = 'jeu';
-      const couche = m.joueurs[6], o = m.joueurs[4], dx = Math.sin(angle * DEG), dz = Math.cos(angle * DEG), loin = nom === 'marche' ? 2.6 : 5.5;
+      const couche = m.joueurs[6], o = m.joueurs[4], dx = Math.sin(angle * DEG), dz = Math.cos(angle * DEG), loin = (nom === 'marche' ? 2.6 : 5.5) + plus;
       couche.p.x = couche.p.z = 0; couche.v.x = couche.v.z = 0; couche.cap = 0; tomber(couche, 'arriere');
       o.p.x = -dx * loin; o.p.z = ou - dz * loin; o.cap = angle * DEG; o.v.x = o.v.z = 0;
       let max = 0;
@@ -298,8 +301,9 @@ const V = { images: 0, clins: 0, ferme: new Map<Any, boolean>(), yeux: [] as num
         // (il reste couché, et le ballon loin de là)
         apres: () => { couche.solT = 0; if (couche.mode === 'sol') { couche.p.x = couche.p.z = 0; couche.v.x = couche.v.z = 0; } const b = m.balle; b.p.x = 7; b.p.z = -10; b.v.x = b.v.y = b.v.z = 0; b.possesseur = b.garde = null; },
       });
-      passages++; if (max > 0.055) touches++; pire = Math.max(pire, max); if (detail) console.log(`       ${nom}, ${angle}°, à ${ou} m : ${cm(max)} cm`);
+      passages++; if (max > 0.055) touches++; pire = Math.max(pire, max); if (detail) console.log(`       ${nom}, ${angle}°, à ${ou} m, parti de ${loin.toFixed(2)} m : ${cm(max)} cm`);
     }
+    const plafond = Math.round(part * passages);
     if (touches > plafond || images / passages > 6) ok = false;
     bilan.push(`${nom} : ${touches}/${passages} passages touchent la jambe de plus de 5,5 cm (${plafond} au plus), ${(images / passages).toFixed(1)} images chacun (6 au plus), pire ${cm(pire)} cm`);
   }
