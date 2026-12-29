@@ -17,7 +17,7 @@
 //     et l'allure baisse juste ce qu'il faut pour que le ballon passe à côté de lui. Collé, on ne tente pas un double passement.
 //   · Le hasard (choisirDribble) ne tire que parmi ce qui a du sens : l'allure, le défenseur, la place, le stick, le ballon ; et
 //     jamais deux fois de suite le même.
-import { PAS, G, DEDANS, LB, BALLON } from './constantes.js';
+import { PAS, G, DEDANS, LB, LX, BALLON } from './constantes.js';
 import { atan2, cos, hypot, sin, exp } from './maths.js';
 import { clamp, enrouler, lancerGeste, finirGeste, libre } from './corps.js';
 import { annoncer, phasePied } from './foulee.js';
@@ -25,7 +25,7 @@ import { porteur, rouler, vitesseTouche, balleApres, hauteurApres, annulerTouche
 import { copierBalle, creerBalle, pasBalle, viser as lancerVers } from './ballon.js';
 import { FIGURES, courbe, allureFigure, planifier, corriger, auPlan, vuDuCorps, duDepart, versDepart, sortieDe, parDessous } from './figures.js';
 import { demanderGrandPont, demanderPont, devantLui, grandPontPossible, ouvreBientot } from './pont.js';
-import { credule, juger, leurrer, lire, partFaux, REACTIONS } from './elimine.js';
+import { credule, juger, leurrer, lire, partFaux, REACTIONS, semer } from './elimine.js';
 
 const ATTENTE = 0.42;   // s : au plus, entre la commande et le départ du geste
 const PORTEE = 0.92;    // m : au-delà, au contact, le pied n'atteint plus le ballon : le geste s'arrête
@@ -171,10 +171,28 @@ function devant(m, j) {
   }
   return { d, lat, h, cs, o: qui };
 }
-/** Les deux côtés d'une fiche quand le stick n'en demande aucun : loin du défenseur, loin de la ligne, et du bon pied. */
+/**
+ * (29/12, Bola : « dans une petite surface, pour s'en tirer ») Ce qui le serre : combien d'adversaires à moins de 3 m (n) ; celui qui le
+ * poursuit (q : le plus proche de ceux-là qui n'est pas devant lui ; lq : son écart de côté, > 0 à sa gauche ; vq : sa vitesse le long
+ * de sa course) ; et la ligne (ligne : de combien, 2 m devant lui, il serait sorti du jeu, m).
+ */
+function serre(m, j, D) {
+  const sn = sin(D.h), cs = D.cs;
+  let n = 0, q = null, dq = 3, lq = 0, vq = 0;
+  for (const o of m.joueurs) {
+    if (o.e === j.e || o.gardien || o.absent || o.mode === 'sol') continue;
+    const rx = o.p.x - j.p.x, rz = o.p.z - j.p.z, d = hypot(rx, rz);
+    if (d >= 3) continue;
+    n++;
+    if (o !== D.o && d < dq && rx * sn + rz * cs <= 0.34 * d) { q = o; dq = d; lq = rx * cs - rz * sn; vq = o.v.x * sn + o.v.z * cs; }
+  }
+  const ligne = Math.max(0, Math.abs(j.p.x + 2 * sn) - DEDANS, Math.abs(j.p.z + 2 * cs) - (LB - 0.6));
+  return { n, q, lq, vq, ligne };
+}
+/** Les deux côtés d'une fiche quand le stick n'en demande aucun : loin du défenseur, loin de la ligne, loin de celui qui le poursuit (29/12), et du bon pied. */
 function deuxCotes(m, j, F, R) {
-  const D = devant(m, j), bord = (c) => { const x = j.p.x + c * D.cs * 1.6; return Math.max(0, Math.abs(x) - DEDANS + 0.1) * 1.5; };
-  const biais = (c) => bord(c) + (D.d < 5 ? 0.7 * clamp((c * D.lat) / 0.8, -1, 1) : 0);
+  const D = devant(m, j), Z = serre(m, j, D), bord = (c) => { const x = j.p.x + c * D.cs * 1.6; return Math.max(0, Math.abs(x) - DEDANS + 0.1) * 1.5; };
+  const biais = (c) => bord(c) + (D.d < 5 ? 0.7 * clamp((c * D.lat) / 0.8, -1, 1) : 0) + (Z.q ? 0.6 * clamp((c * Z.lq) / 0.8, -1, 1) : 0);
   const a = unCote(m, j, F, 1, null, D.o, R1) + biais(1), z = unCote(m, j, F, -1, null, D.o, R2) + biais(-1);
   Object.assign(R, a <= z ? R1 : R2);
   return Math.min(a, z);
@@ -185,7 +203,7 @@ const cote = (j, vers) => {
   return Math.abs(a) < 0.2 || Math.abs(a) > Math.PI - 0.15 ? 0 : a > 0 ? 1 : -1; // (droit devant, droit derrière : ni l'un ni l'autre)
 };
 const R0 = {};
-const LANCE = { virgule: 'derriere', derriere: 'roulette', retrait: 'roule' };
+const LANCE = { virgule: 'derriere', derriere: 'roulette', retrait: 'roule', hocus: 'elasticoInv', vaEtVient: 'roule' };
 // (23/12) ce que le stick droit demande par son genre, et les dessins qui y répondent
 const GENRES = { crochet: ['crochet', 'crochetExt', 'crochetTalon'], crochetCourt: ['crochetExt', 'crochet'], tirerArriere: ['rateau', 'cruyff'], sombrero: ['sombrero', 'arcEnCiel'] };
 /**
@@ -382,12 +400,19 @@ function viser(m, j, D, t, T, x, z, vx, vz, out) {
  * fait qu'un faux pas.
  */
 function tromper(m, j, D) {
-  const sn = sin(D.h0), cs = cos(D.h0);
+  const sn = sin(D.h0), cs = cos(D.h0), suit = [];
+  // (29/12) un geste qui coupe sa course (de 52° à 115°) ou qui s'arrête presque : ceux qui le poursuivent passent tout droit (elimine.js,
+  // semer). Pas celui vers qui il coupe. Pas pour un demi-tour : le poursuivant lancé, qui freine à la force d'un homme (sim/corps.js),
+  // s'y emporte déjà plus loin que la fiche « depasse » ne l'emmène (mesuré : à 3,7 m du porteur 1,6 s après, contre 2,7 m avec la fiche).
+  const tour = Math.abs(D.out), coupe = tour > 0.9 && tour <= 2, arret = tour <= 0.9 && D.F.vitesse.some((p) => p[1] <= 0.3 && p[2] <= 0.8);
   leurrer(m, j, m.joueurs.filter((o) => {
     if (o.e === j.e || o.gardien || o.absent || (o.mode !== 'loco' && o.mode !== 'frein')) return false;
-    const rx = o.p.x - j.p.x, rz = o.p.z - j.p.z, d = hypot(rx, rz);
-    return d < 4.6 && (rx * sn + rz * cs > 0.2 * d || (D.nom === 'roulette' && d < 1.6));
+    const rx = o.p.x - j.p.x, rz = o.p.z - j.p.z, d = hypot(rx, rz), av = rx * sn + rz * cs;
+    if (d < 4.6 && (av > 0.2 * d || (D.nom === 'roulette' && d < 1.6))) return true;
+    if ((arret || coupe) && !(coupe && D.c * (rx * cs - rz * sn) > 0.25)) suit.push(o);
+    return false;
   }), D.nom, forceDe(D.F), D.c, D.h0);
+  if (suit.length) semer(m, j, suit, D.nom, D.c, D.h0);
 }
 
 /**
@@ -484,6 +509,9 @@ export function figurePerdue(m, j) {
  * (23/12) Le stick sur le côté appelle un crochet, d'autant plus qu'il tourne ; vers l'arrière, un râteau ou un Cruyff ; un défenseur
  * planté droit devant, de temps en temps, un sombrero ou un arc-en-ciel, plus souvent des pieds d'un joueur rusé.
  */
+const SORT = ['hocus', 'vaEtVient', 'roule', 'retrait', 'derriere', 'crochetTalon', 'arretDepart', 'virgule'], PLACE = ['passement', 'passement2', 'pianote', 'talonTalon'];
+const DROIT = ['arretDepart', 'talonTalon', 'vaEtVient', 'roule', 'croqueta'];
+const FEINTES = ['passement', 'passement2', 'croqueta', 'elastico', 'elasticoInv', 'feinteCorps', 'roulette', 'pianote', 'talonTalon', 'louche'];
 export function choisirDribble(m, j, vers = null) {
   const s = hypot(j.v.x, j.v.z), D = devant(m, j), c = cote(j, vers);
   const a = vers == null ? 0 : Math.abs(enrouler(vers - D.h)) * (180 / Math.PI), pres = D.d < 2.4, loin = D.d > 4.5;
@@ -493,9 +521,24 @@ export function choisirDribble(m, j, vers = null) {
   const louche = !D.o || D.d > 2.6 || a > 85 ? 0 : D.o.g?.type === 'tacleDebout' ? 3 : D.o._ten?.pousse && m.t < D.o._ten.jusque ? 2 : 0.6;
   const P = s > 2.2
     ? { passement: loin ? 1.3 : 1, passement2: pres ? 0.4 : 1.1, croqueta: pres ? 1.7 : 0.9, elastico: pres ? 1.5 : 0.8, roule: 0.8, feinteCorps: pres ? 1.2 : 0.8, roulette: pres ? 1.6 : 0.45, derriere: a > 60 ? 5 : 0.4, retrait: a > 60 ? 3 : 0.4, crochet: vire, crochetExt: a < 115 ? vire : 0.4, crochetTalon: 0.8 * vire, rateau: dos, cruyff: dos,
-      arretDepart: a < 50 ? (pres ? 0.8 : 1) : 0, talonTalon: a < 50 ? 0.9 : 0, louche }
-    : { retrait: 1.1, derriere: a > 45 ? 1.4 : 0.7, pianote: pres ? 0.3 : 0.9, passement: 0.7, elastico: 0.9, roule: 0.8, feinteCorps: 0.7, croqueta: 0.7, roulette: pres ? 0.9 : 0.3, virgule: a > 95 ? 4 : 0, crochet: 0.7 * vire, crochetExt: a < 115 ? 0.7 * vire : 0.3, rateau: dos, louche };
+      arretDepart: a < 50 ? (pres ? 0.8 : 1) : 0, talonTalon: a < 50 ? 0.9 : 0, louche,
+      elasticoInv: pres ? 1.3 : 0.7, hocus: a > 45 && a < 115 ? 2.2 : pres ? 1.1 : 0.5, vaEtVient: pres ? 1.2 : 0.6 }
+    : { retrait: 1.1, derriere: a > 45 ? 1.4 : 0.7, pianote: pres ? 0.3 : 0.9, passement: 0.7, elastico: 0.9, roule: 0.8, feinteCorps: 0.7, croqueta: 0.7, roulette: pres ? 0.9 : 0.3, virgule: a > 95 ? 4 : 0, crochet: 0.7 * vire, crochetExt: a < 115 ? 0.7 * vire : 0.3, rateau: dos, louche,
+      elasticoInv: 0.7, hocus: a > 45 && a < 115 ? 1.8 : pres ? 1.2 : 0.6, vaEtVient: pres ? 1.3 : 0.7 };
   P.sombrero = D.d < 3.5 ? leve : 0; P.arcEnCiel = leve && arcPossible(j, s, D) ? 0.8 * leve : 0;
+  // (29/12, Bola : « dans une petite surface, pour s'en tirer, etc., on peut avoir beaucoup plus de gestes techniques ») serré par un
+  // second adversaire, par celui qui le poursuit ou contre la ligne : la semelle, le talon et l'arrêt, qui sortent d'un petit espace,
+  // plutôt que ce qui demande de la place devant. La ligne devant lui et pas de stick : il fait demi-tour. Poursuivi sans personne
+  // devant : une feinte ne trompe personne.
+  const Z = serre(m, j, D), k = (Z.n >= 2 ? 1 : 0) + (Z.q ? 1 : 0) + (Z.ligne > 0 ? 1 : 0);
+  if (k) {
+    for (const n of SORT) if (P[n]) P[n] *= 1 + 0.7 * k;
+    for (const n of PLACE) if (P[n]) P[n] /= 1 + 0.6 * k;
+    if (Z.ligne > 0 && vers == null) { P.rateau = Math.max(P.rateau, 2.5); if (s > 2.2) P.cruyff = Math.max(P.cruyff, 2); }
+    if (Z.ligne > 0) for (const n of DROIT) if (P[n]) P[n] *= 0.3; // (ce qui continue tout droit n'en sort pas)
+    if (Z.q && !(D.d < 4.5)) for (const n of FEINTES) if (P[n]) P[n] *= 0.25;
+    if (Z.q && Z.vq > 2.4 && P.arretDepart) P.arretDepart *= 2;
+  }
   let total = 0;
   const noms = Object.keys(P);
   for (const n of noms) {
@@ -503,6 +546,9 @@ export function choisirDribble(m, j, vers = null) {
     if (c) unCote(m, j, F, c, vers, D.o, R0); else deuxCotes(m, j, F, R0);
     const hors = vers == null || a < 12 ? 0 : Math.max(0, a - F.sortie[1], F.sortie[0] - a);
     P[n] *= exp(-0.55 * Math.min(6, R0.prix) - 1.6 * Math.min(5, R0.risque)) * (hors > 25 ? 0.25 : 1);
+    // (29/12, Bola le 15/12 : « trop de sorties de terrain ») là où ce geste emmène le ballon, par le côté où il sort : pas dehors
+    const hs = R0.h0 + R0.c * R0.out, ls = 1.6 + 0.45 * s;
+    if (Math.abs(j.p.x + ls * sin(hs)) > LX - 0.2 || Math.abs(j.p.z + ls * cos(hs)) > LB - 0.2) P[n] *= 0.08;
     const deja = j.derniers?.indexOf(n) ?? -1;
     if (deja >= 0) P[n] *= deja === 0 ? 0.02 : deja === 1 ? 0.12 : 0.5;
     total += P[n];
