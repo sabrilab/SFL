@@ -1,6 +1,6 @@
 """Le crampon, monté sur la forme d'un vrai pied (29/12, Bola : « elles ont l'air trop plates […] comme un vrai pied ») : le cou-de-pied monte
 jusqu'à la cheville, le col entoure la malléole, le talon est plein, la languette dépasse sous de vrais lacets, la semelle suit la voûte.
-    python crampon.py <forme.npy> <sortie.npz> [gros=0.10]
+    python crampon.py <forme.npy> <sortie.npz> [gros=0]
 Quatre morceaux, dits au nuanceur par l'ombre de chaque point (0..255 = 64 × morceau + reste) : 0 la tige (le reste dit la distance au bord
 de l'ouverture), 1 la semelle et les barrettes, 2 les lacets, 3 la languette et le dedans."""
 import sys, numpy as np
@@ -118,8 +118,9 @@ bas_ = doux(-V[:, 1], -.075, -.035); taille = np.exp(-((zz - .004) / .034) ** 2)
 rond = np.interp(zz, [.110, .125, .140, .152, .164, .172, .1790], [1, .985, .96, .97, 1.02, 1.04, 1.0])
 se = (1 - .05 * doux(zz, -.02, .05) - .085 * doux(zz, .050, .110) - .05 * doux(-zz, .02, .07) - .085 * taille * bas_) * rond * (1 - .040 * doux(zz, .030, .085))      # (un vrai crampon est étroit : 0,34 de large pour 1 de long)
 # (29/12, treizième jury, face à l'image de Bola : « pied étroit et pointu vu de dessus », « le pied plus large et plus charnu de l'objectif ») l'avant-pied s'élargit de `gros`
-# (10 %), le talon de moitié moins ; la longueur du pied et la hauteur de la semelle ne changent pas
-GROS = float(sys.argv[3]) if len(sys.argv) > 3 else .10; se *= 1 + GROS * (.4 + .6 * doux(zz, -.03, .06))
+# (10 % essayé), le talon de moitié moins ; la longueur du pied et la hauteur de la semelle ne changent pas. Quatorzième jury : à 10 %, « un sabot, bout large,
+# haut et carré » pour un juge, rien de gagné pour les deux autres : le jeu reste à 0
+GROS = float(sys.argv[3]) if len(sys.argv) > 3 else 0.; se *= 1 + GROS * (.4 + .6 * doux(zz, -.03, .06))
 V[:, 0] = ax_ + (V[:, 0] - ax_) * se - .0022 * doux(zz, .115, .175) - .0030 * doux(V[:, 0] - ax_, .020, .050) * doux(zz, .04, .09)
 # (29/12, le huitième jury : « longue et basse, une chaussure de ville ») l'avant-pied prend de la hauteur au lieu d'en perdre : un dôme, + 22 % au milieu du bout rapporté,
 # moitié moins à la pointe et presque rien sur les flancs (u : 0 sur l'axe, 1 au bord). Monté partout pareil et jusqu'à la pointe, le bout se lisait « sabot, nez vertical,

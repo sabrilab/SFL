@@ -1787,10 +1787,20 @@ projet (`bola27-corps/sources/`). Les anciens `modele/construire.py` et `modele/
 - **Les leçons des douzième et treizième jurys** (29/12, face à l'image de Bola aux trois joueurs). Grossir les membres pour coller à ses mesures (mollet, cuisse, avant-bras, + 6 à 10 %)
   a perdu, deux voix contre une : « bras boudinés, avant-bras plus gros que le biceps, silhouette trapue, short en boîte » ; les juges lisent ses joueurs élancés, pas épais. Ne pas y revenir
   sans redessiner le muscle. Gardé de cette passe : le short pèse (`MASSES`, neuvième nombre, `tissu.js` : cuisse levée, il pend dessous au lieu de rester en anneau), le liseré est plus faible
-  sur le short. **La manche** descend aux trois quarts du bras, comme sur l'image (`manche.py` : elle finit à 0,382 au lieu de 0,348, tube droit à 8 mm du bras, posé sur le dessus) ; son bout
-  est écrit à trois endroits, à changer ensemble : `manche.py`, `dM` et le `discard` de la peau (`joueur-sculpte.js`), le poids du tissu (`poidsTissu`, `tissu.js`). L'envers de la manche
-  reste dans l'ombre (presque noir chez les noirs, gris doux chez les blancs) : les liserés l'éclairaient, et de côté on lisait « un débardeur, un trou à l'épaule ». **L'ourlet du short** :
-  son repli, réduit à 26 points par jambe contre une centaine pour le bord, dépassait en dents ; `ourlet.py` le retire, lisse le bord et le remonte de 2 cm côté entrejambe.
+  sur le short. **La manche** descend aux deux tiers du bras, comme sur l'image (`manche.py` : elle finit à 0,368 au lieu de 0,348, tube droit à 1 cm du bras, posé sur le dessus ;
+  à 0,382 et 8 mm, « trop longue, en cloche raide » ; à 6 mm, « moulée sur le biceps, le bras se lit en tube ») ; son bout est écrit à trois endroits, à changer ensemble : `manche.py`,
+  `dM` et le `discard` de la peau (`joueur-sculpte.js`), le poids du tissu (`poidsTissu`, `tissu.js`). L'envers de la manche reste dans l'ombre (presque noir chez les noirs, gris doux
+  chez les blancs) : les liserés l'éclairaient, et de côté on lisait « un débardeur, un trou à l'épaule ». **L'ourlet du short** : son repli, réduit à 26 points par jambe contre une
+  centaine pour le bord, dépassait en dents ; `ourlet.py` le retire, lisse le bord, le laisse horizontal (remonté côté entrejambe, on lisait « une encoche ») et l'écarte de la cuisse
+  de 12 mm tout autour. Les « dents » qui restaient en match n'étaient pas l'ourlet : c'était la peau de la cuisse, éclairée par les liserés, vue en éclats juste sous lui ; le short
+  porte donc son ombre sur 2 cm de cuisse (`genre === 'peau' && !base`, `joueur-sculpte.js` ; sur 5 cm, la cuisse assombrie se lisait « un cuissard »).
+- **Les leçons du quatorzième jury** (29/12). Les deux défauts que tous les juges citaient, dans toutes les versions, venaient du tissu qui bouge (`tissu.js`), pas du maillage :
+  « une pointe de tissu qui pend entre les cuisses » (le dedans de la jambe du short, haut de 17 cm, suivait la masse comme le dehors, haut de 30 : son coin partait en pointe ; il ne
+  prend plus qu'un tiers du mouvement, et le poids ne joue que cuisse vraiment levée) et « le short en cloche sur la cuisse levée, ouvert sur son envers » (le tissu ne pouvait que
+  s'écarter du membre : il peut maintenant rentrer de son jeu, 1 cm au short, 6 mm à la manche, et se pose sur la cuisse). L'entrejambe du short est dans l'ombre (« un coin gris clair »).
+  Pour retrouver un tel défaut : `essais` du banc de studio avec une pose (`rot`), puis le même instant du match de très près ; si le studio est propre, c'est le tissu ou la lumière du
+  match. La chaussure élargie de 10 % (`crampon.py`, `gros`) : « un sabot » pour un juge, rien pour les autres, retirée. Le mollet plus plein (`mollet.py`, + 9 % sous la chaussette) : gardé.
+  Deux versions trop proches font un jury qui se contredit (un juge voyait des bras « plus musclés » dans des bras identiques) : ne lui soumettre qu'un écart qui se voit.
   **Les plis** (`pli`, MAILLOT et SHORT) : 1,8 fois plus larges et un relief 2,6 fois plus fort ; au-delà (albédo à 0,8), ce sont des taches sur le blanc ; sous l'aisselle le relief
   est coupé, le maillage froissé y montrait ses facettes. **Les chaussures** : un cuir qui brille (`brillant` 0,56 : c'est un multiplicateur de rugosité, plus bas = plus brillant), une
   trépointe peinte au bas de la tige, le col un ton plus gris sur les claires, et plus de bout rapporté (« une chaussure de ville ») : trois rangs de piqûres en travers de l'empeigne (`RANGS`).
