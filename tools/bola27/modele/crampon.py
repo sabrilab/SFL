@@ -1,3 +1,4 @@
+# REMPLACÉ le 29/12/2026 par reel/ (crampon.py, assembler.py) : ne plus écrire dans joueur.bin avec ce script, le nuanceur CRAMPONS lit maintenant un numéro de morceau dans l'ombre.
 """Le crampon, dessiné anneau par anneau (24/12, à côté des images de Bola) : une tige lisse, le bout arrondi, une semelle fine au bord net,
 des barrettes courtes, de vrais lacets en relief. Il remplace la pièce « crampons » de joueur.bin et garde les os de la chaussure d'avant.
     python3 crampon.py <joueur.bin> [sortie]

@@ -32,16 +32,17 @@ def globes():
         for i in range(len(pas) - 1):
             for k in range(m): a, b = o + i * m + k, o + i * m + (k + 1) % m; F += [(a, a + m, b + m), (a, b + m, b)]
     return np.array(V), np.array(Nn), np.array(F), np.array(C)
-SORTIE = {}
+SORTIE = {}; FIN = 10000
 def garder(nom, o, C, T, minimum=0.):
     """C : la part de couleur (linéaire) par point ; T : ce qui fait de l'ombre."""
     w = poser_tete(o, True); P, N, X = points(o), normales(o), tri(o); W = np.stack([*w, np.zeros(len(P))], 1); SORTIE[nom] = [versJeu(P), versJeu(N), np.asarray(C, float), W, X, o, minimum]; print(nom, len(P), len(X), flush=True)
 
 vide(); PEAU = '#b9774c'; peau = np.array(lin(PEAU)[:3]); m = matiere('x', '#101010')
+GO = gorge()
 def nue():
-    t = tete(3, gorge()); teindre(t, PEAU, coupe=None, ombre=0); return t
+    t = tete(1, GO); teindre(t, PEAU, coupe=None, ombre=0, bouche=False); return t
 t3 = nue(); G = yeux()
-S = alleger(joindre(sourcils(t3, m, epais=.0019)), 300); K = alleger(joindre(cils(t3, G, m)), 560)
+S = alleger(joindre(sourcils(t3, m, epais=.0024)), 520); K = alleger(joindre(cils(t3, G, m)), 560)
 H = {k: f(t3) for k, f in COUPES.items()}; seule = lambda x, y, z: 1 - lisse(np.abs(x) - .013 * lisse(y, -.022, .022), .018, .025)
 H.update({'courte': barbe_nette(t3, 'courte', .0030, 900), 'pleine': barbe_nette(t3, 'pleine', .0072, 1000), 'bouc': barbe_nette(t3, 'bouc', .0052, 600, seule)}); OM, PO = ombre_barbe(t3)
 LU = {'lunettes-epaisses': lunettes('le', .0285, .0215, .0026, 3.), 'lunettes-rondes': lunettes('lr', .0255, .0245, .0011, 2.), 'lunettes-fines': lunettes('lf', .0290, .0225, .0011, 2.6)}
@@ -52,7 +53,11 @@ gr['sourcils'] = np.stack([np.ones(len(q)), np.full(len(q), 1.45), 1.6 * np.clip
 for k, o in H.items():                                                      # le travers de la mèche, dans le bleu (coupes.py, peigner)
     a = o.data.attributes.get('brin')
     if a: b = np.empty(len(o.data.vertices)); a.data.foreach_get('value', b); gr[k][:, 2] = 1.6 * b ** 2
-alleger(t3, 5200); C = np.empty(len(t3.data.vertices) * 4); t3.data.color_attributes['Col'].data.foreach_get('color', C); C = C.reshape(-1, 4)[:, :3] / peau
+t0 = tete(0, GO); n0 = len(t0.data.vertices); P3, N3 = points(t3)[:n0], normales(t3)[:n0]; poser(t0, P3); teindre(t0, PEAU, coupe=None, ombre=0, bouche=False)   # les anneaux de l'artiste, posés sur la surface fine
+J = versJeu(P3); J[:, 1] -= HAUT; J /= ECHELLE; X = np.abs(J[:, 0]); g = t0.vertex_groups.new(name='fin')          # le visage et l'oreille gardent tous leurs points, le reste s'allège
+visage = (J[:, 2] > .040) & ((np.hypot((X - .034) / .026, (J[:, 1] - .0985) / .019) < 1) | (np.hypot(X / .024, (J[:, 1] - .054) / .016) < 1) | (np.hypot(X / .039, (J[:, 1] - .024) / .021) < 1)) & ~((J[:, 2] < .088) & (X < .024) & (J[:, 1] < .060)); oreille = (X > .072) & (J[:, 1] > .040) & (J[:, 1] < .0) & (J[:, 1] < .130) & (np.abs(J[:, 2]) < .05)
+g.add([int(i) for i in np.nonzero(visage | oreille)[0]], 1., 'REPLACE'); print('gardés', visage.sum(), oreille.sum(), n0)
+reduire(t0, FIN / n0, use_symmetry=False, vertex_group='fin', invert_vertex_group=True, vertex_group_factor=1000.); t3 = t0; C = np.empty(len(t3.data.vertices) * 4); t3.data.color_attributes['Col'].data.foreach_get('color', C); C = C.reshape(-1, 4)[:, :3] / peau
 garder('tete', t3, C, None)
 for k, o in (('sourcils', S), ('cils', K), *H.items(), *LU.items()): garder(k, o, gr[k], None)
 garder('ombre', OM, PO, None)
@@ -64,6 +69,9 @@ def bvh(L):
 nus = bvh(['tete', 'yeux']); E, blocs = {}, b''
 def bloc(a): b = a.tobytes(); return b + b'\0' * (-len(b) % 4)
 for k, (P, N, C, W, X, o, _) in SORTIE.items():
+    
+    if k == 'tete':   # la lèvre du haut regarde un peu devant : elle prend la lumière au lieu d'un trait noir
+        q = P.copy(); q[:, 1] -= 1.548125; q[:, 2] -= .003; q /= 1.075; f = lisse(q[:, 1], .0255, .0265) * (1 - lisse(q[:, 1], .031, .034)) * lisse(.034 - np.abs(q[:, 0]), 0, .006) * lisse(q[:, 2], .088, .100); N = N + np.array([0, 0, 1.1]) * f[:, None]; N /= np.linalg.norm(N, axis=1)[:, None]
     A = ombres(jeu(P), jeu(N), nus if k in ('tete', 'yeux', 'sourcils', 'cils', 'ombre') or k in LU else bvh(['tete', k])); a, b = P.min(0), P.max(0) - P.min(0); w = np.round(W * 255).astype(int); w[:, 0] += 255 - w.sum(1)
     if k == 'tete': q = lisse(P[:, 1], 1.44, 1.52); A = A * q + 1 - q       # sous le col, l'ombre est celle du maillot
     E[k] = dict(n=len(P), t=len(X), a=[round(float(v), 6) for v in a], b=[round(float(v), 6) for v in b])

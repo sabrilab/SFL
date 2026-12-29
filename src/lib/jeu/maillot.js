@@ -27,7 +27,8 @@ const T = 1024; // côté de la texture du maillot
 // Les couleurs (sRGB) de chaque tenue. fond / rayure : les deux tons du torse ; lisere : col et bandes ; num : le numéro.
 export const KITS = {
   noirs: { fond: [16, 16, 18], rayure: [27, 27, 30], lisere: [238, 238, 236], num: '#d6d6d4', bola: '#f2f2f0' },
-  blancs: { fond: [242, 242, 240], rayure: [228, 228, 226], lisere: [18, 18, 20], num: '#141416', bola: '#111113' },
+  // (29/12, l'image de Bola, « rappel de l'objectif visuel ») les blancs jouent en chaussures blanches : `semelle` la tige, `crampon` les lacets et le bord
+  blancs: { fond: [242, 242, 240], rayure: [228, 228, 226], lisere: [18, 18, 20], num: '#141416', bola: '#111113', semelle: [226, 226, 222], crampon: [244, 244, 241] },
 };
 export const MAILLOTS = Object.keys(KITS);
 /** (22/12, le mode histoire) d'autres couleurs sur la même coupe (aventure/tenues.js) ; `logo` : le logo BOLA clair (noirs) ou foncé (blancs). */

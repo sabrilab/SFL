@@ -1749,6 +1749,48 @@ geste ne choque de loin, mais de près un corps faisait encore, par instants, ce
   Avant et maintenant, en pourcentage des images : tête à plus de 80° des épaules 1,9 et 0,03 ; tibia dans l'autre de plus de 4 cm 1,9 et 0,8 ; dans la mêlée, poignet cassé 25 et 0,1 ; bras vrillé 2,4 et 0,02.
 - **Reste** : un pas pressé (0,18 s) où le pied avance encore de 47 cm en une image ; sur la première seconde d'une fête, un coude dans le dos d'un copain (moins de 5 % des images).
 
+### Un vrai corps, un vrai pied (29/12/2026)
+
+Bola : « travaille aussi sur les chaussures parce qu'elles ont l'air trop plates […] comme un vrai pied », et des corps « beaucoup plus réalistes ». Jusque-là, bras, jambes,
+tenue et crampons étaient modelés à la main puis corrigés par des fonctions. Ils viennent maintenant d'un vrai corps d'homme (Human Base Meshes, Blender Studio, CC0), posé
+sur nos os. Les scripts sont dans `tools/bola27/modele/reel/` (Python, numpy, scipy et `bpy==5.2.*`, hors dépôt) ; seul `public/jeu/chars/sculpte/joueur.bin` part dans le jeu.
+Le corps lui-même n'est pas dans le dépôt : `extraire.py` et `niveaux.py` le tirent du `.blend` de Blender Studio (bundle 1.4.1, objets `GEO-body_male_realistic`,
+`Foot - Realistic`, `Hand  - Realistic`), et les `.npz` qu'ils donnent, avec les pièces du jeu d'avant (`jeu_*.npz`, `geo0.json`) et celles déjà faites, sont dans les fichiers du
+projet (`bola27-corps/sources/`). Les anciens `modele/construire.py` et `modele/crampon.py` ne doivent plus écrire dans `joueur.bin`.
+
+- **La chaussure** (`forme.py`, `crampon.py`) : comme chez un bottier, une forme tirée du vrai pied, puis la tige dessus. Le cou-de-pied monte jusqu'à la cheville, le talon est plein,
+  la languette, les lacets et les crampons sont en volume. L'ombre de chaque point dit aussi son morceau (0 la tige, 1 la semelle, 2 les lacets, 3 la languette) : ne pas la lisser.
+- **Jambes et chaussettes** (`jambe.py`, `tubes.py`), **bras et mains** (`bras.py`, `bras_joints.py`) : la surface du vrai corps, reposée en anneaux. La peau s'arrête sous le short (y 0,67)
+  et s'affine sous la manche : elle ne traverse pas le tissu, bras levés compris.
+- **Short et maillot** (`cuire.mjs`, `ajuster.py`) : ceux d'avant (15ba41a4), cuits tels qu'ils arrivaient à l'écran, puis ajustés au vrai corps : la doublure de la manche suit le bras
+  (3,5 à 9,5 mm), l'ourlet du short passe à 4,5 mm au moins de la cuisse. Le grand pli peint du ventre, le même sur tous, est deux fois plus discret. Un vrai tissu simulé dans Blender a
+  été essayé (`short.py`, `maillot.py`, `tissu.py`, `buste.py`) : trois jurys lui ont préféré le tombé d'avant, plus lisible de loin ; les scripts restent pour y revenir.
+- **Les leçons du premier jury** (deux juges sur trois préféraient la version d'avant) : un pied juste sous une tige trop haute se lit « chausson ». La tige passe sous la
+  malléole, la taille se pince, le bout s'arrondit sans s'aplatir (`crampon.py`, « la silhouette »). Le dedans de la cuisse s'affine sous l'ourlet : en foulée, l'autre jambe
+  traversait le short. Le relief des bras se creuse sur une
+  carte du rayon (`RELIEF`), jamais en lissant le maillage : le tube rétrécit et le bras devient une caricature.
+- **La cible** (29/12, 14 h 39, Bola : « Petit rappel de l'objectif visuel », l'affiche aux trois joueurs) : des bras lisses et pleins, sans sillons (`RELIEF` 0,48, le pli du coude
+  comblé), des chaussettes lisses (le protège-tibia ne fait plus qu'un millimètre), un bout de chaussure fin et bas, des coutures nettes. Les blancs jouent en chaussures blanches
+  (`KITS.blancs.semelle` et `.crampon`, `maillot.js`), les noirs en noires.
+- **Les leçons du sixième jury** (deux juges sur trois, face à cette image) : un bout trop fin et trop bas se lit « soulier pointu », on est revenu à mi-chemin. Une tige claire
+  (`clair`, nuanceur `CRAMPONS`) prend des ombres et des coutures deux fois plus douces, sinon le blanc fait sale, et sa languette est plus sombre pour lire les lacets ; la chaussette
+  s'ombre au col de la chaussure. Ramener l'ourlet du short contre le dedans de la cuisse ouvrait un coin clair à l'entrejambe, debout : retiré, puis repris plus doucement (huitième jury, plus bas). Le bas du talon ne se rétrécit pas :
+  le geste talon-talon (`jeu-banc-anim.ts`, « aucun os qui saute ») passait de 43° à 48,7°.
+- **Les leçons du huitième jury** (trois juges sur trois pour la nouvelle passe, à cause des chaussures) : les crampons n'étaient pas dans `TIENT` (`joueur-sculpte.js`) et prenaient
+  la couleur du ciel et de la pelouse, cuir noir bleu marine, cuir blanc ivoire d'un pied et bleu glacier de l'autre. Ils tiennent maintenant leur teinte (0,88). L'ourlet du short
+  revient vers le dedans de la cuisse, mais à 11 mm et sur ses quatre derniers centimètres seulement (`ajuster.py`) : à 4,5 mm depuis y 0,70, deux juges lisaient debout « un grand V
+  inversé, une jupe fendue » ; sans rien, tous voyaient l'envers du short en boucles noires autour des cuisses, en course. La manche n'a plus que 19 mm de jeu (`MASSES`, `tissu.js`,
+  32 avant) : au-delà, elle flottait en cerceau derrière le bras. Restent, dans les deux versions : la cloche du short sur la jambe levée, le trou sombre de la manche à l'épaule (il est
+  là sans le tissu animé : c'est la pose de la manche). La chaussure, « longue et basse, une chaussure de ville » pour les trois : l'avant-pied prend de la hauteur au lieu d'en perdre,
+  en dôme (`crampon.py`, « la silhouette ») : + 22 % au milieu du bout rapporté, moitié moins à la pointe, presque rien sur les flancs, et le pied garde sa longueur. Monté partout pareil
+  et jusqu'à la pointe (+ 18 %, 6 mm de moins en long), un juge du dixième jury sur trois le lisait « sabot, nez vertical, coupé droit, pataude ». Sous les lacets d'une chaussure claire, la languette est moins grise (0,76 au lieu de 0,60) : on y lisait un vide.
+- **La carrure** (`auGabarit`, `personnage-bola.js`) : `galbe` (jambes), `muscle` (bras), `ample` (short), `gabarit` sans `athlete` pour le maillot. Les crampons ne changent pas. À la carrure 0 aussi,
+  `auGabarit` rend une copie : `rendu/loin.js` écrit ses paliers dans la forme qu'il affiche, et une carrure faite plus tard se clonait sur une forme réduite (chaussettes et short troués).
+- **La foule** porte nos chaussures : `foule/sculpter.mjs` décode l'octet d'ombre du crampon (`ombreCrampon`), sinon les baskets des spectateurs sortent tachées.
+- **Refaire** : chaque pièce écrit un `.npz`, `assembler.py` les met dans `joueur.bin`. Ensuite, toujours : `essais/chaussure.mjs --ecrire` et `PEAU` (`rendu/pied.js`), `foule/faire.mjs`,
+  et regarder de près avec `essais/gros-plans.mjs` (le même match rejoué par deux versions).
+- **Le prix** : le modèle fait 47 444 triangles contre 43 394, vu de loin il passe par les mêmes paliers légers ; le même temps de calcul, 62 ko de plus à charger (17 ko compressés).
+
 ## Le jeu sur les téléphones modestes, et à deux en réseau (25/12/2026)
 
 Bola : « j'ai remarqué les téléphones qui sont pas pro, genre iPhone classique, ils ont du mal à afficher, du coup, il y a du lag. Surtout quand

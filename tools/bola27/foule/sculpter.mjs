@@ -18,13 +18,15 @@ const RAC = path.join(path.dirname(fileURLToPath(import.meta.url)), '../../..'),
 const ZONE = { peau: 0, haut: 1, bas: 2, chaussure: 3, semelle: 4, poil: 5, propre: 6 };
 const pas = (x, a, b) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 
+// (29/12) l'octet d'ombre du crampon porte son morceau (64 × morceau + reste, modele/reel/crampon.py) : la tige est au ciel, la semelle aussi hors de ses creux
+const ombreCrampon = (v) => { const m = v >> 6, r = (v & 63) / 63; return m === 0 ? 1 : m === 1 ? (r < 0.39 ? 1 : r) : r; };
 function lire(f, part) {
   const b = fs.readFileSync(f), buf = b.buffer.slice(b.byteOffset, b.byteOffset + b.length), l = new Uint32Array(buf, 0, 1)[0], E = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, l))), G = {}; let o = 4 + l;
   const bloc = (T, k) => { const a = new T(buf, o, k); o += Math.ceil((k * T.BYTES_PER_ELEMENT) / 4) * 4; return a; };
   for (const [nom, { n, t, a, b: e }] of Object.entries(E)) {
     const P = Array.from(bloc(Uint16Array, n * 3), (q, i) => a[i % 3] + (q / 65535) * e[i % 3]), N = Array.from(bloc(Int8Array, n * 3), (v) => v / 127), c = bloc(Uint8Array, n * (part ? 4 : 1)), si = Array.from(bloc(Uint8Array, n * 4)), sw = Array.from(bloc(Uint8Array, n * 4), (v) => v / 255), X = Array.from(bloc(Uint16Array, t * 3));
     // (T : la part de la couleur de base, au carré comme dans joueur-sculpte.js, et l'ombre)
-    const T = []; for (let i = 0; i < n; i++) T.push(...(part ? [0, 1, 2].map((k) => (c[i * 4 + k] / 255) ** 2) : [0.625, 0.625, 0.625]), part ? c[i * 4 + 3] / 255 : c[i] / 255);
+    const T = []; for (let i = 0; i < n; i++) T.push(...(part ? [0, 1, 2].map((k) => (c[i * 4 + k] / 255) ** 2) : [0.625, 0.625, 0.625]), part ? c[i * 4 + 3] / 255 : nom === 'crampons' ? ombreCrampon(c[i]) : c[i] / 255);
     G[nom] = { n, P, N, T, si, sw, X };
   }
   return G;
@@ -203,7 +205,7 @@ function veste(bras) {
   }
   // le buste : droit de la poitrine aux hanches, plus rien des pectoraux ; les manches : un doigt d'aisance
   return ample(lisser(g, d0, neufs), 5, ([x, y]) => pas(Math.abs(x), 0.655, 0.60) * pas(y, BAS + 0.013, BAS + 0.053) * (1 - pas(y, 1.435, 1.475) * pas(Math.abs(x), 0.16, 0.12)),
-    ([x, y, z]) => { const buste = pas(Math.abs(x), 0.235, 0.19); return 0.011 + buste * (0.008 + 0.020 * pas(y, 1.27, 1.12) * (z > -0.02 ? 1 : 0.75)); });
+    ([x, y]) => { const buste = pas(Math.abs(x), 0.235, 0.19); return 0.011 - buste * (0.001 + 0.007 * pas(y, 1.27, 1.12)); }); // (29/12) le maillot tombe déjà loin du corps : 2 cm d'aisance de plus lui faisaient un ventre
 }
 /** Le pantalon : le short jusqu'à la fourche, et deux jambes droites jusqu'à la chaussure. */
 function pantalon() {
