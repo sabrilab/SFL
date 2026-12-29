@@ -35,7 +35,7 @@ if __name__ == '__main__':
     # ── la chaussette ──
     H0, H1 = .0800, .4900; T = flou(R, (5, 5), mode=('nearest', 'wrap')); g = lambda v, o, l: np.exp(-((v - o) / l) ** 2)
     ep = -.0016 + .0032 * doux(yy, .080, .104); a0 = np.where(aa > np.pi, aa - 2 * np.pi, aa)
-    haut = .392 - .012 * np.abs(a0) ** 2; pl = doux(np.abs(a0 + .12), .98, .74) * doux(yy, .178, .210) * doux(yy, haut + .003, haut - .018); T = T * (1 + .050 * g(yy, .345, .070) * (.55 - .45 * np.cos(aa - .35)) - .055 * g(yy, .142, .046)) + ep + .0031 * pl                                        # le protège-tibia, devant, un peu vers le dedans
+    haut = .392 - .012 * np.abs(a0) ** 2; pl = doux(np.abs(a0 + .12), .98, .74) * doux(yy, .178, .210) * doux(yy, haut + .003, haut - .018); T = T * (1 + .050 * g(yy, .345, .070) * (.55 - .45 * np.cos(aa - .35)) - .055 * g(yy, .142, .046)) + ep + .0010 * pl                                        # le protège-tibia, devant, un peu vers le dedans
     T += .0024 * doux(yy, .4520, .4555) * doux(yy, .4925, .4865) + .0007 * doux(yy, .4400, .4520)                                                                        # le revers, replié
     T += .0016 * (g(yy + .004 * np.sin(2 * aa + 1), .150, .0040) + .7 * g(yy + .003 * np.sin(2 * aa - .6), .163, .0040)) * (.6 + .4 * np.cos(aa - .3)) - .0008 * g(yy, .1565, .0030)   # le tissu se tasse à la cheville
     y = np.concatenate([[.0680, .0780, .0880, .0980], np.linspace(.1130, .1720, 7), np.linspace(.1840, .2020, 3), np.linspace(.222, .368, 7), np.linspace(.381, .4400, 5), [.4510, .4552, .4640, .4760, .4850, .4890]]); a = angles(28, .30); A, Y = np.meshgrid(a, y); P, n = points(T, A, Y); o = ombre(T, A, Y); o = np.where((Y > .125) & (Y < .19), .55 + .45 * o, o)

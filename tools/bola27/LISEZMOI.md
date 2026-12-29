@@ -1766,6 +1766,9 @@ sur nos os. Les sources sont dans `tools/bola27/modele/reel/` (Python, numpy, sc
   malléole, la taille se pince, le bout s'arrondit sans s'aplatir (`crampon.py`, « la silhouette »). Le dedans de la cuisse s'affine sous l'ourlet : en foulée, l'autre jambe
   traversait le short. Le relief des bras se creuse sur une
   carte du rayon (`RELIEF`), jamais en lissant le maillage : le tube rétrécit et le bras devient une caricature.
+- **La cible** (29/12, 14 h 39, Bola : « Petit rappel de l'objectif visuel », l'affiche aux trois joueurs) : des bras lisses et pleins, sans sillons (`RELIEF` 0,48, le pli du coude
+  comblé), des chaussettes lisses (le protège-tibia ne fait plus qu'un millimètre), un bout de chaussure fin et bas, des coutures nettes. Les blancs jouent en chaussures blanches
+  (`KITS.blancs.semelle` et `.crampon`, `maillot.js`), les noirs en noires.
 - **La carrure** (`auGabarit`, `personnage-bola.js`) : `galbe` (jambes), `muscle` (bras), `ample` (short), `gabarit` sans `athlete` pour le maillot. Les crampons ne changent pas.
 - **Refaire** : chaque pièce écrit un `.npz`, `assembler.py` les met dans `joueur.bin`. Ensuite, toujours : `essais/chaussure.mjs --ecrire` et `PEAU` (`rendu/pied.js`), `foule/faire.mjs`,
   et regarder de près avec `essais/gros-plans.mjs` (le même match rejoué par deux versions).
