@@ -53,13 +53,13 @@ function animer(m, U, profondeur = false, short = false) {
     if (!profondeur) s.vertexShader = s.vertexShader.replace('#include <beginnormal_vertex>', `#include <beginnormal_vertex>${NORMALE}`);
     s.vertexShader = s.vertexShader.replace('#include <skinning_vertex>', `#include <skinning_vertex>${PLACE}`);
   };
-  m.customProgramCacheKey = () => `${cle}|bola-tissu-v6${short ? 's' : ''}`; m.needsUpdate = true; return m;
+  m.customProgramCacheKey = () => `${cle}|bola-tissu-v7${short ? 's' : ''}`; m.needsUpdate = true; return m;
 }
 
 // chaque masse : l'os qui la tire, le suivant, où entre les deux, la raideur (1/s²), l'amorti (1/s), l'air (1/s), le plus loin (m), l'onde
 const MASSES = [
-  ['hips', null, 0, 420, 13, 5.2, 0.06, 1],
-  ['leftarm', 'leftforearm', 0.7, 620, 17, 3.4, 0.019, 0.6, 0.009], ['rightarm', 'rightforearm', 0.7, 620, 17, 3.4, 0.019, 0.6, 0.009], // (29/12) la manche n'a pas plus de jeu que cela autour du bras : au-delà, elle flottait en cerceau derrière lui ; bras écarté, elle pend un peu dessous
+  ['hips', null, 0, 420, 13, 5.2, 0.04, 1], // (29/12, dix-huit jurys : « le bas du maillot flotte en anneau au-dessus du short ») 4 cm de course au plus, il en avait 6
+  ['leftarm', 'leftforearm', 0.7, 620, 17, 3.4, 0.012, 0.6, 0.009], ['rightarm', 'rightforearm', 0.7, 620, 17, 3.4, 0.012, 0.6, 0.009], // (puis 1,2 cm au lieu de 1,9 : « manche en cloche creuse, on voit dedans » quand le bras part en arrière) // (29/12) la manche n'a pas plus de jeu que cela autour du bras : au-delà, elle flottait en cerceau derrière lui ; bras écarté, elle pend un peu dessous
   // (29/12, onze jurys : « un anneau ouvert autour de la cuisse levée ») moins de jeu qu'avant (5 cm : l'ourlet partait en cloche), et un poids :
   // cuisse levée, le tissu ne reste pas en tube autour d'elle, il pend dessous (le dernier nombre, en mètres, cuisse à l'horizontale)
   ['leftupleg', 'leftleg', 0.72, 520, 16, 4.6, 0.022, 0.9, 0.035], ['rightupleg', 'rightleg', 0.72, 520, 16, 4.6, 0.022, 0.9, 0.035],

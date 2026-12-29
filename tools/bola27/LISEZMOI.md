@@ -1822,6 +1822,17 @@ projet (`bola27-corps/sources/`). Les anciens `modele/construire.py` et `modele/
   `PEAU` (`rendu/pied.js`) refaite. **Les ourlets** du maillot et des manches : leur ombre est plus large et plus franche (6 mm, 30 %), elle ne se lisait pas en match.
   Dix-septième jury : 2 juges sur 3 pour ce lot, sur la chaussure seule (5,8 contre 5,0 : « on sent un pied dedans ») ; le troisième la lit « sabot, chaussure de sécurité » : ne pas
   monter le dôme ni la largeur plus haut. Le torse et les ourlets ne se voient pas dans leurs notes. Ce qu'ils citent maintenant : « carrure frêle, épaules étroites, bras et cuisses fins ».
+- **Après le dix-septième jury : la carrure** (29/12). Grossir les membres (dix-huitième jury) a encore perdu, 2 sur 3 : retiré. La mesure sur l'image de Bola a donné la vraie cause :
+  nos joueurs faisaient 6,4 têtes de haut et 2,4 largeurs de visage aux épaules, les siens 7,4 et 2,6 à 2,9. **La tête** : `TAILLE_TETE` 0,95 → 0,84 (au fil avatar, qui l'a publiée) ;
+  dix-neuvième et vingtième jurys (0,95 contre 0,84, puis 0,88 contre 0,84) : six juges sur six pour 0,84 ; ne pas descendre plus bas (contre-plongée, dos de près).
+  **Les épaules** : `epaule.py <pièces> [delto=0.019] [vee=0.012] [taille=0.005] [bras=0.05]`. Il n'y a ni torse ni haut du bras sous le maillot (le bras commence à X = 0,292) :
+  la manche seule fait l'épaule, et son dessus était creux (4,4 cm de l'axe du bras à mi-épaule contre 6 cm au bord) ; bras baissés, l'épaule perdait 2 cm de chaque côté et la manche
+  s'ouvrait en aile. Le script gonfle le dessus et le dehors de la manche en deltoïde (19 mm au plus, rien au bord ni à l'aisselle), élargit le haut du torse de 12 mm et resserre
+  la taille de 5 mm (un V), et fait le biceps 5 % plus plein que l'avant-bras (3 mm). **La taille** : `taille.py <pièces> [jeu=0.008]` ramène le bas du maillot vers le short
+  (il s'évasait en jupe). **Le tissu** (`tissu.js`, clé `bola-tissu-v7`) : le bas du maillot et la manche voyagent moins (0,04 et 0,012 m) : « anneau » et « cloche creuse ».
+  Vingt et unième jury : 2 juges sur 3 pour (corps 6,0 contre 5,3 ; « épaule pleine, carrure athlétique ») ; le troisième lit « épaules carrées, comme rembourrées » : ne pas gonfler
+  plus. Des points de peau isolés sur le maillot (un juge) : ils existent dans les deux versions (30 et 28 pixels sur 13 vues du studio), c'est le bord de l'autre bras qui
+  affleure sous le tissu en rendu logiciel, pas ce lot. Encore cités : ourlet du short « en dents de scie », manche « en couronne » coude levé, mains grosses, maillot sans grands plis.
 - **La carrure** (`auGabarit`, `personnage-bola.js`) : `galbe` (jambes), `muscle` (bras), `ample` (short), `gabarit` sans `athlete` pour le maillot. Les crampons ne changent pas. À la carrure 0 aussi,
   `auGabarit` rend une copie : `rendu/loin.js` écrit ses paliers dans la forme qu'il affiche, et une carrure faite plus tard se clonait sur une forme réduite (chaussettes et short troués).
 - **La foule** porte nos chaussures : `foule/sculpter.mjs` décode l'octet d'ombre du crampon (`ombreCrampon`), sinon les baskets des spectateurs sortent tachées.
