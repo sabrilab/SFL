@@ -176,8 +176,8 @@ function humeur(forme) {
  * toujours le même chez un même joueur.
  */
 export function airDePres(forme) {
-  const h = humeur(forme), k = (h.sourire + 1) * 1.5, dents = Math.max(0, k - 2), sur = Math.max(0, 1 - k), rit = lisse(dents, 0.15, 0.45), m = (a, b, t) => a + (b - a) * t;
-  return { v: [0.028 * rit, m(m(0.52, 0.70, Math.min(1, k / 2)), 0.46, sur) + 0.14 * rit, -0.16 + 0.66 * rit, m(0.18, 0.08, sur) + 0.10 * h.front + 0.34 * rit, 0.18 + 0.22 * h.arc, 0.05 + 0.08 * sur, m(0.24, 0.80, rit) + 0.06 * h.oeil, 0, 0], travers: [0, (0.01 + 0.05 * sur) * Math.sign(h.arc) + 0.02 * h.arc] /* (26/12, jury 78) les lèvres se ferment au repos : deux fentes noires tordaient la bouche ; (« bouche de travers ») la bouche droite, un sourcil à peine */ };
+  const h = humeur(forme), k = (h.sourire + 1) * 1.5, dents = Math.max(0, k - 2.5) /* (29/12, l'image de l'objectif : des visages calmes, bouche fermée) un sur six seulement montre ses dents */, sur = Math.max(0, 1 - k), rit = lisse(dents, 0.15, 0.45), m = (a, b, t) => a + (b - a) * t;
+  return { v: [0.028 * rit, m(m(0.32, 0.46, Math.min(1, k / 2)), 0.28, sur) + 0.38 * rit, -0.16 + 0.66 * rit, m(0.18, 0.08, sur) + 0.10 * h.front + 0.34 * rit, 0.18 + 0.22 * h.arc, 0.05 + 0.08 * sur, m(0.24, 0.80, rit) + 0.06 * h.oeil, 0, 0], travers: [0, (0.01 + 0.05 * sur) * Math.sign(h.arc) + 0.02 * h.arc] /* (26/12, jury 78) les lèvres se ferment au repos : deux fentes noires tordaient la bouche ; (« bouche de travers ») la bouche droite, un sourcil à peine */ };
 }
 /**
  * (24/12, « les traits sont pas reconnus ») La justesse : une fois tous les traits posés, la bouche et le menton sont ramenés aux proportions
