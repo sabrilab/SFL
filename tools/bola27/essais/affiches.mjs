@@ -5,6 +5,11 @@
 // Les quatre en place (29/12), --graine=11 --qualite=ultra --png : salle 14792, hippodrome 1963, futsal 3945, plage 16926 (--haut=1.42, --vise=-0.8,1.4 et -0.1,0.62 : la mer passe
 // au-dessus des ganivelles) ; en largeur --vue=1600x900 --recul=4.5 --haut=0.95 --vise=-0.8,1.25, tenu droit --vue=900x1600 --recul=3.6 --vise=-0.1,0.42.
 // Sans --pas : n moments trouvés, leur pas de simulation écrit dans la console. Avec : ces moments-là, en grand.
+// Des PNG aux fichiers (Pillow, RGB, method=6) : <map>.webp qualité 80 ; <map>-p.webp 78 ; la vignette <map>-v.webp est un recadrage de la grande,
+// (560, 100, 1520, 820) puis 720×540 en LANCZOS, qualité 76. Les instants sont ceux d'un match rejoué : si sim/ change, en chercher d'autres (sans --pas).
+// deux.webp (la tuile « À deux ») ne vient pas d'ici : page ?terrain=salle&banc&equipes&qualite=plein en 900×620, Math.random semé à 11 comme ci-dessous,
+// window.__bolaJeu.vitrine({ equipe: 0, pote: true }), 2,5 s, interface cachée, capture ; puis recadrage (0, 40, 900, 600), 640×398, qualité 78.
+// À refaire toutes les treize quand les corps, la tête, les maillots ou un décor changent (29/12 : refaites pour la tête à 0,84).
 import { createRequire } from 'node:module';
 const { chromium } = createRequire(import.meta.url)('playwright');
 const O = Object.fromEntries(process.argv.slice(2).map((a) => { const [k, ...v] = a.replace(/^--/, '').split('='); return [k, v.length ? v.join('=') : true]; }));
