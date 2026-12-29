@@ -42,6 +42,7 @@ export function creerBalle() {
     filet: null,          // (bola-app#32, lot C) le but où elle est entrée (−1 ou 1 : le côté), dans la poche de son filet
     coinT: 0,             // temps passé arrêtée dans un coin
     sol: true,            // au sol (roule ou glisse)
+    loin: BARRIERE.loin,  // (29/12) jusqu'où elle roule derrière elles (lieux.js)
     ouvert: 0,            // (15/12) en plein air (le city de l'hippodrome) : la hauteur des barrières, sans filet au-dessus ; 0 en salle
     dehors: false,        // (15/12) passée par-dessus une barrière : elle est dans l'herbe, hors du terrain
     choc: { n: 0, x: 0, y: 0, z: 0 }, // (23/12) pendant un pas : contre quoi elle a buté (0 rien, 1 dur, 2 un filet, 3 un corps), et où elle était
@@ -162,7 +163,7 @@ export function copierBalle(b, o = creerBalle()) {
   o.p.x = b.p.x; o.p.y = b.p.y; o.p.z = b.p.z;
   o.v.x = b.v.x; o.v.y = b.v.y; o.v.z = b.v.z;
   o.w.x = b.w.x; o.w.y = b.w.y; o.w.z = b.w.z; o.cl = b.cl || 0;
-  o.garde = b.garde; o.sol = b.sol; o.filet = b.filet ?? null; o.ouvert = b.ouvert || 0; o.dehors = !!b.dehors;
+  o.garde = b.garde; o.sol = b.sol; o.filet = b.filet ?? null; o.ouvert = b.ouvert || 0; o.loin = b.loin; o.dehors = !!b.dehors;
   return o;
 }
 
@@ -338,7 +339,7 @@ function pasDehors(b, ev) {
       else { const s = Math.sign(p.z) || 1; p.z = s * (BZ + R); if (v.z * s < 0) { const vn = -v.z * s; choc(b, 0, 0, s, Math.max(B.panneauMin, B.panneauE - B.panneauPente * vn), B.panneauT); if (vn > 1) ev?.('panneau', vn); } }
     }
   }
-  const LX = BX + BARRIERE.loin, LZ = BZ + BARRIERE.loin;
+  const loin = b.loin ?? BARRIERE.loin, LX = BX + loin, LZ = BZ + loin;
   if (ax > LX) { const s = Math.sign(p.x); p.x = s * LX; if (v.x * s > 0) v.x *= -0.15; v.z *= 0.5; }
   if (az > LZ) { const s = Math.sign(p.z); p.z = s * LZ; if (v.z * s > 0) v.z *= -0.15; v.x *= 0.5; }
 }
