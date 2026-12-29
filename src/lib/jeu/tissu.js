@@ -49,7 +49,7 @@ function animer(m, U, profondeur = false) {
 // chaque masse : l'os qui la tire, le suivant, où entre les deux, la raideur (1/s²), l'amorti (1/s), l'air (1/s), le plus loin (m), l'onde
 const MASSES = [
   ['hips', null, 0, 420, 13, 5.2, 0.06, 1],
-  ['leftarm', 'leftforearm', 0.7, 620, 17, 3.4, 0.032, 0.6], ['rightarm', 'rightforearm', 0.7, 620, 17, 3.4, 0.032, 0.6],
+  ['leftarm', 'leftforearm', 0.7, 620, 17, 3.4, 0.019, 0.6], ['rightarm', 'rightforearm', 0.7, 620, 17, 3.4, 0.019, 0.6], // (29/12) la manche n'a pas plus de jeu que cela autour du bras : au-delà, elle flottait en cerceau derrière lui
   ['leftupleg', 'leftleg', 0.72, 520, 16, 4.6, 0.05, 0.9], ['rightupleg', 'rightleg', 0.72, 520, 16, 4.6, 0.05, 0.9],
 ];
 const PAS = 1 / 120, a = new THREE.Vector3(), b = new THREE.Vector3(), e = new THREE.Vector3(), inv = new THREE.Matrix3();

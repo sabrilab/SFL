@@ -21,19 +21,19 @@ export const VISAGE = ['machoire', 'sourire', 'levres', 'dedans', 'dehors', 'hau
 // ── LES REPÈRES de la tête de base ── (m ; l'origine à l'os de la tête, X du milieu vers le côté, y vers le haut, z vers l'avant)
 // Avec OEIL, le centre de l'œil (personnage-bola.js). Les dents, la langue, les joues, les paupières et les arcades en découlent.
 /** Là où les deux lèvres se touchent : au milieu, puis à la commissure. */
-const LEVRES = { y: 0.0235, z: 0.1062 }, COIN = { X: 0.0252, y: 0.0258, z: 0.0964 };
+const LEVRES = { y: 0.0258, z: 0.1072 }, COIN = { X: 0.0284, y: 0.0264, z: 0.0945 };
 /** L'œil ouvert : ses deux coins, puis le plus haut de la paupière du haut et le plus bas de celle du bas ; le rayon du globe. */
-const FENTE = { dedans: 0.0186, dehors: 0.0492, haut: [0.0378, 0.1025], bas: [0.0345, 0.0918] }, GLOBE = 0.0152;
+const FENTE = { dedans: 0.0160, dehors: 0.0512, haut: [0.0365, 0.1038], bas: [0.0350, 0.0905] }, GLOBE = 0.0152;
 /** Le bas du menton ; les condyles, autour desquels la mâchoire tourne : hauteur, profondeur. */
-const MENTON = -0.026, CHARNIERE = [0.045, 0.005];
+const MENTON = -0.024, CHARNIERE = [0.045, 0.005];
 
 const lisse = (v, a, b) => { const t = Math.max(0, Math.min(1, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
 const bosse = (d) => Math.exp(-d * d), arc = (d) => Math.sqrt(Math.max(0, 1 - d * d));
 
 /** La ligne des lèvres, du milieu au coin ; les bords de l'œil ouvert, en haut et en bas. */
 const levres = (X) => LEVRES.y + (COIN.y - LEVRES.y) * Math.min(1, X / COIN.X) ** 2;
-const bordHaut = (X) => { const d = X - FENTE.haut[0]; return FENTE.haut[1] - (d < 0 ? 0.0046 * (d / 0.0165) ** 2 : 0.0018 * (d / 0.009) ** 2); };
-const bordBas = (X) => { const d = X - FENTE.bas[0]; return FENTE.bas[1] + 0.0028 * (d < 0 ? (d / 0.0115) ** 2 : (d / 0.0095) ** 2.4); };
+const bordHaut = (X) => { const d = X - FENTE.haut[0]; return FENTE.haut[1] - (d < 0 ? 0.0056 * (d / 0.0165) ** 2 : 0.0032 * (d / 0.009) ** 2); };
+const bordBas = (X) => { const d = X - FENTE.bas[0]; return FENTE.bas[1] + (d < 0 ? 0.0010 * (d / 0.0160) ** 2 : 0.0028 * (d / 0.0095) ** 2.4); };
 /** La largeur de l'œil : ce que la paupière descend, du coin (0) au milieu (1). */
 const fente = (X) => { const c = 0.479 * FENTE.dedans + 0.521 * FENTE.dehors; return X < c ? arc((X - c) / (c - FENTE.dedans)) : arc((X - c) / (FENTE.dehors + 0.0028 - c)) ** 0.70; }; // (24/12 : vers la tempe, elle descend presque autant qu'au milieu : l'œil fermé ne garde plus d'encoche au coin)
 
@@ -65,6 +65,7 @@ function suivre(genre, X, y, z, ny) {
 /** Le dedans de la bouche fermée, entre les deux lèvres : à combien il est de leur bord (m), ou −1. */
 function dedans(X, y, z) {
   const d = LEVRES.z - (LEVRES.z - COIN.z) * (X / COIN.X) ** 2 - z;
+  if (X < 0.0355 && y > 0.001 && y < (z > 0.070 ? 0.042 : 0.050) && z > -0.012 && d > 0.0080) return d; // (29/12) la bouche a un vrai dedans, joues et palais compris
   return X < COIN.X + 0.0003 && Math.abs(y - levres(X)) < 0.0032 && z > LEVRES.z - 0.0222 && d > 0.0026 ? d : -1;
 }
 /** Là, la peau de la base est noire, avec des restes de lumière : une chair sombre, qui se perd au fond. */
@@ -72,7 +73,7 @@ function peindreBouche(g) {
   const p = g.attributes.position, C = g.attributes.aPart, f = (a, b, k) => a + (b - a) * k;
   for (let i = 0; i < p.count; i++) {
     const d = dedans(Math.abs(p.getX(i)) / ECHELLE, (p.getY(i) - HAUT) / ECHELLE, (p.getZ(i) - AVANT) / ECHELLE); if (d < 0) continue;
-    const k = lisse(d, 0.001, 0.007); C.setXYZW(i, f(0.75, 0.56, k), f(0.61, 0.24, k), f(0.59, 0.23, k), 0.55 * (1 - lisse(d, 0.001, 0.011)));
+    const k = lisse(d, 0.001, 0.007); C.setXYZW(i, f(0.75, 0.30, k), f(0.61, 0.09, k), f(0.59, 0.09, k), 0.55 * (1 - lisse(d, 0.001, 0.011)));
   }
 }
 
@@ -99,6 +100,7 @@ function bouche(os) {
     point(x, Y - 0.0030 + (0.0098 - 0.0056 * v * v) * Math.sqrt(Math.max(0, 1 - u * u)) - 0.0010 * bosse(u / 0.14) * (1 - v), Z - 0.0184 + 0.0074 * v, 0.70, 0, 0, 0.10 + 0.62 * v, 1, 1);
     if (k && i) { const a = debut + k * L + i; I.push(a - L - 1, a - 1, a - L, a - L, a - 1, a); }
   }
+  { const f = Z - 0.0400, noir = (x, y, m) => point(x, y, f, 0, 0, 0, 0, m), q = [noir(-0.043, 0.044, 0), noir(0.043, 0.044, 0), noir(-0.040, -0.006, 1), noir(0.040, -0.006, 1)]; I.push(q[0], q[2], q[1], q[1], q[2], q[3]); } // (29/12) le fond de la gorge : un voile noir derrière la langue
   const n = P.length / 3, g = new THREE.BufferGeometry(), S = new Uint8Array(n * 4), W = new Uint8Array(n * 4); for (let i = 0; i < n; i++) { S[i * 4] = os; W[i * 4] = 255; }
   g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setIndex(I); g.computeVertexNormals();
   g.setAttribute('normal', new THREE.BufferAttribute(Int8Array.from(g.attributes.normal.array, (v) => Math.round(v * 127)), 3, true));
