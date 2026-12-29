@@ -176,8 +176,8 @@ function humeur(forme) {
  * toujours le même chez un même joueur.
  */
 export function airDePres(forme) {
-  const h = humeur(forme), k = (h.sourire + 1) * 1.5, dents = Math.max(0, k - 2), sur = Math.max(0, 1 - k), rit = lisse(dents, 0.15, 0.45), m = (a, b, t) => a + (b - a) * t;
-  return { v: [0.028 * rit, m(m(0.52, 0.70, Math.min(1, k / 2)), 0.46, sur) + 0.14 * rit, -0.16 + 0.66 * rit, m(0.18, 0.08, sur) + 0.10 * h.front + 0.34 * rit, 0.18 + 0.22 * h.arc, 0.05 + 0.08 * sur, m(0.24, 0.80, rit) + 0.06 * h.oeil, 0, 0], travers: [0, (0.01 + 0.05 * sur) * Math.sign(h.arc) + 0.02 * h.arc] /* (26/12, jury 78) les lèvres se ferment au repos : deux fentes noires tordaient la bouche ; (« bouche de travers ») la bouche droite, un sourcil à peine */ };
+  const h = humeur(forme), k = (h.sourire + 1) * 1.5, dents = Math.max(0, k - 2.5) /* (29/12, l'image de l'objectif : des visages calmes, bouche fermée) un sur six seulement montre ses dents */, sur = Math.max(0, 1 - k), rit = lisse(dents, 0.15, 0.45), m = (a, b, t) => a + (b - a) * t;
+  return { v: [0.028 * rit, m(m(0.32, 0.46, Math.min(1, k / 2)), 0.28, sur) + 0.38 * rit, -0.16 + 0.66 * rit, m(0.18, 0.08, sur) + 0.10 * h.front + 0.34 * rit, 0.18 + 0.22 * h.arc, 0.05 + 0.08 * sur, m(0.24, 0.80, rit) + 0.06 * h.oeil, 0, 0], travers: [0, (0.01 + 0.05 * sur) * Math.sign(h.arc) + 0.02 * h.arc] /* (26/12, jury 78) les lèvres se ferment au repos : deux fentes noires tordaient la bouche ; (« bouche de travers ») la bouche droite, un sourcil à peine */ };
 }
 /**
  * (24/12, « les traits sont pas reconnus ») La justesse : une fois tous les traits posés, la bouche et le menton sont ramenés aux proportions
@@ -1052,12 +1052,15 @@ export const epaules = (carrure) => 1 + (carrure > 0 ? 0.05 : 0.04) * Math.round
 const ACCENT = 1.5; // chacun sa tête : l'écart à la moyenne de la ligue, un peu poussé
 /** (29/12, son image de l'objectif) La tête un peu plus grande que nature, comme sur son image : le cou, lui, garde sa taille, et paraît donc plus fin. */
 const GRANDE_TETE = 0.12;
+const JOUE_PLEINE = 0.0020;
+const OEIL_PETIT = [0.06, 0.09], SOURCIL_BAS = 0.0012; // (essayé 0,12 et 0,26 avec 0,0022 : les trois juges voient un regard endormi, en fente)
+const MACHOIRE_FINE = 0; // (29/12) essayé à 0,13 : les trois juges préfèrent sans (menton en pointe, un cran noir au bord du bouc)
 function mouleStudio(M) {
   const z = Object.fromEntries(Object.entries(LIGUE).map(([k, [m, e]]) => [k, Math.tanh(((M[MESURES.indexOf(k)] ?? 0) - m) / e / 1.1)])), borne = (v) => Math.max(-1, Math.min(1, v)), lvr = 0.5 * (z.levreH + z.levreB);
   const mach = borne(0.8 * z.lBouche + 0.5 * z.lMenton - 0.4 * z.lNez), long = borne(0.9 * z.mentonY - 0.2 * z.lNez), joue = borne(z.lNez - 0.4 * z.mentonY), ment = borne(1.1 * z.lMenton - 0.4 * z.lBouche), prof = borne(0.8 * z.pontL + 0.5 * z.nezY - 0.6 * z.nezL), haut = borne(0.8 * z.front - 0.3 * z.mentonY), sour = borne(0.8 * z.front - 0.4 * z.lNez), oe = borne(0.7 * z.front - 0.6 * z.pontL);
   return (p) => {
     const q0 = p[0], q1 = p[1], q2 = p[2], s = p[0] < 0 ? -1 : 1, X = Math.abs(p[0]), Y = p[1], Z = p[2], f = lisse(Z, -0.030, 0.020), c = (y, h) => Math.exp(-(((Y - y) / h) ** 2)), bas = lisse(0.070 - Y, 0, 0.060) * lisse(Y, -0.075, -0.030);
-    p[0] *= 1 + f * (0.070 * mach * bas + 0.045 * joue * c(0.045, 0.030) * lisse(X, 0.024, 0.046));
+    p[0] *= 1 + f * (0.070 * (mach < 0 ? 0.40 * mach : mach) * bas /* (29/12) une mâchoire resserrée cassait la joue en deux plans : le pli brun du nez à la mâchoire */ + 0.045 * (joue < 0 ? 0.35 * joue : joue) * c(0.045, 0.036) * lisse(X, 0.006, 0.064)); // (29/12, les trois juges : « taches brunes de chaque côté du nez ») la joue creusée faisait un pli près du nez : elle se creuse trois fois moins et sur toute sa largeur
     p[0] += s * Math.min(X, 0.026) * 0.16 * ment * c(-0.012, 0.016) * lisse(Z, 0.030, 0.062);
     p[1] -= (long > 0 ? 0.060 : 0.075) * long * Math.min(0.105, Math.max(0, 0.080 - Y)) * f * lisse(Y, -0.075, -0.030);
     const n = Math.exp(-((X / 0.027) ** 4)) * lisse(Z, 0.074, 0.092); // le nez : large ou fin, long ou court, busqué ou retroussé
@@ -1077,6 +1080,9 @@ function traitsStudio(A, globe = false) {
       const nx = p[0] * 1.1, nz = p[2] - 0.035, ny = (p[1] - 0.020) * 0.9, L = Math.hypot(nx, ny, nz) || 1; p[0] += 0.4 * (t * nx) / L; p[1] += (t * ny) / L; p[2] += (t * nz) / L; }
     mien?.(p);
     { const X = Math.abs(p[0]), k = Math.exp(-((X / 0.047) ** 4) - ((p[1] - 0.0245) / 0.0200) ** 4) * lisse(p[2], 0.040, 0.075); if (k) { const u = Math.min(1.2, X / 0.028); p[0] *= 1 - 0.19 * k; p[1] += k * (0.0016 * u * u * (1 - 0.35 * u) - 0.13 * (p[1] - 0.0245)); p[2] -= 0.0022 * k * u * u; } } // (29/12, les trois juges) la bouche moins large, les lèvres moins épaisses, les coins relevés et rentrés
+    { const X = Math.abs(p[0]), k = Math.exp(-(((X - 0.044) / 0.016) ** 2) - (((p[1] - 0.046) / 0.022) ** 2)) * lisse(p[2], 0.020, 0.050); if (k > 0.01) { p[2] += JOUE_PLEINE * k; p[0] += Math.sign(p[0]) * 0.55 * JOUE_PLEINE * k; } } // (29/12, les trois juges : « des taches brunes de chaque côté du nez ») ce n'était pas de la peinture mais un creux de la joue : il est rempli
+    { const k = lisse(0.040 - p[1], 0, 0.055) * lisse(p[1], -0.050, -0.022) * lisse(p[2], -0.020, 0.020); if (k) p[0] *= 1 - MACHOIRE_FINE * k; } // (29/12, le jury : « joues en poire, mâchoire molle ») le bas du visage se resserre vers le menton, comme sur l'image de l'objectif
+    { const X = Math.abs(p[0]) - 0.0338, Y = p[1] - 0.0985, k = Math.exp(-((Math.hypot(X / 0.026, Y / 0.018)) ** 4)) * lisse(p[2], 0.045, 0.065); if (k > 0.002) { p[0] = Math.sign(p[0]) * (0.0338 + X * (1 - OEIL_PETIT[0] * k)); p[1] = 0.0985 + Y * (1 - (globe ? OEIL_PETIT[0] : OEIL_PETIT[1]) * k); } } // (29/12, les trois juges, mesuré sur l'image de l'objectif : l'œil y fait 0,17 de la largeur du visage sur 0,06, le nôtre 0,23 sur 0,10) un œil plus petit, en amande
     { const X = Math.abs(p[0]) - 0.0338, k = Math.exp(-((Math.hypot(X / 0.026, (p[1] - 0.1070) / 0.0085)) ** 2)) * lisse(p[2], 0.050, 0.070); if (!globe) p[1] -= 0.0003 * k; } // la paupière du haut se pose sur l'iris
     { const Y = p[1], X = Math.abs(p[0]), b = lisse(-0.040 - Y, 0, 0.050); if (b) { p[0] *= 1 + 0.08 * b * lisse(X, 0.010, 0.030); } } // au creux du col, les trapèzes le remplissent
     let [x, y, z] = p; const c = lisse(y, -0.075, -0.030); if (!c) return; const s = Math.sign(x), X0 = x, Y0 = y, Z0 = z;
@@ -1096,12 +1102,12 @@ function traitsStudio(A, globe = false) {
 export function teteStudio(base, A) {
   return memoire('s' + JSON.stringify([A.forme, A.joues, A.machoire, A.menton, A.nez, A.sourcils, A.levres, A.bouche, A.regard, A.oreilles, A.cheveux, A.barbe, A.lunettes, A.photo?.forme, A.portrait, A.photo?.haut, A.photo?.longue, A.photo?.volume, A.photo?.sourcils]), 60, () => {
     const t = traitsStudio(A), globe = traitsStudio(A, true), dans = (f) => (p) => { p[0] /= ECHELLE; p[1] = (p[1] - HAUT) / ECHELLE; p[2] = (p[2] - AVANT) / ECHELLE; f(p); { const g = GRANDE_TETE * lisse(p[1], -0.062, -0.012); p[0] *= 1 + g; p[1] = -0.035 + (p[1] + 0.035) * (1 + g); p[2] = -0.008 + (p[2] + 0.008) * (1 + g); } p[0] *= ECHELLE; p[1] = p[1] * ECHELLE + HAUT; p[2] = p[2] * ECHELLE + AVANT; };
-    const poser = (g, f = t) => repos(g, deformer(g, dans(f))), souder = (L) => (L.length > 1 ? mergeGeometries(L) : L[0]), gros = 0.93 + 0.4 * (A.sourcils - 0.2), arcS = A.photo ? humeur(A.photo.forme) : { arc: 0, front: 0 };
+    const poser = (g, f = t) => repos(g, deformer(g, dans(f))), souder = (L) => (L.length > 1 ? mergeGeometries(L) : L[0]), gros = 0.90 * (0.93 + 0.4 * (A.sourcils - 0.2)) /* (29/12, le jury : « des boudins ») plus fins */, arcS = A.photo ? humeur(A.photo.forme) : { arc: 0, front: 0 };
     // les dents et la langue sont dans la pièce des yeux : elles suivent la bouche, pas l'œil
     const dent = (p) => { const X = Math.min(Math.abs(p[0]), 0.0245), l = (X / 0.0252) ** 2, m = [Math.sign(p[0]) * X, 0.0235 + 0.0023 * l, 0.1076 - 0.0098 * l], [x, y, z] = m; t(m); p[0] += m[0] - x; p[1] += m[1] - y; p[2] += m[2] - z; };
     const yeux = poser(base.yeux, (p) => (p[1] < 0.060 ? dent : globe)(p)), oeil = [OEIL[0] * ECHELLE, OEIL[1] * ECHELLE + HAUT, OEIL[2] * ECHELLE + AVANT]; dans(globe)(oeil); yeux.userData = { oeil };
     const S = [[0.0125, 0.1148], [0.0150, 0.1153], [0.0200, 0.1165], [0.0270, 0.1184], [0.0350, 0.1204], [0.0430, 0.1206], [0.0510, 0.1180], [0.0580, 0.1134]], axe = (X) => { for (let i = 1; i < S.length; i++) if (X <= S[i][0] || i === S.length - 1) { const [a, b] = [S[i - 1], S[i]]; return a[1] + (b[1] - a[1]) * Math.max(0, Math.min(1, (X - a[0]) / (b[0] - a[0]))); } };
-    const sourcils = poser(base.sourcils, (p) => { const X = Math.abs(p[0]), y = axe(X), n = lisse(X, 0.0115, 0.0225); p[1] = y - 0.0010 + (p[1] - y) * gros * (0.52 + 0.48 * n) + 0.0016 * arcS.arc * lisse(X, 0.020, 0.044) * lisse(0.062 - X, 0, 0.012) - 0.0011 * arcS.front * (1 - n); t(p); });
+    const sourcils = poser(base.sourcils, (p) => { const X = Math.abs(p[0]), y = axe(X), n = lisse(X, 0.0115, 0.0225); p[1] = y - 0.0010 - SOURCIL_BAS + (p[1] - y) * gros * (0.52 + 0.48 * n) + 0.0016 * arcS.arc * lisse(X, 0.020, 0.044) * lisse(0.062 - X, 0, 0.012) - 0.0011 * arcS.front * (1 - n); t(p); });
     const coupe = () => { const g = base[A.cheveux]; if (!A.photo) return poser(g, t); const air = humeur(A.photo.forme), libre = !A_SENS.has(A.cheveux);
       return poser(libre && air.biais > 0 ? miroir(g) : g, coiffe(g, A.photo.haut, t, A.cheveux === 'long', libre ? peigne(air) : null, { frise: 0.65, boucle: 0.55, toupet: 0.4 }[A.cheveux] ?? 0)); };
     return {

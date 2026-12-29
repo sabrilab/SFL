@@ -14,16 +14,16 @@ import { DIM, svgImage } from "./plateau.js";
 import { creerImage, poserTon } from "./rendu/image.js";
 import { creerCapsules } from "./rendu/capsules.js";
 import { ombreFixe } from "./rendu/pelouse.js";
-import { creerSable, RIVE, riveDe, SABLE } from "./rendu/sols.js";
+import { creerSable, MOUILLE, RIVE, riveDe, SABLE } from "./rendu/sols.js";
 import { champ, coudre, creerChamp } from "./rendu/champ.js";
 import { cadresButs, creerBarriere } from "./rendu/barriere.js";
 import { alea, pause, peindreBache, poutre, texDe, toile, tube } from "./rendu/decor.js";
 
 const QUALITES = {
-  jeu: { carte: 768, fxaa: true, msaa: 0, oyats: 0.4 },
-  jeuTel: { carte: 1024, fxaa: true, msaa: 0, oyats: 0.7 },
-  jeuPlein: { carte: 1536, fxaa: true, msaa: 0, oyats: 1 },
-  jeuUltra: { carte: 2048, fxaa: false, msaa: 4, oyats: 1 },
+  jeu: { carte: 768, fxaa: true, msaa: 0, oyats: 0.4, traces: 1024, filtre: [2, 1] },
+  jeuTel: { carte: 1024, fxaa: true, msaa: 0, oyats: 0.7, traces: 1536, filtre: [4, 1] },
+  jeuPlein: { carte: 1536, fxaa: true, msaa: 0, oyats: 1, traces: 2048, filtre: [8, 2] },
+  jeuUltra: { carte: 2048, fxaa: false, msaa: 4, oyats: 1, traces: 2048, filtre: [8, 4] },
 };
 const SOLEIL = new THREE.Vector3(-0.74, 0.44, -0.5).normalize(), ECLAT = [2.05, 1.62, 1.08], CIEL = [0.25, 0.3, 0.4], REBOND = [0.26, 0.19, 0.115]; // (linéaires)
 
@@ -66,7 +66,7 @@ function creerMer({ tCiel, tSable, temps }) {
         vec2 r = ( A.rg - 0.502 ) * 1.5 * calme + ( B.gr - 0.502 ) * 0.9 * calme * calme + ( M.rg - 0.502 ) * 0.7 * calme + large * pente;
         vec3 N = normalize( vec3( - r.x, 1.0, - r.y ) ), R = reflect( - V, N ); R.y = abs( R.y );
         // l'eau : le sable mouillé qu'on voit dessous, puis le vert clair, puis le bleu du large
-        float fond = max( 0.0, e ) * 0.075; vec3 eau = mix( vec3( 0.2, 0.14, 0.085 ) * 1.1, vec3( 0.035, 0.31, 0.32 ), 1.0 - exp( - fond * 3.4 ) ); eau = mix( eau, vec3( 0.01, 0.11, 0.2 ), 1.0 - exp( - fond * 0.3 ) );
+        float fond = max( 0.0, e ) * 0.075; vec3 eau = mix( vec3( ${MOUILLE} ), vec3( 0.035, 0.31, 0.32 ), 1.0 - exp( - fond * 3.4 ) ); eau = mix( eau, vec3( 0.01, 0.11, 0.2 ), 1.0 - exp( - fond * 0.3 ) );
         eau += vec3( 0.05, 0.2, 0.17 ) * c * c * casse * 0.8; // (la crête, traversée par la lumière)
         float nv = max( 0.0, dot( N, V ) ), F = 0.02 + 0.72 * pow( 1.0 - nv, 5.0 );
         vec3 col = eau * ( uEclat * max( 0.0, N.y * uSoleil.y ) + uCiel * 1.3 ) * ( 1.0 - F ) + cielVers( R ) * F * 0.92;
@@ -123,10 +123,11 @@ export async function creerPlage(renderer, options = {}) {
 
   // ---- le sable, la mer
   const VERS = [SOLEIL.x, SOLEIL.y, SOLEIL.z, 0], ombreDecor = { value: null };
-  // (l'ombre des joueurs tombe du bon côté, mais à 48° : plus courte que nature, comme à Marcq)
-  const VERS_OMBRE = (() => { const e = (48 * Math.PI) / 180, h = Math.cos(e) / Math.hypot(SOLEIL.x, SOLEIL.z); return [SOLEIL.x * h, Math.sin(e), SOLEIL.z * h, 0]; })();
-  const capsules = creerCapsules(renderer, { lampes: [VERS_OMBRE], tan: 0.05, px: Q.carte });
-  const pelouse = creerSable({ soleil: VERS, eclat: ECLAT, ciel: CIEL, capsules, fixe: ombreDecor, X: [-18, 18], Z: [-11.5, 11.5], logo: logoSymbole, brume: [0.92, 0.84, 0.74, 0.0016], temps });
+  // (l'ombre des joueurs tombe du bon côté, plus courte que nature comme à Marcq ; 29/12, « Réalisme, sable » : à 40° au lieu de 48, et plus nette,
+  //  posée à la hauteur du sable : un soleil bas fait des ombres longues et franches, c'est lui qui dit l'heure)
+  const VERS_OMBRE = (() => { const e = (40 * Math.PI) / 180, h = Math.cos(e) / Math.hypot(SOLEIL.x, SOLEIL.z); return [SOLEIL.x * h, Math.sin(e), SOLEIL.z * h, 0]; })();
+  const capsules = creerCapsules(renderer, { lampes: [VERS_OMBRE], tan: 0.032, px: Q.carte, sol: SABLE });
+  const pelouse = creerSable({ soleil: VERS, eclat: ECLAT, ciel: CIEL, capsules, fixe: ombreDecor, X: [-18, 18], Z: [-11.5, 11.5], logo: logoSymbole, brume: [0.92, 0.84, 0.74, 0.0016], temps, traces: Q.traces, filtre: Q.filtre });
   city.add(pelouse.groupe);
   { // (le même sable jusqu'à l'eau et jusqu'à la dune, en grandes mailles ; troué sous le terrain)
     const g = nappe([-170, -130, -100, ...suite(-84, -24, 6), -18, ...suite(-12, 18, 6), 24, 32, 44, 62, 90, 140, 230, 420, 900], [-46, -38, -30, -24, -17.5, -11.5, -5.75, 0, 5.75, 11.5, 15.5, 19, 24, 32], (x, z, l) => (Math.abs(x) < 18 && Math.abs(z) < 11.5) || riveDe(x, z) > 5 + l);
