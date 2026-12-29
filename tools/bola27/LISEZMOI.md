@@ -1914,3 +1914,42 @@ Triangles par image, profil téléphone (`perf.mjs`) : Marcq 35 700, Stade BOLA 
 - **Repères pour les essais** : `[data-menu=jouer]`, `[data-map=…]`, `[data-menu=lancer]`, `[data-stade=pret]`.
 
 **Les affiches** sont photographiées dans le jeu : `essais/affiches.mjs` (`--t` la map, `--pas` l'instant du match, `--graine` pour retrouver la même image). À refaire si les corps, les maillots ou un décor changent. Trois par map dans `public/jeu/menu/` : en largeur, tenue droite (`-p`), et la vignette de la carte (`-v`).
+
+## Le sable de la plage (29/12/2026)
+
+Bola : « Refais une passe », « Réalisme », « Sable ». Lu comme : le sable de la map Beach soccer doit faire plus vrai. Avant : un relief
+peint, juste vu de la tribune, mais flou et sans grain de près, des ombres de contact en taches de suie, et rien n'y laissait de trace.
+
+- **Ce que trois jurys à l'aveugle ont tranché** (ancien sable contre chaque essai, mêmes vues, ordre tiré au sort) : vu de la tribune,
+  le relief de l'ancien sable est le plus juste (des creux à l'échelle d'un pied, des cuvettes deux fois et demie plus grandes). Un sable
+  ratissé puis piétiné faisait « du velours côtelé » et « des gélules » ; un relief plus fin, « une moquette » ; un relief plus creusé,
+  « du papier froissé ». Le sable d'aujourd'hui garde donc ce relief (`A`, `A2` dans `FRAG_SABLE`, `rendu/sols.js`) et change le reste.
+  Ne pas retoucher ces deux tailles ni leurs forces sans repasser par un jury.
+- **Net de près** : un grain peint dont les réductions gardent le contraste (`peindreOndes`, réductions faites à la main), un petit relief
+  et un mouchetis lus seulement à moins de neuf mètres. De près, un creux se lit par sa lumière, pas par une tache plus foncée.
+- **Le sable garde ce qu'on y fait** (`rendu/sable-traces.js`) : une toile tamponnée sur le processeur, posée sur 34 × 21,25 m (pentes en
+  rouge et vert, creux en bleu, sable remué en alpha). Le pied qui se pose y laisse une empreinte à sa taille, jamais deux fois la même,
+  le pied qui traîne sa rayure, le ballon son sillon, son cratère quand il retombe (l'événement « rebond » de la simulation, `sable.choc`)
+  et la marque du pied à la frappe, le corps qui tombe sa tranchée. À plat au coup d'envoi. `match.js` l'alimente (`sable.maj`), la
+  renvoie par petites zones (`sable.envoyer`) et l'efface à chaque nouveau match (`sable.vider`). Rien n'y est tamponné à l'accueil ni à
+  l'école des dribbles ; un joueur reposé d'un coup (coup d'envoi, touche) ne laisse pas de traînée (`coupe`, `sautes`).
+- **Propre de loin comme de près** : quatre niveaux de réduction tenus à la main et renvoyés avec la zone salie (three.js n'en refait
+  aucun en match), des tampons lissés à quatre points par case, une lecture décalée par le grain (sans elle, le bord d'une empreinte
+  sortait en dents de peigne), rien à moins de huit points du bord de la toile.
+- **La lumière** : le soleil bas, un sable rugueux qui renvoie vers le soleil, le rebond chaud du sable d'en face dans les creux et dans
+  les ombres (brunes, pas grises ; moitié moins de la tribune, où le versant à l'ombre dessine le terrain), l'ombre des joueurs qui
+  ondule sur les bosses. Les rubans des lignes sont posés sur le sable, enterrés là où l'on a couru. Aucune rayure au sol.
+- **Le sable soulevé** (`rendu/miettes.js`, matière `sable`) : un éventail de grains fins et clairs qui part du pied dans le sens du
+  geste, et un voile translucide au ras du sol. Des bouffées rondes faisaient « une boule de coton » qu'on prenait pour le ballon, des
+  grains gros et foncés « du gravier ». Moitié moins avec « Réduire les animations », moins encore quand le téléphone peine (`frugal`).
+  L'herbe et le parquet ne changent pas.
+- **Les ombres de contact** (`creerOmbres`, `ton`) : sur le sable, plus claires et brunes, celle du bassin à quatre dixièmes.
+- **Tailles** (`QUALITES`, `plateau-plage.js`) : la toile, 1024 × 640 sur un téléphone modeste, 1536 × 960 sur un téléphone, 2048 × 1280
+  au-delà (mémoire : 1,3 fois la toile) ; `filtre`, le filtrage en biais du relief et du grain, [2, 1], [4, 1], [8, 2], [8, 4].
+- **Ce que ça coûte** : une image de la plage en dessin logiciel, 844 × 390, qualité téléphone : de 138 à 146 ms avant, de 151 à 155 ms
+  après (mesures bruitées, `filtre` à 8 partout : 170 ms). Aucun programme lié pendant un match (`sable.chauffer` fait le premier envoi
+  partiel au chargement). Rien d'alloué par image.
+- **Les couleurs vont ensemble** : `TEINTE` et `MOUILLE` (`rendu/sols.js`), la mer (`plateau-plage.js`), les grains (`MATIERES.sable`).
+- **Pas fait** : en pleine course, le pied effleure le sable plus qu'il ne s'y enfonce (à l'arrêt il s'y enfonce de près de cinq
+  centimètres) : c'est le geste, fil des animations ; les joueurs pieds nus (fil des corps) ; le sable qui se défait pendant le ralenti
+  du but ; les traces de l'arbitre et du public. Jamais essayé sur un vrai téléphone.

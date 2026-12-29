@@ -13,9 +13,10 @@
 import * as THREE from 'three';
 import { CARTE, LIRE_OMBRES } from './capsules.js';
 import { carreaux } from './pelouse.js';
+import { creerTracesSable } from './sable-traces.js';
 
-/** La hauteur du parquet (la semelle à plat dessus), et celle du sable (elle s'y enfonce d'un centimètre). */
-export const PARQUET = 0.019, SABLE = 0.029;
+/** La hauteur du parquet (la semelle à plat dessus), et celle du sable : le pied s'y enfonce de quatre centimètres et demi (29/12, « Réalisme, sable » : un centimètre, il courait dessus comme sur une moquette). */
+export const PARQUET = 0.019, SABLE = 0.046;
 
 function alea(graine) { let s = graine >>> 0; return () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296); }
 /** Un bruit qui se répète, w × h cases étirées sur n × m points. */
@@ -179,48 +180,149 @@ export const RIVE = `
 float rive( vec2 p ) { float x = max( 0.0, - p.x - 17.0 ), g = 0.044 * x; return ( p.y - 20.5 + 0.022 * x * x + 0.35 * sin( p.x * 0.21 ) + 0.18 * sin( p.x * 0.53 + 1.3 ) ) / sqrt( 1.0 + g * g ); }`;
 export const riveDe = (x, z) => { const u = Math.max(0, -x - 17), g = 0.044 * u; return (z - 20.5 + 0.022 * u * u + 0.35 * Math.sin(x * 0.21) + 0.18 * Math.sin(x * 0.53 + 1.3)) / Math.sqrt(1 + g * g); };
 
+/** Les ondulations du sable, sans un pas : de grandes bosses douces et des vaguelettes de vent. Rouge et vert, la pente ; bleu, la hauteur ; alpha, un second grain. */
+function peindreOndes(n = 256, graine = 61) {
+  const r = alea(graine), h = new Float32Array(n * n), d = new Uint8Array(n * n * 4), m = n - 1;
+  bruit(n, n, 3, 3, r, h, 0.5); bruit(n, n, 7, 7, r, h, 0.3); bruit(n, n, 17, 17, r, h, 0.14); bruit(n, n, 41, 41, r, h, 0.06);
+  let bas = 9, haut = -9; for (const v of h) { if (v < bas) bas = v; if (v > haut) haut = v; }
+  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+    const i = y * n + x, e = i * 4, gx = h[y * n + ((x + 1) & m)] - h[y * n + ((x - 1) & m)], gy = h[((y + 1) & m) * n + x] - h[((y - 1) & m) * n + x], b = (v) => Math.max(0, Math.min(255, 128 + v * 1500));
+    d[e] = b(gx); d[e + 1] = b(gy); d[e + 2] = (255 * (h[i] - bas)) / (haut - bas); d[e + 3] = 128 + (r() + r() - 1) * 120;
+  }
+  // ses réductions, faites ici : la pente et la hauteur se moyennent, le grain non. Chaque taille a le sien, tout aussi contrasté (sauf les quatre
+  // dernières, qui s'éteignent, et un dixième de moins à chaque taille) : vu de loin, le sable reste un sable, pas un aplat (John Edwards, « Sand Rendering in Journey », GDC 2013).
+  const niveaux = [{ data: d, width: n, height: n }];
+  for (let w = n >> 1, src = d, W = n; w >= 1; W = w, w >>= 1) {
+    const q = new Uint8Array(w * w * 4), k = w > 8 ? 120 * 0.9 ** niveaux.length : w > 4 ? 60 : w > 2 ? 25 : 0; // (un dixième de moins à chaque réduction : au fond du terrain, un grain d'un pixel à plein contraste fourmillerait quand la caméra bouge)
+    for (let y = 0; y < w; y++) for (let x = 0; x < w; x++) {
+      const e = (y * w + x) * 4, o = (2 * y * W + 2 * x) * 4, o2 = o + W * 4;
+      for (let c = 0; c < 3; c++) q[e + c] = (src[o + c] + src[o + 4 + c] + src[o2 + c] + src[o2 + 4 + c] + 2) >> 2;
+      q[e + 3] = 128 + (r() + r() - 1) * k;
+    }
+    niveaux.push({ data: q, width: w, height: w }); src = q;
+  }
+  return { d, n, niveaux };
+}
+
+// (29/12, la passe « Réalisme, sable ») Ce que ce shader fait d'un sable :
+//   - le terrain est PIÉTINÉ partout, comme après l'échauffement : deux tailles de creux peints (des pas à leur taille, et les mêmes deux fois et
+//     demie plus grands : les cuvettes), aux forces de l'ancien sable, par plaques plus ou moins usées, plus calmes le long de la palissade ;
+//     par-dessus, ce que le match y fait : la toile des traces (sable-traces.js) donne la pente de chaque empreinte, son creux, et le sable
+//     qu'elle a remué. (Trois jurys à l'aveugle, ancien sable contre chaque essai : un terrain ratissé, lisse entre les pas, se lisait de la
+//     tribune comme une pâte semée de gélules, et de près ses sillons comme du velours côtelé ; un relief plus fin, comme une moquette ; plus
+//     creusé, comme du papier froissé. Bola ne veut pas de rayures au sol.)
+//   - sa teinte : dorée, plus claire sur les crêtes, plus soutenue dans les creux ; c'est la lumière qui fait le reste. Rugueux, il renvoie vers
+//     le soleil (plus clair quand on l'a dans le dos) et ne tombe jamais au noir (le sable éclairé d'en face y renvoie son ocre) ; le soleil est
+//     bas (26°) : la paroi d'une empreinte qui lui tourne le dos n'en reçoit rien, un croissant que le ciel et le sable d'en face éclairent ;
+//     dans l'ombre d'un joueur, brune et non grise, ils laissent vivre le relief, et son bord ondule sur les bosses. De près, un creux se lit
+//     par cette lumière, pas par une teinte plus foncée (« une peau de léopard ») ;
+//   - son grain, à toute distance : un mouchetis dont les réductions gardent leur contraste (tOndes, alpha : le « sharp mips » de Journey). De
+//     près, un second mouchetis, un petit relief, et des grains qui brillent selon d'où on les regarde (jamais selon l'heure : rien ne
+//     scintille caméra posée) ;
+//   - les lignes : des rubans bleus posés sur le sable, qui prennent la même lumière et les mêmes ombres que lui ; le tour du terrain fait
+//     10 cm, les lignes du dedans 9 ; les pas les recouvrent, le sable aussi sur les bosses, jamais jusqu'à les effacer.
+/** L'albédo du sable sec (du plus soutenu au plus pâle) et celui du sable mouillé, linéaires : la mer (plateau-plage.js) lit le second. */
+export const TEINTE = ['0.42, 0.292, 0.172', '0.745, 0.585, 0.395'], MOUILLE = '0.21, 0.145, 0.088';
 const FRAG_SABLE = `varying vec3 vPos;
-uniform vec3 uSoleil; uniform vec3 uEclat; uniform vec3 uCiel; uniform vec4 uBrume; uniform sampler2D tSable; uniform float uTemps;
+uniform vec3 uSoleil; uniform vec3 uEclat; uniform vec3 uCiel; uniform vec4 uBrume; uniform sampler2D tSable; uniform sampler2D tOndes; uniform sampler2D tTraces; uniform vec2 uTraces; uniform float uTemps;
 ${LIRE_OMBRES}
 uniform sampler2D tFixe; uniform sampler2D tLogo; uniform vec2 uLogo;
 ${LIGNES}
+// le tour du terrain (x), et les lignes du dedans (y)
+vec2 rubans( vec2 p, vec2 a, float r, float mange ) {
+  float dc = abs( max( a.x - 15.0, a.y - 9.0 ) ), q = length( vec2( a.x - 15.0, p.y ) );
+  float di = min( min( a.y < 9.0 ? a.x : 9.0, abs( r - 3.0 ) ), a.x < 15.0 ? abs( q - 6.0 ) : 9.0 );
+  float fc = min( fwidth( dc ) * 0.75 + 0.003, 0.4 ), fi = min( fwidth( di ) * 0.75 + 0.003, 0.4 );
+  return vec2( a.x > 14.7 && a.y < 1.56 ? 0.0 : min( 1.0, trait( dc + mange, max( 0.052, fc * 0.9 ), fc ) * 1.2 ), min( 1.0, trait( di + mange, max( 0.044, fi * 0.9 ), fi ) * 1.2 ) );
+}
 ${RIVE}
 void main() {
-  vec2 p = vPos.xz, a = abs( p ); float r = length( p );
+  vec2 p = vPos.xz, a = abs( p ), uvT = p / uTraces + 0.5; float r = length( p );
   vec3 V = cameraPosition - vPos; float loin = length( V ); V /= loin;
-  // deux échelles de pas, de grandes ondulations, et le grain tout près
-  mat2 m = mat2( 0.79, -0.61, 0.61, 0.79 );
-  vec4 A = texture2D( tSable, p * 0.36 ), B = texture2D( tSable, m * p * 0.137 + 0.23 ), C = texture2D( tSable, p.yx * 0.021 + 0.6 );
-  float pres = 1.0 - smoothstep( 2.0, 9.0, loin ), joue = 1.0 - smoothstep( 0.0, 5.0, max( a.x - 17.0, a.y - 11.0 ) );
-  vec2 pente = ( A.rg - 0.502 ) * ( 1.35 + 0.5 * joue ) + ( ( B.rg - 0.502 ) * m ) * 1.25 + ( C.rg - 0.502 ) * 0.5;
-  if ( pres > 0.0 ) { vec4 G = texture2D( tSable, p * 2.9 ); pente += ( ( G.rg - 0.502 ) * 0.5 + ( texture2D( tSable, p * 9.0 ).a - 0.5 ) * 0.16 ) * pres; }
-  float haut = A.b * 0.55 + B.b * 0.45, d = rive( p ), mouille = smoothstep( -5.2 + ( C.b - 0.5 ) * 2.4, -2.0, d );
+  mat2 m = mat2( 0.79, -0.61, 0.61, 0.79 ), mA = mat2( 0.951, -0.309, 0.309, 0.951 );
+  // les creux de pas peints (A : à l'échelle d'un pied ; tournés de 18°, ils revenaient tous les 2,8 m dans l'axe des lignes), les cuvettes (A2 : la
+  // même image deux fois et demie plus grande, tournée de 38°), les bosses (B), le grain (g0). A et A2 ont les tailles et les forces de l'ancien
+  // sable : trois jurys à l'aveugle l'ont préféré, vu de la tribune, à tout ce que j'ai essayé d'autre (plus fin : « une moquette » ; plus creusé :
+  // « du papier froissé, de la terre labourée »). À moins de sept mètres de la caméra, A2 change de taille (une fois et demie A) : de près, ces
+  // grandes cuvettes molles faisaient des taches brunes. Entre les deux, w2 l'éteint : le changement ne se voit pas.
+  vec4 A = texture2D( tSable, mA * p * 0.36 + 0.17 ), A2 = texture2D( tSable, m * p * ( loin < 7.0 ? 0.24 : 0.137 ) + ( loin < 7.0 ? 0.41 : 0.23 ) ), B = texture2D( tOndes, m * p * 0.137 + 0.23 ), G = vec4( 0.502 );
+  float g0 = ( texture2D( tOndes, m * p * 0.78 ).a - 0.5 ) * ( 1.0 - smoothstep( 35.0, 80.0, loin ) ), g2 = 0.0, pres = 1.0 - smoothstep( 2.0, 9.0, loin ), tv = smoothstep( 6.0, 18.0, loin ), w2 = loin < 7.0 ? 1.0 - smoothstep( 4.0, 7.0, loin ) : smoothstep( 7.0, 10.0, loin );
+  // (de près : un petit relief, et un mouchetis de 1,3 mm pour le pied filmé de tout près ; une seule lecture)
+  if ( pres > 0.0 ) { G = texture2D( tOndes, p * 3.1 ); g2 = G.a - 0.5; }
+  // ce qu'on y a fait (T). La toile des traces a des points de 2 cm : lue telle quelle, le bord d'une empreinte sortait en dents de peigne ; le
+  // grain décale la lecture d'un demi-point, et le bord s'émiette comme du sable. (Ce décalage, moins d'un point de toile par pixel, ne fait
+  // pas choisir une réduction plus floue ; textureGrad, essayé pour s'en assurer, coûtait un dixième de l'image en dessin logiciel.)
+  vec4 T = texture2D( tTraces, uvT + vec2( g0, g2 * smoothstep( 0.0, 0.2, pres ) ) * 0.02 / uTraces );
+  float large = 0.5 + 0.22 * sin( p.x * 0.13 + 1.7 ) * sin( p.y * 0.17 + 0.3 ) + 0.14 * sin( p.x * 0.31 - p.y * 0.23 ) + ( B.b - 0.5 ) * 0.3;
+  // l'usure : par plaques, plus forte au milieu et devant les buts qu'au pied de la palissade ; dehors, la plage où tout le monde marche
+  float dedans = min( 15.75 - a.x, 9.75 - a.y ), hors = smoothstep( 0.0, 1.1, - dedans );
+  float usure = mix( ( 0.74 + 0.46 * smoothstep( 0.3, 0.7, B.b ) ) * ( 0.74 + 0.26 * smoothstep( 0.0, 3.0, dedans ) ), 0.85, hors );
+  vec2 pente = ( ( A.rg - 0.502 ) * mA ) * ( 1.95 * usure ) + ( ( A2.rg - 0.502 ) * m ) * ( ( loin < 7.0 ? 1.35 * usure : 1.25 ) * w2 ) + ( ( B.rg - 0.502 ) * m ) * 0.5 + ( T.rg - 0.502 ) * ( 3.8 + 1.2 * pres );
+  float haut = A.b * 0.55 + mix( 0.5, A2.b, w2 ) * 0.45, grain = g0 * 0.4, brille = 0.0;
+  if ( pres > 0.0 ) {
+    pente += ( ( G.rg - 0.502 ) * 0.9 + vec2( g0, g2 ) * 0.55 ) * pres;
+    grain += g2 * 1.1 * pres;
+    // les grains qui accrochent le soleil : rares, et pas les mêmes selon d'où l'on regarde
+    brille = smoothstep( 0.3, 0.47, g2 ) * smoothstep( 0.55, 1.0, fract( g0 * 9.0 + dot( V.xz, vec2( 5.3, 3.7 ) ) ) ) * pres;
+  }
+  float d = rive( p ), mouille = smoothstep( -5.2 + ( large - 0.5 ) * 2.4, -2.0, d );
   pente *= 1.0 - 0.8 * mouille;
+  // les rubans, bleus : posés, pas peints. Ils ondulent de quelques centimètres ; les pas les enterrent, le sable les recouvre un peu sur les
+  // bosses ; et une sangle est plate
+  vec2 pr = p + ( B.rg - 0.502 ) * 0.07 + 0.02 * sin( p.yx * 0.9 + 1.3 );
+  vec2 rb = max( a.x - 15.2, a.y - 9.2 ) < 0.0 ? rubans( pr, abs( pr ), length( pr ), g0 * 0.008 ) : vec2( 0.0 );
+  // (le sable qui les recouvre sur les bosses : de la tribune, comme sur l'ancien sable, mais jamais jusqu'à les effacer)
+  float enfoui = max( smoothstep( 0.2, 0.75, T.b + 0.35 * T.a + g0 * 0.5 ), mix( 0.3 * smoothstep( 0.55, 0.95, haut + g0 * 0.3 ), 0.35 * smoothstep( 0.66, 0.84, haut ), tv ) );
+  float ligne = max( rb.x, rb.y * 0.92 ) * ( 1.0 - enfoui );
+  pente *= 1.0 - 0.6 * ligne;
   vec3 N = normalize( vec3( - pente.x, 1.0, - pente.y ) );
-  vec3 sable = mix( vec3( 0.42, 0.285, 0.165 ), vec3( 0.74, 0.56, 0.365 ), clamp( haut * 1.25 - 0.12 + ( C.b - 0.5 ) * 0.5 + ( A.a - 0.5 ) * 0.3 * ( 0.4 + pres ), 0.0, 1.0 ) );
-  sable = mix( sable, vec3( 0.2, 0.135, 0.082 ), mouille * 0.92 );
-  // le ruban des lignes, bleu, que le sable recouvre par endroits
-  float ligne = max( a.x - 15.2, a.y - 9.2 ) < 0.0 ? lignes( p, a, r, ( A.b - 0.5 ) * 0.02 + ( B.a - 0.5 ) * 0.012, 0.046 ) * ( 1.0 - 0.5 * smoothstep( 0.66, 0.84, haut ) ) : 0.0;
-  vec3 fond = mix( sable, vec3( 0.018, 0.085, 0.36 ), ligne );
-  if ( r < 2.3 ) { vec2 l = p / uLogo; fond = mix( fond, fond * 0.45, texture2D( tLogo, vec2( l.x, - l.y ) + 0.5 ).a * 0.85 * step( max( abs( l.x ), abs( l.y ) ), 0.5 ) ); }
-  // la lumière : le soleil (l'ombre des joueurs, celle du décor), le ciel qui entre moins dans les creux
-  float o = min( ombresAu( p ).r, texture2D( tFixe, vec2( p.x, - p.y ) / vec2( ${CARTE.x.toFixed(1)}, ${CARTE.z.toFixed(1)} ) + 0.5 ).r ); if ( a.x > ${(CARTE.x / 2 - 0.1).toFixed(1)} || a.y > ${(CARTE.z / 2 - 0.1).toFixed(1)} ) o = 1.0;
-  float bord = abs( max( a.x - 16.0, a.y - 10.0 ) ), nl = max( 0.0, dot( N, uSoleil ) );
-  vec3 lum = uEclat * nl * o + uCiel * ( 0.68 + 0.45 * haut ) * mix( 0.72, 1.0, smoothstep( 0.0, 0.6, bord ) );
-  vec3 c = fond * lum;
+  // sa teinte : dorée ; plus pâle sur les crêtes, plus soutenue dans les creux et là où l'on vient de remuer le sable du dessous. Dehors, un rien plus terne
+  // (de près, un creux plus foncé de teinte faisait une tache sale, « peau de léopard » : il se lit par sa lumière ; de la tribune, où les pentes se
+  //  fondent, c'est la teinte qui porte le relief)
+  float clair = clamp( mix( 0.5, haut, 0.35 + 0.25 * smoothstep( 3.0, 8.0, loin ) + 0.4 * tv ) * 1.25 - 0.12 + ( large - 0.5 ) * 0.5 - 0.4 * T.b + grain * 0.5, 0.0, 1.0 );
+  vec3 sable = mix( vec3( ${TEINTE[0]} ), vec3( ${TEINTE[1]} ), clair ) * ( 1.0 - 0.15 * T.a * ( 1.0 - hors ) + grain * 0.22 ) * mix( vec3( 1.0 ), vec3( 0.95, 0.93, 0.9 ), hors );
+  sable = mix( sable, vec3( ${MOUILLE} ), mouille * 0.92 );
+  vec3 fond = mix( sable, vec3( 0.016, 0.09, 0.43 ), ligne );
+  // (le symbole du rond central : du sable mouillé au pochoir, que les vieux pas entament et que le jeu efface)
+  if ( r < 2.3 ) { vec2 l = p / uLogo; fond = mix( fond, fond * vec3( 0.74, 0.72, 0.7 ), texture2D( tLogo, vec2( l.x, - l.y ) + 0.5 ).a * step( max( abs( l.x ), abs( l.y ) ), 0.5 ) * clamp( 0.1 + 1.3 * A.b + g0 * 0.6, 0.0, 1.0 ) * ( 1.0 - 0.85 * T.a ) ); }
+  // la lumière : le soleil (l'ombre des joueurs, qui se casse dans les creux et ondule sur les bosses ; celle du décor), le ciel qui n'entre pas dans les creux, le sable d'en face
+  float o = min( ombresAu( p + uSoleil.xz * ( 0.045 * T.b - 0.08 * ( haut - 0.5 ) ) ).r, texture2D( tFixe, vec2( p.x, - p.y ) / vec2( ${CARTE.x.toFixed(1)}, ${CARTE.z.toFixed(1)} ) + 0.5 ).r ); if ( a.x > ${(CARTE.x / 2 - 0.1).toFixed(1)} || a.y > ${(CARTE.z / 2 - 0.1).toFixed(1)} ) o = 1.0;
+  float bord = abs( max( a.x - 16.0, a.y - 10.0 ) ), ns = dot( N, uSoleil ), nl = max( ns, 0.0 );
+  // (rugueux, il renvoie vers le soleil : plus clair quand on l'a dans le dos, plus sombre à contre-jour ; pris sur le plan moyen, sans bruit)
+  float sr = dot( uSoleil, V ) - uSoleil.y * V.y, retro = 0.84 + 0.2 * sr / ( sr > 0.0 ? max( uSoleil.y, V.y ) : 1.0 );
+  float creux = clamp( 0.5 + 0.6 * haut - 0.4 * T.b, 0.0, 1.0 );
+  // (le rebond du sable d'en face : sur ce qui tourne le dos au soleil et au fond des creux, jamais sur le plat ; dans une ombre portée il reste,
+  //  et l'ombre en garde un peu partout : une ombre brune plutôt que grise, où le relief se lit encore. De la tribune, moitié moins : le versant
+  //  à l'ombre de chaque cuvette doit rester sombre, c'est lui qui dessine le terrain)
+  float face = max( clamp( 1.0 - ns / uSoleil.y, 0.0, 1.0 ), 1.0 - creux );
+  vec3 lum = uEclat * ( nl * retro * o ) + uCiel * ( ( 0.62 + 0.5 * creux ) * mix( 0.72, 1.0, smoothstep( 0.0, 0.6, bord ) ) * ( 1.0 + 0.06 * ( 1.0 - o ) ) ) + uEclat * vec3( 0.25, 0.165, 0.075 ) * ( ( 0.55 + 0.45 * o ) * face * uSoleil.y * ( 0.8 - 0.45 * tv ) + 0.09 * ( 1.0 - o ) );
+  vec3 c = fond * lum + uEclat * brille * nl * o * 0.4 + ligne * uCiel * ( 0.07 * ( 0.3 + 0.7 * o ) * pow( max( 1.0 - V.y, 0.0 ), 3.0 ) );
+  // (face au soleil, caméra basse : le sable sec blanchit en nappe)
+  vec3 Hs = normalize( uSoleil + V );
+  c += uEclat * ( ( 0.04 + 0.96 * pow( 1.0 - clamp( dot( V, Hs ), 0.0, 1.0 ), 5.0 ) ) * pow( max( dot( N, Hs ), 0.0 ), 12.0 ) * 0.4 * o * ( 1.0 - mouille ) * ( 1.0 - ligne ) );
   // le sable mouillé : un miroir du ciel, et le soleil dedans
-  if ( mouille > 0.01 ) { vec3 R = reflect( - V, N ); float F = 0.03 + 0.8 * pow( 1.0 - max( 0.0, dot( N, V ) ), 5.0 ); c += mouille * F * mix( vec3( 1.0, 0.86, 0.7 ), vec3( 0.36, 0.55, 0.82 ), smoothstep( 0.0, 0.5, R.y ) ) + mouille * uEclat * 0.5 * pow( max( 0.0, dot( R, uSoleil ) ), 60.0 ); }
+  if ( mouille > 0.01 ) { vec3 R = reflect( - V, N ); float F = 0.03 + 0.8 * pow( 1.0 - clamp( dot( N, V ), 0.0, 1.0 ), 5.0 ); c += mouille * F * mix( vec3( 1.0, 0.86, 0.7 ), vec3( 0.36, 0.55, 0.82 ), smoothstep( 0.0, 0.5, R.y ) ) + mouille * uEclat * 0.5 * pow( max( 0.0, dot( R, uSoleil ) ), 60.0 ); }
   c = mix( c, uBrume.rgb, 1.0 - exp( - loin * uBrume.w ) );
   gl_FragColor = vec4( c, 1.0 );
 ${FIN}`;
 
-/** Le sable. soleil : [x, y, z] ; eclat, ciel : sa lumière et celle du ciel ; fixe : l'ombre du décor (pelouse.js, ombreFixe) ; X, Z : ce qu'il couvre (listes de bords) ; brume : [r, v, b, par mètre]. */
-export function creerSable({ soleil, eclat, ciel, capsules, fixe, X, Z, trou = null, logo = null, brume, temps, anisotropie = 8 }) {
-  const B = peindreSable(), tSable = poser(new THREE.DataTexture(B.d, B.n, B.n, THREE.RGBAFormat), 'sable_relief', anisotropie);
+/**
+ * Le sable. soleil : [x, y, z] ; eclat, ciel : sa lumière et celle du ciel ; fixe : l'ombre du décor (pelouse.js, ombreFixe) ; X, Z : ce qu'il couvre
+ * (listes de bords) ; brume : [r, v, b, par mètre] ; traces : la largeur de la toile des traces, en points (sable-traces.js).
+ * filtre : le filtrage en biais du relief peint et du grain, [relief, grain]. À 8 partout, les six lectures du sable coûtaient un quart d'image
+ * de plus que l'ancien sable en dessin logiciel. Le grain n'en a pas besoin (ses réductions gardent leur contraste) ; le relief, si : au ras
+ * du sol, sans lui, les creux de pas deviennent des taches molles. Sur téléphone [4, 1].
+ * Il rend traces (ce que le match y tamponne) et leve : le ballon s'y enfonce d'un centimètre, les pieds de près de cinq.
+ */
+export function creerSable({ soleil, eclat, ciel, capsules, fixe, X, Z, trou = null, logo = null, brume, temps, anisotropie = 8, traces: px = 2048, filtre = [anisotropie, anisotropie] }) {
+  const traces = creerTracesSable({ px });
+  const B = peindreSable(), tSable = poser(new THREE.DataTexture(B.d, B.n, B.n, THREE.RGBAFormat), 'sable_relief', filtre[0]);
+  const O = peindreOndes(), tOndes = poser(new THREE.DataTexture(O.d, O.n, O.n, THREE.RGBAFormat), 'sable_ondes', filtre[1]);
+  tOndes.mipmaps = O.niveaux; tOndes.generateMipmaps = false; // (ses réductions sont faites à la main : le grain y garde son contraste)
   const uniformes = {
     uSoleil: { value: new THREE.Vector3(...soleil).normalize() }, uEclat: { value: new THREE.Vector3(...eclat) }, uCiel: { value: new THREE.Vector3(...ciel) }, uBrume: { value: new THREE.Vector4(...brume) },
-    tSable: { value: tSable }, uTemps: temps, tOmbres: capsules.uniforme, tFixe: fixe, tLogo: { value: null }, uLogo: { value: new THREE.Vector2(1, 1) },
+    tSable: { value: tSable }, tOndes: { value: tOndes }, tTraces: traces.uniforme, uTraces: { value: traces.etendue }, uTemps: temps, tOmbres: capsules.uniforme, tFixe: fixe, tLogo: { value: null }, uLogo: { value: new THREE.Vector2(1, 1) },
   };
-  const s = solDe({ nom: 'plan_sol', X, Z, y: SABLE, uniformes, fragment: FRAG_SABLE, defines: {}, logo, anisotropie, textures: [tSable], trou });
-  return { ...s, tSable, leve: 0.024, regarder() {}, get hauteur() { return SABLE; } };
+  const s = solDe({ nom: 'plan_sol', X, Z, y: SABLE, uniformes, fragment: FRAG_SABLE, defines: {}, logo, anisotropie, textures: [tSable, tOndes], trou });
+  return { ...s, tSable, traces, leve: SABLE - 0.011, regarder() {}, get hauteur() { return SABLE; }, liberer() { s.liberer(); traces.liberer(); } };
 }
