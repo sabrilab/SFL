@@ -100,7 +100,7 @@ function bouche(os) {
     point(x, Y - 0.0030 + (0.0098 - 0.0056 * v * v) * Math.sqrt(Math.max(0, 1 - u * u)) - 0.0010 * bosse(u / 0.14) * (1 - v), Z - 0.0184 + 0.0074 * v, 0.70, 0, 0, 0.10 + 0.62 * v, 1, 1);
     if (k && i) { const a = debut + k * L + i; I.push(a - L - 1, a - 1, a - L, a - L, a - 1, a); }
   }
-  { const f = Z - 0.0400, noir = (x, y, m) => point(x, y, f, 0, 0, 0, 0, m), q = [noir(-0.030, 0.044, 0), noir(0.030, 0.044, 0), noir(-0.030, -0.006, 1), noir(0.030, -0.006, 1)]; I.push(q[0], q[2], q[1], q[1], q[2], q[3]); } // (29/12) le fond de la gorge : un voile noir derrière la langue
+  { const f = Z - 0.0400, noir = (x, y, m) => point(x, y, f, 0, 0, 0, 0, m), q = [noir(-0.043, 0.044, 0), noir(0.043, 0.044, 0), noir(-0.040, -0.006, 1), noir(0.040, -0.006, 1)]; I.push(q[0], q[2], q[1], q[1], q[2], q[3]); } // (29/12) le fond de la gorge : un voile noir derrière la langue
   const n = P.length / 3, g = new THREE.BufferGeometry(), S = new Uint8Array(n * 4), W = new Uint8Array(n * 4); for (let i = 0; i < n; i++) { S[i * 4] = os; W[i * 4] = 255; }
   g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setIndex(I); g.computeVertexNormals();
   g.setAttribute('normal', new THREE.BufferAttribute(Int8Array.from(g.attributes.normal.array, (v) => Math.round(v * 127)), 3, true));
