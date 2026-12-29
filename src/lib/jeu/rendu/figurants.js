@@ -71,7 +71,7 @@ const ecart = (a, b) => { let d = a - b; while (d > Math.PI) d -= TAU; while (d 
  * (22/12) L'ombre des figurants, qui sont hors de la carte des capsules (rendu/capsules.js) : pour chacun, une tache serrée
  * sous les pieds et une autre, longue, qui part à l'opposé du soleil. Un seul appel de dessin ; poser(i, x, z) : le i-ème a bougé.
  */
-export function creerTaches(scene, n) {
+export function creerTaches(scene, n, sol = solDehors) {
   const [x, y, z] = scene.userData.lumiere?.lampes?.[0] ?? [-0.5, 0.6, -0.6], h = Math.hypot(x, z) || 1, dx = -x / h, dz = -z / h, long = Math.min(4, (1.72 * h) / Math.max(0.2, y));
   const g = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), m = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -9, polygonOffsetUnits: -18,
     vertexShader: "varying vec2 vUv; void main() { vUv = uv * 2.0 - 1.0; gl_Position = projectionMatrix * viewMatrix * modelMatrix * instanceMatrix * vec4( position, 1.0 ); }",
@@ -80,7 +80,7 @@ export function creerTaches(scene, n) {
   const im = new THREE.InstancedMesh(g, m, n * 2); im.name = "ombres_figurants"; im.frustumCulled = false; im.renderOrder = 1; im.castShadow = false;
   const M = new THREE.Matrix4(), q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.atan2(-dx, -dz)), p = new THREE.Vector3(), e = new THREE.Vector3();
   return { im, poser(i, px, pz) {
-    const h0 = solDehors(px, pz);
+    const h0 = sol(px, pz);
     im.setMatrixAt(i * 2, M.compose(p.set(px + dx * long * 0.47, h0 + 0.01, pz + dz * long * 0.47), q, e.set(0.62, 1, long * 1.06)));
     im.setMatrixAt(i * 2 + 1, M.compose(p.set(px + dx * 0.05, h0 + 0.012, pz + dz * 0.05), q, e.set(0.62, 1, 0.5))); im.instanceMatrix.needsUpdate = true;
   } };
@@ -91,29 +91,30 @@ export function creerTaches(scene, n) {
  * b, le ballon tel qu'il est posé dans le plateau ; evenement, un événement de la simulation (ils réagissent) ; revoir, une image du
  * ralenti, à `age` secondes du but de l'équipe e (premier : un nouveau plan commence).
  */
-export async function creerFigurants({ scene, qualite = "jeuTel", reduit = false, graine = 2712 } = {}) {
+export async function creerFigurants({ scene, qualite = "jeuTel", reduit = false, graine = 2712, sol = solDehors, groupes = GROUPES, tenues = TENUES, caler = null } = {}) { // (29/12 : ceux du lieu, plateau-futsal.js et plateau-plage.js ; caler(p) : range une place, dans un rang de la tribune)
   const r = hasard(graine), entre = (a, b) => a + (b - a) * r(), un = (L) => L[Math.floor(r() * L.length)];
   const tirer = (P) => { const L = Object.entries(P).filter(([n]) => !reduit || CALMES.has(n)); let x = r() * L.reduce((s, [, p]) => s + p, 0); for (const [n, p] of L) if ((x -= p) <= 0) return n; return null; };
 
   // ── qui est là : groupe par groupe, jusqu'au nombre voulu (les premiers groupes sont les mieux vus) ──
   const places = [];
-  GROUPES.forEach(([gx, gz, n, ray], groupe) => {
+  groupes.forEach(([gx, gz, n, ray], groupe) => {
     const face = angleVers(-gx * 0.6, -gz), camp = r() < 0.5 ? 0 : 1; // (le groupe regarde le terrain, un peu vers son centre)
     for (let k = 0; k < n; k++) {
       const a = (k / n) * TAU + r() * 0.8, d = n > 1 ? ray * (0.55 + r() * 0.45) : 0;
       places.push({ groupe, x: gx + Math.cos(a) * d, z: gz + Math.sin(a) * d * 0.7, face: face + (r() - 0.5) * 0.5, camp: r() < 0.8 ? camp : 1 - camp });
     }
   });
+  if (caler) for (const p of places) caler(p);
   places.length = Math.min(places.length, NOMBRE[qualite] ?? places.length);
-  const tas = TENUES.map((_, i) => i).sort(() => r() - 0.5), coupes = COUPES.map((_, i) => i).sort(() => r() - 0.5); // (deux voisins ne sont jamais habillés ni coiffés pareil)
+  const tas = tenues.map((_, i) => i).sort(() => r() - 0.5), coupes = COUPES.map((_, i) => i).sort(() => r() - 0.5); // (deux voisins ne sont jamais habillés ni coiffés pareil)
   const gens = places.map((p, i) => {
-    const [haut, bas, chaussure] = TENUES[tas[i % tas.length]], peau = Math.floor(r() * PEAUX.length), age = r();
-    return { x: p.x, y: solDehors(p.x, p.z), z: p.z, cap: p.face, taille: entre(0.94, 1.04), carrure: entre(0.95, 1.08), cheveux: COUPES[coupes[i % coupes.length]], barbe: r() < 0.28 ? "courte" : r() < 0.2 ? "bouc" : null,
+    const [haut, bas, chaussure] = tenues[tas[i % tas.length]], peau = Math.floor(r() * PEAUX.length), age = r();
+    return { x: p.x, y: sol(p.x, p.z), z: p.z, cap: p.face, taille: entre(0.94, 1.04), carrure: entre(0.95, 1.08), cheveux: COUPES[coupes[i % coupes.length]], barbe: r() < 0.28 ? "courte" : r() < 0.2 ? "bouc" : null,
       couleurs: { peau: PEAUX[peau], haut, bas, chaussure, semelle: r() < 0.7 ? 0xf1f0ec : 0xa9825a, poil: age > 0.9 ? POILS[5] : POILS[Math.floor(r() * (peau > 2 ? 2 : 5))] } };
   });
   const F = await creerFoule(gens), groupe = new THREE.Group(); groupe.name = "st_gradins_figurants"; groupe.add(F.groupe); scene.add(groupe);
   { const suite = scene.onBeforeRender; scene.onBeforeRender = function (...a) { suite.apply(this, a); if (groupe.visible) F.voir(a[0], a[2]); }; } // (25/12 : la foule se règle sur la caméra qui dessine)
-  const taches = creerTaches(scene, gens.length); groupe.add(taches.im);
+  const taches = creerTaches(scene, gens.length, sol); groupe.add(taches.im);
 
   const tous = F.gens.map((g, i) => {
     const p = places[i]; taches.poser(i, p.x, p.z); g.attend(un(ATTENTES), r(), entre(0.85, 1.1));
@@ -195,7 +196,7 @@ export async function creerFigurants({ scene, qualite = "jeuTel", reduit = false
     maj(dt, b) { if (dt > 0) avancer(dt, b); },
     /** (25/12) Un corner, vu de derrière le tireur : ceux qui sont à moins de r m de la caméra (x, z) s'en vont, le temps du plan ; sans r, ils reviennent. */
     ecarter(x, z, r = 0) {
-      tous.forEach((s, i) => { const p = places[i], la = !(Math.hypot(p.x - x, p.z - z) < r); s.g.y = la ? solDehors(p.x, p.z) : -40; taches.poser(i, p.x, la ? p.z : 9e3); });
+      tous.forEach((s, i) => { const p = places[i], la = !(Math.hypot(p.x - x, p.z - z) < r); s.g.y = la ? sol(p.x, p.z) : -40; taches.poser(i, p.x, la ? p.z : 9e3); });
     },
     revoir(age, dt, premier, e, b) {
       if (premier) { for (const s of tous) { s.g.cesse(0.001); s.force = 0; s.file = []; s.fond = null; s.vers = null; s.repos = 9; } F.maj(0.01); vu = age >= 0; if (vu) moment("but", e, age); }

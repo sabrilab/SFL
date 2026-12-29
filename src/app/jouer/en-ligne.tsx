@@ -21,8 +21,8 @@ import { creerSalon, lireCode } from "@/lib/jeu/reseau/salon.js";
 import { retardPour } from "@/lib/jeu/reseau/synchro.js";
 import { lireAvatar, type Apparence } from "./avatar";
 import { memeMatch, type Humain } from "./effectifs";
+import type { Terrain } from "./lieux";
 
-type Terrain = "salle" | "hippodrome";
 export type MatchLigne = {
   enLigne: {
     lancer: (o: { graine: number; equipe: number; retard: number; envoyer: (o: unknown, vite?: boolean) => void; liaison: () => string }) => void;

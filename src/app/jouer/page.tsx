@@ -67,12 +67,13 @@ import { AFFICHE, LAffiche, BandeauScore, CarteJoueur, FinDuMatch, Habillage, Mi
 import { Histoire, afficheDe, type MatchHistoire } from "./histoire";
 import { EcranCompos, type MatchCompo } from "./compo";
 import { EcranDribbles, type MatchDribbles, type VueEcole } from "./dribbles";
+import { estTerrain, type Terrain } from "./lieux";
 import { allureDe, cleDe, equipesDe, versReseau, type Equipes, type Partie } from "./effectifs";
 // la police du score et de « BUT » : un mot à changer dans lib/jeu/police.js pour passer à Inter 800 (décision 1 de #25)
 import { CLASSE_SCORE } from "@/lib/jeu/police.js";
 
 type Etat = {
-  terrain?: "salle" | "hippodrome";
+  terrain?: Terrain;
   plus?: { x: number; y: number; sol: number } | null;
   enLigne?: { equipe: number } | null;
   /** (23/12) sifflet : les derniers plans, au coup de sifflet final (sim/final.js) ; fin vient avec le score */
@@ -154,15 +155,15 @@ const estTactile = () => {
 
 // (15/12, Sabri : « tu le fais à l'hippodrome de Marcq […] le terrain city ») le décor : le city de l'hippodrome de
 // Marcq (par défaut) ou le plateau BOLA (la salle) ; gardé dans le navigateur, ?terrain=salle|hippodrome l'impose
-type Terrain = "salle" | "hippodrome";
 const CLE_TERRAIN = "bola27.terrain";
 const lireTerrain = (): Terrain => {
   try {
     const u = new URLSearchParams(window.location.search).get("terrain");
-    if (u === "salle" || u === "hippodrome") return u;
+    if (estTerrain(u)) return u;
     // (17/12, Sabri : « le fond, quand il y a le joueur, au début, ça peut être le stade de Bola ») le Stade BOLA par
     // défaut ; l'hippodrome se choisit dans les cartes du menu
-    return localStorage.getItem(CLE_TERRAIN) === "hippodrome" ? "hippodrome" : "salle";
+    const g = localStorage.getItem(CLE_TERRAIN);
+    return estTerrain(g) ? g : "salle";
   } catch {
     return "salle";
   }

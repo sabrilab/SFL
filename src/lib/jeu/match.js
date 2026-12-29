@@ -121,6 +121,7 @@ import * as TeteKit from './tete-kit.js';
 import { POLICE_SCORE, POLICES } from './police.js';
 import { creerAR } from './rendu/ar.js';
 import { PLANS, STYLES } from './sim/tactique.js';
+import { LIEUX, lieuDe } from './sim/lieux.js';
 import { toileBallonBola } from './rendu/ballon-bola.js';
 import { creerFigurants } from './rendu/figurants.js';
 import { creerArbitre, SIFFLE } from './rendu/arbitre.js';
@@ -194,7 +195,7 @@ export function profilsJoueurs(graine, profils, roles, numeros) {
 /**
  * Lance le jeu dans conteneur. Renvoie { demarrer(), detruire(), _test }.
  * @param {HTMLElement} conteneur
- * @param {{ terrain?: 'salle' | 'hippodrome', apparences?: any[] | null, photo?: string | null, surEtat?: (etat: any) => void, reduit?: boolean, duree?: number, surProgres?: (p: number) => void, surSalon?: () => void, surDemarrer?: () => void, surTouches?: (marque: string) => void, surPanneau?: () => void }} [options]
+ * @param {{ terrain?: 'salle' | 'hippodrome' | 'futsal' | 'plage', apparences?: any[] | null, photo?: string | null, surEtat?: (etat: any) => void, reduit?: boolean, duree?: number, surProgres?: (p: number) => void, surSalon?: () => void, surDemarrer?: () => void, surTouches?: (marque: string) => void, surPanneau?: () => void }} [options]
  *   photo : ta photo du studio ; surEtat : le tableau (HUD) ; reduit : « Réduire les animations » ; duree : en secondes ;
  *   surSalon : une manette demande l'écran Manettes (A / ✕ ou Menu avant le match) ; surDemarrer : Menu / Options
  *   dans l'écran Manettes ; surPanneau : Vue / Share en match (bola-app#32, lot C : masquer ou montrer le panneau des touches) ;
@@ -206,7 +207,9 @@ export function profilsJoueurs(graine, profils, roles, numeros) {
 export async function creerMatch(conteneur, { profils: profilsDonnes = null, equipes = null, allure = null, miTemps = false, apparences = null, photo = null, surEtat = () => {}, reduit = false, duree = 150, surProgres = () => {}, surSalon = () => {}, surDemarrer = () => {}, surTouches = () => {}, surPanneau = () => {}, terrain = 'salle', mission = null } = {}) {
   // (15/12, Sabri : « tu le fais à l'hippodrome de Marcq […] le terrain city ») deux décors : le plateau BOLA (salle) et le
   // city de l'hippodrome de Marcq (plateau-hippodrome.js : le même terrain, des barrières basses, la balle sort par-dessus)
-  const hippodrome = terrain === 'hippodrome';
+  // (29/12, Bola : « une map en salle de futsal, une map de beach soccer […] ça fera 4 ») quatre lieux, et ce qu'ils ont de différent
+  // (sim/lieux.js) ; chaque décor est un fichier à part, chargé seulement quand on y joue
+  const lieu = lieuDe(terrain), LIEU = LIEUX[lieu], hippodrome = lieu === 'hippodrome';
   // (22/12, le mode histoire) mission : { ville, lat, lon (le décor : la vraie ville autour du terrain), tenues, force
   // (l'équipe d'en face), feminine, camps (les noms des deux équipes) } ; sans mission, le match de toujours
   const { tenues = ['noirs', 'blancs'], force = 1, feminine = false, camps = ['NOIRS', 'BLANCS'] } = mission ?? {};
@@ -216,7 +219,7 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, equ
   // (17/12, Sabri : « au début, un truc un peu comme ils font à la télé ») au plateau, l'habillage de la diffusion
   // (compositions en cartes de l'app, le duel, le coup d'envoi : page.tsx, ./diffusion.tsx) : l'intro dure 6,6 s
   const DUREE_HABILLAGE = 6.6;
-  const dureeIntro = () => (hippodrome ? DUREE_ARRIVEE : DUREE_HABILLAGE);
+  const dureeIntro = () => (LIEU.arrivee ? DUREE_ARRIVEE : DUREE_HABILLAGE);
   // (14/12, Sabri : « un très beau réalisme quand la machine le permet, sans rogner sur l'optimisation ») trois réglages :
   // le téléphone (jeuTel), l'ordinateur (jeuPlein), et l'ordinateur puissant (jeuUltra : souris, 8 cœurs au moins, grand
   // écran), en définition pleine (× 2 au plus). La définition adaptative reste là si les images ralentissent.
@@ -260,9 +263,9 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, equ
 
   // les mesures des clips (sim/clips.js, mesures.pak) : avant le monde et les animateurs, en même temps que le plateau
   const mesures = chargerMesuresUrl();
-  const pl = hippodrome
-    ? await (await import('./plateau-hippodrome.js')).creerHippodrome(renderer, { qualite, base: '/jeu/plateau/', largeur: W, hauteur: H })
-    : await creerPlateau(renderer, { qualite, base: '/jeu/plateau/', largeur: W, hauteur: H });
+  const creerDecor = lieu === 'hippodrome' ? (await import('./plateau-hippodrome.js')).creerHippodrome : lieu === 'futsal' ? (await import('./plateau-futsal.js')).creerFutsal
+     : creerPlateau;
+  const pl = await creerDecor(renderer, { qualite, base: '/jeu/plateau/', largeur: W, hauteur: H });
   await mesures;
   const decor = mission?.ville && hippodrome ? await (await import('./aventure/decor-match.js')).poserVille(pl, mission, { fin: qualite === 'jeuPlein' || qualite === 'jeuUltra' }) : null;
   if (decor) pl.arrivee = decor.arrivee;
@@ -476,7 +479,7 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, equ
   /** La place (0 à 9) où joue l'humain de l'équipe e : la pointe, ou celle où il s'est mis. */
   const placeDe = (e) => { const k = m().effectif?.[e].place.indexOf(4) ?? 4; return e * 5 + (k >= 0 && k < 5 ? k : 4); };
   // (15/12) au city de l'hippodrome : des groupes de spectateurs autour (rendu/figurants.js) et l'arbitre en jaune (rendu/arbitre.js)
-  const [figurants, arbitre] = hippodrome ? await Promise.all([creerFigurants({ scene: pl.scene, qualite, reduit }), creerArbitre({ scene: pl.scene, reduit })].map((p) => p.catch(() => null))) : [null, null];
+  const [figurants, arbitre] = LIEU.gens ? await Promise.all([creerFigurants({ scene: pl.scene, qualite, reduit, ...pl.gens }), creerArbitre({ scene: pl.scene, reduit, sol: pl.gens?.sol })].map((p) => p.catch(() => null))) : [null, null];
   if (figurants) figurants.groupe.traverse((o) => { o.castShadow = false; });
   const vFigurants = new THREE.Vector3();
   // les ombres du décor, une fois pour toutes, avant que les joueurs ne bougent
@@ -485,7 +488,7 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, equ
   const balle = creerBallon(qualite !== 'jeu', pl.logos);
   // (15/12, Sabri : « au-dessus de la pelouse, pas croppé ») le ballon repose sur la pointe des fibres du gazon, pas
   // sur le sol qu'elles recouvrent : sans cela, ses trois centimètres du bas disparaissent dans l'herbe
-  const LEVE = pl.pelouse || pl.scene.getObjectByName('gazon_fibres') ? 0.03 : 0;
+  const LEVE = pl.pelouse?.leve ?? (pl.pelouse || pl.scene.getObjectByName('gazon_fibres') ? 0.03 : 0); // (29/12 : leve, celui du parquet et du sable)
   monde.add(balle);
   let kBalle = 1; // la taille affichée du ballon (taille(), rendu/camera.js tailleBallon)
   const bVue = { x: 0, y: R, z: 0 }; // le centre du ballon affiché (repère du jeu)
@@ -496,7 +499,7 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, equ
   const marques = creerMarques(monde);
   // (bola-app#32, lot C) le vrai filet des buts (rendu/effets.js) : construit sur le cadre, une toile que la balle pousse
   const filet = creerFilet(monde, pl.scene);
-  const miettes = creerMiettes(monde); // (24/12) ce qu'un appui fort arrache au synthétique
+  const miettes = creerMiettes(monde, LIEU.surface); // (24/12) ce qu'un appui fort arrache au synthétique
   const son = creerSon({ reduit });
   const sons = [];
 
@@ -729,7 +732,7 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, equ
   // (lot C) panneau : ce que montre le panneau des touches, une entrée par équipe humaine : { e, appareil ('xbox' |
   // 'playstation' | 'clavier' | 'pouce'), phase ('attaque' | 'libre' | 'defense'), mod ('L1' | 'R1' | 'R2' | 'L2' | null),
   // numero (la manette, quand deux humains jouent) }
-  const etat = { terrain: hippodrome ? 'hippodrome' : 'salle', phase: 'attente', noirs: 0, blancs: 0, reste: duree, message: null, buteur: null, pause: false, manettes: false, ralenti: false, angle: 0, coupe: false, volet: 0, fete: 0, demo: false, qualite: mode, tactique: null, panneau: [], elan: [0, 0], fiche: null, enLigne: null, plus: null, annonce: null, buts: [], photos: 0, prets: [false, false] };
+  const etat = { terrain: lieu, phase: 'attente', noirs: 0, blancs: 0, reste: duree, message: null, buteur: null, pause: false, manettes: false, ralenti: false, angle: 0, coupe: false, volet: 0, fete: 0, demo: false, qualite: mode, tactique: null, panneau: [], elan: [0, 0], fiche: null, enLigne: null, plus: null, annonce: null, buts: [], photos: 0, prets: [false, false] };
   let demo = false, demoDepuis = 0, demoDepuisS = null, demoClavier = 0, demoFin = 0, numTactique = 0, tBoucle = 0;
   // la fiche de fin : ce que chaque équipe a fait, compté par la vue sur les événements (la simulation n'en sait rien)
   const fait = { balle: [0, 0], frappes: [0, 0], reprises: [0, 0], arrets: [0, 0] };
@@ -988,7 +991,7 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, equ
           }
           if (!reduit) { ralenti = TEMPS_BUT.v; ralentiRend = TEMPS_BUT.rend; ralentiFin = TEMPS_BUT.tient + TEMPS_BUT.rend; }
           // (lot 4) le ralenti du but en plusieurs angles, joué quand la célébration a été vue (rendu/ralenti.js)
-          if (!banc.auto || banc.ralenti) armerRalenti(RL, M.t, decrireBut(M, e.e, e.j, dernierTir, hippodrome ? 0 : 7.8));
+          if (!banc.auto || banc.ralenti) armerRalenti(RL, M.t, decrireBut(M, e.e, e.j, dernierTir, LIEU.ouvert ? 0 : 7.8));
           secouer(e.e, EFFETS.but(), [30, 40, 60]);
           break;
         // (23/12) tous reposés à leur place : même à un demi-mètre de là, ils y sont d'un coup, les pieds sous eux (le gardien, lui, y glissait)
@@ -1025,7 +1028,7 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, equ
       son.jouer(sons);
     }
     // (15/12) au city, le coup d'envoi après l'arrivée : un coup de sifflet (au plateau, les volets suffisent)
-    if (hippodrome && !banc.auto && phaseVue === 'intro' && M.phase === 'jeu') son.jouer([{ s: 'sifflet', g: 0.6, n: 1, pan: 0 }]);
+    if (LIEU.gens && !banc.auto && phaseVue === 'intro' && M.phase === 'jeu') son.jouer([{ s: 'sifflet', g: 0.6, n: 1, pan: 0 }]);
     phaseVue = M.phase;
     M.evts.length = 0;
   }
@@ -1914,7 +1917,7 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, equ
     majEtat();
     rendre(dtJeu);
     // (15/12) au city, pas de tribune : la rumeur de la foule devient celle d'un parc, presque rien
-    son.foule(niveauFoule(m()) * (hippodrome ? 0.15 : 1));
+    son.foule(niveauFoule(m()) * LIEU.foule);
   }
   /**
    * (15/12) Un match à deux en ligne (reseau/synchro.js) : des tours de deux pas ; un tour n'est joué que quand les

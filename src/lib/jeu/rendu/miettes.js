@@ -17,10 +17,14 @@ import * as THREE from 'three';
  */
 export const MIETTES = { n: 180, vie: 0.7, efface: 0.22, seuil: 9, plein: 20, depart: 0.7, debit: [22, 110], pied: 0.075, glisse: { h: 0.42, v: 1.6, debit: 95 }, frappe: 13 };
 
+/** (29/12) Ce qui vole selon le sol (sim/lieux.js) : a, b, ses deux couleurs (linéaires) ; k : combien de plus ; gros : la taille d'un grain. Le parquet : rien. */
+const MATIERES = { herbe: { a: [0.014, 0.015, 0.016], b: [0.11, 0.17, 0.06], k: 1, gros: 1 }, sable: { a: [0.36, 0.26, 0.15], b: [0.62, 0.47, 0.3], k: 2.6, gros: 1.25 }, parquet: { a: [0, 0, 0], b: [0, 0, 0], k: 0, gros: 1 } };
+
 const clamp = THREE.MathUtils.clamp, G = 9.81;
 
-export function creerMiettes(parent) {
-  const N = MIETTES.n, pos = new Float32Array(N * 3), etat = new Float32Array(N * 3), v = new Float32Array(N * 3), ne = new Float32Array(N).fill(-9), corps = [];
+export function creerMiettes(parent, surface = 'herbe') {
+  const S0 = MATIERES[surface] ?? MATIERES.herbe, vec = (c) => `vec3(${c.map((x) => x.toFixed(3)).join(', ')})`;
+  const N = S0.k > 1 ? MIETTES.n * 2 : MIETTES.n, pos = new Float32Array(N * 3), etat = new Float32Array(N * 3), v = new Float32Array(N * 3), ne = new Float32Array(N).fill(-9), corps = [];
   const geo = new THREE.BufferGeometry(), aPos = new THREE.BufferAttribute(pos, 3), aEtat = new THREE.BufferAttribute(etat, 3);
   aPos.setUsage(THREE.DynamicDrawUsage); aEtat.setUsage(THREE.DynamicDrawUsage); geo.setAttribute('position', aPos); geo.setAttribute('aEtat', aEtat);
   // (aEtat : sa taille en m, son opacité, 0 une bille noire → 1 un brin. Plus petite qu'un pixel et demi, elle garde cette taille et pâlit)
@@ -31,7 +35,7 @@ export function creerMiettes(parent) {
         float px = aEtat.x * uPx / max(0.3, -q.z); gl_PointSize = max(1.5, px); vO = aEtat.y * clamp(px / 1.5, 0.3, 1.0); vT = aEtat.z; }`,
     fragmentShader: `varying float vO; varying float vT;
       void main() { vec2 p = gl_PointCoord - 0.5; if (vO < 0.01 || dot(p, p) > 0.25) discard;
-        gl_FragColor = vec4(mix(vec3(0.014, 0.015, 0.016), vec3(0.11, 0.17, 0.06), vT), vO);
+        gl_FragColor = vec4(mix(${vec(S0.a)}, ${vec(S0.b)}, vT), vO);
         #include <colorspace_fragment>
       }`,
   });
@@ -43,6 +47,7 @@ export function creerMiettes(parent) {
 
   /** k miettes (une part de une, au hasard) partent de (x, z) vers (dx, dz), avec la force f (0…1). */
   function jeter(t, x, z, dx, dz, f, k, sol, large = 0.55) {
+    k *= S0.k; if (!k) return;
     let n = Math.floor(k) + (Math.random() < k - Math.floor(k) ? 1 : 0);
     const a0 = Math.atan2(dx, dz);
     while (n-- > 0) {
@@ -50,7 +55,7 @@ export function creerMiettes(parent) {
       prochaine = (prochaine + 1) % N; ne[i] = t; derniere = t;
       pos[q] = x + (Math.random() - 0.5) * 0.1; pos[q + 1] = sol; pos[q + 2] = z + (Math.random() - 0.5) * 0.1;
       v[q] = Math.sin(a) * h; v[q + 1] = (0.7 + 1.5 * Math.random()) * (0.55 + 0.65 * f); v[q + 2] = Math.cos(a) * h;
-      etat[q] = 0.009 + 0.013 * Math.random(); etat[q + 1] = 0.95; etat[q + 2] = Math.random() < 0.6 ? 0.12 * Math.random() : 0.6 + 0.4 * Math.random();
+      etat[q] = (0.009 + 0.013 * Math.random()) * S0.gros; etat[q + 1] = 0.95; etat[q + 2] = Math.random() < 0.6 ? 0.12 * Math.random() : 0.6 + 0.4 * Math.random();
     }
   }
   return {
