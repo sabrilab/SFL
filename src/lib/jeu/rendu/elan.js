@@ -6,6 +6,7 @@
 // joueur en prend un tiers à la moitié avec le corps entier, le reste avec ses pieds (posés loin, à l'opposé) et avec son
 // bassin, qui descend. Avant, le corps ne prenait que 13 à 18° et ne descendait que de 6 cm : il démarrait debout et
 // s'arrêtait comme une planche.
+// (29/12) Et ses pieds : où ils se posent, combien de temps ils restent, c'est EQUILIBRE, plus bas, que lit rendu/jambes.js.
 //
 //   · elanCorps : ces lois, sans ressort (rendu/animateur.js les filtre) ;
 //   · creerChoc : le buste qui continue sa course quand un autre corps arrête le bassin ;
@@ -26,18 +27,16 @@ const ecartCap = (a) => { let d = a; while (d > Math.PI) d -= 2 * Math.PI; while
 
 /** Les parts de l'angle d'équilibre que prend le corps, et ce que prennent les genoux et les bras. */
 export const PENTES = {
-  pousse: 0.42, frein: 0.3, coupe: 0.37,        // le corps entier : vers l'avant, en arrière, dans le virage
-  dosPousse: 0.22, dosFrein: 0.24,              // le buste, au-dessus : il s'engage au départ ; il se replie quand les jambes freinent
+  pousse: 0.5, frein: 0.42, coupe: 0.52,        // le corps entier : vers l'avant, en arrière, dans le virage
+  dosPousse: 0.2, dosFrein: 0.04,               // le buste, au-dessus : il s'engage au départ ; il se replie quand les jambes freinent
   // (24/12, Bola : « quand on accélère ») déjà lancé, il accélère encore : du trot au sprint, son buste ne plongeait que de 9° ; les deux ou
   // trois premiers pas se font couché. seuil m/s² : ce qu'il met encore à pleine vitesse ne compte pas ; corps, dos : les parts en plus
   relance: { seuil: 1.2, corps: 0.6, dos: 0.6 },
   depart: 40 * DEG, course: 12 * DEG, engage: 0.55, // le buste dans la capture du départ ; ce qu'on en garde lancé ; et de plus, par rad d'équilibre
-  assisCoupe: 0.11, assisFrein: 0.12, assisDepart: 0.03, // m : le bassin qui descend
   brasCoupe: 28 * DEG, brasFrein: 16 * DEG,     // les bras qui s'ouvrent
   // (25/12, à côté de FC Mobile : « assis ») la simulation donne 9 m/s² au moindre pas : il s'asseyait de 7 cm pour s'arrêter de marcher, et
   // partait couché, genoux hauts, pour se décaler d'un mètre. Sous 0,8 m/s, on n'y met que `lent` de la pente et rien des genoux ; tout, à 3,4
   force: [0.8, 3.4], lent: 0.4,
-  virage: [1.4, 6], // (26/12) … et pour s'asseoir dans un virage : au trot, on tourne debout
 };
 /** De 0 (il marche) à 1 (il court) : ce que demande de force l'allure v (m/s), celle qu'il quitte ou celle qu'il veut. */
 export const forceAllure = (v) => lisse(part(v, PENTES.force[0], PENTES.force[1]));
@@ -46,16 +45,16 @@ export const forceAllure = (v) => lisse(part(v, PENTES.force[0], PENTES.force[1]
  * Les cibles du corps. al (vers l'avant), at (vers sa gauche) : m/s² ; start : la part du cycle de départ, qui porte déjà sa
  * propre pente (rendu/animateur.js) ; lance : de 0 (il part de l'arrêt) à 1 (il courait déjà). Écrit out : bascule (+ en avant), roule (+ vers sa droite), dos (le buste sur le bassin),
  * redresse (de combien relever la capture du départ), assis (m), gauche et droite (les bras).
- * (25/12) vite, de 0 à 1 : ce que son allure demande de force (forceAllure) ; v (m/s) : cette allure.
+ * (25/12) vite, de 0 à 1 : ce que son allure demande de force (forceAllure).
  */
-export function elanCorps(al, at, start, lance, out, vite = 1, v = 9) {
+export function elanCorps(al, at, start, lance, out, vite = 1) {
   const P = PENTES, av = al > 0 ? Math.atan(al / G) : 0, ar = al < 0 ? Math.atan(-al / G) : 0, lat = Math.atan(Math.abs(at) / G);
   const re = lance * Math.atan(Math.max(0, al - P.relance.seuil) / G) * (1 - start);
   out.bascule = av * P.pousse * (1 - start) + re * P.relance.corps - ar * P.frein;
   out.roule = -Math.sign(at) * lat * P.coupe;
   out.dos = av * P.dosPousse * (1 - start) + re * P.relance.dos + ar * P.dosFrein;
   out.redresse = start * Math.max(0, P.depart - P.course - P.engage * av);
-  out.assis = Math.max(P.assisCoupe * part(Math.abs(at), 4, 15) * lisse(part(v, P.virage[0], P.virage[1])), P.assisFrein * part(-al, 4, 14) * vite, P.assisDepart * part(al, 3, 9) * vite);
+  out.assis = assisPour(al * (1 - start), at) * vite;
   const f = P.brasFrein * part(-al, 3, 13) * vite, d = P.lent + (1 - P.lent) * vite;
   out.bascule *= d; out.roule *= d; out.dos *= d;
   out.gauche = P.brasCoupe * part(-at, 2, 13) + f; out.droite = P.brasCoupe * part(at, 2, 13) + f;
@@ -71,6 +70,27 @@ export function elanCorps(al, at, start, lance, out, vite = 1, v = 9) {
 export const PROFOND = { lent: 0.12, vite: 0.32, v: [2, 7], libre: 32 * DEG, plus: 14 * DEG };
 export const profondeur = (bas, v) => { const P = PROFOND, m = P.lent + (P.vite - P.lent) * part(v, P.v[0], P.v[1]); return bas > 0 ? m * (1 - Math.exp(-bas / m)) : bas; };
 export const penche = (a) => { const P = PROFOND; return a > P.libre ? P.libre + P.plus * (1 - Math.exp(-(a - P.libre) / P.plus)) : a; };
+
+/**
+ * (29/12, Bola : « beaucoup plus humaines. Beaucoup plus naturelles ») L'équilibre. Un corps n'accélère que par ses pieds : sur la durée d'un pas,
+ * a = g × (son centre de masse − son appui) / la hauteur de ce centre. Il se pose donc derrière lui pour pousser, devant pour freiner, au dehors
+ * pour tourner, de 10 cm par m/s² ; son bassin descend pour laisser la place à ses jambes, et il se penche autour de ses hanches. Mesuré sur 96
+ * captures : elles suivent cette loi à 0,8 m/s² près ; nos joueurs, à 3,2, les pieds toujours sous eux : des marionnettes qu'on tire.
+ *   haut (m) : la hauteur du centre de masse ; pivot (m) : celle des hanches, autour desquelles il se penche ; tient : la part de ce pivot ;
+ *   pose : la part de la loi que prend la place où un pied se pose, quand il pousse, freine, tourne ; max (m) : au plus loin ;
+ *   quitte : au freinage, le pied repart plus tôt, avant de passer derrière lui, de cette part de la loi, et de `tot` de son appui au plus ;
+ *   vol (s) : ses deux pieds en l'air ce temps-là de plus, haut0 (m) et talon (rad) : le pied passe au ras de l'herbe et se pose du talon ; debut (m/s²) :
+ *   de rien à tout ; assis (m/s², m/s², m) : d'où à où, et de combien, le bassin descend ; pousse : la part qu'en prend un départ
+ */
+export const EQUILIBRE = {
+  haut: 0.95, pivot: 0.85, tient: 0.85,
+  pose: { pousse: 0.5, frein: 1.15, cote: 0.85 }, max: { pousse: 0.3, frein: 0.46, cote: 0.42 },
+  quitte: 1.25, tot: 0.64, vol: 0.05, haut0: 0.065, talon: -9 * DEG, debut: [0.8, 3],
+  assis: [0.6, 6, 0.15], pousse: 0.85,
+  ressort: 26, // rad/s : l'accélération que suivent ses pieds et son bassin
+};
+/** De combien (m) le bassin descend pour cette accélération : al vers l'avant, at de côté (m/s²). */
+export const assisPour = (al, at) => { const E = EQUILIBRE; return E.assis[2] * part(Math.hypot(al > 0 ? al * E.pousse : al, at), E.assis[0], E.assis[1]); };
 
 /** Le choc : ce qu'une vitesse perdue d'un coup (un corps en heurte un autre) donne au buste. */
 export const CHOC = {

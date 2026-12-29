@@ -241,7 +241,7 @@ function perceeIA(m, j) {
 function replacer(j, x, z, cap) {
   j.v.x = 0; j.v.z = 0; j.mode = 'loco'; j.g = null; j.d = 0; j.recup = 0; j.plante = 0; j.decision = 0.3; j.essai = 0.6; j.percee = 0; j.elance = 0; j.lit = j.prisT = -9; j.reaction = null;
   // (25/12) et rien de sa course d'avant : penché de son freinage, il se balançait une demi-seconde sous nos yeux
-  j.aLong = j.aLat = j.courbe = j.capV = j.gFrein = 0; j.coupeP = -1; j.tp = j.bousc = j.toucheT = j.chocT = j.appuiT = null; if (j.ct) j.ct.t = -9;
+  j.aLong = j.aLat = j.ax = j.az = j.courbe = j.capV = j.gFrein = 0; j.coupeP = -1; j.tp = j.bousc = j.toucheT = j.chocT = j.appuiT = null; if (j.ct) j.ct.t = -9;
   j.p.x = x; j.p.z = z; j.cap = cap;
 }
 

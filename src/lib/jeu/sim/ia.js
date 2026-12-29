@@ -67,6 +67,7 @@ export function intentionVide(it = {}) {
   it.souple = false; // (23/12) mené par l'ordinateur : le poids du corps, CORPS.souple
   it.doux = false; // (23/12) sans hâte : il se lance et il freine en douceur (POSTE)
   it.calme = false; it.recule = false; // (26/12) rien ne le presse, il se tient face au jeu ; il s'y rend à reculons ou de côté (CORPS.calme)
+  it.hate = 0; it.presse = false; // (29/12) ce qu'il met dans ses jambes : ce qui le presse quand il tient son poste ; un appel, un pressing, une balle à prendre
   it.colle = null; // (25/12) celui contre qui sa place le met (le marquage au corner) : il n'en fait pas le tour
   // (25/12) l'allure au mètre près de ses derniers pas (une fête à plusieurs, sim/fete.js), et le cap de la frappe qu'il préparait (gestes.js) :
   // gardés après le but, l'un restait au pas pendant toute la fête, et le buteur fêtait tourné vers son dernier tir
@@ -96,9 +97,11 @@ export function aller(j, it, cx, cz, vmax, freine = 5) {
  * – à moins de recule (m) derrière lui ou sur le côté, il y va à reculons ou en pas chassés, face au jeu.
  * En défense, plus il est près de la balle, plus il est vif : à moins de de (m), les réglages de vif ; à plus de a, ceux d'en haut.
  * Un coéquipier tout près, ou la largeur à tenir : il va jusqu'à sa place (serre, m).
+ * (29/12) Il s'arrête à la force de ses jambes (lent, m/s²), et plus sa place est loin, plus il se dépêche : de rien à tout entre loin[0] et
+ * loin[0] + loin[1] mètres (it.hate, 0 → 1 ; corps.js, APPUI.calme).
  * Avant, une allure choisie parmi quatre (tempo, 23/12) vers la place du moment.
  */
-const POSTE = { suit: 1, zone: 1.5, sort: 1.5, rentre: 0.4, dans: 1.3, pas: 1.4, recule: 3.5, serre: 0.3, vif: { de: 5, a: 12, suit: 0.25, zone: 0.3, dans: 0.8 } };
+const POSTE = { suit: 1, zone: 1.5, sort: 1.5, rentre: 0.4, dans: 1.3, lent: 2.4, pas: 1.4, recule: 3.5, serre: 0.3, loin: [2, 4], vif: { de: 5, a: 12, suit: 0.25, zone: 0.3, dans: 0.8, lent: 4.4 } };
 function tenirPoste(m, j, it, B, cx, cz, vmax) {
   const P = POSTE, V = P.vif, b = m.balle.p, s = hypot(j.v.x, j.v.z);
   const q = m.possession?.e === j.e ? 1 : clamp((hypot(b.x - j.p.x, b.z - j.p.z) - V.de) / (V.a - V.de), 0, 1), entre = (v, c) => v + (c - v) * q;
@@ -110,7 +113,8 @@ function tenirPoste(m, j, it, B, cx, cz, vmax) {
   const zone = serre ? P.serre : entre(V.zone, P.zone), bord = zone * P.rentre;
   B.la = d <= (B.la ? zone * P.sort : bord);
   if (B.la) { it.dx = it.dz = 0; it.allure = it.sprint = 0; return; }
-  const ux = dx / d, uz = dz / d, reste = d - bord, v = Math.min(vmax, Math.max(P.pas, reste / entre(V.dans, P.dans)));
+  const ux = dx / d, uz = dz / d, reste = d - bord, h = (it.hate = Math.max(1 - q, clamp((reste - P.loin[0]) / P.loin[1], 0, 1))), presse = (c, v) => c + (v - c) * h;
+  const v = Math.min(vmax, Math.max(P.pas, Math.min(reste / presse(P.dans, V.dans), Math.sqrt(1.7 * presse(P.lent, V.lent) * reste))));
   it.dx = ux; it.dz = uz;
   if (v <= C.vTrot) { it.allure = v / C.vTrot; it.sprint = 0; } else { it.allure = 1; it.sprint = clamp((v - C.vTrot) / (C.vSprint - C.vTrot), 0, 1); }
   if (it.contenir) return;
@@ -325,7 +329,8 @@ export function pasIA(m, j) {
   // (le chasseur va jusqu'au panneau : une balle collée au panneau du fond se joue aussi)
   const bord = it.vaBalle || tient ? 0.38 : 0.5;
   cx = clamp(cx, -BX + bord, BX - bord); cz = clamp(cz, -BZ + bord + 0.1 * (bord === 0.5 ? 1 : 0), BZ - bord - 0.1 * (bord === 0.5 ? 1 : 0));
-  const recule = rejoindre(m, j, it, cx, cz, vmax, it.vaBalle || VITE.has(j.intention) || COMBI.has(j.intention));
+  it.presse = it.vaBalle || VITE.has(j.intention) || COMBI.has(j.intention);
+  const recule = rejoindre(m, j, it, cx, cz, vmax, it.presse);
   // tout près de la balle, il va dessus (au lieu de s'arrêter à côté) : son pied doit l'atteindre
   if (it.vaBalle) {
     const dx = b.p.x - j.p.x, dz = b.p.z - j.p.z, d = hypot(dx, dz);
@@ -341,7 +346,7 @@ export function pasIA(m, j) {
   reprise(m, j, it, nousAvons);
   if (!p && b.recepteur === j.i && !it.action && !j.demande && rouleAuSol(b)) dePremiere(m, j, it);
   // (23/12) une passe au sol est pour lui : il va la prendre là où elle est servie, à l'allure qui l'y met à l'heure (vision.js)
-  if (!p && b.recepteur === j.i && !it.action && rouleAuSol(b) && allerLaPrendre(m, j, it)) { j.intention = 'recoit'; it.contenir = false; }
+  if (!p && b.recepteur === j.i && !it.action && rouleAuSol(b) && allerLaPrendre(m, j, it)) { j.intention = 'recoit'; it.contenir = false; it.presse = true; }
   // le tacle, sur le porteur d'en face
   if (p && p.e !== j.e && j.essai <= 0) tacleIA(m, j, it, p);
   if (p && p.e !== j.e && m.t < (j.tireJusque ?? -9)) {

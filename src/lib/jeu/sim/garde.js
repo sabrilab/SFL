@@ -80,7 +80,7 @@ export function pasGarde(j, hv, vc, acc, repos, dt) {
   // (il freine plus fort qu'il ne pousse : la part de son élan qui s'oppose à ce qu'il veut)
   const contre = s0 > 0.05 ? clamp(-(dx * j.v.x + dz * j.v.z) / (d * s0), 0, 1) : 0;
   const main = (j.int?.stickHumain ?? 0) > 0.5;
-  const a = j.gA = (GARDE.pousse * j.k.vif * (j.heurt > 0 ? C.heurt.a : main && s0 < 1.4 ? GARDE.premier : 1) * (1 - contre) + GARDE.frein * (main ? GARDE.main : 1) * contre) * acc, k = Math.min(1, (a * dt) / d);
+  const a = j.gA = (GARDE.pousse * j.k.vif * (j.heurt > 0 ? C.heurt.a : main && s0 < 1.4 ? GARDE.premier : 1) * (1 - contre) + GARDE.frein * (main ? GARDE.main : 1) * contre) * acc, k = Math.min(1, (Math.min(a, j.int?.souple ? 7 * d + 1 : 99) * dt) / d);
   j.v.x += dx * k; j.v.z += dz * k;
   return hypot(j.v.x, j.v.z);
 }

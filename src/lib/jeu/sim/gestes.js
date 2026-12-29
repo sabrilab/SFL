@@ -30,7 +30,7 @@
 //     qui arrive : il la reprend de volée ou de la tête. Les deux dernières passes sont gardées (m.passes) : la
 //     remise du receveur au passeur, reprise par lui, est un une-deux (m.stats.uneDeux).
 import { PAS, G, BALLON, JEU, CORPS, BUT_DL, BUT_H, butDe, sens, LB, LX, BX, BZ, ELAN } from './constantes.js';
-import { piedLoco, lancerGeste, finirGeste, impactDe, libre, clamp, enrouler, duree, trebucher, cadence, balleIgnore, ARRETE, corpsApres, cotePivot, premierPasBalle, prochainsPas, ralentir } from './corps.js';
+import { piedLoco, lancerGeste, finirGeste, impactDe, libre, clamp, enrouler, duree, trebucher, cadence, balleIgnore, ARRETE, corpsApres, cotePivot, premierPasBalle, porteDe, prochainsPas, ralentir, tourDe } from './corps.js';
 import { BOUCLIER } from './bouclier.js';
 import { annoncer, arrivee, avancee, phasePied, surfaceControle, surfacePour, tempsPhase, BOUT, RC } from './foulee.js';
 import { balleApres, cheminSol, copierBalle, creerBalle, hauteurApres, predire, vitesseSol } from './ballon.js';
@@ -207,7 +207,7 @@ const qC = { x: 0, z: 0, h: 0, s: 0 };
 /** Où sera le joueur dans T s, s'il court vers (ux, uz) à vW, balle au pied : les limites de corps.js (pasCorps), en six pas. */
 function corpsDans(j, T, ux, uz, vW, out) {
   let s = hypot(j.v.x, j.v.z), x = j.p.x, z = j.p.z, h = s > 0.05 ? atan2(j.v.x, j.v.z) : atan2(ux, uz);
-  const hv = atan2(ux, uz), dt = T / 6;
+  const hv = atan2(ux, uz), dt = T / 6, K = porteDe(j);
   for (let i = 0; i < 6; i++) {
     const delta = enrouler(hv - h), ad = Math.abs(delta);
     let vt = vW;
@@ -215,10 +215,10 @@ function corpsDans(j, T, ux, uz, vW, out) {
     else {
       if (ad > Math.PI / 2) vt = Math.min(vW, 0.5 * s);
       else if (ad > Math.PI / 4) vt = vW * (1 - (0.35 * (ad - Math.PI / 4)) / (Math.PI / 4));
-      const om = Math.min(CORPS.lacetMax, (CORPS.aLat * CORPS.balleLat) / Math.max(0.1, s));
+      const om = Math.min(CORPS.lacetMax, (CORPS.aLat * CORPS.balleLat * K.cote) / Math.max(0.1, s));
       h += clamp(delta, -om * dt, om * dt);
     }
-    s = s < vt ? Math.min(vt, s + CORPS.a0 * Math.max(0.15, 1 - s / (1.08 * vt)) * dt) : Math.max(vt, s - ralentir(s, vt, ad) * dt);
+    s = s < vt ? Math.min(vt, s + CORPS.a0 * K.pousse * Math.max(0.15, 1 - s / (1.08 * vt)) * dt) : Math.max(vt, s - ralentir(s, vt, ad) * K.frein * dt);
     x += sin(h) * s * dt; z += cos(h) * s * dt;
   }
   out.x = x; out.z = z; out.h = h; out.s = s;
@@ -606,8 +606,8 @@ function conduireParTouches(m, j, ux, uz, s, d) {
     // doit être devant lui, un peu de côté, là où son corps s'arrête ; lancé, il l'arrête ; moins vite, il la ramène
     // (21/12 : à l'instant où le pied qui a poussé repasse devant, C.relance s après le pivot ; à 20 cm de l'axe, du côté de
     // ce pied : elle passe à côté des jambes pendant qu'il tourne)
-    const vE = Math.min(s, CORPS.pivotEntree), tour = duree('turn180') / CORPS.pivotTaux, tF = (s - vE) / CORPS.freinPlante;
-    const df = (s * s - vE * vE) / (2 * CORPS.freinPlante) + (vE * CORPS.pivotMort * tour) / 2;
+    const Q = tourDe(j, true), vE = Math.min(s, Q.entree), tour = duree('turn180') / Q.taux, tF = (s - vE) / Q.frein;
+    const df = (s * s - vE * vE) / (2 * Q.frein) + (vE * CORPS.pivotMort * tour) / 2;
     const vS = Math.min(CORPS.pivotSortie, (it.sprint ?? 0) > 0.5 ? CORPS.vSprintBalle : Math.max(CORPS.vMarche, CORPS.vTrot * Math.min(1, it.allure) * CORPS.balleV));
     const repart = vS * (0.4167 * (1 - CORPS.pivotMort) * tour + C.relance) + 0.47;
     const co = cotePivot(j, enrouler(hu - atan2(j.v.x, j.v.z)), s, true) < 0 ? 0.2 : -0.2;
@@ -619,8 +619,8 @@ function conduireParTouches(m, j, ux, uz, s, d) {
   } else if (!veut) {
     // il s'arrête : elle doit être, à la fin, devant l'endroit où il s'arrêtera
     if (s >= 0.35) {
-      const df = (s * s) / (2 * CORPS.frein);
-      T = Math.max(0.14, s / CORPS.frein);
+      const net = CORPS.frein * porteDe(j).frein, df = (s * s) / (2 * net);
+      T = Math.max(0.14, s / net);
       const dx = j.p.x + hx * (df + C.pres) - b.p.x, dz = j.p.z + hz * (df + C.pres) - b.p.z, D = hypot(dx, dz);
       let v0 = Math.min(vitesseTouche(D, T, 0), s + 1.5);
       // (22/12) à petite allure, elle meurt là où il la veut : trop vive, elle continuait jusque sous lui
