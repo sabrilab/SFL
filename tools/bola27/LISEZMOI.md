@@ -1784,6 +1784,16 @@ projet (`bola27-corps/sources/`). Les anciens `modele/construire.py` et `modele/
   là sans le tissu animé : c'est la pose de la manche). La chaussure, « longue et basse, une chaussure de ville » pour les trois : l'avant-pied prend de la hauteur au lieu d'en perdre,
   en dôme (`crampon.py`, « la silhouette ») : + 22 % au milieu du bout rapporté, moitié moins à la pointe, presque rien sur les flancs, et le pied garde sa longueur. Monté partout pareil
   et jusqu'à la pointe (+ 18 %, 6 mm de moins en long), un juge du dixième jury sur trois le lisait « sabot, nez vertical, coupé droit, pataude ». Sous les lacets d'une chaussure claire, la languette est moins grise (0,76 au lieu de 0,60) : on y lisait un vide.
+- **Les leçons des douzième et treizième jurys** (29/12, face à l'image de Bola aux trois joueurs). Grossir les membres pour coller à ses mesures (mollet, cuisse, avant-bras, + 6 à 10 %)
+  a perdu, deux voix contre une : « bras boudinés, avant-bras plus gros que le biceps, silhouette trapue, short en boîte » ; les juges lisent ses joueurs élancés, pas épais. Ne pas y revenir
+  sans redessiner le muscle. Gardé de cette passe : le short pèse (`MASSES`, neuvième nombre, `tissu.js` : cuisse levée, il pend dessous au lieu de rester en anneau), le liseré est plus faible
+  sur le short. **La manche** descend aux trois quarts du bras, comme sur l'image (`manche.py` : elle finit à 0,382 au lieu de 0,348, tube droit à 8 mm du bras, posé sur le dessus) ; son bout
+  est écrit à trois endroits, à changer ensemble : `manche.py`, `dM` et le `discard` de la peau (`joueur-sculpte.js`), le poids du tissu (`poidsTissu`, `tissu.js`). L'envers de la manche
+  reste dans l'ombre (presque noir chez les noirs, gris doux chez les blancs) : les liserés l'éclairaient, et de côté on lisait « un débardeur, un trou à l'épaule ». **L'ourlet du short** :
+  son repli, réduit à 26 points par jambe contre une centaine pour le bord, dépassait en dents ; `ourlet.py` le retire, lisse le bord et le remonte de 2 cm côté entrejambe.
+  **Les plis** (`pli`, MAILLOT et SHORT) : 1,8 fois plus larges et un relief 2,6 fois plus fort ; au-delà (albédo à 0,8), ce sont des taches sur le blanc ; sous l'aisselle le relief
+  est coupé, le maillage froissé y montrait ses facettes. **Les chaussures** : un cuir qui brille (`brillant` 0,56 : c'est un multiplicateur de rugosité, plus bas = plus brillant), une
+  trépointe peinte au bas de la tige, le col un ton plus gris sur les claires, et plus de bout rapporté (« une chaussure de ville ») : trois rangs de piqûres en travers de l'empeigne (`RANGS`).
 - **La carrure** (`auGabarit`, `personnage-bola.js`) : `galbe` (jambes), `muscle` (bras), `ample` (short), `gabarit` sans `athlete` pour le maillot. Les crampons ne changent pas. À la carrure 0 aussi,
   `auGabarit` rend une copie : `rendu/loin.js` écrit ses paliers dans la forme qu'il affiche, et une carrure faite plus tard se clonait sur une forme réduite (chaussettes et short troués).
 - **La foule** porte nos chaussures : `foule/sculpter.mjs` décode l'octet d'ombre du crampon (`ombreCrampon`), sinon les baskets des spectateurs sortent tachées.
