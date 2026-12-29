@@ -1068,7 +1068,10 @@ function installer(m, A, place = placeArret) {
     // (un gardien que le corner ou le mur ne place pas est dans son but : sorti faire la faute, il y rentrait en courant, le but vide)
     if (!place(m, A, j, PL)) { if (!j.gardien) continue; placeGardien(j, A.x, A.z, PL); }
     const T = j.i === A.tireur;
-    if (passe) degager(PL, la);
+    // (29/12) celui qui prend un attaquant collé au mur : sa place tombait dans un homme du mur, la coupe l'en écartait (degager), et il y retournait
+    // aussitôt à petits pas, poussant l'homme du mur hors de la sienne ; le tir attendait trois secondes de plus. Il garde l'écart que la coupe lui a donné
+    // (sim/mur.js, placerDefense)
+    if (passe) { const x0 = PL.x, z0 = PL.z, S = passe === 2 ? A.prend?.[j.i] : null; degager(PL, la); if (S) { S.ox = PL.x - x0; S.oz = PL.z - z0; } }
     replacer(j, PL.x, PL.z, T ? atan2(A.ux, A.uz) : atan2(A.x - PL.x, A.z - PL.z)); la.push(j);
   }
 }

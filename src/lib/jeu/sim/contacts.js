@@ -608,7 +608,12 @@ export function balleCorps(m) {
     if (!tenue && j.mode !== 'sol' && j.mode !== 'releve' && j.g?.type !== 'contre' && !m.mur?.places[j.i] && b.p.y < 1.45 && pasControle(m, j, true)) return j.i;
     nx /= d; ny /= d; nz /= d;
     // hors de la capsule
-    sortirBalle(b, pc.x, pc.y, pc.z, nx, ny, nz, r + R);
+    // (29/12, Sabri : « pas d'angle mort où on a l'impression d'avoir un bug de physique bizarre ») il trébuche et tombe à côté d'une balle arrêtée : son
+    // corps couché la recouvre d'un coup, et elle sautait de quinze centimètres en une image. Il la chasse devant lui, de BC.tombe[0] m par pas au plus,
+    // et elle roule. (Une balle qui lui arrive dessus est entrée par sa propre course, de deux pas au plus : elle sort d'un coup, comme avant.)
+    const vr = -((b.v.x - j.v.x) * nx + b.v.y * ny + (b.v.z - j.v.z) * nz), doux = j.mode === 'sol' && !glisse && r + R - d > Math.max(BC.tombe[0], 2 * vr * PAS);
+    sortirBalle(b, pc.x, pc.y, pc.z, nx, ny, nz, doux ? d + BC.tombe[0] : r + R);
+    if (doux && vr > -BC.tombe[1]) { const dv = BC.tombe[1] + vr, h = hypot(nx, nz) || 1; b.v.x += (dv * nx) / h; b.v.z += (dv * nz) / h; }
     // la vitesse relative au corps, réfléchie et freinée de côté
     const rx = b.v.x - j.v.x, ry = b.v.y, rz = b.v.z - j.v.z;
     const vn = rx * nx + ry * ny + rz * nz;

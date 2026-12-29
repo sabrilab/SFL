@@ -28,11 +28,57 @@ export function tempsCourse(j, x, z, vm = C.vSprint, portee = 0) {
   const s = hypot(j.v.x, j.v.z), c = s > 0.2 && D > 1e-3 ? (j.v.x * dx + j.v.z * dz) / (s * D) : 1;
   const occupe = j.mode === 'sol' ? 1.6 : j.mode === 'releve' ? 0.9 : j.mode === 'pivot' ? 0.25 : j.mode === 'geste' ? 0.3 : 0;
   if (d <= 0.02) return occupe;
-  const V = 1.08 * vm * j.k.vite * j.frais, v0 = Math.min(s, V * 0.98), k = C.a0 / V;
-  // x(t) = V t − (V − v0) (1 − e^(−kt)) / k ; deux ou trois pas de Newton
+  const V = 1.08 * vm * j.k.vite * j.frais;
+  if (j.int?.souple && !j.gardien) return homme(s, c, D, d, V, j.mode) + occupe;
+  return toutDroit(d, V, s) + 0.04 * s * (1 - c) * Math.sqrt(Math.max(0, 1 - c)) + occupe;
+}
+/** Le temps de faire d m tout droit, parti à v0 m/s, vers sa pointe V : x(t) = V t − (V − v0) (1 − e^(−kt)) / k ; deux pas de Newton. */
+function toutDroit(d, V, v0) {
+  if (d <= 0.02) return 0;
+  const k = C.a0 / V; v0 = Math.min(v0, V * 0.98);
   let t = d / V + ((V - v0) / (V * k)) * (1 - exp((-k * d) / V));
   for (let i = 0; i < 2; i++) { const e = exp(-k * t); t += (d - (V * t - ((V - v0) * (1 - e)) / k)) / (V - (V - v0) * e); }
-  return Math.max(t, 0) + 0.04 * s * (1 - c) * Math.sqrt(Math.max(0, 1 - c)) + occupe;
+  return Math.max(t, 0);
+}
+/**
+ * (29/12) Le temps d'un corps qui a la force d'un homme (ceux que mène l'ordinateur : corps.js, peser). Le calcul d'avant, juste pour un corps qui tourne
+ * sans rien y perdre, lui promettait la balle 0,3 à 0,8 s trop tôt dès qu'il avait à tourner : les passes étaient servies et prises là où il n'arrivait
+ * pas (sur 18 matchs, 4 passes ratées de plus sur 100 et deux sorties de plus par match). Mesuré sur 756 courses, à 0, 2, 3,5, 5 et 6,5 m/s, le point
+ * à 1, 2, 3, 5, 8 et 12 m, tous les 30° :
+ *  - devant ou de côté : le temps tout droit avec ce qu'il a d'élan vers le point, ou le temps de tuer son élan de travers (travers, s par m/s), le plus
+ *    long des deux (norme 4) ; son élan à contresens coûte recul s par m/s. Trop lancé pour que son virage passe par le point (tourne : ce qu'un homme
+ *    pousse de côté, m/s²), il freine d'abord : freine s par m/s de trop ;
+ *  - dans son dos (dos : le cosinus, 145°) et lancé à plus de pivotVitesse : il se retourne. Sous volte.v, sur un appui planté (pivot : le temps du
+ *    demi-tour, et la part de sa pointe où il repart) ; au-dessus, en pleine course (volte : le temps à 5 m/s, ce qu'ajoute chaque m/s, et la même part).
+ * Écart avec le moteur : 5 centièmes en moyenne ; au pire, lancé à plus de 5 m/s pour un point à moins de 3 m sur son côté (il passe devant et revient).
+ */
+const HOMME = { recul: 0.22, travers: 0.2, freine: 0.15, tourne: 6.8, dos: -0.82, pivot: [0.66, 0.75], volte: [1.18, 0.06, 0.9] };
+function homme(s, c, D, d, V, mode) {
+  const H = HOMME;
+  if (c < H.dos && s > C.pivotVitesse && mode !== 'pivot') return s < C.volte.v ? H.pivot[0] + toutDroit(d, V, H.pivot[1] * V) : H.volte[0] + H.volte[1] * (s - 5) + toutDroit(d, V, H.volte[2] * V);
+  const sn = Math.sqrt(Math.max(0, 1 - c * c)), long = toutDroit(d, V, Math.max(0, s * c)) + H.recul * Math.max(0, -s * c), travers = H.travers * s * sn;
+  const a = long * long, b = travers * travers, t = Math.sqrt(Math.sqrt(a * a + b * b));
+  return sn > 1e-3 ? t + H.freine * Math.max(0, s - Math.sqrt((H.tourne * D) / (2 * sn))) : t;
+}
+/**
+ * (29/12) Ce que son élan coûte (s) à un corps qui a la force d'un homme pour aller au point à (dx, dz) de lui, à D m, de plus que s'il y courait déjà :
+ * pour le calcul rapide d'ia.js (tempsArrivee), qui ne comptait qu'un demi-tour d'avant. 0 pour les autres corps.
+ */
+export function detour(j, dx, dz, D) {
+  if (!j.int?.souple || j.gardien || D < 0.05) return 0;
+  const s = hypot(j.v.x, j.v.z); if (s < 0.3) return 0;
+  const V = 1.08 * C.vSprint * j.k.vite * j.frais;
+  return Math.max(0, homme(s, (j.v.x * dx + j.v.z * dz) / (s * D), D, D, V, j.mode) - toutDroit(D, V, s));
+}
+/**
+ * (29/12) La vitesse au-dessus de laquelle le virage de j ne passe plus par le point à (dx, dz) de lui, à D m : celle du cercle qui part dans sa course
+ * et passe par le point, avec ce qu'il pousse de côté (force, m/s² : HOMME.tourne pour celui qui se dépêche). 99 : il y va tout droit, ou il ne bouge
+ * pas encore. Sans elle, un corps qui a la force d'un homme prend ses virages au large, à pleine vitesse : il arrive tard et court plus qu'il ne faut.
+ */
+export function virage(j, dx, dz, D, force = HOMME.tourne) {
+  const s = hypot(j.v.x, j.v.z); if (s < 0.8 || D < 0.05) return 99;
+  const c = (j.v.x * dx + j.v.z * dz) / (s * D), sn = c <= 0 ? 1 : Math.abs(j.v.x * dz - j.v.z * dx) / (s * D);
+  return sn < 0.05 ? 99 : Math.max(1.2, Math.sqrt((force * D) / (2 * sn)));
 }
 
 // La balle qui roule : elle freine d'elle-même (g1) et d'autant plus qu'elle va vite (k v², l'air ; moins au-delà de 11 m/s : la crise de
@@ -305,7 +351,9 @@ export function allerLaPrendre(m, j, it) {
   if (D < 0.3) { it.dx = 0; it.dz = 0; it.allure = 0; it.sprint = 0; return true; }
   it.dx = dx / D; it.dz = dz / D;
   // (le temps de prendre son allure : il part un peu plus fort que la moyenne qu'il lui faut)
-  allure(it, clamp(R.v + 0.5 * Math.max(0, R.v - s), 1.2, C.vSprint));
+  // (29/12 : et pas plus vite que son virage ne le permet. Lancé droit sur un point tout proche, un corps qui a la force d'un homme tournait
+  // autour sans jamais y passer ; il ralentit d'abord, et tempsCourse compte ce temps-là)
+  allure(it, Math.min(clamp(R.v + 0.5 * Math.max(0, R.v - s), 1.2, C.vSprint), it.souple ? virage(j, dx, dz, D) : 99));
   return true;
 }
 /** L'allure et le sprint d'une intention, pour courir à v m/s. */

@@ -268,6 +268,7 @@ export function placerDefense(m, A, j) {
   const S = A.prend?.[j.i];
   if (!S) return false;
   prendre(m, A, j, S, P);
+  if (S.ox != null) { P.x += S.ox; P.z += S.oz; } // (29/12 : l'écart que la coupe lui a donné, pour ne pas se tenir dans un autre ; monde.js, installer)
   if (S.retard != null && S.sur != null) { if (S.mx == null) { S.mx = P.x; S.mz = P.z; } const k = PAS / (PAS + S.retard); S.mx += (P.x - S.mx) * k; S.mz += (P.z - S.mz) * k; P.x = S.mx; P.z = S.mz; }
   it.regard = m.balle.p;
   const d = hypot(P.x - j.p.x, P.z - j.p.z);

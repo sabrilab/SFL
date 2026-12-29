@@ -51,7 +51,7 @@ import { MUR, tenirMur } from './mur.js';
 import { tenir, tientGarde } from './defense.js';
 import { atan2, cos, exp, hypot, sin } from './maths.js';
 import { USURE } from './usure.js';
-import { allerLaPrendre, avanceSur, rencontrer, rouleAuSol, venir } from './vision.js';
+import { allerLaPrendre, avanceSur, detour, rencontrer, rouleAuSol, venir, virage } from './vision.js';
 import { appelVu, passeEtVa } from './appels.js';
 import { horsDuCoup, longerBattu } from './elimine.js';
 import { balleHaute, CENTRE, defendreHaute, dejaDessus } from './centres.js';
@@ -76,11 +76,15 @@ export function intentionVide(it = {}) {
   return it;
 }
 
-/** Aller vers (cx, cz) à vmax au plus, en freinant pour s'arrêter dessus. */
-export function aller(j, it, cx, cz, vmax, freine = 5) {
+/**
+ * Aller vers (cx, cz) à vmax au plus, en freinant pour s'arrêter dessus. (29/12) tourne : il ralentit aussi avant de tourner, juste ce qu'il faut pour
+ * que son virage passe par le point (vision.js, virage) ; pour celui qui a la force d'un homme et court à sa place en plein jeu (rejoindre). Pas pour
+ * les placements d'une balle arrêtée : on y recule et on s'y décale face au jeu, sans virage, et chacun doit être prêt à l'heure.
+ */
+export function aller(j, it, cx, cz, vmax, freine = 5, tourne = false) {
   const dx = cx - j.p.x, dz = cz - j.p.z, d = hypot(dx, dz);
   if (d < 0.25) { it.dx = 0; it.dz = 0; it.allure = 0; it.sprint = 0; return; }
-  const v = Math.min(vmax, Math.sqrt(2 * freine * Math.max(0, d - 0.2)));
+  const v = Math.min(vmax, Math.sqrt(2 * freine * Math.max(0, d - 0.2)), tourne ? virage(j, dx, dz, d) : 99);
   it.dx = dx / d; it.dz = dz / d;
   if (v <= C.vTrot) { it.allure = v / C.vTrot; it.sprint = 0; }
   else { it.allure = 1; it.sprint = clamp((v - C.vTrot) / (C.vSprint - C.vTrot), 0, 1); }
@@ -100,9 +104,11 @@ export function aller(j, it, cx, cz, vmax, freine = 5) {
  * Un coéquipier tout près, ou la largeur à tenir : il va jusqu'à sa place (serre, m).
  * (29/12) Il s'arrête à la force de ses jambes (lent, m/s²), et plus sa place est loin, plus il se dépêche : de rien à tout entre loin[0] et
  * loin[0] + loin[1] mètres (it.hate, 0 → 1 ; corps.js, APPUI.calme).
+ * Et il ralentit avant de tourner (tourne, m/s² : ce qu'il pousse de côté, les huit dixièmes d'APPUI.calme.cote ; vision.js, virage) : il prenait ses
+ * virages au large, à pleine allure.
  * Avant, une allure choisie parmi quatre (tempo, 23/12) vers la place du moment.
  */
-const POSTE = { suit: 1, zone: 1.5, sort: 1.5, rentre: 0.4, dans: 1.3, lent: 2.4, pas: 1.4, recule: 3.5, serre: 0.3, loin: [2, 4], vif: { de: 5, a: 12, suit: 0.25, zone: 0.3, dans: 0.8, lent: 4.4 } };
+const POSTE = { suit: 1, zone: 1.5, sort: 1.5, rentre: 0.4, dans: 1.3, lent: 2.4, tourne: 2.2, pas: 1.4, recule: 3.5, serre: 0.3, loin: [2, 4], vif: { de: 5, a: 12, suit: 0.25, zone: 0.3, dans: 0.8, lent: 4.4, tourne: 4 } };
 function tenirPoste(m, j, it, B, cx, cz, vmax) {
   const P = POSTE, V = P.vif, b = m.balle.p, s = hypot(j.v.x, j.v.z);
   const q = m.possession?.e === j.e ? 1 : clamp((hypot(b.x - j.p.x, b.z - j.p.z) - V.de) / (V.a - V.de), 0, 1), entre = (v, c) => v + (c - v) * q;
@@ -115,7 +121,7 @@ function tenirPoste(m, j, it, B, cx, cz, vmax) {
   B.la = d <= (B.la ? zone * P.sort : bord);
   if (B.la) { it.dx = it.dz = 0; it.allure = it.sprint = 0; return; }
   const ux = dx / d, uz = dz / d, reste = d - bord, h = (it.hate = Math.max(1 - q, clamp((reste - P.loin[0]) / P.loin[1], 0, 1))), presse = (c, v) => c + (v - c) * h;
-  const v = Math.min(vmax, Math.max(P.pas, Math.min(reste / presse(P.dans, V.dans), Math.sqrt(1.7 * presse(P.lent, V.lent) * reste))));
+  const v = Math.min(vmax, Math.max(P.pas, Math.min(reste / presse(P.dans, V.dans), Math.sqrt(1.7 * presse(P.lent, V.lent) * reste))), virage(j, dx, dz, d, presse(P.tourne, V.tourne)));
   it.dx = ux; it.dz = uz;
   if (v <= C.vTrot) { it.allure = v / C.vTrot; it.sprint = 0; } else { it.allure = 1; it.sprint = clamp((v - C.vTrot) / (C.vSprint - C.vTrot), 0, 1); }
   if (it.contenir) return;
@@ -158,7 +164,7 @@ function rejoindre(m, j, it, cx, cz, vmax, presse) {
     else if (pres || d > (hypot(m.balle.p.x - j.p.x, m.balle.p.z - j.p.z) < 7 ? TIENT[0] : TIENT[1]) || (Math.abs(x) > 4.5 && Math.abs(j.p.x) < Math.abs(x) - 0.5)) B.la = false;
     if (B.la) { it.dx = it.dz = 0; it.allure = it.sprint = 0; return false; }
   } else B.la = false;
-  aller(j, it, x, z, vmax);
+  aller(j, it, x, z, vmax, 5, !!it.souple && !it.contenir);
   if (it.contenir || d < 0.25) return false;
   const dos = s > 1 ? (j.v.x * dx + j.v.z * dz) / (s * d) : sin(j.cap) * (dx / d) + cos(j.cap) * (dz / d); // cos de l'écart avec sa course
   const loin = presse ? 1.6 : vmax > 6.9 ? 5 : 7, tot = m.t - (j._pivT ?? -9) < 1.3;
@@ -178,7 +184,9 @@ export function tempsArrivee(j, x, z) {
   const dx = x - j.p.x, dz = z - j.p.z, d = hypot(dx, dz);
   const s = hypot(j.v.x, j.v.z);
   const dans = s > 0.3 ? (j.v.x * dx + j.v.z * dz) / (s * (d || 1)) : 0; // cos de l'écart
-  const demi = (1 - dans) * 0.35 * (s / 4); // il faut d'abord tourner ou freiner
+  // il faut d'abord tourner ou freiner (29/12 : avec la force d'un homme, c'est plus long qu'un demi-tour d'avant, de côté surtout ; il se donnait
+  // rendez-vous avec une balle en l'air là où il n'arrivait pas : une passe en l'air manquée de plus par match)
+  const demi = Math.max((1 - dans) * 0.35 * (s / 4), detour(j, dx, dz, d));
   return d / (6 * j.k.vite * j.frais) + demi + (j.mode === 'sol' || j.mode === 'releve' ? 2 : j.mode === 'geste' ? 0.6 : 0);
 }
 

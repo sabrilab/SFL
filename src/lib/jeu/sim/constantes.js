@@ -167,6 +167,7 @@ export const BALLE_CORPS = {
   mur: [0, 0.9, 0.2],               // (24/12) les jambes d'un homme du mur, côte à côte avec l'autre : pas de trou entre eux (sim/mur.js)
   sol: [0.8, 0.15, 0.15],           // au sol : couché le long du cap, demi-longueur 0,8 m, à 0,15 m de haut, rayon 0,15 m
   releve: [0, 0.7, 0.18],           // pendant le relevé
+  tombe: [0.02, 1.2],               // (29/12) il tombe sur une balle arrêtée : son corps couché la chasse de tant de m par pas au plus, et elle roule à tant de m/s (elle sautait de 15 cm d'un coup)
   glisse: [0.42, -0.45, 0.35],      // (24/12) une glissade : couché dès que son bassin est sous 0,42 m ; du haut du dos aux cuisses, le long de sa course (m)
   e: 0.3, mu: 0.5,                  // restitution, frottement tangent (part de l'impulsion normale)
   sortPasse: 0.28, axe: 0.16,       // (17/12) la passe sort du pressing : ce temps-là, un adversaire ne la contre que si elle vient droit sur lui (m de son axe)

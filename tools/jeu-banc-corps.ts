@@ -194,7 +194,10 @@ const V = { images: 0, clins: 0, ferme: new Map<Any, boolean>(), yeux: [] as num
   verifier('Le genou suit la vitesse', ALLURES.every((A, i) => A.L.length > 200 && Math.abs(G[i] - A.vrai) <= 12) && G[2] - G[0] >= 12,
     `au plus plié ${ALLURES.map((A, i) => `${G[i].toFixed(0)}° vers ${((A.de + A.a) / 2).toFixed(1)} m/s (${A.vrai} chez un vrai coureur)`).join(', ')} ; 12° d'écart au plus (123, 124, 125 avant)`);
   const bas = haut(departs.map((d) => d.bas), 0.5);
-  verifier('Repartir en trottinant', departs.length >= 6 && bas >= 0.86 && bas < 1, `${departs.length} départs sans courir : le bassin descend à ${cm(bas)} cm, la moitié du temps (86 au moins ; debout, 94)`);
+  // (29/12) le seuil était 86 cm, pris sur l'ancien moteur, qui ne s'asseyait presque pas. Mesuré sur les vraies captures : un coureur qui pousse de 2,5 à
+  // 3,5 m/s² tient son bassin 12 cm sous sa hauteur debout (de 9 à 14 ; 9 captures), 15 cm de 3,5 à 4,5 m/s² ; le départ arrêté de la capture
+  // « turn_to_running » descend à 76 cm. Les nôtres poussent de 2,4 à 4,6 m/s² (sim/corps.js, APPUI.calme) : 78 au moins
+  verifier('Repartir en trottinant', departs.length >= 6 && bas >= 0.78 && bas < 1, `${departs.length} départs sans courir : le bassin descend à ${cm(bas)} cm, la moitié du temps (78 au moins, 82 chez un vrai coureur ; debout, 94)`);
   const part = (oui: (x: number) => boolean) => (100 * POSES.filter(oui).length) / Math.max(1, POSES.length), juste = part((x) => Math.abs(x) < 0.12), rate = part((x) => Math.abs(x) > 0.2);
   verifier('Les pas dans le rythme', POSES.length > 300 && juste >= 82 && rate <= 5, `${POSES.length} pieds posés sans ballon : ${juste.toFixed(0)} % quand la foulée les pose (82 au moins ; 71 avant), ${rate.toFixed(1)} % à plus d'un cinquième de foulée (5 au plus ; 13 avant)`);
   if (detail) for (const d of departs.sort((a, b) => a.bas - b.bas).slice(0, 8)) console.log(`       ${d.quand} : ${cm(d.bas)} cm`);
