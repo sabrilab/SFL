@@ -200,7 +200,7 @@ void main() {
   vec3 sable = mix( vec3( 0.42, 0.285, 0.165 ), vec3( 0.74, 0.56, 0.365 ), clamp( haut * 1.25 - 0.12 + ( C.b - 0.5 ) * 0.5 + ( A.a - 0.5 ) * 0.3 * ( 0.4 + pres ), 0.0, 1.0 ) );
   sable = mix( sable, vec3( 0.2, 0.135, 0.082 ), mouille * 0.92 );
   // le ruban des lignes, bleu, que le sable recouvre par endroits
-  float ligne = max( a.x - 15.2, a.y - 9.2 ) < 0.0 ? lignes( p, a, r, ( A.b - 0.5 ) * 0.02 + ( B.a - 0.5 ) * 0.012, 0.046 ) * ( 1.0 - 0.75 * smoothstep( 0.62, 0.8, haut ) ) : 0.0;
+  float ligne = max( a.x - 15.2, a.y - 9.2 ) < 0.0 ? lignes( p, a, r, ( A.b - 0.5 ) * 0.02 + ( B.a - 0.5 ) * 0.012, 0.046 ) * ( 1.0 - 0.5 * smoothstep( 0.66, 0.84, haut ) ) : 0.0;
   vec3 fond = mix( sable, vec3( 0.018, 0.085, 0.36 ), ligne );
   if ( r < 2.3 ) { vec2 l = p / uLogo; fond = mix( fond, fond * 0.45, texture2D( tLogo, vec2( l.x, - l.y ) + 0.5 ).a * 0.85 * step( max( abs( l.x ), abs( l.y ) ), 0.5 ) ); }
   // la lumière : le soleil (l'ombre des joueurs, celle du décor), le ciel qui entre moins dans les creux

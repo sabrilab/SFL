@@ -5,7 +5,7 @@ import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 
 /**
- * monter(a, b) : un côté, du coin a au coin b ([x, z]), une géométrie indexée par matière { nom: geometrie } ; mats : { nom: { mat, ordre, ombre } } ;
+ * monter(a, b) : un côté, du coin a au coin b ([x, z]), une géométrie indexée par matière { nom: geometrie, ou null } ; mats : { nom: { mat, ordre, ombre } } ;
  * bx, bz : les demi-côtés. Rend { effacer(x, force), ouvrirCoin(sx, sz) }.
  */
 export function creerBarriere({ monter, mats, bx, bz, parent }) {
@@ -22,7 +22,7 @@ export function creerBarriere({ monter, mats, bx, bz, parent }) {
   const poser = (coins, pres) => {
     const cotes = coins.slice(1).map((b, k) => monter(coins[k], b)), pieces = [];
     for (const [nom, { mat, ordre = 0, ombre = false }] of Object.entries(mats)) {
-      const L = cotes.map((c) => c[nom]), bornes = [0]; for (const g of L) bornes.push(bornes.at(-1) + g.index.count);
+      const T = cotes.map((c) => c[nom]), L = T.filter(Boolean), bornes = [0]; if (!L.length) continue; for (const g of T) bornes.push(bornes.at(-1) + (g?.index.count ?? 0));
       const o = new THREE.Mesh(L.length > 1 ? mergeGeometries(L) : L[0], pres ? effacable(mat, nom) : mat); o.name = `barriere${pres ? "_pres" : ""}_${nom}`; o.castShadow = ombre; o.renderOrder = ordre + (pres ? 3 : 0);
       o.matrixAutoUpdate = false; o.updateMatrix(); parent.add(o); pieces.push([o, bornes]);
     }

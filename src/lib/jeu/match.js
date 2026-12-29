@@ -264,7 +264,7 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, equ
   // les mesures des clips (sim/clips.js, mesures.pak) : avant le monde et les animateurs, en même temps que le plateau
   const mesures = chargerMesuresUrl();
   const creerDecor = lieu === 'hippodrome' ? (await import('./plateau-hippodrome.js')).creerHippodrome : lieu === 'futsal' ? (await import('./plateau-futsal.js')).creerFutsal
-     : creerPlateau;
+    : lieu === 'plage' ? (await import('./plateau-plage.js')).creerPlage : creerPlateau;
   const pl = await creerDecor(renderer, { qualite, base: '/jeu/plateau/', largeur: W, hauteur: H });
   await mesures;
   const decor = mission?.ville && hippodrome ? await (await import('./aventure/decor-match.js')).poserVille(pl, mission, { fin: qualite === 'jeuPlein' || qualite === 'jeuUltra' }) : null;
