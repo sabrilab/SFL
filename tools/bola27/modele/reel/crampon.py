@@ -121,7 +121,7 @@ V[:, 0] = ax_ + (V[:, 0] - ax_) * se - .0022 * doux(zz, .115, .175) - .0030 * do
 V[:, 1] = np.where(V[:, 1] > .024, .024 + (V[:, 1] - .024) * (1 - .10 * doux(zz, .060, .120) - .06 * doux(zz, .112, .172)), V[:, 1]); V[:, 2] = zz + .0045 * doux(zz, .10, .17)
 # le bout : vu de dessus, un arrondi plein (une superellipse), un peu vers le gros orteil ; chaque tranche est ramenée à cette largeur
 zt_ = V[:, 2]; gz = np.linspace(.096, zt_.max(), 28); m_ = V[:, 1] > .008; bz = [(np.abs(zt_ - z) < .0045) & m_ for z in gz]; dr = np.array([V[b, 0].max() for b in bz]); ga = np.array([V[b, 0].min() for b in bz])
-from scipy.ndimage import gaussian_filter1d as f1; dr, ga = f1(dr, 1.2, mode='nearest'), f1(ga, 1.2, mode='nearest'); tt = np.clip((gz - .100) / (zt_.max() + .0012 - .100), 0, 1); ce = .1715 - .0085 * tt ** 1.4; demi = (dr[1] - ga[1]) / 2 * .985 * np.sqrt(np.maximum(1 - tt ** 2.35, .02)); ce += (dr[1] + ga[1]) / 2 - .1715
+from scipy.ndimage import gaussian_filter1d as f1; dr, ga = f1(dr, 1.2, mode='nearest'), f1(ga, 1.2, mode='nearest'); tt = np.clip((gz - .100) / (zt_.max() + .0012 - .100), 0, 1); ce = .1715 - .0085 * tt ** 1.4; demi = (dr[1] - ga[1]) / 2 * .955 * np.sqrt(np.maximum(1 - tt ** 2.15, .02)); ce += (dr[1] + ga[1]) / 2 - .1715
 k_ = doux(zt_, .098, .116); mi_, d1, d0_ = (np.interp(zt_, gz, q) for q in ((dr + ga) / 2, (dr - ga) / 2, demi)); c1 = np.interp(zt_, gz, ce); r_ = np.clip(d0_ / np.maximum(d1, .004), .80, 1.55); V[:, 0] += k_ * (c1 + (V[:, 0] - mi_) * r_ - V[:, 0])
 F = np.cross(V[X[:, 1]] - V[X[:, 0]], V[X[:, 2]] - V[X[:, 0]]); X = X[np.linalg.norm(F, axis=1) > 1e-11]
 def normales(V, X):                                                     # les points posés au même endroit partagent leur lumière, dans un même morceau

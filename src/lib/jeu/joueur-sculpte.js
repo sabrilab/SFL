@@ -77,7 +77,7 @@ float bordCol( vec3 p ) { // la distance au bord du col, suivi en courbe (BORD_C
 
 const PEAU = `
 #ifndef TETE
-if ( vPose.y > 1.2 && abs( vPose.x ) < 0.3000 ) discard; // (sous la manche non plus)
+if ( vPose.y > 1.2 && abs( vPose.x ) < 0.3300 ) discard; // (sous la manche non plus)
 if ( vPose.y < 0.4560 && vPose.y > 0.16 ) discard; // (sous la chaussette, pas de peau : elle ne perce jamais, genou plié compris)
 #endif
 float brillantM = 1.0; vec3 c = uPeau; float pr = fwidth( vPose.x ) + fwidth( vPose.y ) + fwidth( vPose.z );
@@ -136,10 +136,17 @@ float co = max( max( 0.60 * cE, cC ), max( cO, max( cS, cK ) ) ); c *= 1.0 - ( 0
 float serge = 0.0; serge = sin( ( pX + pY ) * 1900.0 ) * proche( pr * 0.45 ); c *= 1.0 + 0.030 * serge; c *= vec3( 0.965, 0.99, 1.03 ); hR += - 0.0006 * co * ( 1.0 - col ) * proche( pr * 0.30 ) + 0.00003 * serge; { float ourM = manche * smoothstep( 0.0128, 0.0092, dM ), ourB = smoothstep( 0.9515, 0.9475, pY ); hR += 0.0011 * max( ourM, ourB ); c *= 1.0 - 0.20 * manche * creux( dM - 0.0138, 0.0030 ) - 0.16 * ( 1.0 - manche ) * creux( pY - 0.9530, 0.0034 ); c *= 1.0 - 0.22 * max( manche * smoothstep( 0.0016, 0.0002, dM ), 0.0 ); } // (24/12) les ourlets : une bande épaisse, son ombre au-dessus
 if ( dos < 0.5 && manche < 0.5 ) { vec4 L = poseLogo( uSfl, vPose.xy, vec2( ${M.sfl.x.toFixed(3)}, 1.335 ), uT.xy ); c = mix( c, L.rgb, L.a ); L = poseLogo( uBola, vPose.xy, vec2( ${M.bola.x.toFixed(3)}, 1.335 ), uT.zw ); c = mix( c, L.rgb, L.a ); }
 if ( uNumOn > 0.5 && dos > 0.5 && manche < 0.5 ) { vec2 n = vec2( 0.5 - vPose.x / uNumY.y, 0.5 - ( pY - uNumY.x ) / uNumY.z ); if ( n.x > 0.0 && n.x < 1.0 && n.y > 0.0 && n.y < 1.0 ) c = mix( c, cNum, texture2D( uNum, n ).a ); }
-// (29/12) la poitrine, le dos, la taille et les plis sont dans la forme : le tissu est tombé sur un vrai corps (tools/bola27/modele/reel/
-// maillot.py). La peinture ne garde qu'un peu d'ombre aux flancs et sous les bras, et de la lumière sur le maillot noir.
-float modele = 0.22 * smoothstep( 0.090, 0.170, pX ) * ( 1.0 - smoothstep( 1.33, 1.42, pY ) ) + 0.16 * manche * smoothstep( 1.425, 1.365, pY ) + 0.06 * smoothstep( 1.08, 0.93, pY );
-{ float sombre = 1.0 - step( 0.2, cFond.g ); c = mix( c, c * 2.5 + vec3( 0.0130, 0.0137, 0.0160 ), sombre * ( 1.0 - col ) ); c += sombre * vec3( 0.011, 0.012, 0.0145 ) * smoothstep( 0.13, 0.02, abs( pX - 0.075 ) ) * smoothstep( 1.20, 1.36, pY ); }
+// le modelé peint, comme sur ses images : les flancs et le dessous des bras plus sombres, le creux sous les pectoraux
+float modele = 0.42 * smoothstep( 0.075, 0.165, pX ) * ( 1.0 - smoothstep( 1.33, 1.42, pY ) ) + 0.20 * creux( pY - 1.225 + 0.35 * abs( pX - 0.075 ), 0.034 ) * step( vPose.z, 1.0 ) * ( 1.0 - dos ) * smoothstep( 0.15, 0.10, pX ) + 0.15 * creux( pX, 0.022 ) * creux( pY - 1.30, 0.075 ) * ( 1.0 - dos ) + 0.28 * manche * smoothstep( 1.425, 1.365, pY ) + 0.10 * smoothstep( 1.08, 0.93, pY );
+// (24/12) les plis : ils partent de l'aisselle vers la poitrine, et de la taille vers le ventre ; pas les mêmes à gauche et à droite
+{ vec2 q = vec2( pX, pY ); float g = step( 0.0, vPose.x ), f = 0.0; if ( manche < 0.5 ) {
+  f += 1.00 * pli( q, vec2( 0.176, 1.330 ), vec2( 0.082, 1.232 - 0.014 * g ), 0.0082, 0.010 ) + 0.75 * pli( q, vec2( 0.172, 1.286 ), vec2( 0.112 + 0.008 * g, 1.120 ), 0.0105, 0.008 );
+  // (26/12, le jury : « de petites stries horizontales répétées ») deux grands plis traversent le ventre, de la hanche vers le milieu : pas les mêmes des deux côtés
+  { vec2 t = vPose.xy; f += smoothstep( 0.0, 0.035, vPose.z ) * ( 0.42 * pli( t, vec2( 0.160, 1.120 ), vec2( -0.050, 0.992 ), 0.0105, -0.016 ) + 0.46 * pli( t, vec2( -0.162, 1.064 ), vec2( -0.018, 0.968 ), 0.0092, -0.010 ) + 0.60 * pli( t, vec2( -0.150, 1.250 ), vec2( -0.030, 1.105 ), 0.0095, 0.014 ) ) + smoothstep( 0.0, - 0.035, vPose.z ) * ( 0.60 * pli( t, vec2( 0.150, 1.330 ), vec2( 0.010, 1.080 ), 0.0150, 0.014 ) + 0.55 * pli( t, vec2( -0.158, 1.090 ), vec2( 0.040, 0.985 ), 0.0140, -0.014 ) ); }
+  // (24/12) le maillot est ample : il tombe de la poitrine à l'ourlet en deux longs plis, et tire un peu de l'épaule vers le col
+  f += ( 0.50 - 0.30 * g ) * pli( q, vec2( 0.132, 1.225 ), vec2( 0.070 + 0.050 * g, 1.010 - 0.030 * g ), 0.0150, 0.016 ) + 0.5 * pli( q, vec2( 0.158, 1.392 ), vec2( 0.092, 1.350 - 0.010 * g ), 0.0065, 0.005 );
+  } else f += 0.7 * pli( vec2( pX, vPose.z ), vec2( 0.215, 0.030 ), vec2( 0.305, -0.020 - 0.012 * g ), 0.0060, 0.004 ) + 0.6 * pli( vec2( pX, vPose.z ), vec2( 0.225, -0.070 ), vec2( 0.310, -0.040 ), 0.0060, -0.004 );
+  f *= 1.0 - col; c *= 1.0 - ( f > 0.0 ? 0.36 : 0.16 ) * f * vec3( 1.0, 0.97, 0.90 ); hR -= 0.0036 * f; float sombre = 1.0 - step( 0.2, cFond.g ); c = mix( c, c * 2.5 + vec3( 0.0130, 0.0137, 0.0160 ), sombre * ( 1.0 - col ) ); c += sombre * vec3( 0.016, 0.0175, 0.021 ) * max( 0.0, - f ) + sombre * vec3( 0.011, 0.012, 0.0145 ) * smoothstep( 0.13, 0.02, abs( pX - 0.075 ) ) * smoothstep( 1.20, 1.36, pY ); }
 modele -= 0.04 * smoothstep( 0.075, 0.02, length( vec2( ( pX - 0.082 ) * 0.9, pY - 1.315 ) ) ) * ( 1.0 - dos ) * ( 1.0 - manche ); c *= ( 1.0 - modele * vec3( 1.0, 0.96, 0.88 ) ) * mix( 1.0, 0.93, step( 0.4, cFond.g ) );
 float o = clamp( vOmbre, 0.0, 1.0 ); c *= vec3( pow( o, 1.25 ), pow( o, 1.25 ), pow( o, 1.12 ) ); if ( ! endroit() ) c *= ( pX > 0.29 || pY < 0.967 ) ? 0.35 : 0.72; diffuseColor.rgb = c;`;
 const SHORT = `
@@ -147,8 +154,14 @@ float vOmbreS = vOmbre; float pX = abs( vPose.x ), pY = vPose.y, pr = fwidth( vP
 float co = max( max( creux( vPose.z - 0.010, 0.0013 ) * step( 0.13, pX ), creux( vPose.x, 0.0013 ) * smoothstep( 0.81, 0.85, pY ) ), creux( pY - 0.6235, 0.0011 ) + 0.0 * pts ); vec3 c = cFond;
 float bord = net( 0.0055 - abs( pX - 0.196 + 0.0 ) ) * 0.0; c *= 1.0 - 0.5 * co; float serge = sin( ( pX + pY ) * 1900.0 ) * proche( pr * 0.45 ); c *= 1.0 + 0.06 * serge; hR += - 0.0006 * co * proche( pr * 0.30 ) + 0.00003 * serge; c *= mix( 1.0, 0.45, smoothstep( 0.899, 0.929, pY ) );
 if ( vPose.z > 0.0 ) { vec4 L = poseLogo( uSfl, vPose.xy, vec2( 0.150, 0.668 ), uT.xy * 0.75 ); c = mix( c, L.rgb, L.a ); }
-// (29/12) les plis sont dans la forme : le tissu est tombé sur un vrai corps (tools/bola27/modele/reel/short.py). Le noir garde ses volumes.
-c += ( 1.0 - step( 0.2, cFond.g ) ) * vec3( 0.0040, 0.0044, 0.0054 ) * smoothstep( 0.62, 0.74, pY );
+// (24/12) les plis partent de l'entrejambe vers les hanches et tombent le long de la cuisse ; devant, plus d'ombre ronde sous le ventre
+{ vec2 q = vec2( pX, pY ); float g = step( 0.0, vPose.x ), av = smoothstep( -0.01, 0.03, vPose.z ), f = 0.0;
+  // (26/12, jury 28 : « des taches symétriques, identiques sur tous ») chaque jambe a ses plis : de grands plis en éventail depuis l'entrejambe d'un côté, une cassure sous la hanche de l'autre
+  float a1 = av * ( 0.62 * pli( q, vec2( 0.026, 0.768 ), vec2( 0.150, 0.838 ), 0.0092, 0.012 ) + 0.55 * pli( q, vec2( 0.040, 0.742 ), vec2( 0.162, 0.762 ), 0.0085, 0.010 ) + 0.42 * pli( q, vec2( 0.118, 0.735 ), vec2( 0.104, 0.632 ), 0.0100, -0.008 ) );
+  float a0 = av * ( 0.58 * pli( q, vec2( 0.034, 0.756 ), vec2( 0.138, 0.796 ), 0.0088, -0.009 ) + 0.60 * pli( q, vec2( 0.172, 0.846 ), vec2( 0.112, 0.700 ), 0.0105, -0.014 ) + 0.40 * pli( q, vec2( 0.070, 0.720 ), vec2( 0.082, 0.630 ), 0.0085, 0.006 ) );
+  f += mix( a0, a1, g );
+  float noirS = 1.0 - step( 0.2, cFond.g ); c += noirS * vec3( 0.032, 0.0335, 0.037 ) * max( 0.0, - f ) + noirS * av * vec3( 0.0060, 0.0066, 0.0082 ) * smoothstep( 0.060, 0.0, abs( pX - 0.100 ) ) * smoothstep( 0.62, 0.74, pY ); // (24/12) le tissu noir garde ses volumes, comme le maillot
+  c *= 1.0 - ( f > 0.0 ? 0.36 : 0.42 * ( 1.0 - noirS ) ) * f; hR -= 0.0036 * f; vOmbreS = mix( vOmbre, max( vOmbre, 0.92 ), 0.95 * av * smoothstep( 0.70, 0.76, pY ) ); }
 float o = clamp( vOmbreS, 0.0, 1.0 ); c *= 0.62 + 0.55 * o; if ( ! endroit() ) c *= pY < 0.655 ? 0.24 : 0.6; diffuseColor.rgb = c;`;
 const BAS = `
 float pr = fwidth( vPose.x ) + fwidth( vPose.y ) + fwidth( vPose.z ), a = atan( vPose.z + 0.02, abs( vPose.x ) - 0.137 ), bande = net( 0.0040 - abs( vPose.y - 0.440 ) ) + net( 0.0040 - abs( vPose.y - 0.425 ) );
@@ -176,7 +189,7 @@ if ( part < 0.5 ) {
   hR += ( 0.0009 * piece + 0.0007 * col + 0.0007 * coque ) * proche( pr * 0.40 ) - 0.0005 * couture * proche( pr * 0.60 ) - 0.0007 * creux( bout, 0.0010 ) * proche( pr * 0.60 ) + 0.0005 * smoothstep( - 0.0006, 0.0006, bout ) * proche( pr * 0.40 );
   // le flanc : une pièce qui part du laçage et file vers la semelle, cousue comme sur une vraie chaussure de foot
   float fl = z - 0.066 + 0.62 * ( y - 0.030 ) - 5.0 * ( y - 0.052 ) * ( y - 0.052 ), flanc = creux( fl, 0.0008 + 0.3 * pr ) * smoothstep( 0.0130, 0.0150, d ) ; hR += 0.0006 * smoothstep( 0.0006, - 0.0006, fl ) * ( 1.0 - coque ) * ( 1.0 - piece ) * ( 1.0 - col ) * proche( pr * 0.40 );
-  c *= 1.0 + 0.22 * piece + 0.10 * coque - 0.24 * smoothstep( - 0.0006, 0.0006, bout ); c = mix( c, c * 0.62, col * smoothstep( 0.0050, 0.0020, d ) ); float fin = proche( pr * 0.50 ); c *= 1.0 - 0.42 * fin * couture * fil - 0.50 * creux( cf, 0.0010 + 0.4 * pr ) * ( 1.0 - col ) - 0.55 * creux( bout, 0.0010 + 0.4 * pr ) - 0.55 * flanc; c += 0.016 * smoothstep( 0.0006, - 0.0006, fl ) * smoothstep( - 0.0006, 0.0006, cf ) * ( 1.0 - piece ) * ( 1.0 - col ) * smoothstep( 0.028, 0.036, y ); c = mix( c, cLis * 0.55, 0.55 * fin * fil * ( creux( bout + 0.0028, 0.0004 ) + creux( fl + 0.0030, 0.0004 ) * smoothstep( 0.0150, 0.0165, d ) + creux( cf + 0.0030, 0.0004 ) * ( 1.0 - col ) ) );
+  c *= 1.0 + 0.22 * piece + 0.10 * coque - 0.24 * smoothstep( - 0.0006, 0.0006, bout ); c = mix( c, c * 0.62, col * smoothstep( 0.0050, 0.0020, d ) ); float fin = proche( pr * 0.50 ); c *= 1.0 - 0.42 * fin * couture * fil - 0.50 * creux( cf, 0.0010 + 0.4 * pr ) * ( 1.0 - col ) - 0.72 * creux( bout, 0.0014 + 0.5 * pr ) - 0.55 * flanc; c += 0.016 * smoothstep( 0.0006, - 0.0006, fl ) * smoothstep( - 0.0006, 0.0006, cf ) * ( 1.0 - piece ) * ( 1.0 - col ) * smoothstep( 0.028, 0.036, y ); c = mix( c, cLis * 0.55, 0.75 * fin * fil * ( creux( bout + 0.0030, 0.0006 ) + creux( fl + 0.0030, 0.0004 ) * smoothstep( 0.0150, 0.0165, d ) + creux( cf + 0.0030, 0.0004 ) * ( 1.0 - col ) ) );
   float tab = smoothstep( 0.0072, 0.0064, abs( pX - 0.1450 ) ) * step( z, - 0.060 ) * smoothstep( 0.0290, 0.0280, d ) * smoothstep( 0.0012, 0.0022, d ); c = mix( c, cLis, tab ); hR += 0.0006 * tab;
   if ( dehorsC > 0.10 ) { vec2 q = vec2( - sign( vPose.x ) * ( z - 0.0260 ), y - 0.0560 + 0.16 * ( z - 0.026 ) ); vec4 L = poseLogo( uBola, q, vec2( 0.0 ), uT.zw * 1.12 ); c = mix( c, L.rgb, L.a ); }
   o = 0.42 + 0.58 * smoothstep( 0.0, 7.0, cran ); o *= 0.62 + 0.38 * smoothstep( 63.5, 61.0, cran + 0.0 * vu ); brillant = 1.0 + 0.35 * coque - 0.4 * col; mateB = 0.0;

@@ -1748,7 +1748,7 @@ geste ne choque de loin, mais de près un corps faisait encore, par instants, ce
   Avant et maintenant, en pourcentage des images : tête à plus de 80° des épaules 1,9 et 0,03 ; tibia dans l'autre de plus de 4 cm 1,9 et 0,8 ; dans la mêlée, poignet cassé 25 et 0,1 ; bras vrillé 2,4 et 0,02.
 - **Reste** : un pas pressé (0,18 s) où le pied avance encore de 47 cm en une image ; sur la première seconde d'une fête, un coude dans le dos d'un copain (moins de 5 % des images).
 
-### Un vrai corps, un vrai pied, un vrai tissu (29/12/2026)
+### Un vrai corps, un vrai pied (29/12/2026)
 
 Bola : « travaille aussi sur les chaussures parce qu'elles ont l'air trop plates […] comme un vrai pied », et des corps « beaucoup plus réalistes ». Jusque-là, bras, jambes,
 tenue et crampons étaient modelés à la main puis corrigés par des fonctions. Ils viennent maintenant d'un vrai corps d'homme (Human Base Meshes, Blender Studio, CC0), posé
@@ -1758,13 +1758,13 @@ sur nos os. Les sources sont dans `tools/bola27/modele/reel/` (Python, numpy, sc
   la languette, les lacets et les crampons sont en volume. L'ombre de chaque point dit aussi son morceau (0 la tige, 1 la semelle, 2 les lacets, 3 la languette) : ne pas la lisser.
 - **Jambes et chaussettes** (`jambe.py`, `tubes.py`), **bras et mains** (`bras.py`, `bras_joints.py`) : la surface du vrai corps, reposée en anneaux. La peau s'arrête sous le short (y 0,67)
   et s'affine sous la manche : elle ne traverse pas le tissu, bras levés compris.
-- **Short et maillot** (`short.py`, `maillot.py`, `tissu.py`, `buste.py`) : du tissu tombé sur ce corps dans Blender, bras le long du corps, puis remis bras en croix. Les plis sont dans la
-  forme ; ceux que le nuanceur peignait sont retirés.
+- **Short et maillot** (`cuire.mjs`, `ajuster.py`) : ceux d'avant (15ba41a4), cuits tels qu'ils arrivaient à l'écran, puis ajustés au vrai corps : la doublure de la manche suit le bras
+  (3,5 à 9,5 mm), l'ourlet du short passe à 4,5 mm au moins de la cuisse. Le grand pli peint du ventre, le même sur tous, est deux fois plus discret. Un vrai tissu simulé dans Blender a
+  été essayé (`short.py`, `maillot.py`, `tissu.py`, `buste.py`) : trois jurys lui ont préféré le tombé d'avant, plus lisible de loin ; les scripts restent pour y revenir.
 - **Les leçons du premier jury** (deux juges sur trois préféraient la version d'avant) : un pied juste sous une tige trop haute se lit « chausson ». La tige passe sous la
-  malléole, la taille se pince, le bout s'arrondit sans s'aplatir (`crampon.py`, « la silhouette »). Chaque jambe du short est ramenée à un tube net autour de la cuisse : l'ourlet
-  tel que simulé se déchirait en festons, cuisse levée. La poitrine du maillot est une seule nappe, la taille se resserre de 7 % (`TAILLE`). Le relief des bras se creuse sur une
+  malléole, la taille se pince, le bout s'arrondit sans s'aplatir (`crampon.py`, « la silhouette »). Le dedans de la cuisse s'affine sous l'ourlet : en foulée, l'autre jambe
+  traversait le short. Le relief des bras se creuse sur une
   carte du rayon (`RELIEF`), jamais en lissant le maillage : le tube rétrécit et le bras devient une caricature.
-- **Régler vite** : `short.py` et `maillot.py` prennent « forme » en dernier argument ; ils gardent la chute déjà simulée (une minute de moins).
 - **La carrure** (`auGabarit`, `personnage-bola.js`) : `galbe` (jambes), `muscle` (bras), `ample` (short), `gabarit` sans `athlete` pour le maillot. Les crampons ne changent pas.
 - **Refaire** : chaque pièce écrit un `.npz`, `assembler.py` les met dans `joueur.bin`. Ensuite, toujours : `essais/chaussure.mjs --ecrire` et `PEAU` (`rendu/pied.js`), `foule/faire.mjs`,
   et regarder de près avec `essais/gros-plans.mjs` (le même match rejoué par deux versions).

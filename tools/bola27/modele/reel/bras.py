@@ -58,8 +58,8 @@ def muscler(P):                                                          # sur u
     x = P[:, 0]; a = np.arctan2(P[:, 1] - 1.4115, P[:, 2] + .036); r = np.hypot(P[:, 1] - 1.4115, P[:, 2] + .036); m = (x > .33) & (x < .69); gx, ga_ = np.linspace(.335, .685, 176), np.arange(120) / 120 * 2 * np.pi; aa, xx = np.meshgrid(ga_, gx)
     A_ = np.concatenate([a[m] + 2 * np.pi * q for q in (-1, 0, 1)]); R = griddata(np.stack([A_ * .045, np.tile(x[m], 3)], 1), np.tile(r[m], 3), (aa * .045, xx), method='linear'); R = np.where(np.isfinite(R), R, np.nanmean(R)); md = ('nearest', 'wrap')
     D = flou(R, (2.5, 2.), mode=md) - flou(R, (13, 11), mode=md); D -= D.mean(1, keepdims=True); d = map_coordinates(D, [np.clip((x - .335) / .35 * 175, 0, 175), (a / (2 * np.pi) * 120) % 120], order=1, mode='grid-wrap')
-    g = lambda o, l: np.exp(-((x - o) / l) ** 2); f = 1 + RELIEF * d / np.maximum(r, .01) * (1 - .80 * g(.455, .034)) * doux(x, .350, .385) * (1 - doux(x, .620, .660)) + .045 * g(.515, .045) - .050 * g(.655, .028); Q = P.copy(); Q[:, 1] = 1.4115 + (P[:, 1] - 1.4115) * f; Q[:, 2] = -.036 + (P[:, 2] + .036) * f; return Q
-RELIEF = .9
+    g = lambda o, l: np.exp(-((x - o) / l) ** 2); L_ = flou(R, (15, 9), mode=md) - R; pli = map_coordinates(L_, [np.clip((x - .335) / .35 * 175, 0, 175), (a / (2 * np.pi) * 120) % 120], order=1, mode='grid-wrap'); f = 1 + .85 * pli / np.maximum(r, .01) * g(.450, .036) + RELIEF * d / np.maximum(r, .01) * (1 - .80 * g(.455, .034)) * doux(x, .350, .385) * (1 - doux(x, .620, .660)) + .045 * g(.515, .045) - .050 * g(.655, .028); Q = P.copy(); Q[:, 1] = 1.4115 + (P[:, 1] - 1.4115) * f; Q[:, 2] = -.036 + (P[:, 2] + .036) * f; return Q
+RELIEF = .60
 P0 = P; P = muscler(P); np.savez(sys.argv[4].replace('.npz', '_fin.npz'), v=P, t=t); NF = normales(P, t); arbre = cKDTree(P)
 # la version du jeu : le corps au premier niveau de détail, réduit là où il est plat (la main garde ses doigts)
 j, tl = isoler(leger['v'], leger['t'], 1.30); PL, WL = poser(leger['v'][j]); d, k = cKDTree(P0).query(PL, k=4); w_ = 1 / (d + 1e-4); w_ /= w_.sum(1, keepdims=True); PL = PL + ((P - P0)[k] * w_[..., None]).sum(1); n = uni((NF[k] * w_[..., None]).sum(1))

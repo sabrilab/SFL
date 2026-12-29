@@ -28,12 +28,14 @@ if __name__ == '__main__':
     aa, yy = np.meshgrid(al, ys); lisse = flou(R, (9, 11), mode=('nearest', 'wrap')); q = doux(np.abs(aa - 1.5 * np.pi), 1.25, .75) * doux(yy, .475, .500) * doux(yy, .600, .575); R = R + (lisse - R) * q      # le dedans du genou : les facettes du modèle s'y voyaient
     S = R.copy(); av = np.cos(aa); fin = flou(R, (3, 3), mode=('nearest', 'wrap')); large = flou(R, (16, 12), mode=('nearest', 'wrap')); S = R + .55 * (fin - large) * doux(yy, .45, .49) * doux(yy, .66, .60)      # le genou un peu plus marqué : on le voit de loin
     S = np.where(yy < .4700, S - .0045 * doux(yy, .474, .452), S)          # sous le revers, la peau rentre
+    S = S - .0090 * doux(yy, .548, .625) * doux(np.abs(aa - 1.5 * np.pi), 1.40, .45)      # le dedans de la cuisse : en foulée, l'autre jambe ne traverse pas l'ourlet
+    S = S - .0090 * doux(yy, .608, .650)                                  # sous le short, la cuisse s'affine : elle ne perce jamais le tissu
     y = np.concatenate([np.linspace(.4460, .6100, 21), np.linspace(.6250, .6700, 4)]); a = angles(30); A, Y = np.meshgrid(a, y); P, n = points(S, A, Y); o = ombre(S, A, Y)
     np.savez(sys.argv[2], v=P.reshape(-1, 3), n=n.reshape(-1, 3), t=np.array(tisser(30, len(y))), o=o.ravel())
     # ── la chaussette ──
     H0, H1 = .0800, .4900; T = flou(R, (5, 5), mode=('nearest', 'wrap')); g = lambda v, o, l: np.exp(-((v - o) / l) ** 2)
     ep = -.0016 + .0032 * doux(yy, .080, .104); a0 = np.where(aa > np.pi, aa - 2 * np.pi, aa)
-    haut = .392 - .012 * np.abs(a0) ** 2; pl = doux(np.abs(a0 + .12), .94, .78) * doux(yy, .182, .206) * doux(yy, haut, haut - .010); T = T * (1 + .075 * g(yy, .345, .070) * (.55 - .45 * np.cos(aa - .35)) - .085 * g(yy, .142, .046)) + ep + .0042 * pl                                        # le protège-tibia, devant, un peu vers le dedans
+    haut = .392 - .012 * np.abs(a0) ** 2; pl = doux(np.abs(a0 + .12), .94, .78) * doux(yy, .182, .206) * doux(yy, haut, haut - .010); T = T * (1 + .050 * g(yy, .345, .070) * (.55 - .45 * np.cos(aa - .35)) - .055 * g(yy, .142, .046)) + ep + .0042 * pl                                        # le protège-tibia, devant, un peu vers le dedans
     T += .0024 * doux(yy, .4520, .4555) * doux(yy, .4925, .4865) + .0007 * doux(yy, .4400, .4520)                                                                        # le revers, replié
     T += .0016 * (g(yy + .004 * np.sin(2 * aa + 1), .150, .0040) + .7 * g(yy + .003 * np.sin(2 * aa - .6), .163, .0040)) * (.6 + .4 * np.cos(aa - .3)) - .0008 * g(yy, .1565, .0030)   # le tissu se tasse à la cheville
     y = np.concatenate([[.0680, .0780, .0880, .0980], np.linspace(.1130, .1720, 7), np.linspace(.1840, .2020, 3), np.linspace(.222, .368, 7), np.linspace(.381, .4400, 5), [.4510, .4552, .4640, .4760, .4850, .4890]]); a = angles(28, .30); A, Y = np.meshgrid(a, y); P, n = points(T, A, Y); o = ombre(T, A, Y); o = np.where((Y > .125) & (Y < .19), .55 + .45 * o, o)
