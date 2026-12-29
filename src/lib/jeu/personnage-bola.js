@@ -1052,13 +1052,14 @@ export const epaules = (carrure) => 1 + (carrure > 0 ? 0.05 : 0.04) * Math.round
 const ACCENT = 1.5; // chacun sa tête : l'écart à la moyenne de la ligue, un peu poussé
 /** (29/12, son image de l'objectif) La tête un peu plus grande que nature, comme sur son image : le cou, lui, garde sa taille, et paraît donc plus fin. */
 const GRANDE_TETE = 0.12;
+const JOUE_PLEINE = 0.0020;
 const MACHOIRE_FINE = 0; // (29/12) essayé à 0,13 : les trois juges préfèrent sans (menton en pointe, un cran noir au bord du bouc)
 function mouleStudio(M) {
   const z = Object.fromEntries(Object.entries(LIGUE).map(([k, [m, e]]) => [k, Math.tanh(((M[MESURES.indexOf(k)] ?? 0) - m) / e / 1.1)])), borne = (v) => Math.max(-1, Math.min(1, v)), lvr = 0.5 * (z.levreH + z.levreB);
   const mach = borne(0.8 * z.lBouche + 0.5 * z.lMenton - 0.4 * z.lNez), long = borne(0.9 * z.mentonY - 0.2 * z.lNez), joue = borne(z.lNez - 0.4 * z.mentonY), ment = borne(1.1 * z.lMenton - 0.4 * z.lBouche), prof = borne(0.8 * z.pontL + 0.5 * z.nezY - 0.6 * z.nezL), haut = borne(0.8 * z.front - 0.3 * z.mentonY), sour = borne(0.8 * z.front - 0.4 * z.lNez), oe = borne(0.7 * z.front - 0.6 * z.pontL);
   return (p) => {
     const q0 = p[0], q1 = p[1], q2 = p[2], s = p[0] < 0 ? -1 : 1, X = Math.abs(p[0]), Y = p[1], Z = p[2], f = lisse(Z, -0.030, 0.020), c = (y, h) => Math.exp(-(((Y - y) / h) ** 2)), bas = lisse(0.070 - Y, 0, 0.060) * lisse(Y, -0.075, -0.030);
-    p[0] *= 1 + f * (0.070 * mach * bas + 0.045 * joue * c(0.045, 0.030) * lisse(X, 0.024, 0.046));
+    p[0] *= 1 + f * (0.070 * (mach < 0 ? 0.40 * mach : mach) * bas /* (29/12) une mâchoire resserrée cassait la joue en deux plans : le pli brun du nez à la mâchoire */ + 0.045 * (joue < 0 ? 0.35 * joue : joue) * c(0.045, 0.036) * lisse(X, 0.006, 0.064)); // (29/12, les trois juges : « taches brunes de chaque côté du nez ») la joue creusée faisait un pli près du nez : elle se creuse trois fois moins et sur toute sa largeur
     p[0] += s * Math.min(X, 0.026) * 0.16 * ment * c(-0.012, 0.016) * lisse(Z, 0.030, 0.062);
     p[1] -= (long > 0 ? 0.060 : 0.075) * long * Math.min(0.105, Math.max(0, 0.080 - Y)) * f * lisse(Y, -0.075, -0.030);
     const n = Math.exp(-((X / 0.027) ** 4)) * lisse(Z, 0.074, 0.092); // le nez : large ou fin, long ou court, busqué ou retroussé
@@ -1078,6 +1079,7 @@ function traitsStudio(A, globe = false) {
       const nx = p[0] * 1.1, nz = p[2] - 0.035, ny = (p[1] - 0.020) * 0.9, L = Math.hypot(nx, ny, nz) || 1; p[0] += 0.4 * (t * nx) / L; p[1] += (t * ny) / L; p[2] += (t * nz) / L; }
     mien?.(p);
     { const X = Math.abs(p[0]), k = Math.exp(-((X / 0.047) ** 4) - ((p[1] - 0.0245) / 0.0200) ** 4) * lisse(p[2], 0.040, 0.075); if (k) { const u = Math.min(1.2, X / 0.028); p[0] *= 1 - 0.19 * k; p[1] += k * (0.0016 * u * u * (1 - 0.35 * u) - 0.13 * (p[1] - 0.0245)); p[2] -= 0.0022 * k * u * u; } } // (29/12, les trois juges) la bouche moins large, les lèvres moins épaisses, les coins relevés et rentrés
+    { const X = Math.abs(p[0]), k = Math.exp(-(((X - 0.044) / 0.016) ** 2) - (((p[1] - 0.046) / 0.022) ** 2)) * lisse(p[2], 0.020, 0.050); if (k > 0.01) { p[2] += JOUE_PLEINE * k; p[0] += Math.sign(p[0]) * 0.55 * JOUE_PLEINE * k; } } // (29/12, les trois juges : « des taches brunes de chaque côté du nez ») ce n'était pas de la peinture mais un creux de la joue : il est rempli
     { const k = lisse(0.040 - p[1], 0, 0.055) * lisse(p[1], -0.050, -0.022) * lisse(p[2], -0.020, 0.020); if (k) p[0] *= 1 - MACHOIRE_FINE * k; } // (29/12, le jury : « joues en poire, mâchoire molle ») le bas du visage se resserre vers le menton, comme sur l'image de l'objectif
     { const X = Math.abs(p[0]) - 0.0338, k = Math.exp(-((Math.hypot(X / 0.026, (p[1] - 0.1070) / 0.0085)) ** 2)) * lisse(p[2], 0.050, 0.070); if (!globe) p[1] -= 0.0003 * k; } // la paupière du haut se pose sur l'iris
     { const Y = p[1], X = Math.abs(p[0]), b = lisse(-0.040 - Y, 0, 0.050); if (b) { p[0] *= 1 + 0.08 * b * lisse(X, 0.010, 0.030); } } // au creux du col, les trapèzes le remplissent
