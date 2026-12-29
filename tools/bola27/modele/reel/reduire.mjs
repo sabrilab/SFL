@@ -1,0 +1,6 @@
+// Moins de triangles, sur les points d'origine : node reduire.mjs <points.bin> <triangles.bin> <sortie.bin> <combien de triangles> (positions + normales + importance, Float32 ×7)
+import fs from 'node:fs'; import { createRequire } from 'node:module'; import { pathToFileURL } from 'node:url';
+const [p, t, o, n, ecart = '0.01', racine = process.cwd()] = process.argv.slice(2), { MeshoptSimplifier: S } = await import(pathToFileURL(createRequire(racine + '/package.json').resolve('three/examples/jsm/libs/meshopt_simplifier.module.js')));
+await S.ready; const lire = (f) => { const b = fs.readFileSync(f); return b.buffer.slice(b.byteOffset, b.byteOffset + b.length); }, D = new Float32Array(lire(p)), I = new Uint32Array(lire(t)), N = D.length / 7, P = new Float32Array(N * 3), V = new Float32Array(N * 4);
+for (let i = 0; i < N; i++) { P.set(D.subarray(i * 7, i * 7 + 3), i * 3); V.set(D.subarray(i * 7 + 3, i * 7 + 7), i * 4); }
+const k = 1 / S.getScale(P, 3), [J, e] = S.simplifyWithAttributes(I, P, 3, V, 4, [0.006 * k, 0.006 * k, 0.006 * k, 0.012 * k], null, Number(n) * 3, Number(ecart), ['LockBorder', 'ErrorAbsolute', 'Prune']); fs.writeFileSync(o, new Uint8Array(J.buffer, J.byteOffset, J.byteLength)); console.log('triangles', I.length / 3, '→', J.length / 3, 'écart', e.toFixed(5));

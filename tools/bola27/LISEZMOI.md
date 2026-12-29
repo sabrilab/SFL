@@ -1748,6 +1748,23 @@ geste ne choque de loin, mais de près un corps faisait encore, par instants, ce
   Avant et maintenant, en pourcentage des images : tête à plus de 80° des épaules 1,9 et 0,03 ; tibia dans l'autre de plus de 4 cm 1,9 et 0,8 ; dans la mêlée, poignet cassé 25 et 0,1 ; bras vrillé 2,4 et 0,02.
 - **Reste** : un pas pressé (0,18 s) où le pied avance encore de 47 cm en une image ; sur la première seconde d'une fête, un coude dans le dos d'un copain (moins de 5 % des images).
 
+### Un vrai corps, un vrai pied, un vrai tissu (29/12/2026)
+
+Bola : « travaille aussi sur les chaussures parce qu'elles ont l'air trop plates […] comme un vrai pied », et des corps « beaucoup plus réalistes ». Jusque-là, bras, jambes,
+tenue et crampons étaient modelés à la main puis corrigés par des fonctions. Ils viennent maintenant d'un vrai corps d'homme (Human Base Meshes, Blender Studio, CC0), posé
+sur nos os. Les sources sont dans `tools/bola27/modele/reel/` (Python, numpy, scipy et `bpy==5.2.*`, hors dépôt) ; seul `public/jeu/chars/sculpte/joueur.bin` part dans le jeu.
+
+- **La chaussure** (`forme.py`, `crampon.py`) : comme chez un bottier, une forme tirée du vrai pied, puis la tige dessus. Le cou-de-pied monte jusqu'à la cheville, le talon est plein,
+  la languette, les lacets et les crampons sont en volume. L'ombre de chaque point dit aussi son morceau (0 la tige, 1 la semelle, 2 les lacets, 3 la languette) : ne pas la lisser.
+- **Jambes et chaussettes** (`jambe.py`, `tubes.py`), **bras et mains** (`bras.py`, `bras_joints.py`) : la surface du vrai corps, reposée en anneaux. La peau s'arrête sous le short (y 0,67)
+  et s'affine sous la manche : elle ne traverse pas le tissu, bras levés compris.
+- **Short et maillot** (`short.py`, `maillot.py`, `tissu.py`, `buste.py`) : du tissu tombé sur ce corps dans Blender, bras le long du corps, puis remis bras en croix. Les plis sont dans la
+  forme ; ceux que le nuanceur peignait sont retirés.
+- **La carrure** (`auGabarit`, `personnage-bola.js`) : `galbe` (jambes), `muscle` (bras), `ample` (short), `gabarit` sans `athlete` pour le maillot. Les crampons ne changent pas.
+- **Refaire** : chaque pièce écrit un `.npz`, `assembler.py` les met dans `joueur.bin`. Ensuite, toujours : `essais/chaussure.mjs --ecrire` et `PEAU` (`rendu/pied.js`), `foule/faire.mjs`,
+  et regarder de près avec `essais/gros-plans.mjs` (le même match rejoué par deux versions).
+- **Le prix** : 44 700 triangles par image de match contre 42 400, le même temps de calcul, 71 ko de plus à charger.
+
 ## Le jeu sur les téléphones modestes, et à deux en réseau (25/12/2026)
 
 Bola : « j'ai remarqué les téléphones qui sont pas pro, genre iPhone classique, ils ont du mal à afficher, du coup, il y a du lag. Surtout quand
