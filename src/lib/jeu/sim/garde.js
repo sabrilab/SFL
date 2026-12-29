@@ -25,6 +25,7 @@ export const GARDE = {
   premier: 1.9, main: 1.35,    // pour celui qu'une main dirige : son premier appui, autant de fois plus fort jusqu'à 1,4 m/s ; et son freinage
   leve: 0.66,                  // la phase du pied qui se lève au départ…
   pied: 0.5, lance: 1.2,       // … et celle du pied qui va prendre un freinage de plus de 1,2 m/s
+  presse: 1.2, finit: 10,      // foulées/s : de combien, en plus, sa foulée se presse pour l'y mener ; et comme elle finit de se presser (1/s, sur ce qu'il lui reste)
 };
 
 /**
@@ -48,15 +49,23 @@ function piedVers(j, h) {
 /** Il part vers h, d'un arrêt ou d'un freinage : le pied de ce côté se lève, l'autre pousse. */
 function premierPasGarde(j, h) {
   const pied = piedVers(j, h);
-  j.gLat = sin(h - j.cap); j.gFrein = 0; j.immobile = 0;
+  j.gLat = sin(h - j.cap); j.gFrein = 0; j.immobile = 0; j.gPas = 0;
   j.phase = (GARDE.leve + (pied ? decalageGarde(j.gLat) : 0)) % 2;
 }
-/** Lancé, il s'arrête ou repart ailleurs : le pied du côté où il allait se lève tout de suite, s'il était posé, pour aller prendre le freinage. */
+/**
+ * Lancé, il s'arrête ou repart ailleurs : le pied du côté où il allait se lève tout de suite, s'il était posé, pour aller prendre le freinage.
+ * (29/12) En pressant un peu le pas (presseGarde) : sa foulée sautait d'un coup de presque une demi-foulée, le pied en l'air se retrouvait posé et la jambe claquait.
+ */
 function pasDeFrein(j) {
   const pied = piedVers(j, atan2(j.v.x, j.v.z)), x = phaseDe(j, pied);
-  if (x < GARDE.pied) j.phase = (j.phase + GARDE.pied - x) % 2;
+  j.gPas = x < GARDE.pied ? GARDE.pied - x : 0;
   j.gFrein = 1;
 }
+/**
+ * (29/12) De combien sa foulée se presse pour ce pied-là (foulées/s en plus), dans ce pas de calcul. Un peu, et de moins en moins : à
+ * 3,2 foulées par seconde de plus, la jambe en l'air passait quatre fois plus vite que celle d'un coureur.
+ */
+export function presseGarde(j, dt) { const q = Math.min(GARDE.presse, j.gPas * GARDE.finit); j.gPas = j.gPas - q * dt < 0.004 ? 0 : j.gPas - q * dt; return q; }
 
 /**
  * Un pas de simulation en garde : sa vitesse (j.v) va vers celle qu'il veut (vers hv, à vc m/s ; null : s'arrêter), tout droit.
@@ -80,7 +89,7 @@ export function pasGarde(j, hv, vc, acc, repos, dt) {
   // (il freine plus fort qu'il ne pousse : la part de son élan qui s'oppose à ce qu'il veut)
   const contre = s0 > 0.05 ? clamp(-(dx * j.v.x + dz * j.v.z) / (d * s0), 0, 1) : 0;
   const main = (j.int?.stickHumain ?? 0) > 0.5;
-  const a = j.gA = (GARDE.pousse * j.k.vif * (j.heurt > 0 ? C.heurt.a : main && s0 < 1.4 ? GARDE.premier : 1) * (1 - contre) + GARDE.frein * (main ? GARDE.main : 1) * contre) * acc, k = Math.min(1, (a * dt) / d);
+  const a = j.gA = (GARDE.pousse * j.k.vif * (j.heurt > 0 ? C.heurt.a : main && s0 < 1.4 ? GARDE.premier : 1) * (1 - contre) + GARDE.frein * (main ? GARDE.main : 1) * contre) * acc, k = Math.min(1, (Math.min(a, j.int?.souple ? 7 * d + 1 : 99) * dt) / d);
   j.v.x += dx * k; j.v.z += dz * k;
   return hypot(j.v.x, j.v.z);
 }

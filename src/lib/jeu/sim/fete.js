@@ -48,6 +48,7 @@ export const FETE = {
   attend: 3.4,
   serre: 0.215,      // le rayon de son corps contre un partenaire qui le prend dans ses bras (contacts.js, demeler)
   arrive: 0.27,      // … et tant que celui-là marche encore vers sa place : il ne passe pas entre les jambes d'un autre
+  rab: [1.3, 0.9],   // (29/12) un partenaire est encore en route, tout près : la fête garde ce temps-là devant elle, et l'attend tant de secondes au plus
 };
 
 /**
@@ -300,7 +301,7 @@ export function ouvrirFete(m, j, finale = false) {
   der[j.e] = [nom, ...(der[j.e] ?? [])].slice(0, 9);
   return (m.fete = {
     j: j.i, e: j.e, nom, etape: 0, t: 0, tE: 0, attend: 0, passe: false,
-    fx: j.p.x, fz: j.p.z, cx: 0, cz: 0, cam: 0, h: j.cap, long: 0, ux: 0, uz: 0, ph: [0, 0], tFin: 9, copains: null, saute: null, duo: null, milieu: null, arrete: false, u: R.u(), v: R.u(), finale,
+    fx: j.p.x, fz: j.p.z, cx: 0, cz: 0, cam: 0, h: j.cap, long: 0, ux: 0, uz: 0, ph: [0, 0], tFin: 9, copains: null, saute: null, duo: null, milieu: null, arrete: false, plante: false, u: R.u(), v: R.u(), finale,
   });
 }
 
@@ -336,6 +337,11 @@ function partir(m, F, j) {
 
 /** De combien tourner autour de lui pour aller de l'angle a à l'angle b (comptés de la caméra), sans passer entre elle et lui. */
 const tourner = (a, b) => (a * b >= 0 ? b - a : (a >= 0 ? 1 : -1) * (2 * Math.PI - Math.abs(a) - Math.abs(b)));
+/** (29/12) La longueur (m) du chemin de (x, z) à la place (px, pz), en faisant le tour du groupe par derrière (RANG, seRanger). */
+function autourDeLui(F, x, z, px, pz) {
+  const K = RANG, gx = F.fx - sin(F.hf) * K.recul, gz = F.fz - cos(F.hf) * K.recul, ang = (u, v) => enrouler(atan2(u - gx, v - gz) - F.hf);
+  return Math.abs(hypot(x - gx, z - gz) - K.r) + K.r * Math.abs(tourner(ang(x, z), ang(px, pz)));
+}
 /**
  * Ceux qui finissent comme lui (24/12) : du plus près au plus loin, chacun prend la place vers laquelle il court déjà, s'il en est assez loin pour
  * s'élancer et que sa course n'est pas trop de travers. Les autres : à la barque, la place suivante, à pied ; sinon, ils viennent à lui
@@ -354,9 +360,14 @@ function suivre(m, F, A, file) {
   }
   if (A.gestes) {
     // (25/12, la photo) de sa gauche à sa droite, dans l'ordre où ils sont déjà : personne ne croise personne
-    const lat = (C) => (m.joueurs[C.i].p.x - F.fx) * cs - (m.joueurs[C.i].p.z - F.fz) * sn, L = [...file].sort((a, b) => lat(b) - lat(a) || a.i - b.i);
-    P.sort((a, b) => b.cote * Math.abs(A.places[b.q][0]) - a.cote * Math.abs(A.places[a.q][0]));
-    for (const C of L) { C.suit = P.shift() ?? null; if (!C.suit) reste.push(C); }
+    // (29/12 : chacun fait le tour par derrière (seRanger), personne ne passe entre la caméra et lui. Rangés d'après leur seul côté, trois copains
+    // venus du même côté se croisaient : celui de devant devait faire le tour des deux autres, et n'arrivait jamais. La place du milieu, celle qui
+    // lance la pose, est à celui qui peut y être le premier ; les côtés, à qui fait le moins long tour)
+    const long = (C, S) => { const o = m.joueurs[C.i]; return autourDeLui(F, o.p.x, o.p.z, S.x, S.z); }, L = [...file], Pm = P.find((S) => !S.q), Pc = P.filter((S) => S.q);
+    if (L.length > 1) { let q = 0; for (let i = 1; i < L.length; i++) if (long(L[i], Pm) < long(L[q], Pm) - 1e-6) q = i; L.splice(q, 1)[0].suit = Pm; }
+    if (L.length > 1 && Math.max(long(L[0], Pc[1]), long(L[1], Pc[0])) < Math.max(long(L[0], Pc[0]), long(L[1], Pc[1])) - 1e-6) Pc.reverse();
+    else if (L.length === 1 && long(L[0], Pc[1]) < long(L[0], Pc[0]) - 1e-6) Pc.reverse();
+    for (const C of L) { C.suit = Pc.shift() ?? null; if (!C.suit) reste.push(C); }
     return reste;
   }
   for (const C of file) {
@@ -382,11 +393,21 @@ function attendre(m, F) {
   const file = [...L].sort((A, B) => A.d - B.d || A.i - B.i), avec = FINS[F.nom].avec, viennent = avec ? suivre(m, F, avec, file) : file;
   // (à côté de lui, un autre a plongé : les places qui restent sont derrière lui, ou de l'autre côté)
   const pris = file.filter((C) => C.suit).map((C) => Math.sign(sin(F.hf - F.face)) * C.suit.cote || 0), libres = (viennent.length < file.length ? PLACES[3].filter(([a]) => !pris.includes(Math.abs(a) > 2.4 ? 0 : Math.sign(a))) : PL ? PL.slice(0, L.length) : PLACES[L.length]).map((q) => q.slice());
-  viennent.slice(0, libres.length).forEach((C, k) => {
-    // (derrière lui, à gauche ou à droite : le même endroit)
-    const cout = ([a]) => Math.abs(tourner(C.ou, Math.abs(a) > 2.4 && C.ou < 0 ? -Math.abs(a) : a)); let q = 0;
-    for (let i = 1; i < libres.length; i++) if (cout(libres[i]) < cout(libres[q]) - 1e-6) q = i;
-    const [a, r] = libres.splice(q, 1)[0]; C.a = Math.abs(a) > 2.4 && C.ou < 0 ? -Math.abs(a) : a; C.r = r + (FINS[F.nom].aGenoux ? (Math.abs(a) > 2.4 ? A_GENOUX.dos : A_GENOUX.cote) : 0); C.rang = k; C.arrive = F.tFin + 0.1 + 0.28 * k + (FINS[F.nom].seul ?? 0) + (surSonDos(F) ? 1.3 : 0);
+  // (29/12) À qui quelle place : le partage qui fait arriver le dernier le plus tôt, toutes les façons essayées (six au plus). Avant, le plus
+  // près se servait d'abord, puis le suivant : quand les trois venaient du même côté, le dernier héritait de la place d'en face, et il lui
+  // fallait les deux tiers du tour du groupe pour y aller (il n'y arrivait pas avant la fin). On compte sa course, puis son tour par derrière.
+  const qui = viennent.slice(0, libres.length), place = (C, [a]) => (Math.abs(a) > 2.4 && C.ou < 0 ? -Math.abs(a) : a);
+  const temps = (C, q) => Math.max(0, C.d - 1.6) / VENIR.va[0] + (1.3 * Math.abs(tourner(C.ou, place(C, q)))) / VENIR.va[1];
+  let mieux = null, pire = 1e9, somme = 1e9; const essai = [], prises = libres.map(() => false);
+  const essayer = (k, p, t) => {
+    if (k === qui.length) { if (p < pire - 1e-6 || (p < pire + 1e-6 && t < somme - 1e-6)) { pire = p; somme = t; mieux = essai.slice(); } return; }
+    for (let i = 0; i < libres.length; i++) if (!prises[i]) { const e = temps(qui[k], libres[i]); prises[i] = true; essai[k] = i; essayer(k + 1, Math.max(p, e), t + e); prises[i] = false; }
+  };
+  essayer(0, 0, 0);
+  // (son rang : l'ordre dans lequel ils seront là, le premier entre le premier)
+  const ordre = qui.map((C, k) => ({ C, q: libres[mieux[k]], e: temps(C, libres[mieux[k]]) })).sort((A, B) => A.e - B.e || A.C.i - B.C.i);
+  ordre.forEach(({ C, q }, k) => {
+    const [a, r] = q; C.a = place(C, q); C.r = r + (FINS[F.nom].aGenoux ? (Math.abs(a) > 2.4 ? A_GENOUX.dos : A_GENOUX.cote) : 0); C.rang = k; C.arrive = F.tFin + 0.1 + 0.28 * k + (FINS[F.nom].seul ?? 0) + (surSonDos(F) ? 1.3 : 0);
   });
 }
 /** (25/12) À deux, c'est l'autre qui saute sur le dos du buteur (fete-duo.js, dos). */
@@ -480,7 +501,13 @@ function pasButeur(m, F, j) {
         else if (F.tE > N.attend) { F.nom = 'ouverts'; F.face = F.hf = F.cam; F.tE = 0.6; F.tFin = F.t; for (const C of F.copains ?? []) C.suit = null; j.humeur = null; attendre(m, F); }
         return;
       }
-      if ((F.tE > N.apres && s < 0.35 && Math.abs(a) < 0.3 && j.mode === 'loco') || F.tE > 1.8) { F.fx = j.p.x; F.fz = j.p.z; surPlace(j, F, F.nom, N, a, F.cote, F.v); }
+      if ((F.tE > N.apres && s < 0.35 && Math.abs(a) < 0.3 && j.mode === 'loco') || F.tE > 1.8) {
+        // (29/12) arrêté vingt centimètres avant l'endroit prévu, c'est là qu'il met son genou à terre : les places des siens le suivent. Avant,
+        // elles restaient où elles étaient : celui du milieu n'avait plus la sienne, et poussait devant lui le buteur à genoux, qui glissait
+        const ex = j.p.x - F.fx, ez = j.p.z - F.fz; F.fx = j.p.x; F.fz = j.p.z;
+        for (const C of F.copains ?? []) if (C.suit) { C.suit.x += ex; C.suit.z += ez; }
+        surPlace(j, F, F.nom, N, a, F.cote, F.v); F.plante = !!N.avec?.debout; // (plante : les siens ne le poussent plus, sim/contacts.js)
+      }
       return;
     }
     if (N.dessin && !(N.duo && j.g?.type !== 'fete')) { if (j.g && j.g.t >= N.dessin.fini) tenir(m, F); return; }
@@ -493,6 +520,72 @@ function pasButeur(m, F, j) {
   if (F.saute == null && !N.aGenoux && !N.avec && !F.duo && F.tE > (N.saute ?? 0.35)) { let n = 0; for (const C of F.copains ?? []) if (C.la) n++; if (n > 1 || (n && F.tE > 1.1)) F.saute = F.t + 0.1; }
 }
 
+/**
+ * (29/12, « refais une passe sur les animations globales. Pour qu'elles soient beaucoup plus humaines ») Venir jusqu'à quelqu'un. `aller`
+ * freine à 5 m/s² jusqu'au dernier centimètre : le copain arrivait contre le buteur en plein freinage, le bassin bas, les pieds loin devant
+ * lui, et ses jambes passaient dans les siennes. Un homme qui vient en prendre un autre dans ses bras ralentit de loin (loin, m/s²), finit au
+ * pas (pas, m/s), pose ses deux ou trois derniers pas tout doucement (pres, m/s²) et arrive contre lui presque arrêté (entre, m/s, à `avant`
+ * mètres du point visé). S'il doit en faire le tour, il ne court pas plus vite que ce que son virage lui permet (tour, m/s² de côté).
+ *   marge (s) : il vise d'arriver ce temps-là avant l'instant prévu ; hate : la part de sa force qu'il y met (corps.js, it.hate) ;
+ *   face (m, rad) : à cette distance du buteur il se tourne vers lui, à cet angle près ; vire (m/s, m/s) : en dessous de la première vitesse
+ *   il tourne comme il veut, et son virage ne le ralentit jamais sous la seconde.
+ *   (29/12, le soir) court (m) : plus loin que cela du buteur, il court de toute sa force d'homme, sans rien de calme : à la force de celui que
+ *   rien ne presse, les trois arrivaient 0,4 s plus tard qu'avant et un sur sept n'arrivait pas avant la fin (12 buts posés à la main, les
+ *   mêmes dans les deux versions) ; rond (rad, m/s²) : tant qu'il lui reste plus que cet angle à tourner autour du groupe, il en fait le tour
+ *   en courant, de face, à tant de m/s² de côté (il le faisait en pas chassés, tourné vers le buteur, à 1,6 m/s) ; va (m/s, m/s) : ce qu'on
+ *   compte pour sa course et pour son tour quand on partage les places (attendre).
+ */
+const VENIR = { entre: 0.5, pas: 1.6, pres: 1.6, loin: 3.2, tour: 2.6, marge: 0.45, hate: 0.75, face: [1.3, 0.12], vire: [0.8, 0.9], court: 2.6, rond: [0.9, 3.8], va: [4.6, 1.9] };
+/**
+ * (29/12) L'allure (m/s) à laquelle il peut encore tourner jusqu'à (cx, cz) : celle du cercle qui part de sa course et passe par ce point,
+ * pris à VENIR.tour m/s² de côté. Lancé à 3 m/s à côté du buteur, il visait sa place d'un coup, à un mètre de lui : il la dépassait, faisait
+ * le tour par derrière à 4,4 m/s² et revenait en crabe. (vire : en dessous de cette vitesse il tourne comme il veut ; jamais moins que cela.)
+ */
+function virer(j, cx, cz) {
+  const V = VENIR, s = hypot(j.v.x, j.v.z), dx = cx - j.p.x, dz = cz - j.p.z, d = hypot(dx, dz); if (s < V.vire[0] || d < 0.05) return 99;
+  const c = (j.v.x * dx + j.v.z * dz) / (s * d), sn = c <= 0 ? 1 : Math.abs(j.v.x * dz - j.v.z * dx) / (s * d);
+  return sn < 0.05 ? 99 : Math.max(V.vire[1], Math.sqrt((V.tour * d) / (2 * sn)));
+}
+function venir(j, it, cx, cz, vmax, avant = 0.2, arret = 0.25) {
+  const V = VENIR, dx = cx - j.p.x, dz = cz - j.p.z, d = hypot(dx, dz), r = Math.max(0, d - avant), D = (V.pas * V.pas - V.entre * V.entre) / (2 * V.pres);
+  if (d < arret) { it.dx = 0; it.dz = 0; it.allure = 0; it.sprint = 0; return; }
+  const v = Math.min(vmax, r < D ? Math.sqrt(V.entre * V.entre + 2 * V.pres * r) : Math.sqrt(V.pas * V.pas + 2 * V.loin * (r - D)), virer(j, cx, cz));
+  it.dx = dx / d; it.dz = dz / d;
+  if (v <= CORPS.vTrot) { it.allure = v / CORPS.vTrot; it.sprint = 0; } else { it.allure = 1; it.sprint = clamp((v - CORPS.vTrot) / (CORPS.vSprint - CORPS.vTrot), 0, 1); }
+}
+
+/**
+ * (29/12) Se ranger derrière lui pour la photo. S'il peut aller tout droit à sa place sans frôler personne (large, m : ni le buteur, ni la
+ * place d'un autre ; devant : ni passer entre la caméra et lui), il y va (venir). Sinon il fait d'abord le tour du groupe, par derrière, à
+ * r mètres de son milieu (recul m derrière le buteur), à l'allure que ce virage permet (cote, m/s² ; il ralentit avant d'y être), jusqu'à
+ * voir sa place libre devant lui. Avant, il allait droit dessus et contournait un par un ceux qu'il trouvait sur son chemin : venu du mauvais
+ * côté, il tournait sur lui-même deux secondes, ou n'arrivait jamais.
+ */
+const RANG = { r: 1.5, recul: 0.3, pas: 0.55, cote: 3.6, large: 0.58, tient: 0.46, fin: 0.5, devant: [0.9, 1] };
+/** La distance (m) du point (qx, qz) au segment qui va de (ax, az) à (bx, bz). */
+function auSegment(qx, qz, ax, az, bx, bz) {
+  const ux = bx - ax, uz = bz - az, L = ux * ux + uz * uz, t = L > 1e-9 ? clamp(((qx - ax) * ux + (qz - az) * uz) / L, 0, 1) : 0;
+  return hypot(ax + ux * t - qx, az + uz * t - qz);
+}
+/** Sa place S est-elle libre devant lui ? (Le dernier demi-mètre ne compte pas : là, il est dans le rang, au coude à coude.) */
+function voitSaPlace(F, o, S) {
+  const K = RANG, dx = S.x - o.p.x, dz = S.z - o.p.z, d = hypot(dx, dz); if (d < K.fin + 0.1) return true;
+  const bx = S.x - (dx / d) * K.fin, bz = S.z - (dz / d) * K.fin, e = S.droit ? K.large - K.tient : 0; // (parti, il ne change pas d'avis pour dix centimètres)
+  if (auSegment(F.fx + sin(F.hf) * K.devant[0], F.fz + cos(F.hf) * K.devant[0], o.p.x, o.p.z, bx, bz) < K.devant[1] - e) return false;
+  if (auSegment(F.fx, F.fz, o.p.x, o.p.z, bx, bz) < K.large - e) return false;
+  for (const C of F.copains) if (C.suit && C.suit !== S && auSegment(C.suit.x, C.suit.z, o.p.x, o.p.z, bx, bz) < K.large - e) return false;
+  return true;
+}
+function seRanger(F, o, it, S, vite) {
+  if ((S.droit = voitSaPlace(F, o, S))) { venir(o, it, S.x, S.z, vite, 0.3, 0.03); return; }
+  const K = RANG, gx = F.fx - sin(F.hf) * K.recul, gz = F.fz - cos(F.hf) * K.recul, ang = (x, z) => enrouler(atan2(x - gx, z - gz) - F.hf);
+  const a = ang(o.p.x, o.p.z), tour = tourner(a, ang(S.x, S.z)), rho = hypot(o.p.x - gx, o.p.z - gz);
+  // (de loin, il vise le point où sa course touche le cercle ; dessus, un peu plus loin sur le cercle)
+  const g = Math.sign(tour) || 1, va = Math.min(Math.abs(tour), Math.max(K.pas, rho > K.r ? acos(K.r / rho) : 0)), q = F.hf + a + g * va;
+  const x = clamp(gx + K.r * sin(q), -BX + 0.45, BX - 0.45), z = clamp(gz + K.r * cos(q), -BZ + 0.45, BZ - 0.45);
+  venir(o, it, x, z, Math.min(vite, Math.sqrt(K.cote * K.r + 2 * VENIR.loin * Math.max(0, rho - K.r - 0.3))), -(K.r * (Math.abs(tour) - va) + K.r - hypot(S.x - gx, S.z - gz)), 0);
+}
+
 /** Un partenaire qui finit comme lui, à sa place S (24/12) : il court vers elle et s'élance quand sa fin de course l'y amène ; ou il y vient à pied. */
 function pasSuivre(m, F, o, C) {
   const it = o.int, S = C.suit, A = FINS[F.nom].avec, B = m.joueurs[F.j];
@@ -503,15 +596,26 @@ function pasSuivre(m, F, o, C) {
     // (il vient à pied, se tourne comme lui et fait le même geste, au même instant : son humeur a commencé quand la sienne a commencé)
     const vite = clamp(d / Math.max(0.3, F.tFin + 0.25 - F.t), 2.4, 6.6);
     if (A.caps) parDerriere(F.fx, F.fz, F.cam, o.p.x, o.p.z, S.x, S.z); // (le cireur : il fait le tour par derrière)
-    if (A.caps && !PAR.tout) aller(o, it, PAR.x, PAR.z, vite, 30); else aller(o, it, S.x, S.z, vite);
-    if (d > 1.6) contourner(m, o, it);
+    // (29/12) pour la photo et le berceau, il vient se ranger au pas d'un homme (venir), et fait le tour de ceux qui y sont déjà : lancé à
+    // 3 m/s, il entrait dans le buteur à genoux et le poussait de quinze centimètres. Le cireur, lui, a son genou à poser au centimètre
+    if (A.caps) { if (!PAR.tout) aller(o, it, PAR.x, PAR.z, vite, 30); else aller(o, it, S.x, S.z, vite); }
+    else {
+      it.souple = it.calme = true; it.hate = VENIR.hate;
+      if (A.gestes) seRanger(F, o, it, S, vite); else venir(o, it, S.x, S.z, vite, 0.2, 0.25);
+      if (d < 0.9) it.tourne = S.h; // (ses derniers pas le rangent : il se tourne déjà comme les autres, il n'attend pas d'être arrivé)
+    }
+    if (d > 1.6 && !A.gestes) contourner(m, o, it);
     const vu = d < 1.6; it.regard = vu ? { x: S.x + sin(S.h) * 5, z: S.z + cos(S.h) * 5 } : B.p;
     if (!C.la && d < 0.42 && s < 0.9 && Math.abs(enrouler(o.cap - S.h)) < 0.5) C.la = true;
     if (A.gestes) {
       // (25/12, la photo) chacun à sa place, au coude à coude : celui du milieu prend les deux autres par le cou, eux lui passent un bras dans le dos
       o.serre = d < 1.2 ? FETE.serre : null;
       // (aller s'arrête à vingt centimètres : les derniers pas, tout petits, le mènent pile à sa place ; un pas de plus, et ils se touchent)
-      if (d < 0.8) { const v = d > 0.04 ? clamp((A.caps ? 3.6 : 2.8) * d, 0.22, 1.7) : 0; it.dx = v ? dx / d : 0; it.dz = v ? dz / d : 0; it.allure = v / CORPS.vTrot; it.sprint = 0; it.v = v; }
+      // (29/12 : un autre l'en empêche ; au bout d'une seconde sans gagner un centimètre, il reste où il est, il ne piétine pas contre lui)
+      if (d < 0.8) {
+        if (C.pres == null || d < C.pres - 0.01) { C.pres = d; C.gagne = F.t; }
+        const v = d > 0.04 && F.t - C.gagne < 1 ? clamp((A.caps ? 3.6 : 2.2) * d, 0.22, A.caps ? 1.7 : 1.1) : 0; it.dx = v ? dx / d : 0; it.dz = v ? dz / d : 0; it.allure = v / CORPS.vTrot; it.sprint = 0; it.v = v;
+      }
       if (A.caps) {
         // (25/12, le cireur) le premier met son genou à terre dès que l'autre est arrêté, tourné vers lui ; les deux autres sont pour lui
         if (S.q) humeur(m, o, C.la ? A.gestes[S.q] : d < 0.9 ? 'acclame' : 'cJoie', S.cote || 1, C.la ? F.j : null);
@@ -566,6 +670,13 @@ function pasCopain(m, F, o, C) {
   if (C.duo) { pasAttend(m, F, o, C, humeur); return; }
   const it = o.int, B = m.joueurs[F.j], g = C.a >= 0 ? 1 : -1;
   it.regard = B.p;
+  // (29/12) mené par l'ordinateur comme en match : il se lance, il tourne et il freine à la force d'un homme qui court fêter un but, pas d'un
+  // défenseur qui presse (corps.js, APPUI.calme ; avant, trois fois plus fort). Ceux qui finissent comme lui (à genoux, la barque, la photo)
+  // règlent leurs pas sur les siens : eux restent au centimètre
+  // (29/12, le soir : calme de près seulement, VENIR.court ; de loin il court vers lui de toute sa force d'homme, corps.js, APPUI.seul)
+  it.souple = !(FINS[F.nom].avec && (C.suit || F.etape < 2)); it.hate = VENIR.hate;
+  // (celui qui a sa place dans le rang de la photo reste calme : il se range au pas, seRanger)
+  it.calme = it.souple && (!!C.suit || hypot(o.p.x - (F.etape <= 2 ? F.fx : B.p.x), o.p.z - (F.etape <= 2 ? F.fz : B.p.z)) < VENIR.court);
   // (24/12) il s'est élancé, il glisse ou fait la roue : personne n'entre sur sa route avant qu'il ait fini (un partenaire pressé le poussait de
   // côté, et le serrait dans ses bras la tête en bas). Ceux qui plongent avec lui ont chacun leur couloir
   const lance = F.etape === 2 && FINS[F.nom].dessin && B.g?.type === 'fete' && B.g.t < FINS[F.nom].dessin.fini - 0.22 && !(C.suit && !C.suit.assis);
@@ -604,7 +715,7 @@ function pasCopain(m, F, o, C) {
   }
   // sa place, comptée de là où il finit ; s'il arrive de devant, il en fait le tour
   const ex = F.etape <= 2 ? F.fx : B.p.x, ez = F.etape <= 2 ? F.fz : B.p.z, vx = o.p.x - ex, vz = o.p.z - ez, dE = hypot(vx, vz), a = enrouler(atan2(vx, vz) - F.face), tot = !avant && F.t < C.arrive - 0.55 && !C.la;
-  let q = F.face + C.a, r = avant ? 1.9 : tot ? 1.35 : C.r - 0.3; // (aller s'arrête 25 cm avant : il finit contre lui ; tant que l'autre court, ou nous montre quelque chose, il lui laisse la place)
+  let q = F.face + C.a, r = avant ? 1.9 : tot ? 1.35 : C.r; // (tant que l'autre court, ou nous montre quelque chose, il lui laisse la place ; 29/12 : puis il vise sa place même, et non plus un point dans le buteur : il n'arrive plus en le bousculant)
   const manque = tourner(a, C.a);
   if (dE > 0.5 && Math.abs(manque) > 0.7) { q = F.face + a + clamp(manque, -0.75, 0.75); r = clamp(dE, 1.05, 1.6); }
   let x = ex + sin(q) * r, z = ez + cos(q) * r;
@@ -625,7 +736,21 @@ function pasCopain(m, F, o, C) {
   const fait = dessus !== F.j ? (C.rang % 2 ? 'accolade' : 'applaudit') : Math.abs(C.a) > 2.4 ? 'accoladeDos' : F.duo ? 'tape' : C.geste < 0.5 ? 'embrasse' : C.geste < 0.78 ? 'accolade' : 'tape', vers = fait === 'embrasse' ? 0.16 : 0.35;
   const reg = { x: B.p.x + sin(F.face) * vers, z: B.p.z + cos(F.face) * vers };
   if (!C.la) {
-    aller(o, it, x, z, clamp(d / Math.max(0.28, (avant ? F.tFin - 0.25 : C.arrive) - F.t), 2.4, 7)); if (dE > 2.4) contourner(m, o, it);
+    // (29/12) il vient comme un homme (venir) : parti un peu plus vite, puisqu'il finit au pas ; et s'il doit tourner autour de lui, à l'allure
+    // de son virage, qu'il prend d'avance
+    // (le soir : un long tour à faire, VENIR.rond : il le court de face, plus vite, et ne redevient calme que pour ses derniers pas)
+    // (pas ceux qui vont se ranger pour la photo, tant qu'il court encore : leur place d'alors n'est pas la bonne, et lancés ils devaient piler)
+    const rond = Math.abs(manque) > VENIR.rond[0] && !(avant && N.avec); if (rond) it.calme = false;
+    const tour = Math.abs(manque) > 0.4 || (!N.dos && long > 0.7 && Math.abs(lat) < 1.8) ? Math.sqrt((rond ? VENIR.rond[1] : VENIR.tour) * Math.max(1.05, Math.min(dE, 1.6)) + 2 * VENIR.loin * Math.max(0, dE - 1.6)) : 99;
+    // (et celle du virage qui l'attend après son détour : sa place, à côté du buteur)
+    const apres = avant || rond ? 99 : virer(o, ex + sin(F.face + C.a) * C.r, ez + cos(F.face + C.a) * C.r);
+    // (son tour : le point visé n'est qu'un passage, un quart de tour devant lui ; il n'y freine pas)
+    if (rond && d > 0.3) { const v = Math.min(tour, CORPS.vTrot); it.dx = (x - o.p.x) / d; it.dz = (z - o.p.z) / d; it.allure = v / CORPS.vTrot; it.sprint = 0; }
+    else venir(o, it, x, z, Math.min(tour, apres, clamp(d / Math.max(0.28, (avant ? F.tFin - 0.25 : C.arrive) - VENIR.marge - F.t), 2.4, 7)), avant || tot ? 0.2 : 0.16, avant || tot ? 0.25 : 0.03);
+    if (dE > 2.4) contourner(m, o, it);
+    // (29/12) ses derniers pas : il se tourne vers lui (corps.js, tourAuJeu). Venu de biais, il freinait de côté, et son pied d'appui se plantait
+    // à quarante centimètres de lui, sur le pied du buteur : une jambe en travers de la sienne jusqu'au deuxième saut
+    if (!avant && !tot && dE < VENIR.face[0] && Math.abs(manque) <= 0.7) it.enFace = VENIR.face[1];
     it.regard = reg; humeur(m, o, (avant || tot) && d < 0.7 ? 'acclame' : dE > 2 || avant || tot ? 'cJoie' : 'approche', g);
     return;
   }
@@ -635,7 +760,7 @@ function pasCopain(m, F, o, C) {
   const sx = ex + sin(F.face + C.a) * C.r - o.p.x, sz = ez + cos(F.face + C.a) * C.r - o.p.z, ds = hypot(sx, sz);
   if (C.pres == null || ds < C.pres - 0.01) { C.pres = ds; C.gagne = F.t; }
   if (ds > 0.04 && F.t - C.gagne < 1) { it.dx = sx / ds; it.dz = sz / ds; it.allure = 0.2; it.v = clamp(2.6 * ds, 0.14, 0.8); }
-  it.regard = reg;
+  it.regard = reg; it.enFace = VENIR.face[1];
   humeur(m, o, fait, g, dessus);
 }
 
@@ -648,6 +773,7 @@ function pasCompris(m, F, o) {
   it.regard = B;
   if (o.mode !== 'loco' && o.mode !== 'frein') return;
   if (F.t > 0.04 + 0.045 * (o.i % 4)) humeur(m, o, 'acclame', o.i % 2 ? 1 : -1);
+  it.souple = it.calme = true; it.hate = VENIR.hate; // (29/12)
   if (F.t > 0.5 && d > 2.7) { aller(o, it, B.x + (dx / d) * 2.4, B.z + (dz / d) * 2.4, 4.6); contourner(m, o, it); }
 }
 
@@ -740,6 +866,9 @@ export function pasFete(m) {
     const C = F.copains?.find((q) => q.i === o.i);
     if (C) { pasCopain(m, F, o, C); if (F.etape && !o.g && !C.la && !C.duo && (F.etape < 3 || hypot(o.p.x - j.p.x, o.p.z - j.p.z) > 1.3) && !(FINS[F.nom].dos && F.t > C.arrive - 0.55)) horsChamp(F, j, o, o.int); } else if (F.etape) pasLoin(m, F, o); else pasCompris(m, F, o);
   }
+  // (29/12) un partenaire est encore en route, à quelques pas : la fête l'attend (FETE.rab), qu'il ait son moment dans l'accolade. À la force
+  // d'un homme, le dernier arrive une demi-seconde plus tard qu'avant : sans cela il arrivait pour le volet
+  if (F.etape === 3 && !F.passe && m.phaseT < FETE.rab[0] && (F.rab ?? 0) < FETE.rab[1] && F.copains?.some((C) => !C.la && !C.duo && !C.suit && hypot(m.joueurs[C.i].p.x - j.p.x, m.joueurs[C.i].p.z - j.p.z) < 3.5)) { m.phaseT += PAS; F.rab = (F.rab ?? 0) + PAS; }
   if (F.passe || F.t > FETE.max - FETE.sort) m.phaseT = Math.min(m.phaseT, FETE.sort);
 }
 

@@ -146,7 +146,11 @@ export function demeler(m) {
     // (lot 2 : un relevé emmêlé se démêle doucement, 2 cm par passe : il ne chasse pas l'autre dans un troisième)
     const ia = 1 / A.m, ib = 1 / B.m, corr = Math.min((A.leve ?? 0) > 0 || (B.leve ?? 0) > 0 ? 0.02 : 0.04, 0.95 * (rr - d));
     const murA = contreMur(A, -nx, -nz), murB = contreMur(B, nx, nz);
-    const [pa, pb] = ca ? [1, 0] : cb ? [0, 1] : parts(A, B, murA, murB, ia, ib);
+    // (29/12) le buteur qui pose pour les siens, un genou à terre (m.fete.plante, sim/fete.js), ne se pousse pas : le copain qui arrive
+    // s'arrête contre lui. Avant, chacun faisait la moitié du chemin, et le buteur à genoux glissait de quinze centimètres sur l'herbe. (Dans
+    // une accolade, il cède comme avant : planté comme un poteau, les genoux des siens passaient trois fois plus souvent dans ses jambes)
+    const F = m.fete, pose = F?.plante && amis ? (F.j === A.i ? 1 : F.j === B.i ? 2 : 0) : 0;
+    const [pa, pb] = ca ? [1, 0] : cb ? [0, 1] : pose === 1 && !murB ? [0, 1] : pose === 2 && !murA ? [1, 0] : parts(A, B, murA, murB, ia, ib);
     ecarter(A, B, nx, nz, corr, pa, pb);
   }
 }
@@ -604,7 +608,14 @@ export function balleCorps(m) {
     if (!tenue && j.mode !== 'sol' && j.mode !== 'releve' && j.g?.type !== 'contre' && !m.mur?.places[j.i] && b.p.y < 1.45 && pasControle(m, j, true)) return j.i;
     nx /= d; ny /= d; nz /= d;
     // hors de la capsule
-    sortirBalle(b, pc.x, pc.y, pc.z, nx, ny, nz, r + R);
+    // (29/12, Sabri : « pas d'angle mort où on a l'impression d'avoir un bug de physique bizarre ») il trébuche et tombe à côté d'une balle arrêtée : son
+    // corps couché la recouvre d'un coup, et elle sautait de quinze centimètres en une image. Il la chasse devant lui, de BC.tombe[0] m par pas au plus,
+    // et elle roule. (Une balle qui lui arrive dessus est entrée par sa propre course, de deux pas au plus : elle sort d'un coup, comme avant.)
+    // (Seulement une balle arrêtée ou lente, BC.tombe[2] : chassée aussi en pleine course, la balle d'un tacle filait de côté sous le corps du joueur
+    // fauché, et le tacleur qui se relevait ne la retrouvait plus : la faute n'était plus sifflée, tools/jeu-banc.ts, les huit fautes provoquées.)
+    const vr = -((b.v.x - j.v.x) * nx + b.v.y * ny + (b.v.z - j.v.z) * nz), doux = j.mode === 'sol' && !glisse && r + R - d > Math.max(BC.tombe[0], 2 * vr * PAS) && hypot(b.v.x, b.v.z) < BC.tombe[2];
+    sortirBalle(b, pc.x, pc.y, pc.z, nx, ny, nz, doux ? d + BC.tombe[0] : r + R);
+    if (doux && vr > -BC.tombe[1]) { const dv = BC.tombe[1] + vr, h = hypot(nx, nz) || 1; b.v.x += (dv * nx) / h; b.v.z += (dv * nz) / h; }
     // la vitesse relative au corps, réfléchie et freinée de côté
     const rx = b.v.x - j.v.x, ry = b.v.y, rz = b.v.z - j.v.z;
     const vn = rx * nx + ry * ny + rz * nz;

@@ -109,7 +109,8 @@ function auPouce(graines: number) {
         if (Q && !Q.part) { if (m.evts.some((v: Any) => v.type === 'passe' && v.j === Q.j)) { Q.part = m.t; Q.a = b.recepteur; } else if (t - Q.t0 > 2.2) finir('jamais'); }
         else if (Q && (b.dernier !== Q.j || m.phase !== 'jeu' || m.arret || m.hors || b.garde != null)) {
           const o = b.garde != null ? m.joueurs[b.garde] : m.joueurs[b.dernier];
-          finir(b.garde == null && b.dernier === Q.j ? 'dehors' : o.e === 1 ? 'prise' : o.i === Q.veut ? 'voulu' : 'autre');
+          // (29/12 : après un but, la balle remise au centre n'a plus de dernier joueur : le banc s'arrêtait là)
+          finir(b.garde == null && b.dernier === Q.j ? 'dehors' : !o ? 'autre' : o.e === 1 ? 'prise' : o.i === Q.veut ? 'voulu' : 'autre');
         }
         m.evts.length = 0;
       }

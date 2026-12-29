@@ -38,6 +38,7 @@ export const TENIR = {
   dos: 0.64,                                     // contre un porteur qui lui tourne le dos : d'un corps à l'autre
   echappe: 0.72,                                 // la balle à plus de tant du porteur (et 6 cm par m/s) lui échappe
   epaule: { v: 3.2, cote: 1.5, derriere: 1.5, devant: 0.6, prend: 0.75, part: 0.8 }, // à l'épaule : contre un porteur lancé (m/s), à sa hauteur ou presque (m) ; quatre fois sur cinq
+  homme: 7.5, avant: 14, cede: 2.6,              // (29/12) ce qu'il lui faut pour repartir à reculons (m/s², corps.js, APPUI.garde), ce qu'avait le corps d'avant (il freinait à 11 ou 16, poussait à 9 ou 11), et ce qu'il cède d'avance au plus (m)
 };
 /** La garde de celui qu'une main dirige : à moins de d m d'un porteur qui va à moins de v m/s, devant lui (cote m vers son but). */
 const MAIN = {
@@ -75,6 +76,13 @@ export function tientGarde(m, j, veut, coupe, vite = false) {
   if (veut !== G.on && (m.t - G.t > 0.35 || (veut && vite))) { G.on = veut; G.t = m.t; }
   return G.on;
 }
+
+/**
+ * (29/12) Ce qu'un défenseur mené par l'ordinateur cède d'avance (m) à un porteur qui lui arrive dessus de dv m/s : la distance qu'il lui faut
+ * en plus, à la force d'un homme (K.homme), pour changer de vitesse, par rapport au corps d'avant (K.avant). Il part plus tôt de ce que son
+ * corps a perdu, et se retrouve à la même distance du porteur qu'avant, là où la feinte et le tacle se jouent.
+ */
+export const avance = (dv) => (dv > 0 ? Math.min(TENIR.cede, dv * dv * (0.5 / TENIR.homme - 0.5 / TENIR.avant)) : 0);
 
 /**
  * Où va le défenseur j face au porteur p. o : { N (son niveau : 1 normal), presse (sa part de temps à fermer, 0 → 1), v (sa vitesse
@@ -119,6 +127,13 @@ export function tenir(m, j, p, o) {
   const pres = Math.abs(zn - b.p.z) < K.but || T.pousse, colle = 1 - USURE.colle * p.usure, marge = clamp(((pres ? K.serre : K.marge) + K.vite * vp) * colle, K.serre * colle, Math.min(K.max, L * 0.6));
   const t = T.passe ? 0.45 : 0.18, avec = lb < 1.3, vx = avec ? p.v.x : b.v.x, vz = avec ? p.v.z : b.v.z;
   T.x = T.bx + vx * t + ux * marge; T.z = T.bz + vz * t + uz * marge; T.v = T.passe ? K.reprend : o.v;
+  // (29/12) À la force d'un homme (corps.js, peser), il ne s'arrête plus sur place : lancé vers un porteur qui vient sur lui, il lui faut
+  // 0,8 s pour repartir à reculons, et il se retrouvait dans ses pieds (à l'école des dribbles, le crochet ne trompait plus personne : le
+  // défenseur était déjà sur la balle, 21 essais réussis sur 64 au lieu de 49). Il vise donc sa place un peu plus près de son but : de ce
+  // que son corps a perdu pour changer de vitesse (avance, K.homme contre K.avant), K.cede au plus. Il cède du terrain plus tôt, comme un
+  // défenseur qui voit venir, et se retrouve à la distance d'avant ; à la même vitesse que le porteur, rien ne change. (Tout ce qu'il lui
+  // faut, sans K.avant : il restait à 3 m, plus aucune feinte de loin ne le prenait, et 3,9 buts par match au lieu de 2,2 sur 18 matchs.)
+  if (j.int?.souple && !T.passe) { const plus = avance(vx * ux + vz * uz - (j.v.x * ux + j.v.z * uz)); T.x += ux * plus; T.z += uz * plus; }
   // en garde : près de sa place, devant un porteur qui ne court pas plus vite que ses pas glissés
   const e = hypot(T.x - j.p.x, T.z - j.p.z), vers = p.v.x * ux + p.v.z * uz;
   const garde = !T.passe && d < K.loin && e < (T.garde ? K.sort : K.entre) && vers < (T.garde ? K.tropVite2 : K.tropVite);

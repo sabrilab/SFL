@@ -375,6 +375,9 @@ export function creerCorpsFete(pose) {
     const g = D.cote ?? c, wC = F.cote && g !== c ? lisse((t - F.cote[0]) / (F.cote[1] - F.cote[0])) : 0, k0 = c * (1 - wC) + g * wC;
     const l = (K, i) => courbe(K, t, i), fin = lisse((t - 1.5) / 0.6), souffle = fin * Math.sin(t * 3.6), v = clamp((D.v0 ?? 5.9) / 5.9, 0.8, 1.1);
     P.hanches.set(c * k * l(F.bassin, 2), k * l(F.bassin, 1) + 0.004 * souffle, k * v * l(F.bassin, 3));
+    // (29/12) ils sautent ensemble : son bassin revient entre ses deux pieds, comme eux reviennent sous lui (plus bas). Resté du côté de sa
+    // réception (sept centimètres pour la volte), il entrait dans la cuisse du copain venu le serrer de ce côté-là
+    if (gl.saute) P.hanches.x *= 1 - sauter(gl.saute, SE).place;
     P.bl = c * l(F.hanches, 1) * DEG; P.bt = l(F.hanches, 2) * DEG; P.br = c * l(F.hanches, 3) * DEG;
     P.tl = k0 * l(F.thorax, 1) * DEG; P.tt = (l(F.thorax, 2) - 2.2 * souffle) * DEG; P.tr = k0 * l(F.thorax, 3) * DEG;
     // la tête : vers nous (70° du buste au plus)

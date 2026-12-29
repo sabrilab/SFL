@@ -61,7 +61,7 @@ import { creerExpression } from './visage.js';
 import { creerDemarche, demarcheDe } from './demarche.js';
 import { creerAttente } from './attente.js';
 import { creerCorpsFete } from './fetes.js';
-import { CHOC, appuiDepart, creerChoc, elanCorps, forceAllure, penche } from './elan.js';
+import { CHOC, appuiDepart, creerChoc, elanCorps, forceAllure, penche, EQUILIBRE } from './elan.js';
 import { courbe, lacetFigure } from '../sim/figures.js';
 
 // (21/12) les allures du joueur de champ, de l'arrêt au sprint : deux attentes (pret, repos), la marche, le trot, l'allure
@@ -666,7 +666,7 @@ export function creerAnimateur(perso, { gardien = false, reduit = false, versMon
   let total = 0;
 
   // ── (21/12) le joueur de champ : le corps entier s'incline comme un corps qui pousse, freine et vire ──
-  const ctx = { W: 0, loco: w, phase: 0, vitesse: 0, a: new THREE.Vector3(), dir: new THREE.Vector3(0, 0, 1), geste: null, libre: 1, saut: false, balle: new THREE.Vector3(), rayon: 0, contact: null };
+  const ctx = { W: 0, loco: w, phase: 0, vitesse: 0, a: new THREE.Vector3(), eq: new THREE.Vector3(), eqK: 0, dir: new THREE.Vector3(0, 0, 1), geste: null, libre: 1, saut: false, balle: new THREE.Vector3(), rayon: 0, contact: null };
   const contactMonde = { pied: 0, tau: 0, avant: 0.1, apres: 0.13, surface: 'avant', vif: false, b: new THREE.Vector3(), d: new THREE.Vector3(), v: new THREE.Vector3() };
   const appuisGeste = {
     jeu: Math.PI, // de combien le corps peut tourner au-dessus d'un pied planté (demi-tour lancé : 6°, puis le pied tourne avec lui)
@@ -727,7 +727,7 @@ export function creerAnimateur(perso, { gardien = false, reduit = false, versMon
     for (const T of tous) T.o.quaternion.premultiply(iQ.copy(UN).slerp(T.e, k));
     if (os.hips) os.hips.position.addScaledVector(elanP.he, k);
   }
-  const tanh = Math.tanh, elanE = {}, suiteV = new THREE.Vector3(), heurt = creerChoc();
+  const tanh = Math.tanh, equil = { x: 0, z: 0, k: 0 }, elanE = {}, suiteV = new THREE.Vector3(), heurt = creerChoc();
   // (26/12) d'une façon de bouger à l'autre, le haut du corps ne change plus de vitesse en une image (rendu/amorti.js) ; le gardien a ses gestes à lui
   const amorti = jambes && os.hips && !gardien ? creerAmorti({ racine, corps, os }) : null; diag.amorti = amorti?.diag;
   /** Le corps qui dessine cette fiche : un coup de pied, un contrôle, ou un dribble. */
@@ -796,7 +796,7 @@ export function creerAnimateur(perso, { gardien = false, reduit = false, versMon
     // (bousculé, son pied le rattrape et le ramène, mais son buste, lui, ne se rejette pas aussitôt sur celui qui vient de le pousser)
     let aC = al, tC = at; const Bo = e.bousc;
     if (Bo && Bo.age < 0.7) { const bt = Bo.x * cv - Bo.z * sv, bv = Bo.x * sv + Bo.z * cv, r = -(at * bt + al * bv); if (r > 0) { const f = 0.8 * r * (1 - lisse((Bo.age - 0.35) / 0.35)); tC += bt * f; aC += bv * f; } }
-    const wS = lo.start * (1 - W), vA = e.veut == null ? 9 : Math.max(s, e.veut, etat.vP ?? 0), E = elanCorps(aC, tC, wS, bande(s, 2.8, 4.6), elanE, forceAllure(vA), vA);
+    const wS = lo.start * (1 - W), vA = e.veut == null ? 9 : Math.max(s, e.veut, etat.vP ?? 0), E = elanCorps(aC, tC, wS, bande(s, 2.8, 4.6), elanE, forceAllure(vA));
     const bascule = ressort(etat, 'bA', E.bascule * kG * kD, dt, 13);
     const roule = ressort(etat, 'bR', E.roule * kG * kD, dt, 13);
     // le buste, au-dessus : il s'engage au départ, se replie vers l'avant quand les jambes freinent
@@ -815,10 +815,12 @@ export function creerAnimateur(perso, { gardien = false, reduit = false, versMon
     if (debout) etat.lacetSol = corps.rotation.y;
     corps.rotation.x = bascule * amp;
     corps.rotation.z = (roule + choc - 7 * DEG * fe) * amp;
+    // (29/12) il se penche autour de ses hanches : elles restent où la partie les met, ses pieds partent de l'autre côté (elan.js, EQUILIBRE)
+    const kP = EQUILIBRE.tient * EQUILIBRE.pivot;
     // (22/12) au contact d'un autre joueur, le buste ne se penche que de la place qu'il y a entre eux : les épaules se
     // touchent, les corps ne se traversent plus (chacun poussait vers l'autre de 17°, les bassins l'un dans l'autre)
     {
-      const V = debout ? e.voisin : null, HE = 1.35, penDos = 0.45 * Math.sin(dosV * amp);
+      const V = debout ? e.voisin : null, HE = 1.35 - kP, penDos = 0.45 * Math.sin(dosV * amp);
       const g = -HE * Math.sin(corps.rotation.z), f = HE * Math.sin(corps.rotation.x) + penDos;
       let trop = 0, ng = 0, nf = 0;
       if (V) { ng = V.nx * cv - V.nz * sv; nf = V.nx * sv + V.nz * cv; trop = Math.max(0, g * ng + f * nf - Math.max(0, V.libre * (Ct ? Ct.part : 0.5))); }
@@ -829,7 +831,7 @@ export function creerAnimateur(perso, { gardien = false, reduit = false, versMon
     // (les appuis forts se prennent genoux pliés : le corps se tasse jusqu'à 6 cm)
     // (et il se ramasse quand un dribble se prépare)
     const tasse = ressort(etat, 'ts', Math.max(E.assis, e.prepa ? 0.04 : 0, 0.07 * Math.abs(fe), e.arme != null ? 0.045 : 0, CHOC.genoux * hM, Ct ? Ct.bas : 0) * kG * kD, dt, 13);
-    corps.position.y = 0.07 * redresse0 - tasse;
+    corps.position.y = 0.07 * redresse0 - tasse + kP * (1 - Math.cos(corps.rotation.x) * Math.cos(corps.rotation.z));
     if (jambes && debout) { let h = 0; for (const n in HAUSSE) h += (w[n] ?? 0) * HAUSSE[n]; corps.position.y += h * (1 - W) * (1 - clamp(tasse / 0.05, 0, 1)); }
     if (gardien && diag.etat === 'gardien') {
       // (23/12) le relevé du gardien : la capture se déplace, la simulation aussi ; le bassin reste à l'aplomb de la sienne
@@ -841,6 +843,10 @@ export function creerAnimateur(perso, { gardien = false, reduit = false, versMon
     if (e.arme != null) etat.armeP = e.arme;
     const kA = ressort(etat, 'ar', e.arme != null && debout ? 1 : 0, dt, 11) * (1 - W), cA = etat.armeP === 0 ? 1 : -1;
     corps.position.z = 0.05 * kA - decalG;
+    {
+      const { x, y, z } = corps.rotation, a = kP * Math.sin(z), b = kP * Math.cos(z);
+      corps.position.x += a * Math.cos(y); corps.position.z -= b * Math.sin(x) + a * Math.sin(y) * Math.cos(x);
+    }
     if (kA > 0.002) { (ctx.arme ??= { pied: 0, k: 0 }).pied = etat.armeP; ctx.arme.k = kA; } else ctx.arme = null;
     // (22/12) la passe du tac au tac : tout le corps la donne. Du talon, il se penche sur la balle, l'épaule du même côté part devant ;
     // de l'extérieur ou de l'intérieur, il se couche à l'opposé de la balle et s'ouvre vers elle ; les bras s'écartent
@@ -955,6 +961,7 @@ export function creerAnimateur(perso, { gardien = false, reduit = false, versMon
     // (22/12) l'arrêt : le pied qui va se planter vise l'endroit où le corps finira sa course
     const Ar = diag.etat === 'arret' && ctx.geste ? graphe.arret : null;
     if (Ar?.nom) { ctx.suite = suiteV.set(Ar.dx * Ar.suite, 0, Ar.dz * Ar.suite); if (versMonde3) versMonde3(ctx.suite, ctx.suite); } else ctx.suite = null;
+    { const w = EQUILIBRE.ressort; equil.x = ressort(etat, 'qx', ax, dt, w); equil.z = ressort(etat, 'qz', az, dt, w); equil.k = debout ? 1 - W : 0; }
     poserJambes(e, dt, W, ax, az);
     if (gardien) tenirBallon(e, dt); // (sa relance et sa course sont des captures : ses gants restent sur la balle qu'il tient)
   }
@@ -1005,6 +1012,7 @@ export function creerAnimateur(perso, { gardien = false, reduit = false, versMon
   function poserJambes(e, dt, W, ax, az) {
     ctx.W = W; ctx.phase = e.phase; ctx.vitesse = Math.hypot(e.vx, e.vz); ctx.saut = !!e.saut;
     ctx.a.set(ax, 0, az); if (versMonde3) versMonde3(ctx.a, ctx.a);
+    ctx.eq.set(equil.x, 0, equil.z); if (versMonde3) versMonde3(ctx.eq, ctx.eq); ctx.eqK = equil.k;
     if (ctx.vitesse > 0.2) { ctx.dir.set(e.vx / ctx.vitesse, 0, e.vz / ctx.vitesse); if (versMonde3) versMonde3(ctx.dir, ctx.dir); }
     ctx.rayon = e.rayon ?? 0; if (e.boule && versMonde3) versMonde3(e.boule, ctx.balle);
     const Kt = e.contact;

@@ -108,7 +108,7 @@ function jeu() {
 // ── de vrais corps : le tronc comme une suite d'ellipses (des capsules grossiraient un bras posé sur une épaule), le reste en capsules ──
 const COUPE = [[0, 0.165, 0.12], [0.2, 0.15, 0.108], [0.45, 0.165, 0.122], [0.7, 0.178, 0.125], [0.86, 0.172, 0.1], [0.96, 0.1, 0.075], [1.04, 0.062, 0.062], [1.12, 0.055, 0.055]];
 const coupe = (h: number) => { const i = Math.max(1, COUPE.findIndex((c) => h < c[0])), p = COUPE[i - 1], q = COUPE[i], k = Math.min(1, Math.max(0, (h - p[0]) / (q[0] - p[0]))); return [p[1] + (q[1] - p[1]) * k, p[2] + (q[2] - p[2]) * k]; };
-const BRAS = [['arm', 'forearm', 0.045], ['forearm', 'hand', 0.036]] as const, JAMBES = [['upleg', 'leg', 0.075], ['leg', 'foot', 0.05]] as const;
+const BRAS = [['arm', 'forearm', 0.045], ['forearm', 'hand', 0.036]] as const, JAMBES = [['upleg', 'leg', 0.075], ['leg', 'foot', 0.055]] as const; // (29/12 : le mollet du nouveau corps, plus plein de 5 mm, fil corps abb90f24 ; la cuisse n'a pas bougé)
 type V3 = number[]; const moins = (a: V3, b: V3) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]], sc = (a: V3, b: V3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 /** De combien (m) le morceau de bras a-b, de rayon r, est dans le tronc de P. */
 function dansTronc(a: V3, b: V3, r: number, P: Any) {

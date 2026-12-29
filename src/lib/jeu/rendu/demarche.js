@@ -81,19 +81,21 @@ const MOYENNES = { pret: [0, 0], repos: [0, 0], marche: [1, -4], trot: [-12, -13
 // (24/12) Les bras d'un coureur lancé. La capture du départ, qui sert aussi au sprint, garde les coudes pliés à 105° du début à la fin : un poing
 // devant la bouche, l'autre collé aux côtes, un boxeur ; les façons qui serrent les coudes allaient jusqu'à la butée (132°) la moitié du temps.
 // Un vrai bras s'ouvre quand il redescend (l'avant-bras, lourd, traîne derrière le coude), se referme en remontant, et la main s'arrête au menton.
+//   lacet : (29/12) les épaules et le bassin tournent l'un contre l'autre de 26 à 49° sur les captures, de 43 à 75° chez nous : ce qu'on en garde, et
+//   ce que chacun y met du sien
 //   ouvre (°) : ce que le coude s'ouvre au plus vite de la descente ; descente : à quelle part de la foulée elle commence, à gauche, à droite
 //   plie, devant (°) : où le coude, puis le bras vers l'avant, commencent à être retenus, et ce qu'ils ne passent pas
 //   dehors (°) : la main qui monte passe devant son épaule, pas devant la bouche
 //   menton (m) : le bout de ses doigts s'arrête à cette distance sous l'os de la tête ; main (m) : du poignet au bout ; retenu : sur quelle part
 //   de l'avant-bras il ralentit avant ; poignet (°) : ce qu'il plie avant d'être retenu, et au plus (poings)
-const COUREUR = { ouvre: 30, descente: [0.22, 0.72], plie: [94, 114], devant: [8, 27], dehors: 17, menton: 0.06, main: 0.17, retenu: 0.3, poignet: [10, 30] };
+const COUREUR = { lacet: [0.8, 0.55], ouvre: 30, descente: [0.22, 0.72], plie: [94, 114], devant: [8, 27], dehors: 17, menton: 0.06, main: 0.17, retenu: 0.3, poignet: [10, 30] };
 
 // (26/12, à côté de FC Mobile) Le petit trot. Les captures du trot et de l'allure sont celles d'un homme qui court pour de bon : à 9 km/h, le
 // talon lui remontait déjà sous la fesse (123° de genou, la cheville au-dessus de l'autre genou), comme à 16. Mesuré sur 28 coureurs (Fukuchi,
 // Fukuchi et Duarte, PeerJ, 2017), le genou se plie au plus de 94° à 2,5 m/s, 109° à 3,5 et 119° à 4,5 ; la hanche, de 44, 53 et 60°. Un joueur
 // qui se replace trottine donc les pieds bas, les bras calmes, et tout remonte avec la vitesse.
-//   de, a (m/s) : où il commence, et où il a disparu ; genou, bras : ce qu'il retient de l'ampleur de la capture
-const TROT = { de: [1.5, 2.3], a: [2.2, 5], genou: 0.42, bras: 0.28 };
+//   de, a (m/s) : où il commence, et où il a disparu ; genou, bras, lacet : ce qu'il retient de l'ampleur de la capture
+const TROT = { de: [1.5, 2.3], a: [2.2, 5], genou: 0.42, bras: 0.28, lacet: 0.14 };
 // (26/12) À reculons, la capture balance les bras un tiers de foulée après les jambes : la main gauche partait avec le pied gauche. On n'en
 // garde qu'une part (garde), et chaque bras va avec la jambe d'en face (bras : °), à peine : il regarde le jeu.
 const RECULE = { garde: 0.25, bras: 9 };
@@ -153,7 +155,7 @@ export function creerDemarche(perso, D) {
 
     // ── le dos et la tête ── (les épaules : la ligne d'un bras à l'autre)
     ici(membres[0].ha, a); ici(membres[1].ha, b); d.copy(a).sub(b);
-    const tourne = (D.lacet - 1) * va * Math.atan2(-d.dot(F), d.dot(L)) * k;
+    const tourne = ((1 + COUREUR.lacet[1] * (D.lacet - 1)) * COUREUR.lacet[0] * (1 - TROT.lacet * trot) - 1) * va * Math.atan2(-d.dot(F), d.dot(L)) * k;
     const roule = -D.balance * va * Math.cos(TAU * (I.phase - 0.12)) * k * DEG, penche = (D.buste * tenue + 5 * las) * k * DEG;
     qr.identity(); rot(H, 0.5 * tourne); rot(L, 0.5 * penche); rot(F, 0.5 * roule); tourner(os.spine); if (os.spine1) tourner(os.spine1); else tourner(os.spine);
     qr.identity(); rot(H, -0.5 * tourne); rot(L, 0.5 * ((D.tete * tenue + 3 * las) * k * DEG - 0.95 * penche)); rot(F, 0.5 * (D.nuque * k * DEG - 0.75 * roule));
