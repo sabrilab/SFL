@@ -141,7 +141,7 @@ function poserSifflets(perso) {
  * ballon affiché, dans le repère du jeu ; camera : null quand c'est lui qu'elle filme (il est posé, où qu'elle ait été) ; vu : là où il est, dans le
  * repère du jeu, et la hauteur de sa tête. M n'est jamais modifié.
  */
-export async function creerArbitre({ scene, reduit = false } = {}) {
+export async function creerArbitre({ scene, reduit = false, sol: solDuLieu = solDehors } = {}) {
   const versMonde3 = (v, out) => out.set(v.z, v.y, -v.x);
   const perso = await creerPersonnage({
     modele: 'footballeur', tenue: 'arbitre', nouveau: true, numero: null, nom: null, teteFine: false, packs: ['player', 'player2', 'player3', 'player4', 'player5'],
@@ -155,7 +155,7 @@ export async function creerArbitre({ scene, reduit = false } = {}) {
     m.onBeforeCompile = (s, r) => { avant.call(m, s, r); if (s.uniforms.cFond) { s.uniforms.cFond = { value: noir }; s.uniforms.cLis = { value: jaune }; } };
   });
   const groupe = new THREE.Group(); groupe.name = 'st_gradins_arbitre'; groupe.rotation.y = Math.PI / 2; groupe.add(perso.racine); scene.add(groupe); groupe.updateMatrixWorld(true);
-  const taches = creerTaches(scene, 1); scene.add(taches.im); taches.im.name = 'st_gradins_ombre_arbitre';
+  const taches = creerTaches(scene, 1, solDuLieu); scene.add(taches.im); taches.im.name = 'st_gradins_ombre_arbitre';
   const anim = creerAnimateur(perso, { reduit, versMonde3, fiches: FICHES }), sifflets = poserSifflets(perso);
   // (25/12) loin de la caméra et sans rien annoncer, une pose sur deux, comme les joueurs (cadence.js)
   const osA = []; perso.corps.traverse((o) => { if (o.isBone) osA.push(o); });
@@ -238,7 +238,7 @@ export async function creerArbitre({ scene, reduit = false } = {}) {
     R.visible = !dehors(camera); taches.poser(0, I.z, -I.x);
     if (!R.visible) { cache.saut = true; return; }
     vuDe.v = Math.hypot(J.v.x, J.v.z); if (camera) vuDe.ppm = parMetre(camera, camera.position.distanceTo(boule.center));
-    const h = cadence.prevoir(dt, cache.saut || J.humeur || !camera ? 1 : demande(vuDe, dt), cache.saut), sol = solDehors(I.z, -I.x);
+    const h = cadence.prevoir(dt, cache.saut || J.humeur || !camera ? 1 : demande(vuDe, dt), cache.saut), sol = solDuLieu(I.z, -I.x);
     if (h < 0) { cadence.montrer(dt, false); R.position.y = sol; return; }
     R.position.set(I.x, 0, I.z); R.rotation.y = I.cap;
     const e = etatAnim(W, J, I, null, W.balle.p, cache, 0.11, 0), L = LEVRES[e.humeur?.nom];

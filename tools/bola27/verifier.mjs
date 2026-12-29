@@ -2,13 +2,14 @@
 // Bola 27 (bola-app#33) : vérifie le jeu seul dans un vrai navigateur (Chromium de Playwright, déjà dans le dépôt),
 // en local (servir.mjs) ou en ligne (bola27.vercel.app), et en prend les captures.
 //
-// Pour chaque format, téléphone en portrait (390 × 844) puis en paysage (844 × 390) : la page s'ouvre sur l'écran du
-// jeu, « Jouer » devient actif quand tout est chargé, un appui lance le match, et le chrono doit tourner. Pendant ce
+// Pour chaque map, sur un téléphone tenu droit (390 × 844) ou en largeur (844 × 390) : la page s'ouvre sur l'accueil, qui doit
+// être là tout de suite (29/12), « Jouer » ouvre le choix de la map, la map choisie se charge, le match part de lui-même, et le
+// chrono doit tourner. Pendant ce
 // temps, TOUTES les requêtes du navigateur sont relevées : une seule qui sort de l'adresse servie (Supabase, une API de
 // l'app, Google…), un fichier manquant ou une erreur de la page, et la vérification échoue (code 1). Le relevé est
 // écrit à côté des captures (reseau-<format>.json).
 //
-//   node tools/bola27/verifier.mjs [--url http://127.0.0.1:3957] [--captures <dossier>]
+//   node tools/bola27/verifier.mjs [--url http://127.0.0.1:3957] [--captures <dossier>] [--maps salle,plage]
 //   (sans GPU, le rendu est logiciel, lent : compter quelques minutes par format)
 import { chromium } from "playwright";
 import { existsSync, mkdirSync, readdirSync, statSync, writeFileSync } from "node:fs";
@@ -27,9 +28,11 @@ const ORIGINE = new URL(URL_JEU).origin;
 const LONG = 15 * 60 * 1000;
 
 const FORMATS = [
-  { nom: "portrait", fichier: "01-bola27-portrait.png", largeur: 390, hauteur: 844, ouverture: "03-bola27-ouverture.png" },
-  { nom: "paysage", fichier: "02-bola27-paysage.png", largeur: 844, hauteur: 390 },
-];
+  { nom: "portrait", map: "salle", fichier: "01-bola27-portrait.png", largeur: 390, hauteur: 844, ouverture: "05-bola27-ouverture.png" },
+  { nom: "paysage", map: "hippodrome", fichier: "02-bola27-paysage.png", largeur: 844, hauteur: 390 },
+  { nom: "futsal", map: "futsal", fichier: "03-bola27-futsal.png", largeur: 844, hauteur: 390 },
+  { nom: "plage", map: "plage", fichier: "04-bola27-plage.png", largeur: 390, hauteur: 844 },
+].filter((f) => option("--maps", f.map).split(",").includes(f.map));
 
 // Le navigateur : celui que Playwright attend ; s'il manque (révision différente déjà installée), un Chromium déjà
 // présent dans PLAYWRIGHT_BROWSERS_PATH, ou celui de --chromium. Rien n'est téléchargé.
@@ -77,12 +80,14 @@ for (const F of FORMATS) {
     if (m.type() === "error") fautes.push(`console : ${m.text()}`);
   });
 
-  await p.goto(`${URL_JEU}/`, { waitUntil: "load", timeout: LONG });
+  await p.goto(`${URL_JEU}/`, { waitUntil: "domcontentloaded", timeout: LONG });
+  // l'accueil d'abord, puis le stade derrière lui
+  await p.waitForSelector("[data-menu=jouer]", { timeout: LONG });
+  const accueil = s();
   const etat = await p.waitForFunction(
     () => {
-      const b = [...document.querySelectorAll("button")].find((x) => x.textContent?.trim() === "Jouer");
-      if (b && !b.disabled) return "pret";
-      if (document.body.textContent?.includes("n'a pas pu se charger")) return "erreur";
+      if (document.querySelector("[data-stade=pret]")) return "pret";
+      if (document.body.textContent?.includes("Relancer")) return "erreur";
       return false;
     },
     null,
@@ -92,8 +97,10 @@ for (const F of FORMATS) {
   const pret = s();
   if (F.ouverture) await p.screenshot({ path: join(CAPTURES, F.ouverture), timeout: LONG });
 
-  // « Jouer », puis le chrono doit avancer (le match tourne vraiment)
-  await p.evaluate(() => [...document.querySelectorAll("button")].find((x) => x.textContent?.trim() === "Jouer")?.click());
+  // « Jouer », la map, « Jouer » : le match part de lui-même, puis le chrono doit avancer (il tourne vraiment)
+  await p.click("[data-menu=jouer]", { timeout: LONG });
+  await p.click(`[data-map=${F.map}]`, { timeout: LONG });
+  await p.click("[data-menu=lancer]", { timeout: LONG });
   const chrono = () => p.evaluate(() => [...document.querySelectorAll("span")].map((x) => x.textContent?.trim() ?? "").find((t) => /^\d:\d\d$/.test(t)) ?? null);
   await p.waitForFunction(() => [...document.querySelectorAll("span")].some((x) => /^\d:\d\d$/.test(x.textContent?.trim() ?? "")), null, { timeout: LONG, polling: 500 });
   const depart = await chrono();
@@ -124,7 +131,7 @@ for (const F of FORMATS) {
   );
   const poids = (statSync(join(CAPTURES, F.fichier)).size / 1024 / 1024).toFixed(2);
   console.log(
-    `${F.nom} ${F.largeur}×${F.hauteur} : « Jouer » prêt à ${pret}, chrono ${depart} → ${apres}, capture ${F.fichier} (${poids} Mo), ` +
+    `${F.map} ${F.largeur}×${F.hauteur} : accueil à ${accueil}, stade à ${pret}, chrono ${depart} → ${apres}, capture ${F.fichier} (${poids} Mo), ` +
       `${requetes.length} requêtes, ${sorties.length} hors de l'adresse, ${interdites.length} interdites, ${manquants.length} en erreur`,
   );
   for (const f of fautes) console.log(`  ✗ ${f}`);

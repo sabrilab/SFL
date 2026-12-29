@@ -1,0 +1,226 @@
+// Le parquet et le sable (29/12/2026, Bola : « une map en salle de futsal, une map de beach soccer »). Les deux sols des lieux nouveaux, faits
+// comme la pelouse (rendu/pelouse.js) : un plan, un shader, les lignes calculées, l'ombre des joueurs lue dans la carte des capsules
+// (rendu/capsules.js). Ils rendent la même chose qu'elle, le jeu ne sait pas sur quoi il joue.
+//
+//   le parquet : des lames vernies (une toile peinte ici, à la bonne échelle : 8 cm de large, 1,83 m de long), la surface de réparation et le rond
+//                teintés plus foncé, le tour peint en noir ; et surtout le vernis : la salle s'y reflète (les rampes du plafond, les verrières, la
+//                rambarde, les murs), calculée d'après ses vraies mesures, sans rien dessiner deux fois. Les joueurs aussi : leur reflet est une
+//                ombre de plus sur la carte des capsules, celle que ferait la caméra vue sous le sol (capsules.js, w = -1) ;
+//   le sable :   des creux et des bosses de pas (une toile de relief, lue à deux échelles qui ne retombent jamais ensemble), éclairés par un soleil
+//                bas ; des lignes en ruban bleu, comme sur un vrai terrain de beach soccer, mangées par le sable ; mouillé et sombre au bord de l'eau.
+//
+// Repère du décor : x le long du terrain (lignes à ± 15 m), z en travers (± 9 m).
+import * as THREE from 'three';
+import { CARTE, LIRE_OMBRES } from './capsules.js';
+import { carreaux } from './pelouse.js';
+
+/** La hauteur du parquet (la semelle à plat dessus), et celle du sable (elle s'y enfonce d'un centimètre). */
+export const PARQUET = 0.019, SABLE = 0.029;
+
+function alea(graine) { let s = graine >>> 0; return () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296); }
+/** Un bruit qui se répète, w × h cases étirées sur n × m points. */
+function bruit(n, m, w, h, r, out, f) {
+  const v = new Float32Array(w * h).map(() => r());
+  for (let y = 0; y < m; y++) {
+    const fy = (y / m) * h, iy = fy | 0, b = fy - iy, sb = b * b * (3 - 2 * b), l0 = iy * w, l1 = ((iy + 1) % h) * w;
+    for (let x = 0; x < n; x++) { const fx = (x / n) * w, ix = fx | 0, u = fx - ix, su = u * u * (3 - 2 * u), jx = (ix + 1) % w; out[y * n + x] += ((v[l0 + ix] * (1 - su) + v[l0 + jx] * su) * (1 - sb) + (v[l1 + ix] * (1 - su) + v[l1 + jx] * su) * sb) * f; }
+  }
+}
+const poser = (t, nom, aniso) => Object.assign(t, { wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: true, anisotropy: aniso, needsUpdate: true, name: nom });
+
+const VERT = `varying vec3 vPos;
+void main() { vec4 q = modelMatrix * vec4( position, 1.0 ); vPos = q.xyz; gl_Position = projectionMatrix * viewMatrix * q; }`;
+const LIGNES = `
+float trait( float d, float l, float f ) { return smoothstep( - f, f, d + l ) - smoothstep( - f, f, d - l ); }
+// les lignes du terrain (celles de la pelouse) : le cadre, la médiane, le rond, les deux arcs, puis les points ; mange : ce que le sol en reprend
+float lignes( vec2 p, vec2 a, float r, float mange, float l ) {
+  float q = length( vec2( a.x - 15.0, p.y ) );
+  float d = min( min( abs( max( a.x - 15.0, a.y - 9.0 ) ), max( a.x, a.y - 9.0 ) ), min( abs( r - 3.0 ), a.x < 15.0 ? abs( q - 6.0 ) : 9.0 ) );
+  float f = min( fwidth( d ) * 0.75 + 0.003, 0.4 ), rp = min( r - 0.14, length( vec2( a.x - 9.0, p.y ) ) - 0.12 ), g = min( fwidth( rp ) * 0.75 + 0.003, 0.4 );
+  return max( min( 1.0, trait( d + mange, l, f ) * 1.1 ), 1.0 - smoothstep( - g, g, rp + mange ) );
+}`;
+const FIN = `
+  #include <tonemapping_fragment>
+  #include <colorspace_fragment>
+}`;
+
+// ──────────────────────────────────────────────── le parquet ────────────────────────────────────────────────
+
+/** Les lames, vues de dessus : 40 rangs de 8,3 cm (z) sur 7,32 m (x), en quinconce. Rouge, la teinte ; vert, le joint ; bleu, la lame qui penche un peu ; alpha, le veinage. */
+function peindreLames(n = 512, m = 1024, graine = 11) {
+  const r = alea(graine), veine = new Float32Array(n * m), fil = new Float32Array(n * m), d = new Uint8Array(n * m * 4), RANGS = 40, LONG = 4;
+  bruit(n, m, 6, 170, r, veine, 0.55); bruit(n, m, 14, 420, r, fil, 0.6); bruit(n, m, 40, 512, r, fil, 0.4); bruit(n, m, 9, 60, r, veine, 0.45);
+  const lames = Array.from({ length: RANGS }, () => ({ d: r() * 4, L: Array.from({ length: LONG }, () => [r(), r(), r()]) }));
+  for (let y = 0; y < m; y++) {
+    const rang = Math.floor((y / m) * RANGS), dz = ((y / m) * RANGS) % 1, R = lames[rang];
+    for (let x = 0; x < n; x++) {
+      const u = (x / n) * LONG + R.d, k = Math.floor(u) % LONG, du = u % 1, [t, p, v] = R.L[k], i = y * n + x, e = i * 4;
+      const jz = Math.min(dz, 1 - dz) * 0.083, jx = Math.min(du, 1 - du) * 1.83, joint = Math.max(0, 1 - Math.min(jz / 0.0032, jx / 0.008));
+      const j = (y + Math.floor(v * m)) % m, g = veine[j * n + x], q = fil[j * n + x];
+      d[e] = 255 * Math.min(1, Math.max(0, 0.18 + 0.46 * t + 0.34 * (g - 0.2))); d[e + 1] = 255 * joint; d[e + 2] = 255 * p; d[e + 3] = 255 * Math.min(1, Math.max(0, q * 0.65 + g * 0.35));
+    }
+  }
+  return { d, n, m };
+}
+
+const FRAG_PARQUET = `varying vec3 vPos;
+uniform vec4 uLampes[ NB ]; uniform vec3 uEclats[ NB ]; uniform vec3 uCiel; uniform sampler2D tLames; uniform vec4 uSalle; uniform float uPlafond; uniform float uVernis;
+${LIRE_OMBRES}
+uniform sampler2D tLogo; uniform vec2 uLogo;
+${LIGNES}
+float dans( float d, float l, float f ) { return smoothstep( l + f, l - f, d ); }
+// la salle, telle que le vernis la renvoie : du point P, dans la direction R ; b : le flou par mètre
+vec3 salle( vec3 P, vec3 R, float b ) {
+  vec3 i = 1.0 / ( R + vec3( 1e-5 ) ), s = sign( R );
+  float tx = ( ( s.x > 0.0 ? uSalle.y : uSalle.x ) - P.x ) * i.x, tz = ( ( s.z > 0.0 ? uSalle.w : uSalle.z ) - P.z ) * i.z, ty = uPlafond * i.y, t = min( min( tx, tz ), ty ), f = 0.05 + b * t;
+  vec3 Q = P + R * t, c;
+  if ( t == ty ) { // le plafond et ses rampes de lumière, tous les six mètres
+    c = vec3( 0.2, 0.205, 0.215 ) + vec3( 1.0, 0.97, 0.92 ) * ( 7.0 * dans( abs( mod( Q.z, 6.0 ) - 3.0 ), 0.2, f ) * 0.2 / ( 0.2 + f ) * dans( abs( Q.x ), 20.0, f ) );
+  } else if ( t == tz ) { // les grands côtés : la tribune, puis la verrière en face ; le mur derrière la caméra
+    float v = dans( abs( Q.y - 8.55 ), 1.55, f ) * dans( abs( mod( Q.x + 2.0, 4.0 ) - 2.0 ), 1.72, f + 0.02 ) * dans( abs( Q.x ), 22.0, f );
+    c = mix( vec3( 0.4, 0.395, 0.38 ), vec3( 1.55, 1.7, 1.9 ), s.z > 0.0 ? v : v * 0.8 );
+    c = mix( c, s.z > 0.0 ? vec3( 0.05 ) : vec3( 0.16, 0.11, 0.07 ), dans( Q.y, s.z > 0.0 ? 5.4 : 3.0, f ) );
+  } else { // les bouts : le bois en bas, le grand panneau noir, le mur clair
+    c = mix( vec3( 0.38, 0.375, 0.36 ), vec3( 0.26, 0.17, 0.1 ), dans( Q.y, 3.2, f ) );
+    c = mix( c, vec3( 0.07 ), dans( abs( Q.y - 6.5 ), 2.6, f ) * dans( abs( Q.z ), 6.5, f ) );
+  }
+  // la rambarde, d'abord : noire, son arête blanche
+  vec2 k = ( s.xz * vec2( 16.0, 10.0 ) - P.xz ) * i.xz; float tb = min( k.x, k.y );
+  if ( tb > 0.0 && abs( P.x ) < 16.0 && abs( P.z ) < 10.0 ) { float y = tb * R.y, g = 0.015 + b * tb; c = mix( c, mix( vec3( 0.022 ), vec3( 0.62 ), smoothstep( 0.95 - g, 0.95 + g, y ) ), dans( y, 1.0, g ) ); }
+  return c;
+}
+void main() {
+  vec2 p = vPos.xz, a = abs( p ); float r = length( p );
+  vec3 V = cameraPosition - vPos; float loin = length( V ); V /= loin;
+  vec4 lame = texture2D( tLames, p / vec2( 7.32, 3.32 ) ), autre = texture2D( tLames, p.yx / vec2( 31.0, 47.0 ) + 0.31 );
+  float ton = lame.r + ( autre.a - 0.5 ) * 0.22;
+  // le bois : du miel au blond ; la surface de réparation et le rond, teintés noyer ; hors des lignes, peint en noir
+  vec3 bois = mix( vec3( 0.3, 0.155, 0.062 ), vec3( 0.64, 0.4, 0.195 ), clamp( ton, 0.0, 1.0 ) ) * ( 0.82 + 0.3 * lame.a );
+  float dehors = max( a.x - 15.0, a.y - 9.0 ), q = length( vec2( a.x - 15.0, p.y ) ), fz = fwidth( q ) + 0.004, fr = fwidth( r ) + 0.004, fd = fwidth( dehors ) + 0.004;
+  float teint = max( dans( q, 6.0, fz ) * step( a.x, 15.0 ), dans( r, 3.0, fr ) );
+  bois = mix( bois, bois * vec3( 0.4, 0.33, 0.29 ), teint );
+  float peint = smoothstep( - fd, fd, dehors ) * ( 1.0 - smoothstep( - fd, fd, max( a.x - 19.5, a.y - 12.2 ) ) );
+  bois = mix( bois, vec3( 0.03, 0.031, 0.034 ) * ( 0.8 + 0.4 * lame.r ), peint );
+  bois *= 1.0 - lame.g * 0.55;
+  float ligne = lignes( p, a, r, 0.0, 0.043 ), vernis = uVernis * ( 0.8 + 0.4 * lame.b ) * ( 1.0 - 0.35 * peint );
+  if ( r < 2.3 ) { vec2 l = p / uLogo; ligne = max( ligne, texture2D( tLogo, vec2( l.x, - l.y ) + 0.5 ).a * 0.92 * step( max( abs( l.x ), abs( l.y ) ), 0.5 ) ); }
+  vec3 fond = mix( bois, vec3( 0.74, 0.735, 0.71 ) * ( 0.9 + 0.1 * lame.a ), ligne );
+  // la lumière : trois lampes larges et douces (la quatrième place de la carte est le reflet des joueurs)
+  vec4 ombre = ombresAu( p ); float bord = max( a.x - 16.0, a.y - 10.0 ), pied = smoothstep( 0.0, 0.8, abs( bord ) );
+  vec3 lum = uCiel * mix( 0.6, 1.0, pied ), eclat = vec3( 0.0 );
+  for ( int i = 0; i < NB; i ++ ) {
+    vec3 L = uLampes[ i ].xyz - vPos; float d2 = 1.0 / dot( L, L ); L *= sqrt( d2 );
+    vec3 e = uEclats[ i ] * d2 * ( i == 0 ? ombre.r : i == 1 ? ombre.g : ombre.b ); lum += e * L.y;
+  }
+  lum *= mix( 1.0, 0.72, smoothstep( 14.0, 26.0, r ) );
+  // le vernis : chaque lame penche d'un rien, le reflet se casse d'une lame à l'autre et se floute de loin
+  float pres = 1.0 - smoothstep( 14.0, 34.0, loin ), nv = V.y, F = 0.055 + 0.8 * pow( 1.0 - nv, 4.0 );
+  vec3 N = normalize( vec3( ( lame.a - 0.5 ) * 0.012, 1.0, ( ( lame.b - 0.5 ) * 0.03 + ( autre.r - 0.5 ) * 0.02 ) * ( 0.35 + 0.65 * pres ) ) ), R = reflect( - V, N ); R.y = max( R.y, 0.02 );
+  vec3 miroir = salle( vPos, R, 0.035 ) * mix( 0.1, 1.0, ombre.a );
+  vec3 c = fond * lum * ( 1.0 - F * vernis ) + miroir * F * vernis;
+  gl_FragColor = vec4( c, 1.0 );
+${FIN}`;
+
+/**
+ * Le parquet. lampes (trois, [x, y, z, 1]), eclats, ciel, ombres : comme creerPelouse ; salle : [x0, x1, z0, z1], les murs ; plafond : la hauteur des
+ * rampes ; X, Z : ce qu'il couvre ; logo : le rond central ; capsules : la carte des ombres (sa quatrième lampe est le reflet, regarder la règle).
+ */
+export function creerParquet({ lampes, eclats, ciel, capsules, salle, plafond, X, Z, logo = null, vernis = 1, anisotropie = 8 }) {
+  const B = peindreLames(), tLames = poser(new THREE.DataTexture(B.d, B.n, B.m, THREE.RGBAFormat), 'parquet_lames', anisotropie);
+  const uniformes = {
+    uLampes: { value: lampes.map((l) => new THREE.Vector4(...l)) }, uEclats: { value: eclats.map((e) => new THREE.Vector3(...e)) }, uCiel: { value: new THREE.Vector3(...ciel) }, uVernis: { value: vernis },
+    tLames: { value: tLames }, tOmbres: capsules.uniforme, uSalle: { value: new THREE.Vector4(...salle) }, uPlafond: { value: plafond }, tLogo: { value: null }, uLogo: { value: new THREE.Vector2(1, 1) },
+  };
+  const s = solDe({ nom: 'plan_sol', X, Z, y: PARQUET, uniformes, fragment: FRAG_PARQUET, defines: { NB: lampes.length }, logo, anisotropie, textures: [tLames] });
+  const reflet = [0, -10, 0, -1], places = [...lampes, reflet];
+  return { ...s, leve: 0.021,
+    /** Le reflet des joueurs : la caméra, vue sous le sol, est la quatrième lampe de la carte. */
+    regarder(camera) { const e = camera.matrixWorld.elements; if (e[12] === reflet[0] && e[14] === reflet[2] && e[13] === -reflet[1]) return; reflet[0] = e[12]; reflet[1] = -Math.max(0.3, e[13]); reflet[2] = e[14]; capsules.poserLampes(places); },
+    get hauteur() { return PARQUET; } };
+}
+
+/** Ce que les deux sols ont en commun : le plan, le logo du rond central, de quoi tout rendre. */
+function solDe({ nom, X, Z, y, uniformes, fragment, defines, logo, anisotropie, textures, trou = null }) {
+  function poserLogo(src) {
+    uniformes.tLogo.value?.dispose(); uniformes.tLogo.value = null; if (!src) { uniformes.uLogo.value.set(1e6, 1e6); return; }
+    const t = new THREE.Texture(src); Object.assign(t, { colorSpace: THREE.NoColorSpace, anisotropy: anisotropie, needsUpdate: true });
+    uniformes.tLogo.value = t; uniformes.uLogo.value.set(4.2, (4.2 * src.height) / src.width);
+  }
+  poserLogo(logo);
+  const plan = carreaux(X, Z, trou), groupe = new THREE.Group(); groupe.name = 'pelouse';
+  const sol = new THREE.Mesh(plan, new THREE.ShaderMaterial({ vertexShader: VERT, fragmentShader: fragment, uniforms: uniformes, defines, fog: false })); sol.name = nom; sol.position.y = y; groupe.add(sol);
+  return { groupe, sol, brins: null, uniformes, poserLogo, liberer() { plan.dispose(); sol.material.dispose(); uniformes.tLogo.value?.dispose(); for (const t of textures) t.dispose(); } };
+}
+
+// ──────────────────────────────────────────────── le sable ────────────────────────────────────────────────
+
+/** Le relief du sable, qui se répète : des vaguelettes, des creux de pas et leurs bourrelets. Rouge et vert, la pente ; bleu, la hauteur ; alpha, le grain. */
+function peindreSable(n = 512, graine = 23) {
+  const r = alea(graine), h = new Float32Array(n * n), d = new Uint8Array(n * n * 4), m = n - 1;
+  bruit(n, n, 5, 5, r, h, 0.5); bruit(n, n, 13, 13, r, h, 0.34); bruit(n, n, 34, 34, r, h, 0.2); bruit(n, n, 90, 90, r, h, 0.1);
+  // les pas : un ovale enfoncé, son bourrelet autour ; dans tous les sens, les plus vieux à moitié effacés
+  for (let k = 0; k < 150; k++) {
+    const x = r() * n, y = r() * n, a = r() * 6.283, L = 17 + r() * 9, l = 8 + r() * 5, f = 0.16 + 0.42 * r() * r(), c = Math.cos(a), s = Math.sin(a), R = Math.ceil(L * 1.9);
+    for (let j = -R; j <= R; j++) for (let i = -R; i <= R; i++) {
+      const u = (i * c + j * s) / L, v = (j * c - i * s) / (l * (1 + 0.22 * u)), q = Math.hypot(u, v); if (q > 1.7) continue;
+      const e = (((y + j) | 0) & m) * n + (((x + i) | 0) & m); h[e] += f * (q < 1 ? -(1 - q * q) : 0.42 * Math.sin((q - 1) * 4.48) * (1.7 - q));
+    }
+  }
+  let bas = 9, haut = -9; for (const v of h) { if (v < bas) bas = v; if (v > haut) haut = v; }
+  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+    const i = y * n + x, e = i * 4, gx = h[y * n + ((x + 1) & m)] - h[y * n + ((x - 1) & m)], gy = h[((y + 1) & m) * n + x] - h[((y - 1) & m) * n + x], b = (v) => Math.max(0, Math.min(255, 128 + v * 620));
+    d[e] = b(gx); d[e + 1] = b(gy); d[e + 2] = (255 * (h[i] - bas)) / (haut - bas); d[e + 3] = 128 + (r() + r() - 1) * 120;
+  }
+  return { d, n };
+}
+
+/** Le bord de l'eau (repère du décor) : ce qu'il y a de plage (négatif) ou de mer (positif), en mètres ; droit devant la tribune, puis la baie tourne derrière le but de gauche. */
+export const RIVE = `
+float rive( vec2 p ) { float x = max( 0.0, - p.x - 17.0 ), g = 0.044 * x; return ( p.y - 20.5 + 0.022 * x * x + 0.35 * sin( p.x * 0.21 ) + 0.18 * sin( p.x * 0.53 + 1.3 ) ) / sqrt( 1.0 + g * g ); }`;
+export const riveDe = (x, z) => { const u = Math.max(0, -x - 17), g = 0.044 * u; return (z - 20.5 + 0.022 * u * u + 0.35 * Math.sin(x * 0.21) + 0.18 * Math.sin(x * 0.53 + 1.3)) / Math.sqrt(1 + g * g); };
+
+const FRAG_SABLE = `varying vec3 vPos;
+uniform vec3 uSoleil; uniform vec3 uEclat; uniform vec3 uCiel; uniform vec4 uBrume; uniform sampler2D tSable; uniform float uTemps;
+${LIRE_OMBRES}
+uniform sampler2D tFixe; uniform sampler2D tLogo; uniform vec2 uLogo;
+${LIGNES}
+${RIVE}
+void main() {
+  vec2 p = vPos.xz, a = abs( p ); float r = length( p );
+  vec3 V = cameraPosition - vPos; float loin = length( V ); V /= loin;
+  // deux échelles de pas, de grandes ondulations, et le grain tout près
+  mat2 m = mat2( 0.79, -0.61, 0.61, 0.79 );
+  vec4 A = texture2D( tSable, p * 0.36 ), B = texture2D( tSable, m * p * 0.137 + 0.23 ), C = texture2D( tSable, p.yx * 0.021 + 0.6 );
+  float pres = 1.0 - smoothstep( 2.0, 9.0, loin ), joue = 1.0 - smoothstep( 0.0, 5.0, max( a.x - 17.0, a.y - 11.0 ) );
+  vec2 pente = ( A.rg - 0.502 ) * ( 1.35 + 0.5 * joue ) + ( ( B.rg - 0.502 ) * m ) * 1.25 + ( C.rg - 0.502 ) * 0.5;
+  if ( pres > 0.0 ) { vec4 G = texture2D( tSable, p * 2.9 ); pente += ( ( G.rg - 0.502 ) * 0.5 + ( texture2D( tSable, p * 9.0 ).a - 0.5 ) * 0.16 ) * pres; }
+  float haut = A.b * 0.55 + B.b * 0.45, d = rive( p ), mouille = smoothstep( -5.2 + ( C.b - 0.5 ) * 2.4, -2.0, d );
+  pente *= 1.0 - 0.8 * mouille;
+  vec3 N = normalize( vec3( - pente.x, 1.0, - pente.y ) );
+  vec3 sable = mix( vec3( 0.42, 0.285, 0.165 ), vec3( 0.74, 0.56, 0.365 ), clamp( haut * 1.25 - 0.12 + ( C.b - 0.5 ) * 0.5 + ( A.a - 0.5 ) * 0.3 * ( 0.4 + pres ), 0.0, 1.0 ) );
+  sable = mix( sable, vec3( 0.2, 0.135, 0.082 ), mouille * 0.92 );
+  // le ruban des lignes, bleu, que le sable recouvre par endroits
+  float ligne = max( a.x - 15.2, a.y - 9.2 ) < 0.0 ? lignes( p, a, r, ( A.b - 0.5 ) * 0.02 + ( B.a - 0.5 ) * 0.012, 0.046 ) * ( 1.0 - 0.5 * smoothstep( 0.66, 0.84, haut ) ) : 0.0;
+  vec3 fond = mix( sable, vec3( 0.018, 0.085, 0.36 ), ligne );
+  if ( r < 2.3 ) { vec2 l = p / uLogo; fond = mix( fond, fond * 0.45, texture2D( tLogo, vec2( l.x, - l.y ) + 0.5 ).a * 0.85 * step( max( abs( l.x ), abs( l.y ) ), 0.5 ) ); }
+  // la lumière : le soleil (l'ombre des joueurs, celle du décor), le ciel qui entre moins dans les creux
+  float o = min( ombresAu( p ).r, texture2D( tFixe, vec2( p.x, - p.y ) / vec2( ${CARTE.x.toFixed(1)}, ${CARTE.z.toFixed(1)} ) + 0.5 ).r ); if ( a.x > ${(CARTE.x / 2 - 0.1).toFixed(1)} || a.y > ${(CARTE.z / 2 - 0.1).toFixed(1)} ) o = 1.0;
+  float bord = abs( max( a.x - 16.0, a.y - 10.0 ) ), nl = max( 0.0, dot( N, uSoleil ) );
+  vec3 lum = uEclat * nl * o + uCiel * ( 0.68 + 0.45 * haut ) * mix( 0.72, 1.0, smoothstep( 0.0, 0.6, bord ) );
+  vec3 c = fond * lum;
+  // le sable mouillé : un miroir du ciel, et le soleil dedans
+  if ( mouille > 0.01 ) { vec3 R = reflect( - V, N ); float F = 0.03 + 0.8 * pow( 1.0 - max( 0.0, dot( N, V ) ), 5.0 ); c += mouille * F * mix( vec3( 1.0, 0.86, 0.7 ), vec3( 0.36, 0.55, 0.82 ), smoothstep( 0.0, 0.5, R.y ) ) + mouille * uEclat * 0.5 * pow( max( 0.0, dot( R, uSoleil ) ), 60.0 ); }
+  c = mix( c, uBrume.rgb, 1.0 - exp( - loin * uBrume.w ) );
+  gl_FragColor = vec4( c, 1.0 );
+${FIN}`;
+
+/** Le sable. soleil : [x, y, z] ; eclat, ciel : sa lumière et celle du ciel ; fixe : l'ombre du décor (pelouse.js, ombreFixe) ; X, Z : ce qu'il couvre (listes de bords) ; brume : [r, v, b, par mètre]. */
+export function creerSable({ soleil, eclat, ciel, capsules, fixe, X, Z, trou = null, logo = null, brume, temps, anisotropie = 8 }) {
+  const B = peindreSable(), tSable = poser(new THREE.DataTexture(B.d, B.n, B.n, THREE.RGBAFormat), 'sable_relief', anisotropie);
+  const uniformes = {
+    uSoleil: { value: new THREE.Vector3(...soleil).normalize() }, uEclat: { value: new THREE.Vector3(...eclat) }, uCiel: { value: new THREE.Vector3(...ciel) }, uBrume: { value: new THREE.Vector4(...brume) },
+    tSable: { value: tSable }, uTemps: temps, tOmbres: capsules.uniforme, tFixe: fixe, tLogo: { value: null }, uLogo: { value: new THREE.Vector2(1, 1) },
+  };
+  const s = solDe({ nom: 'plan_sol', X, Z, y: SABLE, uniformes, fragment: FRAG_SABLE, defines: {}, logo, anisotropie, textures: [tSable], trou });
+  return { ...s, tSable, leve: 0.024, regarder() {}, get hauteur() { return SABLE; } };
+}
