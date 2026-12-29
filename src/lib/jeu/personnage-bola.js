@@ -1085,6 +1085,8 @@ export const epaules = (carrure) => 1 + (carrure > 0 ? 0.05 : 0.04) * Math.round
 /** Les traits d'un joueur : la barbe épaissit la mâchoire, ses mesures (portrait) à dose légère, puis les curseurs de l'éditeur. */
 /** Le visage de chacun, d'après ses mesures (portrait) comparées à celles de la ligue : de grands volumes simples, sur une base déjà juste. */
 const ACCENT = 1.5; // chacun sa tête : l'écart à la moyenne de la ligue, un peu poussé
+/** (29/12, son image de l'objectif) La tête un peu plus grande que nature, comme sur son image : le cou, lui, garde sa taille, et paraît donc plus fin. */
+const GRANDE_TETE = 0.12;
 function mouleStudio(M) {
   const z = Object.fromEntries(Object.entries(LIGUE).map(([k, [m, e]]) => [k, Math.tanh(((M[MESURES.indexOf(k)] ?? 0) - m) / e / 1.1)])), borne = (v) => Math.max(-1, Math.min(1, v)), lvr = 0.5 * (z.levreH + z.levreB);
   const mach = borne(0.8 * z.lBouche + 0.5 * z.lMenton - 0.4 * z.lNez), long = borne(0.9 * z.mentonY - 0.2 * z.lNez), joue = borne(z.lNez - 0.4 * z.mentonY), ment = borne(1.1 * z.lMenton - 0.4 * z.lBouche), prof = borne(0.8 * z.pontL + 0.5 * z.nezY - 0.6 * z.nezL), haut = borne(0.8 * z.front - 0.3 * z.mentonY), sour = borne(0.8 * z.front - 0.4 * z.lNez), oe = borne(0.7 * z.front - 0.6 * z.pontL);
@@ -1128,7 +1130,7 @@ function traitsStudio(A, globe = false) {
 }
 export function teteStudio(base, A) {
   return memoire('s' + JSON.stringify([A.forme, A.joues, A.machoire, A.menton, A.nez, A.sourcils, A.levres, A.bouche, A.regard, A.oreilles, A.cheveux, A.barbe, A.lunettes, A.photo?.forme, A.portrait, A.photo?.haut, A.photo?.longue, A.photo?.volume, A.photo?.sourcils]), 60, () => {
-    const t = traitsStudio(A), globe = traitsStudio(A, true), dans = (f) => (p) => { p[0] /= ECHELLE; p[1] = (p[1] - HAUT) / ECHELLE; p[2] = (p[2] - AVANT) / ECHELLE; f(p); p[0] *= ECHELLE; p[1] = p[1] * ECHELLE + HAUT; p[2] = p[2] * ECHELLE + AVANT; };
+    const t = traitsStudio(A), globe = traitsStudio(A, true), dans = (f) => (p) => { p[0] /= ECHELLE; p[1] = (p[1] - HAUT) / ECHELLE; p[2] = (p[2] - AVANT) / ECHELLE; f(p); { const g = GRANDE_TETE * lisse(p[1], -0.062, -0.012); p[0] *= 1 + g; p[1] = -0.035 + (p[1] + 0.035) * (1 + g); p[2] = -0.008 + (p[2] + 0.008) * (1 + g); } p[0] *= ECHELLE; p[1] = p[1] * ECHELLE + HAUT; p[2] = p[2] * ECHELLE + AVANT; };
     const poser = (g, f = t) => repos(g, deformer(g, dans(f))), souder = (L) => (L.length > 1 ? mergeGeometries(L) : L[0]), gros = 0.93 + 0.4 * (A.sourcils - 0.2), arcS = A.photo ? humeur(A.photo.forme) : { arc: 0, front: 0 };
     // les dents et la langue sont dans la pièce des yeux : elles suivent la bouche, pas l'œil
     const dent = (p) => { const X = Math.min(Math.abs(p[0]), 0.0245), l = (X / 0.0252) ** 2, m = [Math.sign(p[0]) * X, 0.0235 + 0.0023 * l, 0.1076 - 0.0098 * l], [x, y, z] = m; t(m); p[0] += m[0] - x; p[1] += m[1] - y; p[2] += m[2] - z; };
