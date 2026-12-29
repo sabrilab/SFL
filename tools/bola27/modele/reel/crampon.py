@@ -118,7 +118,9 @@ bas_ = doux(-V[:, 1], -.075, -.035); taille = np.exp(-((zz - .004) / .034) ** 2)
 rond = np.interp(zz, [.110, .125, .140, .152, .164, .172, .1790], [1, .985, .96, .97, 1.02, 1.04, 1.0])
 se = (1 - .05 * doux(zz, -.02, .05) - .085 * doux(zz, .050, .110) - .05 * doux(-zz, .02, .07) - .085 * taille * bas_) * rond * (1 - .040 * doux(zz, .030, .085))      # (un vrai crampon est étroit : 0,34 de large pour 1 de long)
 V[:, 0] = ax_ + (V[:, 0] - ax_) * se - .0022 * doux(zz, .115, .175) - .0030 * doux(V[:, 0] - ax_, .020, .050) * doux(zz, .04, .09)
-V[:, 1] = np.where(V[:, 1] > .024, .024 + (V[:, 1] - .024) * (1 - .10 * doux(zz, .060, .120) - .06 * doux(zz, .112, .172)), V[:, 1]); V[:, 2] = zz + .0045 * doux(zz, .10, .17)
+# (29/12, le huitième jury : « longue et basse, une chaussure de ville ») l'avant-pied prend de la hauteur au lieu d'en perdre (+ 18 % au bout, il en perdait 16) et la chaussure
+# se raccourcit de 6 mm, étalés de la voûte à la pointe : un bout plein et rond, comme sur l'image de Bola. Plus haut encore (+ 22 %, − 8 mm), le bout devient une boîte
+V[:, 1] = np.where(V[:, 1] > .024, .024 + (V[:, 1] - .024) * (1 + .10 * doux(zz, .060, .120) + .08 * doux(zz, .112, .172)), V[:, 1]); V[:, 2] = zz - .0060 * doux(zz, .02, .17)
 # le bout : vu de dessus, un arrondi plein (une superellipse), un peu vers le gros orteil ; chaque tranche est ramenée à cette largeur
 zt_ = V[:, 2]; gz = np.linspace(.096, zt_.max(), 28); m_ = V[:, 1] > .008; bz = [(np.abs(zt_ - z) < .0045) & m_ for z in gz]; dr = np.array([V[b, 0].max() for b in bz]); ga = np.array([V[b, 0].min() for b in bz])
 from scipy.ndimage import gaussian_filter1d as f1; dr, ga = f1(dr, 1.2, mode='nearest'), f1(ga, 1.2, mode='nearest'); tt = np.clip((gz - .100) / (zt_.max() + .0012 - .100), 0, 1); ce = .1715 - .0085 * tt ** 1.4; demi = (dr[1] - ga[1]) / 2 * .95 * np.sqrt(np.maximum(1 - tt ** 1.80, .02)); ce += (dr[1] + ga[1]) / 2 - .1715
