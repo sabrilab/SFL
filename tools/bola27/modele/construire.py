@@ -1,3 +1,4 @@
+# REMPLACÉ le 29/12/2026 par reel/ (crampon.py, assembler.py) : ne plus écrire dans joueur.bin avec ce script, le nuanceur CRAMPONS lit maintenant un numéro de morceau dans l'ombre.
 """Construit un joueur : ses pièces, leurs os et la peinture de son visage. python3 construire.py <finesse en m> <dossier>"""
 import sys, time, json
 from formes import *; import corps as C, tete as T, cheveux as H, peau as K; from maille import *

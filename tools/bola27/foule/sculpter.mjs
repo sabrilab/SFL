@@ -18,7 +18,8 @@ const RAC = path.join(path.dirname(fileURLToPath(import.meta.url)), '../../..'),
 const ZONE = { peau: 0, haut: 1, bas: 2, chaussure: 3, semelle: 4, poil: 5, propre: 6 };
 const pas = (x, a, b) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 
-const ombreCrampon = (v) => { const m = v >> 6, r = (v & 63) / 63; return m === 0 ? 1 : m === 1 ? (r < 0.39 ? 1 : r) : r; }; // l'octet des crampons porte le morceau (64 × morceau + reste), pas une ombre
+// (29/12) l'octet d'ombre du crampon porte son morceau (64 × morceau + reste, modele/reel/crampon.py) : la tige est au ciel, la semelle aussi hors de ses creux
+const ombreCrampon = (v) => { const m = v >> 6, r = (v & 63) / 63; return m === 0 ? 1 : m === 1 ? (r < 0.39 ? 1 : r) : r; };
 function lire(f, part) {
   const b = fs.readFileSync(f), buf = b.buffer.slice(b.byteOffset, b.byteOffset + b.length), l = new Uint32Array(buf, 0, 1)[0], E = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, l))), G = {}; let o = 4 + l;
   const bloc = (T, k) => { const a = new T(buf, o, k); o += Math.ceil((k * T.BYTES_PER_ELEMENT) / 4) * 4; return a; };

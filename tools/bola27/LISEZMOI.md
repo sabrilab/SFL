@@ -1753,7 +1753,10 @@ geste ne choque de loin, mais de près un corps faisait encore, par instants, ce
 
 Bola : « travaille aussi sur les chaussures parce qu'elles ont l'air trop plates […] comme un vrai pied », et des corps « beaucoup plus réalistes ». Jusque-là, bras, jambes,
 tenue et crampons étaient modelés à la main puis corrigés par des fonctions. Ils viennent maintenant d'un vrai corps d'homme (Human Base Meshes, Blender Studio, CC0), posé
-sur nos os. Les sources sont dans `tools/bola27/modele/reel/` (Python, numpy, scipy et `bpy==5.2.*`, hors dépôt) ; seul `public/jeu/chars/sculpte/joueur.bin` part dans le jeu.
+sur nos os. Les scripts sont dans `tools/bola27/modele/reel/` (Python, numpy, scipy et `bpy==5.2.*`, hors dépôt) ; seul `public/jeu/chars/sculpte/joueur.bin` part dans le jeu.
+Le corps lui-même n'est pas dans le dépôt : `extraire.py` et `niveaux.py` le tirent du `.blend` de Blender Studio (bundle 1.4.1, objets `GEO-body_male_realistic`,
+`Foot - Realistic`, `Hand  - Realistic`), et les `.npz` qu'ils donnent, avec les pièces du jeu d'avant (`jeu_*.npz`, `geo0.json`) et celles déjà faites, sont dans les fichiers du
+projet (`bola27-corps/sources/`). Les anciens `modele/construire.py` et `modele/crampon.py` ne doivent plus écrire dans `joueur.bin`.
 
 - **La chaussure** (`forme.py`, `crampon.py`) : comme chez un bottier, une forme tirée du vrai pied, puis la tige dessus. Le cou-de-pied monte jusqu'à la cheville, le talon est plein,
   la languette, les lacets et les crampons sont en volume. L'ombre de chaque point dit aussi son morceau (0 la tige, 1 la semelle, 2 les lacets, 3 la languette) : ne pas la lisser.
@@ -1766,10 +1769,19 @@ sur nos os. Les sources sont dans `tools/bola27/modele/reel/` (Python, numpy, sc
   malléole, la taille se pince, le bout s'arrondit sans s'aplatir (`crampon.py`, « la silhouette »). Le dedans de la cuisse s'affine sous l'ourlet : en foulée, l'autre jambe
   traversait le short. Le relief des bras se creuse sur une
   carte du rayon (`RELIEF`), jamais en lissant le maillage : le tube rétrécit et le bras devient une caricature.
-- **La carrure** (`auGabarit`, `personnage-bola.js`) : `galbe` (jambes), `muscle` (bras), `ample` (short), `gabarit` sans `athlete` pour le maillot. Les crampons ne changent pas.
+- **La cible** (29/12, 14 h 39, Bola : « Petit rappel de l'objectif visuel », l'affiche aux trois joueurs) : des bras lisses et pleins, sans sillons (`RELIEF` 0,48, le pli du coude
+  comblé), des chaussettes lisses (le protège-tibia ne fait plus qu'un millimètre), un bout de chaussure fin et bas, des coutures nettes. Les blancs jouent en chaussures blanches
+  (`KITS.blancs.semelle` et `.crampon`, `maillot.js`), les noirs en noires.
+- **Les leçons du sixième jury** (deux juges sur trois, face à cette image) : un bout trop fin et trop bas se lit « soulier pointu », on est revenu à mi-chemin. Une tige claire
+  (`clair`, nuanceur `CRAMPONS`) prend des ombres et des coutures deux fois plus douces, sinon le blanc fait sale, et sa languette est plus sombre pour lire les lacets ; la chaussette
+  s'ombre au col de la chaussure. Ramener l'ourlet du short contre le dedans de la cuisse ouvrait un coin clair à l'entrejambe, debout : retiré. Le bas du talon ne se rétrécit pas :
+  le geste talon-talon (`jeu-banc-anim.ts`, « aucun os qui saute ») passait de 43° à 48,7°.
+- **La carrure** (`auGabarit`, `personnage-bola.js`) : `galbe` (jambes), `muscle` (bras), `ample` (short), `gabarit` sans `athlete` pour le maillot. Les crampons ne changent pas. À la carrure 0 aussi,
+  `auGabarit` rend une copie : `rendu/loin.js` écrit ses paliers dans la forme qu'il affiche, et une carrure faite plus tard se clonait sur une forme réduite (chaussettes et short troués).
+- **La foule** porte nos chaussures : `foule/sculpter.mjs` décode l'octet d'ombre du crampon (`ombreCrampon`), sinon les baskets des spectateurs sortent tachées.
 - **Refaire** : chaque pièce écrit un `.npz`, `assembler.py` les met dans `joueur.bin`. Ensuite, toujours : `essais/chaussure.mjs --ecrire` et `PEAU` (`rendu/pied.js`), `foule/faire.mjs`,
   et regarder de près avec `essais/gros-plans.mjs` (le même match rejoué par deux versions).
-- **Le prix** : 44 700 triangles par image de match contre 42 400, le même temps de calcul, 71 ko de plus à charger.
+- **Le prix** : le modèle fait 47 444 triangles contre 43 394, vu de loin il passe par les mêmes paliers légers ; le même temps de calcul, 62 ko de plus à charger (17 ko compressés).
 
 ## Le jeu sur les téléphones modestes, et à deux en réseau (25/12/2026)
 

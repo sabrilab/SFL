@@ -58,8 +58,8 @@ def muscler(P):                                                          # sur u
     x = P[:, 0]; a = np.arctan2(P[:, 1] - 1.4115, P[:, 2] + .036); r = np.hypot(P[:, 1] - 1.4115, P[:, 2] + .036); m = (x > .33) & (x < .69); gx, ga_ = np.linspace(.335, .685, 176), np.arange(120) / 120 * 2 * np.pi; aa, xx = np.meshgrid(ga_, gx)
     A_ = np.concatenate([a[m] + 2 * np.pi * q for q in (-1, 0, 1)]); R = griddata(np.stack([A_ * .045, np.tile(x[m], 3)], 1), np.tile(r[m], 3), (aa * .045, xx), method='linear'); R = np.where(np.isfinite(R), R, np.nanmean(R)); md = ('nearest', 'wrap')
     D = flou(R, (2.5, 2.), mode=md) - flou(R, (13, 11), mode=md); D -= D.mean(1, keepdims=True); d = map_coordinates(D, [np.clip((x - .335) / .35 * 175, 0, 175), (a / (2 * np.pi) * 120) % 120], order=1, mode='grid-wrap')
-    g = lambda o, l: np.exp(-((x - o) / l) ** 2); L_ = flou(R, (15, 9), mode=md) - R; pli = map_coordinates(L_, [np.clip((x - .335) / .35 * 175, 0, 175), (a / (2 * np.pi) * 120) % 120], order=1, mode='grid-wrap'); f = 1 + .85 * pli / np.maximum(r, .01) * g(.450, .036) + RELIEF * d / np.maximum(r, .01) * (1 - .80 * g(.455, .034)) * doux(x, .350, .385) * (1 - doux(x, .620, .660)) + .045 * g(.515, .045) - .030 * g(.400, .040) - .050 * g(.655, .028); Q = P.copy(); Q[:, 1] = 1.4115 + (P[:, 1] - 1.4115) * f; Q[:, 2] = -.036 + (P[:, 2] + .036) * f; return Q
-RELIEF = .60
+    g = lambda o, l: np.exp(-((x - o) / l) ** 2); L_ = flou(R, (15, 9), mode=md) - R; pli = map_coordinates(L_, [np.clip((x - .335) / .35 * 175, 0, 175), (a / (2 * np.pi) * 120) % 120], order=1, mode='grid-wrap'); f = 1 + 1.0 * pli / np.maximum(r, .01) * g(.452, .050) + RELIEF * d / np.maximum(r, .01) * (1 - .90 * g(.455, .042)) * doux(x, .350, .385) * (1 - doux(x, .620, .660)) + .035 * g(.515, .045) + .040 * g(.390, .050) - .050 * g(.655, .028); Q = P.copy(); Q[:, 1] = 1.4115 + (P[:, 1] - 1.4115) * f; Q[:, 2] = -.036 + (P[:, 2] + .036) * f; return Q
+RELIEF = .48
 P0 = P; P = muscler(P); np.savez(sys.argv[4].replace('.npz', '_fin.npz'), v=P, t=t); NF = normales(P, t); arbre = cKDTree(P)
 # la version du jeu : le corps au premier niveau de détail, réduit là où il est plat (la main garde ses doigts)
 j, tl = isoler(leger['v'], leger['t'], 1.30); PL, WL = poser(leger['v'][j]); d, k = cKDTree(P0).query(PL, k=4); w_ = 1 / (d + 1e-4); w_ /= w_.sum(1, keepdims=True); PL = PL + ((P - P0)[k] * w_[..., None]).sum(1); n = uni((NF[k] * w_[..., None]).sum(1))
@@ -70,9 +70,9 @@ CY, CZ = 1.414, -.036; m = (PL[:, 0] > .3535)[tl].all(1); tl = tl[m]
 from scipy.sparse import coo_matrix; from scipy.sparse.csgraph import connected_components
 _, cc = connected_components(coo_matrix((np.ones(2 * len(tl)), (np.r_[tl[:, 0], tl[:, 1]], np.r_[tl[:, 1], tl[:, 2]])), (len(PL),) * 2)); tl = tl[cc[tl[:, 0]] == np.bincount(cc[tl[:, 0]]).argmax()]
 gar = np.unique(tl); r = np.full(len(PL), -1); r[gar] = np.arange(len(gar)); tl = r[tl]; PL, WL, n = PL[gar], WL[gar], n[gar]
-import subprocess, os
-imp = doux(PL[:, 0], .66, .70) * .5; np.concatenate([PL, n, imp[:, None]], 1).astype('<f4').tofile('/tmp/r_p.bin'); tl.astype('<u4').tofile('/tmp/r_t.bin'); print(subprocess.run(['node', 'reduire.mjs', '/tmp/r_p.bin', '/tmp/r_t.bin', '/tmp/r_o.bin', '3500', '.004', '/home/user/SFL'], capture_output=True, text=True).stdout.strip())
-tl = np.fromfile('/tmp/r_o.bin', '<u4').reshape(-1, 3).astype(int); gar = np.unique(tl); r = np.full(len(PL), -1); r[gar] = np.arange(len(gar)); tl = r[tl]; PL, WL, n = PL[gar], WL[gar], n[gar]
+import subprocess, os, tempfile; ICI = os.path.dirname(os.path.abspath(__file__)); TMP = tempfile.mkdtemp()  # (reduire.mjs prend three dans le dépôt)
+imp = doux(PL[:, 0], .66, .70) * .5; np.concatenate([PL, n, imp[:, None]], 1).astype('<f4').tofile(TMP + '/r_p.bin'); tl.astype('<u4').tofile(TMP + '/r_t.bin'); subprocess.run(['node', ICI + '/reduire.mjs', TMP + '/r_p.bin', TMP + '/r_t.bin', TMP + '/r_o.bin', '3500', '.004', os.environ.get('BOLA_RACINE') or os.path.abspath(ICI + '/../../../..')], check=True)
+tl = np.fromfile(TMP + '/r_o.bin', '<u4').reshape(-1, 3).astype(int); gar = np.unique(tl); r = np.full(len(PL), -1); r[gar] = np.arange(len(gar)); tl = r[tl]; PL, WL, n = PL[gar], WL[gar], n[gar]
 e = np.concatenate([tl[:, [0, 1]], tl[:, [1, 2]], tl[:, [2, 0]]]); cle = e.min(1) * len(PL) + e.max(1); uu, ct = np.unique(cle, return_counts=True); bo = e[np.isin(cle, uu[ct == 1])]; sv = {int(a): int(b) for a, b in bo }; L = [min(sv, key=lambda q: PL[q, 0])]
 while sv[L[-1]] != L[0] and len(L) < 500: L.append(sv[L[-1]])
 L = np.array(L); print('tour du bras', len(L), 'sur', len(sv))
@@ -106,5 +106,6 @@ B /= B.sum(1, keepdims=True); M = np.zeros_like(B)
 for c in range(WL.shape[1]): M[:, noms[c][0]] += WL[:, c]
 q = doux(PL[:, 0], .660, .700)[:, None]; bras = B.copy(); bras[:, 14:21] = 0; bras[:, 39:52] = 0; bras /= np.maximum(bras.sum(1, keepdims=True), 1e-6); F = bras * (1 - q) + M * q; o4 = np.argsort(-F, 1)[:, :4]; w4 = np.take_along_axis(F, o4, 1); w4 /= w4.sum(1, keepdims=True)
 ot = T[3 + 2]; a, b = J['pouce'][2], J['pouce'][3]; q = a + (b - a) * .62; print('ongle du pouce : normale', np.round(uni(ot[0] @ np.array([.35, .25, .9])), 2)) 
-import json; NOM = json.load(open('../os.json')); par = {b[1]: b[0] for b in NOM}; mir = [(b[0], par[b[1].replace('Left', 'Right')]) for b in NOM if 'Left' in b[1]]
+# (les os gauches du jeu et leur pendant à droite, par numéro)
+mir = [(3, 5), (4, 6)] + [(i, i + 11) for i in range(10, 21)] + [(32, 35), (33, 36), (34, 37)] + [(i, i + 13) for i in range(39, 52)]
 np.savez(sys.argv[4], v=PL, n=n, t=tl, o=o, j=o4, w=w4, miroir=np.array(mir)); print({k: np.round(q, 4).tolist() for k, q in AI.items()}); print(len(PL), 'points', len(tl), 'triangles', PL.min(0).round(3), PL.max(0).round(3))
