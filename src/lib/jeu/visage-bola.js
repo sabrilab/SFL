@@ -65,6 +65,7 @@ function suivre(genre, X, y, z, ny) {
 /** Le dedans de la bouche fermée, entre les deux lèvres : à combien il est de leur bord (m), ou −1. */
 function dedans(X, y, z) {
   const d = LEVRES.z - (LEVRES.z - COIN.z) * (X / COIN.X) ** 2 - z;
+  if (X < 0.0355 && y > 0.001 && y < (z > 0.070 ? 0.042 : 0.050) && z > -0.012 && d > 0.0080) return d; // (29/12) la bouche a un vrai dedans, joues et palais compris
   return X < COIN.X + 0.0003 && Math.abs(y - levres(X)) < 0.0032 && z > LEVRES.z - 0.0222 && d > 0.0026 ? d : -1;
 }
 /** Là, la peau de la base est noire, avec des restes de lumière : une chair sombre, qui se perd au fond. */
@@ -72,7 +73,7 @@ function peindreBouche(g) {
   const p = g.attributes.position, C = g.attributes.aPart, f = (a, b, k) => a + (b - a) * k;
   for (let i = 0; i < p.count; i++) {
     const d = dedans(Math.abs(p.getX(i)) / ECHELLE, (p.getY(i) - HAUT) / ECHELLE, (p.getZ(i) - AVANT) / ECHELLE); if (d < 0) continue;
-    const k = lisse(d, 0.001, 0.007); C.setXYZW(i, f(0.75, 0.56, k), f(0.61, 0.24, k), f(0.59, 0.23, k), 0.55 * (1 - lisse(d, 0.001, 0.011)));
+    const k = lisse(d, 0.001, 0.007); C.setXYZW(i, f(0.75, 0.30, k), f(0.61, 0.09, k), f(0.59, 0.09, k), 0.55 * (1 - lisse(d, 0.001, 0.011)));
   }
 }
 
@@ -99,6 +100,7 @@ function bouche(os) {
     point(x, Y - 0.0030 + (0.0098 - 0.0056 * v * v) * Math.sqrt(Math.max(0, 1 - u * u)) - 0.0010 * bosse(u / 0.14) * (1 - v), Z - 0.0184 + 0.0074 * v, 0.70, 0, 0, 0.10 + 0.62 * v, 1, 1);
     if (k && i) { const a = debut + k * L + i; I.push(a - L - 1, a - 1, a - L, a - L, a - 1, a); }
   }
+  { const f = Z - 0.0400, noir = (x, y, m) => point(x, y, f, 0, 0, 0, 0, m), q = [noir(-0.030, 0.044, 0), noir(0.030, 0.044, 0), noir(-0.030, -0.006, 1), noir(0.030, -0.006, 1)]; I.push(q[0], q[2], q[1], q[1], q[2], q[3]); } // (29/12) le fond de la gorge : un voile noir derrière la langue
   const n = P.length / 3, g = new THREE.BufferGeometry(), S = new Uint8Array(n * 4), W = new Uint8Array(n * 4); for (let i = 0; i < n; i++) { S[i * 4] = os; W[i * 4] = 255; }
   g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setIndex(I); g.computeVertexNormals();
   g.setAttribute('normal', new THREE.BufferAttribute(Int8Array.from(g.attributes.normal.array, (v) => Math.round(v * 127)), 3, true));
