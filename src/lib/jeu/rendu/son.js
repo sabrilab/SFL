@@ -14,6 +14,8 @@
 // bruit aigu), le tacle et la chute (bruit grave étouffé), le sifflet (deux sinus voisins, trille) à l'engagement, aux
 // fautes et à la fin (trois coups), la foule (bruit rose filtré en boucle, qui enfle avec le danger, et la clameur du but).
 
+import { contexteSon, sonDejaOuvert } from './contexte-son.js';
+
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
 
 /** La rumeur (0..1) : balle près d'un but, frappe en vol. Pur. */
@@ -77,7 +79,7 @@ export function creerSon({ reduit = false } = {}) {
   if (reduit || typeof window === 'undefined') return vide;
   const AC = window.AudioContext || window.webkitAudioContext;
   if (!AC) return vide;
-  let ctx = null, sortie = null, bruit = null, rose = null, foule = null, fouleG = null, muet = false, voix = 0;
+  let ctx = null, sortie = null, comp = null, bruit = null, rose = null, foule = null, fouleG = null, muet = false, voix = 0;
   const derniers = {};
 
   // (15/12, Sabri : « il y a pas de son dans l'application », iPhone) Trois causes sur iOS, traitées ici :
@@ -108,11 +110,11 @@ export function creerSon({ reduit = false } = {}) {
   function ouvrir() {
     voieMedia();
     if (ctx) { relancer(); return; }
-    try { ctx = new AC({ latencyHint: 'interactive' }); } catch { ctx = null; return; }
+    ctx = contexteSon(); if (!ctx) return; // (29/12 : celui de la page, ouvert parfois avant le match, ./contexte-son.js)
     relancer();
     // (un son vide joué dans le geste : c'est lui qui ouvre vraiment la sortie sur les vieux iOS)
     try { const v0 = ctx.createBufferSource(); v0.buffer = ctx.createBuffer(1, 1, 22050); v0.connect(ctx.destination); v0.start(0); } catch {}
-    const comp = ctx.createDynamicsCompressor();
+    comp = ctx.createDynamicsCompressor();
     comp.threshold.value = -16; comp.knee.value = 12; comp.ratio.value = 5; comp.attack.value = 0.003; comp.release.value = 0.2;
     sortie = ctx.createGain(); sortie.gain.value = muet ? 0 : 0.55;
     sortie.connect(comp); comp.connect(ctx.destination);
@@ -140,6 +142,7 @@ export function creerSon({ reduit = false } = {}) {
   addEventListener('keydown', touche);
   const retour = () => { if (document.visibilityState === 'visible') { relancer(); if (media?.paused && ctx) media.play().catch(() => {}); } else media?.pause(); };
   document.addEventListener('visibilitychange', retour); addEventListener('pageshow', retour);
+  if (sonDejaOuvert()) ouvrir();
   function basculer() { muet = !muet; if (sortie) sortie.gain.setTargetAtTime(muet ? 0 : 0.55, ctx.currentTime, 0.03); }
 
   const pret = () => ctx && ctx.state === 'running' && !muet;
@@ -256,7 +259,9 @@ export function creerSon({ reduit = false } = {}) {
       removeEventListener('keydown', touche); document.removeEventListener('visibilitychange', retour); removeEventListener('pageshow', retour);
       try { media?.pause(); } catch {}
       try { foule?.stop(); } catch {}
-      ctx?.close().catch(() => {});
+      // (le contexte est celui de la page : il dort jusqu'au prochain match, et la chaîne de celui-ci se débranche)
+      try { sortie?.disconnect(); comp?.disconnect(); } catch {}
+      ctx?.suspend().catch(() => {});
     },
   };
 }

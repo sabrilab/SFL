@@ -2,13 +2,13 @@
 
 // La réalité augmentée de Bola 27 (14/12, Sabri : « j'ouvre la caméra et […] je le mets sur une table […] c'est les
 // mêmes touches »). Le moteur est dans src/lib/jeu/rendu/ar.js ; ici, les boutons :
-//   - « Sur la table », sous « Jouer » avant et après le match, si le navigateur sait ouvrir la caméra ;
+//   - « Sur la table », dans la barre d'outils de l'accueil (./menu.tsx), si le navigateur sait ouvrir la caméra ;
 //   - pendant la réalité augmentée, en haut à gauche : fermer, replacer, plus petit, plus grand ;
 //   - avec WebXR (Android) ou dans l'app iPhone (ARKit), tant que la maquette n'est pas posée : une mire au centre, puis
 //     « Poser ». Dans l'app iPhone, la réalité augmentée s'ouvre d'elle-même dès que le jeu est chargé.
 // Les commandes du match (stick, boutons, manettes, clavier) ne changent pas. Noir et blanc, comme le reste du jeu.
 
-import { useEffect, useState, type RefObject } from "react";
+import { useEffect, useState } from "react";
 
 export type ModeAR = "natif" | "webxr" | "slam" | "camera";
 export type EtatAR = { actif: boolean; mode: ModeAR | null; place: "cherche" | "vise" | "pose"; erreur: string | null };
@@ -57,23 +57,6 @@ function IconeTable({ className }: { className?: string }) {
       <path d="M11 18l12 6M17 15v12" {...trait} strokeWidth={1.3} opacity={0.6} />
       <path d="M3 8V4h4M27 4h4v4M31 26v4h-4M7 30H3v-4" {...trait} />
     </svg>
-  );
-}
-
-/** le bouton sous « Jouer » */
-export function BoutonRealite({ match, mode, racine }: { match: MatchAR; mode: ModeAR; racine: RefObject<HTMLElement | null> }) {
-  return (
-    <button
-      onClick={(e) => {
-        e.stopPropagation();
-        // dans le toucher même : iOS n'accorde le gyroscope que là
-        void match.ar.entrer(racine.current, mode);
-      }}
-      className="flex h-11 w-full max-w-[320px] items-center justify-center gap-2 rounded-full border border-white/60 text-[15px] font-semibold text-white"
-    >
-      <IconeTable className="h-5 w-5" />
-      Sur la table
-    </button>
   );
 }
 

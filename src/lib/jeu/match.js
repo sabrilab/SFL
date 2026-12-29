@@ -195,7 +195,7 @@ export function profilsJoueurs(graine, profils, roles, numeros) {
 /**
  * Lance le jeu dans conteneur. Renvoie { demarrer(), detruire(), _test }.
  * @param {HTMLElement} conteneur
- * @param {{ terrain?: 'salle' | 'hippodrome' | 'futsal' | 'plage', apparences?: any[] | null, photo?: string | null, surEtat?: (etat: any) => void, reduit?: boolean, duree?: number, surProgres?: (p: number) => void, surSalon?: () => void, surDemarrer?: () => void, surTouches?: (marque: string) => void, surPanneau?: () => void }} [options]
+ * @param {{ terrain?: 'salle' | 'hippodrome' | 'futsal' | 'plage', apparences?: any[] | null, photo?: string | null, surEtat?: (etat: any) => void, reduit?: boolean, duree?: number, surProgres?: (p: number) => void, surSalon?: () => void, surDemarrer?: () => void, surTouches?: (marque: string) => void, surPanneau?: () => void, arreter?: () => boolean }} [options]
  *   photo : ta photo du studio ; surEtat : le tableau (HUD) ; reduit : « Réduire les animations » ; duree : en secondes ;
  *   surSalon : une manette demande l'écran Manettes (A / ✕ ou Menu avant le match) ; surDemarrer : Menu / Options
  *   dans l'écran Manettes ; surPanneau : Vue / Share en match (bola-app#32, lot C : masquer ou montrer le panneau des touches) ;
@@ -204,7 +204,7 @@ export function profilsJoueurs(graine, profils, roles, numeros) {
  *   equipes (le banc d'essai), dix joueurs pareils, sans banc. Au salon, equipes(…) en change sans recharger le stade.
  */
 // eslint-disable-next-line @typescript-eslint/no-unused-vars
-export async function creerMatch(conteneur, { profils: profilsDonnes = null, equipes = null, allure = null, miTemps = false, apparences = null, photo = null, surEtat = () => {}, reduit = false, duree = 150, surProgres = () => {}, surSalon = () => {}, surDemarrer = () => {}, surTouches = () => {}, surPanneau = () => {}, terrain = 'salle', mission = null } = {}) {
+export async function creerMatch(conteneur, { profils: profilsDonnes = null, equipes = null, allure = null, miTemps = false, apparences = null, photo = null, surEtat = () => {}, reduit = false, duree = 150, surProgres = () => {}, surSalon = () => {}, surDemarrer = () => {}, surTouches = () => {}, surPanneau = () => {}, arreter = () => false, terrain = 'salle', mission = null } = {}) {
   // (15/12, Sabri : « tu le fais à l'hippodrome de Marcq […] le terrain city ») deux décors : le plateau BOLA (salle) et le
   // city de l'hippodrome de Marcq (plateau-hippodrome.js : le même terrain, des barrières basses, la balle sort par-dessus)
   // (29/12, Bola : « une map en salle de futsal, une map de beach soccer […] ça fera 4 ») quatre lieux, et ce qu'ils ont de différent
@@ -267,6 +267,15 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, equ
     : lieu === 'plage' ? (await import('./plateau-plage.js')).creerPlage : creerPlateau;
   const pl = await creerDecor(renderer, { qualite, base: '/jeu/plateau/', largeur: W, hauteur: H });
   await mesures;
+  // (29/12) on a choisi une autre map pendant que celle-ci se chargeait : on s'arrête là, et la carte graphique reprend sa mémoire. Avant, les
+  // deux se chargeaient jusqu'au bout, l'une pour rien, et un téléphone tenait deux stades à la fois
+  const renoncer = (corps = []) => {
+    if (!arreter()) return;
+    for (const c of corps) c?.perso?.liberer();
+    pl.image.dispose(); renderer.dispose(); renderer.forceContextLoss(); renderer.domElement.remove();
+    throw new DOMException('une autre map', 'AbortError');
+  };
+  renoncer();
   const decor = mission?.ville && hippodrome ? await (await import('./aventure/decor-match.js')).poserVille(pl, mission, { fin: qualite === 'jeuPlein' || qualite === 'jeuUltra' }) : null;
   if (decor) pl.arrivee = decor.arrivee;
   surProgres(0.4);
@@ -416,6 +425,7 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, equ
     surProgres(0.4 + (++charges / specs.length) * 0.55);
     return { e, role, interp: { x: 0, z: 0, cap: 0 }, prec: { x: 0, z: 0 }, cache: {}, ...c };
   }));
+  renoncer(vus);
   /** Un corps qui ne servira plus : hors de la scène, sa mémoire rendue (la géométrie est commune à tous). */
   const jeter = ({ perso }) => { perso.racine.removeFromParent(); perso.racine.traverse((o) => o.skeleton?.dispose()); perso.liberer(); };
   /** Le corps d'un joueur s'il est fait ; sinon il se fait (sans bloquer le jeu) et prendra sa place ensuite. */
@@ -1347,10 +1357,10 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, equ
     const t = Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2), asp = camera.aspect;
     // la moitié de ce qu'on veut voir : 1,5 m de large (les deux joueurs, ou toi et la place du « + »), 1,2 m de haut
     const d = Math.max(1.2 / t, 1.55 / (t * asp)) + 0.2;
-    // en largeur, les boutons sont à droite (page.tsx : 42 % de l'écran, 360 px au plus) : les deux places au milieu de ce
+    // en largeur, les boutons sont à droite (menu.tsx, --panneau : 42 % de l'écran, 360 px au plus, 440 sur un ordinateur) : les deux places au milieu de ce
     // qui reste ; en hauteur, la caméra regarde plus bas pour que les joueurs montent dans l'image (les boutons sont en bas)
     const milieu = vitrine.pote ? 0 : PLACE_V / 2, demi = d * t * asp;
-    const ox = asp <= 1.3 ? 0 : milieu + Math.min(0.42, 360 / cw) * demi, oy = asp < 0.9 ? -0.55 * d * t : 0;
+    const ox = asp <= 1.3 ? 0 : milieu + Math.min(0.42, (cw < 1280 ? 360 : 440) / cw) * demi, oy = asp < 0.9 ? -0.55 * d * t : 0;
     camera.position.copy(versMondeJeu({ x: ox, y: 1.15, z: d }, w));
     camera.lookAt(versMondeJeu({ x: ox, y: 0.98 + oy, z: 0 }, w));
     flou.force = 1; flou.net = d + 0.55; flou.rayon = 0.0105; // (les enseignes du fond se lisent encore)
@@ -1866,10 +1876,13 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, equ
   let raf = 0;
   const mesure = new URLSearchParams(location.search).has('mesure') ? (await import('./rendu/mesure.js')).creerMesure(conteneur, () => ({ toile: `${W}×${H}`, regime: regime?.etat(), ligne: ligne ? { retard: ligne.S.retard, attente: ligne.S.attente, desaccords: ligne.S.desaccords } : null })) : null;
   let gele = false; // le banc fait avancer la simulation lui-même (avancer(n)) : la boucle ne fait que rendre
+  let couvert = false;
   function boucle(ms) {
     if (!enXR) raf = requestAnimationFrame(boucle);
     // (gelée par le banc : c'est avancer(n) qui fait les pas et le rendu)
     if (gele) return;
+    // (29/12) le choix de la map ou le chargement couvre l'écran (page.tsx) : rien à dessiner dessous, l'image du menu garde tout le téléphone
+    if (couvert && (m().phase === 'attente' || m().phase === 'fin')) { horloge.update(ms); horloge.getDelta(); manettes.lire(ms / 1000, m()); return; }
     const seRegle = regime && !renderer.xr.isPresenting;
     if (seRegle && regime.saute(ms)) return;
     // (avant de dessiner : changer la définition efface la toile)
@@ -2138,6 +2151,8 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, equ
       majEtat(); signaler();
     },
     /** L'écran Manettes ouvert (salon) ou fermé (repos) ; abonner / instantane pour l'écran (manettes.tsx). */
+    /** (29/12) Un écran opaque est posé sur le jeu : on ne dessine plus tant qu'il y est. */
+    couvrir(v) { couvert = !!v; },
     salon(ouvert) { manettes.mode(ouvert ? 'salon' : 'repos'); },
     /** Lever la pause (le voile de pause est touchable : au doigt, à la souris) */
     reprendre() { poserPause(false); },

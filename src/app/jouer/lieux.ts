@@ -11,17 +11,17 @@ export type Lieu = {
   sol: string;
   traits: [string, string];
   /** L'arrivée au terrain (l'intro du match) : ce qui s'écrit pendant qu'on y va. */
-  arrivee?: { titre: string; detail: string };
-  images: string[];
+  arrivee?: { mention: string; titre: string; sous?: string };
 };
 
-const images = (cle: string) => [0, 1, 2].map((k) => `/jeu/menu/${cle}-${k}.webp`);
+/** L'affiche d'une map (tools/bola27/essais/affiches.mjs) : en largeur, tenue droite (-p), et la vignette de sa carte (-v). */
+export const afficheDuLieu = (cle: Terrain, forme: "" | "-p" | "-v" = "") => `/jeu/menu/${cle}${forme}.webp`;
 
 export const LIEUX: Lieu[] = [
-  { cle: "salle", nom: "Stade BOLA", lieu: "La nuit, sous les projecteurs", sol: "Pelouse", traits: ["Panneaux LED", "Ça ne sort pas"], images: images("salle") },
-  { cle: "hippodrome", nom: "Hippodrome", lieu: "Le city de Marcq-en-Barœul", sol: "Synthétique", traits: ["Dimanche SFL", "En plein air"], arrivee: { titre: "Hippodrome de Marcq", detail: "Dimanche SFL" }, images: images("hippodrome") },
-  { cle: "futsal", nom: "Futsal", lieu: "Le palais des sports", sol: "Parquet", traits: ["Le ballon file", "En salle"], arrivee: { titre: "Futsal", detail: "Le palais des sports" }, images: images("futsal") },
-  { cle: "plage", nom: "Beach soccer", lieu: "Face à la mer", sol: "Sable", traits: ["Le ballon s'arrête", "Fin de journée"], arrivee: { titre: "Beach soccer", detail: "Face à la mer" }, images: images("plage") },
+  { cle: "salle", nom: "Stade BOLA", lieu: "La nuit, sous les projecteurs", sol: "Pelouse", traits: ["Panneaux LED", "Ça ne sort pas"] },
+  { cle: "hippodrome", nom: "Hippodrome", lieu: "Le city de Marcq-en-Barœul", sol: "Synthétique", traits: ["Dimanche SFL", "En plein air"], arrivee: { mention: "Dimanche · SFL", titre: "Hippodrome de Marcq", sous: "Terrain 1 · city" } },
+  { cle: "futsal", nom: "Futsal", lieu: "Le palais des sports", sol: "Parquet", traits: ["Le ballon file", "En salle"], arrivee: { mention: "Le palais des sports", titre: "Futsal" } },
+  { cle: "plage", nom: "Beach soccer", lieu: "Face à la mer", sol: "Sable", traits: ["Le ballon s'arrête", "Fin de journée"], arrivee: { mention: "Face à la mer", titre: "Beach soccer" } },
 ];
 
 export const estTerrain = (v: unknown): v is Terrain => LIEUX.some((l) => l.cle === v);
