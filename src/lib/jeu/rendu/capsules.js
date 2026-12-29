@@ -55,9 +55,11 @@ export function cadreAu(A, B, L, tan, sol = 0.02) {
   return [[x0, y0], [x1, y0], [x1, y1], [x0, y1]].map(([x, y]) => [h[0] * x + n[0] * y, h[1] * x + n[1] * y]);
 }
 
+// (29/12) w = -1 : pas une lampe, un œil vu sous le sol (la caméra, y retourné). Ce que le corps lui cache, c'est ce que le vernis du parquet
+// renvoie de lui : le reflet des joueurs, au prix d'une ombre (rendu/sols.js).
 const VERT = `attribute vec4 aA; attribute vec4 aB; uniform vec4 uLampes[ 4 ]; uniform int uNb; uniform float uTan; uniform float uSol; uniform vec2 uDemi;
 varying vec4 vA; varying vec4 vB; varying vec4 vLampe; varying vec4 vCanal; varying vec2 vP;
-vec3 vers( vec3 p, vec4 l ) { return normalize( l.w > 0.5 ? l.xyz - p : l.xyz ); }
+vec3 vers( vec3 p, vec4 l ) { return normalize( l.w > 0.5 ? l.xyz - p : l.w < -0.5 ? p - l.xyz : l.xyz ); }
 void main() {
   int i = gl_InstanceID % uNb;
   vLampe = uLampes[ i ]; vCanal = vec4( i == 0 ? 1.0 : 0.0, i == 1 ? 1.0 : 0.0, i == 2 ? 1.0 : 0.0, i == 3 ? 1.0 : 0.0 ); vA = aA; vB = aB;
@@ -73,11 +75,11 @@ void main() {
 const FRAG = `uniform float uTan; uniform float uSol; varying vec4 vA; varying vec4 vB; varying vec4 vLampe; varying vec4 vCanal; varying vec2 vP;
 float courbe( float x ) { return smoothstep( -1.0, 1.0, x ); }
 void main() {
-  vec3 G = vec3( vP.x, uSol, vP.y ), d = normalize( vLampe.w > 0.5 ? vLampe.xyz - G : vLampe.xyz ), ba = vB.xyz - vA.xyz, ga = G - vA.xyz;
+  vec3 G = vec3( vP.x, uSol, vP.y ), d = normalize( vLampe.w > 0.5 ? vLampe.xyz - G : vLampe.w < -0.5 ? G - vLampe.xyz : vLampe.xyz ), ba = vB.xyz - vA.xyz, ga = G - vA.xyz;
   float k = dot( d, ba ), u = clamp( ( dot( ga, ba ) - dot( ga, d ) * k ) / max( 1e-4, dot( ba, ba ) - k * k ), 0.0, 1.0 );
   vec3 P = ba * u - ga; float t = dot( P, d );
   if ( t <= 0.0 ) discard;
-  float e = length( P - d * t ), r = mix( vA.w, vB.w, u ), R = max( 0.004, uTan * t );
+  float e = length( P - d * t ), r = mix( vA.w, vB.w, u ), R = max( 0.004, ( vLampe.w < -0.5 ? 0.07 : uTan ) * t );
   gl_FragColor = vec4( 1.0 ) - vCanal * ( courbe( ( e + r ) / R ) - courbe( ( e - r ) / R ) );
 }`;
 

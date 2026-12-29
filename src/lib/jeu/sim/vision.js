@@ -37,7 +37,8 @@ export function tempsCourse(j, x, z, vm = C.vSprint, portee = 0) {
 
 // La balle qui roule : elle freine d'elle-même (g1) et d'autant plus qu'elle va vite (k v², l'air ; moins au-delà de 11 m/s : la crise de
 // traînée). v² + g1/k décroît en e^(−2kx) : la vitesse et l'heure à chaque mètre sont exactes.
-const G1 = BALLON.muRoule * G, FREIN = [[7, 0.0256], [9, 0.0248], [11, 0.022], [13, 0.0167], [16, 0.013], [20, 0.0122]];
+let G1; suivreTerrain(() => { G1 = BALLON.muRoule * G; }); // (29/12 : le parquet et le sable freinent autrement que l'herbe)
+const FREIN = [[7, 0.0256], [9, 0.0248], [11, 0.022], [13, 0.0167], [16, 0.013], [20, 0.0122]];
 function freinAir(v0) {
   for (let i = 1; i < FREIN.length; i++) if (v0 < FREIN[i][0]) { const [a, ka] = FREIN[i - 1], [b, kb] = FREIN[i]; return ka + (kb - ka) * clamp((v0 - a) / (b - a), 0, 1); }
   return FREIN[FREIN.length - 1][1];

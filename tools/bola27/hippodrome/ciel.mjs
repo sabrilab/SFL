@@ -3,7 +3,9 @@
 // couche de 900 m d'épaisseur, traversée pas à pas, la lumière du soleil suivie dans le nuage) : trop lourd pour un
 // téléphone, donc peint une fois ici, et le jeu ne lit plus qu'une image (plateau-hippodrome.js, le ciel).
 //
-//   BOLA27_CHROMIUM=/opt/pw-browsers/chromium node tools/bola27/hippodrome/ciel.mjs [--largeur 4096] [--sortie fichier.webp]
+//   BOLA27_CHROMIUM=/opt/pw-browsers/chromium node tools/bola27/hippodrome/ciel.mjs [--lieu plage] [--largeur 4096] [--sortie fichier.webp]
+//
+// (29/12) --lieu plage : le ciel de la plage (plateau-plage.js), une fin de journée d'été : le même soleil, un peu plus bas, moins de nuages, tout plus chaud.
 //
 // L'image : u, le tour de l'horizon (atan(z, x)) ; v, du bas (l'horizon) au haut (le zénith), la hauteur à la puissance 1,6
 // (plus de finesse près de l'horizon, là où l'on regarde) ; les couleurs linéaires divisées par deux, puis codées en sRGB.
@@ -11,8 +13,9 @@ import { writeFileSync } from "node:fs";
 import { chromium } from "playwright";
 
 const arg = (n, d) => { const i = process.argv.indexOf("--" + n); return i > 0 ? process.argv[i + 1] : d; };
-const L = +arg("largeur", 4096), H = L / 8, SORTIE = arg("sortie", new URL("../../../public/jeu/hippodrome/ciel.webp", import.meta.url).pathname);
-const SOLEIL = [-0.74, 0.5, -0.5]; // (plateau-hippodrome.js, soleilDir)
+const PLAGE = arg("lieu", "marcq") === "plage";
+const L = +arg("largeur", PLAGE ? 3072 : 4096), H = L / 8, SORTIE = arg("sortie", new URL(`../../../public/jeu/${PLAGE ? "plage" : "hippodrome"}/ciel.webp`, import.meta.url).pathname);
+const SOLEIL = PLAGE ? [-0.74, 0.44, -0.5] : [-0.74, 0.5, -0.5]; // (plateau-hippodrome.js et plateau-plage.js, soleilDir)
 
 const FRAG = `#version 300 es
 precision highp float; precision highp int; out vec4 sortie; uniform vec2 uTaille; uniform vec3 uSoleil; uniform float uX;
@@ -62,6 +65,15 @@ void main() {
   vec3 s = clamp( ciel * 0.5, 0.0, 1.0 ); s = mix( s * 12.92, 1.055 * pow( s, vec3( 1.0 / 2.4 ) ) - 0.055, step( 0.0031308, s ) );
   sortie = vec4( s + ( h3( vec3( gl_FragCoord.xy, 3.0 + uX ) ) - 0.5 ) / 255.0, 1.0 );
 }`;
+/** Ce qui change à la plage : [de la version de Marcq, à celle-là]. */
+const TEINTES = PLAGE ? [
+  ["vec3 HORIZON = vec3( 0.74, 0.87, 1.0 ), ZENITH = vec3( 0.1, 0.29, 0.72 );", "vec3 HORIZON = mix( vec3( 0.7, 0.83, 0.96 ), vec3( 1.04, 0.9, 0.74 ), pow( 0.5 + 0.5 * dot( normalize( d.xz ), normalize( S.xz ) ), 1.6 ) ), ZENITH = vec3( 0.07, 0.25, 0.66 );"],
+  ["vec3( 1.0, 0.84, 0.6 ) * ( pow( max( ds, 0.0 ), 5.0 ) * 0.2", "vec3( 1.0, 0.78, 0.5 ) * ( pow( max( ds, 0.0 ), 5.0 ) * 0.24"],
+  ["grand - ( 1.0 - 0.475 * profil )", "grand - ( 1.0 - 0.425 * profil )"],
+  ["vec3( 1.5, 1.38, 1.18 ) * soleil", "vec3( 1.62, 1.32, 1.0 ) * soleil"],
+  ["mix( vec3( 0.36, 0.43, 0.55 ), vec3( 0.52, 0.62, 0.78 ), h )", "mix( vec3( 0.44, 0.44, 0.52 ), vec3( 0.54, 0.62, 0.78 ), h )"],
+] : [];
+const PEINDRE = TEINTES.reduce((s, [a, b]) => { if (!s.includes(a)) throw new Error("ciel : « " + a.slice(0, 40) + " » n'est plus dans le shader"); return s.replace(a, b); }, FRAG);
 
 const nav = await chromium.launch({ executablePath: process.env.BOLA27_CHROMIUM || undefined, args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
 const page = await nav.newPage(); page.on("console", (m) => console.log(m.text()));
@@ -73,6 +85,6 @@ const url = await page.evaluate(async ({ FRAG, L, H, SOLEIL }) => {
   const sortie = document.createElement("canvas"); sortie.width = L; sortie.height = H; const x = sortie.getContext("2d"), t = performance.now();
   for (let i = 0; i < N; i++) { g.uniform1f(g.getUniformLocation(p, "uX"), i * l); g.drawArrays(g.TRIANGLES, 0, 3); g.finish(); x.drawImage(c, i * l, 0); await new Promise((r) => setTimeout(r)); }
   console.log(`peint en ${((performance.now() - t) / 1000).toFixed(1)} s`); return sortie.toDataURL("image/webp", 0.88);
-}, { FRAG, L, H, SOLEIL });
+}, { FRAG: PEINDRE, L, H, SOLEIL });
 await nav.close();
 const b = Buffer.from(url.split(",")[1], "base64"); writeFileSync(SORTIE, b); console.log(`${SORTIE} : ${L} × ${H}, ${(b.length / 1024).toFixed(0)} Ko`);

@@ -20,6 +20,7 @@
 import { BUT_DL, BUT_H, BX, BZ, CORPS, LB, TERRAIN, butDe } from './constantes.js';
 import { clamp, enrouler } from './corps.js';
 import { intentionVide } from './ia.js';
+import { LIEUX } from './lieux.js';
 import { atan2, cos, hypot, sin } from './maths.js';
 
 const DEG = Math.PI / 180;
@@ -54,7 +55,7 @@ function reagir(m, j, C) {
   m.coupeVues = [nom, vues[0]];
   return { nom, t0, c: cote, i: null, vers };
 }
-/** Le soleil du city de l'hippodrome, vu d'en haut (rendu/lumiere.js) : un visage tourné par là est éclairé. */
+/** Le soleil des lieux en plein air (lieux.js), vu d'en haut (rendu/lumiere.js) : un visage tourné par là est éclairé. */
 const SOLEIL = { x: 0.56, z: -0.83 };
 
 /** La distance de (px, pz) au segment qui va de (ax, az) à (bx, bz). */
@@ -67,7 +68,7 @@ export const tientLa = (x, z) => Math.abs(x) < BX - 0.4 && Math.abs(z) < BZ - 0.
 
 /** Où il marche et d'où on le regarde : la direction, l'angle et le côté les moins gênés. Faux s'il n'y a pas la place. */
 function placer(m, C, j) {
-  const gardien = j.gardien, s = hypot(j.v.x, j.v.z), dehors = m.terrain === 'hippodrome', zb = butDe(1 - j.e);
+  const gardien = j.gardien, s = hypot(j.v.x, j.v.z), dehors = !!LIEUX[m.terrain]?.soleil, zb = butDe(1 - j.e);
   // (le gardien reste sur sa ligne, face au terrain ; l'autre finit de freiner, puis repart où il va)
   const cap = gardien ? (butDe(j.e) > 0 ? Math.PI : 0) : s > 1 ? atan2(j.v.x, j.v.z) : j.cap;
   const x0 = j.p.x + (gardien ? 0 : j.v.x * 0.26), z0 = j.p.z + (gardien ? 0 : j.v.z * 0.26), marche = gardien ? 0 : PLAN.marche;

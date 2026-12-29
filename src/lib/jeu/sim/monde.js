@@ -78,17 +78,18 @@ import { FIGURES } from './figures.js';
 import { demanderPont, pasPont, pasPonte, jouerGrandPont, jouerPont } from './pont.js';
 import { atan2, cos, hypot, sin } from './maths.js';
 import { exigerMesures, CLIPS } from './clips.js';
+import { LIEUX, lieuDe } from './lieux.js';
 
 /**
  * Crée un match. humains : [bool, bool] (une équipe jouée par un humain) ; aides : [aide0, aide1] (1 = pouce,
  * 0,5 = manette, 0 = IA) ; journal : une fonction (type, ...valeurs) pour le banc.
- * (22/12) terrain : 'salle', 'hippodrome', ou 'rue' (18 × 9,2 m, deux petits buts sans gardien, ni sortie ni faute ; un contre
+ * (22/12) terrain : un lieu (lieux.js : 'salle', 'hippodrome', 'futsal', 'plage'), ou 'rue' (18 × 9,2 m, deux petits buts sans gardien, ni sortie ni faute ; un contre
  * un par défaut, presents: [4, 9]) ; premier : le match s'arrête au premier qui a ce nombre de buts (0 : au temps).
  * equipes : les stats des sept joueurs de chaque équipe (sim/effectif.js ; sans elles, tous jouent pareil) ; miTemps : une
  * pause au milieu du match (phase « mitemps »), jusqu'à ce que chaque humain soit prêt.
  */
 export function creerMonde({ graine = 1, duree = JEU.duree, humains = [true, false], aides = [1, 0], journal = null, presents = null, tactiques = null, terrain = null, force = 1, premier = 0, equipes = null, miTemps = false } = {}) {
-  const lieu = terrain === 'hippodrome' || terrain === 'rue' ? terrain : 'salle';
+  const lieu = terrain === 'rue' ? 'rue' : lieuDe(terrain), L = LIEUX[lieu] ?? {}; // (29/12 : quatre lieux, lieux.js)
   poserTerrain(lieu);
   // (les mesures des clips, public/jeu/anims/mesures.pak, doivent être chargées : sim/clips.js)
   exigerMesures();
@@ -149,7 +150,7 @@ export function creerMonde({ graine = 1, duree = JEU.duree, humains = [true, fal
   // (22/12, le mode histoire) la force de l'équipe d'en face, 1 : l'adversaire normal. Plus fort, il tacle plus souvent, son
   // gardien lit plus vite et il court un peu plus vite (1,45 : + 7 %)
   m.force = [1, force]; for (const j of joueurs) j.vite = j.e === 1 ? 1 + (force - 1) * 0.16 : 1;
-  if (m.terrain === 'hippodrome') m.balle.ouvert = BARRIERE.h;
+  if (L.ouvert) { m.balle.ouvert = BARRIERE.h; m.balle.loin = L.loin ?? BARRIERE.loin; }
   m.miTemps = miTemps; m.periode = 1; m.pret = [false, false];
   m.effectif = creerEffectifs(equipes);
   if (equipes) for (const e of [0, 1]) for (let k = 0; k < 5; k++) poserJoueur(m, e, k);

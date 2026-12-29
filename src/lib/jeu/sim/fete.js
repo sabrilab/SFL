@@ -30,6 +30,7 @@ import { courbe } from './figures.js';
 import { phasePied } from './foulee.js';
 import { aller, contourner } from './ia.js';
 import { ouIlFinit, surSaLancee } from './lancee.js';
+import { LIEUX } from './lieux.js';
 import { acos, atan2, cos, hypot, sin } from './maths.js';
 
 const DEG = Math.PI / 180, SPRINT = 0.32; // (part du sprint, dans sa course)
@@ -158,7 +159,7 @@ const PLACES = { 1: [[1.7, 0.46]], 2: [[-1.65, 0.46], [1.65, 0.46]], 3: [[-1.6, 
 const A_GENOUX = { cote: 0.12, dos: 0.4 };
 /** Les longueurs de course essayées (m ; au sifflet final, plus courtes), et de combien en combien on tourne (24 directions). */
 const LONGS = [5, 6.4, 7.8, 9.2], COURTES = [3.4, 4.4, 5.6], VERS_LUI = [3.4, 4.6, 6, 7.6], CAPS = 24;
-/** Le soleil du city de l'hippodrome, vu d'en haut (rendu/lumiere.js) : un visage tourné par là est éclairé. */
+/** Le soleil des lieux en plein air (lieux.js), vu d'en haut (rendu/lumiere.js) : un visage tourné par là est éclairé. */
 const SOLEIL = { x: 0.56, z: -0.83 };
 
 const ecart = (ax, az, bx, bz, px, pz) => {
@@ -203,7 +204,7 @@ export function barreDevant(cx, cz, fx, fz) {
 }
 /** Où il finit, d'où on le regarde : la direction, la longueur et le côté de la caméra les moins gênés. Rend false s'il n'y a pas la place. */
 function choisirLieu(m, F, j) {
-  const N = FINS[F.nom], s = hypot(j.v.x, j.v.z), cap = s > 1.2 ? atan2(j.v.x, j.v.z) : j.cap, zb = butDe(1 - j.e), dehors = m.terrain === 'hippodrome', marge = N.marge ?? 1.7;
+  const N = FINS[F.nom], s = hypot(j.v.x, j.v.z), cap = s > 1.2 ? atan2(j.v.x, j.v.z) : j.cap, zb = butDe(1 - j.e), dehors = !!LIEUX[m.terrain]?.soleil, marge = N.marge ?? 1.7;
   // (25/12) les autres courent encore : là où leur lancée les mène, à mi-chemin (sa course) et au bout (la fin)
   for (const o of m.joueurs) { const M = (o._ou ??= [{ x: 0, z: 0 }, { x: 0, z: 0 }]); ouIlFinit(o, 0.55, M[0]); ouIlFinit(o, 1, M[1]); }
   let mieux = Infinity, avec = -1, bord = 0;
