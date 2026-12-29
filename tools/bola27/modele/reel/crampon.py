@@ -118,7 +118,13 @@ bas_ = doux(-V[:, 1], -.075, -.035); taille = np.exp(-((zz - .004) / .034) ** 2)
 rond = np.interp(zz, [.110, .125, .140, .152, .164, .172, .1790], [1, .985, .96, .97, 1.02, 1.04, 1.0])
 se = (1 - .05 * doux(zz, -.02, .05) - .085 * doux(zz, .050, .110) - .05 * doux(-zz, .02, .07) - .085 * taille * bas_) * rond * (1 - .040 * doux(zz, .030, .085))      # (un vrai crampon est étroit : 0,34 de large pour 1 de long)
 V[:, 0] = ax_ + (V[:, 0] - ax_) * se - .0022 * doux(zz, .115, .175) - .0030 * doux(V[:, 0] - ax_, .020, .050) * doux(zz, .04, .09)
-V[:, 1] = np.where(V[:, 1] > .024, .024 + (V[:, 1] - .024) * (1 - .10 * doux(zz, .060, .120) - .06 * doux(zz, .112, .172)), V[:, 1]); V[:, 2] = zz + .0045 * doux(zz, .10, .17)
+# (29/12, le huitième jury : « longue et basse, une chaussure de ville ») l'avant-pied prend de la hauteur au lieu d'en perdre : un dôme, + 22 % au milieu du bout rapporté,
+# moitié moins à la pointe et presque rien sur les flancs (u : 0 sur l'axe, 1 au bord). Monté partout pareil et jusqu'à la pointe, le bout se lisait « sabot, nez vertical,
+# coupé droit » (dixième jury) ; la longueur du pied ne change pas (raccourcie de 6 mm, la chaussure devenait pataude)
+from scipy.ndimage import gaussian_filter1d as f1_; gz_ = np.linspace(.03, zz.max(), 40); mm_ = V[:, 1] > .010; bz_ = [(np.abs(zz - z) < .006) & mm_ for z in gz_]
+xa_ = f1_(np.array([V[b_, 0].max() for b_ in bz_]), 1.5, mode='nearest'); xi_ = f1_(np.array([V[b_, 0].min() for b_ in bz_]), 1.5, mode='nearest')
+u_ = np.clip(np.abs(V[:, 0] - np.interp(zz, gz_, (xa_ + xi_) / 2)) / np.maximum(np.interp(zz, gz_, (xa_ - xi_) / 2), .008), 0, 1)
+V[:, 1] = np.where(V[:, 1] > .024, .024 + (V[:, 1] - .024) * (1 + .22 * doux(zz, .055, .125) * (1 - .55 * doux(zz, .140, .172)) * (.85 * (1 - u_ ** 2) + .15)), V[:, 1])
 # le bout : vu de dessus, un arrondi plein (une superellipse), un peu vers le gros orteil ; chaque tranche est ramenée à cette largeur
 zt_ = V[:, 2]; gz = np.linspace(.096, zt_.max(), 28); m_ = V[:, 1] > .008; bz = [(np.abs(zt_ - z) < .0045) & m_ for z in gz]; dr = np.array([V[b, 0].max() for b in bz]); ga = np.array([V[b, 0].min() for b in bz])
 from scipy.ndimage import gaussian_filter1d as f1; dr, ga = f1(dr, 1.2, mode='nearest'), f1(ga, 1.2, mode='nearest'); tt = np.clip((gz - .100) / (zt_.max() + .0012 - .100), 0, 1); ce = .1715 - .0085 * tt ** 1.4; demi = (dr[1] - ga[1]) / 2 * .95 * np.sqrt(np.maximum(1 - tt ** 1.80, .02)); ce += (dr[1] + ga[1]) / 2 - .1715
