@@ -1781,9 +1781,9 @@ projet (`bola27-corps/sources/`). Les anciens `modele/construire.py` et `modele/
   revient vers le dedans de la cuisse, mais à 11 mm et sur ses quatre derniers centimètres seulement (`ajuster.py`) : à 4,5 mm depuis y 0,70, deux juges lisaient debout « un grand V
   inversé, une jupe fendue » ; sans rien, tous voyaient l'envers du short en boucles noires autour des cuisses, en course. La manche n'a plus que 19 mm de jeu (`MASSES`, `tissu.js`,
   32 avant) : au-delà, elle flottait en cerceau derrière le bras. Restent, dans les deux versions : la cloche du short sur la jambe levée, le trou sombre de la manche à l'épaule (il est
-  là sans le tissu animé : c'est la pose de la manche). La chaussure, « longue et basse, une chaussure de ville » pour les trois : l'avant-pied prend de la hauteur au lieu d'en perdre
-  (+ 18 % au bout, il en perdait 16 ; `crampon.py`, « la silhouette ») et elle perd 6 mm de long, étalés de la voûte à la pointe : un bout plein et rond, comme sur l'image de Bola.
-  Plus haut encore (+ 22 %, − 8 mm), le bout devient une boîte. Sous les lacets d'une chaussure claire, la languette est moins grise (0,76 au lieu de 0,60) : on y lisait un vide.
+  là sans le tissu animé : c'est la pose de la manche). La chaussure, « longue et basse, une chaussure de ville » pour les trois : l'avant-pied prend de la hauteur au lieu d'en perdre,
+  en dôme (`crampon.py`, « la silhouette ») : + 22 % au milieu du bout rapporté, moitié moins à la pointe, presque rien sur les flancs, et le pied garde sa longueur. Monté partout pareil
+  et jusqu'à la pointe (+ 18 %, 6 mm de moins en long), un juge du dixième jury sur trois le lisait « sabot, nez vertical, coupé droit, pataude ». Sous les lacets d'une chaussure claire, la languette est moins grise (0,76 au lieu de 0,60) : on y lisait un vide.
 - **La carrure** (`auGabarit`, `personnage-bola.js`) : `galbe` (jambes), `muscle` (bras), `ample` (short), `gabarit` sans `athlete` pour le maillot. Les crampons ne changent pas. À la carrure 0 aussi,
   `auGabarit` rend une copie : `rendu/loin.js` écrit ses paliers dans la forme qu'il affiche, et une carrure faite plus tard se clonait sur une forme réduite (chaussettes et short troués).
 - **La foule** porte nos chaussures : `foule/sculpter.mjs` décode l'octet d'ombre du crampon (`ombreCrampon`), sinon les baskets des spectateurs sortent tachées.
