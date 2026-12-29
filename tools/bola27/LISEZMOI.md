@@ -1774,8 +1774,14 @@ projet (`bola27-corps/sources/`). Les anciens `modele/construire.py` et `modele/
   (`KITS.blancs.semelle` et `.crampon`, `maillot.js`), les noirs en noires.
 - **Les leçons du sixième jury** (deux juges sur trois, face à cette image) : un bout trop fin et trop bas se lit « soulier pointu », on est revenu à mi-chemin. Une tige claire
   (`clair`, nuanceur `CRAMPONS`) prend des ombres et des coutures deux fois plus douces, sinon le blanc fait sale, et sa languette est plus sombre pour lire les lacets ; la chaussette
-  s'ombre au col de la chaussure. Ramener l'ourlet du short contre le dedans de la cuisse ouvrait un coin clair à l'entrejambe, debout : retiré. Le bas du talon ne se rétrécit pas :
+  s'ombre au col de la chaussure. Ramener l'ourlet du short contre le dedans de la cuisse ouvrait un coin clair à l'entrejambe, debout : retiré, puis repris plus doucement (huitième jury, plus bas). Le bas du talon ne se rétrécit pas :
   le geste talon-talon (`jeu-banc-anim.ts`, « aucun os qui saute ») passait de 43° à 48,7°.
+- **Les leçons du huitième jury** (trois juges sur trois pour la nouvelle passe, à cause des chaussures) : les crampons n'étaient pas dans `TIENT` (`joueur-sculpte.js`) et prenaient
+  la couleur du ciel et de la pelouse, cuir noir bleu marine, cuir blanc ivoire d'un pied et bleu glacier de l'autre. Ils tiennent maintenant leur teinte (0,88). L'ourlet du short
+  revient vers le dedans de la cuisse, mais à 11 mm et sur ses quatre derniers centimètres seulement (`ajuster.py`) : à 4,5 mm depuis y 0,70, deux juges lisaient debout « un grand V
+  inversé, une jupe fendue » ; sans rien, tous voyaient l'envers du short en boucles noires autour des cuisses, en course. La manche n'a plus que 19 mm de jeu (`MASSES`, `tissu.js`,
+  32 avant) : au-delà, elle flottait en cerceau derrière le bras. Restent, dans les deux versions : la cloche du short sur la jambe levée, le trou sombre de la manche à l'épaule (il est
+  là sans le tissu animé : c'est la pose de la manche), une chaussure encore longue et basse.
 - **La carrure** (`auGabarit`, `personnage-bola.js`) : `galbe` (jambes), `muscle` (bras), `ample` (short), `gabarit` sans `athlete` pour le maillot. Les crampons ne changent pas. À la carrure 0 aussi,
   `auGabarit` rend une copie : `rendu/loin.js` écrit ses paliers dans la forme qu'il affiche, et une carrure faite plus tard se clonait sur une forme réduite (chaussettes et short troués).
 - **La foule** porte nos chaussures : `foule/sculpter.mjs` décode l'octet d'ombre du crampon (`ombreCrampon`), sinon les baskets des spectateurs sortent tachées.
