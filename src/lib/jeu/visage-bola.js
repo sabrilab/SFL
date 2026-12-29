@@ -21,19 +21,19 @@ export const VISAGE = ['machoire', 'sourire', 'levres', 'dedans', 'dehors', 'hau
 // ── LES REPÈRES de la tête de base ── (m ; l'origine à l'os de la tête, X du milieu vers le côté, y vers le haut, z vers l'avant)
 // Avec OEIL, le centre de l'œil (personnage-bola.js). Les dents, la langue, les joues, les paupières et les arcades en découlent.
 /** Là où les deux lèvres se touchent : au milieu, puis à la commissure. */
-const LEVRES = { y: 0.0235, z: 0.1062 }, COIN = { X: 0.0252, y: 0.0258, z: 0.0964 };
+const LEVRES = { y: 0.0258, z: 0.1072 }, COIN = { X: 0.0300, y: 0.0264, z: 0.0937 };
 /** L'œil ouvert : ses deux coins, puis le plus haut de la paupière du haut et le plus bas de celle du bas ; le rayon du globe. */
-const FENTE = { dedans: 0.0186, dehors: 0.0492, haut: [0.0378, 0.1025], bas: [0.0345, 0.0918] }, GLOBE = 0.0152;
+const FENTE = { dedans: 0.0160, dehors: 0.0512, haut: [0.0365, 0.1038], bas: [0.0350, 0.0905] }, GLOBE = 0.0152;
 /** Le bas du menton ; les condyles, autour desquels la mâchoire tourne : hauteur, profondeur. */
-const MENTON = -0.026, CHARNIERE = [0.045, 0.005];
+const MENTON = -0.024, CHARNIERE = [0.045, 0.005];
 
 const lisse = (v, a, b) => { const t = Math.max(0, Math.min(1, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
 const bosse = (d) => Math.exp(-d * d), arc = (d) => Math.sqrt(Math.max(0, 1 - d * d));
 
 /** La ligne des lèvres, du milieu au coin ; les bords de l'œil ouvert, en haut et en bas. */
 const levres = (X) => LEVRES.y + (COIN.y - LEVRES.y) * Math.min(1, X / COIN.X) ** 2;
-const bordHaut = (X) => { const d = X - FENTE.haut[0]; return FENTE.haut[1] - (d < 0 ? 0.0046 * (d / 0.0165) ** 2 : 0.0018 * (d / 0.009) ** 2); };
-const bordBas = (X) => { const d = X - FENTE.bas[0]; return FENTE.bas[1] + 0.0028 * (d < 0 ? (d / 0.0115) ** 2 : (d / 0.0095) ** 2.4); };
+const bordHaut = (X) => { const d = X - FENTE.haut[0]; return FENTE.haut[1] - (d < 0 ? 0.0056 * (d / 0.0165) ** 2 : 0.0032 * (d / 0.009) ** 2); };
+const bordBas = (X) => { const d = X - FENTE.bas[0]; return FENTE.bas[1] + (d < 0 ? 0.0010 * (d / 0.0160) ** 2 : 0.0028 * (d / 0.0095) ** 2.4); };
 /** La largeur de l'œil : ce que la paupière descend, du coin (0) au milieu (1). */
 const fente = (X) => { const c = 0.479 * FENTE.dedans + 0.521 * FENTE.dehors; return X < c ? arc((X - c) / (c - FENTE.dedans)) : arc((X - c) / (FENTE.dehors + 0.0028 - c)) ** 0.70; }; // (24/12 : vers la tempe, elle descend presque autant qu'au milieu : l'œil fermé ne garde plus d'encoche au coin)
 

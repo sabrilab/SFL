@@ -6,7 +6,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { KITS, M, chargerLogos } from './maillot.js';
 import { eclairer } from './rendu/lumiere.js';
-import { BORD_COL, BOUCHE, affiner, airDePres, reglages, teteBola, auGabarit, epaules } from './personnage-bola.js';
+import { BORD_COL, airDePres, reglages, teteStudio, auGabarit, epaules } from './personnage-bola.js';
 import { SUITE_PEAU, SUITE_YEUX, animerTete, brancherVisage, creerVisage } from './visage-bola.js';
 
 /** La version légère, celle du jeu (tools/bola27/modele/alleger.mjs) : 23 000 sommets au lieu de 460 000. */
@@ -234,7 +234,7 @@ vec3 teint( vec3 q, inout float h ) { vec2 p = vec2( abs( q.x ), q.y ); float av
   k *= 1.0 - 0.30 * bord * vec3( 0.8, 1.0, 1.0 ); k *= 1.0 - 0.24 * smoothstep( -0.022, -0.050, q.y + 0.50 * max( p.x - 0.026, 0.0 ) ) * smoothstep( 0.066, 0.040, p.x ) * ( 1.0 - 0.80 * smoothstep( -0.052, -0.118, q.y ) ) * smoothstep( -0.050, 0.010, q.z ) * vec3( 0.76, 1.0, 1.05 ); /* l'ombre de la mâchoire sur le cou : la tête se détache ; de profil, elle remonte jusque sous l'oreille */ { float dm = q.y - ( 0.020 - 0.054 * pow( clamp( ( q.z + 0.016 ) / 0.090, 0.0, 1.0 ), 0.80 ) ); k *= 1.0 - 0.27 * smoothstep( 0.006, -0.014, dm ) * ( 1.0 - smoothstep( 0.012, 0.050, - dm ) ) * smoothstep( -0.052, -0.022, q.z ) * smoothstep( 0.056, 0.030, q.z ) * smoothstep( 0.030, 0.044, p.x ) * vec3( 0.76, 1.0, 1.05 ); } k *= 1.0 + 0.16 * corde; h += av * ( - 0.0001 * pli - 0.0009 * creuse ) + 0.0034 * corde; return k; }`;
 const PEAU_BASE = `${PART}
 { float nu = smoothstep( 0.0, -0.040, vRepos.y ) * smoothstep( 0.0, -0.028, vRepos.z ); part = mix( part, vec3( 0.98, 0.96, 0.95 ), nu ); o = mix( o, 1.0, 0.75 * nu ); } // (24/12) la nuque : sans les taches des deux rigoles
-if ( vPose.y < 1.50 && encolure( vPose ) > mix( 0.002, 0.030, smoothstep( - 0.010, 0.030, vPose.z ) ) ) discard; // (sous le maillot, pas de peau : elle ne perce jamais, tête tournée comprise)
+if ( vPose.y < 1.50 && encolure( vPose ) > mix( 0.002, 0.062, smoothstep( - 0.010, 0.030, vPose.z ) ) ) discard; // (sous le maillot, pas de peau : elle ne perce jamais, tête tournée comprise)
 { float X = abs( vRepos.x ), jn = smoothstep( 0.0325, 0.0355, vRepos.y ) * smoothstep( 0.089, 0.082, vRepos.y ) * smoothstep( 0.074, 0.062, X ) * smoothstep( 0.010, 0.030, vRepos.z ); jn = max( jn, smoothstep( 0.024, 0.029, X ) * smoothstep( 0.074, 0.062, X ) * smoothstep( - 0.004, 0.006, vRepos.y ) * smoothstep( 0.044, 0.038, vRepos.y ) * smoothstep( 0.020, 0.040, vRepos.z ) ); o = mix( o, 1.0, jn ); part = mix( part, vec3( 0.98, 0.96, 0.95 ), jn ); } // (26/12, passe 117, les trois juges : « des taches sombres sur les joues ») cette ombre venait du relief d avant nezSculpte et visagePoli
 #define LUMV( px, py ) dot( ( texture2D( uVisage, vec2( ( ( px ) + 0.08 ) / 0.16, ( ( py ) + 0.045 ) / 0.2 ), 2.0 ).rgb + texture2D( uVisage, vec2( ( 0.08 - ( px ) ) / 0.16, ( ( py ) + 0.045 ) / 0.2 ), 2.0 ).rgb ) / 0.72, vec3( 0.30, 0.59, 0.11 ) )
 float zPhoto = 1.0, pat = 1.0, poilP = 0.0, levreP = 0.0; vec3 c = uPeau * part; { float levre = 1.0 - smoothstep( 0.62, 0.80, part.g / max( part.r, 0.001 ) ); float fv = 0.0;
@@ -487,7 +487,7 @@ function tenirAuCol(tete, maillot) {
 }
 
 /** La sculpture légère, chargée une fois ; à attendre avant de bâtir un joueur (elle échoue : le modèle d'avant). */
-export const chargerSculpte = () => une(DOSSIER_JEU, () => Promise.all([lire(DOSSIER_JEU), lire(DOSSIER_JEU, TETE)]).then(([corps, base]) => { tenirAuCol(base.tete, corps.maillot); base.tete = affiner(base.tete, BOUCHE, 0.0032, 2); return Object.assign(corps, { base: animerTete(base) }); }).catch((e) => { caches.delete(DOSSIER_JEU); throw e; }));
+export const chargerSculpte = () => une(DOSSIER_JEU, () => Promise.all([lire(DOSSIER_JEU), lire(DOSSIER_JEU, TETE)]).then(([corps, base]) => { tenirAuCol(base.tete, corps.maillot); return Object.assign(corps, { base: animerTete(base) }); }).catch((e) => { caches.delete(DOSSIER_JEU); throw e; }));
 
 /**
  * Les pièces du joueur, posées sur le squelette ; celles du modèle d'avant disparaissent. apparence : le personnage Bola du jeu, version
@@ -509,7 +509,7 @@ export async function sculpterJoueur(corps, squelette, { dossier = DOSSIER_JEU, 
   };
   T.jambe = T.chair = T.bras;
   if (base) { // la tête de ce joueur, d'une pièce avec son cou ; bras et jambes d'un seul tenant : un appel de dessin de moins
-    delete G.tete; delete G.cheveux; const H = teteBola(base, B.A), uP = u(new THREE.Color(poil)), uJoue = u(B.A.photo?.joueB ?? 0), poils = { uPoil: uP, uPeau, uJoue }, uRase = u(new THREE.Vector4(B.A.cheveux === 'chauve' ? 0 : 1, B.A.cheveux === 'degarni' ? 2 : B.A.cheveux === 'rase' ? 1 : 0, { aucune: 0, ombre: 0.26, courte: 1, pleine: 1, bouc: 1, moustache: 1 }[B.A.barbe], { pleine: -1, bouc: 1, moustache: 2 }[B.A.barbe] ?? 0)); // (w : -1 la barbe pleine, en mèches)
+    delete G.tete; delete G.cheveux; const H = teteStudio(base, B.A), uP = u(new THREE.Color(poil)), uJoue = u(B.A.photo?.joueB ?? 0), poils = { uPoil: uP, uPeau, uJoue }, uRase = u(new THREE.Vector4(B.A.cheveux === 'chauve' ? 0 : 1, B.A.cheveux === 'degarni' ? 2 : B.A.cheveux === 'rase' ? 1 : 0, { aucune: 0, ombre: 0.26, courte: 1, pleine: 1, bouc: 1, moustache: 1 }[B.A.barbe], { pleine: -1, bouc: 1, moustache: 2 }[B.A.barbe] ?? 0)); // (w : -1 la barbe pleine, en mèches)
     for (const n of Object.keys(G)) G[n] = auGabarit(n, G[n], B.A.carrure);
     G.chair = une(`chair${Math.round(B.A.carrure * 4)}`, () => mergeGeometries([G.bras, G.jambe])); delete G.bras; delete G.jambe; Object.assign(G, H);
     const visage = corps.userData.visage = creerVisage(H.yeux.userData.oeil, H.tete); // (23/12) son visage à lui, que rendu/visage.js fait vivre

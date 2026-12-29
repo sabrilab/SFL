@@ -1,5 +1,7 @@
-"""La tête du joueur de base : la topologie du kit (Quaternius, CC0 : de vraies boucles autour des yeux et de la bouche),
-remodelée d'après les images de Bola, puis subdivisée. Repère de travail : celui du kit (le jeu, m, l'origine à l'os de la tête)."""
+"""La tête du joueur de base : celle d'homme des « Human Base Meshes » de Blender Studio (CC0, choisie par Bola le 29/12/2026 : tete-studio.npz,
+en centièmes de mm, l'origine entre les yeux), remodelée d'après ses images, puis subdivisée. Repère de travail : celui du kit (le jeu, m,
+l'origine à l'os de la tête) : l'œil et la ligne des lèvres y sont restés à leur place, tout ce qui se pose dessus (coupes, sourcils, peinture) suit."""
+import os
 from outils import *
 
 OEIL = np.array([.0338, .0985, .0800]); R_OEIL = .0152
@@ -18,30 +20,41 @@ def gonfler(P, c, r, e, sym=True, pivot=None):
     for s in ((1, -1) if sym and c[0] > .001 else (1,)):
         m = np.array([s, 1, 1]); q = c * m; k = 1 - lisse(np.linalg.norm((P - q) / r, axis=1), .35, 1); P += k[:, None] * (P - q) * (e - 1)
 
-def modeler(P):
-    P = P.copy()
-    # le crâne : moins carré en haut
-    k = lisse(P[:, 1], .13, .21); P[:, 0] *= 1 - .07 * k * lisse(np.abs(P[:, 0]), .02, .08)
-    # la mâchoire et le menton : plus francs
-    tirer(P, (.060, .006, .030), (.040, .042, .055), (.0080, -.003, .003)); tirer(P, (.0, -.026, .098), (.040, .026, .035), (0, -.005, .004))
-    tirer(P, (.020, -.024, .092), (.024, .022, .032), (.0040, -.001, .001))
-    # les pommettes, le creux des joues
-    tirer(P, (.054, .068, .070), (.026, .022, .034), (.0018, .001, .0025)); tirer(P, (.044, .046, .084), (.026, .024, .030), (.0010, .0006, .0030))
-    # l'arcade, un peu plus lourde
-    tirer(P, (.034, .119, .098), (.034, .013, .024), (0, .0004, .0026))
-    # les yeux : plus grands, plus ouverts
-    gonfler(P, (.0338, .0978, .092), (.026, .022, .030), (1.08, 1.06, 1.0)); tirer(P, (.0190, .0985, .094), (.010, .010, .020), (0, .0012, 0)); tirer(P, (.0490, .0985, .086), (.010, .010, .020), (0, -.0010, 0))
-    # le nez : l'arête droite, les ailes dessinées
-    tirer(P, (0, .078, .116), (.015, .030, .024), (0, 0, .0008)); gonfler(P, (0, .052, .118), (.027, .018, .030), (1.20, 1.10, 1.05)); tirer(P, (0, .053, .128), (.014, .012, .016), (0, .0006, .0016))
-    # les lèvres : pleines
-    gonfler(P, (0, .0215, .106), (.042, .022, .030), (1.06, 1.26, 1.0)); tirer(P, (0, .0115, .112), (.024, .010, .018), (0, 0, .0026)); tirer(P, (0, .0295, .114), (.022, .009, .018), (0, 0, .0020))
-    # le cou : moins large au départ des trapèzes, la gorge du corps prend la suite
-    k = lisse(-P[:, 1], -.012, .040) * lisse(-P[:, 2], -.06, .0); P[:, 0] *= 1 - .08 * k; P[:, 2] = np.where(P[:, 2] < -.014, -.014 + (P[:, 2] + .014) * (1 - .50 * k), P[:, 2])
-    # la bouche fermée, un début de sourire au coin
-    x, y, z = P.T; k = (1 - lisse(np.abs(x), .018, .0275)) * lisse(z, .090, .096); bas = (y < .0249) & (y > .004)
-    P[bas, 1] += .0024 * (k * lisse(y, .006, .019))[bas]; haut = (y >= .0249) & (y < .034); P[haut, 1] -= .0014 * (k * lisse(y, .034, .028))[haut]
-    tirer(P, (.0275, .0242, .093), (.013, .012, .018), (-.0010, .0016, -.0002))
+MM = .0338 / 32.29  # du millimètre au kit
+def k3(P,c,r,a=0.):
+    q=np.linalg.norm((np.stack([np.abs(P[:,0]),P[:,1],P[:,2]],1)-c)/np.asarray(r,float),axis=1); return 1-lisse(q,a,1)
+def pousser(P,c,r,d,a=0.):
+    k=k3(P,np.array(c,float),r,a); s=np.sign(P[:,0]); P[:,0]+=s*k*d[0]; P[:,1]+=k*d[1]; P[:,2]+=k*d[2]
+def grossir(P,c,r,e,a=.35):
+    k=k3(P,np.array(c,float),r,a); s=np.where(P[:,0]<0,-1,1); X=np.abs(P[:,0]); P[:,0]+=s*k*(X-c[0])*(e[0]-1); P[:,1]+=k*(P[:,1]-c[1])*(e[1]-1); P[:,2]+=k*(P[:,2]-c[2])*(e[2]-1)
+REG=dict(oeil=1.31,nez=1.12,bouche=1.08,mach=4.5,menton=1.22,long=-3.,oreille=1.04)
+def remodeler(P,R=REG):
+    P=P.copy(); x,y,z=P.T
+    # la mâchoire : plus large, un angle sous l'oreille ; le menton large
+    X=np.abs(P[:,0]); s=np.sign(P[:,0]); k=np.exp(-((P[:,1]+78)/30)**2)*lisse(X,18,48)*lisse(P[:,2],-75,-45)*(1-.6*lisse(P[:,2],0,25)); P[:,0]+=s*R['mach']*k
+    grossir(P,(0,-104,8),(48,34,48),(R['menton'],1,1.0)); k=lisse(-P[:,1],62,104)*lisse(P[:,2],-95,-20); P[:,1]-=R['long']*k; pousser(P,(0,-108,14),(34,26,34),(0,0,4))
+    # les joues pleines, la pommette en avant
+    pousser(P,(46,-34,-6),(30,28,40),(1.5,0,3.5))
+    # les yeux, paupières et globe ensemble
+    grossir(P,(32.29,0,0),(33,27,34),(R['oeil'],R['oeil'],1.21),.42)
+    k=k3(P,np.array((33,9,2.)),(26,10,26)); P[:,1]+=3.6*k   # la paupière du haut découvre l'iris
+    # l'arcade
+    pousser(P,(30,22,12),(36,15,30),(0,-2.0,4.0))
+    # le nez
+    grossir(P,(0,-41,22),(28,24,34),(R['nez'],1.06,1.08)); pousser(P,(0,-20,28),(12,30,20),(0,0,1.5))
+    # la bouche : large, des lèvres pleines, le coin relevé
+    grossir(P,(0,-66,22),(44,22,34),(R['bouche'],1.24,1.06)); pousser(P,(26,-65,10),(15,13,22),(1.5,3.6,-1.0)); pousser(P,(37,-54,4),(16,18,24),(1.0,1.5,2.0))
+    # les oreilles
+    grossir(P,(74,-20,-92),(34,44,40),(1.10,R['oreille'],R['oreille']),.5)
+    k=lisse(P[:,1],-16,14)*lisse(-P[:,2],58,72); X=np.abs(P[:,0]); P[:,0]-=np.sign(P[:,0])*.62*k*np.maximum(X-74,0)   # le haut de l'oreille s'arrondit
+    # le visage à la largeur de ses images : 70 pour des yeux à 32 ; la bouche remonte à sa place
+    X=np.abs(P[:,0]); k=lisse(P[:,1],-125,-85); P[:,0]=np.sign(P[:,0])*np.where(X>38,38+(X-38)*(1-.16*k),X)
+    k=np.exp(-((P[:,1]+74)/17)**4)*lisse(P[:,2],-45,-5)*np.exp(-(P[:,0]/50)**4); P[:,1]+=3.9*k
+    k=lisse(np.abs(P[:,0]),67,76)*lisse(P[:,1],-76,-58)*lisse(-P[:,1],-34,-22)*lisse(-P[:,2],58,72); P[:,0]+=np.sign(P[:,0])*5*k   # l'oreille se décolle, on la voit de face
+    # le cou d'un sportif
+    k=lisse(-P[:,1],92,118)*(1-lisse(-P[:,1],150,185)); P[:,0]*=1+.10*k
     return P
+def studio_kit(P): Q = P * MM; Q[:, 1] += OEIL[1]; Q[:, 2] += OEIL[2]; return Q
 
 def monde(P):
     P = P * ECHELLE; P[..., 1] += HAUT; return P
@@ -49,9 +62,9 @@ def monde(P):
 AXE = -.012
 def prolonger(o, gorge, bas=1.352, tours=7):
     """Le cou descend jusque sous le maillot : le bord du kit, tiré anneau par anneau vers la gorge du corps (arbre, repère du jeu)."""
-    b = bmesh.new(); b.from_mesh(o.data); E = [e for e in b.edges if e.is_boundary]; L = {v for e in E for v in e.verts}; suite = [next(iter(L))]; vu = {suite[0]}
+    b = bmesh.new(); b.from_mesh(o.data); E = [e for e in b.edges if e.is_boundary]; L = {v for e in E for v in e.verts}; suite = [min(L, key=lambda v: v.index)]; vu = {suite[0]}   # (toujours le même départ et le même sens : jeu.py marie deux versions point par point)
     while True:
-        n = [e.other_vert(suite[-1]) for e in suite[-1].link_edges if e.is_boundary and e.other_vert(suite[-1]) not in vu]
+        n = [e.other_vert(suite[-1]) for e in suite[-1].link_edges if e.is_boundary and e.other_vert(suite[-1]) not in vu]; n.sort(key=lambda v: v.index)
         if not n: break
         suite.append(n[0]); vu.add(n[0])
     J = versJeu(np.array([v.co[:] for v in suite])); A = np.arctan2(J[:, 0], J[:, 2] - AXE); R0 = np.hypot(J[:, 0], J[:, 2] - AXE); prec = suite
@@ -62,22 +75,27 @@ def prolonger(o, gorge, bas=1.352, tours=7):
             r = h[3] if h[0] and h[3] < .19 else None; r = R0[i] * (1 + .5 * k) if r is None else r; q = lisse(k, .0, .55); r = R0[i] * (1 - q) + r * q; ici.append(r)
         ici = np.array(ici); ici = (np.roll(ici, 1) + 2 * ici + np.roll(ici, -1)) / 4
         neuf = [b.verts.new(jeu(np.array([math.sin(A[i]) * ici[i], J[i, 1] + (bas - J[i, 1]) * k, AXE + math.cos(A[i]) * ici[i]]))) for i in range(len(suite))]
-        for i in range(len(suite)): j = (i + 1) % len(suite); b.faces.new((prec[i], prec[j], neuf[j], neuf[i]))
+        for i in range(len(suite)): j = (i + 1) % len(suite); q = (prec[i], prec[j], neuf[j], neuf[i]); f = b.faces.new(q); f.normal_update(); n, c = versJeu(np.array([(f.calc_center_median() + f.normal * .01)[:], f.calc_center_median()[:]])); (n - c) @ (c - np.array([0, c[1], AXE])) < 0 and f.normal_flip()   # (chaque face regarde dehors)
         prec = neuf
-    bmesh.ops.recalc_face_normals(b, faces=b.faces); b.to_mesh(o.data); b.free(); o.data.update()
+    b.normal_update(); b.to_mesh(o.data); b.free(); o.data.update()
 
-def tete(niveau=2, gorge=None):
-    P, X = kit('tete'); P = modeler(P); o = objet('tete', jeu(monde(P)), X); actif(o)
-    bpy.ops.object.mode_set(mode='EDIT'); bpy.ops.mesh.select_all(action='SELECT'); bpy.ops.mesh.tris_convert_to_quads(face_threshold=.9, shape_threshold=.9); bpy.ops.object.mode_set(mode='OBJECT')
-    g = o.vertex_groups.new(name='rond'); K = versJeu(points(o)); K[:, 1] -= HAUT; K /= ECHELLE; x, y, z = np.abs(K[:, 0]), K[:, 1], K[:, 2]   # les grands volumes, ronds et continus : ni les yeux, ni le nez, ni la bouche, ni l'oreille
-    w = 1 - np.maximum.reduce([1 - lisse(np.hypot((x - .0338) / .030, (y - .0985) / .020), .7, 1.2), 1 - lisse(np.hypot(x / .026, (y - .058) / .036), .7, 1.2), 1 - lisse(np.hypot(x / .040, (y - .0235) / .021), .7, 1.2), lisse(x, .066, .074) * lisse(y, .030, .045) * lisse(.045 - z, 0, .010) * lisse(z, -.045, -.030)])
-    for i, k in enumerate(w * lisse(z, -.06, .0) * lisse(y, -.05, -.02) * (1 - .62 * lisse(.020 - y, 0, .025) * lisse(z, .03, .07))): g.add([i], float(max(0, k)), 'REPLACE')
-    m = o.modifiers.new('r', 'LAPLACIANSMOOTH'); m.vertex_group = 'rond'; m.iterations = 3; m.lambda_factor = .8; m.use_volume_preserve = True; appliquer(o)
+COL = dict(y=[1.350, 1.390, 1.410, 1.425, 1.440, 1.460, 1.480, 1.500], face=[.084, .082, .079, .0755, .0705, .0640, .0580, .0500], cote=[.104, .096, .090, .085, .080, .0735, .0670, .0600])
+def evaser(o):
+    """La base du cou remplit le col : elle s'ouvre vers les clavicules et les trapèzes (sinon la doublure du maillot se voit dans le V)."""
+    J = versJeu(points(o)); x, y, z = J[:, 0], J[:, 1], J[:, 2] - AXE; r = np.maximum(np.hypot(x, z), 1e-6); c = np.abs(np.arctan2(np.abs(x), z)) / (math.pi / 2)
+    f, l = np.interp(y, COL['y'], COL['face']), np.interp(y, COL['y'], COL['cote']); R = f + (l - f) * lisse(c, .15, .95); w = (1 - lisse(y, 1.470, 1.505)) * (1 - lisse(c, 1.05, 1.75))
+    d = R - r; e = .006; k = 1 + w * .5 * (d + np.sqrt(d * d + e * e) - e * .4) / r   # (un maximum adouci : pas d'arête à la rencontre)
+    J[:, 0] = x * k; J[:, 2] = AXE + z * k; poser(o, jeu(J))
+
+def tete(niveau=1, gorge=None, reg=REG, coupe=-134):
+    D = np.load(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'tete-studio.npz')); P = remodeler(D['p'] / 100., reg); F = D['f'].astype(int)
+    c = P[F].mean(1); F = F[c[:, 1] + .35 * np.minimum(c[:, 2] + 60, 0) > coupe]; u, i = np.unique(F, return_inverse=True); o = objet('tete', jeu(monde(studio_kit(P[u]))), i.reshape(-1, 4))
     if gorge is not None: prolonger(o, gorge)
     if gorge is not None:  # la jonction, polie
         g = o.vertex_groups.new(name='cou'); J = versJeu(points(o))
         for i, k in enumerate(lisse(1.562 - J[:, 1] - .5 * np.maximum(J[:, 2], 0), .0, .030) * lisse(J[:, 1], 1.36, 1.40)): g.add([i], float(k), 'REPLACE')
         m = o.modifiers.new('p', 'SMOOTH'); m.vertex_group = 'cou'; m.iterations = 26; m.factor = .5
+        appliquer(o); evaser(o)
     if niveau: subdiviser(o, niveau); appliquer(o); o.data.polygons.foreach_set('use_smooth', [True] * len(o.data.polygons))
     return o
 
@@ -100,18 +118,24 @@ def matiere_oeil(iris='#5a3418'):
     L(ra.outputs[0], p.inputs['Base Color']); return m
 
 # ── les couleurs, point par point ──
+def repere(x, y, z):
+    """Autour de la bouche, d'un point de la tête à celui de l'ancienne base, où tout ce qui se peint a été réglé (ancien(), personnage-bola.js)."""
+    X = np.abs(x); m = lisse(.052 - X, 0, .014) * lisse(y, .000, .014) * (1 - lisse(y, .037, .049)) * lisse(z, .045, .065); k = np.minimum(1, X / .0300); d = y - .0258 - .0006 * k * k
+    c = lisse(.012 - y, 0, .026) * (1 - lisse(-.020 - y, 0, .050)) * lisse(z, -.010, .030) * (1 - m)   # le menton, plus haut que l'ancien
+    return x * (1 - .14 * m), y + m * (.0245 + .0010 * k * k + np.where(d > 0, .90, .92) * d - y) - .0115 * c, z
 def levres(x, y, z):
     """Ce qui est lèvre (0 à 1), l'arc de Cupidon compris."""
     a = np.abs(x) / .0275; q = np.sqrt(np.clip(1 - a ** 2.2, 0, 1)); h = .0245 + (.0064 + .0016 * np.exp(-((np.abs(x) - .0085) / .0045) ** 2) - .0010 * np.exp(-(x / .0035) ** 2)) * q ** .9; b = .0245 - .0108 * q
     return lisse(y, b - .0008, b + .0008) * lisse(-y, -h - .0007, -h + .0007) * (z > .084) * (a < 1)
-def teindre(o, peau='#c98f68', levre=(.80, .49, .54), poil='#17110d', coupe=None, ombre=.30):
+def teindre(o, peau='#c98f68', levre=(.80, .49, .54), poil='#17110d', coupe=None, ombre=.30, bouche=True):
     """La peau du joueur : lèvres, rose aux joues, au nez et aux oreilles, l'orbite plus profonde ; coupe(x, y, z) : la part rasée."""
     J = versJeu(points(o)); J[:, 1] -= HAUT; J /= ECHELLE; x, y, z = J.T; S = np.array(lin(peau)[:3]); C = np.tile(S, (len(J), 1)); X = np.abs(x)
     def vers(k, c): C[:] = C * (1 - k[:, None]) + S * np.array(c) * k[:, None]
     tache = lambda c, r: np.exp(-(((X - c[0]) / r[0]) ** 2 + ((y - c[1]) / r[1]) ** 2 + ((z - c[2]) / r[2]) ** 2))
     vers(.30 * tache((.045, .055, .085), (.020, .017, .03)), (1.03, .74, .68)); vers(.50 * tache((0, .052, .125), (.017, .012, .02)), (1.02, .72, .66)); vers(.55 * lisse(X, .074, .082) * (np.abs(z) < .05) * lisse(y, .03, .04), (1.0, .70, .63))
     vers(.40 * tache((.034, .101, .088), (.022, .014, .02)), (.74, .58, .53)); vers(.30 * tache((.034, .087, .088), (.018, .006, .02)), (.86, .66, .60)); vers(.25 * tache((0, .150, .09), (.05, .03, .05)), (1.05, 1.0, .96))
-    L = levres(x, y, z); vers(L, levre); vers(.45 * L * lisse(y, .0235, .0262), (.80, .66, .64)); vers(.8 * np.exp(-((y - .0246) / .0007) ** 2) * (X < .027) * (z > .09), (.34, .16, .14))
+    x, y, z = repere(x, y, z)
+    L = levres(x, y, z) * bouche; vers(L, levre); vers(.45 * L * lisse(y, .0235, .0262), (.80, .66, .64)); vers(.8 * bouche * np.exp(-((y - .0246) / .0007) ** 2) * (X < .027) * (z > .09), (.34, .16, .14))
     if ombre: from cheveux import zone_barbe; vers(ombre * zone_barbe(x, y, z, .004), (.60, .62, .66))
     rase = np.zeros(len(J))
     if coupe is not None: k = coupe(x, y, z); C[:] = C * (1 - k[:, None]) + np.array(lin(poil)[:3]) * k[:, None]; rase = k
@@ -143,7 +167,7 @@ def bande(nom, L, epais, mat, sub=2, milieu=None):
     for i in range(n - 1):
         for k in range(4): a = i * 5 + k; F.append((a, a + 1, a + 6, a + 5))
     F += [(4, 3, 2, 1, 0), tuple((n - 1) * 5 + k for k in range(5))]; o = objet(nom, V, F); subdiviser(o, sub); o.data.materials.append(mat); actif(o); bpy.ops.object.mode_set(mode='EDIT'); bpy.ops.mesh.select_all(action='SELECT'); bpy.ops.mesh.normals_make_consistent(inside=False); bpy.ops.object.mode_set(mode='OBJECT'); return o
-SOURCIL = ((.0098, .1118, .0007), (.0135, .1128, .0028), (.0185, .1143, .0040), (.026, .1163, .0045), (.034, .1181, .0042), (.0425, .1190, .0033), (.0510, .1166, .0020), (.0595, .1108, .0004))   # (24/12) la tête du sourcil s'affine et naît de la peau, plus de bout coupé
+SOURCIL = ((.0125, .1148, .0040), (.0150, .1153, .0055), (.0200, .1165, .0062), (.0270, .1184, .0063), (.0350, .1204, .0058), (.0430, .1206, .0048), (.0510, .1180, .0032), (.0580, .1134, .0010))   # (24/12) la tête du sourcil s'affine et naît de la peau, plus de bout coupé
 def sourcils(t, mat, pts=SOURCIL, epais=.0024):
     """pts : le long du sourcil, (x, y, demi-hauteur)."""
     T = arbre(t); from scipy.interpolate import PchipInterpolator as I; p = np.array(pts); u = np.linspace(0, 1, len(p)); f = I(u, p); r = []
