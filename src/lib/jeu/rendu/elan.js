@@ -80,12 +80,17 @@ export const penche = (a) => { const P = PROFOND; return a > P.libre ? P.libre +
  *   pose : la part de la loi que prend la place où un pied se pose, quand il pousse, freine, tourne ; max (m) : au plus loin ;
  *   quitte : au freinage, le pied repart plus tôt, avant de passer derrière lui, de cette part de la loi, et de `tot` de son appui au plus ;
  *   vol (s) : ses deux pieds en l'air ce temps-là de plus, haut0 (m) et talon (rad) : le pied passe au ras de l'herbe et se pose du talon ; debut (m/s²) :
- *   de rien à tout ; assis (m/s², m/s², m) : d'où à où, et de combien, le bassin descend ; pousse : la part qu'en prend un départ
+ *   de rien à tout ; assis (m/s², m/s², m) : d'où à où, et de combien, le bassin descend ; pousse : la part qu'en prend un départ ;
+ *   vers : de quelle part de son vol à quelle part le pied prend la place que la loi lui donne ; suit (rad/s) : le ressort de cette place, qui ne
+ *   saute jamais d'une image à l'autre ; quitteSol et revient : au freinage, la part de sa foulée dont le pied part d'abord vers l'arrière, puis
+ *   revient devant lui ; tendue : il ne se pose pas plus loin que cette part de sa jambe (à bout de jambe, le genou tremblait), cheville (m) :
+ *   la hauteur de sa cheville dans ce compte
  */
 export const EQUILIBRE = {
   haut: 0.95, pivot: 0.85, tient: 0.85,
   pose: { pousse: 0.5, frein: 1.15, cote: 0.85 }, max: { pousse: 0.3, frein: 0.46, cote: 0.42 },
   quitte: 1.25, tot: 0.64, vol: 0.05, haut0: 0.065, talon: -9 * DEG, debut: [0.8, 3],
+  vers: [0.12, 0.83], suit: 20, quitteSol: 0.6, revient: 0.8, tendue: 0.975, cheville: 0.1,
   assis: [0.6, 6, 0.15], pousse: 0.85,
   ressort: 26, // rad/s : l'accélération que suivent ses pieds et son bassin
 };

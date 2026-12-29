@@ -69,6 +69,7 @@ export function intentionVide(it = {}) {
   it.calme = false; it.recule = false; // (26/12) rien ne le presse, il se tient face au jeu ; il s'y rend à reculons ou de côté (CORPS.calme)
   it.hate = 0; it.presse = false; // (29/12) ce qu'il met dans ses jambes : ce qui le presse quand il tient son poste ; un appel, un pressing, une balle à prendre
   it.colle = null; // (25/12) celui contre qui sa place le met (le marquage au corner) : il n'en fait pas le tour
+  it.enFace = null; // (29/12) il vient prendre quelqu'un dans ses bras : il se tourne vers ce qu'il regarde, à cet angle près (rad ; corps.js, tourAuJeu)
   // (25/12) l'allure au mètre près de ses derniers pas (une fête à plusieurs, sim/fete.js), et le cap de la frappe qu'il préparait (gestes.js) :
   // gardés après le but, l'un restait au pas pendant toute la fête, et le buteur fêtait tourné vers son dernier tir
   it.v = 0; it.tourne = null;
@@ -1506,8 +1507,10 @@ export function contourner(m, j, it) {
   // après) : pas d'hésitation d'un côté à l'autre
   // (22/12 : celui qu'il a déjà pris de loin, croiser)
   // (25/12 : le signe était à l'envers. Il passait par le côté le plus long, devant l'autre, et courait contre lui ; de face, chacun à sa droite)
-  if (m.t > (j.contourneT ?? -9)) j.contourneCote = m.t < (j.croiseT ?? -9) ? -j.croiseCote : (uz * it.dx - ux * it.dz) > 0 ? -1 : 1;
-  j.contourneT = m.t + 0.4;
+  // (29/12 : et pour celui-là seulement. Le côté pris pour un adversaire planté devant lui servait encore pour le suivant, tant qu'il trouvait
+  // quelqu'un sur son chemin : il faisait le tour d'un coéquipier par le côté le plus long, en le suivant, et arrivait en retard)
+  if (m.t > (j.contourneT ?? -9) || j.contourneQui !== o.i) j.contourneCote = m.t < (j.croiseT ?? -9) ? -j.croiseCote : (uz * it.dx - ux * it.dz) > 0 ? -1 : 1;
+  j.contourneT = m.t + 0.4; j.contourneQui = o.i;
   const s = j.contourneCote ?? 1;
   const tx = -uz * s, tz = ux * s;
   const k = d < 0.72 ? 0.3 : 0.1;

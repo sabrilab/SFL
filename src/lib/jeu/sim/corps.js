@@ -32,7 +32,7 @@ import { CLIPS, FPS_CLIPS } from './clips.js';
 import { atan2, cos, exp, hypot, sin } from './maths.js';
 import { auPlan, courbe, phaseFigure } from './figures.js';
 import { NEUTRE } from './caractere.js';
-import { cadenceGarde, enGarde, pasGarde } from './garde.js';
+import { cadenceGarde, enGarde, pasGarde, presseGarde } from './garde.js';
 import { USURE } from './usure.js';
 
 const TAU = Math.PI * 2;
@@ -188,6 +188,8 @@ export const APPUI = {
  * Son demi-tour : frein (m/s²), et la vitesse où il pivote (entree, m/s), la cadence du pivot et celle du demi-tour en pleine course (part de
  * la capture). Celui que tient une main garde le sien, vif (CORPS) ; les autres mettent le temps d'un homme : de presse, puis sans hâte.
  */
+/** (29/12) La cadence de la foulée : le temps qu'elle met à changer (s), et en dessous de quoi (foulées/s) elle part d'un coup : il était arrêté. */
+const CADENCE = { suit: 0.06, part: 0.05 };
 const VIF = { frein: C.freinPlante, entree: C.pivotEntree, taux: C.pivotTaux, volte: C.volte.taux };
 const TOUR = [{ frein: 9, entree: 3.2, taux: 1.45, volte: 1.5 }, { frein: 6.5, entree: 2.9, taux: 1.15, volte: 1.25 }];
 /**
@@ -201,12 +203,16 @@ export const tourDe = (j, balle) => (j.gardien || !j.int?.souple ? VIF : TOUR[ba
 const EFFORT = { pousse: 0, frein: 0, cote: 0, tau: 0 };
 /** Ce qu'il y met quand rien ne le presse : un homme qui se replace trottine, il ne jaillit pas à chaque fois que sa place bouge. */
 function sansHate(h) { const L = APPUI.calme; for (const c in EFFORT) EFFORT[c] = L[c][0] + (L[c][1] - L[c][0]) * h; return EFFORT; }
-/** De (vx, vz) à la vitesse que demande sa course (j.v) : pas plus que ce que ses appuis lui donnent, et pas d'un coup. */
+/**
+ * De (vx, vz) à la vitesse que demande sa course (j.v) : pas plus que ce que ses appuis lui donnent, et pas d'un coup.
+ * (29/12) Ce qu'il demande en long et en travers est d'abord ramené, chacun, à ce que ses jambes savent faire ; puis les deux ensemble. Avant,
+ * toute la demande était réduite d'un bloc : un virage en demande dix fois trop (son cap suit sa course à 9 rad/s), et celui qui tournait
+ * ne freinait plus du tout. Le copain venu fêter un but en courbe arrivait dans le buteur à 1,5 m/s ; un homme freine et tourne à la fois.
+ */
 function peser(j, vx, vz, L, dt) {
-  let ax = (j.v.x - vx) / dt, az = (j.v.z - vz) / dt;
-  const s = hypot(vx, vz), n = s > 0.3 ? s : hypot(ax, az) || 1, ux = (s > 0.3 ? vx : ax) / n, uz = (s > 0.3 ? vz : az) / n;
-  const al = ax * ux + az * uz, at = ax * uz - az * ux, q = hypot(al / (al > 0 ? L.pousse : L.frein), at / L.cote), k = 1 - exp(-dt / L.tau);
-  if (q > 1) { ax /= q; az /= q; }
+  const s = hypot(vx, vz), ax0 = (j.v.x - vx) / dt, az0 = (j.v.z - vz) / dt, n = s > 0.3 ? s : hypot(ax0, az0) || 1, ux = (s > 0.3 ? vx : ax0) / n, uz = (s > 0.3 ? vz : az0) / n;
+  const al = clamp(ax0 * ux + az0 * uz, -L.frein, L.pousse), at = clamp(ax0 * uz - az0 * ux, -L.cote, L.cote);
+  const q = Math.max(1, hypot(al / (al > 0 ? L.pousse : L.frein), at / L.cote)), ax = (al * ux + at * uz) / q, az = (al * uz - at * ux) / q, k = 1 - exp(-dt / L.tau);
   j.ax += (ax - j.ax) * k; j.az += (az - j.az) * k;
   j.v.x = vx + j.ax * dt; j.v.z = vz + j.az * dt;
 }
@@ -291,7 +297,7 @@ export function creerCorps(i, e, role) {
     ax: 0, az: 0,          // (29/12) l'accélération que lui donnent ses appuis (m/s², repère du jeu) : peser
     courbe: 0, capV: 0,    // (23/12) à quelle vitesse sa course s'incurve, son corps se tourne (rad/s) : CORPS.souple
     auJeu: false, suitJeu: false, // (26/12) sans hâte, il se tient face au jeu ; la balle est sortie de son angle, son corps la suit : CORPS.calme
-    gCote: 0, gLat: 0, gX: 0, gZ: 0, gA: 11, gFrein: 0, // (22/12) en garde (garde.js) : son côté ouvert, où il va, la vitesse qu'il veut, ce qu'il y met, son pas de freinage
+    gCote: 0, gLat: 0, gX: 0, gZ: 0, gA: 11, gFrein: 0, gPas: 0, cad: 0, // (22/12) en garde (garde.js) : son côté ouvert, où il va, la vitesse qu'il veut, ce qu'il y met, son pas de freinage
     d: 0,                  // déséquilibre
     aLong: 0, aLat: 0,     // accélérations (m/s²), filtrées, pour le buste et le roulis
     solT: 0,               // temps passé au sol
@@ -581,7 +587,10 @@ function repartir(j, hv, vc, acc, dt) {
  * vers elle, ou de biais vers là où il va ; si c'est derrière lui, il recule (entre les deux, ce qui le tourne le moins).
  */
 function tourAuJeu(j, r, hv) {
-  const K = C.calme, hb = atan2(r.x - j.p.x, r.z - j.p.z), e = enrouler(hb - j.cap), l = Math.abs(e);
+  const K = C.calme, hb = atan2(r.x - j.p.x, r.z - j.p.z), e = enrouler(hb - j.cap), l = Math.abs(e), pres = j.int?.enFace;
+  // (29/12) il vient prendre quelqu'un dans ses bras (it.enFace, rad) : il se tourne vers lui pour de bon, à cet angle près. Resté de biais
+  // comme celui qui suit le jeu, il arrivait en crabe, freinait de côté, et plantait son pied sur celui du buteur
+  if (pres != null) { j.suitJeu = l > pres; return virage(l > pres ? e - Math.sign(e) * pres : 0, K.cap, K.accCap); }
   if (l > K.sort) j.suitJeu = true; else if (l < K.rentre + 0.07) j.suitJeu = false;
   if (j.suitJeu) return virage(e - Math.sign(e) * K.rentre, K.cap, K.accCap);
   if (hv == null) return virage(e, K.glisse[0], K.accCap);
@@ -787,11 +796,17 @@ export function pasCorps(j, dt, balle) {
     // (22/12 : sinon, ce sont les appuis du départ, du freinage ou de la coupe qui la règlent ; j.pasF : la cadence de ce pas, imposée
     // par la touche qui le lance, gestes.js suivreTouche)
     const G = enGarde(j, balle), f = G ? cadenceGarde(s) : cadence(s, balle, s > 0.3 && !balle ? (j.v.x * fx + j.v.z * fz) / s : 1), r = j.rythme ?? 0;
-    j.phase = (j.phase + dt * (j.pasF > 0 ? j.pasF : r || G || j.gardien || j.mode !== 'loco' ? f * (1 + r) : cadenceAppuis(j, s, f, balle))) % 2;
+    // (29/12, Bola : « beaucoup plus humaines ») Sa foulée ne change pas de cadence d'un coup : celui qui se met en garde en pleine
+    // course passait de 1,6 à 2,8 foulées par seconde en une image, et la jambe en l'air finissait son pas deux fois plus vite, d'un
+    // claquement du genou. Elle y vient en CADENCE.suit ; seuls les pas réglés sur une balle (pasF, rythme), ceux du porteur et ceux du
+    // gardien restent exacts.
+    const veut = (j.pasF > 0 ? j.pasF : r || G || j.gardien || j.mode !== 'loco' ? f * (1 + r) : cadenceAppuis(j, s, f, balle)) + (G && j.gPas > 0 ? presseGarde(j, dt) : 0);
+    j.cad = j.pasF > 0 || r || balle || j.gardien || j.mode !== 'loco' || !(j.cad > CADENCE.part) ? veut : j.cad + (veut - j.cad) * (1 - exp(-dt / CADENCE.suit));
+    j.phase = (j.phase + dt * j.cad) % 2;
   }
   j.pasF = 0;
   if (j.mode !== 'loco') j.coupeP = -1;
-  if (!enGarde(j, balle)) { j.gCote = 0; j.gLat = 0; j.gFrein = 0; }
+  if (!enGarde(j, balle)) { j.gCote = 0; j.gLat = 0; j.gFrein = 0; j.gPas = 0; }
   j.immobile = s < 0.3 ? j.immobile + dt : 0;
   j.rythme = 0;
 }

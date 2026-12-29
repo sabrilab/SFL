@@ -258,7 +258,7 @@ export function creerJambes(perso) {
     };
   });
   const diag = { tenus: [false, false], pas: [0, 0], bassin: 0, ecartBalle: null, contact: 0, semelle: [0, 0] };
-  const e = { bassin: 0, bassinV: 0, monte: 0, monteV: 0, marche: 0, leve: 0, leveV: 0, dx: 0, dz: 0, dxV: 0, dzV: 0, immobile: 0, bouge: false, phase: null, premier: true, dernierPas: 0, figure: false, vol: 0, vitesse: 0, ux: 0, uz: 1, devant: 0, libre: 1, y0: 0, balle: null, rayon: 0 };
+  const e = { bassin: 0, bassinV: 0, monte: 0, monteV: 0, marche: 0, leve: 0, leveV: 0, dx: 0, dz: 0, dxV: 0, dzV: 0, immobile: 0, bouge: false, phase: null, premier: true, dernierPas: 0, figure: false, vol: 0, vitesse: 0, ux: 0, uz: 1, devant: 0, pose0: 0, libre: 1, y0: 0, balle: null, rayon: 0 };
   const outils = { pieds, y0: 0, ballon: null, rayon: 0, bassin: 0, bas, lire, orienter, poseContact, planter, recul };
 
   /** (26/12) La vitesse, dans dt, de ce qui va de x (lancé à v) à b (qui avance à vb) : au plus bas ou haut (par s), sans gagner ni perdre plus de a·dt, et sans dépasser b. */
@@ -645,7 +645,7 @@ export function creerJambes(perso) {
     const dP = kE * clamp(-hg * eP * (eP > 0 ? EQ.pose.pousse : EQ.pose.frein), -EQ.max.pousse, EQ.max.frein);
     let dLx = -hg * EQ.pose.cote * kE * (ctx.eq.x - ux * eP), dLz = -hg * EQ.pose.cote * kE * (ctx.eq.z - uz * eP);
     { const l = Math.hypot(dLx, dLz); if (l > EQ.max.cote) { dLx *= EQ.max.cote / l; dLz *= EQ.max.cote / l; } }
-    e.vitesse = s; e.ux = ux; e.uz = uz; e.devant = devantPose(s, 0) + dP;
+    e.vitesse = s; e.ux = ux; e.uz = uz; e.pose0 = devantPose(s, 0); e.devant = e.pose0 + dP;
     const part = !e.bouge && s > PAS.marche;
     if (part || (e.bouge && s < PAS.arret)) e.bouge = !e.bouge;
     e.immobile = e.bouge ? 0 : e.immobile + dt;
@@ -889,17 +889,26 @@ export function creerJambes(perso) {
         // la pose visée : celle du clip, plus loin à l'opposé de l'accélération (freinage : devant ; virage : à l'extérieur)
         P.out.copy(P.A);
         P.out.x += P.c0.x * (1 - k); P.out.z += P.c0.z * (1 - k); P.out.y += P.c0.y * (1 - k) * (1 - k);
+        // (29/12) sa place et son chemin changent avec ce que fait le corps, sans sursaut : deux ressorts, qui partent d'où ils sont quand il quitte l'herbe
+        if (butPose != null) {
+          if (P.tAir <= dt || P.but == null) { P.but = butPose; P.butV = 0; P.kF = kF; P.kFV = 0; }
+          else { const w = EQ.suit, n = Math.max(1, Math.ceil(dt * 120)), h = dt / n; for (let i = 0; i < n; i++) { P.butV += (w * w * (butPose - P.but) - 2 * w * P.butV) * h; P.but += P.butV * h; P.kFV += (w * w * (kF - P.kF) - 2 * w * P.kFV) * h; P.kF = clamp(P.kF + P.kFV * h, 0, 1); } }
+        } else P.but = null;
         if (butPose != null && !P.petit) {
           // (il se pose au moins là : devantPose)
-          const x = butPose - ((P.out.x - P.H.x) * ux + (P.out.z - P.H.z) * uz), m0 = x > 0.08 ? x : x > -0.08 ? (x + 0.08) * (x + 0.08) / 0.32 : 0, m = m0 + (x - m0) * kEq, kp = lisse((u - 0.35) / 0.55), c = m * kp;
+          // (29/12) … et jamais plus loin que sa jambe : en freinant, il visait 66 cm devant sa hanche, la jambe partait tendue comme une canne
+          // et tremblait au bout de sa longueur ; un homme pose le talon le genou un peu plié (EQ.tendue), aussi loin que son bassin le permet
+          const hy = P.H.y - y0 - EQ.cheville, lg = EQ.tendue * (P.lc + P.lt), bP = P.but > e.pose0 ? Math.max(e.pose0, Math.min(P.but, Math.sqrt(Math.max(0, lg * lg - hy * hy)))) : P.but;
+          const x = bP - ((P.out.x - P.H.x) * ux + (P.out.z - P.H.z) * uz), m0 = x > 0.08 ? x : x > -0.08 ? (x + 0.08) * (x + 0.08) / 0.32 : 0, m = m0 + (x - m0) * kEq, kp = lisse((u - EQ.vers[0]) / EQ.vers[1]), c = m * kp;
           P.out.x += ux * c; P.out.z += uz * c;
           // (29/12) de côté : la place que prend le pied dans la capture, redressée de la pente du corps, puis au dehors du virage
           const L = P.H.y - P.A.y, pl = pX * ux + pZ * uz, qx = L * (pX - ux * pl) + dLx, qz = L * (pZ - uz * pl) + dLz;
           P.out.x += qx * kp * kE; P.out.z += qz * kp * kE;
           // (29/12) il freine : le pied ne repasse pas derrière lui comme dans une foulée de course ; il va tout droit se reposer devant, au ras de l'herbe
-          if (kF > 0.01) {
-            const a0 = P.r0.x * ux + P.r0.z * uz, c = (a0 + (butPose - a0) * lisse(u / 0.92) - (P.out.x - P.H.x) * ux - (P.out.z - P.H.z) * uz) * kF;
-            P.out.x += ux * c; P.out.z += uz * c; P.out.y += (y0 + P.h + EQ.haut0 * Math.sin(Math.PI * u) - P.out.y) * kF;
+          // (il part et il arrive à la vitesse de l'herbe, −s vue de la hanche : une courbe de Hermite ; sinon la jambe sursaute aux deux bouts)
+          if (P.kF > 0.01) {
+            const a0 = P.r0.x * ux + P.r0.z * uz, sT = s * Math.max(P.tMin, P.duree), c = (a0 + (bP - a0) * lisse(u) - sT * (EQ.quitteSol * u * (1 - u) * (1 - u) - EQ.revient * u * u * (1 - u)) - (P.out.x - P.H.x) * ux - (P.out.z - P.H.z) * uz) * P.kF;
+            P.out.x += ux * c; P.out.z += uz * c; P.out.y += (y0 + P.h + EQ.haut0 * Math.sin(Math.PI * u) - P.out.y) * P.kF;
           }
         }
         if (ctx.suite) P.out.addScaledVector(ctx.suite, kf); // (22/12, l'arrêt : là où le corps s'arrêtera, pas là où s'arrête la capture)
@@ -915,7 +924,7 @@ export function creerJambes(perso) {
         // (22/12, au soir) un pas écourté (« personne ne flotte ») : le pied se redresse en descendant ; il se posait la pointe en bas, à
         // 60°, et les orteils entraient de 4 cm dans l'herbe
         if (!G && !P.veutTouche && u > 0.5) P.tv += (clamp(P.tv, -PAS.pose, PAS.pose) - P.tv) * lisse((u - 0.5) / 0.42);
-        if (kF > 0.01 && butPose != null && !P.petit) P.tv += (P.t0 * (1 - lisse(u / 0.5)) + EQ.talon * lisse((u - 0.3) / 0.5) - P.tv) * kF;
+        if (P.kF > 0.01 && butPose != null && !P.petit) P.tv += (P.t0 * (1 - lisse(u / 0.5)) + EQ.talon * lisse((u - 0.3) / 0.5) - P.tv) * P.kF;
         composer(P, P.lv, P.tv, P.kR, P.qOut);
         if (G && C && C.pied !== P.i && C.tau > 0 && C.b.y < 0.5 && ctx.rayon > 0) appuiLibre(P, C, ctx.rayon, kf);
         if (!G) laisserPasser(P, C, ctx, dt);

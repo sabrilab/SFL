@@ -146,7 +146,11 @@ export function demeler(m) {
     // (lot 2 : un relevé emmêlé se démêle doucement, 2 cm par passe : il ne chasse pas l'autre dans un troisième)
     const ia = 1 / A.m, ib = 1 / B.m, corr = Math.min((A.leve ?? 0) > 0 || (B.leve ?? 0) > 0 ? 0.02 : 0.04, 0.95 * (rr - d));
     const murA = contreMur(A, -nx, -nz), murB = contreMur(B, nx, nz);
-    const [pa, pb] = ca ? [1, 0] : cb ? [0, 1] : parts(A, B, murA, murB, ia, ib);
+    // (29/12) le buteur qui pose pour les siens, un genou à terre (m.fete.plante, sim/fete.js), ne se pousse pas : le copain qui arrive
+    // s'arrête contre lui. Avant, chacun faisait la moitié du chemin, et le buteur à genoux glissait de quinze centimètres sur l'herbe. (Dans
+    // une accolade, il cède comme avant : planté comme un poteau, les genoux des siens passaient trois fois plus souvent dans ses jambes)
+    const F = m.fete, pose = F?.plante && amis ? (F.j === A.i ? 1 : F.j === B.i ? 2 : 0) : 0;
+    const [pa, pb] = ca ? [1, 0] : cb ? [0, 1] : pose === 1 && !murB ? [0, 1] : pose === 2 && !murA ? [1, 0] : parts(A, B, murA, murB, ia, ib);
     ecarter(A, B, nx, nz, corr, pa, pb);
   }
 }

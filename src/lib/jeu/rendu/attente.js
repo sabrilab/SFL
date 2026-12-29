@@ -187,7 +187,9 @@ export function creerAttente(perso, D, graine = 1) {
       force = null; prochainPied = calmeT + entre(2, 6);
     }
     const surLui = I.arme >= 0 ? (I.arme ? 1 : -1) : enLair >= 0 ? (enLair ? 1 : -1) : pied >= 0 ? (pied ? 1 : -1) : geste ? (geste.i ? 1 : -1) : 0; // (un pied en l'air, ou qui va se lever : tout est sur l'autre)
-    const veut = saut ? 0 : surLui || c * clamp(en(K.sur) * moi.sur, 0, 0.92) * (e.balle ? 0.7 : 1);
+    // (29/12) dans une accolade, et quand ils sautent ensemble : sur ses deux pieds (sr). Avant, tout son poids allait sur une jambe, une fois sur
+    // deux celle du côté de l'autre : son bassin s'en approchait de dix centimètres, celui du buteur de sept, et une cuisse entrait dans l'autre
+    const veut = saut ? 0 : surLui || c * clamp(en(K.sur) * moi.sur, 0, 0.92) * (e.balle ? 0.7 : 1) * (1 - sr);
     const u = suivre(R, 'u', veut, dt, surLui ? 11 : en(K.va)), pG = clamp(0.5 + 0.5 * u, 0, 1), part = [pG, 1 - pG];
     J.mene = mene; if (pied >= 0 && part[pied] < 0.24) J.leve = pied;
     J.duree = en(K.pas.duree) * (1 - 0.35 * sr); J.haut = en(K.pas.haut);
