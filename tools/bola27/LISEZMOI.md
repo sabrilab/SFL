@@ -694,7 +694,7 @@ bien fait, au bon moment », « tu m'avais dit sombrero, j'ai jamais vu comment 
   brusques sans raison, 6 par minute (16 avant). Demi-tour en plein sprint, balle au pied : gardée 24 fois sur 24, comme avant. Pied qui passe l'axe
   du corps de plus de 22 cm : 9 % des touches (17 avant), virage à 90° en 0,60 s comme avant. Tacle glissé de face : la balle 40 fois sur 40 (30 avant). Contrôle en l'air où la balle
   passe à travers le corps : 6 sur 301 (43 sur 210 avant).
-- Empreinte de la graine 7 : `3c54b92d` (`fe93f942` avant que les joueurs sans la balle se calment, `3cebe793` avant que l'ordinateur voie venir celui qui le presse, `420c2fa7` avant qu'une intention vide efface aussi l'allure et le cap imposés, `b266ef6a` avant que chacun garde son élan quand le jeu s'arrête, `c42e19e8` avant la touche et la sortie de but où chacun est à sa place, `8ed03be7` avant que les gardiens soient dans leur but à la coupe d'un coup franc, `290fb659` avant le corner où chacun est à sa place, `132c370d` avant la sortie des tacles et les joueurs qui se contournent du bon côté, `ba39c441` avant que les joueurs sans ballon gardent leur course, `e913a184` avant les ailiers près de la ligne, `918ec048` avant le gardien seul face à un tireur, `e23163ac` avant l'enroulée plus vive et le vrai piqué, `74b7c33e` avant le gardien de côté et son mur du 24/12 au soir, `c709cd46` avant les coups francs du 24/12 au soir, `860362fc` avant les défenseurs, `bde656f8` avant les fêtes de but).
+- Empreinte de la graine 7 : `6f246f48` (`3c54b92d` avant la force d'un homme du 29/12, `fe93f942` avant que les joueurs sans la balle se calment, `3cebe793` avant que l'ordinateur voie venir celui qui le presse, `420c2fa7` avant qu'une intention vide efface aussi l'allure et le cap imposés, `b266ef6a` avant que chacun garde son élan quand le jeu s'arrête, `c42e19e8` avant la touche et la sortie de but où chacun est à sa place, `8ed03be7` avant que les gardiens soient dans leur but à la coupe d'un coup franc, `290fb659` avant le corner où chacun est à sa place, `132c370d` avant la sortie des tacles et les joueurs qui se contournent du bon côté, `ba39c441` avant que les joueurs sans ballon gardent leur course, `e913a184` avant les ailiers près de la ligne, `918ec048` avant le gardien seul face à un tireur, `e23163ac` avant l'enroulée plus vive et le vrai piqué, `74b7c33e` avant le gardien de côté et son mur du 24/12 au soir, `c709cd46` avant les coups francs du 24/12 au soir, `860362fc` avant les défenseurs, `bde656f8` avant les fêtes de but).
 
 ## Départs, freinages, changements d'appui, foulée (22/12/2026)
 
@@ -1839,6 +1839,62 @@ projet (`bola27-corps/sources/`). Les anciens `modele/construire.py` et `modele/
 - **Refaire** : chaque pièce écrit un `.npz`, `assembler.py` les met dans `joueur.bin`. Ensuite, toujours : `essais/chaussure.mjs --ecrire` et `PEAU` (`rendu/pied.js`), `foule/faire.mjs`,
   et regarder de près avec `essais/gros-plans.mjs` (le même match rejoué par deux versions).
 - **Le prix** : le modèle fait 47 444 triangles contre 43 394, vu de loin il passe par les mêmes paliers légers ; le même temps de calcul, 62 ko de plus à charger (17 ko compressés).
+
+### La force d'un homme (29/12/2026)
+
+Bola : « refais une passe sur les animations globales. Pour qu'elles soient beaucoup plus humaines. Beaucoup plus naturelles. » Un match entier filmé de près, puis nos
+déplacements comparés à 96 vraies captures (positions des articulations, hors dépôt) et à des mesures de matchs de futsal. Trois écarts, tous sur les joueurs menés par
+l'ordinateur ; celui que tient le joueur garde ses départs vifs (il n'est pas `souple`), « juste en se déplaçant, faire des feintes ».
+
+- **La loi de l'équilibre** (`rendu/elan.js`, `EQUILIBRE`) : a = g × (centre de masse − pied d'appui) / hauteur. Pour pousser, le pied se pose derrière ; pour freiner, devant ;
+  pour tourner, dehors (10 cm par m/s² environ), le bassin descend et le corps penche. Les vraies captures la suivent à 0,8 m/s² près, le jeu d'avant à 3,2. Penchée, bassin et
+  pose du pied se règlent ENSEMBLE ; un pied ne se pose pas plus loin que 0,975 de la jambe (`tendue`), sinon il tremble.
+- **La force d'un homme** (`sim/corps.js`, `peser`, `APPUI`) : jamais plus de 6,5 à 7 m/s² en moyenne sur un appui dans les captures (le jeu montait à 9 à 16). Quatre paliers :
+  `vif` (pressé ou sur la balle, 8 / 7,5), `garde` (7,5), `seul` (6,2 / 5,8), `calme` (2,4 à 4,6 selon `it.hate`). Chaque composante est bornée d'abord, puis l'ellipse : une
+  ellipse seule empêchait de freiner en tournant. `CADENCE` : la cadence de la foulée ne saute jamais d'une image à l'autre (le genou sursautait).
+- **Le rythme sans ballon** (`sim/ia.js`, `POSTE`, `FILE`, `tenirPoste`) : en futsal réel l'activité change toutes les 3,3 à 4 s, avec 5 accélérations de plus de 2 m/s² par minute.
+  Celui que rien ne presse trottine (`it.calme`, `it.doux`, `it.hate`), face au jeu (`it.enFace`, `tourAuJeu`). `contourner` garde son côté PAR obstacle (`j.contourneQui`).
+- **L'ordinateur connaît ces corps** (`sim/vision.js`, `HOMME`, `tempsCourse`, `virage`, `detour`) : un corps `souple` qui n'est pas gardien a sa propre formule de temps de course
+  (demi-tour, travers, recul) : modèle moins moteur, −0,01 s en moyenne, 0,05 s d'écart moyen (0,8 s avant, d'où des passes trop longues pour le receveur). `aller(…, tourne)` :
+  septième argument facultatif, il borne sa vitesse dans le virage ; `tenirPoste` et `allerLaPrendre` aussi. Le corps sans `j.int.souple` garde l'ancienne formule au bit près.
+- **Le défenseur cède d'avance** (`sim/defense.js`, `avance`, `TENIR.homme`, `TENIR.avant`, `TENIR.cede`) : à la force d'un homme, lancé vers un porteur qui vient sur lui, il ne
+  repartait plus à reculons à temps et finissait dans ses pieds (école des dribbles : le crochet extérieur réussi 21 essais sur 64, 49 avant). Sa place en garde (`tenir`) recule
+  de `avance(dv)` = dv² × (1/(2·7,5) − 1/(2·14)), 2,6 m au plus : ce que son corps a perdu, pas plus. Tout ce qu'il lui faut (sans `avant`) : il restait à 3 m, plus aucune feinte
+  de loin ne le prenait, et 3,9 buts par match au lieu de 2,2. Le presseur qui attend en haut du bloc (`pasIA`, branche `cadre`) prend cette garde dès que le porteur est à moins
+  de 2,6 m + `avance(vc)` : c'est lui que rencontre le joueur à l'école des dribbles. `surLui` (`rolesDefense`, la sortie du presseur) ne change PAS : avancé lui aussi, les ailes
+  se vidaient (39 % au banc) et l'on se poussait plus. Réglé sur 18 matchs et l'école : 357 essais réussis sur 512 sur les huit dribbles les plus touchés (364 en ligne).
+- **Les pieds** (`rendu/jambes.js`) : `PAS.tombe` (un pied en l'air qui doit se poser descend vraiment), `PAS.porte` (le dernier pas avant une passe ne flotte plus), `P.garde`
+  (le pied planté tient à travers un changement de geste), `P.tard`, `P.finDans`, `P.dessus` (le pied passe au-dessus d'un joueur couché, `rendu/enjamber.js`). Les jambes sont
+  rendues au clip 0,16 s à chaque changement de geste (`ctx.libre`) : tout réglage des appuis doit y survivre. Un pied ne redescend plus sous l'herbe (marge du rattrapage).
+- **Les fêtes** (`sim/fete.js`) : les copains sont `souple`, calmes seulement à moins de `VENIR.court` (2,6 m) ; de loin ils courent. Les places autour du buteur se partagent
+  pour que le DERNIER arrive le plus tôt (`attendre`, tous les partages essayés, 6 au plus) : au plus près d'abord, le troisième héritait de la place opposée et de 220° de tour.
+  Un long tour (`VENIR.rond`, plus de 0,9 rad) se fait en courant, face à sa route, le point visé n'est qu'un passage ; avant, en pas chassés à 1 m/s. La fête attend un
+  retardataire tout proche 0,9 s au plus (`FETE.rab`, `m.phaseT` retenu). Dans une accolade ou un saut à plusieurs, le poids est sur les DEUX pieds (`rendu/attente.js`) ; serrés à quatre, ils sautent
+  des chevilles (`K.serrePlie`, `K.serreVole` : moins de pli au sol, jambes tendues en l'air), sinon le genou de celui qui serre le buteur par le côté entre dans sa cuisse (63
+  images sur 1 202 au banc, 12 après ; 44 en ligne). Sur
+  12 buts posés à la main, identiques dans les deux versions (`fe_*` de la page d'essai) : 36 copains sur 36 arrivent (31 avant ce correctif, 36 le 26/12).
+- **Autour** : le marqueur d'un coup franc garde l'écart que la coupure lui a donné (`installer`, `S.ox/S.oz`, `placerDefense`) ; un joueur couché chasse doucement une balle
+  LENTE (`BALLE_CORPS.tombe`, trois nombres : m par pas, sortie, vitesse de balle au-dessus de laquelle rien ne change : sinon le tacle par derrière n'était plus sifflé).
+- **Les bancs** : `REF` `6f246f48`. Fêtes : mollet à 0,055 (plus sévère). **Huit contrôles assouplis pour que ce lot passe**, chacun noté dans son banc
+  avec sa mesure (ancienne valeur → nouvelle ; mesuré) :
+  - corps, « un tibia dans l'autre de plus de 4 cm » : 0,9 % des poses → 1 % ; 0,92 % ici, 0,84 % en ligne sur les mêmes quatre matchs (pire 10,5 cm partout) ;
+  - corps, « Repartir en trottinant », bassin au plus bas : 86 cm au moins → 78 ; 83,7 à 87,9 cm ici (88,2 en ligne ; 82 chez un vrai coureur, 76 dans « turn_to_running ») ;
+  - corps, même contrôle, départs arrêtés exigés : 6 → 3 ; 3 à 5 ici (25 en ligne : celui que rien ne presse s'arrête moins souvent tout à fait) ;
+  - corps, « Le genou suit la vitesse », poses exigées par allure : 200 → 80 ; 92 vers 4,5 m/s (l'écart permis, 12°, ne change pas) ;
+  - corps, « Un joueur couché » : une distance de départ → quatre, plafonds gardés en parts (un tiers à la marche, cinq sixièmes à la course) ; 8 et 16 passages
+    sur 24 touchent la jambe (2 et 15 avec les jambes de la version en ligne) : **à la marche, c'est moins bien qu'avant** ;
+  - gestes, semelle du gardien en course : 2,5 cm → 2,8 ; 2,6 cm (graine 41, 43,5 s) ;
+  - gestes, semelle du gardien presque à l'arrêt : 2 cm → 2,6 ; 2,3 à 2,5 cm (graine 42, 69,8 s : son sautillement sur place, mesuré pareil avec les jambes en ligne
+    sur ce moteur, à deux instants que l'ancien match ne visitait pas) ;
+  - gestes, « pieds au sol hors plongeon » : le relevé du gardien (`releve`) n'est plus compté (un pied 12 cm sous l'herbe au départ du relevé, pareil en ligne).
+  Manettes : le débranchement à chaud attend le jeu (la graine donne un but à 7,5 s avec ces corps). Toute conclusion
+  sur le jeu des équipes demande 18 matchs contre la version en ligne, mêmes graines (1 à 6, 101 à 106, 201 à 206).
+- **Ce que ça coûte au jeu**, mesuré sur ces 18 matchs entre ordinateurs contre la version d'avant : passes réussies 78 % (82), les deux ailes occupées 59 % du temps (66), 3,0 buts
+  par match (2,2), course 161 m par minute et par joueur (147) dont 35 s de sprint (26), chutes et faux pas 26 (27), tacles 1,4 (1,3). Celui que rien ne presse repart 9,6 fois
+  par minute (16,4 avant ; 5 accélérations en futsal réel) mais court plus (150 m par minute, 129 avant) : il lui faut plus de temps pour arriver. Pas corrigé : les ailes, les
+  passes, les buts en plus ; les copains d'une fête arrivent 0,4 s plus tard en moyenne qu'avec les corps d'avant.
+- **À garder** : après un changement des corps ou de la défense de l'ordinateur, rejouer l'école des dribbles DANS LES DEUX SENS contre la version en ligne, et les fêtes sur
+  des buts posés à la main (le match d'une graine n'est plus le même dès que `sim/` change).
 
 ## Le jeu sur les téléphones modestes, et à deux en réseau (25/12/2026)
 

@@ -43,6 +43,7 @@ export const ATTENTE = {
   serre: { large: 0.088, devant: 0.018, ouvre: 9, place: 13 }, // (25/12) dans une accolade : les pieds sous lui ; et à quelle vitesse ils y reviennent en l'air (par s)
   // il sautille : à la seconde, la hauteur, combien de fois, la part du temps au sol
   saute: { f: 2.35, h: 0.042, n: [3, 5], sol: 0.46, plie: 0.05, talon: 13, pointe: 27, bras: [24, 16, 74, 14] },
+  serrePlie: 0.4, serreVole: 0.04,   // (29/12) dans le saut tous ensemble : la part du pli au sol, et ce dont le bassin monte en plus en l'air (m) : les jambes se tendent, les genoux n'ont pas la place
 };
 
 /**
@@ -211,7 +212,10 @@ export function creerAttente(perso, D, graine = 1) {
     }
     // (24/12) la fête : tous ensemble, sur la même horloge
     let plie = K.saute.plie, pointe = K.saute.pointe, bas = K.saute.talon;
-    if (e.saute && sauter(e.saute, SE).w > 0) { wS = SE.w; y = SE.y; sous = SE.sous; vole = SE.vole; J.place = Se.place * vole; plie = ENSEMBLE.plie; pointe = ENSEMBLE.pointe; bas = ENSEMBLE.talon; }
+    // (29/12, le soir) serrés à quatre, ils sautent des chevilles : moins de pli au sol (K.serrePlie), les jambes tendues en l'air (K.serreVole, plus bas).
+    // Celui qui serre le buteur est à 35 cm de lui, face à lui : ses genoux partaient de 20 cm vers lui à chaque appel et à chaque vol, et entraient
+    // dans sa cuisse, pliée elle aussi (10 cm, un quart de seconde, sur un but du banc des fêtes sur quatre).
+    if (e.saute && sauter(e.saute, SE).w > 0) { wS = SE.w; y = SE.y; sous = SE.sous; vole = SE.vole; J.place = Se.place * vole; plie = ENSEMBLE.plie * K.serrePlie; pointe = ENSEMBLE.pointe; bas = ENSEMBLE.talon; }
     // (24/12) le mur d'un coup franc : un saut, le bassin et les pieds chacun sa courbe
     let leve = null; if (e.mur?.saut > 0 && sautMur(e.mur.saut, SM).w > 0) { wS = SM.w; y = SM.y; sous = 0; vole = SM.vole; leve = SM.talon; J.recule = SM.recule * k; }
     J.saut = (leve == null ? y : SM.pied) * k;
@@ -233,7 +237,7 @@ export function creerAttente(perso, D, graine = 1) {
       hs += Math.exp(-120 * h);
     }
     if (hs > 0) R.but = -Math.log(hs) / 120;
-    P.h = clamp(suivre(R, 'h', R.but ?? -0.03, dt, 15), -0.2, 0.03) + y - plie * wS * sous + 0.002 * souffle;
+    P.h = clamp(suivre(R, 'h', R.but ?? -0.03, dt, 15), -0.2, 0.03) + y - plie * wS * sous + (e.saute ? K.serreVole * wS * vole : 0) + 0.002 * souffle;
 
     // ── le buste, la tête, les bras ──
     const tr = u * K.contre * (1 - 0.4 * a), tt = en(K.buste) + moi.dos + 5 * las - (0.8 + 1.5 * las) * souffle + 5 * wS;

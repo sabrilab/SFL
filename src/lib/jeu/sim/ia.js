@@ -48,7 +48,7 @@ import { balleApres, predire } from './ballon.js';
 import { courseCombi, porteurCombi, passeCombi, uneTouche, espacer, espacerPlaces } from './phases.js';
 import { TIENT_LE_SIEN, placerCorner } from './arrets.js';
 import { MUR, tenirMur } from './mur.js';
-import { tenir, tientGarde } from './defense.js';
+import { avance, tenir, tientGarde } from './defense.js';
 import { atan2, cos, exp, hypot, sin } from './maths.js';
 import { USURE } from './usure.js';
 import { allerLaPrendre, avanceSur, detour, rencontrer, rouleAuSol, venir, virage } from './vision.js';
@@ -255,6 +255,17 @@ export function pasIA(m, j) {
       // cadre le porteur, il ne court pas après lui
       cx = R.attente.x; cz = R.attente.z; vmax = 6.2; j.intention = 'cadre';
       if (tenant && hypot(tenant.p.x - j.p.x, tenant.p.z - j.p.z) < 4.5 && hypot(tenant.v.x, tenant.v.z) < 3) { it.contenir = true; it.regard = tenant.p; }
+      // (29/12) Un porteur lancé lui arrive dessus : il prend sa garde dès maintenant (defense.js, tenir), d'autant plus tôt que l'autre vient vite
+      // (avance : ce que son corps, à la force d'un homme, a perdu pour repartir à reculons). Attendu jusqu'à 2,6 m, il trottinait vers le porteur
+      // et se retrouvait dans ses pieds : à l'école des dribbles, le crochet réussissait 24 essais sur 64 au lieu de 50. Le bloc ne bouge pas : le
+      // presseur ne « sort » pas plus tôt (rolesDefense, surLui : essayé, les ailes se vidaient et l'on se poussait plus), il se met en garde là où il est.
+      else if (p && notre === false && !p.gardien) {
+        const rx = j.p.x - p.p.x, rz = j.p.z - p.p.z, d = hypot(rx, rz) || 1, vc = Math.max(0, ((p.v.x - j.v.x) * rx + (p.v.z - j.v.z) * rz) / d);
+        if (d < 2.6 + avance(vc)) {
+          const T = tenir(m, j, p, { N: m.force[j.e], presse: plan.acoups + (1 - plan.acoups) * p.usure, v: plan.vPresse + 0.8 * p.usure, rng });
+          cx = T.x; cz = T.z; vmax = T.v; it.vaBalle = T.va; it.contenir = T.garde; it.charge = T.charge; tient = !T.va; j.intention = 'presse';
+        }
+      }
     } else if (j.i === R.chasseur) {
       const t = Math.min(0.7, hypot(b.p.x - j.p.x, b.p.z - j.p.z) / 6.5);
       cx = b.p.x + b.v.x * t; cz = b.p.z + b.v.z * t;
