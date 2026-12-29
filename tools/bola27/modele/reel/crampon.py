@@ -1,6 +1,6 @@
 """Le crampon, monté sur la forme d'un vrai pied (29/12, Bola : « elles ont l'air trop plates […] comme un vrai pied ») : le cou-de-pied monte
 jusqu'à la cheville, le col entoure la malléole, le talon est plein, la languette dépasse sous de vrais lacets, la semelle suit la voûte.
-    python crampon.py <forme.npy> <sortie.npz> [gros=0]
+    python crampon.py <forme.npy> <sortie.npz> [gros=0] [dôme=0.22] [dessous=0.0128] [barrettes=1]
 Quatre morceaux, dits au nuanceur par l'ombre de chaque point (0..255 = 64 × morceau + reste) : 0 la tige (le reste dit la distance au bord
 de l'ouverture), 1 la semelle et les barrettes, 2 les lacets, 3 la languette et le dedans."""
 import sys, numpy as np
@@ -97,7 +97,7 @@ lacet(OG[5], OD[5], .0010)
 
 # ── la semelle : un bord franc, plus haut au talon et sous la voûte, le dessous creusé ──
 creux = lambda z: np.exp(-((z + .004) / .034) ** 2)
-dessous = lambda z: .0128 + .0036 * creux(z)
+SOUS = float(sys.argv[5]) if len(sys.argv) > 5 else .0128; dessous = lambda z: SOUS + .0036 * creux(z)
 def tour(marge, y, N2=N): P = deux(empreinte(.030, marge), N2); hn = C.n(P) * [1, 0, 1]; P -= hn * (.0014 * doux(P[:, 2], .085, .125))[:, None]; P[:, 1] = y(P[:, 2]) if callable(y) else y; return P
 rebord = lambda z: SEMELLE + .0016 * doux(-z, .035, .075) + .0022 * doux(z, .105, .150)
 S_ = [tour(-.0016, rebord), tour(-.0002, lambda z: rebord(z) + .0002), tour(.0004, lambda z: rebord(z) - .0012), tour(.0002, lambda z: dessous(z) + .0018), tour(-.0004, dessous), tour(-.014, lambda z: dessous(z) + .0006)]
@@ -105,7 +105,7 @@ poser(np.concatenate(S_), [(a, c_, b) for a, b, c_ in tisser(N, 6)], 1, np.repea
 h = N // 2; pl = [(j, j + 1, N - j - 1) for j in range(1, h - 1)] + [(j, N - j - 1, N - j) for j in range(1, h)] + [(0, 1, N - 1)]; poser(m, [(a, c_, b) for a, b, c_ in pl], 1, .5)
 TOUR = tour(0., 0.)
 def barrette(z0, k, r0, bas=.0021):                                      # k : 0 côté dedans, 1 côté dehors
-    i = np.abs(TOUR[:, 2] - z0); d, g = TOUR[1:N // 2], TOUR[N // 2 + 1:]; xd, xg = d[np.argmin(np.abs(d[:, 2] - z0)), 0], g[np.argmin(np.abs(g[:, 2] - z0)), 0]; x0 = xg + (xd - xg) * k
+    i = np.abs(TOUR[:, 2] - z0); d, g = TOUR[1:N // 2], TOUR[N // 2 + 1:]; xd, xg = d[np.argmin(np.abs(d[:, 2] - z0)), 0], g[np.argmin(np.abs(g[:, 2] - z0)), 0]; x0 = xg + (xd - xg) * k; r0 = r0 * (float(sys.argv[6]) if len(sys.argv) > 6 else 1.)
     a = np.arange(9) / 9 * 2 * np.pi; Q = [np.stack([x0 + r0 * r * np.cos(a), 0 * a + y, z0 + 1.35 * r0 * r * np.sin(a)], 1) for y, r in ((dessous(z0) + .0015, 1.25), (dessous(z0) - .0012, 1.0), (bas + .0012, .66), (bas, .50))]; Q.append(np.array([[x0, bas, z0]])); poser(np.concatenate(Q), tisser(9, 4) + [(27 + j, 27 + (j + 1) % 9, 36) for j in range(9)], 1, np.concatenate([np.repeat([.5, .7, .3, .3], 9), [.3]]))
 for z0, k, r0 in ((.128, .24, .0068), (.128, .76, .0068), (.100, .13, .0074), (.098, .87, .0074), (.066, .15, .0074), (.062, .85, .0074), (-.040, .17, .0078), (-.040, .83, .0078), (-.072, .24, .0074), (-.072, .76, .0074)): barrette(z0, k, r0)
 
@@ -120,7 +120,7 @@ se = (1 - .05 * doux(zz, -.02, .05) - .085 * doux(zz, .050, .110) - .05 * doux(-
 # (29/12, treizième jury, face à l'image de Bola : « pied étroit et pointu vu de dessus », « le pied plus large et plus charnu de l'objectif ») l'avant-pied s'élargit de `gros`
 # (10 % essayé), le talon de moitié moins ; la longueur du pied et la hauteur de la semelle ne changent pas. Quatorzième jury : à 10 %, « un sabot, bout large,
 # haut et carré » pour un juge, rien de gagné pour les deux autres : le jeu reste à 0
-GROS = float(sys.argv[3]) if len(sys.argv) > 3 else 0.; se *= 1 + GROS * (.4 + .6 * doux(zz, -.03, .06))
+GROS = float(sys.argv[3]) if len(sys.argv) > 3 else 0.; DOME = float(sys.argv[4]) if len(sys.argv) > 4 else .22; se *= 1 + GROS * (.4 + .6 * doux(zz, -.03, .06))
 V[:, 0] = ax_ + (V[:, 0] - ax_) * se - .0022 * doux(zz, .115, .175) - .0030 * doux(V[:, 0] - ax_, .020, .050) * doux(zz, .04, .09)
 # (29/12, le huitième jury : « longue et basse, une chaussure de ville ») l'avant-pied prend de la hauteur au lieu d'en perdre : un dôme, + 22 % au milieu du bout rapporté,
 # moitié moins à la pointe et presque rien sur les flancs (u : 0 sur l'axe, 1 au bord). Monté partout pareil et jusqu'à la pointe, le bout se lisait « sabot, nez vertical,
@@ -128,7 +128,7 @@ V[:, 0] = ax_ + (V[:, 0] - ax_) * se - .0022 * doux(zz, .115, .175) - .0030 * do
 from scipy.ndimage import gaussian_filter1d as f1_; gz_ = np.linspace(.03, zz.max(), 40); mm_ = V[:, 1] > .010; bz_ = [(np.abs(zz - z) < .006) & mm_ for z in gz_]
 xa_ = f1_(np.array([V[b_, 0].max() for b_ in bz_]), 1.5, mode='nearest'); xi_ = f1_(np.array([V[b_, 0].min() for b_ in bz_]), 1.5, mode='nearest')
 u_ = np.clip(np.abs(V[:, 0] - np.interp(zz, gz_, (xa_ + xi_) / 2)) / np.maximum(np.interp(zz, gz_, (xa_ - xi_) / 2), .008), 0, 1)
-V[:, 1] = np.where(V[:, 1] > .024, .024 + (V[:, 1] - .024) * (1 + .22 * doux(zz, .055, .125) * (1 - .55 * doux(zz, .140, .172)) * (.85 * (1 - u_ ** 2) + .15)), V[:, 1])
+V[:, 1] = np.where(V[:, 1] > .024, .024 + (V[:, 1] - .024) * (1 + DOME * doux(zz, .055, .125) * (1 - .55 * doux(zz, .140, .172)) * (.85 * (1 - u_ ** 2) + .15)), V[:, 1])
 # le bout : vu de dessus, un arrondi plein (une superellipse), un peu vers le gros orteil ; chaque tranche est ramenée à cette largeur
 zt_ = V[:, 2]; gz = np.linspace(.096, zt_.max(), 28); m_ = V[:, 1] > .008; bz = [(np.abs(zt_ - z) < .0045) & m_ for z in gz]; dr = np.array([V[b, 0].max() for b in bz]); ga = np.array([V[b, 0].min() for b in bz])
 from scipy.ndimage import gaussian_filter1d as f1; dr, ga = f1(dr, 1.2, mode='nearest'), f1(ga, 1.2, mode='nearest'); tt = np.clip((gz - .100) / (zt_.max() + .0012 - .100), 0, 1); ce = .1715 - .0085 * tt ** 1.4; demi = (dr[1] - ga[1]) / 2 * .95 * np.sqrt(np.maximum(1 - tt ** 1.80, .02)); ce += (dr[1] + ga[1]) / 2 - .1715

@@ -1813,6 +1813,15 @@ projet (`bola27-corps/sources/`). Les anciens `modele/construire.py` et `modele/
   gris sombre, pas noirs ; la bande, fine (6 mm), ne touche ni les piqûres du bout ni la lune du logo (reculé de 8 mm). **Les mains** : `main.py` grossit les doigts autour de leur os (38 %), la paume (18 %) et le poignet (14 %), sans rien allonger. **Le short** : l'ourlet à
   2 cm de la cuisse (`ourlet.py`, jeu 0,020) ; et dans `tissu.js`, le poids (`uPend`) est séparé du retard (`uTissu`) : seul le poids peut poser le tissu sur le membre (1,6 cm au
   short, 8 mm à la manche), le retard ne fait que l'écarter, sinon le short se plaquait sur la cuisse à chaque foulée (« un cuissard »).
+- **Après le seizième jury** (29/12 ; encore cités par les trois juges : « torse plat », « maillot sans épaisseur », « bout long et bas, semelle fine, petits crampons »).
+  **Le torse** : `torse.py` ; au milieu, le devant du maillot était plus avancé au ventre (12,8 cm) qu'à la poitrine (10,8 cm), une tente ; il recule sous la poitrine (2 cm au plus)
+  et les pectoraux avancent de 6 mm ; rien ne bouge au-dessus de y = 1,39 (le col et le cou sont au fil avatar) ; l'ourlet reste devant le short (3 mm au plus serré). Les normales
+  tournent avec la surface. **La chaussure** : `crampon.py <forme> <sortie> 0.05 0.50 0.0100 1.3` : le dôme du bout passe de 22 à 50 % (toujours moitié moins à la pointe : pas de
+  « sabot » ; à 34 %, l'écart ne se voyait pas), l'avant-pied s'élargit de 5 % (10 % avait perdu), le dessous de la semelle descend de 2,8 mm (semelle plus épaisse, barrettes plus
+  courtes d'autant : la hauteur du pied ne change pas), les barrettes sont 30 % plus larges. La longueur du pied ne change pas.
+  `PEAU` (`rendu/pied.js`) refaite. **Les ourlets** du maillot et des manches : leur ombre est plus large et plus franche (6 mm, 30 %), elle ne se lisait pas en match.
+  Dix-septième jury : 2 juges sur 3 pour ce lot, sur la chaussure seule (5,8 contre 5,0 : « on sent un pied dedans ») ; le troisième la lit « sabot, chaussure de sécurité » : ne pas
+  monter le dôme ni la largeur plus haut. Le torse et les ourlets ne se voient pas dans leurs notes. Ce qu'ils citent maintenant : « carrure frêle, épaules étroites, bras et cuisses fins ».
 - **La carrure** (`auGabarit`, `personnage-bola.js`) : `galbe` (jambes), `muscle` (bras), `ample` (short), `gabarit` sans `athlete` pour le maillot. Les crampons ne changent pas. À la carrure 0 aussi,
   `auGabarit` rend une copie : `rendu/loin.js` écrit ses paliers dans la forme qu'il affiche, et une carrure faite plus tard se clonait sur une forme réduite (chaussettes et short troués).
 - **La foule** porte nos chaussures : `foule/sculpter.mjs` décode l'octet d'ombre du crampon (`ombreCrampon`), sinon les baskets des spectateurs sortent tachées.
