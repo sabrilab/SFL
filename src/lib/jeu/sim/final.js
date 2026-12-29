@@ -22,6 +22,7 @@ import { ecart, ecarter, tientLa } from './coupe.js';
 import { fermerFete, ouvrirFete } from './fete.js';
 import { courbe } from './figures.js';
 import { aller, contourner } from './ia.js';
+import { LIEUX } from './lieux.js';
 import { atan2, cos, hypot, sin } from './maths.js';
 
 const DEG = Math.PI / 180;
@@ -41,7 +42,7 @@ export const FINAL = {
 };
 /** D'un corps à l'autre pendant le check : la distance (la première est celle où ils en sont), et de combien l'autre passe à droite. */
 const APPROCHE = [[0, 1.3], [0.42, 0.9], [0.95, 0.44], [1.7, 0.44], [2.45, 0.98]], DECALE = [[0.4, 0], [0.95, 0.21], [1.7, 0.21], [2.3, 0]];
-/** Le soleil du city de l'hippodrome, vu d'en haut (rendu/lumiere.js) : un visage tourné par là est éclairé. */
+/** Le soleil des lieux en plein air (lieux.js), vu d'en haut (rendu/lumiere.js) : un visage tourné par là est éclairé. */
 const SOLEIL = { x: 0.56, z: -0.83 };
 
 /** La place où joue l'humain de l'équipe e (la fiche 4 de son effectif). */
@@ -71,7 +72,7 @@ export function ouvrirFinal(m, gagne) {
 
 /** Où ils se retrouvent, et d'où on les voit : l'endroit et le côté les moins gênés. */
 function placer(m, T, P) {
-  const F = m.fete, A = m.joueurs[P.a], B = m.joueurs[P.b], nul = T.e < 0, dehors = m.terrain === 'hippodrome';
+  const F = m.fete, A = m.joueurs[P.a], B = m.joueurs[P.b], nul = T.e < 0, dehors = !!LIEUX[m.terrain]?.soleil;
   // (le battu ne bouge presque pas, on vient à lui ; à égalité, chacun fait la moitié du chemin)
   const x0 = nul ? (A.p.x + B.p.x) / 2 : A.p.x + 0.3 * A.v.x, z0 = nul ? (A.p.z + B.p.z) / 2 : A.p.z + 0.3 * A.v.z;
   let mieux = Infinity;

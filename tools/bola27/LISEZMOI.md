@@ -17,7 +17,7 @@ le feu vert de l'utilisateur donné dans sa session (« Ok pour bola 27 », 18/1
 | `style.css` | La feuille de l'app (`src/app/globals.css`) et les polices du jeu. |
 | `construire.mjs` | La construction (esbuild, Tailwind 4, postcss : déjà dans `package-lock.json`, aucune dépendance de plus). |
 | `servir.mjs` | Un serveur de fichiers local, sans dépendance, aux mêmes règles que Vercel. |
-| `verifier.mjs` | La vérification dans Chromium (Playwright du dépôt) : portrait 390×844 et paysage 844×390, match lancé, toutes les requêtes relevées. |
+| `verifier.mjs` | La vérification dans Chromium (Playwright du dépôt) : un match lancé sur chacune des quatre maps, téléphone droit ou en largeur, toutes les requêtes relevées. |
 | `vercel.json` | Les réglages du futur projet Vercel `bola27` (lu seulement si sa racine est ce dossier ; **pas** de `vercel.json` à la racine du dépôt). |
 
 Le jeu lui-même reste où il est : `src/lib/jeu/` (le moteur), `src/app/jouer/` (la page, l'écran Manettes, le schéma des
@@ -69,10 +69,11 @@ node tools/bola27/servir.mjs --port 3957 &    # http://127.0.0.1:3957/ et /jouer
 node tools/bola27/verifier.mjs --url http://127.0.0.1:3957 --captures /tmp/bola27
 ```
 
-`verifier.mjs` ouvre la page en portrait puis en paysage, attend « Jouer », lance le match et attend que le chrono
-tourne, puis prend les captures (`01-bola27-portrait.png`, `02-bola27-paysage.png`, `03-bola27-ouverture.png`). Il
+`verifier.mjs` joue les quatre maps l'une après l'autre : l'accueil, « Jouer », la map, le chargement, puis il attend que
+le chrono tourne et prend les captures (`01` à `05-bola27-….png`). `--maps salle,plage` n'en joue que certaines : une par
+machine, c'est quatre fois plus vite. Il
 échoue si une seule requête sort de l'adresse servie, vise Supabase ou `/api/`, si un fichier manque, ou si la page a une
-erreur. Le relevé des requêtes est écrit à côté (`reseau-portrait.json`, `reseau-paysage.json`). Sans GPU, le rendu est
+erreur. Le relevé des requêtes est écrit à côté (`reseau-….json`). Sans GPU, le rendu est
 logiciel : compter quelques minutes. Si le Chromium attendu par Playwright manque, il prend celui déjà installé
 (`PLAYWRIGHT_BROWSERS_PATH`) ou celui de `--chromium <chemin>` ; rien n'est téléchargé.
 
@@ -1378,7 +1379,7 @@ million de triangles, le Stade BOLA de 141 à 114 appels et de 0,87 à 0,46 mill
   par `peau-egale.py`, toujours depuis l'image d'origine.
 - **Marcq** : `plateau-hippodrome.js` (soleil, `SOLEIL`, `CIEL`, `REBOND`) ; le ciel est une image peinte par
   `hippodrome/ciel.mjs`, avec le même soleil ; les arbres viennent du mode histoire (`aventure/arbres.js`).
-- **L'accueil** : la lumière de studio est `lumiereSalon` (match.js) ; les vignettes des terrains sont `public/jeu/menu/`.
+- **L'accueil** : la lumière de studio est `lumiereSalon` (match.js) ; les affiches des maps sont `public/jeu/menu/` (« L'interface », plus bas).
 - **L'arrière-plan flou** : `image.flou = { force, net, rayon, permis }` (rendu/image.js), à l'accueil, sur un joueur filmé
   en pied et aux ralentis ; jamais en jeu, rien ne coûte quand `force` vaut 0, et la qualité 3 et plus l'éteint. (23/12, Bola : « trop
   puissant, donc ça fait pas réaliste ») Il suit une optique de caméra de match : 1 % de la hauteur de l'image au plus loin derrière un
@@ -1903,3 +1904,35 @@ Piège des captures : les portraits des cartes se prennent un par image dessiné
 - **Une pose sur trois seulement hors de l'image** (`CADENCE.pose`) : à l'image, passer d'une pose sur deux à une sur trois faisait un petit arrêt.
 - **`invalidateFramebuffer` jamais chez Apple** (`JETER`, `rendu/image.js`) : cet appel a donné des images noires dans des Safari 18 (WebKit 280799).
 - **Triangles par image, sur un match d'IA entier** (graine 7, 844×390, médiane en jeu) : Marcq 195 500 puis 47 900, Stade BOLA 171 900 puis 40 500 ; pendant un but à Marcq 436 800 puis 139 700. Rien n'a été mesuré sur un vrai téléphone.
+
+## Quatre maps, et une interface de jeu (29/12/2026)
+
+Bola, vocal : « une belle refonte de l'interface », « une map en salle de futsal, une map de beach soccer […] ça fera 4 pour le moment », « d'abord on charge l'interface globale, et ensuite qu'on puisse choisir sa map », « comme un jeu triple A aurait fait », « tu maintiens l'optimisation pour téléphone ».
+
+### Les quatre lieux
+
+Un lieu, c'est une ligne dans `sim/lieux.js` (barrières ou panneaux, sol, public, arrivée), une dans `src/app/jouer/lieux.ts` (ce que les écrans en disent), un décor et trois images. Le terrain, les buts et les règles sont les mêmes partout ; seul ce qu'il y a sous le ballon change, à la marge (`SURFACES`, `sim/constantes.js`, posé par `poserTerrain`). La simulation ne lit la surface que par `BALLON` (`muRoule`, les rebonds) : un geste nouveau fait de même. Marcq et le Stade BOLA jouent exactement comme avant (`essais/sorties.ts`, l'empreinte de `jeu-banc-manettes.ts`).
+
+| | Décor | Sol |
+|---|---|---|
+| Stade BOLA `salle` | `plateau.js` (GLB) | `rendu/pelouse.js` |
+| Hippodrome `hippodrome` | `plateau-hippodrome.js` | `rendu/pelouse.js` |
+| Futsal `futsal` | `plateau-futsal.js` : un bâtiment d'un seul objet, d'un seul shader, sans texture | `creerParquet` (`rendu/sols.js`) : la salle et les joueurs s'y reflètent, calculés, rien n'est dessiné deux fois |
+| Beach soccer `plage` | `plateau-plage.js` : la mer est un shader, le ciel une image cuite | `creerSable` (`rendu/sols.js`) |
+
+Les outils des décors faits par le code (toiles, tubes, grilles, sols vivants) sont sortis de Marcq vers `rendu/decor.js`, la barrière vers `rendu/barriere.js`.
+
+Triangles par image, profil téléphone (`perf.mjs`) : Marcq 35 700, Stade BOLA 38 400, plage 37 500, futsal 57 900 ; de 103 à 117 appels partout.
+
+### L'interface
+
+`src/app/jouer/menu.tsx`. L'accueil est peint avant que le moteur soit demandé (`interfacePeinte`) : il répond en 0,3 s, le stade se charge derrière, puis prend la place de l'affiche.
+
+- **L'accueil** (`Accueil`) : Jouer, puis Histoire et À deux, puis les outils. Trois rangées au nombre d'or (1,618, 1, 0,618). Un outil qui demande le stade s'allume avec lui.
+- **La map** (`EcranMap`) : quatre cartes, le doigt, les flèches et Entrée, la croix de la manette. Le même écran devient celui du chargement ; le match part seul (`partir`, `partPour`, `page.tsx`). À deux, l'hôte choisit et l'invité suit.
+- **Ce qui ne sert plus s'arrête** : changer de map pendant un chargement l'interrompt (`arreter`, `renoncer`, `match.js`) ; sous un écran opaque, le jeu ne dessine pas (`couvrir`).
+- **Le son** : iPhone ne l'ouvre que sur un geste, et le match part maintenant tout seul après le chargement. Un seul contexte pour la page (`rendu/contexte-son.js`), ouvert au premier toucher, mis en pause entre deux matchs, jamais fermé.
+- **Au-dessus du jeu** : pas de flou ni de mélange (`backdrop-blur`, `mix-blend-mode`), comme ailleurs.
+- **Repères pour les essais** : `[data-menu=jouer]`, `[data-map=…]`, `[data-menu=lancer]`, `[data-stade=pret]`.
+
+**Les affiches** sont photographiées dans le jeu : `essais/affiches.mjs` (`--t` la map, `--pas` l'instant du match, `--graine` pour retrouver la même image). À refaire si les corps, les maillots ou un décor changent. Trois par map dans `public/jeu/menu/` : en largeur, tenue droite (`-p`), et la vignette de la carte (`-v`).

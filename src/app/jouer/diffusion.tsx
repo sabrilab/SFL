@@ -409,7 +409,7 @@ export function FinDuMatch({ noirs, blancs, fiche, buts, toi, photo }: { noirs: 
   return (
     <div className="pointer-events-none absolute inset-0 bg-black/50">
       <div
-        className="absolute inset-x-0 top-[calc(env(safe-area-inset-top)+60px)] flex flex-col items-center gap-3 px-4 landscape:inset-y-0 landscape:right-[min(42vw,360px)] landscape:justify-center landscape:gap-2.5"
+        className="absolute inset-x-0 top-[calc(env(safe-area-inset-top)+60px)] flex flex-col items-center gap-3 px-4 landscape:inset-y-0 landscape:right-[var(--panneau)] landscape:justify-center landscape:gap-2.5"
         style={{ paddingLeft: "max(16px, env(safe-area-inset-left))" }}
       >
         <GrandScore titre="Fin du match" noirs={noirs} blancs={blancs} />

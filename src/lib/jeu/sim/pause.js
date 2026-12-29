@@ -19,6 +19,7 @@ import { BX, CORPS, LB, PAS, TERRAIN } from './constantes.js';
 import { clamp } from './corps.js';
 import { ecart, ecarter, tientLa } from './coupe.js';
 import { contourner } from './ia.js';
+import { LIEUX } from './lieux.js';
 import { cos, hypot, sin } from './maths.js';
 
 const DEG = Math.PI / 180;
@@ -39,7 +40,7 @@ export const PAUSE = {
   passe: 0.35,       // on peut passer à partir de là
   d: 4.15, h: 1.36,  // la caméra
 };
-/** Le soleil du city de l'hippodrome, vu d'en haut (rendu/lumiere.js) : un visage tourné par là est éclairé. */
+/** Le soleil des lieux en plein air (lieux.js), vu d'en haut (rendu/lumiere.js) : un visage tourné par là est éclairé. */
 const SOLEIL = { x: 0.56, z: -0.83 };
 /** Le chemin que la marche peut prendre, au plus (m) : le temps que l'autre arrive, puis le plan. */
 const LONG = PAUSE.v * (PAUSE.plan + 1.1);
@@ -61,7 +62,7 @@ export function milieuPause(P, t, out) {
  * que ça coûte ; Infinity s'il n'y a pas la place.
  */
 function placer(m, P) {
-  const A = m.joueurs[P.a], B = m.joueurs[P.b], b = m.balle, dehors = m.terrain === 'hippodrome';
+  const A = m.joueurs[P.a], B = m.joueurs[P.b], b = m.balle, dehors = !!LIEUX[m.terrain]?.soleil;
   const x0 = A.p.x + 0.45 * A.v.x, z0 = A.p.z + 0.45 * A.v.z, bx = b.p.x + 0.6 * b.v.x, bz = b.p.z + 0.6 * b.v.z;
   let mieux = Infinity;
   for (let k = 0; k < 24; k++) {

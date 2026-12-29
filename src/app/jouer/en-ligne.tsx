@@ -21,8 +21,8 @@ import { creerSalon, lireCode } from "@/lib/jeu/reseau/salon.js";
 import { retardPour } from "@/lib/jeu/reseau/synchro.js";
 import { lireAvatar, type Apparence } from "./avatar";
 import { memeMatch, type Humain } from "./effectifs";
+import type { Terrain } from "./lieux";
 
-type Terrain = "salle" | "hippodrome";
 export type MatchLigne = {
   enLigne: {
     lancer: (o: { graine: number; equipe: number; retard: number; envoyer: (o: unknown, vite?: boolean) => void; liaison: () => string }) => void;
@@ -228,7 +228,7 @@ export function useEnLigne({
 type EnLigne = ReturnType<typeof useEnLigne>;
 
 /** Le panneau « À deux » : créer, rejoindre, le code, le lien, l'état de la liaison, lancer. */
-export function PanneauDeux({ L, onFermer }: { L: EnLigne; onFermer: () => void }) {
+export function PanneauDeux({ L, onFermer, onJouer }: { L: EnLigne; onFermer: () => void; /** (29/12) l'hôte choisit la map avant de lancer (page.tsx) ; pour rejouer, on reste sur la même */ onJouer: () => void }) {
   const [saisie, setSaisie] = useState("");
   const [copie, setCopie] = useState(false);
   const e = L.etat;
@@ -320,7 +320,7 @@ export function PanneauDeux({ L, onFermer }: { L: EnLigne; onFermer: () => void 
                 </button>
                 <button
                   disabled={e.etat !== "connecte" || L.attendLui}
-                  onClick={L.jouer}
+                  onClick={L.enMatch ? L.jouer : onJouer}
                   className="h-14 w-full rounded-full bg-white text-[17px] font-bold text-black disabled:opacity-35"
                 >
                   {L.enMatch ? "Rejouer" : "Jouer"}

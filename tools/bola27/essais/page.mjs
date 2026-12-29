@@ -77,7 +77,7 @@ await cdp.send('Performance.enable'); const mes = async () => Object.fromEntries
 await p.evaluate(() => window.__page.zero());
 const a = await mes();
 await cdp.send('Tracing.start', { transferMode: 'ReportEvents', traceConfig: { includedCategories: ['devtools.timeline', 'disabled-by-default-devtools.timeline', 'cc', 'viz'], excludedCategories: ['*'] } });
-if (moment === 'intro') await p.evaluate(() => [...document.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Jouer').click());
+if (moment === 'intro') await p.evaluate(() => { document.querySelector('[data-menu=jouer]').click(); setTimeout(() => document.querySelector('[data-menu=lancer]').click(), 60); });
 // (le ballon file dans la cage des Blancs, le gardien à l'écart : comme apres-but.mjs)
 if (moment === 'but') await p.evaluate(() => { const M = window.__bolaJeu._test.monde, b = M.balle, g = M.joueurs[5]; g.p.x = 6; g.p.z = -9; g.v.x = g.v.z = 0; b.possesseur = null; b.garde = null; b.recepteur = null; b.dernier = 4; b.dernierT = M.t; b.p.x = 0.3; b.p.y = 0.4; b.p.z = -13; b.v.x = 0; b.v.y = 1; b.v.z = -15; b.w.x = b.w.y = b.w.z = 0; });
 await p.waitForTimeout(DUREE * 1000);

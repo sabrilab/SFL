@@ -47,10 +47,13 @@
 // le portrait de chaque joueur pris dans le match, qui arrivent en se retournant ; au plateau, l'avant-match (le lieu, les
 // compositions, le duel, le coup d'envoi) ; le tableau de la télé et sa languette (arrêt, poteau, dernière minute) ; au
 // but, la carte du buteur en bas, puis le ralenti habillé (volet, « Ralenti », buteur contre gardien) ; l'homme du match.
+// (29/12, Bola : « d'abord on charge l'interface globale, et ensuite qu'on puisse choisir sa map […] comme un jeu triple A »)
+// L'interface d'abord (./menu.tsx) : l'accueil est peint sur l'affiche de la dernière map avant que le stade commence à se
+// charger ; « Jouer » ouvre le choix de la map (quatre, ./lieux.ts) ; la map choisie se charge sur son affiche (`ecran`) et le
+// match part de lui-même (partir). Changer d'avis pendant un chargement l'arrête (match.js, arreter).
 
-import { memo, useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { memo, useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
-import Link from "next/link";
 import { BoutonRetour } from "@/components/layout/bouton-retour";
 import { useMyPlayer } from "@/components/sfl/player-provider";
 import { isAdmin } from "@/lib/sfl/admin";
@@ -60,19 +63,22 @@ import { EcranManettes, ManettesVues, type MagasinManettes } from "./manettes";
 import { SchemaTouches, type Appareil } from "./touches";
 import { PanneauTouches, TOUCHE_PANNEAU, type InfoPanneau } from "./panneau-touches";
 import { CommandesTactiles, type MatchTactile } from "./tactile";
-import { BarreRealite, BoutonRealite, useRealite, type MatchAR } from "./realite";
+import { BarreRealite, useRealite, type MatchAR } from "./realite";
 import EditeurAvatar, { lireAvatar, type Apparence } from "./avatar";
 import { useEnLigne, PanneauDeux, BandeauLigne, type MatchLigne } from "./en-ligne";
 import { AFFICHE, LAffiche, BandeauScore, CarteJoueur, FinDuMatch, Habillage, MiTemps, Ralenti, STYLE_DIFFUSION, TiersBut, Volet, type Annonce, type But, type FicheChiffres, type MatchDiffusion, type Portrait } from "./diffusion";
 import { Histoire, afficheDe, type MatchHistoire } from "./histoire";
 import { EcranCompos, type MatchCompo } from "./compo";
 import { EcranDribbles, type MatchDribbles, type VueEcole } from "./dribbles";
+import { estTerrain, lieuDe, type Lieu, type Terrain } from "./lieux";
+import { Accueil, EcranMap, STYLE_MENU, Titre, TraitCharge, interfacePeinte, preparerVignettes, type Outil, type Suite } from "./menu";
 import { allureDe, cleDe, equipesDe, versReseau, type Equipes, type Partie } from "./effectifs";
 // la police du score et de « BUT » : un mot à changer dans lib/jeu/police.js pour passer à Inter 800 (décision 1 de #25)
 import { CLASSE_SCORE } from "@/lib/jeu/police.js";
+import { reveillerSon } from "@/lib/jeu/rendu/contexte-son.js";
 
 type Etat = {
-  terrain?: "salle" | "hippodrome";
+  terrain?: Terrain;
   plus?: { x: number; y: number; sol: number } | null;
   enLigne?: { equipe: number } | null;
   /** (23/12) sifflet : les derniers plans, au coup de sifflet final (sim/final.js) ; fin vient avec le score */
@@ -114,6 +120,7 @@ type Match = {
   detruire: () => void;
   vitrine: (o: { equipe: number; pote: boolean } | null) => void;
   salon: (ouvert: boolean) => void;
+  couvrir: (oui: boolean) => void;
   reprendre: () => void;
   qualite: (mode: "auto" | "leger" | "normal" | "eleve") => void;
   passer: () => void;
@@ -154,94 +161,26 @@ const estTactile = () => {
 
 // (15/12, Sabri : « tu le fais à l'hippodrome de Marcq […] le terrain city ») le décor : le city de l'hippodrome de
 // Marcq (par défaut) ou le plateau BOLA (la salle) ; gardé dans le navigateur, ?terrain=salle|hippodrome l'impose
-type Terrain = "salle" | "hippodrome";
 const CLE_TERRAIN = "bola27.terrain";
 const lireTerrain = (): Terrain => {
   try {
     const u = new URLSearchParams(window.location.search).get("terrain");
-    if (u === "salle" || u === "hippodrome") return u;
+    if (estTerrain(u)) return u;
     // (17/12, Sabri : « le fond, quand il y a le joueur, au début, ça peut être le stade de Bola ») le Stade BOLA par
-    // défaut ; l'hippodrome se choisit dans les cartes du menu
-    return localStorage.getItem(CLE_TERRAIN) === "hippodrome" ? "hippodrome" : "salle";
+    // défaut ; les autres se choisissent après « Jouer » (./menu.tsx)
+    const g = localStorage.getItem(CLE_TERRAIN);
+    return estTerrain(g) ? g : "salle";
   } catch {
     return "salle";
   }
 };
 
-// (17/12) les deux terrains, pour les cartes du menu et leur aperçu (images prises dans le jeu : public/jeu/menu/)
-const TERRAINS: { cle: Terrain; nom: string; court: string; lieu: string; images: string[] }[] = [
-  { cle: "salle", nom: "Stade BOLA", court: "Stade BOLA", lieu: "En salle · le plateau BOLA", images: [0, 1, 2].map((k) => `/jeu/menu/salle-${k}.webp`) },
-  { cle: "hippodrome", nom: "Hippodrome de Marcq", court: "Hippodrome", lieu: "Le city · Marcq-en-Barœul · en plein air", images: [0, 1, 2].map((k) => `/jeu/menu/hippodrome-${k}.webp`) },
-];
-
-/** (17/12) L'aperçu d'un terrain : ses images en fondu, son nom, et le choisir. */
-function ApercuTerrain({ cle, actuel, onChoisir, onFermer }: { cle: Terrain; actuel: Terrain | null; onChoisir: () => void; onFermer: () => void }) {
-  const T = TERRAINS.find((t) => t.cle === cle)!;
-  const [k, setK] = useState(0);
-  useEffect(() => {
-    const id = setInterval(() => setK((v) => (v + 1) % T.images.length), 3200);
-    return () => clearInterval(id);
-  }, [T.images.length]);
-  return (
-    <div className="fixed inset-0 z-[75] flex flex-col bg-black text-white" onPointerDown={(e) => e.stopPropagation()} style={{ paddingTop: "env(safe-area-inset-top)", paddingBottom: "env(safe-area-inset-bottom)" }}>
-      <div className="relative min-h-0 flex-1 overflow-hidden">
-        {T.images.map((src, n) => (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img
-            key={src}
-            src={src}
-            alt=""
-            className="absolute inset-0 h-full w-full object-cover transition-[opacity,transform] duration-[1400ms] ease-out"
-            style={{ opacity: n === k ? 1 : 0, transform: n === k ? "scale(1.06)" : "scale(1)" }}
-          />
-        ))}
-        <span className="absolute inset-0 bg-gradient-to-t from-black via-black/10 to-black/40" />
-        <button onClick={onFermer} aria-label="Fermer" className="absolute left-4 top-3 flex h-10 w-10 items-center justify-center rounded-full bg-black/45 backdrop-blur">
-          <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden>
-            <path d="M6 6l12 12M18 6 6 18" />
-          </svg>
-        </button>
-        <div className="absolute inset-x-0 bottom-0 flex flex-col gap-3 px-6 pb-5 landscape:flex-row landscape:items-end landscape:justify-between landscape:px-[max(24px,env(safe-area-inset-right))]">
-          <div>
-            <div className="text-[11px] font-semibold uppercase tracking-[0.22em] text-white/60">{T.lieu}</div>
-            <div className={cn("mt-1 text-[40px] uppercase leading-[0.95]", CLASSE_SCORE)}>{T.nom}</div>
-            <div className="mt-3 flex gap-1.5">
-              {T.images.map((src, n) => (
-                <button key={src} aria-label={`Image ${n + 1}`} onClick={() => setK(n)} className={cn("h-[3px] w-6 rounded-full", n === k ? "bg-white" : "bg-white/30")} />
-              ))}
-            </div>
-          </div>
-          <button
-            onClick={onChoisir}
-            className="h-14 w-full shrink-0 rounded-full bg-white text-[17px] font-bold text-black landscape:w-[260px]"
-          >
-            {actuel === cle ? "Jouer ici" : "Choisir ce terrain"}
-          </button>
-        </div>
-      </div>
-    </div>
-  );
-}
-
-/** Un des petits boutons du salon, deux par rangée. */
 /** (24/12) Sous le bouton de l'écran « Dribbles » : les touches de la manette branchée, celles du clavier, ou rien (au doigt). */
 const appareilDe = (magasin: MagasinManettes | null): Appareil | null => {
   const pads = magasin?.instantane().pads.filter((p) => p.reconnue) ?? [];
   if (pads.length) return pads.every((p) => p.marque === "playstation") ? "playstation" : "xbox";
   return estTactile() ? null : "clavier";
 };
-
-const BoutonSalon = ({ onClick, children }: { onClick: () => void; children: ReactNode }) => (
-  <button
-    onClick={(e) => {
-      e.stopPropagation();
-      onClick();
-    }}
-    className="h-11 truncate rounded-full border border-white/60 px-3 text-[14px] font-semibold text-white"
-  >
-    {children}
-  </button>
-);
 
 /** (22/12) Le banc de captures (?banc) joue sans équipes, dix joueurs pareils, sauf avec ?equipes. */
 const sansEquipes = () => {
@@ -361,7 +300,12 @@ export default function JouerPage() {
   const [etat, setEtat] = useState<Etat | null>(null);
   const [pret, setPret] = useState(false);
   const [avatarOuvert, setAvatarOuvert] = useState(false);
-  const [apercuTerrain, setApercuTerrain] = useState<Terrain | null>(null);
+  const [compos, setCompos] = useState(false); // (22/12) l'écran des compositions
+  const [dribbles, setDribbles] = useState(false); // (24/12) l'écran des dribbles
+  // (29/12) le stade est là, avec ton joueur : l'affiche de l'accueil s'efface (pret, lui, retombe aussi quand les équipes changent)
+  const [scene, setScene] = useState(false);
+  // le choix de la map, puis son chargement, par-dessus l'accueil ; `suite` : ce qui part une fois la map prête
+  const [ecran, setEcran] = useState<{ mode: "choix" | "charge"; suite: Suite; terrain: Terrain } | null>(null);
   const [progres, setProgres] = useState(0);
   const [erreur, setErreur] = useState<string | null>(null);
   const [touche, setTouche] = useState(false);
@@ -377,6 +321,7 @@ export default function JouerPage() {
   const [monAvatar, setMonAvatar] = useState<Apparence | null>(() => (typeof window === "undefined" ? null : lireAvatar()));
   const changerPartie = useCallback((h: boolean, m: MatchHistoire | null) => {
     setPret(false);
+    setScene(false);
     setProgres(0);
     setEtat(null);
     setErreur(null);
@@ -395,8 +340,10 @@ export default function JouerPage() {
       /* stockage refusé : le choix vaut pour la partie */
     }
     setPret(false);
+    setScene(false);
     setProgres(0);
     setEtat(null);
+    setErreur(null);
     setTerrain(t);
   };
   // (les manettes appellent ces deux-là depuis la boucle du jeu : on passe par des références)
@@ -526,11 +473,42 @@ export default function JouerPage() {
   useEffect(() => {
     deuxPret.current = deux.surPret;
   });
-  useEffect(() => {
-    ouvrirSalon.current = () => {
-      if (!match.current || (phaseVue !== "attente" && phaseVue !== "fin")) return;
-      match.current.salon(true);
+  const reseauPret = !!reseauEquipes;
+  /** (29/12) La map est là : on part. Une manette visible passe d'abord par l'écran Manettes. */
+  const partir = (suite: Suite) => {
+    const m = match.current;
+    if (!m) return;
+    m.couvrir(false);
+    setTouches(null);
+    if (suite === "jouer" && m.manettes.reconnues() > 0) {
+      m.salon(true);
       setSalon(true);
+      return;
+    }
+    setSalon(false);
+    if (suite === "demo") m.demo();
+    else if (suite === "deux") deux.jouer();
+    else m.demarrer();
+  };
+  /** Du bouton de l'accueil au choix de la map ; avec un pote, c'est l'hôte qui choisit pour les deux. */
+  const jouer = (suite: Suite) => {
+    if (!terrain) return;
+    // (en réalité augmentée, la maquette est déjà posée sur la table : on y joue)
+    if (realite.etat.actif) return partir(suite);
+    if (suite === "jouer" && poteLa) {
+      if (roleDeux === "invite") return deux.setOuvert(true);
+      suite = "deux";
+    }
+    setEcran({ mode: "choix", suite, terrain });
+  };
+  const partirVu = useRef(partir);
+  useEffect(() => {
+    partirVu.current = partir;
+    ouvrirSalon.current = () => {
+      // (une manette : A / ✕ avant le match ouvre le choix de la map, comme « Jouer » ; après, l'écran Manettes, pour rejouer)
+      if (!match.current || ecran || deux.visible || avatarOuvert || compos || dribbles) return;
+      if (phaseVue === "attente") jouer("jouer");
+      else if (phaseVue === "fin") partir("jouer");
     };
     lancer.current = () => {
       if (!match.current) return;
@@ -538,7 +516,35 @@ export default function JouerPage() {
       setTouches(null);
       match.current.demarrer();
     };
-  }, [phaseVue]);
+  });
+  const choisirMap = (t: Terrain) => {
+    if (!ecran) return;
+    choisirTerrain(t);
+    setEcran({ ...ecran, mode: "charge", terrain: t });
+  };
+  // la map choisie est chargée : le match part (un instant après, le temps que le trait arrive au bout)
+  const partPour = ecran?.mode === "charge" && pret && !erreur && terrain === ecran.terrain && (ecran.suite !== "deux" || reseauPret) ? ecran.suite : null;
+  useEffect(() => {
+    if (!partPour) return;
+    const id = setTimeout(() => {
+      setEcran(null);
+      partirVu.current(partPour);
+    }, 260);
+    return () => clearTimeout(id);
+  }, [partPour]);
+  // sous le choix ou le chargement, le jeu ne dessine pas
+  const couvert = !!ecran;
+  useEffect(() => {
+    match.current?.couvrir(couvert);
+  }, [couvert, pret]);
+  // l'écran quitté reste le temps de son fondu
+  const [ecranVu, setEcranVu] = useState(ecran);
+  if (ecran && ecran !== ecranVu) setEcranVu(ecran);
+  useEffect(() => {
+    if (ecran || !ecranVu) return;
+    const id = setTimeout(() => setEcranVu(null), 480);
+    return () => clearTimeout(id);
+  }, [ecran, ecranVu]);
 
   // (22/12) d'autres équipes, au salon : les nouveaux corps se font pendant que les anciens restent. Après un match, on ne
   // défait pas le score affiché parce que ton pote est parti ; ton avatar ou d'autres équipes demandées, oui.
@@ -563,12 +569,17 @@ export default function JouerPage() {
     })();
   }, [partie, jouees, auSalon, phaseVue]);
 
+  const interfaceVue = useRef(false);
   useEffect(() => {
     if (!monte || !boite.current || !terrain || (histoire && !mission)) return;
     let fini = false;
     (async () => {
       try {
-        await rafraichirPhotos().catch(() => {});
+        // (29/12) l'interface d'abord : l'affiche peinte, puis le stade
+        await Promise.all([rafraichirPhotos().catch(() => {}), interfaceVue.current ? null : interfacePeinte(terrain)]);
+        if (!interfaceVue.current) preparerVignettes();
+        interfaceVue.current = true;
+        if (fini) return;
         const photo = me ? photoPerso(me) : null;
         const reduit = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
         setReduit(reduit);
@@ -589,11 +600,12 @@ export default function JouerPage() {
           ...(eq && { miTemps: true, duree: 180 }),
           reduit,
           surEtat: (e: Etat) => setEtat(e),
-          surProgres: (p: number) => setProgres(p),
+          surProgres: (p: number) => !fini && setProgres(p),
           surSalon: () => ouvrirSalon.current(),
           surDemarrer: () => lancer.current(),
           surTouches: (marque: string) => setTouches((t) => (t ? null : marque === "playstation" ? "playstation" : "xbox")),
           surPanneau: () => setPanneauCache((c) => !c),
+          arreter: () => fini,
           terrain: mission?.terrain ?? terrain,
           mission: mission ? { ville: mission.ville, lat: mission.mission.lat, lon: mission.mission.lon, tenues: mission.tenues, force: mission.force, feminine: mission.feminine, camps: mission.noms.map((n) => n.toUpperCase()) } : null,
         } as unknown as Parameters<typeof creerMatch>[1])) as unknown as Match;
@@ -609,10 +621,12 @@ export default function JouerPage() {
         // banc de captures (?banc) : le match piloté depuis la console
         if (new URLSearchParams(window.location.search).has("banc")) (window as unknown as { __bolaJeu: Match }).__bolaJeu = m;
         setPret(true);
+        setScene(true);
         // (15/12) un match à deux attendait que le jeu soit chargé (l'invité, après un changement de terrain)
         if (mission) m.demarrer();
         else deuxPret.current();
       } catch (e) {
+        if (fini) return; // (une autre map a été choisie : ce chargement-là s'est arrêté exprès)
         setErreur(e instanceof Error ? e.message : "Le jeu n'a pas pu se charger.");
       }
     })();
@@ -624,12 +638,10 @@ export default function JouerPage() {
   }, [monte, me, terrain, histoire, mission]);
 
   // (22/12) l'écran des compositions : du salon, de la pause ou de la mi-temps ; le jeu qui reprend le referme
-  const [compos, setCompos] = useState(false);
   const composPossible = !!jouees && !!jeuCompo && (phaseVue === "attente" || phaseVue === "fin" || phaseVue === "mitemps" || !!etat?.pause);
   if (compos && !composPossible) setCompos(false);
   const fermerCompos = useCallback(() => setCompos(false), []);
   // (24/12) l'écran des dribbles : du salon ou de la pause ; pareil
-  const [dribbles, setDribbles] = useState(false);
   const dribblesPossible = pret && !erreur && !salon && !compos && !realite.etat.actif && (phaseVue === "attente" || phaseVue === "fin" || !!etat?.pause);
   if (dribbles && !dribblesPossible) setDribbles(false);
   const fermerDribbles = useCallback(() => setDribbles(false), []);
@@ -643,22 +655,39 @@ export default function JouerPage() {
   const plan = !!etat?.coupe || phase === "sifflet";
 
   const affiche = mission ? afficheDe(mission) : AFFICHE;
+  const lieu = lieuDe(terrain), arrivee = lieuDe(etat?.terrain).arrivee;
+  // (29/12) la barre d'outils de l'accueil : ce qui demande le stade s'allume avec lui, à sa place dès le début (ar.js, arPossible)
+  const tablePossible = !!realite.mode || (monte && window.isSecureContext && !!navigator.mediaDevices?.getUserMedia);
+  const outils: Outil[] = [
+    { cle: "joueur", nom: "Ton joueur", pret: true, onClick: () => setAvatarOuvert(true) },
+    { cle: "compos", nom: "Compos", pret: pret && composPossible, onClick: () => setCompos(true) },
+    { cle: "dribbles", nom: "Dribbles", pret: dribblesPossible, onClick: () => setDribbles(true) },
+    { cle: "demo", nom: "IA vs IA", titre: "IA contre IA", pret: !!terrain, onClick: () => jouer("demo") },
+    ...(tablePossible ? [{ cle: "table" as const, nom: "Sur la table", pret: pret && !!realite.mode, onClick: () => void jeuAR?.ar.entrer(racine.current, realite.mode!) }] : []),
+    ...(isAdmin(me) ? [{ cle: "studio" as const, nom: "Studio", pret: true, onClick: () => window.location.assign("/jouer/studio") }] : []),
+  ];
   const page = (
     <LAffiche.Provider value={affiche}>
     <div
       ref={racine}
-      className={cn("fixed inset-0 z-[60] select-none overflow-hidden text-white", realite.etat.actif ? "bg-transparent" : "bg-[#05070a]")}
+      data-stade={pret ? "pret" : "charge"}
+      className={cn("jeu-racine fixed inset-0 z-[60] select-none overflow-hidden text-white", realite.etat.actif ? "bg-transparent" : "bg-[#05070a]")}
       onPointerDown={() => setTouche(true)}
+      // (29/12) avant que le match existe, c'est ce geste-là qui ouvre le son : il part ensuite de lui-même (rendu/contexte-son.js)
+      onClickCapture={() => {
+        if (!match.current && !window.matchMedia("(prefers-reduced-motion: reduce)").matches) reveillerSon();
+      }}
       style={{ WebkitUserSelect: "none", WebkitTouchCallout: "none" }}
     >
       <div ref={boite} className="absolute inset-0" />
+      {!histoire && !realite.etat.actif && <Titre lieu={lieu} pret={scene} cache={phase !== "attente" || salon || compos || dribbles} />}
 
       {/* le tableau : Noirs, Blancs, le temps qui reste */}
       <div
         className="pointer-events-none absolute inset-x-0 top-0 flex items-start justify-between px-4"
         style={{ paddingTop: "calc(env(safe-area-inset-top) + 10px)" }}
       >
-        <div className={cn("pointer-events-auto transition-[opacity,visibility]", (enJeu || histoire || realite.etat.actif) && "pointer-events-none invisible opacity-0")}>
+        <div className={cn("jeu-retour pointer-events-auto transition-[opacity,visibility]", (enJeu || histoire || realite.etat.actif) && "pointer-events-none invisible opacity-0")}>
           <BoutonRetour parent="/" titre="Map" />
         </div>
       </div>
@@ -714,9 +743,9 @@ export default function JouerPage() {
       )}
 
       {/* l'avant-match : les deux équipes face à face, deux volets (noir, blanc) qui s'ouvrent sur le terrain */}
-      {phase === "intro" && !reduit && etat?.terrain === "hippodrome" && <ArriveeCity match={jeuCine} photo={portrait} />}
-      {phase === "intro" && !reduit && etat?.terrain !== "hippodrome" && jeuCine && <Habillage match={jeuCine} photo={portrait} monCamp={monCamp} />}
-      {phase === "intro" && !reduit && etat?.terrain !== "hippodrome" && !jeuCine && (
+      {phase === "intro" && !reduit && arrivee && <Arrivee match={jeuCine} photo={portrait} lieu={arrivee} plan={etat?.terrain === "hippodrome"} />}
+      {phase === "intro" && !reduit && !arrivee && jeuCine && <Habillage match={jeuCine} photo={portrait} monCamp={monCamp} />}
+      {phase === "intro" && !reduit && !arrivee && !jeuCine && (
         <div className="pointer-events-none absolute inset-0 overflow-hidden">
           <div className={cn("jeu-volet-g absolute inset-y-0 left-0 flex w-1/2 items-center justify-end bg-black pr-[7%] text-[clamp(40px,9vw,96px)] leading-none tracking-tight text-white", CLASSE_SCORE)}>NOIRS</div>
           <div className={cn("jeu-volet-d absolute inset-y-0 right-0 flex w-1/2 items-center justify-start bg-white pl-[7%] text-[clamp(40px,9vw,96px)] leading-none tracking-tight text-black", CLASSE_SCORE)}>BLANCS</div>
@@ -882,7 +911,7 @@ export default function JouerPage() {
 
       {/* (14/12) la réalité augmentée : fermer, replacer, la taille ; avec WebXR, la mire et « Poser » */}
       {jeuAR && <BarreRealite match={jeuAR} etat={realite.etat} />}
-      {deux.visible && (phase === "attente" || phase === "fin") && <PanneauDeux L={deux} onFermer={deux.cacher} />}
+      {deux.visible && (phase === "attente" || phase === "fin") && <PanneauDeux L={deux} onFermer={deux.cacher} onJouer={() => terrain && setEcran({ mode: "choix", suite: "deux", terrain })} />}
       <BandeauLigne L={deux} />
 
       {/* (15/12) l'accueil en salon : la place de ton pote, un « + » qui l'invite ; arrivé, son nom sous ses pieds */}
@@ -911,119 +940,58 @@ export default function JouerPage() {
       {histoire && <Histoire apparence={monAvatar} photo={me ? photoPerso(me) : null} nom={me ?? "Toi"} match={mission} charge={pret ? null : progres} erreur={erreur} score={etat && mission ? { phase, noirs: etat.noirs, blancs: etat.blancs } : null} onMatch={surMission} onQuitter={quitterHistoire} />}
 
       {/* avant, et après (avec WebXR, une fois la maquette posée) */}
-      {!histoire && !salon && !dribbles && (phase === "attente" || phase === "fin") && !((realite.etat.mode === "webxr" || realite.etat.mode === "natif" || realite.etat.mode === "slam") && realite.etat.place !== "pose") && (
-        <div
-          className={cn(
-            "absolute inset-x-0 bottom-0 flex flex-col items-center gap-4 px-6",
-            // (15/12, le salon) en largeur, les boutons à droite : ton joueur reste au milieu de ce qui reste ; (22/12) à la
-            // fin aussi, le score et les chiffres à gauche (FinDuMatch)
-            "landscape:left-auto landscape:w-[min(42vw,360px)] landscape:gap-3 landscape:pl-0 landscape:pr-[max(24px,env(safe-area-inset-right))]",
-          )}
-          style={{ paddingBottom: "calc(env(safe-area-inset-bottom) + 28px)" }}
-        >
-          {magasin && pret && !erreur && <ManettesVues magasin={magasin} />}
-          {/* (14/12) les commandes à deux pouces sont en paysage : un téléphone tenu droit, on montre de le tourner */}
-          {debout && pret && !erreur && (
-            <div className="flex items-center gap-2.5 text-[13px] font-semibold text-white/75">
-              <svg viewBox="0 0 32 24" className="h-6 w-8" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-                <rect x="2.5" y="3" width="9" height="17" rx="2" opacity=".45" />
-                <rect x="13" y="11.5" width="17" height="9" rx="2" />
-                <path d="M15 3.5c4 0 7 1.8 8.200 5M23.500 4.800l-.3 3.700-3.600-.8" />
-              </svg>
-              Tourne ton téléphone
-            </div>
-          )}
-          {/* (17/12, Sabri : « quand on clique sur la carte de l'hippodrome […] une page qui s'ouvre […] un aperçu de la
-              map ») le terrain : deux cartes ; un toucher ouvre son aperçu, d'où on le choisit ou on y joue */}
-          {phase === "attente" && !erreur && (
-            <div className="grid w-full max-w-[320px] grid-cols-2 gap-2">
-              {TERRAINS.map((T) => (
-                <button
-                  key={T.cle}
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    setApercuTerrain(T.cle);
-                  }}
-                  className={cn(
-                    "relative h-[58px] overflow-hidden rounded-2xl text-left ring-1 transition-[box-shadow,transform] active:scale-[.97]",
-                    terrain === T.cle ? "ring-2 ring-white" : "ring-white/25",
-                  )}
-                >
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src={T.images[0]} alt="" className="absolute inset-0 h-full w-full object-cover" />
-                  <span className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/30 to-transparent" />
-                  <span className="absolute bottom-1.5 left-2.5 right-2 text-[11px] font-bold uppercase leading-tight tracking-[0.1em] text-white">{T.court}</span>
-                  {terrain === T.cle && <span className="absolute right-2 top-2 h-2 w-2 rounded-full bg-white" />}
-                </button>
-              ))}
-            </div>
-          )}
-          {erreur ? (
-            <p className="text-center text-[15px] text-white/70">{erreur}</p>
-          ) : (
-            <button
-              disabled={!pret}
-              onClick={(e) => {
-                e.stopPropagation();
-                // une manette visible : d'abord l'écran Manettes
-                if (match.current && match.current.manettes.reconnues() > 0) ouvrirSalon.current();
-                else lancer.current();
-              }}
-              className="h-14 w-full max-w-[320px] rounded-full bg-white text-[17px] font-bold text-black transition-opacity disabled:opacity-40"
-            >
-              {!pret ? `${Math.round(progres * 100)} %` : phase === "fin" ? "Rejouer" : "Jouer"}
-            </button>
-          )}
-          {/* (22/12) le mode histoire */}
-          {pret && !erreur && (
-            <button
-              onClick={(e) => {
-                e.stopPropagation();
-                changerPartie(true, null);
-              }}
-              className="flex h-12 w-full max-w-[320px] items-center justify-center rounded-full bg-[#ff8a4c] text-[16px] font-bold text-black"
-            >
-              Histoire
-            </button>
-          )}
-          {pret && !erreur && (
-            <div className="grid w-full max-w-[320px] grid-cols-2 gap-2 [&>:last-child:nth-child(odd)]:col-span-2">
-              {/* (15/12) à deux, chacun sur son appareil : un code, un lien */}
-              <BoutonSalon
-                onClick={() => {
-                  setSalon(false);
-                  setTouches(null);
-                  deux.setOuvert(true);
-                }}
-              >
-                {deux.etat?.etat === "connecte" ? `À deux · ${deux.etat.code}` : "À deux"}
-              </BoutonSalon>
-              {/* (bola-app#32, lot B) l'IA joue les deux équipes : pour montrer le jeu, et le regarder jouer */}
-              <BoutonSalon
-                onClick={() => {
-                  setSalon(false);
-                  setTouches(null);
-                  match.current?.demo();
-                }}
-              >
-                IA contre IA
-              </BoutonSalon>
-              <BoutonSalon onClick={() => setAvatarOuvert(true)}>Ton joueur</BoutonSalon>
-              {/* (22/12) les deux équipes : qui joue, où, et contre qui */}
-              {composPossible && <BoutonSalon onClick={() => setCompos(true)}>Compos</BoutonSalon>}
-              {/* (24/12) tous les dribbles, et lesquels sont sous le pouce */}
-              {dribblesPossible && <BoutonSalon onClick={() => setDribbles(true)}>Dribbles</BoutonSalon>}
-              {/* (14/12) le match en maquette sur la table, vu par la caméra */}
-              {jeuAR && realite.mode && !realite.etat.actif && <BoutonRealite match={jeuAR} mode={realite.mode} racine={racine} />}
-            </div>
-          )}
-          {realite.etat.erreur && !realite.etat.actif && <p className="text-center text-[13px] text-white/70">{realite.etat.erreur}</p>}
-          {isAdmin(me) && phase === "attente" && (
-            <Link href="/jouer/studio" className="text-[13px] font-semibold uppercase tracking-[0.18em] text-white/50">
-              Studio
-            </Link>
-          )}
-        </div>
+      {!histoire && !salon && !dribbles && !compos && (phase === "attente" || phase === "fin") && !((realite.etat.mode === "webxr" || realite.etat.mode === "natif" || realite.etat.mode === "slam") && realite.etat.place !== "pose") && (
+        <Accueil
+          lieu={lieu}
+          fin={phase === "fin"}
+          nu={realite.etat.actif}
+          erreur={erreur}
+          codeDeux={deux.etat?.etat === "connecte" ? deux.etat.code : null}
+          outils={outils}
+          dessus={
+            <>
+              {magasin && pret && !erreur && <ManettesVues magasin={magasin} />}
+              {/* (14/12) les commandes à deux pouces sont en paysage : un téléphone tenu droit, on montre de le tourner */}
+              {debout && !erreur && (
+                <div className="flex items-center gap-2.5 self-center rounded-full bg-black/55 py-1.5 pl-3 pr-4 text-[13px] font-semibold text-white">
+                  <svg viewBox="0 0 32 24" className="h-6 w-8" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+                    <rect x="2.5" y="3" width="9" height="17" rx="2" opacity=".45" />
+                    <rect x="13" y="11.5" width="17" height="9" rx="2" />
+                    <path d="M15 3.5c4 0 7 1.8 8.2 5M23.5 4.8l-.3 3.7-3.6-.8" />
+                  </svg>
+                  Tourne ton téléphone
+                </div>
+              )}
+              {realite.etat.erreur && !realite.etat.actif && <p className="text-center text-[13px] text-white/85">{realite.etat.erreur}</p>}
+            </>
+          }
+          onJouer={() => {
+            // après un match, on rejoue tout de suite, sur la même map ; à deux, c'est le panneau qui relance
+            if (phase !== "fin") jouer("jouer");
+            else if (poteLa) deux.setOuvert(true);
+            else partir("jouer");
+          }}
+          onMap={() => jouer("jouer")}
+          onHistoire={() => changerPartie(true, null)}
+          onDeux={() => {
+            setSalon(false);
+            setTouches(null);
+            deux.setOuvert(true);
+          }}
+        />
+      )}
+      {!histoire && !scene && !erreur && <TraitCharge part={progres} />}
+
+      {/* (29/12) le choix de la map, puis son chargement : sur l'accueil, et sur le panneau « À deux » */}
+      {ecranVu && (
+        <EcranMap
+          key={ecranVu.suite}
+          depart={ecranVu.terrain}
+          charge={ecranVu.mode === "charge" ? (pret ? 1 : progres) : null}
+          visible={!!ecran && !erreur}
+          onChoisir={choisirMap}
+          onFermer={() => setEcran(null)}
+        />
       )}
 
       {/* (22/12) l'écran des compositions, par-dessus le salon, la pause ou la mi-temps */}
@@ -1043,6 +1011,7 @@ export default function JouerPage() {
       )}
 
       <style>{STYLE_DIFFUSION}</style>
+      <style>{STYLE_MENU}</style>
       <style>{`
         /* (25/12) les halos flous de l'app dérivent derrière chaque page, sans fin ; ici le jeu couvre tout l'écran */
         .orbs { display: none !important; }
@@ -1077,17 +1046,6 @@ export default function JouerPage() {
   return createPortal(
     <>
       {page}
-      {apercuTerrain && (
-        <ApercuTerrain
-          cle={apercuTerrain}
-          actuel={terrain}
-          onFermer={() => setApercuTerrain(null)}
-          onChoisir={() => {
-            choisirTerrain(apercuTerrain);
-            setApercuTerrain(null);
-          }}
-        />
-      )}
       {avatarOuvert && (
         <EditeurAvatar
           onFermer={() => setAvatarOuvert(false)}
@@ -1105,20 +1063,20 @@ export default function JouerPage() {
 
 /**
  * (15/12, Sabri : « le début, avec le coup d'envoi […] un truc qui ressemble bien à FC Mobile dans l'interface, mais sans
- * gaver ») L'arrivée au city de l'hippodrome, pendant que la caméra vient du parking (match.js, 7,5 s) : le lieu en
- * bas à gauche, puis les deux équipes face à face, puis « Coup d'envoi » au coup de sifflet. Des bandeaux penchés, noir
+ * gaver ») L'arrivée au terrain (à Marcq depuis le parking ; (29/12) dans la salle de futsal par le couloir, à la plage par
+ * la dune), pendant que la caméra y vient (match.js, 7,5 s) : le lieu en bas à gauche, puis les deux équipes face à face, puis « Coup d'envoi » au coup de sifflet. Des bandeaux penchés, noir
  * et blanc, la police du score ; rien d'autre.
  */
-function ArriveeCity({ match, photo }: { match: MatchCine | null; photo: Portrait }) {
+function Arrivee({ match, photo, lieu, plan }: { match: MatchCine | null; photo: Portrait; lieu: NonNullable<Lieu["arrivee"]>; /** le plan du quartier vient d'OpenStreetMap et de l'IGN */ plan: boolean }) {
   const affiche = useContext(LAffiche), [A, B] = affiche.equipes, mission = affiche !== AFFICHE;
   // (Noirs à gauche, Blancs à droite ; ton joueur, où que tu l'aies mis, contre l'attaquant d'en face)
   const de = (e: number) => match!.joueursProfils[Math.floor(match!.moi / 5) === e ? match!.moi : e * 5 + 4];
   return (
     <div className="pointer-events-none absolute inset-0 overflow-hidden">
       <div className="arr-lieu absolute left-[4%] bottom-[12%] landscape:bottom-[14%]">
-        <div className="arr-penche bg-white px-3 py-[3px] text-[11px] font-bold uppercase tracking-[0.22em] text-black">{mission ? affiche.mention : "Dimanche · SFL"}</div>
-        <div className={cn("arr-penche mt-1 bg-black/85 px-4 py-1.5 text-[clamp(26px,5.2vw,52px)] leading-none tracking-tight text-white", CLASSE_SCORE)}>{mission ? affiche.lieu.toUpperCase() : "HIPPODROME DE MARCQ"}</div>
-        {!mission && <div className="arr-penche mt-1 inline-block bg-black/70 px-3 py-1 text-[12px] font-semibold uppercase tracking-[0.16em] text-white/85">Terrain 1 · city</div>}
+        <div className="arr-penche bg-white px-3 py-[3px] text-[11px] font-bold uppercase tracking-[0.22em] text-black">{mission ? affiche.mention : lieu.mention}</div>
+        <div className={cn("arr-penche mt-1 bg-black/85 px-4 py-1.5 text-[clamp(26px,5.2vw,52px)] leading-none tracking-tight text-white", CLASSE_SCORE)}>{(mission ? affiche.lieu : lieu.titre).toUpperCase()}</div>
+        {!mission && lieu.sous && <div className="arr-penche mt-1 inline-block bg-black/70 px-3 py-1 text-[12px] font-semibold uppercase tracking-[0.16em] text-white/85">{lieu.sous}</div>}
       </div>
       <div className="arr-face absolute inset-x-0 top-[40%] flex items-center justify-center gap-3">
         <div className={cn("arr-penche flex items-center gap-2 px-5 py-2 text-[clamp(28px,5vw,48px)] leading-none", mission && "!text-[clamp(18px,3.4vw,38px)]", CLASSE_SCORE)} style={{ background: A.fond, color: A.encre }}>
@@ -1137,7 +1095,7 @@ function ArriveeCity({ match, photo }: { match: MatchCine | null; photo: Portrai
       <div className="arr-envoi absolute inset-x-0 top-[38%] text-center">
         <span className={cn("arr-penche inline-block bg-white px-6 py-2 text-[clamp(34px,7vw,72px)] leading-none tracking-tight text-black", CLASSE_SCORE)}>COUP D&apos;ENVOI</span>
       </div>
-      <div className="arr-lieu absolute bottom-[3%] right-[3%] text-[9px] text-white/45">Plan © OpenStreetMap · IGN</div>
+      {plan && <div className="arr-lieu absolute bottom-[3%] right-[3%] text-[9px] text-white/45">Plan © OpenStreetMap · IGN</div>}
       <style>{`
         .arr-penche { transform: skewX(-12deg); }
         .arr-lieu { animation: arr-lieu 7.5s cubic-bezier(.2,.8,.2,1) both; }

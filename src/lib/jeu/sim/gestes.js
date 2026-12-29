@@ -46,6 +46,7 @@ import { donner } from './appels.js';
 import { battu, longerBattu } from './elimine.js';
 import { aLaLigne, hauteurMur, hauteurParDessus, parLeMur, viserMur } from './mur.js';
 import { choisirFrappe, gardienDe, PIQUE, RAS, tenueEnJeu, tracerPique, vitesseTir } from './tir-choix.js';
+import { LIEUX } from './lieux.js';
 import { choisirReprise, estTete, finitAuSol, recalerReprise, rejoindreVol, REPRISES, tracerReprise, volDe } from './reprises.js';
 
 export { balleApres, hauteurApres };
@@ -443,7 +444,7 @@ function pousserDevant(m, j, ux, uz, s, hu, raison) {
 /** Un joueur tenu à la main, sans les aides : la balle va où il la pousse, dehors s'il le faut. */
 const sansAide = (m, j) => m.humains[j.e] && m.controle[j.e] === j.i && m.aides[j.e] < 1;
 /** Des lignes à ne pas passer : sur un terrain, pas dans la rue (des murs) ni en ville (aventure/balade.js : un monde sans terrain, à des centaines de mètres du centre). */
-const aDesLignes = (m) => m.terrain === 'salle' || m.terrain === 'hippodrome';
+const aDesLignes = (m) => Object.hasOwn(LIEUX, m.terrain);
 const eD = { x: 0, z: 0 };
 /**
  * (24/12, « trop de sorties de terrain ») Près d'une ligne, sa touche est plus courte : quand il reprendra la balle (dans T s, un peu plus :
