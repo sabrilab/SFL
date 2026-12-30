@@ -97,7 +97,11 @@ export const CORPS = {
   // lieu de casser (lat : sa part d'aLat ; vif : celle de qui va à la balle), et il ne tourne jamais d'un coup : il se lance dans le virage
   // et il en sort (accCourse, accCap : rad/s² ; course, cap : rad/s au plus ; raide : 1/s, ce qu'il rattrape de son écart) ; doux : la part
   // de son accélération et de son freinage quand rien ne presse (sim/ia.js, POSTE)
-  souple: { lat: 0.67, vif: 0.85, course: 9, accCourse: 90, cap: 9, accCap: 90, raide: 13, doux: 0.55 },
+  // (30/12, le soir) arrondi (1/s) : la même chose que raide, pour sa course, sans la balle, puis quand il va à la balle ; tant que l'écart tient dans
+  // net[0] (rad). Au-delà, il tourne de plus en plus net, jusqu'à raide à net[1]. À 13 pour tout, un écart de cinq degrés lui faisait pousser de côté de
+  // toutes ses forces : il zigzaguait vingt-deux fois par minute de course, en se penchant à gauche, à droite. En plein jeu seulement (it.arrondi, ia.js) :
+  // sur une balle arrêtée ou dans une fête, il va à une place exacte
+  souple: { lat: 0.67, vif: 0.85, course: 9, accCourse: 90, cap: 9, accCap: 90, raide: 13, arrondi: [4.5, 8], net: [0.2, 0.7], doux: 0.55 },
   // (26/12, « regarde un peu tout ce qui est fait pas naturel dans le jeu ») rien ne le presse (it.calme) : arrêté, à petits pas (moins de
   // part m/s voulus ; parti comme ça, jusqu'à reste) ou à reculons (it.recule), il se tient face au jeu, debout. La balle bouge, sa tête la
   // suit ; son corps ne tourne que si elle sort de son angle (sort, rad), jusqu'à la retrouver de trois quarts (rentre). Tant qu'elle y

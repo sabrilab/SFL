@@ -560,9 +560,11 @@ export function corpsApres(j, h, out) {
 
 /**
  * (23/12) À quelle vitesse il se tourne quand il lui reste l'angle a à faire (rad/s, max au plus) : il freine assez tôt pour ne pas
- * dépasser, avec la moitié de ce que son corps peut (acc), puis de moins en moins.
+ * dépasser, avec la moitié de ce que son corps peut (acc), puis de moins en moins (raide).
  */
-const virage = (a, max, acc) => { const b = Math.abs(a); return Math.sign(a) * Math.min(max, b * C.souple.raide, Math.sqrt(acc * b)); };
+const virage = (a, max, acc, raide = C.souple.raide) => { const b = Math.abs(a); return Math.sign(a) * Math.min(max, b * raide, Math.sqrt(acc * b)); };
+/** (30/12, le soir) De quel élan sa course tourne vers a (1/s) : en plein jeu, un petit écart se rattrape en arrondi, un vrai virage, net. */
+const arrondir = (a, it) => { const S = C.souple, r = it.arrondi ? S.arrondi[it.vaBalle ? 1 : 0] : S.raide; return r + (S.raide - r) * clamp((Math.abs(a) - S.net[0]) / (S.net[1] - S.net[0]), 0, 1); };
 
 /** (24/12) Son corps et sa course font plus que cet angle (rad) : il va de côté ou en arrière, face au jeu. */
 const DE_DOS = 1.2;
@@ -712,7 +714,7 @@ export function pasCorps(j, dt, balle) {
           else if (ad > Math.PI / 4) vt = vc * (1 - (0.35 * (ad - Math.PI / 4)) / (Math.PI / 4));
           if (souple) {
             const om = Math.min(S.course, (aLat * (it.vaBalle ? S.vif : calme ? S.lat * K.lat : S.lat)) / Math.max(0.1, s));
-            j.courbe = suivi + clamp(virage(delta, om, S.accCourse) - suivi, -S.accCourse * dt, S.accCourse * dt);
+            j.courbe = suivi + clamp(virage(delta, om, S.accCourse, arrondir(delta, it)) - suivi, -S.accCourse * dt, S.accCourse * dt);
             h += j.courbe * dt;
           } else {
             const om = Math.min(C.lacetMax, (aLat * porte.cote) / Math.max(0.1, s));

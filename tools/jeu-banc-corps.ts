@@ -18,6 +18,7 @@
 //     travers l'autre ;
 //   · le pas d'élan : avant une passe ou une frappe, le joueur a un pied dans l'herbe ; il ne plane pas ;
 //   · les visages (rendu/visage.js) : ils clignent, leurs yeux sont sur ce qu'ils regardent, rien n'y saute ; le buteur crie, l'autre camp non.
+//   · courir droit (30/12) : sans la balle, un joueur lancé ne pousse pas d'un côté puis de l'autre, à gauche, à droite, sans raison.
 //
 //   npx tsx tools/jeu-banc-corps.ts            environ 20 s
 //   npx tsx tools/jeu-banc-corps.ts --detail   et les pires cas, un par un
@@ -180,7 +181,7 @@ const V = { images: 0, clins: 0, ferme: new Map<Any, boolean>(), yeux: [] as num
     verifier('Le pas d\'élan', ELANS.length >= 25 && part <= 0.1, `${ELANS.length} passes et frappes : avant le contact, aucun pied dans l'herbe pendant plus d'un quart de seconde ${planent.length} fois (une sur dix au plus ; une sur quatre avant)`);
     if (detail) for (const x of planent.slice(0, 6)) console.log(`       ${x.vide.toFixed(2)} s, ${x.ou}`); }
   { const minutes = TREMBLE.images / 3600; if (detail) console.log(`       ce qui tremble :${TREMBLE.ou}`);
-    verifier('Les tremblements', minutes > 5 && TREMBLE.fois / minutes <= 5, `une articulation qui va et vient à chaque image, quatre fois de suite : ${(TREMBLE.fois / minutes).toFixed(1)} par minute et par joueur (5 au plus ; 15 avant : le talon d'un joueur qui freine)`); }
+    verifier('Les tremblements', minutes > 5 && TREMBLE.fois / minutes <= 2.5, `une articulation qui va et vient à chaque image, quatre fois de suite : ${(TREMBLE.fois / minutes).toFixed(1)} par minute et par joueur (2,5 au plus ; 4,4 le 30/12 : le genou d'une jambe presque tendue ; 15 avant : le talon d'un joueur qui freine)`); }
 }
 {
   const med = (L: number[], q = 0.5) => [...L].sort((a, b) => a - b)[Math.floor(q * (L.length - 1))] ?? 99, clins = (3600 * V.clins) / V.images;
@@ -354,6 +355,26 @@ const V = { images: 0, clins: 0, ferme: new Map<Any, boolean>(), yeux: [] as num
   fete.cris.sort((a, b) => a - b);
   verifier('Le visage du but', fete.vus === 4 && fete.cris[1] > 0.2 && fete.cris[0] > 0.1 && fete.sourire > 0.25 && fete.battu < 0.1, `${fete.vus} buteurs : la mâchoire ouverte de ${fete.cris.map((c) => (c / DEG).toFixed(0)).join(', ')}° quand ils crient (11° au moins, sauf un), jamais sans sourire (${fete.sourire.toFixed(2)}, 0,25 au moins) ; celui qui l'encaisse ne sourit pas (${fete.battu.toFixed(2)}, 0,10 au plus)`);
   if (detail) for (const q of vide.slice(0, 8)) console.log(`       ${q.dit} : à sa gauche ${cm(q.la)}, devant ${cm(q.av)}, haut ${cm(q.ht)}`);
+}
+
+// ── (30/12, le soir) courir droit : lancé, sans la balle, il pousse fort d'un côté (2,5 m/s² : son corps penche de 14°), puis de l'autre en moins de 0,9 s ──
+{
+  let min = 0, zig = 0; const k = 1 - Math.exp(-1 / 120 / 0.08);
+  for (const graine of [401, 402, 403, 404, 405, 406]) {
+    const m = creerMonde({ graine, duree: 150 }), V = m.joueurs.map(() => ({ la: false, vx: 0, vz: 0, ax: 0, az: 0, sg: 0, t: -9 })); demarrer(m);
+    for (let i = 0; i < 90 * 120; i++) {
+      pas(m); m.evts.length = 0;
+      for (const j of m.joueurs) {
+        if (j.gardien || j.absent) continue; const v = V[j.i];
+        if (!v.la || j.mode !== 'loco' || m.balle.possesseur === j.i) { v.la = true; v.vx = j.v.x; v.vz = j.v.z; v.ax = v.az = v.sg = 0; continue; }
+        v.ax += ((j.v.x - v.vx) * 120 - v.ax) * k; v.az += ((j.v.z - v.vz) * 120 - v.az) * k; v.vx = j.v.x; v.vz = j.v.z;
+        const s = H(v.vx, v.vz); if (s < 3) { v.sg = 0; continue; }
+        const cote = (v.ax * v.vz - v.az * v.vx) / s, sg = cote > 2.5 ? 1 : cote < -2.5 ? -1 : 0; min += 1 / 7200;
+        if (sg) { if (v.sg && sg !== v.sg && m.t - v.t < 0.9) zig++; v.sg = sg; v.t = m.t; }
+      }
+    }
+  }
+  verifier('Courir droit', min > 10 && zig / min <= 19, `${min.toFixed(0)} minutes de course lancée, sans la balle : il pousse d'un côté puis de l'autre ${(zig / min).toFixed(1)} fois par minute (19 au plus ; 22 avant)`);
 }
 
 console.log(echecs ? `${echecs} échec(s)` : 'tout est bon');
