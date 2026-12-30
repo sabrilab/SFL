@@ -131,10 +131,18 @@ ${NETTETE}
 #endif
 ${TON}
 const vec3 LUMA = vec3( 0.2126, 0.7152, 0.0722 );
-vec3 lire( vec2 p ) { return texture2D( tScene, p ).rgb * uExpo; }
+// un pixel de l'image, le fond flou compris : (30/12, le jury : « des bords crénelés ») l'anticrénelage cherche les bords dans l'image que l'on verra.
+// Avant, il lissait l'image nette, puis le fond flou, posé par-dessus au pixel près, recoupait le contour des joueurs en escalier.
+vec3 brute( vec2 p ) {
+  vec3 c = texture2D( tScene, p ).rgb;
+  #ifdef FLOU
+  float k = smoothstep( 0.1, 0.55, part( p ) * uDisque ); if ( k > 0.0 ) c = mix( c, texture2D( tFlou, p ).rgb, k );
+  #endif
+  return c;
+}
 // la clarté perçue d'un pixel (une courbe de ton approchée : elle ne sert qu'à trouver les bords)
 float clarte( vec3 c ) { float l = max( dot( c, uExpo * vec3( 0.299, 0.587, 0.114 ) ), 0.0 ); return sqrt( 1.6 * l / ( l + 0.6 ) ); } // (c : tel qu'il est lu, avant l'exposition)
-float cl( vec2 p ) { return clarte( texture2D( tScene, p ).rgb ); }
+float cl( vec2 p ) { return clarte( brute( p ) ); }
 vec3 versEcran( vec3 c ) { return mix( 1.055 * pow( max( c, vec3( 0.0 ) ), vec3( 0.41666 ) ) - 0.055, c * 12.92, step( c, vec3( 0.0031308 ) ) ); }
 // un pixel de la scène, tel qu'il sera vu : ton, S, teintes (en clarté perçue)
 vec3 developper( vec3 c, vec3 halo ) {
@@ -147,7 +155,7 @@ vec3 developper( vec3 c, vec3 halo ) {
   return c;
 }
 void main() {
-  vec3 brut = texture2D( tScene, vUv ).rgb, centre = brut * uExpo, halo = texture2D( tHalo, vUv ).rgb * uHalo;
+  vec3 brut = brute( vUv ), centre = brut * uExpo, halo = texture2D( tHalo, vUv ).rgb * uHalo;
   vec3 c = developper( centre, halo );
   if ( uLissage + uNettete > 0.0 ) {
     float M = clarte( brut ), N = cl( vUv + vec2( 0.0, uPas.y ) ), S = cl( vUv - vec2( 0.0, uPas.y ) ), E = cl( vUv + vec2( uPas.x, 0.0 ) ), W = cl( vUv - vec2( uPas.x, 0.0 ) );
@@ -162,27 +170,27 @@ void main() {
       float un = couche ? N : E, deux = couche ? S : W, g1 = abs( un - M ), g2 = abs( deux - M ), sens = g1 >= g2 ? 1.0 : -1.0, autre = g1 >= g2 ? un : deux;
       vec2 trav = ( couche ? vec2( 0.0, uPas.y ) : vec2( uPas.x, 0.0 ) ) * sens, axe = couche ? vec2( uPas.x, 0.0 ) : vec2( 0.0, uPas.y );
       float mil = ( M + autre ) * 0.5, seuil = max( g1, g2 ) * 0.25;
+      #ifdef FLOU
+      #define ENTRE( q ) ( 0.5 * ( cl( q ) + cl( ( q ) + trav ) ) ) // (la distance ne se lit pas entre deux pixels)
+      vec2 p = vUv; float dA = 1.0, dB = 1.0, eA = 0.0, eB = 0.0; bool fA = false, fB = false;
+      #else
+      #define ENTRE( q ) cl( q )
       vec2 p = vUv + trav * 0.5; float dA = 1.0, dB = 1.0, eA = 0.0, eB = 0.0; bool fA = false, fB = false;
+      #endif
       for ( int i = 0; i < 6; i ++ ) {
         float saut = i < 2 ? 1.0 : i < 4 ? 2.0 : 4.0;
-        if ( ! fA ) { eA = cl( p + axe * dA ) - mil; fA = abs( eA ) >= seuil; if ( ! fA ) dA += saut; }
-        if ( ! fB ) { eB = cl( p - axe * dB ) - mil; fB = abs( eB ) >= seuil; if ( ! fB ) dB += saut; }
+        if ( ! fA ) { eA = ENTRE( p + axe * dA ) - mil; fA = abs( eA ) >= seuil; if ( ! fA ) dA += saut; }
+        if ( ! fB ) { eB = ENTRE( p - axe * dB ) - mil; fB = abs( eB ) >= seuil; if ( ! fB ) dB += saut; }
         if ( fA && fB ) break;
       }
       bool bon = ( ( dA < dB ? eA : eB ) >= 0.0 ) != ( M - mil >= 0.0 );
       float f = max( flou, bon ? 0.5 - min( dA, dB ) / ( dA + dB ) : 0.0 );
-      c = mix( c, developper( lire( vUv + trav ), halo ), f );
+      c = mix( c, developper( brute( vUv + trav ) * uExpo, halo ), f );
     } else {
       // pas un bord : un peu de netteté (ce que le pixel a de plus que ses voisins), bornée
       c += clamp( ( M - ( N + S + E + W ) * 0.25 ) * uNettete, -0.05, 0.05 );
     }
   }
-  #ifdef FLOU
-  // (la part floue, moyennée sur les voisins : le bord d'un joueur reste lissé ; uDisque : le rayon du flou à l'infini, en pixels de la
-  // copie : tant que le disque tient dans un pixel d'elle, c'est l'image nette)
-  float loin = ( 2.0 * part( vUv ) + part( vUv + vec2( uPas.x, 0.0 ) ) + part( vUv - vec2( uPas.x, 0.0 ) ) + part( vUv + vec2( 0.0, uPas.y ) ) + part( vUv - vec2( 0.0, uPas.y ) ) ) / 6.0;
-  c = mix( c, developper( texture2D( tFlou, vUv ).rgb * uExpo, halo ), smoothstep( 0.1, 0.55, loin * uDisque ) );
-  #endif
   vec2 d = vUv - 0.5;
   c *= 1.0 - uVignette * smoothstep( 0.12, 0.62, dot( d, d ) * 1.5 );
   c = c * ( 1.0 - uNoir ) + uNoir;

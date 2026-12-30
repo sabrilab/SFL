@@ -60,14 +60,14 @@ async function svgToile(url, couleur, hauteur) {
 }
 /** L'écusson SFL du maillot : une pastille blanche aux coins ronds, cerclée de noir, le sigle en noir. */
 function ecussonSfl(sigle) {
-  const h = 96, l = 232, c = document.createElement('canvas'); c.width = l; c.height = h;
-  const g = c.getContext('2d'), r = 26, e = 7;
+  const h = 96, l = 218, c = document.createElement('canvas'); c.width = l; c.height = h;
+  const g = c.getContext('2d'), r = 24, e = 5;
   const rond = (x, y, w, hh, rr) => { g.beginPath(); g.roundRect(x, y, w, hh, rr); };
   g.fillStyle = '#101012'; rond(0, 0, l, h, r); g.fill();
   g.fillStyle = '#f4f4f2'; rond(e, e, l - 2 * e, h - 2 * e, r - e); g.fill();
-  g.fillStyle = '#101012'; rond(e + 6, e + 6, l - 2 * e - 12, h - 2 * e - 12, r - e - 4); g.fill();
+  g.fillStyle = '#101012'; rond(e + 5, e + 5, l - 2 * e - 10, h - 2 * e - 10, r - e - 3); g.fill();
   g.fillStyle = '#f4f4f2'; rond(e + 9, e + 9, l - 2 * e - 18, h - 2 * e - 18, r - e - 6); g.fill();
-  const sh = h * 0.5, sw = (sh * sigle.width) / sigle.height;
+  const sh = h * 0.58, sw = (sh * sigle.width) / sigle.height;
   g.drawImage(sigle, (l - sw) / 2, (h - sh) / 2, sw, sh);
   return c;
 }
