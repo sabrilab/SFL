@@ -86,13 +86,15 @@ function jeu() {
   // ── les fêtes à deux, à trois, à quatre ──
   for (const [nom, plancher, dit] of [['porte', 0.8, 'il saute dans ses bras'], ['surLeDos', 0.6, 'il grimpe sur son dos'], ['cireur', 0.8, 'il lui cire la chaussure'], ['photo', 0.8, 'la photo']] as const) {
     let vus = 0, faites = 0; const ecarts: number[] = [], pasLoin: string[] = [], tourne: number[] = []; let marche = 0;
-    for (let graine = 1; graine <= 9; graine++) {
+    // (30/12 : dix-huit buts au lieu de neuf, mêmes bornes. « surLeDos » se fait 78 fois sur 100, sur 54 buts : neuf buts passaient la borne de 60 au hasard, 5 sur 9)
+    for (let graine = 1; graine <= 18; graine++) {
       const m = but(graine, nom); let F: Any = null, prevue = false, geste = false; const la = new Map<number, number>(), ici = new Map<number, number>();
       for (let k = 0; k < 120 * 9; k++) {
         pas(m, [null, null]); m.evts.length = 0; if (m.fete) F = m.fete; if (m.phase === 'engagement') break;
         if (!F) continue; if (F.nom === nom) prevue = true; const B = m.joueurs[F.j]; if (B.g?.type === 'fete') geste = true;
         if (F.etape === 3 && F.nom === nom && Math.abs(F.tE - 1.2) < 0.005 && !F.duo) tourne.push(Math.abs(angle(B.cap - F.hf)));
-        for (const C of F.copains ?? []) if (C.la) { la.set(C.i, (la.get(C.i) ?? 0) + 1); const o = m.joueurs[C.i]; if (o.mode === 'loco' && (la.get(C.i) ?? 0) > 180 && H(o.v.x, o.v.z) > 0.3) { if (marche++ % 40 === 0) pasLoin.push(`graine ${graine}, ${F.t.toFixed(2)} s : ${qui(m, C.i)} avance encore à ${H(o.v.x, o.v.z).toFixed(2)} m/s`); } if (C.suit) ici.set(C.i, H(o.p.x - C.suit.x, o.p.z - C.suit.z)); }
+        // (30/12 : à sa place une seconde et demie d'affilée ; celui dont la place bouge d'un mètre y retourne au pas, et y arrive comme la première fois)
+        for (const C of F.copains ?? []) if (!C.la) la.delete(C.i); else { la.set(C.i, (la.get(C.i) ?? 0) + 1); const o = m.joueurs[C.i]; if (o.mode === 'loco' && (la.get(C.i) ?? 0) > 180 && H(o.v.x, o.v.z) > 0.3) { if (marche++ % 40 === 0) pasLoin.push(`graine ${graine}, ${F.t.toFixed(2)} s : ${qui(m, C.i)} avance encore à ${H(o.v.x, o.v.z).toFixed(2)} m/s`); } if (C.suit) ici.set(C.i, H(o.p.x - C.suit.x, o.p.z - C.suit.z)); }
       }
       if (!prevue) continue; // (personne pour la faire de ce côté du terrain : la fête est tirée parmi les autres)
       vus++; if (F.nom === nom && geste) faites++; else pasLoin.push(`graine ${graine} : ${F?.nom}`);
