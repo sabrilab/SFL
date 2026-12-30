@@ -204,6 +204,15 @@ export function choisirTir(j, b, cible, commande, humain, attente = 0, mini = 0,
     }
   }
   mieux.ok = true; pire.ok = false;
+  // (30/12) trop haute pour son pied pendant tout ce temps, rien n'est possible : il va là où elle redescend, tourné vers sa cible. Avant, il
+  // partait vers l'endroit de la dernière frappe manquée, la sienne ou celle d'un autre ; et à deux en ligne, si les deux appareils n'en avaient pas
+  // la même en mémoire, les deux matchs se séparaient.
+  if (mieux.cout === Infinity && pire.cout === Infinity) {
+    let T = fin; while (T < 1.5 && hauteurApres(b, T) > 0.5) T += 0.05;
+    balleApres(b, T, B); const h = atan2(cible.x - B.x, cible.z - B.z), p = seul ?? pied ?? 1;
+    pire.pied = p; pire.c = p === 0 ? 1 : -1; pire.T = T; pire.hc = pire.hb = h; pire.qx = F.ici[0]; pire.qz = F.ici[1]; pire.bx = B.x; pire.bz = B.z;
+    pire.tp = T - 0.11; pire.garde = false; pire.lance = lance; pire.vn = vn0; pire.an = 0; pire.x = B.x - sin(h) * F.ici[1]; pire.z = B.z - cos(h) * F.ici[1];
+  }
   return mieux.cout < Infinity ? mieux : pire;
 }
 

@@ -36,8 +36,9 @@ const FORMES = {
  * partait trop droite des jointures, pliait au milieu et gardait ses doigts et son pouce écartés : de près, une griffe. Ici les jointures plient les
  * premières, chaque doigt un peu plus que son voisin en allant vers l'auriculaire, les doigts se touchent presque, le pouce vient le long de l'index
  * (degrés). serre : la part de l'écart entre les doigts qui se referme encore ; pouce : de combien le pouce se rapproche de l'index.
+ * (le soir) Deux fois moins pliés aux jointures et plus joints : repliés de 22 à 35°, les doigts tenaient une balle qui n'était pas là.
  */
-export const CALME = { index: [22, 24, 12], middle: [28, 30, 14], ring: [32, 34, 15], pinky: [35, 34, 16], thumb: [8, 12, 14], serre: 0.55, pouce: 14 };
+export const CALME = { index: [8, 17, 10], middle: [14, 22, 11], ring: [18, 26, 12], pinky: [22, 27, 13], thumb: [9, 13, 14], serre: 0.9, pouce: 28 };
 
 /** calme : la main détendue du match (CALME) au lieu de celle de personnage.js (l'éditeur d'avatar et le gardien gardent la leur). */
 export function creerDoigts(perso, { calme = null } = {}) {
