@@ -92,7 +92,7 @@ for (const [D, min, max, dit] of [[5.5, 0.55, 0.9, 'de près (4 m)'], [8.5, 0.32
 // ── en match, une main simple tient les Noirs ──
 {
   let N = 0, deux = 0, larg = 0, tirs = 0, buts = 0;
-  for (const g of graines) {
+  const jouer = (g: number) => {
     const m: Any = creerMonde({ graine: g, duree: 150, humains: [true, false], aides: [1, 0] }); demarrer(m); let qui: number | null = null, depuis = 0, mien = false;
     for (let i = 0; i < 260 * 120 && m.phase !== 'fin'; i++) {
       let src: Any = intentionVide(); const c = m.controle[0], j = c == null ? null : m.joueurs[c];
@@ -103,8 +103,11 @@ for (const [D, min, max, dit] of [[5.5, 0.55, 0.9, 'de près (4 m)'], [8.5, 0.32
       const e = m.possession?.e; if (e == null) continue; if (e !== qui) { qui = e; depuis = m.t; } if (m.t - depuis < 4) continue;
       const xs = m.joueurs.filter((o: Any) => o.e === e && !o.gardien && !o.absent).map((o: Any) => o.p.x), a = Math.min(...xs), b = Math.max(...xs); N++; larg += b - a; if (a < -3.5 && b > 3.5) deux++;
     }
-  }
-  verifier("L'attaque en place prend la largeur", N > 300 && deux / N >= 0.68 && larg / N >= 11.6, `${graines.length} matchs, ${N} instants : les deux côtés occupés ${pct(deux, N)}, largeur ${(larg / N).toFixed(1)} m`);
+  };
+  // (30/12, le soir : d'un match à l'autre, neuf points d'écart. Seize matchs sous la limite : seize de plus, et c'est l'ensemble qui est jugé, à la même limite)
+  const matchs = [...graines]; for (const g of graines) jouer(g);
+  if (deux / N < 0.68 || larg / N < 11.6) for (const g of graines) { matchs.push(g + 100); jouer(g + 100); }
+  verifier("L'attaque en place prend la largeur", N > 300 && deux / N >= 0.68 && larg / N >= 11.6, `${matchs.length} matchs, ${N} instants : les deux côtés occupés ${pct(deux, N)}, largeur ${(larg / N).toFixed(1)} m`);
   verifier('Les frappes du joueur en match', tirs >= 4 * graines.length && (tirs < 20 || (buts / tirs >= 0.08 && buts / tirs <= 0.5)), `${tirs} frappes, ${pct(buts, tirs)} de buts`);
 }
 

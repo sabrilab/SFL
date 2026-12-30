@@ -67,6 +67,7 @@ export function intentionVide(it = {}) {
   it.souple = false; // (23/12) mené par l'ordinateur : le poids du corps, CORPS.souple
   it.doux = false; // (23/12) sans hâte : il se lance et il freine en douceur (POSTE)
   it.calme = false; it.recule = false; // (26/12) rien ne le presse, il se tient face au jeu ; il s'y rend à reculons ou de côté (CORPS.calme)
+  it.arrondi = false; // (30/12) en plein jeu, mené par l'ordinateur : un petit écart de course se rattrape en arrondi (CORPS.souple, arrondi)
   it.hate = 0; it.presse = false; // (29/12) ce qu'il met dans ses jambes : ce qui le presse quand il tient son poste ; un appel, un pressing, une balle à prendre
   it.colle = null; // (25/12) celui contre qui sa place le met (le marquage au corner) : il n'en fait pas le tour
   it.enFace = null; // (29/12) il vient prendre quelqu'un dans ses bras : il se tourne vers ce qu'il regarde, à cet angle près (rad ; corps.js, tourAuJeu)
@@ -349,7 +350,7 @@ export function pasIA(m, j) {
   // (le chasseur va jusqu'au panneau : une balle collée au panneau du fond se joue aussi)
   const bord = it.vaBalle || tient ? 0.38 : 0.5;
   cx = clamp(cx, -BX + bord, BX - bord); cz = clamp(cz, -BZ + bord + 0.1 * (bord === 0.5 ? 1 : 0), BZ - bord - 0.1 * (bord === 0.5 ? 1 : 0));
-  it.presse = it.vaBalle || VITE.has(j.intention) || COMBI.has(j.intention);
+  it.presse = it.vaBalle || VITE.has(j.intention) || COMBI.has(j.intention); it.arrondi = !m.arret;
   const recule = rejoindre(m, j, it, cx, cz, vmax, it.presse);
   // tout près de la balle, il va dessus (au lieu de s'arrêter à côté) : son pied doit l'atteindre
   if (it.vaBalle) {
@@ -1705,8 +1706,12 @@ export function eviter(m, j, it, garde = it.contenir, loin = false) {
  * (30/12) Le retard d'un corps à la force d'un homme (souple) : le temps que ses jambes mettent à changer sa course, la moitié de ce changement
  * sur ce qu'elles poussent (pousse, m/s² : pressé, ni l'un ni l'autre, sans hâte), plus tau, au plus tard (s) ; compté 0,1 s, il s'écartait trop
  * tard. cede : au-delà de quelle gêne il freine pour laisser passer un des siens, sur combien, et de combien au plus.
+ * (30/12, le soir) Il choisit un côté et s'y tient. Il changeait d'avis seize fois par minute de course, à gauche, à droite, et revenait sur
+ * sa route dès qu'elle était libre d'un rien, pour s'en écarter aussitôt : il zigzaguait. Tant qu'il garde son côté : change, ce que coûte
+ * l'autre ; suit (par rad), ce que coûte un autre écart que le sien ; tenu, sa marge, plus large. tau compte aussi le temps que met sa course
+ * à s'incurver (constantes.js, CORPS.souple, arrondi).
  */
-const CROISE = { horizon: 1, marge: 1.05, retard: 0.1, ecarts: [0, 0.2, 0.4, 0.62, 0.85], garde: 0.35, tau: 0.05, tard: 0.5, pousse: [8, 6.4, 3.9], cede: [0.2, 0.35, 0.8] };
+const CROISE = { horizon: 1, marge: 1.05, retard: 0.1, ecarts: [0, 0.2, 0.4, 0.62, 0.85], garde: 0.35, change: 0.5, suit: 0.3, tenu: 1.2, tau: 0.12, tard: 0.5, pousse: [8, 6.4, 3.9], cede: [0.2, 0.35, 0.8] };
 /** Qui freine, de deux des nôtres qui vont se rentrer dedans : celui qui n'a rien à faire avec la balle ; sinon le plus grand numéro. Devant son gardien et devant celui que tient une main, toujours lui. */
 const cede = (m, j, o) => { const b = m.balle, a = (q) => (q.gardien || m.controle[q.e] === q.i ? 3 : b.possesseur === q.i || b.recepteur === q.i ? 2 : q._place?.prio ? 1 : 0), x = a(j), y = a(o); return x < y || (x === y && j.i > o.i); };
 /**
@@ -1718,7 +1723,7 @@ const cede = (m, j, o) => { const b = m.balle, a = (q) => (q.gardien || m.contro
  */
 export function croiser(m, j, it) {
   if (!(it.dx || it.dz) || it.allure < 0.2) return;
-  const p = m.balle.possesseur, ux = it.dx, uz = it.dz, s = Math.max(1.5, hypot(j.v.x, j.v.z)), tient = m.t < (j.croiseT ?? -9);
+  const p = m.balle.possesseur, ux = it.dx, uz = it.dz, s = Math.max(1.5, hypot(j.v.x, j.v.z)), tient = m.t < (j.croiseT ?? -9), marge = CROISE.marge * (tient ? CROISE.tenu : 1);
   const pousse = it.souple && !j.gardien ? CROISE.pousse[it.presse ? 0 : it.calme ? 2 : 1] : 0;
   let mieux = Infinity, A = 0, gene0 = 0, reste = 0;
   for (let k = 0; k < 2 * CROISE.ecarts.length - 1; k++) {
@@ -1736,19 +1741,19 @@ export function croiser(m, j, it) {
       const t = -(rx * wx + rz * wz) / W2;
       if (t < 0.03 || t > CROISE.horizon) continue;
       const dm = hypot(rx + wx * t, rz + wz * t);
-      if (dm >= CROISE.marge) continue;
-      const g = (1 - dm / CROISE.marge) * (1.15 - t / CROISE.horizon);
+      if (dm >= marge) continue;
+      const g = (1 - dm / marge) * (1.15 - t / CROISE.horizon);
       if (g > gene) gene = g;
       if (g > ami && o.e === j.e && cede(m, j, o)) ami = g;
     }
     if (!k) { gene0 = gene; if (!gene) return; }
-    const cout = gene * 2.4 + Math.abs(a) * 0.45 + (tient && a * j.croiseCote < 0 ? 0.12 : 0) + (a > 0 ? 0.01 : 0);
+    const cout = gene * 2.4 + Math.abs(a) * 0.45 + (tient ? (a * j.croiseCote < 0 ? CROISE.change : 0) + Math.abs(a - j.croiseA) * CROISE.suit : 0) + (a > 0 ? 0.01 : 0);
     if (cout < mieux) { mieux = cout; A = a; reste = ami; }
   }
   // (30/12) il ne peut plus passer à côté d'un des siens : il freine et le laisse passer, au lieu de lui rentrer dedans
   if (reste > CROISE.cede[0]) { it.allure *= 1 - CROISE.cede[2] * clamp((reste - CROISE.cede[0]) / CROISE.cede[1], 0, 1); it.sprint = 0; }
   if (!A || !gene0) return;
-  j.croiseCote = Math.sign(A); j.croiseT = m.t + CROISE.garde;
+  j.croiseCote = Math.sign(A); j.croiseA = A; j.croiseT = m.t + CROISE.garde;
   // (tourner de A vers sa gauche)
   const c = cos(A), n = sin(A);
   it.dx = ux * c + uz * n; it.dz = uz * c - ux * n;

@@ -218,7 +218,7 @@ const cote = (j, vers) => {
   return Math.abs(a) < 0.2 || Math.abs(a) > Math.PI - 0.15 ? 0 : a > 0 ? 1 : -1; // (droit devant, droit derrière : ni l'un ni l'autre)
 };
 const R0 = {};
-const LANCE = { virgule: 'derriere', derriere: 'roulette', retrait: 'roule', hocus: 'elasticoInv', vaEtVient: 'roule', pivot: 'roulette', rouleCrochet: 'crochet', tourniquet: 'roulette' };
+const LANCE = { virgule: 'derriere', derriere: 'roulette', retrait: 'roule', hocus: 'elasticoInv', vaEtVient: 'roule', pivot: 'roulette', rouleCrochet: 'crochet', tourniquet: 'roulette', croqueta2: 'croqueta', pianote: 'roule', rabona: 'crochet' };
 // (23/12) ce que le stick droit demande par son genre, et les dessins qui y répondent
 const GENRES = { crochet: ['crochet', 'crochetExt', 'crochetTalon'], crochetCourt: ['crochetExt', 'crochet'], tirerArriere: ['rateau', 'cruyff', 'pivot'], sombrero: ['sombrero', 'arcEnCiel'] };
 /**
@@ -527,7 +527,7 @@ export function figurePerdue(m, j) {
  */
 const SORT = ['hocus', 'vaEtVient', 'rouleCrochet', 'tourniquet', 'roule', 'retrait', 'derriere', 'crochetTalon', 'arretDepart', 'virgule'], PLACE = ['passement', 'passement2', 'roulePassement', 'pianote', 'talonTalon'];
 const DROIT = ['arretDepart', 'talonTalon', 'vaEtVient', 'roule', 'croqueta'];
-const FEINTES = ['passement', 'passement2', 'passementInv', 'roulePassement', 'croqueta', 'elastico', 'elasticoInv', 'feinteCorps', 'roulette', 'pianote', 'talonTalon', 'louche'];
+const FEINTES = ['passement', 'passement2', 'passementInv', 'roulePassement', 'croqueta', 'croqueta2', 'elastico', 'elasticoInv', 'feinteCorps', 'roulette', 'pianote', 'talonTalon', 'louche'];
 export function choisirDribble(m, j, vers = null) {
   const s = hypot(j.v.x, j.v.z), D = devant(m, j), c = cote(j, vers);
   const a = vers == null ? 0 : Math.abs(enrouler(vers - D.h)) * (180 / Math.PI), pres = D.d < 2.4, loin = D.d > 4.5;
@@ -539,10 +539,10 @@ export function choisirDribble(m, j, vers = null) {
     ? { passement: loin ? 1.3 : 1, passement2: pres ? 0.4 : 1.1, croqueta: pres ? 1.7 : 0.9, elastico: pres ? 1.5 : 0.8, roule: 0.8, feinteCorps: pres ? 1.2 : 0.8, roulette: pres ? 1.6 : 0.45, derriere: a > 60 ? 5 : 0.4, retrait: a > 60 ? 3 : 0.4, crochet: vire, crochetExt: a < 115 ? vire : 0.4, crochetTalon: 0.8 * vire, rateau: dos, cruyff: dos,
       arretDepart: a < 50 ? (pres ? 0.8 : 1) : 0, talonTalon: a < 50 ? 0.9 : 0, louche,
       elasticoInv: pres ? 1.3 : 0.7, hocus: a > 45 && a < 115 ? 2.2 : pres ? 1.1 : 0.5, vaEtVient: pres ? 1.2 : 0.6, rouleCrochet: a > 30 && a < 95 ? 1.8 : pres ? 1 : 0.6, tourniquet: a > 60 && a < 120 ? 2 : pres ? 0.7 : 0.3,
-      passementInv: pres ? 1.2 : 0.8, roulePassement: pres ? 0.5 : 1 }
+      passementInv: pres ? 1.2 : 0.8, roulePassement: pres ? 0.5 : 1, croqueta2: pres ? 1.2 : 0.5 }
     : { retrait: 1.1, derriere: a > 45 ? 1.4 : 0.7, pianote: pres ? 0.3 : 0.9, passement: 0.7, elastico: 0.9, roule: 0.8, feinteCorps: 0.7, croqueta: 0.7, roulette: pres ? 0.9 : 0.3, virgule: a > 95 ? 4 : 0, crochet: 0.7 * vire, crochetExt: a < 115 ? 0.7 * vire : 0.3, rateau: dos, louche,
       elasticoInv: 0.7, hocus: a > 45 && a < 115 ? 1.8 : pres ? 1.2 : 0.6, vaEtVient: pres ? 1.3 : 0.7, rouleCrochet: a > 30 && a < 95 ? 1.7 : pres ? 1.1 : 0.7, tourniquet: a > 60 && a < 120 ? 1.7 : pres ? 1 : 0.4,
-      passementInv: 0.7, roulePassement: pres ? 0.5 : 0.8 };
+      passementInv: 0.7, roulePassement: pres ? 0.5 : 0.8, croqueta2: pres ? 0.9 : 0.4, rabona: (a > 20 && a < 75 ? 0.9 : pres ? 0.7 : 0.3) * j.k.ruse };
   P.sombrero = D.d < 3.5 ? leve : 0; P.arcEnCiel = leve && arcPossible(j, s, D) ? 0.8 * leve : 0;
   // (29/12, Bola : « dans une petite surface, pour s'en tirer, etc., on peut avoir beaucoup plus de gestes techniques ») serré par un
   // second adversaire, par celui qui le poursuit ou contre la ligne : la semelle, le talon et l'arrêt, qui sortent d'un petit espace,

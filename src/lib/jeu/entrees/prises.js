@@ -30,6 +30,7 @@ export const DRIBBLES = [
   { nom: 'elastico', titre: 'Élastico', famille: 'passe' },
   { nom: 'elasticoInv', titre: 'Élastico inversé', court: 'Élastico inv.', famille: 'passe' },
   { nom: 'croqueta', titre: 'Croqueta', famille: 'passe' },
+  { nom: 'croqueta2', titre: 'Double croqueta', court: 'Croqueta x2', famille: 'passe' },
   { nom: 'passement', titre: 'Passement', famille: 'feinte' },
   { nom: 'passement2', titre: 'Double passement', court: 'Double', famille: 'feinte' },
   { nom: 'passementInv', titre: 'Passement inversé', court: 'Tour inversé', famille: 'feinte' },
@@ -41,7 +42,9 @@ export const DRIBBLES = [
   { nom: 'crochet', titre: 'Crochet', famille: 'crochet' },
   { nom: 'crochetExt', titre: 'Crochet extérieur', court: 'Extérieur', famille: 'crochet' },
   { nom: 'crochetTalon', titre: 'Crochet du talon', court: 'Du talon', famille: 'crochet' },
+  { nom: 'rabona', titre: 'Coup du foulard', court: 'Foulard', famille: 'crochet' },
   { nom: 'roule', titre: 'Roulé de semelle', court: 'Roulé', famille: 'semelle' },
+  { nom: 'pianote', titre: 'Touches de semelle', court: 'Semelles', famille: 'semelle' },
   { nom: 'retrait', titre: 'Le V', famille: 'semelle' },
   { nom: 'derriere', titre: 'Derrière la jambe', court: 'Derrière', famille: 'semelle' },
   { nom: 'hocus', titre: 'Hocus pocus', court: 'Hocus pocus', famille: 'semelle' },
@@ -53,7 +56,7 @@ export const DRIBBLES = [
 ];
 const PAR_NOM = Object.fromEntries(DRIBBLES.map((d) => [d.nom, d]));
 /** Le nom d'un dribble à l'écran ; ceux que le jeu choisit sans qu'on puisse les demander y sont aussi. */
-export const titreDe = (nom) => PAR_NOM[nom]?.titre ?? (nom === 'petitPont' ? 'Petit pont' : nom === 'virgule' ? 'Virgule' : nom === 'pianote' ? 'Touches de semelle' : 'Dribble');
+export const titreDe = (nom) => PAR_NOM[nom]?.titre ?? (nom === 'petitPont' ? 'Petit pont' : nom === 'virgule' ? 'Virgule' : 'Dribble');
 /** Le même, assez court pour tenir autour du bouton. */
 export const courtDe = (nom) => PAR_NOM[nom]?.court ?? titreDe(nom);
 

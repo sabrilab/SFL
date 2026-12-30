@@ -640,9 +640,10 @@ export function creerAnimateur(perso, { gardien = false, reduit = false, versMon
     let y;
     if (!auSol) {
       // (debout : la semelle la plus basse à 3 mm du gazon, sans saut : 8 cm par image au plus)
-      // (au sortir d'un plongeon, le corps a déjà sauté de couché à debout : le recalage suit tout de suite)
+      // (au sortir d'un plongeon, le corps a déjà sauté de couché à debout : le recalage suit tout de suite ; (30/12) à la première image d'un geste
+      // que l'inertie enchaîne aussi : l'écart se mesure sur la hauteur où il va, sinon il décollait de 11 cm en trois images au début d'un lancer)
       const cible = clamp(0.003 - lo, -0.3, 0.2), pas = Math.max(0.08, dt * 4.8);
-      y = solG.debout ? solG.y + clamp(cible - solG.y, -pas, pas) : cible;
+      y = solG.debout && !elanP.neuf ? solG.y + clamp(cible - solG.y, -pas, pas) : cible;
     } else y = Math.max(solG.y - dt * 0.6, clamp(0.02 - corpsBas(lo), 0, 0.4));
     solG.y = y; solG.debout = !auSol;
     corps.position.y = y;
