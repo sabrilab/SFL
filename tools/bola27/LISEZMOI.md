@@ -1943,6 +1943,8 @@ projet (`bola27-corps/sources/`). Les anciens `modele/construire.py` et `modele/
   lune de Bola sous le revers de la noire, un peu vers l'extérieur (trop de côté, la silhouette la mange ; un creux trop fermé fait un œil).
   *La lune du short* (jury 73, 3 sur 3) : la même, en bas de la jambe droite, l'étiquette SFL reste sur la gauche. Le genou lissé dans le même essai a été jugé « trop lisse » (2 sur 3 préfèrent l'ancien) : il n'est pas gardé.
   *L'aisselle du maillot blanc* (jury 74, 3 sur 3) : l'ombre cuite dans la forme et l'ombre portée se cumulaient en une tache bleu marine ; sur le blanc, la première s'allège de 72 % sous le bras.
+  *Le bas du maillot* (jurys 77 et 78, 1 puis 2 sur 3) : la jupe se creusait sous le pli de la taille puis s'ouvrait d'un coup (« une bouée ») ; `jupedroite.py <pièces>` remplit ce creux sur les côtés (9 mm au plus),
+  l'ourlet ne bouge pas. Au 77, des facettes : les normales se lissent maintenant sous le pli. Le juge contraire veut un tissu qui blouse davantage : le pli lui-même reste à travailler, pas la jupe.
   *Écartés* : ombres du blanc plus chaudes (75, 1 sur 3 : « un blanc jauni »), creux du triceps rempli derrière le coude (76, 0 sur 3 : « un tube, le coude s'efface » ; ce creux et la pointe font lire l'os), protège-tibia mis dans la forme (76 : la lune se casse sur son bord).
 - **La carrure** (`auGabarit`, `personnage-bola.js`) : `galbe` (jambes), `muscle` (bras), `ample` (short), `gabarit` sans `athlete` pour le maillot. Les crampons ne changent pas. À la carrure 0 aussi,
   `auGabarit` rend une copie : `rendu/loin.js` écrit ses paliers dans la forme qu'il affiche, et une carrure faite plus tard se clonait sur une forme réduite (chaussettes et short troués).
