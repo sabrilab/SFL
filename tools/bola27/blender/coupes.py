@@ -223,10 +223,10 @@ def virgules(nom, t, f, garde, graine, nb, ecart, long, ray, haut, taille, bas, 
         def sens(K, u, o=o, c=c, w=w): a = o + c * w * u; return (math.cos(a), -.18, math.sin(a))
         L.append(coiffer(T, p, sens, r.uniform(*long) * e, lambda u, e=e, k=r.uniform(.6, 1.4), h0=h0, h1=h1: e * (h0 + h1 * k * math.sin(math.pi * min(1, .14 + .80 * u))), 11, rayon=r.uniform(*ray) * e, bout=.42, bas=bas(J)))
     return pelote(nom, t, calotte(t, f), L, n, .0009, 1)
-def boucle(t, n=8200, graine=5):
+def boucle(t, n=8200, graine=11):
     """Une masse sombre de boucles serrées, basse sur le crâne, qui descend et s'amincit sur les tempes (le joueur en noir de l'image de Bola)."""
-    pied = lambda x, z: np.where(z > .03, .122, .122 - .008 * lisse(.034 - z, 0, .034)); f = lambda x, y, z: (.0026 + .0040 * lisse(y, .124, .156) + .0014 * lisse(y, .172, .200)) * lisse(y - ligne(x, z), 0, .008) * lisse(y, pied(x, z) - .016, pied(x, z) + .002)
-    return anneaux('boucle', t, f, lambda x, y, z: (y > ligne(x, z) + .003) * (y > pied(x, z)), graine, 290, .0079, (.030, .044), (.0052, .0074), lambda J: (.0030, .0056), lambda J: .46 + .54 * float(lisse(J[1], .112, .160)), lambda J: .102)
+    pied = lambda x, z: np.where(z > .03, .104, .104 - .006 * lisse(.034 - z, 0, .034)); f = lambda x, y, z: (.0014 + .0052 * lisse(y, .124, .156) + .0014 * lisse(y, .172, .200)) * lisse(y - np.minimum(ligne(x, z), np.where(z < .030, .110, 9.)), 0, .008) * lisse(y - .020 * lisse(-z, .015, .040), pied(x, z) - .016, pied(x, z) + .002)
+    return anneaux('boucle', t, f, lambda x, y, z: (y > np.minimum(ligne(x, z) + .003, np.where(z < .030, .110, 9.))) * (y > pied(x, z) + .020 * lisse(-z, .015, .040)), graine, 360, .0079, (.030, .044), (.0052, .0074), lambda J: (.0040, .0050), lambda J: .52 + .48 * float(lisse(J[1], .104, .166)), lambda J: .094 + .018 * float(lisse(-J[2], .015, .040)))
 def anneaux(nom, t, f, garde, graine, nb, ecart, long, ray, haut, taille, bas, tour=(3.0, 5.2), serre=.62):
     """Des boucles lisibles une à une : chacune part du crâne, s'enroule en crochet et finit en pointe, le bout soulevé ; elles se recouvrent, celles du front par-dessus."""
     r = np.random.default_rng(graine); T = arbre(t); P, _ = semer(t, nb, garde, graine, ecart); L = []
