@@ -85,6 +85,8 @@ vec3 salle( vec3 P, vec3 R, float b ) {
     c = mix( vec3( 0.38, 0.375, 0.36 ), vec3( 0.26, 0.17, 0.1 ), dans( Q.y, 3.2, f ) );
     c = mix( c, vec3( 0.07 ), dans( abs( Q.y - 6.5 ), 2.6, f ) * dans( abs( Q.z ), 6.5, f ) );
   }
+  // (30/12) l'angle de deux murs se fond, plus sombre, comme un vrai coin : net, il traçait au sol une couture en dents de scie, une dent par lame
+  if ( t != ty ) c = mix( vec3( 0.13, 0.125, 0.115 ), c, smoothstep( 0.0, 1.6 + 5.0 * f, t == tz ? abs( ( s.x > 0.0 ? uSalle.y : uSalle.x ) - Q.x ) : abs( ( s.z > 0.0 ? uSalle.w : uSalle.z ) - Q.z ) ) );
   // la rambarde, d'abord : noire, son arête blanche
   vec2 k = ( s.xz * vec2( 16.0, 10.0 ) - P.xz ) * i.xz; float tb = min( k.x, k.y );
   if ( tb > 0.0 && abs( P.x ) < 16.0 && abs( P.z ) < 10.0 ) { float y = tb * R.y, g = 0.015 + b * tb; c = mix( c, mix( vec3( 0.022 ), vec3( 0.62 ), smoothstep( 0.95 - g, 0.95 + g, y ) ), dans( y, 1.0, g ) ); }
