@@ -792,7 +792,7 @@ function engager(m, j, it) {
   if (K.j !== j.i || o.absent || hypot(b.p.x, b.p.z) > 0.8) { m.coupEnvoi = null; return false; }
   K.t ??= m.t + m.rng.collectif.entre(0.2, 0.45);
   it.regard = b.p;
-  if (m.t >= K.t) { it.action = passeVers(m, j, o, 'passe'); m.coupEnvoi = null; }
+  if (m.t >= K.t) { it.action = passeVers(m, j, o, 'passe'); m.coupEnvoi = null; m.envoiT = m.t; }
   return true;
 }
 
@@ -905,7 +905,8 @@ function enchainer(m, j, it) {
   if (T > PRESSE.deux) return;
   const { o, d } = adversaireProche(m, j);
   decider(m, j, it, o, d, null, T);
-  if (it.action && it.action.type !== 'dribble') { j.file = { a: it.action, t: m.t, ia: true, muet: true }; j.decision = 0.3; }
+  // (30/12 : un dribble aussi ; il était décidé puis oublié, et le joueur attendait deux secondes avant d'en tenter un autre)
+  if (it.action) { j.file = { a: it.action, t: m.t, ia: true, muet: true }; j.decision = 0.3; }
   it.action = null;
 }
 
@@ -967,12 +968,22 @@ function espaceDevant(m, j, ux, uz) {
   return d0;
 }
 
-/** (23/12) Ce que vaut un dribble face au reste, pour l'ordinateur : quatre à cinq par match, hors du coup d'envoi (où il n'en fait plus). */
-const DRIBBLE = 0.74;
+/**
+ * (23/12) Ce que vaut un dribble face au reste, pour l'ordinateur, hors du coup d'envoi (où il n'en fait plus). (30/12, Bola : « beaucoup plus de gestes techniques » ;
+ * 0,74 avant, et SORTIR 0,66 : quatre gestes par match, six maintenant, pour autant de buts et de sorties.)
+ */
+const DRIBBLE = 0.86;
 /** (29/12) Ce que vaut, pour un porteur serré par un adversaire qui n'est pas en face, de s'en sortir par un geste. */
-const SORTIR = 0.66;
+const SORTIR = 0.74;
 /** (30/12) Ce que vaut de se retourner autour de celui qui est collé dans son dos (même échelle). */
 const TOURNER = 0.7;
+/**
+ * (30/12) Entre deux gestes d'un même joueur (s, fois son caractère), comptés du DÉPART du geste (j.partiT : dribbles.js, pont.js) : la moitié de ceux qu'il
+ * décide ne partent pas (sa balle ou son pied n'y sont pas), et ils l'empêchaient d'en tenter un autre. Pas de geste non plus quand sa passe ou sa frappe est demandée,
+ * ni juste après son coup d'envoi (ENVOI, s : pressé, il la fait tourner ; m.envoiT : engager).
+ */
+const REPIT = 1.7, ENVOI = 4;
+const dispos = (m, j, A) => !j.demande && m.t - (j.partiT ?? -9) > REPIT * A.attendre && m.t - (m.envoiT ?? -9) > ENVOI;
 /** (30/12) Le monde qu'il y a là où il sortirait, de ce côté (c : +1, sa gauche), « sauf » celui qu'il laisse derrière lui : 0, personne ; 1, quelqu'un y est. */
 function encombre(m, j, c, sn, cs, sauf) {
   const x = j.p.x + 2.1 * c * cs + sn, z = j.p.z - 2.1 * c * sn + cs;
@@ -1068,7 +1079,7 @@ function decider(m, j, it, proche, dp, coin, vient = 9, une = null) {
   if (vConduite > best.v && !coupFranc && !une) best = { k: 'conduite', v: vConduite };
   // (22/12, Bola : « t'inspirer vraiment de FIFA Volta dans la dynamique ») le un contre un se tente : le défenseur vient de face,
   // seul, et il reste entre un quart de seconde et une seconde avant le contact (à moins de 2 m, tout de suite)
-  if (proche && !une && !proche.gardien && dp > 1.2 && dp < 4 && hypot(j.v.x, j.v.z) > 1 && m.t - (j.dribbleT ?? -9) > 2.2 * A.attendre && aJ > -9) {
+  if (proche && !une && !proche.gardien && dp > 1.2 && dp < 4 && hypot(j.v.x, j.v.z) > 1 && dispos(m, j, A) && aJ > -9) {
     const rx = proche.p.x - j.p.x, rz = proche.p.z - j.p.z;
     const deFace = (rx * sin(j.cap) + rz * cos(j.cap)) / dp > 0.6;
     const vient = ((j.v.x - proche.v.x) * rx + (j.v.z - proche.v.z) * rz) / dp, tc = (dp - 0.8) / Math.max(0.5, vient);
@@ -1079,7 +1090,7 @@ function decider(m, j, it, proche, dp, coin, vient = 9, une = null) {
   // (29/12, Bola : « dans une petite surface, pour s'en tirer, etc., on peut avoir beaucoup plus de gestes techniques ») serré de près par
   // un adversaire qui n'est pas en face (à ses trousses ou sur son côté) et pas de passe qui vaille mieux : il s'en sort par un geste,
   // en coupant du côté où l'autre n'est pas (sim/dribbles.js : le poursuivant lancé passe tout droit)
-  if (proche && !une && !coupFranc && !proche.gardien && dp < 2.2 && best.k !== 'dribble' && hypot(j.v.x, j.v.z) > 1 && m.t - (j.dribbleT ?? -9) > 2.2 * A.attendre && aJ > -9) {
+  if (proche && !une && !coupFranc && !proche.gardien && dp < 2.2 && best.k !== 'dribble' && hypot(j.v.x, j.v.z) > 1 && dispos(m, j, A) && aJ > -9) {
     const rx = proche.p.x - j.p.x, rz = proche.p.z - j.p.z, sn = sin(j.cap), cs = cos(j.cap);
     if ((rx * sn + rz * cs) / dp <= 0.34 && proche.v.x * sn + proche.v.z * cs > 2) {
       // (30/12 : droit dans son dos, il sort du côté où il y a le moins de monde, des siens comme des autres ; à égalité, vers l'intérieur)
@@ -1090,7 +1101,7 @@ function decider(m, j, it, proche, dp, coin, vient = 9, une = null) {
     }
   }
   // (30/12) dos au but, un adversaire collé derrière lui, seul, et pas de passe qui vaille mieux : il roule autour de lui
-  if (proche && !une && !coupFranc && !proche.gardien && dp < 1.7 && best.k !== 'dribble' && hypot(j.v.x, j.v.z) < 2.4 && s * cos(j.cap) < -0.3 && m.t - (j.dribbleT ?? -9) > 2.2 * A.attendre) {
+  if (proche && !une && !coupFranc && !proche.gardien && dp < 1.7 && best.k !== 'dribble' && hypot(j.v.x, j.v.z) < 2.4 && s * cos(j.cap) < -0.3 && dispos(m, j, A)) {
     // (la balle calmée devant lui : pendant qu'il la contrôle, la semelle ne la trouverait pas)
     const rx = proche.p.x - j.p.x, rz = proche.p.z - j.p.z, B = m.balle, sn = sin(j.cap), cs = cos(j.cap), devant = (B.p.x - j.p.x) * sn + (B.p.z - j.p.z) * cs;
     let seul = (rx * sn + rz * cs) / dp < -0.5 && s * rz > 0.5 * dp && devant > 0.12 && devant < 0.65 && hypot(B.v.x - j.v.x, B.v.z - j.v.z) < 1.8;
@@ -1103,7 +1114,6 @@ function decider(m, j, it, proche, dp, coin, vient = 9, une = null) {
     // (un des dribbles dessinés, tiré comme pour le bouton : sim/dribbles.js ; il sort de l'autre côté du défenseur, vers le but)
     const o = best.o, rx = o.p.x - j.p.x, rz = o.p.z - j.p.z, L = hypot(rx, rz) || 1;
     let dx = -rz / L, dz = rx / L;
-    j.dribbleT = m.t;
     if (best.sortir) {
       // (le côté où le poursuivant n'est pas, un peu vers l'avant : un crochet, un arrêt, une semelle)
       const sn = sin(j.cap), cs = cos(j.cap), c = best.c;

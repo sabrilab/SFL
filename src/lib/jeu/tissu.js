@@ -39,7 +39,7 @@ const PLACE = `
   vec3 nT = normalize( ( bindMatrixInverse * ( boneMatX * eT * skinWeight.x + boneMatY * eT * skinWeight.y + boneMatZ * eT * skinWeight.z + boneMatW * eT * skinWeight.w ) ).xyz );
   vec3 pT = uPend * aTissu; float pn = dot( pT, nT );
   #ifdef TISSU_SHORT
-  float dn = dot( dT, nT ); dT += nT * ( 0.16 * max( dn, 0.0 ) - min( dn, 0.0 ) ) + pT + nT * ( max( min( pn, 0.0 ) - 0.60 * ( length( pT ) - abs( pn ) ), - 0.013 * ( aTissu.x + aTissu.y ) ) - min( pn, 0.0 ) );
+  float dn = dot( dT, nT ), lp = length( pT ), cp = 1.0 - abs( pn ) / max( lp, 0.0001 ); cp *= cp; dT += nT * ( 0.16 * max( dn, 0.0 ) - min( dn, 0.0 ) ) + pT + nT * ( max( min( pn, 0.0 ) - 1.6 * ( lp - abs( pn ) ), - ( 0.013 + 0.018 * cp ) * ( aTissu.x + aTissu.y ) ) - min( pn, 0.0 ) );
   #else
   dT += nT * ( 0.22 * length( dT ) - min( dot( dT, nT ), 0.0 ) ) + pT - nT * min( pn + 0.0045 * ( aTissu.y + aTissu.z ), 0.0 );
   #endif
@@ -53,7 +53,7 @@ function animer(m, U, profondeur = false, short = false) {
     if (!profondeur) s.vertexShader = s.vertexShader.replace('#include <beginnormal_vertex>', `#include <beginnormal_vertex>${NORMALE}`);
     s.vertexShader = s.vertexShader.replace('#include <skinning_vertex>', `#include <skinning_vertex>${PLACE}`);
   };
-  m.customProgramCacheKey = () => `${cle}|bola-tissu-v9${short ? 's' : ''}`; m.needsUpdate = true; return m;
+  m.customProgramCacheKey = () => `${cle}|bola-tissu-v10${short ? 's' : ''}`; m.needsUpdate = true; return m;
 }
 
 // chaque masse : l'os qui la tire, le suivant, où entre les deux, la raideur (1/s²), l'amorti (1/s), l'air (1/s), le plus loin (m), l'onde

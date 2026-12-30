@@ -23,6 +23,7 @@ import * as THREE from 'three';
 import { allureFigure, courbe, auPlan, vuDuCorps, duDepart, lacetFigure, parDessous } from '../sim/figures.js';
 import { BALLON, G as PESANTEUR } from '../sim/constantes.js';
 import { guider } from '../sim/dribbles.js';
+import { enfonce, FICHES as PRISES, MOU } from '../sim/controles.js';
 import { sortie } from './pied.js';
 import { creerPose, poseNeuve } from './pose.js';
 import { creerJambeTir, enroule } from './frappes.js';
@@ -95,7 +96,7 @@ export function creerPiedsFigure(versMonde3) {
   const etats = [0, 1].map(() => ({ fil: null, role: 1, passages: [], i: 0, mode: 'sol', n0: noeud(), fin: noeud(), fige: [], pose: 0, ec: 0, l0: 0, dx: 0, dz: 1, c0: V(), roule: 0, ex: 0, ez: 0, bord: 0, tour: 0, large: 0, contact: null, prec: noeud(), ici: noeud(), manque: 0, loin: false, saute: false }));
   const C = [0, 1].map(() => ({ pied: 0, tau: 0, surface: 'avant', d: V(), b: V(), avant: 0.1, apres: 0.1, manque: 0 }));
   const but = { A: V(), q: new THREE.Quaternion(), lacet: 0, tangage: 0 }, L = { lacet: 0, tangage: 0 }, qi = new THREE.Quaternion();
-  const a = V(), b = V(), v = V(), v2 = V(), v3 = V(), o0 = V(), h0 = V(), h1 = V(), eC = { x: 0, z: 0, cap: 0 }, eB = { x: 0, z: 0 }, eG = { x: 0, y: 0, z: 0 };
+  const a = V(), b = V(), v = V(), v2 = V(), v3 = V(), vk = V(), o0 = V(), h0 = V(), h1 = V(), eC = { x: 0, z: 0, cap: 0 }, eB = { x: 0, z: 0 }, eG = { x: 0, y: 0, z: 0 };
   versMonde3(o0.set(0, 0, 1), o0); const K = Math.atan2(o0.x, o0.z); // du cap du jeu à celui du monde affiché
   const T_ = new Float64Array(12), Xs = new Float64Array(12), Zs = new Float64Array(12), Ls = new Float64Array(12), Gs = new Float64Array(12), Hs = new Float64Array(12), TH = new Float64Array(12), TG = new Float64Array(12);
   let D = null, F = null, t = 0, fig = null, o = null, lu = null;
@@ -140,6 +141,14 @@ export function creerPiedsFigure(versMonde3) {
       if (T.t > t) { duCorps(T.t, T.ici[0], T.ici[1], out); t0 = T.t; }
       vitesseApres(k, v2);
       const h = Math.max(0, Math.min(u, te) - t0);
+      if (F.ctl && T.tient) {
+        // (30/12) un contrôle : le pied cède, la balle ne garde qu'une part de sa vitesse d'arrivée, et s'amortit (sim/gestes.js, pasPrise). On la
+        // croyait 20 cm plus loin vers lui qu'elle n'allait, et la jambe d'appui se posait dans son vrai chemin
+        const K = D.tenu; if (K) versMonde3(vk.set(K.x0, 0, K.z0), vk); else { const mou = PRISES[D.type]?.mou ?? MOU; vk.copy(v2).addScaledVector(v, mou).addScaledVector(v2, -mou); }
+        const s0 = (t0 - T.t) / T.tient, s1 = s0 + h / T.tient, e = (enfonce(Math.min(1, s1)) - enfonce(clamp(s0, 0, 1))) * T.tient;
+        out.addScaledVector(v2, h).addScaledVector(vk, e).addScaledVector(v2, -e); v.copy(v2); t0 = Math.max(t0, Math.min(u, te));
+        continue;
+      }
       out.addScaledVector(v, 0.5 * h).addScaledVector(v2, 0.5 * h); v.copy(v2); t0 = Math.max(t0, Math.min(u, te));
     }
     avancer(v, Math.max(0, u - t0), out); out.y = o.y0 + o.rayon;
@@ -272,6 +281,9 @@ export function creerPiedsFigure(versMonde3) {
         const cout = (q[2] / 0.11) ** 2 + (pr / 0.022) ** 2 + (loin / 0.04) ** 2 + (croise / 0.05) ** 2 - (Z.bord === k + 1 ? 0.5 : 0);
         if (cout < bon) { bon = cout; k0 = k; }
       }
+      // (30/12, lot 51) à la fin du pas il ne change plus de place : le changement se fait en douceur, et coupé en route il posait le pied entre deux
+      // bonnes places, dans la balle (7 cm, une passe forte venue de côté)
+      if (Z.bord && N.t - t < 0.1) k0 = Z.bord - 1;
       const k = Z.bord ? 0.35 : 1; Z.bord = k0 + 1; // (d'un coup au départ du pas, puis en douceur)
       Z.ex += (PLACES[k0][0] - Z.ex) * k; Z.ez += (PLACES[k0][1] - Z.ez) * k;
     }
