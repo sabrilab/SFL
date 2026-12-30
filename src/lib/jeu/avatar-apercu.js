@@ -4,11 +4,13 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { creerPersonnage } from './personnage.js';
-import { STADE, CONTACT } from './joueur-sculpte.js';
+import { STADE, SALON, CONTACT } from './joueur-sculpte.js';
 import { airDePres } from './personnage-bola.js';
 import { creerPoseRepos, miroirDe, attitudeDe } from './pose-repos.js';
 
 /** (26/12, le jury : « il flotte ») L'ombre de contact : une tache douce sous chaque pied et une plus large entre les deux. */
+// (31/12) l'accueil, derrière, laisse son réglage de peau (SALON) allumé : ici, la vraie teinte du joueur
+const rendre = (f) => { const v = SALON.value; SALON.value = 0; f(); SALON.value = v; };
 export function creerOmbreSol() {
   const c = document.createElement('canvas'); c.width = c.height = 128;
   const x = c.getContext('2d'), g = x.createRadialGradient(64, 64, 0, 64, 64, 64);
@@ -119,7 +121,7 @@ export function creerApercu(conteneur, { reduit = false, tenue = 'blancs', surPr
     }
     const k = reduit ? 1 : Math.min(1, dt * 7); y += (but.y - y) * k; h += (but.h - h) * k; placer();
     pivot.rotation.y = angle;
-    if (perso) { if (!reduit) { pose.retirer(); perso.mixer.update(dt); pose.poser(); } perso.majTete(); regarder(); renderer.render(scene, camera); }
+    if (perso) { if (!reduit) { pose.retirer(); perso.mixer.update(dt); pose.poser(); } perso.majTete(); regarder(); rendre(() => renderer.render(scene, camera)); }
     boucle = requestAnimationFrame(image);
   };
   boucle = requestAnimationFrame(image);
