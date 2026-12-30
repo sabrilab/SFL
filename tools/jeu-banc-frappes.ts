@@ -104,9 +104,10 @@ for (const [D, min, max, dit] of [[5.5, 0.55, 0.9, 'de près (4 m)'], [8.5, 0.32
       const xs = m.joueurs.filter((o: Any) => o.e === e && !o.gardien && !o.absent).map((o: Any) => o.p.x), a = Math.min(...xs), b = Math.max(...xs); N++; larg += b - a; if (a < -3.5 && b > 3.5) deux++;
     }
   };
-  // (30/12, le soir : d'un match à l'autre, neuf points d'écart. Seize matchs sous la limite : seize de plus, et c'est l'ensemble qui est jugé, à la même limite)
+  // (30/12, le soir : d'un match à l'autre, huit points d'écart. Seize matchs sous la limite : seize de plus, et c'est l'ensemble qui est jugé, à la même limite.
+  // + 400 et pas + 100 : la liste va jusqu'à 304, + 100 rejouait douze matchs déjà comptés)
   const matchs = [...graines]; for (const g of graines) jouer(g);
-  if (deux / N < 0.68 || larg / N < 11.6) for (const g of graines) { matchs.push(g + 100); jouer(g + 100); }
+  if (deux / N < 0.68 || larg / N < 11.6) for (const g of graines) { matchs.push(g + 400); jouer(g + 400); }
   verifier("L'attaque en place prend la largeur", N > 300 && deux / N >= 0.68 && larg / N >= 11.6, `${matchs.length} matchs, ${N} instants : les deux côtés occupés ${pct(deux, N)}, largeur ${(larg / N).toFixed(1)} m`);
   verifier('Les frappes du joueur en match', tirs >= 4 * graines.length && (tirs < 20 || (buts / tirs >= 0.08 && buts / tirs <= 0.5)), `${tirs} frappes, ${pct(buts, tirs)} de buts`);
 }
