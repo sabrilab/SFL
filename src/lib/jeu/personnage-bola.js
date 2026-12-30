@@ -1054,7 +1054,7 @@ const ACCENT = 0.75; // chacun sa tête : l'écart à la moyenne de la ligue, un
 /** (29/12, son image de l'objectif) La tête un peu plus grande que nature, comme sur son image : le cou, lui, garde sa taille, et paraît donc plus fin. */
 const POMMETTE = 0.0012, NEZ_FIN = 0.20, ARETE = 0.0026, PONT_FIN = 0.22, ARCADE = 0.0026, ORBITE = 0.0020;
 const GRANDE_TETE = 0.12, GORGE = 0.010, VISAGE_ETROIT = 0.12, MENTON_COURT = 0;
-const JOUE_PLEINE = 0.0020;
+const JOUE_PLEINE = 0.0020, BOUCHE_NUE = 0.17;
 const OEIL_PETIT = [0.15, 0.15], COIN_BOUCHE = 0.0004, OVALE = [0.06, 0.02], OREILLE_PETITE = 0.11, SOURCIL_BAS = 0.0034, SOURCIL_NEZ = 0.0012, SOURCIL_ARC = [0.0004, 0.0028], SOURCIL_PLAT = 0.3; // (essayé 0,12 et 0,26 avec 0,0022 : les trois juges voient un regard endormi, en fente)
 const CRANE_DES = 0.138, CRANE_BAS = 0.24; // (30/12, mesuré sur son image) du front au sommet, le crâne était presque deux fois trop haut : il s'abaisse, cheveux compris
 const QUEUE = 0.0022, VISAGE_COURT = 0.0060, YEUX_SERRES = 0.0024; // (30/12, mesuré sur son image) du regard à la bouche, 9 % plus court ; les yeux un peu plus proches
@@ -1077,6 +1077,7 @@ function mouleStudio(M) {
   };
 }
 function traitsStudio(A, globe = false) {
+  const serre = /pleine|courte|bouc/.test(A.barbe ?? '') ? 0.31 : BOUCHE_NUE; // (30/12, les trois juges : « une bouche pincée, un pli de chaque côté ») sans barbe, la bouche se serre moins : c'est elle qui plissait les joues
   const B = A.photo ?? null, touffe = B && !globe && !B.autreBarbe ? (EPAIS[A.barbe] ?? 0) * (B.longue ? 1.9 : 1) * (B.longue ? B.volume ?? 1 : Math.min(2.4, (B.volume ?? 1) ** 1.5)) : 0;
   const mien = A.portrait && !globe ? mouleStudio(A.portrait) : null, V = VISAGES[A.forme] ?? VISAGES.ovale, mach = (A.photo ? 1 : V.mach) * (1 + 0.085 * A.machoire), ment = (A.photo ? 1 : V.menton) * (1 + 0.13 * A.menton), joues = (A.photo ? 0 : V.joues * 0.5) + 0.7 * A.joues;
   return (p) => {
@@ -1084,7 +1085,7 @@ function traitsStudio(A, globe = false) {
       const nx = p[0] * 1.1, nz = p[2] - 0.035, ny = (p[1] - 0.020) * 0.9, L = Math.hypot(nx, ny, nz) || 1; p[0] += 0.4 * (t * nx) / L; p[1] += (t * ny) / L; p[2] += (t * nz) / L; }
     if (touffe) { const X = Math.abs(p[0]), k = lisse(0.006 - p[1], 0, 0.040) * lisse(p[1], -0.060, -0.036) * lisse(p[2], 0.010, 0.050) * lisse(X, 0.004, 0.024); if (k) { p[0] *= 1 - 0.09 * k; p[1] += 0.0018 * k * lisse(X, 0.010, 0.032); } } // (30/12, les juges : « un menton de barbe carré ») le bas de la barbe s'arrondit
     mien?.(p);
-    { const X = Math.abs(p[0]), k = Math.exp(-((X / 0.047) ** 4) - ((p[1] - 0.0245) / 0.0200) ** 4) * lisse(p[2], 0.040, 0.075); if (k) { const u = Math.min(1.2, X / 0.028); { const d = 0.31 * k * X; p[2] += SUIVRE * d * lisse(X, 0.012, 0.058); } p[0] *= 1 - 0.31 * k; p[1] += k * (COIN_BOUCHE * u * u * (1 - 0.35 * u) - 0.13 * (p[1] - 0.0245)); p[2] -= 0.0022 * k * u * u; } } // (29/12, les trois juges) la bouche moins large, les lèvres moins épaisses, les coins relevés et rentrés
+    { const X = Math.abs(p[0]), k = Math.exp(-((X / 0.047) ** 4) - ((p[1] - 0.0245) / 0.0200) ** 4) * lisse(p[2], 0.040, 0.075); if (k) { const u = Math.min(1.2, X / 0.028); { const d = serre * k * X; p[2] += SUIVRE * d * lisse(X, 0.012, 0.058); } p[0] *= 1 - serre * k; p[1] += k * (COIN_BOUCHE * u * u * (1 - 0.35 * u) - 0.13 * (p[1] - 0.0245)); p[2] -= 0.0022 * k * u * u; } } // (29/12, les trois juges) la bouche moins large, les lèvres moins épaisses, les coins relevés et rentrés
     { const X = Math.abs(p[0]), k = Math.exp(-(((X - 0.044) / 0.016) ** 2) - (((p[1] - 0.046) / 0.022) ** 2)) * lisse(p[2], 0.020, 0.050); if (k > 0.01) { p[2] += JOUE_PLEINE * k; p[0] += Math.sign(p[0]) * 0.55 * JOUE_PLEINE * k; } } // (29/12, les trois juges : « des taches brunes de chaque côté du nez ») ce n'était pas de la peinture mais un creux de la joue : il est rempli
     { const k = lisse(0.040 - p[1], 0, 0.055) * lisse(p[1], -0.050, -0.022) * lisse(p[2], -0.020, 0.020); if (k) p[0] *= 1 - MACHOIRE_FINE * k; } // (29/12, le jury : « joues en poire, mâchoire molle ») le bas du visage se resserre vers le menton, comme sur l'image de l'objectif
     { const X = Math.abs(p[0]) - 0.0338, Y = p[1] - 0.0985, k = Math.exp(-((Math.hypot(X / 0.026, Y / 0.018)) ** 4)) * lisse(p[2], 0.045, 0.065); if (k > 0.002) { p[0] = Math.sign(p[0]) * (0.0338 + X * (1 - OEIL_PETIT[0] * k)); p[1] = 0.0985 + Y * (1 - (globe ? OEIL_PETIT[0] : OEIL_PETIT[1]) * k); } } // (29/12, les trois juges, mesuré sur l'image de l'objectif : l'œil y fait 0,17 de la largeur du visage sur 0,06, le nôtre 0,23 sur 0,10) un œil plus petit, en amande
@@ -1127,7 +1128,7 @@ const TENDRE = 400, GONFLE = 0.002; // (m) la joue est poussée vers le dehors p
 function tendreJoue(g) {
   const P = g.attributes.position, N = g.attributes.normal, R = g.attributes.aRepos, I = g.index.array, n = P.count, vus = new Map(), meme = new Int32Array(n), W = new Float32Array(n), V = new Map();
   for (let i = 0; i < n; i++) { const X = Math.abs(R.getX(i)), Y = R.getY(i), Z = R.getZ(i); meme[i] = i; if (Z < -0.030 || Y < -0.050 || Y > 0.110) continue; const k = `${Math.round(P.getX(i) * 2e4)},${Math.round(P.getY(i) * 2e4)},${Math.round(P.getZ(i) * 2e4)}`; if (!vus.has(k)) vus.set(k, i); meme[i] = vus.get(k);
-    W[i] = lisse(X, 0.029, 0.037) * (1 - lisse(X, 0.058, 0.068)) * lisse(Y, -0.016, 0.004) * (1 - lisse(Y, 0.056, 0.074)) * lisse(Z, 0.004, 0.030); }
+    W[i] = lisse(X, 0.029 - 0.013 * lisse(Math.abs(Y - 0.0235), 0.010, 0.020), 0.037 - 0.009 * lisse(Math.abs(Y - 0.0235), 0.010, 0.020)) * (1 - lisse(X, 0.058, 0.068)) * lisse(Y, -0.016, 0.004) * (1 - lisse(Y, 0.056, 0.074)) * lisse(Z, 0.004, 0.030); }
   for (let t = 0; t < I.length; t += 3) { const a = meme[I[t]], b = meme[I[t + 1]], c = meme[I[t + 2]]; if (W[a] + W[b] + W[c] <= 0) continue; for (const [u, v] of [[a, b], [b, c], [c, a]]) if (u !== v) { if (!V.has(u)) V.set(u, new Set()); if (!V.has(v)) V.set(v, new Set()); V.get(u).add(v); V.get(v).add(u); } }
   const L = [...V].map(([i, v]) => { const j = [...v], w = j.map((k) => 1 / (1e-5 + Math.hypot(P.getX(k) - P.getX(i), P.getY(k) - P.getY(i), P.getZ(k) - P.getZ(i)))), s = w.reduce((a, b) => a + b, 0); return [i, j, w.map((k) => k / s)]; }), A = new Float64Array(n * 3), plat = () => { const q = new THREE.BufferGeometry(); q.setAttribute('position', P); q.setIndex(g.index); q.computeVertexNormals(); return q.attributes.normal; };
   const F0 = plat(), S0 = new Float64Array(n * 3); // (les voisins proches comptent plus : le maillage n'est pas régulier)
