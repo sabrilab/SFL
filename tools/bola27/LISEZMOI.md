@@ -1974,6 +1974,9 @@ projet (`bola27-corps/sources/`). Les anciens `modele/construire.py` et `modele/
   de la jambe et fait descendre l'entrejambe droit ; cuisse levée, les côtés du short rentrent jusqu'à 31 mm (`tissu.js`, `cp` : 13 mm seulement sur le dessus, au-delà la peau perce). `bracelet.py` coupe deux anneaux
   nets aux bords du bracelet (garder la clé `entier` de `bras.npz`). `levre.py <pièces> .003 .001` : le haut de la chaussette se referme sur la jambe (vide de 10 à 1 mm) et sa lèvre reste dans l'ombre (`joueur-sculpte.js`, genre `bas`).
   *Perdu ensuite* (jury 94, 1 sur 3) : la manche allongée de 3 cm (« une manche trop longue, le bras paraît court »). Elle s'arrête aux deux tiers du bras, comme sur l'image.
+- **Un pli franc à la taille, des bandes de manche fines, des doigts qui s'affinent** (30/12, jurys 95 et 96, 2 sur 3 chaque fois). Tout est dans `MAILLOT` (`joueur-sculpte.js`) : l'arête du pli est nette là où le tissu
+  retombe le plus (le flanc) et se perd vers le ventre et le dos ; trop égale, elle se lisait « une couture ». Les taches grises du maillot blanc sont deux fois plus légères (« ça fait sale »). Au bord du blanc, l'envers
+  du tissu s'assombrit peu à peu (`enversD`), plus d'un coup : il laissait des points gris sur le contour. `effile.py <pièces> os.json .08 .20 1.0` affine les doigts vers le bout.
 - **La carrure** (`auGabarit`, `personnage-bola.js`) : `galbe` (jambes), `muscle` (bras), `ample` (short), `gabarit` sans `athlete` pour le maillot. Les crampons ne changent pas. À la carrure 0 aussi,
   `auGabarit` rend une copie : `rendu/loin.js` écrit ses paliers dans la forme qu'il affiche, et une carrure faite plus tard se clonait sur une forme réduite (chaussettes et short troués).
 - **La foule** porte nos chaussures : `foule/sculpter.mjs` décode l'octet d'ombre du crampon (`ombreCrampon`), sinon les baskets des spectateurs sortent tachées.
