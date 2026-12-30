@@ -31,7 +31,7 @@ import { charger, creerArticulations, entre, filmer, NOMS, place, segments } fro
 type Any = any;
 const { creerMonde, demarrer, pas }: Any = Mon, { tomber }: Any = Crp;
 const detail = process.argv.includes('--detail');
-const GRAINES = (process.argv.find((a) => a.startsWith('--graines='))?.slice(10) ?? '1,4,7,10').split(',').map(Number); // (les matchs regardés pour les corps qui se touchent)
+const GRAINES = (process.argv.find((a) => a.startsWith('--graines='))?.slice(10) ?? '1,4,7,10,2,5,8,11').split(',').map(Number); // (les matchs regardés pour les corps qui se touchent ; 30/12 : huit au lieu de quatre. Les tremblements, 5 par minute au plus, y vont de 3,8 à 5,1 d'un groupe de quatre à l'autre)
 const DEG = Math.PI / 180, H = Math.hypot, cm = (x: number) => (100 * x).toFixed(1);
 let echecs = 0;
 function verifier(nom: string, ok: boolean, dit: string) { console.log(`${ok ? 'ok   ' : 'ÉCHEC'} ${nom} : ${dit}`); if (!ok) echecs++; }
