@@ -8,8 +8,8 @@
 //   · de l'appui à la balle, en pleine course : une vingtaine d'images, quel que soit l'instant de la foulée ;
 //   · en match, l'attaque en place occupe les deux côtés du terrain, et le joueur marque une frappe sur quatre environ.
 //
-//   npx tsx tools/jeu-banc-frappes.ts                 environ 60 s
-//   npx tsx tools/jeu-banc-frappes.ts --graines=1,2   les graines des matchs (huit par défaut : 1, 101, 201, 301, puis 2, 102, 202, 302 ; 30/12 : sur quatre, la largeur changeait de 5 points d'une version à l'autre)
+//   npx tsx tools/jeu-banc-frappes.ts                 environ 2 min
+//   npx tsx tools/jeu-banc-frappes.ts --graines=1,2   les graines des matchs (seize par défaut : 1, 101, 201, 301, puis 2, 102… jusqu'à 304 ; 30/12 : sur huit, la largeur allait de 58 à 85 % d'un match à l'autre, et deux points se perdaient par hasard)
 import fs from 'node:fs';
 import path from 'node:path';
 import * as Clp from '../src/lib/jeu/sim/clips.js';
@@ -20,7 +20,7 @@ import { intentionVide, pasIA } from '../src/lib/jeu/sim/ia.js';
 type Any = any;
 const { creerMonde, demarrer, pas }: Any = Mon;
 const RACINE = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
-const graines = (process.argv.find((a) => a.startsWith('--graines='))?.slice(10) ?? '1,101,201,301,2,102,202,302').split(',').map(Number);
+const graines = (process.argv.find((a) => a.startsWith('--graines='))?.slice(10) ?? '1,101,201,301,2,102,202,302,3,103,203,303,4,104,204,304').split(',').map(Number);
 Clp.chargerMesures(fs.readFileSync(path.join(RACINE, 'public/jeu/anims/mesures.pak')));
 const H = Math.hypot, pct = (a: number, b: number) => `${b ? Math.round((100 * a) / b) : 0} %`;
 let echecs = 0;

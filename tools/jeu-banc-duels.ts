@@ -5,6 +5,8 @@
 //   · se contourner : deux adversaires face à face ne se poussent pas sur place (13 fois par match avant ce lot) ;
 //   · la protection : le stick lâché avec un défenseur sur lui, il met son corps entre l'autre et la balle, la garde, et repart
 //     aussitôt que le stick revient ; seul, il ne protège rien ;
+//   · dos au but, un adversaire collé derrière lui : un dribble demandé vers le but, il roule la balle autour de lui et le passe ;
+//     au stick seul, il part à côté de lui, corps et balle ensemble ;
 //   · la passe demandée pendant que la balle arrive, le stick retourné au même moment : elle part quand même ;
 //   · l'épaule s'entend.
 //
@@ -119,6 +121,51 @@ verifier('La protection', prot.essais >= 8 * nM && prot.oui / prot.essais >= 0.8
     if (vu) oui++;
   }
   verifier('Seul, il ne protège rien', oui === 0, `stick lâché ${essais} fois, l'adversaire à 3,6 m ou plus : ${oui} protection(s)`);
+}
+{
+  // (30/12) dos au but, un adversaire collé derrière lui (0,8 à 1,1 m) : il demande un dribble vers le but, stick poussé un peu avant,
+  // comme un pouce. Il lui mettait la balle dans les pieds : gardée 3 fois sur 24 ; le geste qui roule autour de lui (pivot)
+  let n = 0, garde = 0, passe = 0, roule = 0;
+  for (const e of [0, 1]) for (const [d, th] of [[0.9, 0], [0.9, 0.5], [0.9, -0.5], [1.1, 0.3], [1.1, -0.3], [0.8, 0.2]]) for (const quand of [0.6, 0.9]) {
+    const g = e ? -1 : 1, m: Any = creerMonde({ graine: 40 + n, humains: [e === 0, e === 1], duree: 180 }), a = e * 5 + 4, k = (1 - e) * 5 + 1; demarrer(m, { intro: false }); m.controleFixe = e ? [null, a] : [a, null];
+    for (const o of m.joueurs) if (o.i !== a && o.i !== k && !o.gardien) poser(o, ((o.i % 5) * 3 - 6) * g, (o.e === e ? -12 : 12) * g, 0);
+    const j = m.joueurs[a], o = m.joueurs[k], c0 = e ? Math.PI : 0;
+    poser(j, 0, 0, c0); poser(o, Math.sin(Math.PI + th) * d * g, Math.cos(Math.PI + th) * d * g, enrouler(c0 + th)); j.capV = j.cap; o.capV = o.cap;
+    balleA(m, 0, 0.45 * g, 0, 0, a); m.phase = 'jeu';
+    const t0 = m.t; let demande = false, perdu = false, fait = false; n++;
+    while (m.t - t0 < quand + 1.7) {
+      const t = m.t - t0, it: Any = { dx: 0, dz: 0, allure: 0, sprint: 0, stickHumain: 1 };
+      if (t > quand - 0.12) { it.dz = -g; it.allure = 1; }
+      if (!demande && t >= quand) { demande = true; it.action = { type: 'dribble', commande: 'dribble', dx: 0, dz: -g }; }
+      pas(m, e ? [null, it] : [it, null]); m.evts.length = 0;
+      if (j.g?.type === 'figure' && j.g.donnees.nom === 'pivot') fait = true;
+      if (demande && m.balle.dernier != null && m.joueurs[m.balle.dernier].e !== e) perdu = true;
+    }
+    if (fait) roule++; if (!perdu) garde++; if (!perdu && (o.p.z - j.p.z) * g > 0) passe++;
+  }
+  verifier('Dos au but, il roule autour de lui', garde / n >= 0.75 && passe / n >= 0.65, `${n} fois un adversaire collé dans son dos, un dribble demandé vers le but : balle gardée ${garde} fois, passé devant lui ${passe} fois ; le pivot choisi ${roule} fois`);
+}
+{
+  // (30/12) la même chose sans rien demander, le stick seul vers lui (ou à 20 ou 45° de lui), arrêté ou au pas : la touche partait dans ses pieds
+  // (balle gardée 72 fois sur 100, passé 20 fois ; pile vers lui, une fois sur deux et jamais) ; il part à côté de lui (tournerAutour)
+  let n = 0, garde = 0, passe = 0, s = 12345; const u = () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; };
+  for (let i = 0; i < 100; i++) {
+    const e = i % 2, g = e ? -1 : 1, d = 0.75 + 0.65 * u(), th = (u() - 0.5) * 1.4, quand = 0.35 + 0.7 * u(), dev = [0, 0, 0.35, -0.35, 0.8, -0.8][Math.floor(u() * 6)], va = u() < 0.35 ? 1.6 : 0;
+    const m: Any = creerMonde({ graine: 400 + i, humains: [e === 0, e === 1], duree: 180 }), a = e * 5 + 4, k = (1 - e) * 5 + 1; demarrer(m, { intro: false }); m.controleFixe = e ? [null, a] : [a, null];
+    for (const o of m.joueurs) if (o.i !== a && o.i !== k && !o.gardien) poser(o, ((o.i % 5) * 3 - 6) * g, (o.e === e ? -12 : 12) * g, 0);
+    const j = m.joueurs[a], o = m.joueurs[k], c0 = e ? Math.PI : 0, vx = Math.sin(Math.PI + dev) * g, vz = Math.cos(Math.PI + dev) * g;
+    poser(j, 0, 0, c0); poser(o, Math.sin(Math.PI + th) * d * g, Math.cos(Math.PI + th) * d * g, enrouler(c0 + th)); j.capV = j.cap; o.capV = o.cap; j.v.z = o.v.z = va * g;
+    balleA(m, 0, 0.45 * g, 0, va * g, a); m.phase = 'jeu';
+    const t0 = m.t; let perdu = 0;
+    while (m.t - t0 < quand + 1.9 && !perdu) {
+      const t = m.t - t0, it: Any = t > quand ? { dx: vx, dz: vz, allure: 1, sprint: 0, stickHumain: 1 } : { dx: 0, dz: va ? g : 0, allure: va ? 0.35 : 0, sprint: 0, stickHumain: 1 };
+      pas(m, e ? [null, it] : [it, null]); m.evts.length = 0;
+      if (m.balle.dernier != null && m.joueurs[m.balle.dernier].e !== e) perdu = t;
+    }
+    if (perdu && perdu < quand) continue; // (pris avant qu'il ait bougé)
+    n++; if (!perdu) garde++; if (!perdu && (j.p.x - o.p.x) * vx + (j.p.z - o.p.z) * vz > 0.1) passe++;
+  }
+  verifier('Dos au but, au stick seul : il passe à côté de lui', garde / n >= 0.85 && passe / n >= 0.5, `${n} fois un adversaire collé dans son dos, le stick poussé vers lui : balle gardée ${garde} fois, passé devant lui ${passe} fois`);
 }
 
 // ── la passe pendant que la balle arrive, le stick retourné ──

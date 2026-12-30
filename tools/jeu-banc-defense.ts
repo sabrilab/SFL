@@ -228,7 +228,7 @@ function coupsFrancs(graine: number, secondes: number, tenue: number | null, mon
 // ── (lot 33) la faute vue, l'image coupe : chacun est déjà à sa place, loin du but comme devant un mur ──
 {
   const corps: number[] = [], adverses: number[] = [], nous: number[] = [], pret: number[] = [], marche: number[] = [], ecarts: number[] = [], roule: number[] = [], penche: number[] = []; let n = 0, murs = 0, dehors = 0;
-  for (const g of [308, 309]) {
+  for (const g of [308, 309, 310]) { // (30/12 : trois matchs au lieu de deux, il faut douze coups francs sans mur pour juger)
     const m: Any = creerMonde({ graine: g, duree: 900, humains: [false, false], aides: [0, 0] }); demarrer(m, { intro: false });
     let A: Any = null, dernier = m.t, t0 = 0, nb = 0, la: Any[] | null = null, mur = { L: [] as number[], t: -9 };
     for (let i = 0; i < 120 * 200; i++) {
@@ -337,8 +337,9 @@ function coupsFrancs(graine: number, secondes: number, tenue: number | null, mon
 
 // ── en match ──
 {
-  let tirs = 0, contres = 0, jets = 0, vains = 0, duels = 0;
-  for (const g of graines) {
+  // (30/12 : trois matchs par graine ; sur trois en tout, une quarantaine de frappes, la part contrée va de 3 à 20 % par hasard)
+  let tirs = 0, contres = 0, jets = 0, vains = 0, duels = 0; const suite = graines.flatMap((g) => [g, g + 1, g + 2]);
+  for (const g of suite) {
     const m: Any = creerMonde({ graine: g, duree: 150, humains: [false, false] }); demarrer(m, { intro: false }); const J: Any[] = [];
     for (let i = 0; i < 26000 && m.phase !== 'fin'; i++) {
       pas(m);
@@ -352,7 +353,7 @@ function coupsFrancs(graine: number, secondes: number, tenue: number | null, mon
     }
     vains += J.filter((x) => !x.vu).length;
   }
-  verifier('En match', tirs > 0 && contres / tirs >= 0.06 && contres / tirs <= 0.38 && vains <= 0.25 * jets + 1, `${graines.length} matchs, ${tirs} frappes : ${pct(contres, tirs)} contrées ; ${jets} se sont jetés, ${vains} pour rien ; ${duels} duels de la tête`);
+  verifier('En match', tirs > 0 && contres / tirs >= 0.06 && contres / tirs <= 0.38 && vains <= 0.25 * jets + 1, `${suite.length} matchs, ${tirs} frappes : ${pct(contres, tirs)} contrées ; ${jets} se sont jetés, ${vains} pour rien ; ${duels} duels de la tête`);
 }
 
 if (echecs) { console.log(`\n${echecs} critère(s) manqué(s)`); process.exit(1); }

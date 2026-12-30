@@ -26,6 +26,7 @@ export const DRIBBLES = [
   { nom: 'grandPont', titre: 'Grand pont', famille: 'passe' },
   { nom: 'roulette', titre: 'Roulette', famille: 'passe' },
   { nom: 'tourniquet', titre: 'Tourniquet', famille: 'passe' },
+  { nom: 'pivot', titre: 'Pivot', famille: 'passe' },
   { nom: 'elastico', titre: 'Élastico', famille: 'passe' },
   { nom: 'elasticoInv', titre: 'Élastico inversé', court: 'Élastico inv.', famille: 'passe' },
   { nom: 'croqueta', titre: 'Croqueta', famille: 'passe' },
