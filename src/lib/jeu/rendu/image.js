@@ -73,11 +73,20 @@ const REGLAGES = {
 const NETTETE = `
 uniform sampler2D tProf; uniform vec3 uOptique; uniform float uNet;
 float part( vec2 p ) { float z = uOptique.x / ( uOptique.y - texture2D( tProf, p ).r * uOptique.z ); return clamp( ( z - uNet ) / z, 0.0, 1.0 ); }`;
-// la copie réduite : la moyenne de ce qui est flou seulement (la couleur multipliée par sa part, et la part)
-const F_LOIN = `uniform sampler2D tSource; uniform vec2 uPas; varying vec2 vUv;
+// la copie réduite : la moyenne de ce qui est flou seulement (la couleur multipliée par sa part, et la part). (30/12, le jury : « un liseré orangé
+// autour des bras », à l'accueil) Chaque pixel du bloc est lu en son centre, sa couleur et sa distance ensemble : lue entre quatre pixels, la couleur
+// prenait de la peau au bord d'un bras, la distance disait « fond », et le disque l'étalait en halo.
+const F_LOIN = `uniform sampler2D tSource; uniform float uBloc; varying vec2 vUv;
 ${NETTETE}
-vec4 loin( vec2 o ) { vec2 p = vUv + o * uPas; float k = smoothstep( 0.015, 0.15, part( p ) ); return vec4( clamp( texture2D( tSource, p ).rgb, vec3( 0.0 ), vec3( 30.0 ) ) * k, k ); }
-void main() { gl_FragColor = ( loin( vec2( -1.0, -1.0 ) ) + loin( vec2( 1.0, -1.0 ) ) + loin( vec2( -1.0, 1.0 ) ) + loin( vec2( 1.0, 1.0 ) ) ) * 0.25; }`;
+void main() {
+  vec2 n = vec2( textureSize( tSource, 0 ) ), b = floor( vUv * n - 0.5 * uBloc + 0.5 ) + 0.5; vec4 s = vec4( 0.0 ); int cote = int( uBloc );
+  for ( int j = 0; j < 4; j ++ ) for ( int i = 0; i < 4; i ++ ) {
+    if ( i >= cote || j >= cote ) continue;
+    vec2 p = ( b + vec2( float( i ), float( j ) ) ) / n; float k = smoothstep( 0.015, 0.15, part( p ) );
+    s += vec4( clamp( texture2D( tSource, p ).rgb, vec3( 0.0 ), vec3( 30.0 ) ) * k, k );
+  }
+  gl_FragColor = s / ( uBloc * uBloc );
+}`;
 // puis le disque : vingt lectures en spirale, d'autant plus large que le pixel est loin
 const F_DISQUE = `uniform sampler2D tSource; uniform vec2 uRayon; varying vec2 vUv;
 ${NETTETE}
@@ -231,7 +240,7 @@ export function creerImage(renderer, { largeur = 1, hauteur = 1, msaa = 0, lissa
     reduit = r;
     loins = [0, 1].map((i) => { const t = new THREE.WebGLRenderTarget(1, 1, options); t.texture.name = `image_flou_${i}`; return t; });
     taillerFlou();
-    mLoin = passage(F_LOIN, { tSource: { value: scene.texture }, uPas: pas(), ...optique });
+    mLoin = passage(F_LOIN, { tSource: { value: scene.texture }, uBloc: { value: 4 }, ...optique });
     mDisque = passage(F_DISQUE, { tSource: { value: loins[0].texture }, uRayon: pas(), ...optique });
     mFlou = passage(F_FINAL, { ...u, ...optique, tFlou: { value: loins[1].texture }, uDisque: { value: 0 } }, { defines: { FLOU: 1 } });
   }
@@ -248,7 +257,7 @@ export function creerImage(renderer, { largeur = 1, hauteur = 1, msaa = 0, lissa
   }
   function passerFlou(camera) {
     const n = camera.near, f = camera.far; optique.uOptique.value.set(n * f, f, f - n); optique.uNet.value = flou.net;
-    mLoin.uniforms.uPas.value.set(reduit / 4 / scene.width, reduit / 4 / scene.height); dessiner(mLoin, loins[0]);
+    mLoin.uniforms.uBloc.value = reduit; dessiner(mLoin, loins[0]);
     const r = flou.rayon * flou.force; mDisque.uniforms.uRayon.value.set((r * scene.height) / scene.width, r); dessiner(mDisque, loins[1]);
     mFlou.uniforms.uDisque.value = (r * scene.height) / reduit;
   }

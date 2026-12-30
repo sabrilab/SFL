@@ -69,6 +69,7 @@
 // enregistré.
 import * as THREE from 'three';
 import { creerPlateau, DIM } from './plateau.js';
+import { SALON } from './joueur-sculpte.js';
 import { creerPersonnage, corpsEntier } from './personnage.js';
 import { matiere } from './rendu/materiaux.js';
 import { reglerCapsules } from './rendu/lumiere.js';
@@ -1360,8 +1361,9 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, equ
   // fond passent derrière toi et dessinent ton contour ; une grande lampe chaude, à gauche de la caméra, éclaire ton visage, une
   // petite, froide, son ombre. Seulement sur les joueurs (rendu/lumiere.js) : le décor garde la sienne.
   const lumiereDecor = pl.scene.userData.lumiere ?? null, lumiereSalon = lumiereDecor && (() => {
-    const dos = lumiereDecor.lampes.map((l, i) => [l, lumiereDecor.eclats[i], l[3] ? 1.7 : 1]).filter(([l]) => l[0] < 0).slice(0, 2);
-    return { ...lumiereDecor, lampes: [[2.8, 2.9, 1.8, 1], [2.6, 1, -2.4, 1], ...dos.map(([l]) => l)], eclats: [[8.0, 7.6, 7.0], [1.4, 1.7, 2.2], ...dos.map(([, e, k]) => e.map((c) => c * k))] };
+    const dos = lumiereDecor.lampes.map((l, i) => [l, lumiereDecor.eclats[i], l[3] ? 2.4 : 1.4]).filter(([l]) => l[0] < 0).slice(0, 2);
+    // (30/12, mesuré sur l'image de Bola : front 177-129-103, maillot 23-22-21 ; les nôtres, 215-154-125 et 40-40-41) la grande lampe vient plus de côté, la petite et le ciel moitié moins : un côté reste dans l'ombre
+    return { ...lumiereDecor, ciel: lumiereDecor.ciel.map((c) => c * 0.5), rebond: lumiereDecor.rebond.map((c) => c * 0.5), lampes: [[2.0, 2.7, 3.0, 1], [2.6, 1, -2.4, 1], ...dos.map(([l]) => l)], eclats: [[6.5, 6.2, 5.7], [0.7, 0.85, 1.1], ...dos.map(([, e, k]) => e.map((c) => c * k))] };
   })();
   /** La caméra du salon (repère du jeu, posée par versMondeJeu) ; la place du « + » à l'écran, pour la page. */
   function cameraVitrine() {
@@ -1523,6 +1525,7 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, equ
   function majCamera(dt) {
     const M = m(); if (!tirVu?.coin) viderDevant(null);
     const salon = vitrineActive(); if (lumiereDecor) pl.scene.userData.lumiere = salon ? lumiereSalon : lumiereDecor;
+    SALON.value = salon ? 1 : 0; // (le noir du tissu et du cuir, joueur-sculpte.js)
     const seuil = salon ? Math.max(1.5, SEUIL) : SEUIL; if (seuil !== pl.image.reglages.seuil) pl.image.regler({ seuil }); // (30/12, le jury : « un liseré orangé autour des bras ») à l'accueil, la peau éclairée ne fait plus de halo sur le fond noir
     if (salon) { cameraVitrine(); return; }
     if (ecole.prete) {
