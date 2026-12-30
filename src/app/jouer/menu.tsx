@@ -77,8 +77,8 @@ export function Titre({ lieu, pret, cache }: { lieu: Lieu; pret: boolean; /** le
         <div className={cn("menu-fondu pointer-events-none absolute inset-0 overflow-hidden", pret && "opacity-0")} aria-hidden={pret}>
           <Affiche key={lieu.cle} cle={lieu.cle} className="menu-approche" />
           <span className="absolute inset-0 bg-[linear-gradient(100deg,rgba(0,0,0,.72)_0%,rgba(0,0,0,.2)_52%,rgba(0,0,0,.5)_100%)] portrait:bg-[linear-gradient(180deg,rgba(0,0,0,.78)_0%,rgba(0,0,0,.3)_24%,rgba(0,0,0,0)_40%,rgba(0,0,0,.65)_100%)]" />
-          {/* tenu droit, l'enseigne BOLA du stade tombe derrière « BOLA 27 » : le haut du mur s'éteint, un seul logo se lit */}
-          {lieu.cle === "salle" && <span className="absolute inset-x-0 top-0 hidden h-[24%] bg-[linear-gradient(180deg,rgba(9,11,16,.94)_0%,rgba(9,11,16,.94)_60%,rgba(9,11,16,0)_100%)] portrait:block" />}
+          {/* l'enseigne BOLA du stade tombe derrière « BOLA 27 » (tenu droit) ou juste à côté, coupée par la tuile Jouer (couché) : le haut du mur s'éteint, un seul logo se lit */}
+          {lieu.cle === "salle" && <span className="absolute inset-x-0 top-0 h-[24%] bg-[linear-gradient(180deg,rgba(9,11,16,.94)_0%,rgba(9,11,16,.94)_60%,rgba(9,11,16,0)_100%)] landscape:h-[44%] landscape:bg-[linear-gradient(180deg,rgba(9,11,16,.9)_0%,rgba(9,11,16,.9)_74%,rgba(9,11,16,0)_100%)]" />}
           <span className="absolute left-[max(28px,env(safe-area-inset-left))] top-[38.2%] landscape:xl:left-12 -translate-y-1/2 portrait:left-0 portrait:right-0 portrait:top-[calc(env(safe-area-inset-top)+13%)] portrait:flex portrait:justify-center">
             <Marque className="menu-arrive text-[clamp(44px,7.2vw,104px)] portrait:text-[clamp(44px,14vw,84px)]" />
           </span>
@@ -501,7 +501,7 @@ export function EcranMap({ depart, charge, visible, onChoisir, onFermer }: { dep
 export const STYLE_MENU = `
   .jeu-racine { --panneau: min(42vw, 360px); --haut: min(calc(100dvh - 28px), 356px); --jouer: calc(var(--panneau) * .152); }
   @media (orientation: portrait) { .jeu-racine { --haut: min(46dvh, 372px); --jouer: min(calc((100vw - 32px) * .158), calc(var(--haut) * .19)) } }
-  @media (min-width: 1280px) and (orientation: landscape) { .jeu-racine { --panneau: 440px; --haut: min(calc(100dvh - 120px), 500px) } }
+  @media (min-width: 1280px) and (orientation: landscape) { .jeu-racine { --panneau: 440px; --haut: min(calc(100dvh - 120px), 500px); --jouer: 62px } }
   /* (dans l'app, le retour vers la Map est en haut à gauche : le titre se range à côté) */
   .jeu-racine:has(.jeu-retour > *) { --retour: 56px; }
   .menu-fondu { transition: opacity .8s ease; }
