@@ -1914,6 +1914,11 @@ projet (`bola27-corps/sources/`). Les anciens `modele/construire.py` et `modele/
   maillot) : changer les trois ensemble. `ombrebas.py <pièces>` lisse l'ombre du bas du maillot. *La lumière* : contour clair des membres adouci (0,42 et 0,65), entre les doigts un brun doux et plus de fente noire.
   - *Essayés et perdus* : le même maillage avec des muscles deux fois plus marqués (−0,42 : « des taches », 56, 1 sur 3) ; `affiner.py` sur le maillot (des marbrures, 280 ko de plus).
   - La foule porte ce maillot : `foule/sculpter.mjs` prend maintenant le point le plus haut de l'ourlet (`BAS`), sinon la veste ne se ferme plus. `joueur.bin` passe de 794 à 932 ko (les paliers vus de loin ne changent pas).
+- **Mains détendues dans l'aperçu, lacets noirs, protège-tibia fondu** (30/12, jurys 59 et 60 ; 2 sur 3 contre le lot précédent). *Les mains* : l'aperçu de l'avatar (`pose-repos.js`) prend la main `CALME` du match.
+  *Les lacets* : `LAC=1.30 LAH=1.25`, le reste de la commande de la languette plus bas ne change pas ; noirs comme le cuir. *Le protège-tibia* : bord fondu sur la chaussette noire, lisible sur la blanche, comme sur l'image.
+  *Les noirs* : hors du stade ils perdent la teinte de la lampe (bloc `nb`, `matiere`).
+  - *Le banc photo* : hors d'un match, toujours `STADE.value = 0.4` (comme `avatar-apercu.js`). À 1, les noirs et la peau partent plus chauds pour l'image du stade, qui n'est pas là : tout sort brun et dur.
+  - *Essayé et perdu* : la lumière des bras et des jambes moins contrastée (puissance 0,62) et les noirs éclaircis de 35 % (59, 1 sur 3 : « terre cuite », « un short délavé »).
 - **La carrure** (`auGabarit`, `personnage-bola.js`) : `galbe` (jambes), `muscle` (bras), `ample` (short), `gabarit` sans `athlete` pour le maillot. Les crampons ne changent pas. À la carrure 0 aussi,
   `auGabarit` rend une copie : `rendu/loin.js` écrit ses paliers dans la forme qu'il affiche, et une carrure faite plus tard se clonait sur une forme réduite (chaussettes et short troués).
 - **La foule** porte nos chaussures : `foule/sculpter.mjs` décode l'octet d'ombre du crampon (`ombreCrampon`), sinon les baskets des spectateurs sortent tachées.
