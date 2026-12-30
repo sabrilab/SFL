@@ -1938,6 +1938,9 @@ projet (`bola27-corps/sources/`). Les anciens `modele/construire.py` et `modele/
   bombait sous la manche puis se pinçait au coude (« un bras de culturiste », « deux boudins emboîtés »). `brasfin.py <pièces> .93 .92 10 .95 .13` : bras et avant-bras 7 % plus minces autour de leur axe, la pointe du
   coude fondue, le biceps qui rentre et le pli du coude qui se remplit (`pli`) ; puis `poignetdoux.py <pièces> 45 .40 .68` : la tache sombre au creux du coude et l'arête de l'avant-bras se fondent. Le juge contraire dit
   « un tube » : à `pli` = .22 ils le disaient tous les trois, .13 garde un galbe. Un coude épaissi autour de l'os (`coude` > 1) fait une bosse dehors : remplir le pli, pas l'os.
+  *Le grand revers de la chaussette* (30/12, jury 72, 3 sur 3, tenue 5,8 → 7) : sur l'image de Bola, le revers fait 9 cm et se replie par-dessus la chaussette ; le nôtre en faisait 4. `grandrevers.py <pièces>` repose huit
+  anneaux (mêmes points, mêmes triangles), le bord descend de y = 0,447 à 0,400 et s'écarte de 4,5 mm. Les ombres `a` des pièces vont de 0 à 255. Dans `BAS` : deux bandes de 1,7 cm dans le revers de la chaussette blanche, la
+  lune de Bola sous le revers de la noire, un peu vers l'extérieur (trop de côté, la silhouette la mange ; un creux trop fermé fait un œil).
 - **La carrure** (`auGabarit`, `personnage-bola.js`) : `galbe` (jambes), `muscle` (bras), `ample` (short), `gabarit` sans `athlete` pour le maillot. Les crampons ne changent pas. À la carrure 0 aussi,
   `auGabarit` rend une copie : `rendu/loin.js` écrit ses paliers dans la forme qu'il affiche, et une carrure faite plus tard se clonait sur une forme réduite (chaussettes et short troués).
 - **La foule** porte nos chaussures : `foule/sculpter.mjs` décode l'octet d'ombre du crampon (`ombreCrampon`), sinon les baskets des spectateurs sortent tachées.
