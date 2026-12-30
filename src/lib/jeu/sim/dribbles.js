@@ -509,9 +509,9 @@ export function figurePerdue(m, j) {
  * (23/12) Le stick sur le côté appelle un crochet, d'autant plus qu'il tourne ; vers l'arrière, un râteau ou un Cruyff ; un défenseur
  * planté droit devant, de temps en temps, un sombrero ou un arc-en-ciel, plus souvent des pieds d'un joueur rusé.
  */
-const SORT = ['hocus', 'vaEtVient', 'roule', 'retrait', 'derriere', 'crochetTalon', 'arretDepart', 'virgule'], PLACE = ['passement', 'passement2', 'pianote', 'talonTalon'];
+const SORT = ['hocus', 'vaEtVient', 'roule', 'retrait', 'derriere', 'crochetTalon', 'arretDepart', 'virgule'], PLACE = ['passement', 'passement2', 'roulePassement', 'pianote', 'talonTalon'];
 const DROIT = ['arretDepart', 'talonTalon', 'vaEtVient', 'roule', 'croqueta'];
-const FEINTES = ['passement', 'passement2', 'croqueta', 'elastico', 'elasticoInv', 'feinteCorps', 'roulette', 'pianote', 'talonTalon', 'louche'];
+const FEINTES = ['passement', 'passement2', 'passementInv', 'roulePassement', 'croqueta', 'elastico', 'elasticoInv', 'feinteCorps', 'roulette', 'pianote', 'talonTalon', 'louche'];
 export function choisirDribble(m, j, vers = null) {
   const s = hypot(j.v.x, j.v.z), D = devant(m, j), c = cote(j, vers);
   const a = vers == null ? 0 : Math.abs(enrouler(vers - D.h)) * (180 / Math.PI), pres = D.d < 2.4, loin = D.d > 4.5;
@@ -522,9 +522,11 @@ export function choisirDribble(m, j, vers = null) {
   const P = s > 2.2
     ? { passement: loin ? 1.3 : 1, passement2: pres ? 0.4 : 1.1, croqueta: pres ? 1.7 : 0.9, elastico: pres ? 1.5 : 0.8, roule: 0.8, feinteCorps: pres ? 1.2 : 0.8, roulette: pres ? 1.6 : 0.45, derriere: a > 60 ? 5 : 0.4, retrait: a > 60 ? 3 : 0.4, crochet: vire, crochetExt: a < 115 ? vire : 0.4, crochetTalon: 0.8 * vire, rateau: dos, cruyff: dos,
       arretDepart: a < 50 ? (pres ? 0.8 : 1) : 0, talonTalon: a < 50 ? 0.9 : 0, louche,
-      elasticoInv: pres ? 1.3 : 0.7, hocus: a > 45 && a < 115 ? 2.2 : pres ? 1.1 : 0.5, vaEtVient: pres ? 1.2 : 0.6 }
+      elasticoInv: pres ? 1.3 : 0.7, hocus: a > 45 && a < 115 ? 2.2 : pres ? 1.1 : 0.5, vaEtVient: pres ? 1.2 : 0.6,
+      passementInv: pres ? 1.2 : 0.8, roulePassement: pres ? 0.5 : 1 }
     : { retrait: 1.1, derriere: a > 45 ? 1.4 : 0.7, pianote: pres ? 0.3 : 0.9, passement: 0.7, elastico: 0.9, roule: 0.8, feinteCorps: 0.7, croqueta: 0.7, roulette: pres ? 0.9 : 0.3, virgule: a > 95 ? 4 : 0, crochet: 0.7 * vire, crochetExt: a < 115 ? 0.7 * vire : 0.3, rateau: dos, louche,
-      elasticoInv: 0.7, hocus: a > 45 && a < 115 ? 1.8 : pres ? 1.2 : 0.6, vaEtVient: pres ? 1.3 : 0.7 };
+      elasticoInv: 0.7, hocus: a > 45 && a < 115 ? 1.8 : pres ? 1.2 : 0.6, vaEtVient: pres ? 1.3 : 0.7,
+      passementInv: 0.7, roulePassement: pres ? 0.5 : 0.8 };
   P.sombrero = D.d < 3.5 ? leve : 0; P.arcEnCiel = leve && arcPossible(j, s, D) ? 0.8 * leve : 0;
   // (29/12, Bola : « dans une petite surface, pour s'en tirer, etc., on peut avoir beaucoup plus de gestes techniques ») serré par un
   // second adversaire, par celui qui le poursuit ou contre la ligne : la semelle, le talon et l'arrêt, qui sortent d'un petit espace,

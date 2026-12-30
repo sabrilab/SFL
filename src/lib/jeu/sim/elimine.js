@@ -399,6 +399,7 @@ const DEVANT = {
   crochet: COUPE, crochetExt: COUPE, crochetTalon: ['talons', 'croise'], rateau: ['talons'], cruyff: ['talons', 'glisse'], sombrero: ['lobe'], arcEnCiel: ['lobe'], feinteFrappe: ['bloque'], petitPont: ['ferme'],
   arretDepart: ['talons'], talonTalon: ['talons', 'croise'], louche: ['tend'], grandPont: ['tend'],
   elasticoInv: ['glisse', 'contrepied', 'croise'], hocus: ['talons', 'contrepied'], vaEtVient: DE_COTE,
+  passementInv: ['contrepied', 'glisse', 'croise'], roulePassement: ['croise', 'contrepied', 'glisse'],
 };
 /** Vers où il se retournera : celui qui l'a passé, là où il sera ; ou la balle en l'air ; ou, s'il est tenu par un joueur, son stick. */
 function vers(m, o, D) {

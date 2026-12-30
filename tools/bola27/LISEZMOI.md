@@ -565,10 +565,11 @@ pas(m, [intention, null]);       // 1/120 s ; les mêmes intentions que le match
 
 - **Une fiche par geste** (`sim/figures.js`, `FIGURES`, l'en-tête fait référence) : le trajet du corps, les touches (quel pied,
   quelle surface, où, vers où part le ballon), les appuis, le buste, les bras, le regard. La simulation et le rendu lisent la
-  même fiche sur la même horloge : le pied qu'on voit est celui qui joue la balle. Vingt et un dribbles : passement, double
+  même fiche sur la même horloge : le pied qu'on voit est celui qui joue la balle. Vingt-quatre dribbles : passement, double
   passement, roulette, croqueta, élastico, roulé de semelle, feinte de corps, virgule, V, derrière la jambe, pianote, depuis
-  le 23/12 les trois crochets, les deux demi-tours et les deux ballons levés, et depuis le 24/12 l'arrêt-départ, le talon-talon et la
-  louche (plus bas). Chacun existe à gauche et à droite et s'adapte à l'allure.
+  le 23/12 les trois crochets, les deux demi-tours et les deux ballons levés, depuis le 24/12 l'arrêt-départ, le talon-talon et la
+  louche (plus bas), et depuis le 29/12 l'élastico inversé, le hocus pocus et le va-et-vient de semelle (« Les gestes de petit
+  espace »). Chacun existe à gauche et à droite et s'adapte à l'allure.
 - **Le bouton dribble** (`sim/dribbles.js`, `choisirDribble`) : au doigt un toucher, R3 à la manette, U au clavier. Il en tire un
   parmi ceux qui conviennent (allure, distance et côté du défenseur, direction du stick), jamais deux fois le même de suite ;
   chaque geste est joué d'avance contre le défenseur (`place`) et part quand le ballon et la foulée tombent juste, 0,42 s
@@ -1902,6 +1903,23 @@ l'ordinateur ; celui que tient le joueur garde ses départs vifs (il n'est pas `
   passes, les buts en plus ; les copains d'une fête arrivent 0,4 s plus tard en moyenne qu'avec les corps d'avant.
 - **À garder** : après un changement des corps ou de la défense de l'ordinateur, rejouer l'école des dribbles DANS LES DEUX SENS contre la version en ligne, et les fêtes sur
   des buts posés à la main (le match d'une graine n'est plus le même dès que `sim/` change).
+
+### Les gestes de petit espace (29/12/2026, le soir)
+
+Bola, le 29/12 : « Qu'ils agissent mieux avec le ballon. Avec le joueur. Que tu m'en rajoutes des différents. Parce que je pense que ce qui peut être beau, à l'image d'un FIFA Volta ou d'un FIFA Street, c'est que dans une petite surface, pour s'en tirer, etc., on peut avoir beaucoup plus de gestes techniques. »
+
+**Trois gestes de plus** (`sim/figures.js`, 24 fiches) : l'élastico inversé (`elasticoInv` : l'intérieur du pied emmène le ballon vers le dedans, l'extérieur le ressort), le hocus pocus (`hocus` : la semelle le ramène, l'intérieur le passe derrière le talon de la jambe d'appui, l'extérieur le ressort de l'autre côté ; il ne se fait pas au-dessus de 3,4 m/s) et le va-et-vient de semelle (`vaEtVient` : la semelle le tire en travers, le ramène, et l'autre pied repart avec ; pas au-dessus de 3,8 m/s). Demandés trop lancé, ils deviennent leur cousin en course (`LANCE`, `sim/dribbles.js`). Ils sont dans la liste de l'écran « Dribbles » (`entrees/prises.js`, `DRIBBLES`), le défenseur a ses réactions (`DEVANT`, `sim/elimine.js`), et leurs leçons passent sur les deux équipes au premier essai. Le saut du kangourou (le ballon serré entre les deux pieds) est dessiné mais pas livré : son saut ne passe pas le banc d'animation (pieds à 5 cm du ballon, 0,45 s en l'air, un tibia dans le ballon à la réception).
+
+**Celui qui le poursuit** (`semer`, `sim/elimine.js` ; `tromper`, `sim/dribbles.js`). Avant, un geste ne trompait que le défenseur d'en face. Maintenant, quand le porteur coupe sa course (de 52° à 115°) ou s'arrête presque, celui qui court à ses trousses, sur le côté ou dans son dos, passe tout droit (la fiche « depasse ») : il faut qu'il soit lancé (2,4 m/s le long de la course du porteur) et près (à coup sûr à moins de 1,4 m, jamais à plus de 3,2 m) ; sa lecture, la ruse du porteur et sa méfiance comptent comme pour une feinte, et le même geste ne le prend pas deux fois de suite. Rien pour celui vers qui le porteur coupe (il va sur lui), rien pour le joueur tenu à la manette (il freine quand il veut), rien pour un demi-tour : le poursuivant qui freine à la force d'un homme s'y emporte déjà plus loin que la fiche ne l'emmène (3,7 m contre 2,7). Un événement `trompe` part, avec `seme: true`.
+Mesuré sur 108 essais (six gestes, trois places du poursuivant, deux côtés, trois graines ; `/tmp` : jauge `semer2`) : 1,6 s après la demande, le poursuivant est à 3,6 m du porteur (2,7 m avant) ; le ballon est gardé 108 fois sur 108 (97 avant : l'arrêt-départ le perdait).
+
+**Serré, il choisit ce qui sort de là** (`serre`, `choisirDribble`, `sim/dribbles.js`). Trois choses le serrent : un second adversaire à moins de 3 m, un poursuivant (un adversaire à moins de 3 m qui n'est pas devant lui), la ligne à 2 m devant lui. Chacune pèse pour la semelle, le talon et l'arrêt (`SORT`) et contre ce qui demande de la place devant (`PLACE`) ; la ligne devant lui sans stick appelle le râteau ou le Cruyff et écarte ce qui continue tout droit (`DROIT`) ; poursuivi sans personne devant, les feintes ne trompent personne (`FEINTES`). Le côté de sortie s'éloigne du poursuivant (`deuxCotes`). Et un geste qui emmènerait le ballon dehors ne se choisit presque plus (Bola, le 15/12 : « trop de sorties de terrain »).
+
+**L'ordinateur aussi** (`sim/ia.js`, `SORTIR`) : serré à moins de 2,2 m par un adversaire lancé qui n'est pas en face, et sans passe qui vaille mieux, il s'en sort par un geste, du côté où l'autre n'est pas ; si ce côté le sortait du terrain, le geste choisit lui-même.
+
+**54 matchs entre ordinateurs, mêmes graines (1 à 18, 101 à 118, 201 à 218), la version en ligne puis celle-ci** : passes 73 puis 73, réussies 79 % puis 78 % ; tirs 13,8 puis 13,6 ; buts 3,39 puis 3,07 ; ballons perdus 16,2 puis 16,1 ; sorties 7,5 puis 7,9, dont 0,1 puis 0,4 dans les 3 s après un geste (des tirs à côté après un dribble) ; gestes 3,7 puis 5,9 par match, 18 puis 23 gestes différents vus ; défenseurs trompés 2,2 puis 3,9 par match, dont 0,9 poursuivant ; tacles gagnés 1,1 puis 1,3 ; les deux côtés occupés en attaque 59 % puis 57 % ; l'ordinateur demande 4 sorties par match. Sur 18 matchs seulement, les buts allaient de 3,0 à 3,6 d'un essai à l'autre : pour les buts, moins de 54 matchs, c'est du bruit.
+
+À surveiller : les sorties (0,4 de plus par match), les deux côtés occupés (57 % contre 59) ; le saut du kangourou à finir ; `aventure/duel.js` ne connaît pas les trois nouveaux noms (il dit « Éliminé ») et un poursuivant semé y compte comme un dribble réussi ; contre le joueur tenu à la manette, l'ordinateur serré tente maintenant ces sorties, sans pouvoir le semer.
 
 ## Le jeu sur les téléphones modestes, et à deux en réseau (25/12/2026)
 
