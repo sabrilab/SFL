@@ -6,7 +6,7 @@
 // parcourt. Du côté où le tissu est poussé vers la peau, il reste dessus : il ne gonfle que de l'autre.
 // (29/12) Son poids, lui (`uPend`), peut le faire rentrer de son jeu, pas plus (16 mm à l'ourlet du short, 8 mm au bout de la manche, ce que
 // `ourlet.py` et `manche.py` laissent autour du membre) : cuisse levée, le dessus du short se pose sur elle au lieu de rester en cloche, ouvert
-// sur son envers. Le retard, non : plaqué sur la cuisse et la fesse par la course, le short se lisait « un cuissard » (quinzième jury).
+// sur son envers. (30/12, jury 81) Les côtés rentrent aussi, de 13 mm au plus : un tube de tissu qui pend se resserre en travers. Le retard, non : plaqué sur la cuisse et la fesse par la course, le short se lisait « un cuissard » (quinzième jury).
 import * as THREE from 'three';
 
 const borne = (x, a = 0, b = 1) => (x < a ? a : x > b ? b : x);
@@ -20,7 +20,7 @@ export function poidsTissu(g, source, genre) {
     if (genre === 'maillot') { const m = doux(0.23, 0.391, ax); A[i * 3] = doux(1.27, 0.90, y) * doux(0.27, 0.21, ax); A[i * 3 + (x > 0 ? 1 : 2)] = m; }
     // (29/12, quatorze jurys : « une pointe de tissu qui pend entre les cuisses ») le dedans de la jambe n'a que 17 cm de haut, de l'entrejambe à
     // l'ourlet : s'il suit la masse comme le dehors, son coin est tiré en pointe sous la cuisse. Il ne prend qu'un tiers du mouvement.
-    else A[i * 3 + (x > 0 ? 0 : 1)] = doux(0.84, 0.54, y) * doux(0, 0.045, ax) * (0.3 + 0.7 * doux(0.05, 0.12, ax));
+    else A[i * 3 + (x > 0 ? 0 : 1)] = doux(0.84, 0.534, y) * doux(0, 0.045, ax) * (0.3 + 0.7 * doux(0.05, 0.12, ax));
     // le dehors : droit depuis l'axe du membre, pas la normale (l'ourlet est replié, ses normales partent dans tous les sens)
     const m = genre === 'maillot' ? doux(0.17, 0.26, ax) : 1, cote = genre === 'short' ? doux(0.86, 0.72, y) : 0;
     let dx = x - Math.sign(x) * 0.108 * cote, dy = 0, dz = z - 0.005;
@@ -39,7 +39,7 @@ const PLACE = `
   vec3 nT = normalize( ( bindMatrixInverse * ( boneMatX * eT * skinWeight.x + boneMatY * eT * skinWeight.y + boneMatZ * eT * skinWeight.z + boneMatW * eT * skinWeight.w ) ).xyz );
   vec3 pT = uPend * aTissu; float pn = dot( pT, nT );
   #ifdef TISSU_SHORT
-  float dn = dot( dT, nT ); dT += nT * ( 0.16 * max( dn, 0.0 ) - min( dn, 0.0 ) ) + pT - nT * min( pn + 0.016 * ( aTissu.x + aTissu.y ), 0.0 );
+  float dn = dot( dT, nT ); dT += nT * ( 0.16 * max( dn, 0.0 ) - min( dn, 0.0 ) ) + pT + nT * ( max( min( pn, 0.0 ) - 0.60 * ( length( pT ) - abs( pn ) ), - 0.013 * ( aTissu.x + aTissu.y ) ) - min( pn, 0.0 ) );
   #else
   dT += nT * ( 0.22 * length( dT ) - min( dot( dT, nT ), 0.0 ) ) + pT - nT * min( pn + 0.008 * ( aTissu.y + aTissu.z ), 0.0 );
   #endif
@@ -53,7 +53,7 @@ function animer(m, U, profondeur = false, short = false) {
     if (!profondeur) s.vertexShader = s.vertexShader.replace('#include <beginnormal_vertex>', `#include <beginnormal_vertex>${NORMALE}`);
     s.vertexShader = s.vertexShader.replace('#include <skinning_vertex>', `#include <skinning_vertex>${PLACE}`);
   };
-  m.customProgramCacheKey = () => `${cle}|bola-tissu-v7${short ? 's' : ''}`; m.needsUpdate = true; return m;
+  m.customProgramCacheKey = () => `${cle}|bola-tissu-v8${short ? 's' : ''}`; m.needsUpdate = true; return m;
 }
 
 // chaque masse : l'os qui la tire, le suivant, où entre les deux, la raideur (1/s²), l'amorti (1/s), l'air (1/s), le plus loin (m), l'onde
