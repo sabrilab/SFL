@@ -1881,6 +1881,15 @@ projet (`bola27-corps/sources/`). Les anciens `modele/construire.py` et `modele/
   - *Le pli du maillot* part en douceur (`blouse.py`), son ombre est plus molle ; le dedans des manches est uni ; les liserés du tissu noir sont neutres et plus faibles (« détouré en bleu »).
   - *Le noir* suit les mesures de l'image (maillot 16 à 32, short 15 à 30, chaussettes 8 à 21, sur 255).
   - *Essayé et perdu* (jury 35, 1 sur 3) : le maillot tout droit de l'aisselle à l'ourlet, « un tube, un sac ». Le V reste, même si plusieurs juges le trouvent pincé.
+- **Les os sous la peau, le maillot qui pend et qui plie** (30/12, jurys 36 à 42, face au joueur en noir de l'image de Bola). L'ordre, à partir des pièces de 1ae181de :
+  `epaule.py <pièces> -.009 0 0 0`, `drape.py <pièces> .75 0`, `pli.py <pièces> .0095 .0035`, `aisance.py <pièces> .016 .085`, `saillie.py <pièces> 1.1 1.3`, puis `assembler.py … maillot bras jambe crampons`.
+  - *Les os* (`saillie.py`) : la pointe du coude, l'arête du cubitus, le poignet, la rotule et son tendon, en relief de 5 mm au plus, sans grossir le membre. Trop fine, la pointe du coude « casse » ;
+    trop large, il redevient « mou » (jury 38).
+  - *Le tombé* (`drape.py`) : devant, le tissu est tendu de la poitrine au ventre au lieu de rentrer dans le creux.
+  - *Le pli de la taille* (`pli.py` ; la même ligne et la même ampleur dans MAILLOT) : quand l'un change, changer l'autre.
+  - *Le cuir* : le noir est compressé (mat, plus d'argenté), le blanc garde son modelé en plein soleil, par une lampe attachée à la vue (juste avant la peau, dans `matiere`).
+  - *Essayés et perdus* : la peau plus sombre (36, « terne »), le bout de chaussure plus bas et les blancs assombris (38, « gris-beige, sale »), le pli net tout autour (39, « deux maillots superposés »),
+    le pli aux normales de facettes, le coude à 1,35 et le cuir trop mat (41, « sec et froissé »). La version livrée a gagné 3 sur 3 contre celle en ligne (42).
 - **La carrure** (`auGabarit`, `personnage-bola.js`) : `galbe` (jambes), `muscle` (bras), `ample` (short), `gabarit` sans `athlete` pour le maillot. Les crampons ne changent pas. À la carrure 0 aussi,
   `auGabarit` rend une copie : `rendu/loin.js` écrit ses paliers dans la forme qu'il affiche, et une carrure faite plus tard se clonait sur une forme réduite (chaussettes et short troués).
 - **La foule** porte nos chaussures : `foule/sculpter.mjs` décode l'octet d'ombre du crampon (`ombreCrampon`), sinon les baskets des spectateurs sortent tachées.
