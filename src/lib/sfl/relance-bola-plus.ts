@@ -3,12 +3,12 @@
 // n'ont pas encore réglé, dont leur afficher des chronos » ; son « Oui » à
 // la proposition en deux temps).
 //
-//   1. Avant la fin du prix premiers joueurs (FIN_PREMIERS_JOUEURS, vendredi
-//      1er janvier 23:59 à Paris ; le 13/12 jusqu'au 10/12), trois notifications aux joueurs qui ne sont pas
-//      abonnés : à trois jours, la veille, puis trois heures avant
-//      (palierDeRelance ; la route /api/bola-plus/relance, deux passages du
-//      cron chaque soir, 18 h et 21 h à Paris l'hiver). Une seule fois par
-//      palier et par joueur (push_envois, motif « bola-plus-relance »).
+//   1. Avant la fin du prix premiers joueurs (FIN_PREMIERS_JOUEURS), trois
+//      notifications aux joueurs qui ne sont pas abonnés : à trois jours, la
+//      veille, puis trois heures avant (palierDeRelance ; la route
+//      /api/bola-plus/relance, deux passages du cron chaque soir, 18 h et
+//      21 h à Paris l'hiver). Une seule fois par palier et par joueur
+//      (push_envois, motif « bola-plus-relance »).
 //   2. Après : la capsule et la carte de la convocation comptent jusqu'à la
 //      clôture des réponses, vendredi minuit (clotureDesReponses), pour ceux
 //      à qui « Je viens » demande l'adhésion.
@@ -19,6 +19,7 @@
 //
 // Pur : ni React ni horloge (tools/bola-plus-check.ts).
 
+import { formatDeDate } from "../format-date";
 import { FIN_PREMIERS_JOUEURS } from "./compte-a-rebours";
 import { clotureDuDimanche } from "./convocation-temps";
 
@@ -51,14 +52,18 @@ export function palierDeRelance(maintenant: number, fin: number = FIN_PREMIERS_J
 export const refDeRelance = (palier: PalierRelance, fin: number = FIN_PREMIERS_JOUEURS) =>
   fin === Date.parse("2026-12-13T23:59:59+01:00") ? `bola-plus:${palier}` : `bola-plus:${new Date(fin).toISOString().slice(0, 10)}:${palier}`;
 
+/** Le jour de la fin, comme on le dit : « dimanche 17 janvier », à Paris. Repousser la fin change les textes avec elle. */
+export const finDite = (fin: number = FIN_PREMIERS_JOUEURS) =>
+  formatDeDate("fr-FR", { timeZone: "Europe/Paris", weekday: "long", day: "numeric", month: "long" }).format(fin).replace(" 1 ", " 1er ");
+
 export const TEXTES_RELANCE: Record<PalierRelance, { titre: string; texte: string }> = {
   "j-3": {
     titre: "Bola Plus · plus que 3 jours",
-    texte: "Le prix premiers joueurs s'arrête le 1er janvier à minuit. Avec l'annuel : le statut Fondateur et le maillot collector.",
+    texte: `Le prix premiers joueurs s'arrête ${finDite()} à minuit. Avec l'annuel : le statut Fondateur et le maillot collector.`,
   },
   "j-1": {
     titre: "Bola Plus · dernier jour demain",
-    texte: "Prix premiers joueurs et statut Fondateur jusqu'à demain, 1er janvier, minuit.",
+    texte: `Prix premiers joueurs et statut Fondateur jusqu'à demain, ${finDite()}, minuit.`,
   },
   "h-3": {
     titre: "Bola Plus · encore 3 h",

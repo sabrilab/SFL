@@ -112,7 +112,7 @@ import { createHmac } from "node:crypto";
 import { signatureValide } from "../src/lib/server/stripe.server";
 import { FIN_PREMIERS_JOUEURS, FIN_SAISON_EN_COURS, casesDe, resteAvant, resteCourt } from "../src/lib/sfl/compte-a-rebours";
 import { abonnementRequis, apresJourneeGratuite, journeesJoueesPar } from "../src/lib/sfl/sfl-payant";
-import { clotureDesReponses, palierDeRelance, refDeRelance, TEXTES_RELANCE } from "../src/lib/sfl/relance-bola-plus";
+import { clotureDesReponses, finDite, palierDeRelance, refDeRelance, TEXTES_RELANCE } from "../src/lib/sfl/relance-bola-plus";
 
 // 1 · L'offre.
 const NBSP = "\u00a0";
@@ -293,7 +293,7 @@ async function banc() {
   }
   // 0 ter · Les relances (Bola, 08/12) : un palier par passage du cron (18 h et 21 h à Paris), aucun après la fin.
   {
-    // La mécanique, sur l'ancienne fin (13/12) ; la vraie fin (1er janvier) plus bas.
+    // La mécanique, sur l'ancienne fin (13/12) ; la vraie fin (17 janvier) plus bas.
     const F13 = Date.parse("2026-12-13T23:59:59+01:00");
     const a = (iso: string) => palierDeRelance(Date.parse(iso), F13);
     assert.equal(a("2026-12-09T18:00:00+01:00"), null, "rien le mercredi");
@@ -308,16 +308,24 @@ async function banc() {
     assert.equal(a("2026-12-13T18:00:00+01:00"), null, "le dimanche à 18 h, trop tôt");
     assert.equal(a("2026-12-13T21:00:00+01:00"), "h-3");
     assert.equal(a("2026-12-14T18:00:00+01:00"), null, "plus rien après la fin");
-    // Bola, 10/12 : prix premiers joueurs jusqu'au 1er janvier ; les paliers suivent, avec une trace à part.
+    // Prix premiers joueurs jusqu'au dimanche 17 janvier ; les paliers suivent, avec une trace à part.
     const b = (iso: string) => palierDeRelance(Date.parse(iso));
-    assert.equal(b("2026-12-10T21:00:00+01:00"), null, "plus de relance le 10/12 au soir");
-    assert.equal(b("2026-12-13T21:00:00+01:00"), null, "ni le 13/12");
-    assert.equal(b("2026-12-29T18:00:00+01:00"), "j-3");
-    assert.equal(b("2026-12-31T18:00:00+01:00"), "j-1");
-    assert.equal(b("2027-01-01T21:00:00+01:00"), "h-3");
-    assert.equal(b("2027-01-02T18:00:00+01:00"), null);
+    assert.equal(b("2026-12-31T18:00:00+01:00"), null, "plus de « dernier jour demain » le 31/12");
+    assert.equal(b("2027-01-01T21:00:00+01:00"), null, "ni de « encore 3 h » le 1er janvier");
+    assert.equal(b("2027-01-14T18:00:00+01:00"), "j-3");
+    assert.equal(b("2027-01-14T21:00:00+01:00"), null, "un seul passage par palier");
+    assert.equal(b("2027-01-16T18:00:00+01:00"), "j-1");
+    assert.equal(b("2027-01-16T21:00:00+01:00"), null, "un seul passage par palier");
+    assert.equal(b("2027-01-17T18:00:00+01:00"), null, "le dimanche à 18 h, trop tôt");
+    assert.equal(b("2027-01-17T21:00:00+01:00"), "h-3");
+    assert.equal(b("2027-01-18T18:00:00+01:00"), null, "plus rien après la fin");
     assert.equal(refDeRelance("j-3", F13), "bola-plus:j-3", "l'ancienne trace ne change pas");
-    assert.equal(refDeRelance("j-3"), "bola-plus:2027-01-01:j-3", "la nouvelle fin a ses propres traces");
+    assert.equal(refDeRelance("j-3"), "bola-plus:2027-01-17:j-3", "la nouvelle fin a ses propres traces");
+    // Les textes disent la vraie fin : ils la lisent dans FIN_PREMIERS_JOUEURS.
+    assert.equal(finDite(), "dimanche 17 janvier");
+    assert.equal(finDite(Date.parse("2027-01-01T23:59:59+01:00")), "vendredi 1er janvier");
+    assert.ok(TEXTES_RELANCE["j-3"].texte.startsWith("Le prix premiers joueurs s'arrête dimanche 17 janvier à minuit."));
+    assert.equal(TEXTES_RELANCE["j-1"].texte, "Prix premiers joueurs et statut Fondateur jusqu'à demain, dimanche 17 janvier, minuit.");
     for (const t of Object.values(TEXTES_RELANCE)) assert.ok(!/€|\d+[,.]\d{2}/.test(t.titre + t.texte), "aucun montant dans une relance");
     // La clôture des réponses : le vendredi minuit d'avant ce dimanche, Paris ; rien ensuite, ni sans dimanche ouvert.
     const c = (iso: string, jour = "Dimanche 20 décembre") => {
@@ -332,8 +340,8 @@ async function banc() {
     assert.equal(c("2026-12-20T17:00:00+01:00", "Dimanche 24 janvier"), "2027-01-22T23:00:00.000Z", "un dimanche ouvert d'avance → son vendredi à lui");
     assert.equal(c("2026-12-20T17:00:00+01:00", ""), null, "aucun dimanche ouvert : pas de compte à rebours");
   }
-  // 0 bis · Le compte à rebours (03/12 ; repoussé le 10/12 au 1er janvier 2027 23:59:59 à Paris, 22:59:59 UTC).
-  assert.equal(new Date(FIN_PREMIERS_JOUEURS).toISOString(), "2027-01-01T22:59:59.000Z");
+  // 0 bis · Le compte à rebours (03/12 ; repoussé le 10/12 au 1er janvier 2027, puis au dimanche 17 janvier 23:59:59 à Paris, 22:59:59 UTC).
+  assert.equal(new Date(FIN_PREMIERS_JOUEURS).toISOString(), "2027-01-17T22:59:59.000Z");
   const FIN13 = Date.parse("2026-12-13T23:59:59+01:00");
   const lundi = Date.parse("2026-12-07T17:30:00+01:00");
   const r = resteAvant(FIN13, lundi);
