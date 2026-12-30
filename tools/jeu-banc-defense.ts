@@ -295,6 +295,8 @@ function coupsFrancs(graine: number, secondes: number, tenue: number | null, mon
         if (coupe && !c.la) {
           const L = m.joueurs.filter((j: Any) => !j.absent), loin = (j: Any) => H(j.p.x - b.p.x, j.p.z - b.p.z);
           c.la = L.map((j: Any) => ({ j, x: j.p.x, z: j.p.z })); c.tireur = m.arret?.tireur ?? b.garde; c.coupe = m.t;
+          // (30/12 : l'un des siens la touche parfois avant qu'elle sorte, une fois sur cent : la touche est aux autres, et le tireur passait pour un adversaire à 0,9 m)
+          if (c.tireur != null) c.e = m.joueurs[c.tireur].e;
           for (const p of L) for (const q of L) if (p.i < q.i) Q.corps.push(H(p.p.x - q.p.x, p.p.z - q.p.z));
           Q.adverses.push(Math.min(...L.filter((j: Any) => j.e !== c.e).map(loin)));
           Q.dehors += L.filter((j: Any) => j.i !== c.tireur && (Math.abs(j.p.x) > TERRAIN.l / 2 + 0.7 || Math.abs(j.p.z) > TERRAIN.L / 2 + 0.7)).length;

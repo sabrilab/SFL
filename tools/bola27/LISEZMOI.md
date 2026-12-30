@@ -275,7 +275,7 @@ d'un demi-tour chez l'invité : `poserMiroir`, `versMondeJeu`, `match.js`).
   `synchro.js` (lockstep : les deux appareils jouent la même simulation, seules les intentions voyagent, par tours de
   2 pas, annoncées `retard` tours à l'avance ; une empreinte du monde est comparée tous les 120 tours).
 - Les relais publics essayés d'abord (serveur PeerJS public, courtiers MQTT) ne passaient pas à l'essai du 15/12.
-- Essai sans navigateur : `npx tsx tools/bola27/essais/en-ligne.ts 7,11` (deux mondes reliés par un faux réseau :
+- Essai sans navigateur : `npx tsx tools/bola27/essais/en-ligne.ts 4,7,11,14` (deux mondes reliés par un faux réseau :
   mêmes empreintes, 0 désaccord). Essai à deux navigateurs (iPhone 14 et iPad Mini émulés) : connectés, même match.
 - Pas encore essayé sur deux vrais appareils. « Réduire les animations » n'abrège pas l'intro en ligne (le monde doit
   être le même des deux côtés). Les manettes marchent si elles sont rangées dans l'équipe de l'appareil.
@@ -2050,6 +2050,16 @@ Toujours « dans une petite surface, pour s'en tirer ». Dos au but, un adversai
 **Le banc de la défense** (`tools/jeu-banc-defense.ts`) juge maintenant les places à un coup franc sur trois matchs au lieu de deux, et les frappes contrées sur neuf au lieu de trois ; les limites n'ont pas bougé. Sur trois matchs, une quarantaine de frappes, la part contrée va de 3 à 20 % par hasard (14 et 13 % sur 80 matchs, avant et après ce lot).
 
 **La largeur de l'attaque en place** (`tools/jeu-banc-frappes.ts`) est jugée sur seize matchs au lieu de huit, mêmes limites : sur huit, le retournement au stick donnait 66 % pour 68 demandés, alors que sur vingt-quatre autres matchs elle ne bouge pas (70 % avant, 71 % après).
+
+### Un match à deux qui ne se sépare plus, et une main au repos (30/12/2026, le soir)
+
+**Une frappe ou une passe demandée quand la balle est encore trop haute** (`sim/frappes.js`, `choisirTir`) : aucun geste n'était possible, et il partait vers l'endroit de la dernière frappe manquée, la sienne ou celle d'un autre. Il va maintenant là où elle redescend, tourné vers sa cible.
+
+**À deux en ligne**, cette même valeur oubliée séparait les deux matchs : chaque appareil joue tout le match de son côté avec les mêmes touches, et celui qui avait autre chose en mémoire (une page ouverte depuis plus longtemps, un match d'avant) faisait courir un joueur ailleurs. À l'essai (deux pouces automatiques, un faux réseau), 2 matchs sur 14 ; plus aucun sur 16. La règle : un objet partagé par tout un module (un brouillon, « toujours le même objet ») ne se lit jamais avant d'avoir été écrit dans le même appel. **Le banc** (`tools/bola27/essais/en-ligne.ts`) joue maintenant aussi chaque match seul, puis pendant qu'un autre se joue dans la même page : il doit rester le même à chaque tour. Et il finit en erreur quand il est rouge ; avant, il l'écrivait sans le dire à qui le lançait.
+
+**La main de celui qui n'y pense pas** (`rendu/doigts.js`, `CALME`) : les doigts pliés de 22 à 35° aux jointures tenaient une balle qui n'était pas là ; deux fois moins, et plus joints.
+
+**Les bancs** : « La touche » (`tools/jeu-banc-defense.ts`) prenait parfois le tireur pour un adversaire, quand la balle sortie avait été touchée en dernier par son équipe. « Debout sur ses jambes » (`tools/jeu-banc-anim.ts`) échouait depuis « la force d'un homme » : il comptait aussi ceux qui démarrent, freinent ou virent, et qui se baissent comme dans les captures, moins bas même. Il ne juge plus que l'allure tenue (moins de 2 m/s²), aux mêmes bornes, et écrit toujours l'ancienne mesure.
 
 ## Le jeu sur les téléphones modestes, et à deux en réseau (25/12/2026)
 
