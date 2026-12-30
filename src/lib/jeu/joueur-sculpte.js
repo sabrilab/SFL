@@ -395,9 +395,10 @@ if ( mB > 0.0 ) { mateB = mB; float aB; vec3 q = mecheB( vRepos, mix( 0.55, 1.0,
     float mo = smoothstep( haut + 0.0020, haut - 0.0020, Y1 ) * smoothstep( 0.0340, 0.0250, X1 ) * smoothstep( 0.0160, 0.0240, Y );
     float bas = smoothstep( 0.05, 0.80, zoneB( vRepos ) + 0.16 * gr ) * smoothstep( 0.050, 0.034, Y1 + 0.25 * max( 0.0, 0.030 - X ) );
     float men = smoothstep( 0.0340, 0.0170, X1 ) * smoothstep( 0.0170, 0.0060, Y1 );
-    float bz = max( mo, bas ) * hors * smoothstep( - 0.040, - 0.020, Y ) * smoothstep( - 0.010, 0.014, vRepos.z );
-    float pres = smoothstep( 0.0009, 0.0003, fwidth( vRepos.y ) ), pt = grain( vRepos * vec3( 2600.0, 1400.0, 2600.0 ) ), dn = mix( 0.44, 0.62, max( mo, men ) );
-    c = mix( c, uPoil * 1.15 + uPeau * 0.060, clamp( bz * mix( dn, dn * ( 0.62 + 0.76 * pt ), pres ), 0.0, 1.0 ) * rareB ); poilP = max( poilP, 0.62 * bz * rareB ); }
+    float zP = mix( 0.040, 0.0265, smoothstep( 0.010, 0.080, Y ) ), patR = smoothstep( 0.050, 0.058, X ) * smoothstep( zP - 0.0170, zP - 0.0060, vRepos.z + 0.003 * gr ) * smoothstep( zP + 0.0150, zP + 0.0030, vRepos.z + 0.003 * gr ) * smoothstep( 0.004, 0.024, Y ) * smoothstep( 0.100, 0.086, Y ); // (la barbe remonte, légère, jusqu'à la patte)
+    float bz = max( max( mo, bas ), 1.10 * patR ) * hors * smoothstep( - 0.040, - 0.020, Y ) * smoothstep( - 0.010, 0.014, vRepos.z );
+    float pres = smoothstep( 0.0014, 0.0007, fwidth( vRepos.y ) ), pt = grain( vRepos * vec3( 2600.0, 1400.0, 2600.0 ) ), dn = mix( 0.44, 0.62, max( mo, men ) );
+    c = mix( c, uPoil * 1.15 + uPeau * 0.060, clamp( bz * mix( dn, dn * ( 0.42 + 1.20 * smoothstep( 0.25, 0.80, pt ) ), pres ), 0.0, 1.0 ) * rareB ); poilP = max( poilP, 0.62 * bz * rareB ); }
 }
 { // (24/12) la moustache en mèches : un éventail qui part du dessous du nez, presque droit au milieu, couché vers les coins
   float X = abs( vRepos.x ), mM = 0.72 * step( 0.9, uRase.z ) * smoothstep( 0.45, 1.00, max( zb, poilP ) ) * smoothstep( 0.0262, 0.0290, vRepos.y ) * smoothstep( 0.050, 0.044, vRepos.y ) * smoothstep( 0.040, 0.032, X ) * smoothstep( 0.055, 0.070, vRepos.z ) * ( 1.0 - smoothstep( 0.0012, 0.0030, fwidth( vRepos.y ) ) );
@@ -598,7 +599,7 @@ function matiere(genre, code, U, { rugueux, tete = false, base = false, double =
     if (genre === 'yeux') s.fragmentShader = s.fragmentShader.replace('#include <opaque_fragment>', 'outgoingLight = mix( outgoingLight, min( outgoingLight, diffuseColor.rgb * 1.1 ), ombreO ); /* (27/12) le reflet du ciel y faisait un filet blanc au-dessus des cils */ { vec3 pl = vec3( 0.30, 0.59, 0.11 ); outgoingLight = mix( outgoingLight, diffuseColor.rgb * dot( outgoingLight, pl ) / max( dot( diffuseColor.rgb, pl ), 0.001 ), 0.85 ); float loin = smoothstep( 2.0, 5.0, vViewPosition.z ); outgoingLight = mix( outgoingLight, clamp( outgoingLight, diffuseColor.rgb * 0.85, diffuseColor.rgb * 1.25 ), 0.9 * loin ) * mix( vec3( 1.0 ), vec3( 0.92, 0.76, 0.62 ), loin * smoothstep( 0.40, 0.20, dot( diffuseColor.rgb, pl ) ) ); if ( vOeil < 0.5 ) outgoingLight = mix( outgoingLight, min( outgoingLight, diffuseColor.rgb * 1.2 ), smoothstep( 1.3, 2.7, vViewPosition.z ) ); } // (en match, les projecteurs délavaient l\'iris, et l\'image du stade le bleuissait)\n#include <opaque_fragment>');
     if (jeu && genre === 'bas') s.fragmentShader = s.fragmentShader.replace('#include <opaque_fragment>', '{ vec3 gl = cross( dFdx( vPose ), dFdy( vPose ) ); float dessus = smoothstep( 0.4655, 0.4675, vPose.y ) * smoothstep( 0.30, 0.70, abs( gl.y ) / max( length( gl ), 1e-12 ) ); outgoingLight *= mix( 1.0, mix( 0.24, 0.72, step( 0.2, cFond.g ) ), dessus ); }\n#include <opaque_fragment>'); // (30/12) la lèvre de la chaussette, vue par-dessus de l'autre côté de la jambe : dans l'ombre, pas un croissant gris
   };
-  m.customProgramCacheKey = () => `bola-sculpte-v826:${genre}:${tete}:${base}:${visage ? 'v' : ''}${U.uVisage ? 'p' : ''}|${cle}`; return m;
+  m.customProgramCacheKey = () => `bola-sculpte-v829:${genre}:${tete}:${base}:${visage ? 'v' : ''}${U.uVisage ? 'p' : ''}|${cle}`; return m;
 }
 
 /** La distance au bord de l'encolure (m), positive sous le tissu : la même que dans les nuanceurs (LOGO, encolure). */
