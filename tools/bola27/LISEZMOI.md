@@ -1981,6 +1981,30 @@ projet (`bola27-corps/sources/`). Les anciens `modele/construire.py` et `modele/
   de jour clair à la hanche levée. `protege.py <pièces> .0045 .0035` : la plaque a une vraie épaisseur, et les points de la chaussette glissent de part et d'autre de son bord. Garder les normales de la jambe, lissées, et
   laisser le shader (`BAS`, `sdP`) dessiner le bord : recalculées, elles montrent des stries en biais. `HAUT` (`protege.py`) et `yC - 0.3775` (`BAS`) sont le même nombre.
   *Perdus avant* : la plaque sans ces points calés (jury 98, 1 sur 3, « une arête torsadée, une corde sous le tissu ») ; le cuir noir plus sombre avec un filet clair à la semelle (jury 97, 1 sur 3, « les lacets se noient dans le noir »).
+- **À l'accueil, un joueur net et des blancs qui se lisent** (30/12, jury 103, 3 sur 3 ; accueil, debout, couché, hippodrome). L'accueil dessinait son joueur comme un match, à 1,5 point par point d'écran : la
+  moitié d'un iPhone. `NET` (`match.js`, à côté de `dims`) le porte à 2,5 au plus, 1,6 million de pixels au plus ; pas pour le réglage `jeu`. Si plus d'une image sur quatre dépasse 40 ms, un palier de moins (un écran
+  bridé à 30 images par seconde, 33 ms, ne le déclenche pas). Le régime n'est pas nourri pendant ce temps. La taille du match se reprend sous le choix de la map ou l'affiche (`couvert`), 700 ms après la dernière image :
+  accueil, Dribbles, retour, JOUER, match : 1861 × 860, 1266 × 585, 1861 × 860, 1266 × 585, et aucun programme lié en route. La grande lampe passe de 12,4 à 8, le seuil du halo monte à 1,5 (à l'accueil seulement).
+  Dans `joueur-sculpte.js`, le blanc du tissu et la peau plafonnent en douceur vers 1 après l'exposition (genou à 0,62) : au-dessus de la moitié du seuil, le halo prend déjà. L'exposition est lue à la compilation :
+  un renderer, un stade.
+- **L'accueil dans la lumière de son image** (30/12, jury 104, 3 sur 3). Mesuré : front 177-129-103 et maillot 23-22-21 chez Bola, 215-154-125 et 40-40-41 chez nous. La grande lampe passe de côté (2,0 ; 2,7 ; 3,0),
+  à 6,5 ; la petite, le ciel et le rebond, moitié moins ; le contre-jour, 2,4 au lieu de 1,7 (`lumiereSalon`, `match.js`). Baisser les lampes ne suffit pas au noir : `MAT` le ramène vers une clarté fixe. `SALON`
+  (`joueur-sculpte.js`, uniforme `uSalon`, 1 à l'accueil seulement) baisse cette clarté de 30 % et serre moins les plis ; le cuir noir, 40 % plus bas. Mesuré ensuite : maillot 21 à 23.
+- **Le halo orangé autour des bras venait du flou du fond, pas du halo** (30/12 ; à halo nul, il restait). `F_LOIN` (`rendu/image.js`) lisait la couleur entre quatre pixels et la distance d'un seul : au bord d'un bras,
+  de la peau passait pour du fond, et le disque l'étalait. Chaque pixel du bloc (2 × 2 ou 4 × 4) est lu en son centre. Au bloc de 2, celui des fêtes et des ralentis d'un téléphone, l'image et le scintillement ne changent pas (11,48 avant et après).
+  *Perdus avant, sur le joueur en match* : lacets élargis (jury 100), peau moins saturée (jury 101), revers de chaussette en deux plis (jury 102, « deux anneaux empilés »), 1 sur 3 chaque fois. Une « chaussette
+  mordue » vue par les juges était en fait une jambe dans l'autre : corrigé dans les jambes (`rendu/jambes.js`), pas dans la forme.
+- **À l'accueil, la pose de son image, un pied sur le ballon** (30/12, jury 107, 3 sur 3, la pose passe de 3 à 7,5). `rendu/pose-accueil.js` : chaque os, relevé sur le joueur témoin (même pose, même cadrage que l'image de Bola),
+  posé d'un coup après l'animateur, avant le tissu ; il ôte la pose avant que l'animateur repasse (`retirer`), rien n'en reste au coup d'envoi. Par-dessus : la respiration (colonne, épaules, nuque), et la jambe gauche qui vise
+  le dessus du ballon, quelle que soit la taille du joueur ; le pied le fait rouler de deux centimètres. Le ballon y est à sa vraie taille (en match il est grossi). Vu de 8° de côté, où que soit la caméra.
+  Vérifié à deux, debout, après un match. Le poing tourné de 50° : on voit le dos de la main et les doigts repliés ; les taches d'ombre des pieds 1,7 fois plus larges (`ombres.contact`) : la chaussure cachait la sienne.
+- **Des contours lisses devant le fond flou** (30/12, jury 108, 3 sur 3). Le FXAA lissait l'image nette, puis le fond flou, posé par-dessus au pixel près, recoupait le joueur en escalier. Il lit maintenant l'image avec son fond
+  (`brute`, `rendu/image.js`) : accueil, fêtes et ralentis. En jeu, sans flou, le programme est le même.
+- **SFL et BOLA à la taille du vrai maillot** (30/12, jury 108) : 8 et 9,2 cm au lieu de 5,2 et 6,4 (planche K-maillots : 17 % et 20 % de la poitrine), le sigle plus grand dans son écusson. Le petit SFL du short, illisible, est parti ; il reste la lune.
+- **Une peau brune, pas saumon** (30/12, jury 109, 3 sur 3 ; à l'accueil seulement, `uSalon`). Avant-bras 169-122-94 chez Bola, 187-131-104 chez nous : la lumière rendue par la peau est ramenée vers le brun, ses clairs et ses ombres
+  rapprochés. En match, la même idée avait perdu (jury 101).
+  Le tout contre la version en ligne de 23 h 59 (jury 110, 3 sur 3) : pose 2,5 → 7,3, corps 4,2 → 6,2, tenue 5 → 6,5, chaussures 5 → 6,5. Reste, disent les juges : le poing qui ne pèse pas sur la cuisse, le genou levé trop bas, les plis du maillot dans le noir.
+  *Perdue* : une chaussure au col plus bas, décollé et bordé de blanc (`colchauss.py`, jurys 105 et 106, 3 voix sur 6, « une coque posée sur la chaussette »).
 - **La carrure** (`auGabarit`, `personnage-bola.js`) : `galbe` (jambes), `muscle` (bras), `ample` (short), `gabarit` sans `athlete` pour le maillot. Les crampons ne changent pas. À la carrure 0 aussi,
   `auGabarit` rend une copie : `rendu/loin.js` écrit ses paliers dans la forme qu'il affiche, et une carrure faite plus tard se clonait sur une forme réduite (chaussettes et short troués).
 - **La foule** porte nos chaussures : `foule/sculpter.mjs` décode l'octet d'ombre du crampon (`ombreCrampon`), sinon les baskets des spectateurs sortent tachées.
@@ -2154,6 +2178,20 @@ Mesuré le même soir, et laissé tel quel :
 - celui qui va presser change de cap et revient (plus de 2 m, en moins de 0,9 s) 2 ou 3 fois par minute pour les huit joueurs réunis : il suit la balle ;
 - les coudes en courant sont pliés de 78 à 100° au petit trot, de 84 à 103° au sprint, comme chez un coureur ;
 - un pied encore dans la balle : 22 fois sur six matchs d'une minute, chacune avec sa cause (la passe du pied gauche quand elle est contre la jambe droite posée, `controlerDedans` qui raccourcit la sortie d'un contrôle en l'air au bord de la ligne pendant que le corps continue, un tacle glissé, le clip `stall`).
+
+### Tirer dans un petit espace, et deux jambes côte à côte (30/12/2026, autour de minuit)
+
+**Le pointu** (Bola, le 29/12 : « dans une petite surface, pour s'en tirer »). Le but à moins de 8,5 m, un adversaire à moins de 1,4 m : le jeu essaie aussi la frappe du bout du pied (`sim/tir-choix.js`, `POINTU`, `serre`), et la choisit quand elle a au moins autant de chances que les autres ; l'ordinateur s'en sert une fois sur deux dans ce cas (`sim/ia.js`, `frapperIA`). Le pied recule à peine et pique droit devant (`sim/frappes.js`, `TIRS.pointu` ; `arme` : ce que ce geste met à s'armer, 0,06 s au lieu de 0,12 ; `rendu/frappes.js`, `STYLES.pointu`). Si la balle n'est pas encore à portée et que la frappe à ras de terre part plus tôt, c'est elle qui part (`sim/gestes.js`, `frapperAuSol`).
+
+Mesuré, un appui bref sur Tir dans 320 situations tirées au hasard, un adversaire à portée de jambe : 102 buts, 82 sans ce geste ; la balle part 0,25 s après, 0,28 s sans lui ; il est choisi 176 fois. Sur 34 situations prises dans de vrais matchs, rejouées 8 fois chacune : 36 buts pour cent tirs, 32 sans lui, un écart que le hasard explique. Le nombre de buts d'un match entier n'a pas été comparé. Premier réglage, moins fort et moins précis que les autres frappes : il marquait moins que la frappe à ras de terre, 5 gagnés pour 19 perdus. Neuf situations choisies à la main disaient l'inverse.
+
+Essayée et laissée de côté : la frappe du talon, dos au but. Sur 40 situations, 2 buts et 15 balles perdues ; se retourner, ce que le jeu fait déjà, en met 8 et n'en perd aucune.
+
+**Deux jambes ne se rentrent plus dedans** (`rendu/jambes.js`, `ecarterJambes`, `COTE`). Un pied en l'air passait bien à côté de l'autre, pas son mollet ni son genou : en marchant, en trottinant, en tournant, les axes des deux tibias passaient à moins de 8,5 cm l'un de l'autre 14 à 19 fois par minute et par joueur ; 7 à 9 maintenant (trois matchs de 30 s, graines 1, 4 et 7). Le pied en l'air s'écarte ; ce qu'il ne peut pas donner, les genoux le donnent en s'ouvrant autour de la jambe. Un dribble, une passe et une frappe dessinés gardent leur chemin, écrit autour de la balle : l'écart y poussait le pied dedans (`jeu-banc-anim.ts --figures`, 9,7 cm). Restent les deux pieds posés croisés d'un pas de côté : un homme le fait.
+
+Le piège : cet écart n'entre pas dans l'élan du pied (`hx`, `hz`, retirés de `prec` et de `vA`). Compté dedans, il s'ajoutait à chaque image, et le pied partait loin de sa place : de 26 cm une fois sur cent au lieu de 14, et jusqu'à la poitrine quand le jeu ralentit après un but, parce que les images y sont plus rapprochées. Aucun banc ne l'a vu, le film oui. Pour le mesurer : jouer un match à 166 images par seconde de jeu et lire l'écart entre le pied et sa visée (`vise`) ; 24 cm une fois sur cent, comme avant.
+
+**Le contrôle des fêtes** (`jeu-banc-fetes.ts --partie=corps`) juge trente-six buts au lieu de douze, mêmes limites : un seul saut, où la cuisse de celui qui serre et celle du buteur se touchent, donnait 42 des 59 images fautives et le faisait échouer.
 
 ## Le jeu sur les téléphones modestes, et à deux en réseau (25/12/2026)
 

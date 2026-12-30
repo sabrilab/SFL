@@ -73,11 +73,20 @@ const REGLAGES = {
 const NETTETE = `
 uniform sampler2D tProf; uniform vec3 uOptique; uniform float uNet;
 float part( vec2 p ) { float z = uOptique.x / ( uOptique.y - texture2D( tProf, p ).r * uOptique.z ); return clamp( ( z - uNet ) / z, 0.0, 1.0 ); }`;
-// la copie réduite : la moyenne de ce qui est flou seulement (la couleur multipliée par sa part, et la part)
-const F_LOIN = `uniform sampler2D tSource; uniform vec2 uPas; varying vec2 vUv;
+// la copie réduite : la moyenne de ce qui est flou seulement (la couleur multipliée par sa part, et la part). (30/12, le jury : « un liseré orangé
+// autour des bras », à l'accueil) Chaque pixel du bloc est lu en son centre, sa couleur et sa distance ensemble : lue entre quatre pixels, la couleur
+// prenait de la peau au bord d'un bras, la distance disait « fond », et le disque l'étalait en halo.
+const F_LOIN = `uniform sampler2D tSource; uniform float uBloc; varying vec2 vUv;
 ${NETTETE}
-vec4 loin( vec2 o ) { vec2 p = vUv + o * uPas; float k = smoothstep( 0.015, 0.15, part( p ) ); return vec4( clamp( texture2D( tSource, p ).rgb, vec3( 0.0 ), vec3( 30.0 ) ) * k, k ); }
-void main() { gl_FragColor = ( loin( vec2( -1.0, -1.0 ) ) + loin( vec2( 1.0, -1.0 ) ) + loin( vec2( -1.0, 1.0 ) ) + loin( vec2( 1.0, 1.0 ) ) ) * 0.25; }`;
+void main() {
+  vec2 n = vec2( textureSize( tSource, 0 ) ), b = floor( vUv * n - 0.5 * uBloc + 0.5 ) + 0.5; vec4 s = vec4( 0.0 ); int cote = int( uBloc );
+  for ( int j = 0; j < 4; j ++ ) for ( int i = 0; i < 4; i ++ ) {
+    if ( i >= cote || j >= cote ) continue;
+    vec2 p = ( b + vec2( float( i ), float( j ) ) ) / n; float k = smoothstep( 0.015, 0.15, part( p ) );
+    s += vec4( clamp( texture2D( tSource, p ).rgb, vec3( 0.0 ), vec3( 30.0 ) ) * k, k );
+  }
+  gl_FragColor = s / ( uBloc * uBloc );
+}`;
 // puis le disque : vingt lectures en spirale, d'autant plus large que le pixel est loin
 const F_DISQUE = `uniform sampler2D tSource; uniform vec2 uRayon; varying vec2 vUv;
 ${NETTETE}
@@ -122,10 +131,18 @@ ${NETTETE}
 #endif
 ${TON}
 const vec3 LUMA = vec3( 0.2126, 0.7152, 0.0722 );
-vec3 lire( vec2 p ) { return texture2D( tScene, p ).rgb * uExpo; }
+// un pixel de l'image, le fond flou compris : (30/12, le jury : « des bords crénelés ») l'anticrénelage cherche les bords dans l'image que l'on verra.
+// Avant, il lissait l'image nette, puis le fond flou, posé par-dessus au pixel près, recoupait le contour des joueurs en escalier.
+vec3 brute( vec2 p ) {
+  vec3 c = texture2D( tScene, p ).rgb;
+  #ifdef FLOU
+  float k = smoothstep( 0.1, 0.55, part( p ) * uDisque ); if ( k > 0.0 ) c = mix( c, texture2D( tFlou, p ).rgb, k );
+  #endif
+  return c;
+}
 // la clarté perçue d'un pixel (une courbe de ton approchée : elle ne sert qu'à trouver les bords)
 float clarte( vec3 c ) { float l = max( dot( c, uExpo * vec3( 0.299, 0.587, 0.114 ) ), 0.0 ); return sqrt( 1.6 * l / ( l + 0.6 ) ); } // (c : tel qu'il est lu, avant l'exposition)
-float cl( vec2 p ) { return clarte( texture2D( tScene, p ).rgb ); }
+float cl( vec2 p ) { return clarte( brute( p ) ); }
 vec3 versEcran( vec3 c ) { return mix( 1.055 * pow( max( c, vec3( 0.0 ) ), vec3( 0.41666 ) ) - 0.055, c * 12.92, step( c, vec3( 0.0031308 ) ) ); }
 // un pixel de la scène, tel qu'il sera vu : ton, S, teintes (en clarté perçue)
 vec3 developper( vec3 c, vec3 halo ) {
@@ -138,7 +155,7 @@ vec3 developper( vec3 c, vec3 halo ) {
   return c;
 }
 void main() {
-  vec3 brut = texture2D( tScene, vUv ).rgb, centre = brut * uExpo, halo = texture2D( tHalo, vUv ).rgb * uHalo;
+  vec3 brut = brute( vUv ), centre = brut * uExpo, halo = texture2D( tHalo, vUv ).rgb * uHalo;
   vec3 c = developper( centre, halo );
   if ( uLissage + uNettete > 0.0 ) {
     float M = clarte( brut ), N = cl( vUv + vec2( 0.0, uPas.y ) ), S = cl( vUv - vec2( 0.0, uPas.y ) ), E = cl( vUv + vec2( uPas.x, 0.0 ) ), W = cl( vUv - vec2( uPas.x, 0.0 ) );
@@ -153,27 +170,27 @@ void main() {
       float un = couche ? N : E, deux = couche ? S : W, g1 = abs( un - M ), g2 = abs( deux - M ), sens = g1 >= g2 ? 1.0 : -1.0, autre = g1 >= g2 ? un : deux;
       vec2 trav = ( couche ? vec2( 0.0, uPas.y ) : vec2( uPas.x, 0.0 ) ) * sens, axe = couche ? vec2( uPas.x, 0.0 ) : vec2( 0.0, uPas.y );
       float mil = ( M + autre ) * 0.5, seuil = max( g1, g2 ) * 0.25;
+      #ifdef FLOU
+      #define ENTRE( q ) ( 0.5 * ( cl( q ) + cl( ( q ) + trav ) ) ) // (la distance ne se lit pas entre deux pixels)
+      vec2 p = vUv; float dA = 1.0, dB = 1.0, eA = 0.0, eB = 0.0; bool fA = false, fB = false;
+      #else
+      #define ENTRE( q ) cl( q )
       vec2 p = vUv + trav * 0.5; float dA = 1.0, dB = 1.0, eA = 0.0, eB = 0.0; bool fA = false, fB = false;
+      #endif
       for ( int i = 0; i < 6; i ++ ) {
         float saut = i < 2 ? 1.0 : i < 4 ? 2.0 : 4.0;
-        if ( ! fA ) { eA = cl( p + axe * dA ) - mil; fA = abs( eA ) >= seuil; if ( ! fA ) dA += saut; }
-        if ( ! fB ) { eB = cl( p - axe * dB ) - mil; fB = abs( eB ) >= seuil; if ( ! fB ) dB += saut; }
+        if ( ! fA ) { eA = ENTRE( p + axe * dA ) - mil; fA = abs( eA ) >= seuil; if ( ! fA ) dA += saut; }
+        if ( ! fB ) { eB = ENTRE( p - axe * dB ) - mil; fB = abs( eB ) >= seuil; if ( ! fB ) dB += saut; }
         if ( fA && fB ) break;
       }
       bool bon = ( ( dA < dB ? eA : eB ) >= 0.0 ) != ( M - mil >= 0.0 );
       float f = max( flou, bon ? 0.5 - min( dA, dB ) / ( dA + dB ) : 0.0 );
-      c = mix( c, developper( lire( vUv + trav ), halo ), f );
+      c = mix( c, developper( brute( vUv + trav ) * uExpo, halo ), f );
     } else {
       // pas un bord : un peu de netteté (ce que le pixel a de plus que ses voisins), bornée
       c += clamp( ( M - ( N + S + E + W ) * 0.25 ) * uNettete, -0.05, 0.05 );
     }
   }
-  #ifdef FLOU
-  // (la part floue, moyennée sur les voisins : le bord d'un joueur reste lissé ; uDisque : le rayon du flou à l'infini, en pixels de la
-  // copie : tant que le disque tient dans un pixel d'elle, c'est l'image nette)
-  float loin = ( 2.0 * part( vUv ) + part( vUv + vec2( uPas.x, 0.0 ) ) + part( vUv - vec2( uPas.x, 0.0 ) ) + part( vUv + vec2( 0.0, uPas.y ) ) + part( vUv - vec2( 0.0, uPas.y ) ) ) / 6.0;
-  c = mix( c, developper( texture2D( tFlou, vUv ).rgb * uExpo, halo ), smoothstep( 0.1, 0.55, loin * uDisque ) );
-  #endif
   vec2 d = vUv - 0.5;
   c *= 1.0 - uVignette * smoothstep( 0.12, 0.62, dot( d, d ) * 1.5 );
   c = c * ( 1.0 - uNoir ) + uNoir;
@@ -231,7 +248,7 @@ export function creerImage(renderer, { largeur = 1, hauteur = 1, msaa = 0, lissa
     reduit = r;
     loins = [0, 1].map((i) => { const t = new THREE.WebGLRenderTarget(1, 1, options); t.texture.name = `image_flou_${i}`; return t; });
     taillerFlou();
-    mLoin = passage(F_LOIN, { tSource: { value: scene.texture }, uPas: pas(), ...optique });
+    mLoin = passage(F_LOIN, { tSource: { value: scene.texture }, uBloc: { value: 4 }, ...optique });
     mDisque = passage(F_DISQUE, { tSource: { value: loins[0].texture }, uRayon: pas(), ...optique });
     mFlou = passage(F_FINAL, { ...u, ...optique, tFlou: { value: loins[1].texture }, uDisque: { value: 0 } }, { defines: { FLOU: 1 } });
   }
@@ -248,7 +265,7 @@ export function creerImage(renderer, { largeur = 1, hauteur = 1, msaa = 0, lissa
   }
   function passerFlou(camera) {
     const n = camera.near, f = camera.far; optique.uOptique.value.set(n * f, f, f - n); optique.uNet.value = flou.net;
-    mLoin.uniforms.uPas.value.set(reduit / 4 / scene.width, reduit / 4 / scene.height); dessiner(mLoin, loins[0]);
+    mLoin.uniforms.uBloc.value = reduit; dessiner(mLoin, loins[0]);
     const r = flou.rayon * flou.force; mDisque.uniforms.uRayon.value.set((r * scene.height) / scene.width, r); dessiner(mDisque, loins[1]);
     mFlou.uniforms.uDisque.value = (r * scene.height) / reduit;
   }

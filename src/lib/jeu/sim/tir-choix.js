@@ -11,6 +11,7 @@
 //   · collé à elle, il la contre : il faut la passer par-dessus lui, c'est le piqué (tracerPique) ;
 //   · et plus elle part de loin et fort, moins elle est précise ; l'intérieur du pied l'est deux fois plus.
 // À chances égales il préfère le beau geste : l'enroulée de côté vers le second poteau.
+// (30/12) Un adversaire sur lui, le but tout près : le pointu entre en jeu (POINTU).
 //
 // Ces mesures viennent de 8 000 frappes tirées au hasard, seul face à lui. De loin, ce qui rentre, c'est la lucarne, et l'enroulée qui revient de
 // l'extérieur du poteau (gestes.js, lancer). Vérifié sur 364 situations prises dans de vrais matchs, défenseurs compris, rejouées quarante fois : la
@@ -57,14 +58,20 @@ export function vitesseTir(type, p, arret, tenue) {
 }
 /** Ce qu'une frappe à ras de terre prend de plus, plus sèche (m/s). */
 export const RAS = 2.5;
+/**
+ * (30/12, lot 52) Le pointu : la frappe du futsal, un coup sec du bout du pied, sans armer la jambe. avance : du choix au contact (s) ; il se choisit serré de près :
+ * un adversaire à moins de pres (m), le but à moins de loin (m) ; plus : ce qu'on lui donne en plus. Il part 5 centièmes de seconde avant la frappe à ras de terre,
+ * 9 avant la frappe tendue. Mesuré sur 320 situations tirées au hasard, un adversaire à portée de jambe : 102 buts, 82 quand le jeu n'avait pas ce geste.
+ */
+export const POINTU = { avance: 0.2, pres: 1.4, loin: 8.5, plus: 0.05 };
 
 /** De combien une frappe s'écarte de là où elle est visée (rad, un écart type). */
 const dispersion = (j, type, p) => (0.6 + 5 * p * p + 3 * (hypot(j.v.x, j.v.z) / CORPS.vSprint)) * DEG * (type === 'finesse' ? 0.5 : 1);
 
 /** Les chances d'entrer (0 à 1) de la frappe de ce genre, à v m/s et p de puissance, de j vers (x, y) sur la ligne de but, le gardien k où il est (ou null). */
-export function chances(m, j, k, type, v, y, p, x) {
-  const C = CHOIX, b = m.balle, zb = butDe(1 - j.e), porte = b.possesseur === j.i, vx = porte ? j.v.x * C.porte : b.v.x, vz = porte ? j.v.z * C.porte : b.v.z;
-  const bx = b.p.x + vx * C.avance, bz = b.p.z + vz * C.avance, dx = x - bx, dz = zb - bz, D = hypot(dx, dz) || 1, ux = dx / D, uz = dz / D;
+export function chances(m, j, k, type, v, y, p, x, pointu = false) {
+  const C = CHOIX, avance = pointu ? POINTU.avance : C.avance, b = m.balle, zb = butDe(1 - j.e), porte = b.possesseur === j.i, vx = porte ? j.v.x * C.porte : b.v.x, vz = porte ? j.v.z * C.porte : b.v.z;
+  const bx = b.p.x + vx * avance, bz = b.p.z + vz * avance, dx = x - bx, dz = zb - bz, D = hypot(dx, dz) || 1, ux = dx / D, uz = dz / D;
   const tb = D / (v * (1 - C.traine * D)), y0 = Math.max(R, b.p.y), vy = (y - y0 + 0.5 * G * tb * tb) / tb;
   // (l'enroulée passe au large avant de revenir : elle s'écarte de lui d'autant)
   const courbe = type === 'finesse' ? (0.053 * Math.min(0.75, (0.7 * R * 2 * (45 + 25 * p)) / v) * v * v * tb * tb) / 8 : 0, large = (s) => 4 * courbe * (s / D) * (1 - s / D);
@@ -72,7 +79,7 @@ export function chances(m, j, k, type, v, y, p, x) {
   const sig = dispersion(j, type, p) * (1 - JEU.aideHumain.tir * (j.aide ?? 0)) * j.k.visee, sx = Math.max(0.03, (sig * D * D) / Math.max(0.5, Math.abs(dz)));
   let P = 1 / ((1 + exp((Math.abs(x) - (BUT_DL - R - BALLON.poteauR)) / (0.6 * sx))) * (1 + exp((y - C.barre[0]) / (C.barre[1] * sig * D))));
   if (k) {
-    const f = C.avance * C.sort, rx = k.p.x + k.v.x * f - bx, rz = k.p.z + k.v.z * f - bz, a = rx * ux + rz * uz;
+    const f = avance * C.sort, rx = k.p.x + k.v.x * f - bx, rz = k.p.z + k.v.z * f - bz, a = rx * ux + rz * uz;
     if (a > 0.05) {
       const t = a / (v * (1 - C.traine * a)), L = Math.abs(rx * uz - rz * ux) + large(a), Y = Math.max(R, y0 + vy * t - 0.5 * G * t * t);
       const T = lisse((t - C.bouge[0]) / C.bouge[1]);
@@ -84,7 +91,7 @@ export function chances(m, j, k, type, v, y, p, x) {
   // un défenseur sur sa route
   for (const o of m.joueurs) {
     if (o.absent || o.e === j.e || o.gardien || o.mode === 'sol') continue;
-    const rx = o.p.x + o.v.x * C.avance - bx, rz = o.p.z + o.v.z * C.avance - bz, a = rx * ux + rz * uz; if (a < 0.35 || a > D) continue;
+    const rx = o.p.x + o.v.x * avance - bx, rz = o.p.z + o.v.z * avance - bz, a = rx * ux + rz * uz; if (a < 0.35 || a > D) continue;
     const t = a / v; if (y0 + vy * t - 0.5 * G * t * t > 1.75) continue;
     P *= 1 - C.gene[2] * (1 - lisse((Math.abs(rx * uz - rz * ux) + large(a) - C.gene[0]) / C.gene[1]));
   }
@@ -146,16 +153,23 @@ function placeLibre(m, j, k) {
   return hypot(k.p.x + k.v.x * f - b.p.x - j.v.x * C.porte * C.avance, k.p.z + k.v.z * f - b.p.z - j.v.z * C.porte * C.avance);
 }
 
+/** (30/12, lot 52) À combien est l'adversaire de champ le plus proche (m). */
+export function serre(m, j) {
+  let d = 9;
+  for (const o of m.joueurs) if (o.e !== j.e && !o.absent && !o.gardien && o.mode !== 'sol') d = Math.min(d, hypot(o.p.x - j.p.x, o.p.z - j.p.z));
+  return d;
+}
+
 const G0 = { nom: null, x: 0, y: null, p: 0, P: 0 };
 /** Garde ce geste s'il vaut mieux que les autres. nom : la commande ; q : la puissance ; y : la hauteur visée à la ligne ; plus : ce qu'on lui donne en plus. */
 function essayer(m, j, k, nom, type, q, tenue, y, x, plus = 0) {
-  const v = (vitesseTir(type, q, !!m.arret, tenue && !m.arret) + (nom === 'ras' ? RAS : 0)) * j.k.frappe, P = chances(m, j, k, type, v, y, q, x) + plus;
+  const pointu = nom === 'pointu', v = (vitesseTir(type, q, !!m.arret, tenue && !m.arret) + (nom === 'ras' ? RAS : 0)) * j.k.frappe, P = chances(m, j, k, type, v, y, q, x, pointu) + plus;
   if (P > G0.P) { G0.P = P; G0.nom = nom; G0.x = x; G0.y = y; G0.p = q; }
 }
 /**
  * Le geste et le coin. cote : −1 ou 1, le côté voulu ; 0 : le jeu choisit ; X : le coin, à tant de l'axe ; vise : le point visé du doigt, sinon null.
  * p : la jauge de l'humain, ou null (un appui bref : la puissance juste de chaque geste). deja : l'élan est pris, le geste ne change plus.
- * Rend { nom ('ras', 'finesse', 'frappe', 'pique' ; null : aucun), x, y (à la ligne ; null : au geste de la donner), p (la puissance), P (ses chances) }.
+ * Rend { nom ('ras', 'finesse', 'frappe', 'pique', 'pointu' ; null : aucun), x, y (à la ligne ; null : au geste de la donner), p (la puissance), P (ses chances) }.
  */
 export function choisirFrappe(m, j, p, cote, X, vise = null, deja = null) {
   const C = CHOIX, k = gardienDe(m, j.e), b = m.balle, tenue = p != null;
@@ -163,10 +177,13 @@ export function choisirFrappe(m, j, p, cote, X, vise = null, deja = null) {
   const trop = tenue && p > JEU.aideHumain.tropCharge, peut = (nom) => (trop ? nom === 'frappe' : !deja || deja === nom);
   G0.nom = null; G0.P = -1;
   const biais = Math.abs(b.p.x) / Math.max(0.5, Math.abs(butDe(1 - j.e) - b.p.z)) > C.biais * DEG;
+  // (30/12, lot 52) serré de près et pas loin du but : le pointu, comme au futsal, la jambe à peine armée
+  const presse = peut('pointu') && !m.arret && (deja || (hypot(b.p.x, butDe(1 - j.e) - b.p.z) < POINTU.loin && serre(m, j) < POINTU.pres));
   for (let c = -1; c <= 1; c += 2) {
     if (vise != null ? c > 0 : cote && c !== cote) continue;
     const x = vise ?? c * X, beau = biais && x * b.p.x < 0 ? C.beau : 0;
     if (peut('ras')) essayer(m, j, k, 'ras', 'frappe', p ?? 0.8, tenue, 0.15, x);
+    if (presse) essayer(m, j, k, 'pointu', 'frappe', p ?? 0.8, tenue, 0.15, x, POINTU.plus);
     if (peut('finesse') && (deja || placeLibre(m, j, k) > C.place)) {
       essayer(m, j, k, 'finesse', 'finesse', p ?? 0.6, tenue, 1.3, x, beau);
       essayer(m, j, k, 'finesse', 'finesse', p ?? 0.6, tenue, 0.3, x, beau);

@@ -69,6 +69,8 @@
 // enregistré.
 import * as THREE from 'three';
 import { creerPlateau, DIM } from './plateau.js';
+import { SALON } from './joueur-sculpte.js';
+import { creerPoseAccueil } from './rendu/pose-accueil.js';
 import { creerPersonnage, corpsEntier } from './personnage.js';
 import { matiere } from './rendu/materiaux.js';
 import { reglerCapsules } from './rendu/lumiere.js';
@@ -248,9 +250,14 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, equ
     : faible ? 'jeu' : petit ? 'jeuTel' : puissant ? 'jeuUltra' : 'jeuPlein';
   const pr = Math.min(window.devicePixelRatio || 1, qualite === 'jeuUltra' || (mode === 'eleve' && petit) ? 2 : qualite === 'jeu' ? (petit ? 1.25 : 1) : 1.5);
   let echelle = 1; // la définition adaptative
+  // (30/12, l'accueil posé à côté de l'image de Bola : son joueur y était dessiné à la moitié de la définition d'un iPhone, le col crénelé, « SFL » et
+  // « BOLA » illisibles) à l'accueil, un joueur ou deux et rien qui court : jusqu'à 2,5 points par point d'écran, 1,6 million de pixels au plus. Si les
+  // images traînent (une sur trois au-delà de 40 ms), un palier de moins, et la page s'en souvient ; le match, lui, garde son régime.
+  const NET = { paliers: qualite === 'jeu' ? [1] : [2.5, 2, 1], palier: 0, actif: false, n: 0, lentes: 0, avant: 0 };
+  const gainNet = (w, h) => Math.max(1, Math.min(NET.paliers[NET.palier], window.devicePixelRatio || 1, Math.sqrt(1.6e6 / (w * h))) / pr);
   const dims = () => {
-    const w = conteneur.clientWidth || 1, h = conteneur.clientHeight || 1;
-    return [w, h, Math.max(1, Math.round(w * pr * echelle)), Math.max(1, Math.round(h * pr * echelle))];
+    const w = conteneur.clientWidth || 1, h = conteneur.clientHeight || 1, k = pr * (NET.actif ? gainNet(w, h) : echelle);
+    return [w, h, Math.max(1, Math.round(w * k)), Math.max(1, Math.round(h * k))];
   };
   let [cw, ch, W, H] = dims();
   // (14/12) en réalité augmentée (8th Wall dans Safari, l'app iPhone ARKit), la caméra est derrière la page : un rendu
@@ -1304,8 +1311,10 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, equ
       if (e.contreDos) e.contreDos.autre = vus[e.contreDos.i]?.perso ?? null;
       e.salon = salon; // (23/12) à l'accueil, il te sourit (rendu/visage.js)
       { const h = v.perso.os.hips.matrixWorld.elements; e.enjambe = couches.pour(i, h[12], h[14]); }
+      poseSalon.retirer(v.perso); // (30/12) la pose de l'accueil, ôtée avant l'animateur : rien n'en reste au coup d'envoi
       v.anim.maj(e, h); if (v.cache.saut) seTenir(v.anim, e);
       if (perdu(v, M.t)) { sautes[i] = 1; v.cadence.oublier(); v.anim.maj(etatAnim(M, j, I, p, bVue, v.cache, R * kBalle, dyB), 0); }
+      if (salon && i === placeDe(vitrine.equipe)) poseSalon.poser(v.perso, dt, R);
     }
     mainsSurCorps.maj(vus, dt, sautent, pasDe); // (23/12) la main de l'un se pose sur l'autre, elle n'y entre plus (rendu/corps-a-corps.js)
     for (let i = 0; i < vus.length; i++) vus[i].cadence.montrer(dt, sautent(i)); // (23/12) le maillot et le short suivent le corps, une fois ses os posés (personnage.js)
@@ -1319,9 +1328,9 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, equ
     if (wn > 1e-4 && dt > 0) { axeB.set(wv.x / wn, wv.y / wn, wv.z / wn); qBalle.setFromAxisAngle(axeB, (wn * dt) / kBalle); balle.quaternion.premultiply(qBalle); }
     balle.userData.peau.maj(choc.forme, balle.quaternion);
     balle.visible = true;
-    if (salon) poserVitrine();
-    ombres.maj(vus, bInterp, false, kBalle, pl.pelouse?.hauteur);
-    pl.capsules?.maj(vus, balle.visible ? versMondeJeu(bVue, w) : null, R * kBalle);
+    if (salon) poserVitrine(); else if (balle.scale.x !== kBalle) balle.scale.setScalar(kBalle);
+    ombres.contact = salon ? 1.7 : 1; ombres.maj(vus, bInterp, false, balle.scale.x * (salon ? 1.35 : 1), pl.pelouse?.hauteur);
+    pl.capsules?.maj(vus, balle.visible ? versMondeJeu(bVue, w) : null, R * balle.scale.x);
     // l'herbe qui marque : les corps qui glissent
     // (29/12) le sable : ce que chacun y laisse. Rien à l'accueil ni à l'école des dribbles (la toile repart à plat à chaque leçon : elle
     // repartirait entière au GPU) ; reposés d'un coup (coupeSable, sautes), ils ne laissent ni traînée ni creux
@@ -1337,6 +1346,7 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, equ
   // L'accueil en salon : avant le match (et après), ton joueur seul au milieu du terrain, de face, la caméra à hauteur
   // d'homme ; à sa droite, la place de ton pote (la page y pose le « + ») ; ton pote arrivé, son joueur s'y tient. Les
   // huit autres et le ballon sont cachés. Rien ne touche la simulation : seul l'affichage est déplacé.
+  const poseSalon = creerPoseAccueil(), dessous = new THREE.Vector3(), oeilV = { x: 0, d: 5 }; // (30/12) ton joueur, dans la pose de l'image de Bola
   let vitrine = null; // { equipe: 0 | 1, pote: boolean }
   const vitrineActive = () => !!vitrine && (m().phase === 'attente' || (m().phase === 'fin' && !finaleDe(m()))) && !demo && !scene && !banc.auto && !simGelee(RL) && !cam.fixe && !renderer.xr.isPresenting && !ar.actif;
   const ECART_V = 0.62, PLACE_V = 0.95; // l'écart des deux joueurs ; seul, la place du « + » à ta droite
@@ -1344,19 +1354,22 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, equ
     const a = placeDe(vitrine.equipe), b = placeDe(1 - vitrine.equipe);
     for (let i = 0; i < vus.length; i++) {
       const r = vus[i].perso.racine;
-      if (i === a) { r.visible = true; r.position.set(vitrine.pote ? -ECART_V : 0, 0, 0); r.rotation.y = vitrine.pote ? 0.18 : 0; }
+      if (i === a) { r.visible = true; r.position.set(vitrine.pote ? -ECART_V : 0, 0, 0); r.rotation.y = Math.atan2(oeilV.x - r.position.x, oeilV.d) - 0.14; } // (vu comme sur l'image : 8° de côté, où que soit la caméra)
       else if (i === b && vitrine.pote) { r.visible = true; r.position.set(ECART_V, 0, 0); r.rotation.y = -0.18; }
       else r.visible = false;
       if (r.visible) r.updateMatrixWorld(true); // (23/12 : les ombres lisent les os ; elles restaient à sa place du coup d'envoi, et il flottait)
     }
-    balle.visible = false;
+    // le ballon, sous son pied, à sa vraie taille (en match, il est grossi sur un petit écran : taille())
+    const r = vus[a].perso.racine, roule = poseSalon.balle(dessous, R); dessous.applyQuaternion(r.quaternion).add(r.position);
+    balle.visible = true; balle.scale.setScalar(1); balle.position.copy(dessous); bVue.x = bInterp.x = dessous.x; bVue.y = bInterp.y = dessous.y; bVue.z = bInterp.z = dessous.z; balle.quaternion.setFromAxisAngle(axeB.set(1, 0, 0), roule).multiply(qBalle.setFromAxisAngle(axeB.set(0, 1, 0), r.rotation.y));
   }
   // (22/12, Bola : « un réalisme digne de Unreal Engine avec Fortnite ») la lumière du salon : le soleil ou les projecteurs du
   // fond passent derrière toi et dessinent ton contour ; une grande lampe chaude, à gauche de la caméra, éclaire ton visage, une
   // petite, froide, son ombre. Seulement sur les joueurs (rendu/lumiere.js) : le décor garde la sienne.
   const lumiereDecor = pl.scene.userData.lumiere ?? null, lumiereSalon = lumiereDecor && (() => {
-    const dos = lumiereDecor.lampes.map((l, i) => [l, lumiereDecor.eclats[i], l[3] ? 1.7 : 1]).filter(([l]) => l[0] < 0).slice(0, 2);
-    return { ...lumiereDecor, lampes: [[2.8, 2.9, 1.8, 1], [2.6, 1, -2.4, 1], ...dos.map(([l]) => l)], eclats: [[12.4, 11.9, 11.1], [2.1, 2.7, 3.7], ...dos.map(([, e, k]) => e.map((c) => c * k))] };
+    const dos = lumiereDecor.lampes.map((l, i) => [l, lumiereDecor.eclats[i], l[3] ? 2.4 : 1.4]).filter(([l]) => l[0] < 0).slice(0, 2);
+    // (30/12, mesuré sur l'image de Bola : front 177-129-103, maillot 23-22-21 ; les nôtres, 215-154-125 et 40-40-41) la grande lampe vient plus de côté, la petite et le ciel moitié moins : un côté reste dans l'ombre
+    return { ...lumiereDecor, ciel: lumiereDecor.ciel.map((c) => c * 0.5), rebond: lumiereDecor.rebond.map((c) => c * 0.5), lampes: [[2.0, 2.7, 3.0, 1], [2.6, 1, -2.4, 1], ...dos.map(([l]) => l)], eclats: [[6.5, 6.2, 5.7], [0.7, 0.85, 1.1], ...dos.map(([, e, k]) => e.map((c) => c * k))] };
   })();
   /** La caméra du salon (repère du jeu, posée par versMondeJeu) ; la place du « + » à l'écran, pour la page. */
   function cameraVitrine() {
@@ -1366,7 +1379,7 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, equ
     // en largeur, les boutons sont à droite (menu.tsx, --panneau : 42 % de l'écran, 360 px au plus, 440 sur un ordinateur) : les deux places au milieu de ce
     // qui reste ; en hauteur, la caméra regarde plus bas pour que les joueurs montent dans l'image (les boutons sont en bas)
     const milieu = vitrine.pote ? 0 : PLACE_V / 2, demi = d * t * asp;
-    const ox = asp <= 1.3 ? 0 : milieu + Math.min(0.42, (cw < 1280 ? 360 : 440) / cw) * demi, oy = asp < 0.9 ? -0.55 * d * t : 0;
+    const ox = asp <= 1.3 ? 0 : milieu + Math.min(0.42, (cw < 1280 ? 360 : 440) / cw) * demi, oy = asp < 0.9 ? -0.55 * d * t : 0; oeilV.x = ox; oeilV.d = d;
     camera.position.copy(versMondeJeu({ x: ox, y: 1.15, z: d }, w));
     camera.lookAt(versMondeJeu({ x: ox, y: 0.98 + oy, z: 0 }, w));
     flou.force = 1; flou.net = d + 0.55; flou.rayon = 0.0105; // (les enseignes du fond se lisent encore)
@@ -1514,9 +1527,12 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, equ
     // (chacun vient d'être posé à sa place, d'un coup : un ralenti ne commence pas avant)
     if (A && RL.etat === 'direct') viderTampon(tampon);
   }
+  const SEUIL = pl.image.reglages.seuil;
   function majCamera(dt) {
     const M = m(); if (!tirVu?.coin) viderDevant(null);
     const salon = vitrineActive(); if (lumiereDecor) pl.scene.userData.lumiere = salon ? lumiereSalon : lumiereDecor;
+    SALON.value = salon ? 1 : 0; // (le noir du tissu et du cuir, joueur-sculpte.js)
+    const seuil = salon ? Math.max(1.5, SEUIL) : SEUIL; if (seuil !== pl.image.reglages.seuil) pl.image.regler({ seuil }); // (30/12, le jury : « un liseré orangé autour des bras ») à l'accueil, la peau éclairée ne fait plus de halo sur le fond noir
     if (salon) { cameraVitrine(); return; }
     if (ecole.prete) {
       ecole.cadrer(vus, Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2), camera.aspect, dt, cam.pos, cam.regard);
@@ -1888,11 +1904,19 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, equ
     // (gelée par le banc : c'est avancer(n) qui fait les pas et le rendu)
     if (gele) return;
     // (29/12) le choix de la map ou le chargement couvre l'écran (page.tsx) : rien à dessiner dessous, l'image du menu garde tout le téléphone
-    if (couvert && (m().phase === 'attente' || m().phase === 'fin')) { horloge.update(ms); horloge.getDelta(); manettes.lire(ms / 1000, m()); return; }
+    if (couvert && (m().phase === 'attente' || m().phase === 'fin')) {
+      if (NET.actif && ms - NET.avant > 700) { NET.actif = false; taille(); } // (la taille du match se reprend ici, sous l'affiche, pas à l'engagement)
+      horloge.update(ms); horloge.getDelta(); manettes.lire(ms / 1000, m()); return;
+    }
     const seRegle = regime && !renderer.xr.isPresenting;
     if (seRegle && regime.saute(ms)) return;
     // (avant de dessiner : changer la définition efface la toile)
-    if (seRegle) regime.image(ms, js);
+    const accueil = niveau < 2 && gainNet(cw, ch) > 1 && vitrineActive();
+    if (accueil !== NET.actif) { NET.actif = accueil; NET.n = NET.lentes = 0; NET.avant = 0; taille(); }
+    if (accueil) {
+      if (NET.avant && ++NET.n > 12 && ms - NET.avant > 40) NET.lentes++;
+      NET.avant = ms; if (NET.n >= 60) { if (NET.lentes > 16 && NET.palier < NET.paliers.length - 1) { NET.palier++; taille(); } NET.n = NET.lentes = 0; }
+    } else if (seRegle) regime.image(ms, js);
     mesure?.image(ms, js);
     const debut = performance.now();
     faireImage(ms);

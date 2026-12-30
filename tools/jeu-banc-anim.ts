@@ -433,7 +433,7 @@ function mesurerTirs() {
   const RC = 0.14, R0 = 0.11, dt = 1 / 60, TIBIA = 0.05;
   const SPEC: Any = {
     passe: { type: 'passe' }, uneDeux: { type: 'passe', uneDeux: true }, passePuissante: { type: 'passe', puissante: true }, frappe: { type: 'frappe' }, finesse: { type: 'finesse' }, pique: { type: 'lobFrappe' },
-    ras: { type: 'frappe', ras: true }, exterieur: { type: 'exterieur' }, centre: { type: 'centre' }, centreLobe: { type: 'centre', haut: true }, centreTendu: { type: 'centre', tendu: true },
+    ras: { type: 'frappe', ras: true }, pointu: { type: 'frappe', pointu: true }, exterieur: { type: 'exterieur' }, centre: { type: 'centre' }, centreLobe: { type: 'centre', haut: true }, centreTendu: { type: 'centre', tendu: true },
     profondeur: { type: 'profondeur' }, profondeurLobee: { type: 'profondeur', lobe: true }, profondeurTendue: { type: 'profondeur', puissante: true },
   };
   const T: Any = { essais: 0, joue: 0, vives: 0, contact: [], appui: 0, vus: 0, avant: 0, apres: 0, tibia: 0, saut: 0, ou: {} };
@@ -445,7 +445,7 @@ function mesurerTirs() {
     if (filtre && !filtre.split(',').includes(nom)) continue;
     const M: Any = creerMonde({ graine: 130, humains: [true, false], aides: [1, 0], presents: [3, 4] });
     demarrer(M, { intro: false });
-    const but = /frappe|finesse|pique|ras/.test(nom), r = (ang * Math.PI) / 180, cap = but ? Math.PI - r : Math.PI, z0 = but ? -4 : 4, vx = Math.sin(cap) * v, vz = Math.cos(cap) * v;
+    const but = /frappe|finesse|pique|ras|pointu/.test(nom), r = (ang * Math.PI) / 180, cap = but ? Math.PI - r : Math.PI, z0 = but ? -4 : 4, vx = Math.sin(cap) * v, vz = Math.cos(cap) * v;
     const j = M.joueurs[4], o = M.joueurs[3], B = M.balle, vers = Math.PI + r;
     poser(j, 0, z0, cap, vz); j.v.x = vx; if (but) poser(o, 9, 6, 0); else poser(o, Math.sin(vers) * 9, z0 + Math.cos(vers) * 9 - v * 0.4, vers + Math.PI);
     balleA(M, Math.sin(cap) * 0.45, z0 + Math.cos(cap) * 0.45, vz, 4); B.v.x = vx; rouler(B);
@@ -470,7 +470,8 @@ function mesurerTirs() {
       }
       if (!vu && j.ct?.vif) { T.essais--; T.vives++; break; } // (la cible est passée sur son côté : du tac au tac, mesuré par jeu-banc-contacts.ts --vives)
       const D = e.fig?.D; if (!D?.tir) { if (vu && k > 2) pire('saut', x0, `${nom} v=${v} ${ang}° ${os}, après`); continue; }
-      if (!vu) { vu = true; if (D.nom === nom) T.joue++; else if (process.env.BANC_DETAIL) console.log('  joué', D.nom, 'pour', nom, v, ang); }
+      // (30/12, lot 52 : un pointu dont la balle n'est pas encore à sa portée laisse partir la frappe à ras de terre, prête avant lui ; gestes.js, frapperAuSol)
+      if (!vu) { vu = true; if (D.nom === nom || (nom === 'pointu' && D.nom === 'ras')) T.joue++; else if (process.env.BANC_DETAIL) console.log('  joué', D.nom, 'pour', nom, v, ang); }
       const h = e.fig.t - D.F.T; manque = touche ? Infinity : -h; const f = D.pied, ici = `${nom} v=${v} ${ang}° ${(h * 1000).toFixed(0)} ms`;
       pire('saut', x0, `${ici} ${os}`);
       c.set(bA.x, bA.y, bA.z);

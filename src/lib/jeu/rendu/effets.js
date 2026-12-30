@@ -102,6 +102,7 @@ export function creerOmbres(parent, n) {
   const bassins = Array.from({ length: n }, () => null), pieds = Array.from({ length: n }, () => null), deux = Array.from({ length: n }, () => null), part = [1, 1, 1];
   return {
     objet: im, bassins, pieds, deux,
+    contact: 1, // (30/12) la largeur des taches sous les pieds et le ballon : à l'accueil, vues de près et de bas, la chaussure cachait la sienne et le joueur flottait
     /** (29/12) Leur teinte et leur force : en plein soleil sur le sable, une tache noire sous chaque joueur était de la suie ; l'ombre y est bleutée, et plus légère. */
     // (bassin, pied, balle : la part gardée de chaque tache. Sur le sable, plus de halo sous le bassin : l'ombre portée y est, et le pied s'y enfonce)
     ton(r, v, b, force, bassin = 1, pied = 1, balle = 1) { mat.uniforms.uTon.value.set(r, v, b, force); part[0] = bassin; part[1] = pied; part[2] = balle; },
@@ -130,8 +131,8 @@ export function creerOmbres(parent, n) {
         const bas = pg.y <= pd.y ? pg : pd, Pd = (pieds[n] ??= { x: 0, y: 0, z: 0, ang: 0 }); Pd.x = bas.x; Pd.y = bas.y; Pd.z = bas.z; Pd.ang = Math.atan2(bas.ax, bas.az);
         const Dx = (deux[n] ??= [{ x: 0, y: 0, z: 0, ax: 0, az: 1 }, { x: 0, y: 0, z: 0, ax: 0, az: 1 }]); for (let q = 0; q < 2; q++) { const P = q ? pd : pg, o = Dx[q]; o.x = P.x; o.y = P.y; o.z = P.z; o.ax = P.ax; o.az = P.az; }
         poser(i, forme[0], forme[1], forme[2], forme[3], forme[4], forme[5] * part[0], 0);
-        poser(i + 1, forme[6], forme[7], forme[8], forme[9], forme[10], forme[11] * part[1], 0.001);
-        poser(i + 2, forme[12], forme[13], forme[14], forme[15], forme[16], forme[17] * part[1], 0.001);
+        poser(i + 1, forme[6], forme[7], forme[8] * this.contact, forme[9] * this.contact, forme[10], forme[11] * part[1], 0.001);
+        poser(i + 2, forme[12], forme[13], forme[14] * this.contact, forme[15] * this.contact, forme[16], forme[17] * part[1], 0.001);
       }
       const j = vus.length * 3, hb = Math.max(0, balle.y - 0.11);
       poser(j, balle.x, balle.z, 0.36 * k + hb * 0.12, 0.36 * k + hb * 0.12, 0, 0.75 * Math.max(0.15, 1 - hb / 3) * part[2], 0.005);

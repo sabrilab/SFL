@@ -1666,6 +1666,11 @@ function frapperAuSol(m, j, dm, cible, sienne) {
     const T = C.ok ? C.T : Infinity; C = essai('exterieur', 1 - enroule);
     if (C.ok && C.T < T - TRIVELA) geste = 'exterieur'; else C = essai(commande, seul);
   }
+  // (30/12, lot 52) le pointu n'est pas prêt : la frappe à ras de terre qui part tout de suite vaut mieux que celle qu'on attend
+  if (spec.pointu) {
+    const T = C.ok ? C.T : Infinity; C = essai('ras', seul);
+    if (C.ok && C.T < T) { spec.pointu = false; spec.ras = true; spec.commande = geste = 'ras'; } else C = essai(commande, seul);
+  }
   if (C.ok) {
     spec.commande ??= commande;
     const D = lancerTir(m, j, C, geste, spec); D.aimant = sienne; D.tient = dm.tient;
@@ -2392,7 +2397,7 @@ function chercherLob(b, h, th, voulu) {
 /** La puissance juste d'un appui bref (jauge 0..1), selon la commande. */
 export function puissanceJuste(spec) {
   if (spec.juste != null) return spec.juste; // (celle que le jeu a choisie avec le geste : frappeAuto)
-  if (spec.ras) return 0.8;
+  if (spec.ras || spec.pointu) return 0.8;
   if (spec.acro) return 0.6;
   if (spec.type === 'finesse' || spec.type === 'exterieur') return 0.6;
   if (spec.type === 'lobFrappe') return 0.45;
@@ -2458,7 +2463,7 @@ function frappeAuto(m, j, spec, cote, X, vise = null) {
   const bref = spec.bref || spec.pCharge == null || (spec.tenu && spec.pCharge < JEU.bref / JEU.jauge), elan = j.g?.donnees?.spec === spec && !j.g.fait;
   const q = choisirFrappe(m, j, bref ? null : clamp(spec.pCharge, 0, 1), cote, X, vise, elan ? spec.commande : null);
   if (!q.nom) return;
-  spec.type = q.nom === 'finesse' ? 'finesse' : q.nom === 'pique' ? 'lobFrappe' : 'frappe'; spec.ras = q.nom === 'ras';
+  spec.type = q.nom === 'finesse' ? 'finesse' : q.nom === 'pique' ? 'lobFrappe' : 'frappe'; spec.ras = q.nom === 'ras'; spec.pointu = q.nom === 'pointu';
   if (!elan) spec.commande = q.nom; // (trop chargée en plein élan, la balle s'envole, la jambe finit le geste qu'elle a commencé)
   spec.x = q.x; spec.y = q.y ?? undefined; spec.juste = bref ? q.p : null; spec.cote = Math.sign(q.x);
 }

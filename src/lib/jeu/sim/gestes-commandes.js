@@ -41,6 +41,9 @@ export const GESTES = {
   pique: { arrete: 'kickup', course: 'strike_run', elanA: 0.25, elanC: 0.12, t: 0.12, apres: 0.12, surface: 'dessous', buste: -20, roulis: 0, suivi: 0.4 },
   // R2 + ○ au sol : frappe sèche à ras de terre, le buste au-dessus de la balle, la jambe qui ne remonte pas
   ras: { arrete: 'shoot', course: 'strike_run', elanA: null, elanC: 0.25, t: 0.12, apres: 0.2, surface: 'coudepied', buste: 18, roulis: 0, suivi: 0.3 },
+  // (30/12, lot 52 ; Bola : « dans une petite surface, pour s'en tirer ») le pointu, la frappe du futsal : aucun armé, un coup sec du bout du pied,
+  // et la balle est partie avant que le défenseur n'arrive. Aucune touche : c'est le jeu qui le choisit (tir-choix.js)
+  pointu: { arrete: 'shoot', course: 'strike_run', elanA: 0.1, elanC: 0.06, t: 0.1, apres: 0.15, surface: 'pointe', buste: 8, roulis: 0, suivi: 0.3 },
   // R2 + ○ en l'air : retournée, ciseau ou demi-volée (gestes.js, selon la hauteur) ; (correctifs #32, D3 du contrôle du
   // code) quand aucun geste aérien ne tombe juste, la volée jambe tendue (shoot2), et non plus la frappe à l'identique
   acrobatique: { arrete: 'shoot2', course: 'shoot2', elanA: null, elanC: null, t: 0.15, apres: 0.25, surface: 'coudepied', buste: 8, roulis: 6, suivi: null },
@@ -76,7 +79,7 @@ export function commandeDe(spec) {
   if (spec.commande && GESTES[spec.commande]) return spec.commande;
   if (spec.commande === 'frappeParfaite' || spec.commande === 'feinteFrappe') return 'frappe';
   switch (spec.type) {
-    case 'frappe': return spec.acro ? 'acrobatique' : spec.ras ? 'ras' : 'frappe';
+    case 'frappe': return spec.acro ? 'acrobatique' : spec.pointu ? 'pointu' : spec.ras ? 'ras' : 'frappe';
     case 'finesse': return 'finesse';
     case 'lobFrappe': return 'pique';
     case 'exterieur': return 'exterieur';
