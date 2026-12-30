@@ -1987,6 +1987,11 @@ projet (`bola27-corps/sources/`). Les anciens `modele/construire.py` et `modele/
   accueil, Dribbles, retour, JOUER, match : 1861 × 860, 1266 × 585, 1861 × 860, 1266 × 585, et aucun programme lié en route. La grande lampe passe de 12,4 à 8, le seuil du halo monte à 1,5 (à l'accueil seulement).
   Dans `joueur-sculpte.js`, le blanc du tissu et la peau plafonnent en douceur vers 1 après l'exposition (genou à 0,62) : au-dessus de la moitié du seuil, le halo prend déjà. L'exposition est lue à la compilation :
   un renderer, un stade.
+- **L'accueil dans la lumière de son image** (30/12, jury 104, 3 sur 3). Mesuré : front 177-129-103 et maillot 23-22-21 chez Bola, 215-154-125 et 40-40-41 chez nous. La grande lampe passe de côté (2,0 ; 2,7 ; 3,0),
+  à 6,5 ; la petite, le ciel et le rebond, moitié moins ; le contre-jour, 2,4 au lieu de 1,7 (`lumiereSalon`, `match.js`). Baisser les lampes ne suffit pas au noir : `MAT` le ramène vers une clarté fixe. `SALON`
+  (`joueur-sculpte.js`, uniforme `uSalon`, 1 à l'accueil seulement) baisse cette clarté de 30 % et serre moins les plis ; le cuir noir, 40 % plus bas. Mesuré ensuite : maillot 21 à 23.
+- **Le halo orangé autour des bras venait du flou du fond, pas du halo** (30/12 ; à halo nul, il restait). `F_LOIN` (`rendu/image.js`) lisait la couleur entre quatre pixels et la distance d'un seul : au bord d'un bras,
+  de la peau passait pour du fond, et le disque l'étalait. Chaque pixel du bloc (2 × 2 ou 4 × 4) est lu en son centre. Au bloc de 2, celui des fêtes et des ralentis d'un téléphone, l'image et le scintillement ne changent pas (11,48 avant et après).
   *Perdus avant, sur le joueur en match* : lacets élargis (jury 100), peau moins saturée (jury 101), revers de chaussette en deux plis (jury 102, « deux anneaux empilés »), 1 sur 3 chaque fois. Une « chaussette
   mordue » vue par les juges était en fait une jambe dans l'autre : corrigé dans les jambes (`rendu/jambes.js`), pas dans la forme.
 - **La carrure** (`auGabarit`, `personnage-bola.js`) : `galbe` (jambes), `muscle` (bras), `ample` (short), `gabarit` sans `athlete` pour le maillot. Les crampons ne changent pas. À la carrure 0 aussi,
