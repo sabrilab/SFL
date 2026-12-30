@@ -1052,10 +1052,10 @@ export const epaules = (carrure) => 1 + (carrure > 0 ? 0.05 : 0.04) * Math.round
 const SUIVRE = 1.0; // la peau tirée vers la bouche garde le bombé de la joue
 const ACCENT = 0.75; // chacun sa tête : l'écart à la moyenne de la ligue, un peu poussé
 /** (29/12, son image de l'objectif) La tête un peu plus grande que nature, comme sur son image : le cou, lui, garde sa taille, et paraît donc plus fin. */
-const POMMETTE = 0.0012, NEZ_FIN = 0.12, ARETE = 0.0016;
+const POMMETTE = 0.0012, NEZ_FIN = 0.20, ARETE = 0.0026, PONT_FIN = 0.22, ARCADE = 0.0026, ORBITE = 0.0020;
 const GRANDE_TETE = 0.12, GORGE = 0.010, VISAGE_ETROIT = 0.12, MENTON_COURT = 0;
 const JOUE_PLEINE = 0.0020;
-const OEIL_PETIT = [0.15, 0.15], COIN_BOUCHE = 0.0004, OVALE = [0.06, 0.02], OREILLE_PETITE = 0.11, SOURCIL_BAS = 0.0026, SOURCIL_NEZ = 0.0012, SOURCIL_ARC = [0.0004, 0.0028], SOURCIL_PLAT = 0.3; // (essayé 0,12 et 0,26 avec 0,0022 : les trois juges voient un regard endormi, en fente)
+const OEIL_PETIT = [0.15, 0.15], COIN_BOUCHE = 0.0004, OVALE = [0.06, 0.02], OREILLE_PETITE = 0.11, SOURCIL_BAS = 0.0034, SOURCIL_NEZ = 0.0012, SOURCIL_ARC = [0.0004, 0.0028], SOURCIL_PLAT = 0.3; // (essayé 0,12 et 0,26 avec 0,0022 : les trois juges voient un regard endormi, en fente)
 const CRANE_DES = 0.138, CRANE_BAS = 0.24; // (30/12, mesuré sur son image) du front au sommet, le crâne était presque deux fois trop haut : il s'abaisse, cheveux compris
 const QUEUE = 0.0022, VISAGE_COURT = 0.0060, YEUX_SERRES = 0.0024; // (30/12, mesuré sur son image) du regard à la bouche, 9 % plus court ; les yeux un peu plus proches
 const MACHOIRE_FINE = 0.07; // (29/12) essayé à 0,13 : les trois juges préfèrent sans (menton en pointe, un cran noir au bord du bouc)
@@ -1096,7 +1096,11 @@ function traitsStudio(A, globe = false) {
     if (!globe) { const X = Math.abs(p[0]), g = Math.sign(p[0]);
       const po = Math.exp(-(((X - 0.047) / 0.015) ** 2) - (((p[1] - 0.072) / 0.012) ** 2)) * lisse(p[2], 0.030, 0.060); p[2] += POMMETTE * po; p[0] += g * 0.5 * POMMETTE * po;
       const na = lisse(0.024 - X, 0, 0.008) * lisse(p[1], 0.038, 0.048) * lisse(0.080 - p[1], 0, 0.016) * lisse(p[2], 0.085, 0.100); p[0] *= 1 - NEZ_FIN * na;
-      const ar = Math.exp(-((X / 0.0065) ** 2)) * lisse(p[1], 0.056, 0.070) * lisse(0.108 - p[1], 0, 0.014) * lisse(p[2], 0.070, 0.090); p[2] += ARETE * ar; }
+      const ar = Math.exp(-((X / 0.0065) ** 2)) * lisse(p[1], 0.056, 0.070) * lisse(0.108 - p[1], 0, 0.014) * lisse(p[2], 0.070, 0.090); p[2] += ARETE * ar;
+      // (30/12, à côté du joueur en noir de son image) le haut du nez se pince entre deux flancs, l'arcade avance au-dessus de l'œil, le coin de l'orbite se creuse
+      const pf = lisse(0.022 - X, 0, 0.009) * lisse(p[1], 0.066, 0.078) * lisse(0.112 - p[1], 0, 0.012) * lisse(p[2], 0.066, 0.084); p[0] *= 1 - PONT_FIN * pf;
+      const ac = Math.exp(-(((p[1] - 0.1190) / 0.0075) ** 2)) * lisse(X, 0.008, 0.018) * lisse(0.060 - X, 0, 0.018) * lisse(p[2], 0.045, 0.066); p[2] += ARCADE * ac;
+      const ob = Math.exp(-(((X - 0.0185) / 0.0070) ** 2) - (((p[1] - 0.1030) / 0.0085) ** 2)) * lisse(p[2], 0.055, 0.074); p[2] -= ORBITE * ob; }
     { const X = Math.abs(p[0]), k = lisse(X, 0.062, 0.074) * lisse(0.045 - Math.abs(p[2]), 0, 0.012) * lisse(0.135 - p[1], 0, 0.02) * lisse(p[1], 0.03, 0.05); if (k) { p[0] -= Math.sign(p[0]) * (X - 0.064) * OREILLE_PETITE * k; p[1] -= (p[1] - 0.090) * OREILLE_PETITE * k; } }
     if (!globe) { const k = GORGE * lisse(-0.020 - p[1], 0, 0.026) * lisse(p[1], -0.090, -0.050) * lisse(p[2], -0.010, 0.040); if (k) { p[2] -= k; p[0] *= 1 - 3 * k; } } // (29/12, les trois juges : « la mâchoire se fond dans le cou, pas de dessous de menton ») la gorge recule sous la mâchoire, le menton s'en détache
     { const Y = p[1], X = Math.abs(p[0]), b = lisse(-0.040 - Y, 0, 0.050); if (b) { p[0] *= 1 + 0.08 * b * lisse(X, 0.010, 0.030); } } // au creux du col, les trapèzes le remplissent
