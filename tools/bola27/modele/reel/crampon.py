@@ -1,6 +1,7 @@
 """Le crampon, monté sur la forme d'un vrai pied (29/12, Bola : « elles ont l'air trop plates […] comme un vrai pied ») : le cou-de-pied monte
 jusqu'à la cheville, le col entoure la malléole, le talon est plein, la languette dépasse sous de vrais lacets, la semelle suit la voûte.
-    python crampon.py <forme.npy> <sortie.npz> [gros=0] [dôme=0.22] [dessous=0.0128] [barrettes=1] [long=0] [profil=0]
+    python crampon.py <forme.npy> <sortie.npz> [gros=0] [dôme=0.22] [dessous=0.0128] [barrettes=1] [long=0] [profil=0] [barres=0] [col=0] [semelle=0.0212] [nez=0] [épaule=0.20] [cambre=0] [pointe=1.80]
+    (barres : 7 = sept lacets droits ; -1 = croisés, épais)
 Quatre morceaux, dits au nuanceur par l'ombre de chaque point (0..255 = 64 × morceau + reste) : 0 la tige (le reste dit la distance au bord
 de l'ouverture), 1 la semelle et les barrettes, 2 les lacets, 3 la languette et le dedans."""
 import sys, numpy as np
@@ -9,8 +10,9 @@ from scipy.interpolate import PchipInterpolator as Pch
 C = Champ(np.load(sys.argv[1])); doux = lambda v, a, b: (lambda t: t * t * (3 - 2 * t))(np.clip((v - a) / (b - a), 0, 1))
 CX, CZ = .1445, -.036                                                   # l'axe de la cheville
 epais = lambda z: .0046 + .0022 * doux(z, .070, .130)                    # l'épaisseur de la tige : le bout est plus rembourré
-SEMELLE = .0212                                                          # le haut de la semelle (à plat)
+SEMELLE = float(sys.argv[11]) if len(sys.argv) > 11 else .0212             # le haut de la semelle (à plat)
 ressort = lambda z: .0085 * doux(z, .085, .185) + .0012 * doux(-z, .05, .10)    # la pointe et le talon se relèvent un peu
+CAMBRE = float(sys.argv[14]) if len(sys.argv) > 14 else 0.                # (jurys 32 et 33 : « une semelle en plaque droite ») sous la voûte, la semelle remonte, dessus et dessous
 V, X, A, n0 = [], [], [], 0
 def poser(P, tris, morceau, reste=1.):
     global n0
@@ -49,9 +51,9 @@ z0 = np.clip(E0[:, 2], -.052, .118); c = np.stack([np.interp(z0, [-.05, .02, .12
 d0 = E0 - c; d1 = O1 - c; l0, l1 = (np.linalg.norm(d, axis=1, keepdims=True) for d in (d0, d1)); d0 /= l0; d1 /= l1; M = 48; colonnes = np.zeros((N, M + 1, 3)); an = np.arccos(np.clip((d0 * d1).sum(1), -1, 1))[:, None]
 for m in range(M + 1):
     k = m / M; d = (np.sin((1 - k) * an) * d0 + np.sin(k * an) * d1) / np.sin(an); P = C.rayon(c, d, 0.0046, .2, 260); colonnes[:, m] = C.pose(P, epais(P[:, 2]), 3) if 0 < m < M else (E0 if m == 0 else O1)
-DIST = np.array([.0, .0016, .0042, .0085, .0140, .0210]); BAS = 7       # les rangs près de l'ouverture (m), puis le reste, régulier
+DIST = np.array([.0, .0016, .0042, .0085, .0140, .0210]); NEZ = float(sys.argv[12]) if len(sys.argv) > 12 else 0.; BAS = 9 if NEZ else 7       # les rangs près de l'ouverture (m), puis le reste, régulier
 def rangs(P):
-    l = long(P); t = l[-1]; d = np.minimum(DIST, t * np.linspace(0, .62, len(DIST))); s = np.concatenate([np.linspace(0, t - d[-1], BAS + 1)[:-1], (t - d)[::-1]]); return np.stack([np.interp(s, l, P[:, k]) for k in range(3)], 1), t - s
+    l = long(P); t = l[-1]; d = np.minimum(DIST, t * np.linspace(0, .62, len(DIST))); s = np.concatenate([(np.linspace(0, 1, BAS + 1) ** (1.35 if NEZ else 1.))[:-1] * (t - d[-1]), (t - d)[::-1]]); return np.stack([np.interp(s, l, P[:, k]) for k in range(3)], 1), t - s
 R = [rangs(q) for q in colonnes]; G = np.stack([r[0] for r in R], 1); D = np.stack([r[1] for r in R], 1)      # (rangs, colonnes, 3)
 L = len(G)
 for r in range(1, L - 1): # un lissage léger dans le sens du tour : aucune colonne ne se serre
@@ -62,7 +64,8 @@ bourrelet = np.exp(-((D - .0065) / .0050) ** 2) * .0018 * col[None] * (1 - .75 *
 G = G + Nn * bourrelet[..., None]
 G -= Nn * (np.exp(-(D / .0070) ** 2) * .0022 * dosC[None])[..., None]
 av = doux(G[..., 2], .085, .125); hz = Nn * [1, 0, 1]; G -= hz * (.0020 * av * np.exp(-((G[..., 1] - .0440) / .0090) ** 2) + .0014 * av)[..., None]     # le bout s'arrondit vers le haut : un dôme
-G[0, :, 1] = SEMELLE - .0006; G[0] -= Nn[0] * [1, 0, 1] * .0010
+COLS = float(sys.argv[10]) if len(sys.argv) > 10 else 0.; G -= Nn * [1, 0, 1] * (np.exp(-(D / .0110) ** 2) * COLS * (col[None] * (1 - .6 * dosC[None])))[..., None]   # (31e jury : « un col trop ouvert, la cheville posée dedans ») le col se referme sur la cheville
+G[0, :, 1] = SEMELLE - .0006 + CAMBRE * np.exp(-((G[0, :, 2] + .004) / .034) ** 2); G[0] -= Nn[0] * [1, 0, 1] * .0010
 code = np.where(D < .020, 63 - D / .0005, 23 * np.clip(1 - (D - .020) / np.maximum(D[0][None] - .020, 1e-4), 0, 1)) / 63.   # 63 : au bord ; un cran tous les demi-millimètres sur 2 cm ; puis 23 → 0 à la semelle
 # le bord se retourne : l'épaisseur, puis la doublure
 def dedans(q, e): i = L - 1 - np.arange(L); P = np.stack([np.stack([np.interp(q, D[i, j], G[i, j, k]) for k in range(3)]) for j in range(N)]); return P - C.n(P) * e
@@ -86,20 +89,29 @@ poser(np.concatenate(rang), tisser(9, len(rang), False), 3, np.concatenate(ombre
 # ── les lacets : plats, croisés, d'un œillet à l'autre ──
 def oeillets(cote): B = bord(cote); q = np.linspace(.055, .435, 6); P = etaler(B, q); n = C.n(P); tg = np.gradient(P, axis=0); d = np.cross(tg, n) * cote; d /= np.linalg.norm(d, axis=1, keepdims=True); d *= np.sign((d * [cote, 0, 0]).sum(1))[:, None]; return C.pose(P + d * .0062, epais(P[:, 2]) + .0004)
 OD, OG = oeillets(1), oeillets(-1)
-def lacet(a, b, haut, m=9):
+def lacet(a, b, haut, m=9, large=.0025, haute=.0011):
     k = np.linspace(0, 1, m); P = a + (b - a) * k[:, None]; arc = np.sin(np.pi * k); lv = epais(P[:, 2]) + .0012 + haut * np.exp(-((k - .5) / .16) ** 2) - .0024 * (np.exp(-(k / .07) ** 2) + np.exp(-((1 - k) / .07) ** 2)); P = C.pose(P, lv); n = C.n(P)
     tg = np.gradient(P, axis=0); tg /= np.linalg.norm(tg, axis=1, keepdims=True); tr = np.cross(n, tg); tr /= np.linalg.norm(tr, axis=1, keepdims=True); Q = []
-    for a_ in np.arange(6) / 6 * 2 * np.pi: Q.append(P + tr * (.0025 * np.cos(a_)) + n * (.0011 * np.sin(a_)))
+    for a_ in np.arange(6) / 6 * 2 * np.pi: Q.append(P + tr * (large * np.cos(a_)) + n * (haute * np.sin(a_)))
     poser(np.stack(Q, 1).reshape(-1, 3), tisser(6, m), 2, np.repeat(np.interp(k, [0, .1, .9, 1], [.45, 1, 1, .45]), 6))
-lacet(OG[0], OD[0], .0)
-for i in range(5): lacet(OD[i], OG[i + 1], .0002); lacet(OG[i], OD[i + 1], .0019)
-lacet(OG[5], OD[5], .0010)
+BARRES = int(float(sys.argv[9])) if len(sys.argv) > 9 else 0
+if BARRES > 0:                                                            # (30/12, l'image de Bola : des lacets droits, épais, en travers de la languette, l'un au-dessus de l'autre)
+    q_ = np.linspace(0, 5, BARRES); po = lambda O, q: np.stack([np.interp(q, np.arange(6), O[:, k]) for k in range(3)], 1)
+    for a_g, a_d in zip(po(OG, q_), po(OD, q_)): lacet(a_g, a_d, .0008, 9, .0031, .0019)
+elif BARRES < 0:                                                         # (jurys 32 et 33 : « des lacets fins qui s'emmêlent », puis « des barreaux d'échelle, jamais croisés ») croisés, mais épais, un dessous et un dessus francs
+    e_ = (.0031, .0017); lacet(OG[0], OD[0], .0004, 9, *e_)
+    for i in range(5): lacet(OD[i], OG[i + 1], .0002, 9, *e_); lacet(OG[i], OD[i + 1], .0030, 9, *e_)
+    lacet(OG[5], OD[5], .0016, 9, *e_)
+else:
+    lacet(OG[0], OD[0], .0)
+    for i in range(5): lacet(OD[i], OG[i + 1], .0002); lacet(OG[i], OD[i + 1], .0019)
+    lacet(OG[5], OD[5], .0010)
 
 # ── la semelle : un bord franc, plus haut au talon et sous la voûte, le dessous creusé ──
 creux = lambda z: np.exp(-((z + .004) / .034) ** 2)
-SOUS = float(sys.argv[5]) if len(sys.argv) > 5 else .0128; dessous = lambda z: SOUS + .0036 * creux(z)
+SOUS = float(sys.argv[5]) if len(sys.argv) > 5 else .0128; dessous = lambda z: SOUS + (.0036 + .6 * CAMBRE) * creux(z)
 def tour(marge, y, N2=N): P = deux(empreinte(.030, marge), N2); hn = C.n(P) * [1, 0, 1]; P -= hn * (.0014 * doux(P[:, 2], .085, .125))[:, None]; P[:, 1] = y(P[:, 2]) if callable(y) else y; return P
-rebord = lambda z: SEMELLE + .0016 * doux(-z, .035, .075) + .0022 * doux(z, .105, .150)
+rebord = lambda z: SEMELLE + CAMBRE * creux(z) + .0016 * doux(-z, .035, .075) + .0022 * doux(z, .105, .150)
 S_ = [tour(-.0016, rebord), tour(-.0002, lambda z: rebord(z) + .0002), tour(.0004, lambda z: rebord(z) - .0012), tour(.0002, lambda z: dessous(z) + .0018), tour(-.0004, dessous), tour(-.014, lambda z: dessous(z) + .0006)]
 poser(np.concatenate(S_), [(a, c_, b) for a, b, c_ in tisser(N, 6)], 1, np.repeat([.75, 1., 1., .85, .62, .5], N)); m = S_[-1].copy()
 h = N // 2; pl = [(j, j + 1, N - j - 1) for j in range(1, h - 1)] + [(j, N - j - 1, N - j) for j in range(1, h)] + [(0, 1, N - 1)]; poser(m, [(a, c_, b) for a, b, c_ in pl], 1, .5)
@@ -135,12 +147,14 @@ V[:, 1] = np.where(V[:, 1] > .024, .024 + (V[:, 1] - .024) * (1 + DOME * doux(zz
 ROND = .010; LONG = float(sys.argv[7]) if len(sys.argv) > 7 else 0.; PROF = float(sys.argv[8]) if len(sys.argv) > 8 else 0.
 if PROF > 0:
     Lz = zz.max() - zz.min(); part_ = (A // 64).astype(int); gp = np.linspace(zz.min(), zz.max(), 90); ht = np.array([V[(np.abs(zz - z) < .004) & (part_ == 0), 1].max() for z in gp]); ht = f1_(ht, 1.5, mode='nearest')
-    f_ = (zz.max() - gp) / Lz; cible = Pch([0, .03, .08, .13, .18, .25, .32, .42], [.0440, .0525, .0615, .0665, .0692, .0735, .0790, ht[np.argmin(np.abs(f_ - .42))]])(np.clip(f_, 0, .42)); cible = np.where(f_ < .42, np.minimum(cible, ht), ht); cible = ht + (cible - ht) * PROF
+    f_ = (zz.max() - gp) / Lz; cible = Pch([0, .03, .08, .13, .18, .25, .32, .42], [.0440, .0568 if NEZ else .0525, .0640 if NEZ else .0615, .0672 if NEZ else .0665, .0692, .0735, .0790, ht[np.argmin(np.abs(f_ - .42))]])(np.clip(f_, 0, .42)); cible = np.where(f_ < .42, np.minimum(cible, ht), ht); cible = ht + (cible - ht) * PROF
     base_ = .0225 + ressort(zz); k2 = np.interp(zz, gp, (cible - .0225 - ressort(gp)) / np.maximum(ht - .0225 - ressort(gp), .004)); m2 = V[:, 1] > base_; V[m2, 1] = (base_ + (V[:, 1] - base_) * k2)[m2]
-    t2 = np.clip((V[:, 1] - base_) / np.maximum(np.interp(zz, gp, cible) - base_, .004), 0, 1); V[:, 2] -= ROND * t2 ** 2 * doux(zz, .128, .166) * m2      # (la pointe recule en montant : un arrondi, plus d'arête au bord du nez)
+    t2 = np.clip((V[:, 1] - base_) / np.maximum(np.interp(zz, gp, cible) - base_, .004), 0, 1); V[:, 2] -= (NEZ * (1 - np.sqrt(1 - .97 * t2 ** 2)) if NEZ else ROND * t2 ** 2) * doux(zz, .128, .166) * m2      # (la pointe recule en montant : un arrondi, plus d'arête au bord du nez)
+if NEZ:                                                                  # (30/12, face à l'image : vu de face, « un bout carré, en boîte ») le dessus de l'avant-pied s'arrondit vers les flancs
+    EPAULE = float(sys.argv[13]) if len(sys.argv) > 13 else .20; b3 = .0200 + ressort(zz); m3 = V[:, 1] > b3; V[:, 1] = np.where(m3, b3 + (V[:, 1] - b3) * (1 - EPAULE * doux(u_, .35, 1.) * doux(zz, .070, .125)), V[:, 1])
 # le bout : vu de dessus, un arrondi plein (une superellipse), un peu vers le gros orteil ; chaque tranche est ramenée à cette largeur
 zt_ = V[:, 2]; gz = np.linspace(.096, zt_.max(), 28); m_ = V[:, 1] > .008; bz = [(np.abs(zt_ - z) < .0045) & m_ for z in gz]; dr = np.array([V[b, 0].max() for b in bz]); ga = np.array([V[b, 0].min() for b in bz])
-from scipy.ndimage import gaussian_filter1d as f1; dr, ga = f1(dr, 1.2, mode='nearest'), f1(ga, 1.2, mode='nearest'); tt = np.clip((gz - .100) / (zt_.max() + .0012 - .100), 0, 1); ce = .1715 - .0085 * tt ** 1.4; demi = (dr[1] - ga[1]) / 2 * .95 * np.sqrt(np.maximum(1 - tt ** 1.80, .02)); ce += (dr[1] + ga[1]) / 2 - .1715
+from scipy.ndimage import gaussian_filter1d as f1; dr, ga = f1(dr, 1.2, mode='nearest'), f1(ga, 1.2, mode='nearest'); tt = np.clip((gz - .100) / (zt_.max() + .0012 - .100), 0, 1); ce = .1715 - .0085 * tt ** 1.4; demi = (dr[1] - ga[1]) / 2 * .95 * np.sqrt(np.maximum(1 - tt ** (float(sys.argv[15]) if len(sys.argv) > 15 else 1.80), .02)); ce += (dr[1] + ga[1]) / 2 - .1715
 k_ = doux(zt_, .098, .116); mi_, d1, d0_ = (np.interp(zt_, gz, q) for q in ((dr + ga) / 2, (dr - ga) / 2, demi)); c1 = np.interp(zt_, gz, ce); r_ = np.clip(d0_ / np.maximum(d1, .004), .80, 1.55); V[:, 0] += k_ * (c1 + (V[:, 0] - mi_) * r_ - V[:, 0])
 V[:, 2] += LONG * doux(V[:, 2], .015, .150)                                  # (le pied s'allonge entre la voûte et la pointe : les orteils plient au même endroit, à 3 mm près)
 F = np.cross(V[X[:, 1]] - V[X[:, 0]], V[X[:, 2]] - V[X[:, 0]]); X = X[np.linalg.norm(F, axis=1) > 1e-11]
