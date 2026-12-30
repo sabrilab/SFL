@@ -46,7 +46,7 @@ export const M = {
   ourlet: 0.930, // la couture de l'ourlet du bas (30/12 : le maillot descend de 2 cm, il retombe sur le haut du short ; 4 cm faisaient « tunique » au jury ; tools/bola27/modele/reel/long.py)
   sfl: { x: -0.09, l: 0.08 }, bola: { x: 0.09, l: 0.095 }, // côté droit du joueur (−x) : SFL ; gauche (+x) : BOLA
   numero: { y: 1.23, h: 0.2 }, // le numéro au dos, seul (centre, hauteur)
-  plaque: { y: 1.272, l: 0.29, h: 0.348, nom: 1.408, hNom: 0.062, num: 1.215, hNum: 0.225 }, // le nom et le numéro : la plaque (centre, largeur, hauteur), puis le centre et la hauteur des lettres
+  plaque: { y: 1.272, l: 0.29, h: 0.348, nom: 1.374, hNom: 0.052, num: 1.2125, hNum: 0.220 }, // le nom et le numéro : la plaque (centre, largeur, hauteur), puis le centre et la hauteur des lettres. (30/12, jury 65) le nom sous la ligne des épaules : plus haut, il montait vers le col et ses lettres se couchaient
 };
 
 let logosP = null;
@@ -242,7 +242,7 @@ function toileNumero(n, police, nom = null) {
       const w = g.measureText(texte).width, k = Math.min(1, (large * px) / w);
       g.save(); g.translate(c.width / 2, (Q.y + Q.h / 2 - y + h / 2) * px); g.scale(k, 1); g.fillText(texte, 0, 0); g.restore();
     };
-    if (nom) { if ('letterSpacing' in g) g.letterSpacing = '2px'; poser(nom.toLocaleUpperCase('fr'), Q.nom, Q.hNom, Q.l * 0.96); if ('letterSpacing' in g) g.letterSpacing = '0px'; poser(String(n), Q.num, Q.hNum, Q.l * 0.96); }
+    if (nom) { if ('letterSpacing' in g) g.letterSpacing = '2px'; poser(nom.toLocaleUpperCase('fr'), Q.nom, Q.hNom, Q.l * 0.88); if ('letterSpacing' in g) g.letterSpacing = '0px'; poser(String(n), Q.num, Q.hNum, Q.l * 0.96); }
     else { g.textBaseline = 'middle'; g.font = `230px ${police}`; g.fillText(String(n), 128, 136); }
     const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.NoColorSpace; t.anisotropy = 4; t.flipY = false;
     numeros.set(cle, t);

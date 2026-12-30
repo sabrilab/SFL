@@ -1928,6 +1928,10 @@ projet (`bola27-corps/sources/`). Les anciens `modele/construire.py` et `modele/
 - **Le cuir satiné** (30/12, jury 64 : 2 sur 3, le troisième à égalité). Un seul reflet large et doux sur le dessus de la chaussure, pris surtout sur la forme lisse (`vNormal`, un quart de relief), pas sur les
   plis : « on lit un pied dedans », « plus près du cuir de l'objectif ». Le dessous des doigts est moins brun.
   - *Essayé et perdu* (63, 1 sur 3) : le même reflet pris sur les plis du cuir (« fripé ») et une ligne de couture dessinée au-dessus de l'ourlet du maillot.
+- **La main qui attend, le nom sous les épaules, le poignet sans stries** (30/12, jury 65 : 2 sur 3). *La main* de l'aperçu (`ATTEND`, `pose-repos.js`) : le corps a déjà les doigts courbes au repos, les angles
+  s'y ajoutent ; presque à zéro, la main tombe, longue, comme celle de l'image. En pleine course elle fait « une palette » : le match garde `CALME`. *Le nom* (`M.plaque`, `maillot.js`) : centré à 1,374, sous la ligne
+  des épaules, lettres de 52 mm ; à 1,408 il montait vers le col et ses lettres se couchaient. Le bas du numéro reste dans la plaque (sinon il est coupé net). *Le poignet* : `poignetdoux.py <pièces> 40` fond les
+  normales et l'ombre de l'avant-bras à la main, la forme ne bouge pas (« des stries claires », « des griffures » avant).
 - **La carrure** (`auGabarit`, `personnage-bola.js`) : `galbe` (jambes), `muscle` (bras), `ample` (short), `gabarit` sans `athlete` pour le maillot. Les crampons ne changent pas. À la carrure 0 aussi,
   `auGabarit` rend une copie : `rendu/loin.js` écrit ses paliers dans la forme qu'il affiche, et une carrure faite plus tard se clonait sur une forme réduite (chaussettes et short troués).
 - **La foule** porte nos chaussures : `foule/sculpter.mjs` décode l'octet d'ombre du crampon (`ombreCrampon`), sinon les baskets des spectateurs sortent tachées.
