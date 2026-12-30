@@ -389,7 +389,8 @@ function mesurerFigures() {
   verifier('Dribbles : le pied contre le ballon', quantile(T.contact, 0.5) < 0.015 && quantile(T.contact, 0.9) < 0.04, `${T.contact.length} images de contact ; écart médian ${cm(quantile(T.contact, 0.5))} cm, 90e centile ${cm(quantile(T.contact, 0.9))} cm`);
   verifier('Dribbles : rien dans le ballon', T.pireDedans < 0.045 && Math.max(...T.tibia) < 0.045, `pied ${cm(T.pireDedans)} cm au plus (${T.ouDedans}), tibia ${cm(Math.max(...T.tibia))} cm au plus`);
   verifier('Dribbles : son poids sur un pied', Math.max(...T.vol) < 0.27 && quantile(T.vol, 0.5) < 0.2, `au plus ${Math.max(...T.vol).toFixed(2)} s sans aucun pied au sol, médiane des gestes ${quantile(T.vol, 0.5).toFixed(2)} s`);
-  verifier('Dribbles : aucun os qui saute', T.pireSaut < 48 * Math.PI / 180, `au plus ${(T.pireSaut * 180 / Math.PI).toFixed(0)}° en 1/60 s (${T.ouSaut}) ; 99e centile ${(quantile(T.saut, 0.99) * 180 / Math.PI).toFixed(0)}°`);
+  // (30/12 : 44° au lieu de 48, le talon du talon-talon ne passe plus du mauvais côté du ballon ; 39° au plus)
+  verifier('Dribbles : aucun os qui saute', T.pireSaut < 44 * Math.PI / 180, `au plus ${(T.pireSaut * 180 / Math.PI).toFixed(0)}° en 1/60 s (${T.ouSaut}) ; 99e centile ${(quantile(T.saut, 0.99) * 180 / Math.PI).toFixed(0)}°`);
 }
 
 const poser = (j: Any, x: number, z: number, cap: number, vz = 0) => { j.p.x = x; j.p.z = z; j.cap = cap; j.v.x = 0; j.v.z = vz; };

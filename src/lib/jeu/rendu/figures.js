@@ -407,6 +407,12 @@ export function creerPiedsFigure(versMonde3) {
       if (D.type === 'volee') { duCorps(u, 0, 0, v3); duCorps(u, 0, 1, v); Z.dx = v.x - v3.x; Z.dz = v.z - v3.z; return; } // (prise par-dessous, face à elle)
       const l = Math.hypot(v2.x - vx, v2.z - vz) || 1; dx = (v2.x - vx) / l; dz = (v2.z - vz) / l;
     }
+    // (30/12) le talon qui le laisse à l'autre pied est devant lui, à peine de son côté : à petite allure la balle roule déjà au pas, et ce que la
+    // touche y change ne dit plus où il est (il passait de l'autre côté du ballon, et la cuisse tournait de 48° en une image pour en revenir)
+    if (T.surface === 'talon' && !F.tir) {
+      const l = capCourse(u), fx = Math.sin(l), fz = Math.cos(l), q = D.c * (T.pied === 'S' ? -0.5 : 0.5);
+      if (dx * fx + dz * fz > -0.866) { dx = -0.866 * fx + q * fz; dz = -0.866 * fz - q * fx; }
+    }
     // (le ballon n'est plus là : le pied fait quand même son geste, là où il devait être)
     if (D.perdu != null || Math.hypot(b.x - P.H.x, b.z - P.H.z) > (F.portee ?? 1.25)) { o0.copy(v2); duCorps(u, T.ici[0], T.ici[1], b).setY(F.air ? o.y0 + D.y + fig.dy : o.y0 + o.rayon); v2.copy(o0); }
     Z.dx = dx; Z.dz = dz;

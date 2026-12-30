@@ -29,7 +29,7 @@ export const DRIBBLES = [
   { nom: 'croqueta', titre: 'Croqueta', famille: 'passe' },
   { nom: 'passement', titre: 'Passement', famille: 'feinte' },
   { nom: 'passement2', titre: 'Double passement', court: 'Double', famille: 'feinte' },
-  { nom: 'passementInv', titre: 'Passement inversé', court: 'Passement inv.', famille: 'feinte' },
+  { nom: 'passementInv', titre: 'Passement inversé', court: 'Tour inversé', famille: 'feinte' },
   { nom: 'roulePassement', titre: 'Roulé-passement', court: 'Roulé-tour', famille: 'feinte' },
   { nom: 'feinteCorps', titre: 'Feinte de corps', court: 'Feinte', famille: 'feinte' },
   { nom: 'feinteFrappe', titre: 'Feinte de frappe', court: 'Fausse frappe', famille: 'feinte' },
